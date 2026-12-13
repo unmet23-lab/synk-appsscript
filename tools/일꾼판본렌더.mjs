@@ -50,7 +50,8 @@ function 글찍기(file) {
   try { return { 지문, pack: JSON.parse(바이트.toString('utf8').replace(/^\uFEFF/, '')), 오류: null }; } catch (e) { return { 지문, pack: null, 오류: e.message }; }
 }
 
-// 서버에서 같은 모양으로 그려지는 글꼴 — 편이 싣는 웹 글꼴 · 서버에 깐 글꼴 · CSS 일반 이름. 여기 없으면 이 PC에서 굽는다.
+// 기존 판본의 후보 글꼴 목록이다. 이름만으로 화면 일치를 보증하지 않는다.
+const 환경글꼴 = new Set(['sans-serif','serif','monospace','system-ui','ui-sans-serif','ui-serif','ui-monospace','emoji','apple color emoji','segoe ui emoji']);
 const 서버글꼴 = new Set([
   'suit', 'suit variable', 'inter tight', 'inter', 'dm mono', 'pretendard', 'pretendard variable', 'dejavu sans',
   'noto color emoji', 'apple color emoji', 'segoe ui emoji',
@@ -64,7 +65,8 @@ export function 로컬글꼴필요(pack) {
   const 항목 = pack.font.split(',')
     .map((x) => x.replace(/["']/g, '').trim().replace(/\s+/g, ' ').toLowerCase())
     .filter(Boolean);
-  if (!항목.length) return true;
+  // 첫 글꼴이 운영체제 선택이면 자막뿐 아니라 세로 가운데 정렬한 옆 요소도 움직인다.
+  if (!항목.length || 환경글꼴.has(항목[0])) return true;
   return 항목.some((x) => !서버글꼴.has(x) && !서버글꼴꼴.test(x));
 }
 
@@ -496,7 +498,7 @@ export async function 실행(argv, 덧 = {}) {
   const 읽은글 = new Map(구울키.map((k) => [k, 글찍기(판.글파일(k))]));
   const 로컬전용키 = 구울키.filter((k) => 읽은글.get(k).오류 === null && 읽은글.get(k).지문 && 로컬글꼴필요(읽은글.get(k).pack));
   const 서버키 = 구울키.filter((k) => !로컬전용키.includes(k));
-  if (로컬전용키.length) console.error(`[일꾼판본렌더] 서버에 없는 글꼴(윈도우 글꼴)을 쓰는 ${로컬전용키.length}개(${로컬전용키.join(' · ')})는 이 PC에서 굽는다`);
+  if (로컬전용키.length) console.error(`[일꾼판본렌더] PC의 글꼴이나 기본 글꼴을 쓰는 ${로컬전용키.length}개(${로컬전용키.join(' · ')})는 이 PC에서 굽는다`);
   if (!서버키.length) return 로컬실행(여기, 구울키); // 서버를 켜지 않는다
 
   const 작업ID = `v-${Date.now()}-${crypto.randomBytes(3).toString('hex')}`;

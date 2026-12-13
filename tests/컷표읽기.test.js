@@ -424,27 +424,7 @@ print(json.dumps(out, ensure_ascii=False))
 
 // GA5 · GA6 · GA7 — 틀 예시의 모든 칸에 틀린 값을 넣어도 표 검사와 판 대조(판정보 · 빛대조 · 시늉대조)가 예외로 죽지 않는다
 test('전수 — 틀 예시의 모든 칸에 null · 빈 것 · 다른 꼴을 넣어도 표 검사와 판 대조가 예외로 죽지 않는다', 건너뜀, () => {
-  const 값 = 파(String.raw`
-def 길들(o, 길=()):
-    if isinstance(o, dict):
-        for x, v in o.items(): yield 길 + (x,); yield from 길들(v, 길 + (x,))
-    elif isinstance(o, list):
-        for i, v in enumerate(o): yield 길 + (i,); yield from 길들(v, 길 + (i,))
-나쁜값 = [None, [], {}, 0, False, True, "", "글", ["글"], [None], {"k": "글"}, float("nan")]
-판 = {"id": "C1", "폴더": "001_C1"}
-죽음, 돌림 = [], 0
-for 길 in 길들(틀):
-    for v in 나쁜값:
-        s = 넣기(틀, 길, v); 돌림 += 1
-        try:
-            r = m.결과(); m.표검사(m.장면실내채움(s), r, m.기본항목)
-            if not k.뼈대검사(s):
-                정보 = m.판정보(판, s); 컷들 = 정보["컷들"] or ["C1"]
-                m.빛대조(s, 컷들, "LIGHT: warm"); m.시늉대조(s, 컷들, "ACTION: she mimes eating with an empty hand.")
-        except Exception as e:
-            죽음.append([길글(길), repr(v), type(e).__name__, str(e)[:70]])
-print(json.dumps({"돌림": 돌림, "죽음수": len(죽음), "죽음": 죽음[:25]}, ensure_ascii=False))
-`);
+  const 값 = require('../tools/일꾼컷표검산.js').전수();
   assert.ok(값.돌림 > 2000, `돌린 수 ${값.돌림}`);
   assert.equal(값.죽음수, 0, `예외로 죽은 입력 ${값.죽음수}개 — ${JSON.stringify(값.죽음)}`);
 });
