@@ -2382,6 +2382,12 @@ test('관문 모듈: 진짜 공개는 검수 · 점검 모듈이 origin/master�
   // 공개.js는 검수묶음에서 검수확인 · 보이는이름만 가져오므로 확인 · 증명 판정은 이 모듈을 쓰지 않는다(관문모듈에 넣으면 이 모듈을 고치는 세션마다 공개가 멈춘다).
   // desktop/src/claude-auth-lock.cjs는 Claude 검수자를 부를 때(CLAUDE단건부르기)만 계정 폴더 격리 · 활성 세션 잠금을 거는 통로다(f98d026 12-13). 확인 · 증명 판정은 이 모듈을 쓰지 않는다.
   const 통로 = new Set(['tools/codex계정.js', 'desktop/src/ai-subscriptions.cjs', 'tools/lib/그록호출.js', 'tools/lib/제미나이구독호출.js', 'tools/lib/오픈AI키.mjs', 'tools/lib/클로드구독계정.js', 'tools/lib/agy계정.js', 'tools/현장주입.js', 'tools/lib/고유학습포집.js', 'desktop/src/claude-auth-lock.cjs']);
+  // 검수 준비·다시에서만 도는 개발 시험의 지연 호출 두 곳이다. 모듈 자체를 통로 목록에 넣지 않는다.
+  // 시험돌리기 밖에서 같은 모듈을 다시 부르면 원래의 관문 의존성 검사가 그대로 따라간다.
+  const { 시험돌리기 } = await import('../tools/검수묶음.mjs');
+  const 시험본문 = 시험돌리기.toString();
+  const 시험전용 = new Set(['./일꾼시험.js', './lib/관련시험몰이.cjs']);
+  const 확인한호출 = [];
   const 본 = new Set(), 줄 = ['tools/공개.js'];
   while (줄.length) {
     const 파일 = 줄.pop();
@@ -2389,9 +2395,18 @@ test('관문 모듈: 진짜 공개는 검수 · 점검 모듈이 origin/master�
     본.add(파일);
     const 글 = fs.readFileSync(path.join(REPO, 파일), 'utf8');
     for (const m of 글.matchAll(/(?:require|import)\(\s*'(\.{1,2}\/[^']+)'\s*\)|from\s+'(\.{1,2}\/[^']+)'/g)) {
+      if (파일 === 'tools/검수묶음.mjs' && 시험전용.has(m[1])) {
+        const 시작 = 글.indexOf(시험본문);
+        assert.notEqual(시작, -1, '실제 개발 시험 함수의 범위를 확인한다');
+        if (m.index >= 시작 && m.index + m[0].length <= 시작 + 시험본문.length && m[0].startsWith('require(')) {
+          확인한호출.push(m[1]);
+          continue;
+        }
+      }
       줄.push(path.posix.join(path.posix.dirname(파일), m[1] || m[2]));
     }
   }
+  assert.deepEqual(확인한호출.sort(), [...시험전용].sort(), '개발 시험 전용 호출 두 곳만 구분한다');
   본.delete('tools/공개.js');
   assert.deepEqual([...본].sort(), 속.관문모듈.filter((p) => !p.endsWith('.json')).sort(), '관문모듈과 실제로 따라가며 부르는 모듈이 같다');
   const 도구글 = fs.readFileSync(path.join(REPO, 'tools', '공개.js'), 'utf8');

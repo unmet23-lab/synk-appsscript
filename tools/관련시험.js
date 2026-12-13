@@ -1286,13 +1286,43 @@ const 이PC전용 = new Set(['tests/hermes-synk-validation-data.test.cjs', 'test
   'tests/synk-id-provision-guard.test.cjs', 'experiences/school-front/school.browser.test.mjs']);
 const 이PC전용인가 = (파일) => 이PC전용.has(path.posix.normalize(파일.replace(/\\/g, '/')));
 function 환경시험(root, 시험) {
-  const 찾기 = 불러오는파일찾기(root);
-  return 시험.filter((t) => {
+  // 같은 묶음의 의존성은 한 번씩만 읽고, PC 조건이 확인되면 더 내려가지 않는다.
+  // 호출 밖으로 보관하지 않는다. 시험의 문자열 경로 추적은 일반 모듈과 다르다.
+  const 모듈 = new Map(), 입구 = new Map(), 읽은시점 = new Map();
+  function 시점(p) {
+    const st = fs.statSync(path.join(root,p), { bigint:true });
+    return [st.dev,st.ino,st.size,st.mtimeNs,st.ctimeNs].join('/');
+  }
+  function 정보(p, 처음) {
+    const 표 = 처음 ? 입구 : 모듈;
+    if (!표.has(p)) {
+      try {
+        if (!읽은시점.has(p)) 읽은시점.set(p, 시점(p));
+        const 글 = fs.readFileSync(path.join(root, p), 'utf8');
+        표.set(p, 환경무늬.test(글) ? null : 따라갈끝.test(p) ? 글속모듈(root, p, 글, 처음) : []);
+      } catch { 표.set(p, null); }
+    }
+    return 표.get(p);
+  }
+  const 판정 = 시험.filter((t) => {
     if (이PC전용인가(t)) return true;
-    const 이어진 = 찾기(t);
-    const 볼것 = [String(t).replace(/\\/g, '/'), ...(이어진 ? [...이어진] : [])];
-    return 볼것.some((p) => { try { return 환경무늬.test(fs.readFileSync(path.join(root, p), 'utf8')); } catch { return true; } });
+    const 시작 = String(t).replace(/\\/g, '/'), 본 = new Set(), 남은 = [시작];
+    while (남은.length) {
+      const p = 남은.pop();
+      if (본.has(p)) continue;
+      if (본.size >= 5000) return true;
+      본.add(p);
+      const 다음 = 정보(p, p === 시작);
+      if (다음 === null) return true;
+      for (const q of 다음) if (!본.has(q)) 남은.push(q);
+    }
+    return false;
   });
+  // 읽는 사이에 분기가 다른 파일로 옮겨 갔을 수 있다. 변경 감지 시 묶음 전체를 PC에서 확인한다.
+  for (const [p, 전] of 읽은시점) {
+    try { if (시점(p) !== 전) return 시험.slice(); } catch { return 시험.slice(); }
+  }
+  return 판정;
 }
 /** 이 PC가 봐야 할 파일 — 이 PC 작업본의 환경시험, 서버가 그 커밋에서 셈한 환경시험(원격.서버환경), 서버에서 건너뛴 시험이 있는 파일
  *  (원격.건너뛴파일). 고른 시험 안에서, 고른 차례대로. */

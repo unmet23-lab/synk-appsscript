@@ -878,7 +878,7 @@ function 작업본적용기() {
       const p = e.slice(k + 1);
       if (종류 === 'blob' && 맞나(p)) 고른.push(p);
     }
-    fs.writeFileSync(out, 고른.join('\0'));
+    fs.writeFileSync(out, 고른.length ? 고른.join('\0') + '\0' : '');
     return;
   }
   if (할일 !== 'apply') throw Error(`모르는 할일: ${할일}`);
@@ -927,7 +927,7 @@ const 작업본적용글 = () => `const 희소무늬맞나 = ${희소무늬맞�
 
 /** 작업본 시험 원격 명령(ssh 인자, stdin은 패치 묶음). 종료: 시험 결과(0 · 1 …) · 124 시간 넘김 · 201~205 준비 실패(→ 이 PC에서 돈다).
  *  Windows ssh가 원격 명령을 약 8KB에서 자르므로 적용기는 압축해 base64로 싣는다(시험이 8,000바이트 아래로 묶는다). */
-function 작업본원격명령({ 작업, 기준, 한도초 = 900 }) {
+function 작업본원격명령({ 작업, 기준, 한도초 = 900, 동등 = false }) {
   const 적용 = zlib.deflateSync(Buffer.from(작업본적용글(), 'utf8'), { level: 9 }).toString('base64');
   const 부트 = 'eval(require("zlib").inflateSync(Buffer.from(process.argv[1],"base64")).toString())';
   return `set -o pipefail
@@ -953,7 +953,7 @@ git -C ~/repo cat-file -e "$BASE^{commit}" 2>/dev/null || { say "서버 미러�
 git clone -q --shared --no-tags --no-checkout ~/repo "$JOBDIR/w" &&
   git -C "$JOBDIR/w" reset -q --mixed --no-refresh "$BASE" || { say "시험용 Git 인덱스 준비 실패"; exit 204; }
 node -e "$BOOT" "$A" list ~/repo "$BASE" "$JOBDIR/files.list" || { say "꺼낼 목록 실패"; exit 204; }
-xargs -0 -r -s 60000 git --literal-pathspecs -C ~/repo archive --format=tar "$BASE" -- < "$JOBDIR/files.list" | tar -x -i -C "$JOBDIR/w" || { say "기준 커밋 꺼내기 실패"; exit 204; }
+git -C "$JOBDIR/w" checkout-index --stdin -z < "$JOBDIR/files.list" || { say "기준 커밋 꺼내기 실패"; exit 204; }
 node -e "$BOOT" "$A" apply "$JOBDIR/patch.gz" "$JOBDIR/w" "$JOBDIR/tests.list" || { say "패치 적용 실패"; exit 205; }
 LOCKSHA=$(git -C ~/repo rev-parse --verify -q "$BASE:package-lock.json" 2>/dev/null || echo none)
 NODEVER=$(node -v 2>/dev/null || echo unknown)
@@ -989,31 +989,21 @@ fi
 mapfile -d '' -t T < "$JOBDIR/tests.list"
 cd "$JOBDIR/w" || exit 205
 say "dev-$got 자리 · 기준 \${BASE:0:10} 위 작업본으로 시험 \${#T[@]}개"
-CI=1 timeout ${Math.max(30, Math.floor(한도초))} node --test --test-reporter=tap "\${T[@]}"`;
+CI=1 timeout ${Math.max(30, Math.floor(한도초))} node --test --test-reporter=${동등 ? './tools/lib/시험동등기록.cjs' : 'tap'} "\${T[@]}"`;
 }
 
 // CLI와 검수 묶음에서만 자동 위임한다. 올리기용 파일별 판정과 읽기 기록은 관련시험의 기존 경로를 따른다.
 function 개발자동시험(root, 시험, { env = process.env, platform = process.platform, 돌림 = spawnSync,
-  환경찾기 = require('./관련시험.js').환경시험 } = {}) {
+  환경찾기 = require('./관련시험.js').환경시험, 수집 = 작업본패치수집, 저장소 } = {}) {
   if (platform !== 'win32' || env.NODE_TEST_CONTEXT || env.SYNK_일꾼 === '끔' ||
     require('./lib/ego차례.js').가드꺼짐(env) || 시험.length < 8 || path.resolve(root) !== path.resolve(__dirname, '..')) return null;
   if (!시험.every(p => /^tests\/[^:*?"<>|\\]+\.test\.[cm]?js$/.test(p) && !p.split('/').includes('..')
     && fs.existsSync(path.join(root, p)))) return null;
   // 20개 경량 시험의 실측은 로컬 1.4초, 원격 준비 포함 37초였다. 짧은 묶음은 PC에서 제한해 실행한다.
   if (시험.length < 24 && 시험.reduce((n, p) => n + fs.statSync(path.join(root, p)).size, 0) < 512 * 1024) return null;
-  if (환경찾기(root, 시험).length) return null;
-  const r = 돌림(process.execPath, [__filename, '--작업본', '--원격전용', ...시험], {
-    env, cwd: root, encoding: 'utf8', windowsHide: true, maxBuffer: 1 << 26, timeout: 21 * 60e3,
+  return require('./lib/일꾼동등검증.cjs').위임(root, 시험, {
+    env, platform, 돌림, 환경찾기, 수집, 저장소, 실행기: __filename,
   });
-  // 실제 실패는 그대로 보고한다. 준비 실패 · 불완전 TAP · 건너뜀은 로컬에서 전부 다시 확인한다.
-  const report = require('./관련시험.js').보고서판정(r.stdout || '');
-  const t = report.요약;
-  if (r.error || report.상태 !== '완료' || !t || t.시험 < 시험.length ||
-      t.건너뜀 !== 0 || t.취소 || t.할일 !== 0) return null;
-  if (r.status === 1 && t.실패수 > 0 && report.본실패 > 0) return r;
-  if (r.status !== 0 || report.실패취소단서 || t.시험 !== t.통과 || t.실패수) return null;
-  console.error('[일꾼시험] 작업본으로 원격 시험 %d파일 완료', 시험.length);
-  return r;
 }
 
 /** 이 PC에서 node --test로 돈다 → 종료 코드. */
@@ -1028,7 +1018,7 @@ function 작업본로컬돌림({ root, 시험, env = process.env }) {
  * --작업본 한 판 → 종료 코드. 원격에서 시험이 돌면 그 결과, 못 돌면 이 PC의 node --test 결과(원격전용이면 2).
  * 덧: { 서버({ 주소얻기, ssh인자 }), 돌림(ssh spawnSync 자리), 로컬돌림, 수집, 까닭확인, 알림 } — 시험이 끼운다.
  */
-async function 작업본실행({ root, 시험, 원격전용 = false, env = process.env, 한도초 = 900 }, 덧 = {}) {
+async function 작업본실행({ root, 시험, 원격전용 = false, 동등 = false, env = process.env, 한도초 = 900 }, 덧 = {}) {
   const 알림 = 덧.알림 || ((m) => console.error(m));
   const 로컬 = 덧.로컬돌림 || 작업본로컬돌림;
   const 상대시험 = [];
@@ -1048,6 +1038,11 @@ async function 작업본실행({ root, 시험, 원격전용 = false, env = proce
   let 수집;
   try { 수집 = (덧.수집 || 작업본패치수집)({ root, env }); } catch (e) { return 폴백(`작업본 차이를 못 모았다 — ${e.message}`); }
   if (수집.폴백) return 폴백(수집.폴백);
+  if (동등) {
+    const stamp = require('./lib/일꾼동등검증.cjs').입력지문(수집);
+    if (!stamp) return 폴백('입력을 빠짐없이 비교할 수 없다');
+    알림('SYNK_INPUT1 ' + stamp);
+  }
   const 서버 = 덧.서버 || require('./일꾼서버.js');
   let 주소;
   try { 주소 = await 서버.주소얻기({ 켜기: false, 최대기다림초: 10 }); } catch (e) { return 폴백(`서버 확인 실패 — ${e.message}`); }
@@ -1055,7 +1050,7 @@ async function 작업본실행({ root, 시험, 원격전용 = false, env = proce
   const 작업 = `${Date.now()}-${process.pid}-${crypto.randomBytes(3).toString('hex')}`;
   const 묶음 = 패치묶기(수집, 상대시험);
   알림(`[일꾼시험 --작업본] 기준 ${수집.기준.slice(0, 10)} · 보냄 ${수집.보낼.length} · 지움 ${수집.지울.length}${수집.건너뜀.length ? ` · 건너뜀 ${수집.건너뜀.length}` : ''} · ${Math.ceil(묶음.length / 1024)}KB`);
-  const p = (덧.돌림 || spawnSync)('ssh', [...서버.ssh인자(주소), 작업본원격명령({ 작업, 기준: 수집.기준, 한도초 })],
+  const p = (덧.돌림 || spawnSync)('ssh', [...서버.ssh인자(주소), 작업본원격명령({ 작업, 기준: 수집.기준, 한도초, 동등 })],
     { input: 묶음, stdio: ['pipe', 'inherit', 'inherit'], windowsHide: true, timeout: (한도초 + 300) * 1000 });
   if (p.error || p.status === null) return 폴백(`SSH가 끝까지 가지 않았다(${p.error?.code || p.signal || '모름'})`);
   if (p.status === 255 || p.status >= 200) return 폴백(`서버 준비 실패(${p.status})`);
@@ -1068,7 +1063,7 @@ async function main(argv = process.argv.slice(2)) {
   if (argv.includes('--작업본')) {
     const 시험 = argv.filter((a) => !a.startsWith('--'));
     if (!시험.length) { console.error('사용: node tools/일꾼시험.js --작업본 <시험 파일…> [--원격전용]'); return 2; }
-    return 작업본실행({ root, 시험, 원격전용: argv.includes('--원격전용') });
+    return 작업본실행({ root, 시험, 원격전용: argv.includes('--원격전용'), 동등: argv.includes('--동등기록') });
   }
   const i = argv.indexOf('--커밋');
   const rev = i >= 0 ? argv[i + 1] : 'HEAD';

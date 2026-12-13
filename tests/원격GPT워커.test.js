@@ -146,21 +146,25 @@ test('로컬 동시 수를 제한해도 서버에는 적용하지 않는다', ()
 
 test('작업본에 자동 위임하되 환경 시험, 잘린 결과, 건너뜀은 PC에서 다시 확인한다', () => {
   const root = path.resolve(__dirname, '..');
-  const cases = Array(24).fill('tests/원격GPT워커.test.js');
-  const opts = { platform: 'win32', env: {}, 환경찾기: () => [], 돌림: (_, args) => {
-    assert.deepEqual(args.slice(1, 3), ['--작업본', '--원격전용']);
-    return { status: 0, stdout: 'TAP version 13\n' + cases.map((_, i) => 'ok ' + (i + 1) + ' - case\n').join('') +
-      '1..24\n# tests 24\n# pass 24\n# fail 0\n# cancelled 0\n# skipped 0\n# todo 0\n# duration_ms 100\n' };
+  const cases = fs.readdirSync(path.join(root,'tests')).filter(x=>x.startsWith('atlas-') && x.endsWith('.test.js')).slice(0,24).map(x=>'tests/'+x);
+  assert.equal(cases.length,24);
+  const patch = { 머리:'1',기준:'2',보낼:[],지울:[],건너뜀:[] };
+  const stamp = require('../tools/lib/일꾼동등검증.cjs').입력지문(patch);
+  const src = require('../tools/lib/시험동등기록.cjs').sourceDigest(root,cases);
+  const opts = { platform: 'win32', env: {}, 수집:()=>patch, 환경찾기: () => [], 돌림: (_, args) => {
+    if (args[0]!=='--test') assert.deepEqual(args.slice(1, 3), ['--작업본', '--원격전용']);
+    return { status: 0, stderr:'SYNK_INPUT1 '+stamp+'\n', stdout: 'TAP version 13\n' + cases.map((_, i) => 'ok ' + (i + 1) + ' - case\n').join('') +
+      '1..24\n# tests 24\n# pass 24\n# fail 0\n# cancelled 0\n# skipped 0\n# todo 0\n# duration_ms 100\n# SYNK_EQ1 v26.1.0 24 '+src+' '+'f'.repeat(64)+'\n' };
   } };
   assert.equal(dev.개발자동시험(root, cases, opts).status, 0);
   assert.equal(dev.개발자동시험(root, cases.slice(0, 2), opts), null);
-  assert.equal(dev.개발자동시험(root, cases, { ...opts, 환경찾기: () => [cases[0]] }), null);
+  assert.equal(dev.개발자동시험(root, cases, { ...opts, 환경찾기: () => cases }), null);
   const failed = opts.돌림('', ['', '--작업본', '--원격전용']).stdout
     .replace('ok 1 - case', 'not ok 1 - case').replace('pass 24', 'pass 23').replace('fail 0', 'fail 1');
   const check = stdout => dev.개발자동시험(root, cases, { ...opts, 돌림: () => ({ status: 1, stdout }) });
   assert.equal(check(failed).status, 1);
   for (const stdout of ['not ok 1 - case', failed.replace('skipped 0', 'skipped 1'), failed.replace('todo 0', 'todo 1')]) {
-    assert.equal(check(stdout), null);
+    assert.equal(check(stdout).status, 1); // 실제 실패 단서는 건너뜀이나 잘린 요약으로 숨기지 않는다.
   }
   for (const stdout of ['', 'ok 1 - case', opts.돌림('', ['', '--작업본', '--원격전용']).stdout.replace('skipped 0', 'skipped 1')]) {
     assert.equal(dev.개발자동시험(root, cases, { ...opts, 돌림: () => ({ status: 0, stdout }) }), null);
