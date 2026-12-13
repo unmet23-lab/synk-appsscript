@@ -1017,3 +1017,90 @@ test('GA3: changing the name request option on an approved draft disables schedu
   for(const h of f.handlers.get('change'))h({type:'change',target:{value:'',dataset:{swBoolField:'nameRequestPost'},hasAttribute:()=>false,closest:()=>null}});
   assert.equal('nameRequestPost' in JSON.parse(f.run('JSON.stringify(socialWorkspaceState.draft)')),false);assert.equal(button.disabled,true);
 });
+
+test('koreanNamePost select: three states, table-gated true option, birthdayKoreanNameTable never echoed back, duplicate drops both, change marks dirty',async()=>{
+  const f=fixture();
+  const TABLE_ON='생일 한국 이름표가 연결되어 있어요. 내용을 수정해도 표는 그대로 유지돼요.';
+  const TABLE_OFF='작업실 예약 도구가 생일표를 함께 등록할 때 자동으로 켜져요.';
+  f.run(`socialWorkspaceState.data.posts=[
+    {id:"pPlain",revision:1,title:"일반",body:"본문",canEdit:true,media:[],variants:[{channelId:"ch",text:"본문",format:"post"}]},
+    {id:"pBday",revision:4,title:"생일",body:"생일 축하",canEdit:true,koreanNamePost:true,birthdayKoreanNameTable:{rows:[{name:"Bat",ko:"바트"}]},media:[],variants:[{channelId:"ch",text:"생일 축하",format:"post"}]}
+  ];`);
+  // new post: auto option shown, "true" disabled without a table, no-table notice
+  f.run('snswOpenDraftReady("",true,false)');
+  let html=f.run('snswComposer()');
+  assert.match(html,/생일 한국 이름 게시물 \(선택\)<select data-sw-bool-field="koreanNamePost">/);
+  assert.match(html,/data-sw-bool-field="koreanNamePost"><option value="" selected>자동 판별<\/option><option disabled value="true">한국 이름 게시물<\/option><option value="false">일반 게시물<\/option><\/select><small>작업실 예약 도구가 생일표를 함께 등록할 때 자동으로 켜져요.<\/small>/);
+  assert.ok(html.includes(TABLE_OFF)&&!html.includes(TABLE_ON));
+  assert.equal('koreanNamePost' in JSON.parse(f.run('JSON.stringify(snswPostInput())')),false,'unset koreanNamePost is omitted');
+  // plain existing post without table: same gating
+  f.run('snswOpenDraftReady("pPlain",true,false)');
+  html=f.run('snswComposer()');
+  assert.match(html,/<option disabled value="true">한국 이름 게시물<\/option>/);
+  // post with table: auto hidden, "true" enabled and selected, table notice
+  f.run('snswOpenDraftReady("pBday",true,false)');
+  html=f.run('snswComposer()');
+  assert.match(html,/data-sw-bool-field="koreanNamePost"><option value="true" selected>한국 이름 게시물<\/option><option value="false">일반 게시물<\/option><\/select><small>생일 한국 이름표가 연결되어 있어요. 내용을 수정해도 표는 그대로 유지돼요.<\/small>/);
+  let body=JSON.parse(f.run('JSON.stringify(snswPostInput())'));
+  assert.equal(body.koreanNamePost,true);
+  assert.equal('birthdayKoreanNameTable' in body,false,'table is never echoed back so the server keeps its latest copy');
+  // change to false marks dirty and sends only koreanNamePost:false
+  for(const h of f.handlers.get('change'))h({type:'change',target:{value:'false',dataset:{swBoolField:'koreanNamePost'},hasAttribute:()=>false,closest:()=>null}});
+  assert.equal(f.run('socialWorkspaceState.dirty'),true);
+  assert.equal(f.run('socialWorkspaceState.draft.koreanNamePost'),false);
+  body=JSON.parse(f.run('JSON.stringify(snswPostInput())'));
+  assert.equal(body.koreanNamePost,false);
+  assert.equal('birthdayKoreanNameTable' in body,false);
+  // empty value deletes the field
+  for(const h of f.handlers.get('change'))h({type:'change',target:{value:'',dataset:{swBoolField:'koreanNamePost'},hasAttribute:()=>false,closest:()=>null}});
+  assert.equal('koreanNamePost' in JSON.parse(f.run('JSON.stringify(socialWorkspaceState.draft)')),false);
+  // duplicate drops both flag and table
+  f.run('snswOpenDraftReady("pBday",true,true)');
+  const draft=JSON.parse(f.run('JSON.stringify(socialWorkspaceState.draft)'));
+  assert.equal('koreanNamePost' in draft,false,'duplicate drops koreanNamePost');
+  assert.equal('birthdayKoreanNameTable' in draft,false,'duplicate drops birthdayKoreanNameTable');
+  html=f.run('snswComposer()');
+  assert.match(html,/<option value="" selected>자동 판별<\/option><option disabled value="true">한국 이름 게시물<\/option>/);
+  assert.ok(html.includes(TABLE_OFF));
+});
+
+test('participation flags stay mutually exclusive: turning one on turns the others off, dateRequestPost is sent and duplicate drops it',()=>{
+  const f=fixture();
+  const set=(key,value)=>{for(const h of f.handlers.get('change'))h({type:'change',target:{value,dataset:{swBoolField:key},hasAttribute:()=>false,closest:()=>null}});};
+  f.run(`socialWorkspaceState.data.posts=[
+    {id:"pName",revision:2,title:"이름",body:"본문",canEdit:true,nameRequestPost:true,birthdayKoreanNameTable:{rows:[{name:"Bat",ko:"바트"}]},media:[],variants:[{channelId:"ch",text:"본문",format:"post"}]},
+    {id:"pDate",revision:5,title:"날짜",body:"날짜 남겨 주세요",canEdit:true,dateRequestPost:true,media:[],variants:[{channelId:"ch",text:"날짜 남겨 주세요",format:"post"}]}
+  ];`);
+  // saved nameRequestPost:true -> switching koreanNamePost on turns nameRequestPost to false
+  f.run('snswOpenDraftReady("pName",true,false)');
+  set('koreanNamePost','true');
+  let draft=JSON.parse(f.run('JSON.stringify(socialWorkspaceState.draft)'));
+  assert.equal(draft.koreanNamePost,true);assert.equal(draft.nameRequestPost,false);
+  let body=JSON.parse(f.run('JSON.stringify(snswPostInput())'));
+  assert.equal(body.koreanNamePost,true);assert.equal(body.nameRequestPost,false);assert.equal('dateRequestPost' in body,false);
+  // and back: nameRequestPost on turns koreanNamePost (not in the saved post) off by deleting it
+  set('nameRequestPost','true');
+  draft=JSON.parse(f.run('JSON.stringify(socialWorkspaceState.draft)'));
+  assert.equal(draft.nameRequestPost,true);assert.equal('koreanNamePost' in draft,false);
+  // temporary draft value on a new post is deleted rather than sent as false
+  f.run('snswOpenDraftReady("",true,false)');
+  set('nameRequestPost','true');set('koreanNamePost','true');
+  draft=JSON.parse(f.run('JSON.stringify(socialWorkspaceState.draft)'));
+  assert.equal(draft.koreanNamePost,true);assert.equal('nameRequestPost' in draft,false);
+  // saved dateRequestPost:true -> nameRequestPost on sends dateRequestPost:false together
+  f.run('snswOpenDraftReady("pDate",true,false)');
+  assert.equal(JSON.parse(f.run('JSON.stringify(snswPostInput())')).dateRequestPost,true,'existing dateRequestPost is echoed');
+  set('nameRequestPost','true');
+  body=JSON.parse(f.run('JSON.stringify(snswPostInput())'));
+  assert.equal(body.nameRequestPost,true);assert.equal(body.dateRequestPost,false);assert.equal('koreanNamePost' in body,false);
+  // choosing false does not touch the other flags
+  f.run('snswOpenDraftReady("pDate",true,false)');
+  set('nameRequestPost','false');
+  body=JSON.parse(f.run('JSON.stringify(snswPostInput())'));
+  assert.equal(body.nameRequestPost,false);assert.equal(body.dateRequestPost,true);
+  // duplicate drops dateRequestPost
+  f.run('snswOpenDraftReady("pDate",true,true)');
+  draft=JSON.parse(f.run('JSON.stringify(socialWorkspaceState.draft)'));
+  assert.equal('dateRequestPost' in draft,false,'duplicate drops dateRequestPost');
+  assert.equal('dateRequestPost' in JSON.parse(f.run('JSON.stringify(snswPostInput())')),false);
+});
