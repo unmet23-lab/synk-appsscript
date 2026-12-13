@@ -1002,20 +1002,21 @@ test('r2 UI audit truth: non-spam deleted comments stay out of spam_deleted filt
   }
 });
 
-test('GA3: changing the name request option on an approved draft disables scheduling at once and repaints the preview',()=>{
+test('GA3: changing the name request option on an approved draft disables scheduling at once and re-renders the workspace',()=>{
   const f=fixture();
   f.run('socialWorkspaceState.data.posts=[{id:"pApproved",revision:3,status:"approved",title:"승인된 초안",body:"본문",nameRequestPost:false,canEdit:true,media:[],variants:[{channelId:"ch",format:"post",text:"본문",options:{}}]}]');
   f.run('snswOpenDraftReady("pApproved",true,false)');assert.equal(f.run('socialWorkspaceState.dirty'),false);
-  const button={disabled:false},original=f.context.document.querySelector;
-  f.context.document.querySelector=selector=>selector==='[data-sw-form="schedule"] button[type=submit]'?button:original(selector);
-  f.preview.innerHTML='';
+  const scheduleButton=()=>f.run('snswPostWorkflow(snswRows("posts")[0])').match(/<button[^>]*type="submit"([^>]*)>승인한 버전 예약/);
+  assert.equal(scheduleButton()[1].includes('disabled'),false,'an approved clean draft can be scheduled');
+  let before=f.renders;
   for(const h of f.handlers.get('change'))h({type:'change',target:{value:'true',dataset:{swBoolField:'nameRequestPost'},hasAttribute:()=>false,closest:()=>null}});
   assert.equal(f.run('socialWorkspaceState.dirty'),true);assert.equal(f.run('socialWorkspaceState.draft.nameRequestPost'),true);
-  assert.equal(button.disabled,true,'the schedule button is disabled until the changed draft is saved again');
-  assert.notEqual(f.preview.innerHTML,'','the preview is repainted');
-  button.disabled=false;
+  assert.ok(f.renders>before,'the whole workspace is re-rendered so every participation select stays in step');
+  assert.equal(scheduleButton()[1].includes('disabled'),true,'the schedule button is disabled until the changed draft is saved again');
+  before=f.renders;
   for(const h of f.handlers.get('change'))h({type:'change',target:{value:'',dataset:{swBoolField:'nameRequestPost'},hasAttribute:()=>false,closest:()=>null}});
-  assert.equal('nameRequestPost' in JSON.parse(f.run('JSON.stringify(socialWorkspaceState.draft)')),false);assert.equal(button.disabled,true);
+  assert.equal('nameRequestPost' in JSON.parse(f.run('JSON.stringify(socialWorkspaceState.draft)')),false);
+  assert.ok(f.renders>before);assert.equal(scheduleButton()[1].includes('disabled'),true);
 });
 
 test('koreanNamePost select: three states, table-gated true option, birthdayKoreanNameTable never echoed back, duplicate drops both, change marks dirty',async()=>{
@@ -1064,6 +1065,7 @@ test('koreanNamePost select: three states, table-gated true option, birthdayKore
   assert.ok(html.includes(TABLE_OFF));
 });
 
+const selected=(html,field)=>{const m=html.match(new RegExp(`<select data-sw-bool-field="${field}">(.*?)</select>`));assert.ok(m,`${field} select is rendered`);const opt=m[1].match(/<option(?: disabled)? value="([^"]*)" selected>/);return opt?opt[1]:null;};
 test('participation flags stay mutually exclusive: turning one on turns the others off, dateRequestPost is sent and duplicate drops it',()=>{
   const f=fixture();
   const set=(key,value)=>{for(const h of f.handlers.get('change'))h({type:'change',target:{value,dataset:{swBoolField:key},hasAttribute:()=>false,closest:()=>null}});};
@@ -1078,15 +1080,26 @@ test('participation flags stay mutually exclusive: turning one on turns the othe
   assert.equal(draft.koreanNamePost,true);assert.equal(draft.nameRequestPost,false);
   let body=JSON.parse(f.run('JSON.stringify(snswPostInput())'));
   assert.equal(body.koreanNamePost,true);assert.equal(body.nameRequestPost,false);assert.equal('dateRequestPost' in body,false);
+  // the re-rendered composer shows both selects in step, so the user can see and undo the switch
+  let rendered=f.run('snswComposer()');
+  assert.equal(selected(rendered,'koreanNamePost'),'true');assert.equal(selected(rendered,'nameRequestPost'),'false');
+  assert.doesNotMatch(rendered,/<option disabled value="true">한국 이름 게시물/,'the table keeps koreanNamePost true selectable');
   // and back: nameRequestPost on turns koreanNamePost (not in the saved post) off by deleting it
   set('nameRequestPost','true');
   draft=JSON.parse(f.run('JSON.stringify(socialWorkspaceState.draft)'));
   assert.equal(draft.nameRequestPost,true);assert.equal('koreanNamePost' in draft,false);
-  // temporary draft value on a new post is deleted rather than sent as false
+  rendered=f.run('snswComposer()');
+  assert.equal(selected(rendered,'nameRequestPost'),'true');assert.equal(selected(rendered,'koreanNamePost'),'');
+  // a new post without a birthday table cannot pick koreanNamePost:true, so only the reachable nameRequestPost path is exercised
   f.run('snswOpenDraftReady("",true,false)');
-  set('nameRequestPost','true');set('koreanNamePost','true');
+  let html=f.run('snswComposer()');
+  assert.match(html,/<option disabled value="true">한국 이름 게시물<\/option>/,'new post without a table keeps the true option disabled');
+  set('nameRequestPost','true');
   draft=JSON.parse(f.run('JSON.stringify(socialWorkspaceState.draft)'));
-  assert.equal(draft.koreanNamePost,true);assert.equal('nameRequestPost' in draft,false);
+  assert.equal(draft.nameRequestPost,true);assert.equal('koreanNamePost' in draft,false);
+  html=f.run('snswComposer()');
+  assert.equal(selected(html,'nameRequestPost'),'true');assert.equal(selected(html,'koreanNamePost'),'');
+  assert.match(html,/<option disabled value="true">한국 이름 게시물<\/option>/);
   // saved dateRequestPost:true -> nameRequestPost on sends dateRequestPost:false together
   f.run('snswOpenDraftReady("pDate",true,false)');
   assert.equal(JSON.parse(f.run('JSON.stringify(snswPostInput())')).dateRequestPost,true,'existing dateRequestPost is echoed');
@@ -1103,4 +1116,43 @@ test('participation flags stay mutually exclusive: turning one on turns the othe
   draft=JSON.parse(f.run('JSON.stringify(socialWorkspaceState.draft)'));
   assert.equal('dateRequestPost' in draft,false,'duplicate drops dateRequestPost');
   assert.equal('dateRequestPost' in JSON.parse(f.run('JSON.stringify(snswPostInput())')),false);
+});
+
+test('restoring a recovery copy keeps the original post participation and table, while a conflict copy starts clean',async()=>{
+  const TABLE_ON='생일 한국 이름표가 연결되어 있어요. 내용을 수정해도 표는 그대로 유지돼요.';
+  const bday={id:"pBday",revision:4,title:"생일",body:"생일 축하",canEdit:true,koreanNamePost:true,nameRequestPost:false,birthdayKoreanNameTable:{rows:[{name:"Bat",ko:"바트"}]},media:[],variants:[{channelId:"ch",text:"생일 축하",format:"post"}]};
+  // same revision: the server copy omits the flags and the table
+  let f=fixture();f.context.bday=bday;
+  f.run('socialWorkspaceState.data.posts=[bday];socialRecoveryState.offers=[{draftKey:"same",postId:"pBday",revision:1,baseRevision:4,draft:{title:"이어 쓴 생일",body:"생일 축하 이어서",variants:[{channelId:"ch",text:"",format:"post"}],media:[]}}]');
+  let work=f.run('snswRecoveryAction("recovery-restore","same")');
+  assert.equal(f.requests[0].path,'/api/social/recovery/check');f.requests[0].resolve({ok:true,currentPostRevision:4});await work;
+  assert.equal(f.run('socialWorkspaceState.editId'),'pBday');
+  let draft=JSON.parse(f.run('JSON.stringify(socialWorkspaceState.draft)'));
+  assert.equal(draft.revision,4);assert.equal(draft.body,'생일 축하 이어서');
+  assert.deepEqual(draft.birthdayKoreanNameTable,bday.birthdayKoreanNameTable);
+  assert.equal(draft.koreanNamePost,true);assert.equal(draft.nameRequestPost,false);assert.equal('dateRequestPost' in draft,false);
+  let html=f.run('snswComposer()');
+  assert.equal(selected(html,'koreanNamePost'),'true');assert.equal(selected(html,'nameRequestPost'),'false');
+  assert.doesNotMatch(html,/<option disabled value="true">한국 이름 게시물/);
+  assert.ok(html.includes(TABLE_ON),'the table notice stays on');
+  let body=JSON.parse(f.run('JSON.stringify(snswPostInput())'));
+  assert.equal(body.koreanNamePost,true);assert.equal('birthdayKoreanNameTable' in body,false,'the table is still never echoed back');
+  // same revision, but the recovery copy carries the user's own choice: that choice wins
+  f=fixture();f.context.bday=bday;
+  f.run('socialWorkspaceState.data.posts=[bday];socialRecoveryState.offers=[{draftKey:"mine",postId:"pBday",revision:1,baseRevision:4,draft:{title:"생일",body:"생일",koreanNamePost:false,variants:[],media:[]}}]');
+  work=f.run('snswRecoveryAction("recovery-restore","mine")');f.requests[0].resolve({ok:true,currentPostRevision:4});await work;
+  draft=JSON.parse(f.run('JSON.stringify(socialWorkspaceState.draft)'));
+  assert.equal(draft.koreanNamePost,false);assert.equal(draft.nameRequestPost,false);assert.ok(draft.birthdayKoreanNameTable);
+  // conflict: restored as a new draft without participation flags or the table
+  f=fixture();f.context.bday={...bday,revision:9};
+  f.run('socialWorkspaceState.data.posts=[bday];socialRecoveryState.offers=[{draftKey:"old",postId:"pBday",revision:0,baseRevision:4,draft:{id:"pBday",revision:4,title:"옛 생일",body:"옛 본문",koreanNamePost:true,nameRequestPost:false,dateRequestPost:false,birthdayKoreanNameTable:{rows:[{name:"Bat",ko:"바트"}]},variants:[],media:[]},conflict:true}]');
+  work=f.run('snswRecoveryAction("recovery-restore","old")');f.requests[0].resolve({ok:true,currentPostRevision:9});await work;
+  assert.equal(f.run('socialWorkspaceState.editId'),'');
+  draft=JSON.parse(f.run('JSON.stringify(socialWorkspaceState.draft)'));
+  for(const k of ['id','revision','koreanNamePost','nameRequestPost','dateRequestPost','birthdayKoreanNameTable'])assert.equal(k in draft,false,`conflict copy drops ${k}`);
+  html=f.run('snswComposer()');
+  assert.equal(selected(html,'koreanNamePost'),'');assert.equal(selected(html,'nameRequestPost'),'');
+  assert.match(html,/<option disabled value="true">한국 이름 게시물<\/option>/);
+  body=JSON.parse(f.run('JSON.stringify(snswPostInput())'));
+  for(const k of ['koreanNamePost','nameRequestPost','dateRequestPost','birthdayKoreanNameTable'])assert.equal(k in body,false);
 });
