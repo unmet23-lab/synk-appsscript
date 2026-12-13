@@ -1089,8 +1089,10 @@ async function runScheduledTask(o = {}) {
     promptFile = path.join(stateDir, 'tmp', `prompt-${id}-${process.pid}-${d.getTime()}.md`);
     C.ensurePrivateDir(path.dirname(promptFile));
     const route = scheduledRoute(task, skill.text, { env, remoteEnabled, comprehensionBrief });
+    // 워커가 끊기는 절대 시각(12-14) — 지시문에 실어 마감 전에 단계 경계로 올리고 스스로 마치게 한다.
+    const deadlineIso = new Date(nowMs() + budget).toISOString();
     const prompt = route.remote ? route.prompt :
-      buildAdapterPrompt(task, skill.text, workDir, startIso, { remoteEnabled, comprehensionBrief }) + route.guide;
+      buildAdapterPrompt(task, skill.text, workDir, startIso, { remoteEnabled, comprehensionBrief, deadlineIso }) + route.guide;
     C.writeFileAtomic(promptFile, prompt, { mode: 0o600 });
 
     // 시험 약화 점검의 비교 기준 — 워커가 push까지 마치면 origin/master가 HEAD와 같아져 diff가 비므로 워커 직전 HEAD를 잡아 둔다.
@@ -1264,8 +1266,8 @@ function scheduledRoute(task, skillText, { env = process.env, remoteEnabled = tr
   return { ...local, guide: '\n\n[코딩과 분석 실행 위치]\n저장소의 코드 작성, 문서 정리, 시험, 공개 소스 분석을 별도 워커에 맡길 때는 32코어 일꾼을 우선한다. GPT워커.js는 기본값, 오푸스는 node tools/원격오푸스워커.js --로컬대체 --동기화경로 <각 작업에 필요한 경로 목록> --지시문 <파일>을 쓴다. 모든 입력 경로와 결과 경로를 포함하고, 전송 뒤 실패한 일은 중복 실행하지 마라. Windows 도구, 로그인, 비밀과 비공개 자료를 읽는 일과 교차 검수, 배포, 커밋은 원래의 PC 절차로 마친다. 원래 검수나 에이전트 수를 줄이거나 새로 늘리지 않는다.\n' };
 }
 
-function buildAdapterPrompt(task, skillText, worktreePath, nowIso, { remoteEnabled = true, comprehensionBrief = '' } = {}) {
-  return C.buildAdapterPrompt({ task, skillText, worktreePath, nowIso, remoteEnabled, comprehensionBrief });
+function buildAdapterPrompt(task, skillText, worktreePath, nowIso, { remoteEnabled = true, comprehensionBrief = '', deadlineIso = null } = {}) {
+  return C.buildAdapterPrompt({ task, skillText, worktreePath, nowIso, remoteEnabled, comprehensionBrief, deadlineIso });
 }
 
 function parseArgs(argv) {

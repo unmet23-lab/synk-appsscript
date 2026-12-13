@@ -750,6 +750,23 @@ test('buildAdapterPrompt(GA10): comprehensionBrief가 비면 줄이 늘지 않�
   }
 });
 
+test('buildAdapterPrompt(12-14): deadlineIso가 있으면 마감 안내 두 줄이 머리말에 붙고, 없거나 잘못되면 바이트가 같다', () => {
+  const task = C.loadCatalog().tasks.find((x) => x.id === 'synk-daily-lab');
+  const args = { task, skillText: '---\nname: x\n---\n\n# 본문\n할 일\n', worktreePath: 'W', nowIso: '2026-12-13T06:00:00.000Z' };
+  const plain = C.buildAdapterPrompt(args);
+  for (const v of [null, undefined, '', 'nope', 0]) assert.equal(C.buildAdapterPrompt({ ...args, deadlineIso: v }), plain, String(v));
+  const iso = '2026-12-13T09:00:00.000Z';
+  const lines = C.deadlineGuideLines(iso);
+  assert.equal(lines.length, 2);
+  assert.ok(lines[0].startsWith('- 이 회차는 12-13 18:00 KST(2026-12-13T09:00:00.000Z)에 강제로 끊긴다.'), lines[0]);
+  assert.ok(lines[0].includes('마감 60분 전부터는 그런 일을 새로 시작하지 마라'));
+  assert.ok(lines[1].includes('마감 25분 전에는') && lines[1].includes('예약사본.js 끝 --실행') && lines[1].includes('「이어서 할 일」'));
+  const withDeadline = C.buildAdapterPrompt({ ...args, deadlineIso: iso });
+  const head = withDeadline.slice(0, withDeadline.indexOf('\n---\n'));
+  for (const line of lines) assert.ok(head.includes(line));
+  assert.equal(withDeadline.replace(lines.map((l) => `${l}\n`).join(''), ''), plain, '마감 두 줄 말고는 그대로');
+});
+
 // ───────────────────────── 실행.js 통합 ─────────────────────────
 
 const FAKE_WORKER = `'use strict';

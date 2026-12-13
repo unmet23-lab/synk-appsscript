@@ -2219,7 +2219,7 @@ test('Threads scanDue stops cleanly with budget-headroom and saves resume progre
 });
 
 test('R4-GA1 YouTube pass stopped by local budget before reading commentThreads keeps existing recentCatchup and historyPageToken',async t=>{
-  const f=youtubeFixture(t);f.enable();await f.sync();f.advance(6*60000);const now=Date.parse(f.now());
+  const f=youtubeFixture(t);f.enable();await f.sync();f.advance(31*60000);const now=Date.parse(f.now());
   const cur=f.store.get('socialInboxConnections','yt');
   const gaps=Array.from({length:5},(_,i)=>({token:'gap-'+i,skip:[],beforeRevision:cur.progress.revision}));
   f.store.put('socialInboxConnections','yt',{...cur,progress:{...cur.progress,historyPending:true,historyPageToken:'hist-tok',historySkipIds:[],historyFullSweep:false,gapResweepNeeded:false,recentGapLost:false,recentCatchup:gaps,replyCursors:[]}});
@@ -2231,6 +2231,17 @@ test('R4-GA1 YouTube pass stopped by local budget before reading commentThreads 
   const result=await f.provider.scanDue();assert.equal(result.failed,0);
   const prog=f.store.get('socialInboxConnections','yt').progress;
   assert.equal(prog.historyPageToken,'hist-tok','history cursor is not reset');assert.equal(prog.recentCatchup.length,5);assert.equal(prog.recentCatchup[0].token,'gap-0');
+});
+
+test('YouTube scheduled scans wait 30 minutes between runs (one shared daily project quota); a manual sync is not held',async t=>{
+  const f=youtubeFixture(t);f.enable();
+  const first=await f.provider.scanDue();assert.equal(first.checked,1);assert.equal(first.failed,0);
+  const afterFirst=f.calls.length;assert.ok(afterFirst>0);
+  f.advance(6*60000);assert.equal((await f.provider.scanDue()).checked,0,'not due 6 minutes later');assert.equal(f.calls.length,afterFirst,'no YouTube read');
+  f.advance(23*60000);assert.equal((await f.provider.scanDue()).checked,0,'not due 29 minutes later');assert.equal(f.calls.length,afterFirst,'no YouTube read');
+  f.advance(2*60000);const due=await f.provider.scanDue();assert.equal(due.checked,1,'due 31 minutes later');assert.equal(due.failed,0);
+  const afterDue=f.calls.length;assert.ok(afterDue>afterFirst);
+  f.advance(60000);await f.sync();assert.ok(f.calls.length>afterDue,'a manual sync reads right away');
 });
 
 test('Meta real-time usage parser and throttle evaluator handle X-App-Usage, X-Business-Use-Case-Usage, malformed headers, regain cooldown, independent scope merge and 15m TTL',()=>{

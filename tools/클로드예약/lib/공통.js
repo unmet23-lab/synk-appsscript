@@ -596,8 +596,30 @@ function splitFrontmatter(text) {
   return { frontmatter: m[0], body: s.slice(m[0].length) };
 }
 
+/** ISO 시각을 「MM-DD HH:mm KST」로(잘못된 값이면 null). */
+function kstClock(iso) {
+  if (typeof iso !== 'string') return null;
+  const t = Date.parse(iso);
+  if (!Number.isFinite(t)) return null;
+  return new Date(t + 9 * 3600_000).toISOString().slice(5, 16).replace('T', ' ') + ' KST';
+}
+
+/**
+ * 회차 마감 안내(12-14) — 워커가 끊기는 시각을 모른 채 마감 40분 전에 새 편 · 새 영상 굽기를 시작하다 시간 초과(124)로
+ * 잘리고, 반쯤 만든 편이 보존 워크트리에 남던 일(LAB 12-07 · 12-10 · 12-11 · 12-13 두 회차)을 막는다.
+ * deadlineIso가 없거나 잘못되면 줄을 더하지 않아 기존 지시문과 바이트 단위로 같다.
+ */
+function deadlineGuideLines(deadlineIso) {
+  const at = kstClock(deadlineIso);
+  if (!at) return [];
+  return [
+    `- 이 회차는 ${at}(${deadlineIso})에 강제로 끊긴다. 오래 걸리는 일(새 편 시작, 영상 · 그림 굽기 묶음, 최종 렌더, 긴 시험)을 시작하기 전마다 \`Get-Date\`로 시각을 보고, 마감 60분 전부터는 그런 일을 새로 시작하지 마라.`,
+    '- 마감 25분 전에는 하던 일을 멈추고 지금까지를 단계 경계로 올린 뒤(`node tools/예약사본.js 넘기기 --실행` → `node tools/바로올리기.js --모두 -m "…" --실행`) `node tools/예약사본.js 끝 --실행`으로 마쳐라. 못 끝낸 편은 기획.md 맨 아래 「이어서 할 일」에 다음 걸음을 적어 다음 회차가 origin에서 이어 받게 한다.',
+  ];
+}
+
 /** 앱 예약 지시문 앞에 CLI 실행 안내 머리말을 붙인다(frontmatter는 뺀다). */
-function buildAdapterPrompt({ task, skillText, worktreePath, nowIso = new Date().toISOString(), remoteEnabled = true, comprehensionBrief = '' }) {
+function buildAdapterPrompt({ task, skillText, worktreePath, nowIso = new Date().toISOString(), remoteEnabled = true, comprehensionBrief = '', deadlineIso = null }) {
   const { body } = splitFrontmatter(skillText);
   const where = worktreePath || '(지정된 작업 폴더)';
   const head = [
@@ -608,6 +630,7 @@ function buildAdapterPrompt({ task, skillText, worktreePath, nowIso = new Date()
     '- Fable 하위 에이전트가 필요하면 바로 호출하되, 한도로 실패하면 Opus 5.5로 이어서 진행한다.',
     '- 작업을 마치면 `node tools/바로올리기.js`로 커밋 · push하고 `node tools/예약사본.js 끝 --실행`까지 완료하라. 워크트리 정리는 실행기가 깨끗할 때만 한다.',
     '- 아래 본문 가운데 세션 보관 · 앱 전용 도구를 부르라는 줄은 이 안내가 우선한다.',
+    ...deadlineGuideLines(deadlineIso),
     ...trackGuideLines(task, { remoteEnabled }),
     // 착수 전 이해도 검문 안내(tools/lib/이해도연결.js) — 비어 있으면 줄을 더하지 않아 기존 지시문과 바이트 단위로 같다.
     ...(typeof comprehensionBrief === 'string' && comprehensionBrief.trim() ? [comprehensionBrief.replace(/\s+$/, '')] : []),
@@ -711,6 +734,7 @@ module.exports = {
   updateState,
   splitFrontmatter,
   buildAdapterPrompt,
+  deadlineGuideLines,
   makeStoppedStub,
   pruneOldLogs,
   sha256,

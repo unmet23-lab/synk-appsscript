@@ -756,8 +756,8 @@ export function createCompanyApp(options={}) {
       if(!socialSourceRuntime.lastAttemptAt||Date.parse(clock())-Date.parse(socialSourceRuntime.lastAttemptAt)>=60000){
         beginRuntime(socialSourceRuntime);jobs.push(socialDistribution.scan({signal:socialAbort.signal}).then(result=>{finishRuntime(socialSourceRuntime,!result.failed);if(result.created)notifySocialChanges();},()=>finishRuntime(socialSourceRuntime,false)));
       }
-      // Check due accounts frequently; scanDue retains each account's 5-minute
-      // interval and request budget even when an earlier account delays its start.
+      // Check due accounts frequently; scanDue retains each account's interval (5 minutes,
+      // YouTube 30 minutes) and request budget even when an earlier account delays its start.
       if(!socialInboxRuntime.lastAttemptAt||Date.parse(clock())-Date.parse(socialInboxRuntime.lastAttemptAt)>=socialInboxRuntime.intervalMs){
         beginRuntime(socialInboxRuntime);jobs.push(socialInboxProvider.scanDue({signal:socialAbort.signal}).then(result=>{finishRuntime(socialInboxRuntime,!result.failed);if(result.imported||result.updated)notifySocialChanges();},()=>finishRuntime(socialInboxRuntime,false)));
       }
@@ -3733,6 +3733,7 @@ export function createCompanyApp(options={}) {
     Object.assign(files,{'/chart-hover.js':['public/chart-hover.js','text/javascript; charset=utf-8'],'/chart-hover.css':['public/chart-hover.css','text/css; charset=utf-8']});
     Object.assign(files,{'/marin-home.js':['public/marin-home.js','text/javascript; charset=utf-8'],'/marin-home.css':['public/marin-home.css','text/css; charset=utf-8'],'/workspace-lobby.css':['public/workspace-lobby.css','text/css; charset=utf-8'],'/workspace-theme.js':['public/workspace-theme.js','text/javascript; charset=utf-8'],'/marin.webp':['public/marin.webp','image/webp']});
     Object.assign(files,{'/workspace-jelly.css':['public/workspace-jelly.css','text/css; charset=utf-8'],'/workspace-jelly.js':['public/workspace-jelly.js','text/javascript; charset=utf-8']});
+    Object.assign(files,{'/workspace-client.css':['public/workspace-client.css','text/css; charset=utf-8']});
     // 워크스페이스 젤리 유리의 방 오브제(쉬는 모습, 일을 마친 모습, 작은 표식, 한 번 도는 움직임과 밤 바탕용)
     for(const room of ['lab','shift','pulse','path','lounge','desk'])for(const part of ['rest','end','ic','rest-n','end-n','play','play-n'])files[`/ws-jelly/${room}-${part}.webp`]=[`public/ws-jelly/${room}-${part}.webp`,'image/webp'];
     Object.assign(files,{'/marin-work.js':['public/marin-work.js','text/javascript; charset=utf-8'],'/marin-work.css':['public/marin-work.css','text/css; charset=utf-8']});

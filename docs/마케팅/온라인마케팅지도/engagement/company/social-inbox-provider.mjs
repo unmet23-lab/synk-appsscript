@@ -101,6 +101,12 @@ const isMetaThrottledPlatform=platform=>platform==='instagram'||platform==='face
 const collectionLimitFor=channel=>isMetaThrottledPlatform(channel?.platform)?META_COLLECTION_LIMIT:DEFAULT_COLLECTION_LIMIT;
 const scanRequestsFor=channel=>isMetaThrottledPlatform(channel?.platform)?META_SCAN_REQUESTS:DEFAULT_SCAN_REQUESTS;
 const defaultMaxCommentsFor=channel=>isMetaThrottledPlatform(channel?.platform)?META_MAX_COMMENTS:DEFAULT_MAX_COMMENTS;
+// Scheduled scans start at most once per interval per channel. YouTube waits 30 minutes (2026-12-14): every YouTube channel
+// shares one Google project's 10,000 daily units, and a 5-minute scan per channel (channels.list mine + commentThreads.list,
+// about 17 channels) spent ~10,200 units a day, so uploads failed with YOUTUBE_QUOTA from mid-morning KST. A manual sync()
+// is not limited by this interval.
+const SCAN_INTERVAL_MS=5*60000,YOUTUBE_SCAN_INTERVAL_MS=30*60000;
+const scanIntervalFor=channel=>channel?.platform==='youtube'?YOUTUBE_SCAN_INTERVAL_MS:SCAN_INTERVAL_MS;
 // Author fields added 2026-12-07 and threadExternalId 2026-12-08: rows saved before gain them without a revision bump.
 const ADDED_FIELDS=new Set(['authorExternalId','isOwnComment','threadExternalId']);
 export function createSocialInboxProvider({store,getCredentials,fetchImpl=globalThis.fetch,clock=()=>new Date().toISOString()}={}){
@@ -1140,7 +1146,7 @@ export function createSocialInboxProvider({store,getCredentials,fetchImpl=global
         if(closed||joined.aborted)break;
         const channel=store.get('channels',saved.id),actor=store.get('users',saved.updatedBy),state=store.get(SETTINGS,saved.id);
         if(!state?.enabled||!channel||channel.active===false||channel.hidden===true||!actor?.active||!canWriteChannel(actor,channel)||inFlight.has(channel.id)||!capability(channel).canSync)continue;
-        if(state.lastAttemptAt&&Date.parse(state.lastAttemptAt)>Date.parse(now())-5*60000)continue;
+        if(state.lastAttemptAt&&Date.parse(state.lastAttemptAt)>Date.parse(now())-scanIntervalFor(channel))continue;
         const budget=store.get(BUDGET,channel.id),nowMs=Date.parse(now()),hourAgo=nowMs-3600000;if(budget?.retryAt>nowMs)continue;
         // Real-time Meta usage throttling: skip scheduled scan at >=80% (or active regain cooldown) and halve cap at 60~79%.
         const metaThrottle=channelMetaThrottle(channel,store.secret('channel:'+channel.id),nowMs);

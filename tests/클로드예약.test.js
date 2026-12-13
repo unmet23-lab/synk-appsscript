@@ -484,6 +484,12 @@ test('실행(축 2): 워커 인자 끝에 --로컬사유 scheduler를 붙이고 
     assert.deepEqual(got.argv.slice(-2), ['--로컬사유', 'scheduler']);
     assert.equal(got.argv.filter(a => a === '--로컬사유').length, 1);
     assert.ok(!fs.readFileSync(path.join(__dirname, '..', 'tools', '클로드예약', '실행.js'), 'utf8').includes('SYNK_LOCAL_REASON'));
+    // 12-14: 워커 지시문에 끊기는 절대 시각과 마무리 규칙이 실린다(로컬 회차).
+    const m = /- 이 회차는 \d\d-\d\d \d\d:\d\d KST\((\d{4}-\d\d-\d\dT[\d:.]+Z)\)에 강제로 끊긴다\./.exec(got.prompt);
+    assert.ok(m, got.prompt.slice(0, 1500));
+    const left = Date.parse(m[1]) - Date.now();
+    assert.ok(left > 0 && left <= 10_000 * 60_000, `마감은 앞으로 작업 한도 안: ${left}`);
+    assert.ok(got.prompt.indexOf('마감 25분 전에는') < got.prompt.indexOf('\n---\n'), '마감 안내는 본문 앞 머리말에 든다');
   } finally { f.cleanup(); }
 });
 
