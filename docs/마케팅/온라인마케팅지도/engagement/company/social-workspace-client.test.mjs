@@ -1025,7 +1025,7 @@ test('koreanNamePost select: three states, table-gated true option, birthdayKore
   const TABLE_OFF='작업실 예약 도구가 생일표를 함께 등록할 때 자동으로 켜져요.';
   f.run(`socialWorkspaceState.data.posts=[
     {id:"pPlain",revision:1,title:"일반",body:"본문",canEdit:true,media:[],variants:[{channelId:"ch",text:"본문",format:"post"}]},
-    {id:"pBday",revision:4,title:"생일",body:"생일 축하",canEdit:true,koreanNamePost:true,birthdayKoreanNameTable:{rows:[{name:"Bat",ko:"바트"}]},media:[],variants:[{channelId:"ch",text:"생일 축하",format:"post"}]}
+    {id:"pBday",revision:4,title:"생일",body:"생일 축하",brandId:"synk",category:"상시 안내",canEdit:true,koreanNamePost:true,birthdayKoreanNameTable:{rows:[{name:"Bat",ko:"바트"}]},media:[],variants:[{channelId:"ch",text:"생일 축하",format:"post"}]}
   ];`);
   // new post: auto option shown, "true" disabled without a table, no-table notice
   f.run('snswOpenDraftReady("",true,false)');
@@ -1045,16 +1045,30 @@ test('koreanNamePost select: three states, table-gated true option, birthdayKore
   let body=JSON.parse(f.run('JSON.stringify(snswPostInput())'));
   assert.equal(body.koreanNamePost,true);
   assert.equal('birthdayKoreanNameTable' in body,false,'table is never echoed back so the server keeps its latest copy');
-  // change to false marks dirty and sends only koreanNamePost:false
+  // change to false marks dirty, sends only koreanNamePost:false and keeps the fold holding the select open
+  assert.match(html,/<details class="sw-meta-fold sw-form-toggle"><summary>/,'a classified post starts with the fold closed');
   for(const h of f.handlers.get('change'))h({type:'change',target:{value:'false',dataset:{swBoolField:'koreanNamePost'},hasAttribute:()=>false,closest:()=>null}});
   assert.equal(f.run('socialWorkspaceState.dirty'),true);
   assert.equal(f.run('socialWorkspaceState.draft.koreanNamePost'),false);
   body=JSON.parse(f.run('JSON.stringify(snswPostInput())'));
   assert.equal(body.koreanNamePost,false);
   assert.equal('birthdayKoreanNameTable' in body,false);
-  // empty value deletes the field
-  for(const h of f.handlers.get('change'))h({type:'change',target:{value:'',dataset:{swBoolField:'koreanNamePost'},hasAttribute:()=>false,closest:()=>null}});
-  assert.equal('koreanNamePost' in JSON.parse(f.run('JSON.stringify(socialWorkspaceState.draft)')),false);
+  assert.equal(f.run('socialWorkspaceState.forms.metaOpen'),true);
+  html=f.run('snswComposer()');
+  assert.match(html,/<details class="sw-meta-fold sw-form-toggle" open>/,'the re-render does not fold the select away');
+  assert.equal(selected(html,'koreanNamePost'),'false');
+  assert.doesNotMatch(html,/data-sw-bool-field="koreanNamePost"><option value=""/,'a saved flag cannot go back to automatic');
+  // a new draft and an undecided post really offer the automatic option: choosing it again deletes the field
+  for(const id of ['','pPlain']){
+    f.run(`snswOpenDraftReady("${id}",true,false)`);
+    for(const [value,expected] of [['false',false],['',undefined]]){
+      assert.match(f.run('snswComposer()'),new RegExp(`data-sw-bool-field="koreanNamePost">.*?<option value="${value}"`),'the chosen option is on screen');
+      for(const h of f.handlers.get('change'))h({type:'change',target:{value,dataset:{swBoolField:'koreanNamePost'},hasAttribute:()=>false,closest:()=>null}});
+      assert.equal(f.run('socialWorkspaceState.draft.koreanNamePost'),expected);
+      assert.equal(selected(f.run('snswComposer()'),'koreanNamePost'),value);
+    }
+    assert.equal('koreanNamePost' in JSON.parse(f.run('JSON.stringify(snswPostInput())')),false);
+  }
   // duplicate drops both flag and table
   f.run('snswOpenDraftReady("pBday",true,true)');
   const draft=JSON.parse(f.run('JSON.stringify(socialWorkspaceState.draft)'));
@@ -1143,29 +1157,60 @@ test('restoring a recovery copy keeps the original post participation and table,
   work=f.run('snswRecoveryAction("recovery-restore","mine")');f.requests[0].resolve({ok:true,currentPostRevision:4});await work;
   draft=JSON.parse(f.run('JSON.stringify(socialWorkspaceState.draft)'));
   assert.equal(draft.koreanNamePost,false);assert.equal(draft.nameRequestPost,false);assert.ok(draft.birthdayKoreanNameTable);
-  // server copy that already turned another kind on: the original's other true kind is not copied beside it
+  // server copy that already turned another kind on: the original's kind is switched off explicitly, because the server keeps an omitted flag
   f=fixture();f.context.bday=bday;
   f.run('socialWorkspaceState.data.posts=[bday];socialRecoveryState.offers=[{draftKey:"srvdate",local:false,postId:"pBday",revision:1,baseRevision:4,draft:{title:"생일",body:"생일",dateRequestPost:true,variants:[],media:[]}}]');
   work=f.run('snswRecoveryAction("recovery-restore","srvdate")');f.requests[0].resolve({ok:true,currentPostRevision:4});await work;
   draft=JSON.parse(f.run('JSON.stringify(socialWorkspaceState.draft)'));
-  assert.equal(draft.dateRequestPost,true);assert.equal('koreanNamePost' in draft,false,'no second true kind from the original');assert.ok(draft.birthdayKoreanNameTable);
-  // device copy where the user cleared the flags back to automatic: the original flags do not come back
+  assert.equal(draft.dateRequestPost,true);assert.equal(draft.koreanNamePost,false,'no second true kind from the original');assert.ok(draft.birthdayKoreanNameTable);
+  html=f.run('snswComposer()');assert.equal(selected(html,'koreanNamePost'),'false');assert.equal(selected(html,'nameRequestPost'),'false');
+  body=JSON.parse(f.run('JSON.stringify(snswPostInput())'));
+  assert.equal(body.dateRequestPost,true);assert.equal(body.koreanNamePost,false);assert.equal(body.nameRequestPost,false);
+  // device copy that omits the flags: the saved flags come back, matching what the server keeps and what the selects can show
   f=fixture();f.context.bday=bday;
   f.run('socialWorkspaceState.data.posts=[bday];socialRecoveryState.offers=[{draftKey:"autoLocal",local:true,postId:"pBday",revision:1,baseRevision:4,draft:{title:"생일",body:"자동 판별로 바꿈",variants:[],media:[]}}]');
   work=f.run('snswRecoveryAction("recovery-restore","autoLocal")');f.requests[0].resolve({ok:true,currentPostRevision:4});await work;
   assert.equal(f.run('socialWorkspaceState.editId'),'pBday');
   draft=JSON.parse(f.run('JSON.stringify(socialWorkspaceState.draft)'));
-  for(const k of ['koreanNamePost','nameRequestPost','dateRequestPost'])assert.equal(k in draft,false,`device copy keeps ${k} unset`);
+  assert.equal(draft.koreanNamePost,true);assert.equal(draft.nameRequestPost,false);assert.equal('dateRequestPost' in draft,false);
   assert.deepEqual(draft.birthdayKoreanNameTable,bday.birthdayKoreanNameTable,'the table link stays for a device copy');
+  html=f.run('snswComposer()');assert.equal(selected(html,'koreanNamePost'),'true');assert.equal(selected(html,'nameRequestPost'),'false');
   body=JSON.parse(f.run('JSON.stringify(snswPostInput())'));
-  for(const k of ['koreanNamePost','nameRequestPost','dateRequestPost','birthdayKoreanNameTable'])assert.equal(k in body,false);
+  assert.equal(body.koreanNamePost,true);assert.equal(body.nameRequestPost,false);
+  for(const k of ['dateRequestPost','birthdayKoreanNameTable'])assert.equal(k in body,false);
   // device copy where the user switched to another kind and cleared the old one: never two kinds on at once
   f=fixture();f.context.bday=bday;
   f.run('socialWorkspaceState.data.posts=[bday];socialRecoveryState.offers=[{draftKey:"swapLocal",local:true,postId:"pBday",revision:1,baseRevision:4,draft:{title:"생일",body:"날짜 요청으로 바꿈",dateRequestPost:true,variants:[],media:[]}}]');
   work=f.run('snswRecoveryAction("recovery-restore","swapLocal")');f.requests[0].resolve({ok:true,currentPostRevision:4});await work;
   draft=JSON.parse(f.run('JSON.stringify(socialWorkspaceState.draft)'));
-  assert.equal(draft.dateRequestPost,true);assert.equal('koreanNamePost' in draft,false);assert.equal('nameRequestPost' in draft,false);
+  assert.equal(draft.dateRequestPost,true);assert.equal(draft.koreanNamePost,false);assert.equal(draft.nameRequestPost,false);
+  html=f.run('snswComposer()');assert.equal(selected(html,'koreanNamePost'),'false');assert.equal(selected(html,'nameRequestPost'),'false');
+  body=JSON.parse(f.run('JSON.stringify(snswPostInput())'));
+  assert.equal(body.dateRequestPost,true);assert.equal(body.koreanNamePost,false);assert.equal(body.nameRequestPost,false);
   assert.equal(['koreanNamePost','nameRequestPost','dateRequestPost'].filter(k=>draft[k]===true).length,1,'only one kind is on');
+  // older copies holding two kinds at once: exactly one survives, so the save is not rejected
+  const restore=async(posts,offer)=>{
+    f=fixture();f.context.posts=posts;f.context.offer={draftKey:'r',revision:1,...offer};
+    f.run('socialWorkspaceState.data.posts=posts;socialRecoveryState.offers=[offer]');
+    const done=f.run('snswRecoveryAction("recovery-restore","r")');f.requests[0].resolve({ok:true,currentPostRevision:offer.baseRevision});await done;
+    draft=JSON.parse(f.run('JSON.stringify(socialWorkspaceState.draft)'));html=f.run('snswComposer()');body=JSON.parse(f.run('JSON.stringify(snswPostInput())'));
+  };
+  const KINDS=['nameRequestPost','koreanNamePost','dateRequestPost'],flags=o=>Object.fromEntries(KINDS.filter(k=>k in o).map(k=>[k,o[k]]));
+  const pDate={id:'pDate',revision:5,title:'날짜',body:'날짜',canEdit:true,dateRequestPost:true,media:[],variants:[]};
+  await restore([pDate],{local:true,postId:'pDate',baseRevision:5,draft:{title:'날짜',body:'이름으로 바꿈',nameRequestPost:true,dateRequestPost:true,variants:[],media:[]}});
+  assert.equal(f.run('socialWorkspaceState.editId'),'pDate');
+  assert.deepEqual(flags(draft),{nameRequestPost:true,dateRequestPost:false},'the kind the user newly turned on wins');
+  assert.deepEqual(flags(body),{nameRequestPost:true,dateRequestPost:false});
+  assert.equal(selected(html,'nameRequestPost'),'true');assert.equal(selected(html,'koreanNamePost'),'');
+  // the same cleanup for a new draft that has no saved post
+  await restore([],{local:true,postId:null,baseRevision:0,draft:{title:'새 글',body:'새 글',nameRequestPost:true,koreanNamePost:true,variants:[],media:[]}});
+  assert.deepEqual(flags(draft),{nameRequestPost:true});assert.deepEqual(flags(body),{nameRequestPost:true});
+  assert.equal(selected(html,'nameRequestPost'),'true');assert.equal(selected(html,'koreanNamePost'),'');
+  // a post that never had a saved flag stays on automatic
+  await restore([{id:'pPlain',revision:2,title:'일반',body:'본문',canEdit:true,media:[],variants:[]}],{local:true,postId:'pPlain',baseRevision:2,draft:{title:'일반',body:'이어 쓴 본문',variants:[],media:[]}});
+  assert.equal(f.run('socialWorkspaceState.editId'),'pPlain');
+  assert.deepEqual(flags(draft),{});assert.deepEqual(flags(body),{});
+  for(const k of ['nameRequestPost','koreanNamePost']){assert.equal(selected(html,k),'');assert.match(html,new RegExp(`data-sw-bool-field="${k}"><option value="" selected>자동 판별`));}
   // conflict: restored as a new draft without participation flags or the table
   f=fixture();f.context.bday={...bday,revision:9};
   f.run('socialWorkspaceState.data.posts=[bday];socialRecoveryState.offers=[{draftKey:"old",postId:"pBday",revision:0,baseRevision:4,draft:{id:"pBday",revision:4,title:"옛 생일",body:"옛 본문",koreanNamePost:true,nameRequestPost:false,dateRequestPost:false,birthdayKoreanNameTable:{rows:[{name:"Bat",ko:"바트"}]},variants:[],media:[]},conflict:true}]');
