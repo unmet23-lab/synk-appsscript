@@ -1,0 +1,10 @@
+Generate one photorealistic vertical photo, 9:16 portrait (1024x1536 or similar tall frame).
+
+Scene: a cozy small Korean apartment living room on a snowy Christmas evening, shot on a phone at chest height, looking toward a window.
+Depth layers must be clearly separate (this photo will be split into depth layers):
+- NEAR foreground (bottom 25% of frame): a low wooden coffee table edge with a steaming mug and two wrapped gift boxes (red paper, gold ribbon), slightly out of focus.
+- MID-near (left third): a 1.6 m decorated Christmas tree with warm white fairy lights, a few gold and red ornaments, standing on the floor.
+- MID (center-right): a soft beige sofa with a knitted throw blanket.
+- FAR background: a large window with snow falling outside, blurred city lights and a snowy rooftop beyond the glass.
+Lighting: warm indoor lamp light, cool blue outside the window. Natural phone-photo look, real textures, no cinematic grading.
+No people, no animals, no characters, no text, no letters, no logos, no watermark, no border.

@@ -1,0 +1,45 @@
+{
+  "task_dir": "25d-tasks/20261213_153654",
+  "clean_image": "25d-tasks/20261213_153654/original_clean.png",
+  "aspect_ratio": "9:16",
+  "depth_intensity": "medium",
+  "layer_count": 4,
+  "layers": [
+    {
+      "id": "L1",
+      "file": "L1.png",
+      "name": "Cozy Apartment Shell & Snowy Night Window",
+      "role": "Opaque Background Plate",
+      "z": 2400,
+      "transparent": false,
+      "prompt": "Using the provided 9:16 reference photograph, generate Layer L1 (far opaque background plate, aspect ratio 9:16). Preserve exact original framing, perspective, lighting, brushwork, photographic grain, and exact pixel coordinates—do not crop, zoom, pan, add borders, or shift any element. Keep ONLY the architectural apartment room background: the warm beige ceiling and walls, the far-left wooden bookcase edge with the warm glowing cream floor lamp and white pot with trailing green pothos leaves, the beige pleated curtain, the large brown double-pane window overlooking the snowy winter night cityscape (illuminated apartment buildings and snow-covered rooftop), and the warm oak hardwood floor. Completely remove ALL midground and foreground subjects: (1) remove the entire decorated Christmas tree, lights, ornaments, and black metal stand; (2) remove the entire beige fabric sofa and cream cable-knit throw blanket; (3) remove the entire foreground walnut wooden coffee table, the two red gift boxes with gold ribbons, and the cream ceramic mug with rising steam. Seamlessly inpaint the hidden areas with continuous vertical pleats of the beige curtain, the lower-left brown window frame corner and horizontal window sill, the warm beige lower wall and wooden baseboard, and continuous warm oak hardwood floor planks extending cleanly all the way down to the bottom edge of the frame. Output a clean, full-bleed opaque 9:16 PNG."
+    },
+    {
+      "id": "L2",
+      "file": "L2.png",
+      "name": "Lit Decorated Christmas Tree",
+      "role": "Far-Midground Subject (RGBA)",
+      "z": 1480,
+      "transparent": true,
+      "prompt": "Using the provided 9:16 reference photograph, extract Layer L2 (far-midground hero element, aspect ratio 9:16). Preserve exact original framing, perspective, lighting, brushwork, and exact pixel coordinates—do not crop, zoom, pan, add borders, or shift any element. Keep ONLY the decorated evergreen Christmas tree standing in the left midground, including all pine branches and needles, warm glowing fairy string lights, glossy red ornaments, champagne-gold baubles, and its black four-legged metal stand at their exact original size and pixel position. Completely remove everything else: remove the far-left floor lamp, white planter pot, trailing pothos vine, wooden bookshelf, warm beige walls and ceiling, pleated beige curtain, brown window and snowy night city view, hardwood floor, beige sofa with knit blanket, and the foreground coffee table with red gift boxes and mug. Output a PNG with a 100% true transparent alpha background (no solid color fill, no white background, no black background, no checkerboard pattern), preserving natural fine alpha edges around the pine needles."
+    },
+    {
+      "id": "L3",
+      "file": "L3.png",
+      "name": "Beige Fabric Sofa & Cable-Knit Throw Blanket",
+      "role": "Near-Midground Subject (RGBA)",
+      "z": 1020,
+      "transparent": true,
+      "prompt": "Using the provided 9:16 reference photograph, extract Layer L3 (near-midground furniture plane, aspect ratio 9:16). Preserve exact original framing, perspective, lighting, brushwork, and exact pixel coordinates—do not crop, zoom, pan, add borders, or shift any element. Keep ONLY the cozy beige upholstered fabric sofa on the right midground (including its black front leg) and the chunky cream cable-knit fringed throw blanket draped over its left armrest and seat cushion, at their exact original size and pixel position. Completely remove everything else: remove the ceiling, walls, curtain, brown window and snowy cityscape, Christmas tree, hardwood floor, and the foreground wooden coffee table, red gift boxes, and cream ceramic mug. Cleanly remove the faint rising white mug steam wisps overlapping the front of the sofa seat cushion, and cleanly complete the straight lower-right upholstered skirt edge of the sofa where the back edge of the wooden coffee table slightly overlapped. Output a PNG with a 100% true transparent alpha background (no solid color fill, no white background, no black background, no checkerboard pattern)."
+    },
+    {
+      "id": "L4",
+      "file": "L4.png",
+      "name": "Foreground Walnut Coffee Table, Red Gift Boxes & Steaming Mug",
+      "role": "Near-Foreground Framing Plane (RGBA)",
+      "z": 620,
+      "transparent": true,
+      "prompt": "Using the provided 9:16 reference photograph, extract Layer L4 (near-foreground tabletop plane, aspect ratio 9:16). Preserve exact original framing, perspective, lighting, brushwork, and exact pixel coordinates—do not crop, zoom, pan, add borders, or shift any element. Keep ONLY the close-up foreground warm walnut wooden coffee table spanning the bottom of the frame, together with the two glossy red Christmas gift boxes tied with golden satin ribbons and bows sitting on the left side of the tabletop, and the cream ceramic mug on the right side of the tabletop including its soft wisps of rising warm steam, at their exact original size and pixel position. Completely remove everything above and behind the coffee table, gift boxes, ceramic mug, and rising steam (remove the hardwood floor, beige sofa and knit blanket, Christmas tree, left bookshelf/lamp/plant, curtain, brown window and snowy cityscape, walls, and ceiling). Output a PNG with a 100% true transparent alpha background (no solid color fill, no white background, no black background, no checkerboard pattern), preserving soft semi-transparent alpha on the rising steam wisps above the mug."
+    }
+  ]
+}
