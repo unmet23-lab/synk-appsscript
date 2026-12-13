@@ -83,7 +83,7 @@ module.exports = async ({ open, boot, until, wait, capture, check, key, signedIn
       moreBtn:vis(q(${JSON.stringify(MORE_BTN)}))?q(${JSON.stringify(MORE_BTN)}).getAttribute('aria-label'):null,
       seg:qa('#portal-entry [data-orb-seg] [role=tab]').filter(vis).length,
       subnav:vis(sn)?{back:sn.querySelector('.subnav-back')?.textContent.trim()||'',here:sn.querySelector('.subnav-here')?.textContent||'',tabs:[...sn.querySelectorAll('.subnav-tab')].filter(vis).map(b=>b.textContent.trim())}:null,
-      fan:vis(q('#portal-entry .fan')),fanRooms:qa('#portal-entry .fan-room').filter(vis).map(b=>b.dataset.orbArg+':'+(b.querySelector('.fan-rn')?.textContent||'')+(b.getAttribute('aria-current')==='page'?'*':'')),
+      fan:vis(q('#portal-entry .fan')),fanRooms:qa('#portal-entry .fan-room').filter(vis).map(b=>b.dataset.orbArg+':'+(b.querySelector('.fan-rn')?.textContent||'')+(b.getAttribute('aria-current')==='page'?'*':'')),fanNow:qa('#portal-entry .fan .fan-now,#portal-entry .fan .fan-rd').filter(vis).filter(e=>e.textContent==='지금 여기').length,
       palette:vis(q('#portal-entry [data-command-palette]')),
       prog:st?.dataset.prog||null,heading:q('#portal-entry [data-orb-heading]')?.textContent||'',
       focus:fa?{tag:fa.tagName,act:fa.dataset?.orbAct||'',arg:fa.dataset?.orbArg||'',group:fa.dataset?.tdGroup||'',go:fa.dataset?.tdGo!==undefined,inSheet:!!sheet&&sheet.contains(fa),inMore:!!more&&more.contains(fa),title:fa.id==='orb-td-say',cls:String(fa.className||'').slice(0,40)}:null,
@@ -260,6 +260,8 @@ module.exports = async ({ open, boot, until, wait, capture, check, key, signedIn
     const n1 = await poll(() => look(w), v => v.fan && v.fanRooms.length > 0, { timeout: 3000 });
     check('today the 「SOLIO ⌄」 fan lists the places with 오늘 as the current one',
       n1.fan && JSON.stringify(n1.fanRooms.map(r => r.split(':')[0])) === JSON.stringify(['oneclick', 'design', 'shortform', 'bizplan']) && n1.fanRooms[0].endsWith('*'), n1.fanRooms);
+    check('today the 「SOLIO ⌄」 fan says 「지금 여기」 once, on 오늘, and not again on the SOLIO line',
+      n1.fanNow === 1, { fanNow: n1.fanNow });
     await shots(w, 'fan', { light: false });
     await key(w, 'Escape'); await wait(300);
 

@@ -153,6 +153,8 @@
 #portal-entry .fan-now{display:none}
 #portal-entry .fan-go[aria-current="true"] .fan-d{display:none}
 #portal-entry .fan-go[aria-current="true"] .fan-now{display:inline}
+/* 솔리오 아래 자리 가운데 하나가 「지금 여기」이면 솔리오 이름 줄에는 같은 말을 다시 달지 않는다. 두 줄에 겹쳐 보였다(메뉴 정리 1단계 마감 점검) */
+#portal-entry .fan-go[aria-current="true"]:has(+ .fan-rooms .fan-room[aria-current="page"]) .fan-now{display:none}
 #portal-entry .fan-go[aria-current="true"] .fan-n{color:var(--paper)}
 #portal-entry .fan-go:hover .fan-n,#portal-entry .fan-go:focus-visible .fan-n,#portal-entry .fan-go.hot .fan-n{color:var(--paper)}
 #portal-entry .fan-go:hover .fan-d,#portal-entry .fan-go:focus-visible .fan-d,#portal-entry .fan-go.hot .fan-d{color:rgba(243,241,236,.84)}
