@@ -1,0 +1,55 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "m1",
+ "text": "딸기 케이크 하나 주세요.",
+ "dur": 1.531,
+ "words": [
+  {
+   "text": "딸기",
+   "start": 0.02,
+   "end": 0.341
+  },
+  {
+   "text": "케이크",
+   "start": 0.421,
+   "end": 0.742
+  },
+  {
+   "text": "하나",
+   "start": 0.823,
+   "end": 0.943
+  },
+  {
+   "text": "주세요.",
+   "start": 1.003,
+   "end": 1.531
+  }
+ ],
+ "source": {
+  "key": "bc37bf5da58d976d12da4c49e30326ef",
+  "voice": {
+   "id": "tc_666a9871abcf27a5169850d0",
+   "name": "소진"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "normal",
+   "intensity": 0.7,
+   "tempo": 0.95,
+   "seed": 12251,
+   "lufs": -16,
+   "voiceId": "tc_666a9871abcf27a5169850d0"
+  },
+  "speed": 1,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 10,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 435
+ }
+}

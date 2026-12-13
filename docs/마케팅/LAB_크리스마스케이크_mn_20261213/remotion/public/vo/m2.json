@@ -1,0 +1,50 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "m2",
+ "text": "초는 하나만 주세요.",
+ "dur": 1.357,
+ "words": [
+  {
+   "text": "초는",
+   "start": 0.02,
+   "end": 0.343
+  },
+  {
+   "text": "하나만",
+   "start": 0.403,
+   "end": 0.787
+  },
+  {
+   "text": "주세요.",
+   "start": 0.848,
+   "end": 1.357
+  }
+ ],
+ "source": {
+  "key": "266b2ca0cdb245800054496539cb79f5",
+  "voice": {
+   "id": "tc_666a9871abcf27a5169850d0",
+   "name": "소진"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "normal",
+   "intensity": 0.7,
+   "tempo": 0.95,
+   "seed": 12253,
+   "lufs": -16,
+   "voiceId": "tc_666a9871abcf27a5169850d0"
+  },
+  "speed": 1,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 10,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 472
+ }
+}

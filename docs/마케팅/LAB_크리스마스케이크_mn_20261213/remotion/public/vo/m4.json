@@ -1,0 +1,45 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "m4",
+ "text": "포장해 주세요.",
+ "dur": 0.946,
+ "words": [
+  {
+   "text": "포장해",
+   "start": 0.02,
+   "end": 0.406
+  },
+  {
+   "text": "주세요.",
+   "start": 0.467,
+   "end": 0.946
+  }
+ ],
+ "source": {
+  "key": "c9361591951ccb3fedf0b0025963288a",
+  "voice": {
+   "id": "tc_666a9871abcf27a5169850d0",
+   "name": "소진"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "normal",
+   "intensity": 0.65,
+   "tempo": 0.96,
+   "seed": 122571,
+   "lufs": -16,
+   "voiceId": "tc_666a9871abcf27a5169850d0"
+  },
+  "speed": 1,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 10,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 467
+ }
+}

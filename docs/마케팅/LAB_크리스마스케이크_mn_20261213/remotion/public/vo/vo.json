@@ -1,0 +1,120 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "plan": "../../../음성/계획.json",
+ "version": null,
+ "voice": {
+  "id": "tc_666a9871abcf27a5169850d0",
+  "name": "소진"
+ },
+ "defaults": {
+  "model": "ssfm-v30",
+  "lang": "ko",
+  "emotion": "normal",
+  "intensity": 0.7,
+  "tempo": 0.95,
+  "seed": 12251,
+  "lufs": -16
+ },
+ "made": "2026-12-13T16:39:08.502Z",
+ "lines": [
+  {
+   "id": "m1",
+   "text": "딸기 케이크 하나 주세요.",
+   "dur": 1.531,
+   "syllablesPerSec": 6.53,
+   "src": "m1.wav",
+   "key": "bc37bf5da58d976d12da4c49e30326ef",
+   "words": 4
+  },
+  {
+   "id": "k1",
+   "text": "네, 여기 있어요!",
+   "dur": 1.335,
+   "syllablesPerSec": 4.49,
+   "src": "k1.wav",
+   "key": "681af6765e0980413ed87330bd804838",
+   "words": 3
+  },
+  {
+   "id": "m2",
+   "text": "초는 하나만 주세요.",
+   "dur": 1.357,
+   "syllablesPerSec": 5.9,
+   "src": "m2.wav",
+   "key": "266b2ca0cdb245800054496539cb79f5",
+   "words": 3
+  },
+  {
+   "id": "k2",
+   "text": "초 하나 챙겼어요!",
+   "dur": 1.085,
+   "syllablesPerSec": 6.45,
+   "src": "k2.wav",
+   "key": "f88c42181a64fbb17fd712d60b07c4bb",
+   "words": 3
+  },
+  {
+   "id": "m3",
+   "text": "메리 크리스마스라고 써 주세요.",
+   "dur": 1.815,
+   "syllablesPerSec": 7.16,
+   "src": "m3.wav",
+   "key": "05f7093dc1c15ee72930ecc7e87eebd3",
+   "words": 4
+  },
+  {
+   "id": "k3",
+   "text": "네, 그대로 써 드릴게요!",
+   "dur": 2.235,
+   "syllablesPerSec": 4.03,
+   "src": "k3.wav",
+   "key": "13afa1e5fd5727a859c812c56b966af8",
+   "words": 4
+  },
+  {
+   "id": "m4",
+   "text": "포장해 주세요.",
+   "dur": 0.946,
+   "syllablesPerSec": 6.34,
+   "src": "m4.wav",
+   "key": "c9361591951ccb3fedf0b0025963288a",
+   "words": 2
+  },
+  {
+   "id": "r5",
+   "text": "우와, 열어 보자!",
+   "dur": 1.071,
+   "syllablesPerSec": 5.6,
+   "src": "r5.wav",
+   "key": "e19c31af1b2f249334733faa69778ee3",
+   "words": 3
+  },
+  {
+   "id": "m6",
+   "text": "어?! 라고까지 썼어!",
+   "dur": 1.727,
+   "syllablesPerSec": 4.05,
+   "src": "m6.wav",
+   "key": "e2e90f39e4aaeda471e75f4f0be00fdc",
+   "words": 3
+  },
+  {
+   "id": "m7",
+   "text": "메리 크리스마스만 써 주세요!",
+   "dur": 1.978,
+   "syllablesPerSec": 6.07,
+   "src": "m7.wav",
+   "key": "00b574531dac6a5362a7b2f276489ddd",
+   "words": 4
+  },
+  {
+   "id": "m8",
+   "text": "이번엔 만까지 썼어!",
+   "dur": 1.441,
+   "syllablesPerSec": 5.55,
+   "src": "m8.wav",
+   "key": "4e123e56c7eef699f3a841668696a259",
+   "words": 3
+  }
+ ]
+}

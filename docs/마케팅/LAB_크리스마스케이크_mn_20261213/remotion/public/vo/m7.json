@@ -1,0 +1,55 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "m7",
+ "text": "메리 크리스마스만 써 주세요!",
+ "dur": 1.978,
+ "words": [
+  {
+   "text": "메리",
+   "start": 0.18,
+   "end": 0.441
+  },
+  {
+   "text": "크리스마스만",
+   "start": 0.522,
+   "end": 1.245
+  },
+  {
+   "text": "써",
+   "start": 1.306,
+   "end": 1.426
+  },
+  {
+   "text": "주세요!",
+   "start": 1.487,
+   "end": 1.978
+  }
+ ],
+ "source": {
+  "key": "00b574531dac6a5362a7b2f276489ddd",
+  "voice": {
+   "id": "tc_666a9871abcf27a5169850d0",
+   "name": "소진"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "normal",
+   "intensity": 0.7,
+   "tempo": 0.96,
+   "seed": 12260,
+   "lufs": -16,
+   "voiceId": "tc_666a9871abcf27a5169850d0"
+  },
+  "speed": 1,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 10,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 441
+ }
+}

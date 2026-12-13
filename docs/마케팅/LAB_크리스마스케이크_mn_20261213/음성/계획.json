@@ -1,0 +1,157 @@
+{
+  "note": "LAB 몽골 M99 「케이크 살 때 네 마디 — 「라고」까지 써 준 크리스마스 케이크」(2026-12-13 제작 · 슬롯 12-25 금 21:00) — 몽글 소진(ssfm-v30 · pitch -1 안정), 까몽 사장님 도윤, 마린 혜리. 배우는 말 4개 자연 속도 한 번(tempo 0.95), speed 감속 없음.",
+  "voice": {
+    "id": "tc_666a9871abcf27a5169850d0",
+    "name": "소진"
+  },
+  "defaults": {
+    "model": "ssfm-v30",
+    "lang": "ko",
+    "emotion": "normal",
+    "intensity": 0.75,
+    "tempo": 0.98,
+    "seed": 1225,
+    "lufs": -16
+  },
+  "out": "../remotion/public/vo",
+  "trim": "both",
+  "lines": [
+    {
+      "id": "m1",
+      "text": "딸기 케이크 하나 주세요.",
+      "prev": "크리스마스 빵집에서 밝고 또렷하게 케이크를 주문한다.",
+      "next": "",
+      "emotion": "normal",
+      "intensity": 0.7,
+      "tempo": 0.95,
+      "pitch": -1,
+      "seed": 12251
+    },
+    {
+      "id": "k1",
+      "voice": {
+        "id": "tc_6a3350f8e5a50a4abe948fa8",
+        "name": "도윤"
+      },
+      "text": "네, 여기 있어요!",
+      "prev": "빵집 사장님 까몽이 친절하게 대답한다.",
+      "next": "",
+      "emotion": "smart",
+      "intensity": 0.8,
+      "tempo": 1.0,
+      "pitch": 1,
+      "seed": 12252
+    },
+    {
+      "id": "m2",
+      "text": "초는 하나만 주세요.",
+      "prev": "초를 하나만 달라고 또렷하게 부탁한다.",
+      "next": "",
+      "emotion": "normal",
+      "intensity": 0.7,
+      "tempo": 0.95,
+      "pitch": -1,
+      "seed": 12253
+    },
+    {
+      "id": "k2",
+      "voice": {
+        "id": "tc_6a3350f8e5a50a4abe948fa8",
+        "name": "도윤"
+      },
+      "text": "초 하나 챙겼어요!",
+      "prev": "사장님이 빨간 줄무늬 초 하나를 들어 보이며 웃는다.",
+      "next": "",
+      "emotion": "smart",
+      "intensity": 0.65,
+      "tempo": 1.0,
+      "pitch": 2,
+      "seed": 122544
+    },
+    {
+      "id": "m3",
+      "text": "메리 크리스마스라고 써 주세요.",
+      "prev": "케이크 위에 적을 문구를 밝고 또렷하게 부탁한다.",
+      "next": "",
+      "emotion": "normal",
+      "intensity": 0.7,
+      "tempo": 0.95,
+      "pitch": -1,
+      "seed": 12255
+    },
+    {
+      "id": "k3",
+      "voice": {
+        "id": "tc_6a3350f8e5a50a4abe948fa8",
+        "name": "도윤"
+      },
+      "text": "네, 그대로 써 드릴게요!",
+      "prev": "사장님이 고개를 끄덕이며 진지하게 대답한다.",
+      "next": "",
+      "emotion": "smart",
+      "intensity": 0.8,
+      "tempo": 1.0,
+      "pitch": 1,
+      "seed": 12256
+    },
+    {
+      "id": "m4",
+      "text": "포장해 주세요.",
+      "prev": "예쁘게 포장해 달라고 공손하게 부탁한다.",
+      "next": "",
+      "emotion": "normal",
+      "intensity": 0.65,
+      "tempo": 0.96,
+      "pitch": -1,
+      "seed": 122571
+    },
+    {
+      "id": "r5",
+      "voice": {
+        "id": "tc_62e8f21e979b3860fe2f6a24",
+        "name": "혜리"
+      },
+      "text": "우와, 열어 보자!",
+      "prev": "크리스마스 트리 앞에서 마린이 신나서 케이크 상자를 연다.",
+      "next": "",
+      "emotion": "normal",
+      "intensity": 0.75,
+      "tempo": 0.98,
+      "pitch": -1,
+      "seed": 12258
+    },
+    {
+      "id": "m6",
+      "text": "어?! 라고까지 썼어!",
+      "prev": "케이크에 메리 크리스마스라고 적힌 걸 보고 깜짝 놀란다.",
+      "next": "",
+      "emotion": "normal",
+      "intensity": 0.65,
+      "tempo": 0.96,
+      "pitch": -1,
+      "seed": 122591
+    },
+    {
+      "id": "m7",
+      "text": "메리 크리스마스만 써 주세요!",
+      "prev": "다음 해 크리스마스, 이번엔 꼭 맞게 적어 달라고 강조한다.",
+      "next": "",
+      "emotion": "normal",
+      "intensity": 0.7,
+      "tempo": 0.96,
+      "pitch": -1,
+      "seed": 12260
+    },
+    {
+      "id": "m8",
+      "text": "이번엔 만까지 썼어!",
+      "prev": "또 메리 크리스마스만이라고 적힌 케이크를 보고 허탈하게 놀란다.",
+      "next": "",
+      "emotion": "normal",
+      "intensity": 0.75,
+      "tempo": 0.98,
+      "pitch": -1,
+      "seed": 12261
+    }
+  ]
+}

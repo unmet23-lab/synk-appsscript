@@ -1,0 +1,102 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "plan": "../../../음성/계획.json",
+ "version": null,
+ "voice": {
+  "id": "tc_666a9871abcf27a5169850d0",
+  "name": "소진"
+ },
+ "defaults": {
+  "model": "ssfm-v30",
+  "lang": "ko",
+  "emotion": "normal",
+  "intensity": 0.7,
+  "tempo": 0.95,
+  "seed": 12211,
+  "lufs": -16
+ },
+ "made": "2026-12-13T15:36:56.755Z",
+ "lines": [
+  {
+   "id": "m1",
+   "text": "저기요…",
+   "dur": 0.719,
+   "syllablesPerSec": 4.17,
+   "src": "m1.wav",
+   "key": "6d1ba5df60e79ab8968403c99d0210a8",
+   "words": 1
+  },
+  {
+   "id": "f2",
+   "text": "시장에선 크게 불러야 해!",
+   "dur": 1.457,
+   "syllablesPerSec": 6.86,
+   "src": "f2.wav",
+   "key": "93fb8f7c46188a49cb43bde063f7aacc",
+   "words": 4
+  },
+  {
+   "id": "m3",
+   "text": "사장님~!",
+   "dur": 0.759,
+   "syllablesPerSec": 3.95,
+   "src": "m3.wav",
+   "key": "70ccfe11e78aedcddcb0017627458164",
+   "words": 1
+  },
+  {
+   "id": "v4",
+   "text": "네?! 부르셨어요?!",
+   "dur": 1.339,
+   "syllablesPerSec": 4.48,
+   "src": "v4.wav",
+   "key": "e123d85b253358a38b82c4c428d08bae",
+   "words": 2
+  },
+  {
+   "id": "m5",
+   "text": "이거 얼마예요?",
+   "dur": 1.046,
+   "syllablesPerSec": 5.74,
+   "src": "m5.wav",
+   "key": "6c64678f214b5b84c00057434b3cab4c",
+   "words": 2
+  },
+  {
+   "id": "v5",
+   "text": "세 개에 이천 원이에요!",
+   "dur": 1.155,
+   "syllablesPerSec": 7.79,
+   "src": "v5.wav",
+   "key": "ca1b22d926f2b31ae57aff35289a1bde",
+   "words": 4
+  },
+  {
+   "id": "v6",
+   "text": "따뜻할 때 드세요~",
+   "dur": 1.04,
+   "syllablesPerSec": 6.73,
+   "src": "v6.wav",
+   "key": "b60d80dc6497466c88c3bd2b3564c621",
+   "words": 3
+  },
+  {
+   "id": "m7",
+   "text": "많이 파세요!",
+   "dur": 1.022,
+   "syllablesPerSec": 4.89,
+   "src": "m7.wav",
+   "key": "15e12d78c414a7d86aa9216392012be1",
+   "words": 2
+  },
+  {
+   "id": "v8",
+   "text": "하하, 하나 더 줄게~",
+   "dur": 1.408,
+   "syllablesPerSec": 4.97,
+   "src": "v8.wav",
+   "key": "14b7e4f92b57f722ddacbb0c952570df",
+   "words": 4
+  }
+ ]
+}

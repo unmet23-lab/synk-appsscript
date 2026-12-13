@@ -1,0 +1,50 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "v6",
+ "text": "따뜻할 때 드세요~",
+ "dur": 1.04,
+ "words": [
+  {
+   "text": "따뜻할",
+   "start": 0.02,
+   "end": 0.413
+  },
+  {
+   "text": "때",
+   "start": 0.46,
+   "end": 0.538
+  },
+  {
+   "text": "드세요~",
+   "start": 0.601,
+   "end": 1.04
+  }
+ ],
+ "source": {
+  "key": "b60d80dc6497466c88c3bd2b3564c621",
+  "voice": {
+   "id": "tc_5c3c52cb5827e00008dd7f3b",
+   "name": "범수"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "normal",
+   "intensity": 0.85,
+   "tempo": 0.98,
+   "seed": 12217,
+   "lufs": -16,
+   "voiceId": "tc_5c3c52cb5827e00008dd7f3b"
+  },
+  "speed": 1,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 10,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 144
+ }
+}

@@ -1,0 +1,116 @@
+{
+  "_예산": 200,
+  "_배우는말": [
+    {
+      "말": "사장님",
+      "한글": "사장님~!",
+      "읽기": "сажан-ним~!",
+      "뜻": "Даргаа! (лангууны эзэн ээ)",
+      "초": 3.5,
+      "칸": [
+        "s3"
+      ],
+      "음성": [
+        "m3"
+      ]
+    },
+    {
+      "말": "이거 얼마예요",
+      "한글": "이거 얼마예요?",
+      "읽기": "игө өлмаеё?",
+      "뜻": "Энэ хэд вэ?",
+      "초": 3.7,
+      "칸": [
+        "s5"
+      ],
+      "음성": [
+        "m5"
+      ]
+    },
+    {
+      "말": "많이 파세요",
+      "한글": "많이 파세요!",
+      "읽기": "мани пасэё!",
+      "뜻": "Наймаа тань сайн байг!",
+      "초": 3.5,
+      "칸": [
+        "s7"
+      ],
+      "음성": [
+        "m7"
+      ]
+    }
+  ],
+  "s1": {
+    "model": "Omni 1.2 Flash",
+    "n": 1,
+    "cost": "12",
+    "dur": "4초",
+    "proj": "omni",
+    "start": "s1",
+    "key": "busy bungeoppang vendor keeps flipping fish pastries with tongs as snowflakes fall and tiny Mongle gently shifts shyly"
+  },
+  "s2": {
+    "model": "Omni 1.2 Flash",
+    "n": 1,
+    "cost": "12",
+    "dur": "4초",
+    "proj": "omni",
+    "start": "s2",
+    "key": "Korean friend leans close whispering warmly behind her hand while smooth round Mongle tilts slightly listening"
+  },
+  "s3": {
+    "model": "Omni 1.2 Flash",
+    "n": 1,
+    "cost": "12",
+    "dur": "4초",
+    "proj": "omni",
+    "start": "s3",
+    "key": "smooth round coral Mongle perks upright calling out bravely on the snowy wooden counter while steam drifts softly behind"
+  },
+  "s4": {
+    "model": "Omni 1.2 Flash",
+    "n": 1,
+    "cost": "12",
+    "dur": "4초",
+    "proj": "omni",
+    "start": "s4",
+    "key": "all twelve market stall owners down the snowy alley turn their heads and perk up smiling warmly toward Mongle in unison"
+  },
+  "s5": {
+    "model": "Omni 1.2 Flash",
+    "n": 1,
+    "cost": "12",
+    "dur": "4초",
+    "proj": "omni",
+    "start": "s5",
+    "key": "beaming bungeoppang vendor looks up smiling warmly toward Mongle while steam rises from the golden fish pastries"
+  },
+  "s6": {
+    "model": "Omni 1.2 Flash",
+    "n": 1,
+    "cost": "12",
+    "dur": "4초",
+    "proj": "omni",
+    "start": "s6",
+    "key": "smiling vendor hands the steaming kraft paper bag of golden bungeoppang gently forward to the happy olive-parka friend"
+  },
+  "s7": {
+    "model": "Omni 1.2 Flash",
+    "n": 1,
+    "cost": "12",
+    "dur": "4초",
+    "proj": "omni",
+    "start": "s7",
+    "key": "olive-parka friend waves goodbye while smooth coral Mongle stays completely upright and still on the counter and the beaming vendor nods warmly"
+  },
+  "s8": {
+    "model": "Omni 1.2 Flash",
+    "n": 1,
+    "cost": "12",
+    "dur": "4초",
+    "proj": "omni",
+    "start": "s8",
+    "key": "smiling vendor gently lowers one extra golden fish pastry into the single open kraft bag while arc-eye Mongle stays still smiling"
+  }
+}

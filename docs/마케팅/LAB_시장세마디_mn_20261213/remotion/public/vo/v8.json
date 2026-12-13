@@ -1,0 +1,55 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "v8",
+ "text": "하하, 하나 더 줄게~",
+ "dur": 1.408,
+ "words": [
+  {
+   "text": "하하,",
+   "start": 0.03,
+   "end": 0.251
+  },
+  {
+   "text": "하나",
+   "start": 0.573,
+   "end": 0.734
+  },
+  {
+   "text": "더",
+   "start": 0.795,
+   "end": 0.875
+  },
+  {
+   "text": "줄게~",
+   "start": 0.936,
+   "end": 1.408
+  }
+ ],
+ "source": {
+  "key": "14b7e4f92b57f722ddacbb0c952570df",
+  "voice": {
+   "id": "tc_5c3c52cb5827e00008dd7f3b",
+   "name": "범수"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "normal",
+   "intensity": 0.9,
+   "tempo": 0.98,
+   "seed": 12219,
+   "lufs": -16,
+   "voiceId": "tc_5c3c52cb5827e00008dd7f3b"
+  },
+  "speed": 1,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 10,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": null
+ }
+}

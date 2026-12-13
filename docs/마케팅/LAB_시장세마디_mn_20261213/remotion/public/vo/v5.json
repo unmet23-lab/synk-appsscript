@@ -1,0 +1,55 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "v5",
+ "text": "세 개에 이천 원이에요!",
+ "dur": 1.155,
+ "words": [
+  {
+   "text": "세",
+   "start": 0.02,
+   "end": 0.121
+  },
+  {
+   "text": "개에",
+   "start": 0.201,
+   "end": 0.322
+  },
+  {
+   "text": "이천",
+   "start": 0.382,
+   "end": 0.584
+  },
+  {
+   "text": "원이에요!",
+   "start": 0.644,
+   "end": 1.155
+  }
+ ],
+ "source": {
+  "key": "ca1b22d926f2b31ae57aff35289a1bde",
+  "voice": {
+   "id": "tc_5c3c52cb5827e00008dd7f3b",
+   "name": "범수"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "normal",
+   "intensity": 0.85,
+   "tempo": 1,
+   "seed": 12216,
+   "lufs": -16,
+   "voiceId": "tc_5c3c52cb5827e00008dd7f3b"
+  },
+  "speed": 1,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 10,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 155
+ }
+}

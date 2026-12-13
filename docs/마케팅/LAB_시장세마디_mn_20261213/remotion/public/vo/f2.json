@@ -1,0 +1,55 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "f2",
+ "text": "시장에선 크게 불러야 해!",
+ "dur": 1.457,
+ "words": [
+  {
+   "text": "시장에선",
+   "start": 0.02,
+   "end": 0.481
+  },
+  {
+   "text": "크게",
+   "start": 0.541,
+   "end": 0.742
+  },
+  {
+   "text": "불러야",
+   "start": 0.802,
+   "end": 1.143
+  },
+  {
+   "text": "해!",
+   "start": 1.203,
+   "end": 1.457
+  }
+ ],
+ "source": {
+  "key": "93fb8f7c46188a49cb43bde063f7aacc",
+  "voice": {
+   "id": "tc_62e8f21e979b3860fe2f6a24",
+   "name": "혜리"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "normal",
+   "intensity": 0.75,
+   "tempo": 0.98,
+   "seed": 12212,
+   "lufs": -16,
+   "voiceId": "tc_62e8f21e979b3860fe2f6a24"
+  },
+  "speed": 1,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 10,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 452
+ }
+}

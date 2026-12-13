@@ -1,0 +1,52 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "k2",
+ "text": "초 하나 챙겼어요!",
+ "dur": 1.085,
+ "words": [
+  {
+   "text": "초",
+   "start": 0.02,
+   "end": 0.182
+  },
+  {
+   "text": "하나",
+   "start": 0.242,
+   "end": 0.404
+  },
+  {
+   "text": "챙겼어요!",
+   "start": 0.465,
+   "end": 1.085
+  }
+ ],
+ "source": {
+  "key": "f88c42181a64fbb17fd712d60b07c4bb",
+  "voice": {
+   "id": "tc_6a3350f8e5a50a4abe948fa8",
+   "name": "도윤"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "smart",
+   "intensity": 0.65,
+   "tempo": 1,
+   "seed": 122544,
+   "lufs": -16,
+   "voiceId": "tc_6a3350f8e5a50a4abe948fa8",
+   "prev": "사장님이 빨간 줄무늬 초 하나를 들어 보이며 웃는다.",
+   "next": ""
+  },
+  "speed": 1,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 10,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 222
+ }
+}

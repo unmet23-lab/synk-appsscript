@@ -1,0 +1,129 @@
+{
+  "_예산": 200,
+  "_배우는말": [
+    {
+      "말": "딸기 케이크 하나 주세요",
+      "한글": "딸기 케이크 하나 주세요",
+      "읽기": "ддалги кэ-икы хана жүсэё",
+      "뜻": "Гүзээлзгэнэтэй бялуу нэгийг авъя",
+      "초": 5.5,
+      "칸": [
+        "s1"
+      ],
+      "음성": [
+        "m1"
+      ]
+    },
+    {
+      "말": "초는 하나만 주세요",
+      "한글": "초는 하나만 주세요",
+      "읽기": "чонын ханаман жүсэё",
+      "뜻": "Нэг л лаа өгөөрэй",
+      "초": 3.9,
+      "칸": [
+        "s2"
+      ],
+      "음성": [
+        "m2"
+      ]
+    },
+    {
+      "말": "메리 크리스마스라고 써 주세요",
+      "한글": "'메리 크리스마스'라고 써 주세요",
+      "읽기": "мэри кырисымасыраго ссө жүсэё",
+      "뜻": "«Мэри Крисмас» гэж бичээрэй",
+      "초": 5.9,
+      "칸": [
+        "s3"
+      ],
+      "음성": [
+        "m3"
+      ]
+    },
+    {
+      "말": "포장해 주세요",
+      "한글": "포장해 주세요",
+      "읽기": "пожанхэ жүсэё",
+      "뜻": "Боогоод өгөөрэй",
+      "초": 3.0,
+      "칸": [
+        "s4"
+      ],
+      "음성": [
+        "m4"
+      ]
+    }
+  ],
+  "s1": {
+    "model": "Omni 1.2 Flash",
+    "n": 1,
+    "cost": "18",
+    "dur": "6초",
+    "proj": "omni",
+    "start": "s1",
+    "key": "smooth round Mongle perks brightly on the bakery counter while chef Kkamong nods warmly gesturing toward the strawberry cake"
+  },
+  "s2": {
+    "model": "Omni 1.2 Flash",
+    "n": 1,
+    "cost": "15",
+    "dur": "5초",
+    "proj": "omni",
+    "start": "s2",
+    "key": "chef Kkamong proudly lifts the single red-striped candle slightly higher nodding cheerfully while Mongle watches eagerly"
+  },
+  "s3": {
+    "model": "Omni 1.2 Flash",
+    "n": 1,
+    "cost": "18",
+    "dur": "6초",
+    "proj": "omni",
+    "start": "s3",
+    "key": "chef Kkamong nods earnestly with the chocolate piping bag hovering carefully over the blank strawberry cake while Mongle watches"
+  },
+  "s4": {
+    "model": "Omni 1.2 Flash",
+    "n": 1,
+    "cost": "12",
+    "dur": "4초",
+    "proj": "omni",
+    "start": "s4",
+    "key": "chef Kkamong neatly pats the red satin ribbon bow atop the cream cake box while happy Mongle gently settles beside it"
+  },
+  "s5": {
+    "model": "Omni 1.2 Flash",
+    "n": 1,
+    "cost": "12",
+    "dur": "4초",
+    "proj": "omni",
+    "start": "s5",
+    "key": "Marine happily lifts the cream cake box lid slightly wider while Mongle leans eagerly forward beside the glowing Christmas tree"
+  },
+  "s6": {
+    "model": "Omni 1.2 Flash",
+    "n": 1,
+    "cost": "12",
+    "dur": "4초",
+    "proj": "omni",
+    "start": "s6",
+    "key": "cake and chocolate Korean frosting stay completely sharp and stationary while sweating Mongle shivers slightly and flower-eyed Marine giggles happily"
+  },
+  "s7": {
+    "model": "Omni 1.2 Flash",
+    "n": 1,
+    "cost": "12",
+    "dur": "4초",
+    "proj": "omni",
+    "start": "s7",
+    "key": "squinting determined Mongle stays completely flat and still on the oak counter beside the memo card while solemn Kkamong nods earnestly"
+  },
+  "s8": {
+    "model": "Omni 1.2 Flash",
+    "n": 1,
+    "cost": "12",
+    "dur": "4초",
+    "proj": "omni",
+    "start": "s8",
+    "key": "cake and chocolate Korean lettering stay completely crisp and stationary while double-sweating Mongle trembles slightly and Marine rocks sideways laughing"
+  }
+}
