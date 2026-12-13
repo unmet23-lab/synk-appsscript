@@ -9,6 +9,7 @@
  * TELEGRAM_ALLOWED_USERS에 있는 chat_id만 허용하며(fail-closed), 비밀값은 출력·오류에 싣지 않는다.
  */
 const fs = require('node:fs');
+const https = require('node:https');
 const os = require('node:os');
 const path = require('node:path');
 const crypto = require('node:crypto');
@@ -17,6 +18,7 @@ const { spawnSync } = require('node:child_process');
 const 기본대상 = 'telegram:6017495834';
 const 최대길이 = 3900;
 const 기본한도ms = 30000;
+const 응답한도 = 1024 * 1024;
 
 function 기본설정경로(환경 = process.env) {
   if (환경.SYNK_TELEGRAM_ENV) return [환경.SYNK_TELEGRAM_ENV];
@@ -110,8 +112,63 @@ function 본문다듬기(text) {
   return s;
 }
 
+// IPv6 경로가 없는 서버에서 주소 자동 선택 중 느린 IPv4 연결을 포기하지 않도록 한다.
+async function 기본IPv4전송(url, payload, timeout, { requestImpl = https.request } = {}) {
+  const 주소 = new URL(url);
+  if (주소.protocol !== 'https:' || 주소.host !== 'api.telegram.org' || 주소.username || 주소.password) {
+    throw new Error('허용되지 않은 텔레그램 주소');
+  }
+  let timer;
+  try {
+    return await new Promise((resolve, reject) => {
+      const req = requestImpl(주소, {
+        method: 'POST',
+        family: 4,
+        headers: { 'Content-Type': 'application/json', 'Content-Length': Buffer.byteLength(payload) },
+      }, (res) => {
+        const status = res.statusCode;
+        res.on('error', reject);
+        if (status >= 300 && status < 400) {
+          중단(`리다이렉트 거부(HTTP ${status})`);
+          return;
+        }
+        const chunks = [];
+        let size = 0;
+        res.on('data', (chunk) => {
+          size += Buffer.byteLength(chunk);
+          if (size > 응답한도) {
+            중단('텔레그램 응답 크기 초과(1 MiB)');
+            return;
+          }
+          chunks.push(typeof chunk === 'string' ? Buffer.from(chunk) : chunk);
+        });
+        res.on('end', () => resolve({
+          ok: status >= 200 && status < 300,
+          status,
+          json: () => JSON.parse(Buffer.concat(chunks).toString('utf8')),
+        }));
+      });
+      function 중단(message) {
+        reject(new Error(message));
+        req.destroy();
+      }
+      req.on('error', reject);
+      // 연결부터 응답 본문을 다 읽을 때까지 총 시간을 제한한다.
+      timer = setTimeout(() => 중단(`전송 시간 초과(${timeout}ms)`), timeout);
+      req.end(payload);
+    });
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+function 오류가리기(message) {
+  // 긴 숫자열에서도 맨 앞자리에서만 토큰 검사를 시작하고, 가린 뒤에 자른다.
+  return String(message).replace(/(?<!\d)\d{6,}:[A-Za-z0-9_-]{20,}/g, '[숨김]').slice(0, 200);
+}
+
 /** 비동기 직접 발송. 네트워크 호출 전 실패만 delivery: 'not-started'를 돌려준다. */
-async function 보내기(target, text, { silent = false, timeout = 기본한도ms, fetchImpl = fetch, env = process.env } = {}) {
+async function 보내기(target, text, { silent = false, timeout = 기본한도ms, fetchImpl = null, env = process.env } = {}) {
   const cfg = 설정읽기(env);
   if (!cfg.token || !/^\d+:[A-Za-z0-9_-]{20,}$/.test(cfg.token)) {
     return { ok: false, error: 'TELEGRAM_BOT_TOKEN이 없거나 형식이 올바르지 않다', delivery: 'not-started' };
@@ -130,19 +187,23 @@ async function 보내기(target, text, { silent = false, timeout = 기본한도m
     disable_notification: Boolean(silent),
     disable_web_page_preview: true,
   });
+  const url = `https://api.telegram.org/bot${cfg.token}/sendMessage`;
   let res;
   try {
-    res = await fetchImpl(`https://api.telegram.org/bot${cfg.token}/sendMessage`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: payload,
-      redirect: 'error',
-      signal: AbortSignal.timeout(timeout),
-    });
+    if (fetchImpl === null) {
+      res = await 기본IPv4전송(url, payload, timeout);
+    } else {
+      res = await fetchImpl(url, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: payload,
+        redirect: 'error',
+        signal: AbortSignal.timeout(timeout),
+      });
+    }
   } catch (err) {
-    const msg = String(err?.name === 'TimeoutError' ? `전송 시간 초과(${timeout}ms)` : (err?.message || err || '전송 실패'));
-    // 오류 메시지에 토큰이 섞이지 않도록 가린다
-    return { ok: false, error: msg.replace(/\d{6,}:[A-Za-z0-9_-]{20,}/g, '[숨김]').slice(0, 200) };
+    const msg = err?.name === 'TimeoutError' ? `전송 시간 초과(${timeout}ms)` : (err?.message || err || '전송 실패');
+    return { ok: false, error: 오류가리기(msg) };
   }
   let data = null;
   try { data = await res.json(); } catch { /* 응답 파싱 실패 시 전송 여부 미확인 */ }
@@ -151,7 +212,7 @@ async function 보내기(target, text, { silent = false, timeout = 기본한도m
     return { ok: true, message_id: String(msgId), note: '' };
   }
   const desc = data?.description || `HTTP ${res.status}`;
-  return { ok: false, error: String(desc).replace(/\d{6,}:[A-Za-z0-9_-]{20,}/g, '[숨김]').slice(0, 200) };
+  return { ok: false, error: 오류가리기(desc) };
 }
 
 /** 보내기동기 자식에게 넘길 환경 — 부모 판정(설정읽기)이 시험 토큰을 골랐으면 그 토큰을 SYNK_TELEGRAM_BOT_TOKEN에 싣고 시험 자리를 전파한다 */
