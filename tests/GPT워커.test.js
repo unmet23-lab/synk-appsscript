@@ -2504,3 +2504,170 @@ test('14) codexExec호출 2중 타이머: 무응답 끊기 · 출력 활동 중 
   assert.equal(c.초과종류, '전체');
   assert.ok(Date.now() - 시작 < 10000, '전체 시계가 빨리 끊는다');
 });
+
+// ── 트랙 S-1c: 따뜻한 사본 풀 연결(2026-12-13) ──
+const 따뜻한풀 = require('../tools/lib/따뜻한사본풀.mjs');
+
+/** 시험 전용 풀 폴더와 풀 환경변수를 잡고, 끝나면 슬롯 워크트리를 node_modules 링크부터 떼어 지운다. */
+function 시험풀준비(t, r, env = {}) {
+  const poolDir = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'synk-gpt-warm-test-')));
+  const 키들 = ['SYNK_GPT_WARM_POOL', 'SYNK_GPT_WARM_POOL_DIR', 'SYNK_WARM_POOL'];
+  const 전 = Object.fromEntries(키들.map((k) => [k, process.env[k]]));
+  const 새 = { SYNK_GPT_WARM_POOL_DIR: poolDir, ...env };
+  for (const k of 키들) {
+    if (새[k] === undefined) delete process.env[k];
+    else process.env[k] = 새[k];
+  }
+  t.after(() => {
+    for (const k of 키들) {
+      if (전[k] === undefined) delete process.env[k];
+      else process.env[k] = 전[k];
+    }
+    for (const 이름 of fs.existsSync(poolDir) ? fs.readdirSync(poolDir) : []) {
+      const 슬롯 = path.join(poolDir, 이름);
+      if (!/^slot-\d+$/.test(이름) || !fs.lstatSync(슬롯).isDirectory()) continue;
+      따뜻한풀.dropNodeModulesLink(슬롯);
+      if (fs.existsSync(r.repo)) spawnSync('git', ['worktree', 'remove', '--force', 슬롯], { cwd: r.repo, windowsHide: true });
+    }
+    if (fs.existsSync(r.repo)) spawnSync('git', ['worktree', 'prune'], { cwd: r.repo, windowsHide: true });
+    fs.rmSync(poolDir, { recursive: true, force: true, maxRetries: 5 });
+  });
+  return { poolDir, env: 새 };
+}
+
+const 안쪽인가 = (안, 밖) => {
+  const rel = path.relative(밖, 안);
+  return rel !== '' && !rel.startsWith('..') && !path.isAbsolute(rel);
+};
+const 슬롯폴더들 = (poolDir) => fs.readdirSync(poolDir).filter((n) => /^slot-\d+$/.test(n));
+
+test('S-1c-1) force 풀: 첫 대여는 슬롯 초기화, 둘째는 같은 슬롯 재사용 · 이전 실행 흔적과 본 오버레이는 반납 때 모두 초기화 · 본 허용 변경 반입', (t) => {
+  const r = 워커틀(t, { 'tools/a.js': 'A\n', 'tools/b.js': 'B\n', '.gitignore': 'build/\n' });
+  const { poolDir, env } = 시험풀준비(t, r, { SYNK_GPT_WARM_POOL: 'force' });
+  const head = r.git('rev-parse', 'HEAD');
+
+  // 본 폴더의 미커밋 변경(수정 · 신규)은 첫 사본에 덮인다.
+  r.쓰기('tools/a.js', 'A-local\n');
+  r.쓰기('tools/local-new.js', 'N\n');
+  const 사본1 = api.격리사본만들기(r.repo, head, null);
+  assert.equal(사본1.따뜻한사본, true);
+  assert.equal(사본1.워크트리임, true);
+  assert.equal(사본1.임대.reused, false, '첫 대여는 슬롯을 새로 만든다');
+  assert.ok(안쪽인가(사본1.사본뿌리, poolDir), '슬롯은 시험 풀 폴더 안');
+  assert.ok(!안쪽인가(사본1.사본뿌리, r.repo), '슬롯은 본 저장소 바깥');
+  const 사본읽기 = (사본, rel) => fs.readFileSync(path.join(사본.사본뿌리, ...rel.split('/')), 'utf8');
+  assert.equal(사본읽기(사본1, 'tools/a.js'), 'A-local\n');
+  assert.equal(사본읽기(사본1, 'tools/local-new.js'), 'N\n');
+  assert.ok(사본1.초기사본맵.size > 0);
+
+  // 실행 흔적: 추적 파일 수정 · 신규 파일 · 무시 대상 산출물
+  fs.writeFileSync(path.join(사본1.사본뿌리, 'tools/b.js'), 'B-dirty\n');
+  fs.writeFileSync(path.join(사본1.사본뿌리, 'tools/junk.js'), 'J\n');
+  fs.mkdirSync(path.join(사본1.사본뿌리, 'build'), { recursive: true });
+  fs.writeFileSync(path.join(사본1.사본뿌리, 'build/out.txt'), 'O\n');
+  // 반납(실행하기와 같은 4인자 호출): 슬롯 폴더는 지우지 않고 깨끗이 되돌린다.
+  api.격리사본정리(r.repo, 사본1.사본뿌리, 사본1.워크트리임, 사본1.임대);
+  assert.ok(fs.existsSync(사본1.사본뿌리), '반납 뒤에도 슬롯 폴더는 남는다');
+  assert.equal(사본읽기(사본1, 'tools/a.js'), 'A\n', '본 오버레이는 반납 때 초기화');
+  assert.equal(사본읽기(사본1, 'tools/b.js'), 'B\n');
+  for (const rel of ['tools/local-new.js', 'tools/junk.js', 'build/out.txt']) {
+    assert.equal(fs.existsSync(path.join(사본1.사본뿌리, ...rel.split('/'))), false, `${rel}은 반납 때 지워진다`);
+  }
+  assert.equal(fs.existsSync(path.join(poolDir, 'slot-1.slot.lock.json')), false, '잠금 반납');
+
+  // 본 폴더 상태를 바꿔 둘째 대여: 같은 슬롯 재사용 · 이전 흔적 0 · 새 오버레이만
+  r.git('checkout', '--', 'tools/a.js');
+  fs.rmSync(path.join(r.repo, 'tools/local-new.js'));
+  r.쓰기('tools/b.js', 'B-local\n');
+  const 사본2 = api.격리사본만들기(r.repo, head, null);
+  assert.equal(사본2.따뜻한사본, true);
+  assert.equal(사본2.임대.reused, true, '둘째 대여는 슬롯을 바로 재사용');
+  assert.equal(사본2.사본뿌리, 사본1.사본뿌리);
+  assert.equal(사본읽기(사본2, 'tools/a.js'), 'A\n');
+  assert.equal(사본읽기(사본2, 'tools/b.js'), 'B-local\n');
+  for (const rel of ['tools/local-new.js', 'tools/junk.js', 'build/out.txt']) {
+    assert.equal(fs.existsSync(path.join(사본2.사본뿌리, ...rel.split('/'))), false, `${rel}은 다음 대여로 새지 않는다`);
+  }
+  api.격리사본정리(r.repo, 사본2.사본뿌리, 사본2.워크트리임, 사본2.임대);
+  r.git('checkout', '--', 'tools/b.js');
+
+  // 실행하기 통합: 슬롯에서 실행하고 허용 변경을 본 폴더로 반입, 둘째 실행은 재사용
+  const 돌림 = (내용) => r.돌리기({ actions: [{ op: 'write', path: 'tools/a.js', content: 내용 }, { op: 'write', path: 'tools/c.js', content: 'C\n' }] }, { env });
+  const 첫 = 돌림('A2\n');
+  assert.equal(첫.status, 0, 첫.stderr);
+  assert.match(첫.stderr, /따뜻한 사본 슬롯 1 재사용/);
+  assert.equal(r.읽기('tools/a.js'), 'A2\n');
+  assert.equal(r.읽기('tools/c.js'), 'C\n');
+  const logs = fs.readFileSync(path.join(r.뿌리, 'fake-log.jsonl'), 'utf8').trim().split('\n').map(JSON.parse).filter((x) => x.mode === 'exec');
+  assert.equal(fs.realpathSync.native(logs.at(-1).cwd), 사본1.사본뿌리, 'codex는 슬롯에서 돈다');
+  assert.equal(fs.existsSync(path.join(사본1.사본뿌리, 'tools/c.js')), false, '실행 뒤 슬롯의 신규 파일은 반납 때 지워진다');
+  r.git('checkout', '--', 'tools/a.js');
+  fs.rmSync(path.join(r.repo, 'tools/c.js'));
+  const 둘 = 돌림('A3\n');
+  assert.equal(둘.status, 0, 둘.stderr);
+  assert.match(둘.stderr, /따뜻한 사본 슬롯 1 재사용/);
+  assert.equal(r.읽기('tools/a.js'), 'A3\n');
+  assert.deepEqual(슬롯폴더들(poolDir), ['slot-1'], '한 번에 한 실행이면 슬롯 하나만 쓴다');
+});
+
+test('S-1c-2) 4슬롯 포화: 격리사본만들기와 실행하기가 멈추지 않고 기존 임시 사본(synk-gpt-worker-sb-*)으로 폴백해 성공 · 정리', (t) => {
+  const r = 워커틀(t, { 'tools/a.js': 'A\n' });
+  const { poolDir, env } = 시험풀준비(t, r, { SYNK_GPT_WARM_POOL: 'force' });
+  const head = r.git('rev-parse', 'HEAD');
+  const 점유 = [];
+  t.after(() => { for (const l of 점유) { try { 따뜻한풀.releaseWarmSlot(l, { reset: true }); } catch { /* ignore */ } } });
+  for (let i = 0; i < 4; i += 1) {
+    점유.push(따뜻한풀.acquireWarmSlot({ repoRoot: r.repo, poolDir, slotCount: 4, targetSha: head, holderId: `test-hold-${i}`, fetchRemote: null }));
+  }
+  assert.deepEqual(점유.map((l) => l.slot).sort(), [1, 2, 3, 4]);
+
+  const 시작 = Date.now();
+  const 사본 = api.격리사본만들기(r.repo, head, null);
+  assert.ok(Date.now() - 시작 < 30_000, '포화여도 기다리지 않는다');
+  assert.equal(사본.따뜻한사본, false);
+  assert.equal(사본.임대, null);
+  assert.ok(path.basename(사본.사본뿌리).startsWith('synk-gpt-worker-sb-'));
+  assert.equal(fs.readFileSync(path.join(사본.사본뿌리, 'tools/a.js'), 'utf8'), 'A\n');
+  api.격리사본정리(r.repo, 사본.사본뿌리, 사본.워크트리임, 사본.임대);
+  assert.equal(fs.existsSync(사본.사본뿌리), false, '임시 사본은 기존대로 지운다');
+
+  const res = r.돌리기({ actions: [{ op: 'write', path: 'tools/a.js', content: 'A2\n' }] }, { env });
+  assert.equal(res.status, 0, res.stderr);
+  assert.doesNotMatch(res.stderr, /따뜻한 사본 슬롯/);
+  assert.equal(r.읽기('tools/a.js'), 'A2\n');
+  const logs = fs.readFileSync(path.join(r.뿌리, 'fake-log.jsonl'), 'utf8').trim().split('\n').map(JSON.parse).filter((x) => x.mode === 'exec');
+  const cwd = logs.at(-1).cwd;
+  assert.ok(path.basename(cwd).startsWith('synk-gpt-worker-sb-'), `임시 사본에서 실행: ${cwd}`);
+  assert.equal(fs.existsSync(cwd), false, '임시 사본은 실행 뒤 지워진다');
+  const 목록 = r.git('worktree', 'list', '--porcelain');
+  assert.ok(!목록.includes('synk-gpt-worker-sb-'), '임시 워크트리 등록도 정리된다');
+  for (const l of 점유) assert.ok(fs.existsSync(l.lockFile), '남의 슬롯 잠금은 건드리지 않는다');
+});
+
+test('S-1c-3) SYNK_GPT_WARM_POOL=off · SYNK_WARM_POOL=off · auto 소형 저장소는 풀을 쓰지 않고 기존 임시 사본으로 동작', (t) => {
+  const r = 워커틀(t, { 'tools/a.js': 'A\n' });
+  const { poolDir, env } = 시험풀준비(t, r, { SYNK_GPT_WARM_POOL: 'off' });
+  const head = r.git('rev-parse', 'HEAD');
+  const 확인 = (이름) => {
+    const 사본 = api.격리사본만들기(r.repo, head, null);
+    assert.equal(사본.따뜻한사본, false, 이름);
+    assert.equal(사본.임대, null, 이름);
+    assert.ok(path.basename(사본.사본뿌리).startsWith('synk-gpt-worker-sb-'), 이름);
+    spawnSync('git', ['worktree', 'remove', '--force', 사본.사본뿌리], { cwd: r.repo, windowsHide: true });
+    fs.rmSync(사본.사본뿌리, { recursive: true, force: true });
+  };
+  확인('SYNK_GPT_WARM_POOL=off');
+  process.env.SYNK_GPT_WARM_POOL = 'force';
+  process.env.SYNK_WARM_POOL = 'off';
+  확인('SYNK_WARM_POOL=off는 force보다 앞선다');
+  delete process.env.SYNK_WARM_POOL;
+  process.env.SYNK_GPT_WARM_POOL = 'auto';
+  확인('auto는 추적 6000개 이하 저장소에서 풀을 쓰지 않는다');
+  assert.deepEqual(fs.readdirSync(poolDir), [], '풀 폴더에 슬롯 · 잠금을 하나도 만들지 않는다');
+
+  const res = r.돌리기({ actions: [{ op: 'write', path: 'tools/a.js', content: 'A2\n' }] }, { env });
+  assert.equal(res.status, 0, res.stderr);
+  assert.doesNotMatch(res.stderr, /따뜻한 사본 슬롯/);
+  assert.equal(r.읽기('tools/a.js'), 'A2\n');
+  assert.deepEqual(fs.readdirSync(poolDir), []);
+});

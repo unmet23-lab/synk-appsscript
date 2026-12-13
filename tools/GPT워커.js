@@ -453,17 +453,136 @@ function 본무시경로집합(본뿌리, 경로들) {
   return new Set(String(r.stdout || '').split('\0').map(정규경로).filter(Boolean).map(비교키));
 }
 
-/** 격리 사본(임시 worktree 또는 사본)을 만들고 본 폴더의 허용 미커밋 변경을 초기 반영한다. */
+/** 본 폴더의 허용 대상 미커밋 변경(수정·신규·삭제)을 격리 사본에 초기 오버레이한다(본 폴더는 읽기만!). */
+function 본미커밋오버레이(본뿌리, 사본뿌리, 허용경로) {
+  const st = git실행(본뿌리, ['--no-optional-locks', 'status', '--porcelain=v1', '-z', '--no-renames', '--untracked-files=all']);
+  if (st.error || st.status !== 0) {
+    throw new Error(`본 저장소 git status 실패: ${String(st.stderr || st.error?.message || '').trim()}`);
+  }
+  for (const raw of String(st.stdout || '').split('\0')) {
+    if (!raw || raw.length < 4) continue;
+    const rel = 정규경로(raw.slice(3));
+    if (!rel) continue;
+    if (경로검사([rel], 허용경로).length > 0) continue; // 금지·허용 밖 미커밋은 격리 사본에 굳이 덮지 않고 본 폴더에 무손상 보존
+    const 본체 = 본파일상태(본뿌리, rel);
+    if (본체.오류) continue;
+    const 사본검사 = 안전경로검사(사본뿌리, rel);
+    if (사본검사) throw new Error(`격리 사본 초기 반영 경로 차단(${rel}): ${사본검사}`);
+    const 대상 = path.join(사본뿌리, ...rel.split('/'));
+    if (본체.존재 && 본체.종류 === 'file') {
+      fs.mkdirSync(path.dirname(대상), { recursive: true });
+      const 임시 = `${대상}.synk-init-${process.pid}-${crypto.randomUUID()}`;
+      fs.copyFileSync(path.join(본뿌리, ...rel.split('/')), 임시);
+      fs.renameSync(임시, 대상);
+    } else if (!본체.존재) {
+      fs.rmSync(대상, { force: true });
+    }
+  }
+}
+
+// 따뜻한 사본 풀(S-1c): 같은 저장소의 워크트리들이 4슬롯을 함께 쓰고, 풀은 본 저장소와 .git 바깥(임시 폴더)에 둔다.
+const 따뜻한풀슬롯수 = 4;
+const 따뜻한풀자동하한 = 6000; // auto에서는 추적 파일이 이보다 많을 때만 대여한다(소형 시험 저장소는 기존 임시 사본)
+let 따뜻한사본풀모듈; // undefined = 아직 안 불러봄, null = 불러오기 실패(늘 임시 사본)
+function 따뜻한사본풀불러오기() {
+  if (따뜻한사본풀모듈 === undefined) {
+    try {
+      const m = require('./lib/따뜻한사본풀.mjs');
+      따뜻한사본풀모듈 = m && typeof m.acquireWarmWorktree === 'function' && typeof m.releaseWarmWorktree === 'function' ? m : null;
+    } catch {
+      따뜻한사본풀모듈 = null;
+    }
+  }
+  return 따뜻한사본풀모듈;
+}
+
+function 따뜻한풀모드() {
+  if (String(process.env.SYNK_WARM_POOL || '').trim().toLowerCase() === 'off') return 'off';
+  const m = String(process.env.SYNK_GPT_WARM_POOL || 'auto').trim().toLowerCase();
+  return m === 'off' || m === 'force' ? m : 'auto';
+}
+
+/** 풀 자리: SYNK_GPT_WARM_POOL_DIR 또는 <실제 임시 폴더>/synk-gpt-warm-pool/<공용 git 폴더 해시 12자>. 본 저장소 안이면 거절(null). */
+function 따뜻한풀자리(본뿌리) {
+  const 바깥인가 = (안, 밖) => {
+    const rel = path.relative(밖, 안);
+    return rel !== '' && (path.isAbsolute(rel) || rel === '..' || rel.startsWith(`..${path.sep}`));
+  };
+  const c = git실행(본뿌리, ['--no-optional-locks', 'rev-parse', '--path-format=absolute', '--git-common-dir']);
+  if (c.error || c.status !== 0 || !String(c.stdout || '').trim()) return null;
+  let 공용git폴더 = path.resolve(String(c.stdout || '').trim());
+  try { 공용git폴더 = fs.realpathSync.native(공용git폴더); } catch { /* path.resolve 그대로 */ }
+  const 자리 = process.env.SYNK_GPT_WARM_POOL_DIR
+    ? path.resolve(process.env.SYNK_GPT_WARM_POOL_DIR)
+    : path.join(fs.realpathSync.native(os.tmpdir()), 'synk-gpt-warm-pool', 해시(공용git폴더).slice(0, 12));
+  let 실제자리 = 자리;
+  for (let 위 = 자리; ; 위 = path.dirname(위)) {
+    if (fs.existsSync(위)) { 실제자리 = path.join(fs.realpathSync.native(위), path.relative(위, 자리)); break; }
+    if (위 === path.dirname(위)) break;
+  }
+  // 본 작업 트리와 공용 .git 안쪽은 절대 쓰지 않는다(샌드박스 노출 · 작업 트리 오염 방지).
+  if (!바깥인가(실제자리, 본뿌리) || !바깥인가(실제자리, 공용git폴더)) return null;
+  return 실제자리;
+}
+
+/** 따뜻한 사본 슬롯을 빌려 초기 오버레이까지 마친 사본을 돌려준다. 못 빌리면 null(호출자가 임시 사본으로 폴백). */
+function 따뜻한사본빌리기(본뿌리, 앞HEAD, 허용경로, 추적수) {
+  const 모드 = 따뜻한풀모드();
+  if (모드 === 'off' || !앞HEAD) return null;
+  if (모드 === 'auto' && !(추적수 > 따뜻한풀자동하한)) return null;
+  const 풀 = 따뜻한사본풀불러오기();
+  if (!풀) return null;
+  let 임대 = null;
+  try {
+    const poolDir = 따뜻한풀자리(본뿌리);
+    if (!poolDir) return null;
+    const lease = 풀.acquireWarmWorktree({
+      repoRoot: 본뿌리,
+      poolDir,
+      slotCount: 따뜻한풀슬롯수,
+      targetCommit: 앞HEAD,
+      holderId: `gpt-${process.pid}-${crypto.randomUUID().slice(0, 8)}`,
+      lightSparse: true,
+      reconnectNodeModules: true,
+      onFallback: () => null,
+    });
+    if (!lease) return null;
+    if (lease.fallback || !lease.workDir) {
+      try { 풀.releaseWarmWorktree(lease, { reset: true }); } catch { /* ignore */ }
+      return null;
+    }
+    임대 = lease;
+  } catch {
+    return null; // 포화 · 오류 · 비활성화 → 기존 임시 사본
+  }
+  try {
+    const 사본뿌리 = fs.realpathSync.native(임대.workDir);
+    본미커밋오버레이(본뿌리, 사본뿌리, 허용경로);
+    const 초기사본맵 = 폴더파일해시맵(사본뿌리);
+    console.error(`[GPT워커] 따뜻한 사본 슬롯 ${임대.slot} ${임대.reused ? '재사용' : '초기화'}${Number.isFinite(임대.elapsedMs) ? ` (${임대.elapsedMs}ms)` : ''}`);
+    return { 사본뿌리, 워크트리임: true, 초기사본맵, 임대, 따뜻한사본: true };
+  } catch (e) {
+    try { 풀.releaseWarmWorktree(임대, { reset: true }); } catch { /* ignore */ }
+    throw e;
+  }
+}
+
+/** 격리 사본(따뜻한 사본 슬롯, 임시 worktree 또는 사본)을 만들고 본 폴더의 허용 미커밋 변경을 초기 반영한다. */
 function 격리사본만들기(본뿌리, 앞HEAD, 허용경로) {
+  let 추적수 = 0;
+  if (앞HEAD) {
+    const ls = git실행(본뿌리, ['--no-optional-locks', 'ls-files']);
+    if (ls.error || ls.status !== 0) {
+      throw new Error(`본 저장소 ls-files 실패: ${String(ls.stderr || ls.error?.message || '').trim()}`);
+    }
+    추적수 = String(ls.stdout || '').split('\n').filter(Boolean).length;
+    const 따뜻 = 따뜻한사본빌리기(본뿌리, 앞HEAD, 허용경로, 추적수);
+    if (따뜻) return 따뜻;
+  }
   const 사본뿌리 = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'synk-gpt-worker-sb-')));
   let 워크트리임 = false;
   try {
     if (앞HEAD) {
-      const ls = git실행(본뿌리, ['--no-optional-locks', 'ls-files']);
-      if (ls.error || ls.status !== 0) {
-        throw new Error(`본 저장소 ls-files 실패: ${String(ls.stderr || ls.error?.message || '').trim()}`);
-      }
-      const 추적수 = String(ls.stdout || '').split('\n').filter(Boolean).length;
       if (추적수 <= 6000) {
         const w = git실행(본뿌리, ['worktree', 'add', '--detach', '--force', 사본뿌리, 앞HEAD]);
         if (w.status !== 0) throw new Error(`격리 워크트리 생성 실패: ${String(w.stderr || '').trim()}`);
@@ -477,30 +596,7 @@ function 격리사본만들기(본뿌리, 앞HEAD, 허용경로) {
       }
       워크트리임 = true;
 
-      // 본 폴더의 허용 대상 미커밋 변경(수정·신규·삭제)을 격리 사본에 초기 오버레이(본 폴더는 읽기만!)
-      const st = git실행(본뿌리, ['--no-optional-locks', 'status', '--porcelain=v1', '-z', '--no-renames', '--untracked-files=all']);
-      if (st.error || st.status !== 0) {
-        throw new Error(`본 저장소 git status 실패: ${String(st.stderr || st.error?.message || '').trim()}`);
-      }
-      for (const raw of String(st.stdout || '').split('\0')) {
-        if (!raw || raw.length < 4) continue;
-        const rel = 정규경로(raw.slice(3));
-        if (!rel) continue;
-        if (경로검사([rel], 허용경로).length > 0) continue; // 금지·허용 밖 미커밋은 격리 사본에 굳이 덮지 않고 본 폴더에 무손상 보존
-        const 본체 = 본파일상태(본뿌리, rel);
-        if (본체.오류) continue;
-        const 사본검사 = 안전경로검사(사본뿌리, rel);
-        if (사본검사) throw new Error(`격리 사본 초기 반영 경로 차단(${rel}): ${사본검사}`);
-        const 대상 = path.join(사본뿌리, ...rel.split('/'));
-        if (본체.존재 && 본체.종류 === 'file') {
-          fs.mkdirSync(path.dirname(대상), { recursive: true });
-          const 임시 = `${대상}.synk-init-${process.pid}-${crypto.randomUUID()}`;
-          fs.copyFileSync(path.join(본뿌리, ...rel.split('/')), 임시);
-          fs.renameSync(임시, 대상);
-        } else if (!본체.존재) {
-          fs.rmSync(대상, { force: true });
-        }
-      }
+      본미커밋오버레이(본뿌리, 사본뿌리, 허용경로);
     } else {
       // 초기 무커밋 저장소(HEAD 없음): 본 저장소 .git과 완전히 끊긴 독립 복사본 + 새 git init
       fs.cpSync(본뿌리, 사본뿌리, {
@@ -523,14 +619,20 @@ function 격리사본만들기(본뿌리, 앞HEAD, 허용경로) {
       }
     }
     const 초기사본맵 = 폴더파일해시맵(사본뿌리);
-    return { 사본뿌리, 워크트리임, 초기사본맵 };
+    return { 사본뿌리, 워크트리임, 초기사본맵, 임대: null, 따뜻한사본: false };
   } catch (e) {
     격리사본정리(본뿌리, 사본뿌리, 워크트리임);
     throw e;
   }
 }
 
-function 격리사본정리(본뿌리, 사본뿌리, 워크트리임) {
+/** 격리 사본 정리. 따뜻한 사본 임대면 슬롯을 지우지 않고 깨끗이 되돌려 반납만 한다(기존 3인자 호출 그대로 호환). */
+function 격리사본정리(본뿌리, 사본뿌리, 워크트리임, 임대 = null) {
+  if (임대) {
+    const 풀 = 따뜻한사본풀불러오기();
+    try { if (풀) 풀.releaseWarmWorktree(임대, { reset: true }); } catch { /* ignore — 잠금은 만료 회수된다 */ }
+    return;
+  }
   if (!사본뿌리) return;
   if (워크트리임) {
     try { git실행(본뿌리, ['worktree', 'remove', '--force', 사본뿌리]); } catch { /* ignore */ }
@@ -1573,7 +1675,7 @@ async function 실행하기(argv, { 묻기함수 = codex계정.묻기, 장부 = 
       본초기기준보강(본뿌리, 사본.사본뿌리, 본기준, 사본.초기사본맵);
     } catch (e) {
       console.error(`[GPT워커] ${e.message}`);
-      격리사본정리(본뿌리, 사본.사본뿌리, 사본.워크트리임);
+      격리사본정리(본뿌리, 사본.사본뿌리, 사본.워크트리임, 사본.임대);
       return 1;
     }
   }
@@ -1684,13 +1786,13 @@ async function 실행하기(argv, { 묻기함수 = codex계정.묻기, 장부 = 
     console.error(`[GPT워커] 실행/반입 실패: ${e.message}`);
     return 1;
   } finally {
-    격리사본정리(본뿌리, 사본.사본뿌리, 사본.워크트리임);
+    격리사본정리(본뿌리, 사본.사본뿌리, 사본.워크트리임, 사본.임대);
   }
 }
 
 module.exports = {
   인자읽기, 금지경로사유, 경로검사, 폴더파일해시맵, 안전경로검사,
-  격리사본만들기, 사본변경찾기, 허용변경반입, 계정고르기, 계정실행직전확인, 장부워커제외사유, 기본금지안내, 실행하기,
+  격리사본만들기, 격리사본정리, 사본변경찾기, 허용변경반입, 계정고르기, 계정실행직전확인, 장부워커제외사유, 기본금지안내, 실행하기,
   codexExec인자, 본초기기준찍기, 본초기기준보강, 본git지문, 본git지문같음, 샌드박스차단사유, 윈도우샌드박스준비,
   윈도우제한ACL적용, 샌드박스세그먼트확인, whoamiSID해석, 상위경로링크검사,
   codexExec호출, 수준별기본시간,
