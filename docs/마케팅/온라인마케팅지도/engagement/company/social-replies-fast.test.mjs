@@ -763,10 +763,11 @@ function fastChild(t,platform='instagram'){
   const parent=f.add('300'),target=parent.externalId,edge=target+(ig?'/replies':'/comments');
   const comment=f.add('301',{parentExternalId:target,remoteCreatedAt:f.clock()});
   const child=ig?{id:comment.externalId,text:comment.text,parent_id:target,timestamp:f.clock(),from:{id:'900'}}:
-    {id:comment.externalId,message:comment.text,parent:{id:target},from:{id:'900'},created_time:f.clock(),can_comment:true};
+    {id:comment.externalId,message:comment.text,parent:{id:target},created_time:f.clock(),can_comment:true};
   const prior=ig?{id:'400',from:{id:'100'},text:'@reader 첫 답장',timestamp:'2026-10-12T23:50:00Z',parent_id:target}:
     {id:'400',from:{id:'100'},message:'@reader 첫 답장',created_time:'2026-10-12T23:50:00Z',parent:{id:target}};
-  const data=[prior],remote={ [comment.externalId]:child },opts={};
+  const viewer={id:'200_302',message:'다른 시청자 답글',parent:{id:target},created_time:f.clock()};
+  const data=ig?[prior]:[child,viewer,prior],remote={ [comment.externalId]:child },opts={};
   f.setHandler((path,url,init)=>{
     if(init.method==='GET'&&remote[path])return json(remote[path]);
     if(path===edge&&init.method==='GET')return json(opts.page?.(url)||{data});
@@ -780,16 +781,80 @@ for(const platform of ['instagram','facebook']){
   test(platform+' 대댓글은 끝 페이지의 답장도 확인하고 원격과 장부의 같은 ID를 한 번만 센다',async t=>{
     const f=fastChild(t,platform);
     f.ledger('first',{remoteReplyId:f.prior.id});
-    f.opts.page=url=>url.searchParams.has('after')?{data:[f.prior]}:{data:[f.child],paging:{next:'next',cursors:{after:'cursor'}}};
+    const firstPage=platform==='facebook'?f.data.slice(0,-1):[f.child];
+    f.opts.page=url=>url.searchParams.has('after')?{data:[f.prior]}:{data:firstPage,paging:{next:'next',cursors:{after:'cursor'}}};
     const {attempt}=await f.quick('301');
     assert.equal(attempt.status,'sent');
     assert.equal(f.calls.filter(c=>c.path===f.edge&&c.method==='GET').length,2);
     assert.deepEqual(f.calls.filter(c=>c.method==='POST').map(c=>c.path),[f.edge]);
     const saved=f.store.get('socialReplyAttempts',attempt.id);
     assert.equal(saved.threadTargetId,f.target);
-    assert.deepEqual(saved.priorOwnReplyIds,[f.child.id,'400']);
-    await assert.rejects(f.quick('301',{text:'다른 답장'}),{code:'THREAD_REPLY_LIMIT'});
+    assert.deepEqual(saved.priorOwnReplyIds,[...firstPage.map(r=>r.id),'400']);
+    await assert.rejects(f.quick('301',{text:'다른 답장'}),{code:'CHILD_ALREADY_ANSWERED'});
+    f.advance(60000);
+    const sibling=f.add('303',{parentExternalId:f.target});
+    f.remote[sibling.externalId]={...f.child,id:sibling.externalId,text:sibling.text,message:sibling.text,timestamp:f.clock(),created_time:f.clock()};
+    await assert.rejects(f.quick('303'),{code:'THREAD_REPLY_LIMIT'});
   });
+  test(platform+' 부모 삭제가 진행 중이거나 결과가 불명확하면 대댓글에 답장할 수 없다',async t=>{
+    const f=fastChild(t,platform),input={inboxId:'inbox-301',revision:1,text:'추가 답장'};
+    const early=await f.service.preview(f.member,input);
+    for(const status of ['preparing','submitting','unknown']){
+      f.store.put('socialModerationAttempts','m',{id:'m',inboxId:f.parent.id,channelId:'channel',sourceAccountId:'100',
+        externalId:f.target,status,createdAt:'2026-10-12T23:00:00Z',leaseUntil:'2026-10-13T00:02:00Z'});
+      const view=f.service.workspace(f.member).items.find(r=>r.inboxId===input.inboxId);
+      assert.equal(view.canReply,false);
+      await assert.rejects(f.service.preview(f.member,input),{code:'DELETE_PENDING'});
+      await assert.rejects(f.service.send(f.member,{...early,previewId:early.preview.id}),{code:'DELETE_PENDING'});
+      await assert.rejects(f.quick('301'),{code:'DELETE_PENDING'});
+    }
+    assert.equal(f.calls.some(c=>c.method==='POST'),false);
+  });
+
+  test(platform+' 대댓글 전송 직전 원격 목록을 읽는 동안 시작된 부모 삭제도 차단한다',async t=>{
+    const f=fastChild(t,platform);
+    const preview=await f.service.preview(f.member,{inboxId:'inbox-301',revision:1,text:'추가 답장'});
+    f.opts.page=()=>{
+      f.store.put('socialModerationAttempts','m',{id:'m',inboxId:f.parent.id,channelId:'channel',sourceAccountId:'100',
+        externalId:f.target,status:'submitting',createdAt:f.clock(),leaseUntil:'2026-10-13T00:02:00Z'});
+      return {data:f.data};
+    };
+    const {attempt}=await f.service.send(f.member,{...preview,previewId:preview.preview.id});
+    assert.equal(attempt.errorCode,'DELETE_PENDING');
+    assert.equal(f.calls.some(c=>c.method==='POST'),false);
+  });
+
+  test(platform+' 원댓글에서 관찰한 대댓글 답장은 같은 채널의 전송 기록과 대조한다',async t=>{
+    const f=fastChild(t,platform);
+    f.comments[f.target].replies=f.data;
+    await assert.rejects(f.quick('300'),{code:'EXISTING_REPLY_REQUIRES_CONFIRMATION'});
+    const parent=()=>f.service.workspace(f.member).items.find(r=>r.inboxId===f.parent.id);
+    const record={inboxId:'inbox-301',externalId:f.child.id,threadTargetId:f.target,remoteReplyId:f.prior.id};
+    f.ledger('other',{...record,channelId:'other'});
+    assert.equal(parent().observedReply.knownLocal,false);
+    f.ledger('sent',record);
+    assert.equal(parent().observedReply.knownLocal,true);
+    assert.equal(parent().latestAttempt,null);
+  });
+
+  test(platform+' 원격 목록에 늦게 반영되는 전송도 대댓글 중복을 막는다',async t=>{
+    for(const [code,record] of [
+      ['CHILD_ALREADY_ANSWERED',{inboxId:'inbox-301'}],
+      ['CHILD_ALREADY_ANSWERED',{externalId:platform==='instagram'?'301':'200_301'}],
+      ['CHILD_ALREADY_ANSWERED',{sentAt:'2026-10-13T00:00:00Z'}],
+      ['CHILD_ALREADY_ANSWERED',{createdAt:'2026-10-13T00:00:01Z'}],
+      ['DUPLICATE_THREAD_REPLY',{text:'@other 장부 답장'}],
+    ]){
+      const f=fastChild(t,platform);
+      f.comments[f.target].author='100';
+      f.data.length=0;
+      f.ledger('sent',{inboxId:'inbox-302',threadTargetId:f.target,externalId:'302',remoteReplyId:'999',
+        createdAt:'2026-10-12T23:50:00Z',...record});
+      await assert.rejects(f.quick('301',{text:'@reader 장부  답장'}),{code});
+      assert.equal(f.calls.some(c=>c.method==='POST'),false);
+    }
+  });
+
   test(platform+' 대댓글은 작성자, 시각, 참여 이력, 문구와 장부를 확인한다',async t=>{
     const ig=platform==='instagram';
     const cases=[
@@ -800,10 +865,10 @@ for(const platform of ['instagram','facebook']){
       ['COMMENT_UNAVAILABLE',f=>{f.remote[f.target]={id:f.target,is_private:true};}],
       ['COMMENT_MISMATCH',f=>{f.remote[f.target]={id:f.target,media:{id:'999'},object:{id:'999'}};}],
       ['COMMENT_MISMATCH',f=>{f.remote[f.target]={id:f.target,parent_id:'777',media:{id:'200'},object:{id:'100_200'}};}],
-      ['OWN_COMMENT_PROTECTED',f=>{f.child.from.id='100';}],
+      ['OWN_COMMENT_PROTECTED',f=>{f.child.from={id:'100'};}],
       ['CHILD_PARENT_UNANSWERED',f=>{f.data.length=0;}],
       ['CHILD_ALREADY_ANSWERED',f=>{f.prior[ig?'timestamp':'created_time']=f.clock();}],
-      ['REPLY_AUTHOR_UNVERIFIED',f=>{f.data.push({id:'999'});}],
+      ...(ig?[['REPLY_AUTHOR_UNVERIFIED',f=>{f.data.push({id:'999'});}]]:[]),
       ['REPLY_HISTORY_INCOMPLETE',f=>{f.opts.page=()=>({data:[],paging:{next:'next',cursors:{after:'same'}}});}],
       ['THREAD_REPLY_LIMIT',f=>{f.ledger('gone',{remoteReplyId:'999'});}],
       ['THREAD_REPLY_LIMIT',f=>{f.ledger('a',{});f.ledger('b',{});}],
@@ -822,6 +887,29 @@ test('Instagram은 사용자 ID와 계정 이름으로도 본인 답글을 보�
     const f=fastChild(t);Object.assign(f.child,change);
     await assert.rejects(f.quick('301'),{code:'OWN_COMMENT_PROTECTED'});
   }
+});
+
+test('Facebook 대댓글 목록에서 작성자가 빠진 답글은 장부와 대조하고 시청자 답글은 통과시킨다',async t=>{
+  for(const prove of [
+    f=>f.ledger('a',{externalId:'200_303',threadTargetId:f.target,remoteReplyId:f.prior.id}),
+    f=>f.add('300',{metaReplyProofIds:[f.prior.id]}),
+    f=>f.add('301',{parentExternalId:f.target,metaReplyProofIds:[f.prior.id]}),
+    f=>f.add('400',{externalId:f.prior.id,parentExternalId:f.target,metaAccountReply:{confirmed:true}}),
+  ]){
+    const f=fastChild(t,'facebook');
+    f.prior.from={};
+    prove(f);
+    assert.equal((await f.quick('301')).attempt.status,'sent');
+  }
+  const f=fastChild(t,'facebook');
+  delete f.prior.from;
+  await assert.rejects(f.quick('301'),{code:'CHILD_PARENT_UNANSWERED'});
+  f.prior.from={id:'100'};
+  f.add('300',{metaReplyProofIds:[f.data[1].id]});
+  await assert.rejects(f.quick('301'),{code:'THREAD_REPLY_LIMIT'});
+  f.opts.page=()=>({data:f.data,paging:{next:'next'}});
+  await assert.rejects(f.quick('301'),{code:'REPLY_HISTORY_INCOMPLETE'});
+  assert.equal(f.calls.some(c=>c.method==='POST'),false);
 });
 
 test('Facebook은 다른 사람 태그와 작성자 없는 본인 답글 기록을 차단한다',async t=>{

@@ -98,7 +98,10 @@ test('생일표의 키, 표기, 참여 유형 조합을 저장 전에 검사한�
       {ko:'김',mn:'а'.repeat(17)},{ko:'한',other:true}].map(cell=>({...table,months:{...table.months,1:cell}}))
   ])assert.throws(()=>f.create({koreanNamePost:true,birthdayKoreanNameTable:bad}),{status:400});
   assert.throws(()=>f.create({koreanNamePost:true}),{status:400});
-  assert.throws(()=>f.create({koreanNamePost:false,birthdayKoreanNameTable:table}),{status:400});
+  for(const flags of [{},{koreanNamePost:false},{nameRequestPost:true},{dateRequestPost:true}])
+    assert.throws(()=>f.create({...flags,birthdayKoreanNameTable:table}),{
+      status:400,message:'생일 이름표는 생일 한국 이름 게시물(koreanNamePost: true)에만 저장할 수 있어요.'
+    });
   assert.throws(()=>f.create({nameRequestPost:true,dateRequestPost:true}),{status:400});
   for(const key of ['dateRequestPost','nameRequestPost'])
     assert.throws(()=>f.create({[key]:true,koreanNamePost:true,birthdayKoreanNameTable:table}),{status:400});

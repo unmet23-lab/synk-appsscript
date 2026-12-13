@@ -219,13 +219,35 @@ async function connect({ origin = ORIGIN, session = process.env.SYNK_WORKSPACE_S
 // ── 계획 ──
 const { handleOf } = 묶음;
 
-// 손글씨 이름 요청 편 여부 — 작업실 게시물 메타(nameRequestPost)로 내려 댓글 자동화가 추측 없이 판별한다.
-// bundle({ name, prep })과 준비.json 객체(prep) 둘 다 받는다.
-const { validateBirthdayKoreanNameTable } = require('../docs/마케팅/온라인마케팅지도/engagement/company/social-publishing.mjs');
 const invalidPrep = (message) => Object.assign(new Error(message), { code: 'INVALID_PREP' });
-function checkedBirthdayTable(value) {
-  try { return validateBirthdayKoreanNameTable(value); }
-  catch (error) { throw invalidPrep(error.message); }
+
+// 예약 도구는 서버 모듈을 로드하지 않는다. 게시물 저장과 같은 규칙으로 이름표만 복사한다.
+function validateBirthdayKoreanNameTable(value) {
+  const invalid = () => { throw invalidPrep('생일 이름표의 월, 일과 각 칸의 한글 이름 및 몽골어 표기를 확인해 주세요.'); };
+  function plain(obj, allowed) {
+    if (!obj || typeof obj !== 'object' || ![Object.prototype, null].includes(Object.getPrototypeOf(obj))) invalid();
+    if (allowed && Reflect.ownKeys(obj).some(key => !allowed.includes(key))) invalid();
+  }
+  function cells(obj, start, count) {
+    plain(obj);
+    const keys = Object.keys(obj);
+    if (keys.length !== count || Reflect.ownKeys(obj).length !== count) invalid();
+    return Object.fromEntries(keys.map((key, index) => {
+      if (key !== String(start + index)) invalid();
+      const cell = obj[key];
+      plain(cell, ['ko', 'mn']);
+      const ko = Object.hasOwn(cell, 'ko') ? cell.ko : undefined;
+      const mn = Object.hasOwn(cell, 'mn') ? cell.mn : undefined;
+      if (typeof ko !== 'string' || !/^[가-힣]{1,2}$/.test(ko)) invalid();
+      if (mn !== undefined && (typeof mn !== 'string' || !/^[а-яёөү]{1,16}$/iu.test(mn))) invalid();
+      return [key, { ko, ...(mn ? { mn } : {}) }];
+    }));
+  }
+  plain(value, ['months', 'lastDigits', 'days']);
+  const digits = Object.hasOwn(value, 'lastDigits');
+  if (!Object.hasOwn(value, 'months') || digits === Object.hasOwn(value, 'days')) invalid();
+  const months = cells(value.months, 1, 12);
+  return digits ? { months, lastDigits: cells(value.lastDigits, 0, 10) } : { months, days: cells(value.days, 1, 31) };
 }
 
 function assertExplicitPostTypeFlags(prep) {
@@ -235,7 +257,7 @@ function assertExplicitPostTypeFlags(prep) {
       throw invalidPrep(`준비.json의 ${key}는 true 또는 false 불리언이어야 한다`);
     }
   }
-  if (Object.hasOwn(prep, 'birthdayKoreanNameTable')) checkedBirthdayTable(prep.birthdayKoreanNameTable);
+  if (Object.hasOwn(prep, 'birthdayKoreanNameTable')) validateBirthdayKoreanNameTable(prep.birthdayKoreanNameTable);
   if ([prep.nameRequestPost === true || prep.댓글이름요청 === true, prep.dateRequestPost, prep.koreanNamePost].filter(v => v === true).length > 1)
     throw invalidPrep('게시물 참여 유형은 하나만 켤 수 있어요.');
 }
@@ -260,14 +282,14 @@ function parseBirthdayKoreanNameTableFromBundle(bundleDir, prep) {
     try { if (fs.existsSync(prepFile)) prep = 묶음.readJson(prepFile); }
     catch { throw invalid(); }
   }
-  if (prep && Object.hasOwn(prep, 'birthdayKoreanNameTable')) return checkedBirthdayTable(prep.birthdayKoreanNameTable);
+  if (prep && Object.hasOwn(prep, 'birthdayKoreanNameTable')) return validateBirthdayKoreanNameTable(prep.birthdayKoreanNameTable);
   if (!bundleDir || typeof bundleDir !== 'string') throw invalid();
   for (const [file, monthsKey, digitsKey] of [['config.ts', 'monthPairs', 'dayDigits'], ['copy.ts', 'MONTHS', 'DAYS']]) {
     const sourcePath = path.join(bundleDir, 'remotion', 'src', 'play', file);
     let source;
     try { source = fs.readFileSync(sourcePath, 'utf8'); }
     catch (error) { if (error.code === 'ENOENT') continue; throw invalid(); }
-    source = source.replace(/"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|\/\/[^\n]*|\/\*[\s\S]*?\*\//g, token => token.startsWith('/') ? ' ' : token);
+    source = source.replace(/`(?:\\.|[^`\\])*`|"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|\/\/[^\n]*|\/\*[\s\S]*?\*\//g, token => token.startsWith('/') ? ' ' : token);
     const arrayOf = key => new RegExp(`\\b${key}\\b["']?\\s*(?::\\s*[\\w<>]+(?:\\[\\])?\\s*)?[:=]\\s*\\[([^\\]]*)\\]`).exec(source)?.[1];
     const monthRows = arrayOf(monthsKey), digitRows = arrayOf(digitsKey);
     if (monthRows === undefined && digitRows === undefined) continue;
@@ -301,7 +323,7 @@ function parseBirthdayKoreanNameTableFromBundle(bundleDir, prep) {
       }
       return cells;
     }
-    return checkedBirthdayTable({ months: readCells(monthRows, 'label'), lastDigits: readCells(digitRows, 'digit') });
+    return validateBirthdayKoreanNameTable({ months: readCells(monthRows, 'label'), lastDigits: readCells(digitRows, 'digit') });
   }
   throw invalid();
 }

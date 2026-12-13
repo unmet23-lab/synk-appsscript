@@ -576,7 +576,7 @@ function isDmOwnedComment(row, dmIndex) {
 const handleKey = (s) => String(s || '').normalize('NFKC').trim().toLowerCase().replace(/^@/, '');
 
 function extractMentions(text) {
-  return Array.from(String(text ?? '').matchAll(/(?:^|[^\p{L}\p{N}_.])@([A-Za-z0-9._]{1,64})(?![A-Za-z0-9._])/gu), m => m[1]);
+  return Array.from(String(text ?? '').matchAll(/(?:^|[^\p{L}\p{N}_.])@([A-Za-z0-9._]{1,64})(?![A-Za-z0-9._])/gu), m => m[1].replace(/\.+$/, ''));
 }
 
 function stripLeadingMention(text) {
@@ -618,8 +618,10 @@ function alreadyTriaged(row) {
  */
 function preFilterComment(row, ctx = {}) {
   if (isSelfComment(row, ctx)) return { action: 'ignore', reason: 'self_comment' };
-  const childAllowed = ctx.allowChildReply === true && row?.parentExternalId && ['instagram', 'facebook'].includes(row.platform);
-  if (alreadyAnswered(childAllowed ? { outboundSent: row.outboundSent } : row, ctx.ledgerEntry)) return { action: 'skip', reason: 'already_answered' };
+  // Meta 대댓글에 함께 내려온 원댓글의 답장 이력은 이 대댓글의 처리 결과가 아니다.
+  const metaChild = row?.parentExternalId && ['instagram', 'facebook'].includes(row.platform);
+  const childAllowed = metaChild && ctx.allowChildReply === true;
+  if (alreadyAnswered(metaChild ? { outboundSent: row.outboundSent } : row, ctx.ledgerEntry)) return { action: 'skip', reason: 'already_answered' };
   if (alreadyTriaged(row)) return { action: 'skip', reason: 'already_triaged' };
   // 위험 낱말은 스팸 · 대댓글 · DM 소유보다 먼저 본다(CB2) — 「한줄 안 와요 사기네」를 dm_owned로 숨기지 않고, 위험 댓글은 지우지 않는다.
   // 대댓글은 긴급일 때만 사람에게 올리고, 비긴급 위험 대댓글은 지우지도 답하지도 않는다(증거 보존).
@@ -1132,7 +1134,7 @@ function checkReplyQuality(replyText, ctx = {}) {
   const cfg = ctx.config || {};
   const issues = [];
   if (!reply) return { ok: false, issues: ['empty'] };
-  const maxChars = Math.min(cfg.maxReplyChars || 240, 240);
+  const maxChars = ctx.allowReplyToAuthor ? Math.min(cfg.maxReplyChars || 240, 240) : (cfg.maxReplyChars || 240);
   const shortComment = 글자수(ctx.comment?.text) <= (cfg.shortCommentChars || 60);
   if (글자수(fullReply) > maxChars || (shortComment && 글자수(fullReply) > (cfg.shortCommentMaxReplyChars || 200))) issues.push('too_long');
   if (/\*\*|__|##|^\s*[-*]\s/m.test(reply)) issues.push('markdown');
