@@ -4,6 +4,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
+const sha256 = f => require('node:crypto').createHash('sha256').update(fs.readFileSync(f)).digest('hex');
 const { srtToLines, buildPrompt, buildWorthPrompt, parseCuts, cutShots, shotTimes, pickPrevious, episodeOf, 시청자 } = require('../tools/낯선이시험.js');
 
 test('편의 첫 장면과 따로 만든 번역 시안이 같은 검사를 거치고 최종본 맹검은 따로 돈다', () => {
@@ -456,6 +457,16 @@ test('첫 3초 무음 관문 — 실제 ffmpeg로 synkbrief 편을 돌리면 무
   for (const f of ['질문.md', '볼이유_질문.md', '말.txt', '자료링크_점검.json']) assert.ok(fs.existsSync(path.join(on, f)), f);
   // 블라인드 재료는 무음블라인드/에만 있고, 그 폴더에는 말.txt · 질문.md · 자료링크_점검.json이 없다(12-07 2차 교차 검수 P1)
   const 블라인드 = path.join(on, '무음블라인드');
+  const 정보 = JSON.parse(fs.readFileSync(path.join(on, '영상정보.json'), 'utf8'));
+  assert.deepEqual(정보, {
+    schema: 'synk-stranger-video/v1', brand: 'synkbrief', videoPath: path.resolve(v), videoSha256: sha256(v),
+    durationSec: 5, hasAudio: false, intermediate: false, previous: [],
+    silentBlind: {
+      dir: '무음블라인드', video: '첫3초_무음.mp4', videoSha256: sha256(path.join(블라인드, '첫3초_무음.mp4')),
+      sheet: '첫3초_시트.jpg', smallSheet: '첫3초_작은시트.jpg', prompt: '첫3초_무음_질문.md',
+    },
+  });
+  assert.doesNotMatch(JSON.stringify(정보), /비밀 대본|자료\.json|한 문장/);
   assert.deepEqual(fs.readdirSync(블라인드).sort(), ['첫3초_무음.mp4', '첫3초_무음_시트.jpg', '첫3초_무음_질문.md', '첫3초_작은화면.jpg', '첫3초_진단.json'].sort());
   for (const f of ['첫3초_무음.mp4', '첫3초_무음_시트.jpg', '첫3초_작은화면.jpg', '첫3초_진단.json', '첫3초_무음_질문.md']) assert.ok(!fs.existsSync(path.join(on, f)), `${f}는 위 폴더에 없다`);
   const q = fs.readFileSync(path.join(블라인드, '첫3초_무음_질문.md'), 'utf8');
@@ -484,6 +495,9 @@ test('첫 3초 무음 관문 — 실제 ffmpeg로 synkbrief 편을 돌리면 무
     const x = run(out, extra, env);
     assert.equal(x.status, 0, x.stderr);
     assert.ok(fs.existsSync(path.join(out, '질문.md')), name);
+    const off = JSON.parse(fs.readFileSync(path.join(out, '영상정보.json'), 'utf8'));
+    assert.equal(off.silentBlind, null);
+    assert.equal(off.intermediate, name === 'off3');
     assert.ok(!fs.existsSync(path.join(out, '첫3초_무음_질문.md')) && !fs.existsSync(path.join(out, '무음블라인드')) && !fs.existsSync(path.join(out, '자료링크_점검.json')), name);
     assert.doesNotMatch(x.stdout, /첫 3초 무음/, name);
   }
@@ -494,6 +508,38 @@ test('첫 3초 무음 관문 — 실제 ffmpeg로 synkbrief 편을 돌리면 무
   const y = run(path.join(root, 'ep'), ['--편', 다른]);
   assert.equal(y.status, 0, y.stderr);
   assert.match(y.stdout, /자료 링크 점검: synkbrief_다른_20261206 — 문제/);
+});
+
+test('영상정보의 오디오는 실제 스트림으로 판단하고 지난 편은 번호와 파일명만 남긴다', t => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'stranger-audio-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const video = path.join(dir, 'sample.mp4'), out = path.join(dir, 'out');
+  const g = spawnSync('ffmpeg', ['-v', 'error', '-f', 'lavfi', '-i', 'color=s=96x160:d=2',
+    '-f', 'lavfi', '-i', 'anullsrc=d=2', '-c:v', 'libx264', '-c:a', 'aac', video], { encoding: 'utf8' });
+  assert.equal(g.status, 0, g.stderr);
+  const speech = path.join(dir, 'speech.txt');
+  fs.writeFileSync(speech, '인물 이름 비공개');
+  const r = spawnSync(process.execPath, [require.resolve('../tools/낯선이시험.js'), video, '--말', speech,
+    '--브랜드', 'pulse', '--지난', video, '--밖', out, '--컷', '0'], { encoding: 'utf8' });
+  assert.equal(r.status, 0, r.stderr);
+  const v = JSON.parse(fs.readFileSync(path.join(out, '영상정보.json'), 'utf8'));
+  assert.equal(v.hasAudio, true);
+  assert.equal(v.silentBlind, null);
+  assert.deepEqual(v.previous, [{ index: 1, file: '지난1_sample.jpg' }]);
+
+  // 같은 폴더를 첫 컷 확인용으로 다시 쓰면 전체 영상 시험 표시를 지운다. 실제 눈은 부르지 않는다.
+  const 대역 = path.join(dir, 'first-cut.cjs');
+  fs.writeFileSync(대역, `
+    const cp = require('node:child_process'), spawn = cp.spawnSync;
+    cp.spawnSync = (cmd, args, opts) => args.some(x => String(x).endsWith('첫컷검사.py'))
+      ? { status: 0, stdout: '' } : spawn(cmd, args, opts);
+  `);
+  const cut = spawnSync(process.execPath, ['--require', 대역, require.resolve('../tools/낯선이시험.js'), video, '--말', speech,
+    '--브랜드', 'pulse', '--지난', '없음', '--밖', out, '--첫컷', dir, '--첫컷시작', '0', '--첫컷끝', '1', '--첫컷주문', '첫 장면'],
+  { encoding: 'utf8' });
+  assert.equal(cut.status, 0, cut.stderr);
+  assert.ok(fs.existsSync(path.join(out, '질문.md')));
+  assert.ok(!fs.existsSync(path.join(out, '영상정보.json')));
 });
 
 test('첫 3초 무음 관문 — 편 제목이 짧은 영상 파일 이름(눈사람.mp4)도 블라인드 진단에 새지 않고, 다시 돌리면 블라인드 폴더를 새로 채운다(12-07 2차 교차 검수 P1)', (t) => {

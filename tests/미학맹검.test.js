@@ -2062,6 +2062,159 @@ test('--화면영상은 화면 시안의 mp4와 webm을 받으며 광고 영상�
   assert.throws(() => 맹검.인자(['--화면영상', 'a.mp4']), /참고/);
 });
 
+function 시청답(그림들) {
+  const 낱장 = 그림들.map(f => ({ 번호: /화면(\d+)\./.exec(path.basename(f))[1], 판정: '그대로 냄', 점수: 8, 이해: '예' }));
+  return { 결과: '받음', 초: 1, 답: JSON.stringify({ 낱장, 쌍: [] }) };
+}
+
+function 시청길확인(폴더) {
+  const 읽기 = f => JSON.parse(fs.readFileSync(path.join(폴더, f), 'utf8'));
+  const [w] = 읽기('묶음.json').묶음;
+  const 경로 = '구독(Codex · astra-video)';
+  assert.equal(읽기(w.답 + '.길.json').경로, 경로);
+  assert.equal(읽기('결과_gpt.json').시도[0].경로, 경로);
+  assert.ok(읽기('화면.json').every(h => !Object.hasOwn(h, '순간초')));
+}
+
+test('GPT 영상 맹검은 각 순간 앞뒤 1.5초만 같은 번호의 띠와 본다. 정지 답과 영상 답은 별개다', async t => {
+  t.mock.method(console, 'log', () => {});
+  const 판 = 시험판(t, '순간시청');
+  const args = ['--눈', 'gpt', '--영상', 판.영상(), '--순간', '0', '--순간', '10', '--순간', '19.75', '--이름', '묶음'];
+  const 폴더 = path.join(판.손.작업뿌리, '묶음');
+  let 방, 정지수 = 0, 시청수 = 0;
+  const 구간 = [];
+  const 손 = { ...판.손,
+    GPT묻기({ 그림들, 답파일 }) {
+      정지수++;
+      const r = 시청답(그림들);
+      fs.writeFileSync(답파일, r.답);
+      return r;
+    },
+    클립만들기({ 경로, 시작, 길이 }) {
+      구간.push([시작, 길이]);
+      fs.writeFileSync(경로, '모의 클립');
+      return false;
+    },
+    아스트라영상묻기({ 영상들, 그림들, 글, 오디오필수 }) {
+      시청수++;
+      방 = path.dirname(영상들[0].경로);
+      assert.equal(오디오필수, false);
+      assert.deepEqual(그림들.map(f => path.basename(f)), ['화면01.jpg', '화면02.jpg', '화면03.jpg']);
+      assert.deepEqual(영상들.map(v => v.이름), ['클립_화면01.mp4', '클립_화면02.mp4', '클립_화면03.mp4']);
+      assert.ok(영상들.every(v => fs.existsSync(v.경로) && path.basename(v.경로) === v.이름));
+      assert.match(글, /^함께 제공된 클립\(클립_화면01\.mp4.*video_understanding/);
+      assert.match(글, /유호님_기준/);
+      return 시청답(그림들);
+    },
+  };
+  assert.equal(await 맹검.main([...args, '--정지만'], 손), 0);
+  assert.deepEqual([정지수, 시청수], [1, 0]);
+  assert.equal(await 맹검.main(args, 손), 0);
+  assert.deepEqual([정지수, 시청수], [1, 1]);
+  assert.deepEqual(구간, [[0, 1.5], [8.5, 3], [18.25, 1.75]]);
+  assert.ok(!fs.existsSync(방));
+  시청길확인(폴더);
+  // 같은 띠 그림을 유지한 채 영상 바이트만 바꿔도 새로 보아야 한다.
+  fs.appendFileSync(args[3], '다른 오디오');
+  assert.equal(await 맹검.main(args, 손), 0);
+  assert.equal(시청수, 2);
+  assert.equal(await 맹검.main(['--눈', 'gpt', 판.그림('still.png'), '--이름', '정지'], 손), 0);
+  assert.deepEqual([정지수, 시청수], [2, 2]);
+});
+
+test('GPT 클립 추출 중 원본이 바뀌면 전송을 중지하고 임시 폴더를 정리한다', async t => {
+  t.mock.method(console, 'log', () => {});
+  const 판 = 시험판(t, '클립변경');
+  let 방;
+  await assert.rejects(맹검.main(['--눈', 'gpt', '--영상', 판.영상(), '--순간', '1', '--순간', '10', '--순간', '18'], {
+    ...판.손,
+    클립만들기({ 원본, 경로 }) { 방 = path.dirname(경로); fs.appendFileSync(원본, '바뀜'); },
+    아스트라영상묻기() { assert.fail('바뀐 영상을 전송했다'); },
+  }), /영상이 바뀌었다/);
+  assert.ok(방 && !fs.existsSync(방));
+});
+
+test('GPT 직시청 중 원본이 바뀌면 답과 경로를 저장하지 않고 중단한다', async t => {
+  t.mock.method(console, 'log', () => {});
+  const 판 = 시험판(t, '시청중변경'), 원본 = 판.영상();
+  const 폴더 = path.join(판.손.작업뿌리, '시청');
+  await assert.rejects(맹검.main(['--눈', 'gpt', '--영상', 원본, '--순간', '1', '--순간', '10', '--순간', '18', '--이름', '시청'], {
+    ...판.손,
+    클립만들기({ 경로 }) { fs.writeFileSync(경로, '모의 클립'); },
+    아스트라영상묻기({ 그림들 }) { fs.appendFileSync(원본, '새 렌더'); return 시청답(그림들); },
+  }), /영상이 바뀌었다/);
+  assert.deepEqual(fs.readdirSync(폴더).filter(f => /^(gpt_답_|결과_gpt)/.test(f)), []);
+});
+
+test('GPT 직시청 막힘과 JSON 없는 거절은 시도에 경로를 적고 답 파일을 쓰지 않는다', async t => {
+  t.mock.method(console, 'log', () => {});
+  const 판 = 시험판(t, '시청막힘');
+  for (const 응답 of [{ 결과: '막힘', 꼴: '계정 없음', 첫줄: '소진' }, { 결과: '받음', 답: '볼 수 없습니다' }]) {
+    const 폴더 = path.join(판.손.작업뿌리, 응답.결과);
+    const code = await 맹검.main(['--눈', 'gpt', '--영상', 판.영상(), '--순간', '1', '--순간', '10', '--순간', '18', '--이름', 응답.결과], {
+      ...판.손,
+      클립만들기({ 경로 }) { fs.writeFileSync(경로, '모의 클립'); },
+      아스트라영상묻기() { return { ...응답, 초: 1 }; },
+    });
+    assert.equal(code, 2);
+    const [시도] = JSON.parse(fs.readFileSync(path.join(폴더, '결과_gpt.json'))).시도;
+    assert.equal(시도.경로, '구독(Codex · astra-video)');
+    assert.equal(시도.결과, '막힘');
+    assert.equal(시도.꼴, 응답.꼴 || '거절');
+    assert.deepEqual(fs.readdirSync(폴더).filter(f => f.startsWith('gpt_답_')), []);
+  }
+});
+
+test('GPT 화면 맹검은 시안과 영상 본보기만 같은 규격의 MP4로 익명화하고 PNG까지 띠로 붙인다', async t => {
+  if (['ffmpeg', 'ffprobe'].some(bin => spawnSync(bin, ['-version'], { stdio: 'ignore' }).status !== 0)) return t.skip('ffmpeg와 ffprobe가 필요하다');
+  t.mock.method(console, 'log', () => {});
+  const 판 = 시험판(t, '익명시청');
+  const 폴더 = path.join(판.손.작업뿌리, '혼합');
+  const ff = (이름, args) => {
+    const 파일 = path.join(판.d, 이름);
+    const r = spawnSync('ffmpeg', ['-v', 'error', '-nostdin', ...args, '-metadata', 'title=secret', 파일], { encoding: 'utf8' });
+    assert.equal(r.status, 0, r.stderr);
+    return 파일;
+  };
+  const 시안 = ff('secretA.mp4', ['-f', 'lavfi', '-i', 'color=blue:s=960x540:d=1:r=10', '-c:v', 'libx264']);
+  const 영상 = ff('secretB.webm', ['-f', 'lavfi', '-i', 'color=red:s=64x96:d=1:r=10', '-f', 'lavfi', '-i', 'sine=d=1', '-c:v', 'libvpx-vp9', '-c:a', 'libopus']);
+  const 정지 = ff('secretC.png', ['-f', 'lavfi', '-i', 'color=green:s=64x96', '-frames:v', '1']);
+  let 방;
+  const 손 = { ...판.손, 아스트라영상묻기({ 영상들, 그림들, 오디오필수, 글 }) {
+    방 = path.dirname(영상들[0].경로);
+    assert.equal(오디오필수, true, '본보기에서만 소리가 난다');
+    assert.doesNotMatch(글, /secret[A-C]|\.webm/);
+    const 화면 = JSON.parse(fs.readFileSync(path.join(폴더, '화면.json'), 'utf8'));
+    assert.deepEqual(그림들.map(f => path.basename(f)), 화면.map(h => `화면${h.번호}.png`));
+    const 대상 = 화면.filter(h => h.원본 !== 정지);
+    assert.equal(영상들.length, 2);
+    assert.deepEqual(영상들.map(v => v.이름), 대상.map(h => `클립_화면${h.번호}.mp4`));
+    for (const [i, v] of 영상들.entries()) {
+      const r = spawnSync('ffprobe', ['-v', 'error', '-show_streams', '-show_format', '-of', 'json', v.경로], { encoding: 'utf8' });
+      assert.equal(r.status, 0, r.stderr);
+      assert.doesNotMatch(r.stdout, /secret/);
+      const [화상, 소리] = JSON.parse(r.stdout).streams;
+      assert.equal(화상.codec_name, 'h264');
+      assert.equal(화상.pix_fmt, 'yuv420p');
+      assert.ok([화상.width, 화상.height].every(n => n <= 720 && n % 2 === 0));
+      assert.equal(소리?.codec_name, 대상[i].원본 === 영상 ? 'aac' : undefined);
+    }
+    return 시청답(그림들);
+  } };
+  assert.equal(await 맹검.main(['--눈', 'gpt', '--화면영상', 시안, '--참고', '없음=시험', '--이름', '혼합',
+    '--본보기', '참고=' + 영상, '--본보기', '지적=' + 정지], 손), 0);
+  assert.ok(방 && !fs.existsSync(방));
+  시청길확인(폴더);
+
+  await assert.rejects(맹검.main(['--눈', 'gpt', '--화면영상', 시안, '--참고', '없음=시험', '--이름', '본보기변경',
+    '--본보기', '참고=' + 영상], {
+    ...판.손,
+    클립만들기({ 경로 }) { fs.writeFileSync(경로, '모의 클립'); },
+    아스트라영상묻기({ 그림들 }) { fs.appendFileSync(영상, '바뀐 본보기'); return 시청답(그림들); },
+  }), /원본 영상이 바뀌었다/);
+  assert.deepEqual(fs.readdirSync(path.join(판.손.작업뿌리, '본보기변경')).filter(f => /^(gpt_답_|결과_gpt)/.test(f)), []);
+});
+
 test('화면 영상 맹검은 mp4 시안과 직접 또는 창고의 webm 본보기를 실제 등간격 프레임으로 같은 대화에서 견준다', async (t) => {
   if (['ffmpeg', 'ffprobe'].some(bin => spawnSync(bin, ['-version'], { stdio: 'ignore' }).status !== 0)) return t.skip('ffmpeg와 ffprobe가 필요하다');
   t.mock.method(console, 'log', () => {});

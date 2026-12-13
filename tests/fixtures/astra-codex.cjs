@@ -20,6 +20,7 @@ if (require.main === module) {
   const videos = fs.readdirSync('.').filter(f => f.endsWith('.mp4')).sort();
   const images = args.flatMap((a, i) => a === '-i' ? [path.basename(args[i + 1])] : []);
   if (process.env.ASTRA_TEST_LOG) fs.writeFileSync(process.env.ASTRA_TEST_LOG, JSON.stringify({ videos, images, input, args }));
+  if (process.env.ASTRA_TEST_LOG_JSONL) fs.appendFileSync(process.env.ASTRA_TEST_LOG_JSONL, JSON.stringify({ videos, images, input, cwd: process.cwd(), files: fs.readdirSync('.') }) + '\n');
   for (const name of videos) for (const row of watch(name)) console.log(JSON.stringify(row));
   fs.writeFileSync(args[args.indexOf('-o') + 1], process.env.ASTRA_TEST_REPLY || '시청 완료');
 }

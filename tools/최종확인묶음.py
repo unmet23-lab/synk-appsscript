@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """최종 확인 묶음 — SNS 최종본 하나로 컷 전수 검수에 쓸 그림 · 소리 자료와 맥락 없는 독립 검수 지시문을 만든다(11-15).
 
-  python -I -X utf8 tools/최종확인묶음.py <최종본.mp4> --out <폴더> [--ref <승인 얼굴.jpg>] [--up <올리기판.mp4>] [--skip-stt]
+  python -I -X utf8 tools/최종확인묶음.py <최종본.mp4> --out <폴더> [--ref <승인 얼굴.jpg>] [--up <올리기판.mp4>] [--skip-stt] [--watch] [--skip-watch]
 
   고친 장면을 비교할 때 등가 구간을 지정한다. --비교구간 5~8은 양쪽 5~8초가 같은 장면임을 확인한 경우다.
   위치가 바뀌면 --비교구간 5~8=7~10(이전=수정)처럼 대응시킨다. 구간 안에서 컷 순서가 바뀌었으면 나눠 지정한다.
@@ -20,19 +20,22 @@
   top.jpg · bot.jpg   1초마다 위 420px(빨간 줄 = 269px 안전선) · 아래 560px(앱 캡션 자리)
   end.jpg             끝 3초 1/8초
   stt.txt             받아쓰기(faster-whisper large-v3-turbo, 오프라인)
+  직시청/직시청_결과.json   아스트라가 원본의 화면과 소리를 확인한 결과
   report.txt          위 숫자 요약
   독립검수_지시문.md   맥락 없는 독립 검수자에게 줄 지시문. {{…}} 칸(원고 · 영상 성격 · 이 편에서 볼 것)은 부르는 쪽이 채운다
 각 단계는 따로 잰다 — 한 단계가 실패해도 나머지는 만들고 report.txt 끝 「못 만든 것」에 적는다(끝 코드 2).
 """
 import argparse
 import glob
+import hashlib
 import json
+import math
 import os
+import re
+import signal
 import subprocess
 import sys
 import traceback
-
-import numpy as np
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.dirname(HERE)
@@ -46,6 +49,8 @@ ap.add_argument('--out', required=True)
 ap.add_argument('--ref')
 ap.add_argument('--up')
 ap.add_argument('--skip-stt', action='store_true')
+ap.add_argument('--watch', action='store_true', help='받아쓰기를 건너뛸 때도 아스트라 직시청 실행')
+ap.add_argument('--skip-watch', action='store_true', help='아스트라 직시청 건너뛰기')
 ap.add_argument('--비교전', help='재검할 때 대조할 이전 영상')
 ap.add_argument('--비교전해시', help='전후 비교에 필요한 이전 검수 기록의 SHA-256')
 ap.add_argument('--비교구간', action='append', help='양쪽에서 같은 장면으로 확인한 시작~끝 또는 이전시작~끝=수정시작~끝. 여러 번 지정 가능')
@@ -53,6 +58,8 @@ a = ap.parse_args()
 MP4 = os.path.abspath(a.mp4)
 OUT = os.path.abspath(a.out)
 os.makedirs(OUT, exist_ok=True)
+watch_dir = os.path.join(OUT, '직시청')
+result_file = os.path.join(watch_dir, '직시청_결과.json')
 
 rep, failed = [], []
 
@@ -77,21 +84,27 @@ def guard(name, fn):
         return None
 
 
-if not os.path.exists(MP4):
-    print(json.dumps({'오류': f'파일이 없다: {MP4}'}, ensure_ascii=False))
-    sys.exit(2)
+def remove_watch_result():
+    try:
+        os.remove(result_file)
+    except FileNotFoundError:
+        pass
+
+
+def video_hash():
+    with open(MP4, 'rb') as video:
+        return hashlib.file_digest(video, 'sha256').hexdigest()
+
 
 comparison_requested = bool(a.비교전 or a.비교구간 or a.비교전해시)
+bundle_start_hash = None
 comparison_start_hash = None
-if comparison_requested:
-    import hashlib
-    try:
-        with open(MP4, 'rb') as video:
-            comparison_start_hash = hashlib.file_digest(video, 'sha256').hexdigest()
-    except OSError:
-        pass  # 원본 검수는 계속한다. 비교 자료 단계가 누락을 알린다.
-
 try:
+    remove_watch_result()
+    if not os.path.exists(MP4):
+        raise FileNotFoundError(f'파일이 없다: {MP4}')
+    bundle_start_hash = video_hash()
+    comparison_start_hash = bundle_start_hash
     pr = json.loads(run(['ffprobe', '-v', 'error', '-show_entries',
                          'stream=codec_type,width,height,r_frame_rate,sample_rate,channels:format=duration,size,bit_rate',
                          '-of', 'json', MP4]).stdout)
@@ -106,6 +119,7 @@ except Exception as ex:  # 영상 줄기를 못 읽으면 아무것도 만들 �
     sys.exit(2)
 say(f'파일 {MP4}\n크기 {W}x{H} · {FPS:.3f}fps · {DUR:.2f}초 · {int(pr["format"]["size"]) / 1e6:.1f}MB · 오디오 {[s.get("sample_rate") for s in AUD]}')
 
+import numpy as np  # noqa: E402
 from PIL import Image, ImageDraw, ImageFont  # noqa: E402
 
 try:
@@ -147,7 +161,7 @@ def sheet(files, step, out, cols, t0=0.0, lines=None, labels=None):
 def step_final_check():
     # 최종본 검사가 편 폴더 게시/검사이력.jsonl에 남기는 줄의 단계 — 최종 확인에서 잡혔는지 장부가 가른다(흠 장부 설계 1단계)
     # 「기본,말」: 기본 항목에 말 시각(말 없는 자리 표 · 마지막 말 뒤 꼬리 — 알림만)을 더한다(11-16 흠 장부 「소리」)
-    r = run([sys.executable, '-I', '-X', 'utf8', FINAL_CHECK, MP4, '--json', '--항목', '기본,말'], cwd=REPO, timeout=1800, env={**os.environ, 'SYNK_검사단계': '최종 확인'})
+    r = run([sys.executable, '-B', '-I', '-X', 'utf8', FINAL_CHECK, MP4, '--json', '--항목', '기본,말'], cwd=REPO, timeout=1800, env={**os.environ, 'SYNK_검사단계': '최종 확인'})
     lines = [ln for ln in r.stdout.splitlines() if ln.startswith('{')]
     j = json.loads(lines[-1]) if lines else {'오류': (r.stderr or '')[-300:]}
     json.dump(j, open(os.path.join(OUT, '최종본검사.json'), 'w', encoding='utf-8'), ensure_ascii=False, indent=1)
@@ -528,8 +542,6 @@ def comparison_note():
     spec = importlib.util.spec_from_file_location('수정전후시트', os.path.join(HERE, '수정전후시트.py'))
     paired = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(paired)
-    if comparison_start_hash is None:
-        raise ValueError('기본 묶음 시작 시 수정판 SHA-256을 확인하지 못했습니다.')
     files = paired.create(a.비교전, MP4, a.비교구간, OUT, a.비교전해시, comparison_start_hash)
     say(f'수정 전후 비교 시트 {len(files)}장 → ' + ', '.join(files))
     return ('- 수정 전후 시트: ' + ', '.join(files) +
@@ -543,6 +555,123 @@ if comparison_requested:
     except Exception as ex:
         comparison = f'- 수정 전후 비교 자료를 만들지 못했다 ({type(ex).__name__}: {ex}). 이번 묶음은 현재 영상의 기존 검수 자료만 사용한다.'
         say(comparison)
+
+
+fake_cmd = os.environ.get('SYNK_FINAL_WATCH_CMD')
+fake_allowed = bool(fake_cmd and (os.environ.get('SYNK_FINAL_WATCH_CMD_ALLOW') == '1' or
+                                  os.environ.get('NODE_TEST_CONTEXT')))
+watch_disabled = os.environ.get('SYNK_직시청') == '끔'
+watch_label = ' (시험 대체 명령)' if fake_allowed else ''
+
+
+def watch_skip_reason():
+    if a.skip_watch:
+        return '--skip-watch'
+    if watch_disabled:
+        return 'SYNK_직시청=끔'
+    if a.watch or fake_allowed:
+        return None
+    if a.skip_stt:
+        return '--skip-stt'
+    if os.environ.get('CI'):
+        return 'CI'
+    if os.environ.get('NODE_TEST_CONTEXT'):
+        return 'NODE_TEST_CONTEXT'
+    return None
+
+
+def run_watch():
+    if fake_allowed:
+        cmd = json.loads(fake_cmd)
+        if not isinstance(cmd, list) or not cmd or not all(isinstance(s, str) for s in cmd):
+            raise RuntimeError('시험 직시청 명령에는 JSON 문자열 배열이 필요하다')
+        cmd.append(MP4)
+    else:
+        cmd = ['node', os.path.join(HERE, '영상직시청관문.mjs'), MP4, '--모델', 'astra']
+    blocked = {'SYNK_ASTRA_VIDEO_FAKE', 'SYNK_ASTRA_VIDEO_FAKE_ALLOW', 'SYNK_FINAL_WATCH_CMD',
+               'SYNK_FINAL_WATCH_CMD_ALLOW', 'NODE_TEST_CONTEXT'}
+    env = {k: v for k, v in os.environ.items() if k.upper() not in blocked}
+    # 시간 초과 때 자식이 띄운 시청자까지 먼저 끊는다. with를 나가며 파이프도 닫는다.
+    with subprocess.Popen([*cmd, '--밖', watch_dir, '--json'], stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                          encoding='utf-8', errors='replace', env=env, start_new_session=os.name != 'nt') as proc:
+        try:
+            _, stderr = proc.communicate(timeout=1800)
+        except subprocess.TimeoutExpired as ex:
+            try:
+                if os.name == 'nt':
+                    subprocess.run(['taskkill', '/F', '/T', '/PID', str(proc.pid)], capture_output=True, timeout=15)
+                else:
+                    os.killpg(proc.pid, signal.SIGKILL)
+            except (OSError, subprocess.TimeoutExpired):
+                pass
+            proc.kill()
+            raise RuntimeError('직시청 시간 초과(1800초)') from ex
+    return proc.returncode, (stderr or '').strip()[-300:]
+
+
+def watch_evidence(value):
+    return re.sub(r'[\s\x00-\x1f\x7f-\x9f]+', ' ', value).strip()[:240]
+
+
+def validate_watch(w, returncode):
+    if not isinstance(w, dict) or w.get('watched') is not True or w.get('invalidResponse'):
+        raise RuntimeError('직시청 증거가 없거나 응답이 무효다')
+    if w.get('videoSha256') != bundle_start_hash or video_hash() != bundle_start_hash:
+        raise RuntimeError('직시청 영상의 SHA-256이 묶음 시작 시 원본과 다르다')
+    if not isinstance(w.get('model'), str) or not re.fullmatch(r'(?:gpt-6\.3-astra|astra)', w['model'].strip(), re.I):
+        raise RuntimeError('직시청 모델이 아스트라가 아니다')
+    w['model'] = w['model'].strip()
+    if not isinstance(w.get('pass'), bool) or not isinstance(w.get('findings'), list):
+        raise RuntimeError('직시청 응답에 불리언 pass와 배열 findings가 필요하다')
+    if w['pass'] != (len(w['findings']) == 0) or (returncode == 0) != w['pass']:
+        raise RuntimeError('직시청 통과 여부, 결함 수, 종료 코드가 맞지 않는다')
+    for x in w['findings']:
+        if not isinstance(x, dict):
+            raise RuntimeError('직시청 결함 항목이 잘못됐다')
+        start, end = x.get('startSec'), x.get('endSec')
+        if not all(not isinstance(v, bool) and isinstance(v, (int, float)) and math.isfinite(v)
+                   for v in (start, end)) or not 0 <= start <= end <= DUR + 1.0:
+            raise RuntimeError('직시청 결함 구간이 잘못됐다')
+        if (x.get('category') not in ('walk_direction', 'av_sync', 'freeze_morph', 'color_jump') or
+                x.get('severity') not in ('P0', 'P1', 'P2') or
+                not isinstance(x.get('observedEvidence'), str) or not watch_evidence(x['observedEvidence'])):
+            raise RuntimeError('직시청 결함의 종류, 등급 또는 관찰 근거가 잘못됐다')
+
+
+def step_watch():
+    remove_watch_result()
+    if a.watch and (a.skip_watch or watch_disabled):
+        raise RuntimeError('--watch와 직시청 끄기 설정이 충돌합니다')
+    skip_reason = watch_skip_reason()
+    should_watch = skip_reason is None
+    if not should_watch:
+        say(f'아스트라 직시청: 건너뜀({skip_reason})')
+        return {'실행': False, '사유': skip_reason}
+    os.makedirs(watch_dir, exist_ok=True)
+    try:
+        returncode, stderr = run_watch()
+        # 1은 결함을 발견한 정상 결과다. 실행 실패와 분리한다.
+        if returncode not in (0, 1):
+            raise RuntimeError(f'직시청 실행 실패(종료 {returncode}) {stderr}')
+        try:
+            with open(result_file, encoding='utf-8-sig') as f:
+                w = json.load(f)
+        except (OSError, ValueError) as ex:
+            raise RuntimeError(f'직시청 결과를 읽지 못했다 ({ex}) {stderr}') from ex
+        validate_watch(w, returncode)
+        findings = w['findings']
+        summary = {'실행': True, '통과': w['pass'], '결함수': len(findings), '모델': w['model']}
+        if fake_allowed:
+            summary['시험대체명령'] = True
+        say(f'아스트라 직시청: 결함 {len(findings)}건 · {w["model"]}{watch_label} · 직시청/직시청_결과.json')
+        info['직시청'] = w
+        return summary
+    except Exception:
+        remove_watch_result()
+        raise
+
+
+watch_summary = guard('아스트라 직시청', step_watch)
 
 
 def step_prompt():
@@ -565,6 +694,12 @@ def step_prompt():
     ]
     if comparison:
         files.append(comparison)
+    if info.get('직시청'):
+        w = info['직시청']
+        files.append(f"- 직시청/직시청_결과.json — {w['model']}{watch_label} 네이티브 MP4(화면+소리) 직시청 검수 결과")
+        for item in w['findings']:
+            machine.append(f"- {item['startSec']:.2f}~{item['endSec']:.2f}초: 아스트라 직시청({item['category']} · "
+                           f"{item['severity']}) — {watch_evidence(item['observedEvidence'])}")
     stt = ' / '.join(info['받아쓰기']) or '(받아쓰기 없음)'
     speech = speech_lines(fc)
     for ln in speech[:3]:
@@ -615,5 +750,7 @@ open(os.path.join(OUT, 'report.txt'), 'w', encoding='utf-8').write('\n'.join(rep
 result = {'폴더': OUT, '컷': info['컷'], '못만듦': failed}
 if comparison:
     result['수정전후비교'] = comparison
+if watch_summary is not None:
+    result['직시청'] = watch_summary
 print(json.dumps(result, ensure_ascii=False))
 sys.exit(2 if failed else 0)

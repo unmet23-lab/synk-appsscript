@@ -11,6 +11,7 @@
  *   node tools/미학맹검.js --영상 <최종.mp4> --순간 <초>[::<설명>] --순간 … [--의도 "<대본 의도 한 줄>"] [--마스코트 몽글|없음] --편 <편 폴더>
  *     [--뺌 "<옛 번호 또는 컷>=<까닭>"]… [--순간예외 "<까닭>"]
  *   node tools/미학맹검.js --화면영상 <시안.mp4|시안.webm> --참고 "<참고한 화면>" [--본보기 "참고=<클립 또는 캡처>"]
+ *     --눈 gpt는 영상이 있는 묶음에서 번호가 같은 익명 클립도 함께 본다. --정지만은 기존 그림 시험이다.
  *     화면 시안과 본보기를 같은 4×2 띠로 견준다. 영상은 첫 장부터 끝 장까지 등간격으로, 정지 캡처는 같은 장으로 채운다.
  *     · --매체 영상,SNS,화면,그림(기본 넷 — 소리는 그림으로 못 들어 뺀다): 그 매체의 지적 · 통과만 붙인다(영상 속 펠트 CG 지적이 펠트 정물 커버로 번진 11-08 오판).
  *     · --영상 · --순간(11-10 LAB 하루 두 편 설계 17): 핵심 순간마다 앞뒤 1초를 0.25초 간격 8칸 띠 한 장으로 만들어 보낸다 — 정지 화면 한 장은
@@ -82,6 +83,7 @@ const { 공용작업본 } = require('./lib/공용작업본.js');
 const { 마지막JSON } = require('./lib/그록호출.js');
 const 관문 = require('./lib/미학관문.js');
 const 그림눈 = require('./lib/그림눈.js');
+const 아스트라영상눈 = require('./lib/아스트라영상눈.js');
 const { GPT검수 } = require('./lib/GPT검수모델.js');
 
 const 뿌리 = path.resolve(__dirname, '..');
@@ -183,7 +185,7 @@ function 눈풀기(v) {
 
 function 인자(argv) {
   const o = { 그림: [], 쌍: [], 무엇: '', 이름: null, 준비만: false, 편: null, 매체: [...기본매체], 매체명시: false, 참고: [], 영상: null, 순간: [], 의도: '', 마스코트: null, 눈: '아르곤', 다시모두: false, 받기: null, 막힘: null, 적중시험: null, 기준: null, 뺌: [], 순간예외: null,
-    옛판: [], 옛판없음: null, 시안확인: null, 확인그림: [], 예외승인: null, 본보기: [], 본보기창고: null, 본보기없음: null, 본보기컨셉: '공통', 견줌되돌려: null };
+    정지만: false, 옛판: [], 옛판없음: null, 시안확인: null, 확인그림: [], 예외승인: null, 본보기: [], 본보기창고: null, 본보기없음: null, 본보기컨셉: '공통', 견줌되돌려: null };
   for (let i = 0; i < argv.length; i += 1) {
     const a = argv[i];
     if (a === '--무엇') o.무엇 = argv[++i] || '';
@@ -209,6 +211,7 @@ function 인자(argv) {
     else if (a === '--참고') { const v = 맨글(argv[++i] || ''); if (!v || /^없음\s*=\s*$/.test(v)) throw new Error('--참고는 글과 함께 — 「<사이트 · 실측> → <가져온 것>」 또는 「없음=<까닭>」'); o.참고.push(자르기(v, 300)); }
     else if (a === '--마스코트') { o.마스코트 = String(argv[++i] || ''); if (!['몽글', '없음'].includes(o.마스코트)) throw new Error('--마스코트는 몽글 · 없음'); }
     else if (a === '--눈') o.눈 = 눈풀기(argv[++i]);
+    else if (a === '--정지만') o.정지만 = true;
     else if (a === '--다시모두') o.다시모두 = true;
     else if (a === '--받기') o.받기 = argv[++i] || null;
     else if (a === '--막힘') o.막힘 = 맨글(argv[++i] || '');
@@ -804,7 +807,7 @@ function 띠화면만들기(o, 폴더, 손 = {}) {
     const 파일 = path.join(폴더, `띠_${d.k}.jpg`);
     그림눈.띠만들기(d.프레임.map(n => 뽑은.get(n)), 파일, { 열: 4, 이름들: 띠이름(d.초, d.프레임, 정보.fps), 강조: 띠간격.indexOf(0), 실행 });
     const 앞 = o.무엇 ? `${o.무엇} — ` : '';
-    return { 파일, 컷: `순간@${d.초.toFixed(2)}`, 종류: '띠', 설명: `${앞}핵심 순간 ${d.k}(${d.초.toFixed(2)}초) 띠${d.설명 ? ` — ${d.설명}` : ''}` };
+    return { 파일, 컷: `순간@${d.초.toFixed(2)}`, 종류: '띠', 순간초: d.초, 설명: `${앞}핵심 순간 ${d.k}(${d.초.toFixed(2)}초) 띠${d.설명 ? ` — ${d.설명}` : ''}` };
   });
   const 마스코트 = o.마스코트 || (/LAB_/.test(`${o.편 || ''} ${o.영상 || ''}`) ? '몽글' : '없음');
   if (마스코트 === '몽글' && 띠들.length) {
@@ -1095,6 +1098,69 @@ function 적중요약(눈, 파일 = 적중파일) {
 /** 유호님 기준을 GPT 지시문 뒤에 글로 붙인다(Codex는 글 파일을 첨부로 못 받는다). */
 const GPT글 = (지시, 기준글값) => (기준글값 ? `${지시}\n\n[붙인 글 파일 「유호님_기준」 — 아래가 그 전문]\n${기준글값}` : 지시);
 
+function 클립원천(o, h, 정보) {
+  if (o.영상 && h.종류 === '띠' && Number.isFinite(h.순간초)) {
+    const 끝 = Math.min(정보.길이, h.순간초 + 1.5);
+    const 시작 = Math.max(0, Math.min(h.순간초 - 1.5, 끝 - 0.5));
+    return { 원본: o.영상, 시작, 길이: Math.max(0.5, 끝 - 시작) };
+  }
+  if (o.화면영상 && h.원본 && /\.(mp4|webm|mov|m4v)$/i.test(h.원본)) {
+    return { 원본: h.원본, 시작: 0, 길이: 45 };
+  }
+  return null;
+}
+
+function 클립만들기({ 원본, 시작, 길이, 경로 }) {
+  const 소리있음 = 파일 => JSON.parse(그림눈.ffprobe돌리기([
+    '-select_streams', 'a:0', '-show_entries', 'stream=index', '-of', 'json', 파일,
+  ])).streams.length > 0;
+  const 소리 = 소리있음(원본);
+  // 긴 변도 홀수이면 한 화소 내림한다. -2는 나머지 변만 짝수로 맞춘다.
+  const 크기 = "scale='if(gt(iw,ih),min(720,trunc(iw/2)*2),-2)':'if(gt(iw,ih),-2,min(720,trunc(ih/2)*2))'";
+  그림눈.ffmpeg돌리기([
+    '-nostdin', '-ss', String(시작), '-i', 원본, '-t', String(Math.min(45, 길이)),
+    '-map', '0:v:0', '-map_metadata', '-1', '-map_metadata:s', '-1', '-map_chapters', '-1',
+    '-vf', 크기, '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '23', '-pix_fmt', 'yuv420p',
+    ...(소리 ? ['-map', '0:a:0', '-c:a', 'aac', '-b:a', '128k'] : ['-an']), 경로,
+  ]);
+  // 원본의 오디오가 선택 구간보다 먼저 끝났을 수 있다.
+  return 소리 && 소리있음(경로);
+}
+
+async function 클립묻기(w, 글, 영상잼, 손) {
+  const 방 = fs.mkdtempSync(path.join(os.tmpdir(), 'synk-blind-clips-'));
+  const 영상들 = [];
+  let 오디오필수 = false;
+  const 확인 = (대상) => {
+    const 바 = 영상바뀜(영상잼);
+    if (바) throw new Error(`클립을 만들거나 시청하는 사이 영상이 바뀌었다(${바})`);
+    for (const { 원천, 번호, 해시 } of 대상) {
+      if (해시 && 해시256(원천.원본) !== 해시) throw new Error(`화면${번호}의 원본 영상이 바뀌었다`);
+    }
+  };
+  try {
+    for (const 클립 of w.클립들) {
+      const 이름 = `클립_화면${클립.번호}.mp4`;
+      const 경로 = path.join(방, 이름);
+      확인([클립]);
+      const 소리 = await (손.클립만들기 || 클립만들기)({ ...클립.원천, 경로, 이름 });
+      확인([클립]);
+      if (소리 === true || 소리?.hasAudio === true) 오디오필수 = true;
+      영상들.push({ 경로, 이름 });
+    }
+    const 안내 = `함께 제공된 클립(${영상들.map(x => x.이름).join(', ')})은 같은 번호의 화면NN 정지 띠에 대응하는 실제 연속 영상이다. video_understanding 도구로 각 클립의 연속 움직임(및 오디오가 있으면 소리·싱크)과 첨부된 정지 화면을 모두 확인해 판정하고, 마지막에는 지시된 JSON만 출력하라.`;
+    const r = await (손.아스트라영상묻기 || 아스트라영상눈.아스트라영상묻기)({
+      영상들, 그림들: w.이.map(h => h.보낸파일), 오디오필수, 글: `${안내}\n\n${글}`,
+    });
+    확인(w.클립들);
+    r.경로 ||= '구독(Codex · astra-video)';
+    if (r.결과 === '받음' && 마지막JSON(r.답)) fs.writeFileSync(w.답, r.답);
+    return r;
+  } finally {
+    fs.rmSync(방, { recursive: true, force: true, maxRetries: 3 });
+  }
+}
+
 /** opus 하위 에이전트 재료 한 장. 표식을 주면 답 JSON 맨 앞에 「재료」로 그대로 적게 한다(받기가 이 재료의 답인지 맞춘다 — 11-11 P1-4 ⓕ). */
 function opus질문(지시, 그림들, 기준파일, 답파일, 표식 = null) {
   return [
@@ -1170,7 +1236,7 @@ function 편기록쓰기(편, 파일이름, 기록) {
 const 구독길 = '구독(Codex)';
 /** GPT묻기 결과가 어느 길로 돌았나 — 받은 답이면 경로(구독 · OpenAI API 크레딧)와, API였으면 조직 · 어림 달러를 남긴다(12-03 GA6). */
 function GPT길(r) {
-  if (r?.결과 !== '받음') return {};
+  if (r?.결과 !== '받음') return r?.경로 ? { 경로: r.경로 } : {};
   const 경로 = typeof r.경로 === 'string' && r.경로 ? r.경로 : 구독길;
   return { 경로, ...(r.API크레딧 ? { API크레딧: { 조직: r.API크레딧.조직 ?? null, 어림USD: r.API크레딧.어림USD ?? null, 정산: Boolean(r.API크레딧.정산) } } : {}) };
 }
@@ -1686,8 +1752,15 @@ async function main(argv, 손 = {}) {
   let 본보기판, 화면들;
   try {
     if (o.화면영상) {
-      화면띠뜨기함수 = require('./관문본보기.js').화면띠뜨기;
       띠폴더 = fs.mkdtempSync(path.join(폴더, '화면띠-'));
+      const { 화면띠뜨기 } = require('./관문본보기.js');
+      화면띠뜨기함수 = 원본 => {
+        if (!/\.(mov|m4v)$/i.test(원본)) return 화면띠뜨기(원본);
+        // 띠 도구의 확장자 판별에는 MP4 계열로 넘기고 디코딩은 원본 바이트로 한다.
+        const 사본 = path.join(띠폴더, 'source.mp4');
+        fs.copyFileSync(원본, 사본);
+        try { return 화면띠뜨기(사본); } finally { fs.rmSync(사본, { force: true }); }
+      };
       // 대상 화면 영상의 8칸 띠를 먼저 떠서 본보기모으기의 격자 거리 비교도 같은 8칸 판형으로 대조되게 한다.
       for (const h of 후보) {
         h.원본 = h.파일;
@@ -1781,6 +1854,9 @@ async function main(argv, 손 = {}) {
   const 영상기준 = 영상잼 || o.영상 || null;
   const 지난 = 지난맹검기록(o.편, 기록파일, { 작업, 영상: 영상기준 });
   const 옮김 = 이어받기(새화면들, 지난, { 쌍번호, 다시모두: o.다시모두, 눈: o.눈 });
+  const 직시청 = o.눈 === 'gpt' && !o.정지만 && (손.아스트라영상묻기 || !손.GPT묻기);
+  // 같은 정지 띠라도 사이 프레임과 소리가 다를 수 있다. 정지 지문만으로 직시청을 대신하지 않는다.
+  if (직시청) for (const h of 새화면들) if (클립원천(o, h, 정보)) 옮김.delete(h.번호);
   const 아르곤지난 = 카본비교기록(o.편, o.눈, 작업);
   const 아르곤제외 = 카본제외기록(아르곤지난, 영상기준);
   const 아르곤본 = 아르곤제외 ? 이어받기(새화면들, 아르곤제외, { 쌍번호, 눈: '아르곤' }) : new Map();
@@ -1811,13 +1887,22 @@ async function main(argv, 손 = {}) {
     let 지시 = 지시문(이, 이쌍, { 의도: o.의도, 이해: 이해갈래(o) });
     if (지시.length > 지시문한도) { for (const h of 이) h.설명 = 자르기(h.설명, 120); 지시 = 지시문(이, 이쌍, { 의도: o.의도, 이해: 이해갈래(o) }); }
     if (지시.length > 지시문한도) throw new Error(`지시문 ${지시.length}자 — ${지시문한도}자 안으로(설명 · --의도를 줄인다)`);
-    const 꼬리 = 묶음이름(k + 1, 지시, 이.map(h => h.보낸파일));
+    const 클립들 = 직시청 ? 이.flatMap(h => {
+      const 원천 = 클립원천(o, h, 정보);
+      if (!원천) return [];
+      const 해시 = path.resolve(원천.원본) === 영상잼.절대 ? null : h.해시;
+      return [{ 원천, 번호: h.번호, 해시 }];
+    }) : [];
+    // 옛 정지 답이나 재렌더 전 답이 같은 이름으로 남아 있어도 읽지 않는다.
+    const 시청키 = 클립들.length ? JSON.stringify(['astra-video', ...클립들.map(({ 원천, 번호, 해시 }) =>
+      [번호, 해시 || 영상잼.해시, 원천.시작, 원천.길이])]) : '';
+    const 꼬리 = 묶음이름(k + 1, 지시 + 시청키, 이.map(h => h.보낸파일));
     const 지시파일 = path.join(폴더, `지시_${꼬리}.md`); fs.writeFileSync(지시파일, 지시);
     const 답 = path.join(폴더, o.눈 === '아르곤' ? `답_${꼬리}.md` : `${o.눈}_답_${꼬리}.md`);
     const 작업 = path.join(폴더, `작업_${꼬리}.json`);
     // 사라지면: 보통 — 보낸 글이 사라진 뒤 한 번 다시 보낼 때만 사고 수준 「보통」(12-05 유호님 「그렇게 해」, 아르곤웹 작업 파일)
     fs.writeFileSync(작업, JSON.stringify({ files: [...이.map(h => h.보낸파일), 기준파일], promptFile: path.basename(지시파일), out: path.basename(답), 사라지면: '보통' }, null, 1));
-    return { k: k + 1, 번호들: 묶음, 이, 지시, 작업, 답, 꼬리 };
+    return { k: k + 1, 번호들: 묶음, 이, 지시, 작업, 답, 꼬리, 클립들 };
   });
   fs.writeFileSync(path.join(폴더, '화면.json'), JSON.stringify(화면들.map(({ 번호, 컷, 파일, 원본, 설명, 종류, 지문, 해시, 격자, 옛판, 본보기 }) => ({ 번호, 컷, 파일, ...(원본 ? { 원본 } : {}), 설명, 종류, 지문, 해시, 격자, ...(옛판 ? { 옛판: true } : {}), ...(본보기 ? { 본보기 } : {}) })), null, 1));
   const 묶음파일 = path.join(폴더, '묶음.json');
@@ -1867,7 +1952,9 @@ async function main(argv, 손 = {}) {
       // 같은 묶음(같은 그림 · 같은 지시문)의 GPT 답 파일이 이미 있다 — 그때 부른 답을 쓴다(지금 부른 것처럼 적지 않는다)
       // 그때 받은 길은 곁 파일(<답>.길.json)에서 읽는다 — 곁 파일이 없는 옛 앞답은 「모름」으로 적어 지금 부른 답(경로 없음 = 구독)과 섞지 않는다
       if (fs.existsSync(w.답) && 마지막JSON(fs.readFileSync(w.답, 'utf8'))) { 시도.push({ 눈: 'gpt', 결과: '받음', ...앞답길(w.답), 때: new Date(fs.statSync(w.답).mtimeMs).toISOString(), 묶음: w.k, 앞답: true }); continue; }
-      const r = await 묻기({ 그림들: w.이.map(h => h.보낸파일), 글: GPT글(w.지시, 기준.글), 답파일: w.답 });
+      const 글 = GPT글(w.지시, 기준.글);
+      const r = w.클립들.length ? await 클립묻기(w, 글, 영상잼, 손)
+        : await 묻기({ 그림들: w.이.map(h => h.보낸파일), 글, 답파일: w.답 });
       console.log(`  GPT 묶음 ${w.k}: ${r.결과}${r.결과 === '받음' ? '' : ` — ${r.꼴} · ${r.첫줄}`} (${r.초}초)`);
       const 길 = GPT길(r);   // 막힘(거절)으로 바꾸기 전에 뽑는다 — API 크레딧을 쓰고 JSON 없는 거절이 와도 길이 남는다
       if (r.결과 === '받음' && !마지막JSON(r.답)) { r.결과 = '막힘'; r.꼴 = '거절'; r.첫줄 = 자르기(맨글(r.답), 200); }

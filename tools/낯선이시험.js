@@ -38,6 +38,8 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const { spawnSync } = require('node:child_process');
+const { sha256FileSync, writeJsonAtomicSync } = require('./lib/cortex-common.cjs');
+const { ffprobe돌리기 } = require('./lib/그림눈.js');
 const { 공용작업본 } = require('./lib/공용작업본.js');
 
 const ROOT = path.resolve(__dirname, '..');
@@ -191,6 +193,11 @@ function buildWorthPrompt({ brand, sheets, sheet, speech, cuts = false }) {
     광고 ? '5. 이 영상을 만든 팀에 돈 내고 광고를 맡기겠나 — 「맡김」 · 「고민」 · 「안 맡김」과 한 줄 까닭.' : '5. (광고가 아님 — 「해당 없음」이라고만 쓴다)',
     '',
   ].join('\n');
+}
+
+function hasAudioStream(video) {
+  const data = ffprobe돌리기(['-select_streams', 'a:0', '-show_entries', 'stream=index', '-of', 'json', video]);
+  return JSON.parse(data).streams.length > 0;
 }
 
 function probe(video) {
@@ -440,11 +447,15 @@ function main(argv) {
   if (args['틀'] !== undefined && args['틀'] !== '퀴즈') throw new Error(`--틀은 퀴즈만 있다: ${args['틀']}`);
   const src = path.resolve(video);
   if (화면글먼저(src, args['브랜드'], args).막음) return 1;
+  const videoSha256 = sha256FileSync(src);
   const info = probe(src);
+  const hasAudio = hasAudioStream(src);
   const firstCut = 첫컷인자(src, args, info.duration);
   const stamp = new Date().toISOString().replace(/[-:]/g, '').slice(0, 13);
   const out = path.resolve(args['밖'] || path.join(ROOT, '.tmp', '낯선이시험', `${path.basename(video, path.extname(video))}-${stamp}`));
   fs.mkdirSync(out, { recursive: true });
+  const 정보파일 = path.join(out, '영상정보.json');
+  if (firstCut) fs.rmSync(정보파일, { force: true });
   for (const f of fs.readdirSync(out)) if (/^(정지컷_|지난\d)/.test(f) && /\.jpg$/.test(f)) fs.rmSync(path.join(out, f)); // 같은 폴더로 다시 돌릴 때 옛 장면을 섞지 않는다
   const start = Number(args['첫컷시작'] || 0);
   const end = Object.hasOwn(args, '첫컷끝') ? Number(args['첫컷끝']) : null;
@@ -506,6 +517,18 @@ function main(argv) {
   fs.writeFileSync(path.join(out, '질문.md'), buildPrompt({ brand: args['브랜드'], sheets, speech, cuts, previous, 틀: args['틀'] || null, 중간: args['중간'] === true }, { 그래픽질문 }));
   fs.writeFileSync(path.join(out, '볼이유_질문.md'), buildWorthPrompt({ brand: args['브랜드'], sheets, speech, cuts }));
   const 무음 = 무음관문켬(args) && !firstCut ? 첫3초무음재료(src, out, args, info) : null;
+  if (sha256FileSync(src) !== videoSha256) throw new Error('시험 재료를 만드는 동안 원본 영상이 바뀌었다');
+  // 시트 이름은 GPT 시험관의 임시방에서 쓰는 이름이다. 블라인드 폴더에는 기존 재료만 둔다.
+  if (!firstCut) writeJsonAtomicSync(정보파일, {
+    schema: 'synk-stranger-video/v1', brand: args['브랜드'], videoPath: src, videoSha256,
+    durationSec: info.duration, hasAudio, intermediate: args['중간'] === true,
+    previous: previous.map(({ file }, i) => ({ index: i + 1, file: path.basename(file) })),
+    silentBlind: 무음?.질문 ? {
+      dir: '무음블라인드', video: '첫3초_무음.mp4',
+      videoSha256: sha256FileSync(path.join(out, '무음블라인드', '첫3초_무음.mp4')),
+      sheet: '첫3초_시트.jpg', smallSheet: '첫3초_작은시트.jpg', prompt: '첫3초_무음_질문.md',
+    } : null,
+  });
   console.log(`재료: ${out} · 장면 ${shots.length}칸 / 그림 ${sheets.length}장 · 지난 편 ${previous.length ? previous.map((p) => p.name).join(' · ') : '없음'}`);
   if (무음) for (const 줄 of 무음.줄) console.log(줄);
   if (자동글) console.log(자동글);
