@@ -2219,7 +2219,7 @@ test('Threads scanDue stops cleanly with budget-headroom and saves resume progre
 });
 
 test('R4-GA1 YouTube pass stopped by local budget before reading commentThreads keeps existing recentCatchup and historyPageToken',async t=>{
-  const f=youtubeFixture(t);f.enable();await f.sync();f.advance(31*60000);const now=Date.parse(f.now());
+  const f=youtubeFixture(t);f.enable();await f.sync();f.advance(30*60000);const now=Date.parse(f.now());
   const cur=f.store.get('socialInboxConnections','yt');
   const gaps=Array.from({length:5},(_,i)=>({token:'gap-'+i,skip:[],beforeRevision:cur.progress.revision}));
   f.store.put('socialInboxConnections','yt',{...cur,progress:{...cur.progress,historyPending:true,historyPageToken:'hist-tok',historySkipIds:[],historyFullSweep:false,gapResweepNeeded:false,recentGapLost:false,recentCatchup:gaps,replyCursors:[]}});
@@ -2228,7 +2228,7 @@ test('R4-GA1 YouTube pass stopped by local budget before reading commentThreads 
     if(url.pathname==='/youtube/v3/channels'){const row=f.store.get('socialInboxRequests','yt');f.store.put('socialInboxRequests','yt',{...row,times:[...row.times,...Array(160-row.times.length).fill(now)]});return json({items:[{id:YT_CHANNEL}]});}
     return null;
   });
-  const result=await f.provider.scanDue();assert.equal(result.failed,0);
+  const result=await f.provider.scanDue();assert.equal(result.checked,1,'the scheduled scan really starts 30 minutes after the last attempt');assert.equal(result.failed,0);
   const prog=f.store.get('socialInboxConnections','yt').progress;
   assert.equal(prog.historyPageToken,'hist-tok','history cursor is not reset');assert.equal(prog.recentCatchup.length,5);assert.equal(prog.recentCatchup[0].token,'gap-0');
 });
@@ -2239,7 +2239,8 @@ test('YouTube scheduled scans wait 30 minutes between runs (one shared daily pro
   const afterFirst=f.calls.length;assert.ok(afterFirst>0);
   f.advance(6*60000);assert.equal((await f.provider.scanDue()).checked,0,'not due 6 minutes later');assert.equal(f.calls.length,afterFirst,'no YouTube read');
   f.advance(23*60000);assert.equal((await f.provider.scanDue()).checked,0,'not due 29 minutes later');assert.equal(f.calls.length,afterFirst,'no YouTube read');
-  f.advance(2*60000);const due=await f.provider.scanDue();assert.equal(due.checked,1,'due 31 minutes later');assert.equal(due.failed,0);
+  f.advance(60000-1);assert.equal((await f.provider.scanDue()).checked,0,'not due 1 ms before 30 minutes');assert.equal(f.calls.length,afterFirst,'no YouTube read');
+  f.advance(1);const due=await f.provider.scanDue();assert.equal(due.checked,1,'due exactly 30 minutes later');assert.equal(due.failed,0);
   const afterDue=f.calls.length;assert.ok(afterDue>afterFirst);
   f.advance(60000);await f.sync();assert.ok(f.calls.length>afterDue,'a manual sync reads right away');
 });
