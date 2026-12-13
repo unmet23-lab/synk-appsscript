@@ -1,6 +1,6 @@
 """깊이 굽기 — VR 테마파크 시안의 장면 한 장에서 깊이를 뽑아, 브라우저가 입체로 세울 깊이 격자와 정보를 만든다(2026-12-12).
 
-  python -I experiences/synk-park/tools/깊이굽기.py <장면.png> <결 폴더> [--파노라마] [--텍스처 <큰 그림.png>]
+  python -I experiences/synk-park/tools/깊이굽기.py <장면.png> <결 폴더> [--파노라마] [--텍스처 <큰 그림.png>] [--큰텍스처]
                                                     [--시야 80] [--눈높이 1.6] [--깊이 <받아 둔 _원본 폴더>]
 
 하는 일
@@ -16,6 +16,7 @@
   3. 역깊이를 near 1 m ~ far 120 m 사이로 정규화해 부호 없는 16비트 작은 끝(little-endian) 격자 depth.bin으로 쓴다
      (0 = far, 65535 = near). 파노라마는 512×256, 정면 그림은 가로 480칸. 사람 눈으로 볼 depth_preview.png도 쓴다.
   4. 장면 그림은 scene.webp로 쓴다. --텍스처를 주면 그 그림(업스케일본)을 쓰고, 파노라마는 4096×2048로 맞춘다.
+     --큰텍스처면 8192×4096 scene_8k.webp도 쓴다(데스크톱과 VR 기기가 4K를 먼저 보인 뒤 바꿔 받는 판, 12-13 고해상도굽기.py의 8K 판).
      맞춘 값은 meta.json에 쓴다.
 
 받은 시차 원본은 <결 폴더>/_원본/ 에 둔다(다시 맞출 때 스페이스를 또 부르지 않게 --깊이로 넘긴다).
@@ -139,18 +140,55 @@ def 파노라마맞춤(시차, 눈높이):
                '발밑': '위도 -58도부터 -68도까지 계산한 바닥으로'}
 
 
-def 이음매다듬기(그림: Image.Image, 비율=0.01):
+def 이음매다듬기(그림: Image.Image, 비율=0.01, 결=0.012, 한도=14.0):
     """360도 그림의 왼쪽 끝과 오른쪽 끝 색이 어긋나면 등 뒤에 세로 금이 보인다. 두 끝을 한가운데 색으로 모으고,
-    그 차이를 가로 폭의 1%(4096폭이면 41칸)에 걸쳐 서서히 풀어 준다. 모양이 어긋난 것은 고치지 못하고 색만 잇는다."""
+    그 차이를 가로 폭의 1%(4096폭이면 41칸)에 걸쳐 서서히 풀어 준다. 모양이 어긋난 것은 고치지 못하고 색만 잇는다.
+    차이는 끝 몇 칸을 평균한 뒤 위아래로 흐려(높이의 1.2%) 큰 덩어리 색만 남기고, 한 칸에 14단계까지만 옮긴다 —
+    줄마다 날 차이를 그대로 옮기면 모양이 다른 자리(한쪽은 가지, 한쪽은 하늘)에 반투명 네모가 남는다(12-13 Fable 검수)."""
     a = np.asarray(그림).astype(np.float64)
-    W = a.shape[1]
+    He, W = a.shape[:2]
     n = max(8, int(W * 비율))
-    d = (a[:, 0] - a[:, -1]) / 2.0
+    k = max(2, W // 2048)
+    d = (a[:, :k].mean(axis=1) - a[:, -k:].mean(axis=1)) / 2.0
+    σ = max(2.0, He * 결)
+    r = int(σ * 3)
+    커널 = np.exp(-0.5 * (np.arange(-r, r + 1) / σ) ** 2)
+    커널 /= 커널.sum()
+    채움 = np.pad(d, ((r, r), (0, 0)), mode='edge')
+    d = np.stack([np.convolve(채움[:, c], 커널, mode='valid') for c in range(d.shape[1])], axis=1)
+    d = np.clip(d, -한도, 한도)
     for k in range(n):
         w = 1.0 - k / n
         a[:, k] -= d * w
         a[:, W - 1 - k] += d * w
+    a = 이음띠풀기(a)
     return Image.fromarray(np.clip(np.round(a), 0, 255).astype(np.uint8), 'RGB')
+
+
+def 이음띠풀기(a, 비율=0.004, 한도=60.0):
+    """큰 색을 맞춘 뒤에도 남는 한 칸짜리 세로 금(12-13 Gemini가 이어 그린 등 뒤 조각도 옛 끊김 자리에 옅은 줄이 남았다)을
+    기울기로 지운다. 두 끝이 만나는 한 칸의 가로 기울기를 양옆 기울기의 평균으로 바꾸고, 이음 둘레 띠(가로 폭의 0.4%씩)
+    안에서 포아송 방정식을 풀어 그 차이를 위아래 · 좌우로 고르게 나눈다. 띠 바깥과 맨 위 · 맨 아래 줄은 그대로 둔다."""
+    from scipy.fft import dstn, idstn
+    He, W = a.shape[:2]
+    b = max(8, int(W * 비율))
+    띠 = np.concatenate([a[:, W - b - 1:], a[:, :b + 1]], axis=1)  # 0과 2b+1 칸은 고정, 이음은 b와 b+1 칸 사이
+    gx = 띠[:, 1:] - 띠[:, :-1]
+    δ = np.clip(0.5 * (gx[:, b - 1] + gx[:, b + 1]) - gx[:, b], -한도, 한도)
+    ny, nx = He - 2, 2 * b
+    ky = np.arange(1, ny + 1)[:, None]
+    kx = np.arange(1, nx + 1)[None, :]
+    분모 = (2 * np.cos(np.pi * ky / (ny + 1)) - 2) + (2 * np.cos(np.pi * kx / (nx + 1)) - 2)
+    for ch in range(띠.shape[2]):
+        f = np.zeros((ny, nx))
+        f[:, b - 1] = δ[1:-1, ch]
+        f[:, b] = -δ[1:-1, ch]
+        v = idstn(dstn(f, type=1) / 분모, type=1)
+        띠[1:-1, 1:-1, ch] += v
+    a = a.copy()
+    a[:, W - b - 1:] = 띠[:, :b + 1]
+    a[:, :b + 1] = 띠[:, b + 1:]
+    return a
 
 
 def main():
@@ -162,6 +200,7 @@ def main():
     p.add_argument('--시야', type=float, default=80.0)
     p.add_argument('--눈높이', type=float, default=1.6)
     p.add_argument('--깊이', help='받아 둔 시차 폴더(_원본) — 주면 스페이스를 부르지 않는다')
+    p.add_argument('--큰텍스처', action='store_true', help='가로 8192 이상의 --텍스처로 scene_8k.webp도 쓴다(파노라마만)')
     a = p.parse_args()
 
     장면 = Path(a.장면)
@@ -199,6 +238,16 @@ def main():
     if a.파노라마:
         텍스처 = 이음매다듬기(텍스처)
     텍스처.save(결 / 'scene.webp', 'WEBP', quality=88, method=6)
+    큰판 = None
+    if a.파노라마 and a.큰텍스처:
+        큰 = Image.open(a.텍스처).convert('RGB') if a.텍스처 else 그림
+        if 큰.size[0] < 8192:
+            raise SystemExit('--큰텍스처는 가로 8192 이상의 --텍스처가 있어야 한다')
+        if 큰.size != (8192, 4096):
+            큰 = 큰.resize((8192, 4096), Image.LANCZOS)
+        큰 = 이음매다듬기(큰)
+        큰.save(결 / 'scene_8k.webp', 'WEBP', quality=84, method=6)
+        큰판 = list(큰.size)
     (결 / 'depth.png').unlink(missing_ok=True)
 
     깊이m = 1.0 / 역깊이
@@ -206,6 +255,7 @@ def main():
         'projection': 'equirect' if a.파노라마 else 'perspective',
         'image': [W, H],
         'texture': list(텍스처.size),
+        'textureHi': 큰판,
         'grid': list(격자),
         'hfovDeg': None if a.파노라마 else a.시야,
         'eyeHeight': a.눈높이,

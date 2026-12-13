@@ -17,17 +17,14 @@
 <header class="top">
   <div class="brand">
     <a class="mark" href="./" aria-label="SYNK PARK 처음으로">
-      <img src="assets/synk-wordmark-white.svg" alt="SYNK" width="96" height="30"><span>PARK</span>
+      <img src="assets/synk-park-white.svg" alt="SYNK PARK" width="187" height="28">
     </a>
-    <p class="brand-line">다섯 친구가 맞아 주는 서울 테마파크</p>
+    <p class="brand-line">남산 아래 서울의 가상 공원</p>
   </div>
-  <div class="looks groove" role="radiogroup" aria-label="분위기 고르기">
-    <span class="jelly" aria-hidden="true"></span>
-    <button type="button" role="radio" data-look="A" aria-checked="true">볕 드는 공원</button>
-    <button type="button" role="radio" data-look="B" aria-checked="false">서울 밤거리</button>
-    <button type="button" role="radio" data-look="C" aria-checked="false">흰 전시관</button>
+  <div class="top-act">
+    <button type="button" class="cmd-btn" id="cmd-btn" aria-haspopup="dialog" aria-keyshortcuts="Control+K Meta+K">바로 가기<span class="keys" aria-hidden="true"><kbd class="k-mod">Ctrl</kbd><kbd>K</kbd></span></button>
+    <a class="brief-link" href="brief.html">공원 계획</a>
   </div>
-  <a class="brief-link" href="brief.html">공원 계획</a>
 </header>
 
 <div id="tags" class="tags"></div>
@@ -45,15 +42,31 @@
 </aside>
 
 <footer class="hud">
-  <p class="hint" id="hint">끌어서 둘러보세요. 이름표나 캐릭터를 누르면 반응합니다.</p>
+  <p class="hint" id="hint"><span class="hint-main" id="hint-main">화면을 끌어 둘러보고, 친구를 누르면 인사해 줘요</span></p>
   <nav class="lands groove" id="lands" aria-label="구역으로 가기"><span class="jelly is-off" aria-hidden="true"></span></nav>
   <div class="vr-wrap">
     <button type="button" class="vr" id="vr">VR로 들어가기</button>
-    <p class="vr-note" id="vr-note" hidden>VR 기기의 브라우저에서 이 주소를 열면 이 단추로 바로 들어갑니다.</p>
+    <p class="vr-note" id="vr-note" hidden>VR 기기 브라우저에서 이 주소를 열면 입장할 수 있어요</p>
   </div>
 </footer>
 
-<p class="toast" id="toast" role="status" aria-live="polite" hidden></p>
+<div class="toast" id="toast" role="status" aria-live="polite" hidden><span class="toast-text" id="toast-text"></span><button type="button" class="toast-undo" id="toast-undo" hidden>되돌리기</button></div>
+
+<!-- 바로 가기(Ctrl K): 구역, 친구, 일터를 이름으로 찾아 바로 간다 -->
+<div class="palette" id="palette" hidden>
+  <div class="palette-box" role="dialog" aria-modal="true" aria-label="바로 가기">
+    <div class="palette-head">
+      <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M7 12.2A5.2 5.2 0 1 0 7 1.8a5.2 5.2 0 0 0 0 10.4ZM10.8 10.8 14.4 14.4"/></svg>
+      <input id="palette-q" type="text" placeholder="어디로 갈까요?" autocomplete="off" spellcheck="false" role="combobox" aria-expanded="true" aria-controls="palette-list" aria-autocomplete="list" aria-label="갈 곳 찾기">
+      <kbd>Esc</kbd>
+    </div>
+    <div class="palette-list" id="palette-list" role="listbox" aria-label="갈 곳"></div>
+    <p class="palette-foot" aria-hidden="true"><span><kbd>↑</kbd><kbd>↓</kbd>고르기</span><span><kbd>Enter</kbd>가기</span><span><kbd>Esc</kbd>닫기</span></p>
+  </div>
+</div>
+
+<!-- 오른쪽 클릭(폰은 길게 누르기) 메뉴 -->
+<div class="menu" id="menu" role="menu" hidden></div>
 
 <div id="fade" class="fade is-on is-loading" aria-hidden="true">
   <p class="fade-text" id="fade-text">입구를 여는 중입니다</p>

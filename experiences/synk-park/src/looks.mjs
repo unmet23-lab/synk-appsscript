@@ -1,6 +1,7 @@
-// SYNK PARK 입구 시안(2026-12-12): 세 결, 네 구역, 다섯 캐릭터, 일터 거리 목록.
+// SYNK PARK 입구 시안(2026-12-12): 결, 네 구역, 다섯 캐릭터, 일터 거리 목록.
+// 12-13 유호님이 세 결 가운데 「볕 드는 공원」(A)을 고르셨다. 서울 밤거리(B)와 흰 전시관(C)은 커밋 9c38f9d22에 남아 있다.
 // 각도는 360도 그림 기준이다. 경도(lon)는 정면 0도에서 오른쪽이 +, 위도(lat)는 눈높이 0도에서 위가 +.
-// 캐릭터 상자는 tools/깊이굽기.py가 만든 depth.bin에서 「같은 위도의 바닥보다 확실히 가까운 덩어리」로 뽑아 2도씩 넓혔다.
+// 캐릭터 상자는 tools/고해상도굽기.py 합치기가 낸 캐릭터상자.json(캐릭터마다 누끼 모양의 경위도 범위)을 누르기 쉽게 1.5도씩 넓혀 옮겼다(12-13).
 // 화면 문구는 시안용 임시 문구다. 손님에게 내기 전에 네온이 다듬는다.
 
 export const CHARACTERS = Object.freeze([
@@ -12,27 +13,17 @@ export const CHARACTERS = Object.freeze([
 ]);
 
 // 상자: [왼 경도, 오른 경도, 아래 위도, 위 위도]
+// portrait: 폰 세로 화면 첫 틀의 [왼 끝, 오른 끝] 경도 — 몽글과 솔리오, 유주와 비토 사이 빈틈의 가운데(tools/고해상도굽기.py 상자가 적는다)
 export const LOOKS = Object.freeze([
   {
     id: 'A', name: '볕 드는 공원', short: '낮',
     note: '늦은 아침 햇볕 아래 한옥 대문과 석회암 광장',
-    dir: 'assets/looks/A/',
-    chars: { mongle: [-58, -35, -36, -10], solio: [-35, -11, -36, -7], noya: [-13, 10, -37, 0], yuzu: [13, 33, -37, -3], bito: [34, 56, -38, -6] },
-    lands: { stage: [-96, 22], village: [0, 4], work: [102, 18], river: [-148, 9] }
-  },
-  {
-    id: 'B', name: '서울 밤거리', short: '밤',
-    note: '해 진 직후 푸른 하늘, 처마 등이 켜진 한옥 거리',
-    dir: 'assets/looks/B/',
-    chars: { mongle: [-51, -31, -33, -10], solio: [-30, -11, -34, -8], noya: [-10, 10, -35, -2], yuzu: [14, 31, -35, -5], bito: [32, 51, -35, -6] },
-    lands: { stage: [-95, 24], village: [0, 4], work: [116, 20], river: [-153, 9] }
-  },
-  {
-    id: 'C', name: '흰 전시관', short: '흰',
-    note: '흐린 낮의 하얀 건축, 색은 캐릭터만',
-    dir: 'assets/looks/C/',
-    chars: { mongle: [-43, -27.5, -30, -11], solio: [-27.5, -10.5, -30, -8], noya: [-8, 7.5, -31, -3], yuzu: [11, 25, -31, -5], bito: [26.5, 42, -31, -7] },
-    lands: { stage: [-97, 24], village: [0, 4], work: [93, 15], river: [-162, 3] }
+    dir: 'assets/looks/A/', hi: 'scene_8k.webp',
+    chars: { mongle: [-60.5, -34.5, -37, -10.5], solio: [-34.5, -13, -30.5, -7.5], noya: [-13, 11.5, -37.5, 0.5], yuzu: [12, 34, -37, -3], bito: [35, 56, -36.5, -6] },
+    portrait: [-33.9, 35.2],
+    lands: { stage: [-96, 22], village: [0, 4], work: [102, 18], river: [-148, 9] },
+    // 일터 거리에 실제로 그려진 가게 셋(라운지, 카페 카운터, 여행 가방 놓인 데스크)의 차양 아랫변 가운데. 간판이 여기서 아래로 매달린다
+    shops: { hotel: [67, 8.5], cafe: [99, 9.5], airport: [138, 12] }
   }
 ]);
 
@@ -45,7 +36,7 @@ export const LANDS = Object.freeze([
   {
     id: 'village', no: '02', name: '캐릭터 마을', line: '다섯 친구가 사는 마을',
     body: '몽글, 솔리오, 노야, 유주, 비토의 집이 대문 너머에 있습니다. 집마다 들어가 인사하고 사진을 남기는 곳으로 짓습니다.',
-    now: '광장에 나와 있는 다섯 친구를 눌러 먼저 인사해 보세요.'
+    now: '광장에 나와 있는 다섯 친구에게 먼저 인사해 보세요.'
   },
   {
     id: 'work', no: '03', name: '일터 거리', line: '실사 VR로 미리 겪는 한국의 일터',
@@ -59,14 +50,14 @@ export const LANDS = Object.freeze([
   }
 ]);
 
-// 지금 synk.im에서 열리는 실사 VR 일터 여덟 곳(experiences/path-vr-hub/copy.mjs의 CARDS와 같은 순서)
+// 지금 synk.im에서 열리는 실사 VR 일터 여덟 곳(experiences/path-vr-hub/copy.mjs의 CARDS와 같은 순서, place는 그 한국어 카드의 장소 줄)
 export const WORKPLACES = Object.freeze([
-  { id: 'hotel', name: '호텔 프런트', href: 'https://synk.im/path/workday/' },
-  { id: 'trade', name: '해외영업과 무역', href: 'https://synk.im/path/trade/' },
-  { id: 'medical', name: '의료 코디네이터', href: 'https://synk.im/path/medical/' },
-  { id: 'kbeauty', name: 'K-뷰티 어드바이저', href: 'https://synk.im/path/kbeauty/' },
-  { id: 'cafe', name: '카페 바리스타', href: 'https://synk.im/path/cafe/' },
-  { id: 'startup', name: 'IT 스타트업 오피스', href: 'https://synk.im/path/startup/' },
-  { id: 'airport', name: '인천공항 체크인', href: 'https://synk.im/path/airport/' },
-  { id: 'care', name: '요양보호사 지원 면접', href: 'https://synk.im/path/interview/film/rehearsal.html' }
+  { id: 'hotel', name: '호텔 프런트', place: '서울 5성급 호텔 로비', href: 'https://synk.im/path/workday/' },
+  { id: 'trade', name: '해외영업과 무역', place: '서울 강남 수출 회사', href: 'https://synk.im/path/trade/' },
+  { id: 'medical', name: '의료 코디네이터', place: '서울 강남 국제진료실', href: 'https://synk.im/path/medical/' },
+  { id: 'kbeauty', name: 'K-뷰티 어드바이저', place: '서울 성수 플래그십 스토어', href: 'https://synk.im/path/kbeauty/' },
+  { id: 'cafe', name: '카페 바리스타', place: '서울 연남동 스페셜티 카페', href: 'https://synk.im/path/cafe/' },
+  { id: 'startup', name: 'IT 스타트업 오피스', place: '서울 성수 프로덕트 스튜디오', href: 'https://synk.im/path/startup/' },
+  { id: 'airport', name: '인천공항 체크인', place: '인천공항 제2여객터미널', href: 'https://synk.im/path/airport/' },
+  { id: 'care', name: '요양보호사 지원 면접', place: '요양기관 면접실', href: 'https://synk.im/path/interview/film/rehearsal.html' }
 ]);

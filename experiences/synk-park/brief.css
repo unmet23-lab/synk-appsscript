@@ -17,23 +17,24 @@ img{display:block;max-width:100%}
 .wrap{max-width:calc(var(--w) + var(--gut) * 2);margin:0 auto;padding:0 var(--gut)}
 
 .top{display:flex;align-items:center;justify-content:space-between;gap:20px;padding:28px var(--gut);max-width:calc(var(--w) + var(--gut) * 2);margin:0 auto}
-.mark{display:flex;align-items:center;gap:2px}
-.mark img{width:92px;height:auto}
-.mark span{font-family:var(--mix);font-weight:300;font-size:21px;letter-spacing:-.02em;transform:translateY(1px)}
-.top nav{display:flex;gap:28px;font-size:15px;font-weight:600}
-.top nav a{transition:opacity .2s}
-.top nav a:hover{opacity:.55}
+.mark{display:inline-flex;align-items:center;transition:opacity .2s}
+.mark:hover{opacity:.6}
+.mark img{display:block;height:26px;width:auto}
 
-.hero{padding:56px 0 72px;border-bottom:1px solid var(--line)}
-.kicker{font-family:var(--mix);font-size:14px;font-weight:300;letter-spacing:.01em;color:var(--soft)}
-.hero h1{margin-top:18px;font-size:clamp(40px,6.2vw,84px);font-weight:800;letter-spacing:-.055em;line-height:1.02;max-width:12em;text-wrap:balance}
-/* 제목은 뜻 덩어리(다섯 친구가 / 맞아 주는 / 서울 테마파크) 사이에서만 끊는다 */
-.hero h1 span{display:inline-block}
-.hero p.lead{margin-top:24px;max-width:40em;font-size:19px;font-weight:300;line-height:1.65;letter-spacing:-.01em;text-wrap:pretty}
-.go{display:flex;flex-wrap:wrap;align-items:center;gap:14px 22px;margin-top:32px}
-.btn{display:inline-flex;align-items:center;height:52px;padding:0 26px;background:var(--ink);color:var(--paper);font-size:16px;font-weight:700;letter-spacing:-.01em;transition:background .2s,color .2s}
+/* 첫 화면은 대표 홈페이지 첫 판(.say)과 같은 짜임이다. 검은 판에 가는 줄과 굵은 줄의 두 줄 제목, 회색 설명, 흰 단추, 그 밑에 공원 그림.
+   흰 종이 위에 작은 머리말, 제목, 설명, 검은 단추, 그림을 차례로 쌓은 판은 두 판 이어 AI 문서 틀로 읽혔다(12-13 카본 맹검 C016, C019) */
+.say{background:#0b0b0b;color:#fff}
+.say-in{max-width:calc(var(--w) + var(--gut) * 2);margin:0 auto;padding:clamp(24px,4.5vh,60px) var(--gut) 80px;text-align:center}
+.say .kicker{margin-bottom:20px;font-size:15px;font-weight:400;letter-spacing:-.01em;color:#a8a8a8}
+.say h1{font-size:min(6vw,10.5vh,88px);line-height:1.12;letter-spacing:-.05em}
+.say h1>span{display:block;white-space:nowrap}
+.say h1 .l1{font-weight:300}
+.say h1 .l2{font-weight:700}
+.say .lead{max-width:34em;margin:clamp(20px,3.4vh,36px) auto 0;font-size:clamp(17px,1.5vw,21px);font-weight:400;line-height:1.55;letter-spacing:-.02em;color:#a8a8a8;text-wrap:balance}
+.go{display:flex;flex-direction:column;align-items:center;gap:12px;margin-top:28px}
+.btn{display:inline-flex;align-items:center;height:52px;padding:0 28px;background:var(--paper);color:var(--ink);font-size:16px;font-weight:700;letter-spacing:-.01em;transition:background .2s,color .2s}
 .btn:hover{background:var(--solio);color:var(--ink)}
-.go small{font-size:14px;color:var(--soft)}
+.go small{font-size:14px;color:#8a8a8a}
 
 .sec{padding:80px 0;border-bottom:1px solid var(--line)}
 .sec-head{display:grid;grid-template-columns:200px 1fr;gap:24px;align-items:baseline;margin-bottom:40px}
@@ -42,19 +43,18 @@ img{display:block;max-width:100%}
 .sec-head div p{max-width:40em;margin-top:14px;font-size:17px;font-weight:300;line-height:1.7;text-wrap:pretty}
 .body{margin-left:224px}
 
-/* 세 분위기는 첫 화면에서 바로 견주어 보이게 머리 바로 아래에 둔다 */
-.looks{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:28px;margin-top:48px}
-.look{min-width:0}
-.look img{width:100%;height:auto;aspect-ratio:3/2;object-fit:cover;background:#eee}
-.look h2{display:flex;align-items:baseline;gap:10px;margin-top:18px;font-size:22px;font-weight:800;letter-spacing:-.04em}
-.look h2 b{font-family:var(--mix);font-weight:300;font-size:17px}
-.look p{margin-top:8px;font-size:15px;font-weight:400;line-height:1.65;color:#2a2a2a}
-.look a.more{display:inline-flex;align-items:center;gap:8px;margin-top:14px;font-size:15px;font-weight:700;transition:color .2s}
-.look a.more::after{content:"\2192";font-weight:400}
-.look a.more:hover{color:#8a6d00}
-.look-img{display:block;overflow:hidden}
-.look-img img{display:block;transition:opacity .2s}
-.look-img:hover img{opacity:.88}
+/* 고르신 볕 드는 공원을 크게. 모서리와 테두리는 대표 시안의 사진 띠(.reel)와 같다 */
+.park{margin-top:44px;text-align:left}
+.park-img{display:block;overflow:hidden;border-radius:6px;outline:1px solid rgba(255,255,255,.1);outline-offset:-1px;background:#161616}
+.park-img img{width:100%;height:auto;aspect-ratio:2/1;object-fit:cover;transition:opacity .2s}
+.park-img:hover img{opacity:.86}
+.park figcaption{margin-top:14px;max-width:44em;font-size:15px;font-weight:400;line-height:1.7;color:#a8a8a8;text-wrap:pretty}
+@media (min-width:1100px){
+  /* 두 줄 제목이면 1440×900 첫 화면에서 그림이 친구들 머리에서 끊겼다. 한 줄로 두어도 가는 줄과 굵은 줄의 대비는 그대로다 */
+  .say h1{font-size:min(4.6vw,8.6vh,68px)}
+  .say h1>span{display:inline}
+  .park-img img{aspect-ratio:2.25/1;object-position:50% 100%}
+}
 
 .rows{border-top:1px solid var(--ink)}
 .row{display:grid;grid-template-columns:60px 200px 1fr 220px;gap:20px;padding:22px 0;border-bottom:1px solid var(--line);align-items:baseline}
@@ -71,7 +71,6 @@ img{display:block;max-width:100%}
 .two h3{font-size:22px;font-weight:800;letter-spacing:-.04em}
 .two p{margin-top:12px;font-size:15px;line-height:1.7}
 .note{margin-top:28px;max-width:44em;font-size:16px;font-weight:300;line-height:1.7;text-wrap:pretty}
-.hero .note{margin-top:36px;padding-top:24px;border-top:1px solid var(--line)}
 
 table.cmp{width:100%;border-collapse:collapse;font-size:15px;line-height:1.6}
 .cmp th,.cmp td{text-align:left;vertical-align:top;padding:16px 18px 16px 0;border-bottom:1px solid var(--line)}
@@ -101,14 +100,16 @@ table.cmp{width:100%;border-collapse:collapse;font-size:15px;line-height:1.6}
 @media (max-width:760px){
   :root{--gut:20px}
   .top{padding:20px var(--gut)}
-  .top nav{gap:18px;font-size:14px}
-  .mark img{width:78px}
-  .mark span{font-size:18px}
-  .hero{padding:40px 0 52px}
-  .hero p.lead{font-size:17px}
-  .hero p.lead br.wide{display:none}
+  .mark img{height:22px}
+  .say-in{padding:32px var(--gut) 52px}
+  .say .kicker{margin-bottom:14px;font-size:14px}
+  .say h1{font-size:min(11.2vw,48px)}
+  .say .lead{font-size:16px}
   .sec{padding:56px 0}
-  .looks{grid-template-columns:1fr;gap:40px;margin-top:40px}
+  .park{margin:40px calc(var(--gut) * -1) 0}
+  .park-img{border-radius:0;outline:0}
+  .park-img img{aspect-ratio:16/10}
+  .park figcaption{padding:0 var(--gut)}
   .two{grid-template-columns:1fr}
   .two>div{padding:24px 0}
   .two>div+div{padding-left:0;border-left:0;border-top:1px solid var(--line)}

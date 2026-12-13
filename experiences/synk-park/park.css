@@ -6,12 +6,14 @@
 :root{
   --ink:#0a0a0a;--paper:#fff;
   --hair:rgba(255,255,255,.16);--hair-strong:rgba(255,255,255,.28);
-  --glass:rgba(11,11,11,.7);
+  --plate:#0a0a0a;--plate-line:rgba(255,255,255,.22);
   --dim:rgba(255,255,255,.74);
   --solio:#fed027;
   --kr:'SYNK Sans','SUIT','Pretendard','Apple SD Gothic Neo','Malgun Gothic',system-ui,sans-serif;
   --mix:'Inter Tight','SYNK Sans','SUIT',system-ui,sans-serif;
   --ease:cubic-bezier(.22,1,.36,1);
+  --lift:0 10px 18px -10px rgba(0,0,0,.6);
+  --lift-big:0 24px 60px -20px rgba(0,0,0,.75);
   --gut:40px;
 }
 *{box-sizing:border-box;margin:0;padding:0}
@@ -20,32 +22,41 @@ body{background:var(--ink);color:var(--paper);font-family:var(--kr);-webkit-font
 a{color:inherit;text-decoration:none}
 button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;-webkit-tap-highlight-color:transparent}
 :focus-visible{outline:2px solid var(--paper);outline-offset:3px}
+/* 단축키 표시: 1px 선 하나의 작은 칸 */
+kbd{display:inline-flex;align-items:center;justify-content:center;min-width:20px;height:20px;padding:0 5px;border:1px solid rgba(255,255,255,.42);border-radius:4px;font-family:var(--mix);font-size:11px;font-weight:500;letter-spacing:0;line-height:1;color:inherit}
 
-#stage{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none;cursor:grab}
+#stage{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none;cursor:grab;-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}
 #stage.is-dragging{cursor:grabbing}
 #stage.is-hot{cursor:pointer}
 
-/* 머리줄: 이름, 분위기 셋, 시안 설명 */
-.top{position:fixed;left:0;right:0;top:0;z-index:20;display:flex;align-items:center;justify-content:space-between;gap:24px;padding:26px var(--gut);pointer-events:none}
+/* 머리줄: 로고(정본 조합 방식의 SYNK PARK)와 부제, 오른쪽에 바로 가기와 공원 계획 */
+.top{position:fixed;left:0;right:0;top:0;z-index:20;display:flex;align-items:flex-start;justify-content:space-between;gap:24px;padding:26px var(--gut);pointer-events:none}
 .top>*{pointer-events:auto}
-/* 흰 하늘(C 결)에서도 흰 글자가 읽히도록 사진 위에 옅은 그늘을 깐다. 상자가 아니라 사진 보정이다 */
+/* 볕 받은 나뭇잎과 밝은 돌바닥 위에서도 흰 글자가 읽히도록 사진 위아래에 옅은 그늘을 깐다. 상자가 아니라 사진 보정이다 */
 .top::before,.hud::before{content:"";position:absolute;left:0;right:0;z-index:-1;pointer-events:none}
-.top::before{top:0;height:170px;background:linear-gradient(180deg,rgba(10,10,10,.5),rgba(10,10,10,.26) 55%,rgba(10,10,10,0))}
-.hud::before{bottom:0;height:190px;background:linear-gradient(0deg,rgba(10,10,10,.5),rgba(10,10,10,0))}
+.top::before{top:0;height:190px;background:linear-gradient(180deg,rgba(10,10,10,.56),rgba(10,10,10,.32) 55%,rgba(10,10,10,0))}
+.hud::before{bottom:0;height:210px;background:linear-gradient(0deg,rgba(10,10,10,.58),rgba(10,10,10,.3) 45%,rgba(10,10,10,0))}
 .brand{position:relative}
-.brand-line{position:absolute;left:0;top:calc(100% + 10px);font-size:13px;font-weight:600;letter-spacing:-.01em;line-height:1.3;white-space:nowrap;color:rgba(255,255,255,.94);text-shadow:0 1px 10px rgba(0,0,0,.55)}
-.mark{display:flex;align-items:center;gap:2px}
-.mark img{display:block;width:96px;height:auto}
-.mark span{font-family:var(--mix);font-weight:300;font-size:22px;letter-spacing:-.02em;line-height:1;transform:translateY(1px)}
-.brief-link{font-size:15px;font-weight:600;letter-spacing:-.01em;padding:10px 0;transition:opacity .2s}
-.brief-link:hover{opacity:.6}
+/* 밝은 나뭇잎 위에서도 읽히게 로고(28px)와 어울리는 크기로 둔다. 13px은 잎 사이에 묻혔다(12-13 카본 맹검) */
+.brand-line{margin-top:10px;font-size:15px;font-weight:600;letter-spacing:-.01em;line-height:1.3;white-space:nowrap;color:#fff;text-shadow:0 1px 2px rgba(0,0,0,.45),0 1px 12px rgba(0,0,0,.6)}
+.mark{display:inline-flex;align-items:center;transition:opacity .2s}
+.mark:hover{opacity:.7}
+.mark img{display:block;height:28px;width:auto}
+.top-act{display:flex;align-items:center;gap:8px}
+/* 장면 위 단추는 유리 대신 홈페이지 시안의 각진 순흑 판(1px 선)이다 */
+.cmd-btn,.brief-link{display:inline-flex;align-items:center;gap:10px;height:38px;padding:0 14px;background:var(--plate);border:1px solid var(--plate-line);font-size:14px;font-weight:600;letter-spacing:-.01em;line-height:1;transition:background .2s,color .2s,border-color .2s}
+.cmd-btn{padding-right:9px}
+.cmd-btn .keys{display:inline-flex;gap:3px;color:rgba(255,255,255,.8)}
+.cmd-btn:hover,.brief-link:hover,.cmd-btn[aria-expanded="true"]{background:var(--paper);color:var(--ink);border-color:var(--paper)}
+.cmd-btn:hover .keys,.cmd-btn[aria-expanded="true"] .keys{color:var(--ink)}
+.cmd-btn:hover kbd,.cmd-btn[aria-expanded="true"] kbd{border-color:rgba(10,10,10,.4)}
 
-/* 장면 위 조작은 모두 회색 홈 하나에 고른 칸만 젤리 알약(만족 사례 11-27): 위의 분위기 줄과 아래의 구역 줄이 같은 꼴이다.
-   읽는 판(구역 안내)은 홈페이지 시안의 각진 순수 흑 판으로 둔다 */
-.groove{position:relative;isolation:isolate;display:inline-flex;gap:2px;padding:5px;border-radius:999px;background:rgba(11,11,11,.5);box-shadow:inset 0 1px 2px rgba(0,0,0,.45),inset 0 0 0 1px rgba(255,255,255,.14);-webkit-backdrop-filter:blur(12px) saturate(.3);backdrop-filter:blur(12px) saturate(.3)}
+/* 고르는 줄은 회색 홈 하나에 고른 칸만 젤리 알약(만족 사례 11-27). 홈은 유리 대신 순흑 판이다.
+   아래 구역 줄은 지금 바라보는 구역(안내판이 열려 있으면 그 구역)에 젤리가 선다 */
+.groove{position:relative;isolation:isolate;display:inline-flex;gap:2px;padding:5px;border-radius:999px;background:var(--plate);box-shadow:inset 0 0 0 1px var(--plate-line),var(--lift)}
 .groove button{position:relative;z-index:1;display:flex;align-items:center;font-size:14px;font-weight:600;letter-spacing:-.01em;line-height:1;border-radius:999px;color:var(--dim);transition:color .25s var(--ease)}
 .groove button:hover{color:var(--paper)}
-.groove button[aria-checked="true"],.groove button[aria-current="true"]{color:var(--ink)}
+.groove button[aria-checked="true"],.groove button[aria-current="true"],.groove button[aria-current="location"]{color:var(--ink)}
 .looks button{padding:11px 16px}
 .looks:not(.on) button[aria-checked="true"]{background:var(--paper)}
 .jelly{position:absolute;z-index:0;top:5px;bottom:5px;left:0;width:0;border-radius:999px;pointer-events:none;transition:opacity .2s;
@@ -55,25 +66,41 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;-webki
 .jelly.is-off{opacity:0}
 .looks:not(.on) .jelly{display:none}
 
-/* 장면 속 이름표: 1px 선 하나로 건물에 닿는다 */
+/* 장면 속 이름표: 순흑 판에 번호와 이름, 1px 선 하나로 그 자리에 닿는다 */
 .tags{position:fixed;inset:0;z-index:10;pointer-events:none;overflow:hidden}
-.tag,.bubble{position:absolute;left:0;top:0;display:flex;flex-direction:column;align-items:center;will-change:transform}
-.tag{pointer-events:auto;color:var(--paper)}
-.tag[hidden],.bubble[hidden]{display:none}
-.tag-box{display:block;padding:10px 14px 11px;text-align:left;background:var(--glass);border:1px solid var(--hair-strong);-webkit-backdrop-filter:blur(8px) saturate(.3);backdrop-filter:blur(8px) saturate(.3);transition:background .2s,color .2s}
-.tag-box b{display:block;font-size:15px;font-weight:700;letter-spacing:-.02em;line-height:1.2}
+.tag,.bubble,.shop{position:absolute;left:0;top:0;display:flex;flex-direction:column;align-items:center;will-change:transform}
+.tag,.shop{pointer-events:auto;color:var(--paper)}
+.tag,.shop,.peek,.lands button{-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}
+.tag[hidden],.bubble[hidden],.shop[hidden]{display:none}
+.tag-box{display:flex;align-items:flex-start;gap:10px;padding:10px 14px 11px;text-align:left;background:var(--plate);border:1px solid var(--plate-line);box-shadow:var(--lift);transition:background .2s,color .2s,border-color .2s}
+.tag-box b{display:block;font-size:16px;font-weight:800;letter-spacing:-.03em;line-height:1.2}
 .tag-box small{display:block;margin-top:3px;font-size:12px;font-weight:400;line-height:1.3;color:var(--dim);white-space:nowrap;transition:color .2s}
-.tag-line{display:block;width:1px;height:26px;background:rgba(255,255,255,.72)}
-.tag:hover .tag-box,.tag:focus-visible .tag-box,.tag.is-open .tag-box{background:var(--paper);color:var(--ink)}
-.tag:hover small,.tag:focus-visible small{color:#444}
+.tag-line{display:block;width:1px;height:26px;background:rgba(255,255,255,.8)}
+.tag:hover .tag-box,.tag:focus-visible .tag-box,.tag.is-open .tag-box{background:var(--paper);color:var(--ink);border-color:var(--paper)}
+.tag:hover small,.tag:focus-visible small{color:#555}
 .tag.is-open{visibility:hidden}
+.tag{transition:opacity .2s}
+.tag.is-under{opacity:0;pointer-events:none}
+/* 일터 거리 가게 간판: 차양 아랫변에서 짧은 선으로 매달린 작은 판 */
+.shop-line{display:block;width:1px;height:12px;background:rgba(255,255,255,.8)}
+.shop-box{display:block;padding:6px 10px 7px;background:var(--plate);border:1px solid var(--plate-line);font-size:12.5px;font-weight:700;letter-spacing:-.02em;line-height:1.2;white-space:nowrap;transition:background .2s,color .2s,border-color .2s}
+.shop:hover .shop-box,.shop:focus-visible .shop-box,.shop.is-on .shop-box{background:var(--paper);color:var(--ink);border-color:var(--paper)}
+/* 화면 밖 친구 짚기: 양끝 안쪽에 붙는 작은 판. 누르면 그 친구 쪽으로 돌아 인사한다 */
+/* 화면 밖 친구: 얼굴 그림과 이름. 꺾쇠는 아래 구역 줄의 방향 표시와 겹쳐 읽혀 뺐다 */
+.peek{position:absolute;top:0;display:flex;align-items:center;gap:8px;height:42px;padding:4px 12px 4px 4px;pointer-events:auto;color:var(--paper);background:var(--plate);border:1px solid var(--plate-line);box-shadow:var(--lift);font-size:13px;font-weight:700;letter-spacing:-.02em;white-space:nowrap;will-change:transform;transition:background .2s,color .2s,border-color .2s}
+.peek[hidden]{display:none}
+.peek.is-l{left:12px}
+.peek.is-r{right:12px;flex-direction:row-reverse;padding:4px 4px 4px 12px}
+.peek img{width:32px;height:32px;object-fit:cover;background:#1a1a1a}
+.peek:hover,.peek:focus-visible{background:var(--paper);color:var(--ink);border-color:var(--paper)}
 .bubble{pointer-events:none;transition:opacity .3s}
 .bubble.is-gone{opacity:0}
 .bubble b{display:block;padding:8px 13px 9px;background:var(--paper);color:var(--ink);font-size:16px;font-weight:800;letter-spacing:-.03em;line-height:1}
-.bubble i{display:block;width:1px;height:16px;background:var(--paper)}
+.bubble i{display:block;width:1px;height:8px;background:var(--paper)}
 
 /* 구역 안내 */
-.card{position:fixed;right:var(--gut);top:112px;z-index:15;width:384px;display:flex;flex-direction:column;max-height:calc(100dvh - 232px);background:#0b0b0b;border:1px solid var(--hair)}
+.sheet-probe{display:none}
+.card{position:fixed;right:var(--gut);top:112px;z-index:15;width:384px;display:flex;flex-direction:column;max-height:calc(100dvh - 232px);background:var(--plate);border:1px solid var(--hair)}
 .card-in:focus{outline:none}
 .card[hidden]{display:none}
 /* 닫기 단추는 판에 붙어 있고 글만 밀린다. 더 읽을 것이 남으면 끝을 흐리게 접는다 */
@@ -89,22 +116,35 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;-webki
 .card-now{margin-top:16px;padding-top:14px;border-top:1px solid var(--hair);font-size:14px;font-weight:600;line-height:1.5}
 .card-extra:empty{display:none}
 .card-extra{margin-top:18px}
-/* 일터와 친구 목록: 사진 카드 대신 1px 선 한 줄씩(이름은 굵게, 할 일은 흰 글과 화살표로) */
+/* 친구 목록: 1px 선 한 줄씩(이름은 굵게, 할 일은 흰 글로) */
 .rowlist{border-top:1px solid var(--hair)}
 .rowlist>a,.rowlist>button{display:flex;width:100%;justify-content:space-between;align-items:center;gap:12px;min-height:46px;padding:11px 0;border-bottom:1px solid var(--hair);font-size:15px;font-weight:700;letter-spacing:-.02em;line-height:1.3;text-align:left}
 .rowlist span{display:inline-flex;align-items:center;gap:6px;flex:none;font-size:13px;font-weight:600;letter-spacing:-.01em;color:var(--paper);transition:color .2s}
 .rowlist svg{width:11px;height:11px;stroke:currentColor;stroke-width:1.6;fill:none;stroke-linecap:round;stroke-linejoin:round}
 .rowlist>a:hover span,.rowlist>button:hover span{color:var(--solio)}
+/* 일터 안내도: 쇼핑몰 층 안내판처럼 두 칸씩 번호, 이름, 장소. 광장에 가게가 보이는 곳은 「앞에 보임」을 붙인다 */
+.workmap{display:grid;grid-template-columns:1fr 1fr;border-top:1px solid var(--hair);border-left:1px solid var(--hair)}
+.workmap a{position:relative;display:flex;flex-direction:column;gap:5px;min-height:92px;padding:12px 12px 13px;border-right:1px solid var(--hair);border-bottom:1px solid var(--hair);transition:background .2s,color .2s}
+.workmap .wm-top{display:flex;align-items:center;justify-content:space-between;gap:6px;font-family:var(--mix);font-size:12px;font-weight:300;letter-spacing:.01em;color:rgba(255,255,255,.6)}
+.workmap .wm-top svg{width:11px;height:11px;stroke:currentColor;stroke-width:1.6;fill:none;stroke-linecap:round;stroke-linejoin:round;color:var(--paper)}
+.workmap b{font-size:15px;font-weight:700;letter-spacing:-.025em;line-height:1.25}
+.workmap small{margin-top:auto;font-size:12px;font-weight:400;line-height:1.35;color:var(--dim)}
+.workmap a:hover,.workmap a.is-on{background:var(--paper);color:var(--ink)}
+.workmap a:hover .wm-top,.workmap a.is-on .wm-top,.workmap a:hover small,.workmap a.is-on small{color:#555}
+.workmap a:hover .wm-top svg,.workmap a.is-on .wm-top svg{color:var(--ink)}
 
 /* 아래 줄: 길잡이, 네 구역, VR */
 .hud{position:fixed;left:0;right:0;bottom:0;z-index:20;display:grid;grid-template-columns:1fr auto 1fr;align-items:end;gap:16px;padding:0 var(--gut) max(30px,env(safe-area-inset-bottom));pointer-events:none}
 .hud>*{pointer-events:auto}
-.hint{max-width:20em;font-size:13px;font-weight:600;line-height:1.5;color:rgba(255,255,255,.94);text-shadow:0 1px 10px rgba(0,0,0,.6);transition:opacity .5s}
+/* 길잡이는 설명이 아니라 조용한 한 줄이다: 단추보다 가늘고 작게 둔다 */
+.hint{max-width:24em;display:flex;flex-direction:column;gap:8px;font-size:13px;font-weight:400;line-height:1.5;color:rgba(255,255,255,.92);text-shadow:0 1px 2px rgba(0,0,0,.45),0 1px 12px rgba(0,0,0,.65);transition:opacity .5s}
 .hint.is-off{opacity:0;pointer-events:none}
 .lands button{gap:8px;height:38px;padding:0 17px;white-space:nowrap}
-.lands button svg{width:12px;height:12px;flex:none;stroke:currentColor;stroke-width:1.7;fill:none;stroke-linecap:round;stroke-linejoin:round}
+/* 그 구역이 있는 쪽을 가리키는 바늘(지금 보는 쪽이 위) */
+.lands button svg{width:11px;height:11px;flex:none;fill:currentColor}
 .vr-wrap{justify-self:end;display:flex;flex-direction:column;align-items:flex-end;gap:10px}
-.vr{height:48px;padding:0 24px;border-radius:999px;background:var(--paper);color:var(--ink);font-size:15px;font-weight:700;letter-spacing:-.01em;box-shadow:0 10px 18px -10px rgba(0,0,0,.6);transition:background .2s}
+/* 고르는 줄의 흰 젤리와 같은 알약이면 지금 구역 표시와 단추가 같은 무게로 읽힌다(12-13 카본 맹검). 대표 시안의 단추처럼 모서리 없이 둔다 */
+.vr{height:48px;padding:0 24px;background:var(--paper);color:var(--ink);font-size:15px;font-weight:700;letter-spacing:-.01em;box-shadow:var(--lift);transition:background .2s}
 .vr:hover{background:var(--solio)}
 .vr-note{max-width:17em;font-size:12px;font-weight:500;line-height:1.5;color:rgba(255,255,255,.86);text-align:right;text-shadow:0 1px 10px rgba(0,0,0,.5)}
 .vr-note[hidden]{display:none}
@@ -118,11 +158,45 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;-webki
 .fade.is-loading .fade-text{animation:fade-text .3s .6s both}
 @keyframes fade-text{from{opacity:0}to{opacity:1}}
 
-/* 짧은 알림: 장면은 그대로 두고 아래 줄 위에 잠깐 뜬다 */
-.toast{position:fixed;left:50%;bottom:104px;z-index:30;transform:translateX(-50%);max-width:calc(100vw - 32px);padding:12px 18px;background:#0b0b0b;border:1px solid var(--hair-strong);font-size:14px;font-weight:600;letter-spacing:-.01em;line-height:1.45;text-align:center}
+/* 짧은 알림: 장면은 그대로 두고 아래 줄 위에 잠깐 뜬다. 옮겨 간 뒤에는 되돌리기가 붙는다 */
+.toast{position:fixed;left:50%;bottom:104px;z-index:30;transform:translateX(-50%);display:flex;align-items:center;gap:14px;width:max-content;max-width:calc(100vw - 32px);padding:11px 12px 11px 18px;background:var(--plate);border:1px solid var(--hair-strong);box-shadow:var(--lift);font-size:14px;font-weight:600;letter-spacing:-.01em;line-height:1.45}
 .toast[hidden]{display:none}
+.toast-undo{display:inline-flex;align-items:center;gap:8px;flex:none;height:30px;padding:0 10px;border-left:1px solid var(--hair-strong);font-weight:700;transition:color .2s}
+.toast-undo[hidden]{display:none}
+.toast-undo:hover{color:var(--solio)}
 
-body.in-vr .top,body.in-vr .tags,body.in-vr .card,body.in-vr .hud{display:none}
+/* 바로 가기 창 */
+.palette{position:fixed;inset:0;z-index:50;display:flex;justify-content:center;align-items:flex-start;padding:max(14vh,72px) 16px 16px;background:rgba(10,10,10,.42)}
+.palette[hidden]{display:none}
+.palette-box{width:min(560px,100%);display:flex;flex-direction:column;max-height:min(560px,100%);background:var(--plate);border:1px solid var(--hair-strong);box-shadow:var(--lift-big)}
+.palette-head{display:flex;align-items:center;gap:12px;height:56px;padding:0 14px 0 18px;border-bottom:1px solid var(--hair)}
+.palette-head svg{width:16px;height:16px;flex:none;stroke:rgba(255,255,255,.7);stroke-width:1.5;fill:none;stroke-linecap:round}
+.palette-head input{flex:1;min-width:0;height:100%;background:none;border:0;outline:0;color:var(--paper);font:500 16px/1 var(--kr);letter-spacing:-.01em}
+.palette-head input::placeholder{color:rgba(255,255,255,.45)}
+.palette-head kbd{color:rgba(255,255,255,.7)}
+.palette-list{overflow:auto;padding:6px 0 8px;scrollbar-width:thin;overscroll-behavior:contain}
+.palette-group{padding:12px 18px 6px;font-size:12px;font-weight:600;letter-spacing:-.01em;color:rgba(255,255,255,.5)}
+.palette-item{display:flex;align-items:center;justify-content:space-between;gap:14px;min-height:42px;padding:0 14px 0 18px;font-size:15px;font-weight:600;letter-spacing:-.02em;cursor:pointer}
+.palette-item small{flex:none;display:inline-flex;align-items:center;gap:6px;font-size:12px;font-weight:500;color:rgba(255,255,255,.55)}
+.palette-item[aria-selected="true"]{background:var(--paper);color:var(--ink)}
+.palette-item[aria-selected="true"] small{color:#555}
+.palette-item[aria-selected="true"] kbd{border-color:rgba(10,10,10,.35)}
+.palette-empty{padding:22px 18px;font-size:14px;font-weight:500;color:var(--dim)}
+.palette-foot{display:flex;gap:18px;padding:10px 18px;border-top:1px solid var(--hair);font-size:12px;font-weight:500;color:rgba(255,255,255,.6)}
+.palette-foot span{display:inline-flex;align-items:center;gap:4px}
+.palette-foot kbd{min-width:18px;height:18px;font-size:10.5px}
+.palette-foot kbd:last-of-type{margin-right:3px}
+
+/* 오른쪽 클릭 메뉴 */
+.menu{position:fixed;left:0;top:0;z-index:45;min-width:200px;padding:6px 0;background:var(--plate);border:1px solid var(--hair-strong);box-shadow:var(--lift-big)}
+.menu[hidden]{display:none}
+.menu-title{padding:7px 14px 8px;font-size:12px;font-weight:600;color:rgba(255,255,255,.5)}
+.menu button{display:flex;width:100%;align-items:center;justify-content:space-between;gap:18px;min-height:38px;padding:0 14px;font-size:14px;font-weight:600;letter-spacing:-.01em;text-align:left}
+.menu button small{font-size:12px;font-weight:500;color:rgba(255,255,255,.5)}
+.menu button:hover,.menu button:focus-visible{outline:0;background:var(--paper);color:var(--ink)}
+.menu button:hover small,.menu button:focus-visible small{color:#555}
+
+body.in-vr .top,body.in-vr .tags,body.in-vr .card,body.in-vr .hud,body.in-vr .palette,body.in-vr .menu,body.in-vr .toast{display:none}
 
 @media (max-width:900px){
   .card{width:340px}
@@ -131,28 +205,34 @@ body.in-vr .top,body.in-vr .tags,body.in-vr .card,body.in-vr .hud{display:none}
 @media (max-width:760px){
   :root{--gut:16px}
   .top{flex-wrap:wrap;row-gap:12px;padding:14px var(--gut) 0}
-  .mark img{width:80px}
-  .mark span{font-size:18px}
-  .top{align-items:flex-start}
-  .brand-line{position:static;margin-top:7px;font-size:12px}
-  .brief-link{margin-top:-5px}
+  .mark img{height:24px}
+  .brand-line{margin-top:8px;font-size:13px}
+  .cmd-btn{display:none}
+  .brief-link{height:34px;padding:0 12px;font-size:13px}
   .looks{order:3;width:100%}
   .looks button{flex:1;justify-content:center;gap:5px;padding:11px 4px;font-size:13px}
   .hud{grid-template-columns:1fr;padding:0 12px max(14px,env(safe-area-inset-bottom));gap:10px}
-  /* 폰에도 끌어 볼 수 있다는 한 줄을 구역 줄 위에 둔다(처음 끌면 사라진다) */
-  .hint{max-width:none;font-size:12.5px;text-align:center}
+  /* 폰에는 밀어 볼 수 있다는 짧은 한 줄만 구역 줄 위에 둔다(처음 밀면 사라진다) */
+  .hint{max-width:none;align-items:center;font-size:12px;text-align:center}
   .lands{order:2;width:100%}
   .lands button{flex:1;justify-content:center;gap:5px;height:38px;padding:0 4px;font-size:12.5px}
-  .lands button svg{width:10px;height:10px}
+  .lands button svg{width:9px;height:9px}
   .vr-wrap{order:1;align-items:flex-end}
   .vr-wrap:not(.is-ok){display:none}
-  .card{left:12px;right:12px;top:auto;bottom:calc(72px + env(safe-area-inset-bottom));width:auto;max-height:52dvh}
+  /* 폰 안내판. 바로 아래 .sheet-probe가 같은 자리에 보이지 않게 서서, 구역으로 돌 때 볼거리를 머리줄과 이 판 사이 칸 가운데 세우는 잣대가 된다(park.mjs openLand) */
+  .card{left:12px;right:12px;top:auto;bottom:calc(72px + env(safe-area-inset-bottom));width:auto;max-height:44dvh}
+  .sheet-probe{display:block;position:fixed;left:0;width:0;bottom:calc(72px + env(safe-area-inset-bottom));height:44dvh;visibility:hidden;pointer-events:none}
   .card-in{padding:22px 20px 20px}
   .card-title{font-size:28px}
+  .workmap a{min-height:84px;padding:11px 10px 12px}
+  .workmap b{font-size:14px}
   .toast{bottom:calc(84px + env(safe-area-inset-bottom))}
-  .tag-box{padding:8px 11px 9px}
+  .tag-box{gap:8px;padding:8px 11px 9px}
   .tag-box b{font-size:14px}
   .tag-box small{display:none}
   .tag-line{height:18px}
+  .shop-box{padding:5px 8px 6px;font-size:12px}
+  .palette{padding-top:64px}
+  .palette-foot{display:none}
 }
 @media (prefers-reduced-motion:reduce){*{transition-duration:.01ms !important;animation-duration:.01ms !important}}

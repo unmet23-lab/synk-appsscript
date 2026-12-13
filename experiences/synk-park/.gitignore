@@ -2,3 +2,5 @@
 assets/looks/*/_원본/
 # 깊이를 눈으로 확인하는 미리보기 그림(검수용 파생본)
 assets/looks/*/depth_preview.png
+# 파이썬 도구를 불러 쓸 때 생기는 캐시
+tools/__pycache__/

@@ -1,0 +1,834 @@
+"""고해상도 굽기 — 고른 결 하나의 360도 그림을 조각마다 다시 그려 8K로 잇고, 캐릭터를 장면 빛에 맞춰 다시 얹는다(2026-12-13).
+
+  python -I experiences/synk-park/tools/고해상도굽기.py 조각 <원본 360.png> <작업 폴더>
+  python -I experiences/synk-park/tools/고해상도굽기.py 잇기 <작업 폴더>
+  python -I experiences/synk-park/tools/고해상도굽기.py 캐릭터조각 <작업 폴더>
+  python -I experiences/synk-park/tools/고해상도굽기.py 합치기 <작업 폴더> [--결 A]
+  python -I experiences/synk-park/tools/고해상도굽기.py 상자 <작업 폴더> [--결 A] [--덧 1.5]
+  python -I experiences/synk-park/tools/고해상도굽기.py 설명그림 <360 그림> [--출력 experiences/synk-park/assets/brief]
+  python -I experiences/synk-park/tools/고해상도굽기.py 얼굴 <360 그림> [--결 A] [--크기 96]
+
+왜 이렇게 하나
+  GPT 이미지 2.6(마스코트 정본 굽기)은 한 장에 157만 화소라 2:1 파노라마가 1774×887에 그친다. 1440 화면에서 앞을 보면 원본
+  한 점이 세 배 가까이 늘어나 흐리다. 업스케일 Space는 먼 도시와 나무를 유화처럼 뭉개고 솔리오의 도트 눈을 덩어리로 만들었다(12-12).
+  그래서 배경은 일반 사진 담당인 Gemini 나노바나나 3(한 장 2720×1530)에게 「같은 장면을 선명하게 다시 찍어 달라」고 조각마다
+  맡기고, 돌아온 조각을 원래 그림에 맞춰 펴서 8192×4096으로 잇는다. 캐릭터는 마스코트 담당인 GPT 이미지로 따로 다시 굽는다.
+
+단계
+  조각       원본을 세로 9:16 조각 여덟 장(가로 시야 60도, 45도마다, 눈높이를 봄 — 위아래 약 45도까지)과 발밑 정사각 한 장(시야 110도)으로
+             잘라 「조각/」에 쓴다. 위 45도 너머 하늘은 원본을 키운 그림으로 둔다.
+             앞쪽 세 조각의 지시문은 캐릭터와 그 그림자를 지워 빈 광장을 받게 한다(옛 캐릭터가 새 캐릭터 둘레로 비치지 않게).
+  잇기       「받음/<조각>.png」(Gemini 원본)를 원래 조각에 맞춘다. 전체 어긋남은 SIFT 호모그래피, 남은 작은 어긋남은 DIS 흐름을
+             크게 다듬어 바로잡고, 색과 밝기는 원본의 큰 덩어리(약 3도)에 맞춘다. 8192×4096 위에 펴서, 화소마다 그 점이
+             가장 안쪽에 오는 조각을 고르고(가장자리와 오른쪽 아래 워터마크 자리는 쓰지 않는다) 여러 띠로 섞는다(띠가 거칠수록 넓게).
+             조각이 못 덮은 곳(맨 위 하늘)은 원본을 키운 그림으로 채운다. → 「판/빈광장_8k.png」
+  캐릭터조각 빈 광장에서 캐릭터 자리 세 곳을 3:2(가로 시야 64도)로 잘라 「캐릭터/P?_빈.png」, 옛 그림의 같은 자리를
+             「캐릭터/P?_자리.png」로 쓰고 GPT 지시문 「캐릭터/P?.txt」를 쓴다. 굽기는 tools/그림굽기.js로 한다(아래 README).
+  합치기     「캐릭터/판/P?_*.png」(GPT)를 빈 조각에 맞추고, 색을 빈 조각의 배경에 맞추고, AI 누끼로 캐릭터 모양을 떠서
+             맡은 캐릭터 자리 안만 빈 광장에 얹는다. 그림자는 GPT 그림과 빈 조각의 밝기 비로 떠서 빈 광장을 그만큼 어둡게 한다.
+             → 「최종/<결>_8k.png」, 「최종/<결>_2k.png」(깊이용), 캐릭터마다 경위도 상자(looks.mjs에 옮긴다)
+  상자       「최종/캐릭터상자.json」의 캐릭터 상자를 누르기 쉽게 둘레로 넓혀(기본 1.5도) src/looks.mjs의 그 결 chars에 옮긴다.
+             넓힌 상자는 이웃 캐릭터와의 자르는선에서 멈춘다(누르기 판정은 앞 순서 캐릭터가 먼저 잡는다).
+  얼굴       looks.mjs의 그 결 chars(넓히기 전 상자로 되돌려)에서 친구마다 머리를 담은 정사각 얼굴 그림을 떠
+             assets/looks/<결>/friends/<id>.webp로 쓴다. 폰에서 화면 밖 친구를 짚는 판(park.mjs updatePeeks)이 쓴다.
+             넓히기 전 상자로 몽글|솔리오, 유주|비토 빈틈의 가운데 경도를 재어 portrait(폰 세로 화면 첫 틀)로 적는다.
+  설명그림   다 된 360도 그림에서 공원 계획 쪽 첫 화면 그림을 메르카토르 투영(가로 160도, 위 28.3도 ~ 아래 45도)으로 뽑는다.
+             세로선이 곧고, 둥근 것은 둥글게 남는다(원통 원근은 눈높이 아래를 세로로 늘렸다). 폰은 가운데 3:2만 보이니 다섯 친구가 가운데 120도 안에 든다.
+             → park-A.webp(2400×1200), park-A-1200.webp
+
+좌표
+  경도는 정면 0도에서 오른쪽이 +, 위도는 눈높이 0도에서 위가 +(looks.mjs와 같다). 등장방형 x = (경도/360 + 0.5)·W.
+"""
+import argparse
+import glob
+import json
+import math
+import subprocess
+import sys
+from pathlib import Path
+
+import cv2
+import numpy as np
+from PIL import Image
+
+뿌리 = Path(__file__).resolve().parents[3]
+판크기 = (8192, 4096)
+참고폴더 = 뿌리 / 'docs' / '캐릭터' / '오리지널5종_화보_20261208'
+
+# 옛 그림(A360_볕드는공원_213013_1)에서 잰 캐릭터 자리 — looks.mjs의 상자 [왼 경도, 오른 경도, 아래 위도, 위 위도]
+옛자리 = {
+    'mongle': [-58, -35, -36, -10], 'solio': [-35, -11, -36, -7], 'noya': [-13, 10, -37, 0],
+    'yuzu': [13, 33, -37, -3], 'bito': [34, 56, -38, -6],
+}
+캐릭터글 = {
+    'mongle': 'MONGLE: coral wool-felt bell shape, two glossy black bead eyes, wavy hem with cream hand stitches. No mouth, no nose, no arms, no legs.',
+    'solio': 'SOLIO: a perfect matte satin-black sphere floating in the air, two small eyes made of warm white LED dots. No mouth, no limbs.',
+    'noya': 'NOYA: slender seated cat spirit in midnight-indigo short velvet, half-closed amber glass eyes, tail curled around the body with a cream tip. No mouth drawn.',
+    'yuzu': 'YUZU: a small spirit fully covered by a yellow chunky ribbed cashmere knit hood-cape; inside the dark hood, two warm honey-gold crescent eyes glow. No face, no mouth.',
+    'bito': 'BITO: small astronaut in matte steel-blue suit, black visor showing two ice-blue rectangular screen eyes, coral capsule backpack, black boots and gloves.',
+}
+# 캐릭터 조각: 가운데 경도, 맡은 캐릭터(이 조각에서 떠 오는 것), 참고로 함께 보낼 캐릭터(가장자리에 걸치는 것 포함, 그림은 다섯 장까지)
+캐릭터조각들 = [
+    {'id': 'P1', 'yaw': -36, '맡음': ['mongle', 'solio'], '참고': ['mongle', 'solio', 'noya']},
+    {'id': 'P2', 'yaw': 11, '맡음': ['noya', 'yuzu'], '참고': ['noya', 'yuzu', 'solio']},
+    {'id': 'P3', 'yaw': 45, '맡음': ['bito'], '참고': ['bito', 'yuzu']},
+]
+캐릭터조각틀 = {'크기': [1536, 1024], '시야': 64.0, 'pitch': -19.0}
+
+조각지시문 = """Image 1 is a soft, low-resolution crop of a 360-degree photograph of a sunny park plaza in Seoul. Recreate this exact view as a sharp, high-resolution real photograph.
+
+Keep the camera position, framing, lens perspective and horizon exactly as they are. Keep every building, roof, gate, tree, railing, bench, paving joint, shadow, the river and the sky in the same place, size, shape and colour. Only add the fine natural detail a real full-frame camera would capture: wood grain, plaster and limestone texture, roof tiles, leaves, the distant city skyline.
+
+Do not add, remove, move or restyle anything. No people, no text, no letters, no signs, no logos, no watermark, no border, no vignette. Same warm late-morning sunlight and soft shadows. Output the whole frame edge to edge."""
+지우기글 = """
+
+Also remove the small character figures standing on the paving (a coral felt shape, a black sphere, a dark blue cat, a yellow knitted figure and a small blue astronaut, whichever are in the frame) together with their shadows, and fill those spots with the same stone paving and whatever would be visible behind them, continuing the existing lines naturally."""
+발밑지우기글 = """
+
+Also remove any parts of the small character figures cut off at the edges of the frame (a coral felt shape, a black sphere, a dark blue cat, a yellow knitted figure, a small blue astronaut) together with their shadows, and continue the same stone paving there."""
+발밑지시문 = """Image 1 is a soft, low-resolution view looking straight down at the stone paving of a sunny park plaza (a crop of a 360-degree photograph). Recreate this exact view as a sharp, high-resolution photograph of the same paving.
+
+Keep every joint line, stone, colour and shadow exactly in place; only add the fine natural texture of the stone. Do not add, remove or move anything. No people, no text, no watermark, no border, no vignette. Output the whole frame edge to edge."""
+
+
+# ── 좌표 ──
+def 축(yaw, pitch):
+    ψ, θ = math.radians(yaw), math.radians(pitch)
+    f = np.array([math.cos(θ) * math.sin(ψ), math.sin(θ), math.cos(θ) * math.cos(ψ)])
+    r = np.array([math.cos(ψ), 0.0, -math.sin(ψ)])
+    u = np.cross(f, r)
+    return r, u, f
+
+
+def 초점(조각):
+    return (조각['크기'][0] / 2) / math.tan(math.radians(조각['시야']) / 2)
+
+
+def 원근경위(조각):
+    """조각 화소마다 (경도, 위도) 도 — H×W 두 장."""
+    W, H = 조각['크기']
+    fpx = 초점(조각)
+    r, u, f = 축(조각['yaw'], 조각['pitch'])
+    X, Y = np.meshgrid((np.arange(W) + 0.5 - W / 2) / fpx, -(np.arange(H) + 0.5 - H / 2) / fpx)
+    d = X[..., None] * r + Y[..., None] * u + f
+    d /= np.linalg.norm(d, axis=-1, keepdims=True)
+    return np.degrees(np.arctan2(d[..., 0], d[..., 2])), np.degrees(np.arcsin(np.clip(d[..., 1], -1, 1)))
+
+
+def 원근뽑기(eq, 조각, 보간=cv2.INTER_LANCZOS4):
+    """등장방형 그림에서 원근 조각을 뽑는다(경도는 감아 이음)."""
+    He, We = eq.shape[:2]
+    lon, lat = 원근경위(조각)
+    P = 8
+    덧 = np.concatenate([eq[:, -P:], eq, eq[:, :P]], axis=1)
+    mx = ((lon / 360 + 0.5) * We - 0.5 + P).astype(np.float32)
+    my = ((0.5 - lat / 180) * He - 0.5).astype(np.float32)
+    return cv2.remap(덧, mx, my, 보간, borderMode=cv2.BORDER_REPLICATE)
+
+
+def 조각좌표(조각, lon, lat):
+    """경위도(도) → 조각 화소 (u, v)와 정규 좌표(xn, yn ∈ [-1, 1])와 앞쪽 여부."""
+    r, u, f = 축(조각['yaw'], 조각['pitch'])
+    lo, la = np.radians(lon), np.radians(lat)
+    d = np.stack([np.cos(la) * np.sin(lo), np.sin(la), np.cos(la) * np.cos(lo)], -1)
+    X, Y, Z = d @ r, d @ u, d @ f
+    앞 = Z > 1e-6
+    Zs = np.where(앞, Z, 1.0)
+    W, H = 조각['크기']
+    fpx = 초점(조각)
+    uu = X / Zs * fpx + W / 2 - 0.5
+    vv = -Y / Zs * fpx + H / 2 - 0.5
+    xn = (uu + 0.5 - W / 2) / (W / 2)
+    yn = (vv + 0.5 - H / 2) / (H / 2)
+    return uu, vv, xn, yn, 앞
+
+
+def 발자국(조각, We, He, 거침=16):
+    """조각이 덮는 등장방형 범위 — (y0, y1, x0, x1), x는 감기 전 값(0 밖일 수 있다)."""
+    ys = np.arange(0, He, 거침) + 거침 / 2
+    xs = np.arange(0, We, 거침) + 거침 / 2
+    lat = (0.5 - ys / He) * 180
+    dlon = (xs / We - 0.5) * 360  # 조각 가운데 기준 상대 경도
+    LON, LAT = np.meshgrid(dlon + 조각['yaw'], lat)
+    _, _, xn, yn, 앞 = 조각좌표(조각, LON, LAT)
+    덮음 = 앞 & (np.abs(xn) <= 1.02) & (np.abs(yn) <= 1.02)
+    if not 덮음.any():
+        return None
+    행 = np.where(덮음.any(1))[0]
+    열 = np.where(덮음.any(0))[0]
+    cx = (조각['yaw'] / 360 + 0.5) * We
+    y0 = max(0, int(ys[행[0]] - 거침 * 1.5)); y1 = min(He, int(ys[행[-1]] + 거침 * 1.5))
+    x0 = int(cx + dlon[열[0]] / 360 * We - 거침 * 1.5); x1 = int(cx + dlon[열[-1]] / 360 * We + 거침 * 1.5)
+    if x1 - x0 >= We:
+        x0, x1 = int(cx - We / 2), int(cx - We / 2) + We
+    return y0, y1, x0, x1
+
+
+def 블록경위(y0, y1, x0, x1, We, He):
+    ys = np.arange(y0, y1) + 0.5
+    xs = np.arange(x0, x1) + 0.5
+    LON, LAT = np.meshgrid((xs / We - 0.5) * 360, (0.5 - ys / He) * 180)
+    LON = (LON + 180) % 360 - 180
+    return LON, LAT
+
+
+def 그림읽기(p):
+    return np.array(Image.open(p).convert('RGB'))
+
+
+def 그림쓰기(p, a, **kw):
+    Path(p).parent.mkdir(parents=True, exist_ok=True)
+    Image.fromarray(np.clip(a, 0, 255).astype(np.uint8)).save(p, **kw)
+
+
+def 키운원본(원본):
+    return cv2.resize(그림읽기(원본), 판크기, interpolation=cv2.INTER_LANCZOS4)
+
+
+# ── 1. 조각 ──
+def 계획만들기():
+    조각들 = []
+    for k in range(8):
+        yaw = -180 + 45 * k
+        조각들.append({'id': f'r{k}', 'yaw': float(yaw), 'pitch': 0.0, '시야': 60.0, '비율': '9:16', '크기': [1530, 2720],
+                     '지우기': yaw in (-45, 0, 45)})
+    조각들.append({'id': 'n', 'yaw': 0.0, 'pitch': -90.0, '시야': 110.0, '비율': '1:1', '크기': [2048, 2048], '지우기': True})
+    return 조각들
+
+
+def 단계_조각(a):
+    작업 = Path(a.작업); (작업 / '조각').mkdir(parents=True, exist_ok=True)
+    원본 = 그림읽기(a.원본)
+    조각들 = 계획만들기()
+    for 조각 in 조각들:
+        그림 = 원근뽑기(원본, 조각)
+        그림쓰기(작업 / '조각' / f"{조각['id']}.jpg", 그림, quality=93)
+        if 조각['id'] == 'n':
+            글 = 발밑지시문 + (발밑지우기글 if 조각['지우기'] else '')
+        else:
+            글 = 조각지시문 + (지우기글 if 조각['지우기'] else '')
+        (작업 / '조각' / f"{조각['id']}.txt").write_text(글, encoding='utf-8')
+    (작업 / '계획.json').write_text(json.dumps({'원본': str(Path(a.원본).resolve()), '판': list(판크기), '조각': 조각들},
+                                              ensure_ascii=False, indent=1), encoding='utf-8')
+    print(json.dumps({'조각': [c['id'] for c in 조각들], '폴더': str(작업 / '조각')}, ensure_ascii=False))
+
+
+# ── 2. 잇기 ──
+def 회색(a):
+    return cv2.cvtColor(a.astype(np.uint8), cv2.COLOR_RGB2GRAY)
+
+
+def 옛자리가림(조각, 크기, 왼=4.0, 오른=12.0, 아래=8.0, 위=4.0):
+    """조각 화소 가운데 옛 캐릭터와 그 그림자 자리(해가 왼쪽이라 그림자는 오른쪽 · 앞으로 진다)에 드는 곳 — True가 가림.
+    지운 조각의 색을 옛 그림에 맞출 때 이 자리를 빼야 옛 그림자가 빈 광장에 유령처럼 남지 않는다."""
+    lon, lat = 원근경위({**조각, '크기': 크기})
+    m = np.zeros(lon.shape, bool)
+    for l0, l1, b0, b1 in 옛자리.values():
+        m |= (lon >= l0 - 왼) & (lon <= l1 + 오른) & (lat >= b0 - 아래) & (lat <= b1 + 위)
+    return m
+
+
+def 맞추기(ai, 기준, 가림, 기록):
+    """ai(받은 조각)를 기준(원본에서 뽑은 같은 조각)에 맞춘다 — 호모그래피 뒤 작은 흐름. 가림(True)은 짝짓기와 흐름에서 뺀다."""
+    H, W = 기준.shape[:2]
+    s = min(1.0, 720 / max(W, H))  # 긴 변 720 안팎에서 짝을 찾는다(조각 2720 → 0.26, 캐릭터 조각 1536 → 0.47)
+    작게 = lambda x: cv2.resize(x, (round(W * s), round(H * s)), interpolation=cv2.INTER_AREA)
+    g기준 = 회색(작게(기준)); gai = 회색(작게(ai))
+    gai흐림 = cv2.GaussianBlur(gai, (0, 0), 1.2)
+    sift = cv2.SIFT_create(nfeatures=6000)
+    m기준 = (~cv2.resize(가림.astype(np.uint8), g기준.shape[::-1], interpolation=cv2.INTER_NEAREST).astype(bool)).astype(np.uint8) * 255
+    k1, d1 = sift.detectAndCompute(g기준, m기준)
+    k2, d2 = sift.detectAndCompute(gai흐림, None)
+    Hm = np.eye(3)
+    짝수 = 0
+    if d1 is not None and d2 is not None and len(k1) > 20 and len(k2) > 20:
+        짝 = cv2.BFMatcher(cv2.NORM_L2).knnMatch(d1, d2, k=2)
+        좋음 = [m for m, n in (p for p in 짝 if len(p) == 2) if m.distance < 0.75 * n.distance]
+        if len(좋음) >= 30:
+            p1 = np.float32([k1[m.queryIdx].pt for m in 좋음]); p2 = np.float32([k2[m.trainIdx].pt for m in 좋음])
+            h, inl = cv2.findHomography(p2, p1, cv2.RANSAC, 2.0)
+            if h is not None and inl is not None and inl.sum() >= 25:
+                S = np.diag([s, s, 1.0]); Si = np.diag([1 / s, 1 / s, 1.0])
+                Hm = Si @ h @ S
+                짝수 = int(inl.sum())
+    기록['호모그래피짝'] = 짝수
+    기록['호모그래피'] = np.round(Hm, 5).tolist()
+    ai1 = cv2.warpPerspective(ai, Hm, (W, H), flags=cv2.INTER_LANCZOS4, borderMode=cv2.BORDER_REFLECT)
+    # 작은 흐름 — 기준은 흐리니 ai도 비슷하게 흐린 판으로 견준다
+    g1 = cv2.GaussianBlur(회색(작게(ai1)), (0, 0), 1.2)
+    dis = cv2.DISOpticalFlow_create(cv2.DISOPTICAL_FLOW_PRESET_MEDIUM)
+    흐름 = dis.calc(g기준, g1, None)  # 기준(x) ≈ ai1(x + 흐름)
+    무게 = (m기준 > 0).astype(np.float32)
+    무게 *= (np.abs(cv2.Laplacian(g기준, cv2.CV_32F)) > 1.5).astype(np.float32) * 0.9 + 0.1  # 무늬 없는 곳(하늘)은 덜 믿는다
+    σ = 10
+    분모 = cv2.GaussianBlur(무게, (0, 0), σ) + 1e-4
+    for c in range(2):
+        흐름[..., c] = cv2.GaussianBlur(흐름[..., c] * 무게, (0, 0), σ) / 분모
+    한도 = 40.0 * s  # 원래 크기로 40화소까지만 옮긴다
+    크기 = np.linalg.norm(흐름, axis=-1, keepdims=True)
+    흐름 *= np.minimum(1.0, 한도 / np.maximum(크기, 1e-6))
+    기록['흐름중앙값'] = round(float(np.median(np.linalg.norm(흐름, axis=-1)) / s), 2)
+    큰흐름 = cv2.resize(흐름, (W, H), interpolation=cv2.INTER_LINEAR) / s
+    gx, gy = np.meshgrid(np.arange(W, dtype=np.float32), np.arange(H, dtype=np.float32))
+    return cv2.remap(ai1, gx + 큰흐름[..., 0], gy + 큰흐름[..., 1], cv2.INTER_LANCZOS4, borderMode=cv2.BORDER_REFLECT)
+
+
+def 색맞추기(ai, 기준, 가림, 기록):
+    """밝기와 색을 기준에 맞춘다. 조각 전체에 걸친 매끈한 2차 곡면(로그 비, 색마다 여섯 계수)으로만 맞춘다.
+    12-13 첫 판은 약 3도 덩어리마다 비를 쟀더니, 지운 캐릭터 둘레에서 옛 캐릭터 색이 비에 섞여 대문 앞 바닥에 분홍 띠가 생겼다.
+    조각 사이의 남은 밝기 차는 띠섞기가 넓은 띠로 푼다."""
+    H, W = 기준.shape[:2]
+    s = 0.125
+    크기 = (round(W * s), round(H * s))
+    작게 = lambda x: cv2.resize(x.astype(np.float32), 크기, interpolation=cv2.INTER_AREA)
+    m = 작게((~가림).astype(np.float32)) > 0.99
+    b = cv2.GaussianBlur(작게(기준), (0, 0), 3)
+    g = cv2.GaussianBlur(작게(ai), (0, 0), 3)
+    r = np.log((b + 4) / (g + 4))
+    h, w = r.shape[:2]
+    yy, xx = np.mgrid[0:h, 0:w].astype(np.float32)
+    xx = xx / max(1, w - 1) * 2 - 1
+    yy = yy / max(1, h - 1) * 2 - 1
+    A = np.stack([np.ones_like(xx), xx, yy, xx * xx, xx * yy, yy * yy], -1).reshape(-1, 6)
+    rr = r.reshape(-1, 3)
+    ok = m.reshape(-1) & (np.abs(rr).max(-1) < 0.35)
+    배 = np.zeros_like(r)
+    if ok.sum() > 200:
+        for c in range(3):
+            계수, *_ = np.linalg.lstsq(A[ok], rr[ok, c], rcond=None)
+            배[..., c] = (A @ 계수).reshape(h, w)
+    배 = np.exp(np.clip(배, -0.3, 0.3)).astype(np.float32)
+    기록['색배_중앙값'] = [round(float(v), 3) for v in np.median(배.reshape(-1, 3), 0)]
+    기록['색배_범위'] = [round(float(배.min()), 3), round(float(배.max()), 3)]
+    return np.clip(ai.astype(np.float32) * cv2.resize(배, (W, H), interpolation=cv2.INTER_CUBIC), 0, 255)
+
+
+def 라플라스(a, 단계):
+    g = [a]
+    for _ in range(단계):
+        g.append(cv2.pyrDown(g[-1]))
+    L = []
+    for i in range(단계):
+        up = cv2.pyrUp(g[i + 1], dstsize=(g[i].shape[1], g[i].shape[0]))
+        L.append(g[i] - up)
+    L.append(g[-1])
+    return L
+
+
+def 가우스(a, 단계):
+    g = [a]
+    for _ in range(단계):
+        g.append(cv2.pyrDown(g[-1]))
+    return g
+
+
+def 띠섞기(바탕, 원천들, 단계=7, 덧폭=512):
+    """여러 띠 섞기(경도는 감아 이음). 바탕: 판 전체 그림. 원천: (블록 그림, 블록 마스크(0/1), y0, x0) — x0은 감기 전 값."""
+    He, We = 바탕.shape[:2]
+    def 펴기(판):  # 양옆에 감아 붙인 판
+        return np.concatenate([판[:, -덧폭:], 판, 판[:, :덧폭]], axis=1)
+    바탕f = 펴기(바탕.astype(np.float32))
+    분자 = None; 분모 = None
+    합마스크 = np.zeros((He, We + 2 * 덧폭), np.float32)
+    목록 = []
+    for 그림, 마스크, y0, x0 in 원천들:
+        목록.append((그림.astype(np.float32), 마스크.astype(np.float32), y0, x0))
+    # 바탕 마스크 = 어떤 원천도 고르지 않은 곳
+    for 그림, 마스크, y0, x0 in 목록:
+        for 옮김 in (-We, 0, We):
+            xa = x0 + 옮김 + 덧폭
+            xb = xa + 마스크.shape[1]
+            ca, cb = max(0, xa), min(We + 2 * 덧폭, xb)
+            if ca >= cb:
+                continue
+            합마스크[y0:y0 + 마스크.shape[0], ca:cb] += 마스크[:, ca - xa:cb - xa]
+    바탕마스크 = (합마스크 <= 0).astype(np.float32)
+    전체 = [(None, 바탕마스크, 0, 0)] + 목록
+    for 그림, 마스크, y0, x0 in 전체:
+        if 그림 is None:
+            판그림, 판마스크 = 바탕f, 바탕마스크
+        else:
+            # 블록 바깥은 바탕 그대로 — 블록 안의 무효 자리(조각 밖 · 워터마크)는 부르는 쪽이 이미 바탕으로 채웠다
+            판그림 = 바탕f.copy(); 판마스크 = np.zeros_like(합마스크)
+            for 옮김 in (-We, 0, We):
+                xa = x0 + 옮김 + 덧폭
+                xb = xa + 마스크.shape[1]
+                ca, cb = max(0, xa), min(We + 2 * 덧폭, xb)
+                if ca >= cb:
+                    continue
+                판그림[y0:y0 + 그림.shape[0], ca:cb] = 그림[:, ca - xa:cb - xa]
+                판마스크[y0:y0 + 마스크.shape[0], ca:cb] = np.maximum(판마스크[y0:y0 + 마스크.shape[0], ca:cb], 마스크[:, ca - xa:cb - xa])
+        L = 라플라스(판그림, 단계)
+        G = 가우스(판마스크, 단계)
+        if 분자 is None:
+            분자 = [l * g[..., None] for l, g in zip(L, G)]
+            분모 = [g.copy() for g in G]
+        else:
+            for i in range(단계 + 1):
+                분자[i] += L[i] * G[i][..., None]
+                분모[i] += G[i]
+        del L, G, 판그림
+    섞음 = [n / np.maximum(d, 1e-6)[..., None] for n, d in zip(분자, 분모)]
+    결과 = 섞음[-1]
+    for i in range(단계 - 1, -1, -1):
+        결과 = cv2.pyrUp(결과, dstsize=(섞음[i].shape[1], 섞음[i].shape[0])) + 섞음[i]
+    return np.clip(결과[:, 덧폭:덧폭 + We], 0, 255)
+
+
+def 단계_잇기(a):
+    작업 = Path(a.작업)
+    계획 = json.loads((작업 / '계획.json').read_text(encoding='utf-8'))
+    원본 = 그림읽기(계획['원본'])
+    We, He = 판크기
+    바탕 = 키운원본(계획['원본'])
+    점수판 = np.full((He, We), -1.0, np.float32)
+    고른 = np.full((He, We), -1, np.int16)
+    조각자료 = []
+    기록들 = {}
+    for i, 조각 in enumerate(계획['조각']):
+        # 받음 폴더에는 대화 주소(<id>.conv.txt)와 지울 자리(<id>.뺌.json)도 있다 — 그림만 집는다
+        받음 = sorted(p for p in glob.glob(str(작업 / '받음' / f"{조각['id']}.*")) if p.lower().endswith(('.png', '.jpg', '.jpeg', '.webp')))
+        if not 받음:
+            print(f"  {조각['id']}: 받은 그림 없음 — 원본으로 둔다")
+            continue
+        ai = 그림읽기(받음[0])
+        W, H = 조각['크기']
+        기록 = {'받은크기': list(ai.shape[1::-1])}
+        if ai.shape[1::-1] != (W, H):
+            ai = cv2.resize(ai, (W, H), interpolation=cv2.INTER_LANCZOS4)
+        # Gemini가 지시와 달리 더한 것(12-13 r4: 길 끝의 흰 차)은 <id>.뺌.json의 상자([x0, y0, x1, y1], 받은 그림 화소)를 둘레로 메운다
+        뺌파일 = 작업 / '받음' / f"{조각['id']}.뺌.json"
+        if 뺌파일.exists():
+            m = np.zeros((H, W), np.uint8)
+            for x0_, y0_, x1_, y1_ in json.loads(뺌파일.read_text(encoding='utf-8')):
+                m[max(0, y0_):y1_, max(0, x0_):x1_] = 255
+            ai = cv2.cvtColor(cv2.inpaint(cv2.cvtColor(ai, cv2.COLOR_RGB2BGR), m, 9, cv2.INPAINT_TELEA), cv2.COLOR_BGR2RGB)
+            기록['뺌'] = int((m > 0).sum())
+        기준 = 원근뽑기(원본, 조각)
+        가림 = 옛자리가림(조각, (W, H)) if 조각['지우기'] else np.zeros((H, W), bool)
+        # 원본 360 그림은 등 뒤(경도 ±180도)에서 끊겨 있다(12-13 나뭇가지 · 버팀목 · 화단 턱이 어긋남). 그 둘레 2.5도는 맞출 기준이
+        # 못 되니 짝짓기, 흐름, 색 맞추기에서 뺀다 — 이음을 이어 그려 받은 조각이 원본의 끊김에 다시 끌려가지 않게
+        경도_, _ = 원근경위(조각)
+        가림 = 가림 | (np.abs((경도_ + 180) % 360 - 180) > 177.5)
+        맞춤 = 맞추기(ai, 기준, 가림, 기록)
+        맞춤 = 색맞추기(맞춤, 기준, 가림, 기록)
+        기록들[조각['id']] = 기록
+        print(f"  {조각['id']}: {json.dumps(기록, ensure_ascii=False)[:200]}")
+        그림쓰기(작업 / '맞춤' / f"{조각['id']}.jpg", 맞춤, quality=92)
+        범위 = 발자국(조각, We, He)
+        y0, y1, x0, x1 = 범위
+        LON, LAT = 블록경위(y0, y1, x0, x1, We, He)
+        uu, vv, xn, yn, 앞 = 조각좌표(조각, LON, LAT)
+        점수 = np.where(앞, 1 - np.maximum(np.abs(xn), np.abs(yn)), -1).astype(np.float32)
+        # 워터마크(오른쪽 아래 구석)와 가장자리 띠는 쓰지 않는다
+        점수[(xn > 0.80) & (yn > 0.88)] = -1
+        점수[점수 < 0.015] = -1
+        # 몸은 옆 조각에 있고 그림자만 걸친 캐릭터처럼 Gemini가 못 지운 것은 <id>.안씀.json의 상자([x0, y0, x1, y1], 조각 화소)에서
+        # 이 조각을 쓰지 않는다 — 그 자리는 옆 조각이나 원본이 채운다(12-13 r6: 비토 그림자 끝이 반쯤 남았다)
+        안씀파일 = 작업 / '받음' / f"{조각['id']}.안씀.json"
+        if 안씀파일.exists():
+            안씀 = np.zeros(점수.shape, bool)
+            for bx0, by0, bx1, by1 in json.loads(안씀파일.read_text(encoding='utf-8')):
+                안씀 |= (uu >= bx0) & (uu <= bx1) & (vv >= by0) & (vv <= by1)
+            점수[안씀] = -1
+            기록['안씀'] = int(안씀.sum())
+        블록 = cv2.remap(맞춤.astype(np.float32), uu.astype(np.float32), vv.astype(np.float32), cv2.INTER_LANCZOS4,
+                       borderMode=cv2.BORDER_REFLECT)
+        # 조각 밖과 워터마크 자리는 바탕으로 채워 둔다(띠섞기의 거친 띠가 쓰레기 값을 끌어오지 않게)
+        무효 = (~앞) | (np.abs(xn) > 1) | (np.abs(yn) > 1) | ((xn > 0.80) & (yn > 0.88))
+        xs = np.arange(x0, x1) % We
+        블록[무효] = 바탕[y0:y1][:, xs][무효]
+        조각자료.append((i, 블록, 점수, y0, x0))
+        # 판 위의 점수 비교(감아서)
+        xs = (np.arange(x0, x1)) % We
+        지금 = 점수판[y0:y1][:, xs]
+        이김 = 점수 > 지금
+        지금[이김] = 점수[이김]
+        점수판[y0:y1, xs] = 지금
+        g = 고른[y0:y1][:, xs]
+        g[이김] = i
+        고른[y0:y1, xs] = g
+    원천들 = []
+    for i, 블록, 점수, y0, x0 in 조각자료:
+        y1, x1 = y0 + 블록.shape[0], x0 + 블록.shape[1]
+        xs = np.arange(x0, x1) % We
+        마스크 = (고른[y0:y1][:, xs] == i).astype(np.float32)
+        원천들.append((블록, 마스크, y0, x0))
+    print(f"  덮음: {float((고른 >= 0).mean()) * 100:.1f}% (나머지는 원본을 키운 그림)")
+    판 = 띠섞기(바탕.astype(np.float32), 원천들)
+    그림쓰기(작업 / '판' / '빈광장_8k.png', 판)
+    그림쓰기(작업 / '판' / '빈광장_미리보기.jpg', cv2.resize(판, (2048, 1024), interpolation=cv2.INTER_AREA), quality=90)
+    그림쓰기(작업 / '판' / '고른조각.png', ((고른.astype(np.int32) + 1) * 25).astype(np.uint8)[..., None].repeat(3, -1))
+    (작업 / '판' / '잇기기록.json').write_text(json.dumps(기록들, ensure_ascii=False, indent=1), encoding='utf-8')
+    print(json.dumps({'판': str(작업 / '판' / '빈광장_8k.png')}, ensure_ascii=False))
+
+
+# ── 3. 캐릭터 조각 ──
+def 캐릭터틀(p):
+    return {'id': p['id'], 'yaw': float(p['yaw']), 'pitch': 캐릭터조각틀['pitch'], '시야': 캐릭터조각틀['시야'], '크기': list(캐릭터조각틀['크기'])}
+
+
+def 단계_캐릭터조각(a):
+    작업 = Path(a.작업)
+    계획 = json.loads((작업 / '계획.json').read_text(encoding='utf-8'))
+    빈 = 그림읽기(작업 / '판' / '빈광장_8k.png')
+    옛 = 그림읽기(계획['원본'])
+    (작업 / '캐릭터').mkdir(parents=True, exist_ok=True)
+    for p in 캐릭터조각들:
+        틀 = 캐릭터틀(p)
+        그림쓰기(작업 / '캐릭터' / f"{p['id']}_빈.png", 원근뽑기(빈, 틀))
+        그림쓰기(작업 / '캐릭터' / f"{p['id']}_자리.png", 원근뽑기(옛, 틀))
+        n = len(p['참고'])
+        번호 = {c: k + 3 for k, c in enumerate(p['참고'])}
+        맡음 = ', '.join(c.upper() for c in p['맡음'])
+        글 = (
+            f"Image 1 is a real photograph of an empty, sunny stone plaza. Image 2 shows the same view with the park's character hosts roughly placed in it; "
+            f"use Image 2 only for where each character stands and how big it is (its lighting and shadows are wrong).\n\n"
+            f"Put the characters into Image 1 at exactly the places and sizes shown in Image 2, so they look physically present in this photograph. "
+            f"The main characters here are {맡음}; any character cut off at the frame edge stays cut off the same way.\n\n"
+            f"CHARACTERS — Images 3 to {n + 2} show the exact look of each character. Copy only the characters, never the backgrounds of those photos.\n"
+            + '\n'.join(f"- Image {번호[c]} {캐릭터글[c]}" for c in p['참고'])
+            + "\nKeep each shape, material, colour and eye design exactly as in its reference. Do not add mouths, noses, eyebrows or extra limbs.\n\n"
+            "LIGHT — the same warm late-morning sun that lights the plaza falls on the characters: it comes from the left side of the frame, "
+            "so their left sides are brighter and their right sides fall into soft shade, with the same colour and softness as the light on the paving and buildings. "
+            "Each character casts a real contact shadow on the stone that falls to the right, matching the direction and softness of the other shadows in Image 1. "
+            "SOLIO floats, so its shadow lies on the paving below it, a little apart from the sphere. Fabric shows real fibres and a little natural wear; nothing looks pasted on.\n\n"
+            "Keep Image 1's camera, framing, perspective, background, paving and sky exactly as they are. No people. No text, letters, numbers, logos or signs.\n\n"
+            "Output one 3:2 landscape image (1536x1024) with exactly Image 1's framing."
+        )
+        (작업 / '캐릭터' / f"{p['id']}.txt").write_text(글, encoding='utf-8')
+        참고 = [str(참고폴더 / f'{c}-studio-169.webp') for c in p['참고']]
+        (작업 / '캐릭터' / f"{p['id']}.참고.json").write_text(json.dumps(참고, ensure_ascii=False), encoding='utf-8')
+        print(json.dumps({'조각': p['id'], '지시문길이': len(글), '참고': [Path(x).name for x in 참고]}, ensure_ascii=False))
+
+
+# ── 4. 합치기 ──
+def 색변환맞추기(src, dst, 마스크):
+    """src를 dst에 맞추는 3×3 + 치우침 색 변환(마스크 자리에서 최소제곱)."""
+    s = src[마스크].reshape(-1, 3).astype(np.float64)
+    d = dst[마스크].reshape(-1, 3).astype(np.float64)
+    if len(s) > 200000:
+        idx = np.random.default_rng(0).choice(len(s), 200000, replace=False)
+        s, d = s[idx], d[idx]
+    A = np.hstack([s, np.ones((len(s), 1))])
+    M, *_ = np.linalg.lstsq(A, d, rcond=None)
+    return M
+
+
+def 색변환(a, M):
+    sh = a.shape
+    A = np.hstack([a.reshape(-1, 3).astype(np.float64), np.ones((sh[0] * sh[1], 1))])
+    return np.clip(A @ M, 0, 255).reshape(sh).astype(np.float32)
+
+
+def 구슬채우기(α):
+    """솔리오(새틴 검정 구)는 누끼가 테두리만 고리처럼 잡고 속을 반투명으로 둔다(12-13 시험) — 테두리에 타원을 맞춰 속을 채운다."""
+    b = cv2.morphologyEx((α > 0.08).astype(np.uint8), cv2.MORPH_CLOSE, np.ones((15, 15), np.uint8))
+    윤곽, _ = cv2.findContours(b, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_NONE)
+    if not 윤곽:
+        return α
+    큰 = max(윤곽, key=cv2.contourArea)
+    if len(큰) < 20 or cv2.contourArea(큰) < 400:
+        return α
+    m = np.zeros(α.shape, np.uint8)
+    cv2.ellipse(m, cv2.fitEllipse(큰), 1, -1)
+    m = cv2.GaussianBlur(m.astype(np.float32), (0, 0), 1.2)
+    return np.maximum(α, m)
+
+
+def 누끼(그림경로, 출력):
+    r = subprocess.run([sys.executable, '-I', '-X', 'utf8', str(뿌리 / 'tools' / 'AI누끼.py'), str(그림경로), '--출력', str(출력)],
+                       capture_output=True, text=True, encoding='utf-8', errors='replace')
+    if r.returncode != 0 or not Path(출력).exists():
+        raise SystemExit(f'AI 누끼 실패: {r.stdout[-400:]} {r.stderr[-400:]}')
+    return np.array(Image.open(출력).convert('RGBA'))[..., 3].astype(np.float32) / 255.0
+
+
+def 경도프로필(lon, lat, 알파, 칸=0.25, 범위=(-80.0, 85.0)):
+    """경도 칸마다 캐릭터 띠(위도 -45 ~ +5도) 안 화소 가운데 누끼가 덮은 몫 — 캐릭터 사이 빈틈을 찾는 데 쓴다."""
+    띠 = (lat >= -45) & (lat <= 5)
+    n = int(round((범위[1] - 범위[0]) / 칸))
+    k = np.clip(((lon[띠] - 범위[0]) / 칸).astype(int), 0, n - 1)
+    덮음 = np.bincount(k, weights=(알파[띠] > 0.5).astype(np.float64), minlength=n)
+    수 = np.bincount(k, minlength=n).astype(np.float64)
+    return 덮음, 수
+
+
+def 자르는선(조각자료, 칸=0.25, 범위=(-80.0, 85.0)):
+    """이웃한 두 캐릭터 사이를 가를 경도 — 두 캐릭터를 다 보는 조각들의 누끼를 합쳐, 두 상자 가운데 사이에서 덮인 몫이 가장 적은 경도.
+    같은 값이면 두 상자 사이 한가운데에 가까운 쪽. 캐릭터마다 맡는 경도 띠는 이 선들 사이다."""
+    덮음 = None; 수 = None
+    for d in 조각자료:
+        a, b = 경도프로필(d['lon'], d['lat'], d['알파'], 칸, 범위)
+        덮음 = a if 덮음 is None else 덮음 + a
+        수 = b if 수 is None else 수 + b
+    몫 = np.where(수 > 0, 덮음 / np.maximum(수, 1), 1.0)
+    가운데 = 범위[0] + (np.arange(len(몫)) + 0.5) * 칸
+    순서 = sorted(옛자리, key=lambda c: (옛자리[c][0] + 옛자리[c][1]) / 2)
+    선 = {}
+    for c1, c2 in zip(순서, 순서[1:]):
+        m1 = (옛자리[c1][0] + 옛자리[c1][1]) / 2; m2 = (옛자리[c2][0] + 옛자리[c2][1]) / 2
+        사이 = (옛자리[c1][1] + 옛자리[c2][0]) / 2
+        고를 = (가운데 > m1) & (가운데 < m2) & (수 > 0)
+        if not 고를.any():
+            선[(c1, c2)] = 사이; continue
+        값 = np.where(고를, 몫 + 0.002 * np.abs(가운데 - 사이), np.inf)
+        선[(c1, c2)] = round(float(가운데[int(np.argmin(값))]), 2)
+    띠 = {}
+    for i, c in enumerate(순서):
+        왼 = 선[(순서[i - 1], c)] if i > 0 else 옛자리[c][0] - 10
+        오른 = 선[(c, 순서[i + 1])] if i < len(순서) - 1 else 옛자리[c][1] + 14
+        띠[c] = (왼, 오른)
+    return 띠, {f'{a}|{b}': v for (a, b), v in 선.items()}
+
+
+def 단계_합치기(a):
+    작업 = Path(a.작업)
+    빈 = 그림읽기(작업 / '판' / '빈광장_8k.png').astype(np.float32)
+    We, He = 판크기
+    # ① 조각마다: GPT 그림을 빈 조각에 맞추고 색을 맞추고 누끼를 뜨고 그림자 비를 잰다
+    조각자료 = []
+    for p in 캐릭터조각들:
+        후보 = sorted(glob.glob(str(작업 / '캐릭터' / '판' / f"{p['id']}_*.png")))
+        고름 = 작업 / '캐릭터' / f"{p['id']}_고름.txt"
+        if 고름.exists():
+            후보 = [str(작업 / '캐릭터' / '판' / 고름.read_text(encoding='utf-8').strip())]
+        if not 후보:
+            raise SystemExit(f"{p['id']}: GPT 그림이 없다 — 캐릭터/판/{p['id']}_*.png")
+        틀 = 캐릭터틀(p)
+        W, H = 틀['크기']
+        gpt = 그림읽기(후보[-1])
+        if gpt.shape[1::-1] != (W, H):
+            gpt = cv2.resize(gpt, (W, H), interpolation=cv2.INTER_LANCZOS4)
+        빈조각 = 그림읽기(작업 / '캐릭터' / f"{p['id']}_빈.png")
+        lon, lat = 원근경위(틀)
+        캐릭터자리 = np.zeros((H, W), bool)
+        for l0, l1, b0, b1 in 옛자리.values():
+            캐릭터자리 |= (lon >= l0 - 6) & (lon <= l1 + 10) & (lat >= b0 - 7) & (lat <= b1 + 5)
+        기록 = {'그림': Path(후보[-1]).name}
+        gpt맞춤 = 맞추기(gpt, 빈조각, 캐릭터자리, 기록)
+        M = 색변환맞추기(gpt맞춤, 빈조각, ~캐릭터자리)
+        gpt색 = 색변환(gpt맞춤, M)
+        그림쓰기(작업 / '캐릭터' / f"{p['id']}_맞춤.png", gpt색)
+        # 누끼는 캐릭터마다 그 자리만 잘라서 뜬다 — 조각 전체를 주면 검은 구슬(솔리오)과 가장자리에 걸친 캐릭터를 놓친다(12-13 시험)
+        알파들 = {}
+        for c, (l0, l1, b0, b1) in 옛자리.items():
+            자리 = (lon >= l0 - 5) & (lon <= l1 + 5) & (lat >= b0 - 6) & (lat <= b1 + 6)
+            if 자리.sum() < 2000:
+                continue
+            ys, xs = np.where(자리)
+            덧x = int((xs.max() - xs.min()) * 0.08) + 8; 덧y = int((ys.max() - ys.min()) * 0.08) + 8
+            ya, yb = max(0, ys.min() - 덧y), min(H, ys.max() + 덧y + 1)
+            xa, xb = max(0, xs.min() - 덧x), min(W, xs.max() + 덧x + 1)
+            자른 = 작업 / '캐릭터' / '누끼' / f"{p['id']}_{c}.png"
+            그림쓰기(자른, gpt색[ya:yb, xa:xb])
+            αc = np.zeros((H, W), np.float32)
+            α자른 = 누끼(자른, 자른.with_name(f"{p['id']}_{c}_누끼.png"))
+            if c == 'solio':
+                α자른 = 구슬채우기(α자른)
+            αc[ya:yb, xa:xb] = α자른
+            알파들[c] = αc * 자리
+        알파 = np.zeros((H, W), np.float32)
+        for c in p['맡음']:
+            if c in 알파들:
+                알파 = np.maximum(알파, 알파들[c])
+        모든알파 = np.max(np.stack(list(알파들.values())), 0) if 알파들 else 알파
+        기록['누끼'] = {c: round(float((v > 0.5).mean()), 4) for c, v in 알파들.items()}
+        # 그림자: GPT와 빈 조각의 밝기 비(색까지). 줄눈 같은 작은 차이는 빼고 0.95 아래로 확실히 내려간 곳만 서서히 쓴다.
+        # 흐림은 바닥 화소만으로 하고(캐릭터 몸 색이 둘레 비를 끌어내리지 않게) 몸 밑은 둘레 바닥 비로 메운다 —
+        # 몸 둘레를 그림자에서 빼면 누끼 가장자리로 그늘 없는 바닥이 비쳐 흰 테두리가 남았다(12-13 노야 꼬리 · 유주 밑단)
+        σ = 8
+        바닥 = 1 - cv2.dilate((모든알파 > 0.15).astype(np.uint8), np.ones((5, 5), np.uint8)).astype(np.float32)
+
+        def 바닥흐림(x, s):
+            return cv2.GaussianBlur(x * 바닥[..., None], (0, 0), s) / np.maximum(cv2.GaussianBlur(바닥, (0, 0), s), 1e-4)[..., None]
+        g흐림 = 바닥흐림(gpt색, σ)
+        b흐림 = 바닥흐림(빈조각.astype(np.float32), σ)
+        덮개 = cv2.GaussianBlur(바닥, (0, 0), σ)
+        if (덮개 < 0.05).any():
+            t = np.clip(덮개 / 0.05, 0, 1)[..., None]
+            g흐림 = g흐림 * t + 바닥흐림(gpt색, σ * 5) * (1 - t)
+            b흐림 = b흐림 * t + 바닥흐림(빈조각.astype(np.float32), σ * 5) * (1 - t)
+        비 = (g흐림 + 3) / (b흐림 + 3)
+        비 = np.clip(비, 0.22, 1.0)
+        강도 = np.clip((0.95 - 비.mean(-1)) / 0.15, 0, 1)
+        비 = 1 - 강도[..., None] * (1 - 비)
+        # 장면의 그늘 결에 맞춘다 — GPT 그림자는 발밑이 볕 든 바닥의 40%까지 내려가 검은 타원을 오려 붙인 것처럼 보였다
+        # (12-13 카본 맹검 C096, 같은 판 대문 안 그늘은 85%). 어둡기를 그림자세기만큼 줄이고 그림자바닥 아래로는 내리지 않는다
+        비 = np.maximum(1 - a.그림자세기 * (1 - 비), a.그림자바닥)
+        조각자료.append({'p': p, '틀': 틀, 'lon': lon, 'lat': lat, '알파': 알파, '색': gpt색, '비': 비, '기록': 기록})
+        print(f"  {p['id']}: {json.dumps(기록, ensure_ascii=False)[:200]}")
+    # ② 캐릭터 사이 빈틈에서 경도 띠를 나눈다 — 조각마다 맡은 캐릭터의 띠만 얹는다(같은 캐릭터를 두 번 얹지 않고, 몇 도 옆에 그려져도 안 잘리게)
+    띠, 선 = 자르는선(조각자료)
+    # ③ 판 위에 모은다 — 캐릭터는 띠로 나뉘어 겹치지 않고, 그림자 비는 띠 경계 ±1도에서 섞는다
+    y0 = int((0.5 - 25 / 180) * He); y1 = int((0.5 + 70 / 180) * He)
+    x0 = int((-85 / 360 + 0.5) * We); x1 = int((90 / 360 + 0.5) * We)
+    LON, LAT = 블록경위(y0, y1, x0, x1, We, He)
+    블빈 = 빈[y0:y1, x0:x1]
+    α합 = np.zeros(LON.shape, np.float32); 색합 = np.zeros(블빈.shape, np.float32)
+    그늘합 = np.zeros(블빈.shape, np.float32); 무게합 = np.zeros(LON.shape, np.float32)
+    상자들 = {}
+    for d in 조각자료:
+        p, 틀 = d['p'], d['틀']
+        uu, vv, xn, yn, 앞 = 조각좌표(틀, LON, LAT)
+        안 = (앞 & (np.abs(xn) < 0.995) & (np.abs(yn) < 0.995)).astype(np.float32)
+        uu = uu.astype(np.float32); vv = vv.astype(np.float32)
+        e색 = cv2.remap(d['색'], uu, vv, cv2.INTER_LANCZOS4, borderMode=cv2.BORDER_REFLECT)
+        eα = cv2.remap(d['알파'], uu, vv, cv2.INTER_LINEAR, borderMode=cv2.BORDER_CONSTANT, borderValue=0) * 안
+        e비 = cv2.remap(d['비'].astype(np.float32), uu, vv, cv2.INTER_LINEAR, borderMode=cv2.BORDER_REPLICATE)
+        띠무게 = np.zeros(LON.shape, np.float32)
+        for c in p['맡음']:
+            왼, 오른 = 띠[c]
+            l0, l1, b0, b1 = 옛자리[c]
+            칸 = (LON >= 왼) & (LON < 오른) & (LAT >= b0 - 10) & (LAT <= b1 + 8)
+            αc = eα * 칸
+            α합 += αc
+            색합 += e색 * αc[..., None]
+            ys, xs = np.where(αc > 0.5)
+            if len(xs):
+                상자들[c] = [round(float(LON[ys, xs].min()), 1), round(float(LON[ys, xs].max()), 1),
+                          round(float(LAT[ys, xs].min()), 1), round(float(LAT[ys, xs].max()), 1)]
+            # 그림자 띠 — 경도는 띠 경계 밖 1도까지 줄어드는 무게, 위도는 발밑 둘레
+            경무게 = np.clip(1 - np.maximum(왼 - LON, LON - 오른) / 1.0, 0, 1)
+            위무게 = np.clip(1 - np.maximum((b0 - 10) - LAT, LAT - (b0 + 12)) / 2.0, 0, 1)
+            띠무게 = np.maximum(띠무게, 경무게 * 위무게)
+        w = 띠무게 * 안
+        그늘합 += e비 * w[..., None]
+        무게합 += w
+        print(f"  {p['id']}: 맡은 캐릭터 {p['맡음']} 띠 " + ' · '.join(f'{c} {띠[c][0]:.1f}~{띠[c][1]:.1f}' for c in p['맡음']))
+    그늘 = np.where(무게합[..., None] > 1e-3, 그늘합 / np.maximum(무게합, 1e-3)[..., None], 1.0)
+    # 무게가 옅은 가장자리는 그만큼만 어둡게(합이 1보다 작으면 1 쪽으로)
+    그늘 = 1 - np.clip(무게합, 0, 1)[..., None] * (1 - 그늘)
+    블 = 블빈 * 그늘
+    α합 = np.clip(α합, 0, 1)
+    블 = 블 * (1 - α합[..., None]) + 색합
+    판 = 빈.copy()
+    판[y0:y1, x0:x1] = np.clip(블, 0, 255)
+    결 = a.결
+    (작업 / '최종').mkdir(parents=True, exist_ok=True)
+    그림쓰기(작업 / '최종' / f'{결}_8k.png', 판)
+    그림쓰기(작업 / '최종' / f'{결}_2k.png', cv2.resize(판, (2048, 1024), interpolation=cv2.INTER_AREA))
+    (작업 / '최종' / '캐릭터상자.json').write_text(json.dumps({'상자': 상자들, '자르는선': 선, '띠': {c: list(v) for c, v in 띠.items()}},
+                                                         ensure_ascii=False, indent=1), encoding='utf-8')
+    print(json.dumps({'최종': str(작업 / '최종' / f'{결}_8k.png'), '캐릭터상자': 상자들, '자르는선': 선}, ensure_ascii=False))
+
+
+def 단계_상자(a):
+    import re
+    d = json.loads((Path(a.작업) / '최종' / '캐릭터상자.json').read_text(encoding='utf-8'))
+    상자, 선 = d['상자'], d.get('자르는선', {})
+    순서 = ['mongle', 'solio', 'noya', 'yuzu', 'bito']
+    쪽 = []
+    for k, c in enumerate(순서):
+        l0, l1, b0, b1 = 상자[c]
+        v = [l0 - a.덧, l1 + a.덧, b0 - a.덧, b1 + a.덧]
+        if k > 0 and f'{순서[k - 1]}|{c}' in 선:
+            v[0] = max(v[0], 선[f'{순서[k - 1]}|{c}'])
+        if k < len(순서) - 1 and f'{c}|{순서[k + 1]}' in 선:
+            v[1] = min(v[1], 선[f'{c}|{순서[k + 1]}'])
+        v = [round(x * 2) / 2 for x in v]
+        쪽.append(f"{c}: [{', '.join(str(int(x)) if x == int(x) else str(x) for x in v)}]")
+    새 = 'chars: { ' + ', '.join(쪽) + ' }'
+    # 세로 첫 틀(park.mjs portraitFrame): 넓히기 전 상자로 몽글과 솔리오, 유주와 비토 사이 빈틈의 가운데 경도를 잰다
+    def 반(x):
+        return round(x * 10) / 10
+    틀 = [반((상자['mongle'][1] + 상자['solio'][0]) / 2), 반((상자['yuzu'][1] + 상자['bito'][0]) / 2)]
+    틀글 = f"portrait: [{틀[0]}, {틀[1]}]"
+    looks = Path(__file__).resolve().parents[1] / 'src' / 'looks.mjs'
+    s = looks.read_text(encoding='utf-8')
+    a0 = s.index(f"id: '{a.결}'")
+    m = re.compile(r"chars: \{[^}]*\}").search(s, a0)
+    if not m:
+        raise SystemExit(f"looks.mjs에서 {a.결} 결의 chars를 못 찾았다")
+    s = s[:m.start()] + 새 + s[m.end():]
+    m2 = re.compile(r"portrait: \[[^\]]*\]").search(s, a0)
+    끝 = s.find('\n  }', a0)
+    if m2 and m2.start() < 끝:
+        s = s[:m2.start()] + 틀글 + s[m2.end():]
+    else:
+        줄끝 = s.index('\n', s.index(새, a0))
+        s = s[:줄끝] + '\n    ' + 틀글 + ',' + s[줄끝:]
+    looks.write_text(s, encoding='utf-8')
+    print(f'{a.결} 결 상자: {새}')
+    print(f'{a.결} 결 세로 첫 틀: {틀글}')
+
+
+def 단계_얼굴(a):
+    # 화면 밖 친구를 짚는 판에 붙일 얼굴 그림. 이름만 적은 판은 처음 온 사람이 친구 이름인지 구역 이름인지 몰랐다(12-13 카본 맹검)
+    import re
+    looks = Path(__file__).resolve().parents[1] / 'src' / 'looks.mjs'
+    s = looks.read_text(encoding='utf-8')
+    a0 = s.index(f"id: '{a.결}'")
+    m = re.compile(r"chars: \{([^}]*)\}").search(s, a0)
+    if not m:
+        raise SystemExit(f"looks.mjs에서 {a.결} 결의 chars를 못 찾았다")
+    상자 = {k: [float(x) for x in v.split(',')] for k, v in re.findall(r"(\w+): \[([^\]]*)\]", m.group(1))}
+    im = Image.open(a.그림).convert('RGB')
+    We, He = im.size
+    o = Path(__file__).resolve().parents[1] / 'assets' / 'looks' / a.결 / 'friends'
+    o.mkdir(parents=True, exist_ok=True)
+    for c, (l0, l1, b0, b1) in 상자.items():
+        # 넓힌 만큼 되돌려 잰 모양에 맞추고, 머리 꼭대기에서 0.8도 위부터 정사각(눈높이 아래는 가로가 1/cos만큼 늘어 있어 그만큼 넓게 뜬다)
+        l0, l1, b0, b1 = l0 + 1.5, l1 - 1.5, b0 + 1.5, b1 - 1.5
+        위 = b1 + 0.8
+        한변 = min((l1 - l0) * math.cos(math.radians((b0 + b1) / 2)), 위 - b0)
+        가운데 = (l0 + l1) / 2
+        반폭 = 한변 / 2 / math.cos(math.radians(위 - 한변 / 2))
+        x0 = (가운데 - 반폭) / 360 + 0.5; x1 = (가운데 + 반폭) / 360 + 0.5
+        y0 = 0.5 - 위 / 180; y1 = 0.5 - (위 - 한변) / 180
+        t = im.crop((round(x0 * We), round(y0 * He), round(x1 * We), round(y1 * He))).resize((a.크기, a.크기), Image.LANCZOS)
+        t.save(o / f'{c}.webp', 'WEBP', quality=82, method=6)
+        print(f'얼굴: {o / (c + ".webp")} (경도 {가운데 - 반폭:.1f}~{가운데 + 반폭:.1f}, 위도 {위 - 한변:.1f}~{위:.1f})')
+
+
+def 단계_설명그림(a):
+    eq = 그림읽기(Path(a.그림))
+    He, We = eq.shape[:2]
+    W, H, 폭 = 2400, 1200, 160.0
+    f = W / math.radians(폭)
+    # 세로는 메르카토르로 편다 — 원통 원근(tan)은 눈높이 아래를 세로로 늘려 솔리오 구슬이 달걀처럼 보였다(12-13).
+    # 메르카토르는 좁은 곳의 모양을 지켜 둥근 것은 둥글게, 선 것은 곧게 남는다
+    메 = lambda 도: math.log(math.tan(math.pi / 4 + math.radians(도) / 2))
+    # 위끝은 대문 들보 바로 아래(24.3도)다. 28도에서 자르니 들보와 서까래가 반쯤 잘려 흰 바탕에 맞닿았다(12-13 카본 맹검 C014).
+    # 지붕(34~37.5도)까지 담으면 그림이 길어져 첫 화면에서 친구들 발이 잘린다
+    위끝 = a.위
+    위y = 메(위끝)
+    아래 = math.degrees(2 * math.atan(math.exp(위y - H / f)) - math.pi / 2)
+    xs = (np.arange(W) + 0.5) / W * 폭 - 폭 / 2
+    ys = (np.arange(H) + 0.5)
+    lat = np.degrees(2 * np.arctan(np.exp(위y - ys / f)) - math.pi / 2)
+    lon, lat = np.meshgrid(xs, lat)
+    P = 8
+    덧 = np.concatenate([eq[:, -P:], eq, eq[:, :P]], axis=1)
+    mx = ((lon / 360 + 0.5) * We - 0.5 + P).astype(np.float32)
+    my = ((0.5 - lat / 180) * He - 0.5).astype(np.float32)
+    out = cv2.remap(덧, mx, my, cv2.INTER_AREA if We > 6000 else cv2.INTER_LANCZOS4, borderMode=cv2.BORDER_REPLICATE)
+    o = Path(a.출력); o.mkdir(parents=True, exist_ok=True)
+    im = Image.fromarray(np.clip(out, 0, 255).astype(np.uint8))
+    im.save(o / 'park-A.webp', 'WEBP', quality=84, method=6)
+    im.resize((1200, 600), Image.LANCZOS).save(o / 'park-A-1200.webp', 'WEBP', quality=86, method=6)
+    print(f'설명그림: {o / "park-A.webp"} (위 {위끝:.1f}도 ~ 아래 {아래:.1f}도, 가로 {폭:.0f}도)')
+
+
+def main():
+    sys.stdout.reconfigure(encoding='utf-8')
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    sub = ap.add_subparsers(dest='단계', required=True)
+    s = sub.add_parser('조각'); s.add_argument('원본'); s.add_argument('작업'); s.set_defaults(fn=단계_조각)
+    s = sub.add_parser('잇기'); s.add_argument('작업'); s.set_defaults(fn=단계_잇기)
+    s = sub.add_parser('캐릭터조각'); s.add_argument('작업'); s.set_defaults(fn=단계_캐릭터조각)
+    s = sub.add_parser('합치기'); s.add_argument('작업'); s.add_argument('--결', default='A')
+    s.add_argument('--그림자세기', type=float, default=0.72); s.add_argument('--그림자바닥', type=float, default=0.5)
+    s.set_defaults(fn=단계_합치기)
+    s = sub.add_parser('상자'); s.add_argument('작업'); s.add_argument('--결', default='A'); s.add_argument('--덧', type=float, default=1.5)
+    s.set_defaults(fn=단계_상자)
+    s = sub.add_parser('설명그림'); s.add_argument('그림'); s.add_argument("--위", type=float, default=24.3)
+    s.add_argument('--출력', default=str(Path(__file__).resolve().parents[1] / 'assets' / 'brief')); s.set_defaults(fn=단계_설명그림)
+    s = sub.add_parser('얼굴'); s.add_argument('그림'); s.add_argument('--결', default='A'); s.add_argument('--크기', type=int, default=96)
+    s.set_defaults(fn=단계_얼굴)
+    a = ap.parse_args()
+    a.fn(a)
+
+
+if __name__ == '__main__':
+    sys.exit(main())

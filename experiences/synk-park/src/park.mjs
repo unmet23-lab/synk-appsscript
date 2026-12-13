@@ -212,35 +212,113 @@ async function showLook(id) {
   applyDepth(c.inv);
   mesh.visible = true;
   current = { look, inv: c.inv };
-  if (prev) { const pc = cache.get(prev.look.id); if (pc && pc.tex) { pc.tex.dispose(); pc.tex = null; } }
+  if (prev) { const pc = cache.get(prev.look.id); if (pc && pc.tex) { pc.tex.dispose(); pc.tex = null; pc.hi = false; } }
   store.set('synk-park-look', look.id);
-  const url = new URL(location.href); url.searchParams.set('look', look.id); history.replaceState(null, '', url);
+  // 결이 하나뿐이면(12-13부터 볕 드는 공원 하나) 주소에 결 표시를 붙이지 않고, 옛 주소의 ?look=도 걷어 낸다
+  const url = new URL(location.href);
+  if (LOOKS.length > 1) url.searchParams.set('look', look.id); else url.searchParams.delete('look');
+  if (url.href !== location.href) history.replaceState(null, '', url);
   placeVrLabels();
+  buildShops();
   hideBubble();
   if (cardLand) fillCard(cardLand);
   renderer.render(scene, camera);
   await holdLook(false);
+  upgradeLook(look);
 }
-let toastTimer = 0;
-function toast(text) {
-  const el = $('#toast');
-  el.textContent = text; el.hidden = false;
+// 큰 그림(8192×4096, 그래픽 메모리 약 180MB)은 데스크톱과 VR 기기에서만, 4K를 먼저 보인 뒤 뒤에서 받아 조용히 바꾼다.
+// 폰과 태블릿은 4K 그대로다 — 터치만 있는 기기(마우스나 터치패드 같은 정밀 포인터가 없다), 데스크톱 맥으로 자기를 알리는 iPadOS,
+// 「데스크톱 사이트」로 연 폰과 안드로이드 태블릿도 거른다. 이 탭에서 그래픽 메모리가 모자라 장면이 꺼진 적이 있으면 4K에 머문다
+function bigTextureOK() {
+  const ua = navigator.userAgent || '';
+  const vr = /OculusBrowser|Quest|Pico|Wolvic/i.test(ua);
+  const mm = (q) => typeof matchMedia === 'function' && matchMedia(q).matches;
+  const touchOnly = mm('(any-pointer: coarse)') && !mm('(any-pointer: fine)');
+  const ipad = /Macintosh/i.test(ua) && (navigator.maxTouchPoints || 0) > 1;
+  const handheld = touchOnly || ipad || /iPhone|iPad|iPod|Android/i.test(ua);
+  let lost = false;
+  try { lost = sessionStorage.getItem('synk-park-lost') === '1'; } catch { /* 저장소가 막혀도 판단은 한다 */ }
+  return (vr || !handheld) && !lost && (navigator.deviceMemory || 8) >= 4 && renderer.capabilities.maxTextureSize >= 8192;
+}
+const xrEnded = () => new Promise((r) => { const f = () => { renderer.xr.removeEventListener('sessionend', f); r(); }; renderer.xr.addEventListener('sessionend', f); });
+async function upgradeLook(look) {
+  const c = cache.get(look.id);
+  if (!look.hi || !c || c.hi || !bigTextureOK()) return;
+  c.hi = true;
+  try {
+    const tex = await texLoader.loadAsync(look.dir + look.hi);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
+    // VR 안에서는 바꾸지 않는다(그래픽 메모리에 올리는 동안 한 박자 멈추면 멀미가 난다). 세션이 끝난 뒤에 바꾼다
+    while (renderer.xr.isPresenting) await xrEnded();
+    if (!current || current.look.id !== look.id) { tex.dispose(); c.hi = false; return; }
+    // 4K를 지우기 전에 큰 그림을 먼저 그래픽 메모리에 올려 보고, 못 올리면(메모리 모자람) 4K에 머문다
+    const gl = renderer.getContext();
+    for (let i = 0; i < 8 && gl.getError() !== gl.NO_ERROR; i += 1) { /* 앞서 쌓인 오류를 비운다 */ }
+    renderer.initTexture(tex);
+    const err = gl.getError();
+    if (err !== gl.NO_ERROR || gl.isContextLost()) { tex.dispose(); console.warn('큰 그림을 그래픽 메모리에 올리지 못해 4K로 둡니다', err); return; }
+    const old = c.tex;
+    c.tex = tex; mat.map = tex; mat.needsUpdate = true;
+    if (old && old !== tex) old.dispose();
+    document.documentElement.dataset.tex = 'hi';
+  } catch (e) { c.hi = false; console.warn('큰 그림을 받지 못해 4K로 둡니다', e); }
+}
+// 그래픽 메모리가 모자라 장면이 꺼지면(context lost) 이 탭에서는 큰 그림을 다시 받지 않고, 되살아나면 4K로 다시 연다
+canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); try { sessionStorage.setItem('synk-park-lost', '1'); } catch { /* 막혀도 다시 연다 */ } });
+canvas.addEventListener('webglcontextrestored', () => location.reload());
+// 짧은 알림. 시점을 옮긴 뒤에는 「되돌리기」를 붙인다(포인터가 알림 위에 있는 동안은 닫지 않는다)
+let toastTimer = 0, toastLife = 0;
+const toastEl = $('#toast'), toastText = $('#toast-text'), toastUndo = $('#toast-undo');
+// 되돌리기는 알림이 떠 있는 동안만 쓸 수 있다(알림이 사라진 뒤 Ctrl Z가 몇 분 전 자리로 데려가지 않게)
+function hideToast() { clearTimeout(toastTimer); toastEl.hidden = true; undoSnap = null; }
+// 폰에서 안내판이 아래에서 올라와 있으면 알림은 머리줄 바로 아래에 띄운다. 안내판 위에 두니 일터 칸이나,
+// 안내판과 머리줄 사이 칸 가운데 세운 친구와 가게를 6초 동안 가렸다(12-13 Fable)
+function placeToast() {
+  const open = !card.hidden && narrowNow();
+  toastEl.style.top = open ? `${Math.round($('.top').getBoundingClientRect().bottom + 8)}px` : '';
+  toastEl.style.bottom = open ? 'auto' : '';
+}
+function toast(text, { undo = false } = {}) {
+  if (!undo) undoSnap = null;
+  toastText.textContent = text;
+  toastUndo.hidden = !undo;
+  toastEl.hidden = false;
+  placeToast();
+  toastLife = undo ? 6000 : 4200;
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => { el.hidden = true; }, 4200);
+  toastTimer = setTimeout(hideToast, toastLife);
 }
+toastEl.addEventListener('pointerenter', () => clearTimeout(toastTimer));
+toastEl.addEventListener('pointerleave', () => { if (!toastEl.hidden) { clearTimeout(toastTimer); toastTimer = setTimeout(hideToast, 1800); } });
+// 받침 있는 낱말 뒤에는 「으로」, 받침이 없거나 ㄹ 받침이면 「로」
+const ro = (w) => { const c = w.charCodeAt(w.length - 1) - 0xac00; if (c < 0 || c > 11171) return '로'; const j = c % 28; return j === 0 || j === 8 ? '로' : '으로'; };
 
 // ───────── 둘러보기(끌기, 고개 시차, 화살표 키). 손을 떼면 그 자리에 선다(관성으로 더 돌면 멀미가 난다)
 const narrowNow = () => innerWidth <= 760;
-// 넓은 화면은 조금 내려다봐서 캐릭터 발끝이 아래 줄 단추보다 위에 오게 한다
-const view = { lon: 0, lat: narrowNow() ? -4 : -12 };
+// 폰처럼 세로로 긴 화면(가로:세로 0.72 아래)은 가운데 세 친구만 크게 담는다. 그보다 덜 긴 세로 화면(태블릿)은 다섯 친구를 다 담는다
+const tallNow = () => innerWidth / innerHeight < 0.72;
+// 세로 첫 틀: looks.mjs의 portrait는 몽글과 솔리오, 유주와 비토 사이 빈틈의 가운데 경도다. 화면 양끝이 이 두 빈틈에 오게 한다
+const portraitFrame = () => (current ? current.look : LOOKS[0]).portrait || [-35, 35];
+// 넓은 화면은 조금 내려다봐서 캐릭터 발끝이 아래 줄 단추보다 위에 오게 한다. 세로로 긴 화면은 처음에 수평으로 본다 —
+// 고개를 숙이면 화면 양옆 아래쪽이 안으로 당겨져(경도 -36도 · 위도 -30도 점이 4도 숙이면 34.75도에 온다) 빈틈 밖의 몽글이 비친다
+function startView() {
+  if (tallNow()) { const [a, b] = portraitFrame(); return { lon: (a + b) / 2, lat: 0 }; }
+  return { lon: 0, lat: narrowNow() ? -4 : -12 };
+}
+const view = startView();
 const pointer = { x: innerWidth / 2, y: innerHeight / 2, inside: false };
 const sway = new THREE.Vector2();
 let drag = null;
 function fitFov() {
   const aspect = innerWidth / innerHeight;
   // 넓은 화면은 가로 120도(가운데 크기는 보통 원근 98도와 같고 다섯 친구가 양끝까지 들어온다). 아주 긴 창이나 정사각에 가까운 창은
-  // 가운데 세로 시야를 60~90도 안에 둔다. 세로 화면은 세로 100도로 세 친구가 잘리지 않고 들어오게 한다
-  const ymax = aspect >= 1 ? clamp((2 * Math.tan(30 * D2R)) / aspect, Math.tan(30 * D2R), 1) : Math.tan(50 * D2R);
+  // 가운데 세로 시야를 60~90도 안에 둔다. 덜 긴 세로 화면도 가로 120도를 바라되 세로 114도를 넘기지 않는다.
+  // 폰처럼 긴 세로 화면은 가로 시야를 세로 첫 틀(portrait)의 폭에 맞춘다(12-13 8K 판, 세로 100도 고정일 때 솔리오와 유주 끝이 잘렸다)
+  let ymax;
+  if (aspect >= 1) ymax = clamp((2 * Math.tan(30 * D2R)) / aspect, Math.tan(30 * D2R), 1);
+  else if (!tallNow()) ymax = Math.min((2 * Math.tan(30 * D2R)) / aspect, Math.tan(57 * D2R));
+  else { const [a, b] = portraitFrame(); ymax = Math.min((2 * Math.tan(((b - a) / 4) * D2R)) / aspect, Math.tan(57 * D2R)); }
   const xmax = ymax * aspect;
   proj.scale.value.set(xmax, ymax);
   proj.hfov = (4 * Math.atan(xmax / 2)) / D2R;
@@ -249,18 +327,35 @@ function fitFov() {
   camera.updateProjectionMatrix();
 }
 fitFov();
+// 폰과 태블릿은 길게 누르면(0.55초) 오른쪽 클릭 메뉴가 열린다
+let pressTimer = 0;
+function cancelPress() { clearTimeout(pressTimer); pressTimer = 0; }
 canvas.addEventListener('pointerdown', (e) => {
   if (renderer.xr.isPresenting || (e.pointerType === 'mouse' && e.button !== 0)) return;
-  canvas.setPointerCapture(e.pointerId);
-  drag = { id: e.pointerId, x: e.clientX, y: e.clientY, moved: 0, t0: performance.now() };
+  // 이미 떨어진 손가락이면 붙잡기가 실패한다. 그래도 끌기와 길게 누르기는 이어 간다
+  try { canvas.setPointerCapture(e.pointerId); } catch { /* 붙잡지 못해도 괜찮다 */ }
+  drag = { id: e.pointerId, x: e.clientX, y: e.clientY, moved: 0, t0: performance.now(), dead: false };
   canvas.classList.add('is-dragging');
+  if (e.pointerType !== 'mouse') {
+    cancelPress();
+    const x = e.clientX, y = e.clientY;
+    pressTimer = setTimeout(() => {
+      pressTimer = 0;
+      if (!drag || drag.moved > 10 || performance.now() - menuOpenedAt < 800) return;
+      // 메뉴를 연 뒤에는 손가락을 움직여도 장면이 돌지 않고, 떼어도 누르기로 치지 않는다
+      drag.dead = true;
+      openMenu(x, y, hitScreen(x, y), null, { touch: true });
+    }, 550);
+  }
 });
 canvas.addEventListener('pointermove', (e) => {
   pointer.x = e.clientX; pointer.y = e.clientY; pointer.inside = true;
   if (drag && e.pointerId === drag.id) {
+    if (drag.dead) return;
     // 가운데에서 손가락 밑의 장면이 손가락을 그대로 따라오는 비율(Pannini 가운데는 1px당 2·ymax/높이 라디안)
     const k = (2 * proj.scale.value.y) / D2R / innerHeight, dx = e.clientX - drag.x, dy = e.clientY - drag.y;
     drag.x = e.clientX; drag.y = e.clientY; drag.moved += Math.abs(dx) + Math.abs(dy);
+    if (drag.moved > 10) cancelPress();
     view.lon = wrap180(view.lon - dx * k);
     view.lat = clamp(view.lat + dy * k, -78, 78);
     if (drag.moved > 12) hint(false);
@@ -271,7 +366,8 @@ canvas.addEventListener('pointermove', (e) => {
 });
 function endDrag(e, cancelled) {
   if (!drag || e.pointerId !== drag.id) return;
-  const click = !cancelled && drag.moved < 8 && performance.now() - drag.t0 < 650;
+  cancelPress();
+  const click = !cancelled && !drag.dead && drag.moved < 8 && performance.now() - drag.t0 < 650;
   drag = null;
   canvas.classList.remove('is-dragging');
   if (click) clickScreen(e.clientX, e.clientY);
@@ -279,15 +375,38 @@ function endDrag(e, cancelled) {
 canvas.addEventListener('pointerup', (e) => endDrag(e, false));
 canvas.addEventListener('pointercancel', (e) => endDrag(e, true));
 canvas.addEventListener('pointerleave', () => { pointer.inside = false; });
+canvas.addEventListener('contextmenu', (e) => {
+  e.preventDefault();
+  // 안드로이드는 길게 누르면 contextmenu도 따로 보낸다. 이미 연 메뉴를 두 번 열지 않는다
+  if (renderer.xr.isPresenting || performance.now() - menuOpenedAt < 800) return;
+  cancelPress();
+  if (drag) drag.dead = true;
+  openMenu(e.clientX, e.clientY, hitScreen(e.clientX, e.clientY), null, { touch: coarse || e.pointerType === 'touch' });
+});
 addEventListener('keydown', (e) => {
   if (renderer.xr.isPresenting) return;
+  // 한글을 입력하는 동안에는 어떤 단축키도 먹지 않는다(입력기가 쥔 키를 가로채지 않는다)
+  if (e.isComposing || e.keyCode === 229) return;
+  const mod = e.ctrlKey || e.metaKey;
+  if (mod && !e.altKey && !e.shiftKey && e.code === 'KeyK') { e.preventDefault(); if (paletteEl.hidden) openPalette(); else closePalette(); return; }
+  // 바로 가기 창과 메뉴가 열려 있으면 키는 그 창이 맡는다. 창 안 빈 곳을 눌러 초점이 입력칸을 떠났어도 Esc와 위아래, 글자는 창으로 간다
+  if (!paletteEl.hidden) { if (e.target !== paletteQ) { paletteQ.focus({ preventScroll: true }); paletteKeys(e); } return; }
+  if (!menuEl.hidden) { if (e.key === 'Escape') { e.preventDefault(); closeMenu(); } return; }
   if (e.key === 'Escape') { if (!card.hidden) { e.preventDefault(); closeCard(); } return; }
+  const typing = e.target.closest?.('input,textarea,select,[contenteditable="true"]');
+  if (mod && !e.altKey && !e.shiftKey && e.code === 'KeyZ' && !typing) { if (undoSnap) { e.preventDefault(); undoView(); } return; }
+  if (e.defaultPrevented || e.altKey || mod || typing) return;
+  // 숫자 1~4는 네 구역, 0은 처음 자리. 구역을 열면 초점이 안내판으로 가므로 안내판 안에서도 먹어야 이어 누를 수 있다(12-13 Fable P1)
+  if (/^[0-4]$/.test(e.key)) { e.preventDefault(); if (e.key === '0') goHome(); else goLand(LANDS[Number(e.key) - 1].id); return; }
   // 분위기 줄과 안내판 안에서는 방향키를 그쪽에 맡긴다(결을 고르며 시점까지 돌거나, 안내판이 안 밀리는 일을 막는다)
-  if (e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey || e.target.closest?.('input,textarea,select,.looks,.card')) return;
+  if (e.target.closest?.('.looks,.card')) return;
   const step = { ArrowLeft: [-15, 0], ArrowRight: [15, 0], ArrowUp: [0, 8], ArrowDown: [0, -8] }[e.key];
   if (step) { e.preventDefault(); view.lon = wrap180(view.lon + step[0]); view.lat = clamp(view.lat + step[1], -78, 78); hint(false); }
 });
-addEventListener('resize', () => { renderer.setSize(innerWidth, innerHeight, false); fitFov(); });
+addEventListener('resize', () => { renderer.setSize(innerWidth, innerHeight, false); fitFov(); closeMenu(false); labelW.clear(); placeToast(); });
+// 글꼴이 늦게 오면 대체 글꼴로 잰 이름표 폭을 버리고 다시 잰다
+document.fonts?.ready?.then(() => labelW.clear());
+document.fonts?.addEventListener?.('loadingdone', () => labelW.clear());
 
 function desktopTick() {
   // 마우스 자리를 따라 머리가 몇 cm 움직인 만큼만 시차를 준다(끄는 중이나 터치에서는 멈춘다)
@@ -376,12 +495,35 @@ for (const land of LANDS) {
   const b = document.createElement('button');
   b.type = 'button'; b.className = 'tag'; b.dataset.land = land.id;
   b.setAttribute('aria-label', `${land.name}: ${land.line}`);
-  b.innerHTML = `<span class="tag-box"><b></b><small></small></span><i class="tag-line"></i>`;
+  // 번호는 안내판 머리와 바로 가기 창에만 둔다. 장면 속 이름표에 붙이니 번호표처럼 읽혀 잡음이 됐다(12-13 카본 맹검)
+  b.innerHTML = `<span class="tag-box"><span><b></b><small></small></span></span><i class="tag-line"></i>`;
   b.querySelector('b').textContent = land.name;
   b.querySelector('small').textContent = land.line;
-  b.addEventListener('click', () => { hint(false); openLand(land.id, { turn: false, from: b }); });
+  b.addEventListener('click', () => { if (heldJust()) return; hint(false); openLand(land.id, { turn: false, from: b }); });
+  menuOn(b, { kind: 'land', id: land.id });
   tagsEl.append(b);
   tagEls.set(land.id, b);
+}
+// 일터 거리에 그려진 가게 앞에 매다는 간판(looks.mjs의 shops). 누르면 일터 안내판에서 그 일터를 짚어 준다
+const shopEls = new Map();
+let shopHover = null;
+function buildShops() {
+  for (const s of shopEls.values()) s.el.remove();
+  shopEls.clear();
+  const shops = (current && current.look.shops) || {};
+  for (const [wid, at] of Object.entries(shops)) {
+    const w = WORKPLACES.find((x) => x.id === wid);
+    if (!w) continue;
+    const b = document.createElement('button');
+    b.type = 'button'; b.className = 'shop'; b.dataset.work = wid; b.hidden = true;
+    b.setAttribute('aria-label', `${w.name}: 일터 거리 안내판에서 보기`);
+    b.innerHTML = '<i class="shop-line"></i><span class="shop-box"></span>';
+    b.querySelector('.shop-box').textContent = w.name;
+    b.addEventListener('click', () => { if (heldJust()) return; hint(false); openLand('work', { turn: false, from: b, here: wid }); });
+    menuOn(b, { kind: 'shop', id: wid });
+    tagsEl.append(b);
+    shopEls.set(wid, { el: b, at });
+  }
 }
 {
   const bub = document.createElement('div');
@@ -405,20 +547,37 @@ function project(p) {
   const sx = (S * Math.sin(phi)) / proj.scale.value.x, sy = (S * q.y) / h / proj.scale.value.y;
   return { ok: Math.abs(sx) < 1.15 && Math.abs(sy) < 1.15, x: (sx * 0.5 + 0.5) * innerWidth, y: (-sy * 0.5 + 0.5) * innerHeight };
 }
+// 이름표와 간판은 화면 안에 다 들어올 때만 보인다(12-13 폰 일터 거리에서 양끝 간판이 「트」, 「인」 한 글자씩 잘려 고장처럼 보였다).
+// 폭은 처음 보일 때 한 번 재 두고, 창 크기가 바뀌면 다시 잰다
+const labelW = new Map();
+function placeLabel(el, s) {
+  if (!s.ok) { el.hidden = true; return false; }
+  let w = labelW.get(el);
+  if (!w) { el.hidden = false; w = el.offsetWidth; if (w) labelW.set(el, w); }
+  const fits = s.x - w / 2 >= 4 && s.x + w / 2 <= innerWidth - 4;
+  el.hidden = !fits;
+  return fits;
+}
 function updateOverlay() {
   if (!current) return;
   for (const land of LANDS) {
     const el = tagEls.get(land.id), [lon, lat] = current.look.lands[land.id];
     const s = project(anchorWorld(lon, lat));
-    if (!s.ok) { el.hidden = true; continue; }
-    el.hidden = false;
+    if (!placeLabel(el, s)) continue;
     el.style.transform = `translate3d(${s.x.toFixed(1)}px,${s.y.toFixed(1)}px,0) translate(-50%,-100%)`;
+  }
+  for (const [wid, { el, at }] of shopEls) {
+    const s = project(anchorWorld(at[0], at[1]));
+    if (!placeLabel(el, s)) continue;
+    // 간판은 차양 아랫변(앵커)에서 아래로 매달린다
+    el.style.transform = `translate3d(${s.x.toFixed(1)}px,${s.y.toFixed(1)}px,0) translate(-50%,0)`;
+    el.classList.toggle('is-on', wid === shopHover || (cardLand === 'work' && wid === cardHere));
   }
   const bel = $('#bubble');
   if (bubble) {
-    // 누르기 상자는 머리 위로 1.5도쯤 넉넉하게 잡혀 있다. 말풍선의 선 끝은 머리 꼭대기 바로 위(1도 안쪽)에 오게 내린다
+    // 누르기 상자는 잰 모양보다 사방 1.5도 넉넉하다(tools/고해상도굽기.py 상자). 말풍선의 선 끝은 잰 머리 꼭대기에 둔다
     const [l0, l1, , b1] = current.look.chars[bubble.id];
-    const s = project(anchorWorld((l0 + l1) / 2, b1 - 0.8, 10));
+    const s = project(anchorWorld((l0 + l1) / 2, b1 - 1.5, 10));
     const left = bubble.until - performance.now();
     if (left < 0) { hideBubble(); }
     else {
@@ -427,7 +586,59 @@ function updateOverlay() {
       bel.style.transform = `translate3d(${s.x.toFixed(1)}px,${s.y.toFixed(1)}px,0) translate(-50%,-100%)`;
     }
   }
+  // 말풍선이 떠 있는 동안 겹친 이름표는 잠깐 비켜선다(12-13 390 화면에서 노야 말풍선이 「캐릭터 마을」 이름표 아랫변에 붙었다)
+  const br = bubble && !bel.hidden ? bel.getBoundingClientRect() : null;
+  for (const el of tagEls.values()) {
+    let under = false;
+    if (br && !el.hidden) {
+      const r = el.getBoundingClientRect();
+      // 위아래 여유를 넓게 둔다. 8px만 두니 1440에서 「노야」 말풍선이 「캐릭터 마을」 이름표 바로 밑에 붙어 두 판이 쌓여 보였다(12-13 Fable)
+      under = r.left < br.right + 16 && r.right > br.left - 16 && r.top < br.bottom + 40 && r.bottom > br.top - 40;
+    }
+    el.classList.toggle('is-under', under);
+  }
+  updatePeeks();
   updateLandArrows();
+}
+
+// ───────── 화면 밖 친구 짚기. 폰 세로 화면은 세 친구만 깔끔하게 담는다(양끝을 친구 사이 빈틈에 맞춘다). 머리줄은 「다섯 친구」라고
+// 말하는데 둘이 안 보이니(12-13 카본 맹검 K48), 친구가 하나라도 보이는 동안 양끝 밖의 가장 가까운 친구를 얼굴과 이름으로 그쪽 끝에 붙여 둔다.
+// 이름에 꺾쇠만 달았던 판은 친구 이름인지 구역 이름인지 몰랐고 아래 구역 줄의 방향 표시와 겹쳐 읽혔다(같은 날 맹검). 얼굴은 고해상도굽기.py 얼굴
+const peekEls = {};
+for (const side of ['l', 'r']) {
+  const b = document.createElement('button');
+  b.type = 'button'; b.className = `peek is-${side}`; b.hidden = true;
+  b.innerHTML = '<img alt="" width="32" height="32" decoding="async"><span></span>';
+  b.addEventListener('click', () => { if (heldJust() || !b.dataset.char) return; hint(false); meet(b.dataset.char); });
+  tagsEl.append(b);
+  peekEls[side] = { el: b, id: null, y: -1 };
+}
+function updatePeeks() {
+  const best = { l: null, r: null };
+  let seen = 0;
+  if (current && !cardLand) {
+    for (const c of CHARACTERS) {
+      const [l0, l1, b0, b1] = current.look.chars[c.id], mid = (l0 + l1) / 2;
+      const s = project(anchorWorld(mid, (b0 + b1) / 2));
+      if (s.ok && s.x > 0 && s.x < innerWidth) { seen++; continue; }
+      const rel = wrap180(mid - view.lon), side = rel < 0 ? 'l' : 'r';
+      if (Math.abs(rel) < 120 && (!best[side] || Math.abs(rel) < Math.abs(best[side].rel))) best[side] = { c, rel, feet: b0 };
+    }
+  }
+  for (const side of ['l', 'r']) {
+    const p = peekEls[side], b = seen ? best[side] : null;
+    p.el.hidden = !b;
+    if (!b) { p.id = null; continue; }
+    if (p.id !== b.c.id) {
+      p.id = b.c.id; p.el.dataset.char = b.c.id;
+      p.el.querySelector('img').src = `${current.look.dir}friends/${b.c.id}.webp`;
+      p.el.querySelector('span').textContent = b.c.name;
+      p.el.setAttribute('aria-label', `${b.c.name} 쪽으로 돌아 인사하기`);
+    }
+    // 높이는 그 친구의 발끝 줄 바로 아래 바닥이다(친구들 몸 높이에 두니 양끝 친구의 얼굴과 몸을 가렸다)
+    const s = project(anchorWorld(view.lon, b.feet)), y = Math.round(clamp(s.ok ? s.y + 10 : innerHeight * 0.7, 120, innerHeight - 150));
+    if (y !== p.y) { p.el.style.transform = `translate3d(0,${y}px,0)`; p.y = y; }
+  }
 }
 
 // ───────── 젤리 알약 줄(회색 홈 하나에 고른 칸만 흰 젤리: 앞쪽 끝이 먼저 닿고 뒤쪽 끝이 따라온다). 분위기 줄과 구역 줄이 함께 쓴다
@@ -456,34 +667,105 @@ function groove(bar) {
   };
 }
 
-// ───────── 네 구역 길잡이(화살표가 지금 보는 쪽 기준으로 그 구역 방향을 가리키고, 안내판이 열린 구역에 젤리가 선다)
+// ───────── 네 구역 길잡이. 바늘이 지금 보는 쪽 기준으로 그 구역 방향을 가리키고, 젤리는 지금 바라보는 구역
+// (안내판이 열려 있으면 그 구역)에 선다(12-13 카본 맹검: 지금 보고 있는 캐릭터 마을조차 표시가 없었다)
 const landsNav = $('#lands'), landsGroove = groove(landsNav);
 const arrowEls = new Map(), landBtns = [];
 for (const land of LANDS) {
   const b = document.createElement('button');
   b.type = 'button'; b.dataset.land = land.id;
-  b.innerHTML = '<svg viewBox="0 0 12 12" aria-hidden="true"><path d="M6 10.5V1.8M2.4 5.2 6 1.6l3.6 3.6"/></svg><span></span>';
+  b.setAttribute('aria-keyshortcuts', String(LANDS.indexOf(land) + 1));
+  b.innerHTML = '<svg viewBox="0 0 12 12" aria-hidden="true"><path d="M6 .6 10.2 11.2 6 8.9 1.8 11.2Z"/></svg><span></span>';
   b.querySelector('span').textContent = land.name;
-  b.addEventListener('click', () => { hint(false); openLand(land.id, { turn: true, from: b }); });
+  b.addEventListener('click', () => { if (heldJust()) return; hint(false); goLand(land.id, b); });
+  menuOn(b, { kind: 'land', id: land.id });
   landsNav.append(b);
   landBtns.push(b);
   arrowEls.set(land.id, { svg: b.querySelector('svg'), last: 999 });
 }
-function setLandUI(id) {
-  for (const b of landBtns) b.setAttribute('aria-current', String(b.dataset.land === id));
-  const on = id && landBtns.find((b) => b.dataset.land === id);
-  if (on) landsGroove.place(on, true); else landsGroove.hide();
+let facing = null;
+// 가로 시야의 30%(넓은 화면은 36도, 45도까지) 안에 든 가장 가까운 구역. 두 구역 사이에서 떨리지 않게 지금 구역을 6도 더 붙잡는다
+function facingNow() {
+  const lim = Math.min(45, proj.hfov * 0.3);
+  const dist = (id) => Math.abs(wrap180(current.look.lands[id][0] - view.lon));
+  let best = null;
+  for (const land of LANDS) if (!best || dist(land.id) < dist(best)) best = land.id;
+  if (facing && facing !== best && dist(facing) <= lim + 6 && dist(facing) - dist(best) < 6) return facing;
+  return dist(best) <= (best === facing ? lim + 6 : lim) ? best : null;
+}
+function markLands(move = true) {
+  for (const b of landBtns) {
+    const id = b.dataset.land;
+    if (cardLand ? id === cardLand : id === facing) b.setAttribute('aria-current', cardLand ? 'true' : 'location');
+    else b.removeAttribute('aria-current');
+  }
+  const id = cardLand || facing, on = id && landBtns.find((b) => b.dataset.land === id);
+  if (on) landsGroove.place(on, move); else landsGroove.hide();
 }
 function updateLandArrows() {
   for (const land of LANDS) {
     const a = arrowEls.get(land.id), rel = Math.round(wrap180(current.look.lands[land.id][0] - view.lon));
     if (rel !== a.last) { a.svg.style.transform = `rotate(${rel}deg)`; a.last = rel; }
   }
+  const f = facingNow();
+  if (f !== facing) { facing = f; markLands(); }
+}
+
+// ───────── 시점 옮기기와 되돌리기
+// 많이 돌 때는 검은 막을 한 번 덮고 바로 바꾼다(미끄러지듯 돌면 멀미가 난다). 8도 안이면 그대로 둔다(되돌리기는 그 자리까지 정확히)
+async function turnTo(lon, lat, { exact = false } = {}) {
+  lon = wrap180(lon); lat = clamp(lat, -78, 78);
+  const far = Math.abs(wrap180(lon - view.lon)) > 8 || Math.abs(lat - view.lat) > 8;
+  if (!far) {
+    if (!exact || (Math.abs(wrap180(lon - view.lon)) < 0.05 && Math.abs(lat - view.lat) < 0.05)) return false;
+    view.lon = lon; view.lat = lat;
+    return true;
+  }
+  await coverOn();
+  view.lon = lon; view.lat = lat;
+  desktopTick(); renderer.render(scene, camera);
+  await coverOff();
+  return true;
+}
+let undoSnap = null;
+const snapView = () => ({ lon: view.lon, lat: view.lat, card: cardLand, here: cardHere });
+function offerUndo(text, snap) { undoSnap = snap; toast(text, { undo: true }); }
+async function undoView() {
+  if (!undoSnap) return;
+  const s = undoSnap;
+  undoSnap = null;
+  hideToast();
+  await turnTo(s.lon, s.lat, { exact: true });
+  if (s.card) openLand(s.card, { turn: false, here: s.here }); else closeCard();
+}
+toastUndo.addEventListener('click', () => undoView());
+async function goLand(id, from = null) {
+  if (!current) return;
+  const snap = snapView(), land = LANDS.find((l) => l.id === id);
+  if (await openLand(id, { turn: true, from })) offerUndo(`${land.name} 쪽으로 돌았습니다`, snap);
+}
+// 친구를 화면 가운데로 데려와 인사한다(바로 가기와 메뉴에서)
+async function meet(id, { hello = true } = {}) {
+  if (!current) return;
+  const c = CHARACTERS.find((x) => x.id === id), [l0, l1, b0, b1] = current.look.chars[id];
+  const snap = snapView();
+  closeCard();
+  const lat = narrowNow() ? clamp((b0 + b1) / 2 + 4, -30, 0) : -12;
+  const moved = await turnTo((l0 + l1) / 2, lat);
+  if (hello) greet(id);
+  if (moved) offerUndo(`${c.name} 쪽으로 돌았습니다`, snap);
+}
+async function goHome() {
+  if (!current) return;
+  const snap = snapView();
+  closeCard();
+  const s = startView();
+  if (await turnTo(s.lon, s.lat, { exact: true })) offerUndo('처음 자리로 돌아왔습니다', snap);
 }
 
 // ───────── 구역 안내
 const card = $('#card'), cardIn = card.querySelector('.card-in');
-let cardLand = null, cardOpener = null;
+let cardLand = null, cardOpener = null, cardHere = null;
 // 안내판 아래에 더 읽을 것이 남았으면 끝을 흐리게 접어 밀어 볼 수 있다는 것을 보인다
 function updateCardMore() { card.classList.toggle('is-more', cardIn.scrollHeight - cardIn.clientHeight - cardIn.scrollTop > 4); }
 cardIn.addEventListener('scroll', updateCardMore, { passive: true });
@@ -502,16 +784,27 @@ function fillCard(id) {
   card.querySelector('.card-now').textContent = land.now;
   const extra = card.querySelector('.card-extra');
   extra.replaceChildren();
-  // 일터와 친구는 사진 카드 대신 한 줄씩 적는다(같은 얼굴 사진 넉 장이 AI 사진처럼 보였고, 둘째 줄이 판 아래에서 잘렸다)
+  // 일터와 친구는 사진 카드 대신 글로 적는다(같은 얼굴 사진 넉 장이 AI 사진처럼 보였고, 둘째 줄이 판 아래에서 잘렸다).
+  // 일터는 쇼핑몰 층 안내판처럼 두 칸씩 번호, 이름, 장소를 적고(12-13 카본 맹검: 한 줄 표가 관리자 메뉴판 같았다),
+  // 광장에 가게가 그려진 곳은 칸에 올라가면 장면 속 그 가게 간판이 함께 켜진다
   if (id === 'work') {
-    const list = document.createElement('div'); list.className = 'rowlist';
-    for (const w of WORKPLACES) {
-      const a = rowLink(document.createElement('a'), w.name, '열기<svg viewBox="0 0 12 12" aria-hidden="true"><path d="M4 2.5h5.5V8M9.5 2.5l-7 7"/></svg>');
-      a.href = w.href; a.target = '_blank'; a.rel = 'noopener';
-      a.setAttribute('aria-label', `${w.name} 실사 VR 열기(새 창)`);
-      list.append(a);
-    }
-    extra.append(list);
+    const grid = document.createElement('div'); grid.className = 'workmap';
+    WORKPLACES.forEach((w, k) => {
+      const a = document.createElement('a');
+      a.href = w.href; a.target = '_blank'; a.rel = 'noopener'; a.dataset.work = w.id;
+      a.setAttribute('aria-label', `${w.name}, ${w.place}: 실사 VR 열기(새 창)`);
+      a.innerHTML = '<span class="wm-top"><span class="wm-no"></span><svg viewBox="0 0 12 12" aria-hidden="true"><path d="M4 2.5h5.5V8M9.5 2.5l-7 7"/></svg></span><b></b><small></small>';
+      a.querySelector('.wm-no').textContent = String(k + 1).padStart(2, '0');
+      a.querySelector('b').textContent = w.name;
+      a.querySelector('small').textContent = w.place;
+      a.classList.toggle('is-on', w.id === cardHere);
+      a.addEventListener('pointerenter', () => { shopHover = w.id; });
+      a.addEventListener('pointerleave', () => { if (shopHover === w.id) shopHover = null; });
+      a.addEventListener('focus', () => { shopHover = w.id; });
+      a.addEventListener('blur', () => { if (shopHover === w.id) shopHover = null; });
+      grid.append(a);
+    });
+    extra.append(grid);
   } else if (id === 'village') {
     const list = document.createElement('div'); list.className = 'rowlist';
     for (const c of CHARACTERS) {
@@ -523,40 +816,76 @@ function fillCard(id) {
     extra.append(list);
   }
 }
-async function openLand(id, { turn, from = null }) {
-  if (!current) return;
+// 폰 안내판의 자리. park.css의 .sheet-probe가 폰 판 .card와 같은 자리(아래 72px과 안전 구역, 높이 44dvh)에 보이지 않게 서 있어
+// 그 위끝을 잰다. 숫자로 따로 적어 두니 아이폰 아래 안전 구역만큼 어긋났다(12-13 Fable)
+const sheetProbe = Object.assign(document.createElement('div'), { className: 'sheet-probe' });
+sheetProbe.setAttribute('aria-hidden', 'true');
+document.body.append(sheetProbe);
+// 그 구역에서 보여 줄 것의 위도 범위: 마을은 다섯 친구 상자 전체, 일터는 간판 자리에서 가게 바닥까지, 나머지는 이름표 아래
+function subjectRange(id) {
+  const lk = current.look;
+  if (id === 'village') { const bs = Object.values(lk.chars); return [Math.min(...bs.map((b) => b[2])), Math.max(...bs.map((b) => b[3]))]; }
+  if (id === 'work' && lk.shops) { const ls = Object.values(lk.shops).map((v) => v[1]); return [Math.min(...ls) - 22, Math.max(...ls) + 4]; }
+  const lat = lk.lands[id][1];
+  return [lat - 28, lat + 2];
+}
+// 경도 lon을 볼 때 위도 범위 [lo, hi]의 가운데가 화면 높이 top~bottom의 가운데에 오는 내려다보기 각을 0.5도 간격으로 찾는다
+function latForBand(lon, [lo, hi], top, bottom) {
+  const want = (top + bottom) / 2, rot = camera.rotation.clone();
+  let best = null;
+  for (let lat = -40; lat <= 10; lat += 0.5) {
+    camera.rotation.set(lat * D2R, -lon * D2R, 0);
+    camera.updateMatrixWorld();
+    const a = project(anchorWorld(lon, hi)), b = project(anchorWorld(lon, lo));
+    const err = Math.abs((a.y + b.y) / 2 - want);
+    if (!best || err < best.err) best = { lat, err };
+  }
+  camera.rotation.copy(rot);
+  camera.updateMatrixWorld();
+  return best.lat;
+}
+// 안내판을 연다. turn이면 그 구역 쪽으로 돈다(돌았으면 true를 돌려준다). here는 일터 안내판에서 짚어 줄 일터
+async function openLand(id, { turn, from = null, here = null }) {
+  if (!current) return false;
+  let moved = false;
   if (turn) {
     // 그 구역이 안내판에 가리지 않게 세운다: 넓은 화면은 안내판 왼쪽, 폰은 아래에서 올라오는 안내판 위쪽
     const [lon, lat] = current.look.lands[id];
     const narrow = narrowNow();
     const toLon = wrap180(lon + (narrow ? 0 : proj.hfov * 0.16));
-    // 폰은 이름표가 머리줄 바로 아래(화면 위에서 약 4분의 1)에 오도록 내려다본다
-    const toLat = narrow ? clamp(lat - camera.fov * 0.31, -32, 4) : clamp(lat - (id === 'village' ? 10 : 16), -12, 4);
-    if (Math.abs(wrap180(toLon - view.lon)) > 8 || Math.abs(toLat - view.lat) > 8) {
-      await coverOn();
-      view.lon = toLon; view.lat = toLat;
-      desktopTick(); renderer.render(scene, camera);
-      await coverOff();
-    }
+    let toLat;
+    if (narrow) {
+      // 폰은 그 구역의 볼거리(마을은 다섯 친구, 일터는 가게 앞)가 머리줄과 안내판 사이 칸 가운데 오도록 내려다본다
+      // (12-13 Fable: 이름표를 기준으로 내려다보니 친구와 가게가 안내판 밑에 깔렸다)
+      const top = $('.top').getBoundingClientRect().bottom + 8, bottom = sheetProbe.getBoundingClientRect().top - 8;
+      toLat = latForBand(toLon, subjectRange(id), top, bottom);
+    } else toLat = clamp(lat - (id === 'village' ? 10 : 16), -12, 4);
+    moved = await turnTo(toLon, toLat);
   }
   cardLand = id;
+  cardHere = id === 'work' ? here : null;
   if (from) cardOpener = from;
   fillCard(id);
   card.hidden = false;
   cardIn.scrollTop = 0;
+  const on = cardHere && card.querySelector('.workmap .is-on');
+  if (on) on.scrollIntoView({ block: 'nearest' });
   updateCardMore();
+  placeToast();
   for (const [k, el] of tagEls) el.classList.toggle('is-open', k === id);
-  setLandUI(id);
+  markLands();
   // 키보드로 연 사람이 바로 안내판을 읽고 방향키로 밀 수 있게 글 칸에 초점을 옮긴다(닫으면 연 단추로 돌아간다)
   cardIn.focus({ preventScroll: true });
+  return moved;
 }
 function closeCard() {
   if (card.hidden) return;
   const back = card.contains(document.activeElement), land = cardLand;
-  cardLand = null;
+  cardLand = null; cardHere = null; shopHover = null;
   card.hidden = true;
+  placeToast();
   for (const el of tagEls.values()) el.classList.remove('is-open');
-  setLandUI(null);
+  markLands();
   if (back) {
     const o = cardOpener && cardOpener.isConnected && cardOpener.getClientRects().length ? cardOpener : landsNav.querySelector(`[data-land="${land}"]`);
     if (o) o.focus({ preventScroll: true });
@@ -565,12 +894,228 @@ function closeCard() {
 }
 card.querySelector('.card-x').addEventListener('click', closeCard);
 
-// ───────── 길잡이 한 줄
+// ───────── 길잡이 한 줄(폰은 「밀어서」 한 마디만, 넓은 화면은 단축키 한 줄을 더한다)
 let hintShown = true;
 function hint(on) { if (hintShown === on) return; hintShown = on; $('#hint').classList.toggle('is-off', !on); }
+if (coarse) $('#hint-main').textContent = '밀어서 둘러보고, 친구를 눌러 보세요';
+const isMac = /Mac|iPhone|iPad|iPod/i.test(navigator.platform || navigator.userAgent || '');
+if (isMac) for (const k of document.querySelectorAll('.k-mod')) k.textContent = '⌘';
+
+// ───────── 바로 가기 창(Ctrl K): 구역, 친구, 일터를 이름으로 찾아 바로 간다
+const paletteEl = $('#palette'), paletteQ = $('#palette-q'), paletteList = $('#palette-list'), cmdBtn = $('#cmd-btn');
+let paletteItems = [], paletteSel = 0, paletteBack = null;
+const norm = (s) => s.replace(/\s+/g, '').toLowerCase();
+function paletteCommands() {
+  const list = [];
+  LANDS.forEach((l, i) => list.push({ group: '구역', label: `${l.name}${ro(l.name)} 가기`, keys: `${l.line}`, key: String(i + 1), run: () => goLand(l.id) }));
+  list.push({ group: '구역', label: '처음 자리로 돌아가기', keys: '입구 정면 처음', key: '0', run: () => goHome() });
+  for (const c of CHARACTERS) list.push({ group: '친구', label: `${c.name}에게 인사하기`, keys: '친구 캐릭터', run: () => meet(c.id) });
+  for (const w of WORKPLACES) list.push({ group: '일터 체험', label: `${w.name} 열기`, keys: `${w.place} 일터 체험`, note: '새 창', run: () => window.open(w.href, '_blank', 'noopener') });
+  list.push({ group: '그 밖에', label: '공원 계획 보기', keys: '설명', run: () => { location.href = 'brief.html'; } });
+  if (xrOK) list.push({ group: '그 밖에', label: 'VR로 들어가기', keys: 'vr 헤드셋', run: () => vrBtn.click() });
+  return list;
+}
+function renderPalette() {
+  const q = norm(paletteQ.value);
+  paletteItems = paletteCommands().filter((c) => !q || norm(`${c.label} ${c.keys}`).includes(q));
+  paletteSel = clamp(paletteSel, 0, Math.max(0, paletteItems.length - 1));
+  paletteList.replaceChildren();
+  if (!paletteItems.length) {
+    const p = document.createElement('p'); p.className = 'palette-empty'; p.textContent = '맞는 곳이 없습니다.';
+    paletteList.append(p); paletteQ.removeAttribute('aria-activedescendant');
+    return;
+  }
+  let group = '';
+  paletteItems.forEach((c, k) => {
+    if (c.group !== group) {
+      group = c.group;
+      const g = document.createElement('div'); g.className = 'palette-group'; g.setAttribute('role', 'presentation'); g.textContent = group;
+      paletteList.append(g);
+    }
+    const it = document.createElement('div');
+    it.className = 'palette-item'; it.id = `pal-${k}`; it.setAttribute('role', 'option'); it.setAttribute('aria-selected', String(k === paletteSel));
+    const t = document.createElement('span'); t.textContent = c.label; it.append(t);
+    if (c.key || c.note) {
+      const s = document.createElement('small');
+      if (c.key) { const kb = document.createElement('kbd'); kb.textContent = c.key; s.append(kb); } else s.textContent = c.note;
+      it.append(s);
+    }
+    it.addEventListener('pointermove', () => { if (paletteSel !== k) selectPalette(k, false); });
+    it.addEventListener('click', () => runPalette(k));
+    paletteList.append(it);
+  });
+  paletteQ.setAttribute('aria-activedescendant', `pal-${paletteSel}`);
+}
+function selectPalette(k, scroll = true) {
+  const old = paletteList.querySelector('[aria-selected="true"]');
+  if (old) old.setAttribute('aria-selected', 'false');
+  paletteSel = k;
+  const el = document.getElementById(`pal-${k}`);
+  if (!el) return;
+  el.setAttribute('aria-selected', 'true');
+  paletteQ.setAttribute('aria-activedescendant', el.id);
+  if (scroll) el.scrollIntoView({ block: 'nearest' });
+}
+function openPalette() {
+  if (renderer.xr.isPresenting || !paletteEl.hidden) return;
+  closeMenu(false);
+  paletteBack = document.activeElement;
+  paletteQ.value = ''; paletteSel = 0;
+  renderPalette();
+  paletteEl.hidden = false;
+  cmdBtn.setAttribute('aria-expanded', 'true');
+  paletteQ.focus({ preventScroll: true });
+  hint(false);
+}
+function closePalette(restore = true) {
+  if (paletteEl.hidden) return;
+  paletteEl.hidden = true;
+  cmdBtn.setAttribute('aria-expanded', 'false');
+  if (restore && paletteBack && paletteBack.isConnected && paletteBack !== document.body) paletteBack.focus({ preventScroll: true });
+  paletteBack = null;
+}
+function runPalette(k) {
+  const c = paletteItems[k];
+  if (!c) return;
+  closePalette(false);
+  c.run();
+}
+paletteQ.addEventListener('input', () => { paletteSel = 0; renderPalette(); });
+// 바로 가기 창의 키. 입력칸이 받고, 창 안 머리글이나 빈 곳을 눌러 초점이 떠났을 때는 전역 키 처리가 입력칸에 초점을 돌려 이리로 넘긴다
+function paletteKeys(e) {
+  // 한글을 조합하는 동안의 방향키와 Enter는 입력기에 맡긴다(조합 중 Enter로 엉뚱한 곳에 가지 않게)
+  if (e.isComposing || e.keyCode === 229) return;
+  const n = paletteItems.length;
+  if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); if (n) selectPalette((paletteSel + (e.key === 'ArrowDown' ? 1 : -1) + n) % n); }
+  else if (e.key === 'Home' && n && !paletteQ.value) { e.preventDefault(); selectPalette(0); }
+  else if (e.key === 'End' && n && !paletteQ.value) { e.preventDefault(); selectPalette(n - 1); }
+  else if (e.key === 'Enter') { e.preventDefault(); runPalette(paletteSel); }
+  else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); closePalette(); }
+  // 창 밖으로 초점이 새지 않게 Tab은 막는다(고르기는 위아래 키)
+  else if (e.key === 'Tab') e.preventDefault();
+}
+paletteQ.addEventListener('keydown', paletteKeys);
+// 창 안 머리글이나 빈 곳을 눌러도 입력칸이 초점을 잃지 않게 되돌린다(목록 칸은 누르면 바로 실행하고 닫힌다)
+paletteQ.addEventListener('blur', () => requestAnimationFrame(() => {
+  if (!paletteEl.hidden && document.activeElement !== paletteQ && document.hasFocus()) paletteQ.focus({ preventScroll: true });
+}));
+paletteEl.addEventListener('pointerdown', (e) => { if (!e.target.closest('.palette-box')) { e.preventDefault(); closePalette(); } });
+cmdBtn.addEventListener('click', () => { if (paletteEl.hidden) openPalette(); else closePalette(); });
+
+// ───────── 오른쪽 클릭 메뉴(폰은 길게 누르기): 누른 것에 맞는 할 일 두셋
+const menuEl = $('#menu');
+let menuOpenedAt = -1e9, menuBack = null, swallowClick = false;
+function menuItems(t, touch) {
+  // 손가락으로 연 메뉴에는 키보드 단축키를 적지 않는다
+  const k = (v) => (touch ? undefined : v);
+  if (t && t.kind === 'char') {
+    const c = CHARACTERS.find((x) => x.id === t.id);
+    return { title: c.name, items: [{ label: '인사하기', run: () => greet(c.id) }, { label: '가운데로 보기', run: () => meet(c.id, { hello: false }) }] };
+  }
+  if (t && t.kind === 'land') {
+    const l = LANDS.find((x) => x.id === t.id), i = LANDS.indexOf(l) + 1;
+    return { title: l.name, items: [{ label: '안내판 열기', run: () => openLand(l.id, { turn: false }) }, { label: '이쪽으로 돌기', key: k(String(i)), run: () => goLand(l.id) }] };
+  }
+  if (t && t.kind === 'shop') {
+    const w = WORKPLACES.find((x) => x.id === t.id);
+    return { title: w.name, items: [{ label: '실사 VR 열기', note: '새 창', run: () => window.open(w.href, '_blank', 'noopener') }, { label: '안내판에서 보기', run: () => openLand('work', { turn: false, here: w.id }) }] };
+  }
+  return { title: '', items: [{ label: '처음 자리로', key: k('0'), run: () => goHome() }, { label: '바로 가기 열기', key: k(isMac ? '⌘ K' : 'Ctrl K'), run: () => openPalette() }] };
+}
+function openMenu(x, y, target, from = null, { touch = false } = {}) {
+  if (renderer.xr.isPresenting) return;
+  closePalette(false);
+  const { title, items } = menuItems(target, touch);
+  menuEl.replaceChildren();
+  if (title) { const h = document.createElement('p'); h.className = 'menu-title'; h.textContent = title; menuEl.append(h); }
+  for (const it of items) {
+    const b = document.createElement('button');
+    b.type = 'button'; b.tabIndex = -1; b.setAttribute('role', 'menuitem');
+    const t = document.createElement('span'); t.textContent = it.label; b.append(t);
+    if (it.key || it.note) { const s = document.createElement('small'); s.textContent = it.key || it.note; b.append(s); }
+    b.addEventListener('click', () => { closeMenu(false); it.run(); });
+    menuEl.append(b);
+  }
+  menuBack = from || document.activeElement;
+  menuEl.hidden = false;
+  const r = menuEl.getBoundingClientRect();
+  // 마우스는 OS 메뉴처럼 포인터 오른쪽 아래에 연다. 손가락은 누른 자리 아래 가운데에 열어(모자라면 위) 손가락 옆 친구 얼굴을 덮지 않는다
+  let mx = x, my = y;
+  if (touch) { mx = x - r.width / 2; my = y + 18; if (my + r.height > innerHeight - 8) my = y - r.height - 18; }
+  menuEl.style.transform = `translate(${clamp(mx, 8, innerWidth - r.width - 8)}px,${clamp(my, 8, innerHeight - r.height - 8)}px)`;
+  menuOpenedAt = performance.now();
+  hint(false);
+  const first = menuEl.querySelector('button');
+  if (first) first.focus({ preventScroll: true });
+}
+function closeMenu(restore = true) {
+  if (menuEl.hidden) return;
+  menuEl.hidden = true;
+  if (restore && menuBack && menuBack.isConnected && menuBack !== document.body && menuBack !== canvas) menuBack.focus({ preventScroll: true });
+  menuBack = null;
+}
+menuEl.addEventListener('keydown', (e) => {
+  const bs = [...menuEl.querySelectorAll('button')], i = bs.indexOf(document.activeElement), n = bs.length;
+  if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); if (n) bs[(i + (e.key === 'ArrowDown' ? 1 : -1) + n) % n].focus(); }
+  else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); closeMenu(); }
+  else if (e.key === 'Tab') { e.preventDefault(); closeMenu(); }
+});
+// 메뉴 바깥을 누르면 닫고, 그 누름은 장면이나 단추에 넘기지 않는다(닫으려던 누름이 엉뚱한 곳을 열지 않게)
+// 오른쪽 단추는 click이 뒤따르지 않으므로 삼킬 표시를 세우지 않고(그 자리에서 새 메뉴가 열린다), 키보드가 낸 click(detail 0)은 그대로 넘긴다
+document.addEventListener('pointerdown', (e) => {
+  swallowClick = false;
+  if (menuEl.hidden || menuEl.contains(e.target)) return;
+  closeMenu(false);
+  swallowClick = e.button === 0;
+  e.stopPropagation();
+}, true);
+document.addEventListener('click', (e) => {
+  if (!swallowClick) return;
+  swallowClick = false;
+  if (e.detail === 0) return;
+  e.preventDefault();
+  e.stopPropagation();
+}, true);
+
+// 이름표, 간판, 구역 단추의 오른쪽 클릭과 길게 누르기. 아이폰은 길게 눌러도 contextmenu를 보내지 않아 손가락은 따로 잰다.
+// 메뉴를 연 누름이 손을 뗄 때 click으로 이어져 안내판까지 열지 않게 막는다(heldJust)
+let heldAt = -1e9;
+function heldJust() { return performance.now() - heldAt < 900; }
+function menuOn(el, target) {
+  let t = 0, x0 = 0, y0 = 0, opened = false;
+  const stop = () => { clearTimeout(t); t = 0; };
+  el.addEventListener('contextmenu', (e) => {
+    e.preventDefault();
+    stop();
+    // 안드로이드는 길게 누르면 contextmenu도 따로 보낸다. 이미 연 메뉴를 두 번 열지 않는다
+    if (performance.now() - menuOpenedAt < 800) return;
+    const touch = coarse || e.pointerType === 'touch';
+    if (touch) { heldAt = performance.now(); opened = true; }
+    openMenu(e.clientX, e.clientY, target, el, { touch });
+  });
+  el.addEventListener('pointerdown', (e) => {
+    if (e.pointerType === 'mouse' || renderer.xr.isPresenting) return;
+    stop();
+    opened = false;
+    x0 = e.clientX; y0 = e.clientY;
+    t = setTimeout(() => {
+      t = 0;
+      if (performance.now() - menuOpenedAt < 800) return;
+      heldAt = performance.now(); opened = true;
+      openMenu(x0, y0, target, el, { touch: true });
+    }, 550);
+  });
+  el.addEventListener('pointermove', (e) => { if (t && Math.hypot(e.clientX - x0, e.clientY - y0) > 10) stop(); });
+  // 메뉴를 연 누름은 손을 뗄 때 다시 잰다. 오래 누르고 있다가 떼면 아이폰은 그때 click을 보내 안내판까지 열었다(12-13 Fable)
+  const release = () => { stop(); if (opened) { heldAt = performance.now(); opened = false; } };
+  el.addEventListener('pointerup', release);
+  el.addEventListener('pointercancel', release);
+  el.addEventListener('pointerleave', stop);
+}
 
 // ───────── 분위기 고르기
-const looksBar = $('.looks'), looksGroove = groove(looksBar), lookBtns = [...looksBar.querySelectorAll('[data-look]')];
+// 12-13 유호님이 「볕 드는 공원」을 고르셔서 입구에는 분위기 줄이 없다. 결이 다시 여럿이 되면 index.html에 줄만 되살리면 된다
+const looksBar = $('.looks'), looksGroove = looksBar ? groove(looksBar) : null, lookBtns = looksBar ? [...looksBar.querySelectorAll('[data-look]')] : [];
 function setLookUI(id) {
   for (const b of lookBtns) {
     const on = b.dataset.look === id;
@@ -590,7 +1135,7 @@ lookBtns.forEach((b, i) => {
 });
 addEventListener('resize', () => {
   const on = lookBtns.find((b) => b.getAttribute('aria-checked') === 'true'); if (on) looksGroove.place(on, false);
-  const land = landBtns.find((b) => b.getAttribute('aria-current') === 'true'); if (land) landsGroove.place(land, false);
+  markLands(false);
   if (!card.hidden) updateCardMore();
 });
 
@@ -789,7 +1334,7 @@ function xrTick(frame) {
 }
 renderer.xr.addEventListener('sessionstart', () => {
   document.body.classList.add('in-vr');
-  closeCard(); hideBubble();
+  closeCard(); hideBubble(); closePalette(false); closeMenu(false); hideToast();
   proj.pan.value = 0; // VR은 기기 눈의 원근 그대로
   pano.position.set(0, 0, 0); pano.rotation.set(0, 0, 0);
   vrRoot.visible = true;
@@ -820,7 +1365,7 @@ renderer.setAnimationLoop((t, frame) => {
   const first = LOOKS.some((l) => l.id === want) ? want : 'A';
   setLookUI(first);
   if (document.fonts && document.fonts.load) { try { await Promise.race([document.fonts.load(`700 16px ${KR}`), new Promise((r) => setTimeout(r, 1500))]); } catch { /* 글꼴이 늦어도 장면은 연다 */ } }
-  looksBar.classList.add('on');
+  if (looksBar) looksBar.classList.add('on');
   const on = lookBtns.find((b) => b.dataset.look === first); if (on) looksGroove.place(on, false);
   await showLook(first);
   if (!current) return;
