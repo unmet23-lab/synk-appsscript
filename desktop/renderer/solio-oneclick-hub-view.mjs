@@ -179,7 +179,7 @@ export function createOneclickHubView(host, send, doc) {
   };
 }
 
-/* 전역 명령 팔레트. host는 [data-command-palette] 덮개다. model()은 지금 장면({ hub, seg, officeSubnav, communityOn, theme, subsOn })을 돌려준다.
+/* 전역 명령 팔레트. host는 [data-command-palette] 덮개다. model()은 buildCommandPalette가 받는 칸({ hub, checkupSubnav, officeSubnav, place, theme, … })을 돌려준다.
    onToggle(open)은 열고 닫을 때마다 불린다. 컨트롤러가 네이티브 화면(워크플로우 계기판, 백업 엔진)을 그동안 내린다(GPT 검수 GA3) */
 const isNode = n => !!n && typeof n.nodeType === 'number';
 
@@ -198,7 +198,7 @@ export function createCommandPaletteView(host, { doc, model = () => ({}), run = 
   input.dataset.cmdkInput = '';
   input.autocomplete = 'off';
   input.spellcheck = false;
-  input.placeholder = '무엇이든 찾기: 백업, 공모전, 다크';
+  input.placeholder = '어디든 찾기: 백업, 사업계획서, 설정';
   input.setAttribute('role', 'combobox');
   input.setAttribute('aria-expanded', 'true');
   input.setAttribute('aria-controls', 'orb-cmdk-list');
@@ -225,7 +225,8 @@ export function createCommandPaletteView(host, { doc, model = () => ({}), run = 
 
   function paint() {
     const m = model() || {};
-    const p = buildCommandPalette({ query: input.value, hub: m.hub || null, seg: m.seg || null, officeSubnav: m.officeSubnav || null, theme: m.theme || 'light', communityOn: !!m.communityOn, subsOn: !!m.subsOn, motifable: !!m.motifable, calmOn: !!m.calmOn });
+    // 장면이 넘긴 칸을 모두 넘긴다. 사무실 하위 방만 넘기고 나머지를 버리던 옛 길을 바로잡았다(메뉴 정리 1단계 3-7절)
+    const p = buildCommandPalette({ ...m, query: input.value, theme: m.theme || 'light' });
     items = p.items;
     const kept = selId === null ? -1 : items.findIndex(it => it.id === selId);
     if (kept >= 0) sel = kept;

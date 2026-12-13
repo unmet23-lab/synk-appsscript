@@ -514,9 +514,12 @@ test('a viewer gets 시스템 건강 in the program list and the 「SOLIO ⌄」
   assert.equal(h.room().rsi.visible, true);
   h.face.handle('open-switch');
   await settle(4);
-  // 12-06부터 펼침은 4축이고, 12-10부터 시스템 건강은 사무실 축의 「현황」 안에 든다(솔리오 통합 합류 설계 2-5절). 열린 칸이 이것뿐이면 현황이 바로 이 칸을 연다
-  assert.ok(h.view.last().fan.rooms.some(r => r.key === 'office' && r.label === '사무실'));
+  // 12-10부터 시스템 건강은 「현황」 안의 칸이다(솔리오 통합 합류 설계 2-5절). 12-13 메뉴 정리 1단계부터 펼침은 자리 목록(오늘, 내 AI 세팅, 사업계획서)이고
+  // 시스템 건강은 오늘의 「AI 도구」 묶음 줄과 Ctrl K 「안쪽 방」에서 연다(docs/SHIFT/솔리오_메뉴정리_구현설계_20261213.md 3-6절)
+  assert.ok(h.view.last().fan.rooms.some(r => r.key === 'oneclick' && r.label === '오늘'));
+  assert.ok(!h.view.last().fan.rooms.some(r => r.key === 'office'), '사무실 축은 펼침에 없다');
   assert.deepEqual(h.view.last().room.officeSubnav.items.filter(i => i.cells).map(i => [i.key, i.label, i.cells]), [['status', '현황', ['rsi']]]);
+  assert.ok(h.view.last().room.today.groups.some(g => g.key === 'ai' && g.rows.some(r => r.key === 'rsi')), '오늘의 AI 도구 묶음에 시스템 건강 줄이 있다');
   h.face.handle('close-switch');
   const reads = rsi.calls.length;
   assert.equal(h.face.handle('prog', 'rsi'), true);

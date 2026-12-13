@@ -13,12 +13,13 @@ if(!process.versions.electron){
   const out=path.resolve(process.argv[2]||path.join(root,'..','.tmp','pc-client-orb-step1-20261116','qa'));
   fs.mkdirSync(out,{recursive:true});
   const runs=[];
-  // 한 판(mode)의 한도는 20분이다. main은 차례가 늘어 10분을 넘겼다(계정 건강 19번을 더한 11-20)
+  // 한 판(mode)의 한도는 90분이다. main은 차례가 늘어 10분을 넘겼고(계정 건강 19번을 더한 11-20), 12-13에는 하위 흐름(todo · inbox · office-* …)까지 다 돌면 50분 가까이 걸려
+  // 20분 한도에서 ETIMEDOUT으로 끊겼다(메뉴 정리 1단계 full2). 결과 한 줄(SYNK_ORB_QA)도 1MB 기본 한도에 가까워 넉넉히 받는다
   const modes=/^card(?:-before)?$/.test(process.env.ORB_QA_ONLY||'')?['main']:['main','nowebgl','nocanvas'];
   for(const mode of modes){
     const profile=fs.mkdtempSync(path.join(os.tmpdir(),PREFIX));
     try{
-      const run=spawnSync(require('electron'),[__filename,'--profile='+profile,'--out='+out,'--mode='+mode],{cwd:root,encoding:'utf8',windowsHide:true,timeout:1200000});
+      const run=spawnSync(require('electron'),[__filename,'--profile='+profile,'--out='+out,'--mode='+mode],{cwd:root,encoding:'utf8',windowsHide:true,timeout:5400000,maxBuffer:64*1024*1024});
       const line=run.stdout?.split(/\r?\n/).find(value=>value.startsWith('SYNK_ORB_QA '));
       runs.push(line?JSON.parse(line.slice('SYNK_ORB_QA '.length)):{ok:false,mode,error:run.error?.message||'NO_RESULT',stderr:run.stderr?.slice(-3000),stdout:run.stdout?.slice(-2000)});
     }finally{
@@ -74,7 +75,7 @@ if(!process.versions.electron){
     const ONLY=String(process.env.ORB_QA_ONLY||'').split(',').map(s=>s.trim()).filter(Boolean);const only=id=>!ONLY.length||ONLY.includes(id);
     Menu.setApplicationMenu(null);
     const wait=ms=>new Promise(r=>setTimeout(r,ms));
-    async function open({width=1440,height=900,partition,cards=false,community=false,calm=false}={}){
+    async function open({width=1440,height=900,partition,cards=false,community=false,calm=false,shortform=false}={}){
       const ses=session.fromPartition(partition||('orb-qa-'+Date.now()+Math.random()));
       ses.setPermissionRequestHandler((_c,_p,cb)=>cb(false));ses.setPermissionCheckHandler(()=>false);
       if(!ses.__orbQa){ses.__orbQa=true;ses.webRequest.onBeforeRequest({urls:['http://*/*','https://*/*','ws://*/*','wss://*/*']},(details,cb)=>{blockedRequests.push(details.url);cb({cancel:true});});ses.protocol.handle('synk-desktop',createNativeContent({appRoot:root}));}
@@ -82,6 +83,7 @@ if(!process.versions.electron){
       if(cards)args.push('--orb-qa-cards');
       if(community)args.push('--orb-qa-community');
       if(calm)args.push('--orb-qa-calm');
+      if(shortform)args.push('--orb-qa-shortform');
       const win=new BrowserWindow({width,height,useContentSize:true,show:false,frame:false,backgroundColor:'#000000',webPreferences:{...preferences(path.join(__dirname,'orb-face-fixture.cjs')),session:ses,backgroundThrottling:false,additionalArguments:args}});
       // 화면 없는 Linux(ozone headless)의 숨은 창은 1×1로 시작한다. 만든 크기를 한 번 더 준다(Windows · macOS에서는 이미 그 크기라 바뀌는 것이 없다)
       if(win.getContentSize().join('x')!==width+'x'+height)win.setContentSize(width,height);
@@ -109,57 +111,60 @@ if(!process.versions.electron){
       return t0;
     }
     const state=w=>w.js(`(()=>{const r=document.getElementById('portal-entry'),s=r?.querySelector('.orb-stage');return {phase:r?.dataset.portalState,ui:s?.dataset.ui,mode:document.documentElement.dataset.orbClient,wait:s?.dataset.wait||null,active:r?.dataset.portalActive,hidden:document.hidden,ready:document.documentElement.dataset.ready,eyes:s?.dataset.eyes||null,fan:s?.dataset.fan==='1'};})()`);
-    // 솔리오의 첫 화면은 「다음 일」 카드다. 구독 방(줄과 요금 줄)을 보려면 펼침에서 「구독」 방으로 간다(Fable solio-subs-fix-20261203 F5)
+    // 솔리오의 첫 화면은 오늘이다. 구독 방(줄과 요금 줄)을 보려면 Ctrl K로 「구독과 정산」에 간다(Fable solio-subs-fix-20261203 F5)
     async function toSubs(w){const seen=()=>w.js("(()=>{const r=document.querySelector('#portal-entry [data-room=solio]');return !!r&&!r.closest('[hidden]')&&r.getClientRects().length>0&&getComputedStyle(r).visibility==='visible';})()");
-      if(!(await seen())){if((await state(w)).fan)await key(w,'Escape');await w.js("document.querySelector('#portal-entry .here-orb')?.click();true");await until(w,s=>s.fan,{timeout:3000});await wait(300);
-        // 2026-12-07: 펼침에는 구독이 없다. 펼침을 닫고 점검실 탭과 그 하위 탭 「구독과 정산」으로 간다
-        await key(w,'Escape');await until(w,s=>!s.fan,{timeout:3000});
-        await pressReachable(w,SEG_TAB('oneclick'));await pressReachable(w,SUBNAV_TAB('subs'));await wait(600);}
+      // 2026-12-13 메뉴 정리 1단계부터 구독과 정산은 오늘의 「AI 도구」 묶음 줄과 Ctrl K 「안쪽 방」에서 연다(머리의 축 탭이 없다)
+      if(!(await seen())){await goRoom(w,'subs');await wait(300);}
       return seen();}
     // 그 요소가 실제로 손 밑에 있는가: 보이는 자리로 내린 뒤 가운데 점의 맨 위 요소가 그 안에 있다
-    // 솔리오의 방을 사람이 실제로 누르는 길로 연다. 12-06 최종(92b9cb56ef)부터 입구는 머리의 젤리 탭 둘(원클릭 · 사무실)이다.
-    // 원클릭 칸은 원형 게이지 콕핏이고 그 네 영역 줄(data-ck-open: backup · ai)과 아래 고리(data-ck-link: export · palette)가 방을 연다.
-    // 사무실 칸은 하위 탭 줄(일감 확인 · 사업계획서 · AI 직원 · 워크플로우 · 방문자 · SNS 상태 · 시스템 건강)이 입구다(orb-face.mjs OFFICE_AXIS_PROGS).
-    // 숨은 단추를 스크립트로 누르면 사람이 닿지 못하는 길로도 방이 열려 검사가 거저 통과한다. 그래서 누르기 전에 그 단추가 보이고 손 밑에 있는지 보고, 지나온 길(path)과 함께 돌려준다.
-    // 콕핏의 구독 줄(ai)이 서지 않는 회원의 구독은 「SOLIO ⌄」 펼침의 「구독」으로 간다(toSubs)
-    const SEG_TAB=k=>`#portal-entry [data-orb-seg] [data-orb-arg="${k}"]`,SUBNAV_TAB=k=>`#portal-entry [data-office-subnav] [data-orb-arg="${k}"]`;
-    // 2026-12-10 사무실 「현황」: SNS 상태, 방문자와 사이트, 시스템 건강은 하위 탭 하나(status) 안의 칸이다. 칸이 둘 이상이면 방 위에 칸 줄이 선다
-    const STATUS_CELL=k=>`#portal-entry [data-status-cells] [data-orb-arg="${k}"]`,STATUS_KEYS=['health','visits','rsi'];
-    const CK_OPEN={backup:'backup',subs:'ai'},CK_LINK=['export'];
-    const CK_SEL=k=>CK_OPEN[k]?`#portal-entry [data-room=solio-oneclick] [data-ck-open="${CK_OPEN[k]}"]`:`#portal-entry [data-room=solio-oneclick] [data-ck-link="${k}"]`;
-    // 2026-12-07 점검실 | 사무실: 협업 흐름(workflows)과 내 PC 진단(pc)은 점검실의 하위 탭이고, 사무실 칸은 먼저 사무실 원클릭을 연다
-    const OFFICE_AXIS=['todo','bizplan','office','visits','health','rsi'],CHECKUP_AXIS=['workflows','pc'];
+    // 솔리오의 방을 사람이 실제로 누르는 길로 연다. 2026-12-13 메뉴 정리 1단계부터 머리에는 축 탭이 없고, 첫 화면 오늘의 묶음 줄 시트(todayRow)와
+    // Ctrl K 찾기의 「안쪽 방」(goRoom)이 입구다. 방 위에는 「‹ 오늘」 줄이 서고, 내 AI 세팅에서는 그 뒤에 작은 탭이 선다(SUBNAV_TAB).
+    // 숨은 단추를 스크립트로 누르면 사람이 닿지 못하는 길로도 방이 열려 검사가 거저 통과한다. 그래서 누르기 전에 그 단추가 보이고 손 밑에 있는지 보고, 지나온 길(path)과 함께 돌려준다
+    const SUBNAV_TAB=k=>`#portal-entry [data-office-subnav] [data-orb-arg="${k}"]`;
+    // 현황 칸 줄: SNS 상태, 방문자와 사이트, 시스템 건강 가운데 열린 칸이 둘 이상이면 그 방 맨 위에 선다
+    const STATUS_CELL=k=>`#portal-entry [data-status-cells] [data-orb-arg="${k}"]`;
     const reachable=(w,sel)=>w.js(`(()=>{const b=document.querySelector(${JSON.stringify(sel)});if(!b||b.hidden||b.closest('[hidden],[inert]')||!b.getClientRects().length)return false;b.scrollIntoView({block:'nearest'});const r=b.getBoundingClientRect(),h=document.elementFromPoint(r.left+r.width/2,r.top+r.height/2);return r.width>0&&r.height>0&&b.contains(h);})()`);
     // 손 밑에 있는 단추만 누른다. 사람처럼 초점을 먼저 둔다
     const pressReachable=async(w,sel)=>{if(!(await reachable(w,sel)))return false;await w.js(`(()=>{const b=document.querySelector(${JSON.stringify(sel)});b.focus({preventScroll:true});b.click();return true;})()`);await wait(450);return true;};
     // 지금 맨 앞의 방. 일감 확인 카드가 서 있으면 todo다(그동안 무대의 prog는 그 뒤의 방을 가리킨다)
     const progNow=w=>w.js("(()=>{const st=document.querySelector('#portal-entry .orb-stage'),c=document.querySelector('#portal-entry [data-room=solio-todo]');return c&&!c.closest('[hidden]')&&c.getClientRects().length?'todo':st?.dataset.prog||null;})()");
-    // 업무 백업 방을 원클릭 콕핏으로 (다시) 연다. 열 때마다 백업 판을 다시 읽는다(roomGo). 열리지 않으면 그 자리를 검사 실패로 남긴다
-    async function goBackup(w,name='21'){const g=await goRoom(w,'backup');if(!g.ok)check(name+' the 업무 백업 room opens through 원클릭',false,g);return g;}
+    // 업무 백업 방을 Ctrl K로 (다시) 연다. 열 때마다 백업 판을 다시 읽는다(roomGo). 열리지 않으면 그 자리를 검사 실패로 남긴다
+    async function goBackup(w,name='21'){const g=await goRoom(w,'backup');if(!g.ok)check(name+' the 업무 백업 room opens through Ctrl K',false,g);return g;}
     // 하위 모듈에 넘기는 판: 방이 열리지 않으면 그 자리를 검사 실패로 남긴다
-    async function mustRoom(w,room,name='room'){const g=await goRoom(w,room);if(!g.ok)check(name+' opens '+room+' through the visible tabs',false,g);return g;}
+    async function mustRoom(w,room,name='room'){const g=await goRoom(w,room);if(!g.ok)check(name+' opens '+room+' through Ctrl K',false,g);return g;}
+    // 2026-12-13 메뉴 정리 1단계(docs/SHIFT/솔리오_메뉴정리_구현설계_20261213.md 3-6절 · 3-7절)부터 머리의 축 탭(점검실 · 사무실)과 원클릭 콕핏,
+    // 사무실 하위 탭 줄이 없다. 안쪽 방은 오늘의 묶음 시트 줄과 Ctrl K의 「안쪽 방」에서 연다. 흐름 시험은 사람이 이름을 아는 방을 찾는 길로 간다:
+    // Ctrl K를 누르고 방 이름을 친 뒤 맨 위 줄이 그 방이면 Enter. 맨 위가 아니면(이 계정에 열리지 않은 방) 찾기를 닫고 실패로 돌려준다
+    const ROOM_LABEL={pc:'내 PC 진단',backup:'업무 백업',subs:'구독과 정산',workflows:'협업 흐름',todo:'일감 확인',office:'AI 직원',bizplan:'사업계획서',health:'SNS 상태',visits:'방문자와 사이트',rsi:'시스템 건강'};
+    // Ctrl K를 누르고 이름을 친 뒤 맨 위 줄이 그 이름이면 Enter를 누르고 참. 아니면 찾기를 닫고 거짓(찾기가 열리지 않아도 거짓)
+    async function paletteRun(w,label){
+      w.win.webContents.sendInputEvent({type:'keyDown',keyCode:'K',modifiers:['control']});w.win.webContents.sendInputEvent({type:'keyUp',keyCode:'K',modifiers:['control']});
+      let first=null;for(let i=0;i<30&&first===null;i++){await wait(60);first=await w.js("(()=>{const h=document.querySelector('#portal-entry [data-command-palette]');return h&&!h.hidden&&document.activeElement?.dataset?.cmdkInput!==undefined?'':null;})()");}
+      if(first===null)return false;
+      w.win.webContents.insertText(label);
+      for(let i=0;i<30;i++){await wait(60);first=await w.js("(()=>{const o=document.querySelector('#portal-entry [data-command-palette] [role=option]');return o?(o.querySelector('.cmdk-l')||{}).textContent||'':'';})()");if(first===label)break;}
+      const ran=first===label;
+      if(ran)await key(w,'Return');else await key(w,'Escape');
+      await wait(450);
+      return ran;
+    }
     async function goRoom(w,room){
       const path=[];
       if((await state(w)).fan){await key(w,'Escape');await until(w,s=>!s.fan,{timeout:2000});}
-      if(CK_OPEN[room]||CK_LINK.includes(room)){
-        if(!(await reachable(w,CK_SEL(room)))&&await pressReachable(w,SEG_TAB('oneclick')))path.push('seg:oneclick');
-        if(await pressReachable(w,CK_SEL(room)))path.push('cockpit:'+room);
-        else if(room==='subs'&&await toSubs(w))path.push('fan:subs');
-      }else if(OFFICE_AXIS.includes(room)||CHECKUP_AXIS.includes(room)){
-        const axis=CHECKUP_AXIS.includes(room)?'oneclick':'office';
-        if(!(await reachable(w,SUBNAV_TAB(STATUS_KEYS.includes(room)?'status':room)))&&await pressReachable(w,SEG_TAB(axis)))path.push('seg:'+axis);
-        // 「사무실」 칸이 이미 그 방(직전에 본 하위 탭, 처음은 일감 확인)을 열었으면 하위 탭을 다시 누르지 않는다
-        if(path.length&&(await progNow(w))===room){}
-        else if(STATUS_KEYS.includes(room)){
-          if(!(await reachable(w,STATUS_CELL(room)))&&await pressReachable(w,SUBNAV_TAB('status')))path.push('subnav:status');
-          if((await progNow(w))!==room&&await pressReachable(w,STATUS_CELL(room)))path.push('cell:'+room);
-        }
-        // 칸을 막 옮긴 참이면 하위 탭 줄이 자리 잡는 중일 수 있다. 바쁜 PC에서 0.45초로 모자랐다(12-10)
-        else{for(let i=0;path.length&&i<30&&!(await reachable(w,SUBNAV_TAB(room)));i++)await wait(100);if(await pressReachable(w,SUBNAV_TAB(room)))path.push('subnav:'+room);}
-      }
+      const label=ROOM_LABEL[room];
+      // 이미 그 방이어도 Ctrl K로 다시 연다(찾기는 지금 방도 「지금 여기」로 보여 주고, 다시 열면 그 방의 판을 다시 읽는다. goBackup이 이 길로 새 판을 받는다)
+      if(label&&await paletteRun(w,label))path.push('palette:'+room);
       await wait(250);
       const prog=await progNow(w);
       return {ok:prog===room&&path.length>0,prog,path};
+    }
+    // 오늘의 묶음 줄을 사람처럼 눌러 시트를 열고, 그 시트에서 한 줄의 여는 단추를 누른다(둘 다 손 밑에 있을 때만). 이미 열린 시트는 먼저 닫는다
+    const TODAY_GROUP_OF={pc:'pc',backup:'pc',update:'pc',ai:'ai',runtime:'ai',rsi:'ai',todo:'work',sns:'work',site:'biz',biz:'biz'};
+    async function todayRow(w,row){
+      if(await w.js("(()=>{const s=document.querySelector('#orb-td-sheet');return !!s&&!s.hidden&&!s.closest('[hidden]');})()")){await key(w,'Escape');await wait(400);}
+      if(!(await pressReachable(w,`#portal-entry [data-room=solio-oneclick] [data-td-group="${TODAY_GROUP_OF[row]}"]`)))return false;
+      await wait(300);
+      return pressReachable(w,`#orb-td-sheet [data-td-row="${row}"]`);
     }
     // 걸리면 무엇이 그 점을 덮었는지(hit)도 돌려준다(pointerAt). underPointer는 참 거짓만 준다
     const pointerAt=(w,sel)=>w.js(`(()=>{const b=document.querySelector(${JSON.stringify(sel)});if(!b)return {ok:false,hit:'missing'};b.scrollIntoView({block:'center'});const r=b.getBoundingClientRect(),h=document.elementFromPoint(r.left+r.width/2,r.top+r.height/2);const ok=r.width>0&&r.height>0&&b.contains(h);return {ok,hit:ok?null:(h?(h.tagName+'.'+String(h.className||'').slice(0,60)+(h.dataset&&Object.keys(h.dataset).length?'['+Object.keys(h.dataset).join(',')+']':'')):'none'),box:[Math.round(r.left),Math.round(r.top),Math.round(r.width),Math.round(r.height)]};})()`);
@@ -224,6 +229,10 @@ if(!process.versions.electron){
             open,boot,until,wait,capture,check,profile,out,signedIn,subsRich,owner:ACCOUNT,before:ONLY.includes('card-before'),goRoom
           });
         }
+        // 솔리오 「오늘」 첫 화면과 다섯 자리(메뉴 정리 1단계, solio-today-browser-check.cjs)
+        if(only('today')&&mode==='main'){
+          await require('./solio-today-browser-check.cjs')({open,boot,until,wait,capture,check,key,state,signedIn,subsReady,subsRich,subsNone,reachable,poll,consoleErrors,blockedRequests});
+        }
         // 1. 처음 켬(로그아웃)
         if(only('estimate')&&mode==='main'){
           const w=await open();
@@ -246,8 +255,8 @@ if(!process.versions.electron){
           }finally{w.win.destroy();}
         }
         if(only('calm')&&mode==='main'){
-          // SYNK Calm(12-08): 본체가 Calm 창 다리(openCalm)를 준 PC에서 커스텀 고르기의 「휴식」 묶음과 Ctrl+K 찾기가 그 다리를 부르고, 젤리 탭은 커스텀에 그대로다.
-          // 1440, 가장 작은 창을 150%로 확대한 640, 휴대폰 폭 390으로 찍는다
+          // SYNK Calm(12-08, 12-13 메뉴 정리 1단계): 본체가 Calm 창 다리(openCalm)를 준 PC에서 머리의 「더 보기」 시트와 Ctrl+K 찾기가 그 다리를 부르고, 오늘은 그대로다.
+          // 커스텀 목록은 1단계부터 화면에 서지 않는다(옛 흐름은 커스텀 고르기의 「휴식」 묶음을 눌렀다). 1440과 가장 작은 창 960×680으로 찍는다
           const errs0=consoleErrors.length,blocked0=blockedRequests.length;
           const w=await open({calm:true});
           try{
@@ -255,43 +264,29 @@ if(!process.versions.electron){
             const entered=await until(w,s=>s.mode==='app'&&s.ui==='app',{timeout:15000});
             check('calm enters the real Solio room',entered.ok,entered.state);
             await wait(1200);
-            const cm=()=>w.js(`(()=>{const q=s=>document.querySelector('#portal-entry '+s),vis=n=>!!n&&!n.hidden&&!n.closest('[hidden]')&&n.getClientRects().length>0,txt=(n,s)=>((n.querySelector(s)||{}).textContent||'').trim(),room=q('[data-room=solio-custom]');
-              const groups=room?[...room.querySelectorAll('.cmenu-group-box')].filter(vis).map(g=>[txt(g,'.cmenu-gh'),[...g.querySelectorAll('.cmenu-prow')].map(b=>b.dataset.key+':'+txt(b,'.cmenu-t')+':'+b.getAttribute('aria-pressed'))]):[];
-              const rows=room?[...room.querySelectorAll('.cmenu-row')].filter(vis).map(b=>b.dataset.key+':'+txt(b,'.cmenu-t')+':'+txt(b,'.cmenu-group')):[];
-              const seg=[...document.querySelectorAll('#portal-entry [data-orb-seg] [role=tab]')].filter(vis).map(b=>b.dataset.orbArg+':'+b.getAttribute('aria-selected'));
-              return {room:vis(room),groups,rows,seg,prog:q('.orb-stage')?.dataset.prog||null};})()`);
-            const shots=async name=>{for(const [W,Hh] of [[1440,900],[640,453],[390,844]]){w.win.setContentSize(W,Hh);await wait(380);await capture(w,`${name}-${W}`);}w.win.setContentSize(1440,900);await wait(300);};
-            const PICK='#portal-entry [data-room=solio-custom] .cmenu-prow[data-key=calm]',ROW='#portal-entry [data-room=solio-custom] .cmenu-row[data-key=calm]';
-            const tab=await pressReachable(w,SEG_TAB('custom'));
-            const c0=await poll(cm,v=>v.room&&v.groups.length>0);
-            const rest=c0.groups.find(g=>g[0]==='휴식');
-            check('calm the empty 커스텀 picker has a 휴식 group holding only SYNK Calm, not chosen yet',tab&&!!rest&&JSON.stringify(rest[1])===JSON.stringify(['calm:SYNK Calm:false']),c0);
-            await w.js(`document.querySelector(${JSON.stringify(PICK)})?.scrollIntoView({block:'center'});true`);
-            await shots('calm-pick');
-            check('calm the SYNK Calm pick row is under the hand',await reachable(w,PICK));
-            check('calm seeing the picker opens nothing yet',!(await calls(w)).includes('openCalm'));
-            // 크기를 바꿔 찍는 동안 방이 스크롤됐을 수 있다. 누르기 전에 그 단추를 화면 가운데로 가져온다(머리 띠 밑에 숨지 않게)
-            const centre=sel=>w.js(`(()=>{const b=document.querySelector(${JSON.stringify(sel)});b?.scrollIntoView({block:'center'});return !!b;})()`);
-            const DONE='#portal-entry [data-room=solio-custom] [data-cmenu="done"]';
-            await centre(PICK);const picked=await pressReachable(w,PICK);
-            await centre(DONE);const doneAt=await pointerAt(w,DONE);const done=await pressReachable(w,DONE);
-            const c1=await poll(cm,v=>v.rows.length===1);
-            check('calm after 편집 완료 the list shows SYNK Calm under 휴식 and still opens nothing',picked&&done&&JSON.stringify(c1.rows)===JSON.stringify(['calm:SYNK Calm:휴식'])&&!(await calls(w)).includes('openCalm'),{c1,picked,done,doneAt});
-            await shots('calm-list');
-            await centre(ROW);const rowPressed=await pressReachable(w,ROW);
-            const c2=await cm();
-            check('calm pressing the SYNK Calm row calls the desktop Calm window once and the 커스텀 tab stays',rowPressed&&(await calls(w)).filter(x=>x==='openCalm').length===1&&c2.room&&c2.seg.includes('custom:true'),c2);
+            const MORE='#portal-entry [data-more-btn]',ROW='#portal-entry [data-more-sheet] .ms-item[data-orb-arg="calm"]';
+            const st=()=>w.js(`(()=>{const q=s=>document.querySelector('#portal-entry '+s),vis=n=>!!n&&!n.hidden&&!n.closest('[hidden]')&&n.getClientRects().length>0,m=q('[data-more-sheet]');
+              return {more:vis(m)?[...m.querySelectorAll('.ms-item')].filter(vis).map(b=>b.dataset.orbArg+':'+((b.querySelector('b')||{}).textContent||'').trim()):null,prog:q('.orb-stage')?.dataset.prog||null,today:vis(q('[data-room=solio-oneclick] [data-td]'))};})()`);
+            const shots=async name=>{for(const [W,Hh] of [[1440,900],[960,680]]){w.win.setContentSize(W,Hh);await wait(380);await capture(w,`${name}-${W}`);}w.win.setContentSize(1440,900);await wait(300);};
+            const opened=await pressReachable(w,MORE);
+            const c0=await poll(st,v=>Array.isArray(v.more));
+            check('calm the head 더 보기 sheet lists SYNK Calm on a PC that has the Calm window',opened&&Array.isArray(c0.more)&&c0.more.includes('calm:SYNK Calm'),c0);
+            await shots('calm-more');
+            check('calm the SYNK Calm row is under the hand',await reachable(w,ROW));
+            check('calm seeing the sheet opens nothing yet',!(await calls(w)).includes('openCalm'));
+            const rowPressed=await pressReachable(w,ROW);
+            const c1=await poll(st,v=>v.more===null);
+            check('calm pressing SYNK Calm calls the desktop Calm window once, closes the sheet and 오늘 stays',rowPressed&&(await calls(w)).filter(x=>x==='openCalm').length===1&&c1.more===null&&c1.today&&c1.prog==='oneclick',c1);
             // Ctrl+K: 「명상」으로 찾으면 SYNK Calm이 첫 줄이고, Enter가 같은 다리를 한 번 더 부른다
             const pal=()=>w.js("(()=>{const h=document.querySelector('#portal-entry [data-command-palette]'),opts=[...h.querySelectorAll('[role=option]')];return {open:!h.hidden,options:opts.length,labels:opts.slice(0,4).map(o=>(o.querySelector('.cmdk-l')||{}).textContent||''),active:document.activeElement?.dataset?.cmdkInput!==undefined};})()");
-            await w.js("document.querySelector('#portal-entry [data-orb-seg] [data-orb-arg=custom]').focus()");
             w.win.webContents.sendInputEvent({type:'keyDown',keyCode:'K',modifiers:['control']});w.win.webContents.sendInputEvent({type:'keyUp',keyCode:'K',modifiers:['control']});await wait(150);
             await poll(pal,v=>v.open&&v.active);w.win.webContents.insertText('명상');
             const k1=await poll(pal,v=>v.labels[0]==='SYNK Calm');
             check('calm typing 명상 in Ctrl+K brings SYNK Calm first',k1.open&&k1.labels[0]==='SYNK Calm',k1);
             await shots('calm-palette');
             await key(w,'Return');
-            const k2=await poll(pal,v=>!v.open);const c3=await cm();
-            check('calm Enter on it calls the desktop Calm window again, closes the palette and keeps the 커스텀 tab',!k2.open&&(await calls(w)).filter(x=>x==='openCalm').length===2&&c3.room&&c3.seg.includes('custom:true'),{k2,c3});
+            const k2=await poll(pal,v=>!v.open);const c3=await st();
+            check('calm Enter on it calls the desktop Calm window again, closes the palette and 오늘 stays',!k2.open&&(await calls(w)).filter(x=>x==='openCalm').length===2&&c3.today&&c3.prog==='oneclick',{k2,c3});
             check('calm leaves no console error and no outside request',consoleErrors.length===errs0&&blockedRequests.length===blocked0,{errors:consoleErrors.slice(errs0),blocked:blockedRequests.slice(blocked0)});
           }finally{w.win.destroy();}
         }
@@ -391,16 +386,16 @@ if(!process.versions.electron){
           await w.js("(()=>{const r=document.getElementById('portal-entry');r.dispatchEvent(new PointerEvent('pointerdown',{bubbles:true,pointerType:'mouse',clientX:20,clientY:innerHeight-20}));})()");
           const c3=await until(w,s=>!s.fan);check('9 a press outside closes a pinned fan',c3.ok,c3.state);
           await click(w,'.here-orb');await until(w,s=>s.fan);await wait(500);await click(w,'.here-orb');const c4=await until(w,s=>!s.fan);check('9 pressing the orb again closes the fan',c4.ok,c4.state);
-          // 첫 화면(12-06 최종부터 원클릭 콕핏)에서 펼침의 「설정」으로 연 방은 Esc로 닫으면 콕핏으로 돌아오고, 연 단추(펼침)가 숨었으니 초점은 구 단추에 온다(orb-face.mjs closeAside)
-          const onToday="(()=>{const t=document.querySelector('#portal-entry [data-room=solio-oneclick]');return !!t&&!t.closest('[hidden]')&&t.getClientRects().length>0&&!!t.querySelector('[data-ck-open]');})()";
+          // 첫 화면(12-13부터 오늘)에서 펼침의 「설정」으로 연 방은 Esc로 닫으면 오늘로 돌아오고, 연 단추(펼침)가 숨었으니 초점은 구 단추에 온다(orb-face.mjs closeAside)
+          const onToday="(()=>{const t=document.querySelector('#portal-entry [data-room=solio-oneclick]');return !!t&&!t.closest('[hidden]')&&t.getClientRects().length>0&&!!t.querySelector('[data-td]');})()";
           const today0=await w.js(onToday);
           await click(w,'.here-orb');await until(w,s=>s.fan);await wait(500);await w.js("document.querySelector('.fan [data-foot=settings]').focus()");await click(w,'.fan [data-foot="settings"]');await wait(700);
           const st0=await w.js("!document.querySelector('#portal-entry [data-room=settings]').hidden");
           await key(w,'Escape');await wait(400);
           const today1={today:await w.js(onToday),settings:await w.js("!document.querySelector('#portal-entry [data-room=settings]').hidden"),onOrb:await w.js("document.activeElement===document.querySelector('#portal-entry .here-orb')")};
-          check('9 a room opened from the 원클릭 cockpit first screen closes with Esc back to the cockpit, with focus on the orb',today0&&st0&&today1.today&&!today1.settings&&today1.onOrb,{today0,st0,...today1});
+          check('9 a room opened from the 오늘 first screen closes with Esc back to 오늘, with focus on the orb',today0&&st0&&today1.today&&!today1.settings&&today1.onOrb,{today0,st0,...today1});
           // 구독 방 맨 아래 「계정 관리」 → 새 얼굴의 계정 관리 방(2단계 둘째 조각 설계 9절). 옛 구독 판은 열리지 않는다
-          // 첫 화면은 원클릭 콕핏이라 사람처럼 펼침에서 구독 방을 앞에 세우고, 「계정 관리」가 정말 손 밑에 있는지 본 뒤 누른다(숨은 방의 단추는 초점을 받지 못한다)
+          // 첫 화면은 오늘이라 사람처럼 Ctrl K로 구독 방을 앞에 세우고, 「계정 관리」가 정말 손 밑에 있는지 본 뒤 누른다(숨은 방의 단추는 초점을 받지 못한다)
           const onSubs9=await toSubs(w),manageAt=await pointerAt(w,'#portal-entry [data-orb-act=subs-manage]');
           check('9 the subscriptions room stands in front and 「계정 관리」 is really under the pointer',onSubs9&&manageAt.ok,{onSubs9,manageAt});
           // 실제 누름처럼 단추에 초점을 먼저 둔다(js의 click()은 초점을 옮기지 않는다). 방은 연 단추를 기억해 닫을 때 초점을 돌려준다
@@ -486,23 +481,26 @@ if(!process.versions.electron){
         if(only('16')&&mode==='main'){
           const w=await open();await boot(w,{subs:subsReady,visits:{ok:true,available:true,summary:visitSummary()}},{restore:signedIn('none')});
           await until(w,s=>s.mode==='app'&&s.ui==='app',{timeout:12000});await wait(1600);
-          const heads=()=>w.js("(()=>{const vis=b=>!!b&&!b.hidden&&!b.closest('[hidden]')&&b.getClientRects().length>0;return {seg:[...document.querySelectorAll('#portal-entry [data-orb-seg] [role=tab]')].filter(vis).map(b=>b.dataset.orbArg+':'+b.getAttribute('aria-selected')),sub:[...document.querySelectorAll('#portal-entry [data-office-subnav] [data-orb-arg]')].filter(vis).map(b=>b.dataset.orbArg+':'+b.textContent+':'+b.getAttribute('aria-current')),objs:[...document.querySelectorAll('#portal-entry [data-orb-prog]')].filter(vis).length,rail:document.querySelector('#portal-entry [data-orb-rail]').hidden,prog:document.querySelector('#portal-entry .orb-stage').dataset.prog||null};})()");
+          const heads=()=>w.js("(()=>{const vis=b=>!!b&&!b.hidden&&!b.closest('[hidden]')&&b.getClientRects().length>0;return {seg:[...document.querySelectorAll('#portal-entry [data-orb-seg] [role=tab]')].filter(vis).map(b=>b.dataset.orbArg+':'+b.getAttribute('aria-selected')),sub:[...document.querySelectorAll('#portal-entry [data-office-subnav] [data-orb-arg]')].filter(vis).map(b=>b.dataset.orbArg+':'+b.textContent+':'+b.getAttribute('aria-current')),objs:[...document.querySelectorAll('#portal-entry [data-orb-prog]')].filter(vis).length,rail:document.querySelector('#portal-entry [data-orb-rail]').hidden,prog:document.querySelector('#portal-entry .orb-stage').dataset.prog||null,today:vis(document.querySelector('#portal-entry [data-room=solio-oneclick] [data-td]'))};})()");
           const h0=await heads();
-          check('16 a viewer account lands on 점검실 원클릭 with the four jelly tabs 점검실 · 사무실 · 디자인실 · 커스텀, only the 점검실 sub tabs, and the old object rail stays gone',JSON.stringify(h0.seg)===JSON.stringify(['oneclick:true','office:false','design:false','custom:false'])&&h0.prog==='oneclick'&&h0.objs===0&&h0.rail&&h0.sub[0]==='oneclick:점검실 원클릭:page'&&!h0.sub.some(x=>/^(todo|visits|bizplan):/.test(x)),h0);
+          check('16 a viewer account lands on 오늘 with no head axis tabs, no sub tab row and no object rail',h0.seg.length===0&&h0.prog==='oneclick'&&h0.today&&h0.objs===0&&h0.rail&&h0.sub.length===0,h0);
           const asked=(await calls(w)).filter(c=>c==='visits-snapshot').length;check('16 the summary is read once on arriving at Solio',asked===1,{asked});
-          // 「사무실」 칸: 처음에는 일감 확인을 열고, 하위 탭 줄은 일감 확인 · 사업계획서(모든 회원)와 이 계정에 열린 방문자로 선다. 방문자 탭으로 방문자 분석을 연다(구독은 원클릭 콕핏의 AI 구독 줄이다)
+          // 2026-12-13 메뉴 정리 1단계: 방문자 분석은 오늘의 「사이트와 사업」 묶음 줄이나 Ctrl K 「안쪽 방」에서 연다. 방 위에는 「‹ 오늘」 뒤로 단추 하나만 선다
           const g1=await goRoom(w,'visits');const h1=await heads();
-          check('16 사무실 then the 현황 sub tab opens 방문자 분석 for an account without an office, and the sub tabs are 사무실 원클릭 · 일감 확인 · 사업계획서 · 현황 with 현황 current',g1.ok&&JSON.stringify(g1.path)===JSON.stringify(['seg:office','subnav:status'])&&JSON.stringify(h1.sub)===JSON.stringify(['office-oneclick:사무실 원클릭:false','todo:일감 확인:false','bizplan:사업계획서:false','status:현황:page'])&&h1.seg.includes('office:true'),{g1,h1});
+          check('16 Ctrl K 방문자와 사이트 opens 방문자 분석 for an account without an office, with only the 「‹ 오늘」 bar above it',g1.ok&&JSON.stringify(g1.path)===JSON.stringify(['palette:visits'])&&JSON.stringify(h1.sub)===JSON.stringify(['oneclick:오늘:null'])&&h1.seg.length===0&&!h1.today,{g1,h1});
           check('16 opening 방문자 분석 reads its summary again',(await calls(w)).filter(c=>c==='visits-snapshot').length>=asked+1);
-          await capture(w,'visits-subnav');
-          // 손을 올려 머물러도 열리지 않는다(12-02 유호님 「마우스오버 자동 열림 제거」). 옛 오브제 줄의 「머물면 0.18초 뒤 열림」은 하위 탭에 없다
+          await capture(w,'visits-today-bar');
+          // 손을 올려 머물러도 열리지 않는다(12-02 유호님 「마우스오버 자동 열림 제거」). 「‹ 오늘」 뒤로 단추 위에 머물러도 오늘로 돌아가지 않는다
           await w.js("(()=>{window.__ptr=null;window.__move=(x,y)=>{const t=document.elementFromPoint(x,y)||document.body,prev=window.__ptr,o={bubbles:true,cancelable:true,composed:true,pointerType:'mouse',pointerId:1,isPrimary:true,clientX:x,clientY:y};if(prev!==t){if(prev)prev.dispatchEvent(new PointerEvent('pointerout',{...o,relatedTarget:t}));t.dispatchEvent(new PointerEvent('pointerover',{...o,relatedTarget:prev}));window.__ptr=t;}t.dispatchEvent(new PointerEvent('pointermove',o));return true;};return true;})()");
           const move=async(x,y)=>{await w.js('window.__move('+x+','+y+')');await wait(20);};
           const rect=sel=>w.js('(()=>{const r=document.querySelector('+JSON.stringify(sel)+').getBoundingClientRect();return {x:Math.round(r.left+r.width/2),y:Math.round(r.top+r.height/2)};})()');
-          // 일감 확인 탭은 구 곁(펼침이 열리는 구역)에 가깝다. 구에서 떨어진 사업계획서 탭에 머문다
-          const st=await rect(SUBNAV_TAB('bizplan'));await move(st.x,st.y);await wait(1300);
+          const st=await rect('#portal-entry [data-office-subnav] .subnav-back');await move(st.x,st.y);await wait(1300);
           const rest=await w.js("({prog:document.querySelector('#portal-entry .orb-stage').dataset.prog,fan:document.querySelector('#portal-entry .orb-stage').dataset.fan==='1',on:document.elementFromPoint("+st.x+","+st.y+")?.closest?.('[data-office-subnav] [data-orb-arg]')?.dataset.orbArg||null,hit:(document.elementFromPoint("+st.x+","+st.y+")?.outerHTML||'').slice(0,90)})");
-          check('16 resting the pointer on the 사업계획서 sub tab does not open it',rest.on==='bizplan'&&rest.prog==='visits'&&!rest.fan,rest);
+          const geo=await w.js("(()=>{const b=s=>{const e=document.querySelector(s);if(!e||!e.getClientRects().length)return null;const r=e.getBoundingClientRect();return [Math.round(r.left),Math.round(r.top),Math.round(r.right),Math.round(r.bottom)];};return {orb:b('#portal-entry .here-orb'),name:b('#portal-entry .here-name'),back:b('#portal-entry [data-office-subnav] .subnav-back'),fan:b('#portal-entry .fan')};})()");
+          if(rest.fan)await capture(w,'visits-back-rest-fan');
+          check('16 resting the pointer on 「‹ 오늘」 does not go back',rest.prog==='visits',{...rest,geo});
+          check('16 resting the pointer on 「‹ 오늘」 keeps it under the hand: the fan near the orb does not open over it',rest.on==='oneclick'&&!rest.fan,{...rest,geo});
+          if(rest.fan){await key(w,'Escape');await wait(400);}
           // 찍는 동안 창 크기가 바뀌어도 손 밑의 탭이 눌리지 않게 포인터를 왼쪽 아래 빈 곳에 둔다
           await move(12,660);await wait(500);
           await captureSizes(w,'visits');
@@ -519,59 +517,53 @@ if(!process.versions.electron){
           const bottom=await w.js("(()=>{const room=document.querySelector('#portal-entry [data-room=solio-visits]');room.scrollTop=room.scrollHeight;room.dispatchEvent(new Event('scroll'));const r=room.getBoundingClientRect(),read=room.querySelector('.read').getBoundingClientRect(),cs=getComputedStyle(room),m=cs.maskImage||cs.webkitMaskImage||'';return {scrolls:room.scrollHeight>room.clientHeight+4,gap:Math.round(r.bottom-read.bottom),mask:m.includes('linear-gradient'),topFade:room.classList.contains('scrolled')&&(m.startsWith('linear-gradient(transparent')||m.startsWith('linear-gradient(rgba(0, 0, 0, 0)')),open:room.querySelectorAll('.more.open').length};})()");
           check('16 the last line stays above the bottom fade, and a scrolled room fades its top edge too',bottom.scrolls&&bottom.mask&&bottom.topFade&&bottom.open===5&&bottom.gap>=30,bottom);
           await capture(w,'visits-bottom');
-          // 새 장면(1분마다 오는 상대 시각, 방문자 탭을 다시 눌러 읽은 요약)이 와도 눌러 고정한 줄, 펼침, 자판 초점이 그대로다(0.4.97 공개 후보 검수 A2)
+          // 새 장면(같은 방을 Ctrl K로 다시 열어 읽은 요약. 찾기 창은 지금 방도 「지금 여기」로 보여 준다)이 와도 눌러 고정한 줄과 펼침이 그대로다(0.4.97 공개 후보 검수 A2).
+          // 찾기 창이 초점을 가져가므로 줄의 자판 초점은 여기서 보지 않는다
           const rowsNow="[...document.querySelectorAll('#portal-entry [data-room=solio-visits] button.row[data-vis]')]";
           const before=await w.js("(()=>{const rows="+rowsNow+";rows[1].focus({preventScroll:true});return {vals:rows.map(b=>b.querySelector('.val').textContent),focus:document.activeElement?.dataset?.vis||null};})()");
           await w.js('window.__orbFixture.setVisits('+JSON.stringify({ok:true,available:true,summary:{...visitSummary(),방문:{...visitSummary().방문,사람:13,앞사람:10}}})+')');
           const reads=(await calls(w)).filter(c=>c==='visits-snapshot').length;
-          // 마우스로 누르듯 초점은 옮기지 않고 누른다(눌러 다시 읽는 동안 줄의 자판 초점이 그대로인지 본다)
-          await w.js("document.querySelector('#portal-entry [data-office-subnav] [data-orb-arg=status]').click()");await wait(700);
+          const again=await paletteRun(w,'방문자와 사이트');await wait(700);
           const kept=await w.js("(()=>{const rows="+rowsNow+";return {reads:window.__orbFixture.calls().filter(c=>c==='visits-snapshot').length,vals:rows.map(b=>b.querySelector('.val').textContent),pinned:rows.filter(b=>b.classList.contains('pin')&&b.classList.contains('opened')&&b.getAttribute('aria-expanded')==='true'&&!b.nextElementSibling.hasAttribute('aria-hidden')).length,open:document.querySelectorAll('#portal-entry [data-room=solio-visits] .more.open').length,focus:document.activeElement?.dataset?.vis||null,prog:document.querySelector('#portal-entry .orb-stage').dataset.prog};})()");
-          check('16 a fresh scene for the same account keeps the pinned lines open and the keyboard focus on its line',kept.reads===reads+1&&JSON.stringify(kept.vals)!==JSON.stringify(before.vals)&&kept.pinned===5&&kept.open===5&&before.focus!==null&&kept.focus===before.focus&&kept.prog==='visits',{before,...kept});
-          // 자판: 하위 탭은 보통 단추다(data-orb-act=subnav). 자판으로 「일감 확인」 · 「사업계획서」를 누르면 그 방이 열리고 초점은 누른 탭에 남는다(젤리 탭과 같다, 0.4.97 최종 검수 F1의 뜻). 그 뒤 Tab은 연 방 안으로 내려간다
-          const kbState="({sub:document.activeElement?.closest?.('[data-office-subnav]')?document.activeElement.dataset.orbArg:null,act:document.activeElement?.dataset?.orbAct||null,orb:document.activeElement===document.querySelector('#portal-entry .here-orb'),room:document.activeElement?.closest?.('[data-room]')?.dataset?.room||null,prog:document.querySelector('#portal-entry .orb-stage').dataset.prog,todo:!document.querySelector('#portal-entry [data-room=solio-todo]').closest('[hidden]'),current:[...document.querySelectorAll('#portal-entry [data-office-subnav] [data-orb-arg]')].map(b=>b.dataset.orbArg+':'+b.getAttribute('aria-current'))})";
-          await w.js("document.querySelector('#portal-entry [data-office-subnav] [data-orb-arg=todo]').focus()");await key(w,'Return');await wait(500);
-          const kbTodo=await w.js(kbState);
-          check('16 Enter on the 일감 확인 sub tab opens the card and keeps the focus on that tab',kbTodo.todo&&kbTodo.sub==='todo'&&kbTodo.act==='subnav'&&!kbTodo.orb&&JSON.stringify(kbTodo.current)===JSON.stringify(['office-oneclick:false','todo:page','bizplan:false','status:false']),kbTodo);
-          await w.js("document.querySelector('#portal-entry [data-office-subnav] [data-orb-arg=bizplan]').focus()");await key(w,'Return');await wait(700);
-          const kbBiz=await w.js(kbState);
-          check('16 Enter on the 사업계획서 sub tab opens the business plan room and keeps the focus on that tab',kbBiz.prog==='bizplan'&&!kbBiz.todo&&kbBiz.sub==='bizplan'&&!kbBiz.orb&&JSON.stringify(kbBiz.current)===JSON.stringify(['office-oneclick:false','todo:false','bizplan:page','status:false']),kbBiz);
+          check('16 a fresh read of the same room (Ctrl K to it again) keeps the pinned lines open',again&&kept.reads===reads+1&&JSON.stringify(kept.vals)!==JSON.stringify(before.vals)&&kept.pinned===5&&kept.open===5&&kept.prog==='visits',{again,before,...kept});
+          // 자판: 「‹ 오늘」 뒤로 단추에서 Tab은 연 방 안으로 내려가고, Enter는 오늘로 돌아간다(초점은 얼굴 안에 남는다)
+          const kbState="({back:!!document.activeElement?.closest?.('[data-office-subnav]'),orb:document.activeElement===document.querySelector('#portal-entry .here-orb'),room:document.activeElement?.closest?.('[data-room]')?.dataset?.room||null,prog:document.querySelector('#portal-entry .orb-stage').dataset.prog,todo:!document.querySelector('#portal-entry [data-room=solio-todo]').closest('[hidden]'),today:(()=>{const t=document.querySelector('#portal-entry [data-room=solio-oneclick] [data-td]');return !!t&&!t.closest('[hidden]')&&t.getClientRects().length>0;})(),inFace:document.querySelector('#portal-entry').contains(document.activeElement)&&document.activeElement!==document.body,active:(document.activeElement?.outerHTML||'').slice(0,80)})";
+          await w.js("document.querySelector('#portal-entry [data-office-subnav] .subnav-back').focus()");
           let kbIn=null;for(let i=0;i<8;i++){await key(w,'Tab');await wait(120);kbIn=await w.js(kbState);if(kbIn.room)break;}
-          check('16 Tab from the sub tabs goes into the open business plan room',kbIn?.room==='solio-bizplan'&&kbIn.prog==='bizplan',kbIn);
-          await w.js("document.querySelector('#portal-entry [data-office-subnav] [data-orb-arg=status]').focus()");await key(w,'Return');await wait(500);
-          const kbVis=await w.js(kbState);
-          let kbVisIn=null;for(let i=0;i<8;i++){await key(w,'Tab');await wait(120);kbVisIn=await w.js(kbState);if(kbVisIn.room)break;}
-          check('16 Enter on the 현황 sub tab opens it with focus on the tab, and Tab then goes into the 방문자 분석 room',kbVis.prog==='visits'&&kbVis.sub==='status'&&kbVisIn?.room==='solio-visits',{kbVis,kbVisIn});
-          // 하위 탭 뒤에 얼굴 안의 Tab 자리가 하나도 없으면(그 뒤의 자리를 잠깐 tabindex=-1로 빼서 흉내 낸다) Tab은 얼굴 밖으로 나가지 않고 처음으로 돈다(0.4.97 최종 다시 검수 v4 P3의 의심).
-          // Electron은 문서 끝의 Tab을 문서 처음으로 돌리므로 얼굴의 첫 자리로 온다(이 동작을 지키는 검사). 실제 앱에서는 하위 탭 뒤에 방과 창 단추가 있어 Tab이 그리로 가는 것이 맞는 차례다
+          check('16 Tab from the 「‹ 오늘」 bar goes into the open 방문자 분석 room',kbIn?.room==='solio-visits'&&kbIn.prog==='visits',kbIn);
+          // 「‹ 오늘」 뒤에 얼굴 안의 Tab 자리가 하나도 없으면(그 뒤의 자리를 잠깐 tabindex=-1로 빼서 흉내 낸다) Tab은 얼굴 밖으로 나가지 않고 처음으로 돈다(0.4.97 최종 다시 검수 v4 P3의 의심).
+          // Electron은 문서 끝의 Tab을 문서 처음으로 돌리므로 얼굴의 첫 자리로 온다(이 동작을 지키는 검사). 실제 앱에서는 「‹ 오늘」 뒤에 방과 창 단추가 있어 Tab이 그리로 가는 것이 맞는 차례다
           await w.js("(()=>{const root=document.querySelector('#portal-entry'),last=[...document.querySelectorAll('#portal-entry [data-office-subnav] [data-orb-arg]')].at(-1);window.__untab=[];for(const e of document.querySelectorAll('button,input,select,textarea,a[href],[tabindex]')){if(e!==last&&(last.compareDocumentPosition(e)&Node.DOCUMENT_POSITION_FOLLOWING)){window.__untab.push([e,e.getAttribute('tabindex')]);e.setAttribute('tabindex','-1');}}last.focus();return true;})()");await key(w,'Tab');await wait(250);
           const wrap=await w.js("(()=>{const a=document.activeElement,root=document.querySelector('#portal-entry');const tabbable=[...root.querySelectorAll('button:not([disabled]),input:not([disabled]),a[href],[tabindex]')].filter(e=>e.getAttribute('tabindex')!=='-1'&&!e.closest('[inert]')&&!e.hidden&&!e.closest('[hidden]')&&e.getClientRects().length>0);const r={inRoot:root.contains(a),first:a===tabbable[0],active:(a?.outerHTML||'').slice(0,80),firstIs:(tabbable[0]?.outerHTML||'').slice(0,80)};for(const [e,t] of window.__untab){if(t===null)e.removeAttribute('tabindex');else e.setAttribute('tabindex',t);}return r;})()");
-          check('16 with no Tab stop left after the sub tabs, Tab wraps to the start of the face instead of leaving it',wrap.inRoot&&wrap.first,wrap);
+          check('16 with no Tab stop left after the 「‹ 오늘」 bar, Tab wraps to the start of the face instead of leaving it',wrap.inRoot&&wrap.first,wrap);
+          await w.js("document.querySelector('#portal-entry [data-office-subnav] .subnav-back').focus()");await key(w,'Return');await wait(700);
+          const kbBack=await w.js(kbState);
+          check('16 Enter on 「‹ 오늘」 goes back to 오늘 and the focus stays in the face',kbBack.prog==='oneclick'&&kbBack.today&&!kbBack.todo&&kbBack.inFace,kbBack);
           await move(720,860);await wait(300);
-          // 방문자 분석을 다시 연 뒤에 원클릭 탭과 콕핏의 「AI 구독」 줄을 누른다(누르기가 실제로 구독 방을 여는지 보게)
+          // 방문자 분석을 다시 연 뒤 Ctrl K로 구독과 정산을 연다(찾기가 실제로 구독 방을 여는지 보게)
           await goRoom(w,'visits');
           const beforeSubs=await progNow(w);
           const gs=await goRoom(w,'subs');
-          check('16 점검실 then the cockpit AI subscription line brings the subscriptions room',beforeSubs==='visits'&&gs.ok&&JSON.stringify(gs.path)===JSON.stringify(['seg:oneclick','cockpit:subs'])&&!(await w.js("document.querySelector('#portal-entry [data-room=solio]').hidden")),{beforeSubs,gs});
+          check('16 from 방문자 분석, Ctrl K 구독과 정산 brings the subscriptions room',beforeSubs==='visits'&&gs.ok&&JSON.stringify(gs.path)===JSON.stringify(['palette:subs'])&&!(await w.js("document.querySelector('#portal-entry [data-room=solio]').hidden")),{beforeSubs,gs});
           // 아직 숫자가 없는 요약: 다섯 줄이 모두 남고 큰 숫자 자리가 「측정 전」이다(방을 열 때 다시 읽는다)
           await w.js('window.__orbFixture.setVisits('+JSON.stringify({ok:true,available:true,summary:visitEarly()})+')');
           await goRoom(w,'visits');await wait(400);
           const early=await w.js("(()=>{const room=document.querySelector('#portal-entry [data-room=solio-visits]');return {rows:room.querySelectorAll('button.row[data-vis]').length,vals:[...room.querySelectorAll('button.row[data-vis] .val')].map(v=>v.textContent),zero:/(^|[^0-9])0번/.test([...room.querySelectorAll('button.row[data-vis]')].map(b=>b.textContent).join(' '))};})()");
           check('16 a summary with no numbers yet keeps all five lines as 「측정 전」 with a reason, never 0',early.rows===5&&early.vals.every(v=>v==='측정 전')&&!early.zero,early);
           await capture(w,'visits-early');
-          // 다른 계정(볼 계정이 아님)이 들어오면 앞 계정의 답이 화면에 남지 않는다. 사무실 축도 하위 탭도 없다
+          // 다른 계정(볼 계정이 아님)이 들어오면 앞 계정의 답이 화면에 남지 않는다. 오늘에 서고, 방문자와 사이트는 사이트 점검만으로 열린다
           await w.js('window.__orbFixture.setVisits('+JSON.stringify({ok:true,available:false})+')');
           await w.js('window.__orbFixture.setAuth('+JSON.stringify({...signedIn('none',7),account:{synk_user_id:'60000000-0000-4000-8000-000000000006',display_name:'다른 회원'}})+')');
           await wait(600);const back=await until(w,s=>s.mode==='app'&&s.ui==='app',{timeout:12000});await wait(1200);
           const h2=await heads();
-          const gone=await w.js("(()=>{const room=document.querySelector('#portal-entry [data-room=solio-visits]');return {hidden:room.hidden,rows:room.querySelectorAll('button.row').length,say:room.querySelector('[data-vis-say]').textContent,anyText:/사람이|검색|AI에게/.test(room.textContent),cockpit:!document.querySelector('#portal-entry [data-room=solio-oneclick]').closest('[hidden]')};})()");
-          // 모든 회원에게 원클릭 · 사무실 두 칸이 선다. 볼 계정이 아니면 사무실의 하위 탭에 방문자가 없다(일감 확인 · 사업계획서만)
-          const g3=await goRoom(w,'todo');const h3=await heads();
-          check('16 another account (not a viewer) lands on the cockpit, its 사무실 sub tabs keep 현황 only for the site check, and it never sees the previous answer',back.ok&&JSON.stringify(h2.seg)===JSON.stringify(['oneclick:true','office:false','design:false','custom:false'])&&h2.sub[0]==='oneclick:점검실 원클릭:page'&&!h2.sub.some(x=>/^status:/.test(x))&&h2.objs===0&&gone.cockpit&&gone.hidden&&gone.rows===0&&!gone.say&&!gone.anyText&&g3.ok&&JSON.stringify(h3.sub.map(x=>x.split(':')[0]))===JSON.stringify(['office-oneclick','todo','bizplan','status']),{h2,h3,g3,...gone});
+          const gone=await w.js("(()=>{const room=document.querySelector('#portal-entry [data-room=solio-visits]');return {hidden:room.hidden,rows:room.querySelectorAll('button.row').length,say:room.querySelector('[data-vis-say]').textContent,anyText:/사람이|검색|AI에게/.test(room.textContent)};})()");
+          const g3=await goRoom(w,'todo'),g4=await goRoom(w,'visits');
+          const site=await w.js("(()=>{const room=document.querySelector('#portal-entry [data-room=solio-visits]'),sp=room.querySelector('[data-site-probe]'),vis=n=>!!n&&!n.hidden&&!n.closest('[hidden]')&&n.getClientRects().length>0;return {probe:vis(sp),rows:room.querySelectorAll('button.row[data-vis]').length,anyText:/사람이|AI에게/.test(room.textContent)};})()");
+          check('16 another account (not a viewer) lands on 오늘, never sees the previous answer, and reaches 방문자와 사이트 for the site check only',back.ok&&h2.seg.length===0&&h2.today&&h2.sub.length===0&&h2.objs===0&&gone.hidden&&gone.rows===0&&!gone.say&&!gone.anyText&&g3.ok&&g4.ok&&site.probe&&site.rows===0&&!site.anyText,{h2,g3,g4,site,...gone});
           w.win.destroy();
         }
-        // 19. 솔리오 「계정 건강」(계정건강 PC앱_구현설계 10절 · 11절). 12-06부터 오브제 줄 대신 사무실 하위 탭(구독 · 방문자 · SNS 상태)이 입구다.
-        //     셋을 모두 볼 계정과 계정 건강만 보이는 계정(하위 탭 구독 · SNS 상태)의 경우를 본다.
+        // 19. 솔리오 「계정 건강」(계정건강 PC앱_구현설계 10절 · 11절). 12-13부터 입구는 오늘의 묶음 줄과 Ctrl K 「안쪽 방」이고, 칸이 둘 이상이면 방 맨 위에 현황 칸 줄이 선다.
+        //     셋을 모두 볼 계정과 계정 건강만 보이는 계정의 경우를 본다.
         //     요약은 판 1의 견본(tests/fixtures)을 지금 시각으로 옮겨 쓴다. 안쪽 글 하나에 태그를 넣어 글자로만 들어가는지 본다
         if(only('19')&&mode==='main'){
           const sample=JSON.parse(fs.readFileSync(path.join(root,'tests','fixtures','sns-health-summary-v1.json'),'utf8'));
@@ -588,16 +580,16 @@ if(!process.versions.electron){
           const ROOM="document.querySelector('#portal-entry [data-room=solio-health]')";
           const rowsNow="[..."+ROOM+".querySelectorAll('button.row[data-vis]')]";
 
-          // 가. 방문자 분석과 계정 건강을 모두 볼 계정: 「사무실」 칸과 하위 탭 셋(구독 · 방문자 · SNS 상태)
+          // 가. 방문자 분석과 계정 건강을 모두 볼 계정: Ctrl K로 열고, 방 맨 위에 현황 칸 줄(SNS 상태 · 방문자와 사이트)이 선다
           const w=await open();await boot(w,{subs:subsReady,visits:{ok:true,available:true,summary:visitSummary()},health:healthAnswer(healthSummary())},{restore:signedIn('none')});
           await until(w,s=>s.mode==='app'&&s.ui==='app',{timeout:12000});await wait(1600);
           const asked=(await calls(w)).filter(c=>c==='health-snapshot').length,askedVisits=(await calls(w)).filter(c=>c==='visits-snapshot').length;
           check('19 each summary is read once on arriving at Solio',asked===1&&askedVisits===1,{asked,askedVisits});
           const g1=await goRoom(w,'health'),o1=await subTabs(w);
-          check('19 a viewer of both reaches 계정 건강 through 사무실 and the sub tabs 사무실 원클릭 · 일감 확인 · 사업계획서 · 현황 in that order, and no object rail comes back',g1.ok&&JSON.stringify(g1.path)===JSON.stringify(['seg:office','subnav:status'])&&JSON.stringify(await cellsOf(w))===JSON.stringify(['health:SNS 상태:true','visits:방문자와 사이트:false'])&&JSON.stringify(o1.sub)===JSON.stringify(['office-oneclick:사무실 원클릭:false','todo:일감 확인:false','bizplan:사업계획서:false','status:현황:page'])&&o1.objs===0&&o1.seg.includes('office'),{g1,o1});
-          await capture(w,'health-subnav');
-          // 「사무실」 칸은 처음에 일감 확인을 연다. 방문자 분석은 다시 읽지 않는다
-          check('19 opening 계정 건강 reads its summary again, and the 사무실 tab (which opens 사무실 원클릭 first) reads 방문자 분석 at most once more for its 03 line',(await calls(w)).filter(c=>c==='health-snapshot').length>=2&&(await calls(w)).filter(c=>c==='visits-snapshot').length<=2,{calls:(await calls(w)).filter(c=>/-snapshot$/.test(c))});
+          check('19 a viewer of both reaches 계정 건강 through Ctrl K, the 현황 cells SNS 상태 · 방문자와 사이트 stand on top, only the 「‹ 오늘」 bar stands over it, and no object rail comes back',g1.ok&&JSON.stringify(g1.path)===JSON.stringify(['palette:health'])&&JSON.stringify(await cellsOf(w))===JSON.stringify(['health:SNS 상태:true','visits:방문자와 사이트:false'])&&JSON.stringify(o1.sub)===JSON.stringify(['oneclick:오늘:null'])&&o1.objs===0&&o1.seg.length===0,{g1,o1});
+          await capture(w,'health-today-bar');
+          // 계정 건강을 열 때 그 요약을 다시 읽는다. 방문자 분석은 많아야 한 번 더 읽는다
+          check('19 opening 계정 건강 reads its summary again, and 방문자 분석 is read at most once more',(await calls(w)).filter(c=>c==='health-snapshot').length>=2&&(await calls(w)).filter(c=>c==='visits-snapshot').length<=2,{calls:(await calls(w)).filter(c=>/-snapshot$/.test(c))});
           await pointer(w);
           await move(w,12,660);await wait(500);
           await captureSizes(w,'health');
@@ -607,13 +599,13 @@ if(!process.versions.electron){
             gaps.push(await w.js("(()=>{const box=(e)=>{const r=document.createRange();r.selectNodeContents(e);const b=r.getBoundingClientRect();return b.width?b:null;};const rows=[..."+ROOM+".querySelectorAll('button.row[data-vis], .more-in > .row')];let min=1e9;for(const b of rows){const cells=[...b.children].map(box).filter(Boolean).filter(c=>c.height);for(let i=0;i<cells.length;i++)for(let j=i+1;j<cells.length;j++){const a=cells[i],c=cells[j];if(a.bottom<=c.top+1||c.bottom<=a.top+1)continue;min=Math.min(min,Math.max(c.left-a.right,a.left-c.right));}}return {W:innerWidth,min:Math.round(min),gap:getComputedStyle(rows[0]).columnGap,cols:getComputedStyle("+ROOM+".querySelector('[data-hea-rows]')).gridTemplateColumns};})()"));}
           w.win.setContentSize(1440,900);await wait(300);
           check('19 the cells of an account line never run into each other at any app size (at least 12 px apart)',gaps.every(g=>g.min>=12),{gaps});
-          // 방문자에 갔다가 SNS 상태 탭 위에 손을 올려 머물러도 열리지 않는다(12-02 마우스오버 자동 열림 제거). 누르면 열린다
+          // 방문자에 갔다가 현황의 SNS 상태 칸 위에 손을 올려 머물러도 열리지 않는다(12-02 마우스오버 자동 열림 제거). 누르면 열린다
           await goRoom(w,'visits');
           await move(w,720,640);await wait(400);
           const hp2=await rect(w,STATUS_CELL('health'));await move(w,hp2.x,hp2.y);await wait(1400);
           const restProg=await progNow(w);
-          const g2=await goRoom(w,'health');
-          check('19 resting on the SNS 상태 cell of 현황 does not open it, a press does',restProg==='visits'&&g2.ok&&JSON.stringify(g2.path)===JSON.stringify(['cell:health']),{restProg,g2});
+          const cellPressed=await pressReachable(w,STATUS_CELL('health'));await wait(400);const g2prog=await progNow(w);
+          check('19 resting on the SNS 상태 cell of 현황 does not open it, a press does',restProg==='visits'&&cellPressed&&g2prog==='health',{restProg,cellPressed,g2prog});
           // 요약의 글은 글자로만 들어가고, 줄 꼴 여섯이 그려진다
           await move(w,720,860);
           const room=await w.js("(()=>{const room="+ROOM+";return {hidden:room.hidden,imgs:room.querySelectorAll('img').length,asText:[...room.querySelectorAll('.more-text')].some(m=>m.textContent.startsWith('<img src=x')),ran:window.__heaXss===1,rows:room.querySelectorAll('button.row[data-vis]').length,say:room.querySelector('[data-hea-say]').textContent,then:room.querySelector('[data-hea-then]').textContent,when:room.querySelector('[data-hea-when]').textContent,scope:room.querySelector('[data-hea-scope]').textContent,label:room.querySelector('[data-hea-rows]').getAttribute('aria-label'),bright:[...room.querySelectorAll('button.row[data-vis]')].map(b=>b.classList.contains('now')),speech:room.querySelector('button.row[data-vis]').getAttribute('aria-label')};})()");
@@ -629,28 +621,28 @@ if(!process.versions.electron){
           const bottom=await w.js("(()=>{const room="+ROOM+";room.scrollTop=room.scrollHeight;room.dispatchEvent(new Event('scroll'));const r=room.getBoundingClientRect(),read=room.querySelector('.read').getBoundingClientRect(),cs=getComputedStyle(room),m=cs.maskImage||cs.webkitMaskImage||'';return {scrolls:room.scrollHeight>room.clientHeight+4,gap:Math.round(r.bottom-read.bottom),mask:m.includes('linear-gradient'),topFade:room.classList.contains('scrolled'),open:room.querySelectorAll('.more.open').length};})()");
           check('19 the last line stays above the bottom fade, and a scrolled room fades its top edge too',bottom.scrolls&&bottom.mask&&bottom.topFade&&bottom.open===sample.방.rows.length&&bottom.gap>=30,bottom);
           await capture(w,'health-bottom');
-          // 새 장면(계정 건강을 다시 눌러 읽은 요약)이 와도 눌러 고정한 줄, 펼침, 자판 초점이 그대로다
+          // 새 장면(현황의 SNS 상태 칸을 다시 눌러 읽은 요약)이 와도 눌러 고정한 줄, 펼침, 자판 초점이 그대로다
           const before=await w.js("(()=>{const rows="+rowsNow+";rows[1].focus({preventScroll:true});return {when:rows.map(b=>b.querySelector('.when').textContent),focus:document.activeElement?.dataset?.vis||null};})()");
           const next=healthSummary();next.방.rows[0].when='팔로워 20,011 · 한 편 336번';
           await w.js('window.__orbFixture.setHealth('+JSON.stringify(healthAnswer(next))+')');
-          // 마우스로 누르듯 초점은 옮기지 않고 SNS 상태 탭을 다시 누른다(다시 읽는 동안 줄의 자판 초점이 그대로인지 본다)
+          // 마우스로 누르듯 초점은 옮기지 않고 SNS 상태 칸을 다시 누른다(다시 읽는 동안 줄의 자판 초점이 그대로인지 본다)
           await w.js("document.querySelector('#portal-entry [data-status-cells] [data-orb-arg=health]').click()");await wait(700);
           const kept=await w.js("(()=>{const rows="+rowsNow+";return {when:rows.map(b=>b.querySelector('.when').textContent),pinned:rows.filter(b=>b.classList.contains('pin')&&b.classList.contains('opened')&&b.getAttribute('aria-expanded')==='true').length,focus:document.activeElement?.dataset?.vis||null,prog:document.querySelector('#portal-entry .orb-stage').dataset.prog};})()");
           check('19 a fresh summary for the same account keeps the pinned lines open and the keyboard focus on its line',kept.when[0]==='팔로워 20,011 · 한 편 336번'&&kept.pinned===sample.방.rows.length&&before.focus!==null&&kept.focus===before.focus&&kept.prog==='health',{before,...kept});
           // Esc는 보이는 방의 펼친 줄을 접는다
           await key(w,'Escape');await wait(500);
           check('19 Esc folds the open lines of the 계정 건강 room',(await w.js(ROOM+".querySelectorAll('.more.open').length"))===0);
-          // 자판: 방문자에서 Tab으로 SNS 상태 탭에 와 Enter를 누르면 열리고 초점은 그 탭에 남는다. 그다음 Tab은 그 방 안으로 내려간다
-          const kbState="({sub:document.activeElement?.closest?.('[data-office-subnav]')?document.activeElement.dataset.orbArg:null,room:document.activeElement?.closest?.('[data-room]')?.dataset?.room||null,prog:document.querySelector('#portal-entry .orb-stage').dataset.prog})";
-          // 2026-12-07 사무실 하위 탭 차례: … 사업계획서 · SNS 상태 · 방문자와 사이트. 사업계획서에서 Tab 하면 SNS 상태다
-          await goRoom(w,'health');await goRoom(w,'bizplan');
-          await w.js("document.querySelector('#portal-entry [data-office-subnav] [data-orb-arg=bizplan]').focus()");await key(w,'Tab');await wait(200);
-          const kbTo=await w.js(kbState);
-          await key(w,'Return');await wait(500);
+          // 자판: 「‹ 오늘」 뒤로 단추에서 Tab은 방 맨 위의 현황 칸 줄로 내려간다. 칸에서 Enter를 누르면 그 칸이 열리고 초점은 그 칸에 남는다
+          const kbState="({cell:document.activeElement?.closest?.('[data-status-cells]')?document.activeElement.dataset.orbArg:null,back:!!document.activeElement?.closest?.('[data-office-subnav]'),room:document.activeElement?.closest?.('[data-room]')?.dataset?.room||null,prog:document.querySelector('#portal-entry .orb-stage').dataset.prog,active:(document.activeElement?.outerHTML||'').slice(0,90)})";
+          await goRoom(w,'health');
+          await w.js("document.querySelector('#portal-entry [data-office-subnav] .subnav-back').focus()");
+          const kbPath=[];let kbTo=null;for(let i=0;i<8;i++){await key(w,'Tab');await wait(150);kbTo=await w.js(kbState);kbPath.push(kbTo.room?kbTo.room+':'+(kbTo.cell||''):kbTo.active);if(kbTo.room)break;}
+          check('19 Tab from the 「‹ 오늘」 bar reaches the first 현황 cell (SNS 상태) before anything else in the 계정 건강 room',kbTo.cell==='health'&&kbTo.room==='solio-health'&&kbTo.prog==='health',{...kbTo,kbPath});
+          await key(w,'Tab');await wait(150);const kbNext=await w.js(kbState);
+          await key(w,'Return');await wait(600);
           const kb=await w.js(kbState);
-          check('19 Tab from 사업계획서 lands on 현황, and Enter opens the cell seen last (계정 건강) with the focus kept on that tab',kbTo.sub==='status'&&kb.sub==='status'&&kb.prog==='health',{kbTo,kb});
-          let kbIn=null;for(let i=0;i<8;i++){await key(w,'Tab');await wait(120);kbIn=await w.js(kbState);if(kbIn.room)break;}
-          check('19 Tab from the sub tabs goes into the 계정 건강 room',kbIn?.room==='solio-health'&&kbIn.prog==='health',kbIn);
+          check('19 Enter on the 방문자와 사이트 cell opens it and keeps the focus on that cell',kbNext.cell==='visits'&&kb.cell==='visits'&&kb.prog==='visits',{kbNext,kb});
+          await pressReachable(w,STATUS_CELL('health'));await wait(500);
           // 가운데 폭(768 · 641)에서도 길의 단계는 둘씩 놓이고, 줄을 바꾼 단계 왼쪽에 빈 세로 선이 남지 않는다(카본 A)
           const mids=[];
           await move(w,12,500);await w.js(rowsNow+"[0].click()");await wait(800);
@@ -677,17 +669,17 @@ if(!process.versions.electron){
           await w.js('window.__orbFixture.setHealth('+JSON.stringify({ok:true,available:false})+')');
           await w.js('window.__orbFixture.setAuth('+JSON.stringify({...signedIn('none',8),account:{synk_user_id:'60000000-0000-4000-8000-000000000006',display_name:'다른 회원'}})+')');
           await wait(600);const back=await until(w,s=>s.mode==='app'&&s.ui==='app',{timeout:12000});await wait(1200);
-          const gone=await w.js("(()=>{const room="+ROOM+";return {hidden:room.hidden,rows:room.querySelectorAll('button.row').length,say:room.querySelector('[data-hea-say]').textContent,rail:document.querySelector('#portal-entry [data-orb-rail]').hidden,cockpit:!document.querySelector('#portal-entry [data-room=solio-oneclick]').closest('[hidden]')};})()"),tabsGone=await subTabs(w);
-          // 모든 회원에게 원클릭 · 사무실 두 칸이 선다. 볼 계정이 아니면 사무실의 하위 탭에 방문자 · SNS 상태가 없다(일감 확인 · 사업계획서만)
-          const gt=await goRoom(w,'todo'),tabsOffice=await subTabs(w);
-          check('19 another account (not a viewer) lands on the cockpit, its 사무실 sub tabs keep 현황 for the site check only, and it never sees the previous 계정 건강 answer',back.ok&&gone.hidden&&gone.rows===0&&!gone.say&&gone.rail&&gone.cockpit&&tabsGone.sub[0]==='oneclick:점검실 원클릭:page'&&!tabsGone.sub.some(x=>/^status:/.test(x))&&JSON.stringify(tabsGone.seg)===JSON.stringify(['oneclick','office','design','custom'])&&tabsGone.objs===0&&gt.ok&&JSON.stringify(tabsOffice.sub.map(x=>x.split(':')[0]))===JSON.stringify(['office-oneclick','todo','bizplan','status']),{...gone,tabsGone,gt,tabsOffice});
+          const gone=await w.js("(()=>{const room="+ROOM+";return {hidden:room.hidden,rows:room.querySelectorAll('button.row').length,say:room.querySelector('[data-hea-say]').textContent,rail:document.querySelector('#portal-entry [data-orb-rail]').hidden,today:(()=>{const t=document.querySelector('#portal-entry [data-room=solio-oneclick] [data-td]');return !!t&&!t.closest('[hidden]')&&t.getClientRects().length>0;})()};})()"),tabsGone=await subTabs(w);
+          // 볼 계정이 아니면 오늘에 서고, 현황은 사이트 점검(방문자와 사이트) 한 칸이라 칸 줄이 서지 않으며, 찾기에 SNS 상태가 없다
+          const gt=await goRoom(w,'todo'),gvs=await goRoom(w,'visits'),cv=await cellsOf(w),gh=await goRoom(w,'health');
+          check('19 another account (not a viewer) lands on 오늘, reaches 방문자와 사이트 for the site check only (no 현황 cell row, no SNS 상태), and never sees the previous 계정 건강 answer',back.ok&&gone.hidden&&gone.rows===0&&!gone.say&&gone.rail&&gone.today&&tabsGone.sub.length===0&&tabsGone.seg.length===0&&tabsGone.objs===0&&gt.ok&&gvs.ok&&cv.length===0&&!gh.ok,{...gone,tabsGone,gt,gvs,cv,gh});
           w.win.destroy();
 
           // 다. 현황의 세 칸이 모두 열린 계정(솔리오 통합 합류 설계 2-5절): 칸 줄은 방 맨 위에 서고, 어느 크기에서도 글이 겹치거나 옆으로 넘치지 않는다
           const t=await open();await boot(t,{subs:subsReady,visits:{ok:true,available:true,summary:visitSummary()},health:healthAnswer(healthSummary()),rsi:{ok:true,available:true,summary:{version:1,readAt:new Date().toISOString(),status:'ok',paused:false,off:false,offAt:null,pauseInfo:null,running:false,latest:null,snapshotProblem:null,trend:[],runs:[],lessons:[],proposals:[],decisions:{}}}},{restore:signedIn('none')});
           await until(t,s=>s.mode==='app'&&s.ui==='app',{timeout:12000});await wait(1600);
           const g3=await goRoom(t,'rsi'),c3=await cellsOf(t);
-          check('19 an account with all three opens 시스템 건강 through 현황, and the cells stand in the order SNS 상태 · 방문자와 사이트 · 시스템 건강',g3.ok&&JSON.stringify(c3)===JSON.stringify(['health:SNS 상태:false','visits:방문자와 사이트:false','rsi:시스템 건강:true']),{g3,c3});
+          check('19 an account with all three opens 시스템 건강 through Ctrl K, and the cells stand in the order SNS 상태 · 방문자와 사이트 · 시스템 건강',g3.ok&&JSON.stringify(c3)===JSON.stringify(['health:SNS 상태:false','visits:방문자와 사이트:false','rsi:시스템 건강:true']),{g3,c3});
           const cellFit=[];
           for(const [W,Hh] of [[1440,900],[960,680],[390,844]]){t.win.setContentSize(W,Hh);await wait(380);for(let i=0;i<40&&(await t.js('innerWidth'))!==W;i++)await wait(50);await wait(200);
             for(const k of ['visits','health','rsi']){await pressReachable(t,STATUS_CELL(k));await wait(300);await capture(t,'status-'+k+'-'+W);
@@ -703,12 +695,12 @@ if(!process.versions.electron){
           check('19 내 계정 has the 이 PC의 자료 line with its three buttons, and one press asks the main process once',JSON.stringify(wipeText)===JSON.stringify(['개인 칸 자료 지우기','회사 칸 자료 지우기','이 PC의 자료 모두 지우기'])&&JSON.stringify(await t.js('window.__orbFixture.wipes()'))===JSON.stringify([['compartment','personal']]),{wipeText,wipes:await t.js('window.__orbFixture.wipes()')});
           t.win.destroy();
 
-          // 나. 계정 건강만 볼 계정(방문자 분석 답이 「볼 수 없음」인 경우): 「사무실」 칸의 하위 탭은 일감 확인 · 사업계획서 · SNS 상태 셋이고, SNS 상태 탭이 계정 건강을 연다
+          // 나. 계정 건강만 볼 계정(방문자 분석 답이 「볼 수 없음」인 경우): Ctrl K의 SNS 상태가 계정 건강을 연다
           const v=await open();await boot(v,{subs:subsReady,health:healthAnswer(healthSummary())},{restore:signedIn('none')});
           await until(v,s=>s.mode==='app'&&s.ui==='app',{timeout:12000});await wait(1600);
           check('19 the 방문자 분석 read still happens on the way into Solio (the viewer waiting list depends on it)',(await calls(v)).filter(c=>c==='visits-snapshot').length===1);
           const gv=await goRoom(v,'health'),o2=await subTabs(v);
-          check('19 with only 계정 건강 shown, 사무실 then the 현황 sub tab opens it and the sub tabs are 사무실 원클릭 · 일감 확인 · 사업계획서 · 현황',gv.ok&&JSON.stringify(gv.path)===JSON.stringify(['seg:office','subnav:status'])&&JSON.stringify(o2.sub)===JSON.stringify(['office-oneclick:사무실 원클릭:false','todo:일감 확인:false','bizplan:사업계획서:false','status:현황:page'])&&o2.objs===0,{gv,o2});
+          check('19 with only 계정 건강 shown, Ctrl K SNS 상태 opens it under the 「‹ 오늘」 bar',gv.ok&&JSON.stringify(gv.path)===JSON.stringify(['palette:health'])&&JSON.stringify(o2.sub)===JSON.stringify(['oneclick:오늘:null'])&&o2.objs===0,{gv,o2});
           await pointer(v);await move(v,12,660);await wait(400);
           await capture(v,'health-only-1440');
           v.win.destroy();
@@ -846,16 +838,16 @@ if(!process.versions.electron){
           const OC=(ago,stage,extra={})=>({at:new Date(Date.now()-ago).toISOString(),wokeAt:new Date(Date.now()-ago).toISOString(),woke:'started',stage,result:null,reason:null,answeredAt:null,...extra});
           const board=w=>w.js("(()=>{const r=document.querySelector('#portal-entry [data-room=solio-backup]');const b=r.querySelector('[data-bak-board]');const h=r.querySelector('[data-bak-helper]');const doc=document.documentElement;return {hidden:b.hidden,free:b.querySelector('.d-free')?.textContent||'',pred:b.querySelector('.d-pred')?.textContent||'',steps:[...b.querySelectorAll('.one-steps .one-step')].map(x=>x.dataset.k+'|'+x.className.replace(/^one-step ?/,'')+'|'+x.querySelector('.s-mid').textContent),folded:r.querySelector('[data-bak-flow]').classList.contains('folded'),sum:r.querySelector('[data-bak-sum]').hidden?'':r.querySelector('[data-bak-sum]').textContent,helper:h.hidden?'':h.style.transform,groups:[...b.querySelectorAll('.g')].map(g=>g.dataset.g+(g.classList.contains('open')?':open':'')),closedHidden:[...b.querySelectorAll('.g:not(.open) .g-b')].every(x=>x.inert&&x.getAttribute('aria-hidden')==='true'),openShown:[...b.querySelectorAll('.g.open .g-b')].every(x=>!x.inert&&x.getAttribute('aria-hidden')==='false'),ticks:[...b.querySelectorAll('.d-ticks span')].map(t=>t.className+'@'+(t.style.left||'')),overflow:doc.scrollWidth>doc.clientWidth||r.scrollWidth>r.clientWidth+1,wide:(()=>{const R=r.getBoundingClientRect();return [...r.querySelectorAll('*')].filter(e=>e.getBoundingClientRect().right>R.right+1&&e.getClientRects().length).slice(0,6).map(e=>e.tagName+'.'+e.className+'|'+Math.round(e.getBoundingClientRect().right)+'/'+Math.round(R.right));})()};})()");
           const none=snap({view:'no-engine',engine:{installed:false,version:null},status:null,feed:{state:'available',version:'0.7.0'}});
-          // 이 계정이 백업 방에 닿는 길: 원클릭 콕핏에서 누를 수 있는 영역 줄(aria-disabled가 아닌 data-ck-open)과 오른쪽 레일의 「자주 쓰는 원클릭」 줄(DOM에 있으면 센다), 옛 오브제 수
-          const entries=w=>w.js("(()=>({cockpit:[...document.querySelectorAll('#portal-entry [data-room=solio-oneclick] [data-ck-open]')].filter(b=>b.getAttribute('aria-disabled')!=='true').map(b=>b.dataset.ckOpen),quick:[...document.querySelectorAll('#portal-entry [data-quick-list] [data-orb-arg]')].map(b=>b.dataset.orbArg),objs:[...document.querySelectorAll('#portal-entry [data-orb-prog]')].filter(o=>!o.hidden&&o.getClientRects().length).length}))()");
+          // 이 계정이 백업 방에 닿는 길: 오늘의 묶음 시트에서 누를 수 있는 줄(시트를 차례로 열어 data-td-row 단추를 센다)과 오른쪽 레일의 「자주 쓰는 원클릭」 줄(DOM에 있으면 센다), 옛 오브제 수
+          const entries=async w=>{const rows=[];for(const g of ['pc','ai','work','biz']){if(!(await pressReachable(w,`#portal-entry [data-room=solio-oneclick] [data-td-group="${g}"]`)))continue;await wait(300);rows.push(...await w.js("[...document.querySelectorAll('#orb-td-sheet [data-td-row]')].filter(b=>b.getClientRects().length).map(b=>b.dataset.tdRow)"));await key(w,'Escape');await wait(400);}
+            return {today:rows,...await w.js("(()=>({quick:[...document.querySelectorAll('#portal-entry [data-quick-list] [data-orb-arg]')].map(b=>b.dataset.orbArg),objs:[...document.querySelectorAll('#portal-entry [data-orb-prog]')].filter(o=>!o.hidden&&o.getClientRects().length).length}))()")};};
           const room=w=>w.js("(()=>{const r=document.querySelector('#portal-entry [data-room=solio-backup]');return {hidden:r.hidden,say:r.querySelector('[data-bak-say]').textContent,then:r.querySelector('[data-bak-then]').textContent,acts:[...r.querySelectorAll('[data-bak-acts] button')].map(b=>b.textContent+'|'+b.dataset.orbAct+'|'+b.dataset.orbArg+'|'+(b.getAttribute('aria-disabled')||'')),rows:r.querySelectorAll('button.row[data-vis]').length,subs:!document.querySelector('#portal-entry [data-room=solio]').hidden};})()");
           const w=await open();await boot(w,{subs:subsReady,backup:none},{restore:signedIn('none')});
           await until(w,s=>s.mode==='app'&&s.ui==='app',{timeout:12000});await wait(1600);
-          const first=await room(w),q1=await entries(w),cockpit1=await w.js("!document.querySelector('#portal-entry [data-room=solio-oneclick]').closest('[hidden]')");
-          check('21 the first screen stays the 원클릭 cockpit (no backup room there), and its 02 line 업무 파일 자동 백업 can be pressed',first.hidden&&cockpit1&&q1.cockpit.includes('backup')&&q1.objs===0,{first,cockpit1,q1});
-          const gb=await goBackup(w);await wait(450);
-          const q1b=await entries(w);
-          check('21 an account with the real entry reaches 업무 폴더 백업 through the cockpit 02 line',gb.ok&&JSON.stringify(gb.path)===JSON.stringify(['cockpit:backup'])&&q1b.cockpit.includes('backup'),{gb,q1b});
+          const first=await room(w),today1=await w.js("(()=>{const t=document.querySelector('#portal-entry [data-room=solio-oneclick] [data-td]');return !!t&&!t.closest('[hidden]')&&t.getClientRects().length>0;})()"),q1=await entries(w);
+          check('21 the first screen stays 오늘 (no backup room there), and its 「PC와 파일」 sheet line 업무 파일 백업 can be pressed',first.hidden&&today1&&q1.today.includes('backup')&&q1.objs===0,{first,today1,q1});
+          const gb=await todayRow(w,'backup');await wait(450);const gbProg=await progNow(w);
+          check('21 an account with the real entry reaches 업무 폴더 백업 through the 오늘 「PC와 파일」 sheet line',gb&&gbProg==='backup',{gb,gbProg});
           const r1=await room(w);
           check('21 with no engine the room says so in one line and offers 보호 시작 and 이 PC로 옮겨 오기',!r1.hidden&&/아직 백업하지 않고/.test(r1.say)&&JSON.stringify(r1.acts)===JSON.stringify(['보호 시작|backup-start|protect|','이 PC로 옮겨 오기|backup-start|move|'])&&r1.rows===3,r1);
           await captureSizes(w,'backup-no-engine');
@@ -988,10 +980,8 @@ if(!process.versions.electron){
           w.win.destroy();
           const v=await open();await boot(v,{subs:subsReady,visits:{ok:true,available:true,summary:visitSummary()}},{restore:signedIn('none')});
           await until(v,s=>s.mode==='app'&&s.ui==='app',{timeout:12000});await wait(1600);
-          // 허브와 레일을 다 그리게 원클릭 칸을 한 번 연다
-          await pressReachable(v,SEG_TAB('oneclick'));await wait(300);
           const o2=await entries(v),gv=await goRoom(v,'backup');
-          check('21 an account without the real entry cannot press the cockpit 02 backup line (nor a rail line), and pressing it does not open the room',!o2.cockpit.includes('backup')&&!o2.quick.includes('backup')&&o2.cockpit.length>0&&o2.objs===0&&!gv.ok,{o2,gv});
+          check('21 an account without the real entry cannot press the 업무 파일 백업 line in the 오늘 sheet (nor a rail line), and Ctrl K does not open the room',!o2.today.includes('backup')&&!o2.quick.includes('backup')&&o2.today.length>0&&o2.objs===0&&!gv.ok,{o2,gv});
           v.win.destroy();
         }
         // 21h. 업무 백업 한 몸(11-26, experiences/solo-backup-rust/SOLIO_ONE_CLIENT.md 2.2 · 4장 1, 시안 가). 호스트가 있는 판(0.8.0)의 원클릭 방:
@@ -1137,9 +1127,9 @@ if(!process.versions.electron){
           const back=await w.js(`(()=>{const a=document.activeElement;return {pc:!document.querySelector('#portal-entry [data-room=pc]').hidden,settings:!document.querySelector('#portal-entry [data-room=settings]').hidden,heading:document.querySelector('#portal-entry [data-orb-heading]').textContent,onBtn:a?.dataset?.roomAct==='pc-open',active:(a?.textContent||'').slice(0,30)};})()`);
           check('pc Esc returns to the settings room with the focus on 「내 PC 진단 보기」',!back.pc&&back.settings&&back.heading==='설정'&&back.onBtn,back);
           for(let i=0;i<2&&await w.js("!document.querySelector('#portal-entry [data-room=settings]').hidden");i++){await key(w,'Escape');await wait(500);}
-          // 설정은 첫 화면(원클릭 콕핏)에서 「SOLIO ⌄」로 열었다. 닫으면 연 자리인 콕핏으로 돌아간다(closeAside, 12-06 2축). 다크 기본이라 콕핏 밑에 로비 덮개는 없다
-          const out=await w.js("(()=>{const v=s=>{const r=document.querySelector('#portal-entry '+s);return !!r&&!r.closest('[hidden]')&&r.getClientRects().length>0;};const st=document.querySelector('#portal-entry .orb-stage');return {settings:v('[data-room=settings]'),cockpit:v('[data-room=solio-oneclick]'),today:v('[data-room=solio-todo]'),prog:st.dataset.prog||'',lobby:st.dataset.lobby||''};})()");
-          check('pc a second Esc leaves settings back to the 원클릭 cockpit, where it was opened',!out.settings&&out.cockpit&&!out.today&&out.prog==='oneclick'&&out.lobby==='',out);
+          // 설정은 첫 화면(오늘)에서 「SOLIO ⌄」로 열었다. 닫으면 연 자리인 오늘로 돌아간다(closeAside). 다크 기본이라 오늘 밑에 로비 덮개는 없다
+          const out=await w.js("(()=>{const v=s=>{const r=document.querySelector('#portal-entry '+s);return !!r&&!r.closest('[hidden]')&&r.getClientRects().length>0;};const st=document.querySelector('#portal-entry .orb-stage');return {settings:v('[data-room=settings]'),today:v('[data-room=solio-oneclick] [data-td]'),card:v('[data-room=solio-todo]'),prog:st.dataset.prog||'',lobby:st.dataset.lobby||''};})()");
+          check('pc a second Esc leaves settings back to 오늘, where it was opened',!out.settings&&out.today&&!out.card&&out.prog==='oneclick'&&out.lobby==='',out);
           w.win.destroy();
         }
         // 솔리오 「한 번에 처리」(docs/디자인/솔리오_한번에처리_20261124/README.md 8절)
@@ -1203,13 +1193,13 @@ if(!process.versions.electron){
             {id:'sess-qa-lob-01',cwd:'C:\\qa\\회의록',kind:'work',ago:40e3,toolName:'Read',detail:'회의록_1118.txt',helpers:2},
           ];
           const board=patch=>({available:true,departments:JSON.parse(JSON.stringify(depts)),sessions,assignments:{},settings:{view:'tilted',manualCap:null},roots:{claude:['C:\\Users\\qa\\.claude'],codex:['C:\\Users\\qa\\.codex\\sessions'],added:[]},pc:{cores:16,totalMemGb:31.7,freeMemGb:19,cpuPercent:38},...patch});
-          const ROOM="document.querySelector('#portal-entry [data-room=solio-office]')",OBJ="document.querySelector('#portal-entry [data-orb-seg] [data-orb-arg=office]')";
-          const look=w=>w.js("(()=>{const r="+ROOM+",o="+OBJ+",q=s=>r.querySelector(s),slot=q('[data-off-slot]');const vis=n=>!!n&&!n.closest('[hidden]')&&n.getClientRects().length>0;"
+          const ROOM="document.querySelector('#portal-entry [data-room=solio-office]')";
+          const look=w=>w.js("(()=>{const r="+ROOM+",q=s=>r.querySelector(s),slot=q('[data-off-slot]');const vis=n=>!!n&&!n.closest('[hidden]')&&n.getClientRects().length>0;"
             +"return {hidden:r.hidden,nm:q('[data-off-nm]').textContent,say:q('[data-off-say]').textContent,then:q('[data-off-then]').textContent,"
             +"chats:[...r.querySelectorAll('[data-off-chats] > [data-chat]')].map(b=>b.dataset.chat+'|'+(b.querySelector('.ofc-c-nm')?.firstChild?.textContent||'')+'|'+(b.querySelector('.flag:not([hidden])')?'!':'')),"
             +"sel:q('[data-off-chats] > [aria-current=\"true\"]')?.dataset.chat||'',side:[...r.querySelectorAll('[data-off-rows] > button.row')].map(b=>b.dataset.key),"
             +"center:[...r.querySelectorAll('[data-off-center] > button.row')].map(b=>b.dataset.key),compose:vis(q('[data-off-compose]')),offsay:vis(q('[data-off-offsay]'))?q('[data-off-offsay]').textContent:'',empty:vis(q('[data-off-empty]')),"
-            +"zones:slot.dataset.zones||'',view:slot.dataset.view||'',slot:!slot.hidden&&getComputedStyle(slot).display!=='none',news:!!o&&vis(o)&&vis(o.querySelector('[data-seg-dot]')),label:o?.getAttribute('aria-label')||'',subAlert:!!document.querySelector('#portal-entry [data-office-subnav] [data-orb-arg=office].alert'),"
+            +"zones:slot.dataset.zones||'',view:slot.dataset.view||'',slot:!slot.hidden&&getComputedStyle(slot).display!=='none',"
             +"overflow:Math.max(document.documentElement.scrollWidth-innerWidth,r.scrollWidth-r.clientWidth,...[...r.querySelectorAll('.ofc-list,.ofc-center,.ofc-side')].filter(vis).map(n=>n.scrollWidth-n.clientWidth))};})()");
           const setBoard=async(w,b)=>{await w.js('window.__orbFixture.setOffice('+JSON.stringify(b)+')');await wait(900);};
           // 실제 손처럼 누르기 전에 초점을 그 단추로 옮긴다(쓰던 칸에 초점이 남으면 안쪽을 다시 짓지 않는 규칙 때문이다)
@@ -1222,14 +1212,13 @@ if(!process.versions.electron){
           await until(w,s=>s.mode==='app'&&s.ui==='app',{timeout:12000});await wait(1600);
           const tabs=await w.js("[...document.querySelectorAll('#portal-entry [data-orb-seg] [role=tab]')].filter(b=>!b.hidden&&b.getClientRects().length).map(b=>b.dataset.orbArg)");
           const objs=await w.js("[...document.querySelectorAll('#portal-entry [data-orb-prog]')].filter(o=>!o.hidden&&o.getClientRects().length).length");
-          check('22 사무실 stands second among the four jelly tabs (점검실 · 사무실 · 디자인실 · 커스텀) for a viewer, and no object rail comes back',JSON.stringify(tabs)===JSON.stringify(['oneclick','office','design','custom'])&&objs===0,{tabs,objs});
           const l0=await look(w);
-          check('22 while the 원클릭 cockpit is open the 사무실 tab already carries its dot for the waiting question, and a screen reader hears it',l0.hidden&&l0.news&&l0.label==='사무실, 새 소식',l0);
+          check('22 a viewer lands on 오늘 with no head axis tabs and the office room closed, and no object rail comes back',tabs.length===0&&objs===0&&l0.hidden,{tabs,objs,hidden:l0.hidden});
           check('22 records are not watched outside the room',!(await calls(w)).includes('office-watch:true'));
-          await capture(w,'office-tab-alert');
+          await capture(w,'office-first-screen');
           const go1=await goRoom(w,'office');await wait(750);
-          // 「사무실」 칸은 처음에 사무실 원클릭을 연다. AI 직원 하위 탭이 사무실 방을 연다
-          check('22 사무실 then the AI 직원 sub tab opens the office room, and the sub tabs are 사무실 원클릭 · 일감 확인 · AI 직원 · 사업계획서 · 현황',go1.ok&&JSON.stringify(go1.path)===JSON.stringify(['seg:office','subnav:office'])&&JSON.stringify(await w.js("[...document.querySelectorAll('#portal-entry [data-office-subnav] [data-orb-arg]')].map(b=>b.dataset.orbArg+':'+b.getAttribute('aria-current'))"))===JSON.stringify(['office-oneclick:false','todo:false','office:page','bizplan:false','status:false'])&&(await look(w)).subAlert,go1);
+          // AI 직원은 Ctrl K 「안쪽 방」에서 연다. 방 위에는 「‹ 오늘」 줄만 선다
+          check('22 Ctrl K AI 직원 opens the office room with only the 「‹ 오늘」 bar above it',go1.ok&&JSON.stringify(go1.path)===JSON.stringify(['palette:office'])&&JSON.stringify(await w.js("[...document.querySelectorAll('#portal-entry [data-office-subnav]:not([hidden]) [data-orb-arg]')].map(b=>b.dataset.orbArg+':'+b.getAttribute('aria-current'))"))===JSON.stringify(['oneclick:null']),go1);
           const l1=await look(w);
           check('22 entering 사무실: 사무실 first, one contact per department, then 부서 없는 일; the department waiting on a question is picked first with its ! and the floor is drawn',
             !l1.hidden&&JSON.stringify(l1.chats)===JSON.stringify(['all|사무실|','d:qmkt|마케팅부|!','d:qdev|개발부|!','lobby|부서 없는 일|'])&&l1.sel==='d:qdev'&&l1.nm==='개발부'&&l1.slot&&l1.zones==='d:qmkt d:qdev lobby'&&JSON.stringify(l1.side)===JSON.stringify(['d:qdev']),l1);
@@ -1247,12 +1236,12 @@ if(!process.versions.electron){
           await capture(w,'office-lobby');
           await chat(w,'d:qdev');await wait(800);
           await shoot(w,'office-tilted');
-          // 다른 방을 보는 동안에도 「사무실」 칸의 점과 「AI 직원」 탭의 표시가 남는다. 나가면 기록 살피기를 끈다
+          // 다른 방으로 나가면 기록 살피기를 끈다. Ctrl K의 AI 직원이 사무실 방을 다시 연다
           const go2=await goRoom(w,'todo');await wait(250);
           const l2=await look(w);const watch2=(await calls(w)).filter(c=>c.startsWith('office-watch:')).at(-1);
-          check('22 leaving for the 일감 확인 sub tab stops the record watch and keeps the dot on 사무실 and the mark on AI 직원',go2.ok&&JSON.stringify(go2.path)===JSON.stringify(['subnav:todo'])&&l2.hidden&&l2.news&&l2.subAlert&&watch2==='office-watch:false',{...l2,watch2,go2});
+          check('22 leaving for 일감 확인 stops the record watch',go2.ok&&JSON.stringify(go2.path)===JSON.stringify(['palette:todo'])&&l2.hidden&&watch2==='office-watch:false',{...l2,watch2,go2});
           const go3=await goRoom(w,'office');await wait(550);
-          check('22 the AI 직원 sub tab brings the office back',go3.ok&&JSON.stringify(go3.path)===JSON.stringify(['subnav:office']),go3);
+          check('22 Ctrl K AI 직원 brings the office back',go3.ok&&JSON.stringify(go3.path)===JSON.stringify(['palette:office']),go3);
           const l2b=await look(w);
           check('22 coming back keeps the picked chat',l2b.sel==='d:qdev',l2b);
           // 개발부를 떠나면 그 부서의 끝냄을 본 것으로 친다(고른 순간이 아니라 떠날 때, 설계 검토 8). 마케팅부를 보고 떠나면 마케팅부의 ! 가 간다
@@ -1324,7 +1313,7 @@ if(!process.versions.electron){
           await setBoard(w,board({sessions:recs}));
           await chat(w,'all');await wait(600);
           const lr=await look(w);
-          check('22 records only (the first piece): no dot on 사무실, no mark on AI 직원 or any contact, and the head says once that it cannot tell about questions',lr.say==='직원 둘이 일하고 있습니다.'&&lr.then==='이 PC에서 따로 켠 AI가 허락을 물으면 그 AI 화면에서 답해 주세요.'&&!lr.news&&!lr.subAlert&&lr.label==='사무실'&&!lr.chats.some(c=>c.endsWith('|!')),lr);
+          check('22 records only (the first piece): no mark on any contact, and the head says once that it cannot tell about questions',lr.say==='직원 둘이 일하고 있습니다.'&&lr.then==='이 PC에서 따로 켠 AI가 허락을 물으면 그 AI 화면에서 답해 주세요.'&&!lr.chats.some(c=>c.endsWith('|!')),lr);
           check('22 without 일 맡기기 (this build) the composer is replaced by one line, and the middle shows who is at work',!lr.compose&&lr.offsay.startsWith('일 맡기기는 아직 준비 중입니다.')&&lr.center.length>0,lr);
           await shoot(w,'office-records-only',[[1440,900],[960,680]]);
           // 더했지만 지금 보지 않는 폴더도 설정 줄에 남고 뺄 수 있다(설계 검토 be7 고칠 것 1)
@@ -1341,7 +1330,7 @@ if(!process.versions.electron){
           // 세션도 부서도 없을 때: 빈 그림을 두지 않고, 가운데에 꽉 찬 「부서 더하기」가 선다
           await setBoard(w,board({departments:[],sessions:[]}));
           const l10=await look(w);
-          check('22 with no sessions and no departments the head says nothing runs, no empty floor is drawn, and 부서 더하기 stands in the middle',l10.say==='지금 이 PC에서 도는 일이 없습니다.'&&!l10.slot&&!l10.news&&l10.empty&&JSON.stringify(l10.chats)===JSON.stringify(['all|사무실|']),l10);
+          check('22 with no sessions and no departments the head says nothing runs, no empty floor is drawn, and 부서 더하기 stands in the middle',l10.say==='지금 이 PC에서 도는 일이 없습니다.'&&!l10.slot&&l10.empty&&JSON.stringify(l10.chats)===JSON.stringify(['all|사무실|']),l10);
           await shoot(w,'office-empty',[[1440,900],[960,680]]);
           // 좁은 방(150%로 키운 작은 창)에서도 가운데 「부서 더하기」가 목록의 더하기 칸을 보이고, 더하면 방으로 넘어간다(0.5.12 공개 후보 카본 B1)
           w.win.setContentSize(420,760);for(let i=0;i<40&&(await w.js('innerWidth'))!==420;i++)await wait(50);await wait(500);
@@ -1361,19 +1350,19 @@ if(!process.versions.electron){
           const go4=await goRoom(w,'subs');await wait(250);
           check('22 leaving the room at the end stops the record watch',go4.ok&&(await calls(w)).filter(c=>c.startsWith('office-watch:')).at(-1)==='office-watch:false',go4);
           w.win.destroy();
-          // 볼 계정이 아니어도 원클릭 · 사무실 두 칸은 선다(모든 회원의 일감 확인 · 사업계획서). 하위 탭에 AI 직원이 없고 사무실 방에 닿지 않는다
+          // 볼 계정이 아니면 찾기에 AI 직원이 없고 사무실 방에 닿지 않는다
           const v=await open();await boot(v,{subs:subsReady,office:{available:false}},{restore:signedIn('none')});
           await until(v,s=>s.mode==='app'&&s.ui==='app',{timeout:12000});await wait(1400);
           const o2=await v.js("({tabs:[...document.querySelectorAll('#portal-entry [data-orb-seg] [role=tab]')].filter(b=>!b.hidden&&b.getClientRects().length).map(b=>b.dataset.orbArg),sub:document.querySelectorAll('#portal-entry [data-office-subnav]:not([hidden]) [data-orb-arg]').length,objs:[...document.querySelectorAll('#portal-entry [data-orb-prog]')].filter(o=>!o.hidden&&o.getClientRects().length).length})");
           const gv2=await goRoom(v,'office');
-          const sub2=await v.js("[...document.querySelectorAll('#portal-entry [data-office-subnav]:not([hidden]) [data-orb-arg]')].map(b=>b.dataset.orbArg)");
-          check('22 an account that is not an office viewer has no AI 직원 sub tab, and the office cannot be reached',JSON.stringify(o2.tabs)===JSON.stringify(['oneclick','office','design','custom'])&&o2.sub>0&&o2.objs===0&&!gv2.ok&&JSON.stringify(gv2.path)===JSON.stringify(['seg:office'])&&JSON.stringify(sub2)===JSON.stringify(['office-oneclick','todo','bizplan','status']),{o2,gv2,sub2});
+          check('22 an account that is not an office viewer cannot reach the office (Ctrl K has no AI 직원)',o2.tabs.length===0&&o2.sub===0&&o2.objs===0&&!gv2.ok&&gv2.path.length===0,{o2,gv2});
           v.win.destroy();
         }
-        // 리디자인(12-06 최종 92b9cb56ef, docs/디자인/솔리오_로비리디자인_20261206/설계.md): ① 다크(솔리오 순흑) 기본과 원클릭 원형 게이지 콕핏 첫 화면
-        // ② 설정의 「화면 테마」와 Ctrl+K 팔레트로 라이트 · 다크 전환과 저장(머리의 테마 단추는 숨는다) ③ 머리 젤리 탭 둘(원클릭 · 사무실)과 사무실 하위 탭(일감 확인 · 사업계획서 · AI 직원 …)을
-        // 자판으로 오가도 초점이 누른 탭에 남는다 ④ 머리 오른쪽 찾기 · 커뮤니티 · 알림 · 설정이 그 차례로 서고 서로 겹치지 않는다 ⑤ Ctrl+K 명령 팔레트(열기 · 찾기 · 화살표 · Esc 닫기 · Enter 실행)
-        // ⑥ 390 · 820 · 1280px에서 넘침과 겹침이 없다. 사람처럼 눌러 보고, 콘솔 오류와 막힌 요청도 0이어야 한다
+        // 리디자인(12-06 최종 92b9cb56ef, docs/디자인/솔리오_로비리디자인_20261206/설계.md)을 12-13 메뉴 정리 1단계(오늘 첫 화면, 「‹ 오늘」 줄, 더 보기, 찾기)에 맞춘 판:
+        // ① 다크(솔리오 순흑) 기본과 오늘 첫 화면 ② 더 보기 › 설정의 「화면 테마」와 Ctrl+K 찾기로 라이트 · 다크 전환과 저장(머리의 테마 단추는 숨는다)
+        // ③ 내 AI 세팅의 작은 탭을 자판으로 오가도 초점이 누른 탭에 남는다 ④ 머리 오른쪽에는 더 보기 하나만 서고 아무것과도 겹치지 않는다
+        // ⑤ Ctrl+K 찾기(열기 · 찾기 · 화살표 · Esc 닫기 · Enter 실행)와 더 보기의 「모든 곳 찾기」 ⑥ 640 · 960 · 1280px(가장 작은 창을 150%로 키운 화면부터)에서 넘침과 겹침이 없다.
+        // 사람처럼 눌러 보고, 콘솔 오류와 막힌 요청도 0이어야 한다
         if(only('redesign')&&mode==='main'){
           const bak={ok:true,available:true,view:'no-engine',now:new Date().toISOString(),engine:{installed:false,version:null},status:null,feed:{state:'available',version:'0.7.0'},install:{phase:'idle',progress:0,code:null,mode:null},oneclick:null,space:null,app:null};
           const office={available:true,departments:[{id:'qdev',name:'개발부',folder:'C:\\qa\\코드\\shop'}],sessions:[{id:'sess-qa-rd-01',cwd:'C:\\qa\\코드\\shop',kind:'work',ago:20e3,toolName:'Read',detail:'메모.md'}],assignments:{},settings:{view:'tilted',manualCap:null},roots:{claude:[],codex:[],added:[]},pc:{cores:8,totalMemGb:16,freeMemGb:8,cpuPercent:20},tasking:{tasks:[]}};
@@ -1381,17 +1370,17 @@ if(!process.versions.electron){
           const w=await open({community:true});await boot(w,{subs:subsReady,backup:bak,office},{restore:signedIn('none')});
           await until(w,s=>s.mode==='app'&&s.ui==='app',{timeout:12000});await wait(1600);
           const look=()=>w.js(`(()=>{const q=s=>document.querySelector('#portal-entry '+s),st=q('.orb-stage'),vis=n=>!!n&&!n.hidden&&!n.closest('[hidden]')&&n.getClientRects().length>0&&getComputedStyle(n).visibility!=='hidden';let saved=null;try{saved=localStorage.getItem('synk-platform-theme');}catch{}
-            const a=document.activeElement,ck=q('[data-room=solio-oneclick]');
+            const a=document.activeElement,oc=q('[data-room=solio-oneclick]'),td=q('[data-room=solio-oneclick] [data-td]'),more=document.querySelector('#orb-more');
             return {html:document.documentElement.dataset.theme||null,saved,lobby:st.dataset.lobby||null,theme:st.dataset.lobbyTheme||null,bg:getComputedStyle(st).backgroundColor,themeBtn:vis(q('[data-theme-toggle]')),
               seg:[...document.querySelectorAll('#portal-entry [data-orb-seg] [role=tab]')].filter(vis).map(b=>b.dataset.orbArg+':'+b.textContent.trim()+':'+b.getAttribute('aria-selected')),
               sub:[...document.querySelectorAll('#portal-entry [data-office-subnav] [data-orb-arg]')].filter(vis).map(b=>b.dataset.orbArg+':'+b.textContent.trim()+':'+b.getAttribute('aria-current')),
-              prog:st.dataset.prog||null,cockpit:vis(ck),dial:!!ck&&vis(ck.querySelector('.ck-arc')),ckRows:ck?[...ck.querySelectorAll('[data-ck-open]')].map(b=>b.dataset.ckOpen):[],cta:(ck?.querySelector('[data-ck-run]')?.textContent||'').trim(),title:(ck?.querySelector('[data-oc-title]')?.textContent||'').trim(),
-              today:vis(q('[data-room=solio-todo]')),biz:vis(q('[data-room=solio-bizplan]')),office:vis(q('[data-room=solio-office]')),backup:vis(q('[data-room=solio-backup]')),settings:vis(q('[data-room=settings]')),palette:vis(q('[data-command-palette]')),
-              head:[['find','[data-palette-btn]'],['community','.community-btn'],['alert','[data-inbox-btn]'],['settings','[data-settings-btn]']].filter(([,s])=>vis(q(s))).map(([k])=>k),setOpen:q('[data-settings-btn]')?.getAttribute('aria-expanded')||null,
-              active:a?.dataset?.cmdkInput!==undefined?'cmdk-input':a?.dataset?.orbArg?(a.dataset.orbAct||'')+':'+a.dataset.orbArg:a?.dataset?.settingsBtn!==undefined?'settings-btn':a?.dataset?.roomAct?'room:'+a.dataset.roomAct+':'+(a.dataset.roomArg||''):(a?.tagName||'')};})()`);
+              prog:st.dataset.prog||null,td:vis(td),groups:td?[...td.querySelectorAll('[data-td-group]')].map(b=>b.dataset.tdGroup):[],cta:(oc?.querySelector('[data-td-go]')?.textContent||'').replace('→','').trim(),title:(oc?.querySelector('[data-oc-title]')?.textContent||'').trim(),
+              card:vis(q('[data-room=solio-todo]')),office:vis(q('[data-room=solio-office]')),backup:vis(q('[data-room=solio-backup]')),design:vis(q('[data-room=solio-design]')),designRoom:q('[data-room=solio-design] [data-design-room]')?.dataset.designRoom||null,settings:vis(q('[data-room=settings]')),palette:vis(q('[data-command-palette]')),
+              head:[['more','[data-more-btn]'],['find','[data-palette-btn]'],['community','.community-btn'],['alert','[data-inbox-btn]'],['settings','[data-settings-btn]']].filter(([,s])=>vis(q(s))).map(([k])=>k),moreOpen:!!more&&!more.hidden&&!more.closest('[hidden]'),
+              active:a?.dataset?.cmdkInput!==undefined?'cmdk-input':a?.dataset?.tdGo!==undefined?'td-go':a?.dataset?.orbArg?(a.dataset.orbAct||'')+':'+a.dataset.orbArg:a?.dataset?.roomAct?'room:'+a.dataset.roomAct+':'+(a.dataset.roomArg||''):(a?.tagName||'')};})()`);
           const prefsSaved=async()=>(await calls(w)).filter(c=>c.startsWith('prefs-update:{"theme"'));
-          // 글이 바탕 위에서 읽히는가(WCAG 대비): 「SOLIO」 이름, 고르지 않은 젤리 탭, 머리의 찾기 · 알림 글, 콕핏의 큰 단추와 네 영역 제목. 바탕은 위로 올라가며 처음 만나는 짙은 면(불투명도 .5 이상), 없으면 무대 바탕이다.
-          // 계산된 색으로 잰다(움직임 중간이 아니게 움직임을 끈 채). 고른 탭은 조상이 아니라 형제인 젤리 알약 위에 서므로 고르지 않은 탭만 잰다
+          // 글이 바탕 위에서 읽히는가(WCAG 대비): 「SOLIO」 이름, 머리의 더 보기 글, 오늘의 큰 단추와 네 묶음 이름. 바탕은 위로 올라가며 처음 만나는 짙은 면(불투명도 .5 이상), 없으면 무대 바탕이다.
+          // 계산된 색으로 잰다(움직임 중간이 아니게 움직임을 끈 채)
           const legible=()=>w.js(`(()=>{const st=document.querySelector('#portal-entry .orb-stage');const still=document.createElement('style');still.textContent='#portal-entry,#portal-entry *{transition:none!important;animation:none!important}';document.head.append(still);
             const rgb=c=>{const m=String(c).match(/rgba?\\(([^)]+)\\)/);if(!m)return null;const v=m[1].split(',').map(x=>parseFloat(x));return {r:v[0],g:v[1],b:v[2],a:v.length>3?v[3]:1};};
             const lum=c=>{const f=x=>{x/=255;return x<=.03928?x/12.92:Math.pow((x+.055)/1.055,2.4);};return .2126*f(c.r)+.7152*f(c.g)+.0722*f(c.b);};
@@ -1399,120 +1388,111 @@ if(!process.versions.electron){
             const ground=rgb(getComputedStyle(st).backgroundColor);
             const bgOf=n=>{for(let e=n;e&&e!==document.body;e=e.parentElement){const c=rgb(getComputedStyle(e).backgroundColor);if(c&&c.a>=.5)return over(c,ground);}return ground;};
             const vis=n=>!!n&&!n.closest('[hidden]')&&n.getClientRects().length>0&&getComputedStyle(n).visibility!=='hidden';
-            const out=[];for(const [name,sel] of [['name','.here-name [data-here-text]'],['tab','[data-orb-seg] [role=tab][aria-selected=false]'],['head','[data-palette-btn]'],['head','[data-inbox-btn] span'],['cta','[data-room=solio-oneclick] [data-ck-run]'],['row','[data-room=solio-oneclick] .ck-t']]){
+            const out=[];for(const [name,sel] of [['name','.here-name [data-here-text]'],['head','[data-more-btn] span'],['cta','[data-room=solio-oneclick] [data-td-go]'],['row','[data-room=solio-oneclick] .td-groups .g-top b']]){
               for(const n of document.querySelectorAll('#portal-entry '+sel)){if(!vis(n)||!n.textContent.trim())continue;const bg=bgOf(n),fg=over(rgb(getComputedStyle(n).color),bg),op=parseFloat(getComputedStyle(n).opacity);const a=lum(fg),b=lum(bg),cr=(Math.max(a,b)+.05)/(Math.min(a,b)+.05);out.push({name,text:n.textContent.trim().slice(0,12),cr:Math.round(cr*10)/10,op,fg:getComputedStyle(n).color,bg:'rgb('+Math.round(bg.r)+', '+Math.round(bg.g)+', '+Math.round(bg.b)+')'});}}
             still.remove();return out;})()`);
-          const readable=list=>list.length>0&&list.every(x=>x.op>=.99&&x.cr>=(x.name==='tab'||x.name==='name'||x.name==='head'?3:4.5))&&['name','tab','cta','row'].every(k=>list.some(x=>x.name===k));
-          // 머리와 본문 자리: 「SOLIO」 이름, 젤리 탭, 오른쪽 넷(찾기 · 커뮤니티 · 알림 · 설정), 하위 탭 줄, 일감 확인 카드와 뒤 카드가 서로 겹치지 않는다(카드와 그 뒤 카드는 겹쳐 쌓이는 것이 설계다)
+          const readable=list=>list.length>0&&list.every(x=>x.op>=.99&&x.cr>=(x.name==='name'||x.name==='head'?3:4.5))&&['name','head','cta','row'].every(k=>list.some(x=>x.name===k));
+          // 머리와 본문 자리: 「SOLIO」 이름, 더 보기, 「‹ 오늘」 줄, 오늘의 제목과 주 단추, 일감 확인 카드와 뒤 카드가 서로 겹치지 않는다(카드와 그 뒤 카드는 겹쳐 쌓이는 것이 설계다)
           const layout=()=>w.js(`(()=>{const q=s=>document.querySelector('#portal-entry '+s),vis=n=>!!n&&!n.hidden&&!n.closest('[hidden]')&&n.getClientRects().length>0&&getComputedStyle(n).display!=='none'&&getComputedStyle(n).visibility!=='hidden';
             const box=n=>{const r=n.getBoundingClientRect();return {l:Math.round(r.left),t:Math.round(r.top),r:Math.round(r.right),b:Math.round(r.bottom)};};
-            const parts=[['name','.here-name'],['seg','[data-orb-seg]'],['find','[data-palette-btn]'],['community','.community-btn'],['alert','[data-inbox-btn]'],['settings','[data-settings-btn]'],['subnav','[data-office-subnav]'],['card','[data-room=solio-todo]'],['back','.todo-back']].filter(([,s])=>vis(q(s))).map(([k,s])=>[k,box(q(s))]);
+            const parts=[['name','.here-name'],['more','[data-more-btn]'],['subnav','[data-office-subnav]'],['title','[data-room=solio-oneclick] [data-oc-title]'],['go','[data-room=solio-oneclick] [data-td-go]'],['card','[data-room=solio-todo]'],['back','.todo-back']].filter(([,s])=>vis(q(s))).map(([k,s])=>[k,box(q(s))]);
             const hit=(a,b)=>a.l<b.r-1&&b.l<a.r-1&&a.t<b.b-1&&b.t<a.b-1,over=[];
             for(let i=0;i<parts.length;i++)for(let j=i+1;j<parts.length;j++){const [ka,a]=parts[i],[kb,b]=parts[j];if(ka==='card'&&kb==='back')continue;if(hit(a,b))over.push(ka+'×'+kb);}
-            const right=['find','community','alert','settings'].map(k=>parts.find(p=>p[0]===k)).filter(Boolean);
-            return {W:innerWidth,shown:parts.map(p=>p[0]),over,order:right.map(p=>p[0]).join(),leftToRight:right.every((p,i)=>i===0||p[1].l>=right[i-1][1].r-1),inside:right.every(p=>p[1].r<=innerWidth+1&&p[1].l>=-1),overflow:Math.max(0,document.documentElement.scrollWidth-innerWidth),boxes:Object.fromEntries(parts)};})()`);
+            const right=['more'].map(k=>parts.find(p=>p[0]===k)).filter(Boolean);
+            return {W:innerWidth,shown:parts.map(p=>p[0]),over,order:right.map(p=>p[0]).join(),inside:right.every(p=>p[1].r<=innerWidth+1&&p[1].l>=-1),overflow:Math.max(0,document.documentElement.scrollWidth-innerWidth),boxes:Object.fromEntries(parts)};})()`);
           const sizeTo=async(W,Hh)=>{w.win.setContentSize(W,Hh);for(let i=0;i<40&&(await w.js("innerWidth+'x'+innerHeight"))!==W+'x'+Hh;i++)await wait(50);await wait(420);};
+          const pal=()=>w.js("(()=>{const h=document.querySelector('#portal-entry [data-command-palette]'),opts=[...h.querySelectorAll('[role=option]')];return {open:!h.hidden,options:opts.length,labels:opts.slice(0,4).map(o=>(o.querySelector('.cmdk-l')||{}).textContent||''),sel:opts.findIndex(o=>o.getAttribute('aria-selected')==='true'),active:document.activeElement?.dataset?.cmdkInput!==undefined,empty:!!h.querySelector('[data-cmdk-empty]:not([hidden])')};})()");
+          const ctrlK=async()=>{w.win.webContents.sendInputEvent({type:'keyDown',keyCode:'K',modifiers:['control']});w.win.webContents.sendInputEvent({type:'keyUp',keyCode:'K',modifiers:['control']});await wait(150);};
+          const TDGO='#portal-entry [data-room=solio-oneclick] [data-td-go]',BACK='#portal-entry [data-office-subnav] .subnav-back';
+          const toToday=async()=>{if(await reachable(w,BACK))await pressReachable(w,BACK);return poll(look,v=>v.td&&v.prog==='oneclick');};
 
-          // 1. 첫 화면: 다크(솔리오 순흑, 로비 덮개 없음) 위의 점검실 원클릭 원형 게이지 콕핏. 머리에는 젤리 탭 둘(점검실 · 사무실), 오른쪽에 찾기 · 커뮤니티 · 알림 · 설정, 테마 단추는 없다
-          const l0=await poll(look,v=>v.cockpit&&v.dial&&v.head.length===4);
-          check('redesign the first screen is the 점검실 round-gauge cockpit on the pure black dark theme, with the four jelly tabs 점검실 · 사무실 · 디자인실 · 커스텀 and checkup sub tabs',
-            l0.html==='night'&&l0.theme==='dark'&&l0.lobby===null&&l0.bg==='rgb(0, 0, 0)'&&l0.cockpit&&l0.dial&&l0.prog==='oneclick'&&JSON.stringify(l0.ckRows)==='["pc","backup","ai","runtime","update"]'&&l0.cta.length>0&&l0.title.length>0
-            &&JSON.stringify(l0.seg)===JSON.stringify(['oneclick:점검실:true','office:사무실:false','design:디자인실:false','custom:커스텀:false'])&&l0.sub.some(s=>s.startsWith('oneclick:점검실 원클릭:page'))&&!l0.today,l0);
+          // 1. 첫 화면: 다크(솔리오 순흑, 로비 덮개 없음) 위의 오늘. 머리에는 축 탭도 하위 탭 줄도 없고 오른쪽에 더 보기 하나, 테마 단추는 없다
+          const l0=await poll(look,v=>v.td&&v.head.length>0);
+          check('redesign the first screen is 오늘 on the pure black dark theme, with its four groups and no head axis tabs or sub tab row',
+            l0.html==='night'&&l0.theme==='dark'&&l0.lobby===null&&l0.bg==='rgb(0, 0, 0)'&&l0.td&&l0.prog==='oneclick'&&JSON.stringify(l0.groups)==='["pc","ai","work","biz"]'&&l0.cta.length>0&&l0.title.length>0&&l0.seg.length===0&&l0.sub.length===0&&!l0.card,l0);
           const h0=await layout();
-          check('redesign the head right holds 찾기 · 커뮤니티 · 알림 · 설정 in that order, inside the window, overlapping nothing, and the head theme button stays hidden',
-            JSON.stringify(l0.head)==='["find","community","alert","settings"]'&&!l0.themeBtn&&h0.order==='find,community,alert,settings'&&h0.leftToRight&&h0.inside&&h0.over.length===0&&h0.overflow===0,{head:l0.head,themeBtn:l0.themeBtn,...h0});
+          check('redesign the head right holds only 더 보기 (the old 찾기 · 커뮤니티 · 알림 · 설정 and the theme button stay hidden), inside the window and overlapping nothing',
+            JSON.stringify(l0.head)==='["more"]'&&!l0.themeBtn&&h0.order==='more'&&h0.inside&&h0.over.length===0&&h0.overflow===0,{head:l0.head,themeBtn:l0.themeBtn,...h0});
           const lg0=await legible();
-          check('redesign on the dark cockpit the SOLIO name, the jelly tab, the head words and the cockpit button and lines read against their ground',readable(lg0),lg0);
-          await captureSizes(w,'redesign-cockpit-dark');
-          // 2. 설정의 「화면 테마」: 머리의 「설정」 → 「화면」 줄 → 「라이트」. html[data-theme] · localStorage · PC 앱 설정(desktop-preferences)에 같이 남고, 설정을 닫으면 콕핏이 라이트 로비 위에 선다
+          check('redesign on dark 오늘 the SOLIO name, 더 보기, the main button and the group names read against their ground',readable(lg0),lg0);
+          await captureSizes(w,'redesign-today-dark');
+          // 2. 설정의 「화면 테마」: 머리의 「더 보기」 → 「설정」 → 「화면」 줄 → 「라이트」. html[data-theme] · localStorage · PC 앱 설정(desktop-preferences)에 같이 남고, 설정을 닫으면 오늘이 라이트 로비 위에 선다
           const VIEW='#portal-entry [data-room=settings] button.row[data-key="view"]',PICK=v=>`#portal-entry [data-room=settings] [data-room-act="theme"][data-room-arg="${v}"]`;
-          const setPressed=await pressReachable(w,'#portal-entry [data-settings-btn]');
+          const morePressed=await pressReachable(w,'#portal-entry [data-more-btn]');await poll(look,v=>v.moreOpen);
+          const setPressed=await pressReachable(w,'#orb-more .ms-item[data-orb-arg="settings"]');
           const s1=await poll(look,v=>v.settings);
-          check('redesign the head 설정 opens the settings room and stays pressed',setPressed&&s1.settings&&s1.setOpen==='true'&&!s1.cockpit&&s1.seg.every(t=>t.endsWith(':false')),s1);
+          check('redesign 더 보기 › 설정 opens the settings room in place of 오늘 and the sheet closes',morePressed&&setPressed&&s1.settings&&!s1.td&&!s1.moreOpen&&s1.seg.length===0,s1);
           if(await w.js(`document.querySelector(${JSON.stringify(VIEW)})?.getAttribute('aria-expanded')!=='true'`))await pressReachable(w,VIEW);
           const picks=await poll(()=>w.js(`[...document.querySelectorAll('#portal-entry [data-room=settings] [data-room-act="theme"]')].map(b=>b.dataset.roomArg+':'+b.textContent+':'+b.getAttribute('aria-pressed'))`),v=>v.length===3);
           check('redesign the 화면 line offers 다크 (pressed, the default) · 라이트 · 시스템',JSON.stringify(picks)===JSON.stringify(['night:다크:true','day:라이트:false','system:시스템:false']),{picks});
           const dayPressed=await pressReachable(w,PICK('day'));
           const s2=await poll(look,v=>v.html==='day'&&v.theme==='light');const p2=await prefsSaved();
           check('redesign 라이트 in settings paints the light theme at once and saves day in the page and the desktop preferences',dayPressed&&s2.html==='day'&&s2.saved==='day'&&s2.theme==='light'&&p2.includes('prefs-update:{"theme":"day"}')&&s2.active==='room:theme:day',{s2,p2});
-          await pressReachable(w,'#portal-entry [data-settings-btn]');
-          const l1=await poll(look,v=>v.cockpit&&!v.settings);
-          check('redesign closing settings comes back to the cockpit on the light studio-white lobby',l1.cockpit&&!l1.settings&&l1.setOpen==='false'&&l1.lobby==='oneclick'&&l1.theme==='light'&&l1.bg==='rgb(244, 245, 247)'&&l1.seg.includes('oneclick:점검실:true')&&!l1.themeBtn,l1);
+          // 설정은 펼친 줄을 먼저 접고, 다음 Esc에 연 자리(오늘)로 돌아간다
+          for(let i=0;i<4&&(await look()).settings;i++){await key(w,'Escape');await wait(450);}
+          const l1=await poll(look,v=>v.td&&!v.settings);
+          check('redesign closing settings with Esc comes back to 오늘 on the light studio-white lobby',l1.td&&!l1.settings&&l1.lobby==='oneclick'&&l1.theme==='light'&&l1.bg==='rgb(244, 245, 247)'&&!l1.themeBtn&&l1.seg.length===0,l1);
           const lg1=await legible();
-          check('redesign on the light cockpit the SOLIO name, the jelly tab, the head words and the cockpit button and lines read against their ground',readable(lg1),lg1);
+          check('redesign on light 오늘 the SOLIO name, 더 보기, the main button and the group names read against their ground',readable(lg1),lg1);
           const h1=await layout();
-          check('redesign on the light cockpit the head right keeps its order and overlaps nothing',h1.order==='find,community,alert,settings'&&h1.leftToRight&&h1.inside&&h1.over.length===0&&h1.overflow===0,h1);
-          await captureSizes(w,'redesign-cockpit-light');
-          // 3. Ctrl+K 팔레트로 다크에 돌아온다: 「다크」를 찾아 Enter. 바뀐 값이 저장된다
-          const pal=()=>w.js("(()=>{const h=document.querySelector('#portal-entry [data-command-palette]'),opts=[...h.querySelectorAll('[role=option]')];return {open:!h.hidden,options:opts.length,labels:opts.slice(0,4).map(o=>(o.querySelector('.cmdk-l')||{}).textContent||''),sel:opts.findIndex(o=>o.getAttribute('aria-selected')==='true'),active:document.activeElement?.dataset?.cmdkInput!==undefined,empty:!!h.querySelector('[data-cmdk-empty]:not([hidden])')};})()");
-          const ctrlK=async()=>{w.win.webContents.sendInputEvent({type:'keyDown',keyCode:'K',modifiers:['control']});w.win.webContents.sendInputEvent({type:'keyUp',keyCode:'K',modifiers:['control']});await wait(150);};
-          await w.js("document.querySelector('#portal-entry [data-orb-seg] [data-orb-arg=oneclick]').focus()");
+          check('redesign on light 오늘 the head right keeps only 더 보기 and overlaps nothing',h1.order==='more'&&h1.inside&&h1.over.length===0&&h1.overflow===0,h1);
+          await captureSizes(w,'redesign-today-light');
+          // 3. Ctrl+K 찾기로 다크에 돌아온다: 오늘의 주 단추에 초점을 둔 채 「다크」를 찾아 Enter. 바뀐 값이 저장된다
+          await w.js(`document.querySelector(${JSON.stringify(TDGO)}).focus()`);
           await ctrlK();await poll(pal,v=>v.open&&v.active);w.win.webContents.insertText('다크');await poll(pal,v=>v.options>0&&!v.empty);
           const kt=await pal();await key(w,'Return');
           const l2=await poll(look,v=>v.html==='night'&&v.theme==='dark');
           check('redesign 「다크」 in the Ctrl+K palette turns back to the pure black dark theme and saves night',kt.labels[0]==='화면 테마 바꾸기 (라이트/다크)'&&l2.html==='night'&&l2.saved==='night'&&l2.lobby===null&&l2.bg==='rgb(0, 0, 0)'&&!l2.palette&&(await prefsSaved()).includes('prefs-update:{"theme":"night"}'),{kt,l2});
-          // 4. 젤리 탭 둘: 자판으로 「점검실」에서 오른쪽 화살표 → 「사무실」(처음은 사무실 원클릭 콕핏과 하위 탭 줄), 왼쪽 화살표 → 다시 점검실 콕핏. 초점은 고른 탭에 남는다
-          await w.js("document.querySelector('#portal-entry [data-orb-seg] [data-orb-arg=oneclick]').focus()");await key(w,'Right');
-          const a1=await poll(look,v=>v.prog==='office-oneclick'&&v.sub.length>0);
-          check('redesign → from 점검실 selects 사무실: 사무실 원클릭 opens first under the sub tabs 사무실 원클릭 · 일감 확인 · AI 직원 · 사업계획서, and the focus stays on the tab',
-            a1.cockpit&&a1.prog==='office-oneclick'&&a1.seg.includes('office:사무실:true')&&JSON.stringify(a1.sub.slice(0,4))===JSON.stringify(['office-oneclick:사무실 원클릭:page','todo:일감 확인:false','office:AI 직원:false','bizplan:사업계획서:false'])&&a1.active==='seg:office',a1);
-          await key(w,'Left');
-          const a2=await poll(look,v=>v.cockpit&&v.prog==='oneclick');
-          check('redesign ← comes back to the 점검실 cockpit with checkup sub tabs and the focus stays on 점검실',a2.cockpit&&a2.prog==='oneclick'&&!a2.today&&a2.sub.some(s=>s.startsWith('oneclick:점검실 원클릭:page'))&&a2.seg.includes('oneclick:점검실:true')&&a2.active==='seg:oneclick',a2);
-          await key(w,'Right');await poll(look,v=>v.prog==='office-oneclick'&&v.sub.length>0);
-          // 하위 탭: 자판으로 사업계획서 → AI 직원 → 일감 확인을 차례로 누른다. 방이 바뀌어도(늦게 오는 판까지) 초점은 누른 탭에 남고 Tab은 그 다음 탭으로 간다
+          // 4. 내 AI 세팅의 작은 탭: 오늘의 아래 자리로 열고 자판으로 브랜드 키트 → 참고 디자인을 누른다. 방이 바뀌어도 초점은 누른 탭에 남고 Tab은 그 다음 탭으로 간다
           const subPress=async k=>{await w.js(`document.querySelector('#portal-entry [data-office-subnav] [data-orb-arg="${k}"]').focus()`);await key(w,'Return');await wait(900);return look();};
-          const b1=await subPress('office');
-          check('redesign Enter on the AI 직원 sub tab opens the office room and the focus stays on that tab',b1.office&&!b1.today&&b1.prog==='office'&&b1.sub.includes('office:AI 직원:page')&&b1.active==='subnav:office'&&b1.seg.includes('office:사무실:true'),b1);
+          const setupPressed=await pressReachable(w,'#portal-entry [data-room=solio-oneclick] [data-td-spot="setup"]');
+          const a1=await poll(look,v=>v.design&&v.sub.length>1);
+          check('redesign the 내 AI 세팅 spot opens 사업계획서 정본 under the 「‹ 오늘」 bar and its small tabs',setupPressed&&a1.design&&!a1.td&&a1.designRoom==='design-canon'&&a1.sub[0]==='oneclick:오늘:null'&&a1.sub.includes('design-canon:사업계획서 정본:page'),a1);
+          const b1=await subPress('design-brand');
+          check('redesign Enter on the 브랜드 키트 tab opens that room and the focus stays on the tab',b1.design&&b1.designRoom==='design-brand'&&b1.sub.includes('design-brand:브랜드 키트:page')&&b1.active==='subnav:design-brand',b1);
           await key(w,'Tab');await wait(150);
           const b1t=await look();
-          check('redesign Tab from the AI 직원 sub tab moves to the next sub tab, 사업계획서',b1t.active==='subnav:bizplan',b1t);
-          const b2=await subPress('bizplan');
-          check('redesign Enter on the 사업계획서 sub tab opens the business plan room and the focus stays on that tab',b2.biz&&!b2.office&&b2.prog==='bizplan'&&b2.sub.includes('bizplan:사업계획서:page')&&b2.active==='subnav:bizplan',b2);
-          const b3=await subPress('todo');
-          check('redesign Enter on the 일감 확인 sub tab brings the card back and the focus stays on that tab',b3.today&&!b3.biz&&b3.sub.includes('todo:일감 확인:page')&&b3.active==='subnav:todo',b3);
-          // 사무실을 떠났다 오면 마지막에 본 하위 방으로 온다(AI 직원을 보고 점검실에 갔다가 사무실을 누르면 AI 직원)
-          await subPress('office');await pressReachable(w,SEG_TAB('oneclick'));await poll(look,v=>v.cockpit&&v.prog==='oneclick');
-          await pressReachable(w,SEG_TAB('office'));const b4=await poll(look,v=>v.office);
-          check('redesign leaving 사무실 for 점검실 and pressing 사무실 again comes back to the last sub room (AI 직원)',b4.office&&b4.sub.includes('office:AI 직원:page')&&b4.active==='seg:office',b4);
-          await subPress('todo');
-          // 5. Ctrl+K 팔레트: 콕핏으로 돌아와 젤리 탭에 초점을 둔 채 Ctrl+K → 입력칸에 초점, 첫 줄이 골라져 있다. 찾고, 화살표로 옮기고, Esc로 닫으면 연 자리로 초점이 돌아온다
-          await pressReachable(w,SEG_TAB('oneclick'));await poll(look,v=>v.cockpit);
+          check('redesign Tab from the 브랜드 키트 tab moves to the next tab, 참고 디자인',b1t.active==='subnav:design-refs',b1t);
+          const b2=await subPress('design-refs');
+          check('redesign Enter on the 참고 디자인 tab opens that room and the focus stays on the tab',b2.design&&b2.designRoom==='design-refs'&&b2.sub.includes('design-refs:참고 디자인:page')&&b2.active==='subnav:design-refs',b2);
+          const b3=await subPress('oneclick');
+          check('redesign Enter on 「‹ 오늘」 brings 오늘 back',b3.td&&b3.prog==='oneclick'&&!b3.design&&b3.sub.length===0,b3);
+          // 5. Ctrl+K 찾기: 오늘의 주 단추에 초점을 둔 채 Ctrl+K → 입력칸에 초점, 첫 줄이 골라져 있다. 찾고, 화살표로 옮기고, Esc로 닫으면 연 자리로 초점이 돌아온다
+          await toToday();await w.js(`document.querySelector(${JSON.stringify(TDGO)}).focus()`);
           await ctrlK();
           const k0=await poll(pal,v=>v.open&&v.active);
           check('redesign Ctrl+K opens the palette with the focus in its field and the first line chosen',k0.open&&k0.active&&k0.options>10&&k0.sel===0,k0);
           await capture(w,'redesign-palette');
           w.win.webContents.insertText('백업');
-          const k1=await poll(pal,v=>v.labels[0]==='업무 폴더 백업');
-          check('redesign typing 백업 in the palette brings 업무 폴더 백업 first',k1.open&&k1.labels[0]==='업무 폴더 백업'&&k1.sel===0,k1);
+          const k1=await poll(pal,v=>v.labels[0]==='업무 백업');
+          check('redesign typing 백업 in the palette brings 업무 백업 first',k1.open&&k1.labels[0]==='업무 백업'&&k1.sel===0,k1);
           await capture(w,'redesign-palette-search');
           if(k1.options>1){await key(w,'Down');const k2=await pal();check('redesign the down arrow moves the chosen line',k2.sel===1,k2);await key(w,'Up');}
           await key(w,'Escape');
           const k3=await poll(pal,v=>!v.open);const l4=await look();
-          check('redesign Esc closes the palette and gives the focus back to the tab it was opened from',!k3.open&&l4.active==='seg:oneclick'&&l4.cockpit,{k3,l4});
-          // 「찾기」 단추도 같은 팔레트를 연다
-          const findPressed=await pressReachable(w,'#portal-entry [data-palette-btn]');
-          const k3b=await poll(pal,v=>v.open&&v.active);
-          check('redesign the head 찾기 button opens the same palette with the focus in its field',findPressed&&k3b.open&&k3b.active,k3b);
-          await key(w,'Escape');await poll(pal,v=>!v.open);
-          // 다시 열어 찾고 Enter: 그 도구(업무 폴더 백업 방)가 열린다
-          await w.js("document.querySelector('#portal-entry [data-orb-seg] [data-orb-arg=oneclick]').focus()");
-          await ctrlK();await poll(pal,v=>v.open&&v.active);w.win.webContents.insertText('백업');await poll(pal,v=>v.labels[0]==='업무 폴더 백업');
+          check('redesign Esc closes the palette and gives the focus back to the main button of 오늘 it was opened from',!k3.open&&l4.active==='td-go'&&l4.td,{k3,l4});
+          // 더 보기의 「모든 곳 찾기」도 같은 찾기를 연다. 시트는 먼저 닫히고, Esc로 닫으면 초점이 더 보기 단추로 돌아온다
+          await pressReachable(w,'#portal-entry [data-more-btn]');await poll(look,v=>v.moreOpen);
+          const findPressed=await pressReachable(w,'#orb-more .ms-find');
+          const k3b=await poll(pal,v=>v.open&&v.active);const l5=await look();
+          await key(w,'Escape');await poll(pal,v=>!v.open);const l6=await look();
+          check('redesign 「모든 곳 찾기」 in 더 보기 closes the sheet and opens the same palette with the focus in its field, and Esc gives the focus to 더 보기',findPressed&&k3b.open&&k3b.active&&!l5.moreOpen&&!l6.moreOpen&&l6.active==='more:toggle',{k3b,during:l5.moreOpen,after:{more:l6.moreOpen,active:l6.active}});
+          // 다시 열어 찾고 Enter: 그 방(업무 백업)이 「‹ 오늘」 줄 아래에 열린다
+          await w.js(`document.querySelector(${JSON.stringify(TDGO)}).focus()`);
+          await ctrlK();await poll(pal,v=>v.open&&v.active);w.win.webContents.insertText('백업');await poll(pal,v=>v.labels[0]==='업무 백업');
           await key(w,'Return');
           const k4=await poll(look,v=>v.prog==='backup');const k4p=await pal();
-          check('redesign Enter in the palette runs the chosen line and opens the 업무 폴더 백업 room under the 점검실 tab',k4.prog==='backup'&&k4.backup&&!k4p.open&&!k4.cockpit&&k4.seg.includes('oneclick:점검실:true'),{k4,k4p});
-          // 6. 390 · 820 · 1280px: 콕핏(다크)과 사무실의 일감 확인(하위 탭 줄 아래 카드)에서 머리 · 하위 탭 · 카드가 서로 겹치지 않고 넘치지 않는다
-          for(const [W,Hh] of [[390,844],[820,900],[1280,800]]){
+          check('redesign Enter in the palette runs the chosen line and opens the 업무 백업 room under the 「‹ 오늘」 bar',k4.prog==='backup'&&k4.backup&&!k4p.open&&!k4.td&&JSON.stringify(k4.sub)===JSON.stringify(['oneclick:오늘:null']),{k4,k4p});
+          // 6. 640 · 960 · 1280px: 오늘(다크)과 일감 확인(「‹ 오늘」 줄 아래 카드)에서 머리 · 줄 · 카드가 서로 겹치지 않고 넘치지 않는다
+          for(const [W,Hh] of [[640,453],[960,680],[1280,800]]){
             await sizeTo(W,Hh);
-            await pressReachable(w,SEG_TAB('oneclick'));const c=await poll(look,v=>v.cockpit);
+            const c=await toToday();
             const lc=await layout();
-            // 520px 아래에서는 「찾기」 단추를 접고 Ctrl+K만 남긴다(solio-oneclick-hub.css). 나머지 셋은 그대로 선다
-            check('redesign at '+W+' the cockpit head (SOLIO, 원클릭 · 사무실, 찾기 · 커뮤니티 · 알림 · 설정) overlaps nothing and nothing spills sideways',c.cockpit&&lc.order===(W<520?'community,alert,settings':'find,community,alert,settings')&&lc.leftToRight&&lc.inside&&lc.over.length===0&&lc.overflow===0,lc);
-            await capture(w,'redesign-cockpit-'+W);
-            if(W<520){await ctrlK();const kp=await poll(pal,v=>v.open&&v.active);check('redesign at '+W+' Ctrl+K still opens the palette while the 찾기 button is folded',kp.open&&kp.active,kp);await key(w,'Escape');await poll(pal,v=>!v.open);}
+            check('redesign at '+W+' 오늘 and its head (SOLIO, 더 보기) overlap nothing and nothing spills sideways',c.td&&lc.order==='more'&&lc.inside&&lc.over.length===0&&lc.overflow===0,lc);
+            await capture(w,'redesign-today-'+W);
             const g=await goRoom(w,'todo');
             const lt=await poll(layout,v=>v.shown.includes('card')&&v.shown.includes('subnav')&&v.over.length===0);
-            check('redesign at '+W+' 일감 확인 stands under the sub tabs: head, sub tabs, card and the card behind overlap nothing and nothing spills sideways',g.ok&&lt.shown.includes('card')&&lt.shown.includes('subnav')&&lt.leftToRight&&lt.inside&&lt.over.length===0&&lt.overflow===0,{g,...lt});
+            check('redesign at '+W+' 일감 확인 stands under the 「‹ 오늘」 bar: head, bar, card and the card behind overlap nothing and nothing spills sideways',g.ok&&lt.shown.includes('card')&&lt.shown.includes('subnav')&&lt.inside&&lt.over.length===0&&lt.overflow===0,{g,...lt});
             await capture(w,'redesign-todo-'+W);
           }
           await sizeTo(1440,900);
@@ -1548,12 +1528,13 @@ if(!process.versions.electron){
           await mv(...away);await wait(400);
           let nearAt=null;for(let i=10;i>=0;i--){const x=orb.x+i*14,y=orb.y+i*14,t=await mv(x,y);if(nearAt===null&&near(x,y))nearAt=t;await wait(30);}
           await wait(700);const o1=await firstFan(true,nearAt);const slowMs=o1===null?null:Math.round(o1-nearAt);
-          check('17 resting by the orb opens the fan after about 0.15 s',slowMs!==null&&slowMs>=140&&slowMs<450,{ms:slowMs});
+          check('17 resting by the orb opens the fan after about 0.15 s',slowMs!==null&&slowMs>=140&&slowMs<450,{ms:slowMs,nearAt:Math.round(nearAt),log:(await w.js('window.__fanLog')).map(e=>[e[0],Math.round(e[1]-nearAt)]),orb,name});
           // 구역을 벗어나 머물면 0.4초 뒤에 접힌다
           const leftAt=await mv(...away);await wait(900);const c1=await firstFan(false,leftAt);const closeMs=c1===null?null:Math.round(c1-leftAt);
           check('17 leaving the fan area closes an unpinned fan after about 0.4 s',closeMs!==null&&closeMs>=380&&closeMs<800,{ms:closeMs});
           // 멀리서 빠르게 구로 오면 조금 더(0.26초) 기다린다
-          await wait(400);await mv(orb.x+340,orb.y+240);const fastAt=await w.js('window.__mv('+orb.x+','+orb.y+')');
+          // 먼 곳과 구 위 두 움직임은 페이지 안에서 16ms 사이로 잇는다. 시험 창과 오가는 왕복이 0.2초를 넘으면 앱은 손이 멈췄다 다시 온 것으로 보고 속도를 0으로 둔다(onRootMove)
+          await wait(400);const fastAt=await w.js('(async()=>{window.__mv('+(orb.x+340)+','+(orb.y+240)+');await new Promise(r=>setTimeout(r,16));return window.__mv('+orb.x+','+orb.y+');})()');
           await wait(800);const o2=await firstFan(true,fastAt);const fastMs=o2===null?null:Math.round(o2-fastAt);
           check('17 coming fast onto the orb waits a little longer (about 0.26 s)',fastMs!==null&&fastMs>=250&&fastMs<600,{ms:fastMs});
           // 머물러 연 펼침을 누르면 고정되고, 손이 떠나도 남는다
@@ -1629,9 +1610,11 @@ if(!process.versions.electron){
           check('17 a redraw keeps the open fan, its buttons and the pinned row as they were',/60%/.test(kept.val)&&kept.fan&&kept.row&&kept.pin&&kept.open,kept);
           // 150%로 확대한 가장 작은 창(640×453)에서 솔리오 방이 위 84px에서 아래 24px 자리까지 실제로 내려온다(다시 검수 FA1: 선언만 보던 CSS 시험이 놓쳤다)
           await key(w,'Escape');await until(w,s=>!s.fan,{timeout:2000});w.win.setContentSize(640,453);await wait(500);
-          // 820px 아래 창은 머리가 두 줄이다(젤리 탭이 둘째 줄, solio-oneclick-hub.css GB2). 방은 그 둘째 줄 아래(머리 위끝 + 96px)에서 시작해 젤리 탭과 겹치지 않는다
-          const roomBox=await w.js("(()=>{const r=document.querySelector('#portal-entry [data-room=solio]').getBoundingClientRect(),g=document.querySelector('#portal-entry [data-orb-seg]'),gb=g&&!g.hidden?g.getBoundingClientRect():null;return {top:Math.round(r.top),bottom:Math.round(r.bottom),h:innerHeight,segBottom:gb?Math.round(gb.bottom):null,want:Math.round(Math.min(38,Math.max(12,innerHeight*.034))+96)};})()");
-          check('17 at 640×453 the Solio room starts under the two-row header and reaches down to 24 px above the window bottom',Math.abs(roomBox.top-roomBox.want)<=2&&(roomBox.segBottom===null||roomBox.top>=roomBox.segBottom)&&Math.abs(roomBox.h-24-roomBox.bottom)<=2,roomBox);
+          // 12-13 메뉴 정리 1단계부터 머리에는 젤리 탭 둘째 줄이 없다. 구독과 정산 방은 「‹ 오늘」 줄과 그 아래 AI 도구 연결 상태 줄(좁은 창에서는 두 줄로 는다, solio-workflow-map.css data-rtbar)
+          // 바로 아래에서 시작해 어느 것과도 겹치지 않는다
+          const roomBox=await w.js("(()=>{const r=document.querySelector('#portal-entry [data-room=solio]').getBoundingClientRect(),g=document.querySelector('#portal-entry [data-orb-seg]'),gb=g&&!g.hidden?g.getBoundingClientRect():null;return {top:Math.round(r.top),bottom:Math.round(r.bottom),h:innerHeight,segBottom:gb?Math.round(gb.bottom):null,bar:(()=>{const u=document.querySelector('#portal-entry [data-office-subnav]');return u&&!u.hidden&&u.getClientRects().length?Math.round(u.getBoundingClientRect().bottom):null;})(),cssTop:getComputedStyle(document.querySelector('#portal-entry [data-room=solio]')).top,stage:Object.keys(document.querySelector('#portal-entry .orb-stage').dataset).join(','),rt:(()=>{const b=document.querySelector('#portal-entry [data-runtime-bar=subs]');return b&&!b.hidden&&b.getClientRects().length&&getComputedStyle(b).visibility!=='hidden'?Math.round(b.getBoundingClientRect().bottom):null;})()};})()");
+          roomBox.under=Math.max(roomBox.bar||0,roomBox.rt||0);
+          check('17 at 640×453 the Solio room starts right under the 「‹ 오늘」 bar and the AI tool status line, and reaches down to 24 px above the window bottom',roomBox.segBottom===null&&roomBox.bar!==null&&roomBox.top>=roomBox.under&&roomBox.top-roomBox.under<=12&&Math.abs(roomBox.h-24-roomBox.bottom)<=2,roomBox);
           w.win.setContentSize(1440,900);await wait(300);
           w.win.destroy();
           // 구독이 없는 계정의 방도 다섯 크기로 찍는다
@@ -2108,8 +2091,8 @@ if(!process.versions.electron){
           w.win.destroy();
         }
         // 4. 배정 하나: 로그인 뒤 고르기 화면 없이 솔리오로 간다. 그 공간은 열지 않고 펼침에만 세운다(유호님 11-21)
-        //    솔리오의 첫 화면은 원클릭 원형 게이지 콕핏(12-06 2축)이고, 펼침 끝에는 브라우저로 여는 PATH 줄이 늘 선다(11-26 「pc엡에 path」, EXTERNAL_SPACES)
-        const inSolioNoOpen=async w=>{const c=await calls(w),solio=await w.js("(()=>{const r=document.querySelector('#portal-entry [data-room=solio-oneclick]');return !!r&&!r.closest('[hidden]')&&!!r.querySelector('[data-ck-open]')&&document.querySelector('#portal-entry .orb-stage').dataset.prog==='oneclick';})()");return {ok:solio&&!c.some(x=>x.startsWith('open:')),solio,calls:c};};
+        //    솔리오의 첫 화면은 오늘(12-13 메뉴 정리 1단계)이고, 펼침의 공간 목록에는 배정된 공간만 선다(PATH 외부 링크는 2026-12-08 유호님 확정 A1로 펼침에서 빠졌다, orb-face.mjs EXTERNAL_SPACES)
+        const inSolioNoOpen=async w=>{const c=await calls(w),solio=await w.js("(()=>{const r=document.querySelector('#portal-entry [data-room=solio-oneclick]');return !!r&&!r.closest('[hidden]')&&!!r.querySelector('[data-td]')&&document.querySelector('#portal-entry .orb-stage').dataset.prog==='oneclick';})()");return {ok:solio&&!c.some(x=>x.startsWith('open:')),solio,calls:c};};
         const fanSpaces=w=>w.js("[...document.querySelectorAll('.fan-go[data-go]')].map(b=>b.dataset.go)");
         // 4-Workspace. 창 안의 Workspace(4단계 구현 설계 3.2 · 6절): 배정 하나면 솔리오로 가고, 펼침에서 고르면 띠 아래를 뷰가 덮는다
         if(only('4')){
@@ -2117,7 +2100,7 @@ if(!process.versions.electron){
           const r=await until(w,s=>s.mode==='app'&&s.ui==='app',{timeout:12000});await wait(600);const s0=await inSolioNoOpen(w);
           check('4 one assignment lands in Solio and opens nothing: workspace',r.ok&&s0.ok,{...r.state,...s0});
           await click(w,'.here-orb');await until(w,s=>s.fan);await wait(500);
-          const fan=await fanSpaces(w);check('4 the fan lists Solio and the one space: workspace',JSON.stringify(fan)==='["solio","workspace","path"]',{fan});
+          const fan=await fanSpaces(w);check('4 the fan lists Solio and the one space: workspace',JSON.stringify(fan)==='["solio","workspace"]',{fan});
           await click(w,'.fan-go[data-go="workspace"]');await until(w,s=>!s.fan);
           for(let i=0;i<120&&!(await w.js("!!document.getElementById('qa-workspace-view')"));i++)await wait(40);await wait(300);
           const look=()=>w.js("(()=>{const q=s=>document.querySelector('#portal-entry '+s),here=q('.here').getBoundingClientRect(),cover=document.getElementById('qa-workspace-view'),share=q('.share');return {band:document.documentElement.dataset.orbBand||'',hereTop:Math.round(here.top),hereBottom:Math.round(here.bottom),close:!q('.band-close').hidden,closeText:(q('.band-close')||{}).textContent||'',cover:cover?Math.round(cover.getBoundingClientRect().top):null,pulse:!!document.getElementById('qa-pulse-view'),say:(q('[data-space-say]')||{}).textContent||'',name:(q('[data-here-text]')||{}).textContent||'',share:!!share&&!share.hidden,tiles:[...document.querySelectorAll('#portal-entry .share-tile')].length,focus:document.activeElement?.className||''};})()");
@@ -2142,7 +2125,7 @@ if(!process.versions.electron){
           await capture(w,'workspace-closed');
           await click(w,'[data-orb-act="reopen-space"]');await wait(900);
           check('4 「다시 열기」 opens Workspace again',(await look()).cover===56,await calls(w));
-          await click(w,'.band-close');let solio=null;for(let i=0;i<150&&!solio;i++){if(await w.js("(()=>{const r=document.querySelector('#portal-entry [data-room=solio-oneclick]');return !!r&&!r.closest('[hidden]')&&!!r.querySelector('[data-ck-open]')&&document.querySelector('#portal-entry .orb-stage').dataset.prog==='oneclick'&&!document.documentElement.dataset.orbBand;})()"))solio={ok:true};else await wait(40);}solio=solio||{ok:false};await wait(500);
+          await click(w,'.band-close');let solio=null;for(let i=0;i<150&&!solio;i++){if(await w.js("(()=>{const r=document.querySelector('#portal-entry [data-room=solio-oneclick]');return !!r&&!r.closest('[hidden]')&&!!r.querySelector('[data-td]')&&document.querySelector('#portal-entry .orb-stage').dataset.prog==='oneclick'&&!document.documentElement.dataset.orbBand;})()"))solio={ok:true};else await wait(40);}solio=solio||{ok:false};await wait(500);
           check('4 「Workspace 닫기」 closes Workspace and goes to Solio, the band goes',solio.ok&&(await calls(w)).includes('workspace-close')&&!(await look()).cover,await look());
           // 트레이의 Workspace 줄(본체 단축 동작 open-space)은 솔리오에서 Workspace를 연다
           await w.js("window.__orbFixture.desktopAction({type:'open-space',space:'workspace'})");let trayed=null;for(let i=0;i<150&&trayed!==56;i++){trayed=(await look()).cover;if(trayed!==56)await wait(40);}
@@ -2191,7 +2174,7 @@ if(!process.versions.electron){
           await click(w,'[data-orb-act="reopen-space"]');await wait(900);
           check('4 「다시 열기」 opens PULSE again',(await look()).cover===56,await calls(w));
           // 「PULSE 닫기」: 본체가 닫으면 솔리오로 간다
-          await click(w,'.band-close');let back=null;for(let i=0;i<150&&!back;i++){if(await w.js("(()=>{const r=document.querySelector('#portal-entry [data-room=solio-oneclick]');return !!r&&!r.closest('[hidden]')&&!!r.querySelector('[data-ck-open]')&&document.querySelector('#portal-entry .orb-stage').dataset.prog==='oneclick'&&!document.documentElement.dataset.orbBand;})()"))back={ok:true};else await wait(40);}back=back||{ok:false};await wait(500);
+          await click(w,'.band-close');let back=null;for(let i=0;i<150&&!back;i++){if(await w.js("(()=>{const r=document.querySelector('#portal-entry [data-room=solio-oneclick]');return !!r&&!r.closest('[hidden]')&&!!r.querySelector('[data-td]')&&document.querySelector('#portal-entry .orb-stage').dataset.prog==='oneclick'&&!document.documentElement.dataset.orbBand;})()"))back={ok:true};else await wait(40);}back=back||{ok:false};await wait(500);
           const p4=await look();check('4 「PULSE 닫기」 closes PULSE and goes to Solio, the band goes',back.ok&&(await calls(w)).includes('pulse-close')&&p4.band===''&&!p4.cover&&p4.hereTop>6,{p4});
           w.win.destroy();
         }
@@ -2201,7 +2184,7 @@ if(!process.versions.electron){
           const r=await until(w,s=>s.mode==='app'&&s.ui==='app',{timeout:12000});await wait(600);const s0=await inSolioNoOpen(w);
           check('5 two assignments land in Solio without the chooser',r.ok&&s0.ok,{...r.state,...s0});await captureSizes(w,'entry-solio-two-spaces');
           await click(w,'.here-orb');await until(w,s=>s.fan);await wait(500);
-          const fan=await fanSpaces(w);check('5 the fan lists Solio and both spaces',JSON.stringify(fan)==='["solio","workspace","pulse","path"]',{fan});
+          const fan=await fanSpaces(w);check('5 the fan lists Solio and both spaces',JSON.stringify(fan)==='["solio","workspace","pulse"]',{fan});
           await w.js("document.querySelector('.fan-go[data-go=\"pulse\"]').focus()");await key(w,'Return');
           const p=await until(w,s=>!s.fan&&s.mode==='app'&&s.ui==='app',{timeout:12000});await wait(600);const c=await calls(w);
           check('5 Enter in the fan opens PULSE only',p.ok&&c.includes('open:/pulse-app/')&&!c.includes('open:/'),{...p.state,calls:c});
@@ -2221,7 +2204,7 @@ if(!process.versions.electron){
           w.win.destroy();
         }
         // 6. 배정 확인 실패 넷: 회사 공간을 확인하지 못해도 로그인을 붙잡지 않고 솔리오로 간다. 펼침에는 확인된 공간만 선다(유호님 11-21)
-        if(only('6'))for(const [status,assignment,want] of [['partial',{status:'partial',destinations:['/'],unavailable:['pulse']},['solio','workspace','path']],['login_required',{status:'login_required',destinations:[],unavailable:[]},['solio','path']],['account_mismatch',{status:'account_mismatch',destinations:[],unavailable:[]},['solio','path']],['unavailable',{status:'unavailable',destinations:[],unavailable:['workspace','pulse']},['solio','path']]]){
+        if(only('6'))for(const [status,assignment,want] of [['partial',{status:'partial',destinations:['/'],unavailable:['pulse']},['solio','workspace']],['login_required',{status:'login_required',destinations:[],unavailable:[]},['solio']],['account_mismatch',{status:'account_mismatch',destinations:[],unavailable:[]},['solio']],['unavailable',{status:'unavailable',destinations:[],unavailable:['workspace','pulse']},['solio']]]){
           const w=await open();await boot(w,{assignment,subs:subsNone},{restore:signedIn('none')});
           const r=await until(w,s=>s.mode==='app'&&s.ui==='app',{timeout:12000});await wait(600);const s0=await inSolioNoOpen(w);
           check('6 '+status+' still lands in Solio with no chooser or retry screen',r.ok&&s0.ok,{...r.state,...s0});
@@ -2240,7 +2223,7 @@ if(!process.versions.electron){
           await w.js("document.querySelector('#portal-entry [data-foot=\"recheck-spaces\"]').focus()");await key(w,'Return');let after=null;for(let i=0;i<60;i++){after=await fanSpaces(w);if(after.length===4)break;await wait(60);}
           await wait(120);
           const n2=await note(),c=await calls(w),fo=await w.js("new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(()=>{const a=document.activeElement,f=document.querySelector('#portal-entry [data-orb-fan]');r({inFan:!!a&&!!f&&f.contains(a),go:a?.dataset?.go||'',tag:a?.tagName||''});})))");
-          check('6 '+status+' 「다시 확인」 confirms both spaces, says so in the status line, drops the button and opens nothing',JSON.stringify(after)==='["solio","workspace","pulse","path"]'&&n2.lead==='회사 공간 배정을 다시 확인했습니다.'&&n2.leadShown&&!n2.recheckShown&&!c.some(x=>x.startsWith('open:')),{after,...n2,calls:c});
+          check('6 '+status+' 「다시 확인」 confirms both spaces, says so in the status line, drops the button and opens nothing',JSON.stringify(after)==='["solio","workspace","pulse"]'&&n2.lead==='회사 공간 배정을 다시 확인했습니다.'&&n2.leadShown&&!n2.recheckShown&&!c.some(x=>x.startsWith('open:')),{after,...n2,calls:c});
           check('6 '+status+' keyboard focus stays on a space in the fan after 「다시 확인」',fo.inFan&&fo.go==='solio',fo);
           check('6 '+status+' the status and error lines stay in place while the fan is rebuilt',(await w.js('window.__qaLeadRemoved'))===false);
           w.win.destroy();
@@ -2260,12 +2243,12 @@ if(!process.versions.electron){
           await w.js("document.querySelector('#portal-entry [data-foot=\"recheck-spaces\"]').focus()");await key(w,'Return');let after=null;for(let i=0;i<60;i++){after=await fanSpaces(w);if(after.length===2)break;await wait(60);}
           await wait(120);
           const fo=await w.js("new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(()=>{const a=document.activeElement,f=document.querySelector('#portal-entry [data-orb-fan]');r({inFan:!!a&&!!f&&f.contains(a),go:a?.dataset?.go||'',tag:a?.tagName||'',cls:String(a?.className||''),act:a?.dataset?.orbAct||'',lead:(document.querySelector('#portal-entry [data-fan-lead]')||{}).textContent||''});})))");
-          check('6-2 the recheck that takes Workspace away leaves only Solio, says so and keeps the focus in the fan',JSON.stringify(after)==='["solio","path"]'&&fo.inFan&&fo.go==='solio'&&fo.lead==='회사 공간 배정을 다시 확인했습니다.',{after,...fo});
+          check('6-2 the recheck that takes Workspace away leaves only Solio, says so and keeps the focus in the fan',JSON.stringify(after)==='["solio"]'&&fo.inFan&&fo.go==='solio'&&fo.lead==='회사 공간 배정을 다시 확인했습니다.',{after,...fo});
           await captureSizes(w,'fan-withdrawn');
           await key(w,'Escape');await wait(500);
           const r2=await room();check('6-2 the room now says there is no Workspace assignment and offers 「솔리오로」, without moving by itself',r2.shown&&r2.say==='이 계정에는 Workspace 배정이 없습니다.'&&r2.then==='솔리오로 돌아가 이어 가 주세요.'&&r2.btn==='솔리오로'&&r2.act==='room-solio'&&r2.btnShown,r2);
           await captureSizes(w,'room-withdrawn');
-          await click(w,'[data-room=space] [data-orb-act="room-solio"]');let solio=false;for(let i=0;i<150&&!solio;i++){solio=await w.js("(()=>{const r=document.querySelector('#portal-entry [data-room=solio-oneclick]');return !!r&&!r.closest('[hidden]')&&!!r.querySelector('[data-ck-open]')&&document.querySelector('#portal-entry .orb-stage').dataset.prog==='oneclick';})()");if(!solio)await wait(40);}
+          await click(w,'[data-room=space] [data-orb-act="room-solio"]');let solio=false;for(let i=0;i<150&&!solio;i++){solio=await w.js("(()=>{const r=document.querySelector('#portal-entry [data-room=solio-oneclick]');return !!r&&!r.closest('[hidden]')&&!!r.querySelector('[data-td]')&&document.querySelector('#portal-entry .orb-stage').dataset.prog==='oneclick';})()");if(!solio)await wait(40);}
           const c=await calls(w);check('6-2 「솔리오로」 goes to Solio and opens nothing more',solio&&c.filter(x=>x==='open:/').length===1&&!c.includes('workspace-open'),{solio,calls:c});
           w.win.destroy();
         }
@@ -2291,7 +2274,7 @@ if(!process.versions.electron){
           let after=null;for(let i=0;i<60;i++){after=await fanSpaces(w);if(after.length===4)break;await wait(60);}
           await wait(200);
           const f2=await w.js("(()=>{const a=document.activeElement,f=document.querySelector('#portal-entry [data-orb-fan]');return {inFan:!!a&&!!f&&f.contains(a),go:a?.dataset?.go||'',hot:[...document.querySelectorAll('#portal-entry .fan-go.hot')].map(b=>b.dataset.go)};})()");
-          check('6-3 a mouse 「다시 확인」 that confirms both spaces moves the focus into the fan (the no-light guard is held by a source test: this window gets no focusin)',JSON.stringify(after)==='[\"solio\",\"workspace\",\"pulse\",\"path\"]'&&f2.inFan&&f2.hot.length===0,{after,...f2});
+          check('6-3 a mouse 「다시 확인」 that confirms both spaces moves the focus into the fan (the no-light guard is held by a source test: this window gets no focusin)',JSON.stringify(after)==='[\"solio\",\"workspace\",\"pulse\"]'&&f2.inFan&&f2.hot.length===0,{after,...f2});
           w.win.destroy();
         }
         // 8. error · enter-error, 다시 시도 뒤 checking에 글이 없다, unconfigured
@@ -2379,12 +2362,12 @@ if(!process.versions.electron){
           w.win.destroy();
           const w2=await open();await boot(w2,{subs:subsReady},{restore:signedIn('none')});
           const r2=await until(w2,s=>s.mode==='app'&&s.ui==='app',{timeout:12000});w2.win.setContentSize(960,560);await wait(700);
-          // 첫 화면(원클릭 콕핏)과 구독 방 모두 작은 구 아래에서 창 안에 든다(12-06 최종부터 첫 화면은 원클릭 콕핏이다)
+          // 첫 화면(오늘)과 구독 방 모두 작은 구 아래에서 창 안에 든다(12-13부터 첫 화면은 오늘이다)
           const roomGeo=room=>w2.js(`(()=>{const r=document.querySelector('#portal-entry .room[data-room=${room}]').getBoundingClientRect(),h=document.querySelector('#portal-entry .here-orb').getBoundingClientRect();return {room:'${room}',top:Math.round(r.top),bottom:Math.round(r.bottom),hereBottom:Math.round(h.bottom),inner:innerHeight};})()`);
-          // 콕핏은 창 전체에 깔린 방이고 머리 아래로 padding-top을 둔다. 그래서 방 상자 대신 안에 선 것들(제목 · 계기판 · 네 영역 · 단추)의 합친 상자를 잰다
-          const g0=await w2.js(`(()=>{const room=document.querySelector('#portal-entry .room[data-room=solio-oneclick]'),h=document.querySelector('#portal-entry .here-orb').getBoundingClientRect();let t=Infinity,b=-Infinity;for(const e of room.querySelectorAll('[data-oc-title],[data-ck-dial],[data-ck-rows],[data-ck-run],[data-ck-links]')){if(!e.getClientRects().length)continue;const r=e.getBoundingClientRect();if(!r.height)continue;t=Math.min(t,r.top);b=Math.max(b,r.bottom);}return {room:'solio-oneclick',top:Math.round(t),bottom:Math.round(b),hereBottom:Math.round(h.bottom),inner:innerHeight,scroll:room.scrollHeight>room.clientHeight+1};})()`);
-          // 960×560은 앱 최소 창(960×680)보다 낮다. 콕핏이 다 들지 않으면 방 안에서 내려 본다(방 자신은 창 안에 있고 세로로 스크롤한다)
-          check('14 at 960x560 the 원클릭 cockpit starts below the small orb and either fits or scrolls inside the window',r2.ok&&g0.top>=g0.hereBottom-1&&g0.bottom>g0.top&&(g0.bottom<=g0.inner+1||g0.scroll),g0);await capture(w2,'cockpit-960x560');
+          // 오늘의 안에 선 것들(제목 · 주 단추 · 네 묶음 · 아래 자리)의 합친 상자를 잰다
+          const g0=await w2.js(`(()=>{const room=document.querySelector('#portal-entry .room[data-room=solio-oneclick]'),h=document.querySelector('#portal-entry .here-orb').getBoundingClientRect();let t=Infinity,b=-Infinity;for(const e of room.querySelectorAll('[data-oc-title],[data-td-go],.td-groups,.td-spots')){if(!e.getClientRects().length)continue;const r=e.getBoundingClientRect();if(!r.height)continue;t=Math.min(t,r.top);b=Math.max(b,r.bottom);}return {room:'solio-oneclick',top:Math.round(t),bottom:Math.round(b),hereBottom:Math.round(h.bottom),inner:innerHeight,scroll:room.scrollHeight>room.clientHeight+1};})()`);
+          // 960×560은 앱 최소 창(960×680)보다 낮다. 오늘이 다 들지 않으면 방 안에서 내려 본다(방 자신은 창 안에 있고 세로로 스크롤한다)
+          check('14 at 960x560 오늘 starts below the small orb and either fits or scrolls inside the window',r2.ok&&g0.top>=g0.hereBottom-1&&g0.bottom>g0.top&&(g0.bottom<=g0.inner+1||g0.scroll),g0);await capture(w2,'today-960x560');
           await mustRoom(w2,'subs','14');w2.win.setContentSize(960,560);await wait(500);
           const g=await roomGeo('solio');
           check('14 at 960x560 the Solio room stays below the small orb and inside the window',r2.ok&&g.top>=g.hereBottom-1&&g.bottom<=g.inner+1&&g.bottom>g.top,g);await capture(w2,'solio-960x560');
@@ -2429,6 +2412,9 @@ if(!process.versions.electron){
         // 머리 탭과 하위 탭으로 두 콕핏을 오가고, 오른쪽 줄을 누르면 상세 화면(내 PC 진단 곁방 · 구독과 정산 · 방문자와 사이트)이 열린다.
         // 창 크기마다 가로 넘침, 하위 탭 줄과 콕핏 · 곁방의 겹침, 새 화면 글의 가운뎃점 · 줄표 · 개발자 말을 잰다
         if(only('checkup')&&mode==='main'){
+          // 점검 줄이 여는 방(2026-12-13 메뉴 정리 1단계로 고쳐 씀). 옛 4축 탭과 두 원클릭 콕핏은 걷혔다: 오늘의 묶음 시트 줄이 내 PC 진단, 구독과 정산, 방문자와 사이트를 열고,
+          // 그 방 위에 「‹ 오늘」 줄이 서며 Esc나 「‹ 오늘」로 돌아온다. 오늘 화면 자체는 today 흐름(solio-today-browser-check.cjs)이 맡는다.
+          // 커스텀 목록은 1단계부터 화면에 서지 않고(저장값은 그대로, tests/solio-custom-menu.test.mjs), 디자인실은 「내 AI 세팅」 자리가 되어 디자인 스튜디오와 내보내기 꾸러미 탭이 빠졌다
           const errs0=consoleErrors.length;
           const w=await open();await boot(w,{subs:subsReady},{restore:signedIn('none')});
           await w.js('window.__orbFixture.resetOneclick()');
@@ -2436,7 +2422,7 @@ if(!process.versions.electron){
           const look=()=>w.js(`(()=>{const q=s=>document.querySelector('#portal-entry '+s),st=q('.orb-stage'),vis=n=>!!n&&!n.hidden&&!n.closest('[hidden]')&&n.getClientRects().length>0&&getComputedStyle(n).visibility!=='hidden'&&getComputedStyle(n).display!=='none';
             const box=n=>{if(!vis(n))return null;const r=n.getBoundingClientRect();return {top:Math.round(r.top),bottom:Math.round(r.bottom),left:Math.round(r.left),right:Math.round(r.right)};};
             const ck=q('[data-room=solio-oneclick]'),sn=q('[data-office-subnav]'),pc=q('[data-room=pc]'),rt=q('[data-runtime-bar="subs"]'),sp=q('[data-site-probe]'),say=q('[data-room=solio] > .say');
-            return {prog:st.dataset.prog||null,aside:vis(pc),
+            return {prog:st.dataset.prog||null,aside:vis(pc),today:vis(q('[data-room=solio-oneclick] [data-td]')),back:vis(sn)?(sn.querySelector('.subnav-back')?.textContent||'').trim():'',
               seg:[...document.querySelectorAll('#portal-entry [data-orb-seg] [role=tab]')].filter(vis).map(b=>b.dataset.orbArg+':'+b.textContent.trim()+':'+b.getAttribute('aria-selected')),
               sub:vis(sn)?[...sn.querySelectorAll('[data-orb-arg]')].map(b=>b.dataset.orbArg+':'+b.textContent.trim()+':'+b.getAttribute('aria-current')):[],subLabel:sn?.getAttribute('aria-label')||'',
               cockpit:vis(ck),ckLabel:ck?.getAttribute('aria-label')||'',ckRows:vis(ck)?[...ck.querySelectorAll('[data-ck-open]')].map(b=>({key:b.dataset.ckOpen,no:b.querySelector('.ck-no')?.textContent,title:b.querySelector('.ck-t')?.textContent,word:b.querySelector('.ck-word')?.textContent})):[],
@@ -2448,44 +2434,32 @@ if(!process.versions.electron){
               scrollW:document.documentElement.scrollWidth,innerW:innerWidth};})()`);
           // 새 화면의 글: 두 콕핏, 하위 탭, AI 도구 줄, 사이트 점검, 비밀키 위생에 가운뎃점 · 줄표 · 개발자 말이 없다
           const banned=()=>w.js(`(()=>{const out=[];for(const s of ['[data-room=solio-oneclick]','[data-office-subnav]','[data-runtime-bar]','[data-site-probe]','.pa-hy','[data-orb-seg]']){for(const n of document.querySelectorAll('#portal-entry '+s)){if(n.closest('[hidden]'))continue;const t=n.textContent+' '+[...n.querySelectorAll('[aria-label]')].map(x=>x.getAttribute('aria-label')).join(' ')+' '+(n.getAttribute('aria-label')||'');if(/[·—]|Claude\\s*Code/.test(t))out.push(s+': '+(t.match(/.{0,30}(?:[·—]|Claude\\s*Code).{0,30}/)||[''])[0]);}}return out;})()`);
-          const CK=k=>`#portal-entry [data-room=solio-oneclick] [data-ck-open="${k}"]`;
+          // 오늘의 묶음 줄을 사람처럼 눌러 시트를 열고, 그 시트에서 한 줄의 여는 단추를 누른다
+          const TD='#portal-entry [data-room=solio-oneclick] [data-td]',GROUP_OF={pc:'pc',backup:'pc',update:'pc',ai:'ai',runtime:'ai',rsi:'ai',todo:'work',sns:'work',site:'biz',biz:'biz'};
+          const openRow=async k=>{const g=await pressReachable(w,`${TD} [data-td-group="${GROUP_OF[k]}"]`);await wait(450);const r=await pressReachable(w,`#orb-td-sheet [data-td-row="${k}"]`);await wait(800);return g&&r;};
+          const backToday=async()=>{const x=await pressReachable(w,'#portal-entry [data-office-subnav] .subnav-back');await wait(600);return x;};
           let v=await look();
-          const CHECK_TITLES=['내 PC 보안과 공간 정리','업무 파일 자동 백업','AI 구독, 비용과 정산','AI 도구와 협업 흐름','앱과 설정 최신 유지'];
-          check('checkup-1 Solio opens on 점검실 원클릭 with the four head tabs 점검실 | 사무실 | 디자인실 | 커스텀',v.prog==='oneclick'&&v.cockpit&&JSON.stringify(v.seg)===JSON.stringify(['oneclick:점검실:true','office:사무실:false','design:디자인실:false','custom:커스텀:false'])&&v.ckLabel==='점검실 원클릭',v);
-          check('checkup-1 five rows 01 to 05 in the designed order and titles',JSON.stringify(v.ckRows.map(r=>r.no+' '+r.title))===JSON.stringify(CHECK_TITLES.map((t,i)=>'0'+(i+1)+' '+t)),{rows:v.ckRows});
-          check('checkup-1 the 점검실 sub tab row names its rooms exactly',v.subLabel==='점검실의 방'&&JSON.stringify(v.sub)===JSON.stringify(['oneclick:점검실 원클릭:page','pc:내 PC 진단:false','subs:구독과 정산:false']),{sub:v.sub,label:v.subLabel});
-          // 머리 탭으로 사무실 원클릭, 다시 점검실 원클릭
-          await pressReachable(w,SEG_TAB('office'));await wait(500);v=await look();
-          check('checkup-2 the head 사무실 tab opens 사무실 원클릭 first (office-oneclick)',v.prog==='office-oneclick'&&v.cockpit&&v.ckLabel==='사무실 원클릭'&&v.cta==='사무실 한 번에 최신화',v);
-          check('checkup-2 사무실 원클릭 rows: 일감, 내 사이트, 사업 조사 for a plain member (no SNS, no 시스템 건강)',JSON.stringify(v.ckRows.map(r=>r.no+' '+r.key+' '+r.title))===JSON.stringify(['01 todo 오늘 처리할 일감과 고객 문의','02 site 내 사이트와 공개 링크','03 biz 사업과 실무 조사 최신화']),{rows:v.ckRows});
-          check('checkup-2 the 사무실 sub tab row names its rooms exactly',v.subLabel==='사무실의 방'&&JSON.stringify(v.sub)===JSON.stringify(['office-oneclick:사무실 원클릭:page','todo:일감 확인:false','bizplan:사업계획서:false','status:현황:false']),{sub:v.sub});
-          // 하위 탭으로 오간다
-          await pressReachable(w,SUBNAV_TAB('todo'));await wait(450);const todoNow=await progNow(w);
-          await pressReachable(w,SUBNAV_TAB('office-oneclick'));await wait(450);v=await look();
-          check('checkup-3 sub tabs move 사무실 원클릭 → 일감 확인 → 사무실 원클릭',todoNow==='todo'&&v.prog==='office-oneclick'&&v.cockpit,{todoNow,prog:v.prog});
-          await pressReachable(w,SEG_TAB('oneclick'));await wait(450);await pressReachable(w,SUBNAV_TAB('subs'));await wait(450);const subsNow=(await look()).prog;
-          await pressReachable(w,SUBNAV_TAB('oneclick'));await wait(450);v=await look();
-          check('checkup-3 sub tabs move 점검실 원클릭 → 구독과 정산 → 점검실 원클릭',subsNow==='subs'&&v.prog==='oneclick'&&v.cockpit,{subsNow,prog:v.prog});
-          // 01 → 내 PC 진단 곁방: 비밀키 위생과 AI 캐시 구역, 점검실 하위 탭이 그대로, 닫으면 점검실 원클릭
-          await pressReachable(w,CK('pc'));await wait(700);v=await look();
-          check('checkup-4 row 01 opens 내 PC 진단 with the 비밀키 유출 위생과 AI 캐시 section and the 점검실 sub tabs on 내 PC 진단',v.aside&&/비밀키 유출 위생과 AI 캐시/.test(v.hy)&&v.sub.includes('pc:내 PC 진단:page'),{aside:v.aside,hy:v.hy.slice(0,160),sub:v.sub});
+          check('checkup-1 Solio opens on 오늘 with no head axis tabs and no old cockpit rows',v.prog==='oneclick'&&v.today&&v.seg.length===0&&v.ckRows.length===0,{prog:v.prog,today:v.today,seg:v.seg,ckRows:v.ckRows});
+          // 오늘의 「PC와 파일」 묶음 → 내 PC 보안 줄 → 내 PC 진단 곁방: 비밀키 위생과 AI 캐시 구역, 위에 「‹ 오늘」 줄, 닫으면 오늘
+          const o4=await openRow('pc');v=await look();
+          check('checkup-4 the 오늘 row 내 PC 보안 opens 내 PC 진단 with the 비밀키 유출 위생과 AI 캐시 section and the 「‹ 오늘」 bar above it',o4&&v.aside&&/비밀키 유출 위생과 AI 캐시/.test(v.hy)&&v.back==='오늘',{o4,aside:v.aside,hy:v.hy.slice(0,160),sub:v.sub,back:v.back});
           const hyRun=await pressReachable(w,'#portal-entry [data-room=pc] [data-fx-act="hy-run"]');await wait(700);v=await look();
           check('checkup-4 pressing 지금 점검 shows the tracked .env in shop-site and the capped cache total',hyRun&&/shop-site/.test(v.hy)&&/\.env/.test(v.hy)&&/추적됨/.test(v.hy)&&/3\.2GB 이상/.test(v.hy),{hyRun,hy:v.hy.slice(0,400)});
           await w.js("(()=>{const r=document.querySelector('#portal-entry [data-room=pc]'),h=r?.querySelector('.pa-hy');if(r&&h)r.scrollTop=Math.max(0,r.scrollTop+h.getBoundingClientRect().top-r.getBoundingClientRect().top-12);return true;})()");await wait(200);
           await capture(w,'checkup-pc-hygiene-1440');
           await key(w,'Escape');await wait(600);v=await look();
-          check('checkup-4 closing 내 PC 진단 (Esc) comes back to 점검실 원클릭',!v.aside&&v.prog==='oneclick'&&v.cockpit,{aside:v.aside,prog:v.prog});
-          // 03 → 구독과 정산: 맨 위에 AI 도구 연결 상태 줄(처음 들어오면 한 번 확인한다)
-          await pressReachable(w,CK('ai'));await wait(900);v=await look();
+          check('checkup-4 closing 내 PC 진단 (Esc) comes back to 오늘',!v.aside&&v.prog==='oneclick'&&v.today,{aside:v.aside,prog:v.prog,today:v.today});
+          // 오늘의 「AI 도구」 묶음 → AI 구독 줄 → 구독과 정산: 맨 위에 AI 도구 연결 상태 줄(처음 들어오면 한 번 확인한다)
+          const o5=await openRow('ai');await wait(150);v=await look();
           const rtbOk=v.prog==='subs'&&/AI 도구 연결 상태/.test(v.rtb)&&/Codex/.test(v.rtb)&&/재로그인 필요/.test(v.rtb)&&!!v.rtbBox&&(!v.sayBox||v.rtbBox.bottom<=v.sayBox.top+1);
-          check('checkup-5 row 03 opens 구독과 정산 with the AI 도구 연결 상태 bar above the room sentence',rtbOk,{prog:v.prog,rtb:v.rtb.slice(0,200),rtbBox:v.rtbBox,sayBox:v.sayBox,calls:(await calls(w)).filter(c=>c.startsWith('inspect'))});
+          check('checkup-5 the 오늘 row AI 구독 opens 구독과 정산 with the AI 도구 연결 상태 bar above the room sentence',o5&&rtbOk,{prog:v.prog,rtb:v.rtb.slice(0,200),rtbBox:v.rtbBox,sayBox:v.sayBox,calls:(await calls(w)).filter(c=>c.startsWith('inspect'))});
           await capture(w,'checkup-subs-runtime-1440');
-          // 04 → 협업 흐름이 없는 회원은 구독과 정산
-          await pressReachable(w,SEG_TAB('oneclick'));await wait(450);await pressReachable(w,CK('runtime'));await wait(700);v=await look();
-          check('checkup-6 row 04 opens 구독과 정산 for a member without 협업 흐름',v.prog==='subs'&&/AI 도구 연결 상태/.test(v.rtb),{prog:v.prog});
-          // 사무실 02 → 방문자와 사이트: 사이트 생존 점검 패널
-          await pressReachable(w,SEG_TAB('office'));await wait(450);await pressReachable(w,CK('site'));await wait(800);v=await look();
-          check('checkup-7 office row 내 사이트 opens 방문자와 사이트 with the site probe panel and its two saved addresses',v.prog==='visits'&&/내 사이트와 공개 링크/.test(v.sp)&&v.spRows.length===2,{prog:v.prog,sp:v.sp.slice(0,200),rows:v.spRows});
+          // AI 도구 연결 줄 → 협업 흐름이 없는 회원은 구독과 정산
+          const b5=await backToday();const o6=await openRow('runtime');v=await look();
+          check('checkup-6 「‹ 오늘」 returns to 오늘, and the 오늘 row AI 도구 연결 opens 구독과 정산 for a member without 협업 흐름',b5&&o6&&v.prog==='subs'&&/AI 도구 연결 상태/.test(v.rtb),{b5,o6,prog:v.prog});
+          // 오늘의 「사이트와 사업」 묶음 → 내 사이트 줄 → 방문자와 사이트: 사이트 생존 점검 패널
+          await backToday();const o7=await openRow('site');v=await look();
+          check('checkup-7 the 오늘 row 내 사이트 opens 방문자와 사이트 with the site probe panel and its two saved addresses',o7&&v.prog==='visits'&&/내 사이트와 공개 링크/.test(v.sp)&&v.spRows.length===2,{prog:v.prog,sp:v.sp.slice(0,200),rows:v.spRows});
           await pressReachable(w,'#portal-entry [data-site-probe] .spv-run');await wait(700);v=await look();
           check('checkup-7 지금 모두 점검 turns 확인 전 into 정상 and 인증서 만료',JSON.stringify(v.spRows)===JSON.stringify(['쇼핑몰|정상','예전 소개 페이지|인증서 만료']),{rows:v.spRows});
           await capture(w,'checkup-site-probe-1440');
@@ -2498,79 +2472,47 @@ if(!process.versions.electron){
           check('checkup-7 주소 추가 adds the address (https is added) and checks it at once',added&&v.spRows.length===3&&(await w.js('window.__orbFixture.siteItems()')).some(i=>i.url==='https://new.example.com/'),{rows:v.spRows});
           await w.js(`(()=>{const b=[...document.querySelectorAll('#portal-entry [data-site-probe] [data-spv-del]')].find(b=>b.closest('.spv-row').textContent.includes('QA 새 주소'));b?.click();return !!b;})()`);await wait(700);v=await look();
           check('checkup-7 삭제 removes it',v.spRows.length===2&&!v.spRows.some(r=>r.startsWith('QA 새 주소')),{rows:v.spRows});
-          // 창 크기마다: 가로 넘침 없음, 하위 탭 줄이 콕핏 · 곁방과 겹치지 않음, 금지 글 없음
-          for(const [W,Hh] of [[1440,900],[1280,720],[640,453],[390,844]]){
+          // 창 크기마다(앱의 가장 작은 창 960×680까지): 오늘은 가로로 넘치지 않고, 내 PC 진단 위 「‹ 오늘」 줄은 곁방과 겹치지 않으며, 새 화면에 금지 글이 없다
+          if(!(await look()).today)await backToday();
+          for(const [W,Hh] of [[1440,900],[1280,720],[960,680]]){
             w.win.setContentSize(W,Hh);await wait(450);
-            for(const axis of ['oneclick','office']){
-              await pressReachable(w,SEG_TAB(axis));await wait(500);
-              // 사무실 탭은 직전에 본 하위 탭(위 시나리오에서는 방문자와 사이트)으로 간다. 콕핏을 재려고 사무실 원클릭 하위 탭을 누른다
-              if(axis==='office'){await pressReachable(w,'#portal-entry [data-office-subnav] [data-orb-arg="office-oneclick"]');await wait(500);}
-              await w.js("document.querySelector('#portal-entry [data-room=solio-oneclick]').scrollTop=0;true");await wait(150);
-              v=await look();
-              const top=Math.min(...[v.ckStageBox,v.ckAreasBox].filter(Boolean).map(b=>b.top));
-              check(`checkup-size ${W}x${Hh} ${axis} cockpit: no sideways overflow and the sub tab row ends above the cockpit`,v.cockpit&&v.scrollW<=v.innerW&&!!v.subBox&&v.subBox.bottom<=top,{subBox:v.subBox,ckStage:v.ckStageBox,ckAreas:v.ckAreasBox,scrollW:v.scrollW,innerW:v.innerW});
-              await capture(w,`checkup-${axis}-${W}`);
-            }
-            await pressReachable(w,SEG_TAB('oneclick'));await wait(400);await pressReachable(w,SUBNAV_TAB('pc'));await wait(700);v=await look();
-            check(`checkup-size ${W}x${Hh} 내 PC 진단: the sub tab row stays and ends above the aside`,v.aside&&!!v.subBox&&!!v.pcBox&&v.subBox.bottom<=v.pcBox.top&&v.scrollW<=v.innerW,{subBox:v.subBox,pcBox:v.pcBox,scrollW:v.scrollW});
+            await w.js("document.querySelector('#portal-entry [data-room=solio-oneclick]').scrollTop=0;true");await wait(150);
+            v=await look();
+            check(`checkup-size ${W}x${Hh} 오늘: no sideways overflow`,v.today&&v.scrollW<=v.innerW,{today:v.today,scrollW:v.scrollW,innerW:v.innerW});
+            await capture(w,`checkup-today-${W}`);
+            const op=await openRow('pc');v=await look();
+            check(`checkup-size ${W}x${Hh} 내 PC 진단: the 「‹ 오늘」 bar stays and ends above the aside`,op&&v.aside&&!!v.subBox&&!!v.pcBox&&v.subBox.bottom<=v.pcBox.top&&v.scrollW<=v.innerW,{op,subBox:v.subBox,pcBox:v.pcBox,scrollW:v.scrollW,innerW:v.innerW});
             await capture(w,`checkup-pc-${W}`);
             const bad=await banned();check(`checkup-size ${W}x${Hh} no middle dot, dash or Claude Code in the new surfaces`,bad.length===0,{bad});
             await key(w,'Escape');await wait(500);
           }
-          // 커스텀(셋째 머리 탭, 12-07): 비어 있으면 고르기가 열리고, 담으면 목록과 「커스텀의 방」 하위 탭, 행을 열면 그 방, 닫으면 목록으로 온다
           w.win.setContentSize(1440,900);await wait(300);
-          const cm=()=>w.js(`(()=>{const q=s=>document.querySelector('#portal-entry '+s),vis=n=>!!n&&!n.hidden&&!n.closest('[hidden]')&&n.getClientRects().length>0;const r=q('[data-room=solio-custom]'),u=q('[data-office-subnav]'),g=q('[data-orb-seg]');const box=n=>{const b=n.getBoundingClientRect();return {l:b.left,r:b.right,t:b.top,b:b.bottom};};const hit=(a,b)=>a.l<b.r&&b.l<a.r&&a.t<b.b&&b.t<a.b;const sg=vis(g)?box(g):null;const right=['[data-palette-btn]','.community-btn','[data-inbox-btn]','[data-settings-btn]'].map(q).filter(vis).map(box);const jb=g?.querySelector('.jelly')?.getBoundingClientRect(),ab=g?.querySelector('[aria-selected="true"]')?.getBoundingClientRect();
-            return {shown:vis(r),title:r?.querySelector('.cmenu-title')?.textContent||'',rows:[...(r?.querySelectorAll('.cmenu-row')||[])].filter(vis).map(b=>b.dataset.key),picks:[...(r?.querySelectorAll('.cmenu-prow')||[])].filter(vis).length,edit:vis(r?.querySelector('.cmenu-edit')),aside:document.querySelector('#portal-entry .orb-stage')?.dataset.aside||null,
-              seg:[...document.querySelectorAll('#portal-entry [data-orb-seg] [role=tab]')].filter(vis).map(b=>b.dataset.orbArg+':'+b.getAttribute('aria-selected')),sub:vis(u)?[...u.querySelectorAll('[data-orb-arg]')].map(b=>b.dataset.orbArg+':'+b.getAttribute('aria-current')):null,subLabel:u?.getAttribute('aria-label')||'',
-              jellyOk:!!jb&&!!ab&&Math.abs(jb.left-ab.left)<=2&&Math.abs(jb.width-ab.width)<=2,headOver:sg?right.filter(b=>hit(sg,b)).length:-1,scrollW:document.documentElement.scrollWidth,innerW:innerWidth};})()`);
-          const CM=k=>`#portal-entry [data-room=solio-custom] [data-cmenu="${k}"]`;
-          await pressReachable(w,SEG_TAB('custom'));await wait(600);v=await cm();
-          if(v.rows.length){await pressReachable(w,CM('edit'));await pressReachable(w,CM('clear'));await wait(400);v=await cm();}
-          check('custom-1 the 커스텀 tab opens its list room with the picker first and the four tabs 점검실 · 사무실 · 디자인실 · 커스텀',v.shown&&v.title==='커스텀 목록'&&v.edit&&v.picks>=3&&v.rows.length===0&&JSON.stringify(v.seg)===JSON.stringify(['oneclick:false','office:false','design:false','custom:true'])&&v.sub===null,v);
-          await pressReachable(w,'#portal-entry [data-room=solio-custom] .cmenu-prow[data-key="pc"]');await pressReachable(w,'#portal-entry [data-room=solio-custom] .cmenu-prow[data-key="subs"]');
-          await wait(300);await capture(w,'custom-edit-1440');
-          await pressReachable(w,CM('done'));await wait(500);v=await cm();
-          check('custom-2 the picked items stand as numbered rows in picked order, and the sub tabs read 커스텀의 방 with 커스텀 목록 first',v.shown&&!v.edit&&JSON.stringify(v.rows)===JSON.stringify(['pc','subs'])&&v.subLabel==='커스텀의 방'&&JSON.stringify(v.sub)===JSON.stringify(['custom:page','pc:false','subs:false']),v);
-          await pressReachable(w,'#portal-entry [data-room=solio-custom] .cmenu-row[data-key="pc"]');await wait(700);v=await cm();
-          check('custom-3 a row opens 내 PC 진단 at once and the 커스텀 tab and sub tabs stay on',!v.shown&&JSON.stringify(v.seg)===JSON.stringify(['oneclick:false','office:false','design:false','custom:true'])&&JSON.stringify(v.sub)===JSON.stringify(['custom:false','pc:page','subs:false']),v);
-          await key(w,'Escape');await wait(600);v=await cm();
-          check('custom-4 closing the aside comes back to the 커스텀 list',v.shown&&JSON.stringify(v.sub)===JSON.stringify(['custom:page','pc:false','subs:false']),v);
-          for(const [W,Hh] of [[1440,900],[960,680],[821,640],[820,640],[390,844]]){
-            w.win.setContentSize(W,Hh);await wait(450);v=await cm();
-            check(`custom-size ${W}x${Hh} the list fits with no sideways overflow, jelly pill aligns, and the three tabs never sit on the head right buttons`,v.shown&&v.scrollW<=v.innerW&&v.headOver===0&&v.jellyOk,v);
-            await capture(w,`custom-${W}`);
-          }
-          w.win.setContentSize(1440,900);await wait(300);
-          await pressReachable(w,CM('edit'));await pressReachable(w,CM('clear'));await pressReachable(w,SEG_TAB('oneclick'));await wait(500);
-          // 디자인실(넷째 축 앞 칸, 2026-12-08): 머리 탭이 디자인 스튜디오를 열고 다섯 하위 탭이 서며, 시안은 sandbox iframe에만 서고,
-          // 다른 방을 거쳐 다시 누르면 마지막으로 본 방으로 돌아온다. 1440 · 390 모두 가로 넘침과 금지 글이 없다
+          // 내 AI 세팅(옛 디자인실, 12-13 메뉴 정리 1단계): 오늘의 아래 자리가 사업계획서 정본을 열고 네 탭과 「‹ 오늘」 줄이 서며,
+          // 오늘을 거쳐 다시 누르면 마지막으로 본 방으로 돌아온다. 1440과 가장 작은 창 960 모두 가로 넘침과 금지 글이 없다
           const DS=()=>w.js(`(()=>{const q=s=>document.querySelector('#portal-entry '+s),vis=n=>!!n&&!n.hidden&&!n.closest('[hidden]')&&n.getClientRects().length>0;const r=q('[data-room=solio-design]'),u=q('[data-office-subnav]');
             const frames=[...(r?.querySelectorAll('iframe')||[])];const t=r?r.textContent+' '+[...r.querySelectorAll('[aria-label],[placeholder]')].map(x=>(x.getAttribute('aria-label')||'')+' '+(x.getAttribute('placeholder')||'')).join(' '):'';
             return {shown:vis(r),room:r?.querySelector('[data-design-room]')?.dataset.designRoom||null,title:r?.querySelector('.sdz-title')?.textContent||'',
               seg:[...document.querySelectorAll('#portal-entry [data-orb-seg] [role=tab]')].filter(vis).map(b=>b.dataset.orbArg+':'+b.getAttribute('aria-selected')),
-              sub:vis(u)?[...u.querySelectorAll('[data-orb-arg]')].map(b=>b.dataset.orbArg+':'+b.getAttribute('aria-current')):null,subLabel:u?.getAttribute('aria-label')||'',
+              sub:vis(u)?[...u.querySelectorAll('.subnav-tab')].map(b=>b.dataset.orbArg+':'+b.getAttribute('aria-current')):null,subLabel:u?.getAttribute('aria-label')||'',
               frames:frames.map(f=>[f.getAttribute('sandbox'),f.getAttribute('referrerpolicy'),!!f.getAttribute('srcdoc')]),mains:[...(r?.querySelectorAll('.sdz-main')||[])].filter(vis).length,
               bad:/[·—]|Claude\\s*Code/.test(t),scrollW:Math.max(document.documentElement.scrollWidth,r?r.scrollWidth:0),innerW:innerWidth,roomW:r?r.clientWidth:0};})()`);
-          await pressReachable(w,SEG_TAB('design'));await wait(700);v=await DS();
-          check('design-1 the 디자인실 tab opens 디자인 스튜디오 with the five 디자인실의 방 sub tabs and one filled main button',v.shown&&v.room==='design-studio'&&v.title==='사업계획서를 바탕으로 화면 시안을 만듭니다.'&&JSON.stringify(v.seg)===JSON.stringify(['oneclick:false','office:false','design:true','custom:false'])
-            &&JSON.stringify(v.sub)===JSON.stringify(['design-studio:page','design-canon:false','design-brand:false','design-refs:false','design-mcp:false'])&&v.subLabel==='디자인실의 방'&&v.mains===1&&!v.bad,v);
-          await pressReachable(w,'#portal-entry [data-room=solio-design] [data-act="studio-generate"]');await wait(900);v=await DS();
-          check('design-2 two drafts stand only in sandboxed no-referrer srcdoc frames',v.frames.length===2&&v.frames.every(f=>f[0]===''&&f[1]==='no-referrer'&&f[2])&&v.mains===1,v);
-          await capture(w,'design-studio-1440');
-          for(const [k,title] of [['design-canon','모든 솔리오 기능의 기준이 되는 사업계획서 정본입니다.'],['design-brand','사업계획서 정본으로 브랜드 색과 글꼴, 말투를 정합니다.'],['design-refs','내 사업에 어울리는 참고 디자인을 고릅니다.'],['design-mcp','외부 코딩 도구에서 솔리오 디자인실을 바로 불러 씁니다.']]){
+          const sp=await pressReachable(w,`${TD} [data-td-spot="setup"]`);await wait(700);v=await DS();
+          check('design-1 the 내 AI 세팅 spot on 오늘 opens 사업계획서 정본 with the four 내 AI 세팅 tabs first and the 「‹ 오늘」 bar',sp&&v.shown&&v.room==='design-canon'&&JSON.stringify((v.sub||[]).slice(0,4))===JSON.stringify(['design-canon:page','design-brand:false','design-refs:false','design-mcp:false'])&&v.sub.length<=6&&v.mains<=1&&!v.bad,v);
+          await capture(w,'design-canon-first-1440');
+          for(const [k,title] of [['design-canon','모든 솔리오 기능의 기준이 되는 사업계획서 정본입니다.'],['design-brand','사업계획서 정본으로 브랜드 색과 글꼴, 말투를 정합니다.'],['design-refs','내 사업에 어울리는 참고 디자인을 고릅니다.'],['design-mcp','외부 코딩 도구에서 솔리오 내 AI 세팅을 바로 불러 씁니다.']]){
             await pressReachable(w,SUBNAV_TAB(k));await wait(600);v=await DS();
             check(`design-3 ${k} opens under the sub tabs with its fixed title, at most one filled button and no banned words`,v.shown&&v.room===k&&v.title===title&&v.mains<=1&&!v.bad&&v.scrollW<=v.innerW,v);
             await capture(w,`${k}-1440`);
           }
-          await pressReachable(w,SEG_TAB('oneclick'));await wait(500);await pressReachable(w,SEG_TAB('design'));await wait(600);v=await DS();
-          check('design-4 the 디자인실 tab comes back to the last room (외부 도구 연결)',v.shown&&v.room==='design-mcp',v);
-          for(const [W,Hh] of [[1440,900],[960,680],[821,640],[390,844]]){
+          const b6=await backToday();await pressReachable(w,`${TD} [data-td-spot="setup"]`);await wait(600);v=await DS();
+          check('design-4 back on 오늘, the 내 AI 세팅 spot comes back to the last room (외부 도구 연결)',b6&&v.shown&&v.room==='design-mcp',v);
+          for(const [W,Hh] of [[1440,900],[960,680]]){
             w.win.setContentSize(W,Hh);await wait(450);
-            for(const k of ['design-studio','design-canon','design-refs']){await pressReachable(w,SUBNAV_TAB(k));await wait(450);v=await DS();
+            for(const k of ['design-canon','design-brand','design-refs']){await pressReachable(w,SUBNAV_TAB(k));await wait(450);v=await DS();
               check(`design-size ${W}x${Hh} ${k}: no sideways overflow`,v.shown&&v.scrollW<=v.innerW,v);await capture(w,`${k}-${W}`);}
           }
           w.win.setContentSize(1440,900);await wait(300);
-          await pressReachable(w,SEG_TAB('oneclick'));await wait(500);
+          await backToday();
           w.win.setContentSize(1440,900);await wait(300);
           check('checkup no console errors in this flow',consoleErrors.length===errs0,{errors:consoleErrors.slice(errs0)});
           w.win.destroy();
@@ -2592,7 +2534,8 @@ if(!process.versions.electron){
     check('console errors',consoleErrors.length===0,{consoleErrors});
     check('blocked requests',blockedRequests.length===0,{blockedRequests});
     const evidenceFiles = ONLY.includes('card') || ONLY.includes('card-before')
-      ? [__filename, require.resolve('./card-reconciliation-browser-check.cjs'), require.resolve('./orb-face-fixture.cjs')] : [];
+      ? [__filename, require.resolve('./card-reconciliation-browser-check.cjs'), require.resolve('./orb-face-fixture.cjs')]
+      : ONLY.includes('today') ? [__filename, require.resolve('./solio-today-browser-check.cjs'), require.resolve('./orb-face-fixture.cjs')] : [];
     const sourceHashes = Object.fromEntries(evidenceFiles.map(file => [path.basename(file),
       require('node:crypto').createHash('sha256').update(fs.readFileSync(file)).digest('hex')]));
     process.stdout.write('SYNK_ORB_QA '+JSON.stringify({ok:checks.every(c=>c.ok),mode,electron:process.versions.electron,sourceHashes,checks,consoleErrors,blockedRequests,timings,loadFailures,only:ONLY})+'\n');

@@ -10,7 +10,7 @@ export const DESIGN_ROOMS = Object.freeze(['design-studio', 'design-canon', 'des
 export const DESIGN_ROOM_LABEL = Object.freeze({
   'design-studio': '디자인 스튜디오', 'design-canon': '사업계획서 정본', 'design-brand': '브랜드 키트', 'design-refs': '참고 디자인', 'design-pack': '브랜드 팩', 'design-mcp': '외부 도구 연결',
 });
-export const DESIGN_AXIS_LABEL = '디자인실';
+export const DESIGN_AXIS_LABEL = '내 AI 세팅';
 export const DESIGN_FAN_DESC = '사업계획서 정본과 화면 시안';
 
 export const STUDIO_TEXT = Object.freeze({
@@ -55,7 +55,7 @@ export const IMAGE_FALLBACK = Object.freeze({
 
 export const CANON_TEXT = Object.freeze({
   title: '모든 솔리오 기능의 기준이 되는 사업계획서 정본입니다.',
-  sub: '여기서 정리한 사업 내용과 브랜드 취향이 디자인실, 브랜드 키트, 참고 디자인과 사무실 조사에 모두 자동으로 반영됩니다.',
+  sub: '여기서 정리한 사업 내용과 브랜드 취향이 브랜드 키트, 참고 디자인과 AI 직원의 조사에 모두 자동으로 반영됩니다.',
   importPlan: '심사한 계획서에서 가져오기',
   guide: '빈 항목 초안 채우기',
   strengthen: '부족한 항목 AI로 보강하기',
@@ -67,7 +67,7 @@ export const CANON_TEXT = Object.freeze({
   overwrite: '모든 칸 덮어쓰기',
   pct: n => `정본 완성도 ${n}%`,
   missing: n => `채우면 좋아지는 항목 ${n}개`,
-  saved: '정본이 저장되었습니다. 디자인실과 사무실 기능에 바로 반영됩니다.',
+  saved: '정본이 저장되었습니다. 내 AI 세팅과 AI 직원 기능에 바로 반영됩니다.',
   noInvent: '확인되지 않은 실적이나 숫자는 지어내지 않고 확인 칸으로 비워 둡니다.',
   conflict: '다른 화면에서 정본이 먼저 수정되었습니다. 최신 내용을 불러온 뒤 다시 저장해 주세요.',
 });
@@ -97,8 +97,8 @@ export const BRAND_TEXT = Object.freeze({
   title: '사업계획서 정본으로 브랜드 색과 글꼴, 말투를 정합니다.',
   generate: '브랜드 시안 3개 만들기',
   confirm: '이 브랜드로 확정하기',
-  importOffice: '사무실 브랜드 가져오기',
-  confirmed: '확정한 브랜드 키트가 디자인 스튜디오와 외부 도구 연결에 자동으로 반영됩니다.',
+  importOffice: 'AI 직원의 브랜드 가져오기',
+  confirmed: '확정한 브랜드 키트가 외부 도구 연결에 자동으로 반영됩니다.',
 });
 export const REFS_TEXT = Object.freeze({
   title: '내 사업에 어울리는 참고 디자인을 고릅니다.',
@@ -113,7 +113,7 @@ export const REFS_TEXT = Object.freeze({
   count: (n, max) => `${n} / ${max}`,
 });
 export const MCP_TEXT = Object.freeze({
-  title: '외부 코딩 도구에서 솔리오 디자인실을 바로 불러 씁니다.',
+  title: '외부 코딩 도구에서 솔리오 내 AI 세팅을 바로 불러 씁니다.',
   sub: '연결해 두면 터미널이나 편집기에서 작업할 때 사업계획서 정본과 브랜드 키트가 담긴 디자인 시안을 바로 받아 볼 수 있습니다.',
   connected: '연결됨', disconnected: '연결 안 됨', nodeMissing: 'Node 설치 필요',
   connect: '연결하기', disconnect: '연결 해제', rotate: '토큰 재발급',
@@ -353,7 +353,7 @@ export const BIZPLAN_LINK_TEXT = Object.freeze({ canon: '사업계획서 정본 
 /* ── 문구표에 없는 짧은 글(미지정 마이크로카피). 최종 보고에 그대로 올린다 ── */
 export const MICRO = Object.freeze({
   loading: '불러오는 중입니다.',
-  unavailable: '이 PC에서는 디자인실을 아직 열 수 없습니다. 앱을 최신으로 바꾼 뒤 다시 열어 주세요.',
+  unavailable: '이 PC에서는 내 AI 세팅을 아직 열 수 없습니다. 앱을 최신으로 바꾼 뒤 다시 열어 주세요.',
   failed: '요청을 처리하지 못했습니다. 잠시 뒤 다시 시도해 주세요.',
   copied: '복사했습니다.',
   savedFile: '파일을 저장했습니다.',
@@ -388,11 +388,11 @@ export const FAIL_TEXT = Object.freeze({
   monthly_budget: '설정한 API 예산 한도에 닿았습니다. 예산 설정을 확인해 주세요.',
   BUDGET_EXCEEDED: '설정한 API 예산 한도에 닿았습니다. 예산 설정을 확인해 주세요.',
   NO_AI: '시안을 만들 AI 도구가 연결되어 있지 않습니다. 구독 방에서 도구를 로그인하거나 본인 API 키를 등록해 주세요.',
-  STORAGE_LIMIT: '디자인실 저장 용량 한도(40MB)에 닿았습니다. 오래된 시안을 정리한 뒤 다시 시도해 주세요.',
+  STORAGE_LIMIT: '내 AI 세팅 저장 용량 한도(40MB)에 닿았습니다. 오래된 시안을 정리한 뒤 다시 시도해 주세요.',
   TOO_LARGE: '내용이 허용 크기를 넘었습니다. 글이나 항목을 줄인 뒤 다시 시도해 주세요.',
   EMPTY: '비어 있는 정본은 진행할 수 없습니다. 항목을 하나 이상 채워 주세요.',
   NO_PLAN: '가져올 사업계획서 심사 기록이 아직 없습니다.',
-  NO_OFFICE_KIT: '사무실에 확정된 브랜드 키트가 아직 없습니다.',
+  NO_OFFICE_KIT: 'AI 직원에 확정된 브랜드 키트가 아직 없습니다.',
   NOT_FOUND: '대상을 찾지 못했습니다. 최신 내용을 불러온 뒤 다시 시도해 주세요.',
   NOT_CONNECTED: '연결된 외부 도구가 없습니다. 먼저 연결하기를 눌러 주세요.',
   DUPLICATE: '이미 등록된 참고 주소입니다.',
@@ -406,7 +406,7 @@ export const FAIL_TEXT = Object.freeze({
   INVALID_CONFIG: '외부 도구 설정 파일 형식이 올바르지 않아 변경하지 못했습니다.',
   INVALID_ENCODING: '외부 도구 설정 파일의 글자 인코딩을 읽지 못했습니다.',
   ACL_FAILED: '설정 파일 권한을 안전하게 잠그지 못해 연결을 중단했습니다.',
-  NOT_AVAILABLE: '이 PC에서는 디자인실을 아직 열 수 없습니다. 앱을 최신으로 바꾼 뒤 다시 열어 주세요.',
+  NOT_AVAILABLE: '이 PC에서는 내 AI 세팅을 아직 열 수 없습니다. 앱을 최신으로 바꾼 뒤 다시 열어 주세요.',
   STUDIO_CONFLICT: '다른 화면에서 이 시안이 먼저 수정되었습니다. 최신 내용을 불러온 뒤 다시 시도해 주세요.',
 });
 const isObj = v => !!v && typeof v === 'object' && !Array.isArray(v);

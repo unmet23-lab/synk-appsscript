@@ -904,8 +904,9 @@ test('the 워크플로우 object stands after 사무실 for an allowed account, 
   f.handle('open-switch');
   await settle();
   assert.deepEqual(placed.at(-1), { shown: false, top: 0 });
-  // 12-07 점검실 | 사무실: 워크플로우는 점검실 축의 하위 탭(협업 흐름)이고, 펼침의 점검실이 지금 자리다. 사무실 하위 탭에는 섞이지 않는다(설계 0절 P1-4)
-  assert.deepEqual(view.last().fan.rooms.find(r => r.key === 'oneclick'), { key: 'oneclick', label: '점검실', desc: view.last().fan.rooms.find(r => r.key === 'oneclick').desc, current: true });
+  // 12-07 점검실 | 사무실: 워크플로우는 점검실 축의 하위 탭(협업 흐름)이고, 펼침의 그 자리가 지금 자리다. 사무실 하위 탭에는 섞이지 않는다(설계 0절 P1-4).
+  // 12-13 메뉴 정리 1단계부터 그 자리의 이름은 「오늘」이다(솔리오_메뉴정리_구현설계_20261213.md 3-1절)
+  assert.deepEqual(view.last().fan.rooms.find(r => r.key === 'oneclick'), { key: 'oneclick', go: 'oneclick', label: '오늘', desc: view.last().fan.rooms.find(r => r.key === 'oneclick').desc, current: true });
   assert.ok(view.last().room.checkupSubnav.items.some(i => i.key === 'workflows' && i.label === '협업 흐름'));
   assert.equal(view.last().room.checkupSubnav.on, 'workflows');
   assert.ok(!view.last().room.officeSubnav.items.some(i => i.key === 'workflows'), '협업 흐름은 사무실 하위 탭에 없다');

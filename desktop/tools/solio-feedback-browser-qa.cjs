@@ -1,7 +1,8 @@
 'use strict';
 // 솔리오 「피드백 · 문의」의 실제 Chromium 흐름. orb-face-browser-qa.cjs가 합성 다리로 부른다(ORB_QA_ONLY=feedback).
 // 장면 renderer/solio-feedback.mjs, 그리기 renderer/solio-feedback-view.mjs, 본체 src/solio-feedback.cjs(여기서는 바깥으로 나가지 않는 합성 다리다).
-// 12-06 최종(92b9cb56ef): 첫 화면은 원클릭 콕핏이고 기본 테마는 다크(솔리오 순흑)다. 라이트는 설정의 화면 테마나 Ctrl+K 팔레트로 고른다.
+// 12-06 최종(92b9cb56ef): 기본 테마는 다크(솔리오 순흑)다. 라이트는 설정의 화면 테마나 Ctrl+K 팔레트로 고른다.
+// 12-13 메뉴 정리 1단계: 첫 화면은 오늘이고 머리 오른쪽에는 「더 보기」 하나만 선다. 알림함은 더 보기 시트의 「알림」 줄에서 열고, 방은 Ctrl K로 간다. 펼침의 줄 이름은 「피드백과 문의」다.
 // 자료는 모두 지어낸 것이다(공개 저장소). 창은 body에 붙으므로 넘침과 잘린 글을 여기서 따로 잰다. 콘솔 오류와 막힌 요청은 부르는 쪽의 끝 집계가 본다.
 module.exports = async function checkSolioFeedback({ open, boot, signedIn, until, wait, key, capture, check, calls, goRoom }) {
   const ACCOUNT = '20000000-0000-4000-8000-000000000002', KEY = 'synk.solio.feedback.' + ACCOUNT;
@@ -35,7 +36,7 @@ module.exports = async function checkSolioFeedback({ open, boot, signedIn, until
     // 끝 모습으로 찍는다(부르는 쪽의 capture는 첫 화면의 움직임만 멈춘다)
     await w.js("(()=>{const st=document.createElement('style');st.textContent='dialog.sf,dialog.sf *{animation:none!important;transition:none!important}';document.head.append(st);return true;})()");
     await wait(600);
-    // 입구는 「SOLIO ⌄」 목록의 「피드백 · 문의」 줄이다
+    // 입구는 「SOLIO ⌄」 목록의 「피드백과 문의」 줄이다
     const ROW = '#portal-entry [data-foot="feedback"]';
     const fanOpen = () => w.js("document.querySelector('#portal-entry .orb-stage').dataset.fan==='1'");
     const stageOf = () => w.js("(()=>{const st=document.querySelector('#portal-entry .orb-stage'),a=document.activeElement;return {fan:st.dataset.fan==='1',inbox:st.dataset.inbox==='1',dialogs:document.querySelectorAll('dialog[open]').length,orb:a?.classList?.contains('here-orb')||a?.dataset?.orbAct==='open-switch',focus:a?.className||a?.tagName};})()");
@@ -47,7 +48,7 @@ module.exports = async function checkSolioFeedback({ open, boot, signedIn, until
     const openIt = async () => { await openFan(); await w.js("(()=>{const b=document.querySelector('" + ROW.replace(/'/g, "\'") + "');b.focus();b.click();return true;})()"); };
     const listed = await openFan();
     const feet = await w.js("[...document.querySelectorAll('#portal-entry [data-foot]')].map(b=>b.dataset.foot+'='+b.textContent.trim())");
-    check('feedback 0 the row stands in the SOLIO list between 설정 and 로그아웃', listed && feet.join('|').endsWith('settings=설정|feedback=피드백 · 문의|logout=로그아웃'), feet);
+    check('feedback 0 the row stands in the SOLIO list between 설정 and 로그아웃', listed && feet.join('|').endsWith('settings=설정|feedback=피드백과 문의|logout=로그아웃'), feet);
     await capture(w, 'feedback-list-1440');
     await sizeTo(w, 390, 844);
     await capture(w, 'feedback-list-390');
@@ -145,19 +146,24 @@ module.exports = async function checkSolioFeedback({ open, boot, signedIn, until
     let at = await stageOf();
     check('feedback 7b closing hands the focus back to the orb beside the name', !s.open && at.orb, at);
 
-    // 7c. 알림함이 서 있을 때: 목록에서 열면 알림함이 먼저 닫히고, Esc는 이 창만 닫는다. 겹쳐 서지 않는다
-    const inboxThere = await w.js("(()=>{const b=document.querySelector('#portal-entry [data-inbox-btn]');return !!b&&!b.hidden&&b.offsetWidth>0;})()");
-    check('feedback 7c 알림 단추가 서 있다', inboxThere, { inboxThere });
-    await w.js("document.querySelector('#portal-entry [data-inbox-btn]').click();true");
-    for (let i = 0; i < 40 && !(await stageOf()).inbox; i++) await wait(60);
+    // 7c. 알림함이 서 있을 때: 목록에서 열면 알림함이 먼저 닫히고, Esc는 이 창만 닫는다. 겹쳐 서지 않는다. 알림함은 「더 보기」 시트의 「알림」 줄에서 연다
+    const openInbox = async () => {
+      if (!(await w.js("!!document.querySelector('#orb-more:not([hidden])')"))) await w.js("document.querySelector('#portal-entry [data-more-btn]').click();true");
+      for (let i = 0; i < 40 && !(await w.js("!!document.querySelector('#orb-more:not([hidden]) .ms-item[data-orb-arg=\"inbox\"]')")); i++) await wait(60);
+      await w.js("(()=>{const b=document.querySelector('#orb-more .ms-item[data-orb-arg=\"inbox\"]');if(!b)return false;b.click();return true;})()");
+      for (let i = 0; i < 40 && !(await stageOf()).inbox; i++) await wait(60);
+    };
+    const inboxThere = await w.js("(()=>{const b=document.querySelector('#portal-entry [data-more-btn]');return !!b&&!b.hidden&&b.offsetWidth>0;})()");
+    check('feedback 7c 더 보기 단추가 서 있다(알림함은 그 시트에서 연다)', inboxThere, { inboxThere });
+    await openInbox();
     at = await stageOf();
     check('feedback 7d 알림함 is up', at.inbox, at);
     await openIt();
     s = await settle(w, x => x.open && x.rows[3]?.includes(ACCOUNT));
     at = await stageOf();
     check('feedback 7e opening from the list closes 알림함 and the list first', s.open && s.focus === 'text' && !at.inbox && !at.fan && at.dialogs === 1, { s, at });
-    const hit = await w.js("(()=>{const b=document.querySelector('#portal-entry [data-inbox-btn]').getBoundingClientRect(),e=document.elementFromPoint(b.left+b.width/2,b.top+b.height/2);return !!e&&!!e.closest('dialog.sf');})()");
-    check('feedback 7f the 알림 button cannot be pressed under the window', hit, { hit });
+    const hit = await w.js("(()=>{const b=document.querySelector('#portal-entry [data-more-btn]').getBoundingClientRect(),e=document.elementFromPoint(b.left+b.width/2,b.top+b.height/2);return !!e&&!!e.closest('dialog.sf');})()");
+    check('feedback 7f the 더 보기 button cannot be pressed under the window', hit, { hit });
     await key(w, 'Tab'); await key(w, 'Tab'); await key(w, 'Tab'); await key(w, 'Tab'); await key(w, 'Tab'); await key(w, 'Tab');
     check('feedback 7g Tab stays inside the window', await w.js("!!document.activeElement.closest('dialog.sf')||document.activeElement===document.body"), await stageOf());
     await w.js("document.querySelector('dialog.sf textarea').focus();true");
@@ -165,8 +171,7 @@ module.exports = async function checkSolioFeedback({ open, boot, signedIn, until
     s = await settle(w, x => !x.open);
     at = await stageOf();
     check('feedback 7h Esc closes only this window, 알림함 does not come back', !s.open && !at.inbox && !at.fan && at.dialogs === 0, at);
-    await w.js("document.querySelector('#portal-entry [data-inbox-btn]').click();true");
-    for (let i = 0; i < 40 && !(await stageOf()).inbox; i++) await wait(60);
+    await openInbox();
     at = await stageOf();
     check('feedback 7i 알림함 opens again after that', at.inbox, at);
     await key(w, 'Escape');
@@ -213,11 +218,12 @@ module.exports = async function checkSolioFeedback({ open, boot, signedIn, until
     await wait(160);
     await press(w, '[data-sf="close"]');
     await settle(w, x => !x.open);
-    await w.js("document.querySelector('#portal-entry [data-office-subnav] [data-orb-arg=\"subs\"]').click();true");
+    // 검정 방은 Ctrl K로 여는 구독과 정산이다(사무실 하위 탭 줄은 12-13에 빠졌다)
+    const g7n = await goRoom(w, 'subs', 'feedback 7n');
     await wait(900);
     await openIt();
     s = await settle(w, x => x.open && x.rows[3]?.includes(ACCOUNT));
-    check('feedback 7n in a black room the ground is black', (await back()) === 'rgb(0, 0, 0)' && fits(s) && s.filled === 1, { back: await back() });
+    check('feedback 7n in a black room the ground is black', g7n.ok && (await back()) === 'rgb(0, 0, 0)' && fits(s) && s.filled === 1, { back: await back(), g7n });
     await capture(w, 'feedback-dark-1440');
     await sizeTo(w, 390, 844);
     s = await read(w);

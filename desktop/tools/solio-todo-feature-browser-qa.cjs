@@ -27,17 +27,19 @@ module.exports = async function checkSolioTodoFeature({ open, boot, signedIn, su
   const settle = async (w, ok, tries = 60, ms = 80) => { let s = await read(w); for (let i = 0; i < tries && !ok(s); i++) { await wait(ms); s = await read(w); } return s; };
   const sizeTo = async (w, W, Hh) => { w.win.setContentSize(W, Hh); for (let i = 0; i < 40 && (await w.js("innerWidth+'x'+innerHeight")) !== W + 'x' + Hh; i++) await wait(50); await wait(420); };
   const featureReads = async w => (await calls(w)).filter(c => c.startsWith('office-feature-snapshot:'));
-  const cockpitFirst = w => w.js("(()=>{const r=document.querySelector('#portal-entry [data-room=solio-oneclick]');return !!r&&!r.closest('[hidden]')&&r.getClientRects().length>0&&document.querySelector('#portal-entry .orb-stage').dataset.prog==='oneclick';})()");
+  // 12-13 메뉴 정리 1단계: 첫 화면은 오늘이다(원클릭 콕핏과 머리 축 탭은 빠졌다). 일감 확인은 Ctrl K로 연다
+  const todayFirst = w => w.js("(()=>{const r=document.querySelector('#portal-entry [data-room=solio-oneclick]');return !!r&&!r.closest('[hidden]')&&r.getClientRects().length>0&&!!r.querySelector('[data-td]')&&document.querySelector('#portal-entry .orb-stage').dataset.prog==='oneclick';})()");
 
-  // 1. 개발판(일 맡기기가 켜진 판): 첫 화면은 원클릭 콕핏이고, 사무실 하위 탭 「일감 확인」에 조사관이 고른 것이 카드로 선다
+  // 1. 개발판(일 맡기기가 켜진 판): 첫 화면은 오늘이고, Ctrl K로 연 「일감 확인」에 조사관이 고른 것이 카드로 선다
   let w = await open();
   try {
     await boot(w, { subs: subsNone, office: board(true) }, { restore: signedIn('none') });
     await until(w, s => s.mode === 'app' && s.ui === 'app', { timeout: 12000 });
-    const ck = await cockpitFirst(w);
+    let ck = false;
+    for (let i = 0; i < 60 && !ck; i++) { ck = await todayFirst(w); if (!ck) await wait(80); }
     const g = await goRoom(w, 'todo', 'todo-feat 1');
     let s = await settle(w, x => x.card && x.where === '오픈소스');
-    check('todo-feat 1 Solio opens on the one-click cockpit, and 사무실 › 일감 확인 shows the 오픈소스 card with what to do next and two buttons',
+    check('todo-feat 1 Solio opens on 오늘, and Ctrl K 일감 확인 shows the 오픈소스 card with what to do next and two buttons',
       ck && g.ok && s.card && s.where === '오픈소스' && /계획 맡기기를 기다립니다/.test(s.say) && /맨 위 것부터 읽고/.test(s.then) && s.acts.join('|') === '*오픈소스에서 보기|봤어요' && !s.cut.length && !s.wide, s);
     // 2026-12-07: 사무실 칸은 먼저 사무실 원클릭을 열고, 그 04 줄이 기획부의 공모전 조사관 판도 읽는다. 그래도 줄이 서지 않는 부서 · 기능의 판은 읽지 않는다
     check('todo-feat 1b the first screens read only the boards whose lines stand (개발부 오픈소스, and 기획부 공모전 for the 사무실 원클릭 04 line)', (await featureReads(w)).every(c => c === 'office-feature-snapshot:oss:' + DEV || /^office-feature-snapshot:contests:/.test(c)) && (await featureReads(w)).some(c => c === 'office-feature-snapshot:oss:' + DEV), await featureReads(w));

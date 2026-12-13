@@ -90,7 +90,8 @@ module.exports = async function checkQuoteHandoff({open, boot, signedIn, subsNon
   try {
     await boot(w,{subs:subsNone,office:{available:true,departments:[],sessions:[],tasking:{tasks:[],mail}}},{restore:signedIn('none'),fold:true});
     await until(w,s=>s.mode==='app'&&s.ui==='app',{timeout:12000});
-    await eventually(visible,'#portal-entry [data-orb-seg] [data-orb-arg="office"]');
+    // 2026-12-13 메뉴 정리 1단계: 첫 화면은 오늘이고 머리에 축 탭이 없다. 오늘이 선 뒤 Ctrl K로 AI 직원을 연다
+    await eventually(visible,'#portal-entry [data-room=solio-oneclick] [data-td]');
     await goRoom(w,'office','office-quote-handoff');
     if (!await eventually(visible,provider)) throw Error('Office composer did not load');
     await change(provider,'codex');

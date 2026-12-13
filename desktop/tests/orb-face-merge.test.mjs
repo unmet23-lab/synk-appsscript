@@ -191,18 +191,21 @@ test('사무실에는 현황 한 칸만 서고, 예전 열쇠와 새 열쇠가 �
   assert.equal(h.room().prog, 'visits', '예전 열쇠도 그대로 열린다');
 });
 
-test('커스텀에서 연 현황에서 목록에 없는 칸으로 옮기면 하위 탭에 앞 칸이 켜진 채 남지 않는다', async t => {
+test('커스텀 목록이 서지 않는 1단계에는 커스텀 길이 현황을 열지 않고, 오늘에서 연 현황의 칸은 켜진 칸과 함께 옮겨 간다', async t => {
   const h = await enter(t, { siteVisits: visits, siteProbe, rsiHealth });
+  // 12-13 메뉴 정리 1단계(docs/SHIFT/솔리오_메뉴정리_구현설계_20261213.md 3-6절): 커스텀 탭과 목록이 서지 않는다.
+  // 옛 길은 오늘에 머물고 목록을 고치지 않는다(자세한 것은 solio-custom-menu.test.mjs). 현황은 오늘의 줄이 여는 자세히다
   h.face.handle('seg', 'custom');
-  h.face.handle('custom-menu', { act: 'edit' });
-  h.face.handle('custom-menu', { act: 'toggle', key: 'visits' });
-  h.face.handle('custom-menu', { act: 'open', key: 'visits' });
-  const lit = () => [h.room().prog, h.room().status?.on, h.room().customSubnav?.on ?? null, (h.room().customSubnav?.items || []).map(i => i.key)];
-  assert.deepEqual(lit(), ['visits', 'visits', 'visits', ['custom', 'visits']]);
+  assert.equal(h.face.handle('custom-menu', { act: 'toggle', key: 'visits' }), false);
+  assert.equal(h.face.handle('custom-menu', { act: 'open', key: 'visits' }), false);
+  assert.equal(h.room().prog, 'oneclick');
+  assert.equal(h.face.handle('room-go', 'visits'), true);
+  const lit = () => [h.room().prog, h.room().status?.on ?? null];
+  assert.deepEqual(lit(), ['visits', 'visits']);
   h.face.handle('status-cell', 'rsi');
-  assert.deepEqual([h.room().prog, h.room().status.on, h.room().customSubnav.items.some(i => i.key === h.room().customSubnav.on)], ['rsi', 'rsi', false]);
+  assert.deepEqual(lit(), ['rsi', 'rsi']);
   h.face.handle('status-cell', 'visits');
-  assert.deepEqual(lit(), ['visits', 'visits', 'visits', ['custom', 'visits']]);
+  assert.deepEqual(lit(), ['visits', 'visits']);
 });
 
 /* ── 계정 알림의 열쇠 ── */

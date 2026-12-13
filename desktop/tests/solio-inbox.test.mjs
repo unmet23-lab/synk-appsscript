@@ -293,7 +293,8 @@ test('a member sees 「알림」 with the number of new lines; guests see none; 
   assert.equal(h.face.handle('escape'), true);
   await settle();
   s = h.view.last();
-  assert.deepEqual([s.focus, s.room.inbox], ['inbox-btn', { open: false, count: 0 }]);
+  // 2026-12-13 메뉴 정리부터 알림은 「더 보기」 안에 있어 닫으면 그 단추로 돌아간다
+  assert.deepEqual([s.focus, s.room.inbox], ['more-btn', { open: false, count: 0 }]);
   assert.ok(h.memo().read['biz:read-1'] > 0);
   h.face.handle('inbox', 'toggle'); await settle();
   assert.equal(h.inbox().say, '새 알림은 없습니다.');

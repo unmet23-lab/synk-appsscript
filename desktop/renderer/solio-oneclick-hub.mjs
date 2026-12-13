@@ -47,6 +47,8 @@ export const SUBNAV_LABEL = Object.freeze({
   'office-oneclick': '사무실 원클릭', todo: '일감 확인', office: 'AI 직원', bizplan: '사업계획서', health: 'SNS 상태', visits: '방문자와 사이트', rsi: '시스템 건강', status: '현황', chief: '솔리오 치프', shortform: '가게 숏폼 제작',
   'design-studio': '디자인 스튜디오', 'design-canon': '사업계획서 정본', 'design-brand': '브랜드 키트', 'design-refs': '참고 디자인', 'design-pack': '브랜드 팩', 'design-mcp': '외부 도구 연결',
   custom: '커스텀 목록',
+  // 내 AI 세팅의 창 둘(2026-12-13 메뉴 정리 1단계 3-5절). 지금 방 위에 뜨는 덮개라 하위 탭 줄에서 고른 표시가 없다
+  motif: '내 모티프', export: '설정 내보내기',
 });
 // 예전 이름. 하위 호환으로 같은 표를 내보낸다
 export const OFFICE_SUBNAV_LABEL = SUBNAV_LABEL;
@@ -73,6 +75,8 @@ const SUBNAV_KEYWORDS = Object.freeze({
   'design-pack': ['브랜드팩', '전속팩', '프리셋', '촬영프리셋', '훅', '보증서', '사운드', '징글', '앰배서더', 'qr', 'lora', 'pack'],
   'design-mcp': ['외부도구연결', '외부도구', '연결', '스킬', 'mcp', 'skill'],
   custom: ['커스텀목록', '커스텀', '내목록', 'custom'],
+  motif: ['내모티프', '모티프', '나설명서', '성격', '말투', 'motif'],
+  export: ['설정내보내기', '내보내기', '작업지침', '다른pc', '옮기기', 'export'],
 });
 /* 하위 탭 하나가 여는 곳. 내 PC 진단은 곁방이고 나머지는 솔리오 방이다 */
 export const subnavRun = key => (key === 'pc' ? { kind: 'aside', key: 'pc' } : { kind: 'room', key });
@@ -245,50 +249,76 @@ function toolScore(item, q) {
   return 0;
 }
 
-/* 전역 명령 팔레트(Ctrl+K)의 장면.
-   hub: buildOneclickHub의 결과(거르지 않은 것). seg: 머리 젤리 탭({ tabs, on }). checkupSubnav · officeSubnav · designSubnav: 세 축의 하위 탭({ items }).
-   theme: 지금 테마(light · dark). communityOn: 커뮤니티를 열 수 있다.
-   subsOn: 이 계정이 구독 방을 열 수 있다. 하위 탭 판이 아직 없어도 「구독과 정산」으로 가는 길을 둔다(GPT 검수 GA4).
-   하위 탭이 이미 도구 묶음에 있는 곳(사업계획서 심사, 업무 폴더 백업, PC 보안 진단)을 같은 실행으로 연다면 줄을 둘 세우지 않고 그 도구 줄이 탭 이름으로도 찾힌다 */
-export function buildCommandPalette({ query = '', hub = null, seg = null, checkupSubnav = null, officeSubnav = null, designSubnav = null, theme = 'light', communityOn = false, subsOn = false, motifable = false, calmOn = false } = {}) {
+/* 전역 명령 팔레트(Ctrl+K)의 장면(2026-12-13 메뉴 정리 1단계, docs/SHIFT/솔리오_메뉴정리_구현설계_20261213.md 3-7절).
+   구역은 넷이다. 「자리」(오늘, 내 AI 세팅과 그 작은 탭, 가게 숏폼, 사업계획서), 「안쪽 방」(이 계정에 열린 방), 「더 보기」(알림, 서재, 커뮤니티, Calm, 설정, 내 계정),
+   「화면과 계정」(테마). 축 이동(점검실, 사무실, 디자인실, 커스텀)과 원클릭 허브의 도구 줄은 서지 않는다. 옛 낱말로 찾으면 오늘이나 내 AI 세팅이 나온다.
+   hub: 화면이 끼워 넣은 Solio Pick(pick)과 붙은 제품(products) 묶음만 「도구」로 읽는다.
+   checkupSubnav · officeSubnav: 조정기가 지은 두 갈래의 하위 방 목록({ items }). 현황은 세 칸의 이름으로 찾힌다.
+   place: 지금 자리({ place, room }). 「지금 여기」 표시에 쓴다. subsOn: 하위 방 판이 아직 없어도 「구독과 정산」으로 가는 길을 둔다(GPT 검수 GA4) */
+const PALETTE_INNER = Object.freeze(['pc', 'backup', 'subs', 'workflows', 'todo', 'health', 'visits', 'rsi', 'office', 'chief']);
+const PALETTE_PLACE_WORDS = Object.freeze({
+  oneclick: ['오늘', '첫화면', '홈', '점검', '지금점검', '한번에점검', '원클릭', '점검실', '점검실원클릭', '사무실', '사무실원클릭', '커스텀', '커스텀목록', 'today', 'home', 'oneclick'],
+  setup: ['내ai세팅', 'ai세팅', '세팅', '디자인실', '디자인스튜디오', '브랜드팩', '정본', '브랜드', 'setup', 'design'],
+  shortform: ['가게숏폼', '숏폼', '영상', '릴스', '쇼츠', '홍보', 'shortform'],
+  bizplan: ['사업계획서', '계획서', '심사', '지원사업', 'bizplan', 'plan'],
+});
+const PALETTE_MORE_WORDS = Object.freeze({
+  inbox: ['알림', '알림함', '소식', '새소식', 'inbox', 'notification'],
+  books: ['synk서재', '서재', '책', '매뉴얼', 'books'],
+  community: ['커뮤니티', '질문', '사장님', 'community'],
+  calm: ['calm', '캄', '명상', '호흡', '휴식', '쉼', '두통', '수면', '머리식히기'],
+  settings: ['설정', '환경설정', '알림설정', '업데이트', 'settings', 'preferences', 'config'],
+  account: ['내계정', '계정', '프로필', '로그인', 'account', 'profile'],
+});
+const PALETTE_MORE = Object.freeze([
+  { key: 'inbox', label: '알림', hint: '지난 7일 동안 일어난 일' },
+  { key: 'books', label: 'SYNK 서재', hint: '실전 AI 매뉴얼과 작업 폴더' },
+  { key: 'community', label: '커뮤니티', hint: '다른 사장님들의 질문과 답' },
+  { key: 'calm', label: 'SYNK Calm', hint: '호흡과 소리로 머리를 식힙니다' },
+  { key: 'settings', label: '설정', hint: '알림, 테마, 업데이트' },
+  { key: 'account', label: '내 계정', hint: '로그인과 계정 정보' },
+]);
+const PALETTE_SETUP = Object.freeze(['design-canon', 'design-brand', 'design-refs', 'design-mcp']);
+export function buildCommandPalette({ query = '', hub = null, checkupSubnav = null, officeSubnav = null, place = null, theme = 'light', communityOn = false, subsOn = false,
+  motifable = false, exportable = false, shortformOn = false, calmOn = false, booksOn = false, accountOn = true, inboxCount = 0 } = {}) {
   const items = [];
   const add = (it, order) => items.push({ ...it, label: cleanText(it.label), hint: cleanText(it.hint || ''), order });
-  const runSig = r => JSON.stringify([r?.kind, r?.key ?? r?.target ?? r?.feature ?? null, r?.focus ?? null]);
   let order = 0;
-  // 원클릭 도구
-  for (const g of Array.isArray(hub?.groups) ? hub.groups : []) {
-    for (const it of g.items) add({ id: 'tool:' + it.key, section: '원클릭', label: it.name, hint: it.status || it.desc, desc: it.desc, run: { ...it.run }, keywords: it.keywords }, order++);
-  }
-  // 축 이동
-  const tabs = Array.isArray(seg?.tabs) ? seg.tabs : [...AXIS_TABS];
-  for (const a of AXIS) {
-    if (a.key === 'community' ? !communityOn : !tabs.includes(a.key)) continue;
-    add({ id: 'nav:' + a.key, section: '이동', label: a.label, hint: seg?.on === a.key ? '지금 여기' : '', run: { kind: 'nav', target: a.key }, keywords: a.keywords }, order++);
-  }
-  // 두 축의 하위 방
-  // 디자인실의 방은 회원이면 늘 다섯이다. 하위 탭 판을 넘겨받지 못해도 머리 젤리 탭에 디자인실이 서 있으면 다섯 방으로 가는 길을 둔다
-  const designNav = designSubnav || (Array.isArray(seg?.tabs) && seg.tabs.includes('design') ? { items: DESIGN_AXIS_PROGS.map(key => ({ key })) } : null);
-  for (const [nav, section] of [[checkupSubnav, '점검실'], [officeSubnav, '사무실'], [designNav, '디자인실']]) {
-    // 현황은 방 이름과 세 칸의 이름으로 모두 찾힌다
-    for (const s of (Array.isArray(nav?.items) ? nav.items : []).flatMap(i => [i, ...(Array.isArray(i.cells) ? i.cells.map(key => ({ key, hint: SUBNAV_LABEL[i.key] })) : [])])) {
-      if (!SUBNAV_LABEL[s.key] || items.some(it => it.id === 'sub:' + s.key)) continue;
-      const run = subnavRun(s.key), same = items.find(it => runSig(it.run) === runSig(run));
-      if (same) { same.keywords = [...(same.keywords || []), SUBNAV_LABEL[s.key], ...(SUBNAV_KEYWORDS[s.key] || [])]; continue; }
-      add({ id: 'sub:' + s.key, section, label: SUBNAV_LABEL[s.key], hint: s.hint || section, run, keywords: SUBNAV_KEYWORDS[s.key] || [] }, order++);
+  const here = (p, room = null) => !!place && place.place === p && (place.room || null) === room;
+  // 자리
+  add({ id: 'place:oneclick', section: '자리', label: '오늘', hint: here('oneclick') ? '지금 여기' : '한 번에 점검하고 챙길 것만 봅니다', run: { kind: 'nav', target: 'oneclick' }, keywords: PALETTE_PLACE_WORDS.oneclick }, order++);
+  add({ id: 'place:setup', section: '자리', label: '내 AI 세팅', hint: place?.place === 'setup' ? '지금 여기' : '사업계획서 정본과 브랜드', run: { kind: 'nav', target: 'design' }, keywords: PALETTE_PLACE_WORDS.setup }, order++);
+  for (const key of PALETTE_SETUP) add({ id: 'sub:' + key, section: '자리', label: SUBNAV_LABEL[key], hint: here('setup', key) ? '지금 여기' : '내 AI 세팅', run: { kind: 'room', key }, keywords: SUBNAV_KEYWORDS[key] || [] }, order++);
+  if (motifable) add({ id: 'sub:motif', section: '자리', label: SUBNAV_LABEL.motif, hint: '내 AI 세팅', run: { kind: 'room', key: 'motif' }, keywords: SUBNAV_KEYWORDS.motif }, order++);
+  if (exportable) add({ id: 'sub:export', section: '자리', label: SUBNAV_LABEL.export, hint: '내 AI 세팅', run: { kind: 'room', key: 'export' }, keywords: SUBNAV_KEYWORDS.export }, order++);
+  if (shortformOn) add({ id: 'place:shortform', section: '자리', label: '가게 숏폼', hint: '매장 사진으로 세로 홍보 영상', run: { kind: 'room', key: 'shortform' }, keywords: PALETTE_PLACE_WORDS.shortform }, order++);
+  add({ id: 'place:bizplan', section: '자리', label: '사업계획서', hint: here('bizplan') ? '지금 여기' : 'AI 심사위원 둘이 읽고 짚어 줍니다', run: { kind: 'room', key: 'bizplan' }, keywords: PALETTE_PLACE_WORDS.bizplan }, order++);
+  // 안쪽 방: 두 갈래의 하위 방 가운데 이 계정에 열린 것만. 현황은 세 칸으로 풀어 세운다
+  const inner = [];
+  for (const nav of [checkupSubnav, officeSubnav]) {
+    for (const i of Array.isArray(nav?.items) ? nav.items : []) {
+      const keys = i.key === STATUS_ROOM ? (Array.isArray(i.cells) ? i.cells : []) : [i.key];
+      for (const key of keys) if (PALETTE_INNER.includes(key) && !inner.includes(key)) inner.push(key);
     }
   }
-  if (subsOn && !items.some(it => it.id === 'sub:subs')) add({ id: 'sub:subs', section: '점검실', label: SUBNAV_LABEL.subs, hint: '연결한 AI 구독과 결제', run: { kind: 'room', key: 'subs' }, keywords: SUBNAV_KEYWORDS.subs }, order++);
-  if (motifable) {
-    add({ id: 'tool:motif', section: '원클릭', label: '내 모티프', hint: '성격 카테고리, 나 설명서, AI 원클릭 연결', desc: '성격 카테고리, 나 설명서, AI 원클릭 연결을 관리합니다.', run: { kind: 'room', key: 'motif' }, keywords: ['모티프', '내모티프', '성격', '나설명서', 'mcp', 'ai연결', 'motif', 'persona'] }, order++);
+  if (subsOn && !inner.includes('subs')) inner.push('subs');
+  inner.sort((a, b) => PALETTE_INNER.indexOf(a) - PALETTE_INNER.indexOf(b));
+  for (const key of inner) add({ id: 'sub:' + key, section: '안쪽 방', label: SUBNAV_LABEL[key], hint: here('oneclick', key) ? '지금 여기' : '', run: subnavRun(key), keywords: SUBNAV_KEYWORDS[key] || [] }, order++);
+  // 도구: 화면이 끼워 넣은 Solio Pick과 붙은 제품만
+  for (const g of Array.isArray(hub?.groups) ? hub.groups : []) {
+    if (g?.key !== 'pick' && g?.key !== 'products') continue;
+    for (const it of Array.isArray(g.items) ? g.items : []) add({ id: 'tool:' + it.key, section: '도구', label: it.name, hint: it.status || it.desc, desc: it.desc, run: { ...it.run }, keywords: it.keywords }, order++);
   }
-  // SYNK Calm(2026-12-08): 본체가 띄우는 Calm 전용 창. 그 다리가 있는 PC에서만 선다
-  if (calmOn) {
-    add({ id: 'calm', section: '휴식', label: 'SYNK Calm', hint: '호흡과 소리로 머리를 식힙니다', desc: '호흡 리듬과 소리로 과열된 머리를 식힙니다.', run: { kind: 'calm' }, keywords: ['calm', '캄', '명상', '호흡', '휴식', '쉼', '소리', '두통', '피로', '집중', '수면', 'meditation', 'breathing'] }, order++);
+  // 더 보기
+  const n = Number.isSafeInteger(inboxCount) && inboxCount > 0 ? inboxCount : 0;
+  const moreOn = { inbox: true, books: !!booksOn, community: !!communityOn, calm: !!calmOn, settings: true, account: accountOn !== false };
+  for (const m of PALETTE_MORE) {
+    if (!moreOn[m.key]) continue;
+    const run = m.key === 'settings' || m.key === 'account' ? { kind: 'aside', key: m.key } : m.key === 'calm' ? { kind: 'calm' } : { kind: 'more', key: m.key };
+    add({ id: m.key === 'settings' || m.key === 'account' || m.key === 'calm' ? m.key : 'more:' + m.key, section: '더 보기', label: m.label, hint: m.key === 'inbox' && n ? `새 알림 ${n}건` : m.hint, run, keywords: PALETTE_MORE_WORDS[m.key] }, order++);
   }
   // 화면과 계정
-  add({ id: 'theme', section: '화면', label: '화면 테마 바꾸기 (라이트/다크)', hint: theme === 'dark' ? '라이트로 바꿉니다' : '다크로 바꿉니다', run: { kind: 'theme-toggle' }, keywords: ['테마', '다크', '라이트', '어둡게', '밝게', 'theme', 'dark', 'light', 'mode'] }, order++);
-  add({ id: 'settings', section: '계정', label: '설정', hint: '', run: { kind: 'aside', key: 'settings' }, keywords: ['설정', '환경설정', 'settings', 'preferences', 'config'] }, order++);
-  add({ id: 'account', section: '계정', label: '내 계정', hint: '', run: { kind: 'aside', key: 'account' }, keywords: ['계정', '내계정', '프로필', 'account', 'profile'] }, order++);
+  add({ id: 'theme', section: '화면과 계정', label: '화면 테마 바꾸기 (라이트/다크)', hint: theme === 'dark' ? '라이트로 바꿉니다' : '다크로 바꿉니다', run: { kind: 'theme-toggle' }, keywords: ['테마', '다크', '라이트', '어둡게', '밝게', 'theme', 'dark', 'light'] }, order++);
   const q = normalizeQuery(query);
   const scored = items.map(it => ({ it, s: toolScore(it, q) })).filter(x => x.s > 0);
   scored.sort((a, b) => b.s - a.s || a.it.order - b.it.order);
@@ -871,6 +901,8 @@ export function buildOneclickCockpit({ pcAudit = null, pcProfile = null, pcOn = 
     // 01도 보안과 시작 앱이 다 오지 않았으면(일부 확인) 완료로 올리지 않는다(GPT 2차 검수 GB7)
     else if (res === 'done' && r.tone === 'idle' && r.key === 'pc' && !r.partial && !r.noFolder) { r.tone = 'ok'; r.word = '완료'; }
     r.checked = typeof res === 'string';
+    // 회차가 그 줄에 남긴 답(done · warn · skip). 오늘 화면(solio-today-oneclick.mjs)이 건너뛴 줄을 점검한 것으로 세지 않게 넘긴다
+    r.result = typeof res === 'string' ? res : null;
     r.line = cleanText(r.line);
     r.aria = cleanText([`${r.no} ${r.title}`, r.word, r.value ? `${r.value}${r.unit ? ' ' + r.unit : ''}` : '', r.spoken || '', r.line, r.open ? '눌러서 자세히 보기' : ''].filter(Boolean).join(', '));
     delete r.spoken; delete r.partial; delete r.noFolder;
@@ -977,7 +1009,7 @@ export function officeResearch(research, now = Date.now()) {
    visitsOn · visits: 방문자 분석을 볼 수 있고 그 장면(siteVisitsView). bizplan: 사업계획서 판. research: 부서 조사관 판(officeResearch).
    rsiOn · rsi · rsiRaw: 시스템 건강을 볼 수 있고 그 장면(rsiHealthView)과 본체 판. refreshing: { sns, rsi } 시간 안에 끝나지 않아 아직 최신화 중인 것.
    features: 부서가 열린 조사관의 부서 id({ competitors, contests, oss }). sweep: 사무실 최신화 회차 */
-export function buildOfficeCockpit({ todo = null, autoReply = [], healthOn = false, health = null, siteProbe = null, visitsOn = false, visits = null,
+export function buildOfficeCockpit({ todo = null, autoReply = [], replyDept = null, healthOn = false, health = null, siteProbe = null, visitsOn = false, visits = null,
   bizplan = null, research = [], rsiOn = false, rsi = null, rsiRaw = null, refreshing = {}, features = {}, sweep = null, paletteOn = true, firstrunDue = false, otherRunning = null, now = Date.now() } = {}) {
   const sw = isObj(sweep) ? sweep : { phase: 'idle' };
   const phase = ['running', 'done'].includes(sw.phase) ? sw.phase : 'idle';
@@ -1005,7 +1037,10 @@ export function buildOfficeCockpit({ todo = null, autoReply = [], healthOn = fal
     else if (checking) { tone = 'idle'; word = '확인 중'; }
     else { tone = 'ok'; word = '모두 처리'; }
     const line = parts.length ? parts.join(', ') : checking ? '일감과 고객 문의를 불러오고 있습니다' : '오늘 손이 갈 일은 다 끝냈습니다';
-    rows.push({ key: 'todo', tone, word, value: total ? String(total) : '', unit: total ? '건' : '', line, open: { kind: 'room', key: 'todo' } });
+    // 일감은 없고 보내기 전 답장 초안만 남았으면 일감 카드(답장 초안을 싣지 않는다)가 아니라 초안이 있는 부서의 자동 답장 화면을 연다(아스트라 설계 검토)
+    const replyOnly = !queue.length && drafts > 0 && typeof replyDept === 'string' && !!replyDept;
+    rows.push({ key: 'todo', tone, word, value: total ? String(total) : '', unit: total ? '건' : '', line,
+      open: replyOnly ? { kind: 'office-feature', feature: 'auto-reply', deptId: replyDept } : { kind: 'room', key: 'todo' } });
   }
   // 02 SNS 상태(열린 운영 계정만)
   if (healthOn === true) {
@@ -1095,7 +1130,7 @@ export function buildOfficeCockpit({ todo = null, autoReply = [], healthOn = fal
     // 열린 조사관 가운데 한 번도 돌리지 않은 곳이 남았으면 사업계획서 심사가 끝났어도 최신이라 하지 않는다(GPT 검수 GB7)
     else if (r.notRan) { tone = 'idle'; word = '조사 전'; }
     else { tone = 'ok'; word = '최신'; }
-    const line = parts.length ? parts.join(', ') : '사업계획서를 심사받거나 조사관을 돌리면 여기에 새 소식이 모입니다';
+    const line = parts.length ? parts.join(', ') : '사업계획서를 심사받거나 AI 직원에서 조사관을 돌리면 여기에 새 소식이 모입니다';
     const open = r.competitors ? { kind: 'office-feature', feature: 'competitors', deptId: r.competitorsDept }
       : r.contests ? { kind: 'office-feature', feature: 'contests', deptId: r.contestsDept }
         : r.oss ? { kind: 'office-feature', feature: 'oss', deptId: r.ossDept } : { kind: 'room', key: 'bizplan' };
@@ -1143,6 +1178,7 @@ export function buildOfficeCockpit({ todo = null, autoReply = [], healthOn = fal
     // 최신화하지 못한 칸은 예전 판이 양호여도 확인 필요다. 시간 안에 끝나지 않아 아직 도는 칸(refreshing)은 「최신화 중」으로 남는다
     else if (res === 'warn' && r.tone !== 'warn' && r.tone !== 'run') { r.tone = 'warn'; r.word = '확인 필요'; }
     r.checked = typeof res === 'string';
+    r.result = typeof res === 'string' ? res : null;
     r.line = cleanText(r.line);
     r.aria = cleanText([`${r.no} ${r.title}`, r.word, r.value ? `${r.value}${r.unit ? ' ' + r.unit : ''}` : '', r.line, r.open ? '눌러서 자세히 보기' : ''].filter(Boolean).join(', '));
   }

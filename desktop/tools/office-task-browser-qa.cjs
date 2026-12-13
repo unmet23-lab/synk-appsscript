@@ -62,7 +62,8 @@ module.exports = async function checkOfficeTasks({ open, boot, signedIn, signedO
       { restore: signedIn('none'), fold: true });
     const app = await until(w, s => s.mode === 'app' && s.ui === 'app', { timeout: 12000 });
     check('office assignment uses the signed-in Solio launcher', app.ok);
-    await eventually(sel => !!document.querySelector(sel) && !document.querySelector(sel).hidden, '#portal-entry [data-orb-seg] [data-orb-arg="office"]');
+    // 2026-12-13 메뉴 정리 1단계: 첫 화면은 오늘이고 머리에 축 탭이 없다. 오늘이 선 뒤 Ctrl K로 AI 직원을 연다
+    await eventually(sel => !!document.querySelector(sel)?.getClientRects().length, '#portal-entry [data-room=solio-oneclick] [data-td]');
     await goRoom(w,'office','office-task');
     const ready = await eventually(sel => !!document.querySelector(sel)?.getClientRects().length, prompt);
     check('a member with no department can type a native multiline assignment', ready);

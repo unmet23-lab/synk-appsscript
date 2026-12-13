@@ -628,7 +628,7 @@ test('12-06: 마치는 줄은 1px 선과 16px 여백으로 단계와 나뉘고, 
 });
 
 /* ── Fable 최종 검수 F1: 원클릭 첫 화면에서도 처음 안내를 찾을 수 있다 ── */
-test('Fable F1: a new member landing on the one-click cockpit sees the office dot and a 「처음 안내 시작하기」 link that opens the card; both go once it is done', async t => {
+test('Fable F1 (2026-12-13 오늘): a new member landing on 오늘 sees 「처음 안내 시작하기」 under the main button; it opens the card and goes once the guide is done', async t => {
   const view = fakeView(), storage = memoryStorage();
   const face = createOrbFaceController({ view, options: {
     initialState: { status: 'restoring' }, onEnter: () => ({ ok: true, action: 'purpose', purposeMode: 'existing' }), onEnterDefault: () => ({ ok: true }), onContinuePersonal: () => ({ ok: true, action: 'purpose', purposeMode: 'existing' }),
@@ -638,24 +638,21 @@ test('Fable F1: a new member landing on the one-click cockpit sees the office do
   await settle();
   face.setState({ status: 'signed-in', accountKey: ACCOUNT, generation: 1 });
   await settle(30);
-  // 사무실을 누르지 않은 원클릭 첫 화면
+  // 처음 들어온 회원의 첫 화면은 오늘이다(2026-12-13 메뉴 정리). 처음 안내는 주 단추 아래 한 줄로 선다
   let room = view.last().room;
-  assert.equal(room.seg.on, 'oneclick', '첫 화면은 원클릭 그대로');
-  assert.equal(room.seg.alert, true, '사무실 탭에 점이 켜진다');
-  assert.equal(room.officeSubnav.items.find(i => i.key === 'todo').alert, true, '일감 확인 하위 탭에도 점');
-  const link = room.cockpit.links[0];
-  assert.deepEqual([link.key, link.label], ['firstrun', '처음 안내 시작하기'], '콕핏 링크 맨 앞에 선다');
-  assert.equal(face.handle('oneclick-run', link.run), true);
-  await settle(20);
-  assert.ok(view.last().room.todo.firstrun, '링크를 누르면 곧바로 처음 안내가 열린다');
-  assert.equal(view.last().room.seg.on, 'office');
-  assert.equal(face.handle('firstrun', 'start'), true);
-  await settle();
-  face.handle('seg', 'oneclick');
+  assert.deepEqual([room.prog, room.seg], ['oneclick', null], '첫 화면은 오늘');
+  assert.deepEqual(room.today.firstrun, { label: '처음 안내 시작하기', run: { kind: 'room', key: 'todo' } });
+  assert.equal(face.handle('today-run', room.today.firstrun.run), true);
   await settle(20);
   room = view.last().room;
-  assert.equal(room.seg.on, 'oneclick');
-  assert.ok(!room.cockpit.links.some(l => l.key === 'firstrun'), '마친 뒤에는 링크가 없다');
+  assert.ok(room.todo.firstrun, '누르면 곧바로 처음 안내가 열린다');
+  assert.deepEqual(room.place, { place: 'oneclick', room: 'todo' }, '카드는 오늘의 자세히다');
+  assert.equal(face.handle('firstrun', 'start'), true);
+  await settle();
+  face.handle('subnav', 'oneclick');
+  await settle(20);
+  room = view.last().room;
+  assert.equal(room.prog, 'oneclick');
+  assert.equal(room.today.firstrun, null, '마친 뒤에는 그 줄이 없다');
   assert.equal(room.officeSubnav.items.find(i => i.key === 'todo').alert, (room.todo?.count || 0) > 0, '일감 확인 점은 남은 일감 수만 따른다');
-  assert.equal(room.seg.alert, (room.todo?.count || 0) > 0, '사무실 점도 처음 안내 때문에는 켜지지 않는다');
 });

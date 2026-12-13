@@ -37,7 +37,7 @@ const link = (doc, label, act, arg = null) => h(doc, 'button', { type: 'button',
 
 function crumbOf(doc, sc, onBack) {
   return h(doc, 'div', { class: 'sbz-crumb' },
-    onBack ? h(doc, 'button', { type: 'button', class: 'sbz-back', 'data-act': 'leave' }, h(doc, 'span', { 'aria-hidden': 'true' }, '‹'), '솔리오') : null,
+    onBack ? h(doc, 'button', { type: 'button', class: 'sbz-back', 'data-act': 'leave' }, h(doc, 'span', { 'aria-hidden': 'true' }, '‹'), '오늘') : null,
     sc.crumb?.name ? h(doc, 'span', { class: 'sbz-crumb-name' }, sc.crumb.name) : null,
     // 시각만 고른 폭 숫자다. DM Mono에는 한글이 없어 「심사 중」은 SUIT로 둔다
     sc.crumb?.when ? h(doc, 'span', { class: (/\d/.test(sc.crumb.when) ? 'sbz-mono ' : '') + 'sbz-crumb-when' }, sc.crumb.when) : null);

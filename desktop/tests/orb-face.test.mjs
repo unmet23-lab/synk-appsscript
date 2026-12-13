@@ -1530,7 +1530,7 @@ test('a first 계정 건강 read refused during a refresh is read again once the
   assert.deepEqual(programKeys(h), ['subs', 'health']);
 });
 
-test('when 계정 건강 stops being shown while it is open, Solio goes back to 구독 and 방문자 분석 stays', async t => {
+test('when 계정 건강 stops being shown while it is open, Solio goes back to 오늘 and 방문자 분석 stays', async t => {
   const health = readFake(k => (k <= 2 ? healthy() : unseen()));
   const visits = readFake(visible());
   const h = harness(t, { options: { siteVisits: visits.api, snsHealth: health.api } });
@@ -1545,7 +1545,8 @@ test('when 계정 건강 stops being shown while it is open, Solio goes back to 
   await settle(10);
   assert.equal(health.asked.length, 3);
   assert.deepEqual(programKeys(h), ['subs', 'visits']);
-  assert.equal(h.view.last().room.prog, 'subs');
+  // 2026-12-13 메뉴 정리부터 열 수 없게 된 방에서는 오늘로 돌아간다(오늘의 자세히였으니까)
+  assert.equal(h.view.last().room.prog, 'oneclick');
   assert.equal(h.view.last().room.health.visible, false);
 });
 
@@ -3091,8 +3092,8 @@ test('한 번에 처리: 메일에 넣어 열기 falls back to copying when the 
   assert.equal(todo().card.key, 'quote:q1', '열지 못한 답장은 끝낸 것이 아니다');
 });
 
-test('첫 화면 (12-02, 2축 12-07 점검실 | 사무실): the 「SOLIO ⌄」 fan lists 점검실 · 사무실, every member gets both tabs, and 사무실 opens 사무실 원클릭 with 일감 확인 · 사업계획서 for all', async t => {
-  // 사무실 방(AI 직원)을 볼 수 없는 회원도 2축이다. 일감 확인과 사업계획서는 모든 회원이 쓴다(2026-12-06 유호님 최종 「원클릭 | 사무실」)
+test('첫 화면 (2026-12-13 메뉴 정리 1단계): the 「SOLIO ⌄」 fan lists 오늘, 내 AI 세팅, 사업계획서; every member lands on 오늘, inner rooms open under 「‹ 오늘」, and the old axis keys land on 오늘 or the 일감 card', async t => {
+  // AI 직원 방을 볼 수 없는 회원도 같은 다섯 자리다. 일감 확인과 사업계획서는 모든 회원이 쓴다
   const plain = harness(t);
   await settle();
   plain.face.setState(signedIn());
@@ -3100,48 +3101,50 @@ test('첫 화면 (12-02, 2축 12-07 점검실 | 사무실): the 「SOLIO ⌄」 
   plain.face.handle('open-switch');
   await settle();
   let s = plain.view.last();
-  // 구독과 정산은 점검실의 하위 탭이라 펼침에 따로 서지 않는다(2026-12-07)
-  assert.deepEqual(s.fan.rooms.map(r => [r.key, r.label, r.current]), [['oneclick', '점검실', true], ['office', '사무실', false], ['design', '디자인실', false], ['custom', '커스텀', false]]);
-  assert.deepEqual([s.room.seg.tabs, s.room.seg.on, s.room.prog, s.room.todo.open], [['oneclick', 'office', 'design', 'custom'], 'oneclick', 'oneclick', false], '들어오면 점검실 원클릭이 첫 화면이다');
-  assert.deepEqual(s.room.officeSubnav.items.map(i => [i.key, i.label]), [['office-oneclick', '사무실 원클릭'], ['todo', '일감 확인'], ['bizplan', '사업계획서']]);
-  assert.equal(s.room.officeSubnav.on, null, '점검실에서는 사무실 하위 탭 줄이 서지 않는다');
-  assert.deepEqual([s.room.subnav?.axis, s.room.subnav?.on], ['oneclick', 'oneclick'], '점검실 하위 탭 줄이 선다');
-  assert.ok(s.room.cockpit?.visible, '콕핏 장면이 선다');
+  assert.deepEqual(s.fan.rooms.map(r => [r.key, r.label, r.current]), [['oneclick', '오늘', true], ['setup', '내 AI 세팅', false], ['bizplan', '사업계획서', false]]);
+  assert.deepEqual([s.room.seg, s.room.prog, s.room.todo.open, s.room.subnav], [null, 'oneclick', false, null], '들어오면 오늘이 첫 화면이고, 머리 탭과 그 아래 줄이 없다');
+  assert.ok(s.room.today?.visible, '오늘 장면이 선다');
+  assert.deepEqual([s.room.more?.open, s.room.more?.items.map(i => i.key)], [false, ['inbox', 'settings']], '머리 오른쪽에는 더 보기 하나만 선다');
+  plain.face.handle('close-switch');
+  await settle();
   assert.equal(plain.face.handle('room-go', 'subs'), true);
   await settle();
   s = plain.view.last();
-  assert.deepEqual([s.room.prog, s.room.todo.open, s.fan.open, s.room.seg.on, s.room.subnav.on], ['subs', false, false, 'oneclick', 'subs'], '구독과 정산은 예전 방 이름(room-go)으로 그대로 열리고 점검실 축이다');
-  assert.deepEqual(s.fan.rooms.filter(r => r.current).map(r => r.key), ['oneclick'], '구독과 정산에서는 펼침의 「점검실」이 지금 자리다');
-  assert.equal(plain.face.handle('room-go', 'oneclick'), true, '원클릭 콕핏');
+  assert.deepEqual([s.room.prog, s.room.todo.open, s.room.place, s.room.subnav.back, s.room.subnav.here], ['subs', false, { place: 'oneclick', room: 'subs' }, { label: '오늘' }, '구독과 정산'], '구독과 정산은 오늘의 자세히다');
+  plain.face.handle('open-switch');
+  await settle();
+  assert.deepEqual(plain.view.last().fan.rooms.filter(r => r.current).map(r => r.key), ['oneclick'], '자세히에서는 펼침의 「오늘」이 지금 자리다');
+  plain.face.handle('close-switch');
+  await settle();
+  assert.equal(plain.face.handle('subnav', 'oneclick'), true, '「‹ 오늘」');
   await settle();
   s = plain.view.last();
-  assert.deepEqual([s.room.prog, s.room.todo.open, s.room.seg.on], ['oneclick', false, 'oneclick']);
-  assert.deepEqual(s.room.oneclick.groups.flatMap(g => g.items.map(i => i.key)), ['bizplan', 'design-studio', 'design-canon'], '팔레트의 원클릭 도구: 사무실 · 백업 · 진단 다리가 없는 회원은 사업계획서 심사와 디자인실 둘만 연다');
-  assert.equal(plain.face.handle('seg', 'office'), true, '사무실은 처음에 사무실 원클릭으로 간다');
-  await settle();
-  s = plain.view.last();
-  assert.deepEqual([s.room.prog, s.room.todo.open, s.room.seg.on, s.room.officeSubnav.on], ['office-oneclick', false, 'office', 'office-oneclick']);
-  assert.ok(s.room.officeCockpit?.visible, '사무실 원클릭 장면이 선다');
-  assert.equal(plain.face.handle('room-go', 'todo'), true);
-  await settle();
-  s = plain.view.last();
-  assert.deepEqual([s.room.todo.open, s.room.seg.on, s.room.officeSubnav.on], [true, 'office', 'todo'], '일감 확인이 열려도 사무실 축과 하위 탭이 그대로다');
-  // AI 직원 · 운영 방이 없는 계정의 펼침 「사무실」은 머리의 「사무실」처럼 일감 확인을 연다(GPT 검수 GA3)
-  assert.equal(plain.face.handle('room-go', 'office'), true, 'AI 직원 방을 볼 수 없는 계정도 사무실(일감 확인)로 간다');
-  await settle();
-  s = plain.view.last();
-  assert.deepEqual([s.room.todo.open, s.room.seg.on, s.room.officeSubnav.on, s.room.prog === 'office'], [true, 'office', 'todo', false], '그 방이 아니라 일감 확인이 열린다');
+  assert.deepEqual([s.room.prog, s.room.todo.open, s.room.subnav], ['oneclick', false, null]);
+  assert.deepEqual(s.room.oneclick.groups.flatMap(g => g.items.map(i => i.key)), ['bizplan', 'design-studio', 'design-canon'], '원클릭 허브 판은 그대로 지어 오늘의 줄이 쓴다');
+  // 옛 열쇠: 사무실 축, 사무실 원클릭, 커스텀은 오늘이다
+  for (const [act, arg] of [['seg', 'office'], ['room-go', 'office-oneclick'], ['seg', 'custom'], ['room-go', 'custom'], ['seg', 'oneclick']]) {
+    plain.face.handle('room-go', 'subs');
+    await settle();
+    assert.equal(plain.face.handle(act, arg), true, `${act} ${arg}`);
+    await settle();
+    s = plain.view.last();
+    assert.deepEqual([s.room.prog, s.room.todo.open, s.room.subnav], ['oneclick', false, null], `${act} ${arg}는 오늘로 간다`);
+  }
+  // 옛 「오늘」(work)과 일감 확인은 오늘의 일감 카드다. AI 직원 방이 없는 계정의 「AI 직원」도 일감 카드를 연다(GPT 검수 GA3)
+  for (const [act, arg] of [['seg', 'work'], ['room-go', 'todo'], ['room-go', 'office']]) {
+    plain.face.handle('room-go', 'oneclick');
+    await settle();
+    assert.equal(plain.face.handle(act, arg), true, `${act} ${arg}`);
+    await settle();
+    s = plain.view.last();
+    assert.deepEqual([s.room.todo.open, s.room.place, s.room.subnav.here, s.room.prog === 'office'], [true, { place: 'oneclick', room: 'todo' }, '일감 확인', false], `${act} ${arg}는 일감 카드다`);
+  }
   assert.equal(plain.face.handle('room-go', 'bizplan'), true);
   await settle();
   s = plain.view.last();
-  assert.deepEqual([s.room.prog, s.room.seg.on, s.room.officeSubnav.on], ['bizplan', 'office', 'bizplan'], '사업계획서도 사무실의 하위 탭이다');
-  plain.face.handle('seg', 'oneclick');
-  await settle();
-  assert.equal(plain.face.handle('seg', 'office'), true);
-  await settle();
-  assert.equal(plain.view.last().room.prog, 'bizplan', '사무실을 다시 누르면 직전에 보던 하위 탭(사업계획서)으로 간다');
+  assert.deepEqual([s.room.prog, s.room.place, s.room.subnav.here], ['bizplan', { place: 'bizplan', room: null }, '사업계획서'], '사업계획서는 제 자리다');
 
-  // AI 직원 방을 볼 수 있는 계정: 하위 탭 줄에 AI 직원이 더 선다. 기획부 작업 화면은 사무실 안에서 그대로 연다
+  // AI 직원 방을 볼 수 있는 계정: 안쪽 방에 AI 직원이 더 선다. 기획부 작업 화면은 AI 직원 안에서 그대로 연다
   const board = { ...todoBoard([]), departments: [{ id: 'dp1', name: '기획부', folder: 'C:\\qa\\기획' }] };
   const office = officeFake(() => board);
   const h = harness(t, { options: { office: office.api } });
@@ -3149,30 +3152,25 @@ test('첫 화면 (12-02, 2축 12-07 점검실 | 사무실): the 「SOLIO ⌄」 
   h.face.setState(signedIn());
   await settle(20);
   s = h.view.last();
-  assert.deepEqual([s.room.seg.tabs, s.room.seg.on], [['oneclick', 'office', 'design', 'custom'], 'oneclick']);
-  assert.deepEqual(s.room.officeSubnav.items.map(i => i.key), ['office-oneclick', 'todo', 'office', 'bizplan']);
+  assert.deepEqual([s.room.seg, s.room.prog], [null, 'oneclick']);
+  assert.deepEqual(s.room.officeSubnav.items.map(i => i.key), ['office-oneclick', 'todo', 'office', 'bizplan'], '찾기가 쓰는 안쪽 방 판은 그대로 짓는다');
   h.face.handle('open-switch');
   await settle();
-  assert.deepEqual(h.view.last().fan.rooms.map(r => r.key), ['oneclick', 'office', 'design', 'custom'], '펼침도 3축이다(커뮤니티 길이 없는 앱, 구독과 정산은 점검실의 하위 탭이다)');
+  assert.deepEqual(h.view.last().fan.rooms.map(r => r.key), ['oneclick', 'setup', 'bizplan'], '펼침은 다섯 자리 가운데 이 계정에 열린 곳만이다');
   h.face.handle('close-switch');
   await settle();
   assert.equal(h.face.handle('room-go', 'office'), true);
   await settle();
   s = h.view.last();
-  assert.deepEqual([s.room.prog, s.room.todo.open, s.room.seg.on, s.room.officeSubnav.on], ['office', false, 'office', 'office'], 'AI 직원은 지금 사무실 방 그대로다');
-  assert.equal(h.face.handle('room', { room: 'solio-office', key: 'd:dp1', act: 'feature-open', arg: 'bizplan' }), true, '사무실 기획부의 사업계획서 기능은 사무실 안에 그대로 있다');
+  assert.deepEqual([s.room.prog, s.room.todo.open, s.room.place, s.room.subnav.here], ['office', false, { place: 'oneclick', room: 'office' }, 'AI 직원'], 'AI 직원은 오늘의 자세히로 열린다');
+  assert.equal(h.face.handle('room', { room: 'solio-office', key: 'd:dp1', act: 'feature-open', arg: 'bizplan' }), true, '기획부의 사업계획서 기능은 AI 직원 안에 그대로 있다');
   await settle();
   assert.ok(h.view.last().room.office.feature, '기획부의 사업계획서 작업 화면이 열린다');
-  assert.equal(h.face.handle('seg', 'work'), true, '옛 「오늘」(work)은 일감 확인으로 간다');
-  await settle();
-  s = h.view.last();
-  assert.deepEqual([s.room.todo.open, s.room.seg.on, s.room.officeSubnav.on], [true, 'office', 'todo']);
   assert.equal(h.face.handle('room-go', 'bizplan'), true);
   await settle();
   s = h.view.last();
-  assert.deepEqual([s.room.prog, s.room.todo.open, s.room.seg.on, s.focus, s.room.bizplan.open], ['bizplan', false, 'office', 'bizplan', true], '사업계획서는 사무실 하위 탭이다');
+  assert.deepEqual([s.room.prog, s.room.todo.open, s.focus, s.room.bizplan.open], ['bizplan', false, 'bizplan', true]);
 });
-
 /* ── 사업계획서 원클릭 방을 첫 화면에 잇기(12-02, 솔리오_사업계획서_원클릭_20261201 「앱에 옮긴 것」) ──
    판(main의 solioBizplan.snapshot)은 사람이 정할 곳 둘(근거를 볼 문장 하나, 빈약한 평가 항목 하나)을 가진 결과다 */
 const BIZ_READ_AT = TODO_NOW - 40 * 60e3;
@@ -3196,7 +3194,7 @@ function bizFake(answer = bizSnap()) {
   };
 }
 
-test('사업계획서 (12-02): a plain member opens the one-click room from 「SOLIO ⌄」, the fan marks it, and 「‹ 솔리오」 comes back to the card stack', async t => {
+test('사업계획서 (12-02): a plain member opens the one-click room from 「SOLIO ⌄」, the fan marks it, and 「‹ 오늘」 comes back to 오늘', async t => {
   const biz = bizFake(bizSnap({ view: null }));
   const h = harness(t, { options: { solioBizplan: biz.api } });
   await settle();
@@ -3216,22 +3214,22 @@ test('사업계획서 (12-02): a plain member opens the one-click room from 「S
   assert.ok(biz.reads() > reads0, '방을 열 때 판을 다시 읽는다');
   h.face.handle('open-switch');
   await settle();
-  assert.deepEqual(h.view.last().fan.rooms.filter(r => r.current).map(r => r.key), ['office'], '「SOLIO ⌄」에서 사업계획서는 사무실 축이다(2026-12-06 2축)');
+  assert.deepEqual(h.view.last().fan.rooms.filter(r => r.current).map(r => r.key), ['bizplan'], '「SOLIO ⌄」에서 사업계획서는 제 자리다(2026-12-13 메뉴 정리)');
   h.face.handle('close-switch');
   await settle();
   assert.equal(h.view.last().room.bizplan.open, true, '펼침을 닫아도 방은 그대로다');
-  // 「‹ 솔리오」: 첫 화면 카드 더미로 돌아가고 방은 닫힌다. 초점은 카드의 문장이다
+  // 「‹ 오늘」: 펼침에서 연 방이라 오늘로 돌아가고 방은 닫힌다. 초점은 오늘의 문장이다(설계 3-6절)
   assert.equal(h.face.handle('bizplan-back'), true);
   await settle();
   s = h.view.last();
-  assert.deepEqual([s.room.prog, s.room.todo.open, s.room.bizplan.open, s.focus], ['subs', true, false, 'todo-head']);
-  assert.equal(h.face.handle('bizplan-back'), false, '닫힌 방의 「‹ 솔리오」는 아무것도 하지 않는다');
+  assert.deepEqual([s.room.prog, s.room.todo.open, s.room.bizplan.open, s.focus], ['oneclick', false, false, 'oneclick']);
+  assert.equal(h.face.handle('bizplan-back'), false, '닫힌 방의 「‹ 오늘」은 아무것도 하지 않는다');
   // 일감도 방을 닫는다
   h.face.handle('room-go', 'bizplan');
   await settle();
   assert.equal(h.face.handle('room-go', 'todo'), true);
   await settle();
-  assert.deepEqual([h.view.last().room.prog, h.view.last().room.bizplan.open], ['subs', false]);
+  assert.deepEqual([h.view.last().room.prog, h.view.last().room.bizplan.open], ['oneclick', false], '일감 카드 뒤에는 오늘이 있다');
   // 곁방을 열면 가려지고, 닫으면 있던 사업계획서 방으로 돌아온다
   h.face.handle('room-go', 'bizplan');
   await settle();
@@ -3271,7 +3269,7 @@ test('한 번에 처리 (12-02): 사업계획서 lines from the one-click plan j
   await settle();
   h.face.setState(signedIn());
   await settle(20);
-  h.face.handle('subnav', 'todo'); // 2축: 일감 확인은 사무실의 첫 하위 탭이다
+  h.face.handle('subnav', 'todo'); // 일감 확인은 오늘의 자세히다(2026-12-13 메뉴 정리)
   await settle();
   const todo = () => h.view.last().room?.todo;
   assert.equal(todo().count, 3, '맡긴 일 하나에 사업계획서의 사람이 정할 곳 둘이 더해진다');
@@ -3292,7 +3290,7 @@ test('한 번에 처리 (12-02): 사업계획서 lines from the one-click plan j
   await settle();
   s = h.view.last();
   c = todo().card;
-  assert.deepEqual([s.room.prog, s.room.bizplan.open, todo().open, c.key], ['subs', false, true, 'bizplan:r-qa1:n4']);
+  assert.deepEqual([s.room.prog, s.room.bizplan.open, todo().open, c.key], ['oneclick', false, true, 'bizplan:r-qa1:n4']);
   h.face.handle('todo-act', 'open');
   await settle();
   s = h.view.last();
@@ -3306,7 +3304,7 @@ test('한 번에 처리 (12-02): 사업계획서 lines from the one-click plan j
   assert.deepEqual([todo().count, todo().flash], [2, flash0 + 1], '정한 줄은 빠지고 구가 웃는다');
   assert.equal(h.face.handle('bizplan-back'), true);
   await settle();
-  assert.deepEqual([todo().open, todo().card.key, h.view.last().room.prog], [true, 'task:q3:paused', 'subs'], '돌아오면 남은 일부터 다시 선다');
+  assert.deepEqual([todo().open, todo().card.key, h.view.last().room.prog], [true, 'task:q3:paused', 'oneclick'], '카드에서 연 방의 「‹ 오늘」은 카드로 돌아오고, 남은 일부터 다시 선다');
   // 계획서에서 직접 채운 뒤 「채웠어요」를 누르면 그 줄도 빠진다. 원클릭 방에는 문단을 짓는 자리가 없다(검수 F5)
   h.face.handle('todo-skip');
   await settle();
@@ -3322,7 +3320,7 @@ test('한 번에 처리 (12-02): a plan board that cannot be read says so with t
   await settle();
   h.face.setState(signedIn());
   await settle(20);
-  h.face.handle('subnav', 'todo'); // 2축: 일감 확인은 사무실의 첫 하위 탭이다
+  h.face.handle('subnav', 'todo'); // 일감 확인은 오늘의 자세히다(2026-12-13 메뉴 정리)
   await settle();
   const todo = () => h.view.last().room?.todo;
   assert.deepEqual(pickOf(todo().card, ['key', 'say']), { key: 'end:failed', say: '사업계획서 일을 불러오지 못했습니다.' });
@@ -3476,7 +3474,7 @@ test('한 번에 처리: when the office cannot be read for a moment, its items 
   office.emit();
   await settle(20);
   // 못 불러온 방이 있으면 「다 끝냈습니다」라고 하지 않고 다시 불러오게 한다(워크스페이스 13절 같은 말 규칙)
-  assert.deepEqual(pickOf(todo().card, ['key', 'end', 'say', 'then']), { key: 'end:failed', end: true, say: '사무실 일을 불러오지 못했습니다.', then: '다시 불러오면 남은 일을 이어서 봅니다.' });
+  assert.deepEqual(pickOf(todo().card, ['key', 'end', 'say', 'then']), { key: 'end:failed', end: true, say: 'AI 직원 일을 불러오지 못했습니다.', then: '다시 불러오면 남은 일을 이어서 봅니다.' });
   assert.deepEqual(todo().card.acts.map(a => [a.id, a.primary]), [['reload', true]]);
   assert.equal(todo().flash, flash0, '읽지 못해 빠진 일은 끝낸 것이 아니다');
   answer = null;
@@ -3517,7 +3515,7 @@ test('한 번에 처리: a one-click item keeps the backup read going while the 
   await settle();
   h.face.setState(signedIn());
   await settle(20);
-  h.face.handle('subnav', 'todo'); // 2축: 일감 확인은 사무실의 첫 하위 탭이다
+  h.face.handle('subnav', 'todo'); // 일감 확인은 오늘의 자세히다(2026-12-13 메뉴 정리)
   await settle();
   const todo = () => h.view.last().room?.todo;
   assert.equal(todo().count, 1);
@@ -3608,7 +3606,7 @@ test('피드백 · 문의: the row stands in the SOLIO list for a member only, a
   h.face.setState(signedIn()); await settle(20);
   h.face.handle('open-switch'); await settle();
   assert.deepEqual(h.foot(), ['account', 'settings', 'feedback', 'logout']);
-  assert.equal(h.view.last().fan.foot.find(f => f.action === 'feedback').label, '피드백 · 문의');
+  assert.equal(h.view.last().fan.foot.find(f => f.action === 'feedback').label, '피드백과 문의');
   const none = harness(t, { storage: memoryStorage({ [ORB_RETURNING_KEY]: '1' }) });
   await settle();
   none.face.setState(signedIn()); await settle(20);
@@ -3749,7 +3747,7 @@ test('한 몸: 「보호 시작」 on the card follows a room screen that was al
   g.face.handle('todo-act', card().card.acts[0].id);
   await settle(20);
   for (const phase of ['downloading', 'admin', 'installing']) { snap = { ...snap, install: { phase } }; c.changed({ type: 'changed' }); await settle(20); }
-  assert.equal(g.view.last().room.prog, 'subs', 'nothing to follow while installing');
+  assert.equal(g.view.last().room.prog, 'oneclick', 'nothing to follow while installing');
   snap = { ...SAFE, view: 'needs-setup', status: null, room: { open: true, topic: 'start', host: 'ready', code: null, ui: 'ok', ready: true } };
   c.changed({ type: 'changed' });
   await settle(20);
@@ -3995,7 +3993,8 @@ async function ossTodoHarness(t, { board = () => todoBoard([]), snap = () => oss
 
 test('한 번에 처리: 오픈소스 조사관이 고른 것이 카드로 서고, 「오픈소스에서 보기」는 사무실 안의 조사관 화면을 연다(12-03 새 방의 일감 잇기)', async t => {
   const { h, asked, todo } = await ossTodoHarness(t);
-  assert.deepEqual(asked, ['oss/ddev'], '기능 줄이 서는 부서(개발부)의 오픈소스 판만 읽는다');
+  // 오늘이 AI 직원 판을 읽고 카드가 다시 읽는다. 둘 다 기능 줄이 서는 부서(개발부)의 오픈소스 판이다
+  assert.ok(asked.length >= 1 && asked.every(a => a === 'oss/ddev'), '기능 줄이 서는 부서(개발부)의 오픈소스 판만 읽는다: ' + asked.join(', '));
   const c = todo().card;
   assert.deepEqual(pickOf(c, ['key', 'where']), { key: 'oss:ddev:read:r-oss1', where: '오픈소스' });
   assert.match(c.say, /계획 맡기기를 기다립니다/);
@@ -4048,18 +4047,18 @@ test('한 번에 처리: 기능 판을 처음 읽는 동안과 못 읽었을 때
   await settle();
   h.face.setState(signedIn());
   await settle(30);
-  h.face.handle('subnav', 'todo'); // 2축: 일감 확인은 사무실의 첫 하위 탭이다
+  h.face.handle('subnav', 'todo'); // 일감 확인은 오늘의 자세히다(2026-12-13 메뉴 정리)
   await settle();
   const todo = () => h.view.last().room?.todo;
   assert.deepEqual(pickOf(todo().card, ['key', 'say']), { key: 'end:checking', say: '남은 일을 확인하고 있습니다.' }, '기능 판이 오기 전에는 확인 중이다');
   answer = { ok: false, code: 'BUSY' };
   pending.splice(0).forEach(r => r(answer));
   await settle(30);
-  assert.deepEqual(pickOf(todo().card, ['key', 'say']), { key: 'end:failed', say: '사무실 일을 불러오지 못했습니다.' });
+  assert.deepEqual(pickOf(todo().card, ['key', 'say']), { key: 'end:failed', say: 'AI 직원 일을 불러오지 못했습니다.' });
   assert.deepEqual(todo().card.acts.map(a => a.id), ['reload']);
   assert.equal(h.face.handle('inbox', 'toggle'), true); await settle();
   const ib = h.view.last().room.inbox, said = [ib.say, ib.fail?.say].join(' ');
-  assert.match(said, /사무실 소식을 불러오지 못했습니다/, '알림함도 못 읽은 것을 말한다');
+  assert.match(said, /AI 직원 소식을 불러오지 못했습니다/, '알림함도 못 읽은 것을 말한다');
   h.face.handle('inbox', 'toggle'); await settle();
   // 1분마다 도는 주기 읽기 동안은 못 읽음 그대로다. 단추가 떴다 사라지지 않는다(Fable r3 FA1)
   office.emit();
@@ -4099,7 +4098,7 @@ test('한 번에 처리: 사무실 판과 그 기능 판을 함께 못 읽으면
   await settle(30);
   assert.equal(h.face.handle('inbox', 'toggle'), true); await settle();
   const ib = h.view.last().room.inbox, said = [ib.say, ib.fail?.say].join(' ');
-  assert.match(said, /사무실 소식을 불러오지 못했습니다/);
+  assert.match(said, /AI 직원 소식을 불러오지 못했습니다/);
   assert.doesNotMatch(said, /사무실(, |과 )사무실/, '이름이 같은 자료는 한 번만 말한다');
 });
 
@@ -4217,7 +4216,7 @@ test('R2-N2-P1-2: opening export before the member prefs arrive still shows the 
 });
 
 /* GPT 6.2 3차 교차 검수(solio-oneclick-cockpit-20261206-r3) GA2: 이미 열린 일감 확인에서 머리의 「사무실」을 다시 눌러도 지금 일감과 「보냈어요」가 남는다 */
-test('r3 GA2: pressing the head 사무실 tab again on an open 일감 확인 keeps the current card and its 보냈어요 state', async t => {
+test('r3 GA2 (2026-12-13): the old head 사무실 key now folds an open 일감 확인 into 오늘, and opening it again shows the same card with its 보냈어요 state', async t => {
   const tasks = [todoPaused(), todoDraft()];
   const { h, todo } = await todoHarness(t, () => tasks);
   assert.equal(todo().card.key, 'quote:q1');
@@ -4227,18 +4226,21 @@ test('r3 GA2: pressing the head 사무실 tab again on an open 일감 확인 kee
   const note = todo().card.note;
   assert.equal(h.face.handle('seg', 'office'), true);
   await settle();
+  assert.deepEqual([h.view.last().room.prog, todo().open], ['oneclick', false], '옛 「사무실」은 오늘이고, 카드는 접힌다');
+  assert.equal(h.face.handle('room-go', 'todo'), true);
+  await settle();
   assert.equal(todo().card.key, 'quote:q1', '지금 일감이 그대로다');
   assert.deepEqual(todo().card.acts.map(a => [a.id, a.primary])[0], ['sent', true], '「보냈어요」가 사라지지 않는다');
   assert.equal(todo().card.note, note);
-  // 알림함이 위에 떠 있었으면 예전처럼 닫고 일감 확인으로 돌아온다(일감은 그대로)
+  // 알림함이 위에 떠 있었으면 닫고 일감 확인으로 돌아온다(일감은 그대로)
   h.face.handle('inbox', 'toggle');
   await settle();
-  assert.equal(h.face.handle('seg', 'office'), true);
+  assert.equal(h.face.handle('room-go', 'todo'), true);
   await settle();
   assert.notEqual(h.view.last().room.inbox?.open, true, '알림함은 닫힌다');
   assert.equal(todo().open, true);
+  assert.equal(todo().card.key, 'quote:q1');
 });
-
 /* GPT 6.2 4차 교차 검수 GA3: 이미 열린 「일감 확인」 하위 탭(room-go todo)을 다시 눌러도 지금 일감과 「보냈어요」가 남는다 */
 test('r4 GA3: pressing the 일감 확인 sub tab again on an open 일감 확인 keeps the current card and its 보냈어요 state', async t => {
   const tasks = [todoPaused(), todoDraft()];

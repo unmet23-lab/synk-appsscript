@@ -99,11 +99,12 @@ test('Solio cockpit & command palette expose 내 모티프 only when motifable=t
   const withMotif = buildOneclickCockpit({ exportable: true, motifable: true });
   assert.ok(withMotif.links.some(l => l.key === 'motif' && l.label === '내 모티프' && l.run.key === 'motif'));
 
+  // 12-13 메뉴 정리 1단계부터 내 모티프는 찾기에서 「내 AI 세팅」의 작은 탭(sub:motif)으로 선다(솔리오_메뉴정리_구현설계_20261213.md 3-5절 · 3-7절)
   const palOff = buildCommandPalette({ query: '모티프', motifable: false });
-  assert.ok(!palOff.items.some(i => i.id === 'tool:motif'));
+  assert.ok(!palOff.items.some(i => i.id === 'sub:motif'));
 
   const palOn = buildCommandPalette({ query: '모티프', motifable: true });
-  assert.ok(palOn.items.some(i => i.id === 'tool:motif' && i.label === '내 모티프'));
+  assert.ok(palOn.items.some(i => i.id === 'sub:motif' && i.label === '내 모티프'));
 });
 
 test('CSS follows pure obsidian hairline design without glow or white floating box, and renderer wiring is present', () => {

@@ -234,7 +234,7 @@ test('model: brand kit options with WCAG grades, live edits, confirm request; re
   assert.deepEqual(sc.options.map(o => [o.letter, o.label, o.on, o.palette.length]), [['A', '시안 A', false, 3], ['B', '시안 B', true, 2], ['C', '시안 C', false, 2]]);
   assert.equal(sc.options[0].grade.key, 'AAA', '먹색 글자와 밝은 바탕');
   assert.equal(sc.options[1].grade.key, 'fail', '회색 두 가지는 대비 부족');
-  assert.deepEqual([sc.generate.main, sc.confirm.main, sc.confirm.disabled, sc.importOffice.label], [false, true, false, '사무실 브랜드 가져오기'], '시안이 있으면 확정이 주 단추다');
+  assert.deepEqual([sc.generate.main, sc.confirm.main, sc.confirm.disabled, sc.importOffice.label], [false, true, false, 'AI 직원의 브랜드 가져오기'], '시안이 있으면 확정이 주 단추다');
   const edited = brandScene(designSnap(), { option: 'B', edits: { colors: { 0: '#000000', 1: '#ffffff' }, slogan: '새 슬로건' } });
   assert.deepEqual([edited.options[1].grade.key, edited.options[1].slogan], ['AAA', '새 슬로건'], '색을 고치면 대비를 다시 잰다');
   assert.deepEqual(brandConfirmRequest(edited, { option: 'B', edits: { slogan: '새 슬로건', colors: { 0: '#000000', 1: '#ffffff' } } }),
@@ -245,7 +245,7 @@ test('model: brand kit options with WCAG grades, live edits, confirm request; re
   const empty = brandScene(designSnap({ brand: { kit: null, latestRun: null, hasOfficeBrand: false } }));
   assert.deepEqual([empty.options.length, empty.generate.main, empty.confirm, empty.importOffice], [0, true, null, null]);
   const kit = brandScene(designSnap({ brand: { kit: { name: '흙빛', palette: [{ role: 'ink', hex: '#111111' }, { role: 'bg', hex: '#fafafa' }] } } }));
-  assert.equal(kit.kit.note, '확정한 브랜드 키트가 디자인 스튜디오와 외부 도구 연결에 자동으로 반영됩니다.');
+  assert.equal(kit.kit.note, '확정한 브랜드 키트가 외부 도구 연결에 자동으로 반영됩니다.');
 
   const refs = refsScene(designSnap());
   assert.deepEqual([refs.title, refs.count.text, refs.autoPick.label, refs.autoPick.main], [REFS_TEXT.title, '1 / 4', '정본 맞춤 참고 자동 고르기', true]);
@@ -299,70 +299,68 @@ async function enter(t, options = {}) {
 }
 const subKeys = r => r.subnav?.items.map(i => i.key) || [];
 
-test('4축: every member gets 점검실 | 사무실 | 디자인실 | 커스텀, and 디자인실 opens 디자인 스튜디오 with its six sub tabs', async t => {
+test('내 AI 세팅 (2026-12-13 메뉴 정리 3-5절): no head tabs; the fan and the old 디자인실 tab open 사업계획서 정본 first, under 「‹ 오늘」 with four room tabs', async t => {
   const h = await enter(t);
   let r = h.room();
-  assert.deepEqual([r.seg.tabs, r.seg.on, r.prog], [['oneclick', 'office', 'design', 'custom'], 'oneclick', 'oneclick']);
-  assert.deepEqual(AXIS_TABS, ['oneclick', 'office', 'design', 'custom']);
-  assert.deepEqual(r.design, { open: false, room: 'design-studio', account: ACCOUNT }, '디자인실 장면은 늘 있고 닫혀 있다');
+  assert.deepEqual([r.seg, r.prog, r.place, r.subnav], [null, 'oneclick', { place: 'oneclick', room: null }, null], '오늘에는 머리 탭도 그 아래 줄도 없다');
+  assert.deepEqual(r.design, { open: false, room: 'design-canon', account: ACCOUNT }, '내 AI 세팅 장면은 늘 있고 닫혀 있다');
+  // 옛 머리 탭(seg design)으로 와도 내 AI 세팅이다
   assert.equal(h.face.handle('seg', 'design'), true);
   await settle();
   r = h.room();
-  assert.deepEqual([r.prog, r.seg.on, r.subnav.axis, r.subnav.on, subKeys(r)], ['design-studio', 'design', 'design', 'design-studio', DESIGN_AXIS_PROGS]);
-  assert.deepEqual(r.subnav.items.map(i => i.label), ['디자인 스튜디오', '사업계획서 정본', '브랜드 키트', '참고 디자인', '브랜드 팩', '외부 도구 연결']);
-  assert.deepEqual(r.design, { open: true, room: 'design-studio', account: ACCOUNT });
-  assert.deepEqual(r.designSubnav, r.subnav);
-  // 다른 축의 하위 탭 줄은 이 축에서 서지 않는다
-  assert.equal(r.officeSubnav.on, null);
-  assert.equal(r.checkupSubnav.on, null);
-  // 펼침에 디자인실이 서고 지금 자리를 표시한다
+  assert.deepEqual([r.prog, r.place, r.subnav.axis, r.subnav.on, r.subnav.back, r.subnav.here], ['design-canon', { place: 'setup', room: 'design-canon' }, 'setup', 'design-canon', { label: '오늘' }, '내 AI 세팅']);
+  assert.deepEqual(r.subnav.items.filter(i => i.kind === 'room').map(i => [i.key, i.label]), [['design-canon', '사업계획서 정본'], ['design-brand', '브랜드 키트'], ['design-refs', '참고 디자인'], ['design-mcp', '외부 도구 연결']]);
+  assert.deepEqual(r.subnav.items.filter(i => i.kind === 'window'), [], '모티프와 내보내기 다리가 없는 PC에는 창 탭이 없다');
+  assert.deepEqual(r.design, { open: true, room: 'design-canon', account: ACCOUNT });
+  // 펼침에 내 AI 세팅이 서고 지금 자리를 표시한다
   h.face.handle('open-switch');
   await settle();
-  const fan = h.view.last().fan.rooms;
-  assert.deepEqual(fan.map(x => [x.key, x.label, x.desc, x.current]), [['oneclick', '점검실', '', false], ['office', '사무실', '', false], ['design', '디자인실', '사업계획서 정본과 화면 시안', true], ['custom', '커스텀', '', false]]);
+  assert.deepEqual(h.view.last().fan.rooms.map(x => [x.key, x.go, x.label, x.current]), [['oneclick', 'oneclick', '오늘', false], ['setup', 'design', '내 AI 세팅', true], ['bizplan', 'bizplan', '사업계획서', false]]);
   h.face.handle('close-switch');
+  await settle();
+  // 「‹ 오늘」은 오늘로 돌아간다
+  assert.equal(h.face.handle('subnav', 'oneclick'), true);
+  await settle();
+  r = h.room();
+  assert.deepEqual([r.prog, r.design.open, r.subnav, r.place.place], ['oneclick', false, null, 'oneclick']);
 });
 
-test('4축: 디자인실 remembers the last room (designLast) across other axes, the fan and the palette, and every way in opens the right room', async t => {
+test('내 AI 세팅 remembers the last room (designLast) across 오늘, the fan and Ctrl K, and the rooms dropped from the menu land on 사업계획서 정본', async t => {
   const h = await enter(t);
-  assert.equal(h.face.handle('subnav', 'design-brand'), true, '하위 탭 줄은 디자인실 방도 연다');
+  assert.equal(h.face.handle('subnav', 'design-brand'), true, '하위 탭 줄은 내 AI 세팅 방도 연다');
   await settle();
-  assert.deepEqual([h.room().prog, h.room().seg.on, h.room().subnav.on], ['design-brand', 'design', 'design-brand']);
-  assert.equal(h.face.handle('seg', 'office'), true);
+  assert.deepEqual([h.room().prog, h.room().subnav.on], ['design-brand', 'design-brand']);
+  assert.equal(h.face.handle('subnav', 'oneclick'), true);
   await settle();
-  assert.equal(h.room().seg.on, 'office');
-  assert.equal(h.room().design.open, false);
-  assert.equal(h.room().design.room, 'design-brand', '닫혀도 마지막 방을 기억한다');
-  assert.equal(h.face.handle('seg', 'design'), true);
-  await settle();
-  assert.equal(h.room().prog, 'design-brand', '머리 탭은 마지막 방으로 돌아온다');
-  // 펼침의 디자인실(room-go design)도 마지막 방으로 간다
-  h.face.handle('seg', 'oneclick'); await settle();
+  assert.deepEqual([h.room().prog, h.room().design.open, h.room().design.room], ['oneclick', false, 'design-brand'], '닫혀도 마지막 방을 기억한다');
+  // 펼침의 내 AI 세팅(room-go design)도 마지막 방으로 간다
   assert.equal(h.face.handle('room-go', 'design'), true);
   await settle();
   assert.equal(h.room().prog, 'design-brand');
-  // 팔레트와 원클릭 허브의 실행: 축 이동, 방 바로 열기
-  h.face.handle('seg', 'oneclick'); await settle();
+  // 찾기의 실행: 자리 이동, 방 바로 열기
+  h.face.handle('room-go', 'oneclick'); await settle();
   assert.equal(h.face.handle('oneclick-run', { kind: 'nav', target: 'design' }), true);
   await settle();
   assert.equal(h.room().prog, 'design-brand');
   assert.equal(h.face.handle('oneclick-run', { kind: 'room', key: 'design-canon' }), true);
   await settle();
   assert.deepEqual([h.room().prog, h.room().subnav.on], ['design-canon', 'design-canon']);
-  for (const key of DESIGN_AXIS_PROGS) { assert.equal(h.face.handle('room-go', key), true, key); await settle(); assert.equal(h.room().prog, key); }
-  // 원클릭 허브에 디자인실 둘이 선다(모든 회원)
-  const tools = h.room().oneclick.groups.flatMap(g => g.items.map(i => i.key));
-  assert.ok(tools.includes('design-studio') && tools.includes('design-canon'));
+  for (const key of ['design-canon', 'design-brand', 'design-refs', 'design-mcp']) { assert.equal(h.face.handle('room-go', key), true, key); await settle(); assert.equal(h.room().prog, key); }
+  // 메뉴에서 뺀 디자인 스튜디오와 브랜드 팩의 열쇠로 오면 사업계획서 정본이다(설계 4-2절)
+  for (const key of ['design-studio', 'design-pack']) {
+    assert.equal(h.face.handle('room-go', key), true, key); await settle();
+    assert.deepEqual([h.room().prog, h.room().subnav.on, h.room().design.room], ['design-canon', 'design-canon', 'design-canon'], key);
+  }
   // 사업계획서 방의 「사업계획서 정본 편집」은 room-go design-canon으로 온다
   assert.equal(h.face.handle('room-go', 'bizplan'), true); await settle();
-  assert.equal(h.room().prog, 'bizplan');
+  assert.deepEqual([h.room().prog, h.room().place.place], ['bizplan', 'bizplan']);
   assert.equal(h.face.handle('room-go', 'design-canon'), true); await settle();
-  assert.deepEqual([h.room().prog, h.room().seg.on], ['design-canon', 'design']);
+  assert.deepEqual([h.room().prog, h.room().place.place], ['design-canon', 'setup']);
   // 알 수 없는 방 이름은 열지 않는다
   assert.equal(h.face.handle('subnav', 'design-nope'), false);
 });
 
-test('4축: switching accounts or signing out resets designLast to 디자인 스튜디오, and the old account’s room never carries over', async t => {
+test('내 AI 세팅: switching accounts or signing out resets designLast to 사업계획서 정본, and the old account’s room never carries over', async t => {
   const h = await enter(t);
   h.face.handle('room-go', 'design-mcp'); await settle();
   assert.deepEqual([h.room().prog, h.room().design.account], ['design-mcp', ACCOUNT]);
@@ -370,48 +368,40 @@ test('4축: switching accounts or signing out resets designLast to 디자인 스
   h.face.setState({ status: 'signed-in', accountKey: OTHER, generation: 2 });
   await settle(24);
   let r = h.room();
-  assert.equal(r.design.account, OTHER, '새 계정의 디자인실 장면이다');
-  assert.equal(r.design.room, 'design-studio', '디자인실 안에서 계정이 바뀌면 디자인 스튜디오에서 시작한다');
-  h.face.handle('seg', 'oneclick'); await settle();
-  h.face.handle('seg', 'design'); await settle();
-  assert.equal(h.room().prog, 'design-studio');
+  assert.equal(r.design.account, OTHER, '새 계정의 내 AI 세팅 장면이다');
+  assert.equal(r.design.room, 'design-canon', '계정이 바뀌면 사업계획서 정본에서 시작한다');
+  h.face.handle('room-go', 'oneclick'); await settle();
+  h.face.handle('room-go', 'design'); await settle();
+  assert.equal(h.room().prog, 'design-canon');
   // 다른 방을 보다가 로그아웃하고 다시 들어온다
   h.face.handle('subnav', 'design-refs'); await settle();
-  h.face.handle('seg', 'office'); await settle();
+  h.face.handle('subnav', 'oneclick'); await settle();
   assert.equal(h.room().design.room, 'design-refs');
   h.face.setState({ status: 'signed-out' });
   await settle(24);
   h.face.setState({ status: 'signed-in', accountKey: ACCOUNT, generation: 3 });
   await settle(24);
   r = h.room();
-  assert.notEqual(r.seg.on, 'design');
-  assert.equal(r.design.room, 'design-studio', '로그아웃하면 마지막 방을 잊는다');
-  h.face.handle('seg', 'design'); await settle();
-  assert.equal(h.room().prog, 'design-studio');
+  assert.notEqual(r.place.place, 'setup');
+  assert.equal(r.design.room, 'design-canon', '로그아웃하면 마지막 방을 잊는다');
+  h.face.handle('room-go', 'design'); await settle();
+  assert.equal(h.room().prog, 'design-canon');
 });
 
-test('4축: the 일감 확인 card covers the design room, and a design room picked in 커스텀 keeps the 커스텀 tab', async t => {
-  const store = new Map();
-  const prefs = { snapshot: async () => ({ ok: true, preferences: { customMenu: [...(store.get('m') || [])], updatedAt: 1 } }), update: async p => { store.set('m', p.customMenu); return { ok: true, preferences: { customMenu: p.customMenu, updatedAt: Date.now() } }; } };
-  const h = await enter(t, { solioPrefs: prefs });
-  h.face.handle('room-go', 'design-canon'); await settle();
+test('내 AI 세팅: the 일감 확인 card opens over 오늘, not over the setup room, and 「‹ 오늘」 folds the card while the last setup room is kept', async t => {
+  const h = await enter(t);
+  h.face.handle('room-go', 'design-brand'); await settle();
   h.face.handle('todo-start'); await settle();
   let r = h.room();
-  assert.equal(r.design.open, false, '카드가 서면 디자인실 방은 가려진다');
-  assert.equal(r.seg.on, 'office');
-  // 커스텀 목록에서 디자인실 방을 담아 연다
-  h.face.handle('seg', 'custom'); await settle();
-  assert.equal(h.face.handle('custom-menu', { act: 'toggle', key: 'design-mcp' }), true);
-  await settle();
-  assert.ok(h.room().custom.items.some(i => i.key === 'design-mcp' && i.label === '외부 도구 연결' && i.groupLabel === '디자인실'));
-  h.face.handle('custom-menu', { act: 'done' }); await settle();
-  assert.equal(h.face.handle('custom-menu', { act: 'open', key: 'design-mcp' }), true);
+  assert.equal(r.design.open, false, '카드가 서면 내 AI 세팅 방은 닫힌다');
+  assert.deepEqual([r.prog, r.place], ['oneclick', { place: 'oneclick', room: 'todo' }], '카드 뒤에는 오늘이 있다');
+  assert.deepEqual([r.subnav.axis, r.subnav.back, r.subnav.here], ['detail', { label: '오늘' }, '일감 확인']);
+  assert.equal(h.face.handle('subnav', 'oneclick'), true);
   await settle();
   r = h.room();
-  assert.deepEqual([r.prog, r.seg.on, r.design.open, r.design.room, r.subnav.axis, r.subnav.on], ['design-mcp', 'custom', true, 'design-mcp', 'custom', 'design-mcp']);
-  // 커스텀에서 본 방은 디자인실 탭의 마지막 방을 바꾸지 않는다
-  h.face.handle('seg', 'design'); await settle();
-  assert.equal(h.room().prog, 'design-canon', '디자인실 탭은 디자인실에서 마지막으로 연 정본 방으로 돌아간다');
+  assert.deepEqual([r.prog, r.place, r.subnav], ['oneclick', { place: 'oneclick', room: null }, null], '「‹ 오늘」이 카드를 접는다');
+  h.face.handle('room-go', 'design'); await settle();
+  assert.equal(h.room().prog, 'design-brand', '카드에 다녀와도 마지막 방을 기억한다');
 });
 
 /* ── 4. 다섯 방 화면(시험용 작은 DOM) ── */
@@ -761,15 +751,18 @@ test('the 사업계획서 room shows 파일 심사 and 사업계획서 정본 �
   biz.dispose();
 });
 
-test('wiring: the head groove has 디자인실 third, the room mounts the design view, the sheet is linked, and the lobby covers the design rooms in light only', () => {
+test('wiring: the head shows 「더 보기」 alone, the room mounts the design view as 내 AI 세팅, the sheet is linked, and the lobby covers the setup rooms in light only', () => {
   const view = read('../renderer/orb-face-view.mjs');
-  assert.match(view, /data-orb-arg="office">사무실<i class="seg-dot"[^]*?<\/button><button type="button" role="tab" aria-selected="false" tabindex="-1" data-orb-act="seg" data-orb-arg="design">디자인실<\/button><button[^>]*data-orb-arg="custom">커스텀<\/button>/);
-  assert.match(view, /<section class="room room-design" data-room="solio-design" aria-label="디자인실" hidden><\/section>/);
+  assert.match(view, /<button class="more-btn" type="button" data-orb-act="more" data-orb-arg="toggle" data-more-btn aria-expanded="false" aria-controls="orb-more"/);
+  assert.match(view, /<section class="room room-design" data-room="solio-design" aria-label="내 AI 세팅" hidden><\/section>/);
   assert.match(view, /mountSolioDesign\(dsEl, \{ doc, canonApi: desktopBridge\('solioCanon'\), designApi: desktopBridge\('solioDesign'\)/);
   assert.match(view, /onOpenCanon: \(\) => onAction\('room-go', 'design-canon'\)/);
-  assert.ok(view.includes("nav.axis === 'design' ? '디자인실의 방'"));
+  assert.ok(view.includes("button('subnav-back', '', { 'data-orb-act': 'subnav', 'data-orb-arg': 'oneclick' })"), '오늘이 아닌 곳의 줄은 「‹ 오늘」부터 선다');
+  const today = read('../renderer/solio-today-oneclick.css');
+  assert.match(today, /\.orb-stage\[data-places\] \.palette-btn,[^{]*\.orb-stage\[data-places\] \.here \.seg,[^{]*\.todo-bar\{display:none!important\}/, '옛 찾기, 축 넷, 다음 일 줄은 다섯 자리에서 서지 않는다');
   const html = read('../renderer/index.html');
-  assert.ok(html.indexOf('./solio-design.css') > html.indexOf('./solio-custom-menu.css'), '디자인실 시트는 커스텀 시트 뒤에 싣는다');
+  assert.ok(html.indexOf('./solio-design.css') > html.indexOf('./solio-custom-menu.css'), '디자인 시트는 커스텀 시트 뒤에 싣는다');
+  assert.ok(html.indexOf('./solio-today-oneclick.css') > html.indexOf('./solio-oneclick-hub.css'), '오늘 시트는 원클릭 시트 뒤에 싣는다');
   const css = read('../renderer/solio-design.css');
   for (const rule of css.split('}').map(r => r.trim()).filter(r => r && !r.startsWith('@') && !r.startsWith('/*') && r.includes('{'))) {
     const sel = rule.slice(0, rule.indexOf('{')).replace(/\/\*[^]*?\*\//g, '').trim();

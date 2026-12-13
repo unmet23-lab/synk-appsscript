@@ -27,7 +27,12 @@ const listeners=new Set(),subsListeners=new Set(),calls=[];
 // 실제 CLI · Git · 네트워크는 없다. 판의 꼴만 본체와 같다(아래 값은 꾸민 것)
 const inspectListeners=new Set(),siteListeners=new Set();
 let inspectChecked=null;
-const inspectFull=()=>({
+// configure({inspect:'clean'})이면 AI 도구 연결과 PC 보안 점검이 모두 양호인 판이다(오늘 흐름의 챙길 것 하나 · 없음 계정)
+let inspectClean=false;
+const inspectFull=()=>inspectClean?({
+  aiRuntime:{status:'ok',tools:[{id:'claude',label:'Claude',authState:'ok',status:'ok',version:'2.1.3'},{id:'codex',label:'Codex',authState:'ok',status:'ok',version:'0.48.0'},{id:'node',label:'Node.js',status:'ok',version:'22.11.0'},{id:'git',label:'Git',status:'ok',version:'2.47.1'}]},
+  pcHygiene:{secrets:{status:'ok',reposChecked:2,failedRepos:0,riskCount:0,items:[]},aiCaches:{totalBytes:Math.round(0.2*1024**3),capped:false,items:[{id:'npm',label:'npm 캐시',bytes:Math.round(0.2*1024**3),capped:false}]}},
+}):({
   aiRuntime:{status:'warn',tools:[{id:'claude',label:'Claude',authState:'ok',status:'ok',version:'2.1.3'},{id:'codex',label:'Codex',authState:'needs-login',status:'warn',version:'0.48.0'},
     {id:'gemini',label:'Gemini',authState:'ok',status:'ok',version:'0.9.1'},{id:'node',label:'Node.js',status:'ok',version:'22.11.0'},{id:'git',label:'Git',status:'ok',version:'2.47.1'}]},
   pcHygiene:{secrets:{status:'warn',reposChecked:2,failedRepos:0,riskCount:1,items:[{repoName:'shop-site',file:'.env',kind:'tracked',type:'env'}]},
@@ -176,6 +181,14 @@ contextBridge.exposeInMainWorld('synkDesktop',Object.freeze({
   openEstimate:async()=>{calls.push('openEstimate');return {ok:true};},
   // SYNK Calm 창 다리(main.cjs openCalm)는 --orb-qa-calm으로 연 창에만 둔다. 커스텀 목록 「휴식」과 Ctrl+K가 이 다리를 부르는지 본다
   ...(process.argv.includes('--orb-qa-calm') ? {openCalm:async()=>{calls.push('openCalm');return {ok:true};}} : {}),
+  // 가게 숏폼 다리(main.cjs solioShortform)는 --orb-qa-shortform으로 연 창에만 둔다. 오늘 아래의 「가게 숏폼」 자리가 서고 그 창을 다녀오는지만 본다(메뉴 정리 1단계).
+  // 자료가 없는 첫 등록 판이고, 만들기와 저장은 부르면 적고 거절한다. 실제 방의 흐름은 solio-shortform-browser-qa.cjs가 본다
+  ...(process.argv.includes('--orb-qa-shortform') ? {solioShortform:Object.freeze({
+    snapshot:async()=>{calls.push('shortform-snapshot');return auth.signedIn===true?{ok:true,stores:[{storeId:'a1b2c3d4e5f60718',name:'합성 가게'}],storeId:'a1b2c3d4e5f60718',canExport:true,rev:1,assets:[],runs:[],aggregates:{visits14:0,exported14:0},notices:[],wipeTokens:{store:'w1',member:'w2'},brand:null}:{ok:false,code:'SIGN_IN_REQUIRED'};},
+    media:async()=>({ok:false,code:'NOT_FOUND'}),
+    onProgress:()=>()=>{},
+    ...Object.fromEntries(['saveAsset','deleteAsset','plan','render','reviseText','confirmPlatformAiDisclosure','exportVideo','exportBenchmarkDraft','cancel','wipe','dismissNotice'].map(k=>[k,async()=>{calls.push('shortform-'+k);return {ok:false,code:'VALUE'};}])),
+  })} : {}),
   openPublicApp:async id=>{calls.push('openPublicApp:'+id);return {ok:true,id,externalBrowser:true};},
   pulseView:Object.freeze({
     place:async value=>{pulsePlaced.push({visible:value?.visible===true,top:value?.top});pulseCover(value);return {ok:true,open:pulseOpen};},
@@ -521,7 +534,7 @@ contextBridge.exposeInMainWorld('__orbFixture',Object.freeze({
   wipes:()=>JSON.parse(JSON.stringify(wipes)),
   configure:value=>{
     if(value?.holdSubscriptionRead) heldSubscriptionRead=new Promise(resolve=>{releaseSubscriptionRead=resolve;});
-    if(value?.env)env={...env,...value.env};if(value?.assignment)assignment=value.assignment;if(value?.invite)inviteMode=value.invite;if(value?.subs!==undefined)subs=value.subs;if(value?.subsFail)subsFail=value.subsFail;if(value?.visits!==undefined)visits=value.visits;if(value?.backup!==undefined)backup=value.backup;if(value?.health!==undefined)health=value.health;if(value?.rsi!==undefined)rsi=value.rsi;if(value?.office!==undefined)office=value.office;if(value?.bizplan!==undefined)bizplan=value.bizplan;if(value?.tokens)tokens=value.tokens;configured();},
+    if(value?.env)env={...env,...value.env};if(value?.assignment)assignment=value.assignment;if(value?.invite)inviteMode=value.invite;if(value?.subs!==undefined)subs=value.subs;if(value?.subsFail)subsFail=value.subsFail;if(value?.visits!==undefined)visits=value.visits;if(value?.backup!==undefined)backup=value.backup;if(value?.health!==undefined)health=value.health;if(value?.rsi!==undefined)rsi=value.rsi;if(value?.office!==undefined)office=value.office;if(value?.bizplan!==undefined)bizplan=value.bizplan;if(value?.tokens)tokens=value.tokens;if(value?.inspect==='clean')inspectClean=true;if(value?.site==='ok')siteItems=siteSeed().filter(i=>i.ok.status==='ok');configured();},
   // 피드백 · 문의의 다음 답들과 붙잡기. sends()는 보낸 값이다
   setFeedback:value=>{feedbackAnswers=Array.isArray(value?.answers)?value.answers:[];if(value?.hold){let release;const gate=new Promise(r=>{release=r;});feedbackHold={gate,release};}else{feedbackHold?.release();feedbackHold=null;}},
   feedbackSends:()=>JSON.parse(JSON.stringify(feedbackSends)),

@@ -221,7 +221,7 @@ test('팀장 출력은 마크업으로 해석되지 않으며 방을 떠나면 �
   assert.equal(s.callbacks.size,0);
 });
 
-test('솔리오의 사무실 탭을 통해 실제 연결된 아이디어 패널이 열린다',async t=>{
+test('솔리오의 AI 직원 방(Ctrl K 「안쪽 방」)을 통해 실제 연결된 아이디어 패널이 열린다',async t=>{
   const {window,document}=createMiniWindow();
   const office={
     snapshot:async()=>({ok:true,available:true,settings:{},departments:[],assignments:{},roots:{},
@@ -244,12 +244,14 @@ test('솔리오의 사무실 탭을 통해 실제 연결된 아이디어 패널�
   }
   await settle();
   face.setState({status:'signed-in',accountKey:'20000000-0000-4000-8000-000000000002',generation:1});
-  const tab=root.querySelector('[data-orb-act="seg"][data-orb-arg="office"]');
-  await until(()=>face.clientMode()==='app' && !tab.closest('[hidden]') && !tab.closest('[inert]'));
-  tab.click();
-  // 2026-12-06 2축: 머리의 「사무실」은 일감 확인을 먼저 연다. 아이디어 패널은 하위 탭 「AI 직원」(사무실 방)에 있다
-  await until(()=>{const b=root.querySelector('[data-office-subnav] [data-orb-arg="office"]');return !!b && !b.closest('[hidden]');});
-  root.querySelector('[data-office-subnav] [data-orb-arg="office"]').click();
+  // 2026-12-13 메뉴 정리 1단계부터 머리에 「사무실」 탭이 없다. 아이디어 패널이 있는 AI 직원 방은 찾기(Ctrl K)의 「안쪽 방」에서 연다
+  // (docs/SHIFT/솔리오_메뉴정리_구현설계_20261213.md 3-6절). 사람처럼 머리의 찾기 단추를 누르고 목록의 「AI 직원」을 누른다
+  const pk=root.querySelector('[data-palette-btn]');
+  await until(()=>face.clientMode()==='app' && !pk.closest('[hidden]') && !pk.closest('[inert]'));
+  const staff=()=>[...root.querySelectorAll('[data-command-palette] [role=option]')].find(o=>o.querySelector('.cmdk-l')?.textContent==='AI 직원');
+  pk.click();
+  await until(()=>!!staff());
+  staff().click();
   await until(()=>root.querySelector('[data-idea-role="first-choice"]')?.textContent.includes('점심 독서반'));
   assert.equal(root.querySelector('.idea-panel').closest('[hidden]'),null);
   assert.deepEqual(window.__errors,[]);
