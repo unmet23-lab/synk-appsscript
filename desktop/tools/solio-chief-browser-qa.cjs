@@ -3,6 +3,7 @@
 // 숨은 Electron 창에서 실제 solio-chief-view.mjs + solio-chief.css를 앱과 같은 대화 창(dialog) 방식으로 마운트하고
 // ① 핵심 4상태(계획 · 긴 대상 확인 카드 · 결과 미확정 복구 · 최종 브리프)마다 가로 넘침 0 · 글자 잘림 0 · 금지어 0을 재고
 // ② 키보드(기본 초점 「이번엔 건너뛰기」 · Tab · Escape)와 닫은 뒤 초점 복귀를 보고
+// ④ 빠른 시작에서 맡을 부서가 여럿일 때 서는 고르는 줄(1440 · 390)을 같은 잣대로 재고, 초점 · Escape · 고른 부서로 계획을 본다(7회차 A4 · GA9)
 // ③ 실제 데스크톱 호스트(createSolioChiefHost, 임시 userData)를 앱과 같은 solio-chief:* 9채널 + solio-chief:progress IPC와
 //    실제 preload.cjs의 solioChief 다리(원문을 그대로 떼어 쓴다)로 이어 방 진입 → 계획 → 승인 → 완료 브리프 → 닫기를 한 번 왕복한다.
 // 하위 부서 기능은 네트워크 없는 가짜 snapshot · act만 쓴다. 콘솔 오류 0건 · 막힌 외부 요청 0건도 함께 본다.
@@ -96,11 +97,18 @@ if (!process.versions.electron || process.env.ELECTRON_RUN_AS_NODE) {
   };
   const SNAP = active => ({ ok: true, compartment: 'company', busy: false, active, recent: active ? [active] : [], aggregates: { visits14: 4, completed14: 2, from: '2026-11-25', to: '2026-12-08' },
     wipe: { compartmentToken: 'ct', memberToken: 'mt', pending: false }, templates: [] });
-  let scene = null;
-  const fakeCalls = [];
+  // 맡을 부서가 여럿인 빠른 시작(긴 부서 이름은 좁은 화면에서 줄을 바꾸는지 본다)
+  const CHOICE = { ok: false, code: 'CHIEF_DEPARTMENT_CHOICE', choices: [
+    { capability: 'branding', name: '브랜딩 시안', departments: [{ id: 'dmkt01', name: '마케팅부' }, { id: 'dplan01', name: '기획부' }, { id: 'ddes01', name: '브랜드 경험 디자인 스튜디오 본부' }] },
+    { capability: 'homepage', name: '홈페이지 제작', departments: [{ id: 'dplan01', name: '기획부' }, { id: 'ddev01', name: '개발부' }] },
+  ] };
+  let scene = null, choicePlanned = false;
+  const fakeCalls = [], fakePlans = [];
   ipcMain.handle('qa:chief-fake', async (_e, name, input) => {
     fakeCalls.push(name);
+    if (name === 'snapshot' && scene === 'choice') return SNAP(choicePlanned ? SCENES.plan : null);
     if (name === 'snapshot') return SNAP(SCENES[scene] || null);
+    if (name === 'plan' && scene === 'choice') { fakePlans.push(input); if (!input?.departmentPick) return CHOICE; choicePlanned = true; return { ok: true, run: SCENES.plan }; }
     if (name === 'decideGate') return { ok: true, run: SCENES.approval };
     // 본체처럼 「수정 후 사용」은 채택(adopted)으로 돌려주지 않는다
     if (name === 'recordReviewMetrics') return { ok: true, counted: false, run: SCENES.brief };
@@ -340,6 +348,61 @@ if (!process.versions.electron || process.env.ELECTRON_RUN_AS_NODE) {
       win.destroy();
     }
 
+    /* ④ 맡을 부서 고르기: 빠른 시작 아래 고르는 줄 · 넘침 · 초점 · Escape는 그 줄만 접기 · 줄마다 고르면 고른 부서로 계획 */
+    async function choice(name, width, height) {
+      const win = newWindow(width, height);
+      scene = 'choice'; choicePlanned = false;
+      await openFresh(win, 'fake');
+      const opened = await until(win, `document.querySelector('dialog.sc')?.innerText.includes('브랜딩과 홈페이지 초안') === true`);
+      const asked = opened && (await clickText(win, '브랜딩과 홈페이지 초안')) && await until(win, `!!document.querySelector('dialog.sc [data-sc-choice]')`);
+      const look = await js(win, `(() => {
+        const box = document.querySelector('dialog.sc [data-sc-choice]'), first = box?.querySelector('[data-fx-act="choice-pick"]');
+        if (box) box.scrollIntoView({ block: 'center' });
+        return { alert: !!document.querySelector('dialog.sc .sc-alert'), focus: !!first && document.activeElement === first, rows: box ? box.querySelectorAll('.sc-choice-row').length : 0 };
+      })()`);
+      const m = await readMetrics(win);
+      await shot(win, `chief-${name}-choice.png`);
+      await key(win, 'Escape');
+      const esc = await js(win, `({ open: document.querySelector('dialog.sc')?.open === true, choice: !!document.querySelector('dialog.sc [data-sc-choice]') })`);
+      const again = (await clickText(win, '브랜딩과 홈페이지 초안')) && await until(win, `!!document.querySelector('dialog.sc [data-sc-choice]')`);
+      await js(win, `(() => { for (const arg of ['branding|ddes01', 'homepage|ddev01']) document.querySelector('dialog.sc [data-fx-arg="' + arg + '"]')?.click(); return true; })()`);
+      const planned = await until(win, `document.querySelector('dialog.sc')?.innerText.includes('이대로 실행') === true && !document.querySelector('dialog.sc [data-sc-choice]')`);
+      const sent = fakePlans.at(-1)?.departmentPick || null;
+      checks.push({ name: `${name}:choice`,
+        ok: asked && layoutOk(m) && look.rows === 2 && look.focus && !look.alert && esc.open && !esc.choice && again && planned && JSON.stringify(sent) === JSON.stringify({ branding: 'ddes01', homepage: 'ddev01' }),
+        detail: { ...m, text: undefined, look, esc, again, planned, sent } });
+      await js(win, `window.__chief.close()`);
+      win.destroy();
+      scene = null;
+    }
+    /* 실제 호스트 · 실제 preload 다리로 고르기: 기획부를 고르면 본체가 그 부서로 계획을 세운다(앞 왕복이 끝난 뒤 돌리고 취소해 둔다) */
+    async function realChoice(name, width, height) {
+      const win = newWindow(width, height);
+      progressTarget = win.webContents;
+      const steps = {};
+      await openFresh(win, 'real');
+      // 앞 왕복이 남긴 결과 한 장이 보이면 「새 목표」로 목표 화면을 연다
+      if (await until(win, `document.querySelector('dialog.sc')?.innerText.includes('새 목표') === true`, 2000)) await clickText(win, '새 목표');
+      steps.enter = await until(win, `document.querySelector('dialog.sc')?.innerText.includes('브랜딩과 홈페이지 초안') === true`);
+      steps.asked = (await clickText(win, '브랜딩과 홈페이지 초안')) && await until(win, `!!document.querySelector('dialog.sc [data-sc-choice]')`);
+      // 실제 부서는 마케팅부 · 기획부: 브랜딩은 둘 다 맡을 수 있고, 홈페이지는 기획부 하나뿐이라 묻지 않는다
+      steps.oneRow = await js(win, `document.querySelectorAll('dialog.sc .sc-choice-row').length === 1 && !!document.querySelector('dialog.sc [data-fx-arg="branding|dplan01"]')`);
+      const m = await readMetrics(win);
+      steps.clean = layoutOk(m);
+      await shot(win, `chief-${name}-real-choice.png`);
+      steps.picked = (await js(win, `(() => { const b = document.querySelector('dialog.sc [data-fx-arg="branding|dplan01"]'); if (!b) return false; b.click(); return true; })()`))
+        && await until(win, `document.querySelector('dialog.sc')?.innerText.includes('이대로 실행') === true`);
+      await shot(win, `chief-${name}-real-choice-plan.png`);
+      const snap = await chiefHost.snapshot({ compartment: 'company' });
+      steps.hostPlan = snap.ok && snap.active?.template === 'ch-brand-homepage' && (snap.active.steps || []).map(x => x.departmentId).join() === 'dplan01,dplan01';
+      steps.cancel = (await clickText(win, '취소')) && await until(win, `document.querySelector('dialog.sc')?.innerText.includes('이대로 실행') === false`);
+      steps.noAct = officeCalls.every(c => c[0] === 'snapshot');
+      progressTarget = null;
+      checks.push({ name: `${name}:real-choice`, ok: Object.values(steps).every(Boolean), detail: steps });
+      await js(win, `window.__chief.close()`);
+      win.destroy();
+    }
+
     /* ③ 실제 데스크톱 호스트와 한 번 왕복 */
     async function roundTrip(name, width, height) {
       const win = newWindow(width, height);
@@ -380,7 +443,10 @@ if (!process.versions.electron || process.env.ELECTRON_RUN_AS_NODE) {
     try {
       await scenes('1440', 1440, 900);
       await scenes('390', 390, 844);
+      await choice('1440', 1440, 900);
+      await choice('390', 390, 844);
       await roundTrip('1440', 1440, 900);
+      await realChoice('1440', 1440, 900);
     } catch (e) {
       checks.push({ name: 'qa-run', ok: false, detail: String(e?.stack || e).slice(0, 800) });
     }

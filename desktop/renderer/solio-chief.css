@@ -78,6 +78,14 @@ section.sc.sc-room{display:flex;width:100%;min-height:100%;border:0}
 .sc .sc-files li{padding:6px 0;border-bottom:1px solid var(--hair)}
 .sc .sc-card-acts{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:10px;padding-top:4px}
 
+/* 맡을 부서 고르기: 빠른 시작 바로 아래 1px 선 상자. 기능 이름과 부서 젤리 줄을 한 줄에 나란히 둔다 */
+.sc .sc-choice{display:flex;flex-direction:column;gap:12px;margin-top:4px;padding:16px;border:1px solid var(--hair-strong);border-radius:14px}
+.sc .sc-choice-top{display:flex;align-items:flex-start;gap:12px}
+.sc .sc-choice-h{display:flex;flex-direction:column;gap:2px;min-width:0;flex:1 1 0}
+.sc .sc-choice-top>.sc-ghost{flex:none}
+.sc .sc-choice-row{display:grid;grid-template-columns:112px minmax(0,1fr);align-items:center;gap:8px 14px;padding-top:12px;border-top:1px solid var(--hair)}
+.sc .sc-choice-k{font:600 13.5px/1.4 var(--orb-sans);color:var(--paper);overflow-wrap:anywhere}
+
 .sc .sc-conclusion{margin:0;font:400 16px/1.6 var(--orb-sans);color:var(--paper);overflow-wrap:anywhere}
 .sc .sc-links,.sc .sc-check{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;border-top:1px solid var(--hair)}
 .sc .sc-links li,.sc .sc-check li{padding:9px 0;border-bottom:1px solid var(--hair);font-size:13.5px}
@@ -111,6 +119,7 @@ section.sc.sc-room{display:flex;width:100%;min-height:100%;border:0}
   dialog.sc{width:calc(100vw - 12px);max-height:calc(100dvh - 24px);border-radius:14px}
   .sc .sc-shell{padding:22px 14px 0}
   .sc .sc-dl-row dt{flex:1 1 100%}
+  .sc .sc-choice-row{grid-template-columns:minmax(0,1fr)}
 }
 @media (prefers-reduced-motion:reduce){
   .sc *,.sc *::before,.sc *::after{transition:none !important;animation:none !important;scroll-behavior:auto !important}

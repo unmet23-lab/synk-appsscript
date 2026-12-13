@@ -35,8 +35,9 @@ export const CHIEF_TEXT = Object.freeze({
   filesList: '정리할 파일',
   draftPlace: '만들 곳',
   draftNote: '초안만 만들고 보내거나 정리하지 않습니다.',
-  waiting: '결과 기다리는 중',
-  waitingLead: '부서 기능이 결과를 내면 자동으로 이어집니다. 최대 24시간 기다립니다.',
+  waiting: '기능에 맡겼습니다',
+  waitingLead: '맡긴 일은 각 기능의 방에서 이어서 진행됩니다. 결과는 그 방에서 확인해 주세요.',
+  handedOff: '기능에 맡김',
   interrupted: '중단됨',
   interruptedLead: '앱이 다시 시작되었거나 로그인이 바뀌어 진행을 멈췄습니다. 새 목표로 다시 시작할 수 있습니다.',
   unknownTitle: '보냈는지 확인하지 못했습니다',
@@ -79,6 +80,9 @@ export const CHIEF_TEXT = Object.freeze({
   wipeLead: '솔리오 치프의 실행 기록과 확인 기록만 지웁니다. 원본 업무 파일과 각 부서 기능의 결과물은 지우지 않으니 필요하면 해당 기능 방에서 직접 지워 주세요.',
   wiped: '기록을 지웠습니다.',
   loading: '불러오는 중',
+  choiceTitle: '맡을 부서 고르기',
+  choiceLead: '이 일을 맡을 수 있는 부서가 여럿입니다. 기능마다 맡길 부서를 고르면 바로 계획을 만듭니다.',
+  choiceGroup: '맡길 부서',
 });
 
 export const CHIEF_COMPARTMENTS = Object.freeze([
@@ -97,7 +101,7 @@ export const CHIEF_POSITIVE = Object.freeze({ mail: CHIEF_TEXT.positiveMail, fil
 export const positiveLabel = kind => CHIEF_POSITIVE[kind] || CHIEF_TEXT.positiveDraft;
 
 export const CHIEF_STEP_STATUS = Object.freeze({
-  planning: '대기', running: '진행 중', dispatching: CHIEF_TEXT.dispatchingMail, awaiting_approval: '확인 필요', submitted: CHIEF_TEXT.waiting, completed: '완료',
+  planning: '대기', running: '진행 중', dispatching: CHIEF_TEXT.dispatchingMail, awaiting_approval: '확인 필요', submitted: CHIEF_TEXT.handedOff, completed: '완료',
   failed: '실패', skipped: '건너뜀', blocked_dependency: '앞 단계 때문에 멈춤', interrupted: CHIEF_TEXT.interrupted, cancelled: '취소됨',
   outcome_unknown: '결과 미확정', outcome_acknowledged: '확인 완료',
 });
@@ -113,12 +117,18 @@ export const CHIEF_CODE_TEXT = Object.freeze({
   CHIEF_BUSY: '이미 진행 중인 목표가 있습니다. 끝나거나 취소한 뒤 다시 시도해 주세요.',
   RATE_LIMIT: '계획은 1분에 3번까지 만들 수 있습니다. 잠시 뒤 다시 시도해 주세요.',
   CHIEF_GOAL_INVALID: '목표를 1자에서 1000자 사이로 적어 주세요.',
+  CHIEF_GOAL_HAS_PATH: '목표에는 폴더나 파일 경로를 적지 말아 주세요. 일할 폴더는 부서에 정해 둔 폴더를 씁니다.',
+  CHIEF_PLANNER_UNAVAILABLE: '목표 글로 계획을 세울 AI 도구가 연결되어 있지 않습니다. 빠른 시작을 눌러 주세요.',
   CHIEF_PLAN_INVALID: '이 목표로는 실행 계획을 만들지 못했습니다. 빠른 시작을 눌러 보거나 목표를 조금 더 구체적으로 적어 주세요.',
   NO_DEPARTMENT: '이 일을 맡을 부서가 없습니다. 사무실에서 부서를 먼저 만들어 주세요.',
+  DEPARTMENT_AMBIGUOUS: '이 일을 맡을 수 있는 부서가 여럿이라 하나로 정하지 못했습니다. 목표에 맡길 부서 이름을 함께 적어 주세요.',
+  DEPENDS_ON_HANDOFF: '오래 걸리는 작업의 결과를 이어 받는 단계가 들어 있어 계획을 세우지 않았습니다. 그 작업을 해당 기능 방에서 먼저 마쳐 주세요.',
+  PLANNER_FAILED: '계획을 세우는 중에 문제가 생겼습니다. 잠시 뒤 다시 시도하거나 빠른 시작을 눌러 주세요.',
   CHIEF_PLAN_EMPTY_AFTER_CAUTION: '주의 모드라 실행할 수 있는 단계가 남지 않았습니다. 목표를 바꿔 다시 시도해 주세요.',
   PLAN_CYCLE_DETECTED: '단계 순서가 서로 얽혀 계획을 만들지 못했습니다.',
   CHIEF_ACTION_NOT_ALLOWED: '솔리오 치프가 대신할 수 없는 일이 들어 있습니다.',
   CHIEF_DEPARTMENT_PROHIBITED: '부서 금지 사항에 걸린 일이 들어 있어 계획에서 막았습니다.',
+  CHIEF_DEPARTMENT_CHOICE: '이 일을 맡을 부서를 골라 주세요.',
   CAPABILITY_OUT_OF_SCOPE_PHASE1: '결제와 충전, SNS 게시는 솔리오 치프가 대신하지 않습니다. 해당 서비스에서 직접 진행해 주세요.',
   CHIEF_RECIPIENT_MISMATCH: '받는 사람이 원래 문의를 보낸 사람과 달라 보내지 않았습니다.',
   STALE_PLAN: '계획이 바뀌었습니다. 새 계획을 확인해 주세요.',
@@ -160,7 +170,7 @@ export const CHIEF_STEP_ERROR = Object.freeze({
 export function chiefCodeSay(res) {
   if (!res || res.ok === true) return '';
   if (res.code === 'CHIEF_BUSY' && res.reason === 'RATE_LIMIT') return CHIEF_CODE_TEXT.RATE_LIMIT;
-  if (res.code === 'CHIEF_PLAN_INVALID' && res.reason === 'NO_DEPARTMENT') return CHIEF_CODE_TEXT.NO_DEPARTMENT;
+  if (res.code === 'CHIEF_PLAN_INVALID' && ['NO_DEPARTMENT', 'DEPARTMENT_AMBIGUOUS', 'DEPENDS_ON_HANDOFF', 'PLANNER_FAILED'].includes(res.reason)) return CHIEF_CODE_TEXT[res.reason];
   return CHIEF_CODE_TEXT[res.code] || CHIEF_CODE_TEXT.NOT_AVAILABLE;
 }
 export const stepErrorSay = (code, capability = null, actionKind = null) => {
@@ -215,6 +225,20 @@ export function editMinutes(stamps = []) {
 const STATE_OF = Object.freeze({ awaiting_approval: 'approval', running: 'progress', awaiting_feature_result: 'waiting', interrupted: 'interrupted', outcome_unknown: 'outcome_unknown',
   completed: 'completed', failed: 'failed', cancelled: 'cancelled', outcome_acknowledged: 'acknowledged' });
 /* 화면 장면. st: { compartment, snapshot, run(지금 보는 실행), auth, busy, deciding, error, wipeOpen, notice } */
+/* 맡을 부서 고르기 장면. st.choice = {template, choices: [{capability, name, departments: [{id, name}]}], picked: {기능: 부서 id}} */
+export function chiefChoiceScene(st = {}) {
+  const c = st.choice;
+  if (!c || !Array.isArray(c.choices) || !c.choices.length) return null;
+  const quick = CHIEF_QUICK_STARTS.find(q => q.id === c.template);
+  const picked = c.picked && typeof c.picked === 'object' ? c.picked : {};
+  return {
+    title: CHIEF_TEXT.choiceTitle, lead: CHIEF_TEXT.choiceLead, label: quick?.label || '', template: c.template,
+    rows: c.choices.map(r => ({
+      capability: r.capability, name: CHIEF_FEATURE_LABEL[r.capability] || cleanDynamicText(r.name, CHIEF_TEXT.choiceGroup),
+      options: (r.departments || []).map(d => ({ id: d.id, name: cleanDynamicText(d.name, CHIEF_TEXT.choiceGroup), on: picked[r.capability] === d.id })),
+    })),
+  };
+}
 export function buildChiefScene(st = {}) {
   const compartment = st.compartment === 'personal' ? 'personal' : 'company';
   const snap = st.snapshot && st.snapshot.ok ? st.snapshot : null;
@@ -231,7 +255,9 @@ export function buildChiefScene(st = {}) {
     return stepErrorSay(s.error, s.capability, s.actionKind);
   };
   const steps = (run?.steps || []).map((s, i) => ({
-    no: String(i + 1).padStart(2, '0'), stepId: s.stepId, title: cleanDynamicText(s.title, CHIEF_FEATURE_LABEL[s.capability] || ''), place: CHIEF_FEATURE_LABEL[s.capability] || '',
+    no: String(i + 1).padStart(2, '0'), stepId: s.stepId, title: cleanDynamicText(s.title, CHIEF_FEATURE_LABEL[s.capability] || ''),
+    // 맡은 부서와 기능(「영업부 자동 답장」): 승인 전에 어느 부서의 일인지 보인다(6회차 GA2)
+    place: [s.departmentName ? cleanDynamicText(s.departmentName, '') : '', CHIEF_FEATURE_LABEL[s.capability] || ''].filter(Boolean).join(' '),
     status: s.status, statusLabel: stepStatusSay(s.status, s.capability, s.actionKind), sensitivity: sensitivityLabel(s.sensitivity), thirdParty: s.thirdParty === true,
     approval: s.requiresApproval === true && APPROVAL_LEFT.includes(s.status), minutes: Number.isFinite(s.estimatedMinutes) ? s.estimatedMinutes : null,
     summary: cleanDynamicText(s.summary || ''), error: stepError(s), current: ['running', 'dispatching', 'awaiting_approval'].includes(s.status),
@@ -265,10 +291,15 @@ export function buildChiefScene(st = {}) {
     state, compartment, title: CHIEF_TEXT.title, lead: CHIEF_TEXT.lead,
     compartments: CHIEF_COMPARTMENTS.map(c => ({ ...c, on: c.id === compartment })),
     quick: CHIEF_QUICK_STARTS.map(q => ({ ...q })),
+    // 빠른 시작에서 맡을 부서가 여럿인 기능은 사람이 고른다(7회차 유호님 「고르는 칸 만들기」). 부서 이름은 손님이 적은 글이라 거른다.
+    // 목표 상자가 보이는 빈 상태에서만 세운다(다른 창에서 실행이 서면 고르는 줄은 보이지 않는다)
+    choice: state === 'empty' ? chiefChoiceScene(st) : null,
     runId: run?.runId || null, planVersion: run?.planVersion ?? null, steps, card, brief, partial,
     caution: run?.caution === true, sensitivity: run ? sensitivityLabel(run.sensitivity) : '', thirdParty: run?.thirdParty === true,
     unknownTitle: unknown?.title || '', unknownLead: unknown?.lead || '',
     canAcknowledge: run?.canAcknowledge === true, canExport: run?.canExport === true, canCancel: !!run && ['plan', 'progress', 'approval'].includes(state),
+    // 끝난 단계가 하나라도 있어야 쓸 결과물이 있다(맡기기만 한 실행은 쓰기를 묻지 않는다: 6회차 GA5)
+    hasResult: (run?.steps || []).some(s => s.status === 'completed'),
     recorded: edited ? CHIEF_TEXT.editedDone : run?.metrics?.adopted === true ? CHIEF_TEXT.adopted : '',
     note: safeText(run?.note || '', ''),
     busy: st.busy === true, deciding: st.deciding === true,

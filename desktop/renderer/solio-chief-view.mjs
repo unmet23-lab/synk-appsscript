@@ -12,11 +12,10 @@ const rid = () => {
   return 'r' + Date.now().toString(36) + Math.random().toString(36).slice(2, 12);
 };
 const POLL_MS = 3000;
-/* 상태 갱신을 이어 받아야 하는 실행인가(진행 · 확인 · 결과 기다림, 그리고 결과 기다리는 단계가 남은 결과 미확정).
+/* 상태 갱신을 이어 받아야 하는 실행인가(진행 · 확인, 예전 저장본의 결과 기다림). 부서 기능에 맡긴 단계는 끝난 단계라 기다리지 않는다.
    「이대로 실행」을 누르기 전의 계획 화면은 뒤에서 도는 일이 없으니 다시 그리지 않는다(초점을 지킨다) */
 const planOnly = (run, approved) => run.status === 'planning' && approved !== true && !(Array.isArray(run.steps) && run.steps.some(s => s?.status !== 'planning'));
-export const shouldPoll = (run, approved = false) => !!run && !planOnly(run, approved) && (['planning', 'running', 'awaiting_approval', 'awaiting_feature_result'].includes(run.status)
-  || (run.status === 'outcome_unknown' && Array.isArray(run.steps) && run.steps.some(s => s?.status === 'submitted')));
+export const shouldPoll = (run, approved = false) => !!run && !planOnly(run, approved) && ['planning', 'running', 'awaiting_approval', 'awaiting_feature_result'].includes(run.status);
 const ACTIVE_RUN = Object.freeze(['planning', 'running', 'awaiting_approval']);
 
 export function mountSolioChief({ doc = globalThis.document, api = null, onClose = () => {}, onNavigateFeature = () => {}, host = null } = {}) {
@@ -30,7 +29,7 @@ export function mountSolioChief({ doc = globalThis.document, api = null, onClose
 
   let closing = false;
   let openFlag = false, gen = 0, seq = 0, back = null, unsub = null, poll = null, roomSessionId = '';
-  let focusedGate = '';
+  let focusedGate = '', focusedChoice = '';
   let authRetry = null;
   let activity = []; // 완료 화면에서 실제 편집 활동(글 입력 · 키 누름)만
   // 방을 닫았다 다시 열어도 남는 것: 결과물 방을 연 시각(수정 후 사용 시간)과 새 목표로 넘긴 실행(그때의 상태. 상태가 바뀌면 다시 보인다)
@@ -38,7 +37,9 @@ export function mountSolioChief({ doc = globalThis.document, api = null, onClose
   const dismissedRuns = new Map();
   const editedRuns = new Set(); // 「수정 후 사용」을 적은 실행(본체 snapshot은 채택만 돌려준다)
   let st = fresh();
-  function fresh() { return { compartment: 'company', snapshot: null, run: null, auth: false, busy: false, deciding: false, error: '', notice: '', wipeOpen: false, loading: true, approved: false, dismissed: null, editedRuns }; }
+  function fresh() { return { compartment: 'company', snapshot: null, run: null, auth: false, busy: false, deciding: false, error: '', notice: '', wipeOpen: false, loading: true, approved: false, dismissed: null, editedRuns, choice: null }; }
+  // 방금 부른 빠른 시작(본체가 부서를 골라 달라고 답하면 이 빠른 시작의 고르는 줄을 세운다)
+  let asking = null;
 
   const kit = createFeatureKit(shell, e => void act(e), doc);
   const { el, btn } = kit;
@@ -94,6 +95,30 @@ export function mountSolioChief({ doc = globalThis.document, api = null, onClose
     quick.setAttribute('aria-label', CHIEF_TEXT.quickLabel);
     for (const q of sc.quick) quick.append(btn(q.label, 'quick', q.id, 'sc-jelly', sc.busy));
     box.append(label, input, row, el('p', 'sc-k', CHIEF_TEXT.quickLabel), quick);
+    if (sc.choice) box.append(chooser(sc));
+    return box;
+  }
+  /* 맡을 부서 고르기: 빠른 시작을 누른 그 자리 아래에, 맡을 부서가 여럿인 기능만 줄로 세운다. 줄마다 하나씩 고르면 바로 계획을 만든다 */
+  function chooser(sc) {
+    const c = sc.choice;
+    const box = el('div', 'sc-choice');
+    box.setAttribute('role', 'group');
+    box.setAttribute('aria-label', c.title);
+    box.dataset.scChoice = c.template;
+    const top = el('div', 'sc-choice-top');
+    const t = el('div', 'sc-choice-h');
+    t.append(el('h3', 'sc-h2', c.title), ...(c.label ? [el('span', 'sc-k', c.label)] : []));
+    const off = ghost(CHIEF_TEXT.cancel, 'choice-close', '', false);
+    off.setAttribute('aria-label', '부서 고르기 닫기');
+    top.append(t, off);
+    box.append(top, el('p', 'sc-note', c.lead));
+    for (const r of c.rows) {
+      const row = el('div', 'sc-choice-row');
+      const on = r.options.find(o => o.on);
+      row.append(el('span', 'sc-choice-k', r.name), kit.jelly(r.name + ' ' + CHIEF_TEXT.choiceGroup,
+        r.options.map(o => [o.name, r.capability + '|' + o.id, null, sc.busy]), on ? r.capability + '|' + on.id : '', 'choice-pick'));
+      box.append(row);
+    }
     return box;
   }
   function card(sc) {
@@ -176,7 +201,9 @@ export function mountSolioChief({ doc = globalThis.document, api = null, onClose
         if (sc.brief?.checklist.length) { sec.append(el('p', 'sc-k', CHIEF_TEXT.checklist)); const ul = el('ul', 'sc-check'); for (const c of sc.brief.checklist) ul.append(el('li', '', c)); sec.append(ul); }
         // 주 단추는 하나: 쓰기를 적기 전에는 「그대로 쓰기」, 적은 뒤에는 「새 목표」
         if (sc.recorded) { const p = el('p', 'sc-notice', sc.recorded); p.tabIndex = -1; p.dataset.scRecorded = ''; sec.append(p, rowNew(sc)); }
-        else { const row = rowNew(sc, ghost); row.append(ghost(CHIEF_TEXT.edited, 'edited', '', sc.busy), pill(CHIEF_TEXT.adopt, 'adopt', '', sc.busy)); sec.append(row); }
+        // 맡기기만 한 실행처럼 끝난 단계가 없으면 쓸 결과물이 없으니 쓰기를 묻지 않고 새 목표만 둔다(6회차 GA5)
+        else if (sc.hasResult) { const row = rowNew(sc, ghost); row.append(ghost(CHIEF_TEXT.edited, 'edited', '', sc.busy), pill(CHIEF_TEXT.adopt, 'adopt', '', sc.busy)); sec.append(row); }
+        else sec.append(rowNew(sc));
         if (sc.canExport) { const adv = el('div', 'sc-row sc-adv'); adv.append(btn(CHIEF_TEXT.exportLabel, 'export', '', 'sc-link', sc.busy)); sec.append(adv); }
         out.push(sec);
         break;
@@ -222,13 +249,16 @@ export function mountSolioChief({ doc = globalThis.document, api = null, onClose
       shell.querySelector('[data-sc-skip]')?.focus();
     }
     if (!sc.card) focusedGate = '';
+    const choiceKey = sc.choice ? sc.choice.template + ':' + sc.choice.rows.map(r => r.capability).join(',') : '';
+    if (choiceKey && choiceKey !== focusedChoice) [...shell.querySelectorAll('[data-sc-choice] [data-fx-act="choice-pick"]')].find(b => !b.disabled)?.focus();
+    focusedChoice = choiceKey;
     if (sc.state !== 'completed') activity = [];
   }
 
   /* ── 본체 부르기 ── */
   /* 로그인이 바뀌었다: 이전 계정의 실행 · 판 · 알림을 모두 비우고, 안내대로 잠시 뒤 새 계정 기준으로 다시 연다 */
   function authChanged() {
-    st.auth = true; st.run = null; st.snapshot = null; st.wipeOpen = false; st.error = ''; st.notice = ''; st.approved = false;
+    st.auth = true; st.run = null; st.snapshot = null; st.wipeOpen = false; st.choice = null; st.error = ''; st.notice = ''; st.approved = false;
     if (authRetry) return;
     const g = gen;
     authRetry = setTimeout(() => { authRetry = null; if (openFlag && g === gen) void load('enter_room'); }, 1200);
@@ -237,6 +267,14 @@ export function mountSolioChief({ doc = globalThis.document, api = null, onClose
     if (!res) return;
     if (res.code === 'AUTH_CHANGED') { authChanged(); return; }
     if (res.run) { st.run = res.run; if (!ACTIVE_RUN.includes(st.run.status)) st.approved = false; }
+    if (res.code === 'CHIEF_DEPARTMENT_CHOICE' && asking && Array.isArray(res.choices) && res.choices.length) {
+      // 다시 물어 온 기능의 고른 값만 비우고, 다른 기능에서 고른 부서는 그대로 둔다
+      const picked = { ...(st.choice?.template === asking ? st.choice.picked : {}) };
+      for (const r of res.choices) delete picked[r.capability];
+      st.choice = { template: asking, choices: res.choices, picked };
+      st.error = ''; st.loadFailed = false;
+      return;
+    }
     // 동작 실패 알림은 이 동작의 것이다: 뒤이은 다시 읽기가 성공해도 걷지 않는다(카본 A1)
     if (!res.ok) { st.error = res.manual || chiefCodeSay(res); st.loadFailed = false; }
     else if (!keepRun) st.error = '';
@@ -294,18 +332,41 @@ export function mountSolioChief({ doc = globalThis.document, api = null, onClose
       case 'close': close(); return;
       case 'area':
         if (arg !== st.compartment && ['personal', 'company'].includes(arg) && !st.busy) {
-          st.compartment = arg; st.run = null; st.snapshot = null; st.loading = true; st.error = ''; st.notice = ''; st.wipeOpen = false; st.dismissed = null; st.approved = false;
+          st.compartment = arg; st.run = null; st.snapshot = null; st.loading = true; st.choice = null; st.error = ''; st.notice = ''; st.wipeOpen = false; st.dismissed = null; st.approved = false;
           paint();
           await load('enter_room');
           if (shouldPoll(st.run, st.approved)) schedulePoll();
         }
         return;
-      case 'quick': { const r = await call('plan', { template: arg }); if (r?.ok) st.fieldSeq = (st.fieldSeq || 0) + 1; return; }
+      case 'quick': {
+        if (st.busy) return;
+        // 다른 빠른 시작을 누르면 앞서 고르던 줄은 접는다
+        if (st.choice && st.choice.template !== arg) st.choice = null;
+        asking = arg;
+        const r = await call('plan', { template: arg });
+        if (r?.ok) { st.fieldSeq = (st.fieldSeq || 0) + 1; st.choice = null; paint(); }
+        return;
+      }
+      case 'choice-pick': {
+        const c = st.choice;
+        if (!c || st.busy) return;
+        const cut = String(arg).indexOf('|'), cap = String(arg).slice(0, cut), id = String(arg).slice(cut + 1);
+        if (cut < 1 || !c.choices.some(x => x.capability === cap && (x.departments || []).some(d => d.id === id))) return;
+        c.picked = { ...c.picked, [cap]: id };
+        paint();
+        if (!c.choices.every(x => typeof c.picked[x.capability] === 'string')) return;
+        asking = c.template;
+        const r = await call('plan', { template: c.template, departmentPick: { ...c.picked } });
+        if (r?.ok) { st.fieldSeq = (st.fieldSeq || 0) + 1; st.choice = null; paint(); }
+        return;
+      }
+      case 'choice-close': dropChoice(); return;
       case 'plan': {
         const goal = String(e.fields?.goal || '').trim();
         if (!goal) { st.error = chiefCodeSay({ ok: false, code: 'CHIEF_GOAL_INVALID' }); paint(); return; }
+        asking = null;
         const r = await call('plan', { goal });
-        if (r?.ok) { st.fieldSeq = (st.fieldSeq || 0) + 1; paint(); }
+        if (r?.ok) { st.fieldSeq = (st.fieldSeq || 0) + 1; st.choice = null; paint(); }
         return;
       }
       case 'approve-plan': if (st.run) { st.approved = true; const r = await call('approvePlan', { runId: st.run.runId, planVersion: st.run.planVersion }, null); if (!r?.ok) { st.approved = false; paint(); } if (r && !st.auth) await load('refresh'); schedulePoll(); } return;
@@ -379,7 +440,8 @@ export function mountSolioChief({ doc = globalThis.document, api = null, onClose
   /* 쓰기는 실행마다 한 번만 적는다(거듭 눌러 수정 시간을 덮어쓰지 않는다). 본체가 받았을 때만 적은 것으로 보이고, 초점을 그 알림으로 옮긴다 */
   async function record(event, minutesOf) {
     const runId = st.run?.runId;
-    if (!runId || st.busy || buildChiefScene(st).recorded) return;
+    const scene = buildChiefScene(st);
+    if (!runId || st.busy || scene.recorded || !scene.hasResult) return;
     const res = await call('recordReviewMetrics', { runId, event, humanEditMinutes: minutesOf(runId) }, 'refresh', () => { if (event === 'edited') editedRuns.add(runId); });
     if (res?.ok) shell.querySelector('[data-sc-recorded]')?.focus();
   }
@@ -471,15 +533,31 @@ export function mountSolioChief({ doc = globalThis.document, api = null, onClose
     kit.focusHead();
     return true;
   }
-  const onCancel = e => { e.preventDefault(); if (!st.deciding) close(); };
+  /* 고르는 줄을 접고 그 줄을 연 빠른 시작 단추로 초점을 돌려준다. 줄이 보이지 않으면 접지 않는다(Escape가 방 닫기로 간다) */
+  function dropChoice() {
+    const shown = buildChiefScene(st).choice;
+    if (!shown || st.busy) return false;
+    st.choice = null;
+    paint();
+    [...shell.querySelectorAll('[data-fx-act="quick"]')].find(b => b.dataset.fxArg === shown.template)?.focus();
+    return true;
+  }
+  const onCancel = e => { e.preventDefault(); if (!st.deciding && !dropChoice()) close(); };
   // 빠른 연속 Escape 등으로 cancel 없이 대화 상자가 닫혀도 정리(타이머 · 구독 · onClose)를 한 번만 한다
   const onNativeClose = () => { if (openFlag && !closing) close(); };
+  /* Escape: 고르는 줄이 보이면 그 줄만 접는다. 대화 창은 Escape 키를 먼저 막아야 닫기 요청(cancel)이 생기지 않는다
+     (누른 적 없이 연 대화 창은 cancel을 막아도 닫히므로 cancel에만 기대지 않는다) */
+  const onKey = e => {
+    if (e.key !== 'Escape' || st.deciding) return;
+    if (inRoom) { e.preventDefault?.(); if (!dropChoice()) close(); return; }
+    if (buildChiefScene(st).choice && !st.busy) { e.preventDefault?.(); dropChoice(); }
+  };
+  frame.addEventListener('keydown', onKey);
   if (!inRoom) { frame.addEventListener('cancel', onCancel); frame.addEventListener('close', onNativeClose); }
-  else frame.addEventListener('keydown', e => { if (e.key === 'Escape' && !st.deciding) { e.preventDefault?.(); close(); } });
 
   return {
     open, close, isOpen: () => openFlag, element: frame,
     refresh: () => load('refresh'),
-    dispose() { back = null; close(); frame.removeEventListener('cancel', onCancel); frame.removeEventListener('close', onNativeClose); shell.removeEventListener('keydown', onActivity); shell.removeEventListener('input', onActivity); frame.remove(); },
+    dispose() { back = null; close(); frame.removeEventListener('keydown', onKey); frame.removeEventListener('cancel', onCancel); frame.removeEventListener('close', onNativeClose); shell.removeEventListener('keydown', onActivity); shell.removeEventListener('input', onActivity); frame.remove(); },
   };
 }

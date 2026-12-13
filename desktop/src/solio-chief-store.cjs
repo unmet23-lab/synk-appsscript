@@ -411,8 +411,11 @@ function createChiefStore({userData, getAuthState = null, io = fsp, syncIo = nul
     return max;
   }
   const requestOk = r => isObj(r) && typeof r.key === 'string' && Number.isFinite(r.at) && isObj(r.result);
+  /* 회원 삭제(cut(hash))가 메모리 세대를 비운 횟수. 비우기 전에 시작한 읽기가 끝나며 옛 세대를 다시 올리지 않게 한다(5회차 GD1) */
+  const epochDrops = new Map();
   async function loadEpochs(hash, {recoverBroken = false} = {}) {
     if (epochs.has(hash)) return epochs.get(hash);
+    const drop = epochDrops.get(hash) ?? 0;
     let v;
     try {
       v = await readJson(memberSegs(hash), 'wipe.json', MAX_WIPE_BYTES);
@@ -428,8 +431,9 @@ function createChiefStore({userData, getAuthState = null, io = fsp, syncIo = nul
     }
     const e = {personal: v ? v.personal : 0, company: v ? v.company : 0, pending: v ? [...v.pending] : [],
       requests: Array.isArray(v?.requests) ? v.requests.filter(requestOk).slice(-MAX_WIPE_REQUESTS) : []};
-    if (!epochs.has(hash)) epochs.set(hash, e);
-    return epochs.get(hash);
+    // 읽는 사이 회원 삭제가 메모리를 비웠으면 읽은 값을 캐시에 올리지 않는다(다음 읽기가 디스크에서 새로 읽는다)
+    if (!epochs.has(hash) && (epochDrops.get(hash) ?? 0) === drop) epochs.set(hash, e);
+    return epochs.get(hash) ?? e;
   }
   const epochNow = (hash, comp) => epochs.get(hash)?.[comp] ?? 0;
   const epochKnown = hash => epochs.has(hash);
@@ -440,7 +444,7 @@ function createChiefStore({userData, getAuthState = null, io = fsp, syncIo = nul
   function cut(hash, comp = null) {
     for (const c of comp ? [comp] : COMPARTMENTS) { cuts.set(hash + '/' + c, cutNow(hash, c) + 1); forgetRev(hash, c); }
     // 회원 삭제는 wipe.json도 지운다. 메모리에 옛 세대가 남으면 새 실행이 옛 세대로 적혀 앱을 다시 켠 뒤 열리지 않는다
-    if (!comp) epochs.delete(hash);
+    if (!comp) { epochs.delete(hash); epochDrops.set(hash, (epochDrops.get(hash) ?? 0) + 1); }
   }
   /* 요청을 받을 때 잡은 지움 세대와 비운 횟수가 그대로인가 */
   const sameEpoch = held => epochNow(held.memberHash, held.compartment) === held.epoch && (held.cut === undefined || cutNow(held.memberHash, held.compartment) === held.cut);

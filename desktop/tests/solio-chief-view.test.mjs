@@ -162,7 +162,7 @@ test('금지 규칙: 제품 오류·안내는 금지어를 평범한 말로 걸�
 
 /* ════════════ 2. 10개 화면 상태(장면) ════════════ */
 
-test('장면: 빈 상태 · 계획 · 진행 · 결과 기다리는 중 · 중단됨 · 긴 대상 확인 카드 · 결과 미확정 · 완료 · 실패 · 로그인 바뀜이 각자 맞는 장면과 문구를 낸다', () => {
+test('장면: 빈 상태 · 계획 · 진행 · 기능에 맡김(예전 저장본의 결과 기다림) · 중단됨 · 긴 대상 확인 카드 · 결과 미확정 · 완료 · 실패 · 로그인 바뀜이 각자 맞는 장면과 문구를 낸다', () => {
   const expect = { empty: 'empty', plan: 'plan', progress: 'progress', waiting: 'waiting', interrupted: 'interrupted', approval: 'approval', outcome_unknown: 'outcome_unknown', completed: 'completed', failed: 'failed', auth: 'auth' };
   for (const [name, st] of Object.entries(STATES)) {
     const sc = buildChiefScene(st);
@@ -170,7 +170,7 @@ test('장면: 빈 상태 · 계획 · 진행 · 결과 기다리는 중 · 중�
     assert.equal(sc.title, '솔리오 치프');
     for (const t of sceneTexts(sc)) clean(t, name);
   }
-  assert.equal(buildChiefScene(STATES.waiting).steps[0].statusLabel, '결과 기다리는 중');
+  assert.equal(buildChiefScene(STATES.waiting).steps[0].statusLabel, '기능에 맡김');
   assert.equal(buildChiefScene(STATES.interrupted).steps[1].statusLabel, '중단됨');
   assert.deepEqual(buildChiefScene(STATES.interrupted).partial.map(a => a.label), ['경쟁사 방 열기']);
   const plan = buildChiefScene(STATES.plan);
@@ -223,7 +223,7 @@ test('장면: 작업 영역 개인 공간 · 회사 공간, 빠른 시작 3종(�
   assert.deepEqual(P.TEMPLATE_IDS.map(id => P.TEMPLATES[id].label), company.quick.map(q => q.label), '본체 빠른 시작 이름과 같다');
   assert.deepEqual(['일상·취향', '업무·강점', '민감', undefined, '다른 값'].map(sensitivityLabel), ['일상과 취향', '업무와 강점', '민감 자료', '민감 자료', '민감 자료']);
   assert.equal(sc.aggregates, '최근 14일 방문 4회, 완료 2건');
-  assert.deepEqual([CHIEF_TEXT.acknowledge, CHIEF_TEXT.exportLabel, CHIEF_TEXT.waiting, CHIEF_TEXT.interrupted], ['결과 확인 완료', '성능 측정 초안 저장', '결과 기다리는 중', '중단됨']);
+  assert.deepEqual([CHIEF_TEXT.acknowledge, CHIEF_TEXT.exportLabel, CHIEF_TEXT.waiting, CHIEF_TEXT.interrupted], ['결과 확인 완료', '성능 측정 초안 저장', '기능에 맡겼습니다', '중단됨']);
 });
 
 test('편집 분: 이웃한 활동 사이가 60초 이하인 구간만 더하고 소수 둘째 자리로 낸다', () => {
@@ -296,7 +296,7 @@ test('DOM: 열 때 방 진입(enter_room)으로 부르고, 빈 상태에 목표 
 
 test('DOM: 10개 상태 모두 금지어 0건으로 그리고 상태별 핵심 문구 · 단추가 있다', async t => {
   const expectText = {
-    plan: ['실행 계획', '이대로 실행', '취소', '실행 전 확인', '업무와 강점'], progress: ['진행 중', '완료', '진행 중'], waiting: ['결과 기다리는 중', '최대 24시간'],
+    plan: ['실행 계획', '이대로 실행', '취소', '실행 전 확인', '업무와 강점'], progress: ['진행 중', '완료', '진행 중'], waiting: ['기능에 맡겼습니다', '그 방에서 확인'],
     interrupted: ['중단됨', '마친 단계의 결과물', '경쟁사 방 열기', '새 목표'], approval: ['실행 전 확인', '받는 사람', '본문', '지금 메일 보내기', '이번엔 건너뛰기', '민감 자료', '다른 사람의 글 포함'],
     outcome_unknown: ['보냈는지 확인하지 못했습니다', '결과 확인 완료'], completed: ['결과 한 장', '핵심 결론', '결과물 열기', '다음 할 일', '그대로 쓰기', '성능 측정 초안 저장'],
     failed: ['일부 단계를 마치지 못했습니다', CHIEF_CODE_TEXT.CHIEF_RECIPIENT_MISMATCH, '경쟁사 방 열기'],
@@ -510,9 +510,10 @@ test('문구: 수정 후 사용 단추 · 파일 정리 진행과 미확정 안�
     for (const t of values(v)) assert.doesNotMatch(t, OUTSIDE_BANNED, `${where}: ${t}`);
 });
 
-test('DOM: 결과 기다리는 중에도 새 목표 단추가 있어 목표 입력으로 돌아갈 수 있다', async t => {
+test('DOM: 기능에 맡긴 실행(예전 저장본의 결과 기다림)에도 새 목표 단추가 있어 목표 입력으로 돌아갈 수 있다', async t => {
   const m = await mount(t, fakeApi(STATES.waiting.run));
-  assert.ok(m.text().includes('결과 기다리는 중'));
+  assert.ok(m.text().includes('기능에 맡겼습니다'));
+  assert.ok(!m.text().includes('24시간'), '기다림 한도를 말하지 않는다');
   const b = m.byText('새 목표');
   assert.ok(b);
   b.click();
@@ -565,7 +566,8 @@ test('DOM: 작업 영역을 바꾸면 알림 · 지우기 패널을 초기화하
   m.room.close();
   assert.equal(shouldPoll(STATES.progress.run), true);
   assert.equal(shouldPoll(STATES.completed.run), false);
-  assert.equal(shouldPoll(run('outcome_unknown', [step({ status: 'submitted' }), mailCard({ status: 'outcome_unknown', approval: null })])), true, '결과 기다림이 남은 결과 미확정');
+  // 맡긴 단계는 끝난 단계라 결과 미확정과 함께여도 상태 갱신을 이어 받지 않는다(5회차 기획 판단)
+  assert.equal(shouldPoll(run('outcome_unknown', [step({ status: 'submitted' }), mailCard({ status: 'outcome_unknown', approval: null })])), false, '맡김이 남은 결과 미확정');
   assert.equal(shouldPoll(STATES.outcome_unknown.run), false);
   assert.equal(shouldPoll(null), false);
 });
@@ -1161,4 +1163,112 @@ test('화면 F4: 「닫기」는 줄을 바꾸지 않고, 스크롤 막대 자�
   assert.doesNotMatch(rule('.sc .sc-head'), /wrap/);
   assert.match(rule('.sc .sc-head>.sc-ghost'), /flex:none/);
   assert.match(rule('.sc .sc-shell'), /scrollbar-gutter:stable/);
+});
+
+/* ── 6회차(검수 f) GA2 · GA5 ── */
+test('6회차 GA2 · GA5: 단계 줄에 맡은 부서 이름이 보이고, 끝난 단계 없이 맡기기만 한 실행에는 쓰기 단추가 없다', async t => {
+  assert.equal(buildChiefScene({ snapshot: SNAP(), run: run('planning', [step({ departmentName: '영업부' })]) }).steps[0].place, '영업부 ' + CHIEF_FEATURE_LABEL.competitors);
+  assert.equal(buildChiefScene({ snapshot: SNAP(), run: run('planning', [step()]) }).steps[0].place, CHIEF_FEATURE_LABEL.competitors);
+  const handed = run('completed', [step({ status: 'submitted', summary: '경쟁사 조사에 맡겼습니다.' })], { brief: { ...BRIEF, artifacts: [] } });
+  assert.equal(buildChiefScene({ snapshot: SNAP(handed), run: handed }).hasResult, false);
+  assert.equal(buildChiefScene({ snapshot: SNAP(), run: run('completed', [step({ status: 'completed' })], { brief: BRIEF }) }).hasResult, true);
+  const api = fakeApi(handed);
+  const m = await mount(t, api);
+  assert.equal(m.text().includes(CHIEF_TEXT.adopt), false, '그대로 쓰기 없음');
+  assert.equal(m.text().includes(CHIEF_TEXT.edited), false, '수정 후 사용 없음');
+  assert.equal(api.count('recordReviewMetrics'), 0);
+});
+
+test('7회차 A4 · GA9: 맡을 부서가 여럿이면 빠른 시작 아래에 고르는 줄이 서고, 줄마다 고르면 그 부서로 계획하며 Escape는 그 줄만 접는다', async t => {
+  const CHOICES = [
+    { capability: 'branding', name: '브랜딩 시안', departments: [{ id: 'dmkt01', name: '마케팅부' }, { id: 'dplan01', name: '기획·운영부' }] },
+    { capability: 'homepage', name: '홈페이지 제작', departments: [{ id: 'dplan01', name: '기획·운영부' }, { id: 'ddev01', name: '개발부' }] },
+  ];
+  const api = fakeApi(null, {
+    plan: async input => {
+      api.calls.push(['plan', input]);
+      if (!input.departmentPick) return { ok: false, code: 'CHIEF_DEPARTMENT_CHOICE', choices: CHOICES };
+      api.active = STATES.plan.run;
+      return { ok: true, run: STATES.plan.run };
+    },
+  });
+  const m = await mount(t, api);
+  m.byText('브랜딩과 홈페이지 초안').click();
+  await flush();
+  const box = m.host.querySelector('[data-sc-choice]');
+  assert.ok(box, '고르는 줄');
+  assert.equal(box.getAttribute('role'), 'group');
+  assert.equal(m.host.querySelector('.sc-alert'), null, '고르기는 오류 알림이 아니다');
+  assert.ok(m.text().includes('맡을 부서 고르기') && m.text().includes('브랜딩 시안') && m.text().includes('홈페이지 제작'));
+  clean(m.text(), '고르는 줄');
+  const picks = () => [...m.host.querySelectorAll('[data-fx-act="choice-pick"]')];
+  assert.deepEqual(picks().map(b => [b.textContent, b.dataset.fxArg]), [['마케팅부', 'branding|dmkt01'], ['기획, 운영부', 'branding|dplan01'], ['기획, 운영부', 'homepage|dplan01'], ['개발부', 'homepage|ddev01']]);
+  assert.equal(m.document.activeElement, picks()[0], '새로 서면 첫 부서로 초점');
+  // Escape는 고르는 줄만 접고 방은 닫지 않는다
+  m.host.querySelector('.sc').dispatchEvent(new MiniKeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+  await flush();
+  assert.deepEqual([m.host.querySelector('[data-sc-choice]'), m.room.isOpen()], [null, true]);
+  assert.equal(m.document.activeElement?.dataset?.fxArg, 'ch-brand-homepage', '접으면 그 줄을 연 빠른 시작으로 초점이 돌아간다');
+  m.byText('브랜딩과 홈페이지 초안').click();
+  await flush();
+  // 한 줄만 고르면 아직 부르지 않고 고른 표시만 바뀐다
+  picks()[1].click();
+  await flush();
+  assert.equal(api.count('plan'), 2);
+  assert.equal(picks()[1].getAttribute('aria-pressed'), 'true');
+  assert.equal(picks()[0].getAttribute('aria-pressed'), 'false');
+  picks()[3].click();
+  await flush();
+  assert.deepEqual(api.calls.filter(c => c[0] === 'plan').at(-1)[1].departmentPick, { branding: 'dplan01', homepage: 'ddev01' });
+  assert.equal(api.calls.filter(c => c[0] === 'plan').at(-1)[1].template, 'ch-brand-homepage');
+  assert.equal(m.host.querySelector('[data-sc-choice]'), null, '계획이 서면 고르는 줄을 걷는다');
+  assert.ok(m.text().includes('실행 계획'));
+});
+
+test('7회차 A4 · GA9: 고른 부서가 그사이 맡을 수 없게 되면 그 기능만 다시 묻고, 다른 기능에서 고른 부서는 남긴다', async t => {
+  const api = fakeApi(null, {
+    plan: async input => {
+      api.calls.push(['plan', input]);
+      const p = input.departmentPick || {};
+      // 디자인부를 고르면 그사이 디자인부가 홈페이지를 맡을 수 없게 된 것처럼 홈페이지만 다시 묻는다
+      const rows = p.homepage === 'ddes01' ? [{ capability: 'homepage', name: '홈페이지 제작', departments: [{ id: 'dplan01', name: '기획부' }, { id: 'ddev01', name: '개발부' }] }] : [
+        { capability: 'branding', name: '브랜딩 시안', departments: [{ id: 'dmkt01', name: '마케팅부' }, { id: 'dplan01', name: '기획부' }] },
+        { capability: 'homepage', name: '홈페이지 제작', departments: [{ id: 'dplan01', name: '기획부' }, { id: 'ddes01', name: '디자인부' }] },
+      ].filter(r => !p[r.capability]);
+      if (rows.length) return { ok: false, code: 'CHIEF_DEPARTMENT_CHOICE', choices: rows };
+      api.active = STATES.plan.run;
+      return { ok: true, run: STATES.plan.run };
+    },
+  });
+  const m = await mount(t, api);
+  m.byText('브랜딩과 홈페이지 초안').click();
+  await flush();
+  // 고르는 줄을 그리는 사이 본체에서 개발부가 빠진 것처럼, 화면이 모르는 부서를 누르면 아무것도 보내지 않는다
+  const before = api.count('plan');
+  const first = m.host.querySelector('[data-fx-act="choice-pick"]'), real = first.dataset.fxArg;
+  first.dataset.fxArg = 'homepage|ddev01';
+  first.click();
+  await flush();
+  assert.equal(api.count('plan'), before);
+  first.dataset.fxArg = real;
+  const picks = () => [...m.host.querySelectorAll('[data-fx-act="choice-pick"]')];
+  picks().find(b => b.dataset.fxArg === 'branding|dmkt01').click();
+  picks().find(b => b.dataset.fxArg === 'homepage|ddes01').click();
+  await flush();
+  assert.deepEqual(api.calls.filter(c => c[0] === 'plan').at(-1)[1].departmentPick, { branding: 'dmkt01', homepage: 'ddes01' });
+  assert.deepEqual(picks().map(b => b.dataset.fxArg), ['homepage|dplan01', 'homepage|ddev01'], '다시 물은 기능만 남는다');
+  assert.ok(picks().every(b => b.getAttribute('aria-pressed') === 'false'));
+  picks()[1].click();
+  await flush();
+  assert.deepEqual(api.calls.filter(c => c[0] === 'plan').at(-1)[1].departmentPick, { branding: 'dmkt01', homepage: 'ddev01' }, '브랜딩에서 고른 부서는 남는다');
+  assert.equal(m.host.querySelector('[data-sc-choice]'), null);
+  // 공간을 바꾸면 고르던 줄을 버린다
+  const api2 = fakeApi(null, { plan: async input => { api2.calls.push(['plan', input]); return { ok: false, code: 'CHIEF_DEPARTMENT_CHOICE', choices: [{ capability: 'branding', name: '브랜딩 시안', departments: [{ id: 'a1', name: '가부' }, { id: 'b1', name: '나부' }] }] }; } });
+  const m2 = await mount(t, api2);
+  m2.byText('브랜딩과 홈페이지 초안').click();
+  await flush();
+  assert.ok(m2.host.querySelector('[data-sc-choice]'));
+  m2.byText('개인 공간').click();
+  await flush();
+  assert.equal(m2.host.querySelector('[data-sc-choice]'), null);
 });

@@ -6,13 +6,15 @@
  * - 표에 없는 조합은 CHIEF_ACTION_NOT_ALLOWED, 결제 · 충전 · SNS 직접 게시는 CAPABILITY_OUT_OF_SCOPE_PHASE1.
  * - 개인화 응답은 제한을 강화하는 쪽으로만 덧씌운다: ① blocked_high_risk 중단 ② caution_mode 되돌릴 수 없는 단계(와 그 뒤 단계) 제외 · 초안도 확인 받기
  *   ③ degraded_no_brief 또는 3초 안에 답이 없으면 items: []로 잇되 ②는 그대로 둔다.
- * - 계획을 만드는 AI 차례(plannerTurn)는 본체가 넣어 준다. 없거나 실패하면 낱말 규칙 계획과 빠른 시작을 쓴다.
+ * - 계획을 만드는 AI 차례(plannerTurn)는 본체가 넣어 준다. 자유 목표 글은 계획 AI가 있어야 계획하고, 없거나 실패하면 정직하게 멈춘다.
+ *   빠른 시작(TEMPLATES)은 계획 AI 없이 쓴다. 목표 글을 낱말 규칙으로 짐작해 계획하지 않는다(5회차 기획 판단: 같은 자리의 P1이 세 검수 연속으로 났고,
+ *   12-12 솔리오 정의에 따라 목표 한 줄 입구는 3단계에 걷는다).
+ * - 오래 걸리는 큐 작업(rule.queue)은 맡기기까지만 한다. 그 끝남을 기다리거나 짐작하지 않으므로 큐 단계에 기대는(dependsOn) 단계는 계획에서 거절한다.
  * - 2단계(2A): 브랜딩 · 홈페이지의 초안 만들기(act)를 더한다. 모든 단계는 departmentId로 그 칸의 부서에 속한다(부서 소속 · 칸 격리 단일 규칙).
  *   아이디어 정리 · 오늘 일감 연동은 하위 기능 개편과 함께 2B에서 다룬다. 결제 · 충전 · SNS 게시 차단과 칸 격리는 그대로다.
  */
 const {hasSecret} = require('./solio-member-file.cjs');
 const {digestOf} = require('./solio-chief-store.cjs');
-const fs = require('node:fs');
 
 const fail = (code, extra = {}) => Object.assign(new Error(code), {code}, extra);
 const isObj = v => !!v && typeof v === 'object' && !Array.isArray(v);
@@ -108,39 +110,8 @@ const capabilityAllowedIn = (capability, compartment) => CAPABILITIES.includes(c
 /* 결제 · 충전 · SNS 직접 게시: 1단계에서는 승인 후보도 아니다 */
 const OUT_OF_SCOPE_ACTION = /(?:^|[-_])(?:pay|payment|purchase|checkout|billing|charge|top-?up|credit|credits|subscribe|post|publish|tweet|share-sns|sns-post)(?:$|[-_])/i;
 const OUT_OF_SCOPE_CAPABILITY = /^(?:payment|payments|billing|credits?|sns(?:-post)?|social(?:-post)?|ads?)$/i;
-/* 결제 · 충전 · SNS 게시 지시는 목표 전체가 아니라 절(문장부호와 잇는 말로 나눈 조각)마다 따로 본다(2회차 GA6 · GA7 · GA13).
-   한 절에 실행 동사가 있고 그 절에 지난 일 · 안내 · 문의 문맥이 없을 때만 막는다. 그래서 「카드로 결제하고 고객 문의용 홈페이지」는 앞 절 「카드로 결제하고」에서 막히고,
-   「구매 후 사용법을 설명하는 홈페이지」 「유튜브 업로드 일정에 관한 고객 문의에 답장」은 실행 동사가 없거나 안내 · 문의 문맥이라 통과한다.
-   잇는 말(하고 · 고 · 며 · 한 뒤 …)은 앞 절에 붙여 두어 「결제하고」의 동사가 잘리지 않게 한다 */
-/* 「고」는 움직씨 줄기 뒤(만들고 · 올리고 · 해 주고 …)에서만 자른다. 「로고」 「광고」 「참고」 같은 이름씨 끝 글자에서 자르면 채널과 게시 동사가 갈린다(3회차 GB6).
-   「-해서 · -아서 · -어서」도 앞 절의 일과 뒤 절의 지시를 가른다(3회차 B4) */
-const SCOPE_CUT = /([,\n.;·!?]+|(?<=[가-힣])(?:하고|하며|이며|(?<=[하주들찾읽쓰았었했였렸리받넣두])고|한\s*뒤|후에|지만|는데|해서|아서|어서|가서|와서|봐서|줘서)\s+|\s+(?:그리고|또한)\s+)/;
-function scopeClauses(goal) {
-  const parts = String(goal).split(SCOPE_CUT), out = [];
-  for (let i = 0; i < parts.length; i += 2) { const t = (parts[i] || '') + (parts[i + 1] || ''); if (t.trim()) out.push(t); }
-  return out;
-}
-/* 시키는 꼴만 결제 지시다. 「구매하기 버튼」 「결제하는 고객」 같은 꾸밈 · 이름씨 꼴과 「결제 해지」는 지시가 아니다(3회차 B4 · GB7) */
-const PAY_EXEC = /(?:대신\s*(?:결제|충전|송금|이체|구매)|크레딧\s*(?:충전|구매)|(?:결제|충전|송금|이체|구매)\s*(?:(?:을|를|도|만|좀)\s*)?(?:해(?!지)|하(?:고|자|세요|십시오|러|여|라)|한\s*뒤|할래|진행|처리|부탁|시켜|대행))/;
-/* 결제 · 충전 자체의 오류 · 문의 · 안내 문맥만 면제한다(「내역」 「기록」 같은 낱말 하나로 면제하지 않는다: 3회차 B4) */
-const PAY_CONTEXT = /(?:문의|오류|실패|설명|안내|가이드|방법|사용법)/;
-/* 「결제하지 말고」처럼 결제를 막는 말은 결제 지시가 아니다(3회차 B4 · GB7) */
-const PAY_NOT = /(?:결제|충전|송금|이체|구매)\s*(?:(?:은|는|을|를)\s*)?(?:(?:진행|처리|대행)\s*)?(?:(?:하지|해\s*주지)\s*(?:는\s*)?(?:말|마|않)|(?:하|해\s*주)면\s*안|금지|말고|없이)/g;
-/* SNS는 채널 이름과 게시 실행 동사가 같은 절에 있을 때만(게시물 · 게시글 조사, 엑스포는 막지 않는다) */
-const SNS_CHANNEL = /(?<![가-힣A-Za-z])(?:sns|인스타(?:그램)?|페이스북|틱톡|트위터|엑스(?=$|[^가-힣]|에|로)|스레드|유튜브|블로그|카카오스토리)/i;
-/* 「업로드」는 이름씨라 시키는 말이 이어지거나 절이 거기서 끝날 때만 지시다. 「업로드 방법」 「게시하는 법」처럼 뒤의 말을 꾸미면 지시가 아니다 */
-const SNS_EXEC = /(?:올려|올리(?:고|자|기(?!\s*(?:방법|요령))|면)|(?:게시|발행|포스팅)\s*(?:해|하(?!는))|업로드\s*(?:(?:를|까지|도|만|좀)\s*)?(?:해|하(?!는)|진행|처리|부탁|시켜|맡|대행\s*해|후|뒤|[^가-힣A-Za-z0-9]*$)|트윗)/;
-/* 「매출 올리고」처럼 게시가 아닌 올리기는 걷고, 지난 일 · 계획 · 문의 문맥의 절은 막지 않는다 */
-const SNS_NOT_POST_VERB = /(?:매출|조회수|순위|구독자|팔로워)\s*(?:을|를)?\s*올리/g;
-/* 업로드 · 게시 자체의 오류 · 문의 문맥만 면제한다. 「일정」 「계획」 「내역」은 게시할 내용일 수 있어 면제하지 않는다(3회차 B4 · GB8) */
-const SNS_CONTEXT = /(?:오류|실패|문의|답장)/;
-/* 「게시하지 말고」처럼 게시를 막는 말은 게시 지시가 아니다 */
-const SNS_NOT_POST = /(?:게시하지|올리지|업로드하지|포스팅하지)\s*(?:말|마|않)|(?:게시하|올리|업로드하|포스팅하)면\s*안|게시\s*(?:금지|말고)/g;
-const outOfScopeGoal = goal => scopeClauses(String(goal || '').replace(SNS_NOT_POST, ' ').replace(PAY_NOT, ' ')).some(c => {
-  if (PAY_EXEC.test(c) && !PAY_CONTEXT.test(c)) return true;
-  const post = c.replace(SNS_NOT_POST_VERB, ' ');
-  return SNS_CHANNEL.test(post) && SNS_EXEC.test(post) && !SNS_CONTEXT.test(post);
-});
+/* 결제 · 충전 · SNS 게시를 시키는 목표는 목표 글을 정규식으로 읽어 가르지 않는다(5회차 GB9 · GB10: 절 나누기와 문맥 면제가 꼬리를 물었다).
+   계획 AI가 그런 목표에 outOfScope로 답하면 수동 안내로 멈추고, 실제 차단은 코드 고정 표(위 두 정규식과 CHIEF_ACTION_TABLE)가 단계마다 한다 */
 const MANUAL_GUIDE = '결제와 충전, SNS 게시는 솔리오 치프가 대신하지 않습니다. 해당 서비스에서 직접 진행해 주세요.';
 
 /* ── 목표 ── */
@@ -154,8 +125,37 @@ function checkGoal(goal) {
 /* 이메일 · 전화번호 · 계좌 꼴을 가린 요약(개인화 요청과 계획 AI에 넘기는 글) */
 /* 숫자 묶음 사이 구분자: S는 없어도 되는 한 덩이, H는 하이픈 한 개(앞뒤 공백 허용), S1은 공백이나 하이픈 한 덩이(꼭 있어야 한다) */
 const PH_S = '[ \\t]{0,3}[-.]?[ \\t]{0,3}', PH_H = '[ \\t]{0,3}-[ \\t]{0,3}', PH_S1 = '(?:[ \\t]{0,3}-[ \\t]{0,3}|[ \\t]{1,3})';
+/* 날짜(2026.12.13 · 2026-12-13 · 2026/12/13 · 2026 12 13)와 날짜 범위(2026.12.01 - 2026.12.15). 개인정보가 새지 않는 쪽으로 고른다(7회차 GA1 · 카본 A1).
+   - 앞에 숫자 묶음이 붙어 있거나, 뒤에 하이픈 · 점 · 빗금으로 숫자 묶음이 하나라도 더 이어지면(자릿수와 상관없이) 날짜가 아니라 계좌 · 전화의 일부로 본다(2026-12-13-45).
+   - 공백으로 나눈 날짜는 뒤에 공백과 단위 없는 숫자가 더 오면 날짜로 보지 않는다(2026 12 13 45. 2026 12 13 14시는 날짜다).
+   - 뒤에 공백과 세 자리 넘는 숫자가 단위 없이 오면 계좌로 본다(2026-12-13 123456). 단위가 붙은 수(100명 · 1500원)와 시각(14시)은 날짜로 남긴다 */
+const DATE_BODY = n => '(?:19|20)\\d{2}([.\\-\\/ ]) ?\\d{1,2}\\' + n + ' ?\\d{1,2}';
+const DATE_NOT_BEFORE = '(?<!\\d[ \\t.\\-\\/\\u2010-\\u2015\\u2212]{0,3})';
+const DATE_RANGE = new RegExp(DATE_NOT_BEFORE + DATE_BODY(1) + '[ \\t]{0,3}[~\\-\\u2010-\\u2015\\u2212][ \\t]{0,3}' + DATE_BODY(2), 'g');
+const DATE_ONE = new RegExp(DATE_NOT_BEFORE + DATE_BODY(1), 'g');
+/* 날짜 바로 뒤가 계좌 · 전화의 이어짐이 아닌가. sep는 그 날짜(범위면 뒤 날짜)의 구분자다 */
+function dateEndsHere(rest, sep) {
+  if (/^\d/.test(rest)) return false;
+  if (/^[ \t]{0,3}[.\-\/\u2010-\u2015\u2212][ \t]{0,3}\d/.test(rest)) return false;
+  if (sep === ' ' && /^[ \t]+\d+(?![\d가-힣])/.test(rest)) return false;
+  if (/^[ \t]{1,3}\d{3,}(?![\d가-힣])/.test(rest)) return false;
+  return true;
+}
+/* 찾은 날짜(범위면 둘 다)가 모두 달 1~12 · 날 1~31이어야 날짜다 */
+const realDates = m => [...m.matchAll(/(?:19|20)\d{2}[.\-\/ ] ?(\d{1,2})[.\-\/ ] ?(\d{1,2})/g)].every(([, mo, dd]) => +mo >= 1 && +mo <= 12 && +dd >= 1 && +dd <= 31);
+/* 날짜 한 덩이(범위 또는 한 개)를 그 자리에서 보고, 날짜면 keep으로 맡긴다. 마지막 두 인자는 자리와 원문이고, 그 앞이 마지막 날짜의 구분자다 */
+const keepDate = keep => (m, ...a) => {
+  const pos = a[a.length - 2], whole = a[a.length - 1], sep = a[a.length - 3];
+  return realDates(m) && dateEndsHere(whole.slice(pos + m.length), sep) ? keep(m) : m;
+};
 function maskGoal(text, maxLen = 600) {
+  // 날짜는 가림 전에 따로 두었다가 되돌린다. 「2026.12.13 14시」처럼 뒤의 숫자와 이어져 계좌로 가려지지 않게 한다(6회차 GA3)
+  const kept = [];
+  const keep = m => { kept.push(m); return '\u0000' + 'k'.repeat(kept.length) + '\u0000'; };
   return String(text)
+    .replace(/\u0000/g, '')
+    .replace(DATE_RANGE, keepDate(keep))
+    .replace(DATE_ONE, keepDate(keep))
     // 한글 도메인(hello@예시.한국)과 한글 이름(문의@예시.한국)도 가리고, 경로 구분자(/) 앞까지만 도메인으로 끊는다(GA10)
     .replace(/(?<![^\s@,;:<>()[\]{}"'/])[^\s@,;:<>()[\]{}"'/]+@[^\s@,;<>()[\]"'/]+\.[^\s@,;<>()[\]"'./]{2,}/g, '[이메일]')
     // 숫자 묶음 사이 구분자는 공백이 섞여도 된다(010 - 1234 - 5678: 3회차 GB1). S는 「공백 · 하이픈 · 점」 한 덩이다
@@ -167,32 +167,63 @@ function maskGoal(text, maxLen = 600) {
     .replace(new RegExp(`(?<![\\d])\\+\\d{1,3}${PH_S}\\d{1,4}${PH_S}\\d{3,4}${PH_S}\\d{4}(?![\\d])`, 'g'), '[전화번호]')
     // 국내 번호와 안심번호: 010 1234 5678, 0507 1234 5678, 0505-1234-5678, 010 - 1234 - 5678
     .replace(new RegExp(`(?<![\\d])0\\d{1,3}${PH_S}\\d{3,4}${PH_S}\\d{4}(?![\\d])`, 'g'), '[전화번호]')
+    // 긴 숫자 덩이: 공백 · 하이픈 · 점으로 나눈 숫자가 모두 9자리 이상이면 묶음 모양과 상관없이 통째로 가린다. 묶음 모양 계좌 규칙보다 먼저 해서 앞 묶음만 가리고 뒤 숫자를 남기지 않는다(7회차 카본 A1: 2024-05-12-09-123456)(「123 456789 01 234」: 5회차 GB1).
+    // 복사해 붙인 글에 흔한 유니코드 하이픈(‐ ‑ ‒ – — ― −)도 구분자로 본다(5회차 카본 B10)
+    .replace(/(?<![\d])\d(?:[ \t.\-\u2010-\u2015\u2212]{0,3}\d){8,}(?![\d])/g, '[계좌]')
     .replace(new RegExp(`(?<![\\d])\\d{2,6}${PH_H}\\d{2,6}${PH_H}\\d{2,8}(?:${PH_H}\\d{1,4})?(?![\\d])`, 'g'), '[계좌]')
     .replace(new RegExp(`(?<![\\d])\\d{2,6}${PH_S1}\\d{2,6}${PH_S1}\\d{4,8}(?![\\d])`, 'g'), '[계좌]')
     .replace(/(?<![\d])\d{10,16}(?![\d])/g, '[계좌]')
+    .replace(/\u0000(k+)\u0000/g, (_, k) => kept[k.length - 1])
     .slice(0, maxLen);
 }
 const motifDomain = compartment => (compartment === 'company' ? 'work_biz' : 'routine_life');
-/* 경로처럼 생긴 조각(절대 경로)을 모두 찾는다. 경계 가드에 넘긴다.
-   따옴표 · 백틱으로 감싼 경로는 통째로 본다. 따옴표 없는 Windows · UNC · POSIX 절대 경로는 문장 처음 · 공백 · 구분자(= : [ ( { < 「 『 , ;) · 한글 바로 뒤에서 찾고,
-   공백이 든 경로는 다음 조각이 경로 조각(구분자 포함)이고 앞 조각에 확장자가 없을 때까지 잇는다. 닫는 문장부호와 끝 조사를 걷은 경로를 넘긴다. 개수 제한은 없다 */
-const ABS_START = /^(?:[A-Za-z]:[\\/]|\\\\|\/)/;
-/* 띄어쓰기 없이 이어 적은 경로(C:/a.pdf,C:/b.pdf)는 다음 경로가 시작하는 자리에서 끊는다. 드라이브 글자는 어떤 구분자 뒤에서든, 나머지 절대 경로는 나열 부호 뒤에서만 새 경로다 */
-const DRIVE_START = '(?<![A-Za-z0-9/\\\\])[A-Za-z]:[\\\\/]';
-const PATH_CHARS = `(?:(?!${DRIVE_START}|[,;|，；、](?:\\\\\\\\|\\/|file:))[^\\s"'<>“”\`])`;
-const UNQUOTED_PATH = new RegExp(`(${DRIVE_START}${PATH_CHARS}{0,4096}|(?:^|(?<=[\\s=:：\\[({<「『,;|，；、]))(?:\\\\\\\\|\\/)${PATH_CHARS}{0,4096})`
-  + `|(?<=[가-힣])((?:\\\\\\\\|\\/[A-Za-z0-9._~-])${PATH_CHARS}{0,4096})`, 'g');
-const NEXT_CHUNK = new RegExp(`^(\\s+)(${PATH_CHARS}+)`);
-/* 끝 조사: 두 글자 조사는 늘 걷고, 한 글자 조사는 영문 · 숫자 이름 바로 뒤일 때만 걷는다(「회의」의 「의」 같은 한글 이름 끝 글자는 두기) */
-const PATH_PARTICLE = /(?:(?:에서|으로|까지|부터|처럼|보다)|(?<=[A-Za-z0-9._)\]-])(?:로|을|를|의|은|는|이|가|도|만|와|과))$/u;
-const HAS_EXT = /\.[A-Za-z0-9]{1,8}$/;
+/* ── 글 속 경로 ──
+   목표 글과 계획 AI가 채운 글 인자에서는 경로의 끝(공백 든 폴더 · 조사 · 따옴표)을 짐작하지 않는다(5회차 GB11: 짐작이 꼬리를 물었다).
+   경로처럼 보이는 조각이 하나라도 있으면 그 글은 받지 않는다. 실제로 파일을 만지는 경로는 구조 인자(paths)와 부서 폴더로만 받는다.
+   경로로 보는 조각: 드라이브 글자(C:\ · C:/), 네트워크 공유(\\server, 섞인 빗금 \/server · /\server: 5회차 카본 B7), file: 주소, 집 폴더(~/문서),
+   글 처음 · 공백 · 따옴표 · 괄호 · 구분자 · 한글 바로 뒤의 역슬래시 이름(\문서, \Windows), 글 처음 · 공백 · 따옴표 · 괄호 · 구분자 뒤의 빗금 이름(/Users, /2026),
+   한글 바로 뒤에 빗금과 알려진 뿌리 폴더(폴더/Users, 설정/etc, 「폴더/Downloads」), 한글 바로 뒤에 빗금이 둘 넘게 이어져 확장자로 끝나는 파일(폴더/Downloads/견적.pdf).
+   「메일/SNS」 「경쟁사/공모전」 「1분기/2분기」 「A/B」 같은 병기와 https:// 주소는 경로가 아니다(6회차 카본 A2).
+   웹 주소에 없는 꼴(드라이브 · 역슬래시 · file: · ~/)은 원문 그대로에서 보고, 빗금 꼴만 웹 주소를 걷은 글에서 본다. 웹 주소를 걷다가 그 뒤에 붙은 경로까지
+   지우지 않는다(7회차 GA3 · 카본 A2: https://a.example,C:\고객\명단.xlsx) */
+const PATH_ROOTS = 'Users|home|etc|var|usr|opt|tmp|srv|root|mnt|media|Volumes|private|bin|sbin|lib|dev|proc|sys|boot|Library|Applications|System|Windows|ProgramData|AppData|Program Files|'
+  + 'Downloads|Documents|Desktop|Pictures|Music|Videos|OneDrive|Dropbox';
+const PATH_STRONG = new RegExp([
+  /(?<![A-Za-z0-9])[A-Za-z]:[\\/]/.source,
+  /\\[\\/]|\/\\/.source,
+  // 역슬래시로 둘러싼 이름(a\..\b · x\문서\y)은 앞 글자와 상관없이 경로다(7회차 카본 A2)
+  /\\[\p{L}\p{N}._~-]+\\/u.source,
+  /(?<![A-Za-z0-9])file:/.source,
+  /~[\\/]/.source,
+  /(?:^|[\s"'“”‘’`(\[{<「『=:,;|，；、가-힣])\\(?=[\p{L}\p{N}._~])/u.source,
+].join('|'), 'iu');
+const PATH_SLASH = new RegExp([
+  /(?:^|[\s"'“”‘’`(\[{<「『=:,;|，；、])\/(?=[\p{L}\p{N}._~])/u.source,
+  '[가-힣]\\/(?:' + PATH_ROOTS + ')(?![\\p{L}\\p{N}._~-])',
+  // 조각 길이 · 깊이에 상한을 두어 아주 긴 글에서도 한 자리를 끝까지 훑지 않는다
+  /[가-힣]\/(?:[^\s/\\"'“”‘’`<>「」『』]{1,64}\/){1,8}[^\s/\\"'“”‘’`<>「」『』]{1,64}?\.[A-Za-z][A-Za-z0-9]{0,4}(?![\p{L}\p{N}])/u.source,
+].join('|'), 'iu');
+/* http · https 주소 한 덩이. 공백 · 따옴표 · 꺾쇠 · 역슬래시와 목록 구분자(, ; | ， ； 、) 앞에서 끊는다. 괄호는 주소 안에 둔다(https://a.example/(ko)/상품).
+   주소 속 한글 경로(https://가게.예시/상품/detail)를 파일 경로로 보지 않게 빗금 꼴을 보기 전에 걷는다(6회차 GA4) */
+const WEB_URL = /\bhttps?:\/\/[^\s"'`<>\\「」『』“”‘’,;|，；、]+/giu;
+const mentionsPath = text => {
+  const s = String(text ?? '');
+  return PATH_STRONG.test(s) || PATH_SLASH.test(s.replace(WEB_URL, ' '));
+};
 /* file:// 주소는 스킴을 걷은 경로로 본다(file:///C:/a → C:/a, file://localhost/Users/a → /Users/a, file://host/share/a → \\host\share\a) */
 function fileUrlPath(v) {
   let p = String(v);
-  // 글자 풀기를 드라이브 앞 빗금 걷기보다 먼저 한다(file:///C%3A/a · file:///C:%2Fa도 C:/a로: 3회차 B2②)
-  try { p = decodeURIComponent(p); } catch { /* 그대로 */ }
+  // 글자 풀기를 드라이브 앞 빗금 걷기보다 먼저 한다(file:///C%3A/a · file:///C:%2Fa도 C:/a로: 3회차 B2②).
+  // 잘못된 %가 하나 섞여도 나머지 바른 %XX 묶음은 푼다(5회차 카본 B8)
+  p = p.replace(/(?:%[0-9A-Fa-f]{2})+/g, m => { try { return decodeURIComponent(m); } catch { return m; } });
+  // 드라이브 글자 앞의 빗금 수와 상관없이 드라이브 경로다(file:C:/a · file:/C:/a · file://C:\a · file://localhost/C:/a: 7회차 Q3)
+  const drive = /^file:(?:\/\/localhost)?\/{0,3}([A-Za-z]:[\\/].*)$/is.exec(p);
+  if (drive) return drive[1];
   const unc = /^file:\/\/([^/?#]+)(\/.*)$/i.exec(p);
-  if (unc && unc[1].toLowerCase() !== 'localhost') {
+  // 빗금 둘 뒤의 드라이브 글자(file://C:/a)는 공유 이름이 아니라 드라이브다(5회차 카본 B8)
+  if (unc && /^[A-Za-z]:$/.test(unc[1])) {
+    p = unc[1] + unc[2];
+  } else if (unc && unc[1].toLowerCase() !== 'localhost') {
     p = '\\\\' + unc[1] + unc[2].replace(/\//g, '\\');
   } else {
     p = p.replace(/^file:\/\/(?:localhost)?(?=\/)/i, '');
@@ -200,104 +231,15 @@ function fileUrlPath(v) {
   }
   return p;
 }
-function tidyPath(v) {
-  for (;;) {
-    let t = v.replace(/[.,;:!?|，；、·]+$/u, '').replace(PATH_PARTICLE, '');
-    // 짝 없는 닫는 괄호는 경로가 아니다
-    for (const [o, c] of [['(', ')'], ['[', ']'], ['{', '}'], ['<', '>'], ['「', '」'], ['『', '』']]) {
-      if (t.endsWith(c) && t.split(c).length > t.split(o).length) t = t.slice(0, -1);
-    }
-    if (t === v) return v;
-    v = t;
-  }
-}
-/* 빗금 하나로 시작하는 POSIX 경로가 정말 루트 경로인지(3회차 B3). 「메일/SNS」 「1분기/2분기」 「/about」은 경로가 아니다.
-   한글 바로 뒤면 알려진 최상위 폴더로 시작할 때만, 공백 · 구분자 뒤면 하위 구분자가 있거나 알려진 최상위 폴더거나 글 전체가 그 경로 하나일 때만 경로로 본다 */
-const POSIX_ROOTS = /^(?:etc|var|usr|bin|sbin|lib|lib32|lib64|opt|srv|home|root|tmp|private|users|volumes|library|system|applications|mnt|media|proc|sys|dev|boot|run|snap|cores|net|data|workspace|workspaces)$/i;
-function posixRootOk(v, afterKorean, whole) {
-  if (!v.startsWith('/') || v.startsWith('//')) return true;
-  const segs = v.split('/').filter(Boolean);
-  if (!segs.length) return false;
-  if (POSIX_ROOTS.test(segs[0])) return true;
-  return !afterKorean && (segs.length > 1 || whole);
-}
-/* 손님 PC에 실제로 있는 이름일 때만 참(공백이 든 폴더 · 확장자 없는 링크 후보를 고른다) */
-const existsOnDisk = p => { try { fs.lstatSync(p); return true; } catch { return false; } };
-/* 따옴표 없는 글에서 경로 후보를 찾는다. 돌려주는 각 항목은 {index, value} */
-function scanUnquoted(rest, out) {
-  const found = [];
-  const push = (index, value) => { if (value.length > 1 && !out.includes(value)) { out.push(value); found.push({index, value}); } };
-  let m;
-  const re = new RegExp(UNQUOTED_PATH.source, 'g');
-  const trimmed = rest.trim();
-  while ((m = re.exec(rest))) {
-    let v = m[1] ?? m[2];
-    const afterKorean = m[2] != null;
-    const fileUrl = v.startsWith('//') && /file:$/i.test(rest.slice(Math.max(0, m.index - 5), m.index));
-    // 웹 주소(https://)는 경로가 아니다. file:// 주소는 스킴을 걷은 경로다
-    if (v.startsWith('//') && rest[m.index - 1] === ':' && !fileUrl) continue;
-    // 공백이 든 따옴표 없는 경로: 다음 조각이 경로 조각이면 잇는다(C:/Example/My Work/Brief.md)
-    let end = m.index + m[0].length;
-    for (;;) {
-      const next = NEXT_CHUNK.exec(rest.slice(end));
-      if (!next || !/[\\/]/.test(next[2]) || !/^[A-Za-z0-9가-힣_.~-]/.test(next[2]) || ABS_START.test(next[2]) || /[,;)\]}>」』]$/u.test(v) || PATH_PARTICLE.test(v) || /\.[A-Za-z0-9]{1,8}$/.test(v.split(/[\\/]/).pop())) break;
-      v += next[1] + next[2]; end += next[0].length;
-    }
-    const base = v, baseEnd = end;
-    // 공백이 든 파일 이름(C:/고객/최종 보고서.pdf): 확장자가 보이는 조각까지 3조각 안에서 잇되, 위치 명사 앞에서는 멈추고 원본 조각도 보존한다(GA13 · CA1)
-    let orig = null;
-    if (!HAS_EXT.test(v.split(/[\\/]/).pop()) && !/[,;)\]}>」』]$/u.test(v) && !PATH_PARTICLE.test(v)) {
-      const words = [];
-      let at = end;
-      for (let k = 0; k < 3; k++) {
-        const next = NEXT_CHUNK.exec(rest.slice(at));
-        if (!next || /[\\/]/.test(next[2]) || ABS_START.test(next[2])) break;
-        if (/^(?:폴더|안|속|아래|중|에서)(?:$|의|에|에서|을|를|은|는|이|가|로|도|만)/u.test(next[2]) && k === 0) break;
-        words.push(next[0]); at += next[0].length;
-        if (HAS_EXT.test(tidyPath(next[2]))) { orig = v; v += words.join(''); end = at; break; }
-        if (PATH_PARTICLE.test(next[2]) || /[,;)\]}>」』]$/u.test(next[2])) break;
-      }
-      if (orig) {
-        const o = tidyPath(fileUrl ? fileUrlPath('file:' + orig) : orig);
-        if (o !== tidyPath(fileUrl ? fileUrlPath('file:' + v) : v)) push(m.index, o);
-      }
-    }
-    re.lastIndex = end;
-    if (fileUrl) v = fileUrlPath('file:' + v);
-    v = tidyPath(v);
-    if (!posixRootOk(v, afterKorean, trimmed === m[0].trim() || trimmed === v)) continue;
-    push(m.index, v);
-    // 따옴표 없는 공백 든 폴더 · 확장자 없는 링크(C:/Work/origin link): 뒤 낱말 1~3개를 이은 이름이 실제로 있으면 그것도 넘긴다(3회차 B2③).
-    // 없는 이름은 넘기지 않는다(「/home/u/work 확인해」의 없는 이름이 가장 가까운 조상 /home/u로 풀려 정상 목표를 막지 않게)
-    if (!fileUrl && !HAS_EXT.test(base.split(/[\\/]/).pop())) {
-      let joined = base, at = baseEnd;
-      for (let k = 0; k < 3; k++) {
-        const next = NEXT_CHUNK.exec(rest.slice(at));
-        if (!next || ABS_START.test(next[2])) break;
-        joined += next[0]; at += next[0].length;
-        for (const c of new Set([joined, tidyPath(joined)])) if (c !== v && existsOnDisk(c)) push(m.index, c);
-      }
-    }
-  }
-  return found;
-}
-function absolutePathsIn(text) {
-  const out = [];
-  let rest = String(text);
-  rest = rest.replace(/"([^"\n]{2,4096})"|'([^'\n]{2,4096})'|“([^”\n]{2,4096})”|`([^`\n]{2,4096})`/g, (all, a, b, c, d) => {
-    let v = (a ?? b ?? c ?? d ?? '').trim();
-    if (/^file:\/\//i.test(v)) v = fileUrlPath(v);
-    if (!ABS_START.test(v)) return all;
-    // 따옴표 조각은 통째로 넘기고, 그 안에서 공백 · 구분자 뒤에 이어진 다른 절대 경로도 함께 넘긴다(3회차 B2①)
-    out.push(v);
-    const inner = [];
-    scanUnquoted(v, inner);
-    // 통째 경로의 앞 조각은 실제로 있는 이름(공백 든 링크 등)일 때만 따로 넘긴다(「My Project (1)」의 「My」 같은 없는 조각은 넘기지 않는다)
-    for (const p of inner) if (!out.includes(p) && (!v.startsWith(p) || existsOnDisk(p))) out.push(p);
-    return ' '.repeat(all.length);
-  });
-  scanUnquoted(rest, out);
-  return out;
+/* 값 전체가 경로 하나인 글(구조 인자 · 확정 페이로드의 칸)이면 그 경로, 아니면 null. 줄바꿈이 든 글은 경로 하나가 아니다(글자를 푼 뒤에도 본다).
+   역슬래시 하나로 시작하는 경로(\Windows: 지금 드라이브의 뿌리)도 경로로 돌려 경계 가드가 본다(6회차 카본 A3).
+   경로로 돌리지 못한 file: · ~/ 꼴은 mentionsPath가 글 속 경로로 막는다 */
+function pathValueOf(v) {
+  if (typeof v !== 'string' || /[\r\n]/.test(v)) return null;
+  const t = /^file:/i.test(v) ? fileUrlPath(v) : v;
+  if (/[\r\n]/.test(t)) return null;
+  // 집 폴더(~)로 시작하는 값도 경로다. 실행기는 이런 경로를 받지 않는다(8회차 GA8)
+  return /^(?:[A-Za-z]:[\\/]|[\\/]|~(?:[\\/]|$))/.test(t) ? t : null;
 }
 
 /* ── 개인화 응답 ── */
@@ -308,7 +250,9 @@ async function readMotif(motifBrief, {compartment, taskSummary, account = null, 
   const timeout = new Promise(r => { timer = setTimeout(() => r({__timeout: true}), timeoutMs); timer.unref?.(); });
   let res;
   try { res = await Promise.race([Promise.resolve().then(() => motifBrief({compartment, intentEnum: motifDomain(compartment), taskSummary, account})), timeout]); }
-  catch { res = null; } finally { clearTimeout(timer); }
+  // 로그인이 바뀌었거나 고위험으로 막힌 답은 「개인화 없음」으로 바꾸지 않고 그대로 올린다(5회차 GB14). 그 밖의 오류만 개인화 없이 잇는다
+  catch (e) { if (['AUTH_CHANGED', 'MOTIF_BLOCKED_HIGH_RISK'].includes(e?.code)) throw e; res = null; } finally { clearTimeout(timer); }
+  if (res?.ok === false && ['AUTH_CHANGED', 'MOTIF_BLOCKED_HIGH_RISK'].includes(res?.code)) throw fail(res.code);
   if (res?.__timeout) return {...none, timedOut: true};
   const b = isObj(res?.brief) ? res.brief : isObj(res) ? res : {};
   const blocked = b.blocked_high_risk === true;
@@ -379,7 +323,8 @@ function attachedTo(dept, capability, attached) {
   if (typeof attached === 'function') { try { const list = attached(dept); if (Array.isArray(list)) return list.some(x => x === capability || x?.id === capability); } catch { /* 기본 규칙 */ } }
   return !!ATTACH[capability]?.(String(dept?.name || ''));
 }
-/* 단계를 맡을 부서. 지정한 부서도 그 기능이 붙어 있어야 하고, 고르지 않았으면 붙은 부서 가운데 금지 사항에 걸리지 않는 부서를 고른다 */
+/* 단계를 맡을 부서. 지정한 부서도 그 기능이 붙어 있어야 한다. 고르지 않았으면 그 기능이 붙고 금지 사항에 걸리지 않는 부서가 하나뿐일 때만 그 부서다.
+   둘 이상이면 목록 차례로 임의로 고르지 않고 거절한다(5회차 GB6 · GB7 · GB8: 목표 글의 부서 이름을 짐작하던 길을 걷었다). 빠른 시작은 makePlan이 부서를 먼저 정해 넘긴다 */
 function pickDept(departments, capability, departmentId, attached, action = null) {
   const list = Array.isArray(departments) ? departments.filter(d => isObj(d) && typeof d.id === 'string') : [];
   if (departmentId != null) {
@@ -390,9 +335,10 @@ function pickDept(departments, capability, departmentId, attached, action = null
   }
   const att = list.filter(x => attachedTo(x, capability, attached));
   if (!att.length) throw fail('CHIEF_PLAN_INVALID', {reason: 'NO_DEPARTMENT'});
-  const d = att.find(x => !prohibited(x, capability, action));
-  if (!d) throw fail('CHIEF_DEPARTMENT_PROHIBITED');
-  return d;
+  const free = att.filter(x => !prohibited(x, capability, action));
+  if (!free.length) throw fail('CHIEF_DEPARTMENT_PROHIBITED');
+  if (free.length > 1) throw fail('CHIEF_PLAN_INVALID', {reason: 'DEPARTMENT_AMBIGUOUS'});
+  return free[0];
 }
 /* 칸에 맞는 부서만. 개인 공간은 개인 공간으로 표시한 부서만 보고, 회사 공간은 개인 공간 부서를 보지 않는다 */
 function filterDepartmentsByCompartment(departments, compartment) {
@@ -506,6 +452,11 @@ function buildPlan(rawSteps, {departments = [], attached = null, motif = null, c
   if (brandSteps.some(x => x.action === 'select' && brandSteps.some(g => g.action === 'generate' && g.dept === x.dept))) throw fail('CHIEF_PLAN_INVALID', {reason: 'SELECT_WITH_GENERATE'});
   const steps = rawSteps.map((raw, i) => normalizeStep(raw, i, {departments, attached, compartment}));
   checkDag(steps);
+  // 큐 단계(오래 걸리는 작업)는 맡기기까지만 하므로, 그 결과에 기대는 단계는 세우지 않는다(5회차 기획 판단)
+  const byId = new Map(steps.map(x => [x.stepId, x]));
+  for (const x of steps) for (const d of x.dependsOn) { const dep = byId.get(d); if (dep && ruleOf(dep.capability, dep.method, dep.action)?.queue === true) throw fail('CHIEF_PLAN_INVALID', {reason: 'DEPENDS_ON_HANDOFF'}); }
+  // 같은 기능의 앞 단계에 기대는 단계는 그 앞 단계와 같은 부서에서 한다. 한 작업 사슬(읽기 → 초안 → 보내기)이 두 부서로 갈라지지 않는다(5회차 카본 B11)
+  for (const x of steps) for (const d of x.dependsOn) { const dep = byId.get(d); if (dep && dep.capability === x.capability && dep.departmentId !== x.departmentId) throw fail('CHIEF_PLAN_INVALID', {reason: 'DEPARTMENT_AMBIGUOUS'}); }
   // 같은 부서에서 시안 만들기와 시안 고르기를 한 계획에 함께 두지 않는다. 새 시안 번호는 계획 때 알 수 없다(의존 유무와 상관없이: GA13).
   // 다른 부서에서 이미 만든 시안 번호로 고르는 것은 허용한다(GA3)
   for (const s of steps) {
@@ -517,7 +468,7 @@ function buildPlan(rawSteps, {departments = [], attached = null, motif = null, c
   return gated;
 }
 
-/* ── 빠른 시작과 낱말 규칙 계획 ── */
+/* ── 빠른 시작 ── */
 const TEMPLATES = Object.freeze({
   'ch-morning-triage': Object.freeze({label: '아침 점검', goal: '아침 점검', steps: Object.freeze([
     {stepId: 's1', capability: 'auto-reply', method: 'snapshot', action: null},
@@ -551,190 +502,90 @@ function onlyAttached(raw, departments, attached, compartment = 'company') {
   while (changed) { changed = false; for (const s of raw) if (ok.has(s.stepId) && (s.dependsOn || []).some(d => !ok.has(d))) { ok.delete(s.stepId); changed = true; } }
   return raw.filter(s => ok.has(s.stepId)).map(s => ({...s, args: s.args ? {...s.args} : {}, dependsOn: [...(s.dependsOn || [])]}));
 }
-const KEYWORDS = Object.freeze([
-  ['competitors', /경쟁|competitor/i], ['contests', /공모전|지원\s*사업|contest/i],
-  ['market-demand', /(?:시장\s*수요|시장\s*조사|수요\s*조사|시장\s*규모|(?<![가-힣])시장(?![가-힣])|\bmarket\b)/i],
-  ['bizplan', /사업\s*계획|계획서|bizplan/i], ['oss', /(?:오픈\s*소스|(?<![A-Za-z])oss(?![A-Za-z]))/i], ['branding', /브랜딩|브랜드|brand/i], ['homepage', /홈페이지|웹사이트|homepage/i],
-]);
-/* 보내라는 분명한 지시: 시키는 꼴로 끝난 말만 친다. 「보내면」 「보내도」 「보내는」 「보내 달라는 문의」 「발송 일정」처럼 조건 · 설명 · 남의 말이거나 모호하면 발송 단계를 만들지 않는다 */
-const SEND_VERB = '(?:보내|(?:발송|전송)\\s*해)', SEND_STEM = '(?:보내|(?:발송|전송)\\s*하)';
-const SEND_ORDER = new RegExp('(?:' + [
-  SEND_VERB + '\\s*(?:줘요?|주세요|주십시오|주시겠어요|줄래요?|주고|드려요?|드리세요|라|요)', SEND_STEM + '(?:세요|십시오|자)',
-  SEND_VERB + '(?=\\s*(?:$|[.!~,…\\n]))', '(?:답장|메일|초안)(?:을|를)?\\s*' + SEND_STEM + '고(?!\\s*(?:싶|있|나|난|답|안|못))',
-  '(?:발송|전송)\\s*(?:진행|부탁)(?:해\\s*(?:줘|주세요)|해요|합니다|드려요|드립니다)?',
-].join('|') + ')(?![가-힣A-Za-z0-9])(?!\\s*["\'”’」』]?\\s*(?:라|란|하는|했))|(?:^|[.!?,;\\n]\\s*|\\b(?:please|and|then)\\s+)send\\b', 'i');
-/* 보내지 말라는 말(부정문)과 초안만 바라는 말. 지시가 함께 있어도 이 말이 이긴다 */
-const NO_SEND = /(?:보내지\s*(?:는\s*)?(?:말|마|않)|(?:보내|발송하|전송하)면\s*안|(?<![가-힣])(?:안|못)\s*(?:보내|발송|전송)|(?:보내|발송|전송)[^.!?\n]{0,12}금지|초안만[^.!?\n]{0,8}(?:보내|발송)|보내기\s*(?:금지|없이)|(?:발송|전송)\s*(?:은\s*)?(?:하지\s*(?:는\s*)?(?:말|마|않)|금지|없이|말고)|(?:don'?t|do\s+not|without)\s+send)/i;
-const VIEW_ONLY = /(?:초안만\s*(?:보여|확인|봐|보기|볼)|기존\s*(?:의\s*)?(?:답장\s*)?초안)/;
-/* 초안을 만들지 말라는 말과 「메일만 확인」 같은 읽기만 바라는 말: 새 문의를 읽어 초안을 쓰는 단계(check-now)도 발송도 세우지 않는다(3회차 GB4) */
-const NO_DRAFT = /(?:초안|답장)\s*(?:은|는|을|를|도)?\s*(?:새로\s*)?(?:만들|쓰|작성하|생성하)지\s*(?:는\s*)?(?:말|마|않)|(?:초안|답장)\s*(?:은|는)?\s*(?:만들|쓰|작성하)면\s*안|초안\s*(?:없이|금지|말고)|(?:메일|문의|편지함)\s*(?:들)?\s*만\s*(?:확인|보여|봐|보기|볼|조회|읽어)/;
-/* 발송 내역 · 정리 기록처럼 지난 기록만 보자는 말(뒤에 명시적 실행 동사가 있으면 조회 전용으로 꺾지 않는다: GA25 · GA26) */
-const HISTORY_ONLY = /(?:내역|기록|이력|목록|상태)\s*(?:을|를|만)?\s*(?:확인|보여|봐|보기|볼|조회|알려)/;
-const MAIL_EXEC_VERB = /(?:보내\s*줘|발송해|초안\s*(?:써|작성|만들)|답장\s*(?:써|작성|보내|발송))/;
-/* 패치 · 정리 목록이나 기록을 보자는 말은 읽기다(3회차 GB5) */
-const CLEAN_VIEW_ONLY = /(?:패치|정리)\s*(?:기록|내역|이력|목록|리스트|후보)|확인만|기록만|내역만|목록만|(?:보여|조회)/;
-/* 파일 정리(되돌릴 수 없음)는 저장 · 실행을 시키는 말이 있을 때만 세운다. 「패치」라는 이름씨만으로는 세우지 않는다(3회차 GB5) */
-const CLEAN_EXEC_VERB = /(?:패치\s*(?:를|을)?\s*(?:저장|만들|실행|적용)|정리\s*실행|정리해\s*(?:줘|주세요|주십시오|요)|정리하기)/;
-/* 정리하지 말라는 말이 있으면 파일 정리 단계도 만들지 않는다 */
-const NO_CLEAN = /(?:정리|패치|삭제|저장|실행)[^.!?\n]{0,8}(?:안\s*(?:돼|되)|지\s*(?:는\s*)?(?:마|말|않)|금지|말고)/;
-const MAIL_EXPLICIT = /(?:이?메일|받은편지함|보낸편지함|\bmail\b|\bemail\b)/i;
-const SNS_INQUIRY = /(?<![가-힣A-Za-z])(?:페이스북|인스타(?:그램)?|유튜브|틱톡|카카오톡|트위터|엑스(?=$|[^가-힣]|에|로)|(?<!메일\s)스레드|sns|댓글)/i;
-/* 따옴표 · 낫표 안의 글은 남(손님)이 쓴 말이다. 실행 지시를 읽을 때는 걷는다(3회차 GB2) */
-const QUOTED = /"[^"\n]*"|'[^'\n]*'|“[^”\n]*”|‘[^’\n]*’|「[^」\n]*」|『[^』\n]*』/g;
-const MAIL_RE = /문의|답장|메일|reply|inquir/i;
-const CLEAN_RE = /안\s*쓰는\s*코드|코드\s*정리|파일\s*정리|clean/i;
-/* 낱말 규칙의 모든 후보 단계(다섯 개 제한 전). usable(capability)이 거짓인 기능은 자리를 차지하지 않는다(3회차 GB10) */
-function ruleCandidates(goal, usable = () => true) {
-  if (outOfScopeGoal(goal)) throw fail('CAPABILITY_OUT_OF_SCOPE_PHASE1', {manual: MANUAL_GUIDE});
-  const out = [];
-  let n = 0;
-  const add = s => { out.push({stepId: 's' + (++n), ...s}); return 's' + n; };
-  // 실행 지시(보내기 · 정리하기)는 사장님이 직접 쓴 말에서만 읽는다
-  const own = String(goal).replace(QUOTED, ' ');
-  if (MAIL_RE.test(goal) && usable('auto-reply')) {
-    const channel = SNS_INQUIRY.test(goal) && !MAIL_EXPLICIT.test(goal) ? 'sns' : 'mail';
-    // 보내기는 메일 채널일 때만(SNS 문의의 답장은 메일 발송 단계로 바꾸지 않는다: 3회차 GB3)
-    const noDraft = NO_DRAFT.test(own);
-    const send = channel === 'mail' && !noDraft && SEND_ORDER.test(own) && !NO_SEND.test(goal);
-    // 기존 초안 · 지난 발송 기록만 보자는 말이면 새 문의를 읽지 않는다(단 명시적 실행 동사가 같이 있으면 실행한다)
-    const history = HISTORY_ONLY.test(goal) && !MAIL_EXEC_VERB.test(own) && !send;
-    const read = noDraft || VIEW_ONLY.test(goal) || history ? null : add({capability: 'auto-reply', method: 'act', action: 'check-now', args: {channel}});
-    const look = add({capability: 'auto-reply', method: 'snapshot', action: null, dependsOn: read ? [read] : []});
-    if (send) add({capability: 'auto-reply', method: 'act', action: 'draft-send', args: {}, dependsOn: [look]});
-  }
-  if (CLEAN_RE.test(goal) && usable('harness-clean')) {
-    const look = add({capability: 'harness-clean', method: 'snapshot', action: null});
-    const exec = CLEAN_EXEC_VERB.test(own);
-    const cleanViewOnly = CLEAN_VIEW_ONLY.test(own) && !exec;
-    if (exec && !cleanViewOnly && !NO_CLEAN.test(goal)) add({capability: 'harness-clean', method: 'act', action: 'save-patch', args: {}, dependsOn: [look]});
-  }
-  // 나머지 기능은 읽기(스냅숏)만 세우고, 목표 안에 먼저 나온 기능부터 둔다.
-  // 브랜딩 · 홈페이지도 1단계 기능처럼 읽기만 한다. 시안 · 초안 만들기와 다듬기는 계획 AI만 세운다(낱말로 쓰기 행동을 짐작하지 않는다: 2회차 GA4 · GA5 · GA8 · GA14 · GA15 · GA16)
-  const found = KEYWORDS.map(([cap, re]) => [cap, re.exec(goal)]).filter(([cap, m]) => m && usable(cap)).sort((x, y) => x[1].index - y[1].index);
-  for (const [cap] of found) add({capability: cap, method: 'snapshot', action: null});
-  return out;
-}
-/* 다섯 단계 제한은 쓸 수 있는 후보에 건다. 단계는 앞 단계에만 기대므로 앞에서 자른 목록도 비순환이다 */
-const ruleSteps = (goal, usable) => ruleCandidates(goal, usable).slice(0, 5);
-
 /* 계획 AI에 건네는 시안 고르기 규칙(본체 계획 프롬프트와 같은 글: A1) */
 const SELECT_RULE = '같은 부서에서 branding:generate와 branding:select를 한 계획에 함께 넣지 않는다. 새 시안을 만들 때는 generate만 계획하고, select는 이미 만들어진 readId와 optionId를 고를 때만 쓴다.';
-/* 목표에 그대로 적힌 부서(긴 이름부터 맞추고, 맞춘 자리는 짧은 이름이 다시 쓰지 않는다).
-   이름 앞은 낱말 경계여야 하고(「해외영업부」의 「영업부」가 아니다), 이름 뒤는 끝 · 공백 · 문장부호 또는 조사만 온다(「운영부담」 「개발부족」 「영업부진」 「영업부터」 「기획부분」은 부서가 아니다: 3회차 B5).
-   돌려주는 목록의 where는 부서마다 목표에서 이름이 나온 자리다(단계를 맡을 부서를 고를 때 쓴다: 3회차 GB9) */
-const DEPT_TAIL = '(?=(?:의|에서|에게|에|은|는|이|가|을|를|와|과|도|만|으로|로|랑|이랑|께서|께)?(?![가-힣A-Za-z0-9]))';
-function namedDepartments(goal, depts) {
-  let rest = String(goal || '');
-  const named = [];
-  named.where = new Map();
-  const list = depts.filter(d => isObj(d) && typeof d.id === 'string' && typeof d.name === 'string' && d.name.trim())
-    .sort((x, y) => y.name.trim().length - x.name.trim().length);
-  for (const d of list) {
-    const name = d.name.trim();
-    const at = new RegExp('(?<![가-힣A-Za-z0-9])' + name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + DEPT_TAIL, 'g');
-    const spots = [...rest.matchAll(at)].map(m => m.index);
-    if (!spots.length) continue;
-    named.push(d);
-    named.where.set(d.id, spots);
-    rest = rest.replace(at, ' '.repeat(name.length));
+/* 계획 AI에 건네는 계획 규칙(본체 계획 프롬프트와 같은 글) */
+const PLAN_RULES = '결제, 충전, SNS 게시를 해 달라는 목표면 steps를 비우고 outOfScope를 true로 답한다. 각 단계의 departmentId는 departments의 id 가운데 그 기능이 붙은 부서로 꼭 채운다. handoffActions에 든 행동은 맡기기까지만 하므로 그 단계에 dependsOn으로 기대는 단계를 만들지 않는다. 목표와 인자에 폴더나 파일 경로를 적지 않는다.';
+/* 빠른 시작의 부서: 기능마다 그 기능이 붙고, 빠른 시작이 그 기능에 쓰는 행동 어느 것에도 금지 사항이 걸리지 않는 부서에 그 기능의 단계를 모두 맡긴다.
+   같은 기능의 앞뒤 단계가 서로 다른 부서로 갈리지 않는다. 붙은 부서가 모두 금지에 걸리면 거절한다.
+   맡을 수 있는 부서가 하나면 그 부서에 맡기고, 둘 넘으면 짐작하지 않고 사람이 고른다(7회차 유호님 「고르는 칸 만들기」).
+   고를 것은 CHIEF_DEPARTMENT_CHOICE의 choices로 돌려준다. pick은 사람이 고른 {기능: 부서 id}다. 고른 부서가 그사이 맡을 수 없게 됐으면
+   남은 부서가 하나뿐이어도 그 부서로 바꾸지 않고 다시 고르게 한다(8회차 GA6: 사람이 고르지 않은 부서로 계획하지 않는다) */
+const deptLabel = d => (typeof d.name === 'string' && d.name.trim() ? d.name.trim().slice(0, 40) : d.id);
+function templateDepts(raw, depts, attached, pick = null) {
+  const list = depts.filter(d => isObj(d) && typeof d.id === 'string');
+  const chosen = new Map(), choices = [];
+  for (const cap of new Set(raw.map(x => x.capability))) {
+    const acts = raw.filter(x => x.capability === cap).map(x => (x.method === 'snapshot' ? null : x.action));
+    const att = list.filter(d => attachedTo(d, cap, attached));
+    const ok = att.filter(x => acts.every(a => !prohibited(x, cap, a)));
+    if (!ok.length) throw fail(att.length ? 'CHIEF_DEPARTMENT_PROHIBITED' : 'CHIEF_PLAN_INVALID', att.length ? {} : {reason: 'NO_DEPARTMENT'});
+    const want = isObj(pick) && typeof pick[cap] === 'string' ? pick[cap] : null;
+    const picked = want ? ok.find(d => d.id === want) : null;
+    if (picked) chosen.set(cap, picked.id);
+    else if (ok.length === 1 && !want) chosen.set(cap, ok[0].id);
+    else choices.push({capability: cap, name: LABELS[cap], departments: ok.map(d => ({id: d.id, name: deptLabel(d)}))});
   }
-  return named;
+  if (choices.length) throw fail('CHIEF_DEPARTMENT_CHOICE', {choices});
+  return raw.map(x => ({...x, departmentId: chosen.get(x.capability)}));
 }
-/* 목표에서 그 기능을 가리키는 낱말이 나온 자리 */
-const CAP_WORDS = Object.freeze({...Object.fromEntries(KEYWORDS), 'auto-reply': MAIL_RE, 'harness-clean': CLEAN_RE});
-const capSpots = (goal, cap) => (CAP_WORDS[cap] ? [...String(goal || '').matchAll(new RegExp(CAP_WORDS[cap].source, CAP_WORDS[cap].flags.replace('g', '') + 'g'))].map(m => m.index) : []);
-/* 기능을 맡을 수 있는 적힌 부서가 여럿이면, 그 기능 낱말 바로 앞에 적힌 부서(없으면 바로 뒤)를 고른다. 가릴 수 없으면 임의로 고르지 않는다 */
-function nearestNamed(fit, named, goal, cap) {
-  if (fit.length === 1) return fit[0];
-  const spots = capSpots(goal, cap);
-  if (!spots.length) return null;
-  const score = d => Math.min(...(named.where?.get(d.id) || []).flatMap(p => spots.map(c => (p <= c ? c - p : 1e6 + p - c))));
-  const ranked = fit.map(d => [d, score(d)]).sort((x, y) => x[1] - y[1]);
-  return ranked[0][1] === ranked[1][1] ? null : ranked[0][0];
+/* 빠른 시작 단계에 부서를 정한다. 이 칸의 부서만 보고, 고를 것이 남으면 CHIEF_DEPARTMENT_CHOICE로 멈춘다(실행기는 개인화를 부르기 전에 이것부터 본다) */
+function templatePick(template, {departments = [], attached = null, compartment = 'company', pick = null} = {}) {
+  if (!TEMPLATE_IDS.includes(template)) throw fail('CHIEF_GOAL_INVALID');
+  const depts = filterDepartmentsByCompartment(departments, compartment);
+  const kept = onlyAttached(TEMPLATES[template].steps.map(x => ({...x})), depts, attached, compartment);
+  if (!kept.length) throw fail('CHIEF_PLAN_INVALID', {reason: 'NO_STEPS'});
+  return {kept, steps: templateDepts(kept, depts, attached, pick)};
 }
-/* 부서를 적지 않은 단계와 계획 AI가 목표에 없는 부서를 고른 단계는 목표에 적힌 부서 가운데 그 기능이 붙은 부서로 보낸다.
-   이 칸에 아예 없는 부서 번호는 고쳐 주지 않고 그대로 두어 buildPlan이 거절한다(GA8).
-   적힌 부서 어디에도 붙지 않은 기능이면 다른 부서로 몰래 돌리지 않고 거절한다(2회차 GA12).
-   붙은 적힌 부서가 여럿이면 업무 낱말에 붙은 부서를 고르고, 가릴 수 없으면 거절한다(3회차 GB9) */
-function assignNamedDepts(raw, named, attached, depts, goal = '') {
-  if (!named.length) return raw;
-  const other = id => depts.some(d => d.id === id) && !named.some(d => d.id === id);
-  return raw.map(s => {
-    if (!isObj(s) || (s.departmentId != null && !other(String(s.departmentId)))) return s;
-    const cap = typeof s.capability === 'string' ? s.capability.trim() : '';
-    const fit = named.filter(d => attachedTo(d, cap, attached));
-    if (!fit.length) throw fail('CHIEF_PLAN_INVALID', {reason: 'NOT_ATTACHED', explicitDepartmentMismatch: true});
-    const pick = nearestNamed(fit, named, goal, cap);
-    if (!pick) throw fail('CHIEF_PLAN_INVALID', {reason: 'DEPARTMENT_AMBIGUOUS', explicitDepartmentMismatch: true});
-    return {...s, departmentId: pick.id};
-  });
-}
-/* 계획 만들기: 빠른 시작 → 계획 AI 차례 → 낱말 규칙 순서 */
-async function makePlan({goal, template = null, departments = [], attached = null, plannerTurn = null, motif = null, model = null, compartment = 'company', account = null}) {
-  // 고위험 차단은 빠른 시작 · 계획 AI · 낱말 규칙보다 먼저 멈춘다
+/* 계획 AI가 없을 때(본체가 넣지 않았거나 CLI · 권한이 없다)의 오류 코드 */
+const PLANNER_GONE = Object.freeze(['NO_CLI', 'NOT_ALLOWED']);
+/* 계획 만들기: 빠른 시작이면 고정 단계, 아니면 계획 AI 차례. 계획 AI가 없거나 실패하면 다른 길로 회수하지 않고 멈춘다 */
+async function makePlan({goal, template = null, departments = [], attached = null, plannerTurn = null, motif = null, model = null, compartment = 'company', account = null, alive = null, pick = null}) {
+  // 고위험 차단은 빠른 시작 · 계획 AI보다 먼저 멈춘다
   if (motif?.blocked === true) throw fail('MOTIF_BLOCKED_HIGH_RISK');
   if (template != null && !TEMPLATE_IDS.includes(template)) throw fail('CHIEF_GOAL_INVALID');
   const depts = Array.isArray(departments) ? departments : [];
   const guidance = depts.flatMap(d => prohibitionRules(d).free.map(t => ({departmentId: d.id, rule: t})));
-  let raw = null, source = 'rules', templateComplete = null;
   if (template) {
-    raw = onlyAttached(TEMPLATES[template].steps.map(s => ({...s})), depts, attached, compartment); source = 'template';
+    const {kept, steps: picked} = templatePick(template, {departments: depts, attached, compartment, pick});
+    const steps = buildPlan(picked, {departments: depts, attached, motif, compartment});
     // 붙은 부서가 없어 빠진 단계가 있으면 실행은 하되 빠른 시작 실적으로는 치지 않는다
-    templateComplete = raw.length === TEMPLATES[template].steps.length;
+    return {steps, source: 'template', guidance, caution: motif?.caution === true, templateComplete: kept.length === TEMPLATES[template].steps.length && steps.length === TEMPLATES[template].steps.length};
   }
-  else if (typeof plannerTurn === 'function') {
-    // 1단계 밖 목표는 계획 AI에 넘기기 전에 막는다(AI가 돌려 계획하지 못하게)
-    if (outOfScopeGoal(goal)) throw fail('CAPABILITY_OUT_OF_SCOPE_PHASE1', {manual: MANUAL_GUIDE});
-    const capsOf = d => CAPABILITIES.filter(c => attachedTo(d, c, attached));
-    // 이 칸에서 쓰지 않는 기능은 계획 AI에 건네지 않는다
-    const live = new Set(depts.flatMap(capsOf).filter(c => capabilityAllowedIn(c, compartment)));
-    let extraCaution = false;
-    try {
-      const res = await plannerTurn({taskSummary: maskGoal(goal, 1000), compartment, model, account, items: motif?.items || [], motifTimedOut: motif?.timedOut === true, motifDegraded: motif?.degraded === true,
-        onCaution: () => { extraCaution = true; },
-        // 행동마다 채울 수 있는 인자 키를 함께 건넨다(나머지 키는 null: 카본 A1)
-        capabilities: CAPABILITIES.filter(c => live.has(c)).map(c => ({capability: c, name: LABELS[c], snapshot: !!CHIEF_ACTION_TABLE[c].snapshot[null], actions: Object.keys(CHIEF_ACTION_TABLE[c].act),
-          actionArgs: Object.fromEntries(Object.entries(CHIEF_ACTION_TABLE[c].act).map(([a, r]) => [a, [...r.args]])),
-          // 행동마다 반드시 채울 인자(2회차 GA9)
-          requiredArgs: Object.fromEntries(Object.entries(CHIEF_ACTION_TABLE[c].act).map(([a, r]) => [a, [...r.required]]))})),
-        departments: depts.map(d => ({id: d.id, name: d.name, capabilities: capsOf(d).filter(c => capabilityAllowedIn(c, compartment)), prohibited: prohibitionRules(d).rules})),
-        guidance: guidance.map(g => ({...g, rule: maskGoal(g.rule, 200)})),
-        limits: '부서 금지 사항 가운데 자유 서술 규칙은 안내로만 전달되며 코드가 막지 않습니다. ' + SELECT_RULE});
-      // 계획 AI 쪽 개인화가 주의 모드면 제한을 강화한다(완화는 없다)
-      if (res?.caution === true) extraCaution = true;
-      if (Array.isArray(res?.steps)) { raw = res.steps; source = 'ai'; }
-    } catch (e) { if (['AUTH_CHANGED', 'MOTIF_BLOCKED_HIGH_RISK'].includes(e?.code)) throw e; raw = null; }
-    if (extraCaution) motif = {...(motif || {}), caution: true};
+  if (typeof plannerTurn !== 'function') throw fail('CHIEF_PLANNER_UNAVAILABLE');
+  const capsOf = d => CAPABILITIES.filter(c => attachedTo(d, c, attached));
+  // 이 칸에서 쓰지 않는 기능은 계획 AI에 건네지 않는다
+  const live = new Set(depts.flatMap(capsOf).filter(c => capabilityAllowedIn(c, compartment)));
+  let extraCaution = false, res;
+  try {
+    // alive: 지우기 · 로그인 전환 뒤에는 거짓. 계획 AI 차례가 기다리는 사이에도 이것으로 멈춘다(5회차 카본 A2)
+    res = await plannerTurn({taskSummary: maskGoal(goal, 1000), compartment, model, account, alive: typeof alive === 'function' ? alive : null, items: motif?.items || [], motifTimedOut: motif?.timedOut === true, motifDegraded: motif?.degraded === true,
+      onCaution: () => { extraCaution = true; },
+      // 행동마다 채울 수 있는 인자 키를 함께 건넨다(나머지 키는 null: 카본 A1)
+      capabilities: CAPABILITIES.filter(c => live.has(c)).map(c => ({capability: c, name: LABELS[c], snapshot: !!CHIEF_ACTION_TABLE[c].snapshot[null], actions: Object.keys(CHIEF_ACTION_TABLE[c].act),
+        actionArgs: Object.fromEntries(Object.entries(CHIEF_ACTION_TABLE[c].act).map(([a, r]) => [a, [...r.args]])),
+        // 행동마다 반드시 채울 인자(2회차 GA9)
+        requiredArgs: Object.fromEntries(Object.entries(CHIEF_ACTION_TABLE[c].act).map(([a, r]) => [a, [...r.required]])),
+        // 맡기기까지만 하는 큐 행동(그 결과에 기대는 단계를 세우지 않는다)
+        handoffActions: Object.entries(CHIEF_ACTION_TABLE[c].act).filter(([, r]) => r.queue === true).map(([a]) => a)})),
+      departments: depts.map(d => ({id: d.id, name: d.name, capabilities: capsOf(d).filter(c => capabilityAllowedIn(c, compartment)), prohibited: prohibitionRules(d).rules})),
+      guidance: guidance.map(g => ({...g, rule: maskGoal(g.rule, 200)})),
+      limits: '부서 금지 사항 가운데 자유 서술 규칙은 안내로만 전달되며 코드가 막지 않습니다. ' + SELECT_RULE + ' ' + PLAN_RULES});
+  } catch (e) {
+    if (['AUTH_CHANGED', 'CHIEF_WIPED', 'MOTIF_BLOCKED_HIGH_RISK'].includes(e?.code)) throw e;
+    // 계획 AI가 없는 것과 계획 AI가 실패한 것을 나눈다. 어느 쪽도 다른 계획으로 회수하지 않는다
+    if (PLANNER_GONE.includes(e?.code)) throw fail('CHIEF_PLANNER_UNAVAILABLE');
+    throw fail('CHIEF_PLAN_INVALID', {reason: 'PLANNER_FAILED'});
   }
-  // 빠른 시작이 아닌 계획(낱말 규칙 · 부서를 비워 둔 AI 단계)은 목표에 적힌 부서를 따른다(2회차 GA12)
-  const named = template ? [] : namedDepartments(goal, depts);
-  // 낱말 규칙은 이 칸에서 쓰고 부서가 붙은 기능만 후보로 세운 뒤 다섯 단계로 자른다(붙지 않은 기능이 자리를 먼저 차지하지 않게: 3회차 GB10)
-  const usable = cap => capabilityAllowedIn(cap, compartment) && depts.some(d => isObj(d) && attachedTo(d, cap, attached));
-  const rules = () => assignNamedDepts(onlyAttached(ruleSteps(goal, usable), depts, attached, compartment), named, attached, depts, goal);
-  if (!raw) raw = rules();
-  else if (source === 'ai') {
-    // 부서와 무관한 명시적 차단은 적힌 부서로 다시 배정(NOT_ATTACHED 거절)하기 전에 먼저 올린다(3회차 B1)
-    // (표에 없는 행동과 적힌 부서의 NOT_ATTACHED는 둘 다 낱말 규칙으로 돌리지 않는 거절이라 기존 순서를 둔다)
-    const strong = strongestRejection(raw, {departments: depts, attached, compartment, deptChecks: false});
-    if (strong && ['SECRET_IN_GOAL', 'CAPABILITY_OUT_OF_SCOPE_PHASE1'].includes(strong.code)) throw strong;
-    raw = assignNamedDepts(raw, named, attached, depts, goal);
-  }
-  if (!raw.length) throw fail('CHIEF_PLAN_INVALID', {reason: 'NO_STEPS'});
-  let steps;
-  try { steps = buildPlan(raw, {departments: depts, attached, motif, compartment}); }
-  catch (e) {
-    // AI 계획의 모양이 틀리거나 붙은 부서가 없으면 낱말 규칙 계획으로 회수한다. 표에 없는 행동(CHIEF_ACTION_NOT_ALLOWED) 등 명시적 차단은 그대로 올린다.
-    // 이 칸에 없는 부서를 적은 계획(GA8)과 같은 부서의 시안 만들기 · 고르기 동시 계획(GA13)은 낱말 규칙으로 돌려 통과시키지 않는다
-    // AI가 고른 부서에 그 기능이 붙어 있지 않은 계획(NOT_ATTACHED)도 다른 부서의 계획으로 바꾸지 않는다(GA4)
-    if (source !== 'ai' || e?.code !== 'CHIEF_PLAN_INVALID' || e?.explicitDepartmentMismatch === true || e?.reason === 'SELECT_WITH_GENERATE' || e?.reason === 'NOT_ATTACHED') throw e;
-    const back = rules();
-    if (!back.length) throw e;
-    raw = back; source = 'rules';
-    steps = buildPlan(raw, {departments: depts, attached, motif, compartment});
-  }
-  return {steps, source, guidance, caution: motif?.caution === true, templateComplete: template ? templateComplete === true && steps.length === TEMPLATES[template].steps.length : null};
+  // 계획 AI 쪽 개인화가 주의 모드면 제한을 강화한다(완화는 없다)
+  if (res?.caution === true || extraCaution) motif = {...(motif || {}), caution: true};
+  // 결제 · 충전 · SNS 게시를 시키는 목표라고 계획 AI가 답했으면 수동 안내로 멈춘다
+  if (res?.outOfScope === true) throw fail('CAPABILITY_OUT_OF_SCOPE_PHASE1', {manual: MANUAL_GUIDE});
+  if (!Array.isArray(res?.steps) || !res.steps.length) throw fail('CHIEF_PLAN_INVALID', {reason: 'NO_STEPS'});
+  const steps = buildPlan(res.steps, {departments: depts, attached, motif, compartment});
+  return {steps, source: 'ai', guidance, caution: motif?.caution === true, templateComplete: null};
 }
 
-module.exports = {CAPABILITIES, LABELS, CHIEF_ACTION_TABLE, IRREVERSIBLE_ALLOWED, SENSITIVITY, TEMPLATES, TEMPLATE_IDS, BENCHMARK_TEMPLATES, SELECT_RULE, MANUAL_GUIDE, ruleOf, rankOf, higher,
-  checkGoal, maskGoal, motifDomain, absolutePathsIn, readMotif, prohibitionRules, prohibited, cleanArgs, argsDigestOf, checkDag, dependentsOf, normalizeStep,
-  applyMotif, buildPlan, makePlan, ruleSteps, ruleCandidates, strongestRejection, namedDepartments, assignNamedDepts, attachedTo, pickDept, filterDepartmentsByCompartment, outOfScopeGoal, ruleAllowedIn, capabilityAllowedIn};
+module.exports = {CAPABILITIES, LABELS, CHIEF_ACTION_TABLE, IRREVERSIBLE_ALLOWED, SENSITIVITY, TEMPLATES, TEMPLATE_IDS, BENCHMARK_TEMPLATES, SELECT_RULE, PLAN_RULES, MANUAL_GUIDE, ruleOf, rankOf, higher,
+  checkGoal, maskGoal, motifDomain, mentionsPath, pathValueOf, fileUrlPath, readMotif, prohibitionRules, prohibited, cleanArgs, argsDigestOf, checkDag, dependentsOf, normalizeStep,
+  applyMotif, buildPlan, makePlan, strongestRejection, attachedTo, pickDept, templateDepts, templatePick, filterDepartmentsByCompartment, ruleAllowedIn, capabilityAllowedIn};

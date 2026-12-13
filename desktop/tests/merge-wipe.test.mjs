@@ -226,7 +226,9 @@ async function chiefBench(t) {
   const state = {signedIn: true, sessionGeneration: 1, account: {synk_user_id: A}};
   const bus = createLifecycle({readAuth: () => state, deliver() {}, log() {}});
   bus.publish(state); bus.ack(bus.announced());
-  const host = createSolioChiefHost({userData: b.userData, getAuthState: () => state, appRoot: b.userData, departments: async () => [{id: 'dmkt01', name: '마케팅부', prohibitions: []}, {id: 'dplan01', name: '기획부'}, {id: 'pmkt01', name: '마케팅부', compartment: 'personal'}, {id: 'pplan01', name: '기획부', compartment: 'personal'}], motifBrief: async () => ({degraded_no_brief: true}), plannerTurn: async () => null, allowedFolders: () => [],
+  const host = createSolioChiefHost({userData: b.userData, getAuthState: () => state, appRoot: b.userData, departments: async () => [{id: 'dmkt01', name: '마케팅부', prohibitions: []}, {id: 'dplan01', name: '기획부'}, {id: 'pmkt01', name: '마케팅부', compartment: 'personal'}, {id: 'pplan01', name: '기획부', compartment: 'personal'}], motifBrief: async () => ({degraded_no_brief: true}),
+    // 자유 목표는 계획 AI가 있을 때만 계획한다(치프 검수 e). 그 칸의 마케팅부가 경쟁사를 읽는 한 단계를 돌려준다
+    plannerTurn: async x => ({steps: [{stepId: 's1', capability: 'competitors', method: 'snapshot', action: null, args: {}, departmentId: x.compartment === 'personal' ? 'pmkt01' : 'dmkt01'}]}), allowedFolders: () => [],
     office: {snapshot: async () => ({ok: false, code: 'NOT_FOUND'}), act: async () => ({ok: false, code: 'NOT_FOUND'})}, timings: {planPerMinute: 100}, onProgress() {}});
   const text = main.replace(/\r\n/g, '\n'), block = start => { const a = text.indexOf(start), line = text.slice(a, text.indexOf('\n', a)); return line.endsWith('{') ? text.slice(a, text.indexOf('\n}', a) + 2) : line; };
   const ctx = {runtime: {clientId: 'platform'}, smoke: false, quitSequence: {accepting: () => true}, lifecycle: bus, writeGuard: guard, handWiredScope, accountStatus: () => state, trackSolioServiceResult: (_k, _o, result) => result, solioErrorOwnerKey: () => '', dataWipe: () => b.wipe, solioChief: () => host, Promise, Set};

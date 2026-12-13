@@ -52,7 +52,7 @@ function harness(t, opts = {}) {
   h.host = createSolioChiefHost({userData, appRoot, now, office, getAuthState: () => ({signedIn: true, sessionGeneration: 1, account: {synk_user_id: 'member-a'}}),
     departments: async () => { h.deptCalls += 1; await h.onDept?.(h.deptCalls); return h.depts; },
     motifBrief: async () => { await h.onMotif?.(); return h.motif ?? {degraded_no_brief: true}; },
-    plannerTurn: async () => (h.planner ? {steps: clone(h.planner)} : null),
+    plannerTurn: async x => { await h.onPlanner?.(x); return h.planner ? {steps: clone(h.planner)} : null; },
     ...(opts.review ? {reviewTurn: (...a) => h.review(...a)} : {}), allowedFolders: () => [work],
     timings: {pollMs: 2, planPerMinute: 100}, ...(opts.io ? {io: opts.io} : {}), ...(opts.syncIo ? {syncIo: opts.syncIo} : {})});
   t.after(async () => {
@@ -206,50 +206,46 @@ test('GB3 이웃: 확인을 쓴 뒤 첫 호출 전에 취소가 먼저 들어왔
   assert.deepEqual([h.acts, h.steps(runId).s1], [[], 'cancelled:CANCELLED']);
 });
 
-/* ── GB6 · GB7 ── */
-const QUEUE_PLAN = [{stepId: 's1', capability: 'competitors', method: 'act', action: 'read', args: {}}, READ('s2', 'contests', ['s1']), READ('s3', 'market-demand')];
-async function queueCase(t, {doneAfter, lookAfter, withAt = true, viaSnapshot = false}) {
+/* ── GB6 · GB7(5회차 기획 판단으로 바뀜): 큐 단계는 맡기기까지만 한다 ──
+   예전에는 큐 단계의 끝남을 공개 스냅숏으로 짐작해 뒤 단계를 기다리게 했다(대기 한도 120초 · 24시간). 그 짐작이 검수 세 번 연속 P1을 내어 걷었다.
+   지금은 접수되면 그 단계는 맡김(submitted)으로 끝나고, 그 뒤 스냅숏이 무엇으로 바뀌어도 다시 판정하지 않는다 */
+const COMP_READ = {stepId: 's1', capability: 'competitors', method: 'act', action: 'read', args: {}};
+test('5회차 GB6: 큐 단계에 기대는 계획은 세우지 않고, 기대지 않는 큐 단계는 접수되면 맡김으로 끝나 실행이 마감된다', async t => {
   const h = harness(t);
-  const run = await h.plan(QUEUE_PLAN);
-  const reached = deferred(), gate = deferred();
-  h.snaps['market-demand'] = async () => { reached.resolve(); await gate.promise; return {latest: {n: 1}}; };
-  await h.approve(run); await reached.promise;
-  const at = h.read(run.runId).steps[0].queue.submittedAt;
-  h.snaps.competitors = {read: {taskId: 'task-1', items: [{name: 'A'}], ...(withAt ? {at: at + doneAfter} : {})}, state: 'idle', task: null};
-  h.clock.skew += lookAfter;
-  if (viaSnapshot) await h.call('snapshot');
-  const first = h.steps(run.runId);
-  gate.resolve(); await h.host.settle();
-  return viaSnapshot ? first : h.steps(run.runId);
-}
-test('GB6: 큐 작업이 대기 한도 120초를 넘겨 끝났으면 늦게 조회해도 큐 단계만 완료하고 뒤 단계는 시작하지 않는다', async t => {
-  assert.deepEqual(await queueCase(t, {doneAfter: 130000, lookAfter: 140000}), {s1: 'completed', s2: 'blocked_dependency:STEP_TIMEOUT', s3: 'completed'});
-  assert.equal((await queueCase(t, {doneAfter: 120001, lookAfter: 140000})).s2, 'blocked_dependency:STEP_TIMEOUT');
-});
-test('GB6 경계: 한도 안(정확히 120초 포함)에 끝난 작업은 늦게 조회해도 뒤 단계를 이어 가고, 끝난 시각을 모르면 확인한 시각으로 본다', async t => {
-  assert.equal((await queueCase(t, {doneAfter: 120000, lookAfter: 140000})).s2, 'completed');
-  assert.equal((await queueCase(t, {doneAfter: 100000, lookAfter: 140000})).s2, 'completed');
-  assert.equal((await queueCase(t, {lookAfter: 140000, withAt: false})).s2, 'blocked_dependency:STEP_TIMEOUT');
-  assert.equal((await queueCase(t, {lookAfter: 60000, withAt: false})).s2, 'completed');
-});
-test('GB6 이웃: 화면 조회가 먼저 큐 완료를 적을 때도 같은 한도로 뒤 단계를 닫는다', async t => {
-  const got = await queueCase(t, {doneAfter: 130000, lookAfter: 140000, viaSnapshot: true});
-  assert.deepEqual([got.s1, got.s2], ['completed', 'blocked_dependency:STEP_TIMEOUT']);
-});
-for (const [name, hours, look, at, want] of [['25시간 뒤 생긴 결과', 25, 26, true, 'failed:STEP_TIMEOUT'], ['23시간 뒤 생겨 늦게 본 결과', 23, 30, true, 'completed'], ['시각 없는 결과(처음 확인한 시각으로 24시간을 본다: GC7)', 25, 26, false, 'failed:STEP_TIMEOUT'], ['시각 없는 결과를 23시간에 확인', 23, 23, false, 'completed']]) {
-  test(`GB7: 작업 번호 없는 홈페이지 다듬기는 revision.at으로 24시간 한도를 본다: ${name}`, async t => {
-    const h = harness(t);
-    h.snaps.homepage = {draftRun: {id: 'draft-1', status: 'completed'}, revision: {id: 'rev-1', at: 1}, list: [], running: false};
-    const run = await h.plan([{stepId: 's1', capability: 'homepage', method: 'act', action: 'revise', args: {instruction: '첫 화면을 더 밝게'}}]);
-    await h.approve(run); await h.host.settle();
+  h.planner = [COMP_READ, READ('s2', 'contests', ['s1'])];
+  const bad = await h.call('plan', {goal: '부탁한 일을 순서대로 해 줘'});
+  assert.deepEqual([bad.ok, bad.code, bad.reason], [false, 'CHIEF_PLAN_INVALID', 'DEPENDS_ON_HANDOFF']);
+  const run = await h.plan([COMP_READ, READ('s3', 'market-demand')]);
+  await h.approve(run); await h.host.settle();
+  assert.deepEqual(h.steps(run.runId), {s1: 'submitted', s3: 'completed'});
+  const v = h.read(run.runId);
+  assert.equal(v.status, 'completed');
+  assert.ok(Number.isFinite(v.steps[0].finishedAt), '맡긴 단계도 끝난 시각이 있다');
+  assert.deepEqual(Object.keys(v.steps[0].queue).sort(), ['submittedAt', 'taskId'], '끝남 판정용 기준 스냅숏을 남기지 않는다');
+  assert.match(v.steps[0].result.summary, /맡겼습니다/);
+  assert.match(v.brief.conclusion, /맡겨 두었으니 끝나면 그 방에서 결과를 확인하시면 됩니다/);
+  assert.deepEqual(h.acts.filter(k => k === 'competitors:read'), ['competitors:read'], '한 번만 넘긴다');
+  // 하루가 지나 스냅숏이 바뀌어도(끝남 · 실패 · 남의 결과) 다시 판정하지 않는다
+  for (const snap of [{read: {taskId: 'task-1', items: [{name: 'B'}]}, state: 'idle', task: null}, {read: {items: []}, state: 'idle', task: null, lastError: {taskId: 'task-1', code: 'MY_FAIL'}}]) {
+    h.snaps.competitors = snap;
+    h.clock.skew += 26 * HOUR;
+    const s = await h.call('snapshot');
+    assert.equal(s.recent.find(r => r.runId === run.runId).status, 'completed');
     assert.equal(h.steps(run.runId).s1, 'submitted');
-    const from = h.read(run.runId).steps[0].queue.submittedAt;
-    h.snaps.homepage = {...h.snaps.homepage, revision: {id: 'rev-2', ...(at ? {at: from + hours * HOUR} : {})}};
-    h.clock.skew += look * HOUR;
-    await h.call('snapshot');
-    assert.equal(h.steps(run.runId).s1, want);
-  });
-}
+  }
+  assert.equal(h.acts.filter(k => k === 'competitors:read').length, 1);
+});
+test('5회차 GB7: 작업 번호 없는 홈페이지 다듬기도 맡김으로 끝나고, 하루가 지나도 실패로 바꾸지 않는다', async t => {
+  const h = harness(t);
+  h.snaps.homepage = {draftRun: {id: 'draft-1', status: 'completed'}, revision: {id: 'rev-1', at: 1}, list: [], running: false};
+  const run = await h.plan([{stepId: 's1', capability: 'homepage', method: 'act', action: 'revise', args: {instruction: '첫 화면을 더 밝게'}, departmentId: 'ddev01'}]);
+  await h.approve(run); await h.host.settle();
+  assert.equal(h.steps(run.runId).s1, 'submitted');
+  h.snaps.homepage = {...h.snaps.homepage, revision: {id: 'rev-2'}};
+  h.clock.skew += 25 * HOUR;
+  await h.call('snapshot');
+  assert.deepEqual([h.steps(run.runId).s1, h.read(run.runId).status], ['submitted', 'completed']);
+});
 
 /* ── GC2 · GC3 · GC9 ── */
 /* 다음 wipe.json 쓰기를 여는 순간 hook을 한 번 돌린다 */
@@ -302,8 +298,10 @@ test('GC9: 회원 전체 지우기가 일부만 끝나도 이미 넘긴 건수�
   const state = {fail: false};
   const io = {...fsp, rm: async (f, o) => { if (state.fail && f.includes(path.sep + 'company' + path.sep)) throw Object.assign(new Error('EBUSY'), {code: 'EBUSY'}); return fsp.rm(f, o); }};
   const h = harness(t, {io});
-  const run = await h.plan([{stepId: 's1', capability: 'competitors', method: 'act', action: 'read', args: {}}], {compartment: 'personal'});
+  // 맡긴 단계가 있고 아직 확인을 기다리는 실행(끝난 실행의 맡김도 기간과 상관없이 센다: 6회차 GB2 · 7회차 GA11)
+  const run = await h.plan([{stepId: 's1', capability: 'competitors', method: 'act', action: 'read', args: {}}, {...SEND, stepId: 's2'}], {compartment: 'personal'});
   await h.approve(run, {compartment: 'personal'}); await h.host.settle();
+  assert.equal(h.read(run.runId, 'personal').status, 'awaiting_approval');
   await h.plan(null);
   const wipeAll = async () => h.call('wipe', {scope: 'member', confirmToken: (await h.call('snapshot')).wipe.memberToken});
   state.fail = true;
@@ -496,72 +494,16 @@ test('GC8 이웃: 고쳐 쓴 실행은 화면 조회에도 고쳤다고 남아 �
 });
 
 /* ════════ 백엔드 묶음 c(2026-12-13): 큐 판정 · 시간 예산 · 확인 카드 · 결론 ════════ */
-/* 큐 단계 하나를 넘기고(제출 전 기준은 base), 제출 뒤 스냅숏을 after로 바꿔 화면 조회 한 번 뒤의 단계 상태를 돌려준다 */
-async function judge(t, {step, taskId, base, after}) {
-  const h = harness(t);
-  const key = step.capability + ':' + step.action;
-  if (base) h.snaps[step.capability] = base;
-  h.actImpl[key] = () => ({ok: true, queued: true, ...(taskId ? {id: taskId} : {})});
-  const run = await h.plan([{stepId: 's1', method: 'act', args: {}, ...step}]);
-  await h.approve(run); await h.host.settle();
-  assert.equal(h.steps(run.runId).s1, 'submitted');
-  for (const a of [].concat(after)) { h.snaps[step.capability] = typeof a === 'function' ? a(h) : a; await h.call('snapshot'); }
-  return h.steps(run.runId).s1;
-}
-const REVISE = {capability: 'homepage', action: 'revise', args: {instruction: '첫 화면을 밝게'}}, GENERATE = {capability: 'homepage', action: 'generate'}, COMP = {capability: 'competitors', action: 'read'};
-test('C2 ①: 다듬기 결과(revision)만 이 단계의 산출물이다. 무관한 read.taskId가 남아 있어도 새 판이면 완료다', async t => {
-  const base = {draftRun: {id: 'd1', status: 'completed'}, revision: {id: 'r1', at: 1}, read: {taskId: 'old-read'}, list: [], running: false};
-  assert.equal(await judge(t, {step: REVISE, taskId: 'rev-1', base, after: h => ({...base, revision: {id: 'r2', at: h.now()}})}), 'completed');
-});
-test('GC2: 작업 번호 없는 다듬기는 다른 작업의 last · draftRun만 바뀌고 revision이 그대로면 완료가 아니다', async t => {
-  const base = {draftRun: {id: 'd1', status: 'completed'}, revision: {id: 'R1', at: 1}, list: [], running: false};
-  assert.equal(await judge(t, {step: REVISE, base, after: h => ({...base, last: {id: 'gen-2', status: 'completed'}, draftRun: {id: 'd2', status: 'completed', at: h.now()}})}), 'submitted');
-});
-test('C2 ② · GC5: 내 완료가 확인된 뒤 제출 전부터 있던 실패 · 다른 작업 번호의 실패는 내 실패가 아니다', async t => {
-  const old = {read: {items: [{name: 'A'}]}, state: 'idle', task: null, lastError: {code: 'OLD_FAIL'}};
-  assert.equal(await judge(t, {step: COMP, taskId: 'task-1', base: old, after: {...old, read: {taskId: 'task-1', items: [{name: 'B'}]}}}), 'completed');
-  const foreign = {read: {items: [{name: 'A'}]}, state: 'idle', task: null};
-  assert.equal(await judge(t, {step: COMP, taskId: 'task-1', base: foreign, after: {...foreign, lastError: {taskId: 'B', code: 'QUEUE_FAILED'}, read: {taskId: 'task-1', items: [{name: 'B'}]}}}), 'completed');
-  // 이웃: 내 번호가 찍힌 실패는 그대로 내 실패다
-  assert.equal(await judge(t, {step: COMP, taskId: 'task-1', base: foreign, after: {...foreign, lastError: {taskId: 'task-1', code: 'MY_FAIL'}, read: {taskId: 'task-1', items: []}}}), 'failed:MY_FAIL');
-});
-test('GC1: 내 완료 번호와 함께 온 산출물이 다른 작업의 것이면 기다린다', async t => {
-  const base = {read: {id: 'R1', items: [{name: 'A'}]}, state: 'idle', task: null};
-  assert.equal(await judge(t, {step: COMP, taskId: 'A', base, after: {...base, completedTaskId: 'A', read: {id: 'R2', taskId: 'B', items: [{name: 'B'}]}}}), 'submitted');
-  assert.equal(await judge(t, {step: COMP, taskId: 'A', base, after: {...base, last: {id: 'A', status: 'completed'}, read: {id: 'R2', taskId: 'B', items: [{name: 'B'}]}}}), 'submitted');
-});
-test('GC3: 진행 중이라고 알리는 초안(draftRun)은 내 번호가 찍혀도 완료가 아니고, 끝난 뒤에야 완료다', async t => {
-  const base = {draftRun: null, revision: null, list: [], running: false};
-  assert.equal(await judge(t, {step: GENERATE, taskId: 'A', base, after: h => ({...base, draftRun: {id: 'D2', taskId: 'A', status: 'running', done: false, at: h.now()}})}), 'submitted');
-  assert.equal(await judge(t, {step: GENERATE, base, after: h => ({...base, draftRun: {id: 'D2', status: 'running', at: h.now()}})}), 'submitted');
-  assert.equal(await judge(t, {step: GENERATE, taskId: 'A', base, after: [h => ({...base, draftRun: {id: 'D2', taskId: 'A', status: 'running', at: h.now()}}), h => ({...base, draftRun: {id: 'D2', taskId: 'A', status: 'completed', at: h.now()}})]}), 'completed');
-});
-test('GC4: 내 작업의 명시적 실패는 다음 작업의 진행 표시에 가려지지 않는다', async t => {
-  const base = {read: {items: [{name: 'A'}]}, state: 'idle', task: null};
-  assert.equal(await judge(t, {step: COMP, taskId: 'A', base, after: {...base, last: {id: 'A', status: 'failed', code: 'BAD_FEED'}, runningTaskId: 'B', progress: {pct: 10}}}), 'failed:BAD_FEED');
-  assert.equal(await judge(t, {step: COMP, taskId: 'A', base, after: {...base, read: {taskId: 'A', items: [{name: 'B'}]}, runningTaskId: 'B', progress: {pct: 10}}}), 'completed');
-});
-test('GC8: 완료 시각이 없으면 스냅숏 답을 실제로 받은 시각으로 뒤 단계 대기 한도를 잰다', async t => {
-  const h = harness(t);
-  const run = await h.plan(QUEUE_PLAN);
-  const reached = deferred(), gate = deferred();
-  h.snaps['market-demand'] = async () => { reached.resolve(); await gate.promise; return {latest: {n: 1}}; };
-  await h.approve(run); await reached.promise;
-  // 119초에 조회를 시작해 답은 123초에 받는다
-  h.clock.skew += 119000;
-  h.snaps.competitors = () => { h.clock.skew += 4000; return {read: {taskId: 'task-1', items: [{name: 'A'}]}, state: 'idle', task: null}; };
-  gate.resolve(); await h.host.settle();
-  assert.equal(h.steps(run.runId).s2, 'blocked_dependency:STEP_TIMEOUT');
-});
-test('GC9: 제출 전 조회와 act()를 합쳐 단계 예산 120초를 넘기면 STEP_TIMEOUT이고, 예산이 없으면 act()를 부르지 않는다', async t => {
-  for (const [baseMs, actMs, want, acts] of [[100000, 40000, 'failed:STEP_TIMEOUT', 1], [125000, 0, 'failed:STEP_TIMEOUT', 0], [10000, 10000, 'submitted', 1]]) {
+test('GC9 · 5회차 GD3: 단계 하나는 부서 재확인과 act()를 합쳐 120초 예산 하나를 쓰고, 예산이 없으면 act()를 부르지 않는다', async t => {
+  for (const [deptMs, actMs, want, acts] of [[0, 130000, 'failed:STEP_TIMEOUT', 1], [125000, 0, 'failed:STEP_TIMEOUT', 0], [10000, 10000, 'submitted', 1]]) {
     const h = harness(t);
-    let first = true;
-    h.snaps.competitors = () => { if (first) { first = false; h.clock.skew += baseMs; } return {read: {items: [{name: 'A'}]}, state: 'idle', task: null}; };
     h.actImpl['competitors:read'] = () => { h.clock.skew += actMs; return {ok: true, id: 'task-1'}; };
-    const run = await h.plan([{stepId: 's1', capability: 'competitors', method: 'act', action: 'read', args: {}}]);
+    const run = await h.plan([COMP_READ]);
+    // 단계가 시작된 뒤(running) 첫 부서 재확인에서 시간을 쓴다
+    let armed = true;
+    h.onDept = () => { if (armed && stepRunning(h, run.runId, 0)()) { armed = false; h.clock.skew += deptMs; } };
     await h.approve(run); await h.host.settle();
-    assert.deepEqual([h.steps(run.runId).s1, h.acts.filter(k => k === 'competitors:read').length], [want, acts], JSON.stringify([baseMs, actMs]));
+    assert.deepEqual([h.steps(run.runId).s1, h.acts.filter(k => k === 'competitors:read').length], [want, acts], JSON.stringify([deptMs, actMs]));
   }
 });
 test('C4: 확인 카드 앞에서도 최신 부서 금지를 다시 봐 금지된 발송은 메일함을 읽지 않고 닫는다', async t => {
@@ -707,21 +649,21 @@ test('C1: 부서 폴더는 폴더를 쓰지 않는 단계 · 스냅숏에서도 
   const run2 = await h2.plan([{stepId: 's1', capability: 'harness-clean', method: 'act', action: 'scan', args: {paths: [path.join(h2.userData, 'x.txt')]}, departmentId: 'dmkt01'}]).catch(e => e);
   if (run2?.runId) { await h2.approve(run2); await h2.host.settle(); assert.match(h2.steps(run2.runId).s1, /ORIGIN_BOUNDARY_VIOLATION|NOT_ALLOWED|CHIEF_ACTION_NOT_ALLOWED/); }
 });
-test('C3: 한 갈래가 큐 결과를 기다리는 동안 다른 갈래의 확인을 승인하면 그 뒤 단계가 큐 대기와 상관없이 바로 돈다', async t => {
+test('C3 · 5회차: 큐 단계를 맡긴 실행에서 다른 갈래의 확인을 승인하면 그 뒤 단계가 바로 돌고, 실행은 맡김과 함께 마감된다', async t => {
   const h = harness(t);
   h.actImpl['competitors:read'] = () => ({ok: true, id: 'task-1'});
-  const run = await h.plan([{stepId: 's1', capability: 'competitors', method: 'act', action: 'read', args: {}}, {...SEND, stepId: 's2'}, READ('s3', 'oss', ['s1']), READ('s4', 'market-demand', ['s2'])]);
+  const run = await h.plan([{stepId: 's1', capability: 'competitors', method: 'act', action: 'read', args: {}}, {...SEND, stepId: 's2'}, READ('s4', 'market-demand', ['s2'])]);
   await h.approve(run);
   const g = await h.card();
   assert.equal(g.step.stepId, 's2');
-  t.after(() => { h.snaps.competitors = {read: {taskId: 'task-1', items: [{name: 'Z'}]}, state: 'idle', task: null}; });
   assert.equal((await h.decide(g)).ok, true);
-  const until = Date.now() + 3000;
+  // 기계가 바쁠 때도 기다릴 수 있게 넉넉히 두되, 끝나면 바로 나온다
+  const until = Date.now() + 15000;
   while (h.steps(run.runId).s4 !== 'completed' && Date.now() < until) await new Promise(r => setTimeout(r, 20));
-  assert.equal(h.steps(run.runId).s4, 'completed', '큐 대기(2분)에 막히지 않는다');
+  assert.equal(h.steps(run.runId).s4, 'completed');
   assert.equal(h.steps(run.runId).s1, 'submitted');
-  h.snaps.competitors = {read: {taskId: 'task-1', items: [{name: 'Z'}]}, state: 'idle', task: null};
   await h.host.settle();
+  assert.equal(h.read(run.runId).status, 'completed');
 });
 test('GD2: 승인한 주의 모드 초안을 실행 중 취소한 뒤 하위 호출이 시간 초과되면, 저장한 취소와 같은 답을 돌려준다', async t => {
   const h = harness(t);
@@ -749,4 +691,122 @@ test('GD3: 첫 초안 검증이 마감 직전에 실패하고 다시 하기 앞 
   await h.host.settle();
   assert.equal(h.acts.filter(k => k === 'auto-reply:check-now').length, 1);
   assert.equal(h.steps(run.runId).s1, 'failed:STEP_TIMEOUT');
+});
+
+/* ════════ 5회차 카본 A2: 계획 AI 차례의 지움 울타리 ════════ */
+test('5회차 카본 A2: 계획 AI 차례가 도는 사이 회원을 지우면 그 차례의 울타리가 거짓이 되고, 계획은 계획 실패가 아니라 CHIEF_WIPED로 멈춘다', async t => {
+  const h = harness(t);
+  h.planner = [READ('s1', 'oss')];
+  const seen = [];
+  h.onPlanner = async x => {
+    seen.push(x.alive());
+    h.host.wipeStored({member: 'member-a'});
+    seen.push(x.alive());
+    // 본체(solioChiefSchemaTurn)는 울타리가 거짓이면 AUTH_CHANGED로 멈춘다
+    throw Object.assign(new Error('멈춤'), {code: 'AUTH_CHANGED'});
+  };
+  const r = await h.call('plan', {goal: '오픈소스 후보를 봐 줘'});
+  assert.deepEqual(seen, [true, false]);
+  assert.equal(r.code, 'CHIEF_WIPED');
+  // 계획 AI가 다른 까닭으로 실패해도 지운 뒤면 지움으로 올린다
+  h.onPlanner = async () => { h.host.wipeStored({member: 'member-a'}); throw new Error('망가짐'); };
+  assert.equal((await h.call('plan', {goal: '오픈소스 후보를 봐 줘'})).code, 'CHIEF_WIPED');
+  // 이웃: 그 뒤의 새 요청은 정상이다
+  h.onPlanner = null;
+  assert.equal((await h.call('plan', {goal: '오픈소스 후보를 봐 줘'})).ok, true);
+});
+
+/* ════════ 6회차(검수 f): 시간 예산 · 지우기 안내 · 부서 이름 ════════ */
+test('6회차 GB1: 확인 카드를 승인한 뒤 부서 재확인에서 예산을 다 쓰면 되돌릴 수 없는 발송을 부르지 않고 결과 미확정이 아닌 시간 초과로 닫는다', async t => {
+  const h = harness(t);
+  const run = await h.plan([SEND]); await h.approve(run); await h.host.settle();
+  const g = await h.card();
+  let armed = true;
+  const dispatching = () => { try { return h.read(run.runId).steps[0].status === 'dispatching'; } catch { return false; } };
+  h.onDept = () => { if (armed && dispatching()) { armed = false; h.clock.skew += 121000; } };
+  await h.decide(g); await h.host.settle();
+  assert.equal(armed, false, '부서 재확인에서 시간을 썼다');
+  assert.equal(h.steps(run.runId).s1, 'failed:STEP_TIMEOUT');
+  assert.equal(h.acts.filter(k => k === 'auto-reply:draft-send').length, 0, '발송은 0회');
+});
+test('6회차 GB3: 같은 차례에 다른 단계의 확인 카드를 만드느라 쓴 시간은 고른 단계의 시작 시각과 예산에 들어가지 않는다', async t => {
+  const h = harness(t);
+  const mail = h.snaps['auto-reply'];
+  let issuedAt = null;
+  // 확인 카드를 만들 때 메일함을 읽는 데 70초가 걸린다
+  h.snaps['auto-reply'] = () => { if (issuedAt == null) { h.clock.skew += 70000; issuedAt = h.now(); } return mail; };
+  // 읽기는 60초가 걸린다
+  const comp = h.snaps.competitors;
+  h.snaps.competitors = () => { h.clock.skew += 60000; return comp; };
+  const run = await h.plan([READ('s0', 'competitors'), SEND]);
+  await h.approve(run); await h.host.settle();
+  const s0 = h.read(run.runId).steps.find(s => s.stepId === 's0');
+  assert.equal(s0.status, 'completed');
+  assert.ok(issuedAt != null && s0.startedAt >= issuedAt, '시작 시각은 카드 발급 뒤에 찍힌다');
+  assert.ok(s0.finishedAt - s0.startedAt < 120000, '기록한 시작과 끝의 차이가 예산 안이다');
+});
+test('6회차 GB2 · 7회차 GA11: 끝난 실행이라도 기능에 맡긴 일은 기간과 상관없이 지우기 안내에 센다(치프는 기능 쪽 큐의 끝남을 볼 수 없다)', async t => {
+  for (const [skew, want] of [[0, 1], [25 * 3600000, 1], [30 * 24 * 3600000, 1]]) {
+    const h = harness(t);
+    const run = await h.plan([COMP_READ]); await h.approve(run); await h.host.settle();
+    assert.equal(h.read(run.runId).status, 'completed');
+    h.clock.skew += skew;
+    const r = await h.call('wipe', {scope: 'compartment', confirmToken: (await h.call('snapshot')).wipe.compartmentToken});
+    assert.deepEqual([r.ok, r.handedOff], [true, want], String(skew));
+    assert.equal(r.message, want ? '이미 넘긴 작업 1건은 계속될 수 있습니다.' : null);
+  }
+});
+test('6회차 GA2: 계획의 단계마다 맡은 부서 이름을 함께 적어 승인 전에 보인다', async t => {
+  const h = harness(t);
+  const run = await h.plan(null);
+  assert.ok(run.steps.length > 0);
+  for (const s of run.steps) assert.equal(s.departmentName, h.depts.find(d => d.id === s.departmentId).name, s.stepId);
+});
+
+/* ════════ 6회차 카본 B1: 계획 전 부서 · 개인화 읽기 앞뒤의 울타리 ════════ */
+test('6회차 카본 B1: 부서를 읽는 사이 지우면 개인화를 부르지 않고, 개인화를 기다리는 사이 지우면 고위험 차단보다 지움이 먼저다', async t => {
+  const h = harness(t);
+  h.planner = [READ('s1', 'oss')];
+  let motifCalls = 0;
+  h.onMotif = () => { motifCalls += 1; };
+  // ① 부서 읽기 중 지움: 개인화 조회 0회, CHIEF_WIPED
+  let armed = true;
+  h.onDept = () => { if (armed) { armed = false; h.host.wipeStored({member: 'member-a'}); } };
+  assert.equal((await h.call('plan', {goal: '오픈소스 후보를 봐 줘'})).code, 'CHIEF_WIPED');
+  assert.equal(motifCalls, 0, '지운 뒤에는 이전 회원의 요약으로 개인화를 부르지 않는다');
+  h.onDept = null;
+  // ② 개인화를 기다리는 사이 지우고 고위험 차단이 돌아와도 지움이 먼저다
+  h.motif = {blocked_high_risk: true};
+  h.onMotif = () => { motifCalls += 1; h.host.wipeStored({member: 'member-a'}); };
+  assert.equal((await h.call('plan', {goal: '오픈소스 후보를 봐 줘'})).code, 'CHIEF_WIPED');
+  assert.equal(motifCalls, 1);
+  // 이웃: 지움 없이 고위험이면 고위험 차단이다
+  h.onMotif = null;
+  assert.equal((await h.call('plan', {goal: '오픈소스 후보를 봐 줘'})).code, 'MOTIF_BLOCKED_HIGH_RISK');
+});
+
+test('8회차 GA8: 집 폴더(~)로 시작하는 경로는 경로로 알아보고, 파일 목록이든 다른 칸이든 부서 폴더 안으로 풀지 않고 받지 않는다', async t => {
+  const P = require('../src/solio-chief-planner.cjs');
+  assert.deepEqual(['~/문서', '~\\문서', '~', '~abc', 'a~/b'].map(P.pathValueOf), ['~/문서', '~\\문서', '~', null, null]);
+  const h = harness(t);
+  for (const paths of [['~/문서/a.txt'], ['~\\문서\\a.txt'], ['~'], ['ok.txt', '~/b.txt']]) {
+    h.planner = [{stepId: 's1', capability: 'harness-clean', method: 'act', action: 'verify', args: {paths}, departmentId: 'ddev01'}];
+    const r = await h.call('plan', {goal: '부탁한 일을 순서대로 해 줘'});
+    assert.equal(r.code, 'ORIGIN_BOUNDARY_VIOLATION', JSON.stringify(paths));
+  }
+  // 파일 목록이 아닌 칸에 값 전체로 와도 받지 않는다
+  for (const source of ['~/문서', '~\\문서', '~']) {
+    h.planner = [{stepId: 's1', capability: 'harness-clean', method: 'act', action: 'scan', args: {source}, departmentId: 'ddev01'}];
+    assert.equal((await h.call('plan', {goal: '부탁한 일을 순서대로 해 줘'})).code, 'ORIGIN_BOUNDARY_VIOLATION', source);
+  }
+  // 집 폴더가 아닌 상대 경로는 부서 폴더 안에서 그대로 받는다
+  h.planner = [{stepId: 's1', capability: 'harness-clean', method: 'act', action: 'verify', args: {paths: ['ok.txt']}, departmentId: 'ddev01'}];
+  assert.equal((await h.call('plan', {goal: '부탁한 일을 순서대로 해 줘'})).ok, true);
+  assert.equal(h.acts.length, 0);
+});
+
+test('8회차 GA9: 마감 시각 정각에 돌아온 초안 답도 시간 초과로 본다', () => {
+  const src = fs.readFileSync(path.join(__dirname, '../src/solio-chief-runtime.cjs'), 'utf8');
+  assert.match(src, /now\(\) - stepStart >= T\.stepTimeoutMs\) res = \{__timeout: true\}/);
+  assert.doesNotMatch(src, /now\(\) - stepStart > T\.stepTimeoutMs\) res = /);
 });

@@ -1187,9 +1187,21 @@ contextBridge.exposeInMainWorld('synkDesktop',Object.freeze({
       return out;
     };
     const go=(input,keys,ok,send)=>{const v=pick(input,keys);return v&&ok(v)?send(v):bad();};
+    // 빠른 시작에서 고른 부서 {기능 이름: 부서 id}: 빠른 시작일 때만 받고, 고른 값만 새 객체에 옮겨 보낸다
+    const pickOk=v=>{
+      const p=v.departmentPick;
+      if(p===undefined||p===null){delete v.departmentPick;return true;}
+      if(!TEMPLATES.includes(v.template)||!p||typeof p!=='object'||Array.isArray(p))return false;
+      const keys=Object.keys(p);
+      if(keys.length>9)return false;
+      const out={};
+      for(const k of keys){const id=p[k];if(!/^[a-z][a-z-]{0,31}$/.test(k)||typeof id!=='string'||!/^[A-Za-z0-9_-]{1,80}$/.test(id))return false;out[k]=id;}
+      v.departmentPick=out;
+      return true;
+    };
     return Object.freeze({
       snapshot:input=>go(input,['reason','roomSessionId','requestId'],v=>v.reason===undefined||['enter_room','poll','refresh'].includes(v.reason),v=>ipcRenderer.invoke('synk:solio-chief-snapshot',v)),
-      plan:input=>go(input,['goal','template','requestId'],v=>(v.goal===undefined||(typeof v.goal==='string'&&v.goal.length<=4000))&&(v.template===undefined||v.template===null||TEMPLATES.includes(v.template)),v=>ipcRenderer.invoke('synk:solio-chief-plan',v)),
+      plan:input=>go(input,['goal','template','departmentPick','requestId'],v=>(v.goal===undefined||(typeof v.goal==='string'&&v.goal.length<=4000))&&(v.template===undefined||v.template===null||TEMPLATES.includes(v.template))&&pickOk(v),v=>ipcRenderer.invoke('synk:solio-chief-plan',v)),
       approvePlan:input=>go(input,['runId','planVersion','requestId'],()=>true,v=>ipcRenderer.invoke('synk:solio-chief-approve-plan',v)),
       decideGate:input=>go(input,['runId','stepId','approvalToken','decision','planVersion','requestId'],v=>['approve','skip'].includes(v.decision)&&typeof v.approvalToken==='string'&&v.approvalToken.length<=200,v=>ipcRenderer.invoke('synk:solio-chief-decide-gate',v)),
       acknowledgeOutcome:input=>go(input,['runId','stepId','requestId'],()=>true,v=>ipcRenderer.invoke('synk:solio-chief-acknowledge-outcome',v)),

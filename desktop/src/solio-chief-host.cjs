@@ -24,8 +24,8 @@ const IPC_BY_CHANNEL = Object.freeze({
 });
 const IPC_CHANNELS = Object.freeze(CHANNELS.map(c => IPC_BY_CHANNEL[c]));
 const PROGRESS_CHANNEL = 'synk:solio-chief-progress';
-const ERROR_CODES = Object.freeze(['AUTH_CHANGED', 'ORIGIN_BOUNDARY_VIOLATION', 'SECRET_IN_GOAL', 'MOTIF_BLOCKED_HIGH_RISK', 'CHIEF_BUSY', 'CHIEF_GOAL_INVALID', 'CHIEF_PLAN_INVALID',
-  'CHIEF_PLAN_EMPTY_AFTER_CAUTION', 'PLAN_CYCLE_DETECTED', 'CHIEF_ACTION_NOT_ALLOWED', 'CHIEF_DEPARTMENT_PROHIBITED', 'CAPABILITY_OUT_OF_SCOPE_PHASE1', 'CHIEF_RECIPIENT_MISMATCH',
+const ERROR_CODES = Object.freeze(['AUTH_CHANGED', 'ORIGIN_BOUNDARY_VIOLATION', 'SECRET_IN_GOAL', 'MOTIF_BLOCKED_HIGH_RISK', 'CHIEF_BUSY', 'CHIEF_GOAL_INVALID', 'CHIEF_GOAL_HAS_PATH', 'CHIEF_PLANNER_UNAVAILABLE', 'CHIEF_PLAN_INVALID',
+  'CHIEF_PLAN_EMPTY_AFTER_CAUTION', 'PLAN_CYCLE_DETECTED', 'CHIEF_ACTION_NOT_ALLOWED', 'CHIEF_DEPARTMENT_PROHIBITED', 'CHIEF_DEPARTMENT_CHOICE', 'CAPABILITY_OUT_OF_SCOPE_PHASE1', 'CHIEF_RECIPIENT_MISMATCH',
   'STALE_PLAN', 'APPROVAL_TOKEN_ALREADY_USED', 'APPROVAL_EXPIRED', 'APPROVAL_STATE_STALE', 'OUTCOME_UNKNOWN', 'STEP_TIMEOUT', 'CHIEF_CONFIRM_TOKEN_INVALID', 'CHIEF_WIPED']);
 const REQUEST_ID = /^[A-Za-z0-9_-]{8,80}$/;
 const RUN_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
@@ -36,7 +36,7 @@ const bad = () => ({ok: false, code: 'VALUE'});
 /* 채널마다 받는 칸(이 밖의 칸이 있으면 VALUE) */
 const SHAPES = Object.freeze({
   snapshot: o => ['compartment', 'reason', 'roomSessionId', 'requestId'].includes(o) ,
-  plan: o => ['compartment', 'goal', 'template', 'requestId'].includes(o),
+  plan: o => ['compartment', 'goal', 'template', 'departmentPick', 'requestId'].includes(o),
   approvePlan: o => ['compartment', 'runId', 'planVersion', 'requestId'].includes(o),
   decideGate: o => ['compartment', 'runId', 'stepId', 'approvalToken', 'decision', 'planVersion', 'requestId'].includes(o),
   acknowledgeOutcome: o => ['compartment', 'runId', 'stepId', 'requestId'].includes(o),
@@ -64,6 +64,12 @@ function checkInput(channel, input) {
   if (input.planVersion !== undefined && !Number.isSafeInteger(input.planVersion)) return null;
   if (channel === 'decideGate' && (typeof input.approvalToken !== 'string' || input.approvalToken.length > 200 || !STEP_ID.test(input.stepId || '') || !['approve', 'skip'].includes(input.decision))) return null;
   if (channel === 'plan' && (input.goal !== undefined && typeof input.goal !== 'string' || input.template !== undefined && input.template !== null && typeof input.template !== 'string')) return null;
+  // 빠른 시작에서 고른 부서: 빠른 시작일 때만, {기능 이름: 부서 id} 아홉 개까지
+  if (channel === 'plan' && input.departmentPick !== undefined && input.departmentPick !== null) {
+    const p = input.departmentPick;
+    if (typeof input.template !== 'string' || !isObj(p) || Object.keys(p).length > 9) return null;
+    if (!Object.entries(p).every(([k, v]) => /^[a-z][a-z-]{0,31}$/.test(k) && typeof v === 'string' && /^[A-Za-z0-9_-]{1,80}$/.test(v))) return null;
+  }
   if (channel === 'wipe' && (!['compartment', 'member'].includes(input.scope) || typeof input.confirmToken !== 'string' || input.confirmToken.length > 2000)) return null;
   return input;
 }
@@ -111,9 +117,15 @@ function createSolioChiefHost({userData, getAuthState, office, departments = asy
     ...(Number.isSafeInteger(r?.handedOff) ? {handedOff: r.handedOff} : {}), ...(typeof r?.message === 'string' ? {message: r.message} : {}),
     ...(isObj(r?.draft) ? {draft: r.draft} : {}), ...(typeof r?.counted === 'boolean' ? {counted: r.counted} : {}),
     ...(typeof r?.manual === 'string' ? {manual: r.manual} : {}), ...(typeof r?.reason === 'string' ? {reason: r.reason} : {})});
+  /* 고를 부서 목록(CHIEF_DEPARTMENT_CHOICE): 기능 이름 · 화면 이름과 부서 id · 이름만 옮긴다 */
+  const choicesOf = v => (Array.isArray(v) ? v.slice(0, 9).filter(c => isObj(c) && typeof c.capability === 'string' && Array.isArray(c.departments)).map(c => ({
+    capability: c.capability, name: typeof c.name === 'string' ? c.name.slice(0, 40) : '',
+    departments: c.departments.slice(0, 30).filter(d => isObj(d) && typeof d.id === 'string').map(d => ({id: d.id, name: typeof d.name === 'string' ? d.name.slice(0, 40) : d.id})),
+  })) : []);
   function errorOf(e) {
     const code = ERROR_CODES.includes(e?.code) ? e.code : e?.code === 'VALUE' ? 'VALUE' : e?.code === 'STORAGE' || e?.code === 'BROKEN' ? 'STORAGE' : 'NOT_AVAILABLE';
-    return {ok: false, code, ...(e?.run ? {run: e.run} : {}), ...(typeof e?.manual === 'string' ? {manual: e.manual} : {}), ...(typeof e?.reason === 'string' ? {reason: e.reason} : {})};
+    return {ok: false, code, ...(e?.run ? {run: e.run} : {}), ...(typeof e?.manual === 'string' ? {manual: e.manual} : {}), ...(typeof e?.reason === 'string' ? {reason: e.reason} : {}),
+      ...(code === 'CHIEF_DEPARTMENT_CHOICE' ? {choices: choicesOf(e?.choices)} : {})};
   }
 
   async function call(channel, input) {
@@ -129,7 +141,7 @@ function createSolioChiefHost({userData, getAuthState, office, departments = asy
       try {
         switch (channel) {
           case 'snapshot': return await runtime.snapshot(held, {reason: value.reason || 'refresh', roomSessionId: value.roomSessionId || null});
-          case 'plan': return await runtime.plan(held, {goal: value.goal, template: value.template ?? null});
+          case 'plan': return await runtime.plan(held, {goal: value.goal, template: value.template ?? null, departmentPick: value.departmentPick ?? null});
           case 'approvePlan': return await runtime.approvePlan(held, {runId: value.runId, planVersion: value.planVersion});
           case 'decideGate': return await runtime.decideGate(held, {runId: value.runId, stepId: value.stepId, approvalToken: value.approvalToken, decision: value.decision, planVersion: value.planVersion});
           case 'acknowledgeOutcome': return await runtime.acknowledgeOutcome(held, {runId: value.runId, stepId: value.stepId ?? null});
