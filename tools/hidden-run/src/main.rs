@@ -466,13 +466,11 @@ fn run_cli(cli: &Cli, cwd: &Path) -> i32 {
 
     if !timed_out {
         // 자식이 정상 종료했더라도 손자가 파이프를 물고 한도를 넘기면 타임아웃으로 처리한다.
-        for pipe in [&stdout_pipe, &stderr_pipe] {
-            if let Some((_, rx)) = pipe {
-                let remain = deadline.saturating_duration_since(Instant::now());
-                if rx.recv_timeout(remain).is_err() {
-                    timed_out = true;
-                    break;
-                }
+        for (_, rx) in [&stdout_pipe, &stderr_pipe].into_iter().flatten() {
+            let remain = deadline.saturating_duration_since(Instant::now());
+            if rx.recv_timeout(remain).is_err() {
+                timed_out = true;
+                break;
             }
         }
     }
@@ -485,10 +483,8 @@ fn run_cli(cli: &Cli, cwd: &Path) -> i32 {
         }
         let _ = child.kill();
         let _ = child.wait();
-        for pipe in [&stdout_pipe, &stderr_pipe] {
-            if let Some((_, rx)) = pipe {
-                let _ = rx.recv_timeout(Duration::from_secs(2));
-            }
+        for (_, rx) in [&stdout_pipe, &stderr_pipe].into_iter().flatten() {
+            let _ = rx.recv_timeout(Duration::from_secs(2));
         }
     }
 

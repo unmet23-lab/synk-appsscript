@@ -77,7 +77,7 @@ impl<'a> Canvas<'a> {
     }
 
     pub fn fill(&mut self, c: Rgb) {
-        for p in self.px.chunks_exact_mut(3) {
+        for p in self.px.as_chunks_mut::<3>().0 {
             p.copy_from_slice(&c);
         }
     }
@@ -86,7 +86,7 @@ impl<'a> Canvas<'a> {
         if let Some((x0, y0, x1, y1)) = self.clip(r) {
             for y in y0..y1 {
                 let row = &mut self.px[(y * self.w + x0) * 3..(y * self.w + x1) * 3];
-                for p in row.chunks_exact_mut(3) {
+                for p in row.as_chunks_mut::<3>().0 {
                     p.copy_from_slice(&c);
                 }
             }
@@ -98,7 +98,7 @@ impl<'a> Canvas<'a> {
             let a = a as u32;
             for y in y0..y1 {
                 let row = &mut self.px[(y * self.w + x0) * 3..(y * self.w + x1) * 3];
-                for p in row.chunks_exact_mut(3) {
+                for p in row.as_chunks_mut::<3>().0 {
                     p[0] = mix(p[0], c[0], a);
                     p[1] = mix(p[1], c[1], a);
                     p[2] = mix(p[2], c[2], a);
@@ -309,7 +309,7 @@ impl<'a> Canvas<'a> {
                     continue;
                 }
                 let row = &mut self.px[(y * self.w + x0) * 3..(y * self.w + x1) * 3];
-                for p in row.chunks_exact_mut(3) {
+                for p in row.as_chunks_mut::<3>().0 {
                     p[0] = mix(p[0], color[0], a);
                     p[1] = mix(p[1], color[1], a);
                     p[2] = mix(p[2], color[2], a);
@@ -338,6 +338,7 @@ impl<'a> Canvas<'a> {
     }
 
     /// 가산 블렌딩 + 행별 감쇠(0..=256, 256 = 그대로). 비네트 아래에 있는 LED를 비네트만큼 어둡게 더할 때 쓴다.
+    #[expect(clippy::too_many_arguments, reason = "preserve the existing call signature")]
     pub fn add_rgb_scaled_rows(&mut self, src: &[u8], sw: usize, sh: usize, dx: i32, dy: i32, gain: f32, row_scale: impl Fn(i32) -> u32) {
         let g = (gain.clamp(0.0, 4.0) * 256.0).round() as u32;
         if g == 0 || src.len() < sw * sh * 3 {
@@ -365,6 +366,7 @@ impl<'a> Canvas<'a> {
     }
 
     /// 글리프 커버리지 마스크를 추가 알파(0~255)로 약하게 섞는다(그림자용).
+    #[expect(clippy::too_many_arguments, reason = "preserve the existing call signature")]
     pub fn blend_mask_alpha(&mut self, x: i32, y: i32, w: usize, h: usize, mask: &[u8], c: Rgb, alpha: u8) {
         let a = alpha as u32;
         for my in 0..h {
@@ -709,7 +711,7 @@ mod tests {
         for y in 0..h {
             for x in 0..w {
                 let i = (y * w + x) * 3;
-                let inside = x >= 5 && x < 25 && y >= 4 && y < 19;
+                let inside = (5..25).contains(&x) && (4..19).contains(&y);
                 let want = if inside { &src[i..i + 3] } else { &[9u8, 9, 9][..] };
                 assert_eq!(&buf[i..i + 3], want, "({x},{y})");
             }

@@ -11,8 +11,7 @@ const { createHash } = require('node:crypto');
 
 const args = process.argv.slice(2);
 if (args.length && (args.length !== 2 || args[0] !== '--binary')) throw Error('사용법: node parity.cjs [--binary 실행파일]');
-const target = process.env.CARGO_TARGET_DIR || path.join(__dirname, 'target');
-const binary = path.resolve(args[1] || path.join(target, 'release', 'synk-now-hook-bench' + (process.platform === 'win32' ? '.exe' : '')));
+const binary = path.resolve(args[1] || require('../lib/cargo-artifact.cjs').releasePath(__dirname, 'synk-now-hook-bench' + (process.platform === 'win32' ? '.exe' : '')));
 const sha256 = bytes => createHash('sha256').update(bytes).digest('hex');
 const binarySha256 = sha256(fs.readFileSync(binary));
 const nodeHook = path.join(__dirname, '..', '지금상태.js');

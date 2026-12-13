@@ -226,7 +226,7 @@ pub fn analyse(x: &[f64], t: &Tables) -> Vec<(f64, f64)> {
             }
         }
         let band_sum = simd::np_pairwise_sum_f64(&band_p);
-        if !(band_sum > 0.0) {
+        if band_sum.is_nan() || band_sum <= 0.0 {
             continue;
         }
         let near_sum = simd::np_pairwise_sum_f64(&near_p);
@@ -482,7 +482,7 @@ fn measure_file(orig: &str, limit: f64, pitch: bool, t: &Tables) -> Result<Row, 
     let row = summarise(orig, &a, limit, hz);
     if let Row::Voiced { tangled_pct, worst3, median, median_f0, top_pitch, .. } = &row {
         let finite = [*tangled_pct, *worst3, *median, *median_f0].iter().all(|v| v.is_finite())
-            && top_pitch.map_or(true, f64::is_finite);
+            && top_pitch.is_none_or(f64::is_finite);
         if !finite {
             return Err(format!("비유한 결과({})", file_name(orig)));
         }
@@ -664,7 +664,7 @@ mod tests {
         let x = harmonic(SR, 220.0, 1.0, &[0.5, 0.25, 0.12, 0.06]);
         let a = analyse(&x, &t);
         // 0..len−640 범위 160 hop(엄격한 <) 프레임 수
-        let total = (x.len() - N + HOP - 1) / HOP;
+        let total = (x.len() - N).div_ceil(HOP);
         assert!(a.len() > total * 8 / 10 && a.len() <= total, "{} / {total}", a.len());
         let row = summarise("v.wav", &a, 0.35, None);
         let Row::Voiced { frames, tangled_pct, median, median_f0, .. } = row else { panic!("유성이어야 한다") };
@@ -761,7 +761,7 @@ mod tests {
         }
         v.extend_from_slice(b"data");
         v.extend_from_slice(&declared.to_le_bytes());
-        v.extend(std::iter::repeat(0u8).take(samples * 4));
+        v.extend(std::iter::repeat_n(0u8, samples * 4));
         v
     }
 

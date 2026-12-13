@@ -1,7 +1,12 @@
 import { readFile } from 'node:fs/promises';
+import path from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { MAX_CHARACTERS, LIMIT_MESSAGE, prepare, result } from './compare.mjs';
 
-export const wasmUrl = new URL('./rust/target/wasm32-unknown-unknown/release/synk_text_compare_experiment.wasm', import.meta.url);
+const target = process.env.CARGO_TARGET_DIR
+  ? pathToFileURL(path.resolve(process.env.CARGO_TARGET_DIR) + path.sep)
+  : new URL('./rust/target/', import.meta.url);
+export const wasmUrl = new URL('wasm32-unknown-unknown/release/synk_text_compare_experiment.wasm', target);
 
 export async function createRustComparison() {
   const { instance } = await WebAssembly.instantiate(await readFile(wasmUrl), {});

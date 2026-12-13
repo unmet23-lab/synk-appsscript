@@ -264,6 +264,10 @@ impl Inferred {
 
 /// `문맥추론(명령, 파일)`: Set 삽입 순서를 지키며 단계·도구를 모은다.
 pub fn infer(command: &str, file: &str) -> Inferred {
+    infer_from(command, file, RULES)
+}
+
+pub fn infer_from<'a>(command: &str, file: &str, rules: impl IntoIterator<Item = &'a Rule>) -> Inferred {
     let whole = match (command.is_empty(), file.is_empty()) {
         (true, true) => return Inferred::default(),
         (false, true) => command.to_string(),
@@ -274,7 +278,7 @@ pub fn infer(command: &str, file: &str) -> Inferred {
     let whole = whole.to_ascii_lowercase();
     let file = file.to_ascii_lowercase();
     let mut out = Inferred::default();
-    for rule in RULES {
+    for rule in rules {
         let target = if rule.file_only { file.as_str() } else { whole.as_str() };
         if target.is_empty() {
             continue;

@@ -272,7 +272,7 @@ fn run() -> Result<(serde_json::Value, bool), String> {
         eprintln!("[경고] {w}");
     }
     let font_paths = m.font_paths(&base)?;
-    let fonts = text::FontSet::load(&font_paths, &[base.clone()])?;
+    let fonts = text::FontSet::load(&font_paths, std::slice::from_ref(&base))?;
     for w in &fonts.warnings {
         eprintln!("[경고] 폰트: {w}");
     }

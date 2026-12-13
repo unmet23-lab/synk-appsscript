@@ -197,6 +197,7 @@ impl FontSet {
     }
 
     /// (x, y_top)에서 그리고 그린 너비를 돌려준다.
+    #[expect(clippy::too_many_arguments, reason = "preserve the existing call signature")]
     pub fn draw(&mut self, c: &mut Canvas, face: Face, px: f32, x: i32, y_top: i32, color: Rgb, text: &str) -> f32 {
         let baseline = y_top as f32 + self.ascent(face, px);
         let mut pen = x as f32;
@@ -211,6 +212,7 @@ impl FontSet {
     }
 
     /// 추가 알파를 준 글자 그리기(은은한 그림자용).
+    #[expect(clippy::too_many_arguments, reason = "preserve the existing call signature")]
     pub fn draw_alpha(&mut self, c: &mut Canvas, face: Face, px: f32, x: i32, y_top: i32, color: Rgb, alpha: u8, text: &str) -> f32 {
         let baseline = y_top as f32 + self.ascent(face, px);
         let mut pen = x as f32;
@@ -376,7 +378,7 @@ mod tests {
         let mut c = Canvas::new(w, h, &mut buf);
         let drawn = fs.draw(&mut c, Face::Bold, 48.0, 4, 8, [255, 255, 255], "SYNK 브리핑 한글");
         assert!(drawn > 200.0);
-        let lit = buf.chunks_exact(3).filter(|p| p[0] > 200).count();
+        let lit = buf.as_chunks::<3>().0.iter().filter(|p| p[0] > 200).count();
         assert!(lit > 1500, "켜진 픽셀 {lit}");
         // 숫자 타이머는 DM Mono 고정폭
         let a = fs.measure(Face::Mono, 28.0, "00:00:00");
@@ -390,7 +392,7 @@ mod tests {
         let unc = PathBuf::from(format!("{b}{b}server{b}share{b}repo"));
         // SYNK_REPO_ROOT 같은 자동 탐색 루트가 UNC면 그 공유의 글꼴을 찾지도 읽지도 않는다.
         assert_eq!(find_font_dir_in(vec![unc.clone()]), None);
-        let got = find_font_dir_in(vec![unc.clone(), PathBuf::from(env!("CARGO_MANIFEST_DIR"))]).unwrap();
+        let got = find_font_dir_in(vec![unc.clone(), repo_fonts()]).unwrap();
         assert!(!got.to_string_lossy().starts_with(r"\\") && !got.to_string_lossy().starts_with("//"), "{}", got.display());
         // 최종 후보(명시 · 자동 · 폴백)는 열기 전에 검사한다.
         let req = FontPaths { bold: Some(unc.join("docs/브랜드_폰트/SUIT/SUIT-ExtraBold.otf")), ..FontPaths::default() };
@@ -400,7 +402,7 @@ mod tests {
         assert!(!fs.opened_paths.is_empty());
         for p in &fs.opened_paths {
             assert!(p.is_file(), "{}", p.display());
-            assert!(fs.sources.iter().any(|s| PathBuf::from(s) == *p) || os_korean_fonts().contains(p), "{}", p.display());
+            assert!(fs.sources.iter().any(|s| Path::new(s) == p) || os_korean_fonts().contains(p), "{}", p.display());
         }
     }
 

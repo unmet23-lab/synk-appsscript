@@ -53,10 +53,10 @@ impl Region {
 #[inline(always)]
 fn convert_row_pair_scalar(s0: &[u8], s1: &[u8], y0: &mut [u8], y1: &mut [u8], u: &mut [u8], v: &mut [u8]) {
     for (((((a, b), ya), yb), uo), vo) in s0
-        .chunks_exact(6)
-        .zip(s1.chunks_exact(6))
-        .zip(y0.chunks_exact_mut(2))
-        .zip(y1.chunks_exact_mut(2))
+        .as_chunks::<6>().0.iter()
+        .zip(s1.as_chunks::<6>().0.iter())
+        .zip(y0.as_chunks_mut::<2>().0.iter_mut())
+        .zip(y1.as_chunks_mut::<2>().0.iter_mut())
         .zip(u.iter_mut())
         .zip(v.iter_mut())
     {
@@ -454,7 +454,7 @@ pub fn convert_region(src: &[u8], w: usize, h: usize, dst: &mut [u8], r: Region,
 }
 
 fn convert_region_with(level: SimdLevel, src: &[u8], w: usize, h: usize, dst: &mut [u8], r: Region, threads: usize) {
-    debug_assert!(w % 2 == 0 && h % 2 == 0 && r.x0 % 2 == 0 && r.y0 % 2 == 0 && r.x1 % 2 == 0 && r.y1 % 2 == 0);
+    debug_assert!(w.is_multiple_of(2) && h.is_multiple_of(2) && r.x0.is_multiple_of(2) && r.y0.is_multiple_of(2) && r.x1.is_multiple_of(2) && r.y1.is_multiple_of(2));
     assert_eq!(src.len(), w * h * 3);
     assert_eq!(dst.len(), yuv420_len(w, h));
     let cw = w / 2;
@@ -544,7 +544,7 @@ pub fn convert_region_diff(src: &[u8], base_rgb: &[u8], w: usize, h: usize, dst:
 
 /// 화면 전체 변환.
 pub fn rgb_to_yuv420p(src: &[u8], w: usize, h: usize, dst: &mut [u8], threads: usize) {
-    assert!(w % 2 == 0 && h % 2 == 0);
+    assert!(w.is_multiple_of(2) && h.is_multiple_of(2));
     convert_region(src, w, h, dst, Region { x0: 0, y0: 0, x1: w, y1: h }, threads);
 }
 
@@ -589,8 +589,8 @@ mod tests {
         assert_eq!(Region::aligned(3, 5, 10, 10, w, h), Some(Region { x0: 2, y0: 4, x1: 14, y1: 16 }));
         // 베이스 대비 차분 변환: 일부 픽셀만 바꾼 프레임이 전체 변환과 같고, 변환량은 줄어든다.
         let mut frame = src.clone();
-        for i in (5 * w * 3 + 30)..(5 * w * 3 + 45) {
-            frame[i] = 255 - frame[i];
+        for value in &mut frame[(5 * w * 3 + 30)..(5 * w * 3 + 45)] {
+            *value = 255 - *value;
         }
         let mut d = a.clone(); // 베이스 YUV
         let n = convert_region_diff(&frame, &src, w, h, &mut d, Region { x0: 0, y0: 0, x1: w, y1: h });
@@ -619,7 +619,7 @@ mod tests {
             colors.push([v.wrapping_mul(29), v.wrapping_mul(53), v]);
         }
         let w = 256usize;
-        let h = ((colors.len() + w - 1) / w + 1) & !1;
+        let h = (colors.len().div_ceil(w) + 1) & !1;
         let mut src = vec![0u8; w * h * 3];
         for (i, c) in colors.iter().enumerate() {
             src[i * 3] = c[0];

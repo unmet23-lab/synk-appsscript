@@ -1,0 +1,57 @@
+{
+  "CUSTOMER_SCOPES": [
+    "desktop/src/",
+    "desktop/renderer/",
+    "desktop/package.json",
+    "experiences/",
+    "packages/synk-core/",
+    "packages/motif/",
+    "packages/atlas/"
+  ],
+  "CORPORATE_INTERNAL_MODULES": [
+    "worker-loop",
+    "purge-gate",
+    "assimilation-gate",
+    "자동화서버/jobs",
+    "오리진자율엔진",
+    "기술흡수관문",
+    "워커검수루프",
+    "살생부검증",
+    "check-solio-isolation",
+    "이해도검문",
+    "고유엔진증류팩",
+    "판단예산발급",
+    "현장주입",
+    "워커기억주입",
+    "cjs-readonly-resolver",
+    "esm-readonly-resolver",
+    "원장스풀러",
+    "판단모델",
+    "따뜻한사본풀",
+    "단순편성실행",
+    "오리진판"
+  ],
+  "LEGACY_SHARED_TOOL_REFS": [
+    "experiences/drama/pilot/content.mjs=>tools/lib/drama-spec-review-unit.mjs",
+    "experiences/drama/s1/화면조각/본보기기록.mjs=>tools/lib/드라마판정.mjs",
+    "experiences/genie/lib/live-llm.mjs=>tools/lib/클로드키.js",
+    "experiences/path-app/server.mjs=>tools/prepare-path-app-public.mjs",
+    "experiences/path-travel/planner-ui.mjs=>tools/lib/loom-motion.js",
+    "experiences/path-travel/server.mjs=>tools/lib/loom-motion.js",
+    "experiences/path-vr/server.mjs=>tools/path일터현장/schema.mjs",
+    "experiences/relationship-care/server.mjs=>tools/patent-studio/local-transcriber.cjs",
+    "experiences/synk-town/core.mjs=>tools/lib/loom-life.js",
+    "experiences/teacher-world/course-writing.mjs=>tools/lib/prism계약.js",
+    "experiences/synk-world-app/speaking-dev-host.mjs=>tools/lib/말하기호출.mjs",
+    "experiences/solo-backup-rust/server/tools/backup-bucket-rule.mjs=>tools/모델정책.js"
+  ],
+  "EXTRA_FORBIDDEN_ENTRY_TOKENS": [
+    "오리진선점",
+    "오리진RSI",
+    "오리진수집연계",
+    "오리진반응판정",
+    "오리진스냅샷",
+    "오리진매일동기화",
+    "오리진워크스페이스동기"
+  ]
+}

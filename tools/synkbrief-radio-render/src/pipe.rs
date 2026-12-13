@@ -518,7 +518,7 @@ mod tests {
             let (seen_tx, seen_rx) = std::sync::mpsc::channel::<u8>();
             let seen_tx = std::sync::Mutex::new(seen_tx);
             let st = run_pipe_staged(ff(&["-f", "null", "-"]), 64 * 64 * 3, 300, 4, |f| Ok(f as u8), move |v: u8, b: &mut [u8]| {
-                if v % 7 == 0 {
+                if v.is_multiple_of(7) {
                     std::thread::sleep(Duration::from_millis(3));
                 }
                 b.fill(v);

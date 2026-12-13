@@ -17,7 +17,7 @@ function option(name, fallback) {
   return args[at + 1];
 }
 const source = path.resolve(option('--repo', path.join(__dirname, '../..')));
-const binary = path.resolve(option('--binary', path.join(__dirname, 'target/release', 'synk-now-hook-bench' + (process.platform === 'win32' ? '.exe' : ''))));
+const binary = path.resolve(option('--binary', require('../lib/cargo-artifact.cjs').releasePath(__dirname, 'synk-now-hook-bench' + (process.platform === 'win32' ? '.exe' : ''))));
 const nodeHook = path.resolve(option('--hook', path.join(__dirname, '../지금상태.js')));
 const launcher = args.includes('--launcher');
 const requireTarget = args.includes('--require-target');

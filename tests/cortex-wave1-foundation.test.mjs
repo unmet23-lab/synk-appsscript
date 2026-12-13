@@ -40,7 +40,7 @@ function required(schema, keys) {
   for (const key of keys) assert.ok(Object.hasOwn(schema.properties, key), key);
 }
 
-test('v1 계약의 필수 필드, WAL 단계, IPC 양방향 프레임과 초기 핀을 고정한다', () => {
+test('v1 계약의 필수 필드, WAL 단계, IPC 양방향 프레임과 Windows 실행 파일 핀을 고정한다', () => {
   const spool = contract('spool-record');
   required(spool, ['recordKind', 'traceId', 'createdAt', 'payload']);
   assert.equal(spool.properties.payload.type, 'object');
@@ -67,8 +67,12 @@ test('v1 계약의 필수 필드, WAL 단계, IPC 양방향 프레임과 초기 
   required(response.properties.meta, ['engine', 'protocolVersion', 'elapsedMs']);
   const text = read('tools/cortex-native/pins.json');
   assert.ok(!text.includes('\r'));
-  assert.deepEqual(JSON.parse(text), {
-    schema: 'synk-cortex-native-pins/v1', protocolVersion: 1, binaries: { 'win32-x64': null, 'linux-x64': null },
+  const pins = JSON.parse(text);
+  const win = pins.binaries['win32-x64'];
+  assert.match(win.sha256, /^[0-9a-f]{64}$/);
+  assert.ok(Number.isSafeInteger(win.size) && win.size > 0);
+  assert.deepEqual(pins, {
+    schema: 'synk-cortex-native-pins/v1', protocolVersion: 1, binaries: { 'win32-x64': { sha256: win.sha256, size: win.size }, 'linux-x64': null },
   });
 });
 

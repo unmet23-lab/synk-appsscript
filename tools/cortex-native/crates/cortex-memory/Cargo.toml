@@ -1,0 +1,12 @@
+[package]
+name = "cortex-memory"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[dependencies]
+cortex-core = { path = "../cortex-core" }
+synk-field-cards-hook = { path = "../../../field-cards-hook" }
+serde_json = "1"
+aho-corasick = "1"
+regex = "1"

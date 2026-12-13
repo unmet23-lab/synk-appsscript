@@ -19,7 +19,8 @@ const { performance } = require('perf_hooks');
 const crateDir = __dirname;
 const repoRoot = path.resolve(crateDir, '..', '..');
 const work = path.join(os.tmpdir(), 'synk-radio-bench');
-const exe = path.join(crateDir, 'target', 'release', process.platform === 'win32' ? 'synk-radio-render.exe' : 'synk-radio-render');
+const { cargoBuildEnv, releasePath } = require('../lib/cargo-artifact.cjs');
+const radioExecutable = () => releasePath(crateDir, process.platform === 'win32' ? 'synk-radio-render.exe' : 'synk-radio-render');
 const skipBaseline = process.argv.includes('--skip-baseline');
 const only60 = process.argv.includes('--only-60');
 // --only-60은 900초 기록이 든 radio_bench.json을 덮지 않게 따로 쓴다.
@@ -30,7 +31,7 @@ const FRAMES_45MIN = 45 * 60 * 30;
 const RUN_TIMEOUT_MS = 30 * 60 * 1000;
 function run(cmd, args, timeout = RUN_TIMEOUT_MS) {
   const t0 = performance.now();
-  const r = spawnSync(cmd, args, { encoding: 'utf8', windowsHide: true, maxBuffer: 1 << 26, timeout });
+  const r = spawnSync(cmd, args, { env: cmd === 'cargo' ? cargoBuildEnv() : process.env, encoding: 'utf8', windowsHide: true, maxBuffer: 1 << 26, timeout });
   const ms = performance.now() - t0;
   if (r.error && r.error.code === 'ETIMEDOUT') throw new Error(`${cmd} 시간 초과(${timeout}ms)`);
   if (r.status !== 0) throw new Error(`${cmd} 실패(${r.status}): ${(r.stderr || '').slice(-1500)}`);
@@ -163,7 +164,7 @@ function rust(a, sec, encoder, pipeFormat = 'yuv420p') {
   const m = path.join(work, `rust_${sec}s.json`);
   fs.writeFileSync(m, JSON.stringify(rustManifest(a, sec), null, 1));
   const out = path.join(work, `rust_${sec}s_${encoder}_${pipeFormat}.mp4`);
-  const r = run(exe, ['--manifest', m, '--out', out, '--encoder', encoder, '--pipe-format', pipeFormat]);
+  const r = run(radioExecutable(), ['--manifest', m, '--out', out, '--encoder', encoder, '--pipe-format', pipeFormat]);
   const rep = JSON.parse(r.stdout);
   if (!rep.ok) throw new Error(`Rust 렌더 실패: ${rep.error}`);
   const p = probe(out);

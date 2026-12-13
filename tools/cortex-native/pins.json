@@ -2,7 +2,10 @@
   "schema": "synk-cortex-native-pins/v1",
   "protocolVersion": 1,
   "binaries": {
-    "win32-x64": null,
+    "win32-x64": {
+      "sha256": "418bf5b1ab90f06c5e203f18423786fe1b88a089dda1c611358f51c790503971",
+      "size": 4308480
+    },
     "linux-x64": null
   }
 }

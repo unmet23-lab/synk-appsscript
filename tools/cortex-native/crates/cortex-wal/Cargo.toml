@@ -1,0 +1,25 @@
+[package]
+name = "cortex-wal"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[dependencies]
+cortex-core = { path = "../cortex-core" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tempfile = "3"
+getrandom = "0.4"
+chrono = { version = "0.4", default-features = false, features = ["std"] }
+icu_normalizer = "2"
+regex = "1"
+rayon = "1"
+
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61", features = [
+    "Win32_Foundation", "Win32_Security", "Win32_Security_Authorization",
+    "Win32_Storage_FileSystem", "Win32_System_Threading",
+] }

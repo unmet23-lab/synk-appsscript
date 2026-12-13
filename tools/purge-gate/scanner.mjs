@@ -1,3 +1,4 @@
+import bridge from '../lib/cortex-native-bridge.cjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import {
@@ -20,7 +21,7 @@ const SQL_NAME = /^supabase\/migrations\/\d{14}_.+_c(\d+)\.sql$/u;
 function hitsTarget(p, t) { return moduleCandidates(p).some((c) => within(c, t)); }
 
 /** 대상 하나의 경계 토큰 목록. 숫자 슬러그는 경로 문맥으로만 잡는다. */
-export function targetTokens(target, isDir) {
+function targetRules(target, isDir) {
   const tokens = new Set([target]);
   const base = target.split('/').pop();
   const parent = target.includes('/') ? target.slice(0, target.lastIndexOf('/')) : '';
@@ -45,7 +46,12 @@ export function targetTokens(target, isDir) {
       }
     }
   }
-  return [...[...tokens].map(escapeRegExp), ...extra];
+  return { literals: [...tokens], extra };
+}
+
+export function targetTokens(target, isDir) {
+  const { literals, extra } = targetRules(target, isDir);
+  return [...literals.map(escapeRegExp), ...extra];
 }
 
 export function boundaryRegex(tokens) {
@@ -72,6 +78,56 @@ function isSealedMigration(rel, candEntry, headTree, sealedOk) {
   return sealedOk(rel, candEntry.sha);
 }
 
+// Keep the exact JS match and line mapping. Rust rejects views with no
+// possible literal hit. Numeric and Python rules also have regex alternatives.
+function boundaryBatch(repoRoot, targets, targetInfo, tokenRes, combined, violations) {
+  const rules = targets.map(t => targetRules(t, targetInfo.get(t).isDir));
+  const tokens = [...new Set(rules.flatMap(r => r.literals))];
+  const regexOnly = rules.some(r => r.extra.length);
+  let pending = [], bytes = 0;
+  function flush() {
+    if (!pending.length) return;
+    let hits;
+    if (!regexOnly && tokens.length && (bytes >= 64 * 1024 || pending.length >= 64 || process.env.SYNK_CORTEX_NATIVE === 'require')) {
+      const reply = bridge.runNativeCommandSync({
+        workspaceRoot: path.resolve(import.meta.dirname, '../..'), cmd: 'purge-scan',
+        payload: { tokens, texts: pending.map(p => p.view) },
+        jsFallback: () => null,
+      });
+      if (reply.meta.engine === 'rust') {
+        hits = reply.result?.hits;
+        if (!reply.ok || !Array.isArray(hits) || hits.length !== pending.length || !hits.every(v => typeof v === 'boolean')) {
+          throw new Error('CORTEX_INVALID_PURGE_RESULT');
+        }
+      }
+    }
+    // Reinsert boundary findings at the same position as the streaming verifier.
+    const start = pending[0].at;
+    const tail = violations.splice(start);
+    let cursor = 0;
+    for (const [index, { view, at, file, repo }] of pending.entries()) {
+      while (cursor < at - start) violations.push(tail[cursor++]);
+      if (hits && !hits[index]) continue;
+      combined.lastIndex = 0;
+      if (!combined.test(view)) continue;
+      for (const { target, re } of tokenRes) {
+        re.lastIndex = 0;
+        const m = re.exec(view);
+        if (m) violations.push({ rule: 'boundary_token', repo, file, line: view.slice(0, m.index).split('\n').length, target, token: m[0] });
+      }
+    }
+    while (cursor < tail.length) violations.push(tail[cursor++]);
+    pending = [];
+    bytes = 0;
+  }
+  return { flush, add(repo, file, view) {
+    const size = Buffer.byteLength(view);
+    if (bytes + size > 4 * 1024 * 1024 || pending.length >= 4096) flush();
+    pending.push({ view, at: violations.length, file, repo });
+    bytes += size;
+  } };
+}
+
 export function scanRepoTree({ repoRoot, which, tree, headTree, targets, targetInfo, isMainRepo, violations, sealedOk, stats }) {
   const scanList = [];
   for (const [rel, e] of tree) {
@@ -87,6 +143,7 @@ export function scanRepoTree({ repoRoot, which, tree, headTree, targets, targetI
   const tokenRes = targets.map((t) => ({ target: t, re: boundaryRegex(targetTokens(t, targetInfo.get(t).isDir)) }));
   const combined = boundaryRegex(targets.flatMap((t) => targetTokens(t, targetInfo.get(t).isDir)));
 
+  const batch = boundaryBatch(repoRoot, targets, targetInfo, tokenRes, combined, violations);
   for (const [rel, e] of scanList) {
     const buf = blobs.get(e.sha);
     if (!buf) { violations.push({ rule: 'unreadable_blob', repo: which, file: rel, sha: e.sha }); continue; }
@@ -138,19 +195,9 @@ export function scanRepoTree({ repoRoot, which, tree, headTree, targets, targetI
       const decodedText = views[0].replace(/(?:%[0-9A-Fa-f]{2})+/g, (m) => { try { return decodeURIComponent(m); } catch { return m; } });
       if (decodedText !== views[0]) views.push(decodedText);
     }
-    for (const view of views) {
-      combined.lastIndex = 0;
-      if (!combined.test(view)) continue;
-      for (const { target, re } of tokenRes) {
-        re.lastIndex = 0;
-        const m = re.exec(view);
-        if (m) {
-          const line = view.slice(0, m.index).split('\n').length;
-          violations.push({ rule: 'boundary_token', repo: which, file: rel, line, target, token: m[0] });
-        }
-      }
-    }
+    for (const view of views) batch.add(which, rel, view);
   }
+  batch.flush();
 }
 
 function dedupe(violations) {

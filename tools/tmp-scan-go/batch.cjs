@@ -4,7 +4,8 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { createHash } = require('node:crypto');
 const { execFileSync } = require('node:child_process');
-const { sha256 } = require('../lib/windows-helper.cjs');
+const helper = require('../lib/windows-helper.cjs');
+const { sha256, installation } = helper;
 const { withLockedExecutable } = require('./locked-executable.cjs');
 
 const protocolVersion = 2;
@@ -24,7 +25,7 @@ function sourceDigest() {
   return hash.digest('hex');
 }
 
-function installation() {
+function legacyInstallation() {
   const local = process.env.LOCALAPPDATA;
   if (process.platform !== 'win32' || process.arch !== 'x64' || !local || !path.win32.isAbsolute(local)) {
     throw new Error('Windows x64 사용자 설치 경로를 찾지 못했습니다.');
@@ -63,7 +64,7 @@ function decodeResults(reply, paths, expected) {
   return rows;
 }
 
-function scanBatch(paths, expected, stagedFile) {
+function scanBatch(paths, expected, stagedFile, { requireRust = false } = {}) {
   if (!Array.isArray(paths) || !paths.every(root => typeof root === 'string' && root.length && !root.includes('\0'))) return null;
   if (!paths.length) return [];
   try {
@@ -71,13 +72,19 @@ function scanBatch(paths, expected, stagedFile) {
     if (!Array.isArray(expected) || expected.length !== paths.length) return null;
     const input = JSON.stringify({ version: protocolVersion, paths });
     if (Buffer.byteLength(input) > maxRequestBytes) return null;
-    const target = installation();
+    let target = installation();
+    let command = '--tmp-scan-batch-stdin';
+    // Keep already deployed v2 binaries usable while old worktrees migrate.
+    if (!requireRust && stagedFile === undefined && !fs.existsSync(target.file)) {
+      target = legacyInstallation();
+      command = '--batch-stdin';
+    }
     if (stagedFile !== undefined) {
       if (path.dirname(stagedFile) !== path.dirname(target.file) || !stagedFile.startsWith(target.file + '.') ||
           !stagedFile.endsWith('.stage.exe')) return null;
       target.file = stagedFile;
     }
-    const output = withLockedExecutable(target.file, () => execFileSync(verifiedHelper(target), ['--batch-stdin'], {
+    const output = withLockedExecutable(target.file, () => execFileSync(command === '--tmp-scan-batch-stdin' && !stagedFile ? helper.verifiedHelper() : verifiedHelper(target), [command], {
       input, encoding: 'utf8', windowsHide: true, timeout: 5 * 60_000, maxBuffer: 32 * 1024 * 1024,
       stdio: ['pipe', 'pipe', 'pipe'],
     }));
@@ -87,4 +94,10 @@ function scanBatch(paths, expected, stagedFile) {
   }
 }
 
-module.exports = { scanBatch, decodeResults, verifiedHelper, installation, sourceDigest, sourceFiles };
+function scanInstalledRust(paths) {
+  const rows = scanBatch(paths, undefined, undefined, { requireRust: true });
+  if (!Array.isArray(rows) || !rows.length) throw new Error('설치된 Rust windows-helper 실행 결과가 없습니다.');
+  return rows;
+}
+
+module.exports = { scanInstalledRust, scanBatch, decodeResults, verifiedHelper, installation, sourceDigest, sourceFiles };

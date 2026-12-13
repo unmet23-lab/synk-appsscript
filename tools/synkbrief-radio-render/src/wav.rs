@@ -132,7 +132,7 @@ pub fn compute_waveform<R: Read>(reader: R, frames: u64) -> Waveform {
     for _ in 0..frames {
         let n = fill(&mut r, &mut buf);
         buf[n..].fill(0);
-        for b in 0..BARS {
+        for (b, value) in smooth.iter_mut().enumerate() {
             let mut acc = 0f64;
             for s in 0..per_bar {
                 let i = (b * per_bar + s) * 4;
@@ -144,9 +144,9 @@ pub fn compute_waveform<R: Read>(reader: R, frames: u64) -> Waveform {
             let rms = (acc / per_bar as f64).sqrt().max(1e-6);
             let db = 20.0 * rms.log10();
             let target = (((db + 50.0) / 44.0) as f32).clamp(0.0, 1.0);
-            let k = if target > smooth[b] { 0.6 } else { 0.22 };
-            smooth[b] += (target - smooth[b]) * k;
-            data.push((smooth[b] * 255.0).round() as u8);
+            let k = if target > *value { 0.6 } else { 0.22 };
+            *value += (target - *value) * k;
+            data.push((*value * 255.0).round() as u8);
         }
     }
     Waveform { frames, data }
@@ -184,9 +184,7 @@ pub(crate) fn make_wav(rate: u32, chans: u16, bits: u16, tag: u16, samples: u32)
         for _ in 0..chans {
             let bytes = (bits / 8) as usize;
             let le = s.to_le_bytes();
-            for k in 0..bytes {
-                v.push(if k < 2 { le[k] } else { 0 });
-            }
+            v.extend(le.into_iter().chain(std::iter::repeat(0)).take(bytes));
         }
     }
     v

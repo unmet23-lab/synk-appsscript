@@ -2,6 +2,7 @@
 
 use crate::js::{cmp_utf16, js_trim, locale_compare, parse_ymd, parse_ymd_str, to_js_string, truthy, utf16_len, MS_PER_DAY};
 use serde_json::Value;
+use std::borrow::Borrow;
 use std::fs;
 use std::path::Path;
 
@@ -16,30 +17,28 @@ pub struct Abort;
 
 /// `원장읽기(뿌리, { 제외: ['후보.json'] })` — 파일 이름 UTF-16 순, BOM 제거, 깨진 JSON은 건너뜀.
 pub fn read_ledgers(root: &Path) -> Result<Vec<Value>, Abort> {
+    Ok(stream_ledgers(root)?.collect())
+}
+
+/// 파일을 하나씩 읽어 선택되지 않은 원장과 카드는 다음 파일 전에 놓는다.
+pub fn stream_ledgers(root: &Path) -> Result<impl Iterator<Item = Value>, Abort> {
     let dir = root.join("docs").join("현장카드");
-    if fs::metadata(&dir).is_err() {
-        return Ok(Vec::new());
-    }
-    let entries = fs::read_dir(&dir).map_err(|_| Abort)?;
+    let entries = match fs::read_dir(&dir) {
+        Ok(rows) => Some(rows),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => None,
+        Err(_) => return Err(Abort),
+    }.into_iter().flatten();
     let mut names: Vec<String> = entries
         .filter_map(|e| e.ok())
         .map(|e| e.file_name().to_string_lossy().into_owned())
         .filter(|n| n.ends_with(".json") && n != CANDIDATE_LEDGER)
         .collect();
     names.sort_by(|a, b| cmp_utf16(a, b));
-    let mut out = Vec::with_capacity(names.len());
-    for name in names {
-        let bytes = match fs::read(dir.join(&name)) {
-            Ok(b) => b,
-            Err(_) => continue,
-        };
-        let text = String::from_utf8_lossy(&bytes);
-        let text = text.strip_prefix('\u{FEFF}').unwrap_or(&text);
-        if let Ok(v) = serde_json::from_str::<Value>(text) {
-            out.push(v);
-        }
-    }
-    Ok(out)
+    Ok(names.into_iter().filter_map(move |name| {
+        let data = fs::read(dir.join(name)).ok()?;
+        let text = String::from_utf8_lossy(&data);
+        serde_json::from_str(text.strip_prefix('\u{feff}').unwrap_or(&text)).ok()
+    }))
 }
 
 /// JS `Object.values(v)`의 문자열 원소와 전체 개수.
@@ -126,17 +125,30 @@ pub fn pick_from(
     file: &str,
     today: &str,
 ) -> Result<Vec<Value>, Abort> {
+    pick_with_limit(ledgers, stages, tools, command, file, today, MAX_CARDS)
+}
+
+pub fn pick_with_limit(
+    ledgers: impl IntoIterator<Item = impl Borrow<Value>>,
+    stages: &[&str],
+    tools: &[&str],
+    command: &str,
+    file: &str,
+    today: &str,
+    max_cards: usize,
+) -> Result<Vec<Value>, Abort> {
     let tools_lc: Vec<String> = tools.iter().map(|t| t.to_lowercase()).collect();
     let raw_text = format!("{} {}", command, file).to_lowercase();
 
-    struct Cand<'a> {
-        card: &'a Value,
+    struct Cand {
+        card: Value,
         score: i64,
         checked: i64,
         id: String,
     }
     let mut cands: Vec<Cand> = Vec::new();
     for ledger in ledgers {
+        let ledger = ledger.borrow();
         if ledger.is_null() {
             return Err(Abort);
         }
@@ -156,7 +168,7 @@ pub fn pick_from(
                 for t in card_tools {
                     let t = to_js_string(Some(t)).to_lowercase();
                     let direct = utf16_len(&t) >= 4 && raw_text.contains(&t);
-                    if tools_lc.iter().any(|x| *x == t) {
+                    if tools_lc.contains(&t) {
                         score += if direct { 14 } else { 10 };
                     } else if direct {
                         score += 8;
@@ -181,7 +193,7 @@ pub fn pick_from(
                 _ => {}
             }
             cands.push(Cand {
-                card: c,
+                card: c.clone(),
                 score,
                 checked: parse_ymd(c.get("확인일")).unwrap_or(0),
                 id: to_js_string(c.get("id")),
@@ -198,14 +210,14 @@ pub fn pick_from(
     let mut out: Vec<Value> = Vec::new();
     let mut chars = 0usize;
     for h in cands {
-        if out.len() >= MAX_CARDS {
+        if out.len() >= max_cards {
             break;
         }
-        let len = utf16_len(&line_of(h.card)) + 1;
+        let len = utf16_len(&line_of(&h.card)) + 1;
         if !out.is_empty() && chars + len > MAX_CHARS {
             break;
         }
-        out.push(h.card.clone());
+        out.push(h.card);
         chars += len;
     }
     Ok(out)

@@ -59,6 +59,12 @@ function mkTmp(t, prefix = 'hidden-run-inst-') {
 
 const psQuote = (s) => `'${String(s).replace(/'/g, "''")}'`;
 
+const mockScheduledTrigger = `function global:Invoke-MockTrigger { param([switch]$Daily, [switch]$Weekly, [DayOfWeek[]]$DaysOfWeek, [datetime]$At)
+  if ($Daily -eq $Weekly -or ($Weekly -and !$DaysOfWeek)) { throw 'Invalid trigger' }
+  [pscustomobject]@{ At = $At; DaysOfWeek = $DaysOfWeek }
+}
+Set-Alias -Name 'New-ScheduledTaskTrigger' -Value 'Invoke-MockTrigger' -Scope Global -Force`;
+
 function runPsEncoded(shell, script, env = process.env) {
   const wrapped = [
     '$ErrorActionPreference = "Stop"',
@@ -563,6 +569,7 @@ test('격리된 전체 .ps1 dry-run(A3 · A5 · GA1 · GA7 · GA9 · CA3): 호�
 
   // 호스트 pythonw.exe · 라이브 작업 스케줄러 · git을 모두 격리 차단하는 래퍼
   const buildHarness = (scriptPath, extraArgs, commonGit, { mockPythonwNull = true } = {}) => `
+${mockScheduledTrigger}
 function global:Invoke-MockGetTask { return $null }
 function global:Invoke-MockGit { $global:LASTEXITCODE = 0; ${psQuote(commonGit)} }
 function global:Invoke-MockForbidden { throw 'Live ScheduledTasks mutation forbidden in dry-run test' }
@@ -955,6 +962,7 @@ Write-Output ('@@JSON@@' + (ConvertTo-Json -InputObject @($global:CapturedAction
   for (const s of scripts) {
     const scriptFull = path.join(REPO, s.rel);
     const psConhostPathFirst = `
+${mockScheduledTrigger}
 function global:Invoke-MockGetTask { return $null }
 function global:Invoke-MockGetCommand {
   param([string]$Name, [string]$CommandType, [switch]$All, [string]$ErrorAction)
@@ -987,6 +995,7 @@ $null = Remove-Item -LiteralPath ${psQuote(iso.pyw)} -Force -ErrorAction Silentl
   for (const s of scripts) {
     const scriptFull = path.join(REPO, s.rel);
     const psRustNode = `
+${mockScheduledTrigger}
 function global:Invoke-MockGetTask { return $null }
 function global:Invoke-MockGetCommand {
   param([string]$Name, [string]$CommandType, [switch]$All, [string]$ErrorAction)

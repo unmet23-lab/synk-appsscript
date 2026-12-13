@@ -11,6 +11,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { spawnSync } = require('node:child_process');
+const { runNativeCommandSync } = require('../lib/cortex-native-bridge.cjs');
 
 let bridgeShell = null;
 function findPowerShell() {
@@ -23,7 +24,8 @@ function findPowerShell() {
   return bridgeShell;
 }
 
-const DEFAULT_BRIDGE_ROOT = path.join(os.tmpdir(), 'synk-wal-bridge');
+// Different Windows accounts may share TEMP, but the bridge cache has an owner-only DACL.
+const DEFAULT_BRIDGE_ROOT = path.join(process.env.LOCALAPPDATA || os.tmpdir(), 'synk-wal-bridge');
 const trustedDllHashes = new Map();
 const sha256 = (b) => crypto.createHash('sha256').update(b).digest('hex');
 const psLiteral = (s) => `'${String(s).replace(/'/g, "''")}'`;
@@ -469,9 +471,10 @@ const lateEdits = (entries, missingOk = false) => entries.filter((m) => {
  * @param {string} o.runId
  * @param {{rel:string, op:'CREATE'|'MODIFY'|'DELETE', baseStartHash:string|null, sourcePath?:string}[]} o.entries
  * @param {string} [o.__testCrashAfter] 예: 'NEW_LINKED:0' — 그 WAL 기록 직후 프로세스 사망을 흉내 낸다.
+ * @param {boolean} [o.__testNativeCrash] 네이티브 프로세스를 실제 종료시켜 복구를 시험한다.
  * @returns {{code:number, walDir:string, imported?:string[], reason?:string, recovery?:object}}
  */
-function commitWithWal({ repoRoot, runId = newRunId(), entries = [], __testCrashAfter, __testBeforeCommitted, __testAfterCommitted, platform = process.platform } = {}) {
+function commitWithWal({ repoRoot, runId = newRunId(), entries = [], __testCrashAfter, __testNativeCrash = false, __testBeforeCommitted, __testAfterCommitted, platform = process.platform, timeoutMs } = {}) {
   const root = path.resolve(repoRoot);
   if (!RUN_ID_RE.test(String(runId))) throw new LoopExit(EXIT.ARG, 'bad_run_id', { runId });
   const walDir = walDirFor(root, runId);
@@ -484,6 +487,57 @@ function commitWithWal({ repoRoot, runId = newRunId(), entries = [], __testCrash
     if (bad) throw new LoopExit(EXIT.ARG, 'bad_entry', { rel: e && e.rel, field: bad });
   }
   assertNoLinkedAncestors(root, `${path.relative(root, walDir)}/x`);
+  const seen = new Set();
+  const normalized = entries.map(e => {
+    const rel = diskRel(e.rel ?? e.targetRelPath);
+    const windows = (platform || process.platform) === 'win32';
+    const key = windows ? rel.normalize('NFC').toLowerCase() : rel;
+    if (windows && rel.split('/').some(part => /^\.*(?:git|gi[0-9a-f]{4})~/i.test(part))) {
+      throw new LoopExit(EXIT.ARG, 'unsafe_path', { rel, walDir });
+    }
+    if (!isSafeRel(rel) || /:|\/$/.test(rel) || seen.has(key) || /^(?:\.git|\.tmp\/워커검수루프)(?:\/|$)/i.test(rel)) {
+      throw new LoopExit(EXIT.ARG, 'unsafe_path', { rel });
+    }
+    if (isSanctuaryPath(rel)) throw new LoopExit(EXIT.ARG, 'sanctuary_path', { rel, rule: sanctuaryMatch(rel) });
+    assertNoLinkedAncestors(root, rel);
+    seen.add(key);
+    return {
+      rel, op: e.op, baseStartHash: e.op === 'CREATE' ? null : String(e.baseStartHash).toLowerCase(),
+      baseStartFileId: e.baseStartFileId ?? e.baseFileId ?? e.fileId,
+      sourcePath: e.op === 'DELETE' ? undefined : path.resolve(e.sourcePath),
+      sourceHash: e.sourceHash, mode: Number.isInteger(e.mode) ? e.mode : undefined,
+    };
+  });
+  for (const key of seen) {
+    for (let i = key.indexOf('/'); i !== -1; i = key.indexOf('/', i + 1)) {
+      if (seen.has(key.slice(0, i))) throw new LoopExit(EXIT.ARG, 'unsafe_path', { rel: key, walDir });
+    }
+  }
+  const legacy = () => commitLegacy({ root, walDir, runId, entries: normalized,
+    __testCrashAfter, __testBeforeCommitted, __testAfterCommitted, platform });
+  // Existing in-process test fixtures use callbacks and SimulatedCrash. An
+  // explicit native crash test instead terminates the subprocess without a frame.
+  if ((platform || process.platform) !== process.platform
+      || typeof __testBeforeCommitted === 'function' || typeof __testAfterCommitted === 'function'
+      || (__testCrashAfter && !__testNativeCrash)) return legacy();
+  const result = runWal('wal-commit', root, { runId: String(runId), entries: normalized, __testCrashAfter }, legacy, timeoutMs);
+  if (result.code === EXIT.ARG || result.code === EXIT.SCOPE) {
+    const meta = { walDir: result.walDir ?? walDir, recovery: result.recovery };
+    throw Object.assign(new LoopExit(result.code, result.reason, { ...result.detail, ...meta }), meta);
+  }
+  return result;
+}
+
+function runWal(cmd, workspaceRoot, payload, jsFallback, timeoutMs = 120000) {
+  const frame = runNativeCommandSync({ cmd, workspaceRoot, payload, isMutating: true, timeoutMs, jsFallback });
+  if (!Number.isInteger(frame.result?.code) || (frame.meta.engine === 'rust' && frame.exitCode !== frame.result.code)) {
+    const code = 'CORTEX_NATIVE_MUTATING_CRASH_RECOVERY_REQUIRED';
+    throw Object.assign(new Error(code, { cause: new Error(frame.error || 'invalid WAL response') }), { code });
+  }
+  return frame.result;
+}
+
+function commitLegacy({ root, walDir, runId, entries, __testCrashAfter, __testBeforeCommitted, __testAfterCommitted, platform }) {
   fs.mkdirSync(path.dirname(walDir), { recursive: true });
   // GE9·GF10: 남아 있는 WAL은 재사용하지 않는다(먼저 --복구). 폴더를 지우고 다시 만들지 않고, 잠금을 잡은 하나가 빈 폴더를 이어 쓴다(GA15)
   try { fs.mkdirSync(walDir, { mode: 0o700 }); } catch (e) { if (e.code !== 'EEXIST') throw e; }
@@ -501,9 +555,7 @@ function commitWithWal({ repoRoot, runId = newRunId(), entries = [], __testCrash
   // GA55: walVersion 2 — STEP2B_LINKING이 있는 판(STEP2_ISOLATED는 확실히 링크 전)
   const manifest = { runId, repoRoot: root, platform, walVersion: 2, createdAt: new Date().toISOString(), entries: [] };
   try { entries.forEach((e, i) => {
-    const rel = diskRel(e.rel ?? e.targetRelPath);
-    if (!isSafeRel(rel)) throw new LoopExit(EXIT.ARG, 'unsafe_path', { rel });
-    if (isSanctuaryPath(rel)) throw new LoopExit(EXIT.ARG, 'sanctuary_path', { rel, rule: sanctuaryMatch(rel) });
+    const { rel } = e;
     assertNoLinkedAncestors(root, rel); // GE2
     const target = path.join(root, rel);
     const stagedNewPath = e.op === 'DELETE' ? null : path.join(walDir, `new-${i}`);
@@ -513,7 +565,8 @@ function commitWithWal({ repoRoot, runId = newRunId(), entries = [], __testCrash
       if (sha256File(stagedNewPath) !== String(e.sourceHash).toLowerCase()) throw new LoopExit(EXIT.SCOPE, 'targets_modified_after_freeze', { rel, stage: 'wal' });
     }
     manifest.entries.push({
-      idx: i, rel, op: e.op, target, baseStartHash: e.op === 'CREATE' ? null : e.baseStartHash, execBits: stagedNewPath ? fs.statSync(stagedNewPath).mode & 0o111 : 0,
+      idx: i, rel, op: e.op, target, baseStartHash: e.baseStartHash,
+      baseStartFileId: e.op === 'CREATE' ? null : e.baseStartFileId ?? fileIdOf(target), execBits: stagedNewPath ? fs.statSync(stagedNewPath).mode & 0o111 : 0,
       stagedNewPath, stagedNewHash: stagedNewPath ? sha256File(stagedNewPath) : null, stagedNewFileId: stagedNewPath ? fileIdOf(stagedNewPath) : null,
       stageOldPath: path.join(walDir, `old-${i}`), rollbackStagePath: path.join(walDir, `rb-${i}`), quarantinePath: path.join(walDir, `q-${i}`),
     });
@@ -577,9 +630,15 @@ function commitWithWal({ repoRoot, runId = newRunId(), entries = [], __testCrash
         continue;
       }
       assertStable(m);
-      record(m.idx, 'STEP1_ISOLATING');
+      record(m.idx, 'STEP1_ISOLATING', { fileId: m.baseStartFileId });
+      if (m.baseStartFileId && m.baseStartFileId !== fileIdOf(m.target)) {
+        throw new LoopExit(EXIT.CONFLICT, 'isolate_file_id_mismatch', { rel: m.rel });
+      }
       const iso = isolateFile({ path: m.target, dest: m.stageOldPath, expectHash: m.baseStartHash, daclTo: m.op === 'MODIFY' ? m.stagedNewPath : '', execBits: m.execBits }, platform);
       if (iso.status !== 'ok') throw new LoopExit(EXIT.CONFLICT, `isolate_${iso.status}`, { rel: m.rel, iso });
+      if (m.baseStartFileId && m.baseStartFileId !== iso.fileId) {
+        throw new LoopExit(EXIT.CONFLICT, 'isolate_file_id_mismatch', { rel: m.rel });
+      }
       if (platform === 'win32' && m.stagedNewPath) {
         fs.chmodSync(m.stagedNewPath, fs.statSync(m.stageOldPath).mode & 0o777);
       }
@@ -643,7 +702,7 @@ function commitWithWal({ repoRoot, runId = newRunId(), entries = [], __testCrash
  * 반입 뒤 사용자가 고치거나 지운 파일은 절대 옛 백업으로 덮거나 되살리지 않는다.
  * @returns {{code:number, items:object[], walDir:string}}
  */
-function recoverOrRollbackWal({ walDir, repoRoot, runId, platform = process.platform } = {}) {
+function recoverOrRollbackWal({ walDir, repoRoot, runId, platform = process.platform, timeoutMs, __testCrashAfter } = {}) {
   const dir = path.resolve(walDir || walDirFor(path.resolve(repoRoot), runId));
   // GF5: 잠금을 만들거나 지우기 전에, 정본 자리 <repoRoot>/.tmp/워커검수루프/wal-<runId>(링크 아님)인지부터 본다
   const base = repoRoot ? path.resolve(repoRoot) : path.resolve(dir, '..', '..', '..');
@@ -651,6 +710,12 @@ function recoverOrRollbackWal({ walDir, repoRoot, runId, platform = process.plat
   let canonicalDir = RUN_ID_RE.test(id) && samePath(dir, walDirFor(base, id));
   if (canonicalDir) { try { assertNoLinkedAncestors(base, `${path.relative(base, dir)}/x`); } catch { canonicalDir = false; } }
   if (!canonicalDir) return { code: EXIT.ARG, walDir: dir, items: [], note: 'manifest_repo_mismatch' };
+  if ((platform || process.platform) !== process.platform) return recoverLegacy(dir, base, platform);
+  return runWal('wal-recover', base, { walDir: dir, runId: id, __testCrashAfter },
+    () => recoverLegacy(dir, base, platform), timeoutMs);
+}
+
+function recoverLegacy(dir, base, platform) {
   if (!fs.existsSync(dir)) return { code: EXIT.PASS, walDir: dir, items: [], note: 'no_wal' };
   const lock = acquireWalLock(dir);
   if (!lock) return { code: EXIT.CONFLICT, walDir: dir, items: [], note: 'wal_locked', reason: 'wal_locked' };

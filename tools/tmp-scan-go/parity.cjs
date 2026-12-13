@@ -1,7 +1,8 @@
 'use strict';
 
 const assert = require('node:assert/strict');
-const { execFileSync } = require('node:child_process');
+if (process.argv.length > 2) throw new Error('Usage: node parity.cjs');
+const { scanInstalledRust } = require('./batch.cjs');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
@@ -130,24 +131,26 @@ function fixtures(sandbox) {
   return { rows, skipped };
 }
 
-function main(executable) {
-  if (!executable || process.argv.length !== 3) throw new Error('사용법: node tools/tmp-scan-go/parity.cjs <실행 파일>');
+function main() {
   const temp = fs.realpathSync(os.tmpdir());
   const sandbox = fs.mkdtempSync(path.join(temp, 'synk-scan-parity-'));
   try {
     const { rows, skipped } = fixtures(sandbox);
-    // NTFS can refresh stale directory-entry metadata after lstat. Give Go the first read.
-    const result = JSON.parse(execFileSync(path.resolve(executable), rows.map(row => row.root), {
-      encoding: 'utf8', windowsHide: true, timeout: 30000,
-    }));
-    assert.ok(Array.isArray(result));
+    // Read through the installed v2 helper before lstat can refresh stale NTFS directory entries.
+    const result = scanInstalledRust(rows.map(row => row.root));
+    assert.ok(Array.isArray(result), '설치된 집계 도구를 확인해 주세요.');
     assert.equal(result.length, rows.length);
     for (const [i, row] of rows.entries()) {
       const node = 훑기(row.root);
       assert.deepEqual(node, row.expected(), 'Node 시험 자료 확인: ' + row.name);
-      assert.deepEqual(result[i], node, 'Go와 Node 대조: ' + row.name);
+      const st = fs.lstatSync(row.root, { throwIfNoEntry: false });
+      if (!st?.isDirectory() || st.isSymbolicLink()) {
+        assert.deepEqual(result[i], { ...count(0, 0, 0), 없음: true }, row.name);
+        continue;
+      }
+      assert.deepEqual(result[i], node, 'v2와 Node 대조: ' + row.name);
     }
-    console.log(JSON.stringify({ passed: rows.length, skipped }));
+    console.log(JSON.stringify({ engine: 'rust/windows-helper', passed: rows.length, skipped }));
   } finally {
     if (path.dirname(fs.realpathSync(sandbox)) !== temp || !path.basename(sandbox).startsWith('synk-scan-parity-')) {
       throw new Error('시험 폴더의 위치가 바뀌었습니다');
@@ -156,4 +159,4 @@ function main(executable) {
   }
 }
 
-main(process.argv[2]);
+main();

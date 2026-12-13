@@ -218,9 +218,7 @@ fn ffmpeg_timeout_sec() -> f64 {
 pub fn last_line(text: &str) -> String {
     text.trim()
         .lines()
-        .map(str::trim)
-        .filter(|l| !l.is_empty())
-        .next_back()
+        .map(str::trim).rfind(|l| !l.is_empty())
         .unwrap_or("진단 없음")
         .to_string()
 }
@@ -581,7 +579,9 @@ fn frame_chain(rate: f64, aw: usize, ah: usize) -> String {
     format!("fps={rate:.6},scale={aw}:{ah}:flags=area")
 }
 
-fn read_frames(video: &Path, rate: f64, aw: usize, ah: usize) -> Result<(Vec<Vec<u8>>, Vec<Vec<f32>>, FrameStats), String> {
+type Frames = (Vec<Vec<u8>>, Vec<Vec<f32>>, FrameStats);
+
+fn read_frames(video: &Path, rate: f64, aw: usize, ah: usize) -> Result<Frames, String> {
     let args = vec![
         "-v".into(),
         "error".into(),
@@ -947,6 +947,8 @@ fn value_to_id(v: &Value) -> String {
 
 // ── 본 계측 ──────────────────────────────────────────────────────────────────
 
+type Snapshot = (GateResult, ReadInfo, Vec<(usize, usize)>);
+
 fn analyze_snapshot(
     snap: &Path,
     cut_table: Option<&Path>,
@@ -954,7 +956,7 @@ fn analyze_snapshot(
     max_w: usize,
     flicker_cap: f64,
     display_name: &str,
-) -> Result<(GateResult, ReadInfo, Vec<(usize, usize)>), String> {
+) -> Result<Snapshot, String> {
     let sha_before = sha256_file(snap)?;
     let info = probe(snap)?;
     let table_rows = match cut_table {
@@ -996,9 +998,9 @@ fn analyze_snapshot(
         let lo = i.saturating_sub(half).max(1);
         let hi = (i + half + 1).min(n);
         let mut vals = Vec::with_capacity(hi.saturating_sub(lo));
-        for k in lo..hi {
+        for (k, &value) in c.iter().enumerate().take(hi).skip(lo) {
             if !(i <= k && k < i + skip) {
-                vals.push(c[k]);
+                vals.push(value);
             }
         }
         median_f64(&vals)
@@ -1082,7 +1084,7 @@ fn analyze_snapshot(
                     if !avoid.contains(&k)
                         && !avoid.contains(&(k - 1))
                         && c[k] >= 10.0
-                        && best.map_or(true, |b| c[k] > c[b])
+                        && best.is_none_or(|b| c[k] > c[b])
                     {
                         best = Some(k);
                     }

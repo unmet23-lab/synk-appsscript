@@ -448,7 +448,7 @@ pub fn check_memo(root: &Path) -> MemoCheck {
     let mut existing_files = Vec::new();
     if let Ok(rd) = fs::read_dir(&dir_path) {
         for entry in rd.flatten() {
-            if !entry.file_type().map_or(false, |ft| ft.is_file()) {
+            if !entry.file_type().is_ok_and(|ft| ft.is_file()) {
                 continue;
             }
             let name = entry.file_name().to_string_lossy().into_owned();

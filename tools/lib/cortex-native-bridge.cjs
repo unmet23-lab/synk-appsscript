@@ -3,7 +3,7 @@
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const { spawn } = require('node:child_process');
+const { spawn, spawnSync } = require('node:child_process');
 const { randomUUID } = require('node:crypto');
 const { assertNoSymlinkChain, nowMonotonicMs, readJsonSafeSync, sha256FileSync } = require('./cortex-common.cjs');
 
@@ -123,6 +123,9 @@ function pruneOldNativeBinaries({
       }
       fs.unlinkSync(file);
       counts.removed++;
+      const refs = file.replace(/\.exe$/, '') + '.refs';
+      const companion = fs.lstatSync(refs, { throwIfNoEntry: false });
+      if (companion?.isFile() && !companion.isSymbolicLink() && !recent(companion)) fs.unlinkSync(refs);
     } catch (error) {
       if (['EBUSY', 'EPERM', 'EACCES'].includes(error.code)) counts.skippedLocked++;
       else if (error.code !== 'ENOENT') throw error;
@@ -135,8 +138,11 @@ function normalizeParityOutput(envelope) {
   return { ok: Boolean(envelope.ok), exitCode: envelope.exitCode, result: envelope.result ?? null };
 }
 
-async function fallback(jsFallback, payload, reason) {
-  const output = await jsFallback(payload);
+async function fallback(jsFallback, payload, reason, cause) {
+  return fallbackFrame(await jsFallback(payload, reason, cause), reason);
+}
+
+function fallbackFrame(output, reason) {
   const meta = { engine: 'js', reason };
   if (typeof output?.ok === 'boolean' && Number.isInteger(output.exitCode) && Object.hasOwn(output, 'result')) {
     return { ...normalizeParityOutput(output), meta, ...(output.error !== undefined ? { error: output.error } : {}) };
@@ -193,19 +199,7 @@ function exchange(binPath, request, spawnImpl, env) {
       clearTimeout(timer);
       if (signal || code == null) return reject(new Error('CORTEX_NATIVE_SIGNAL'));
       try {
-        const text = new TextDecoder('utf-8', { fatal: true }).decode(Buffer.concat(chunks));
-        const response = JSON.parse(text);
-        // JSON 파싱에 성공해도 일부만 수신한 v1 프레임을 성공으로 복구하지 않는다.
-        const meta = response?.meta;
-        if (response?.requestId !== request.requestId || typeof response.ok !== 'boolean'
-            || !Number.isInteger(response.exitCode) || !Object.hasOwn(response, 'result')
-            || !Object.hasOwn(response, 'error') || Object.keys(response).length !== 6
-            || !['string', 'object'].includes(typeof response.error) || Array.isArray(response.error)
-            || !['rust', 'js'].includes(meta?.engine) || !Number.isFinite(meta.elapsedMs) || meta.elapsedMs < 0) {
-          throw new Error('CORTEX_NATIVE_RESPONSE_INVALID');
-        }
-        if (code !== 0 && (response.ok || response.exitCode !== code)) throw new Error('CORTEX_NATIVE_EXIT');
-        resolve(response);
+        resolve(decodeFrame(Buffer.concat(chunks), request, code));
       } catch (error) {
         reject(error);
       }
@@ -217,6 +211,75 @@ function exchange(binPath, request, spawnImpl, env) {
       try { child.stdin.end(input); } catch (error) { fail(error); }
     });
   });
+}
+
+function decodeFrame(bytes, request, code) {
+  const text = new TextDecoder('utf-8', { fatal: true }).decode(bytes);
+  const response = JSON.parse(text);
+  // JSON 파싱에 성공해도 일부만 수신한 v1 프레임을 성공으로 복구하지 않는다.
+  const meta = response?.meta;
+  if (response?.requestId !== request.requestId || typeof response.ok !== 'boolean'
+      || !Number.isInteger(response.exitCode) || !Object.hasOwn(response, 'result')
+      || !Object.hasOwn(response, 'error') || Object.keys(response).length !== 6
+      || !['string', 'object'].includes(typeof response.error) || Array.isArray(response.error)
+      || meta?.engine !== 'rust' || !Number.isFinite(meta.elapsedMs) || meta.elapsedMs < 0) {
+    throw new Error('CORTEX_NATIVE_RESPONSE_INVALID');
+  }
+  if (response.exitCode !== code || response.ok !== (code === 0)) throw new Error('CORTEX_NATIVE_EXIT');
+  return response;
+}
+
+// The synchronous API shares verification and frame validation with exchange().
+// A failed command may have already mutated the worktree. Only replay reads.
+function runNativeCommandSync({
+  cmd, payload = {}, workspaceRoot = process.cwd(), isMutating = false, timeoutMs = 15_000,
+  jsFallback, env = process.env, pinsPath, binDir = defaultNativeBinDir({ env }), spawnImpl = spawnSync, onWarn,
+} = {}) {
+  const mode = parseNativeMode(env);
+  function useJs(reason) {
+    if (reason !== 'mode_off') onWarn?.(reason);
+    const output = jsFallback(payload);
+    if (typeof output?.then === 'function') throw new TypeError('CORTEX_SYNC_FALLBACK_REQUIRED');
+    return fallbackFrame(output, reason);
+  }
+  if (mode === 'off') return useJs('mode_off');
+  const v = verifyPinnedBinary({ pinsPath, binDir });
+  if (!v.available) {
+    if (mode === 'require') {
+      const code = 'CORTEX_NATIVE_REQUIRED_UNAVAILABLE';
+      throw Object.assign(new Error(code + ': ' + v.reason), { code, reason: v.reason });
+    }
+    return useJs(v.reason);
+  }
+  const timeout = Math.max(1, Math.floor(Number(timeoutMs) || 0));
+  if (!Number.isSafeInteger(timeout)) throw new RangeError('CORTEX_NATIVE_TIMEOUT');
+  const request = { requestId: randomUUID(), workspaceRoot, cmd, timeoutMs: timeout, payload };
+  const input = JSON.stringify(request) + '\n';
+  let child;
+  try {
+    child = spawnImpl(v.binPath, [cmd, '--stdio-json'], {
+      env, input, windowsHide: true, shell: false, timeout, killSignal: 'SIGKILL',
+      maxBuffer: 64 * 1024 * 1024, stdio: ['pipe', 'pipe', 'pipe'],
+    });
+    if (child.error) throw child.error;
+    if (child.signal || child.status == null) throw new Error('CORTEX_NATIVE_SIGNAL');
+    const response = decodeFrame(child.stdout, request, child.status);
+    if (response.meta.protocolVersion !== v.protocolVersion) throw new Error('CORTEX_NATIVE_PROTOCOL_MISMATCH');
+    if (response.error === 'CORTEX_NATIVE_TIMEOUT') throw new Error(response.error);
+    markUsed(v.binPath);
+    return response;
+  } catch (cause) {
+    if (!child?.pid && ['ENOENT', 'EACCES', 'ENOEXEC'].includes(cause.code)) {
+      if (mode === 'require') throw cause;
+      return useJs('native_start_failed');
+    }
+    if (isMutating || MUTATING_COMMANDS.has(cmd)) {
+      const code = 'CORTEX_NATIVE_MUTATING_CRASH_RECOVERY_REQUIRED';
+      throw Object.assign(new Error(code, { cause }), { code });
+    }
+    if (mode === 'require') throw cause;
+    return useJs('native_runtime_fallback');
+  }
 }
 
 async function runNativeCommand({
@@ -245,6 +308,7 @@ async function runNativeCommand({
   try {
     const resp = await exchange(v.binPath, request, spawnImpl, env);
     if (resp.meta?.protocolVersion !== v.protocolVersion) throw new Error('CORTEX_NATIVE_PROTOCOL_MISMATCH');
+    if (resp.error === 'CORTEX_NATIVE_TIMEOUT') throw new Error(resp.error);
     return {
       ok: resp.ok,
       exitCode: resp.exitCode,
@@ -264,11 +328,11 @@ async function runNativeCommand({
     }
     if (mode === 'require') throw cause;
     onWarn?.('native_runtime_fallback');
-    return fallback(jsFallback, payload, 'native_runtime_fallback');
+    return fallback(jsFallback, payload, 'native_runtime_fallback', cause);
   }
 }
 
 module.exports = {
   parseNativeMode, platformKey, defaultNativeBinDir, hashedBinaryName, verifyPinnedBinary,
-  pruneOldNativeBinaries, runNativeCommand, normalizeParityOutput,
+  pruneOldNativeBinaries, runNativeCommand, runNativeCommandSync, normalizeParityOutput,
 };

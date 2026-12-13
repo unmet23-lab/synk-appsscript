@@ -1,0 +1,559 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import os from 'node:os';
+import { createHash } from 'node:crypto';
+import { execFile, execFileSync } from 'node:child_process';
+import { promisify } from 'node:util';
+import { fileURLToPath } from 'node:url';
+import wal from '../tools/worker-loop/win32-wal-legacy.cjs';
+import memory from '../tools/lib/워커기억주입.js';
+import bridge from '../tools/lib/cortex-native-bridge.cjs';
+import { CORPORATE_INTERNAL_MODULES, isHardForbiddenPath, checkSolioIsolation, MAX_ARCHIVE_ENTRY_BYTES } from '../tools/check-solio-isolation.mjs';
+import { asar, zip } from './fixtures/cortex-archives.mjs';
+import cargo from '../tools/lib/cargo-artifact.cjs';
+
+const root = fileURLToPath(new URL('../', import.meta.url));
+const pin = bridge.verifyPinnedBinary();
+const native = { skip: !pin.available && process.env.SYNK_CORTEX_NATIVE !== 'require' && pin.reason };
+const win = process.platform === 'win32';
+const sha = s => createHash('sha256').update(s).digest('hex');
+const mode = value => { process.env.SYNK_CORTEX_NATIVE = value; };
+const crashCode = 'CORTEX_NATIVE_MUTATING_CRASH_RECOVERY_REQUIRED';
+const median = values => [...values].sort((a,b) => a-b)[Math.floor(values.length / 2)];
+const id = file => { const s = fs.statSync(file, { bigint: true }); return String(s.dev) + ':' + s.ino; };
+const originalMode = process.env.SYNK_CORTEX_NATIVE;
+test.afterEach(() => {
+  if (originalMode === undefined) delete process.env.SYNK_CORTEX_NATIVE;
+  else mode(originalMode);
+});
+
+function temp(t) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'wave3c-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5 }));
+  return dir;
+}
+function write(dir, rel, bytes) {
+  const file = path.join(dir, rel);
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  fs.writeFileSync(file, bytes);
+  return file;
+}
+function fixture(t, n = 1) {
+  const repoRoot = temp(t);
+  const sourcePath = write(repoRoot, 'candidate', Buffer.from([0, 9, 255, 32, 10]));
+  const sourceHash = sha(fs.readFileSync(sourcePath));
+  const entries = Array.from({ length: n }, (_, i) => {
+    const rel = '작업 폴더/' + i + '.txt';
+    const target = write(repoRoot, rel, 'before');
+    return { op: 'MODIFY', rel, baseStartHash: sha('before'), baseStartFileId: id(target), sourcePath, sourceHash };
+  });
+  const runId = 'wave3c';
+  // Request an actual subprocess exit for native crash tests. The JS
+  // implementation uses its in-process SimulatedCrash hook.
+  return { repoRoot, runId, entries, __testNativeCrash: true, target: path.join(repoRoot, entries[0].rel), sourcePath,
+    walDir: wal.walDirFor(repoRoot, runId) };
+}
+function rights(dir, file) {
+  const mode = fs.statSync(file).mode & 0o777;
+  if (!win) return { mode };
+  const save = path.join(dir, 'rights.txt');
+  execFileSync('icacls.exe', [file, '/save', save], { windowsHide: true });
+  const acl = fs.readFileSync(save, 'utf16le').split(/\r?\n/).find(line => line.startsWith('D:'));
+  assert.ok(acl);
+  return { mode, protected: /^D:[A-Z]*P/.test(acl), aces: acl.match(/\([^()]+\)/g)?.sort() };
+}
+
+test('Both installers and both isolation policies include the Wave 3C dependencies', () => {
+  assert.equal(cargo.cargoBuildEnv({}).CARGO_TARGET_DIR, path.join(root, '.tmp', 'cortex-cargo-target'));
+  assert.equal(cargo.cargoBuildEnv({ CARGO_TARGET_DIR: 'custom' }).CARGO_TARGET_DIR, 'custom');
+  for (const name of ['worker-loop', 'purge-gate', 'assimilation-gate', '자동화서버/jobs']) {
+    assert.ok(CORPORATE_INTERNAL_MODULES.includes(name));
+    assert.ok(isHardForbiddenPath('tools/' + name + '/runner.cjs'));
+  }
+  assert.equal(isHardForbiddenPath('tools/worker-loop-example/runner.cjs'), false);
+});
+
+test('large ASAR and ZIP containers have the same entry budget inside a folder', native, t => {
+  const dir = temp(t);
+  const raw = Buffer.alloc(MAX_ARCHIVE_ENTRY_BYTES / 2);
+  for (const ext of ['asar', 'zip']) {
+    const bytes = ext === 'asar'
+      ? Buffer.concat([asar({ a: { offset: '0', size: raw.length }, b: { offset: String(raw.length), size: raw.length } }), raw, raw])
+      : zip([{ name: 'a', raw }, { name: 'b', raw }]);
+    assert.ok(bytes.length > MAX_ARCHIVE_ENTRY_BYTES);
+    const file = write(dir, ext + '/resources/app.' + ext, bytes);
+    for (const engine of ['off', 'require']) {
+      mode(engine);
+      for (const bundle of [file, path.join(dir, ext)]) {
+        const r = checkSolioIsolation({ skipSource: true, bundlePaths: [bundle] });
+        assert.equal(r.meta.engine, engine === 'off' ? 'js' : 'rust');
+        assert.deepEqual(r.violations, []);
+        assert.equal(r.scannedBundleEntries, bundle === file ? 2 : 3);
+      }
+    }
+  }
+});
+
+test('CREATE MODIFY DELETE preserve bytes, modes and inherited / protected ACEs', native, t => {
+  const outcomes = [];
+  for (const engine of ['off', 'require']) {
+    const f = fixture(t, 2);
+    const protectedTarget = path.join(f.repoRoot, f.entries[1].rel);
+    const created = path.join(f.repoRoot, '작업 폴더', 'new.txt');
+    const peer = write(f.repoRoot, '작업 폴더/peer.txt', '');
+    const deleted = write(f.repoRoot, 'remove.txt', 'old');
+    if (win) {
+      for (const [file, args] of [[f.target, []], [protectedTarget, ['/inheritance:d']]]) {
+        execFileSync('icacls.exe', [file, ...args, '/grant', '*S-1-1-0:(R)'], { windowsHide: true });
+      }
+    }
+    fs.chmodSync(f.target, 0o444);
+    fs.chmodSync(f.sourcePath, 0o444);
+    if (!win) {
+      fs.chmodSync(protectedTarget, 0o640);
+      f.entries[1].mode = 0o755;
+    }
+    const before = [f.target, protectedTarget, peer].map(p => rights(f.repoRoot, p));
+    if (!win) { before[1].mode = 0o751; before[2].mode = 0o644; }
+    f.entries.push({ op: 'CREATE', rel: '작업 폴더/new.txt', sourcePath: f.sourcePath,
+      sourceHash: f.entries[0].sourceHash, mode: 0o644, baseStartHash: null },
+    { op: 'DELETE', rel: 'remove.txt', baseStartHash: sha('old') });
+    mode(engine);
+    const result = wal.commitWithWal(f);
+    assert.equal(result.code, 0, JSON.stringify(result));
+    assert.equal(result.cleanupError, undefined);
+    assert.equal(fs.existsSync(f.walDir), false);
+    assert.equal(fs.existsSync(deleted), false);
+    assert.equal(fs.statSync(f.sourcePath).mode & 0o222, 0);
+    const actual = [f.target, protectedTarget, created].map(p => {
+      assert.deepEqual(fs.readFileSync(p), fs.readFileSync(f.sourcePath));
+      return rights(f.repoRoot, p);
+    });
+    assert.deepEqual(actual, before);
+    outcomes.push({ imported: result.imported, actual });
+  }
+  assert.deepEqual(outcomes[1], outcomes[0]);
+});
+
+test('Both engines reject changed bytes, replaced identities, links and frozen-source changes', native, t => {
+  for (const engine of ['off', 'require']) {
+    mode(engine);
+    for (const replace of [false, true]) {
+      const f = fixture(t);
+      if (replace) {
+        fs.renameSync(f.target, f.target + '.previous');
+        fs.writeFileSync(f.target, 'before');
+      } else fs.writeFileSync(f.target, 'external');
+      const changed = id(f.target);
+      const result = wal.commitWithWal(f);
+      assert.equal(result.code, 5);
+      assert.equal(result.reason, replace ? 'isolate_file_id_mismatch' : 'isolate_hash_mismatch');
+      assert.equal(id(f.target), changed);
+      assert.equal(fs.readFileSync(f.target, 'utf8'), replace ? 'before' : 'external');
+    }
+    const bad = fixture(t);
+    fs.appendFileSync(bad.sourcePath, 'bad');
+    assert.throws(() => wal.commitWithWal(bad), { exitCode: 13, reason: 'targets_modified_after_freeze' });
+    assert.equal(fs.existsSync(bad.walDir), false);
+    const f = fixture(t);
+    const outside = temp(t);
+    const external = write(outside, '0.txt', 'before');
+    fs.symlinkSync(outside, path.join(f.repoRoot, 'link'), win ? 'junction' : 'dir');
+    f.entries[0].rel = 'link/0.txt';
+    assert.throws(() => wal.commitWithWal(f), { exitCode: 13, reason: 'linked_ancestor' });
+    f.entries[0].rel = 'leaf';
+    delete f.entries[0].baseStartFileId;
+    fs.symlinkSync(win ? outside : external, path.join(f.repoRoot, 'leaf'), win ? 'junction' : 'file');
+    assert.equal(wal.commitWithWal(f).code, 5);
+    assert.equal(fs.readFileSync(external, 'utf8'), 'before');
+    assert.ok(fs.lstatSync(path.join(f.repoRoot, 'leaf')).isSymbolicLink());
+  }
+});
+
+for (const [writer, reader] of [['require', 'off'], ['off', 'require']]) {
+  for (const step of ['STEP1_ISOLATING', 'STEP2_ISOLATED', 'STEP3_LINKED']) {
+    test('WAL v1 ' + writer + ' to ' + reader + ' after ' + step + ' restores and retries', native, t => {
+      const f = fixture(t);
+      const original = id(f.target);
+      mode(writer);
+      assert.throws(() => wal.commitWithWal({ ...f, __testCrashAfter: step + ':0' }),
+        { code: writer === 'require' ? crashCode : 'SIMULATED_CRASH' });
+      const rows = fs.readFileSync(path.join(f.walDir, 'wal.jsonl'), 'utf8').trim().split('\n').map(line => JSON.parse(line));
+      assert.equal(rows.at(-1).state, step);
+      for (const [i, row] of rows.entries()) {
+        assert.equal(row.schema, 'synk-cortex-wal/v1');
+        assert.equal(row.seq, i + 1);
+        assert.equal(row.targetRelPath, f.entries[0].rel);
+        assert.equal(row.baseStartHash, sha('before'));
+        assert.equal(row.runId, f.runId);
+      }
+      if (writer === 'require') assert.ok(fs.existsSync(path.join(f.walDir, 'wal.lock')));
+      if (step === 'STEP2_ISOLATED') assert.equal(fs.existsSync(f.target), false);
+      mode(reader);
+      const result = wal.recoverOrRollbackWal(f);
+      assert.equal(result.code, 0, JSON.stringify(result));
+      assert.equal(fs.existsSync(f.walDir), false);
+      assert.equal(id(f.target), original);
+      assert.equal(fs.readFileSync(f.target, 'utf8'), 'before');
+      assert.equal(wal.recoverOrRollbackWal(f).note, 'no_wal');
+      if (step !== 'STEP1_ISOLATING') assert.notEqual(id(path.join(result.archiveDir, 'old-0')), original);
+      const retry = wal.commitWithWal(f);
+      assert.equal(retry.code, 0, JSON.stringify(retry));
+      assert.deepEqual(fs.readFileSync(f.target), fs.readFileSync(f.sourcePath));
+    });
+  }
+}
+
+test('Only a pre-start failure allows auto to use the JS implementation', async t => {
+  const dir = temp(t);
+  const key = win ? 'LOCALAPPDATA' : 'SYNK_CORTEX_BIN_DIR';
+  const saved = process.env[key];
+  process.env[key] = dir;
+  try {
+    const f = fixture(t);
+    const input = { cardsRoot: ledger(t), prompt: '본문', command: 'git push' };
+    mode('require');
+    assert.throws(() => wal.commitWithWal(f), { code: 'CORTEX_NATIVE_REQUIRED_UNAVAILABLE' });
+    await assert.rejects(memory.injectWorkerMemory(input), { code: 'CORTEX_NATIVE_REQUIRED_UNAVAILABLE' });
+    assert.equal(fs.existsSync(f.walDir), false);
+    mode('auto');
+    assert.equal(wal.commitWithWal(f).code, 0);
+    assert.deepEqual(fs.readFileSync(f.target), fs.readFileSync(f.sourcePath));
+    assert.equal(wal.recoverOrRollbackWal(f).note, 'no_wal');
+    const result = await memory.injectWorkerMemory(input);
+    assert.equal(result.injected, true);
+    assert.equal(result.cardIds[0], 'G-01');
+  } finally {
+    if (saved === undefined) delete process.env[key];
+    else process.env[key] = saved;
+  }
+});
+
+test('Native WAL reports conflict exit 5 and refuses a duplicate sequence before restoring', native, t => {
+  mode('require');
+  const f = fixture(t);
+  fs.writeFileSync(f.target, 'external');
+  const frame = bridge.runNativeCommandSync({ cmd: 'wal-commit', workspaceRoot: f.repoRoot,
+    payload: { runId: f.runId, entries: f.entries } });
+  assert.equal(frame.exitCode, 5);
+  assert.equal(frame.result.code, 5);
+  assert.equal(frame.result.recovery.code, 0);
+  assert.equal(fs.existsSync(f.walDir), false);
+  fs.writeFileSync(f.target, 'before');
+  assert.throws(() => wal.commitWithWal({ ...f, __testCrashAfter: 'STEP2_ISOLATED:0' }), { code: crashCode });
+  const file = path.join(f.walDir, 'wal.jsonl');
+  const log = fs.readFileSync(file, 'utf8');
+  fs.appendFileSync(file, log);
+  const bad = wal.recoverOrRollbackWal(f);
+  assert.equal(bad.code, 5);
+  assert.equal(bad.note, 'corrupt_wal_entry');
+  assert.equal(fs.existsSync(f.target), false);
+  assert.equal(fs.readFileSync(path.join(f.walDir, 'old-0'), 'utf8'), 'before');
+  fs.writeFileSync(file, log);
+  assert.equal(wal.recoverOrRollbackWal(f).code, 0);
+  assert.equal(fs.readFileSync(f.target, 'utf8'), 'before');
+});
+
+test('A real crash during rollback leaves a resumable journal, never a JS replay', native, t => {
+  const f = fixture(t);
+  mode('auto');
+  assert.throws(() => wal.commitWithWal({ ...f, __testCrashAfter: 'STEP3_LINKED:0' }), { code: crashCode });
+  assert.throws(() => wal.recoverOrRollbackWal({ ...f, __testCrashAfter: 'RB_ISOLATED:0' }), { code: crashCode });
+  assert.equal(fs.existsSync(f.target), false);
+  assert.ok(fs.existsSync(path.join(f.walDir, 'rb-0')));
+  mode('off');
+  assert.equal(wal.recoverOrRollbackWal(f).code, 0);
+  assert.equal(fs.readFileSync(f.target, 'utf8'), 'before');
+  for (const cmd of ['wal-commit', 'wal-recover']) {
+    let replayed = false;
+    assert.throws(() => bridge.runNativeCommandSync({
+      cmd, env: { ...process.env, SYNK_CORTEX_NATIVE: 'auto' },
+      spawnImpl: () => ({ pid: 123, error: Object.assign(new Error('timeout'), { code: 'ETIMEDOUT' }) }),
+      jsFallback() { replayed = true; },
+    }), { code: crashCode });
+    assert.equal(replayed, false);
+  }
+});
+
+test('A partial group rolls back in reverse and preserves edits made after publication', native, t => {
+  mode('require');
+  const f = fixture(t, 20);
+  assert.throws(() => wal.commitWithWal({ ...f, __testCrashAfter: 'STEP2_ISOLATED:17' }), { code: crashCode });
+  fs.appendFileSync(f.target, 'edited');
+  const r = wal.recoverOrRollbackWal(f);
+  assert.equal(r.code, 5);
+  assert.deepEqual(r.items.map(i => i.idx), f.entries.map((_, i) => i).reverse());
+  assert.equal(r.items.at(-1).action, 'preserved_user_edit');
+  for (const [i, e] of f.entries.entries()) {
+    const file = path.join(f.repoRoot, e.rel);
+    if (i === 0) assert.ok(fs.readFileSync(file, 'utf8').endsWith('edited'));
+    else assert.equal(fs.readFileSync(file, 'utf8'), 'before');
+  }
+  assert.equal(wal.recoverOrRollbackWal(f).code, 5);
+});
+
+test('Native WAL with PowerShell unavailable measures real single-file and batch wall time', native, t => {
+  mode('require');
+  const measure = count => {
+    const f = fixture(t, count);
+    const oldPath = process.env.PATH;
+    try {
+      process.env.PATH = path.dirname(process.execPath);
+      const start = performance.now();
+      const report = wal.commitWithWal(f);
+      const ms = performance.now() - start;
+      assert.equal(report.code, 0, JSON.stringify(report));
+      assert.equal(report.imported.length, count);
+      for (const e of f.entries) assert.equal(sha(fs.readFileSync(path.join(f.repoRoot, e.rel))), e.sourceHash);
+      return ms / count;
+    } finally { process.env.PATH = oldPath; }
+  };
+  measure(96);
+  const single = median(Array.from({ length: 5 }, () => measure(1)));
+  // Keep three full batches in the average after trimming both extremes.
+  // Verify all five batches and report each one, including outliers.
+  const batches = Array.from({ length: 5 }, () => measure(96));
+  const middle = [...batches].sort((a, b) => a - b).slice(1, -1);
+  const avg = middle.reduce((sum, x) => sum + x, 0) / middle.length;
+  t.diagnostic('single ' + single.toFixed(2) + ' ms median, 5 x 96 MODIFY ms/file ['
+    + batches.map(x => x.toFixed(2)).join(', ') + '], trimmed mean ' + avg.toFixed(2));
+  assert.ok(single < 100, String(single));
+  assert.ok(avg < 5, String(avg));
+});
+
+function ledger(t) {
+  const cardsRoot = temp(t);
+  const date = new Date(Date.now() + 9 * 3600000).toISOString().slice(0, 10);
+  const card = { 상태: '활성', 확인일: date, 스택: 'v1', 단계: ['git'], 도구: ['git'], 제목: '변경 확인', 행동: 'git diff', 중요도: '보통' };
+  const cards = [
+    { ...card, id: 'CHECK', 단계: ['검수'], 도구: ['검수묶음.mjs'], 행동: '한01012345678글 한Bearer ABCD123456글 CORTEX_NATIVE_MUTATING_CRASH_RECOVERY_REQUIRED tests/cortex-wave3b-workspace-and-scan.test.mjs ab12cd34-ef56-7890-abcd-ef1234567890 deadbeef-face-cafe-bead-deadbeefcafe' },
+    { ...card, id: 'TEST', 단계: ['시험'], 도구: ['node --test'] },
+    { ...card, id: 'VIDEO', 단계: ['편집'], 도구: ['ffmpeg'] },
+    { ...card, id: 'STALE', 확인일: '2000-01-01' },
+    { ...card, id: 'RETIRED', 스택: 'v0' },
+    { ...card, id: 'UNUSED', 상태: '후보' },
+    { ...card, id: 'G-02', 행동: 'token="fake value" user@example.invalid' },
+    { ...card, id: 'G-01', 중요도: '높음', 행동: 'tools/file.js 🔎' },
+    ...Array.from({ length: 9 }, (_, i) => ({ ...card, id: 'G-' + (10+i), 행동: 'x '.repeat(100) })),
+  ];
+  const dir = path.join(cardsRoot, 'docs', '현장카드');
+  write(dir, 'cards.json', '\uFEFF' + JSON.stringify({ 활성스택: { current: 'v1' }, 은퇴스택: ['v0'], 카드: cards }));
+  write(dir, '후보.json', JSON.stringify({ 카드: [{ ...card, id: 'FORBIDDEN', 중요도: '높음' }] }));
+  write(dir, 'broken.json', '{');
+  return cardsRoot;
+}
+
+test('worker-memory matches JS card order, prompt, budget and masking for command and file rules', native, async t => {
+  const cardsRoot = ledger(t);
+  const prompt = '원본 그대로\npassword=unchanged';
+  for (const input of [
+    { command: 'git push', cardsRoot, maxCards: 9 }, { command: 'git add', cardsRoot, maxCards: 1 },
+    { files: ['tools\\검수묶음.mjs', 'tools/공개.js'], expected: ['CHECK'] },
+    { command: 'node --test', files: ['tools/바로올리기.js'], expected: ['TEST', 'G-01', 'G-02', 'G-10', 'G-11'] },
+    { command: 'ffmpeg', files: ['Film.tsx'], expected: ['VIDEO'] },
+    { command: 'unknown', files: ['src/plain.txt'], expected: [] },
+  ]) {
+    mode('off');
+    const js = await memory.injectWorkerMemory({ prompt, cardsRoot, ...input });
+    mode('require');
+    const rust = await memory.injectWorkerMemory({ prompt, cardsRoot, ...input });
+    assert.deepEqual(rust.cardIds, js.cardIds);
+    assert.equal(rust.prompt, js.prompt);
+    assert.equal(rust.injected, js.injected);
+    assert.ok(rust.prompt.endsWith(prompt));
+    if (input.expected) {
+      assert.deepEqual(rust.cardIds, input.expected);
+      assert.equal(rust.injected, input.expected.length > 0);
+      if (input.expected.includes('CHECK')) {
+        assert.match(rust.prompt, /한\[전화\]글 한Bearer \[지움\]글/);
+        assert.ok(rust.prompt.includes(crashCode));
+        assert.ok(rust.prompt.includes('tests/cortex-wave3b-workspace-and-scan.test.mjs'));
+        for (const result of [js, rust]) {
+          assert.match(result.prompt, /\.test\.mjs \[지움\] \[지움\]/);
+          assert.doesNotMatch(result.prompt, /ab12cd34|deadbeef/);
+        }
+      }
+    }
+    if (input.maxCards === 9) {
+      assert.deepEqual(rust.cardIds.slice(0, 2), ['G-01', 'G-02']);
+      assert.ok(rust.cardIds.length > 5 && rust.cardIds.length < 9);
+      assert.doesNotMatch(rust.prompt, /fake value|example\.invalid|FORBIDDEN|RETIRED|STALE|UNUSED/);
+      assert.match(rust.prompt, /token=\[지움\] \[메일\]/);
+    }
+  }
+});
+
+test('worker-memory cold and warm native selection, plus end-to-end worker latency', native, async t => {
+  mode('require');
+  const cardsRoot = ledger(t);
+  const payload = { command: 'git commit', files: ['lib/one'], prompt: '본문' };
+  assert.ok((await memory.injectWorkerMemory({ ...payload, cardsRoot })).injected);
+  // First and second reads on independent ledgers, excluding process startup.
+  const cold = [], warm = [];
+  for (let n = 0; n < 5; n++) {
+    const workspaceRoot = ledger(t);
+    for (const samples of [cold, warm]) {
+      const frame = bridge.runNativeCommandSync({ cmd: 'worker-memory', workspaceRoot, payload });
+      assert.equal(frame.meta.engine, 'rust');
+      assert.ok(frame.result.prompt.endsWith('\n\n본문'));
+      samples.push(frame.meta.elapsedMs);
+    }
+  }
+  const times = [], ready = [];
+  const launch = promisify(execFile);
+  for (let n = 0; n < 7; n++) {
+    // The CLI consumes one frame per process. Start a reader without sending
+    // any payload, then measure the normal spawn-inclusive path separately.
+    const reader = launch(pin.binPath, ['worker-memory', '--stdio-json'], { windowsHide: true, timeout: 5000 });
+    const start = performance.now();
+    const result = await memory.injectWorkerMemory({ ...payload, cardsRoot });
+    times.push(performance.now()-start);
+    assert.equal(result.injected, true);
+    const sent = performance.now();
+    reader.child.stdin.end(JSON.stringify({ cmd: 'worker-memory', requestId: String(n),
+      workspaceRoot: cardsRoot, timeoutMs: 2000, payload }) + '\n');
+    const frame = JSON.parse((await reader).stdout);
+    ready.push(performance.now() - sent);
+    assert.equal(frame.requestId, String(n));
+    assert.equal(frame.result.prompt, result.prompt);
+    assert.deepEqual(frame.result.cardIds, result.cardIds);
+  }
+  const medianCold = median(cold), medianWarm = median(warm);
+  t.diagnostic('memory ms median, native cold ' + medianCold.toFixed(2) + ', warm ' + medianWarm.toFixed(2)
+    + ', prestarted request to exit ' + median(ready).toFixed(2) + ', including startup ' + median(times).toFixed(2));
+  assert.ok(medianCold < 15 && medianWarm < 15, JSON.stringify({ cold, warm }));
+  assert.ok(median(ready) < 15, JSON.stringify(ready));
+  assert.ok(median(times) < 50, JSON.stringify(times)); // Additional guard for launching a new process.
+});
+
+test('auto returns the original prompt after timeout or invalid ledger, require reports the failure', native, async t => {
+  const cardsRoot = ledger(t);
+  const prompt = 'unchanged';
+  const options = { prompt, command: 'git push', cardsRoot, timeoutMs: 1 };
+  mode('auto');
+  const failed = await memory.injectWorkerMemory(options);
+  assert.equal(failed.prompt, prompt);
+  assert.ok(failed.timedOut);
+  mode('require');
+  await assert.rejects(memory.injectWorkerMemory(options), /CORTEX_NATIVE_TIMEOUT/);
+  await assert.rejects(memory.prepareWorkerPrompt({ ...options, force: true }), /CORTEX_NATIVE_TIMEOUT/);
+  write(cardsRoot, 'docs/현장카드/null.json', 'null');
+  const args = { ...options, timeoutMs: 2000, force: true };
+  await assert.rejects(memory.prepareWorkerPrompt(args), /CARD_LEDGER_INVALID/);
+  mode('auto');
+  assert.equal((await memory.prepareWorkerPrompt(args)).prompt, prompt);
+});
+test('malformed UTF-8 in a valid ledger yields the same cards as Node', native, async t => {
+  const cardsRoot = ledger(t);
+  const file = path.join(cardsRoot, 'docs/현장카드/cards.json');
+  const bytes = fs.readFileSync(file);
+  const pos = bytes.indexOf('tools/file.js');
+  assert.ok(pos > 0);
+  bytes[pos] = 0xff;
+  fs.writeFileSync(file, bytes);
+  const results = [];
+  for (const engine of ['off', 'require']) {
+    mode(engine);
+    const r = await memory.injectWorkerMemory({ cardsRoot, command: 'git push', prompt: '본문', maxCards: 1 });
+    assert.deepEqual(r.cardIds, ['G-01']);
+    assert.match(r.prompt, /�ools\/file/);
+    results.push(r.prompt);
+  }
+  assert.equal(results[0], results[1]);
+});
+
+test('wal rejects conflicting names before staging', native, t => {
+  mode('require');
+  const f = fixture(t);
+  for (const paths of [['a/b/c','A/b'], ['a/b', 'a/b/c'], ['A/b', 'a/B'], ...(win ? [['GiT~1/config']] : [])]) {
+    const entries = paths.map(rel => ({ ...f.entries[0], rel, op: 'CREATE' }));
+    const r = bridge.runNativeCommandSync({ cmd: 'wal-commit', workspaceRoot: f.repoRoot, payload: { runId: f.runId, entries } });
+    assert.equal(r.result.reason, 'unsafe_path');
+    assert.equal(fs.existsSync(f.walDir), false);
+  }
+});
+
+test('recovery ignores only a torn tail and checks old before moving either live link', native, t => {
+  mode('require');
+  for (const step of ['MODIFY_LINK_MADE', 'STEP3_LINKED']) {
+    const f = fixture(t);
+    assert.throws(() => wal.commitWithWal({ ...f, __testCrashAfter: step + ':0' }), { code: crashCode });
+    const old = path.join(f.walDir, 'old-0');
+    fs.writeFileSync(old, 'bad');
+    const live = id(f.target);
+    const bad = wal.recoverOrRollbackWal(f);
+    assert.equal(bad.code, 5);
+    assert.equal(bad.items[0].error, 'backup_hash_mismatch');
+    assert.equal(id(f.target), live);
+    fs.writeFileSync(old, 'before');
+    fs.appendFileSync(path.join(f.walDir, 'wal.jsonl'), Buffer.from([123, 34, 0xed]));
+    const restored = wal.recoverOrRollbackWal(f);
+    assert.equal(restored.code, 0, JSON.stringify(restored));
+    assert.equal(fs.readFileSync(f.target, 'utf8'), 'before');
+    for (const line of fs.readFileSync(path.join(restored.archiveDir, 'wal.jsonl'), 'utf8').trimEnd().split('\n')) JSON.parse(line);
+  }
+});
+
+test('RB_APPLYING completes after backup rotation, including remaining q-*', native, t => {
+  mode('require');
+  for (const step of ['MODIFY_LINK_MADE', 'STEP3_LINKED']) {
+    const f = fixture(t);
+    assert.throws(() => wal.commitWithWal({ ...f, __testCrashAfter: step + ':0' }), { code: crashCode });
+    assert.throws(() => wal.recoverOrRollbackWal({ ...f, __testCrashAfter: 'RB_APPLYING:0' }), { code: crashCode });
+    fs.copyFileSync(path.join(f.walDir, 'old-0'), f.target);
+    const r = wal.recoverOrRollbackWal(f);
+    assert.equal(r.code, 0, JSON.stringify(r));
+    assert.equal(r.items[0].action, 'restored_original');
+    assert.equal(fs.existsSync(path.join(r.archiveDir, 'q-0')), false);
+    assert.equal(fs.readFileSync(f.target, 'utf8'), 'before');
+  }
+});
+
+test('RB_ISOLATED cannot identify an edit as the publication from its own hash', native, t => {
+  mode('require');
+  const f = fixture(t);
+  assert.throws(() => wal.commitWithWal({ ...f, __testCrashAfter: 'STEP3_LINKED:0' }), { code: crashCode });
+  fs.writeFileSync(f.target, 'edited');
+  assert.throws(() => wal.recoverOrRollbackWal({ ...f, __testCrashAfter: 'RB_ISOLATED:0' }), { code: crashCode });
+  const file = path.join(f.walDir, 'wal.jsonl');
+  const lines = fs.readFileSync(file, 'utf8').trim().split('\n');
+  fs.writeFileSync(file, lines.filter(line => JSON.parse(line).state !== 'STEP3_LINKED').join('\n') + '\n');
+  const r = wal.recoverOrRollbackWal(f);
+  assert.equal(r.code, 5);
+  assert.equal(r.items[0].action, 'preserved_user_edit');
+  assert.equal(fs.readFileSync(f.target, 'utf8'), 'edited');
+  assert.equal(fs.existsSync(path.join(f.walDir, 'rb-0')), false);
+});
+test('a full record without a newline remains committed and a link batch only marks attempted items', native, t => {
+  mode('require');
+  const f = fixture(t);
+  assert.throws(() => wal.commitWithWal({ ...f, __testCrashAfter: 'COMMITTED:0' }), { code: crashCode });
+  const log = path.join(f.walDir, 'wal.jsonl');
+  fs.truncateSync(log, fs.statSync(log).size - 1);
+  assert.equal(wal.recoverOrRollbackWal(f).note, 'already_committed');
+  assert.deepEqual(fs.readFileSync(f.target), fs.readFileSync(f.sourcePath));
+  const batch = fixture(t, 8);
+  assert.throws(() => wal.commitWithWal({ ...batch, __testCrashAfter: 'MODIFY_LINK_MADE:0' }), { code: crashCode });
+  const r = wal.recoverOrRollbackWal(batch);
+  assert.equal(r.code, 0, JSON.stringify(r));
+  for (const item of r.items) {
+    assert.equal(item.action, 'restored_original');
+    assert.equal(fs.readFileSync(path.join(batch.repoRoot, item.rel), 'utf8'), 'before');
+  }
+});
+
+test('worker startup tolerates exhausted preprocessing time and malformed file lists', native, async () => {
+  mode('require');
+  const options = { prompt: '본문', force: true, timeoutMs: 35 };
+  const slow = Object.defineProperty([], '0', { get() {
+    Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 40);
+    return 'tools/a.js';
+  } });
+  const r = await memory.prepareWorkerPrompt({ ...options, files: slow });
+  assert.equal(r.timedOut, true);
+  assert.equal(r.prompt, options.prompt);
+  const bad = Object.defineProperty([], '0', { get() { throw Error('bad path'); } });
+  assert.equal((await memory.prepareWorkerPrompt({ ...options, files: bad })).prompt, options.prompt);
+});

@@ -391,7 +391,7 @@ pub fn read_cached(
     old = old.filter(|ix| {
         key.as_ref() == Some(&ix.identity)
             && ix.path == path
-            && &ix.version == &*VERSION
+            && ix.version == *VERSION
             && ix.size >= begin
             && ix.size <= size
             && ix.next <= ix.size

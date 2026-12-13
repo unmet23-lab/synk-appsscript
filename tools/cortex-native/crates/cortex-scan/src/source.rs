@@ -1,0 +1,631 @@
+mod index;
+mod tree;
+use crate::{
+    archive::text_reason,
+    policy::*,
+    refs::{self, Reference},
+};
+use cortex_core::{is_link, Deadline};
+use rayon::prelude::*;
+use serde_json::{json, Value};
+use std::{
+    collections::{HashMap, HashSet, VecDeque},
+    fs, io,
+    path::{Path, PathBuf},
+    sync::Arc,
+};
+use tree::Tree;
+
+fn source(s: &str) -> bool {
+    re!(r"(?i)\.(?:[cm]?js|jsx|[cm]?ts|tsx|html?)$").is_match(s)
+}
+fn pkg(s: &str) -> bool {
+    s == "package.json" || s.ends_with("/package.json")
+}
+fn io_error(path: &str, e: io::Error) -> Value {
+    json!({"rule":"io_read_error","path":path,"error":e.to_string()})
+}
+fn kernel(text: &str) -> Option<usize> {
+    let m = re!(r"(?i)(?:^|[^A-Za-z0-9_-])(origin-kernel)(?:$|[^A-Za-z0-9_-])")
+        .captures(text)?
+        .get(1)?;
+    Some(1 + memchr::memchr_iter(b'\n', &text.as_bytes()[..m.start()]).count())
+}
+
+#[derive(Default, serde::Serialize, serde::Deserialize)]
+struct Doc {
+    digest: String,
+    refs: Vec<Reference>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    kernel: Option<usize>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    forbidden: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    package: Option<Value>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    errors: Vec<Value>,
+    failed: bool,
+}
+fn read(root: &Path, file: &str, cache: &index::Index) -> Arc<Doc> {
+    let data = match fs::read(root.join(file)) {
+        Ok(data) => data,
+        Err(e) => {
+            return Arc::new(Doc {
+                failed: true,
+                errors: vec![io_error(file, e)],
+                ..Default::default()
+            })
+        }
+    };
+    let digest = cortex_core::sha256_reader(&data[..]).unwrap();
+    if let Some(doc) = cache.get(file).filter(|d| d.digest == digest) {
+        return doc.clone();
+    }
+    let text = String::from_utf8_lossy(&data);
+    let mut doc = Doc {
+        digest,
+        kernel: kernel(&text),
+        ..Default::default()
+    };
+    if pkg(file) {
+        match serde_json::from_str(text.trim_start_matches('\u{feff}')) {
+            Ok(p) => doc.package = Some(p),
+            Err(e) => doc
+                .errors
+                .push(json!({"rule":"parse_failed","file":file,"error":e.to_string()})),
+        }
+    } else {
+        doc.refs = refs::extract(file, &text, &mut doc.errors);
+        if !customer(file) && doc.kernel.is_none() {
+            doc.forbidden = text_reason(&text, file, 0);
+        }
+    }
+    Arc::new(doc)
+}
+
+struct Graph<'a> {
+    root: &'a Path,
+    canonical: PathBuf,
+    tree: Tree,
+    cache: index::Index,
+    docs: HashMap<String, Arc<Doc>>,
+    resolved: HashMap<String, Option<String>>,
+    external: HashMap<String, HashSet<String>>,
+    errors: Vec<Value>,
+}
+
+fn external_names(root: &Path, dir: &str) -> io::Result<HashSet<String>> {
+    let mut names = HashSet::new();
+    let items = match fs::read_dir(root.join(dir)) {
+        Ok(items) => items,
+        Err(e)
+            if matches!(
+                e.kind(),
+                io::ErrorKind::NotFound | io::ErrorKind::NotADirectory
+            ) =>
+        {
+            return Ok(names)
+        }
+        Err(e) => return Err(e),
+    };
+    for item in items {
+        let item = item?;
+        let mut name = item.file_name().to_string_lossy().to_lowercase();
+        if item.file_type()?.is_dir() {
+            name.push('/');
+        }
+        names.insert(name);
+    }
+    Ok(names)
+}
+fn safe_candidate(p: &str) -> bool {
+    !p.is_empty()
+        && !p.contains([':', '\0'])
+        && !p.starts_with(['/', '\\'])
+        && !p.split(['/', '\\']).any(|s| s == "..")
+}
+
+impl Graph<'_> {
+    fn prefetch(&mut self) {
+        let dirs: HashSet<_> = self
+            .docs
+            .values()
+            .flat_map(|d| &d.refs)
+            .flat_map(Reference::candidates)
+            .filter(|p| safe_candidate(p))
+            .map(|p| dirname(p))
+            .filter(|d| {
+                !self.tree.dirs.contains(*d)
+                    && (!self.tree.dirs.contains(dirname(d)) || self.tree.links.contains(*d))
+            })
+            .collect();
+        let mut dirs: Vec<_> = dirs.into_iter().collect();
+        dirs.sort_unstable();
+        let rows: Vec<_> = dirs
+            .par_iter()
+            .map(|&dir| (dir, external_names(self.root, dir)))
+            .collect();
+        for (dir, items) in rows {
+            if let Ok(names) = items {
+                self.external.insert(dir.to_string(), names);
+            }
+        }
+    }
+
+    fn resolve(&mut self, p: &str) -> Option<String> {
+        if !safe_candidate(p) {
+            return None;
+        }
+        if let Some(r) = self.resolved.get(p) {
+            return r.clone();
+        }
+        let found = self.probe(p);
+        self.resolved.insert(p.to_owned(), found.clone());
+        found
+    }
+    fn known_dir(&self, dir: &str) -> bool {
+        if self.tree.dirs.contains(dir) || self.tree.links.contains(dir) {
+            return true;
+        }
+        if self.tree.dirs.contains(dirname(dir)) {
+            return self.tree.folded.contains(&dir.to_lowercase()) && self.root.join(dir).is_dir();
+        }
+        self.external.get(dirname(dir)).is_some_and(|files| {
+            files.contains(&format!(
+                "{}/",
+                dir.rsplit('/').next().unwrap().to_lowercase()
+            ))
+        })
+    }
+    fn probe(&mut self, p: &str) -> Option<String> {
+        if let Some(found) = self.existing(p) {
+            return Some(found);
+        }
+        let directory = self.known_dir(p);
+        for ext in [
+            ".js", ".cjs", ".mjs", ".ts", ".tsx", ".jsx", ".mts", ".cts", ".json", ".node",
+        ] {
+            if let Some(r) = self.existing(&format!("{p}{ext}")) {
+                return Some(r);
+            }
+            if directory {
+                if let Some(r) = self.existing(&format!("{p}/index{ext}")) {
+                    return Some(r);
+                }
+            }
+        }
+        for (suffix, alt) in [
+            (".js", ".ts"),
+            (".js", ".tsx"),
+            (".jsx", ".tsx"),
+            (".mjs", ".mts"),
+            (".cjs", ".cts"),
+        ] {
+            if let Some(stem) = p.strip_suffix(suffix) {
+                if let Some(r) = self.existing(&format!("{stem}{alt}")) {
+                    return Some(r);
+                }
+            }
+        }
+        None
+    }
+    fn existing(&mut self, p: &str) -> Option<String> {
+        let dir = dirname(p);
+        match self.tree.files.get(p) {
+            Some(false) => return Some(p.to_owned()),
+            Some(true) => (),
+            None => {
+                if self.tree.dirs.contains(p) || self.tree.links.contains(p) {
+                    return None;
+                }
+                if self.tree.dirs.contains(dir) && !self.tree.folded.contains(&p.to_lowercase()) {
+                    return None;
+                }
+                let files = self.external.entry(dir.to_owned()).or_insert_with(|| {
+                    if self.tree.dirs.contains(dirname(dir))
+                        && !self.tree.links.contains(dir)
+                        && !self.tree.folded.contains(&dir.to_lowercase())
+                    {
+                        return HashSet::new();
+                    }
+                    external_names(self.root, dir).unwrap_or_else(|e| {
+                        self.errors.push(io_error(dir, e));
+                        HashSet::new()
+                    })
+                });
+                if !files.contains(&p.rsplit('/').next().unwrap().to_lowercase()) {
+                    return None;
+                }
+            }
+        }
+        let path = self.root.join(p);
+        match fs::metadata(&path) {
+            Ok(m) if m.is_file() => (),
+            Err(e)
+                if !matches!(
+                    e.kind(),
+                    io::ErrorKind::NotFound | io::ErrorKind::NotADirectory
+                ) =>
+            {
+                self.errors.push(io_error(p, e));
+                return None;
+            }
+            _ => return None,
+        }
+        let real = match path.canonicalize() {
+            Ok(r) => r,
+            Err(e) => {
+                self.errors.push(io_error(p, e));
+                return None;
+            }
+        };
+        if let Ok(rel) = real.strip_prefix(&self.canonical) {
+            return Some(nfc(&rel.to_string_lossy().replace('\\', "/")).into_owned());
+        }
+        if p.split('/').any(|s| s == "node_modules") {
+            return Some(p.to_owned());
+        }
+        self.errors
+            .push(json!({"rule":"symlink_escape","path":p,"real":real}));
+        None
+    }
+    fn doc(&mut self, p: &str) -> Arc<Doc> {
+        if let Some(d) = self.docs.get(p) {
+            return d.clone();
+        }
+        let d = read(self.root, p, &self.cache);
+        self.errors.extend_from_slice(&d.errors);
+        self.docs.insert(p.to_owned(), d.clone());
+        d
+    }
+    fn target(&mut self, r: &Reference) -> Option<String> {
+        if r.kind == "html" {
+            for name in &r.tails {
+                if let Some(hit) = self.resolve(name) {
+                    return Some(hit);
+                }
+            }
+        }
+        r.target.as_deref().and_then(|p| self.resolve(p))
+    }
+
+    fn runtime(&mut self, roots: Vec<String>) -> HashSet<String> {
+        let mut visited: HashSet<_> = roots.iter().cloned().collect();
+        let mut queue = VecDeque::from(roots);
+        while let Some(cur) = queue.pop_front() {
+            let real = self.resolve(&cur).filter(|p| *p != cur);
+            for name in std::iter::once(cur).chain(real) {
+                for r in &self.doc(&name).refs {
+                    if !r.module() {
+                        continue;
+                    }
+                    let Some(next) = self.target(r) else {
+                        continue;
+                    };
+                    if !next.contains("/node_modules/")
+                        && source(&next)
+                        && !hard(&next)
+                        && visited.insert(next.clone())
+                    {
+                        queue.push_back(next);
+                    }
+                }
+            }
+        }
+        visited
+    }
+
+    fn reach(&mut self, start: String) -> Vec<Hit> {
+        let allow = tool(&start);
+        let mut queue = VecDeque::from([(start.clone(), allow, vec![start.clone()])]);
+        let mut seen = HashSet::from([(start, allow)]);
+        let mut found = Vec::new();
+        while let Some((file, allow, chain)) = queue.pop_front() {
+            if !source(&file) {
+                continue;
+            }
+            let doc = self.doc(&file);
+            let mut record = |target: &str, line: usize, is_tool| {
+                found.push(Hit {
+                    file: file.clone(),
+                    chain: chain.clone(),
+                    line,
+                    is_tool,
+                    resolved: target.to_owned(),
+                })
+            };
+            if let Some(line) = doc.kernel {
+                record("origin-kernel", line, false);
+            } else if let Some(why) = &doc.forbidden {
+                record(why, 1, false);
+            }
+            for r in &doc.refs {
+                if let Some(hit) = r
+                    .candidates()
+                    .chain(r.prefixes.iter())
+                    .find(|s| hard(s))
+                    .or_else(|| r.parent())
+                {
+                    record(
+                        if hit.is_empty() {
+                            "(저장소 뿌리)"
+                        } else {
+                            hit
+                        },
+                        r.line,
+                        false,
+                    );
+                    continue;
+                }
+                if !r.module() {
+                    continue;
+                }
+                let Some(next) = self.target(r) else {
+                    continue;
+                };
+                if hard(&next) {
+                    record(&next, r.line, false);
+                    continue;
+                }
+                if customer(&next) {
+                    continue;
+                }
+                if tool(&next) && !allow {
+                    record(&next, r.line, true);
+                }
+                let permit = allow || tool(&next);
+                if seen.insert((next.clone(), permit)) {
+                    let mut via = chain.clone();
+                    via.push(next.clone());
+                    queue.push_back((next, permit, via));
+                }
+            }
+        }
+        found
+    }
+
+    fn check(
+        &mut self,
+        file: &str,
+        non_runtime: bool,
+        desktop: bool,
+        memo: &mut HashMap<String, Vec<Hit>>,
+        out: &mut Vec<Value>,
+    ) -> bool {
+        let doc = self.doc(file);
+        if doc.failed {
+            return false;
+        }
+        if let Some(line) = doc.kernel {
+            out.push(json!({"rule":"origin_kernel_token","file":file,"line":line}));
+        }
+        let real = self.resolve(file).filter(|p| p != file);
+        if let Some(link) = &real {
+            if hard(link) || (!non_runtime && tool(link)) {
+                out.push(json!({"rule":"hard_forbidden_reference","file":file,"line":1,"kind":"symlink","resolved":link}));
+            }
+            if !customer(link) {
+                out.push(
+                    json!({"rule":"symlink_outside_scope","file":file,"line":1,"resolved":link}),
+                );
+            }
+        }
+        for name in std::iter::once(file).chain(real.as_deref()) {
+            if let Some(p) = &doc.package {
+                package(name, p, out);
+                continue;
+            }
+            let refs = self.doc(name);
+            for r in &refs.refs {
+                let direct = |rule: &str| json!({"rule":rule,"file":file,"line":r.line,"kind":r.kind,"raw":r.raw});
+                if let Some(target) = r.candidates().find(|s| hard(s)).cloned().or_else(|| {
+                    r.candidates()
+                        .filter_map(|p| self.resolve(p))
+                        .find(|p| hard(p))
+                }) {
+                    let mut v = direct("hard_forbidden_reference");
+                    v["resolved"] = json!(target);
+                    out.push(v);
+                    continue;
+                }
+                if let Some(hit) = r.prefixes.iter().find(|p| hard(p)) {
+                    let mut v = direct("hard_forbidden_dynamic");
+                    v["prefix"] = json!(hit);
+                    out.push(v);
+                    continue;
+                }
+                if let Some(hit) = r.parent() {
+                    let mut v = direct("dynamic_corporate_parent_reference");
+                    v["prefix"] = json!(hit);
+                    out.push(v);
+                    continue;
+                }
+                if !r.module() {
+                    continue;
+                }
+                let Some(raw) = &r.target else {
+                    continue;
+                };
+                let resolved = self.target(r);
+                let dst = resolved.as_ref().unwrap_or(raw);
+                let permitted = !desktop && (legacy(file, dst) || legacy(file, raw));
+                let tool_hit = if tool(dst) {
+                    Some(dst)
+                } else if r.kind == "html" {
+                    r.tails.iter().find(|p| tool(p))
+                } else {
+                    None
+                };
+                if let Some(hit) = tool_hit.filter(|_| !non_runtime && !permitted) {
+                    let mut v = direct("runtime_internal_tool_reference");
+                    v["resolved"] = json!(hit);
+                    out.push(v);
+                }
+                if let Some(next) = resolved.filter(|p| !customer(p)) {
+                    for h in memo
+                        .entry(next.clone())
+                        .or_insert_with(|| self.reach(next))
+                        .iter()
+                    {
+                        if h.is_tool && non_runtime {
+                            continue;
+                        }
+                        let rule = if h.is_tool {
+                            "transitive_internal_tool_reference"
+                        } else {
+                            "transitive_hard_forbidden"
+                        };
+                        out.push(json!({"rule":rule,"file":file,"line":r.line,"via":h.chain,"viaFile":h.file,"viaLine":h.line,"resolved":h.resolved}));
+                    }
+                }
+            }
+        }
+        true
+    }
+}
+
+struct Hit {
+    file: String,
+    chain: Vec<String>,
+    line: usize,
+    is_tool: bool,
+    resolved: String,
+}
+pub fn scan(
+    root: &Path,
+    out: &mut Vec<Value>,
+    deadline: Deadline,
+    export: Option<&mut String>,
+) -> Result<usize, String> {
+    if !root.is_dir() {
+        out.push(json!({"rule":"invalid_repo_root","path":root}));
+        return Ok(0);
+    }
+    let (cache, mut tree) = rayon::join(
+        || {
+            if export.is_none() && root.join(".git").exists() {
+                index::load().unwrap_or_default()
+            } else {
+                index::Index::new()
+            }
+        },
+        || tree::list(root),
+    );
+    let mut files = std::mem::take(&mut tree.listed);
+    let mut errors = std::mem::take(&mut tree.errors);
+    errors.sort_by(|a, b| a["path"].as_str().cmp(&b["path"].as_str()));
+    let mut forced = HashSet::new();
+    if let Ok(bytes) = fs::read(root.join("desktop/package.json")) {
+        if let Ok(package) = serde_json::from_str::<Value>(
+            String::from_utf8_lossy(&bytes).trim_start_matches('\u{feff}'),
+        ) {
+            for f in desktop_entries(&package) {
+                let inside = f.starts_with("desktop/");
+                let hit = if inside || customer(&f) {
+                    [
+                        "",
+                        ".js",
+                        ".cjs",
+                        ".mjs",
+                        "/index.js",
+                        "/index.cjs",
+                        "/index.mjs",
+                    ]
+                    .iter()
+                    .map(|s| format!("{f}{s}"))
+                    .find(|p| root.join(p).is_file())
+                } else {
+                    None
+                };
+                if let Some(file) = hit {
+                    if !files.contains(&file) {
+                        files.push(file.clone());
+                    }
+                    forced.insert(file);
+                } else if !inside {
+                    errors.push(json!({"rule":"desktop_entry_outside_scope","file":"desktop/package.json","resolved":f}));
+                }
+            }
+        }
+    }
+    files.retain(|f| !f.contains("/node_modules/") && (source(f) || pkg(f)));
+    deadline.check()?;
+    let docs: Vec<_> = files
+        .par_iter()
+        .map(|file| read(root, file, &cache))
+        .collect();
+    let mut graph = Graph {
+        root,
+        cache,
+        canonical: root.canonicalize().map_err(|e| e.to_string())?,
+        tree,
+        docs: HashMap::new(),
+        resolved: HashMap::new(),
+        external: HashMap::new(),
+        errors,
+    };
+    for (file, doc) in files.iter().zip(docs) {
+        graph.errors.extend_from_slice(&doc.errors);
+        graph.docs.insert(file.clone(), doc);
+    }
+    deadline.check()?;
+    graph.prefetch();
+    let roots: Vec<_> = files
+        .iter()
+        .filter(|f| source(f) && (forced.contains(*f) || !non_runtime(f)))
+        .cloned()
+        .collect();
+    let desktop = graph.runtime(
+        roots
+            .iter()
+            .filter(|f| f.starts_with("desktop/") || forced.contains(*f))
+            .cloned()
+            .collect(),
+    );
+    let reached = graph.runtime(roots);
+    let listed: HashSet<_> = files.iter().cloned().collect();
+    let mut extra: Vec<_> = reached
+        .iter()
+        .filter(|f| customer(f) && !listed.contains(*f))
+        .cloned()
+        .collect();
+    extra.sort_unstable();
+    files.extend(extra);
+    let mut memo = HashMap::new();
+    let mut scanned = 0;
+    for file in files {
+        let dev = !forced.contains(&file) && !reached.contains(&file) && non_runtime(&file);
+        if graph.check(&file, dev, desktop.contains(&file), &mut memo, out) {
+            scanned += 1;
+        }
+    }
+    if let Some(s) = export {
+        *s = index::export(&graph.docs)?;
+    }
+    out.extend(graph.errors);
+    if scanned == 0 {
+        out.push(json!({"rule":"invalid_repo_root","path":root}));
+    }
+    let mut seen = HashSet::new();
+    out.retain(|v| {
+        seen.insert(
+            json!([
+                v["rule"],
+                v["file"],
+                v["line"],
+                v["resolved"],
+                v["viaFile"],
+                v["path"],
+                v["field"],
+                v["dependency"],
+                v["spec"],
+                v["prefix"],
+                v["viaLine"],
+                v["kind"],
+                v["reason"]
+            ])
+            .to_string(),
+        )
+    });
+    Ok(scanned)
+}

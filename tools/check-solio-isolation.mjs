@@ -26,6 +26,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import zlib from 'node:zlib';
+import policy from './cortex-native/solio-policy.json' with { type: 'json' };
+import bridge from './lib/cortex-native-bridge.cjs';
 import { ioViolation, preloadSources, probeLocal } from './purge-gate/source-batch.mjs';
 import { createModuleRefExtractor, JS_EXT, lineLookup } from './purge-gate/module-refs.mjs';
 
@@ -33,15 +35,7 @@ export const EXIT_PASS = 0;
 export const EXIT_VIOLATION = 2;
 
 /** 고객용·공용 대상 범위 (폴더는 끝 `/`, 파일은 그대로) */
-export const CUSTOMER_SCOPES = [
-  'desktop/src/',
-  'desktop/renderer/',
-  'desktop/package.json',
-  'experiences/',
-  'packages/synk-core/',
-  'packages/motif/',
-  'packages/atlas/',
-];
+export const CUSTOMER_SCOPES = policy.CUSTOMER_SCOPES;
 
 /** GC7: desktop 최상위 진입 스크립트(main.cjs·preload 등)도 고객 범위다 */
 const DESKTOP_TOP_JS = /^desktop\/[^/]+\.[cCmM]?[jJ][sS]$/u; // GA12: 폴더 이름은 정본 대소문자 그대로만 고객 범위다
@@ -53,13 +47,10 @@ export function isInCustomerScope(rel) {
  * 법인·코텍스 내부 전용 모듈 이름(확장자 뺀 줄기) — 소스 경로 금지·산출물 금지·package.json 의존성 금지가
  * 모두 이 한 목록에서 나온다(GB17·B3 단일 정본).
  */
-export const CORPORATE_INTERNAL_MODULES = Object.freeze([
-  'purge-gate', 'assimilation-gate', 'worker-loop', '자동화서버/jobs',
-  '오리진자율엔진', '기술흡수관문', '워커검수루프', '살생부검증', 'check-solio-isolation', '이해도검문',
-  '고유엔진증류팩', '판단예산발급', '현장주입', '워커기억주입', 'cjs-readonly-resolver', 'esm-readonly-resolver',
-  '원장스풀러', '판단모델', '따뜻한사본풀', '단순편성실행', '오리진판',
+export const CORPORATE_INTERNAL_MODULES = Object.freeze(policy.CORPORATE_INTERNAL_MODULES);
+export const FORBIDDEN_ENTRY_TOKENS = Object.freeze([
+  'origin-kernel', ...CORPORATE_INTERNAL_MODULES, ...policy.EXTRA_FORBIDDEN_ENTRY_TOKENS,
 ]);
-export const FORBIDDEN_ENTRY_TOKENS = Object.freeze(['origin-kernel', ...CORPORATE_INTERNAL_MODULES, '오리진선점', '오리진RSI', '오리진수집연계', '오리진반응판정', '오리진스냅샷', '오리진매일동기화', '오리진워크스페이스동기']); // GA32
 
 const INTERNAL_STEM_RE = new RegExp(`^tools\\/(?:lib\\/)?(?:${CORPORATE_INTERNAL_MODULES.map((s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|')})(?:\\.(?:js|cjs|mjs))?$`, 'iu');
 
@@ -68,7 +59,7 @@ export function isHardForbiddenPath(rel) {
   const p = String(rel).normalize('NFC').toLowerCase();
   if (p === 'packages/origin-kernel' || p.startsWith('packages/origin-kernel/')) return true;
   if (/^tools\/(?:lib\/)?오리진[^/]*$/u.test(p) || p.startsWith('tools/오리진/')) return true;
-  return INTERNAL_STEM_RE.test(p) || /^tools\/(?:purge-gate|assimilation-gate|worker-loop|자동화서버\/jobs)\//u.test(p);
+  return INTERNAL_STEM_RE.test(p) || /^tools\/(?:worker-loop|purge-gate|assimilation-gate|자동화서버\/jobs)(?:\/|$)/u.test(p);
 }
 
 /** 런타임 코드가 가리키면 안 되는 루트 내부 도구 */
@@ -82,21 +73,7 @@ export function isInternalToolPath(rel) {
  * 체험 런타임이 이미 정식으로 쓰는 공용 모듈이라 기존 빌드를 깨지 않도록 둔다. 쌍이 정확히 같을 때만 통과하고,
  * 새 소비 파일·새 대상은 모두 차단된다. 법인 전용 경로(isHardForbiddenPath)는 이 목록과 무관하게 언제나 차단한다.
  */
-export const LEGACY_SHARED_TOOL_REFS = Object.freeze([
-  ['experiences/drama/pilot/content.mjs', 'tools/lib/drama-spec-review-unit.mjs'],
-  ['experiences/drama/s1/화면조각/본보기기록.mjs', 'tools/lib/드라마판정.mjs'],
-  ['experiences/genie/lib/live-llm.mjs', 'tools/lib/클로드키.js'],
-  ['experiences/path-app/server.mjs', 'tools/prepare-path-app-public.mjs'],
-  ['experiences/path-travel/planner-ui.mjs', 'tools/lib/loom-motion.js'],
-  ['experiences/path-travel/server.mjs', 'tools/lib/loom-motion.js'],
-  ['experiences/path-vr/server.mjs', 'tools/path일터현장/schema.mjs'],
-  ['experiences/relationship-care/server.mjs', 'tools/patent-studio/local-transcriber.cjs'],
-  ['experiences/synk-town/core.mjs', 'tools/lib/loom-life.js'],
-  ['experiences/teacher-world/course-writing.mjs', 'tools/lib/prism계약.js'],
-  // GC9 실측(2026-12-11): server.mjs가 부르는 dev-host가 개발 플래그 뒤에서 쓰는 기존 공유 모듈
-  ['experiences/synk-world-app/speaking-dev-host.mjs', 'tools/lib/말하기호출.mjs'],
-  ['experiences/solo-backup-rust/server/tools/backup-bucket-rule.mjs', 'tools/모델정책.js'],
-].map(([a, b]) => `${a.normalize('NFC')}=>${b.normalize('NFC')}`));
+export const LEGACY_SHARED_TOOL_REFS = Object.freeze(policy.LEGACY_SHARED_TOOL_REFS);
 const LEGACY_SET = new Set(LEGACY_SHARED_TOOL_REFS);
 
 /** 실제 앱·공개 웹 런타임 폴더 — 파일 이름이 build·check 등으로 시작해도 언제나 런타임이다(GB21). */
@@ -130,21 +107,40 @@ export function isNonRuntimeFile(rel) {
 const HTML_EXT = /\.html?$/i;
 const MODULE_KINDS = new Set(['import', 'dynamic-import', 'require', 'url', 'html']);
 
+function gitEnv(repoRoot) {
+  const env = { ...process.env };
+  let workspace = env.GIT_WORK_TREE;
+  if (workspace === undefined) {
+    workspace = process.cwd();
+    while (!fs.existsSync(path.join(workspace, '.git'))) {
+      const parent = path.dirname(workspace);
+      if (parent === workspace) { workspace = null; break; }
+      workspace = parent;
+    }
+  }
+  try {
+    if (workspace && fs.realpathSync.native(workspace) === fs.realpathSync.native(repoRoot)) return env;
+  } catch { /* A missing worktree cannot own this index. */ }
+  for (const key of ['GIT_DIR', 'GIT_WORK_TREE', 'GIT_INDEX_FILE', 'GIT_COMMON_DIR']) delete env[key];
+  return env;
+}
+
 function gitList(repoRoot, args) {
   const desktopTop = ['js', 'cjs', 'mjs'].map((x) => `:(glob)desktop/*.${x}`);
   return spawnSync('git', ['-c', 'core.quotepath=off', 'ls-files', '-z', ...args, '--', ...CUSTOMER_SCOPES, ...desktopTop], {
-    cwd: repoRoot, encoding: 'utf8', maxBuffer: 1 << 28, windowsHide: true,
+    cwd: repoRoot, env: gitEnv(repoRoot), encoding: 'utf8', maxBuffer: 1 << 28, windowsHide: true,
   });
 }
 
 function isGitTop(repoRoot) {
-  const r = spawnSync('git', ['rev-parse', '--show-toplevel'], { cwd: repoRoot, encoding: 'utf8', windowsHide: true });
+  const r = spawnSync('git', ['rev-parse', '--show-toplevel'], { cwd: repoRoot, env: gitEnv(repoRoot), encoding: 'utf8', windowsHide: true });
   if (r.status !== 0) return false;
   const real = (p) => { try { return fs.realpathSync.native(path.resolve(p)).toLowerCase(); } catch { return path.resolve(p).toLowerCase(); } };
   return real(String(r.stdout).trim()) === real(repoRoot);
 }
 
 function listScopeFiles(repoRoot, violations, sizes) {
+  let tracked;
   if (isGitTop(repoRoot)) {
     const r = gitList(repoRoot, ['-t', '-co', '--exclude-standard']);
     if (r.status === 0) {
@@ -164,38 +160,82 @@ function listScopeFiles(repoRoot, violations, sizes) {
         }
         files.add(f);
       }
-      return [...files];
+      tracked = files;
+    } else {
+      violations.push({ rule: 'io_read_error', path: repoRoot, error: `git ls-files 실패: ${String(r.stderr).trim()}` });
+      return [];
     }
-    violations.push({ rule: 'io_read_error', path: repoRoot, error: `git ls-files 실패: ${String(r.stderr).trim()}` });
-    return [];
   }
-  // git 밖: 파일시스템 순회 — 없는 범위 폴더는 건너뛰고, 그 밖의 열거 오류는 위반
-  const out = [];
-  const walkDir = (abs, rel) => {
+  // Git에서는 디렉터리 링크 아래의 파일을 열거하지 않는다.
+  const files = tracked || new Set();
+  const links = new Set();
+  const visited = new Set();
+  const base = fs.realpathSync.native(repoRoot);
+  const walkDir = (abs, rel, alias = false) => {
     let ents;
     try { ents = fs.readdirSync(abs, { withFileTypes: true }); }
     catch (e) { violations.push(ioViolation(rel, e)); return; }
     for (const e of ents) {
       if (e.name === 'node_modules' || e.name === '.git') continue;
-      const r2 = rel ? `${rel}/${e.name}` : e.name;
-      if (e.isDirectory()) walkDir(path.join(abs, e.name), r2);
-      else if (isFileOrLink(e, abs)) out.push(r2);
+      const next = rel + '/' + e.name;
+      const file = path.join(abs, e.name);
+      if (e.isDirectory()) walkDir(file, next, alias);
+      else if (e.isSymbolicLink()) {
+        try {
+          if (fs.statSync(file).isFile()) {
+            if (!tracked || alias) files.add(next);
+          } else {
+            links.add(next);
+            files.delete(next);
+          }
+        } catch (err) {
+          files.delete(next);
+          violations.push(ioViolation(next, err));
+        }
+      } else if (!tracked || alias) files.add(next);
     }
   };
   for (const s of CUSTOMER_SCOPES) {
     const rel = s.replace(/\/$/, '');
     const abs = path.join(repoRoot, rel);
-    let st;
-    try { st = fs.statSync(abs); } catch (e) { if (e.code === 'ENOENT') continue; violations.push(ioViolation(rel, e)); continue; }
-    if (st.isDirectory()) walkDir(abs, rel);
-    else if (st.isFile()) out.push(rel);
+    try {
+      const st = fs.lstatSync(abs);
+      if (s.endsWith('/') && (st.isSymbolicLink() || fs.realpathSync.native(abs) !== path.join(base, rel))) links.add(rel);
+      else if (st.isDirectory()) walkDir(abs, rel);
+      else if (!tracked) files.add(rel);
+    } catch (e) { if (e.code !== 'ENOENT') violations.push(ioViolation(rel, e)); }
   }
-  try {
+  if (!tracked) try {
     for (const e of fs.readdirSync(path.join(repoRoot, 'desktop'), { withFileTypes: true })) {
-      if (isFileOrLink(e, path.join(repoRoot, 'desktop')) && DESKTOP_TOP_JS.test(`desktop/${e.name}`)) out.push(`desktop/${e.name}`);
+      if (isFileOrLink(e, path.join(repoRoot, 'desktop')) && DESKTOP_TOP_JS.test(`desktop/${e.name}`)) files.add('desktop/' + e.name);
     }
   } catch (e) { if (e.code !== 'ENOENT') violations.push(ioViolation('desktop', e)); }
-  return out;
+  const queue = [...links].sort();
+  links.clear();
+  for (const file of queue) {
+    const abs = path.join(repoRoot, file);
+    let real;
+    try { real = fs.realpathSync.native(abs); }
+    catch (e) { violations.push(ioViolation(file, e)); continue; }
+    const resolved = path.relative(base, real).split(path.sep).join('/').normalize('NFC');
+    if (resolved === '..' || resolved.startsWith('../') || path.isAbsolute(resolved)) {
+      violations.push({ rule: 'symlink_escape', path: file, real });
+      continue;
+    }
+    if (isHardForbiddenPath(resolved) || isInternalToolPath(resolved)) {
+      violations.push({ rule: 'hard_forbidden_reference', file, line: 1, kind: 'symlink', resolved });
+    }
+    if (!isInCustomerScope(resolved + '/')) {
+      violations.push({ rule: 'symlink_outside_scope', file, line: 1, resolved });
+      if (resolved.toLowerCase() !== file.toLowerCase()) continue;
+    }
+    if (visited.has(real)) continue;
+    visited.add(real);
+    walkDir(abs, file, true);
+    for (const link of links) queue.push(link);
+    links.clear();
+  }
+  return [...files];
 }
 
 function isFileOrLink(ent, dir) {
@@ -315,7 +355,10 @@ export function checkSourceIsolation(repoRoot) {
   }
 
   // 격리 판정은 형제 저장소의 상수 사용처 마스킹을 쓰지 않는다. 경로 분석은 동일하다.
-  const extractModuleRefs = createModuleRefExtractor({ includeUsage: false });
+  const extract = createModuleRefExtractor({ includeUsage: false });
+  // The shared parser only recognizes ./ and ../ as module prefixes.
+  const windowsPrefix = /(["'\x60]\.{1,2})\\\\/u;
+  const extractModuleRefs = (text, file) => extract(text.replace(/(["'\x60]\.{1,2})\\\\/gu, '$1/'), file);
   const readText = (rel) => {
     if (textCache.has(rel)) return textCache.get(rel);
     let text = null;
@@ -326,7 +369,7 @@ export function checkSourceIsolation(repoRoot) {
   };
   const refsCache = new Map();
   const refsOf = (rel, text) => {
-    if (refsCache.has(rel)) return refsCache.get(rel);
+    if (refsCache.has(rel) && !windowsPrefix.test(text)) return refsCache.get(rel);
     let refs = [];
     try { refs = extractModuleRefs(text, rel); } catch (e) { violations.push({ rule: 'parse_failed', file: rel, error: e.message }); }
     refsCache.set(rel, refs);
@@ -545,7 +588,7 @@ export function checkSourceIsolation(repoRoot) {
 function dedupeViolations(list) {
   const seen = new Set();
   return list.filter((v) => {
-    const k = JSON.stringify([v.rule, v.file, v.line, v.resolved, v.viaFile, v.path]);
+    const k = JSON.stringify([v.rule, v.file, v.line, v.resolved, v.viaFile, v.path, v.field, v.dependency, v.spec, v.prefix, v.viaLine, v.kind, v.reason]);
     if (seen.has(k)) return false;
     seen.add(k);
     return true;
@@ -560,7 +603,7 @@ export function forbiddenEntryReason(entryPath) {
   const p = entryPath.replace(/\\/g, '/').normalize('NFC');
   const lower = p.toLowerCase();
   for (const tok of FORBIDDEN_ENTRY_TOKENS) if (lower.includes(tok.toLowerCase().normalize('NFC'))) return `corporate_internal:${tok}`;
-  if (/(^|\/)tools\/(?:lib\/)?오리진/u.test(p)) return 'corporate_internal:오리진';
+  if (/(^|\/)tools\/(?:lib\/)?오리진/u.test(lower)) return 'corporate_internal:오리진';
   // GC14·GA12: 번들 안 루트 내부 도구 경로 유입 — 번들 최상위 tools/, 상대 상위 참조 ../tools/, tools/ 바로 아래 lib/·스크립트·한글 도구명.
   // 공개 문서의 하위 정적 폴더(dist/help/tools/index.html)와 서드파티 node_modules 안의 tools 폴더는 제외
   if (!/(^|\/)node_modules\//u.test(lower) && (
@@ -665,12 +708,33 @@ export function readAsarEntries(source, budget = archiveBudget()) {
   }
 }
 
+function checkZipExtra(extra, raw) {
+  let unicode = false;
+  while (extra.length) {
+    if (extra.length < 4) throw corrupt('zip 확장 필드 손상');
+    const end = 4 + extra.readUInt16LE(2);
+    if (end > extra.length) throw corrupt('zip 확장 필드 범위 이상');
+    if (extra.readUInt16LE(0) === 0x7075) {
+      if (unicode || end <= 9 || extra[4] !== 1 || extra.readUInt32LE(5) !== zlib.crc32(raw)
+          || !extra.subarray(9, end).equals(raw) || !Buffer.from(raw.toString('utf8')).equals(raw)) {
+        throw corrupt('zip 유니코드 경로 불일치');
+      }
+      unicode = true;
+    }
+    extra = extra.subarray(end);
+  }
+}
+
 export function readZipEntries(buf, budget = archiveBudget()) {
   let eocd = -1;
-  for (let i = buf.length - 22; i >= Math.max(0, buf.length - 65557); i -= 1) if (buf.readUInt32LE(i) === 0x06054b50) { eocd = i; break; }
+  for (let i = buf.length - 22; i >= Math.max(0, buf.length - 65557); i -= 1) {
+    if (buf.readUInt32LE(i) !== 0x06054b50 || i + 22 + buf.readUInt16LE(i + 20) !== buf.length) continue;
+    if (eocd !== -1) throw corrupt('zip 끝 레코드 중복');
+    eocd = i;
+  }
   if (eocd < 0) throw corrupt('zip 끝 레코드가 없다');
   const [count, cdSize, cdOff] = [buf.readUInt16LE(eocd + 10), buf.readUInt32LE(eocd + 12), buf.readUInt32LE(eocd + 16)];
-  if (count === 0xffff || cdOff === 0xffffffff || cdOff + cdSize > eocd) throw corrupt('zip 중앙 디렉터리 범위 이상(zip64 미지원)');
+  if (buf.readUInt32LE(eocd + 4) || count === 0xffff || cdSize === 0xffffffff || cdOff === 0xffffffff || cdOff + cdSize !== eocd) throw corrupt('zip 중앙 디렉터리 범위 이상(zip64 미지원)');
   const out = [];
   budget.count(count);
   if (buf.readUInt16LE(eocd + 8) !== count) throw corrupt('zip 중앙 디렉터리 항목 수 불일치');
@@ -686,12 +750,19 @@ export function readZipEntries(buf, budget = archiveBudget()) {
     const link = ((buf.readUInt32LE(p + 38) >>> 16) & 0o170000) === 0o120000 ? `symlink(madeBy ${buf.readUInt16LE(p + 4) >>> 8})` : undefined; // GA5
     const crc = buf.readUInt32LE(p + 16);
     const [flags, method, csize, usize, nlen, lho] = [buf.readUInt16LE(p + 8), buf.readUInt16LE(p + 10), buf.readUInt32LE(p + 20), buf.readUInt32LE(p + 24), buf.readUInt16LE(p + 28), buf.readUInt32LE(p + 42)];
-    const name = buf.subarray(p + 46, p + 46 + nlen).toString('utf8');
+    const raw = buf.subarray(p + 46, p + 46 + nlen);
+    if (!nlen || raw.includes(0) || buf.readUInt16LE(p + 34)) throw corrupt('zip 파일명 또는 디스크 번호 이상');
+    const name = raw.toString('utf8');
+    checkZipExtra(buf.subarray(p + 46 + nlen, p + 46 + nlen + buf.readUInt16LE(p + 30)), raw);
     p += 46 + nlen + buf.readUInt16LE(p + 30) + buf.readUInt16LE(p + 32);
     starts.push(lho);
     budget.reserve(usize, name);
     if (method !== 0 && method !== 8) throw corrupt(`zip 미지원 압축 방식 ${method}: ${name}`);
     if (lho + 30 > cdOff || buf.readUInt32LE(lho) !== 0x04034b50) throw corrupt(`zip 로컬 헤더 손상: ${name}`);
+    const localNameEnd = lho + 30 + buf.readUInt16LE(lho + 26);
+    const localEnd = localNameEnd + buf.readUInt16LE(lho + 28);
+    if (localEnd > cdOff || !raw.equals(buf.subarray(lho + 30, localNameEnd))) throw corrupt('zip 로컬 파일명 불일치');
+    checkZipExtra(buf.subarray(localNameEnd, localEnd), raw);
     const lflags = buf.readUInt16LE(lho + 6);
     checkEntrySize(buf.readUInt32LE(lho + 22), name);
     if ((flags | lflags) & 0x2041) throw corrupt(`zip 암호화 항목: ${name}`);
@@ -732,20 +803,23 @@ export function readZipEntries(buf, budget = archiveBudget()) {
     const read = /\.asar\.unpacked[\\/]/i.test(name) ? () => (cached ??= bytes()) : bytes;
     out.push({ path: name, dir: false, link, bytes: read });
   }
-  if (p > cdOff + cdSize || (p + 4 <= eocd && buf.readUInt32LE(p) === 0x02014b50)) {
+  if (p !== cdOff + cdSize) {
     throw corrupt('zip 중앙 디렉터리 크기 또는 항목 수 불일치');
   }
   return out;
 }
 
 /** 배포 폴더 트리 열거 — 하위 폴더를 하나라도 못 읽으면 위반으로 남긴다(GB22). */
-function walkTree(root, violations) {
+function walkTree(root, violations, budget) {
   const out = [];
   const go = (abs, rel) => {
     let ents;
     try { ents = fs.readdirSync(abs, { withFileTypes: true }); }
     catch (e) { violations.push({ ...ioViolation(abs, e), bundle: root }); return; }
     for (const e of ents) {
+      if (budget.blocked) return;
+      try { budget.count(1); }
+      catch (err) { budget.blocked = true; violations.push({ rule: err.rule, bundle: root }); return; }
       const r = rel ? `${rel}/${e.name}` : e.name;
       // GC15·C3: 링크·정션은 대상 내부를 못 보므로 파일 하나로 넘기지 않고 차단
       if (e.isSymbolicLink()) { violations.push({ rule: 'symlink_in_bundle', bundle: root, entry: r }); continue; }
@@ -861,6 +935,14 @@ export function checkBundles(bundlePaths = []) {
       const archive = archiveKind(name);
       const readable = needsBundleRead(name, archive);
       if (!readable && e.abs) continue; // GA4: 아카이브 항목은 늘 CRC를 본다
+      if (e.abs && !e.unpacked && !archive) {
+        try { budget.reserve(fs.statSync(e.abs).size, name); }
+        catch (err) {
+          violations.push({ rule: err.rule || 'io_read_error', bundle: where, entry: name });
+          budget.blocked = true;
+          return;
+        }
+      }
       if (archive === 'asar' && e.abs) { scanArchive(archive, e.abs, `${where}!${e.path}`, depth); continue; }
       let buf;
       try { buf = bytesOf(e); }
@@ -886,11 +968,11 @@ export function checkBundles(bundlePaths = []) {
     let lst;
     try { lst = fs.lstatSync(p); } catch { violations.push({ rule: 'bundle_missing', bundle: p }); continue; }
     if (lst.isSymbolicLink()) { violations.push({ rule: 'bundle_symlink_forbidden', bundle: p }); continue; }
-    if (lst.isDirectory()) scanEntries(walkTree(p, violations), p);
+    if (lst.isDirectory()) scanEntries(walkTree(p, violations, budget), p);
     else if (archiveKind(p)) {
       scanArchive(archiveKind(p), p, p, 0);
       const unpacked = /\.asar$/i.test(p) ? unpackedOf(p) : null;
-      if (!budget.blocked && unpacked && unpacked !== 'link') scanEntries(walkTree(unpacked, violations), unpacked, 0, true);
+      if (!budget.blocked && unpacked && unpacked !== 'link') scanEntries(walkTree(unpacked, violations, budget), unpacked, 0, true);
     } else {
       // GA38: 단일 파일 번들도 이름과 본문·소스맵을 모두 본다
       scanEntries([{ path: p.replace(/\\/g, '/'), entryName: path.basename(p), dir: false, abs: p }], p, 9);
@@ -899,7 +981,7 @@ export function checkBundles(bundlePaths = []) {
   return { violations, entries };
 }
 
-export function checkSolioIsolation({ repoRoot = process.cwd(), bundlePaths = [], skipSource = false } = {}) {
+function scanWithJs({ repoRoot = process.cwd(), bundlePaths = [], skipSource = false } = {}) {
   const root = path.resolve(repoRoot);
   const source = skipSource ? { violations: [], scanned: 0 } : checkSourceIsolation(root);
   const bundles = checkBundles(bundlePaths);
@@ -912,6 +994,26 @@ export function checkSolioIsolation({ repoRoot = process.cwd(), bundlePaths = []
     scannedBundleEntries: bundles.entries,
     violations,
   };
+}
+
+export function checkSolioIsolation({ repoRoot = process.cwd(), bundlePaths = [], skipSource = false } = {}) {
+  const root = path.resolve(repoRoot);
+  const reply = bridge.runNativeCommandSync({
+    cmd: 'solio-isolation', workspaceRoot: root,
+    payload: { repoRoot: root, bundlePaths: bundlePaths.map(p => typeof p === 'string' && p.trim() ? path.resolve(p) : p), skipSource },
+    timeoutMs: 60_000,
+    jsFallback() {
+      const result = scanWithJs({ repoRoot: root, bundlePaths, skipSource });
+      return { ok: result.ok, exitCode: result.code, result };
+    },
+  });
+  const r = reply.result;
+  if (!r || !Array.isArray(r.violations) || r.ok !== !r.violations.length || r.ok !== reply.ok ||
+      r.code !== reply.exitCode || r.code !== (r.ok ? EXIT_PASS : EXIT_VIOLATION) ||
+      (!skipSource && r.ok && !(r.scannedSourceFiles > 0))) {
+    throw new Error(reply.error || 'CORTEX_INVALID_SCAN_RESULT');
+  }
+  return { ...r, exitCode: reply.exitCode, meta: reply.meta };
 }
 
 export function main(argv = process.argv.slice(2)) {

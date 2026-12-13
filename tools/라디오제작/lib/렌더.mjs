@@ -1,4 +1,5 @@
 // Rust 렌더러(tools/synkbrief-radio-render)를 직접 부른다. CLI 계약은 그 폴더의 README.md를 따른다.
+import cargo from '../../lib/cargo-artifact.cjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
@@ -18,12 +19,13 @@ export const SPLICE_TOLERANCE_SEC = 0.05;
 export const RENDER_INTRO_SCRIPT = path.join(REPO_ROOT, 'tools', '라디오제작', '스튜디오', 'render_intro.mjs');
 const BRAND_SUFFIX = /\s*[|｜]\s*SYNK\s*브리핑.*$/;
 const clean = (v) => String(v ?? '').replace(/\s+/g, ' ').trim();
-export const BUILD_COMMAND = 'cargo +1.99.1-x86_64-pc-windows-msvc build --release --locked --manifest-path tools/synkbrief-radio-render/Cargo.toml';
+export const BUILD_COMMAND = 'cargo build --release --locked --manifest-path tools/Cargo.toml -p synk-radio-render --target-dir '
+  + JSON.stringify(cargo.cargoBuildEnv().CARGO_TARGET_DIR.replace(/\\/g, '/'));
 
 /** 실행 파일: 인자 → SYNK_RADIO_RENDER_BIN → 저장소의 release 빌드. 직접 지정한 파일이 없으면 다른 것으로 넘어가지 않는다. */
 export function findRenderBinary({ bin, repoRoot = REPO_ROOT } = {}) {
   const exe = process.platform === 'win32' ? 'synk-radio-render.exe' : 'synk-radio-render';
-  const file = path.resolve(bin || process.env.SYNK_RADIO_RENDER_BIN || path.join(repoRoot, 'tools', 'synkbrief-radio-render', 'target', 'release', exe));
+  const file = path.resolve(bin || process.env.SYNK_RADIO_RENDER_BIN || cargo.releasePath(path.join(repoRoot, 'tools', 'synkbrief-radio-render'), exe));
   if (!fs.existsSync(file) || !fs.statSync(file).isFile()) throw new Error(`렌더러 실행 파일이 없습니다: ${file}\n먼저 빌드하세요: ${BUILD_COMMAND}`);
   return file;
 }

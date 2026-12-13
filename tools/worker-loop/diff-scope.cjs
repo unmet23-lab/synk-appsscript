@@ -220,10 +220,21 @@ function setFileModes(root, mode) {
  * 원본의 심볼릭 링크·특수 파일은 조용히 빼지 않고 범위 이탈로 멈춘다.
  * @returns {Map<string,string>} rel → sha256
  */
-function copyTree(srcRoot, dstRoots, rels, baseModes = new Map()) {
+function copyTree(srcRoot, dstRoots, rels, baseModes = new Map(), baseIds) {
   const hashes = new Map();
-  const copyFile = (rel, mode) => {
-    const buf = fs.readFileSync(path.join(srcRoot, rel));
+  const copyFile = (rel, initial) => {
+    const mode = Number(initial.mode);
+    // Record the ID from the very handle that supplies the baseline bytes.
+    const fd = fs.openSync(path.join(srcRoot, rel), fs.constants.O_RDONLY | (fs.constants.O_NOFOLLOW || 0));
+    let buf;
+    try {
+      const st = fs.fstatSync(fd, { bigint: true });
+      if (!st.isFile() || st.dev !== initial.dev || st.ino !== initial.ino) {
+        throw new LoopExit(EXIT.CONFLICT, 'source_replaced', { rel });
+      }
+      baseIds?.set(rel, `${st.dev}:${st.ino}`);
+      buf = fs.readFileSync(fd);
+    } finally { fs.closeSync(fd); }
     for (const d of dstRoots) {
       const dst = path.join(d, rel);
       fs.mkdirSync(path.dirname(dst), { recursive: true, mode: 0o700 });
@@ -237,9 +248,9 @@ function copyTree(srcRoot, dstRoots, rels, baseModes = new Map()) {
     const abs = path.join(srcRoot, rel);
     if (isUnderDir(abs, path.join(srcRoot, LOOP_DIR)) || dstRoots.some((dst) => isUnderDir(abs, dst))) return;
     let st;
-    try { st = fs.lstatSync(path.join(srcRoot, rel)); } catch (e) { if (e.code === 'ENOENT') return; throw e; }
+    try { st = fs.lstatSync(abs, { bigint: true }); } catch (e) { if (e.code === 'ENOENT') return; throw e; }
     if (st.isSymbolicLink() || !(st.isFile() || st.isDirectory())) throw new LoopExit(EXIT.SCOPE, 'irregular_source_file', { rel });
-    if (st.isFile()) { copyFile(rel, st.mode); return; }
+    if (st.isFile()) { copyFile(rel, st); return; }
     for (const d of dstRoots) fs.mkdirSync(path.join(d, rel), { recursive: true, mode: 0o700 });
     for (const e of fs.readdirSync(path.join(srcRoot, rel), { withFileTypes: true })) {
       if (e.name === 'node_modules' || e.name === '.git') continue;

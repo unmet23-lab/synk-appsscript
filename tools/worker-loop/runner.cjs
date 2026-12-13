@@ -297,7 +297,8 @@ async function runWorkerReviewLoop(o = {}) {
     // GA53: 허용·시험 범위 원본 지문(rel → sha256) — 복사 직전에 찍는다
     const initialTargetHashes = targetStateMap(repoRoot, targetScopes);
     const baseModes = new Map();
-    const baseStart = copyWithBaseHashes(repoRoot, [workDir, baseDir], [...new Set([...targetScopes, ...contextPaths])], baseModes);
+    const baseIds = new Map();
+    const baseStart = copyWithBaseHashes(repoRoot, [workDir, baseDir], [...new Set([...targetScopes, ...contextPaths])], baseModes, baseIds);
     sealGitBoundary(workDir); // GC22
     const gitBase = path.join(sessionDir, 'git-base'); // 워커가 커밋해도 검수의 git diff가 시작 내용과 대조되게 검수 전에 되돌린다(GF1)
     fs.cpSync(path.join(workDir, '.git'), gitBase, { recursive: true });
@@ -513,6 +514,7 @@ async function runWorkerReviewLoop(o = {}) {
       rel: c.rel,
       op: c.op,
       baseStartHash: c.op === 'CREATE' ? null : baseStart.get(c.rel),
+      baseStartFileId: baseIds.get(c.rel),
       sourcePath: c.op === 'DELETE' ? undefined : path.join(frozenDir, c.rel),
       sourceHash: c.sourceHash,
       mode: c.mode,

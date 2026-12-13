@@ -1146,8 +1146,8 @@ mod tests {
         assert_eq!(got, vec![("vs-mix", 2, 300), ("a-again-t1", 1, 300), ("vs-all-t1", 1, 450)]);
         assert_eq!(p.cues[0].assets.iter().map(|a| a.tier).collect::<Vec<_>>(), vec![1, 2]);
         assert_eq!(p.tier2_exposure.get(&asset_key(&d.join("b.mp4"))), Some(&300));
-        assert!(p.tier2_exposure.get(&asset_key(&d.join("a.mp4"))).is_none(), "1순위 a가 2순위 누적에 들어감");
-        assert!(p.tier2_exposure.get(&asset_key(&d.join("c.png"))).is_none(), "1순위 c가 2순위 누적에 들어감");
+        assert!(!p.tier2_exposure.contains_key(&asset_key(&d.join("a.mp4"))), "1순위 a가 2순위 누적에 들어감");
+        assert!(!p.tier2_exposure.contains_key(&asset_key(&d.join("c.png"))), "1순위 c가 2순위 누적에 들어감");
         assert!(p.warnings.iter().any(|w| w.contains("b-again") && w.contains("제외")));
         assert!(p.warnings.iter().any(|w| w.contains("vs-all-t1") && w.contains("1순위로 판정")));
         // 같은 파일을 한 큐에서는 1순위, 다른 큐에서는 2순위로 섞어 적는 우회는 거부한다.
@@ -1388,7 +1388,7 @@ mod tests {
         let (ia, ib) = (file_identity(&a), file_identity(&b));
         assert!(ia.is_some(), "읽기 공유가 막힌 파일의 ID를 얻지 못함");
         assert_eq!(ia, ib);
-        assert!(ensure_output_distinct(&b, &[a.clone()]).is_err(), "하드 링크 충돌을 놓침");
-        assert!(ensure_outputs_distinct(&d.join("out.mp4"), &[b.clone()], &[a.clone()]).is_err());
+        assert!(ensure_output_distinct(&b, std::slice::from_ref(&a)).is_err(), "하드 링크 충돌을 놓침");
+        assert!(ensure_outputs_distinct(&d.join("out.mp4"), std::slice::from_ref(&b), std::slice::from_ref(&a)).is_err());
     }
 }

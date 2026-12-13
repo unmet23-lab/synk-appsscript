@@ -482,73 +482,6 @@ fn name_matches(candidate: &str, known: &str) -> bool {
     name_len(short) >= 4 && long.strip_prefix(short).is_some_and(|s| s.starts_with(' '))
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn parse_cache_uses_the_blob_and_recovers_after_a_torn_write() {
-        use std::{
-            fs,
-            time::{SystemTime, UNIX_EPOCH},
-        };
-        let dir = std::env::temp_dir().join(format!(
-            "now-hook-blob-{}-{}",
-            std::process::id(),
-            SystemTime::now()
-                .duration_since(UNIX_EPOCH)
-                .unwrap()
-                .as_nanos()
-        ));
-        let objects = dir.join("repo");
-        let repo = git2::Repository::init(&objects).unwrap();
-        let one = repo.blob(b"first contents").unwrap();
-        let two = repo.blob(b"second contents").unwrap();
-        drop(repo);
-        let history = History::open(&objects, &dir).unwrap();
-        let parse = |data: &str| vec![data.to_string()];
-        let read = |id, parser| cached_rows(&dir, &history, Some(id), "sample", parser).unwrap();
-        assert_eq!(read(one, parse), ["first contents"]);
-        assert_eq!(
-            read(one, |_| panic!("reparsed a cached blob")),
-            ["first contents"]
-        );
-        let cache = fs::read_dir(&dir)
-            .unwrap()
-            .flatten()
-            .find(|e| e.file_name().to_string_lossy().ends_with(&one.to_string()))
-            .unwrap()
-            .path();
-        fs::write(cache, b"truncated").unwrap();
-        assert_eq!(read(one, parse), ["first contents"]);
-        assert_eq!(read(two, parse), ["second contents"]);
-        drop(history);
-        fs::remove_dir_all(&dir).unwrap();
-    }
-
-    #[test]
-    fn equally_ranked_equivalent_spellings_follow_first_touch() {
-        let parent = "experiences/example";
-        let first = format!("{parent}/é.md");
-        let second = format!("{parent}/e\u{301}.md");
-        let paths = [first, second];
-        let track = paths
-            .iter()
-            .cycle()
-            .take(8)
-            .enumerate()
-            .map(|(n, path)| format!("- **시험 {n}** `{path}`"))
-            .collect::<Vec<_>>()
-            .join("\n");
-        let docs = Documents::parse("", &track, "", "", None);
-        let scores = paths.iter().map(|p| (p.clone(), 3)).collect();
-        assert_eq!(ko_cmp(&paths[0], &paths[1]), Ordering::Equal);
-        for order in [paths.clone(), [paths[1].clone(), paths[0].clone()]] {
-            assert_eq!(docs.narrow(parent, &scores, &scores, &order), order[0]);
-        }
-    }
-}
-
 fn assigned(row: &Source, places: &[String], names: &[HashSet<&str>]) -> Option<usize> {
     places.iter().position(|p| has_path(row, p)).or_else(|| {
         let candidate = row.name.as_deref()?;
@@ -559,14 +492,14 @@ fn assigned(row: &Source, places: &[String], names: &[HashSet<&str>]) -> Option<
 }
 
 fn context_needle(text: &str, tail: bool) -> Option<String> {
-    let terms = text
+    let mut terms = text
         .split(['`', '"', '\'', '\\', '$', '\n', '|', '*', '[', ']'])
         .map(|s| s.trim_matches(whitespace))
         .filter(|s| s.chars().nth(15).is_some());
     let term = if tail {
-        terms.last()?
+        terms.next_back()?
     } else {
-        terms.into_iter().next()?
+        terms.next()?
     };
     let sample = if tail {
         let at = term.char_indices().rev().nth(39).map_or(0, |(i, _)| i);
@@ -942,7 +875,7 @@ impl Documents {
             .iter()
             .filter(|c| !contains(c.hash.get(..9).unwrap_or(&c.hash)))
             .collect();
-        commits.sort_by(|a, b| b.time_ms.cmp(&a.time_ms));
+        commits.sort_by_key(|c| std::cmp::Reverse(c.time_ms));
         let entry_changes: Vec<_> = input
             .entry_changes
             .iter()
@@ -1056,5 +989,72 @@ impl Documents {
             (body.lines.len() > 1).then(|| body.lines.join("\n")),
             counts,
         )
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn parse_cache_uses_the_blob_and_recovers_after_a_torn_write() {
+        use std::{
+            fs,
+            time::{SystemTime, UNIX_EPOCH},
+        };
+        let dir = std::env::temp_dir().join(format!(
+            "now-hook-blob-{}-{}",
+            std::process::id(),
+            SystemTime::now()
+                .duration_since(UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        let objects = dir.join("repo");
+        let repo = git2::Repository::init(&objects).unwrap();
+        let one = repo.blob(b"first contents").unwrap();
+        let two = repo.blob(b"second contents").unwrap();
+        drop(repo);
+        let history = History::open(&objects, &dir).unwrap();
+        let parse = |data: &str| vec![data.to_string()];
+        let read = |id, parser| cached_rows(&dir, &history, Some(id), "sample", parser).unwrap();
+        assert_eq!(read(one, parse), ["first contents"]);
+        assert_eq!(
+            read(one, |_| panic!("reparsed a cached blob")),
+            ["first contents"]
+        );
+        let cache = fs::read_dir(&dir)
+            .unwrap()
+            .flatten()
+            .find(|e| e.file_name().to_string_lossy().ends_with(&one.to_string()))
+            .unwrap()
+            .path();
+        fs::write(cache, b"truncated").unwrap();
+        assert_eq!(read(one, parse), ["first contents"]);
+        assert_eq!(read(two, parse), ["second contents"]);
+        drop(history);
+        fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn equally_ranked_equivalent_spellings_follow_first_touch() {
+        let parent = "experiences/example";
+        let first = format!("{parent}/é.md");
+        let second = format!("{parent}/e\u{301}.md");
+        let paths = [first, second];
+        let track = paths
+            .iter()
+            .cycle()
+            .take(8)
+            .enumerate()
+            .map(|(n, path)| format!("- **시험 {n}** `{path}`"))
+            .collect::<Vec<_>>()
+            .join("\n");
+        let docs = Documents::parse("", &track, "", "", None);
+        let scores = paths.iter().map(|p| (p.clone(), 3)).collect();
+        assert_eq!(ko_cmp(&paths[0], &paths[1]), Ordering::Equal);
+        for order in [paths.clone(), [paths[1].clone(), paths[0].clone()]] {
+            assert_eq!(docs.narrow(parent, &scores, &scores, &order), order[0]);
+        }
     }
 }

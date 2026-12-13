@@ -167,7 +167,7 @@ fn run_probe(file: &Path) -> Result<ProbeOut, String> {
                 .or_else(|| d.as_str().and_then(|s| s.trim().parse::<f64>().ok()))
         })
         .unwrap_or(f64::NAN);
-    if code != 0 || !(dur > 0.0) {
+    if code != 0 || dur.is_nan() || dur <= 0.0 {
         return Err(format!("ffprobe로 길이를 못 읽었다: {}", stderr.trim()));
     }
     let streams = info
@@ -250,7 +250,7 @@ fn read_pcm_s16le(file: &Path) -> Option<Vec<i16>> {
     }
     let n = stdout.len() / 2;
     let mut samples = Vec::with_capacity(n);
-    for chunk in stdout.chunks_exact(2) {
+    for chunk in stdout.as_chunks::<2>().0 {
         samples.push(i16::from_le_bytes([chunk[0], chunk[1]]));
     }
     Some(samples)

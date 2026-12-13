@@ -439,6 +439,7 @@ impl Renderer {
         Ok(())
     }
 
+    #[expect(clippy::too_many_arguments, reason = "preserve the existing call signature")]
     fn pill(&mut self, c: &mut Canvas, face: Face, px: f32, x: i32, y: i32, fg: Rgb, bg: Rgb, alpha: u8, text: &str, right_align: bool) {
         let tw = self.fonts.measure(face, px, text).ceil() as i32;
         let pad = (px * 0.6) as i32;
@@ -749,7 +750,7 @@ mod tests {
         assert!(r.images.is_empty(), "시작 시 정지 이미지를 미리 디코딩함");
         let mut rgb = vec![0u8; r.frame_bytes()];
         r.render_frame(100, &mut rgb).unwrap(); // 3.33초: 이미지 큐 활성
-        assert!(r.images.len() >= 1 && r.images.len() <= crate::broll::IMAGE_CACHE_MAX);
+        assert!(!r.images.is_empty() && r.images.len() <= crate::broll::IMAGE_CACHE_MAX);
         r.render_frame(200, &mut rgb).unwrap(); // 큐 종료
         assert!(r.images.is_empty(), "큐가 끝났는데 이미지가 남음");
     }

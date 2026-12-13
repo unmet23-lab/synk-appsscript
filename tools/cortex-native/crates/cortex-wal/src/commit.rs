@@ -1,0 +1,460 @@
+use super::*;
+use journal::Journal;
+use rayon::prelude::*;
+use std::io::Seek;
+
+fn prepare(root: &Path, dir: &Path, id: &str, entries: &[Value]) -> io::Result<Manifest> {
+    let mut manifest = Manifest {
+        run_id: id.to_owned(),
+        repo_root: root.to_owned(),
+        platform: if cfg!(windows) {
+            "win32"
+        } else {
+            std::env::consts::OS
+        }
+        .into(),
+        wal_version: 2,
+        created_at: now(),
+        entries: Vec::with_capacity(entries.len()),
+    };
+    let wal_id = os::id(dir)?;
+    let stage = |idx: usize, e: &Value| {
+        let rel = e["rel"]
+            .as_str()
+            .or_else(|| e["targetRelPath"].as_str())
+            .unwrap();
+        let op = e["op"].as_str().unwrap();
+        let target = target(root, rel);
+        let parent = target.parent().unwrap();
+        check_chain(root, parent).map_err(|_| io::Error::other("linked_ancestor"))?;
+        if !parent.is_dir() {
+            fs::create_dir_all(parent)?;
+        }
+        let mut m = Entry {
+            idx,
+            rel: rel.into(),
+            op: op.into(),
+            target,
+            base_start_hash: if op == "CREATE" {
+                None
+            } else {
+                e["baseStartHash"].as_str().map(str::to_ascii_lowercase)
+            },
+            base_start_file_id: None,
+            exec_bits: 0,
+            staged_new_hash: None,
+            staged_new_file_id: None,
+            staged_new_path: None,
+            stage_old_path: PathBuf::new(),
+            rollback_stage_path: PathBuf::new(),
+            quarantine_path: PathBuf::new(),
+            ancestors: None,
+        };
+        m.paths(dir);
+        let chain = m.chain(root)?;
+        if chain.last().unwrap().id.split(':').next() != wal_id.split(':').next() {
+            return Err(io::Error::other("cross_volume"));
+        }
+        m.ancestors = Some(chain);
+        if op != "CREATE" {
+            m.base_start_file_id = e["baseStartFileId"]
+                .as_str()
+                .or_else(|| e["baseFileId"].as_str())
+                .or_else(|| e["fileId"].as_str())
+                .map(String::from)
+                .or_else(|| os::id(&m.target).ok());
+        }
+        let mut file = None;
+        if let Some(path) = &m.staged_new_path {
+            let mut src = os::read(Path::new(e["sourcePath"].as_str().unwrap()))?;
+            let mut dest = new_file(path)?;
+            io::copy(&mut src, &mut dest)?;
+            dest.rewind()?;
+            let frozen = sha256_reader(&dest)?;
+            if !frozen.eq_ignore_ascii_case(e["sourceHash"].as_str().unwrap()) {
+                return Err(io::Error::other("targets_modified_after_freeze"));
+            }
+            m.exec_bits = os::stage_mode(&dest, &src, e["mode"].as_u64().map(|n| n as u32))?;
+            m.staged_new_hash = Some(frozen);
+            m.staged_new_file_id = Some(os::file_id(&dest)?);
+            file = Some(dest);
+        }
+        Ok((m, file))
+    };
+    // Creating a sibling during FlushFileBuffers serializes the directory
+    // on NTFS. Keep a bounded group of handles open and sync it together.
+    for chunk in entries.chunks(128) {
+        let offset = manifest.entries.len();
+        let staged = chunk
+            .par_iter()
+            .enumerate()
+            .map(|(i, e)| stage(offset + i, e))
+            .collect::<io::Result<Vec<_>>>()?;
+        staged
+            .par_iter()
+            .filter_map(|(_, file)| file.as_ref())
+            .try_for_each(File::sync_all)?;
+        manifest.entries.extend(staged.into_iter().map(|(m, _)| m));
+    }
+    Ok(manifest)
+}
+
+pub(super) type Parents = std::collections::HashMap<PathBuf, (os::Acl, Vec<Vec<u8>>)>;
+
+fn pin(m: &Entry) -> io::Result<File> {
+    let pinned = os::read(m.staged_new_path.as_ref().unwrap())?;
+    if Some(os::file_id(&pinned)?) != m.staged_new_file_id
+        || Some(sha256_reader(&pinned)?) != m.staged_new_hash
+    {
+        return Err(io::Error::other("staging_changed"));
+    }
+    Ok(pinned)
+}
+
+fn link(
+    m: &Entry,
+    ready: Prepared,
+    _parents: &mut Parents,
+    journal: &mut Journal<'_>,
+) -> io::Result<()> {
+    let creating = m.op == "CREATE";
+    let staged = m.staged_new_path.as_ref().unwrap();
+    #[cfg(unix)]
+    let _pin = pin(m)?;
+    // On Windows the batch holds a writer-excluding handle through link.
+    // FILE_SHARE_DELETE still permits a rename, so recheck the name now.
+    #[cfg(windows)]
+    if Some(os::id(staged)?) != m.staged_new_file_id {
+        return Err(io::Error::other("staging_changed"));
+    }
+    // No ambiguous intent for other batch members or a failed preflight.
+    if !creating {
+        journal.link_intent(m.idx)?;
+    }
+    if let Err(e) = fs::hard_link(staged, &m.target) {
+        if !creating {
+            journal.append(m.idx, "STEP2_ISOLATED", ready.isolated.unwrap())?;
+        }
+        if e.kind() == io::ErrorKind::AlreadyExists {
+            return Err(io::Error::other(if creating {
+                "create_conflict_exists"
+            } else {
+                "modify_conflict_recreated"
+            }));
+        }
+        return Err(e);
+    }
+    journal.crash_after(
+        if creating {
+            "NEW_LINK_MADE"
+        } else {
+            "MODIFY_LINK_MADE"
+        },
+        m.idx,
+    );
+    #[cfg(windows)]
+    os::Acl::finish(m, ready.acl.as_ref(), _parents)?;
+    #[cfg(unix)]
+    ready.acl.unwrap().finish(m)?;
+    os::sync_dir(m.target.parent().unwrap())?;
+
+    Ok(())
+}
+
+struct Prepared {
+    acl: Option<os::Acl>,
+    signature: Option<String>,
+    isolated: Option<Value>,
+}
+
+fn isolate(m: &Entry, root: &Path) -> io::Result<Prepared> {
+    if !m.stable(root) {
+        return Err(io::Error::other("ancestor_changed"));
+    }
+    if m.op == "CREATE" {
+        return Ok(Prepared {
+            #[cfg(windows)]
+            acl: None,
+            #[cfg(unix)]
+            acl: Some(os::prepare_create(m)?),
+            signature: None,
+            isolated: None,
+        });
+    }
+    let iso = os::isolate(
+        &m.target,
+        &m.stage_old_path,
+        m.base_start_hash.as_deref(),
+        m.base_start_file_id.as_deref(),
+        (m.op == "MODIFY").then_some(m),
+    )
+    .map_err(|e| {
+        if e.kind() == io::ErrorKind::NotFound {
+            io::Error::other("isolate_enoent")
+        } else {
+            e
+        }
+    })?;
+    Ok(Prepared {
+        signature: Some(iso.signature),
+        isolated: Some(json!({
+            "oldHash":iso.digest, "oldFileId":iso.id,
+            "srcProtected":iso.acl.as_ref().is_none_or(|a| a.protected)
+        })),
+        acl: iso.acl,
+    })
+}
+
+type Record = (usize, &'static str, Value);
+
+fn publish(
+    m: &Entry,
+    ready: Prepared,
+    parents: &mut Parents,
+    root: &Path,
+    journal: &mut Journal<'_>,
+) -> io::Result<Record> {
+    if m.op == "DELETE" {
+        return Ok((m.idx, "STEP3_DELETED", Value::Null));
+    }
+    if !m.stable(root) {
+        return Err(io::Error::other("ancestor_changed"));
+    }
+    link(m, ready, parents, journal)?;
+    let state = if m.op == "CREATE" {
+        "NEW_LINKED"
+    } else {
+        "STEP3_LINKED"
+    };
+    Ok((
+        m.idx,
+        state,
+        json!({"fileId":m.staged_new_file_id, "postImportHash":m.staged_new_hash}),
+    ))
+}
+
+// Keep renames serial to avoid NTFS contention on the shared parent.
+// Keep publication ordered so a crash leaves a precise prefix of attempts.
+fn import(manifest: &Manifest, journal: &mut Journal<'_>) -> io::Result<Vec<Option<String>>> {
+    let mut parents = Parents::default();
+    let mut signatures = Vec::with_capacity(manifest.entries.len());
+    let width = if manifest.entries.len() < 8 { 1 } else { 16 };
+    for batch in manifest.entries.chunks(width) {
+        journal.phase(batch.iter().map(|m| {
+            if m.op == "CREATE" {
+                (m.idx, "NEW_INTENT", Value::Null)
+            } else {
+                (
+                    m.idx,
+                    "STEP1_ISOLATING",
+                    json!({"fileId":m.base_start_file_id}),
+                )
+            }
+        }))?;
+        let mut prepared = Vec::with_capacity(batch.len());
+        let mut isolated = Vec::with_capacity(batch.len());
+        for m in batch {
+            let mut ready = isolate(m, &manifest.repo_root)?;
+            #[cfg(windows)]
+            if m.op == "CREATE" {
+                os::Acl::prepare_cached(m, &mut parents)?;
+            }
+            signatures.push(ready.signature.take());
+            if let Some(row) = &ready.isolated {
+                isolated.push((m.idx, "STEP2_ISOLATED", row.clone()));
+            }
+            prepared.push(ready);
+        }
+        journal.phase(isolated)?;
+        #[cfg(windows)]
+        let _pins = batch
+            .par_iter()
+            .filter(|m| m.staged_new_path.is_some())
+            .map(pin)
+            .collect::<io::Result<Vec<_>>>()?;
+        let mut published = Vec::with_capacity(batch.len());
+        for (m, ready) in batch.iter().zip(prepared) {
+            match publish(m, ready, &mut parents, &manifest.repo_root, journal) {
+                Ok(row) => published.push(row),
+                Err(e) => {
+                    journal.phase(published)?;
+                    return Err(e);
+                }
+            }
+        }
+        journal.phase(published)?;
+    }
+    Ok(signatures)
+}
+
+pub fn late_edits<'a>(
+    manifest: &'a Manifest,
+    signatures: Option<&[Option<String>]>,
+) -> Vec<&'a str> {
+    manifest
+        .entries
+        .par_iter()
+        .filter(|m| {
+            if m.op == "CREATE" {
+                return false;
+            }
+            let file = match os::read(&m.stage_old_path) {
+                Ok(file) => file,
+                Err(e) if e.kind() == io::ErrorKind::NotFound => return signatures.is_some(),
+                Err(_) => return true,
+            };
+            sha256_reader(&file).ok() != m.base_start_hash
+                || signatures.is_some_and(|s| os::signature(&file).ok() != s[m.idx])
+        })
+        .map(|m| m.rel.as_str())
+        .collect()
+}
+
+// Remove the directory name and its lock in one move. Never remove a new
+// run's lock or clear read-only attributes on a surviving worktree link.
+pub fn discard(dir: &Path) -> io::Result<()> {
+    let moved = dir.with_file_name(format!(".wal-clean-{}", token()?));
+    os::move_new(dir, &moved)?;
+    os::sync_dir(dir.parent().unwrap())?;
+    let files = fs::read_dir(&moved)?.collect::<io::Result<Vec<_>>>()?;
+    files.par_iter().try_for_each(|row| -> io::Result<()> {
+        let p = row.path();
+        if exists(&p)? {
+            os::unlink(&p)?;
+        }
+        Ok(())
+    })?;
+    fs::remove_dir(&moved)
+}
+
+fn valid(e: &Value) -> bool {
+    let op = e["op"].as_str().unwrap_or_default();
+    matches!(op, "CREATE" | "MODIFY" | "DELETE")
+        && (op == "CREATE" || e["baseStartHash"].as_str().is_some_and(valid_hash))
+        && (op == "DELETE"
+            || (e["sourceHash"].as_str().is_some_and(valid_hash)
+                && e["sourcePath"].as_str().is_some_and(|s| !s.is_empty())))
+}
+
+pub fn commit(root: &Path, dir: &Path, id: &str, input: &Value) -> io::Result<Value> {
+    let width = input["entries"]
+        .as_array()
+        .map_or(1, |v| v.len().clamp(1, if cfg!(windows) { 32 } else { 8 }));
+    let workers = rayon::ThreadPoolBuilder::new()
+        .num_threads(width)
+        .build()
+        .map_err(io::Error::other)?;
+    workers.install(|| transaction(root, dir, id, input))
+}
+
+fn transaction(root: &Path, dir: &Path, id: &str, input: &Value) -> io::Result<Value> {
+    let Some(entries) = input["entries"].as_array() else {
+        return Ok(note(dir, 2, "bad_entry"));
+    };
+    if !entries.iter().all(valid) {
+        return Ok(note(dir, 2, "bad_entry"));
+    }
+    if !unique_paths(entries.iter().map(|e| {
+        e["rel"]
+            .as_str()
+            .or_else(|| e["targetRelPath"].as_str())
+            .unwrap_or("")
+    })) {
+        return Ok(note(dir, 2, "unsafe_path"));
+    }
+    fs::create_dir_all(dir.parent().unwrap())?;
+    let mut create = fs::DirBuilder::new();
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::DirBuilderExt;
+        create.mode(0o700);
+    }
+    #[cfg(windows)]
+    create.recursive(false);
+    if let Err(e) = create.create(dir) {
+        if e.kind() != io::ErrorKind::AlreadyExists {
+            return Err(e);
+        }
+    }
+    check_chain(root, dir)?;
+    let Some(_lock) = lock::acquire(dir)? else {
+        return Ok(note(dir, 5, "wal_exists"));
+    };
+    if !lock::remnants(dir)?.is_empty() {
+        return Ok(note(dir, 5, "wal_exists"));
+    }
+    if os::protect(dir).is_err() {
+        return Ok(note(dir, 5, "wal_dir_dacl_failed"));
+    }
+    let manifest = match prepare(root, dir, id, entries) {
+        Ok(m) => m,
+        Err(e) => {
+            discard(dir)?;
+            let reason = e.to_string();
+            let code = if matches!(
+                &*reason,
+                "targets_modified_after_freeze" | "linked_ancestor"
+            ) {
+                13
+            } else {
+                5
+            };
+            return Ok(note(dir, code, &reason));
+        }
+    };
+    write_synced(&dir.join("manifest.json"), &serde_json::to_vec(&manifest)?)?;
+    os::sync_dir(dir)?;
+    os::sync_dir(dir.parent().unwrap())?;
+    #[cfg(unix)]
+    let backup = if manifest.entries.iter().any(|m| m.op != "CREATE") {
+        let d = tempfile::Builder::new()
+            .prefix(&format!("posix-backup-{id}-"))
+            .tempdir_in(dir.parent().unwrap())?;
+        os::protect(d.path())?;
+        Some(d)
+    } else {
+        None
+    };
+    let mut journal = Journal::new(dir, &manifest, input);
+    let signatures = match import(&manifest, &mut journal) {
+        Ok(s) => s,
+        Err(e) => {
+            drop(journal);
+            let recovery = recovery::locked(dir, &manifest, &Value::Null)?;
+            return Ok(json!({"code":5,"reason":e.to_string(),"walDir":dir,"recovery":recovery}));
+        }
+    };
+    let imported: Vec<_> = manifest.entries.iter().map(|m| &m.rel).collect();
+    os::sync_dir(dir)?;
+    for committed in [false, true] {
+        if committed {
+            journal.append(0, "COMMITTED", Value::Null)?;
+        }
+        let late = late_edits(&manifest, Some(&signatures));
+        if !late.is_empty() {
+            journal.append(0, "COMMITTED_PRESERVED", json!({"files":late}))?;
+            return Ok(
+                json!({"code":5,"reason":"late_in_place_edit_preserved","files":late,
+                "walDir":dir, "imported":imported}),
+            );
+        }
+    }
+    drop(journal);
+    let mut result = json!({"code":0, "walDir":dir,"imported":imported});
+    #[cfg(unix)]
+    if let Some(backup) = backup {
+        // Keep the directory before moving originals so an I/O error cannot
+        // trigger a TempDir destructor on the only copy of a late edit.
+        let kept = backup.keep();
+        write_synced(&kept.join("manifest.json"), &serde_json::to_vec(&manifest)?)?;
+        for m in manifest.entries.iter().filter(|m| m.op != "CREATE") {
+            os::move_new(&m.stage_old_path, &kept.join(format!("old-{}", m.idx)))?;
+        }
+        os::sync_dir(&kept)?;
+        result["retainedBackupDir"] = json!(kept);
+    }
+    if let Err(e) = discard(dir) {
+        result["cleanupError"] = json!(e.to_string());
+    }
+    Ok(result)
+}

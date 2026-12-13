@@ -2,15 +2,17 @@
 /**
  * 워커 지시문에 살아있는 현장 카드를 붙이는 비대기 하드 타임박스 주입기 (설계서 6-1절).
  *
- * - 카드 추출(`tools/현장주입.js`의 `뽑기`·`줄글`)은 `worker_threads` 별도 스레드에서 돈다.
+ * - 설치된 worker-memory를 먼저 쓴다. 미설치 또는 off에서는 현장주입.js의 뽑기와 줄글을 별도 스레드에서 실행한다.
  * - `timeoutMs`(기본·상한 180ms) 타이머가 먼저 울리면 `worker.terminate()`를 절대 await 하지 않고
  *   `void worker.terminate().catch(() => {})`만 발행한 뒤 즉시 원본 지시문을 돌려준다.
  *   워커가 동기 블로킹(Atomics.wait·네이티브 I/O)에 묶여 있어도 부모는 ~200ms 안에 복귀한다.
- * - 어떤 실패도 원본 지시문을 그대로 돌려준다(주입은 덤이지 관문이 아니다).
+ * - auto에서 실행 중 실패하면 원문을 보존하고 require에서는 원인을 호출자에게 알린다.
  */
 
 const path = require('node:path');
 const { Worker } = require('node:worker_threads');
+const { parseNativeMode, runNativeCommand } = require('./cortex-native-bridge.cjs');
+const maskRules = require('../cortex-native/worker-mask.json');
 
 const MAX_TIMEOUT_MS = 180;
 const 현장주입경로 = path.join(__dirname, '..', '현장주입.js');
@@ -26,7 +28,14 @@ try {
   const 옵션 = { 명령: workerData.command, 파일: workerData.files.join(','), 최대: workerData.maxCards, 강제: true };
   if (workerData.cardsRoot) 옵션.뿌리 = workerData.cardsRoot;
   const 카드들 = m.뽑기(옵션);
-  parentPort.postMessage({ ok: true, ids: 카드들.map((c) => c.id), text: m.줄글(카드들) });
+  let text = m.줄글(카드들);
+  if (text) for (const [pattern, replacement, flags = '', keepPattern] of workerData.maskRules) {
+    const keep = keepPattern && new RegExp(keepPattern);
+    text = text.replace(new RegExp(pattern, 'g' + flags), keep
+      ? value => keep.test(value) ? value : replacement
+      : replacement);
+  }
+  parentPort.postMessage({ ok: true, ids: 카드들.map((c) => c.id), text });
 } catch (e) {
   parentPort.postMessage({ ok: false, error: String((e && e.message) || e) });
 }
@@ -34,6 +43,10 @@ try {
 
 function switchedOff(env = process.env) {
   return env.SYNK_AGENT_LOOP_V1 === 'off' || env.SYNK_FIELD_CARDS === 'off';
+}
+
+function nativeTimeout(error) {
+  return error?.code === 'CORTEX_NATIVE_TIMEOUT' || /CORTEX_NATIVE_TIMEOUT/.test(String(error?.message || ''));
 }
 
 function clampTimeout(timeoutMs) {
@@ -45,7 +58,51 @@ function clampTimeout(timeoutMs) {
 /**
  * @returns {Promise<{prompt:string, injected:boolean, reason?:string, timedOut?:boolean, elapsedMs:number, cardIds?:string[]}>}
  */
-function injectWorkerMemory({
+async function injectWorkerMemory(options = {}) {
+  const { prompt, command, files, maxCards, cardsRoot, timeoutMs, env = process.env } = options;
+  const original = typeof prompt === 'string' ? prompt : '';
+  if (switchedOff() || switchedOff(env)) return { prompt: original, injected: false, reason: 'switch_off', elapsedMs: 0 };
+  const settings = env === process.env ? env : { ...process.env, ...env };
+  const mode = parseNativeMode(settings);
+  const limit = clampTimeout(timeoutMs);
+  const start = performance.now();
+  const elapsedMs = () => Math.round((performance.now() - start) * 10) / 10;
+  const failed = (reason) => ({ prompt: original, injected: false, reason, elapsedMs: elapsedMs(),
+    ...(reason === 'timeout' && { timedOut: true }) });
+  const root = path.resolve(cardsRoot || settings.SYNK_FIELD_CARDS_ROOT || path.join(__dirname, '..', '..'));
+  if (mode === 'require' && options.__testModulePath) throw new Error('CORTEX_MEMORY_JS_MODULE_UNSUPPORTED');
+  // JS module overrides and synchronous worker stalls exercise the legacy thread itself.
+  const legacy = (budget = limit) => injectLegacy({ ...options, cardsRoot: root, timeoutMs: budget });
+  if (mode === 'off' || options.__testForceHangMs || options.__testModulePath) return legacy();
+  try {
+    const frame = await runNativeCommand({
+      cmd: 'worker-memory', isMutating: false, workspaceRoot: root, env: settings, timeoutMs: limit,
+      payload: {
+        __testForceHangMs: options.__testForceHangMs,
+        command: String(command || ''), maxCards: Number.isInteger(maxCards) && maxCards > 0 ? maxCards : 5,
+        files: (Array.isArray(files) ? files : [files]).filter(x => typeof x === 'string' && x),
+      },
+      jsFallback: (_, reason, cause) => {
+        const remaining = limit - elapsedMs();
+        if (remaining <= 0 || nativeTimeout(cause)) return failed('timeout');
+        return reason === 'native_runtime_fallback' ? failed('native_runtime_error') : legacy(remaining);
+      },
+    });
+    if (frame.meta.engine === 'js') return frame.result;
+    if (elapsedMs() >= limit || frame.error === 'CORTEX_NATIVE_TIMEOUT') throw new Error('CORTEX_NATIVE_TIMEOUT');
+    if (!frame.ok || !Array.isArray(frame.result?.cardIds) || typeof frame.result.text !== 'string') {
+      throw new Error(frame.error || 'CORTEX_MEMORY_RESPONSE_INVALID');
+    }
+    const { cardIds, text } = frame.result;
+    return { prompt: text ? text + '\n\n' + original : original, injected: Boolean(text), cardIds,
+      ...(!text && { reason: 'no_cards' }), elapsedMs: elapsedMs() };
+  } catch (err) {
+    if (mode === 'require') throw err;
+    return failed(nativeTimeout(err) ? 'timeout' : 'native_runtime_error');
+  }
+}
+
+function injectLegacy({
   prompt,
   command = '',
   files = [],
@@ -88,7 +145,7 @@ function injectWorkerMemory({
       worker = new Worker(WORKER_SOURCE, {
         eval: true,
         workerData: {
-          modulePath: __testModulePath || 현장주입경로,
+          maskRules, modulePath: __testModulePath || 현장주입경로,
           command: String(command || ''),
           files: (Array.isArray(files) ? files : [files]).filter((x) => typeof x === 'string' && x),
           maxCards: Number.isInteger(maxCards) && maxCards > 0 ? maxCards : 5,
@@ -241,7 +298,7 @@ function extractMentionedPaths(prompt, extraPaths = [], options = {}) {
 }
 
 /**
- * 워커 진입점에서 단 한 번 부른다. 어떤 실패도 원본 지시문으로 돌려준다(Fail-Open).
+ * 워커 진입점에서 한 번 부른다. 기본값은 원문 보존이며 require는 주입 실패를 호출자에게 알린다.
  * timeoutMs(상한 180ms)는 전처리(표식 검사 · 경로 추출)까지 포함한 총 대기 상한이다 — 전처리도 같은 마감(deadlineMs)에서 끊긴다.
  * @returns {Promise<{prompt:string, injected:boolean, reason?:string, timedOut?:boolean, elapsedMs:number, cardIds?:string[]}>}
  */
@@ -254,6 +311,8 @@ async function prepareWorkerPrompt(options = {}) {
     if (typeof p !== 'string') return { prompt: p, injected: false, reason: 'non_string_prompt', elapsedMs: 0 };
     original = p;
   } catch { return { prompt: '', injected: false, reason: 'unexpected_error', elapsedMs: 0 }; }
+  let requireNative = false;
+  let explicitShortLimit = false;
   const skip = (reason) => ({ prompt: original, injected: false, reason, elapsedMs: 0 });
   try {
     // 인자 분해도 try 안에서 한다 — 게터 · 이상한 객체가 던져도 원본으로 돌려준다.
@@ -263,24 +322,34 @@ async function prepareWorkerPrompt(options = {}) {
     } = options || {};
     const e = env || {};
     const deadlineMs = startedAt + clampTimeout(timeoutMs);
-    const timedOut = () => ({ prompt: original, injected: false, count: 0, reason: 'timeout', timedOut: true, elapsedMs: Date.now() - startedAt });
+    explicitShortLimit = deadlineMs - startedAt <= TIMER_SLACK_MS;
     if (disable === true) return skip('flag_disabled');
     if (alreadyInjected(original, e)) return skip('already_injected');
     if (e.SYNK_AGENT_LOOP_V1 === 'off' || e.SYNK_FIELD_CARDS === 'off') return skip('switch_off');
     if (!force && isTestContext(e)) return skip('test_context');
+    requireNative = parseNativeMode(e === process.env ? e : { ...process.env, ...e }) === 'require';
     let scanned;
-    try { scanned = scanPaths(original, files, { deadlineMs }); } catch { return skip('error'); }
-    if (scanned.timedOut || Date.now() >= deadlineMs) return timedOut();
+    try { scanned = scanPaths(original, files, { deadlineMs }); } catch {
+      return skip('error');
+    }
+    if (scanned.timedOut || Date.now() >= deadlineMs) throw new Error('CORTEX_NATIVE_TIMEOUT');
     const mergedFiles = scanned.files;
     // 타이머는 늦게 울 수 있다(Windows 기본 타이머 한 틱 ≈ 15.6ms) — 한 틱을 남겨 두어 총 대기가 상한을 넘지 않게 한다.
     const remainingMs = deadlineMs - Date.now() - TIMER_SLACK_MS;
-    if (remainingMs <= 0) return timedOut();
+    if (remainingMs <= 0) throw new Error('CORTEX_NATIVE_TIMEOUT');
     const r = await injectWorkerMemory({
-      prompt: original, command, files: mergedFiles, timeoutMs: remainingMs, cardsRoot, __testForceHangMs, __testModulePath,
+      prompt: original, command, files: mergedFiles, timeoutMs: remainingMs, cardsRoot, env: e,
+      maxCards: options.maxCards, __testForceHangMs, __testModulePath,
     });
     if (!r || typeof r.prompt !== 'string') return skip('unexpected_error');
     return r;
-  } catch {
+  } catch (error) {
+    // An explicitly unusable budget still fails in require mode. A slow
+    // preprocessor or a late native reply must not prevent worker startup.
+    if (nativeTimeout(error) && !(requireNative && explicitShortLimit)) {
+      return { ...skip('timeout'), count: 0, timedOut: true, elapsedMs: Date.now() - startedAt };
+    }
+    if (requireNative) throw error;
     return skip('unexpected_error');
   }
 }

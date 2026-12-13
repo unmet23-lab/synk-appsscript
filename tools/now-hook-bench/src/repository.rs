@@ -799,8 +799,8 @@ mod tests {
         let base = linear[527];
         let side = commit(&repo, &[linear[520]], trees[2], 551, 560);
         let side2 = commit(&repo, &[linear[530]], trees[3], 552, 560);
-        for projection in 0..4 {
-            let merge = commit(&repo, &[tip, side, side2], trees[projection], 553, 555);
+        for &projection in &trees[..4] {
+            let merge = commit(&repo, &[tip, side, side2], projection, 553, 555);
             check(Some(base), merge);
         }
         let earlier = commit(&repo, &[linear[520]], trees[3], 554, 530);

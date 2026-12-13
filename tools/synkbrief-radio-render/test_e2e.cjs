@@ -22,11 +22,12 @@ const repoRoot = path.resolve(crateDir, '..', '..');
 const work = path.join(os.tmpdir(), 'synk-radio-e2e');
 const framesOut = path.join(repoRoot, '.tmp', '검수', 'rust-go-migration-plan-20261204', 'radio_frames');
 const encoder = (process.argv.includes('--encoder') && process.argv[process.argv.indexOf('--encoder') + 1]) || 'auto';
-const exe = path.join(crateDir, 'target', 'release', process.platform === 'win32' ? 'synk-radio-render.exe' : 'synk-radio-render');
+const { cargoBuildEnv, releasePath } = require('../lib/cargo-artifact.cjs');
+const radioExecutable = () => releasePath(crateDir, process.platform === 'win32' ? 'synk-radio-render.exe' : 'synk-radio-render');
 
 function run(cmd, args, opts = {}) {
   // 실제 행이 나도 시험이 멈추지 않게 시간 제한을 건다(기본 120초).
-  const r = spawnSync(cmd, args, { encoding: 'utf8', windowsHide: true, maxBuffer: 1 << 26, timeout: 120_000, ...opts });
+  const r = spawnSync(cmd, args, { env: cmd === 'cargo' ? cargoBuildEnv() : process.env, encoding: 'utf8', windowsHide: true, maxBuffer: 1 << 26, timeout: 120_000, ...opts });
   if (r.error && r.error.code === 'ETIMEDOUT') throw new Error(`${cmd} ${args.slice(0, 6).join(' ')} … 시간 초과(${opts.timeout || 120_000}ms)`);
   if (r.status !== 0 && !opts.allowFail) {
     throw new Error(`${cmd} ${args.slice(0, 6).join(' ')} … 실패(${r.status}):\n${(r.stderr || '').slice(-2000)}\n${(r.stdout || '').slice(-2000)}`);
@@ -171,7 +172,7 @@ function render(name, man, dir = work) {
   const out = path.join(dir, `${name}.mp4`);
   const prev = path.join(dir, `${name}_frames`);
   fs.rmSync(prev, { recursive: true, force: true });
-  const r = run(exe, ['--manifest', mPath, '--out', out, '--encoder', encoder, '--preview-frames', prev]);
+  const r = run(radioExecutable(), ['--manifest', mPath, '--out', out, '--encoder', encoder, '--preview-frames', prev]);
   const rep = JSON.parse(r.stdout);
   return { rep, out, prev, stderr: r.stderr };
 }
@@ -180,7 +181,7 @@ function render(name, man, dir = work) {
 function renderExpectFail(name, man, out) {
   const mPath = path.join(work, `${name}.json`);
   fs.writeFileSync(mPath, JSON.stringify(man, null, 2));
-  return run(exe, ['--manifest', mPath, '--out', out, '--encoder', 'x264', '--skip-ffprobe'], { allowFail: true });
+  return run(radioExecutable(), ['--manifest', mPath, '--out', out, '--encoder', 'x264', '--skip-ffprobe'], { allowFail: true });
 }
 
 // IHDR은 정상(헤더 확인 통과), IDAT은 zlib이 아닌 쓰레기 바이트인 PNG.
@@ -367,7 +368,7 @@ function main() {
     assets: [{ path: badPng, kind: 'image' }] };
   const kmPath = path.join(work, 'e2e_keep_existing.json');
   fs.writeFileSync(kmPath, JSON.stringify(keepMan, null, 2));
-  const keep = run(exe, ['--manifest', kmPath, '--out', keepOut, '--encoder', encoder], { allowFail: true });
+  const keep = run(radioExecutable(), ['--manifest', kmPath, '--out', keepOut, '--encoder', encoder], { allowFail: true });
   const leftovers = fs.readdirSync(work).filter((n) => n.includes('.synk-tmp-'));
   check(keep.status === 2 && /이미지 디코딩 실패/.test(keep.stderr) && sha(keepOut) === keepSha && leftovers.length === 0,
     `깨진 PNG 재렌더 → 종료 코드 ${keep.status}, 기존 out.mp4 SHA-256 ${sha(keepOut) === keepSha ? '보존' : '바뀜'}, 임시 파일 ${leftovers.length}개`);

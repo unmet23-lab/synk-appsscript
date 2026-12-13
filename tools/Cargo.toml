@@ -1,0 +1,37 @@
+[workspace]
+resolver = "2"
+members = [
+    "media-gate-rs",
+    "synkbrief-radio-render",
+    "field-cards-hook",
+    "now-hook-bench",
+    "record-search",
+    "hidden-run",
+    "windows-helper",
+    "cortex-native/crates/cortex-core",
+    "cortex-native/crates/cortex-scan",
+    "cortex-native/crates/cortex-wal",
+    "cortex-native/crates/cortex-memory",
+    "cortex-native/crates/cortex-cli",
+]
+# Linux CI runs the default set. Windows CI also exercises both Win32 tools with --workspace.
+default-members = [
+    "media-gate-rs",
+    "synkbrief-radio-render",
+    "field-cards-hook",
+    "now-hook-bench",
+    "record-search",
+    "cortex-native/crates/cortex-core",
+    "cortex-native/crates/cortex-scan",
+    "cortex-native/crates/cortex-wal",
+    "cortex-native/crates/cortex-memory",
+    "cortex-native/crates/cortex-cli",
+]
+# This independent wasm experiment is built by conditional-qa.yml with its own lockfile.
+exclude = ["text-compare-bench/rust"]
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+codegen-units = 1
+strip = "symbols"

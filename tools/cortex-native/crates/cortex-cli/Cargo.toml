@@ -1,0 +1,16 @@
+[package]
+name = "cortex-cli"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[[bin]]
+name = "synk-cortex"
+path = "src/main.rs"
+
+[dependencies]
+serde_json = "1"
+cortex-core = { path = "../cortex-core" }
+cortex-scan = { path = "../cortex-scan" }
+cortex-memory = { path = "../cortex-memory" }
+cortex-wal = { path = "../cortex-wal" }

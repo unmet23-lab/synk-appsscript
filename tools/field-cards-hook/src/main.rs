@@ -6,10 +6,8 @@
 //! 환경 변수: SYNK_FIELD_CARDS=off, SYNK_FIELD_CARDS_ROOT, SYNK_FIELD_CARDS_STATE,
 //!           SYNK_FIELD_CARDS_NOW_MS(시험용 현재 epoch ms), SYNK_FIELD_CARDS_TODAY(시험용 기준일 YYYY-MM-DD)
 
-mod cards;
-mod js;
+use synk_field_cards_hook::{cards, js, rules};
 mod repo;
-mod rules;
 mod selftest;
 mod state;
 

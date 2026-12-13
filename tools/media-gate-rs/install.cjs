@@ -11,6 +11,7 @@ const os = require('node:os');
 const path = require('node:path');
 const { spawnSync } = require('node:child_process');
 
+const { cargoExecutable, releasePath, cargoBuildEnv } = require('../lib/cargo-artifact.cjs');
 const CRATE_DIR = __dirname;
 const REPO_ROOT = path.resolve(CRATE_DIR, '..', '..');
 const BIN_NAME = process.platform === 'win32' ? 'synk-media-gate.exe' : 'synk-media-gate';
@@ -31,7 +32,7 @@ function defaultInstallPath() {
 
 function buildEnv() {
   const localCargoBin = path.join(REPO_ROOT, '.tmp', 'text-compare-rust-toolchain', 'cargo', 'bin');
-  const env = { ...process.env };
+  const env = cargoBuildEnv();
   if (fs.existsSync(localCargoBin)) {
     const sep = process.platform === 'win32' ? ';' : ':';
     env.PATH = `${localCargoBin}${sep}${env.PATH || ''}`;
@@ -41,15 +42,16 @@ function buildEnv() {
 
 function install(opts = {}) {
   const skipBuild = Boolean(opts.noBuild);
-  const built = path.join(CRATE_DIR, 'target', 'release', BIN_NAME);
+  let built = releasePath(CRATE_DIR, BIN_NAME);
   if (!skipBuild || !fs.existsSync(built)) {
-    const r = spawnSync('cargo', ['build', '--release', '--manifest-path', path.join(CRATE_DIR, 'Cargo.toml')], {
+    const r = spawnSync('cargo', ['build', '--release', '--locked', '--message-format=json', '--manifest-path', path.join(CRATE_DIR, 'Cargo.toml')], {
       env: buildEnv(),
-      stdio: 'inherit',
+      encoding: 'utf8', stdio: ['ignore', 'pipe', 'inherit'], maxBuffer: 32 * 1024 * 1024,
       windowsHide: true,
     });
     if (r.error) throw new Error(`cargo 실행 실패: ${r.error.message}`);
     if (r.status !== 0) throw new Error(`cargo build --release 실패 (종료 ${r.status})`);
+    built = cargoExecutable(r.stdout, 'synk-media-gate');
   }
   if (!fs.existsSync(built)) throw new Error(`빌드 산출물이 없다: ${built}`);
 

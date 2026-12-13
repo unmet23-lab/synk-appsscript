@@ -12,7 +12,7 @@ const sha256 = (bytes) => createHash('sha256').update(bytes).digest('hex');
 function sourceDigest() {
   const hash = createHash('sha256');
   const modules = fs.readdirSync(path.join(crate, 'src')).filter(name => name.endsWith('.rs')).sort();
-  for (const name of ['Cargo.toml', 'Cargo.lock', ...modules.map(name => 'src/' + name)]) {
+  for (const name of ['../Cargo.toml', '../Cargo.lock', 'Cargo.toml', ...modules.map(name => 'src/' + name)]) {
     hash.update(name + '\0');
     hash.update(fs.readFileSync(path.join(crate, name), 'utf8').replace(/\r\n/g, '\n'));
     hash.update('\0');

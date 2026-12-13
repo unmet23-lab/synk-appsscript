@@ -263,6 +263,7 @@ fn run(input: &HookInput, options: &Options) -> Result<Option<Reply>> {
     Ok(Some(reply))
 }
 
+#[expect(clippy::too_many_arguments, reason = "preserve the existing call signature")]
 fn evaluate(
     input: &HookInput,
     history: &History,
@@ -737,7 +738,7 @@ fn cleanup_state_dir(state_dir: &Path, now_ms: i64) {
         if meta.is_dir() {
             if let Ok(entries) = fs::read_dir(&history_dir) {
                 for entry in entries.flatten() {
-                    if !entry.file_type().map_or(false, |t| t.is_file()) {
+                    if !entry.file_type().is_ok_and(|t| t.is_file()) {
                         continue;
                     }
                     let name = entry.file_name();

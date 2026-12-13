@@ -56,6 +56,7 @@ impl<S: FrameSource> PolicyClip<S> {
         self.src.finish()
     }
 
+    #[expect(clippy::should_implement_trait, reason = "frame borrows the decoder buffer")]
     pub fn next(&mut self) -> Result<&[u8], String> {
         if self.ended {
             return Ok(&self.last);
@@ -369,10 +370,12 @@ impl FrameSource for VideoDecoder {
 /// 원본 해상도 디코딩 결과는 리사이즈 직후 버리고, 보관은 최대 `IMAGE_CACHE_MAX`장(1080p 박스 4장 < 15MB)이다.
 pub const IMAGE_CACHE_MAX: usize = 4;
 
+type CachedImage = ((PathBuf, u32, u32), (u32, u32, Vec<u8>));
+
 #[derive(Default)]
 pub struct ImageCache {
     /// (경로, 박스 w, 박스 h) → (w, h, rgb). 최근 사용 순(뒤가 최신).
-    fitted: Vec<((PathBuf, u32, u32), (u32, u32, Vec<u8>))>,
+    fitted: Vec<CachedImage>,
 }
 
 impl ImageCache {
@@ -396,7 +399,7 @@ impl ImageCache {
 
     /// 지금 활성 큐가 쓰는 경로만 남기고 나머지는 해제한다.
     pub fn retain_only(&mut self, keep: &[&Path]) {
-        self.fitted.retain(|((p, _, _), _)| keep.iter().any(|k| *k == p.as_path()));
+        self.fitted.retain(|((p, _, _), _)| keep.contains(&p.as_path()));
     }
 
     /// 박스(bw×bh) 안에 비율을 유지해 들어가는 (w, h, rgb).

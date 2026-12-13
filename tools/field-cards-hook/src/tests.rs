@@ -173,7 +173,7 @@ fn pick_filters_scores_sorts_and_limits() {
         ]
     });
     let inf = rules::infer("ffmpeg -i a.mp4", "");
-    let got = cards::pick_from(&[ledger.clone()], &inf.stages, &inf.tools, "ffmpeg -i a.mp4", "", "2026-12-01").unwrap();
+    let got = cards::pick_from(std::slice::from_ref(&ledger), &inf.stages, &inf.tools, "ffmpeg -i a.mp4", "", "2026-12-01").unwrap();
     let ids: Vec<&str> = got.iter().map(|c| c["id"].as_str().unwrap()).collect();
     // 14+5+1 = 20: C-1(최근 확인) → A-1, B-1(id 순) → SND(5+1)
     assert_eq!(ids, ["C-1", "A-1", "B-1", "SND"]);
@@ -370,7 +370,7 @@ fn state_lock_is_os_exclusive_times_out_and_releases_on_drop() {
     let t = std::time::Instant::now();
     assert!(state::acquire_lock(&file).is_none(), "잡힌 동안은 못 잡는다");
     let waited = t.elapsed().as_millis();
-    assert!(waited >= 350 && waited < 2000, "{}ms", waited);
+    assert!((350..2000).contains(&waited), "{}ms", waited);
     // Drop하면 커널이 바로 풀어 주므로 곧장 다시 잡힌다. 잠금 파일은 지우지 않는다.
     drop(g);
     let t = std::time::Instant::now();

@@ -42,9 +42,9 @@ function verifyInstalled(stagedFile) {
     assert.ok(baseline.옮길.some(row => row.이름 === 'item-031' && row.MB > 0 && row.파일 === 1));
     assert.deepEqual(actual, baseline);
     assert.ok(events.some(e => e.구간 === '임시' && e.폴더수 === 128 && e.방식 === 'go'),
-      'The installed scanner must run successfully via --batch-stdin.');
+      'The installed scanner must run successfully via --tmp-scan-batch-stdin.');
 
-    // Swap two ordinary fixture directories for the duration of the real Go
+    // Swap two ordinary fixture directories for the duration of the real Rust
     // scan, then restore the original before Node's final identity check.
     const chosen = path.join(root, 'item-031'), saved = path.join(temp, 'saved'), other = path.join(temp, 'other');
     fs.mkdirSync(other);
@@ -76,7 +76,7 @@ function verifyInstalled(stagedFile) {
       }, err => ['EPERM', 'EACCES', 'EBUSY'].includes(err.code));
     });
     fs.closeSync(fs.openSync(doc, 'r+'));
-    return { candidates: actual.옮길.length, engine: 'go' };
+    return { candidates: actual.옮길.length, engine: 'rust' };
   } finally {
     fs.rmSync(temp, { recursive: true, force: true });
   }

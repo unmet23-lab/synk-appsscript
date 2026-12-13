@@ -11,10 +11,10 @@ const target = 'x86_64-pc-windows-msvc';
 
 function build() {
   const cargoHome = process.env.CARGO_HOME || path.join(os.homedir(), '.cargo');
-  const paths = [__dirname, cargoHome];
+  const paths = [path.dirname(__dirname), cargoHome];
   const flags = paths.map((folder, i) => '--remap-path-prefix=' + folder + '=/synk/' + ['src', 'cargo'][i]);
   flags.push('-Clink-arg=/Brepro');
-  const targetDir = path.join(__dirname, 'target');
+  const targetDir = path.resolve(require('../lib/cargo-artifact.cjs').cargoBuildEnv().CARGO_TARGET_DIR);
   execFileSync('cargo', ['build', '--release', '--locked', '--target', target, '--target-dir', targetDir], {
     cwd: __dirname, stdio: 'inherit', windowsHide: true,
     env: { ...process.env, CARGO_ENCODED_RUSTFLAGS: flags.join('\x1f') },
