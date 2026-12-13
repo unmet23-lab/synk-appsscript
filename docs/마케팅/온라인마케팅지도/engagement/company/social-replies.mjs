@@ -899,12 +899,14 @@ export function createSocialReplies({store,getCredentials,fetchImpl=globalThis.f
     return null;
   }
   // A complete list can still contain Facebook replies with no author. Keep their ids for deletion checks.
-  async function absorbMetaReplies(data,ig,row,owners,replies,own,{allowFacebookUnattributed=false,facebookChild=false,instagramChild,knownOwnIds,pendingText,attempt,listedReplyIds}={}){
+  async function absorbMetaReplies(data,ig,row,owners,replies,own,{allowFacebookUnattributed=false,facebookChild=false,instagramChild,knownOwnIds,pendingText,attempt,listedReplyIds,allowedParentIds=null}={}){
     let unattributedCount=0,unverified=false;
     const floor=attempt?Date.parse(attempt.createdAt)-5*MINUTE:NaN;
     for(let reply of data){
       if(!id(reply?.id))throw fail('REPLY_HISTORY_INVALID','기존 답장의 식별자를 확인하지 못했어요.');
-      const parent=ig?reply.parent_id:reply.parent?.id;if(parent&&parent!==row.externalId)throw fail('REPLY_HISTORY_INVALID','기존 답장이 이 원댓글에 속하는지 확인하지 못했어요.');
+      const parent=ig?reply.parent_id:reply.parent?.id;
+      const parentOk=allowedParentIds?allowedParentIds.has(parent):parent===row.externalId;
+      if(parent&&!parentOk)throw fail('REPLY_HISTORY_INVALID','기존 답장이 이 원댓글에 속하는지 확인하지 못했어요.');
       listedReplyIds?.push(reply.id);
       let mine=metaReplyOwner(reply,ig,owners,instagramChild);
       if(mine===null&&instagramChild){
@@ -971,6 +973,7 @@ export function createSocialReplies({store,getCredentials,fetchImpl=globalThis.f
     if(thread.directParentId)add(thread.directParentId);
     for(const reply of replies){
       if(!id(reply?.id))throw fail('REPLY_HISTORY_INVALID','기존 답장의 식별자를 확인하지 못했어요.');
+      if(reply.parent?.id&&reply.parent.id!==target)continue;
       l1Ids.add(reply.id);
       const count=reply.comment_count;
       if(count!=null&&(!Number.isInteger(count)||count<0))throw fail('REPLY_HISTORY_INVALID','기존 답글 수를 확인하지 못했어요.');
@@ -989,31 +992,55 @@ export function createSocialReplies({store,getCredentials,fetchImpl=globalThis.f
     if(channel.platform==='threads')return inspectThreadsReplies(session,row,channel,attempt);
     const child=isMetaChild(row,channel),target=attemptTarget(thread);
     const ig=channel.platform==='instagram',owners=new Set([session.account.id,session.account.appScopedId].filter(Boolean)),replies=new Map(),own=[];
-    const facebookChild=child&&channel.platform==='facebook',instagramChild=child&&ig;
-    const allow=!child&&allowFacebookUnattributed&&channel.platform==='facebook',listedReplyIds=[];
+    const facebook=channel.platform==='facebook';
+    const facebookChild=child&&facebook,instagramChild=child&&ig;
+    const allow=!child&&allowFacebookUnattributed&&facebook,listedReplyIds=[];
     const fields=instagramChild?INSTAGRAM_CHILD_FIELDS:ig?'id,from,user,parent_id,timestamp,hidden':
       'id,from,parent,created_time,is_hidden,is_private,message'+(facebookChild?',comment_count':'');
     // 각 목록의 커서와 페이지 한도는 독립적이고, 중복 ID는 전체 대화에서 확인한다.
-    const seen=new Set();
+    const seen=new Map(),rootFlattened=new Map();
+    const overlap=()=>fail('REPLY_HISTORY_INCOMPLETE','답글 목록이 겹쳐 전체 대화를 확인하지 못했어요.');
     async function* pages(externalId){
-      const cursors=new Set();
+      const cursors=new Set(),edgeSeen=new Set();
       let after;
       for(let page=1;;page++){
         const result=instagramChild&&inlineReplies?inlineReplies:await session.api(externalId+(ig?'/replies':'/comments'),{fields,limit:50,after});
         if(!Array.isArray(result.data)||result.data.length>50)throw fail('REPLY_HISTORY_INVALID','기존 답장 목록을 확인하지 못했어요. 다시 확인해 주세요.');
-        if(child)for(const reply of result.data){
-          if(seen.has(reply?.id))throw fail('REPLY_HISTORY_INCOMPLETE','답글 목록이 겹쳐 전체 대화를 확인하지 못했어요.');
-          seen.add(reply?.id);
-        }
-        yield result.data;
+        const data=result.data.filter(reply=>{
+          const key=reply?.id;
+          if(edgeSeen.has(key))throw overlap();
+          edgeSeen.add(key);
+          if(!facebookChild)return true;
+          if(!seen.has(key)){
+            seen.set(key,externalId===target?reply:null);
+            return true;
+          }
+          // L0에서 먼저 읽은 L2가 자기 부모의 목록에 그대로 실린 경우만 한 번 건너뛴다.
+          const original=seen.get(key);
+          if(!original||rootFlattened.get(key)!==externalId||reply.parent?.id!==externalId
+            ||original.from?.id!==reply.from?.id||original.message!==reply.message
+            ||original.is_hidden!==reply.is_hidden||original.is_private!==reply.is_private)throw overlap();
+          return false;
+        });
+        yield data;
         if(!result.paging?.next)break;
         if(page>=(child?10:4))throw fail('REPLY_HISTORY_INCOMPLETE','기존 답장이 많아 이번 확인 범위를 넘었어요. SNS 원문에서 확인해 주세요.');
         const cursor=result.paging?.cursors?.after;if(typeof cursor!=='string'||!cursor||cursor.length>2000||/[\u0000-\u001f\u007f]/.test(cursor)||cursors.has(cursor))throw fail('REPLY_HISTORY_INCOMPLETE','기존 답장 목록을 끝까지 확인하지 못했어요. SNS 원문을 확인해 주세요.');after=cursor;cursors.add(cursor);
       }
     }
     const edges=[target],rootReplies=[],options={allowFacebookUnattributed:allow,facebookChild,pendingText,attempt,listedReplyIds};
-    if(facebookChild){
+    const validTargetParents=new Set([target]);
+    if(facebook){
       for await(const data of pages(target))rootReplies.push(...data);
+      // L2가 부모보다 앞 페이지에 올 수 있다. L1은 원격 목록과 단건 조회로만 확인한다.
+      for(const reply of rootReplies){
+        if(!id(reply?.id))continue;
+        if(!reply.parent?.id||reply.parent.id===target)validTargetParents.add(reply.id);
+        else rootFlattened.set(reply.id,reply.parent.id);
+      }
+      if(facebookChild&&thread.directParentId)validTargetParents.add(thread.directParentId);
+    }
+    if(facebookChild){
       const inbox=store.all('socialInbox'),l1Ids=facebookL1Ids(inbox,channel,target);
       edges.push(...facebookReplyBranches(channel,thread,target,rootReplies,inbox,l1Ids));
       options.knownOwnIds=knownOwnReplyIdsFor(row,channel,inbox,thread,l1Ids);
@@ -1022,9 +1049,11 @@ export function createSocialReplies({store,getCredentials,fetchImpl=globalThis.f
     let complete=true,unattributedCount=0;
     for(const externalId of edges){
       const expected=child?{...row,externalId}:row;
-      const dataPages=facebookChild&&externalId===target?[rootReplies]:pages(externalId);
+      const facebookRoot=facebook&&externalId===target;
+      const dataPages=facebookRoot?[rootReplies]:pages(externalId);
+      const edgeOptions=facebookRoot?{...options,allowedParentIds:validTargetParents}:options;
       for await(const data of dataPages){
-        const observed=await absorbMetaReplies(data,ig,expected,owners,replies,own,options);
+        const observed=await absorbMetaReplies(data,ig,expected,owners,replies,own,edgeOptions);
         unattributedCount+=observed.unattributedCount;
         if(observed.unverified)complete=false;
       }
