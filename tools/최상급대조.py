@@ -7,7 +7,7 @@
     이 시험은 기준을 「최상급과 나란히 놓아도 꼴찌가 아닌가 · 우리만 AI로 보이지 않는가」로 올린다.
 
     python -I -X utf8 tools/최상급대조.py 판 <편 폴더> --우리 <최종.mp4 | 그림…> [--기준 <영상 | 그림>]… [--장 8] [--출력 <폴더>] [--씨 <수>]
-    python -I -X utf8 tools/최상급대조.py 눈gpt <회차 폴더>
+    python -I -X utf8 tools/최상급대조.py 눈gpt <회차 폴더> [--정지만]
     python -I -X utf8 tools/최상급대조.py 적기 <회차 폴더> --누가 <눈 이름> (--답 <답.md> | --비싸 C,A,B --다시 A,C,B --AI B|없음)
     python -I -X utf8 tools/최상급대조.py 보기 <편 폴더> [--최종 <최종.mp4>]
 
@@ -926,10 +926,33 @@ def 깨끗한환경():
     return env
 
 
+def 블라인드영상들(정답):
+    영상들 = []
+    for 이름, 판정보 in sorted(정답["판"].items()):
+        if 판정보.get("종류") != "영상":
+            continue
+        if not re.fullmatch("[A-D]", 이름) or not 판정보.get("출처") or not 판정보.get("해시"):
+            오류("영상 판의 이름, 출처 또는 해시가 없다. 판을 다시 만든다")
+        원본 = Path(판정보["출처"][0])
+        # 판지문의 SHA-1과 실행기의 SHA-256을 같은 바이트에서 구한다.
+        앞, 지금 = hashlib.sha1(), hashlib.sha256()
+        try:
+            with 원본.open("rb") as f:
+                for 덩이 in iter(lambda: f.read(1 << 20), b""):
+                    앞.update(덩이)
+                    지금.update(덩이)
+        except OSError:
+            오류(f"판 {이름}의 원본 영상이 없거나 읽을 수 없다. 판을 다시 만든다")
+        if 앞.hexdigest() != 판정보["해시"][0]:
+            오류(f"판 {이름}의 원본 영상이 바뀌었다. 판을 다시 만든다")
+        영상들.append({"경로": str(원본.resolve()), "이름": f"판_{이름}.mp4", "sha256": 지금.hexdigest()})
+    return 영상들
+
+
 def 눈gpt(argv):
     a = 인자들(argv)
     if not a["_"]:
-        오류("눈gpt <회차 폴더>")
+        오류("눈gpt <회차 폴더> [--정지만]")
     회차 = Path(a["_"][0]).resolve()
     정답경로, 질문경로 = 회차 / "정답.json", 회차 / "질문.md"
     if not 정답경로.is_file() or not 질문경로.is_file():
@@ -954,16 +977,28 @@ def 눈gpt(argv):
     if not 판그림 or any(not Path(p).is_file() for p in 판그림):
         오류(f"판_*.jpg 그림이 빠졌다: {회차}")
     앞판그림상태 = 파일상태스냅샷(판그림)
+    영상들 = [] if "--정지만" in a else 블라인드영상들(정답)
+    출처들 = [v["경로"] for v in 영상들]
+    앞영상상태 = 파일상태스냅샷(출처들)
+    질문 = 질문경로.read_text(encoding="utf-8")
+    if 영상들:
+        목록 = ", ".join(v["이름"] for v in 영상들)
+        질문 += (f"\n영상 판({목록})은 같은 이름의 JPG와 함께 video_understanding으로 영상과 오디오를 반드시 직접 시청하고 청취하라. "
+               "나머지 판은 첨부한 JPG로 대조하라. 정지 그림 사이의 움직임과 물리, 가감속의 자연스러움, 인물 연기, 육성 대사 억양과 입모양, "
+               "사운드와 컷 전환의 타격감, 모션의 AI 티까지 반영해 1~4번에 답하라. "
+               "마지막 줄은 위 양식 그대로 순위: 비싸=...; 다시=...; AI=... 로 끝내라.\n")
     답경로 = 회차 / "답_gpt.md"
     뿌리 = Path(__file__).resolve().parent.parent
     스크립트 = (
-        "const fs=require('node:fs'), { GPT묻기 }=require(process.argv[1]);"
+        "const fs=require('node:fs'), eye=require(process.argv[1]);"
         "const cfg=JSON.parse(fs.readFileSync(0,'utf8'));"
-        "GPT묻기({ 그림들: cfg.images, 글: cfg.prompt, 답파일: cfg.out }).then(r=>{ console.log(JSON.stringify(r)); process.exit(r.결과==='받음'?0:r.꼴==='계정 없음'?3:4); });"
+        "const ask=cfg.영상들.length ? eye.아스트라영상묻기 : eye.GPT묻기;"
+        "ask(cfg).then(r=>{ console.log(JSON.stringify(r)); process.exitCode=r.결과==='받음'?0:r.꼴==='계정 없음'?3:4; });"
     )
-    입력 = json.dumps({"images": 판그림, "prompt": 질문경로.read_text(encoding="utf-8"), "out": str(답경로)}, ensure_ascii=False)
+    눈 = "아스트라영상눈.js" if 영상들 else "그림눈.js"
+    입력 = json.dumps({"그림들": 판그림, "영상들": 영상들, "글": 질문, "오디오필수": True, "답파일": str(답경로)}, ensure_ascii=False)
     try:
-        r = subprocess.run(["node", "-e", 스크립트, str(뿌리 / "tools" / "lib" / "그림눈.js")], input=입력, capture_output=True, text=True, encoding="utf-8", env=깨끗한환경(), timeout=960)
+        r = subprocess.run(["node", "-e", 스크립트, str(뿌리 / "tools" / "lib" / 눈)], input=입력, capture_output=True, text=True, encoding="utf-8", env=깨끗한환경(), timeout=960)
     except subprocess.TimeoutExpired:
         print("최상급대조 눈gpt 막힘: 시간 초과(960s)", file=sys.stderr)
         return 4
@@ -973,6 +1008,12 @@ def 눈gpt(argv):
         return 3 if r.returncode == 3 else 4
     if any(not Path(p).is_file() for p in 판그림) or 파일상태스냅샷(판그림) != 앞판그림상태:
         오류("눈gpt 실행 중 판_*.jpg 그림이 바뀌었다 — 새 판으로 다시 실행한다")
+    if 영상들:
+        if any(not Path(p).is_file() for p in 출처들) or 파일상태스냅샷(출처들) != 앞영상상태:
+            오류("눈gpt 실행 중 원본 영상이 바뀌었다. 새 판으로 다시 실행한다")
+        if json.loads(정답경로.read_text(encoding="utf-8")) != 정답:
+            오류("눈gpt 실행 중 정답이 바뀌었다. 새 판으로 다시 실행한다")
+        답경로.write_text(json.loads(r.stdout)["답"], encoding="utf-8")
     적기인자 = [str(회차), "--누가", "gpt", "--답", str(답경로)]
     if 기대판지문:
         적기인자.extend(["--기대판지문", str(기대판지문)])

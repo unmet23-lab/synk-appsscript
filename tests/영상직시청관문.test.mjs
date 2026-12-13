@@ -7,6 +7,8 @@ import path from 'node:path';
 import { execFileSync, spawnSync } from 'node:child_process';
 import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
+import { watch } from './fixtures/astra-codex.cjs';
+import { 아스트라영상묻기 } from '../tools/lib/아스트라영상눈.js';
 import {
   runNativeWatch, runRegressionBenchmark, buildWatchPrompt, validateWatcherOutput, parseArgs, main, CATEGORIES,
   defaultWatchImpl, RESPONSE_SCHEMA, WATCH_TARGET, readCutTableCuts, sha256File,
@@ -660,4 +662,90 @@ test('GA10 — 계측 · 시청 도중 원본이 A→B→A로 바뀌어도 계�
   }), /직시청 도중 원본 영상 파일이 바뀌었다/);
   assert.ok(!fs.existsSync(path.join(out2, '직시청_결과.json')), '결과를 쓰지 않는다');
   assert.ok(!fs.existsSync(path.dirname(snap)), '실패해도 스냅샷 임시 폴더는 지워진다');
+});
+
+
+const crossModels = ['gemini-4-carbon', 'gpt-6.3-astra'];
+const measured = { durationSec: 3, summary: { focusWindows: [] }, videoSha256: COLOR_SHA };
+const issue = { startSec: 0.1, endSec: 1, cutId: 'C1', severity: 'P2', category: 'freeze_morph', observedEvidence: '손이 굳는다' };
+
+test('아스트라 단독 라우팅, 프롬프트 익명화와 해시, 계정 막힘과 무주입 차단', async () => {
+  assert.equal(parseArgs(['a.mp4', '--모델', 'astra']).model, crossModels[1]);
+  assert.throws(() => parseArgs(['a.mp4', '--교차', '--모델', 'astra']), /함께/);
+  const opts = { ...parseArgs([colorCut, '--모델', 'gpt-6.3-astra']), motionColor: measured };
+  let q;
+  const r = await runNativeWatch({ ...opts, runAstra: cfg => { q = cfg; return { 결과: '받음', 답: '{"findings":[]}' }; } });
+  assert.equal(r.model, crossModels[1]);
+  assert.equal(r.pass, true);
+  assert.equal(q.영상들[0].이름, WATCH_TARGET);
+  assert.equal(q.영상들[0].sha256, COLOR_SHA);
+  assert.match(q.글, /target\.mp4/);
+  assert.doesNotMatch(q.글, /final\.mp4/);
+  assert.equal(q.오디오필수, true);
+  assert.ok(q.스키마.properties.findings.items.required.includes('cutId'));
+  assert.ok(!RESPONSE_SCHEMA.properties.findings.items.required.includes('cutId'));
+  await assert.rejects(runNativeWatch(opts), /시험/);
+  await assert.rejects(runNativeWatch({ ...opts, runAstra: () => ({ 결과: '막힘', 꼴: '계정 없음' }) }), /계정 없음/);
+});
+
+test('아스트라 직시청은 음성 스트림이 있으면 프레임만 본 답을 거부하고 무음이면 받는다', async () => {
+  const run = hasAudio => runNativeWatch({
+    video: colorCut, model: crossModels[1], motionColor: { ...measured, hasAudio },
+    runAstra: cfg => 아스트라영상묻기({
+      ...cfg, 실행기: () => ({ events: watch(WATCH_TARGET, ['frames']), 답: '{"findings":[]}' }),
+    }),
+  });
+  await assert.rejects(run(true), /미시청/);
+  assert.equal((await run(false)).watched, true);
+});
+
+test('교차 드라이런과 집중만에서 실제 시청 생략', async () => {
+  const opts = { ...parseArgs([colorCut, '--교차']), motionColor: measured, watchImpl: () => assert.fail('시청자 호출') };
+  const { request } = await runNativeWatch({ ...opts, dryRun: true });
+  assert.deepEqual(request.crossModels, crossModels);
+  assert.equal(request.model, crossModels.join('+'));
+  const skipped = await runNativeWatch({ ...opts, focusOnly: true });
+  assert.deepEqual([skipped.watched, skipped.pass], [false, true]);
+});
+
+test('교차는 한 번 계측한 사본을 병렬 시청하고 0.5초 중복만 합쳐 관문 대조의 W 지문 판정까지 잇는다', async () => {
+  const outDir = path.join(dir, '검수', '마감_교차');
+  const seen = [];
+  let count = 0, snapshot;
+  const r = await runNativeWatch({ video: colorCut, crossWatch: true, outDir,
+    analyzeImpl: p => { count++; snapshot = p; return measured; },
+    watchImpl: async ({ request, videoPath }) => {
+      seen.push(request.model);
+      assert.equal(videoPath, snapshot);
+      await Promise.resolve();
+      assert.equal(seen.length, 2);
+      return { findings: request.model === crossModels[0] ? [issue] : [
+        { ...issue, startSec: 1.5, endSec: 1.8, severity: 'P0', observedEvidence: '손가락이 합쳐진다' },
+        { ...issue, startSec: 1.6, endSec: 1.9, cutId: 'C2' }, { ...issue, category: 'av_sync' },
+        { ...issue, startSec: 2.31, endSec: 2.4 },
+      ] };
+    },
+  });
+  assert.equal(count, 1);
+  assert.deepEqual(seen, crossModels);
+  assert.equal(r.model, crossModels.join('+'));
+  assert.equal(r.watched, true);
+  assert.equal(r.pass, false);
+  assert.deepEqual(r.perModel[crossModels[0]].findings, [issue]);
+  assert.equal(r.perModel[crossModels[1]].findings.length, 4);
+  assert.equal(r.findings.length, 4);
+  assert.deepEqual(r.findings[0], { ...issue, endSec: 1.8, severity: 'P0', observedEvidence: '손이 굳는다\n손가락이 합쳐진다' });
+  const { default: gate } = await import('../tools/영상관문대조.js');
+  const file = path.join(outDir, '결과.json');
+  fs.writeFileSync(file, JSON.stringify({ 관문: '마감', 최종: colorCut, 지적: [], 다시결과: [] }));
+  const tag = 'W1@' + gate.직시청지문(r.findings[0]).slice(0, 8);
+  assert.equal(gate.직시청적기(file, [tag + '=기각:원본 대조'])[0].번호, 'W1');
+});
+
+test('교차 한쪽이 예외, 형식 오류 또는 처방뿐인 무효 답을 내면 무결함이 될 수 없다', async () => {
+  const opts = { video: colorCut, crossWatch: true, motionColor: measured, carbonWatchImpl: () => ({ findings: [] }) };
+  for (const astraWatchImpl of [() => { throw new Error('막힘'); }, () => '오류', () => ({ findings: [{ ...issue, observedEvidence: '고쳐야 한다' }] })]) {
+    await assert.rejects(runNativeWatch({ ...opts, astraWatchImpl }), /막힘|무효/);
+  }
+  assert.equal((await runNativeWatch({ ...opts, astraWatchImpl: () => ({ findings: [] }) })).pass, true);
 });

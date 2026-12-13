@@ -292,3 +292,52 @@ test('CLI 직접 실행 — 분해가 미디어지문을 거쳐도 순환 requir
     if (측정.미디어지문) assert.deepEqual(측정.미디어지문.시각.컷, [0, 1.2, 2.7], '미디어지문이 오마주의 컷 셈을 그대로 썼다');
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });
+
+
+test('아스트라가 참고 영상, 보조 그림, 기계 측정으로 해부하고 .tmp에만 답을 저장한다', async t => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'synk-homage-'));
+  t.after(() => fs.rmSync(tmp, { recursive: true, force: true }));
+  const dir = path.join(tmp, '.tmp', '오마주', 'original');
+  fs.mkdirSync(dir, { recursive: true });
+  const f = name => path.join(dir, name);
+  const 측정 = { 영상: { 길이: 6 }, 컷: [0, 1.2], 박자: [0.3, 1.1], 아르곤판: '원본_h264.mp4',
+    미디어지문: { 음향: { 무음비율: 0.13 }, 효과음: { 사건수: 4 } } };
+  const prompt = 오마주.astraPrompt(측정.영상, 측정);
+  for (const part of ['reference.mp4', '0.1초', '1.2', '1.1', '사건 수 4', '0.13', 'J-cut', 'L-cut', 'HappyWan', 'Seedance', '뼈대', '컷표.json']) {
+    assert.ok(prompt.includes(part), part);
+  }
+  assert.equal(prompt.match(/^[1-7]\./gm).length, 7);
+  await assert.rejects(오마주.astra(dir), /분해/);
+  fs.writeFileSync(f('측정.json'), JSON.stringify(측정));
+  await assert.rejects(오마주.astra(dir), /분해/);
+  for (const name of ['원본_h264.mp4', '첫3초.jpg', '칸.jpg']) fs.writeFileSync(f(name), name);
+  const { watch } = require('./fixtures/astra-codex.cjs');
+  let n = 0, sent;
+  const 실행기 = ({ args, cwd, input }) => {
+    sent = { args, input, files: fs.readdirSync(cwd) };
+    return { code: 0, events: watch('reference.mp4'), 답: '해부' + ++n };
+  };
+  const r = await 오마주.astra(dir, { 실행기, 수준: 'xhigh' });
+  assert.equal(r.답파일, f('아스트라_답.md'));
+  assert.equal(r.시청증거.viewCount, 1);
+  assert.ok(sent.input.includes(prompt));
+  assert.ok(sent.args.includes('model_reasoning_effort="xhigh"'));
+  assert.deepEqual(sent.files.sort(), ['reference.mp4', '첫3초.jpg', '칸.jpg'].sort());
+  assert.equal(fs.readFileSync(r.지시문파일, 'utf8').trim(), prompt);
+  assert.equal((await 오마주.astra(dir, { 실행기 })).캐시, true);
+  assert.equal(n, 1);
+  await 오마주.astra(dir, { 실행기, 다시: true });
+  assert.equal(fs.readFileSync(r.답파일, 'utf8').trim(), '해부2');
+  assert.ok(!fs.existsSync(f('오마주.json')));
+  fs.writeFileSync(path.join(tmp, '측정.json'), '{}');
+  await assert.rejects(오마주.astra(tmp, { 실행기 }), /안에만/);
+  const log = path.join(tmp, 'call.json');
+  const cli = spawnSync(process.execPath, [path.resolve(__dirname, '../tools/오마주.js'), '아스트라', dir, '--수준', 'xhigh', '--다시', '--json'], {
+    env: { ...process.env, SYNK_ASTRA_VIDEO_FAKE: path.resolve(__dirname, 'fixtures/astra-codex.cjs'),
+      SYNK_ASTRA_VIDEO_FAKE_ALLOW: '1', ASTRA_TEST_LOG: log }, encoding: 'utf8',
+  });
+  assert.equal(cli.status, 0, cli.stderr);
+  assert.equal(JSON.parse(cli.stdout).답파일, f('아스트라_답.md'));
+  assert.ok(JSON.parse(fs.readFileSync(log)).args.includes('model_reasoning_effort="xhigh"'));
+  assert.equal(fs.readFileSync(r.답파일, 'utf8').trim(), '시청 완료');
+});

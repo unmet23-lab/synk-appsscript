@@ -382,3 +382,38 @@ test('12-02 회차 종류 분리 · 공동 주전 독립 두 눈 · 바깥 출�
     fs.rmSync(d, { recursive: true, force: true });
   }
 });
+
+
+test('혼합 회차는 익명 영상과 모든 판을 직접 시청해 GPT 표를 적고 교체되거나 사라진 원본을 거부한다', 건너뜀, t => {
+  const { d, 편, f } = 재료();
+  t.after(() => fs.rmSync(d, { recursive: true, force: true }));
+  const 밖 = path.join(편, '검수', '최상급_영상');
+  const 기준 = f('다른광고.mp4');
+  fs.copyFileSync(f('최종.mp4'), 기준);
+  const r = 돌리기('판', 편, '--우리', f('최종.mp4'), '--기준', 기준, f('기준2.png'), '--출력', 밖);
+  assert.equal(r.status, 0, r.stderr);
+  const 정답 = JSON.parse(fs.readFileSync(path.join(밖, '정답.json')));
+  const 순서 = Object.keys(정답.판).sort((a, b) => Number(정답.판[b].누구 === '우리') - Number(정답.판[a].누구 === '우리')).join(',');
+  const log = f('log.json');
+  const run = () => spawnSync('python', ['-I', '-B', '-X', 'utf8', 도구, '눈gpt', 밖], { encoding: 'utf8', env: { ...process.env,
+    SYNK_ASTRA_VIDEO_FAKE: path.resolve(__dirname, 'fixtures/astra-codex.cjs'), SYNK_ASTRA_VIDEO_FAKE_ALLOW: '1', ASTRA_TEST_LOG: log,
+    ASTRA_TEST_REPLY: `1. 첫 장면의 빛\n순위: 비싸=${순서}; 다시=${순서}; AI=없음` } });
+  const result = run();
+  assert.equal(result.status, 0, result.stderr + result.stdout);
+  const sent = JSON.parse(fs.readFileSync(log));
+  assert.deepEqual(sent.videos, Object.keys(정답.판).filter(k => 정답.판[k].종류 === '영상').sort().map(k => `판_${k}.mp4`));
+  assert.deepEqual(sent.images, ['판_A.jpg', '판_B.jpg', '판_C.jpg']);
+  assert.doesNotMatch(JSON.stringify(sent), /우리|다른광고|최종\.mp4|정답\.json/);
+  assert.match(sent.input, /video_understanding.*오디오/s);
+  assert.ok(sent.input.includes(fs.readFileSync(path.join(밖, '질문.md'), 'utf8').replace(/\r\n/g, '\n')));
+  const 기록 = JSON.parse(fs.readFileSync(path.join(밖, '기록.json')));
+  assert.equal(기록.눈[0].누가, 'gpt');
+  assert.equal(기록.판지문, 정답.판지문);
+  assert.ok(fs.readFileSync(path.join(밖, '답_gpt.md'), 'utf8').includes('순위:'));
+  fs.unlinkSync(log);
+  fs.appendFileSync(기준, '변조');
+  assert.match(run().stderr, /원본 영상이 바뀌었다/);
+  fs.unlinkSync(기준);
+  assert.match(run().stderr, /원본 영상이 없/);
+  assert.ok(!fs.existsSync(log));
+});

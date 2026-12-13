@@ -10,6 +10,7 @@
  *
  *   node tools/오마주.js 분해 <주소|원본.mp4> [--편 <편 폴더>] [--갈래 같은분야|형식만|우리편] [--주소 <원본 주소>] [--다시] [--지문없음] [--보컬분리]
  *   node tools/오마주.js 카본 <원본 ID> [--u <번호> --계정 <이름>]     Gemini 웹 카본(가장 높은 사고 수준)에 원본을 올려 첫 분석을 받는다(ego, 차례를 잡은 뒤 — 옛 명령 「아르곤」도 같다)
+ *   node tools/오마주.js 아스트라 <원본 ID 또는 분해 폴더> [--수준 high|xhigh] [--다시] [--json]
  *   node tools/오마주.js 나란히 <편 폴더> [--영상 <우리.mp4>] [--json] [--지문없음] [--보컬분리]
  *
  * 분해: 원본을 git 밖 <공용 작업본>/.tmp/오마주/<원본 ID>/에 받는다(유튜브 · 틱톡은 yt-dlp — H.264 + AAC를 먼저 고른다.
@@ -470,6 +471,64 @@ function sideCheck(dir, opts = {}) {
   return { 영상: video, 우리: ours, ...result, 그림, 확정: Boolean(j.확정), ...(소리비교 ? { 소리비교 } : {}) };
 }
 
+// ── 명령: 아스트라 ──
+
+function astraPrompt(info, 측정) {
+  const 악보 = 측정.소리악보 || 지문.소리악보요약(측정.미디어지문);
+  return [
+    '원본.mp4의 익명 사본 reference.mp4를 video_understanding으로 처음부터 끝까지 화면 프레임과 오디오를 함께 보고 들어라.',
+    'SYNK 컷표.json으로 옮길 수 있게 다음 일곱 항목으로 분석하라. 기계 측정은 참고 단서다. 추정과 실측을 구분하고 확인할 수 없는 소리는 지어내지 마라.',
+    `길이(초) ${info?.길이 ?? 측정.원본?.길이 ?? '미측정'} / 컷 시작(초) ${JSON.stringify(측정.컷 || [])} / 박자(초) ${JSON.stringify(측정.박자 || [])}`,
+    `소리악보에서 효과음 사건 수 ${악보?.효과음?.사건수 ?? '미측정'}, 무음 비율 ${악보?.무음비율 ?? '미측정'}, 무음 구간(초) ${JSON.stringify(악보?.무음구간 || [])}`,
+    '1. 첫 2초에 스크롤을 멈추게 하는 물리적 동작, 시각과 청각 훅을 0.1초 단위 사건으로 적어라.',
+    '2. 컷과 박자별 표에 시작과 끝 초, 샷 크기, 3D 카메라 이동 벡터, 인물의 물리 연기와 시선, 손동작, 화면 글자의 위치와 타이밍, 대사 억양과 효과음, BGM 전환을 적어라.',
+    '3. J-cut과 L-cut을 찾아 말소리와 효과음이 화면 컷보다 몇 초 먼저 또는 늦게 들리는지, 비트 타격점이 어디인지 짚어라.',
+    '4. 재미와 몰입을 만드는 물리적 디테일, 연기와 반전 타이밍을 찾아라.',
+    '5. 마지막 3초에 어떻게 끝내고 여운을 남겨 저장을 유도하는지 설명하라.',
+    '6. HappyWan 또는 Seedance로 만들 때 피할 무리한 액션과 살릴 클로즈업, 소리 연출을 구분하라.',
+    '7. 오마주.json의 뼈대 추천값을 {"훅": 초, "반전": 초, "끝": 초} 형식으로 적어라. 각 값은 장치가 시작되는 시각이다.',
+  ].join('\n');
+}
+
+async function astra(id, opts = {}) {
+  const 폴더 = fs.existsSync(id) ? path.resolve(id) : path.join(원본뿌리(), 안전이름(id));
+  const 안내 = '측정.json과 원본 MP4가 필요합니다. 먼저 node tools/오마주.js 분해 <주소 또는 원본.mp4>를 실행하세요.';
+  if (!fs.existsSync(path.join(폴더, '측정.json'))) throw new Error(안내);
+  const dir = fs.realpathSync.native(폴더);
+  // 분해 --밖으로 공개 폴더를 지정했거나 연결 경로가 바뀌어도 남의 대사와 가사를 그곳에 남기지 않는다.
+  const parent = path.dirname(dir);
+  if (path.basename(parent) !== '오마주' || path.basename(path.dirname(parent)) !== '.tmp') {
+    throw new Error('아스트라 답은 .tmp/오마주/<원본 ID> 안에만 저장합니다.');
+  }
+  const local = name => {
+    if (path.basename(name) !== name || /[\\/:]/.test(name)) throw new Error('분해 폴더 안의 파일명만 허용합니다.');
+    const file = path.join(dir, name);
+    const st = fs.lstatSync(file, { throwIfNoEntry: false });
+    if (st && (!st.isFile() || st.nlink !== 1)) throw new Error('분해 폴더의 연결 파일은 사용하지 않습니다.');
+    return file;
+  };
+  const 측정 = JSON.parse(fs.readFileSync(local('측정.json'), 'utf8'));
+  const 원본 = local(측정.아르곤판 || '원본.mp4');
+  if (!/\.mp4$/i.test(원본) || !fs.statSync(원본, { throwIfNoEntry: false })?.size) throw new Error(안내);
+  const 답파일 = local('아스트라_답.md'), 지시문파일 = local('아스트라_지시문.md');
+  const 수준 = opts.수준 ?? 'high';
+  if (!['high', 'xhigh'].includes(수준)) throw new Error('--수준은 high 또는 xhigh입니다.');
+  if (!opts.다시 && fs.existsSync(답파일) && fs.readFileSync(답파일, 'utf8').trim()) {
+    return { 답파일, 지시문파일, 초: 0, 계정: null, 시청증거: null, 캐시: true };
+  }
+  const 글 = astraPrompt(측정.영상, 측정);
+  fs.writeFileSync(지시문파일, 글 + '\n');
+  const { GPT검수 } = require('./lib/GPT검수모델.js');
+  const { 아스트라영상묻기 } = require('./lib/아스트라영상눈.js');
+  const r = await 아스트라영상묻기({
+    영상들: [{ 경로: 원본, 이름: 'reference.mp4' }], 그림들: ['첫3초.jpg', '칸.jpg'].map(local).filter(f => fs.existsSync(f)),
+    글, 검수설정: { ...GPT검수, 추론: 수준 }, 오디오필수: true, 실행기: opts.실행기,
+  });
+  if (r.결과 !== '받음') throw new Error(`아스트라 분석 실패(${r.꼴}) ${r.첫줄}`);
+  fs.writeFileSync(local('아스트라_답.md'), r.답 + '\n');
+  return { 답파일, 지시문파일, 초: r.초, 계정: r.계정, 시청증거: r.시청증거 };
+}
+
 // ── 명령: 아르곤(ego) ──
 
 function argon(id, opts = {}) {
@@ -514,7 +573,7 @@ function parseArgs(argv) {
   return o;
 }
 
-function main(argv) {
+async function main(argv) {
   const o = parseArgs(argv);
   const [cmd, arg] = o._;
   if (cmd === '분해' && arg) {
@@ -525,10 +584,16 @@ function main(argv) {
     if (r.소리악보) { const x = r.소리악보.효과음; console.log(`  소리 악보: ${x.분석가능 ? `효과음 ${x.사건수}개(분당 ${x.분당밀도}) · 첫 3초 ${x.첫3초소리사건있음 ? '있음' : '없음'} · ${x.BGM의존의심 ? 'BGM 의존 의심' : 'BGM 의존 아님'}` : `효과음 못 들음(${x.까닭 || '까닭 모름'})`} · 무음 ${r.소리악보.무음비율 ?? '—'}`); }
     else if (r.지문오류) console.log(`  소리 악보 못 잼: ${r.지문오류}`);
     if (r.편) { console.log(`  편: ${r.편.file}\n\n${r.편.컷표}\n`); }
+    console.log(`원본 화면과 소리를 바로 분석하려면 node tools/오마주.js 아스트라 ${path.basename(r.dir)} 명령을 실행하세요.`);
     console.log('다음: 칸.jpg · 첫3초.jpg로 컷 · 박자를 눈으로 확정해 오마주.json 「컷」 · 「박자」 · 「뼈대」(훅 · 반전 · 끝이 시작하는 원본 초)를 고치고 「확정」: true → 카본 첫 분석(node tools/오마주.js 카본 <원본 ID> --u <번호> --계정 <이름>, 차례를 잡은 뒤 `계정`이 준 그 줄로) → 컷표의 원본 칸을 우리 말로 채우고 우리 화면 · 말 칸을 쓴다.');
     return 0;
   }
   if ((cmd === '카본' || cmd === '아르곤') && arg) { console.log(`카본 답: ${argon(arg, o)}(git 밖)`); return 0; }
+  if (cmd === '아스트라' && arg) {
+    const r = await astra(arg, o);
+    console.log(o.json ? JSON.stringify(r, null, 2) : r.답파일);
+    return 0;
+  }
   if (cmd === '나란히' && arg) {
     const r = sideCheck(path.resolve(arg), o);
     if (o.json) { console.log(JSON.stringify(r, null, 1)); return r.맞음 ? 0 : 1; }
@@ -539,13 +604,14 @@ function main(argv) {
     return r.맞음 ? 0 : 1;
   }
   console.error('사용: node tools/오마주.js 분해 <주소|원본.mp4> [--편 <편 폴더>] [--갈래 같은분야|형식만|우리편] [--주소 <원본 주소>] [--다시] [--지문없음] [--보컬분리]\n'
+    + '      node tools/오마주.js 아스트라 <원본 ID 또는 분해 폴더> [--수준 high|xhigh] [--다시] [--json]\n'
     + '      node tools/오마주.js 카본 <원본 ID> [--u <번호> --계정 <이름>]\n      node tools/오마주.js 나란히 <편 폴더> [--영상 <우리.mp4>] [--json]');
   return 2;
 }
 
 // 내보내기를 직접 실행보다 먼저 둔다 — 미디어지문.js가 이 파일을 되불러 framesFromRaw를 쓴다(12-07 교차 검수 P1, 순환 require).
-module.exports = { compare, pairCuts, cutStarts, beatTimes, framesFromRaw, cutsOf, measure, decompose, writeEpisode, parseSource, probe, cutTable, sideCheck, episodeVideo, argonJob, 칸들, 기준, 갈래들 };
+module.exports = { compare, pairCuts, cutStarts, beatTimes, framesFromRaw, cutsOf, measure, decompose, writeEpisode, parseSource, probe, cutTable, sideCheck, episodeVideo, argonJob, 칸들, 기준, 갈래들, astra, astraPrompt };
 
 if (require.main === module) {
-  try { process.exitCode = main(process.argv.slice(2)); } catch (error) { console.error(error.message); process.exitCode = 2; }
+  main(process.argv.slice(2)).then(code => { process.exitCode = code; }).catch(error => { console.error(error.message); process.exitCode = 2; });
 }

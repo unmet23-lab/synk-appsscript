@@ -7,7 +7,7 @@
  * 시청자는 네 가지 결함만 타임코드 · 관찰 사실로 적는다 — 창작 수정 제안은 validateWatcherOutput이 걷어 낸다.
  *
  * 사용:
- *   node tools/영상직시청관문.mjs <최종.mp4> [--컷표 <컷표.json>] [--모션색 <결과.json>] [--밖 <폴더>] [--집중만] [--드라이런] [--json]
+ *   node tools/영상직시청관문.mjs <최종.mp4> [--모델 astra | --교차] [--컷표 <컷표.json>] [--모션색 <결과.json>] [--밖 <폴더>] [--집중만] [--드라이런] [--json]
  *   node tools/영상직시청관문.mjs --회귀시험 <매니페스트.json> [--밖 <폴더>] [--json]
  * 매니페스트: { cases: [{ id, video, expectedDefect: true|false, expectedCategory?, expectedWindow?: [s, e] }] }
  *   (video는 매니페스트 폴더 기준 상대 경로 가능. 정답 칸은 시청자에게 넘기지 않는다 — 블라인드.)
@@ -32,6 +32,9 @@ export const CATEGORIES = Object.freeze(['walk_direction', 'av_sync', 'freeze_mo
 export const SEVERITIES = Object.freeze(['P0', 'P1', 'P2']);
 export const ADOPT = Object.freeze({ minRecall: 0.80, maxFpr: 0.15 });
 const DEFAULT_MODEL = 'gemini-4-carbon';
+const ASTRA = require('./lib/GPT검수모델.js').GPT검수.모델;
+const CROSS_MODELS = [DEFAULT_MODEL, ASTRA];
+export const isAstraModel = model => /^(?:gpt-6\.3-astra|astra)$/i.test(String(model || '').trim());
 
 /* 창작 수정 제안 필드(키 이름) — 어디에 있든 지운다. */
 const CREATIVE_KEY = /(suggest|advice|advise|recommend|rewrite|(?:^|_|new|change)script|script(?:$|_|change|edit|fix)|remedy|improve|alternative|^fix|fixes?$|correction|creative|제안|수정|대안|개선|고치|바꾸|각본|대본)/i;
@@ -57,6 +60,7 @@ export function parseArgs(argv) {
     else if (a === '--밖') o.outDir = need(i++, a);
     else if (a === '--회귀시험') o.regression = need(i++, a);
     else if (a === '--모델') o.model = need(i++, a);
+    else if (a === '--교차') o.crossWatch = true;
     else if (a === '--집중만') o.focusOnly = true;
     else if (a === '--드라이런') o.dryRun = true;
     else if (a === '--json') o.json = true;
@@ -67,6 +71,8 @@ export function parseArgs(argv) {
   if (o.regression && o.video) throw new Error('--회귀시험과 영상 경로는 함께 줄 수 없다');
   // 회귀시험은 늘 실제 시청자를 부른다 — 드라이런과 섞으면 「부르지 않은 줄 알았는데 불렀다」가 되므로 막는다.
   if (o.regression && o.dryRun) throw new Error('--회귀시험과 --드라이런은 함께 쓸 수 없다');
+  if (o.crossWatch && argv.includes('--모델')) throw new Error('--교차와 --모델은 함께 줄 수 없다');
+  if (isAstraModel(o.model)) o.model = ASTRA;
   return o;
 }
 
@@ -240,12 +246,23 @@ export const WATCH_LEAD_FOCUS = '현재 작업 폴더의 target.mp4 파일을 re
  * node --test 안에서 runAgy 주입 없이 실제 agy를 부르지 않는다(fail-closed).
  */
 export async function defaultWatchImpl({ request, videoPath, runAgy, 계정 = null, 고르기 = null, timeoutMs = 180_000, videoSha256 = null } = {}) {
+  const 머리 = request?.focusOnly ? WATCH_LEAD_FOCUS : WATCH_LEAD;
+  const 본문 = typeof request?.prompt === 'string' && maskString(request.prompt.split(path.basename(String(videoPath))).join(WATCH_TARGET));
+  return carbonWatchFiles({ request: { ...request, prompt: 본문 && `${머리}\n\n${본문}` },
+    files: [{ videoPath, name: WATCH_TARGET, videoSha256 }], runAgy, 계정, 고르기, timeoutMs });
+}
+
+// 단독 직시청과 블라인드 맞대결은 같은 계정 확인, 샌드박스, 정리 절차를 쓴다.
+export async function carbonWatchFiles({ request, files, runAgy, 계정, 고르기, timeoutMs = 180_000 }) {
   if (typeof runAgy !== 'function' && process.env.NODE_TEST_CONTEXT) {
     throw new Error('시험(node --test) 안에서는 실제 agy를 부르지 않는다 — runAgy를 주입하거나 watchImpl을 쓴다');
   }
   if (!request || typeof request.prompt !== 'string' || !request.prompt) throw new Error('직시청 요청(prompt)이 없다');
-  if (!videoPath || !fs.existsSync(videoPath)) throw new Error(`영상 파일이 없다: ${maskString(path.basename(String(videoPath || '')))}`);
-  if (!(fs.statSync(videoPath).size > 0)) throw new Error('영상 파일이 비었다 — 빈 영상을 보내면 결함을 지어내므로 부르지 않았다');
+  for (const { videoPath, name } of files) {
+    if (!/^(?:target|안[AB])\.mp4$/.test(name)) throw new Error('잘못된 익명 파일명');
+    if (!videoPath || !fs.existsSync(videoPath)) throw new Error(`영상 파일이 없다: ${maskString(path.basename(String(videoPath || '')))}`);
+    if (!(fs.statSync(videoPath).size > 0)) throw new Error('영상 파일이 비었다 — 빈 영상을 보내면 결함을 지어내므로 부르지 않았다');
+  }
 
   const 구독 = require(path.join(HERE, 'lib', '제미나이구독호출.js'));
   const agy계정 = require(path.join(HERE, 'lib', 'agy계정.js'));
@@ -259,9 +276,10 @@ export async function defaultWatchImpl({ request, videoPath, runAgy, 계정 = nu
   let 받음 = null;
   try {
     방 = fs.mkdtempSync(path.join(os.tmpdir(), WATCH_ROOM_PREFIX));
-    fs.copyFileSync(videoPath, path.join(방, WATCH_TARGET));
-    // GD3(12-08 GPT 6.2 교차 검수) — 시청자가 읽을 사본이 계측 · 결과에 봉인할 해시와 같은 바이트인지 확인한다(복사하는 사이 교체 차단)
-    if (videoSha256 && sha256File(path.join(방, WATCH_TARGET)) !== videoSha256) throw new Error(VIDEO_CHANGED);
+    for (const { videoPath, name, videoSha256 } of files) {
+      fs.copyFileSync(videoPath, path.join(방, name));
+      if (videoSha256 && sha256File(path.join(방, name)) !== videoSha256) throw new Error(VIDEO_CHANGED);
+    }
     const sf = path.join(방, 'schema.json');
     fs.writeFileSync(sf, JSON.stringify(request.responseSchema || RESPONSE_SCHEMA), 'utf8');
     const args = [
@@ -277,11 +295,7 @@ export async function defaultWatchImpl({ request, videoPath, runAgy, 계정 = nu
       agy계정.기억지우기(고른);
       throw new Error(`agy 계정 폴더 ${고른.이름}의 로그인이 확인한 뒤 바뀌었다 — 보내지 않았다`);
     }
-    // 원본 파일 이름도 블라인드 — 프롬프트 속 영상 이름을 target.mp4로 바꾸고, 호스트 경로는 넣지 않는다.
-    const 원래이름 = path.basename(String(videoPath));
-    const 본문 = maskString(String(request.prompt).split(원래이름).join(WATCH_TARGET));
-    const 머리 = request.focusOnly ? WATCH_LEAD_FOCUS : WATCH_LEAD;
-    const input = `${JSON.stringify({ event: 'user', message: { content: `${머리}\n\n${본문}` } })}\n`;
+    const input = `${JSON.stringify({ event: 'user', message: { content: request.prompt } })}\n`;
     const 부르기 = typeof runAgy === 'function' ? runAgy : 구독.agy받기;
     try {
       받음 = await 부르기({ args, cwd: 방, input, env: { ...구독.비밀환경걷기(), AGY_CLI_DISABLE_AUTO_UPDATE: 'true', ...agy계정.환경(고른) }, 제한Ms: timeoutMs + 30_000 });
@@ -307,6 +321,44 @@ export async function defaultWatchImpl({ request, videoPath, runAgy, 계정 = nu
     if (받음 && typeof 받음.닫기 === 'function') { try { await 받음.닫기(); } catch { /* 닫기 실패는 판정을 바꾸지 않는다 */ } }
     if (방) { try { 구독.임시방지우기(방); } catch { /* 경계 밖은 지우지 않는다 — 방은 늘 임시 폴더 안에 만든다 */ } }
   }
+}
+
+export async function astraWatchImpl({ request, videoPath, videoSha256, runAstra, timeoutMs } = {}) {
+  const { 아스트라영상묻기, 모의경로 } = require('./lib/아스트라영상눈.js');
+  const fake = 모의경로(runAstra);
+  if (process.env.NODE_TEST_CONTEXT && !runAstra && !fake) {
+    throw new Error('시험에서는 실제 Codex를 부르지 않는다. runAstra를 주입한다');
+  }
+  if (typeof request?.prompt !== 'string' || !request.prompt) throw new Error('직시청 요청(prompt)이 없다');
+  if (!videoPath || !fs.statSync(videoPath, { throwIfNoEntry: false })?.size) throw new Error('영상 파일이 없거나 비었다');
+  if (videoSha256 && sha256File(videoPath) !== videoSha256) throw new Error(VIDEO_CHANGED);
+  const hasAudio = request.media?.[0]?.streams?.audio === true;
+  const 본문 = maskString(request.prompt.split(videoPath).join(WATCH_TARGET).split(path.basename(videoPath)).join(WATCH_TARGET));
+  const 스키마 = structuredClone(request.responseSchema || RESPONSE_SCHEMA);
+  // strict 모드에서는 모르는 컷도 빈 문자열로 적는다. 카본 원본 스키마는 그대로 둔다.
+  const item = 스키마.properties?.findings?.items;
+  if (item?.properties?.cutId && !item.required?.includes('cutId')) (item.required ??= []).push('cutId');
+  const r = await (runAstra || 아스트라영상묻기)({
+    영상들: [{ 경로: videoPath, 이름: WATCH_TARGET, sha256: videoSha256 }],
+    글: 본문 + (hasAudio ? '\n오디오도 함께 듣고 입모양과 효과음 시점을 확인하라.' : ''),
+    스키마, 오디오필수: hasAudio, 시간: timeoutMs,
+  });
+  if (r.결과 !== '받음') throw new Error(`아스트라 직시청 실패(${r.꼴}) ${maskString(r.첫줄 || '')}`);
+  return r.답;
+}
+
+export function mergeCrossFindings(carbon, astra) {
+  const merged = [];
+  for (const f of [...carbon, ...astra].sort((a, b) => a.startSec - b.startSec)) {
+    const prev = merged.find(p => p.category === f.category && (!p.cutId || !f.cutId || p.cutId === f.cutId)
+      && overlaps(f, [p.startSec, p.endSec], 0.5));
+    if (!prev) { merged.push({ ...f }); continue; }
+    prev.endSec = Math.max(prev.endSec, f.endSec);
+    prev.cutId ||= f.cutId;
+    if (SEVERITIES.indexOf(f.severity) < SEVERITIES.indexOf(prev.severity)) prev.severity = f.severity;
+    if (prev.observedEvidence !== f.observedEvidence) prev.observedEvidence += `\n${f.observedEvidence}`;
+  }
+  return merged;
 }
 
 // ── 직시청 ──────────────────────────────────────────────────────────────
@@ -413,7 +465,9 @@ function atomicWrite(file, text) {
  * @param {string} [o.outDir] 결과 폴더(모션색/결과.json · 직시청_결과.json)
  * @param {boolean} [o.focusOnly] 의심 구간만 보게 한다(구간이 없으면 시청자를 부르지 않는다)
  * @param {boolean} [o.dryRun] 시청자를 부르지 않고 요청 페이로드 · 선계측만 돌려준다
- * @param {Function} [o.watchImpl] ({ request, videoPath, runAgy, timeoutMs }) => 시청자 답(문자열/객체). 없으면 defaultWatchImpl(agy 구독 통로)
+ * @param {boolean} [o.crossWatch] 한 번 계측하고 두 시청자를 독립적으로 부른다.
+ * @param {Function} [o.watchImpl] ({ request, videoPath, runAgy, runAstra, timeoutMs }) => 시청자 답(문자열/객체).
+ * @param {Function} [o.runAstra] 아스트라영상묻기를 대신할 시험용 실행기
  * @param {Function} [o.runAgy] 기본 시청자가 부를 agy(시험용 모의 — 없으면 구독.agy받기)
  * @param {number} [o.timeoutMs] 선계측 · 기본 시청자 시간 제한
  * @param {Function} [o.analyzeImpl] (video, opts) => 모션색 결과 (기본 analyzeMotionColor)
@@ -430,7 +484,7 @@ export async function runNativeWatch(o = {}) {
     fs.copyFileSync(video, snapPath);
     return await watchSnapshot(o, video, snapPath);
   } finally {
-    fs.rmSync(snapDir, { recursive: true, force: true });
+    fs.rmSync(snapDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 30 });
   }
 }
 
@@ -473,7 +527,8 @@ async function watchSnapshot(o, video, snapPath) {
 
   const request = {
     schema: 'synk-native-watch-request/v1',
-    model: o.model || DEFAULT_MODEL,
+    model: o.crossWatch ? CROSS_MODELS.join('+') : isAstraModel(o.model) ? ASTRA : o.model || DEFAULT_MODEL,
+    ...(o.crossWatch ? { crossModels: [...CROSS_MODELS] } : {}),
     thinking: 'high',
     media: [{ kind: 'video', mimeType: 'video/mp4', file: videoName, sizeBytes, streams: { video: true, audio: hasAudio }, source: 'native-mp4' }],
     focusOnly: !!o.focusOnly,
@@ -494,10 +549,25 @@ async function watchSnapshot(o, video, snapPath) {
   } else if (o.focusOnly && !focusWindows.length) {
     result = { ...base, dryRun: false, watched: false, skippedReason: '집중만 · 선계측 의심 구간 없음', findings: [], rejected: [], strippedFields: [], pass: true };
   } else {
-    const watchImpl = o.watchImpl || defaultWatchImpl;
     같은영상();
-    const raw = await watchImpl({ request, videoPath: snapPath, videoSha256, ...(o.runAgy ? { runAgy: o.runAgy } : {}), ...(o.timeoutMs ? { timeoutMs: o.timeoutMs } : {}) });
-    const v = validateWatcherOutput(raw, { durationSec, focusWindows: o.focusOnly ? focusWindows : null });
+    const watch = async model => {
+      const impl = o.watchImpl || (isAstraModel(model) ? o.astraWatchImpl || astraWatchImpl : o.carbonWatchImpl || defaultWatchImpl);
+      const raw = await impl({ request: { ...structuredClone(request), model }, videoPath: snapPath, videoSha256,
+        runAgy: o.runAgy, runAstra: o.runAstra, timeoutMs: o.timeoutMs });
+      return validateWatcherOutput(raw, { durationSec, focusWindows: o.focusOnly ? focusWindows : null });
+    };
+    let v;
+    if (o.crossWatch) {
+      // 다른 쪽이 아직 스냅샷을 읽고 있을 때 먼저 끝난 예외로 방을 지우지 않는다.
+      const both = await Promise.all(CROSS_MODELS.map(model => watch(model).catch(error => ({ error }))));
+      for (const [i, answer] of both.entries()) {
+        if ('error' in answer) throw answer.error;
+        if (!answer.ok || answer.invalidResponse) throw new Error(`${CROSS_MODELS[i]} 시청자 답이 무효다. ${answer.parseError}`);
+      }
+      base.perModel = Object.fromEntries(CROSS_MODELS.map((model, i) => [model, { findings: both[i].findings }]));
+      v = { ok: true, findings: mergeCrossFindings(both[0].findings, both[1].findings),
+        rejected: both.flatMap(x => x.rejected), strippedFields: both.flatMap(x => x.strippedFields) };
+    } else v = await watch(request.model);
     if (v.invalidResponse) {
       // 항목을 냈는데 전부 버려졌다 — 무결함 통과가 아니라 무효 답으로 남긴다(CLI 종료 2 · 회귀시험은 실행 실패로 센다).
       result = { ...base, dryRun: false, watched: true, model: request.model, invalidResponse: true, error: v.parseError, findings: [], rejected: v.rejected, strippedFields: v.strippedFields, pass: false };
@@ -562,7 +632,8 @@ export async function runRegressionBenchmark(o = {}) {
     try {
       // 블라인드: 정답 칸(expectedDefect · expectedCategory · expectedWindow)은 넘기지 않는다.
       r = await runNativeWatch({
-        video, focusOnly: false, dryRun: false, model: o.model,
+        video, focusOnly: false, dryRun: false, model: o.model, crossWatch: o.crossWatch,
+        carbonWatchImpl: o.carbonWatchImpl, astraWatchImpl: o.astraWatchImpl, runAstra: o.runAstra,
         watchImpl: o.watchImpl, analyzeImpl: o.analyzeImpl, timeoutMs: o.timeoutMs, runAgy: o.runAgy,
         outDir,
       });
@@ -597,7 +668,7 @@ export async function runRegressionBenchmark(o = {}) {
 }
 
 // ── CLI ─────────────────────────────────────────────────────────────────
-const USAGE = '사용: node tools/영상직시청관문.mjs <최종.mp4> [--컷표 f] [--모션색 f] [--밖 d] [--집중만] [--드라이런] [--json]\n'
+const USAGE = '사용: node tools/영상직시청관문.mjs <최종.mp4> [--모델 astra | --교차] [--컷표 f] [--모션색 f] [--밖 d] [--집중만] [--드라이런] [--json]\n'
   + '      node tools/영상직시청관문.mjs --회귀시험 <매니페스트.json> [--밖 d] [--json]';
 
 export async function main(argv = process.argv.slice(2), deps = {}) {
@@ -605,13 +676,13 @@ export async function main(argv = process.argv.slice(2), deps = {}) {
   try { o = parseArgs(argv); } catch (e) { console.error(`확인 불가: ${maskString(e.message)}\n${USAGE}`); return 2; }
   const out = deps.stdout || ((s) => process.stdout.write(s));
   if (o.regression) {
-    const r = await runRegressionBenchmark({ manifestPath: o.regression, outDir: o.outDir, model: o.model, watchImpl: deps.watchImpl, analyzeImpl: deps.analyzeImpl });
+    const r = await runRegressionBenchmark({ ...deps, manifestPath: o.regression, outDir: o.outDir, model: o.model, crossWatch: o.crossWatch });
     if (o.json) out(`${JSON.stringify(r, null, 2)}\n`);
     else out(`${r.adopted ? '채용' : '불채용'} — recall ${r.recall} · fpr ${r.fpr} (TP ${r.TP} · FN ${r.FN} · FP ${r.FP} · TN ${r.TN})\n`);
     return r.adopted ? 0 : 1;
   }
   if (!o.video) { console.error(USAGE); return 2; }
-  const r = await runNativeWatch({ ...o, watchImpl: deps.watchImpl, analyzeImpl: deps.analyzeImpl });
+  const r = await runNativeWatch({ ...o, ...deps });
   if (o.json || o.dryRun) out(`${JSON.stringify(r, null, 2)}\n`);
   else if (r.invalidResponse) out(`확인 불가 ${r.video} — ${r.error}\n`);
   else {

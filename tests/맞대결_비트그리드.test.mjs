@@ -456,3 +456,124 @@ test('GA14 성과지문연결: 중앙 성과 0.45 대 0.40은 정확히 5%p 차�
   const near = 연결.탐색비교of([...줄('탐색', 0.44, 3), ...줄('오마주', 0.40, 3)]);
   assert.equal(near.상태, '비슷함', '4%p는 비슷함');
 });
+
+
+const autoVote = { winnerSymbol: 'A', axisWinners: { scrollStop: 'B', opticalRealism: 'A', impactRecall: 'A' }, ...보호('익명') };
+test('심사는 열쇠 없이도 익명 사본만 보고 두 모델의 표를 기록한다. 집계만 열쇠를 쓴다', async t => {
+  const { out, candidates } = 세후보(t);
+  const { keyFile, bracketId } = 맞대결.createTournament({ outDir: out, candidates, seed: 'blind' });
+  const key = fs.readFileSync(keyFile);
+  fs.unlinkSync(keyFile);
+  const calls = [];
+  const runner = ({ cwd, judge, prompt, matchId, schema, 영상들, 최소시청수 }) => {
+    calls.push({ cwd, judge, matchId });
+    assert.deepEqual(fs.readdirSync(cwd).sort(), ['schema.json', '안A.mp4', '안B.mp4'].sort());
+    assert.deepEqual(영상들.map(v => v.이름), ['안A.mp4', '안B.mp4']);
+    assert.equal(최소시청수, 2);
+    assert.equal(schema.properties.axisWinners.additionalProperties, false);
+    assert.doesNotMatch(prompt, /cand-|ref-top|정답열쇠|매체\/|_안A/);
+    assert.match(prompt, judge === 'gpt-6.3-astra' ? /video_understanding/ : /read_file/);
+    return JSON.stringify(autoVote);
+  };
+  const r = await 맞대결.judgeTournament({ outDir: out, judgeImpl: runner });
+  assert.equal(r.votes.length, 6);
+  assert.ok(r.votes.every(v => v.bracketId === bracketId));
+  assert.ok(calls.every(c => !fs.existsSync(c.cwd)));
+  fs.writeFileSync(keyFile, key);
+  assert.equal(맞대결.rankTournament(out).votes, 6);
+  for (const judge of ['carbon', 'astra', '교차']) {
+    let result;
+    calls.length = 0;
+    assert.equal(await 맞대결.main(['심사', '--밖', out, '--심사자', judge, '--매치', 'm01,m02', '--수준', 'xhigh', '--json'], {
+      judgeImpl: runner, log: text => { result = JSON.parse(text); },
+    }), 0);
+    assert.equal(calls.length, judge === '교차' ? 4 : 2);
+    assert.equal(result.ranking.votes, 6);
+    assert.ok(result.ranking.ranking.every(x => x.games === 4));
+    assert.deepEqual(JSON.parse(fs.readFileSync(path.join(out, '집계.json'))), result.ranking);
+  }
+});
+
+test('교차 심사는 두 실행기의 실제 임시방을 거치고 한 편의 소리를 빠뜨리면 양쪽 표를 모두 보류한다', async t => {
+  const { out, candidates, dir } = 세후보(t);
+  const { judgeDir } = 맞대결.createTournament({ outDir: out, candidates });
+  const settings = path.join(dir, 'agy-settings.json');
+  fs.writeFileSync(settings, '{}');
+  const old = process.env.SYNK_AGY_SETTINGS;
+  process.env.SYNK_AGY_SETTINGS = settings;
+  t.after(() => {
+    if (old === undefined) delete process.env.SYNK_AGY_SETTINGS;
+    else process.env.SYNK_AGY_SETTINGS = old;
+  });
+  const { watch } = require('./fixtures/astra-codex.cjs');
+  const rooms = [];
+  function checkRoom(cwd, prompt) {
+    rooms.push(cwd);
+    assert.deepEqual(fs.readdirSync(cwd).sort(), ['schema.json', '안A.mp4', '안B.mp4'].sort());
+    assert.deepEqual(JSON.parse(fs.readFileSync(path.join(cwd, 'schema.json'))), 맞대결.PAIRWISE_VOTE_SCHEMA);
+    for (const name of ['안A.mp4', '안B.mp4']) {
+      assert.deepEqual(fs.readFileSync(path.join(cwd, name)), fs.readFileSync(path.join(judgeDir, '매체', 'm01_' + name)));
+    }
+    assert.doesNotMatch(prompt, /cand-|ref-top|정답열쇠|매체\/|_안A/);
+  }
+  const answer = JSON.stringify(autoVote);
+  let modalities = ['frames'];
+  const opts = {
+    outDir: out, matchIds: ['m01'], effort: 'xhigh',
+    astraRunner({ cwd, args, input }) {
+      checkRoom(cwd, input);
+      assert.match(input, /video_understanding/);
+      assert.ok(args.includes('model_reasoning_effort="xhigh"'));
+      assert.equal(args[args.indexOf('--output-schema') + 1], path.join(cwd, 'schema.json'));
+      return { events: [...watch('안A.mp4'), ...watch('안B.mp4', modalities)], 답: answer };
+    },
+    carbonRunner({ cwd, args, input }) {
+      checkRoom(cwd, JSON.parse(input).message.content);
+      assert.match(input, /read_file/);
+      assert.ok(args.includes('--sandbox'));
+      assert.equal(args[args.indexOf('--json-schema') + 1], path.join(cwd, 'schema.json'));
+      const model = args[args.indexOf('--model') + 1];
+      assert.equal(model, 'gemini-4-carbon-high');
+      return { init: { model }, result: { status: 'SUCCESS', response: '  ```json\n' + answer + '\n```  ' } };
+    },
+  };
+  await assert.rejects(맞대결.judgeTournament(opts), /미시청/);
+  assert.ok(!fs.existsSync(path.join(out, 맞대결.VOTES_FILE)));
+  modalities = ['frames', 'audio'];
+  const r = await 맞대결.judgeTournament(opts);
+  assert.equal(r.votes.length, 2);
+  assert.equal(new Set(rooms).size, 4);
+  assert.ok(rooms.every(cwd => !fs.existsSync(cwd)));
+});
+
+test('심사 답 전체가 코드펜스 하나이면 받고 설명이나 두 번째 답이 섞이면 거부한다', async t => {
+  const { out, candidates } = 세후보(t);
+  맞대결.createTournament({ outDir: out, candidates });
+  const run = raw => 맞대결.judgeTournament({ outDir: out, judge: 'carbon', matchIds: ['m01'], judgeImpl: () => raw });
+  const fenced = '```\n' + JSON.stringify(autoVote) + '\n```';
+  for (const raw of ['설명\n' + fenced, fenced + '\n설명', fenced + '\n' + fenced]) {
+    await assert.rejects(run(raw), SyntaxError);
+  }
+  assert.equal((await run(fenced)).votes.length, 1);
+});
+
+test('자동 심사는 범위 밖 매치, 무주입, 한쪽 무효 표, 단 한 편만 시청한 아스트라를 거부한다', async t => {
+  const { out, candidates, dir } = 세후보(t);
+  맞대결.createTournament({ outDir: out, candidates });
+  const opts = { outDir: out, matchIds: ['m01'] };
+  await assert.rejects(맞대결.judgeTournament(opts), /주입/);
+  await assert.rejects(맞대결.judgeTournament({ ...opts, judgeImpl: () => autoVote, matchIds: ['m99'] }), /모르는 매치/);
+  await assert.rejects(맞대결.judgeTournament({ ...opts,
+    judgeImpl: ({ judge }) => judge === 'gemini-4-carbon' ? autoVote : { ...autoVote, extra: true },
+  }), /세 축/);
+  const fake = path.join(dir, 'fake.json');
+  const { watch } = require('./fixtures/astra-codex.cjs');
+  const old = process.env.SYNK_ASTRA_VIDEO_FAKE;
+  t.after(() => { if (old) process.env.SYNK_ASTRA_VIDEO_FAKE = old; else delete process.env.SYNK_ASTRA_VIDEO_FAKE; });
+  process.env.SYNK_ASTRA_VIDEO_FAKE = fake;
+  fs.writeFileSync(fake, JSON.stringify({ events: watch('안A.mp4'), 답: JSON.stringify(autoVote) }));
+  await assert.rejects(맞대결.judgeTournament({ ...opts, judge: 'astra' }), /미시청/);
+  assert.ok(!fs.existsSync(path.join(out, '투표.jsonl')));
+  fs.writeFileSync(fake, JSON.stringify({ events: [...watch('안A.mp4'), ...watch('안B.mp4')], 답: JSON.stringify(autoVote) }));
+  assert.equal((await 맞대결.judgeTournament({ ...opts, judge: 'astra' })).votes.length, 1);
+});

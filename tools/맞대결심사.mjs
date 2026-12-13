@@ -6,6 +6,7 @@
 //        --약점 "<가장 약한 장면>" --보존 "<지우면 안 되는 강점>" --다음 "<다음 수정 1가지>" [--json]
 //      (또는 --파일 <투표.json> — { matchId, judge, winnerSymbol, axisWinners, weakestMoment, preserveStrength, singleNextUpgrade })
 //   node tools/맞대결심사.mjs 집계 --밖 <폴더> [--json]
+//   node tools/맞대결심사.mjs 심사 --밖 <폴더> [--심사자 교차|astra|carbon] [--매치 m01,m02] [--수준 high|xhigh] [--json]
 // 원칙(페이블 5.2 · 아스트라 · 카본 합의):
 //   1. 숫자 등급표는 쓰지 않는다 — 후보끼리, 그리고 업계 최상급 레퍼런스와 둘 중 하나를 고르는 강제 선택으로만 겨룬다.
 //   2. 블라인드 — 매치마다 후보를 시드로 섞어 「안 A」 · 「안 B」로만 보이고, 정답열쇠.json은 심사자용/ 밖에 따로 둔다.
@@ -15,7 +16,9 @@
 //   5. 집계 — Elo · 승률 · 최상급 레퍼런스 대비 승패 · 보호 3줄 요약 · 유호님 투표와 AI 심사자의 일치율.
 import crypto from 'node:crypto';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
+import { carbonWatchFiles, sha256File } from './영상직시청관문.mjs';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 
@@ -34,6 +37,21 @@ export const JUDGE_DIR = '심사자용';
 export const VOTES_FILE = '투표.jsonl';
 const ELO_START = 1500, ELO_K = 32;
 const SCORE_KEYS = /^(score|scores|rating|rate|points?|점수|점|평점|등급)$/i;
+const require = createRequire(import.meta.url);
+const { GPT검수 } = require('./lib/GPT검수모델.js');
+const CARBON = 'gemini-4-carbon';
+const ASTRA = GPT검수.모델;
+const SYMBOL = { type: 'string', enum: ['A', 'B'] };
+export const PAIRWISE_VOTE_SCHEMA = {
+  type: 'object', additionalProperties: false,
+  properties: {
+    winnerSymbol: SYMBOL,
+    axisWinners: { type: 'object', additionalProperties: false,
+      properties: Object.fromEntries(Object.keys(AXES).map(k => [k, SYMBOL])), required: Object.keys(AXES) },
+    ...Object.fromEntries(GUARD_FIELDS.map(k => [k, { type: 'string' }])),
+  },
+  required: ['winnerSymbol', 'axisWinners', ...GUARD_FIELDS],
+};
 
 /** 심사자 이름 정규화: 앞뒤 공백 · 겹친 공백을 정리하고, 유호님 별칭(유호님 · 유호)은 「유호」 하나로 모은다. */
 export function normalizeJudge(judge) {
@@ -209,7 +227,7 @@ function normalizeGuard(field, v, winnerSymbol) {
 }
 
 /**
- * 투표 한 건을 받는다. 정답열쇠로 매치가 있는지만 확인하고, 기록에는 기호(A/B)만 남긴다(익명 해제는 집계 때만).
+ * 자동 심사는 공개 대진으로만 매치를 확인한다. 사람 표의 학습 기록에는 정답열쇠가 필요하다.
  * 숫자 등급(score · 점수 등)이 섞이면 거절한다. 같은 심사자가 같은 매치에 다시 내면 집계 때 마지막 표만 센다.
  */
 export function recordVote({ outDir, matchId, judge, winnerSymbol, axisWinners, weakestMoment, preserveStrength, singleNextUpgrade, bracketId = null, ...rest } = {}) {
@@ -217,7 +235,8 @@ export function recordVote({ outDir, matchId, judge, winnerSymbol, axisWinners, 
   const scoreKey = Object.keys(rest).find((k) => SCORE_KEYS.test(k));
   if (scoreKey) throw new Error(`숫자 등급(${scoreKey})은 받지 않습니다 — 둘 중 하나를 고르는 강제 선택만 씁니다.`);
   for (const [k, v] of Object.entries(axisWinners || {})) if (typeof v === 'number') throw new Error(`축 ${k}에 숫자를 넣을 수 없습니다 — A 또는 B만.`);
-  const key = loadKey(outDir);
+  const key = bracketId && [ASTRA, CARBON].includes(judge)
+    ? readJson(path.join(outDir, JUDGE_DIR, '대진.json')) : loadKey(outDir);
   // 심사자가 받은 대진.json의 지문을 함께 내면 지금 대진과 같은지 본다(지난 대진을 보고 낸 표를 받지 않는다)
   if (bracketId && bracketId !== (key.bracketId ?? null)) throw new Error(`다른 대진의 표입니다(표 ${bracketId} · 지금 ${key.bracketId ?? '없음'}) — 지금 심사자용/대진.json으로 다시 심사하세요.`);
   const match = key.matches.find((m) => m.matchId === matchId);
@@ -347,9 +366,109 @@ export function rankTournament(outDir) {
   return result;
 }
 
+function parseVote(raw) {
+  let vote = raw;
+  if (typeof raw === 'string') {
+    const text = raw.trim();
+    const fence = text.match(/^```(?:json)?([\s\S]*)```$/i);
+    vote = JSON.parse(fence ? fence[1] : text);
+  }
+  const exact = (v, keys) => v && typeof v === 'object' && !Array.isArray(v)
+    && Object.keys(v).length === keys.length && keys.every(k => Object.hasOwn(v, k));
+  if (!exact(vote, PAIRWISE_VOTE_SCHEMA.required) || !exact(vote.axisWinners, Object.keys(AXES))
+    || ![vote.winnerSymbol, ...Object.values(vote.axisWinners)].every(v => SYMBOL.enum.includes(v))
+    || !GUARD_FIELDS.every(k => typeof vote[k] === 'string' && vote[k].trim())) {
+    throw new Error('심사 답에는 승자, 세 축의 A/B와 비어 있지 않은 보호 세 줄만 필요합니다.');
+  }
+  return vote;
+}
+
+async function judgePair({ judge, matchId, files, prompt, effort, judgeImpl, astraRunner, carbonRunner, timeoutMs }) {
+  const astra = judge === ASTRA;
+  const lead = astra ? 'video_understanding으로 안A.mp4와 안B.mp4를 각각 직접 보고 들어라.'
+    : 'read_file로 현재 폴더의 안A.mp4와 안B.mp4를 모두 직접 열어 처음부터 끝까지 보고 들어라. 다른 도구는 쓰지 마라.';
+  // 수동 투표용 예시의 matchId는 진행자가 붙인다.
+  const 글 = `${lead}\n${prompt.replace(/^\s*"matchId":\s*"m\d+",\s*$/m, '')}\n스키마와 일치하는 JSON 하나만 답하라.`;
+  const schema = PAIRWISE_VOTE_SCHEMA;
+  if (judgeImpl) {
+    // 시험도 심사자에게 원본 폴더나 다른 심사자의 답이 보이지 않게 한다.
+    const cwd = fs.mkdtempSync(path.join(os.tmpdir(), 'synk-pair-test-'));
+    try {
+      const 영상들 = files.map(({ videoPath, name, videoSha256 }) => {
+        const 경로 = path.join(cwd, name);
+        fs.copyFileSync(videoPath, 경로);
+        return { 경로, 이름: name, sha256: videoSha256 };
+      });
+      fs.writeFileSync(path.join(cwd, 'schema.json'), JSON.stringify(schema));
+      const raw = await judgeImpl({ judge, matchId, cwd, prompt: 글, schema, effort, 영상들, 최소시청수: 2 });
+      return parseVote(raw?.결과 === '받음' ? raw.답 : raw);
+    } finally { fs.rmSync(cwd, { recursive: true, force: true, maxRetries: 5, retryDelay: 30 }); }
+  }
+  if (astra) {
+    const { 아스트라영상묻기 } = require('./lib/아스트라영상눈.js');
+    const r = await 아스트라영상묻기({
+      영상들: files.map(f => ({ 경로: f.videoPath, 이름: f.name, sha256: f.videoSha256 })),
+      글, 스키마: schema, 검수설정: { ...GPT검수, 추론: effort }, 최소시청수: 2, 오디오필수: true, 시간: timeoutMs,
+      ...(astraRunner ? { 실행기: astraRunner } : {}),
+    });
+    if (r.결과 !== '받음') throw new Error(`아스트라 심사 실패(${r.꼴}) ${r.첫줄}`);
+    return parseVote(r.답);
+  }
+  // 카본 구독의 최고 수준은 high다. --수준 xhigh는 아스트라에 적용한다.
+  return parseVote(await carbonWatchFiles({
+    request: { model: CARBON, thinking: 'high', prompt: 글, responseSchema: schema }, files, timeoutMs,
+    ...(carbonRunner ? { runAgy: carbonRunner, 계정: { 이름: 'test', 메일: 'test@example.com', 집: null } } : {}),
+  }));
+}
+
+/** 공개 대진으로 표만 기록한다. 열쇠가 필요한 Elo 집계는 심사자가 모두 끝난 뒤 CLI가 따로 한다. */
+export async function judgeTournament({ outDir, judge = '교차', matchIds, effort = 'high', judgeImpl, astraRunner, carbonRunner, timeoutMs } = {}) {
+  if (!outDir || !['교차', 'astra', 'carbon'].includes(judge) || !['high', 'xhigh'].includes(effort)) {
+    throw new Error('--밖, --심사자 교차|astra|carbon, --수준 high|xhigh를 확인하세요.');
+  }
+  const judges = judge === '교차' ? [CARBON, ASTRA] : [judge === 'astra' ? ASTRA : CARBON];
+  const fake = judges.includes(ASTRA) && require('./lib/아스트라영상눈.js').모의경로(judgeImpl || astraRunner);
+  if (process.env.NODE_TEST_CONTEXT && !judgeImpl && judges.some(j => j === ASTRA
+    ? !astraRunner && !fake : !carbonRunner)) throw new Error('시험에서는 심사 실행기를 주입하세요.');
+  const dir = path.join(outDir, JUDGE_DIR);
+  const bracket = readJson(path.join(dir, '대진.json'));
+  if (!bracket.bracketId || !bracket.matches?.length) throw new Error('공개 대진이 비었거나 지문이 없습니다.');
+  const ids = matchIds == null ? bracket.matches.map(m => m.matchId)
+    : Array.isArray(matchIds) ? matchIds : matchIds.split(',').map(s => s.trim());
+  if (!ids.length || new Set(ids).size !== ids.length) throw new Error('매치가 없거나 겹칩니다.');
+  const matches = ids.map(id => {
+    const match = bracket.matches.find(m => m.matchId === id);
+    if (!match || !/^m\d+$/.test(id)) throw new Error(`모르는 매치: ${id}`);
+    return match;
+  });
+  const votes = [];
+  for (const match of matches) {
+    const { matchId } = match;
+    let prompt = fs.readFileSync(path.join(dir, '프롬프트', `${matchId}.md`), 'utf8');
+    const files = ['A', 'B'].map(symbol => {
+      const name = `안${symbol}.mp4`;
+      const media = match[symbol]?.media;
+      if (media?.replace(/\.mp4$/i, '.mp4') !== `매체/${matchId}_${name}`) throw new Error(`${matchId} 안 ${symbol}에 익명 MP4가 필요합니다.`);
+      const videoPath = path.join(dir, media);
+      const stat = fs.lstatSync(videoPath);
+      if (!stat.isFile() || !stat.size) throw new Error(`${matchId} ${name}이 비었거나 파일이 아닙니다.`);
+      prompt = prompt.replaceAll(media, name);
+      return { videoPath, name, videoSha256: sha256File(videoPath) };
+    });
+    const answers = await Promise.all(judges.map(j => judgePair({
+      judge: j, matchId, files, prompt, effort, judgeImpl, astraRunner, carbonRunner, timeoutMs,
+    })));
+    if (files.some(f => sha256File(f.videoPath) !== f.videoSha256)) throw new Error('심사 도중 영상이 바뀌었습니다.');
+    answers.forEach((answer, i) => votes.push(recordVote({
+      outDir, bracketId: bracket.bracketId, matchId, judge: judges[i], ...answer,
+    })));
+  }
+  return { bracketId: bracket.bracketId, votes, judges, matches: ids };
+}
+
 function parseArgs(argv) {
   const o = { _: [] };
-  const VALUES = ['--후보', '--밖', '--시드', '--매치', '--심사자', '--승자', '--축', '--약점', '--보존', '--다음', '--파일'];
+  const VALUES = ['--후보', '--밖', '--시드', '--매치', '--심사자', '--승자', '--축', '--약점', '--보존', '--다음', '--파일', '--수준'];
   for (let i = 0; i < argv.length; i += 1) {
     const a = argv[i];
     if (a === '--json') o.json = true;
@@ -362,7 +481,7 @@ function parseArgs(argv) {
   return o;
 }
 
-export function main(argv = process.argv.slice(2), { log = console.log } = {}) {
+export function main(argv = process.argv.slice(2), { log = console.log, ...deps } = {}) {
   const o = parseArgs(argv);
   const cmd = o._[0];
   if (o.help || !cmd) {
@@ -381,6 +500,15 @@ export function main(argv = process.argv.slice(2), { log = console.log } = {}) {
     if (o.json) log(JSON.stringify({ judgeDir: r.judgeDir, bracketId: r.bracketId, matches: r.matches }, null, 2));
     else log(`맞대결 ${r.matches.length}판 준비 → 심사자에게는 ${r.judgeDir}만 주세요(정답열쇠는 주지 않습니다).`);
     return 0;
+  }
+  if (cmd === '심사') {
+    const outDir = path.resolve(o.밖);
+    return judgeTournament({ outDir, judge: o.심사자, matchIds: o.매치, effort: o.수준, ...deps }).then(r => {
+      const ranking = fs.existsSync(path.join(outDir, KEY_FILE)) ? rankTournament(outDir) : null;
+      if (o.json) log(JSON.stringify({ ...r, ranking }, null, 2));
+      else log(`${r.votes.length}표를 기록했습니다. ${ranking ? '집계.json에 Elo 순위를 갱신했습니다.' : '정답열쇠가 있는 곳에서 집계하세요.'}`);
+      return 0;
+    });
   }
   if (cmd === '투표') {
     let vote;
@@ -403,9 +531,10 @@ export function main(argv = process.argv.slice(2), { log = console.log } = {}) {
     if (r.ownerAgreement) for (const [j, a] of Object.entries(r.ownerAgreement)) log(`유호님 일치율 · ${j}: ${a.agree}/${a.overlap}${a.rate === null ? '' : ` (${Math.round(a.rate * 100)}%)`}`);
     return 0;
   }
-  throw new Error(`모르는 명령: ${cmd} (준비 | 투표 | 집계)`);
+  throw new Error(`모르는 명령: ${cmd} (준비 | 심사 | 투표 | 집계)`);
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  try { process.exitCode = main(); } catch (e) { console.error(`❌ ${e.message}`); process.exitCode = 1; }
+  Promise.resolve().then(() => main()).then(code => { process.exitCode = code; })
+    .catch(e => { console.error(`❌ ${e.message}`); process.exitCode = 1; });
 }
