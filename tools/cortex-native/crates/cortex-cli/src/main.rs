@@ -1,7 +1,7 @@
 use cortex_core::{Deadline, RequestFrame, ResponseFrame, EXIT_VIOLATION};
 use std::{
     env,
-    io::{self, Write},
+    io::{self, BufRead, Write},
     time::Instant,
 };
 
@@ -10,6 +10,15 @@ fn main() {
     let args: Vec<_> = env::args().skip(1).collect();
     if args == ["--version"] {
         println!("synk-cortex {}", env!("CARGO_PKG_VERSION"));
+        return;
+    }
+    if args.len() == 2
+        && args[1] == "--stdio-json-stream"
+        && matches!(args[0].as_str(), "retro-mask" | "retro-extract")
+    {
+        if stream(&args[0]).is_err() {
+            std::process::exit(EXIT_VIOLATION);
+        }
         return;
     }
     if args.len() != 2 || args[1] != "--stdio-json" {
@@ -40,6 +49,9 @@ fn main() {
                     return cortex_ledger::execute(&request, deadline)
                 }
                 "ledger-drain" => return cortex_net::execute(&request, deadline),
+                "schedule-stall-scan" | "retro-mask" | "retro-extract" => {
+                    cortex_transcript::execute(&request, deadline, None)?
+                }
                 _ => cortex_scan::execute(&request, deadline)?,
             };
             deadline.check()?;
@@ -54,4 +66,33 @@ fn main() {
         std::process::exit(EXIT_VIOLATION);
     }
     std::process::exit(frame.exit_code)
+}
+
+// A long-lived read-only connection amortizes regex compilation. Each page
+// has the same request id. Only the final page carries the range digest.
+fn stream(cmd: &str) -> Result<(), String> {
+    let mut out = io::BufWriter::new(io::stdout().lock());
+    for line in io::stdin().lock().lines() {
+        let start = Instant::now();
+        let req: RequestFrame =
+            serde_json::from_str(&line.map_err(|_| "read")?).map_err(|_| "request")?;
+        if req.cmd != cmd
+            || req.workspace_root.is_empty()
+            || req.request_id.is_empty()
+            || !req.payload.is_object()
+        {
+            return Err("CORTEX_NATIVE_REQUEST_INVALID".into());
+        }
+        let deadline = Deadline::new(start, req.timeout_ms);
+        let mut send = |result| {
+            let frame = ResponseFrame::new(req.request_id.clone(), start, result);
+            serde_json::to_writer(&mut out, &frame).map_err(|_| "encode")?;
+            writeln!(out)
+                .and_then(|_| out.flush())
+                .map_err(|_| "write".to_string())
+        };
+        let result = cortex_transcript::execute(&req, deadline, Some(&mut |page| send(Ok(page))));
+        send(result)?;
+    }
+    Ok(())
 }

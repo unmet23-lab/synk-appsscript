@@ -274,6 +274,10 @@ const path = require('node:path');
 const { 공용작업본 } = require('./lib/공용작업본.js');
 const { 기본폴더규칙, 폴더맞음, 기록목록, 세션기록목록, 사용자입력자리 } = module.회고본문.세션기록;
 const { 어댑터판정 } = module.회고본문.회고어댑터;
+// 독립 실행용 사본에는 두 판독 모듈만 있을 수 있다.
+const 원문엔진 = fs.existsSync(path.join(__dirname, 'cortex-native', 'transcript.cjs'))
+  ? require('./cortex-native/transcript.cjs')
+  : { read: ({ jsFallback }) => jsFallback() };
 
 const 저장소 = path.resolve(__dirname, '..');
 const 기본조용 = 6;
@@ -562,6 +566,29 @@ function 줄훑기(fd, 시작, 크기, 할일, { 줄중간 = false, 조각바이
   }
   지문넣기(끝바이트);
   return 끝바이트;
+}
+
+// 원문을 읽고 지문을 얻는 동안에는 완결 줄의 시작 자리와 판정에 쓸 칸만
+// 묶음으로 받는다. 빈 문자열은 잘못된 UTF-8, null은 줄 상한 초과다.
+function 기록훑기(fd, 경로, 시작, 끝, 할일, 옵션, 형식, 알던, 요약 = false) {
+  if (옵션.직접) return 줄훑기(fd, 시작, 끝, 할일, 옵션);
+  const 받기 = ({ rows }) => {
+    for (const [자리, 글] of rows) {
+      할일(글 === null ? null : (글 === '' ? Buffer.from([255]) : Buffer.from(글)), 자리, 글 === null);
+    }
+  };
+  const r = 원문엔진.read({
+    cmd: 'retro-extract', isMutating: false, onPage: 받기,
+    payload: {
+      path: 경로, start: 시작, end: 끝, format: 형식, summary: 요약, lineMax: 옵션.줄최대 ?? 줄최대바이트,
+      skipFirst: 옵션.줄중간, digest: Boolean(옵션.지문), known: [...알던.종류], attachments: [...알던.첨부],
+    },
+    jsFallback: () => 줄훑기(fd, 시작, 끝, 할일, 옵션),
+  });
+  if (typeof r === 'number') return r;
+  받기(r);
+  if (옵션.지문) 옵션.지문.sha256 = r.sha256;
+  return r.end;
 }
 
 /** 글로 적힌 시각(ms). 글이 아니거나 읽지 못하면 NaN. */
@@ -1104,7 +1131,7 @@ function 요약훑기(fd, 시작, 크기, 옵션 = {}) {
   };
   const 칸시각 = (t) => (Number.isFinite(t) ? t : null);
   const 지문 = 옵션.지문 ? {} : null;
-  const 끝바이트 = 줄훑기(fd, 시작, 크기, (줄, 줄시작, 큼) => {
+  const 끝바이트 = 기록훑기(fd, 옵션.경로, 시작, 크기, (줄, 줄시작, 큼) => {
     const 판 = 줄가르기(줄, 알던, 큼, 옵션.형식, 프로그램줄(옵션.프로그램끝, 줄시작));
     const { o } = 판;
     const t = 줄시각(o);
@@ -1130,14 +1157,20 @@ function 요약훑기(fd, 시작, 크기, 옵션 = {}) {
       요약.사람.push([칸시각(t), ...갈래점수(판.말.글, 2), 줄시작]);
       if (판.말.물음답) 요약.물음답.push([칸시각(t), 판.말.물음답.length, 판.말.고른수, 판.말.답대신수, 줄시작, 1]);
     }
-  }, { 조각바이트: 옵션.조각바이트, 지문, 줄최대: 옵션.줄최대 });
+  }, { 조각바이트: 옵션.조각바이트, 지문, 줄최대: 옵션.줄최대, 직접: 옵션.직접 }, 옵션.형식, 알던, true);
   return { 요약, 끝바이트, 범위sha256: 지문 ? 지문.sha256 : undefined };
 }
 
 /** 일감 하나를 훑는다. 공통: { 조각바이트, 알던, 줄최대 }(일꾼 스레드와 주 스레드가 같은 값을 쓴다). */
 function 한기록훑기(j, 공통) {
   const fd = fs.openSync(j.경로, 'r');
-  try { return 요약훑기(fd, j.시작, j.크기, { ...공통, 형식: j.형식, 프로그램끝: j.프로그램끝, 지문: j.지문 }); } finally { fs.closeSync(fd); }
+  const 옵션 = { ...공통, 경로: j.경로, 형식: j.형식, 프로그램끝: j.프로그램끝, 지문: j.지문 };
+  try {
+    return 요약훑기(fd, j.시작, j.크기, 옵션);
+  } catch (e) {
+    if (!e.retryTranscript) throw e;
+    return 요약훑기(fd, j.시작, j.크기, { ...옵션, 직접: true });
+  } finally { fs.closeSync(fd); }
 }
 
 /**
@@ -1264,6 +1297,7 @@ function 훑기모음(일감, 옵션 = {}, 통계 = {}) {
       r = 한기록훑기(j, 공통);
     } catch (e) {
       // 못 읽은 기록은 그 기록만 빼고 나머지를 센다. 부르는 쪽(대기)이 못 읽은 기록으로 센다.
+      if (e.nativeRequired) throw e;
       결과.set(j.경로, { 오류: 오류이름(e) });
       통계.못읽음 += 1;
       continue;
@@ -2148,7 +2182,7 @@ function 가릴범위(s) {
  * 않으니 값이 다음 줄에 따로 적힌 비밀값은 알아보지 못한다(가리는 식이 알아보지 못하는 꼴과 함께 한계다). 여러 줄을 지우는 것은
  * PEM뿐이다. 끝 표시가 있는 덩어리는 통째로, 끝 표시가 없는 머리는 바로 뒤에 이어지는 base64 덩어리까지만 지운다.
  */
-function 비밀만지우기(글) {
+function 직접지우기(글) {
   let s = String(글 || '');
   const 상한 = 가리기되풀이상한(s.length);
   for (let k = 0; k < 상한; k += 1) {
@@ -2157,6 +2191,31 @@ function 비밀만지우기(글) {
     s = 다음;
   }
   return s;
+}
+
+function 비밀목록지우기(목록) {
+  const 결과 = [];
+  for (let i = 0; i < 목록.length;) {
+    const texts = [];
+    let 길이 = 0;
+    while (i < 목록.length && texts.length < 4096 && 길이 < 2 ** 20) {
+      const s = String(목록[i++] || '');
+      texts.push(s);
+      길이 += s.length;
+    }
+    // 잘린 UTF-16 대리쌍은 UTF-8로 바꾸면 원문이 달라진다.
+    const jsFallback = () => texts.map(직접지우기);
+    const 가린 = texts.some((s) => !s.isWellFormed()) ? jsFallback() : 원문엔진.read({
+      cmd: 'retro-mask', isMutating: false, payload: { texts }, jsFallback,
+    });
+    if (!Array.isArray(가린) || 가린.length !== texts.length || 가린.some((x) => typeof x !== 'string')) throw Error('CORTEX_MASK_INVALID');
+    결과.push(...가린);
+  }
+  return 결과;
+}
+
+function 비밀만지우기(글) {
+  return 비밀목록지우기([글])[0];
 }
 
 // 저장소 뿌리(공용 작업본 · .claude 워크트리 · D: 워크트리 · codex 워크트리)와 세션 scratchpad의 절대 경로 머리.
@@ -2204,7 +2263,7 @@ const 읽기명령 = new Set(['cat', 'head', 'tail', 'sed', 'grep', 'rg', 'ls', 
 const 읽기깃 = new Set(['log', 'diff', 'show', 'status', 'fetch', 'ls-files', 'grep', 'rev-parse', 'branch', 'blame', 'remote', 'config', 'check-ignore', 'cat-file', 'reflog', 'describe', 'shortlog', 'ls-tree', 'merge-base']);
 
 /** 셸 명령 → 보일 머리(앞의 cd · 임시 변수 마디를 빼고 저장소와 scratchpad 절대 경로를 줄인 첫 줄 140자)와 읽기만 하는지. */
-function 명령풀이(명령) {
+function 명령풀이(명령, 가리기) {
   const 줄들 = String(명령 || '').split(/\r?\n/).map((x) => x.trim()).filter((x) => x && !x.startsWith('#'));
   let 첫 = 줄들[0] || '';
   첫 = 첫.replace(메모장머리꼴, '(scratchpad)').replace(저장소머리꼴, '');
@@ -2226,18 +2285,18 @@ function 명령풀이(명령) {
     return 읽기명령.has(프로그램);
   });
   // 고르고 → 가리고 → 줄인다(가린한줄 주석).
-  return { 머리: 가린한줄(`${첫}${줄들.length > 1 ? ' …' : ''}`, 140), 읽기만 };
+  return { 머리: 가리기(`${첫}${줄들.length > 1 ? ' …' : ''}`, 140), 읽기만 };
 }
 
 /** tool_use 블록 → 「그 뒤 한 일」 한 줄과 무게(고침 2, 명령 · 위임 1, 읽기 · 찾기 0). */
-function 한일줄(b, cwd) {
+function 한일줄(b, cwd, 가리기) {
   const 이름 = String(b.name || '');
   const i = b.input && typeof b.input === 'object' ? b.input : {};
   // 도구 이름도 기록에서 온 글이라 한 줄로 고른 뒤 가린다. 무게와 갈래는 가리기 전의 이름으로 정한다.
-  const 보일이름 = 가린한줄(이름.replace(/^mcp__/, ''));
+  const 보일이름 = 가리기(이름.replace(/^mcp__/, ''));
   // 마디마다 고르고 → 가리고 → 줄인다(가린한줄 주석). 줄 전체는 발췌의 문(문지난글)이 한 번 더 가린다(비밀만지우기는 두 번 넣어도 같다).
-  const 줄임 = (글, n) => 가린한줄(글, n);
-  const 경로 = (p) => 가린한줄(상대경로(p, cwd));
+  const 줄임 = (글, n) => 가리기(글, n);
+  const 경로 = (p) => 가리기(상대경로(p, cwd));
   let 줄 = 보일이름;
   let 무게 = 0;
   const 파일 = i.file_path || i.notebook_path;
@@ -2245,18 +2304,18 @@ function 한일줄(b, cwd) {
     줄 = `${보일이름} ${경로(파일)}`;
     무게 = 고침도구.has(이름) ? 2 : 0;
   } else if (typeof i.command === 'string') {
-    const 풀이 = 명령풀이(i.command);
+    const 풀이 = 명령풀이(i.command, 가리기);
     줄 = `${보일이름} ${풀이.머리}`;
     무게 = 풀이.읽기만 ? 0 : 1;
   } else if (이름 === 'Grep') {
-    줄 = `Grep "${줄임(i.pattern, 60)}"${i.path ? ` ${경로(i.path)}` : ''}${i.glob ? ` (${가린한줄(i.glob)})` : ''}`;
+    줄 = `Grep "${줄임(i.pattern, 60)}"${i.path ? ` ${경로(i.path)}` : ''}${i.glob ? ` (${가리기(i.glob)})` : ''}`;
   } else if (이름 === 'Glob') {
     줄 = `Glob ${줄임(i.pattern, 80)}${i.path ? ` ${경로(i.path)}` : ''}`;
   } else if (이름 === 'Skill') {
-    줄 = `Skill ${가린한줄(i.skill || '')}${i.args ? ` ${줄임(i.args, 100)}` : ''}`;
+    줄 = `Skill ${가리기(i.skill || '')}${i.args ? ` ${줄임(i.args, 100)}` : ''}`;
     무게 = 1;
   } else if (이름 === 'Agent' || 이름 === 'Task') {
-    줄 = `${이름} ${i.subagent_type ? `${가린한줄(i.subagent_type)}: ` : ''}${줄임(i.description || '', 80)}`;
+    줄 = `${이름} ${i.subagent_type ? `${가리기(i.subagent_type)}: ` : ''}${줄임(i.description || '', 80)}`;
     무게 = 1;
   } else if (이름 === 'WebSearch') {
     줄 = `WebSearch ${줄임(i.query, 80)}`;
@@ -2318,6 +2377,15 @@ function 말씀열쇠(세션, o, 줄시작) {
  *   늦음: 참이면 발췌 머리가 끊어 읽었음을 적는다.
  */
 function 세션훑기(경로, 시작, 옵션 = {}) {
+  try {
+    return 세션범위읽기(경로, 시작, 옵션, false);
+  } catch (e) {
+    if (!e.retryTranscript) throw e;
+    return 세션범위읽기(경로, 시작, 옵션, true);
+  }
+}
+
+function 세션범위읽기(경로, 시작, 옵션, 직접) {
   const 이후ms = Number.isFinite(옵션.이후ms) ? 옵션.이후ms : -Infinity;
   const 조각바이트 = 옵션.조각바이트 || 기본조각바이트;
   const 알던 = 옵션.알던 || 기본알던();
@@ -2333,14 +2401,14 @@ function 세션훑기(경로, 시작, 옵션 = {}) {
     if (시작 > 0) {
       for (const 창 of 뒤돌아보기) {
         const 창시작 = Math.max(0, 시작 - 창);
-        줄훑기(fd, 창시작, 시작, (줄, 줄시작, 큼) => {
+        기록훑기(fd, 경로, 창시작, 시작, (줄, 줄시작, 큼) => {
           const 판 = 줄가르기(줄, 알던, 큼, 옵션.형식, 프로그램줄(옵션.프로그램끝, 줄시작));
           if (판.종류 !== '답' || 판.o.isSidechain === true) return;
           const { o } = 판;
           if (o.cwd) cwd = String(o.cwd);
           const 글들 = 블록글(o.message && o.message.content);
           if (글들.length) 직전글 = 글들[글들.length - 1];
-        }, { 줄중간: 창시작 > 0, 조각바이트, 줄최대 });
+        }, { 줄중간: 창시작 > 0, 조각바이트, 줄최대, 직접 }, 옵션.형식, 알던);
         if (직전글 || 창시작 === 0) break;
       }
     }
@@ -2353,6 +2421,21 @@ function 세션훑기(경로, 시작, 옵션 = {}) {
     const 고친 = new Map();
     const 편 = new Map();
     const 관문 = new Map();
+    // 도구 원문을 쌓지 않고, 발췌할 부분만 한꺼번에 가린 뒤 길이를 줄인다.
+    // 틀에는 고정 문구와 번호만 들어가고 원문은 치환할 때 한 번만 들어간다.
+    const 마디들 = [], 길이들 = [], 한일들 = [];
+    let 묶음길이 = 0;
+    const 마디자리 = (글, 최대 = Infinity) => {
+      const s = 한줄정리(글);
+      묶음길이 += s.length;
+      길이들.push(최대);
+      return `\0${마디들.push(s) - 1}\0`;
+    };
+    const 한일가리기 = () => {
+      const 가린 = 비밀목록지우기(마디들);
+      for (const x of 한일들) x.줄 = x.줄.replace(/\0(\d+)\0/g, (_, i) => 길이줄이기(가린[i], 길이들[i]));
+      마디들.length = 길이들.length = 한일들.length = 묶음길이 = 0;
+    };
     let 도구수 = 0;
     const 점 = [0, 0, 0, 0, 0];
     const 시각넣기 = (t) => {
@@ -2366,7 +2449,7 @@ function 세션훑기(경로, 시작, 옵션 = {}) {
     let 모름수 = 0;
     const 모름까닭 = {};
     const 지문 = {};
-    const 끝바이트 = 줄훑기(fd, 시작, 읽을끝, (줄, 줄시작, 큼) => {
+    const 끝바이트 = 기록훑기(fd, 경로, 시작, 읽을끝, (줄, 줄시작, 큼) => {
       // 대기와 같은 판정(줄가르기 = 줄판정)이다. 대기가 사람 말로 센 줄은 여기서도 토막이 되고, 모르는 줄로 센 줄은 여기서도 센다.
       const 판 = 줄가르기(줄, 알던, 큼, 옵션.형식, 프로그램줄(옵션.프로그램끝, 줄시작));
       const { o } = 판;
@@ -2417,11 +2500,15 @@ function 세션훑기(경로, 시작, 옵션 = {}) {
           도구수 += 1;
           if (지금토막) {
             지금토막.도구수 += 1;
-            지금토막.한일.push(한일줄(b, o.cwd || cwd));
+            const 한일 = 한일줄(b, o.cwd || cwd, 마디자리);
+            지금토막.한일.push(한일);
+            한일들.push(한일);
+            if (묶음길이 >= 512 * 1024 || 한일들.length >= 512) 한일가리기();
           }
         }
       }
-    }, { 조각바이트, 지문, 줄최대 });
+    }, { 조각바이트, 지문, 줄최대, 직접 }, 옵션.형식, 알던);
+    한일가리기();
 
     return {
       크기, 시작, 끝바이트, 늦음: Boolean(옵션.늦음), 범위sha256: 지문.sha256, 토막들, 옛말, 모름수, 모름까닭, 처음, 끝, cwd, 고친, 편, 관문, 도구수,
@@ -2457,12 +2544,14 @@ function 내용줄(글) {
 function 문지난글(줄들) {
   if (!Array.isArray(줄들)) throw TypeError('발췌는 줄 목록이어야 한다');
   const 나온 = [];
+  const 내용 = [];
   for (const x of 줄들) {
     const 글 = String(객체인가(x) ? (x.글 ?? '') : (x ?? ''));
     if (객체인가(x) && x.뼈대 === true && !줄바꿈있음.test(글)) { 나온.push(글); continue; }
-    for (const 조각 of 글.split(줄나눔꼴)) 나온.push(비밀만지우기(조각));
+    for (const 조각 of 글.split(줄나눔꼴)) 나온.push(내용.push(조각) - 1);
   }
-  return 나온.join('\n');
+  const 가린 = 비밀목록지우기(내용);
+  return 나온.map((x) => typeof x === 'number' ? 가린[x] : x).join('\n');
 }
 
 function 끝만(글, n) {
@@ -2511,15 +2600,15 @@ function 한일줄들(토막) {
  * 토막의 글(직전 · 사람 말 · 직후, 물음답의 물음 · 보기 이름 · 답)을 통째로 먼저 가린 사본. 토막줄은 이 사본을 받아 길이만 줄인다
  * (GPT-B 13번). 물음과 보기는 AI가 쓴 글이지만 기록에서 온 값이라 똑같이 가린다.
  */
-function 가린토막(토막) {
+function 토막글바꾸기(토막, 바꿈) {
   const 물음답 = Array.isArray(토막.물음답)
     ? 토막.물음답.map((q) => ({
-      물음: 비밀만지우기(q.물음),
-      보기: q.보기.map((b) => 비밀만지우기(b)),
-      답: Array.isArray(q.답) ? q.답.map((a) => 비밀만지우기(a)) : 비밀만지우기(q.답),
+      물음: 바꿈(q.물음),
+      보기: q.보기.map((b) => 바꿈(b)),
+      답: Array.isArray(q.답) ? q.답.map((a) => 바꿈(a)) : 바꿈(q.답),
     }))
     : 토막.물음답;
-  return { ...토막, 직전: 비밀만지우기(토막.직전), 말: 비밀만지우기(토막.말), 직후: 비밀만지우기(토막.직후), 물음답 };
+  return { ...토막, 직전: 바꿈(토막.직전), 말: 바꿈(토막.말), 직후: 바꿈(토막.직후), 물음답 };
 }
 
 /**
@@ -2630,7 +2719,10 @@ function 머리줄(세션, 경로, r, 부분) {
  */
 function 발췌짓기(세션, 경로, r, 앞이름, 최대 = 발췌최대바이트) {
   const 전체 = r.토막들.length;
-  const 토막들 = r.토막들.map(가린토막);
+  const 내용 = [];
+  const 자리들 = r.토막들.map((x) => 토막글바꾸기(x, (글) => 내용.push(글) - 1));
+  const 가린 = 비밀목록지우기(내용);
+  const 토막들 = 자리들.map((x) => 토막글바꾸기(x, (i) => 가린[i]));
   const 바이트 = (줄들) => Buffer.byteLength(문지난글(줄들));
   for (const AI길이 of AI글길이) {
     const 줄들 = [...머리줄(세션, 경로, r), ...토막들.flatMap((x, i) => 토막줄(x, i + 1, 전체, AI길이))];
@@ -2863,6 +2955,7 @@ function 뽑기(옵션 = {}) {
       목록.push(항목);
     } catch (e) {
       // 못 읽은 세션: 목록의 세션 배열에 넣지 않아 마침이 넘기지 못한다. 까닭에는 오류 code(없으면 이름)만 적는다.
+      if (e.nativeRequired) throw e;
       못읽은세션.push({ 세션: f.세션, 기록: f.경로, 까닭: 오류이름(e) });
     }
   }
@@ -3343,5 +3436,5 @@ module.exports = {
   대기, 뽑기, 마침, 비밀만지우기, 줄훑기, 세션기록목록, 기본폴더규칙, 폴더맞음, 기록목록, git안인가, 진행경로기본, 캐시경로,
   긴말줄이기, 사람말앞글자, 사람말끝글자, 줄판정, 줄가르기, 기본알던, 알던기록종류, 알던첨부종류, 이름보기, 줄시각,
   알던줄경로기본, 알던줄읽기, 알던만들기, 가르친쌍, 못가르칠이름, 세션훑기, 발췌짓기, 문지난글, 인용, 열쇠값범위, 도구지문, 가리는식,
-  값꼴식, 가릴범위, 가리기되풀이상한,
+  값꼴식, 가릴범위, 가리기되풀이상한, 비밀목록지우기,
 };

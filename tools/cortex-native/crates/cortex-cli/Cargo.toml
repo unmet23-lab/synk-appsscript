@@ -17,3 +17,4 @@ cortex-wal = { path = "../cortex-wal" }
 cortex-lex = { path = "../cortex-lex" }
 cortex-ledger = { path = "../cortex-ledger" }
 cortex-net = { path = "../cortex-net" }
+cortex-transcript = { path = "../cortex-transcript" }

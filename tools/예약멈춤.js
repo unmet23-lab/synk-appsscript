@@ -48,6 +48,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const 고르기 = require('../.claude/skills/이어서/세션고르기.cjs');
+const { runNativeCommandSync, nativeResult, parseNativeMode } = require('./lib/cortex-native-bridge.cjs');
 
 const { 공용작업본 } = require('./lib/공용작업본.js');
 
@@ -123,13 +124,13 @@ function 조직폴더들(뿌리들) {
  * 가장 늦게 바뀐 scheduled-tasks.json의 작업 목록(작업마다 앱이 건너뛴 기록 recordedSkips[id] = [{ at, reason }]을 「건너뜀」으로 붙인다).
  * 쓰는 중이라 못 읽으면 다음 사본. 하나도 못 읽으면 null.
  */
-function 정의읽기(폴더들, 새프로필구분 = false) {
-  const 후보 = 폴더들.map((p) => path.join(p, 'scheduled-tasks.json')).map((f) => ({ f, t: 바뀐시각(f) }))
+function 정의읽기(폴더들, 새프로필구분 = false, 사본들 = null) {
+  const 후보 = 사본들 ? 사본들.map((글) => ({ 글 })) : 폴더들.map((p) => path.join(p, 'scheduled-tasks.json')).map((f) => ({ f, t: 바뀐시각(f) }))
     .filter((x) => x.t).sort((a, b) => b.t - a.t);
   let 새프로필수 = 0;
-  for (const { f } of 후보) {
+  for (const { f, 글 } of 후보) {
     try {
-      const j = JSON.parse(fs.readFileSync(f, 'utf8'));
+      const j = JSON.parse(사본들 ? 글 : fs.readFileSync(f, 'utf8'));
       const 건너뜀 = (j.recordedSkips && typeof j.recordedSkips === 'object') ? j.recordedSkips : {};
       if (!Array.isArray(j.scheduledTasks)) continue;
       // 첫 로그인 때 생긴 빈 사본은 작업 중인 다른 계정의 예약을 지운 기록이 아니다.
@@ -391,8 +392,9 @@ function 회차판정(회차, ctx) {
   }
   const 세션 = r.sessionId;
   if (r.isArchived) return { 종류: '보관됨', 세션, 활동: Number(r.lastActivityAt) || null };
-  const 원문 = 고르기.원문찾기(ctx.원문뿌리, r);
-  const 끝 = 원문 ? 고르기.끝판정(고르기.원문끝메시지(원문, 6)) : null;
+  const 자료 = ctx.원문들?.get(r);
+  const 원문 = 자료 ? 자료.경로 : 고르기.원문찾기(ctx.원문뿌리, r);
+  const 끝 = 원문 ? 고르기.끝판정(자료?.메시지 ?? 고르기.원문끝메시지(원문, 6)) : null;
   const 읽음 = Boolean(끝 && 끝.종류 !== '모름');
   let 곁 = 0; // 서브에이전트 원문이 더 늦게 움직였으면 그 시각
   if (원문) {
@@ -427,7 +429,7 @@ function 회차판정(회차, ctx) {
   // 차례가 보통으로 끝났다 — 텔레그램 단계가 있는 작업이면 끝 보고(텔레그램)를 했는지 본다
   const 지시 = ctx.지시문(회차);
   if (!지시.텔레그램) return 판('끝남');
-  if (텔레그램보냈나(원문)) return 판('끝남', { 텔레그램: true });
+  if (자료?.보냄 ?? 텔레그램보냈나(원문)) return 판('끝남', { 텔레그램: true });
   if (승인알렸나(ctx.승인, r, 끝.시각)) return 판('끝남', { 까닭: '권한 막힘 알림이 갔다' });
   const s = 고르기.상태(r);
   if (완료요약.has(s.상태)) return 판('끝남', { 까닭: `앱 요약 ${s.상태}(텔레그램 없음)` });
@@ -441,9 +443,20 @@ function 지금읽기({ 환경 = process.env, 지금ms = Date.now(), 오프셋�
   const 경 = 경로들(환경);
   const 폴더들 = 조직폴더들(경.세션뿌리들);
   if (!폴더들.length) return { 상태: '모름', 이유: '앱 세션 기록 폴더(claude-code-sessions)를 못 찾았다', 회차들: [] };
-  const 정의들 = 정의읽기(폴더들);
   const 넓은창 = 창ms + 창여유ms;
-  const 회차들 = 회차모으기(정의들 || [], 실행기록읽기(폴더들, 지금ms - 넓은창), 지금ms, 오프셋, 넓은창)
+  const since = 지금ms - 넓은창;
+  const env = 환경.SYNK_CORTEX_NATIVE == null ? process.env : { ...process.env, SYNK_CORTEX_NATIVE: 환경.SYNK_CORTEX_NATIVE };
+  const 훑기 = (payload) => {
+    const frame = runNativeCommandSync({ cmd: 'schedule-stall-scan', payload, env, isMutating: false, jsFallback: () => null });
+    if (!frame.ok && parseNativeMode(env) === 'auto') return null;
+    return nativeResult(frame);
+  };
+  const 미러 = 훑기({ folders: 폴더들, since });
+  const 정의들 = 정의읽기(폴더들, false, 미러?.definitions);
+  const 기록들 = 미러 && 미러.records.every((x) => typeof x === 'string')
+    ? 미러.records.map((x) => JSON.parse(x)).filter((x) => Number(x.createdAt) >= since)
+    : 실행기록읽기(폴더들, since);
+  const 회차들 = 회차모으기(정의들 || [], 기록들, 지금ms, 오프셋, 넓은창)
     .filter((x) => (x.예정 ?? x.기록.createdAt) > 지금ms - 창ms);
   let 로그 = null;
   const 지시들 = new Map();
@@ -459,6 +472,24 @@ function 지금읽기({ 환경 = process.env, 지금ms = Date.now(), 오프셋�
       return 지시들.get(회차.작업);
     },
   };
+  // 회차 배정, 지시문과 끝판정은 /이어서와 같은 JS 원문에 맡긴다.
+  if (미러) {
+    ctx.원문들 = new Map();
+    const files = [], 대상 = [];
+    for (const 회차 of 회차들) {
+      const r = 회차.기록;
+      if (!r || r.isArchived) continue;
+      const 경로 = 고르기.원문찾기(경.원문뿌리, r);
+      ctx.원문들.set(r, { 경로 });
+      if (경로) {
+        files.push({ path: 경로, telegram: ctx.지시문(회차).텔레그램 });
+        대상.push(r);
+      }
+    }
+    if (files.length) 훑기({ files })?.forEach((x, i) => {
+      if (x) Object.assign(ctx.원문들.get(대상[i]), { 메시지: x.messages, 보냄: x.sent });
+    });
+  }
   const 결과 = 회차들.map((회차) => {
     const 판정 = 회차판정(회차, ctx);
     const 기준 = 회차.예정 ?? 회차.기록.createdAt;
