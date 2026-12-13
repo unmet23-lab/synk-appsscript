@@ -1,0 +1,95 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "N2",
+ "text": "40대 남성이 AI 답이 마음에 안 든다고, 본사를 찾아가 폭파하겠다는 글을 남겼죠.",
+ "dur": 4.106,
+ "words": [
+  {
+   "text": "40대",
+   "start": 0.02,
+   "end": 0.317
+  },
+  {
+   "text": "남성이",
+   "start": 0.369,
+   "end": 0.691
+  },
+  {
+   "text": "AI",
+   "start": 0.795,
+   "end": 1.027
+  },
+  {
+   "text": "답이",
+   "start": 1.066,
+   "end": 1.221
+  },
+  {
+   "text": "마음에",
+   "start": 1.273,
+   "end": 1.453
+  },
+  {
+   "text": "안",
+   "start": 1.505,
+   "end": 1.557
+  },
+  {
+   "text": "든다고,",
+   "start": 1.595,
+   "end": 1.905
+  },
+  {
+   "text": "본사를",
+   "start": 2.215,
+   "end": 2.512
+  },
+  {
+   "text": "찾아가",
+   "start": 2.551,
+   "end": 2.783
+  },
+  {
+   "text": "폭파하겠다는",
+   "start": 2.848,
+   "end": 3.402
+  },
+  {
+   "text": "글을",
+   "start": 3.441,
+   "end": 3.571
+  },
+  {
+   "text": "남겼죠.",
+   "start": 3.61,
+   "end": 4.106
+  }
+ ],
+ "source": {
+  "key": "66797556d048bcd6510f0f786318d2df",
+  "voice": {
+   "id": "tc_5c3c52cb5827e00008dd7f3b",
+   "name": "범수"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "normal",
+   "intensity": 1,
+   "tempo": 1.12,
+   "seed": 1213,
+   "lufs": -17,
+   "voiceId": "tc_5c3c52cb5827e00008dd7f3b"
+  },
+  "speed": 1.08,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 9,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 157
+ }
+}

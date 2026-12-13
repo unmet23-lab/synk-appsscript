@@ -28,15 +28,17 @@ export const TOTAL = 29.6;
 
 export const BEAT = { twist: 3.45 + 2.04, button: 6.8 + 0.52, quarter: 13.1 + 3.42 }; // 「AI로」 쿵 · 「세부」에서 당김 · 「네 명 중」
 
-export type Cut = { a: number; b: number; vid: string; from: number; k: number; y: number; x?: number; push?: number; img?: string; shadeH?: number };
+export type Cut = { a: number; b: number; vid: string; from: number; k: number; y: number; x?: number; push?: number; img?: string; shadeH?: number; rate?: number };
 export const CUTS: Cut[] = [
   { a: 0, b: 3.4, vid: 'o_hook', from: 0, k: 1.18, y: 220, x: -120, shadeH: 640, push: 0.06 }, // 훅(올리기 전 검사 「무대가 B64와 같다」 첫 장면 0.100 → 판을 키우고 그늘을 줄여 0.143) — 휴대폰 속 꽈배기 가디건 옆에서 밋밋한 가디건이 흔들린다
   { a: 10.3, b: 13.0, vid: 'o_unbox', from: 0.6, k: 1, y: 140, push: 0.06 }, // 실제 사례 — 택배 봉투에서 꺼낸 가디건
-  { a: 17.7, b: 21.3, vid: 'o_check', from: 0.2, k: 1, y: 140, push: 0.05 }, // 지키는 법 — 구매자가 찍은 사진들을 넘겨 본다
+  { a: 17.7, b: 21.3, vid: 'o_check', from: 0, k: 1, y: 140, push: 0.05, rate: 0.58 }, // 지키는 법 — 구매자가 찍은 사진들을 넘겨 본다. 12-13 최종 확인 미흡 「19.9초 눌러 연 사진에서 화면이 어두워짐」 → 0.58배로 느리게 틀어 영상 2.1초(사진을 누르기 전)에서 끝낸다
 ];
 
-// 위 작은 줄 — 재연임을 늘 밝힌다
+// 위 작은 줄 — 재연 칸(0~13초)은 재연임을 밝히고, 숫자 칸은 출처, 지키는 법 칸은 그 이름(12-13 최종 확인 미흡 「재연 줄이 통계 · 조언 칸에도 남아 네 명 중 한 명이 그 사례 숫자처럼 읽힘」)
 export const TAG = { b: '재연', i: '12월 기사에 실린 실제 사례' };
+export const TAG_STAT = { b: '출처', i: '공정위 · 한국소비자원 2026 조사' };
+export const TAG_TIP = { b: '지키는 법', i: '옷 사기 전에' };
 
 // 큰 글 = 말. at = 줄마다 뜨는 초(첫 줄은 구성 첫 프레임부터). [ ] = 버터 글자(화면마다 한 곳)
 export type Line = { lines: string[]; from: number; to: number; at: number[]; size: number };
@@ -55,7 +57,7 @@ export const LINES: Line[] = [
 ];
 
 // 출처 한 줄(숫자 화면 아래)
-export const SOURCE = '공정거래위원회 · 한국소비자원 소비자 AI 역량 진단(2026, 최근 1년 AI를 써 본 19~69세 2,000명)';
+export const SOURCE = '소비자 AI 역량 진단 · 최근 1년 AI를 써 본 19~69세 2,000명';
 
 // 저장 카드 — 석 줄(캡션 · 고정 댓글과 같은 말)
 export const CARD = {

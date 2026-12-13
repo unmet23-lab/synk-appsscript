@@ -7,7 +7,7 @@ import React from 'react';
 import { AbsoluteFill, Audio, Easing, Img, interpolate, OffthreadVideo, Sequence, staticFile, useCurrentFrame } from 'remotion';
 import { KO } from './lib/fonts';
 import { Ending } from './lib/Ending';
-import { AGAIN_FROM, BEAT, BGM, CARD, CARD_FROM, CUTS, END_FROM, FPS, LINES, PHOTO_FROM, SCENE_DUR, SOUNDS, SOURCE, SPLIT_FROM, SPLIT_TO, STAT_FROM, STAT_TO, TAG, TOTAL, VO, type Cut } from './timeline';
+import { AGAIN_FROM, BEAT, BGM, CARD, CARD_FROM, CUTS, END_FROM, FPS, LINES, PHOTO_FROM, SCENE_DUR, SOUNDS, SOURCE, SPLIT_FROM, SPLIT_TO, STAT_FROM, STAT_TO, TAG, TAG_STAT, TAG_TIP, TOTAL, VO, type Cut } from './timeline';
 
 const clamp = { extrapolateLeft: 'clamp', extrapolateRight: 'clamp' } as const;
 const EASE_OUT = Easing.bezier(0.16, 1, 0.3, 1);
@@ -35,7 +35,7 @@ const Shot: React.FC<{ c: Cut }> = ({ c }) => {
   const h = 1920 * c.k;
   const left = c.x ?? (1080 - w) / 2;
   const layer = (style: React.CSSProperties) =>
-    c.img ? <Img src={staticFile(`img/${c.img}.jpg`)} style={{ ...style, objectFit: 'cover' }} /> : <OffthreadVideo src={staticFile(`vid/${c.vid}.mp4`)} startFrom={sec(c.from)} muted style={style} />;
+    c.img ? <Img src={staticFile(`img/${c.img}.jpg`)} style={{ ...style, objectFit: 'cover' }} /> : <OffthreadVideo src={staticFile(`vid/${c.vid}.mp4`)} startFrom={sec(c.from)} playbackRate={c.rate ?? 1} muted style={style} />;
   return (
     <AbsoluteFill style={{ background: BG, overflow: 'hidden' }}>
       {c.y > 0 || c.k < 1 ? layer({ position: 'absolute', left: -60, top: -60, width: 1200, height: 2133, filter: 'blur(34px) brightness(0.5)' }) : null}
@@ -123,11 +123,14 @@ const Split: React.FC<{ t0?: number; again?: boolean; bare?: boolean }> = ({ t0 
   const f = useCurrentFrame();
   const t = t0 + f / FPS;
   const zin = again ? 1 + 0.2 * interpolate(f, [0, sec(CARD_FROM - AGAIN_FROM)], [0, 1], clamp) : 1 + 0.85 * interpolate(t, [BEAT.button, BEAT.button + 0.7], [0, 1], { ...clamp, easing: Easing.inOut(Easing.cubic) }) + 0.22 * interpolate(t, [BEAT.button + 0.7, SPLIT_TO], [0, 1], clamp); // 올리기 전 검사 「거의 멈춘 시간 18%」 → 당긴 뒤에도 계속 다가간다(0.05 → 0.22)
+  // 12-13 최종 확인 미흡 「당김이 끝난 뒤 2초 넘게 그대로」 → 단추를 당긴 뒤 두 칸이 함께 위(목둘레 · 꽈배기)로 천천히 올라간다
+  const pan = again ? 0 : interpolate(t, [BEAT.button + 0.7, SPLIT_TO], [0, 1], { ...clamp, easing: Easing.inOut(Easing.sin) });
+  const oy = (base: number) => `50% ${Math.round(base - 22 * pan)}%`;
   return (
     <AbsoluteFill style={{ background: BG, overflow: 'hidden' }}>
       <Backdrop img="i_hook" b={0.3} />
-      <Panel img="i_photo" label="사진" left={64} z={zin} o="56% 52%" bare={bare} />
-      <Panel img="i_real" label="받은 옷" left={560} z={zin} o="54% 48%" bare={bare} />
+      <Panel img="i_photo" label="사진" left={64} z={zin} o={oy(44)} bare={bare} />
+      <Panel img="i_real" label="받은 옷" left={560} z={zin} o={oy(46)} bare={bare} />
       <TopShade h={700} />
     </AbsoluteFill>
   );
@@ -143,15 +146,18 @@ const Stat: React.FC = () => {
   const w = 320;
   const h = 320;
   const gap = 30;
-  const top = 750; // 출처 줄(650) 아래 2 × 2 — 아래 끝 1420(앱 글자 자리 1428 안)
+  const top = 750; // 출처 줄(636 — 「네 명 중 / 한 명」 두 줄 아래 끝 604와 띄움) 아래 2 × 2 — 아래 끝 1420(앱 글자 자리 1428 안)
+  // 12-13 최종 확인 미흡 「네 칸이 3.5초 그대로」 → 말 박자에 맞춰 한 칸씩 올라온다(13.1 · 13.5 · 13.9 · 14.3초), 15초 둘째 줄, 16.5초 「한 명」이 밝아짐
+  const enter = (i: number) => interpolate(t, [STAT_FROM + 0.1 + 0.4 * i, STAT_FROM + 0.45 + 0.4 * i], [0, 1], { ...clamp, easing: EASE_OUT });
   return (
     <AbsoluteFill style={{ background: BG, overflow: 'hidden' }}>
       <Backdrop img="i_unbox" b={0.3} />
       <div style={{ position: 'absolute', inset: 0, transform: `scale(${1 + 0.12 * drift})`, transformOrigin: '50% 55%' }}>
         {[0, 1, 2, 3].map((i) => {
           const hit = i === 3;
+          const e = enter(i);
           return (
-            <div key={i} style={{ position: 'absolute', left: (1080 - 2 * w - gap) / 2 + (i % 2) * (w + gap), top: top + Math.floor(i / 2) * (h + gap), width: w, height: h, borderRadius: 20, overflow: 'hidden', opacity: hit ? 0.62 + 0.38 * on : 0.62, transform: `scale(${hit ? 1 + 0.06 * on : 1})`, boxShadow: hit ? `0 0 0 ${6 * on}px rgba(255,255,255,0.95)` : 'none', zIndex: hit ? 2 : 1 }}>
+            <div key={i} style={{ position: 'absolute', left: (1080 - 2 * w - gap) / 2 + (i % 2) * (w + gap), top: top + Math.floor(i / 2) * (h + gap), width: w, height: h, borderRadius: 20, overflow: 'hidden', opacity: e * (hit ? 0.62 + 0.38 * on : 0.62), transform: `translateY(${(1 - e) * 60}px) scale(${hit ? 1 + 0.06 * on : 1})`, boxShadow: hit ? `0 0 0 ${6 * on}px rgba(255,255,255,0.95)` : 'none', zIndex: hit ? 2 : 1 }}>
               <Img src={staticFile('img/i_real.jpg')} style={{ width: '100%', height: '100%', objectFit: 'cover', objectPosition: '50% 42%', filter: hit ? `grayscale(${1 - on}) brightness(${0.85 + 0.2 * on})` : 'grayscale(1) brightness(0.85)' }} />
             </div>
           );
@@ -159,7 +165,7 @@ const Stat: React.FC = () => {
       </div>
       <TopShade h={600} />
       {/* 출처 줄은 커지는 판 밖에 둔다 — 함께 커지면 왼쪽 끝이 안전선(65px) 밖으로 나감(올리기 전 검사) */}
-      <div style={{ position: 'absolute', left: X, top: 650, width: 800, fontFamily: KO, fontWeight: 600, fontSize: 30, zIndex: 4, lineHeight: 1.35, color: 'rgba(255,255,255,0.88)', letterSpacing: '-0.02em' }}>{SOURCE}</div>
+      <div style={{ position: 'absolute', left: X, top: 636, width: 860, fontFamily: KO, fontWeight: 600, fontSize: 33, zIndex: 4, lineHeight: 1.3, color: 'rgba(255,255,255,0.9)', letterSpacing: '-0.02em', whiteSpace: 'nowrap' }}>{SOURCE}</div>
     </AbsoluteFill>
   );
 };
@@ -229,7 +235,9 @@ export const Film: React.FC = () => (
     <Seq a={STAT_FROM} b={STAT_TO}><Stat /></Seq>
     <Seq a={AGAIN_FROM} b={CARD_FROM}><Split again /></Seq>
     <Big />
-    <Seq a={0} b={CARD_FROM}><TagLine b={TAG.b} i={TAG.i} /></Seq>
+    <Seq a={0} b={STAT_FROM}><TagLine b={TAG.b} i={TAG.i} /></Seq>
+    <Seq a={STAT_FROM} b={STAT_TO}><TagLine b={TAG_STAT.b} i={TAG_STAT.i} /></Seq>
+    <Seq a={STAT_TO} b={CARD_FROM}><TagLine b={TAG_TIP.b} i={TAG_TIP.i} /></Seq>
     <Seq a={CARD_FROM} b={END_FROM}><Card /></Seq>
     <Seq a={END_FROM} b={TOTAL}><Ending channel="synkbrief" /></Seq>
     <Sound />

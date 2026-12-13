@@ -1,0 +1,100 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "N5",
+ "text": "위험한 건 없었어요. 화가 나서 장난으로 그랬다는데, 처벌할 수 있는지는 경찰이 검토 중이에요.",
+ "dur": 5.021,
+ "words": [
+  {
+   "text": "위험한",
+   "start": 0.08,
+   "end": 0.33
+  },
+  {
+   "text": "건",
+   "start": 0.369,
+   "end": 0.448
+  },
+  {
+   "text": "없었어요.",
+   "start": 0.487,
+   "end": 0.882
+  },
+  {
+   "text": "화가",
+   "start": 1.184,
+   "end": 1.341
+  },
+  {
+   "text": "나서",
+   "start": 1.381,
+   "end": 1.538
+  },
+  {
+   "text": "장난으로",
+   "start": 1.578,
+   "end": 1.946
+  },
+  {
+   "text": "그랬다는데,",
+   "start": 1.986,
+   "end": 2.419
+  },
+  {
+   "text": "처벌할",
+   "start": 2.944,
+   "end": 3.22
+  },
+  {
+   "text": "수",
+   "start": 3.26,
+   "end": 3.325
+  },
+  {
+   "text": "있는지는",
+   "start": 3.364,
+   "end": 3.759
+  },
+  {
+   "text": "경찰이",
+   "start": 3.916,
+   "end": 4.232
+  },
+  {
+   "text": "검토",
+   "start": 4.285,
+   "end": 4.495
+  },
+  {
+   "text": "중이에요.",
+   "start": 4.534,
+   "end": 5.021
+  }
+ ],
+ "source": {
+  "key": "8bfeff4296e8bded77115c7f5630dcc0",
+  "voice": {
+   "id": "tc_5c3c52cb5827e00008dd7f3b",
+   "name": "범수"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "normal",
+   "intensity": 1,
+   "tempo": 1.12,
+   "seed": 1213,
+   "lufs": -17,
+   "voiceId": "tc_5c3c52cb5827e00008dd7f3b"
+  },
+  "speed": 1.08,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 9,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 164
+ }
+}
