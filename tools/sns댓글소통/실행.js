@@ -565,8 +565,13 @@ function 대댓글자격(row, { rows = [], state = {}, channel = {}, doc = {} } 
   const body = String(row.text || '').trim();
   const withoutMentions = body.replace(/(^|[^\p{L}\p{N}_.])@[A-Za-z0-9._]{1,64}(?![A-Za-z0-9._])/gu, '$1');
   if (/@[A-Za-z0-9._]/.test(withoutMentions)) return 거절('child_mentions_other');
-  if (!/[\p{L}\p{N}👏😍🙌👍💛❤💖💕🥰😊😄😁😀🔥✨🎉💪🌸🙏🫶🤩]/u.test(withoutMentions)) return 거절('empty_mention_only');
-  if (root === parent && !검증.isSelfComment(parent, selfCtx)) {
+  // 원문의 @언급을 모두 검사한 뒤 빈 댓글 판정과 이름, 날짜 파서에서만 자동 페이지명을 뺀다.
+  const parentIsOwn = parent.isOwnComment === true || 검증.isSelfComment(parent, selfCtx);
+  const pageName = row.platform === 'facebook' && parentIsOwn ? String(channel.name || '').trim() : '';
+  const prefix = pageName && new RegExp('^' + pageName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '(?=$|[\\s\\p{P}\\p{S}])', 'iu');
+  const 페이지명제거 = text => prefix ? text.replace(prefix, '').trimStart() : text;
+  if (!/[\p{L}\p{N}👏😍🙌👍💛❤💖💕🥰😊😄😁😀🔥✨🎉💪🌸🙏🫶🤩]/u.test(페이지명제거(withoutMentions))) return 거절('empty_mention_only');
+  if (root === parent && !parentIsOwn) {
     if (!own.some(r => 댓글시각값(r) < childAt)) return 거절('child_parent_unanswered');
     if (!mentions.length) {
       if (!authorKeyOf(row) || authorKeyOf(row) !== authorKeyOf(parent)) return 거절('child_not_addressed');
@@ -575,7 +580,7 @@ function 대댓글자격(row, { rows = [], state = {}, channel = {}, doc = {} } 
     }
   }
   // 공식 계정이 양끝에 있을 때만 이름과 날짜 파서에 넘기는 사본에서 지운다.
-  const strippedText = body.replace(/^(?:@[A-Za-z0-9._]{1,64}(?=\s|$)\s*)+/, '')
+  const strippedText = 페이지명제거(body).replace(/^(?:@[A-Za-z0-9._]{1,64}(?=\s|$)\s*)+/, '')
     .replace(/(?:\s+@[A-Za-z0-9._]{1,64})+$/, '').trim();
   const threadContext = { parentText: root.text, ourPriorReply: root === parent ? latestOwnReply?.text || '' : parent.text };
   return { ok: true, parent, latestOwnReply, strippedText, threadTargetId: target, threadContext };

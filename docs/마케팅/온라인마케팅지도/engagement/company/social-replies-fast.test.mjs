@@ -1224,6 +1224,84 @@ function fastFacebookL2(t){
   return {...f,direct,directEdge,parentRow:parent,childRow:child,nested};
 }
 
+const autoReplyTag={id:'28987437544184255',type:'user',offset:0,length:4,name:'SYNK'};
+function tagFacebookReply(f,message,tags=[autoReplyTag]){
+  const row=f.store.get('socialInbox','inbox-301');
+  f.store.put('socialInbox',row.id,{...row,text:message});
+  Object.assign(f.child,{message,message_tags:tags});
+  f.remote[autoReplyTag.id]=()=>json({error:{code:100,error_subcode:33}},400);
+}
+
+test('Facebook L2 미리보기와 즉시 전송은 우리 답글 앞의 자동 페이지 언급 ID를 조회하지 않는다',async t=>{
+  const f=fastFacebookL2(t);
+  f.prior.from={id:'100',name:'SYNK'};
+  tagFacebookReply(f,'SYNK баярлалаа');
+  const {preview}=await f.service.preview(f.member,{inboxId:'inbox-301',revision:1,text:'추가 답장'});
+  assert.equal(preview.comment.text,'SYNK баярлалаа');
+  assert.equal((await f.quick('301')).attempt.status,'sent');
+  assert.ok(f.calls.every(c=>c.path!==autoReplyTag.id));
+  assert.deepEqual(f.calls.filter(c=>c.method==='POST').map(c=>c.path),[f.edge]);
+});
+
+test('Facebook 자동 언급은 직계 부모나 /me에서 확인한 이름과 본문 경계가 맞으면 종류가 없어도 허용한다',async t=>{
+  for(const [parentName,accountName,message] of [
+    ['SYNK','새 이름','SYNK'],
+    ['이전 이름','synk','SYNK, баярлалаа'],
+    ['SYNK','새 이름','SYNK👏'],
+  ]){
+    const f=fastFacebookL2(t);
+    f.prior.from.name=parentName;
+    f.remote.me={id:'100',name:accountName,username:'synk'};
+    tagFacebookReply(f,message,[{...autoReplyTag,type:undefined}]);
+    assert.equal((await f.quick('301')).attempt.status,'sent');
+    assert.ok(f.calls.every(c=>c.path!==autoReplyTag.id));
+  }
+});
+
+test('Facebook L2 자동 언급의 위치, 개수, 이름이나 본문이 다르면 원댓글 조회 전에 차단한다',async t=>{
+  const tag=autoReplyTag;
+  for(const [message,tags] of [
+    ['SYNK SYNK',[{...tag,offset:5}]],
+    ['SYNK test Other',[tag,{id:'900',type:'user',offset:10,length:5,name:'Other'}]],
+    ['SYNK test SYNK',[tag,{...tag,offset:10}]],
+    ['SYNK',[tag,tag]],
+    ['OtherUser баярлалаа',[{...tag,name:'OtherUser',length:9}]],
+    ['SYNKfan баярлалаа',[tag]],
+    ['SYNK2',[tag]],
+    ['Other баярлалаа',[tag]],
+    ['SYNK',[{...tag,id:'bad'}]],
+    ['SYNK',[{...tag,length:'4'}]],
+    ['SYNK',[{...tag,length:5}]],
+  ]){
+    const f=fastFacebookL2(t);
+    f.prior.from.name='SYNK';
+    tagFacebookReply(f,message,tags);
+    await assert.rejects(f.quick('301'),{code:'CHILD_MENTIONS_OTHER',status:409},JSON.stringify({message,tags}));
+    assert.deepEqual(f.calls.map(c=>c.path),['me',f.child.id,f.direct]);
+  }
+});
+
+test('Facebook 자동 언급은 시청자 원댓글 아래이거나 로컬 채널 이름만 일치하면 차단한다',async t=>{
+  for(const f of [fastChild(t,'facebook'),fastFacebookL2(t)]){
+    if(f.direct){
+      f.store.put('channels','channel',{...f.channel,name:'SYNK'});
+      f.prior.from.name='이전 이름';
+      f.remote.me={id:'100',name:'새 이름',username:'synk'};
+    }
+    tagFacebookReply(f,'SYNK баярлалаа');
+    await assert.rejects(f.quick('301'),{code:'CHILD_MENTIONS_OTHER',status:409});
+    assert.deepEqual(f.calls.map(c=>c.path),['me',f.child.id,f.direct||f.target]);
+  }
+});
+
+test('Facebook L2 맨 앞의 page 태그는 기존 별칭 조회가 실패하면 차단한다',async t=>{
+  const f=fastFacebookL2(t);
+  f.prior.from.name='SYNK';
+  tagFacebookReply(f,'SYNK баярлалаа',[{...autoReplyTag,type:'page'}]);
+  await assert.rejects(f.quick('301'),{code:'CHILD_MENTIONS_OTHER',status:409});
+  assert.deepEqual(f.calls.map(c=>c.path),['me',f.child.id,f.direct,autoReplyTag.id]);
+});
+
 test('Facebook L1 답장 전에는 다른 가지의 마지막 페이지까지 읽어 횟수와 문구, 답장 시각을 확인한다',async t=>{
   for(const count of [1,undefined,null]){
     const f=fastChild(t,'facebook');

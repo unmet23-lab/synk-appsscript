@@ -6092,6 +6092,45 @@ test('Facebook L2는 다른 시청자의 감사와 질문도 원댓글과 우리
   }
 });
 
+test('Facebook L2는 우리 답글에 자동으로 붙은 맨 앞 페이지명만 한 번 지우고 원문은 보존한다', () => {
+  const channel = { ...유호채널, platform: 'facebook', name: 'SYNK' };
+  const root = 댓글행(1, { remoteCreatedAt: 시간전(4) });
+  const parent = 댓글행(2, { parentExternalId: 'c1', isOwnComment: true, remoteCreatedAt: 시간전(3) });
+  const check = (text, name = channel.name) => {
+    const row = 댓글행(3, { platform: 'facebook', parentExternalId: 'c2', text });
+    const result = 실행.대댓글자격(row, { rows: [root, parent], channel: { ...channel, name }, doc });
+    assert.equal(row.text, text);
+    return result;
+  };
+  assert.equal(check('SYNK').reason, 'empty_mention_only');
+  assert.equal(check('SYNK @yuhobuilds').reason, 'empty_mention_only');
+  assert.equal(check('SYNK @friend hello').reason, 'child_mentions_other');
+  for (const [text, expected] of [
+    ['SYNK Munkhsoyol', 'Munkhsoyol'], ['SYNK баярлалаа', 'баярлалаа'], ['SYNK шижирболд', 'шижирболд'],
+    ['SYNK 6/16', '6/16'], ['SYNKfan hello', 'SYNKfan hello'], ['SYNK2', 'SYNK2'],
+    ['SYNK SYNK hello', 'SYNK hello'], ['hello SYNK', 'hello SYNK'], ['SYNK👏', '👏'],
+  ]) {
+    const result = check(text);
+    assert.equal(result.ok, true, text);
+    assert.equal(result.strippedText, expected, text);
+  }
+  assert.equal(check('SYNK (MN)+ 6/16', ' SYNK (MN)+ ').strippedText, '6/16');
+  assert.equal(check('SYNK MN 6/16', 'SYNK (MN)+').strippedText, 'SYNK MN 6/16');
+});
+
+test('맨 앞 페이지명은 Facebook에서 직계 부모가 우리 댓글일 때만 지운다', () => {
+  const channel = { ...유호채널, platform: 'facebook', name: 'SYNK' };
+  const root = 댓글행(1, { remoteCreatedAt: 시간전(4) });
+  const prior = 댓글행(2, { parentExternalId: 'c1', isOwnComment: true, remoteCreatedAt: 시간전(3) });
+  const row = 댓글행(3, { platform: 'facebook', parentExternalId: 'c1', author: root.author, text: 'SYNK' });
+  const result = 실행.대댓글자격(row, { rows: [root, prior], channel, doc });
+  assert.equal(result.ok, true);
+  assert.equal(result.strippedText, 'SYNK');
+  const rows = [{ ...root, isAccountReply: true }];
+  assert.equal(실행.대댓글자격(row, { rows, channel, doc }).reason, 'empty_mention_only');
+  assert.equal(실행.대댓글자격({ ...row, platform: 'instagram' }, { rows, channel, doc }).strippedText, 'SYNK');
+});
+
 test('Facebook L2는 L1 본인 표시, 깊이, 멘션, 양쪽 목록의 한도와 시각을 확인하고 Instagram L2는 거절한다', () => {
   const channel = { ...유호채널, platform: 'facebook' };
   const root = 댓글행(1, { remoteCreatedAt: 시간전(4) });

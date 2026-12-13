@@ -683,17 +683,30 @@ export function createSocialReplies({store,getCredentials,fetchImpl=globalThis.f
       ||!!handle&&[comment.username,comment.from?.username,comment.user?.username].some(value=>handleKey(value)===handle);
   }
 
-  async function verifyFacebookTags(session,channel,tags){
+  async function verifyFacebookTags(session,channel,tags,{replyToOwnParent,parentOwnName,message}){
     const ownTagIds=new Set([channel.externalId,channel.legacyId,session.account.id,session.account.appScopedId].filter(Boolean).map(String));
     const nameKey=value=>typeof value==='string'?value.trim().toLowerCase():'';
     const names=new Set([channel.name,session.account.name].map(nameKey).filter(Boolean));
+    const ownNames=new Set([parentOwnName,session.account.name].map(nameKey).filter(Boolean));
     const ownHandle=typeof session.account.username==='string'?handleKey(session.account.username):'';
     const other=()=>fail('CHILD_MENTIONS_OTHER','다른 사람을 언급한 답글이에요.');
+    let usedAutoReplyPrefix=false;
     for(const tag of tags){
       const tagId=String(tag?.id??'');
       if(ownTagIds.has(tagId))continue;
+      if(!id(tagId))throw other();
+      // 새 페이지 경험에서 자동으로 붙은 사용자 태그는 원격에서 확인한 페이지명과 본문 첫머리가 맞을 때만 한 번 허용한다.
+      if(replyToOwnParent===true&&!usedAutoReplyPrefix&&(tag.type==null||tag.type==='user')
+        &&tag.offset===0&&typeof tag.name==='string'&&tag.name.trim().length>0
+        &&Number.isInteger(tag.length)&&tag.length===tag.name.length&&ownNames.has(nameKey(tag.name))
+        &&typeof message==='string'&&message.slice(0,tag.length)===tag.name){
+        if(/^(?:$|[\s\p{P}\p{S}])/u.test(message.slice(tag.length))){
+          usedAutoReplyPrefix=true;
+          continue;
+        }
+      }
       // 이름은 조회 후보만 좁힌다. 캐시를 쓸 때도 이 태그의 종류와 이름을 먼저 확인한다.
-      if(!id(tagId)||tag.type&&tag.type!=='page'||!names.has(nameKey(tag.name)))throw other();
+      if(tag.type&&tag.type!=='page'||!names.has(nameKey(tag.name)))throw other();
       // /me의 사용자 이름이 달라지면 다시 확인하고, 요청마다 취소 신호가 다르므로 성공한 결과만 공유한다.
       const key=channel.id+'|'+session.generation+'|'+tagId+'|'+ownHandle;
       if(cached(verifiedPageAliases,key)?.verified===true)continue;
@@ -722,7 +735,6 @@ export function createSocialReplies({store,getCredentials,fetchImpl=globalThis.f
         throw fail('OWN_COMMENT_PROTECTED','우리 계정의 답장 기록이 있어요.');
       throw unverifiedReplyAuthor();
     }
-    if(!ig&&Array.isArray(child.message_tags))await verifyFacebookTags(session,channel,child.message_tags);
     const childAtMs=Date.parse(ig?child.timestamp:child.created_time);
     if(!Number.isFinite(childAtMs))throw fail('CHILD_TIMESTAMP_UNAVAILABLE','답글을 쓴 시각을 확인할 수 없어요.');
     const parent=await session.api(target,{fields:ig?fields+',replies.limit(50){'+INSTAGRAM_CHILD_FIELDS+'}':fields});
@@ -730,6 +742,9 @@ export function createSocialReplies({store,getCredentials,fetchImpl=globalThis.f
     const mismatch=()=>fail('COMMENT_MISMATCH','원댓글의 게시물이나 구조가 달라졌어요.');
     const rootId=parent.parent?.id,parentIsOwn=metaOwn(parent,channel,session);
     if(parent.parent_id||ig&&(rootId||parent.media?.id!==row.nativePostId)||!ig&&parent.object!=null&&parent.object.id!==row.nativePostId)throw mismatch();
+    if(!ig&&Array.isArray(child.message_tags))await verifyFacebookTags(session,channel,child.message_tags,{
+      replyToOwnParent:parentIsOwn,parentOwnName:parent.from?.name||'',message:child.message,
+    });
     let root=parent;
     if(rootId!=null){
       // 직계 부모가 페이지 답글인지 단건 조회의 from.id로만 확인한다.
