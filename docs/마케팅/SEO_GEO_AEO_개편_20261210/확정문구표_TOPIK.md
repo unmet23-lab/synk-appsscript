@@ -1,5 +1,7 @@
 # SYNK 한국어 교육 FAQ 및 실무 가이드 5편 확정 문구표 (`/korean/`, `/en/korean/`, `/guides/topik-4-study-roadmap/`, `/en/guides/topik-4-study-roadmap/`)
 
+> **2026년 12월 12일에 접은 계획:** 몽골 울란바토르에 오프라인 학원을 여는 계획은 12월 12일에 접었다([결정](../../_ops/결정.md) 12-12 행). 이 표에서 울란바토르 교실을 준비한다는 문장과 교실 과정 뒤 4급에 못 미치면 연장해 준다는 문장은 쓰지 않는다. 지금 공개된 `/korean/` 쪽에도 이 문장은 없다.
+
 > 작성: 네온 직접 작성 정본 (2026-12-10, 대외 신뢰도 글쓰기 네온·카본 전담 원칙 및 `tools/lib/거둔말.json` 준수)
 > 적용 대상:
 > - 기존 `/korean/index.html` 및 `/en/korean/index.html` (JSON-LD `Organization(#org)` + `Course` + `FAQPage` 및 1:1 보이는 FAQ 섹션 + 가이드 링크 추가)
