@@ -24,79 +24,35 @@
   --ws-cta:#141414;--ws-cta-hover:#000;--ws-cta-ink:#FED027;--ws-decide:#141414;--ws-decide-hover:#000;--ws-decide-ink:#FED027;
   --ws-accent:#141414;--ws-accent-hover:#000;
 }
-/* 워크스페이스 안 바탕(2026-12-06 유호님 확정): 종이(기본) · 검정 둘. 노랑은 입구에만 남는다. workspace-theme.js가 <html data-lobby-theme>를 붙이고,
-   바탕이 바꾸는 것은 바탕 면과 그 위에 바로 선 글 · 선 · 칩 · 지금 자리 알약 · 로고 색뿐이다. 유리 판과 종이 판 안은 두 바탕 모두 같다 */
+/* 워크스페이스 안 바탕(12-13 클라이언트 틀): 바탕 위의 값은 workspace-client.css의 한 벌 토큰(--cl-*, 검정 기본과 흰 판)을 가리킨다.
+   판 안(유리, 종이, 판 글 색)은 두 판 모두 그대로다. 사람 화면(member-organization.css)처럼 옛 이름을 쓰는 화면도 이 값을 따라간다.
+   「내 수업」 단독 쪽(.teaching-only-shell)도 body에 걸린 같은 토큰을 받는다. var()의 대체값은 토큰이 없을 때를 위한 것이라 기본 판(검정)의 값으로 둔다(카본 J2) */
 .synk-workspace,.teaching-only-shell{
-  --lobby-bg:#F3F1EB;--lobby-fg:#161618;--lobby-mute:rgba(22,22,24,.66);--lobby-fg2:rgba(22,22,24,.72);--lobby-soft:rgba(22,22,24,.065);--lobby-line:rgba(22,22,24,.12);--lobby-tagline:rgba(22,22,24,.22);
-  --lobby-chip:rgba(255,255,255,.8);--lobby-rowhover:rgba(255,255,255,.62);--lobby-off:rgba(255,255,255,.52);--lobby-off-fg:rgba(22,22,24,.58);
-  --lobby-solid:#161618;--lobby-solid-fg:#FED027;--lobby-logo:none;--lobby-shade:42,38,30;--lobby-sel:rgba(22,22,24,.14);
+  --lobby-bg:var(--cl-bg,#0a0a0a);--lobby-fg:var(--cl-ink,#fff);--lobby-mute:var(--cl-mute,rgba(255,255,255,.64));--lobby-fg2:var(--cl-body,rgba(255,255,255,.86));--lobby-soft:var(--cl-sel,rgba(255,255,255,.08));--lobby-line:var(--cl-line2,rgba(255,255,255,.14));--lobby-tagline:var(--cl-faint,rgba(255,255,255,.5));
+  --lobby-chip:var(--cl-raise,#151515);--lobby-rowhover:var(--cl-hover,rgba(255,255,255,.04));--lobby-off:var(--cl-hover,rgba(255,255,255,.04));--lobby-off-fg:var(--cl-faint,rgba(255,255,255,.5));
+  --lobby-solid:var(--cl-btn,#fff);--lobby-solid-fg:var(--cl-btnink,#0a0a0a);--lobby-logo:none;--lobby-shade:42,38,30;--lobby-sel:var(--cl-sel,rgba(255,255,255,.08));
 }
-/* 종이: 따뜻한 건축 종이 바탕. 노랑은 먹 단추의 글자에만 남는다 */
-html[data-lobby-theme="paper"] .synk-workspace,html[data-lobby-theme="paper"] .teaching-only-shell{
-  --lobby-bg:#F3F1EB;--lobby-fg:#161618;--lobby-mute:rgba(22,22,24,.66);--lobby-fg2:rgba(22,22,24,.72);--lobby-soft:rgba(22,22,24,.065);--lobby-line:rgba(22,22,24,.12);--lobby-tagline:rgba(22,22,24,.22);
-  --lobby-chip:rgba(255,255,255,.8);--lobby-rowhover:rgba(255,255,255,.62);--lobby-off:rgba(255,255,255,.52);--lobby-off-fg:rgba(22,22,24,.58);
-  --lobby-solid:#161618;--lobby-solid-fg:#FED027;--lobby-logo:none;--lobby-shade:42,38,30;--lobby-sel:rgba(22,22,24,.14);
-}
-/* 검정: 깊은 흑요석 바탕. 바탕 위 글은 밝은 미색이고, 지금 자리 알약은 노랑이다 */
-html[data-lobby-theme="night"] .synk-workspace,html[data-lobby-theme="night"] .teaching-only-shell{
-  --lobby-bg:#0E0F12;--lobby-fg:#F3F1EC;--lobby-mute:rgba(243,241,236,.68);--lobby-fg2:rgba(243,241,236,.76);--lobby-soft:rgba(243,241,236,.08);--lobby-line:rgba(243,241,236,.14);--lobby-tagline:rgba(243,241,236,.32);
-  --lobby-chip:rgba(243,241,236,.1);--lobby-rowhover:rgba(243,241,236,.06);--lobby-off:rgba(243,241,236,.05);--lobby-off-fg:rgba(243,241,236,.5);
-  --lobby-solid:#FED027;--lobby-solid-fg:#141414;--lobby-logo:invert(1);--lobby-shade:0,0,0;--lobby-sel:rgba(254,208,39,.36);
+/* 판 표시가 없을 때(테마 대본이 붙기 전)도 검정이 기본이라, 검정 보조 토큰은 흰 판이 아닐 때 건다(카본 J1) */
+html:not([data-lobby-theme="paper"]) .synk-workspace,html:not([data-lobby-theme="paper"]) .teaching-only-shell{
+  --lobby-logo:invert(1);--lobby-shade:0,0,0;
   /* 유리 판이 검은 바탕을 조금 비쳐 어두워지므로 판 안의 가장 흐린 글만 한 단계 진하게 한다 */
   --lobby-label3:rgba(38,38,42,.8);
 }
-/* 쪽 바탕(쪽 끝 · 스크롤 너머)도 틀 바탕과 같다. 입구는 늘 노랑, 안은 종이 · 검정이다(카본 A1: 고른 바탕이 기본값보다 특이도가 높아야 이긴다) */
+/* 쪽 바탕(쪽 끝 · 스크롤 너머)도 틀 바탕과 같다. 입구는 늘 노랑, 안은 검정(기본) · 흰 판이다(카본 A1: 고른 바탕이 기본값보다 특이도가 높아야 이긴다) */
 html:has(.auth-layout),html:has(.boot-shell){--lobby-page:#FED027;background:var(--lobby-page)}
-html:has(.synk-workspace),html:has(.teaching-only-shell){--lobby-page:#F3F1EB;background:var(--lobby-page)}
-html[data-lobby-theme="paper"]:has(.synk-workspace),html[data-lobby-theme="paper"]:has(.teaching-only-shell){--lobby-page:#F3F1EB}
-html[data-lobby-theme="night"]:has(.synk-workspace),html[data-lobby-theme="night"]:has(.teaching-only-shell){--lobby-page:#0E0F12}
-/* 검정에서는 스크롤 손잡이(style.css의 검정 18%)가 검은 바탕에 묻힌다. 검은 바탕과 밝은 판 위에서 모두 보이는 중간 회색으로 둔다. 쪽 전체 스크롤은 html이 맡는다. 「내 수업」 단독 쪽(.teaching-only-shell)도 같다(Fable ws-lobby-20261127d P2 · ws-lobby-20261127e P2). 입구는 노랑이라 빠진다 */
-html[data-lobby-theme="night"]:has(.synk-workspace),html[data-lobby-theme="night"]:has(.teaching-only-shell),html[data-lobby-theme="night"] .synk-workspace *,html[data-lobby-theme="night"] .teaching-only-shell *{scrollbar-color:rgba(170,170,170,.6) transparent}
-html[data-lobby-theme="night"]:has(.synk-workspace)::-webkit-scrollbar-thumb,html[data-lobby-theme="night"]:has(.teaching-only-shell)::-webkit-scrollbar-thumb,html[data-lobby-theme="night"] .synk-workspace *::-webkit-scrollbar-thumb,html[data-lobby-theme="night"] .teaching-only-shell *::-webkit-scrollbar-thumb{background:rgba(170,170,170,.6)}
-html[data-lobby-theme="night"]:has(.synk-workspace)::-webkit-scrollbar-thumb:hover,html[data-lobby-theme="night"]:has(.teaching-only-shell)::-webkit-scrollbar-thumb:hover,html[data-lobby-theme="night"] .synk-workspace *::-webkit-scrollbar-thumb:hover,html[data-lobby-theme="night"] .teaching-only-shell *::-webkit-scrollbar-thumb:hover{background:rgba(200,200,200,.8)}
-body:has(.synk-workspace),body:has(.teaching-only-shell){background:var(--lobby-page,#F3F1EB)}
+html:has(.synk-workspace),html:has(.teaching-only-shell){--lobby-page:#0a0a0a;background:var(--lobby-page)}
+html[data-lobby-theme="paper"]:has(.synk-workspace),html[data-lobby-theme="paper"]:has(.teaching-only-shell){--lobby-page:#fff}
+html[data-lobby-theme="night"]:has(.synk-workspace),html[data-lobby-theme="night"]:has(.teaching-only-shell){--lobby-page:#0a0a0a}
+/* 검정(판 표시가 없을 때 포함, 카본 J1)에서는 스크롤 손잡이(style.css의 검정 18%)가 검은 바탕에 묻힌다. 검은 바탕과 밝은 판 위에서 모두 보이는 중간 회색으로 둔다. 쪽 전체 스크롤은 html이 맡는다. 「내 수업」 단독 쪽(.teaching-only-shell)도 같다(Fable ws-lobby-20261127d P2 · ws-lobby-20261127e P2). 입구는 노랑이라 빠진다 */
+html:not([data-lobby-theme="paper"]):has(.synk-workspace),html:not([data-lobby-theme="paper"]):has(.teaching-only-shell),html:not([data-lobby-theme="paper"]) .synk-workspace *,html:not([data-lobby-theme="paper"]) .teaching-only-shell *{scrollbar-color:rgba(170,170,170,.6) transparent}
+html:not([data-lobby-theme="paper"]):has(.synk-workspace)::-webkit-scrollbar-thumb,html:not([data-lobby-theme="paper"]):has(.teaching-only-shell)::-webkit-scrollbar-thumb,html:not([data-lobby-theme="paper"]) .synk-workspace *::-webkit-scrollbar-thumb,html:not([data-lobby-theme="paper"]) .teaching-only-shell *::-webkit-scrollbar-thumb{background:rgba(170,170,170,.6)}
+html:not([data-lobby-theme="paper"]):has(.synk-workspace)::-webkit-scrollbar-thumb:hover,html:not([data-lobby-theme="paper"]):has(.teaching-only-shell)::-webkit-scrollbar-thumb:hover,html:not([data-lobby-theme="paper"]) .synk-workspace *::-webkit-scrollbar-thumb:hover,html:not([data-lobby-theme="paper"]) .teaching-only-shell *::-webkit-scrollbar-thumb:hover{background:rgba(200,200,200,.8)}
+body:has(.synk-workspace),body:has(.teaching-only-shell){background:var(--lobby-page,#0a0a0a)}
 body:has(.auth-layout),body:has(#app.boot-shell){background:#FED027}
 .synk-workspace ::selection,.auth-layout ::selection{background:var(--lobby-sel)}
 
-/* ── 틀: 종이 · 검정 바탕, 메뉴는 바탕 위에 바로 선다 ── */
-.app-shell.synk-workspace{background:var(--lobby-bg);color:var(--lobby-fg)}
-.synk-workspace .ws-side{background:transparent;border-right:0;padding:18px 12px 14px 16px}
-.synk-workspace .ws-side-brand{padding:6px 10px 22px;gap:8px;color:var(--lobby-fg)}
-.synk-workspace .ws-side-brand .brand-logo{width:auto;height:22px;margin:0;filter:var(--lobby-logo)}
-.synk-workspace .ws-side-brand span{padding:0;font:500 15px/1 var(--lobby-num);letter-spacing:-.01em;color:var(--lobby-fg)}
-.synk-workspace .ws-side-head{color:var(--lobby-mute)}
-.synk-workspace .ws-side-scope>span{color:var(--lobby-mute)}
-.synk-workspace .ws-side-scope select,.synk-workspace .ws-side-find{border:0;border-radius:12px;background:var(--lobby-glass);box-shadow:var(--lobby-float);color:var(--lobby-label)}
-.synk-workspace .ws-side-find:hover{box-shadow:0 0 0 .5px rgba(0,0,0,.08),0 1px 2px rgba(0,0,0,.06),0 10px 22px -12px rgba(var(--lobby-shade),.42)}
-.synk-workspace .ws-side-find kbd{border:0;background:rgba(20,20,20,.06);color:var(--lobby-label2)}
-.synk-workspace .ws-side-link,.synk-workspace .ws-side-sublink{color:var(--lobby-fg);border-radius:12px}
-.synk-workspace .ws-side-link:hover,.synk-workspace .ws-side-sublink:hover{background:var(--lobby-soft);color:var(--lobby-fg)}
-.synk-workspace .ws-side-link[aria-current="page"],.synk-workspace .ws-side-sublink[aria-current="page"]{background:var(--lobby-solid);color:var(--lobby-solid-fg)}
-.synk-workspace .ws-side-link[aria-current="page"] .ws-side-ic{color:var(--lobby-solid-fg)}
-.synk-workspace .ws-side-ic{color:var(--lobby-fg)}
-.synk-workspace .ws-turn-count{background:var(--lobby-solid);color:var(--lobby-solid-fg);font-family:var(--lobby-num)}
-/* 안 읽은 수 · 탭의 수는 바탕 위에서 흐린 글(4.5:1 이상)이다(Fable F6) */
-.synk-workspace .ws-tabchip .ws-num{color:var(--lobby-mute)}
-@media (min-width:961px){
-  .synk-workspace .ws-side-link .messenger-unread,.synk-workspace .ws-side-link .nav-badge{color:var(--lobby-mute)}
-  .synk-workspace .ws-side-link[aria-current="page"] .messenger-unread,.synk-workspace .ws-side-link[aria-current="page"] .nav-badge{color:var(--lobby-solid-fg)}
-}
-/* 글자 없는 좁은 메뉴에서는 수가 그림 위의 알약이다 */
-@media (max-width:960px){.synk-workspace .ws-side-link .messenger-unread,.synk-workspace .ws-side-link .nav-badge,.synk-workspace .ws-side-link .ws-turn-count{background:var(--lobby-solid);color:var(--lobby-solid-fg)}}
-.synk-workspace .ws-side-link[aria-current="page"] .ws-turn-count{background:var(--lobby-solid-fg);color:var(--lobby-solid)}
-.synk-workspace .ws-side-foot{border-top-color:var(--lobby-line)}
-.synk-workspace .ws-side-me{border-radius:14px;color:var(--lobby-fg)}
-.synk-workspace .ws-side-me:hover{background:var(--lobby-soft)}
-.synk-workspace .ws-side-me-copy small,.synk-workspace .ws-side-me-copy span+span{color:var(--lobby-mute)}
-.synk-workspace .ws-co{border-radius:3px}
-/* 바탕 위의 초점 테는 바탕 글 색, 유리 · 종이 판 안은 먹이다 */
-.synk-workspace :focus-visible{outline-color:var(--lobby-fg)}
-.synk-workspace .ws-turn-lead :focus-visible,.synk-workspace .ws-office-extra :focus-visible,.synk-workspace .next-card :focus-visible,.synk-workspace .ws-office-more :focus-visible,.synk-workspace .ws-inbox-detail :focus-visible,.synk-workspace .ws-tools-drawer :focus-visible,.synk-workspace .ws-tabbar :focus-visible,.synk-workspace .ws-subnav :focus-visible,.synk-workspace:not([data-view="home"]) .workspace-main :focus-visible{outline-color:var(--lobby-ink)}
-/* 사무실 바탕 위에 선 단추 · 링크(추천 막대, 쌓인 다음 일 줄, 추천 아래 단추)도 바탕 글 색이다. marin-home.css의 .next-home a:focus-visible(0,2,1)보다 높게 잡고, 판 안은 그보다 한 단계 더 높여 먹으로 되돌린다(Fable F-2) */
-.synk-workspace .next-home button:focus-visible,.synk-workspace .next-home a:focus-visible,.synk-workspace .next-home summary:focus-visible,.synk-workspace .next-home h2:focus-visible{outline-color:var(--lobby-fg)}
-.synk-workspace .next-home .ws-turn-lead :focus-visible,.synk-workspace .next-home .next-card :focus-visible,.synk-workspace .next-home .ws-office-extra :focus-visible,.synk-workspace .next-home .ws-office-more :focus-visible{outline-color:var(--lobby-ink)}
 
-/* 바탕 고르기: 왼쪽 메뉴 아래(휴대폰은 「더보기」 시트) 동그란 색 둘(종이 · 검정). 고른 칸에 유리 면이 깔린다 */
+/* 바탕 고르기: 휴대폰 「더보기」 시트의 동그란 색 둘(흰 판 · 검정). 넓은 화면은 상태줄 단추 하나다(workspace-client.css) */
 .synk-workspace .ws-theme{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:8px 0 2px;padding:0 6px 0 10px}
 .synk-workspace .ws-theme-k{font:500 12px/1 var(--ws-sans);color:var(--lobby-mute)}
 .synk-workspace .ws-theme-picks{display:flex;gap:2px;padding:2px;border-radius:12px;background:var(--lobby-soft)}
@@ -104,243 +60,18 @@ body:has(.auth-layout),body:has(#app.boot-shell){background:#FED027}
 .synk-workspace .ws-theme-pick:hover{background:var(--lobby-soft)}
 .synk-workspace .ws-theme-pick[aria-checked="true"]{background:var(--lobby-glass);box-shadow:var(--lobby-float)}
 .synk-workspace .ws-theme-pick i{display:block;width:16px;height:16px;border-radius:50%;box-shadow:inset 0 0 0 1px rgba(0,0,0,.14)}
-.synk-workspace .ws-theme-pick[data-lobby-theme-pick="paper"] i{background:#F3F1EB}
-.synk-workspace .ws-theme-pick[data-lobby-theme-pick="night"] i{background:#0E0F12;box-shadow:inset 0 0 0 1px rgba(255,255,255,.18)}
+.synk-workspace .ws-theme-pick[data-lobby-theme-pick="paper"] i{background:#fff}
+.synk-workspace .ws-theme-pick[data-lobby-theme-pick="night"] i{background:#0a0a0a;box-shadow:inset 0 0 0 1px rgba(255,255,255,.18)}
 .synk-workspace .ws-theme-pick:focus-visible{outline:2px solid var(--lobby-fg);outline-offset:1px}
-/* 「더보기」 시트는 밝은 종이 판이다 */
+/* 「더보기」 시트는 클라이언트 틀의 뜬 면(--cl-float)이라 글과 고름도 틀 토큰을 쓴다(카본 I2: 검정 시트 위의 검은 글) */
 .synk-workspace .ws-tools-drawer .ws-theme{margin:4px 0 6px;padding:10px 12px}
-.synk-workspace .ws-tools-drawer .ws-theme-k{font-size:14px;color:var(--lobby-label)}
-.synk-workspace .ws-tools-drawer .ws-theme-picks{background:rgba(20,20,20,.06)}
+.synk-workspace .ws-tools-drawer .ws-theme-k{font-size:14px;color:var(--cl-body,var(--lobby-label))}
+.synk-workspace .ws-tools-drawer .ws-theme-picks{background:var(--cl-sel,rgba(20,20,20,.06))}
 .synk-workspace .ws-tools-drawer .ws-theme-pick{width:44px;height:36px}
-.synk-workspace .ws-tools-drawer .ws-theme-pick:hover{background:rgba(20,20,20,.06)}
-.synk-workspace .ws-tools-drawer .ws-theme-pick[aria-checked="true"]{background:#fff;box-shadow:0 0 0 .5px rgba(0,0,0,.08),0 2px 6px -2px rgba(0,0,0,.18)}
+.synk-workspace .ws-tools-drawer .ws-theme-pick:hover{background:var(--cl-hover,rgba(20,20,20,.06))}
+.synk-workspace .ws-tools-drawer .ws-theme-pick[aria-checked="true"]{background:var(--cl-raise,#fff);box-shadow:inset 0 0 0 1px var(--cl-line2,rgba(0,0,0,.08))}
 .synk-workspace .ws-tools-drawer .ws-theme-pick i{width:20px;height:20px}
-.synk-workspace .ws-tools-drawer .ws-theme-pick:focus-visible{outline-color:var(--lobby-ink)}
-/* 761~960px 그림 메뉴: 이름을 감추고 둘을 세로로 쌓는다 */
-@media (min-width:761px) and (max-width:960px){
-  .synk-workspace .ws-side .ws-theme{justify-content:center;padding:0}
-  .synk-workspace .ws-side .ws-theme-k{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
-  .synk-workspace .ws-side .ws-theme-picks{flex-direction:column}
-}
-@media (max-width:760px){.synk-workspace .ws-side .ws-theme{display:none}}
-
-/* 사무실 · 내 차례 밖의 화면은 바탕 위의 종이 한 장 안에 그대로 선다 */
-.synk-workspace .workspace-body{background:transparent}
-.synk-workspace:not([data-view="home"]) .workspace-body{padding:12px 12px 12px 0}
-/* 판의 높이는 .workspace-body(flex, 화면 높이)가 정한다. 메신저처럼 높이를 스스로 정하는 화면을 덮지 않는다(Fable F1: 휴대폰 메신저 목록 아래가 탭에 가려졌다) */
-/* 판 안의 글은 바탕 색(밤의 밝은 글)을 물려받지 않고 판 글 색에서 시작한다(카본 A2) */
-.synk-workspace:not([data-view="home"]) .workspace-main{background:var(--lobby-paper);border-radius:24px;box-shadow:var(--lobby-lift);color:var(--lobby-label)}
-.synk-workspace[data-view="messenger"] .workspace-main{overflow:hidden}
-/* 761~960px의 하위 메뉴 띠는 종이 판의 윗머리로 붙는다(Fable F4) */
-@media (min-width:761px) and (max-width:960px){
-  .synk-workspace:not([data-view="home"]) .ws-subnav{background:var(--lobby-paper);border-radius:24px 24px 0 0;border-bottom:.5px solid var(--lobby-hair);color:var(--lobby-label)}
-  .synk-workspace:not([data-view="home"]) .workspace-body:has(>.ws-subnav) .workspace-main{border-radius:0 0 24px 24px}
-}
-.synk-workspace[data-view="home"] .workspace-main{background:transparent}
-
-/* ── 사무실: 왼쪽은 시계 · 인사 · 방 · 운영 상태, 오른쪽은 1순위 카드와 그 뒤에 겹쳐 선 다음 일 ── */
-.synk-workspace .next-home.ws-office{max-width:1480px;padding:40px 48px 64px;grid-template-columns:minmax(300px,.86fr) minmax(0,1.14fr);grid-template-areas:'date t1' 'hello t1' 'office t1' 'extra t1' 'more more';grid-template-rows:auto auto auto 1fr auto;column-gap:56px;row-gap:30px;align-items:start}
-.synk-workspace .ws-office>*{min-width:0}
-.synk-workspace .ws-office>.ws-office-date{grid-area:date}
-.synk-workspace .ws-office>.ws-office-hello{grid-area:hello}
-.synk-workspace .ws-office>.ws-office-map{grid-area:office}
-.synk-workspace .ws-office>.ws-office-extra{grid-area:extra}
-.synk-workspace .ws-office>.ws-office-more{grid-area:more;margin-top:10px}
-.synk-workspace .ws-office-t1{grid-area:t1;min-width:0;display:flex;flex-direction:column;padding-top:6px}
-.synk-workspace .ws-office-date{margin:0;padding:0;border:0;display:flex;flex-direction:column;gap:16px;color:var(--lobby-fg)}
-.synk-workspace .ws-clock{font:300 clamp(96px,9.6vw,150px)/.84 var(--lobby-clock);letter-spacing:-.04em;font-variant-numeric:lining-nums tabular-nums;margin-left:-.05em}
-.synk-workspace .ws-day{font:500 14px/1 var(--lobby-num);letter-spacing:.01em;color:var(--lobby-mute)}
-.synk-workspace .ws-office-hello{margin:0}
-.synk-workspace .ws-hello{font:300 clamp(26px,2.3vw,34px)/1.36 var(--lobby-serif);letter-spacing:-.025em;color:var(--lobby-fg);text-wrap:pretty}
-.synk-workspace .ws-hello b{font-weight:300}
-.synk-workspace .ws-hello .ws-num{font:inherit;font-weight:300}
-.synk-workspace .ws-office-notes .wa-scope-label{color:var(--lobby-mute)}
-.synk-workspace .ws-office-notes .wa-scope-summary{color:var(--lobby-fg)}
-
-/* 다음 일: 지갑처럼 같은 쪽으로 위에 쌓인 머리 줄. 가까운 장일수록 넓고 앞에 선다(대각선으로 밀지 않는다) */
-.synk-workspace .ws-office-t1 .ws-turn-rest{order:-1;position:relative;z-index:1;display:flex;flex-direction:column-reverse;align-items:center;margin:0;border:0}
-.synk-workspace .ws-office-t1 .ws-turn-rest>li{position:relative;width:100%;margin:0 0 -18px;border:0}
-.synk-workspace .ws-office-t1 .ws-turn-rest>li:nth-child(1){z-index:6;width:calc(100% - 28px)}
-.synk-workspace .ws-office-t1 .ws-turn-rest>li:nth-child(2){z-index:5;width:calc(100% - 56px)}
-.synk-workspace .ws-office-t1 .ws-turn-rest>li:nth-child(3){z-index:4;width:calc(100% - 84px)}
-.synk-workspace .ws-office-t1 .ws-turn-rest>li:nth-child(4){z-index:3;width:calc(100% - 112px)}
-.synk-workspace .ws-office-t1 .ws-turn-rest>li:nth-child(n+5){z-index:2;width:calc(100% - 140px)}
-.synk-workspace .ws-office-t1 .ws-turn-rest .ws-trow{display:flex;align-items:center;gap:10px;width:100%;height:62px;margin:0;padding:0 18px 18px 16px;border-radius:22px 22px 0 0;background:var(--lobby-glass);-webkit-backdrop-filter:saturate(180%) blur(24px);backdrop-filter:saturate(180%) blur(24px);box-shadow:0 0 0 .5px rgba(0,0,0,.06),0 -10px 24px -18px rgba(var(--lobby-shade),.45);color:var(--lobby-label);transition:transform .25s cubic-bezier(.2,.7,.2,1),box-shadow .25s}
-.synk-workspace .ws-office-t1 .ws-turn-rest a.ws-trow:hover{background:var(--lobby-glass);transform:translateY(-4px);box-shadow:0 0 0 .5px rgba(0,0,0,.08),0 -14px 28px -18px rgba(var(--lobby-shade),.55)}
-.synk-workspace .ws-office-t1 .ws-turn-rest .ws-qn{flex:none;align-self:center;width:20px;text-align:right;font:600 12px/1 var(--lobby-num);font-variant-numeric:tabular-nums;color:var(--lobby-label3)}
-.synk-workspace .ws-office-t1 .ws-turn-rest .ws-turn-k{flex:none;max-width:34%;display:flex;align-items:center;gap:7px;overflow:hidden;white-space:nowrap;font:500 12px/1.2 var(--ws-sans);color:var(--lobby-label2)}
-.synk-workspace .ws-office-t1 .ws-turn-rest .ws-turn-k .ws-co{width:18px;height:18px;border-radius:6px;box-shadow:inset 0 0 0 .5px rgba(0,0,0,.08),inset 0 1px 0 rgba(255,255,255,.35)}
-.synk-workspace .ws-office-t1 .ws-turn-rest .ws-turn-t{flex:1;min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;font:600 14.5px/1.2 var(--ws-sans);letter-spacing:-.012em;color:var(--lobby-label)}
-.synk-workspace .ws-office-t1 .ws-turn-rest .ws-turn-d{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
-.synk-workspace .ws-office-t1 .ws-turn-rest .ws-go{flex:none;font:600 13px/1 var(--ws-sans);color:var(--lobby-label2)}
-.synk-workspace .ws-office-t1 .ws-turn-rest .ws-trow.is-failed .ws-turn-t{color:var(--ws-danger)}
-/* 못 불러온 무리의 줄은 무리 이름과 설명을 감추지 않는다(Fable F3) */
-.synk-workspace .ws-office-t1 .ws-turn-rest .ws-trow.is-failed{height:auto;min-height:62px;flex-wrap:wrap;row-gap:4px;padding-top:12px;padding-bottom:26px}
-.synk-workspace .ws-office-t1 .ws-turn-rest .ws-trow.is-failed .ws-turn-d{position:static;width:auto;height:auto;overflow:visible;clip:auto;white-space:normal;order:9;flex-basis:100%;font-size:12.5px;color:var(--lobby-label2)}
-.synk-workspace .ws-office-t1 .ws-turn-rest .ws-qmore .ws-turn-t{font-weight:500;color:var(--lobby-label2)}
-
-/* 1순위: 맨 앞 유리 카드 한 장 */
-.synk-workspace .ws-office-t1 #ws-office-lead{position:relative;z-index:10}
-.synk-workspace .ws-office-t1 .ws-turn-lead{gap:10px;padding:32px 36px 30px;border:0;border-radius:26px;background:var(--lobby-glass);-webkit-backdrop-filter:saturate(180%) blur(28px);backdrop-filter:saturate(180%) blur(28px);box-shadow:var(--lobby-lift);color:var(--lobby-label)}
-.synk-workspace .ws-turn-lead .ws-turn-k{font:500 13px/1.4 var(--ws-sans);color:var(--lobby-label2)}
-.synk-workspace .ws-turn-lead .ws-turn-k .ws-co{width:18px;height:18px;border-radius:6px}
-.synk-workspace .ws-turn-lead .ws-qn{height:24px;padding:0 10px;background:var(--lobby-ink);color:var(--lobby-y);font:600 12px/1 var(--ws-sans)}
-.synk-workspace .ws-turn-lead .ws-turn-t{margin-top:6px;font:300 clamp(26px,2.5vw,36px)/1.3 var(--lobby-serif);letter-spacing:-.02em;color:var(--lobby-label)}
-.synk-workspace .ws-turn-lead .ws-turn-d{font-size:15px;color:var(--lobby-label2)}
-.synk-workspace .ws-turn-lead .ws-turn-a{margin-top:22px}
-.synk-workspace .ws-turn-lead.is-done .ws-turn-t{color:var(--lobby-label2)}
-.synk-workspace .ws-btn-go{min-height:54px;padding:0 26px;border-radius:14px}
-.synk-workspace .ws-turn-of{color:var(--lobby-label3)}
-.synk-workspace .ws-turn-of .ws-num{font-family:var(--lobby-num)}
-
-/* 방: 사무실 그림 대신 회사 색 둥근 네모가 붙은 유리 단추 여섯 */
-.synk-workspace .ws-office-map{min-width:0}
-.synk-workspace .ws-office-cap{margin:0 0 10px;font:600 13px/1.4 var(--ws-sans);color:var(--lobby-fg)}
-.synk-workspace .ws-office-figure{position:static;aspect-ratio:auto;border-radius:0;background:none;overflow:visible;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
-.synk-workspace .ws-office-img{display:none}
-.synk-workspace .ws-room{position:relative;left:auto;top:auto;width:auto;height:auto;min-height:52px;display:flex;align-items:center;padding:0 12px;border-radius:14px;background:var(--lobby-glass);box-shadow:var(--lobby-float);outline:0;transition:transform .2s cubic-bezier(.2,.7,.2,1),box-shadow .2s}
-.synk-workspace .ws-room:hover:not(:disabled),.synk-workspace .ws-room:focus-visible{background:var(--lobby-paper);transform:translateY(-2px);box-shadow:var(--lobby-raise)}
-.synk-workspace .ws-room:focus-visible{outline:2px solid var(--lobby-fg);outline-offset:2px}
-.synk-workspace .ws-room:disabled{background:var(--lobby-off);box-shadow:none}
-.synk-workspace .ws-room .ws-nametag,.synk-workspace .ws-room[data-room] .ws-nametag{position:static;left:auto;right:auto;top:auto;height:auto;padding:0;gap:9px;background:none;box-shadow:none;color:var(--lobby-label);font:600 13.5px/1.25 var(--ws-sans);white-space:normal}
-.synk-workspace .ws-room:hover:not(:disabled) .ws-nametag,.synk-workspace .ws-room:focus-visible .ws-nametag{background:none;color:var(--lobby-label)}
-.synk-workspace .ws-room:disabled .ws-nametag{color:var(--lobby-off-fg)}
-.synk-workspace .ws-room .ws-co,.synk-workspace .ws-room[data-room="lounge"] .ws-nametag::before,.synk-workspace .ws-room[data-room="desk"] .ws-nametag::before{flex:none;width:24px;height:24px;border-radius:7px;box-shadow:inset 0 0 0 .5px rgba(0,0,0,.08),inset 0 1px 0 rgba(255,255,255,.35)}
-.synk-workspace .ws-room[data-room="lounge"] .ws-nametag::before,.synk-workspace .ws-room[data-room="desk"] .ws-nametag::before{content:"";display:block}
-.synk-workspace .ws-room[data-room="lounge"] .ws-nametag::before{background:linear-gradient(155deg,#55524C,#141414 70%)}
-.synk-workspace .ws-room[data-room="desk"] .ws-nametag::before{background:linear-gradient(155deg,#D2CFC8,#8E8B85 70%)}
-
-/* 오늘 나가는 SNS · 운영 상태 · 다음 할 일: 위젯처럼 유리 판 한 장씩 */
-.synk-workspace .ws-office-extra{margin:0;padding:20px 22px 14px;border:0;border-radius:22px;background:var(--lobby-glass);box-shadow:var(--lobby-float);gap:10px;color:var(--lobby-label)}
-.synk-workspace .ws-office-extra h3{font:600 13px/1.4 var(--ws-sans);color:var(--lobby-label)}
-.synk-workspace .ws-office-extra h3+.ws-going{margin-bottom:6px}
-.synk-workspace .ws-going a{border-radius:12px;background:rgba(20,20,20,.05);color:var(--lobby-label)}
-.synk-workspace .ws-going a:hover{background:rgba(20,20,20,.09)}
-.synk-workspace .ws-going b,.synk-workspace .ws-going .ws-mono{font-family:var(--lobby-num)}
-.synk-workspace .ws-health div{padding:9px 0;border-bottom:.5px solid var(--lobby-hair)}
-.synk-workspace .ws-health div:last-child{border-bottom:0}
-.synk-workspace .ws-health dt{color:var(--lobby-label2)}
-.synk-workspace .ws-health dd{font:500 14px/1.4 var(--lobby-num);color:var(--lobby-label)}
-.synk-workspace .ws-office-next{margin-top:26px;padding:0;border:0}
-.synk-workspace .ws-office-next .next-card,.synk-workspace .ws-office-next .next-recommend-bar{border:0;border-radius:18px;background:var(--lobby-glass);box-shadow:var(--lobby-float);color:var(--lobby-label)}
-.synk-workspace .ws-office-next .next-recommend-bar{min-height:56px;padding:0 20px;font:600 14.5px/1 var(--ws-sans);transition:transform .2s cubic-bezier(.2,.7,.2,1),box-shadow .2s}
-.synk-workspace .ws-office-next .next-recommend-bar:hover:not(:disabled){background:var(--lobby-paper);transform:translateY(-2px);box-shadow:var(--lobby-raise)}
-/* 추천을 받은 뒤 바탕 위에 바로 서는 알림 띠 · 확인 중 · 확인 시각 글도 바탕 값을 쓴다. 오류 띠(is-error)는 불투명 분홍 면이라 그대로 둔다(Fable ws-lobby-20261127d P1) */
-.synk-workspace .ws-office-next .next-status,.synk-workspace .ws-office-next .next-asof{color:var(--lobby-mute)}
-.synk-workspace .ws-office-next .next-warning:not(.is-error){border-color:var(--lobby-line);border-left-color:var(--lobby-fg);background:var(--lobby-soft);color:var(--lobby-fg2)}
-.synk-workspace .ws-office-next .next-warning:not(.is-error)>span{color:var(--lobby-mute)}
-.synk-workspace .ws-office-more .next-assistant,.synk-workspace .ws-office-more .staff-stories,.synk-workspace .ws-office-more>section{border:0;border-radius:22px;background:var(--lobby-glass);box-shadow:var(--lobby-float);color:var(--lobby-label)}
-
-/* ── 내 차례: 왼쪽은 바탕 위의 순서, 오른쪽은 지금 고른 일 한 장 ── */
-.synk-workspace[data-home-section="inbox"] .workspace-main{background:transparent}
-.synk-workspace .ws-inbox{gap:18px;padding:14px 14px 14px 0}
-.synk-workspace .ws-inbox-list{background:transparent;border-right:0}
-.synk-workspace .ws-lh{gap:10px;padding:24px 12px 12px;border-bottom:0}
-.synk-workspace .ws-lh-date{font:500 13px/1.2 var(--lobby-num);color:var(--lobby-mute)}
-.synk-workspace .ws-lh-date .ws-mono{font-family:var(--lobby-num)}
-.synk-workspace .ws-lh-title{font:300 36px/1.2 var(--lobby-serif);letter-spacing:-.025em;color:var(--lobby-fg)}
-.synk-workspace .ws-coral-n{height:30px;padding:0 11px;border-radius:999px;background:var(--lobby-solid);color:var(--lobby-solid-fg);font:500 16px/1 var(--lobby-num)}
-.synk-workspace .ws-lh-sum{font-size:14.5px;color:var(--lobby-fg)}
-.synk-workspace .ws-backlink,.synk-workspace .ws-alllink{border-radius:10px;color:var(--lobby-fg)}
-.synk-workspace .ws-backlink:hover,.synk-workspace .ws-alllink:hover{background:var(--lobby-soft)}
-.synk-workspace .ws-roomstrip{display:none}
-.synk-workspace .ws-lbody{padding:2px 2px 28px}
-.synk-workspace .ws-grp{padding:14px 12px 8px}
-.synk-workspace .ws-grp b{color:var(--lobby-fg)}
-.synk-workspace .ws-grp span{color:var(--lobby-mute)}
-.synk-workspace .ws-grp.is-note{border-top-color:var(--lobby-line)}
-/* 「못 불러왔어요」 상자는 밝은 분홍 면이라 바탕 글 색을 쓰지 않는다(Fable F-1) */
-.synk-workspace .ws-grp.is-failed b{color:var(--lobby-label)}
-.synk-workspace .ws-grp.is-failed span{color:var(--ws-danger)}
-.synk-workspace .ws-grp.is-failed :focus-visible{outline-color:var(--lobby-ink)}
-.synk-workspace .ws-row{gap:12px;margin:0 0 4px;padding:12px;border-radius:16px;transition:background-color .15s,box-shadow .2s}
-.synk-workspace .ws-row:hover{background:var(--lobby-rowhover)}
-.synk-workspace .ws-row[aria-current="true"]{background:var(--lobby-glass);box-shadow:var(--lobby-float)}
-.synk-workspace .ws-r-n{background:var(--lobby-chip);box-shadow:none;font-family:var(--lobby-num);color:var(--lobby-fg)}
-.synk-workspace .ws-row[aria-current="true"] .ws-r-n{background:var(--lobby-ink);color:var(--lobby-y)}
-.synk-workspace .ws-r-ic{border-radius:10px;background:var(--lobby-chip);box-shadow:none;color:var(--lobby-fg)}
-.synk-workspace .ws-r-src{color:var(--lobby-mute)}
-.synk-workspace .ws-r-title{color:var(--lobby-fg)}
-.synk-workspace .ws-r-ctx{color:var(--lobby-fg2)}
-.synk-workspace .ws-row[aria-current="true"] .ws-r-src,.synk-workspace .ws-row[aria-current="true"] .ws-r-ctx{color:var(--lobby-label2)}
-/* 고른 줄은 유리 판이라 바탕 색과 상관없이 판 안의 글 색을 쓴다 */
-.synk-workspace .ws-row[aria-current="true"] .ws-r-title{color:var(--lobby-label)}
-.synk-workspace .ws-row[aria-current="true"] .ws-r-time{color:var(--lobby-label3)}
-.synk-workspace .ws-row[aria-current="true"] .ws-r-ic{background:rgba(20,20,20,.06);color:var(--lobby-label)}
-.synk-workspace .ws-r-time{color:var(--lobby-mute)}
-.synk-workspace .ws-r-time .ws-mono{font-family:var(--lobby-num)}
-.synk-workspace .ws-empty{color:var(--lobby-fg)}
-.synk-workspace .ws-tag{box-shadow:inset 0 0 0 1px var(--lobby-tagline);color:var(--lobby-fg)}
-.synk-workspace .ws-tag.is-warn{box-shadow:none;background:var(--lobby-solid);color:var(--lobby-solid-fg)}
-.synk-workspace .ws-row[aria-current="true"] .ws-tag,.synk-workspace .ws-inbox-detail .ws-tag{box-shadow:inset 0 0 0 1px rgba(20,20,20,.22);color:var(--lobby-label)}
-.synk-workspace .ws-row[aria-current="true"] .ws-tag.is-warn,.synk-workspace .ws-inbox-detail .ws-tag.is-warn{box-shadow:none;background:var(--lobby-ink);color:var(--lobby-y)}
-.synk-workspace .ws-inbox-detail{overflow:hidden;border-radius:26px;background:var(--lobby-glass);-webkit-backdrop-filter:saturate(180%) blur(28px);backdrop-filter:saturate(180%) blur(28px);box-shadow:var(--lobby-lift);color:var(--lobby-label)}
-.synk-workspace .ws-dbar{height:56px;padding:0 30px;border-bottom:.5px solid var(--lobby-hair)}
-.synk-workspace .ws-crumb{color:var(--lobby-label2)}
-.synk-workspace .ws-qbar{padding:20px 44px 0;color:var(--lobby-label3)}
-.synk-workspace .ws-qpos{font-family:var(--lobby-num);color:var(--lobby-label)}
-.synk-workspace .ws-dpad{padding:34px 44px 44px}
-.synk-workspace .ws-qbar+.ws-dpad{padding-top:22px}
-.synk-workspace .ws-src{color:var(--lobby-label2)}
-.synk-workspace .ws-src .ws-co{width:18px;height:18px;border-radius:6px}
-.synk-workspace .ws-d-title{font:300 clamp(28px,2.6vw,38px)/1.3 var(--lobby-serif);letter-spacing:-.02em;color:var(--lobby-label)}
-.synk-workspace .ws-d-lead{font-size:15.5px;line-height:1.75;color:var(--lobby-label)}
-.synk-workspace .ws-meta{border-top:.5px solid var(--lobby-hair)}
-.synk-workspace .ws-meta dt{color:var(--lobby-label3)}
-.synk-workspace .ws-meta dd{color:var(--lobby-label)}
-.synk-workspace .ws-meta .ws-mono{font-family:var(--lobby-num)}
-.synk-workspace .ws-acts{gap:10px}
-.synk-workspace .ws-btn{border-radius:12px}
-.synk-workspace .ws-acts .ws-btn{min-height:48px;padding:0 22px}
-.synk-workspace .ws-btn-line{box-shadow:inset 0 0 0 1.5px rgba(20,20,20,.28);color:var(--lobby-ink)}
-.synk-workspace .ws-btn-line:hover{background:transparent;box-shadow:inset 0 0 0 1.5px var(--lobby-ink)}
-.synk-workspace .ws-btn-text:hover{background:rgba(20,20,20,.06)}
-/* 라운지 목록의 「메신저 열기」는 바탕 위에 선다 */
-.synk-workspace .ws-inbox-list .ws-btn-line{box-shadow:inset 0 0 0 1.5px var(--lobby-tagline);color:var(--lobby-fg)}
-.synk-workspace .ws-inbox-list .ws-btn-line:hover{box-shadow:inset 0 0 0 1.5px var(--lobby-fg)}
-.synk-workspace .ws-hint{color:var(--lobby-label3)}
-.synk-workspace .ws-sent{border-radius:14px;background:rgba(20,20,20,.05)}
-.synk-workspace .ws-ta{border:1.5px solid rgba(20,20,20,.22);border-radius:12px;background:#fff}
-.synk-workspace .ws-cover{border-radius:16px}
-
-/* ── 휴대폰: 아래 탭과 「더보기」 시트도 유리 ── */
-.synk-workspace .ws-tabbar{background:rgba(255,255,255,.86);-webkit-backdrop-filter:saturate(180%) blur(24px);backdrop-filter:saturate(180%) blur(24px);border-top:.5px solid var(--lobby-hair)}
-.synk-workspace .ws-tab{color:rgba(20,20,20,.7)}
-.synk-workspace .ws-tab[aria-current="page"]{color:var(--lobby-ink)}
-.synk-workspace .ws-tools-drawer{background:var(--lobby-paper);border-radius:24px 24px 0 0;color:var(--lobby-label)}
-/* 겹쳐 띄우는 메신저도 종이 판과 같은 모서리다 */
-@media (min-width:761px){body:has(.synk-workspace[data-view="messenger"]) #workspace-messenger{border-radius:24px;overflow:hidden}}
-
-/* 좁은 화면: 한 줄로 서되 1순위 카드가 시계 · 인사 바로 다음에 온다 */
-@media (max-width:1100px){
-  .synk-workspace .next-home.ws-office{grid-template-columns:minmax(0,1fr);grid-template-areas:'date' 'hello' 't1' 'office' 'extra' 'more';grid-template-rows:none;padding:32px 32px 56px;row-gap:28px}
-  .synk-workspace .ws-office-t1{padding-top:12px}
-}
-@media (max-width:760px){
-  .synk-workspace:not([data-view="home"]) .workspace-body{padding:0}
-  .synk-workspace:not([data-view="home"]) .workspace-main{border-radius:0;box-shadow:none}
-  .synk-workspace .next-home.ws-office{padding:22px 16px 36px;row-gap:24px}
-  .synk-workspace .ws-clock{font-size:84px}
-  .synk-workspace .ws-hello{font-size:27px}
-  .synk-workspace .ws-office-cap{display:block}
-  .synk-workspace .ws-office-map{padding-top:0}
-  .synk-workspace .ws-office-figure{grid-template-columns:repeat(2,minmax(0,1fr))}
-  .synk-workspace .ws-room .ws-nametag,.synk-workspace .ws-room[data-room] .ws-nametag{top:auto;left:auto;height:auto;padding:0;font-size:13px}
-  .synk-workspace .ws-room .ws-nametag .ws-co{width:22px;height:22px}
-  .synk-workspace .ws-office-t1 .ws-turn-lead{padding:26px 22px 24px}
-  .synk-workspace .ws-office-t1 .ws-turn-rest>li:nth-child(1){width:calc(100% - 20px)}
-  .synk-workspace .ws-office-t1 .ws-turn-rest>li:nth-child(2){width:calc(100% - 40px)}
-  .synk-workspace .ws-office-t1 .ws-turn-rest>li:nth-child(3){width:calc(100% - 60px)}
-  .synk-workspace .ws-office-t1 .ws-turn-rest>li:nth-child(4){width:calc(100% - 80px)}
-  .synk-workspace .ws-office-t1 .ws-turn-rest>li:nth-child(n+5){width:calc(100% - 100px)}
-  .synk-workspace .ws-office-t1 .ws-turn-rest .ws-trow:not(.is-failed) .ws-turn-k{display:none}
-  .synk-workspace .ws-inbox{padding:0;gap:0}
-  .synk-workspace .ws-inbox-detail{border-radius:0}
-}
-@media (prefers-reduced-motion:reduce){
-  .synk-workspace .ws-office-t1 .ws-turn-rest .ws-trow,.synk-workspace .ws-room{transition:none}
-  .synk-workspace .ws-office-t1 .ws-turn-rest a.ws-trow:hover,.synk-workspace .ws-room:hover:not(:disabled){transform:none}
-}
+.synk-workspace .ws-tools-drawer .ws-theme-pick:focus-visible{outline-color:var(--cl-ring,var(--lobby-ink))}
 
 /* ── 들어오기 전: 목에 거는 사원증 ── */
 #app.boot-shell{background:var(--lobby-bg)}

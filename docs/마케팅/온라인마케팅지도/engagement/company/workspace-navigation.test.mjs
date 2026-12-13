@@ -879,11 +879,12 @@ test('GA10: 「3일 뒤 알림」이 성공하면 다시 읽기 전에 그 카�
   assert.deepEqual(paints,['r2'],'the screen is repainted without the handled card before the reload answers');
   assert.equal(ctx.crmHubState.urgentCount,1);
   // 끝까지 따라가 본다: 다시 읽기가 늦어도 처리한 카드는 화면에 남지 않는다
+  // 12-13 사무실: 처리 갈래가 여러 줄이 되어 중괄호 짝까지 잘라 쓴다
   const start=home.indexOf("if(action==='ws-crm-snooze')");
-  const line=home.slice(start,home.indexOf('\n',start));
+  const line=(()=>{let depth=0;for(let at=home.indexOf('{',start);at<home.length;at++){if(home[at]==='{')depth++;else if(home[at]==='}'&&!--depth)return home.slice(start,at+1);}throw Error('unclosed snooze block');})();
   const reloads=[];
   const run=vm.createContext({workspaceTurn:{busy:new Set(),crm:{at:5,data:{items:[{id:'r1'},{id:'r2'}]}}},crmHubState:{reminders:[{id:'rem-1'}],remindersLoaded:true,urgentLoaded:true,urgentCount:2},
-    notify(){},wsActForget(){},wsTurnRepaint(){},api:async()=>({ok:true}),
+    notify(){},wsTurnRepaint(){},api:async()=>({ok:true}),wsOfficePosOf:()=>0,wsOfficeAfterDone:()=>'stay',
     wsFindItem:()=>({key:'crm:r1',crm:{id:'r1',reminderId:'rem-1'}}),
     wsLoadCrmUrgent:opts=>{reloads.push({opts,items:run.workspaceTurn.crm.data.items.map(row=>row.id)});return new Promise(()=>{});}});
   vm.runInContext(rel129Fn(home,'wsCrmDropCard')+`function act(target,action){${line}}`,run);

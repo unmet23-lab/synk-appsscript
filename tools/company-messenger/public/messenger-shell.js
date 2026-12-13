@@ -53,17 +53,22 @@ export const SynkMessengerShell = Object.freeze({ NAV_GROUPS, shellHtml });
 // Exposed for app.js, which tests also evaluate as a classic script.
 if (typeof window !== 'undefined') window.SynkMessengerShell = SynkMessengerShell;
 
-// 바탕 색(종이 · 검정)을 회사 워크스페이스와 맞춘다(2026-12-06 유호님 「메신저도 검정」).
+// 바탕 색(흰 판, 검정 판)을 회사 워크스페이스와 맞춘다(2026-12-06 유호님 「메신저도 검정」).
+// 12-13 「응, 옮겨 지어」부터 규칙은 workspace-theme.js의 pick과 같다: 'paper'와 옛 기기의 'yellow'는 흰 판, 값이 없거나 모르는 값이거나 읽기가 실패하면 검정 판.
 // 같은 출처의 워크스페이스가 고른 값을 이 기기 저장소에서 먼저 읽고, 바꾸면 틀 밖에서 보내는 알림과 다른 탭의 저장소 변화를 따라간다.
 export const THEME_KEY = 'synk.workspace.lobby-theme';
-export const pickTheme = value => value === 'night' ? 'night' : 'paper';
+export const pickTheme = value => value === 'paper' || value === 'yellow' ? 'paper' : 'night';
 export function applyTheme(value, doc = typeof document !== 'undefined' ? document : null) {
   const theme = pickTheme(value);
   if (doc?.documentElement?.dataset && doc.documentElement.dataset.lobbyTheme !== theme) doc.documentElement.dataset.lobbyTheme = theme;
+  // 브라우저 겉(주소창 색, 기본 입력칸과 스크롤 막대)도 판을 따른다. 기본 판이 검정이라 정적 머리도 검정이다(카본 L1)
+  const night = theme === 'night';
+  doc?.querySelector?.('meta[name="theme-color"]')?.setAttribute?.('content', night ? '#0a0a0a' : '#ffffff');
+  doc?.querySelector?.('meta[name="color-scheme"]')?.setAttribute?.('content', night ? 'dark' : 'light');
   return theme;
 }
 export function readStoredTheme(storage) {
-  try { return pickTheme(storage?.getItem(THEME_KEY)); } catch { return 'paper'; }
+  try { return pickTheme(storage?.getItem(THEME_KEY)); } catch { return 'night'; }
 }
 export function installThemeSync(win = typeof window !== 'undefined' ? window : null) {
   if (!win || typeof win.addEventListener !== 'function') return null;

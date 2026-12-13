@@ -17,7 +17,8 @@ export const END = '/* ── 검정 안쪽 색 층 끝 ── */';
 export const SCOPE = 'html[data-lobby-theme="night"] :is(.synk-workspace:not([data-view="home"]):not([data-view="members"]) .workspace-main,.teaching-only-shell,body:has(.synk-workspace) [id="workspace-teaching"],body:has(.teaching-only-shell) [id="workspace-teaching"],body:has(.synk-workspace) [id="overlay"]:not(:has(.org-sheet)),body:has(.teaching-only-shell) [id="overlay"])';
 
 // 홈(사무실) · 사람 · 입구 · 메신저 겉 · 이미 검정을 따로 짠 파일은 빼고, 페이지가 싣는 순서대로 읽는다
-const SKIP_FILES = new Set(['workspace-lobby.css', 'workspace-jelly.css', 'member-organization.css', 'marin-home.css', 'path-cases.css']);
+// 12-13: 클라이언트 틀(workspace-client.css)은 제 토큰으로 검정과 흰 판을 함께 짜서 뺀다
+const SKIP_FILES = new Set(['workspace-lobby.css', 'workspace-jelly.css', 'workspace-client.css', 'member-organization.css', 'marin-home.css', 'path-cases.css']);
 const readLf = full => fs.readFileSync(full, 'utf8').replace(/\r\n/g, '\n');
 
 // CB10: 속성 순서 · ?v= 쿼리 · 닫는 슬래시에 흔들리지 않게 link를 읽고, @import도 원본에서 직접 따라간다. 빠진 파일이 있으면 조용히 넘기지 않고 멈춘다
@@ -86,10 +87,11 @@ const lstar = rgb => { const y = lum(rgb); return y > 0.008856 ? 116 * Math.cbrt
 const rgbToHsl = ([r, g, b]) => { r /= 255; g /= 255; b /= 255; const mx = Math.max(r, g, b), mn = Math.min(r, g, b); let h = 0, s = 0; const l = (mx + mn) / 2; if (mx !== mn) { const d = mx - mn; s = l > 0.5 ? d / (2 - mx - mn) : d / (mx + mn); h = mx === r ? (g - b) / d + (g < b ? 6 : 0) : mx === g ? (b - r) / d + 2 : (r - g) / d + 4; h /= 6; } return [h, s, l]; };
 const hslToRgb = ([h, s, l]) => { if (!s) return [l * 255, l * 255, l * 255]; const f = (p, q, t) => { if (t < 0) t += 1; if (t > 1) t -= 1; if (t < 1 / 6) return p + (q - p) * 6 * t; if (t < 1 / 2) return q; if (t < 2 / 3) return p + (q - p) * (2 / 3 - t) * 6; return p; }; const q = l < 0.5 ? l * (1 + s) : l + s - l * s, p = 2 * l - q; return [f(p, q, h + 1 / 3) * 255, f(p, q, h) * 255, f(p, q, h - 1 / 3) * 255]; };
 const mix = (a, b, t) => a.map((v, k) => v * t + b[k] * (1 - t));
-export const SURFACE = hexRgb('1A1D24'), SUBTLE = hexRgb('232732');
+// 12-13 클라이언트 틀의 검정 판(#0a0a0a 바탕, 무채색 회색)에 맞춰 푸른 기 없는 회색으로 옮긴다
+export const SURFACE = hexRgb('121212'), SUBTLE = hexRgb('1A1A1A');
 const neutral = rgb => Math.max(...rgb.slice(0, 3)) - Math.min(...rgb.slice(0, 3)) <= 18;
 // 밝기 뒤집기(무채색): 흰 판 → 흑요석 판, 먹 글 → 미색 글. 가운데 회색도 순서를 지킨 채 옮긴다
-const NEUTRAL_MAP = [[100, '1A1D24'], [97.5, '1F222A'], [96, '232732'], [93, '2A2F3B'], [88, '343A47'], [80, '454B59'], [70, '5E6370'], [58, '8A8882'], [46, 'A4A29C'], [32, 'C8C6C0'], [12, 'F3F1EC'], [0, 'F6F4EF']].map(([l, h]) => [l, hexRgb(h)]);
+const NEUTRAL_MAP = [[100, '121212'], [97.5, '161616'], [96, '1A1A1A'], [93, '202020'], [88, '2A2A2A'], [80, '3A3A3A'], [70, '555555'], [58, '8A8A8A'], [46, 'A3A3A3'], [32, 'C9C9C9'], [12, 'F5F5F5'], [0, 'FAFAFA']].map(([l, h]) => [l, hexRgb(h)]);
 const mapNeutral = rgb => { const L = lstar(rgb); for (let k = 0; k < NEUTRAL_MAP.length - 1; k++) { const [l1, c1] = NEUTRAL_MAP[k], [l2, c2] = NEUTRAL_MAP[k + 1]; if (L <= l1 && L >= l2) return mix(c1, c2, (L - l2) / (l1 - l2 || 1)); } return L > 100 ? NEUTRAL_MAP[0][1] : NEUTRAL_MAP.at(-1)[1]; };
 const lighten = (rgb, min = 4.6, against = SUBTLE) => { let [h, s, l] = rgbToHsl(rgb); s = Math.min(s, 0.85); let out = hslToRgb([h, s, l]); while (contrast(out, against) < min && l < 0.95) { l += 0.02; out = hslToRgb([h, s, l]); } return out; };
 const isYellow = rgb => { const [h, s, l] = rgbToHsl(rgb); return h > 0.09 && h < 0.18 && s > 0.6 && l > 0.45 && l < 0.8; };
@@ -107,17 +109,17 @@ export function mapColor(rgb, a, role, opts = {}) {
     if (alpha < 1) {
       if (role === 'shadow') return L < 50 ? fmt(rgb, a) : fmt([255, 255, 255], Math.min(alpha, 0.08));
       if (L < 50) {
-        if (role === 'fg') return fmt([243, 241, 236], Math.max(alpha, 0.72));
+        if (role === 'fg') return fmt([245, 245, 245], Math.max(alpha, 0.72));
         if (role === 'bg' && alpha >= 0.3) return fmt([0, 0, 0], Math.max(alpha, 0.5));
         return fmt([255, 255, 255], Math.min(alpha * 1.25, 0.5));
       }
       if (role === 'fg') return fmt([20, 20, 20], Math.max(alpha, 0.72));
-      if (role === 'bg') return alpha >= 0.5 ? fmt([26, 29, 36], alpha) : fmt([255, 255, 255], Math.max(alpha * 0.2, 0.03));
+      if (role === 'bg') return alpha >= 0.5 ? fmt([18, 18, 18], alpha) : fmt([255, 255, 255], Math.max(alpha * 0.2, 0.03));
       return fmt([255, 255, 255], Math.min(Math.max(alpha * 0.3, 0.08), 0.2));
     }
     if (role === 'shadow') return L < 50 ? fmt(rgb) : fmt([255, 255, 255], 0.08);
-    // 먹 주 단추는 밤에 회사 노랑 단추가 된다(사무실 검정과 같은 약속), 그 위 글은 먹
-    if (opts.yellow) { if (role === 'fg') return '#141414'; if (L < 25) return L < 12 ? '#FED027' : '#FFE054'; }
+    // 먹 주 단추는 밤에 흰 단추가 된다(12-13 클라이언트 틀의 검정 판 약속, 노랑은 배지에만 남긴다), 그 위 글은 먹
+    if (opts.yellow) { if (role === 'fg') return '#0A0A0A'; if (L < 25) return L < 12 ? '#FFFFFF' : '#E8E8E8'; }
     if (opts.keepDark && (role === 'fg' ? L > 80 : L < 20)) return fmt(rgb);
     let out = mapNeutral(rgb);
     if (role === 'fg' && L < 50 && contrast(out, SUBTLE) < 4.5) out = lighten(out, 4.5);
@@ -308,6 +310,14 @@ function emitFile(name, ctx) {
         }
       }
       if (!mapped.length) continue;
+      // 12-13: 같은 규칙에 바탕과 글자가 함께 있으면(상태 배지처럼 옅은 판 위의 같은 색 글) 옮긴 둘끼리도 4.5:1을 지킨다.
+      // 글자는 검정 판(SUBTLE)에 견줘 밝혔으니, 그 규칙의 판이 더 밝으면 글자를 그 판에 견줘 한 번 더 밝힌다
+      const bgOut = mapped.find(x => x[0] === 'background-color'), fgOut = mapped.find(x => x[0] === 'color');
+      if (bgOut && fgOut) {
+        const solid = txt => { const m = /^[\w-]+:([^;!]+?)(\s*!important)?$/.exec(txt); const c = m && parseColor(m[1].trim()); return c && (c.a === undefined || c.a >= 0.99) ? c.rgb : null; };
+        const bgC = solid(bgOut[1]), fgC = solid(fgOut[1]);
+        if (bgC && fgC && lstar(fgC) > lstar(bgC) && contrast(fgC, bgC) < 4.5) fgOut[1] = fgOut[1].replace(/^(color:)[^;!]+/, `$1${fmt(lighten(fgC, 4.6, bgC))}`);
+      }
       const put = (list, sels, txt) => { if (!sels.length || !txt) return; const body = `${sels.join(',')}{${txt}}`; list.push(wrap.length ? wrap.map(w => w + '{').join('') + body + '}'.repeat(wrap.length) : body); };
       const fullText = mapped.map(x => x[1]).join(';');
       const nonRootInner = inner.filter(m => m.nested !== '').map(m => nestSafe(m.nested));

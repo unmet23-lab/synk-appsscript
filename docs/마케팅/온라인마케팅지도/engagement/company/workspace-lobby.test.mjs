@@ -1,5 +1,6 @@
 // 워크스페이스 로비 겉(11-26 유호님 「우리 지금 만들어가고있는 시안처럼 여기도 전체적으로 시안느낌으로」 · 「싱ㅋ 이것도 이제 별로야. 삭제시켜줘」).
 // 노란 바탕 위 글자 명암비, 선택자 범위, 맨 끝 스타일 연결, 글자 로고 없음, 글꼴 파일을 지킨다.
+// 12-13 「응, 옮겨 지어」: 워크스페이스 안은 클라이언트 틀(workspace-client.css)의 검정(기본) · 흰 판이고 사이드바와 사무실 겉은 그 틀로 옮겼다. 여기서는 입구, 바탕 값, 고르기, 부트를 지킨다.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -25,34 +26,36 @@ test('text on the yellow entry and on the glass panels keeps 4.5:1, and the ink 
     const c = rgba(name), fg = over(c.a, c.rgb, glass);
     assert.ok(ratio(fg, glass) >= 4.5, name + ' on glass ' + ratio(fg, glass).toFixed(2));
   }
-  // 찾기 칸의 단축키 글은 유리 위 옅은 먹 면 위에 선다(카본 A4)
-  const l2 = rgba('lobby-label2'), kbdBg = over(0.06, ink, glass);
-  assert.ok(css.includes('.ws-side-find kbd{border:0;background:rgba(20,20,20,.06);color:var(--lobby-label2)}'));
-  assert.ok(ratio(over(l2.a, l2.rgb, kbdBg), kbdBg) >= 4.5, 'kbd ' + ratio(over(l2.a, l2.rgb, kbdBg), kbdBg).toFixed(2));
+  // 12-13: 찾기 칸과 그 단축키 글은 클라이언트 틀의 제목줄 명령창이 맡는다. 로비 겉에는 옛 사이드바 찾기 칸이 남지 않는다
+  assert.ok(!css.includes('.ws-side-find'));
   // 목록 줄의 보조 글(노랑 바로 위)
   const ctx = Number(/--lobby-fg2:rgba\(20,20,20,([.\d]+)\)/.exec(css)[1]);
   assert.ok(ratio(over(ctx, ink, y), y) >= 4.5, 'row context on yellow');
   assert.match(css, /--ws-cta:#141414;--ws-cta-hover:#000;--ws-cta-ink:#FED027;--ws-decide:#141414;--ws-decide-hover:#000;--ws-decide-ink:#FED027;/);
 });
 
-test('the paper panel never sets its own height, so the messenger keeps its own (Fable F1), and the unread counts read on the yellow (Fable F6)', () => {
+test('the panel never sets its own height, so the messenger keeps its own (Fable F1), and the unread counts sit in the quiet client ink (Fable F6)', () => {
   const plain = css.replace(/\/\*[\s\S]*?\*\//g, '');
   for (const m of plain.matchAll(/([^{}]*\.workspace-main[^{}]*)\{([^{}]*)\}/g)) assert.ok(!/min-height/.test(m[2]), 'no min-height on ' + m[1].trim());
-  assert.ok(css.includes('.synk-workspace .ws-side-link .messenger-unread,.synk-workspace .ws-side-link .nav-badge{color:var(--lobby-mute)}'));
-  assert.ok(css.includes('.synk-workspace .ws-tabchip .ws-num{color:var(--lobby-mute)}'));
-  assert.ok(css.includes('.synk-workspace[data-view="messenger"] .workspace-main{overflow:hidden}'));
+  // 12-13: 사이드바와 메신저 칸은 클라이언트 틀이 그린다. 안 읽은 수는 조용한 글 색이고, 메신저 칸은 창 안에서 제 높이를 지키며 넘치지 않는다
+  const frame = read('./public/workspace-client.css');
+  assert.match(frame, /\.synk-workspace \.ws-side-link :is\(\.ws-turn-count,\.messenger-unread,\.nav-badge,[^)]*\)\{[^}]*color:var\(--cl-mute\)/);
+  assert.ok(frame.includes('.synk-workspace[data-view="messenger"] .workspace-main.main{overflow:hidden;display:flex;flex-direction:column}'));
+  for (const m of frame.replace(/\/\*[\s\S]*?\*\//g, '').matchAll(/([^{}]*\.workspace-main[^{}]*)\{([^{}]*)\}/g)) assert.ok(!/min-height:(?!0(?:;|$))/.test(m[2]), 'no fixed min-height on ' + m[1].trim());
   assert.ok(!read('./public/workspace.js').includes('싱ㅋ'));
 });
 
 test('every rule stays under the workspace, sign-in, loading or teaching shell', () => {
   const plain = css.replace(/\/\*[\s\S]*?\*\//g, '');
   const selectors = [...plain.matchAll(/(^|[{}])\s*([^{}@]+?)\s*\{/g)].map(m => m[2].trim()).filter(s => s && !/^(from|to)$/.test(s));
-  assert.ok(selectors.length > 150);
+  // 12-13: 사이드바 · 사무실 · 탭 겉은 클라이언트 틀로 옮겨, 로비 겉에는 입구 · 바탕 · 고르기 · 부트 규칙만 남는다
+  assert.ok(selectors.length >= 80, String(selectors.length));
   // 바탕 색은 <html data-lobby-theme="paper|night">를 앞에 붙인 같은 범위다. html에는 바탕 값 하나만 둔다
   const scope = /^(\.synk-workspace\b|\.app-shell\.synk-workspace\b|\.auth-layout\b|#app\.boot-shell\b|\.teaching-only-shell\b|html:has\(|body:has\()/;
   for (const sel of selectors) for (const one of sel.split(',')) {
     // html[data-lobby-theme="night"]:has(.synk-workspace)(쪽 전체 스크롤 손잡이)는 html:has( 범위와 같다
-    const bare = one.trim().replace(/^html\[data-lobby-theme="(?:paper|night)"\]\s+/, '').replace(/^html\[data-lobby-theme="(?:paper|night)"\](?=:has\()/, 'html');
+    // html:not([data-lobby-theme="paper"])(판 표시가 없을 때도 검정, 카본 J1)도 같은 범위다
+    const bare = one.trim().replace(/^html(?::not\(\[data-lobby-theme="(?:paper|night)"\]\)|\[data-lobby-theme="(?:paper|night)"\])\s+/, '').replace(/^html(?::not\(\[data-lobby-theme="(?:paper|night)"\]\)|\[data-lobby-theme="(?:paper|night)"\])(?=:has\()/, 'html');
     if (/^html\[data-lobby-theme="(?:paper|night)"\]$/.test(bare)) continue;
     assert.match(bare, scope, 'scoped: ' + one.trim());
   }
@@ -62,8 +65,8 @@ test('every rule stays under the workspace, sign-in, loading or teaching shell',
 test('the skin is the last stylesheet, the server serves it, and its fonts are files the server already serves', () => {
   const html = read('./public/index.html'), server = read('./server.mjs');
   const links = [...html.split('</head>')[0].matchAll(/<link rel="stylesheet" href="([^"]+)">/g)].map(m => m[1]);
-  // 12-05: 젤리 유리 겉(workspace-jelly.css)이 로비 겉 바로 뒤에 읽혀 로비의 재료를 그대로 쓴다
-  assert.deepEqual(links.slice(-2), ['/workspace-lobby.css', '/workspace-jelly.css']);
+  // 12-05: 젤리 유리 겉(workspace-jelly.css)이 로비 겉 바로 뒤에 읽혀 로비의 재료를 그대로 쓴다. 12-13: 클라이언트 틀(workspace-client.css)이 그 뒤 맨 끝이다
+  assert.deepEqual(links.slice(-3), ['/workspace-lobby.css', '/workspace-jelly.css', '/workspace-client.css']);
   assert.ok(server.includes("'/workspace-jelly.css':['public/workspace-jelly.css','text/css; charset=utf-8']"));
   assert.ok(server.includes("'/workspace-lobby.css':['public/workspace-lobby.css','text/css; charset=utf-8']"));
   for (const font of ['NotoSerifKR-300.woff2', 'NotoSerifDisplay-Light-latin.woff2']) {
@@ -80,47 +83,61 @@ test('the workspace screens no longer show the 싱ㅋ letter logo', () => {
     assert.ok(!src.includes('/wordmark.svg'), rel);
     assert.ok(!src.includes('alt="싱ㅋ"'), rel);
   }
-  assert.ok(read('./public/workspace.js').includes('<img class="brand-logo" src="/brand-logo.svg" alt="" width="88" height="22"><span>Workspace</span>'));
+  // 12-13 클라이언트 사이드바: 영문 로고 하나이고, 이름은 낭독기에만 읽힌다
+  assert.ok(read('./public/workspace.js').includes('<a class="ws-side-brand" href="/?tab=home" data-action="tab" data-tab="home" aria-label="SYNK Workspace 사무실"><img class="brand-logo" src="/brand-logo.svg" alt="" width="88" height="22"></a>'));
 });
 
-test('the office keeps its live hooks: clock, greeting, rooms, first item, the rest stacked behind it, and the status panel', () => {
+test('the office keeps its live hooks: the list, detail and properties panes, the approvals line, the day wrap-up and the status panel', () => {
   const src = read('./public/marin-home.js');
-  for (const hook of ['data-ws-clock', 'data-ws-day', 'id="ws-office-hello"', 'id="ws-office-rooms"', 'id="ws-office-lead"', 'id="ws-office-rest"', 'id="ws-office-extra"', 'data-crm-action="daily-wrapup"']) assert.ok(src.includes(hook), hook);
+  // 12-13 클라이언트 사무실: 목록 · 자세히 · 속성 세 칸이 제자리에 서고 칸마다 따로 다시 칠한다. 시계와 인사 카드는 걷었다
+  for (const hook of ['id="ws-inbox"', 'id="ws-inbox-list"', 'id="ws-inbox-head"', 'id="ws-inbox-notes"', 'id="ws-inbox-body"', 'id="ws-inbox-detail"', 'id="ws-inbox-dbar"', 'id="ws-inbox-detail-body"', 'id="ws-inbox-props"', 'id="ws-office-extra"', 'data-crm-action="daily-wrapup"']) assert.ok(src.includes(hook), hook);
   assert.ok(!src.includes('ws-office-img'), 'the clay office picture is gone');
-  // 읽는 차례: 시계 → 인사 → 1순위 → 방 → 운영 상태(좁은 화면의 보이는 차례와 같다, 카본 A3)
-  const order = ['class="ws-office-date"', 'id="ws-office-hello"', 'id="ws-office-lead"', 'id="ws-office-rooms"', 'id="ws-office-extra"'].map(h => src.indexOf(h));
+  // 읽는 차례: 목록 → 자세히 → 속성
+  const order = ['id="ws-inbox-list"', 'id="ws-inbox-detail"', 'id="ws-inbox-props"'].map(h => src.indexOf(h));
   assert.deepEqual([...order].sort((a, b) => a - b), order, JSON.stringify(order));
   assert.ok(!src.includes('ws-office-side'));
-  // 자정을 넘기면 날짜도 바뀐다(카본 A5)
-  assert.ok(src.includes("for(const node of document.querySelectorAll('[data-ws-day]'))if(node.textContent!==day)node.textContent=day;"));
-  // 시계 타이머는 한 번만 걸고, 시험 같은 Node 실행을 붙잡지 않는다
-  assert.match(src, /timer\?\.unref\?\.\(\);window\.__wsClockTimer=timer;/);
+  // 옛 시계와 날짜 타이머는 남지 않는다(Node 시험을 붙잡던 타이머도 함께 사라졌다)
+  for (const gone of ['data-ws-clock', 'data-ws-day', '__wsClockTimer', 'id="ws-office-hello"']) assert.ok(!src.includes(gone), gone);
 });
 
-// 바탕 색(12-06 유호님 확정): 입구(로그인 · 부트)는 늘 노랑, 워크스페이스 안은 종이(기본) · 검정 둘
+// 바탕 색(12-06 유호님 확정, 12-13 「응, 옮겨 지어」로 고침): 입구(로그인 · 부트)는 늘 노랑이고, 워크스페이스 안은 검정(기본) · 흰 판 둘이다.
+// 안의 바탕 값은 클라이언트 틀(workspace-client.css)의 한 벌 토큰(--cl-*)을 가리킨다. 「내 수업」 단독 쪽도 같은 토큰을 받고, 토큰이 없을 때의 대체값은 기본 판(검정) 값이다(카본 J2)
 const ENTRY = ['.synk-workspace', '.auth-layout', '#app.boot-shell', '.teaching-only-shell'];
 const INSIDE = ['.synk-workspace', '.teaching-only-shell'];
 const block = sel => { const i = css.indexOf(sel + '{'); assert.ok(i >= 0, sel); return css.slice(i + sel.length + 1, css.indexOf('}', i)); };
-const themeBlock = name => block(INSIDE.map(s => `html[data-lobby-theme="${name}"] ${s}`).join(','));
+const nightBlock = () => block(INSIDE.map(s => `html:not([data-lobby-theme="paper"]) ${s}`).join(','));
+const client = read('./public/workspace-client.css');
+const clientBlock = sel => { const i = client.indexOf(sel + '{'); assert.ok(i >= 0, sel); return client.slice(i + sel.length + 1, client.indexOf('}', i)); };
+const clientTokens = name => {
+  const out = {};
+  const layers = [clientBlock('body:has(.synk-workspace),body:has(.teaching-only-shell)')];
+  if (name === 'paper') layers.push(clientBlock('html[data-lobby-theme="paper"] body:has(.synk-workspace),html[data-lobby-theme="paper"] body:has(.teaching-only-shell)'));
+  for (const src of layers) for (const m of src.matchAll(/--(cl-[a-z0-9-]+):([^;]+);?/g)) out[m[1]] = m[2].trim();
+  return out;
+};
+// entry: 노란 입구, night · paper: 클라이언트 틀 안, teaching: 클라이언트 토큰이 없을 때의 대체값(기본 판인 검정과 같다)
 const themeTokens = name => {
   const out = {};
-  const layers = name === 'entry' ? [block(ENTRY.join(','))] : [block(ENTRY.join(',')), block(INSIDE.join(',')), themeBlock(name)];
+  const layers = name === 'entry' ? [block(ENTRY.join(','))] : [block(ENTRY.join(',')), block(INSIDE.join(','))];
+  if (name === 'night') layers.push(nightBlock());
   for (const src of layers) for (const m of src.matchAll(/--([a-z0-9-]+):([^;]+);?/g)) out[m[1]] = m[2].trim();
+  const cl = name === 'night' || name === 'paper' ? clientTokens(name) : {};
+  for (const [k, v] of Object.entries(out)) { const m = /^var\(--(cl-[a-z0-9-]+),(.+)\)$/.exec(v); if (m) out[k] = cl[m[1]] ?? m[2].trim(); }
   return out;
 };
 const color = (value, bg) => {
-  let m = /^#([0-9A-F]{6})$/i.exec(value);
-  if (m) return [0, 2, 4].map(i => parseInt(m[1].slice(i, i + 2), 16));
+  let m = /^#([0-9A-F]{3}|[0-9A-F]{6})$/i.exec(value);
+  if (m) { const h = m[1].length === 3 ? [...m[1]].map(c => c + c).join('') : m[1]; return [0, 2, 4].map(i => parseInt(h.slice(i, i + 2), 16)); }
   m = /^rgba\((\d+),(\d+),(\d+),([.\d]+)\)$/.exec(value);
   assert.ok(m && bg, 'colour ' + value);
   return over(Number(m[4]), m.slice(1, 4).map(Number), bg);
 };
 
 test('each background keeps the text on it readable: words 7:1, quiet words and counts 4.5:1, the current pill 7:1', () => {
-  const pages = { entry: '#FED027', paper: '#F3F1EB', night: '#0E0F12' };
-  for (const name of ['entry', 'paper', 'night']) {
+  const pages = { entry: '#FED027', night: '#0a0a0a', paper: '#fff', teaching: '#0a0a0a' };
+  for (const name of Object.keys(pages)) {
     const t = themeTokens(name), bg = color(t['lobby-bg']);
-    assert.equal(t['lobby-bg'].toUpperCase(), pages[name], name + ' background');
+    assert.deepEqual(bg, color(pages[name]), name + ' background');
     const check = (label, fg, on, min) => { const r = ratio(fg, on); assert.ok(r >= min, `${name} ${label} ${r.toFixed(2)}`); };
     check('fg', color(t['lobby-fg']), bg, 7);
     check('mute', color(t['lobby-mute'], bg), bg, 4.5);
@@ -129,7 +146,7 @@ test('each background keeps the text on it readable: words 7:1, quiet words and 
     const chip = color(t['lobby-chip'], bg), soft = color(t['lobby-soft'], bg);
     check('row number on chip', color(t['lobby-fg']), chip, 4.5);
     check('mute on soft', color(t['lobby-mute'], soft), soft, 4.5);
-    // 추천 뒤 바탕 위 알림 띠: 글은 fg2 · 덧붙인 줄은 mute, 면은 soft(Fable ws-lobby-20261127d P1)
+    // 고른 줄 위의 본문과 덧붙인 줄(Fable ws-lobby-20261127d P1)
     check('fg2 on soft', color(t['lobby-fg2'], soft), soft, 4.5);
     // 유리 판은 바탕을 비친다: 판 안의 흐린 글도 바탕마다 4.5:1
     const glass = color(t['lobby-glass'], bg);
@@ -137,135 +154,131 @@ test('each background keeps the text on it readable: words 7:1, quiet words and 
     // 지금 자리 알약은 바탕에서 떨어져 보인다(3:1)
     check('pill against page', color(t['lobby-solid']), bg, 3);
   }
-  // 입구는 고른 바탕과 상관없이 노랑이다: 종이 · 검정 덮어쓰기는 워크스페이스 안(.synk-workspace · .teaching-only-shell)에만 걸린다
+  // 입구는 고른 바탕과 상관없이 노랑이다: 검정 · 흰 판 덮어쓰기는 워크스페이스 안(.synk-workspace · .teaching-only-shell)에만 걸린다
   const plain = css.replace(/\/\*[\s\S]*?\*\//g, '');
-  for (const m of plain.matchAll(/([^{}]*html\[data-lobby-theme="(?:paper|night)"\][^{}]*)\{([^{}]*)\}/g)) {
+  for (const m of plain.matchAll(/([^{}]*html(?::not\()?\[data-lobby-theme="(?:paper|night)"\][^{}]*)\{([^{}]*)\}/g)) {
     assert.doesNotMatch(m[1], /\.auth-layout|boot-shell/, 'entry stays yellow: ' + m[1].trim());
   }
   assert.match(block(ENTRY.join(',')), /--lobby-bg:#FED027;--lobby-fg:#141414;/);
   assert.match(block(ENTRY.join(',')), /--lobby-solid:#141414;--lobby-solid-fg:#FED027;--lobby-logo:none;--lobby-shade:90,64,0;/);
-  assert.match(block(INSIDE.join(',')), /--lobby-bg:#F3F1EB;/);
+  assert.match(block(INSIDE.join(',')), /--lobby-bg:var\(--cl-bg,#0a0a0a\);/);
   assert.ok(css.includes('.auth-layout{position:relative;overflow:hidden;background:var(--lobby-bg);'), 'the sign-in lobby paints its own yellow');
   assert.ok(css.includes('#app.boot-shell{background:var(--lobby-bg)}'), 'the loading screen paints its own yellow');
-  // 쪽 바탕(쪽 끝 · 스크롤 너머)과 틀 바탕이 같다
+  // 쪽 바탕(쪽 끝 · 스크롤 너머)과 틀 바탕이 같다: 검정이 기본이고 흰 판은 순백이다
   for (const rule of [
     'html:has(.auth-layout),html:has(.boot-shell){--lobby-page:#FED027;background:var(--lobby-page)}',
-    'html:has(.synk-workspace),html:has(.teaching-only-shell){--lobby-page:#F3F1EB;background:var(--lobby-page)}',
-    'html[data-lobby-theme="paper"]:has(.synk-workspace),html[data-lobby-theme="paper"]:has(.teaching-only-shell){--lobby-page:#F3F1EB}',
-    'html[data-lobby-theme="night"]:has(.synk-workspace),html[data-lobby-theme="night"]:has(.teaching-only-shell){--lobby-page:#0E0F12}',
-    'body:has(.synk-workspace),body:has(.teaching-only-shell){background:var(--lobby-page,#F3F1EB)}',
+    'html:has(.synk-workspace),html:has(.teaching-only-shell){--lobby-page:#0a0a0a;background:var(--lobby-page)}',
+    'html[data-lobby-theme="paper"]:has(.synk-workspace),html[data-lobby-theme="paper"]:has(.teaching-only-shell){--lobby-page:#fff}',
+    'html[data-lobby-theme="night"]:has(.synk-workspace),html[data-lobby-theme="night"]:has(.teaching-only-shell){--lobby-page:#0a0a0a}',
+    'body:has(.synk-workspace),body:has(.teaching-only-shell){background:var(--lobby-page,#0a0a0a)}',
     'body:has(.auth-layout),body:has(#app.boot-shell){background:#FED027}',
   ]) assert.ok(css.includes(rule), rule);
+  assert.deepEqual(color(clientTokens('night')['cl-bg']), color('#0a0a0a'), 'the client night matches the page');
+  assert.deepEqual(color(clientTokens('paper')['cl-bg']), color('#fff'), 'the client white board matches the page');
   // 유리 · 종이 판 안 값은 바탕마다 바꾸지 않는다(판 안 모듈은 밝은 판을 전제로 짜여 있다)
-  for (const name of ['paper', 'night']) for (const fixed of ['lobby-glass', 'lobby-paper', 'lobby-label', 'lobby-ink', 'lobby-y', 'ws-cta']) assert.ok(!themeBlock(name).includes(`--${fixed}:`), `${name} keeps ${fixed}`);
-  for (const fixed of ['lobby-glass', 'lobby-paper', 'lobby-label', 'lobby-ink', 'lobby-y', 'ws-cta']) assert.ok(!block(INSIDE.join(',')).includes(`--${fixed}:`), `inside keeps ${fixed}`);
-  // 바탕 위에 선 것은 먹 · 노랑을 직접 쓰지 않고 바탕 값을 쓴다
+  for (const fixed of ['lobby-glass', 'lobby-paper', 'lobby-label', 'lobby-ink', 'lobby-y', 'ws-cta']) {
+    assert.ok(!nightBlock().includes(`--${fixed}:`), `night keeps ${fixed}`);
+    assert.ok(!block(INSIDE.join(',')).includes(`--${fixed}:`), `inside keeps ${fixed}`);
+  }
+  // 바탕 위에 선 것은 먹 · 노랑을 직접 쓰지 않고 바탕 값을 쓴다. 사이드바 · 목록 줄 · 사무실 겉은 클라이언트 틀이 --cl-* 로 그린다
   for (const rule of [
-    '.app-shell.synk-workspace{background:var(--lobby-bg);color:var(--lobby-fg)}',
-    '.synk-workspace .ws-side-link[aria-current="page"],.synk-workspace .ws-side-sublink[aria-current="page"]{background:var(--lobby-solid);color:var(--lobby-solid-fg)}',
-    '.synk-workspace .ws-r-ctx{color:var(--lobby-fg2)}',
     'width:15px;height:62vh;background:var(--lobby-solid);',
-    '.synk-workspace .ws-side-brand .brand-logo{width:auto;height:22px;margin:0;filter:var(--lobby-logo)}',
-    '.synk-workspace .ws-row[aria-current="true"] .ws-r-title{color:var(--lobby-label)}',
-    '.synk-workspace .ws-office-next .next-status,.synk-workspace .ws-office-next .next-asof{color:var(--lobby-mute)}',
-    '.synk-workspace .ws-office-next .next-warning:not(.is-error){border-color:var(--lobby-line);border-left-color:var(--lobby-fg);background:var(--lobby-soft);color:var(--lobby-fg2)}',
-    '.synk-workspace .ws-office-next .next-warning:not(.is-error)>span{color:var(--lobby-mute)}',
+    '#app.boot-shell .initial-loading .brand-logo{width:auto;height:28px;margin:2px 0;filter:var(--lobby-logo)}',
+    '.auth-layout .auth-brand .brand-logo{width:auto;height:22px;margin:0;filter:var(--lobby-logo)}',
   ]) assert.ok(css.includes(rule), rule);
+  for (const moved of ['.ws-side-link[aria-current="page"]', '.ws-r-ctx', '.ws-office-next', '.app-shell.synk-workspace{']) assert.ok(!plain.includes(moved), 'moved to the client frame: ' + moved);
+  assert.ok(client.includes('.synk-workspace .ws-side-link[aria-current="page"]{background:var(--cl-sel);color:var(--cl-ink);font-weight:600}'));
   // 검정의 스크롤 손잡이는 검은 바탕에서 3:1 이상 보인다(Fable ws-lobby-20261127d P2). 쪽 전체 스크롤(html)도 같은 값이다
-  const thumb = /html\[data-lobby-theme="night"\]:has\(\.synk-workspace\),[^{]*\{scrollbar-color:(rgba\([^)]*\)) transparent\}/.exec(css);
+  const thumb = /html:not\(\[data-lobby-theme="paper"\]\):has\(\.synk-workspace\),[^{]*\{scrollbar-color:(rgba\([^)]*\)) transparent\}/.exec(css);
   assert.ok(thumb, 'night scrollbar colour');
   const nightBg = color(themeTokens('night')['lobby-bg']);
   assert.ok(ratio(color(thumb[1], nightBg), nightBg) >= 3, 'night thumb ' + ratio(color(thumb[1], nightBg), nightBg).toFixed(2));
-  assert.ok(css.includes(`html[data-lobby-theme="night"] .synk-workspace *::-webkit-scrollbar-thumb,html[data-lobby-theme="night"] .teaching-only-shell *::-webkit-scrollbar-thumb{background:${thumb[1]}}`), 'webkit thumb matches');
+  assert.ok(css.includes(`html:not([data-lobby-theme="paper"]) .synk-workspace *::-webkit-scrollbar-thumb,html:not([data-lobby-theme="paper"]) .teaching-only-shell *::-webkit-scrollbar-thumb{background:${thumb[1]}}`), 'webkit thumb matches');
   // 검정 바탕을 까는 껍데기(html:has(…))마다 손잡이도 밝힌다 — 「내 수업」 단독 쪽이 빠졌던 일(Fable ws-lobby-20261127e P2). 노란 입구는 빠진다
-  const nightRule = /html\[data-lobby-theme="night"\]:has\(\.synk-workspace\),[^{]*\{scrollbar-color:/.exec(css)[0];
+  const nightRule = /html:not\(\[data-lobby-theme="paper"\]\):has\(\.synk-workspace\),[^{]*\{scrollbar-color:/.exec(css)[0];
   for (const shell of INSIDE) {
-    assert.ok(nightRule.includes(`html[data-lobby-theme="night"]:has(${shell})`), 'page scrollbar ' + shell);
-    assert.ok(nightRule.includes(`html[data-lobby-theme="night"] ${shell} *`), 'inner scrollbars ' + shell);
+    assert.ok(nightRule.includes(`html:not([data-lobby-theme="paper"]):has(${shell})`), 'page scrollbar ' + shell);
+    assert.ok(nightRule.includes(`html:not([data-lobby-theme="paper"]) ${shell} *`), 'inner scrollbars ' + shell);
   }
   assert.ok(!nightRule.includes('.auth-layout'), 'the yellow entry keeps its own scrollbars');
-  // 견본은 종이 · 검정 둘이다
-  assert.ok(css.includes('.synk-workspace .ws-theme-pick[data-lobby-theme-pick="paper"] i{background:#F3F1EB}'));
-  assert.ok(css.includes('.synk-workspace .ws-theme-pick[data-lobby-theme-pick="night"] i{background:#0E0F12;'));
+  // 견본은 흰 판 · 검정 둘이다
+  assert.ok(css.includes('.synk-workspace .ws-theme-pick[data-lobby-theme-pick="paper"] i{background:#fff}'));
+  assert.ok(css.includes('.synk-workspace .ws-theme-pick[data-lobby-theme-pick="night"] i{background:#0a0a0a;'));
   assert.ok(!css.includes('data-lobby-theme-pick="yellow"'));
 });
 
-test('the picker is two radio swatches (paper, night), starts before the first paint, and remembers the choice on this device only', async () => {
+test('the picker is two radio swatches (night, paper) on the phone sheet and one toggle on the status bar, starts before the first paint, and remembers the choice on this device only', async () => {
   const html = read('./public/index.html'), server = read('./server.mjs'), ws = read('./public/workspace.js');
   assert.ok(html.split('</head>')[0].includes('<script src="/workspace-theme.js"></script>'), 'loaded in <head>');
   assert.ok(server.includes("'/workspace-theme.js':['public/workspace-theme.js','text/javascript; charset=utf-8']"));
-  assert.ok(ws.includes("${scope}${workspaceThemePick('side')}</div></nav>"), 'side menu: the 관리 window under the dock (12-05 jelly glass)');
+  // 12-13: 넓은 화면은 상태줄 단추 하나, 휴대폰은 「더보기」 시트의 견본 둘이다. 사이드바에는 고르기를 두지 않는다
+  assert.ok(ws.includes("const theme=workspaceThemePick('status');"), 'status bar: one toggle');
   assert.ok(ws.includes("계정과 기기</div>${workspaceThemePick('drawer')}"), 'phone: the 더보기 sheet');
+  assert.ok(!ws.includes("workspaceThemePick('side')"), 'no picker in the side menu');
 
   const vm = await import('node:vm');
   const src = read('./public/workspace-theme.js');
   const run = (stored, { blocked = false } = {}) => {
     const attrs = {}, store = new Map(stored === undefined ? [] : [['synk.workspace.lobby-theme', stored]]);
-    const picks = ['paper', 'night'].map(id => {
-      const a = { 'data-lobby-theme-pick': id, 'aria-checked': id === 'paper' ? 'true' : 'false' };
-      return { tabIndex: id === 'paper' ? 0 : -1, getAttribute: k => a[k] ?? null, setAttribute: (k, v) => { a[k] = String(v); }, attrs: a };
+    const picks = ['night', 'paper'].map(id => {
+      const a = { 'data-lobby-theme-pick': id, 'aria-checked': id === 'night' ? 'true' : 'false' };
+      return { tabIndex: id === 'night' ? 0 : -1, getAttribute: k => a[k] ?? null, setAttribute: (k, v) => { a[k] = String(v); }, attrs: a };
     });
-    const doc = { documentElement: { getAttribute: k => attrs[k] ?? null, setAttribute: (k, v) => { attrs[k] = String(v); } }, querySelectorAll: s => s === '[data-lobby-theme-pick]' ? picks : [], addEventListener() {} };
+    const toggle = { innerHTML: '', attrs: {}, setAttribute(k, v) { this.attrs[k] = String(v); } };
+    const doc = { documentElement: { getAttribute: k => attrs[k] ?? null, setAttribute: (k, v) => { attrs[k] = String(v); } }, querySelectorAll: s => s === '[data-lobby-theme-pick]' ? picks : s === '[data-lobby-theme-toggle]' ? [toggle] : [], addEventListener() {} };
     const local = { getItem: k => store.has(k) ? store.get(k) : null, setItem: (k, v) => store.set(k, String(v)) };
     const win = { addEventListener() {} };
     Object.defineProperty(win, 'localStorage', { get() { if (blocked) throw new Error('blocked'); return local; } });
     vm.runInNewContext(src, { window: win, document: doc });
-    return { attrs, store, picks, api: win.SynkLobbyTheme };
+    return { attrs, store, picks, toggle, api: win.SynkLobbyTheme };
   };
-  assert.equal(run().attrs['data-lobby-theme'], 'paper', 'paper by default');
-  assert.equal(run('night').attrs['data-lobby-theme'], 'night', 'a remembered choice applies at once');
-  assert.equal(run('yellow').attrs['data-lobby-theme'], 'paper', 'yellow saved on an older device falls back to paper');
-  assert.equal(run('pink').attrs['data-lobby-theme'], 'paper', 'an unknown value falls back');
+  assert.equal(run().attrs['data-lobby-theme'], 'night', 'night by default (12-13)');
+  assert.equal(run('paper').attrs['data-lobby-theme'], 'paper', 'a remembered choice applies at once');
+  assert.equal(run('yellow').attrs['data-lobby-theme'], 'paper', 'yellow saved on an older device keeps the light side');
+  assert.equal(run('pink').attrs['data-lobby-theme'], 'night', 'an unknown value falls back');
   const one = run();
-  assert.deepEqual([...one.api.themes], ['paper', 'night']);
+  assert.deepEqual([...one.api.themes], ['night', 'paper']);
   one.api.set('yellow');
-  assert.equal(one.attrs['data-lobby-theme'], 'paper', 'yellow can no longer be picked inside');
-  one.api.set('night');
-  assert.equal(one.attrs['data-lobby-theme'], 'night');
-  assert.equal(one.store.get('synk.workspace.lobby-theme'), 'night');
-  // GB2: 이미 화면에 그려진 라디오 단추의 aria-checked와 tabindex도 sync()가 즉시 바꾼다
+  assert.equal(one.attrs['data-lobby-theme'], 'night', 'yellow can no longer be picked inside');
+  one.api.set('paper');
+  assert.equal(one.attrs['data-lobby-theme'], 'paper');
+  assert.equal(one.store.get('synk.workspace.lobby-theme'), 'paper');
+  // GB2: 이미 화면에 그려진 라디오 단추의 aria-checked와 tabindex도 sync()가 즉시 바꾼다. 상태줄 단추는 누르면 될 쪽을 말한다
   assert.equal(one.picks[0].attrs['aria-checked'], 'false');
   assert.equal(one.picks[0].tabIndex, -1);
   assert.equal(one.picks[1].attrs['aria-checked'], 'true');
   assert.equal(one.picks[1].tabIndex, 0);
-  const markup = one.api.html('side');
+  assert.equal(one.toggle.attrs['aria-label'], '어둡게 보기');
+  assert.match(one.toggle.innerHTML, /<span>어둡게<\/span>/);
+  const markup = one.api.html('drawer');
   assert.equal((markup.match(/role="radio"/g) || []).length, 2);
-  assert.match(markup, /role="radiogroup" aria-labelledby="ws-theme-k-side"/);
-  assert.match(markup, /data-lobby-theme-pick="paper" aria-checked="false" tabindex="-1" aria-label="종이"/);
-  assert.match(markup, /data-lobby-theme-pick="night" aria-checked="true" tabindex="0" aria-label="검정"/);
-  assert.doesNotMatch(markup, /yellow|노랑|밤/);
-  assert.match(one.api.html('drawer'), /id="ws-theme-k-drawer">바탕 색</);
-  // 브라우저 저장이 막혀도 종이로 그리고, 고르기는 그 탭에서 그대로 된다
+  assert.match(markup, /role="radiogroup" aria-labelledby="ws-theme-k-drawer"/);
+  assert.match(markup, /data-lobby-theme-pick="night" aria-checked="false" tabindex="-1" aria-label="검정"/);
+  assert.match(markup, /data-lobby-theme-pick="paper" aria-checked="true" tabindex="0" aria-label="흰색"/);
+  assert.match(markup, /id="ws-theme-k-drawer">바탕 색</);
+  assert.doesNotMatch(markup, /yellow|노랑|밤|종이/);
+  const status = one.api.html('status');
+  assert.match(status, /^<button type="button" class="ws-st-btn ws-theme-toggle" data-lobby-theme-toggle aria-label="어둡게 보기">/);
+  assert.doesNotMatch(status, /role="radio"/);
+  // 브라우저 저장이 막혀도 검정으로 그리고, 고르기는 그 탭에서 그대로 된다
   const shut = run(undefined, { blocked: true });
-  assert.equal(shut.attrs['data-lobby-theme'], 'paper');
-  shut.api.set('night');
   assert.equal(shut.attrs['data-lobby-theme'], 'night');
+  shut.api.set('paper');
+  assert.equal(shut.attrs['data-lobby-theme'], 'paper');
 });
 
-// 12-06 GPT 교차 검수 GB1 · GB2: 검정 사무실 아래 판에서 눌러 볼 때의 단추 바탕과 오류 줄이 미색 글을 지운다
-test('night office lower panel: hovered buttons and error lines keep their text readable', () => {
+// 12-06 GPT 교차 검수 GB1 · GB2를 12-13 클라이언트 판으로 옮겼다: 옛 사무실 아래 판(.wj-below)은 걷었고, 검정 안쪽의 오류 줄 값(--ws-danger*)이 검은 판 위에서 읽힌다
+test('night inner panels: error lines keep their text readable on the black surfaces', () => {
   const jelly = read('./public/workspace-jelly.css').replace(/\/\*[\s\S]*?\*\//g, '');
-  const nightBlock = /html\[data-lobby-theme="night"\] \.synk-workspace\{([^}]*)\}/.exec(jelly)[1];
-  const mTop = /--wj-m-top:rgba\((\d+),(\d+),(\d+),([.\d]+)\)/.exec(nightBlock);
-  assert.ok(mTop, 'night card surface top token');
-  const panel = over(Number(mTop[4]), mTop.slice(1, 4).map(Number), [0x0E, 0x0F, 0x12]), cream = [0xF3, 0xF1, 0xEC];
-  // GB1: 흰 #EDEDEF 호버 대신 반투명 흰 겹
-  const hover = /html\[data-lobby-theme="night"\] \.synk-workspace \.next-home \.next-button:not\(\.next-primary\):not\(:disabled\):hover\{background:rgba\(255,255,255,([.\d]+)\);border-color:rgba\(255,255,255,\.26\);color:#F3F1EC\}/.exec(jelly);
-  assert.ok(hover, 'night secondary hover rule');
-  const hr = ratio(cream, over(Number(hover[1]), [255, 255, 255], panel));
-  assert.ok(hr >= 7, 'hovered secondary button ' + hr.toFixed(2));
-  assert.ok(jelly.includes('html[data-lobby-theme="night"] .synk-workspace .next-home .next-primary:not(:disabled):hover{background:#FFE054;border-color:#FFE054;color:#141414}'));
-  assert.ok(ratio([0x14, 0x14, 0x14], [0xFF, 0xE0, 0x54]) >= 7, 'hovered primary button');
-  // GB2: 오류 줄은 어두운 붉은 겹 + 밝은 분홍 글, 「다시 시도」는 노랑
-  const below = /html\[data-lobby-theme="night"\] \.synk-workspace \.wj-below\{([^}]*)\}/.exec(jelly);
-  assert.ok(below, 'night lower panel tokens');
-  assert.match(below[1], /--ws-danger-bg:rgba\(210,58,28,\.22\);--ws-danger-line:rgba\(255,134,112,\.45\);--ws-danger:#FFD6CE;/);
-  assert.doesNotMatch(below[1], /#FDECEA|#EDEDEF|#FFF\b/i);
-  const errBg = over(0.22, [210, 58, 28], panel);
-  const er = ratio([0xFF, 0xD6, 0xCE], errBg), rr = ratio([0xFE, 0xD0, 0x27], errBg);
-  assert.ok(er >= 7, 'error text on the night error line ' + er.toFixed(2));
-  assert.ok(rr >= 7, 'retry on the night error line ' + rr.toFixed(2));
-  assert.ok(jelly.includes('html[data-lobby-theme="night"] .synk-workspace .marin-error>button{color:#FED027}'));
+  assert.doesNotMatch(jelly, /\.wj-below|\.next-home \.next-button/, 'the old office lower panel is gone');
+  const tokens = /--ws-danger:(#[0-9A-F]{6});--ws-danger-bg:rgba\((\d+),(\d+),(\d+),([.\d]+)\);/i.exec(jelly);
+  assert.ok(tokens, 'night danger tokens');
+  const fg = color(tokens[1]);
+  for (const surface of ['#0A0A0A', '#121212', '#1A1A1A']) {
+    const bg = over(Number(tokens[5]), tokens.slice(2, 5).map(Number), color(surface));
+    const r = ratio(fg, bg);
+    assert.ok(r >= 7, `error text on ${surface} ${r.toFixed(2)}`);
+  }
 });
 
 // 12-08 유호님 캡처: 첫 진입 카드의 「워크스페이스를 불러오고 있어요.」가 둥근 유리 카드 밖으로 새어 보였다.
@@ -401,17 +414,17 @@ test('syncMeta paints the browser bar yellow at the entry and paper or night ins
   assert.equal(typeof entry.listeners.DOMContentLoaded, 'function', 'checks again once the page is parsed');
   entry.doc.inside = true;
   entry.api.syncMeta();
-  assert.equal(entry.theme.m.content, '#0E0F12');
+  assert.equal(entry.theme.m.content, '#0a0a0a');
   assert.equal(entry.scheme.m.content, 'dark');
   assert.equal(entry.doc.documentElement.style.colorScheme, 'dark');
   entry.api.set('paper');
-  assert.equal(entry.theme.m.content, '#F3F1EB', 'switching to paper follows at once');
+  assert.equal(entry.theme.m.content, '#ffffff', 'switching to the white board follows at once');
   assert.equal(entry.scheme.m.content, 'light');
   entry.doc.inside = false;
   entry.listeners.DOMContentLoaded();
   assert.equal(entry.theme.m.content, '#FED027', 'back at the entry after signing out');
   const inside = page({ inside: true });
-  assert.equal(inside.theme.m.content, '#F3F1EB');
+  assert.equal(inside.theme.m.content, '#ffffff');
   // 최소 환경(querySelector · documentElement.style 없음)에서도 예외 없이 그린다
   const attrs = {}, win = { addEventListener() {}, localStorage: { getItem: () => 'night', setItem() {} } };
   assert.doesNotThrow(() => vm.runInNewContext(src, { window: win, document: { documentElement: { getAttribute: k => attrs[k] ?? null, setAttribute: (k, v) => { attrs[k] = v; } }, querySelectorAll: () => [], addEventListener() {} } }));

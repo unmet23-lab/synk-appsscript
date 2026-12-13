@@ -909,15 +909,15 @@ test('the workspace menu and drawer really show the approvals tab only to admins
   assert.ok(admin.run('workspaceUtilityTabs()').some(row=>row[0]==='ops-approvals'));
   const side=admin.run('workspaceSideNav(false)'),drawer=admin.run('workspaceToolsDrawer(false)');
   assert.match(side,/data-tab="ops-approvals"/);assert.match(drawer,/data-tab="ops-approvals"/);
-  // 「내 차례」(card)와 다른 결재판 아이콘을 실제 SVG로 그린다
-  const glyph=admin.run("workspaceGlassGlyph('approvals')"),inbox=admin.run("workspaceGlassGlyph('inbox')"),fallback=admin.run("workspaceGlassGlyph('없는이름')");
-  assert.match(glyph,/^<svg class="ws-glyph ws-gi"/);
+  // 「내 차례」(inbox)와 다른 결재판 아이콘을 실제 SVG로 그린다(12-13 클라이언트 틀: 선 그림 workspaceShellGlyph)
+  const glyph=admin.run("workspaceShellGlyph('approvals')"),inbox=admin.run("workspaceShellGlyph('inbox')"),fallback=admin.run("workspaceShellGlyph('없는이름')");
+  assert.match(glyph,/^<svg class="ws-glyph"/);
   const shape=svg=>svg.replace(/wg[a-z]*\d+/g,'');
   assert.notEqual(shape(glyph),shape(inbox));assert.notEqual(shape(glyph),shape(fallback),'the icon is not the home fallback');
   const row=side.match(/<li><a class="ws-side-link" href="\/\?tab=ops-approvals"[\s\S]*?<\/li>/)[0];
   assert.ok(shape(row).includes(shape(glyph).slice(0,200)),'the menu row draws the approvals glyph');
-  const used=Object.entries(admin.run('WORKSPACE_GLASS_FOR')).filter(([name])=>name!=='approvals').map(([,g])=>g);
-  assert.equal(used.includes(admin.run('WORKSPACE_GLASS_FOR.approvals')),false,'no other menu uses the same glyph');
+  const used=Object.entries(admin.run('WORKSPACE_SHELL_GLYPHS')).filter(([name])=>name!=='approvals').map(([,g])=>g);
+  assert.equal(used.includes(admin.run('WORKSPACE_SHELL_GLYPHS.approvals')),false,'no other menu uses the same glyph');
   for(const shell of [workspaceShell({role:'member'}),workspaceShell({demo:true})]){
     const demoMode=shell.demo;
     assert.equal(shell.run('workspaceUtilityTabs()').some(row=>row[0]==='ops-approvals'),false);

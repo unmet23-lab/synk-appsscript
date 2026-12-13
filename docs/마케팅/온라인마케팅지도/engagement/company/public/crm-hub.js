@@ -704,10 +704,11 @@ function crmHubPage() {
 }
 
 // 직접 메일 발송 2단계 확인 모달
-function crmOpenInquirySendModal(inquiryId) {
-  const row = typeof websiteInquiryState !== 'undefined' ? websiteInquiryState.data?.items?.find(i => i.id === inquiryId) : null;
+// 사무실 답장 칸에서 열 때는 방금 새로 읽은 문의(given.row)와 답장 칸에서 고쳐 쓴 본문(given.body)을 넘긴다. 확인 창과 보내기는 같다
+function crmOpenInquirySendModal(inquiryId, given = null) {
+  const row = given?.row || (typeof websiteInquiryState !== 'undefined' ? websiteInquiryState.data?.items?.find(i => i.id === inquiryId) : null);
   if (!row) return;
-  const draft = websiteInquiryState.draft?.replyDraft || row.replyDraft || '';
+  const draft = typeof given?.body === 'string' ? given.body : (websiteInquiryState.draft?.replyDraft || row.replyDraft || '');
   const defaultSubject = `[SYNK] ${row.classification?.label || '문의'} 답변드립니다`;
   modal('고객에게 메일 직접 보내기', `${escape(row.email || '')} 주소로 발송해요.`, `<form class="form-stack" data-crm-form="send-inquiry-reply" data-id="${escape(row.id)}" data-revision="${escape(String(row.revision))}">
     <div class="form-error" role="alert"></div>
@@ -779,11 +780,13 @@ async function crmOpenDailyWrapupModal() {
     if (reqId !== state.modalRequest) return;
     const body = document.querySelector('#overlay .modal-body');
     if (!body) return;
-    const sessionDone = typeof wsDoneList === 'function' ? wsDoneList().length : 0;
+    // 내 차례는 상태줄과 같은 세 상태를 따른다. 읽는 중이거나 못 읽은 묶음을 0건으로 말하지 않고, 다 읽히면 그 자리 글만 고친다(workspaceStatusPaint)
+    if (typeof workspaceTurnEnsure === 'function') workspaceTurnEnsure();
+    const turnText = typeof workspaceTurnCountText === 'function' ? workspaceTurnCountText() : '확인 중';
     body.innerHTML = `<div class="crm-wrap-summary">
       <div class="crm-wrap-stats">
         <div class="crm-wrap-stat"><small>오늘 시스템 완료 기록</small><strong>${escape(String(data.doneCount || 0))}건</strong></div>
-        <div class="crm-wrap-stat"><small>사무실에서 넘긴 카드</small><strong>${escape(String(sessionDone))}장</strong></div>
+        <div class="crm-wrap-stat"><small>지금 남은 내 차례</small><strong data-ws-wrap-turn>${escape(turnText)}</strong></div>
         <div class="crm-wrap-stat"><small>내일 최우선 할 일</small><strong>${escape(String((data.nextPriorities || []).length))}건</strong></div>
       </div>
       <div>
@@ -1228,6 +1231,7 @@ document.addEventListener('submit', async event => {
       }
       closeModal();
       crmHubState.inquiryMeta[id] = { ...(crmHubState.inquiryMeta[id] || { id }), replySentAt: res.sentAt };
+      if (typeof wsOfficeReplySent === 'function') wsOfficeReplySent(id);
       crmInvalidateCache({ urgent: true, customers: true, reminders: true });
       notify(res.message || '답변 메일을 보냈어요.');
       if (typeof wiLoad === 'function') void wiLoad();

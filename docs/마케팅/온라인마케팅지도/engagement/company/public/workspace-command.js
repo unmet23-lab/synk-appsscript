@@ -65,8 +65,8 @@ function wscmdQuickActions() {
   if (typeof waViewAllowed === 'function' && waViewAllowed('workroom', 'stories')) {
     list.push({ id: 'my-stories', title: '내 글감과 제보 열기', subtitle: '직접 올릴 소재와 독자 제보를 정리하는 화면으로 이동해요', badge: '이동' });
   }
-  const night = typeof document !== 'undefined' && document.documentElement?.dataset?.lobbyTheme === 'night';
-  list.push({ id: 'toggle-theme', title: night ? '종이 테마(밝은 화면)로 전환' : '검정 테마(어두운 화면)로 전환', subtitle: '워크스페이스 전체와 메신저 바탕 색을 바꿔요', badge: '설정' });
+  const night = typeof document !== 'undefined' && document.documentElement?.dataset?.lobbyTheme !== 'paper';
+  list.push({ id: 'toggle-theme', title: night ? '흰 판(밝은 화면)으로 바꾸기' : '검정 판(어두운 화면)으로 바꾸기', subtitle: '워크스페이스 전체와 메신저 바탕 색을 바꿔요', badge: '설정' });
   if (typeof waFeature === 'function' && waFeature('clients') && typeof clientSearchOpen === 'function') {
     list.push({ id: 'pulse-deep-search', title: '광고 프로젝트 전체 본문 상세 검색', subtitle: '시안, 대화, 자료 파일명까지 깊게 찾아봐요', badge: '상세 검색' });
   }
@@ -249,12 +249,12 @@ function wscmdRunAction(actionId) {
   if (actionId === 'research-hub') { selectWorkspaceView('research'); render(); return; }
   if (actionId === 'my-stories') { selectWorkspaceView('workroom', 'stories'); render(); return; }
   if (actionId === 'toggle-theme') {
-    const cur = document.documentElement?.dataset?.lobbyTheme === 'night' ? 'night' : 'paper';
+    const cur = document.documentElement?.dataset?.lobbyTheme === 'paper' ? 'paper' : 'night';
     const next = cur === 'night' ? 'paper' : 'night';
     if (window.SynkLobbyTheme?.apply) window.SynkLobbyTheme.apply(next);
     else if (window.SynkLobbyTheme?.set) window.SynkLobbyTheme.set(next);
     else { document.documentElement.dataset.lobbyTheme = next; try { localStorage.setItem('synk.lobby.theme', next); } catch {} window.dispatchEvent(new CustomEvent('synk:lobby-theme', { detail: { theme: next } })); }
-    notify(next === 'night' ? '검정 테마로 바꿨어요.' : '종이 테마로 바꿨어요.');
+    notify(next === 'night' ? '검정 판으로 바꿨습니다.' : '흰 판으로 바꿨습니다.');
     return;
   }
   if (actionId === 'pulse-deep-search' && typeof clientSearchOpen === 'function') {

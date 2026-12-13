@@ -393,7 +393,7 @@ test('static-response versionHTML runs digest lookups in parallel and preserves 
   assert.equal(versioned, `<!doctype html><html><head>\n${expectedTags.join('\n')}\n</head><body></body></html>`);
 });
 
-test('workspace shell badges, delayed summary race (GA1), fallback (GA2/CA1), non-destructive office row (GA3/CA2), and Ctrl+K aliases (GA4)', async () => {
+test('workspace shell badges, delayed summary race (GA1), fallback (GA2/CA1), office approvals line repaint (GA3/CA2), and Ctrl+K aliases (GA4)', async () => {
   const readPub = name => readFileSync(new URL('./public/' + name, import.meta.url), 'utf8');
   const apiCalls = [];
   let apiHandler = async path => { apiCalls.push(path); return {}; };
@@ -402,29 +402,10 @@ test('workspace shell badges, delayed summary race (GA1), fallback (GA2/CA1), no
   const adminBadgeEl = { hidden: true, textContent: '', classList: { toggle() {} } };
   const adminSrEl = { textContent: '' };
 
-  // Realistic mini-DOM for .wj-more so we can prove existing sibling nodes are NEVER replaced (GA3/CA2)
-  const existingLinkNode = { id: 'existing-inbox-row', intact: true };
-  let opsRowEl = null;
-  let hostWrites = 0;
-  const officeMore = {
-    querySelector(sel) {
-      if (sel === '[data-ws-ops-approval]') return opsRowEl;
-      return null;
-    },
-    insertAdjacentHTML(pos, html) {
-      assert.equal(pos, 'afterbegin');
-      hostWrites++;
-      const m = /data-ws-ops-pending="(\d+)"/.exec(html);
-      const numEl = { textContent: m ? m[1] : '' };
-      opsRowEl = {
-        dataset: { wsOpsPending: m ? m[1] : '' },
-        html,
-        querySelector: s => (s === '.ws-num' ? numEl : null),
-        remove() { hostWrites++; opsRowEl = null; },
-      };
-    },
-    children: [existingLinkNode],
-  };
+  // 12-13 클라이언트 사무실: 운영 승인함 바로가기는 사무실 목록 끝의 한 줄이다. 요약이 오면 wsOfficeSyncAdminRow가 사무실 칠하기를 부르고,
+  // 칠하기는 칸마다 마지막으로 넣은 글과 견줘 바뀐 칸만 간다(wsOfficeSet). 누르는 동안에는 뗀 뒤로 미룬다(wsOfficePressed, wsOfficeDefer).
+  // 처음 화면 그리기가 빈 목록 끝을 넣어 두었다(wsOfficeAfterRender가 넣은 글을 기억한다).
+  const officeBody = { id: 'ws-inbox-body', _wsHtml: '', html: '', writes: 0, get innerHTML() { return this.html; }, set innerHTML(value) { this.html = value; this.writes++; } };
 
   let fakeNow = 1000000;
   const docListeners = new Map();
@@ -440,7 +421,6 @@ test('workspace shell badges, delayed summary race (GA1), fallback (GA2/CA1), no
 
   const apiResponseVersions = new WeakMap();
   const withVer = (obj, ver) => { if (ver && obj && typeof obj === 'object') apiResponseVersions.set(obj, ver); return obj; };
-  const officeRestNode = { id: 'ws-office-rest', innerHTML: '<li>ops</li>', _wjHtml: '<li>ops</li>', querySelectorAll: () => [], contains: () => false };
   let turnPaintCount = 0;
 
   const context = vm.createContext({
@@ -480,7 +460,11 @@ test('workspace shell badges, delayed summary race (GA1), fallback (GA2/CA1), no
     workspaceAvailableTabs: () => [['home', '오늘', 'sun'], ['messenger', '메신저', 'chat'], ['path', 'PATH 업무', 'compass'], ['members', '사람·조직', 'users']],
     workspaceTurnTotal: () => 0,
     workspaceTurnModel: () => ({ total: 0, items: [], notes: [], groups: { sns: 'hidden' }, today: '2026-12-07' }),
-    workspaceTurnPaint: () => { turnPaintCount++; context.wjSet('ws-office-rest', '<li>updated-after-release</li>', false); },
+    workspaceTurnPaint: () => {
+      turnPaintCount++;
+      if (vm.runInContext('wsOfficePressed()', context)) { vm.runInContext('wsOfficeDefer()', context); return; }
+      vm.runInContext('wsOfficeSet("ws-inbox-body", wsOfficeOpsApprovalLine())', context);
+    },
     wsDeckItems: () => [],
     wsTurnState: () => ({ failed: [], loading: [] }),
     wsOfficeRoom: () => context.selectedRoom || '',
@@ -512,11 +496,8 @@ test('workspace shell badges, delayed summary race (GA1), fallback (GA2/CA1), no
       activeElement: null,
       addEventListener(type, fn) { addListener(docListeners, type, fn); },
       removeEventListener(type, fn) { removeListener(docListeners, type, fn); },
-      getElementById: id => (id === 'ws-office-rest' ? officeRestNode : null),
-      querySelector(sel) {
-        if (sel === '.wj-office .wj-more') return officeMore;
-        return null;
-      },
+      getElementById: id => (id === 'ws-inbox-body' ? officeBody : null),
+      querySelector() { return null; },
       querySelectorAll(sel) {
         if (sel === '[data-ws-admin-count]') return [adminBadgeEl];
         if (sel === '[data-ws-admin-sr]') return [adminSrEl];
@@ -533,10 +514,22 @@ test('workspace shell badges, delayed summary race (GA1), fallback (GA2/CA1), no
   for (const file of ['workspace.js', 'ops-approvals.js', 'workflow-board.js', 'rsi-health.js', 'collected.js', 'tip-shares.js']) {
     vm.runInContext(readPub(file), context, { filename: file });
   }
-  const jelly = readPub('workspace-jelly.js');
-  vm.runInContext(jelly.slice(jelly.indexOf('function wjSet('), jelly.indexOf('function wjFrag(')), context, { filename: 'workspace-jelly-slice.js' });
   const marin = readPub('marin-home.js');
-  vm.runInContext(marin.slice(marin.indexOf('function wsOfficeOpsApprovalLine()'), marin.indexOf('function wsOfficeTurnHtml(')), context, { filename: 'marin-home-slice.js' });
+  const marinFn = name => {
+    const start = marin.search(new RegExp('^function ' + name + '\\(', 'm'));
+    assert.ok(start >= 0, name);
+    let source = '';
+    for (const line of marin.slice(start).split(/\r?\n/)) {
+      source += (source ? '\n' : '') + line;
+      try { new vm.Script('(' + source + ')'); return source; } catch (error) { if (!(error instanceof SyntaxError)) throw error; }
+    }
+    throw new Error('incomplete ' + name);
+  };
+  const marinDecl = name => { const line = marin.split(/\r?\n/).find(row => row.startsWith(`const ${name}=`)); assert.ok(line, name); return line; };
+  vm.runInContext([marinDecl('wsO'), marinDecl('wsDemo'), ...['wsOfficeOpsApprovalLine', 'wsOfficeSyncAdminRow', 'wsOfficePressed', 'wsOfficeDefer', 'wsOfficeSet'].map(marinFn)].join('\n'), context, { filename: 'marin-home-office.js' });
+  // 진짜 칠하기도 다른 일보다 먼저 누름을 본다
+  assert.match(marinFn('wsOfficePaint'), /const root=document\.getElementById\('ws-inbox'\);if\(!root\)return;\s*if\(!model\)\{try\{model=workspaceTurnModel\(\);\}catch\{return;\}\}\s*if\(!user&&wsOfficePressed\(\)\)\{wsOfficeDefer\(\);return;\}/);
+  const officePending = () => (/data-ws-ops-pending="(\d+)"/.exec(officeBody.html) || [])[1] || null;
   const appSrc = readPub('app.js');
   vm.runInContext(appSrc.slice(appSrc.indexOf('function renderCommandResults('), appSrc.indexOf("document.addEventListener('input',event=>{if(event.target.matches('[data-command-search]'))")), context, { filename: 'app-cmd-slice.js' });
 
@@ -572,7 +565,8 @@ test('workspace shell badges, delayed summary race (GA1), fallback (GA2/CA1), no
   await summaryTask;
   assert.equal(vm.runInContext('opsApprovalsPendingCount()', context), 0, 'GA1: stale delayed summary must not overwrite newer detail load');
   assert.equal(adminBadgeEl.hidden, true, 'GA1: aggregate badge stays hidden at 0');
-  assert.equal(opsRowEl, null, 'GA1: office shortcut must not resurrect from stale summary');
+  assert.equal(vm.runInContext('wsOfficeOpsApprovalLine()', context), '', 'GA1: office shortcut must not resurrect from stale summary');
+  assert.equal(officeBody.html, '', 'GA1: nothing painted for the stale summary');
 
   // 3) Newer summary (started after detail load) updates pending to 5 & patches .wj-more non-destructively (GA3/CA2)
   fakeNow += 5000;
@@ -585,16 +579,14 @@ test('workspace shell badges, delayed summary race (GA1), fallback (GA2/CA1), no
   };
   await vm.runInContext('refreshWorkspaceSummary()', context);
   assert.equal(adminBadgeEl.textContent, '12');
-  assert.equal(opsRowEl.dataset.wsOpsPending, '5');
-  assert.equal(hostWrites, 1);
-  const firstOpsRowRef = opsRowEl;
-
-  // Repeat 20s poll with unchanged pending=5 -> ZERO DOM writes, existing node & sibling untouched!
+  assert.equal(officePending(), '5', 'GA3: the office line shows the new count');
+  assert.equal(officeBody.writes, 1);
+  // Repeat 20s poll with unchanged pending=5 -> the office is repainted but the list part is not written again
   fakeNow += 20000;
+  const paintsBeforePoll = turnPaintCount;
   await vm.runInContext('refreshWorkspaceSummary()', context);
-  assert.equal(hostWrites, 1, 'GA3/CA2: unchanged pending count causes zero DOM rewrites');
-  assert.equal(opsRowEl, firstOpsRowRef, 'GA3/CA2: same ops row element preserved');
-  assert.equal(officeMore.children[0], existingLinkNode, 'GA3/CA2: existing sibling link untouched');
+  assert.ok(turnPaintCount > paintsBeforePoll, 'GA3/CA2: the summary asks the office to repaint');
+  assert.equal(officeBody.writes, 1, 'GA3/CA2: unchanged pending count causes zero DOM rewrites');
 
   // Pending changes 5 -> 3 -> updates only .ws-num textContent in place (same element reference!)
   fakeNow += 20000;
@@ -606,8 +598,8 @@ test('workspace shell badges, delayed summary race (GA1), fallback (GA2/CA1), no
     };
   };
   await vm.runInContext('refreshWorkspaceSummary()', context);
-  assert.equal(opsRowEl, firstOpsRowRef, 'GA3: in-place count update preserves link element & focus');
-  assert.equal(opsRowEl.querySelector('.ws-num').textContent, '3');
+  assert.equal(officePending(), '3', 'GA3: a changed count rewrites only that part');
+  assert.equal(officeBody.writes, 2);
 
   // 4) GA4: Ctrl+K menu search preserves legacy '상담·정착' and '사람·조직' plus new aliases & badges
   for (const [q, expectedTab] of [['상담·정착', 'path'], ['사람·조직', 'members'], ['릴스', 'ops-approvals'], ['계기판', 'workflow-board'], ['자기개선', 'rsi']]) {
@@ -669,7 +661,7 @@ test('workspace shell badges, delayed summary race (GA1), fallback (GA2/CA1), no
   });
   await newSummaryTask;
   assert.equal(vm.runInContext('opsApprovalsPendingCount()', context), 0, 'r2 GA1: newer summary(0) overrides older detail(1)');
-  assert.equal(opsRowEl, null, 'r2 GA1: office shortcut clears when newer summary has 0 pending');
+  assert.equal(officePending(), null, 'r2 GA1: office shortcut clears when newer summary has 0 pending');
 
   // 8) r2 GA2: Pointer pressed on office ops shortcut defers removal until pointerup so click is never cancelled
   apiHandler = async () => ({
@@ -677,18 +669,18 @@ test('workspace shell badges, delayed summary race (GA1), fallback (GA2/CA1), no
     adminBadges: { opsApprovals: { pending: 2 }, tips: { waiting: 0 }, collected: { undecided: 0 }, workflowBoard: { attention: 0, stale: false }, rsiHealth: { undecided: 0 } },
   });
   await vm.runInContext('refreshWorkspaceSummary()', context);
-  assert.ok(opsRowEl, 'office ops shortcut present before press');
+  assert.equal(officePending(), '2', 'office ops shortcut present before press');
   fireListener(docListeners, 'pointerdown');
   apiHandler = async () => ({
     messenger: { unread: 0 },
     adminBadges: { opsApprovals: { pending: 0 }, tips: { waiting: 0 }, collected: { undecided: 0 }, workflowBoard: { attention: 0, stale: false }, rsiHealth: { undecided: 0 } },
   });
   await vm.runInContext('refreshWorkspaceSummary()', context);
-  assert.ok(opsRowEl, 'r2 GA2: link stays mounted while pointer is pressed');
+  assert.equal(officePending(), '2', 'r2 GA2: link stays mounted while pointer is pressed');
   fireListener(docListeners, 'pointerup');
-  assert.ok(opsRowEl, 'r2 GA2: link stays mounted synchronously through pointerup/click dispatch');
+  assert.equal(officePending(), '2', 'r2 GA2: link stays mounted synchronously through pointerup/click dispatch');
   await flush();
-  assert.equal(opsRowEl, null, 'r2 GA2: link is removed cleanly right after pointerup turn completes');
+  assert.equal(officePending(), null, 'r2 GA2: link is removed cleanly right after pointerup turn completes');
 
   // 9) r2 GA3 + r3 GA3: Slow 21s response still applies, short duplicates skip within 15s, AND a hung request never blocks the 20s poll
   vm.runInContext('resetWorkspaceModule();', context);
@@ -823,18 +815,21 @@ test('workspace shell badges, delayed summary race (GA1), fallback (GA2/CA1), no
   await vm.runInContext('tipSharesMutate("/api/tip-shares/request", { row: 1, postId: "p1", to: "적용 중" }, { row: 1, postId: "p1" }, "")', context);
   assert.equal(vm.runInContext('tipSharesWaitingCount()', context), 0, 'r3 GA2: tipSharesMutate immediately drops badge to 0');
 
-  // 13) r3 GA5: wjSet('ws-office-rest', ...) defers innerHTML replacement while pointer is pressed, then applies after pointerup
-  officeRestNode.innerHTML = '<li>ops-pressed</li>';
-  officeRestNode._wjHtml = '<li>ops-pressed</li>';
-  turnPaintCount = 0;
+  // 13) r3 GA5: repaints that arrive while the pointer is pressed wait for one release, then paint once
+  apiHandler = async () => ({ messenger: { unread: 0 }, adminBadges: { opsApprovals: { pending: 4 }, tips: { waiting: 0 }, collected: { undecided: 0 }, workflowBoard: { attention: 0, stale: false }, rsiHealth: { undecided: 0 } } });
   fireListener(docListeners, 'pointerdown');
-  vm.runInContext('wjSet("ws-office-rest", "<li>wiped-during-press</li>", false)', context);
-  assert.equal(officeRestNode.innerHTML, '<li>ops-pressed</li>', 'r3 GA5: wjSet must not wipe ws-office-rest while pointer is pressed');
+  const releaseHooks = (docListeners.get('pointerup') || []).length;
+  await vm.runInContext('refreshWorkspaceSummary({ force: true })', context);
+  vm.runInContext('wsOfficeSyncAdminRow()', context);
+  assert.equal(officePending(), null, 'r3 GA5: the office is not written while the pointer is pressed');
+  assert.equal((docListeners.get('pointerup') || []).length, releaseHooks + 1, 'r3 GA5: one release hook, however many repaints wait');
   fireListener(docListeners, 'pointerup');
-  assert.equal(officeRestNode.innerHTML, '<li>ops-pressed</li>', 'r3 GA5: ws-office-rest stays intact through pointerup/click turn');
+  assert.equal(officePending(), null, 'r3 GA5: the click on release still lands on the old line');
+  turnPaintCount = 0;
   await flush();
-  assert.equal(turnPaintCount > 0, true, 'r3 GA5: deferred office repaint runs right after pointerup');
-  assert.equal(officeRestNode.innerHTML, '<li>updated-after-release</li>', 'r3 GA5: ws-office-rest updates cleanly after release');
+  assert.equal(turnPaintCount, 1, 'r3 GA5: deferred office repaint runs once right after pointerup');
+  assert.equal(officePending(), '4', 'r3 GA5: the office updates cleanly after release');
+  assert.equal((docListeners.get('pointerup') || []).length, releaseHooks, 'r3 GA5: the release hook is removed');
 
   // 14) r5 GA1 & GA3: Server responseSeq linearizes messenger separate-SQLite unread changes in BOTH arrival orders even when company writeSeq is identical
   const badgeZero = { opsApprovals: { pending: 0 }, tips: { waiting: 0 }, collected: { undecided: 0 }, workflowBoard: { attention: 0, stale: false }, rsiHealth: { undecided: 0 } };
@@ -876,31 +871,35 @@ test('workspace shell badges, delayed summary race (GA1), fallback (GA2/CA1), no
   await pMsgB2;
   assert.equal(vm.runInContext('workspaceModule.summary?.messenger?.unread', context), 0, 'r5 GA3: later-started request with older server respSeq(103) cannot resurrect unread=1 over respSeq(104)');
 
-  // 15) r4 GA2: wsOfficeSyncAdminRow (1 -> 2 -> 1) keeps _wjHtml synchronized so subsequent wjSet does NOT replace the DOM and drop keyboard focus
-  const initialLine1 = vm.runInContext('wsOfficeOpsApprovalLine()', context);
-  const restWithLine1 = '<li data-ws-ops-approval data-ws-ops-pending="1"><a class="wj-row is-ops-approval" href="/?tab=ops-approvals" data-action="tab" data-tab="ops-approvals"><span class="wj-row-k">운영 승인함</span><span class="wj-row-t">지금 결정할 항목 <span class="ws-num">1</span>건이 기다리고 있어요</span><span class="wj-go">열기</span></a></li><li>sibling</li>';
-  assert.equal(initialLine1, '');
-  officeMore._wjHtml = '<li>sibling</li>';
+  // 15) r4 GA2: 0 -> 1 -> 2 -> 1 writes the list part only when the line changes, and a same-text repaint writes nothing
+  apiHandler = async () => withVer({ messenger: { unread: 0 }, adminBadges: badgeZero }, 'boot-A:51:104');
+  await vm.runInContext('refreshWorkspaceSummary({ force: true })', context);
+  assert.equal(vm.runInContext('wsOfficeOpsApprovalLine()', context), '');
+  const writesAtZero = officeBody.writes;
   apiHandler = async () => withVer({ messenger: { unread: 0 }, adminBadges: { ...badgeZero, opsApprovals: { pending: 1 } } }, 'boot-A:51:105');
   await vm.runInContext('refreshWorkspaceSummary({ force: true })', context);
-  assert.equal(officeMore._wjHtml, restWithLine1, 'r4 GA2: 0->1 syncs _wjHtml prefix accurately');
+  const line1 = officeBody.html;
+  assert.match(line1, /^<a class="ws-o-ops" href="\/\?tab=ops-approvals" data-action="tab" data-tab="ops-approvals" data-ws-ops-approval data-ws-ops-pending="1">/, 'r4 GA2: 0->1 paints the line');
+  assert.match(line1, /운영 승인함에 결정할 항목 <b class="ws-num">1<\/b>건/);
   apiHandler = async () => withVer({ messenger: { unread: 0 }, adminBadges: { ...badgeZero, opsApprovals: { pending: 2 } } }, 'boot-A:52:106');
   await vm.runInContext('refreshWorkspaceSummary({ force: true })', context);
   apiHandler = async () => withVer({ messenger: { unread: 0 }, adminBadges: { ...badgeZero, opsApprovals: { pending: 1 } } }, 'boot-A:53:107');
   await vm.runInContext('refreshWorkspaceSummary({ force: true })', context);
-  assert.equal(officeMore._wjHtml, restWithLine1, 'r4 GA2: 1->2->1 keeps _wjHtml exact so wjSet skips innerHTML replacement');
-  officeRestNode.innerHTML = restWithLine1;
-  officeRestNode._wjHtml = officeMore._wjHtml;
-  let restWrites = 0;
-  const origDesc = Object.getOwnPropertyDescriptor(officeRestNode, 'innerHTML');
-  Object.defineProperty(officeRestNode, 'innerHTML', {
-    get: () => restWithLine1,
-    set: () => { restWrites++; },
-    configurable: true,
-  });
-  vm.runInContext(`wjSet("ws-office-rest", ${JSON.stringify(restWithLine1)}, false)`, context);
-  Object.defineProperty(officeRestNode, 'innerHTML', origDesc);
-  assert.equal(restWrites, 0, 'r4 GA2: wjSet performs 0 innerHTML writes when content matches after 1->2->1');
+  assert.equal(officeBody.html, line1, 'r4 GA2: 1->2->1 paints the same line again');
+  assert.equal(officeBody.writes, writesAtZero + 3, 'r4 GA2: one write per change');
+  vm.runInContext('workspaceTurnPaint()', context);
+  assert.equal(officeBody.writes, writesAtZero + 3, 'r4 GA2: a same-text repaint performs 0 innerHTML writes');
+  // 카본 M1: 같은 글이면 쓰기를 건너뛰니, 사무실 밖에서 승인 수를 실제로 바꾼 뒤에도 그리지 않는지 보고
+  // 사무실로 돌아오면 바뀐 수가 한 번 그려지는 대조로 갈래가 진짜 갈리는지 확인한다
+  vm.runInContext("state.tab='messenger'", context);
+  apiHandler = async () => withVer({ messenger: { unread: 0 }, adminBadges: { ...badgeZero, opsApprovals: { pending: 2 } } }, 'boot-A:54:108');
+  await vm.runInContext('refreshWorkspaceSummary({ force: true })', context);
+  vm.runInContext('wsOfficeSyncAdminRow()', context);
+  assert.equal(officeBody.writes, writesAtZero + 3, 'off the office the summary never paints it');
+  assert.equal(officeBody.html, line1, 'off the office the line stays as it was');
+  vm.runInContext("state.tab='home';wsOfficeSyncAdminRow()", context);
+  assert.equal(officeBody.writes, writesAtZero + 4, 'back in the office the changed count paints once');
+  assert.match(officeBody.html, /결정할 항목 <b class="ws-num">2<\/b>건/);
 
   // 16) r5 GA2 + r6 GA1/GA2: Rapid force refreshes (both 2.5s/8x and slow 21s/31x) abort 0 healthy requests and apply every completion to workspaceModule.summary
   vm.runInContext('resetWorkspaceModule();', context);

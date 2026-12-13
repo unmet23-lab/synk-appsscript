@@ -302,14 +302,13 @@ test('SHIFT and PATH staff load personal open schedules immediately on home with
   f.state.user={id:'staff-dual',name:'겸임 담당',role:'member',workspaceAccess:{configured:true,legacy:false,admin:false,features:['lectures','path'],companies:['SHIFT','PATH'],memberships:[{company:'SHIFT',role:'instructor'},{company:'PATH',role:'counselor'}],duties:[]}};
   const slot=f.element('section');slot.id='wa-mine-work';f.nodes.set('wa-mine-work',slot);
   const initialHtml=f.run('marinHomePage()');
-  // 11-25 사무실: 방에는 수를 붙이지 않는다(설계 13절). 받기 전에는 「확인하고 있어요」를 보이고 0이라고 말하지 않는다.
-  // 12-05 젤리 유리: 방 선반은 누르면 그 방 카드만 남기고, 받기 전에는 장수를 말하지 않고 일을 마친 모습으로도 두지 않는다.
-  // 12-06 안 C: 방 바는 유리 캡슐이고 3D 그림(data-play · /ws-jelly/)은 그리지 않는다.
-  assert.match(initialHtml,/data-room="shift" data-wj="room" aria-pressed="false" aria-label="SHIFT, 확인하고 있어요"><span class="wj-lb" aria-hidden="true"><i class="wj-dot"><\/i><span class="wj-lb-name">SHIFT<\/span><b><\/b><\/span><\/button>/);
-  assert.match(initialHtml,/data-room="path" data-wj="room" aria-pressed="false" aria-label="라이프 유학, 확인하고 있어요"/);
-  assert.doesNotMatch(initialHtml,/남은 카드 없음|data-play=|\/ws-jelly\//);
-  assert.match(initialHtml,/내 차례를 확인하고 있어요/);
-  assert.doesNotMatch(initialHtml,/지금 손댈 일이 없어요|내 차례 없음/);
+  // 12-13 클라이언트 사무실: 받기 전에는 방 고르기와 목록 갈래 수가 「확인 중」이고, 0이라거나 일이 없다고 말하지 않는다. 3D 그림은 그리지 않는다.
+  assert.match(initialHtml,/<option value="shift">SHIFT \(확인 중\)<\/option>/);
+  assert.match(initialHtml,/<option value="path">라이프 유학 \(확인 중\)<\/option>/);
+  assert.match(initialHtml,/data-view="turn" aria-pressed="true">내 차례 <span class="ws-n">확인 중<\/span>/);
+  assert.doesNotMatch(initialHtml,/data-play=|\/ws-jelly\//);
+  assert.match(initialHtml,/내 차례를 확인하는 중입니다/);
+  assert.doesNotMatch(initialHtml,/내 차례인 일이 없습니다|<span class="ws-n">0<\/span>/);
   await tick();
   assert.equal(f.requests.length,1);
   assert.equal(f.requests[0].path,'/api/company-work/mine');
@@ -340,8 +339,13 @@ test('SHIFT and PATH staff load personal open schedules immediately on home with
   assert.doesNotMatch(slot.innerHTML,/javascript:alert/);
   assert.doesNotMatch(slot.innerHTML,new RegExp(`data-work-id="${WORK_UUID_3}"`));
   // 11-24 사무실: 범위를 고르면 방 수도 그 회사 일정만 센다(지난 6 + 오늘 1 = SHIFT 7, PATH는 다음 주 · 날짜 미정뿐이라 0).
-  f.run("wa.company='SHIFT'");assert.equal(f.run("wsRoomCount(workspaceTurnModel(),'shift')"),7);assert.match(f.run('marinHomePage()'),/오늘 넘길 카드는<span class="sr-only"> <span class="ws-num">7<\/span>장이에요/);assert.doesNotMatch(f.run('marinHomePage()'),/다음 주 정착 상담/);
-  f.run("wa.company='PATH'");assert.equal(f.run("wsRoomCount(workspaceTurnModel(),'path')"),0);assert.match(f.run('marinHomePage()'),/내 차례를 확인하고 있어요/,'메신저를 아직 읽는 중이라 「없어요」라고 하지 않는다');assert.doesNotMatch(f.run('marinHomePage()'),/오늘 자동화 실습 강의/);
+  // 12-13: 일정 묶음은 받았으니 SHIFT 방은 수를 말하고, 메신저는 아직 읽는 중이라 목록은 일이 없다고 하지 않는다. 다가오는 일정은 알아 둘 것에 고른 회사 것만 선다.
+  f.run("wa.company='SHIFT'");assert.equal(f.run("wsRoomCount(workspaceTurnModel(),'shift')"),7);
+  let page=f.run('marinHomePage()');assert.match(page,/<option value="shift">SHIFT \(7\)<\/option>/);assert.match(page,/data-key="work:00000000-0000-4000-8000-000000000001"/);assert.doesNotMatch(page,/다음 주 정착 상담/);
+  f.run("workspaceInbox.view='notes'");assert.doesNotMatch(f.run('marinHomePage()'),/다음 주 정착 상담/,'SHIFT를 고르면 PATH 일정은 알아 둘 것에도 없다');f.run("workspaceInbox.view='turn'");
+  f.run("wa.company='PATH'");assert.equal(f.run("wsRoomCount(workspaceTurnModel(),'path')"),0);
+  page=f.run('marinHomePage()');assert.match(page,/내 차례를 확인하는 중입니다/,'메신저를 아직 읽는 중이라 일이 없다고 하지 않는다');assert.doesNotMatch(page,/오늘 자동화 실습 강의/);
+  f.run("workspaceInbox.view='notes'");assert.match(f.run('marinHomePage()'),/다음 주 정착 상담/,'PATH를 고르면 그 회사의 다가오는 일정이 알아 둘 것에 선다');f.run("workspaceInbox.view='turn'");
   assert.equal(f.requests.length,1,'switching scope reuses stamped personal schedule without extra GETs');
 });
 
@@ -353,7 +357,7 @@ test('admin home, unassigned roles and public demo send 0 company-work requests,
   assert.equal(admin.requests.length,0);
   assert.doesNotMatch(adminHtml,/wa-mine-work/);
   // 11-24 사무실: 관리자 입구는 사무실 「바로 가기」가 아니라 왼쪽 메뉴 「관리」 묶음에 있다(workspace-shell-client 시험이 소속별 메뉴 표로 본다).
-  assert.match(adminHtml,/id="ws-office"/);assert.doesNotMatch(adminHtml,/wa-primary-entry/);
+  assert.match(adminHtml,/id="ws-inbox"/);assert.doesNotMatch(adminHtml,/wa-primary-entry/);
 
   const demo=nextFixture();
   demo.state.data.workspaceCatalog=companyWorkCatalog;
@@ -769,16 +773,18 @@ test('every membership reaches exactly the frozen drawer destinations: 1440 thro
     const side=new Set();
     for(const view of ['home','workroom','social']){f.state.tab=view;for(const key of shellDestinations(f.run('workspaceSideNav(false)')))side.add(key);}
     f.state.tab='home';for(const key of shellDestinations(f.dialog()))side.add(key);
+    // 12-13 클라이언트 틀: 찾기와 명령(Ctrl K)은 제목줄 가운데에 있다
+    const title=shellDestinations(f.run('workspaceTitleBar(false)'));for(const key of title)side.add(key);
     const missing=[...drawer].filter(key=>!side.has(key));
     assert.deepEqual(missing,[],name+': 1440 side menu plus account menu reach every drawer destination');
     assert.deepEqual(shellTabs(side),shellTabs(drawer),name+': the side menu shows no tab the drawer does not allow');
-    assert.ok(side.has('ws-inbox')&&side.has('command'),name+': 내 차례 and 찾기 are in the side menu');
+    assert.ok(title.has('command'),name+': 찾기와 명령 is on the title bar');assert.ok(side.has('tab:home'),name+': 사무실, which is 내 차례 (12-13 one office), is in the side menu');
     // 390: 아래 탭 ∪ 시트. 아래 탭은 허용된 탭만, SNS는 허용될 때만, 「더보기」는 늘 있다.
     const barHtml=f.run('workspaceTabBar(false)'),bar=shellDestinations(barHtml);
     assert.match(barHtml,/id="ws-tools-toggle"[^>]*aria-controls="ws-tools-drawer"/,name+': 더보기 opens the sheet');
     assert.deepEqual(shellTabs(bar).filter(key=>!drawer.has(key)),[],name+': bottom tabs only show allowed tabs');
     assert.equal(bar.has('tab:crm'),drawer.has('tab:crm'),name+': 고객 tab follows the CRM permission');
-    assert.ok(bar.has('tab:home')&&bar.has('ws-inbox'),name+': 사무실 and 내 차례 are bottom tabs');
+    assert.ok(bar.has('tab:home'),name+': 사무실 is a bottom tab');assert.match(barHtml,/data-tab="home"[^>]*>[\s\S]*?data-ws-turn-count/,name+': the 사무실 tab carries the 내 차례 count');
   }
   // 관리 묶음 · 초대 둘은 관리자에게만.
   const admin=shellFixture({role:'admin'}),member=shellFixture({memberships:[['SHIFT','instructor']]});
@@ -802,22 +808,96 @@ test('account menu 내 할 일 and 저장한 메시지 close the dialog and oper
   }
 });
 
-test('the inbox keeps its address, accepts only the six rooms and goes back to the office in one step',()=>{
+// 12-13 「내 차례」는 사무실 하나다: 옛 받은편지함 주소(section=inbox&room=)와 openWorkspaceInbox()는 같은 사무실을 열고 방만 고른다.
+// 결재판이 모달로 읽는 workspaceInbox.open은 켜지 않고, 주소와 기록도 늘리지 않는다(휴대폰 자세히 칸의 기록은 wsDetailHistory 하나가 맡는다).
+test('the old inbox address and openWorkspaceInbox open the same office, pick only the known rooms, and add no history step',()=>{
   const f=fixture({withAccessEvents:true});f.state.tab='home';f.run('syncWorkspaceLocation()');
   const office=f.location.href;
-  f.run("openWorkspaceInbox('lab')");
-  assert.equal(f.location.pathname+f.location.search,'/?tab=home&section=inbox&room=lab');
-  assert.equal(f.run('workspaceInbox.open'),true);assert.equal(f.run('workspaceInbox.room'),'lab');
-  f.run('syncWorkspaceLocation()');assert.equal(f.location.searchParams.get('room'),'lab','sync keeps section and room');
-  f.run("openWorkspaceInbox('');syncWorkspaceLocation()");assert.equal(f.location.searchParams.has('room'),false,'모든 내 차례 replaces the room without a new history step');
+  assert.equal(f.run("openWorkspaceInbox('path')"),true);
+  assert.equal(f.location.href,office,'the office keeps its own address');
+  assert.equal(f.run('workspaceInbox.open'),false,'the approvals board does not read the office as a modal');
+  assert.equal(f.run('wsOffice.room'),'path');
+  f.run("openWorkspaceInbox('evil')");assert.equal(f.run('wsOffice.room'),'','an unknown room means every room');
   f.run('closeWorkspaceInbox()');
-  assert.equal(f.location.href,office,'back to the office address');assert.equal(f.run('workspaceInbox.open'),false);assert.equal(f.state.tab,'home');
+  assert.equal(f.location.href,office,'still the office address');assert.equal(f.state.tab,'home');
   for(const [search,room] of [['?tab=home&section=inbox&room=path','path'],['?tab=home&section=inbox&room=evil',''],['?tab=home&section=inbox','']]){
     const g=fixture({url:'http://localhost:4191/'+search});g.state.tab='home';g.run('workspaceInboxFromLocation()');
-    assert.equal(g.run('workspaceInbox.open'),true,search);assert.equal(g.run('workspaceInbox.room'),room,search);
+    assert.equal(g.run('workspaceInbox.open'),false,search);assert.equal(g.run('wsOffice.room'),room,search);
   }
-  const plain=fixture({url:'http://localhost:4191/?tab=home&room=lab'});plain.state.tab='home';plain.run('workspaceInboxFromLocation()');
-  assert.equal(plain.run('workspaceInbox.open'),false,'room without section=inbox is ignored');
+  const plain=fixture({url:'http://localhost:4191/?tab=home&room=path'});plain.state.tab='home';plain.run('workspaceInboxFromLocation()');
+  assert.equal(plain.run('wsOffice.room'),'','room without section=inbox is ignored');
+  // 첫 진입은 로그인 전에 주소를 읽는다: 로그인 뒤 첫 자료 모형이 계정을 맞춘 다음에도 고른 방과 새로 고치기 전 휴대폰에서 보던 일이 남는다
+  const boot=fixture({url:'http://localhost:4191/?tab=home&section=inbox&room=path'}),user=boot.state.user;
+  boot.state.user=null;boot.state.tab='home';boot.context.history.state={wsDetail:'chat:t9'};
+  boot.run('workspaceInboxFromLocation()');
+  boot.state.user=user;boot.run('workspaceTurnModel()');
+  assert.equal(boot.run('wsOffice.room'),'path','the room from the old address survives the first account check');
+  assert.equal(boot.run('workspaceInbox.sel'),'chat:t9','the item seen before the refresh is picked again');assert.equal(boot.run('workspaceInbox.detail'),true);
+  // 다른 사람으로 다시 로그인하면 앞 주소의 고름을 다시 놓지 않는다
+  boot.state.user={...user,id:'crew-b'};boot.run('workspaceTurnModel()');
+  assert.equal(boot.run('wsOffice.room'),'');assert.equal(boot.run('workspaceInbox.sel'),'');
+  // 보관해 방 고르기에 없는 아카데미 방은 옛 주소로 와도 고르지 않는다
+  const lab=fixture({url:'http://localhost:4191/?tab=home&section=inbox&room=lab'});lab.state.tab='home';
+  assert.equal(lab.run("typeof waEntryArchived==='function'&&waEntryArchived('teaching')"),true,'the academy entry is archived');
+  lab.run('workspaceInboxFromLocation()');assert.equal(lab.run('wsOffice.room'),'');
+  lab.run("openWorkspaceInbox('lab')");assert.equal(lab.run('wsOffice.room'),'');
+});
+
+// 카본 D: 기한과 받은 때의 「내일」 「어제」도 넘겨받은 기준일로 판정한다(기계 시계와 다른 날을 넘겨도 한 기준).
+// 계정이 바뀌면 앞 사람의 되돌리기 알림과 열린 메뉴를 닫아, 다음 사람이 앞 사람의 되돌리기를 누르지 않게 한다.
+test('due and received labels judge tomorrow and yesterday from the given day, and an account switch closes the last person\'s undo toast and menu',()=>{
+  const f=fixture();
+  assert.equal(f.run("wsDueText('2026-05-11','2026-05-10')"),'내일까지');
+  assert.equal(f.run("wsDueText('2026-12-15','2026-05-10')"),'12월 15일까지','seven months later is not tomorrow');
+  assert.equal(f.run("wsDueText('2026-05-09','2026-05-10')"),'5월 9일 지남');
+  assert.equal(f.run("wsAtText('2026-05-09T10:00:00+09:00','2026-05-10')"),'어제');
+  assert.equal(f.run("wsAtText('2026-05-08T10:00:00+09:00','2026-05-10')"),'5월 8일');
+  assert.match(f.run("wsDueLong('2026-05-11','2026-05-10')"),/내일, 5월 11일 월요일/);
+  assert.equal(f.run("wsDayShift('2026-12-31',1)"),'2027-01-01');
+  assert.equal(f.run("wsDayShift('2026-03-01',-1)"),'2026-02-28');
+  f.run("globalThis.undoRan=false;wsOfficeToast('나중에 볼 일로 옮겼습니다',{label:'되돌리기',run:()=>{globalThis.undoRan=true;}})");
+  f.run("wsO.menu={hidden:false};wsO.menuFor='crm:1';wsO.focus='row';wsO.listY=320");
+  assert.equal(f.run('wsO.toast.hidden'),false);
+  f.state.user={...f.state.user,id:'crew-b'};f.run('wsTurnIdentity()');
+  assert.equal(f.run('wsO.toast.hidden'),true,'the last person\'s undo toast closes');
+  assert.equal(f.run('wsO.toastRun'),null,'its undo can no longer run');
+  assert.equal(f.run('wsO.menu.hidden'),true,'the open row menu closes');
+  assert.equal(f.run('wsO.menuFor'),'');assert.equal(f.run('wsO.focus'),'');assert.equal(f.run('wsO.listY'),null);
+  assert.equal(f.run('globalThis.undoRan'),false);
+});
+
+// 카본 E: 고친 답장은 replies에 남아 그린 뒤 다시 채워지므로, 초점이 없으면 바깥 그리기를 막지 않는다(그만두기 단추가 없는 고객 문의가 옛 내용에 묶이지 않게).
+// 다음 일 단추, 글쇠 밝힘, 커서 되살림, 글자 단위 자르기는 원문으로 확인한다.
+test('an edited reply without focus no longer freezes the detail, and the chat and tip buttons declare the keys they really answer',()=>{
+  const f=fixture();
+  const field=(id,value,defaultValue='')=>({id,value,defaultValue});
+  f.context.detailStub={contains:()=>false,querySelectorAll:()=>[field('ws-reply','고친 답장','AI 초안')]};
+  assert.equal(f.run("wsOfficeEditing(detailStub,'crm:1')"),false,'an edited reply away from focus lets the new content in');
+  f.context.detailStub={contains:()=>false,querySelectorAll:()=>[field('ws-client-note','고칠 점을 적는 중')]};
+  assert.equal(f.run("wsOfficeEditing(detailStub,'tip:1')"),true,'a half-written change note still holds the detail');
+  const home=readFileSync(new URL('./public/marin-home.js',import.meta.url),'utf8');
+  assert.match(home,/const next=wsOfficeNextKey\(wsOfficeRows\(model\),item\.key\)\?/,'the tip footer shows the next button only when a next row exists');
+  assert.doesNotMatch(home,/wsOfficeRows\(model\)\.some\(entry=>entry!==item\.key\)/);
+  assert.match(home,/aria-keyshortcuts="\$\{acts\.length\?'R':'Control\+Enter R'\}"/,'a primary open-chat button names both keys');
+  assert.match(home,/data-action="ws-chat-changes-confirm"[^>]*aria-keyshortcuts="Control\+Enter"/);
+  assert.match(home,/snap\.id==='ws-client-note'\|\|snap\.id==='ws-reply'/,'the reply caret comes back after a full repaint');
+  assert.match(home,/body=Array\.from\(String\(task\.message\?\.body\|\|''\)\)\.slice\(0,400\)\.join\(''\)/,'chat bodies are cut by characters, not code units');
+});
+
+test('the change-request box ignores a held Ctrl Enter and covered layers like the reply box, long notices wrap on a phone, and the row focus ring stands out',()=>{
+  // 수정 요청 칸과 답장 칸은 같은 가드를 쓴다(카본 F3)
+  assert.match(homeSource,/active\?\.id==='ws-client-note'\)\{if\(event\.shiftKey\|\|event\.altKey\|\|event\.metaKey\|\|event\.repeat\|\|wsLayerOpen\(\)\)return;/);
+  assert.match(homeSource,/active\?\.id==='ws-reply'\)\{if\(event\.shiftKey\|\|event\.altKey\|\|event\.metaKey\|\|event\.repeat\|\|wsLayerOpen\(\)\)return;/);
+  const css=readFileSync(new URL('./public/workspace-client.css',import.meta.url),'utf8').replace(/\r\n/g,'\n');
+  const toast=/body:has\(\.synk-workspace\) #toast\{([^}]*)\}/.exec(css)?.[1]||'';
+  // 긴 알림은 줄을 바꾼다: 높이를 묶지 않고 한 줄 고정도 없다(카본 F1)
+  assert.match(toast,/(^|[;\s])min-height:40px;/);
+  assert.doesNotMatch(toast,/(^|[;\s])height:40px/);
+  assert.match(toast,/white-space:normal;/);
+  assert.doesNotMatch(toast,/nowrap/);
+  // 목록 줄과 관련 고리의 초점은 --cl-ring(카본 F2)
+  assert.ok(css.includes('.synk-workspace .ws-row:focus-visible{outline:1px solid var(--cl-ring);outline-offset:-1px}'));
+  assert.ok(css.includes('.synk-workspace .ws-rl :is(a,.ws-rl-a):focus-visible{outline:2px solid var(--cl-ring);'));
 });
 
 function turnFixture(){
@@ -846,49 +926,72 @@ test('room counts add up to the inbox total; SNS reviews stay in 알아 둘 것 
   const sum=rooms.reduce((total,room)=>total+f.run(`wsRoomCount(workspaceTurnModel(),${JSON.stringify(room)})`),0);
   assert.equal(model.total,2+2+3+2,'tips 2 + clients 2 + messenger 3 (week included) + schedule 2');
   assert.equal(sum,model.total,'the sum of room counts equals the inbox count');
-  f.run("workspaceInbox.room='';workspaceInbox.filter='all'");assert.equal(f.run('wsInboxItems(workspaceTurnModel()).items.length'),model.total);
-  for(const room of rooms){f.context.room=room;f.run('workspaceInbox.room=room');assert.equal(f.run('wsInboxItems(workspaceTurnModel()).items.length'),f.run('wsRoomCount(workspaceTurnModel(),room)'),room);}
+  f.run("wsOffice.room=''");assert.equal(f.run('wsOfficeLists(workspaceTurnModel()).turn.length'),model.total);
+  // 사무실이 보이는 방(12-12 아카데미 보관으로 숨긴 방은 빠진다)마다 목록 줄 수가 그 방 수와 같다
+  for(const room of plain(f.run('wsOfficeRooms().map(room=>room.id)'))){f.context.room=room;f.run('wsOffice.room=room');assert.equal(f.run('wsOfficeLists(workspaceTurnModel()).turn.length'),f.run('wsRoomCount(workspaceTurnModel(),room)'),room);}
+  f.run("wsOffice.room=''");
   assert.equal(model.items.some(item=>item.group==='sns'),false,'SNS reviews are never counted as my turn');
   assert.deepEqual(model.notes.filter(note=>note.group==='sns').map(note=>note.room).sort(),['desk','lab'],'SNS notes go to the LAB room by account, others to the desk');
-  // 12-05 젤리 유리: 인사와 큰 장수가 같은 수를 말하고, 방 선반 이름 옆 장수를 모두 더하면 그 수가 된다.
-  assert.match(f.run('wsHelloHtml(workspaceTurnModel())'),new RegExp(`<span class="ws-num">${model.total}</span>장이에요`),'the hello shows the same total');
-  assert.equal(f.run('wsOfficeCount(workspaceTurnModel())'),model.total,'the big count shows the same total');
-  const shelf=f.run('wsOfficeRoomsHtml()');
-  assert.equal([...shelf.matchAll(/<b>(\d+)장<\/b>/g)].reduce((total,match)=>total+Number(match[1]),0),model.total,'the shelf counts add up to the same total');
-  assert.doesNotMatch(shelf,/ws-pill|내 차례 \d/,'the shelf carries no old pills');
+  // 12-13 클라이언트 사무실: 목록 갈래 「내 차례」 수, 방 고르기의 방마다 수를 더한 값, 메뉴 수, 상태줄 수가 모두 같은 수를 말한다.
+  const head=f.run('wsOfficeListParts(workspaceTurnModel()).head');
+  assert.match(head,new RegExp(`data-view="turn" aria-pressed="true">${model.total>0?'<i class="ws-sq is-y" aria-hidden="true"></i>':''}내 차례 <span class="ws-n">${model.total}</span>`),'the list count shows the same total');
+  assert.equal([...head.matchAll(/<option value="[a-z]+"[^>]*>[^<(]+\((\d+)\)<\/option>/g)].reduce((total,match)=>total+Number(match[1]),0),model.total,'the room counts add up to the same total');
+  assert.doesNotMatch(head,/ws-pill|장이에요/,'no old pills or card words');
   assert.equal(f.run('workspaceTurnTotal()'),model.total,'the menu badge shows the same total');
+  assert.equal(f.run('workspaceStatusTurn().total'),model.total,'the status bar shows the same total');
 });
 
-// 12-05 카본 A2 · A3: 받는 중이거나 못 받은 무리가 있으면 인사와 큰 장수가 끝낸 카드 수를 먼저 말하지 않고(카드 자리와 같은 말),
-// 못 불러온 SNS 줄은 SNS를 보는 방(LAB, 제작 책상)이나 방을 고르지 않았을 때만 한 번 선다.
-test('while a room is still loading or failed, the hello and big count do not claim finished cards, and a failed SNS line stays in the rooms that show SNS',async()=>{
+// 12-14 카본 B: 마감 창의 「지금 남은 내 차례」는 상태줄과 같은 세 상태를 따른다. 읽는 중이거나 못 읽은 묶음을 0건으로 말하지 않는다.
+test('the daily wrap-up names my turn as checking or unread instead of 0 while a room is loading or failed',()=>{
   const {f}=turnFixture();
-  f.context.wjDoneList=()=>[{key:'chat:t9',room:'lounge'},{key:'tip:9',room:'desk'}];
+  f.run('workspaceTurnModel()');
+  assert.equal(f.run('workspaceStatusTurn().state'),'loading');
+  assert.equal(f.run('workspaceTurnCountText()'),'확인 중','loading: no number yet');
+  assert.equal(f.run("workspaceTurnCountText({state:'partial',total:0})"),'못 읽음','nothing read: not 0');
+  assert.equal(f.run("workspaceTurnCountText({state:'partial',total:3})"),'3건, 일부 못 읽음','some read: the number says it is partial');
+  assert.equal(f.run("workspaceTurnCountText({state:'ready',total:0})"),'0건','all read and empty: 0 is true');
+  const hub=readFileSync(new URL('./public/crm-hub.js',import.meta.url),'utf8');
+  assert.match(hub,/<small>지금 남은 내 차례<\/small><strong data-ws-wrap-turn>\$\{escape\(turnText\)\}<\/strong>/,'the wrap-up uses the same words and a cell the status paint can fix');
+  assert.doesNotMatch(hub,/workspaceTurnTotal\(\) : 0/,'no bare total that turns loading into 0');
+  const shell=readFileSync(new URL('./public/workspace.js',import.meta.url),'utf8');
+  assert.match(shell,/querySelectorAll\('\[data-ws-wrap-turn\]'\)/,'the status paint fixes the wrap-up cell in place when the rooms arrive');
+});
+
+// 12-05 카본 A2 · A3를 12-13 클라이언트 사무실로 옮겼다: 받는 중이거나 못 받은 묶음이 있으면 목록 갈래 수와 방 고르기가 수를 먼저 말하지 않고(목록 글과 같은 말),
+// 못 불러온 SNS 읽기는 SNS를 보는 방(아카데미, 제작 책상)이나 방을 고르지 않았을 때만 알아 둘 것 위 줄에 이름이 선다.
+test('while a room is still loading or failed, the counts do not claim a number, and a failed SNS read is named only where SNS is shown',async()=>{
+  const {f}=turnFixture();
   // 처음 모형을 만들 때 계정이 바뀐 것으로 보고 고른 방을 비우므로, 한 번 만든 뒤에 방을 고른다
   f.run('workspaceTurnModel()');f.run("wsOffice.room='lounge'");
   assert.equal(plain(f.run('workspaceTurnModel()')).groups.messenger,'loading');
-  assert.doesNotMatch(f.run('wsHelloHtml(workspaceTurnModel())'),/끝낸 카드/,'loading: the hello does not say the room is done');
-  assert.match(f.run('wsHelloHtml(workspaceTurnModel())'),/내 차례를 (확인하고 있어요|아직 불러오지 않았어요)/,'loading: the hello says what the card space says');
-  assert.equal(f.run('wsOfficeCount(workspaceTurnModel())'),0,'loading: the big count stays hidden');
+  let parts=f.run('wsOfficeListParts(workspaceTurnModel())');
+  assert.match(parts.head,/data-view="turn" aria-pressed="true">내 차례 <span class="ws-n">확인 중<\/span>/,'loading: the count waits');
+  assert.match(parts.head,/<option value="lounge" selected>메신저 라운지 \(확인 중\)<\/option>/,'loading: the room says it is checking');
+  assert.match(parts.body,/내 차례를 (확인하는 중입니다|아직 불러오지 않았습니다)/,'loading: the list says what is happening');
+  assert.doesNotMatch(parts.body,/일이 없습니다/,'loading: the list does not say the room is empty');
   f.context.fetch=async()=>({ok:true,status:200,json:async()=>({today:{groups:{}},remaining:{groups:{}}})});
   await f.run('wsLoadMessenger()');
   assert.equal(plain(f.run('workspaceTurnModel()')).groups.messenger,'ready');
-  assert.match(f.run('wsHelloHtml(workspaceTurnModel())'),/끝낸 카드는<span class="sr-only"> <span class="ws-num">1<\/span>장이에요/,'ready and empty: the finished cards of this room');
-  assert.equal(f.run('wsOfficeCount(workspaceTurnModel())'),1);
+  parts=f.run('wsOfficeListParts(workspaceTurnModel())');
+  assert.match(parts.head,/data-view="turn" aria-pressed="true">내 차례 <span class="ws-n">0<\/span>/,'ready and empty: now it is 0');
+  assert.match(parts.body,/이 업무에는 지금 내 차례인 일이 없습니다/);
   const failed=turnFixture().f;
-  failed.context.wjDoneList=()=>[{key:'chat:t9',room:'lounge'}];
   failed.context.fetch=async()=>({ok:false,status:502,json:async()=>({})});
   await failed.run('wsLoadMessenger()');failed.run('workspaceTurnModel()');failed.run("wsOffice.room='lounge'");
-  assert.match(failed.run('wsHelloHtml(workspaceTurnModel())'),/불러오지 못한 일이 있어요/,'failed: the hello says so');
-  assert.equal(failed.run('wsOfficeCount(workspaceTurnModel())'),0,'failed: the big count stays hidden');
+  parts=failed.run('wsOfficeListParts(workspaceTurnModel())');
+  assert.match(parts.notes,/일부를 불러오지 못했습니다: 메신저 내 할 일/,'failed: the line above the list says what failed');
+  assert.match(parts.notes,/data-action="ws-turn-retry" data-group="messenger"/);
+  assert.match(parts.head,/내 차례 <span class="ws-n">못 읽음<\/span>/,'failed: the count does not say 0');
+  assert.match(parts.body,/일부를 불러오지 못했습니다/);assert.doesNotMatch(parts.body,/일이 없습니다/);
   f.context.snsSimple={data:null,error:'x',errorStatus:500,loading:false};
   assert.equal(plain(f.run('workspaceTurnModel()')).groups.sns,'failed');
+  f.run("workspaceInbox.view='notes'");
   for(const [room,shown] of [['',true],['lab',true],['desk',true],['shift',false],['pulse',false],['path',false],['lounge',false]]){
     f.context.pick=room;f.run('wsOffice.room=pick');
-    const rows=f.run('wsOfficeRestHtml(workspaceTurnModel())').match(/data-group="sns"/g)||[];
-    assert.equal(rows.length,shown?1:0,(room||'every room')+': the failed SNS line');
+    const line=f.run('wsOfficeListParts(workspaceTurnModel()).notes');
+    assert.equal(/data-action="ws-turn-retry" data-group="[^"]*\bsns\b/.test(line),shown,(room||'every room')+': the failed SNS read');
   }
-  f.run("wsOffice.room=''");
+  f.run("wsOffice.room='';workspaceInbox.view='turn'");
 });
 
 test('a 403 hides that group, while 5xx, network failures and messenger 401 show 못 불러왔어요 without logging out',async()=>{
@@ -898,8 +1001,8 @@ test('a 403 hides that group, while 5xx, network failures and messenger 401 show
     await f.run('wsLoadMessenger()');
     const model=plain(f.run('workspaceTurnModel()'));
     assert.equal(model.groups.messenger,expected,kind);
-    const office=f.run('wsOfficeTurnHtml(workspaceTurnModel())');
-    assert.equal(/data-action="ws-turn-retry" data-group="messenger"/.test(office.rest+office.lead),expected==='failed',kind+': retry only for failures');
+    const office=f.run('wsOfficeListParts(workspaceTurnModel())');
+    assert.equal(/data-action="ws-turn-retry" data-group="messenger"/.test(office.notes+office.body),expected==='failed',kind+': retry only for failures');
     assert.ok(f.state.user,kind+': the company session stays');assert.equal(f.notifications.length,0,kind);
   }
   for(const [status,expected] of [[403,'hidden'],[500,'failed']]){
@@ -943,11 +1046,16 @@ test('11-30 PC 앱 창에 초점이 없으면 내 차례를 읽지 않아 「못
   // 아직 받은 것이 없는 무리는 기다려도 읽지 않으니 「잠시만 기다려 주세요」가 아니라 창을 누르라고 알린다(검수 F2).
   // 1순위 카드의 이 말은 일이 하나도 없을 때만 나오므로, 받아 둔 일정 · 공유 게시물도 비운 채로 본다.
   const saved=f.run('[wa.mine,tipShares.data,workspaceTurn.messenger.data]');f.run('wa.mine=null;tipShares.data=null;workspaceTurn.messenger.data=null');
-  assert.match(f.run('wsOfficeTurnHtml(workspaceTurnModel()).lead'),/이 창을 한 번 누르면 불러와요\./);
-  assert.doesNotMatch(f.run('wsOfficeTurnHtml(workspaceTurnModel()).lead'),/잠시만 기다려 주세요|확인하고 있어요/);
-  assert.match(f.run('wsOfficeTurnHtml(workspaceTurnModel()).lead'),/내 차례를 아직 불러오지 않았어요/,'제목도 확인 중이라 하지 않는다(검수 -2 A1)');
-  f.run("workspaceInbox.room=''");const empty=f.run('wsDetailEmptyHtml(workspaceTurnModel())');
-  assert.match(empty,/<h2[^>]*>내 차례를 아직 불러오지 않았어요<\/h2><p class="ws-d-lead">이 창을 한 번 누르면 불러와요\.<\/p>/);
+  f.run("wsOffice.room=''");
+  const list=f.run('wsOfficeListParts(workspaceTurnModel()).body');
+  assert.match(list,/이 창을 한 번 누르면 불러옵니다\./);
+  assert.doesNotMatch(list,/잠시만 기다려 주세요|확인하는 중/);
+  assert.match(list,/내 차례를 아직 불러오지 않았습니다/,'제목도 확인 중이라 하지 않는다(검수 -2 A1)');
+  // 자세히 칸도 목록과 같은 말이다(처음 고름을 기다릴 때도, 아닐 때도)
+  for(const first of [true,false]){
+    f.context.first=first;f.run('workspaceInbox.firstPick=first');
+    assert.match(f.run('wsDetailEmptyHtml(workspaceTurnModel(),wsQdInfo(),[])'),/<h2[^>]*>내 차례를 아직 불러오지 않았습니다<\/h2><span>이 창을 한 번 누르면 불러옵니다\.<\/span>/,'firstPick '+first);
+  }
   f.context.saved=saved;f.run('wa.mine=saved[0];tipShares.data=saved[1];workspaceTurn.messenger.data=saved[2];tipShares.loadedAt=0;tipShares.triedAt=0;workspaceTurn.messenger.at=1');
   // 창에 돌아오면 읽기를 시작하고 바로 한 번 다시 그린다 — 「이 창을 한 번 누르면 불러와요」가 첫 응답까지 남지 않는다(검수 -2 F3).
   // 사무실 밖 화면에서 본다 — 사무실에서는 일정의 focus 처리(waSyncMine)도 그려서 이 고침과 가를 수 없다. 메뉴 수가 같은 그리기로 바뀐다.
@@ -981,18 +1089,18 @@ test('11-30 창 밖에서는 받은 목록을 그대로 두고, 브라우저(PC 
   const shown=awayFixture();shown.setHeld(false);
   shown.f.run('workspaceTurnEnsure()');await tick();
   assert.equal(shown.clientReads().length,1,'다시 확인을 기다리지 않으면 초점 없이도 읽는다');
-  shown.f.run("workspaceInbox.room=''");
-  assert.match(shown.f.run('wsDetailEmptyHtml(workspaceTurnModel())'),/<h2[^>]*>내 차례를 확인하고 있어요<\/h2><p class="ws-d-lead">잠시만 기다려 주세요\.<\/p>/,'읽는 중에는 원래 말 그대로');
+  shown.f.run("wsOffice.room=''");
+  assert.match(shown.f.run('wsDetailEmptyHtml(workspaceTurnModel(),wsQdInfo(),[])'),/<h2[^>]*>내 차례를 확인하는 중입니다<\/h2><span>잠시만 기다려 주세요\.<\/span>/,'읽는 중에는 원래 말 그대로');
 });
 test('11-30 쉬는 동안에도 확인 중인 무리가 메신저뿐이면 기다리면 오니 「잠시만 기다려 주세요」를 보인다(검수 follow F1)',()=>{
   const {f}=awayFixture();
   // 메신저만 첫 읽기 중이고 나머지 무리는 받아 두었다. 메신저는 쉬지 않고 읽으니 창을 누르지 않아도 온다.
-  f.run("wsTurnIdentity();workspaceTurn.clients.data={items:[]};workspaceTurn.clients.status='ready';workspaceTurn.messenger.data=null;workspaceTurn.messenger.status='loading';wa.mine={companies:[],items:[]};workspaceInbox.room=''");
+  f.run("wsTurnIdentity();workspaceTurn.clients.data={items:[]};workspaceTurn.clients.status='ready';workspaceTurn.messenger.data=null;workspaceTurn.messenger.status='loading';wa.mine={companies:[],items:[]};wsOffice.room=''");
   assert.deepEqual(plain(f.run('wsTurnState(workspaceTurnModel()).loading')),['messenger']);
-  assert.match(f.run('wsDetailEmptyHtml(workspaceTurnModel())'),/<h2[^>]*>내 차례를 확인하고 있어요<\/h2><p class="ws-d-lead">잠시만 기다려 주세요\.<\/p>/);
+  assert.match(f.run('wsDetailEmptyHtml(workspaceTurnModel(),wsQdInfo(),[])'),/<h2[^>]*>내 차례를 확인하는 중입니다<\/h2><span>잠시만 기다려 주세요\.<\/span>/);
   // 쉬는 무리가 하나라도 확인 중이면 창을 누르라고 한다.
   f.run("workspaceTurn.clients.data=null;workspaceTurn.clients.status='idle'");
-  assert.match(f.run('wsDetailEmptyHtml(workspaceTurnModel())'),/<h2[^>]*>내 차례를 아직 불러오지 않았어요<\/h2><p class="ws-d-lead">이 창을 한 번 누르면 불러와요\.<\/p>/);
+  assert.match(f.run('wsDetailEmptyHtml(workspaceTurnModel(),wsQdInfo(),[])'),/<h2[^>]*>내 차례를 아직 불러오지 않았습니다<\/h2><span>이 창을 한 번 누르면 불러옵니다\.<\/span>/);
 });
 test('11-30 일정도 다시 확인을 기다리는 동안 저절로 읽지 않아 받은 일정을 비우지 않고, 사람이 누른 읽기와 기다림이 풀린 뒤에는 읽는다(검수 -2 F1)',async()=>{
   const {f,setHeld}=awayFixture();
@@ -1027,63 +1135,69 @@ test('11-25 한 번에 처리: 모든 내 차례를 한 줄로 세운다 — 고
   assert.deepEqual(model.items.map(item=>item.key),['client:c1','client:c3','chat:t2','chat:t1','work:w2','work:w1','chat:t3','tip:1','tip:2']);
   assert.deepEqual(model.items.map(item=>item.rank),[0,0,1,1,2,2,3,3,3]);
   const why=Object.fromEntries(model.items.map(item=>[item.key,item.why]));
-  assert.match(why['client:c1'],/학원 광고 · 고객이 기다려요 · \d+\.\d+ 지남/);
-  assert.match(why['work:w2'],/^\d+\.\d+ 지남$/,'지난 일정은 오늘 일정으로 세지 않는다(카본 H1)');
+  assert.match(why['client:c1'],/학원 광고 · 고객이 기다려요 · \d+월 \d+일 지남/);
+  assert.match(why['work:w2'],/^\d+월 \d+일 지남$/,'지난 일정은 오늘 일정으로 세지 않는다(카본 H1)');
   assert.equal(why['work:w1'],'오늘 일정');
-  const short=day(3).slice(5).split('-').map(Number).join('.');
+  const short=day(3).slice(5).split('-').map(Number).map((n,i)=>`${n}${i?'일':'월'}`).join(' ');
   assert.equal(why['chat:t3'],`${short}까지`,'이번 주 기한은 「오늘 안에」로 부르지 않는다(카본 H2)');
-  // 첫 화면(12-05 젤리 유리): 1순위가 맨 앞 카드이고 그 뒤에 세 장이 머리만 겹친다(다섯째 장은 넘길 때 들어올 자리). 나머지는 수로만.
-  const office=f.run('wsOfficeTurnHtml(workspaceTurnModel())');
-  assert.match(office.lead,/^<li class="wj-card" data-key="client:c1" data-room="pulse" data-at="0">/);
-  assert.deepEqual([...office.lead.matchAll(/<li class="wj-card" data-key="([^"]+)"[^>]*data-at="(\d)"/g)].map(match=>`${match[2]}:${match[1]}`),['0:client:c1','1:client:c3','2:chat:t2','3:chat:t1','4:work:w2']);
-  assert.match(office.lead,/data-at="0">[\s\S]*?<h2 class="wj-title">편집본 확인<\/h2>/);
-  assert.match(office.lead,/<span>학원 광고, 고객이 기다려요<\/span>/,'the card flag says why in plain words and leaves the date to the card head');
-  assert.match(office.rest,/그 밖에 <span class="ws-num">5<\/span>장 더 있어요/);
-  assert.match(f.run('wsHelloHtml(workspaceTurnModel())'),/오늘 넘길 카드는<span class="sr-only"> <span class="ws-num">9<\/span>장이에요/);
+  // 12-13 클라이언트 사무실: 목록이 같은 차례로 서고, 순위가 바뀌는 자리에만 얇은 띠(급한 일, 답을 기다리는 사람, 오늘 챙길 일, 나머지)가 선다.
+  const list=f.run('wsOfficeListParts(workspaceTurnModel())');
+  assert.deepEqual([...list.body.matchAll(/class="ws-row[^"]*" data-action="ws-inbox-select" data-key="([^"]+)"/g)].map(match=>match[1]),model.items.map(item=>item.key));
+  assert.deepEqual([...list.body.matchAll(/<div class="ws-grp"><span>([^<]+)<\/span><span class="ws-n">(\d+)<\/span><\/div>/g)].map(match=>`${match[1]} ${match[2]}`),['급한 일 2','답을 기다리는 사람 2','오늘 챙길 일 2','나머지 3']);
+  // 줄의 둘째 줄은 누가와 왜를 평범한 말로 쓰고, 날짜는 오른쪽 위 한 곳에만 둔다
+  assert.match(list.body,/data-key="client:c1"[^>]*>[\s\S]*?<span class="ws-rt">편집본 확인<\/span>[\s\S]*?<span class="ws-rp"><b>학원 광고<\/b>고객이 기다립니다<\/span><span class="ws-rtime[^"]*">[^<]+<\/span>/);
+  assert.match(list.head,/data-view="turn" aria-pressed="true"><i class="ws-sq is-y" aria-hidden="true"><\/i>내 차례 <span class="ws-n">9<\/span>/);
 });
 
-test('11-25 「1순위부터 처리」는 1순위를 연 채로 받은편지함을 열고, 건너뛰기는 그 일을 줄 끝으로, 고른 시안 뒤에는 「다음 일」 하나로 넘어간다',async()=>{
+// 11-25 「1순위부터 처리」를 12-13 클라이언트 사무실로 옮겼다: 넓은 화면은 처음 그릴 때 내 차례의 첫 줄을 한 번 고르고, 「나중에」(H)는 그 일을 목록 끝 「나중에 볼 일」로 보내고,
+// 고른 시안 뒤에는 되돌리기와 「다음 일」 하나가 남는다.
+test('11-25 → 12-13 the office picks the first of my turn once, 나중에 sends an item to the end, and a decided draft leaves one 다음 일',async()=>{
   const {f}=await rankedFixture();
-  f.run("wsQueueOpen('')");
-  assert.equal(f.run('workspaceInbox.open'),true);assert.equal(f.run('workspaceInbox.detail'),true,'390에서도 상세가 바로 열린다');
-  assert.equal(f.location.pathname+f.location.search,'/?tab=home&section=inbox');
-  assert.equal(f.run('wsInboxCurrent(workspaceTurnModel()).key'),'client:c1');
-  assert.match(f.run('wsDetailHtml(wsInboxCurrent(workspaceTurnModel()),workspaceTurnModel())'),/<b class="ws-num">1<\/b> \/ <span class="ws-num">9<\/span> · 1순위[\s\S]*data-action="ws-queue-skip" data-key="client:c1">건너뛰기/);
+  f.run("wsQueueOpen('')");f.run('marinHomePage()');
+  assert.equal(f.run('workspaceInbox.open'),false,'the approvals board does not read the office as a modal');
+  assert.equal(f.run('workspaceInbox.sel'),'client:c1','the first of my turn is picked once');
+  const bar=f.run('wsOfficeDetailParts(workspaceTurnModel()).bar');
+  assert.match(bar,/<span class="ws-pos">1 \/ 9<\/span>/);
+  assert.match(bar,/data-action="ws-queue-skip" data-key="client:c1" aria-keyshortcuts="H">/);
+  assert.match(bar,/data-action="ws-queue-next" aria-keyshortcuts="J">다음 일/);
   f.run("wsQueueSkip('client:c1')");
-  assert.equal(f.run('wsInboxCurrent(workspaceTurnModel()).key'),'client:c3');
-  assert.equal(f.run('workspaceTurnModel().items.at(-1).key'),'client:c1','건너뛴 일은 줄 끝으로');
-  assert.match(f.run('wsOfficeTurnHtml(workspaceTurnModel()).lead'),/내 다음 일/,'첫 화면의 1순위도 같은 순서');
-  // 다른 화면에서 끝내는 일(메신저 · 일정)은 「다음 일」.
-  f.run("workspaceInbox.sel='chat:t2'");assert.match(f.run('wsDetailHtml(wsInboxCurrent(workspaceTurnModel()),workspaceTurnModel())'),/data-action="ws-queue-skip" data-key="chat:t2">다음 일/);
-  // 줄에 든 일을 열면 그 일로.
-  f.run("closeWorkspaceInbox();wsQueueOpen('work:w1')");assert.equal(f.run('wsInboxCurrent(workspaceTurnModel()).key'),'work:w1');
-  // 시안을 고른 뒤: 되돌리기는 그 자리에, 순서에 남은 일이 있으면 「다음 일」.
-  f.run("tipShares.data.rows[0].pending={to:'적용 중',claimed:false};tipShares.data.canDecide=true;workspaceInbox.sel='tip:1'");
-  const tip=f.run('wsDetailHtml(wsInboxCurrent(workspaceTurnModel()),workspaceTurnModel())');
-  assert.match(tip,/data-tip-action="undo"[\s\S]*data-action="ws-queue-next"/);
-  assert.doesNotMatch(tip,/ws-qbar/,'고른 시안은 순서 밖(알아 둘 것)이라 n / 모두를 쓰지 않는다');
-  f.run('wsQueueNext()');assert.equal(f.run('wsInboxCurrent(workspaceTurnModel()).key'),'client:c3');
+  assert.equal(f.run('workspaceInbox.sel'),'client:c3','the row that took its place is picked');
+  assert.equal(f.run('workspaceTurnModel().items.at(-1).key'),'client:c1','the item sent for later goes to the end');
+  assert.match(f.run('wsOfficeListParts(workspaceTurnModel()).body'),/<div class="ws-grp is-later"><span>나중에 볼 일<\/span><span class="ws-n">1<\/span><\/div><button type="button" class="ws-row is-quiet" data-action="ws-inbox-select" data-key="client:c1"/);
+  // 줄에 든 일을 열면 그 일로
+  f.run("wsQueueOpen('work:w1')");assert.equal(f.run('workspaceInbox.sel'),'work:w1');
+  // 시안을 고른 뒤: 되돌리기는 그 자리에, 목록에 다른 일이 있으면 「다음 일」 하나
+  f.run("tipShares.data.rows[0].pending={to:'적용 중',claimed:false};tipShares.data.canDecide=true;wsOfficeSelect('tip:1',{paint:false})");
+  const tip=f.run('wsOfficeDetailParts(workspaceTurnModel())');
+  assert.match(tip.body,/data-tip-action="undo"[\s\S]*data-action="ws-queue-next"/);
+  assert.doesNotMatch(tip.bar,/ws-pos|ws-queue-skip/,'a decided draft is out of my turn, so it has no n / all and no 나중에');
+  f.run('wsQueueNext()');assert.equal(f.run('workspaceInbox.sel'),'client:c3');
 });
 
-test('11-25 못 불러온 무리가 있으면 인사 · 1순위 카드 · 받은편지함 머리 · 목록 · 상세 어디에서도 「없어요 · 다 끝냈어요」라고 하지 않는다',async()=>{
+test('11-25 못 불러온 무리가 있으면 목록 머리 · 방 고르기 · 목록 위 줄 · 목록 · 자세히 어디에서도 「없습니다」나 0이라 하지 않는다',async()=>{
   const {f}=turnFixture();
   f.run("tipShares.data.rows=[];wa.mine.items=[]");
   f.context.fetch=async()=>({ok:false,status:502,json:async()=>({})});
   const clients=f.run('wsLoadClients()');f.requests.find(row=>row.path==='/api/client-workflow').resolve({items:[]});
   await f.run('wsLoadMessenger()');await clients;
-  f.run("workspaceInbox.room='';workspaceInbox.sel=''");
-  const views={hello:f.run('wsHelloHtml(workspaceTurnModel())'),lead:f.run('wsOfficeTurnHtml(workspaceTurnModel()).lead'),head:f.run('wsInboxHeadHtml(workspaceTurnModel())'),body:f.run('wsInboxBodyHtml(workspaceTurnModel(),null)'),detail:f.run('wsDetailHtml(wsInboxCurrent(workspaceTurnModel()),workspaceTurnModel())')};
+  f.run("wsOffice.room='';workspaceInbox.sel='';workspaceInbox.view='turn'");
+  const list=f.run('wsOfficeListParts(workspaceTurnModel())');
+  const views={head:list.head,line:list.notes,body:list.body,detail:f.run('wsDetailEmptyHtml(workspaceTurnModel(),wsQdInfo(),[])')};
   for(const [name,html] of Object.entries(views)){
-    assert.doesNotMatch(html,/없어요|다 끝냈어요/,name);
-    assert.match(html,/불러오지 못한 일이 있어요|못 불러왔어요/,name);
+    assert.doesNotMatch(html,/일이 없습니다|<span class="ws-n">0<\/span>/,name);
+    assert.match(html,/불러오지 못했습니다|못 읽음/,name);
   }
-  // 순서가 비면 알아 둘 것(SNS)으로 넘어가지 않는다.
-  assert.equal(f.run('wsInboxCurrent(workspaceTurnModel())'),null);
-  // 다 불러왔고 비었으면 그때 「다 끝냈어요」.
+  assert.match(list.head,/data-view="turn" aria-pressed="true">내 차례 <span class="ws-n">못 읽음<\/span>/);
+  assert.match(list.head,/<option value="lounge">메신저 라운지 \(일부 못 읽음\)<\/option>/);
+  // 내 차례가 비면 처음 고름이 알아 둘 것(SNS)으로 넘어가지 않는다
+  f.run('marinHomePage()');assert.equal(f.run('workspaceInbox.sel'),'');assert.equal(f.run('wsOfficeView()'),'turn');
+  // 다 불러왔고 비었으면 그때 「지금 내 차례인 일이 없습니다」
   f.context.fetch=async()=>({ok:true,status:200,json:async()=>({today:{groups:{}},remaining:{groups:{}}})});
   f.run('workspaceTurn.messenger.at=0');await f.run('wsLoadMessenger()');
-  assert.match(f.run('wsDetailHtml(null,workspaceTurnModel())'),/다 끝냈어요/);
-  assert.match(f.run('wsHelloHtml(workspaceTurnModel())'),/지금 손댈 일이 없어요/);
+  const done=f.run('wsOfficeListParts(workspaceTurnModel())');
+  assert.match(done.body,/지금 내 차례인 일이 없습니다/);
+  assert.match(done.head,/data-view="turn" aria-pressed="true">내 차례 <span class="ws-n">0<\/span>/);
+  assert.match(f.run('wsDetailEmptyHtml(workspaceTurnModel(),wsQdInfo(),[])'),/<h2[^>]*>지금 내 차례인 일이 없습니다<\/h2>/);
 });
 
 test('11-25 계정이 바뀌면 첫 그리기부터 앞 사람의 메신저 할 일 · 건너뛴 일을 보이지 않는다(Fable F1)',async()=>{
@@ -1110,10 +1224,10 @@ test('11-25 고객 글에서 나온 일만 「고객이 기다려요」로 앞�
   assert.equal(rank({kind:'client_delivery_check',group:'next',statusLabel:'납품 준비'},day(-1)),2);
   assert.equal(rank({kind:'client_rights_expiry',group:'next',statusLabel:'자료 챙기기'},day(5)),3);
   assert.equal(rank({kind:'customer_review',group:'review'},day(5)),1,'검토 무리는 동료가 기다린다');
-  assert.match(why({kind:'client_delivery_check',group:'next',statusLabel:'납품 준비',projectTitle:'학원 광고'},day(-1)),/^학원 광고 · 납품 준비 · \d+\.\d+ 지남$/);
+  assert.match(why({kind:'client_delivery_check',group:'next',statusLabel:'납품 준비',projectTitle:'학원 광고'},day(-1)),/^학원 광고 · 납품 준비 · \d+월 \d+일 지남$/);
   assert.doesNotMatch(why({kind:'client_schedule',group:'next',statusLabel:'일정 늦음'},today),/고객이 기다려요/);
   assert.match(why({kind:'customer_review',group:'review'},today),/검토할 차례/);
-  f.run("workspaceInbox.room='lab'");assert.doesNotMatch(f.run('wsInboxHeadHtml(workspaceTurnModel())'),/수업 일/);
+  f.run("wsOffice.room='lab'");assert.doesNotMatch(f.run('wsOfficeListParts(workspaceTurnModel()).head'),/수업 일/);f.run("wsOffice.room=''");
 });
 
 const chatTask=(id,stage,allowed,extra={})=>({id,messageId:'m-'+id,channelId:'ch1',title:'할 일 '+id,stage,revision:3,allowedStages:allowed,canManage:true,assignee:{id:'me-m',name:'유호'},createdBy:{name:'김하린'},...extra});
@@ -1145,22 +1259,23 @@ test('11-25 메신저 할 일은 서버가 준 단계만 처리 화면 안의 �
   assert.deepEqual(acts(chatTask('a','review',['changes'],{reviewerId:'me'})).acts.map(act=>act.label),['수정 요청'],'완료가 막혀도 수정 요청은 둔다(카본 A2)');
   assert.equal(acts(chatTask('a','requested',['accepted'],{assigneeUnavailable:true})).acts.length,0,'담당을 쓸 수 없으면 단추가 없다(카본 A4)');
   assert.equal(acts(chatTask('a','review',['done'],{reviewerId:'r',reviewerUnavailable:true})).acts.length,0);
-  // 상세: 그 자리 단추가 있으면 건너뛰기, 없으면 다음 일.
-  f.run("workspaceInbox.room='';workspaceInbox.sel='chat:t1'");
-  const detail=f.run('wsDetailHtml(wsInboxCurrent(workspaceTurnModel()),workspaceTurnModel())');
-  assert.match(detail,/data-action="ws-chat-stage" data-key="chat:t1" data-stage="accepted"[^>]*>수락하기/);
-  assert.match(detail,/data-action="ws-queue-skip" data-key="chat:t1">건너뛰기/);
-  assert.doesNotMatch(detail,/받기 · 끝내기는 대화방/);
-  f.run("workspaceInbox.sel='chat:t2';workspaceInbox.chatConfirm='chat:t2'");
-  const ask=f.run('wsDetailHtml(wsInboxCurrent(workspaceTurnModel()),workspaceTurnModel())');
+  // 자세히(12-13): 서버가 준 단계는 그 자리 단추이고 Ctrl Enter는 주 단추 하나를 누른다. 위 막대에는 「나중에」와 「다음 일」이 선다.
+  f.run("wsOffice.room='';wsOfficeSelect('chat:t1',{paint:false})");
+  const detail=f.run('wsOfficeDetailParts(workspaceTurnModel())');
+  assert.match(detail.body,/data-action="ws-chat-stage" data-key="chat:t1" data-stage="accepted" aria-keyshortcuts="Control\+Enter" data-kbd="Ctrl Enter">수락하기/,'고정 칸 주 단추는 글쇠 표(Ctrl Enter)를 단다');
+  assert.match(detail.bar,/data-action="ws-queue-skip" data-key="chat:t1" aria-keyshortcuts="H">/);
+  assert.match(detail.bar,/data-action="ws-queue-next" aria-keyshortcuts="J">다음 일/);
+  assert.doesNotMatch(detail.body,/받기 · 끝내기는 대화방/);
+  f.run("wsOfficeSelect('chat:t2',{paint:false});workspaceInbox.chatConfirm='chat:t2'");
+  const ask=f.run('wsOfficeDetailParts(workspaceTurnModel()).body');
   assert.match(ask,/수정 요청하고 대화 열기/);assert.match(ask,/data-action="ws-chat-changes-cancel"/);
   // 확인 창은 지금도 수정 요청이 허락될 때만 그린다(카본 A1).
-  f.run("workspaceTurn.messenger.data.today.groups.review[0].allowedStages=['done']");assert.doesNotMatch(f.run('wsDetailHtml(wsInboxCurrent(workspaceTurnModel()),workspaceTurnModel())'),/수정 요청하고 대화 열기/);
+  f.run("workspaceTurn.messenger.data.today.groups.review[0].allowedStages=['done']");assert.doesNotMatch(f.run('wsOfficeDetailParts(workspaceTurnModel()).body'),/수정 요청하고 대화 열기/);
 });
 
 test('11-25 메신저 할 일 단계 바꾸기는 회사 CSRF로 메신저 PATCH 한 번을 보내고, 새로 읽어 끝난 일이면 다음 일로 넘어간다',async()=>{
   const {f,calls,box}=await chatFixture({reply:[chatTask('t1','requested',['accepted'])]});
-  const before=calls.length,forgot=[];f.context.wjActForget=key=>forgot.push(key);
+  const before=calls.length;f.run("workspaceInbox.sel='chat:t1'");
   await f.run("wsChatPatch(wsFindItem('chat:t1'),'done')");assert.equal(calls.length,before,'허락되지 않은 단계는 보내지 않는다');
   box.reply={today:{groups:{}},remaining:{groups:{}}};
   await f.run("wsChatPatch(wsFindItem('chat:t1'),'accepted')");
@@ -1169,16 +1284,16 @@ test('11-25 메신저 할 일 단계 바꾸기는 회사 CSRF로 메신저 PATCH
   assert.equal(patch.headers['X-CSRF-Token'],'csrf-test-1');
   assert.deepEqual(JSON.parse(patch.body),{revision:3,stage:'accepted'});
   assert.equal(calls.slice(calls.indexOf(patch)+1).filter(call=>call.url==='/messenger/api/workday').length,1,'끝나면 할 일을 한 번 새로 읽는다');
-  assert.match(String(f.notifications.at(-1)),/수락했어요\. 남은 일이 없어요/,'마지막 일이면 다음 일로 간다고 하지 않는다(Fable F2)');
+  assert.match(String(f.notifications.at(-1)),/수락했습니다\. 남은 일이 없습니다/,'마지막 일이면 다음 일로 간다고 하지 않는다(Fable F2)');
   assert.equal(f.run('workspaceTurn.busy.size'),0);
-  assert.equal(forgot.length,0,'바뀐 일은 끝낸 카드로 셀 수 있게 누른 기록을 둔다(12-05 Fable F1)');
+  assert.equal(f.run('workspaceInbox.sel'),'','남은 일이 없으면 고른 일을 비운다');
   // 남은 일이 있으면 다음 일, 다시 읽기가 실패하면 그 사실을 알린다.
   const two=await chatFixture({reply:[chatTask('t1','requested',['accepted']),chatTask('t3','requested',['accepted'])]});
   two.box.reply={today:{groups:{reply:[chatTask('t3','requested',['accepted'])]}},remaining:{groups:{}}};
-  await two.f.run("wsChatPatch(wsFindItem('chat:t1'),'accepted')");assert.match(String(two.f.notifications.at(-1)),/수락했어요\. 다음 일로 넘어갈게요/);
+  two.f.run("workspaceInbox.sel='chat:t1'");await two.f.run("wsChatPatch(wsFindItem('chat:t1'),'accepted')");assert.match(String(two.f.notifications.at(-1)),/수락했습니다\. 다음 일로 넘어갑니다/);assert.equal(two.f.run('workspaceInbox.sel'),'chat:t3');
   const lost=await chatFixture({reply:[chatTask('t1','requested',['accepted'])]});
   const plainFetch=lost.f.context.fetch;lost.f.context.fetch=async(url,options={})=>options.method==='PATCH'?plainFetch(url,options):{ok:false,status:502,json:async()=>({})};
-  await lost.f.run("wsChatPatch(wsFindItem('chat:t1'),'accepted')");assert.match(String(lost.f.notifications.at(-1)),/수락했어요\. 할 일 목록을 다시 불러오지 못했어요/);
+  await lost.f.run("wsChatPatch(wsFindItem('chat:t1'),'accepted')");assert.match(String(lost.f.notifications.at(-1)),/수락했습니다\. 할 일 목록을 다시 불러오지 못했습니다/);
   // 같은 계정의 로그인 세대가 바뀌어도 단추가 꺼진 채 남지 않는다(Fable F1).
   const gen=await chatFixture({reply:[chatTask('t1','requested',['accepted'])]});gen.f.context.companyAuthCurrent=()=>false;
   await gen.f.run("wsChatPatch(wsFindItem('chat:t1'),'accepted')");assert.equal(gen.f.run('workspaceTurn.busy.size'),0);assert.equal(gen.f.notifications.length,0,'다른 세대의 결과는 알리지 않는다');
@@ -1201,11 +1316,11 @@ test('11-26 PATCH 도중 계정이 바뀌면 옛 응답이 새 계정의 busy ·
 });
 
 test('11-25 메신저 할 일 단계 바꾸기가 409 · 401이면 알리고 새로 읽되 회사 로그인은 그대로이고, 수정 요청은 바꾼 뒤 그 대화를 연다',async()=>{
-  for(const [status,text] of [[409,/그사이 다른 사람이 이 일을 바꿨어요/],[401,/메신저 로그인이 끝났어요/],[500,/서버 글/]]){
+  for(const [status,text] of [[409,/그사이 다른 사람이 이 일을 바꿨습니다/],[401,/메신저 로그인이 끝났습니다/],[500,/서버 글/]]){
     const {f,calls,box}=await chatFixture({reply:[chatTask('t1','requested',['accepted'])]});box.patch=status;
-    const forgot=[];f.context.wjActForget=key=>forgot.push(key);
+    f.run("workspaceInbox.sel='chat:t1';workspaceInbox.chatConfirm='chat:t1'");
     await f.run("wsChatPatch(wsFindItem('chat:t1'),'accepted')");
-    assert.deepEqual(forgot,['chat:t1'],String(status)+': 바꾸지 못한 일은 누른 기록을 지워 끝낸 카드로 세지 않는다(12-05 Fable F1)');
+    assert.equal(f.run('workspaceTurn.busy.size'),0,String(status)+': 바꾸지 못한 일의 단추는 다시 켜진다');
     assert.match(String(f.notifications.at(-1)),text,String(status));
     assert.ok(f.state.user,'회사 로그인은 그대로');assert.ok(calls.some(call=>call.method==='GET'&&call.url==='/messenger/api/workday'&&calls.indexOf(call)>calls.findIndex(c=>c.method==='PATCH')),'새로 읽는다');
     assert.ok(f.run("Boolean(wsFindItem('chat:t1'))"),'일은 순서에 남는다');assert.equal(f.run('workspaceInbox.chatConfirm'),'','실패해도 확인 창은 닫힌다');
@@ -1215,31 +1330,40 @@ test('11-25 메신저 할 일 단계 바꾸기가 409 · 401이면 알리고 새
   await f.run("wsChatPatch(wsFindItem('chat:t2'),'changes')");
   assert.deepEqual(JSON.parse(calls.find(call=>call.method==='PATCH').body),{revision:3,stage:'changes'});
   assert.deepEqual(plain(opened),[{type:'messenger',label:'대화',channelId:'ch1',messageId:'m-t2'}]);
-  assert.match(String(f.notifications.at(-1)),/수정 요청으로 바꿨어요\. 대화에서 고칠 점을 남겨 주세요/);
+  assert.match(String(f.notifications.at(-1)),/수정 요청으로 바꿨습니다\. 대화에서 고칠 점을 남겨 주세요/);
 });
 
-// 12-05 Fable F1: PULSE 고객 일 처리가 실패하거나 보내지 않았으면 젤리 겉에 누른 기록을 지우라고 알린다. 처리되면 그대로 둔다.
-test('a failed or unsent client action asks the jelly shell to forget the press, a taken one keeps it',async()=>{
+// 12-05 Fable F1을 12-13 클라이언트 사무실로 옮겼다(젤리 겉의 「끝낸 카드」 기록은 사무실과 함께 걷었다): PULSE 고객 일 처리가 실패하면 까닭을 알리고 단추를 다시 켜며,
+// 처리되면 다음 일로 넘어가고, 고칠 점을 적지 않은 「더 고치기」는 보내지 않는다.
+test('a failed client action says why and frees its button, a taken one moves on, and 더 고치기 without a note sends nothing',async()=>{
+  assert.doesNotMatch(homeSource,/wjActForget/,'the jelly press memory is gone with the old office');
   for(const fail of [true,false]){
-    const {f}=turnFixture();const forgot=[];f.context.wjActForget=key=>forgot.push(key);
+    const {f}=turnFixture();
     const read=f.run('wsLoadClients()');
     f.requests.find(row=>row.path==='/api/client-workflow').resolve({items:[{id:'c1',group:'review',reviewerId:f.state.user.id,title:'편집본 확인',projectId:'p1',messageId:'m1',revision:1}]});
     await read;
+    f.run("workspaceInbox.sel='client:c1'");
     const acting=f.run("wsClientAct({dataset:{key:'client:c1',workflow:'accept'}})");
+    assert.equal(f.run("workspaceTurn.busy.has('client:c1')"),true,'the button is off while sending');
     const post=f.requests.find(row=>row.path==='/api/client-workflow'&&row.body);
     assert.equal(post.body.action,'accept');
     if(fail)post.reject(Object.assign(new Error('그사이 다른 사람이 처리했어요.'),{status:409}));else post.resolve({ok:true});
     await tick();await tick();
     f.requests.filter(row=>row.path==='/api/client-workflow'&&!row.body).at(-1).resolve({items:[]});
     await acting;
-    assert.deepEqual(forgot,fail?['client:c1']:[],fail?'409: the press is forgotten':'taken: the press stays');
-    if(!fail)continue;
-    // 고칠 점을 적지 않은 「더 고치기」는 보내지 않고 누른 기록도 지운다
-    f.requests.find(row=>row.path==='/api/client-workflow'&&!row.body)?.resolve?.({items:[]});
-    f.run("workspaceTurn.clients.data={items:[{id:'c2',group:'review',reviewerId:state.user.id,title:'다시 볼 일',projectId:'p2',messageId:'m2',revision:1}]}");
-    const sent=f.requests.length;forgot.length=0;
-    await f.run("wsClientAct({dataset:{key:'client:c2',workflow:'request_changes'}})");
-    assert.equal(f.requests.length,sent,'nothing is sent without a note');
-    assert.deepEqual(forgot,['client:c2'],'the unsent press is forgotten');
+    assert.equal(f.run('workspaceTurn.busy.size'),0,'the button is on again');
+    assert.match(String(f.notifications.at(-1)),fail?/그사이 다른 사람이 처리했어요/:/처리했습니다\. 다음 일로 넘어갑니다/,fail?'409: the reason is shown':'taken: moves to the next row');
+    if(fail){assert.equal(f.run('workspaceInbox.sel'),'client:c1','409: the pick stays where it was');continue;}
+    assert.notEqual(f.run('workspaceInbox.sel'),'client:c1');
   }
+  // 고칠 점을 적지 않은 「더 고치기」는 보내지 않는다
+  const {f}=turnFixture();
+  const read=f.run('wsLoadClients()');
+  f.requests.find(row=>row.path==='/api/client-workflow').resolve({items:[{id:'c2',group:'review',reviewerId:f.state.user.id,title:'다시 볼 일',projectId:'p2',messageId:'m2',revision:1}]});
+  await read;
+  assert.ok(f.run("wsFindItem('client:c2')"),'the item is in my turn');
+  const sent=f.requests.length;
+  await f.run("wsClientAct({dataset:{key:'client:c2',workflow:'request_changes'}})");
+  assert.equal(f.requests.length,sent,'nothing is sent without a note');
+  assert.match(String(f.notifications.at(-1)),/무엇을 더 고칠지 적어 주세요/);
 });

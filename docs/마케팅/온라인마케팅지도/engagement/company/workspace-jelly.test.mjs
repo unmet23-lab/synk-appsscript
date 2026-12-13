@@ -1,5 +1,7 @@
 // 워크스페이스 젤리 유리 겉(12-05 유호님 「네, 옮겨 주세요」, 시안 docs/디자인/워크스페이스_젤리글래스_20261204).
 // 선택자 범위, 보안 정책(style 속성 없음), 맨 끝 스타일과 스크립트 순서, 서버 경로와 예전 방 그림 주소, 종이 · 검정 위 글자 명암비, 전역 이름과 서로 부르는 함수를 지킨다.
+// 12-13 클라이언트 틀(engagement/company/워크스페이스_클라이언트_설계_20261213.md)로 옮기며 유리 독, 사무실 카드와 끝낸 줄, 방 캡슐, 알림 섬,
+// 연결 안내 카드 시험을 걷었다. 연결 상태, 판 규칙, 겉의 고정 규칙은 workspace-client.test.mjs가, 사무실 세 칸은 qa/verify-workspace-office-browser.mjs가 본다.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -56,10 +58,10 @@ const OVERLAY = 'body:is\\(:has\\(\\.synk-workspace\\),:has\\(\\.teaching-only-s
 const nightInner = new RegExp(`^html\\[data-lobby-theme="night"\\] (?:\\.teaching-only-shell\\b|body:has\\(\\.(?:synk-workspace|teaching-only-shell)\\) (?:#overlay|#workspace-teaching)\\b|${OVERLAY} |:is\\(${INNER} [^,]+,${OVERLAY}\\) )`);
 const outsideWorkspace = /\.auth-layout|\.boot-shell|\.pulse-lounge|#app\.boot/;
 
-test('every rule stays inside the workspace; only the island, the bead and the toast live on the page itself', () => {
-  const scope = /^(?:html\[data-lobby-theme="(?:paper|night)"\]\s+)?(?:\.app-shell)?\.synk-workspace\b|^body>\.wj-bead\b|^\.wj-island\b|^\.wj-spark-burst\b|^(?:html\[data-lobby-theme="night"\]\s+)?\.wj-net-(?:banner|title|body|retry|copy)\b|^(?:html\[data-lobby-theme="night"\]\s+)?body:has\(\.synk-workspace\)(?::has\(\.wj-net-banner\))? #toast$|^body:has\(\.synk-workspace\) #overlay \.ob-btn\b/;
+test('every rule stays inside the workspace; only the small celebration lives on the page itself', () => {
+  const scope = /^(?:html\[data-lobby-theme="(?:paper|night)"\]\s+)?(?:\.app-shell)?\.synk-workspace\b|^\.wj-spark-burst\b|^body:has\(\.synk-workspace\) #overlay \.ob-btn\b/;
   const selectors = selectorsOf(nightLayer.rest);
-  assert.ok(selectors.length > 200, 'the parser found the rules: ' + selectors.length);
+  assert.ok(selectors.length > 60, 'the parser found the rules: ' + selectors.length);
   for (const one of selectors) {
     assert.doesNotMatch(one, outsideWorkspace, 'not the entry or the client lounge: ' + one);
     assert.ok(scope.test(one) || nightInner.test(one), 'scoped: ' + one);
@@ -87,7 +89,7 @@ test('the scripts build no style attributes, because the page policy drops them'
 test('the jelly glass loads right after the lobby skin, and its script sits between the shell and the office', () => {
   const html = read('./public/index.html'), server = read('./server.mjs');
   const links = [...html.split('</head>')[0].matchAll(/<link rel="stylesheet" href="([^"]+)">/g)].map(m => m[1]);
-  assert.deepEqual(links.slice(-2), ['/workspace-lobby.css', '/workspace-jelly.css']);
+  assert.deepEqual(links.slice(-3), ['/workspace-lobby.css', '/workspace-jelly.css', '/workspace-client.css']);
   const scripts = [...html.matchAll(/<script src="([^"]+)"><\/script>/g)].map(m => m[1]), at = name => scripts.indexOf(name);
   assert.ok(at('/workspace.js') >= 0 && at('/workspace.js') < at('/workspace-jelly.js') && at('/workspace-jelly.js') < at('/marin-home.js'), 'workspace.js, then workspace-jelly.js, then marin-home.js');
   assert.ok(server.includes("'/workspace-jelly.css':['public/workspace-jelly.css','text/css; charset=utf-8']"));
@@ -116,155 +118,31 @@ test('the server serves every room picture the screens ask for, and each one is 
   }
 });
 
-// 12-06 유호님 확정: 안은 종이(#F3F1EB, 기본) · 검정(#0E0F12) 둘이다. 바탕 위 옅은 글, 방 캡슐의 고른 칸 글과 장수, 기다림 빨강 위 흰 수가 모두 4.5:1을 넘는다
-test('small text on the paper and night rooms keeps 4.5:1, the picked room capsule reads on both, and white counts read on the waiting red', () => {
-  const lin = c => { c /= 255; return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; };
-  const lum = ([r, g, b]) => 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b);
-  const ratio = (a, b) => { const [x, y] = [lum(a), lum(b)].sort((p, q) => q - p); return (x + 0.05) / (y + 0.05); };
-  const over = (alpha, fg, bg) => fg.map((v, i) => v * alpha + bg[i] * (1 - alpha));
-  const hexOf = h => [0, 2, 4].map(i => parseInt(h.slice(i, i + 2), 16));
-  const rgbaOf = (block, name) => { const m = new RegExp('--' + name + ':rgba\\((\\d+),(\\d+),(\\d+),([.\\d]+)\\)').exec(block); assert.ok(m, name); return { rgb: m.slice(1, 4).map(Number), a: Number(m[4]) }; };
-  const base = /\.synk-workspace\{([^}]*)\}/.exec(plain)[1], night = /html\[data-lobby-theme="night"\] \.synk-workspace\{([^}]*)\}/.exec(plain)[1];
-  const paper = hexOf('F3F1EB'), dark = hexOf('0E0F12');
-  for (const name of ['wj-fg2', 'wj-fg3']) {
-    const day = rgbaOf(base, name), dim = rgbaOf(night, name);
-    const onPaper = ratio(over(day.a, day.rgb, paper), paper), onNight = ratio(over(dim.a, dim.rgb, dark), dark);
-    assert.ok(onPaper >= 4.5, `${name} on paper ${onPaper.toFixed(2)}`);
-    assert.ok(onNight >= 4.5, `${name} on night ${onNight.toFixed(2)}`);
-  }
-  const wait = hexOf(/--wj-wait:#([0-9A-F]{6})/i.exec(base)[1]);
-  assert.ok(ratio([255, 255, 255], wait) >= 4.5, 'white count on the waiting red ' + ratio([255, 255, 255], wait).toFixed(2));
-  assert.ok(ratio(wait, paper) >= 3, 'the waiting dot stands out from the paper ' + ratio(wait, paper).toFixed(2));
-  // 방 캡슐: 종이에서 고른 칸은 먹 캡슐 + 흰 글, 검정에서는 미색 캡슐 + 먹 글
-  assert.ok(plain.includes('.synk-workspace .wj-room.is-sel .wj-lb{background:#161618;color:#fff;'));
-  assert.ok(plain.includes('.synk-workspace .wj-room.is-sel .wj-lb b{color:rgba(255,255,255,.76)}'));
-  assert.ok(plain.includes('html[data-lobby-theme="night"] .synk-workspace .wj-room.is-sel .wj-lb{background:#F3F1EC;color:#141414;'));
-  assert.ok(plain.includes('html[data-lobby-theme="night"] .synk-workspace .wj-room.is-sel .wj-lb b{color:rgba(20,20,20,.68)}'));
-  const ink = hexOf('161618'), cream = hexOf('F3F1EC'), soot = hexOf('141414');
-  assert.ok(ratio([255, 255, 255], ink) >= 4.5, 'picked capsule on paper');
-  assert.ok(ratio(over(0.76, [255, 255, 255], ink), ink) >= 4.5, 'picked count on paper ' + ratio(over(0.76, [255, 255, 255], ink), ink).toFixed(2));
-  assert.ok(ratio(soot, cream) >= 4.5, 'picked capsule on night');
-  assert.ok(ratio(over(0.68, [20, 20, 20], cream), cream) >= 4.5, 'picked count on night ' + ratio(over(0.68, [20, 20, 20], cream), cream).toFixed(2));
-  // 바탕 위 방 이름(캡슐 안 글)은 로비 바탕 글 색이다
-  assert.match(plain, /\.synk-workspace \.wj-lb\{[^}]*color:var\(--lobby-fg\)/);
-  // 라운지 점(먹색)은 어두운 면에서 미색, 검정의 미색 캡슐 위에서는 먹으로 뒤집힌다
-  assert.ok(plain.includes('.synk-workspace .wj-room[data-room="lounge"].is-sel .wj-dot{background:#E6E2D8}'));
-  assert.ok(plain.includes('html[data-lobby-theme="night"] .synk-workspace .wj-room[data-room="lounge"].is-sel .wj-dot{background:#1B1A17}'));
-  // 검정의 카드 · 독 · 떠오르는 창 안 글(실제 --wj-m-top을 검정 바탕 #0E0F12 위에 합성한 값으로 잰다, CB3)
-  const nightTop = rgbaOf(night, 'wj-m-top'), panel = over(nightTop.a, nightTop.rgb, dark);
-  for (const [name, min] of [['wj-card-ink2', 4.5], ['wj-card-ink3', 4.5]]) {
-    const c = rgbaOf(night, name), r = ratio(over(c.a, c.rgb, panel), panel);
-    assert.ok(r >= min, `${name} on the night card ${r.toFixed(2)}`);
-  }
-  assert.match(night, /--wj-card-ink:#F3F1EC;/);
-  // 노란 채우기 아이콘은 없다(스모크드 먹 + 유리)
-  assert.doesNotMatch(plain, /--gf:#FED027/);
-  assert.match(base, /--gf:rgba\(22,22,24,\.14\);--gh:rgba\(255,255,255,\.92\);--gb:#161618;--go:\.42;/);
-});
-
 // 12-06 안 C: 화면은 3D 젤리 장난감 그림을 더는 그리지 않는다. 예전 공개 주소(/ws-jelly/*.webp 42개)는 서버가 계속 내어 준다(위 시험)
-test('the screens no longer paint the 3D jelly toys, and the rooms are glass capsules with colour dots', () => {
+test('the screens no longer paint the 3D jelly toys, and the organisation tags keep their brand charms and dots', () => {
   for (const rel of ['./public/marin-home.js', './public/workspace.js', './public/workspace-jelly.js', './public/member-organization.js']) {
     const code = read(rel).split('\n').filter(line => !/^\s*\/\//.test(line)).join('\n');
     assert.doesNotMatch(code, /\/ws-jelly\//, rel + ' paints no /ws-jelly/ picture');
     assert.doesNotMatch(code, /\.webp/, rel + ' asks for no WebP');
   }
   assert.doesNotMatch(plain, /\.wj-obj\b|\.ws-obj-ic\b|data-play/, 'no toy styles remain');
-  const home = read('./public/marin-home.js'), shell = read('./public/workspace.js'), org = read('./public/member-organization.js');
-  assert.ok(home.includes('<span class="wj-lb" aria-hidden="true"><i class="wj-dot"></i><span class="wj-lb-name">${escape(room.job)}</span><b>'));
-  assert.ok(home.includes('<div class="wj-bd"><div class="wj-tx">'), 'the card body is one full-width column');
-  assert.ok(home.includes('<span class="wj-fan-card"><i class="wj-dot" data-room="${escape(entry.room)}" aria-hidden="true"></i><span class="wj-fan-code">${escape(WS_ROOMS.find(r=>r.id===entry.room)?.job||\'\')}</span>'));
-  for (const room of ['lab', 'shift', 'pulse', 'path', 'lounge', 'desk']) assert.match(shell, new RegExp(`\\broom_${room}:\\{b:`), 'glass glyph for ' + room);
-  assert.ok(shell.includes('<span class="ws-room-ic" data-room="${escape(room)}" aria-hidden="true">${workspaceGlassGlyph(\'room_\'+room)}<i class="ws-room-dot"></i></span>'));
+  const org = read('./public/member-organization.js');
   assert.ok(org.includes('<span class="org-tag-charm" data-brand="${brand}" aria-hidden="true">${escape(brand)}</span>'));
   assert.ok(org.includes('<i class="org-dot ${css}" data-brand="${brand}" aria-hidden="true"></i>'));
   assert.doesNotMatch(jelly, /wjPlay|wjPlayBlob|wjPlayCache/, 'the toy player is gone');
-  assert.match(jelly, /\.wj-shelf'\),shelfTop=/, 'the island sits between the deck and the capsule bar');
 });
 
-// 12-05 Fable F1: 끝낸 카드는 처리가 받아들여졌을 때만 센다. 공유하신 게시물은 고른 쪽의 기다리는 결정으로 돌아와야 하고,
-// 실패한 누름은 marin-home.js가 wjActForget으로 지운다.
-test('a finished card counts only when the decision was taken, and a failed press is forgotten', () => {
-  const storage = new Map();
-  const context = vm.createContext({ state: { user: { id: 'u1' } }, sessionStorage: { getItem: key => storage.get(key) ?? null, setItem: (key, value) => storage.set(key, String(value)) }, Intl, Date, wsOffice: { room: '', pin: '' } });
-  const run = source => vm.runInContext(source, context);
-  run(jelly);
-  const tip = { key: 'tip:7', room: 'desk' }, client = { key: 'client:c1', room: 'pulse' };
-  const seen = (items, notes = []) => run(`wjTurnSeen(${JSON.stringify({ items, notes, total: items.length })})`);
-  const done = () => [...run('wjDoneList().map(entry=>entry.key)')];
-  const press = (key, to) => run(`wjSeen.acted.set(${JSON.stringify(key)},{at:Date.now()${to ? `,to:${JSON.stringify(to)}` : ''}})`);
-  seen([tip, client]); press('tip:7', '적용 중'); seen([client]);
-  assert.deepEqual(done(), [], 'a tip that only dropped out of a reloaded list (409, 404) is not finished');
-  seen([tip, client]); press('tip:7', '적용 중'); seen([client], [{ key: 'tip:7', row: { pending: { to: '버림', claimed: false } } }]);
-  assert.deepEqual(done(), [], 'a tip that came back waiting on the other side is not mine');
-  seen([tip, client]); press('tip:7', '적용 중'); seen([client], [{ key: 'tip:7', row: { pending: { to: '적용 중', claimed: false } } }]);
-  assert.deepEqual(done(), ['tip:7'], 'a tip that came back waiting on the chosen side is finished');
-  press('client:c1'); run("wjActForget('client:c1')"); seen([]);
-  assert.deepEqual(done(), ['tip:7'], 'a forgotten press does not count');
-  seen([client]); press('client:c1'); seen([]);
-  assert.deepEqual(done(), ['tip:7', 'client:c1'], 'a press that went through counts');
-  // 알림 섬은 받아들여진 결정에만 뜨므로 오류 알림을 지우지 않는다
-  assert.doesNotMatch(jelly, /getElementById\('toast'\)/, 'the island leaves other notices alone');
-});
-
-// 12-05 Fable 다시 검수 FA1: 독 줄은 화면을 옮길 때만 고른 칸 쪽으로 내리고, 같은 화면을 다시 그리면 사용자가 둔 자리(맨 위 포함)를 지킨다.
-// 다시 그린 줄은 맨 위에서 시작하고 이 함수가 workspace.js의 자리 되돌리기보다 먼저 불린다.
-test('the dock list moves to the chosen menu only when the screen changes, and a repaint keeps where the user left it', () => {
-  const storage = new Map();
-  const context = vm.createContext({ state: { user: { id: 'u1' } }, sessionStorage: { getItem: key => storage.get(key) ?? null, setItem: (key, value) => storage.set(key, String(value)) }, Intl, Date, wsOffice: { room: '', pin: '' } });
-  const run = source => vm.runInContext(source, context);
-  run(jelly);
-  const link = (tab, offsetTop) => ({ dataset: { tab }, id: '', offsetTop, offsetHeight: 52, getAttribute: () => '/?tab=' + tab });
-  let current = link('path', 400), list = null;
-  const paint = () => { list = { clientHeight: 300, scrollTop: 0, querySelector: () => current }; return list; };
-  context.document = { querySelector: selector => (selector.includes('.ws-side-scroll') ? list : null) };
-  paint(); run('wjDockReveal()');
-  assert.equal(list.scrollTop, 180, 'opening a lower menu brings it into view');
-  run('wjDockTop=0'); paint(); run('wjDockReveal()');
-  assert.equal(list.scrollTop, 0, 'a list the user raised to the top stays at the top after a repaint');
-  run('wjDockTop=90'); paint(); run('wjDockReveal()');
-  assert.equal(list.scrollTop, 90, 'a list left in the middle comes back to the middle after a repaint');
-  current = link('home', 0); paint(); run('wjDockReveal()');
-  assert.equal(list.scrollTop, 0, 'moving to a top menu needs no scroll');
-  current = link('path', 400); paint(); run('wjDockReveal()');
-  assert.equal(list.scrollTop, 180, 'moving back to the lower menu brings it into view again');
-  // r3 FA1: 독이 숨은 좁은 창(높이 0)에서 아래 메뉴로 옮겼다가 창을 넓히면, 독이 다시 보이는 첫 그리기에서 고른 칸이 보이게 내린다
-  current = link('home', 0); paint(); run('wjDockReveal()');
-  current = link('path', 400); paint(); list.clientHeight = 0; run('wjDockReveal()');
-  assert.equal(list.scrollTop, 0, 'a hidden dock is left alone');
-  paint(); run('wjDockReveal()');
-  assert.equal(list.scrollTop, 180, 'a menu chosen while the dock was hidden comes into view when the dock shows again');
-});
-
-test('the jelly script keeps to wj names and finds the office functions it paints with', () => {
+test('the jelly script keeps to wj names, the shell calls it only when it is there, and the office paints itself', () => {
   for (const line of jelly.split('\n')) {
     const m = /^(?:async\s+)?(?:function\s+|const\s+|let\s+|var\s+|class\s+)([A-Za-z_$][\w$]*)/.exec(line);
     if (m) assert.match(m[1], /^(?:wj|Wj|WJ_)/, 'global name: ' + m[1]);
   }
   const home = read('./public/marin-home.js'), shell = read('./public/workspace.js');
-  for (const name of ['wsOfficeParts', 'wsRoomWait', 'wsRoomLabel', 'wsRoomCount', 'wsRoomEnabled', 'wsNight', 'wsDoneList']) assert.match(home, new RegExp(`function ${name}\\(`), 'marin-home.js has ' + name);
-  for (const name of ['wjAfterRender', 'wjTurnSeen', 'wjOfficePaint']) assert.match(jelly, new RegExp(`function ${name}\\(`), 'workspace-jelly.js has ' + name);
+  assert.match(jelly, /function wjAfterRender\(/);
   assert.match(shell, /typeof wjAfterRender==='function'/, 'the shell calls the jelly painter only when it is there');
-  assert.match(home, /typeof wjOfficePaint==='function'/, 'the office calls the jelly painter only when it is there');
-});
-
-// 12-06 GPT 교차 검수(GA7 · C016 · GB3): 사진 없는 글 카드에 빈 그림 칸이 없고, 영문 방 키 대신 한글 방 이름을 쓰며, 뒤 카드 머리는 색만으로 방을 가리지 않는다
-test('office cards have no empty picture column, wallet cards and back card heads name the room in Korean', () => {
-  const home = read('./public/marin-home.js');
-  assert.doesNotMatch(home, /wj-pic(?!k)/, 'no picture column in the card markup');
-  assert.doesNotMatch(plain, /\.wj-pic(?!k)|--wj-pic\b/, 'no picture column styles');
-  assert.doesNotMatch(home, /wj-fan-code">\$\{escape\(\(WS_ROOMS[^}]*\.toUpperCase\(\)/, 'the wallet shows no English room key');
-  assert.match(plain, /\.synk-workspace \.wj-bd\{display:flex;flex-direction:column;/);
-  assert.match(plain, /\.synk-workspace \.wj-tx\{[^}]*padding:26px 32px 24px/);
-  assert.match(plain, /@media \(max-width:760px\)\{[\s\S]*?\.synk-workspace \.wj-tx\{padding:20px 18px\}/);
-  assert.doesNotMatch(plain, /grid-template-rows:88px/, 'no empty 88px band on phones');
-  // 뒤 카드 머리: 색 점 옆 한글 방 이름, 맨 앞 카드는 출처만
-  assert.ok(home.includes('<span class="wj-co">${escape(wsCardSource(item))}</span><span class="wj-room-tag">${escape(room.job)}</span><span class="wj-t">'));
-  assert.ok(home.includes('aria-label="${escape(room.job)}, ${escape(item.title)}, 맨 앞으로 꺼내기"'));
-  assert.match(plain, /\.synk-workspace \.wj-room-tag\{flex:none;font:600 12px\/1 var\(--ws-sans\);color:var\(--wj-card-ink3\);white-space:nowrap\}/);
-  assert.ok(plain.includes('.synk-workspace .wj-card[data-at="0"] .wj-room-tag{display:none}'));
-  assert.ok(plain.includes('.synk-workspace .wj-card[data-at="0"] .wj-t{visibility:hidden}'));
-  assert.match(plain, /\.synk-workspace \.wj-t\{flex:1;min-width:0;[^}]*text-overflow:ellipsis/);
+  // 12-13: 사무실, 독, 연결 상태는 젤리 스크립트를 떠나 marin-home.js와 workspace.js가 직접 그린다
+  assert.doesNotMatch(home, /\bwj[A-Z]\w*\(/, 'the office calls no jelly function');
+  for (const name of ['wjOfficePaint', 'wjTurnSeen', 'wjDockReveal', 'wjNetSync', 'wjActForget']) assert.doesNotMatch(jelly + home + shell, new RegExp(`\\b${name}\\b`), name + ' is gone');
 });
 
 // 12-06 GA5 · GA6 · 밤 사람 화면: 회사 배지 대비, 켜진 거르개는 마우스를 올려도 켜진 모습, 창을 연 동안 다른 사원증은 .72
@@ -298,38 +176,42 @@ test('people screen: badge glass reads on the brightest coral, a pressed filter 
 
 // 12-06 GA2 · GA3 · r2 GA2/GA4: 검정 바탕의 「내 글감」 단추 호버 · 경고 배너 · 공개/마감 배지가 실제 카드/배지 배경 위에서 또렷하게 읽힌다
 test('night staff-stories controls: hovered buttons and status badges keep contrast', () => {
-  const ss = read('./public/staff-stories.css').replace(/\/\*[\s\S]*?\*\//g, '');
   const lin = c => { c /= 255; return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; };
   const lum = ([r, g, b]) => 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b);
   const ratio = (a, b) => { const [x, y] = [lum(a), lum(b)].sort((p, q) => q - p); return (x + 0.05) / (y + 0.05); };
   const over = (alpha, fg, bg) => fg.map((v, i) => v * alpha + bg[i] * (1 - alpha));
-  const hex = h => [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16)];
-  const parseRgba = (re, src, name) => {
-    const m = re.exec(src);
-    assert.ok(m, name);
-    return { rgb: m.slice(1, 4).map(Number), a: Number(m[4]) };
-  };
-  const night = /html\[data-lobby-theme="night"\] \.synk-workspace\{([^}]*)\}/.exec(plain)[1];
-  const mTop = parseRgba(/--wj-m-top:rgba\((\d+),(\d+),(\d+),([.\d]+)\)/, night, 'night --wj-m-top');
-  const nightCard = /html\[data-lobby-theme="night"\] \.synk-workspace :is\(\.wj-card,[^}]*\)\{([^}]*)\}/.exec(plain)[1];
-  const canvas = parseRgba(/--ws-canvas:rgba\((\d+),(\d+),(\d+),([.\d]+)\)/, nightCard, 'night --ws-canvas');
-  const panel = over(mTop.a, mTop.rgb, [0x0E, 0x0F, 0x12]);
-  const card = over(canvas.a, canvas.rgb, panel);
-  assert.ok(plain.includes('html[data-lobby-theme="night"] .synk-workspace .wj-below .ss-btn:not(.is-primary):hover:not(:disabled){background:rgba(255,255,255,.14);border-color:rgba(255,255,255,.26);color:#F3F1EC}'));
-  assert.ok(plain.includes('html[data-lobby-theme="night"] .synk-workspace .wj-below .ss-btn.is-primary:hover:not(:disabled){background:#FFE054;border-color:#FFE054;color:#141414}'));
-  assert.ok(plain.includes('html[data-lobby-theme="night"] .synk-workspace .wj-below .ss-banner.is-warn{border-left-color:#FCD34D}'));
-  const liveColor = /html\[data-lobby-theme="night"\] \.synk-workspace \.wj-below \.ss-badge\.is-live\{color:(#[0-9A-Fa-f]{6})\}/.exec(plain);
-  const warnColor = /html\[data-lobby-theme="night"\] \.synk-workspace \.wj-below \.ss-badge\.is-warn\{color:(#[0-9A-Fa-f]{6})\}/.exec(plain);
-  assert.ok(liveColor, 'night live badge color');
-  assert.ok(warnColor, 'night warn badge color');
-  const liveFill = parseRgba(/\.ss-badge\.is-live\s*\{[^}]*background:\s*rgba\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)\s*,\s*([.\d]+)\s*\)/, ss, 'ss-badge.is-live background');
-  const warnFill = parseRgba(/\.ss-badge\.is-warn\s*\{[^}]*background:\s*rgba\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)\s*,\s*([.\d]+)\s*\)/, ss, 'ss-badge.is-warn background');
-  const liveBg = over(liveFill.a, liveFill.rgb, card), warnBg = over(warnFill.a, warnFill.rgb, card);
-  assert.ok(ratio(hex(liveColor[1]), liveBg) >= 7, 'live badge contrast on card');
-  assert.ok(ratio(hex(warnColor[1]), warnBg) >= 7, 'warn badge contrast on card');
+  const hex = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16));
+  const rgba = value => { const m = /^rgba\((\d+),(\d+),(\d+),([.\d]+)\)$/.exec(value); assert.ok(m, value); return { rgb: m.slice(1, 4).map(Number), a: Number(m[4]) }; };
+  // 손으로 맞춘 몫은 안쪽 판, 공용 창, 교사 전용 셸의 공용 창에 함께 걸리고, 색 층보다 뒤에 와서 이긴다
+  const scopes = ['html[data-lobby-theme="night"] .synk-workspace:not([data-view="home"]):not([data-view="members"]) .workspace-main', 'html[data-lobby-theme="night"] body:has(.synk-workspace) #overlay:not(:has(.org-sheet))', 'html[data-lobby-theme="night"] body:has(.teaching-only-shell) #overlay'];
+  const layerAt = plain.indexOf(LAYER_SCOPE + '{');
+  for (const [tail, body] of [
+    ['.ss-btn:not(.is-primary):hover:not(:disabled)', 'background:rgba(255,255,255,.1);border-color:rgba(255,255,255,.24);color:#F5F5F5'],
+    ['.ss-btn.is-primary:hover:not(:disabled)', 'background:#E8E8E8;border-color:#E8E8E8;color:#0A0A0A'],
+    ['.ss-badge.is-live', 'color:#8CE6AE'],
+    ['.ss-badge.is-warn', 'color:#FCD34D'],
+    ['.ss-banner.is-warn', 'border-left-color:#FCD34D'],
+  ]) {
+    const at = plain.indexOf(scopes.map(scope => `${scope} ${tail}`).join(',') + `{${body}}`);
+    assert.ok(at > layerAt, 'hand rule after the generated layer: ' + tail);
+  }
+  const token = name => hex(new RegExp(`${name}:(#[0-9A-Fa-f]{6});`).exec(plain)[1]);
+  const grounds = ['--ws-canvas', '--ws-surface', '--ws-surface-subtle'].map(token);
+  // 상태 배지: 색 층이 옮긴 옅은 칠 위에서 7:1
+  const wash = name => rgba(new RegExp(`(?:^|\\n)\\.ss-badge\\.${name}\\{[^}]*background-color:(rgba\\([^)]*\\))`).exec(nightLayer.inner)[1]);
+  for (const [name, ink] of [['is-live', '#8CE6AE'], ['is-warn', '#FCD34D']]) {
+    const fill = wash(name);
+    for (const ground of grounds) {
+      const r = ratio(hex(ink), over(fill.a, fill.rgb, ground));
+      assert.ok(r >= 7, `${name} badge ${r.toFixed(2)}`);
+    }
+  }
+  // 떠오른 단추: 옅은 흰 칠 위 밝은 글, 밝은 회색 위 먹 글
+  for (const ground of grounds) assert.ok(ratio(hex('#F5F5F5'), over(0.1, [255, 255, 255], ground)) >= 7, 'hovered quiet button');
+  assert.ok(ratio(hex('#0A0A0A'), hex('#E8E8E8')) >= 7, 'hovered primary button');
 });
 
-// 12-06 유호님 「검정을 고르면 안쪽 탭까지 모두 검정」: 안쪽 판 · 공용 창 · 교사 전용 셸이 흑요석 다크 유리와 토큰을 쓴다
+// 12-06 유호님 「검정을 고르면 안쪽 탭까지 모두 검정」: 안쪽 판 · 공용 창 · 교사 전용 셸이 한 토큰 묶음을 쓴다(12-13부터 클라이언트 틀의 무채색 검정)
 const lin6 = c => { c /= 255; return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; };
 const lum6 = ([r, g, b]) => 0.2126 * lin6(r) + 0.7152 * lin6(g) + 0.0722 * lin6(b);
 const ratio6 = (a, b) => { const [x, y] = [lum6(a), lum6(b)].sort((p, q) => q - p); return (x + 0.05) / (y + 0.05); };
@@ -347,18 +229,15 @@ const innerTokens = (() => {
   return Object.fromEntries([...m[1].matchAll(/(--[\w-]+):([^;]+)/g)].map(x => [x[1], x[2].trim()]));
 })();
 
-test('night inner screens are obsidian frosted glass, not the light paper panel, and every text token keeps 4.5:1', () => {
+test('night inner screens are the client black, not the light paper panel, and every text token keeps 4.5:1', () => {
   const panel = /html\[data-lobby-theme="night"\] \.synk-workspace:not\(\[data-view="home"\]\):not\(\[data-view="members"\]\) \.workspace-main\{([^}]*)\}/.exec(plain);
   assert.ok(panel, 'the night inner panel rule');
-  assert.match(panel[1], /background:linear-gradient\(180deg,rgba\(24,26,32,\.96\),rgba\(18,20,25,\.94\)\)/);
-  assert.match(panel[1], /color:#F3F1EC/);
-  assert.match(panel[1], /inset 0 1px 0 rgba\(255,255,255,\.10\),0 0 0 \.5px rgba\(255,255,255,\.08\),0 20px 44px -26px rgba\(0,0,0,\.85\)/);
-  assert.doesNotMatch(panel[1], /rgba\(255,25[0-5],2[45]\d,\.9\d\)/, 'no milky paper left');
-  assert.doesNotMatch(panel[1], /min-height/, 'the main area never gets a min-height (Fable F1)');
-  assert.ok(plain.includes('--wj-edge:#13151A;color-scheme:dark}'), 'native controls and scrollbars draw dark too');
+  // 판은 클라이언트 틀의 본문(#main) 위에 그대로 놓인다. 유리, 그라데이션, 제 높이를 갖지 않는다(Fable F1)
+  assert.equal(panel[1], 'color:var(--ws-ink)');
+  assert.doesNotMatch(plain, /linear-gradient\(180deg,rgba\(24,26,32/, 'no obsidian glass left');
+  assert.match(plain, /--lobby-glass:rgba\(18,18,18,\.96\);\s*color-scheme:dark\}/, 'native controls and scrollbars draw dark too');
   for (const name of ['--ws-canvas', '--ws-surface', '--ws-surface-subtle', '--ws-ink', '--ws-ink-muted', '--ws-cta', '--ws-ok', '--ws-warn', '--ws-danger', '--ws-bg', '--ws-border', '--ws-scrim', '--ws-shadow-lg', '--lobby-label', '--lobby-paper', '--lobby-glass']) assert.ok(innerTokens[name], name);
-  const page = [0x0E, 0x0F, 0x12];
-  const grounds = { canvas: colorOf(innerTokens['--ws-canvas']).rgb, surface: colorOf(innerTokens['--ws-surface']).rgb, subtle: colorOf(innerTokens['--ws-surface-subtle']).rgb, panelTop: over6(.96, [24, 26, 32], page), panelBottom: over6(.94, [18, 20, 25], page) };
+  const grounds = { canvas: colorOf(innerTokens['--ws-canvas']).rgb, surface: colorOf(innerTokens['--ws-surface']).rgb, subtle: colorOf(innerTokens['--ws-surface-subtle']).rgb };
   for (const [where, ground] of Object.entries(grounds)) {
     for (const name of ['--ws-ink', '--ws-ink-secondary', '--ws-ink-muted', '--ws-ok', '--ws-warn', '--ws-danger', '--lobby-label3']) {
       const fg = colorOf(innerTokens[name]).rgb;
@@ -370,23 +249,30 @@ test('night inner screens are obsidian frosted glass, not the light paper panel,
       assert.ok(ratio6(colorOf(innerTokens[fg]).rgb, under) >= 4.5, `${fg} on ${bg} over ${where}`);
     }
   }
-  assert.ok(ratio6(colorOf(innerTokens['--ws-cta-ink']).rgb, colorOf(innerTokens['--ws-cta']).rgb) >= 4.5, 'ink on the yellow button');
-  assert.equal(innerTokens['--ws-cta'], '#FED027');
+  // 주 단추는 클라이언트 틀처럼 흰 면에 먹 글이다(노랑은 배지에만 남는다)
+  assert.equal(innerTokens['--ws-cta'], '#FFFFFF');
+  assert.ok(ratio6(colorOf(innerTokens['--ws-cta-ink']).rgb, colorOf(innerTokens['--ws-cta']).rgb) >= 4.5, 'ink on the white button');
 });
 
 test('the night layer covers maker tools, SNS, the client desk, studio review and the shared modal, and never reaches the client lounge', () => {
   const nested = selectorsOf(nightLayer.inner);
   for (const lead of ['.mt', '.sw-workspace', '.client-desk']) assert.ok(nested.some(one => one === lead || one.startsWith(lead + ' ') || one.startsWith(lead + '.')), 'night rules for ' + lead);
   assert.ok(nested.some(one => /\.btn\.primary\b/.test(one)) && nested.some(one => /\.wr-desk-main-action\b/.test(one)), 'common controls and workroom primary action');
-  assert.ok(nightLayer.inner.includes('.wr-desk-start .wr-desk-main-action{color:#141414;background-color:#FED027;border-color:#FED027}'), 'workroom start CTA uses SYNK yellow + dark ink');
+  assert.ok(nightLayer.inner.includes('.wr-desk-start .wr-desk-main-action{color:#0A0A0A;background-color:#FFFFFF;border-color:#FFFFFF}'), 'workroom start CTA is the client white button with dark ink');
   assert.doesNotMatch(nightLayer.inner, /(?:^|\n)button,input,select,textarea\{color:inherit\}/, 'bare tag reset must not clobber component button tokens like .st-primary');
-  assert.ok(plain.includes('html[data-lobby-theme="night"] body:has(.synk-workspace) #workspace-teaching,html[data-lobby-theme="night"] body:has(.teaching-only-shell) #workspace-teaching{background:transparent;color:#F3F1EC}'), 'floating LAB teaching panel blends seamlessly into obsidian glass');
+  assert.ok(plain.includes('html[data-lobby-theme="night"] body:has(.synk-workspace) #workspace-teaching,html[data-lobby-theme="night"] body:has(.teaching-only-shell) #workspace-teaching{background:transparent;color:#F5F5F5}'), 'floating LAB teaching panel blends into the client black');
   assert.ok(/:is\(\.synk-workspace:not\(\[data-view="home"\]\):not\(\[data-view="members"\]\) \.workspace-main \.mt,body:is\(:has\(\.synk-workspace\),:has\(\.teaching-only-shell\)\) #overlay:not\(:has\(\.org-sheet\)\)\) \.swr-text\{/.test(plain), 'studio review text keeps its id-strength in modals too');
   assert.ok(plain.includes('html[data-lobby-theme="night"] body:has(.synk-workspace) #overlay:not(:has(.org-sheet)) .modal:not(.org-sheet)'), 'the shared modal is dark glass');
   assert.doesNotMatch(plain, /\.pulse-lounge/, 'the customer lounge is untouched');
   // 밝은 종이 판 바탕과 먹 글이 층에 그대로 남지 않는다(var 대체값은 변수가 먼저 풀리니 빼고 본다)
   const bare = nightLayer.inner.replace(/var\((?:[^()]|\([^()]*\))*\)/g, '');
-  assert.doesNotMatch(bare, /background-color:(?:#FFFFFF|#F6F6F7|#EDEDEF)\b/i, 'no light paper grounds');
+  // 흰 면은 주 단추에만 남는다(12-13 클라이언트 틀처럼 흰 면에 먹 글). 종이 판 바탕은 남지 않는다
+  for (const rule of bare.split(/\r?\n/).filter(line => /background-color:(?:#FFFFFF|#F6F6F7|#EDEDEF)\b/i.test(line))) {
+    assert.match(rule, /^[^{]*(?:primary|data-client="new"|main-action|mt-pill|st-go:hover)[^{]*\{/, 'no light paper grounds: ' + rule);
+    assert.doesNotMatch(rule, /background-color:(?:#F6F6F7|#EDEDEF)\b/i, 'the button white only: ' + rule);
+    const ink = /(?:^|[;{])color:([^;}!]+)/.exec(rule.slice(rule.indexOf('{')));
+    if (ink) assert.equal(ink[1].trim(), '#0A0A0A', 'dark ink on the white button: ' + rule);
+  }
   assert.doesNotMatch(bare, /(?:^|[;{])color:(?:#0B0B0C|#1D1D1F|#46464A|#6B6B6E)\b/im, 'no dark paper ink');
   assert.doesNotMatch(bare, /stroke='%23(?:0B0B0C|46464A|6B6B6E)'/i, 'chevrons and arrows are redrawn light');
   // 12-06 r1 교차 검수(GA1~GA3 · GB1~GB4 · CA1~CA4 · CA6): 호박 경고 카드 먹 글자, 노랑 배지 먹 글자, color-scheme:dark, 어두운 미리보기 보존, 중첩 태그 선택자(& 접두)
@@ -704,15 +590,10 @@ test('wjEnhanceAuth adds a quiet Solio to the sign-in card that closes its eyes 
   assert.equal(vm.runInContext('wjEnhanceAuth(root)', ctx), 0, 'one Solio per card');
 });
 
-test('the dock keeps its last menu clear of the down arrow, and the top progress bar and view entrance stay inside the workspace', () => {
-  const sc = /\.synk-workspace \.ws-side-scroll\{[^}]*padding:8px 8px (\d+)px;/.exec(plain);
-  assert.ok(sc && Number(sc[1]) >= 34, 'room under the last menu: ' + sc?.[1]);
-  assert.match(plain, /\.synk-workspace \.ws-side-scroll\{[^}]*mask-image:linear-gradient\(to bottom,transparent,#000 8px,#000 calc\(100% - 28px\),transparent\)/);
-  assert.match(plain, /\.synk-workspace \.ws-side-down>span\{position:absolute;left:50%;bottom:6px;[^}]*backdrop-filter:blur\(12px\)[^}]*background:rgba\(255,255,255,\.92\)/);
-  assert.match(plain, /html\[data-lobby-theme="night"\] \.synk-workspace \.ws-side-down>span\{background:rgba\(34,37,45,\.92\)/);
+test('the top progress bar and view entrance stay inside the workspace, and the dock and toast skins left the jelly layer', () => {
+  // 12-13 클라이언트: 유리 독은 걷었고 사이드바와 알림은 workspace-client.css가 그린다
+  assert.doesNotMatch(plain, /\.ws-side-scroll|\.ws-side-down|#toast\b/, 'no dock or toast skin here');
   assert.match(plain, /\.synk-workspace \.wj-top-bar\{position:fixed;top:0;left:0;right:0;z-index:85;height:2\.5px;[^}]*pointer-events:none;/);
-  assert.match(plain, /body:has\(\.synk-workspace\) #toast\{display:inline-flex;align-items:center;gap:10px;/);
-  assert.doesNotMatch(plain, /#toast::before/, 'the toast dot lives in the lobby skin');
   assert.doesNotMatch(plain, /@keyframes ws-/, 'the character keyframes live in style.css');
   assert.match(jelly, /bar\.className='wj-top-bar ws-top-progress'/);
   assert.doesNotMatch(jelly, /window\.fetch\s*=|globalThis\.fetch\s*=/, 'the bar only watches the DOM');
@@ -732,15 +613,6 @@ test('the dock keeps its last menu clear of the down arrow, and the top progress
   assert.match(dialogs, /\.modal-backdrop\[data-wj-swap\],\s*\.modal-backdrop\[data-wj-swap\] \.modal \{\s*animation: none;/);
   assert.match(dialogs, /\.modal \{\s*animation: ws-modal-in 220ms cubic-bezier\(\.22, 1, \.36, 1\) both;/);
   assert.match(dialogs, /\.modal\.drawer \{\s*animation: ws-drawer-in 240ms/);
-});
-
-test('the office blanks act out loading, failure and done only when the jelly script is there', () => {
-  const home = read('./public/marin-home.js');
-  assert.match(home, /function wsCharArt\(slot,actor,mood\)\{\s*if\(typeof wjCharSvg!=='function'\)return '';/);
-  assert.ok(home.includes("${loading.length?wsCharArt('deck','solio','scan'):wsCharArt('deck','mongle','curious')}"));
-  assert.ok(home.includes("<li class=\"wj-blank is-clear\">${wsCharArt('deck','duo','happy')}"));
-  assert.ok(home.includes("const art=loading.length?wsCharArt('detail','solio','scan'):failed.length?wsCharArt('detail','mongle','curious'):wsCharArt('detail','duo','happy');"));
-  for (const words of ['다 끝냈어요', '새로 들어오면 여기에 바로 열려요.']) assert.ok(home.includes(words), words);
 });
 
 test('carbon A1-A3: error/retry wording never triggers wait motion, cancelled top-bar rAF cannot stick on, and calm shadow stays phase-locked', () => {
@@ -783,9 +655,6 @@ test('carbon A1-A3: error/retry wording never triggers wait motion, cancelled to
   // A3: calm 기분에서 솔리오 본체와 바닥 그림자 주기가 함께 4.2s로 묶인다
   const style = read('./public/style.css').replace(/\r\n/g, '\n');
   assert.match(style, /\.ws-motion-stage\[data-mood="calm"\] \.ws-s-wrap,\s*\.ws-motion-stage\[data-mood="calm"\] \.ws-s-shadow \{ animation-duration: 4\.2s; \}/);
-  // Fable F1: 높이 1040px · 820px 이하 미디어 규칙도 마스크(28px)보다 넉넉한 하단 여백을 유지한다
-  assert.match(plain, /@media \(min-width:761px\) and \(max-height:1040px\)\{[\s\S]*?\.synk-workspace \.ws-side-scroll\{padding-bottom:34px\}/);
-  assert.match(plain, /@media \(min-width:761px\) and \(max-height:820px\)\{[\s\S]*?\.synk-workspace \.ws-side-scroll\{padding-bottom:32px\}/);
   // Fable F2: 모달 .loading-panel 안에서 솔리오와 .loading-line이 함께 가운데에 선다
   assert.match(style, /\.loading-panel \{[^}]*align-items: center;[^}]*\}/);
   assert.match(style, /\.loading-panel \.loading-line \{\s*margin: 0 auto;\s*\}/);
@@ -933,73 +802,6 @@ const bodyDoc = ({ shell = true } = {}) => {
   return { doc, kids };
 };
 
-test('wjNetSync shows the offline banner with the fixed words, welcomes the connection back and quietly reloads the signed-in screen', async () => {
-  const { doc, kids } = bodyDoc();
-  const timers = [], listeners = {}, calls = [];
-  const navigator = { onLine: false };
-  const ctx = vm.createContext({
-    window: { addEventListener: (type, fn) => { listeners[type] = fn; } },
-    document: doc, navigator,
-    state: { user: { id: 'u1' }, tab: 'ops-approvals' },
-    loadState: async opts => { calls.push(['loadState', opts]); },
-    opsApprovalsLoad: async opts => { calls.push(['ops', opts]); },
-    matchMedia: () => ({ matches: false }),
-    setTimeout: (fn, ms) => { timers.push([fn, ms]); return timers.length; }, clearTimeout() {},
-    Intl, Date, Promise,
-  });
-  vm.runInContext(jelly, ctx);
-  // 들어오자마자 끊겨 있으면 곧바로 띄운다. online · offline은 한 번씩만 듣는다
-  assert.equal(typeof listeners.offline, 'function');
-  assert.equal(typeof listeners.online, 'function');
-  const banner = doc.getElementById('wj-net-banner');
-  assert.ok(banner, 'the banner is on the page');
-  assert.equal(banner.className, 'wj-net-banner is-offline');
-  assert.equal(banner.attrs.role, 'status');
-  assert.equal(banner.attrs['aria-live'], 'polite');
-  assert.ok(banner.innerHTML.includes('인터넷 연결이 잠시 끊겼어요'));
-  assert.ok(banner.innerHTML.includes('연결이 돌아오면 화면을 자동으로 새로 고쳐 드릴게요.'));
-  assert.ok(banner.innerHTML.includes('>지금 다시 확인</button>'));
-  assert.match(banner.innerHTML, /data-wj="net-retry"/);
-  assert.match(banner.innerHTML, /class="ws-motion-stage" data-size="inline" data-actor="mongle" data-mood="curious"/);
-  assert.doesNotMatch(banner.innerHTML, /\sstyle=|·|—/);
-  // 여전히 끊긴 채 다시 확인하면 안내는 그대로 남고 새로 고치지 않는다
-  assert.equal(vm.runInContext("wjNetSync('check')", ctx), 'offline');
-  assert.equal(kids.length, 1);
-  assert.match(banner.className, /is-offline/);
-  assert.equal(calls.length, 0);
-  // 연결이 돌아오면 듀오가 반기고, 조용히 새로 고친다
-  navigator.onLine = true;
-  listeners.online();
-  assert.equal(banner.className, 'wj-net-banner is-online');
-  assert.ok(banner.innerHTML.includes('연결이 돌아왔어요. 최신 상태로 새로 고치고 있어요.'));
-  assert.match(banner.innerHTML, /data-size="inline" data-actor="duo" data-mood="happy"/);
-  assert.deepEqual(calls.map(([name, opts]) => [name, opts.quiet]), [['loadState', true], ['ops', true]]);
-  const hide = timers.find(([, ms]) => ms === 2400);
-  assert.ok(hide, 'the welcome stays 2.4 seconds');
-  hide[0]();
-  assert.equal(doc.getElementById('wj-net-banner'), null, 'then it goes away');
-  // 로그아웃해 입구로 돌아가면 끊겨도 띄우지 않는다
-  doc.shellEl = null;
-  assert.equal(vm.runInContext("wjNetSync('offline')", ctx), '');
-  assert.equal(kids.length, 0);
-  assert.match(jelly, /window\.addEventListener\('offline',\(\)=>wjNetSync\('offline'\)\);\s*window\.addEventListener\('online',\(\)=>wjNetSync\('online'\)\);/);
-  assert.doesNotMatch(jelly, /window\.fetch\s*=|globalThis\.fetch\s*=/);
-  // 겉: 종이 · 검정 · 휴대폰 · 움직임 줄이기
-  assert.match(plain, /\.wj-net-banner\{position:fixed;z-index:70;/);
-  assert.match(plain, /html\[data-lobby-theme="night"\] \.wj-net-banner\{color:#F3F1EC;background:rgba\(22,24,30,\.96\)/);
-  assert.match(plain, /@media \(max-width:760px\)\{\s*\.wj-net-banner\{left:12px;right:12px;/);
-  assert.match(plain, /@media \(prefers-reduced-motion:reduce\)\{[\s\S]*\.wj-net-banner,\.wj-net-banner\.is-nudge\{animation:none!important\}/);
-  // 글 명암비 4.5:1(종이: 밝은 유리 위 먹 글, 검정: 흑요석 위 크림 글)
-  const lin = c => { c /= 255; return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; };
-  const lum = ([r, g, b]) => 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b);
-  const ratio = (a, b) => { const [x, y] = [lum(a), lum(b)].sort((p, q) => q - p); return (x + 0.05) / (y + 0.05); };
-  const over = (alpha, fg, bg) => fg.map((v, i) => v * alpha + bg[i] * (1 - alpha));
-  const paperBg = over(0.97, [255, 255, 255], [243, 241, 235]), nightBg = over(0.96, [22, 24, 30], [14, 15, 18]);
-  assert.ok(ratio(over(0.74, [20, 20, 20], paperBg), paperBg) >= 4.5, 'paper body text');
-  assert.ok(ratio(over(0.8, [243, 241, 236], nightBg), nightBg) >= 4.5, 'night body text');
-  assert.ok(ratio([255, 255, 255], [22, 22, 24]) >= 4.5 && ratio([20, 20, 20], [243, 241, 236]) >= 4.5, 'retry buttons');
-});
-
 test('wjSparkBurst pops six tiny coral, butter gold and ivory dots once and cleans up, and stays still when motion is reduced', () => {
   for (const reduced of [false, true]) {
     const { doc, kids } = bodyDoc();
@@ -1037,8 +839,8 @@ test('wjSparkBurst pops six tiny coral, butter gold and ivory dots once and clea
   assert.ok(plain.includes('.wj-spark-burst i{') && plain.includes('background:#F0806A') && plain.includes('.wj-spark-burst i[data-tone="gold"]{background:#FED027') && plain.includes('.wj-spark-burst i[data-tone="ivory"]{background:#FFF6E5'));
   const style = read('./public/style.css').replace(/\r\n/g, '\n');
   for (const name of ['ws-spark-pop', 'ws-btn-pulse', 'ws-decided-in', 'ws-net-in', 'ws-net-nudge']) assert.match(style, new RegExp(`@keyframes ${name} \\{`), name);
-  // 오늘 카드를 다 끝낸 순간 한 번, 운영 승인 결정이 받아들여진 순간 한 번
-  assert.match(jelly, /if\(!fresh&&wasTotal>0&&wjLastTotal===0&&wjJust\.size\)/);
+  // 운영 승인 결정이 받아들여진 순간 한 번. 12-13 사무실은 일을 끝내도 터뜨리지 않고 조용히 다음 일로 넘어간다
+  assert.doesNotMatch(read('./public/marin-home.js'), /wjSparkBurst/);
   const ops = read('./public/ops-approvals.js');
   assert.match(ops, /opsApprovals\.busy='';opsApprovals\.busyKey='';opsApprovalsPaint\(\);[\s\S]*?void opsApprovalsLoad\(\{quiet:true\}\);\s*if\(celebrate\)oaCelebrate\(item\.id\);/);
   assert.match(ops, /decidedEl\.classList\?\.add\('oa-decided-fresh'\);\s*if\(typeof window!=='undefined'&&typeof window\.wjSparkBurst==='function'\)window\.wjSparkBurst\(decidedEl\);/);
@@ -1073,15 +875,6 @@ test('busy buttons: the pressed button that stays locked gets a breathing dot, a
   const ops = read('./public/ops-approvals.js');
   for (const key of ['approve:${item.id}', 'reject:${item.id}', 'choose:${item.id}:${choice.index}', 'feedback-send:${item.id}', 'cancel:${item.id}', 'cancel-orphan:${entry.decisionId}']) assert.ok(ops.includes('${oaBusy(`' + key + '`)}'), key);
   assert.ok(ops.includes(`\${opsApprovals.busy===item.id?' aria-busy="true"':''}>`), 'the card is busy too');
-});
-
-test('FA4: on windows up to 1040px high the dock links are 50px, and with nothing below the last menu is not faded', () => {
-  const block = /@media \(min-width:761px\) and \(max-height:1040px\)\{([\s\S]*?)\n\}/.exec(plain)[1];
-  assert.match(block, /\.synk-workspace \.ws-side-link\{min-height:50px;/);
-  assert.match(block, /\.synk-workspace \.ws-side-scroll\{padding-bottom:34px\}/);
-  assert.ok(plain.includes('.synk-workspace .ws-side:not([data-more-down]) .ws-side-scroll{-webkit-mask-image:linear-gradient(to bottom,transparent,#000 8px,#000 100%);mask-image:linear-gradient(to bottom,transparent,#000 8px,#000 100%)}'));
-  // 더 내릴 메뉴가 있을 때는 아래 가장자리 흐림(28px)이 그대로다
-  assert.match(plain, /\.synk-workspace \.ws-side-scroll\{[^}]*mask-image:linear-gradient\(to bottom,transparent,#000 8px,#000 calc\(100% - 28px\),transparent\)/);
 });
 
 test('carbon A1-A2: elements that lose their state class/attr drop the stage, and permanently disabled buttons stop pulsing after TTL or inside pagination', () => {
@@ -1133,83 +926,8 @@ test('carbon A1-A2: elements that lose their state class/attr drop the stage, an
   assert.equal(vm.runInContext('wjBusyBtns.size', bCtx), 0);
 });
 
-test('fable F1-F5 and r2 FA1-FA3: desktop/mobile net banner avoids toast/header with measured height, focusout protects multi-field typing and tab switches, deferred reconnect shows accurate copy, and CRM assist marks aria-busy', () => {
-  // F2 + F4 + r2 FA2 + r3 FA1: 데스크톱 오른쪽 위(top:18px), 휴대폰 3열 격자(닫기 3열 1행 · 다시 확인 2행 명시 배치) + 실측 높이(--wj-net-h)로 토스트 겹침 차단
-  assert.match(plain, /\.wj-net-banner\{position:fixed;z-index:70;right:24px;top:18px;/);
-  assert.match(plain, /@media \(max-width:760px\)\{\s*\.wj-net-banner\{left:12px;right:12px;bottom:calc\(88px \+ env\(safe-area-inset-bottom,0px\)\);top:auto;max-width:none;display:grid;grid-template-columns:auto minmax\(0,1fr\) auto;/);
-  assert.match(plain, /\.wj-net-banner \.wj-net-close\{grid-column:3;grid-row:1;align-self:start\}/);
-  assert.match(plain, /\.wj-net-retry\{grid-column:1 \/ -1;grid-row:2;justify-self:end\}/);
-  assert.match(plain, /body:has\(\.synk-workspace\):has\(\.wj-net-banner\) #toast\{bottom:calc\(100px \+ var\(--wj-net-h,140px\) \+ env\(safe-area-inset-bottom,0px\)\)\}/);
-
-  // F3 + F4 + r2 FA1 + FA3: 닫기 유지, 입력 중 재연결 문구 정확성, 칸 이동 · 창 전환 보호, 최종 초점 해제 시 1회 새로고침
-  const { doc } = bodyDoc();
-  const rootProps = {};
-  doc.documentElement = { style: { setProperty: (k, v) => { rootProps[k] = v; }, removeProperty: k => { delete rootProps[k]; } } };
-  const listeners = new Map();
-  doc.addEventListener = (t, fn) => { listeners.set(t, fn); };
-  doc.removeEventListener = (t, fn) => { if (listeners.get(t) === fn) listeners.delete(t); };
-  const fieldA = { tagName: 'INPUT', readOnly: false };
-  const fieldB = { tagName: 'TEXTAREA', readOnly: false };
-  doc.activeElement = fieldA;
-  const microtasks = [];
-  let stateLoads = 0, crmCustLoads = 0, crmRemLoads = 0;
-  const ctx = vm.createContext({
-    window: { addEventListener() {} }, document: doc, navigator: { onLine: false },
-    state: { user: { id: 'u1' }, tab: 'crm' },
-    crmHubState: { customersError: 'offline', remindersError: 'offline', detailError: '' },
-    loadState: () => { stateLoads++; return Promise.resolve(); },
-    crmLoadCustomers: () => { crmCustLoads++; return Promise.resolve(); },
-    crmLoadReminders: () => { crmRemLoads++; return Promise.resolve(); },
-    queueMicrotask: fn => { microtasks.push(fn); },
-    matchMedia: () => ({ matches: false }), setTimeout: () => 0, clearTimeout() {}, Intl, Date,
-  });
-  vm.runInContext(jelly, ctx);
-  assert.equal(vm.runInContext("wjNetSync('offline')", ctx), 'offline');
-  const banner = doc.getElementById('wj-net-banner');
-  banner.offsetHeight = 136;
-  banner.getBoundingClientRect = () => ({ height: 132.4 });
-  vm.runInContext('wjNetHeight(document.getElementById("wj-net-banner"))', ctx);
-  assert.equal(rootProps['--wj-net-h'], '136px', 'prefers transform-free offsetHeight for mobile toast offset');
-  assert.match(banner.innerHTML, /data-wj="net-dismiss" aria-label="닫기"/);
-  ctx.ev = { preventDefault() {}, target: { closest: sel => sel === '[data-wj]' ? { dataset: { wj: 'net-dismiss' } } : null } };
-  vm.runInContext('wjOnClick(ev)', ctx);
-  assert.equal(doc.getElementById('wj-net-banner'), null, 'dismissed banner is removed');
-  assert.equal(rootProps['--wj-net-h'], undefined, 'height var cleaned up on dismiss');
-  vm.runInContext('wjNetTidy()', ctx);
-  assert.equal(doc.getElementById('wj-net-banner'), null, 'tidy respects dismissed state while still offline');
-
-  // 다시 끊겼다 돌아오는 시나리오(입력 중): 안내 문구는 미룸 안내를 쓰고 새로 고침은 유예된다
-  assert.equal(vm.runInContext("wjNetSync('offline')", ctx), 'offline');
-  ctx.navigator.onLine = true;
-  vm.runInContext("wjNetSync('online')", ctx);
-  assert.equal(stateLoads, 0, 'editing input defers reconnect refresh');
-  assert.match(doc.getElementById('wj-net-banner').innerHTML, /연결이 돌아왔어요\. 입력을 마치면 최신 상태로 새로 고쳐 드릴게요\./, 'FA3 deferred copy');
-  assert.ok(listeners.has('focusout'), 'persistent focusout listener armed');
-
-  // FA1 경로 1: 같은 폼 다음 칸(fieldB)으로 이동 중(activeElement가 순간 body여도 relatedTarget이 fieldB) → 새로고침 금지 · 리스너 유지
-  doc.activeElement = { tagName: 'BODY' };
-  listeners.get('focusout')({ relatedTarget: fieldB });
-  while (microtasks.length) microtasks.shift()();
-  assert.equal(stateLoads, 0, 'moving between form fields never triggers refresh');
-  assert.ok(listeners.has('focusout'), 'listener stays armed after field-to-field focusout');
-
-  // FA1 경로 2: 브라우저 창·탭 전환(relatedTarget=null, activeElement는 여전히 fieldB) → 새로고침 금지 · 리스너 유지
-  doc.activeElement = fieldB;
-  listeners.get('focusout')({ relatedTarget: null });
-  while (microtasks.length) microtasks.shift()();
-  assert.equal(stateLoads, 0, 'window/tab switch keeping activeElement never triggers refresh');
-  assert.ok(listeners.has('focusout'), 'listener is NOT consumed on tab switch');
-
-  // FA1 경로 3: 입력 칸 바깥으로 초점이 완전히 빠져나감 → 1회 새로고침 후 리스너 해제
-  doc.activeElement = { tagName: 'BODY' };
-  listeners.get('focusout')({ relatedTarget: null });
-  while (microtasks.length) microtasks.shift()();
-  assert.equal(stateLoads, 1, 'refreshes once after completely leaving editable fields');
-  assert.equal(crmCustLoads, 1, 'retries failed CRM customers on reconnect');
-  assert.equal(crmRemLoads, 1, 'retries failed CRM reminders on reconnect');
-  assert.ok(!listeners.has('focusout'), 'listener cleaned up after refresh runs');
-
-  // F5: CRM AI 도우미 단추가 실행 중 직접 aria-busy="true"를 달고 끝나면 해제한다
+test('the CRM AI assist button marks itself aria-busy while it runs and clears it after (F5, kept when the old net banner tests were removed)', () => {
+  // 카본 L2: 옛 연결 띠 시험과 함께 지워졌던 회귀 검사를 되살린다
   const crmSrc = read('./public/crm-hub.js');
   assert.match(crmSrc, /assistBusyKey:\s*''/);
   assert.match(crmSrc, /aria-busy="true"/);
@@ -1275,14 +993,12 @@ test('5-pillars screens (quick decisions, origin board, ops cockpit) get Mongle/
   assert.match(style, /\.qd-line\.is-done\[data-wj-motion\] > \.qd-done-mark \{\s*display: none;\s*\}/);
 });
 
-test('F2: at night the small inline Solio and duo get a thicker, brighter moonlight rim, including the back-online banner duo', () => {
+test('F2: at night the small inline Solio and duo get a thicker, brighter moonlight rim', () => {
   assert.ok(plain.includes('body:has(.synk-workspace) #overlay .ob-btn:is([aria-busy="true"],[data-wj-busy="1"])::after,.synk-workspace :is(.qd-btn,.ob-btn,.oc-btn):is([aria-busy="true"],[data-wj-busy="1"])::after{'));
   assert.ok(plain.includes('html[data-lobby-theme="night"] .synk-workspace .ws-motion-stage[data-size="inline"] .ws-s-rim-ring,html[data-lobby-theme="night"] body:has(.synk-workspace) #overlay .ws-motion-stage[data-size="inline"] .ws-s-rim-ring{stroke:rgba(255,246,229,.52);stroke-width:2.6;filter:drop-shadow(0 0 3.5px rgba(255,246,229,.3))}'));
   assert.ok(plain.includes('html[data-lobby-theme="night"] .synk-workspace .ws-motion-stage[data-size="inline"][data-actor="duo"] .ws-s-rim-ring,html[data-lobby-theme="night"] body:has(.synk-workspace) #overlay .ws-motion-stage[data-size="inline"][data-actor="duo"] .ws-s-rim-ring{stroke-width:4}'));
-  assert.ok(plain.includes('html[data-lobby-theme="night"] .wj-net-banner .ws-motion-stage[data-size="inline"][data-actor="duo"] .ws-s-rim-ring{stroke:rgba(255,246,229,.52);stroke-width:3.4;filter:drop-shadow(0 0 3.5px rgba(255,246,229,.3))}'));
   // 큰 무대의 기본 달빛 테 규칙보다 뒤에 와야 이긴다
   assert.ok(plain.indexOf('.ws-motion-stage[data-size="inline"] .ws-s-rim-ring{stroke:rgba(255,246,229,.52)') > plain.indexOf('#overlay .ws-s-rim-ring{stroke:rgba(255,246,229,.22)'));
-  assert.ok(plain.indexOf('.wj-net-banner .ws-motion-stage[data-size="inline"][data-actor="duo"]') > plain.indexOf('#overlay .ws-motion-stage[data-size="inline"][data-actor="duo"] .ws-s-rim-ring{stroke-width:4}'));
 });
 
 // F1: 결재판, 현황판, 조종석 스크립트를 가짜 문서 위에서 돌려 처리 중인 단추 하나에만 aria-busy가 붙는지 본다.

@@ -437,14 +437,19 @@ function shell(content) {
     if(typeof adminWorkspaceSyncMount==='function')adminWorkspaceSyncMount();
     if(typeof hideChartLeaders==='function')hideChartLeaders();
     const input=document.getElementById('marin-input'),editing=input&&document.activeElement===input,selection=editing?[input.selectionStart,input.selectionEnd,input.selectionDirection]:null,logTop=document.getElementById('marin-conversation')?.scrollTop;
-    const inboxTop=document.getElementById('ws-inbox-body')?.scrollTop,detailTop=document.getElementById('ws-inbox-detail-body')?.scrollTop,sameHome=renderedTab==='home';
+    const inboxTop=document.getElementById('ws-inbox-body')?.scrollTop,detailNode=document.getElementById('ws-inbox-detail-body'),detailTop=detailNode?.scrollTop,detailKey=detailNode?.dataset?.key||'',propsTop=document.getElementById('ws-inbox-props')?.scrollTop,sameHome=renderedTab==='home';
     if(editing&&marinHome.composing){syncWorkspaceLocation();mountWorkspaceModule();return;}
+    // 사무실: 누르는 중, 메뉴, 글 쓰는 중의 배경 그리기는 미루고, 살아 있는 결재판과 초점은 새 화면으로 옮긴다
+    if(sameHome&&typeof wsOfficeHold==='function'&&wsOfficeHold()){if(typeof workspaceRepaintLater==='function')workspaceRepaintLater(app);syncWorkspaceLocation();return;}
+    const officeSnap=sameHome&&typeof wsOfficeCapture==='function'?wsOfficeCapture():null;
     const nextView=typeof captureMarinNextView==='function'?captureMarinNextView():null;
     app.classList?.remove('boot-shell');
     app.innerHTML=marinHomeShell(content);renderedTab='home';state.workspaceSidebarOpen=false;syncWorkspaceToolsDrawer();syncWorkspaceLocation();mountWorkspaceModule();syncMarinHome();
+    if(officeSnap&&typeof wsOfficeKeepQd==='function')wsOfficeKeepQd(officeSnap);
     if(typeof ensureTeachingWorkspace==='function')ensureTeachingWorkspace();
     if(logTop!=null){const log=document.getElementById('marin-conversation');if(log)log.scrollTop=logTop;}
-    if(sameHome&&inboxTop!=null){const list=document.getElementById('ws-inbox-body');if(list)list.scrollTop=inboxTop;const detail=document.getElementById('ws-inbox-detail-body');if(detail&&detailTop!=null)detail.scrollTop=detailTop;}
+    if(sameHome&&inboxTop!=null){const list=document.getElementById('ws-inbox-body');if(list)list.scrollTop=inboxTop;const detail=document.getElementById('ws-inbox-detail-body');if(detail&&detailTop!=null&&(detail.dataset?.key||'')===detailKey){detail.scrollTop=detailTop;const props=document.getElementById('ws-inbox-props');if(props&&propsTop!=null)props.scrollTop=propsTop;}}
+    if(officeSnap&&typeof wsOfficeRestore==='function')wsOfficeRestore(officeSnap);
     if(typeof restoreMarinNextView==='function')restoreMarinNextView(nextView);
     if(editing){const restored=document.getElementById('marin-input');restored?.focus({preventScroll:true});restored?.setSelectionRange(...selection);}
     return;
@@ -459,9 +464,12 @@ function shell(content) {
   const entering=renderedTab!==state.tab;renderedTab=state.tab;
   const kept=typeof workspaceRepaintCapture==='function'?workspaceRepaintCapture(app,entering):null;
   if(kept?.deferred){syncWorkspaceLocation();return;}
+  // 넓은 화면은 #main이 스크롤한다. 같은 화면을 다시 그릴 때(필터, 접기, 늦게 온 자료) 읽던 자리를 지킨다. 예전에 창 스크롤이 다시 그리기를 넘어 남던 것과 같다.
+  const mainTop=!entering&&!kept&&typeof workspaceRepaint!=='undefined'&&typeof workspaceViewKey==='function'&&workspaceRepaint.key===workspaceViewKey()?document.getElementById('main')?.scrollTop:null;
   if(state.workspaceSidebarView&&state.workspaceSidebarView!==primaryView&&['marketing','messenger'].includes(primaryView))state.workspaceSidebarOpen=false;state.workspaceSidebarView=primaryView;
   app.classList?.remove('boot-shell');
   app.innerHTML=workspaceAppShell(content,{entering,title:active?.[1]});
+  if(mainTop){const main=document.getElementById('main');if(main)main.scrollTop=mainTop;}
   syncWorkspaceToolsDrawer();
   if(typeof wpRestoreEdit==='function')wpRestoreEdit(practiceEdit);
   if(focusSelector&&!kept?.focus){const target=app.querySelector(focusSelector);if(target&&!target.closest('[inert],[hidden]')){target.focus({preventScroll:true});if(focusedSelection&&target.matches?.('[data-admin-search]'))try{target.setSelectionRange(...focusedSelection);}catch{}}else if(target)document.getElementById('ws-tools-toggle')?.focus({preventScroll:true});}
@@ -655,9 +663,18 @@ function renderCommandResults(value){
 }
 document.addEventListener('input',event=>{if(event.target.matches('[data-command-search]'))renderCommandResults(event.target.value);});
 document.addEventListener('keydown',event=>{
-  if(state.user&&(event.ctrlKey||event.metaKey)&&event.key.toLowerCase()==='k'){event.preventDefault();if(!overlay.children.length)commandModal();return;}
+  // Ctrl K(설계 3.3): 한글 조합 중이면 아무것도 하지 않는다. 글 쓰는 칸 안이거나 위에 층(대화상자, 덮개, 도구 서랍, 오른쪽 클릭 메뉴, 겹쳐 뜬 사이드바)이 열려 있으면
+  // 명령창을 열지 않되 브라우저 주소창으로 초점이 튀지 않게 막는다. 수정 요청을 쓰다 눌러도 명령창이 끼어들지 않는다.
+  if((event.ctrlKey||event.metaKey)&&!event.altKey&&!event.shiftKey&&(event.code==='KeyK'||String(event.key||'').toLowerCase()==='k')){
+    if(!state.user||event.defaultPrevented||event.isComposing||event.keyCode===229)return;
+    event.preventDefault();
+    const writing=typeof wsIsEditable==='function'?wsIsEditable(document.activeElement):/^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName||'');
+    const layered=typeof wsLayerOpen==='function'?wsLayerOpen():overlay.children.length>0;
+    if(!writing&&!layered)commandModal();
+    return;
+  }
   const search=$('[data-command-search]',overlay);
-  if(search&&['ArrowDown','ArrowUp','Enter'].includes(event.key)){
+  if(search&&!event.isComposing&&event.keyCode!==229&&['ArrowDown','ArrowUp','Enter'].includes(event.key)){
     const buttons=[...overlay.querySelectorAll('.command-item')],index=buttons.indexOf(document.activeElement);if(!buttons.length)return;
     if(event.key==='Enter'&&document.activeElement===search){event.preventDefault();buttons[0].click();}
     else if(event.key!=='Enter'){event.preventDefault();buttons[(index+(event.key==='ArrowDown'?1:-1)+buttons.length)%buttons.length].focus();}
@@ -897,13 +914,13 @@ document.addEventListener('click', async event => {
     if (action === 'command') { commandModal(); return; }
     if (action === 'origin-directive') { if(typeof openOriginDirectiveModal==='function')openOriginDirectiveModal(); return; }
     if (action === 'growth-metric') { if(METRICS.some(([key])=>key===target.dataset.metric))state.metric=target.dataset.metric; render(); return; }
-    if (action === 'metric-focus') { state.ownerId = ''; state.platform = ''; state.channel = ''; state.metric = target.dataset.metric; state.tab = 'analysis'; state.report = null; await loadReport(); window.scrollTo(0,0); return; }
-    if (action === 'platform-focus') { state.platform = target.dataset.platform; state.channel = ''; state.ownerId = ''; state.tab = 'analysis'; state.report = null; await loadReport(); window.scrollTo(0,0); return; }
-    if(action==='report-view'){selectWorkspaceView(target.dataset.view);state.report=null;await loadReport();window.scrollTo(0,0);return;}
-    if(action==='marketing-section'){selectWorkspaceView(target.dataset.tab);state.error='';state.report=null;render();if(reportTabs())await loadReport();if(state.tab==='content')await loadContentWorkspace();window.scrollTo(0,0);return;}
+    if (action === 'metric-focus') { state.ownerId = ''; state.platform = ''; state.channel = ''; state.metric = target.dataset.metric; state.tab = 'analysis'; state.report = null; await loadReport(); workspaceScrollTop(); return; }
+    if (action === 'platform-focus') { state.platform = target.dataset.platform; state.channel = ''; state.ownerId = ''; state.tab = 'analysis'; state.report = null; await loadReport(); workspaceScrollTop(); return; }
+    if(action==='report-view'){selectWorkspaceView(target.dataset.view);state.report=null;await loadReport();workspaceScrollTop();return;}
+    if(action==='marketing-section'){selectWorkspaceView(target.dataset.tab);state.error='';state.report=null;render();if(reportTabs())await loadReport();if(state.tab==='content')await loadContentWorkspace();workspaceScrollTop();return;}
     if(action==='channel-status'){state.channelStatus=target.dataset.filter;render();return;}
     if(action==='workspace-manage'){modal('워크스페이스 관리','',`<div class="workspace-management-links">${workspaceUtilityTabs().map(([id,label,glyph])=>button(label,'command-tab',glyph,'',`data-tab="${id}"`)).join('')}</div>`);return;}
-    if (action === 'command-tab') { closeModal(); selectWorkspaceView(target.dataset.tab); state.report = null; render(); if(reportTabs())await loadReport(); if(state.tab==='content')await loadContentWorkspace(); window.scrollTo(0,0); return; }
+    if (action === 'command-tab') { closeModal(); selectWorkspaceView(target.dataset.tab); state.report = null; render(); if(reportTabs())await loadReport(); if(state.tab==='content')await loadContentWorkspace(); workspaceScrollTop(); return; }
     if (action === 'command-channel') { closeModal(); state.scope = 'all'; state.teamId = ''; state.channelSearch = ''; state.channelPlatform = ''; state.tab = 'channels'; render(); await historyDrawer(id); return; }
     if (action === 'reload') { location.reload(); return; }
     if (action === 'reload-legacy-report') { void ensureLegacyReportAssets({ force: true }).then(() => { if (isMarketingWorkspace()) render(); }); render(); return; }
@@ -937,7 +954,7 @@ document.addEventListener('click', async event => {
     if (action === 'member-assignment') { if (isAdmin()) assignmentModal(id); return; }
     if (action === 'cancel-handoff') { confirmModal('담당자 바꾸기를 취소할까요?','지금 담당자와 연결은 그대로 두고, 새 담당자로 바꾸는 요청만 취소해요.','cancel-handoff-confirm',id); return; }
     if (action === 'cancel-handoff-confirm') { target.disabled = true; await api(`/api/channels/${encodeURIComponent(id)}/handoff/cancel`,{}); closeModal(); await loadState(); notify('담당자 바꾸기를 취소했어요.'); return; }
-    if (action === 'tab') { if(target.tagName==='A'&&(event.ctrlKey||event.metaKey||event.shiftKey||event.altKey))return; event.preventDefault(); selectWorkspaceView(target.dataset.tab); state.error = ''; state.report = null; render(); if (reportTabs()) await loadReport(); if(state.tab==='content')await loadContentWorkspace(); window.scrollTo(0,0); return; }
+    if (action === 'tab') { if(target.tagName==='A'&&(event.ctrlKey||event.metaKey||event.shiftKey||event.altKey))return; event.preventDefault(); selectWorkspaceView(target.dataset.tab); state.error = ''; state.report = null; render(); if (reportTabs()) await loadReport(); if(state.tab==='content')await loadContentWorkspace(); workspaceScrollTop(); return; }
     if (action === 'social-view') { selectWorkspaceView('social',target.dataset.view); state.error=''; render(); return; }
     if (action === 'close-modal') { closeModal(); return; }
     if (action === 'logout') { const stamp=companyAuthSnapshot();await globalThis.SynkDeviceNotifications?.beforeLogout().catch(()=>{});if(!companyAuthCurrent(stamp))return;const logoutResult=await logoutSynkCompany(); if(!logoutResult.done)return; const teachingWarning=typeof logoutTeachingForCompany==='function'?await logoutTeachingForCompany():'';if(!companyAuthCurrent(stamp))return; clearInterval(pollTimer); clearInterval(hypePollTimer); clearPendingInviteRecovery(); state.hypeRequest++; state.hype = null; state.workspaceToolsOpen = false; state.workspaceMobileMenuOpen = false; state.pendingBareLanding = false; if(typeof resetContentWorkspace==='function')resetContentWorkspace(); if(typeof resetStudioWorkspace==='function')resetStudioWorkspace(); if(typeof socialWorkspaceReset==='function')socialWorkspaceReset(); if(typeof resetAdminWorkspace==='function')resetAdminWorkspace(); state.user = null; state.csrf = ''; state.data = null; state.report = null; state.authMode = 'login'; state.tab='home'; closeModal(); renderAuth(); if(logoutResult.warning||teachingWarning)notify([logoutResult.warning,teachingWarning].filter(Boolean).join(' ')); return; }

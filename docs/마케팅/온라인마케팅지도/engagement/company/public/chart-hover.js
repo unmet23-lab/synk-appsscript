@@ -99,16 +99,20 @@ document.addEventListener('click',event=>{
   if(point)hideChartLeaders();
 },true);
 document.addEventListener('click',event=>{if(event.target.closest?.('[data-history-chart]'))leadersForHistory({immediate:true,source:'touch'});});
-window.addEventListener('scroll',()=>{
+// 넓은 화면은 #main이 스크롤하므로(12-13 클라이언트 틀) 창 대신 문서의 잡기 단계에서 모든 스크롤을 받는다.
+document.addEventListener('scroll',()=>{
   const active=chartLeaders.active;
   if(active?.source==='keyboard'){
     const rect=active.anchor.getBoundingClientRect();
-    const visible=rect.bottom>0&&rect.top<window.innerHeight&&rect.right>0&&rect.left<window.innerWidth;
+    // 넓은 화면은 #main 안에서 스크롤하므로 제목줄(위)이나 상태줄(아래) 뒤로 숨은 점도 안 보이는 것으로 본다(12-14 카본 B)
+    const main=active.anchor.closest?.('#main')?.getBoundingClientRect?.();
+    const top=Math.max(0,main?.top??0),bottom=Math.min(window.innerHeight,main?.bottom??window.innerHeight);
+    const visible=rect.bottom>top&&rect.top<bottom&&rect.right>0&&rect.left<window.innerWidth;
     if(chartLeaders.element)chartLeaders.element.hidden=!visible;
     if(visible)leadersPosition();
     return;
   }
   hideChartLeaders();
-},{passive:true});
+},{passive:true,capture:true});
 window.addEventListener('resize',()=>hideChartLeaders());
 document.addEventListener('visibilitychange',()=>{if(document.hidden)hideChartLeaders();});

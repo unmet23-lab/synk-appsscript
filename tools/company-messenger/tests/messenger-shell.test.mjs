@@ -78,17 +78,22 @@ function themeWindow(stored, { origin = 'https://synk.test', storageThrows = fal
   return { win, dataset };
 }
 
-test('the messenger starts in the theme the workspace stored on this device, and falls back to paper', () => {
+test('the messenger starts in the theme the workspace stored on this device, and falls back to night', () => {
   assert.equal(THEME_KEY, 'synk.workspace.lobby-theme', 'the same key workspace-theme.js writes');
-  for (const [stored, expected] of [['night', 'night'], ['paper', 'paper'], ['yellow', 'paper'], [null, 'paper']]) {
+  // 12-13부터 기본은 검정 판이다. 흰 판을 고른 사람(paper, 옛 기기의 yellow)만 흰 판으로 연다(workspace-theme.js pick과 같은 규칙)
+  for (const [stored, expected] of [['night', 'night'], ['paper', 'paper'], ['yellow', 'paper'], [null, 'night'], ['', 'night'], ['sepia', 'night']]) {
     const { win, dataset } = themeWindow(stored);
     installThemeSync(win);
     assert.equal(dataset.lobbyTheme, expected, String(stored));
   }
   const blocked = themeWindow('night', { storageThrows: true });
   installThemeSync(blocked.win);
-  assert.equal(blocked.dataset.lobbyTheme, 'paper', 'a blocked storage quietly stays on paper');
-  assert.equal(readStoredTheme({ getItem() { throw new Error('nope'); } }), 'paper');
+  assert.equal(blocked.dataset.lobbyTheme, 'night', 'a blocked storage quietly opens on night');
+  const blockedPaper = themeWindow('paper', { storageThrows: true });
+  installThemeSync(blockedPaper.win);
+  assert.equal(blockedPaper.dataset.lobbyTheme, 'night', 'a stored paper that cannot be read is not guessed');
+  assert.equal(readStoredTheme({ getItem() { throw new Error('nope'); } }), 'night');
+  assert.equal(readStoredTheme(null), 'night');
 });
 
 test('a same-origin workspace message switches the theme at once; other origins and other messages are ignored', () => {
@@ -101,9 +106,11 @@ test('a same-origin workspace message switches the theme at once; other origins 
   win.emit('message', { origin: 'https://synk.test', data: { type: 'workspace:visible', theme: 'paper' } });
   assert.equal(dataset.lobbyTheme, 'night', 'only the theme message counts');
   win.emit('message', { origin: 'https://synk.test', data: { type: 'workspace:theme', theme: '<script>' } });
-  assert.equal(dataset.lobbyTheme, 'paper', 'an unknown value falls back to paper');
-  win.emit('message', { origin: 'https://synk.test', data: null });
+  assert.equal(dataset.lobbyTheme, 'night', 'an unknown value falls back to night');
+  win.emit('message', { origin: 'https://synk.test', data: { type: 'workspace:theme', theme: 'paper' } });
   assert.equal(dataset.lobbyTheme, 'paper');
+  win.emit('message', { origin: 'https://synk.test', data: null });
+  assert.equal(dataset.lobbyTheme, 'paper', 'a message without data changes nothing');
 });
 
 test('a theme change in another tab follows through the storage event for the workspace key only', () => {
@@ -114,5 +121,7 @@ test('a theme change in another tab follows through the storage event for the wo
   win.emit('storage', { key: 'something.else', newValue: 'paper' });
   assert.equal(dataset.lobbyTheme, 'night');
   win.emit('storage', { key: THEME_KEY, newValue: null });
-  assert.equal(dataset.lobbyTheme, 'paper', 'a cleared value goes back to paper');
+  assert.equal(dataset.lobbyTheme, 'night', 'a cleared value goes back to night');
+  win.emit('storage', { key: THEME_KEY, newValue: 'yellow' });
+  assert.equal(dataset.lobbyTheme, 'paper', 'an old yellow choice keeps the light side');
 });

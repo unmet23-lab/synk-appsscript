@@ -141,9 +141,10 @@ test('history hooks run after real date selection and rank the exact selected da
   f.emit('click',chart,{clientX:820});assert.equal(f.state.historyDate,'2026-09-30');assert.match(f.requests[2].path,/date=2026-09-30/);
 });
 
+// 12-13 클라이언트 틀: 넓은 화면은 #main이 스크롤하므로 말풍선은 문서의 잡기 단계에서 창 스크롤과 칸 스크롤을 모두 받는다
 test('Escape, scroll, resize, hidden documents and disconnected anchors dismiss the tooltip',()=>{
   const f=fixture(),point=f.point();
-  for(const hide of [()=>f.emit('keydown',point,{key:'Escape'}),()=>f.windowEvent('scroll'),()=>f.windowEvent('resize'),()=>{f.document.hidden=true;f.emit('visibilitychange',f.document);},()=>{point.isConnected=false;f.run('leadersPosition()');}]){
+  for(const hide of [()=>f.emit('keydown',point,{key:'Escape'}),()=>f.emit('scroll',f.document),()=>f.emit('scroll',f.element()),()=>f.windowEvent('resize'),()=>{f.document.hidden=true;f.emit('visibilitychange',f.document);},()=>{point.isConnected=false;f.run('leadersPosition()');}]){
     point.isConnected=true;f.document.hidden=false;f.show(point);hide();assert.equal(f.popup().hidden,true);assert.equal(f.run('chartLeaders.active'),null);
   }
 });
@@ -152,13 +153,17 @@ test('keyboard auto-scroll repositions a visible focused tooltip without discard
   const f=fixture(),point=f.point();point.rect={left:400,top:1100,width:10,height:10};point.focus();assert.equal(f.requests.length,1);
   const oldTop=f.popup().style.top;
   // Native focus may emit intermediate scroll events while the destination point is still outside the viewport.
-  f.windowEvent('scroll');assert.equal(f.popup().hidden,true);assert.notEqual(f.run('chartLeaders.active'),null);assert.equal(f.run('chartLeaders.pending.size'),1);
-  point.rect.top=500;f.windowEvent('scroll');assert.equal(f.document.activeElement,point);assert.equal(f.popup().hidden,false);assert.notEqual(f.popup().style.top,oldTop);assert.equal(f.requests.length,1);
+  f.emit('scroll',f.document);assert.equal(f.popup().hidden,true);assert.notEqual(f.run('chartLeaders.active'),null);assert.equal(f.run('chartLeaders.pending.size'),1);
+  point.rect.top=500;f.emit('scroll',f.document);assert.equal(f.document.activeElement,point);assert.equal(f.popup().hidden,false);assert.notEqual(f.popup().style.top,oldTop);assert.equal(f.requests.length,1);
   f.requests[0].resolve(response('스크롤 뒤 도착한 정상 결과'));await flush();assert.match(f.popup().innerHTML,/스크롤 뒤 도착한 정상 결과/);assert.equal(f.popup().hidden,false);
-  point.rect.top=-100;f.windowEvent('scroll');assert.equal(f.popup().hidden,true,'an off-screen focused anchor temporarily hides its tooltip');assert.notEqual(f.run('chartLeaders.active'),null);
-  point.rect.top=400;f.windowEvent('scroll');assert.equal(f.popup().hidden,false);assert.match(f.popup().innerHTML,/스크롤 뒤 도착한 정상 결과/);assert.equal(f.requests.length,1,'returning to view reuses the same result');
+  point.rect.top=-100;f.emit('scroll',f.document);assert.equal(f.popup().hidden,true,'an off-screen focused anchor temporarily hides its tooltip');assert.notEqual(f.run('chartLeaders.active'),null);
+  // 12-14 카본 B: 넓은 화면의 #main 스크롤에서 제목줄(0~40)이나 상태줄 뒤로 숨은 점은 안내선을 감춘다
+  const ownClosest=point.closest.bind(point);point.closest=selector=>selector==='#main'?{getBoundingClientRect:()=>({top:40,bottom:876,left:0,right:1440})}:ownClosest(selector);
+  point.rect.top=20;f.emit('scroll',f.document);assert.equal(f.popup().hidden,true,'a point under the title bar hides its tooltip');
+  point.rect.top=880;f.emit('scroll',f.document);assert.equal(f.popup().hidden,true,'a point under the status bar hides its tooltip');
+  point.rect.top=400;f.emit('scroll',f.document);assert.equal(f.popup().hidden,false);assert.match(f.popup().innerHTML,/스크롤 뒤 도착한 정상 결과/);assert.equal(f.requests.length,1,'returning to view reuses the same result');
   f.emit('focusout',point,{relatedTarget:f.element()});assert.equal(f.popup().hidden,true);assert.equal(f.run('chartLeaders.active'),null,'blur fully dismisses the preserved keyboard tooltip');
-  const touch=fixture(),touchPoint=touch.point();touch.emit('pointerdown',touchPoint,{pointerType:'touch'});touchPoint.focus();touch.windowEvent('scroll');assert.equal(touch.popup().hidden,true,'touch scrolling still dismisses the first-tap preview');
+  const touch=fixture(),touchPoint=touch.point();touch.emit('pointerdown',touchPoint,{pointerType:'touch'});touchPoint.focus();touch.emit('scroll',touch.document);assert.equal(touch.popup().hidden,true,'touch scrolling still dismisses the first-tap preview');
 });
 
 test('opening the existing app modal dismisses a tooltip and a pending response cannot revive it',async()=>{
