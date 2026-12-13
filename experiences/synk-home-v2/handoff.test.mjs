@@ -561,11 +561,21 @@ test('Wave 4B lando.css 해시: 45쪽 모두 같은 ?v=가 lando.css의 CRLF SHA
   for (const f of linked) assert.ok(fs.readFileSync(f, 'utf8').includes(`/assets/v13/lando.css?v=${h}"`), path.relative(PUBLIC, f));
 });
 
-test('대표 홈페이지에서 작품과 제품을 따로 열고 회사 소개에서 여섯 부서를 찾는다', () => {
+test('첫 화면에서 한국어와 AI 강의, 광고 제작으로 바로 이동하고 메뉴에서 두 사업부와 회사를 찾는다', () => {
   for (const base of ['/', '/en/']) {
     const home = page(base);
-    const twins = [...home.matchAll(/<a class="twin [^"]+" href="([^"]+)"/g)].map((m) => m[1]);
-    assert.deepEqual(twins, [base + 'entertainment/', base + 'shift/']);
+    const cover = home.split('id="gate"')[0];
+    const links = (html) => [...html.matchAll(/<a\b[^>]*\bhref="([^"]+)"/g)].map((m) => m[1]);
+    const menu = cover.match(/<nav id="gnb"[^>]*>([\s\S]*?)<\/nav>/)?.[1] || '';
+    assert.deepEqual(links(menu).slice(0, 3), ['entertainment/', 'shift/', 'founder/'].map((r) => base + r));
+    const services = [...cover.matchAll(/<a class="service [^"]+"[\s\S]*?<\/a>/g)].map((m) => m[0]);
+    assert.deepEqual(services.flatMap(links), ['korean/', 'ai/', 'studio/'].map((r) => base + r));
+    const names = base === '/' ? [/한국어/, /AI 활용/, /광고/] : [/Korean/, /AI/, /Ad Production/];
+    services.forEach((a, i) => {
+      assert.match(a, /class="service-media" aria-hidden="true"/, '장면 설명이 서비스 이름보다 먼저 읽히지 않아야 한다');
+      assert.match(a.match(/class="service-title">([^<]+)/)?.[1] || '', names[i]);
+      assert.match(a, /class="service-desc">\s*[^<\s]/);
+    });
     const about = page(base + 'founder/');
     const teams = [...about.matchAll(/<a href="([^"]+)"[^>]*>\s*<span class="pf-team">([^<]+)<\/span>/g)].map((m) => [m[2], m[1]]);
     assert.deepEqual(teams, [
