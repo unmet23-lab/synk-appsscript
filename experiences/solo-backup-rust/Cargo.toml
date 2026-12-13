@@ -1,0 +1,32 @@
+# The one workspace of the work backup app. Its Cargo.lock and release profile are what scripts/build.ps1 ships.
+# src-tauri/Cargo.lock and inventory/Cargo.lock stay for the workflows that build those folders from a copy without this
+# file (conditional-qa, workbackup-t2); tests/workspace-locks.test.cjs keeps them equal to the one here.
+[workspace]
+resolver = "2"
+members = [
+    "src-tauri/backup-core",
+    "inventory",
+    "move-host",
+    "src-tauri",
+    "data-worker",
+]
+default-members = [
+    "src-tauri/backup-core",
+    "inventory",
+    "move-host",
+    "src-tauri",
+]
+
+[profile.release]
+strip = true
+lto = "thin"
+codegen-units = 1
+
+# The worker's WebAssembly (scripts/build.ps1): the profile data-worker had of its own. Set for one package, opt-level
+# would miss its dependencies and lto and panic are refused, and the file grew from 190 KB to 258 KB.
+[profile.wasm]
+inherits = "release"
+opt-level = "s"
+lto = true
+codegen-units = 16
+panic = "abort"

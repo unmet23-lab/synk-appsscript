@@ -48,5 +48,5 @@ runs:
           ~\.cargo\git
           ${{ runner.temp }}\wb-target
           ${{ runner.temp }}\wb-inventory
-        key: workbackup-install-v2-${{ hashFiles('experiences/solo-backup-rust/src-tauri/Cargo.lock', 'experiences/solo-backup-rust/inventory/Cargo.lock') }}
+        key: workbackup-install-v2-${{ hashFiles('experiences/solo-backup-rust/Cargo.lock') }}
         restore-keys: workbackup-install-v2-

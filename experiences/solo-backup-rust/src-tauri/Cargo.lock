@@ -118,6 +118,18 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "f2032f911046de80f0a198e0901378627c33f59ea0ac00e363d481118bd70a53"
 
 [[package]]
+name = "backup-core"
+version = "0.1.0"
+dependencies = [
+ "fs2",
+ "serde",
+ "serde_json",
+ "sha2",
+ "url",
+ "windows-sys 0.59.0",
+]
+
+[[package]]
 name = "base64"
 version = "0.21.7"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3308,6 +3320,7 @@ name = "solo-work-backup-rust"
 version = "0.9.1"
 dependencies = [
  "aes-gcm",
+ "backup-core",
  "base64 0.22.1",
  "fs2",
  "raw-window-handle",

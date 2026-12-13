@@ -12,7 +12,7 @@ use std::{collections::BTreeSet, os::windows::{ffi::OsStrExt, process::CommandEx
 use windows_sys::Win32::Foundation::*;
 
 /// The fixed table (engine/src/move-apps.json), compiled in: the elevated side accepts only its machine-scope ids.
-pub const TABLE: &str = include_str!("../../engine/src/move-apps.json");
+pub const TABLE: &str = include_str!("../../../engine/src/move-apps.json");
 const FAMILY: &str = "Microsoft.DesktopAppInstaller_8wekyb3d8bbwe";
 const ONE: Duration = Duration::from_secs(20 * 60);
 const ALL: Duration = Duration::from_secs(2 * 60 * 60);

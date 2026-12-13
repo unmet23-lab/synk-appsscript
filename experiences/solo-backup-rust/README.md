@@ -64,6 +64,12 @@ npm ci --ignore-scripts --prefix experiences/solo-backup-rust/engine
 
 `InventoryBinDirectory`는 절대 경로의 `release` 폴더로 지정한다. 스크립트가 해당 target에 현재 진단기·계획기 소스를 `--locked`로 빌드한 뒤 묶는다. 상대 빌드 경로는 이번 판의 검증 범위 밖이다.
 
+## Rust 작업 공간
+
+`Cargo.toml` 하나가 다섯 크레이트(`src-tauri`, `src-tauri/backup-core`, `inventory`, `move-host`, `data-worker`)를 묶고, 배포 판은 그 옆의 `Cargo.lock`을 쓴다. 따로 정하지 않으면 산출물은 `target/`에 모인다. `data-worker`의 배포 wasm은 `--profile wasm`으로 빌드한다.
+
+`backup-core`는 창 앱과 시험용 호스트가 같이 쓰는 코드다. CI 둘(`conditional-qa`, `workbackup-t2`)이 `src-tauri`만 따로 복사해 빌드하므로 그 폴더 안에 둔다. 같은 까닭으로 `src-tauri/Cargo.lock`과 `inventory/Cargo.lock`을 남겼고, 의존성을 바꾸면 세 잠금 파일을 함께 맞춘다. 방법은 어긋남을 잡는 `tests/workspace-locks.test.cjs` 머리에 있다.
+
 ## 시험
 
 ```powershell
@@ -76,7 +82,7 @@ $env:SWB_FIXTURE_OUTPUT = 'C:\test-output\new-electron-fixture'
 & C:\build-input\electron.exe experiences/solo-backup-rust/test-support/electron-fixture.cjs
 $env:SWB_LEGACY_FIXTURE = $env:SWB_FIXTURE_OUTPUT
 $env:SWB_NODE_EXE = (Get-Command node.exe).Source
-cargo test --locked --manifest-path experiences/solo-backup-rust/src-tauri/Cargo.toml
+cargo test --locked --workspace --manifest-path experiences/solo-backup-rust/Cargo.toml
 
 # 디버그 빌드 EXE로 합성 파일 백업·전체/선택 복구와 SHA-256을 확인한다(0.7.0 배포 판은 --test-mode · --smoke를 받지 않는다).
 node experiences/solo-backup-rust/test-support/native-smoke.cjs `

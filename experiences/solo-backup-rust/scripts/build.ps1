@@ -29,10 +29,10 @@ if ($Toolchain) { $targetArgs += @('--toolchain',$Toolchain); $cargoArgs += "+$T
 & rustup @targetArgs
 if ($LASTEXITCODE -ne 0) { throw 'Rust WebAssembly target unavailable.' }
 $wasmBuild = Join-Path (Split-Path -Parent $inventoryBin) 'data-worker'
-$cargoArgs += @('build','--locked','--release','--target',$wasmTarget,'--manifest-path',(Join-Path $appRoot 'data-worker/Cargo.toml'),'--target-dir',$wasmBuild)
+$cargoArgs += @('build','--locked','--profile','wasm','--target',$wasmTarget,'--manifest-path',(Join-Path $appRoot 'data-worker/Cargo.toml'),'--target-dir',$wasmBuild)
 & $cargo @cargoArgs
 if ($LASTEXITCODE -ne 0) { throw 'Data worker build failed.' }
-$dataWorker = Join-Path $wasmBuild "$wasmTarget/release/work_backup_data.wasm"
+$dataWorker = Join-Path $wasmBuild "$wasmTarget/wasm/work_backup_data.wasm"
 & $NodePath (Join-Path $PSScriptRoot 'stage-ui.cjs')
 if ($LASTEXITCODE -ne 0) { throw 'UI staging failed.' }
 New-Item -ItemType Directory -Path $outputRoot | Out-Null

@@ -1,0 +1,23 @@
+# Windows code shared by the app (src-tauri) and the move test host (move-host): no Tauri here.
+# It sits inside src-tauri because conditional-qa and workbackup-t2 build src-tauri from a copy of that folder alone,
+# and conditional-qa keys its built executables by src-tauri/**.
+[package]
+name = "backup-core"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.90"
+publish = false
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha2 = "0.10"
+fs2 = "0.4"
+url = "2"
+windows-sys = { version = "0.59", features = ["Win32_Foundation", "Win32_Security", "Win32_Security_Cryptography", "Win32_Security_Authorization", "Win32_System_JobObjects", "Win32_System_Threading", "Win32_System_Memory", "Win32_System_Power", "Win32_System_SystemInformation", "Win32_Storage_FileSystem", "Win32_UI_Shell", "Win32_UI_WindowsAndMessaging", "Win32_System_Registry", "Win32_System_Com", "Win32_Storage_Packaging_Appx"] }
+
+# Lints the moved code already raised; allowed rather than rewriting it.
+[lints.clippy]
+manual_is_multiple_of = "allow"
+possible_missing_else = "allow"
+enum_variant_names = "allow"

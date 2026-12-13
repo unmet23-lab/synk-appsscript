@@ -178,7 +178,7 @@ test('the hooks keep runs from starting, never overwrite a mapped executable, as
   // The template has no failure callbacks of its own, so these are the ones that run.
   assert.doesNotMatch(upstream, /Function (?:\.onInstFailed|un\.onUninstFailed)\b/);
   // The marker the hooks write is the one the run executable reads.
-  assert.match(fs.readFileSync(path.join(__dirname, '../src-tauri/src/platform.rs'), 'utf8'), /pub const INSTALLING: &str = "\.installing";/);
+  assert.match(fs.readFileSync(path.join(__dirname, '../src-tauri/backup-core/src/platform.rs'), 'utf8'), /pub const INSTALLING: &str = "\.installing";/);
 });
 
 // A 0.8.0 → 0.9.0 update stopped (silent install exit 2) on resources\WorkBackupInventory.exe that an inventory left

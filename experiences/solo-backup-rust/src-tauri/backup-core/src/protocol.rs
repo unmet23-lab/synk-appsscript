@@ -12,7 +12,7 @@ pub struct Method { pub mutating: bool, pub timeout_ms: u64, pub dialog: bool, p
 
 pub fn methods() -> &'static HashMap<String, Method> {
     static VALUE: OnceLock<HashMap<String, Method>> = OnceLock::new();
-    VALUE.get_or_init(|| serde_json::from_str(include_str!("../../contract/methods.json")).expect("embedded contract"))
+    VALUE.get_or_init(|| serde_json::from_str(include_str!("../../../contract/methods.json")).expect("embedded contract"))
 }
 
 pub fn request_allowed(name: &str, args: &serde_json::Value) -> bool {

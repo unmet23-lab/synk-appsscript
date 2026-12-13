@@ -1,6 +1,6 @@
 'use strict';
 // The host the move tests give the engine (tests/move-restore.test.cjs). With SWB_MOVE_HOST set to a built
-// move-host/WorkBackupMoveHost.exe it is the real Rust code (src-tauri/src/files.rs · folders.rs) over standard I/O;
+// move-host/WorkBackupMoveHost.exe it is the real Rust code (src-tauri/backup-core/src/files.rs · folders.rs) over standard I/O;
 // without it, a stand-in with the same rules (no replacing, no following links, 「(복구본 N)」, compare by content), so
 // the test also runs where only restic is at hand (conditional CI).
 const fs = require('node:fs/promises');
@@ -88,7 +88,7 @@ function standIn({ snapshot }) {
       default: throw new Error('HOST_METHOD');
     }
   };
-  // The window app's frame limits (src-tauri/src/protocol.rs), as the Rust test host keeps them (카본 끝판 E9): what the
+  // The window app's frame limits (src-tauri/backup-core/src/protocol.rs), as the Rust test host keeps them (카본 끝판 E9): what the
   // worker sends at most 2 MiB, what goes back to it at most 128 KiB.
   const framed = async (method, args = []) => {
     if (Buffer.byteLength(JSON.stringify({ id: 0, method, args })) + 1 > 2 * 1024 * 1024) throw new Error('HOST_FRAME_TOO_LARGE');

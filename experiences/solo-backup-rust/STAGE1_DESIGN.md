@@ -702,12 +702,12 @@
 
 | 부분 | 파일 | 하는 일 |
 |---|---|---|
-| 자리 | `src-tauri/src/folders.rs` | 알려진 폴더 자리, OneDrive 뿌리와 계정, 다른 동기화 뿌리, 고정 드라이브, 남은 공간, 「OneDrive 밖 새 폴더」 확인 |
-| 놓기 | `src-tauri/src/files.rs` | 자리 미리 보기, 폴더 사슬 확인과 만들기, 바꾸기 없는 이름 붙이기, 견주기, 「(복구본)」 이름, 따라가지 않는 열기, 숨김 속성, 자기 임시 파일 지우기 |
+| 자리 | `src-tauri/backup-core/src/folders.rs` | 알려진 폴더 자리, OneDrive 뿌리와 계정, 다른 동기화 뿌리, 고정 드라이브, 남은 공간, 「OneDrive 밖 새 폴더」 확인 |
+| 놓기 | `src-tauri/backup-core/src/files.rs` | 자리 미리 보기, 폴더 사슬 확인과 만들기, 바꾸기 없는 이름 붙이기, 견주기, 「(복구본)」 이름, 따라가지 않는 열기, 숨김 속성, 자기 임시 파일 지우기 |
 | 꾸러미 | `engine/src/move-kit.cjs` | 꾸러미 만들기(옛 PC)와 읽기 검사(새 PC) |
 | 계획 | `engine/src/move-plan.cjs` | 놓는 자리 규칙, 동기화 폴더 기본값, 파일마다 할 일, 볼륨별 공간과 시간 |
 | 되살리기 | `engine/src/move-restore.cjs` | 폴더마다 받기, 임시 파일, 장부, 이어받기, 결과 |
-| 앱 | `engine/src/move-apps.cjs`, `engine/src/move-apps.json`, `src-tauri/src/reinstall.rs` | 4.6b |
+| 앱 | `engine/src/move-apps.cjs`, `engine/src/move-apps.json`, `src-tauri/backup-core/src/reinstall.rs` | 4.6b |
 
 엔진, 워커, 계약, 브리지에 이을 곳은 각 주인 세션에 diff로 보낸다. `engine.cjs`의 판 고르기 재사용(원본 기기를 받는 계획 함수), `handlers.cjs`, `methods.json`, `bridge.js`, 워커의 호스트 호출 제한 시간, 화면 앱과 회차 실행기의 호스트 메서드가 그것이다. 화면 넷(자리 고르기, 진행, 결과, 다시 깔 것)이 받을 자료 꼴은 공유 노트 `옮겨오기_화면자료.md`에 적는다.
 
@@ -1441,8 +1441,8 @@ GPT 백엔드 검수가 세 회차 연달아 같은 자리에서 P1을 내, Fabl
 - `src-tauri/src/space.rs` — 공간 훑기와 보고서(4.15). 회차 실행기만 쓴다.
 - `src-tauri/src/mcp.rs` · `worker/mcp.cjs` — `WorkBackupRun.exe --mcp` 보기 도구와 그 읽기 전용 워커(4.16).
 - `engine/src/move-plan.cjs` · `move-restore.cjs` · `move-kit.cjs` · `move-apps.cjs` · `move-apps.json` · `move-settings.cjs` · `move-service.cjs` — 옮겨 오기 v1 · v2의 계획, 받아 놓기, 장부, 꾸러미, 거르개, 설정 되돌리기, 입구(4.6 · 4.6b).
-- `src-tauri/src/files.rs` · `folders.rs` · `reinstall.rs` — 덮지 않고 놓기, 알려진 폴더와 동기화 폴더, winget 다시 깔기(4.6 · 4.6b). `inventory/src/main.rs`는 `--programs-only`를 더한다(4.6 「옮겨 오기 꾸러미」).
-- `move-host/` — 시험용 호스트. src-tauri의 네 모듈을 표준 입출력으로 낸다.
+- `src-tauri/backup-core/src/files.rs` · `folders.rs` · `reinstall.rs` — 덮지 않고 놓기, 알려진 폴더와 동기화 폴더, winget 다시 깔기(4.6 · 4.6b). `inventory/src/main.rs`는 `--programs-only`를 더한다(4.6 「옮겨 오기 꾸러미」).
+- `move-host/` — 시험용 호스트. 창 앱과 같이 쓰는 `src-tauri/backup-core`의 모듈을 표준 입출력으로 낸다.
 
 바꾸는 것:
 

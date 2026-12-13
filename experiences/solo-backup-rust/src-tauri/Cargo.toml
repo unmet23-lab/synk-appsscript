@@ -24,6 +24,7 @@ path = "src/bin/run.rs"
 tauri-build = { version = "2", features = [] }
 
 [dependencies]
+backup-core = { path = "backup-core" }
 tauri = { version = "=2.12.5", features = ["tray-icon", "image-png"] }
 # Updates checked against our own signing key (STAGE1_DESIGN.md 4.10). The NSIS installer itself is the update
 # package, so no zip support; the system proxy is kept for offices that need one.
@@ -43,7 +44,15 @@ url = "2"
 windows = { version = "0.62", features = ["Data_Xml_Dom", "Foundation", "Networking_Connectivity", "UI_Notifications", "Win32_Foundation", "Win32_System_Com", "Win32_System_Ole", "Win32_System_Variant", "Win32_System_TaskScheduler", "Win32_System_Wmi"] }
 windows-sys = { version = "0.59", features = ["Win32_Foundation", "Win32_Security", "Win32_Security_Cryptography", "Win32_Security_Authorization", "Win32_System_JobObjects", "Win32_System_Threading", "Win32_System_Memory", "Win32_System_Power", "Win32_System_Com", "Win32_System_Registry", "Win32_System_SystemInformation", "Win32_Storage_FileSystem", "Win32_UI_Shell", "Win32_UI_WindowsAndMessaging", "Win32_Storage_Packaging_Appx", "Win32_System_RemoteDesktop", "Win32_System_Diagnostics_Debug", "Win32_System_Diagnostics_ToolHelp", "Win32_System_Environment", "Win32_System_IO", "Wdk_System_Threading"] }
 
-[profile.release]
-strip = true
-lto = "thin"
-codegen-units = 1
+# Lints this code already raised before the workspace; allowed rather than rewriting it. Not workspace lints: src-tauri
+# must also build from a copy without the workspace file.
+[lints.clippy]
+unnecessary_mut_passed = "allow"
+too_many_arguments = "allow"
+result_unit_err = "allow"
+drop_non_drop = "allow"
+redundant_pattern_matching = "allow"
+type_complexity = "allow"
+permissions_set_readonly_false = "allow"
+chunks_exact_to_as_chunks = "allow"
+while_let_loop = "allow"
