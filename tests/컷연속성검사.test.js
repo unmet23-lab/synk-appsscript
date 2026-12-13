@@ -4791,3 +4791,135 @@ test('r4 GA9 — 첫 컷 같은 판의 둘째 토막은 이어찍기가 아니�
   assert.deepEqual(표줄(표만(덧({ 넘어옴: '같은 자리 — 냄비를 올린 손을 이어 받는다' })), 식), [], '넘어옴을 적었다');
   assert.deepEqual(표줄(표만(덧({ 판: 'C1b' })), 식), [], '첫 컷의 대안 판 C1b 첫 토막');
 });
+
+test('T40(12-14) — 목소리견본의 출처: 실사 인물의 낭독합성 · 안 밝힌 출처 · 낭독 도구 흔적과 다른 출처는 걸림, 캐릭터 · 육성 · 화면 밖 소리 · 앞선 편은 걸리지 않는다', { skip: !파이썬 && '파이썬 없음' }, () => {
+  const 식 = /11 · T40/;
+  const 흔적 = '{"tool":"tools/나레이션굽기.mjs","engine":"Typecast"}';
+  // 소리 = { 파일 이름: 내용 } · 판 = 영상지시문/_판.json
+  const 편 = (소리 = {}, 판) => {
+    const dir = 그림편(); fs.mkdirSync(path.join(dir, '음성'));
+    for (const [이름, 글] of Object.entries({ 'A.wav': 'RIFF', ...소리 })) 쓰기(path.join(dir, '음성'), 이름, 글);
+    if (판) { fs.mkdirSync(path.join(dir, '영상지시문')); 쓰기(path.join(dir, '영상지시문'), '_판.json', JSON.stringify(판)); }
+    return dir;
+  };
+  const 돌 = (고침, dir = 편(), 만든날 = '2026-12-14') => 표만((s) => {
+    s.편.만든날 = 만든날;
+    s.인물 = { ...s.인물, 레아: { 묘사: 'a woman', 옷: 'a coat' }, 까몽: { 묘사: 'a 3D cat', 옷: 'a scarf', 실사: false } };
+    Object.assign(컷(s, 'C2'), { 인물: ['레아'], 목소리견본: ['음성/A.wav'], 견본출처: '낭독합성' });
+    고침(컷(s, 'C2'), s);
+  }, dir).항목들.filter((x) => 식.test(x.글));
+  const 줄 = (...a) => 돌(...a).map((x) => [x.컷, x.등급]);
+  const 걸림 = [['C2', '걸림']];
+
+  // 실사 + 낭독합성 — 푸는 법 셋이 글에 있다
+  const 낭독 = 돌(() => {});
+  assert.deepEqual(낭독.map((x) => [x.컷, x.등급]), 걸림);
+  for (const 말 of ['레아', '「직접발성」: true', '「육성」', '「실사」: false']) assert.ok(낭독[0].글.includes(말), `${말}: ${낭독[0].글}`);
+
+  // 출처가 없거나 네 값 밖
+  for (const v of [undefined, '', '   ', 'TTS', '낭독', '육성 · 노래', true, ['육성']]) {
+    const r = 돌((d) => { if (v === undefined) delete d.견본출처; else d.견본출처 = v; });
+    assert.deepEqual(r.map((x) => [x.컷, x.등급]), 걸림, JSON.stringify(v));
+    for (const 값 of ['육성(', '노래(', '녹음(', '낭독합성(']) assert.ok(r[0].글.includes(값), `${JSON.stringify(v)} ${값}`);
+  }
+  for (const v of ['육성', '노래', '녹음', ' 육성 ', '육성'.normalize('NFD')]) assert.deepEqual(줄((d) => { d.견본출처 = v; }), [], v);
+
+  // 인물 — 모두 캐릭터면 지나가고, 하나라도 실사거나 아무도 안 적혔으면 걸린다
+  assert.deepEqual(줄((d) => { d.인물 = ['까몽']; }), []);
+  assert.deepEqual(줄((d) => { d.인물 = ['까몽', '레아']; }), 걸림, '한 사람만 실사: false');
+  assert.deepEqual(줄((d) => { d.인물 = ['까몽']; d.끝그림인물 = ['레아']; }), 걸림, '끝그림인물');
+  assert.deepEqual(줄((d) => { d.인물 = ['까몽']; d.그림인물 = ['레아']; }), 걸림, '그림인물');
+  assert.deepEqual(줄((d) => { d.인물 = []; }), 걸림, '인물 칸이 빈 컷');
+  assert.deepEqual(줄((d) => { d.인물 = ['표에없는이름']; }), 걸림);
+  assert.deepEqual(줄((d, s) => { s.인물.레아.실사 = 'false'; }), 걸림, '글 "false"는 밝힌 것이 아니다');
+
+  // 곁 .json의 흔적
+  const 육성 = (d) => { d.견본출처 = '육성'; };
+  const 다름 = 돌(육성, 편({ 'A.json': 흔적 }));
+  assert.deepEqual(다름.map((x) => [x.컷, x.등급]), 걸림);
+  assert.match(다름[0].글, /출처와 파일 흔적이 다르다/);
+  for (const 글 of ['{"tool":"tools/나레이션굽기.mjs"}', '{"engine":"Typecast"}', `﻿${흔적}`]) assert.deepEqual(줄(육성, 편({ 'A.json': 글 })), 걸림, 글);
+  for (const 글 of ['{"tool":', '', '[]', 'null', '{"tool":"다른도구"}']) assert.deepEqual(줄(육성, 편({ 'A.json': 글 })), [], 글);
+  assert.deepEqual(줄((d) => { 육성(d); d.목소리견본 = ['음성/B.wav', '음성/A.wav']; }, 편({ 'B.wav': 'RIFF', 'A.json': 흔적 })), 걸림, '여럿 가운데 하나(뒤)');
+  assert.deepEqual(줄((d) => { 육성(d); d.목소리견본 = ['음성/A.wav', '음성/B.wav']; }, 편({ 'B.wav': 'RIFF', 'A.json': 흔적 })), 걸림, '여럿 가운데 하나(앞)');
+  assert.deepEqual(줄((d) => { 육성(d); d.목소리견본 = ['음성/A.wav', '음성/B.wav']; }, 편({ 'B.wav': 'RIFF', 'B.json': '{"tool":"다른도구"}' })), [], '여럿 모두 흔적 없음');
+  assert.deepEqual(줄((d) => { 육성(d); d.목소리견본 = ['음성/A.wav', '음성/B.wav']; }, 편({ 'B.wav': 'RIFF', 'A.json': 흔적, 'B.json': '['.repeat(200000) + ']'.repeat(200000) })), 걸림, '다른 견본의 너무 깊은 JSON이 흔적을 지우지 않는다');
+  assert.deepEqual(줄((d) => { 육성(d); d.목소리견본 = '음성/A.wav'; }, 편({ 'A.json': 흔적 })), 걸림, '글 하나');
+  assert.deepEqual(줄((d) => { 육성(d); d.목소리견본 = ['음성/B.wav']; }, 편({ 'B.json': 흔적 })), [], '견본이 없고 곁 기록만 남음');
+  assert.deepEqual(줄((d) => { d.인물 = ['까몽']; }, 편({ 'A.json': 흔적 })), [], '캐릭터의 낭독합성은 흔적과 맞다');
+
+  // 견본이 영상지시문/_판.json에만 있는 컷
+  const 판 = { C2: { 목소리견본: ['음성/A.wav'] } };
+  const 판만 = (출처) => (d) => { delete d.목소리견본; if (출처) d.견본출처 = 출처; else delete d.견본출처; };
+  assert.deepEqual(줄(판만('낭독합성'), 편({}, 판)), 걸림);
+  assert.deepEqual(줄(판만(), 편({}, 판)), 걸림);
+  assert.deepEqual(줄(판만('육성'), 편({}, 판)), []);
+  assert.deepEqual(줄(판만('육성'), 편({ 'A.json': 흔적 }, 판)), 걸림);
+  assert.deepEqual(줄(판만('육성'), 편({ 'B.wav': 'RIFF', 'B.json': 흔적 }, { ...판, C3: { 목소리견본: ['음성/B.wav'] } })).filter(([c]) => c === 'C2'), [], '다른 판의 흔적');
+
+  // 보지 않는 컷
+  assert.deepEqual(줄((d) => { d.화면밖소리 = true; }), []);
+  assert.deepEqual(줄((d) => { delete d.목소리견본; delete d.견본출처; d.직접발성 = true; }), []);
+
+  // 날짜 문 — 앞선 편 · 날짜를 못 읽는 편은 주의
+  for (const 날 of ['2026-12-13', '']) {
+    assert.deepEqual(줄(() => {}, 편(), 날), [['C2', '주의']], `${날} 낭독합성`);
+    assert.deepEqual(줄((d) => { delete d.견본출처; }, 편(), 날), [['C2', '주의']], `${날} 출처 없음`);
+    assert.deepEqual(줄(육성, 편({ 'A.json': 흔적 }), 날), [['C2', '주의']], `${날} 흔적`);
+  }
+
+  // 예상 밖 예외는 그 컷만 주의 한 줄로 남고 다른 컷의 걸림은 지우지 않는다
+  const r = spawnSync('python', ['-I', '-X', 'utf8', '-c', `
+import sys, json
+sys.path.insert(0, sys.argv[1])
+import 컷연속성검사 as m
+def 터짐(*a): raise RuntimeError("x")
+m._낭독흔적 = 터짐
+컷 = lambda 이름, 출처: {"cut": 이름, "인물": ["레아"], "목소리견본": ["음성/A.wav"], "견본출처": 출처}
+seq = {"편": {"만든날": "2026-12-14"}, "detail": [컷("C1", "육성"), 컷("C2", "낭독합성")]}
+print(json.dumps(m.견본출처검사(seq), ensure_ascii=False))`, path.dirname(도구)], { encoding: 'utf8' });
+  assert.equal(r.status, 0, r.stderr);
+  const 줄들 = JSON.parse(r.stdout);
+  assert.deepEqual(줄들.map((x) => x.slice(0, 2)), [['걸림', 'C2'], ['주의', '표']]);
+  assert.match(줄들[1][2], /견본 출처 흔적을 읽지 못했다/);
+
+  // 한 견본의 예상 밖 예외는 그 견본만 주의로 남고, 같은 컷의 다른 견본 흔적은 걸린다 · 그림경로 안의 예외도 주의로 올라온다
+  // _판.json을 다시 읽다 실패해도(저장 중 빈 파일) 컷 줄 견본의 흔적은 걸리고 주의가 함께 남는다
+  const 깨진판 = 편({ 'A.json': 흔적 }, {});
+  fs.writeFileSync(path.join(깨진판, '영상지시문', '_판.json'), '');
+  const r2 = spawnSync('python', ['-I', '-X', 'utf8', '-c', `
+import sys, json
+sys.path.insert(0, sys.argv[1])
+import 컷연속성검사 as m
+폴더 = sys.argv[2]
+원래 = m._낭독흔적
+def 반쯤(g, f):
+    if g.endswith("B.wav"): raise RuntimeError("x")
+    return 원래(g, f)
+컷 = lambda 이름, 견본: {"cut": 이름, "인물": ["레아"], "목소리견본": 견본, "견본출처": "육성"}
+seq = {"편": {"만든날": "2026-12-14"}, "detail": [컷("C1", ["음성/A.wav", "음성/B.wav"])]}
+m._낭독흔적 = 반쯤
+가 = m.견본출처검사(seq, 폴더)
+m._낭독흔적 = 원래
+읽기 = m.컷표읽기
+class 터지는읽기:
+    def __getattr__(self, k): return getattr(읽기(), k)
+    def 그림경로(self, *a): raise RuntimeError("y")
+m.컷표읽기 = lambda: 터지는읽기()
+나 = m.견본출처검사({"편": {"만든날": "2026-12-14"}, "detail": [컷("C1", ["음성/A.wav"])]}, 폴더)
+m.컷표읽기 = 읽기
+m._판견본맵 = lambda f: {"C1": ["C1"]}
+다 = m.견본출처검사({"편": {"만든날": "2026-12-14"}, "detail": [컷("C1", ["음성/A.wav"])]}, 폴더)
+open(폴더 + "/영상지시문/_판.json", "w", encoding="utf-8").write("[]")
+라 = m.견본출처검사({"편": {"만든날": "2026-12-14"}, "detail": [컷("C1", ["음성/A.wav"])]}, 폴더)
+print(json.dumps([가, 나, 다, 라], ensure_ascii=False))`, path.dirname(도구), 깨진판], { encoding: 'utf8' });
+  assert.equal(r2.status, 0, r2.stderr);
+  const [가, 나, 다, 라] = JSON.parse(r2.stdout);
+  assert.deepEqual(가.map((x) => x.slice(0, 2)), [['걸림', 'C1'], ['주의', '표']], '견본마다 예외');
+  assert.match(가[1][2], /B\.wav\(RuntimeError\)/);
+  assert.deepEqual(나.map((x) => x.slice(0, 2)), [['주의', '표']], '그림경로 예외');
+  assert.deepEqual(다.map((x) => x.slice(0, 2)), [['걸림', 'C1'], ['주의', '표']], '판 다시 읽기 실패');
+  assert.match(다[1][2], /_판\.json/);
+  assert.deepEqual(라.map((x) => x.slice(0, 2)), [['걸림', 'C1'], ['주의', '표']], '판 다시 읽기가 표가 아님');
+  assert.match(라[1][2], /_판\.json 표가 아님/);
+});
