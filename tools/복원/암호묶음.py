@@ -1362,7 +1362,9 @@ def make_and_send(ctx, bundle, ledger, rows, generated, temp_dir, seq, at, finge
     if bundle.mode == 'whole' and fingerprint is not None:
         # 실제로 담긴 판으로 지문을 다시 낸다 — 다음 회차가 같은 파일을 보면 바뀜 없음으로 친다
         fingerprint = fingerprint_of([(None, arc, sz, mt) for arc, sz, mt in sorted(captured)], generated)
-    md5, _ = 드라이브.file_hashes(part)
+    # 암호흐름.cjs inherits SYNK_CORTEX_NATIVE. Only the native stream returns
+    # the MD5 of the entire envelope (including header and tag).
+    md5 = info.get('encryptedMd5') or 드라이브.file_hashes(part)[0]
     sidecar = {'at': at, 'rows': captured, 'raw': sum(r[1] for r in captured), 'zst': info['bytes'], 'enc': part.stat().st_size, 'md5': md5, 'sha256': info['sha256'],
                'keyId': info.get('keyId'), 'skipped': len(skipped), 'fingerprint': fingerprint, 'fileCount': len(rows) if bundle.mode == 'whole' else None, 'dests': {}}
     write_json(Path(str(part) + '.json'), sidecar)

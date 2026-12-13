@@ -39,6 +39,33 @@ function unlockPrivate(locked, passphrase) {
 
 /** 읽기 흐름을 받아 암호문 파일을 쓴다. 원본은 디스크에 쓰지 않는다. 원본 크기·sha256·md5(base64)를 돌려준다. */
 async function encryptStream(pubPem, readable, outPath, name) {
+  const fallback = () => encryptLegacy(pubPem, readable, outPath, name);
+  const bridge = nativeBridge();
+  if (!bridge) return fallback();
+  const frame = await bridge.runNativeCommand({
+    cmd: 'vault-encrypt', checkCommand: true, timeoutMs: 4 * 3600_000, vaultStream: readable, jsFallback: fallback,
+    payload: { pubPem: String(pubPem), name, outPath, stream: true },
+  });
+  const result = bridge.nativeResult(frame);
+  if (frame.meta.engine === 'js') return result;
+  const { bytes, sha256, md5b64, keyId, encryptedMd5 } = result;
+  return Object.defineProperties({ bytes, sha256, md5b64, keyId }, {
+    encryptedMd5: { value: encryptedMd5 }, engine: { value: 'rust' },
+  });
+}
+
+// The stand-alone restore kit on a new machine contains no tools/lib.
+function nativeBridge() {
+  const mode = (process.env.SYNK_CORTEX_NATIVE || 'auto').trim().toLowerCase();
+  if (mode === 'off') return null;
+  if (!fs.existsSync(path.join(__dirname, '../lib/cortex-native-bridge.cjs'))) {
+    if (mode === 'require') throw new Error('CORTEX_NATIVE_REQUIRED_UNAVAILABLE');
+    return null;
+  }
+  return require('../lib/cortex-native-bridge.cjs');
+}
+
+async function encryptLegacy(pubPem, readable, outPath, name) {
   const fileKey = crypto.randomBytes(32), iv = crypto.randomBytes(12);
   const wrapped = crypto.publicEncrypt({ key: pubPem, padding: crypto.constants.RSA_PKCS1_OAEP_PADDING, oaepHash: 'sha256' }, fileKey);
   const head = { alg: 'RSA-OAEP-256+AES-256-GCM', keyId: keyId(pubPem), wrappedKey: wrapped.toString('base64'), iv: iv.toString('base64'), name, at: new Date().toISOString() };
@@ -62,6 +89,21 @@ async function encryptStream(pubPem, readable, outPath, name) {
 }
 
 async function decryptFile(privKey, inPath, outPath) {
+  const fallback = () => decryptLegacy(privKey, inPath, outPath);
+  const bridge = nativeBridge();
+  if (!bridge) return fallback();
+  // SYNK-KEY-1 scrypt remains in unlockPrivate. Send unlocked PKCS#8 only over stdin.
+  const key = privKey instanceof crypto.KeyObject ? privKey : crypto.createPrivateKey(privKey);
+  const privateKeyDer = key.export({ type: 'pkcs8', format: 'der' }).toString('base64');
+  const frame = await bridge.runNativeCommand({
+    cmd: 'vault-decrypt', checkCommand: true, timeoutMs: 4 * 3600_000, jsFallback: fallback,
+    payload: { inPath, outPath, privateKeyDer },
+  });
+  const { name, sha256 } = bridge.nativeResult(frame);
+  return Object.defineProperty({ name, sha256 }, 'engine', { value: frame.meta.engine });
+}
+
+async function decryptLegacy(privKey, inPath, outPath) {
   const fd = fs.openSync(inPath, 'r');
   const size = fs.fstatSync(fd).size;
   const headBuf = Buffer.alloc(Math.min(size, 8192));
@@ -79,7 +121,7 @@ async function decryptFile(privKey, inPath, outPath) {
   const part = outPath + '.part';
   const w = fs.createWriteStream(part, { mode: 0o600 });
   const sha = crypto.createHash('sha256');
-  for await (const chunk of fs.createReadStream(inPath, { start, end: tagAt - 1 })) {
+  for await (const chunk of start === tagAt ? [] : fs.createReadStream(inPath, { start, end: tagAt - 1 })) {
     const b = d.update(chunk); sha.update(b);
     if (!w.write(b)) await new Promise((ok) => w.once('drain', ok));
   }

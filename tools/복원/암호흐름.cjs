@@ -19,7 +19,7 @@ async function main() {
   if (!fs.existsSync(공개키)) throw new Error(`공개키가 없다: ${공개키}`);
   const e = await 암호.encryptStream(fs.readFileSync(공개키, 'utf8'), process.stdin, 출력, 이름);
   if (!e.bytes) { fs.rmSync(출력, { force: true }); throw new Error('입력이 비었다'); }
-  process.stdout.write(JSON.stringify({ bytes: e.bytes, sha256: e.sha256, keyId: e.keyId }) + '\n');
+  process.stdout.write(JSON.stringify({ bytes: e.bytes, sha256: e.sha256, keyId: e.keyId, encryptedMd5: e.encryptedMd5 }) + '\n');
 }
 
 main().catch((e) => { process.stderr.write(`${e.message}\n`); process.exitCode = 1; });

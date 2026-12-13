@@ -37,6 +37,8 @@ import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 
 const require = createRequire(import.meta.url);
+const { runNativeCommand, runNativeCommandSync, nativeResult } = require('../lib/cortex-native-bridge.cjs');
+const hashRequest = inPath => ({ cmd: 'vault-hash-md5-sha256', checkCommand: true, payload: { inPath }, timeoutMs: 4 * 3600_000 });
 const { GCS백업점검, 기본영수증경로, 스키마 } = require('../lib/GCS백업점검.js');
 
 export const PROJECT = 'project-ca6bc991-c9d4-42ba-8b2'; // unmet25
@@ -234,13 +236,16 @@ export function 수집({ 원본들, 접두사 = 기본접두사, 최대바이트
   const 바이트md5 = new Map(); // 경로 → md5(겹칠 때만 계산)
   const 동기md5 = (p) => {
     if (!바이트md5.has(p)) {
-      const h = crypto.createHash('md5');
-      const fd = fs.openSync(p, 'r');
-      try {
-        const buf = Buffer.alloc(1024 * 1024);
-        for (let pos = 0; ;) { const n = fs.readSync(fd, buf, 0, buf.length, pos); if (!n) break; h.update(buf.subarray(0, n)); pos += n; }
-      } finally { fs.closeSync(fd); }
-      바이트md5.set(p, h.digest('base64'));
+      const jsFallback = () => {
+        const h = crypto.createHash('md5');
+        const fd = fs.openSync(p, 'r');
+        try {
+          const buf = Buffer.alloc(1024 * 1024);
+          for (let pos = 0; ;) { const n = fs.readSync(fd, buf, 0, buf.length, pos); if (!n) break; h.update(buf.subarray(0, n)); pos += n; }
+        } finally { fs.closeSync(fd); }
+        return { md5b64: h.digest('base64') };
+      };
+      바이트md5.set(p, nativeResult(runNativeCommandSync({ ...hashRequest(p), jsFallback })).md5b64);
     }
     return 바이트md5.get(p);
   };
@@ -303,9 +308,12 @@ export function 수집({ 원본들, 접두사 = 기본접두사, 최대바이트
 }
 
 export async function md5파일(파일) {
-  const h = crypto.createHash('md5');
-  for await (const c of fs.createReadStream(파일)) h.update(c);
-  return h.digest('base64');
+  const jsFallback = async () => {
+    const h = crypto.createHash('md5');
+    for await (const c of fs.createReadStream(파일)) h.update(c);
+    return { md5b64: h.digest('base64') };
+  };
+  return nativeResult(await runNativeCommand({ ...hashRequest(파일), jsFallback })).md5b64;
 }
 
 /** 경로 · 크기 · 수정 시각이 같으면 md5를 다시 읽지 않는다(G: 온라인 전용 파일을 매일 내려받지 않게). */

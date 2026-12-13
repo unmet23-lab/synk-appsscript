@@ -260,8 +260,58 @@ function 열쇠값이들었나(글, 모음) {
   return false;
 }
 
+// Send only the exact bytes already selected by textPolicy (decoded like JS)
+// and truncated key hashes to the local process. Never return matched secrets.
+function 비밀검사(texts, 모음) {
+  const jsFallback = () => texts.map(글 => 더한서명.test(글) ? 'secret-signature'
+    : 열쇠값이들었나(글, 모음) ? 'known-secret-value' : null);
+  const mode = (process.env.SYNK_CORTEX_NATIVE || 'auto').trim().toLowerCase();
+  if (mode === 'off') return jsFallback();
+  if (!fs.existsSync(path.join(__dirname, '../lib/cortex-native-bridge.cjs'))) {
+    if (mode === 'require') throw new Error('CORTEX_NATIVE_REQUIRED_UNAVAILABLE');
+    return jsFallback();
+  }
+  const { runNativeCommandSync, nativeResult } = require('../lib/cortex-native-bridge.cjs');
+  const payload = { texts, signature: 더한서명.source, hashes: [...(모음 || [])],
+    lengths: 모음?.길이 ? [...모음.길이] : null, short: 모음?.후보꼴 === 모든토큰꼴 };
+  const result = nativeResult(runNativeCommandSync({ cmd: 'secret-token-scan', checkCommand: true, payload, jsFallback }));
+  if (!Array.isArray(result) || result.length !== texts.length ||
+      result.some(r => ![null, 'secret-signature', 'known-secret-value'].includes(r))) {
+    throw new Error('SECRET_SCAN_INVALID');
+  }
+  return result;
+}
+
+function 비밀판정(까닭, 이진) {
+  return 까닭 ? { 까닭: 이진 ? 'secret-in-binary' : 까닭, 갈곳: '열쇠' } : null;
+}
+
+// Amortize binary verification and regex compilation across a bounded batch.
+// Keep callbacks in input order so cache hits and exclusions stay ordered.
+function 검사묶음(모음) {
+  let 대기 = [], 글들 = [], 크기 = 0;
+  function 처리() {
+    const 답 = 글들.length ? 비밀검사(글들, 모음) : [];
+    for (const [결과, 반영] of 대기) {
+      반영(결과?.글 !== undefined ? 비밀판정(답[결과.번호], 결과.이진) : 결과);
+    }
+    대기 = []; 글들 = []; 크기 = 0;
+  }
+  function 추가(결과, 반영, 길이 = 0) {
+    if (결과?.글 !== undefined) {
+      결과.번호 = 글들.push(결과.글) - 1;
+      길이 += 결과.글.length * 2;
+    }
+    크기 += 길이;
+    대기.push([결과, 반영]);
+    if (크기 >= 4 << 20 || 대기.length >= 1024) 처리();
+  }
+  return { 추가, 처리 };
+}
+
 /** 한 파일의 판정. null이면 평문으로 내보낸다. 그 밖에는 { 까닭, 갈곳 }. */
-function 판정(줄, 파일, 도구, 모음, 받은데이터) {
+function 판정(줄, 파일, 도구, 모음, 받은데이터, 묶어서 = false) {
+  const 검사 = (글, 이진) => 묶어서 ? { 글, 이진 } : 비밀판정(비밀검사([글], 모음)[0], 이진);
   const { rel, 절대, 크기 } = 파일;
   const 경로 = `${줄.곳}/${rel}`;
   if (안올림이름.test(rel)) return { 까닭: 'not-for-plain', 갈곳: '' };
@@ -274,7 +324,7 @@ function 판정(줄, 파일, 도구, 모음, 받은데이터) {
   if (줄.검사 === '설정' && 그림글꼴.test(rel)) {
     // 바이너리도 실제 바이트에서 서명 · 열쇠 값을 찾는다(그림 메타데이터에 토큰이 들어갈 수 있다).
     const 바이트글 = 데이터.toString('latin1');
-    return 더한서명.test(바이트글) || 열쇠값이들었나(바이트글, 모음) ? { 까닭: 'secret-in-binary', 갈곳: '열쇠' } : null;
+    return 검사(바이트글, true);
   }
   if (줄.검사 === '설정' && !도구.문서인가(rel) && !/\.(?:json|toml|svg)$/i.test(rel)) return { 까닭: 'not-text', 갈곳: '작업기록' };
   const 원본검사경로 = 줄.곳.startsWith('문서/SYNK-appsscript') ? rel : 경로;
@@ -285,10 +335,7 @@ function 판정(줄, 파일, 도구, 모음, 받은데이터) {
   if (정책 === 'secret-signature' || 정책 === 'secret-literal' || 정책 === 'credential-path') return { 까닭: 정책, 갈곳: '열쇠' };
   // 평문에 못 두는 글은 버리지 않고 암호 묶음으로 보낸다
   if (정책 === 'embedded-media-or-base64' || 정책 === 'over-10MiB' || 정책 === 'binary-control-bytes' || 정책 === 'not-utf8-text') return { 까닭: 정책, 갈곳: '작업기록' };
-  const 글 = 데이터.toString('utf8');
-  if (더한서명.test(글)) return { 까닭: 'secret-signature', 갈곳: '열쇠' };
-  if (열쇠값이들었나(글, 모음)) return { 까닭: 'known-secret-value', 갈곳: '열쇠' };
-  return null;
+  return 검사(데이터.toString('utf8'), false);
 }
 
 function 캐시읽기(파일) { try { return JSON.parse(fs.readFileSync(파일, 'utf8')); } catch { return {}; } }
@@ -317,7 +364,7 @@ function 고르기(자리, 도구, 표, 옛캐시, 모음지문, 모음) {
   const 내보냄 = new Map(), 뺌 = [], 빈필수 = [], 새캐시 = {}, 오류 = [];
   // 검사 규칙이 바뀌면 캐시를 버려 전부 다시 본다(새 규칙에 걸린 파일이 옛 허용으로 남지 않게) — 이 파일의 규칙까지 지문에 넣는다.
   const 내규칙 = crypto.createHash('sha256').update([더한서명, 그림글꼴, 안올림이름, 판정, 열쇠토큰인가, 비밀칸값, 비밀칸.join(','),
-    열쇠토큰모음, 열쇠값이들었나, 열쇠해시모음, 토큰후보, 긴토큰꼴, 모든토큰꼴, 단일토큰꼴, 토큰해시].map(String).join('\n')).digest('hex');
+    비밀검사, 비밀판정, 열쇠토큰모음, 열쇠값이들었나, 열쇠해시모음, 토큰후보, 긴토큰꼴, 모든토큰꼴, 단일토큰꼴, 토큰해시].map(String).join('\n')).digest('hex');
   const 판 = `${도구.POLICY_FINGERPRINT || ''}|${내규칙}|${모음지문}`;
   const 같은판 = 옛캐시.판 === 판;
   for (const 줄 of 표) {
@@ -325,20 +372,24 @@ function 고르기(자리, 도구, 표, 옛캐시, 모음지문, 모음) {
     let 뿌리 = 줄.뿌리;
     if (줄.링크풀기) { try { 뿌리 = fs.realpathSync.native(뿌리); } catch { continue; } }
     let 수 = 0;
+    const 묶음 = 검사묶음(모음);
     for (const f of 걷기(뿌리, 줄.안봄, 오류)) {
       if (!줄.고름(f.rel)) continue;
       const 거울경로 = `${줄.곳}/${f.rel}`;
       const 옛 = 같은판 && 옛캐시.파일 && 옛캐시.파일[거울경로];
       let 결과;
       if (옛 && 옛.크기 === f.크기 && 옛.수정 === f.수정) 결과 = 옛.결과;
-      else 결과 = 판정(줄, f, 도구, 모음);
-      // 못 읽은 파일은 없어진 것이 아니다 — 이 회차는 아무것도 지우지 않게 오류로 센다(캐시에도 안 남긴다).
-      if (결과 && 결과.까닭 === 'unreadable') { 오류.push('UNREADABLE'); continue; }
-      새캐시[거울경로] = { 크기: f.크기, 수정: f.수정, 결과 };
-      if (결과) { if (결과.갈곳) 뺌.push({ 경로: 거울경로, source: f.절대, 까닭: 결과.까닭, 갈곳: 결과.갈곳 }); continue; }
-      내보냄.set(거울경로, { ...f, 줄 });
-      수++;
+      else 결과 = 판정(줄, f, 도구, 모음, undefined, true);
+      묶음.추가(결과, 답 => {
+        // 읽기 실패는 캐시에 넣지 않고 지우기도 막는다.
+        if (답?.까닭 === 'unreadable') { 오류.push('UNREADABLE'); return; }
+        새캐시[거울경로] = { 크기: f.크기, 수정: f.수정, 결과: 답 };
+        if (답) { if (답.갈곳) 뺌.push({ 경로: 거울경로, source: f.절대, 까닭: 답.까닭, 갈곳: 답.갈곳 }); return; }
+        내보냄.set(거울경로, { ...f, 줄 });
+        수++;
+      });
     }
+    묶음.처리();
     if (줄.필수 && !수) 빈필수.push(줄.곳);
   }
   return { 내보냄, 뺌, 빈필수, 걷기오류: 오류.length, 새캐시: { 판, 파일: 새캐시 } };
@@ -399,7 +450,8 @@ function 거울파일들(거울) {
  * 읽은 바이트를 그 자리에서 다시 검사하고 그 바이트만 쓴다 — 고르기와 복사 사이에 다른 세션이 파일에 비밀을 넣어도 나가지 않는다.
  * 못 읽은 파일은 거울의 옛 판을 그대로 둔다(읽기 실패가 지우기가 되면 안 된다). 폴더를 못 걸은 회차는 지우기허용을 꺼서 아무것도 지우지 않는다.
  */
-function 맞추기(거울, 내보냄, 덧붙임, 검사 = () => null, 지우기허용 = true) {
+function 맞추기(거울, 내보냄, 덧붙임, 검사 = () => null, 지우기허용 = true, 모음) {
+  const 묶음 = 검사묶음(모음);
   let 복사 = 0, 지움 = 0, 읽기실패 = 0;
   const 걸림 = [];
   const 있던것 = 거울파일들(거울);
@@ -413,18 +465,20 @@ function 맞추기(거울, 내보냄, 덧붙임, 검사 = () => null, 지우기�
     if (같음) continue;
     let 데이터;
     try { 데이터 = fs.readFileSync(f.절대); } catch { 읽기실패++; continue; }
-    const 결과 = 검사(f, 데이터);
-    if (결과) {
-      내보냄.delete(경로);
-      if (결과.갈곳) 걸림.push({ 경로, source: f.절대, 까닭: 결과.까닭, 갈곳: 결과.갈곳 });
-      continue;
-    }
-    fs.mkdirSync(path.dirname(곳), { recursive: true });
-    fs.writeFileSync(곳, 데이터);
-    const t = new Date(f.수정);
-    try { fs.utimesSync(곳, t, t); } catch {}
-    복사++;
+    묶음.추가(검사(f, 데이터), 결과 => {
+      if (결과) {
+        내보냄.delete(경로);
+        if (결과.갈곳) 걸림.push({ 경로, source: f.절대, 까닭: 결과.까닭, 갈곳: 결과.갈곳 });
+        return;
+      }
+      fs.mkdirSync(path.dirname(곳), { recursive: true });
+      fs.writeFileSync(곳, 데이터);
+      const t = new Date(f.수정);
+      try { fs.utimesSync(곳, t, t); } catch {}
+      복사++;
+    }, 데이터.length);
   }
+  묶음.처리();
   for (const [경로, 내용] of 덧붙임) {
     const 곳 = path.join(거울, ...경로.split('/'));
     let 같음 = false;
@@ -563,24 +617,28 @@ function 돌리기(옵션 = {}, 의존 = {}) {
   const 문제 = [];
   // 복원 도구가 빠진 꾸러미는 쓸모가 없다 — 있어야 할 파일이 없으면 알린다.
   if (!의존.코드뿌리 && !입구.has('복원/restore.ps1')) 문제.push({ code: 'WORKMETHOD_RESTORE_TOOL_MISSING' });
+  const 입구검사 = 검사묶음(모음);
   for (const [경로, 내용] of [...입구, ...기록들]) {
     const 데이터 = Buffer.from(내용);
-    const 결과 = 판정({ 곳: '', 검사: 'md' }, { rel: 경로, 절대: 경로, 크기: 데이터.length }, 도구, 모음, 데이터);
-    if (!결과) { 덧붙임.set(경로, 데이터); continue; }
-    if (입구.has(경로)) { 문제.push({ code: 'WORKMETHOD_RESTORE_TOOL_BLOCKED' }); continue; }
-    if (결과.갈곳) {
-      const 곳 = path.join(보호폴더, ...경로.split('/'));
-      바뀌면쓰기(곳, 데이터);
-      이번보호.add(곳);
-      뺌.push({ 경로, source: 곳, 까닭: 결과.까닭, 갈곳: '열쇠' });
-    }
+    const 후보 = 판정({ 곳: '', 검사: 'md' }, { rel: 경로, 절대: 경로, 크기: 데이터.length }, 도구, 모음, 데이터, true);
+    입구검사.추가(후보, 결과 => {
+      if (!결과) { 덧붙임.set(경로, 데이터); return; }
+      if (입구.has(경로)) { 문제.push({ code: 'WORKMETHOD_RESTORE_TOOL_BLOCKED' }); return; }
+      if (결과.갈곳) {
+        const 곳 = path.join(보호폴더, ...경로.split('/'));
+        바뀌면쓰기(곳, 데이터);
+        이번보호.add(곳);
+        뺌.push({ 경로, source: 곳, 까닭: 결과.까닭, 갈곳: '열쇠' });
+      }
+    }, 데이터.length);
   }
+  입구검사.처리();
   // 이번에 안 걸린 기록의 옛 사본은 지운다 — 없어지거나 고쳐진 예약 작업의 옛 비밀이 열쇠 묶음에 남지 않게.
   for (const f of 걷기(path.join(보호폴더, '윈도우'), new Set(), [])) if (!이번보호.has(f.절대)) fs.rmSync(f.절대, { force: true });
   // 드라이브의 파일 위치(비밀 아님) — 새 노트북에서 찾는 데 쓴다
   try { 덧붙임.set('위치.json', JSON.stringify({ 원격: 원격주소, 드라이브폴더: 'SYNK_복원', 묶음: 캐시읽기(path.join(상태, '위치.json')) }, null, 1)); } catch {}
   if (걷기오류) 문제.push({ code: 'WORKMETHOD_LIST_ERROR' });
-  const 맞춤 = 맞추기(거울, 내보냄, 덧붙임, (f, 데이터) => 판정(f.줄, f, 도구, 모음, 데이터), 걷기오류 === 0);
+  const 맞춤 = 맞추기(거울, 내보냄, 덧붙임, (f, 데이터) => 판정(f.줄, f, 도구, 모음, 데이터, true), 걷기오류 === 0, 모음);
   for (const r of 맞춤.걸림) {
     뺌.push(r);
     if (새캐시.파일[r.경로]) 새캐시.파일[r.경로].결과 = { 까닭: r.까닭, 갈곳: r.갈곳 };
@@ -645,4 +703,4 @@ if (require.main === module) {
   }
 }
 
-module.exports = { 범위표, 판정, 고르기, 맞추기, 돌리기, 집자리, 열쇠값이들었나, 열쇠토큰인가, 토큰해시, 열쇠토큰모음, 거울준비, 더한서명, 윈도우기록 };
+module.exports = { 비밀검사, 범위표, 판정, 고르기, 맞추기, 돌리기, 집자리, 열쇠값이들었나, 열쇠토큰인가, 토큰해시, 열쇠토큰모음, 거울준비, 더한서명, 윈도우기록 };

@@ -14,7 +14,7 @@ const BINARY_NAME = /^synk-cortex-([0-9a-f]{12})(?:\.exe)?$/;
 
 const MUTATING_COMMANDS = Object.freeze(new Set([
   'wal', 'wal-commit', 'wal-recover', 'ledger', 'ledger-append', 'spool-append', 'ledger-drain',
-  'distill-pack', 'net', 'vault-encrypt',
+  'distill-pack', 'net', 'vault-encrypt', 'vault-decrypt',
 ]));
 
 function parseNativeMode(env = process.env) {
@@ -177,8 +177,39 @@ function markUsed(file) {
   } catch { /* 이미지 잠금이나 읽기 전용 볼륨이어도 명령은 계속한다. */ }
 }
 
+// A platform can still pin an older v1 binary. Check support before handing
+// over a non-rewindable input stream or any private key material.
+const commandSets = new Map();
+function verifyForCommand(pinsPath, binDir, command) {
+  const v = verifyPinnedBinary({ pinsPath, binDir });
+  if (!command || !v.available) return v;
+  if (!commandSets.has(v.sha256)) {
+    const probe = spawnSync(v.binPath, ['--optional-commands'], {
+      encoding: 'utf8', windowsHide: true, timeout: 5000, stdio: ['ignore', 'pipe', 'ignore'],
+    });
+    if (probe.status !== 0) return { available: false, reason: 'COMMAND_LIST_UNAVAILABLE' };
+    commandSets.set(v.sha256, new Set(probe.stdout.trim().split(/\s+/)));
+  }
+  return commandSets.get(v.sha256).has(command) ? v : { available: false, reason: 'COMMAND_UNAVAILABLE' };
+}
+
+// Only vault-encrypt has a binary tail. A zero length commits the stream.
+// EOF without that frame is an error, including a failed upstream compressor.
+async function* vaultFrames(header, readable) {
+  yield header;
+  for await (const chunk of readable) {
+    const data = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
+    if (!data.length) continue;
+    const size = Buffer.allocUnsafe(4);
+    size.writeUInt32BE(data.length);
+    yield size;
+    yield data;
+  }
+  yield Buffer.alloc(4);
+}
+
 // close까지 기다려 마지막 stdout 조각과 프로세스 종료 상태를 함께 확인한다.
-function exchange(binPath, request, spawnImpl, env) {
+function exchange(binPath, request, spawnImpl, env, vaultStream) {
   const input = JSON.stringify(request) + '\n';
   return new Promise((resolve, reject) => {
     let child;
@@ -187,7 +218,7 @@ function exchange(binPath, request, spawnImpl, env) {
         env, windowsHide: true, shell: false, stdio: ['pipe', 'pipe', 'ignore'],
       });
     } catch (e) { reject(new NativeStartError(e)); return; }
-    let started = false;
+    let started = false, streamError;
     const chunks = [];
     let done = false;
     const timer = setTimeout(() => {
@@ -202,7 +233,10 @@ function exchange(binPath, request, spawnImpl, env) {
       reject(error);
     }
     child.once('error', error => fail(started ? error : new NativeStartError(error)));
-    child.stdin.on('error', fail);
+    child.stdin.on('error', error => {
+      if (vaultStream) streamError = error;
+      else fail(error);
+    });
     child.stdout.on('error', fail);
     child.stdout.on('data', chunk => chunks.push(Buffer.from(chunk)));
     child.once('close', (code, signal) => {
@@ -211,7 +245,9 @@ function exchange(binPath, request, spawnImpl, env) {
       clearTimeout(timer);
       if (signal || code == null) return reject(new Error('CORTEX_NATIVE_SIGNAL'));
       try {
-        resolve(decodeFrame(Buffer.concat(chunks), request, code));
+        const frame = decodeFrame(Buffer.concat(chunks), request, code);
+        if (streamError && frame.ok) return reject(streamError);
+        resolve(frame);
       } catch (error) {
         reject(error);
       }
@@ -220,6 +256,12 @@ function exchange(binPath, request, spawnImpl, env) {
       if (done) return;
       started = true;
       markUsed(binPath);
+      if (vaultStream) {
+        // Let Rust see EOF and remove its own temporary file on input failure.
+        require('node:stream/promises').pipeline(vaultFrames(input, vaultStream), child.stdin)
+          .catch(error => { streamError = error; });
+        return;
+      }
       try { child.stdin.end(input); } catch (error) { fail(error); }
     });
   });
@@ -245,7 +287,7 @@ function decodeFrame(bytes, request, code) {
 // A failed command may have already mutated the worktree. Only replay reads.
 function runNativeCommandSync({
   cmd, payload = {}, workspaceRoot = process.cwd(), isMutating = false, timeoutMs = 15_000,
-  jsFallback, env = process.env, pinsPath, binDir = defaultNativeBinDir({ env }), spawnImpl = spawnSync, onWarn,
+  jsFallback, env = process.env, pinsPath, binDir = defaultNativeBinDir({ env }), spawnImpl = spawnSync, onWarn, checkCommand = false,
 } = {}) {
   const mode = parseNativeMode(env);
   function useJs(reason) {
@@ -255,7 +297,7 @@ function runNativeCommandSync({
     return fallbackFrame(output, reason);
   }
   if (mode === 'off') return useJs('mode_off');
-  const v = verifyPinnedBinary({ pinsPath, binDir });
+  const v = verifyForCommand(pinsPath, binDir, checkCommand && cmd);
   if (!v.available) {
     if (mode === 'require') {
       const code = 'CORTEX_NATIVE_REQUIRED_UNAVAILABLE';
@@ -296,7 +338,7 @@ function runNativeCommandSync({
 
 async function runNativeCommand({
   cmd, payload = {}, workspaceRoot = process.cwd(), isMutating = false, timeoutMs = DEFAULT_TIMEOUT_MS,
-  jsFallback, env = process.env, pinsPath, binDir = defaultNativeBinDir({ env }), spawnImpl = spawn, onWarn,
+  jsFallback, env = process.env, pinsPath, binDir = defaultNativeBinDir({ env }), spawnImpl = spawn, onWarn, vaultStream, checkCommand = false,
 } = {}) {
   const mode = parseNativeMode(env);
   if (typeof timeoutMs === 'number' && timeoutMs <= 0) throw new RangeError('CORTEX_NATIVE_TIMEOUT_INVALID');
@@ -304,7 +346,7 @@ async function runNativeCommand({
   const budget = Number.isFinite(timeoutMs) && timeoutMs <= 0x7fffffff
     ? Math.max(1, Math.floor(timeoutMs)) : DEFAULT_TIMEOUT_MS;
   if (mode === 'off') return fallback(jsFallback, payload, 'mode_off');
-  const v = verifyPinnedBinary({ pinsPath, binDir });
+  const v = verifyForCommand(pinsPath, binDir, checkCommand && cmd);
   if (!v.available) {
     if (mode === 'require') {
       const code = 'CORTEX_NATIVE_REQUIRED_UNAVAILABLE';
@@ -318,7 +360,7 @@ async function runNativeCommand({
   const mutating = Boolean(isMutating || MUTATING_COMMANDS.has(cmd));
   const started = nowMonotonicMs();
   try {
-    const resp = await exchange(v.binPath, request, spawnImpl, env);
+    const resp = await exchange(v.binPath, request, spawnImpl, env, vaultStream);
     if (resp.meta?.protocolVersion !== v.protocolVersion) throw new Error('CORTEX_NATIVE_PROTOCOL_MISMATCH');
     if (resp.error === 'CORTEX_NATIVE_TIMEOUT') throw new Error(resp.error);
     return {

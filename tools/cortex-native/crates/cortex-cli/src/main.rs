@@ -8,6 +8,12 @@ use std::{
 fn main() {
     let start = Instant::now();
     let args: Vec<_> = env::args().skip(1).collect();
+    if args == ["--optional-commands"] {
+        println!(
+            "vault-encrypt vault-decrypt vault-hash-md5-sha256 secret-token-scan git-diff-classify"
+        );
+        return;
+    }
     if args == ["--version"] {
         println!("synk-cortex {}", env!("CARGO_PKG_VERSION"));
         return;
@@ -26,37 +32,52 @@ fn main() {
         std::process::exit(EXIT_VIOLATION);
     }
     let mut id = String::new();
-    let outcome = serde_json::from_reader::<_, RequestFrame>(io::stdin().lock())
-        .map_err(|e| e.to_string())
-        .and_then(|request| {
-            id.clone_from(&request.request_id);
-            if id.is_empty()
-                || request.workspace_root.is_empty()
-                || request.cmd != args[0]
-                || !request.payload.is_object()
-            {
-                return Err("CORTEX_NATIVE_REQUEST_INVALID".into());
+    let mut input = io::stdin().lock();
+    // A stream encryption request has a JSON line followed by length-prefixed bytes.
+    let request = if args[0] == "vault-encrypt" {
+        let mut line = String::new();
+        input
+            .read_line(&mut line)
+            .map_err(|_| "VAULT_INPUT".to_string())
+            .and_then(|_| {
+                serde_json::from_str::<RequestFrame>(&line).map_err(|_| "VAULT_REQUEST".into())
+            })
+    } else {
+        serde_json::from_reader::<_, RequestFrame>(&mut input).map_err(|e| e.to_string())
+    };
+    let outcome = request.and_then(|request| {
+        id.clone_from(&request.request_id);
+        if id.is_empty()
+            || request.workspace_root.is_empty()
+            || request.cmd != args[0]
+            || !request.payload.is_object()
+        {
+            return Err("CORTEX_NATIVE_REQUEST_INVALID".into());
+        }
+        let deadline = Deadline::new(start, request.timeout_ms);
+        deadline.check()?;
+        let out = match request.cmd.as_str() {
+            "wal-commit" | "wal-recover" => return cortex_wal::execute(&request),
+            "worker-memory" => cortex_memory::execute(&request, deadline)?,
+            "comprehension-gate" | "ast-weakening" | "import-graph" => {
+                cortex_lex::execute(&request, deadline)?
             }
-            let deadline = Deadline::new(start, request.timeout_ms);
-            deadline.check()?;
-            let out = match request.cmd.as_str() {
-                "wal-commit" | "wal-recover" => return cortex_wal::execute(&request),
-                "worker-memory" => cortex_memory::execute(&request, deadline)?,
-                "comprehension-gate" | "ast-weakening" | "import-graph" => {
-                    cortex_lex::execute(&request, deadline)?
-                }
-                "ledger-append" | "spool-append" | "spool-scan" | "distill-pack" => {
-                    return cortex_ledger::execute(&request, deadline)
-                }
-                "ledger-drain" => return cortex_net::execute(&request, deadline),
-                "schedule-stall-scan" | "retro-mask" | "retro-extract" => {
-                    cortex_transcript::execute(&request, deadline, None)?
-                }
-                _ => cortex_scan::execute(&request, deadline)?,
-            };
-            deadline.check()?;
-            Ok(out)
-        });
+            "ledger-append" | "spool-append" | "spool-scan" | "distill-pack" => {
+                return cortex_ledger::execute(&request, deadline)
+            }
+            "ledger-drain" => return cortex_net::execute(&request, deadline),
+            "schedule-stall-scan" | "retro-mask" | "retro-extract" => {
+                cortex_transcript::execute(&request, deadline, None)?
+            }
+            "vault-encrypt" | "vault-decrypt" | "vault-hash-md5-sha256" | "secret-token-scan" => {
+                cortex_vault::execute(&request, deadline, input)?
+            }
+            "git-diff-classify" => git_diff_helper::classify(&request.payload)?,
+            _ => cortex_scan::execute(&request, deadline)?,
+        };
+        deadline.check()?;
+        Ok(out)
+    });
     let frame = ResponseFrame::new(id, start, outcome);
     let mut output = io::stdout().lock();
     if serde_json::to_writer(&mut output, &frame).is_err()
