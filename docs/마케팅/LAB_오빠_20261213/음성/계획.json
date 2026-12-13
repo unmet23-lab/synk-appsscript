@@ -1,0 +1,98 @@
+{
+  "note": "LAB 영어 E65 「오빠」(2026-12-13 제작 · 슬롯 12-14 21:00 뉴욕) — 몽글 소진(ssfm-v30), 할머니 혜리. 배우는 말 「사장님!」 자연 속도 한 번(tempo 0.95), speed 감속 없음.",
+  "voice": {
+    "id": "tc_666a9871abcf27a5169850d0",
+    "name": "소진"
+  },
+  "defaults": {
+    "model": "ssfm-v30",
+    "lang": "ko",
+    "emotion": "smart",
+    "intensity": 1,
+    "tempo": 1,
+    "seed": 1213,
+    "lufs": -16
+  },
+  "out": "../remotion/public/vo",
+  "trim": "both",
+  "lines": [
+    {
+      "id": "m1",
+      "text": "오빠~ 아메리카노 하나요!",
+      "prev": "K-드라마를 보고 한국어를 배운 외국인 학생이 카페에서 드라마 주인공처럼 애교 섞인 밝은 목소리로 주문한다.",
+      "next": "",
+      "emotion": "happy",
+      "intensity": 0.9,
+      "tempo": 1,
+      "seed": 1404
+    },
+    {
+      "id": "m3",
+      "text": "오빠…?",
+      "prev": "주문을 받던 할아버지가 얼어붙자, 학생이 당황해서 작고 조심스럽게 다시 부른다.",
+      "next": "",
+      "emotion": "normal",
+      "intensity": 0.7,
+      "tempo": 0.95,
+      "seed": 1303
+    },
+    {
+      "id": "g4",
+      "text": "사장님이라고 해!",
+      "voice": {
+        "id": "tc_62e8f21e979b3860fe2f6a24",
+        "name": "혜리"
+      },
+      "prev": "카페 할머니가 계산대 뒤에서 몰래 고개를 내밀고, 손을 입가에 대고 장난스럽게 귓속말로 알려 준다.",
+      "next": "",
+      "emotion": "normal",
+      "intensity": 0.8,
+      "tempo": 1,
+      "seed": 2304
+    },
+    {
+      "id": "m6",
+      "text": "사장님! 아메리카노 하나요!",
+      "prev": "학생이 배운 말을 또박또박 자신 있게 말한다.",
+      "next": "",
+      "emotion": "smart",
+      "intensity": 0.9,
+      "tempo": 0.95,
+      "seed": 1306
+    },
+    {
+      "id": "g7",
+      "text": "오빠~ 나도 한 잔!",
+      "voice": {
+        "id": "tc_62e8f21e979b3860fe2f6a24",
+        "name": "혜리"
+      },
+      "prev": "카페 할머니가 남편인 할아버지에게 팔짱을 끼며 다정하고 장난스럽게 애교 부리듯 말한다.",
+      "next": "",
+      "emotion": "happy",
+      "intensity": 1,
+      "tempo": 1,
+      "seed": 2307
+    },
+    {
+      "id": "m9",
+      "text": "오빠~?",
+      "prev": "학생이 할머니를 흉내 내며 달콤하게 애교 섞인 목소리로 부른다.",
+      "next": "",
+      "emotion": "happy",
+      "intensity": 1,
+      "tempo": 1,
+      "seed": 1309
+    },
+    {
+      "id": "m10",
+      "text": "…사장님?",
+      "prev": "할아버지와 할머니가 모두 얼어붙자, 학생이 진땀을 흘리며 아주 작고 조심스럽게 부른다.",
+      "next": "",
+      "emotion": "normal",
+      "intensity": 0.6,
+      "tempo": 0.95,
+      "seed": 1413
+    }
+  ]
+}

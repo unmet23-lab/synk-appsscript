@@ -1,0 +1,50 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "m1",
+ "text": "오빠~ 아메리카노 하나요!",
+ "dur": 1.736,
+ "words": [
+  {
+   "text": "오빠~",
+   "start": 0.02,
+   "end": 0.422
+  },
+  {
+   "text": "아메리카노",
+   "start": 0.623,
+   "end": 1.185
+  },
+  {
+   "text": "하나요!",
+   "start": 1.246,
+   "end": 1.736
+  }
+ ],
+ "source": {
+  "key": "3f958192a664ac6840181b7928ed9a13",
+  "voice": {
+   "id": "tc_666a9871abcf27a5169850d0",
+   "name": "소진"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "happy",
+   "intensity": 0.9,
+   "tempo": 1,
+   "seed": 1404,
+   "lufs": -16,
+   "voiceId": "tc_666a9871abcf27a5169850d0"
+  },
+  "speed": 1,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 10,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 453
+ }
+}

@@ -1,0 +1,45 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "g4",
+ "text": "사장님이라고 해!",
+ "dur": 1.125,
+ "words": [
+  {
+   "text": "사장님이라고",
+   "start": 0.02,
+   "end": 0.665
+  },
+  {
+   "text": "해!",
+   "start": 0.725,
+   "end": 1.125
+  }
+ ],
+ "source": {
+  "key": "50ee66031cba87ef49ad4d296db8c382",
+  "voice": {
+   "id": "tc_62e8f21e979b3860fe2f6a24",
+   "name": "혜리"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "normal",
+   "intensity": 0.8,
+   "tempo": 1,
+   "seed": 2304,
+   "lufs": -16,
+   "voiceId": "tc_62e8f21e979b3860fe2f6a24"
+  },
+  "speed": 1,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 10,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 508
+ }
+}

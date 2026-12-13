@@ -1,0 +1,84 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "plan": "../../../음성/계획.json",
+ "version": null,
+ "voice": {
+  "id": "tc_666a9871abcf27a5169850d0",
+  "name": "소진"
+ },
+ "defaults": {
+  "model": "ssfm-v30",
+  "lang": "ko",
+  "emotion": "happy",
+  "intensity": 0.9,
+  "tempo": 1,
+  "seed": 1404,
+  "lufs": -16
+ },
+ "made": "2026-12-13T06:09:07.655Z",
+ "lines": [
+  {
+   "id": "m1",
+   "text": "오빠~ 아메리카노 하나요!",
+   "dur": 1.736,
+   "syllablesPerSec": 5.76,
+   "src": "m1.wav",
+   "key": "3f958192a664ac6840181b7928ed9a13",
+   "words": 3
+  },
+  {
+   "id": "m3",
+   "text": "오빠…?",
+   "dur": 0.565,
+   "syllablesPerSec": 3.54,
+   "src": "m3.wav",
+   "key": "33944109af5d8c901b091d6953cf90d3",
+   "words": 1
+  },
+  {
+   "id": "g4",
+   "text": "사장님이라고 해!",
+   "dur": 1.125,
+   "syllablesPerSec": 6.22,
+   "src": "g4.wav",
+   "key": "50ee66031cba87ef49ad4d296db8c382",
+   "words": 2
+  },
+  {
+   "id": "m6",
+   "text": "사장님! 아메리카노 하나요!",
+   "dur": 1.862,
+   "syllablesPerSec": 5.91,
+   "src": "m6.wav",
+   "key": "cd91c24da20a386c4c28fa4b878b918c",
+   "words": 3
+  },
+  {
+   "id": "g7",
+   "text": "오빠~ 나도 한 잔!",
+   "dur": 1.334,
+   "syllablesPerSec": 4.5,
+   "src": "g7.wav",
+   "key": "539071b5e5acd3cb495c054bc9a9aa43",
+   "words": 4
+  },
+  {
+   "id": "m9",
+   "text": "오빠~?",
+   "dur": 0.519,
+   "syllablesPerSec": 3.85,
+   "src": "m9.wav",
+   "key": "73970df7e338dc2ec4f9c9ca1010b4ca",
+   "words": 1
+  },
+  {
+   "id": "m10",
+   "text": "…사장님?",
+   "dur": 0.717,
+   "syllablesPerSec": 4.18,
+   "src": "m10.wav",
+   "key": "8cbed7938fba0c12005bd15b61708d01",
+   "words": 1
+  }
+ ]
+}

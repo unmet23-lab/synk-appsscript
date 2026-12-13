@@ -1,0 +1,55 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "g7",
+ "text": "오빠~ 나도 한 잔!",
+ "dur": 1.334,
+ "words": [
+  {
+   "text": "오빠~",
+   "start": 0.02,
+   "end": 0.506
+  },
+  {
+   "text": "나도",
+   "start": 0.77,
+   "end": 0.952
+  },
+  {
+   "text": "한",
+   "start": 1.114,
+   "end": 1.216
+  },
+  {
+   "text": "잔!",
+   "start": 1.398,
+   "end": 1.334
+  }
+ ],
+ "source": {
+  "key": "539071b5e5acd3cb495c054bc9a9aa43",
+  "voice": {
+   "id": "tc_62e8f21e979b3860fe2f6a24",
+   "name": "혜리"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "happy",
+   "intensity": 1,
+   "tempo": 1,
+   "seed": 2307,
+   "lufs": -16,
+   "voiceId": "tc_62e8f21e979b3860fe2f6a24"
+  },
+  "speed": 1,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 10,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 469
+ }
+}

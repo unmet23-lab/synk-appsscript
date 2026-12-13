@@ -1,0 +1,20 @@
+Use your image generation tool to create exactly ONE image. Do not write code, do not edit files, do not run shell commands. After the image is generated, reply with one short line describing it.
+
+IMAGE BRIEF — one panel of a vertical comedy short: a handmade needle-felt miniature diorama photographed with a macro lens, portrait 9:16 (1080x1920), gentle depth of field, cozy handmade wool-felt textures everywhere, cute but crisp and refined (for young adults learning Korean). Everything — people, furniture, cups, props — is needle-felt and wool craft.
+
+MONGLE (the foreign student, keep 100% identical to the attached Mongle reference): the coral-pink needle-felted wool dome-shaped mascot — coral wool colour, fine felted fuzz, scalloped bottom hem with one thin continuous cream running stitch, two glossy black bead eyes with NO whites. Mongle has NO nose and NO mouth, ever, in every emotion. Its feelings show ONLY through its bead eyes (they may grow bigger and rounder, shrink into tiny dots, curve into happy arcs or squeeze into short curved stitched lines), pink felt blush, light-blue felt sweat drops, and the tilt, squash and stretch of its whole soft dome body. Mongle has NO arms, NO legs, NO hands, NO feet, NO tail and NO neck, ever — its sides are always smooth and round, it NEVER holds anything. Mongle sits on top of a tall round wooden felt bar stool in front of the counter, so its eyes are a little below the counter-top edge level of the grown-ups' chests: it always looks UP at them.
+
+GRANDPA (the café owner, a Korean man about seventy, keep 100% identical to the attached grandpa reference): a needle-felt wool doll — fluffy white curly felt hair, round thin gold-wire glasses, a big soft white felt moustache, rosy felt cheeks, small glossy black bead eyes, small felt nose, kind face; cream felt shirt, warm brown knitted felt vest, plain cream felt apron. Five-fingered felt doll hands.
+
+GRANDMA (his wife, a Korean woman about seventy, keep 100% identical to the attached grandma reference): a needle-felt wool doll — soft grey felt hair in a neat low bun, rosy felt cheeks, small glossy black bead eyes, small felt nose, gentle smile; dusty-pink knitted felt cardigan over a cream blouse, plain cream felt apron. Five-fingered felt doll hands.
+
+WORLD (the same in every panel): a cosy small Korean neighbourhood café in warm late-morning light, all needle-felt: a dark walnut-brown wooden felt counter across the frame, behind it a warm brown felt wall with one plain wooden shelf holding three plain cream felt jars and a small green felt potted plant, a glass-look felt pour-over coffee dripper on the back counter, and on the RIGHT end of the counter a small plain wooden cash register stand. Cream felt coffee cups on saucers. Nothing has writing on it.
+
+LAYOUT: keep the TOP 20% of the image calm and uncluttered (plain brown felt wall) — titles and speech bubbles will be added later. Keep faces away from the bottom 15%.
+
+Attached images in order: (1) Mongle reference, (2) grandpa and grandma reference, (3) the panel just before (same café).
+
+SCENE:
+WIDE SHOT behind the counter: GRANDMA has stepped beside GRANDPA and links her arm through his, leaning her head sweetly toward his shoulder with a playful loving smile. GRANDPA blushes bright rosy-pink across his cheeks and ears, smiling bashfully, eyes squeezed shyly, still holding the kettle. MONGLE on the tall bar stool in the lower-left foreground (back three-quarter view) watches them, dome tilted, bead eyes wide.
+
+Only the characters named in this panel, nobody else. Absolutely no text, letters, numbers, symbols, signs, labels, menus with writing, speech bubbles, emoji or watermarks anywhere. No real brands, no logos. No rings, holes or dense dot patterns anywhere (no polka dots, no speckles, no grids). No steam, no smoke, no cartoon motion lines, no hearts. Keep Mongle's open bead eyes plain glossy black with no whites; Mongle has NO nose, NO mouth, NO arms, NO hands, NO legs and NO feet.
