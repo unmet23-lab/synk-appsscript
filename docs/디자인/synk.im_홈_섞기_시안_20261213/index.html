@@ -1,0 +1,178 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>synk.im 홈 섞기 시안</title>
+<meta name="robots" content="noindex">
+<link rel="icon" href="/assets/v13/img/favicon.svg" type="image/svg+xml">
+<style>
+@font-face{font-family:'SYNK Sans';src:url(/assets/v13/fonts/SUIT.woff2) format('woff2');font-weight:100 900;font-display:swap}
+@font-face{font-family:'Inter Tight';src:url(/assets/v13/fonts/InterTight-Variable.woff2) format('woff2');font-weight:100 900;font-display:swap}
+:root{--kr:'SYNK Sans','Pretendard','Apple SD Gothic Neo','Malgun Gothic',system-ui,sans-serif;--hl:rgba(255,255,255,.12);--solio:#fed027}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%;overflow:hidden;background:#141414;color:#e8e8e8;font-family:var(--kr);-webkit-font-smoothing:antialiased}
+button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
+a{color:inherit;text-decoration:none}
+.bar{position:fixed;left:0;right:0;top:0;height:52px;z-index:5;display:flex;align-items:center;gap:14px;padding:0 16px;background:#0a0a0a;border-bottom:1px solid var(--hl);overflow-x:auto;scrollbar-width:none}
+.bar::-webkit-scrollbar{display:none}
+.brand{display:flex;align-items:center;gap:10px;flex:none;font-size:13px;font-weight:700;color:#fff;letter-spacing:-.01em}
+.brand img{height:18px;width:auto}
+.grp{display:flex;flex:none;border:1px solid var(--hl);border-radius:7px;overflow:hidden}
+.grp button{height:32px;padding:0 12px;font-size:13px;font-weight:600;letter-spacing:-.01em;color:#cfcfcf;white-space:nowrap;border-left:1px solid var(--hl);transition:background .15s,color .15s}
+.grp button:first-child{border-left:0}
+.grp button:hover{color:#fff;background:#1c1c1c}
+.grp button[aria-pressed=true]{background:#fff;color:#0a0a0a;font-weight:800}
+.grp button:focus-visible,.tool:focus-visible{outline:2px solid var(--solio);outline-offset:-2px}
+.grp kbd{margin-left:6px;font:600 11px/1 'Inter Tight',system-ui;opacity:.45}
+.sp{flex:1 0 8px}
+.tool{flex:none;height:32px;padding:0 14px;border-radius:7px;font-size:13px;font-weight:800;display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
+.tool.info{border:1px solid var(--hl);color:#fff}
+.tool.info[aria-pressed=true]{background:#262626}
+.tool.open{background:#fff;color:#0a0a0a}
+.tool.open:hover{background:var(--solio)}
+.stage{position:fixed;left:0;right:0;top:52px;bottom:26px;display:flex;gap:1px;background:#2a2a2a;transition:right .25s}
+body.with-info .stage{right:360px}
+.pane{position:relative;flex:1 1 0;min-width:0;display:flex;flex-direction:column;background:#141414}
+.pane .tag{flex:none;height:28px;display:flex;align-items:center;justify-content:space-between;gap:8px;padding:0 12px;font-size:12px;font-weight:700;color:#cfcfcf;border-bottom:1px solid var(--hl);background:#0b0b0b;white-space:nowrap}
+.pane .tag a{color:#8a8a8a;font-weight:600}
+.pane .tag a:hover{color:var(--solio)}
+.pane .tag b{color:#fff}
+.frame{position:relative;flex:1;min-height:0;overflow:hidden;display:flex;justify-content:center;align-items:flex-start}
+.frame .box{position:relative;flex:none;overflow:hidden}
+.frame iframe{position:absolute;left:0;top:0;border:0;background:#0b0b0b;transform-origin:0 0}
+.mob .frame{padding-top:14px}
+.mob .frame .box{border:1px solid var(--hl);border-radius:6px}
+.status{position:fixed;left:0;right:0;bottom:0;height:26px;z-index:5;display:flex;align-items:center;gap:16px;padding:0 16px;background:#0a0a0a;border-top:1px solid var(--hl);font-size:12px;color:#8a8a8a;white-space:nowrap;overflow:hidden}
+.status b{color:#cfcfcf;font-weight:700}
+.info{position:fixed;top:52px;right:0;bottom:26px;width:360px;z-index:4;overflow-y:auto;background:#0b0b0b;border-left:1px solid var(--hl);padding:22px 20px 40px;transform:translateX(100%);transition:transform .25s}
+body.with-info .info{transform:none}
+.info h2{font-size:20px;font-weight:800;letter-spacing:-.03em;color:#fff}
+.info h3{margin-top:26px;font-size:12px;font-weight:700;letter-spacing:.02em;color:#8a8a8a}
+.info p,.info li{font-size:14px;line-height:1.6;color:#cfcfcf}
+.info p{margin-top:8px}
+.info ul{margin-top:8px;list-style:none}
+.info li{padding:8px 0;border-bottom:1px solid var(--hl)}
+.info li b{color:#fff}
+.info .doors li span{display:block;font-size:13px;color:#8a8a8a}
+.info .keys li{display:flex;justify-content:space-between;gap:12px;font-size:13px}
+.info .keys kbd{font:600 12px/1.6 'Inter Tight',system-ui;color:#fff}
+@media (max-width:900px){body.with-info .stage{right:0}.info{width:100%}}
+</style>
+</head>
+<body class="with-info">
+<div class="bar" role="toolbar" aria-label="시안 보기 막대">
+  <span class="brand"><img src="/assets/v13/img/synk-master-white.svg" alt="SYNK" width="109" height="27">홈 첫 화면 섞기</span>
+  <div class="grp" data-key="view" aria-label="보기">
+    <button type="button" data-v="mix">섞은 시안<kbd>1</kbd></button>
+    <button type="button" data-v="now">지금 홈<kbd>2</kbd></button>
+    <button type="button" data-v="v12">앞 판 홈<kbd>3</kbd></button>
+    <button type="button" data-v="now-mix">지금과 시안<kbd>4</kbd></button>
+    <button type="button" data-v="all">셋 나란히<kbd>5</kbd></button>
+  </div>
+  <div class="grp" data-key="dev" aria-label="화면">
+    <button type="button" data-v="pc">PC<kbd>P</kbd></button>
+    <button type="button" data-v="mob">휴대폰<kbd>M</kbd></button>
+  </div>
+  <span class="sp"></span>
+  <button class="tool info" type="button" aria-pressed="true" aria-controls="info">설명<kbd style="font:600 11px/1 'Inter Tight';opacity:.5">I</kbd></button>
+  <a class="tool open" id="open" href="/mix/" target="_blank" rel="noopener">새 창으로 보기</a>
+</div>
+
+<main class="stage" id="stage" aria-live="polite"></main>
+
+<aside class="info" id="info" aria-label="시안 설명">
+  <h2>지금 홈의 슬로건 아래에<br>앞 판 홈의 세 칸</h2>
+  <p>슬로건과 머리 메뉴, 그 아래 「엔터테인먼트와 SHIFT」, 새 소식은 지금 홈 그대로입니다. 슬로건 바로 아래의 작은 장면 다섯 칸만 앞 판 홈처럼 큰 사진 세 칸으로 바꿨습니다.</p>
+  <h3>세 칸이 가는 곳</h3>
+  <ul class="doors" id="doorlist"></ul>
+  <h3>한 화면에 다 보이게</h3>
+  <p>PC(1440×900)는 슬로건과 세 칸이 첫 화면에 함께 들어오도록 슬로건 글자를 조금 줄였습니다. 휴대폰도 세 칸이 첫 화면에 다 보입니다.</p>
+  <h3>사진</h3>
+  <p>유학은 은행나무 캠퍼스, AI는 솔리오, 광고는 RIVET 멤버 얼굴입니다. 단체 사진은 어떻게 잘라도 이름이 얼굴에 겹쳐 한 사람 사진으로 바꿨습니다.</p>
+  <h3>문구</h3>
+  <p id="copynote">세 칸 이름은 카본이 지금 사업에 맞게 새로 씁니다.</p>
+  <h3>단축키</h3>
+  <ul class="keys">
+    <li><span>보기 바꾸기</span><kbd>1 ~ 5</kbd></li>
+    <li><span>PC와 휴대폰</span><kbd>P · M</kbd></li>
+    <li><span>설명 열고 닫기</span><kbd>I</kbd></li>
+    <li><span>지금 보기를 새 창으로</span><kbd>O</kbd></li>
+  </ul>
+</aside>
+
+<div class="status" id="status" role="status"></div>
+
+<script>
+(() => {
+  const PAGES = { mix: ['섞은 시안', '/mix/'], now: ['지금 홈', '/now/'], v12: ['앞 판 홈(12-08까지)', '/v12/'] };
+  const VIEWS = { mix: ['mix'], now: ['now'], v12: ['v12'], 'now-mix': ['now', 'mix'], all: ['v12', 'now', 'mix'] };
+  const DEV = { pc: [1440, 900], mob: [390, 844] };
+  const stage = document.getElementById('stage');
+  const status = document.getElementById('status');
+  const open = document.getElementById('open');
+  const infoBtn = document.querySelector('.tool.info');
+  const read = () => { const h = new URLSearchParams(location.hash.slice(1)); return { view: VIEWS[h.get('view')] ? h.get('view') : 'mix', dev: DEV[h.get('dev')] ? h.get('dev') : 'pc' }; };
+  let st = read();
+
+  fetch('/doors.json').then((r) => r.json()).then((j) => {
+    const list = document.getElementById('doorlist');
+    list.innerHTML = j.doors.map((d) => `<li><b>${d.kicker} ${d.label}</b><span>${d.href}</span></li>`).join('');
+    if (j.copy) document.getElementById('copynote').textContent = j.copy;
+  }).catch(() => {});
+
+  function fit() {
+    const [w, h] = DEV[st.dev];
+    stage.querySelectorAll('.pane').forEach((pane) => {
+      const frame = pane.querySelector('.frame');
+      const box = pane.querySelector('.box');
+      const ifr = pane.querySelector('iframe');
+      const fw = frame.clientWidth - (st.dev === 'mob' ? 24 : 0);
+      const fh = frame.clientHeight - (st.dev === 'mob' ? 28 : 0);
+      const s = st.dev === 'pc' ? Math.min(1, fw / w) : Math.min(1, fw / w, fh / h);
+      const vh = st.dev === 'pc' ? Math.round(fh / s) : h;
+      ifr.style.width = w + 'px';
+      ifr.style.height = vh + 'px';
+      ifr.style.transform = `scale(${s})`;
+      box.style.width = Math.round(w * s) + 'px';
+      box.style.height = Math.round(vh * s) + 'px';
+      pane.querySelector('.sc').textContent = `${w}×${vh} · ${Math.round(s * 100)}%`;
+    });
+  }
+
+  function render() {
+    stage.className = 'stage ' + st.dev;
+    stage.innerHTML = VIEWS[st.view].map((k) => `<section class="pane"><div class="tag"><b>${PAGES[k][0]}</b><span><span class="sc"></span> <a href="${PAGES[k][1]}" target="_blank" rel="noopener">새 창</a></span></div><div class="frame"><div class="box"><iframe title="${PAGES[k][0]}" src="${PAGES[k][1]}" loading="eager"></iframe></div></div></section>`).join('');
+    document.querySelectorAll('.grp').forEach((g) => g.querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.v === st[g.dataset.key]))));
+    const first = PAGES[VIEWS[st.view][VIEWS[st.view].length - 1]][1];
+    open.href = first;
+    status.innerHTML = `<span><b>${VIEWS[st.view].map((k) => PAGES[k][0]).join(' · ')}</b></span><span>${st.dev === 'pc' ? 'PC 1440' : '휴대폰 390×844'}</span><span>1~5 보기 · P/M 화면 · I 설명 · O 새 창</span>`;
+    history.replaceState(null, '', `#view=${st.view}&dev=${st.dev}`);
+    requestAnimationFrame(fit);
+  }
+
+  document.querySelectorAll('.grp').forEach((g) => g.addEventListener('click', (e) => {
+    const b = e.target.closest('button'); if (!b) return;
+    st = { ...st, [g.dataset.key]: b.dataset.v }; render();
+  }));
+  infoBtn.addEventListener('click', () => {
+    const on = document.body.classList.toggle('with-info');
+    infoBtn.setAttribute('aria-pressed', String(on));
+    setTimeout(fit, 260);
+  });
+  addEventListener('keydown', (e) => {
+    if (e.metaKey || e.ctrlKey || e.altKey || /input|textarea/i.test(e.target.tagName)) return;
+    const k = e.key.toLowerCase();
+    const views = Object.keys(VIEWS);
+    if (/^[1-5]$/.test(k)) { st = { ...st, view: views[+k - 1] }; render(); }
+    else if (k === 'p' || k === 'm') { st = { ...st, dev: k === 'p' ? 'pc' : 'mob' }; render(); }
+    else if (k === 'i') infoBtn.click();
+    else if (k === 'o') window.open(open.href, '_blank', 'noopener');
+  });
+  addEventListener('resize', fit);
+  addEventListener('hashchange', () => { st = read(); render(); });
+  render();
+})();
+</script>
+</body>
+</html>
