@@ -202,7 +202,109 @@ def read_json_file(directory, name):
         os.close(fd)
 
 
+def company_dr():
+    """Keep the standalone Python path available for the 14-day rollback window."""
+    mode = os.environ.get('SYNK_COMPANY_DR_NATIVE', 'auto')
+    if mode == 'off':
+        return None
+    if mode not in ('auto', 'require'):
+        raise Failure('COMPANY_DR_NATIVE_MODE')
+    import runpy
+    from pathlib import Path
+    import stat
+    roots = []
+    checkout = None
+    source = globals().get('__file__')
+    if source and source != '<stdin>':
+        folder = Path(source).resolve().parent
+        if folder.name == 'free-space':
+            folder = folder.parent
+        if folder.name == 'deploy':
+            checkout = folder / 'company-dr-rs'
+        elif folder.name == 'company-dr-rs':
+            checkout = folder
+        elif folder.name == 'company-dr':
+            roots.append(folder)
+        if checkout:
+            roots.append(checkout)
+    if os.environ.get('SYNK_COMPANY_DR_HOME'):
+        roots.append(Path(os.environ['SYNK_COMPANY_DR_HOME']))
+    if sys.platform == 'linux':
+        roots.append(Path('/opt/synk/company-dr'))
+        if os.geteuid() != 0:
+            roots.append(Path.home() / '.local/share/synk/company-dr')
+    if os.name == 'nt' and os.environ.get('LOCALAPPDATA'):
+        roots.append(Path(os.environ['LOCALAPPDATA']) / 'SYNK/company-dr')
+
+    def trusted(path, kind):
+        info = path.lstat()
+        return (kind(info.st_mode) and not getattr(info, 'st_file_attributes', 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT
+                and (os.name == 'nt' or (info.st_uid in (0, os.geteuid()) and not info.st_mode & 0o022)))
+
+    for root in dict.fromkeys(roots):
+        bridge = root / 'bridge.py'
+        pins = root / 'pins.json'
+        optional = root == checkout and os.name != 'nt'
+        try:
+            if not os.path.lexists(root):
+                continue
+            # Group-writable checkouts must supply neither code nor pins.
+            if optional and root.parent.name == 'deploy' and not trusted(root.parent, stat.S_ISDIR):
+                continue
+            has_bridge = os.path.lexists(bridge)
+            has_pins = os.path.lexists(pins)
+            if (not trusted(root, stat.S_ISDIR)
+                    or (has_bridge and not trusted(bridge, stat.S_ISREG))
+                    or (has_pins and not trusted(pins, stat.S_ISREG))):
+                if optional:
+                    continue
+                raise Failure('COMPANY_DR_PIN_MISMATCH')
+            if not has_bridge:
+                if has_pins:
+                    import platform
+                    machine = platform.machine().lower()
+                    arch = {'amd64': 'x64', 'x86_64': 'x64', 'aarch64': 'arm64'}.get(machine, machine)
+                    targets = json.loads(pins.read_text(encoding='utf8'))['targets']
+                    if not isinstance(targets, dict) or sys.platform + '-' + arch in targets:
+                        raise Failure('COMPANY_DR_PIN_MISMATCH')
+                continue
+        except (OSError, ValueError, TypeError, KeyError) as exc:
+            if optional and isinstance(exc, OSError):
+                continue
+            raise Failure('COMPANY_DR_PIN_MISMATCH') from None
+        return runpy.run_path(str(bridge))['resolve'](mode, Failure)
+    if mode == 'require':
+        raise Failure('COMPANY_DR_NATIVE_REQUIRED')
+    return None
+
+
+def remaining(budget):
+    if budget.deadline is None:
+        return None
+    left = budget.deadline - budget.clock()
+    need(left > 0, 'TIME_BUDGET')
+    return left
+
+
+def unpack_digest(row):
+    try:
+        md5 = base64.b64decode(row['md5'], validate=True)
+        need(len(md5) == 16 and SHA.fullmatch(row['sha256']) and type(row['size']) is int
+             and 0 <= row['size'] <= MAX_BODY, 'COMPANY_DR_NATIVE_FAILED')
+        return row['sha256'], md5, row['size']
+    except (KeyError, ValueError, TypeError):
+        raise Failure('COMPANY_DR_NATIVE_FAILED') from None
+
+
 def digests(fd, budget):
+    native = company_dr()
+    if native:
+        budget.check()
+        os.lseek(fd, 0, os.SEEK_SET)
+        record = native.run(['media-hash-batch', '--stdin', str(os.fstat(fd).st_size)],
+                            stdin=fd, timeout=remaining(budget))
+        budget.check()
+        return unpack_digest(record)
     sha, md5, size = hashlib.sha256(), hashlib.md5(), 0
     os.lseek(fd, 0, os.SEEK_SET)
     while True:
@@ -567,31 +669,71 @@ def send_bodies(storage, bucket, prefix, manifest, media, owner, budget, summary
     local = [item for item in manifest['files'] if item['diskName'] not in manifest['cloud']]
     for item in local:
         os.close(open_file(media, item['diskName'], item['bytes'], owner))
-    sent = set()
+    native = company_dr()
+    unique = {}
     for item in local:
+        unique.setdefault(item['sha256'], item)
+    items = list(unique.values())
+
+    def send_one(task):
+        item, fd, first = task
         sha256, size = item['sha256'], item['bytes']
-        if sha256 in sent:
-            continue
-        fd = open_file(media, item['diskName'], size, owner)
+        first_sha, first_md5, first_size = first
+        need(first_sha == sha256 and first_size == size, 'MEDIA_CHANGED')
+        name = prefix + manifest['name'] + '.media-' + sha256
+        reader = HashingReader(fd, size, budget)
+        body = storage.create(bucket, name, reader, size)
+        need(reader.left == 0 and os.read(fd, 1) == b'', 'MEDIA_FILE_SIZE_CHANGED')
         try:
-            first_sha, first_md5, first_size = digests(fd, budget)
-            need(first_sha == sha256 and first_size == size, 'MEDIA_CHANGED')
-            name = prefix + manifest['name'] + '.media-' + sha256
-            reader = HashingReader(fd, size, budget)
-            body = storage.create(bucket, name, reader, size)
-            need(reader.left == 0 and os.read(fd, 1) == b'', 'MEDIA_FILE_SIZE_CHANGED')
-            try:
-                remote_md5 = base64.b64decode(body.get('md5Hash', ''), validate=True)
-            except (ValueError, TypeError):
-                raise Failure('MEDIA_UPLOAD_MISMATCH')
-            need(body.get('name') == name and str(body.get('size')) == str(size) and str(body.get('generation', '')).isdigit()
-                 and reader.sha.hexdigest() == sha256 and reader.md5.digest() == first_md5 == remote_md5, 'MEDIA_UPLOAD_MISMATCH')
-            summary['uploaded'] += 1
-            summary['uploadedBytes'] += size
-            summary['_objects'].append({'sha256': sha256, 'bytes': size, 'object': name, 'generation': str(body['generation']), 'md5Hash': body['md5Hash']})
-            sent.add(sha256)
+            remote_md5 = base64.b64decode(body.get('md5Hash', ''), validate=True)
+        except (ValueError, TypeError):
+            raise Failure('MEDIA_UPLOAD_MISMATCH')
+        need(body.get('name') == name and str(body.get('size')) == str(size) and str(body.get('generation', '')).isdigit()
+             and reader.sha.hexdigest() == sha256 and reader.md5.digest() == first_md5 == remote_md5, 'MEDIA_UPLOAD_MISMATCH')
+        return {'sha256': sha256, 'bytes': size, 'object': name, 'generation': str(body['generation']), 'md5Hash': body['md5Hash']}
+
+    # Keep checked descriptors until upload finishes. Only the parent mutates
+    # the receipt, in manifest order. Never re-send after a failed create.
+    width = 4 if native else 1
+    for start in range(0, len(items), width):
+        group = items[start:start + width]
+        fds = []
+        try:
+            for item in group:
+                if native:
+                    budget.check()
+                fds.append(open_file(media, item['diskName'], item['bytes'], owner))
+            hashes = media_hash_batch(media, group, fds, budget, native)
+            for item, (digest, _, length) in zip(group, hashes):
+                if native:
+                    budget.check()
+                need(digest == item['sha256'] and length == item['bytes'], 'MEDIA_CHANGED')
+            # Only hashing runs in parallel. Record each verified upload before
+            # the next create can fail on the shared storage connection.
+            for task in zip(group, fds, hashes):
+                obj = send_one(task)
+                summary['uploaded'] += 1
+                summary['uploadedBytes'] += obj['bytes']
+                summary['_objects'].append(obj)
         finally:
-            os.close(fd)
+            for fd in fds:
+                os.close(fd)
+
+
+def media_hash_batch(directory, items, fds, budget, native):
+    if native is None:
+        return [digests(fd, budget) for fd in fds]
+    budget.check()
+    if SECURE:
+        rows = native.run(['media-hash-batch', '--fds', *map(str, fds)], fds=tuple(fds), timeout=remaining(budget))
+    else:
+        paths = [os.path.join(directory, item['diskName']) for item in items]
+        rows = native.run(['media-hash-batch', *paths], timeout=remaining(budget))
+        for fd, path in zip(fds, paths):
+            need(os.path.samestat(os.fstat(fd), os.lstat(path)), 'MEDIA_FILE_INVALID')
+    budget.check()
+    need(isinstance(rows, list) and len(rows) == len(items), 'COMPANY_DR_NATIVE_FAILED')
+    return [unpack_digest(row) for row in rows]
 
 
 def make_directory(path):

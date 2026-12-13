@@ -11,7 +11,8 @@ import tempfile
 
 
 HERE = Path(__file__).resolve().parent
-REFERENCE_SHA256 = "56b92a4c2ebfed14fe7d989ad0dc86a7e4ced1835462d4d97b0367614a59741b"
+REFERENCE_SHA256 = "7c83934e3b00991e6c20689ff4108a7fbbc86ce22bc520d1021df15de9953405"
+LEGACY_SHA256 = "56b92a4c2ebfed14fe7d989ad0dc86a7e4ced1835462d4d97b0367614a59741b"
 TOOLCHAIN = "1.99.1"
 TARGET = "x86_64-unknown-linux-gnu"
 GUARD = 'if __name__ == "__main__":'
@@ -58,7 +59,8 @@ def build_native(work):
 
 def build(output, reference):
     original = reference.read_bytes()
-    if hashlib.sha256(original).hexdigest() != REFERENCE_SHA256:
+    reference_sha = hashlib.sha256(original).hexdigest()
+    if reference_sha not in (REFERENCE_SHA256, LEGACY_SHA256):
         raise ValueError("Unreviewed recovery verifier")
     if output.exists():
         raise FileExistsError("Output directory must be new")
@@ -86,7 +88,7 @@ def build(output, reference):
         (stage / LIBRARY).write_bytes(library)
         shutil.copyfile(HERE / "THIRD-PARTY-NOTICES.txt", stage / "disaster-gzip-LICENSE.txt")
         stage.rename(output)
-    print(json.dumps({"referenceSha256": REFERENCE_SHA256, "scriptSha256": hashlib.sha256(runtime).hexdigest(),
+    print(json.dumps({"referenceSha256": reference_sha, "scriptSha256": hashlib.sha256(runtime).hexdigest(),
                       "librarySha256": digest, "rust": TOOLCHAIN, "target": TARGET}))
 
 

@@ -32,7 +32,23 @@ const rewrote=(v,s)=>v?.exit===0&&v.quickCheck==='ok'&&v.walTruncated===true&&['
 const clean=(v,s)=>rewrote(v,s)&&decided(s)&&s.pragma?.freelist_count===0&&s.residue?.freelist?.nonzeroBytes===0&&s.residue?.walTorn?.nonzeroBytes===0&&
   parts(s).every(([k,x])=>x.payloadResidue+x.draftResidue===0&&(!STRICT.includes(k)||x.payloadLive+x.draftLive+x.payloadShort+x.draftShort===0));
 const layout=s=>({gapBytes:s?.residue?.inPage?.nonzeroBytes??null,fragmentBytes:s?.residue?.fragmentBytes??null});
-module.exports={brief,decided,rewrote,clean,layout};
+function prepareScript(script,drMode,js){
+  const slot=/\nVACUUM_JS = None(?=[ \t]*(?:#|[\r\n]|$))/g;
+  function inject(replacement,code){
+    if(script.match(slot)?.length!==1)throw Error(code);
+    const updated=script.replace(slot,()=>replacement);
+    if(updated===script)throw Error(code);
+    script=updated;
+  }
+  if(drMode!==undefined){
+    if(!['auto','off','require'].includes(drMode))throw Error('COMPANY_DR_NATIVE_MODE');
+    // sudo does not inherit the caller's switch. Keep the host pin on the host.
+    inject("\nos.environ['SYNK_COMPANY_DR_NATIVE'] = "+JSON.stringify(drMode)+'\nVACUUM_JS = None','DR_MODE_SLOT_MISSING');
+  }
+  if(js!==undefined)inject('\nVACUUM_JS = '+JSON.stringify(js),'VACUUM_SLOT_MISSING');
+  return script;
+}
+module.exports={brief,decided,rewrote,clean,layout,prepareScript};
 if(require.main===module)main();
 
 function main(){
@@ -51,8 +67,8 @@ if(vacuum){
   if(text.length<10){console.error('--vacuum은 유호님 승인 문장을 담은 --approval 파일이 있어야 합니다.');process.exit(2);}
   approval={file:path.basename(approvalFile),sha256:crypto.createHash('sha256').update(text).digest('hex')};
 }
-let script=fs.readFileSync(path.join(__dirname,'free-space-node.py'),'utf8');
-if(vacuum){const js=fs.readFileSync(path.join(__dirname,'vacuum.mjs'),'utf8');if(!script.includes('\nVACUUM_JS = None'))throw Error('VACUUM_SLOT_MISSING');script=script.replace('\nVACUUM_JS = None',()=>'\nVACUUM_JS = '+JSON.stringify(js));}
+const script=prepareScript(fs.readFileSync(path.join(__dirname,'free-space-node.py'),'utf8'),
+  process.env.SYNK_COMPANY_DR_NATIVE,vacuum?fs.readFileSync(path.join(__dirname,'vacuum.mjs'),'utf8'):undefined);
 (async()=>{
   if(policy.벌텍스프로젝트()!==PROJECT)throw Error('PROJECT_MISMATCH');
   const token=await policy.벌텍스토큰(),result=[];

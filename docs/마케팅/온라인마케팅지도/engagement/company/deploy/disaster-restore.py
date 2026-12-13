@@ -114,18 +114,34 @@ def validate_ha_recovery(manifest, planned, read_payload):
     for name in HA_PRIVATE:
         record(name, True)
     node, plan, marker = [body(p) for p in HA_PRIVATE]
-    require(node.get("schema") == "synk-ha-node/v1" and plan.get("schema") == "synk-ha-plan/v1", "HA_CONFIG_SCHEMA")
-    nodes = [plan.get("nodes", {}).get(k, {}) for k in ("primary", "standby")]
-    identities = [n for n in nodes if n.get("instanceId") == node.get("nodeId")]
-    require(len(identities) == 1 and identities[0].get("name") == node.get("nodeName")
-            and identities[0].get("zone") == node.get("zone"), "HA_NODE_IDENTITY")
+    def nonempty(*values):
+        return all(isinstance(value, str) and value for value in values)
+
+    require(isinstance(node, dict) and isinstance(plan, dict)
+            and node.get("schema") == "synk-ha-node/v1" and plan.get("schema") == "synk-ha-plan/v1", "HA_CONFIG_SCHEMA")
+    nodes = plan.get("nodes")
+    require(isinstance(nodes, dict) and nonempty(node.get("nodeId"), node.get("nodeName"), node.get("zone")),
+            "HA_NODE_IDENTITY")
+    identities = [n for n in (nodes.get("primary"), nodes.get("standby"))
+                  if isinstance(n, dict) and n.get("instanceId") == node["nodeId"]]
+    require(len(identities) == 1 and identities[0].get("name") == node["nodeName"]
+            and identities[0].get("zone") == node["zone"], "HA_NODE_IDENTITY")
     require(node.get("planPath") == HA_PRIVATE[1] and node.get("helperPath") == HA_RUNTIME[3], "HA_RUNTIME_REFERENCE")
-    require(node.get("releaseRoot") == manifest["releaseRoot"] and node.get("companyVolume") == manifest["companyVolume"]
-            and node.get("releaseSha256") == manifest["releaseManifestSha256"] == plan.get("release", {}).get("manifestSha256"),
+    release = plan.get("release")
+    require(isinstance(release, dict)
+            and nonempty(node.get("releaseRoot"), manifest.get("releaseRoot"), node.get("companyVolume"),
+                         manifest.get("companyVolume"), node.get("releaseSha256"))
+            and SHA.fullmatch(node["releaseSha256"])
+            and node["releaseRoot"] == manifest["releaseRoot"] and node["companyVolume"] == manifest["companyVolume"]
+            and node["releaseSha256"] == manifest.get("releaseManifestSha256") == release.get("manifestSha256"),
             "HA_RELEASE_CONTRACT")
-    require(node.get("mount") == "/srv/synk" and node.get("diskId") == plan.get("data", {}).get("diskId") == marker.get("diskId")
-            and node.get("diskName") == plan.get("data", {}).get("name")
-            and isinstance(node.get("filesystemUuid"), str) and node["filesystemUuid"] == marker.get("filesystemUuid"), "HA_DISK_IDENTITY")
+    data = plan.get("data")
+    require(isinstance(data, dict) and isinstance(marker, dict)
+            and nonempty(node.get("diskId"), data.get("diskId"), marker.get("diskId"), node.get("diskName"),
+                         data.get("name"), node.get("filesystemUuid"), marker.get("filesystemUuid"))
+            and node.get("mount") == "/srv/synk" and node["diskId"] == data["diskId"] == marker["diskId"]
+            and node["diskName"] == data["name"] and node["filesystemUuid"] == marker["filesystemUuid"],
+            "HA_DISK_IDENTITY")
     require(isinstance(node.get("originalKeySha256"), str) and SHA.fullmatch(node["originalKeySha256"]), "HA_ORIGINAL_KEY_REQUIRED")
     expected = set((*HA_RUNTIME, *HA_PRIVATE, HA_UNIT))
     guards = node.get("guardFiles")
@@ -182,7 +198,91 @@ def members_checked(archive):
     return members
 
 
+def company_dr():
+    '''Keep the standalone Python path available for the 14-day rollback window.'''
+    mode = os.environ.get('SYNK_COMPANY_DR_NATIVE', 'auto')
+    if mode == 'off':
+        return None
+    if mode not in ('auto', 'require'):
+        raise Rejected('COMPANY_DR_NATIVE_MODE')
+    import runpy
+    from pathlib import Path
+    import stat
+    roots = []
+    checkout = None
+    source = globals().get('__file__')
+    if source and source != '<stdin>':
+        folder = Path(source).resolve().parent
+        if folder.name == 'free-space':
+            folder = folder.parent
+        if folder.name == 'deploy':
+            checkout = folder / 'company-dr-rs'
+        elif folder.name == 'company-dr-rs':
+            checkout = folder
+        elif folder.name == 'company-dr':
+            roots.append(folder)
+        if checkout:
+            roots.append(checkout)
+    if os.environ.get('SYNK_COMPANY_DR_HOME'):
+        roots.append(Path(os.environ['SYNK_COMPANY_DR_HOME']))
+    if sys.platform == 'linux':
+        roots.append(Path('/opt/synk/company-dr'))
+        if os.geteuid() != 0:
+            roots.append(Path.home() / '.local/share/synk/company-dr')
+    if os.name == 'nt' and os.environ.get('LOCALAPPDATA'):
+        roots.append(Path(os.environ['LOCALAPPDATA']) / 'SYNK/company-dr')
+
+    def trusted(path, kind):
+        info = path.lstat()
+        return (kind(info.st_mode) and not getattr(info, 'st_file_attributes', 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT
+                and (os.name == 'nt' or (info.st_uid in (0, os.geteuid()) and not info.st_mode & 0o022)))
+
+    for root in dict.fromkeys(roots):
+        bridge = root / 'bridge.py'
+        pins = root / 'pins.json'
+        optional = root == checkout and os.name != 'nt'
+        try:
+            if not os.path.lexists(root):
+                continue
+            # Group-writable checkouts must supply neither code nor pins.
+            if optional and root.parent.name == 'deploy' and not trusted(root.parent, stat.S_ISDIR):
+                continue
+            has_bridge = os.path.lexists(bridge)
+            has_pins = os.path.lexists(pins)
+            if (not trusted(root, stat.S_ISDIR)
+                    or (has_bridge and not trusted(bridge, stat.S_ISREG))
+                    or (has_pins and not trusted(pins, stat.S_ISREG))):
+                if optional:
+                    continue
+                raise Rejected('COMPANY_DR_PIN_MISMATCH')
+            if not has_bridge:
+                if has_pins:
+                    import platform
+                    machine = platform.machine().lower()
+                    arch = {'amd64': 'x64', 'x86_64': 'x64', 'aarch64': 'arm64'}.get(machine, machine)
+                    targets = json.loads(pins.read_text(encoding='utf8'))['targets']
+                    if not isinstance(targets, dict) or sys.platform + '-' + arch in targets:
+                        raise Rejected('COMPANY_DR_PIN_MISMATCH')
+                continue
+        except (OSError, ValueError, TypeError, KeyError) as exc:
+            if optional and isinstance(exc, OSError):
+                continue
+            raise Rejected('COMPANY_DR_PIN_MISMATCH') from None
+        return runpy.run_path(str(bridge))['resolve'](mode, Rejected)
+    if mode == 'require':
+        raise Rejected('COMPANY_DR_NATIVE_REQUIRED')
+    return None
+
+
 def verify_archive(archive_path, expected_sha):
+    native = company_dr()
+    if native is not None:
+        regular_file(Path(archive_path))
+        require(isinstance(expected_sha, str) and SHA.fullmatch(expected_sha), "TRUSTED_SHA256_REQUIRED")
+        manifest = native.run(['dr-archive-verify', str(archive_path), '--sha256', expected_sha, '--manifest'])
+        require(isinstance(manifest, dict) and manifest.get('format') == FORMAT and
+                isinstance(manifest.get('files'), list) and manifest['files'], "COMPANY_DR_NATIVE_FAILED")
+        return manifest
     archive_path = Path(archive_path)
     regular_file(archive_path)
     require(isinstance(expected_sha, str) and SHA.fullmatch(expected_sha), "TRUSTED_SHA256_REQUIRED")
@@ -241,6 +341,7 @@ def verify_archive(archive_path, expected_sha):
             # the original verifier's acceptance rules, at the cost of a seek.
             with archive.extractfile(members[name]) as stream:
                 return stream.read(MAX_MANIFEST + 1)
+        validate_ha_recovery(manifest, planned, read_payload)
         release_root = safe_absolute(manifest.get("releaseRoot"))
         safe_absolute(manifest.get("companyVolume"))
         require(isinstance(manifest.get("releaseManifestSha256"), str)
@@ -269,7 +370,6 @@ def verify_archive(archive_path, expected_sha):
         for image in images:
             require(isinstance(image, dict) and isinstance(image.get("imageId"), str)
                     and IMAGE.fullmatch(image["imageId"]), "INVALID_IMAGE_RECORD")
-        validate_ha_recovery(manifest, planned, read_payload)
         require(file_sha(archive_path) == expected_sha, "ARCHIVE_CHANGED_DURING_VERIFY")
         return manifest
 

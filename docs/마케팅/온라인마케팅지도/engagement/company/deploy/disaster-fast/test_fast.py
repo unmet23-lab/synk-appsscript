@@ -92,7 +92,8 @@ def test_rebuild(build, reference_dir):
 def test(build, reference_dir):
     fixture = load(reference_dir / 'disaster-restore.test.py')
     baseline = reference_dir / 'disaster-restore.py'
-    assert hashlib.sha256(baseline.read_bytes()).hexdigest() == '56b92a4c2ebfed14fe7d989ad0dc86a7e4ced1835462d4d97b0367614a59741b'
+    assert hashlib.sha256(baseline.read_bytes()).hexdigest() in ('56b92a4c2ebfed14fe7d989ad0dc86a7e4ced1835462d4d97b0367614a59741b',
+        '7c83934e3b00991e6c20689ff4108a7fbbc86ce22bc520d1021df15de9953405')
     script = build / 'disaster-restore-fast.py'
     library = build / 'libsynk_disaster_gzip.so'
     module = load(script)

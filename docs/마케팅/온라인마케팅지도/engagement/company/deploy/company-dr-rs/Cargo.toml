@@ -1,0 +1,32 @@
+[package]
+name = "synk-company-dr"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.99"
+publish = false
+
+[workspace]
+
+[dependencies]
+base64 = "0.22"
+flate2 = { version = "=1.1.11", default-features = false, features = ["zlib-rs"] }
+getrandom = "0.4"
+md-5 = "0.10"
+memchr = "2.8"
+rayon = "1.12"
+regex = "1"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha2 = "0.10"
+tar = { version = "0.4", default-features = false }
+tempfile = "3"
+
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
+
+[profile.release]
+strip = true
+
+# Run the timed scan regression with optimized hashing and buffer loops.
+[profile.test]
+opt-level = 2

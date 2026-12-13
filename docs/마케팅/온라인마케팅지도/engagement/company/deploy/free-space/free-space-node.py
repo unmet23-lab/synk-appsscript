@@ -43,9 +43,87 @@ READER = ("import sys\n"
           "    sys.stdout.buffer.write(len(data).to_bytes(8, 'big') + data)\n")
 
 
+def company_dr():
+    """Keep the standalone Python path available for the 14-day rollback window."""
+    mode = os.environ.get('SYNK_COMPANY_DR_NATIVE', 'auto')
+    if mode == 'off':
+        return None
+    if mode not in ('auto', 'require'):
+        raise RuntimeError('COMPANY_DR_NATIVE_MODE')
+    import runpy
+    from pathlib import Path
+    import stat
+    roots = []
+    checkout = None
+    source = globals().get('__file__')
+    if source and source != '<stdin>':
+        folder = Path(source).resolve().parent
+        if folder.name == 'free-space':
+            folder = folder.parent
+        if folder.name == 'deploy':
+            checkout = folder / 'company-dr-rs'
+        elif folder.name == 'company-dr-rs':
+            checkout = folder
+        elif folder.name == 'company-dr':
+            roots.append(folder)
+        if checkout:
+            roots.append(checkout)
+    if os.environ.get('SYNK_COMPANY_DR_HOME'):
+        roots.append(Path(os.environ['SYNK_COMPANY_DR_HOME']))
+    if sys.platform == 'linux':
+        roots.append(Path('/opt/synk/company-dr'))
+        if os.geteuid() != 0:
+            roots.append(Path.home() / '.local/share/synk/company-dr')
+    if os.name == 'nt' and os.environ.get('LOCALAPPDATA'):
+        roots.append(Path(os.environ['LOCALAPPDATA']) / 'SYNK/company-dr')
+
+    def trusted(path, kind):
+        info = path.lstat()
+        return (kind(info.st_mode) and not getattr(info, 'st_file_attributes', 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT
+                and (os.name == 'nt' or (info.st_uid in (0, os.geteuid()) and not info.st_mode & 0o022)))
+
+    for root in dict.fromkeys(roots):
+        bridge = root / 'bridge.py'
+        pins = root / 'pins.json'
+        optional = root == checkout and os.name != 'nt'
+        try:
+            if not os.path.lexists(root):
+                continue
+            # Group-writable checkouts must supply neither code nor pins.
+            if optional and root.parent.name == 'deploy' and not trusted(root.parent, stat.S_ISDIR):
+                continue
+            has_bridge = os.path.lexists(bridge)
+            has_pins = os.path.lexists(pins)
+            if (not trusted(root, stat.S_ISDIR)
+                    or (has_bridge and not trusted(bridge, stat.S_ISREG))
+                    or (has_pins and not trusted(pins, stat.S_ISREG))):
+                if optional:
+                    continue
+                raise RuntimeError('COMPANY_DR_PIN_MISMATCH')
+            if not has_bridge:
+                if has_pins:
+                    import platform
+                    machine = platform.machine().lower()
+                    arch = {'amd64': 'x64', 'x86_64': 'x64', 'aarch64': 'arm64'}.get(machine, machine)
+                    targets = json.loads(pins.read_text(encoding='utf8'))['targets']
+                    if not isinstance(targets, dict) or sys.platform + '-' + arch in targets:
+                        raise RuntimeError('COMPANY_DR_PIN_MISMATCH')
+                continue
+        except (OSError, ValueError, TypeError, KeyError) as exc:
+            if optional and isinstance(exc, OSError):
+                continue
+            raise RuntimeError('COMPANY_DR_PIN_MISMATCH') from None
+        return runpy.run_path(str(bridge))['resolve'](mode, RuntimeError)
+    if mode == 'require':
+        raise RuntimeError('COMPANY_DR_NATIVE_REQUIRED')
+    return None
+
+
 def read_files(paths):
     """파일 바이트를 다른 파이썬 프로세스가 읽어 넘긴다. 이 프로세스가 DB 파일을 따로 열었다 닫으면 열어 둔 SQLite 연결의
     POSIX 잠금이 같이 풀리기 때문이다(SQLite 「How To Corrupt」 2.2)."""
+    if isinstance(paths, NativeScan):
+        return paths.read()
     run = subprocess.run([sys.executable, '-c', READER, *paths], capture_output=True, timeout=120)
     if run.returncode != 0:
         raise RuntimeError('RAW_READ_FAILED')
@@ -298,7 +376,7 @@ def count(buf, regions, live_payload, live_draft, usable=None):
         s['nonzeroBytes'] += nonzero
         if not nonzero:
             continue
-        cells = [(x - a, y - a) for (x, y) in local_ranges(buf, a, b, region[2], usable)] if usable and len(region) > 2 else []
+        cells = [(x - a, y - a) for (x, y) in local_ranges(buf, a, b, region[2], usable)] if usable and len(region) > 2 and region[2] else []
         marked = seg.find(b'websiteInquiries') >= 0
         i = seg.find(PAYLOAD)
         while i >= 0:
@@ -341,9 +419,82 @@ def count(buf, regions, live_payload, live_draft, usable=None):
 def live_values(con):
     """지금 살아 있는 payload 앞 24자와 replyDraft(본문 JSON에 쓰인 꼴). 문의 줄에 한정하지 않는다 — 다른 종류(socialInbox 등)의
     같은 이름 칸이 잔여로 잘못 세지지 않게."""
-    payload = {v[:24].encode() for (v,) in con.execute("select json_extract(body,'$.payload') from documents where json_type(body,'$.payload')='text'")}
-    draft = {json.dumps(v, ensure_ascii=False)[1:-1].encode() for (v,) in con.execute("select json_extract(body,'$.replyDraft') from documents where json_type(body,'$.replyDraft')='text'")}
-    return payload, draft
+    payload = (v[:24].encode() for (v,) in con.execute("select json_extract(body,'$.payload') from documents where json_type(body,'$.payload')='text'"))
+    draft = (json.dumps(v, ensure_ascii=False)[1:-1].encode() for (v,) in con.execute("select json_extract(body,'$.replyDraft') from documents where json_type(body,'$.replyDraft')='text'"))
+    if isinstance(con, StreamingConnection):
+        return payload, draft
+    return set(payload), set(draft)
+
+
+class StreamingConnection(sqlite3.Connection):
+    """산 값을 한 줄씩 자식에게 보내는 읽기 연결."""
+
+
+def stream_live(values, pipe=None):
+    import hashlib
+    fingerprint = hashlib.sha256()
+    for kind, group in enumerate(values, 1):
+        for value in group:
+            fingerprint.update(struct.pack('>BQ', kind, len(value)))
+            fingerprint.update(value)
+            if pipe is not None:
+                part = value[:65537]
+                pipe.write(struct.pack('>BI', kind, len(part)))
+                pipe.write(part)
+    return fingerprint.digest()
+
+
+class NativeScan:
+    """첫 트랜잭션에서 산 값만 보낸다. COMMIT 뒤 종료 바이트를 보내야 자식이 DB를 연다."""
+    def __init__(self, native, db):
+        self.native = native
+        self.proc = native.start(['sqlite-free-space-scan', db, '--live'], stdin=subprocess.PIPE)
+
+    def write(self, data, flush=False):
+        try:
+            self.proc.stdin.write(data)
+            if flush:
+                self.proc.stdin.flush()
+        except OSError as error:
+            if not isinstance(error, BrokenPipeError) and error.errno not in (errno.EPIPE, errno.EINVAL):
+                raise
+            # Do not let communicate() flush the broken pipe again. Read the
+            # child's rejection and exit status before cleanup can kill it.
+            self.close_input()
+            self.native.finish(self.proc)
+            raise RuntimeError('COMPANY_DR_NATIVE_FAILED') from None
+
+    def close_input(self):
+        pipe, self.proc.stdin = self.proc.stdin, None
+        if pipe is not None and not pipe.closed:
+            try:
+                pipe.close()
+            except OSError as error:
+                if not isinstance(error, BrokenPipeError) and error.errno not in (errno.EPIPE, errno.EINVAL):
+                    raise
+
+    def read(self):
+        self.write(b'\0', flush=True)
+        report = self.native.finish(self.proc)
+        # scan.cjs accepts the original numeric schema only. Standalone CLI
+        # diagnostics (valid frames, leaf/trunk and gap counts) stay separate.
+        fields = ('regions', 'bytes', 'nonzeroBytes', 'markedRegions', 'payloadLive', 'payloadShort',
+                  'draftLive', 'draftShort', 'payloadResidue', 'draftResidue')
+        def number(row, key):
+            if not isinstance(row, dict) or type(row.get(key)) is not int or row[key] < 0:
+                raise RuntimeError('COMPANY_DR_NATIVE_FAILED')
+            return row[key]
+        result = {key: number(report, key) for key in ('pageSize', 'pages', 'freePages', 'fragmentBytes')}
+        for part in ('freelist', 'inPage', 'logical', 'dbFile', 'walFile', 'walTorn'):
+            result[part] = {k: number(report.get(part), k) for k in fields}
+        return result
+
+    def close(self):
+        if self.proc.poll() is None:
+            self.proc.kill()
+        self.proc.wait()
+        self.proc.stdout.close()
+        self.close_input()
 
 
 def free_and_inpage(data, page):
@@ -365,17 +516,29 @@ def free_and_inpage(data, page):
                 free_regions.append(((leaf - 1) * page, leaf * page))
         trunk, guard = nxt, guard + 1
     in_page, fragments = [], 0
+    auto_vacuum = any(data[52:56])
+    stride = (page - data[20]) // 5 + 1
+    locked = 0x40000000 // page + 1
     for number in range(1, pages + 1):
-        if number in free_pages:
+        if number in free_pages or number == locked:
             continue
+        if auto_vacuum and number > 1:
+            base = number - (number - 2) % stride
+            ptrmap = base + (base == locked)
+            if number == ptrmap or data[(ptrmap - 1) * page + 5 * (number - ptrmap - 1)] in (3, 4):
+                continue
         off = (number - 1) * page
         head = off + (100 if number == 1 else 0)
         kind = data[head]
         if kind not in (2, 5, 10, 13):  # b-tree 페이지만(넘침 페이지는 산 칸의 일부)
             continue
         block, cells, content = struct.unpack('>HHH', data[head + 1:head + 7])
+        if content == 0 and page == 65536:
+            content = 65536
+        gap = (head + (12 if kind in (2, 5) else 8) + 2 * cells, off + content)
+        if gap[1] < gap[0] or content > page:
+            continue
         fragments += data[head + 7]
-        gap = (head + (12 if kind in (2, 5) else 8) + 2 * cells, off + (content or 65536))
         if gap[1] > gap[0]:
             in_page.append(gap)
         seen = 0
@@ -393,15 +556,17 @@ def scan(db, local=False):
     # 앱이 DB를 열고 있을 때만 읽는다. 없는 -wal·-shm을 이 읽기가 만들지 않게(로컬 시험은 닫힌 DB도 읽는다).
     if not local and not (os.path.exists(db + '-wal') and os.path.exists(db + '-shm')):
         return {'error': 'WAL_SIDECARS_MISSING'}
+    native = company_dr()
     available = mem_available()
     heavy = 3 * ((size(db) or 0) + (size(db + '-wal') or 0))
-    skip = sys.version_info < (3, 11) or (available is not None and heavy > available // 2)
+    skip = not native and (sys.version_info < (3, 11) or (available is not None and heavy > available // 2))
     # 「조용한 한 번」을 다섯 번까지 기다린다. 연결 하나를 열어 둔 채 앞 읽기 트랜잭션(수·산 값·스냅숏)과 뒤 읽기 트랜잭션
     # (산 값) 사이에 실제 파일을 읽고, 그사이 다른 연결의 커밋이 없어야 한다(같은 연결의 data_version이 그대로 — WAL에 프레임을
     # 다 쓴 뒤 커밋을 공개하는 순간이 앞 스냅숏 뒤에 와도 잡힌다). DB·WAL 파일의 크기·수정 시각(체크포인트 포함)과 산 값도 같아야
     # 한다. 그사이 쓰기가 있으면 지워진 값이 산 값으로 숨거나, 다른 종류 쓰기가 페이지를 나눠 스냅숏에 없는 사본을 남길 수 있다.
     # 끝내 조용하지 않으면 changedDuringScan(판정 못 함).
-    con = sqlite3.connect('file:' + db + '?mode=ro', uri=True, timeout=5, isolation_level=None)
+    factory = StreamingConnection if native else sqlite3.Connection
+    con = sqlite3.connect('file:' + db + '?mode=ro', uri=True, timeout=5, isolation_level=None, factory=factory)
     try:
         q = lambda sql: con.execute(sql).fetchone()[0]
         for attempt in range(1, 6):
@@ -417,25 +582,45 @@ def scan(db, local=False):
                                 'test': q("select count(*) from documents where kind='websiteInquiries' and json_extract(body,'$.classification.isTest')=1"),
                                 'erasures': q("select count(*) from documents where kind='websiteInquiryErasures'"),
                                 'socialInboxWebsite': q("select count(*) from documents where kind='socialInbox' and json_extract(body,'$.source')='website-inquiry'")}
-            if not skip:
-                live = live_values(con)
-                data = con.serialize()
-            con.execute('COMMIT')
-            if skip:
-                out['residue'] = {'skipped': 'python<3.11 or memory'}
-                return out
-            # 실제 파일: 체크포인트 전에 DB 파일에 남은 옛 페이지와 WAL 프레임. 다른 프로세스가 읽는다 — 이 프로세스가 DB 파일을
-            # 따로 열었다 닫으면 열어 둔 연결의 POSIX 잠금이 풀린다.
-            raw_db, raw_wal = read_files([db, db + '-wal'])
+            if native:
+                request = NativeScan(native, db)
+                try:
+                    live = stream_live(live_values(con), request)
+                    con.execute('COMMIT')
+                    try:
+                        residue = read_files(request)
+                    except RuntimeError as error:
+                        if str(error) == 'RAW_READ_FAILED' and attempt < 5 and file_marks(db) != start_marks:
+                            continue
+                        raise
+                finally:
+                    request.close()
+            else:
+                if not skip:
+                    live = live_values(con)
+                    data = con.serialize()
+                con.execute('COMMIT')
+                if skip:
+                    out['residue'] = {'skipped': 'python<3.11 or memory'}
+                    return out
+                raw_db, raw_wal = read_files([db, db + '-wal'])
             con.execute('BEGIN')
             later_version = q('PRAGMA data_version')
-            later = live_values(con)
+            later = stream_live(live_values(con)) if native else live_values(con)
             con.execute('COMMIT')
             quiet = later_version == version and live == later and file_marks(db) == start_marks
+            if native:
+                p = out['pragma']
+                quiet = quiet and (residue['pageSize'], residue['pages'], residue['freePages']) == (
+                    p['page_size'], p['page_count'], p['freelist_count'])
             if quiet:
                 break
     finally:
         con.close()
+    if native:
+        out['residue'] = dict(residue, attempts=attempt, changedDuringScan=not quiet)
+        out['seconds'] = round(time.time() - started, 2)
+        return out
     page = struct.unpack('>H', data[16:18])[0]
     page = 65536 if page == 1 else page
     usable = page - data[20]
@@ -505,7 +690,7 @@ def owner_view(db):
 
 def failure_code(error):
     """자식이 실패한 까닭 — 이 파일이 정한 이름(MOUNT_PRIVATE_FAILED 등)이나 errno 이름만 낸다(경로·글은 내지 않는다)."""
-    if isinstance(error, RuntimeError) and error.args and re.fullmatch(r'[A-Z_]+', str(error.args[0])):
+    if isinstance(error, RuntimeError) and error.args and re.fullmatch(r'[A-Z0-9_]+', str(error.args[0])):
         return error.args[0]
     if isinstance(error, OSError) and error.errno:
         return errno.errorcode.get(error.errno)
@@ -708,4 +893,11 @@ def main(argv):
 
 
 if __name__ == '__main__':
-    print(json.dumps(main([a for a in sys.argv[1:] if a != '-']), default=str))
+    try:
+        result = main([a for a in sys.argv[1:] if a != '-'])
+    except Exception as exc:
+        print(json.dumps({'error': 'SCAN_FAILED', 'code': failure_code(exc)}))
+        sys.exit(2)
+    print(json.dumps(result, default=str))
+    if result.get('error') and os.environ.get('SYNK_COMPANY_DR_NATIVE') == 'require':
+        sys.exit(2)
