@@ -6064,6 +6064,127 @@ test('몽골 대댓글은 이름과 날짜만 직접 답하고 감사와 질문�
   }
 });
 
+test('Facebook L2는 다른 시청자의 감사와 질문도 원댓글과 우리 답장의 맥락으로 보내고 원장에 L0를 남긴다', async t => {
+  const channel = { ...유호채널, platform: 'facebook' };
+  for (const [text, quick] of [['설명해 주셔서 고마워요!', true], ['다음 편도 여기서 볼 수 있나요?', false]]) {
+    const stateDir = 임시(t);
+    const rows = [
+      댓글행(1, { text: '처음 시작하는 방법이 궁금해요', outboundSent: true, remoteCreatedAt: 시간전(4) }),
+      댓글행(2, { text: '첫 영상부터 보시면 돼요', parentExternalId: 'c1', isOwnComment: true, remoteCreatedAt: 시간전(3) }),
+      댓글행(3, { text, parentExternalId: 'c2', author: 'another_viewer', authorExternalId: null, remoteCreatedAt: 시간전(2) }),
+      댓글행(4, { text: '저도 해 볼게요', parentExternalId: 'c2', remoteCreatedAt: 시간전(1) }),
+    ].map(r => ({ ...r, platform: 'facebook', source: 'api:facebook' }));
+    const expected = { parentText: rows[0].text, ourPriorReply: rows[1].text };
+    const eligible = 실행.대댓글자격(rows[2], { rows, channel, doc });
+    assert.equal(eligible.ok, true);
+    assert.equal(eligible.threadTargetId, 'c1');
+    assert.deepEqual(eligible.threadContext, expected);
+    const 서버 = 목서버({ quick, channels: [channel], rows });
+    const claude = 답하는클로드();
+    const { report } = await 돌리기(서버, 'run', { stateDir, claude });
+    assert.equal(서버.보낸수(), 1, JSON.stringify(report));
+    assert.deepEqual(claude.calls.find(c => c.용도 === 'sns-comment-reply').data.threadContext, expected);
+    const entry = 원장(stateDir).items['facebook:ig-yuho:c3'];
+    assert.equal(entry.status, 'sent');
+    assert.equal(entry.threadTargetId, 'c1');
+    assert.equal(entry.parentExternalId, 'c2');
+    assert.equal(report.items.find(item => item.inboxId === rows[3].id).reason, 'thread_reply_limit');
+  }
+});
+
+test('Facebook L2는 L1 본인 표시, 깊이, 멘션, 양쪽 목록의 한도와 시각을 확인하고 Instagram L2는 거절한다', () => {
+  const channel = { ...유호채널, platform: 'facebook' };
+  const root = 댓글행(1, { remoteCreatedAt: 시간전(4) });
+  const parent = 댓글행(2, { parentExternalId: 'c1', isOwnComment: true, remoteCreatedAt: 시간전(3) });
+  const child = 댓글행(3, { platform: 'facebook', parentExternalId: 'c2', remoteCreatedAt: 시간전(2) });
+  const check = (rows, patch = {}, items = {}) => 실행.대댓글자격({ ...child, ...patch }, { rows, channel, doc, state: { items } });
+  for (const isOwnComment of [false, undefined, 'true']) {
+    const other = { ...parent, isOwnComment, author: channel.handle, isAccountReply: true };
+    assert.equal(check([root, other]).reason, 'child_parent_not_own');
+  }
+  for (const rows of [[parent], [{ ...root, deleted: true }, parent], [{ ...root, parentExternalId: 'older' }, parent],
+    [{ ...root, channelId: 'other' }, parent], [root, { ...parent, deleted: true }]])
+    assert.equal(check(rows).reason, 'child_parent_unavailable');
+  assert.equal(check([root, parent], { platform: 'instagram' }).reason, 'child_parent_unavailable');
+  assert.equal(check([root, parent], { text: '@friend 정말 고마워요' }).reason, 'child_mentions_other');
+  assert.equal(check([root, parent], { text: '@yuhobuilds 고마워요' }).ok, true);
+  assert.equal(check([root, { ...parent, remoteCreatedAt: 시간전(1) }]).reason, 'child_already_answered');
+  for (const parentExternalId of ['c1', 'c2']) {
+    const extra = 댓글행(4, { parentExternalId, isOwnComment: true, remoteCreatedAt: 시간전(3) });
+    assert.equal(check([root, parent, extra]).reason, 'thread_reply_limit');
+    const entry = { channelId: child.channelId, threadTargetId: parentExternalId, remoteReplyId: 'c2', status: 'sent', sentAt: 시간전(3) };
+    assert.equal(check([root, parent], {}, { entry }).ok, true);
+    assert.equal(check([root, parent], {}, { entry: { ...entry, remoteReplyId: 'c4' } }).reason, 'thread_reply_limit');
+  }
+});
+
+test('Facebook L1과 다른 가지의 L2는 같은 원댓글 아래 수집한 답장과 옛 원장을 함께 센다', () => {
+  const channel = { ...유호채널, platform: 'facebook' };
+  const root = 댓글행(1, { isOwnComment: true, remoteCreatedAt: 시간전(5) });
+  const branch = 댓글행(2, { parentExternalId: 'c1', isOwnComment: true, remoteCreatedAt: 시간전(4) });
+  const child = 댓글행(3, { platform: 'facebook', parentExternalId: 'c1', remoteCreatedAt: 시간전(2) });
+  const nested = 댓글행(4, { parentExternalId: 'c2', isOwnComment: true, remoteCreatedAt: 시간전(1) });
+  const check = (rows, items = {}, row = child) => 실행.대댓글자격(row, { rows, channel, doc, state: { items } });
+  assert.equal(check([root, branch, nested]).reason, 'thread_reply_limit');
+  const viewer = { ...branch, isOwnComment: false };
+  assert.equal(check([root, viewer, nested]).reason, 'child_already_answered');
+  assert.equal(check([root, { ...nested, rootExternalId: 'c1' }]).reason, 'child_already_answered');
+  assert.equal(check([root, viewer, { ...nested, channelId: 'other' }]).ok, true);
+  const direct = { ...branch, id: 'meta:5', externalId: 'c5' };
+  assert.equal(check([root, viewer, nested, direct], {}, { ...child, parentExternalId: 'c5' }).reason, 'thread_reply_limit');
+  for (const status of ['sent', 'sending', 'unknown']) {
+    const entry = { channelId: channel.id, status, threadTargetId: 'c2', parentExternalId: 'c2', remoteReplyId: 'c4', decidedAt: 시간전(1) };
+    assert.equal(check([root, branch], { entry }).reason, 'thread_reply_limit');
+    assert.equal(check([root, viewer], { entry }).reason, 'child_already_answered');
+    assert.equal(check([root, viewer, nested], { entry }).reason, 'child_already_answered');
+    assert.equal(check([root, viewer], { entry: { ...entry, channelId: 'other' } }).ok, true);
+    assert.equal(check([root, { ...viewer, parentExternalId: 'another' }], { entry }).ok, true);
+  }
+});
+
+test('Facebook L2 거절 사유와 원장에는 확인한 L0를 남기고 부모가 빠지면 수신함의 L0를 쓴다', async t => {
+  const channel = { ...유호채널, platform: 'facebook' }, stateDir = 임시(t);
+  const rows = [
+    댓글행(1, { outboundSent: true, remoteCreatedAt: 시간전(4) }),
+    댓글행(2, { parentExternalId: 'c1', isOwnComment: true, remoteCreatedAt: 시간전(3) }),
+    댓글행(3, { parentExternalId: 'c2', text: '@yuhobuilds' }),
+    댓글행(4, { parentExternalId: 'missing', rootExternalId: 'c8', isOwnComment: true }),
+  ].map(r => ({ ...r, platform: 'facebook', source: 'api:facebook' }));
+  const check = parent => 실행.대댓글자격(rows[2], { rows: [rows[0], parent], channel, doc });
+  assert.deepEqual(check(rows[1]), { ok: false, reason: 'empty_mention_only', threadTargetId: 'c1' });
+  assert.deepEqual(check({ ...rows[1], isOwnComment: false }), { ok: false, reason: 'child_parent_not_own', threadTargetId: 'c1' });
+  const 서버 = 목서버({ channels: [channel], rows });
+  await 돌리기(서버, 'run', { stateDir });
+  const { items } = 원장(stateDir);
+  assert.equal(items['facebook:ig-yuho:c3'].reason, 'empty_mention_only');
+  assert.equal(items['facebook:ig-yuho:c3'].threadTargetId, 'c1');
+  assert.equal(items['facebook:ig-yuho:c4'].threadTargetId, 'c8');
+  assert.equal(서버.보낸수(), 0);
+});
+
+test('Facebook L2 unknown 재확인 후 부모 행 없이 다시 기록해도 이전 L0를 유지한다', async t => {
+  for (const outcome of ['sent', 'failed']) {
+    const channel = { ...유호채널, platform: 'facebook' }, stateDir = 임시(t);
+    const rows = [
+      댓글행(1, { outboundSent: true, remoteCreatedAt: 시간전(4) }),
+      댓글행(2, { parentExternalId: 'c1', isOwnComment: true, remoteCreatedAt: 시간전(3) }),
+      댓글행(3, { parentExternalId: 'c2', text: '다음 편도 여기서 볼 수 있나요?' }),
+    ].map(r => ({ ...r, source: 'api:facebook' }));
+    const 서버 = 목서버({ quick: true, channels: [channel], rows, sendOutcome: () => 'unknown',
+      recheckOutcome: attempt => { attempt.status = outcome; return outcome; } });
+    const entry = () => 원장(stateDir).items['facebook:ig-yuho:c3'];
+    await 돌리기(서버, 'run', { stateDir });
+    assert.equal(entry().status, 'unknown');
+    assert.equal(entry().threadTargetId, 'c1');
+    서버.rows = [{ ...서버.rows[2], isOwnComment: true }];
+    await 돌리기(서버, 'run', { stateDir, now: NOW + 11 * 60_000 });
+    assert.equal(entry().status, outcome === 'sent' ? 'sent' : 'ignored');
+    assert.equal(entry().threadTargetId, 'c1');
+    assert.equal(entry().parentExternalId, 'c2');
+    assert.equal(서버.보낸수(), 1);
+  }
+});
+
 test('한 회차에서 같은 원댓글 아래 대댓글 둘에 연달아 답하지 않는다', async t => {
   const d = 임시(t);
   const rows = [댓글행(1, { isOwnComment: true }), 댓글행(2, { parentExternalId: 'c1', remoteCreatedAt: 시간전(2) }),

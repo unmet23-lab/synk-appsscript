@@ -763,10 +763,10 @@ function fastChild(t,platform='instagram'){
   const parent=f.add('300'),target=parent.externalId,edge=target+(ig?'/replies':'/comments');
   const comment=f.add('301',{parentExternalId:target,remoteCreatedAt:f.clock()});
   const child=ig?{id:comment.externalId,text:comment.text,parent_id:target,timestamp:f.clock(),from:{id:'900'}}:
-    {id:comment.externalId,message:comment.text,parent:{id:target},created_time:f.clock(),can_comment:true};
+    {id:comment.externalId,message:comment.text,parent:{id:target},created_time:f.clock(),can_comment:true,comment_count:0};
   const prior=ig?{id:'400',from:{id:'100'},text:'@reader 첫 답장',timestamp:'2026-10-12T23:50:00Z',parent_id:target}:
-    {id:'400',from:{id:'100'},message:'@reader 첫 답장',created_time:'2026-10-12T23:50:00Z',parent:{id:target}};
-  const viewer={id:'200_302',message:'다른 시청자 답글',parent:{id:target},created_time:f.clock()};
+    {id:'400',from:{id:'100'},message:'@reader 첫 답장',created_time:'2026-10-12T23:50:00Z',parent:{id:target},comment_count:0};
+  const viewer={id:'200_302',message:'다른 시청자 답글',parent:{id:target},created_time:f.clock(),comment_count:0};
   const data=ig?[prior]:[child,viewer,prior],remote={ [comment.externalId]:child },opts={};
   f.setHandler((path,url,init)=>{
     if(init.method==='GET'&&typeof remote[path]==='function')return remote[path](url,init);
@@ -832,6 +832,8 @@ for(const platform of ['instagram','facebook']){
     const parent=()=>f.service.workspace(f.member).items.find(r=>r.inboxId===f.parent.id);
     const record={inboxId:'inbox-301',externalId:f.child.id,threadTargetId:f.target,remoteReplyId:f.prior.id};
     f.ledger('other',{...record,channelId:'other'});
+    assert.equal(parent().observedReply.knownLocal,false);
+    f.ledger('old-account',{...record,inboxId:'old-child',sourceAccountId:'999'});
     assert.equal(parent().observedReply.knownLocal,false);
     f.ledger('sent',record);
     assert.equal(parent().observedReply.knownLocal,true);
@@ -1206,6 +1208,278 @@ test('원댓글과 형제 답글은 한 번에 한 건만 보내며 별개 스�
     assert.equal((await f.remove('302')).moderation.status,'deleted');
   }finally{finish.resolve(json({id:'800'}));}
   assert.equal((await sending).attempt.status,'sent');
+});
+
+function fastFacebookL2(t){
+  const f=fastChild(t,'facebook'),direct=f.prior.id,directEdge=direct+'/comments';
+  const parent=f.add('400',{externalId:direct,parentExternalId:f.target,isOwnComment:true,text:f.prior.message});
+  const child=f.add('301',{parentExternalId:direct,rootExternalId:f.target});
+  f.child.parent={id:direct};
+  f.child.object=f.prior.object={id:child.nativePostId};
+  f.remote[direct]=f.prior;
+  f.remote['801']={...f.prior,id:'801',message:'고마워요 301',created_time:f.clock()};
+  f.data.shift();
+  const nested=[f.child];
+  f.remote[directEdge]={data:nested};
+  return {...f,direct,directEdge,parentRow:parent,childRow:child,nested};
+}
+
+test('Facebook L1 답장 전에는 다른 가지의 마지막 페이지까지 읽어 횟수와 문구, 답장 시각을 확인한다',async t=>{
+  for(const count of [1,undefined,null]){
+    const f=fastChild(t,'facebook');
+    f.prior.comment_count=count;
+    const nested={id:'501',from:{id:'100'},parent:{id:f.prior.id},message:'추가 답장',created_time:f.prior.created_time};
+    const page=(url,first,last)=>url.searchParams.has('after')?{data:last}:{data:first,paging:{next:'more',cursors:{after:'page2'}}};
+    f.opts.page=url=>page(url,[f.child],[f.prior]);
+    f.remote['400/comments']=url=>json(page(url,[],[nested]));
+    await assert.rejects(f.quick('301'),{code:'THREAD_REPLY_LIMIT'});
+    const reads=f.calls.filter(c=>c.path.endsWith('/comments'));
+    assert.deepEqual(reads.map(c=>c.path),[f.edge,f.edge,'400/comments','400/comments']);
+    for(const c of reads)assert.equal(new URL(c.url).searchParams.get('fields'),'id,from,parent,created_time,is_hidden,is_private,message,comment_count');
+    // 두 번 상한에 가리지 않도록 이번에는 시청자 L1 아래의 L2만 페이지 답글로 둔다.
+    f.prior.from={id:'900'};
+    await assert.rejects(f.quick('301',{text:'@reader 추가 답장'}),{code:'DUPLICATE_THREAD_REPLY'});
+    nested.created_time=f.clock();
+    await assert.rejects(f.quick('301'),{code:'CHILD_ALREADY_ANSWERED'});
+    assert.ok(f.calls.every(c=>c.method==='GET'));
+  }
+});
+
+test('Facebook L2는 다른 L1 가지의 답장도 합산하고, 댓글 수가 0이어도 수집 행과 전송 기록을 확인한다',async t=>{
+  for(const source of ['remote','root','legacy','proof','nestedProof','attempt']){
+    const f=fastFacebookL2(t);
+    const branch={...f.prior,id:'410',from:{id:'900'},comment_count:source==='remote'?1:0};
+    const reply={id:'510',parent:{id:branch.id},message:'이미 보낸 답장',created_time:f.prior.created_time};
+    if(source!=='root')f.data.push(branch);
+    f.remote['410/comments']={data:[reply]};
+    if(source==='remote')reply.from={id:'100'};
+    if(source==='root'||source==='legacy')f.add('510',{externalId:reply.id,parentExternalId:branch.id,isOwnComment:true,
+      ...(source==='root'?{rootExternalId:f.target}:{})});
+    if(source==='proof'){
+      f.add('410',{externalId:branch.id,parentExternalId:f.target,metaReplyProofIds:[reply.id]});
+      f.add('511',{parentExternalId:branch.id});
+    }
+    if(source==='nestedProof')f.add('511',{parentExternalId:branch.id,rootExternalId:f.target,metaReplyProofIds:[reply.id]});
+    if(source==='attempt')f.ledger('other',{status:'failed',externalId:'511',threadTargetId:f.target,directParentId:branch.id,remoteReplyId:reply.id});
+    await assert.rejects(f.quick('301'),{code:'THREAD_REPLY_LIMIT'},source);
+    assert.equal(f.calls.filter(c=>c.path==='410/comments').length,1);
+    assert.equal(f.calls.filter(c=>c.path===f.directEdge).length,1);
+    assert.ok(f.calls.every(c=>c.method==='GET'));
+  }
+});
+
+test('Facebook L1 미리보기와 전송은 다른 가지에서 읽은 500번째 ID까지 재확인용으로 남긴다',async t=>{
+  const f=fastChild(t,'facebook');
+  f.prior.comment_count=500;
+  f.remote['400/comments']=url=>{
+    const page=Number(url.searchParams.get('after')||1);
+    const data=Array.from({length:50},(_,i)=>({id:String(1000+(page-1)*50+i),parent:{id:'400'}}));
+    return json({data,...(page<10?{paging:{next:'more',cursors:{after:String(page+1)}}}:{})});
+  };
+  const preview=await f.service.preview(f.member,{inboxId:'inbox-301',revision:1,text:'답장'});
+  const before=f.store.get('socialReplyPreviews',preview.preview.id).priorOwnReplyIds;
+  assert.equal(before.length,503);
+  assert.equal(before.at(-1),'1499');
+  const {attempt}=await f.service.send(f.member,{...preview,previewId:preview.preview.id});
+  assert.equal(attempt.status,'sent');
+  assert.deepEqual(f.store.get('socialReplyAttempts',attempt.id).priorOwnReplyIds,before);
+});
+
+test('Facebook 전송 직전 다른 L1 가지끼리 ID가 겹치면 전체 이력을 확인할 수 없어 멈춘다',async t=>{
+  const f=fastChild(t,'facebook');
+  const preview=await f.service.preview(f.member,{inboxId:'inbox-301',revision:1,text:'답장'});
+  for(const branch of f.data.slice(1)){
+    branch.comment_count=1;
+    f.remote[branch.id+'/comments']={data:[{id:'555',parent:{id:branch.id}}]};
+  }
+  const {attempt}=await f.service.send(f.member,{...preview,previewId:preview.preview.id});
+  assert.equal(attempt.errorCode,'REPLY_HISTORY_INCOMPLETE');
+  assert.ok(f.calls.every(c=>c.method==='GET'));
+});
+
+test('Facebook L1의 잘못된 댓글 수와 16개를 넘는 가지는 전송 전에 차단한다',async t=>{
+  const f=fastChild(t,'facebook');
+  for(const count of [-1,0.5,'0']){
+    f.prior.comment_count=count;
+    await assert.rejects(f.quick('301'),{code:'REPLY_HISTORY_INVALID'});
+  }
+  f.prior.comment_count=0;
+  const branches=Array.from({length:17},(_,i)=>({id:String(600+i),parent:{id:f.target},comment_count:1}));
+  f.data.push(...branches);
+  await assert.rejects(f.quick('301'),{code:'REPLY_HISTORY_INCOMPLETE',message:'기존 답글 가지가 많아 전체 대화를 확인하지 못했어요. SNS 원문에서 확인해 주세요.'});
+  assert.ok(f.calls.every(c=>c.method==='GET'&&(!c.path.endsWith('/comments')||c.path===f.edge)));
+  f.data.pop();
+  f.ledger('same',{status:'failed',threadTargetId:f.target,directParentId:'600'});
+  f.ledger('other',{channelId:'elsewhere',threadTargetId:f.target,directParentId:'616'});
+  assert.equal((await f.quick('301')).attempt.status,'sent');
+  assert.equal(f.calls.filter(c=>c.method==='GET'&&c.path.endsWith('/comments')&&c.path!==f.edge).length,16);
+});
+
+test('Facebook L2 수신함은 같은 계정의 부모 답장과 삭제만 차단하고 계정 없는 예전 삭제 기록도 확인한다',t=>{
+  const f=fastFacebookL2(t);
+  const canReply=()=>f.service.workspace(f.member).items.find(row=>row.inboxId===f.childRow.id).canReply;
+  const pending={inboxId:'other-child',externalId:'511',threadTargetId:'600',directParentId:f.direct,status:'unknown'};
+  f.ledger('pending',{...pending,sourceAccountId:'999'});
+  assert.equal(canReply(),true);
+  f.ledger('pending',pending);
+  assert.equal(canReply(),false);
+  f.store.remove('socialReplyAttempts','pending');
+  const deletion={id:'m',inboxId:f.parentRow.id,channelId:'channel',externalId:f.direct,status:'unknown',createdAt:f.clock()};
+  for(const [sourceAccountId,allowed] of [['999',true],['100',false],[undefined,false]]){
+    f.store.put('socialModerationAttempts','m',{...deletion,sourceAccountId});
+    assert.equal(canReply(),allowed);
+  }
+});
+
+test('Facebook L2 수신함은 타인 답글 아래의 제한을 설명하고 숨김과 권한 오류를 먼저 알린다',t=>{
+  const f=fastFacebookL2(t);
+  f.store.put('socialInbox',f.parentRow.id,{...f.parentRow,isOwnComment:false});
+  const item=()=>f.service.workspace(f.member).items.find(r=>r.inboxId===f.childRow.id);
+  assert.equal(item().canReply,false);
+  assert.equal(item().reason,'Facebook에서 우리 답글 아래 달린 대댓글만 답장할 수 있어요.');
+  f.store.put('socialInbox',f.childRow.id,{...f.childRow,hidden:true});
+  assert.equal(item().reason,'삭제됐거나 숨겨진 댓글에는 답장할 수 없어요.');
+  f.store.setSecret('channel:channel',{...f.credentials,scope:'pages_read_engagement pages_read_user_content'});
+  assert.equal(item().reason,'지금 연결에는 댓글 답장 권한이 없어요. 답장 권한을 허용해 다시 연결해 주세요.');
+});
+
+test('Facebook L0 미리보기는 같은 원댓글의 L1과 L2 전송 ID에 작성자가 빠지면 차단한다',async t=>{
+  for(const directParentId of [undefined,'400']){
+    const f=fastChild(t,'facebook');
+    f.data.splice(0,f.data.length,{id:'510',message:'앞서 보낸 답장',parent:{id:f.target}});
+    f.ledger('sent',{externalId:'511',threadTargetId:f.target,directParentId,remoteReplyId:'510'});
+    await assert.rejects(f.service.preview(f.member,{inboxId:f.parent.id,revision:1,text:'새 답장'}),{code:'REPLY_AUTHOR_UNVERIFIED'});
+    assert.equal(new URL(f.calls.at(-1).url).searchParams.get('fields'),'id,from,parent,created_time,is_hidden,is_private,message');
+    assert.ok(f.calls.every(c=>c.method==='GET'));
+  }
+});
+
+test('Facebook L2 즉시 전송은 두 목록에 독립적인 커서를 쓰고 마지막 페이지까지 합쳐 L0 한 곳에 보낸다',async t=>{
+  const f=fastFacebookL2(t);
+  const page=(url,first,last)=>url.searchParams.has('after')?{data:last}:{data:first,paging:{next:'next',cursors:{after:'same'}}};
+  f.opts.page=url=>page(url,[f.data[0]],[f.prior]);
+  f.remote[f.directEdge]=url=>json(page(url,[f.child],[{id:'600',parent:{id:f.direct},message:'다른 시청자'}]));
+  f.ledger('first',{remoteReplyId:f.direct,createdAt:f.prior.created_time});
+  const {attempt}=await f.quick('301');
+  assert.equal(attempt.status,'sent');
+  const saved=f.store.get('socialReplyAttempts',attempt.id);
+  assert.equal(saved.threadTargetId,f.target);
+  assert.equal(saved.directParentId,f.direct);
+  assert.deepEqual(saved.priorOwnReplyIds,[f.data[0].id,f.direct,f.child.id,'600']);
+  assert.equal(f.calls.at(-1).path,attempt.remoteReplyId);
+  assert.deepEqual(f.calls.filter(c=>c.path.endsWith('/comments')).map(c=>c.method+' '+c.path),
+    ['GET '+f.edge,'GET '+f.edge,'GET '+f.directEdge,'GET '+f.directEdge,'POST '+f.edge]);
+});
+
+test('Facebook L2 접수 ID가 L1 아래에 보이면 다시 보내지 않고 같은 ID의 L0 착지를 확인할 때까지 보류한다',async t=>{
+  const f=fastFacebookL2(t);
+  f.remote['801'].parent={id:f.direct};
+  const {attempt}=await f.quick('301');
+  assert.equal(attempt.status,'unknown');
+  assert.equal(attempt.remoteReplyId,'801');
+  await assert.rejects(f.quick('300'),{code:'REPLY_PENDING'});
+  f.advance(11*60000);
+  const recheck=()=>f.service.recheck(f.member,{attemptId:attempt.id});
+  await assert.rejects(recheck(),{code:'RECHECK_AMBIGUOUS'});
+  f.remote['801'].parent={id:f.target};
+  f.data.push(f.remote['801']);
+  assert.equal((await recheck()).attempt.status,'sent');
+  assert.equal(f.calls.filter(c=>c.method==='POST').length,1);
+});
+
+test('Facebook L2의 각 목록은 최대 열 페이지이며 합쳐 500건이 넘어도 전송 전 ID를 잃지 않는다',async t=>{
+  const f=fastFacebookL2(t);
+  const page=(url,base,edge)=>{
+    const n=Number(url.searchParams.get('after')||1);
+    const data=Array.from({length:50},(_,i)=>({id:String(base+n*50+i),parent:{id:edge},comment_count:0}));
+    if(n===1)data[0]=edge===f.target?f.prior:f.child;
+    return {data,...(n<10?{paging:{next:'next',cursors:{after:String(n+1)}}}:{})};
+  };
+  f.opts.page=url=>page(url,1000,f.target);
+  f.remote[f.directEdge]=url=>json(page(url,2000,f.direct));
+  const {attempt}=await f.quick('301');
+  assert.equal(attempt.status,'sent');
+  const ids=f.store.get('socialReplyAttempts',attempt.id).priorOwnReplyIds;
+  assert.equal(ids.length,1000);
+  assert.equal(ids.at(-1),'2549');
+  for(const edge of [f.edge,f.directEdge])assert.equal(f.calls.filter(c=>c.path===edge&&c.method==='GET').length,10);
+});
+
+test('Facebook L2 즉시 전송은 L1 소유권 충돌, 깊이 초과, 두 목록의 한도와 불완전한 이력을 차단한다',async t=>{
+  for(const [code,change] of [
+    ['COMMENT_MISMATCH',f=>{f.ledger('first',{remoteReplyId:f.direct});f.prior.from={id:'999'};}],
+    ['COMMENT_MISMATCH',f=>{f.remote[f.target]={id:f.target,parent:{id:'111'}};}],
+    ['THREAD_REPLY_LIMIT',f=>{f.data.push({...f.prior,id:'900'});}],
+    ['THREAD_REPLY_LIMIT',f=>{f.nested.push({id:'900',parent:{id:f.direct},created_time:f.prior.created_time});
+      f.store.put('socialInbox',f.parentRow.id,{...f.parentRow,metaReplyProofIds:['900']});}],
+    ['THREAD_REPLY_LIMIT',f=>{f.data.length=0;f.ledger('old',{externalId:f.direct,remoteReplyId:'900',createdAt:f.prior.created_time});}],
+    ['REPLY_HISTORY_INCOMPLETE',f=>{f.remote[f.directEdge]=url=>json({data:[],paging:{next:'next',cursors:{after:String(1+Number(url.searchParams.get('after')))}}});}],
+    ['DELETE_PENDING',f=>{f.store.put('socialModerationAttempts','m',{id:'m',channelId:'channel',externalId:f.direct,status:'unknown'});}],
+  ]){
+    const f=fastFacebookL2(t);change(f);
+    await assert.rejects(f.quick('301'),{code,status:409});
+    assert.ok(f.calls.every(c=>c.method==='GET'),code);
+  }
+});
+
+test('Facebook L2 전송 전에는 L0와 L1 양쪽의 수집 행, 증명과 해당 대화 전송 기록을 보존한다',async t=>{
+  const f=fastFacebookL2(t);
+  f.store.put('socialInbox',f.parent.id,{...f.parent,metaReplyProofIds:['901']});
+  f.store.put('socialInbox',f.parentRow.id,{...f.parentRow,metaReplyProofIds:['902']});
+  f.add('701',{parentExternalId:f.target,isOwnComment:true});
+  f.add('702',{parentExternalId:f.direct,isOwnComment:true});
+  for(const [key,externalId,threadTargetId] of [['903',f.target,'777'],['904',f.direct,'777'],['905',f.child.id,'777'],['906','888',f.target],['907','888','777']])
+    f.ledger(key,{status:'failed',remoteReplyId:key,externalId,threadTargetId});
+  const {attempt}=await f.quick('301');
+  const ids=f.store.get('socialReplyAttempts',attempt.id).priorOwnReplyIds;
+  for(const value of ['901','902','200_701','200_702','903','904','905','906'])assert.ok(ids.includes(value),value);
+  assert.ok(!ids.includes('907'));
+});
+
+test('Facebook 최신순 수집은 뒤늦게 만난 L0를 L2에 연결하고 페이지 답글의 증명을 원댓글에 누적한다',async t=>{
+  const f=fixture(t,{platform:'facebook'}),admin={id:'admin',active:true,role:'admin'};
+  f.store.put('users',admin.id,admin);
+  const collector=createSocialInboxProvider({store:f.store,fetchImpl:f.fetchImpl,clock:f.clock});
+  collector.configure(admin,{channelId:f.channel.id,enabled:true});
+  const comments=[
+    {id:'505',message:'세 번째 단계',parent:{id:'503'}},
+    {id:'504',message:'추가 답장',from:{id:'100'},parent:{id:'502'}},
+    {id:'503',message:'감사합니다',parent:{id:'502'}},
+    {id:'502',message:'첫 답장',from:{id:'100'},parent:{id:'501'}},
+    {id:'501',message:'첫 질문'},
+  ];
+  f.setHandler((path,url)=>{
+    if(path==='100/posts')return json({data:[{id:'100_200'}]});
+    if(path==='100_200/comments')return json(url.searchParams.has('after')?{data:comments.slice(3)}
+      :{data:comments.slice(0,3),paging:{next:'more',cursors:{after:'last'}}});
+  });
+  const sync=()=>collector.sync(f.member,{channelId:f.channel.id});
+  assert.equal((await sync()).imported,5);
+  const get=id=>f.store.all('socialInbox').find(r=>r.externalId===id);
+  for(const id of ['501','502','505'])assert.equal(get(id).rootExternalId,null);
+  for(const id of ['503','504'])assert.equal(get(id).rootExternalId,'501');
+  assert.deepEqual(get('501').metaReplyProofIds,['502','504']);
+  const marketing=createSocialMarketingService({store:f.store,clock:f.clock});
+  const item=marketing.inbox(f.member).find(r=>r.externalId==='503');
+  assert.equal(item.rootExternalId,'501');
+  assert.equal(item.metaPostProof,undefined);
+  const {rootExternalId,...legacy}=get('503');
+  f.store.put('socialInbox',legacy.id,legacy);
+  f.advance(1000);
+  assert.equal((await sync()).updated,0);
+  assert.equal(get('503').revision,legacy.revision);
+  assert.equal(get('503').rootExternalId,rootExternalId);
+  assert.deepEqual(get('501').metaReplyProofIds,['502','504']);
+  assert.deepEqual(get('501').externalReplyEvidence.replyIds,['502']);
+  f.setHandler(path=>{
+    if(path==='501')return json({...comments[4],can_comment:true});
+    if(path==='501/comments')return json({data:[comments[3]]});
+  });
+  const root=get('501');
+  await assert.rejects(f.service.preview(f.member,{inboxId:root.id,revision:root.revision,text:'답장'}),
+    {code:'EXISTING_REPLY_REQUIRES_CONFIRMATION'});
+  assert.deepEqual(get('501').metaReplyProofIds,['502','504']);
+  assert.deepEqual(get('501').externalReplyEvidence.replyIds,['502']);
 });
 
 test('Meta 정책 368은 채널 중지에 쓰는 코드로 돌려준다',async t=>{

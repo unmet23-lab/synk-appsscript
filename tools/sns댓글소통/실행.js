@@ -514,21 +514,32 @@ const 대댓글종결코드 = new Set(['THREAD_REPLY_LIMIT', 'CHILD_ALREADY_ANSW
 const 댓글시각값 = r => Date.parse((Object.hasOwn(r, 'remoteCreatedAt') ? r.remoteCreatedAt : r.createdAt) || '');
 
 function 대댓글자격(row, { rows = [], state = {}, channel = {}, doc = {} } = {}) {
-  const 거절 = reason => ({ ok: false, reason });
-  const target = row.parentExternalId;
-  if (!target || target === row.externalId || !['instagram', 'facebook'].includes(row.platform)) return 거절('nested_reply');
-  const parent = rows.find(r => r.channelId === row.channelId && r.externalId === target);
-  if (!parent || parent.deleted || parent.parentExternalId) return 거절('child_parent_unavailable');
+  let target;
+  const 거절 = reason => target ? { ok: false, reason, threadTargetId: target } : { ok: false, reason };
+  const direct = row.parentExternalId;
+  if (!direct || direct === row.externalId || !['instagram', 'facebook'].includes(row.platform)) return 거절('nested_reply');
+  const parent = rows.find(r => r.channelId === row.channelId && r.externalId === direct);
+  if (!parent || parent.deleted) return 거절('child_parent_unavailable');
+  let root = parent;
+  if (parent.parentExternalId) {
+    if (row.platform !== 'facebook') return 거절('child_parent_unavailable');
+    root = rows.find(r => r.channelId === row.channelId && r.externalId === parent.parentExternalId);
+    if (!root || root.deleted || root.parentExternalId || root.externalId === row.externalId) return 거절('child_parent_unavailable');
+  }
+  target = root.externalId;
+  if (root !== parent && parent.isOwnComment !== true) return 거절('child_parent_not_own');
   const childAt = 댓글시각값(row);
   if (!Number.isFinite(childAt)) return 거절('child_timestamp_unavailable');
   const selfCtx = { channelHandles: [channel.handle, channel.name].filter(Boolean), officialHandles: doc.officialHandles || [] };
   if (검증.isSelfComment(row, selfCtx)) return 거절('self_comment');
   const handles = [...selfCtx.channelHandles, ...selfCtx.officialHandles]
     .map(검증.handleKey).filter(h => /^[a-z0-9._]{1,64}$/.test(h));
-  const siblings = rows.filter(r => r.channelId === row.channelId && r.parentExternalId === target);
+  const l1Ids = new Set(rows.filter(r => r.channelId === row.channelId && r.parentExternalId === target).map(r => r.externalId));
+  const siblings = rows.filter(r => r.channelId === row.channelId && (r.parentExternalId === target
+    || r.rootExternalId === target || (r.parentExternalId && l1Ids.has(r.parentExternalId))));
   const own = siblings.filter(r => !r.deleted && 검증.isSelfComment(r, selfCtx));
   const ids = new Set(own.map(r => r.externalId));
-  const inboxIds = new Set([parent.id, ...siblings.map(r => r.id)].filter(Boolean));
+  const inboxIds = new Set([root.id, ...siblings.map(r => r.id)].filter(Boolean));
   let latestOwnReply = null;
   let answered = own.some(r => 댓글시각값(r) >= childAt);
   const 참고 = r => {
@@ -538,7 +549,10 @@ function 대댓글자격(row, { rows = [], state = {}, channel = {}, doc = {} } 
   for (const [key, item] of Object.entries(state.items || {})) {
     if (item.channelId !== row.channelId || !['sent', 'unknown', 'sending'].includes(item.status)) continue;
     const thread = item.threadTargetId || item.parentExternalId || item.externalId;
-    if (thread ? thread !== target : !inboxIds.has(item.inboxId) && key !== keyOf(parent)) continue;
+    const sameThread = thread
+      ? thread === target || thread === direct || (item.parentExternalId && l1Ids.has(item.parentExternalId))
+      : inboxIds.has(item.inboxId) || key === keyOf(root);
+    if (!sameThread) continue;
     ids.add(item.remoteReplyId || 'attempt:' + (item.attemptId || key));
     const at = item.sentAt || item.decidedAt;
     if (Date.parse(at) >= childAt) answered = true;
@@ -552,7 +566,7 @@ function 대댓글자격(row, { rows = [], state = {}, channel = {}, doc = {} } 
   const withoutMentions = body.replace(/(^|[^\p{L}\p{N}_.])@[A-Za-z0-9._]{1,64}(?![A-Za-z0-9._])/gu, '$1');
   if (/@[A-Za-z0-9._]/.test(withoutMentions)) return 거절('child_mentions_other');
   if (!/[\p{L}\p{N}👏😍🙌👍💛❤💖💕🥰😊😄😁😀🔥✨🎉💪🌸🙏🫶🤩]/u.test(withoutMentions)) return 거절('empty_mention_only');
-  if (!검증.isSelfComment(parent, selfCtx)) {
+  if (root === parent && !검증.isSelfComment(parent, selfCtx)) {
     if (!own.some(r => 댓글시각값(r) < childAt)) return 거절('child_parent_unanswered');
     if (!mentions.length) {
       if (!authorKeyOf(row) || authorKeyOf(row) !== authorKeyOf(parent)) return 거절('child_not_addressed');
@@ -563,7 +577,8 @@ function 대댓글자격(row, { rows = [], state = {}, channel = {}, doc = {} } 
   // 공식 계정이 양끝에 있을 때만 이름과 날짜 파서에 넘기는 사본에서 지운다.
   const strippedText = body.replace(/^(?:@[A-Za-z0-9._]{1,64}(?=\s|$)\s*)+/, '')
     .replace(/(?:\s+@[A-Za-z0-9._]{1,64})+$/, '').trim();
-  return { ok: true, parent, latestOwnReply, strippedText };
+  const threadContext = { parentText: root.text, ourPriorReply: root === parent ? latestOwnReply?.text || '' : parent.text };
+  return { ok: true, parent, latestOwnReply, strippedText, threadTargetId: target, threadContext };
 }
 
 function 대댓글답장검사(g, row, options) {
@@ -803,6 +818,12 @@ async function run(opts, deps = {}) {
         }
         return String(a.id || '').localeCompare(String(b.id || ''));
       });
+    // 공통 행 변환에서 빠지는 Facebook 원댓글 ID를 복원해 부모가 이번 수집에 없어도 보존한다.
+    const roots = new Map();
+    for (const item of Array.isArray(ws.inbox) ? ws.inbox : []) {
+      if (item?.source === 'api:facebook' && item.rootExternalId) roots.set(item.id, item.rootExternalId);
+    }
+    for (const row of rows) if (row.platform === 'facebook' && roots.has(row.id)) row.rootExternalId = roots.get(row.id);
     const dmIndex = deps.dmIndex || 검증.loadDmCampaignIndex(deps.dmIndexOptions || {});
     const 이번채널 = new Map();
     let 생성수 = 0, 묵은초안수 = 0, 키소진 = false, 쓰기수 = 0;
@@ -888,7 +909,7 @@ async function run(opts, deps = {}) {
     const 기록 = (key, row, persona, fields) => {
       const prev = state.items[key] || {};
       state.items[key] = { ...prev, key, inboxId: row.id, channelId: row.channelId, externalId: row.externalId,
-        threadTargetId: row.parentExternalId || row.externalId, parentExternalId: row.parentExternalId || null,
+        threadTargetId: row.threadTargetId || row.rootExternalId || prev.threadTargetId || row.parentExternalId || row.externalId, parentExternalId: row.parentExternalId || null,
         authorKey: authorKeyOf(row), personaId: persona?.id || null, model: 생성.MODEL, promptVersion: doc.promptVersion, decidedAt: new Date(nowFn()).toISOString(), ...fields };
       저장();
       return state.items[key];
@@ -1105,7 +1126,8 @@ async function run(opts, deps = {}) {
       if (entry && (종결.has(entry.status) || (entry.status === 'failed' && (entry.failures || 0) >= 실패재시도상한))) { 보고('already_processed', entry.status); continue; }
       if (!persona) { 보고('skip', 'no_persona'); continue; }
       const child = row.parentExternalId ? 대댓글자격(row, { rows, state, channel, doc }) : null;
-      const threadContext = child?.ok ? { parentText: child.parent.text, ourPriorReply: child.latestOwnReply?.text || '' } : null;
+      const threadContext = child?.ok ? child.threadContext : null;
+      if (child?.threadTargetId) row.threadTargetId = child.threadTargetId;
       const strippedText = child?.ok ? child.strippedText : undefined;
       const 답장검사 = g => child?.ok ? 대댓글답장검사(g, row, {
         persona, config: cfg, recentReplies: 최근답글(row.channelId), dmKeywords: 키워드들(row, channel, persona),

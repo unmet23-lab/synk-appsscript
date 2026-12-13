@@ -338,6 +338,121 @@ test('Facebook account-authored child comments are observed without asserting a 
   await f.sync();const evidence=f.store.all('socialInbox').find(row=>row.externalId==='200_300').externalReplyEvidence;assert.equal(evidence.replyCount,1);assert.equal(evidence.complete,false);assert.deepEqual(evidence.replyIds,['200_301']);
 });
 
+async function facebookProofFixture(t){
+  const f=fixture(t,{platform:'facebook'});
+  const root={id:'300',message:'질문',from:{id:'900'}};
+  const parent={id:'400',message:'첫 답장',from:{id:'100'},parent:{id:root.id}};
+  const nested={id:'500',message:'추가 답장',from:{id:'100'},parent:{id:parent.id}};
+  const get=id=>f.store.all('socialInbox').find(row=>row.externalId===id);
+  const scan=async(...data)=>{
+    f.advance(1000);
+    f.setHandler(path=>path==='100_200/comments'?json({data}):null);
+    await f.sync();
+  };
+  f.enable();
+  await scan(root,parent);
+  return {...f,root,parent,nested,get,scan};
+}
+
+test('Facebook L2 수집은 옛 L0에서 잘린 20개를 전체 답장 목록으로 저장하지 않는다',async t=>{
+  const f=await facebookProofFixture(t);
+  const {metaReplyProofIds,...root}=f.get('300');
+  const prior={...root.externalReplyEvidence,replyCount:21,replyIds:Array.from({length:20},(_,i)=>String(400+i))};
+  f.store.put('socialInbox',root.id,{...root,externalReplyEvidence:prior});
+  await f.scan(f.nested,f.parent);
+  assert.equal(f.get('500').rootExternalId,'300');
+  assert.equal(f.get('500').metaAccountReply.confirmed,true);
+  assert.equal(f.get('300').metaReplyProofIds,undefined);
+  assert.deepEqual(f.get('300').externalReplyEvidence,prior);
+});
+
+test('Facebook L2 수집은 다른 계정이나 이전 연결의 L0 요약에서 ID를 가져오지 않는다',async t=>{
+  for(const stale of [{sourceAccountId:'999'},{connectionVersion:0}]){
+    const f=await facebookProofFixture(t);
+    const {metaReplyProofIds,...root}=f.get('300');
+    f.store.put('socialInbox',root.id,{...root,externalReplyEvidence:{...root.externalReplyEvidence,...stale,replyIds:['999']}});
+    await f.scan(f.nested);
+    assert.deepEqual(f.get('300').metaReplyProofIds,['500']);
+  }
+});
+
+test('Facebook L2의 숨김과 삭제는 L0의 다른 답장과 직계 답장 수를 보존하면서 해당 ID만 지운다',async t=>{
+  const f=await facebookProofFixture(t);
+  const retained={...f.nested,id:'501'};
+  await f.scan(f.nested,retained);
+  assert.deepEqual(f.get('300').metaReplyProofIds,['400','500','501']);
+  await f.scan({...f.nested,is_hidden:true});
+  assert.deepEqual(f.get('300').metaReplyProofIds,['400','501']);
+  await f.scan(f.nested);
+  assert.deepEqual(f.get('300').metaReplyProofIds,['400','500','501']);
+  const row=f.get('500');
+  f.store.put('socialInbox',row.id,{...row,deleted:true});
+  await f.scan(retained);
+  assert.deepEqual(f.get('300').metaReplyProofIds,['400','501']);
+  assert.deepEqual(f.get('300').externalReplyEvidence.replyIds,['400']);
+});
+
+test('Facebook L0 갱신은 무효가 된 L2를 직계 답장으로 다시 합산하지 않는다',async t=>{
+  for(const change of [{deleted:true},{metaAccountReply:{deleted:true}},{metaAccountReply:{hidden:true}},
+    {metaAccountReply:{confirmed:false}},{metaAccountReply:{connectionVersion:0}},{sourceAccountId:'999'}]){
+    const f=await facebookProofFixture(t);
+    await f.scan(f.nested);
+    const row=f.get('500');
+    f.store.put('socialInbox',row.id,{...row,...change,metaAccountReply:{...row.metaAccountReply,...change.metaAccountReply}});
+    await f.scan(f.parent);
+    const root=f.get('300');
+    assert.deepEqual(root.metaReplyProofIds,['400'],JSON.stringify(change));
+    assert.deepEqual(root.externalReplyEvidence.replyIds,['400']);
+    assert.equal(root.externalReplyEvidence.replyCount,1);
+  }
+});
+
+test('Facebook 재연결 후에는 새 연결에서 다시 확인한 L2만 L0에 남긴다',async t=>{
+  const f=await facebookProofFixture(t);
+  await f.scan(f.nested);
+  assert.deepEqual(f.get('300').metaReplyProofIds,['400','500']);
+  f.store.put('channels',f.channel.id,{...f.channel,connectionVersion:2});
+  f.enable();
+  await f.scan(f.root);
+  assert.ok(!f.get('300').metaReplyProofIds.includes('500'));
+  await f.scan(f.parent);
+  assert.deepEqual(f.get('300').metaReplyProofIds,['400']);
+  await f.scan(f.nested);
+  assert.deepEqual(f.get('300').metaReplyProofIds,['400','500']);
+  assert.equal(f.get('500').metaAccountReply.connectionVersion,2);
+});
+
+async function finishFacebookL1Scan(f,complete){
+  const state=f.store.get('socialInboxConnections',f.channel.id);
+  const at=state.progress.lastCheckpointAt;
+  const end={kind:'reply-end',parentId:'400',postId:'100_200',scanId:'empty',scanLane:'history',observedAt:at,startedAt:at,complete};
+  f.store.put('socialInboxConnections',f.channel.id,{...state,progress:{...state.progress,history:[end]}});
+  await f.scan();
+  assert.deepEqual(f.store.get('socialInboxConnections',f.channel.id).progress.history,[]);
+}
+
+for(const complete of [false,true]){
+  test(`Facebook L1 ${complete?'전체':'부분'} 수집에서 우리 L2 답글이 없으면 L0에 증명 목록을 만들지 않는다`,async t=>{
+    const f=await facebookProofFixture(t);
+    const {metaReplyProofIds,...root}=f.get('300');
+    for(const original of [root,{...root,externalReplyEvidence:null}]){
+      f.store.put('socialInbox',root.id,original);
+      await finishFacebookL1Scan(f,complete);
+      assert.equal(Object.hasOwn(f.get('300'),'metaReplyProofIds'),false);
+      assert.deepEqual(f.get('300'),original);
+    }
+  });
+}
+
+test('Facebook L1 전체 수집에서 빠진 L2는 이후 일부 답글만 수집해도 다시 살아나지 않는다',async t=>{
+  const f=await facebookProofFixture(t);
+  await f.scan(f.nested);
+  await finishFacebookL1Scan(f,true);
+  assert.deepEqual(f.get('300').metaReplyProofIds,['400']);
+  await f.scan({...f.nested,id:'501'});
+  assert.deepEqual(f.get('300').metaReplyProofIds,['400','501']);
+});
+
 test('one-item limits alternate head checks and historical work instead of starving either lane',async t=>{
   const f=fixture(t);f.enable();f.setHandler(path=>path==='200/comments'?json({data:[{id:'300',text:'parent',replies:{data:[{id:'301',text:'one'},{id:'302',text:'two'}]}}]}):null);
   await f.sync(f.member,{maxComments:1});const next=await f.sync(f.member,{maxComments:1});assert.equal(next.coverage.progress.historyCommentsReceived,1);assert.equal(next.coverage.recentStatus,'not-polled');assert.ok(next.coverage.partialReasons.includes('history-comment-limit'));const third=await f.sync(f.member,{maxComments:1});assert.equal(third.coverage.progress.recentCommentsReceived,1);await f.sync(f.member,{maxComments:1});assert.equal(f.store.all('socialInbox').length,3);

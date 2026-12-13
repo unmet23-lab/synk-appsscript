@@ -108,7 +108,7 @@ const defaultMaxCommentsFor=channel=>isMetaThrottledPlatform(channel?.platform)?
 const SCAN_INTERVAL_MS=5*60000,YOUTUBE_SCAN_INTERVAL_MS=30*60000;
 const scanIntervalFor=channel=>channel?.platform==='youtube'?YOUTUBE_SCAN_INTERVAL_MS:SCAN_INTERVAL_MS;
 // Author fields added 2026-12-07 and threadExternalId 2026-12-08: rows saved before gain them without a revision bump.
-const ADDED_FIELDS=new Set(['authorExternalId','isOwnComment','threadExternalId']);
+const ADDED_FIELDS=new Set(['authorExternalId','isOwnComment','threadExternalId','rootExternalId']);
 export function createSocialInboxProvider({store,getCredentials,fetchImpl=globalThis.fetch,clock=()=>new Date().toISOString()}={}){
   if(!store)throw new TypeError('store is required');
   const now=()=>new Date(clock()).toISOString(),inFlight=new Set(),controllers=new Set(),idleWaiters=[];let closed=false,scanning=false,scanTask=null;
@@ -980,34 +980,97 @@ export function createSocialInboxProvider({store,getCredentials,fetchImpl=global
       function normalize(comment,post,parentId=null){
         if(!id(comment?.id))throw fail('INVALID_RESPONSE','댓글 응답의 ID가 올바르지 않아요.',502);
         const body=typeof comment.text==='string'?comment.text:typeof comment.message==='string'?comment.message:'';
-        const parent=id(parentId||comment.parent_id||comment.parent?.id),authors=[comment.from?.id,comment.user?.id].filter(value=>id(value));
-        const isOwnComment=Boolean(authors.length&&authors.every(value=>ownIds.has(value))),ownAuthor=Boolean(parent&&isOwnComment),hidden=comment.hidden===true||comment.is_hidden===true||comment.is_private===true;
+        const parent=id(parentId||comment.parent_id||comment.parent?.id),authors=(channel.platform==='facebook'?[comment.from?.id]:[comment.from?.id,comment.user?.id]).filter(value=>id(value));
+        const isOwnComment=channel.platform==='facebook'?comment.from?.id===accountId:Boolean(authors.length&&authors.every(value=>ownIds.has(value)));
+        const ownAuthor=Boolean(parent&&isOwnComment),hidden=comment.hidden===true||comment.is_hidden===true||comment.is_private===true;
         const authorExternalId=authors.length===1?authors[0]:(authors.find(value=>ownIds.has(value))||authors[0]||null);
         return {externalId:comment.id,authorExternalId,isOwnComment,nativePostId:post.id,parentExternalId:parent,author:clean(comment.username||comment.from?.username||comment.from?.name,120),text:clean(body,10000),remoteCreatedAt:instant(comment.timestamp||comment.created_time),url:sourceUrl(post.url,channel.platform),contentTruncated:body.length>10000,authorKnown:authors.length>0&&!(authors.some(value=>ownIds.has(value))&&authors.some(value=>!ownIds.has(value))),accountReply:ownAuthor&&!hidden,hiddenAccountReply:ownAuthor&&hidden};
       }
+      function facebookRoot(parent,postId){
+        if(channel.platform!=='facebook'||!parent?.parentExternalId||parent.channelId!==channel.id||parent.sourceAccountId!==accountId||parent.nativePostId!==postId)return null;
+        const root=store.get(ROWS,rowKey(parent.parentExternalId));
+        return root&&!root.parentExternalId&&root.channelId===channel.id&&root.sourceAccountId===accountId&&root.nativePostId===postId?root:null;
+      }
+      const connectionVersion=channel.connectionVersion||0;
+      const samePost=(row,postId)=>row.channelId===channel.id&&row.sourceAccountId===accountId&&row.nativePostId===postId;
+      const validNested=row=>row.metaAccountReply?.connectionVersion===connectionVersion&&!row.deleted&&!row.metaAccountReply.deleted
+        &&row.metaAccountReply.confirmed!==false&&row.metaAccountReply.hidden!==true;
+      function validForRoot(child,root){
+        return child.rootExternalId===root.externalId&&samePost(child,root.nativePostId)&&validNested(child);
+      }
       function updateEvidence(parentId,postId,lane,scanId,complete,at,startedAt=at){
         const parent=store.get(ROWS,rowKey(parentId));
-        if(!parent||parent.channelId!==channel.id||parent.sourceAccountId!==accountId||parent.nativePostId!==postId||parent.parentExternalId)return;
+        if(!parent||!samePost(parent,postId))return;
+        const root=facebookRoot(parent,postId);
+        if(parent.parentExternalId&&!root)return;
         if(parent.metaReplyCompleteAt&&parent.metaReplyCompleteAt>at)return;
         if(parent.metaReplyCompleteAt&&parent.metaReplyCompleteAt>startedAt)complete=false;
-        const prior=parent.externalReplyEvidence,children=[...(childIndex.get(parentId)||[])].map(key=>store.get(ROWS,key)).filter(Boolean).filter(row=>row.channelId===channel.id&&row.sourceAccountId===accountId&&row.nativePostId===postId&&row.parentExternalId===parentId&&row.metaAccountReply?.connectionVersion===(channel.connectionVersion||0));
+        const prior=parent.externalReplyEvidence;
+        const linked=[...(childIndex.get(parentId)||[])].map(key=>store.get(ROWS,key))
+          .filter(row=>row&&samePost(row,postId)&&row.parentExternalId===parentId);
+        const children=linked.filter(row=>row.metaAccountReply?.connectionVersion===connectionVersion);
         // Complete scans replace the observed set; partial scans retain earlier proof.
-        const observed=children.filter(row=>scanId===null||row.metaAccountReply?.[lane+'ScanId']===scanId);
+        const seenInScan=row=>scanId===null||row.metaAccountReply?.[lane+'ScanId']===scanId;
+        const observed=children.filter(seenInScan);
         const rows=(complete?observed:children).filter(row=>row.metaAccountReply?.confirmed!==false&&row.metaAccountReply?.hidden!==true);
+        if(root){
+          // L0 요약에는 최대 20개만 들어 있으므로 잘린 요약으로 전체 증명을 만들 수 없다.
+          const rootPrior=root.externalReplyEvidence;
+          const rootPriorBound=rootPrior?.sourceAccountId===accountId&&rootPrior.connectionVersion===connectionVersion;
+          const saved=Array.isArray(root.metaReplyProofIds)?root.metaReplyProofIds:null;
+          if(rootPriorBound&&rootPrior.replyCount>20&&!saved)return;
+          const baseline=saved??(rootPriorBound&&Array.isArray(rootPrior.replyIds)?rootPrior.replyIds:[]);
+          const baseSorted=[...new Set(baseline)].sort();
+          const ids=new Set(baseSorted);
+          for(const child of linked){
+            if(!validNested(child))ids.delete(child.externalId);
+            else if(complete&&!seenInScan(child)){
+              ids.delete(child.externalId);
+              // 다음 부분 수집에서 이번 전체 목록에 없던 답장이 다시 합산되지 않게 한다.
+              store.put(ROWS,child.id,{...child,metaAccountReply:{...child.metaAccountReply,confirmed:false}});
+            }
+          }
+          for(const row of rows)if(validNested(row))ids.add(row.externalId);
+          const nextIds=[...ids].sort();
+          if(nextIds.length!==baseSorted.length||nextIds.some((value,i)=>value!==baseSorted[i]))
+            store.put(ROWS,root.id,{...root,metaReplyProofIds:nextIds});
+          return;
+        }
         if(!complete&&!observed.length)return;
-        const priorBound=prior?.sourceAccountId===accountId&&prior.connectionVersion===(channel.connectionVersion||0);
+        const priorBound=prior?.sourceAccountId===accountId&&prior.connectionVersion===connectionVersion;
         if(!complete&&priorBound&&prior.replyCount>20&&!Array.isArray(parent.metaReplyProofIds))return;
         const hiddenIds=new Set(children.filter(row=>row.metaAccountReply?.hidden===true).map(row=>row.externalId));
-        const priorIds=priorBound?(Array.isArray(parent.metaReplyProofIds)?parent.metaReplyProofIds:prior?.replyIds||[]).filter(value=>id(value)&&!hiddenIds.has(value)):[];
+        // 무효가 된 L2도 L0의 직계 답글로 다시 들어가지 않게 먼저 분리한다.
+        const nestedIds=new Set(),priorIds=[];
+        const savedIds=Array.isArray(parent.metaReplyProofIds)?parent.metaReplyProofIds:priorBound?prior.replyIds||[]:[];
+        for(const value of savedIds){
+          if(!id(value))continue;
+          const child=channel.platform==='facebook'?store.get(ROWS,rowKey(value)):null;
+          if(child?.rootExternalId){
+            if(validForRoot(child,parent))nestedIds.add(value);
+          }else if(priorBound&&!hiddenIds.has(value))priorIds.push(value);
+        }
         const ids=[...new Set([...rows.map(row=>row.externalId),...(!complete?priorIds:[])])].sort();
         const candidates=[...rows];if(!complete&&ids.includes(prior?.latestReplyExternalId))candidates.push({externalId:prior.latestReplyExternalId,remoteCreatedAt:prior.latestReplyAt});
         const latest=candidates.sort((a,b)=>(b.remoteCreatedAt||'').localeCompare(a.remoteCreatedAt||'')||b.externalId.localeCompare(a.externalId))[0];
         if(complete)for(const child of children)store.put(ROWS,child.id,{...child,metaAccountReply:{...child.metaAccountReply,confirmed:ids.includes(child.externalId)}});
         const observedAt=scanId===null?observed.map(row=>row.lastCollectedAt).filter(Boolean).sort().at(-1)||at:at;
         const evidence={source:'meta-read',method:'author-id-match',connectionVersion:channel.connectionVersion||0,sourceAccountId:accountId,replyIds:ids.slice(0,20),replyCount:ids.length,replySetHash:hash(JSON.stringify(ids)),latestReplyExternalId:latest?.externalId||null,latestReplyAt:latest?.remoteCreatedAt||null,observedAt,complete};
-        if(!ids.length&&!prior){if(complete)store.put(ROWS,parent.id,{...parent,metaReplyCompleteAt:at,metaReplyProofIds:[]});return;}
+        const proofIds=nestedIds.size?[...ids,...nestedIds].sort():ids;
+        if(!ids.length&&!prior){if(complete)store.put(ROWS,parent.id,{...parent,metaReplyCompleteAt:at,metaReplyProofIds:proofIds});return;}
         const changed=!prior||['replySetHash','complete','connectionVersion','sourceAccountId','latestReplyAt'].some(key=>prior[key]!==evidence[key]);
-        store.put(ROWS,parent.id,{...parent,externalReplyEvidence:evidence,metaReplyProofIds:ids,metaReplyCompleteAt:complete?at:parent.metaReplyCompleteAt||null,revision:parent.revision+(changed?1:0),updatedAt:changed?at:parent.updatedAt});
+        store.put(ROWS,parent.id,{...parent,externalReplyEvidence:evidence,metaReplyProofIds:proofIds,metaReplyCompleteAt:complete?at:parent.metaReplyCompleteAt||null,revision:parent.revision+(changed?1:0),updatedAt:changed?at:parent.updatedAt});
+      }
+      // Facebook stream은 최신순이라 L2가 먼저 오고 부모들이 다른 페이지에서 뒤늦게 올 수 있다.
+      function linkFacebookChildren(parent,lane,at){
+        const root=facebookRoot(parent,parent.nativePostId);
+        if(!root)return;
+        for(const key of childIndex.get(parent.externalId)||[]){
+          const child=store.get(ROWS,key);
+          if(child?.channelId!==channel.id||child.sourceAccountId!==accountId||child.nativePostId!==parent.nativePostId||child.parentExternalId!==parent.externalId)continue;
+          if(child.rootExternalId!==root.externalId)store.put(ROWS,key,{...child,rootExternalId:root.externalId});
+        }
+        updateEvidence(parent.externalId,parent.nativePostId,lane,null,false,at);
       }
       function saveItem(task,lane,at){
         const {accountReply,hiddenAccountReply,authorKnown,...rawItem}=task.item,key=rowKey(rawItem.externalId),old=store.get(ROWS,key);
@@ -1016,15 +1079,23 @@ export function createSocialInboxProvider({store,getCredentials,fetchImpl=global
         if(old?.lastCollectedAt>observedAt){unchanged++;return;}
         // If a later Meta response omits or conflicts on author ids, keep the already-verified author id and own-comment flag.
         const item=!authorKnown&&old?.sourceAccountId===accountId&&old.authorExternalId!=null?{...rawItem,authorExternalId:old.authorExternalId,isOwnComment:old.isOwnComment===true}:rawItem;
+        const parent=item.parentExternalId?store.get(ROWS,rowKey(item.parentExternalId)):null;
+        if(channel.platform==='facebook')item.rootExternalId=facebookRoot(parent,item.nativePostId)?.externalId||null;
         const collector=lookups?lookups.collectors.get(item.nativePostId):store.all('posts').find(p=>p.channelId===channel.id&&p.externalId===item.nativePostId&&p.source==='api:'+channel.platform);
         const matches=item.url?(lookups?lookups.published.get(comparableUrl(item.url))||[]:store.all('socialPublishJobs').filter(j=>j.channelId===channel.id&&j.status==='published'&&comparableUrl(j.publicationUrl)===comparableUrl(item.url))):[];
         const postId=old?.postId||(matches.length===1?matches[0].postId:''),same=old&&Object.entries(item).every(([k,v])=>old[k]===v||ADDED_FIELDS.has(k)&&old[k]===undefined)&&old.postId===postId&&old.collectorPostId===(collector?.id||null);
-        const parent=item.parentExternalId?store.get(ROWS,rowKey(item.parentExternalId)):null;
         const currentAuthorProof=accountReply&&!(parent?.metaReplyCompleteAt>observedAt&&!old?.metaAccountReply?.confirmed);
         const currentHiddenProof=hiddenAccountReply&&!(parent?.metaReplyCompleteAt>observedAt);
         const metaAccountReply=currentAuthorProof||currentHiddenProof?{...(old?.metaAccountReply||{}),connectionVersion:channel.connectionVersion||0,[lane+'ScanId']:task.scanId,confirmed:!currentHiddenProof,hidden:currentHiddenProof===true}:old?.metaAccountReply||null;
         const row={...old,...item,id:key,channelId:channel.id,postId,collectorPostId:collector?.id||null,kind:'comment',source:'api:'+channel.platform,sourceAccountId:accountId,revision:(old?.revision||0)+(same?0:1),status:old?.status||'open',assigneeId:old?.assigneeId||initial.user.id,replyDraft:old?.replyDraft||'',outboundSent:old?.outboundSent===true,createdBy:old?.createdBy||user.id,createdAt:old?.createdAt||at,updatedAt:same?old.updatedAt:at,importedAt:old?.importedAt||at,lastCollectedAt:observedAt,metaAccountReply};
         if(channel.platform==='facebook'){
+          // L0만 다시 받은 경우에도 삭제되거나 이전 연결에서 확인한 L2 증명은 걷어낸다.
+          if(!row.parentExternalId&&Array.isArray(row.metaReplyProofIds)){
+            row.metaReplyProofIds=row.metaReplyProofIds.filter(value=>{
+              const child=store.get(ROWS,rowKey(value));
+              return !child?.rootExternalId||validForRoot(child,row);
+            });
+          }
           const validEdgeProof=task.fromPostCommentsEdge===true&&task.sourcePostId===item.nativePostId&&item.nativePostId.startsWith(accountId+'_');
           const prior=old?.metaPostProof;
           row.metaPostProof=validEdgeProof?{
@@ -1034,9 +1105,18 @@ export function createSocialInboxProvider({store,getCredentials,fetchImpl=global
             prior.nativePostId===item.nativePostId&&prior.externalId===item.externalId&&
             (prior.parentExternalId??null)===(item.parentExternalId??null)?prior:null;
         }
-        store.put(ROWS,key,row);if(!old&&row.parentExternalId)addChild(row);if(!old)imported++;else if(!same)updated++;else unchanged++;
+        store.put(ROWS,key,row);
+        if(row.parentExternalId&&(!old||channel.platform==='facebook'&&old.parentExternalId!==row.parentExternalId))addChild(row);
+        if(!old)imported++;else if(!same)updated++;else unchanged++;
         if(currentAuthorProof||currentHiddenProof)updateEvidence(item.parentExternalId,item.nativePostId,lane,task.scanId,false,observedAt,task.startedAt||observedAt);
         if(!item.parentExternalId&&!old?.externalReplyEvidence)updateEvidence(item.externalId,item.nativePostId,lane,null,false,at);
+        if(channel.platform==='facebook'&&(!old||old.parentExternalId!==row.parentExternalId)&&childIndex.has(row.externalId)){
+          if(row.parentExternalId)linkFacebookChildren(row,lane,at);
+          else for(const childKey of childIndex.get(row.externalId)){
+            const child=store.get(ROWS,childKey);
+            if(child?.parentExternalId===row.externalId&&childIndex.has(child.externalId))linkFacebookChildren(child,lane,at);
+          }
+        }
       }
       function checkpoint(tasks,lane,{items=[],ends=[],done=false}={}){
         const at=now();

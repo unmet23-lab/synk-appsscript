@@ -1006,7 +1006,21 @@ test('GPT-GB7: a collected row whose thread id differs from its top-level commen
 });
 
 // HTTP contract of reply/quick and moderation/delete (self-contained in the company release candidate, with optional tools/ client check in the monorepo).
-async function httpFixture(t,handler){
+// 포트를 열 수 없는 워커에서도 같은 HTTP 서버의 요청 파싱, 라우팅, 직렬화까지 확인한다.
+async function inMemoryHttp(server){
+  const {duplexPair}=await import('node:stream'),{request}=await import('node:http');
+  return (url,{method,headers,body,signal})=>new Promise((resolve,reject)=>{
+    const [client,peer]=duplexPair();
+    server.emit('connection',peer);
+    const req=request(url,{method,headers:{...headers,connection:'close'},signal,createConnection:()=>client},res=>{
+      const chunks=[];
+      res.on('data',chunk=>chunks.push(chunk)).on('error',reject);
+      res.on('end',()=>resolve(new Response(Buffer.concat(chunks),{status:res.statusCode,headers:res.headers})));
+    });
+    req.on('error',reject).end(body);
+  });
+}
+async function httpFixture(t,handler,inMemory=false){
   const {createCompanyApp}=await import('./server.mjs'),{createRequire}=await import('node:module');
   let workspace=null;try{workspace=createRequire(import.meta.url)('../../../../../tools/sns댓글소통/lib/워크스페이스.js');}catch{}
   const directory=mkdtempSync(join(tmpdir(),'synk-social-replies-http-')),calls=[];let at='2026-10-13T00:00:00.000Z';
@@ -1023,11 +1037,21 @@ async function httpFixture(t,handler){
   app.store.put('channels','ig',{id:'ig',displayName:'합성 계정',platform:'instagram',handle:'fixture',externalId:'100',connectionVersion:1,ownerIds:[writer.id],teamId:'a',active:true});
   app.store.setSecret('channel:ig',{accessToken:'synthetic-http-meta-token',expiresAt:'2099-01-01T00:00:00.000Z',authType:'instagram-login',apiVersion:'v26.0',scope:'instagram_business_basic instagram_business_manage_comments'});
   for(const id of ['301','302','303','304'])app.store.put('socialInbox','inbox-'+id,{id:'inbox-'+id,channelId:'ig',revision:1,kind:'comment',source:'api:instagram',sourceAccountId:'100',externalId:id,nativePostId:'200',text:'원댓글 '+id,author:'reader',url:'https://www.instagram.com/p/HTTP/',importedAt:'2026-10-13T00:00:00Z',updatedAt:'2026-10-13T00:00:00Z',outboundSent:false});
-  const token=app.store.mint('session',writer.id,{csrfToken:'http-csrf'},60);await app.start();const base='http://127.0.0.1:'+app.server.address().port;
+  const token=app.store.mint('session',writer.id,{csrfToken:'http-csrf'},60);
+  if(!inMemory){
+    try{await app.start();}
+    catch(error){
+      if(error.code!=='EPERM'||error.syscall!=='listen')throw error;
+      return httpFixture(t,handler,true);
+    }
+  }
+  const base=inMemory?app.origin:'http://127.0.0.1:'+app.server.address().port;
+  const fetchImpl=inMemory?await inMemoryHttp(app.server):globalThis.fetch;
   const headers=(extra={})=>({cookie:'synk_company_session='+token,'x-csrf-token':'http-csrf',origin:app.origin,...extra});
-  const postJson=async(path,body)=>{const res=await fetch(base+path,{method:'POST',headers:headers({'content-type':'application/json'}),body:JSON.stringify(body)});return {status:res.status,body:await res.json()};};
-  const client=workspace?Object.assign(new workspace.WorkspaceClient({origin:app.origin,base,fetchImpl:globalThis.fetch}),{cookie:'synk_company_session='+token,csrf:'http-csrf'}):{base,headers};
-  return {app,calls,client,workspace,base,headers,postJson,row:id=>({id:'inbox-'+id,revision:app.store.get('socialInbox','inbox-'+id).revision}),posts:()=>calls.filter(c=>c.startsWith('POST')).length,advance:ms=>at=new Date(Date.parse(at)+ms).toISOString()};
+  const post=(path,body)=>fetchImpl(base+path,{method:'POST',headers:headers({'content-type':'application/json'}),body:JSON.stringify(body)});
+  const postJson=async(path,body)=>{const res=await post(path,body);return {status:res.status,body:await res.json()};};
+  const client=workspace?Object.assign(new workspace.WorkspaceClient({origin:app.origin,base,fetchImpl}),{cookie:'synk_company_session='+token,csrf:'http-csrf'}):{base,headers};
+  return {app,calls,client,workspace,base,headers,fetchImpl,postJson,row:id=>({id:'inbox-'+id,revision:app.store.get('socialInbox','inbox-'+id).revision}),posts:()=>calls.filter(c=>c.startsWith('POST')).length,advance:ms=>at=new Date(Date.parse(at)+ms).toISOString()};
 }
 
 test('GB7 HTTP reply/quick: a pre-send SNS 503 answers 502 with code and preAttempt, and the client records failed instead of unknown',async t=>{
@@ -1563,7 +1587,7 @@ test('GE8 Threads preview → send: a deadline that passes while the container i
 
 test('GE8 HTTP reply/preview and reply/send answer 409 REPLY_WINDOW_EXPIRED with code and preAttempt',async t=>{
   const f=await httpFixture(t,()=>null);
-  const post=(path,body)=>fetch(f.client.base+path,{method:'POST',headers:f.client.headers({'content-type':'application/json'}),body:JSON.stringify(body)});
+  const post=(path,body)=>f.fetchImpl(f.client.base+path,{method:'POST',headers:f.client.headers({'content-type':'application/json'}),body:JSON.stringify(body)});
   const past=new Date(Date.parse('2026-10-13T00:00:00.000Z')-1000).toISOString();
   let raw=await post('/api/social/inbox/reply/preview',{inboxId:'inbox-301',revision:1,text:'답장',deadlineAt:past});
   assert.equal(raw.status,409);assert.deepEqual(await raw.json(),{error:'허용된 답장 시간 창이 지나 답장을 보내지 않았어요.',code:'REPLY_WINDOW_EXPIRED',preAttempt:true});
@@ -1587,7 +1611,7 @@ function childFixture(t, platform='instagram'){
   f.store.put('socialInbox',f.row.id,{...f.row,externalId:childId,parentExternalId:target,remoteCreatedAt:'2026-10-12T23:58:00Z'});
   const reply=(id,text,at,owner='100')=>ig
     ?{id,text,from:{id:owner},parent_id:target,media:{id:'200'},timestamp:at}
-    :{id,message:text,from:{id:owner},parent:{id:target},object:{id:'100_200'},created_time:at,can_comment:true};
+    :{id,message:text,from:{id:owner},parent:{id:target},object:{id:'100_200'},created_time:at,can_comment:true,comment_count:0};
   const child=reply(childId,f.row.text,'2026-10-12T23:58:00Z','900');
   const prior=reply('500','@reader 첫 답장','2026-10-12T23:55:00Z');
   const result=reply('501','최종 답장','2026-10-13T00:00:00Z');
@@ -1806,6 +1830,142 @@ test('Facebook 대댓글의 페이지 별칭은 원격 ID나 계정 이름으로
     assert.equal(reads.length,1);
     assert.equal(new URL(reads[0].url).searchParams.get('fields'),'id,name,username');
   }
+});
+
+function nestedFacebook(t,{legacy=false}={}){
+  const f=childFixture(t,'facebook'),direct=f.prior.id,directEdge=direct+'/comments';
+  const root=facebookComment(f.row,{object:{id:f.row.nativePostId}});
+  const rootRow={...f.row,id:'root',metaReplyProofIds:[direct]};
+  const parentRow={...f.row,id:'parent',externalId:direct,parentExternalId:f.target,text:f.prior.message,isOwnComment:true};
+  const childRow={...f.store.get('socialInbox','inbox'),parentExternalId:direct,...(legacy?{}:{rootExternalId:f.target})};
+  for(const row of [rootRow,parentRow,childRow])f.store.put('socialInbox',row.id,row);
+  f.child.parent={id:direct};
+  delete f.child.from;
+  f.data.splice(0,1);
+  const nested=[f.child];
+  f.remote[f.target]=root;
+  f.remote[directEdge]={data:nested};
+  const requests=()=>f.calls.map(c=>c.init.method+' '+new URL(c.url).pathname.split('/').slice(2).join('/'));
+  const view=()=>f.service.workspace(f.member).items.find(item=>item.inboxId==='inbox');
+  return {...f,root,rootRow,parentRow,childRow,direct,directEdge,nested,requests,view};
+}
+
+test('Facebook L2 미리보기와 전송은 L0와 L1을 고정하고 두 목록을 다시 확인한 뒤 L0에만 쓴다',async t=>{
+  for(const legacy of [false,true]){
+    const f=nestedFacebook(t,{legacy});
+    f.child.message_tags=[{id:'100'}];
+    assert.equal(f.view().canReply,true);
+    const preview=await f.preview();
+    if(legacy)f.store.remove('socialInbox','parent');
+    f.nested.push({id:'502',parent:{id:f.direct},message:'다른 질문'});
+    const {attempt}=await f.send(preview);
+    assert.equal(attempt.status,'sent');
+    for(const record of [f.store.get('socialReplyPreviews',preview.preview.id),f.store.get('socialReplyAttempts',attempt.id),attempt]){
+      assert.equal(record.threadTargetId,f.target);
+      assert.equal(record.directParentId,f.direct);
+    }
+    const saved=f.store.get('socialReplyAttempts',attempt.id);
+    assert.equal(saved.externalId,f.childId);
+    assert.equal(saved.parentExternalId,f.direct);
+    assert.deepEqual(saved.priorOwnReplyIds,[f.direct,f.childId,'502']);
+    assert.deepEqual(f.requests().filter(r=>r.endsWith('/comments')),[
+      'GET '+f.edge,'GET '+f.directEdge,'GET '+f.edge,'GET '+f.directEdge,'POST '+f.edge,
+    ]);
+  }
+});
+
+test('Facebook L2는 장부와 무관하게 원격 L1 작성자, 루트 깊이, 게시물과 태그를 확인한다',async t=>{
+  for(const [code,change] of [
+    ['COMMENT_MISMATCH',f=>{f.prior.from={id:'999'};}],
+    ['COMMENT_MISMATCH',f=>{delete f.prior.from;}],
+    ['COMMENT_MISMATCH',f=>{f.root.parent={id:'777'};}],
+    ['COMMENT_MISMATCH',f=>{f.root.object={id:'100_999'};}],
+    ['COMMENT_MISMATCH',f=>{f.store.put('socialInbox','inbox',{...f.childRow,rootExternalId:'777'});}],
+    ['COMMENT_UNAVAILABLE',f=>{f.root.is_hidden=true;}],
+    ['CHILD_MENTIONS_OTHER',f=>{f.child.message_tags=[{id:'999'}];}],
+    ['CHILD_ALREADY_ANSWERED',f=>{f.prior.created_time=f.child.created_time;}],
+    ['OWN_COMMENT_PROTECTED',f=>{f.nested[0]={...f.child,from:{id:'100'}};}],
+    ['DUPLICATE_THREAD_REPLY',f=>{f.prior.message='최종 답장';}],
+    ['THREAD_REPLY_LIMIT',f=>{f.nested.push({...f.reply('600','이전 답장',f.prior.created_time),parent:{id:f.direct}});}],
+    ['REPLY_HISTORY_INCOMPLETE',f=>{f.nested.push({...f.prior,parent:{id:f.direct}});}],
+    ['REPLY_HISTORY_INCOMPLETE',f=>{f.nested.push(f.child);}],
+    ['REPLY_HISTORY_INVALID',f=>{f.nested.push({...f.prior,id:'602'});}],
+  ]){
+    const f=nestedFacebook(t);
+    change(f);
+    await assert.rejects(f.preview(),{code,status:409});
+    assert.ok(f.calls.every(c=>c.init.method==='GET'),code);
+  }
+});
+
+test('Facebook L2는 L1이 타인이거나 L0가 최상위가 아니면 수신함에서 답장을 허용하지 않는다',t=>{
+  const f=nestedFacebook(t);
+  for(const row of [{...f.parentRow,isOwnComment:false,isAccountReply:true},{...f.rootRow,parentExternalId:'123'}]){
+    f.store.put('socialInbox',row.id,row);
+    assert.equal(f.view().canReply,false);
+    assert.equal(f.view().reason,'Facebook에서 우리 답글 아래 달린 대댓글만 답장할 수 있어요.');
+    f.store.put('socialInbox',row.id,row.id==='parent'?f.parentRow:f.rootRow);
+  }
+});
+
+test('Facebook L2는 object가 빠지면 L0의 toplevel과 L1, L2의 stream 소속 또는 부모까지 일치하는 수집 증명을 요구한다',async t=>{
+  const f=nestedFacebook(t),filters=[];
+  for(const comment of [f.root,f.prior,f.child])delete comment.object;
+  const prove=row=>f.store.put('socialInbox',row.id,{...row,metaPostProof:facebookPostProof(row)});
+  for(const row of [f.rootRow,f.parentRow,f.childRow])prove(row);
+  f.remote[f.row.nativePostId+'/comments']=url=>{
+    const filter=url.searchParams.get('filter');
+    filters.push(filter);
+    return json({data:filter==='toplevel'?[f.root]:[f.prior,f.child]});
+  };
+  await f.preview();
+  assert.deepEqual(filters,[]);
+  f.store.put('socialInbox','root',f.rootRow);
+  for(const row of [f.parentRow,f.childRow])f.store.put('socialInbox',row.id,{...row,metaPostProof:{...facebookPostProof(row),parentExternalId:'999'}});
+  await f.preview();
+  assert.deepEqual(filters,['toplevel','stream','stream']);
+  prove(f.rootRow);
+  for(const wrong of [f.prior,f.child]){
+    f.remote[f.row.nativePostId+'/comments']={data:[f.prior,f.child].map(c=>c===wrong?{...c,parent:{id:'999'}}:c)};
+    await assert.rejects(f.preview(),{code:'COMMENT_MISMATCH',status:409});
+  }
+});
+
+test('Facebook L2 unknown은 L1 수집 행이 바뀌어도 고정된 두 목록을 재조회하고 L0에 착지한 답장만 인정한다',async t=>{
+  const f=nestedFacebook(t,{legacy:true});
+  f.settings.unknown=true;
+  const {attempt}=await f.send(await f.preview());
+  assert.equal(attempt.status,'unknown');
+  assert.equal(f.service.workspace(f.member).items.find(r=>r.inboxId==='root').canReply,false);
+  f.advance(11*60000);
+  f.store.put('socialInbox','parent',{...f.parentRow,parentExternalId:'777',isOwnComment:false});
+  const recheck=()=>f.service.recheck(f.member,{attemptId:attempt.id});
+  const reconcile=()=>f.service.reconcile(f.member,{attemptId:attempt.id,remoteReplyId:f.result.id});
+  f.store.put('socialInbox','inbox',{...f.childRow,parentExternalId:'444'});
+  await assert.rejects(recheck(),{code:'CONNECTION_CHANGED'});
+  await assert.rejects(reconcile(),{code:'CONNECTION_CHANGED'});
+  f.store.put('socialInbox','inbox',f.childRow);
+  f.result.parent={id:f.direct};
+  f.nested.push(f.result);
+  await assert.rejects(reconcile(),{code:'REPLY_PROOF_MISMATCH'});
+  await assert.rejects(recheck(),{code:'RECHECK_AMBIGUOUS'});
+  f.nested.pop();
+  f.result.parent={id:f.target};
+  f.data.push(f.result);
+  const start=f.calls.length;
+  const checked=await recheck();
+  assert.deepEqual(f.requests().slice(start).filter(r=>r.endsWith('/comments')),['GET '+f.edge,'GET '+f.directEdge]);
+  assert.equal(checked.attempt.status,'sent');
+  assert.equal(checked.attempt.remoteReplyId,f.result.id);
+  assert.equal(f.calls.filter(c=>c.init.method==='POST').length,1);
+});
+
+test('Instagram L2는 부모가 우리 계정이어도 미리보기와 즉시 전송에서 차단한다',async t=>{
+  const f=childFixture(t);
+  f.remote[f.target]={id:f.target,parent_id:'299',media:{id:'200'},from:{id:'100'}};
+  await assert.rejects(f.preview(),{code:'COMMENT_MISMATCH',status:409});
+  await assert.rejects(f.service.quickSend(f.member,{inboxId:'inbox',revision:1,text:'답장'}),{code:'COMMENT_MISMATCH',status:409});
+  assert.ok(f.calls.every(c=>c.init.method==='GET'));
 });
 
 test('Threads와 YouTube 대댓글은 미리보기와 즉시 전송 모두 원격 호출 전에 막는다',async t=>{
