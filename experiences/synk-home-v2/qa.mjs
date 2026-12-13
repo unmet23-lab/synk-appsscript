@@ -587,7 +587,7 @@ try {
     const lines = (el) => { if (!el) return -1; const lh = parseFloat(getComputedStyle(el).lineHeight); return Math.round(el.getBoundingClientRect().height / lh); };
     const wide = [...document.querySelectorAll('body *')].filter((el) => {
       const b = el.getBoundingClientRect();
-      return b.width && b.right > de.clientWidth + 1 && !el.closest('.reel,.foot .word,.side.r,nav#gnb,.tour-tabs,.guide-table-wrap,[aria-hidden="true"]') && getComputedStyle(el).visibility !== 'hidden';
+      return b.width && b.right > de.clientWidth + 1 && !el.closest('.reel,.foot .word,.side.r,nav#gnb,.tour-tabs,.guide-table-wrap,[data-scroll-x],[aria-hidden="true"]') && getComputedStyle(el).visibility !== 'hidden';
     }).slice(0, 4).map((el) => el.tagName.toLowerCase() + (el.className && typeof el.className === 'string' ? '.' + el.className.trim().split(/\s+/).join('.') : ''));
     const overlap = [...document.querySelectorAll('.hof-head')].flatMap((head) => {
       const h2 = head.querySelector('h2'), side = head.querySelector('.hof-side');

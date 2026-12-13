@@ -552,6 +552,7 @@ test('Wave 4B lando.css 해시: 45쪽 모두 같은 ?v=가 lando.css의 CRLF SHA
   const files = [];
   (function walk(d) { for (const e of fs.readdirSync(d, { withFileTypes: true })) { const p = path.join(d, e.name); if (e.isDirectory()) walk(p); else if (e.name === 'index.html') files.push(p); } })(PUBLIC);
   const linked = files.filter((f) => fs.readFileSync(f, 'utf8').includes('/assets/v13/lando.css?v='));
-  assert.equal(linked.length, 45);
+  // 45쪽에 2026-12-13 관용구 말 쪽 88개와 목록 쪽 하나(/en/korean/idioms/w/)가 더해져 134쪽이다
+  assert.equal(linked.length, 134);
   for (const f of linked) assert.ok(fs.readFileSync(f, 'utf8').includes(`/assets/v13/lando.css?v=${h}"`), path.relative(PUBLIC, f));
 });

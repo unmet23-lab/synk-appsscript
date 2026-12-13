@@ -64,6 +64,16 @@
       "verified": 3,
       "cdnVerified": 3,
       "cdnFailed": 0
+    },
+    "detail": {
+      "count": 3,
+      "totalMB": 0.51,
+      "uploaded": 3,
+      "kept": 0,
+      "verified": 3,
+      "cdnVerified": 3,
+      "cdnFailed": 0,
+      "note": "상세쪽 콘텐츠 숏폼 선반(2026-12-13)"
     }
   },
   "liveMedia": {
@@ -338,6 +348,30 @@
       "gcsUrl": "https://storage.googleapis.com/synk-cdn-media-unmet25/site/v1/world-songs/c037c1521d1eca21/vowel-dance.mp4",
       "bytes": 17151497,
       "sha256": "c037c1521d1eca211d2419520c04f743382eb3726d5b1a537e272dd25c173d89"
+    },
+    "assets/v13/dp/mn-deuseyo.mp4": {
+      "group": "detail",
+      "object": "site/v1/detail/1d19f01b05857e73/mn-deuseyo.mp4",
+      "cdnUrl": "https://cdn.synk.im/site/v1/detail/1d19f01b05857e73/mn-deuseyo.mp4",
+      "gcsUrl": "https://storage.googleapis.com/synk-cdn-media-unmet25/site/v1/detail/1d19f01b05857e73/mn-deuseyo.mp4",
+      "bytes": 154232,
+      "sha256": "1d19f01b05857e73715584fdb21bea746e4493565932f99842205c8f2611233b"
+    },
+    "assets/v13/dp/mn-kkuljam.mp4": {
+      "group": "detail",
+      "object": "site/v1/detail/4ab76d3230f6489d/mn-kkuljam.mp4",
+      "cdnUrl": "https://cdn.synk.im/site/v1/detail/4ab76d3230f6489d/mn-kkuljam.mp4",
+      "gcsUrl": "https://storage.googleapis.com/synk-cdn-media-unmet25/site/v1/detail/4ab76d3230f6489d/mn-kkuljam.mp4",
+      "bytes": 202235,
+      "sha256": "4ab76d3230f6489dce0bf47d4064bf71ca3f3e05e601085a4c3560aa5d63ce74"
+    },
+    "assets/v13/dp/mn-masisseul.mp4": {
+      "group": "detail",
+      "object": "site/v1/detail/b2e4870d2d2f091e/mn-masisseul.mp4",
+      "cdnUrl": "https://cdn.synk.im/site/v1/detail/b2e4870d2d2f091e/mn-masisseul.mp4",
+      "gcsUrl": "https://storage.googleapis.com/synk-cdn-media-unmet25/site/v1/detail/b2e4870d2d2f091e/mn-masisseul.mp4",
+      "bytes": 182307,
+      "sha256": "b2e4870d2d2f091ef2741536db351dbfa3ebb432b3b4b57a16c8ab85375e9182"
     }
   },
   "archivedOrphans": [
