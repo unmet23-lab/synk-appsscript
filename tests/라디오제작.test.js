@@ -2611,7 +2611,7 @@ test('RN1: 렌더러는 인자 → 환경 변수 → 저장소 빌드 순서로 
   const saved = process.env.SYNK_RADIO_RENDER_BIN;
   try {
     delete process.env.SYNK_RADIO_RENDER_BIN;
-    assert.throws(() => R.findRenderBinary({ repoRoot: repo }), /cargo \+1\.99\.1-x86_64-pc-windows-msvc build --release --locked/);
+    assert.throws(() => R.findRenderBinary({ repoRoot: repo }), /cargo build --release --locked --manifest-path tools\/Cargo\.toml -p synk-radio-render/);
     const built = path.join(repo, 'tools', 'synkbrief-radio-render', 'target', 'release', process.platform === 'win32' ? 'synk-radio-render.exe' : 'synk-radio-render');
     fs.mkdirSync(path.dirname(built), { recursive: true });
     fs.writeFileSync(built, 'x');
