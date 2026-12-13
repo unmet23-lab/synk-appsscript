@@ -119,14 +119,47 @@ function prune(binDir) {
   return pruneOldNativeBinaries({ binDir, activeHashes });
 }
 
-function install(args = []) {
-  const update = args.length === 1 && args[0] === '--update-pins';
-  if (args.length && !update) throw Error('node tools/cortex-native/install.cjs [--update-pins]');
-  const key = platformKey();
-  const pins = readJsonSafeSync(pinsPath);
-  if (pins.schema !== 'synk-cortex-native-pins/v1' || pins.protocolVersion !== 1 || !Object.hasOwn(pins.binaries, key)) {
+function readPins(key, file) {
+  const pins = readJsonSafeSync(file);
+  if (pins?.schema !== 'synk-cortex-native-pins/v1' || pins.protocolVersion !== 1 ||
+      !pins.binaries || typeof pins.binaries !== 'object' || Array.isArray(pins.binaries) || !Object.hasOwn(pins.binaries, key)) {
     throw Error('CORTEX_UNSUPPORTED_PLATFORM_OR_PINS');
   }
+  return pins;
+}
+
+// Hash the exact bytes that will be uploaded. Never execute a foreign build.
+function readArtifact(key, file) {
+  if (key !== 'linux-x64' && key !== 'win32-x64') throw Error('CORTEX_UNSUPPORTED_PLATFORM_OR_PINS');
+  const stat = fs.lstatSync(file);
+  if (!stat.isFile() || !stat.size) throw Error('CORTEX_BINARY_INVALID');
+  const bytes = fs.readFileSync(file);
+  if (bytes.length !== stat.size) throw Error('CORTEX_BINARY_SIZE_MISMATCH');
+  const magic = key === 'linux-x64' ? '\x7fELF' : 'MZ';
+  if (bytes.subarray(0, magic.length).toString('latin1') !== magic) {
+    throw Error(key === 'linux-x64' ? 'CORTEX_ELF_INVALID' : 'CORTEX_EXE_INVALID');
+  }
+  return { bytes, pin: { sha256: sha256Hex(bytes), size: bytes.length } };
+}
+
+function writePin(key, pin, file) {
+  const pins = readPins(key, file);
+  pins.binaries[key] = pin;
+  writeJsonAtomicSync(file, pins, { rootDir: path.dirname(file), mode: 0o644 });
+}
+
+function setPin(key, artifact, file = pinsPath) {
+  const { pin } = readArtifact(key, artifact);
+  writePin(key, pin, file);
+  return { platform: key, ...pin };
+}
+
+function install(args = []) {
+  if (args.length === 3 && args[0] === '--set-pin') return setPin(args[1], args[2]);
+  const update = args.length === 1 && args[0] === '--update-pins';
+  if (args.length && !update) throw Error('node tools/cortex-native/install.cjs [--update-pins | --set-pin <platformKey> <elfOrExePath>]');
+  const key = platformKey();
+  const pins = readPins(key, pinsPath);
   const binDir = path.resolve(defaultNativeBinDir());
   if (!update) {
     const existing = verifyPinnedBinary({ binDir });
@@ -140,8 +173,7 @@ function install(args = []) {
     }
   }
   const { candidate, rows } = prepareIndex(build(), update);
-  const bytes = fs.readFileSync(candidate);
-  const pin = { sha256: sha256Hex(bytes), size: bytes.length };
+  const { bytes, pin } = readArtifact(key, candidate);
   if (!update && (pins.binaries[key]?.sha256 !== pin.sha256 || pins.binaries[key]?.size !== pin.size)) {
     throw Error('CORTEX_BUILD_NOT_PINNED');
   }
@@ -154,10 +186,7 @@ function install(args = []) {
   if (fs.statSync(file).size !== pin.size || sha256FileSync(file) !== pin.sha256) throw Error('CORTEX_INSTALL_HASH_MISMATCH');
   installIndex(file, rows);
   const version = smoke(file);
-  if (update) {
-    pins.binaries[key] = pin;
-    writeJsonAtomicSync(pinsPath, pins, { rootDir: __dirname, mode: 0o644 });
-  }
+  if (update) writePin(key, pin, pinsPath);
   const verified = verifyPinnedBinary({ binDir });
   if (!verified.available || verified.sha256 !== pin.sha256) throw Error('CORTEX_PIN_VERIFICATION_FAILED');
   return { file, version, ...pin, prune: prune(binDir) };
@@ -167,4 +196,4 @@ if (require.main === module) {
   try { console.log(JSON.stringify(install(process.argv.slice(2)))); }
   catch (error) { console.error(error.message); process.exitCode = 1; }
 }
-module.exports = { build, install };
+module.exports = { build, install, readArtifact, setPin };

@@ -13,7 +13,8 @@ const DEFAULT_TIMEOUT_MS = 30_000;
 const BINARY_NAME = /^synk-cortex-([0-9a-f]{12})(?:\.exe)?$/;
 
 const MUTATING_COMMANDS = Object.freeze(new Set([
-  'wal', 'wal-commit', 'wal-recover', 'ledger', 'ledger-drain', 'net', 'vault-encrypt',
+  'wal', 'wal-commit', 'wal-recover', 'ledger', 'ledger-append', 'spool-append', 'ledger-drain',
+  'distill-pack', 'net', 'vault-encrypt',
 ]));
 
 function parseNativeMode(env = process.env) {
@@ -132,6 +133,17 @@ function pruneOldNativeBinaries({
     }
   }
   return counts;
+}
+
+// Attach provenance to the in-process result without changing its on-disk schema.
+function nativeResult(frame) {
+  if (frame.error) throw Object.assign(new Error(frame.error), { code: frame.error.split(':')[0] });
+  const value = frame.result;
+  if (value && typeof value === 'object') {
+    Object.defineProperty(value, 'meta', { value: frame.meta, configurable: true });
+    if (!Object.hasOwn(value, 'engine')) Object.defineProperty(value, 'engine', { value: frame.meta.engine, configurable: true });
+  }
+  return value;
 }
 
 function normalizeParityOutput(envelope) {
@@ -334,5 +346,5 @@ async function runNativeCommand({
 
 module.exports = {
   parseNativeMode, platformKey, defaultNativeBinDir, hashedBinaryName, verifyPinnedBinary,
-  pruneOldNativeBinaries, runNativeCommand, runNativeCommandSync, normalizeParityOutput,
+  pruneOldNativeBinaries, runNativeCommand, runNativeCommandSync, normalizeParityOutput, nativeResult,
 };

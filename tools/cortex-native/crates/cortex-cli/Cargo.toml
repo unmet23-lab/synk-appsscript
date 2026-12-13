@@ -14,3 +14,6 @@ cortex-core = { path = "../cortex-core" }
 cortex-scan = { path = "../cortex-scan" }
 cortex-memory = { path = "../cortex-memory" }
 cortex-wal = { path = "../cortex-wal" }
+cortex-lex = { path = "../cortex-lex" }
+cortex-ledger = { path = "../cortex-ledger" }
+cortex-net = { path = "../cortex-net" }

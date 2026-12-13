@@ -60,7 +60,7 @@ test('Workspace includes only internal tools and keeps Win32 binaries opt-in', (
   const manifest = fs.readFileSync(path.join(tools, 'Cargo.toml'), 'utf8');
   const list = key => JSON.parse(manifest.match(new RegExp('^' + key + ' = (\\[[^\\]]*\\])', 'm'))[1].replace(/,\s*]/, ']'));
   const common = ['media-gate-rs', 'synkbrief-radio-render', 'field-cards-hook', 'now-hook-bench', 'record-search',
-    ...['core', 'scan', 'wal', 'memory', 'cli'].map(s => 'cortex-native/crates/cortex-' + s)];
+    ...['core', 'scan', 'wal', 'memory', 'lex', 'ledger', 'net', 'cli'].map(s => 'cortex-native/crates/cortex-' + s)];
   assert.deepEqual(list('default-members').sort(), common.sort());
   const all = list('members');
   assert.deepEqual(all.sort(), [...common, 'hidden-run', 'windows-helper'].sort());

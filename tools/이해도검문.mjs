@@ -24,6 +24,8 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { readJsonSafeSync, sha256Hex as sha256, stripUtf8Bom } from './lib/cortex-common.mjs';
+import { runNativeCommandSync, nativeResult } from './lib/cortex-native-bridge.mjs';
+import syntax from './lib/cortex-syntax.cjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const REPO = path.resolve(HERE, '..');
@@ -143,6 +145,7 @@ const BANNED_KW = [String.raw`lyria`, String.raw`eleven\s*labs(?:\s*(?:tts|voice
 /** GF4 — 「Lyria 사용 금지」 같은 직접 부정 구문만 지운다(절 전체를 지우지 않아 「Lyria로 음악 생성(재시도 금지)」은 남는다). */
 export function maskNegatedBans(text) {
   let t = String(text || '');
+  if (!BAN_PREFIXES.some(words => words.some(word => t.toLowerCase().includes(word)))) return t;
   for (const kw of BANNED_KW) {
     t = t.replace(new RegExp(`(?:${kw})${NEG_TAIL}`, 'giu'), ' ').replace(new RegExp(`${NEG_HEAD}(?:${kw})`, 'giu'), ' ');
   }
@@ -262,15 +265,29 @@ export function resolveRealRelInRepo(repo, p) {
   }
 }
 
-/** 금지선 — 위반 목록(빈 배열이면 통과). */
-export function prohibitedViolations(spec, { isSanctuaryPath, repo = REPO, approvalKey = null }) {
+const BAN_PREFIXES = [
+  ['lyria'], ['eleven'],
+  ['외부', '타입', 'typecast', 'eleven', '클로바', 'clova', 'google', 'azure', 'openai', 'aws', 'polly'],
+  ['장기', 'frozen', 'long', '하드웨어'],
+];
+const BAN_RULES = [
+  ['Lyria 음악 생성 금지(공통 작업 선호)', /lyria/i],
+  ['ElevenLabs 음악 생성 금지(공통 작업 선호)', /eleven\s*labs/i, /(음악|노래|music|song|bgm|작곡)/i],
+  ['외부 TTS로 실사 배우 연기 금지(공통 작업 선호)', EXTERNAL_TTS, /(실사|배우|actor|연기)/i],
+  ['장기 하드웨어는 완전 동결(frozen_drop)', /장기\s*하드웨어|frozen[_\s-]?drop|long[_\s-]?term[_\s-]?hardware|하드웨어\s*(시제품|양산|제작)/i],
+];
+function instructionText(spec) {
   // A2 — 승인 칸(과 봉인된 펜스 원문) 밖의 모든 칸 글을 본다. forbiddenPatterns는 막을 무늬 목록이라 사용 지시가 아니다
-  const text = describedEntries(spec).filter(([k]) => k !== 'forbiddenPatterns').flatMap(([, v]) => collectStrings(v)).map(maskNegatedBans).join('\n');
+  return describedEntries(spec).filter(([k]) => k !== 'forbiddenPatterns').flatMap(([, v]) => collectStrings(v)).map(maskNegatedBans).join('\n');
+}
+function checkBans(text) {
+  return BAN_RULES.filter(([, ...patterns]) => patterns.every(re => re.test(text))).map(([reason]) => reason);
+}
+export function prohibitedViolations(spec, options) {
+  return [...checkBans(instructionText(spec)), ...approvalViolations(spec, options)];
+}
+function approvalViolations(spec, { isSanctuaryPath, repo = REPO, approvalKey = null }) {
   const out = [];
-  if (/lyria/i.test(text)) out.push('Lyria 음악 생성 금지(공통 작업 선호)');
-  if (/eleven\s*labs/i.test(text) && /(음악|노래|music|song|bgm|작곡)/i.test(text)) out.push('ElevenLabs 음악 생성 금지(공통 작업 선호)');
-  if (EXTERNAL_TTS.test(text) && /(실사|배우|actor|연기)/i.test(text)) out.push('외부 TTS로 실사 배우 연기 금지(공통 작업 선호)');
-  if (/장기\s*하드웨어|frozen[_\s-]?drop|long[_\s-]?term[_\s-]?hardware|하드웨어\s*(시제품|양산|제작)/i.test(text)) out.push('장기 하드웨어는 완전 동결(frozen_drop)');
   const symbolFiles = (spec.requiredSymbols || []).map((s) => parseSymbol(s).file).filter(Boolean);
   // GG1 — 검증 명령이 쓰거나 가리키는 경로도 성역 접촉으로 본다
   const cmdPaths = [...(spec.verificationCommands || []).flatMap((c) => commandPaths(splitCmd(c).cmd, repo)), ...descriptionPaths(spec, repo)];
@@ -432,7 +449,7 @@ function parseSymbol(s) {
 // ── 점수 ──
 
 /** ① 실존 비율. 대상 · 새 파일 · 심볼을 모두 항목으로 센다. */
-export function existenceScore(spec, repo) {
+export function existenceScore(spec, repo, definitions = new Map()) {
   const targetSet = new Set((spec.targetFiles || []).map(norm));
   const newChecks = new Map((spec.newFiles || []).map((f) => [norm(f), newFileCheck(repo, f)]));
   const isNew = (f) => newChecks.has(f) && newChecks.get(f).ok;
@@ -457,9 +474,18 @@ export function existenceScore(spec, repo) {
     if (isNew(s.file)) { items.push({ kind: 'symbol', target: `${s.file}#${s.name}`, ok: true, how: '새로 만듦' }); continue; }
     const c = repoPathCheck(repo, s.file, { mustExistAsFile: true });
     if (!c.ok) { items.push({ kind: 'symbol', target: `${s.file}#${s.name}`, ok: false, how: `파일 ${c.why}` }); continue; }
+    const parsed = definitions.get(s.file);
+    if (parsed) {
+      const ok = parsed.names.has(s.name);
+      items.push({ kind: 'symbol', target: s.file + '#' + s.name, ok, how: ok ? '있음' : parsed.empty ? '파일 없음' : '심볼 없음' });
+      continue;
+    }
     let code = '';
     try { code = fs.readFileSync(c.abs, 'utf8'); } catch { /* 못 읽음 */ }
-    const ok = !!code && symbolDefined(code, s.name, /\.py$/i.test(s.file) ? 'py' : 'js');
+    const ok = !!code && (syntax.supported(s.file) ? symbolDefined(code, s.name)
+      : /\.py$/i.test(s.file) ? symbolDefined(code, s.name, 'py')
+      : code.replace(/\/\*[\s\S]*?\*\/|\/\/[^\n]*|--[^\n]*|"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\\n])*'/g, ' ')
+        .split(/[^\p{L}\p{N}_$]+/u).includes(s.name));
     items.push({ kind: 'symbol', target: `${s.file}#${s.name}`, ok, how: ok ? '있음' : code ? '심볼 없음' : '파일 없음' });
   }
   // GG8 — 한 경로가 다른 경로의 상위 폴더가 되면(src/report · src/report/index.js) 둘 다 파일일 수 없다: 실존 점수 0
@@ -849,7 +875,7 @@ function specFromBody(text) {
 // ── 본체 ──
 
 /** 검문 본체. */
-export async function preflight(specIn, { repo = REPO, isSanctuaryPath, approvalKey = null } = {}) {
+export async function preflight(specIn, { repo = REPO, isSanctuaryPath, approvalKey = null, env = process.env } = {}) {
   if (!specIn || typeof specIn !== 'object' || Array.isArray(specIn) || specIn.specError) {
     const why = (specIn && specIn.specError) || INVALID_SPEC_JSON;
     return { comprehension_preflight_score: 0, threshold: THRESHOLD, pass: false, code: why, blocked: [`스펙 JSON이 깨졌다(${(specIn && specIn.specErrorDetail) || '객체가 아님'}) — 본문 추측으로 넘어가지 않는다`], parts: { existence: 0, verification: 0, clarity: 0 }, detail: {} };
@@ -862,10 +888,59 @@ export async function preflight(specIn, { repo = REPO, isSanctuaryPath, approval
     return { comprehension_preflight_score: 0, threshold: THRESHOLD, pass: false, code: INVALID_SPEC_JSON, blocked: ['touchesSanctuary가 불리언이 아니다'], parts: { existence: 0, verification: 0, clarity: 0 }, detail: {} };
   }
   const sanct = isSanctuaryPath || (await sanctuaryCheck());
-  const violations = prohibitedViolations(spec, { isSanctuaryPath: sanct, repo, approvalKey });
-  const ex = existenceScore(spec, repo);
+  const directive = instructionText(spec);
+  const approval = approvalViolations(spec, { isSanctuaryPath: sanct, repo, approvalKey });
+  const symbols = new Map();
+  for (const entry of spec.requiredSymbols) {
+    const { file, name } = parseSymbol(entry);
+    const valid = file && name;
+    const target = valid ? file + '#' + name : String(entry);
+    symbols.set(valid ? target : '?' + target, { file, name, target });
+  }
+  const payload = {
+    targets: [...new Set(spec.targetFiles.map(norm))], newFiles: [...new Set(spec.newFiles.map(norm))],
+    symbols: [...symbols.values()], clarity: clarityScore(spec), directive, approval,
+    rules: BAN_RULES.map(([reason, ...patterns], i) => ({ reason, prefixes: BAN_PREFIXES[i], patterns: patterns.map(re => re.source) })),
+    commands: spec.verificationCommands.map(c => {
+      const { cmd, expect } = splitCmd(c);
+      return { cmd, files: commandFiles(cmd), runnable: RUNNABLE.test(cmd.trim()) && !runsNothing(cmd.trim()),
+        criterion: CRITERION.test(expect), script: packageScriptDefined(cmd, repo) };
+    }),
+  };
+  const reply = runNativeCommandSync({
+    cmd: 'comprehension-gate', workspaceRoot: path.resolve(repo), payload, env: { ...process.env, ...env },
+    jsFallback: () => {
+      const definitions = new Map();
+      const requested = new Set(payload.symbols.map(s => s.file));
+      const paths = new Set([...payload.targets, ...requested, ...payload.commands.flatMap(c => c.files)]);
+      for (const file of paths) {
+        if (!syntax.supported(file)) continue;
+        const check = repoPathCheck(repo, file, { mustExistAsFile: true });
+        if (!check.ok) continue;
+        try {
+          const src = fs.readFileSync(check.abs, 'utf8');
+          const ast = syntax.checkSyntax(file, src);
+          if (requested.has(file)) definitions.set(file, { names: syntax.definedSymbols(ast), empty: !src });
+        }
+        catch (e) {
+          if (e.code !== 'PARSE_ERROR') throw e;
+          return { ok: false, exitCode: 2, result: null, error: e.message };
+        }
+      }
+      return scoreJs(spec, repo, [...checkBans(directive), ...approval], payload.clarity, definitions);
+    },
+  });
+  if (reply.error?.startsWith('PARSE_ERROR:')) {
+    return nativeResult({ meta: reply.meta, result: { comprehension_preflight_score: 0, threshold: THRESHOLD, pass: false,
+      code: 'PARSE_ERROR', blocked: [reply.error.replace(/ \(byte \d+\)$/, '')],
+      parts: { existence: 0, verification: 0, clarity: 0 }, detail: {} } });
+  }
+  return nativeResult(reply);
+}
+
+function scoreJs(spec, repo, violations, cl, definitions) {
+  const ex = existenceScore(spec, repo, definitions);
   const ve = verificationScore(spec, repo);
-  const cl = clarityScore(spec);
   const raw = WEIGHTS.existence * ex.score + WEIGHTS.verification * ve.score + WEIGHTS.clarity * cl.score;
   // 검증 명령이 없는 시험 파일을 가리키면 필수 완료 조건 미충족 — 기준 바로 아래로 묶는다
   const hardFail = ve.missingFiles.length > 0 || ve.items.some((x) => x.missingScript);
@@ -903,7 +978,7 @@ export async function main(argv, { log = console.log } = {}) {
   }
   let r;
   try { r = await preflight(spec === undefined ? specFromMarkdown(text, { repo }) : spec, { repo }); } catch (e) { return fail(1, 'PREFLIGHT_FAILED', `검문 오류: ${e.message}`); }
-  if (json) log(JSON.stringify(r));
+  if (json) log(JSON.stringify({ ...r, engine: r.engine }));
   else {
     log(`${r.pass ? '통과' : `차단 · ${r.code}`} · comprehension_preflight_score ${r.comprehension_preflight_score.toFixed(4)} (기준 ${THRESHOLD.toFixed(4)})`);
     log(`  실존 ${r.parts.existence} · 완료 조건 ${r.parts.verification} · 명료성 ${r.parts.clarity}`);

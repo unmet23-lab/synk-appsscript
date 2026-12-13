@@ -30,6 +30,7 @@ import { fileURLToPath } from 'node:url';
 
 const require = createRequire(import.meta.url);
 const spooler = require('./lib/원장스풀러.js');
+const { runNativeCommand, nativeResult } = require('./lib/cortex-native-bridge.cjs');
 
 export const ALLOWED_RPCS = new Set([
   'ingest_anon_decision_trace', 'ingest_anon_micro_signal', 'ingest_anon_human_diff',
@@ -76,7 +77,9 @@ export function resolveAllowedSupabaseRefs(env = process.env, { allowedRefs, has
 }
 
 function refsFor(env, allowedRefs, fetchImpl) {
-  return resolveAllowedSupabaseRefs(env, { allowedRefs, hasCustomFetch: typeof fetchImpl === 'function' && fetchImpl !== globalThis.fetch });
+  const hasCustomFetch = typeof fetchImpl === 'function' && fetchImpl !== globalThis.fetch;
+  // 실제 전송에서는 null도 기본 프로젝트 핀을 적용한다.
+  return resolveAllowedSupabaseRefs(env, { allowedRefs: hasCustomFetch ? allowedRefs : allowedRefs ?? undefined, hasCustomFetch });
 }
 
 /** 주소 형식을 먼저 확인하고 허용한 프로젝트의 origin만 돌려준다. */
@@ -84,6 +87,10 @@ export function assertSupabaseUrl(url, { allowLocalhost = false, allowedRefs = n
   let u;
   try { u = new URL(String(url)); } catch { throw new Error('SUPABASE_URL_INVALID'); }
   if (u.username || u.password) throw new Error('SUPABASE_URL_REJECTED: 주소에 자격 증명을 넣지 않는다');
+  if (allowedRefs !== null && (!(Array.isArray(allowedRefs) || allowedRefs instanceof Set)
+      || Array.from(allowedRefs).some(ref => typeof ref !== 'string' || !/^[a-z0-9-]{3,40}$/i.test(ref)))) {
+    throw new Error('SUPABASE_URL_REJECTED: 허용되지 않은 Supabase 프로젝트 ref다');
+  }
   const local = allowLocalhost === true && u.protocol === 'http:' && u.hostname === '127.0.0.1';
   if (!local && !(u.protocol === 'https:' && SUPABASE_HOST.test(u.hostname) && (u.port === '' || u.port === '443'))) {
     throw new Error(`SUPABASE_URL_REJECTED: ${u.protocol}//${u.hostname} — https://<ref>.supabase.co만 받는다`);
@@ -508,9 +515,21 @@ export async function drain({ spoolDir, url, key, salt, fetchImpl, allowLocalhos
   }
   const refs = refsFor(env, allowedRefs, fetchImpl);
   assertSupabaseUrl(url, { allowLocalhost, allowedRefs: refs });
-  const transport = createTransport({ url, key, salt: salt ?? resolveLocalSalt({ env }), fetchImpl, allowLocalhost,
+  const localSalt = salt ?? resolveLocalSalt({ env });
+  const transport = createTransport({ url, key, salt: localSalt, fetchImpl, allowLocalhost,
     timeoutMs, monotonicClock, env, allowedRefs: refs });
-  return spooler.drainSpoolSegments({ ...(spoolDir ? { spoolDir } : {}), transport, ...(nowMs !== undefined ? { nowMs } : {}) });
+  const root = path.resolve(spoolDir ?? path.join(os.homedir(), 'SYNK_보안', '원장스풀'));
+  const at = nowMs === undefined ? Date.now() : nowMs;
+  const jsFallback = () => spooler.drainSpoolSegments({ spoolDir: root, transport, nowMs: at });
+  // Injected JS transports and clocks must never be replaced by real HTTP.
+  if ((fetchImpl && fetchImpl !== globalThis.fetch) || monotonicClock) return jsFallback();
+  const budget = Math.max(0, Math.floor(Number(timeoutMs ?? TIMEOUT_MS) || 0));
+  return nativeResult(await runNativeCommand({
+    cmd: 'ledger-drain', workspaceRoot: root, env: { ...process.env, ...env }, jsFallback,
+    timeoutMs: Math.max(60_000, budget * 2 + 5000),
+    payload: { url, key, salt: localSalt, nowMs: at, timeoutMs: budget, allowLocalhost: allowLocalhost === true,
+      allowedRefs: Array.from(refs ?? DEFAULT_ALLOWED_SUPABASE_REFS) },
+  }));
 }
 
 // 오류에 찍어도 되는 모양 — 값 · 등호 없는 순수 플래그 이름만. 위치 인자나 --key=값은 서비스 키일 수 있으니 한 글자도 찍지 않는다

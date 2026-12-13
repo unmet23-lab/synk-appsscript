@@ -1,0 +1,14 @@
+[package]
+name = "cortex-net"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+cortex-core = { path = "../cortex-core" }
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["raw_value"] }
+cortex-ledger = { path = "../cortex-ledger" }
+reqwest = { version = "0.13", default-features = false, features = ["rustls-no-provider", "http2"] }
+tokio = { version = "1", features = ["rt", "time"] }
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }

@@ -1,0 +1,16 @@
+[package]
+name = "cortex-lex"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+cortex-core = { path = "../cortex-core" }
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["raw_value"] }
+oxc_allocator = "0.116"
+oxc_ast = { version = "0.116", features = ["serialize"] }
+oxc_span = "0.116"
+oxc_parser = "0.116"
+regex = "1"
+rayon = "1"

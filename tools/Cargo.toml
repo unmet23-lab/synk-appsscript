@@ -12,6 +12,9 @@ members = [
     "cortex-native/crates/cortex-scan",
     "cortex-native/crates/cortex-wal",
     "cortex-native/crates/cortex-memory",
+    "cortex-native/crates/cortex-lex",
+    "cortex-native/crates/cortex-ledger",
+    "cortex-native/crates/cortex-net",
     "cortex-native/crates/cortex-cli",
 ]
 # Linux CI runs the default set. Windows CI also exercises both Win32 tools with --workspace.
@@ -25,6 +28,9 @@ default-members = [
     "cortex-native/crates/cortex-scan",
     "cortex-native/crates/cortex-wal",
     "cortex-native/crates/cortex-memory",
+    "cortex-native/crates/cortex-lex",
+    "cortex-native/crates/cortex-ledger",
+    "cortex-native/crates/cortex-net",
     "cortex-native/crates/cortex-cli",
 ]
 # This independent wasm experiment is built by conditional-qa.yml with its own lockfile.

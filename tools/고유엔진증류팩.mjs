@@ -18,6 +18,9 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
+import { createInterface } from 'node:readline';
+import { runNativeCommandSync, nativeResult } from './lib/cortex-native-bridge.mjs';
+import exact from './lib/cortex-json.cjs';
 import { fileURLToPath } from 'node:url';
 import { readJsonSafeSync, writeFileAtomicSync } from './lib/cortex-common.mjs';
 
@@ -589,6 +592,61 @@ export function circuitBreaker(input = {}) {
 
 const bundleDir = (o) => path.resolve(o || path.join(REPO, '.tmp', '고유엔진증류'));
 
+// Keep license, PII and consent decisions in one place. No sample values cross
+// stdin. The Rust writer verifies the digest and copies approved raw fields.
+export async function stageExtractionFile({ engine, input, dir, nowMs = Date.now(), verifiedLicenseSources = [] }) {
+  const { included, excluded, stats, ...header } = stageExtractionBatch({ engine, nowMs, samples: [] });
+  const inputPath = path.resolve(input);
+  const jsonl = /\.jsonl$/i.test(input);
+  const hash = crypto.createHash('sha256');
+  function examine(sample) {
+    const reasons = sampleIneligibility(sample, nowMs, { verifiedLicenseSources });
+    if (sample && sample.engine !== undefined && sample.engine !== engine) reasons.push('ENGINE_MISMATCH');
+    if (reasons.length) excluded.push({ index: stats.total, reasons });
+    stats.total++;
+  }
+  if (jsonl) {
+    const stream = fs.createReadStream(inputPath);
+    stream.on('data', bytes => hash.update(bytes));
+    const lines = createInterface({ input: stream, crlfDelay: Infinity });
+    try { for await (const line of lines) if (line.trim()) examine(JSON.parse(line.trim())); }
+    finally { lines.close(); stream.destroy(); }
+  } else {
+    const bytes = fs.readFileSync(inputPath);
+    hash.update(bytes);
+    const data = JSON.parse(bytes.toString('utf8').replace(/^\uFEFF/, ''));
+    (Array.isArray(data) ? data : data.samples || []).forEach(examine);
+  }
+  const sha256 = hash.digest('hex');
+  stats.excluded = excluded.length;
+  stats.included = stats.total - excluded.length;
+  const file = stats.included ? path.join(dir, bundleFileName(header.batch_id)) : null;
+  const result = { batch_id: header.batch_id, file, expiresAtMs: header.expiresAtMs, stats };
+  if (!file && !fs.existsSync(dir)) return result;
+  return withBundleDirLock(dir, () => {
+    purgeExpiredBundlesLocked(dir, nowMs);
+    if (!file) return result;
+    const frame = runNativeCommandSync({
+      cmd: 'distill-pack', workspaceRoot: path.resolve(dir), timeoutMs: 120_000,
+      payload: { header, inputPath, jsonl, excluded, total: stats.total, sha256, selfSources: SELF_SOURCES,
+        sampleKeys: SAMPLE_KEYS, rowKeys: ROW_KEYS },
+      jsFallback() {
+        const bytes = fs.readFileSync(inputPath);
+        if (crypto.createHash('sha256').update(bytes).digest('hex') !== sha256) throw Error('DISTILL_INPUT_CHANGED');
+        const text = bytes.toString('utf8').replace(/^\uFEFF/, '');
+        const data = jsonl ? text.split(/\r?\n/).filter(s => s.trim()).map(exact.parseExactJson) : exact.parseExactJson(text);
+        const skip = new Set(excluded.map(e => e.index));
+        (Array.isArray(data) ? data : data.samples).forEach((s, i) => { if (!skip.has(i)) included.push(projectSample(s)); });
+        writeBundleAtomicLocked(file, { ...header, included, excluded, stats });
+        return { stats, sha256 };
+      },
+    });
+    const packed = nativeResult(frame);
+    if (packed.sha256 !== sha256 || packed.stats.included !== stats.included) throw Error('DISTILL_INPUT_CHANGED');
+    return nativeResult({ result, meta: frame.meta });
+  });
+}
+
 export async function main(argv, { log = console.log, nowMs = Date.now() } = {}) {
   const cmd = argv[0];
   const val = (k) => { const i = argv.indexOf(k); return i >= 0 ? argv[i + 1] : undefined; };
@@ -604,11 +662,9 @@ export async function main(argv, { log = console.log, nowMs = Date.now() } = {})
     const engine = val('--엔진');
     const input = val('--입력');
     if (!engine || !input) { log('스테이징에는 --엔진과 --입력이 있어야 한다'); return 2; }
-    const j = readJsonSafeSync(input);
-    const b = stageExtractionBatch({ engine, samples: Array.isArray(j) ? j : j.samples, nowMs, verifiedLicenseSources: ledList });
     const dir = bundleDir(val('--출력'));
-    const file = b.included.length ? path.join(dir, bundleFileName(b.batch_id)) : null; // GD2 — 빈 번들은 쓰지 않는다
-    if (file || fs.existsSync(dir)) withBundleDirLock(dir, () => { purgeExpiredBundlesLocked(dir, nowMs); if (file) writeBundleAtomicLocked(file, b); }); // GA15 — 한 잠금 안에서 잠금 없는 본체를 잇는다
+    const b = await stageExtractionFile({ engine, input, dir, nowMs, verifiedLicenseSources: ledList });
+    const { file } = b;
     log(json ? JSON.stringify({ batch_id: b.batch_id, file, expiresAtMs: b.expiresAtMs, stats: b.stats }) : `${b.batch_id} · 넣음 ${b.stats.included} · 뺌 ${b.stats.excluded} · ${new Date(b.expiresAtMs).toISOString()}에 파기`);
     return b.stats.included ? 0 : 3;
   }

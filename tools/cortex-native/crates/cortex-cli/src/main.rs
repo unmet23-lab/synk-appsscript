@@ -33,6 +33,13 @@ fn main() {
             let out = match request.cmd.as_str() {
                 "wal-commit" | "wal-recover" => return cortex_wal::execute(&request),
                 "worker-memory" => cortex_memory::execute(&request, deadline)?,
+                "comprehension-gate" | "ast-weakening" | "import-graph" => {
+                    cortex_lex::execute(&request, deadline)?
+                }
+                "ledger-append" | "spool-append" | "spool-scan" | "distill-pack" => {
+                    return cortex_ledger::execute(&request, deadline)
+                }
+                "ledger-drain" => return cortex_net::execute(&request, deadline),
                 _ => cortex_scan::execute(&request, deadline)?,
             };
             deadline.check()?;

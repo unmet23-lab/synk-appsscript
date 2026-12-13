@@ -9,12 +9,15 @@
 //   node tools/자동화서버/설치.mjs --지금실행 <이름>      synk-auto-<이름>.service를 지금 돌리고 최근 기록 20줄을 본다
 //   node tools/자동화서버/설치.mjs --켜기 | --끄기        타이머를 켜고 끈다(끄기는 /etc/synk-auto/off도 만든다)
 //   node tools/자동화서버/설치.mjs --묶음목록             서버에 올릴 파일 목록만 보인다
+//   node tools/자동화서버/설치.mjs --네이티브올리기 <ELF>   Linux 핀과 일치하는 실행 파일만 설치한다
+//   node tools/자동화서버/설치.mjs --실행 --네이티브 <ELF>  실행 파일을 먼저 설치한 뒤 앱을 바꾼다
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { readArtifact } from '../cortex-native/install.cjs';
 import { currentAddress, sshArgs, PULL_KEY } from './노드.mjs';
 import { 계정묶음 } from './메일연결.mjs';
 import { 잠그기 } from './lib/공통.mjs';
@@ -29,9 +32,10 @@ const MAX_BUNDLE = 12 * 1024 * 1024;
 const MAX_CREDS = 8 * 1024 * 1024;
 const PREP_REL = 'tools/자동화서버/서버준비.sh';
 // 상대 경로로 부르지 않지만 서버가 자식 프로세스로 돌리는 공용 도구(CD3). 원장 드레인(ledger-drain)은 앱 묶음의 tools/원장드레인.mjs만 돌린다(GA2).
-const EXTRA = ['tools/lib/텔레그램보내기.js', 'tools/원장드레인.mjs'];
-/** Windows 사본에서 CRLF일 수 있어 서버에는 LF로 보내는 공용 파일(tools/lib · EXTRA의 tools 바로 아래 도구). tools/자동화서버/ 안은 늘 LF여야 한다. */
-export const LF로맞춤 = (rel) => /^tools\/lib\//.test(rel) || rel === 'tools/원장드레인.mjs';
+const PINS_REL = 'tools/cortex-native/pins.json';
+const EXTRA = ['tools/lib/텔레그램보내기.js', 'tools/원장드레인.mjs', PINS_REL];
+/** Windows 공용 파일은 LF로 보내고 tools/자동화서버/ 안은 처음부터 LF만 받는다. */
+export const LF로맞춤 = (rel) => /^tools\/lib\//.test(rel) || EXTRA.includes(rel);
 
 // ---------- 올릴 파일 고르기(시험이 부른다) ----------
 
@@ -91,7 +95,6 @@ export function buildBundle(files, repo = REPO, commit = null, { buffers = null 
     let buf = buffers ? buffers.get(rel) : fs.readFileSync(path.join(repo, ...rel.split('/')));
     if (!buf) throw Error(`검증하지 않은 파일은 묶지 않는다: ${rel}`);
     if (/^tools\/자동화서버\//.test(rel) && buf.includes(13)) throw Error(`CRLF가 섞였다: ${rel}`);
-    // tools/lib의 공용 파일과 원장드레인.mjs는 Windows 사본에서 CRLF일 수 있다. 서버에는 저장소와 같은 LF로 보낸다.
     if (LF로맞춤(rel)) buf = Buffer.from(buf.toString('utf8').replace(/\r\n/g, '\n'));
     out.files.push({ path: rel, mode: 0o644, sha256: crypto.createHash('sha256').update(buf).digest('hex'), b64: buf.toString('base64') });
   }
@@ -133,9 +136,42 @@ function prepOn(host, args, vars = null, timeout = 1_800_000, prep = null) {
   return r.out;
 }
 
-/** --실행 차례(시험이 부른다): 묶음을 올린 뒤 서버의 deploy 한 번으로 끝까지 한다. */
-export function installSteps(run, { bundle, enable = false, commit = null, ignoreRemote = false, pullKey = null }) {
+function linuxPin(pins) {
+  const pin = pins?.binaries?.['linux-x64'];
+  if (pins?.schema !== 'synk-cortex-native-pins/v1' || pins.protocolVersion !== 1 ||
+      !pin || typeof pin !== 'object' || Array.isArray(pin) || typeof pin.sha256 !== 'string' ||
+      !/^[0-9a-f]{64}$/.test(pin.sha256) || !Number.isSafeInteger(pin.size) || pin.size < 4) {
+    throw Error('CORTEX_LINUX_PIN_INVALID: linux-x64 핀을 먼저 설정하세요');
+  }
+  return pin;
+}
+
+export function verifyNativeUpload(file, pins = JSON.parse(fs.readFileSync(path.join(REPO, PINS_REL), 'utf8'))) {
+  const expected = linuxPin(pins);
+  const artifact = readArtifact('linux-x64', file);
+  if (artifact.pin.size !== expected.size) throw Error('CORTEX_BINARY_SIZE_MISMATCH');
+  if (artifact.pin.sha256 !== expected.sha256) throw Error('CORTEX_BINARY_HASH_MISMATCH');
+  return artifact;
+}
+
+function installNative(run, { bytes, pin }) {
+  const remote = `/tmp/synk-auto-native-${crypto.randomBytes(12).toString('hex')}.bin`;
+  run.upload(bytes, remote);
+  run.prep(['install-native', remote, pin.sha256, String(pin.size)]);
+}
+
+/** 실행 파일 배치가 성공한 뒤에만 새 핀이 든 앱을 활성화한다. */
+export function installSteps(run, { bundle, enable = false, commit = null, ignoreRemote = false, pullKey = null, native = null }) {
   if (commit !== null && !/^[0-9a-f]{40}$/.test(commit)) throw Error('커밋 꼴이 틀리다(전체 SHA)');
+  // 앱만 올릴 때도 잘못된 핀은 서버를 멈추기 전에 거른다.
+  const entries = JSON.parse(bundle).files?.filter(f => f.path === PINS_REL) ?? [];
+  if (entries.length > 1) throw Error('CORTEX_BUNDLE_PIN_MISMATCH');
+  const pins = entries.length ? JSON.parse(Buffer.from(entries[0].b64, 'base64')) : null;
+  const pin = native || (entries.length && pins?.binaries?.['linux-x64'] !== null) ? linuxPin(pins) : null;
+  if (native) {
+    if (pin.sha256 !== native.pin.sha256 || pin.size !== native.pin.size) throw Error('CORTEX_BUNDLE_PIN_MISMATCH');
+    installNative(run, native);
+  }
   const sha = crypto.createHash('sha256').update(bundle).digest('hex');
   const remote = `/tmp/synk-auto-bundle-${crypto.randomBytes(6).toString('hex')}.json`;
   run.upload(Buffer.from(bundle), remote);
@@ -185,7 +221,7 @@ export function 검증된파일(묶을, { repo = REPO, git = null, readFile = nu
     let buf = null;
     try { buf = read(f); } catch { /* 아래에서 걸림 */ }
     const algo = want?.length === 64 ? 'sha256' : 'sha1';
-    // 줄끝만 다른 tools/lib 파일 · 원장드레인.mjs는 같은 것으로 본다(묶음도 LF로 만든다).
+    // 공용 파일의 줄끝만 다르면 같은 것으로 본다(묶음도 LF로 만든다).
     const 같음 = want && buf && (깃blob(buf, algo) === want || (LF로맞춤(f) && 깃blob(Buffer.from(buf.toString('utf8').replace(/\r\n/g, '\n')), algo) === want));
     if (같음) 버퍼.set(f, buf); else 걸림.push(f);
   }
@@ -365,9 +401,25 @@ export function runNowTimeout(name, units = JSON.parse(fs.readFileSync(path.join
 
 async function main(argv) {
   const has = (f) => argv.includes(f);
+  const nativeOnly = has('--네이티브올리기');
+  let native = null;
+  if (nativeOnly || has('--네이티브')) {
+    const flag = nativeOnly ? '--네이티브올리기' : '--네이티브';
+    const file = argv[argv.indexOf(flag) + 1];
+    if (!file || file.startsWith('--') || (nativeOnly ? argv.length !== 2 :
+        !has('--실행') || argv.lastIndexOf(flag) !== argv.indexOf(flag) ||
+        argv.some(arg => ![flag, file, '--실행', '--켜기', '--원격무시', '--받기열쇠'].includes(arg)))) {
+      throw Error('--네이티브올리기 <ELF> 또는 --실행 --네이티브 <ELF>');
+    }
+    native = verifyNativeUpload(file);
+  }
   if (has('--묶음목록')) { const files = collectFiles(); for (const f of files) console.log(f); console.log(`${files.length}개`); return 0; }
-  if (!['--확인', '--실행', '--자격올리기', '--받기열쇠', '--지금실행', '--켜기', '--끄기'].some(has)) { console.error(fs.readFileSync(fileURLToPath(import.meta.url), 'utf8').split('\n').slice(1, 12).join('\n')); return 2; }
+  if (!nativeOnly && !['--확인', '--실행', '--자격올리기', '--받기열쇠', '--지금실행', '--켜기', '--끄기'].some(has)) { console.error(fs.readFileSync(fileURLToPath(import.meta.url), 'utf8').split('\n').slice(1, 14).join('\n')); return 2; }
   const host = await currentAddress();
+  if (nativeOnly) {
+    installNative({ prep: args => prepOn(host, args), upload: (buf, remote) => upload(host, buf, remote) }, native);
+    return 0;
+  }
   if (has('--확인')) { prepOn(host, ['status']); return 0; }
   if (has('--끄기')) { prepOn(host, ['disable']); return 0; }
   if (has('--지금실행')) {
@@ -392,7 +444,7 @@ async function main(argv) {
     const commit = gitCommit();
     if (!commit) throw Error('PC 커밋을 읽지 못했다(git rev-parse HEAD)');
     const { bundle, prep } = 검증한묶음(files, commit);
-    const sha = installSteps({ prep: (args, vars) => prepOn(host, args, vars, undefined, prep), upload: (buf, remote) => upload(host, buf, remote) }, { bundle, enable: has('--켜기'), commit, ignoreRemote: has('--원격무시'), pullKey: 받기공개키() });
+    const sha = installSteps({ prep: (args, vars) => prepOn(host, args, vars, undefined, prep), upload: (buf, remote) => upload(host, buf, remote) }, { bundle, native, enable: has('--켜기'), commit, ignoreRemote: has('--원격무시'), pullKey: 받기공개키() });
     console.log(`올린 파일 ${files.length}개, 묶음 ${sha.slice(0, 16)}, 커밋 ${commit.slice(0, 12)}`);
     return 0;
   }

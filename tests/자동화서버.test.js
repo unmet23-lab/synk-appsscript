@@ -1604,8 +1604,8 @@ test('설치: 서버 몫만 묶고(PC 도구 · 일꾼 밖 코드 없음), sha25
   const files = m.collectFiles();
   for (const f of ['설치.mjs', '서버준비.sh', '받기.cjs', '받기예약.ps1', '메일연결.mjs', '노드.mjs', '단위만들기.mjs', 'README.md']) assert.ok(!files.includes(`tools/자동화서버/${f}`), f);
   assert.ok(files.includes('tools/자동화서버/bin/내보내기읽기.py') && files.includes('tools/lib/텔레그램보내기.js') && files.includes('tools/lib/클로드키.js') && files.includes('tools/자동화서버/bin/실행.mjs'));
-  // 트랙 3(12-12): 원장 드레인 도구 하나만 tools 바로 아래에서 함께 간다(서버의 BAD_PATH 검사도 같은 하나만 받는다)
-  assert.ok(files.every((f) => /^tools\/(?:(?:자동화서버|lib)\/|원장드레인\.mjs$)/.test(f)));
+  assert.ok(files.every((f) => /^tools\/(?:(?:자동화서버|lib)\/|원장드레인\.mjs$|cortex-native\/pins\.json$)/.test(f)));
+  assert.deepEqual(files.filter(f => f.startsWith('tools/cortex-native/')), ['tools/cortex-native/pins.json']);
   assert.ok(files.includes('tools/원장드레인.mjs') && files.includes('tools/lib/원장스풀러.js'));
   const b = JSON.parse(m.buildBundle(files, REPO, 'a'.repeat(40)));
   for (const f of b.files) { const buf = Buffer.from(f.b64, 'base64'); assert.equal(sha(buf), f.sha256); assert.ok(!buf.includes(13), f.path); }
@@ -2426,6 +2426,42 @@ const 준비글 = () => 읽(path.join(AUTO, '서버준비.sh'));
 const 셸함수 = (n) => new RegExp(`^${n}\\(\\) \\{\\n[\\s\\S]*?^\\}`, 'm').exec(준비글())[0];
 const 셸 = (d, 글) => { const f = write(path.join(d, `t-${crypto.randomBytes(3).toString('hex')}.sh`), `set -euo pipefail\nsay() { printf '%s\\n' "$*"; }\ndie() { printf 'ERROR %s\\n' "$*" >&2; exit 1; }\n${글}\n`); return spawnSync(gitBash(), [f.replaceAll('\\', '/')], { encoding: 'utf8' }); };
 const 길 = (f) => f.replaceAll('\\', '/');
+
+test('서버준비.sh는 핀과 실행 검사가 모두 맞아야 앱을 바꾼다', { skip: !gitBash() && 'bash 없음' }, t => {
+  const d = tmp(t, 'native');
+  const install = 준비글().match(/^install_native\(\) \([\s\S]*?^\)/m)[0];
+  assert.match(install, /sha256sum < "\$stage\/\$name"[\s\S]*?"\$stage\/\$name" --version >\/dev\/null \|\| die[\s\S]*?mv -fT/);
+  assert.match(셸함수('install_app'), /verify_app_native "\$dest" \|\| die [^\n]+\n  ln -sfn/);
+  const pins = path.join(d, 'app/tools/cortex-native/pins.json');
+  const script = '#!/bin/bash\n[ "$1" = --version ] && exit 0\nexit 1\n';
+  const pin = { size: Buffer.byteLength(script), sha256: sha(script) };
+  const file = path.join(d, 'bin/synk-cortex-' + pin.sha256.slice(0, 12));
+  const seal = p => write(pins, JSON.stringify({ schema: 'synk-cortex-native-pins/v1', protocolVersion: 1, binaries: { 'linux-x64': p } }));
+  const verify = ok => {
+    const result = 셸(d, `ROOT='${길(d)}'
+${셸함수('verify_app_native').replace('"$OPT/bin/node"', 'node')}
+verify_app_native "$ROOT/app"`);
+    assert.equal(result.status, ok ? 0 : 1, result.stderr);
+  };
+  verify(true);
+  seal(null);
+  verify(true);
+  seal(pin);
+  verify(false);
+  write(file, script);
+  fs.chmodSync(file, 0o755);
+  verify(true);
+  seal({ ...pin, size: pin.size + 1 });
+  verify(false);
+  seal(pin);
+  const broken = script.replace('exit 0', 'exit 1');
+  write(file, broken);
+  verify(false);
+  const failed = write(path.join(d, 'bin/synk-cortex-' + sha(broken).slice(0, 12)), broken);
+  fs.chmodSync(failed, 0o755);
+  seal({ ...pin, sha256: sha(broken) });
+  verify(false);
+});
 
 test('서버준비.sh rsi-snapshots: ACL 없이 순수 POSIX 공유 칸(2750 $AGENT $SHARED) 하나만 열고, rsi-health 단위만 그 칸에 쓴다', () => {
   const 글 = 셸함수('ensure_dirs');

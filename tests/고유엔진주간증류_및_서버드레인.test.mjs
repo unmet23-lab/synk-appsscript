@@ -8,6 +8,7 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import bridge from '../tools/lib/cortex-native-bridge.cjs';
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const AUTO = path.join(REPO, 'tools', '자동화서버');
@@ -47,7 +48,17 @@ function cleanEnv(home, extra = {}) {
   for (const k of ['SYNK_SUPABASE_URL', 'SYNK_SUPABASE_SERVICE_ROLE_KEY', 'SUPABASE_URL', 'SUPABASE_SERVICE_ROLE_KEY', 'SYNK_LEARNING_SPOOL_DIR', 'SYNK_AGENT_LOOP_V1', 'SYNK_TIER4_TRACE_V1', 'NODE_TEST_CONTEXT']) if (!(k in extra)) delete e[k];
   return e;
 }
-const runTool = (args, env) => spawnSync(process.execPath, [TOOL, ...args], { encoding: 'utf8', env, timeout: 180_000 });
+function runTool(args, env) {
+  // 임시 홈에서도 require 모드로 실행할 수 있도록 검증한 실행 파일만 복사한다.
+  if (process.platform === 'win32' && bridge.parseNativeMode(env) === 'require') {
+    const pin = bridge.verifyPinnedBinary();
+    assert.ok(pin.available, pin.reason);
+    const dir = bridge.defaultNativeBinDir({ env });
+    fs.mkdirSync(dir, { recursive: true });
+    fs.copyFileSync(pin.binPath, path.join(dir, path.basename(pin.binPath)));
+  }
+  return spawnSync(process.execPath, [TOOL, ...args], { encoding: 'utf8', env, timeout: 180_000 });
+}
 /** 가짜 자격(네트워크로 가지 않는다 — 드레인 자식은 아래 realish가 늘 --드라이런으로 돌린다) */
 const FAKE_CREDS = Object.freeze({ SYNK_SUPABASE_URL: 'https://abcdefgh.supabase.co', SYNK_SUPABASE_SERVICE_ROLE_KEY: SECRET });
 /** live 경로 시험용 run — 청소 자식은 실제로 돌리고, 드레인 자식만 --드라이런을 붙여 실제 도구로 돌린다 */
@@ -486,16 +497,18 @@ test('원장스풀러: 나이 관문 경로는 조각으로 두어 서버 묶음
 test('설치: 묶음에 원장드레인.mjs와 원장스풀러.js가 들어가고 tools 밖 오류가 없으며, 둘 다 CRLF여도 LF로 묶고 같은 blob으로 본다', async (t) => {
   const m = await imp('tools/자동화서버/설치.mjs');
   const files = m.collectFiles();
-  for (const f of ['tools/원장드레인.mjs', 'tools/lib/원장스풀러.js', 'tools/lib/텔레그램보내기.js']) assert.ok(files.includes(f), f);
-  assert.ok(files.every((f) => /^tools\/(?:(?:자동화서버|lib)\/|원장드레인\.mjs$)/.test(f)), '서버가 받는 자리만');
+  const pins = 'tools/cortex-native/pins.json';
+  for (const f of ['tools/원장드레인.mjs', 'tools/lib/원장스풀러.js', 'tools/lib/텔레그램보내기.js', 'tools/lib/cortex-native-bridge.cjs', pins]) assert.ok(files.includes(f), f);
+  assert.ok(files.every((f) => /^tools\/(?:(?:자동화서버|lib)\/|원장드레인\.mjs$|cortex-native\/pins\.json$)/.test(f)), '서버가 받는 자리만');
   assert.ok(!files.some((f) => f.includes('packages')));
   // CRLF 사본 → LF 묶음
   const d = tmp(t, 'bundle');
   write(path.join(d, 'tools', '원장드레인.mjs'), 'a\r\nb\r\n');
   write(path.join(d, 'tools', 'lib', 'x.js'), 'c\r\n');
   write(path.join(d, 'tools', '자동화서버', 'y.mjs'), 'd\r\n');
-  const b = JSON.parse(m.buildBundle(['tools/원장드레인.mjs', 'tools/lib/x.js'], d));
-  assert.deepEqual(b.files.map((f) => Buffer.from(f.b64, 'base64').toString()), ['a\nb\n', 'c\n']);
+  write(path.join(d, pins), '{}\r\n');
+  const b = JSON.parse(m.buildBundle(['tools/원장드레인.mjs', 'tools/lib/x.js', pins], d));
+  assert.deepEqual(b.files.map((f) => Buffer.from(f.b64, 'base64').toString()), ['a\nb\n', 'c\n', '{}\n']);
   assert.throws(() => m.buildBundle(['tools/자동화서버/y.mjs'], d), /CRLF/, 'tools/자동화서버 안은 여전히 LF만');
   assert.deepEqual([m.LF로맞춤('tools/원장드레인.mjs'), m.LF로맞춤('tools/lib/a.js'), m.LF로맞춤('tools/자동화서버/a.mjs'), m.LF로맞춤('tools/다른도구.mjs')], [true, true, false, false]);
   // 검증된파일: 줄끝만 다른 원장드레인.mjs는 같은 것으로 본다, 다른 tools 파일은 아니다
@@ -543,8 +556,9 @@ test('서버준비 · 목록 · 단위: tier4-drain.json이 CRED_NAMES · 자격
   const next = lines.slice(at + 1, at + 3).join('\n');
   assert.ok(next.includes(`[ -s "$SECRETS/tier4-drain.json" ] || { printf '{}\\n' > "$SECRETS/tier4-drain.json"; chmod 0600 "$SECRETS/tier4-drain.json"; }`), next);
   // 서버 묶음 경로 검사는 원장드레인.mjs 하나만 tools 바로 아래로 받는다
-  assert.ok(sh.includes('!/^tools\\/(?:(?:자동화서버|lib)\\/|원장드레인\\.mjs$)/.test(f.path)) throw Error("BAD_PATH " + f.path);'));
-  const re = /^tools\/(?:(?:자동화서버|lib)\/|원장드레인\.mjs$)/;
+  const re = /^tools\/(?:(?:자동화서버|lib)\/|원장드레인\.mjs$|cortex-native\/pins\.json$)/;
+  assert.ok(sh.includes('!' + re + '.test(f.path)) throw Error("BAD_PATH " + f.path);'));
+  assert.deepEqual(['pins.json', 'pins.json.bak', 'install.cjs', 'crates/pins.json'].map(p => re.test('tools/cortex-native/' + p)), [true, false, false, false]);
   assert.deepEqual(['tools/원장드레인.mjs', 'tools/lib/a.js', 'tools/자동화서버/b.mjs', 'tools/원장드레인.mjs.bak', 'tools/다른.mjs', 'packages/x.mjs'].map((p) => re.test(p)), [true, true, true, false, false, false]);
   // 목록 · 단위
   const 목록 = JSON.parse(읽(path.join(AUTO, '목록.json'))).units;
@@ -553,6 +567,59 @@ test('서버준비 · 목록 · 단위: tier4-drain.json이 CRED_NAMES · 자격
   assert.match(svc, /^LoadCredential=tier4-drain\.json:\/etc\/synk-auto\/secrets\/tier4-drain\.json$/m);
   const r = spawnSync(process.execPath, [path.join(AUTO, '단위만들기.mjs'), '--검사'], { encoding: 'utf8' });
   assert.equal(r.status, 0, r.stderr);
+});
+
+test('install-native는 복사한 바이트까지 검사하고 현재 핀과 최신 세 판을 보존한다', t => {
+  const bash = process.platform === 'win32' ? 'C:\\Program Files\\Git\\bin\\bash.exe' : 'bash';
+  if (process.platform === 'win32' && !fs.existsSync(bash)) return t.skip('bash 없음');
+  const sh = 읽(path.join(AUTO, '서버준비.sh'));
+  assert.match(sh, /^d \$ROOT\/bin 0755 root root -$/m);
+  assert.match(sh, /install-native\) install_lock; install_native "\$@"/);
+  assert.doesNotMatch(sh, /\b(?:rustc|cargo)\b/);
+  const d = tmp(t, 'native');
+  const bin = path.join(d, 'srv', 'bin');
+  const elf = Buffer.from('\x7fELF\0bytes');
+  const sha = buf => crypto.createHash('sha256').update(buf).digest('hex');
+  const name = 'synk-cortex-' + sha(elf).slice(0, 12);
+  const old = [1, 2, 3, 4].map(n => 'synk-cortex-' + String(n).repeat(12));
+  for (const [i, entry] of old.entries()) {
+    const f = path.join(bin, entry);
+    write(f, entry);
+    fs.utimesSync(f, 100000 + i, 100000 + i);
+  }
+  write(path.join(bin, 'synk-cortex-other'), 'keep');
+  write(path.join(d, 'opt/app/tools/cortex-native/pins.json'), JSON.stringify({ binaries: { 'linux-x64': { sha256: '1'.repeat(64) } } }));
+  // 임시 폴더에서 실제 함수를 실행한다. 관리자 소유권 인자만 검사 후 생략한다.
+  const functions = sh.slice(sh.indexOf('prune_native() {'), sh.indexOf('install_app() {')).replace('"$OPT/bin/node"', 'node');
+  const script = [
+    'set -euo pipefail', 'ROOT="$PWD/srv"', 'OPT="$PWD/opt"', 'say() { echo "$*"; }', 'die() { echo "$*" >&2; exit 1; }',
+    sh.match(/^ensure_native_bin\(\) \{[^]*?^\}/m)[0],
+    // 정상 경로만 ELF 실행을 모사한다. 실패 경로에서는 실제 가짜 ELF를 실행해 배치 거부를 확인한다.
+    'smoke() { [ "$1" = "$stage/$name" ] && [ "$2" = --version ] && [ -f "$1" ] || return 1; if [ "$damage" = noexec ]; then "$@"; fi; }',
+    functions.replace('"$stage/$name" --version', 'smoke "$stage/$name" --version'),
+    'install() {',
+    '  local dir=(); if [ "$1" = -d ]; then dir=(-d); shift; fi',
+    '  [ "$1 $2 $3 $4 $5 $6" = "-o root -g root -m 0755" ] || exit 90',
+    '  shift 6; command install "${dir[@]}" "$@"',
+    '  if [ "$damage" = yes ] && [ "$1" = -- ]; then printf X >> "$3"; fi',
+    '}',
+    'src=/tmp/synk-auto-native-$1.bin; damage=$4',
+    'trap \'if [ -f "$src" ]; then rm -f "$src"; exit 91; fi\' EXIT',
+    'cp input "$src"', 'install_native "$src" "$2" "$3"',
+  ].join('\n');
+  const run = (bytes, hash = sha(bytes), size = bytes.length, damage = 'no') => {
+    write(path.join(d, 'input'), bytes);
+    return spawnSync(bash, ['-c', script, 'test', crypto.randomBytes(12).toString('hex'), hash, String(size), damage], { cwd: d, encoding: 'utf8' });
+  };
+  for (const bad of [run(elf, '0'.repeat(64)), run(elf, sha(elf), 1), run(Buffer.from('fake')), run(elf, sha(elf), elf.length, 'noexec')]) {
+    assert.equal(bad.status, 1, bad.stderr);
+  }
+  assert.equal(fs.existsSync(path.join(bin, name)), false);
+  const ok = run(elf);
+  assert.equal(ok.status, 0, ok.stderr);
+  assert.equal(run(elf, sha(elf), elf.length, 'yes').status, 1);
+  assert.deepEqual(fs.readFileSync(path.join(bin, name)), elf);
+  assert.deepEqual(fs.readdirSync(bin).sort(), [name, old[0], old[2], old[3], 'synk-cortex-other'].sort());
 });
 
 test('서버준비: ensure_dirs의 빈 자격 기본값은 실제 bash에서 {}를 0600으로 두고, 있던 자격은 덮지 않는다', { skip: process.platform === 'win32' && !fs.existsSync('C:\\Program Files\\Git\\bin\\bash.exe') && 'bash 없음' }, (t) => {

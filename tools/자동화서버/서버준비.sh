@@ -84,6 +84,12 @@ install_pull_key() {
   say "받기 열쇠를 심었다($PULL_USER)"
 }
 
+ensure_native_bin() {
+  [ -L "$ROOT" ] && die "고리가 끼어 있다: $ROOT"
+  [ -L "$ROOT/bin" ] && die "고리가 끼어 있다: $ROOT/bin"
+  install -d -o root -g root -m 0755 "$ROOT/bin"
+}
+
 # 폴더는 tmpfiles 한 장으로 정한다. 부모는 root 것으로 두어 한 서비스 사용자가 다른 사용자의 칸을 바꿔치지 못하게 한다.
 # mail-sweep은 0750에 setgid를 더한 2750이다: 새 파일이 synk-auto-export 그룹을 물려받아야 PC가 읽는다.
 ensure_dirs() {
@@ -91,9 +97,11 @@ ensure_dirs() {
   for p in "$ROOT" "$ROOT"/{repo,state,data,exports,work} "$ETC" "$SECRETS" "$OPT"; do
     [ -L "$p" ] && die "고리가 끼어 있다: $p (손대지 않고 멈춤)"
   done
+  ensure_native_bin
   cat > /etc/tmpfiles.d/synk-auto.conf.new <<EOF
 # SYNK 자동화 서버(tools/자동화서버/서버준비.sh가 쓴다). 고치지 말고 설치.mjs --실행으로 다시 쓴다.
 d $ROOT 0751 root $SHARED -
+d $ROOT/bin 0755 root root -
 d $ROOT/repo 2750 $BASE $SHARED -
 d $ROOT/state 2770 root $SHARED -
 d $ROOT/state/runs 2770 root $SHARED -
@@ -758,6 +766,69 @@ ensure_tools() {
   say "claude=$("$OPT/bin/claude" --version | head -1) yt-dlp=$("$OPT/venv/bin/yt-dlp" --version)"
 }
 
+# 앱 교체 전에는 기존 앱의 핀도 살아 있어야 한다. 읽을 수 없으면 정리를 미룬다.
+prune_native() {
+  local installed=$1 pins="$OPT/app/tools/cortex-native/pins.json" active="" name
+  if [ -f "$pins" ]; then
+    active=$("$OPT/bin/node" -e '
+      const pin = JSON.parse(require("node:fs").readFileSync(process.argv[1], "utf8")).binaries["linux-x64"];
+      if (pin === null) process.exit(0);
+      if (!/^[0-9a-f]{64}$/.test(pin?.sha256)) process.exit(1);
+      process.stdout.write("synk-cortex-" + pin.sha256.slice(0, 12));
+    ' "$pins") || { say "현재 앱의 핀을 읽지 못해 이전 실행 파일을 보존한다"; return 0; }
+  fi
+  find "$ROOT/bin" -maxdepth 1 -type f -regextype posix-extended -regex '.*/synk-cortex-[0-9a-f]{12}' -printf '%T@ %f\n' |
+    sort -rn | tail -n +4 | while read -r _ name; do
+      [ "$name" = "$active" ] || [ "$name" = "$installed" ] || rm -f -- "$ROOT/bin/$name"
+    done
+}
+
+# PC에서 검증한 실행 파일만 받는다. 복사 중 원본이 바뀌어도 최종 파일은 검증된 바이트다.
+install_native() (
+  local src=${1:-} sha=${2:-} size=${3:-} stage="" name
+  [[ "$src" =~ ^/tmp/synk-auto-native-[0-9a-f]{24}\.bin$ ]] || die "실행 파일 자리 꼴이 틀리다"
+  trap 'rm -f -- "$src"; if [ -n "$stage" ]; then rm -f -- "$stage/$name"; rmdir -- "$stage"; fi' EXIT
+  [[ $# = 3 && "$sha" =~ ^[0-9a-f]{64}$ && "$size" =~ ^[1-9][0-9]{0,15}$ ]] || die "실행 파일 핀이 틀리다"
+  [[ -f "$src" && ! -L "$src" ]] || die "일반 실행 파일이 필요하다"
+  [ "$(stat -c %s -- "$src")" = "$size" ] || die "실행 파일 크기가 다르다"
+  [ "$(sha256sum < "$src" | cut -d' ' -f1)" = "$sha" ] || die "실행 파일 sha256이 다르다"
+  ensure_native_bin
+  name="synk-cortex-${sha:0:12}"
+  stage=$(mktemp -d "$ROOT/bin/.native.XXXXXXXX")
+  install -o root -g root -m 0755 -- "$src" "$stage/$name"
+  [ "$(head -c 4 -- "$stage/$name")" = $'\x7fELF' ] || die "ELF 파일이 아니다"
+  [ "$(stat -c %s -- "$stage/$name")" = "$size" ] || die "복사한 실행 파일 크기가 다르다"
+  [ "$(sha256sum < "$stage/$name" | cut -d' ' -f1)" = "$sha" ] || die "복사한 실행 파일 sha256이 다르다"
+  "$stage/$name" --version >/dev/null || die "네이티브 실행 파일의 버전을 확인하지 못했습니다"
+  mv -fT -- "$stage/$name" "$ROOT/bin/$name"
+  prune_native "$name"
+  say "native=$ROOT/bin/$name"
+)
+
+# 이미 풀어 둔 판도 다시 켤 때는 현재 서버에 남아 있는 실행 파일을 확인한다.
+verify_app_native() {
+  local pins="$1/tools/cortex-native/pins.json" pin sha size file
+  [[ ! -L "$pins" ]] || return 1
+  [ -e "$pins" ] || return 0
+  [ -f "$pins" ] || return 1
+  pin=$("$OPT/bin/node" -e '
+    const pins = JSON.parse(require("node:fs").readFileSync(process.argv[1], "utf8"));
+    const pin = pins.binaries["linux-x64"];
+    if (pin === null) process.exit(0);
+    if (pins.schema !== "synk-cortex-native-pins/v1" || pins.protocolVersion !== 1 ||
+        typeof pin?.sha256 !== "string" || !/^[0-9a-f]{64}$/.test(pin.sha256) ||
+        !Number.isSafeInteger(pin.size) || pin.size < 4) process.exit(1);
+    process.stdout.write(pin.sha256 + " " + pin.size);
+  ' "$pins") || return 1
+  [ -n "$pin" ] || return 0
+  read -r sha size <<< "$pin"
+  file="$ROOT/bin/synk-cortex-${sha:0:12}"
+  [[ -f "$file" && ! -L "$file" && -x "$file" ]] &&
+    [ "$(stat -c %s -- "$file")" = "$size" ] &&
+    [ "$(sha256sum < "$file" | cut -d' ' -f1)" = "$sha" ] &&
+    "$file" --version >/dev/null
+}
+
 # 코드: PC가 올린 묶음의 sha256을 대조하고 판 폴더에 풀어 app 고리를 바꾼다.
 install_app() {
   local bundle=$1 want=$2 commit=${3:-}
@@ -775,7 +846,7 @@ install_app() {
       if (j.schema !== "synk-auto-bundle/v1" || !Array.isArray(j.files) || !j.files.length) throw Error("BUNDLE_SHAPE");
       if (commit && j.commit !== commit) throw Error("BUNDLE_COMMIT " + j.commit);
       for (const f of j.files) {
-        if (typeof f.path !== "string" || f.path.split("/").some((x) => x === ".." || x === "" || x === ".") || !/^tools\/(?:(?:자동화서버|lib)\/|원장드레인\.mjs$)/.test(f.path)) throw Error("BAD_PATH " + f.path);
+        if (typeof f.path !== "string" || f.path.split("/").some((x) => x === ".." || x === "" || x === ".") || !/^tools\/(?:(?:자동화서버|lib)\/|원장드레인\.mjs$|cortex-native\/pins\.json$)/.test(f.path)) throw Error("BAD_PATH " + f.path);
         const buf = Buffer.from(f.b64, "base64");
         if (crypto.createHash("sha256").update(buf).digest("hex") !== f.sha256) throw Error("FILE_SHA " + f.path);
         const out = path.join(dest, f.path);
@@ -788,6 +859,7 @@ install_app() {
     chown -R root:root "$dest.tmp"
     mv "$dest.tmp" "$dest"
   fi
+  verify_app_native "$dest" || die "pins.json의 linux-x64 네이티브 바이너리가 서버에 없습니다(--네이티브 먼저 또는 함께 지정)"
   ln -sfn "$dest" "$OPT/app.new" && mv -Tf "$OPT/app.new" "$OPT/app"
   rm -f "$bundle"
   ls -1dt "$OPT"/releases/*/ 2>/dev/null | tail -n +4 | while read -r old; do
@@ -1220,6 +1292,7 @@ deploy_all() {
 
 case "$cmd" in
   deploy)         install_lock; deploy_all "$@" ;;
+  install-native) install_lock; install_native "$@" ;;
   install-creds)  install_lock; install_creds ;;
   install-pull-key) install_lock; install_pull_key ;;
   host-key)       host_key ;;
@@ -1227,5 +1300,5 @@ case "$cmd" in
   enable)         install_lock; enable_all ;;
   disable)        install_lock; disable_all ;;
   status)         status_all ;;
-  *) die "명령: deploy <묶음> <sha256> <커밋|none> [enable] [ignore-remote] | install-creds(SYNK_CREDS_B64) | install-pull-key(SYNK_PULL_PUBKEY_B64) | host-key | run-now <이름> [초] [단위] | enable | disable | status" ;;
+  *) die "명령: deploy <묶음> <sha256> <커밋|none> [enable] [ignore-remote] | install-native <파일> <sha256> <크기> | install-creds(SYNK_CREDS_B64) | install-pull-key(SYNK_PULL_PUBKEY_B64) | host-key | run-now <이름> [초] [단위] | enable | disable | status" ;;
 esac

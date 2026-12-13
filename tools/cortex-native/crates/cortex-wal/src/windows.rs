@@ -134,6 +134,14 @@ pub fn read(path: &Path) -> io::Result<File> {
     .map(|(f, _)| f)
 }
 
+pub fn read_single(path: &Path) -> io::Result<File> {
+    let file = read(path)?;
+    if info(&file)?.nNumberOfLinks != 1 {
+        return Err(io::Error::other("hardlink"));
+    }
+    Ok(file)
+}
+
 pub fn append(path: &Path) -> io::Result<File> {
     let file = OpenOptions::new()
         .write(true)

@@ -13,6 +13,8 @@ const {
 const fs = require('node:fs');
 
 const path = require('node:path');
+const { runNativeCommandSync, nativeResult } = require('../lib/cortex-native-bridge.cjs');
+const { checkSyntax, supported } = require('../lib/cortex-syntax.cjs');
 
 let acorn = null;
 try { acorn = require('acorn'); } catch { acorn = null; }
@@ -138,13 +140,13 @@ const NOT_FNS = new Set(['doesNotThrow', 'doesNotReject']);
 // 그 스코프가 선언한 이름(매개변수 · 구조분해 · 기본값 · 나머지 · var · 함수 · 클래스 · let/const)을 가리고, 그 스코프 안의 단언 모듈 바인딩은 새로 묶는다.
 // r7 GA2·GA10·GA11·GA13: x.assert.throws는 x가 지금 시험(test · it) 콜백의 첫 매개변수(TestContext)이고 가려지거나 재할당되지 않았을 때만 단언 API다.
 const SCOPE_SETS = ['objs', 'throwFns', 'notFns', 'fns'];
-const emptyBindings = () => ({ objs: new Set(), throwFns: new Set(), notFns: new Set(), fns: new Set(), hidden: new Set(), ctx: null });
-const cloneBindings = (b) => ({ objs: new Set(b.objs), throwFns: new Set(b.throwFns), notFns: new Set(b.notFns), fns: new Set(b.fns), hidden: new Set(b.hidden), ctx: b.ctx });
+const emptyBindings = () => ({ objs: new Set(), throwFns: new Set(), notFns: new Set(), fns: new Set(), hidden: new Set(), helpers: new Map(), ctx: null });
+const cloneBindings = (b) => ({ objs: new Set(b.objs), throwFns: new Set(b.throwFns), notFns: new Set(b.notFns), fns: new Set(b.fns), hidden: new Set(b.hidden), helpers: new Map(b.helpers), ctx: b.ctx });
 /** 이 스코프에서 x를 단언 아닌 값으로 선언했다 — 바깥 단언 바인딩과 시험 맥락 이름을 가린다. */
-function hideName(b, x) { for (const k of SCOPE_SETS) b[k].delete(x); b.hidden.add(x); if (b.ctx === x) b.ctx = null; }
+function hideName(b, x) { for (const k of SCOPE_SETS) b[k].delete(x); b.hidden.add(x); b.helpers.delete(x); if (b.ctx === x) b.ctx = null; }
 function bindAssertMember(b, imported, local) {
   if (!imported) return hideName(b, local);
-  for (const k of SCOPE_SETS) b[k].delete(local); b.hidden.delete(local); if (b.ctx === local) b.ctx = null;
+  for (const k of SCOPE_SETS) b[k].delete(local); b.hidden.delete(local); b.helpers.delete(local); if (b.ctx === local) b.ctx = null;
   if (imported === 'strict' || imported === 'default') b.objs.add(local);
   else if (THROW_FNS.has(imported)) b.throwFns.add(local);
   else if (NOT_FNS.has(imported)) b.notFns.add(local);
@@ -161,7 +163,12 @@ function isAssertObjExpr(b, x) {
   if (x.type === 'MemberExpression') { const m = memberName(x); return (m === 'strict' || m === 'default') && isAssertObjExpr(b, x.object); }
   return false;
 }
-/** 선언자 하나를 스코프 b에 묶는다 — 단언 모듈에서 온 이름은 단언 바인딩, 그 밖의 모든 이름은 가림. */
+function bindOther(b, local, spec) {
+  if ((local === 'assert' || local === 'expect') && spec && !spec.startsWith('.') && !spec.startsWith('/')) {
+    return bindAssertMember(b, local === 'assert' ? 'default' : 'expect', local);
+  }
+  hideName(b, local);
+}
 function bindDeclarator(b, d) {
   if (isAssertObjExpr(b, d.init)) {
     if (d.id.type === 'Identifier') return bindAssertMember(b, 'default', d.id.name);
@@ -175,7 +182,9 @@ function bindDeclarator(b, d) {
     }
   }
   if (d.id.type === 'Identifier' && d.init && d.init.type === 'MemberExpression' && isAssertObjExpr(b, d.init.object)) return bindAssertMember(b, memberName(d.init), d.id.name);
-  for (const x of patternNames(d.id)) hideName(b, x);
+  const spec = literalRequire(d.init?.type === 'MemberExpression' ? d.init.object : d.init);
+  for (const x of patternNames(d.id)) bindOther(b, x, spec);
+  if (d.id.type === 'Identifier' && isFn(d.init)) b.helpers.set(d.id.name, { fn: d.init, scope: b });
 }
 const AST_SKIP_KEYS = new Set(['type', 'start', 'end', 'loc', 'range']);
 const astKids = (node) => { const out = []; for (const k of Object.keys(node)) { if (AST_SKIP_KEYS.has(k)) continue; const v = node[k]; if (Array.isArray(v)) { for (const x of v) if (x && typeof x.type === 'string') out.push(x); } else if (v && typeof v.type === 'string') out.push(v); } return out; };
@@ -191,7 +200,10 @@ function bindStatements(b, stmts) {
   for (const s0 of stmts) {
     const s = (s0.type === 'ExportNamedDeclaration' || s0.type === 'ExportDefaultDeclaration') && s0.declaration ? s0.declaration : s0;
     if (s.type === 'VariableDeclaration') for (const d of s.declarations) bindDeclarator(b, d);
-    else if ((s.type === 'FunctionDeclaration' || s.type === 'ClassDeclaration') && s.id) hideName(b, s.id.name);
+    else if ((s.type === 'FunctionDeclaration' || s.type === 'ClassDeclaration') && s.id) {
+      hideName(b, s.id.name);
+      if (isFn(s)) b.helpers.set(s.id.name, { fn: s, scope: b });
+    }
   }
 }
 /** name을 body 안에서 다시 할당하는가(= · += · ++ · for (name of …)). */
@@ -210,11 +222,15 @@ function enterFunction(b, fn, isTest) {
   const c = cloneBindings(b);
   if (fn.type !== 'FunctionDeclaration' && fn.id) hideName(c, fn.id.name);
   for (const p of fn.params) for (const x of patternNames(p)) hideName(c, x);
+  if (isTest) {
+    const p0 = fn.params[0];
+    c.ctx = p0?.type === 'Identifier' && !reassigns(fn.body, p0.name) ? p0.name : null;
+    if (c.ctx === 'assert') c.hidden.delete('assert'); // QUnit
+  }
   if (fn.body && fn.body.type === 'BlockStatement') {
     for (const d of hoistedVars(fn.body)) bindDeclarator(c, d);
     for (const s of fn.body.body) if (s.type === 'FunctionDeclaration' && s.id) hideName(c, s.id.name);
   }
-  if (isTest) { const p0 = fn.params[0]; c.ctx = p0 && p0.type === 'Identifier' && !reassigns(fn.body, p0.name) ? p0.name : null; }
   return c;
 }
 /** 이 노드가 새 렉시컬 스코프를 열면 그 스코프의 바인딩을, 아니면 b를 돌려준다(함수는 scopedWalk가 따로 연다). */
@@ -246,7 +262,7 @@ function collectAssertBindings(ast) {
       if (n.type !== 'ImportDeclaration') continue;
       const mod = ASSERT_MOD.test(String(n.source.value));
       for (const s of n.specifiers) {
-        if (!mod) hideName(b, s.local.name);
+        if (!mod) bindOther(b, s.local.name, n.source.value);
         else if (s.type === 'ImportSpecifier') bindAssertMember(b, s.imported.type === 'Identifier' ? s.imported.name : String(s.imported.value), s.local.name);
         else bindAssertMember(b, 'default', s.local.name);
       }
@@ -277,15 +293,16 @@ function assertApiName(b, callee) {
   return THROW_FNS.has(rest[0]) ? 'throws' : NOT_FNS.has(rest[0]) ? 'doesNotThrow' : null;
 }
 /** 단언 호출 수 — 예전 이름 규칙(assert · expect · t.assert)에 더해 이 스코프의 Node 단언 바인딩 별칭(myAssert.equal · 가져온 equal · th)도 센다. 콜백 실행 판정은 assertApiName만 따른다. */
-function isAssertCall(n, b) {
+function isAssertCall(n, b, checkBindings) {
   const c = n.callee;
   if (c.type === 'Identifier') {
-    if (c.name === 'assert' || c.name === 'expect') return true;
+    if (c.name === 'assert' || c.name === 'expect') return !checkBindings || !b?.hidden.has(c.name);
     return !!b && SCOPE_SETS.some((k) => b[k].has(c.name));
   }
   if (c.type !== 'MemberExpression') return false;
   const { root, names } = memberChain(c);
-  if (root === 'assert' || (root === 't' && names[0] === 'assert')) return true;
+  if (root === 'assert') return !checkBindings || !b?.hidden.has(root);
+  if (root === 't' && names[0] === 'assert') return !checkBindings || b?.ctx === root || !b?.hidden.has(root);
   return !!b && (nodeAssertObj(b, root) || assertApiName(b, c) !== null);
 }
 function literalTitle(a0) {
@@ -338,7 +355,10 @@ const CALLBACK_RUNNERS = new Map([...['forEach', 'map', 'flatMap', 'filter', 'so
 const isFn = (n) => !!n && /Function/.test(n.type);
 const calleeKey = (c) => { if (c.type === 'Identifier') return c.name; const { root, names } = memberChain(c); return root && names.length === 1 && names[0] !== null ? `${root}.${names[0]}` : null; };
 /** GB14: 지역 함수의 단언은 닿는 곳에서 불리거나 콜백으로 넘겨질 때만 센다. body는 시험 콜백 함수, scope는 그 콜백이 놓인 자리의 단언 바인딩, isTest면 콜백 첫 매개변수가 TestContext. */
-function reachableAsserts(body, scope, isTest = true) {
+function reachableAsserts(body, scope, isTest, checkBindings, seen = new Set()) {
+  if (seen.has(body)) return 0;
+  seen.add(body);
+  const outer = new Set();
   const sc0 = scope || collectAssertBindings(body);
   const named = new Map(); const byName = new Map();
   const name = (fn, key) => { if (isFn(fn)) { named.set(fn, key); byName.set(key, fn); } };
@@ -359,7 +379,7 @@ function reachableAsserts(body, scope, isTest = true) {
     const testFns = new Set(isTest && isFn(body) ? [body] : []);
     scopedWalk(body, sc0, (n, ab) => {
       if (n.type !== 'CallExpression' && n.type !== 'NewExpression') return;
-      if (n.type === 'CallExpression' && isAssertCall(n, ab)) count += 1;
+      if (n.type === 'CallExpression' && isAssertCall(n, ab, checkBindings)) count += 1;
       const key = calleeKey(n.callee);
       if (isFn(n.callee)) live.add(n.callee); else if (key && n.type === 'CallExpression') now.add(key);
       const last = n.callee.type === 'Identifier' ? n.callee.name : memberName(n.callee);
@@ -370,11 +390,14 @@ function reachableAsserts(body, scope, isTest = true) {
       const at = CALLBACK_RUNNERS.has(last) ? CALLBACK_RUNNERS.get(last) : api === 'throws' ? [0, 1] : api === 'doesNotThrow' ? [0]
         : /^(?:Array|(?:Int8|Uint8|Uint8Clamped|Int16|Uint16|Int32|Uint32|Float16|Float32|Float64|BigInt64|BigUint64)Array)\.from$/.test(full || '') ? [1] : undefined;
       if (at !== undefined) n.arguments.forEach((x, i) => { if (!at || at.includes(i)) mark(x); });
-      const local = key && byName.get(key);
+      const helper = ab.helpers.get(key);
+      if (helper && !named.has(helper.fn)) outer.add(helper);
+      const local = key && (byName.get(key) || helper?.fn);
       if (local) for (const i of calledParams(local)) mark(n.arguments[i]);
     }, { prune: true, fnOk: (f) => f === body || live.has(f) || called.has(named.get(f)), testFns });
     called = now;
   }
+  for (const { fn, scope } of outer) count += reachableAsserts(fn, scope, false, checkBindings, seen);
   return count;
 }
 /** 구문 분석이 안 되는 시험의 케이스별 단언 수 — 제목에서 다음 케이스 제목 앞까지(주석을 지운 글). */
@@ -384,8 +407,8 @@ function regexTestCases(code) {
 }
 
 /** @returns {{skips:number, cases:Map<string,number>}|null} 구문 분석 실패면 null */
-function astTestInfo(src) {
-  const ast = parseJsLoose(String(src));
+// 공개 통계는 기존 이름 기준을 유지하고 약화 검사는 가려진 단언을 제외한다.
+function astTestInfo(src, ast = parseJsLoose(String(src)), { checkBindings = false } = {}) {
   if (!ast) return null;
   let skips = 0;
   const cases = new Map();
@@ -411,7 +434,7 @@ function astTestInfo(src) {
     const title = literalTitle(n.arguments[0]);
     const fn = [...n.arguments].reverse().find((a) => a.type === 'FunctionExpression' || a.type === 'ArrowFunctionExpression');
     if (title == null || !fn) return;
-    const count = reachableAsserts(fn, sc, isTestCaseCallee(c));
+    const count = reachableAsserts(fn, sc, isTestCaseCallee(c), checkBindings);
     // AST는 소스 순으로 순회한다. 콜백 범위를 지난 상위 suite는 경로에서 뺀다.
     while (suites.length && n.start >= suites.at(-1).end) suites.pop();
     const pathKey = suites.length ? JSON.stringify([...suites.map((p) => p.title), title]) : title;
@@ -426,17 +449,41 @@ function astTestInfo(src) {
 /** 기존 시험 파일 삭제·건너뛰기 추가·단언 축소·상수 참 단언 치환·시험 제목 삭제/변경을 찾는다(GC31). */
 function analyzeTestWeakening(baseDir, workDir, testRels) {
   const problems = [];
+  const pairs = [];
+  const checks = [];
   for (const rel of testRels) {
     const before = path.join(baseDir, rel);
     if (!fs.existsSync(before)) continue;
     const after = path.join(workDir, rel);
     let afterStat = null;
     try { afterStat = fs.lstatSync(after); } catch (e) { if (e.code !== 'ENOENT') throw e; }
-    if (!afterStat) { problems.push({ file: rel, why: 'deleted' }); continue; }
-    if (!afterStat.isFile()) { problems.push({ file: rel, why: 'not_regular_file' }); continue; }
+    if (!afterStat || !afterStat.isFile()) {
+      checks.push({ file: rel, why: afterStat ? 'not_regular_file' : 'deleted' });
+      continue;
+    }
     const rawA = fs.readFileSync(before, 'utf8');
     const rawB = fs.readFileSync(after, 'utf8');
     if (rawA === rawB) continue;
+    const index = pairs.push({ rel, before: rawA, after: rawB }) - 1;
+    checks.push({ index });
+  }
+  if (!pairs.length) return checks;
+  const frame = runNativeCommandSync({ cmd: 'ast-weakening', workspaceRoot: path.resolve(workDir),
+    payload: { pairs }, jsFallback: () => null });
+  const native = nativeResult(frame);
+  const unpack = info => info.scopeTree ? astTestInfo('', info.scopeTree, { checkBindings: true }) : { skips: info.skips, cases: new Map(info.cases) };
+  for (const item of checks) {
+    if (item.why) { problems.push(item); continue; }
+    const { rel, before: rawA, after: rawB } = pairs[item.index];
+    const row = native?.rows[item.index];
+    if (row?.error) { problems.push({ file: rel, why: 'PARSE_ERROR' }); continue; }
+    if (!row) {
+      try { checkSyntax(rel, rawA); checkSyntax(rel, rawB); }
+      catch (e) {
+        if (e.code !== 'PARSE_ERROR') throw e;
+        problems.push({ file: rel, why: 'PARSE_ERROR' }); continue;
+      }
+    }
     // GE15: 셈은 주석·문자열을 지운 코드로, 상수 참 단언·제목은 주석만 지운 코드로 한다(주석 처리한 단언·시험은 사라진 것으로 본다)
     const [a, b] = [maskCode(rawA), maskCode(rawB)];
     const [ca, cb] = [maskCode(rawA, { strings: false }), maskCode(rawB, { strings: false })];
@@ -446,9 +493,10 @@ function analyzeTestWeakening(baseDir, workDir, testRels) {
     const afterTitles = new Set(testTitles(cb));
     const lost = testTitles(ca).filter((t) => !afterTitles.has(t));
     if (lost.length) problems.push({ file: rel, why: 'test_title_removed_or_renamed', titles: lost.slice(0, 20) });
+    if (!supported(rel)) continue;
     // GA25·GA63: AST로 문자열 키 옵션({'skip': true})과 케이스별 단언 수를 본다(다른 케이스에 단언을 보태 총합을 맞춰도 잡는다)
-    const info = (raw) => { const js = TS_FILE.test(rel) ? stripTypes(raw) : raw; return js === null ? null : astTestInfo(js); };
-    let [ia, ib] = [info(rawA), info(rawB)];
+    const info = (raw) => { const js = TS_FILE.test(rel) ? stripTypes(raw) : raw; return js === null ? null : astTestInfo(js, undefined, { checkBindings: true }); };
+    let [ia, ib] = row ? [unpack(row.before), unpack(row.after)] : [info(rawA), info(rawB)];
     if (!ia || !ib) [ia, ib] = [ca, cb].map((c) => ({ skips: fallbackSkips(c), cases: regexTestCases(c) }));
     {
       const has = (why) => problems.some((p) => p.file === rel && p.why === why);
@@ -461,7 +509,7 @@ function analyzeTestWeakening(baseDir, workDir, testRels) {
       }
     }
   }
-  return problems;
+  return nativeResult({ result: problems, meta: frame.meta });
 }
 
 /** `not ok N - <name>` 줄 다음의 YAML 진단 블록을 잘라 온다. */
@@ -588,7 +636,7 @@ function resolveModuleFile(fromFile, spec) {
   const base = path.resolve(path.dirname(fromFile), spec);
   const ext = (base.match(/\.(?:[cm]?js|jsx)$/) || [''])[0];
   const stem = base.slice(0, base.length - ext.length);
-  const alt = { '.mjs': ['.mts'], '.cjs': ['.cts'], '.js': ['.ts', '.tsx'], '.jsx': ['.tsx', '.ts'] }[ext];
+  const alt = { '.mjs': ['.mts'], '.cjs': ['.cts'], '.js': ['.ts', '.tsx', '.mts', '.cts'], '.jsx': ['.tsx', '.ts'] }[ext];
   return (alt ? [base, ...alt.map((e) => stem + e)]
     : [base, ...['.js', '.mjs', '.cjs', '.ts', '.mts', '.cts', '.tsx', ...['js', 'mjs', 'cjs', 'ts', 'mts', 'cts', 'tsx'].map((e) => `/index.${e}`)].map((e) => base + e)])
     .find((c) => { try { return fs.statSync(c).isFile(); } catch { return false; } }) || null;
@@ -601,16 +649,20 @@ const literalRequire = (n) => (n && n.type === 'CallExpression' && n.callee.type
  * F2: 모듈이 내보내는 이름. ns = ESM 이름공간, cjs = module.exports, def = default 내보내기의 칸. open이면 정적으로 다 알 수 없다.
  * @returns {{esm:boolean, names:Set<string>, open:boolean, def:{names:Set<string>, open:boolean}, src:string}|null} 구문 분석 실패면 null
  */
-function moduleExports(file, seen = new Set()) {
+function moduleExports(file, seen = new Set(), graph = null) {
   const blank = () => ({ names: new Set(), open: false });
   if (seen.has(file)) return { esm: true, ...blank(), def: blank(), src: '' };
   seen.add(file);
   const src = readJs(file);
-  const ast = parseJsLoose(src);
-  if (!ast) return null;
-  const out = { esm: false, ...blank(), def: blank(), src };
+  if (!supported(file)) return null;
+  const ast = graph ? graph.node(file)?.ast : parseJsLoose(src);
+  if (!ast) { checkSyntax(file, src); return null; }
+  const out = { esm: false, ...blank(), def: blank(), members: new Map(), src };
   const add = (to, from) => { if (!from || from.open) to.open = true; if (from) for (const n of from.names) to.names.add(n); };
-  const fromSpec = (spec) => { const f = spec.startsWith('.') && resolveModuleFile(file, spec); return f ? moduleExports(f, seen) : null; };
+  const fromSpec = (spec) => {
+    const f = spec.startsWith('.') && (graph ? graph.resolve(file, spec) : resolveModuleFile(file, spec));
+    return f ? moduleExports(f, new Set(seen), graph) : null;
+  };
   const vars = new Map(); const extra = new Map();
   walkAst(ast, (n) => {
     if (n.type === 'VariableDeclarator' && n.id.type === 'Identifier') vars.set(n.id.name, n.init);
@@ -641,17 +693,48 @@ function moduleExports(file, seen = new Set()) {
     else r.open = true;
     return r;
   };
+  // Resolve object shapes lazily. Only a member access needs to follow
+  // named re-exports or imported namespaces through the barrel.
+  const imported = new Map();
+  const member = (mod, key) => key === 'default' ? mod?.def : mod?.members?.get(key)?.();
+  for (const st of ast.body) {
+    if (st.type !== 'ImportDeclaration') continue;
+    for (const s of st.specifiers) imported.set(s.local.name, () => {
+      const mod = fromSpec(st.source.value);
+      return s.type === 'ImportNamespaceSpecifier' ? mod : member(mod, s.imported?.name ?? s.imported?.value ?? 'default');
+    });
+  }
+  const local = id => imported.get(id.name)?.() ?? (vars.has(id.name) ? shape(id) : null);
   for (const st of ast.body) {
     if (!/^(?:Import|Export)/.test(st.type)) continue;
     out.esm = true;
-    if (st.type === 'ExportDefaultDeclaration') { out.names.add('default'); out.def = shape(st.declaration); }
-    else if (st.type === 'ExportAllDeclaration') {
-      if (st.exported) out.names.add(st.exported.name ?? st.exported.value);
-      else { const m = fromSpec(st.source.value); if (m) m.names.delete('default'); add(out, m); }
+    if (st.type === 'ExportDefaultDeclaration') {
+      out.names.add('default');
+      out.def = local(st.declaration) ?? shape(st.declaration);
+    } else if (st.type === 'ExportAllDeclaration') {
+      if (st.exported) {
+        const key = st.exported.name ?? st.exported.value;
+        out.names.add(key);
+        out.members.set(key, () => fromSpec(st.source.value));
+      } else {
+        const m = fromSpec(st.source.value);
+        m?.names.delete('default');
+        add(out, m);
+        for (const [key, get] of m?.members ?? []) out.members.set(key, get);
+      }
     } else if (st.type === 'ExportNamedDeclaration') {
       const d = st.declaration;
-      if (d) for (const n of d.type === 'VariableDeclaration' ? d.declarations.flatMap((x) => patternNames(x.id)) : [d.id.name]) out.names.add(n);
-      for (const s of st.specifiers) { const n = s.exported.name ?? s.exported.value; out.names.add(n); if (n === 'default') out.def = st.source ? { names: new Set(), open: true } : shape(s.local); }
+      if (d) for (const key of d.type === 'VariableDeclaration' ? d.declarations.flatMap(x => patternNames(x.id)) : [d.id.name]) {
+        out.names.add(key);
+        out.members.set(key, () => local({ type: 'Identifier', name: key }));
+      }
+      for (const s of st.specifiers) {
+        const key = s.exported.name ?? s.exported.value;
+        out.names.add(key);
+        const resolve = () => st.source ? member(fromSpec(st.source.value), s.local.name ?? s.local.value) : local(s.local);
+        if (key === 'default') out.def = resolve() ?? { ...blank(), open: true };
+        else out.members.set(key, resolve);
+      }
     }
   }
   if (out.esm) return out;
@@ -670,12 +753,12 @@ function moduleExports(file, seen = new Set()) {
 }
 
 /** 시험이 모듈에서 꺼내 쓰는 이름 — { spec, name, via: 'ns'(import) | 'cjs'(require) | 'def'(default의 칸) }. 이름공간 바인딩의 멤버 접근과 구조분해를 모두 본다. */
-function importedNames(testSource) {
-  const ast = parseJsLoose(testSource);
+function importedNames(testSource, ast = parseJsLoose(testSource)) {
   if (!ast) return null;
   const uses = [];
   const bound = new Map();
   const refOf = (n, hidden) => {
+    while (/^(?:TSAsExpression|TSSatisfiesExpression|TSNonNullExpression|TSTypeAssertion|ParenthesizedExpression)$/.test(n?.type)) n = n.expression;
     if (!n) return null;
     if (n.type === 'Identifier') return hidden.has(n.name) ? null : bound.get(n.name) || null;
     if (n.type === 'ImportExpression') return { spec: literalTitle(n.source), via: 'ns' };
@@ -701,7 +784,11 @@ function importedNames(testSource) {
     if (st.type !== 'ImportDeclaration') continue;
     for (const s of st.specifiers) {
       const spec = st.source.value;
-      if (s.type === 'ImportSpecifier') uses.push({ spec, via: 'ns', name: s.imported.name ?? s.imported.value });
+      if (s.type === 'ImportSpecifier') {
+        const name = s.imported.name ?? s.imported.value;
+        uses.push({ spec, via: 'ns', name });
+        bound.set(s.local.name, name === 'default' ? { spec, via: 'def' } : { spec, via: 'member', imported: name });
+      }
       else bound.set(s.local.name, { spec, via: s.type === 'ImportNamespaceSpecifier' ? 'ns' : 'def' });
     }
   }
@@ -718,30 +805,50 @@ function importedNames(testSource) {
 
 /** 시험 파일이 쓰는 이름 중, 수정 전 모듈에 없던 이름(위장 신규 심볼)을 찾는다. */
 function newSymbolImports(testSource, testRel, preFixDir) {
-  const js = TS_FILE.test(testRel) ? stripTypes(testSource) ?? testSource : testSource;
-  let uses = importedNames(js);
+  if (!supported(testRel)) return [];
+  const testFile = path.resolve(preFixDir, testRel);
+  const rel = file => path.relative(preFixDir, file).split(path.sep).join('/');
+  const frame = runNativeCommandSync({ cmd: 'ast-weakening', workspaceRoot: path.resolve(preFixDir),
+    payload: { testSource, testRel: rel(testFile) }, jsFallback: () => null });
+  const native = nativeResult(frame);
+  if (native?.imports) return nativeResult({ result: native.imports, meta: frame.meta });
+  const graph = native && {
+    node(file) { return native.modules[rel(file)]; },
+    resolve(file, spec) {
+      const target = this.node(file)?.dependencies[spec];
+      return target && path.resolve(preFixDir, target);
+    },
+  };
+  const js = !graph && TS_FILE.test(testRel) ? stripTypes(testSource) ?? testSource : testSource;
+  let uses = importedNames(js, graph?.node(testFile)?.ast);
+  // Node cannot strip angle-bracket assertions. Reuse the TS syntax fallback.
+  if (!uses && TS_FILE.test(testRel)) uses = importedNames(js, checkSyntax(testRel, testSource));
   if (!uses) { // 구문 분석이 안 되는 시험 — 구조분해 가져오기만 본다
+    checkSyntax(testRel, testSource);
     uses = [];
     const add = (names, spec, via) => { for (const raw of names.split(',')) { const name = raw.trim().split(/\s+as\s+|\s*:\s*/)[0].trim(); if (name) uses.push({ spec, name, via }); } };
     for (const m of js.matchAll(/\bimport\s*\{([^}]*)\}\s*from\s*['"]([^'"]+)['"]/g)) add(m[1], m[2], 'ns');
     for (const m of js.matchAll(/\b(?:const|let|var)\s*\{([^}]*)\}\s*=\s*require\(\s*['"]([^'"]+)['"]\s*\)/g)) add(m[1], m[2], 'cjs');
   }
   const found = new Map();
-  for (const { spec, name, via } of uses) {
+  const modules = new Map();
+  for (const { spec, name, via, imported } of uses) {
     if (!spec.startsWith('.')) continue;
-    const modFile = resolveModuleFile(path.join(preFixDir, testRel), spec);
+    const modFile = graph ? graph.resolve(testFile, spec) : resolveModuleFile(testFile, spec);
     if (!modFile || modFile.endsWith('.json')) continue; // 수정 전에 없던 모듈 = 신규 모듈(부재 단언 템플릿 대상)
-    const info = moduleExports(modFile);
+    if (!modules.has(modFile)) modules.set(modFile, moduleExports(modFile, new Set(), graph));
+    const info = modules.get(modFile);
     const src = info ? info.src : fs.readFileSync(modFile, 'utf8');
     // GC35: 한글 등 유니코드 식별자는 ASCII \b 경계가 없다 — 유니코드 식별자 경계로 본다
     const mentioned = () => new RegExp(`(?<![\\p{L}\\p{N}_$])${escapeRegExp(name)}(?![\\p{L}\\p{N}_$])`, 'u').test(maskCode(src)) || /\bexport\s*\*\s*from\s*['"](?!\.)/.test(src);
-    const from = info && (via === 'def' ? info.def : info);
+    const from = via === 'member' ? info?.members?.get(imported)?.() : via === 'def' ? info?.def : info;
+    if (via === 'member' && (!from || from.open)) continue;
     const known = from ? from.names.has(name) || (from.open && mentioned()) : mentioned();
     if (known || (via !== 'ns' && name in Function.prototype) || (name === 'default' && info && !info.esm)) continue;
     const module = path.relative(preFixDir, modFile).replace(/\\/g, '/');
     found.set(`${module}#${name}`, { module, name });
   }
-  return [...found.values()];
+  return nativeResult({ result: [...found.values()], meta: frame.meta });
 }
 
 /**
@@ -784,7 +891,15 @@ function verifyRedToGreenForFindings({ findings, preFixDir, postFixDir, testFile
     // GA13·GA38: 직접 호출에서도 근거(newSymbolReason)와 허용 목록이 모두 있어야 신규 심볼 예외를 준다
     const strs = (a) => Array.isArray(a) && a.length > 0 && a.every((x) => typeof x === 'string' && x.trim());
     const allowNew = f.newSymbol === true && typeof f.newSymbolReason === 'string' && f.newSymbolReason.trim() && strs(f.allowedNewSymbols) ? new Set(f.allowedNewSymbols) : new Set();
-    const disguised = sources.flatMap(({ rel, src }) => newSymbolImports(src, rel, preFixDir)).filter((d) => !allowNew.has(d.name) && !allowNew.has(`${d.module}#${d.name}`));
+    let disguised;
+    try {
+      disguised = sources.flatMap(({ rel, src }) => newSymbolImports(src, rel, preFixDir))
+        .filter(d => !allowNew.has(d.name) && !allowNew.has(d.module + '#' + d.name));
+    } catch (error) {
+      if (error.code !== 'PARSE_ERROR') throw error;
+      fail(id, 'red_load_error', { code: error.code });
+      continue;
+    }
     if (disguised.length) { fail(id, 'new_symbol_disguise', { disguised }); continue; }
 
     const pattern = `^\\[${escapeRegExp(id)}\\]\\s`;

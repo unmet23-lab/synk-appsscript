@@ -44,7 +44,9 @@ const os = require('node:os');
 const path = require('node:path');
 const { fileURLToPath, pathToFileURL } = require('node:url');
 
+const { checkSyntax } = require('./lib/cortex-syntax.cjs');
 const { tap실패 } = require('./lib/tap실패.js');
+const { runNativeCommandSync, nativeResult } = require('./lib/cortex-native-bridge.cjs');
 
 const 무거운 = '.github/workflows/syntax-check.yml';
 const 기록흐름 = '.github/workflows/records-check.yml';
@@ -383,21 +385,70 @@ function 고르기({ root, 바뀐, 지도 = undefined, 받기 = true }) {
   const 모듈 = 원천.filter((p) => 모듈끝.test(p));
   const 캐시 = 모듈.length ? 구문캐시(root) : null;
   const 파일들 = new Set([...추적, ...경로들]);
+  const graphFiles = 모듈.length ? [...파일들].filter(p => 모듈끝.test(p)) : [];
+  const graph = (tests, visited = []) => runNativeCommandSync({
+    cmd: 'import-graph', workspaceRoot: path.resolve(root), timeoutMs: 120_000,
+    payload: { tests, files: graphFiles, changed: 원천, visited },
+    jsFallback: () => null,
+  });
+  const frame = graph([...시험들]);
+  const native = nativeResult(frame);
+  const parseFailure = messages => {
+    const errors = messages.map(e => e.replace(/ \(byte \d+\)$/, '')).sort();
+    // Never declare a clean selection when a dependency could not be parsed.
+    for (const t of 시험들) 까닭[t] = errors[0];
+    return nativeResult({ meta: frame.meta, result: { ok: false, code: 'PARSE_ERROR', errors,
+      시험: Object.keys(까닭).sort(), 까닭, 기록전용: false, 지도: 쓸지도 ? 쓸지도.run || '로컬' : null } });
+  };
+  if (native?.errors?.length) return parseFailure(native.errors);
+  const syntaxErrors = [];
   const 참조자 = new Map();
   const 읽을파일 = new Set(시험들);
   // 같은 도우미를 여러 시험이 부르더라도 소스는 한 번만 읽는다. Set 순회 중 추가한 모듈도 방문한다.
   for (const rel of 읽을파일) {
     const 시험인가 = 시험들.has(rel);
-    if (!모듈.length && (!시험인가 || 까닭[rel])) continue;
+    if (native && !모듈.length && 까닭[rel]) continue;
+    let row = native?.rows[rel];
     let 글;
-    try { 글 = fs.readFileSync(path.join(root, rel), 'utf8'); } catch { continue; }
+    // Fully resolved helpers already have a digest and all outgoing edges
+    // from the same native read. Tests still need Node's path checks.
+    if (시험인가 || !row?.complete) {
+      try { 글 = fs.readFileSync(path.join(root, rel), 'utf8'); } catch { continue; }
+    }
     const 확정경로 = [];
-    const 의존 = 모듈.length ? 글속모듈(root, rel, 글, 시험인가, { 파일들, 확정경로, 캐시 }) : null;
+    // Node resolves package.json, file: URLs and path.join arguments. These
+    // can introduce more dependencies beyond the native relative closure.
+    if (native && (!row || (글 !== undefined && row.hash !== 지문(글)))) {
+      // Batch the rest of this frontier, including their transitive imports.
+      const extra = nativeResult(graph([...읽을파일].filter(p => p === rel || !native.rows[p]),
+        Object.keys(native.rows).filter(p => p !== rel)));
+      if (extra?.errors?.length) return parseFailure(extra.errors);
+      if (extra) Object.assign(native.rows, extra.rows);
+      row = extra?.rows[rel];
+      if (row && row.hash !== 지문(글)) throw Error('CORTEX_SOURCE_CHANGED');
+    }
+    if (!row) {
+      try { checkSyntax(rel, 글); }
+      catch (e) {
+        if (e.code !== 'PARSE_ERROR') throw e;
+        syntaxErrors.push(e.message);
+        continue;
+      }
+    }
+    let 의존 = null;
+    if (모듈.length) {
+      if (!시험인가 && row?.complete) {
+        의존 = new Set(row.edges);
+        캐시?.읽기(rel.endsWith('.cjs') ? 'script' : 'module', 글, row.refs, row.hash);
+      } else {
+        의존 = 글속모듈(root, rel, 글, 시험인가, { 파일들, 확정경로, 캐시, refs: row?.refs });
+      }
+    }
     if (시험인가 && !까닭[rel]) {
       const 경로글 = 글.replace(/\\+/g, '/');
       let 나머지;
       const 모듈밖 = () => 나머지 ??= (확정경로.length ? 참조밖(글, 확정경로).replace(/\\+/g, '/') : 경로글);
-      for (const 판정 of 판정들) {
+      for (const 판정 of row ? row.hits.map(i => 판정들[i]) : 판정들) {
         const 왜 = 판정(경로글, 모듈밖, 의존);
         if (왜) { 고름(rel, 왜); break; }
       }
@@ -409,6 +460,7 @@ function 고르기({ root, 바뀐, 지도 = undefined, 받기 = true }) {
       if (따라갈끝.test(dep)) 읽을파일.add(dep);
     }
   }
+  if (syntaxErrors.length) return parseFailure(syntaxErrors);
   const 영향 = new Map(모듈.map((p) => [p, p]));
   캐시?.저장();
   for (const [rel, 원인] of 영향) {
@@ -416,7 +468,7 @@ function 고르기({ root, 바뀐, 지도 = undefined, 받기 = true }) {
     for (const 부모 of 참조자.get(rel) || []) if (!영향.has(부모)) 영향.set(부모, 원인);
   }
   const 시험 = Object.keys(까닭).sort();
-  return { 시험, 까닭, 기록전용: false, 지도: 쓸지도 ? 쓸지도.run || '로컬' : null };
+  return nativeResult({ meta: frame.meta, result: { 시험, 까닭, 기록전용: false, 지도: 쓸지도 ? 쓸지도.run || '로컬' : null } });
 }
 
 // ── 불러오는 파일(지도에 없는 시험, 2026-10-31) ─────────────────────────────────────
@@ -429,8 +481,8 @@ function 고르기({ root, 바뀐, 지도 = undefined, 받기 = true }) {
 // (짝검사 표·Atlas 사본 목록)이라, 따라가면 반응리포트 시험 하나가 349개로 불어 공용 작업본의 남의 미커밋(experiences 코드 수백 개)과
 // 늘 겹친다(10-31 실측 — 이 규칙이면 47개). 모듈(.js·.cjs·.mjs)과 .json만 센다 — 트랙·결정 같은 문서를 세면 늘 「읽는다」가 된다.
 // fs로 읽는 자료·문서는 못 본다. 저장소 밖·node_modules·.git은 뺀다.
-const 모듈끝 = /\.(?:[cm]?js|json)$/i;
-const 따라갈끝 = /\.[cm]?js$/i;
+const 모듈끝 = /\.(?:[cm]?[jt]s|[jt]sx|json)$/i;
+const 따라갈끝 = /\.(?:[cm]?[jt]s|[jt]sx)$/i;
 const 글자 = /(['"`])([^'"`\n$]*)\1/g;
 const 구문사이 = String.raw`(?:\s|/\*(?:[^*]|\*(?!/))*\*/|//[^\r\n]*(?=[\r\n]|$))*`;
 const 모듈꼴 = new RegExp(String.raw`(?:\b(?:require(?:\.resolve)?|import)${구문사이}\(${구문사이}|\b(?:from|import)${구문사이})(['"\`])(\.\.?(/[^'"\`\r\n]*)?)\1`, 'g');
@@ -490,8 +542,12 @@ function 구문캐시(root) {
   } catch { /* 없거나 손상된 캐시는 다시 만든다. */ }
   const 항목 = {};
   return {
-    읽기(모드, 글) {
-      const 키 = 모드 + 지문(글);
+    읽기(모드, 글, refs, hash = 지문(글)) {
+      const 키 = 모드 + hash;
+      if (refs) {
+        if (!이전[키]) 새로읽음 = true;
+        return 항목[키] = refs;
+      }
       if (항목[키]) return 항목[키];
       if (Array.isArray(이전[키])) return 항목[키] = 이전[키];
       새로읽음 = true;
@@ -561,12 +617,12 @@ function 구문참조(모드, 글) {
 }
 
 /** 모듈 글 하나가 부르는 저장소 안 모듈 경로들 — 모듈 꼴, 시험 파일이면 위 다른 꼴까지. */
-function 글속모듈(root, rel, 글, 시험인가, { 파일들, 확정경로, 캐시 } = {}) {
+function 글속모듈(root, rel, 글, 시험인가, { 파일들, 확정경로, 캐시, refs } = {}) {
   const 폴더 = path.dirname(path.join(root, rel));
   const 찾음 = new Set();
   const 넣기 = (전체) => { const r = 모듈찾기(root, 전체, 파일들, 찾음); if (r) 찾음.add(r); return r; };
   const 모드 = rel.endsWith('.cjs') ? 'script' : 'module';
-  const 참조들 = 캐시 ? 캐시.읽기(모드, 글) : 구문참조(모드, 글);
+  const 참조들 = 캐시 ? 캐시.읽기(모드, 글, refs) : refs ?? 구문참조(모드, 글);
   for (const 참조 of 참조들) {
     if (참조.후보 && !파일들) continue;
     const {s, esm} = 참조;
@@ -590,7 +646,7 @@ function 글속모듈(root, rel, 글, 시험인가, { 파일들, 확정경로, �
   }
   for (const [, , s] of 글.matchAll(글자)) {
     if (/^\.\.?\//.test(s)) 넣기(path.resolve(폴더, s));
-    else if (/^[^/:\s][^:\s]*\/[^:\s]*\.(?:[cm]?js|json)$/i.test(s)) 넣기(path.resolve(root, s));
+    else if (/^[^/:\s][^:\s]*\/[^:\s]*\.(?:[cm]?[jt]s|[jt]sx|json)$/i.test(s)) 넣기(path.resolve(root, s));
   }
   for (const [, 인자] of 글.matchAll(/\b(?:join|resolve)\(((?:[^()]|\([^()]*\))*)\)/g)) {
     const 조각 = [...인자.matchAll(글자)].map((x) => x[2]);
@@ -1324,6 +1380,7 @@ function main(argv = process.argv.slice(2)) {
   const 경로들 = argv.filter((a) => !a.startsWith('--'));
   if (!경로들.length) { console.error('사용: node tools/관련시험.js <경로…> [--돌리기]'); return 2; }
   const 고름 = 고르기({ root, 바뀐: 경로들.map((p) => 상대(path.resolve(p), root) || p) });
+  if (고름.code === 'PARSE_ERROR') { console.error(고름.errors.join('\n')); return 2; }
   if (고름.기록전용) { console.log('기록 전용 경로뿐이다 — 고를 시험 없음(CI도 records-check만 돈다)'); return 0; }
   console.log(`관련 시험 ${고름.시험.length}개(지도 ${고름.지도 || '없음 — 글로만 골랐다'})`);
   for (const t of 고름.시험) console.log(`  ${t} — ${고름.까닭[t]}`);

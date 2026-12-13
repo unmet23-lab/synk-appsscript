@@ -11,6 +11,9 @@ mod os;
 mod os;
 mod recovery;
 
+// Shared by the JSONL spool, which uses the same process and link checks.
+pub use os::{alive, file_id, read_single};
+
 use chrono::{DateTime, SecondsFormat, Utc};
 use cortex_core::{check_chain, is_link, sha256_reader, RequestFrame};
 use icu_normalizer::ComposingNormalizerBorrowed;

@@ -4,6 +4,8 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { randomUUID, timingSafeEqual } = require('node:crypto');
+const { nativeResult, runNativeCommandSync } = require('./cortex-native-bridge.cjs');
+const { parseExactJson } = require('./cortex-json.cjs');
 const { createDeadline, sha256Digest, sha256Hex, stripUtf8Bom, writeFileAtomicSync } = require('./cortex-common.cjs');
 
 const DEFAULT_SPOOL_DIR = path.join(os.homedir(), 'SYNK_보안', '원장스풀');
@@ -304,7 +306,7 @@ function readSegment(segment) {
     lines,
     records: lines.map(line => {
       if (Buffer.byteLength(line) > MAX_LINE_BYTES) throw fail('SPOOL_LINE_TOO_LARGE');
-      return JSON.parse(line);
+      return parseExactJson(line);
     }),
   };
 }
@@ -349,12 +351,37 @@ function operationTime(nowMs) {
   return nowMs;
 }
 
-async function appendSpoolRecord(record, { spoolDir = DEFAULT_SPOOL_DIR, nowMs = Date.now(), text, metadata, ageConsentStatus } = {}) {
+// A file-backed producer supplies byte offsets. The age gate inspects a copy,
+// and the native reader checks its hash before publishing the original bytes.
+async function appendSpoolFile(inputPath, options = {}) {
+  return appendSpoolRecord(undefined, { ...options, inputPath: path.resolve(inputPath) });
+}
+
+function sourceBytes(inputPath, offset, length) {
+  safeDirectory(path.dirname(inputPath));
+  const stat = regularFile(inputPath);
+  const size = length ?? (stat?.size - offset);
+  if (![offset, size].every(n => Number.isSafeInteger(n) && n >= 0) || offset + size > stat.size) throw fail('INVALID_SPOOL_PAYLOAD');
+  if (size > MAX_LINE_BYTES + 2) throw fail('SPOOL_LINE_TOO_LARGE');
+  const bytes = Buffer.alloc(size);
+  const fd = fs.openSync(inputPath, 'r');
+  try {
+    if (fs.readSync(fd, bytes, 0, size, offset) !== size) throw fail('SPOOL_INPUT_CHANGED');
+    return bytes;
+  } finally { fs.closeSync(fd); }
+}
+
+async function appendSpoolRecord(record, { spoolDir = DEFAULT_SPOOL_DIR, nowMs = Date.now(), text, metadata, ageConsentStatus,
+  inputPath, offset = 0, length } = {}) {
   if (switchOff()) return skipped();
   try {
     operationTime(nowMs);
-    const json = JSON.stringify(record);
+    if (inputPath !== undefined) inputPath = path.resolve(inputPath);
+    const bytes = inputPath && sourceBytes(inputPath, offset, length);
+    const json = bytes ? stripUtf8Bom(bytes.toString('utf8')).trim()
+      : JSON.stringify(record, (_, value) => typeof value === 'bigint' ? JSON.rawJSON(String(value)) : value);
     if (json === undefined) throw fail('INVALID_SPOOL_PAYLOAD');
+    if (/[\r\n]/.test(json)) throw fail('INVALID_SPOOL_PAYLOAD');
     const stored = JSON.parse(json);
     if (!stored || typeof stored !== 'object' || Array.isArray(stored) || Object.hasOwn(stored, '_spoolHold')) {
       throw fail('INVALID_SPOOL_PAYLOAD');
@@ -366,10 +393,31 @@ async function appendSpoolRecord(record, { spoolDir = DEFAULT_SPOOL_DIR, nowMs =
     if (Buffer.byteLength(json) > MAX_LINE_BYTES) throw fail('SPOOL_LINE_TOO_LARGE');
     const root = path.resolve(spoolDir);
     privateDirectory(root);
-    return withStorageLock(root, () => {
+    const appendJs = () => {
       reserveCapacity(root, Buffer.byteLength(json) + 1, nowMs);
       atomicWrite(newSegment(root, '', nowMs), `${json}\n`);
       return { ok: true };
+    };
+    if (bytes) return nativeResult(runNativeCommandSync({
+      cmd: 'spool-append', workspaceRoot: root,
+      payload: { nowMs, inputPath, offset, length: bytes.length, sha256: sha256Hex(bytes) },
+      jsFallback: () => withStorageLock(root, appendJs),
+    }));
+    return withStorageLock(root, () => {
+      const tmp = path.join(root, `.spool-tmp-${process.pid}-${randomUUID()}`);
+      const line = json + '\n';
+      const fd = fs.openSync(tmp, 'wx', 0o600);
+      try {
+        try { fs.writeFileSync(fd, line); fs.fsyncSync(fd); }
+        finally { fs.closeSync(fd); }
+        const result = nativeResult(runNativeCommandSync({
+          cmd: 'ledger-append', workspaceRoot: root,
+          payload: { nowMs, inputPath: tmp, producerPid: process.pid, sha256: sha256Hex(line) },
+          jsFallback: () => { reserveCapacity(root, Buffer.byteLength(line), nowMs); return { ok: true }; },
+        }));
+        if (result.ok) fs.renameSync(tmp, newSegment(root, '', nowMs));
+        return result;
+      } finally { unlinkIfPresent(tmp); }
     });
   } catch (error) {
     return { ok: false, reason: error.code ?? 'SPOOL_WRITE_FAILED' };
@@ -597,6 +645,7 @@ async function syncSovereignManifest({ fetchModelsFn, manifestPath, nowMs = Date
 }
 
 module.exports = {
+  appendSpoolFile,
   appendSpoolRecord,
   enqueueSpoolRecord: appendSpoolRecord,
   drainSpoolSegments,

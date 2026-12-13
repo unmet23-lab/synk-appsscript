@@ -28,6 +28,7 @@ import crypto from 'node:crypto';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { loadSupabaseConfig, parseSpoolForReport, recordToRpcCalls } from './원장드레인.mjs';
+import { runNativeCommandSync, nativeResult } from './lib/cortex-native-bridge.mjs';
 import { assertNoSymlinkChain as checkChain, formatKstDate, readJsonSafeSync, writeJsonAtomicSync } from './lib/cortex-common.mjs';
 import { ENGINES, MIN_EFFECTIVE_SAMPLES, BUNDLE_PREFIX, isOwnBundle, isBundleExpired } from './고유엔진증류팩.mjs';
 
@@ -176,6 +177,7 @@ export function scanSpool(spoolDir) {
   if (st.isSymbolicLink()) { out.problem = 'SPOOL_SYMLINK_REJECTED'; return out; }
   if (!st.isDirectory()) { out.problem = 'SPOOL_NOT_DIRECTORY'; return out; }
   out.exists = true;
+  const segments = [];
   for (const [bucket, folder] of Object.entries(SPOOL_FOLDERS)) {
     const dir = folder ? path.join(root, folder) : root;
     if (folder) {
@@ -186,8 +188,24 @@ export function scanSpool(spoolDir) {
     }
     let names;
     try { names = fs.readdirSync(dir).filter((n) => SEGMENT.test(n)).sort(); } catch (e) { out.skippedEntries++; out.folderErrors[bucket] = errorCode(e); continue; }
-    for (const name of names) {
-      const file = path.join(dir, name);
+    for (const name of names) segments.push({ bucket, name });
+  }
+  const frame = runNativeCommandSync({
+    cmd: 'spool-scan', workspaceRoot: root, timeoutMs: CHILD_TIMEOUT_MS,
+    payload: { segments, allowedSignatures: [...ALLOWED_TASK_SIGNATURES] },
+    jsFallback: () => null,
+  });
+  const native = nativeResult(frame);
+  if (native) {
+    out.segments = native.segments;
+    out.skippedEntries += native.skippedEntries;
+    out.unreadableLines += native.unreadableLines;
+    for (const [[bucket, kind, engine, signature, layer, valid], count] of native.counts) {
+      accumulate(bucket, { kind, engine, signature, layer, signatureValid: !!signature }, valid, count);
+    }
+  } else {
+    for (const { bucket, name } of segments) {
+      const file = path.join(root, SPOOL_FOLDERS[bucket], name);
       let text;
       try {
         const f = fs.lstatSync(file);
@@ -197,25 +215,25 @@ export function scanSpool(spoolDir) {
       out.segments[bucket]++;
       const { items, corrupt } = parseSpoolForReport(text);
       out.unreadableLines += corrupt.length;
-      for (const record of items) {
-        out.records[bucket]++;
-        const c = classifyRecord(record);
-        bump(out.byKind, c.kind);
-        const e = out.engines[c.engine];
-        if (bucket === 'active') e.records++; else if (bucket === 'deferred') e.deferred++; else e.quarantined++;
-        if (bucket === 'quarantine') continue;   // 격리 줄은 서버가 받지 않으므로 시그니처 · 계층 집계에서 뺀다
-        bump(e.byKind, c.kind);
-        bump(e.executionLayers, c.layer);
-        if (c.signatureValid) bump(e.taskSignatures, c.signature); else e.invalidSignature++;
-        if (bucket !== 'active') continue;
-        if (!convertible(record)) e.wouldQuarantine++;
-        else if (c.signatureValid) e.eligibleSamples++;
-      }
+      for (const record of items) accumulate(bucket, classifyRecord(record), bucket === 'active' && convertible(record), 1);
     }
+  }
+  function accumulate(bucket, c, valid, n) {
+    out.records[bucket] += n;
+    bump(out.byKind, c.kind, n);
+    const e = out.engines[c.engine];
+    if (bucket === 'active') e.records += n; else if (bucket === 'deferred') e.deferred += n; else e.quarantined += n;
+    if (bucket === 'quarantine') return;
+    bump(e.byKind, c.kind, n);
+    bump(e.executionLayers, c.layer, n);
+    if (c.signatureValid) bump(e.taskSignatures, c.signature, n); else e.invalidSignature += n;
+    if (bucket !== 'active') return;
+    if (!valid) e.wouldQuarantine += n;
+    else if (c.signatureValid) e.eligibleSamples += n;
   }
   for (const e of Object.values(out.engines)) { e.taskSignatures = capSignatures(e.taskSignatures); e.executionLayers = plain(e.executionLayers); e.byKind = plain(e.byKind); }
   out.byKind = plain(out.byKind);
-  return out;
+  return nativeResult({ result: out, meta: frame.meta });
 }
 
 /**

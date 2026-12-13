@@ -3,9 +3,12 @@
   "protocolVersion": 1,
   "binaries": {
     "win32-x64": {
-      "sha256": "418bf5b1ab90f06c5e203f18423786fe1b88a089dda1c611358f51c790503971",
-      "size": 4308480
+      "sha256": "e2cd28113d872a2e435f21bfea7fa4f1ae9ceed745e5f7bbfe3cf7211adb3e03",
+      "size": 9473024
     },
-    "linux-x64": null
+    "linux-x64": {
+      "sha256": "38e78b10641876a653b3a01710a8af02aeb17acb08c7aeae2fb8de63fba1ae3f",
+      "size": 9245072
+    }
   }
 }
