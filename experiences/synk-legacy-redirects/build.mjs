@@ -6,6 +6,98 @@ const root = path.dirname(fileURLToPath(import.meta.url));
 const outDir = path.join(root, 'public');
 
 /**
+ * 은퇴한 옛 페이지가 재방문 때 하던 구판 복원본 정리. 이관을 마친 기기에 구판이 되살려 쓴 값(rev 2^53, 사건이 비어 있어도)만 이관 표식으로 바꾸고,
+ * 아직 옮기지 않은 정상 저장본과 진행 중인 이관 예약은 건드리지 않는다. 예약이 없으면 예약 칸에 아무것도 새로 쓰지 않는다.
+ * 구판의 모든 쓰기와 같은 순서(바깥 Web Lock 'synk-genie:guest-claim:v1' → 안쪽 IndexedDB 'synk-genie' v1 'snapshots' readwrite 트랜잭션)로
+ * 두 잠금을 모두 실제로 얻은 한 시점(get 요청의 onsuccess)에서만 읽고 쓴다. Web Lock이나 IndexedDB가 없거나, 열기 · 트랜잭션 · 요청이
+ * 실패하거나, 두 잠금을 150ms 안에 얻지 못하면 저장소를 건드리지 않고 이동만 한다. 저장소 접근이 막혀도 이동은 계속된다.
+ * 잠금을 기다리는 동안 0초 meta refresh가 먼저 떠나지 않도록 이 페이지만 refresh를 1초로 둔다.
+ */
+function renderLegacyRestoreScript(item) {
+  return `(function () {
+  var STORAGE_KEY = 'synk-genie:v1';
+  var guestClaim = 'synk-genie:guest-claim:v1';
+  var legacyMarker = JSON.stringify({events:[],rev:Number.MAX_SAFE_INTEGER,migrated:'indexeddb'});
+  var legacyImportMarker = JSON.stringify({migrated:'indexeddb'});
+  function clean(store) {
+    var raw = store.getItem(STORAGE_KEY);
+    if (!raw) return;
+    if (raw !== legacyMarker) {
+      var old = JSON.parse(raw);
+      if (!(old && old.rev === Number.MAX_SAFE_INTEGER + 1 && old.format === 'synk-genie-ledger' &&
+          old.schemaVersion === 1 && Array.isArray(old.events))) return;
+      if (store.getItem(STORAGE_KEY) !== raw) return;
+      store.setItem(STORAGE_KEY, legacyMarker);
+    }
+    var claim = store.getItem(guestClaim);
+    if (!claim || claim === legacyImportMarker) return;
+    var reserved = JSON.parse(claim);
+    if (!reserved || reserved.guest_rev !== Number.MAX_SAFE_INTEGER + 1) return;
+    if (store.getItem(guestClaim) !== claim) return;
+    store.setItem(guestClaim, legacyImportMarker);
+  }
+  function go() {
+    var dest = ${JSON.stringify(item.dest)};
+    location.replace(dest + (location.search || '') + (location.hash || ''));
+  }
+  var done = false;
+  var timer = null;
+  function finish() {
+    if (done) return;
+    done = true;
+    if (timer) clearTimeout(timer);
+    go();
+  }
+  function runClean() {
+    if (done) return;
+    try { clean(window.localStorage); } catch (e) {}
+  }
+  var locks = null;
+  try { locks = typeof navigator !== 'undefined' && navigator && navigator.locks; } catch (e) { locks = null; }
+  if (!locks || typeof locks.request !== 'function') locks = null;
+  var idb = null;
+  try { idb = typeof indexedDB !== 'undefined' && indexedDB && typeof indexedDB.open === 'function' ? indexedDB : null; } catch (e) { idb = null; }
+  // 두 잠금 중 하나라도 쓸 수 없으면 정리하지 않고 바로 이동한다(잠금 밖 쓰기 0회)
+  if (!locks || !idb) { finish(); return; }
+  if (typeof setTimeout === 'function') timer = setTimeout(finish, 150);
+  try {
+    Promise.resolve(locks.request(guestClaim, function () {
+      if (done) return;
+      return new Promise(function (resolve) {
+        var settled = false;
+        var doneStep = function (db) {
+          if (db) { try { db.close(); } catch (e) {} }
+          if (settled) return;
+          settled = true;
+          resolve();
+          finish();
+        };
+        try {
+          var req = idb.open('synk-genie', 1);
+          req.onupgradeneeded = function () { if (!req.result.objectStoreNames.contains('snapshots')) req.result.createObjectStore('snapshots'); };
+          req.onerror = req.onblocked = function () { doneStep(null); };
+          req.onsuccess = function () {
+            var db = req.result;
+            if (done || settled) { doneStep(db); return; }
+            try {
+              if (!db.objectStoreNames.contains('snapshots')) { doneStep(db); return; }
+              var tx = db.transaction('snapshots', 'readwrite');
+              tx.oncomplete = tx.onerror = tx.onabort = function () { doneStep(db); };
+              // 트랜잭션을 만든 것만으로는 'snapshots' 배타 잠금을 얻지 못한다. 요청이 실제로 실행될 때(다른 탭의 readwrite가 끝난 뒤)에만 정리한다.
+              var getReq = tx.objectStore('snapshots').get(STORAGE_KEY);
+              getReq.onsuccess = function () { runClean(); };
+              getReq.onerror = function () {};
+            } catch (e) { doneStep(db); }
+          };
+        } catch (e) { doneStep(null); }
+      });
+    })).then(finish, finish);
+  } catch (e) { finish(); }
+})();
+`;
+}
+
+/**
  * 2026-11-30에 삭제된 v10 옛 주소 13곳을 현재 공식 주소로 자동 연결하는 정적 리다이렉트 생성기.
  * (2026-12-08 유호님 승인: "웅 한거뻔에 살리는 작업 해줘")
  * - /mn/ 은 experiences/synk-mn-redirect/index.html 로 별도 반영 완료.
@@ -139,6 +231,17 @@ const REDIRECTS = [
     heading: 'SYNK 한국어',
     linkText: '한국어 페이지로 이동 →',
   },
+  {
+    src: 'genie/index.html',
+    lang: 'ko',
+    dest: '/shift/motif/',
+    canonical: 'https://synk.im/shift/motif/',
+    title: 'SYNK 모티프',
+    heading: 'SYNK 모티프',
+    linkText: '모티프 페이지로 이동 →',
+    refreshSeconds: 1,
+    script: renderLegacyRestoreScript,
+  },
 ];
 
 function renderStandard(item) {
@@ -155,10 +258,10 @@ function renderStandard(item) {
 <meta name="robots" content="noindex">
 <meta name="synk-visit-scope" content="excluded">
 <link rel="canonical" href="${item.canonical}">
-<meta http-equiv="refresh" content="0; url=${fallbackHref}">
+<meta http-equiv="refresh" content="${item.refreshSeconds || 0}; url=${fallbackHref}">
 <link rel="icon" type="image/png" sizes="32x32" href="/assets/favicon-synk-20260919-32.png">
 <script>
-(function () {
+${item.script ? item.script(item) : `(function () {
   var hashMap = ${hashMapJson};
   var h = location.hash || '';
   if (hashMap && hashMap[h]) {
@@ -170,7 +273,7 @@ function renderStandard(item) {
   var hash = h || ${defaultHashJson};
   location.replace(dest + search + hash);
 })();
-</script>
+`}</script>
 <style>body{margin:0;padding:48px 24px;font:500 17px/1.6 system-ui,-apple-system,sans-serif;color:#1d1d1f;background:#ffffff}main{max-width:520px;margin:0 auto}h1{font-size:22px;margin:0 0 12px}a{color:#1d1d1f;font-weight:700}</style>
 </head>
 <body>

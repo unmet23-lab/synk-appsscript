@@ -9,6 +9,28 @@ import {DIAG_RACING_WORDS,racingWordAudio} from '../experiences/synk-world-app/w
 import {publicBank} from './build-world-writing-items.mjs';
 import {LEARN_SOON} from '../experiences/synk-world-app/world-learn-soon.mjs';
 const root=fileURLToPath(new URL('../',import.meta.url));
+// 공용 three.js 정본(experiences/play-common/vendor)이 있으면 그것을, 없으면 홈 scene-assets 사본을 쓴다. 공개본의 /scene-assets/는 홈 사본이 그대로 실리고
+// 게임들은 바이트가 같을 때만 그 공용 사본을 부르므로, 홈 사본이 있는데 정본과 1바이트라도 다르면 멈춘다(산출물이 어느 쪽을 써도 같아야 한다).
+export const WORLD_THREE_FILES=['three.module.js','three.core.js','THREE-LICENSE.txt'];
+export function resolveWorldThreeSource(rootDir,homeDir,name){
+ const homeCopy=path.join(homeDir,'scene-assets',name),shared=path.join(rootDir,'experiences/play-common/vendor',name);
+ if(!fs.existsSync(shared))return homeCopy;
+ if(fs.existsSync(homeCopy)&&!fs.readFileSync(shared).equals(fs.readFileSync(homeCopy)))throw Error('Shared three.js differs from the home scene-assets copy: '+name);
+ return shared;
+}
+// 홈 폴더(.html 제외)를 싣고, 홈 scene-assets에서 중복 사본을 걷어도 게임들이 부르는 공용 three.js는 scene-assets/에 반드시 싣는다.
+// 홈 사본이 있어도 정본과 바이트를 먼저 대조한다(다르면 멈춘다).
+export function stageWorldHomeThree({rootDir,homeDir,copyTreeFn,copyFileFn}){
+ copyTreeFn(homeDir,'',(_source,relative)=>!relative.endsWith('.html'));
+ for(const name of WORLD_THREE_FILES){const src=resolveWorldThreeSource(rootDir,homeDir,name);if(!fs.existsSync(path.join(homeDir,'scene-assets',name)))copyFileFn(src,'scene-assets/'+name);}
+}
+// 마을 낮 화면(town/day-assets/)에도 같은 정본을 싣는다.
+export function stageWorldTownThree({rootDir,homeDir,copyFileFn}){
+ for(const name of WORLD_THREE_FILES)copyFileFn(resolveWorldThreeSource(rootDir,homeDir,name),'town/day-assets/'+name);
+}
+// 시험이 import할 때는 빌드 본문(CLI 인자 검사 포함)을 돌리지 않는다.
+const runAsCli=(()=>{if(!process.argv[1])return false;const self=fileURLToPath(import.meta.url),entry=path.resolve(process.argv[1]);if(entry===self)return true;try{return fs.realpathSync(entry)===fs.realpathSync(self);}catch{return false;}})();
+if(runAsCli){
 const args=process.argv.slice(2),arg=name=>{const i=args.indexOf(name);return i<0?null:args[i+1];};
 if(!arg('--config'))throw Error('Usage: build-world-app-public.mjs --config public-config.json [--out directory] [--base-path /world/] [--reuse payload-world-dir]');
 for(let i=0;i<args.length;i+=2)if(!['--config','--out','--base-path','--reuse'].includes(args[i])||!args[i+1])throw Error('Invalid build argument');
@@ -127,7 +149,9 @@ function copyTree(source,target='',accept=()=>true){
  }
 }
 const home=path.join(root,'experiences/synk-world-home'),town=path.join(root,'experiences/synk-town');
-copyTree(home,'',(source,relative)=>!relative.endsWith('.html'));
+// 공용 three.js 정본 선택과 바이트 대조는 위 resolveWorldThreeSource가 맡는다.
+const threeSource=name=>resolveWorldThreeSource(root,home,name);
+stageWorldHomeThree({rootDir:root,homeDir:home,copyTreeFn:copyTree,copyFileFn:copyFile});
 const indexSource=path.join(root,'experiences/brand-opening/home.html'),indexBytes=fs.readFileSync(indexSource);sourceHashes.set(indexSource,sha(indexBytes));
 const html=rewrite(renderWorldDocument(indexBytes.toString('utf8'),config));
 for(const name of ['index.html','mobile.html','desktop.html'])write(name,Buffer.from(html),indexSource);
@@ -167,7 +191,7 @@ copyTree(path.join(town,'rendering'),'town/rendering');copyTree(path.join(town,'
  const set=JSON.parse(fs.readFileSync(manifestPath,'utf8'));for(const part of set.parts)for(const file of [part.url,part.phone].filter(Boolean))if(!entries.some(entry=>entry.path==='town/assets/district/'+file))throw Error('Baked town set file missing from the payload: '+file);}
 const daySource=path.join(town,'day.html'),dayBytes=fs.readFileSync(daySource);sourceHashes.set(daySource,sha(dayBytes));
 write('town/day.html',Buffer.from(rewrite(dayBytes.toString('utf8').replace('<head>',`<head><script>window.__SYNK_WORLD_TOWN__=${JSON.stringify({mode:'account',rehearsal:false,accountScoped:true,basePath:config.basePath})};</script>`).replace('<a href="./preview.html">이전 찻집 생활 시제품 열기</a>',''))),daySource);
-for(const name of ['three.module.js','three.core.js','THREE-LICENSE.txt'])copyFile(path.join(home,'scene-assets',name),'town/day-assets/'+name);
+stageWorldTownThree({rootDir:root,homeDir:home,copyFileFn:copyFile});
 for(const name of ['azure-sky-v3.jpg','azure-sky-v3-mobile.jpg','terrain-normal.jpg','cliff-normal.jpg'])copyFile(path.join(home,'scene-assets/graphics-v2',name),'town/day-assets/'+name);
 copyFile(path.join(home,'assets/felt-coral.webp'),'town/day-assets/felt-coral.webp');
 const opening=path.join(root,'experiences/brand-opening');
@@ -189,17 +213,17 @@ const opening=path.join(root,'experiences/brand-opening');
  for(const name of fs.readdirSync(path.join(opening,'assets/world-play')))if(/^[a-z0-9-]+\.webp$/.test(name))openingAssets.add('world-play/'+name);
 // assets/tutor-photos는 위에서 폴더째 실었다(home.html 기본 계정 사진이 여기 다시 잡혀도 두 번 쓰지 않는다).
 for(const name of openingAssets)if(!name.startsWith('tutor-photos/'))copyFile(path.join(opening,'assets',name),'brand-opening/assets/'+name);
-for(const game of ['korean-runner','korean-rhythm','hangul-stage'])copyTree(path.join(root,'experiences',game),game,(source,relative)=>!relative.startsWith('hangul-stage/assets/voice/'));
+for(const [game,source] of [['korean-runner',path.join(root,'experiences/korean-runner')],['korean-rhythm',path.join(root,'experiences/korean-rhythm')],['hangul-stage',path.join(root,'experiences/hangul-stage')]])copyTree(source,game,(source,relative)=>!relative.startsWith('hangul-stage/assets/voice/'));
 // 주문 폭주(11-03, 캠퍼스 판 겉 — 해금 표로 「놀이」에서 연다): 게임 폴더째 싣되, 쓰지 않는 펠트 카페 원본(cafe-original.png 2.3MB)과
 // LAB 전용 초보판 「처음 여는 작은 가게」(beginner* · 그 그림 폴더 셋)는 뺀다 — WORLD는 그 입구를 지운다(app.mjs WORLD 분기 · 위 copyFile).
 // three.js가 홈의 scene-assets와 바이트까지 같으면 vendor/는 싣지 않고 stage.mjs가 그 공용 사본을 부른다(다르면 지금처럼 자기 사본).
-const orderSharedThree=['three.module.js','three.core.js'].every(name=>fs.readFileSync(path.join(root,'experiences/order-rush/vendor',name)).equals(fs.readFileSync(path.join(home,'scene-assets',name))));
+const orderSharedThree=['three.module.js','three.core.js'].every(name=>fs.readFileSync(path.join(root,'experiences/order-rush/vendor',name)).equals(fs.readFileSync(threeSource(name))));
 // MT 바닷가 레이스(11-04, 1인칭 자전거 판 — 해금 표로 「놀이」에서 연다): 게임 폴더째 싣되 WORLD가 쓰지 않는 것을 뺀다 — 차 모델 · 안 쓰는 하늘 원본 ·
 // 입구 그림 · 마스코트(위 copyFile이 그 img를 지운다) · 운전자 펠트 · 음악 출처표. 펠트 쿠션은 LAB CSS가 가리켜 참조 검사가 찾으므로 싣되 겉은 world-skin.css가 덮어 받지 않는다. 내 위치 진단의 낱말 녹음도 이 폴더째 함께 실린다. 바위 모델(coastal-rocks-v6.glb)은 git 밖이라 내보낸 사본에 없을 수 있다 — 그때는 빌드에서 빠지고 공개본 사본이 그대로 남는다(공개 도구는 --지움 없이 지우지 않는다).
 // three.js가 홈의 scene-assets와 바이트까지 같으면 주문 폭주처럼 그 공용 사본을 쓴다(GLTF · Draco 로더는 three를 importmap으로 찾으므로 자기 사본 그대로).
 // Atlas 묶음도 바람길 사본과 바이트까지 같으면 그 사본을 부른다(551KB를 두 번 받지 않는다). 다르면 자기 사본. 낭독 목록 JSON · HDR 로더는 실행 중에 읽지 않아 뺀다.
 const racingSharedAtlas=fs.readFileSync(path.join(root,'experiences/korean-racing/atlas-learning.js')).equals(fs.readFileSync(path.join(root,'experiences/korean-runner/atlas-learning.js')));
-const racingSharedThree=['three.module.js','three.core.js'].every(name=>fs.readFileSync(path.join(root,'experiences/korean-racing/vendor',name)).equals(fs.readFileSync(path.join(home,'scene-assets',name))));
+const racingSharedThree=['three.module.js','three.core.js'].every(name=>fs.readFileSync(path.join(root,'experiences/korean-racing/vendor',name)).equals(fs.readFileSync(threeSource(name))));
 copyTree(path.join(root,'experiences','korean-racing'),'korean-racing',(source,relative)=>!(racingSharedThree&&/^korean-racing\/vendor\/three\.(?:module|core)\.js$/.test(relative))&&!/^korean-racing\/(?:site-package\/|assets\/(?:car\.glb|[^/]+\.hdr|clear-sky-[^/]+|lobby-coast[^/]*|mascots\/|felt\/driver-|music\/sources\.json|narration\/[^/]+\.json)|vendor\/(?:HDR|RGBE)Loader\.js|kit\/brand\/mongle-[^/]+)/.test(relative)&&!(racingSharedAtlas&&relative==='korean-racing/atlas-learning.js'));
 copyTree(path.join(root,'experiences','order-rush'),'order-rush',(source,relative)=>relative!=='order-rush/assets/cafe-original.png'&&!/^order-rush\/(?:beginner[^/]*|assets\/(?:beginner|picnic|progress)\/.*)$/.test(relative)&&!(orderSharedThree&&relative.startsWith('order-rush/vendor/')));
 // 찰칵 낱말(11-04, 새 게임): 화면 · 그림 · 소리만 싣는다. 설계 · 시험 · qa · 개발 서버는 싣지 않는다.
@@ -208,13 +232,13 @@ copyTree(path.join(root,'experiences','snap-words'),'snap-words',(source,relativ
 copyTree(path.join(root,'experiences','board-decode'),'board-decode',(source,relative)=>!/^board-decode\/(?:qa\/|.*\.test\.mjs$|.*\.md$|server\.mjs$|review-items\.mjs$)/.test(relative));
 // 빈칸 베기(11-04, 캠퍼스 판 겉 — 해금 표로 「놀이」에서 연다): 게임 폴더째 싣되, LAB 소리 시청 페이지 · 펠트 입구 그림 · 몽글 그림과 목소리는 뺀다(앱 사본은 world-host.js가 경로로 늘 WORLD 겉이라 부르지 않는다). 배경음은 위 order-rush의 곡을 함께 쓴다(world-play.mjs).
 // three.js는 주문 폭주와 같이 홈의 공용 사본과 바이트까지 같으면 vendor/를 싣지 않고 공용 사본을 부른다(위 copyFile).
-const blankSharedThree=['three.module.js','three.core.js'].every(name=>fs.readFileSync(path.join(root,'experiences/blank-slice/vendor',name)).equals(fs.readFileSync(path.join(home,'scene-assets',name))));
+const blankSharedThree=['three.module.js','three.core.js'].every(name=>fs.readFileSync(path.join(root,'experiences/blank-slice/vendor',name)).equals(fs.readFileSync(threeSource(name))));
 copyTree(path.join(root,'experiences','blank-slice'),'blank-slice',(source,relative)=>!/^blank-slice\/(?:sound-lab[^/]*|assets\/hero-pieces\.webp|assets\/sound\/mongle-[^/]+|kit\/brand\/mongle-[^/]+)$/.test(relative)&&!(blankSharedThree&&relative.startsWith('blank-slice/vendor/')));
 // 입장 검사(11-04, 캠퍼스 판 겉 — 해금 표로 「놀이」에서 연다): 게임 폴더째 싣되, 몽글 그림 · 안내 목소리 · 펠트 그림(근무지 · 손님 · 소품) · LAB 효과음은 뺀다 — WORLD 겉은 assets/world와 world-sfx.mjs다.
 copyTree(path.join(root,'experiences','entry-check'),'entry-check',(source,relative)=>!/^entry-check\/assets\/(?:voice\/nar-[^/]*|sound\/.*|scenes\/.*|cast\/.*|items\/.*|felt\/(?!slab-cream|sparkle-off|tex-blush).*|brand\/.*)$/.test(relative)&&!/^entry-check\/(?:kit\/brand\/mongle-|review\/)/.test(relative));
 // 말 랠리(11-04, 캠퍼스 판 겉 — 해금 표로 「놀이」에서 연다): 게임 폴더째 싣되 LAB 전용 몽글 음성 · 안내 음성 · 펠트 벽 · 몽글 소리와 제작 원본은 뺀다 — WORLD는 assets/world만 쓴다(world-play.mjs). three.js는 공용 사본과 바이트까지 같으면 vendor/를 싣지 않는다.
 const rallySharedAtlas=fs.readFileSync(path.join(root,'experiences/talk-rally/atlas-learning.js')).equals(fs.readFileSync(path.join(root,'experiences/blank-slice/atlas-learning.js')));   // 빈칸 베기 사본과 바이트까지 같으면 그 사본을 부른다(551KB를 두 번 받지 않는다)
-const rallySharedThree=['three.module.js','three.core.js'].every(name=>fs.readFileSync(path.join(root,'experiences/talk-rally/vendor',name)).equals(fs.readFileSync(path.join(home,'scene-assets',name))));
+const rallySharedThree=['three.module.js','three.core.js'].every(name=>fs.readFileSync(path.join(root,'experiences/talk-rally/vendor',name)).equals(fs.readFileSync(threeSource(name))));
 // 움직여 치는 영상은 저장 규칙대로 git 밖이다(드라마 재생 사본과 같다). 있으면 목록의 지문과 대조하고, 없으면 싣지 않는다 — 게임은 표정 판으로 친다. 이 게임을 올리는 공개후보.cjs는 없으면 멈춘다.
 {const list=JSON.parse(fs.readFileSync(path.join(root,'experiences/talk-rally/qa/world-clips.json'),'utf8')).clips;for(const [file,item] of Object.entries(list)){const clip=path.join(root,'experiences/talk-rally/assets/world/cast/taeo/clips',file);if(fs.existsSync(clip)&&sha(fs.readFileSync(clip))!==item.sha256)throw Error('Talk rally clip differs from its list: '+file);}}
 copyTree(path.join(root,'experiences','talk-rally'),'talk-rally',(source,relative)=>!/^talk-rally\/(?:assets\/(?:voice|narration|scene)\/.*|assets\/sound\/mongle-.*|kit\/brand\/mongle-[^/]+|art-source\/.*|scripts\/.*|sound-lab\..*)$/.test(relative)&&!(rallySharedThree&&relative.startsWith('talk-rally/vendor/'))&&!(rallySharedAtlas&&relative==='talk-rally/atlas-learning.js'));
@@ -274,7 +298,7 @@ copyFile(path.join(inviteRoot, 'invite.css'), 'invite/invite.css');
  }}
 // 내 위치 짧은 진단의 낱말 듣기: 진단이 쓰는 낱말 녹음은 위 레이싱 폴더에 함께 실린다(빠졌을 때만 여기서 싣는다). 표는 아무것도 import하지 않는
 // world-diagnostic-racing.mjs에서 읽는다(진단 묶음 전체를 부르면 공개 내보내기에 없는 게임 폴더까지 따라 부른다).
-for(const [id] of DIAG_RACING_WORDS)if(!fs.existsSync(path.join(payload,racingWordAudio(id))))copyFile(path.join(root,'experiences',racingWordAudio(id)),racingWordAudio(id));
+for(const [id] of DIAG_RACING_WORDS){const audio=racingWordAudio(id);if(!audio.startsWith('korean-racing/'))throw Error('Diagnostic word audio must live in korean-racing: '+audio);if(!fs.existsSync(path.join(payload,audio)))copyFile(path.join(root,'experiences/korean-racing',audio.slice('korean-racing/'.length)),audio);}
 // 공개 TOPIK 은행(검수 통과 문항만 — tools/build-world-topik-items.mjs가 만든 파일 그대로)과 그 듣기 문항의 소리만 싣는다(10-21 ④).
 // 화면은 이 은행을 필요할 때 불러온다(world-topik-items.mjs). 초안·보류 문항의 소리는 싣지 않는다. 세트 문항은 대본(소리 파일) 하나를 함께 쓰므로 파일마다 한 번만.
 copyFile(path.join(root,'experiences/synk-world-app','world-topik-items.json'),'world-topik-items.json');
@@ -322,3 +346,4 @@ const manifest={version:1,createdAt:new Date().toISOString(),mode:'account',base
 fs.writeFileSync(path.join(out,'manifest.json'),JSON.stringify(manifest,null,2)+'\n');
 console.log(JSON.stringify({ok:manifest.ok,output:out,payload,files:entries.length,totalBytes:manifest.totalBytes,missing,sourceChanges,publicToolNames,hardlinked,privateArtifacts,oldPayloadUnchanged:manifest.oldPayloadUnchanged}));
 if(!manifest.ok)process.exitCode=1;
+}

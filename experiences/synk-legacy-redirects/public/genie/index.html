@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SYNK 모티프</title>
+<meta name="robots" content="noindex">
+<meta name="synk-visit-scope" content="excluded">
+<link rel="canonical" href="https://synk.im/shift/motif/">
+<meta http-equiv="refresh" content="1; url=/shift/motif/">
+<link rel="icon" type="image/png" sizes="32x32" href="/assets/favicon-synk-20260919-32.png">
+<script>
+(function () {
+  var STORAGE_KEY = 'synk-genie:v1';
+  var guestClaim = 'synk-genie:guest-claim:v1';
+  var legacyMarker = JSON.stringify({events:[],rev:Number.MAX_SAFE_INTEGER,migrated:'indexeddb'});
+  var legacyImportMarker = JSON.stringify({migrated:'indexeddb'});
+  function clean(store) {
+    var raw = store.getItem(STORAGE_KEY);
+    if (!raw) return;
+    if (raw !== legacyMarker) {
+      var old = JSON.parse(raw);
+      if (!(old && old.rev === Number.MAX_SAFE_INTEGER + 1 && old.format === 'synk-genie-ledger' &&
+          old.schemaVersion === 1 && Array.isArray(old.events))) return;
+      if (store.getItem(STORAGE_KEY) !== raw) return;
+      store.setItem(STORAGE_KEY, legacyMarker);
+    }
+    var claim = store.getItem(guestClaim);
+    if (!claim || claim === legacyImportMarker) return;
+    var reserved = JSON.parse(claim);
+    if (!reserved || reserved.guest_rev !== Number.MAX_SAFE_INTEGER + 1) return;
+    if (store.getItem(guestClaim) !== claim) return;
+    store.setItem(guestClaim, legacyImportMarker);
+  }
+  function go() {
+    var dest = "/shift/motif/";
+    location.replace(dest + (location.search || '') + (location.hash || ''));
+  }
+  var done = false;
+  var timer = null;
+  function finish() {
+    if (done) return;
+    done = true;
+    if (timer) clearTimeout(timer);
+    go();
+  }
+  function runClean() {
+    if (done) return;
+    try { clean(window.localStorage); } catch (e) {}
+  }
+  var locks = null;
+  try { locks = typeof navigator !== 'undefined' && navigator && navigator.locks; } catch (e) { locks = null; }
+  if (!locks || typeof locks.request !== 'function') locks = null;
+  var idb = null;
+  try { idb = typeof indexedDB !== 'undefined' && indexedDB && typeof indexedDB.open === 'function' ? indexedDB : null; } catch (e) { idb = null; }
+  // 두 잠금 중 하나라도 쓸 수 없으면 정리하지 않고 바로 이동한다(잠금 밖 쓰기 0회)
+  if (!locks || !idb) { finish(); return; }
+  if (typeof setTimeout === 'function') timer = setTimeout(finish, 150);
+  try {
+    Promise.resolve(locks.request(guestClaim, function () {
+      if (done) return;
+      return new Promise(function (resolve) {
+        var settled = false;
+        var doneStep = function (db) {
+          if (db) { try { db.close(); } catch (e) {} }
+          if (settled) return;
+          settled = true;
+          resolve();
+          finish();
+        };
+        try {
+          var req = idb.open('synk-genie', 1);
+          req.onupgradeneeded = function () { if (!req.result.objectStoreNames.contains('snapshots')) req.result.createObjectStore('snapshots'); };
+          req.onerror = req.onblocked = function () { doneStep(null); };
+          req.onsuccess = function () {
+            var db = req.result;
+            if (done || settled) { doneStep(db); return; }
+            try {
+              if (!db.objectStoreNames.contains('snapshots')) { doneStep(db); return; }
+              var tx = db.transaction('snapshots', 'readwrite');
+              tx.oncomplete = tx.onerror = tx.onabort = function () { doneStep(db); };
+              // 트랜잭션을 만든 것만으로는 'snapshots' 배타 잠금을 얻지 못한다. 요청이 실제로 실행될 때(다른 탭의 readwrite가 끝난 뒤)에만 정리한다.
+              var getReq = tx.objectStore('snapshots').get(STORAGE_KEY);
+              getReq.onsuccess = function () { runClean(); };
+              getReq.onerror = function () {};
+            } catch (e) { doneStep(db); }
+          };
+        } catch (e) { doneStep(null); }
+      });
+    })).then(finish, finish);
+  } catch (e) { finish(); }
+})();
+</script>
+<style>body{margin:0;padding:48px 24px;font:500 17px/1.6 system-ui,-apple-system,sans-serif;color:#1d1d1f;background:#ffffff}main{max-width:520px;margin:0 auto}h1{font-size:22px;margin:0 0 12px}a{color:#1d1d1f;font-weight:700}</style>
+</head>
+<body>
+<main>
+<h1>SYNK 모티프</h1>
+<p><a href="/shift/motif/">모티프 페이지로 이동 →</a></p>
+</main>
+</body>
+</html>

@@ -3,7 +3,10 @@
  * 살생부 Fail-Closed 프리플라이트 게이트 (설계서 2절 상단 박스).
  *
  *   node tools/살생부검증.mjs --synk-talk <경로> --목록 <대상…> [--저장소 <경로>] [--기대트리 <sha>]
- *        [--공개슬러그 <a,b>] [--비공개슬러그 <a,b>] [--허용미추적] [--json]
+ *        [--공개슬러그 <a,b>] [--비공개슬러그 <a,b>] [--허용미추적] [--기존동적참조감사됨] [--json]
+ *
+ * --기존동적참조감사됨: HEAD(원격 master와 같은 커밋)와 blob이 같은 본 저장소 파일의 범용 동적 로더만 위반에서 빼고
+ *   stats.auditedHeadDynamicSkipped로 센다. 새로 넣거나 고친 파일, 대상을 직접 가리키는 파일은 그대로 차단한다.
  *
  * 종료 0 = 통과, 종료 2 = 차단(인자·신원·원격·작업본·참조·리다이렉트 위반 하나라도).
  * 모든 내용 검사는 작업본이 아니라 스테이징 후보 트리(`git write-tree`)의 인덱스 blob으로 한다.
@@ -37,6 +40,7 @@ export function parseArgs(argv) {
       case '--공개슬러그': o.publicSlugs = String(next() || '').split(',').filter(Boolean); break;
       case '--비공개슬러그': o.privateSlugs = String(next() || '').split(',').filter(Boolean); break;
       case '--허용미추적': o.allowUntracked = true; break;
+      case '--기존동적참조감사됨': o.allowAuditedHeadDynamic = true; break;
       case '--json': o.json = true; break;
       case '--목록':
         while (argv[i + 1] !== undefined && !argv[i + 1].startsWith('--')) { o.targets.push(argv[i + 1]); i += 1; }

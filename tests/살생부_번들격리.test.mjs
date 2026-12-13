@@ -5,12 +5,15 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import vm from 'node:vm';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const purge = await import('../tools/살생부검증.mjs');
 const iso = await import('../tools/check-solio-isolation.mjs');
+const { dropAuditedHeadDynamic, towardTarget } = await import('../tools/purge-gate/scanner.mjs');
+const { idempotentL0Bundle } = await import('../tools/purge-gate/l0-bundle.mjs');
 
 // GA23: 만든 임시 저장소·번들 폴더를 모두 기록해 두었다가 시험 끝에 지운다
 const TMP_DIRS = [];
@@ -287,6 +290,377 @@ test('살생부: 봉인된 c18 과거 마이그레이션은 제외, 신규·변�
   assert.ok(r.violations.some((v) => v.file === 'supabase/migrations/20261101000000_old_c18.sql'));
 });
 
+/** SYNK-talk 합본 규칙(마이그레이션_합본.js): supabase/migrations/*.sql을 파일명 오름차순으로 구분자 없이 이어 붙인다. */
+function writeL0(talk) {
+  const dir = path.join(talk, 'supabase/migrations');
+  const names = fs.readdirSync(dir).filter((n) => n.endsWith('.sql')).sort();
+  return write(talk, 'supabase/L0_스키마.sql', Buffer.concat(names.map((n) => fs.readFileSync(path.join(dir, n)))));
+}
+
+/** 은퇴 대상 experiences/retired-voice와, retired-voice.owner를 담은 봉인 c18 · 정확한 합본 L0를 HEAD에 둔 형제 저장소 짝. */
+function makeL0Pair() {
+  const pair = makePair({ extra: { 'experiences/retired-voice/index.html': '<h1>old voice</h1>\n' } });
+  write(pair.talk, 'supabase/migrations/20261202010000_retired_ledger_c18.sql', sealedSql("create policy p on ledger using (owner = current_setting('retired-voice.owner', true));").text);
+  writeL0(pair.talk);
+  git(pair.talk, 'add', '-A');
+  git(pair.talk, 'commit', '-q', '-m', 'c18 · 합본');
+  pair.heads.talk = git(pair.talk, 'rev-parse', 'HEAD');
+  git(pair.main, 'rm', '-r', '-q', 'experiences/retired-voice');
+  return pair;
+}
+const runRetired = (pair) => run(pair, { targets: ['experiences/retired-voice'], privateSlugs: ['retired-voice'] });
+
+test('살생부: 합본 L0가 마이그레이션 조각의 정확한 이어 붙임이면 건너뛰고, 봉인 c18의 은퇴 토큰은 통과 · 신규 c19의 은퇴 토큰은 c19에서 차단', () => {
+  const pair = makeL0Pair();
+  let r = runRetired(pair);
+  assert.equal(r.code, 0, JSON.stringify(r.violations, null, 1));
+  assert.equal(r.stats.sealedSkipped, 4, '봉인 c18 셋과 합본 L0 하나');
+
+  write(pair.talk, 'supabase/migrations/20261213000000_retired_cleanup_c19.sql', "-- retired-voice 원장을 정리한다\nselect current_setting('retired-voice.owner', true);\n");
+  writeL0(pair.talk);
+  git(pair.talk, 'add', '-A');
+  r = runRetired(pair);
+  assert.equal(r.code, 2);
+  assert.deepEqual(r.violations.map((v) => [v.rule, v.repo, v.file]), [['boundary_token', 'talk', 'supabase/migrations/20261213000000_retired_cleanup_c19.sql']]);
+});
+
+test('살생부: 합본 L0에 조각 밖 바이트가 한 줄이라도 섞이면 L0 전체를 스캔해 차단', () => {
+  const pair = makeL0Pair();
+  fs.appendFileSync(path.join(pair.talk, 'supabase/L0_스키마.sql'), '-- retired-voice\n');
+  git(pair.talk, 'add', '-A');
+  const r = runRetired(pair);
+  assert.equal(r.code, 2);
+  assert.deepEqual(r.violations.map((v) => [v.rule, v.repo, v.file]), [['boundary_token', 'talk', 'supabase/L0_스키마.sql']]);
+  assert.equal(r.violations[0].token, 'retired-voice');
+});
+
+test('살생부: 단순 이음 합본은 길이가 같아도 1바이트만 바뀌면 L0 전체를 스캔해 차단', () => {
+  const pair = makeL0Pair();
+  const file = path.join(pair.talk, 'supabase/L0_스키마.sql');
+  const before = fs.readFileSync(file);
+  const after = Buffer.from(before.toString('utf8').replace('select 1;', 'select 2;'));
+  assert.equal(after.length, before.length);
+  assert.equal(before.filter((b, i) => b !== after[i]).length, 1);
+  fs.writeFileSync(file, after);
+  git(pair.talk, 'add', '-A');
+  const r = runRetired(pair);
+  assert.equal(r.code, 2);
+  assert.deepEqual(r.violations.map((v) => [v.rule, v.repo, v.file]), [['boundary_token', 'talk', 'supabase/L0_스키마.sql']]);
+});
+
+test('살생부: 대상 토큰이 마이그레이션 조각 경계에 걸치거나 글로 읽지 못하는 조각이 있으면 합본 전체를 스캔해 차단', () => {
+  const cut = ["select 'experiences/solo-ba", "ckup/index.html';\n"];
+  for (const [why, parts] of [
+    ['두 조각', { 'a.sql': cut[0], 'b.sql': cut[1] }],
+    ['짧은 조각 여럿', { 'a.sql': cut[0], 'b.sql': 'ck', 'c.sql': cut[1].slice(2) }],
+    ['앞 조각이 긴 경우', { 'a.sql': `${'-- 채움\n'.repeat(400)}${cut[0]}`, 'b.sql': `${cut[1]}${'-- 채움\n'.repeat(400)}` }],
+  ]) {
+    const pair = makePair();
+    git(pair.main, 'rm', '-r', '-q', 'experiences/solo-backup');
+    for (const [name, sql] of Object.entries(parts)) write(pair.talk, `supabase/migrations/${name}`, sql);
+    writeL0(pair.talk);
+    git(pair.talk, 'add', '-A');
+    const r = run(pair, { targets: ['experiences/solo-backup'] });
+    assert.equal(r.code, 2, why);
+    assert.deepEqual(r.violations.map((v) => [v.rule, v.repo, v.file]), [['boundary_token', 'talk', 'supabase/L0_스키마.sql']], why);
+  }
+
+  const pair = makeL0Pair();
+  assert.equal(runRetired(pair).stats.sealedSkipped, 4);
+  write(pair.talk, 'supabase/migrations/b.sql', Buffer.from([0, 1, 2, 0, 0, 3]));
+  // 합본도 앞 8KB에 NUL이 없도록 채워, 조각만 글로 읽히지 않게 한다
+  write(pair.talk, 'supabase/migrations/a.sql', '-- filler\n'.repeat(1000));
+  writeL0(pair.talk);
+  git(pair.talk, 'add', '-A');
+  const r = runRetired(pair);
+  assert.equal(r.code, 2);
+  // GM3: 글로 읽지 못하는 마이그레이션 조각 자체도 조용히 건너뛰지 않는다
+  assert.deepEqual(r.violations.map((v) => [v.rule, v.file]), [['boundary_token', 'supabase/L0_스키마.sql'], ['unreadable_blob', 'supabase/migrations/b.sql']]);
+});
+
+/** 규칙 ①·②·③이 모두 걸리는 조각 셋과, SYNK-talk 합본 도구의 멱등화 결과를 손으로 적은 정답 합본. */
+function writeIdempotentL0(talk, eol = '\n') {
+  const lines = (...a) => a.map((l) => `${l}${eol}`).join('');
+  const create = lines(
+    'create table if not exists engine.kept(id int);',
+    'create table if not exists engine.retired(id int);',
+    "create policy p on engine.retired using (owner = current_setting('retired-voice.owner', true)); -- 걷은 표에 기댄다",
+    'alter table engine.kept',
+    '  drop constraint if exists kept_c17,',
+    '  add constraint kept_c18 check (id > 0);',
+  );
+  const history = lines(
+    'insert into engine.schema_migrations(version, name, checksum)',
+    "values ('20261202010000', 'retired_ledger', 'x');",
+  );
+  const drop = lines(
+    'do $drop$', 'declare', "  migration_version constant text := '20261202015000';", 'begin',
+    '  drop table if exists engine.retired;', 'end $drop$;',
+  );
+  const first = sealedSql(create + history).text;
+  const second = sealedSql(drop).text;
+  write(talk, 'supabase/migrations/20261202010000_retired_ledger_c18.sql', first);
+  write(talk, 'supabase/migrations/20261202015000_retired_drop_c18.sql', second);
+  const wrap = (condition, sql) => `do $synk_rerun$ begin if ${condition} then execute $synk_rerun_body$\n${sql}\n$synk_rerun_body$; end if; end $synk_rerun$;`;
+  const swap = (text, from, to) => { assert.equal(text.split(from).length, 2, from); return text.split(from).join(to); };
+  let expected = fs.readFileSync(writeL0(talk), 'utf8');
+  expected = swap(expected, `  add constraint kept_c18`, `  drop constraint if exists kept_c18,${eol}  add constraint kept_c18`);
+  expected = swap(expected, history, lines(
+    "if not exists (select 1 from engine.schema_migrations where version = '20261202010000') then",
+    '  insert into engine.schema_migrations(version, name, checksum)',
+    "  values ('20261202010000', 'retired_ledger', 'x');",
+    'end if;',
+  ));
+  const table = 'create table if not exists engine.retired(id int);';
+  expected = swap(expected, table, wrap("not exists (select 1 from engine.schema_migrations where version = '20261202015000')", table));
+  const policy = "create policy p on engine.retired using (owner = current_setting('retired-voice.owner', true));";
+  expected = swap(expected, policy, wrap("to_regclass('engine.retired') is not null", policy));
+  write(talk, 'supabase/L0_스키마.sql', expected);
+  return expected;
+}
+
+test('살생부: 멱등화(제약 drop · 이력 가드 · 걷은 표 가드)된 합본 L0도 정확한 합본으로 인정하고, 1바이트라도 다르면 차단', () => {
+  for (const eol of ['\n', '\r\n']) {
+    const pair = makeL0Pair();
+    git(pair.talk, 'config', 'core.autocrlf', 'false');
+    const expected = writeIdempotentL0(pair.talk, eol);
+    git(pair.talk, 'add', '-A');
+    git(pair.talk, 'commit', '-q', '-m', '멱등화 합본');
+    pair.heads.talk = git(pair.talk, 'rev-parse', 'HEAD');
+    const ok = runRetired(pair);
+    assert.equal(ok.code, 0, JSON.stringify(ok.violations, null, 1));
+    assert.equal(ok.stats.sealedSkipped, 5, '봉인 c18 넷과 합본 L0 하나');
+
+    for (const [why, bad] of [
+      ['꼬리 한 줄', `${expected}-- retired-voice\n`],
+      ['가드 한 줄 누락', expected.replace(/  drop constraint if exists kept_c18,\r?\n/u, '')],
+      ['감싼 조건 변조', expected.replace("to_regclass('engine.retired') is not null", 'true')],
+      ['길이가 같은 1바이트 변조', expected.replace('check (id > 0)', 'check (id > 1)')],
+    ]) {
+      if (why.startsWith('길이가 같은')) assert.equal(Buffer.byteLength(bad), Buffer.byteLength(expected), why);
+      assert.notEqual(bad, expected, why);
+      write(pair.talk, 'supabase/L0_스키마.sql', bad);
+      git(pair.talk, 'add', '-A');
+      const r = runRetired(pair);
+      assert.equal(r.code, 2, why);
+      assert.deepEqual(r.violations.map((v) => [v.rule, v.repo, v.file]), [['boundary_token', 'talk', 'supabase/L0_스키마.sql']], why);
+    }
+  }
+});
+
+test('살생부: 멱등화 범위를 정할 수 없는 조각(만든 적 없는 표를 지움)은 합본 전수 스캔으로 떨어진다', () => {
+  // 순수 함수: 만든 적 없는 표를 지우는 SQL은 멱등화 범위를 정할 수 없어 던진다
+  assert.throws(() => idempotentL0Bundle(Buffer.from('drop table if exists engine.never_made;\n')), /규칙 ③: engine\.never_made 를 만드는 문장을/u);
+  const pair = makeL0Pair();
+  git(pair.talk, 'config', 'core.autocrlf', 'false');
+  const expected = writeIdempotentL0(pair.talk);
+  git(pair.talk, 'add', '-A');
+  git(pair.talk, 'commit', '-q', '-m', '멱등화 합본');
+  pair.heads.talk = git(pair.talk, 'rev-parse', 'HEAD');
+  assert.equal(runRetired(pair).code, 0);
+  // 고아 삭제 조각(20261202016000)은 파일명 순서로 genie_quota(20261202020000) 앞에 온다. 정상 조각은 멱등화한 바이트로,
+  // 고아 조각은 원문 바이트 그대로(여분 줄바꿈 없이) 제자리에 넣는다 — 고아 예외가 없다면 합본과 1바이트도 다르지 않은 꼴이다.
+  const orphan = sealedSql('drop table if exists engine.never_made;').text;
+  const quota = fs.readFileSync(path.join(pair.talk, 'supabase/migrations/20261202020000_genie_quota_c18.sql'), 'utf8');
+  assert.ok(expected.endsWith(quota), '멱등화 합본의 끝은 손대지 않은 genie_quota 조각이다');
+  write(pair.talk, 'supabase/migrations/20261202016000_orphan_drop_c18.sql', orphan);
+  const bundle = Buffer.from(expected.slice(0, -quota.length) + orphan + quota, 'utf8');
+  write(pair.talk, 'supabase/L0_스키마.sql', bundle);
+  const dir = path.join(pair.talk, 'supabase/migrations');
+  const raw = Buffer.concat(fs.readdirSync(dir).filter((n) => n.endsWith('.sql')).sort().map((n) => fs.readFileSync(path.join(dir, n))));
+  assert.equal(raw.equals(bundle), false, '앞 조각들의 멱등화 때문에 단순 이음과는 다르다');
+  assert.throws(() => idempotentL0Bundle(raw), /규칙 ③/u);
+  git(pair.talk, 'add', '-A');
+  const r = runRetired(pair);
+  assert.equal(r.code, 2);
+  assert.deepEqual(r.violations.map((v) => [v.rule, v.file]), [['boundary_token', 'supabase/L0_스키마.sql']]);
+});
+
+test('살생부: 멱등화는 한글 · 보조 평면 달러 태그를 한 덩어리로 보고, 하이픈이 든 $a-b$ · $-$는 태그로 보지 않는다', () => {
+  for (const tag of ['$본문$', '$본문_2$', '$𝒳$', '$$']) {
+    const table = 'create table engine.gone(id int);';
+    const fn = `create function engine.f() returns int language sql as ${tag} select 1; select id from engine.gone; ${tag};`;
+    const math = "select $a-b$;\nselect $-$;\n";
+    const drop = "do $d$ declare migration_version constant text := '20261202015000'; begin drop table if exists engine.gone; end $d$;\n";
+    const wrap = (condition, sql) => `do $synk_rerun$ begin if ${condition} then execute $synk_rerun_body$\n${sql}\n$synk_rerun_body$; end if; end $synk_rerun$;`;
+    const want = `${wrap("not exists (select 1 from engine.schema_migrations where version = '20261202015000')", table)}\n${wrap("to_regclass('engine.gone') is not null", fn)}\n${math}${drop}`;
+    assert.equal(idempotentL0Bundle(Buffer.from(`${table}\n${fn}\n${math}${drop}`)).toString('utf8'), want, tag);
+  }
+});
+
+test('살생부: qa 조사 기록 마크다운만 제외하고 qa 스크립트 · 설정 · 지시 문서는 계속 본다', () => {
+  const pair = makePair({ extra: { 'experiences/drama/qa/최신기법/조사.md': 'solo-backup 이라는 이름의 다른 모델을 조사했다.\n' } });
+  git(pair.main, 'rm', '-r', '-q', 'experiences/solo-backup');
+  assert.equal(run(pair, { targets: ['experiences/solo-backup'] }).code, 0);
+  const scanned = ['.claude/skills/qa/SKILL.md', '.claude/skills/qa/참고.md', 'experiences/drama/qa/AGENTS.md', 'experiences/drama/qa/a.json', 'experiences/drama/qa/b.mjs', 'experiences/drama/qa/c.html', 'experiences/drama/myqa/d.md', 'experiences/drama/조사.md'];
+  for (const f of scanned) write(pair.main, f, f.endsWith('.json') ? '{"a":"solo-backup"}\n' : f.endsWith('.mjs') ? '// solo-backup\n' : 'solo-backup\n');
+  git(pair.main, 'add', '-A');
+  const r = run(pair, { targets: ['experiences/solo-backup'] });
+  assert.deepEqual(r.violations.map((v) => v.file).sort(), [...scanned].sort());
+});
+
+test('살생부: 지시 문서 · 점 폴더 · 실행 비트 · #! 본문 · 새로 쓰거나 고친 qa 마크다운은 docs · qa 아래라도 스캔한다', () => {
+  const note = 'solo-backup 기록\n';
+  const run1 = 'experiences/drama/qa/smoke.md';
+  const extra = {
+    'docs/CLAUDE.md': note, 'docs/agents.md': note, 'docs/a/SKILL.md': note, 'docs/.claude/note.md': note,
+    'docs/run.md': `#!/bin/sh\n${note}`, 'qa/shebang.md': `#!/bin/sh\n${note}`, [run1]: note, 'docs/exec.md': note,
+    'qa/old.md': note, 'qa/edit.md': 'x\n', 'docs/plain.md': note,
+  };
+  const pair = makePair({ extra });
+  for (const f of [run1, 'docs/exec.md']) { fs.chmodSync(path.join(pair.main, f), 0o755); git(pair.main, 'update-index', '--chmod=+x', f); }
+  git(pair.main, 'commit', '-q', '-m', '실행 비트');
+  pair.heads.appsscript = git(pair.main, 'rev-parse', 'HEAD');
+  git(pair.main, 'rm', '-r', '-q', 'experiences/solo-backup');
+  write(pair.main, 'experiences/drama/qa/new.md', note);
+  write(pair.main, 'qa/edit.md', note);
+  git(pair.main, 'add', '-A');
+  assert.match(git(pair.main, 'ls-files', '-s', run1), /^100755 /u);
+  const r = run(pair, { targets: ['experiences/solo-backup'] });
+  assert.equal(r.code, 2);
+  assert.ok(r.violations.every((v) => v.rule === 'boundary_token'), JSON.stringify(r.violations));
+  const skipped = ['qa/old.md', 'docs/plain.md'];
+  assert.deepEqual(r.violations.map((v) => v.file).sort(), [...Object.keys(extra).filter((f) => !skipped.includes(f)), 'experiences/drama/qa/new.md'].sort());
+});
+
+test('살생부: 동적 경로 앞조각은 폴더 경계로 본다 — 무관한 한 글자 접두어는 통과, 대상 이름을 잘라 붙인 조립은 2', () => {
+  for (const [code, want] of [
+    ["path.join(globalThis.tmp, `e${globalThis.n}.html`)", 0],
+    ["path.join(globalThis.root, 'experiences', globalThis.n)", 2],
+    ["path.join(globalThis.root, 'experiences', 'solo-b' + globalThis.n)", 2],
+    ["path.join(import.meta.dirname, '../experiences/solo-b' + globalThis.n)", 2],
+    ["path.join(globalThis.root, 'experiences', 'other-' + globalThis.n)", 0],
+  ]) {
+    const pair = makePair();
+    git(pair.main, 'rm', '-r', '-q', 'experiences/solo-backup');
+    write(pair.main, 'tools/dyn.mjs', `import path from 'node:path';\nexport const p = ${code};\n`);
+    git(pair.main, 'add', '-A');
+    const r = run(pair, { targets: ['experiences/solo-backup'] });
+    assert.equal(r.code, want, `${code} ${JSON.stringify(r.violations)}`);
+    if (want) assert.deepEqual(rules(r), ['dynamic_path_toward_target'], code);
+  }
+});
+
+test('살생부: 두 단 이상 깊은 대상은 상위 · 중간 폴더 이름을 잘라 붙인 조립과 끝 슬래시 앞조각도 2', () => {
+  const t = 'experiences/drama/pilot';
+  for (const [p, want] of [['experiences/', true], ['experiences/dr', true], ['experiences/drama/pi', true], ['experiences', true], ['e', false], ['experiences/other', false], ['experiences/drama/x', false]]) {
+    assert.equal(towardTarget(p, t), want, p);
+  }
+  assert.equal(towardTarget('experiences/so', 'experiences/solo-backup/sub'), true);
+  for (const [code, want] of [
+    ["path.join(globalThis.root, 'experiences/dr' + globalThis.n)", 2],
+    ["path.join(globalThis.root, 'experiences/' + globalThis.n)", 2],
+    ["path.join(globalThis.root, 'experiences/drama/pi' + globalThis.n)", 2],
+    ['path.join(globalThis.tmp, `e${globalThis.n}.html`)', 0],
+    ["path.join(globalThis.root, 'experiences/other-' + globalThis.n)", 0],
+  ]) {
+    const pair = makePair({ extra: { [`${t}/index.html`]: 'x\n' } });
+    git(pair.main, 'rm', '-r', '-q', t);
+    write(pair.main, 'tools/dyn.mjs', `import path from 'node:path';\nexport const p = ${code};\n`);
+    git(pair.main, 'add', '-A');
+    const r = run(pair, { targets: [t], privateSlugs: ['drama'] });
+    assert.equal(r.code, want, `${code} ${JSON.stringify(r.violations)}`);
+    if (want) assert.deepEqual(rules(r), ['dynamic_path_toward_target'], code);
+  }
+});
+
+test('살생부: --기존동적참조감사됨이라도 앞조각이 이미 대상 안인 동적 참조는 정적 참조로 남고, 범용 상위 폴더 로더만 면제한다', () => {
+  const t = 'experiences/drama/pilot';
+  const head = "const path = require('node:path');\n";
+  for (const [why, code, want] of [
+    ['import 앞조각', "module.exports = (name) => import('./pilot/' + name);\n", 2],
+    ['require 앞조각', "module.exports = (name) => require('./pilot/' + name);\n", 2],
+    ['path.join 앞조각', `${head}module.exports = (name) => path.join(__dirname, 'pilot', name);\n`, 2],
+    ['대상보다 깊은 앞조각', `${head}module.exports = (name) => path.join(__dirname, 'pilot/sub', name);\n`, 2],
+    ['범용 상위 폴더 로더', `${head}module.exports = (root, slug) => path.join(root, 'experiences', slug);\n`, 0],
+  ]) {
+    const pair = makePair({ extra: { [`${t}/index.html`]: 'x\n', 'experiences/drama/load.cjs': code } });
+    git(pair.main, 'rm', '-r', '-q', t);
+    const r = run(pair, { targets: [t], privateSlugs: ['drama'], allowAuditedHeadDynamic: true });
+    assert.equal(r.code, want, `${why} ${JSON.stringify(r.violations)}`);
+    if (!want) { assert.equal(r.stats.auditedHeadDynamicSkipped, 1, why); continue; }
+    const hit = r.violations.find((v) => v.rule === 'static_reference');
+    assert.ok(hit, `${why} ${JSON.stringify(r.violations)}`);
+    assert.equal(hit.resolved.startsWith(t), true, why);
+    assert.equal(r.stats.auditedHeadDynamicSkipped, 0, why);
+  }
+});
+
+test('살생부: 감사된 동적 위반 걷기는 수십만 건에서도 순서를 지키고 RangeError가 나지 않는다', () => {
+  const entry = { sha: 'a', mode: '100644' };
+  const tree = new Map([['old.cjs', entry], ['new.cjs', { ...entry, sha: 'b' }]]);
+  const violations = Array.from({ length: 400_000 }, (_, i) => ({ rule: 'dynamic_import_or_concat', repo: 'appsscript', file: i % 4 ? 'new.cjs' : 'old.cjs', line: i }));
+  const stats = { auditedHeadDynamicSkipped: 0 };
+  const same = violations;
+  dropAuditedHeadDynamic({ which: 'appsscript', tree, headTree: new Map([['old.cjs', entry], ['new.cjs', entry]]), violations, stats });
+  assert.equal(same.length, 300_000);
+  assert.equal(stats.auditedHeadDynamicSkipped, 100_000);
+  assert.deepEqual([violations[0].line, violations[3].line, violations.at(-1).line], [1, 5, 399_999]);
+  assert.ok(violations.every((v) => v.file === 'new.cjs'));
+});
+
+test('살생부: --기존동적참조감사됨은 HEAD와 blob이 같은 파일의 범용 동적 로더만 빼고, 새 파일 · 고친 파일 · 대상 참조는 그대로 2', () => {
+  const D = 'dynamic_import_or_concat'; const P = 'dynamic_path_toward_target';
+  const loader = "const path = require('node:path');\nmodule.exports = (x) => require(x);\nmodule.exports.dir = (root, slug) => path.join(root, 'experiences', slug);\n";
+  const targets = ['experiences/solo-backup'];
+  const audit = (pair) => run(pair, { targets, allowAuditedHeadDynamic: true });
+  const start = (extra) => { const pair = makePair({ extra }); git(pair.main, 'rm', '-r', '-q', ...targets); return pair; };
+  const put = (pair, rel, code) => { write(pair.main, rel, code); git(pair.main, 'add', '-A'); };
+
+  const pair = start({ 'tools/loader.cjs': loader });
+  const base = run(pair, { targets });
+  assert.equal(base.code, 2);
+  assert.deepEqual(rules(base).sort(), [D, P], '기본값은 HEAD의 동적 로더도 막는다');
+  assert.equal(base.stats.auditedHeadDynamicSkipped, 0);
+  assert.equal(run(pair, { targets, allowAuditedHeadDynamic: 'yes' }).code, 2, 'true가 아닌 값은 켜지 않는다');
+  const ok = audit(pair);
+  assert.equal(ok.code, 0, JSON.stringify(ok.violations, null, 1));
+  assert.equal(ok.stats.auditedHeadDynamicSkipped, 2);
+
+  // ① 새 파일 · 1바이트 고친 파일 · 옮긴 파일은 그대로 막는다
+  put(pair, 'tools/fresh.cjs', 'module.exports = (x) => require(x);\n');
+  assert.deepEqual(audit(pair).violations.map((v) => [v.rule, v.file]), [[D, 'tools/fresh.cjs']]);
+  put(pair, 'tools/fresh.cjs', "const path = require('node:path');\nmodule.exports = (root, slug) => path.join(root, 'experiences', slug);\n");
+  assert.deepEqual(audit(pair).violations.map((v) => [v.rule, v.file]), [[P, 'tools/fresh.cjs']]);
+  put(pair, 'tools/fresh.cjs', loader);
+  assert.deepEqual(audit(pair).violations.map((v) => v.file), ['tools/fresh.cjs', 'tools/fresh.cjs'], '같은 blob이라도 HEAD의 그 경로에 없던 파일이다');
+  git(pair.main, 'rm', '-q', '-f', 'tools/fresh.cjs');
+  put(pair, 'tools/loader.cjs', `${loader}\n`);
+  const edited = audit(pair);
+  assert.equal(edited.code, 2);
+  assert.deepEqual(edited.violations.map((v) => [v.rule, v.file]).sort(), [[D, 'tools/loader.cjs'], [P, 'tools/loader.cjs']]);
+  assert.equal(edited.stats.auditedHeadDynamicSkipped, 0);
+
+  // 바이트 길이가 같아도 sha가 다르면 고친 파일이다
+  const sameSize = loader.replace(' ', '\t');
+  assert.equal(Buffer.byteLength(sameSize), Buffer.byteLength(loader));
+  put(pair, 'tools/loader.cjs', sameSize);
+  const swapped = audit(pair);
+  assert.equal(swapped.code, 2);
+  assert.deepEqual(swapped.violations.map((v) => [v.rule, v.file]).sort(), [[D, 'tools/loader.cjs'], [P, 'tools/loader.cjs']]);
+  assert.equal(swapped.stats.auditedHeadDynamicSkipped, 0);
+
+  // ② HEAD 그대로인 파일이라도 대상을 가리키면 막고, 그 파일의 동적 로더 위반도 남긴다
+  for (const [why, line, rule] of [
+    ['경계 토큰', '// solo-backup 을 읽는다\n', 'boundary_token'],
+    ['정적 참조', "require('../experiences/solo-backup/lib.mjs');\n", 'static_reference'],
+    ['미지 앞조각 뒤에서 이어 붙인 대상', "module.exports.y = (root) => require(root + '/experiences/solo-b' + 'ackup/lib.mjs');\n", 'static_reference'],
+  ]) {
+    const r = audit(start({ 'tools/loader.cjs': loader + line }));
+    assert.equal(r.code, 2, why);
+    assert.ok(rules(r).includes(rule), `${why}: ${JSON.stringify(r.violations)}`);
+    assert.ok(rules(r).includes(D) && rules(r).includes(P), why);
+    assert.equal(r.stats.auditedHeadDynamicSkipped, 0, why);
+  }
+});
+
+test('살생부 CLI: --기존동적참조감사됨은 명시했을 때만 켜진다', async () => {
+  const { parseArgs } = await import('../tools/살생부검증.mjs');
+  assert.equal(parseArgs(['--목록', 'a']).options.allowAuditedHeadDynamic, undefined);
+  const { options, errors } = parseArgs(['--목록', 'a', 'b', '--기존동적참조감사됨', '--json']);
+  assert.deepEqual([options.allowAuditedHeadDynamic, options.targets, options.json, errors], [true, ['a', 'b'], true, []]);
+});
+
 test('살생부: 공개 이력 experiences 슬러그는 synk-legacy-redirects 등록이 없으면 2', () => {
   const pair = makePair();
   write(pair.main, 'experiences/synk-legacy-redirects/build.mjs', "export const MAP = { '20260909': '/lab/' };\n");
@@ -299,6 +673,520 @@ test('살생부: 공개 이력 experiences 슬러그는 synk-legacy-redirects �
   assert.equal(r.code, 2);
   assert.deepEqual(rules(r), ['legacy_redirect_missing']);
   assert.equal(run(pair, { targets: ['experiences/solo-backup'], remoteCheckFn, privateSlugs: ['solo-backup'] }).code, 0);
+});
+
+test('옛 모티프 주소 이동 페이지: 두 잠금 안에서만 구판 복원본을 정리하고 미이관 저장본은 지키며, 예약이 없으면 예약 칸을 새로 쓰지 않고, 잠금이 없거나 저장소가 막혀도 쓰지 않고 이동한다', async () => {
+  const slug = ['gen', 'ie'].join('');
+  const html = fs.readFileSync(path.join(ROOT, 'experiences/synk-legacy-redirects/public', slug, 'index.html'), 'utf8');
+  // 잠금을 기다리는 동안 0초 refresh가 먼저 떠나지 않게 이 페이지만 1초다(살생부 리다이렉트 판정 정규식은 그대로 통과한다)
+  assert.match(html, /<meta http-equiv="refresh" content="1; url=\/shift\/motif\/">/u);
+  assert.match('1; url=/shift/motif/', /^\s*\d+(?:\.\d*)?\s*[;,]\s*(?:url\s*=\s*)?(['"]?)(.*?)\1\s*$/iu);
+  const script = html.match(/<script>([\s\S]*?)<\/script>/u)[1];
+  const KEY = 'synk-genie:v1'; const CLAIM = 'synk-genie:guest-claim:v1';
+  const marker = '{"events":[],"rev":9007199254740991,"migrated":"indexeddb"}';
+  const fence = '{"migrated":"indexeddb"}';
+  const ledger = (rev, events, more = {}) => JSON.stringify({ format: 'synk-genie-ledger', schemaVersion: 1, rev, events, ...more });
+  // 기본은 Web Lock + IndexedDB가 있는 브라우저다. locks · idb: false로 없는 브라우저를, fail로 IndexedDB 실패를 흉내 낸다
+  const visit = async (init, { getter, setItem, locks = true, idb = true, fail } = {}) => {
+    const data = new Map(Object.entries(init)); const went = []; const writes = [];
+    const state = { txOpen: false, log: [] };
+    const store = { getItem: (k) => data.get(k) ?? null, setItem: setItem || ((k, v) => { writes.push({ k, tx: state.txOpen }); data.set(k, String(v)); }) };
+    const window = {};
+    Object.defineProperty(window, 'localStorage', { get: getter || (() => store) });
+    const ctx = { window, get localStorage() { return window.localStorage; }, location: { search: '?from=a', hash: '#b', replace: (u) => went.push(u) }, setTimeout, clearTimeout };
+    if (locks) ctx.navigator = { locks: fakeLocks() };
+    if (idb) ctx.indexedDB = fakeIndexedDB(state, { fail });
+    vm.runInNewContext(script, ctx);
+    const sync = [...went];
+    // 이동할 때까지 기다린다(150ms 타이머보다 먼저 끝나야 정리 경로가 실제로 돈 것이다)
+    for (const t0 = Date.now(); !went.length && Date.now() - t0 < 140;) await new Promise((r) => setTimeout(r, 5));
+    assert.deepEqual(went, ['/shift/motif/?from=a#b']);
+    assert.ok(writes.every((w) => w.tx), '쓰기는 IndexedDB 트랜잭션이 잠금을 쥔 동안에만');
+    return { data: Object.fromEntries(data), writes: writes.map((w) => w.k), sync, log: state.log };
+  };
+  const R = 2 ** 53;
+  const reserved = (rev) => JSON.stringify({ guest_rev: rev });
+  const event = [{ id: 1 }];
+  for (const [why, init, want] of [
+    ['① 복원본 정리(예약 없음 → 예약 칸을 만들지 않는다)', { [KEY]: ledger(R, event) }, { [KEY]: marker }],
+    ['① 복원본 + 구판이 쓴 예약', { [KEY]: ledger(R, event), [CLAIM]: reserved(R) }, { [KEY]: marker, [CLAIM]: fence }],
+    ['② 사건이 빈 복원본도 표식으로', { [KEY]: ledger(R, []) }, { [KEY]: marker }],
+    ['② 사건이 빈 복원본 + 구판이 쓴 예약', { [KEY]: ledger(R, []), [CLAIM]: reserved(R) }, { [KEY]: marker, [CLAIM]: fence }],
+    ['이관을 마친 표식 + 구판이 쓴 예약', { [KEY]: marker, [CLAIM]: reserved(R) }, { [KEY]: marker, [CLAIM]: fence }],
+  ]) assert.deepEqual((await visit(init)).data, want, why);
+  for (const [why, init] of [
+    ['빈 저장소', {}],
+    ['이관을 마친 표식만(쓰기 0회)', { [KEY]: marker }],
+    ['저장본 없이 예약만', { [CLAIM]: reserved(R) }],
+    ['③ 미이관 저장본', { [KEY]: ledger(7, event) }],
+    ['③ 미이관 저장본과 예약', { [KEY]: ledger(7, event), [CLAIM]: reserved(7) }],
+    ['③ 이관 표식 + 진행 중 예약', { [KEY]: marker, [CLAIM]: reserved(7) }],
+    ['형식이 다른 값', { [KEY]: ledger(R, event, { format: 'other' }) }],
+    ['판이 다른 값', { [KEY]: ledger(R, event, { schemaVersion: 2 }) }],
+    ['events가 배열이 아님', { [KEY]: ledger(R, {}) }],
+    ['깨진 저장본', { [KEY]: '{' }],
+    ['null 저장본', { [KEY]: 'null' }],
+    ['깨진 예약', { [KEY]: marker, [CLAIM]: '{' }],
+    ['빈 예약 문자열', { [KEY]: marker, [CLAIM]: '' }],
+    ['이미 친 펜스', { [KEY]: marker, [CLAIM]: fence }],
+  ]) {
+    const r = await visit(init);
+    assert.deepEqual(r.data, init, why);
+    assert.deepEqual(r.writes, [], why);
+  }
+  // 진행 중 예약이 있어도 되살아난 저장본은 비우되, 예약은 지킨다(은퇴한 페이지와 같은 순서)
+  assert.deepEqual((await visit({ [KEY]: ledger(R, event), [CLAIM]: reserved(7) })).data, { [KEY]: marker, [CLAIM]: reserved(7) });
+
+  // ⑤ GA1 · GA5: 잠금을 쓸 수 없거나 IndexedDB가 실패하면 한 번도 쓰지 않고 이동만 한다(visit 안에서 이동 주소를 확인한다)
+  const restored = { [KEY]: ledger(R, event), [CLAIM]: reserved(R) };
+  for (const [why, opts, wantLog] of [
+    ['Web Lock 없음', { locks: false }, []],
+    ['IndexedDB 없음', { idb: false }, []],
+    ['열기 onerror', { fail: 'open-error' }, [['open', 'synk-genie', 1]]],
+    ['열기 onblocked', { fail: 'open-blocked' }, [['open', 'synk-genie', 1]]],
+    ["'snapshots' 스토어 없음", { fail: 'no-store' }, [['open', 'synk-genie', 1], ['close']]],
+    ['트랜잭션 예외', { fail: 'tx-throw' }, [['open', 'synk-genie', 1], ['tx', 'snapshots', 'readwrite'], ['close']]],
+    ['get 요청 onerror', { fail: 'get-error' }, [['open', 'synk-genie', 1], ['tx', 'snapshots', 'readwrite'], ['get', KEY], ['close']]],
+    ['localStorage getter SecurityError', { getter: () => { throw new Error('SecurityError'); } }, [['open', 'synk-genie', 1], ['tx', 'snapshots', 'readwrite'], ['get', KEY], ['close']]],
+  ]) {
+    const r = await visit(restored, opts);
+    assert.deepEqual([r.data, r.writes], [restored, []], why);
+    assert.deepEqual(r.log, wantLog, why);
+    if (opts.locks === false || opts.idb === false) assert.deepEqual(r.sync, ['/shift/motif/?from=a#b'], `${why}: 기다리지 않고 바로 이동한다`);
+  }
+  // 용량 초과에도 이동한다
+  await visit({ [KEY]: ledger(R, event) }, { setItem: () => { throw new Error('QuotaExceededError'); } });
+
+  // 다른 이동 페이지에는 싣지 않고, refresh도 0초 그대로다
+  const others = fs.readdirSync(path.join(ROOT, 'experiences/synk-legacy-redirects/public'), { recursive: true }).map((f) => f.replaceAll('\\', '/')).filter((f) => f.endsWith('.html') && f !== `${slug}/index.html`);
+  assert.ok(others.length > 10);
+  for (const f of others) {
+    const text = fs.readFileSync(path.join(ROOT, 'experiences/synk-legacy-redirects/public', f), 'utf8');
+    assert.doesNotMatch(text, /localStorage|navigator|indexedDB/u, f);
+    assert.match(text, /<meta http-equiv="refresh" content="0; url=/u, f);
+  }
+});
+
+/** 같은 출처의 탭들이 나눠 쓰는 Web Lock 관리자(이름 하나, 먼저 온 순서). */
+function fakeLocks() {
+  let held = false;
+  const queue = [];
+  const pump = () => {
+    if (held || !queue.length) return;
+    held = true;
+    const { name, cb, resolve, reject } = queue.shift();
+    Promise.resolve().then(() => cb({ name, mode: 'exclusive' })).then(
+      (v) => { held = false; resolve(v); pump(); },
+      (e) => { held = false; reject(e); pump(); },
+    );
+  };
+  return {
+    get held() { return held; },
+    request(name, cb) { assert.equal(name, 'synk-genie:guest-claim:v1'); return new Promise((resolve, reject) => { queue.push({ name, cb, resolve, reject }); pump(); }); },
+  };
+}
+
+/**
+ * 'synk-genie' v1 'snapshots' 스토어를 가진 IndexedDB 흉내. 실제 IDB처럼 트랜잭션을 만든 것만으로는 잠금을 얻지 못하고,
+ * 앞선 readwrite 트랜잭션(holdIdb로 다른 탭이 잡은 것 포함)이 끝난 뒤에야 요청이 실행된다. 이 페이지의 트랜잭션이 잠금을 쥔 동안 state.txOpen이 참이다.
+ */
+function idbQueue(state) {
+  state.idbQueue ??= Promise.resolve();
+  return state.idbQueue;
+}
+/** 다른 탭(BrowserLedger.transact 등)이 Web Lock 없이 'snapshots' readwrite 트랜잭션을 잡는다. 돌려준 함수로 커밋한다. */
+function holdIdb(state) {
+  let release;
+  const gate = new Promise((r) => { release = r; });
+  state.idbQueue = idbQueue(state).then(() => gate);
+  return () => release();
+}
+function fakeIndexedDB(state, { fail } = {}) {
+  idbQueue(state);
+  return {
+    open(name, version) {
+      state.log.push(['open', name, version]);
+      const req = {};
+      setTimeout(() => {
+        if (fail === 'open-error') { req.onerror?.(); return; }
+        if (fail === 'open-blocked') { req.onblocked?.(); return; }
+        const db = {
+          objectStoreNames: { contains: (n) => n === 'snapshots' && fail !== 'no-store' },
+          transaction(store, mode) {
+            state.log.push(['tx', store, mode]);
+            if (fail === 'tx-throw') throw new Error('InvalidStateError');
+            const tx = {
+              objectStore(s) {
+                assert.equal(s, 'snapshots');
+                return {
+                  get(k) {
+                    state.log.push(['get', k]);
+                    const r = {};
+                    let done;
+                    const prev = idbQueue(state);
+                    state.idbQueue = new Promise((res) => { done = res; });
+                    prev.then(() => setTimeout(() => {
+                      state.txOpen = true;
+                      if (fail === 'get-error') {
+                        r.onerror?.();
+                        setTimeout(() => { state.txOpen = false; tx.onabort?.(); done(); }, 0);
+                        return;
+                      }
+                      r.result = undefined;
+                      r.onsuccess?.();
+                      setTimeout(() => { state.txOpen = false; tx.oncomplete?.(); done(); }, 0);
+                    }, 0));
+                    return r;
+                  },
+                };
+              },
+            };
+            return tx;
+          },
+          close() { state.log.push(['close']); },
+        };
+        req.result = db;
+        req.onsuccess?.();
+      }, 0);
+      return req;
+    },
+  };
+}
+
+test('옛 모티프 주소 이동 페이지: 다른 탭이 구판 예약 잠금이나 IndexedDB 트랜잭션을 쥐면 기다렸다가 두 잠금 안에서만 쓰고, 150ms 안에 못 얻으면 저장소를 건드리지 않고 이동한다', async () => {
+  const slug = ['gen', 'ie'].join('');
+  const html = fs.readFileSync(path.join(ROOT, 'experiences/synk-legacy-redirects/public', slug, 'index.html'), 'utf8');
+  const script = html.match(/<script>([\s\S]*?)<\/script>/u)[1];
+  const KEY = 'synk-genie:v1'; const CLAIM = 'synk-genie:guest-claim:v1';
+  const marker = '{"events":[],"rev":9007199254740991,"migrated":"indexeddb"}';
+  const fence = '{"migrated":"indexeddb"}';
+  const R = 2 ** 53;
+  const ledger = (rev, events) => JSON.stringify({ format: 'synk-genie-ledger', schemaVersion: 1, rev, events });
+  const reserved = (rev) => JSON.stringify({ guest_rev: rev });
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  const tick = () => new Promise((r) => setImmediate(r));
+  const open = (init, { idb = true, webLock = true } = {}) => {
+    const data = new Map(Object.entries(init)); const went = []; const writes = [];
+    const locks = fakeLocks();
+    const state = { txOpen: false, log: [] };
+    const store = { getItem: (k) => data.get(k) ?? null, setItem: (k, v) => { writes.push({ k, lock: locks.held, tx: state.txOpen }); data.set(k, String(v)); } };
+    // 다른 탭: 같은 이름의 잠금을 먼저 쥔다
+    let release = () => {};
+    if (webLock) locks.request(CLAIM, () => new Promise((r) => { release = r; }));
+    const page = () => {
+      const ctx = { window: { localStorage: store }, navigator: { locks }, location: { search: '?from=a', hash: '#b', replace: (u) => went.push(u) }, setTimeout, clearTimeout };
+      if (idb) ctx.indexedDB = fakeIndexedDB(state);
+      vm.runInNewContext(script, ctx);
+    };
+    return { data, went, writes, state, page, release: () => release(), other: (k, v) => data.set(k, v) };
+  };
+  const view = (t) => Object.fromEntries(t.data);
+
+  // ①~④는 Web Lock + IndexedDB가 모두 있는 브라우저 기준이다
+  {
+    const idb = true;
+    const tag = 'IndexedDB';
+    // ① 다른 탭이 잠금 안에서 진행 중 예약을 쓰고 놓으면, 기다린 페이지는 그 예약을 덮지 않는다
+    let t = open({ [KEY]: ledger(R, [{ id: 1 }]) }, { idb });
+    await tick();
+    t.page();
+    await sleep(20);
+    assert.deepEqual([t.went, t.writes], [[], []], `${tag}: 잠금 전에는 읽지도 쓰지도 이동하지도 않는다`);
+    t.other(CLAIM, reserved(7));
+    t.release();
+    await sleep(40);
+    assert.deepEqual(t.went, ['/shift/motif/?from=a#b'], tag);
+    assert.deepEqual(view(t), { [KEY]: marker, [CLAIM]: reserved(7) }, tag);
+    assert.deepEqual(t.writes, [{ k: KEY, lock: true, tx: idb }], `${tag}: 잠금(과 트랜잭션) 안에서만 쓴다`);
+    if (idb) assert.deepEqual(t.state.log, [['open', 'synk-genie', 1], ['tx', 'snapshots', 'readwrite'], ['get', KEY], ['close']]);
+
+    // ② 다른 탭이 미이관 원장(rev 7)을 쓰고 놓으면 그대로 둔다
+    t = open({ [KEY]: ledger(R, [{ id: 1 }]), [CLAIM]: reserved(R) }, { idb });
+    await tick();
+    t.page();
+    await sleep(20);
+    t.other(KEY, ledger(7, [{ id: 2 }]));
+    t.other(CLAIM, reserved(7));
+    t.release();
+    await sleep(40);
+    assert.deepEqual(t.went, ['/shift/motif/?from=a#b'], tag);
+    assert.deepEqual(view(t), { [KEY]: ledger(7, [{ id: 2 }]), [CLAIM]: reserved(7) }, tag);
+    assert.deepEqual(t.writes, [], tag);
+
+    if (idb) {
+      // ②-2 Web Lock은 비어 있지만 다른 탭의 BrowserLedger가 'snapshots' readwrite 트랜잭션을 먼저 쥐고 rev 7 원장을 커밋하면,
+      // 트랜잭션 생성 시점이 아니라 get 요청이 실제로 실행될 때(잠금 획득)까지 기다려 rev 7을 덮지 않는다
+      t = open({ [KEY]: ledger(R, [{ id: 1 }]), [CLAIM]: reserved(R) }, { idb, webLock: false });
+      const commitOther = holdIdb(t.state);
+      await tick();
+      t.page();
+      await sleep(20);
+      assert.deepEqual(t.state.log, [['open', 'synk-genie', 1], ['tx', 'snapshots', 'readwrite'], ['get', KEY]], 'IDB 잠금 대기: 트랜잭션과 요청은 이미 만들었다');
+      assert.deepEqual([t.went, t.writes, t.state.txOpen], [[], [], false], 'IDB 잠금 대기: 다른 탭의 트랜잭션이 끝나기 전에는 읽지도 쓰지도 이동하지도 않는다');
+      t.other(KEY, ledger(7, [{ id: 2 }]));
+      commitOther();
+      await sleep(40);
+      assert.deepEqual(t.went, ['/shift/motif/?from=a#b'], 'IDB 잠금 대기');
+      assert.deepEqual(view(t), { [KEY]: ledger(7, [{ id: 2 }]), [CLAIM]: reserved(R) }, 'IDB 잠금 대기: 미이관 rev 7 원장을 보존한다');
+      assert.deepEqual(t.writes, [], 'IDB 잠금 대기');
+      assert.deepEqual(t.state.log.at(-1), ['close']);
+    }
+
+    // ③ 잠금을 놓으면 구판이 남긴 복원본과 예약을 그 잠금 안에서 정리한다
+    t = open({ [KEY]: ledger(R, []), [CLAIM]: reserved(R) }, { idb });
+    await tick();
+    t.page();
+    t.release();
+    await sleep(40);
+    assert.deepEqual(view(t), { [KEY]: marker, [CLAIM]: fence }, tag);
+    assert.ok(t.writes.every((w) => w.lock && w.tx === idb), tag);
+    assert.deepEqual(t.went, ['/shift/motif/?from=a#b'], tag);
+
+    // ④ 잠금을 놓지 않는 탭: 150ms 뒤 저장소를 건드리지 않고 이동하고, 늦게 얻은 잠금에서도 쓰지 않는다
+    t = open({ [KEY]: ledger(R, [{ id: 1 }]), [CLAIM]: reserved(R) }, { idb });
+    await tick();
+    t.page();
+    await sleep(100);
+    assert.deepEqual(t.went, [], `${tag}: 150ms 전에는 기다린다`);
+    await sleep(120);
+    assert.deepEqual(t.went, ['/shift/motif/?from=a#b'], tag);
+    t.release();
+    await sleep(40);
+    assert.deepEqual(t.went, ['/shift/motif/?from=a#b'], `${tag}: 한 번만 이동한다`);
+    assert.deepEqual(t.writes, [], tag);
+    assert.deepEqual(view(t), { [KEY]: ledger(R, [{ id: 1 }]), [CLAIM]: reserved(R) }, tag);
+    if (idb) assert.deepEqual(t.state.log, [], `${tag}: 늦은 잠금에서는 IndexedDB도 열지 않는다`);
+  }
+
+  // ⑤ IndexedDB가 없으면 Web Lock을 기다리지도 쓰지도 않고 바로 이동한다
+  let t = open({ [KEY]: ledger(R, [{ id: 1 }]), [CLAIM]: reserved(R) }, { idb: false });
+  await tick();
+  t.page();
+  assert.deepEqual(t.went, ['/shift/motif/?from=a#b'], '잠금만: 바로 이동한다');
+  t.release();
+  await sleep(40);
+  assert.deepEqual([t.went, t.writes, view(t)], [['/shift/motif/?from=a#b'], [], { [KEY]: ledger(R, [{ id: 1 }]), [CLAIM]: reserved(R) }], '잠금만: 쓰지 않는다');
+
+  // ⑥ GA3: Web Lock은 비어 있지만 다른 탭이 'snapshots' readwrite 트랜잭션을 250ms 넘게 쥐면, 150ms 타이머로 저장소를 건드리지 않고
+  // 이동하고, 그 뒤 트랜잭션이 풀려 늦게 도착한 get 콜백도 localStorage에 쓰지 않는다
+  t = open({ [KEY]: ledger(R, [{ id: 1 }]), [CLAIM]: reserved(R) }, { webLock: false });
+  const commitLate = holdIdb(t.state);
+  await tick();
+  t.page();
+  await sleep(100);
+  assert.deepEqual([t.went, t.writes], [[], []], 'IDB 장기 점유: 150ms 전에는 기다린다');
+  await sleep(160);
+  assert.deepEqual([t.went, t.writes], [['/shift/motif/?from=a#b'], []], 'IDB 장기 점유: 150ms 타이머로 쓰지 않고 이동한다');
+  commitLate();
+  await sleep(40);
+  assert.deepEqual(t.went, ['/shift/motif/?from=a#b'], 'IDB 장기 점유: 한 번만 이동한다');
+  assert.deepEqual(t.writes, [], 'IDB 장기 점유: 늦은 get 콜백도 쓰지 않는다');
+  assert.deepEqual(view(t), { [KEY]: ledger(R, [{ id: 1 }]), [CLAIM]: reserved(R) });
+  assert.deepEqual(t.state.log, [['open', 'synk-genie', 1], ['tx', 'snapshots', 'readwrite'], ['get', KEY], ['close']], 'IDB 장기 점유: 늦게라도 트랜잭션을 끝내고 닫는다');
+});
+
+test('WORLD 공개본: 실제 빌드 헬퍼로 홈 사본이 빠져도 공용 three.js 정본을 scene-assets/ · town/day-assets/에 싣고, 있으면 겹쳐 싣지 않으며, 1바이트라도 다르면 멈춘다', async () => {
+  const world = await import('../tools/build-world-app-public.mjs');
+  assert.deepEqual(world.WORLD_THREE_FILES, ['three.module.js', 'three.core.js', 'THREE-LICENSE.txt']);
+  const names = world.WORLD_THREE_FILES;
+  const vendor = (n) => fs.readFileSync(path.join(ROOT, 'experiences/play-common/vendor', n));
+  // 실제 빌드와 같은 규칙: 같은 산출 경로를 두 번 쓰면 멈춘다(write()의 Duplicate payload file)
+  const stage = (home) => {
+    const out = tmp('synk-three-out');
+    const log = [];
+    const put = (from, rel) => {
+      const target = path.join(out, rel);
+      if (fs.existsSync(target)) throw Error('Duplicate payload file: ' + rel);
+      fs.mkdirSync(path.dirname(target), { recursive: true });
+      fs.copyFileSync(from, target);
+      log.push(rel);
+    };
+    const copyTreeFn = (source, target = '', accept = () => true) => {
+      for (const d of fs.readdirSync(source, { withFileTypes: true })) {
+        const next = path.join(source, d.name); const rel = target ? `${target}/${d.name}` : d.name;
+        if (d.isDirectory()) copyTreeFn(next, rel, accept);
+        else if (accept(next, rel)) put(next, rel);
+      }
+    };
+    const copied = [];
+    const copyFileFn = (from, rel) => { copied.push([path.relative(ROOT, from).replaceAll('\\', '/'), rel]); put(from, rel); };
+    world.stageWorldHomeThree({ rootDir: ROOT, homeDir: home, copyTreeFn, copyFileFn });
+    world.stageWorldTownThree({ rootDir: ROOT, homeDir: home, copyFileFn });
+    return { out, log, copied, bytes: (rel) => fs.readFileSync(path.join(out, rel)) };
+  };
+  const check = (r, why) => {
+    for (const n of names) {
+      assert.ok(r.bytes(`scene-assets/${n}`).equals(vendor(n)), `${why}: scene-assets/${n}`);
+      assert.ok(r.bytes(`town/day-assets/${n}`).equals(vendor(n)), `${why}: town/day-assets/${n}`);
+    }
+  };
+
+  // ① 홈 사본이 없다 → 정본을 scene-assets/와 town/day-assets/에 싣는다(.html은 싣지 않는다)
+  const home = tmp('synk-three-home');
+  write(home, 'index.html', '<p>x</p>\n');
+  write(home, 'scene-assets/sky.txt', 'sky\n');
+  let r = stage(home);
+  check(r, '사본 없음');
+  assert.deepEqual(r.copied, [...names.map((n) => [`experiences/play-common/vendor/${n}`, `scene-assets/${n}`]), ...names.map((n) => [`experiences/play-common/vendor/${n}`, `town/day-assets/${n}`])]);
+  assert.equal(fs.existsSync(path.join(r.out, 'index.html')), false);
+  assert.ok(r.log.includes('scene-assets/sky.txt'));
+
+  // ② 홈 사본이 정본과 같다 → scene-assets/는 copyTree가 한 번만 싣고 겹쳐 싣지 않는다
+  for (const n of names) write(home, `scene-assets/${n}`, vendor(n));
+  r = stage(home);
+  check(r, '같은 사본');
+  for (const n of names) assert.equal(r.log.filter((x) => x === `scene-assets/${n}`).length, 1, n);
+  assert.deepEqual(r.copied.map(([, rel]) => rel), names.map((n) => `town/day-assets/${n}`));
+  for (const n of names) assert.equal(world.resolveWorldThreeSource(ROOT, home, n), path.join(ROOT, 'experiences/play-common/vendor', n));
+
+  // ③ 홈 three.core.js가 1바이트 다르다 → 홈 단계와 마을 단계 모두 멈춘다
+  const bad = Buffer.from(vendor('three.core.js'));
+  bad[bad.length - 1] ^= 1;
+  write(home, 'scene-assets/three.core.js', bad);
+  const differs = /Shared three\.js differs from the home scene-assets copy: three\.core\.js/u;
+  assert.throws(() => stage(home), differs);
+  assert.throws(() => world.stageWorldTownThree({ rootDir: ROOT, homeDir: home, copyFileFn: () => {} }), differs);
+  assert.throws(() => world.resolveWorldThreeSource(ROOT, home, 'three.core.js'), differs);
+
+  // 정본이 없으면 홈 사본을 쓴다
+  const bare = tmp('synk-three-root');
+  assert.equal(world.resolveWorldThreeSource(bare, home, 'three.core.js'), path.join(home, 'scene-assets', 'three.core.js'));
+});
+
+test('[GM1] 기존 qa 기록 마크다운도 삭제 대상을 직접 경로로 가리키면 2 — 산문 속 이름 언급만 면제한다', () => {
+  const targets = ['experiences/solo-backup'];
+  const note = { 'experiences/drama/qa/최신기법/조사.md': 'solo-backup 이라는 이름의 다른 모델을 조사했다.\n' };
+  const pair0 = makePair({ extra: note });
+  git(pair0.main, 'rm', '-r', '-q', ...targets);
+  assert.equal(run(pair0, { targets }).code, 0, '이름 언급만 있는 기존 기록은 통과');
+  for (const [why, body, want] of [
+    ['루트 링크', '재현: [열기](/experiences/solo-backup/index.html)\n', 2],
+    ['상대 링크', '재현: [열기](../../solo-backup/index.html)\n', 2],
+    ['참조형 링크', '재현은 [여기][1]\n\n[1]: ../../solo-backup/lib.mjs\n', 2],
+    ['href 속성', '<a href="../../solo-backup/">열기</a>\n', 2],
+    ['GA6 십진 문자 참조 href', '<a href="../../solo&#45;backup/index.html">열기</a>\n', 2],
+    ['GA6 십육진 문자 참조 href', '<a href="../../solo&#x2d;backup/index.html">열기</a>\n', 2],
+    ['문자 참조 개행이 든 href(URL 파서가 지운다)', '<a href="../../solo&#10;-backup/">열기</a>\n', 2],
+    ['마크다운 백슬래시 이스케이프 링크', '[열기](../../solo\\-backup/index.html)\n', 2],
+    ['앞 조각이 붙은 본문 경로 토큰(대상 도달)', '`node sub/../../../solo-backup/lib.mjs`로 돌렸다\n', 2],
+    ['&NewLine; 명명 참조', '<a href="../../solo&NewLine;-backup/index.html">열기</a>\n', 2],
+    ['&Tab; 명명 참조', '<a href="../../solo&Tab;-backup/index.html">열기</a>\n', 2],
+    ['셸 && 뒤 상대 경로', '`pwd&&../../solo-backup/run.sh`\n', 2],
+    ['셸 && 사이 폴더 경로', '`pwd&&../../solo-backup&&echo ok`\n', 2],
+    ['셸 ; 뒤 상대 경로', '`cd /tmp;../../solo-backup/run.sh`\n', 2],
+    ['본문 code 속 &#45; 상대 경로', '<code>../../solo&#45;backup/run.sh</code>\n', 2],
+    ['본문 &amp;&amp; + &#45; 상대 경로', '<code>pwd&amp;&amp;../../solo&#45;backup/run.sh&amp;&amp;echo</code>\n', 2],
+    ['본문 &#9; 탭 뒤 명시적 경로', '<pre>node&#9;experiences/solo&#45;backup/lib.mjs</pre>\n', 2],
+    ['본문 &#10; 개행 뒤 명시적 경로', '<pre>node&#10;experiences/solo&#45;backup/lib.mjs</pre>\n', 2],
+    ['본문 &amp;#45; 이중 복원 금지', '<code>../../solo&amp;#45;backup/run.sh</code>\n', 0],
+    ['본문 &sol; 중간 ../ 오탐 금지', '<code>archive&sol;../../solo-backup/index.html</code>\n', 0],
+    ['따옴표 없는 href 속성', '<a href=../../solo-backup/index.html>열기</a>\n', 2],
+    ['./ ../ 경로 토큰', '`node ../../solo-backup/lib.mjs`로 돌렸다\n', 2],
+    ['퍼센트 인코딩 경로', '[열기](/experiences/solo%2Dbackup/index.html)\n', 2],
+    ['산문 속 전체 경로', '예전에는 experiences/solo-backup 폴더를 썼다.\n', 2],
+    ['형제 이름 링크', '[열기](../../solo-backup-rust/index.html)\n', 0],
+    ['GA4 경로 중간 ../ 링크(대상 밖)', '[열기](archive/../../solo-backup/index.html)\n', 0],
+    ['GA4 경로 중간 ../ 산문(대상 밖)', '`archive/../../solo-backup/index.html`\n', 0],
+    ['외부 주소', '[문서](https://example.com/experiences/solo-backup-guide)\n', 0],
+    ['이름 언급', 'solo-backup 재현 기록\n', 0],
+  ]) {
+    const pair = makePair({ extra: { ...note, 'experiences/drama/qa/repro.md': body } });
+    git(pair.main, 'rm', '-r', '-q', ...targets);
+    assert.equal(git(pair.main, 'ls-files', '-s', 'experiences/drama/qa/repro.md').split(' ')[0], '100644');
+    const r = run(pair, { targets });
+    assert.equal(r.code, want, `${why}: ${JSON.stringify(r.violations)}`);
+    if (want) assert.deepEqual(r.violations.map((v) => [v.rule, v.repo, v.file]), [['boundary_token', 'appsscript', 'experiences/drama/qa/repro.md']], why);
+  }
+
+  // GA2: 리다이렉트 폴더의 qa 기록도 직접 경로를 가리키면 막고, 그 폴더의 안내 README는 그대로 면제한다
+  const readme = { 'experiences/synk-legacy-redirects/README.md': '옛 주소 experiences/solo-backup 은 /shift/로 옮겼다(solo-backup 안내).\n' };
+  const pairReadme = makePair({ extra: { ...note, ...readme } });
+  git(pairReadme.main, 'rm', '-r', '-q', ...targets);
+  const okReadme = run(pairReadme, { targets });
+  assert.equal(okReadme.code, 0, `GA2 README: ${JSON.stringify(okReadme.violations)}`);
+  const redirectQa = 'experiences/synk-legacy-redirects/qa/repro.md';
+  const pairQa = makePair({ extra: { ...note, ...readme, [redirectQa]: '재현: [열기](/experiences/solo-backup/index.html)\n' } });
+  git(pairQa.main, 'rm', '-r', '-q', ...targets);
+  assert.equal(git(pairQa.main, 'ls-files', '-s', redirectQa).split(' ')[0], '100644');
+  const blocked = run(pairQa, { targets });
+  assert.equal(blocked.code, 2, `GA2 qa: ${JSON.stringify(blocked.violations)}`);
+  assert.deepEqual(blocked.violations.map((v) => [v.rule, v.repo, v.file]), [['boundary_token', 'appsscript', redirectQa]], 'GA2 qa');
+  // 리다이렉트 폴더라도 public/ 아래는 게시 산출물이라 .md도 면제하지 않는다
+  const publicNote = 'experiences/synk-legacy-redirects/public/note.md';
+  const pairPublic = makePair({ extra: { ...note, ...readme, [publicNote]: '옛 주소 experiences/solo-backup 안내\n' } });
+  git(pairPublic.main, 'rm', '-r', '-q', ...targets);
+  const blockedPublic = run(pairPublic, { targets });
+  assert.equal(blockedPublic.code, 2, `public/note.md: ${JSON.stringify(blockedPublic.violations)}`);
+  assert.ok(blockedPublic.violations.some((v) => v.file === publicNote), 'public/note.md');
+  assert.ok(blockedPublic.violations.every((v) => v.file === publicNote), 'public/note.md 말고는 걸리지 않는다');
+});
+
+test('[GM2] --기존동적참조감사됨은 HEAD 그대로여도 실행 비트(100755) · #! 본문 파일의 동적 로더는 빼지 않는다', () => {
+  const D = 'dynamic_import_or_concat';
+  const targets = ['experiences/solo-backup'];
+  const pair = makePair({ extra: {
+    'tools/shebang-loader.cjs': '#!/usr/bin/env node\nmodule.exports = (x) => require(x);\n',
+    'tools/exec-loader.cjs': 'module.exports = (x) => require(x);\n',
+    'tools/plain-loader.cjs': 'module.exports = (y) => require(y);\n',
+  } });
+  fs.chmodSync(path.join(pair.main, 'tools/exec-loader.cjs'), 0o755);
+  git(pair.main, 'update-index', '--chmod=+x', 'tools/exec-loader.cjs');
+  git(pair.main, 'commit', '-q', '-m', '실행 비트');
+  pair.heads.appsscript = git(pair.main, 'rev-parse', 'HEAD');
+  git(pair.main, 'rm', '-r', '-q', ...targets);
+  assert.match(git(pair.main, 'ls-files', '-s', 'tools/exec-loader.cjs'), /^100755 /u);
+  assert.match(git(pair.main, 'ls-files', '-s', 'tools/shebang-loader.cjs'), /^100644 /u);
+  const r = run(pair, { targets, allowAuditedHeadDynamic: true });
+  assert.equal(r.code, 2);
+  assert.deepEqual(r.violations.map((v) => [v.rule, v.file]).sort(), [[D, 'tools/exec-loader.cjs'], [D, 'tools/shebang-loader.cjs']]);
+  assert.equal(r.stats.auditedHeadDynamicSkipped, 1, '100644 · 비#! 로더만 빠진다');
+
+  // 단위: auditedCandidates 없이 불러도 100644가 아니면 빼지 않는다
+  const exec = { sha: 'a', mode: '100755' }; const plain = { sha: 'b', mode: '100644' };
+  const tree = new Map([['x.cjs', exec], ['y.cjs', plain]]);
+  const violations = [{ rule: D, repo: 'appsscript', file: 'x.cjs' }, { rule: D, repo: 'appsscript', file: 'y.cjs' }];
+  const stats = { auditedHeadDynamicSkipped: 0 };
+  dropAuditedHeadDynamic({ which: 'appsscript', tree, headTree: new Map(tree), violations, stats });
+  assert.deepEqual(violations.map((v) => v.file), ['x.cjs']);
+  // auditedCandidates가 오면 그 집합에 든 파일만 뺀다
+  const v2 = [{ rule: D, repo: 'appsscript', file: 'y.cjs' }];
+  dropAuditedHeadDynamic({ which: 'appsscript', tree, headTree: new Map(tree), violations: v2, stats, auditedCandidates: new Set() });
+  assert.deepEqual(v2.map((v) => v.file), ['y.cjs']);
+});
+
+test('[GM3] 합본 L0가 글로 읽히지 않으면(NUL) 조용히 건너뛰지 않고 unreadable_blob으로 2', () => {
+  const pair = makeL0Pair();
+  assert.equal(runRetired(pair).code, 0);
+  const file = path.join(pair.talk, 'supabase/L0_스키마.sql');
+  const buf = fs.readFileSync(file);
+  buf[0] = 0;
+  fs.writeFileSync(file, buf);
+  git(pair.talk, 'add', '-A');
+  const r = runRetired(pair);
+  assert.equal(r.code, 2);
+  assert.deepEqual(r.violations.map((v) => [v.rule, v.repo, v.file]), [['unreadable_blob', 'talk', 'supabase/L0_스키마.sql']]);
+});
+
+test('[GM4] 봉인 앞 조각 끝에서 정확히 끝나는 토큰은 조각 경계 걸침이 아니다', () => {
+  /** 슬롯 둘을 가진 봉인 SQL을 틀(tpl)대로 만든다. 끝 줄바꿈 없이 끝나는 조각도 만들 수 있다. */
+  const sealed = (tpl) => {
+    const sum = crypto.createHash('sha256').update(tpl('0'.repeat(64))).digest('hex');
+    return tpl(sum);
+  };
+  const slots = (c) => `do $m$\ndeclare\n  expected constant text := '${c}'; -- migration-checksum\nbegin\n  perform '${c}'; -- migration-checksum\nend $m$;\n`;
+  const tail = sealed((c) => `begin;\n${slots(c)}commit;\n-- retired-voice`);
+  const head = sealed((c) => `\nselect 1;\n${slots(c)}`);
+  assert.ok(tail.endsWith('-- retired-voice') && head.startsWith('\nselect 1;\n'));
+  const pair = makeL0Pair();
+  write(pair.talk, 'supabase/migrations/20261202011000_tail_c18.sql', tail);
+  write(pair.talk, 'supabase/migrations/20261202012000_head_c18.sql', head);
+  writeL0(pair.talk);
+  git(pair.talk, 'add', '-A');
+  git(pair.talk, 'commit', '-q', '-m', '꼬리 · 머리 조각');
+  pair.heads.talk = git(pair.talk, 'rev-parse', 'HEAD');
+  const r = runRetired(pair);
+  assert.equal(r.code, 0, JSON.stringify(r.violations, null, 1));
+  assert.equal(r.stats.sealedSkipped, 6, '봉인 c18 다섯과 합본 L0 하나');
 });
 
 test('살생부: 원격 URL 정규화(HTTPS·SSH·scp형)', () => {
@@ -1166,7 +2054,7 @@ const refsOf = purge.extractModuleRefs;
 const throwsCode = (fn, code) => assert.throws(fn, (e) => e.code === code);
 
 test('[r3 GA2·GA13·GA22·GA21] NFD 이름 링크 · 동결 필터 소프트웨어 장 · 분모 없는 고위험 미탐', async () => {
-  const [bridge, six] = await Promise.all(['board-bridge', 'six-axis'].map((n) => import(`../packages/origin-kernel/src/${n}.mjs`)));
+  const [bridge, six] = await Promise.all([import('../packages/origin-kernel/src/board-bridge.mjs'), import('../packages/origin-kernel/src/six-axis.mjs')]);
   const repo = tmp('nfd');
   const [link, plain] = ['연결', '자료'].map((n) => `experiences/${n.normalize('NFD')}`);
   write(repo, 'experiences/plain.js', '1');
@@ -1358,7 +2246,7 @@ test('[r3 GA7·GA8·GA18·GA34·GA35·카본 A2] 형제 내부 모듈 · 살아 
 // ───────────── 4차 회귀 시험 (partA-r3 GA1~GA17) ─────────────
 
 test('[r4 GA1·GA16·GA17] 수동 워크트리 등록 보존 · 없는 외부 main의 index 폴백 · 범주 없는 동결 판정', async () => {
-  const [pool, { default: cjs }, bridge] = await Promise.all(['tools/lib/따뜻한사본풀.mjs', 'tools/lib/cjs-readonly-resolver.cjs', 'packages/origin-kernel/src/board-bridge.mjs'].map((p) => import(`../${p}`)));
+  const [pool, { default: cjs }, bridge] = await Promise.all([import('../tools/lib/따뜻한사본풀.mjs'), import('../tools/lib/cjs-readonly-resolver.cjs'), import('../packages/origin-kernel/src/board-bridge.mjs')]);
   const d = tmp('warm4'); const poolDir = tmp('pool4'); const slot = path.join(poolDir, 'slot-1'); const admin = path.join(d, '.git/worktrees/slot-1');
   git(d, 'init', '-q'); write(d, 'a', '1'); git(d, 'add', '-A'); git(d, 'commit', '-q', '-m', 'c');
   const take = () => pool.acquireWarmSlot({ repoRoot: d, targetSha: git(d, 'rev-parse', 'HEAD'), holderId: 'h', lightSparse: false, fetchRemote: null, slotCount: 1, poolDir });

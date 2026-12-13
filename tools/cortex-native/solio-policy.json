@@ -34,7 +34,6 @@
   "LEGACY_SHARED_TOOL_REFS": [
     "experiences/drama/pilot/content.mjs=>tools/lib/drama-spec-review-unit.mjs",
     "experiences/drama/s1/화면조각/본보기기록.mjs=>tools/lib/드라마판정.mjs",
-    "experiences/genie/lib/live-llm.mjs=>tools/lib/클로드키.js",
     "experiences/path-app/server.mjs=>tools/prepare-path-app-public.mjs",
     "experiences/path-travel/planner-ui.mjs=>tools/lib/loom-motion.js",
     "experiences/path-travel/server.mjs=>tools/lib/loom-motion.js",

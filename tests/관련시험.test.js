@@ -1396,8 +1396,16 @@ test('일꾼 CLI는 같은 크기·수정 시각·숨긴 변경과 실행 중 �
   const 옛판 = g('rev-parse', 'HEAD');
   const 실행기파일 = path.join(root, 'tools', '일꾼시험.js');
   fs.copyFileSync(require.resolve('../tools/일꾼시험.js'), 실행기파일);
-  const 실행기 = require(실행기파일);
-  assert.deepEqual(실행기.PC커밋시험(root, 옛판, [파일]).확인파일, [true,true], '시험 커밋과 실행기 HEAD에 규칙이 없으면 전부 꺼낸다');
+  // 임시 사본의 실행기는 사본 안에 둔 정적 require 한 줄을 별도 프로세스로 돌려 부른다(__dirname이 사본을 가리켜야 HEAD 희소 규칙을 본다)
+  const 사본실행 = (원천, ...인자) => {
+    const 부름 = path.join(원천, 'tools', '사본부름.cjs');
+    fs.writeFileSync(부름, "const r = require('./일꾼시험.js').PC커밋시험(...JSON.parse(process.argv[2]));\nrequire('node:fs').writeFileSync(process.argv[3], JSON.stringify(r));\n");
+    const 답 = path.join(원천, '.git', '사본답.json');
+    const p = spawnSync(process.execPath, [부름, JSON.stringify(인자), 답], { cwd: 원천, encoding: 'utf8', windowsHide: true });
+    if (p.status !== 0) throw new Error(p.stderr || String(p.error));
+    return JSON.parse(fs.readFileSync(답, 'utf8'));
+  };
+  assert.deepEqual(사본실행(root, root, 옛판, [파일]).확인파일, [true,true], '시험 커밋과 실행기 HEAD에 규칙이 없으면 전부 꺼낸다');
   const 규칙 = path.join(root, 'tools/lib/일꾼자리희소.txt');
   fs.mkdirSync(path.dirname(규칙), {recursive:true});
   fs.writeFileSync(규칙, '/*\n!/중간확인.txt\n');
@@ -1416,17 +1424,16 @@ test('일꾼 CLI는 같은 크기·수정 시각·숨긴 변경과 실행 중 �
   fs.writeFileSync(path.join(root, 도우미), 'module.exports = 9;\r\n');
   fs.utimesSync(path.join(root, 도우미), 시각.atime, 시각.mtime);
   for (const [머리, 통과, 확인파일] of [[옛판, false, [false,true]], [중간판, true, [true,false]], [새판, true, [false,true]]]) {
-    const 판 = 실행기.PC커밋시험(root, 머리, [파일]);
+    const 판 = 사본실행(root, root, 머리, [파일]);
     assert.deepEqual([판.통과함, 판.ref, 판.CRLF, 판.독립], [통과, 머리, true, true]);
     assert.deepEqual(판.확인파일, 확인파일, '규칙이 없는 옛판에서만 실행기 HEAD를 사용하고, 중간판의 규칙이 HEAD보다 우선한다');
     assert.equal(fs.existsSync(판.root), false);
   }
   assert.equal(fs.readFileSync(path.join(root, 도우미), 'utf8'), 'module.exports = 9;\r\n');
   const 잘못된원천 = 저장소(t, {'tools/일꾼시험.js':fs.readFileSync(실행기파일), 'tools/lib/일꾼자리희소.txt/잘못된종류':'폴더'});
-  const 잘못된실행기 = require(path.join(잘못된원천, 'tools/일꾼시험.js'));
-  assert.throws(() => 잘못된실행기.PC커밋시험(root, 옛판, [파일]), /HEAD 희소 규칙 읽기 실패/, '경로가 있어도 blob을 읽지 못하면 중단한다');
+  assert.throws(() => 사본실행(잘못된원천, root, 옛판, [파일]), /HEAD 희소 규칙 읽기 실패/, '경로가 있어도 blob을 읽지 못하면 중단한다');
   execFileSync('git', ['symbolic-ref', 'HEAD', 'refs/heads/없는판'], {cwd:잘못된원천});
-  assert.throws(() => 잘못된실행기.PC커밋시험(root, 옛판, [파일]), /HEAD 희소 규칙 조회 실패/, 'HEAD 트리를 읽지 못하면 중단한다');
+  assert.throws(() => 사본실행(잘못된원천, root, 옛판, [파일]), /HEAD 희소 규칙 조회 실패/, 'HEAD 트리를 읽지 못하면 중단한다');
   const 한도 = { 통과함: false, 시간넘김: true, 실패수: 0, 취소: 0, 실패: [] };
   const 실패 = { 통과함: false, 실패수: 1, 실패: [{ 이름: 'PC 단언' }] };
   assert.equal(cli.실패판([한도, 실패]), 실패);
@@ -1571,7 +1578,7 @@ test('고르기 최적화 — core.mjs · app.mjs · SKILL.md 과매칭은 막�
   const root = 저장소(t, {
     'experiences/ai-one-task/core.mjs': 'export const ok = 1;\n',
     'experiences/entry-check/core.mjs': 'export const other = 2;\n',
-    'experiences/genie/src/core.mjs': 'export const g = 3;\n',
+    'experiences/synk-calm/src/core.mjs': 'export const g = 3;\n',
     'experiences/other-pkg/src/core.mjs': 'export const o = 4;\n',
     'apps/feature/README.md': '# a\n',
     'other/feature/README.md': '# b\n',
@@ -1591,7 +1598,7 @@ test('고르기 최적화 — core.mjs · app.mjs · SKILL.md 과매칭은 막�
     'tests/ai-one-task-join.test.js': "const p = path.join(root, 'experiences', 'ai-one-task', 'core.mjs');\n",
     'tests/entry-dyn-import.test.js': "const m = await import('../experiences/entry-check/core.mjs'); // core.mjs 주석\n",
     'tests/other-src-core.test.js': "const p = path.join(root, 'experiences', 'other-pkg', 'src', 'core.mjs');\n",
-    'tests/genie-src-core.test.js': "const p = path.join(root, 'experiences', 'genie', 'src', 'core.mjs');\n",
+    'tests/synk-calm-src-core.test.js': "const p = path.join(root, 'experiences', 'synk-calm', 'src', 'core.mjs');\n",
     'tests/other-readme.test.js': "const r = path.join(root, 'other', 'feature', 'README.md');\n",
     'tests/video-skill-join.test.js': "const s = path.join(root, '.claude', 'skills', 'synk-video', 'SKILL.md');\n",
     'tests/video-skill-split.test.js': "const dir = path.join(root, '.claude', 'skills', 'synk-video');\nconst s = path.join(dir, 'SKILL.md');\n",
@@ -1606,7 +1613,7 @@ test('고르기 최적화 — core.mjs · app.mjs · SKILL.md 과매칭은 막�
   });
   const 선택 = (p) => 관련.고르기({ root, 바뀐: [p], 지도: null }).시험;
   assert.deepEqual(선택('experiences/ai-one-task/core.mjs'), ['tests/ai-one-task-import.test.js', 'tests/ai-one-task-join.test.js']);
-  assert.deepEqual(선택('experiences/genie/src/core.mjs'), ['tests/genie-src-core.test.js'], 'src 같은 흔한 폴더 뒤는 특유 부모(genie)로 구분해 다른 패키지를 섞지 않는다');
+  assert.deepEqual(선택('experiences/synk-calm/src/core.mjs'), ['tests/synk-calm-src-core.test.js'], 'src 같은 흔한 폴더 뒤는 특유 부모(synk-calm)로 구분해 다른 패키지를 섞지 않는다');
   assert.deepEqual(선택('apps/feature/README.md'), [], '전체 세그먼트 조각경로식은 other/feature/README.md를 고르지 않는다');
   assert.deepEqual(선택('.claude/skills/synk-video/SKILL.md'), ['tests/video-skill-join.test.js', 'tests/video-skill-split.test.js'], '변수 분리 path.join(dir, SKILL.md) 시험도 보존한다');
   assert.deepEqual(선택('.claude/skills/qa/SKILL.md'), ['tests/qa-skill-split.test.js'], '짧은 스킬 폴더명(qa) 변수 분리 path.join(skillsRoot, qa) 시험도 보존한다');
