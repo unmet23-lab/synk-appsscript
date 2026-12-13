@@ -610,3 +610,20 @@ test('예전 LIFE 주소와 작품별 바로가기가 한영 화면에서 알맞
     assert.ok(page(base + 'entertainment/marketing/').includes('href="' + base + 'pulse/casting/"'));
   }
 });
+
+test('한영 홈에서 강의장 로고와 시간표를 함께 불러오고 광고 영상은 시스루를 소리 없이 보여 준다', () => {
+  for (const base of ['/', '/en/']) {
+    const cover = page(base).split('id="gate"')[0];
+    const media = (key) => cover.match(new RegExp('<a class="service service--' + key + '"[\\s\\S]*?</a>'))?.[0] || '';
+    assert.match(media('ai'), /class="hall-logo"/);
+    assert.match(media('ai'), /aria-describedby="hall-agenda"/);
+    assert.match(cover, /id="hall-agenda"/);
+    assert.match(cover, /<script\b[^>]+src="\/assets\/v13\/hall-live\.js\?/);
+    const film = media('studio').match(/<video\b[^>]*>/)?.[0] || '';
+    assert.match(film, /src="\/assets\/v12\/home\/opalin\.mp4\?/);
+    assert.match(film, /poster="\/assets\/v12\/home\/opalin\.webp\?/);
+    for (const attr of ['muted', 'loop', 'playsinline']) assert.match(film, new RegExp('\\s' + attr + '(?:\\s|=|>)'));
+    assert.doesNotMatch(film, /\s(?:controls|autoplay)\b/);
+    assert.doesNotMatch(media('studio'), /<button\b|himkkeot/i);
+  }
+});

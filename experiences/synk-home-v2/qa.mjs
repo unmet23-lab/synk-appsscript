@@ -613,7 +613,7 @@ try {
       }
       return {
         text: a.innerText, textTop: Math.min(...ranges.map(r => r.top)), textEnd: Math.max(...ranges.map(r => r.bottom)),
-        href: a.getAttribute('href'), photos: [...a.querySelectorAll('img')].map(img => img.getAttribute('src') || ''),
+        href: a.getAttribute('href'), photos: [...a.querySelectorAll('img[src], video[poster]')].map(el => el.getAttribute(el.tagName === 'VIDEO' ? 'poster' : 'src')).filter(Boolean),
         visible: box.width > 0 && box.height > 0 && shown(a) && !!a.innerText.trim(),
         left: box.left, top: box.top, bottom: box.bottom, right: box.right,
       };
@@ -639,6 +639,22 @@ try {
     const home = r === '/' || r === '/en/';
     if (home) {
       // 첫 화면에서 세 서비스를 고른 뒤 각 서비스로 바로 이동할 수 있어야 한다.
+      const stage = await page.evaluate(async () => {
+        const hall = document.querySelector('.service--ai .hall-stage');
+        const film = document.querySelector('.service--studio video');
+        const still = new Image();
+        if (!film?.poster) return { film: false };
+        still.src = film.poster;
+        return {
+          film: film.muted && film.loop && film.playsInline && film.src.includes('/home/opalin.mp4') &&
+            film.poster.includes('/home/opalin.webp') && await still.decode().then(() => true, () => false),
+          schedule: !!hall?.querySelector('.hall-logo') && /\d{2}:\d{2}/.test(hall.innerText) &&
+            !!document.querySelector('#hall-agenda')?.textContent.match(/\d{2}:\d{2}/) &&
+            ['.hall-city', '.hall-label'].every((sel) => hall.querySelector(sel)?.getClientRects().length),
+        };
+      });
+      if (!stage.film) bad.push('오팔린 영상 또는 정지 이미지 오류');
+      if (!stage.schedule) bad.push('강의장 로고 또는 서울 시각 누락');
       const targets = (links, paths) => links.length === paths.length && links.every((item, i) => item.visible && item.href === paths[i]);
       if (!targets(m.services, [r + 'korean/', r + 'ai/', r + 'studio/'])) bad.push('한국어, AI 활용 강의, 광고 제작 링크 오류');
       const ko = r === '/';
