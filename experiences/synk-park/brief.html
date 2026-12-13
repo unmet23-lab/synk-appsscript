@@ -8,42 +8,69 @@
 <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
 <link rel="preload" href="assets/fonts/SUIT.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="brief.css">
+<script src="brief.js" defer></script>
 </head>
 <body>
+<!-- 첫 화면은 12-14 새 대표 홈(synk-home-v2)의 짜임을 따른다. 사이트 머리줄(로고, 갈 곳, 휴대폰 메뉴), 검은 판의 경로와 두 줄 제목,
+     그 밑 흰 바탕에 둥근 세로 카드. 대표 홈의 세 서비스 카드 자리에 공원의 네 구역을 둔다. 카드를 누르면 입구가 그 구역 쪽으로 열린다 -->
 <section class="say" aria-label="SYNK PARK">
   <header class="top">
-    <a class="mark" href="./" aria-label="SYNK PARK 입구로">
-      <img src="assets/synk-park-white.svg" alt="SYNK PARK" width="174" height="26">
-    </a>
+    <a class="logo" href="https://synk.im/"><img src="assets/synk-master-white.svg" alt="SYNK" width="109" height="27"></a>
+    <button class="menu" type="button" aria-expanded="false" aria-controls="gnb">메뉴</button>
+    <nav id="gnb" aria-label="주 메뉴"><a href="https://synk.im/entertainment/" aria-current="page">엔터테인먼트</a><a href="https://synk.im/shift/">SHIFT</a><a href="https://synk.im/founder/">회사 소개</a></nav>
   </header>
-  <div class="say-in">
-    <h1><span class="l1">어디서나 들르는</span> <span class="l2">서울의 가상 공원</span></h1>
-    <p class="lead">다섯 친구가 반기는 광장 너머로 한국 일터 여덟 곳이 이어져요. 손님과 동료를 마주 보며 현장을 미리 겪어 볼 수 있어요.</p>
-    <div class="go">
-      <a class="btn" href="./">광장 둘러보기</a>
-      <small>VR 기기에서는 같은 주소로 들어가요</small>
+  <div class="say-sig">
+    <div class="sig-l">
+      <nav class="crumb" aria-label="현재 위치"><a href="https://synk.im/">홈</a><span aria-hidden="true">/</span><a href="https://synk.im/entertainment/">엔터테인먼트</a><span aria-hidden="true">/</span><span aria-current="page">SYNK PARK</span></nav>
+      <h1><span class="l1">어디서나 들르는</span> <span class="l2">서울의 가상 공원</span></h1>
     </div>
-    <figure class="park">
-      <a class="park-img" href="./" tabindex="-1" aria-hidden="true"><img src="assets/brief/park-A.webp" srcset="assets/brief/park-A-1200.webp 1200w, assets/brief/park-A.webp 2400w" sizes="(max-width:1296px) calc(100vw - 40px), 1200px" alt="늦은 아침 햇볕 아래 한옥 대문 앞 돌 광장에 몽글, 솔리오, 노야, 유주, 비토가 나란히 서 있는 장면" width="2400" height="1071" fetchpriority="high"></a>
-      <figcaption>정면에 대문과 그 너머 남산, 왼쪽에 무대, 오른쪽에 일터 거리, 등 뒤에 한강이 있습니다. 다섯 친구가 광장에서 먼저 맞아 줍니다.</figcaption>
-    </figure>
+    <div class="sig-r">
+      <p class="lead">다섯 친구가 반기는 광장 너머로 일터 일곱 곳이 이어져요. 손님과 동료를 마주 보며 한국어로 직접 응대해 볼 수 있어요.</p>
+      <div class="go">
+        <a class="btn" href="./">광장 둘러보기</a>
+        <small>VR 기기에서는 같은 주소로 들어가요</small>
+      </div>
+    </div>
+  </div>
+  <div class="lands" role="group" aria-label="공원의 네 구역">
+    <a class="land" href="./#stage" style="--sky:#98beee;--py:72%">
+      <span class="land-media" aria-hidden="true"><img src="assets/brief/land-stage.webp" srcset="assets/brief/land-stage-520.webp 520w, assets/brief/land-stage.webp 1040w" sizes="(max-width:680px) 48vw, (max-width:1000px) 50vw, 25vw" alt="" width="1040" height="1600" decoding="async" fetchpriority="high"></span>
+      <span class="land-copy"><span class="land-head"><strong class="land-title">무대</strong><span class="land-chev" aria-hidden="true"></span></span><span class="land-desc">버추얼 아티스트 공연</span></span>
+    </a>
+    <a class="land" href="./#village" style="--sky:#b6c0c6;--py:70%">
+      <span class="land-media" aria-hidden="true"><img src="assets/brief/land-village.webp" srcset="assets/brief/land-village-520.webp 520w, assets/brief/land-village.webp 1040w" sizes="(max-width:680px) 48vw, (max-width:1000px) 50vw, 25vw" alt="" width="1040" height="1600" decoding="async" fetchpriority="high"></span>
+      <span class="land-copy"><span class="land-head"><strong class="land-title">캐릭터 마을</strong><span class="land-chev" aria-hidden="true"></span></span><span class="land-desc">다섯 친구가 사는 마을</span></span>
+    </a>
+    <a class="land" href="./#work" style="--sky:#91b9ed;--py:90%">
+      <span class="land-media" aria-hidden="true"><img src="assets/brief/land-work.webp" srcset="assets/brief/land-work-520.webp 520w, assets/brief/land-work.webp 1040w" sizes="(max-width:680px) 48vw, (max-width:1000px) 50vw, 25vw" alt="" width="1040" height="1600" decoding="async"></span>
+      <span class="land-copy"><span class="land-head"><strong class="land-title">일터 거리</strong><span class="land-chev" aria-hidden="true"></span></span><span class="land-desc">실사 VR로 미리 겪는 한국의 일터</span></span>
+    </a>
+    <a class="land" href="./#river" style="--sky:#a3c5f0;--py:70%">
+      <span class="land-media" aria-hidden="true"><img src="assets/brief/land-river.webp" srcset="assets/brief/land-river-520.webp 520w, assets/brief/land-river.webp 1040w" sizes="(max-width:680px) 48vw, (max-width:1000px) 50vw, 25vw" alt="" width="1040" height="1600" decoding="async"></span>
+      <span class="land-copy"><span class="land-head"><strong class="land-title">한강 쉼터</strong><span class="land-chev" aria-hidden="true"></span></span><span class="land-desc">강가에서 쉬어 가는 자리</span></span>
+    </a>
   </div>
 </section>
 
 <main class="wrap">
+
+  <figure class="park">
+    <a class="park-img" href="./" tabindex="-1" aria-hidden="true"><img src="assets/brief/park-A.webp" srcset="assets/brief/park-A-1200.webp 1200w, assets/brief/park-A.webp 2400w" sizes="(max-width:1296px) calc(100vw - 40px), 1200px" alt="늦은 아침 햇볕 아래 한옥 대문 앞 돌 광장에 몽글, 솔리오, 노야, 유주, 비토가 나란히 서 있는 장면" width="2400" height="1071" loading="lazy" decoding="async"></a>
+    <figcaption>정면에 대문과 그 너머 남산, 왼쪽에 무대, 오른쪽에 일터 거리, 등 뒤에 한강이 있습니다. 다섯 친구가 광장에서 먼저 맞아 줍니다.</figcaption>
+  </figure>
 
   <section class="sec" aria-labelledby="h-lands">
     <div class="sec-head">
       <p class="no">01</p>
       <div>
         <h2 id="h-lands">공원 안의 네 구역</h2>
-        <p>네 구역 가운데 일터 거리는 이미 있습니다. 지금 synk.im에서 열리는 실사 VR 일터 여덟 곳을 공원의 한 거리로 묶었습니다. 새 공원이 빈손으로 문을 열지 않는다는 뜻입니다.</p>
+        <p>네 구역 가운데 일터 거리는 이미 있습니다. 지금 synk.im에서 열리는 실사 VR 일터 일곱 곳을 공원의 한 거리로 묶었습니다. 새 공원이 빈손으로 문을 열지 않는다는 뜻입니다.</p>
       </div>
     </div>
     <div class="rows body">
-      <div class="row"><span class="no">01</span><h3>무대</h3><p>가상 아이돌 공연과 캐릭터 퍼레이드. 정해진 시간에 집에서 온 사람과 매장에 온 사람이 같은 객석에 앉습니다.</p><span class="now soon">준비 중, 첫 무대는 PULSE</span></div>
+      <div class="row"><span class="no">01</span><h3>무대</h3><p>버추얼 아티스트 공연과 캐릭터 퍼레이드. 정해진 시간에 집과 매장에서 온 사람이 같은 객석에 앉습니다.</p><span class="now soon">리벳과 녹틴 첫 무대 준비 중</span></div>
       <div class="row"><span class="no">02</span><h3>캐릭터 마을</h3><p>몽글, 솔리오, 노야, 유주, 비토의 집. 집마다 들어가 인사하고 사진을 남깁니다.</p><span class="now soon">지금은 광장에서 인사까지</span></div>
-      <div class="row"><span class="no">03</span><h3>일터 거리</h3><p>호텔 프런트부터 인천공항 체크인까지, 화면 속 손님과 동료를 마주 보고 한국어로 직접 응대해 봅니다.</p><span class="now live">여덟 곳 모두 지금 열림</span></div>
+      <div class="row"><span class="no">03</span><h3>일터 거리</h3><p>호텔 프런트부터 인천공항 체크인까지, 화면 속 손님과 동료를 마주 보고 한국어로 직접 응대해 봅니다.</p><span class="now live">일곱 곳 모두 지금 열림</span></div>
       <div class="row"><span class="no">04</span><h3>한강 쉼터</h3><p>둘러보다 쉬어 가는 강가 자리. 그날 배운 한국어 한마디를 캐릭터와 다시 말해 봅니다.</p><span class="now soon">준비 중</span></div>
     </div>
   </section>
@@ -91,7 +118,7 @@
           <tr><th scope="row">열리는 기기</th><td data-k="우리 주소">폰과 PC 브라우저에서 같은 주소로 열립니다. Quest, Galaxy XR, Vision Pro도 같은 주소로 열도록 지었고 기기 시험은 아직입니다.</td><td data-k="VRChat">PC와 Quest, 그리고 2025년 10월부터 Android와 iOS 앱에서 열립니다.</td></tr>
           <tr><th scope="row">함께 노는 사람</th><td data-k="우리 주소">처음에는 혼자 둘러보는 공원입니다. 여럿이 함께 들어오려면 서버를 따로 붙여야 합니다.</td><td data-k="VRChat" class="pick">평소에도 약 10만 명이 동시에 접속해 있고, 산리오 축제 공연 때는 158,192명까지 올랐습니다.</td></tr>
           <tr><th scope="row">돈을 받는 길</th><td data-k="우리 주소" class="pick">우리 예약과 결제를 그대로 씁니다.</td><td data-k="VRChat">플랫폼 안에서 팔면 손님이 낸 돈의 절반쯤이 우리 몫입니다. 약관 밖의 장사는 따로 계약해야 합니다.</td></tr>
-          <tr><th scope="row">짓는 일</th><td data-k="우리 주소" class="pick">지금처럼 웹으로 짓고, 열려 있는 일터 여덟 곳을 바로 잇습니다.</td><td data-k="VRChat">Unity로 월드를 새로 짓고, Quest와 폰용은 100MB 안으로 따로 줄여야 합니다.</td></tr>
+          <tr><th scope="row">짓는 일</th><td data-k="우리 주소" class="pick">지금처럼 웹으로 짓고, 열려 있는 일터 일곱 곳을 바로 잇습니다.</td><td data-k="VRChat">Unity로 월드를 새로 짓고, Quest와 폰용은 100MB 안으로 따로 줄여야 합니다.</td></tr>
         </tbody>
       </table>
       <div class="verdict">
@@ -172,7 +199,7 @@
     <div class="two body">
       <div>
         <h3>된 것</h3>
-        <p>볕 드는 공원의 360도 입구 광장을 가로 8,192픽셀로 다시 구워 깊이까지 재어 입체로 세웠습니다. 다섯 친구는 따로 구워 광장의 햇볕 방향과 그림자에 맞춰 세웠습니다. 고개를 움직이면 가까운 캐릭터와 먼 대문이 다르게 움직이고, VR 기기에서는 두 눈에 다른 깊이로 보입니다. 캐릭터를 누르면 인사 소리와 이름이 나오고, 네 구역 안내와 일터 여덟 곳 바로가기가 열립니다.</p>
+        <p>볕 드는 공원의 360도 입구 광장을 가로 8,192픽셀로 다시 구워 깊이까지 재어 입체로 세웠습니다. 다섯 친구는 따로 구워 광장의 햇볕 방향과 그림자에 맞춰 세웠습니다. 고개를 움직이면 가까운 캐릭터와 먼 대문이 다르게 움직이고, VR 기기에서는 두 눈에 다른 깊이로 보입니다. 캐릭터를 누르면 인사 소리와 이름이 나오고, 네 구역 안내와 일터 일곱 곳 바로가기가 열립니다.</p>
       </div>
       <div>
         <h3>아직인 것</h3>

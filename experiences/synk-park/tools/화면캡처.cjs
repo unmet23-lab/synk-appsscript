@@ -102,6 +102,8 @@ function 재기(page) {
         await page.evaluate(() => { const t = document.getElementById('toast'); if (!t.hidden) t.dispatchEvent(new PointerEvent('pointerenter')); });
         await page.waitForTimeout(700);
         await 열림기다리기(page);
+        // 안내판 사진이 다 뜬 뒤에 찍는다(빈 틀을 찍은 판이 있었다, 12-14 qa16)
+        await page.waitForFunction(() => [...document.querySelectorAll('#card img')].every((i) => i.complete && i.naturalWidth), null, { timeout: 8000 }).catch(() => 오류.push(`${구역} 안내판 사진이 8초 안에 다 뜨지 않았다`));
         const 파일 = path.join(출력, `${v.이름}_A_${구역}.png`);
         await page.screenshot({ path: 파일 });
         // 구역을 옮기면 「되돌리기」가 붙은 알림이 뜨고, 일터 거리에서는 장면 속 가게 간판이 보여야 한다

@@ -845,11 +845,12 @@ function fillCard(id) {
     WORKPLACES.forEach((w) => {
       const a = document.createElement('a');
       a.href = w.href; a.target = '_blank'; a.rel = 'noopener'; a.dataset.work = w.id;
-      a.setAttribute('aria-label', `${w.name}, ${w.place}: 실사 VR 열기(새 창)`);
-      a.innerHTML = '<span class="wm-ph"><img alt="" width="336" height="189" loading="lazy" decoding="async"><svg viewBox="0 0 12 12" aria-hidden="true"><path d="M4 2.5h5.5V8M9.5 2.5l-7 7"/></svg></span><b></b><small></small>';
+      a.setAttribute('aria-label', `${w.name}, ${w.task}: 실사 VR 열기(새 창)`);
+      // 사진은 시작할 때 미리 받아 둔다(아래 「시작」). 미뤄 받기(lazy)로 두면 안내판이 열리고 1초쯤 빈 틀이 보였다
+      a.innerHTML = '<span class="wm-ph"><img alt="" width="336" height="189" decoding="async"><svg viewBox="0 0 12 12" aria-hidden="true"><path d="M4 2.5h5.5V8M9.5 2.5l-7 7"/></svg></span><b></b><small></small>';
       a.querySelector('img').src = `assets/work/${w.id}.webp`;
       a.querySelector('b').textContent = w.name;
-      a.querySelector('small').textContent = w.place;
+      a.querySelector('small').textContent = w.task;
       a.classList.toggle('is-on', w.id === cardHere);
       a.addEventListener('pointerenter', () => { shopHover = w.id; });
       a.addEventListener('pointerleave', () => { if (shopHover === w.id) shopHover = null; });
@@ -964,7 +965,7 @@ function paletteCommands() {
   LANDS.forEach((l, i) => list.push({ group: '구역', label: `${l.name}${ro(l.name)} 가기`, keys: `${l.line}`, key: String(i + 1), run: () => goLand(l.id) }));
   list.push({ group: '구역', label: '처음 자리로 돌아가기', keys: '입구 정면 처음', key: '0', run: () => goHome() });
   for (const c of CHARACTERS) list.push({ group: '친구', label: `${c.name}에게 인사하기`, keys: '친구 캐릭터', run: () => meet(c.id) });
-  for (const w of WORKPLACES) list.push({ group: '일터 체험', label: `${w.name} 열기`, keys: `${w.place} 일터 체험`, note: '새 창', run: () => window.open(w.href, '_blank', 'noopener') });
+  for (const w of WORKPLACES) list.push({ group: '일터 체험', label: `${w.name} 열기`, keys: `${w.task} 일터 체험`, note: '새 창', run: () => window.open(w.href, '_blank', 'noopener') });
   list.push({ group: '그 밖에', label: '공원 계획 보기', keys: '설명', run: () => { location.href = 'brief.html'; } });
   if (xrOK) list.push({ group: '그 밖에', label: 'VR로 들어가기', keys: 'vr 헤드셋', run: () => vrBtn.click() });
   return list;
@@ -1425,6 +1426,18 @@ renderer.setAnimationLoop((t, frame) => {
   const on = lookBtns.find((b) => b.dataset.look === first); if (on) looksGroove.place(on, false);
   await showLook(first);
   if (!current) return;
+  // 설명 쪽 첫 화면의 네 구역 카드(brief.html)는 #stage, #village, #work, #river로 들어온다. 그 구역 쪽으로 돌아 안내판을 연다
+  const deepLand = () => {
+    const deep = decodeURIComponent(location.hash.slice(1));
+    if (!LANDS.some((l) => l.id === deep)) return null;
+    hint(false);
+    return openLand(deep, { turn: true });
+  };
+  await deepLand();
+  // 같은 쪽에서 주소 꼬리만 바뀌어도(쪽을 새로 읽지 않는다) 그 구역으로 간다
+  addEventListener('hashchange', () => { deepLand(); });
+  // 일터 안내판 사진 일곱 장(한 장 10KB 안팎)도 미리 받아, 안내판을 열면 바로 보이게 한다
+  for (const w of WORKPLACES) { const im = new Image(); im.decoding = 'async'; im.src = `assets/work/${w.id}.webp`; }
   // 나머지 결은 깊이 격자와 그림을 미리 받아 두기만 한다(그래픽 메모리에는 고를 때 올린다)
   for (const l of LOOKS) if (l.id !== first) { depthOf(l).catch(() => {}); const im = new Image(); im.decoding = 'async'; im.src = l.dir + 'scene.webp'; }
   for (const c of CHARACTERS) { const a = new Audio(c.sound); a.preload = 'auto'; sounds.set(c.id, a); }

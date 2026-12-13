@@ -10,6 +10,7 @@
   python -I experiences/synk-park/tools/고해상도굽기.py 상자 <작업 폴더> [--결 A] [--덧 1.5]
   python -I experiences/synk-park/tools/고해상도굽기.py 설명그림 <360 그림> [--위 24.3] [--아래 -42] [--출력 experiences/synk-park/assets/brief]
   python -I experiences/synk-park/tools/고해상도굽기.py 얼굴 <360 그림> [--결 A] [--크기 96]
+  python -I experiences/synk-park/tools/고해상도굽기.py 구역그림 <360 그림> [--출력 experiences/synk-park/assets/brief]
 
 왜 이렇게 하나
   GPT 이미지 2.6(마스코트 정본 굽기)은 한 장에 157만 화소라 2:1 파노라마가 1774×887에 그친다. 1440 화면에서 앞을 보면 원본
@@ -44,6 +45,8 @@
   설명그림   다 된 360도 그림에서 공원 계획 쪽 첫 화면 그림을 메르카토르 투영(가로 160도, 위 24.3도 ~ 아래 -42도)으로 뽑는다.
              세로선이 곧고, 둥근 것은 둥글게 남는다(원통 원근은 눈높이 아래를 세로로 늘렸다). 폰은 가운데 3:2만 보이니 다섯 친구가 가운데 120도 안에 든다.
              위끝은 대문 들보 바로 아래, 아래끝은 친구들 발끝보다 6도쯤 아래다. → park-A.webp(가로 2400, 높이는 위아래 끝에서), park-A-1200.webp
+  구역그림   공원 계획 쪽 첫 화면의 네 구역 카드 그림(12-14 새 대표 홈 첫 판의 세로 카드 1040×1604와 같은 비율)을
+             구역 방향의 원근 조각(가로 시야 58도, 1040×1600)으로 뜬다. 눈길은 아래 구역눈길. → land-<구역>.webp, land-<구역>-520.webp
 
 좌표
   경도는 정면 0도에서 오른쪽이 +, 위도는 눈높이 0도에서 위가 +(looks.mjs와 같다). 등장방형 x = (경도/360 + 0.5)·W.
@@ -1080,6 +1083,27 @@ def 단계_설명그림(a):
     print(f'설명그림: {o / "park-A.webp"} {W}×{H} (위 {위끝:.1f}도 ~ 아래 {아래:.1f}도, 가로 {폭:.0f}도, 가로세로 {W / H:.3f})')
 
 
+# 설명 쪽 네 구역 카드의 눈길: 구역, 경도(yaw), 숙임(pitch), 가로 시야. 경도는 looks.mjs lands의 이름표 자리 근처다.
+# 카드 글은 대표 홈 첫 판처럼 왼쪽 위(카드 위 5~20%, 왼쪽 8~70%)에 얹는다. 그 자리가 맑은 하늘이 되게, 경도와 숙임을 훑어
+# 글자 자리의 가장자리 세기(나뭇잎, 지붕, 건물)가 가장 작은 눈길을 골랐다(12-14). 무대, 일터, 한강은 고개를 들어 위 절반이 하늘이다.
+# 마을은 대문 들보(위도 24.3도 위)를 빼려면 17도 숙여야 해서 글자 자리에 남산이 걸린다. 그래서 10도 왼쪽을 보아 남산타워를 제목
+# 오른쪽으로 비키고, 글자 뒤는 brief.css의 왼쪽 위 받침(그림의 하늘색)이 맡는다. 솔리오와 노야가 가운데에 선다
+구역눈길 = (('stage', -96.0, 15.0, 58.0), ('village', -10.0, -17.0, 58.0), ('work', 80.0, 18.0, 58.0), ('river', -124.0, 9.0, 58.0))
+
+
+def 단계_구역그림(a):
+    eq = 그림읽기(Path(a.그림))
+    o = Path(a.출력); o.mkdir(parents=True, exist_ok=True)
+    for 이름, yaw, pitch, 시야 in 구역눈길:
+        조각 = {'크기': (1040, 1600), '시야': 시야, 'yaw': yaw, 'pitch': pitch}
+        im = Image.fromarray(np.clip(원근뽑기(eq, 조각, cv2.INTER_AREA), 0, 255).astype(np.uint8))
+        im.save(o / f'land-{이름}.webp', 'WEBP', quality=82, method=6)
+        im.resize((520, 800), Image.LANCZOS).save(o / f'land-{이름}-520.webp', 'WEBP', quality=84, method=6)
+        # 카드 글자 자리 위쪽(위 8%, 왼쪽 70%)의 평균 색. 설명 쪽 카드의 바탕과 글자 받침 색(--sky)으로 옮긴다
+        자리 = np.asarray(im)[: int(1600 * 0.08), : int(1040 * 0.7)].reshape(-1, 3).mean(0)
+        print(f'구역그림: {o / f"land-{이름}.webp"} (경도 {yaw:g}, 숙임 {pitch:g}, 시야 {시야:g}) 글자 자리 #{"".join(f"{round(v):02x}" for v in 자리)}')
+
+
 def main():
     sys.stdout.reconfigure(encoding='utf-8')
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
@@ -1112,6 +1136,8 @@ def main():
     s.add_argument('--출력', default=str(Path(__file__).resolve().parents[1] / 'assets' / 'brief')); s.set_defaults(fn=단계_설명그림)
     s = sub.add_parser('얼굴'); s.add_argument('그림'); s.add_argument('--결', default='A'); s.add_argument('--크기', type=int, default=96)
     s.set_defaults(fn=단계_얼굴)
+    s = sub.add_parser('구역그림'); s.add_argument('그림')
+    s.add_argument('--출력', default=str(Path(__file__).resolve().parents[1] / 'assets' / 'brief')); s.set_defaults(fn=단계_구역그림)
     a = ap.parse_args()
     a.fn(a)
 

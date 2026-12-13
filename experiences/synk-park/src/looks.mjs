@@ -29,9 +29,9 @@ export const LOOKS = Object.freeze([
 
 export const LANDS = Object.freeze([
   {
-    id: 'stage', no: '01', name: '무대', line: '가상 아이돌 공연과 퍼레이드',
+    id: 'stage', no: '01', name: '무대', line: '버추얼 아티스트 공연',
     body: '정해진 시간에 모두가 한자리에 모여 같은 공연을 봅니다. 집에서 링크로 온 사람과 매장에서 장비를 쓴 사람이 같은 객석에 앉습니다.',
-    now: '준비 중입니다. 첫 무대는 PULSE의 NOCTIN과 RIVET이 엽니다.'
+    now: '준비 중입니다. 첫 무대는 RIVET과 NOCTIN이 엽니다.'
   },
   {
     id: 'village', no: '02', name: '캐릭터 마을', line: '다섯 친구가 사는 마을',
@@ -41,7 +41,7 @@ export const LANDS = Object.freeze([
   {
     id: 'work', no: '03', name: '일터 거리', line: '실사 VR로 미리 겪는 한국의 일터',
     body: '호텔 프런트부터 인천공항 체크인까지, 화면 속 손님과 동료를 마주 보고 한국어로 직접 응대해 봅니다.',
-    now: '여덟 곳 모두 지금 바로 열립니다.'
+    now: '일곱 곳 모두 지금 바로 열립니다.'
   },
   {
     id: 'river', no: '04', name: '한강 쉼터', line: '강가에서 쉬어 가는 자리',
@@ -50,16 +50,18 @@ export const LANDS = Object.freeze([
   }
 ]);
 
-// 지금 synk.im에서 열리는 실사 VR 일터 여덟 곳(place는 experiences/path-vr-hub/copy.mjs 한국어 카드의 장소 줄).
+// 지금 synk.im에서 열리는 실사 VR 일터 일곱 곳. 12-14 새 기획의 LIFE 취업 쪽(synk-home-v2 public/job/, 「일곱 곳의 한국 일터」)과
+// 같은 일곱 곳, 같은 이름(name)과 하는 일(task)이다. 그 쪽에 없는 요양보호사 지원 면접은 일터 거리에서 뺐다(사진 assets/work/care.webp는 쓰지 않는다).
 // 안내판 사진은 tools/일터사진.py가 그 체험에서 카운터 너머 마주 보는 사람의 첫 장면을 잘라 줄인 것이다(본문 「마주 보고 응대」와 맞춘다).
-// 비슷한 얼굴이 되풀이되지 않게 일터마다 나이, 성별, 생김새가 옆 칸과 겹치지 않는 사람을 골랐다(12-13 여덟째 · 아홉째 맹검). 광장에 가게가 그려진 호텔 · 카페 · 공항이 먼저 온다
+// 비슷한 얼굴이 한 줄에 나란히 서지 않게 일터마다 나이, 성별, 생김새가 옆 칸과 겹치지 않는 차례로 둔다(12-13 여덟째 · 아홉째 맹검).
+// 면접을 빼면 병원과 무역 오피스의 젊은 남자 둘이 한 줄에 붙어서, 병원 옆에 K뷰티 숍을 두고 무역 오피스를 마지막 줄로 보냈다.
+// 광장에 가게가 그려진 호텔 · 카페 · 공항이 먼저 온다
 export const WORKPLACES = Object.freeze([
-  { id: 'hotel', name: '호텔 프런트', place: '서울 5성급 호텔 로비', href: 'https://synk.im/path/workday/' },
-  { id: 'cafe', name: '카페 바리스타', place: '서울 연남동 스페셜티 카페', href: 'https://synk.im/path/cafe/' },
-  { id: 'airport', name: '인천공항 체크인', place: '인천공항 제2여객터미널', href: 'https://synk.im/path/airport/' },
-  { id: 'startup', name: 'IT 스타트업 오피스', place: '서울 성수 프로덕트 스튜디오', href: 'https://synk.im/path/startup/' },
-  { id: 'medical', name: '의료 코디네이터', place: '서울 강남 국제진료실', href: 'https://synk.im/path/medical/' },
-  { id: 'care', name: '요양보호사 지원 면접', place: '요양기관 면접실', href: 'https://synk.im/path/interview/film/rehearsal.html' },
-  { id: 'trade', name: '해외영업과 무역', place: '서울 강남 수출 회사', href: 'https://synk.im/path/trade/' },
-  { id: 'kbeauty', name: 'K-뷰티 어드바이저', place: '서울 성수 플래그십 스토어', href: 'https://synk.im/path/kbeauty/' }
+  { id: 'hotel', name: '호텔 프런트', task: '체크인과 고객 응대', href: 'https://synk.im/path/workday/' },
+  { id: 'cafe', name: '스페셜티 카페', task: '주문과 음료 추천', href: 'https://synk.im/path/cafe/' },
+  { id: 'airport', name: '인천공항 체크인', task: '출입국과 탑승 수속', href: 'https://synk.im/path/airport/' },
+  { id: 'startup', name: 'IT 스타트업', task: '팀 회의와 업무 보고', href: 'https://synk.im/path/startup/' },
+  { id: 'medical', name: '병원 코디네이터', task: '접수와 진료 안내', href: 'https://synk.im/path/medical/' },
+  { id: 'kbeauty', name: 'K뷰티 숍', task: '제품 추천과 매장 상담', href: 'https://synk.im/path/kbeauty/' },
+  { id: 'trade', name: '무역 오피스', task: '해외 바이어와 발주', href: 'https://synk.im/path/trade/' }
 ]);
