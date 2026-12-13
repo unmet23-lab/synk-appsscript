@@ -8,7 +8,7 @@
  * 확실한 값만 쓴다. 넷이 모두 맞을 때만 잇는다.
  *  ① 계정: 서버 채널이 sns-계정.json의 계정 하나로만 좁혀진다(lib/게시성과연결.js channelMatches — 핸들, 또는 페북 apiPageId).
  *  ② 걸 때 글 그대로: 그 편 게시결과.json에 그 계정의 「예약됨」 · 「게시됨」 줄의 「게시글지문」(걸 때 tools/게시장부.js postTextSha가 적은 값)이 있고,
- *     지금 판 글을 한 번 읽어 같은 셈(textShaOf)으로 센 지문이 그 값과 같다. 곧 지금 읽는 판 글이 플랫폼에 걸린 글이다.
+ *     지금 판 글의 지문(textShaOf)이 그 값과 같다. 이전 브라우저 예약은 당시 사용한 파일의 원본 또는 BOM 없이 LF로 바꾼 지문도 인정한다.
  *  ③ 글이 같다: 서버 글(인스타 · 페북 · 틱톡은 캡션, 유튜브는 영상 제목)이 그 판의 캡션(유튜브는 제목)과 띄어쓰기 · 줄바꿈만 빼고 통째로 같다.
  *     서버는 등록 제목을 JS 글자 TITLE_MAX(200)자에서 잘라 저장한다. 잘린 등록은 수집 목록(posts)의 같은 게시물 제목(POST_TITLE_MAX(1000)자까지
  *     저장)으로 완결 글을 얻어 견주고, 완결 글을 못 얻으면 잇지 않는다 — 앞부분만 같은 글로는 잇지 않는다(GPT 검수 GA6, 11-18 5회차). MIN자보다 짧은 글로도 잇지 않는다.
@@ -27,6 +27,7 @@
  */
 const fs = require('node:fs');
 const path = require('node:path');
+const { createHash } = require('node:crypto');
 const { postIdOf } = require('./게시성과판정.js');
 const 연결 = require('./게시성과연결.js');
 const { TITLE_MAX, POST_TITLE_MAX } = require('./게시성과읽기.cjs');
@@ -74,6 +75,37 @@ function 완결글(entry, postsByKey = new Map()) {
 // 지문을 남기며, 「보류」 · 「지움」 · 「취소됨」도 지문을 그대로 둔다. 그런 줄의 지문으로는 잇지 않는다.
 const BOOKED = new Set(['예약됨', '게시됨']);
 
+const sha256 = bytes => createHash('sha256').update(bytes).digest('hex');
+const sourcesOf = plate => Array.isArray(plate.sources) ? plate.sources : [];
+
+// 유튜브 원고와 댓글 파일을 함께 읽은 판에서 댓글 파일만 일치하는 경우를 제외한다.
+function titleOf(file, text) {
+  const 묶음 = require('./게시묶음.js');
+  if (/\.json$/i.test(file)) return JSON.parse(text)?.title;
+  if (path.basename(file) === '제목.txt') return text.trim();
+  return (/\.md$/i.test(file) ? 묶음.parseMarkdown(text, 'youtube') : 묶음.parseBracketText(text)).title;
+}
+
+function legacySha(repo, plate, booked) {
+  const youtube = plate.platform === 'youtube';
+  const sources = sourcesOf(plate);
+  for (const rel of youtube ? sources : sources.slice(0, 1)) {
+    if (typeof rel !== 'string' || !rel) continue;
+    try {
+      const file = path.resolve(repo, rel);
+      if (!fs.statSync(file, { throwIfNoEntry: false })?.isFile()) continue;
+      const raw = fs.readFileSync(file);
+      const lf = raw.toString('utf8').replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n');
+      if (youtube && norm(titleOf(file, lf)) !== norm(plate.texts.title)) continue;
+      for (const sha of [sha256(raw), sha256(Buffer.from(lf, 'utf8'))]) {
+        if (booked.has(sha)) return { sha, legacy: true };
+      }
+      break;
+    } catch { /* 판이 읽은 파일을 확인할 수 없으면 그 파일의 지문은 쓰지 않는다. */ }
+  }
+  return null;
+}
+
 /**
  * → { requests: [--연결목록 요청 + 방법 '캡션'], skipped: [{ url, account, why }] }
  * server = 서버 읽기(entries · posts · channels), accounts = [{key, platform, handle, apiPageId, expectedChannelId}], index = 편.buildIndex 결과,
@@ -101,8 +133,9 @@ function 요청들({ repo, server, accounts, index, connections = new Map(), 글
   // 그 판의 글이 걸 때 그대로인가(②) — 걸렸거나 나간 게시결과 줄의 「게시글지문」이 지금 글(위 한 번 읽은 글)의 지문과 같으면 그 지문, 아니면 null
   const bookedSha = (info, account, plate) => {
     const booked = new Set(연결.resultRows(info.result).filter(r => r && r.계정 === account && BOOKED.has(r.상태) && typeof r.게시글지문 === 'string' && r.게시글지문).map(r => r.게시글지문));
-    const now = booked.size ? textShaOf(plate.texts) : null;
-    return now && booked.has(now) ? now : null;
+    if (!booked.size) return null;
+    const now = textShaOf(plate.texts);
+    return now && booked.has(now) ? { sha: now, legacy: false } : legacySha(repo, plate, booked);
   };
 
   // 이미 게시물이 이어진 편 · 계정(설계 검토 C2) — 장부 연결 · 게시결과 게시물 주소, 그리고 서버 등록(entries)과 수집 목록(posts)의 게시물 가운데
@@ -232,14 +265,14 @@ function 요청들({ repo, server, accounts, index, connections = new Map(), 글
     }
     if (u.불완전) { skipped.push({ url, account: account.key, why: `서버 등록 글이 ${TITLE_MAX}자에서 잘렸고 수집 목록에서 완결 글을 못 얻었다(없거나 ${POST_TITLE_MAX}자를 넘음) — 앞부분만으로는 잇지 않는다` }); continue; }
     if (e.same.경쟁) { skipped.push({ url, account: account.key, why: `글이 ${folder} 판 글과 앞부분만 겹치고 통째로 같지 않다 — 잇지 않는다` }); continue; }
-    const sha = bookedSha(e.info, account.key, e.plate);
-    if (!sha) { skipped.push({ url, account: account.key, why: `글은 ${folder}와 맞지만 걸 때 지문이 없거나 지금 글과 다르다(예약됨 · 게시됨 줄 기준)` }); continue; }
+    const match = bookedSha(e.info, account.key, e.plate);
+    if (!match) { skipped.push({ url, account: account.key, why: `글은 ${folder}와 맞지만 걸 때 지문이 없거나 지금 글과 다르다(예약됨 · 게시됨 줄 기준)` }); continue; }
     const result = path.join('docs', '마케팅', folder, '게시', '게시결과.json').split(path.sep).join('/');
-    const 근거 = [result, ...e.plate.sources].filter((rel, i, all) => all.indexOf(rel) === i && fs.existsSync(path.join(repo, rel)));
+    const 근거 = [result, ...sourcesOf(e.plate)].filter((rel, i, all) => typeof rel === 'string' && rel && all.indexOf(rel) === i && fs.existsSync(path.resolve(repo, rel)));
     const what = account.platform === 'youtube' ? '영상 제목' : '캡션';
     requests.push({
       주소: url, 편: folder, 계정: account.key, 구분: '콘텐츠', 방법: '캡션', 근거, 완결글: e.same.출처,
-      이유: `캡션 자동 연결: 서버 ${e.same.출처 === '수집' ? '수집 목록' : '등록'} 글 ${e.same.길이}자가 판 ${what}${e.same.첫댓글 ? '(+첫 댓글)' : ''}과 통째로 같음 · 게시결과 게시글지문 ${sha.slice(0, 12)}가 지금 판 글 지문과 같음 · 계정 ${account.key}`,
+      이유: `캡션 자동 연결: 서버 ${e.same.출처 === '수집' ? '수집 목록' : '등록'} 글 ${e.same.길이}자가 판 ${what}${e.same.첫댓글 ? '(+첫 댓글)' : ''}과 통째로 같음 · 게시결과 게시글지문 ${match.sha.slice(0, 12)}가 지금 판 글 지문과 같음${match.legacy ? ' (파일지문 호환)' : ''} · 계정 ${account.key}`,
     });
   }
   return { requests, skipped };

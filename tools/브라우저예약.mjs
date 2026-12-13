@@ -7,6 +7,7 @@ import { spawnSync } from 'node:child_process';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { stripVTControlCharacters } from 'node:util';
 import bundles from './lib/게시묶음.js';
+import ledger from './게시장부.js';
 
 const DEFAULT_OPS = 'C:/Users/q1212/AppData/Local/synk/ops/SYNK-appsscript';
 const profiles = { facebook: 'Profile 5', tiktok: 'Profile 8', youtube: 'Profile 7' };
@@ -310,18 +311,25 @@ function inspectBundle(bundle, platform, { opsRoot = DEFAULT_OPS }) {
   for (const [key, file] of Object.entries(files)) {
     if (!file || !fs.statSync(file, { throwIfNoEntry: false })?.isFile()) errors.push(key + ' 파일 없음 ' + file);
   }
-  const source = files.cap && fs.statSync(files.cap, { throwIfNoEntry: false })?.isFile() ? fs.readFileSync(files.cap) : Buffer.alloc(0);
-  const raw = source.toString('utf8');
+  const raw = files.cap && fs.statSync(files.cap, { throwIfNoEntry: false })?.isFile() ? fs.readFileSync(files.cap, 'utf8') : '';
   const aiFlag = p.AI표시 ?? prep.AI표시;
   const info = youtube
-    ? { ...youtubeText(raw, p, aiFlag, files.cap), channel: YOUTUBE_CHANNELS[account], sourceHash: sha256(source) }
+    ? { ...youtubeText(raw, p, aiFlag, files.cap), channel: YOUTUBE_CHANNELS[account] }
     : checkCaption(raw, platform);
+  // 예약을 확인한 뒤 원고를 다시 읽지 않도록 검사할 때 해당 판의 글 전체를 지문으로 남긴다.
+  let textSha = null;
+  if (!errors.length && !info.errors.length) {
+    const target = { ...p, 계정: account, 게시글: p.게시글 || p.caption };
+    const [plate] = bundles.plates({ ...bundle, prep: { ...prep, 판: [target] } });
+    textSha = ledger.textShaOf(plate.texts);
+    if (!textSha) errors.push('판의 게시글지문을 계산할 수 없습니다.');
+  }
   const receipts = receiptFiles(dir, opsRoot).map(file => ({
     file, states: readReceipt(file).data.판.filter(r => r?.계정 === account).map(r => r.상태),
   }));
   const skip = receipts.some(r => r.states.some(s => ['예약됨', '게시됨'].includes(s)));
   return { dir, platform, account, time, slot, files, ai: aiFlag === true, receipts, skip,
-    ...info, errors: errors.concat(info.errors) };
+    ...info, textSha, errors: errors.concat(info.errors) };
 }
 
 export function stageEpisode(job, root, tag) {
@@ -1241,7 +1249,7 @@ export function buildReceipt(job, staged, verified) {
   validateVerification(job.platform, verified);
   const row = {
     계정: job.account, 상태: '예약됨', 시각: job.time,
-    지문: sha256(fs.readFileSync(staged.video)), 게시글지문: job.platform === 'youtube' ? job.sourceHash : sha256(fs.readFileSync(staged.cap)),
+    지문: sha256(fs.readFileSync(staged.video)), 게시글지문: job.textSha,
     방법: 'ego', 기록시각: new Date().toISOString(),
     확인: (verified.existing ? '기존 항목 확인 ' : '예약 후 확인 ') + job.platform + ' 「' + job.keyword + '」',
   };

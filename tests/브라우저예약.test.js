@@ -7,6 +7,7 @@ const os = require('node:os');
 const { spawnSync } = require('node:child_process');
 const { runInNewContext } = require('node:vm');
 const { createHash } = require('node:crypto');
+const { textShaOf, postTextSha } = require('../tools/게시장부.js');
 const cli = path.resolve(__dirname, '../tools/브라우저예약.mjs');
 let book;
 before(async () => { book = await import('../tools/브라우저예약.mjs'); });
@@ -324,7 +325,9 @@ test('여러 편을 플랫폼별 한 공간에서 실행하고 영수증과 지�
   const rows = json(receipt(f.dir)).판;
   assert.deepEqual(rows, json(receipt(f.ops)).판);
   assert.equal(rows[0].지문, digest('video-첫 편'));
-  assert.equal(rows[0].게시글지문, digest(first + '\n다음 줄'));
+  assert.equal(rows[0].게시글지문, textShaOf({ caption: first + '\n다음 줄' }));
+  assert.equal(rows[0].게시글지문, postTextSha(f.dir, 'lab-facebook'));
+  assert.equal(rows[1].게시글지문, rows[0].게시글지문);
   assert.equal(rows[1].게시물ID, postId);
   assert.equal(rows[1].주소, 'https://www.tiktok.com/@synk.mn/video/' + postId);
   assert.equal(json(receipt(second.dir)).판.length, 2);
@@ -1129,7 +1132,7 @@ test('YouTube 제목 검색어는 문자 포함 12자 이상이어야 한다', t
   }
 });
 
-test('YouTube 원고가 없으면 게시글의 제목과 설명을 읽고 원본 바이트를 지문에 쓴다', async t => {
+test('YouTube 원고가 없으면 게시글의 제목과 설명으로 판 글 지문을 남긴다', async t => {
   const f = youtubeFixture(t, {}, { 원고: undefined });
   const raw = '\uFEFF[제목]\r\n' + ytTitle + '\r\n[설명]\r\n' + ytCaption;
   fs.writeFileSync(path.join(f.us.folder, '본문.txt'), raw);
@@ -1139,7 +1142,19 @@ test('YouTube 원고가 없으면 게시글의 제목과 설명을 읽고 원본
   const result = await book.runCli(f.args('youtube', f.us.dir), { runner: () => 'YT_VERIFY:' +
     JSON.stringify({ hasPost: true, videoId, restored: true }) });
   assert.equal(result.ok, true, result.error);
-  assert.equal(json(receipt(f.us.dir)).판[0].게시글지문, digest(raw));
+  assert.equal(json(receipt(f.us.dir)).판[0].게시글지문, textShaOf({ title: ytTitle, caption: ytCaption }));
+});
+
+test('예약 지문에는 검사 당시 원고의 댓글도 포함하고 확인 중 바뀐 원고는 반영하지 않는다', async t => {
+  const f = youtubeFixture(t, { pinnedComment: '처음 고정 댓글' });
+  const expected = postTextSha(f.us.dir, 'lab-us-youtube');
+  const result = await book.runCli(f.args('youtube', f.us.dir), { runner: () => {
+    write(f.source, { ...json(f.source), pinnedComment: '바뀐 고정 댓글' });
+    return 'YT_VERIFY:' + JSON.stringify({ hasPost: true, videoId, restored: true });
+  } });
+  assert.equal(result.ok, true, result.error);
+  assert.notEqual(expected, postTextSha(f.us.dir, 'lab-us-youtube'));
+  assert.equal(json(receipt(f.us.dir)).판[0].게시글지문, expected);
 });
 
 test('all은 몽골과 미국 편별로 존재하는 판만 고른다', async t => {
@@ -1260,7 +1275,7 @@ test('YouTube 스크립트와 임시 원고를 만들고 두 영수증에 같은
   const [row] = local.판;
   assert.equal(row.게시물ID, videoId);
   assert.equal(row.주소, 'https://youtube.com/shorts/' + videoId);
-  assert.equal(row.게시글지문, digest(fs.readFileSync(f.source)));
+  assert.equal(row.게시글지문, postTextSha(f.us.dir, 'lab-us-youtube'));
   assert.equal(row.지문, digest('video-미국 편'));
   assert.match(row.확인, /KST 2026-12-22 11:00.*AI 표시 켬.*@synkkorean 원복 완료/);
 });

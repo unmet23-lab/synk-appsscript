@@ -5,6 +5,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
+const { createHash } = require('node:crypto');
 const 캡션 = require('../tools/lib/게시성과캡션.js');
 const 연결 = require('../tools/lib/게시성과연결.js');
 const 편 = require('../tools/lib/게시성과편.js');
@@ -114,6 +115,82 @@ test('계정 · 걸 때 지문 · 같은 글이 맞으면 그 편으로 잇고, 
   assert.deepEqual(failed, []);
   assert.equal(plans.length, 4);
   assert.ok(plans.every(p => p.line.kind === '게시연결' && p.line.how === '캡션' && p.line.evidence.every(e => e.sha256.length === 64)));
+});
+
+const sha256 = bytes => createHash('sha256').update(bytes).digest('hex');
+const lfText = CAPTION_B + '\n둘째 줄\n마지막 줄\n';
+const rawText = '\uFEFF' + lfText.replace(/\n/g, '\r\n');
+
+function egoFixture(t, hashes, 상태 = '예약됨') {
+  const f = fixture(t);
+  const folder = 'LAB_옛예약_20261110';
+  const 계정 = 'lab-facebook';
+  const dir = f.episode(folder, [[계정, rawText]], { booked: false,
+    extraRows: hashes.map(게시글지문 => ({ 계정, 상태, 방법: 'ego', 게시글지문 })) });
+  const match = (title = lfText, 글) => {
+    const server = f.serverOf([f.entry('a', 'fb', 'https://www.facebook.com/reel/1880095013200860/', title)]);
+    return { server, ...캡션.요청들({ repo: f.repo, accounts: f.accounts, index: f.indexOf(), 글, server }) };
+  };
+  return { repo: f.repo, accounts: f.accounts, now: f.now, match, file: path.join(dir, '게시', 계정 + '.txt') };
+}
+
+test('정본과 파일 지문이 모두 맞으면 정본을 우선한다', t => {
+  const canonical = 장부.textShaOf({ caption: lfText });
+  const { match } = egoFixture(t, [sha256(rawText), canonical]);
+  const [r] = match().requests;
+  assert.ok(r.이유.includes(canonical.slice(0, 12)));
+  assert.doesNotMatch(r.이유, /파일지문 호환/);
+});
+
+for (const [kind, text, 상태] of [['rawFile', rawText, '예약됨'], ['lfFile', lfText, '게시됨']]) {
+  test('ego 페북 ' + kind + ' 지문이 맞으면 근거를 남기고 글 한 자가 달라지면 잇지 않는다', t => {
+    const hash = sha256(Buffer.from(text));
+    const { repo, accounts, now, match, file } = egoFixture(t, [hash], 상태);
+    const { requests, server } = match();
+    const { plans, failed } = 캡션.준비(repo, requests, server, accounts, [], now);
+    assert.deepEqual(failed, []);
+    assert.equal(plans.length, 1);
+    const { line } = plans[0];
+    assert.equal(line.kind, '게시연결');
+    assert.equal(line.how, '캡션');
+    assert.match(line.reason, /파일지문 호환/);
+    assert.ok(line.reason.includes(hash.slice(0, 12)));
+    const dir = 'docs/마케팅/LAB_옛예약_20261110/게시';
+    assert.deepEqual(line.evidence, [
+      { path: dir + '/게시결과.json', sha256: sha256(fs.readFileSync(path.join(repo, dir, '게시결과.json'))) },
+      { path: dir + '/lab-facebook.txt', sha256: sha256(rawText) },
+    ]);
+    assert.deepEqual(match(lfText + '가').requests, [], '서버 완결 글 불일치');
+    fs.writeFileSync(file, rawText + '가');
+    assert.deepEqual(match(lfText + '가').requests, [], '서버와 수정본이 같아도 지문 불일치');
+  });
+}
+
+test('지문이 없거나 예약이 실패했거나 출처를 읽을 수 없으면 호환 연결도 막는다', t => {
+  for (const hash of [undefined, '', '다른 지문']) assert.deepEqual(egoFixture(t, [hash]).match().requests, []);
+  assert.deepEqual(egoFixture(t, [sha256(rawText)], '실패').match().requests, []);
+  const { match, file } = egoFixture(t, [sha256(rawText)]);
+  for (const sources of [undefined, [], ['없는파일', file], [null]]) {
+    const 글 = () => ({ platform: 'facebook', texts: { caption: lfText }, sources });
+    assert.deepEqual(match(lfText, 글).requests, []);
+  }
+});
+
+test('유튜브는 여러 출처 중 제목이 들어 있는 원고 지문으로만 호환 연결한다', t => {
+  const f = fixture(t);
+  const 계정 = 'yuhobuilds-youtube';
+  const 원고 = JSON.stringify({ title: CAPTION_B, caption: '설명' });
+  const dir = f.episode('LAB_제목_20261110', [[계정, '댓글만 있는 파일']], { booked: false });
+  const file = path.join(dir, '게시', '원고.json');
+  fs.writeFileSync(file, 원고);
+  const sources = [path.join(dir, '게시', 계정 + '.txt'), path.relative(f.repo, file)];
+  const 글 = () => ({ platform: 'youtube', texts: { title: CAPTION_B }, sources });
+  const server = f.serverOf([f.entry('y', 'yt', 'https://www.youtube.com/shorts/DfzTnYHiUuc', CAPTION_B)]);
+  for (const [text, count] of [['댓글만 있는 파일', 0], [원고, 1]]) {
+    fs.writeFileSync(path.join(dir, '게시', '게시결과.json'), JSON.stringify({ 판: [{ 계정, 상태: '예약됨', 게시글지문: sha256(text) }] }));
+    const result = 캡션.요청들({ repo: f.repo, accounts: f.accounts, index: f.indexOf(), server, 글 });
+    assert.equal(result.requests.length, count);
+  }
 });
 
 test('걸 뒤에 판 글을 고쳤거나(지문 다름) 걸 때 지문이 없는 판은 글이 같아도 잇지 않는다', t => {

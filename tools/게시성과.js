@@ -15,6 +15,7 @@
  *   node tools/게시성과.js --적기목록 <파일> [--실행]  한 줄에 「<게시 주소> 칸=값 …」 — 여러 칸을 한 번에 적고 한 번만 올린다(한 줄이라도 틀리면 아무것도 안 씀)
  *   node tools/게시성과.js --화면목록 [--json]  주 1회 읽을 칸 목록(요약의 「화면 필요」와 같다)
  *   node tools/게시성과.js --요약              장부만으로 요약을 다시 만든다(서버를 읽지 않는다)
+ *   node tools/게시성과.js --참여비교 [--폴더 경로] [--언어 mn|all] [--json]  정본 장부로 참여형 4채널 성과를 비교한다. 지정한 편 폴더에 게시성과.jsonl이 있으면 그 장부만 쓴다.
  *   node tools/게시성과.js --연결목록 <json> [--실행]  주소·편·계정·구분·근거·이유를 확인해 기존 장부/게시결과에 잇는다(게시 안 함)
  *     게시결과에 다른 번호만 적힌 판(페북 페이지 게시물 번호)에 그 게시물의 주소를 이을 때는 「같은게시물」에 그 줄의 게시물ID를 글자 그대로 적는다
  *     — 그 번호 줄 하나에만 적고(없거나 여럿이면 멈춘다) 그 번호는 「처음게시물ID」로 남는다
@@ -43,6 +44,7 @@ const 캡션 = require('./lib/게시성과캡션.js');
 const 관문 = require('./lib/관문대조.js');
 const 나라 = require('./lib/게시성과나라.js');
 const 성과지문 = require('./lib/성과지문연결.js');
+const { summarizeInteractive, renderInteractiveComparison } = require('./lib/참여형성과비교.js');
 
 const REPO_DEFAULT = path.resolve(__dirname, '..');
 const LEDGER = 'docs/_ops/게시성과.jsonl';
@@ -436,14 +438,19 @@ function 시험요약글(t) {
 
 // ── 요약 ──────────────────────────────────────────────────────────────────
 
-function summarize({ ledger, now, unregistered = [], unmapped = [], index = null, accounts = [], labAccounts = {} }) {
-  const connections = 연결.latest(ledger);
-  const excluded = [...connections.values()].filter(l => l.group !== '콘텐츠');
+function contentJudgments(ledger, index, connections) {
   const usableLedger = ledger.filter(l => !connections.has(l.post) || connections.get(l.post).group === '콘텐츠');
   const latest = [...latestJudgments(usableLedger).values()].map(l => {
     const found = index?.resolve?.(l.post);
     return found?.info ? { ...l, folder: found.info.folder, account: found.account || l.account, brand: found.info.brand || l.brand } : l;
   });
+  return { usableLedger, latest };
+}
+
+function summarize({ ledger, now, unregistered = [], unmapped = [], index = null, accounts = [], labAccounts = {} }) {
+  const connections = 연결.latest(ledger);
+  const excluded = [...connections.values()].filter(l => l.group !== '콘텐츠');
+  const { usableLedger, latest } = contentJudgments(ledger, index, connections);
   const recentCut = now - RECENT_DAYS * 86_400_000;
   const byPost = new Map();
   for (const l of latest) {
@@ -566,6 +573,8 @@ function summarize({ ledger, now, unregistered = [], unmapped = [], index = null
     ...(excluded.length ? ['## 콘텐츠 비교에서 따로 둔 게시', '', '운영 시험·작품·공개 확인 대기는 일반 콘텐츠의 비교 표본과 기획 판정에서 뺀다. 원래 관측 숫자는 장부에 보존하고, 공개·삭제 상태를 바꾸지 않는다.', '',
       ...excluded.map(l => `- ${cell(l.group)} · ${l.folder || '운영 시험'} · ${l.account} · ${l.url} — ${cell(l.reason)}`), ''] : []),
   ];
+  const comparison = renderInteractiveComparison(summarizeInteractive({ judgments: latest, index }));
+  if (comparison) lines.push(comparison, '');
   return lines.join('\n');
 }
 
@@ -620,6 +629,15 @@ function 인자(argv) {
     else if (a === '--적기목록') o.적기목록 = argv[++i];
     else if (a === '--화면목록') o.화면목록 = true;
     else if (a === '--요약') o.요약 = true;
+    else if (a === '--참여비교') o.참여비교 = true;
+    else if (a === '--폴더') {
+      o.폴더 = argv[++i];
+      if (!o.폴더 || o.폴더.startsWith('--')) throw new Error('--폴더에 경로를 지정합니다.');
+    }
+    else if (a === '--언어') {
+      o.언어 = argv[++i];
+      if (!['mn', 'all'].includes(o.언어)) throw new Error('--언어는 mn 또는 all을 지정합니다.');
+    }
     else if (a === '--쇼츠안읽음') o.쇼츠안읽음 = true;
     else if (a === '--안올림') o.안올림 = true;
     else if (a === '--안따라감') o.안따라감 = true;
@@ -631,6 +649,7 @@ function 인자(argv) {
     else if (a === '-h' || a === '--help') o.도움 = true;
     else throw new Error(`모르는 인자: ${a}`);
   }
+  if (o.폴더 && !o.참여비교) throw new Error('--폴더는 --참여비교와 함께 사용합니다.');
   return o;
 }
 
@@ -904,8 +923,19 @@ function 실사학습갱신(repo, written, report, { 실사학습 = null, now = 
 /** 공용 작업본이면 먼저 origin을 따라간다(실패해도 이어서 한다). 잠금으로 두 번 겹쳐 돌지 않는다. */
 async function main(argv) {
   const o = 인자(argv);
-  if (o.도움) { console.log(fs.readFileSync(__filename, 'utf8').split('\n').slice(2, 24).join('\n')); return; }
+  if (o.도움) { console.log(fs.readFileSync(__filename, 'utf8').split('\n').slice(2, 25).join('\n')); return; }
   const repo = path.resolve(o.저장소 || REPO_DEFAULT);
+  if (o.참여비교) {
+    const root = o.폴더 ? path.resolve(o.폴더) : path.join(repo, 'docs', '마케팅');
+    const local = o.폴더 && path.join(root, '게시성과.jsonl');
+    const ledger = readLedger(local && fs.existsSync(local) ? local : path.join(repo, LEDGER));
+    const connections = 연결.latest(ledger);
+    const index = 편.buildIndex(root, connections);
+    const { latest } = contentJudgments(ledger, index, connections);
+    const summary = summarizeInteractive({ judgments: latest, index, language: o.언어 });
+    console.log(o.json ? JSON.stringify(summary, null, 2) : renderInteractiveComparison(summary));
+    return;
+  }
   if (o.지문분석) {
     const r = 지문분석(repo, { 시점: o.시점 || '72h', 최소표본: o.최소표본 });
     if (o.json) { const { 마크다운: _md, ...rest } = r; console.log(JSON.stringify(rest, null, 2)); } else console.log(r.마크다운);
