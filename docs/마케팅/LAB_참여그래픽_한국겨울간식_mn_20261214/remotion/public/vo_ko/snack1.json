@@ -1,0 +1,45 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "snack1",
+ "text": "따뜻한 붕어빵",
+ "dur": 1.47,
+ "words": [
+  {
+   "text": "따뜻한",
+   "start": 0.27,
+   "end": 0.756
+  },
+  {
+   "text": "붕어빵",
+   "start": 0.817,
+   "end": 1.47
+  }
+ ],
+ "source": {
+  "key": "0b38ebcd116d5f7779be2e2cdc266c53",
+  "voice": {
+   "id": "tc_666a9871abcf27a5169850d0",
+   "name": "소진"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "normal",
+   "intensity": 0.75,
+   "tempo": 0.94,
+   "seed": 1219,
+   "lufs": -16,
+   "voiceId": "tc_666a9871abcf27a5169850d0"
+  },
+  "speed": 1,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 10,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 412
+ }
+}

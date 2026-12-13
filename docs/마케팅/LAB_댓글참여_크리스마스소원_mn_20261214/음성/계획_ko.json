@@ -1,0 +1,13 @@
+{
+  "note": "LAB 몽골 12-24 21:00 댓글참여 크리스마스 이브 따뜻한 한 마디 — 소진 한국어 4개",
+  "voice": { "id": "tc_666a9871abcf27a5169850d0", "name": "소진" },
+  "defaults": { "model": "ssfm-v30", "lang": "ko", "emotion": "normal", "intensity": 0.75, "tempo": 0.94, "pitch": -1, "seed": 1224, "lufs": -16 },
+  "out": "../remotion/public/vo_ko",
+  "trim": "both",
+  "lines": [
+    { "id": "wish1", "text": "행복하세요!", "prev": "크리스마스 이브 밤, 소중한 사람에게 따뜻하게 전한다.", "next": "", "seed": 1225, "pitch": 0, "tempo": 0.96, "intensity": 0.7 },
+    { "id": "wish2", "text": "건강하세요!", "prev": "크리스마스 이브 밤, 소중한 사람에게 따뜻하게 전한다.", "next": "" },
+    { "id": "wish3", "text": "고마워요!", "prev": "크리스마스 이브 밤, 소중한 사람에게 따뜻하게 전한다.", "next": "" },
+    { "id": "wish4", "text": "사랑해요!", "prev": "크리스마스 이브 밤, 소중한 사람에게 따뜻하게 전한다.", "next": "" }
+  ]
+}

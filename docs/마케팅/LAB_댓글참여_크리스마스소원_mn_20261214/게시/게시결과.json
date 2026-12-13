@@ -25,6 +25,26 @@
         "유튜브 표지 그림은 서버가 못 올린다 — 첫 화면이 표지"
       ],
       "편ID": "LAB_댓글참여_크리스마스소원_mn_20261214"
+    },
+    {
+      "계정": "lab-facebook",
+      "상태": "예약됨",
+      "시각": "2026-12-24T21:00:00+09:00",
+      "방식": "meta-business-suite (Profile 5)",
+      "지문": "8680b125fb48bf2486c42e60ccebc5e9208c08af8b984236c5d6797261863bef",
+      "증거": "C:/Users/q1212/ego/book-20261212-14-story/bs-c-xmas-fb.png",
+      "비고": "릴스 예약됨 · 2026년 12월 24일 오후 9:00 · 표지 cover.png · 스토리 공유 꺼짐 · 캡션 8/8줄 일치"
+    },
+    {
+      "계정": "lab-tiktok",
+      "상태": "예약됨",
+      "시각": "2026-12-24T21:00:00+09:00",
+      "방식": "tiktok-studio (Profile 8)",
+      "지문": "8680b125fb48bf2486c42e60ccebc5e9208c08af8b984236c5d6797261863bef",
+      "주소": "https://www.tiktok.com/@synk.mn/video/7718929114576604424",
+      "영상ID": "7718929114576604424",
+      "증거": "C:/Users/q1212/ego/book-20261212-14-story/tk-xmas.result.json",
+      "비고": "Dec 24, 9:00 PM (GMT+9) · 표지 cover.png (차이 4.4) · AI표시 true · Content check lite 이상 없음"
     }
   ]
 }

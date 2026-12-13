@@ -1,0 +1,57 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "plan": "../../../음성/계획_ko.json",
+ "version": null,
+ "voice": {
+  "id": "tc_666a9871abcf27a5169850d0",
+  "name": "소진"
+ },
+ "defaults": {
+  "model": "ssfm-v30",
+  "lang": "ko",
+  "emotion": "normal",
+  "intensity": 0.7,
+  "tempo": 0.96,
+  "seed": 1225,
+  "lufs": -16
+ },
+ "made": "2026-12-13T22:25:31.371Z",
+ "lines": [
+  {
+   "id": "wish1",
+   "text": "행복하세요!",
+   "dur": 1.037,
+   "syllablesPerSec": 4.82,
+   "src": "wish1.wav",
+   "key": "db01b5fa30a302e982ee66c8e6435280",
+   "words": 1
+  },
+  {
+   "id": "wish2",
+   "text": "건강하세요!",
+   "dur": 0.964,
+   "syllablesPerSec": 5.19,
+   "src": "wish2.wav",
+   "key": "1cea7949342aa0bb5e339f17ebbd876c",
+   "words": 1
+  },
+  {
+   "id": "wish3",
+   "text": "고마워요!",
+   "dur": 0.869,
+   "syllablesPerSec": 4.6,
+   "src": "wish3.wav",
+   "key": "84b8ec410f51ab686f25b7c76d4ce388",
+   "words": 1
+  },
+  {
+   "id": "wish4",
+   "text": "사랑해요!",
+   "dur": 0.724,
+   "syllablesPerSec": 5.52,
+   "src": "wish4.wav",
+   "key": "38ac571d944d8a175e956bb657599595",
+   "words": 1
+  }
+ ]
+}

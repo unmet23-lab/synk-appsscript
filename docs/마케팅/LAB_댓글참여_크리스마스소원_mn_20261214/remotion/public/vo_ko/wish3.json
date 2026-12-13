@@ -1,0 +1,40 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "wish3",
+ "text": "고마워요!",
+ "dur": 0.869,
+ "words": [
+  {
+   "text": "고마워요!",
+   "start": 0.02,
+   "end": 0.869
+  }
+ ],
+ "source": {
+  "key": "84b8ec410f51ab686f25b7c76d4ce388",
+  "voice": {
+   "id": "tc_666a9871abcf27a5169850d0",
+   "name": "소진"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "normal",
+   "intensity": 0.75,
+   "tempo": 0.94,
+   "seed": 1224,
+   "lufs": -16,
+   "voiceId": "tc_666a9871abcf27a5169850d0"
+  },
+  "speed": 1,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 10,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 394
+ }
+}

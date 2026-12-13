@@ -1,0 +1,11 @@
+{
+  "note": "LAB 몽골 12-19 14:00 참여그래픽 한국 겨울 간식 조합표 — 소진 한국어 예시 2개",
+  "voice": { "id": "tc_666a9871abcf27a5169850d0", "name": "소진" },
+  "defaults": { "model": "ssfm-v30", "lang": "ko", "emotion": "normal", "intensity": 0.75, "tempo": 0.94, "pitch": -1, "seed": 1219, "lufs": -16 },
+  "out": "../remotion/public/vo_ko",
+  "trim": "both",
+  "lines": [
+    { "id": "snack1", "text": "따뜻한 붕어빵", "prev": "한국 겨울 길거리 간식을 밝고 친근하게 말해 준다.", "next": "" },
+    { "id": "snack2", "text": "달콤한 호떡", "prev": "한국 겨울 길거리 간식을 밝고 친근하게 말해 준다.", "next": "" }
+  ]
+}
