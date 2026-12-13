@@ -1,0 +1,19 @@
+{
+  "id": "02-yuhobuilds-youtube",
+  "brand": "yuhobuilds",
+  "language": "ko",
+  "audioLanguage": "ko",
+  "alteredContent": true,
+  "madeForKids": false,
+  "_비고": "올라가는 글의 정본. 사람이 읽는 판은 ../게시글.md. 본문은 카본(gemini-4-carbon high)이 썼다. 영상은 최종_게시글판.mp4.",
+  "platform": "youtube",
+  "account": "@yuhobuilds",
+  "format": "shorts",
+  "title": "사진 한 장을 네 겹으로 나눠 움직이는 연말 카드 영상 만들기 #Shorts",
+  "caption": "사진 한 장으로 카메라가 앞으로 스르륵 들어가는 움직이는 연말 카드를 만들어 봤어요. 2026년 12월 13일 Windows PC에서 깃허브 무료 공개 도구인 banana3-25d-parallax를 구글 안티그래비티 스킬로 넣어 직접 돌려 본 기록이에요.\n\n그림 AI로 만든 크리스마스 거실 그림 한 장을 넣었더니 빈 방과 눈 오는 창, 트리, 소파와 담요, 탁자와 선물 상자 그리고 머그컵까지 네 겹으로 나뉘었어요. 트리와 소파 뒤의 빈 벽과 바닥도 안티그래비티 안의 그림 모델이 새로 그려 채워 주었고, 네 겹을 나누는 데 1분 20초쯤, 8초짜리 60fps 영상을 굽는 데 3분 17초가 걸렸어요. 다시 돌리지 않고 한 번 만에 나온 6.4MB 영상이에요. 같은 방에 AI로 만든 빨간 펠트 인형 캐릭터 몽글이 투명 그림 한 겹을 손으로 맞춰 넣고 3분 30초 동안 다시 구워 연말 카드 영상도 완성했어요. 이 26.6초 세로 쇼츠 영상의 안내 목소리와 캐릭터 몽글이는 모두 AI로 만들었어요.\n\n설치 없는 웹 도구가 아니라 구글 안티그래비티와 파이썬 3.10 이상 부품 그리고 FFmpeg 설치가 필요해요. 저희는 명령줄 판으로 돌리다 파이썬 명령 허락 단계에서 멈춰 겹 나누기만 안티그래비티에 맡기고 준비, 겹 검사, 영상 굽기 명령 세 개는 설명서대로 직접 실행했어요. 겹 그림이 원본 941×1672보다 작은 756×1344로 나와 1080×1920 영상으로 키우면 조금 흐리고, 유료 구글 AI 구독 계정으로만 확인했다는 점도 미리 참고해 주세요.\n\n그대로 쓰는 한 줄과 설명 페이지: https://synk.im/prompts/#layered-photo-video\n무료 공개 도구 깃허브: https://github.com/maobao-ai/banana3-25d-parallax\n설치 순서 한 장 PDF: https://synk.im/prompts/pdf/layered-photo-video.pdf\n#Shorts #연말카드 #움직이는사진 #구글안티그래비티 #입체영상\n\n직접 해보기 https://synk.im/shift/ai-one-task/",
+  "pinnedComment": "설치 순서와 그대로 복사해 쓰는 한 줄 명령은 https://synk.im/prompts/#layered-photo-video 에 정리해 두었고, 한 장 PDF는 https://synk.im/prompts/pdf/layered-photo-video.pdf 에서 바로 열어 보실 수 있어요. 여러분은 어떤 사진으로 움직이는 연말 카드를 만들어 보고 싶으신가요?",
+  "자동끝줄": {
+    "문단": "직접 해보기 https://synk.im/shift/ai-one-task/",
+    "원고해시": "b0b389bb67603b88f4e24a794b59cbb362765c81f9a3fb3f1c3a7984dfdc905d"
+  }
+}

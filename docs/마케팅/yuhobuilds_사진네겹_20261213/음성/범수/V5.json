@@ -1,0 +1,80 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "V5",
+ "text": "그래서 몽글이를 겹 하나로 끼워 넣었더니, 연말 카드가 됐어요.",
+ "dur": 2.989,
+ "words": [
+  {
+   "text": "그래서",
+   "start": 0.02,
+   "end": 0.23
+  },
+  {
+   "text": "몽글이를",
+   "start": 0.276,
+   "end": 0.65
+  },
+  {
+   "text": "겹",
+   "start": 0.697,
+   "end": 0.86
+  },
+  {
+   "text": "하나로",
+   "start": 0.895,
+   "end": 1.117
+  },
+  {
+   "text": "끼워",
+   "start": 1.176,
+   "end": 1.315
+  },
+  {
+   "text": "넣었더니,",
+   "start": 1.363,
+   "end": 1.701
+  },
+  {
+   "text": "연말",
+   "start": 2.027,
+   "end": 2.25
+  },
+  {
+   "text": "카드가",
+   "start": 2.285,
+   "end": 2.506
+  },
+  {
+   "text": "됐어요.",
+   "start": 2.553,
+   "end": 2.989
+  }
+ ],
+ "source": {
+  "key": "0e4839a3d0a016157f3180af0c87f7de",
+  "voice": {
+   "id": "tc_5c3c52cb5827e00008dd7f3b",
+   "name": "범수"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "normal",
+   "intensity": 1,
+   "tempo": 1.12,
+   "seed": 1213,
+   "lufs": -17,
+   "voiceId": "tc_5c3c52cb5827e00008dd7f3b"
+  },
+  "speed": 1.08,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 9,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 144
+ }
+}

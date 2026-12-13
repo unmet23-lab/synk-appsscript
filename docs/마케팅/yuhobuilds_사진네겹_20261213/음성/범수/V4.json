@@ -1,0 +1,105 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "V4",
+ "text": "다만 설치가 필요해요. 구글 안티그래비티에 도구를 넣어야 하고, 영상 한 편에 삼 분 걸려요.",
+ "dur": 5.031,
+ "words": [
+  {
+   "text": "다만",
+   "start": 0.02,
+   "end": 0.21
+  },
+  {
+   "text": "설치가",
+   "start": 0.253,
+   "end": 0.559
+  },
+  {
+   "text": "필요해요.",
+   "start": 0.603,
+   "end": 0.967
+  },
+  {
+   "text": "구글",
+   "start": 1.68,
+   "end": 1.899
+  },
+  {
+   "text": "안티그래비티에",
+   "start": 1.942,
+   "end": 2.539
+  },
+  {
+   "text": "도구를",
+   "start": 2.598,
+   "end": 2.86
+  },
+  {
+   "text": "넣어야",
+   "start": 2.903,
+   "end": 3.151
+  },
+  {
+   "text": "하고,",
+   "start": 3.195,
+   "end": 3.34
+  },
+  {
+   "text": "영상",
+   "start": 3.792,
+   "end": 4.039
+  },
+  {
+   "text": "한",
+   "start": 4.083,
+   "end": 4.126
+  },
+  {
+   "text": "편에",
+   "start": 4.171,
+   "end": 4.331
+  },
+  {
+   "text": "삼",
+   "start": 4.375,
+   "end": 4.491
+  },
+  {
+   "text": "분",
+   "start": 4.535,
+   "end": 4.607
+  },
+  {
+   "text": "걸려요.",
+   "start": 4.651,
+   "end": 5.031
+  }
+ ],
+ "source": {
+  "key": "7cb6defbde267ba32e9de3e7580ce456",
+  "voice": {
+   "id": "tc_5c3c52cb5827e00008dd7f3b",
+   "name": "범수"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "normal",
+   "intensity": 1,
+   "tempo": 1.12,
+   "seed": 1213,
+   "lufs": -17,
+   "voiceId": "tc_5c3c52cb5827e00008dd7f3b"
+  },
+  "speed": 1.08,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 9,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 163
+ }
+}

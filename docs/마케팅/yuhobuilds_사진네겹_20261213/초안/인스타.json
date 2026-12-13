@@ -1,0 +1,29 @@
+{
+  "id": "01-yuhobuilds-instagram",
+  "brand": "yuhobuilds",
+  "language": "ko",
+  "audioLanguage": "ko",
+  "alteredContent": true,
+  "madeForKids": false,
+  "_비고": "올라가는 글의 정본. 사람이 읽는 판은 ../게시글.md. 본문은 카본(gemini-4-carbon high)이 썼다. 영상은 최종.mp4. 키워드 DM 「네겹」은 게시 뒤 등록한다.",
+  "platform": "instagram",
+  "account": "@yuhobuilds",
+  "format": "reels",
+  "caption": "연말 사진 한 장으로 카메라가 스르륵 들어가는 움직이는 카드를 만들어 보고 싶으신가요? 👇\n\n2026년 12월 13일 Windows PC에서 깃허브 무료 공개 도구인 banana3-25d-parallax를 구글 안티그래비티에 넣어 직접 돌려 봤어요. 그림 AI로 만든 크리스마스 거실 그림 한 장을 넣었더니 빈 방과 눈 오는 창, 트리, 소파와 담요, 탁자와 선물 상자 그리고 머그컵까지 네 겹으로 알아서 나누어 주더라고요. 트리와 소파 뒤에 가려져 있던 벽과 바닥까지 그림 모델이 새로 그려 채운 덕분에 카메라가 앞으로 파고드는 8초짜리 60fps 세로 영상이 한 번에 나왔어요.\n\n겹 나누기에 1분 20초쯤, 영상 굽기에 3분 17초가 걸렸고 여러 번 고르지 않고 처음 나온 6.4MB 결과물이에요. 같은 방에 AI로 만든 빨간 펠트 인형 캐릭터 몽글이 투명 그림을 한 겹 더 얹어 손으로 자리와 크기를 맞추고 3분 30초 동안 다시 구웠더니 따뜻한 연말 카드 영상까지 완성됐어요.\n\n먼저 알아 둘 것\n- 설치 없이 쓰는 웹 도구가 아니라 구글 안티그래비티와 파이썬 3.10 이상 부품, FFmpeg 설치가 필요해요.\n- 저희는 명령줄 판에서 사람 없이 돌리다 파이썬 명령 허락 단계에서 멈춰서 겹 나누기만 안티그래비티에 맡기고 준비, 겹 검사, 영상 굽기 세 명령은 설명서대로 직접 돌렸어요. 화면판에서는 허락 단추를 누르면 된다고 보지만 직접 해 보지는 않았어요.\n- 겹 그림이 원본 941×1672보다 작은 756×1344로 나와서 1080×1920 영상으로 키우면 조금 흐려요.\n- 저희는 유료 구글 AI 구독 계정으로 돌렸고 무료 계정 몫으로 끝까지 되는지는 확인하지 못했어요.\n\n설치 순서 한 장 PDF와 그대로 복사해 쓰는 한 줄 명령이 필요하시면 댓글에 네겹이라고 남겨 주세요. DM으로 바로 보내 드릴게요.\n\n#연말카드 #움직이는사진 #구글안티그래비티 #AI영상만들기 #입체영상\nhttps://synk.im/prompts/#layered-photo-video",
+  "dm": {
+    "account_id": "17841431575383549",
+    "title": "사진 한 장을 네 겹 입체 영상으로, 설치 순서 PDF",
+    "keyword": "네겹",
+    "message": "댓글 남겨 주셔서 고마워요. 사진 한 장을 여러 겹으로 나누어 움직이는 연말 카드 영상으로 만드는 설치 순서 한 장 PDF와 그대로 복사해 쓰는 한 줄 명령을 보내 드려요.\n\n설치 순서 한 장 PDF 바로 열기\nhttps://synk.im/prompts/pdf/layered-photo-video.pdf\n\n그대로 쓰는 한 줄과 자세한 설명 보기\nhttps://synk.im/prompts/#layered-photo-video\n\n차근차근 따라 해 보시고 파이썬 명령 단계에서 멈추거나 화질이 궁금할 때는 설명 페이지의 알아 둘 것도 함께 확인해 보세요.\n\n자동으로 보낸 메시지예요. 그만 받으려면 “중단”이라고 보내 주세요.",
+    "duration_mode": "evergreen",
+    "ends_at": null,
+    "resource": {
+      "kind": "url",
+      "folder_id": "1a_7-bLI1v0r9kFnMFe8yRUiZJrDvLjfo",
+      "library_root": "1aavZGSCHjV1dOgM_z5NUgq2V_rMQJkph",
+      "url": "https://synk.im/prompts/"
+    },
+    "opening_mode": "resource",
+    "public_reply_text": "DM으로 자료 보내 드렸어요 🙌 안 보이면 메시지 요청함을 확인해 주세요!"
+  }
+}

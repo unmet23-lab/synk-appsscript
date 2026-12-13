@@ -1,0 +1,110 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "V2",
+ "text": "깃허브 무료 도구에 사진을 넣고, 입체 영상으로 만들어 줘, 한 줄이면 카메라가 방 안으로 들어가요.",
+ "dur": 4.57,
+ "words": [
+  {
+   "text": "깃허브",
+   "start": 0.02,
+   "end": 0.283
+  },
+  {
+   "text": "무료",
+   "start": 0.358,
+   "end": 0.496
+  },
+  {
+   "text": "도구에",
+   "start": 0.534,
+   "end": 0.746
+  },
+  {
+   "text": "사진을",
+   "start": 0.809,
+   "end": 1.097
+  },
+  {
+   "text": "넣고,",
+   "start": 1.135,
+   "end": 1.36
+  },
+  {
+   "text": "입체",
+   "start": 1.786,
+   "end": 1.949
+  },
+  {
+   "text": "영상으로",
+   "start": 1.986,
+   "end": 2.312
+  },
+  {
+   "text": "만들어",
+   "start": 2.35,
+   "end": 2.613
+  },
+  {
+   "text": "줘,",
+   "start": 2.65,
+   "end": 2.725
+  },
+  {
+   "text": "한",
+   "start": 2.938,
+   "end": 3.038
+  },
+  {
+   "text": "줄이면",
+   "start": 3.076,
+   "end": 3.339
+  },
+  {
+   "text": "카메라가",
+   "start": 3.376,
+   "end": 3.701
+  },
+  {
+   "text": "방",
+   "start": 3.739,
+   "end": 3.864
+  },
+  {
+   "text": "안으로",
+   "start": 3.914,
+   "end": 4.077
+  },
+  {
+   "text": "들어가요.",
+   "start": 4.115,
+   "end": 4.57
+  }
+ ],
+ "source": {
+  "key": "4529fa9e24ff31f3fc081f6a22caae8b",
+  "voice": {
+   "id": "tc_5c3c52cb5827e00008dd7f3b",
+   "name": "범수"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "normal",
+   "intensity": 1,
+   "tempo": 1.12,
+   "seed": 1213,
+   "lufs": -17,
+   "voiceId": "tc_5c3c52cb5827e00008dd7f3b"
+  },
+  "speed": 1.08,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 9,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 152
+ }
+}

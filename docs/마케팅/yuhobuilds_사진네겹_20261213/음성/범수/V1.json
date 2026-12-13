@@ -1,0 +1,70 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "V1",
+ "text": "크리스마스 사진 한 장이, 네 겹으로 갈라져요.",
+ "dur": 2.041,
+ "words": [
+  {
+   "text": "크리스마스",
+   "start": 0.02,
+   "end": 0.435
+  },
+  {
+   "text": "사진",
+   "start": 0.472,
+   "end": 0.649
+  },
+  {
+   "text": "한",
+   "start": 0.686,
+   "end": 0.749
+  },
+  {
+   "text": "장이,",
+   "start": 0.787,
+   "end": 0.963
+  },
+  {
+   "text": "네",
+   "start": 1.064,
+   "end": 1.126
+  },
+  {
+   "text": "겹으로",
+   "start": 1.189,
+   "end": 1.415
+  },
+  {
+   "text": "갈라져요.",
+   "start": 1.452,
+   "end": 2.041
+  }
+ ],
+ "source": {
+  "key": "50bfccb2daba60e0e7b09f65e52dde07",
+  "voice": {
+   "id": "tc_5c3c52cb5827e00008dd7f3b",
+   "name": "범수"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "normal",
+   "intensity": 1,
+   "tempo": 1.12,
+   "seed": 1213,
+   "lufs": -17,
+   "voiceId": "tc_5c3c52cb5827e00008dd7f3b"
+  },
+  "speed": 1.08,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 9,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 145
+ }
+}

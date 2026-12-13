@@ -1,0 +1,105 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "V3",
+ "text": "트리, 소파, 탁자를 따로 오려 내고, 트리가 서 있던 자리 뒤 벽까지 새로 채워요.",
+ "dur": 4.589,
+ "words": [
+  {
+   "text": "트리,",
+   "start": 0.02,
+   "end": 0.188
+  },
+  {
+   "text": "소파,",
+   "start": 0.522,
+   "end": 0.782
+  },
+  {
+   "text": "탁자를",
+   "start": 1.099,
+   "end": 1.433
+  },
+  {
+   "text": "따로",
+   "start": 1.489,
+   "end": 1.638
+  },
+  {
+   "text": "오려",
+   "start": 1.693,
+   "end": 1.824
+  },
+  {
+   "text": "내고,",
+   "start": 1.879,
+   "end": 2.065
+  },
+  {
+   "text": "트리가",
+   "start": 2.586,
+   "end": 2.809
+  },
+  {
+   "text": "서",
+   "start": 2.864,
+   "end": 2.921
+  },
+  {
+   "text": "있던",
+   "start": 2.976,
+   "end": 3.144
+  },
+  {
+   "text": "자리",
+   "start": 3.2,
+   "end": 3.329
+  },
+  {
+   "text": "뒤",
+   "start": 3.386,
+   "end": 3.497
+  },
+  {
+   "text": "벽까지",
+   "start": 3.59,
+   "end": 3.869
+  },
+  {
+   "text": "새로",
+   "start": 3.925,
+   "end": 4.074
+  },
+  {
+   "text": "채워요.",
+   "start": 4.148,
+   "end": 4.589
+  }
+ ],
+ "source": {
+  "key": "d8b0769e607433e91c4618c0c79f9e70",
+  "voice": {
+   "id": "tc_5c3c52cb5827e00008dd7f3b",
+   "name": "범수"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "normal",
+   "intensity": 1,
+   "tempo": 1.12,
+   "seed": 1213,
+   "lufs": -17,
+   "voiceId": "tc_5c3c52cb5827e00008dd7f3b"
+  },
+  "speed": 1.08,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 9,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 147
+ }
+}

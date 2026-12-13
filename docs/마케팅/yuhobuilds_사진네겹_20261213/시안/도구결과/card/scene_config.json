@@ -1,0 +1,62 @@
+{
+  "depth_intensity": "medium",
+  "width": 1080,
+  "height": 1920,
+  "fps": 60,
+  "duration": 8.0,
+  "focal_length": 1400.0,
+  "base_zoom": 1.14,
+  "vignette": 0.14,
+  "output_name": "mongle_card_60fps.mp4",
+  "camera": {
+    "amp_x": 44.0,
+    "amp_y": 14.0,
+    "dolly_z": 68.0,
+    "yaw_deg": -1.55,
+    "pitch_deg": 0.55
+  },
+  "fx": {
+    "type": "embers",
+    "count": 24,
+    "seed": 42
+  },
+  "layers": [
+    {
+      "file": "L1.png",
+      "z": 2400,
+      "blur_sigma": 1.0
+    },
+    {
+      "file": "L2.png",
+      "z": 1480,
+      "motion": {
+        "rot_deg": 0.22,
+        "rot_freq": 1.0,
+        "rot_pivot": [
+          0.21,
+          0.68
+        ]
+      }
+    },
+    {
+      "file": "L3.png",
+      "z": 1020
+    },
+    {
+      "file": "L5_mongle.png",
+      "z": 820,
+      "motion": {
+        "bob_y": 5.0,
+        "bob_y_freq": 1.0
+      }
+    },
+    {
+      "file": "L4.png",
+      "z": 620,
+      "motion": {
+        "bob_y": 2.5,
+        "bob_y_freq": 1.0
+      }
+    }
+  ]
+}

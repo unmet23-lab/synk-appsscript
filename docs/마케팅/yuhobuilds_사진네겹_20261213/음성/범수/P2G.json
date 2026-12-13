@@ -1,0 +1,75 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "P2G",
+ "text": "설치 순서 한 장은, 게시글 주소에 올려 뒀어요.",
+ "dur": 2.425,
+ "words": [
+  {
+   "text": "설치",
+   "start": 0.03,
+   "end": 0.239
+  },
+  {
+   "text": "순서",
+   "start": 0.295,
+   "end": 0.49
+  },
+  {
+   "text": "한",
+   "start": 0.532,
+   "end": 0.601
+  },
+  {
+   "text": "장은,",
+   "start": 0.643,
+   "end": 0.88
+  },
+  {
+   "text": "게시글",
+   "start": 1.131,
+   "end": 1.451
+  },
+  {
+   "text": "주소에",
+   "start": 1.493,
+   "end": 1.73
+  },
+  {
+   "text": "올려",
+   "start": 1.799,
+   "end": 1.924
+  },
+  {
+   "text": "뒀어요.",
+   "start": 1.966,
+   "end": 2.425
+  }
+ ],
+ "source": {
+  "key": "a8e5fb0a6364418718311582adab5bf3",
+  "voice": {
+   "id": "tc_5c3c52cb5827e00008dd7f3b",
+   "name": "범수"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "normal",
+   "intensity": 1,
+   "tempo": 1.12,
+   "seed": 1213,
+   "lufs": -17,
+   "voiceId": "tc_5c3c52cb5827e00008dd7f3b"
+  },
+  "speed": 1.08,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 9,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 148
+ }
+}
