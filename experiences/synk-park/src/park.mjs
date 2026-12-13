@@ -628,6 +628,14 @@ function updatePeeks() {
       if (Math.abs(rel) < 120 && (!best[side] || Math.abs(rel) < Math.abs(best[side].rel))) best[side] = { c, rel, feet: b0 };
     }
   }
+  // 두 판은 한 줄에 선다. 저마다 제 친구 발끝 아래에 두니 몽글과 비토의 발 높이 차이만큼 좌우 판이 몇 px 어긋났다(12-14 열째 맹검 K57).
+  // 높이는 둘 가운데 낮은 발끝 줄 바로 아래 바닥이다(친구들 몸 높이에 두니 양끝 친구의 얼굴과 몸을 가렸다)
+  const shown = seen ? [best.l, best.r].filter(Boolean) : [];
+  let y = 0;
+  if (shown.length) {
+    const s = project(anchorWorld(view.lon, Math.min(...shown.map((b) => b.feet))));
+    y = Math.round(clamp(s.ok ? s.y + 10 : innerHeight * 0.7, 120, innerHeight - 150));
+  }
   for (const side of ['l', 'r']) {
     const p = peekEls[side], b = seen ? best[side] : null;
     p.el.hidden = !b;
@@ -638,8 +646,6 @@ function updatePeeks() {
       p.el.querySelector('span').textContent = b.c.name;
       p.el.setAttribute('aria-label', `${b.c.name} 쪽으로 돌아 인사하기`);
     }
-    // 높이는 그 친구의 발끝 줄 바로 아래 바닥이다(친구들 몸 높이에 두니 양끝 친구의 얼굴과 몸을 가렸다)
-    const s = project(anchorWorld(view.lon, b.feet)), y = Math.round(clamp(s.ok ? s.y + 10 : innerHeight * 0.7, 120, innerHeight - 150));
     if (y !== p.y) { p.el.style.transform = `translate3d(0,${y}px,0)`; p.y = y; }
   }
 }
@@ -767,11 +773,55 @@ async function goHome() {
 }
 
 // ───────── 구역 안내
-const card = $('#card'), cardIn = card.querySelector('.card-in');
+const card = $('#card'), cardIn = card.querySelector('.card-in'), cardRail = card.querySelector('.card-rail'), cardThumb = cardRail.querySelector('i');
 let cardLand = null, cardOpener = null, cardHere = null;
-// 안내판 아래에 더 읽을 것이 남았으면 끝을 흐리게 접어 밀어 볼 수 있다는 것을 보인다
-function updateCardMore() { card.classList.toggle('is-more', cardIn.scrollHeight - cardIn.clientHeight - cardIn.scrollTop > 4); }
+// 안내판 아래에 더 읽을 것이 남았으면 끝을 흐리게 접어 밀어 볼 수 있다는 것을 보인다. 밀 수 있는 판은 오른쪽 가는 줄의 손잡이가
+// 지금 어디를 보는지 알린다(헤드리스 캡처와 맥은 기본 스크롤 막대를 숨겨, 일터 넉 장만 보이는 판이 끝난 판으로 읽혔다)
+function updateCardMore() {
+  const over = cardIn.scrollHeight - cardIn.clientHeight;
+  card.classList.toggle('is-more', over - cardIn.scrollTop > 4);
+  card.classList.toggle('is-scroll', over > 4);
+  if (over <= 4) return;
+  const h = cardRail.clientHeight, t = Math.max(28, Math.round(h * cardIn.clientHeight / cardIn.scrollHeight));
+  cardThumb.style.height = `${t}px`;
+  cardThumb.style.transform = `translate3d(0,${Math.round((h - t) * clamp(cardIn.scrollTop / over, 0, 1))}px,0)`;
+}
 cardIn.addEventListener('scroll', updateCardMore, { passive: true });
+// 손잡이를 끌거나 줄을 누르면 그 자리로 민다
+cardRail.addEventListener('pointerdown', (e) => {
+  if (e.button !== 0) return;
+  e.preventDefault();
+  cardRail.setPointerCapture(e.pointerId);
+  cardRail.classList.add('is-drag');
+  const go = (ev) => {
+    const r = cardRail.getBoundingClientRect(), t = cardThumb.offsetHeight;
+    cardIn.scrollTop = clamp((ev.clientY - r.top - t / 2) / Math.max(1, r.height - t), 0, 1) * (cardIn.scrollHeight - cardIn.clientHeight);
+  };
+  const up = () => { cardRail.classList.remove('is-drag'); cardRail.removeEventListener('pointermove', go); cardRail.removeEventListener('pointerup', up); cardRail.removeEventListener('pointercancel', up); };
+  go(e);
+  cardRail.addEventListener('pointermove', go);
+  cardRail.addEventListener('pointerup', up);
+  cardRail.addEventListener('pointercancel', up);
+});
+// 일터 안내판이 길어 밀어 봐야 할 때는 보이는 높이를 마지막으로 다 보이는 일터 줄 끝(다음 줄 앞 틈)에서 끊는다.
+// 판 끝이 맨 아래 줄 사진을 얼굴 높이에서 잘라 칼로 자른 듯 보였다(12-14 열째 맹검 C016). 끊는 자리가 틈이니 끝을 흐리지 않는다
+function fitCard() {
+  cardIn.style.maxHeight = ''; card.style.maxHeight = '';
+  card.classList.remove('is-fit');
+  const grid = card.hidden ? null : cardIn.querySelector('.workmap');
+  if (!grid || cardIn.scrollHeight - cardIn.clientHeight <= 4) return;
+  const top = cardIn.getBoundingClientRect().top - cardIn.scrollTop, room = cardIn.clientHeight;
+  const gap = parseFloat(getComputedStyle(grid).rowGap) || 0;
+  let best = 0, first = Infinity;
+  for (const a of grid.children) {
+    const end = a.getBoundingClientRect().bottom - top + gap;
+    if (end <= room && end > best) best = end;
+    first = Math.min(first, end);
+  }
+  // 첫 줄도 다 안 들어가는 폰 안내판(390 화면에서 24px 모자랐다)은 화면 높이의 5%까지 위로 키워 첫 줄을 다 보인다
+  if (!best && first - room <= innerHeight * 0.05) { best = first; card.style.maxHeight = 'none'; }
+  if (best > 0) { cardIn.style.maxHeight = `${Math.floor(best)}px`; card.classList.add('is-fit'); }
+}
 function rowLink(row, name, act) {
   row.innerHTML = '<b></b><span></span>';
   row.querySelector('b').textContent = name;
@@ -871,6 +921,7 @@ async function openLand(id, { turn, from = null, here = null }) {
   fillCard(id);
   card.hidden = false;
   cardIn.scrollTop = 0;
+  fitCard();
   const on = cardHere && card.querySelector('.workmap .is-on');
   if (on) on.scrollIntoView({ block: 'nearest' });
   updateCardMore();
@@ -1139,8 +1190,10 @@ lookBtns.forEach((b, i) => {
 addEventListener('resize', () => {
   const on = lookBtns.find((b) => b.getAttribute('aria-checked') === 'true'); if (on) looksGroove.place(on, false);
   markLands(false);
-  if (!card.hidden) updateCardMore();
+  if (!card.hidden) { fitCard(); updateCardMore(); }
 });
+// 글꼴이 늦게 와 줄 높이가 바뀌면 안내판을 끊는 자리를 다시 잰다
+document.fonts?.addEventListener?.('loadingdone', () => { if (!card.hidden) { fitCard(); updateCardMore(); } });
 
 // ───────── VR
 const vrBtn = $('#vr'), vrNote = $('#vr-note');

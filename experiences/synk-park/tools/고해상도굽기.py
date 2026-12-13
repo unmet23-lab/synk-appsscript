@@ -6,7 +6,7 @@
   python -I experiences/synk-park/tools/고해상도굽기.py 원경넣기 <작업 폴더> [--섞음폭 1.2]
   python -I experiences/synk-park/tools/고해상도굽기.py 캐릭터조각 <작업 폴더>
   python -I experiences/synk-park/tools/고해상도굽기.py 합치기 <작업 폴더> [--결 A] [--그림자 해|gpt] [--해방위 -120] [--해고도 48]
-  python -I experiences/synk-park/tools/고해상도굽기.py 그림자 <작업 폴더> [--해방위 …]   (합치기가 남긴 중간 자료로 그림자만 다시)
+  python -I experiences/synk-park/tools/고해상도굽기.py 그림자 <작업 폴더> [--해방위 …] [--떠올림 2.8]   (합치기가 남긴 중간 자료로 그림자와 떠 있는 친구 높이만 다시)
   python -I experiences/synk-park/tools/고해상도굽기.py 상자 <작업 폴더> [--결 A] [--덧 1.5]
   python -I experiences/synk-park/tools/고해상도굽기.py 설명그림 <360 그림> [--위 24.3] [--아래 -42] [--출력 experiences/synk-park/assets/brief]
   python -I experiences/synk-park/tools/고해상도굽기.py 얼굴 <360 그림> [--결 A] [--크기 96]
@@ -32,7 +32,7 @@
   캐릭터조각 빈 광장에서 캐릭터 자리 세 곳을 3:2(가로 시야 64도)로 잘라 「캐릭터/P?_빈.png」, 옛 그림의 같은 자리를
              「캐릭터/P?_자리.png」로 쓰고 GPT 지시문 「캐릭터/P?.txt」를 쓴다. 굽기는 tools/그림굽기.js로 한다(아래 README).
   합치기     「캐릭터/판/P?_*.png」(GPT)를 빈 조각에 맞추고, 색을 빈 조각의 배경에 맞추고, AI 누끼로 캐릭터 모양을 떠서
-             맡은 캐릭터 자리 안만 빈 광장에 얹는다. 그림자는 「해」(기본)면 친구마다 높이별 둥근 단면을 해 반대쪽으로 밀어 바닥에 그려
+             맡은 캐릭터 자리 안만 빈 광장에 얹는다. 떠 있는 솔리오는 떠올림(기본 2.8도)만큼 올려 얹는다. 그림자는 「해」(기본)면 친구마다 높이별 둥근 단면을 해 반대쪽으로 밀어 바닥에 그려
              합치고(아래 4-1절), 「gpt」면 옛 방식대로 GPT 그림과 빈 조각의 밝기 비를 옮긴다. 같은 자리를 다시 합치면 떠 둔 누끼를 다시 쓴다.
              「최종/합치기중간.npz」를 남겨 「그림자」 단계가 그림자만 다시 입힐 수 있다.
              → 「최종/<결>_8k.png」, 「최종/<결>_2k.png」(깊이용), 캐릭터마다 경위도 상자(looks.mjs에 옮긴다)
@@ -813,7 +813,17 @@ def 단계_합치기(a):
 # 옅은 그늘(떠그늘)을 더한다. 하늘빛 가림만으로는 2% 남짓이라 보이지 않으므로 사진가가 띄운 물건 밑에 두는 그늘처럼 일부러 짙게 둔다.
 # 바로 밑 그늘은 절반이 구 뒤에 가려 구 아래 띠만 보이므로, 0.3에 넓게 흐린 첫 판은 폰 화면에서 여전히 그림자가 없다는 말을 들었다(같은 날 아홉째 맹검).
 # 그래서 짙기 0.5, 번짐은 반지름의 0.33배로 또렷하게 둔다
+# 그래도 열째 맹검(12-14)은 폰 화면의 솔리오를 「바닥 그림자 없이」 떠 있다고 읽었다. 구 아랫끝이 바닥에서 눈높이의 2%(3cm 남짓)라
+# 그늘 한가운데가 구 아랫끝 바로 밑에 붙어 검은 구의 밑동처럼 보였다. 그래서 떠 있는 친구는 판에 얹을 때 떠올림(도)만큼 위로 올려
+# 구와 그늘 사이에 볕 든 바닥이 드러나게 한다(뜬 물건을 찍은 사진처럼). 그림자는 올린 자리로 다시 잰다
 떠있는캐릭터 = {'solio'}
+
+
+def 위로(x, n):
+    """행을 n칸 위로 민다. 아래에 빈 칸은 0이다."""
+    y = np.zeros_like(x)
+    y[:-n] = x[n:]
+    return y
 
 
 def 해그림자(LON, LAT, 알파들, 방위, 고도, 판크기_, 블록, 단수=160, 떠흐림=0.33):
@@ -925,13 +935,28 @@ def 그림자입히기(a, 빈=None):
     y0, y1, x0, x1 = [int(v) for v in z['블록']]
     색합 = z['색합'].astype(np.float32)
     알파들 = {str(c): z[f'α_{c}'].astype(np.float32) / 255 for c in z['이름']}
+    LON, LAT = 블록경위(y0, y1, x0, x1, We, He)
+    # 떠 있는 친구를 떠올림만큼 위로 올린다. 친구들은 경도 띠로 나뉘어 겹치지 않으므로 그 친구 α가 있는 곳의 색합은 그 친구 몫뿐이다
+    올림 = int(round(a.떠올림 / 180 * He))
+    상자파일 = 작업 / '최종' / '캐릭터상자.json'
+    상자자료 = json.loads(상자파일.read_text(encoding='utf-8')) if 상자파일.exists() else None
+    for c in sorted(떠있는캐릭터 & set(알파들)):
+        if 올림 > 0:
+            몫 = 색합 * (알파들[c] > 0)[..., None]
+            색합 = 색합 - 몫 + 위로(몫, 올림)
+            알파들[c] = 위로(알파들[c], 올림)
+        if 상자자료 is not None:  # 올린 자리로 상자를 다시 잰다(올리지 않으면 합치기가 잰 상자로 돌아간다)
+            ys, xs = np.where(알파들[c] > 0.5)
+            상자자료['상자'][c] = [round(float(LON[ys, xs].min()), 1), round(float(LON[ys, xs].max()), 1),
+                              round(float(LAT[ys, xs].min()), 1), round(float(LAT[ys, xs].max()), 1)]
+    if 상자자료 is not None:
+        상자파일.write_text(json.dumps(상자자료, ensure_ascii=False, indent=1), encoding='utf-8')
     α합 = np.clip(sum(알파들.values()), 0, 1)
     블빈 = 빈[y0:y1, x0:x1]
-    기록 = {'방식': a.그림자}
+    기록 = {'방식': a.그림자, '떠올림': a.떠올림}
     if a.그림자 == 'gpt':
         그늘 = z['그늘'].astype(np.float32)
     else:
-        LON, LAT = 블록경위(y0, y1, x0, x1, We, He)
         짙기, 접지, 떠, 자리 = 해그림자(LON, LAT, 알파들, a.해방위, a.해고도, (We, He), (y0, y1, x0, x1), 떠흐림=a.떠그늘흐림)
         R = np.array(a.그늘색, np.float32)
         그늘 = (1 - 짙기[..., None] * (1 - R)) * (1 - a.접지세기 * 접지[..., None]) * (1 - a.떠그늘 * 떠[..., None])
@@ -1072,6 +1097,7 @@ def main():
         s.add_argument('--접지세기', type=float, default=0.22)
         s.add_argument('--떠그늘', type=float, default=0.5, help='떠 있는 친구 바로 밑 바닥을 가운데에서 이만큼 어둡게(0이면 없음)')
         s.add_argument('--떠그늘흐림', type=float, default=0.33, help='떠그늘을 흐리는 σ(밑 원 반지름에 대한 배수). 작을수록 또렷하다')
+        s.add_argument('--떠올림', type=float, default=2.8, help='떠 있는 친구를 판에 얹을 때 위로 올리는 각(도). 구와 밑 그늘 사이에 바닥이 드러난다(2.8도면 구 아랫끝이 눈높이의 13%%)')
         s.add_argument('--해바닥', type=float, default=0.42, help='그림자와 접지 그늘을 겹쳐도 이보다 어둡게 하지 않는다')
     s = sub.add_parser('합치기'); s.add_argument('작업'); s.add_argument('--결', default='A')
     s.add_argument('--그림자세기', type=float, default=0.72); s.add_argument('--그림자바닥', type=float, default=0.5)

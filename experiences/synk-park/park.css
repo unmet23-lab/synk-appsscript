@@ -107,8 +107,17 @@ kbd{display:inline-flex;align-items:center;justify-content:center;min-width:20px
 .card-in:focus{outline:none}
 .card[hidden]{display:none}
 /* 닫기 단추는 판에 붙어 있고 글만 밀린다. 더 읽을 것이 남으면 끝을 흐리게 접는다 */
-.card-in{min-height:0;overflow:auto;padding:28px 28px 26px;scrollbar-width:thin;overscroll-behavior:contain}
+.card-in{min-height:0;overflow:auto;padding:28px 28px 26px;scrollbar-width:none;overscroll-behavior:contain}
+.card-in::-webkit-scrollbar{display:none}
 .card.is-more .card-in{-webkit-mask-image:linear-gradient(180deg,#000 calc(100% - 72px),transparent);mask-image:linear-gradient(180deg,#000 calc(100% - 72px),transparent)}
+/* 일터 안내판은 다 보이는 줄 끝의 틈에서 끊으므로(park.mjs fitCard) 흐리지 않는다 */
+.card.is-fit .card-in{-webkit-mask-image:none;mask-image:none}
+/* 밀 수 있는 판의 오른쪽 가는 줄. 손잡이가 지금 보는 자리와 남은 길이를 알리고, 끌거나 눌러 민다 */
+.card-rail{position:absolute;right:4px;top:60px;bottom:12px;width:11px;display:none;cursor:pointer;touch-action:none}
+.card.is-scroll .card-rail{display:block}
+.card-rail::before{content:"";position:absolute;left:5px;top:0;bottom:0;width:1px;background:var(--hair)}
+.card-rail i{position:absolute;left:4px;top:0;width:3px;background:var(--dim);transition:background .2s}
+.card-rail:hover i,.card-rail.is-drag i{background:var(--paper)}
 .card-x{position:absolute;z-index:1;right:12px;top:12px;width:40px;height:40px;display:grid;place-items:center;transition:opacity .2s}
 .card-x svg{width:14px;height:14px;stroke:currentColor;stroke-width:1.6;fill:none}
 .card-x:hover{opacity:.6}
