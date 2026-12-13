@@ -1,0 +1,30 @@
+{
+  "도구": "tools/작업실예약.js",
+  "작업실": "https://workspace.synk.im",
+  "시작": "2026-12-13T02:22:03.971Z",
+  "자산": {
+    "docs/마케팅/yuhobuilds_눈흰자_20261210/최종.mp4": "a68cf32a-1278-4e5c-ab73-1568dd9c1b88",
+    "docs/마케팅/yuhobuilds_눈흰자_20261210/최종_게시글판.mp4": "0f0e2966-f592-43aa-b417-84e3f60f67e9"
+  },
+  "판": [
+    {
+      "계정": "yuhobuilds-instagram",
+      "채널": "8d6d4d37-5a44-47ce-a757-9411ed15523c",
+      "작업": "067679f0b623dbc87e1934beecabb2d9aec466707a6feaa15db7b5637ca25566",
+      "시각": "2026-12-14T21:00+09:00",
+      "영상": "docs/마케팅/yuhobuilds_눈흰자_20261210/최종.mp4",
+      "지문": "180eead68000d5e5bfba58bf206d1c11f7d1f41efd7bb30fcfc06a48bd20f290"
+    },
+    {
+      "계정": "yuhobuilds-youtube",
+      "채널": "452a3e17-7ec1-4f1e-8dbb-fe5d34380a9f",
+      "작업": "0fb118a773304eaa443754abddf748260a9f9c578126e76944fb6c6545f6b3d5",
+      "시각": "2026-12-14T21:00+09:00",
+      "영상": "docs/마케팅/yuhobuilds_눈흰자_20261210/최종_게시글판.mp4",
+      "지문": "9c15366c586f62b47a9a8fb6a86f8a2b74da85f7ca396e8849b9c748cdb98fdd"
+    }
+  ],
+  "postId": "a00da6f4-9d59-4562-94fb-67ff7fc108f8",
+  "자동게시": true,
+  "끝": "2026-12-13T02:22:12.484Z"
+}
