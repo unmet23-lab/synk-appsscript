@@ -1,0 +1,11 @@
+Make ONE photorealistic smartphone front-camera selfie, portrait 2:3 (1024 x 1536). It must look like a real, slightly unflattering phone selfie an office worker took at her desk during a late-afternoon break — not a studio portrait, not a fashion photo, not a movie still, no text, no watermark, no border, no phone visible.
+
+Person (Image 1 is the ONLY reference — use it for face, hair and age; keep the face exactly as in the reference, do not beautify, do not add moles or marks that are not in the reference): a Korean woman in her late 20s with a jet-black chin-length blunt bob and thin see-through bangs, the left side tucked behind the ear. Natural everyday makeup only, no idol styling, no earrings except a tiny stud.
+
+Framing: arm stretched out, the phone held slightly above and to the right, so the camera looks a little down at her and the frame is tilted about 6 degrees. Head and shoulders, face large and centred (about 40% of the frame width), both eyes fully visible, mouth closed with a small tired smile, looking into the camera. The arm holding the phone is out of frame.
+
+Clothes: a puffy matte black padded jacket (short winter puffer), zipped up to the collarbone, over a plain grey knit — no logo, no hood, no scarf.
+
+Background: a Korean open-plan office — a grey cubicle partition right behind her, a black monitor edge and a stack of paper files at the side, a little out of focus. Flat cold-white ceiling fluorescent light from directly above: slight shadows under the eyes, a faint greenish office tint, a small shine on the forehead. Nothing else, no other people.
+
+Look: real phone selfie — natural skin texture, slight wide-angle feel, slightly dull fluorescent colours, no orange/teal grading, no lens flare, no extra people.
