@@ -280,7 +280,28 @@ test('case-folded lookup still needs a real file and foreign Git variables canno
   const git = (cwd, ...args) => execFileSync('git', args, { cwd, windowsHide: true });
   git(repoRoot, 'init', '-q');
   git(repoRoot, 'add', 'experiences');
-  put('repo/.gitignore', 'experiences/app/build-helper.js\n');
+  put('repo/.gitignore', 'experiences/app/build-helper.js\nexperiences/app/cache-*.js\n!experiences/app/cache-keep.js\n');
+  for (let n = 0; n < 132; n++) {
+    put('repo/experiences/app/cache-' + n + '.js', 'require("../../tools/오리진.js")');
+  }
+  put('repo/experiences/app/cache-keep.js', 'require("../../tools/오리진.js")');
+  const trace = path.join(dir, 'git-event.jsonl').replaceAll('\\', '/');
+  const savedTrace = process.env.GIT_TRACE2_EVENT;
+  let kept;
+  try {
+    if (process.platform === 'win32') process.env.GIT_TRACE2_EVENT = trace;
+    kept = parity({ repoRoot }, 'hard_forbidden_reference');
+  } finally {
+    if (savedTrace === undefined) delete process.env.GIT_TRACE2_EVENT;
+    else process.env.GIT_TRACE2_EVENT = savedTrace;
+  }
+  if (process.platform === 'win32') {
+    const events = fs.readFileSync(trace, 'utf8').trim().split(/\r?\n/).map(row => JSON.parse(row));
+    assert.ok(events.some(e => e.event === 'start' && e.argv.includes('check-ignore') && e.argv.includes('--no-index')));
+  }
+  assert.equal(kept.scannedSourceFiles, 3);
+  assert.ok(kept.violations.some(v => v.file === 'experiences/app/cache-keep.js'));
+  put('repo/experiences/app/cache-keep.js', 'export const harmless = 1;');
   put('repo/experiences/app/build-helper.js', 'require("../../tools/오리진.js")');
   git(dir, 'init', '-q');
   const old = { ...process.env };

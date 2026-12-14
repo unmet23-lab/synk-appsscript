@@ -1794,6 +1794,35 @@ function 옮긴사본등록거두기(옮긴곳, 원래, 관리방, 옵션 = {}) 
   if (!fs.existsSync(관리)) { try { fs.renameSync(거둔곳, 관리); 되돌림 = true; } catch { /* 아래 까닭에 적는다 */ } }
   return `관리 폴더를 옮긴 사이 원래 자리나 등록이 바뀌었다 — ${되돌림 ? '제자리로 되돌렸다' : `되돌리지 못해 ${path.basename(옮긴곳)}/.git-거둔관리에 둔다, 손으로 본다`}`;
 }
+// Linux는 작업 중인 디렉터리도 rename할 수 있다. 같은 계정에서 보이는 프로세스의 현재 작업 폴더와
+// 열린 경로를 옮기기 전후에 확인한다. 메모리 매핑만 남은 파일과 격리된 계정은 검사하지 않는다.
+function 리눅스사용확인(자리) {
+  if (process.platform !== 'linux') return;
+  const 루트 = fs.realpathSync.native(자리);
+  const 사라짐 = (e) => e.code === 'ENOENT' || e.code === 'ESRCH';
+  function 확인(링크) {
+    let 대상;
+    try { 대상 = fs.readlinkSync(링크); }
+    catch (e) { if (사라짐(e)) return; throw e; }
+    if (대상 === 루트 || 대상.startsWith(루트 + '/')) {
+      throw Object.assign(new Error('쓰는 손이 있어 옮기지 못함(사본 사용 중)'), { code: 'EBUSY' });
+    }
+  }
+  for (const pid of fs.readdirSync('/proc')) {
+    if (!/^\d+$/.test(pid)) continue;
+    const 폴더 = '/proc/' + pid;
+    try {
+      if (fs.lstatSync(폴더 + '/cwd').uid !== process.geteuid()) continue;
+      확인(폴더 + '/cwd');
+      확인(폴더 + '/exe');
+      for (const fd of fs.readdirSync(폴더 + '/fd')) 확인(폴더 + '/fd/' + fd);
+    } catch (e) {
+      // 리눅스가 열람을 금지한 다른 프로세스는 검사 범위 밖이다. /proc 자체를 읽지 못하면 중단한다.
+      if (!사라짐(e) && e.code !== 'EACCES' && e.code !== 'EPERM') throw e;
+    }
+  }
+}
+
 function 옛예약사본치우기(받은옵션 = {}) {
   const 옵션 = 옵션굳히기(받은옵션);
   const 시작 = path.resolve(옵션.저장소 || process.cwd());
@@ -1841,7 +1870,7 @@ function 옛예약사본치우기(받은옵션 = {}) {
       }
       if (!옵션.실행) { 결과.치움.push({ 이름, 까닭: '확인을 거친 뒤 지우다 멈춘 사본', 미리: true }); continue; }
       let 막힘;
-      try { 막힘 = 옮긴사본등록거두기(자리, 원래, 관리방, 옵션); } catch (e) { 막힘 = `등록을 재지 못함(${e.code || e.message})`; }
+      try { 리눅스사용확인(자리); 막힘 = 옮긴사본등록거두기(자리, 원래, 관리방, 옵션); } catch (e) { 막힘 = e.code === 'EBUSY' ? e.message : `등록을 재지 못함(${e.code || e.message})`; }
       if (막힘) { 결과.오류.push({ 폴더: 자리, 까닭: `등록을 거두지 않음 — ${막힘}. 폴더는 그대로 둔다` }); continue; }
       try { fs.rmSync(자리, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }); }
       catch (e) { 결과.오류.push({ 폴더: 자리, 까닭: `지우다 멈춤(${e.code || e.message}) — 다음 회차가 마저 지운다` }); continue; }
@@ -1869,10 +1898,10 @@ function 옛예약사본치우기(받은옵션 = {}) {
         if (fs.existsSync(path.resolve(자리, m[1]))) { 둠('등록은 없는데 관리 폴더가 남아 있다 — 손으로 본다'); continue; }
         if (지금ms - Math.max(이름시각(이름, 지금ms), 늦은시각([자리, 점git])) < 옛사본한도ms) { 둠('껍데기지만 24시간이 안 됨'); continue; }
         if (!옵션.실행) { 결과.껍데기.push({ 이름, 미리: true }); continue; }
-        try { fs.unlinkSync(점git); fs.rmdirSync(자리); 결과.껍데기.push({ 이름 }); }
+        try { 리눅스사용확인(자리); fs.unlinkSync(점git); fs.rmdirSync(자리); 결과.껍데기.push({ 이름 }); }
         catch (e) {
           if (!fs.existsSync(점git) && fs.existsSync(자리)) { try { fs.writeFileSync(점git, 글); } catch {} }
-          결과.오류.push({ 폴더: 자리, 까닭: `껍데기를 거두지 못함 — ${e.code || e.message}` });
+          결과.오류.push({ 폴더: 자리, 까닭: `껍데기를 거두지 못함 — ${e.code === 'EBUSY' ? e.message : e.code || e.message}` });
         }
         continue;
       }
@@ -1911,6 +1940,7 @@ function 옛예약사본치우기(받은옵션 = {}) {
       if (!옵션.실행) { 결과.치움.push({ ...줄, 미리: true }); continue; }
       let 풀었음 = false, 옮긴곳 = null, 지울곳 = null, 끊을링크 = [];
       try {
+        리눅스사용확인(자리);
         if (멈춘사본) 풀었음 = git시도(메인, ['worktree', 'unlock', 자리]).status === 0;
         if (옵션.치우기직전) 옵션.치우기직전(자리);   // 시험용 — 잠금을 푼 뒤 · 옮기기 바로 앞
         // 쓰는 손이 없는지 옮겨 본다 — 안에 작업 폴더나 열린 파일이 있으면 Windows가 거절한다. 옮긴 뒤에는 옛 경로로 새 파일이 들어올 수 없다(r2 GA6)
@@ -1918,6 +1948,7 @@ function 옛예약사본치우기(받은옵션 = {}) {
         try { fs.renameSync(자리, 갈곳); 옮긴곳 = 갈곳; }
         catch (e) { throw Object.assign(new Error(`쓰는 손이 있어 옮기지 못함(${e.code || e.message})`), { code: e.code }); }
         // 옮긴 뒤 마지막으로 다시 본다 — 그 사이 생긴 파일이 하나라도 있으면 되돌린다(GA2)
+        리눅스사용확인(옮긴곳);
         const 다시 = 치울사본git밖(옮긴곳);
         if (다시.남은.length) throw Object.assign(new Error(`치우기 직전에 파일이 생겼다(${다시.남은.slice(0, 5).join(', ')})`), { code: '새파일' });
         // 확인을 거쳤다 — 지울 이름으로 옮긴다. 이 이름만 지우고, 멈추면 다음 회차가 이 이름을 보고 마저 한다(r3 GA2)

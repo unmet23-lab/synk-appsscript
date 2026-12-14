@@ -166,7 +166,7 @@ fn ignored(root: &Path, names: &[&String]) -> io::Result<HashSet<String>> {
         return Ok(HashSet::new());
     }
     let mut child = git(root)
-        .args(["check-ignore", "--stdin", "-z"])
+        .args(ignore_args(root, names))
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
@@ -399,4 +399,98 @@ pub(super) fn list(root: &Path) -> Tree {
     tree.listed.sort_unstable();
     tree.listed.dedup();
     tree
+}
+
+#[cfg(not(windows))]
+fn ignore_args(_: &Path, _: &[&String]) -> [&'static str; 3] {
+    ["check-ignore", "--stdin", "-z"]
+}
+
+// On Windows Git compares each stdin path with the entire index. For a large
+// worktree, verify separate, ordinary untracked paths in one pass first.
+// Retain the original command on sparse, unmerged or ambiguous input.
+#[cfg(windows)]
+fn ignore_args(root: &Path, names: &[&String]) -> &'static [&'static str] {
+    if names.len() >= 128 {
+        if let Ok(out) = git(root)
+            .args(["ls-files", "--cached", "--stage", "-t", "-z", "--full-name"])
+            .output()
+        {
+            if out.status.success() && separate_paths(&out.stdout, names) {
+                return &["check-ignore", "--no-index", "--stdin", "-z"];
+            }
+        }
+    }
+    &["check-ignore", "--stdin", "-z"]
+}
+
+#[cfg(any(windows, test))]
+fn separate_paths(data: &[u8], names: &[&String]) -> bool {
+    let Some(records) = data.strip_suffix(&[0]) else {
+        return false;
+    };
+    let mut files = HashSet::new();
+    let mut parents = HashSet::new();
+    for path in names {
+        if path.contains(['[', ']', '*', '?']) {
+            return false;
+        }
+        let key = nfc(path).to_lowercase();
+        for (slash, _) in key.match_indices('/') {
+            parents.insert(key[..slash].to_owned());
+        }
+        files.insert(key);
+    }
+    for line in records.split(|&b| b == 0) {
+        let Ok(line) = std::str::from_utf8(line) else {
+            return false;
+        };
+        let Some((meta, name)) = line.split_once('\t') else {
+            return false;
+        };
+        if !(meta.starts_with("H 100644 ") || meta.starts_with("H 100755 "))
+            || !meta.ends_with(" 0")
+            || name.is_empty()
+        {
+            return false;
+        }
+        let key = nfc(name).to_lowercase();
+        if files.contains(&key)
+            || parents.contains(&key)
+            || key
+                .match_indices('/')
+                .any(|(slash, _)| files.contains(&key[..slash]))
+        {
+            return false;
+        }
+    }
+    true
+}
+
+#[test]
+fn unknown_inputs_keep_git_index_checks() {
+    let file = String::from("experiences/app/draft.ts");
+    let names = [&file];
+    for pattern in ['[', ']', '*', '?'] {
+        let alias = format!("experiences/app/{pattern}.ts");
+        assert!(!separate_paths(b"H 100644 abc 0\tother\0", &[&alias]));
+    }
+    assert!(separate_paths(
+        b"H 100644 abc 0\texperiences/app/main.js\0",
+        &names
+    ));
+    for input in [
+        &b"H 100644 abc 0\tExperiences/app/Draft.ts\0"[..],
+        b"H 100755 abc 0\texperiences/app\0",
+        b"H 100644 abc 0\texperiences/app/draft.ts/child.js\0",
+        b"H 120000 abc 0\tother\0",
+        b"H 100644 abc 2\tother\0",
+        b"H 160000 abc 0\tother\0",
+        b"S 100644 abc 0\t.gitignore\0",
+        b"M 100644 abc 2\tother\0",
+        b"H 100644 abc 0\tpartial",
+        b"invalid\0",
+    ] {
+        assert!(!separate_paths(input, &names));
+    }
 }
