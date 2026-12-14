@@ -13,7 +13,8 @@
 //   사람이 그 문의를 답변 완료나 종결로 옮기면 풀리며, 그 행이 다시 답할 문의가 되면 다시 막힌다. uncertain을 끝내는 길은 나간 흔적(→ sent)과
 //   사람의 풀기(cli.mjs 풀기, → failed) 둘뿐이다.
 import { 종류, 승인글, 거절글, 답할상태, 묶기, 묶음서명, 묶음열쇠, 기다린날, 기다린시간, 대표행, 맥락만들기, 카드지문, 카드머리, 카드준비, 손님이름들, 행지문, 행글지문, 답할행인가, 필수글, 승인함보임, 거절서명, 수명판정, 버스산것, 가림, 시각읽기, 감시id } from './핵심.mjs';
-import { 원장읽기, 원장쓰기 } from './원장.mjs';
+import { 원장읽기, 원장쓰기, 운영원장인가 } from './원장.mjs';
+import { 견적대상, 견적안내, 견적준비, 견적붙이기, 견적보관, 권리경고 } from './견적.mjs';
 import crypto from 'node:crypto';
 
 const 분 = 60_000;
@@ -463,11 +464,12 @@ export function 남은카드낡음(카드, g, 기록) {
  *   그 분께 보내는 중이거나 나갔는지 모르는 카드가 이 행들과 겹치면 올리지 않는다. 같은 지문의 닫힌 카드는 덮지 않는다.
  *   n: 그 묶음에서 몇 번째 카드인지. 다시 올리기(같은 초안)는 앞 번호를 그대로 주고, 새 초안은 비워 다음 번호를 쓴다
  */
-export async function 카드올리기({ group, draft, review = null, dir, 원장, 액션, 액션옵션 = {}, now = Date.now(), 손초안 = false, n: 준번호 = null, 본기록 = null }) {
+export async function 카드올리기({ group, draft, review = null, dir, 원장, 액션, 액션옵션 = {}, now = Date.now(), 손초안 = false, n: 준번호 = null, 본기록 = null, 견적 = null }) {
   const rowIds = group.rows.map((r) => r.id);
   // 쓰기전: 원장에 아무것도 적기 전에 멈췄다(초안 회차가 그 묶음을 쉬게 하거나 새로 쓰게 적는다)
   if (!group.test && 막힌카드(원장, group)) return { ok: false, 쓰기전: true, 막힘: true, error: 'HELD: 이 분께 보내던 답장이 나갔는지 아직 확인하지 못했다' };
-  const 준비 = 카드준비({ group, draft, review, now });
+  // 먼저 파일이 없는 경우에도 읽을 수 있는 안내를 원장에 적는다.
+  let 준비 = 카드준비({ group, draft: 견적붙이기(draft, 견적), review, now });
   if (!준비.ok) return { ok: false, 쓰기전: true, error: 오류글(`${준비.code}: ${준비.problems.join(' / ')}`) };
   const 머리 = 카드머리({ group, draft: 준비.draft, now });
   const signature = 묶음서명(group);
@@ -504,6 +506,16 @@ export async function 카드올리기({ group, draft, review = null, dir, 원장
   const 거절들 = (앞.rejected || []).filter((s) => !(손초안 && String(s).split('#')[0] === 행열쇠));
   원장.groups[group.refId] = { rejected: 거절들, signature, fingerprint, posts: Math.max(Number(앞.posts) || 0, n), state: 'drafted', failures: 0, updatedAt: 때(now) };
   원장쓰기(dir, 원장, { now });
+  // 원장 쓰기와 카드 검사를 통과한 자동 초안만 보관한다. 파일명은 내부 안내에만 추가한다.
+  if (견적?.pdf && !group.test && !손초안 && !권리경고(draft)) {
+    const 완성 = 카드준비({ group, draft: 견적붙이기(draft, 견적, true), review, now });
+    if (완성.ok && 완성.draft.subject === 준비.draft.subject && 완성.draft.body === 준비.draft.body &&
+        완성.text.includes(견적.id+'.pdf') && 견적보관(견적)) {
+      준비 = 완성;
+      원장.cards[fingerprint].draft = 준비.draft;
+      원장쓰기(dir, 원장, { now });
+    }
+  }
   const r = await 액션.보내기({
     kind: 종류, refId: group.refId, fingerprint, text: 준비.text, okLabel: 승인글, noLabel: 거절글,
     // 승인함으로는 제목, 요약, 기다린 날, 시험 표시만 간다(워크스페이스승인동기.js 액션항목). 행 id와 서명은 이 PC의 액션 state에만 남는다
@@ -536,7 +548,7 @@ export async function 카드올리기({ group, draft, review = null, dir, 원장
  *   마감(벽시계 ms)까지 초안최소남은ms가 남지 않으면 새 묶음을 시작하지 않는다(예약 시간 제한에 걸려 원장을 못 남기고 끊기지 않게).
  *   시험 회차(시험행)는 앞 시험 카드의 대기, 거절, 쉼과 상관없이 늘 새로 쓴다(같은 기능 점검 문의로 다시 시험할 수 있게, 12-12 카본 A4).
  */
-export async function 초안회차({ ws, items, 액션, 액션옵션 = {}, dir, 초안쓰기, now = Date.now(), 최대 = 3, 실행 = false, 시험행 = '', 마감 = Infinity, 시계 = Date.now }) {
+export async function 초안회차({ ws, items, 액션, 액션옵션 = {}, dir, 초안쓰기, now = Date.now(), 최대 = 3, 실행 = false, 시험행 = '', 마감 = Infinity, 시계 = Date.now, 견적설정 }) {
   const out = { candidates: [], drafted: [], reposted: [], skipped: [], failed: [] };
   // 이 회차가 본 문의 접수의 발송 기록. 카드에 적어 그 뒤에 새로 남은 기록만 남의 발송으로 보고(12-13 GPT GA1), 메일을 보낸 기록이 있는 닫힌 문의의 답을
   // 맥락에 싣는다(GA3). 못 읽으면 이번 회차는 카드를 쓰거나 올리지 않는다(미리보기는 후보만 보인다).
@@ -621,15 +633,24 @@ export async function 초안회차({ ws, items, 액션, 액션옵션 = {}, dir, 
     쓴수++;
     if (!실행) continue;
     // 초안쓰기도 이 회차의 시계로 마감을 잰다(가상 시계로 시험할 때 회차와 초안쓰기가 남은 시간을 다르게 보지 않게, 12-13 GPT C1)
-    const r = await 초안쓰기(맥락만들기(g, { now, 보낸기록들: 본기록 }), { 이름들: 손님이름들([...g.rows, ...g.history]), 마감, 시계 });
+    const 대상 = 견적대상(g);
+    const 맥락 = 맥락만들기(g, { now, 보낸기록들: 본기록 });
+    if (대상.length) 맥락.견적안내 = 견적안내(대상);
+    const r = await 초안쓰기(맥락, { 이름들: 손님이름들([...g.rows, ...g.history]), 마감, 시계 });
     if (!r?.ok) {
       쉬게(r?.problems || [], { 시간부족: Boolean(r?.시간부족) });
       out.failed.push({ ...표, why: (r?.problems || []).slice(0, 3).map((x) => 오류글(x, 200)) });
       continue;
     }
+    // 초안과 말 검사가 끝나야 단가를 읽고, 그 사이 바뀐 문의라면 PDF도 남기지 않는다.
+    const 산출 = 대상.length && !권리경고(r.draft) && (운영원장인가(dir) || 견적설정?.folder)
+      ? 견적준비(대상, sig, now, 견적설정) : null;
     const 다시봄 = await 올리기전();
     if (!다시봄.group) { out.skipped.push({ ...표, why: 다시봄.why }); continue; }
-    const c = await 카드올리기({ group: 다시봄.group, draft: r.draft, review: r.review || null, dir, 원장, 액션, 액션옵션, now, 본기록 });
+    if (산출 && JSON.stringify(견적대상(다시봄.group)) !== JSON.stringify(대상)) {
+      out.skipped.push({ ...표, why: 'changed' }); continue;
+    }
+    const c = await 카드올리기({ group: 다시봄.group, draft: r.draft, 견적: 산출, review: r.review || null, dir, 원장, 액션, 액션옵션, now, 본기록 });
     if (!c.ok && c.쓰기전 && !c.막힘 && !c.번호겹침) 쉬게([String(c.error)]);
     (c.ok ? out.drafted : out.failed).push({ ...표, language: r.draft.language, verdict: r.review?.verdict || null, ...(c.ok ? (c.token ? { token: c.token } : {}) : { why: [오류글(c.error)] }) });
   }

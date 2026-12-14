@@ -43,8 +43,14 @@ const 시각값 = (row) => {
 // 어긋나지 않게 한다(12회차 카본 F)
 // 줄바꿈은 CR, LF와 함께 유니코드 줄 구분자(U+2028, U+2029)와 NEL, 세로 탭, 쪽 넘김도 LF 하나로 맞춘다. 「이름: 김서연\u2028관심: 한국어」처럼
 // 한 줄로 읽혀 이름 칸을 찾지 못하고 모델 입력에 이름이 남지 않게 한다(13회차 GPT)
-const 손님글 = (message) => String(message || '').normalize('NFC').replace(/\r\n?|[\u2028\u2029\u0085\u000b\u000c]/gu, '\n');
+export const 손님글 = (message) => String(message || '').normalize('NFC').replace(/\r\n?|[\u2028\u2029\u0085\u000b\u000c]/gu, '\n');
 const 첫줄 = (row) => 손님글(row?.message).split(/\r?\n/)[0].trim();
+export const 견적상품 = (row) => {
+  const title = 첫줄(row);
+  if (['[한글 이름 선물 견적]', '[Hangul name gift quote]'].includes(title)) return 'name';
+  if (['[호텔 프런트 교육 견적]', '[Hotel front desk training quote]'].includes(title)) return 'hotel';
+  return '';
+};
 const 시험행인가 = (row) => Boolean(row?.classification?.isTest || row?.classification?.category === 'test');
 
 // 권리 요청(개인정보 삭제, 열람, 동의 철회, 수신 거부)으로 보이는 글. 문의 접수 분류기(website-inquiry-service.mjs rightsHint)는 한국어만 보므로
@@ -65,6 +71,19 @@ const 영어연락자리식 = /\b(?:delet\w*|eras\w*|withdr[ae]w\w*|remov\w*|cor
 // 수신 중단 말(12-13 GPT GB10): 대상 낱말(정보, 이메일 등)이 없어도 이 말만으로 권리 요청으로 본다. 목록 밖 표현은 승인하실 때 맥락으로 거른다(한계).
 // 「stop sending emails to this address」처럼 me가 없는 말과 unsubscribed, opted out 같은 꼴도 잡는다(11회차 GPT)
 const 수신중단식 = /\b(?:remove me from|take me off|stop (?:e-?mailing|sending|contacting|messaging|texting|mailing)\b|(?:do not|don'?t|never) (?:e-?mail|contact|message|text|send) me|no (?:more|further) (?:e-?mails?|messages?|newsletters?)|take my (?:e-?mail(?: address)?|address|name|details|number) off|(?:no longer|do not|don'?t) (?:want|wish) to hear from|unsubscrib\w*|opt(?:ed|ing|s)?[- ]?out\b|(?:don'?t|do not|no longer) (?:want|wish) to (?:receive|get) (?:any )?(?:more )?(?:e-?mails?|messages?|newsletters?))\b|수신\s*거부|(?:이메일|메일|문자|연락)\s*(?:은|을|를|도)?\s*(?:더\s*(?:이상|는)\s*)?(?:그만|보내지\s*(?:마|말)|하지\s*(?:마|말)|사절)|(?:이메일|메일|문자|연락|소식)\s*(?:은|을|를|도)?\s*(?:더\s*(?:이상|는)\s*)?(?:받고\s*싶지\s*않|받기\s*싫|안\s*받고\s*싶|받지\s*않겠)|그만\s*(?:보내|연락)|жагсаалтаас\s+хас|битгий\s+(?:илгээ|холбогд|бич)|отпи[сш]|не\s+(?:пишите|присылайте|отправляйте)\s+мне|удалите\s+меня/iu;
+// 홈페이지가 미리 채우는 호텔 견적 첫 두 줄에서 요금 정정만 업무 동작이다.
+// 원문과 별도 권리 판정은 보존하고, 뒤에 적은 요청과 '정보' 등의 대상은 그대로 검사한다.
+const 호텔기본문장 = [
+  ["[호텔 프런트 교육 견적] 호텔 한 지점 프런트팀의 미니바 요금 정정과 공항버스 안내 두 실습 유료 교육에 대한 무료 견적을 요청합니다. 교육 진행은 2027년 2월부터 희망하며, 직원과 고객 정보는 본문에 적지 않고 아래에 예산과 희망 구매 시기만 남깁니다.", '미니바 요금 정정', '미니바 요금'],
+  ["[Hotel front desk training quote] I would like a free quote for paid front desk training for one hotel branch covering two practice exercises in minibar billing corrections and airport bus guidance from February 2027 onward. I am leaving out staff and guest details and sharing only our budget and purchase timing below.", 'minibar billing corrections', 'minibar billing'],
+];
+function 권리행동글(text) {
+  const start = text.trimStart();
+  for (const [prefix, action, label] of 호텔기본문장) {
+    if (start === prefix || start.startsWith(prefix+' ')) return text.replace(action, label);
+  }
+  return text;
+}
 export const 권리요청의심 = (message) => {
   // 줄바꿈과 겹친 빈칸은 한 칸으로 본다(「stop emailing⏎me」도 한 줄로 쓴 것과 같게, 12-13 GPT GD5).
   // 휴대폰이 넣는 둥근 작은따옴표(don’t)는 곧은 따옴표로 본다(12-13 카본 D4)
@@ -73,7 +92,7 @@ export const 권리요청의심 = (message) => {
   return /\b(?:GDPR|CCPA|unsubscribe|opt[- ]?out|right to be forgotten)\b|개인\s*정보|personal\s+data|хувийн\s+мэдээлэл|персональн/iu.test(글)
     || 수신중단식.test(글)
     || 영어연락자리식.test(글)
-    || 권리식들.some(([무엇, 하기]) => 무엇.test(글) && 하기.test(글));
+    || 권리식들.some(([무엇, 하기]) => 무엇.test(글) && 하기.test(권리행동글(글)));
 };
 /** 개인정보 요청(확정 또는 확인 대기)이거나 그렇게 보이는 행. 이런 행이 하나라도 있는 분께는 자동 초안을 쓰지 않고 그 글을 모델에 넘기지 않는다 */
 export const 권리행인가 = (row) => row?.classification?.category === 'privacy' || Boolean(row?.classification?.reviewNeeded) || 권리요청의심(row?.message);
@@ -392,6 +411,16 @@ export const 공통사실 = Object.freeze([
  *   유학 비용 확인: experiences/study-cost-check(https://synk.im/study-abroad/check/), 캐스팅북: 위 캐스팅기본글들
  */
 export const 사실표 = Object.freeze([
+  {
+    맞음: r => 견적상품(r) === 'name',
+    화면: '한글 이름 선물 견적 요청',
+    사실: ['한글 이름 포스터와 따라 쓰기 연습지 두 쪽 PDF를 유료로 만든다. 견적은 무료이고 주문이나 결제가 되지 않는다.'],
+  },
+  {
+    맞음: r => 견적상품(r) === 'hotel',
+    화면: '호텔 프런트 교육 견적 요청',
+    사실: ['미니바 청구 오류 정정과 공항버스 안내를 실습하는 유료 교육이다. 견적은 무료이고 신청만으로 수업이나 결제를 확정하지 않는다.'],
+  },
   {
     맞음: (r) => r.registration?.productId === 'app-reserve' || 첫줄(r) === '[SYNK 사전예약]',
     화면: '앱 출시 사전예약 화면(synk.im/reserve/)',
@@ -897,6 +926,10 @@ export function 카드준비({ group, draft, review = null, now = Date.now() }) 
 // 카드 제목의 이름: 등록 화면 이름이 있는 가장 오래된 문의, 없으면 가장 오래된 문의의 분류(캐스팅북 기본 문장 같은 빈 글보다 먼저 낸 것이 손님의 본뜻이다)
 // 카드 제목에 실리는 이름도 이름과 연락처를 가린다(12-13 GPT GD4)
 const 묶음이름 = (group) => {
+  const 견적들 = new Set(group.rows.map(견적상품).filter(Boolean));
+  if (견적들.size === 2) return '이름 선물과 호텔 교육 견적';
+  if (견적들.has('name')) return '한글 이름 선물 견적';
+  if (견적들.has('hotel')) return '호텔 프런트 교육 견적';
   const r = group.rows.find((x) => x.registration?.label) || group.rows[0];
   const 이름 = r.registration?.label || r.classification?.label || String(r.type || '').split('·')[0].trim() || '문의';
   return 글가림(String(이름).replace(/\s*·\s*/g, ', '), 손님이름들([...(group.rows || []), ...(group.history || [])]));
