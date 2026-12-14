@@ -29,15 +29,3 @@
   const onWide = () => { if (wide.matches && btn.getAttribute('aria-expanded') === 'true') set(false); };
   if (wide.addEventListener) wide.addEventListener('change', onWide); else if (wide.addListener) wide.addListener(onWide);
 })();
-
-// 휴대폰 첫 화면: 옆으로 미는 구역 카드의 높이를 첫 판 아래 남은 높이에 맞춘다(brief.css의 --hero-h).
-// 글꼴이 늦게 와 첫 판 높이가 바뀌거나 창 크기가 바뀌면 다시 잰다
-(() => {
-  const sig = document.querySelector('.say-sig');
-  const lands = document.querySelector('.lands');
-  if (!sig || !lands) return;
-  const set = () => lands.style.setProperty('--hero-h', `${Math.round(sig.getBoundingClientRect().height)}px`);
-  set();
-  addEventListener('resize', set);
-  if (document.fonts && document.fonts.ready) document.fonts.ready.then(set);
-})();
