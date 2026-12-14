@@ -14,11 +14,11 @@ AI 시대의 병목은 이제 「생성」이 아니라 **실행 조작(손), �
 | 기존 | **솔리오 (Solio)** | 1인 사장님 AI 사무실(손) | PC 앱(Electron) + 계정 웹 | 4축(점검실 · 사무실 · 디자인실 · 커스텀) | `desktop/README.md` |
 | 기존 | **SYNK 모티프 (Motif)** | 나를 아는 개인화 엔진(맥락) | `packages/motif/` + MCP/CLI | 2층 구조 · 7축 성격 · 5종 패킷 | `docs/오리진/SYNK_모티프_파이프라인.md` |
 | 기존 | **SYNK Calm** | 과열된 뇌 3분 회복(식히기) | 독립 웹(`synk.im/calm/`) + PC 곁창 | `experiences/synk-calm/`, `desktop/src/calm-window.cjs` | `experiences/synk-calm/` |
-| **신규 3** | **Solio Pick** | 블라인드 1:1 토너먼트 결단 + 취향 기준표 자동 추출 | **솔리오 PC 앱 전역 내장 모듈** | 디자인실 · 브랜딩 · 홈페이지 · 아이디어 · 자동답장 · 숏폼 + **모티프 행동 증거** | [03_Solio_Pick_설계.md](03_Solio_Pick_설계.md) |
-| **신규 1** | **SYNK Proof** | AI 티 제거 · 사실/출처 검증 · 독자 시선 최종 마감기 | 독립 웹(`synk.im/proof/`) + 솔리오 곁창/내장 | 모티프 내 문체 + `solio-mentor-anonymizer.cjs` + 내부 슬롭 점검표 | [01_SYNK_Proof_설계.md](01_SYNK_Proof_설계.md) |
-| **신규 2** | **SYNK Think** | AI에 묻기 전 90초 음성 사고 정리기(뇌 시동) | 독립 웹(`synk.im/think/`) + 솔리오 곁창(Calm 짝꿍) | `packages/motif/src/voice-vessel.mjs` + 솔리오/외부 AI 원클릭 전송 | [02_SYNK_Think_설계.md](02_SYNK_Think_설계.md) |
-| **신규 4** | **SYNK Shield** | 오픈소스 조합 AI 시대 통합 PC · 앱 · 개인정보 · 사기 방패 | **Rust 코어 + 데스크톱 앱** + 솔리오 점검실 통합 + 모바일 확장 | `desktop/src/pc-security-audit.cjs` + `solio-mentor-anonymizer.cjs` + 검증 오픈소스 10종 | [04_SYNK_Shield_설계.md](04_SYNK_Shield_설계.md) |
-| **신규 5** | **SYNK Filter** | 90% 잡음을 버려 주는 초개인화 정보 다이어트 | 독립 웹(`synk.im/filter/`) + 솔리오 곁창 + 오디오 브리핑 | 모티프 목표/관심사 + 브리핑 라디오 오디오 파이프라인 + Calm 톤 UI | [05_SYNK_Filter_설계.md](05_SYNK_Filter_설계.md) |
+| **신규 3** | **Solio Pick** | 블라인드 1:1 토너먼트 결단 + 취향 기준표 자동 추출 | **솔리오 PC 앱 전역 내장 모듈** | 디자인실 · 브랜딩 · 홈페이지 · 아이디어 · 자동답장 · 숏폼 + **모티프 행동 증거** | [WaveA_정밀계약_20261209.md](WaveA_정밀계약_20261209.md) |
+| **신규 1** | **SYNK Proof** | AI 티 제거 · 사실/출처 검증 · 독자 시선 최종 마감기 | 독립 웹(`synk.im/proof/`) + 솔리오 곁창/내장 | 모티프 내 문체 + `solio-mentor-anonymizer.cjs` + 내부 슬롭 점검표 | [WaveA_정밀계약_20261209.md](WaveA_정밀계약_20261209.md) |
+| **신규 2** | **SYNK Think** | AI에 묻기 전 90초 음성 사고 정리기(뇌 시동) | 독립 웹(`synk.im/think/`) + 솔리오 곁창(Calm 짝꿍) | `packages/motif/src/voice-vessel.mjs` + 솔리오/외부 AI 원클릭 전송 | [WaveA_정밀계약_20261209.md](WaveA_정밀계약_20261209.md) |
+| **신규 4** | **SYNK Shield** | 오픈소스 조합 AI 시대 통합 PC · 앱 · 개인정보 · 사기 방패 | **Rust 코어 + 데스크톱 앱** + 솔리오 점검실 통합 + 모바일 확장 | `desktop/src/pc-security-audit.cjs` + `solio-mentor-anonymizer.cjs` + 검증 오픈소스 10종 | [WaveB_SYNK_Shield_초기설계_20261209.md](WaveB_SYNK_Shield_초기설계_20261209.md) |
+| **신규 5** | **SYNK Filter** | 90% 잡음을 버려 주는 초개인화 정보 다이어트 | 독립 웹(`synk.im/filter/`) + 솔리오 곁창 + 오디오 브리핑 | 모티프 목표/관심사 + 브리핑 라디오 오디오 파이프라인 + Calm 톤 UI | [WaveC_SYNK_Filter_초기설계_20261209.md](WaveC_SYNK_Filter_초기설계_20261209.md) |
 
 ---
 

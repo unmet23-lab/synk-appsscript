@@ -19,11 +19,6 @@ const rows=[
  ['lesson-rules','teaching','강사 수업 규칙','수업 진행·조·역할·결석·지각·교실 규칙과 차시 기록','SYNK LAB 강사','수업 규칙 · 개정 대조',lab+'SYNK LAB 강사 수업 규칙.txt'],
  ['weekly-plan','teaching','주간 교안 양식','주 5차시·14칸, 목표·오류·확장 과제·회고와 작성 견본','SYNK LAB 강사','교안 원문',lab+'SYNK LAB 주간 교안 양식.txt'],
  ['tasks','teaching','소그룹 과업 은행','정보 차·합의·창작·조사·게임 과업 20개와 확장 방법','SYNK LAB 강사','수업 과업 원문',lab+'SYNK LAB 소그룹 과업 은행.txt'],
- ['operations','operations','학원 운영 시스템','출결·기록·앱·강사·학부모·원장 업무와 준비 항목','LAB 내부 운영진','운영 대장 · 기록',lab+'05_운영_시스템.txt'],
- ['supplies','operations','비품 체크리스트','필수·권장·후순위 비품, 굿즈와 조달 준비','LAB 운영·공간 담당','구매 준비 원문',lab+'06_비품_체크리스트.txt'],
- ['space-design','operations','방별 공간과 하루 운영','각 방의 쓰임, 수납·관리·등하원·직원 개점과 마감','LAB 공간·운영 담당','2026-10-01 통합 설계','docs/오프라인_공간설계/방별_인테리어_디자인_20260929.md'],
- ['space-layout','operations','공간과 수업 촬영','현재 배치, 교실·사무실·상담·포토실과 촬영 방식','LAB 공간·수업 촬영 담당','6안 통합 설계','docs/오프라인_공간설계/평면도_20260929/공간과_촬영_통합설계.md'],
- ['main-room','operations','메인 룸 인테리어 원본','거울·커튼·바닥·조명·다크 촬영 배경의 출발점','LAB 공간 담당','보존 원문 · 최신안 연결',lab+'07_SYNK_메인룸_인테리어.txt'],
  ['lab-detail','operations','LAB 운영 상세서','수업 구조, 교재·앱·엔진·고객과 개원 준비','LAB 내부 운영진','내부 상세 원문','docs/정본/SYNK LAB/SYNK LAB 상세서.txt'],
  ['vision','company','회사와 브랜드의 비전','SYNK·LAB·SHIFT·PULSE·PATH의 현재 역할과 지향점','회사 공통','현재 비전 정본','docs/비전_정본.md'],
  ['philosophy','company','우리가 일하는 기준','개인화, 실제 이용 결과, 판단·협업·성장과 기록','회사 공통','현재 철학 정본','docs/SYNK_철학.md'],
@@ -56,11 +51,6 @@ const notes={
  'lesson-rules':'원문의 소그룹 20분 표는 이전 구성입니다. 최신 기준은 커리큘럼 정본의 90분 안에 그룹별 발화 30분입니다. 나머지 블록의 분 단위 재배분은 아직 이 안내에서 정하지 않습니다. LAB 강사용 규칙이며 앱 자동화 설명은 실제 연결 상태와 구분합니다.',
  'weekly-plan':'양식에 인용된 옛 소그룹 시간은 최신 커리큘럼의 그룹별 발화 30분 기준과 대조합니다. 앱 초안 생성 설명은 구현 완료의 증거가 아닙니다.',
  tasks:'과업은 최신 커리큘럼의 그룹별 발화 30분 기준에 맞춰 준비합니다. 옛 20분 구성을 현행 시간표로 안내하지 않습니다.',
- operations:'작성 당시의 코드 실측·구현 상태를 담은 운영 대장입니다. 「이미 돈다」 표기는 현재 라이브 운영이나 새 연결의 검증 결과를 대신하지 않습니다.',
- supplies:'구매 준비 자료입니다. 옛 수량·가격·장비는 최신 공간안과 실제 견적을 대조하며 구매 완료로 표시하지 않습니다.',
- 'space-design':'현재 6안의 공간·브랜드·하루 운영 개념 설계입니다. 실측·제품 선정·설비 검토·견적·시공과 실제 운영은 확인 전입니다.',
- 'space-layout':'현재 배치와 장비를 연결하는 개념안입니다. 치수·수량은 실측이나 법적 수용인원 검증 결과가 아닙니다.',
- 'main-room':'v7 본문을 보존한 원본입니다. 현재 방 배치와 운영은 방별 공간·공간과 수업 촬영의 최신 통합안을 함께 확인합니다.',
  'lab-detail':'내부 준비 자료입니다. 현재 비전·커리큘럼·학생 복지·공간 통합안을 각각 우선합니다.',
  'company-intro':'소개 원문과 현재 비전을 함께 읽습니다. 과거 일정·구현 상태·사업 설명이 다르면 현재 담당 정본을 우선합니다.',
  'company-master':'내부 원문 지도입니다. 옛 조직 표기와 구현 상태는 현재 비전·담당 문서·실제 구현에서 다시 확인합니다.',
@@ -75,7 +65,6 @@ const shortcuts={
  crew:[['직원 복지','crew-handbook','일상을 받치는 것'],['급여·시즌 평가','pay','7장.'],['학생 자료와 동의','privacy','미성년자']],
  student:[['최신 학생 복지 7가지','student-welfare','현재 정리된 학생 복지안'],['장학 선정·지급','scholarship','§4.'],['월 1회 포토부스','photobooth','학생이 얻는 경험']],
  teaching:[['90분 수업·그룹 발화 30분','curriculum','SYNK LAB 수업 커리큘럼 정본'],['주간 교안 14칸과 견본','weekly-plan','열네 칸'],['소그룹 과업 20개','tasks','스무 장']],
- operations:[['학생 등원부터 하원까지','space-design','21.'],['직원 개점·마감','space-design','22.'],['비품·구매 우선순위','supplies','P0 —']],
  company:[['사업별 역할과 방향','vision',''],['학생을 이해하고 돕는 기준','philosophy','LAB'],['회사·제품 원문 지도','company-master','값은 여기 없다']],
  work:[['학생·학부모 질문','public-faq','30초 안에'],['콘텐츠를 만들기 전에','content-template','시청자가 볼 이유'],['업무 도구 사용법','workspace','']]
 };
@@ -86,9 +75,9 @@ const highlights={
 };
 const related={
  'crew-handbook':['pay','lesson-rules','weekly-plan'],pay:['crew-handbook'],privacy:['crew-handbook','terms'],
- 'student-welfare':['scholarship','photobooth','terms','pathway'],scholarship:['student-welfare'],photobooth:['student-welfare','space-design'],pathway:['student-welfare','vision'],terms:['student-welfare','faq-gates','privacy'],
+ 'student-welfare':['scholarship','photobooth','terms','pathway'],scholarship:['student-welfare'],photobooth:['student-welfare'],pathway:['student-welfare','vision'],terms:['student-welfare','faq-gates','privacy'],
  curriculum:['curriculum-overview','lesson-rules','weekly-plan','tasks','philosophy'],'curriculum-overview':['curriculum','lesson-rules'],'lesson-rules':['curriculum','weekly-plan','tasks'],'weekly-plan':['curriculum','lesson-rules','tasks'],tasks:['curriculum','weekly-plan'],
- operations:['workspace','lab-detail','supplies'],supplies:['space-layout','space-design'],'space-design':['space-layout','photobooth','main-room','supplies'],'space-layout':['space-design','main-room'],'main-room':['space-design','space-layout'],'lab-detail':['vision','curriculum','student-welfare','operations'],
+ 'lab-detail':['vision','curriculum','student-welfare'],
  vision:['philosophy','company-intro','lab-intro','shift-intro'],philosophy:['vision','curriculum','quality'],'company-intro':['vision','company-master'],'company-master':['vision','company-intro','lab-detail'],'lab-intro':['curriculum','student-welfare','lab-detail'],'shift-intro':['vision'],
  'parent-guide':['student-welfare','curriculum','public-faq','parent-speech'],'parent-speech':['parent-guide','public-faq','curriculum'],'public-faq':['faq-gates','terms','student-welfare','curriculum'],'faq-gates':['public-faq','terms'],quality:['content-template','philosophy'],'content-template':['quality','philosophy'],workspace:['crew-handbook']
 };

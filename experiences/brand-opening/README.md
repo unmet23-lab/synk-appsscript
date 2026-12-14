@@ -68,6 +68,6 @@ Google Cloud `gemini-omni-1.1-flash-preview`로 세로 1080×1920·가로 1920×
 
 v2 얼굴 변형, v3 합성 오류, v4 연장 재질 변화, v5 정지처럼 보이는 꼬리 반복, v6 고주파 떨림, v7 눈 변형·떨림은 보존하되 사용하지 않는다. v8 영상 편집 요청은 공급자 차단으로 출력이 없었고 해당 경로를 중단했다. v9 원본의 떨림도 마감 전후를 구분해 보존한다.
 
-[v5 ZIP](delivery/SYNK_오프닝준비_v5_20261009.zip)과 [HyperFrames 합본](../../videos/synk-brand-opening/README.md)은 이전 Veo 출력으로 현재 Omni 웹 적용본을 포함하지 않는다. 현재 변경 범위는 웹의 공통·모바일·PC 입구와 새 원본/마감/웹 MP4다.
+[v5 ZIP](delivery/SYNK_오프닝준비_v5_20261009.zip)과 이전 HyperFrames 합본(`videos/synk-brand-opening/`, 2026-12-14 보관·지웠다)은 이전 Veo 출력으로 현재 Omni 웹 적용본을 포함하지 않는다. 현재 변경 범위는 웹의 공통·모바일·PC 입구와 새 원본/마감/웹 MP4다.
 
 공통 원문: [게임 시작 화면과 브랜드 오프닝](../../docs/디자인/게임_시작화면과_브랜드오프닝.md).

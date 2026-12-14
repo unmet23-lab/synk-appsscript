@@ -20,7 +20,7 @@
 - 내부 정본 근거:
   - 유호님 2026-12-09 지시: 5번 SYNK Filter 개발 준비.
   - 상세 정밀 설계 정본: `docs/SHIFT/신규5종_20261209/WaveC_SYNK_Filter_초기설계_20261209.md` (v0.6, 쟁점 4건 확정 · 마스터 설계 v0.5 정합 · 3자 사전 설계 검토 r1~r3 180건 전량 반영 마감).
-  - 초기 준비서 및 통합 로드맵: `docs/SHIFT/신규5종_20261209/05_SYNK_Filter_설계.md`, `docs/SHIFT/신규5종_20261209/README.md`.
+  - 통합 로드맵: `docs/SHIFT/신규5종_20261209/README.md`.
   - 기존 재사용 자산: `packages/motif/`(목표·관심사), `tools/라디오제작/`(한국어 브리핑 밀도 감각), `experiences/synk-calm/`(오디오 UI 톤).
 
 ## 참고할 최고 사례

@@ -105,7 +105,7 @@ const DICT = {
   studyStore: ['「내 조건」(한국어, 성적, 준비한 돈)과 「다가오는 날」은 계정에 저장되지 않고 이 탭에만 남아요. 탭을 닫거나 로그아웃하면 사라져요.', '“My conditions” (Korean level, grades, funds) and “Coming up” dates are not saved to your account; they stay in this tab only and disappear when you close the tab or sign out.'],
   settleStore: ['「내 날짜」(체류 기간, TOPIK 유효기간, 시간제 취업 시간, 할 일)는 계정에 저장되지 않고 이 탭에만 남아요. 탭을 닫거나 로그아웃하면 사라져요. 「입국 첫 90일」의 입국일과 완료 표시도 마찬가지예요.', '“My dates” (period of stay, TOPIK validity, part-time hours, tasks) are not saved to your account; they stay in this tab only and disappear when you close the tab or sign out. The same goes for your arrival date and checks in “First 90 days”.'],
   toolsLead: ['공식 안내와 별개인 SYNK 페이지예요. 새 탭에서 열리며 PATH 저장 내용과 분리돼요.', 'Separate SYNK pages, not official sources. They open in a new tab, apart from PATH data.'],
-  // 시안 A 확정 문구표(docs/디자인/PATH_전면리디자인_20261208/README.md 4절)
+  // 시안 A 확정 문구표(docs/디자인/PATH_클라이언트_20261214/README.md 4절)
   launch: ['2027년 2월 정식 출시 예정', 'Official launch planned for February 2027'],
   heroTitle: ['한국 유학부터 첫 출근까지 한 화면에서 준비합니다', 'Prepare from studying in Korea to your first day at work, on one screen'],
   heroSubN: ['실제 대학 모집 요강 비교, 한국 일터 실사 VR 체험, {n}건의 실시간 한국 근무 공고를 지금 바로 이용할 수 있습니다.', 'Compare real admissions guides, try live-action VR of Korean workplaces and browse {n} live job postings in Korea right now.'],

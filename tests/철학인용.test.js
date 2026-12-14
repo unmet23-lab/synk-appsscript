@@ -56,7 +56,7 @@ test('④ 면제 — 역사 문서는 면제이고 담당 설계는 면제가 �
   assert.equal(도구.면제인가('docs/_archive/SYNK_철학_v1.24_20260909.md'), true);
   assert.equal(도구.면제인가('docs/_ops/심문결과/코어엔진_설계-전건판정.md'), true);
   assert.equal(도구.면제인가('docs/_ops/결정.md'), true);
-  assert.equal(도구.면제인가('docs/앱재설계_v2.md'), false);
+  assert.equal(도구.면제인가('docs/한국어앱_체계설계_20261213.md'), false);
   assert.equal(도구.면제인가('docs/엔진8종_상향설계_v3.md'), false);
 });
 

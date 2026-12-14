@@ -87,9 +87,6 @@ const 제외 = [
     + '정본 서체를 상대 경로로 싣는다 — 정본이 바뀌면 견본도 같이 따라간다. 파일 하나로 내보내지 않아 심지 않는다'
     + '(10-02 git 밖 원본 커밋 때 처음 추적).'],
   /* 10-03 — ⑦ 이 잡은 49벌 중 «만들기 단계의 입력»인 열세 벌. 산출물은 서체를 싣고 ⑦ 을 통과한다. */
-  [/^docs\/(앱로드맵_20260921|엔진\/지도_20260921)\/template\.html$/, '만들기 틀이다. 같은 폴더의 `build.cjs` 가 '
-    + '틀의 `__FONTS__` 자리에 정본 SUIT 를 data URI 로 채워 산출물(`SYNK_WORLD_앱로드맵_20260921.html` · '
-    + '`SYNK_Atlas_엔진지도_20260921.html`)을 쓴다 — 산출물은 ⑦ 을 그대로 통과한다. 틀이 이름만 적는 것이 이 통로의 설계다.'],
   [/^docs\/마케팅\/SYNK_인터뷰_20260923\/세로클립_20260927\/kit-v1\/template\.html$/, '세로 클립 공용 틀이다. '
     + '`build.mjs` 가 이 틀로 `clips/<키>/index.html` 을 쓰고 키트 사본을 그 폴더의 `assets/synk-kit/` 에 넣는다. '
     + '틀의 `@font-face` 상대 경로는 클립 폴더에서 풀리는 경로라 틀 자리에는 서체 파일이 없다 — 만들어진 클립 일곱 벌은 ⑦ 을 통과한다.'],
@@ -158,13 +155,8 @@ const 서체를심은지면 = [
      이들은 CDN 이 막힌 적이 없다. 애초에 웹폰트를 «안 불러서» 지금껏 시스템 고딕이었다. */
   'bots/오버레이/전광판.html',
   'docs/12축이_못만드는것_2026-08-18.html',
-  'docs/SHIFT/마케팅_정찰_2026-09-02.html',
   'docs/SHIFT/배너/시안.html',
-  'docs/SHIFT/온라인마케팅_최종표.html',
-  'docs/SHIFT/인증서_설명서_시안.html',
-  'docs/SHIFT/채널단장_시안.html',
   'docs/SHIFT/프로필/시안.html',
-  'docs/SHIFT/한차원_2026-09-02.html',
   'docs/SYNK_로드맵.html',
   'docs/SYNK_이야기.html',
   'docs/tools/_bracket_probe/before_after.html',
@@ -175,11 +167,6 @@ const 서체를심은지면 = [
   'docs/마스코트_동반자층.html',
   'docs/마케팅_지금과새안_2026-09-03.html',
   'docs/명품갭_판정_2026-08-26.html',
-  'docs/발표물/로고/2차_k정제_AI추천_0818.html',
-  'docs/발표물/로고/스플래시_잉크카드.html',
-  'docs/발표물/로고/실물시트.html',
-  'docs/발표물/로고/트렌디_개선안_대조.html',
-  'docs/발표물/로고/후보시트.html',
   'docs/브랜드킷.html',
   'docs/심문표식_판정_2026-09-01.html',
   'docs/이해대장.html',

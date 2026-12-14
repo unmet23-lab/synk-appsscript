@@ -251,7 +251,7 @@ def main():
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>SYNK 브랜드 킷</title>
 <!-- 파생: docs/디자인_토큰.json · docs/캐릭터/펠트패치_0815/라이브러리.json · docs/발표물/_브랜드킷.md -->
-<!-- 로고 = docs/로고_중립색_정본_v1.md · 사진형 배치명세 · 조립: python tools/브랜드킷조립.py -->
+<!-- 로고 = docs/디자인/브랜드로고_정본_20261209/README.md · 사진형 배치명세 · 조립: python tools/브랜드킷조립.py -->
 <style>
 /* 값은 전부 토큰 «시맨틱»에서 온다 — 어느 색을 어디 쓸지는 이 파일이 정하지 않는다. */
 :root {{ --paper:{라["바탕"]}; --ink:{라["잉크"]}; --navy2:{다["바탕"]}; --navy3:{라["보조잉크"]};
@@ -350,7 +350,7 @@ footer {{ padding:26px 8% 40px; font-size:12px; color:var(--slate2) }}
   <tr><td>작은 인쇄 · 정확한 도형 · 1도 인쇄</td><td>현행 정밀 SVG — 실제 크기의 철자와 윤곽 확인</td></tr>
   <tr><td>앱 상단바 · 진행 · 로딩 · 도장 · 워터마크</td><td>기호 <code>&lt;</code> 자수판 — 이름을 반복하지 않는 자리</td></tr>
   <tr><td>별도 승인 심볼 자리</td><td>S1 · 고리 · 배지 원본을 승인 용도에 맞게 사용</td></tr></table>
-  <p class="lead" style="margin-top:14px">원본·비율·사용 기준: <a href="홍보물/마케팅실행_20260909/브랜드킷/index.html">현행 사진형 펠트 킷</a> · <a href="로고_중립색_정본_v1.md">로고 정본</a></p>
+  <p class="lead" style="margin-top:14px">원본·비율·사용 기준: <a href="홍보물/마케팅실행_20260909/브랜드킷/index.html">현행 사진형 펠트 킷</a> · <a href="디자인/브랜드로고_정본_20261209/README.md">로고 정본</a></p>
 </section>
 
 <section>
@@ -421,7 +421,7 @@ footer {{ padding:26px 8% 40px; font-size:12px; color:var(--slate2) }}
   <ul>{감각li}</ul>
 </section>
 
-<footer>정본 사슬 — 색·서체·감각·사운드·재질 값: docs/디자인_토큰.json · 규칙 전문: DESIGN.md · 컨셉: docs/디자인_컨셉_정본_v1.md ·
+<footer>정본 사슬 — 색·서체·감각·사운드·재질 값: docs/디자인_토큰.json · 규칙과 컨셉: DESIGN.md ·
 로고 도형: docs/발표물/_브랜드킷.md §3 · 재질 역할 장부: docs/캐릭터/펠트패치_0815/라이브러리.json ·
 마스코트 렌더 정본: {마스코트정본폴더}</footer>
 </body></html>'''

@@ -271,7 +271,7 @@ const docs = {
   SYNK: ['DESIGN.md', 'docs/AI_운영원칙.md', 'docs/SYNK_철학.md', 'docs/비전_정본.md',
     'docs/마케팅_정본.md', 'docs/제품방향.md', 'docs/엔진8종_상향설계_v3.md',
     'docs/로고_중립색_정본_v1.md', 'docs/브랜드_폰트_정본.md', 'docs/디자인_토큰.json'],
-  'SYNK LAB': ['docs/커리큘럼_정본_v1.md', 'docs/반편성_정본_v2.md', 'docs/1기_제안문안_v1.md'],
+  'SYNK LAB': ['docs/커리큘럼_정본_v1.md'],
   'SYNK SHIFT': ['docs/마케팅_정본.md'],
   'SYNK PULSE': ['docs/음악자산_장부.md'],
 };

@@ -1481,7 +1481,7 @@ test('④ 마케팅 자동 기록 네 경로와 오디오청취 · 화면글검�
     'docs/마케팅/yuhobuilds_sample_20261209/게시/작업실.json',
     'docs/마케팅/LAB_sample_20261209/게시/오디오청취.json',
     'docs/마케팅/yuhobuilds_sample_20261209/게시/화면글검사.json',
-    'docs/SHIFT/VR직업체험_설계_v1.md',
+    'docs/SHIFT/솔리오_도입운영.md',
     'docs/SHIFT/AI바우처_등록준비_20261204/01_솔루션_정의서.md',
   ];
   for (const s of samples) {

@@ -1,5 +1,5 @@
 /* 자동 생성 — 손으로 고치지 말 것. 원천 = docs/디자인_토큰.json · 빌드 = node tools/토큰빌드.js */
-/* 색의 용도와 배경 기준의 정본 = DESIGN.md·디자인_컨셉_정본_v1.md — 변수는 값만 나른다. */
+/* 색의 용도와 배경 기준의 정본 = DESIGN.md — 변수는 값만 나른다. */
 /* 낫표 「 」 교정 — 까닭은 docs/디자인_토큰.json 「서체.낫표교정_까닭」이 쥔다(유호 확정 08-31). */
 @font-face{font-family:'SYNK Bracket';src:local('Malgun Gothic'),local('Apple SD Gothic Neo'),local('Noto Sans KR'),local('Noto Sans CJK KR');unicode-range:U+300C-300D;}
 :root{

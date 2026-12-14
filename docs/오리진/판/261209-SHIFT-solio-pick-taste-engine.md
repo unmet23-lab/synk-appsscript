@@ -18,7 +18,7 @@
 - https://lmarena.ai/ : LMSYS Chatbot Arena(LMArena)는 출처를 가린 1:1 쌍대 비교와 Bradley-Terry-Luce(BTL) 순위 추정, 길이·서식 편향 보정(Style Control)으로 절대 점수 평가보다 압도적으로 정확하고 피로도가 낮은 선호도 측정을 입증했다. (2026-12-09 확인)
 - 내부 정본 근거:
   - 유호님 2026-12-09 지시: 3번 Pick 기능을 솔리오에 직접 추가해 비슷한 선택 상황 전부에 활용하고, 개인 성향 수집·작업 능률 향상·취향 기준표 자동 생성을 하나로 묶는다.
-  - 상세 개발 준비서: `docs/SHIFT/신규5종_20261209/03_Solio_Pick_설계.md` 및 통합 로드맵 `docs/SHIFT/신규5종_20261209/README.md`.
+  - 상세 설계 정본: `docs/SHIFT/신규5종_20261209/WaveA_정밀계약_20261209.md` 및 통합 로드맵 `docs/SHIFT/신규5종_20261209/README.md`.
   - 기존 솔리오 선택 지점: `desktop/src/office-feature-branding.cjs`, `office-feature-homepage.cjs`, `office-feature-auto-reply.cjs`, `solio-design-engine.cjs`, `solio-design-refs.cjs`, `desktop/renderer/solio-custom-menu.mjs`.
   - 기존 모티프 원장·컴파일러: `packages/motif/src/ledger.mjs`, `persona.mjs`, `compiler.mjs`, `constants.mjs`.
 
@@ -29,7 +29,7 @@
 
 ## 만들 것
 
-- 상세 설계 정본: `docs/SHIFT/신규5종_20261209/03_Solio_Pick_설계.md` (1~6절).
+- 상세 설계 정본: `docs/SHIFT/신규5종_20261209/WaveA_정밀계약_20261209.md` (v3.1).
 - **1단계 (코어 엔진 + 핵심 3개 방 + 자유 비교실 + 모티프 연결):**
   1. `desktop/src/solio-pick-engine.cjs`: 2~16개 후보 블라인드 1:1 토너먼트 스케줄러(무작위 좌우 셔플, 정보 이득 쌍대 선택, BTL 순위 계산, 텍스트 길이·서식 편향 메타 분리), 도메인별(`design_visual`, `copy_tone`, `biz_strategy`, `reply_voice`, `shortform_hook`) 취향 기준표(`taste_rubric.v1`, 채택 최대 8·회피 최대 8·승률 근거·사용자 고정/삭제) 합성, 회원별 격리 원자 저장(`userData/Office/<member>/pick/`).
   2. `desktop/renderer/solio-pick-arena.mjs`: 공용 블라인드 1:1 대결 오버레이 UI(키보드 `←`/`→`/`↓` 1초 선택, 비차단 1클릭 이유 칩, 최종 1위 정체 공개 및 취향 한 줄 발견 카드)와 `취향 기준표` 관리 화면, `커스텀 목록` 자유 비교실 등록.

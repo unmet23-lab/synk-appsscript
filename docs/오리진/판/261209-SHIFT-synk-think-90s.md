@@ -19,7 +19,7 @@ AI에게 질문하기 전 90초 동안 두서없이 말하거나 짧게 적은 �
 - https://wisprflow.ai/ : Wispr Flow는 타이핑(분당 40단어) 대비 음성 사고 속도(분당 400단어)의 생산성 격차를 실증했다. (2026-12-09 확인)
 - 내부 정본 근거:
   - 유호님 2026-12-09 지시: 2번 SYNK Think 개발 준비.
-  - 상세 개발 준비서: `docs/SHIFT/신규5종_20261209/02_SYNK_Think_설계.md` 및 통합 로드맵 `docs/SHIFT/신규5종_20261209/README.md`.
+  - 상세 설계 정본: `docs/SHIFT/신규5종_20261209/WaveA_정밀계약_20261209.md` 및 통합 로드맵 `docs/SHIFT/신규5종_20261209/README.md`.
   - 기존 재사용 자산: `experiences/synk-calm/`(몰입 다크 UI·리듬 링), `desktop/src/calm-window.cjs`(곁창 패턴), `packages/motif/src/voice-vessel.mjs`(음성 그릇).
 
 ## 참고할 최고 사례
@@ -30,7 +30,7 @@ AI에게 질문하기 전 90초 동안 두서없이 말하거나 짧게 적은 �
 
 ## 만들 것
 
-- 상세 설계 정본: `docs/SHIFT/신규5종_20261209/02_SYNK_Think_설계.md` (1~6절).
+- 상세 설계 정본: `docs/SHIFT/신규5종_20261209/WaveA_정밀계약_20261209.md` (v3.1).
 - **1단계 (독립 웹앱 MVP — `experiences/synk-think/`):**
   1. 순수 코어 모듈: `session-engine.mjs`(90초 3박자 상태기계: 말하기/적기 → 갈림길 2문항 → 1장 구조도), `socratic-prompt.mjs`(답안 생성 금지 Anti-Crutch 가드 · 핵심 명제 3줄 + 트레이드오프 갈림길 2문항 추출), `brief-builder.mjs`(4칸 1장 생각 카드 및 Claude/GPT/Gemini/솔리오 공용 실행 브리프 생성), `storage.mjs`(원음 즉시 파기 · 로컬 요약 이력만 저장).
   2. SYNK Calm 자매 UI: 순흑 옵시디언 바탕, 음성 진폭 리액티브 링, 90초 카운트다운, 텍스트 즉시 전환, 1장 생각 카드 및 원클릭 브리프 복사.

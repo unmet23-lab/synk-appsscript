@@ -30,4 +30,4 @@ node --check experiences/ai-market/app.mjs
 node --test tests/ai-market-ui.test.mjs
 ```
 
-실제 HTTP·SQLite와 합성 인증을 쓰는 격리 시험이다. 로컬 통과를 실제 신규 가입·운영 배포 완료로 해석하지 않는다. 현재 증거와 남은 항목은 [검증 기록](../../docs/AI_커뮤니티마켓/검증.md), 범위·API·완료 조건은 [첫 개발 설계](../../docs/AI_커뮤니티마켓/첫개발_설계.md)에 둔다.
+실제 HTTP·SQLite와 합성 인증을 쓰는 격리 시험이다. 로컬 통과를 실제 신규 가입·운영 배포 완료로 해석하지 않는다. (구 `docs/AI_커뮤니티마켓/` 초기 설계·검증 문서는 2026-12-14 정리에서 보관으로 옮기고 없앴다.)

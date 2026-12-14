@@ -19,7 +19,7 @@ AI로 작성한 메일·제안서·블로그·보고서 초안을 붙여 넣으�
 - https://gowinston.ai/ : Winston AI 등은 단일 점수 대신 문장별 근거 하이라이트가 신뢰도를 높임을 보여 주나, 대안 문장 마감과 사실 잠금(Fact-Lock) 없이 탐지 결과만 제공한다. (2026-12-09 확인)
 - 내부 정본 근거:
   - 유호님 2026-12-09 지시: 1번 SYNK Proof 개발 준비.
-  - 상세 개발 준비서: `docs/SHIFT/신규5종_20261209/01_SYNK_Proof_설계.md` 및 통합 로드맵 `docs/SHIFT/신규5종_20261209/README.md`.
+  - 상세 설계 정본: `docs/SHIFT/신규5종_20261209/WaveA_정밀계약_20261209.md` 및 통합 로드맵 `docs/SHIFT/신규5종_20261209/README.md`.
   - 기존 재사용 자산: `desktop/src/solio-mentor-anonymizer.cjs`(결정적 한국어 PII 가림), `desktop/src/calm-window.cjs`(솔리오 곁창), `packages/motif/`(내 문체 7축).
 
 ## 참고할 최고 사례
@@ -29,7 +29,7 @@ AI로 작성한 메일·제안서·블로그·보고서 초안을 붙여 넣으�
 
 ## 만들 것
 
-- 상세 설계 정본: `docs/SHIFT/신규5종_20261209/01_SYNK_Proof_설계.md` (1~6절).
+- 상세 설계 정본: `docs/SHIFT/신규5종_20261209/WaveA_정밀계약_20261209.md` (v3.1).
 - **1단계 (독립 웹앱 MVP — `experiences/synk-proof/`):**
   1. 순수 코어 모듈: `slop-rules.mjs`(한국어 AI 번역투·진부한 접속어·대칭 3열·상투적 맺음말 규칙 탐지), `fact-lock.mjs`(교정 전후 숫자·단위·날짜·고유명사·URL·금액 불변 대조 및 변조 문장 자동 롤백), `claim-extractor.mjs`(검증 대상 통계·법령·날짜·인용 추출), `pii-mask.mjs`(`solio-mentor-anonymizer.cjs` 기반 외부 전송 전 자동 가림·응답 후 로컬 복원).
   2. 3색 인라인 마감 화면: 독자 페르소나 5종 선택, AI 티(앰버)·출처 미확인(레드)·독자 걸림(블루) 동시 표시, 문장별 적용/원문 유지, `사실 잠금 통과` 배지 및 원클릭 복사.

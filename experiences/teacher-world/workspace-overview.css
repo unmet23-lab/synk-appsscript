@@ -62,10 +62,10 @@
 .teacher-overview .overview-heading h2{color:var(--ws-ink,var(--to-ink))}
 .teacher-overview .overview-heading p{color:var(--ws-ink-muted,var(--to-muted))}
 .teacher-overview .overview-heading .overview-kicker{color:var(--ws-ink-secondary,var(--to-accent))}
-/* 반 출결 · TOPIK 띠와 담당 반 요약 — 시안 3 「한 장」(유호님 11-27 「오케이 시안 3으로 가자」, docs/디자인/워크스페이스_출결TOPIK_20261127/).
+/* 반 출결 · TOPIK 띠와 담당 반 요약 — 시안 3 「한 장」(유호님 11-27 「오케이 시안 3으로 가자」, docs/디자인/워크스페이스_클라이언트_20261212/).
    흰 판 한 장, 문장 한 줄 요약(누를 수 있는 것은 이름뿐), 회색 홈 안 흰 알약(젤리)으로 고르는 상태, 학생마다 TOPIK 2년 띠.
    상태 색은 예외에만 쓴다: 출석 메도우 · 지각 버터 · 결석과 30일 안 · 만료 코랄 · 공결 청금석. 결정 단추는 먹 면에 노란 글자 하나.
-   같은 토큰을 학생 관리 한 장도 쓴다(docs/디자인/워크스페이스_출결TOPIK_20261127/README.md 「실제 화면 토큰」). 토큰이 없는 화면(계정 포털 · PC 앱)에서도 같은 판으로 보이게 대체값을 둔다. */
+   같은 토큰을 학생 관리 한 장도 쓴다(docs/디자인/워크스페이스_클라이언트_20261212/README.md 「실제 화면 토큰」). 토큰이 없는 화면(계정 포털 · PC 앱)에서도 같은 판으로 보이게 대체값을 둔다. */
 .class-records,.teacher-overview .class-summary{
   --att-canvas:var(--ws-canvas,#FFFFFF);--att-wash:#F6F6F4;--att-groove:#EBE9E4;
   --att-ink:#141414;--att-ink-2:rgba(20,20,20,.7);--att-muted:rgba(20,20,20,.63);--att-line:#ECECEA;--att-line-2:rgba(20,20,20,.16);

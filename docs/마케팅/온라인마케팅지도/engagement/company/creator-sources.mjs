@@ -4,7 +4,7 @@ import {fileURLToPath} from 'node:url';
 
 const workspaceRoot=resolve(dirname(fileURLToPath(import.meta.url)),'../../../../..');
 const fail=(message,status=400)=>Object.assign(new Error(message),{status});
-const logoGuide='docs/로고_중립색_정본_v1.md';
+const logoGuide='docs/디자인/브랜드로고_정본_20261209/README.md';
 const fontGuide='docs/브랜드_폰트_정본.md';
 const kitGuide='docs/디자인/SNS키트/README.md';
 const feltGuide='docs/디자인/펠트부품/README.md';
