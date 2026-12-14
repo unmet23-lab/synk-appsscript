@@ -2,7 +2,10 @@
 // 360도 그림 한 장과 그 깊이 격자(tools/깊이굽기.py)로 광장을 입체로 세운다. 그림의 각 점을 제 방향으로, 잰 거리만큼 밀어낸
 // 구 모양 그물이라 고개를 움직이면 가까운 캐릭터와 먼 대문이 서로 다르게 움직이고, VR에서는 두 눈에 다른 깊이로 보인다.
 // 멀미 원칙: 사용자가 끌거나 고개를 움직일 때만 바뀐다. 손을 떼면 그 자리에 서고, 스스로 돌거나 걷지 않는다.
-// 다른 곳으로 옮길 때는 검은 막을 한 번 덮고 바로 바꾼다.
+// 다른 곳으로 옮길 때는 검은 막을 한 번 덮고 바로 바꾼다. 12-14 유호님 「멀미증상 최소화할수있는 기술 있다면 적용해줘」로 더한 것:
+// 마우스만 움직여도 장면이 몇 cm 흔들리던 시차를 뺐다. 빠르게 끌면 가장자리를 어둡게 덮어 시야를 좁히고(comfort),
+// 고개를 들거나 숙여도 지평선이 화면 밖으로 나가지 않게 막고(latLim), 방향키를 누르고 있어도 0.32초에 한 칸만 넘긴다.
+// VR은 손잡이로 돌 때 0.16초 어둡게 깜박이고, 머리가 찍은 자리에서 35cm 넘게 벗어나면 장면을 덮어 간다(vrComfort).
 import * as THREE from 'three';
 import { LOOKS, LANDS, CHARACTERS, WORKPLACES } from './looks.mjs';
 
@@ -294,7 +297,7 @@ toastEl.addEventListener('pointerleave', () => { if (!toastEl.hidden) { clearTim
 // 받침 있는 낱말 뒤에는 「으로」, 받침이 없거나 ㄹ 받침이면 「로」
 const ro = (w) => { const c = w.charCodeAt(w.length - 1) - 0xac00; if (c < 0 || c > 11171) return '로'; const j = c % 28; return j === 0 || j === 8 ? '로' : '으로'; };
 
-// ───────── 둘러보기(끌기, 고개 시차, 화살표 키). 손을 떼면 그 자리에 선다(관성으로 더 돌면 멀미가 난다)
+// ───────── 둘러보기(끌기, 화살표 키). 손을 떼면 그 자리에 선다(관성으로 더 돌면 멀미가 난다)
 const narrowNow = () => innerWidth <= 760;
 // 폰처럼 세로로 긴 화면(가로:세로 0.72 아래)은 가운데 세 친구만 크게 담는다. 그보다 덜 긴 세로 화면(태블릿)은 다섯 친구를 다 담는다
 const tallNow = () => innerWidth / innerHeight < 0.72;
@@ -307,9 +310,29 @@ function startView() {
   return { lon: 0, lat: narrowNow() ? -4 : -12 };
 }
 const view = startView();
-const pointer = { x: innerWidth / 2, y: innerHeight / 2, inside: false };
-const sway = new THREE.Vector2();
-let drag = null;
+let drag = null, stepAt = 0;
+// 고개를 들고 숙이는 끝: 지평선이 화면 위아래 끝에서 6도 안쪽에 남게 한다. 지평선이 화면 밖으로 나간 채 돌면 기댈 곳이 없어
+// 어지럽고, 바로 아래(발밑)를 보며 돌면 장면이 제자리에서 맴돈다. 넓은 화면은 ±30도 안팎, 세로로 긴 폰은 ±47도 안팎이다
+const latLim = () => Math.max(20, camera.fov / 2 - 6);
+// 끌어 돌릴 때 가장자리 어둡게 하기(시야 좁히기). 화면 가장자리에서 빠르게 흐르는 장면이 몸이 움직인다고 느끼게 해 멀미를 부른다.
+// 초당 50도를 넘게 돌면 가장자리부터 덮기 시작해 초당 220도에서 가장 짙게(0.6) 하고, 멈추면 0.5초 안에 걷는다.
+// 천천히 둘러볼 때는 아무것도 덮지 않는다
+const vignetteEl = $('#vignette');
+const comfort = {
+  moved: 0, speed: 0, shown: 0, applied: -1, last: performance.now(),
+  add(deg) { this.moved += deg; },
+  tick(now = performance.now()) {
+    const dt = clamp(now - this.last, 1, 100);
+    this.last = now;
+    const inst = (this.moved / dt) * 1000;
+    this.moved = 0;
+    this.speed += (inst - this.speed) * Math.min(1, dt / 90);
+    const target = clamp((this.speed - 50) / 170, 0, 1) * 0.6;
+    this.shown += (target - this.shown) * Math.min(1, dt / (target > this.shown ? 60 : 250));
+    const o = this.shown < 0.01 ? 0 : Math.round(this.shown * 100) / 100;
+    if (vignetteEl && o !== this.applied) { vignetteEl.style.opacity = String(o); this.applied = o; }
+  }
+};
 function fitFov() {
   const aspect = innerWidth / innerHeight;
   // 넓은 화면은 가로 120도(가운데 크기는 보통 원근 98도와 같고 다섯 친구가 양끝까지 들어온다). 아주 긴 창이나 정사각에 가까운 창은
@@ -349,15 +372,16 @@ canvas.addEventListener('pointerdown', (e) => {
   }
 });
 canvas.addEventListener('pointermove', (e) => {
-  pointer.x = e.clientX; pointer.y = e.clientY; pointer.inside = true;
   if (drag && e.pointerId === drag.id) {
     if (drag.dead) return;
     // 가운데에서 손가락 밑의 장면이 손가락을 그대로 따라오는 비율(Pannini 가운데는 1px당 2·ymax/높이 라디안)
     const k = (2 * proj.scale.value.y) / D2R / innerHeight, dx = e.clientX - drag.x, dy = e.clientY - drag.y;
     drag.x = e.clientX; drag.y = e.clientY; drag.moved += Math.abs(dx) + Math.abs(dy);
     if (drag.moved > 10) cancelPress();
+    const lat0 = view.lat;
     view.lon = wrap180(view.lon - dx * k);
-    view.lat = clamp(view.lat + dy * k, -78, 78);
+    view.lat = clamp(view.lat + dy * k, -latLim(), latLim());
+    comfort.add(Math.hypot(dx * k, view.lat - lat0));
     if (drag.moved > 12) hint(false);
   } else if (e.pointerType === 'mouse') {
     const h = hitScreen(e.clientX, e.clientY);
@@ -374,7 +398,6 @@ function endDrag(e, cancelled) {
 }
 canvas.addEventListener('pointerup', (e) => endDrag(e, false));
 canvas.addEventListener('pointercancel', (e) => endDrag(e, true));
-canvas.addEventListener('pointerleave', () => { pointer.inside = false; });
 canvas.addEventListener('contextmenu', (e) => {
   e.preventDefault();
   // 안드로이드는 길게 누르면 contextmenu도 따로 보낸다. 이미 연 메뉴를 두 번 열지 않는다
@@ -401,24 +424,30 @@ addEventListener('keydown', (e) => {
   // 분위기 줄과 안내판 안에서는 방향키를 그쪽에 맡긴다(결을 고르며 시점까지 돌거나, 안내판이 안 밀리는 일을 막는다)
   if (e.target.closest?.('.looks,.card')) return;
   const step = { ArrowLeft: [-15, 0], ArrowRight: [15, 0], ArrowUp: [0, 8], ArrowDown: [0, -8] }[e.key];
-  if (step) { e.preventDefault(); view.lon = wrap180(view.lon + step[0]); view.lat = clamp(view.lat + step[1], -78, 78); hint(false); }
+  if (step) {
+    e.preventDefault();
+    // 누르고 있으면 0.32초에 한 칸씩만 넘긴다(키 반복은 1초에 30번 넘게 와서 장면이 깜박이며 초당 450도로 돌았다)
+    const now = performance.now();
+    if (e.repeat && now - stepAt < 320) return;
+    stepAt = now;
+    view.lon = wrap180(view.lon + step[0]); view.lat = clamp(view.lat + step[1], -latLim(), latLim()); hint(false);
+  }
 });
-addEventListener('resize', () => { renderer.setSize(innerWidth, innerHeight, false); fitFov(); closeMenu(false); labelW.clear(); placeToast(); });
+addEventListener('resize', () => {
+  renderer.setSize(innerWidth, innerHeight, false); fitFov();
+  view.lat = clamp(view.lat, -latLim(), latLim());
+  closeMenu(false); labelW.clear(); placeToast();
+});
 // 글꼴이 늦게 오면 대체 글꼴로 잰 이름표 폭을 버리고 다시 잰다
 document.fonts?.ready?.then(() => labelW.clear());
 document.fonts?.addEventListener?.('loadingdone', () => labelW.clear());
 
-function desktopTick() {
-  // 마우스 자리를 따라 머리가 몇 cm 움직인 만큼만 시차를 준다(끄는 중이나 터치에서는 멈춘다)
-  const tx = !coarse && !drag && pointer.inside && !reduced ? (pointer.x / innerWidth) * 2 - 1 : 0;
-  const ty = !coarse && !drag && pointer.inside && !reduced ? (pointer.y / innerHeight) * 2 - 1 : 0;
-  sway.x += (tx * 0.08 - sway.x) * 0.06;
-  sway.y += (-ty * 0.04 - sway.y) * 0.06;
+function desktopTick(now) {
+  // 카메라는 찍은 자리에 둔다. 마우스 자리를 따라 머리를 몇 cm 옮기던 시차는 뺐다(누르지 않고 마우스만 움직여도 가까운 친구와
+  // 먼 대문이 서로 다르게 흘러, 손으로 움직이지 않은 장면이 출렁였다). 뒤로 물리면(0.3~0.9 m 시험) 캐릭터 옆에 그림이 늘어난 줄도 생겼다
   camera.rotation.set(view.lat * D2R, -view.lon * D2R, 0);
   camera.position.set(0, EYE, 0);
-  camera.translateX(sway.x);
-  camera.translateY(sway.y);
-  // 카메라를 찍은 자리에서 뒤로 물리면(0.3~0.9 m 시험) 캐릭터 옆에 그림이 늘어난 줄이 생겼다. 찍은 자리를 지킨다
+  comfort.tick(now);
 }
 
 // ───────── 고르기: 광선이 그물에 닿는 자리를 구의 반지름을 깊이에 맞춰 몇 번 고쳐 가며 찾는다
@@ -723,7 +752,7 @@ function updateLandArrows() {
 // ───────── 시점 옮기기와 되돌리기
 // 많이 돌 때는 검은 막을 한 번 덮고 바로 바꾼다(미끄러지듯 돌면 멀미가 난다). 8도 안이면 그대로 둔다(되돌리기는 그 자리까지 정확히)
 async function turnTo(lon, lat, { exact = false } = {}) {
-  lon = wrap180(lon); lat = clamp(lat, -78, 78);
+  lon = wrap180(lon); lat = clamp(lat, -latLim(), latLim());
   const far = Math.abs(wrap180(lon - view.lon)) > 8 || Math.abs(lat - view.lat) > 8;
   if (!far) {
     if (!exact || (Math.abs(wrap180(lon - view.lon)) < 0.05 && Math.abs(lat - view.lat) < 0.05)) return false;
@@ -1222,7 +1251,28 @@ let vrPanel = null, vrBubble = null;
 // 손잡이마다 따로 잠근다(두 손잡이가 한 잠금을 쓰면 가만히 있는 쪽이 매 프레임 잠금을 풀어 30도씩 계속 돌았다)
 const turnLatch = new WeakMap();
 const headW = new THREE.Vector3();
+// VR 편안함 막(veil): 머리를 감싸는 작은 검은 구. 깊이 그물은 찍은 자리에서 볼 때만 맞아서, 머리가 그 자리를 벗어날수록 가까운 친구
+// 옆에 그림이 늘어난 줄이 보이고 바닥이 발과 어긋난다. 35cm까지는 그대로 두고 75cm에서 다 덮어, 저절로 가운데로 돌아오게 한다.
+// 손잡이로 30도 돌 때는 그 순간을 0.16초 동안 어둡게 깜박여 장면이 휙 바뀌는 것을 가린다
+const veil = new THREE.Mesh(new THREE.SphereGeometry(0.25, 16, 12),
+  new THREE.MeshBasicMaterial({ color: 0x0a0a0a, side: THREE.BackSide, transparent: true, opacity: 0, depthTest: false, depthWrite: false }));
+veil.renderOrder = 1000;
+veil.frustumCulled = false;
+veil.visible = false;
+scene.add(veil);
+const BLINK = 160;
+let blinkUntil = 0;
+function vrComfort(now) {
+  renderer.xr.getCamera().getWorldPosition(headW);
+  const away = THREE.MathUtils.smoothstep(headW.distanceTo(pano.position), 0.35, 0.75);
+  const blink = now < blinkUntil ? ((blinkUntil - now) / BLINK) * 0.85 : 0;
+  const o = Math.max(away, blink);
+  veil.position.copy(headW);
+  veil.material.opacity = o;
+  veil.visible = o > 0.004;
+}
 function snapTurn(deg) {
+  blinkUntil = performance.now() + BLINK;
   // 머리를 축으로 세상을 돌린다(공원 가운데를 축으로 돌리면 자리를 옮긴 사람에게는 세상이 휘둘린다)
   renderer.xr.getCamera().getWorldPosition(headW);
   const a = deg * D2R, c = Math.cos(a), s = Math.sin(a), dx = pano.position.x - headW.x, dz = pano.position.z - headW.z;
@@ -1388,6 +1438,7 @@ function xrTick(frame) {
     ctrl.userData.line.scale.z = h ? h.distance : 4;
   }
   if (vrBubble && performance.now() > vrBubble.userData.until) { disposeMesh(vrBubble); vrBubble = null; }
+  vrComfort(performance.now());
 }
 renderer.xr.addEventListener('sessionstart', () => {
   document.body.classList.add('in-vr');
@@ -1402,6 +1453,7 @@ renderer.xr.addEventListener('sessionend', () => {
   proj.pan.value = 1;
   pano.position.set(0, EYE, 0); pano.rotation.set(0, 0, 0);
   vrRoot.visible = false;
+  veil.visible = false; blinkUntil = 0;
   closeVrPanel(); disposeMesh(vrBubble); vrBubble = null;
   placeVrLabels();
   // three가 화면판 카메라에 기기 눈의 시야와 투영을 덮어써 두므로 창 크기에 맞춰 다시 세운다
@@ -1411,7 +1463,7 @@ renderer.xr.addEventListener('sessionend', () => {
 // ───────── 그리기
 renderer.setAnimationLoop((t, frame) => {
   if (renderer.xr.isPresenting) xrTick(frame);
-  else desktopTick();
+  else desktopTick(performance.now());
   renderer.render(scene, camera);
   if (!renderer.xr.isPresenting) updateOverlay();
 });
