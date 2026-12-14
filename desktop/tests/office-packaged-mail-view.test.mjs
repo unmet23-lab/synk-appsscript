@@ -3,6 +3,10 @@ import assert from 'node:assert/strict';
 import {createAutoReplyRoom} from '../renderer/office-auto-reply-room.mjs';
 import {createOfficeRoom} from '../renderer/office-room.mjs';
 
+import {createMiniWindow} from './fixtures/mini-dom.mjs';
+import {createFeatureKit} from '../renderer/office-feature-kit.mjs';
+import {mailBriefParts} from '../renderer/office-mail-brief-view.mjs';
+
 async function panel(t) {
   const provider={id:'gmail',address:'first@example.test',configured:true,connected:true};
   const brief={only:true,on:true,providers:[provider,{...provider,id:'outlook',address:'second@example.test'}],connected:true};
@@ -98,4 +102,70 @@ test('설치판 부서 목록에는 메일 비서만 추가되고 치프에서 �
 test('회사 읽기 기능이 없는 사무실에서는 보고 전용 입구가 나타나지 않는다',()=>{
   const {scene}=fixture(false);
   assert.equal(JSON.stringify(scene().rows).includes('메일 비서'),false);
+});
+
+test('설치판 메일 비서가 복합 요청과 선택 회신을 각각 집계하고 상세 선택을 유지한다',async t=>{
+  const {room,brief}=await panel(t);
+  const {document}=createMiniWindow();
+  const host=document.createElement('div');
+  const kit=createFeatureKit(host,()=>{},document);
+  const render=()=>{
+    const scene=room.scene(null,{deptName:'운영부'});
+    host.replaceChildren(...mailBriefParts(kit,scene));
+    return scene;
+  };
+  brief.report={received:2,sent:1,items:[
+    {id:'news',status:'회신 선택',subject:'기사 제안'},
+    {id:'both',status:'긴급',tags:['답장 필요','직접 처리'],subject:'계약서 요청',reason:'서명 후 회신'}
+  ],originals:{read:3,total:3}};
+  await room.reload();render();
+  assert.match(host.textContent,/메일 본문 3건 중 3건/);
+  assert.match(host.textContent,/답장 필요\s*1건/);
+  assert.match(host.textContent,/직접 처리\s*1건/);
+  for(const [arg,id,inside,outside] of [
+    ['직접 처리','both','계약서 요청','기사 제안'],
+    ['답장 필요','both','계약서 요청','기사 제안'],
+    ['회신 선택','news','기사 제안','계약서 요청']
+  ]){
+    await room.handle({act:'ar-brief-filter',arg});
+    assert.equal(render().briefId,id);
+    assert.ok(host.textContent.includes(inside));
+    assert.ok(!host.textContent.includes(outside));
+  }
+  await room.handle({act:'ar-brief-filter',arg:''});
+  for(const [originals,partial,check] of [
+    [{read:2,total:3},true,/3건 중 2건/],
+    [{read:4,total:3},false,/원문 확인 건수/],
+    [null,false,/미리보기 기반/],
+    [{read:3,total:3},false,/메일 본문 3건 중 3건/]
+  ]){
+    Object.assign(brief.report,{originals,partial});
+    await room.reload();render();
+    assert.match(host.textContent,check);
+    assert.doesNotMatch(host.textContent,/3건 중 4건/);
+    assert.equal(host.textContent.includes('미리보기에서 확인되지 않습니다.'),!originals);
+  }
+});
+
+test('미리보기만 본 결과와 본문을 읽은 뒤 업무가 없는 결과를 구별한다',async t=>{
+  const {room,brief}=await panel(t);
+  const {document}=createMiniWindow();
+  const host=document.createElement('div');
+  const kit=createFeatureKit(host,()=>{},document);
+  const render=(closed=false)=>{
+    const scene=room.scene(null,{deptName:'운영부'});
+    if(closed)Object.assign(scene,{briefOpen:false,briefOnly:false,brief:{...scene.brief,only:false}});
+    host.replaceChildren(...mailBriefParts(kit,scene));
+    return host.textContent;
+  };
+  brief.report={received:1,sent:0,items:[{id:'plain',subject:'소식',status:'참고'}]};
+  await room.reload();
+  for(const closed of [false,true])assert.doesNotMatch(render(closed),/직접 처리\s*0|회신 선택\s*0/);
+  Object.assign(brief.report,{originals:{read:1,total:1}});
+  await room.reload();
+  for(const closed of [false,true])assert.match(render(closed),/직접 처리\s*0/);
+  brief.report={received:0,sent:0,items:[],originals:{read:0,total:0}};
+  await room.reload();
+  assert.doesNotMatch(render(),/본문 0건 중 0건/);
+  assert.match(render(),/정리할 메일이 없습니다/);
 });

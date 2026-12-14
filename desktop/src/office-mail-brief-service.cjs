@@ -113,8 +113,9 @@ async function perform(ctx,repo,{action,args,draft,clock=false}) {
       if(clock)s.through=slot;
     });
     if(clock)scope.ready?.(report.partial);
-    return {ok:true,total:report.items.length,urgent:report.items.filter(r=>r.status==='긴급').length,
-      replies:report.items.filter(r=>r.status==='답장 필요').length,partial:report.partial};
+    const count=s=>report.items.filter(r=>r.status===s||r.tags?.includes(s)).length;
+    return {ok:true,total:report.items.length,urgent:count('긴급'),replies:count('답장 필요'),
+      ...(report.originals?{direct:count('직접 처리'),optional:count('회신 선택')}:{}),partial:report.partial};
   }finally{working.delete(key);}
 }
 async function due(ctx,repo){

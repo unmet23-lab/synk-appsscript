@@ -1506,7 +1506,7 @@ test('호출 계약: (feature, action, snapshot 키) 표를 고정하고, 실제
     'market-demand:snapshot': ['latest', 'plan', 'running'], 'market-demand:run': ['latest', 'running'],
     'harness-clean:snapshot': ['scan', 'verified', 'folderName', 'busy'], 'harness-clean:scan': ['scan', 'folderName'], 'harness-clean:verify': ['verified'], 'harness-clean:save-patch': ['verified', 'folderName'],
     'contests:snapshot': ['read', 'last', 'running'], 'contests:scan': ['read', 'last'],
-    'auto-reply:mail-brief': ['total','urgent','replies','partial'],
+    'auto-reply:mail-brief': ['total','urgent','replies','direct','optional','partial'],
     'auto-reply:snapshot': ['drafts', 'pendingCount', 'running'], 'auto-reply:check-now': ['drafts', 'pendingCount'], 'auto-reply:draft-create': ['drafts', 'pendingCount'], 'auto-reply:draft-send': ['drafts', 'mailSend'],
     'branding:snapshot': ['read', 'activeKit', 'running'], 'homepage:snapshot': ['draftRun', 'revision', 'list'],
     'branding:about-save': ['about', 'activeKit'], 'branding:generate': ['read', 'activeKit', 'running', 'lastError'], 'branding:select': ['activeKit', 'read'], 'branding:handoff-prepare': ['activeKit'],
@@ -1522,6 +1522,16 @@ test('호출 계약: (feature, action, snapshot 키) 표를 고정하고, 실제
     for (const action of Object.keys(P.CHIEF_ACTION_TABLE[cap].act)) assert.ok(src.includes(`'${action}'`), `${file}에 행동 ${action}`);
     for (const key of P.CHIEF_ACTION_TABLE[cap].snapshot.null.snapshotKeys) assert.match(src, new RegExp(`\\b${key}\\b`), `${file}의 snapshot 키 ${key}`);
   }
+});
+
+test('치프가 회신과 별도 업무가 겹치는 원문 보고의 건수를 구분한다',async t=>{
+  const h=harness(t);
+  h.office.actImpl['auto-reply:mail-brief']=async()=>({ok:true,total:1,urgent:1,replies:1,direct:1,optional:0,partial:false});
+  const run=await planOk(h,{template:'ch-mail-brief'});
+  await approve(h,run);
+  const result=await viewOf(h,run.runId);
+  assert.equal(result.status,'completed');
+  assert.match(result.brief.conclusion,/답장 필요 1건, 직접 처리 1건, 회신 선택 0건/);
 });
 
 test('메일 비서는 회사 칸에서 보고만 만들고 결과에 일부 조회임을 남긴다', async t => {

@@ -2,7 +2,7 @@
    검정 방 1px 헤어라인 위계를 따르고 모든 데이터는 textContent로만 그린다.
    조회 아래에 liveSpot() 하나를 두고 상세 버튼 아래에는 aria-hidden 안내로 같은 글을 표시한다. */
 
-const STATUS_ORDER = ['긴급', '답장 필요', '회신 대기', '확인', '참고', '처리', '판단 보류'];
+const STATUS_ORDER = ['긴급', '답장 필요', '직접 처리', '회신 대기', '회신 선택', '확인', '참고', '처리', '판단 보류'];
 
 const PRESET_QUERIES = [
   '지난달 거래처별 문의 내용 정리해 줘',
@@ -56,8 +56,8 @@ function fmtShortDate(v) {
 
 function statusTone(status) {
   if (status === '긴급') return 'is-urgent';
-  if (status === '답장 필요') return 'is-need';
-  if (status === '회신 대기') return 'is-wait';
+  if (status === '답장 필요' || status === '직접 처리') return 'is-need';
+  if (status === '회신 대기' || status === '회신 선택') return 'is-wait';
   return '';
 }
 
@@ -78,20 +78,45 @@ function describeError(err) {
   return raw;
 }
 
+function itemStatuses(it) {
+  const primary = String(it?.status || '참고').trim() || '참고';
+  const list = [primary];
+  if (Array.isArray(it?.tags)) {
+    for (const raw of it.tags) {
+      const tag = String(raw || '').trim();
+      if (tag && !list.includes(tag)) list.push(tag);
+    }
+  }
+  return list;
+}
+
+function readOriginals(rep) {
+  const orig = rep?.originals;
+  if (!orig || typeof orig !== 'object' || Array.isArray(orig)) return null;
+  const { read, total } = orig;
+  if (typeof read !== 'number' || typeof total !== 'number') return null;
+  if (!Number.isSafeInteger(read) || !Number.isSafeInteger(total)) return null;
+  if (read < 0 || total < 0 || read > total) return null;
+  return { read, total, missed: total - read };
+}
+
 function tallyItems(items) {
   let urgent = 0;
   let need = 0;
+  let direct = 0;
   let wait = 0;
   const byStatus = new Map();
   for (const s of STATUS_ORDER) byStatus.set(s, 0);
   for (const it of items) {
-    const st = String(it?.status || '참고').trim() || '참고';
-    byStatus.set(st, (byStatus.get(st) || 0) + 1);
-    if (st === '긴급') urgent += 1;
-    else if (st === '답장 필요') need += 1;
-    else if (st === '회신 대기') wait += 1;
+    for (const st of itemStatuses(it)) {
+      byStatus.set(st, (byStatus.get(st) || 0) + 1);
+      if (st === '긴급') urgent += 1;
+      else if (st === '답장 필요') need += 1;
+      else if (st === '직접 처리') direct += 1;
+      else if (st === '회신 대기') wait += 1;
+    }
   }
-  return { urgent, need, wait, byStatus };
+  return { urgent, need, direct, wait, byStatus };
 }
 
 export function mailBriefParts(K, sc) {
@@ -115,11 +140,11 @@ export function mailBriefParts(K, sc) {
 
     if (rep) {
       const items = Array.isArray(rep.items) ? rep.items : [];
-      const { urgent, need, wait } = tallyItems(items);
+      const { urgent, need, direct, wait } = tallyItems(items);
       const summary = el('span', 'ar-brief-bartext');
       summary.append(el('span', '', rep.title || rep.period || '최근 보고'));
-      for (const [lab, cnt, cls] of [['긴급', urgent, urgent > 0 ? 'is-urgent' : ''], ['답장 필요', need, need > 0 ? 'is-need' : ''], ['회신 대기', wait, '']]) {
-        if (rep.partial && cnt === 0) continue;
+      for (const [lab, cnt, cls] of [['긴급', urgent, urgent > 0 ? 'is-urgent' : ''], ['답장 필요', need, need > 0 ? 'is-need' : ''], ['직접 처리', direct, direct > 0 ? 'is-need' : ''], ['회신 대기', wait, '']]) {
+        if ((rep.partial || (rep.originals == null && lab === '직접 처리')) && cnt === 0) continue;
         const cell = el('span', 'ar-brief-barstat');
         cell.append(el('span', '', lab), num(cnt + '건', cls));
         summary.append(cell);
@@ -325,7 +350,7 @@ export function mailBriefParts(K, sc) {
       (brief.on
         ? '솔리오 실행 중 오전 9시와 오후 5시에 보고합니다.'
         : '정기 보고를 켜면 솔리오 실행 중 오전 9시와 오후 5시에 보고합니다.') +
-        ' 특정 거래처명이나 자유 검색은 지원하지 않습니다.'
+        ' 정기 보고와 최근 7일 정리는 이 컴퓨터에서 본문을, 지난 기간이나 견적 등 별도 조회는 미리보기를 사용합니다. 첨부파일은 읽지 않습니다. 특정 거래처명이나 자유 검색은 지원하지 않습니다.'
     )
   );
   sec.append(qBox);
@@ -340,9 +365,10 @@ export function mailBriefParts(K, sc) {
   }
 
   const items = Array.isArray(rep.items) ? rep.items : [];
-  const { urgent, need, wait, byStatus } = tallyItems(items);
+  const { urgent, need, direct, wait, byStatus } = tallyItems(items);
+  const originals = readOriginals(rep);
 
-  /* 보고 시각, 범위, 긴급·답장 필요·회신 대기 집계 */
+  /* 보고 시각, 범위, 긴급·답장 필요·직접 처리·회신 대기 집계 */
   const metaBox = el('div', 'ar-brief-reporthead');
   const titleLine = el('div', 'ar-brief-rtitleline');
   titleLine.append(el('h4', 'ar-brief-rtitle', rep.title || '메일 정리 보고'));
@@ -365,6 +391,7 @@ export function mailBriefParts(K, sc) {
   const fmtCnt = n => (rep.partial && n === 0 ? '확인분 없음' : n + '건');
   addStat('긴급', num(fmtCnt(urgent)), urgent > 0 ? 'is-urgent' : '');
   addStat('답장 필요', num(fmtCnt(need)), need > 0 ? 'is-need' : '');
+  if (rep.originals != null || direct > 0) addStat('직접 처리', num(fmtCnt(direct)), direct > 0 ? 'is-need' : '');
   addStat('회신 대기', num(fmtCnt(wait)));
   const ioParts = [];
   if (rep.received != null && (!rep.partial || rep.received > 0)) ioParts.push(['받은 ', rep.received + '건']);
@@ -382,31 +409,73 @@ export function mailBriefParts(K, sc) {
   metaBox.append(sumDl);
   sec.append(metaBox);
 
-  /* 미리보기 기반 요약 및 일부 조회 안내 */
+  /* 원문 확인 또는 구버전 미리보기 기반 요약 및 일부 조회 안내 */
   const issues = Array.isArray(rep.issues) ? rep.issues.map(s => String(s || '').trim()).filter(Boolean) : [];
-  const hasWarn = !!rep.partial || issues.length > 0;
+  const invalidOriginals = rep?.originals != null && originals === null;
+  const hasWarn = !!rep.partial || issues.length > 0 || invalidOriginals || (originals !== null && originals.missed > 0);
   const issueBox = el('div', 'ar-brief-issues' + (hasWarn ? ' is-warn' : ''));
-  issueBox.append(
-    el(
-      'p',
-      'ar-brief-estline',
-      rep.partial
-        ? '일부 메일만 확인된 결과입니다. 일정과 금액은 원문 보기로 확인해 주세요.'
-        : '미리보기 기반 요약이므로 일정과 금액은 원문 보기로 확인해 주세요.'
-    )
-  );
+  if (originals) {
+    if (originals.total === 0 && originals.read === 0) {
+      if (rep.partial) {
+        issueBox.append(el('p', 'ar-brief-estline', '일부 메일만 확인된 결과입니다.'));
+      }
+    } else {
+      const origLead = originals.missed > 0
+        ? (rep.partial
+            ? `메일 본문 ${originals.total}건 중 ${originals.read}건을 확인했습니다.`
+            : `메일 본문 ${originals.total}건 중 ${originals.read}건을 확인했으며 ${originals.missed}건은 본문을 확인하지 못했습니다.`)
+        : (rep.partial
+            ? `일부 메일만 확인된 결과로 메일 본문 ${originals.total}건 중 ${originals.read}건을 확인했습니다.`
+            : `메일 본문 ${originals.total}건 중 ${originals.read}건을 확인했습니다.`);
+      issueBox.append(
+        el(
+          'p',
+          'ar-brief-estline',
+          `${origLead} 한 대화에 답장과 직접 할 일이 함께 있을 수 있습니다. 원문 대신 짧은 분류 이유만 표시하므로 일정과 금액은 원문 보기로 확인해 주세요.`
+        ),
+        el(
+          'p',
+          'ar-brief-estline',
+          '받은편지함과 보낸편지함을 확인합니다. Gmail은 같은 대화의 보관 메일도 포함합니다.'
+        )
+      );
+    }
+  } else if (invalidOriginals) {
+    issueBox.append(
+      el(
+        'p',
+        'ar-brief-estline',
+        rep.partial
+          ? '일부 메일만 확인된 결과입니다. 원문 확인 건수를 확인할 수 없습니다. 다시 조회해 주세요.'
+          : '원문 확인 건수를 확인할 수 없습니다. 다시 조회해 주세요.'
+      )
+    );
+  } else {
+    issueBox.append(
+      el(
+        'p',
+        'ar-brief-estline',
+        rep.partial
+          ? '일부 메일만 확인된 결과입니다. 일정과 금액은 원문 보기로 확인해 주세요.'
+          : '미리보기 기반 요약이므로 일정과 금액은 원문 보기로 확인해 주세요.'
+      )
+    );
+  }
   if (issues.length) {
     const issueUl = el('ul', 'ar-brief-issuelist');
     for (const line of issues) issueUl.append(el('li', '', line));
     issueBox.append(issueUl);
   }
-  sec.append(issueBox);
+  if (!(originals && originals.total === 0 && originals.read === 0) || rep.partial || issues.length) {
+    sec.append(issueBox);
+  }
 
   /* 전체(빈 문자열 arg) 및 상태별 필터 */
   const curFilter = sc.briefFilter ? String(sc.briefFilter) : '';
   if (curFilter && !byStatus.has(curFilter)) byStatus.set(curFilter, 0);
   const filterItems = [['전체', '', rep.partial && !items.length ? null : items.length, false]];
   for (const [st, cnt] of byStatus.entries()) {
+    if (rep.originals == null && cnt === 0 && st !== curFilter && (st === '직접 처리' || st === '회신 선택')) continue;
     filterItems.push([st, st, rep.partial && cnt === 0 ? null : cnt, false]);
   }
   const filterTrack = jelly('상태별 필터', filterItems, curFilter, 'ar-brief-filter');
@@ -414,7 +483,7 @@ export function mailBriefParts(K, sc) {
   sec.append(filterTrack);
 
   const filtered = curFilter
-    ? items.filter(it => (String(it?.status || '참고').trim() || '참고') === curFilter)
+    ? items.filter(it => itemStatuses(it).includes(curFilter))
     : items;
 
   if (!filtered.length) {
@@ -454,8 +523,9 @@ export function mailBriefParts(K, sc) {
     if (isSel) rowBtn.setAttribute('aria-current', 'true');
 
     const topLine = el('span', 'ar-brief-rowtop');
-    const stText = String(it?.status || '참고').trim() || '참고';
-    topLine.append(el('span', ('ar-brief-st ' + statusTone(stText)).trim(), stText));
+    for (const stText of itemStatuses(it)) {
+      topLine.append(el('span', ('ar-brief-st ' + statusTone(stText)).trim(), stText));
+    }
     if (!hideParty) topLine.append(el('span', 'ar-brief-party', it?.party || '거래처 미확인'));
     if (it?.deadline) topLine.append(el('span', 'ar-brief-due', '기한 ' + it.deadline));
     if (it?.date) topLine.append(num(fmtShortDate(it.date), 'ar-brief-date'));
@@ -502,8 +572,9 @@ export function mailBriefParts(K, sc) {
 
   if (active) {
     const dTop = el('div', 'ar-brief-dettop');
-    const stText = String(active.status || '참고').trim() || '참고';
-    dTop.append(el('span', ('ar-brief-st ' + statusTone(stText)).trim(), stText));
+    for (const stText of itemStatuses(active)) {
+      dTop.append(el('span', ('ar-brief-st ' + statusTone(stText)).trim(), stText));
+    }
     if (active.category) dTop.append(el('span', 'ar-brief-cat', active.category));
     if (active.provider) dTop.append(el('span', 'ar-brief-prov', providerName(active.provider)));
     if (active.date) dTop.append(num(fmtDateTime(active.date), 'ar-brief-date'));
@@ -521,8 +592,8 @@ export function mailBriefParts(K, sc) {
       dl.append(row);
     };
     addDetail('거래처', active.party || '미확인');
-    addDetail('기한', active.deadline || '미리보기에서 확인되지 않습니다. 원문을 확인하세요.', active.deadline ? 'is-due' : 'is-muted');
-    addDetail('판단 근거', active.reason || '근거 정보 없음');
+    addDetail('기한', active.deadline || (originals || invalidOriginals ? '확인되지 않습니다. 원문을 확인하세요.' : '미리보기에서 확인되지 않습니다. 원문을 확인하세요.'), active.deadline ? 'is-due' : 'is-muted');
+    addDetail('확인 사항', active.reason || '근거 정보 없음');
     detail.append(dl);
 
     const canDraft = !only && !!active.canDraft;

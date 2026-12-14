@@ -68,7 +68,8 @@ function summarize(step, res) {
     case 'auto-reply:snapshot': return n(res?.pendingCount) != null ? `확인을 기다리는 답장 초안 ${res.pendingCount}건` : '답장 초안을 확인했습니다';
     case 'auto-reply:mail-brief':
       if (![res?.total,res?.urgent,res?.replies].every(v=>n(v)!=null && v>=0)) return '메일 보고에서 확인 범위를 살펴보세요.';
-      return (res.partial?'일부만 확인했으며 ':'')+'대화 '+res.total+'건 중 긴급 '+res.urgent+'건, 답장 필요 '+res.replies+'건입니다.';
+      return (res.partial?'일부만 확인했으며 ':'')+'대화 '+res.total+'건 중 긴급 '+res.urgent+'건, 답장 필요 '+res.replies+'건'+
+        (res.direct==null?'':', 직접 처리 '+res.direct+'건, 회신 선택 '+res.optional+'건')+'입니다.';
     case 'auto-reply:check-now': return `새 문의 ${n(res?.found) ?? 0}건, 새 초안 ${n(res?.drafted) ?? 0}건`;
     case 'auto-reply:draft-create': return '답장 초안 1건을 만들었습니다';
     case 'auto-reply:draft-send': return '확인한 답장 메일 1건을 보냈습니다';
@@ -552,7 +553,10 @@ function createChiefRuntime({store, office, departments = async () => [], motifB
   function validOutput(res, step = null) {
     if (!(isObj(res) && Object.keys(res).length > 0 && res.ok !== false && !res.__timeout && !res.__thrown && !hasSecret(JSON.stringify(res)))) return false;
     if (step?.capability === 'auto-reply' && step.action === 'mail-brief') {
-      return typeof res.partial === 'boolean' && [res.total,res.urgent,res.replies].every(n=>Number.isSafeInteger(n)&&n>=0) && res.urgent+res.replies<=res.total;
+      if(typeof res.partial!=='boolean'||![res.total,res.urgent,res.replies].every(n=>Number.isSafeInteger(n)&&n>=0&&n<=res.total))return false;
+      // 원문 보고는 한 대화에 긴급, 회신, 별도 작업 등이 함께 있을 수 있다.
+      if(!Object.hasOwn(res,'direct')&&!Object.hasOwn(res,'optional'))return res.urgent+res.replies<=res.total;
+      return [res.direct,res.optional].every(n=>Number.isSafeInteger(n)&&n>=0&&n<=res.total)&&res.replies+res.optional<=res.total;
     }
     if (step?.capability === 'auto-reply' && step.action === 'draft-create') {
       // 빈 초안(drafted: 0 · draft: null)은 초안을 만든 것이 아니다

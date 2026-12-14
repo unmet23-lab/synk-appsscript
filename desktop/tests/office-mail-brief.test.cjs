@@ -152,6 +152,8 @@ async function fixture(t){
     clients:async()=>({gmail:{id:'app'},outlook:{id:'app2'}}),
     authorize:async({provider})=>({subject:'fixture',address:provider+'@example.test',refreshToken:'test',scope:'test'}),
     refresh:async()=>({access:'test',refreshToken:'test',scope:'test'}),
+    // 이 모의 검색은 기존 미리보기 저장 형식과의 호환을 시험한다.
+    readOriginals:async()=>{},
     search:async({brief,plan,provider})=>{
       assert.ok(brief);state.reads++;
       if(state.wait)await state.wait;

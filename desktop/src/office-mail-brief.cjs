@@ -1,12 +1,13 @@
 'use strict';
-// 받은편지함과 보낸편지함의 미리보기만으로 계산한다. 본문을 실행하거나 AI에 전송하지 않는다.
+// 정기 보고와 현재 메일 정리는 원문으로 분류한다. 본문을 실행하거나 AI에 전송하지 않는다.
+const {assessed}=require('./office-mail-actions.cjs');
 const {day} = require('./office-mail-calendar.cjs');
 const {fail} = require('./office-mail-http.cjs');
 const dateOf = d => [d.getFullYear(), String(d.getMonth()+1).padStart(2,'0'), String(d.getDate()).padStart(2,'0')].join('-');
 const shift = (d, n) => new Date(d.getFullYear(), d.getMonth(), d.getDate()+n);
 const quote = /견적|quotation|\bquote\b/i;
 const request = /문의|요청|부탁|가능한가|가능할까|알려\s*주|주세요|바랍니다|회신|답변|답장|[?？]|please|inquiry|could you|(?:need|require|request|could (?:we|i) (?:get|have))\b.{0,28}\b(?:details|information|clarification)|(?:information|details) (?:needed|required)|(?:just|only|nothing but) (?:the |your |a )?signature|서명만.{0,12}(?:왔|보여|도착)/i;
-const priority = ['긴급','답장 필요','회신 대기','판단 보류','확인','참고','처리'];
+const priority = ['긴급','답장 필요','직접 처리','회신 선택','회신 대기','판단 보류','확인','참고','처리'];
 
 // 기간이나 필터를 버린 채 더 넓은 조회를 하지 않도록 지원 문장을 끝까지 검사한다.
 function briefPlan(query, at) {
@@ -312,7 +313,8 @@ function describe(row, thread, at, incomplete) {
 
 function buildReport(plan, groups, at) {
   const issues=[], incomplete=new Set(), conversations=new Map(), seen=new Set();
-  let received=0, sent=0;
+  const originals=groups.some(g=>g.originals)?{read:0,total:0}:null;
+  let received=0, sent=0, missedThreads=0;
   const after=+day(plan.after), before=plan.before?+day(plan.before):Infinity;
   for (const g of groups) {
     if (g.error) {
@@ -335,6 +337,20 @@ function buildReport(plan, groups, at) {
   const items=[];
   for (const thread of conversations.values()) {
     thread.sort((a,b)=>Date.parse(b.date)-Date.parse(a.date));
+    if(originals){
+      originals.total+=thread.length;
+      originals.read+=thread.filter(m=>typeof m.original==='string').length;
+      if(thread.some(m=>m.missingContext||!m.thread))missedThreads++;
+      const {row,info}=assessed(thread,at,{evidence,authoredText,awaitsResponse,categoryOf,incomplete:incomplete.has(thread[0].provider)});
+      const labels=[info.status,...info.tags];
+      if(plan.mode==='urgent'&&!labels.includes('긴급')||plan.mode==='reply'&&!labels.includes('답장 필요'))continue;
+      const {id,provider,subject,date,canOpen,sourceId,graphId,webLink}=row;
+      const party=row.folder==='inbox'?row.from:row.to;
+      items.push({id,provider,subject:subject||'제목 없음',date,party:party||'상대방 미상',canOpen,...info,
+        source:{sourceId,graphId,webLink,provider},
+        inquiry:info.status!=='판단 보류'&&labels.includes('답장 필요')?row.inquiry:null});
+      continue;
+    }
     const confidence=new Map(thread.map(m=>[m,evidence(m)]));
     const substantive=thread.filter(m=>confidence.get(m)==='body');
     const latest=substantive[0]||thread[0];
@@ -372,7 +388,9 @@ function buildReport(plan, groups, at) {
         !['광고','뉴스레터'].includes(info.category)?row.inquiry:null});
   }
   items.sort((a,b)=>priority.indexOf(a.status)-priority.indexOf(b.status)||Date.parse(b.date)-Date.parse(a.date));
-  return {at,period:plan.period,title:plan.title+(plan.before?' (해당 기간 기준)':''),grouped:plan.grouped,partial:issues.length>0,issues,received,sent,items};
+  if(originals&&originals.read<originals.total)issues.push('원문을 모두 읽지 못한 메일이 '+(originals.total-originals.read)+'건 있습니다.');
+  if(missedThreads)issues.push('연결된 메일을 모두 대조하지 못한 대화가 '+missedThreads+'건 있습니다.');
+  return {at,...(originals?{originals}:{}),period:plan.period,title:plan.title+(plan.before?' (해당 기간 기준)':''),grouped:plan.grouped,partial:issues.length>0,issues,received,sent,items};
 }
 
 // PC 현지 시각을 기준으로 가장 최근 한 차례만 따라잡는다. 켜기 전의 차례는 돌리지 않는다.

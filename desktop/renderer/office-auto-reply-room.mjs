@@ -755,7 +755,13 @@ export function createAutoReplyRoom({ api = null, changed = () => {}, hidden = (
       const brief = ch === 'mail' && (briefOnly || st.misses === 0) ? normBrief(s.brief) : null;
       if (brief) {
         const bItems = brief.report?.items || [];
-        const vis = st.briefFilter ? bItems.filter(i => i.status === st.briefFilter) : bItems;
+        const bFilter = st.briefFilter ? String(st.briefFilter) : '';
+        const vis = bFilter
+          ? bItems.filter(i => {
+              const primary = String(i?.status || '참고').trim() || '참고';
+              return primary === bFilter || (Array.isArray(i?.tags) && i.tags.some(t => String(t || '').trim() === bFilter));
+            })
+          : bItems;
         const bPick = vis.find(i => i.id === st.briefId) || vis[0] || null;
         const discOk = briefOnly && st.briefDisconnect && brief.providers.some(p => p.id === st.briefDisconnect && (p.connected || p.reconnect || p.address));
         out.brief = brief;

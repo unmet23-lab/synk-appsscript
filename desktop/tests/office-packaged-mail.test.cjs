@@ -19,6 +19,16 @@ async function setup(t){
       makeMail:opts=>createOfficeMail({...opts,clients:async()=>({gmail:{id:'client'}}),
         authorize:async()=>({subject:'fixture',address:'sender@example.test',refreshToken:'fixture',scope:'test'}),
         refresh:async()=>({access:'fixture',refreshToken:'fixture',scope:'test'}),
+        fetch:async(url,opts)=>{
+          assert.equal(opts.method,'GET');
+          const sent={id:'ab11',threadId:'aa11',labelIds:['SENT'],internalDate:String(time(7,30))};
+          const inbox={id:'ab22',threadId:'aa11',labelIds:['INBOX'],internalDate:String(time(7))};
+          if(url.pathname.endsWith('threads/aa11'))return Response.json({id:'aa11',messages:[inbox,sent]});
+          const self=url.pathname.endsWith('messages/ab11');
+          const body=self?'Studio | Founder & CEO | sender@example.test':state.incoming||'Please reply.';
+          const payload={mimeType:'text/plain',body:{data:Buffer.from(body).toString('base64url'),size:Buffer.byteLength(body)}};
+          return Response.json({...self?sent:inbox,payload});
+        },
         search:async({brief,plan})=>{
           assert.ok(brief);state.reads++;await state.wait;
           const sent=plan.folder==='sent';
@@ -44,7 +54,7 @@ test('공개 설치판은 읽기 기능만 허용하고 회사 계정과 부서�
     assert.equal((await action(act)).code,'NOT_ALLOWED');
   assert.equal((await action('mail-brief',{},{feature:'oss'})).code,'NOT_ALLOWED');
   assert.equal((await action('mail-brief',{},{departmentId:'room02'})).code,'NOT_ALLOWED');
-  assert.deepEqual(await action('mail-brief'),{ok:true,total:1,urgent:0,replies:1,partial:false});
+  assert.deepEqual(await action('mail-brief'),{ok:true,total:1,urgent:0,replies:1,direct:0,optional:0,partial:false});
   const row=(await read()).brief.report.items[0];
   assert.equal(row.canDraft,false);assert.equal(row.status,'답장 필요');
   state.dept.compartment='personal';assert.equal((await read()).code,'NOT_ALLOWED');
@@ -58,10 +68,17 @@ test('설치판 재시작 뒤 방을 열지 않아도 예약과 연결을 복원
   assert.ok((await app().mail.connect(a,'gmail')).ok);
   assert.ok((await action('mail-brief-schedule',{on:true})).ok);
   await tick(8,23);start();await tick(8,40);await tick(8,47);assert.equal(state.notify,0);
+  state.incoming='비공개회차하나 '+('배경 안내. '.repeat(100))+'포털에 파일을 업로드하고 회신해 주세요.';
   await tick(9);await tick(9,3);assert.equal(state.notify,1);assert.equal(state.reads,2);
+  const morning=(await read()).brief.report;
+  assert.deepEqual(morning.originals,{read:2,total:2});
+  assert.equal(morning.items[0].status,'직접 처리');assert.deepEqual(morning.items[0].tags,['답장 필요']);
+  assert.doesNotMatch(JSON.stringify(morning),/비공개회차하나/);
+  state.incoming='Please reply.';
   start();await tick(9,10);await tick(9,16);assert.equal(state.notify,1);
   state.ms=time(17);assert.ok((await action('mail-brief')).ok);assert.equal(state.notify,1);
   await tick(17);await tick(17,2);assert.equal(state.notify,2);
+  assert.equal((await read()).brief.report.items[0].status,'답장 필요');
   state.user=null;await tick(18);assert.equal(state.notify,2);
   state.user=a;await tick(66);await tick(66,6);await tick(66,10);assert.equal(state.notify,3);
   assert.equal((await read()).brief.on,true);

@@ -59,6 +59,7 @@ function summary(receipt) {
 }
 function createOfficeMail({userData,secrets,current,authorized,openExternal,changed=()=>{},clients=readMailClients,vault=createMailVault(userData,secrets),
   fetch=globalThis.fetch,authorize=oauth.authorize,refresh=oauth.refreshGrant,search=searchMailbox,
+  readOriginals=require('./office-mail-original.cjs').originals,
   scanQuotes=quotes.scanQuotes,confirmQuote=quotes.confirmQuote,inboxMs=25_000}) {
   let queue=Promise.resolve(),closed=false;
   const pending=new Map(),pages=new Map(),refreshes=new Map(),revoked=new Set(),inUse=new Map(),versions=new Map();
@@ -420,7 +421,7 @@ function createOfficeMail({userData,secrets,current,authorized,openExternal,chan
     const check=()=>{if(!current())throw fail('MAIL_CHANGED');};
     check();
     const key=JSON.stringify(selected.map(b=>[b.provider,b.id]));
-    async function collect({after,before,asOf}){
+    async function collect({after,before,asOf,mode}){
       if(!selected.length)throw fail('MAIL_CONNECT');
       const conf=await clients();
       check();
@@ -433,7 +434,7 @@ function createOfficeMail({userData,secrets,current,authorized,openExternal,chan
           if(['NOT_ALLOWED','AUTH_CHANGED','MAIL_CHANGED'].includes(e.code))throw e;
           return [{provider,folder:'all',items:[],error:problem(e).code}];
         }
-        return Promise.all(['inbox','sent'].map(async folder=>{
+        const pair=await Promise.all(['inbox','sent'].map(async folder=>{
           const items=[];
           let cursor=null;
           const plan={terms:[],from:'',after,before,folder,provider:'all',attachment:''};
@@ -465,6 +466,13 @@ function createOfficeMail({userData,secrets,current,authorized,openExternal,chan
             return {provider,folder,items,error:stop.aborted?'MAIL_TIMEOUT':problem(e).code};
           }
         }));
+        if(!before && ['all','urgent','reply'].includes(mode)){
+          await getGrant(a,b,conf[provider]);check();
+          const bodyStop=AbortSignal.any([version.controller.signal,AbortSignal.timeout(inboxMs)]);
+          await readOriginals({groups:pair,provider,access:login.access,fetch,check,signal:bodyStop,plan:{after,before,asOf}});
+          await getGrant(a,b,conf[provider]);check();
+        }
+        return pair;
       }));
       await guard(a);check();
       const all=groups.flat();

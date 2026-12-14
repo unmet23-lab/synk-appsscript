@@ -63,7 +63,7 @@ const CHIEF_ACTION_TABLE = Object.freeze({
     // 받은 문의는 남이 쓴 글이다. 입력은 늘 민감 + 제3자
     snapshot: Object.freeze({null: rule({title: '답장 초안 확인', sensitivity: '민감', thirdParty: true, snapshotKeys: ['drafts', 'pendingCount', 'running']})}),
     act: Object.freeze({
-      'mail-brief': rule({title: '메일 비서에게 최근 메일 보고 받기', compartments: ['company'], sensitivity: '민감', thirdParty: true, args: ['query'], snapshotKeys: ['total','urgent','replies','partial']}),
+      'mail-brief': rule({title: '메일 비서에게 최근 메일 보고 받기', compartments: ['company'], sensitivity: '민감', thirdParty: true, args: ['query'], snapshotKeys: ['total','urgent','replies','direct','optional','partial']}),
       // 새 문의를 읽고 초안을 만든다(초안 쓰기라 주의 모드에서는 확인을 받는다)
       'check-now': rule({title: '새 문의 읽고 초안 쓰기', actionKind: 'draft', sensitivity: '민감', thirdParty: true, minutes: 3, args: ['channel'], snapshotKeys: ['drafts', 'pendingCount'], runningKeys: ['running']}),
       'draft-create': rule({title: '문의 답장 초안 쓰기', actionKind: 'draft', sensitivity: '민감', thirdParty: true, minutes: 2, args: ['channel', 'pageId', 'sender', 'subject', 'incomingText'], required: ['channel', 'incomingText'], snapshotKeys: ['drafts', 'pendingCount'], runningKeys: ['running']}),
