@@ -71,7 +71,39 @@ test('a plain app pre-reservation waits in the list without a reply review, in a
   }
 });
 
-test('pre-reservations with a wrong type, a correction or text outside the form go to a person',()=>{
+test('a pre-reservation corrected on the page itself still only waits in the list, because pre-reservations get no reply',()=>{
+  const origin='들어온 곳: ig-synkmn · 화면 언어 몽골어';
+  for(const line of ['다시 등록: 앞서 같은 이메일로 보낸 사전예약을 고쳐 다시 보냄(앞 등록은 버림)','다시 등록: 앞서 old.name@example.com로 보낸 사전예약을 고쳐 다시 보냄(앞 등록은 버림)']){
+    for(const lines of [['관심: 한국어',origin,line],['관심: 몽글 앱',origin,line],[`관심: 몽글 앱 · SYNK WORLD`,origin,line]]){
+      const parsed=websiteInquiryRegistration(reserve({},lines));
+      assert.equal(parsed.resubmitted,true,line);assert.equal(parsed.waitlistOnly,true,line);assert.equal(parsed.manualReviewRequired,false,line);
+      assert.doesNotMatch(JSON.stringify(parsed),/old\.name|example/,'metadata contains no applicant identifiers');
+    }
+  }
+  const plain='다시 등록: 앞서 같은 이메일로 보낸 사전예약을 고쳐 다시 보냄(앞 등록은 버림)';
+  for(const [label,lines]of[['twice',['관심: 한국어',origin,plain,plain]],['off-format wording',['관심: 한국어',origin,'다시 등록: 앞서 old@example.com으로 보낸 등록을 고쳐 다시 보냄(앞 등록은 버림)']],
+    ['trailing text',['관심: 한국어',origin,plain+' 빨리 알려 주세요']],
+    ['text inside the email slot',['관심: 몽글 앱',origin,'다시 등록: 앞서 old@example.com(문의)로 보낸 사전예약을 고쳐 다시 보냄(앞 등록은 버림)']],
+    ['a sentence in the email slot',['관심: 몽글 앱',origin,'다시 등록: 앞서 언제 나오나요 old@example.com로 보낸 사전예약을 고쳐 다시 보냄(앞 등록은 버림)']],
+    ...['.old@example.com','old..name@example.com','old.@example.com','old@example','old@-example.com','old name@example.com'].map(address=>['an address the page would refuse: '+address,['관심: 몽글 앱',origin,`다시 등록: 앞서 ${address}로 보낸 사전예약을 고쳐 다시 보냄(앞 등록은 버림)`]]),
+    ['a line after the correction',['관심: 몽글 앱',origin,plain,'들어온 곳: direct · 화면 언어 한국어']],
+    ['the correction placed first',[plain,'관심: 몽글 앱','들어온 곳: direct · 화면 언어 한국어']],
+    ['the correction in the middle',['관심: 몽글 앱',plain,origin]],['with a note',['관심: 한국어',origin,plain,'궁금한 점: 값은 얼마인가요']],['missing origin',['관심: 한국어',plain]]]){
+    const parsed=websiteInquiryRegistration(reserve({},lines));assert.equal(parsed.waitlistOnly,false,label);assert.equal(parsed.manualReviewRequired,true,label);
+  }
+  // 다른 관심 등록(울란바토르 학원 · 상담 · TOPIK 반)의 다시 등록은 사전예약 문구 그대로여도 여전히 사람이 읽는다.
+  for(const correction of [plain,'다시 등록: 앞서 old.name@example.com로 보낸 사전예약을 고쳐 다시 보냄(앞 등록은 버림)','다시 등록: 앞서 같은 이메일로 보낸 등록을 고쳐 다시 보냄(앞 등록은 버림)']){
+    for(const [label,row]of[['ub academy',ub()],['ub consult',ub(true)],['topik',topik()]]){
+      const base=websiteInquiryRegistration(row);assert.equal(base.waitlistOnly,true,label+' is a plain registration before the correction');
+      const parsed=websiteInquiryRegistration({...row,message:row.message+'\n'+correction});
+      assert.equal(parsed.resubmitted,true,label);assert.equal(parsed.waitlistOnly,false,label);assert.equal(parsed.manualReviewRequired,true,label);
+    }
+  }
+  const sum=summarizeWebsiteRegistrations([reserve({},['관심: 몽글 앱',origin]),reserve({},['관심: 몽글 앱',origin,plain])]).products.find(p=>p.id==='app-reserve');
+  assert.equal(sum.waitlistRecords,2);assert.equal(sum.needsReviewRecords,0);assert.equal(sum.resubmittedRecords,1);assert.equal(sum.duplicateRecords,1);
+});
+
+test('pre-reservations with a wrong type, an off-format correction or text outside the form go to a person',()=>{
   for(const row of [reserve({type:'LAB · 한국어 교육'}),reserve({type:'PATH · 유학·취업 연계'}),reserve({message:'[SYNK 사전예약 안내]\n관심: 한국어\n들어온 곳: direct · 화면 언어 한국어'})])assert.equal(websiteInquiryRegistration(row),null);
   const resubmitted=websiteInquiryRegistration(reserve({},['관심: 한국어','들어온 곳: direct · 화면 언어 한국어','다시 등록: 앞서 old@example.com으로 보낸 등록을 고쳐 다시 보냄(앞 등록은 버림)']));
   assert.equal(resubmitted.resubmitted,true);assert.equal(resubmitted.manualReviewRequired,true);assert.doesNotMatch(JSON.stringify(resubmitted),/old@example/);

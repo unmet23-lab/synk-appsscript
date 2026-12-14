@@ -278,6 +278,7 @@ test('waitlist details avoid false task promises, preserve existing tasks and id
   assert.match(html,/관심 등록 · 대기/);assert.match(html,/안내를 기다리는 등록이에요/);assert.doesNotMatch(html,/후속 할 일을 잇는 중이에요/);
   view.items[0].task={state:'linked',href:'/?tab=messenger&panel=tasks&channelId=room&messageId=1'};html=f.api.panel();assert.match(html,/내 할 일에서 열기/);
   Object.assign(view.items[0].registration,{resubmitted:true,waitlistOnly:false,manualReviewRequired:true});html=f.api.panel();assert.match(html,/재등록 · 수동 확인/);assert.match(html,/이메일이 바뀌었어도 자동으로 합치지 않아요/);assert.match(html,/관심 등록 · 답장 검토/);
+  Object.assign(view.items[0].registration,{resubmitted:true,waitlistOnly:true,manualReviewRequired:false});html=f.api.panel();assert.match(html,/재등록/);assert.doesNotMatch(html,/재등록 · 수동 확인/);assert.match(html,/답장하지 않고 이메일만 모아요/);assert.match(html,/관심 등록 · 대기/);assert.match(html,/안내를 기다리는 등록이에요/);
   view.items[0].status='closed';html=f.api.panel();assert.match(html,/종결되어 집계에서 빠져요/);assert.doesNotMatch(html,/안내를 기다리는 등록이에요/);
 });
 

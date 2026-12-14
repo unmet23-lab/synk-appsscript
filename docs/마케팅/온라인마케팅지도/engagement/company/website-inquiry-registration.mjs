@@ -8,8 +8,12 @@ const PRODUCTS=[
   // 솔리오는 11-30에 더했다(사전예약 쪽의 넷째 관심 칸과 솔리오 전용 쪽 /reserve/solio/ — 유호님 「솔리오 관심칸도 만들면 좋지않을까」).
   // 12-07 두 칸 판부터 사전예약 쪽은 앱을 고른다(「몽글 앱」 · 「SYNK WORLD」 · 둘 다는 두 앱). 앞서 들어온 한국어 · 유학 · 취업 등록도 계속 읽는다.
   // tally: 집계에서 관심 값마다 따로 센다(둘 다 고른 등록은 두 앱에 각각). always는 아직 등록이 없어도 0으로 보이는 값이다.
+  // resubmit: 사전예약은 이메일만 모으고 답장하지 않는다(12-14 유호님 「단순한 사전예약 이메일 수집만 하고 따로 답변은 하지마」).
+  // 그래서 화면(synk-reserve app.js buildBody)이 쓰는 꼴 그대로의 「다시 등록」 줄 하나는 대기로 둔다. 꼴이 다르거나 두 줄이면 사람이 읽는다.
+  // 앞 이메일 자리는 화면의 validEmail과 같은 꼴만 받는다(덧붙인 글이 끼면 사람이 읽는다). 꼴만 보고 값은 어디에도 남기지 않는다.
   {id:'app-reserve',label:'SYNK 사전예약',marker:'[SYNK 사전예약]',types:['출시 소식 문의'],fields:['관심'],note:'궁금한 점',languages:['한국어','몽골어','영어'],
     values:{관심:/^(?:\(안 고름\)|(?:몽글 앱|SYNK WORLD|솔리오|한국어|유학|취업)(?: · (?:몽글 앱|SYNK WORLD|솔리오|한국어|유학|취업))*)$/},
+    resubmit:/^다시 등록: 앞서 (?:같은 이메일|(?!\.)(?!.*\.\.)[a-z0-9.!#$%&'*+/=?^_`{|}~-]{1,64}(?<!\.)@(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,24})로 보낸 사전예약을 고쳐 다시 보냄\(앞 등록은 버림\)$/i,
     tally:{field:'관심',always:['몽글 앱','SYNK WORLD','솔리오']}},
   // synk.im/ai/manual/ 사전예약 판(12-07). 본문은 preorder.js buildBody의 세 줄(표시 · 동의 줄 · 들어온 곳)이고 화면은 한국어뿐이다.
   // 동의 줄은 copy.js PRE_FORM.consentLine과 한 글자도 다르면 사람이 읽는다. 적는 칸이 없으므로 note도 없다.
@@ -27,12 +31,14 @@ function readRegistration(input){
     /\[SYNK 기능 점검\s*[·-]\s*실제 문의 아님\]/.test(message)||/개인정보.{0,12}(삭제|열람|철회)|동의.{0,8}철회/.test(message))return null;
   const lines=message.split(/\r?\n/),product=PRODUCTS.find(p=>p.marker===lines[0]&&p.types.includes(input.type));
   if(!product)return null;
-  const seen=new Set();let source='direct',language=null,hasNote=false,resubmitted=false,unrecognized=false,inNote=false,sourceSeen=false,picked=[];
+  const seen=new Set();let source='direct',language=null,hasNote=false,resubmitted=false,resubmitLines=0,resubmitPlain=true,unrecognized=false,inNote=false,sourceSeen=false,picked=[];
   for(const line of lines.slice(1)){
     if(!line.trim())continue;
+    // 화면은 다시 등록 줄을 맨 끝에만 붙인다. 그 뒤에 다른 줄이 오면 화면이 만든 꼴이 아니다.
+    if(resubmitLines&&!line.startsWith('다시 등록:'))resubmitPlain=false;
     const origin=/^들어온 곳: ([a-z0-9][a-z0-9-]{0,39}) · 화면 언어 (한국어|몽골어|영어)$/.exec(line);
     if(origin&&(product.languages||['한국어','몽골어']).includes(origin[2])){if(sourceSeen)unrecognized=true;sourceSeen=true;source=origin[1];language=LANGUAGES[origin[2]];inNote=false;continue;}
-    if(line.startsWith('다시 등록:')){resubmitted=true;inNote=false;continue;}
+    if(line.startsWith('다시 등록:')){resubmitted=true;resubmitLines++;resubmitPlain&&=!!product.resubmit?.test(line);inNote=false;continue;}
     // note가 없는 상품은 「undefined:」 줄을 메모로 읽지 않는다.
     if(product.note&&line.startsWith(product.note+':')){hasNote||=!!line.slice(product.note.length+1).trim();inNote=true;continue;}
     if(inNote){hasNote=true;continue;}
@@ -49,7 +55,8 @@ function readRegistration(input){
     const origin=/^들어온 곳: ([a-z0-9][a-z0-9-]{0,39}) · 화면 언어 (한국어|몽골어|영어)$/.exec(body[2]||'');
     if(body.length!==3||consent===null||!product.values[field].test(consent)||!origin||!product.languages.includes(origin[2]))unrecognized=true;
   }
-  const manualReviewRequired=hasNote||resubmitted||unrecognized||!sourceSeen||product.fields.some(field=>!seen.has(field));
+  const resubmitWaits=resubmitLines===1&&resubmitPlain;
+  const manualReviewRequired=hasNote||resubmitted&&!resubmitWaits||unrecognized||!sourceSeen||product.fields.some(field=>!seen.has(field));
   return {registration:{productId:product.id,label:product.label,source,language,hasNote,resubmitted,waitlistOnly:!manualReviewRequired,manualReviewRequired},picked};
 }
 
