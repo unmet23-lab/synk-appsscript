@@ -5,7 +5,8 @@ const {DatabaseSync}=require('node:sqlite');
 const guard=require('./write-guard.cjs');
 const {fs}=guard;
 const {header,day,normalize,parse,exportText,summarize,requireValue,Problem,identifier}=require('./revenue-domain.cjs');
-const actions=new Set(['snapshot','scan','add','void','folder','export','settings','tick']);
+const {monthlyFlow}=require('./revenue-flow.cjs');
+const actions=new Set(['resolve','snapshot','scan','add','void','folder','export','settings','tick']);
 const MAX_FILES=200, MAX_BYTES=1024*1024, MAX_ROWS=20000;
 
 function regular(file) {
@@ -105,7 +106,23 @@ function plan(index,entries,manual=false){
   requireValue(index.ids.size+ids.size<=100000,'장부가 10만 행 한도에 도달했습니다.');
   return {ids,refs};
 }
-function runLedger(root,action,input={},now=new Date(),departments,base){
+// Read the original ledger in a single bounded snapshot. Never initialize a missing source.
+function readExpenses(file,base,reader){
+  safeRoot(path.dirname(file),base);
+  const st=regular(file);
+  if(!st)return null;
+  const limit=64*1024*1024;
+  requireValue(st.size>0&&st.size<=limit,'지출 원장 크기를 확인하세요.');
+  for(const suffix of ['-wal','-shm','-journal'])
+    requireValue((regular(file+suffix)?.size??0)<=limit,'지출 원장 크기를 확인하세요.');
+  const db=new DatabaseSync(path.toNamespacedPath(file),{readOnly:true});
+  try{
+    db.exec('PRAGMA query_only=ON; PRAGMA trusted_schema=OFF; PRAGMA busy_timeout=250; BEGIN');
+    return reader(db);
+  }finally{db.close();}
+}
+function runLedger(root,action,input={},now=new Date(),departments,base,expenseReader){
+  requireValue(action!=='resolve'||typeof expenseReader==='function','지출 원장을 확인하세요.');
   requireValue(actions.has(action)&&input&&typeof input==='object','요청을 확인해 주세요.');
   const today=day(now),month=input.month??today.slice(0,7),offset=input.offset??0;
   requireValue(typeof month==='string'&&/^20\d{2}-(0[1-9]|1[0-2])$/.test(month)&&Number.isSafeInteger(offset)&&offset>=0,'조회 기간을 확인해 주세요.');
@@ -165,6 +182,8 @@ function runLedger(root,action,input={},now=new Date(),departments,base){
     const active=db.prepare('SELECT body FROM events WHERE voided IS NULL').all().map(x=>JSON.parse(x.body));
     const {matching,...summary}=summarize(active,month,today,prefs.leadDays);
     const result={ok:true,month,today,...prefs,...summary,totalEntries:matching.length,offset,entries:matching.slice(offset,offset+50)};
+    if(expenseReader && action!=='tick')
+      result.flow=monthlyFlow(db,result,matching,active,expenseReader,action==='resolve'?input:null);
     db.exec('COMMIT');
     if(action==='export'){
       requireValue(!prefs.scan.errors.length,'점검에서 보류한 파일이 있습니다. 먼저 오류를 확인해 주세요.');
@@ -176,4 +195,4 @@ function runLedger(root,action,input={},now=new Date(),departments,base){
     return result;
   }finally{db.close();}
 }
-module.exports={runLedger,header,Problem,safeRoot};
+module.exports={runLedger,header,Problem,safeRoot,readExpenses};

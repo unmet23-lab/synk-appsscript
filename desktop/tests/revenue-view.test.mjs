@@ -903,3 +903,80 @@ test('결제 비서 로그인이 만료되면 매출 입구에도 같은 로그�
   assert.doesNotMatch(host.firstChild.textContent,/계정 상태가 변경/);
   view.dispose();
 });
+
+test('월별 남은 금액과 중복 대조, 오류와 회원 전환 때 기존 금액을 비운다', async () => {
+  const env = createFakeEnv('2026-12-14T09:00:00.000Z');
+  const host = env.createHost();
+  const key = 'a'.repeat(64);
+  let choice = '보류';
+  const calls = [];
+  const view = mountRevenue(host, {
+    revenue: async (action, owner, input) => {
+      calls.push({ action, owner, input });
+      if (action === 'resolve') choice = input.choice;
+      const held = choice === '보류';
+      const checks = [{key, amount:'7250',kind:'결제',date:'2026-12-05',choice,reason:'수수료와 금액이 같습니다.'}];
+      const row = {currency:'KRW', sales:'0',net:'0',fees:'0',manual:'7250',
+        paid:held ? null : '7250',refunds:held ? null : '0',spend:held ? null : '14500',
+        cashLeft:held ? null : '-14500',salesLeft:held ? null : '-14500',
+        hasSales:false,provisional:true,checks,conflicts:held ? 1 : 0,example:held ? '7250' : null,count:held ? 0 : 1};
+      const flow = input.month === '2026-12' ? {month:input.month,source:'ready',rows:[row]} :
+        {month:input.month,source:'error',rows:[]};
+      return makeSnapshot({month:input.month,flow,totals:[],entries:[],issues:[],departments:[],totalEntries:0});
+    },
+  });
+  await view.show('member-a');
+  host.button('매출 관리 열기').dispatchEvent(new Event('click'));
+  await tick();
+  assert.match(host.textContent,/₩7,250/);
+  assert.doesNotMatch(host.textContent,/14,500/);
+  assert.ok(!host.textContent.includes(key));
+  host.button('별개로 반영').dispatchEvent(new Event('click'));
+  await tick();
+  assert.equal(calls.at(-1).action,'resolve');
+  assert.equal(calls.at(-1).input.key,key);
+  assert.equal(calls.at(-1).input.choice,'반영');
+  assert.match(host.textContent,/-₩14,500/);
+  const month = host.byAttr('aria-label', '조회할 연월');
+  month.value='2026-11';
+  month.dispatchEvent(new Event('change'));
+  await tick();
+  assert.doesNotMatch(host.textContent,/14,500|7,250/);
+  assert.match(host.textContent,/결제 비서/);
+  month.value='2026-12';
+  month.dispatchEvent(new Event('change'));
+  await tick();
+  assert.match(host.textContent,/-₩14,500/);
+  await view.show(null);
+  assert.doesNotMatch(host.textContent,/14,500|7,250/);
+  view.dispose();
+});
+
+test('결제 비서 미등록과 조회 실패, 매출 없이 입금만 받은 달을 구분한다', async () => {
+  const env = createFakeEnv('2026-12-14T09:00:00.000Z');
+  const host = env.createHost();
+  let missing = true;
+  const view = mountRevenue(host, {
+    revenue: async (action, owner, input) => {
+      const row = {currency:'KRW', sales:'0',net:'488000',fees:'12000',manual:'0',
+        paid:'0',refunds:'0',spend:'0',cashLeft:'488000',salesLeft:'-12000',
+        hasSales:false,provisional:true,checks:[],conflicts:0,example:null,count:0};
+      const flow = missing ? {month:input.month,source:'missing',rows:[row]} :
+        {month:input.month,source:'error',reason:'지출 원장이 사용 중입니다.',rows:[]};
+      return makeSnapshot({month:input.month,flow,totals:[],entries:[],issues:[],departments:[],totalEntries:0});
+    },
+  });
+  await view.show('member-a');
+  host.button('매출 관리 열기').dispatchEvent(new Event('click'));
+  await tick();
+  assert.match(host.textContent,/₩488,000/);
+  assert.match(host.textContent,/등록된 거래/);
+  assert.equal((host.textContent.match(/자료 없음/g)||[]).length,3);
+  assert.doesNotMatch(host.textContent,/지출 내역 기준/);
+  missing = false;
+  host.button('지금 점검').dispatchEvent(new Event('click'));
+  await tick();
+  assert.doesNotMatch(host.textContent,/488,000|매출 기록이 없/);
+  assert.match(host.textContent,/원장이 사용 중/);
+  view.dispose();
+});

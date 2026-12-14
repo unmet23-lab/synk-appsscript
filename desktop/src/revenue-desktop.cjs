@@ -1,7 +1,8 @@
 'use strict';
 const path=require('node:path');
 const {createHash}=require('node:crypto');
-const {runLedger,Problem,safeRoot}=require('./revenue-ledger.cjs');
+const {billingPayments}=require('./revenue-flow.cjs');
+const {runLedger,Problem,safeRoot,readExpenses}=require('./revenue-ledger.cjs');
 const guard=require('./write-guard.cjs');
 const changed=()=>({ok:false,code:'AUTH_CHANGED'});
 
@@ -28,7 +29,9 @@ function createRevenue({userData,getAuthState,openPath,clock=()=>new Date()}){
       };
       if(!current())return changed();
       if(action==='tick')throw new Problem('잘못된 요청입니다.');
-      const result=runLedger(start.root,action,input,clock(),undefined,userData);
+      const file=path.join(path.dirname(start.root),'billing.sqlite');
+      const result=runLedger(start.root,action,input,clock(),undefined,userData,
+        today=>readExpenses(file,userData,db=>billingPayments(db,today)));
       if(action==='folder'||action==='export'){
         const folder=path.join(start.root,action==='folder'?'입력':'내보내기');
         safeRoot(folder,userData);

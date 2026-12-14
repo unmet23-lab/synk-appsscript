@@ -570,6 +570,21 @@ export function mountRevenue(host, api) {
   const sidePane = makeEl(doc, 'aside', 'rev-side-pane');
   sidePane.setAttribute('aria-label', '새 거래 등록');
 
+  const flowSection = makeEl(doc, 'section', 'rev-section rev-flow-section');
+  flowSection.setAttribute('aria-labelledby', `${uid}-sec-flow`);
+  const flowHead = makeEl(doc, 'div', 'rev-sec-head');
+  const flowTitle = makeEl(doc, 'h3', 'rev-sec-title', '월별로 남은 돈');
+  flowTitle.id = `${uid}-sec-flow`;
+  const flowSub = makeEl(
+    doc,
+    'p',
+    'rev-sec-sub',
+    '순입금에서 지출을 뺀 금액이며, 순입금은 수수료가 이미 빠진 금액입니다. 계좌 잔액과 다를 수 있고 매출 기준은 수수료도 뺍니다. 개인 결제를 포함해 결제 비서에 등록한 선택한 달 영수증이 반영됩니다. 영수증에 없는 비용만 직접 적고, 합산하거나 다른 달에 낸 비용은 중복을 확인하세요.'
+  );
+  flowHead.append(flowTitle, flowSub);
+  const flowBody = makeEl(doc, 'div', 'rev-totals-stack');
+  flowSection.hidden = true;
+
   // 왼쪽 3-1: 경고 및 입금기한 + 폴더 자동 점검 설정 (최우선 배치)
   const issueSection = makeEl(doc, 'section', 'rev-section');
   issueSection.setAttribute('aria-labelledby', `${uid}-sec-issues`);
@@ -671,7 +686,7 @@ export function mountRevenue(host, api) {
     '매출 기록과 전용 폴더 파일은 로그인한 앱 회원별로 이 PC에 저장됩니다. 이 PC의 같은 사용자 계정을 쓰는 사람은 저장된 파일을 볼 수 있으며, 이 PC의 내 자료 지우기에서 회원 전체 「모두 지우기」를 눌러 지울 때만 매출 기록과 매출 전용 폴더에 넣은 CSV 원본, 내보낸 파일도 함께 지워집니다. 회사 칸을 개별로 지워도 매출 기록과 전용 폴더 파일은 유지됩니다.'
   );
 
-  mainPane.append(issueSection, totalsSection, deptSection, entriesSection, privacyNote);
+  mainPane.append(flowSection, issueSection, totalsSection, deptSection, entriesSection, privacyNote);
 
   // 오른쪽 3-6: 거래 직접 추가 폼 (주기적 갱신 중에도 입력 상태 100% 보존)
   const formHead = makeEl(doc, 'div', 'rev-sec-head');
@@ -867,6 +882,7 @@ export function mountRevenue(host, api) {
       entries: [],
       totalEntries: 0,
       scan: null,
+      flow: null,
       errorText: '',
       statusText: '',
       confirmVoidId: '',
@@ -1193,7 +1209,7 @@ export function mountRevenue(host, api) {
         ['감액', formatDecimalMoney(row.credit, cur)],
         ['수수료', formatDecimalMoney(row.fees, cur)],
         ['비용', formatDecimalMoney(row.expenses, cur)],
-        ['참고 차액 (매출-비용-수수료)', formatDecimalMoney(row.balance, cur)],
+        ['매출 차액 (직접 비용과 수수료 차감)', formatDecimalMoney(row.balance, cur)],
       ];
       for (const [label, val] of subs) {
         const item = makeEl(doc, 'div', 'rev-sub-metric');
@@ -1231,7 +1247,7 @@ export function mountRevenue(host, api) {
       ['수수료', true],
       ['비용', true],
       ['순입금', true],
-      ['참고 차액', true],
+      ['매출 차액 (직접 비용과 수수료 차감)', true],
       ['전체 미수', true],
       ['전체 연체', true],
     ];
@@ -1542,9 +1558,355 @@ export function mountRevenue(host, api) {
     }
   }
 
-  function renderPanel() {
+  function isPresentMoney(value) {
+    if (value === null || value === undefined) return false;
+    const raw = typeof value === 'string' ? value.trim() : String(value).trim();
+    return raw !== '' && Boolean(SIGNED_DEC_RE.exec(raw));
+  }
+
+  function normalizeFlowCheck(raw) {
+    if (!raw || typeof raw !== 'object') return null;
+    const key = typeof raw.key === 'string' ? raw.key.trim() : '';
+    if (!key) return null;
+    const kind = raw.kind === '환불' ? '환불' : '결제';
+    const choice = raw.choice === '반영' || raw.choice === '제외' ? raw.choice : '보류';
+    return {
+      key,
+      date: typeof raw.date === 'string' ? raw.date.trim() : '',
+      amount: isPresentMoney(raw.amount) ? String(raw.amount).trim() : '0',
+      kind,
+      reason: typeof raw.reason === 'string' ? raw.reason.trim() : '',
+      choice,
+    };
+  }
+
+  function normalizeFlowRow(raw) {
+    if (!raw || typeof raw !== 'object') return null;
+    const currency = typeof raw.currency === 'string' ? raw.currency.trim().toUpperCase() : '';
+    if (!currency) return null;
+    const checks = Array.isArray(raw.checks)
+      ? raw.checks.map(normalizeFlowCheck).filter(Boolean)
+      : [];
+    const pendingCount = checks.filter(c => c.choice === '보류').length;
+    const rawConflicts =
+      typeof raw.conflicts === 'number' && Number.isFinite(raw.conflicts) && raw.conflicts >= 0
+        ? Math.trunc(raw.conflicts)
+        : 0;
+    const conflicts = Math.max(rawConflicts, pendingCount);
+    const example =
+      typeof raw.example === 'string' && raw.example.trim() !== '' ? raw.example.trim() : null;
+    const count =
+      typeof raw.count === 'number' && Number.isFinite(raw.count) && raw.count >= 0
+        ? Math.trunc(raw.count)
+        : 0;
+    return {
+      currency,
+      sales: isPresentMoney(raw.sales) ? String(raw.sales).trim() : '0',
+      net: isPresentMoney(raw.net) ? String(raw.net).trim() : '0',
+      fees: isPresentMoney(raw.fees) ? String(raw.fees).trim() : '0',
+      manual: isPresentMoney(raw.manual) ? String(raw.manual).trim() : '0',
+      paid: isPresentMoney(raw.paid) ? String(raw.paid).trim() : null,
+      refunds: isPresentMoney(raw.refunds) ? String(raw.refunds).trim() : null,
+      spend: isPresentMoney(raw.spend) ? String(raw.spend).trim() : null,
+      cashLeft: isPresentMoney(raw.cashLeft) ? String(raw.cashLeft).trim() : null,
+      salesLeft: isPresentMoney(raw.salesLeft) ? String(raw.salesLeft).trim() : null,
+      hasSales: Boolean(raw.hasSales),
+      provisional: Boolean(raw.provisional),
+      conflicts,
+      example,
+      count,
+      checks,
+    };
+  }
+
+  function normalizeFlowPayload(rawFlow, expectedMonth) {
+    if (!rawFlow || typeof rawFlow !== 'object') return null;
+    const month = typeof rawFlow.month === 'string' ? rawFlow.month.trim() : '';
+    if (!month || month !== expectedMonth) return null;
+    const src = rawFlow.source;
+    if (src !== 'ready' && src !== 'missing' && src !== 'error') return null;
+    const rows = Array.isArray(rawFlow.rows)
+      ? rawFlow.rows.map(normalizeFlowRow).filter(Boolean)
+      : [];
+    return {
+      month,
+      source: src,
+      reason: typeof rawFlow.reason === 'string' ? rawFlow.reason : '',
+      rows,
+    };
+  }
+
+  async function onResolveFlowCheck(flowAtRender, check, nextChoice) {
+    if (disposed || busy || !activeOwner || !state.flow || state.flow !== flowAtRender) return;
+    if (!check || typeof check.key !== 'string' || !check.key || check.choice === nextChoice) return;
+    state.statusText = '중복 확인 선택을 반영하고 있습니다.';
+    renderBanners();
+    const res = await invokeRevenue('resolve', { key: check.key, choice: nextChoice });
+    if (!res || res.ok !== true) return;
+
+    applySnapshotPayload(res, { preserveScan: true });
+    state.errorText = '';
+    state.statusText =
+      nextChoice === '반영'
+        ? '선택한 내역을 반영했습니다.'
+        : nextChoice === '제외'
+          ? '선택한 내역을 중복으로 제외했습니다.'
+          : '선택한 내역을 다시 확인하도록 보류로 되돌렸습니다.';
+    renderPanel(check.key);
+    scheduleAutoRefresh();
+  }
+
+  function renderFlowSection(focusCheckKey) {
+    const targetCheckKey = typeof focusCheckKey === 'string' ? focusCheckKey : '';
+    let focusSummary = null;
+    const flow = state.flow;
+    if (!flow || flow.month !== state.month) {
+      flowBody.replaceChildren();
+      flowSection.replaceChildren();
+      flowSection.hidden = true;
+      return;
+    }
+
+    flowSection.hidden = false;
+    const nodes = [];
+    const isError = flow.source === 'error';
+    const isMissing = flow.source === 'missing';
+
+    if (isMissing) {
+      nodes.push(
+        makeEl(
+          doc,
+          'p',
+          'rev-flow-banner',
+          '결제 비서 자료가 없어 매출 관리에 직접 입력한 비용만으로 남은 돈과 차액을 계산했습니다.'
+        )
+      );
+    } else if (isError) {
+      nodes.push(
+        makeEl(
+          doc,
+          'p',
+          'rev-flow-banner is-warn',
+          '결제 비서 자료를 확인하지 못해 순지출과 남은 돈 및 차액을 표시하지 않습니다. 아래 매출과 직접 비용 상세는 원래 기록 그대로입니다.' +
+            (typeof flow.reason === 'string' && flow.reason.trim() ? ` ${flow.reason.trim()}` : '')
+        )
+      );
+    }
+
+    if (!flow.rows.length) {
+      if (!isError) {
+        nodes.push(
+          makeEl(
+            doc,
+            'p',
+            'rev-empty-text',
+            '선택한 달에 등록한 매출, 입금, 지출이 없습니다.'
+          )
+        );
+      }
+      flowBody.replaceChildren(...nodes);
+      flowSection.replaceChildren(flowHead, flowBody);
+      return;
+    }
+
+    for (const row of flow.rows) {
+      const cur = row.currency;
+      const hasConflict = row.conflicts > 0;
+      const hideIntegrated =
+        isError ||
+        hasConflict ||
+        row.spend === null ||
+        row.cashLeft === null ||
+        row.salesLeft === null;
+      const pendingText = isError ? '결제 비서 확인 필요' : '중복 확인 후 표시';
+
+      const box = makeEl(doc, 'article', 'rev-currency-box');
+      const head = makeEl(doc, 'div', 'rev-currency-head');
+      head.append(
+        makeEl(doc, 'span', '', `${CURRENCY_LABEL[cur] || cur} 선택한 달 요약`),
+        makeEl(doc, 'span', '', row.provisional ? `${flow.month} 잠정 집계` : `${flow.month} 기준`)
+      );
+      box.append(head);
+
+      if (!row.hasSales) {
+        box.append(
+          makeEl(
+            doc,
+            'p',
+            'rev-flow-note',
+            isError
+              ? '선택한 달 매출 기록이 없습니다.'
+              : '선택한 달에 매출 기록이 없어 등록된 거래만으로 계산했습니다.'
+          )
+        );
+      }
+
+      if (hasConflict) {
+        const conflictMsg = row.example
+          ? `중복 확인이 필요한 내역 ${row.conflicts}건이 보류 중입니다. 겹칠 수 있는 금액 예 ${formatDecimalMoney(row.example, cur)} 항목을 아래에서 확인해 주세요. 보류 항목이 있으면 이 통화의 통합 차액을 숨깁니다.`
+          : `중복 확인이 필요한 내역 ${row.conflicts}건이 보류 중입니다. 아래에서 반영 여부를 선택하면 이 통화의 남은 돈과 통합 차액을 표시합니다.`;
+        box.append(makeEl(doc, 'p', 'rev-flow-note is-warn', conflictMsg));
+      }
+
+      const kpiGrid = makeEl(doc, 'div', 'rev-kpi-grid');
+      const kpis = [
+        {
+          label: '입금 기준 남은 돈',
+          val: hideIntegrated ? pendingText : formatDecimalMoney(row.cashLeft, cur),
+          cls: hideIntegrated ? 'is-pending' : '',
+        },
+        {
+          label: '매출 기준 차액',
+          val: hideIntegrated ? pendingText : formatDecimalMoney(row.salesLeft, cur),
+          cls: hideIntegrated ? 'is-pending' : '',
+        },
+        {
+          label: '순입금',
+          val: formatDecimalMoney(row.net, cur),
+          cls: '',
+        },
+        {
+          label: '순지출',
+          val: hideIntegrated ? pendingText : formatDecimalMoney(row.spend, cur),
+          cls: hideIntegrated ? 'is-pending' : '',
+        },
+      ];
+      for (const k of kpis) {
+        const cell = makeEl(doc, 'div', 'rev-kpi-cell');
+        cell.append(
+          makeEl(doc, 'span', 'rev-kpi-label', k.label),
+          makeEl(doc, 'strong', k.cls ? `rev-kpi-val ${k.cls}` : 'rev-kpi-val', k.val)
+        );
+        kpiGrid.append(cell);
+      }
+      box.append(kpiGrid);
+
+      const paidText =
+        isError || hasConflict
+          ? '확인 필요'
+          : isMissing
+            ? '자료 없음'
+            : row.paid === null
+              ? '확인 필요'
+              : formatDecimalMoney(row.paid, cur);
+      const refundsText =
+        isError || hasConflict
+          ? '확인 필요'
+          : isMissing
+            ? '자료 없음'
+            : row.refunds === null
+              ? '확인 필요'
+              : formatDecimalMoney(row.refunds, cur);
+      const countText =
+        isError || hasConflict
+          ? '확인 필요'
+          : isMissing
+            ? '자료 없음'
+            : row.count === null
+              ? '확인 필요'
+              : `${row.count}건`;
+
+      const subGrid = makeEl(doc, 'div', 'rev-sub-metrics');
+      const subs = [
+        ['순매출', formatDecimalMoney(row.sales, cur)],
+        ['입금 수수료', formatDecimalMoney(row.fees, cur)],
+        ['직접 비용', formatDecimalMoney(row.manual, cur)],
+        ['결제 비서 결제', paidText],
+        ['비용 환불', refundsText],
+        ['결제와 환불 건수', countText],
+      ];
+      for (const [label, val] of subs) {
+        const item = makeEl(doc, 'div', 'rev-sub-metric');
+        item.append(makeEl(doc, 'span', '', label), makeEl(doc, 'b', '', val));
+        subGrid.append(item);
+      }
+      box.append(subGrid);
+
+      if (row.checks.length > 0) {
+        const hasTargetCheck = Boolean(
+          targetCheckKey && row.checks.some((check) => check && check.key === targetCheckKey)
+        );
+        const checksDetails = makeEl(doc, 'details', 'rev-flow-checks-details');
+        checksDetails.open = hasConflict || hasTargetCheck;
+        const checksSummary = makeEl(
+          doc,
+          'summary',
+          'rev-flow-checks-summary',
+          `영수증 ${row.checks.length}건 대조하기`
+        );
+        if (hasTargetCheck && !focusSummary) {
+          focusSummary = checksSummary;
+        }
+        const checksWrap = makeEl(doc, 'div', 'rev-flow-checks');
+        checksWrap.append(
+          makeEl(
+            doc,
+            'p',
+            'rev-flow-checks-guide',
+            '이미 반영한 수수료나 비용과 겹치는 영수증만 제외하세요. 같은 환불은 한 번만 반영하세요.'
+          )
+        );
+        const actionDefs = [
+          { label: '별개로 반영', choice: '반영' },
+          { label: '중복으로 제외', choice: '제외' },
+          { label: '다시 확인', choice: '보류' },
+        ];
+        row.checks.forEach((check, idx) => {
+          const item = makeEl(doc, 'div', 'rev-flow-check-item');
+          const info = makeEl(doc, 'div', 'rev-flow-check-info');
+          const meta = makeEl(doc, 'div', 'rev-flow-check-meta');
+          const stateCls =
+            check.choice === '보류' ? 'rev-flow-check-state is-pending' : 'rev-flow-check-state';
+          meta.append(
+            makeEl(doc, 'span', 'rev-flow-check-seq', `${idx + 1}번`),
+            makeEl(doc, 'span', 'rev-flow-check-date', check.date || '날짜 미상'),
+            makeEl(doc, 'span', 'rev-flow-check-kind', check.kind),
+            makeEl(doc, 'strong', 'rev-flow-check-amt', formatDecimalMoney(check.amount, cur)),
+            makeEl(doc, 'span', stateCls, check.choice)
+          );
+          const reasonEl = makeEl(
+            doc,
+            'p',
+            'rev-flow-check-reason',
+            check.reason || '같은 금액 내역이 있어 확인이 필요합니다.'
+          );
+          info.append(meta, reasonEl);
+
+          const actions = makeEl(doc, 'div', 'rev-flow-check-actions');
+          for (const def of actionDefs) {
+            const isSelected = check.choice === def.choice;
+            const btn = makeEl(doc, 'button', 'rev-btn', def.label);
+            btn.type = 'button';
+            if (isSelected) {
+              btn.disabled = true;
+            }
+            btn.addEventListener('click', () => {
+              onResolveFlowCheck(flow, check, def.choice);
+            });
+            actions.append(btn);
+          }
+
+          item.append(info, actions);
+          checksWrap.append(item);
+        });
+        checksDetails.append(checksSummary, checksWrap);
+        box.append(checksDetails);
+      }
+
+      nodes.push(box);
+    }
+
+    flowBody.replaceChildren(...nodes);
+    flowSection.replaceChildren(flowHead, flowBody);
+    if (!disposed && focusSummary && flowSection.isConnected !== false && flowSection.parentNode !== null) {
+      focusSummary.focus?.({ preventScroll: true });
+    }
+  }
+
+  function renderPanel(focusCheckKey) {
     renderHeaderAndSettings();
     renderBanners();
+    renderFlowSection(focusCheckKey);
     renderIssuesSection();
     renderTotalsSection();
     renderDepartmentsSection();
@@ -1558,6 +1920,7 @@ export function mountRevenue(host, api) {
     if (typeof res.month === 'string' && MONTH_RE.test(res.month.trim())) {
       state.month = res.month.trim();
     }
+    state.flow = normalizeFlowPayload(res.flow, state.month);
     if (typeof res.today === 'string' && isValidIsoDate(res.today.trim())) {
       state.today = res.today.trim();
     }
@@ -1649,6 +2012,9 @@ export function mountRevenue(host, api) {
     pagerInfo.textContent = '';
     updatePagerButtons();
     resetFormInputs();
+    flowBody.replaceChildren();
+    flowSection.replaceChildren();
+    flowSection.hidden = true;
     issueBody.replaceChildren();
     totalsBody.replaceChildren();
     deptBody.replaceChildren();

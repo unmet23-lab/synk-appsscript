@@ -188,4 +188,4 @@ function summarize(active,month,today,leadDays) {
   return {totals:finish(all),departments:finish(byDept),issues,matching};
 }
 
-module.exports={day,columns,normalize,parse,exportText,summarize,header,requireValue,Problem,identifier};
+module.exports={decimal,digits,day,columns,normalize,parse,exportText,summarize,header,requireValue,Problem,identifier};
