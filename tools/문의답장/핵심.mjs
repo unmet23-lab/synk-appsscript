@@ -78,14 +78,22 @@ export const 권리요청의심 = (message) => {
 /** 개인정보 요청(확정 또는 확인 대기)이거나 그렇게 보이는 행. 이런 행이 하나라도 있는 분께는 자동 초안을 쓰지 않고 그 글을 모델에 넘기지 않는다 */
 export const 권리행인가 = (row) => row?.classification?.category === 'privacy' || Boolean(row?.classification?.reviewNeeded) || 권리요청의심(row?.message);
 
+// 사전예약 등록(앱 출시 소식, AI 매뉴얼 시즌 1)은 이메일만 모으고 답장하지 않는다. 대기 명단만인 등록이 아니어도(메모가 붙거나 꼴이 달라 사람이 읽는
+// 줄로 남은 등록, 다시 낸 등록 포함) 자동 초안을 쓰지 않는다. 서버(website-inquiry-registration.mjs)가 상품으로 읽은 행과, 문의 유형이 달라 서버가
+// 등록으로 읽지 못했어도 첫 줄이 사전예약 화면의 표식인 행을 모두 뺀다(2026-12-14 유호님 「단순한 사전예약 이메일 수집만 하고 따로 답변은 하지마」)
+const 사전예약상품 = new Set(['app-reserve', 'ai-manual-season1']);
+const 사전예약표식 = Object.freeze(['[SYNK 사전예약]', '[AI 매뉴얼 시즌 1 사전예약]']);
+export const 사전예약행인가 = (row) => 사전예약상품.has(row?.registration?.productId) || 사전예약표식.includes(첫줄(row));
+
 /**
  * 답장이 필요한 행인가. 24시간 미응답 경보(cs-triage pending)와 같은 거름(새 문의 또는 확인 중, 기능 점검 아님, 솔리오 앱 글 아님,
- * 사전예약 대기 명단만인 등록 아님)에 개인정보 요청(확인 대기 포함)과 메일 주소 없는 행을 더 뺀다. 개인정보 요청은 실제 처리가 따라야 해서 사람이 맡는다.
+ * 사전예약 대기 명단만인 등록 아님)에 개인정보 요청(확인 대기 포함), 메일 주소 없는 행과 모든 사전예약 등록을 더 뺀다. 개인정보 요청은 실제 처리가
+ * 따라야 해서 사람이 맡는다. 사전예약 등록은 답장하지 않는다(위 사전예약행인가).
  */
 export function 답할행인가(row) {
   if (!row || typeof row !== 'object' || typeof row.id !== 'string' || !row.id) return false;
   if (!답할상태.includes(row.status) || !주소열쇠(row.email).includes('@')) return false;
-  if (시험행인가(row) || 빼는분류.has(row.classification?.category) || 권리행인가(row)) return false;
+  if (시험행인가(row) || 빼는분류.has(row.classification?.category) || 권리행인가(row) || 사전예약행인가(row)) return false;
   return !row.registration?.waitlistOnly;
 }
 
@@ -400,7 +408,7 @@ export const 사실표 = Object.freeze([
       '고를 수 있는 앱: 한글을 처음 배우는 사람을 위한 「미리 서울」(영어 Miri Seoul, 몽골어 «Мири Сөүл», 옛 이름 몽글 앱), 한국에 사는 유학생을 위한 회화 앱 「나의 서울 드라마」(영어 My Seoul Drama, 몽골어 «Миний Сөүлийн драм», 옛 이름 SYNK WORLD), AI 1인 기업가를 위한 「솔리오」(영어 SOLIO).',
       '세 앱 모두 2027년 2월에 나온다. 나오는 날 남긴 이메일로 알린다.',
       '등록 글의 「관심: 몽글 앱」은 미리 서울, 「SYNK WORLD」는 나의 서울 드라마다. 「한국어, 유학, 취업」은 예전 화면의 관심 값이다.',
-      '「다시 등록」 줄이 있으면 같은 주소로 한 번 더 등록한 것이다. 등록은 이미 잘 되어 있고 다시 낼 필요가 없다고 알려 주면 된다.',
+      '사전예약 등록에는 따로 답장하지 않는다(화면이 확인 메일은 따로 보내지 않는다고 약속했다). 같은 분의 다른 질문에 답할 때 손님이 등록을 묻지 않았으면 등록 이야기를 꺼내지 않는다. 「다시 등록」 줄은 같은 주소로 한 번 더 등록한 것이라 따로 할 일이 없다.',
       'TOPIK 4급 온라인 반은 열지 않기로 했다(사전예약 화면 공지).',
       '지금 무료로 해 볼 수 있는 연습: https://synk.im/world/ (몽골어 화면 지원, 한글 읽기부터 TOPIK II 쓰기 연습까지).',
     ],
