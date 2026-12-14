@@ -1,0 +1,29 @@
+{
+  "id": "01-yuhobuilds-instagram",
+  "brand": "yuhobuilds",
+  "language": "ko",
+  "audioLanguage": "ko",
+  "alteredContent": true,
+  "madeForKids": false,
+  "_비고": "올라가는 글의 정본. 사람이 읽는 판은 ../게시글.md. 영상은 최종.mp4(자료 안내 말 「확대해서 볼 자리 점검표는, 댓글에 의자 남기시면 PDF로 드려요」). 키워드 DM 「의자」는 PDF 주소와 항목 주소를 보낸다. 등록은 게시 뒤다. 글은 카본(gemini-4-carbon high)이 썼다.",
+  "platform": "instagram",
+  "account": "@yuhobuilds",
+  "format": "reels",
+  "caption": "회사 홈페이지에 걸어 둔 AI 사진, 사람 등에 의자가 붙어 있었어요 👇\n\n2026년 12월 10일, 저희 회사 홈페이지 한 쪽에 걸려 있던 AI 사진(1200×896)에서 이상한 곳을 찾았어요. 웃으며 걸어가는 사람 등에 접이식 의자가 손도 끈도 없이 붙어 있었거든요. AI가 의자와 사람을 한 몸으로 그린 그림이 그대로 홈페이지에 올라가 있었어요. 화면 캡처로 그 자리를 짚은 뒤, 같은 크기(1200×896)에서 AI로 의자만 지운 그림으로 바꿔 같은 날 다시 올렸어요.\n\n작은 썸네일 화면으로만 보면 얼굴과 전체 분위기만 눈에 들어와서 이런 흠이 잘 안 보여요. 가게나 회사 홈페이지, 상세페이지, 전단에 쓸 AI 사진을 올리기 전에는 사진을 화면 가득 키워서 세 곳을 차례로 확인해 보세요. 먼저 손가락 수와 쥔 물건을 보고, 어깨와 등에 붙은 물건이 끈이나 손 없이 몸과 이어져 있지 않은지 본 다음, 사람 뒤의 다른 사람이나 글자, 기둥이 끊기거나 겹친 곳을 보면 돼요. 고친 판을 받았을 때도 올리기 전에 같은 세 곳을 다시 확대해서 확인해 보세요.\n\n먼저 알아 둘 것\n- 사진 속 인물과 영상 목소리는 AI로 만들었어요.\n- 고치기 전 사진과 의자만 지운 사진 모두 AI로 만든 그림이에요.\n- 화면의 두 사진은 2026년 12월 10일 홈페이지에 걸려 있던 파일과 같은 날 바꿔 올린 파일 그대로예요.\n\n댓글에 「의자」라고 남겨 주세요. 올리기 전에 확대해서 볼 자리 세 곳, 고칠 곳을 찾았을 때 붙일 예시 한 줄, 올리기 전 확인 순서를 정리한 PDF로 DM 보내 드려요.\n\n#AI사진 #AI이미지 #홈페이지사진 #가게홍보 #상세페이지\n\nAI 사진 확대 점검표 자료 https://synk.im/prompts/#photo-zoom-check",
+  "dm": {
+    "account_id": "17841431575383549",
+    "title": "AI 사진 올리기 전 확대 점검표",
+    "keyword": "의자",
+    "message": "「의자」 남겨 주셔서 고마워요!\n\n홈페이지나 상세페이지, 전단에 쓸 AI 사진을 올리기 전에 바로 확인해 볼 수 있도록 확대해서 볼 자리 세 곳(손 · 등 · 사람 뒤 배경), 고칠 곳을 찾았을 때 붙일 예시 한 줄, 올리기 전 확인 순서를 담았어요.\n\nPDF 바로 열기: https://synk.im/prompts/pdf/photo-zoom-check.pdf\n항목 페이지 보기: https://synk.im/prompts/#photo-zoom-check\n\n자동으로 보낸 메시지예요. 그만 받으려면 “중단”이라고 보내 주세요.",
+    "duration_mode": "evergreen",
+    "ends_at": null,
+    "resource": {
+      "kind": "url",
+      "folder_id": "1a_7-bLI1v0r9kFnMFe8yRUiZJrDvLjfo",
+      "library_root": "1aavZGSCHjV1dOgM_z5NUgq2V_rMQJkph",
+      "url": "https://synk.im/prompts/"
+    },
+    "opening_mode": "resource",
+    "public_reply_text": "DM으로 자료 보내 드렸어요 🙌 안 보이면 메시지 요청함을 확인해 주세요!"
+  }
+}

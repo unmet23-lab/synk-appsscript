@@ -135,7 +135,7 @@ const Close: React.FC = () => {
   const first = t < T.closeB;
   const crop = first ? SPOT.top : SPOT.legs;
   const a = first ? T.close : T.closeB;
-  const zoom = 1 + 0.08 * interpolate(t, [a, a + 1.8], [0, 1], clamp);
+  const zoom = 1 + 0.14 * interpolate(t, [a, a + 1.8], [0, 1], clamp);
   const pin = appear(t, a - 0.05, 0.18);
   const hit = interpolate(t, [T.oneBody, T.oneBody + 0.1, T.oneBody + 0.26], [1, 1.04, 1], clamp);
   return (
@@ -156,7 +156,7 @@ const Page: React.FC = () => {
   const t = useT(T.page);
   const W = 900;
   const k = W / PW;
-  const s = 1 + 0.05 * interpolate(t, [T.page, T.fix], [0, 1], clamp);
+  const s = 1 + 0.12 * interpolate(t, [T.page, T.fix], [0, 1], clamp);
   const inP = appear(t, T.page - 0.15, 0.25);
   const ring = { x: SPOT.chair.x * k, y: 56 + SPOT.chair.y * k, w: SPOT.chair.w * k, h: SPOT.chair.h * k };
   return (
@@ -189,7 +189,7 @@ const Fix: React.FC = () => {
       {/* 시험 r1(둘 「캡처로 짚고」가 화면에 없음): 말 「캡처로」에 셔터처럼 번쩍이고 의자를 네모로 짚는다 */}
       {(() => { const c = toScreen(SPOT.chair, k, FOCUS.px, FOCUS.py, FOCUS.sx, FOCUS.sy); const p = appear(t, T.snap + 0.05, 0.18) * interpolate(t, [T.wipe - 0.1, T.wipe + 0.2], [1, 0], clamp); return p > 0 ? (<div style={{ position: 'absolute', left: c.x - 24, top: c.y - 24, width: c.w + 48, height: c.h + 48, border: `8px dashed ${BUTTER}`, borderRadius: 18, opacity: p }}><div style={{ position: 'absolute', left: -8, top: -72, padding: '4px 16px', borderRadius: 12, background: BUTTER, color: INK, fontFamily: KO, fontWeight: 800, fontSize: 48 }}>화면 캡처</div></div>) : null; })()}
       <AbsoluteFill style={{ background: WHITE, opacity: interpolate(t, [T.snap, T.snap + 0.04, T.snap + 0.3], [0, 0.85, 0], clamp) }} />
-      <TopShade solid={260} fade={720} o={0.9} />
+      <TopShade solid={420} fade={820} o={1} />
       <Line t={t} at={T.fix - 0.2} text={TXT.fix1} top={292} size={84} />
       <Line t={t} at={T.sameDay} text={TXT.fix2} top={398} size={112} color={BUTTER} />
       <Tag text={wx >= 540 ? TXT.after : TXT.before} p={1} color={wx >= 540 ? INK : WHITE} bg={wx >= 540 ? BUTTER : 'rgba(10,10,10,0.78)'} style={{ left: 84, top: 1330, fontSize: 52 }} />
@@ -210,10 +210,10 @@ const Check: React.FC = () => {
   const cur = t >= T.zoom ? -1 : t >= T.bg ? 2 : t >= T.back ? 1 : t >= T.hand ? 0 : -2;
   const W = 930;
   const k = W / PW;
-  const s = 1 + 0.04 * interpolate(t, [T.check, T.hand], [0, 1], clamp);
+  const s = 1 + 0.12 * interpolate(t, [T.check, T.hand], [0, 1], clamp);
   return (
     <AbsoluteFill style={{ backgroundColor: PAPER }}>
-      <Line t={t} at={T.check - 0.2} text={TXT.check1} top={300} size={76} color={INK} shadow={false} />
+      <Line t={t} at={T.check - 0.2} text={TXT.check1} top={300} size={70} cx={540} color={INK} shadow={false} />
       {cur === -2 && (
         <div style={{ position: 'absolute', left: 75, top: 520, width: W, height: PH * k, borderRadius: 24, overflow: 'hidden', opacity: appear(t, T.check - 0.2, 0.2), transform: `scale(${s})` }}>
           <Img src={staticFile('still/after.webp')} style={{ width: W, height: PH * k }} />
@@ -222,7 +222,7 @@ const Check: React.FC = () => {
       {cur >= 0 && (() => {
         const z = ZOOMS[cur];
         const p = appear(t, ats[cur], 0.16);
-        const zoom = 1 + 0.06 * interpolate(t, [ats[cur], ats[cur] + 0.6], [0, 1], clamp);
+        const zoom = 1 + 0.12 * interpolate(t, [ats[cur], ats[cur] + 1.0], [0, 1], clamp);
         return (
           <div style={{ position: 'absolute', left: 75, top: 500, opacity: p, transform: `scale(${0.92 + 0.08 * p})`, transformOrigin: '50% 50%' }}>
             <Crop src="after.webp" crop={z.r} w={930} zoom={zoom} style={{ left: 0, top: 0, outline: `8px solid ${BUTTER}`, outlineOffset: -7 }}>
@@ -234,9 +234,9 @@ const Check: React.FC = () => {
       {cur === -1 &&
         ZOOMS.map((z, i) => {
           const p = appear(t, T.zoom + i * 0.08, 0.18);
-          const w = 290;
+          const w = 260;
           return (
-            <div key={i} style={{ position: 'absolute', left: 75 + i * (w + 30), top: 560 + (1 - p) * 20, opacity: p }}>
+            <div key={i} style={{ position: 'absolute', left: 90 + i * (w + 30), top: 560 + (1 - p) * 20, opacity: p }}>
               <Crop src="after.webp" crop={z.r} w={w} style={{ left: 0, top: 0, outline: `6px solid ${BUTTER}`, outlineOffset: -5 }} />
               <div style={{ position: 'absolute', left: 0, top: z.r.h * (w / z.r.w) + 20, width: w, textAlign: 'center', fontFamily: KO, fontWeight: 800, fontSize: 60, color: INK, letterSpacing: '-0.04em' }}>{z.label}</div>
             </div>
@@ -255,10 +255,11 @@ const ROWS: [string, string][] = [
 const Cta: React.FC<{ ending: Ending_ }> = ({ ending }) => {
   const t = useT(T.cta);
   const post = ending === 'post';
-  const zoom = 1 + 0.05 * interpolate(t, [T.cta, T.cta + 4], [0, 1], clamp);
+  const zoom = 1 + 0.16 * interpolate(t, [T.cta, T.cta + 4], [0, 1], clamp);
   const hit = interpolate(t, [T.word, T.word + 0.1, T.word + 0.26], [1, 1.04, 1], clamp);
+  const drift = 1 + 0.035 * interpolate(t, [T.cta, T.cta + 4], [0, 1], clamp); // 올리기 전 검사 「거의 멈춘 시간 15%」 — 자료 안내 칸 전체를 천천히 다가가게
   return (
-    <AbsoluteFill style={{ backgroundColor: PAPER }}>
+    <AbsoluteFill style={{ backgroundColor: PAPER, transform: `scale(${drift})`, transformOrigin: '50% 45%' }}>
       <Line t={t} at={T.cta - 0.2} text={TXT.cta1} top={286} size={80} color={INK} shadow={false} />
       <div style={{ position: 'absolute', left: 66, top: 396, opacity: appear(t, T.cta - 0.2, 0.2) }}>
         <Crop src="before.webp" crop={PAIR} w={405} zoom={zoom} style={{ left: 0, top: 0, transform: `scale(${hit})` }}>
