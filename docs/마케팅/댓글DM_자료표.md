@@ -128,6 +128,8 @@ unmet23@gmail.com의 [SYNK_댓글DM_자료](https://drive.google.com/drive/folde
 
 ## Meta 접근 범위 — 확인 한계
 
+**12-14 정정:** 아래 10-08 판단과 달리, 지금 권한(Standard Access)으로는 앱에 역할이 없는 일반 시청자에게 자료 DM이 나가지 않는다. 11-26과 12-03에 댓글을 단 세 분에게 보낸 비공개 답장이 모두 HTTP 403으로 실패했고, 성공한 것은 테스터 계정 시험 1통뿐이다. 일반 시청자에게 보내려면 비즈니스 인증과 앱 검수를 거쳐 Advanced Access를 받아야 한다([현장 노트](../현장노트/브라우저_게시.md#ig-private-reply-standard-access-20261214)).
+
 10-08 앱 게시 화면은 ‘게시됨’이며 권한 화면의 기본 프로필·댓글·메시지는 모두 ‘테스트 준비 완료’였다. Advanced 승인 표시는 확인하지 못했다. [공식 App Review](https://developers.facebook.com/documentation/instagram-platform/app-review?locale=en_US)와 [Send Messages](https://developers.facebook.com/documentation/instagram-platform/instagram-api-with-instagram-login/messaging-api?locale=en_US)는 소유·관리하는 프로페셔널 계정에 Standard Access를 허용한다. 반면 [Webhook Setup](https://developers.facebook.com/documentation/instagram-platform/webhooks/setup?locale=en_US)은 comments 알림에 Advanced Access가 필요하다고 적고 있어 처음에는 자체 운영 예외 범위를 확정하지 않았다.
 
 후속으로 **현재 앱의 Instagram API 설정 → 5. 앱 검수 완료**를 펼쳐, 외부 고객용 솔루션 없이 자신의 Instagram 비즈니스만을 위해 만드는 직접 개발자는 이 단계를 건너뛰라는 안내를 확인했다([실제 화면](../../.tmp/comment-dm/meta-own-business-review-exemption-20261008.png)). 현재 자체 계정 운영에 심사·Tech Provider 전환을 필수 미완료 항목으로 두지 않는다. 외부 고객 계정으로 확장할 때는 적용 요건을 다시 확인한다. [심사 설명·재현 순서 예비 자료](../../../SYNK-talk/qa/synkbrief-queue-20261008/meta-review-preparation.json)는 현재 제출 요청이 아니다.
