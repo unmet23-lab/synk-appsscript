@@ -129,6 +129,14 @@ const Bubble: React.FC<{ i: number; L: LocPack }> = ({ i, L }) => {
                   <path d="M4 4 L26 26 M26 4 L4 26" stroke="#fff" strokeWidth={6} strokeLinecap="round" fill="none" />
                 </svg>
               </span>
+              {/* 12-14: 판본 zeroWhy가 있으면 알약 바로 아래에 왜 틀렸는지 한 줄(빨강 글 · 크림 띠) — 없으면 옛 화면 그대로 */}
+              {L.zeroWhy && L.zeroWhy.trim() ? (
+                <div style={{ marginTop: 8 }}>
+                  <span style={{ display: 'inline-block', background: '#FFF4D6', border: `4px solid ${NG}`, borderRadius: 999, color: NG, fontFamily: enFont, fontWeight: 800, fontSize: 40, lineHeight: 1, padding: '6px 20px 8px', whiteSpace: 'nowrap' }}>
+                    {L.zeroWhy}
+                  </span>
+                </div>
+              ) : null}
             </div>
           ) : null}
           {c.level ? (

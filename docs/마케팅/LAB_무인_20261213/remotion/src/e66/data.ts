@@ -29,10 +29,10 @@ export const CUTS: Cut[] = [
   { at: 12.1, len: 2.2, vid: 's7.mp4', zoom: 1.03, ox: 45, oy: 55, 크기: '아주 가깝게', 일: '반전 — 기계가 혼자 물을 붓고 끓임' },
   { at: 14.3, len: 2.6, vid: 's8.mp4', zoom: 1.02, ox: 50, oy: 55, 크기: '넓게', 일: '배우는 말 — 기계에 꾸벅 「감사합니다!」', 간판: { x: 657, y: 830, 크기: 100, 돌림: 0 } },
   { at: 16.9, len: 2.0, vid: 's9.mp4', zoom: 1.03, ox: 55, oy: 45, 크기: '가깝게', 일: '끝 새 사건 — CCTV가 마주 꾸벅' },
-  { at: 18.9, len: 2.4, vid: 's10.mp4', zoom: 1.03, ox: 50, oy: 60, 크기: '아주 가깝게', 일: '몽글이 올려다보며 작게 「…저기요?」' },
+  { at: 18.9, len: 2.9, vid: 's10.mp4', zoom: 1.03, ox: 50, oy: 60, 크기: '아주 가깝게', 일: '몽글이 올려다보며 작게 「…저기요?」' },
 ];
 
-export const FILM = 21.3;
+export const FILM = 21.8; // 12-14 15시: 끝 칸 2.4 → 2.9초(끝 화면 2.5초 이상 · 끝 다시 보기 글 1.2초 넘게)
 export const SCENE_FROM = 2.2;
 export const SCENE_TO = 7.6;
 
@@ -83,7 +83,7 @@ export const CARD = {
 };
 
 // 끝 1초 작은 다시 보기
-export const RECAP = { at: 20.3, to: 21.3, ko: '무인', mean: 'means no staff' };
+export const RECAP = { at: 20.3, to: 21.8, ko: '무인', mean: 'means no staff' };
 
 // 화면 글 — 한 칸은 중괄호 한 겹 한 줄로 두어야 플로우영상 점검이 at · to를 잰다
 export const SAYS: 말풍선말[] = [
@@ -91,7 +91,7 @@ export const SAYS: 말풍선말[] = [
   { at: 3.95, to: 5.55, speaker: 'Mongle', accent: '#60A5FA', ko: '저기요~!!', mean: 'EXCUSE ME~!!', 꼬리: '아래', 꼬리x: 540, x: 540, 위로: 760 },
   { key: '무인', at: 7.75, to: 9.9, pill: 'Read the sign', accent: '#0A9A66', ko: '무인…?', read: 'mu-in', mean: 'No staff…?', 꼬리: '아래', 꼬리x: 300, x: 520, 위로: 20 },
   { key: '감사합니다', at: 14.3, to: 16.9, pill: 'Say this', accent: '#0A9A66', ko: '감사합니다!', read: 'gam-sa-ham-ni-da!', mean: 'Thank you!', 꼬리: '아래', 꼬리x: 640, x: 520, 위로: 205 },
-  { at: 19.2, to: 21.3, speaker: 'Mongle', accent: '#60A5FA', ko: '…저기요?', mean: '…Excuse me?', 꼬리: '아래', 꼬리x: 540, x: 540, 위로: 725 },
+  { at: 19.2, to: 21.8, speaker: 'Mongle', accent: '#60A5FA', ko: '…저기요?', mean: '…Excuse me?', 꼬리: '아래', 꼬리x: 540, x: 540, 위로: 725 },
 ];
 
 // 짧은 영어 안내 — 이해 시험 둘(sonnet · haiku)이 똑같이 짚은 네 칸(CCTV · 키오스크 · 조리기 · 끝 인사)
