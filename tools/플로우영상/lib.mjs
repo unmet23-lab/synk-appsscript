@@ -986,9 +986,12 @@ export async function takeDlLock(page, round, id, ownerToken = null, maxWaitSec 
   }
   return false;
 }
+// 토큰 속 시작 시각이 20분(플로우영상.js 돌리기가 실행을 끊는 때)을 넘기면 갱신하지 않는다. 바깥 node가 끊겨도 ego 서비스 안의 실행은 남아
+// 30초마다 잠금을 새로 해 다른 세션의 받기 · 4K를 47분 막았다(2026-12-14 E66 s3). 갱신이 멎으면 3분 뒤 주인 없는 잠금으로 치워진다
+export const 늙은토큰 = (token) => { const m = /-(\d{13})-/.exec(String(token || "")); return !!m && Date.now() - Number(m[1]) > 21 * 60 * 1000; };
 // 4K 업스케일 직렬 구간(크레딧 읽기부터 끝 크레딧까지 · 받기 대기 최대 360초)이 180초 주인 없는 잠금 청소에 뺏기지 않게, 아직 내 토큰 잠금일 때만 수정 시각을 새로 한다
 export function touchDlLock(ownerToken) {
-  if (!ownerToken) return false;
+  if (!ownerToken || 늙은토큰(ownerToken)) return false;
   try {
     if (!fs.readFileSync(DL_LOCK, "utf8").startsWith(`labvt ${ownerToken} `)) return false;
     const now = new Date();
@@ -1029,7 +1032,7 @@ export async function takeCreditLock(page, round, account, ownerToken = null, ma
 }
 /** 아직 내 토큰 잠금일 때만 수정 시각을 새로 한다 */
 export function touchCreditLock(account, ownerToken) {
-  if (!ownerToken) return false;
+  if (!ownerToken || 늙은토큰(ownerToken)) return false;
   const lp = creditLockPath(account);
   try {
     if (!fs.readFileSync(lp, "utf8").startsWith(크레딧잠금글(account, ownerToken))) return false;

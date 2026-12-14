@@ -2162,6 +2162,22 @@ function lib돌리기(편폴더, code, env = {}) {
   ], { encoding: 'utf8', env: { ...깨끗한env(), ...env } });
 }
 
+test('20분 넘게 끊긴 실행은 잠금을 더는 갱신하지 못한다(2026-12-14 E66 s3 — 남은 실행이 받기 잠금을 47분 쥠)', () => {
+  const base = fs.mkdtempSync(path.join(os.tmpdir(), '플로우잠금-'));
+  const lock = path.join(base, 'notes', 'ego_받기.lock');
+  try {
+    const r = lib돌리기(base, `
+      const fs = await import('node:fs');
+      const 쥠 = (분) => { const t = 'flow4k-1-' + (Date.now() - 분 * 60000) + '-ab12'; fs.mkdirSync(L.DL_LOCK.replace(/[^/]+$/, ''), { recursive: true }); fs.writeFileSync(L.DL_LOCK, 'labvt ' + t + ' s3_b x'); return t; };
+      const 젊음 = L.touchDlLock(쥠(10));
+      const 늙음 = L.touchDlLock(쥠(30));
+      console.log('@@' + JSON.stringify({ 젊음, 늙음 }));
+    `, { SYNK_FLOW_DL_LOCK: lock });
+    assert.equal(r.status, 0, r.stderr);
+    assert.deepEqual(JSON.parse(r.stdout.split('\n').find((l) => l.startsWith('@@')).slice(2)), { 젊음: true, 늙음: false });
+  } finally { fs.rmSync(base, { recursive: true, force: true }); }
+});
+
 test('GA4 — 받기 잠금은 실행마다 고유 토큰이고, 다른 토큰의 잠금은 지우지 않는다(lib.mjs 단위)', () => {
   const base = fs.mkdtempSync(path.join(os.tmpdir(), '플로우잠금-'));
   const lock = path.join(base, 'notes', 'ego_받기.lock');
