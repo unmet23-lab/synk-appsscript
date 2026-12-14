@@ -755,6 +755,25 @@ test('12-15 — 키워드가 다른 릴스의 계획이 같은 자료 폴더를 
   assert.equal(run({ ...args, episodes: [examples[0].episode] }).prepared.length, 1);
 });
 
+test('12-15 2차 — 옛 계획을 모두 정리해도, 다른 릴스가 그 폴더에서 전용 폴더로 옮겨 간 곁 파일이 있으면 resource_folder_in_use', t => {
+  const { files, options } = fixture(t);
+  const real = { ...options, historyFor: undefined };
+  const d1 = read(files[1].draft);
+  const 공용 = d1.dm.resource.folder_id;
+  files.forEach(f => { const d = read(f.draft); delete d._첫DM?.등록; save(f.draft, d); });
+  const args = { ...real, write: true, allowUnappliedRefresh: true };
+  // 계획은 하나도 없다. 1편이 공용 폴더에서 전용 폴더로 옮겨 간 곁 파일만 남아 있다(PDF합치기 · 받아쓰기 실제 자리)
+  save(path.join(path.dirname(files[1].draft), 'dm-폴더.json'), { schema: 'synk-reels-dm-folder/v1',
+    library_root: d1.dm.resource.library_root, previous_folder_id: 공용, folder_id: 'DEDICATEDFOLDER_0003' });
+  const r = run({ ...args, episodes: [examples[0].episode] });
+  assert.deepEqual(r.prepared, [], '공용 폴더로 새 계획을 만들지 않는다');
+  assert.deepEqual(r.results.map(x => x.state), ['resource_folder_in_use']);
+  // 곁 파일의 두 폴더가 같으면(옮겨 가지 않았으면) 근거로 보지 않는다
+  save(path.join(path.dirname(files[1].draft), 'dm-폴더.json'), { schema: 'synk-reels-dm-folder/v1',
+    library_root: d1.dm.resource.library_root, previous_folder_id: 공용, folder_id: 공용 });
+  assert.equal(run({ ...args, episodes: [examples[0].episode] }).prepared.length, 1);
+});
+
 // ── 12-06 v4 검수(auto-3p-t1-dm-v4-20261206) 회귀 ─────────────
 
 test('GA3 — v3 장부에서 게시 영수증만 보고 applied로 찍힌 행은 v4 이전 때 Talk 등록 완료 근거가 없으면 committing으로 보정하고, 완료 근거가 있는 행만 applied로 둔다', t => {

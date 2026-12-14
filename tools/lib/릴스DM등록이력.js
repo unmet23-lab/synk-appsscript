@@ -169,8 +169,28 @@ function readHistory(repo, registrationRoot = path.join(os.homedir(), 'SYNK_보�
   // 12-15 — 키워드가 다른 릴스의 계획이 같은 자료 폴더를 가리킨 적이 있으면 공용 자료 폴더로 본다. 그 폴더의 등록 파일 주인을
   // 이력이 찾지 못해도(주인 계획이 치워졌거나 영상이 원본창고로 옮겨져 지문 대조가 안 될 때) 같은 폴더에 두 번째 등록 파일을 올리면
   // Talk가 manifest_already_exists로 막아, 전용 폴더 준비 없이 계획만 되풀이하다 「대조 필요」로 굳는다(PDF합치기 · 받아쓰기 · 가계부엑셀)
+  // 12-15 2차 — 옛 계획을 정리하고 나면 계획만으로는 공용 폴더였다는 흔적이 사라진다. 다른 릴스가 「점유된 폴더」 판정으로
+  // 전용 폴더로 옮겨 가며 남긴 곁 파일(dm-폴더.json)의 previous_folder_id도 그 폴더가 이미 쓰이고 있다는 근거로 본다
+  let movedOff = null;
+  const movedOffFolders = () => {
+    if (movedOff) return movedOff;
+    movedOff = new Set();
+    const marketing = path.join(repo, 'docs', '마케팅');
+    for (const episode of fs.existsSync(marketing) ? fs.readdirSync(marketing) : []) {
+      const posts = path.join(marketing, episode, '게시');
+      let items = [];
+      try { items = fs.readdirSync(posts); } catch { continue; }
+      for (const item of items) {
+        const side = optionalJson(path.join(posts, item, 'dm-폴더.json'));
+        if (side?.schema === 'synk-reels-dm-folder/v1' && typeof side.previous_folder_id === 'string' &&
+            side.previous_folder_id !== side.folder_id) movedOff.add(side.previous_folder_id);
+      }
+    }
+    return movedOff;
+  };
   const sharedFolder = (folder, keyword) => files.some(({ plan }) =>
-    (plan?.items || []).some(item => item?.dm?.resource?.folder_id === folder && item.dm.keyword !== keyword));
+    (plan?.items || []).some(item => item?.dm?.resource?.folder_id === folder && item.dm.keyword !== keyword)) ||
+    movedOffFolders().has(folder);
   const folderTaken = (candidate, url) =>
     folderInUse(candidate.draft.dm.resource.folder_id, url) || sharedFolder(candidate.draft.dm.resource.folder_id, candidate.keyword);
   return candidate => {
