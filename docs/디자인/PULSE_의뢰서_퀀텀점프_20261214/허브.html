@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>PULSE 의뢰서 첫 화면, 세 가지 판</title>
+<style>
+/* 세 판을 한자리에서 여는 모아 보기. 바닥선은 synk.im 두 줄기 홈 시안(검정, 1px 선, 300 대 800) */
+@font-face{font-family:'SYNK Sans';src:url(fonts/SUIT.woff2) format('woff2');font-weight:100 900;font-display:swap}
+@font-face{font-family:'SUIT';src:url(fonts/SUIT.woff2) format('woff2'),url(../synk.im_두줄기_리디자인_20261208/시안/fonts/SUIT.woff2) format('woff2');font-weight:100 900;font-display:swap}
+@font-face{font-family:'Inter Tight';src:url(fonts/InterTight.woff2) format('woff2');font-weight:100 900;font-display:swap}
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:#0a0a0a;color:#fff;font-family:'SYNK Sans','SUIT',system-ui,sans-serif;-webkit-font-smoothing:antialiased;word-break:keep-all}
+a{color:inherit;text-decoration:none}
+img{display:block;width:100%}
+.top{display:flex;justify-content:space-between;align-items:center;padding:28px 48px}
+.top img{height:16px;width:auto}
+.top span{font-size:13px;color:#8d8d8d}
+.head{padding:64px 48px 56px}
+.head h1{font-size:clamp(44px,6vw,92px);line-height:1.04;letter-spacing:-.055em}
+.head h1 span{display:block}
+.head h1 .l1{font-weight:300}
+.head h1 .l2{font-weight:800}
+.head p{margin-top:24px;font-size:17px;line-height:1.6;color:#bdbdbd;max-width:40em}
+.looks{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));grid-template-rows:repeat(7,auto);gap:0 24px;padding:0 48px}
+.look{display:grid;grid-row:span 7;grid-template-rows:subgrid;row-gap:0;align-content:start;border-top:1px solid rgba(255,255,255,.18);padding-top:18px}
+.look .k{display:flex;justify-content:space-between;align-items:baseline;font-size:13px;color:#8d8d8d}
+.look .k b{font-family:'Inter Tight',sans-serif;font-weight:300;font-size:13px;color:#fff}
+.look h2{margin-top:10px;font-size:30px;font-weight:800;letter-spacing:-.04em}
+.look .shot{margin-top:18px;aspect-ratio:16/10;overflow:hidden;background:#151515}
+.look .shot img{height:100%;object-fit:cover;object-position:top left}
+.look:hover h2,.look:focus-visible h2{opacity:.72}
+.look p{margin-top:16px;font-size:15px;line-height:1.6;color:#d0d0d0}
+.look .why{margin-top:14px;font-size:13px;line-height:1.6;color:#8d8d8d}
+.look .go{display:inline-block;margin-top:18px;font-size:14px;font-weight:700}
+.look .mob{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:16px}
+.look .mob img{aspect-ratio:390/844;object-fit:cover;object-position:top}
+.cmp{padding:96px 48px 0}
+.cmp h3{font-size:22px;font-weight:700;letter-spacing:-.025em}
+.cmp>p{margin-top:8px;font-size:14px;color:#8d8d8d;line-height:1.6}
+.cmp .row{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:24px;margin-top:24px}
+.cmp figure figcaption{margin-top:10px;font-size:13px;color:#bdbdbd;line-height:1.5}
+.cmp figure figcaption b{color:#fff;font-weight:700;margin-right:8px}
+.foot{padding:72px 48px 56px;font-size:13px;color:#6f6f6f;line-height:1.7;border-top:1px solid rgba(255,255,255,.12);margin-top:96px}
+@media (max-width:760px){
+  .top,.head,.looks,.cmp,.foot{padding-left:20px;padding-right:20px}
+  .head{padding-top:32px;padding-bottom:36px}
+  .looks,.cmp .row{grid-template-columns:none;grid-template-rows:none;gap:48px}
+  .look{display:block}
+}
+</style>
+</head>
+<body>
+<header class="top"><img src="img/pulse-white.svg" alt="SYNK PULSE"><span>의뢰서 시안, 12월 14일</span></header>
+<section class="head">
+  <h1><span class="l1">주소 하나로,</span><span class="l2">광고 초안부터 봅니다.</span></h1>
+  <p>상세페이지를 읽어 모델, 장면, 한마디, 길이, 소리, 끝 화면까지 추천대로 채운 15초 초안을 먼저 보여 드리고, 틀린 곳만 고치게 합니다. 연락받을 곳은 보내기를 누를 때 한 번만 여쭙습니다. 같은 기능을 세 가지 겉으로 지었습니다. 눌러 보시고 마음에 드는 판을 골라 주세요.</p>
+</section>
+<section class="looks">
+  <a class="look" href="sian.html#a">
+    <p class="k"><b>A</b><span>검정 무대</span></p>
+    <h2>시네마</h2>
+    <div class="shot"><img src="cap/A_1440.jpg" alt="A 시네마 판"></div>
+    <p>초안 광고가 큰 무대에서 컷마다 바뀌며 돌아가고, 옆의 네 장면 대본이 지금 장면을 따라 밝아집니다. 오른쪽에는 이 광고를 이루는 일곱 가지가 사진과 한마디로 한 장에 놓이고, 누르면 무대가 고르는 화면으로 바뀌어 고른 모델이 무대를 가득 채웁니다.</p>
+    <p class="why">근거: DIVISION과 THEBLACKLABEL의 전면 무대와 절제된 목차(12월 8일 로스터 개편 때 고르신 결), Wolverine(Awwwards 오늘의 사이트 7.45)의 전면 장면과 왼쪽 아래 한 문장.</p>
+    <div class="mob"><img src="cap/A_390.jpg" alt=""></div>
+    <span class="go">A 판 열기</span>
+  </a>
+  <a class="look" href="sian.html#b">
+    <p class="k"><b>B</b><span>흰 바탕 룩북</span></p>
+    <h2>룩북</h2>
+    <div class="shot"><img src="cap/B_1440.jpg" alt="B 룩북 판"></div>
+    <p>왼쪽에 일곱 칸 목차를 세우고, 오른쪽은 브랜드 로고와 제품 이름, 이 모델을 고른 까닭, 돌아가는 초안과 세 컷을 잡지처럼 펼칩니다. 아래 컷을 누르면 위 초안이 그 장면으로 가고, 사진에 손을 올리면 뜨는 바꾸기로 그 장면을 바로 고칩니다. 고를 때는 이름이 크게 늘어서고, 이름 위에 손을 올리면 사진이 바뀝니다.</p>
+    <p class="why">근거: Riff Raff Films와 Park Pictures의 흰 바탕과 왼쪽 고정 목차, BUCK의 각진 비대칭 격자, Floema(Awwwards 이달의 사이트 2026년 5월, 7.65)의 한 화면 한 문장.</p>
+    <div class="mob"><img src="cap/B_390.jpg" alt=""></div>
+    <span class="go">B 판 열기</span>
+  </a>
+  <a class="look" href="sian.html#c">
+    <p class="k"><b>C</b><span>회색 무대와 한 줄 고르기</span></p>
+    <h2>구성기</h2>
+    <div class="shot"><img src="cap/C_1440.jpg" alt="C 구성기 판"></div>
+    <p>왼쪽 무대는 그대로 두고, 오른쪽에서 사진 칸과 한 줄 고르기로 차례차례 고릅니다. 위의 차례를 누르면 그 칸으로 바로 갑니다. 손을 올리기만 해도 왼쪽 초안이 그 선택으로 바뀌어 미리 보이고, 모델은 같은 배경의 얼굴 사진으로 나란히 견줍니다.</p>
+    <p class="why">근거: Dulcedo(모델 에이전시, Awwwards 오늘의 사이트 7.39)의 모델 칸, 11월 26일 의뢰서 세 겉모습에서 감동이라 하신 그림으로 묻기와 큰 칸.</p>
+    <div class="mob"><img src="cap/C_390.jpg" alt=""></div>
+    <span class="go">C 판 열기</span>
+  </a>
+</section>
+<section class="cmp">
+  <h3>지금과 견주면</h3>
+  <p>지금 라이브 의뢰서는 한 화면에 한 가지씩 묻고, 오늘 오전 판은 회색 관리 화면 틀이었습니다. 새 판은 묻기 전에 광고 초안부터 보여 줍니다.</p>
+  <div class="row">
+    <figure><img src="cap/비교_지금_1440.jpg" alt=""><figcaption><b>지금 라이브</b>한 화면에 한 가지씩 묻는 의뢰서</figcaption></figure>
+    <figure><img src="cap/비교_기각_1440.jpg" alt=""><figcaption><b>오늘 오전 판</b>회색 메뉴와 표가 반복되는 관리 화면</figcaption></figure>
+    <figure><img src="cap/A_1440.jpg" alt=""><figcaption><b>새 판 A</b>광고 초안을 먼저 보여 주는 무대</figcaption></figure>
+  </div>
+</section>
+<footer class="foot">예시 브랜드 ONDO는 지어낸 이름입니다. 모델 사진은 현역 로스터(RIVET, NOCTIN, 솔로 셋, 오리지널 캐릭터)의 정본이고, 향수와 장면 사진 다섯 장, 카린이 병을 든 가까운 컷은 Seedream 5.5로 새로 구웠습니다. 소리 두 곡은 SYNK가 가진 Suno 곡에서 20초씩 잘랐습니다.</footer>
+</body>
+</html>

@@ -41,7 +41,7 @@ svg{flex:none;display:block}
 .btn .kbd{border-color:currentColor;color:inherit;opacity:.5}
 .btn.sm{height:26px;padding:0 10px;font-size:12px}
 .btn.lg{height:44px;padding:0 18px;font-size:14px;border-radius:8px}
-.lk{display:inline-flex;align-items:center;gap:6px;height:28px;padding:0 8px;margin:0 -8px;border-radius:6px;color:var(--ink);font-weight:600}
+.lk{display:inline-flex;align-items:center;gap:6px;height:28px;padding:0 8px;margin:0 -8px;border-radius:6px;color:var(--ink);font-weight:600;text-decoration:none}
 .lk:hover{background:var(--hover)}
 .lk svg{color:var(--mute)}
 .tag{display:inline-flex;align-items:center;height:18px;padding:0 6px;border-radius:4px;box-shadow:inset 0 0 0 1px var(--line2);font-size:11px;font-weight:600;color:var(--mute);letter-spacing:0;flex:none;white-space:nowrap}
@@ -65,7 +65,7 @@ svg{flex:none;display:block}
 .side{grid-row:2;grid-column:1;display:flex;flex-direction:column;background:var(--chrome);border-right:1px solid var(--line);min-height:0}
 .proj{display:flex;align-items:center;gap:10px;padding:14px 16px 12px;flex:none}
 .proj .th{width:36px;height:36px;border-radius:8px;background:var(--raise);overflow:hidden;flex:none;display:grid;place-items:center;color:var(--faint);box-shadow:inset 0 0 0 1px var(--line)}
-.proj .th img{width:100%;height:100%;object-fit:cover;object-position:50% 40%}
+.proj .th img{width:100%;height:100%;object-fit:cover;object-position:50% 50%}
 .proj b{display:block;font-size:13px;font-weight:700;letter-spacing:-.015em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .proj span{display:block;font-size:12px;color:var(--mute);white-space:nowrap}
 .nav{flex:1;overflow:auto;padding:4px 8px 12px;min-height:0}
@@ -179,7 +179,17 @@ svg{flex:none;display:block}
 .fr.off .fst{color:var(--mute)}
 .fr .acts{display:none;gap:2px;align-items:center}
 .fr .chev{display:none;color:var(--faint)}
-.fine.lead{margin:-2px 0 12px}
+.fine.lead{margin:0 0 12px}
+.fstrip{display:flex;align-items:center;gap:6px;width:100%;margin:0 0 14px;padding:9px 10px 9px 12px;border-radius:8px;box-shadow:inset 0 0 0 1px var(--line);text-align:left;color:var(--ink)}
+.fstrip:hover{background:var(--hover)}
+.fstrip>img{width:30px;height:38px;object-fit:cover;border-radius:4px;background:var(--raise);flex:none}
+.fstrip .flogo{width:46px;height:38px;border-radius:4px;background:#1F2B5C;display:grid;place-items:center;overflow:hidden;flex:none}
+.fstrip .flogo img{width:40px;height:auto}
+.fstrip .fsw{display:inline-flex;gap:3px;margin-left:6px;flex:none}
+.fstrip .fsw i{width:12px;height:12px;border-radius:3px;box-shadow:inset 0 0 0 1px rgba(0,0,0,.14)}
+.fstrip .ft{flex:1;min-width:0;margin-left:8px;font-size:12px;color:var(--mute);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.fstrip .ft b{color:var(--ink);font-weight:600;margin-right:8px}
+.fstrip>svg{color:var(--faint);flex:none}
 .fine.lead b{color:var(--ink);font-weight:600}
 .fr:hover .acts,.kn .fr.kf .acts{display:flex}
 .fr:hover .fst,.kn .fr.kf .fst{display:none}
@@ -232,7 +242,7 @@ svg{flex:none;display:block}
 .mc b{display:flex;align-items:center;gap:6px;margin-top:8px;font-size:14px;font-weight:700}
 .mc>span{display:block;font-size:12px;color:var(--mute)}
 .mc>span.fit{margin-top:1px;color:var(--body);word-break:keep-all;text-wrap:pretty}
-.mc.none img{object-position:50% 20%;transform:scale(1.4);transform-origin:50% 20%}
+.mc.none img{object-position:50% 50%}
 .mc:not(.none):not(.ipc) figure img{object-position:50% 22%}
 /* 장면 카드 */
 .scs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;margin-bottom:12px}
@@ -312,7 +322,7 @@ textarea.in{height:auto;min-height:80px;padding:10px 12px;resize:vertical;line-h
 .cast figure{margin:0;width:66px;height:88px;border-radius:6px;overflow:hidden;background:#1a1a1a;position:relative}
 .cast figure img{width:100%;height:100%;object-fit:cover}
 .cast figure.ipf img{object-position:64% 50%}
-.cast figure.pd img{object-position:50% 20%;transform:scale(1.8);transform-origin:50% 22%}
+.cast figure.pd img{object-position:50% 50%}
 .cast figure.empty{display:grid;place-items:center;color:var(--faint);font-size:11px;text-align:center;box-shadow:inset 0 0 0 1px var(--line)}
 .cast b{display:block;font-size:14px;font-weight:700;letter-spacing:-.015em}
 .cast span{display:block;margin-top:2px;font-size:12px;color:var(--mute)}
@@ -476,6 +486,8 @@ body{font-size:14px}
 .fr .k{grid-column:1/-1}
 .fr .rt{min-width:0}
 .fr .acts,.fr:hover .acts,.kn .fr.kf .acts{display:none}
+.fstrip .fsw,.fstrip .ft span{display:none}
+.opt .ck{opacity:.2}
 .fr .chev{display:inline-flex}
 .fr .fst{display:none}
 .fr.ed .fst,.fr.ed:hover .fst{display:inline-flex}
@@ -640,7 +652,7 @@ const A=$('#app'),mq=matchMedia('(max-width:760px)'),mid=matchMedia('(max-width:
 const reduce=matchMedia('(prefers-reduced-motion:reduce)');
 
 /* 자료 */
-const IMG={front:'img/can-front.webp',side:'img/can-side.webp',back:'img/can-back.webp',found:'img/found-logo.png',orig:'img/logo-original.png'};
+const IMG={front:'img/can-front.webp',frontThumb:'img/can-front-thumb.webp',side:'img/can-side.webp',back:'img/can-back.webp',found:'img/found-logo.png',orig:'img/logo-original.png'};
 const SECS=[['files','자료','주소와 파일'],['product','제품','찾은 정보 확인'],['direction','방향','누구에게 무엇을'],['scene','장면과 모델','어디서, 누가'],['end','끝 화면과 문구','마지막 3초'],['deliver','올릴 곳과 일정','받는 날과 연락처']];
 const FACTS=[
  {id:'name',k:'제품 이름',v:'오미톡 오미자 스파클링',src:'상세페이지 제목',q:'오미톡 오미자 스파클링 355ml'},
@@ -707,6 +719,7 @@ let S=fresh();
 let undoFn=null,undoLabel='';
 const fact=id=>S.facts.find(f=>f.id===id&&f.state!=='gone');
 const photo=role=>S.photos.find(p=>p.role===role);
+const thumb=()=>{const p=photo('front');return p?(p.thumb||p.src):IMG.frontThumb};
 const brand=()=>(fact('name')?.v||'제품').split(' ')[0];
 const pkgOf=()=>PKG.find(p=>p.id===S.pkg);
 const ready=()=>S.phase==='ready';
@@ -779,7 +792,7 @@ function renderTop(){
 const hm=d=>`${String(d.getHours()).padStart(2,'0')}:${String(d.getMinutes()).padStart(2,'0')}`;
 let savedAt=new Date();
 function renderSide(){
- const th=ready()&&photo('front')?`<img src="${photo('front').src}" alt="">`:ic('image',16);
+ const th=ready()&&photo('front')?`<img src="${thumb()}" alt="">`:ic('image',16);
  $('#proj').innerHTML=`<span class="th">${th}</span><div><b>${esc(ready()?fact('name')?.v||'새 광고 의뢰':'새 광고 의뢰')}</b><span>${S.sent?'보냄':'광고 의뢰, 작성 중'}</span></div>`;
  $('#nav').innerHTML=SECS.map(([id,l],k)=>`<button class="ni" data-sec="${id}" ${S.sec===id?'aria-current="page"':''} ${!ready()&&id!=='files'?'aria-disabled="true" tabindex="-1"':''}><span class="n">${k+1}</span><span class="l">${l}</span><span class="m">${secMeta(id)}</span></button>`).join('');
  const pct=score(),miss=missing(),blk=miss.filter(r=>BLOCK.has(r[0]));
@@ -787,8 +800,8 @@ function renderSide(){
  if(S.phase==='start')line='제품 주소를 넣으면 읽은 만큼 채워집니다.';
  else if(S.phase==='reading')line='상세페이지를 읽고 있습니다.';
  else if(!miss.length)line='빠진 것 없이 바로 만들 수 있습니다.';
- else line=`빠진 것 ${miss.length}개 가운데 <b>보내기를 막는 것은 ${blk.length?blk.map(r=>r[2]).join(', '):'없습니다'}</b>${blk.length?'입니다':''}. 나머지는 저희가 정해 방향 안에 보여 드립니다.`;
- $('#sfoot').innerHTML=`<div class="rdy"><span class="k">제작 준비</span><span class="v num" id="rdyv">${pct}<small>%</small></span></div><div class="bar"><i></i></div><p class="fmiss">${line}</p>${ready()&&toPick()?`<button class="btn s" data-act="recall">${ic('wand',14)}추천대로 모두 채우기</button>`:`<button class="btn ${canSend()?'p':'s'}" data-act="send" ${ready()?'':'disabled style="opacity:.35;pointer-events:none"'}>보내기<span class="kbd">Ctrl Enter</span></button>`}`;
+ else line=blk.length&&!toPick()?`보내기 전에 <b>${esc(andList(blk.map(r=>r[2])))}</b>만 있으면 됩니다. 다른 빈 칸은 저희가 정해 방향 안에 보여 드립니다.`:'빈 칸은 비워 두셔도 저희가 정해 방향 안에 보여 드립니다.';
+ $('#sfoot').innerHTML=`<div class="rdy"><span class="k">제작 준비</span><span class="v num" id="rdyv">${pct}<small>%</small></span></div><div class="bar"><i></i></div><p class="fmiss">${line}</p>${ready()&&toPick()?`<button class="btn s" data-act="recall">${ic('wand',14)}추천대로 모두 채우기</button>`:ready()&&blk.length?`<button class="btn s" data-act="send">${blk.length===1?esc(blk[0][2]):`필요한 것 ${blk.length}개`} 채우기${ic('arrowR',14)}</button>`:`<button class="btn ${canSend()?'p':'s'}" data-act="send" ${ready()?'':'disabled style="opacity:.35;pointer-events:none"'}>보내기<span class="kbd">Ctrl Enter</span></button>`}`;
 }
 function head(){
  const k=SECS.findIndex(s=>s[0]===S.sec),[,l,sub]=SECS[k];
@@ -851,10 +864,14 @@ function logoBlock(){
  return `<div class="lgr"><div class="lgi"><img src="${IMG.found}" alt="찾은 로고"></div><div class="warn"><i class="sq"></i><div><b>작은 로고만 찾았습니다</b><p>가로 160픽셀 그림에 바탕이 있어 끝 화면에서 흐리고 네모로 보입니다. AI, SVG 파일이나 배경 없는 PNG가 있으면 올려 주세요.</p><div class="row"><button class="btn p sm" data-act="logo-up">${ic('up',14)}원본 올리기</button><button class="lk" data-act="logo-demo">예시 원본으로 보기</button></div></div></div></div>`;
 }
 /* 2 제품 */
+function foundStrip(){
+ const ps=S.photos.filter(p=>p.found);
+ return `<button class="fstrip" data-sec="files" aria-label="찾은 사진과 로고, 색은 1번 자료 칸에서 바꿉니다">${ps.map(p=>`<img src="${p.thumb||p.src}" alt="">`).join('')}<span class="flogo"><img src="${S.logoUp||IMG.found}" alt=""></span><span class="fsw">${S.colors.map(c=>`<i style="background:${c}"></i>`).join('')}</span><span class="ft"><b>사진 ${ps.length}장, 로고, 색 ${S.colors.length}개</b><span>1번 자료 칸에서 바꿉니다</span></span>${ic('chevR',16)}</button>`;
+}
 function vProduct(){
  const n=S.facts.filter(f=>f.state!=='gone').length,ed=S.facts.filter(f=>f.state==='ed').length;
  return `<div class="bh"><h2>상세페이지에서 찾은 것</h2><span class="a num">${n}개${ed?`, 고친 것 ${ed}개`:''}</span></div>
- <p class="fine lead"><b>틀린 것만 고치면 됩니다.</b> 고치지 않은 줄은 그대로 씁니다. 사진 3장과 로고, 색은 1번 자료 칸에 모아 두었습니다.</p>
+ ${foundStrip()}<p class="fine lead"><b>틀린 것만 고치면 됩니다.</b> 고치지 않은 줄은 그대로 씁니다.</p>
  <div class="facts" role="listbox" aria-label="찾은 사실">${S.facts.filter(f=>f.state!=='gone').map(f=>factRow(f)).join('')}
  ${S.addingFact?`<div class="wrin"><input class="in" id="nf-k" placeholder="무엇(예: 수상 이력)" style="max-width:180px"><input class="in" id="nf-v" placeholder="내용"><button class="btn p" data-act="nf-save" style="height:38px">더하기</button></div>`:`<button class="addf" data-act="addfact">${ic('plus',16)}더 알려 주실 것</button>`}</div>
  <p class="fine">틀린 것은 고치고, 알려도 되지만 화면에 내세우고 싶지 않은 것은 「광고에는 넣지 않기」로 둡니다. 저희는 알고 만들되 화면 글과 말에는 쓰지 않습니다.</p>`;
@@ -891,7 +908,7 @@ function vScene(){
  const sel=S.model,mn=modelOf()?.n;
  return `<section class="blk"><div class="bh"><h2>장면</h2><span class="a">광고가 펼쳐질 곳</span></div><div class="opts" role="listbox">${SCENES.map(o=>`<button class="opt it" data-scene="${o.id}" aria-pressed="${S.scene?.id===o.id}"><span><span class="ot">${esc(o.t)}${o.rec?'<span class="rec tag">추천</span>':''}</span><span class="od">${esc(o.d)}</span></span><span class="ck">${ic('check',18)}</span></button>`).join('')}${S.scene&&S.scene.id==='custom'?`<button class="opt it" data-scene="custom" aria-pressed="true"><span><span class="ot">${esc(S.scene.t)}<span class="tag">직접 씀</span></span></span><span class="ck">${ic('check',18)}</span></button>`:''}${S.writing==='scene'?`<div class="wrin"><input class="in" id="wr-in" placeholder="예) 겨울 아침 학교 운동장"><button class="btn p" data-act="wr-save" style="height:38px">넣기</button></div>`:`<button class="opt it wr" data-act="write" data-key="scene"><span><span class="ot">${ic('pen',15)}직접 쓰기</span></span><span></span></button>`}</div></section>
  <section class="blk"><div class="bh"><h2>모델</h2><span class="a">같은 얼굴로 끝까지 만듭니다</span><span class="sp"></span><a class="lk" href="https://synk.im/pulse/casting/" target="_blank" rel="noopener">캐스팅북에서 더 보기${ic('ext',14)}</a></div>
- <div class="models">${MODELS.map(m=>`<button class="mc it${m.ip?' ipc':''}" data-model="${m.id}" aria-pressed="${sel===m.id}"><figure><img src="${m.img}" alt="${esc(m.n)}" loading="lazy"><span class="bd">${ic('check',14)}</span></figure><b>${esc(m.n)}${m.rec?'<span class="tag">추천</span>':''}</b><span>${esc(m.k)}</span><span class="fit">${esc(m.d)}</span></button>`).join('')}<button class="mc none it" data-model="none" aria-pressed="${sel==='none'}"><figure><img src="${photo('front')?.src||IMG.front}" alt="제품만" loading="lazy"><span class="bd">${ic('check',14)}</span></figure><b>모델 없이</b><span>제품만</span><span class="fit">손과 캔만 나오는 장면</span></button></div>
+ <div class="models">${MODELS.map(m=>`<button class="mc it${m.ip?' ipc':''}" data-model="${m.id}" aria-pressed="${sel===m.id}"><figure><img src="${m.img}" alt="${esc(m.n)}" loading="lazy"><span class="bd">${ic('check',14)}</span></figure><b>${esc(m.n)}${m.rec?'<span class="tag">추천</span>':''}</b><span>${esc(m.k)}</span><span class="fit">${esc(m.d)}</span></button>`).join('')}<button class="mc none it" data-model="none" aria-pressed="${sel==='none'}"><figure><img src="${thumb()}" alt="제품만" loading="lazy"><span class="bd">${ic('check',14)}</span></figure><b>모델 없이</b><span>제품만</span><span class="fit">손과 캔만 나오는 장면</span></button></div>
  <p class="fine">목소리와 음악은 방향 두 안을 보실 때 들어 보고 고릅니다.</p></section>`;
 }
 /* 5 끝 화면과 문구 */
@@ -946,7 +963,7 @@ function pvConti(){
  const filled=[S.aud,S.msg,S.scene,S.model,S.endl].every(Boolean);
  const ratio=S.ch.length?[...new Set(S.ch.map(id=>CH.find(c=>c[0]===id)[2]))].join(', '):'9:16';
  const rows=c.rows.map(r=>({...r,key:r.p+'|'+(r.say?sayOf():'')}));
- const html=`<div class="cast"><figure class="${m?.ip?'ipf':''}${m?'':' empty'}">${m?`<img src="${m.face||m.img}" alt="">`:'모델<br>없이'}</figure><figure class="pd"><img src="${photo('front')?.src||IMG.front}" alt=""></figure><div><b>${esc(sc.t)}</b><span>${esc(m?m.n:'사람 없이')}, ${esc(brand())} 캔</span><span>${esc(p.len)}${p.id==='photo'?'':', '+ratio}</span>${filled?'':'<span class="tag">빈 칸은 추천으로 채운 초안</span>'}</div></div>
+ const html=`<div class="cast"><figure class="${m?.ip?'ipf':''}${m?'':' empty'}">${m?`<img src="${m.face||m.img}" alt="">`:'모델<br>없이'}</figure><figure class="pd"><img src="${thumb()}" alt=""></figure><div><b>${esc(sc.t)}</b><span>${esc(m?m.n:'사람 없이')}, ${esc(brand())} 캔</span><span>${esc(p.len)}${p.id==='photo'?'':', '+ratio}</span>${filled?'':'<span class="tag">빈 칸은 추천으로 채운 초안</span>'}</div></div>
  <ol class="cuts">${rows.map((r,k)=>`<li class="cut${lastRows.length&&lastRows[k]!==r.key?' chg':''}"><time class="num">${r.t}</time><div><p>${esc(r.p)}${r.say?` 화면에 <q>${esc(sayOf())}</q>`:''}</p>${r.s?`<small>${esc(r.s)}</small>`:''}</div></li>`).join('')}</ol>
  ${c.note?`<p class="pvnote">${c.note}</p>`:''}<p class="pvnote">보내신 뒤 저희가 다듬어 방향 두 안으로 보여 드립니다.</p>`;
  lastRows=rows.map(r=>r.key);
@@ -974,11 +991,11 @@ function pvReady(){
 }
 function renderStatus(){
  const pct=score(),miss=missing(),blk=miss.filter(r=>BLOCK.has(r[0])).length,u=unconfirmed(),p=toPick();
- $('#st').innerHTML=`<span>${S.phase==='start'?'새 의뢰서':S.sent?'보냈습니다':S.phase==='reading'?'읽는 중':'작성 중'}</span>${ready()&&!S.sent?(blk?`<button data-sec="deliver"><i class="sq r"></i>보내기 전에 필요 ${blk}</button>`:`<span>${ic('check',13)}보낼 수 있습니다</span>`):''}<span class="sp"></span><button data-act="pal" class="keyh">단축키 보기</button>`;
+ $('#st').innerHTML=`<span>${S.phase==='start'?'새 의뢰서':S.sent?'보냈습니다':S.phase==='reading'?'읽는 중':'작성 중'}</span><span class="sp"></span><button data-act="pal" class="keyh">단축키 보기</button>`;
 }
 function renderMobile(){
  const k=SECS.findIndex(s=>s[0]===S.sec),[,l]=SECS[k],pct=score();
- $('#mhead').innerHTML=`<div class="mrow"><button class="mtitle" data-act="secs"><span class="n">${k+1}/6</span>${l}${ic('chevD',16)}</button><span class="sp"></span><button class="mrd" data-act="pvready">제작 준비 <b class="num">${pct}%</b></button></div><div class="mbarline"><i></i></div>`;
+ $('#mhead').innerHTML=`<div class="mrow"><button class="mtitle" data-act="secs"><span class="n">${k+1}</span>${l}${ic('chevD',16)}</button><span class="sp"></span><button class="mrd" data-act="pvready">제작 준비 <b class="num">${pct}%</b></button></div><div class="mbarline"><i></i></div>`;
  const nx=SECS[k+1];
  $('#mbar').innerHTML=S.phase!=='ready'?(S.phase==='start'?`<button class="btn p" data-act="go-url">주소 읽기</button>`:`<button class="btn s" data-act="pv">미리보기</button><button class="btn p" disabled style="opacity:.4">읽는 중</button>`)
   :`<button class="btn s" data-act="pv">미리보기</button>${nx?`<button class="btn p" data-sec="${nx[0]}">다음: ${nx[1]}</button>`:`<button class="btn ${canSend()?'p':'s'}" data-act="send">의뢰 보내기</button>`}`;
@@ -1035,7 +1052,7 @@ function finishRead(){
  const before=score();
  S.phase='ready';
  S.facts=FACTS.map(f=>({...f,state:'auto',off:false}));
- S.photos=[{id:'p1',role:'front',label:'정면',src:IMG.front,found:1},{id:'p2',role:'side',label:'옆면',src:IMG.side,found:1},{id:'p3',role:'back',label:'뒷면',src:IMG.back,found:1}];
+ S.photos=[{id:'p1',role:'front',label:'정면',src:IMG.front,thumb:IMG.frontThumb,found:1},{id:'p2',role:'side',label:'옆면',src:IMG.side,found:1},{id:'p3',role:'back',label:'뒷면',src:IMG.back,found:1}];
  S.must=[{t:'오미톡',src:'제품 이름'},{t:'다섯 가지 맛, 톡.',src:'캔 뒷면 문구'}];
  S.purpose='new';S.purposeAuto=1;S.dest='https://'+(S.blocked?'smartstore.naver.com/omitok':S.host);
  S.sec='product';S.pv='conti';S.kf=0;lastRows=[];
