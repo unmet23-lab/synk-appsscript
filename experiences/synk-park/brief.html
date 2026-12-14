@@ -2,21 +2,40 @@
 <html lang="ko">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="robots" content="noindex">
+<meta name="theme-color" content="#0b0b0b">
 <title>SYNK PARK 계획</title>
+<meta name="description" content="설치도 가입도 없이 바로 들어갑니다. 다섯 친구를 만나고 한국 일터 일곱 곳에서 한국어로 직접 응대해 봅니다.">
+<meta property="og:type" content="website">
+<meta property="og:locale" content="ko_KR">
+<meta property="og:site_name" content="SYNK">
+<meta property="og:title" content="SYNK PARK, 한국어 쓰는 공원">
+<meta property="og:description" content="설치도 가입도 없이 바로 들어갑니다. 다섯 친구를 만나고 한국 일터 일곱 곳에서 한국어로 직접 응대해 봅니다.">
+<!-- 공유 미리보기 그림은 첫 화면 마을 사진을 1200×630으로 자른 것이다(다섯 친구가 모두 든다). 대체 글은 같은 사진의 네온 확정본.
+     이 쪽이 공개 주소를 얻으면 og:image를 그 주소의 절대 경로로 바꾼다(지금은 쪽 옆 상대 경로) -->
+<meta property="og:image" content="assets/brief/og.jpg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="아침 햇살이 드는 한옥 골목에서 다섯 친구가 제 집 앞에 서서 손님을 맞습니다.">
+<meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
 <link rel="preload" href="assets/fonts/SUIT.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="brief.css">
 <script src="brief.js" defer></script>
 </head>
 <body>
-<!-- 첫 화면은 큰 무대 하나와 작은 고르는 줄이다(12-14). 고른 구역 하나의 그림이 왼쪽 큰 무대(4:3)에 서고, 무대 바로 아래 1px 줄에서 네 구역을 고른다.
+<a class="skip" href="#s1">본문으로 건너뛰기</a>
+<!-- 첫 화면은 큰 무대 하나와 작은 고르는 줄이다(12-14). 고른 구역 하나의 그림이 왼쪽 큰 무대(4:3)에 서고, 무대 아래 1px 줄에서 네 구역을 고른다.
      오른쪽 칸은 경로, 두 줄 제목, 본문, 단추를 한 덩어리로 모아 무대와 줄의 세로 가운데에 세운다(새 대표 홈 .say.split). 유호님이 만족하신 PATH 일터 고르기(12-06)의 짜임이고,
      고르는 줄은 새 대표 홈 .say.stage의 stage-rail(위 2px 흰 선이 고른 칸을 짚는다)을 따른다. 무대에는 글을 얹지 않는다(친구들 얼굴이 그림 아래쪽에 있다).
-     고른 구역의 지금 상태 한 줄은 두지 않는다(12-15 맹검 15: 본문과 같은 「다섯 친구」 소개를 되풀이했고 고른 구역 이름도 줄과 겹쳤다). 구역마다 지금 상태는 아래 01 절에 있다.
-     지난 판(검은 글 판 밑에 세로 카드 네 장)은 12-14 맹검 14에서 흔한 틀로 읽혔고, 무대와 일터 카드는 사람 없는 건물 사진으로 읽혔다 -->
-<section class="say" aria-label="SYNK PARK">
+     12-15 맹검 16: 제목이 장소만 알렸고, 고른 구역과 본문과 단추가 서로 다른 곳을 가리켰다. 그래서 구역을 고르면 그림과 본문과 단추가 함께 그 구역으로 바뀐다
+     (버튼의 data-lead, data-cta, brief.js). 맹검 17: 「다섯 친구 만나고 / 한국어 쓰는 공원」은 설명형이라 촌스러웠고, 「준비 중」, 「지금은 …」 같은 해명이 첫 화면의
+     기대를 깎아 지난 판에 졌다. 그래서 제목은 새 대표 홈 제목처럼 짧은 한 문장으로 얻는 것을 말하고, 첫 화면 글은 모두 「~합니다」로 각 구역이 하는 일만 말한다.
+     열린 것과 아직인 것은 01 절 구역 줄 끝과 06 절에서 밝힌다. 문구는 네온 확정본이다.
+     네 구역 그림은 한 공원의 하루로 잇는다: 이른 아침 마을 골목, 한낮 무대, 해 질 녘 한강, 그리고 맨 아래 해가 진 뒤 대문 앞 배웅 -->
+<section class="say" id="top" aria-label="SYNK PARK">
   <header class="top">
     <a class="logo" href="https://synk.im/"><img src="assets/synk-master-white.svg" alt="SYNK" width="109" height="27"></a>
     <button class="menu" type="button" aria-expanded="false" aria-controls="gnb">메뉴</button>
@@ -25,51 +44,79 @@
   <div class="say-grid">
     <div class="say-head">
       <nav class="crumb" aria-label="현재 위치"><a href="https://synk.im/">홈</a><span aria-hidden="true">/</span><a href="https://synk.im/entertainment/">엔터테인먼트</a><span aria-hidden="true">/</span><span aria-current="page">SYNK PARK</span></nav>
-      <h1><span class="l1">어디서나 들르는</span> <span class="l2">서울의 가상 공원</span></h1>
+      <h1><span class="l1">친구와 걷는 하루가</span> <span class="l2">한국어가 됩니다.</span></h1>
     </div>
     <div class="show">
       <a class="show-stage" href="./" tabindex="-1" aria-hidden="true">
-        <img class="show-img is-on" data-land="village" src="assets/brief/show-village.webp" srcset="assets/brief/show-village-800.webp 800w, assets/brief/show-village.webp 1600w" sizes="(max-width:900px) 100vw, 58vw" alt="" width="1600" height="1200" decoding="async" fetchpriority="high">
-        <img class="show-img" data-land="stage" data-src="assets/brief/show-stage.webp" data-srcset="assets/brief/show-stage-800.webp 800w, assets/brief/show-stage.webp 1200w" sizes="(max-width:900px) 100vw, 58vw" alt="" width="1200" height="900" decoding="async" fetchpriority="low">
-        <img class="show-img" data-land="work" data-src="assets/brief/show-work.webp" data-srcset="assets/brief/show-work-800.webp 800w, assets/brief/show-work.webp 1440w" sizes="(max-width:900px) 100vw, 58vw" alt="" width="1440" height="1080" decoding="async" fetchpriority="low">
-        <img class="show-img" data-land="river" data-src="assets/brief/show-river.webp" data-srcset="assets/brief/show-river-800.webp 800w, assets/brief/show-river.webp 1600w" sizes="(max-width:900px) 100vw, 58vw" alt="" width="1600" height="1200" decoding="async" fetchpriority="low">
+        <img class="show-img is-on" data-land="village" src="assets/brief/show-village.webp" srcset="assets/brief/show-village-800.webp 800w, assets/brief/show-village.webp 1600w" sizes="(max-width:900px) 100vw, 58vw" alt="아침 햇살이 드는 한옥 골목에서 다섯 친구가 제 집 앞에 서서 손님을 맞습니다." width="1600" height="1200" decoding="async" fetchpriority="high">
+        <img class="show-img" data-land="stage" data-src="assets/brief/show-stage.webp" data-srcset="assets/brief/show-stage-800.webp 800w, assets/brief/show-stage.webp 1600w" sizes="(max-width:900px) 100vw, 58vw" alt="야외무대에서 노래하는 RIVET 네 사람과 앞줄에서 구경하는 다섯 친구의 뒷모습입니다." width="1600" height="1200" decoding="async" fetchpriority="low">
+        <img class="show-img" data-land="work" data-src="assets/brief/show-work.webp" data-srcset="assets/brief/show-work-800.webp 800w, assets/brief/show-work.webp 1440w" sizes="(max-width:900px) 100vw, 58vw" alt="호텔 프런트에서 직원이 어르신 손님을 맞이하는 실제 체험 장면입니다." width="1440" height="1080" decoding="async" fetchpriority="low">
+        <img class="show-img" data-land="river" data-src="assets/brief/show-river.webp" data-srcset="assets/brief/show-river-800.webp 800w, assets/brief/show-river.webp 1600w" sizes="(max-width:900px) 100vw, 58vw" alt="해 질 녘 한강 데크에 다섯 친구가 나란히 앉아 강을 바라보는 뒷모습입니다." width="1600" height="1200" decoding="async" fetchpriority="low">
       </a>
       <div class="rail" role="group" aria-label="공원의 네 구역">
-        <button type="button" aria-pressed="false" data-land="stage"><span class="rn">01</span><span class="rt">무대</span><span class="rd">버추얼 아티스트 공연</span></button>
-        <button type="button" aria-pressed="true" data-land="village"><span class="rn">02</span><span class="rt">캐릭터 마을</span><span class="rd">친구들이 맞아 주는 곳</span></button>
-        <button type="button" aria-pressed="false" data-land="work"><span class="rn">03</span><span class="rt">일터 거리</span><span class="rd">실사 VR로 미리 겪는 한국의 일터</span></button>
-        <button type="button" aria-pressed="false" data-land="river"><span class="rn">04</span><span class="rt">한강 쉼터</span><span class="rd">강가에서 쉬어 가는 자리</span></button>
+        <button type="button" aria-pressed="false" data-land="stage" data-lead="버추얼 아티스트 공연과 캐릭터 퍼레이드를 함께 즐기는 야외무대입니다. 첫 무대는 RIVET과 NOCTIN이 엽니다." data-cta="무대 쪽 보기"><span class="rn">01</span><span class="rt">무대</span><span class="rd">공연과 캐릭터 퍼레이드</span></button>
+        <button type="button" aria-pressed="true" data-land="village" data-lead="몽글, 솔리오, 노야, 유주, 비토 다섯 친구가 사는 한옥 마을입니다. 집마다 들러 인사하고 함께 사진을 남깁니다." data-cta="친구들 만나기"><span class="rn">02</span><span class="rt">캐릭터 마을</span><span class="rd">다섯 친구가 사는 골목</span></button>
+        <button type="button" aria-pressed="false" data-land="work" data-lead="호텔 프런트부터 인천공항까지 일터 일곱 곳을 실사 VR로 미리 겪습니다. 손님과 동료를 마주 보고 한국어로 응대합니다." data-cta="일터 바로가기"><span class="rn">03</span><span class="rt">일터 거리</span><span class="rd">실사 VR 일터 일곱 곳</span></button>
+        <button type="button" aria-pressed="false" data-land="river" data-lead="공원을 둘러보다 잠시 쉬어 가는 강가 자리입니다. 그날 배운 한국어 한마디를 다섯 친구와 다시 말해 봅니다." data-cta="한강 쪽 보기"><span class="rn">04</span><span class="rt">한강 쉼터</span><span class="rd">쉬며 되새기는 강가 자리</span></button>
       </div>
     </div>
     <div class="say-body">
-      <p class="lead">다섯 친구가 반기는 광장 너머로 일터 일곱 곳이 이어져요. 손님과 동료를 마주 보며 한국어로 직접 응대해 볼 수 있어요.</p>
+      <p class="lead" aria-live="polite">몽글, 솔리오, 노야, 유주, 비토 다섯 친구가 사는 한옥 마을입니다. 집마다 들러 인사하고 함께 사진을 남깁니다.</p>
       <div class="go">
-        <a class="btn" href="./" data-go>광장 둘러보기</a>
-        <small>VR 기기에서는 같은 주소로 들어가요</small>
+        <a class="btn" href="./" data-go>친구들 만나기</a>
+        <small>설치나 가입 없이 바로 열립니다.</small>
       </div>
     </div>
   </div>
 </section>
 
-<main class="wrap">
+<!-- 첫 화면을 지나면 위에 붙는 얇은 띠(새 홈에는 없는 이 쪽만의 길잡이). 지금 읽는 절의 번호와 제목, 누르면 일곱 절 목차, 오른쪽에 공원 들어가기.
+     목차는 brief.js가 절 제목에서 만든다. 스크립트가 없으면 띠는 계속 숨어 있다 -->
+<div class="bar" data-bar hidden>
+  <div class="bar-in">
+    <a class="bar-logo" href="#top"><img src="assets/synk-park-dark.svg" alt="SYNK PARK" width="107" height="16"></a>
+    <div class="bar-nav">
+      <button class="bar-toc" type="button" aria-expanded="false" aria-controls="toc"><span class="sr">목차 열기</span><span class="bar-no">01</span><span class="bar-t">공원 안의 네 구역</span><svg class="bar-chev" viewBox="0 0 10 6" width="10" height="6" aria-hidden="true"><path d="M1 1l4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+      <nav class="toc" id="toc" aria-label="이 글의 목차" hidden>
+        <p class="toc-h" aria-hidden="true">이 글의 목차</p>
+        <ol></ol>
+      </nav>
+    </div>
+    <a class="bar-btn" href="./">공원 들어가기</a>
+  </div>
+</div>
 
-  <section class="sec" aria-labelledby="h-lands">
+<main class="wrap" id="main">
+
+  <section class="sec" id="s1" aria-labelledby="h-lands">
     <div class="sec-head">
       <p class="no">01</p>
       <div>
         <h2 id="h-lands">공원 안의 네 구역</h2>
-        <p>정면에 대문과 그 너머 남산, 왼쪽에 무대, 오른쪽에 일터 거리, 등 뒤에 한강이 있습니다. 네 구역 가운데 일터 거리는 이미 있습니다. 지금 synk.im에서 열리는 실사 VR 일터 일곱 곳을 공원의 한 거리로 묶었습니다. 새 공원이 빈손으로 문을 열지 않는다는 뜻입니다.</p>
+        <p>정면에 대문과 그 너머 남산, 왼쪽에 무대, 오른쪽에 일터 거리, 등 뒤에 한강이 있습니다. 네 구역 가운데 일터 거리는 이미 있습니다. 지금 synk.im에서 열리는 실사 VR 일터 일곱 곳을 공원의 한 거리로 묶었습니다. 오늘 들어와도 그 일곱 곳에서 바로 한국어를 써 볼 수 있습니다.</p>
       </div>
     </div>
+    <!-- 공원 전체를 흰 탁자 위 모형처럼 그린 지도(지브리 파크 홈의 손그림 공원 지도와 같은 쓰임). 번호 표는 그림 위 구역 자리에 HTML로 얹고,
+         번호와 아래 줄은 서로 짚는다(손을 올리면 번호 표가 구역 이름까지 펼쳐진다). 표 자리는 그림 너비와 높이에 대한 백분율이다 -->
+    <figure class="map">
+      <div class="map-pic">
+        <img src="assets/brief/map-1200.webp" srcset="assets/brief/map-1200.webp 1200w, assets/brief/map.webp 2048w" sizes="(max-width:1296px) 100vw, 1200px" alt="대문 너머 마을과 남산, 왼쪽 무대, 오른쪽 일터 거리, 앞쪽 한강, 가운데 광장에 다섯 친구가 있습니다." width="2048" height="1366" loading="lazy" decoding="async">
+        <a class="pin" href="./#stage" data-land="stage" style="left:23.6%;top:25.4%"><b>01</b><span class="pin-t">무대</span></a>
+        <a class="pin" href="./" data-land="village" style="left:50.0%;top:19.0%"><b>02</b><span class="pin-t">캐릭터 마을</span></a>
+        <a class="pin" href="./#work" data-land="work" style="left:81.0%;top:23.6%"><b>03</b><span class="pin-t">일터 거리</span></a>
+        <a class="pin" href="./#river" data-land="river" style="left:50.0%;top:82.8%"><b>04</b><span class="pin-t">한강 쉼터</span></a>
+      </div>
+      <figcaption>모형처럼 그린 공원 전체 지도입니다. 번호나 줄을 누르면 그 구역 쪽으로 들어갑니다.</figcaption>
+    </figure>
     <div class="rows body">
-      <div class="row"><span class="no">01</span><h3>무대</h3><p>버추얼 아티스트 공연과 캐릭터 퍼레이드. 정해진 시간에 집과 매장에서 온 사람이 같은 객석에 앉습니다.</p><span class="now soon">리벳과 녹틴 첫 무대 준비 중</span></div>
-      <div class="row"><span class="no">02</span><h3>캐릭터 마을</h3><p>몽글, 솔리오, 노야, 유주, 비토의 집. 집마다 들어가 인사하고 사진을 남깁니다.</p><span class="now soon">지금은 광장에서 인사까지</span></div>
-      <div class="row"><span class="no">03</span><h3>일터 거리</h3><p>호텔 프런트부터 인천공항 체크인까지, 화면 속 손님과 동료를 마주 보고 한국어로 직접 응대해 봅니다.</p><span class="now live">일곱 곳 모두 지금 열림</span></div>
-      <div class="row"><span class="no">04</span><h3>한강 쉼터</h3><p>둘러보다 쉬어 가는 강가 자리. 그날 배운 한국어 한마디를 캐릭터와 다시 말해 봅니다.</p><span class="now soon">준비 중</span></div>
+      <a class="row" href="./#stage" data-land="stage"><span class="no">01</span><h3>무대</h3><span class="row-text"><span class="row-p">버추얼 아티스트 공연과 캐릭터 퍼레이드. 정해진 시간에 집과 매장에서 온 사람이 같은 객석에 앉습니다.</span><span class="now soon">첫 무대를 준비하고 있습니다.</span></span><span class="row-go" aria-hidden="true"><span>여기로 들어가기</span><i>→</i></span></a>
+      <a class="row" href="./" data-land="village"><span class="no">02</span><h3>캐릭터 마을</h3><span class="row-text"><span class="row-p">몽글, 솔리오, 노야, 유주, 비토의 집. 집마다 들어가 인사하고 사진을 남깁니다.</span><span class="now soon">광장 인사부터 열려 있습니다.</span></span><span class="row-go" aria-hidden="true"><span>여기로 들어가기</span><i>→</i></span></a>
+      <a class="row" href="./#work" data-land="work"><span class="no">03</span><h3>일터 거리</h3><span class="row-text"><span class="row-p">호텔 프런트부터 인천공항 체크인까지, 화면 속 손님과 동료를 마주 보고 한국어로 직접 응대해 봅니다.</span><span class="now live">일곱 곳 모두 열려 있습니다.</span></span><span class="row-go" aria-hidden="true"><span>여기로 들어가기</span><i>→</i></span></a>
+      <a class="row" href="./#river" data-land="river"><span class="no">04</span><h3>한강 쉼터</h3><span class="row-text"><span class="row-p">둘러보다 쉬어 가는 강가 자리. 그날 배운 한국어 한마디를 캐릭터와 다시 말해 봅니다.</span><span class="now soon">다음 순서로 문을 엽니다.</span></span><span class="row-go" aria-hidden="true"><span>여기로 들어가기</span><i>→</i></span></a>
     </div>
   </section>
 
-  <section class="sec" aria-labelledby="h-doors">
+  <section class="sec" id="s2" aria-labelledby="h-doors">
     <div class="sec-head">
       <p class="no">02</p>
       <div>
@@ -94,7 +141,7 @@
     </p>
   </section>
 
-  <section class="sec" aria-labelledby="h-where">
+  <section class="sec" id="s3" aria-labelledby="h-where">
     <div class="sec-head">
       <p class="no">03</p>
       <div>
@@ -137,7 +184,7 @@
     </div>
   </section>
 
-  <section class="sec" aria-labelledby="h-store">
+  <section class="sec" id="s4" aria-labelledby="h-store">
     <div class="sec-head">
       <p class="no">04</p>
       <div>
@@ -162,7 +209,7 @@
     </p>
   </section>
 
-  <section class="sec" aria-labelledby="h-comfort">
+  <section class="sec" id="s5" aria-labelledby="h-comfort">
     <div class="sec-head">
       <p class="no">05</p>
       <div>
@@ -183,7 +230,7 @@
     </p>
   </section>
 
-  <section class="sec" aria-labelledby="h-state">
+  <section class="sec" id="s6" aria-labelledby="h-state">
     <div class="sec-head">
       <p class="no">06</p>
       <div>
@@ -197,12 +244,12 @@
       </div>
       <div>
         <h3>아직인 것</h3>
-        <p>한 장의 360도 그림이라 걸어 들어갈 수는 없고, 고개를 크게 움직이면 캐릭터 가장자리가 늘어납니다. 폰과 태블릿에서는 가로 4,096픽셀 판을 보여 PC나 VR 기기보다 덜 선명합니다. Quest 실기 시험은 아직이고, 화면 문구는 시안용이라 내보내기 전에 다시 다듬습니다.</p>
+        <p>한 장의 360도 그림이라 걸어 들어갈 수는 없고, 고개를 크게 움직이면 캐릭터 가장자리가 늘어납니다. 폰과 태블릿에서는 가로 4,096픽셀 판을 보여 PC나 VR 기기보다 덜 선명합니다. 실제 VR 기기에서 어지러움과 선명도는 아직 확인하지 못했고, 공원 안 안내판과 알림은 바뀔 수 있습니다.</p>
       </div>
     </div>
   </section>
 
-  <section class="sec" aria-labelledby="h-next">
+  <section class="sec" id="s7" aria-labelledby="h-next">
     <div class="sec-head">
       <p class="no">07</p>
       <div>
@@ -214,8 +261,22 @@
       <li><span class="no">02</span><span><b>Quest 실기 시험과 팝업 준비.</b> 실제 VR 기기에서 어지러움과 선명도를 재고, 예약제 팝업에 둘 장비와 공간을 알아봅니다.</span></li>
     </ul>
   </section>
-
-  <footer class="foot">SYNK PARK는 가칭입니다. 이 쪽은 시안 설명이라 검색에 노출하지 않습니다. 근거는 2026년 12월 12일에 확인한 공개 자료입니다.</footer>
 </main>
+
+<!-- 맨 아래는 첫 화면과 같은 검은 바탕으로 닫는다(새 대표 홈 .foot도 검은 바탕). 해가 진 뒤 대문 앞에서 다섯 친구가 배웅하는 사진을 화면 끝에서 끝까지 깔고,
+     그 아래 인사 한 줄, 공원 들어가기, 맨 위로. 사진 위에는 글을 얹지 않는다. 여기까지 내려오면 위 띠는 숨는다(단추가 둘 겹치지 않게, 맹검 17) -->
+<footer class="bye" aria-labelledby="h-bye">
+  <figure class="bye-pic"><img data-keep="0.19,0.825" src="assets/brief/bye-1024.webp" srcset="assets/brief/bye-1024.webp 1024w, assets/brief/bye.webp 2048w" sizes="100vw" alt="파란 저녁, 등불 켜진 한옥 대문 앞에 선 다섯 친구 중 비토가 손을 들어 인사합니다." width="2048" height="1152" loading="lazy" decoding="async"></figure>
+  <div class="bye-in">
+    <div class="bye-row">
+      <h2 id="h-bye">광장에서 기다리고 있을게요</h2>
+      <div class="go">
+        <a class="btn" href="./">공원 들어가기</a>
+        <a class="up" href="#top">맨 위로</a>
+      </div>
+    </div>
+    <p class="fine">SYNK PARK는 가칭입니다. 이 쪽의 숫자와 사례는 2026년 12월 12일 확인한 공개 자료입니다.</p>
+  </div>
+</footer>
 </body>
 </html>

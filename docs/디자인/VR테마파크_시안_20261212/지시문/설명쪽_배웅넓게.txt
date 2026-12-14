@@ -1,0 +1,23 @@
+Widen one photograph and restore two colors. Output one photograph in landscape 16:9 format, the same size as Image 1.
+
+Image 1 is our finished photograph of five characters seeing a visitor off in front of a wooden hanok park gate at blue hour, placed in the middle of a larger canvas. The flat gray band around it is empty canvas, not part of the scene.
+
+1. Fill the whole gray band so the full canvas becomes one seamless photograph taken from a little farther back with the same lens:
+- above: more of the same calm deep blue sky, and the tops of the same young trees at the left and right,
+- left and right: the same pale limestone walls, warm lit hanok shop fronts and young trees continuing outward, the warm step lights at the far left,
+- below: more of the same stone plaza in front of the characters, lit by the same warm lamp light from the front left, with faint warm reflections. Nothing stands in this front plaza.
+Keep everything that is already inside the photograph exactly where it is and exactly as it looks: the gate, its roof and lanterns, Namsan tower, the street beyond the gate, and the five characters with their positions, sizes, poses, light, shadows and eyes. The characters stay this size in the frame. Do not add any new characters, people, animals, text, signs or objects.
+
+2. Restore two colors that drifted under the warm light, keeping the warm lamp light, rim light and shadows on them:
+- NOYA's short velvet must read clearly as midnight indigo blue, exactly as in Image 2, not black and not purple.
+- BITO's suit must read clearly as matte steel blue, exactly as in Image 2, not neutral gray. Its visor, ice-blue rectangular screen eyes, coral backpack and black boots and gloves stay as they are.
+
+CHARACTERS — Image 2 shows the exact look of the five characters, left to right: MONGLE, SOLIO, NOYA, YUZU, BITO. Use it only to keep each character exact, never its backgrounds.
+- MONGLE: coral wool-felt bell shape, two glossy black bead eyes, wavy hem with cream hand stitches. No mouth, no nose, no arms, no legs.
+- SOLIO: a perfect matte satin-black sphere floating in the air, two small eyes made of warm white LED dots. No mouth, no limbs.
+- NOYA: slender seated cat spirit in midnight-indigo short velvet, half-closed amber glass eyes, tail curled around the body with a cream tip. No mouth drawn.
+- YUZU: a small spirit fully covered by a yellow chunky ribbed knit hood-cape with one soft rounded peak; inside the dark hood, two warm honey-gold crescent eyes glow. No face, no mouth.
+- BITO: small astronaut in matte steel-blue suit, black visor showing two ice-blue rectangular screen eyes, coral capsule backpack, black boots and gloves, raising one gloved hand in a small wave.
+Never add mouths, noses, eyebrows, cheeks or extra limbs. The area below their eyes stays completely plain.
+
+No people anywhere. No text, letters, numbers, logos or signs. No neon, no glow effects beyond the warm lanterns and lamps, no lens flares, no vignette, no gradient sky effects. Real materials and real light, refined and quiet; the characters are the color accents.

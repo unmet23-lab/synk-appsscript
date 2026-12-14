@@ -182,7 +182,8 @@ function 재기(page) {
       설명쪽.on('response', (r) => { if (r.status() >= 400) 오류.push(`설명 ${r.status()}: ${r.url()}`); });
       await 설명쪽.goto(`${주소}brief.html`, { waitUntil: 'load' });
       await 설명쪽.evaluate(async () => { for (const i of document.images) i.loading = 'eager'; await Promise.all([...document.images].map((i) => i.decode().catch(() => {}))); });
-      await 설명쪽.waitForTimeout(400);
+      // 지도와 배웅 사진은 뜬 뒤 0.6초에 걸쳐 나타나므로(brief.css img.is-wait) 다 나타난 뒤에 찍는다
+      await 설명쪽.waitForTimeout(900);
       const 설명파일 = path.join(출력, `${v.이름}_설명.png`);
       await 설명쪽.screenshot({ path: 설명파일, fullPage: true });
       await 설명쪽.screenshot({ path: path.join(출력, `${v.이름}_설명_첫화면.png`) });
