@@ -12,6 +12,7 @@ const SCOPES = Object.freeze([
   [/^synk:solio-motif-/, 'motif', given],
   [/^synk:solio-bizplan-/, 'bizplan', 'company'],
   [/^synk:solio-canon-/, 'canon', 'company'],
+  [/^synk:solio-starter-run$/, 'canon', 'company'],
   [/^synk:solio-design-/, 'design', 'company'],
   [/^synk:solio-mentor-/, 'mentor', NO_COMPARTMENT],
   [/^synk:solio-prefs-/, 'prefs', NO_COMPARTMENT],

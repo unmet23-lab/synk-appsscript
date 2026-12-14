@@ -14,6 +14,7 @@ import {
 } from './solio-design-model.mjs';
 import { collectScene, collectSeenArgs, collectHidden, collectItems, COLLECT_FEATURES, COLLECT_SHOW, SOLIO_SEAT, COLLECT_TEXT } from './solio-collect-model.mjs';
 import { createSolioNoticeView } from './solio-notice-view.mjs';
+import { createStarter } from './solio-starter-view.mjs';
 
 function h(doc, tag, attrs = {}, ...kids) {
   const el = doc.createElement(tag);
@@ -81,6 +82,7 @@ export function mountSolioDesign(host, {
   let pvKey = '';
   // 회원 세대: 계정이 바뀌거나 로그인이 풀려 회원 상태를 비울 때마다 하나 는다. 모은 자료를 읽던 답이 이 값과 다르면 앞 계정의 답이라 버린다(카본 화면 검수 D1)
   let memberEpoch = 0, memberLost = false;
+  const starter = createStarter({ doc, api: globalThis.window?.synkDesktop?.solioStarter, get: () => ({ stamp: canon.snap?.sessionStamp, version: canon.snap?.expectedVersion, active: shown && !disposed && room === 'design-canon', dirty: !!(canon.editBase && canon.draft && canonDirty(canon.editBase, canon.draft)), busy: canon.busy || canon.loading || canon.readFailed }), reload: () => loadCanon() });
   const noticeView = createSolioNoticeView({
     doc,
     clip,
@@ -123,7 +125,7 @@ export function mountSolioDesign(host, {
     col.snap = null; col.feeds = {}; col.ui = COLLECT_UI(); col.seen = new Set(); col.markSeen = false;
     memberEpoch += 1;
     if (fail) { activeMember = null; memberLost = true; }
-    noticeView.reset();
+    starter.reset(); noticeView.reset();
   }
   /* 판이 알려 준 계정을 받는다. 다른 계정이면 회원 상태를 비운다. 그렇게 비웠거나 로그인이 풀렸다가 계정이 다시 들어오면 모은 자료를 새로 읽는다.
      다른 계정으로 바뀌었는지를 돌려준다 */
@@ -467,7 +469,8 @@ export function mountSolioDesign(host, {
     if (stState === 'error') return [head(CANON_TEXT.title, CANON_TEXT.sub), ...errorBody(canon.snap, 'retry-canon')];
     const sc = canonScene({ ...canon.snap, canon: canon.editBase }, canon.draft, { ...canon.ui, busy: canon.busy });
     const a = sc.actions, r = sc.readiness;
-    const out = [head(sc.title, sc.sub), noticeView.render()];
+    const starterNode = starter.render();
+    const out = [head(sc.title, sc.sub), ...(starterNode ? [starterNode] : []), noticeView.render()];
     out.push(h(doc, 'div', { class: 'sdz-gauge' },
       h(doc, 'p', { class: 'sdz-gauge-t' }, h(doc, 'span', { class: 'sdz-num' }, r.pctText), r.missingText ? h(doc, 'span', { class: 'sdz-gauge-m' }, r.missingText) : null),
       h(doc, 'div', { class: 'sdz-bar', role: 'progressbar', 'aria-valuemin': '0', 'aria-valuemax': '100', 'aria-valuenow': String(r.score), 'aria-label': r.pctText }, h(doc, 'i', { style: `width:${r.score}%` }))));
@@ -1424,7 +1427,7 @@ export function mountSolioDesign(host, {
       // 오늘 화면이 「모은 자료」를 열어 달라고 한 새 표면 다시 그린 뒤 그 구역으로 옮긴다
       const wantFocus = typeof focus === 'string' && !!focus && focus !== col.focus;
       // 본 표시는 오늘이 연 그 방문에서만 보낸다. 판이 오기 전에 다른 방으로 옮겼으면 뒤의 그냥 열기에서 보내지 않는다
-      if (next !== 'design-canon') { col.markSeen = false; noticeView.reset(); }
+      if (next !== 'design-canon') { col.markSeen = false; starter.reset(); noticeView.reset(); }
       if (wantFocus) { col.focus = focus; col.pendingFocus = true; col.markSeen = true; }
       shown = true; room = next;
       // 컨트롤러는 자주 다시 그린다. 같은 방이면 다시 세우지 않는다(판이 바뀌면 판을 읽은 쪽이 그린다)
@@ -1440,13 +1443,13 @@ export function mountSolioDesign(host, {
       paint();
     },
     // 접으면 그 방문은 끝난다. 판이 늦게 와도 뒤의 그냥 열기에서 본 표시를 보내지 않는다
-    hide() { if (shown) wasHidden = true; shown = false; col.markSeen = false; noticeView.reset(); },
+    hide() { if (shown) wasHidden = true; shown = false; col.markSeen = false; starter.reset(); noticeView.reset(); },
     room: () => room,
     title: () => host.querySelector('.sdz-title'),
     refresh() { if (!disposed) { void loadCanon(); void loadDesign(); void loadCollect(); } },
     dispose() {
       if (disposed) return;
-      disposed = true; gen += 1; noticeView.dispose();
+      disposed = true; gen += 1; starter.reset(); noticeView.dispose();
       for (const off of offs.splice(0)) { try { off(); } catch { /* 이미 끊겼다 */ } }
       try { ro?.disconnect(); } catch { /* 이미 끊겼다 */ }
       try { void audioCtx?.close?.(); audioCtx = null; } catch { /* 이미 닫혔다 */ }

@@ -796,6 +796,23 @@ contextBridge.exposeInMainWorld('synkDesktop',Object.freeze({
         ?ipcRenderer.invoke('synk:solio-feedback-send',{requestId,kind,text,account}):Promise.resolve({ok:false,code:'VALUE'});},
   }),
   // 솔리오 「SYNK 서재」(12-07): 서재 읽기 · 주문 · 홈페이지 주문 연결 · 정해진 주소 열기. 정해진 칸만 다시 만들어 건넌다(본체 solio-books.cjs가 다시 거른다)
+  solioStarter:Object.freeze({run(input){
+    const bad=()=>Promise.resolve({ok:false,code:'VALUE'});
+    if(!input||typeof input!=='object'||typeof input.stamp!=='string'||input.stamp.length>128||
+      !Number.isSafeInteger(input.version)||input.version<0||!['state','terms','order','setup','check'].includes(input.action))return bad();
+    const {action,stamp,version}=input,value={action,stamp,version};
+    if(action==='order'){
+      if(input.consent!==true||typeof input.termsVersion!=='string'||!/^starter-v[1-9][0-9]{0,5}$/.test(input.termsVersion))return Promise.resolve({ok:false,code:'CONSENT'});
+      Object.assign(value,{consent:true,termsVersion:input.termsVersion});
+    }
+    if(action==='check'){if(![0,7,30].includes(input.day))return bad();value.day=input.day;}
+    if(action==='setup'){
+      const p=input.profile;
+      if(!p||!Number.isSafeInteger(p.price)||!['brand','industry','product','target'].every(k=>typeof p[k]==='string'&&p[k].length<=64))return bad();
+      value.profile={brand:p.brand,industry:p.industry,product:p.product,price:p.price,target:p.target};
+    }
+    return ipcRenderer.invoke('synk:solio-starter-run',value);
+  }}),
   solioBooks:(()=>{
     const str=(v,max)=>typeof v==='string'&&v.length<=max;
     const bad=code=>Promise.resolve({ok:false,code});

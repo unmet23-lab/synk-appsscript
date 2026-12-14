@@ -1,0 +1,407 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <title>SYNK SHIFT 솔리오 AI 업무 환경 세팅 결제</title>
+  <style>
+    *, *::before, *::after {
+      box-sizing: border-box;
+    }
+
+    [hidden] {
+      display: none !important;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      background-color: #ffffff;
+      color: #111111;
+      font-family: -apple-system, BlinkMacSystemFont, "Malgun Gothic", "맑은 고딕", "Apple SD Gothic Neo", "Noto Sans KR", "Segoe UI", sans-serif;
+      font-size: 15px;
+      line-height: 1.58;
+      word-break: keep-all;
+      overflow-wrap: break-word;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    .shell {
+      max-width: 660px;
+      margin: 0 auto;
+      padding: 24px 20px 44px;
+    }
+
+    .topbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding-bottom: 16px;
+      border-bottom: 1px solid #111111;
+      flex-wrap: wrap;
+    }
+
+    .logo {
+      font-size: 15px;
+      font-weight: 800;
+      letter-spacing: 0.08em;
+      color: #111111;
+    }
+
+    .meta-pills {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .pill {
+      display: inline-flex;
+      align-items: center;
+      padding: 3px 9px;
+      border: 1px solid #d4d4d4;
+      background-color: #ffffff;
+      color: #222222;
+      font-size: 12px;
+      font-weight: 600;
+      line-height: 1.4;
+    }
+
+    .pill[data-mode="live"] {
+      border-color: #111111;
+      background-color: #111111;
+      color: #ffffff;
+    }
+
+    .pill[data-mode="test"] {
+      border-color: #111111;
+      background-color: #ffd400;
+      color: #111111;
+      font-weight: 700;
+    }
+
+    .pill[data-expired="true"] {
+      border-color: #111111;
+      background-color: #f5f5f5;
+      color: #666666;
+    }
+
+    .test-banner {
+      margin-top: 16px;
+      padding: 14px 16px;
+      border: 2px solid #111111;
+      background-color: #ffd400;
+      color: #111111;
+    }
+
+    .test-banner-tag {
+      display: inline-block;
+      padding: 2px 7px;
+      margin-bottom: 6px;
+      background-color: #111111;
+      color: #ffd400;
+      font-size: 12px;
+      font-weight: 800;
+      letter-spacing: 0.03em;
+    }
+
+    .test-banner-text {
+      margin: 0;
+      font-size: 15px;
+      font-weight: 700;
+      line-height: 1.45;
+    }
+
+    .hero {
+      padding: 22px 0 18px;
+      border-bottom: 1px solid #e5e5e5;
+    }
+
+    .eyebrow {
+      margin: 0 0 8px;
+      font-size: 12px;
+      font-weight: 700;
+      color: #555555;
+      letter-spacing: 0.02em;
+    }
+
+    h1 {
+      margin: 0 0 14px;
+      font-size: 32px;
+      font-weight: 700;
+      line-height: 1.25;
+      letter-spacing: -0.025em;
+      color: #111111;
+    }
+
+    .price-row {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 14px 16px;
+      border: 1px solid #111111;
+      background-color: #fafafa;
+      flex-wrap: wrap;
+    }
+
+    .price-label {
+      font-size: 14px;
+      font-weight: 600;
+      color: #333333;
+    }
+
+    .price-value {
+      font-size: 24px;
+      font-weight: 800;
+      letter-spacing: -0.02em;
+      color: #111111;
+    }
+
+    .product-lead {
+      margin: 14px 0 0;
+      font-size: 15px;
+      color: #222222;
+    }
+
+    .status-box {
+      margin-top: 16px;
+      padding: 13px 15px;
+      border: 1px solid #111111;
+      background-color: #fafafa;
+      color: #111111;
+      font-size: 14px;
+      font-weight: 600;
+      line-height: 1.5;
+    }
+
+    .status-box[data-tone="ready"] {
+      border-color: #111111;
+      background-color: #ffffff;
+    }
+
+    .status-box[data-tone="test"] {
+      border-color: #111111;
+      background-color: #fffbe6;
+    }
+
+    .status-box[data-tone="error"] {
+      border-color: #111111;
+      border-left-width: 4px;
+      background-color: #fafafa;
+    }
+
+    .info-section {
+      margin-top: 18px;
+      border-top: 1px solid #e5e5e5;
+    }
+
+    .info-row {
+      display: grid;
+      grid-template-columns: 112px 1fr;
+      gap: 12px;
+      padding: 13px 0;
+      border-bottom: 1px solid #e5e5e5;
+    }
+
+    .info-term {
+      margin: 0;
+      font-size: 13px;
+      font-weight: 700;
+      color: #111111;
+    }
+
+    .info-desc {
+      margin: 0;
+      font-size: 14px;
+      color: #333333;
+    }
+
+    .action-panel {
+      margin-top: 20px;
+      padding: 18px;
+      border: 1px solid #111111;
+      background-color: #ffffff;
+    }
+
+    .pre-agreed-note {
+      margin: 0 0 12px;
+      padding-bottom: 12px;
+      border-bottom: 1px solid #e5e5e5;
+      font-size: 13px;
+      color: #444444;
+    }
+
+    .consent-label {
+      display: flex;
+      align-items: flex-start;
+      gap: 10px;
+      cursor: pointer;
+      user-select: none;
+      font-size: 14px;
+      font-weight: 600;
+      color: #111111;
+    }
+
+    .consent-label input[type="checkbox"] {
+      width: 18px;
+      height: 18px;
+      margin: 2px 0 0;
+      flex: 0 0 18px;
+      accent-color: #111111;
+      cursor: pointer;
+    }
+
+    .consent-label input[type="checkbox"]:disabled {
+      cursor: not-allowed;
+    }
+
+    .mode-note {
+      margin: 12px 0 0;
+      font-size: 13px;
+      font-weight: 700;
+      color: #111111;
+    }
+
+    .pay-button {
+      display: block;
+      width: 100%;
+      min-height: 52px;
+      margin-top: 14px;
+      padding: 14px 18px;
+      border: 1px solid #111111;
+      background-color: #ffd400;
+      color: #111111;
+      font-family: inherit;
+      font-size: 16px;
+      font-weight: 800;
+      letter-spacing: -0.01em;
+      cursor: pointer;
+    }
+
+    .pay-button:hover:not(:disabled) {
+      background-color: #f2c700;
+    }
+
+    .pay-button:focus-visible {
+      outline: 2px solid #111111;
+      outline-offset: 2px;
+    }
+
+    .pay-button:disabled {
+      border-color: #d4d4d4;
+      background-color: #efefef;
+      color: #888888;
+      cursor: not-allowed;
+    }
+
+    .footer-notes {
+      margin-top: 16px;
+      padding-top: 14px;
+      border-top: 1px solid #e5e5e5;
+      font-size: 13px;
+      color: #555555;
+    }
+
+    .footer-notes p {
+      margin: 0 0 6px;
+    }
+
+    .footer-notes p:last-child {
+      margin-bottom: 0;
+    }
+
+    @media (max-width: 560px) {
+      .shell {
+        padding: 16px 14px 32px;
+      }
+
+      .price-row {
+        flex-direction: column;
+        align-items: flex-start;
+        gap: 4px;
+      }
+
+      .info-row {
+        grid-template-columns: 1fr;
+        gap: 4px;
+        padding: 11px 0;
+      }
+
+      .action-panel {
+        padding: 15px 14px;
+      }
+    }
+  </style>
+</head>
+<body>
+  <main class="shell">
+    <header class="topbar">
+      <div class="logo">SYNK SHIFT</div>
+      <div class="meta-pills">
+        <span class="pill" id="pc-badge">PC 전용 결제창</span>
+        <span class="pill" id="mode-badge" data-mode="checking">연결 확인 중</span>
+        <span class="pill" id="timer-badge" hidden>유효시간 15:00</span>
+      </div>
+    </header>
+
+    <section id="test-banner" class="test-banner" hidden aria-live="polite">
+      <span class="test-banner-tag">테스트 결제 (실제 청구 없음)</span>
+      <p class="test-banner-text">테스트 전용 화면입니다. 실제 결제는 이루어지지 않습니다.</p>
+    </section>
+
+    <section class="hero">
+      <p class="eyebrow">일회성 카드 결제, 별도 구독 없음</p>
+      <h1>솔리오 AI 업무 환경 세팅</h1>
+      <div class="price-row">
+        <span class="price-label">결제 금액 (1회 카드 결제)</span>
+        <strong class="price-value">490,000원</strong>
+      </div>
+      <p class="product-lead">솔리오 AI 업무 환경 세팅은 490,000원 일회성 결제 상품이며 별도 구독이나 월 결제가 없습니다. 로그인한 사업 정보 화면에서 바로 신청할 수 있습니다.</p>
+    </section>
+
+    <div id="status" class="status-box" role="status" aria-live="polite" data-tone="neutral">결제 연결 정보를 확인하고 있습니다. 잠시만 기다려 주세요.</div>
+
+    <section class="info-section" aria-label="제공 범위 및 이용 조건">
+      <div class="info-row">
+        <p class="info-term">제공 범위</p>
+        <p class="info-desc">업종과 상품에 맞춘 사업 정보 초기 설정, 공고 검토용 맞춤 업무 지침과 준비 목록, 앱 내 첫날, 7일, 30일 셀프 점검을 제공합니다. 제공 내용은 앱에서 텍스트로 복사해 바로 활용할 수 있으며 실제 파일 제공이나 별도 구독은 없습니다.</p>
+      </div>
+      <div class="info-row">
+        <p class="info-term">기존 기능 유지</p>
+        <p class="info-desc">기존 무료 정보와 공고 대조 기능, 독자 혜택은 그대로 유지됩니다. 기존에 입력한 정보는 덮어쓰지 않습니다.</p>
+      </div>
+      <div class="info-row">
+        <p class="info-term">계정 및 저장</p>
+        <p class="info-desc">기기별 정보는 이 PC에만 저장되고 결제는 로그인한 계정에 연결됩니다.</p>
+      </div>
+      <div class="info-row">
+        <p class="info-term">미제공 항목</p>
+        <p class="info-desc">실제 파일 제공, 별도 구독, 자동 접수, 심사 결과 보장, 외부 AI 사용료, 별도 연동 작업, 지속 대행은 제공하지 않습니다.</p>
+      </div>
+      <div class="info-row">
+        <p class="info-term">사후 관리</p>
+        <p class="info-desc">제공 내용은 별도 파일이 아니라 앱에서 텍스트로 복사해 다시 쓸 수 있습니다. 적용 후 앱 내 첫날, 7일, 30일 셀프 점검으로 사후 관리를 이어가 주세요.</p>
+      </div>
+    </section>
+
+    <section class="action-panel" aria-label="결제 최종 확인">
+      <p class="pre-agreed-note" hidden>SYNK 앱의 사업 정보 화면에서 신청과 약관 동의를 마친 주문입니다. 결제 금액 490,000원과 위 제공 범위와 이용 조건을 한 번 더 확인해 주세요.</p>
+      <label class="consent-label" for="agree">
+        <input type="checkbox" id="agree" disabled>
+        <span>결제 전 제공 범위와 이용, 취소, 환불 안내를 모두 확인했으며 이에 동의합니다.</span>
+      </label>
+      <p id="pay-mode-note" class="mode-note" hidden></p>
+      <button type="button" id="pay" class="pay-button" disabled>490,000원 카드 결제하기</button>
+    </section>
+
+    <footer class="footer-notes">
+      <p>카드 결제는 PC 브라우저에 열린 이 화면에서 진행하며, 최종 결제 완료 확인은 SYNK 앱의 사업 정보 화면에서 진행합니다.</p>
+      <p>결제 결과가 바로 보이지 않으면 앱에서 재조회를 눌러 최신 상태를 확인해 주세요.</p>
+    </footer>
+  </main>
+  <script type="module" src="./checkout.mjs"></script>
+</body>
+</html>

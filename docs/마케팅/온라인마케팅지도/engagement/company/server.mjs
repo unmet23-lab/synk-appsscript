@@ -163,6 +163,7 @@ import { createSolioBizplanReview, SOLIO_BIZPLAN_REVIEW_PATH } from './solio-biz
 import { createSolioFeedback, SOLIO_FEEDBACK_PATH } from './solio-feedback.mjs';
 import { createSolioMotifSync, isSolioMotifPath } from './solio-motif-sync.mjs';
 import { createBookStore } from './book-store.mjs';
+import { createSolioStarterRoutes } from './solio-starter.mjs';
 import { createBookStoreRoutes, isBookStorePath } from './book-store-routes.mjs';
 import { createSolioMentorOps, createMentorGateway } from './solio-mentor-ops.mjs';
 import { createCustomerComputerDraft } from './customer-computer-draft.mjs';
@@ -971,6 +972,9 @@ export function createCompanyApp(options={}) {
     now:()=>Date.parse(clock()),env:options.solioMotifPhase3Env??process.env,aiConfig:options.solioMotifAiConfig??null,aiFetch:options.solioMotifAiFetch??null,
     wipeGraceMs:options.solioMotifWipeGraceMs??30_000}):null;
   // SYNK 1호 도서 자체결제(홈페이지 + 솔리오 앱 공용, book-store.mjs). 값은 서버 원장만 믿고, 솔리오 서재는 같은 PC 앱 로그인 토큰 확인, 관리자는 회사 관리자 세션 + CSRF다.
+  const solioStarterRoutes=createSolioStarterRoutes({store,send:writeResponse,clientAddress,
+    identity:createNativeBearerIdentity({customerConfig,fetch:options.synkEntryIdentityFetch,now:options.synkCustomerIdentityNow,stopping:()=>stopRequested}),
+    env:options.solioStarterEnv??process.env,fetcher:options.solioStarterFetcher??globalThis.fetch,now:()=>Date.parse(clock()),stopping:()=>stopRequested});
   const bookStore=createBookStore({store,env:options.bookStoreEnv??process.env,fetcher:options.bookStorePgFetcher??globalThis.fetch,clock});
   const bookStoreRoutes=createBookStoreRoutes({books:bookStore,
     identity:createNativeBearerIdentity({customerConfig,fetch:options.synkEntryIdentityFetch,now:options.synkCustomerIdentityNow,stopping:()=>stopRequested}),
@@ -1655,6 +1659,7 @@ export function createCompanyApp(options={}) {
     if(path===SOLIO_FEEDBACK_PATH&&await solioFeedback(req,res,url))return;
     if(isSolioMotifPath(path)&&await solioMotif(req,res,url))return;
     if(solioMotifPhase3&&isSolioMotifPhase3Path(path)&&path.startsWith('/api/native/')&&await solioMotifPhase3(req,res,url))return;
+    if((path.startsWith('/api/native/solio/starter/')||path.startsWith('/api/store/solio-starter/'))&&await solioStarterRoutes(req,res,url))return;
     if(isBookStorePath(path)&&await bookStoreRoutes(req,res,url))return;
     if(designTemplatesRoutes&&path==='/api/native/solio/design-templates'&&await designTemplatesRoutes(req,res,{url}))return;
     if((path==='/mentor-review'||path==='/mentor-review.js'||path==='/mentor-review.css'||path.startsWith('/api/admin/solio-mentor/')||path.startsWith('/api/mentor-portal/'))&&await solioMentorOps(req,res,url))return;

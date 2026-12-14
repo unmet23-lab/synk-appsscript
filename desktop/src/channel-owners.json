@@ -230,6 +230,7 @@
   "synk:solio-shortform-save-asset": "hand",
   "synk:solio-shortform-snapshot": "hand",
   "synk:solio-shortform-wipe": "hand",
+  "synk:solio-starter-run": "hand",
   "synk:solio-workflow-changed": "hand",
   "synk:solio-workflow-preset": "hand",
   "synk:solio-workflow-reset": "hand",

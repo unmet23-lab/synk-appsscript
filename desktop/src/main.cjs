@@ -719,6 +719,15 @@ function trackSolioServiceResult(scope,startOwner,result){
 }
 function solioFeedbackCall(work){return runtime.clientId!=='platform'||smoke?{ok:false,code:'LAUNCHER_ONLY'}:trackSolioServiceResult('feedback',solioErrorOwnerKey(),work(solioFeedback()));}
 // 솔리오 「SYNK 서재」(12-07): 1호 도서 자체결제와 서재 연동. 계정은 본체가 로그인에서 읽고, 화면이 건넨 값은 solio-books.cjs가 다시 거른다. 주소는 synk.im · workspace.synk.im의 https만 연다
+let solioStarterService=null;
+function solioStarterRun(input){
+  if(runtime.clientId!=='platform'||smoke)return {ok:false,code:'LAUNCHER_ONLY'};
+  solioStarterService??=require('./solio-starter.cjs').createSolioStarter({
+    getAuthState:accountStatus,getAccessToken:()=>auth.getAccessToken(),openExternal:url=>shell.openExternal(url),
+    canon:{snapshot:()=>solioCanon().snapshot(),save:value=>solioCanon().save(value)}
+  });
+  return trackSolioServiceResult('starter',solioErrorOwnerKey(),solioStarterService.run(input));
+}
 let solioBooksService=null;
 // 12-09: 독자 코드 연결 · 주간 업데이트 · 작업 폴더 11종 설치. 설치 폴더는 사람이 고르고(chooseInstallFolder), 여는 폴더는 이 서비스가 설치한 곳뿐이다(solio-books.cjs)
 function solioBooks(){if(!solioBooksService)solioBooksService=createSolioBooks({getAccessToken:()=>auth.getAccessToken(),
@@ -2047,6 +2056,7 @@ function createWindow(){
     'synk:solio-feedback-snapshot':()=>solioFeedbackCall(service=>service.snapshot()),
     'synk:solio-feedback-send':input=>solioFeedbackCall(service=>service.send(input)),
     // 솔리오 「SYNK 서재」(12-07): 서재 읽기 · 주문 · 홈페이지 주문 연결 · 정해진 주소 열기
+    'synk:solio-starter-run':input=>solioStarterRun(input),
     'synk:solio-books-snapshot':()=>solioBooksCall(service=>service.snapshot()),
     'synk:solio-books-order':input=>solioBooksCall(service=>service.createOrder(input)),
     'synk:solio-books-claim':input=>solioBooksCall(service=>service.claimOrder(input)),

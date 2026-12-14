@@ -419,6 +419,13 @@
     "modules": 1
    }
   },
+  "solio-starter.cjs": {
+   "kind": "service",
+   "what": "솔리오 세팅 주문, 승인 조회와 점검 기록 전용 회사 API",
+   "places": {
+    "fetch": 2
+   }
+  },
   "solio-feedback.cjs": {
    "kind": "service",
    "what": "의견 보내기",
