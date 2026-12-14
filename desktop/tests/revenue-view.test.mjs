@@ -980,3 +980,152 @@ test('결제 비서 미등록과 조회 실패, 매출 없이 입금만 받은 �
   assert.match(host.textContent,/원장이 사용 중/);
   view.dispose();
 });
+
+test('다음 달 예상 차액은 오류 때 사라지고 원장 복구 뒤 다시 보이며 회원 전환 때 사라진다', async () => {
+  const env = createFakeEnv('2026-12-14T09:00:00.000Z');
+  const host = env.createHost();
+  let blocked = false;
+  const view = mountRevenue(host, {
+    revenue: async (action, owner, {month}) => {
+      const forecast = {month:'2027-01',blocked,plans:[],
+        reason:blocked?'예정 지출 자료를 확인할 수 없어 전망을 보류합니다.':'',
+        rows:blocked?[]:[{currency:'KRW',incoming:'92700',outgoing:'17500',change:'75200',
+          planCount:1,receivableCount:1,reason:''}]};
+      return makeSnapshot({month,management:{month,today:'2026-12-14',previousMonth:'2026-11',
+        comparisons:[],reason:blocked?'지출 자료를 읽을 수 없어 비교를 보류합니다.':'',forecast}});
+    },
+  });
+  await view.show('member-a');
+  host.button('매출 관리 열기').dispatchEvent(new Event('click'));
+  await tick();
+  assert.match(host.textContent,/75,200/);
+  blocked = true;
+  host.button('지금 점검').dispatchEvent(new Event('click'));
+  await tick();
+  assert.doesNotMatch(host.textContent,/75,200|92,700|17,500/);
+  assert.match(host.textContent,/예정 지출 자료를 확인할 수 없어/);
+  assert.match(host.textContent,/지출 자료를 읽을 수 없어 비교를 보류/);
+  blocked = false;
+  host.button('지금 점검').dispatchEvent(new Event('click'));
+  await tick();
+  assert.match(host.textContent,/75,200/);
+  assert.doesNotMatch(host.textContent,/예정 지출 자료를 확인할 수 없어/);
+  await view.show(null);
+  assert.doesNotMatch(host.textContent,/75,200|92,700|17,500/);
+  view.dispose();
+});
+
+test('예정 지출을 다시 등록할 때 실패 이후 고친 금액을 사용한다', async () => {
+  const env=createFakeEnv('2026-12-14T09:00:00.000Z');
+  const host=env.createHost(),sent=[];
+  const view=mountRevenue(host,{
+    revenue:async(action,owner,input)=>{
+      if(action==='plan'){
+        sent.push(input.amount);
+        if(sent.length===1)return {ok:false,code:'BUSY'};
+      }
+      const management={month:'2026-12',previousMonth:'2026-11',today:'2026-12-14',comparisons:[],
+        forecast:{month:'2027-01',rows:[],plans:[]}};
+      return makeSnapshot({month:'2026-12',management});
+    },
+  });
+  await view.show('member-a');
+  host.button('매출 관리 열기').dispatchEvent(new Event('click'));
+  await tick();
+  const form=host.find(n=>n.tag==='form'&&n.className.includes('rev-plan-form'));
+  const field=suffix=>form.find(n=>n.id?.endsWith('-plan-'+suffix));
+  field('date').value='2027-01-03';
+  field('id').value='인터넷';
+  field('amt').value='100';
+  form.find(n=>n.tag==='select').value='KRW';
+  form.dispatchEvent(new Event('submit'));
+  await tick();
+  assert.deepEqual(sent,['100']);
+  field('amt').value='2,000';
+  field('amt').dispatchEvent(new Event('input'));
+  const retry=host.button('다시 시도');
+  assert.ok(retry && !retry.hidden && !retry.disabled);
+  retry.dispatchEvent(new Event('click'));
+  await tick();
+  assert.deepEqual(sent,['100','2000']);
+  view.dispose();
+});
+
+async function managementViewFixture(t) {
+  const env = createFakeEnv('2026-12-14T09:00:00.000Z');
+  const host = env.createHost(), calls = [];
+  const fixture = {planToken:'first',rule:'미분류',held:false};
+  const view = mountRevenue(host, {
+    revenue: async (action, owner, input) => {
+      calls.push({action,input});
+      if (action === 'unplan') return {ok:false,code:'BUSY'};
+      if (action === 'classify' && input.scope === 'rule') fixture.rule = input.use;
+      const checks = ['a','b'].map(key=>({
+        key:key.repeat(64),token:key,tag:'test-vendor',kind:'결제',amount:'12000',date:'2026-12-05',
+        choice:fixture.held?'보류':'반영',rule:fixture.rule,use:fixture.rule,
+        source:fixture.rule==='미분류'?'none':'rule'
+      }));
+      const row = {currency:'KRW',checks,conflicts:fixture.held?2:0,personal:'0',sales:'80000',net:'60000',
+        manual:'0',fees:'0',paid:'24000',refunds:'0',spend:'24000',cashLeft:'36000',salesLeft:'56000'};
+      const comp = {currency:'KRW',provisional:true,current:row,previous:{...row,sales:'70000',spend:'14000'},
+        delta:{sales:'10000',spend:'10000'},
+        driver:'매출 기준 차액에 가장 큰 영향을 준 항목은 순매출 변화로 10000 KRW 증가, 순지출 변화로 10000 KRW 감소입니다.'};
+      const plan = {id:'같은번호',date:'2027-01-03',currency:'KRW',amount:'1234',token:fixture.planToken};
+      const management = {month:input.month,today:'2026-12-14',previousMonth:'2026-11',
+        comparisons:[comp],forecast:{month:'2027-01',rows:[],plans:[plan]}};
+      return makeSnapshot({month:input.month,auto:true,flow:{month:input.month,source:'ready',rows:[row]},management});
+    },
+  });
+  t.after(()=>view.dispose());
+  const press = async btn=>{assert.ok(btn && !btn.disabled);btn.dispatchEvent(new Event('click'));await tick();};
+  const poll = async ()=>{env.win.dispatchEvent(new Event('focus'));await tick();};
+  await view.show('member-a');
+  await press(host.button('매출 관리 열기'));
+  return {env,host,fixture,calls,press,poll};
+}
+
+test('같은 결제처의 다른 영수증을 선택하면 앞서 켠 전체 적용을 해제한다',async t=>{
+  const {host,calls,press}=await managementViewFixture(t);
+  const receipt = i=>host.findAll(el=>el.className.split(' ').includes('rev-flow-check-item'))[i];
+  await press(receipt(0).button('이 결제처 전체 적용'));
+  await press(receipt(1).button('이 결제처 전체 적용'));
+  await press(receipt(1).button('사업'));
+  await press(receipt(0).button('개인'));
+  const sent=calls.filter(c=>c.action==='classify').map(({input})=>[input.token,input.scope,input.use]);
+  assert.deepEqual(sent,[['b','rule','사업'],['a','entry','개인']]);
+});
+
+test('같은 번호의 새 예정 지출은 이전 취소 재시도로 지우지 않는다',async t=>{
+  const {env,host,calls,fixture,press,poll}=await managementViewFixture(t);
+  await press(host.button('예정 지출 취소'));
+  host.button('다시 시도').focus();
+  fixture.planToken='replacement';
+  await poll();
+  const retry=host.button('다시 시도');
+  assert.ok(retry && !retry.hidden && !retry.disabled);
+  assert.equal(env.doc.activeElement === retry,true);
+  await press(retry);
+  assert.deepEqual(calls.filter(c=>c.action==='unplan').map(c=>c.input.token),['first']);
+});
+
+test('전월 비교와 펼친 목록을 유지하고 새 보류가 생기면 한 번만 펼친다',async t=>{
+  const {host,fixture,poll}=await managementViewFixture(t);
+  const report=host.find(el=>el.className.split(' ').includes('rev-report-box'));
+  assert.match(report.textContent,/70,000/);
+  assert.match(report.textContent,/80,000/);
+  assert.match(report.textContent,/10,000/);
+  const cause=report.find(el=>el.className.split(' ').includes('rev-report-driver'));
+  assert.match(cause.textContent,/순매출.*10,000 올렸고.*순지출.*10,000 낮췄습니다/);
+  assert.doesNotMatch(report.textContent,/2026년 12월 잠정 집계/);
+  const details=()=>host.find(n=>n.tag==='details'&&n.textContent.includes('이 결제처 전체 적용'));
+  details().open=true;
+  await poll();
+  assert.equal(details().open,true);
+  details().open=false;
+  fixture.held=true;
+  await poll();
+  assert.equal(details().open,true);
+  details().open=false;
+  await poll();
+  assert.equal(details().open,false);
+});

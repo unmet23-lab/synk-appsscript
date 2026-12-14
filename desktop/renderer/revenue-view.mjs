@@ -579,10 +579,202 @@ export function mountRevenue(host, api) {
     doc,
     'p',
     'rev-sec-sub',
-    '순입금에서 지출을 뺀 금액이며, 순입금은 수수료가 이미 빠진 금액입니다. 계좌 잔액과 다를 수 있고 매출 기준은 수수료도 뺍니다. 개인 결제를 포함해 결제 비서에 등록한 선택한 달 영수증이 반영됩니다. 영수증에 없는 비용만 직접 적고, 합산하거나 다른 달에 낸 비용은 중복을 확인하세요.'
+    '수수료가 빠진 순입금에서 사업 지출을 뺀 금액이라 계좌 잔액과 다를 수 있고, 매출 기준은 수수료도 함께 뺍니다. 결제 비서의 선택 달 영수증 중 미분류는 사업비에 잠정 포함하고 개인 결제는 제외하며, 영수증 없는 비용만 직접 적고 중복 의심 내역은 보류 후 확인하세요.'
   );
   flowHead.append(flowTitle, flowSub);
   const flowBody = makeEl(doc, 'div', 'rev-totals-stack');
+
+  const MGMT_MONTH_RE = /^\d{4}-(0[1-9]|1[0-2])$/;
+  const MGMT_DATE_RE = /^(\d{4})-(0[1-9]|1[0-2])-(\d{2})$/;
+  const REPORT_METRICS = Object.freeze([
+    ['sales', '순매출'],
+    ['net', '순입금'],
+    ['spend', '순지출'],
+    ['fees', '수수료'],
+    ['cashLeft', '입금 기준 차액'],
+    ['salesLeft', '매출 기준 차액'],
+  ]);
+
+  function hasMgmtMoney(v) {
+    return (typeof v === 'string' && v.trim() !== '') || (typeof v === 'number' && Number.isFinite(v));
+  }
+  function getMonthLastDay(ym) {
+    if (typeof ym !== 'string' || !MGMT_MONTH_RE.test(ym)) return 31;
+    const [y, m] = ym.split('-').map(Number);
+    return new Date(y, m, 0).getDate();
+  }
+  function isValidMgmtIsoDate(s) {
+    if (typeof s !== 'string') return false;
+    const m = MGMT_DATE_RE.exec(s.trim());
+    if (!m) return false;
+    const day = Number(m[3]);
+    return day >= 1 && day <= getMonthLastDay(`${m[1]}-${m[2]}`);
+  }
+  function shiftYearMonth(ym, deltaMonths) {
+    if (typeof ym !== 'string' || !MGMT_MONTH_RE.test(ym)) return '';
+    const [y, m] = ym.split('-').map(Number);
+    const total = y * 12 + (m - 1) + deltaMonths;
+    const ny = Math.floor(total / 12);
+    const nm = (total % 12) + 1;
+    return `${String(ny).padStart(4, '0')}-${String(nm).padStart(2, '0')}`;
+  }
+  function nextMonthFromToday(todayStr) {
+    if (isValidMgmtIsoDate(todayStr)) {
+      return shiftYearMonth(todayStr.trim().slice(0, 7), 1);
+    }
+    const now = new Date();
+    return shiftYearMonth(`${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`, 1);
+  }
+  function fmtKoMonth(ym) {
+    if (typeof ym !== 'string') return '';
+    const s = ym.trim();
+    if (!MGMT_MONTH_RE.test(s)) return s;
+    const [y, m] = s.split('-');
+    return `${y}년 ${Number(m)}월`;
+  }
+  function fmtKoDate(iso) {
+    if (typeof iso !== 'string') return '';
+    const s = iso.trim();
+    const m = MGMT_DATE_RE.exec(s);
+    if (!m) return s;
+    return `${m[1]}년 ${Number(m[2])}월 ${Number(m[3])}일`;
+  }
+  function isValidForecastMonthDate(dateStr, forecastMonth) {
+    if (!isValidMgmtIsoDate(dateStr) || !MGMT_MONTH_RE.test(forecastMonth)) return false;
+    return dateStr.trim().slice(0, 7) === forecastMonth;
+  }
+
+  const toggledCheckCurrencies = new Map();
+  const pendingCheckKeysByCurrency = new Map();
+  const flowDetailsByCurrency = new Map();
+  const flowDetailsInitialOpen = new WeakMap();
+  let checkDetailsMonth = '';
+  const pendingRuleKeys = new Set();
+  const dynamicActionBtns = new Set();
+  const focusMetaMap = new WeakMap();
+  let nextFocusCandidates = [];
+  let pendingActionBtn = null;
+  let lastRetryAction = null;
+  let lastRetryLabel = '';
+  let planDateTouched = false;
+
+  const flowContentWrap = makeEl(doc, 'div', 'rev-flow-content-wrap');
+  const mgmtRoot = makeEl(doc, 'div', 'rev-mgmt-root');
+
+  const retryWrap = makeEl(doc, 'div', 'rev-retry-bar');
+  retryWrap.hidden = true;
+
+  const reportBlock = makeEl(doc, 'div', 'rev-mgmt-block rev-report-block');
+  const reportHead = makeEl(doc, 'div', 'rev-sec-head');
+  const reportTitle = makeEl(doc, 'h3', 'rev-sec-title', '월별 경영 보고서');
+  reportTitle.id = `${uid}-sec-report`;
+  const reportSub = makeEl(
+    doc,
+    'p',
+    'rev-sec-sub',
+    '선택한 달과 직전 달의 통화별 장부를 비교해 매출 기준 차액 증감과 가장 크게 변동한 항목을 보여줍니다. 이번 달은 오늘까지 기록을 전월 전체와 비교하며, 기록이 없거나 차액이 보류된 달과 미래 달은 비교하지 않습니다.'
+  );
+  const reportPeriodNote = makeEl(doc, 'p', 'rev-mgmt-period-note');
+  reportHead.append(reportTitle, reportSub, reportPeriodNote);
+  const reportBody = makeEl(doc, 'div', 'rev-totals-stack');
+  reportBlock.append(reportHead, reportBody);
+
+  const forecastBlock = makeEl(doc, 'div', 'rev-mgmt-block rev-forecast-block');
+  const forecastHead = makeEl(doc, 'div', 'rev-sec-head');
+  const forecastTitle = makeEl(doc, 'h3', 'rev-sec-title', '다음 달 전망');
+  forecastTitle.id = `${uid}-sec-forecast`;
+  const forecastSub = makeEl(
+    doc,
+    'p',
+    'rev-sec-sub',
+    '조회 월과 관계없이 오늘 기준 다음 달이 기한인 정상 미수액에서 예정 사업 지출을 뺀 예상 순증감이며 기초 잔액은 포함하지 않습니다. 기한이 지난 미수액과 계약금은 빼고 수수료와 세금은 추정하지 않으며, 중복 의심이나 오류가 있으면 해당 통화 전망을 보류합니다.'
+  );
+  const forecastPeriodNote = makeEl(doc, 'p', 'rev-mgmt-period-note');
+  forecastHead.append(forecastTitle, forecastSub, forecastPeriodNote);
+  const forecastBody = makeEl(doc, 'div', 'rev-totals-stack');
+  forecastBlock.append(forecastHead, forecastBody);
+
+  const planBlock = makeEl(doc, 'div', 'rev-mgmt-block rev-plan-block');
+  const planHead = makeEl(doc, 'div', 'rev-sec-head');
+  const planTitle = makeEl(doc, 'h3', 'rev-sec-title', '예정 사업 지출');
+  planTitle.id = `${uid}-sec-plan`;
+  const planSub = makeEl(
+    doc,
+    'p',
+    'rev-sec-sub',
+    '오늘 기준 다음 달 지출을 날짜와 통화, 금액, 일정번호로 등록하거나 취소하며 실제 장부와 분리해 실적으로 전환하거나 카드와 구독 지출을 추측하지 않습니다. 실제로 생긴 지출은 별도로 등록하고 선결제나 일정 취소 시에는 사용자가 예정 지출을 직접 취소해 이중 차감을 막아야 하며, 일정번호만 다르면 같은 날짜와 통화, 금액도 각각 등록할 수 있습니다.'
+  );
+  const planRangeNote = makeEl(doc, 'p', 'rev-mgmt-period-note');
+  planHead.append(planTitle, planSub, planRangeNote);
+
+  const planForm = makeEl(doc, 'form', 'rev-form rev-plan-form');
+  planForm.setAttribute('novalidate', 'novalidate');
+  const planFormGrid = makeEl(doc, 'div', 'rev-plan-form-grid');
+
+  const planDateField = makeEl(doc, 'div', 'rev-field');
+  const planDateLabel = makeEl(doc, 'label', '', '예정 날짜');
+  planDateLabel.setAttribute('for', `${uid}-plan-date`);
+  const planDateInput = makeEl(doc, 'input', 'rev-input');
+  planDateInput.id = `${uid}-plan-date`;
+  planDateInput.type = 'date';
+  planDateInput.addEventListener('input', () => { planDateTouched = true; });
+  planDateInput.addEventListener('change', () => { planDateTouched = true; });
+  planDateField.append(planDateLabel, planDateInput);
+
+  const planCurField = makeEl(doc, 'div', 'rev-field');
+  const planCurLabel = makeEl(doc, 'label', '', '통화');
+  planCurLabel.setAttribute('for', `${uid}-plan-cur`);
+  const planCurrencySelect = makeEl(doc, 'select', 'rev-select');
+  planCurrencySelect.id = `${uid}-plan-cur`;
+  for (const cur of CURRENCIES) {
+    const opt = makeEl(doc, 'option', '', CURRENCY_LABEL[cur] || cur);
+    opt.value = cur;
+    planCurrencySelect.append(opt);
+  }
+  planCurrencySelect.value = 'KRW';
+  planCurField.append(planCurLabel, planCurrencySelect);
+
+  const planAmtField = makeEl(doc, 'div', 'rev-field');
+  const planAmtLabel = makeEl(doc, 'label', '', '금액');
+  planAmtLabel.setAttribute('for', `${uid}-plan-amt`);
+  const planAmountInput = makeEl(doc, 'input', 'rev-input');
+  planAmountInput.id = `${uid}-plan-amt`;
+  planAmountInput.type = 'text';
+  planAmountInput.setAttribute('inputmode', 'decimal');
+  planAmountInput.setAttribute('autocomplete', 'off');
+  planAmountInput.setAttribute('placeholder', '양수 금액');
+  planAmtField.append(planAmtLabel, planAmountInput);
+
+  const planIdField = makeEl(doc, 'div', 'rev-field');
+  const planIdLabel = makeEl(doc, 'label', '', '일정번호');
+  planIdLabel.setAttribute('for', `${uid}-plan-id`);
+  const planIdInput = makeEl(doc, 'input', 'rev-input');
+  planIdInput.id = `${uid}-plan-id`;
+  planIdInput.type = 'text';
+  planIdInput.setAttribute('autocomplete', 'off');
+  planIdInput.setAttribute('placeholder', '고유 일정번호');
+  planIdField.append(planIdLabel, planIdInput);
+
+  planFormGrid.append(planDateField, planCurField, planAmtField, planIdField);
+
+  const planFormActions = makeEl(doc, 'div', 'rev-plan-form-actions');
+  const planSubmitBtn = makeEl(doc, 'button', 'rev-btn rev-plan-submit', '예정 지출 등록');
+  planSubmitBtn.type = 'submit';
+  planSubmitBtn.setAttribute('aria-label', '예정 지출 등록');
+  planFormActions.append(planSubmitBtn);
+
+  const planHintEl = makeEl(doc, 'p', 'rev-hint');
+  planHintEl.setAttribute('role', 'status');
+
+  planForm.append(planFormGrid, planFormActions, planHintEl);
+  planForm.addEventListener('submit', (ev) => { onSubmitPlan(ev); });
+  planSubmitBtn.addEventListener('click', (ev) => { onSubmitPlan(ev); });
+
+  const planListBody = makeEl(doc, 'div', 'rev-plan-list');
+  planBlock.append(planHead, planForm, planListBody);
+
+  mgmtRoot.append(retryWrap, reportBlock, forecastBlock, planBlock);
+  flowSection.append(flowContentWrap, mgmtRoot);
   flowSection.hidden = true;
 
   // 왼쪽 3-1: 경고 및 입금기한 + 폴더 자동 점검 설정 (최우선 배치)
@@ -1010,6 +1202,7 @@ export function mountRevenue(host, api) {
 
   function setBusy(next) {
     busy = next;
+    syncMgmtBusyState(next);
     const controls = [
       prevMonthBtn,
       monthInput,
@@ -1570,7 +1763,17 @@ export function mountRevenue(host, api) {
     if (!key) return null;
     const kind = raw.kind === '환불' ? '환불' : '결제';
     const choice = raw.choice === '반영' || raw.choice === '제외' ? raw.choice : '보류';
+    const use = raw.use === '사업' || raw.use === '개인' ? raw.use : '미분류';
+    const source = raw.source === 'entry' || raw.source === 'rule' ? raw.source : 'none';
+    const rule = raw.rule === '사업' || raw.rule === '개인' ? raw.rule : '미분류';
+    const tag = typeof raw.tag === 'string' ? raw.tag.trim() : '';
+    const token = typeof raw.token === 'string' ? raw.token.trim() : '';
     return {
+      use,
+      source,
+      rule,
+      tag,
+      token,
       key,
       date: typeof raw.date === 'string' ? raw.date.trim() : '',
       amount: isPresentMoney(raw.amount) ? String(raw.amount).trim() : '0',
@@ -1587,7 +1790,16 @@ export function mountRevenue(host, api) {
     const checks = Array.isArray(raw.checks)
       ? raw.checks.map(normalizeFlowCheck).filter(Boolean)
       : [];
-    const pendingCount = checks.filter(c => c.choice === '보류').length;
+    const pendingCount = checks.filter(c => c.choice === '보류' && c.use !== '개인').length;
+    const personal = isPresentMoney(raw.personal) ? String(raw.personal).trim() : null;
+    const personalCount =
+      typeof raw.personalCount === 'number' && Number.isFinite(raw.personalCount) && raw.personalCount >= 0
+        ? Math.trunc(raw.personalCount)
+        : 0;
+    const unknownCount =
+      typeof raw.unknownCount === 'number' && Number.isFinite(raw.unknownCount) && raw.unknownCount >= 0
+        ? Math.trunc(raw.unknownCount)
+        : 0;
     const rawConflicts =
       typeof raw.conflicts === 'number' && Number.isFinite(raw.conflicts) && raw.conflicts >= 0
         ? Math.trunc(raw.conflicts)
@@ -1615,6 +1827,9 @@ export function mountRevenue(host, api) {
       conflicts,
       example,
       count,
+      personal,
+      personalCount,
+      unknownCount,
       checks,
     };
   }
@@ -1636,13 +1851,1228 @@ export function mountRevenue(host, api) {
     };
   }
 
-  async function onResolveFlowCheck(flowAtRender, check, nextChoice) {
+  function rmAttr(el, name) {
+    if (el && typeof el.removeAttribute === 'function') el.removeAttribute(name);
+  }
+
+  function syncMgmtBusyState(next) {
+    if (next) {
+      flowSection.setAttribute('aria-busy', 'true');
+      planForm.setAttribute('aria-busy', 'true');
+    } else {
+      rmAttr(flowSection, 'aria-busy');
+      rmAttr(planForm, 'aria-busy');
+      if (pendingActionBtn) {
+        rmAttr(pendingActionBtn, 'aria-busy');
+        pendingActionBtn = null;
+      }
+    }
+    const planCtrls = [planDateInput, planCurrencySelect, planAmountInput, planIdInput, planSubmitBtn];
+    for (const ctrl of planCtrls) {
+      if (!ctrl) continue;
+      ctrl.disabled = Boolean(next);
+      if (next) ctrl.setAttribute('aria-disabled', 'true');
+      else rmAttr(ctrl, 'aria-disabled');
+    }
+    for (const btn of dynamicActionBtns) {
+      if (!btn) continue;
+      if (next) btn.setAttribute('aria-disabled', 'true');
+      else rmAttr(btn, 'aria-disabled');
+    }
+  }
+
+  function markActionBusy(btn) {
+    if (!btn) return;
+    pendingActionBtn = btn;
+    btn.setAttribute('aria-busy', 'true');
+  }
+
+  function clearRetry() {
+    lastRetryAction = null;
+    lastRetryLabel = '';
+    retryWrap.replaceChildren();
+    retryWrap.hidden = true;
+  }
+
+  function renderRetryBar() {
+    retryWrap.replaceChildren();
+    if (typeof lastRetryAction !== 'function') {
+      retryWrap.hidden = true;
+      return;
+    }
+    retryWrap.hidden = false;
+    const msg = makeEl(
+      doc,
+      'span',
+      'rev-retry-text',
+      state.errorText || `${lastRetryLabel || '요청'} 처리에 실패했습니다. 다시 시도할 수 있습니다.`
+    );
+    const btn = makeEl(doc, 'button', 'rev-btn rev-retry-btn', '다시 시도');
+    btn.type = 'button';
+    btn.setAttribute('aria-label', lastRetryLabel ? `${lastRetryLabel} 다시 시도` : '실패한 작업 다시 시도');
+    registerDynamicBtn(btn, { kind: 'retry', cur: '', key: '', action: 'retry', id: '' });
+    btn.addEventListener('click', () => {
+      if (disposed || busy || isDisabled(btn) || typeof lastRetryAction !== 'function') return;
+      const fn = lastRetryAction;
+      fn(btn);
+    });
+    retryWrap.append(msg, btn);
+    return btn;
+  }
+
+  function registerRetry(label, fn) {
+    lastRetryLabel = label;
+    lastRetryAction = fn;
+    return renderRetryBar() ?? null;
+  }
+
+  function normMgmtMoneyOrNull(v) {
+    return hasMgmtMoney(v) ? String(v).trim() : null;
+  }
+
+  function normalizeMgmtMetrics(raw) {
+    if (!raw || typeof raw !== 'object') return null;
+    return {
+      sales: normMgmtMoneyOrNull(raw.sales),
+      net: normMgmtMoneyOrNull(raw.net),
+      fees: normMgmtMoneyOrNull(raw.fees),
+      spend: normMgmtMoneyOrNull(raw.spend),
+      cashLeft: normMgmtMoneyOrNull(raw.cashLeft),
+      salesLeft: normMgmtMoneyOrNull(raw.salesLeft),
+    };
+  }
+
+  function normalizeMgmtComparison(raw) {
+    if (!raw || typeof raw !== 'object') return null;
+    const currency = typeof raw.currency === 'string' ? raw.currency.trim().toUpperCase() : '';
+    if (!currency) return null;
+    return {
+      currency,
+      current: normalizeMgmtMetrics(raw.current),
+      previous: normalizeMgmtMetrics(raw.previous),
+      delta: normalizeMgmtMetrics(raw.delta),
+      driver: typeof raw.driver === 'string' ? raw.driver.trim() : '',
+      provisional: Boolean(raw.provisional),
+      reason: typeof raw.reason === 'string' ? raw.reason.trim() : '',
+    };
+  }
+
+  function normalizeForecastRow(raw) {
+    if (!raw || typeof raw !== 'object') return null;
+    const currency = typeof raw.currency === 'string' ? raw.currency.trim().toUpperCase() : '';
+    if (!currency) return null;
+    return {
+      currency,
+      incoming: normMgmtMoneyOrNull(raw.incoming),
+      outgoing: normMgmtMoneyOrNull(raw.outgoing),
+      change: normMgmtMoneyOrNull(raw.change),
+      receivableCount:
+        typeof raw.receivableCount === 'number' && Number.isFinite(raw.receivableCount) && raw.receivableCount >= 0
+          ? Math.trunc(raw.receivableCount)
+          : 0,
+      planCount:
+        typeof raw.planCount === 'number' && Number.isFinite(raw.planCount) && raw.planCount >= 0
+          ? Math.trunc(raw.planCount)
+          : 0,
+      reason: typeof raw.reason === 'string' ? raw.reason.trim() : '',
+    };
+  }
+
+  function normalizeForecastPlan(raw) {
+    if (!raw || typeof raw !== 'object') return null;
+    const id = typeof raw.id === 'string' ? raw.id.trim() : '';
+    const token = typeof raw.token === 'string' ? raw.token.trim() : '';
+    if (!id && !token) return null;
+    const currency = typeof raw.currency === 'string' && raw.currency.trim() ? raw.currency.trim().toUpperCase() : 'KRW';
+    return {
+      id,
+      date: typeof raw.date === 'string' ? raw.date.trim() : '',
+      currency,
+      amount: hasMgmtMoney(raw.amount) ? String(raw.amount).trim() : '0',
+      token,
+    };
+  }
+
+  function normalizeManagementPayload(rawMgmt, expectedMonth, fallbackToday) {
+    if (!rawMgmt || typeof rawMgmt !== 'object') return null;
+    const rawMonth = typeof rawMgmt.month === 'string' ? rawMgmt.month.trim() : '';
+    const month = rawMonth && MGMT_MONTH_RE.test(rawMonth) ? rawMonth : expectedMonth;
+    const rawPrev = typeof rawMgmt.previousMonth === 'string' ? rawMgmt.previousMonth.trim() : '';
+    const previousMonth = rawPrev && MGMT_MONTH_RE.test(rawPrev) ? rawPrev : shiftYearMonth(month, -1);
+    const rawToday = typeof rawMgmt.today === 'string' ? rawMgmt.today.trim() : '';
+    const today = isValidMgmtIsoDate(rawToday) ? rawToday : (fallbackToday || '');
+    const comparisons = Array.isArray(rawMgmt.comparisons)
+      ? rawMgmt.comparisons.map(normalizeMgmtComparison).filter(Boolean)
+      : [];
+    const rf = rawMgmt.forecast && typeof rawMgmt.forecast === 'object' ? rawMgmt.forecast : {};
+    const rfMonth = typeof rf.month === 'string' ? rf.month.trim() : '';
+    const forecastMonth = rfMonth && MGMT_MONTH_RE.test(rfMonth) ? rfMonth : nextMonthFromToday(today);
+    const rows = Array.isArray(rf.rows) ? rf.rows.map(normalizeForecastRow).filter(Boolean) : [];
+    const plans = Array.isArray(rf.plans) ? rf.plans.map(normalizeForecastPlan).filter(Boolean) : [];
+    const reason = typeof rawMgmt.reason === 'string' ? rawMgmt.reason.trim() : '';
+    const forecastReason = typeof rf.reason === 'string' ? rf.reason.trim() : '';
+    const blocked = rawMgmt.blocked === true || rf.blocked === true;
+    return {
+      reason,
+      blocked,
+      month,
+      previousMonth,
+      today,
+      comparisons,
+      forecast: {
+        month: forecastMonth,
+        reason: forecastReason,
+        blocked,
+        rows,
+        plans,
+      },
+    };
+  }
+
+  function getEffectiveForecastMonth() {
+    const fm = state?.management?.forecast?.month;
+    if (typeof fm === 'string' && MGMT_MONTH_RE.test(fm)) return fm;
+    return nextMonthFromToday(state?.management?.today || state?.today || '');
+  }
+
+  function syncPlanDateBounds() {
+    const fMonth = getEffectiveForecastMonth();
+    if (!fMonth) return;
+    const lastDay = String(getMonthLastDay(fMonth)).padStart(2, '0');
+    planDateInput.setAttribute('min', `${fMonth}-01`);
+    planDateInput.setAttribute('max', `${fMonth}-${lastDay}`);
+    if (!planDateTouched && (!planDateInput.value || !planDateInput.value.startsWith(`${fMonth}-`))) {
+      planDateInput.value = `${fMonth}-01`;
+    }
+  }
+
+  function wipeManagementUiAndDraft() {
+    planDateTouched = false;
+    planDateInput.value = '';
+    planCurrencySelect.value = 'KRW';
+    planAmountInput.value = '';
+    planIdInput.value = '';
+    planHintEl.textContent = '';
+    planHintEl.className = 'rev-hint';
+    toggledCheckCurrencies.clear();
+    pendingCheckKeysByCurrency.clear();
+    flowDetailsByCurrency.clear();
+    checkDetailsMonth = '';
+    pendingRuleKeys.clear();
+    dynamicActionBtns.clear();
+    nextFocusCandidates = [];
+    if (pendingActionBtn) {
+      rmAttr(pendingActionBtn, 'aria-busy');
+      pendingActionBtn = null;
+    }
+    clearRetry();
+    flowBody.replaceChildren();
+    flowContentWrap.replaceChildren();
+    reportBody.replaceChildren();
+    forecastBody.replaceChildren();
+    planListBody.replaceChildren();
+    reportPeriodNote.textContent = '';
+    forecastPeriodNote.textContent = '';
+    planRangeNote.textContent = '';
+    flowSection.replaceChildren(flowContentWrap, mgmtRoot);
+    flowSection.hidden = true;
+  }
+
+  function captureMgmtUiState() {
+    const scrollTargets = [];
+    const seen = new Set();
+    const candidates = [dialog, workspace, mainPane, sidePane, flowSection, doc?.scrollingElement, doc?.documentElement];
+    for (const el of candidates) {
+      if (!el || seen.has(el)) continue;
+      seen.add(el);
+      if (typeof el.scrollTop === 'number') {
+        scrollTargets.push({
+          el,
+          top: el.scrollTop,
+          left: typeof el.scrollLeft === 'number' ? el.scrollLeft : 0,
+        });
+      }
+    }
+    const activeEl = doc?.activeElement || null;
+    const focusMeta = activeEl ? focusMetaMap.get(activeEl) || null : null;
+    return { scrollTargets, activeEl, focusMeta };
+  }
+
+  function matchFocusMeta(a, b) {
+    if (!a || !b || a.kind !== b.kind) return false;
+    return a.cur === b.cur && a.key === b.key && a.action === b.action && a.id === b.id;
+  }
+
+  function restoreMgmtUiState(saved, skipAutoFocus = false) {
+    if (!skipAutoFocus && !disposed && flowSection.isConnected !== false && saved) {
+      const persistentInputs = [planDateInput, planCurrencySelect, planAmountInput, planIdInput, planSubmitBtn];
+      if (saved.activeEl && persistentInputs.includes(saved.activeEl)) {
+        if (doc?.activeElement !== saved.activeEl) {
+          try { saved.activeEl.focus?.({ preventScroll: true }); } catch {}
+        }
+      } else if (saved.focusMeta) {
+        const found = nextFocusCandidates.find(
+          (entry) => matchFocusMeta(entry.meta, saved.focusMeta) && !isDisabled(entry.el)
+        );
+        if (found) {
+          try { found.el.focus?.({ preventScroll: true }); } catch {}
+        }
+      }
+    }
+    if (saved && Array.isArray(saved.scrollTargets)) {
+      for (const item of saved.scrollTargets) {
+        try {
+          item.el.scrollTop = item.top;
+          if (typeof item.el.scrollLeft === 'number') item.el.scrollLeft = item.left;
+        } catch {}
+      }
+    }
+  }
+
+  function syncExistingDetailsOpenState() {
+    const currentMonth = String(state.month || '');
+    if (checkDetailsMonth !== currentMonth) {
+      toggledCheckCurrencies.clear();
+      pendingCheckKeysByCurrency.clear();
+      flowDetailsByCurrency.clear();
+      checkDetailsMonth = currentMonth;
+      return;
+    }
+    for (const [cur, el] of flowDetailsByCurrency.entries()) {
+      if (el && Boolean(el.open) !== flowDetailsInitialOpen.get(el)) {
+        toggledCheckCurrencies.set(cur, Boolean(el.open));
+      }
+    }
+    flowDetailsByCurrency.clear();
+  }
+
+  function resolveChecksDetailsOpen(cur, hasConflict, row, hasTargetCheck) {
+    const nextPending = new Set();
+    if (Array.isArray(row?.checks)) {
+      for (const c of row.checks) {
+        if (c && c.choice === '보류' && c.key) nextPending.add(c.key);
+      }
+    }
+    if (hasConflict && nextPending.size === 0) nextPending.add(0);
+    const prevPending = pendingCheckKeysByCurrency.get(cur);
+    const hasNewPending = Boolean(prevPending && Array.from(nextPending).some((k) => !prevPending.has(k)));
+    pendingCheckKeysByCurrency.set(cur, nextPending);
+    if (hasNewPending) toggledCheckCurrencies.delete(cur);
+    if (hasTargetCheck) {
+      toggledCheckCurrencies.set(cur, true);
+      return true;
+    }
+    const hasAnyPending = hasConflict || (Array.isArray(row?.checks) && row.checks.some((c) => c.choice === '보류'));
+    if (toggledCheckCurrencies.has(cur)) {
+      return Boolean(toggledCheckCurrencies.get(cur));
+    }
+    return Boolean(hasAnyPending);
+  }
+
+  function registerChecksDetails(cur, detailsEl, summaryEl) {
+    let trackedOpen = Boolean(detailsEl.open);
+    flowDetailsInitialOpen.set(detailsEl, trackedOpen);
+    flowDetailsByCurrency.set(cur, detailsEl);
+    detailsEl.addEventListener('toggle', () => {
+      if (flowDetailsByCurrency.get(cur) !== detailsEl) return;
+      const nowOpen = Boolean(detailsEl.open);
+      if (nowOpen === trackedOpen) return;
+      trackedOpen = nowOpen;
+      flowDetailsInitialOpen.set(detailsEl, nowOpen);
+      toggledCheckCurrencies.set(cur, nowOpen);
+    });
+    if (summaryEl) {
+      const meta = { kind: 'summary', cur, key: '', action: '', id: '' };
+      focusMetaMap.set(summaryEl, meta);
+      nextFocusCandidates.push({ el: summaryEl, meta });
+    }
+  }
+
+  function ensureFlowSectionMounted(hasFlow) {
+    if (mgmtRoot.parentNode && mgmtRoot.parentNode !== flowSection) {
+      flowSection.replaceChildren(flowContentWrap, mgmtRoot);
+    } else if (!flowSection.firstChild) {
+      flowSection.replaceChildren(flowContentWrap, mgmtRoot);
+    }
+    if (hasFlow) {
+      flowSection.setAttribute('aria-labelledby', `${uid}-sec-flow`);
+      flowContentWrap.replaceChildren(flowHead, flowBody);
+    } else {
+      flowSection.setAttribute('aria-labelledby', `${uid}-sec-report`);
+      flowContentWrap.replaceChildren();
+      if (!state.management) {
+        flowSection.setAttribute('aria-labelledby', `${uid}-sec-flow`);
+      }
+    }
+    flowSection.hidden = !hasFlow && !state.management;
+  }
+
+  function formatPersonalSubText(row, cur, isError, isMissing) {
+    if (isError) return '확인 필요';
+    if (isMissing && row.personalCount === 0) return '등록 전';
+    if (row.personal === null) {
+      return row.personalCount > 0 ? `중복 확인 후 표시 (${row.personalCount}건)` : '중복 확인 후 표시';
+    }
+    return `${formatDecimalMoney(row.personal, cur)} (${row.personalCount}건)`;
+  }
+
+  function formatUnknownSubText(row, isError, isMissing) {
+    if (isError) return '확인 필요';
+    if (isMissing && row.unknownCount === 0) return '등록 전';
+    return `${row.unknownCount}건 (사업 잠정 포함)`;
+  }
+
+  function appendFlowClassificationNotes(box, row, cur, isError, isMissing) {
+    if (isError || isMissing) return;
+    if (row.unknownCount > 0) {
+      box.append(
+        makeEl(
+          doc,
+          'p',
+          'rev-flow-note',
+          `미분류 영수증 ${row.unknownCount}건은 기존 합계 유지를 위해 사업비에 잠정 포함했습니다.`
+        )
+      );
+    }
+    const hasPersonalPending =
+      row.personal === null || row.checks.some((c) => c.use === '개인' && c.choice === '보류');
+    if (hasPersonalPending && (row.personalCount > 0 || row.checks.some((c) => c.use === '개인'))) {
+      box.append(
+        makeEl(
+          doc,
+          'p',
+          'rev-flow-note is-warn',
+          '개인으로 분류된 내역 중 중복 확인 보류가 있어 개인 순액을 보류합니다.'
+        )
+      );
+    } else if (row.personalCount > 0 && row.personal !== null) {
+      box.append(
+        makeEl(
+          doc,
+          'p',
+          'rev-flow-note',
+          `개인 거래 및 환불 ${row.personalCount}건(개인 순액 ${formatDecimalMoney(row.personal, cur)})은 사업비에서 제외했습니다.`
+        )
+      );
+    }
+  }
+
+  function buildClassifyIntroBox() {
+    const wrap = makeEl(doc, 'div', 'rev-classify-guide-box');
+    const title = makeEl(doc, 'strong', 'rev-classify-guide-title', '결제처 자동분류');
+    const desc = makeEl(
+      doc,
+      'p',
+      'rev-classify-guide-text',
+      '사업이나 개인 지정은 해당 한 건에만 적용되고, 결제처 코드가 있을 때 「이 결제처 전체 적용」을 눌러야 모든 달의 같은 결제처 결제와 환불에 규칙이 적용됩니다. 코드가 없으면 한 건만 지정할 수 있고 한 건 지정이 규칙보다 우선하며 해제 시 규칙을 따릅니다. 미분류는 사업비에 잠정 포함하고 개인 분류는 사업비에서 제외하며, 개인 등 용도 분류는 중복 의심 보류나 대조 결과와 별개입니다.'
+    );
+    wrap.append(title, desc);
+    return wrap;
+  }
+
+  function renderCheckUseBadges(check) {
+    const badges = [];
+    if (check.use === '개인') {
+      const srcTxt = check.source === 'entry' ? '한 건 지정' : check.source === 'rule' ? '결제처 규칙' : '지정';
+      badges.push(
+        makeEl(doc, 'span', 'rev-flow-check-badge is-personal', `개인 (${srcTxt} · 사업비 제외)`)
+      );
+    } else if (check.use === '사업') {
+      const srcTxt = check.source === 'entry' ? '한 건 지정' : check.source === 'rule' ? '결제처 규칙' : '지정';
+      badges.push(makeEl(doc, 'span', 'rev-flow-check-badge is-biz', `사업 (${srcTxt})`));
+    } else {
+      badges.push(
+        makeEl(doc, 'span', 'rev-flow-check-badge is-unknown', check.choice === '반영' ? '미분류 (사업 잠정 포함)' : '미분류')
+      );
+    }
+    if (check.tag) {
+      badges.push(makeEl(doc, 'span', 'rev-flow-check-rule-tag', `결제처 코드 ${check.tag}`));
+    }
+    if (!check.tag) {
+      badges.push(makeEl(doc, 'span', 'rev-flow-check-rule-tag', '결제처 미상 · 한 건만 지정'));
+    } else if (check.rule === '사업' || check.rule === '개인') {
+      const ruleTxt =
+        check.source === 'entry' && check.use !== check.rule
+          ? `결제처 규칙: ${check.rule} (한 건 우선)`
+          : `결제처 규칙: ${check.rule}`;
+      badges.push(makeEl(doc, 'span', 'rev-flow-check-rule-tag', ruleTxt));
+    }
+    return badges;
+  }
+
+  function makeCheckAccessiblePrefix(check, idx, cur) {
+    const dateKo = check.date ? fmtKoDate(check.date) : '날짜 미상';
+    return `${idx + 1}번 ${dateKo} ${check.kind} ${formatDecimalMoney(check.amount, cur)}`;
+  }
+
+  function registerDynamicBtn(btn, meta) {
+    if (busy) btn.setAttribute('aria-disabled', 'true');
+    dynamicActionBtns.add(btn);
+    if (meta) {
+      focusMetaMap.set(btn, meta);
+      nextFocusCandidates.push({ el: btn, meta });
+    }
+  }
+
+  function decorateCheckResolveBtn(btn, check, idx, cur, def) {
+    const prefix = makeCheckAccessiblePrefix(check, idx, cur);
+    btn.setAttribute('aria-label', `${prefix} ${def.label}`);
+    registerDynamicBtn(btn, { kind: 'resolve', cur, key: check.key, action: def.choice, id: '' });
+  }
+
+  function findLatestCheckByKey(key) {
+    if (!key || !state.flow || !Array.isArray(state.flow.rows)) return null;
+    for (const r of state.flow.rows) {
+      for (const c of r.checks) {
+        if (c && c.key === key) return c;
+      }
+    }
+    return null;
+  }
+
+  function findLatestPlan(id, token) {
+    const plans = state.management?.forecast?.plans;
+    if (!Array.isArray(plans)) return null;
+    if (token) return plans.find((p) => Boolean(p && p.token === token)) || null;
+    return plans.find((p) => Boolean(id && p && p.id === id)) || null;
+  }
+
+  async function onClassifyFlowCheck(flowAtRender, check, scope, nextUse, triggerBtn = null) {
     if (disposed || busy || !activeOwner || !state.flow || state.flow !== flowAtRender) return;
+    if (triggerBtn && isDisabled(triggerBtn)) return;
+    if (!check || typeof check.token !== 'string' || !check.token) return;
+    if (scope !== 'entry' && scope !== 'rule') return;
+    if (nextUse !== '사업' && nextUse !== '개인' && nextUse !== '미분류') return;
+    if (scope === 'rule' && !check.tag) return;
+
+    state.statusText =
+      scope === 'rule'
+        ? nextUse === '미분류'
+          ? '결제처 규칙을 해제하고 있습니다.'
+          : '결제처 전체 규칙을 적용하고 있습니다.'
+        : nextUse === '미분류'
+          ? '한 건 지정을 해제하고 있습니다.'
+          : '용도 분류를 저장하고 있습니다.';
+    markActionBusy(triggerBtn);
+    renderBanners();
+
+    const res = await invokeRevenue('classify', {
+      token: check.token,
+      scope,
+      use: nextUse,
+    });
+    if (!res || res.ok !== true) {
+      if (res) {
+        const checkKey = check.key;
+        const savedMonth = flowAtRender.month;
+        const savedRow = Array.isArray(flowAtRender.rows)
+          ? flowAtRender.rows.find((r) => Array.isArray(r.checks) && r.checks.includes(check))
+          : null;
+        const savedCurrency = savedRow ? savedRow.currency : '';
+        const savedToken = check.token;
+        const savedDate = check.date;
+        const savedAmount = check.amount;
+        const savedTag = check.tag;
+        const savedUse = check.use;
+        const savedSource = check.source;
+        const savedRule = check.rule;
+        registerRetry('용도 분류', (retryBtn) => {
+          if (disposed || busy || !activeOwner) return;
+          if (retryBtn && isDisabled(retryBtn)) return;
+          let matched = null;
+          let ambiguous = false;
+          if (state.flow && state.flow.month === savedMonth && Array.isArray(state.flow.rows)) {
+            for (const row of state.flow.rows) {
+              if (savedCurrency && row.currency !== savedCurrency) continue;
+              for (const item of row.checks) {
+                if (item.token !== savedToken) continue;
+                if (
+                  item.date !== savedDate ||
+                  item.amount !== savedAmount ||
+                  item.tag !== savedTag ||
+                  item.use !== savedUse ||
+                  item.source !== savedSource ||
+                  item.rule !== savedRule
+                ) {
+                  ambiguous = true;
+                  break;
+                }
+                if (matched) {
+                  ambiguous = true;
+                  break;
+                }
+                matched = item;
+              }
+              if (ambiguous) break;
+            }
+          }
+          if (!matched || ambiguous) {
+            pendingRuleKeys.delete(checkKey);
+            clearRetry();
+            renderRetryBar();
+            state.statusText = '';
+            state.errorText =
+              '영수증 정보가 변경되어 다시 시도할 수 없습니다. 새로고침 후 다시 선택해 주세요.';
+            renderBanners();
+            return;
+          }
+          onClassifyFlowCheck(state.flow, matched, scope, nextUse, retryBtn);
+        });
+      }
+      return;
+    }
+
+    clearRetry();
+    pendingRuleKeys.delete(check.key);
+    if (scope === 'rule' && check.tag && (nextUse === '사업' || nextUse === '개인')) {
+      for (const key of [...pendingRuleKeys]) {
+        if (findLatestCheckByKey(key)?.tag === check.tag) pendingRuleKeys.delete(key);
+      }
+    }
+    applySnapshotPayload(res, { preserveScan: true });
+    state.errorText = '';
+    state.statusText =
+      scope === 'rule'
+        ? nextUse === '미분류'
+          ? '결제처 규칙을 해제했습니다.'
+          : `결제처 전체에 ${nextUse} 규칙을 적용했습니다.`
+        : nextUse === '미분류'
+          ? '한 건 지정을 해제했습니다.'
+          : `선택한 내역을 ${nextUse}으로 저장했습니다.`;
+    renderPanel(check.key);
+    scheduleAutoRefresh();
+  }
+
+  function buildCheckClassifyControls(flow, check, idx, cur) {
+    const box = makeEl(doc, 'div', 'rev-check-classify');
+    const prefix = makeCheckAccessiblePrefix(check, idx, cur);
+    const hasToken = Boolean(check.token);
+    const hasTag = Boolean(check.tag);
+    const canArmCheck = hasToken && hasTag && check.use === '미분류' && check.rule !== '사업' && check.rule !== '개인';
+    if (!canArmCheck && pendingRuleKeys.has(check.key)) pendingRuleKeys.delete(check.key);
+    const isRuleArmed = canArmCheck && pendingRuleKeys.has(check.key);
+    const ruleHintId = `rev-rule-hint-${String(cur).replace(/[^a-zA-Z0-9_-]/g, '')}-${idx}`;
+
+    const row1 = makeEl(doc, 'div', 'rev-check-btn-row');
+    const row1Label = makeEl(doc, 'span', 'rev-check-row-label', isRuleArmed ? '전체 적용 용도:' : '용도 분류:');
+    row1.append(row1Label);
+
+    for (const targetUse of ['사업', '개인']) {
+      const isEntrySelected = !isRuleArmed && check.source === 'entry' && check.use === targetUse;
+      const isActiveUse = check.use === targetUse;
+      const btn = makeEl(doc, 'button', isActiveUse ? 'rev-btn is-active' : 'rev-btn', targetUse);
+      btn.type = 'button';
+      btn.setAttribute('aria-pressed', isActiveUse ? 'true' : 'false');
+      btn.setAttribute(
+        'aria-label',
+        isRuleArmed ? `${prefix} ${targetUse} (모든 달 결제처 규칙 적용)` : `${prefix} ${targetUse} (한 건 지정)`
+      );
+      if (isRuleArmed) btn.setAttribute('aria-describedby', ruleHintId);
+      if (!hasToken || isEntrySelected || (isRuleArmed && check.rule === targetUse)) {
+        btn.disabled = true;
+      }
+      registerDynamicBtn(btn, { kind: 'classify', cur, key: check.key, action: `use-${targetUse}`, id: '' });
+      btn.addEventListener('click', () => {
+        const targetScope = isRuleArmed ? 'rule' : 'entry';
+        onClassifyFlowCheck(flow, check, targetScope, targetUse, btn);
+      });
+      row1.append(btn);
+    }
+
+    const clearEntryBtn = makeEl(
+      doc,
+      'button',
+      check.use === '미분류' ? 'rev-btn is-active' : 'rev-btn',
+      '미분류 (한 건 지정 해제)'
+    );
+    clearEntryBtn.type = 'button';
+    clearEntryBtn.setAttribute('aria-pressed', check.use === '미분류' ? 'true' : 'false');
+    clearEntryBtn.setAttribute('aria-label', `${prefix} 미분류 (한 건 지정 해제)`);
+    if (!hasToken || check.source !== 'entry') {
+      clearEntryBtn.disabled = true;
+    }
+    registerDynamicBtn(clearEntryBtn, { kind: 'classify', cur, key: check.key, action: 'entry-clear', id: '' });
+    clearEntryBtn.addEventListener('click', () => {
+      onClassifyFlowCheck(flow, check, 'entry', '미분류', clearEntryBtn);
+    });
+    row1.append(clearEntryBtn);
+
+    const row2 = makeEl(doc, 'div', 'rev-check-btn-row');
+    const row2Label = makeEl(doc, 'span', 'rev-check-row-label', '결제처 규칙:');
+    row2.append(row2Label);
+
+    const canDirectApplyRule = hasToken && hasTag && (check.use === '사업' || check.use === '개인') && check.rule !== check.use;
+    const canArmRuleMode = canArmCheck;
+    const applyRuleBtn = makeEl(
+      doc,
+      'button',
+      isRuleArmed ? 'rev-btn is-active' : 'rev-btn',
+      '이 결제처 전체 적용'
+    );
+    applyRuleBtn.type = 'button';
+    applyRuleBtn.setAttribute('aria-label', `${prefix} 이 결제처 전체 적용`);
+    if (canArmRuleMode) {
+      applyRuleBtn.setAttribute('aria-pressed', isRuleArmed ? 'true' : 'false');
+    }
+    if (!canDirectApplyRule && !canArmRuleMode) {
+      applyRuleBtn.disabled = true;
+    }
+    registerDynamicBtn(applyRuleBtn, { kind: 'classify', cur, key: check.key, action: 'rule-apply', id: '' });
+    applyRuleBtn.addEventListener('click', () => {
+      if (disposed || busy || isDisabled(applyRuleBtn)) return;
+      if (canDirectApplyRule) {
+        onClassifyFlowCheck(flow, check, 'rule', check.use, applyRuleBtn);
+      } else if (canArmRuleMode) {
+        const nextArmed = !pendingRuleKeys.has(check.key);
+        pendingRuleKeys.clear();
+        if (nextArmed) pendingRuleKeys.add(check.key);
+        renderFlowSection();
+      }
+    });
+
+    const clearRuleBtn = makeEl(doc, 'button', 'rev-btn', '결제처 규칙 해제');
+    clearRuleBtn.type = 'button';
+    clearRuleBtn.setAttribute('aria-label', `${prefix} 결제처 규칙 해제`);
+    if (!hasToken || !hasTag || (check.rule !== '사업' && check.rule !== '개인')) {
+      clearRuleBtn.disabled = true;
+    }
+    registerDynamicBtn(clearRuleBtn, { kind: 'classify', cur, key: check.key, action: 'rule-clear', id: '' });
+    clearRuleBtn.addEventListener('click', () => {
+      onClassifyFlowCheck(flow, check, 'rule', '미분류', clearRuleBtn);
+    });
+
+    row2.append(applyRuleBtn, clearRuleBtn);
+    box.append(row1, row2);
+
+    if (isRuleArmed) {
+      box.append(
+        makeEl(
+          doc,
+          'p',
+          'rev-hint',
+          '위에서 사업 또는 개인을 누르면 모든 달의 동일 결제처 결제와 환불에 규칙으로 적용합니다.'
+        )
+      );
+      const hintEl =
+        box.lastElementChild ||
+        box.lastChild ||
+        (Array.isArray(box.children) ? box.children[box.children.length - 1] : null) ||
+        (Array.isArray(box.childNodes) ? box.childNodes[box.childNodes.length - 1] : null);
+      if (hintEl) {
+        hintEl.id = ruleHintId;
+        hintEl.setAttribute?.('id', ruleHintId);
+      }
+    }
+    return box;
+  }
+
+  function setPlanFormError(msg) {
+    planHintEl.textContent = msg;
+    planHintEl.className = 'rev-hint is-warn';
+    state.errorText = msg;
+    renderBanners();
+  }
+
+  async function submitPlanPayload(payload, triggerBtn = planSubmitBtn) {
+    if (disposed || busy || !activeOwner) return;
+    if (triggerBtn && isDisabled(triggerBtn)) return;
+    planHintEl.textContent = '';
+    planHintEl.className = 'rev-hint';
+    const getActiveEl = () => planForm.getRootNode?.()?.activeElement ?? doc.activeElement ?? null;
+    const isWithin = (root, node) => {
+      if (!root || !node) return false;
+      if (root === node) return true;
+      if (typeof root.contains === 'function') return root.contains(node);
+      for (let p = node.parentNode || node.parentElement; p; p = p.parentNode || p.parentElement) {
+        if (p === root) return true;
+      }
+      const stack = Array.isArray(root.children) ? [...root.children] : [];
+      while (stack.length) {
+        const item = stack.pop();
+        if (item === node) return true;
+        if (Array.isArray(item?.children)) stack.push(...item.children);
+      }
+      return false;
+    };
+    const prevFocus = getActiveEl();
+    const shouldRestoreFocus = Boolean(
+      prevFocus &&
+      /^(BUTTON|INPUT|SELECT|TEXTAREA)$/i.test(prevFocus.tagName || prevFocus.nodeName || '') &&
+      (prevFocus === triggerBtn || isWithin(planForm, prevFocus) || isWithin(retryWrap, prevFocus))
+    );
+    const restorePlanFocus = (target) => {
+      const cur = getActiveEl();
+      if (!shouldRestoreFocus || disposed || !panelOpen || suspended) return;
+      if (cur && cur !== doc.body && cur !== doc.documentElement && cur !== triggerBtn && cur !== prevFocus) return;
+      if (target && target.isConnected !== false && !target.hidden && !target.closest?.('[hidden]') && !isDisabled(target)) {
+        target.focus?.({ preventScroll: true });
+      }
+    };
+    state.statusText = '예정 사업 지출을 등록하고 있습니다.';
+    markActionBusy(triggerBtn);
+    renderBanners();
+
+    const res = await invokeRevenue('plan', payload);
+    if (!res || res.ok !== true) {
+      if (res) {
+        planHintEl.textContent = state.errorText || '예정 지출 등록에 실패했습니다. 다시 시도해 주세요.';
+        planHintEl.className = 'rev-hint is-warn';
+        const retryBtn = registerRetry('예정 지출 등록', (btn) => onSubmitPlan(null, btn));
+        restorePlanFocus(retryBtn);
+      }
+      return;
+    }
+
+    clearRetry();
+    planAmountInput.value = '';
+    planIdInput.value = '';
+    planDateTouched = false;
+    planHintEl.textContent = '';
+    planHintEl.className = 'rev-hint';
+    applySnapshotPayload(res, { preserveScan: true });
+    state.errorText = '';
+    state.statusText = '예정 사업 지출을 등록했습니다.';
+    renderPanel();
+    scheduleAutoRefresh();
+    restorePlanFocus(planIdInput);
+  }
+
+  async function onSubmitPlan(ev, triggerBtn = planSubmitBtn) {
+    ev?.preventDefault?.();
+    if (disposed || busy || !activeOwner || (triggerBtn && isDisabled(triggerBtn))) return;
+    const fMonth = getEffectiveForecastMonth();
+    const date = String(planDateInput.value ?? '').trim();
+    const currency = String(planCurrencySelect.value ?? 'KRW').trim().toUpperCase();
+    const rawAmount = String(planAmountInput.value ?? '').trim();
+    const cleanAmount = cleanDecimalInput(rawAmount.startsWith('+') ? rawAmount.slice(1) : rawAmount);
+    const id = String(planIdInput.value ?? '').trim();
+
+    if (!isValidForecastMonthDate(date, fMonth)) {
+      setPlanFormError(`예정 날짜는 오늘 기준 다음 달(${fmtKoMonth(fMonth)}) 1일부터 말일까지 입력할 수 있습니다.`);
+      return;
+    }
+    if (!CURRENCIES.includes(currency)) {
+      setPlanFormError('통화를 올바르게 선택해 주세요.');
+      return;
+    }
+    if (cleanAmount.includes(',')) {
+      setPlanFormError('금액의 천 단위 쉼표 형식을 확인해 주세요.');
+      return;
+    }
+    if (!isPositiveDecimal(cleanAmount)) {
+      setPlanFormError('금액은 0보다 큰 숫자로 입력해 주세요.');
+      return;
+    }
+    if (!id || /[\r\n\t]/.test(id)) {
+      setPlanFormError('일정번호를 입력해 주세요.');
+      return;
+    }
+    const existingPlans = state.management?.forecast?.plans || [];
+    if (existingPlans.some((p) => p && p.id === id)) {
+      setPlanFormError('이미 등록된 일정번호입니다. 다른 일정번호를 입력해 주세요.');
+      return;
+    }
+
+    await submitPlanPayload({ id, date, currency, amount: cleanAmount }, triggerBtn);
+  }
+
+  async function onCancelPlan(plan, triggerBtn = null) {
+    if (disposed || busy || !activeOwner) return;
+    if (triggerBtn && isDisabled(triggerBtn)) return;
+    if (!plan || typeof plan.token !== 'string' || !plan.token) return;
+
+    state.statusText = '예정 사업 지출을 취소하고 있습니다.';
+    markActionBusy(triggerBtn);
+    renderBanners();
+
+    const res = await invokeRevenue('unplan', { token: plan.token });
+    if (!res || res.ok !== true) {
+      if (res) {
+        const planId = plan.id;
+        const planToken = plan.token;
+        registerRetry('예정 지출 취소', (retryBtn) => {
+          const latest = findLatestPlan(planId, planToken);
+          if (!latest || latest.token !== planToken) {
+            clearRetry();
+            state.statusText = '';
+            state.errorText = '취소 대상 일정이 변경되어 다시 시도할 수 없습니다.';
+            renderBanners();
+            return;
+          }
+          onCancelPlan(latest, retryBtn);
+        });
+      }
+      return;
+    }
+
+    clearRetry();
+    applySnapshotPayload(res, { preserveScan: true });
+    state.errorText = '';
+    state.statusText = '예정 사업 지출을 취소했습니다.';
+    renderPanel();
+    scheduleAutoRefresh();
+  }
+
+  function formatReportCell(metrics, key, cur) {
+    if (!metrics || metrics[key] === null || metrics[key] === undefined) {
+      return { text: '비교 보류', cls: 'is-num is-pending' };
+    }
+    const raw = String(metrics[key]).trim();
+    const cls = raw.startsWith('-') ? 'is-num is-neg' : 'is-num';
+    return { text: formatDecimalMoney(raw, cur), cls };
+  }
+
+  function syncPlanFormState(mgmt) {
+    const hasMgmt = Boolean(mgmt);
+    const isBlocked = Boolean(mgmt && mgmt.blocked);
+    reportBlock.hidden = !hasMgmt;
+    forecastBlock.hidden = !hasMgmt;
+    planBlock.hidden = !hasMgmt;
+    const rootKids = mgmtRoot.children || mgmtRoot.childNodes;
+    if (!rootKids || rootKids.length <= 3) {
+      mgmtRoot.hidden = !hasMgmt;
+    }
+    const clearInputs = (node) => {
+      const raw = node?.children || node?.childNodes;
+      const list = Array.isArray(raw) ? raw : raw ? Array.from(raw) : [];
+      for (const el of list) {
+        if (!el) continue;
+        const tag = typeof el.tagName === 'string' ? el.tagName.toLowerCase() : '';
+        if (tag === 'input' && el.type !== 'submit' && el.type !== 'button') {
+          el.value = '';
+        }
+        clearInputs(el);
+      }
+    };
+    const visit = (node) => {
+      const raw = node?.children || node?.childNodes;
+      const list = Array.isArray(raw) ? raw : raw ? Array.from(raw) : [];
+      for (const child of list) {
+        if (!child || child === planHead) continue;
+        const tag = typeof child.tagName === 'string' ? child.tagName.toLowerCase() : '';
+        const cls = typeof child.className === 'string' ? child.className : '';
+        if (tag === 'form' || cls.includes('form')) {
+          child.hidden = !hasMgmt || isBlocked;
+          if (!hasMgmt) clearInputs(child);
+          return true;
+        }
+        if (visit(child)) return true;
+      }
+      return false;
+    };
+    if (!visit(planBlock)) {
+      const raw = planBlock.children || planBlock.childNodes;
+      const kids = Array.isArray(raw) ? raw : raw ? Array.from(raw) : [];
+      if (kids.length >= 3) {
+        for (let i = 1; i < kids.length - 1; i += 1) {
+          if (kids[i]) {
+            kids[i].hidden = !hasMgmt || isBlocked;
+            if (!hasMgmt) clearInputs(kids[i]);
+          }
+        }
+      }
+    }
+  }
+
+  function renderManagementDom() {
+    syncPlanFormState(state.management);
+    syncPlanDateBounds();
+    renderRetryBar();
+
+    const mgmt = state.management;
+    const currMonth = mgmt?.month || state.month;
+    const prevMonth = mgmt?.previousMonth || shiftYearMonth(currMonth, -1);
+    const todayStr = mgmt?.today || state.today || '';
+
+    reportPeriodNote.textContent = mgmt
+      ? `${fmtKoMonth(prevMonth)} 대비 ${fmtKoMonth(currMonth)} 비교` +
+        (todayStr ? `, 기준일 ${fmtKoDate(todayStr)}` : '')
+      : '';
+
+    const comparisons = mgmt?.comparisons || [];
+    const reportNodes = [];
+    const mgmtReason = mgmt?.reason || '';
+    if (mgmt && mgmtReason && comparisons.length > 0) {
+      reportNodes.push(makeEl(doc, 'p', 'rev-flow-note is-warn', mgmtReason));
+    }
+    if (!mgmt) {
+      // management 미제공 시 빈 안내 미렌더링
+    } else if (!comparisons.length) {
+      reportNodes.push(
+        makeEl(
+          doc,
+          'p',
+          mgmtReason ? 'rev-flow-note is-warn' : 'rev-empty-text',
+          mgmtReason ||
+            `${fmtKoMonth(currMonth)}과 ${fmtKoMonth(prevMonth)}을 비교할 통화별 집계 자료가 없습니다.`
+        )
+      );
+    } else {
+      for (const comp of comparisons) {
+        const cur = comp.currency;
+        const box = makeEl(doc, 'article', 'rev-currency-box rev-report-box');
+        const head = makeEl(doc, 'div', 'rev-currency-head');
+        head.append(
+          makeEl(doc, 'span', '', `${CURRENCY_LABEL[cur] || cur} 월별 비교`),
+          makeEl(
+            doc,
+            'span',
+            '',
+            comp.provisional ? '비교에 잠정 집계 포함' : `${fmtKoMonth(currMonth)} 기준`
+          )
+        );
+        box.append(head);
+
+        if (comp.driver) {
+          const driverText = String(comp.driver)
+            .replace(
+              /(^|[^\w+-])([+-]?\d+(?:\.\d+)?)\s+([A-Z]{3})(?![A-Za-z0-9_])/g,
+              (m, lead, amt, code) =>
+                code === cur || CURRENCIES.includes(code)
+                  ? `${lead}${formatDecimalMoney(amt, code)}`
+                  : m
+            )
+            .replace(
+              /^(.+?항목은\s+)(.+?)입니다(\.?)$/,
+              (m, headTxt, bodyTxt, dot) => {
+                const parsed = [];
+                for (const clause of bodyTxt.split(/,\s+/)) {
+                  const cm = /^(.+?)\s+변화로\s+(.+?)\s+(증가|감소)$/.exec(clause);
+                  if (!cm || /변화로|증가|감소/.test(cm[1]) || /변화로|증가|감소/.test(cm[2])) return m;
+                  parsed.push({ item: cm[1], amt: cm[2], dir: cm[3] });
+                }
+                if (parsed.length === 1) {
+                  return `${headTxt}${parsed[0].item}이며, 차액에 ${parsed[0].amt} ${parsed[0].dir} 영향을 주었습니다${dot}`;
+                }
+                const names = parsed.map((p) => p.item).join(', ');
+                const details = parsed
+                  .map((p, idx) => {
+                    const ch = p.item.charCodeAt(p.item.length - 1) - 0xac00;
+                    const josa = ch >= 0 && ch <= 11171 && ch % 28 === 0 ? '는' : '은';
+                    const obj = idx === 0 ? '차액을 ' : '';
+                    const verb =
+                      idx === parsed.length - 1
+                        ? p.dir === '증가'
+                          ? '올렸습니다'
+                          : '낮췄습니다'
+                        : p.dir === '증가'
+                          ? '올렸고'
+                          : '낮췄고';
+                    return `${p.item}${josa} ${obj}${p.amt} ${verb}`;
+                  })
+                  .join(', ');
+                return `${headTxt}${names}이며, ${details}${dot}`;
+              }
+            );
+          box.append(
+            makeEl(doc, 'p', 'rev-flow-note rev-report-driver', `주요 변동 항목: ${driverText}`)
+          );
+        }
+        if (comp.reason) {
+          box.append(makeEl(doc, 'p', 'rev-flow-note is-warn', comp.reason));
+        }
+
+        const tblWrap = makeEl(doc, 'div', 'rev-mgmt-table-wrap');
+        const tbl = makeEl(doc, 'table', 'rev-mgmt-table');
+        const thead = makeEl(doc, 'thead');
+        const htr = makeEl(doc, 'tr');
+        htr.append(
+          makeEl(doc, 'th', '', '항목'),
+          makeEl(doc, 'th', 'is-num', fmtKoMonth(prevMonth) || '전월'),
+          makeEl(doc, 'th', 'is-num', fmtKoMonth(currMonth) || '선택 월'),
+          makeEl(doc, 'th', 'is-num', '전월 대비 증감')
+        );
+        thead.append(htr);
+
+        const tbody = makeEl(doc, 'tbody');
+        for (const [fieldKey, label] of REPORT_METRICS) {
+          const tr = makeEl(doc, 'tr');
+          const th = makeEl(doc, 'th', '', fieldKey === 'cashLeft' ? '입금 기준 남은 돈' : label);
+          th.setAttribute('scope', 'row');
+          const prevCell = formatReportCell(comp.previous, fieldKey, cur);
+          const currCell = formatReportCell(comp.current, fieldKey, cur);
+          const deltaCell = formatReportCell(comp.delta, fieldKey, cur);
+          tr.append(
+            th,
+            makeEl(doc, 'td', prevCell.cls, prevCell.text),
+            makeEl(doc, 'td', currCell.cls, currCell.text),
+            makeEl(doc, 'td', deltaCell.cls, deltaCell.text)
+          );
+          tbody.append(tr);
+        }
+        tbl.append(thead, tbody);
+        tblWrap.append(tbl);
+        box.append(tblWrap);
+        reportNodes.push(box);
+      }
+    }
+    reportBody.replaceChildren(...reportNodes);
+
+    const fMonth = getEffectiveForecastMonth();
+    const fMonthKo = fmtKoMonth(fMonth);
+    forecastPeriodNote.textContent = mgmt
+      ? `대상 월은 ${fMonthKo} 전체이며 조회 월을 바꾸어도 오늘 기준 다음 달을 표시합니다.`
+      : '';
+    planRangeNote.textContent = mgmt
+      ? `등록 가능 기간은 오늘 기준 다음 달인 ${fMonthKo} 1일부터 ${getMonthLastDay(fMonth)}일까지입니다.`
+      : '';
+
+    const fRows = mgmt?.forecast?.rows || [];
+    const forecastNodes = [];
+    const isMgmtBlocked = Boolean(mgmt && mgmt.blocked);
+    const forecastReason = mgmt?.forecast?.reason || (isMgmtBlocked ? mgmt?.reason : '') || '';
+    if (mgmt && forecastReason && fRows.length > 0) {
+      forecastNodes.push(makeEl(doc, 'p', 'rev-flow-note is-warn', forecastReason));
+    }
+    if (!mgmt) {
+      // management 미제공 시 빈 안내 미렌더링
+    } else if (!fRows.length) {
+      forecastNodes.push(
+        makeEl(
+          doc,
+          'p',
+          forecastReason ? 'rev-flow-note is-warn' : 'rev-empty-text',
+          forecastReason || `${fMonthKo}에 집계된 정상 미수액과 예정 사업 지출이 없습니다.`
+        )
+      );
+    } else {
+      for (const row of fRows) {
+        const cur = row.currency;
+        const isHeld = row.change === null || row.incoming === null || row.outgoing === null;
+        const isEmptyBoth = !isHeld && row.receivableCount === 0 && row.planCount === 0;
+        const box = makeEl(doc, 'article', 'rev-currency-box rev-forecast-box');
+        const head = makeEl(doc, 'div', 'rev-currency-head');
+        head.append(
+          makeEl(doc, 'span', '', `${CURRENCY_LABEL[cur] || cur} · ${fMonthKo} 전망`),
+          makeEl(doc, 'span', '', isHeld ? '추정 보류' : '오늘 기준 다음 달')
+        );
+        box.append(head);
+
+        if (row.reason) {
+          box.append(makeEl(doc, 'p', isHeld ? 'rev-flow-note is-warn' : 'rev-flow-note', row.reason));
+        }
+        if (isEmptyBoth) {
+          box.append(makeEl(doc, 'p', 'rev-flow-note', '자료 없음 — 등록된 정상 미수액과 예정 사업 지출이 없습니다.'));
+        } else if (!isHeld && row.receivableCount > 0 && row.planCount === 0) {
+          box.append(
+            makeEl(
+              doc,
+              'p',
+              'rev-flow-note',
+              '예정 사업 지출 미등록 — 등록된 다음 달 기한 정상 미수액 한정 전망입니다(계좌 잔액 아님).'
+            )
+          );
+        } else if (!isHeld && row.receivableCount === 0 && row.planCount > 0) {
+          box.append(
+            makeEl(
+              doc,
+              'p',
+              'rev-flow-note',
+              '다음 달 기한 정상 미수액 미등록 — 등록된 예정 사업 지출 한정 전망입니다(계좌 잔액 아님).'
+            )
+          );
+        }
+
+        const grid = makeEl(doc, 'div', 'rev-kpi-grid rev-forecast-grid');
+        const cells = [
+          {
+            label: '다음 달 예상 순증감',
+            val: row.change === null ? '추정 보류' : formatDecimalMoney(row.change, cur),
+            sub: `미수 ${row.receivableCount}건 · 예정 지출 ${row.planCount}건 (기초 잔액 제외)`,
+            pending: row.change === null,
+          },
+          {
+            label: '예상 유입 (기한 정상 미수액)',
+            val: row.incoming === null ? '추정 보류' : formatDecimalMoney(row.incoming, cur),
+            sub: `${row.receivableCount}건`,
+            pending: row.incoming === null,
+          },
+          {
+            label: '예상 유출 (예정 사업 지출)',
+            val: row.outgoing === null ? '추정 보류' : formatDecimalMoney(row.outgoing, cur),
+            sub: `${row.planCount}건`,
+            pending: row.outgoing === null,
+          },
+        ];
+        for (const c of cells) {
+          const cell = makeEl(doc, 'div', 'rev-kpi-cell');
+          cell.append(
+            makeEl(doc, 'span', 'rev-kpi-label', c.label),
+            makeEl(doc, 'strong', c.pending ? 'rev-kpi-val is-pending' : 'rev-kpi-val', c.val),
+            makeEl(doc, 'span', 'rev-forecast-count', c.sub)
+          );
+          grid.append(cell);
+        }
+        box.append(grid);
+        forecastNodes.push(box);
+      }
+    }
+    forecastBody.replaceChildren(...forecastNodes);
+
+    const plans = mgmt?.forecast?.plans || [];
+    const planNodes = [];
+    if (mgmt && isMgmtBlocked) {
+      const blockAlert = makeEl(
+        doc,
+        'p',
+        'rev-flow-note is-warn',
+        mgmt.forecast?.reason ||
+          mgmt.reason ||
+          '계획 원장 오류로 예정 사업 지출을 불러오거나 등록할 수 없습니다.'
+      );
+      blockAlert.setAttribute('role', 'alert');
+      planNodes.push(blockAlert);
+    }
+    if (!mgmt || (isMgmtBlocked && !plans.length)) {
+      // management 미제공 또는 계획 원장 오류 시 기본 빈 안내 생략
+    } else if (!plans.length) {
+      planNodes.push(makeEl(doc, 'p', 'rev-empty-text', '등록된 예정 사업 지출이 없습니다.'));
+    } else {
+      for (const plan of plans) {
+        const item = makeEl(doc, 'div', 'rev-plan-item');
+        const info = makeEl(doc, 'div', 'rev-plan-info');
+        const dateKo = fmtKoDate(plan.date);
+        const moneyTxt = formatDecimalMoney(plan.amount, plan.currency);
+        info.append(
+          makeEl(doc, 'span', 'rev-plan-id', plan.id),
+          makeEl(doc, 'span', 'rev-plan-date', dateKo),
+          makeEl(doc, 'span', 'rev-plan-cur', CURRENCY_LABEL[plan.currency] || plan.currency),
+          makeEl(doc, 'strong', 'rev-plan-amt', moneyTxt)
+        );
+        const cancelBtn = makeEl(doc, 'button', 'rev-btn rev-plan-cancel-btn', '예정 지출 취소');
+        cancelBtn.type = 'button';
+        cancelBtn.setAttribute('aria-label', `일정번호 ${plan.id} ${dateKo} ${moneyTxt} 예정 지출 취소`);
+        if (!plan.token) cancelBtn.disabled = true;
+        registerDynamicBtn(cancelBtn, { kind: 'plan-cancel', cur: plan.currency, key: '', action: 'unplan', id: plan.id });
+        cancelBtn.addEventListener('click', () => {
+          onCancelPlan(plan, cancelBtn);
+        });
+        item.append(info, cancelBtn);
+        planNodes.push(item);
+      }
+    }
+    planListBody.replaceChildren(...planNodes);
+  }
+
+  async function onResolveFlowCheck(flowAtRender, check, nextChoice, triggerBtn = null) {
+    if (disposed || busy || !activeOwner || !state.flow || state.flow !== flowAtRender) return;
+    if (triggerBtn && isDisabled(triggerBtn)) return;
     if (!check || typeof check.key !== 'string' || !check.key || check.choice === nextChoice) return;
+    markActionBusy(triggerBtn);
     state.statusText = '중복 확인 선택을 반영하고 있습니다.';
     renderBanners();
     const res = await invokeRevenue('resolve', { key: check.key, choice: nextChoice });
-    if (!res || res.ok !== true) return;
+    if (!res || res.ok !== true) {
+      if (res) {
+        const checkKey = check.key;
+        registerRetry('영수증 대조', (retryBtn) => {
+          const latest = findLatestCheckByKey(checkKey) || check;
+          onResolveFlowCheck(state.flow, latest, nextChoice, retryBtn);
+        });
+      }
+      return;
+    }
+    clearRetry();
 
     applySnapshotPayload(res, { preserveScan: true });
     state.errorText = '';
@@ -1657,13 +3087,19 @@ export function mountRevenue(host, api) {
   }
 
   function renderFlowSection(focusCheckKey) {
+    if (!state.management) syncPlanFormState(null);
+    const savedUi = captureMgmtUiState();
+    syncExistingDetailsOpenState();
+    dynamicActionBtns.clear();
+    nextFocusCandidates = [];
+    renderManagementDom();
     const targetCheckKey = typeof focusCheckKey === 'string' ? focusCheckKey : '';
     let focusSummary = null;
     const flow = state.flow;
     if (!flow || flow.month !== state.month) {
       flowBody.replaceChildren();
-      flowSection.replaceChildren();
-      flowSection.hidden = true;
+      ensureFlowSectionMounted(false);
+      restoreMgmtUiState(savedUi, false);
       return;
     }
 
@@ -1705,7 +3141,8 @@ export function mountRevenue(host, api) {
         );
       }
       flowBody.replaceChildren(...nodes);
-      flowSection.replaceChildren(flowHead, flowBody);
+      ensureFlowSectionMounted(true);
+      restoreMgmtUiState(savedUi, false);
       return;
     }
 
@@ -1814,6 +3251,8 @@ export function mountRevenue(host, api) {
         ['결제 비서 결제', paidText],
         ['비용 환불', refundsText],
         ['결제와 환불 건수', countText],
+        ['개인 순액 (사업비 제외)', formatPersonalSubText(row, cur, isError, isMissing)],
+        ['미분류 (사업 잠정)', formatUnknownSubText(row, isError, isMissing)],
       ];
       for (const [label, val] of subs) {
         const item = makeEl(doc, 'div', 'rev-sub-metric');
@@ -1822,12 +3261,14 @@ export function mountRevenue(host, api) {
       }
       box.append(subGrid);
 
+      appendFlowClassificationNotes(box, row, cur, isError, isMissing);
+
       if (row.checks.length > 0) {
         const hasTargetCheck = Boolean(
           targetCheckKey && row.checks.some((check) => check && check.key === targetCheckKey)
         );
         const checksDetails = makeEl(doc, 'details', 'rev-flow-checks-details');
-        checksDetails.open = hasConflict || hasTargetCheck;
+        checksDetails.open = resolveChecksDetailsOpen(cur, hasConflict, row, hasTargetCheck);
         const checksSummary = makeEl(
           doc,
           'summary',
@@ -1844,7 +3285,8 @@ export function mountRevenue(host, api) {
             'p',
             'rev-flow-checks-guide',
             '이미 반영한 수수료나 비용과 겹치는 영수증만 제외하세요. 같은 환불은 한 번만 반영하세요.'
-          )
+          ),
+          buildClassifyIntroBox()
         );
         const actionDefs = [
           { label: '별개로 반영', choice: '반영' },
@@ -1862,7 +3304,8 @@ export function mountRevenue(host, api) {
             makeEl(doc, 'span', 'rev-flow-check-date', check.date || '날짜 미상'),
             makeEl(doc, 'span', 'rev-flow-check-kind', check.kind),
             makeEl(doc, 'strong', 'rev-flow-check-amt', formatDecimalMoney(check.amount, cur)),
-            makeEl(doc, 'span', stateCls, check.choice)
+            makeEl(doc, 'span', stateCls, check.choice),
+            ...renderCheckUseBadges(check)
           );
           const reasonEl = makeEl(
             doc,
@@ -1880,15 +3323,17 @@ export function mountRevenue(host, api) {
             if (isSelected) {
               btn.disabled = true;
             }
+            decorateCheckResolveBtn(btn, check, idx, cur, def);
             btn.addEventListener('click', () => {
-              onResolveFlowCheck(flow, check, def.choice);
+              onResolveFlowCheck(flow, check, def.choice, btn);
             });
             actions.append(btn);
           }
 
-          item.append(info, actions);
+          item.append(info, actions, buildCheckClassifyControls(flow, check, idx, cur));
           checksWrap.append(item);
         });
+        registerChecksDetails(cur, checksDetails, checksSummary);
         checksDetails.append(checksSummary, checksWrap);
         box.append(checksDetails);
       }
@@ -1897,7 +3342,8 @@ export function mountRevenue(host, api) {
     }
 
     flowBody.replaceChildren(...nodes);
-    flowSection.replaceChildren(flowHead, flowBody);
+    ensureFlowSectionMounted(true);
+    restoreMgmtUiState(savedUi, Boolean(focusSummary));
     if (!disposed && focusSummary && flowSection.isConnected !== false && flowSection.parentNode !== null) {
       focusSummary.focus?.({ preventScroll: true });
     }
@@ -1923,7 +3369,25 @@ export function mountRevenue(host, api) {
     state.flow = normalizeFlowPayload(res.flow, state.month);
     if (typeof res.today === 'string' && isValidIsoDate(res.today.trim())) {
       state.today = res.today.trim();
+    } else if (!preserveScan) {
+      state.today = '';
     }
+    if (!preserveScan) {
+      state.errorText = '';
+      pendingRuleKeys.clear();
+    } else if (pendingRuleKeys.size > 0) {
+      let keptKey = '';
+      for (const key of pendingRuleKeys) {
+        const c = findLatestCheckByKey(key);
+        if (!keptKey && c && c.token && c.tag && c.use === '미분류' && c.rule !== '사업' && c.rule !== '개인') {
+          keptKey = key;
+        }
+      }
+      pendingRuleKeys.clear();
+      if (keptKey) pendingRuleKeys.add(keptKey);
+    }
+    state.management = normalizeManagementPayload(res.management, state.month, state.today);
+    syncPlanDateBounds();
     if (typeof res.auto === 'boolean') {
       state.auto = res.auto;
     }
@@ -2003,6 +3467,8 @@ export function mountRevenue(host, api) {
     setFormLocked(false);
     setBusy(false);
     state = makeInitialState();
+    state.management = null;
+    wipeManagementUiAndDraft();
     monthInput.value = state.month;
     leadInput.value = String(state.leadDays);
     autoToggleBtn.setAttribute('aria-pressed', 'false');
@@ -2123,6 +3589,7 @@ export function mountRevenue(host, api) {
     if (!res) return;
     if (res.ok !== true) {
       renderHeaderAndSettings();
+      renderFlowSection();
       updatePagerButtons();
       return;
     }
