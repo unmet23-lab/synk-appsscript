@@ -11,7 +11,7 @@ import {FINISHED_FILMS,filmLine,filmNote,filmFine} from './public/pulse-app/film
 globalThis.location??=new URL('http://localhost/pulse-app/');
 const appDir=new URL('./public/pulse-app/',import.meta.url);
 const read=name=>readFileSync(new URL(name,appDir),'utf8');
-const SCREEN_FILES=['film-home.mjs','film-views.mjs','film-review.mjs','request-flow.mjs','demo-film.mjs','films-view.mjs','feedback-rounds-view.mjs','room-view.mjs','persona-view.mjs','marketing-view.mjs'];
+const SCREEN_FILES=['film-home.mjs','film-views.mjs','film-review.mjs','request-flow.mjs','request-draft.mjs','demo-film.mjs','films-view.mjs','feedback-rounds-view.mjs','room-view.mjs','persona-view.mjs','marketing-view.mjs'];
 // 손님 화면과 공개 파일에 쓰지 않는 도구 이름은 이 한 줄에서만 늘린다(검수 r2 FA1 — 시험마다 따로 두면 한쪽만 빠진다).
 const TOOL_NAMES='Claude|Fable|Seedance|Higgsfield|Gemini|GPT|Kling|Sora|Veo|Omni|Suno|아르곤|Argon|페이블|시댄스|힉스필드';
 // webp 그림의 폭과 높이(머리 바이트에서)
@@ -44,7 +44,7 @@ test('the server serves every new file and the service worker caches the shell b
   for(const name of ["'film.css'","'film-legacy.css'","'reel-wide','reel-tall'","'reel-wide-poster','reel-tall-poster','shard','end'","'file-dodam-cover','file-dodam-hall','still-opalin'","'sheet-dodam-'","'film-kkenoni'","'kkenoni-wake'","['dodam-v1.mp4']","'model-scene-'","NotoSerifKR-300.woff2"])assert.ok(server.includes(name),name);
   for(const name of ['film.css','film-legacy.css','film-home.mjs','film-review.mjs','hall.mjs','assets/NotoSerifKR-300.woff2'])assert.ok(sw.includes(name),name);
   assert.doesNotMatch(sw,/reel-(wide|tall)\.mp4/,'the reel is not stored on the device');
-  assert.match(sw,/const CACHE = 'synk-pulse-shell-v99-stock12-final-20261210';/);
+  assert.match(sw,/const CACHE = 'synk-pulse-shell-v100-request-draft-20261214';/);
   // 1쪽 복도의 모델 그림 · 걷는 영상은 캐스팅북 주소(synk.im)라 기기에 담지 않는다(2026-11-24). 주석은 제외하고 실제 캐시 본문을 본다.
   const swCode=sw.replace(/^\s*\/\/.*$/gm,'');
   assert.doesNotMatch(swCode,/-(?:loop|wall)\.mp4|wall\.webp/,'the corridor media are not stored on the device');
@@ -71,7 +71,7 @@ test('words stand beside the pictures, never on a face: the maker page, the exam
 test('customer screens name no tool and promise nothing the rules forbid',()=>{
   const words=new RegExp(`${TOOL_NAMES}|같은 얼굴|결제 전|무제한|납기|최고|최초|유일|1위|모루|MORU|드립백`);
   const body=source=>source.split('\n').filter(line=>!line.trim().startsWith('//')).join('\n');
-  for(const name of ['film-home.mjs','film-views.mjs','film-review.mjs','demo-film.mjs','request-flow.mjs','films-view.mjs','feedback-rounds-view.mjs','room-view.mjs'])assert.doesNotMatch(body(read(name)),words,name);
+  for(const name of ['film-home.mjs','film-views.mjs','film-review.mjs','demo-film.mjs','request-flow.mjs','request-draft.mjs','films-view.mjs','feedback-rounds-view.mjs','room-view.mjs'])assert.doesNotMatch(body(read(name)),words,name);
   // 11-06 대표작 이름을 「霜の肌理」로 바꿨다(유호님 「이 판으로 바꿔」) — 손님이 읽는 글에 옛 이름 · 뺀 라인 이름(서리꽃 앰플 = 霜花)이 남지 않는다.
   for(const name of ['film-home.mjs','film-views.mjs','demo-film.mjs','demo.mjs','request-data.mjs','request-flow.mjs','films-view.mjs','views.mjs'])assert.doesNotMatch(body(read(name)),/유리결|YURIGYEOL|서리꽃 앰플|霜花/,name);
   // 명조 칸(제목 · 작품 이름)에 들어간 「霜の肌理」는 기기 명조가 아니라 고딕으로 그린다 — 앱 글꼴 줄인 판에는 이 네 글자가 없다.
@@ -532,4 +532,23 @@ test('F4: a deleted model clears only its own hair (look-2) and outfit, a shared
   assert.equal(casting.modelId,'');assert.equal(casting.hair,'wave','a shared hair is not tied to the deleted model');assert.equal(casting.outfit,'');
   assert.ok(history.some(previous=>previous?.data?.castingSelection),'the history row with look-2 is really checked');
   for(const previous of history.filter(previous=>previous?.data?.castingSelection)){const c=previous.data.castingSelection;assert.equal(c.modelId,'');assert.equal(c.hair,'','model-only hair look-2 is cleared');assert.equal(c.outfit,'');}
+});
+// 사진 주문(모델 사진 다섯 장)은 보낼 때만 목소리, 소리, 끝 화면을 빼고, 초안 저장은 골라 둔 값을 지킨다. 칸 목록과 보내기 약속도 사진을 따른다(12-14 화면 최종 검수 FA2 · FA3).
+test('photo order: hidden parts leave only on send, and the photo draft promises the first photo',async()=>{
+  const {emptyAnswers,answersForServer}=await import('./public/pulse-app/request-data.mjs');
+  const film={...emptyAnswers(),package:'s15',voice:'narration',music:'warm',endCard:'line',endLine:'오늘만 20% 할인'},photo={...film,package:'photo'};
+  const sent=answersForServer(photo);
+  for(const key of ['voice','music','endCard','endLine'])assert.equal(key in sent,false,`${key} is not sent with a photo order`);
+  const kept=answersForServer(photo,{draft:true});
+  assert.deepEqual([kept.voice,kept.music,kept.endCard,kept.endLine],['narration','warm','line','오늘만 20% 할인'],'a draft save keeps what was picked, so switching back to a film restores it');
+  assert.equal('endLine' in answersForServer({...film,endCard:'logo'}),false,'a logo-only end card sends no line');
+  assert.equal(answersForServer({...film,endCard:'logo'},{draft:true}).endLine,'오늘만 20% 할인','but the draft keeps the typed line');
+  const draft=read('request-draft.mjs'),backend=read('request-backend.mjs');
+  assert.ok(draft.includes("const parts=()=>isPhoto()?PARTS.filter(id=>id!=='sound'&&id!=='end'):PARTS;"),'photo drafts have no sound or end-screen part');
+  assert.ok(draft.includes("t('담당자가 이 초안을 보고 첫 장과 확정 금액을 연락받을 곳으로 보내 드립니다."),'the photo send sheet promises the first photo, not two directions');
+  assert.ok(draft.includes("t('{why} 초안은 그대로입니다.',{why:reasonText(reason,true)})"),'a failed re-read inside a draft does not ask to start over with the name');
+  assert.ok(backend.includes('body:{answers:answersForServer(values,{draft:true}),step}'),'the public draft save keeps hidden parts');
+  assert.ok(backend.includes("async save(values){await act('request_save',{answers:answersForServer(values)});}"),'the room save writes the answers staff read, so it follows the send rules');
+  assert.equal((backend.match(/answersForServer\(values,\{draft:true\}\)/g)||[]).length,1,'only the public draft keeps hidden parts');
+  assert.equal((backend.match(/answersForServer\(values\)/g)||[]).length,3,'the room save and both submits use the send rules');
 });

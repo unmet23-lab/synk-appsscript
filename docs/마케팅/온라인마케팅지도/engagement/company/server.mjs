@@ -69,6 +69,7 @@ import { createPulseMemberRoutes } from './pulse-workspace-routes.mjs';
 import { createProjectLocale } from './pulse-locale.mjs';
 import { createPulseMailService } from './pulse-mail.mjs';
 import { createPulseAuditService } from './pulse-audit.mjs';
+import { createPulseRequestReader } from './pulse-request-read.mjs';
 import { createPulseMailOpen } from './pulse-mail-open.mjs';
 import { createPulseWaitlist } from './pulse-waitlist.mjs';
 import { pulseLedger, pulseLedgerCsv } from './pulse-ledger.mjs';
@@ -568,7 +569,7 @@ export function createCompanyApp(options={}) {
   // 채널 명단(조각 ①)은 스튜디오보다 먼저 짓는다 — 인플루언서 광고 의뢰(조각 ②)가 보낼 때 같은 트랜잭션에서 명단을 읽는다.
   const pulsePeople=createPulsePeople({store,clientProjects,features:pulseFeatures,clock,...(typeof options.pulsePeopleMediaWrites==='boolean'?{mediaWrites:options.pulsePeopleMediaWrites}:{})});
   const pulseStudio=createPulseStudioService({store,clientProjects,clock,localeOf:projectLocale,personaService:pulsePersonas,seats:pulseCapacity,people:pulsePeople,deferMedia:mediaTrash.defer,mailState:{customer:row=>pulseMail?.customerState(row),staff:row=>pulseMail?.staffState(row)}});
-  const pulseRequests=createPulseRequests({store,clientProjects,clock,freeBytes:options.pulseRequestFreeBytes,personas:pulsePersonas,workspaces:pulseWorkspaces,intakePaused:()=>pulseCapacity.paused(),intakeFull:()=>pulseCapacity.full()});
+  const pulseRequests=createPulseRequests({store,clientProjects,clock,freeBytes:options.pulseRequestFreeBytes,personas:pulsePersonas,workspaces:pulseWorkspaces,intakePaused:()=>pulseCapacity.paused(),intakeFull:()=>pulseCapacity.full(),reader:options.pulseRequestReader||createPulseRequestReader()});
   // PULSE 고객 문의 자동 안내(2026-10-19). 관리자가 설정 화면에서 Claude 키를 넣고 켰을 때만 답한다. 업무실 예약 작업과 같은 스위치를 따르고,
   // 문의가 들어오면 1.5초 뒤 바로 한 번, 그 밖에는 15초마다 남은 문의를 본다.
   const pulseAutoReply=createPulseAutoReplyService({store,clientProjects,snapshot:id=>pulseStudio.customerSnapshot(id),clock,localeOf:projectLocale,fetchImpl:options.pulseAutoReplyFetch||globalThis.fetch});
@@ -800,7 +801,8 @@ export function createCompanyApp(options={}) {
   // 운영 승인함 시안 캐시(GB2): 백업 · 복원과 mediaCloud가 다루는 studio-media와 섞지 않게 전용 루트에 둔다.
   // 파일은 <dataDir>/ops-approval-cache/studio-media/<uuid>.<ext>. PC가 원본을 갖고 있어 사라지면 missingMediaIds로 다시 올린다.
   const opsMediaRoot=join(store.directory,'ops-approval-cache');
-  const opsApprovalsService=opsApprovalModules?createOpsApprovalsService({store,clock,hitFollowup,mediaDirectory:join(opsMediaRoot,'studio-media')}):null;
+  // 영업 첫 연락(12-14)은 승인 기록을 맞춘 요청만 회사 메일 중계(pulseMail)로 보낸다.
+  const opsApprovalsService=opsApprovalModules?createOpsApprovalsService({store,clock,hitFollowup,mediaDirectory:join(opsMediaRoot,'studio-media'),pulseMail}):null;
   const opsApprovalRoutes=opsApprovalsService?createOpsApprovalRoutes({service:opsApprovalsService,body,send,session,origin,isStopped:()=>stopRequested,
     storeDirectory:opsMediaRoot,receiveStudioMedia,commitStudioMedia,discardStudioMedia,serveStudioMedia}):null;
   const rsiHealthService=rsiHealthModules?createRsiHealthService({store,clock}):null;
@@ -1744,6 +1746,8 @@ export function createCompanyApp(options={}) {
       if(path==='/pulse/api/request/persona-proof'){if(!pulseFeatures.read().myModels)throw httpError('의뢰서 요청을 확인해 주세요.',404);pulseProofIp.reserve(clientAddress(req));return send(res,200,pulseWorkspaces.draftProof(requestToken,csrf,input));}
       if(path==='/pulse/api/request/start'){const {token,draft}=pulseRequests.start(input,{client:clientAddress(req)});setPulseCookie(res,'synk_pulse_request',token,REQUEST_LIMITS.tokenDays*86400);return send(res,201,{draft});}
       if(path==='/pulse/api/request/save')return send(res,200,pulseRequests.save(requestToken,csrf,input,{client:clientAddress(req)}));
+      // 주소 먼저 읽기(12-14 B판 의뢰서): 쪽을 못 읽어도 200(read.ok:false)이다. 서버 전체 28초 안에 끝난다(pulse-request-read.mjs READ_LIMITS).
+      if(path==='/pulse/api/request/read')return send(res,200,await pulseRequests.readPage(requestToken,csrf,input,{client:clientAddress(req)}));
       if(path==='/pulse/api/request/submit'){
         const {session,csrf:customerCsrf,...receipt}=await pulseRequests.submit(requestToken,csrf,input,{client:clientAddress(req)});
         if(session){setPulseCookie(res,'synk_pulse_session',session,43200);setPulseCookie(res,'synk_pulse_request','',0);}
@@ -3673,10 +3677,14 @@ export function createCompanyApp(options={}) {
     files['/entry/']=['public/entry/index.html','text/html; charset=utf-8'];
     files['/entry/entry.mjs']=['public/entry/entry.mjs','text/javascript; charset=utf-8'];
     files['/entry/entry.css']=['public/entry/entry.css','text/css; charset=utf-8'];
-    for(const file of ['production-ui.mjs','production-context.mjs','deliverables-view.mjs','feedback-rounds-view.mjs','preview-view.mjs','animatic-player.mjs','app.mjs','views.mjs','casting-view.mjs','casting-catalog.mjs','films-view.mjs','strategy-view.mjs','kickoff-view.mjs','changes-view.mjs','scene-requests-view.mjs','schedule-view.mjs','demo.mjs','api.mjs','live.mjs','push.mjs','install.mjs','push-sw.js','sw.js','motion.mjs','request-data.mjs','request-flow.mjs','request-backend.mjs','film-views.mjs','film-home.mjs','hall.mjs','film-review.mjs','room-view.mjs','marketing-view.mjs','people-view.mjs','people-roster-view.mjs','desk-view.mjs','results-board-view.mjs','demo-film.mjs','i18n.mjs','i18n/en.mjs','staff-helpers.mjs','staff-crm-view.mjs','staff-admin-view.mjs','share-view.mjs','casting-choice.mjs','locale-menu.mjs','ledger-view.mjs','persona-view.mjs','my-models.mjs','brand-desk-view.mjs','boot-locale.js'])files['/pulse-app/'+file]=['public/pulse-app/'+file,'text/javascript; charset=utf-8'];
+    for(const file of ['production-ui.mjs','production-context.mjs','deliverables-view.mjs','feedback-rounds-view.mjs','preview-view.mjs','animatic-player.mjs','app.mjs','views.mjs','casting-view.mjs','casting-catalog.mjs','films-view.mjs','strategy-view.mjs','kickoff-view.mjs','changes-view.mjs','scene-requests-view.mjs','schedule-view.mjs','demo.mjs','api.mjs','live.mjs','push.mjs','install.mjs','push-sw.js','sw.js','motion.mjs','request-data.mjs','request-flow.mjs','request-backend.mjs','request-draft.mjs','film-views.mjs','film-home.mjs','hall.mjs','film-review.mjs','room-view.mjs','marketing-view.mjs','people-view.mjs','people-roster-view.mjs','desk-view.mjs','results-board-view.mjs','demo-film.mjs','i18n.mjs','i18n/en.mjs','staff-helpers.mjs','staff-crm-view.mjs','staff-admin-view.mjs','share-view.mjs','casting-choice.mjs','locale-menu.mjs','ledger-view.mjs','persona-view.mjs','my-models.mjs','brand-desk-view.mjs','boot-locale.js'])files['/pulse-app/'+file]=['public/pulse-app/'+file,'text/javascript; charset=utf-8'];
     if(!pulseMarketing)delete files['/pulse-app/marketing-view.mjs'];
     // 의뢰 흐름(2026-11-04) 스타일 · 그림. 영상 둘은 mp4라 git 밖 — 운영 원문은 회사 릴리스 후보(완성 광고 영상과 같은 길).
     for(const file of ['slate.css','slate-screens.css','slate-legacy.css','film.css','film-legacy.css','staff.css'])files['/pulse-app/'+file]=['public/pulse-app/'+file,'text/css; charset=utf-8'];
+    files['/pulse-app/request-draft.css']=['public/pulse-app/request-draft.css','text/css; charset=utf-8'];
+    // 12-14 B판 의뢰서 초안(request-draft.mjs): 빈 장면 셋(Seedream 5.5, 시안의 방에서 병을 뺌)과 Suno 창고 곡의 20초 둘.
+    for(const name of ['draft-scene-gallery','draft-scene-linen','draft-scene-bar'])files['/pulse-app/assets/request/'+name+'.webp']=['public/pulse-app/assets/request/'+name+'.webp','image/webp'];
+    for(const name of ['draft-music-warm','draft-music-night'])files['/pulse-app/assets/request/'+name+'.mp3']=['public/pulse-app/assets/request/'+name+'.mp3','audio/mpeg'];
     // 시사실 판(2026-11-05) 그림 · 영상. 쇼릴 mp4 둘은 git 밖 — 운영 원문은 회사 릴리스 후보(완성 광고 영상과 같은 길).
     // model-scene-<id>-l(폭 1600, 11-12): 의뢰서 큰 칸이 화소비가 높은 큰 화면에서만 srcset으로 받는 큰 판(request-flow.mjs SCENE_SIZES).
     for(const name of ['reel-wide-poster','reel-tall-poster','shard','end','file-dodam-cover','file-dodam-hall','still-opalin',...Array.from({length:11},(_,index)=>'sheet-dodam-'+String(index+1).padStart(2,'0')),...CASTING_MODELS.map(model=>'model-scene-'+model.id.toLowerCase()),...CASTING_MODELS.map(model=>'model-scene-'+model.id.toLowerCase()+'-l')])files['/pulse-app/assets/request/'+name+'.webp']=['public/pulse-app/assets/request/'+name+'.webp','image/webp'];

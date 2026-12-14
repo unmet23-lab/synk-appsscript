@@ -236,7 +236,8 @@ export const mailSuggest=value=>{const m=/^([^@\s]+)@([^@\s]+)$/.exec(String(val
 const SENT_KEY='pulse-sent-requests';
 const nameKey=value=>String(value||'').toLowerCase().replace(/[\s·.,'"「」()\-]/g,'');
 function sentBefore(name){const key=nameKey(name);if(key.length<2)return '';try{const hit=(JSON.parse(localStorage.getItem(SENT_KEY)||'[]')||[]).find(item=>item?.key===key);if(!hit)return '';const at=new Date(hit.at);return Number.isFinite(at.getTime())?new Intl.DateTimeFormat(intlLocale(locale()),{month:'long',day:'numeric'}).format(at):'';}catch{return '';}}
-function rememberSent(name,at){const key=nameKey(name);if(key.length<2)return;try{const list=(JSON.parse(localStorage.getItem(SENT_KEY)||'[]')||[]).filter(item=>item?.key!==key);list.unshift({key,at:at||new Date().toISOString()});localStorage.setItem(SENT_KEY,JSON.stringify(list.slice(0,20)));}catch{}}
+// 12-14 새 의뢰서(request-draft.mjs)도 보낸 뒤 같은 기록을 남긴다(같은 이름 알림이 두 의뢰서에서 같게 돈다).
+export function rememberSent(name,at){const key=nameKey(name);if(key.length<2)return;try{const list=(JSON.parse(localStorage.getItem(SENT_KEY)||'[]')||[]).filter(item=>item?.key!==key);list.unshift({key,at:at||new Date().toISOString()});localStorage.setItem(SENT_KEY,JSON.stringify(list.slice(0,20)));}catch{}}
 // 마무리 「추천대로」의 목록(11-26 세 막, 설계 검토). 맡기는 것은 저희 기본값으로, 손님이 「직접」에서 이미 고른 것(느낌 · 과감함 · 목소리 · 화면 글자)은 「고르신 그대로」 보인다 —
 // 담당자 제작 메모(서버 pulse-requests.mjs finishLines · carryToStrategy)가 그 고름을 그대로 옮기므로, 손님이 본 목록과 메모가 같다. 사진 주문에는 마지막 화면 · 문구가 없고 첫 장으로 맞춘다.
 // 세 번째 칸이 참이면 값은 손님이 쓴 글(번역하지 않는다).

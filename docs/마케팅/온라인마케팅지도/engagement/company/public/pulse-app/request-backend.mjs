@@ -47,7 +47,11 @@ export async function publicBackend({personaPick=null,fitPrefill=null,customExcl
     hasDraft:!!draft&&(draft.status!=='draft'||resumableDraft(draft)),fitApplied,fitGroup:fitApplied?(fitPrefill?.group||''):'',
     // 인물 사진은 초안 길로만 받는다(접수 뒤에는 고객 방의 인물 카드에서).
     personaPhotos:true,personaFlags:()=>personaFlagsOf(features),personaPick,customExclusive:customExclusive===true,
-    save(values,step){return again(async()=>{const current=await ensure(),result=await send('/pulse/api/request/save',{csrf:current.csrf,body:{answers:answersForServer(values),step}});draft={...result.draft,csrf:current.csrf};});},
+    // 새 의뢰서(12-14, request-draft.mjs): 상세페이지를 먼저 읽은 결과(초안 줄의 read — 답 칸이 아니다). 다시 열어도 같은 초안이 선다.
+    pageRead:draft?.read||null,
+    // 주소({url}) 또는 이름과 한 줄({name, note})로 읽는다. 서버가 쪽 사진 · 로고를 받아 초안 파일(front · logo)로 두고, 화면은 그 파일 목록을 다시 받는다.
+    read(body,{signal}={}){return again(async()=>{const current=await ensure(),result=await send('/pulse/api/request/read',{csrf:current.csrf,body,signal});draft={...result.draft,csrf:current.csrf};backend.pageRead=result.draft?.read||null;return {read:result.read||null,files:(result.draft?.files||[]).map(file=>({...file,preview:draftPreview(file)}))};});},
+    save(values,step){return again(async()=>{const current=await ensure(),result=await send('/pulse/api/request/save',{csrf:current.csrf,body:{answers:answersForServer(values,{draft:true}),step}});draft={...result.draft,csrf:current.csrf};});},
     upload(slot,file,onProgress){return again(async()=>{const current=await ensure(),result=await uploadWithProgress('/pulse/api/request/media',file,{csrf:current.csrf,slot,onProgress});return {...result.file,preview:draftPreview(result.file)};});},
     // 지우려던 파일이 초안과 함께 이미 사라졌으면 더 할 일이 없다.
     async remove(id){const current=await ensure();try{await send(`/pulse/api/request/media/${encodeURIComponent(id)}`,{method:'DELETE',csrf:current.csrf});}catch(error){if(error.status!==401)throw error;expired(current);}},
@@ -90,6 +94,7 @@ export function projectBackend({project,csrf,accept,step='',features=()=>null}){
     paid:request?.payment?.status==='confirmed',
     paidDue:request?.payment?.status==='confirmed'&&request.payment.dueDate?request.payment.dueDate:'',
     paidPackage:request?.payment?.status==='confirmed'&&request.answers?.package&&request.answers.package!=='ask'?request.answers.package:'',
+    // 방 안 저장은 담당자가 보는 답에 바로 적히므로 보내기와 같은 규칙을 쓴다(사진 주문에 목소리 · 소리 · 끝 화면을 남기지 않음, 11-14 결정과 12-14 최종 검수 참고).
     async save(values){await act('request_save',{answers:answersForServer(values)});},
     async upload(slot,file,onProgress){const result=await uploadWithProgress('/pulse/api/studio/request-file',file,{csrf:csrf(),slot,onProgress});accept(result);return {...result.file,preview:assetPreview(result.file)};},
     async remove(id){accept(await send(`/pulse/api/studio/request-file/${encodeURIComponent(id)}`,{method:'DELETE',csrf:csrf()}));},

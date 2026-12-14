@@ -253,9 +253,10 @@ const GUESS_WORDS=Object.freeze([
 const enHits=(line,words)=>words.filter(word=>new RegExp(`(^|[^a-z])${word}([^a-z]|$)`).test(line)).length;
 export const guessGroup=text=>{const line=String(text||'').toLowerCase(),flat=line.replace(/\s/g,'');if(!flat)return '';let best='',most=0;for(const [id,ko,en] of GUESS_WORDS){const hits=ko.filter(word=>flat.includes(word)).length+enHits(line,en);if(hits>most){best=id;most=hits;}}return best;};
 // 마무리(11-26): 기본은 「추천대로」. 직접 고르면 마지막 화면 · 문구 한 줄이 더 생긴다(서버 pulse-requests.mjs ENDS와 같은 ID).
-export const ENDS=Object.freeze([{id:'logo',label:k('로고만')},{id:'line',label:k('로고 + 한 줄')},{id:'info',label:k('로고 + 안내')}]);
+// 12-14 「로고 + 제품」(product): 새 의뢰서(request-draft.mjs)의 기본 끝 화면이다. 옛 의뢰서도 같은 값을 보이고 고친다(설계 검수 A7).
+export const ENDS=Object.freeze([{id:'logo',label:k('로고만')},{id:'line',label:k('로고 + 한 줄')},{id:'info',label:k('로고 + 안내')},{id:'product',label:k('로고 + 제품')}]);
 // 지금 화면에 보이는 마무리 고름(사진 주문은 마지막 화면 칸이 없고, 로고만이면 문구 칸이 숨는다 — 숨은 옛 값은 요약에 쓰지 않는다, 카본 B4).
-export const endShown=a=>{if(pkgOf(a)?.photo)return [];const end=ENDS.find(item=>item.id===a.endCard);return [end?t(end.label):'',a.endCard!=='logo'?a.endLine:''].filter(Boolean);};
+export const endShown=a=>{if(pkgOf(a)?.photo)return [];const end=ENDS.find(item=>item.id===a.endCard);return [end?t(end.label):'',!['logo','product'].includes(a.endCard)?a.endLine:''].filter(Boolean);};
 // 보이는 날짜는 달력과 같은 꼴(「12월 6일 일요일」). 저장값은 YYYY-MM-DD 그대로다.
 const dateText=iso=>{if(!iso)return '';const at=new Date(iso+'T00:00:00Z');return Number.isFinite(at.getTime())?new Intl.DateTimeFormat(intlLocale(locale()),{month:'long',day:'numeric',weekday:'long',timeZone:'UTC'}).format(at):iso;};
 // 느낌 칩의 말(값은 WIN ID 그대로 — 11-25 「무엇으로 오래 남을까요?」의 말투를 고침).
@@ -273,6 +274,8 @@ export const emptyAnswers=()=>({
   personaRequest:{kind:'',look:'',use:'',keep:'',relation:'',consentWay:''},
   // 후속 안내 메일 동의(12-07, 선택): 기본은 꺼짐이고 접수 · 제작과 상관없다(서버 pulse-requests.mjs marketingConsent).
   marketingConsent:false,
+  // 새 의뢰서(12-14)의 장면 · 소리(서버 pulse-requests.mjs SCENES · MUSIC과 같은 ID). 옛 의뢰서는 묻지 않아 비어 있다.
+  scene:'',music:'',
 });
 // 다국어 · 전용 인물 판 1(11-09)에 더한 칸(서버 pulse-requests.mjs ANSWER_FIELDS와 같은 이름). 비어 있으면 보내지 않는다 —
 // 이 칸을 모르는 옛 서버도 자동 저장을 거절하지 않게. 서버는 빠진 칸을 빈 값으로 채우므로 지운 값도 그대로 전해진다.
@@ -281,7 +284,7 @@ export const emptyAnswers=()=>({
 // 의뢰서 탭(11-13)의 과감함 · 꼭 붙일 표시 · 고지 문구 · 목소리도 같다.
 // 세 막(11-26)의 마무리 칸(finish · endCard · endLine)도 같다.
 // 후속 안내 메일 동의(12-07)는 켰을 때만 보낸다 — 이 칸을 모르는 옛 서버가 자동 저장을 거절하지 않게(끈 값은 서버가 빈 값으로 채운다).
-const LATER_FIELDS=['bold','notice','noticeText','voice','hair','outfit','contactLocale','outputLocales','targetMarket','quoteCurrency','personaRequest','finish','endCard','endLine','marketingConsent'];
+const LATER_FIELDS=['bold','notice','noticeText','voice','hair','outfit','contactLocale','outputLocales','targetMarket','quoteCurrency','personaRequest','finish','endCard','endLine','marketingConsent','scene','music'];
 const blank=value=>value===''||value==null||Array.isArray(value)&&!value.length||typeof value==='object'&&!Array.isArray(value)&&Object.values(value).every(item=>item===''||item==null);
 // 이미지 원본 점검(브라우저에서 바로). 막지 않고, 어느 컷에 어떤 영향이 있는지만 말한다. 글은 부를 때의 언어다(화면은 그릴 때마다 다시 부른다).
 export function photoAdvice(width,height,kind){
@@ -349,9 +352,13 @@ export function answersFromServer(stored={},files=[],previewOf=()=>''){
   const refs=(stored.refs||[]).map(ref=>({url:ref.url||'',points:[...(ref.points||[])],why:ref.why||''}));
   return {...emptyAnswers(),...stored,slots,refs:refs.length?refs:[{url:'',points:[],why:''}]};
 }
-export function answersForServer(answers){
+export function answersForServer(answers,{draft=false}={}){
   const out={};for(const key of Object.keys(emptyAnswers()))if(!(LATER_FIELDS.includes(key)&&(blank(answers[key])||answers[key]===false)))out[key]=answers[key];
-  if(pkgOf(answers)?.photo)delete out.voice;
+  // 사진 주문에는 목소리, 소리, 끝 화면이 없다. 화면에 없는 칸은 보내지 않는다(보이는 것 = 보내는 것).
+  // 공개 초안 저장(draft)에서는 숨은 칸도 그대로 둔다. 길이를 사진으로 바꿨다가 되돌려도 골라 둔 소리와 적어 둔 문구가 남는다(최종 검수 FA2). 방 안 저장은 담당자가 보는 답이라 draft를 쓰지 않는다.
+  if(!draft&&pkgOf(answers)?.photo){delete out.voice;delete out.music;delete out.endCard;delete out.endLine;}
+  // 문구가 없는 끝 화면(로고만 · 로고와 제품)을 고르면 앞서 적은 문구는 보내지 않는다. 담당자 메모가 고르지 않은 문구를 적지 않게.
+  if(!draft&&['logo','product'].includes(answers.endCard))delete out.endLine;
   const slots={};for(const [key,value]of Object.entries(answers.slots||{}))if(value?.none)slots[key]={none:true};
   return {...out,slots,refs:(answers.refs||[]).filter(ref=>ref.url||ref.points?.length||ref.why)};
 }

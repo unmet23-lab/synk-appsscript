@@ -267,8 +267,12 @@ function tagEnd(source,from,state={}){
   /* GA10(v4-r2): 따옴표는 「=」 바로 뒤(빈칸 허용)에 올 때만 속성값을 연다 — 「O'Reilly」 속 '는 따옴표가 아니다. */ if(!state.broken){let quote=0,prev=0;for(let k=from,n=source.length;k<n;k++){const c=source.charCodeAt(k);if(quote){if(c===quote)quote=0;continue;}if((c===34||c===39)&&prev===61)quote=c;else if(c===62)return k;if(!isSpace(c))prev=c;}if(!quote)return -1;state.broken=true;}
   return source.indexOf('>',from);
 }
-export function extractPageText(html){
-  const source=String(html||''),n=source.length,parts=[],metas={},ends={};let title='',i=0,mainDepth=0;
+// 의뢰서 주소 읽기(12-14 B판)만 {assets:true}로 부른다: 상품 메타(og · product · twitter · theme-color)와 JSON-LD 덩어리를 함께 돌려준다.
+// 진단은 지금처럼 글만 받는다(assets 없이 부르면 결과 꼴이 그대로다).
+const ASSET_METAS=new Set(['og:image','og:image:secure_url','og:image:url','og:title','og:site_name','og:description','og:type','og:locale','product:price:amount','product:price:currency','og:price:amount','og:price:currency','twitter:image','twitter:image:src','twitter:title','theme-color']);
+const LD_BLOCKS=4,LD_CHARS=100000;
+export function extractPageText(html,{assets=false}={}){
+  const source=String(html||''),n=source.length,parts=[],metas={},ends={},ld=[];let title='',i=0,mainDepth=0;
   while(i<n){
     const lt=source.indexOf('<',i);
     if(lt<0){parts.push(source.slice(i));break;}
@@ -286,6 +290,7 @@ export function extractPageText(html){
     if(!closing&&(RAW_TAGS.has(name)||name==='header'&&mainDepth===0)&&source[gt-1]!=='/'){
       const end=closingTag(source,name,i),inner=source.slice(i,end<0?n:end);
       if(name==='title'&&!title)title=inner;
+      if(assets&&name==='script'&&ld.length<LD_BLOCKS&&inner.length<=LD_CHARS&&/ld\+json/i.test(tagAttributes(source.slice(nameEnd,gt),0).type||''))ld.push(inner.trim());
       parts.push(' ');if(end<0)break;
       const close=source.indexOf('>',end+2);i=close<0?n:close+1;continue;
     }
@@ -294,7 +299,10 @@ export function extractPageText(html){
   }
   const meta=name=>clean(decode(metas[name]||''),400);
   const all=cleanLines(decode(parts.join('')),Infinity),text=all.slice(0,AUDIT_LIMITS.textChars).trim();
-  return {title:clean(decode(title.split('<').join(' ')),200),description:meta('description')||meta('og:description'),text,...(all.length>AUDIT_LIMITS.textChars?{truncated:true}:{})};
+  const page={title:clean(decode(title.split('<').join(' ')),200),description:meta('description')||meta('og:description'),text,...(all.length>AUDIT_LIMITS.textChars?{truncated:true}:{})};
+  if(!assets)return page;
+  const picked={};for(const key of ASSET_METAS)if(Object.hasOwn(metas,key)){const value=decode(String(metas[key])).replace(/[\u0000-\u001f\u007f]/g,' ').trim().slice(0,1000);if(value)picked[key]=value;}
+  return {...page,metas:picked,ld};
 }
 // 글자 인코딩(GB4): Content-Type의 charset(따옴표 있어도) → 문서 앞 4KB의 <meta charset> · http-equiv → utf-8.
 export function charsetOf(type,bytes){
@@ -310,7 +318,7 @@ async function readBody(body,maxBytes){
   /* 상한에서 잘랐는지(GC5 v3). */ const out=Buffer.concat(chunks);out.cut=size>maxBytes;return out;
 }
 // 공개 페이지 글 읽기. 실패해도 던지지 않는다 — {ok:false, reason, note}로 돌려 진단은 손님이 적은 설명으로 이어 간다.
-export async function fetchPublicPageText(raw,{lookup=lookupAll,get=pinnedGet,timeoutMs=AUDIT_LIMITS.fetchMs,maxBytes=AUDIT_LIMITS.fetchBytes,redirects=AUDIT_LIMITS.redirects}={}){
+export async function fetchPublicPageText(raw,{lookup=lookupAll,get=pinnedGet,timeoutMs=AUDIT_LIMITS.fetchMs,maxBytes=AUDIT_LIMITS.fetchBytes,redirects=AUDIT_LIMITS.redirects,assets=false}={}){
   const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),timeoutMs),deadline=Date.now()+timeoutMs;timer.unref?.();
   const blocked=reason=>({ok:false,reason,note:AUDIT_FETCH_NOTE});
   try{
@@ -330,7 +338,7 @@ export async function fetchPublicPageText(raw,{lookup=lookupAll,get=pinnedGet,ti
       let bytes;try{bytes=await readBody(response.body,maxBytes);}catch{return blocked(controller.signal.aborted?'timeout':'network');}
       /* identity를 부탁해도 압축해 보내는 서버가 있다(GC7): gzip · deflate · br만 상한 안에서 풀고, 풀지 못하거나 상한을 넘으면 읽기 실패로 둔다. */ const encoding=String(response.headers?.['content-encoding']||'').trim().toLowerCase(); if(encoding&&encoding!=='identity'){const unzip={gzip:gunzipSync,'x-gzip':gunzipSync,deflate:inflateSync,br:brotliDecompressSync}[encoding];if(!unzip)return blocked('encoding');try{bytes=unzip(bytes,{maxOutputLength:maxBytes});}catch{return blocked('encoding');}} const label=charsetOf(type,bytes);let html;
       try{html=new TextDecoder(label,{fatal:false}).decode(bytes);}catch{html=new TextDecoder('utf-8').decode(bytes);}
-      const page=extractPageText(type.includes('text/plain')?html.replace(/</g,' '):html);
+      const page=extractPageText(type.includes('text/plain')?html.replace(/</g,' '):html,{assets});
       return {ok:true,url:checked.url.href,...page,...(bytes.cut||page.truncated?{truncated:true}:{})};
     }
     return blocked('redirects');

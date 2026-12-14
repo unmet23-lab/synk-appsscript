@@ -474,7 +474,7 @@ function personaStaffBody(action,values){
 let flow=null,flowOpening=false;
 function overlayState(open){if(open)entryHandle?.pause();else entryHandle?.resume();const overlay=document.querySelector('#request-root');overlay.hidden=!open;if(!open)overlay.innerHTML='';for(const node of document.querySelectorAll('.app-header,#main,.skip-link'))node.inert=open;return overlay;}
 function closeFlow(){if(!flow)return;flow.unmount();flow=null;startRequest=false;overlayState(false);resumeChecked=false;main.focus?.({preventScroll:true});}
-async function openFlow(load,after){
+async function openFlow(load,after,{draft=false}={}){
   if(flow||flowOpening)return;flowOpening=true;if(s.journalOpen){s.journalOpen=false;setJournalOpen(false);}
   try{
     const backend=await load();
@@ -483,7 +483,12 @@ async function openFlow(load,after){
     localeScreen=null;
     // 보내고 응답을 받지 못한 채 다시 왔을 때: 같은 의뢰로 바로 잇는다.
     if(backend.alreadySent){await backend.submit({});await after();return;}
-    flow=mountRequestFlow(overlayState(true),{backend,onRoom:()=>{closeFlow();after();},onExit:()=>{closeFlow();render();}});
+    const handlers={backend,onRoom:()=>{closeFlow();after();},onExit:()=>{closeFlow();render();}};
+    // 12-14 새 의뢰서(퀀텀점프 시안 B 룩북, request-draft.mjs): 공개 의뢰서에서 새 판이 받을 수 있는 초안이면(fitsDraft) 주소 하나로 초안부터 보여 주는 새 의뢰서로 연다.
+    // 맞춤 인물 · 내 모델 · 맞춤 전속과 옛 단계로 쓰던 초안, 작업방에서 여는 의뢰서는 지금 의뢰서다. 새 판을 읽지 못하면 지금 의뢰서로 연다.
+    const next=draft?await import('./request-draft.mjs').catch(()=>null):null;
+    if(next?.fitsDraft(backend)){await next.loadDraftCss();flow=next.mountDraftFlow(overlayState(true),handlers);}
+    else flow=mountRequestFlow(overlayState(true),handlers);
   }catch(error){notice(error.message);}finally{flowOpening=false;if(!flow&&startRequest){startRequest=false;entryHandle?.resume();}}
 }
 // 화면 언어(다국어 판 1 · 2, 기획 12-2 「언어 결정」): 손님 화면만, 서버 응답의 features.locales 안에서 고른다. 직원 화면은 늘 한국어다.
@@ -557,7 +562,7 @@ async function openBackend(settings){
   if(prefill===initialFitPrefill)initialFitPrefill=null;
   return backend;
 }
-function openPublicRequest(settings){return openFlow(()=>openBackend(settings),async()=>{resetContext();s.user=null;s.workspace=null;s.csrf='';booting=true;render();await start('');});}
+function openPublicRequest(settings){return openFlow(()=>openBackend(settings),async()=>{resetContext();s.user=null;s.workspace=null;s.csrf='';booting=true;render();await start('');},{draft:true});}
 // 읽기 전용 팀원 · 대표님 공유 화면(#share=<token>, 2026-12-07).
 async function openSharedView(token){
   if(!token)return;

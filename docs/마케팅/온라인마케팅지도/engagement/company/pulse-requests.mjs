@@ -21,12 +21,14 @@ import {kmongPaidRequest} from './pulse-room-facts.mjs';
 // 초대 없이 시작하는 공개 의뢰서(2026-11-04, 설계 docs/마케팅/PULSE_의뢰흐름_20261104/README.md 5절).
 // 공개 경로라 프로젝트는 「보내기」에서만 생긴다. 그 전의 초안 · 파일은 따로 두어 스팸이 직원 서버의 프로젝트 · 백업으로 번지지 않게 하고,
 // 같은 볼륨을 쓰므로 주소별 · 전체 문턱과 디스크 여유를 먼저 본다. 어떤 칸도 보내기를 막지 않는다 — 막는 것은 연락처와 동의뿐이다.
-const KIND='pulseRequests',TOKEN='pulse-request';
+const KIND='pulseRequests',TOKEN='pulse-request',READ_BUDGET='pulseReadBudget';
 export const REQUEST_LIMITS=Object.freeze({
   draftDays:14,tokenDays:30,resendMinutes:10,sendingMinutes:2,
   startsPerHourByClient:20,startsPerDay:300,submitsPerDay:50,savesPerHourByClient:1200,uploadsPerHourByClient:200,
   uploadBytesPerDayByClient:2*1024**3,uploadBytesPerDay:10*1024**3,
   filesPerDraft:30,bytesPerDraft:400*1024**2,fileBytes:100*1024**2,attachmentBytes:30*1024**2,
+  // 주소 먼저 읽기(12-14 B판): 주소(IP)마다 시간당 · 하루 문턱. AI 하루 상한은 pulse-request-read.mjs가 센다.
+  readsPerHourByClient:20,readsPerDayByClient:60,
   messagePhotoBytes:15*1024**2, // 문의 사진 한 장(운영 조각 8-B) — 휴대폰 사진이 넉넉히 들어가는 크기
   minimumFreeBytes:20*1024**3,
 });
@@ -59,7 +61,8 @@ const ACTIONS=['buy','install','visit','ask','remember'],WINS=['story','impact',
 // 의뢰서 탭(2026-11-13 — 더하기만): 얼마나 과감하게 · 광고에 꼭 붙일 표시가 있는 업종(none 해당 없음 · unsure 잘 모름) · 목소리. 화면 request-data.mjs의 BOLD · NOTICES · VOICES와 같은 ID다.
 const BOLDS=['safe','twist','wild'],VOICES=['narration','model','none'];
 // 의뢰서 세 막(2026-11-26 — 더하기만): 마무리를 추천대로(rec) · 직접(custom), 마지막 화면(로고만 · 로고 + 한 줄 · 로고 + 안내), 그 한 줄. 화면 request-data.mjs ENDS와 같은 ID다.
-const FINISHES=['rec','custom'],ENDS=['logo','line','info'];
+// 12-14 B판 의뢰서: 마지막 화면에 「로고 + 제품」(product)을 더했다. 장면(scene)과 소리(music)는 B판 초안의 일곱 칸 가운데 둘이다(화면 request-data.mjs SCENES · MUSIC과 같은 ID).
+const FINISHES=['rec','custom'],ENDS=['logo','line','info','product'],SCENES=['gallery','linen','bar'],MUSIC=['warm','night','quiet'];
 const NOTICE_LABEL={'health-food':'건강기능식품',alcohol:'주류','functional-cosmetic':'기능성 화장품','beauty-device':'미용 기기','medical-device':'의료기기',sanitizer:'살균 · 소독 제품',kids:'어린이 제품',finance:'금융 · 투자',game:'게임',clinic:'병의원',academy:'학원','medical-pharma':'의료 · 제약'};
 const NOTICES=[...Object.keys(NOTICE_LABEL),'none','unsure'];
 const POINTS=['전개 · 구성','색감 · 빛','카메라 · 속도','모델 연기','소리 · 음악'];
@@ -69,7 +72,7 @@ const DRAFT_SLOTS=[...REQUEST_SLOTS,...PERSONA_SLOTS];
 // 다국어 · 전용 인물 판 1(2026-11-09, 기획 12-2 「답 구조」 — 더하기만): 고른 모델의 헤어(캐스팅북 헤어 1 · 2 · 3), 소통 언어,
 // 납품 언어, 대상 나라(ISO 두 글자), 견적을 보일 통화(표시만 — 값과 결제는 원화 그대로). 옛 화면이 안 보내면 빈 값으로 채운다.
 // 옷(outfit, 2026-11-10 옷 · 머리 고르기): 고른 모델의 옷 세 벌(fullbody 기본 옷 · look-1 · look-2). 의뢰서에는 칸이 없고 방향을 고를 때 받는다.
-const ANSWER_FIELDS=['name','kind','channels','paid','package','slots','size','useNote','pageUrl','driveUrl','audience','oneThing','action','screenText','avoid','avoidNote','facts','notice','noticeText','win','bold','refs','avoidFeel','models','modelChoice','hair','outfit','voice','date','dateFree','approver','approverName','contactName','company','email','phone','consent','rights','contactLocale','outputLocales','targetMarket','quoteCurrency','personaRequest','finish','endCard','endLine','marketingConsent'];
+const ANSWER_FIELDS=['name','kind','channels','paid','package','slots','size','useNote','pageUrl','driveUrl','audience','oneThing','action','screenText','avoid','avoidNote','facts','notice','noticeText','win','bold','refs','avoidFeel','models','modelChoice','hair','outfit','voice','date','dateFree','approver','approverName','contactName','company','email','phone','consent','rights','contactLocale','outputLocales','targetMarket','quoteCurrency','personaRequest','finish','endCard','endLine','marketingConsent','scene','music'];
 // 12-08 3축 개편: 오리지널 캐릭터(IP01~IP05)도 정식 출연진이다. 유효한 모델 코드는 카탈로그 전체(ALL_CASTING_MODELS: M03 · 아이돌 · 솔로 · 퇴역 다섯 · 오리지널 캐릭터)이고, 2026-12-09 지운 옛 스톡모델 12명의 코드는 더 이상 받지 않는다.
 const MODEL_IDS=ALL_CASTING_MODELS.map(model=>model.id);
 const HAIRS=HAIR_IDS,OUTFITS=OUTFIT_IDS,CURRENCIES=['KRW','USD','JPY','EUR'];
@@ -84,7 +87,7 @@ function personaRequestOf(value){
 }
 const markets=value=>{const out=many(value,null,8,2);if(out.some(code=>!/^[A-Z]{2}$/.test(code)))throw fail('고른 값을 확인해 주세요.');return out;};
 
-export function emptyRequestAnswers(){return {name:'',kind:'',channels:[],paid:false,package:'',slots:{},size:'',useNote:'',pageUrl:'',driveUrl:'',audience:'',oneThing:'',action:'',screenText:'',avoid:[],avoidNote:'',facts:'',notice:'',noticeText:'',win:'',bold:'',refs:[],avoidFeel:'',models:[],modelChoice:'',hair:'',outfit:'',voice:'',date:'',dateFree:false,approver:'',approverName:'',contactName:'',company:'',email:'',phone:'',consent:false,rights:false,contactLocale:'',outputLocales:[],targetMarket:[],quoteCurrency:'',personaRequest:emptyPersonaRequest(),finish:'',endCard:'',endLine:'',marketingConsent:false};}
+export function emptyRequestAnswers(){return {name:'',kind:'',channels:[],paid:false,package:'',slots:{},size:'',useNote:'',pageUrl:'',driveUrl:'',audience:'',oneThing:'',action:'',screenText:'',avoid:[],avoidNote:'',facts:'',notice:'',noticeText:'',win:'',bold:'',refs:[],avoidFeel:'',models:[],modelChoice:'',hair:'',outfit:'',voice:'',date:'',dateFree:false,approver:'',approverName:'',contactName:'',company:'',email:'',phone:'',consent:false,rights:false,contactLocale:'',outputLocales:[],targetMarket:[],quoteCurrency:'',personaRequest:emptyPersonaRequest(),finish:'',endCard:'',endLine:'',marketingConsent:false,scene:'',music:''};}
 // 저장(strict 아님)은 길이 · 제어문자 · 고르는 값만 본다. 칸을 쓰는 중에 형식 때문에 자동 저장이 끊기면 안 된다.
 // 형식(메일 · 번호 · 주소 · 날짜)은 보낼 때 본다. 파일 목록은 서버가 쥐고, 답에서는 「지금 없어요」 표시만 받는다.
 export function normalizeRequestAnswers(input,{strict=false}={}){
@@ -109,6 +112,7 @@ export function normalizeRequestAnswers(input,{strict=false}={}){
     finish:one(input.finish,FINISHES),endCard:one(input.endCard,ENDS),endLine:text(input.endLine,80),
     // 후속 안내 메일 동의(선택, 12-07 Track 1): 접수 · 제작 동의(consent · rights)와 따로다. 비워도 접수 · 제작에 아무 차이가 없고, 납품 뒤 3일 · 14일 후속 메일만 이 값을 본다.
     marketingConsent:input.marketingConsent===true,
+    scene:one(input.scene,SCENES),music:one(input.music,MUSIC),
   };
 }
 // 업로드 형식. 화면에 바로 띄우는 것은 서명을 재서 확인한 PNG · JPEG · MP4 · WebM뿐이고, 나머지는 내려받기 전용으로만 둔다.
@@ -161,7 +165,8 @@ export function requestSummaryRows(a,files=[],personaFiles=null){
 
 // personas: 인물 서비스(pulse-personas.mjs createPersonaService — 스위치 확인 · 인물 만들기). 없으면 맞춤 인물 요청을 받지 않는다.
 // workspaces: 고객 브랜드 서비스(pulse-workspaces.mjs — 판 4 내 모델 다시 쓰기의 붙임 검사 · 담당자). 없으면 다시 쓰기 의뢰를 받지 않는다.
-export function createPulseRequests({store,clientProjects,clock=()=>new Date().toISOString(),freeBytes,personas=null,workspaces=null,intakePaused=null,intakeFull=null}){
+// reader: 주소 먼저 읽기(pulse-request-read.mjs createPulseRequestReader). 없으면 /pulse/api/request/read는 없는 주소다.
+export function createPulseRequests({store,clientProjects,clock=()=>new Date().toISOString(),freeBytes,personas=null,workspaces=null,intakePaused=null,intakeFull=null,reader=null}){
   const directory=()=>resolve(store.directory,'pulse-request-media'),media=()=>resolve(store.directory,'studio-media');
   const inDraft=name=>{if(!/^[a-f0-9-]{36}\.(?:part|mp4|webm|png|jpg|intake)$/.test(name))throw fail('파일 경로를 확인해 주세요.',404);const path=resolve(directory(),name);if(dirname(path)!==directory())throw fail('파일 경로를 확인해 주세요.',404);return path;};
   const inMedia=name=>{if(!/^[a-f0-9-]{36}\.(?:upload|mp4|webm|png|jpg|intake)$/.test(name))throw fail('파일 경로를 확인해 주세요.',404);const path=resolve(media(),name);if(dirname(path)!==media())throw fail('파일 경로를 확인해 주세요.',404);return path;};
@@ -191,9 +196,11 @@ export function createPulseRequests({store,clientProjects,clock=()=>new Date().t
     if(write&&(typeof csrf!=='string'||csrf!==auth.body.csrf))throw fail('화면을 새로 고친 뒤 다시 시도해 주세요.',403);
     return {auth,row};
   }
-  const fileView=file=>({id:file.id,slot:file.slot,fileName:file.fileName,mimeType:file.mimeType,byteSize:file.byteSize,inline:file.inline});
+  const fileView=file=>({id:file.id,slot:file.slot,fileName:file.fileName,mimeType:file.mimeType,byteSize:file.byteSize,inline:file.inline,...(file.source?{source:file.source}:{})});
+  // 읽기 결과(row.read): 손님이 지운 쪽 사진은 뺀다.
+  const readView=row=>{const value=row?.read;if(!object(value))return null;const ids=new Set((row.files||[]).map(file=>file.id));return {...value,images:(Array.isArray(value.images)?value.images:[]).filter(id=>ids.has(id)),logo:ids.has(value.logo)?value.logo:''};};
   // droppedModels는 내리지 않고, 모델 단계를 열어 둘지(modelStepOpen)만 내린다(GA3 · GA4).
-  const view=(row,auth)=>({id:row.id,status:row.status,step:row.step||'',answers:row.answers||emptyRequestAnswers(),files:(row.files||[]).map(fileView),csrf:auth?.body?.csrf,number:row.number||'',...(modelStepOpenOf(row)?{modelStepOpen:true}:{})});
+  const view=(row,auth)=>({id:row.id,status:row.status,step:row.step||'',answers:row.answers||emptyRequestAnswers(),files:(row.files||[]).map(fileView),csrf:auth?.body?.csrf,number:row.number||'',...(modelStepOpenOf(row)?{modelStepOpen:true}:{}),...(object(row.read)?{read:readView(row)}:{})});
 
   function start(input={},{client=''}={}){
     pruneDrafts().catch(()=>{});
@@ -273,6 +280,55 @@ export function createPulseRequests({store,clientProjects,clock=()=>new Date().t
       }catch(error){await unlink(inDraft(diskName)).catch(()=>{});throw error;}
     }catch(error){await handle.close().catch(()=>{});await unlink(temporary).catch(()=>{});throw error;}
   }
+  // 주소 먼저 읽기(12-14 B판, 설계 docs/디자인/PULSE_의뢰서_퀀텀점프_20261214/라이브_설계.md 3절). 몸통은 {url} 또는 {name, note}(+locale)다.
+  // 읽은 쪽 사진 · 로고는 reader가 받아 온 바이트를 초안 파일(source:'page')로 적는다 — 손님 브라우저는 남의 서버로 가지 않는다(검수 GA1 · CA5).
+  // 다시 읽으면 앞의 쪽 파일을 지우고 read를 바꾼다(검수 A2). 쪽을 못 읽어도 200이다(read.ok:false · reason).
+  // 주소 읽기의 AI 하루 상한(reader가 넘기는 max)은 기록으로 센다. 메모리에만 두면 배포로 서버를 다시 켤 때마다 0부터 센다(검수 GA7).
+  const spendRead=max=>store.transaction(()=>{const day=new Date(now()+9*3600000).toISOString().slice(0,10),row=store.get(READ_BUDGET,'ai'),used=row?.day===day?Number(row.used)||0:0;if(used>=max)return false;store.put(READ_BUDGET,'ai',{day,used:used+1});return true;});
+  async function readPage(raw,csrf,input,{client=''}={}){
+    if(!reader)throw fail('의뢰서 요청을 확인해 주세요.',404);
+    draftOf(raw,csrf,{write:true});
+    if(!object(input)||Object.keys(input).some(key=>!['url','name','note','locale'].includes(key)))throw fail('의뢰서 입력 항목을 확인해 주세요.');
+    const url=link(input.url,true,'제품 페이지 주소를 확인해 주세요.'),name=text(input.name,120),note=text(input.note,300),locale=one(input.locale,LOCALES)||'ko';
+    if(!url&&!name)throw fail('제품 페이지 주소나 제품 이름을 알려 주세요.');
+    count('read:'+digest(client),1,REQUEST_LIMITS.readsPerHourByClient,3600000);
+    count('read-day:'+digest(client),1,REQUEST_LIMITS.readsPerDayByClient,86400000);
+    // 같은 초안의 읽기가 겹치면 마지막에 시작한 읽기만 적는다. 먼저 시작해 늦게 끝난 읽기가 새 읽기의 사진을 지우거나 덮지 않게(검수 GA3).
+    const readId=randomUUID();
+    store.transaction(()=>{const {row}=draftOf(raw,csrf,{write:true});if(row.status!=='draft')throw fail('이미 보낸 의뢰서예요.',409);store.put(KIND,row.id,{...row,readId});});
+    const got=await reader.read({url,name,note,locale,spend:spendRead});
+    const incoming=[...(got.photos||[]).map((item,index)=>({...item,slot:'front',fileName:`page-${index+1}`})),...(got.logo?[{...got.logo,slot:'logo',fileName:'page-logo'}]:[])];
+    const written=[];
+    if(incoming.length&&await assertDisk().then(()=>true,()=>false)){
+      await mkdir(directory(),{recursive:true,mode:0o700});
+      for(const item of incoming){
+        if(!['image/png','image/jpeg'].includes(item.mimeType)||!Buffer.isBuffer(item.bytes)||!item.bytes.length||item.bytes.length>REQUEST_LIMITS.fileBytes)continue;
+        const id=randomUUID(),extension=item.mimeType==='image/png'?'png':'jpg',diskName=`${id}.${extension}`;let handle=null;
+        try{handle=await open(inDraft(diskName),'wx',0o600);await handle.writeFile(item.bytes);await handle.close();handle=null;}
+        catch{await handle?.close().catch(()=>{});await unlink(inDraft(diskName)).catch(()=>{});continue;}
+        written.push({id,slot:item.slot,diskName,fileName:`${item.fileName}.${extension}`,mimeType:item.mimeType,byteSize:item.bytes.length,sha256:digest(item.bytes),inline:true,at:clock(),source:'page'});
+      }
+    }
+    let result;
+    try{
+      result=store.transaction(()=>{
+        const {auth,row}=draftOf(raw,csrf,{write:true});
+        if(row.status!=='draft')throw fail('이미 보낸 의뢰서예요.',409);
+        if(row.readId!==readId)throw fail('화면을 새로 고친 뒤 다시 시도해 주세요.',409);
+        // 주소만 넣은 읽기가 실패하면 앞서 읽은 것(쪽 사진 · 로고 · 읽기 결과)을 그대로 둔다. 초안에서 다시 읽기가 막혀도 만들던 초안이 비지 않게(12-14).
+        if(url&&!name&&!got.read?.ok)return {old:[],kept:[],draft:view(row,auth),read:{...got.read,images:[],logo:''}};
+        const old=(row.files||[]).filter(file=>file.source==='page'),kept=[];
+        let files=(row.files||[]).filter(file=>file.source!=='page'),bytes=files.reduce((sum,file)=>sum+(file.byteSize||0),0);
+        for(const file of written){if(files.length>=REQUEST_LIMITS.filesPerDraft||bytes+file.byteSize>REQUEST_LIMITS.bytesPerDraft)continue;files=[...files,file];bytes+=file.byteSize;kept.push(file);}
+        const pageRead={...got.read,images:kept.filter(file=>file.slot==='front').map(file=>file.id),logo:kept.find(file=>file.slot==='logo')?.id||''};
+        const updated={...row,files,bytes,read:pageRead,updatedAt:clock()};store.put(KIND,row.id,updated);
+        return {old,kept,draft:view(updated,auth)};
+      });
+    }catch(error){for(const file of written)await unlink(inDraft(file.diskName)).catch(()=>{});throw error;}
+    for(const file of written)if(!result.kept.includes(file))await unlink(inDraft(file.diskName)).catch(()=>{});
+    for(const file of result.old){await unlink(inDraft(file.diskName)).catch(()=>{});await unlink(inMedia(file.diskName)).catch(()=>{});}
+    return {read:result.read||result.draft.read,draft:result.draft};
+  }
   async function removeFile(raw,csrf,fileId){
     const removed=store.transaction(()=>{
       const {row,auth}=draftOf(raw,csrf,{write:true});
@@ -338,12 +394,15 @@ export function createPulseRequests({store,clientProjects,clock=()=>new Date().t
         if(held?.status!=='sending'||held.sendingId!==sending.sendingId)throw fail('보내는 동안 내용이 바뀌었어요. 다시 보내 주세요.',409);
         // 인물 사진 칸은 프로젝트 자료로 가지 않는다: 맞춤 인물이면 인물 문서의 출처로, 아니면 접수 뒤 지운다(손님이 마음을 바꾼 얼굴 사진).
         const at=clock(),attached=reuse?workspaces.attachedRequest(held,at):null;
-        const no=newNumber(at),personaFiles=sending.files.filter(file=>PERSONA_SLOTS.includes(file.slot)),files=sending.files.filter(file=>!PERSONA_SLOTS.includes(file.slot));
+        // 읽기 결과는 보낸 답의 주소와 같을 때만 옮긴다(다른 탭에서 다른 주소를 읽었거나 주소를 바꾼 뒤 — 검수 GA3 · A2).
+        // 옮기지 않는 읽기가 받아 온 쪽 사진 · 로고는 다른 제품의 것이니 이 의뢰의 자료로 넣지 않고 지운다(검수 GA2).
+        const pageRead=readView(sending),carried=pageRead&&(pageRead.url||'')===(answers.pageUrl||'')?pageRead:null,stale=carried?[]:sending.files.filter(file=>file.source==='page');
+        const no=newNumber(at),personaFiles=sending.files.filter(file=>PERSONA_SLOTS.includes(file.slot)),files=sending.files.filter(file=>!PERSONA_SLOTS.includes(file.slot)&&!stale.includes(file));
         const assets=files.filter(file=>file.inline).map(file=>({id:file.id,diskName:file.diskName,fileName:file.fileName,mimeType:file.mimeType,byteSize:file.byteSize,slot:file.slot,author:'customer',authorId:'customer',authorName:answers.contactName,at:file.at}));
         const attachments=files.filter(file=>!file.inline).map(file=>({id:file.id,diskName:file.diskName,fileName:file.fileName,byteSize:file.byteSize,mimeType:file.mimeType,sha256:file.sha256,kind:'attachment',slot:file.slot}));
         const {consent,rights,...kept}=answers;
         // 내 제품 광고 진단서 1장(12-07): 접수 직후 작업방에 바로 보이는 1차판. 담당자 · 자동화가 request_audit로 정밀판을 올리면 바뀐다.
-        const request={schemaVersion:1,number:no,status:'submitted',submittedAt:at,consentAt:at,answers:kept,files:files.map(fileView),asks:[],notes:[],rounds:[],auditCard:auditFromAnswers(kept,at)};
+        const request={schemaVersion:1,number:no,status:'submitted',submittedAt:at,consentAt:at,answers:kept,files:files.map(fileView),asks:[],notes:[],rounds:[],auditCard:auditFromAnswers(kept,at),...(carried?{read:carried}:{})};
         const studio={...emptyPulseStudio(),assets,request};
         const contact=[answers.contactName,answers.email,answers.phone].filter(Boolean).join(' · ').slice(0,300);
         // 다시 쓰기 의뢰는 붙임을 workspaceRequest로 옮겨 적고(직원이 접수 때 확인한다 — 설계 3-3), 담당자는 그 브랜드 담당(일하는 직원이면).
@@ -351,7 +410,7 @@ export function createPulseRequests({store,clientProjects,clock=()=>new Date().t
         if(custom)personas.create({projectId:project.id,request:{...answers.personaRequest,kind:answers.personaRequest.kind||'virtual'},files:personaFiles,at});
         const opened=clientProjects.open(invite);
         store.put(KIND,row.id,{id:row.id,status:'submitted',createdAt:row.createdAt,submittedAt:at,updatedAt:at,files:[],bytes:0,projectId:project.id,number:no});
-        return {receipt:{number:no,at,projectId:project.id,invite,expiresAt,session:opened.session,csrf:opened.csrf},discard:custom?[]:personaFiles};
+        return {receipt:{number:no,at,projectId:project.id,invite,expiresAt,session:opened.session,csrf:opened.csrf},discard:[...(custom?[]:personaFiles),...stale]};
       });
       for(const file of done.discard)await unlink(inMedia(file.diskName)).catch(()=>{});
       return done.receipt;
@@ -546,7 +605,7 @@ export function createPulseRequests({store,clientProjects,clock=()=>new Date().t
     }catch(error){await handle.close().catch(()=>{});await unlink(temporary).catch(()=>{});throw error;}
   }
   const discardProjectFile=async file=>{await unlink(inMedia(file.diskName)).catch(()=>{});};
-  return {start,read,save,receive,removeFile,draftFilePath,submit,pruneDrafts,retireUnconfirmed,receiveProjectFile,receivePersonaFile,receiveMessagePhoto,discardProjectFile,limits:REQUEST_LIMITS};
+  return {start,read,save,readPage,receive,removeFile,draftFilePath,submit,pruneDrafts,retireUnconfirmed,receiveProjectFile,receivePersonaFile,receiveMessagePhoto,discardProjectFile,limits:REQUEST_LIMITS};
 }
 export async function streamDraftFile(res,{paths,file},req){
   let path,info;
@@ -1140,7 +1199,9 @@ const CHANNEL_MAP={shorts:['instagram','tiktok','youtube'],youtube:['youtube','w
 const PACKAGE_SECONDS={s15:15,s30:30,s60:60,corp:30};
 const OBJECTIVE={buy:'sales',install:'sales',visit:'sales',ask:'sales',remember:'brand'};
 const WIN_LABEL={story:'이야기로 여운을',impact:'한 장면의 임팩트로',laugh:'웃음으로 퍼지게',ask:'맡김'};
-const END_LABEL={logo:'로고만',line:'로고 + 한 줄',info:'로고 + 안내'};
+const END_LABEL={logo:'로고만',line:'로고 + 한 줄',info:'로고 + 안내',product:'로고 + 제품'};
+// 새 의뢰서(request-draft.mjs) 화면의 이름 그대로 — 담당자가 손님이 고른 이름으로 읽는다.
+const SCENE_LABEL={gallery:'콘크리트 갤러리',linen:'창가의 하얀 침구',bar:'밤의 바'},MUSIC_LABEL={warm:'따뜻한 연주',night:'낮은 신스',quiet:'음악 없이'};
 // 마무리(11-26 세 막)의 제작 메모 줄. 손님이 마무리 화면에서 본 것과 같은 규칙 하나로 낸다(화면 request-data.mjs endShown · request-flow.mjs more의 추천 목록).
 // · 사진 주문: 마지막 화면 칸이 없다. 추천대로면 첫 장을 먼저 보여 드리고 방향을 맞춘다(방향 두 안은 사진 주문에 없다 — 아래 사진 상품 409).
 // · 영상 주문: 추천대로면 화면 추천 목록의 기본값(마지막 화면은 로고 + 한 줄, 문구는 담당자가 써서 미리 보여 드림). 직접이면 지금 고른 마지막 화면과,
@@ -1179,7 +1240,7 @@ export function carryToStrategy(strategy,a,stamp){
   put('durationSeconds',PACKAGE_SECONDS[a.package]||null);put('distribution',a.paid?'paid':'');
   put('screenCopy',a.screenText);put('destinationUrl',/^https:\/\//.test(a.pageUrl||'')?a.pageUrl:'');put('proposedDeadline',a.date);
   const refs=(a.refs||[]).map(ref=>[ref.url,(ref.points||[]).join(', '),ref.why].filter(Boolean).join(' — ')).filter(Boolean);
-  const lines=[a.win&&`무엇으로 이길지: ${WIN_LABEL[a.win]}`,a.bold&&`얼마나 과감하게: ${BOLD_LABEL[a.bold]}`,a.voice&&`목소리: ${VOICE_LABEL[a.voice]}`,noticeLine(a),refs.length&&`참고 광고: ${refs.join(' / ')}`,a.avoidFeel&&`피할 느낌: ${a.avoidFeel}`,[...(a.avoid||[]),a.avoidNote].filter(Boolean).length&&`피할 말: ${[...(a.avoid||[]),a.avoidNote].filter(Boolean).join(', ')}`,a.models?.[1]&&`함께 고민 중인 모델: ${a.models[1]}`,a.size&&`크기: ${a.size}`,a.useNote&&`쓰는 법: ${a.useNote}`,a.driveUrl&&`드라이브: ${a.driveUrl}`,a.approver==='many'&&`여러 명이 확인${a.approverName?` · 최종 ${a.approverName}`:''}`,...finishLines(a)].filter(Boolean).map(oneLine);
+  const lines=[a.win&&`무엇으로 이길지: ${WIN_LABEL[a.win]}`,a.bold&&`얼마나 과감하게: ${BOLD_LABEL[a.bold]}`,a.voice&&`목소리: ${VOICE_LABEL[a.voice]}`,noticeLine(a),refs.length&&`참고 광고: ${refs.join(' / ')}`,a.avoidFeel&&`피할 느낌: ${a.avoidFeel}`,[...(a.avoid||[]),a.avoidNote].filter(Boolean).length&&`피할 말: ${[...(a.avoid||[]),a.avoidNote].filter(Boolean).join(', ')}`,a.models?.[1]&&`함께 고민 중인 모델: ${a.models[1]}`,a.size&&`크기: ${a.size}`,a.useNote&&`쓰는 법: ${a.useNote}`,a.driveUrl&&`드라이브: ${a.driveUrl}`,a.approver==='many'&&`여러 명이 확인${a.approverName?` · 최종 ${a.approverName}`:''}`,a.scene&&`장면: ${SCENE_LABEL[a.scene]}`,a.music&&`소리: ${MUSIC_LABEL[a.music]}`,...finishLines(a)].filter(Boolean).map(oneLine);
   put('notes',fitNotes(lines));
   // 고른 모델의 헤어는 그 모델이 제작 설계의 모델일 때만 옮긴다(헤어 1 · 2 · 3은 모델마다 다르다). 전용 인물이 붙어 있으면 카탈로그 모델을 넣지 않는다.
   const casting={...data.castingSelection};if(a.models?.[0]&&!casting.modelId&&!personaRefOf(casting.personaRef))casting.modelId=a.models[0];

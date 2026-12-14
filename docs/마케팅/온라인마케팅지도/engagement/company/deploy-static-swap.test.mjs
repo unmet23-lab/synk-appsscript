@@ -14,13 +14,15 @@ const git=args=>execFileSync('git',args,{cwd:repository,maxBuffer:256*1024*1024}
 
 test('policy keeps every server-read file in the image',()=>{
   for(const path of [C+'/public/app.js',C+'/public/index.html',C+'/public/pulse-app/assets/casting/m01.webp',C+'/public/pulse-app/i18n/en.mjs','tools/company-messenger/public/app.js','experiences/teacher-world/app.mjs','experiences/atlas-lab/lab.js','atlas/ask.js'])assert.equal(isStatic(path),true,path);
-  for(const path of [C+'/server.mjs',C+'/public/publish-rules.js',C+'/public/subtitle-lab.js',C+'/public/pulse-app/casting-catalog.mjs',C+'/public/pulse-app/casting-choice.mjs',C+'/public/pulse-app/i18n.mjs',C+'/public/pulse-app/demo-assets/scene-1.png','atlas/engine.js','atlas/domain.js','experiences/atlas-lab/interpretation.mjs','experiences/atlas-lab/model-extraction.mjs','docs/브랜드_폰트/SUIT/SUIT-Variable.woff2','tools/company-messenger/server.mjs'])assert.equal(isStatic(path),false,path);
+  for(const path of [C+'/server.mjs',C+'/public/publish-rules.js',C+'/public/subtitle-lab.js',C+'/public/pulse-app/casting-catalog.mjs',C+'/public/pulse-app/casting-choice.mjs',C+'/public/pulse-app/i18n.mjs',C+'/public/pulse-app/request-data.mjs',C+'/public/pulse-app/demo-assets/scene-1.png','atlas/engine.js','atlas/domain.js','experiences/atlas-lab/interpretation.mjs','experiences/atlas-lab/model-extraction.mjs','docs/브랜드_폰트/SUIT/SUIT-Variable.woff2','tools/company-messenger/server.mjs'])assert.equal(isStatic(path),false,path);
   assert.equal(policy.directories,undefined,'every file is judged on its own origin, never a whole folder');
 });
 
 // Every Docker COPY source, expanded against git: the release files a server module could reach.
 function imageFiles(){
-  const tracked=new Set(git(['ls-files','-z']).split('\0').filter(Boolean)),files=new Set();
+  // A push's new files are not tracked yet: tools/관련시험.js names them in SYNK_새파일, so a new server module's import is seen before
+  // the push, not only by the worker on the commit (12-15: pulse-request-read.mjs -> request-data.mjs passed here and broke there).
+  const tracked=new Set([...git(['ls-files','-z']).split('\0').filter(Boolean),...JSON.parse(process.env.SYNK_새파일||'[]')]),files=new Set();
   for(const line of readFileSync(join(here,'Dockerfile'),'utf8').split('\n').filter(line=>/^COPY \[/.test(line))){
     const sources=JSON.parse(line.slice(5)).slice(0,-1);
     for(const source of sources){

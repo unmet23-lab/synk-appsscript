@@ -102,7 +102,9 @@
 // v97(12-10): 옛 스톡모델 삭제 후속 — 예시 방향 · 완성 광고 출연 이름 · 권리 안내 · 지운 모델 제안 대체 카드를 고치고 셸 캐시 갱신.
 // v98(12-10): 옛 스톡모델 삭제 3차 보완 — 의뢰서 모델 단계 유지 · 지운 제안 모델의 방향 고르기 대체 모델 · 광고 기획 서고 안내 문구를 고치고 셸 캐시 갱신.
 // 퇴역한 다섯 명의 대표 사진은 예전 방이 읽으므로 셸 목록에 그대로 둔다.
-const CACHE = 'synk-pulse-shell-v99-stock12-final-20261210';
+// v100(12-14): 새 의뢰서(퀀텀점프 시안 B 룩북) — 주소 하나로 초안부터 보여 주는 request-draft.mjs · request-draft.css를 셸 목록에, 초안 장면 세 장은 받을 때 담는 목록에 둔다.
+// 소리 두 곡(assets/request/draft-music-*.mp3)은 브라우저가 나눠 받기(206)로 받아 캐시에 넣을 수 없으므로 목록에 넣지 않는다. app.mjs · request-backend.mjs · i18n/en.mjs · 글꼴 조각도 바뀌었다.
+const CACHE = 'synk-pulse-shell-v100-request-draft-20261214';
 const BASE = '/pulse-app/';
 const FILES = ['production.css','preview.css','production-ui.mjs','production-context.mjs','deliverables-view.mjs','feedback-rounds-view.mjs','preview-view.mjs','animatic-player.mjs','index.html','app.css','casting.css','casting-view.mjs','casting-catalog.mjs','films-view.mjs','assets/casting/m03.webp','app.mjs','entry-handoff.mjs','views.mjs','strategy-view.mjs','kickoff-view.mjs','changes-view.mjs','scene-requests-view.mjs','schedule-view.mjs','demo.mjs','api.mjs','live.mjs','push.mjs','install.mjs','manifest.webmanifest','assets/brand-pulse.webp','assets/InterTight.woff2','assets/SYNKLatin-Regular.woff2','assets/SYNKLatin-SemiBold.woff2','assets/SYNKLatin-Bold.woff2','assets/DMMono.ttf','assets/stage/hero-camera.webp','assets/stage/stage-strategy.webp','assets/stage/stage-direction.webp','assets/stage/stage-concepts.webp','assets/stage/stage-storyboard.webp','assets/stage/stage-review.webp','assets/stage/stage-history.webp','icons/icon-192.png','icons/icon-512.png'].map(name=>BASE+name);
 // 11-03 아이돌 두 팀 여덟 명 · 12-08 아이돌 2호 두 팀 여덟 명도 셸에 둔다.
@@ -118,12 +120,14 @@ FILES.push(BASE+'i18n.mjs',BASE+'i18n/en.mjs',BASE+'casting-choice.mjs',BASE+'lo
 FILES.push(BASE+'persona-view.mjs');
 FILES.push(BASE+'my-models.mjs');
 FILES.push(BASE+'boot-locale.js');
+FILES.push(BASE+'request-draft.mjs',BASE+'request-draft.css');
 // 미리 받지 않고, 화면이 받을 때 담아 두는 파일(그 뒤로는 끊겨도 그대로 쓴다). 영어 제목 글꼴 B(15KB, 11-11)는 아래 따로 더한다 — 영어 화면에서만 받는다.
 const RUNTIME = ['assets/SUIT.woff2','assets/NotoSerifKR-300.woff2','assets/SYNKSans-pulse-rest.woff2','assets/NotoSerifKR-300-rest.woff2'].map(name=>BASE+name);
 RUNTIME.push(BASE+'marketing-view.mjs');
 // 인플루언서 광고 칸 모듈(11-22 조각 ①)도 스위치(features.people)가 켜진 손님이 칸을 처음 열 때만 받는다. 직원 「채널 명단」 화면 모듈은 담지 않는다.
 RUNTIME.push(BASE+'people-view.mjs');
 RUNTIME.push(BASE+'share-view.mjs');
+for(const scene of ['gallery','linen','bar'])RUNTIME.push(BASE+'assets/request/draft-scene-'+scene+'.webp');
 RUNTIME.push(BASE+'assets/NotoSerifDisplay-Light-latin.woff2');
 const ALLOWED = new Set([...FILES,...RUNTIME]);
 self.addEventListener('install',event=>event.waitUntil(caches.open(CACHE).then(cache=>cache.addAll(FILES))));
