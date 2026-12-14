@@ -1,0 +1,24 @@
+{
+  "id": "01-youtube-en",
+  "brand": "LAB",
+  "platform": "youtube",
+  "account": "@synklabusa",
+  "format": "shorts",
+  "language": "en",
+  "audioLanguage": "ko",
+  "title": "My Korean friend replied ㄱㅇㅇ to my selfie?! 😳 #learnkorean",
+  "caption": "In Korean chats, people often skip the vowels and text using just initial consonants — a casual shorthand built from 초성 (cho-seong), the first sound of each syllable. That's how 귀여워 (gwi-yeo-wo, \"so cute\") shrinks to ㄱㅇㅇ and 감사 (gam-sa, \"thanks\") turns into ㄱㅅ until your screen looks like secret code. It's a fun, fast way to text friends, but don't use it with elders or teachers.\n\nWords in this video:\nㄱㅇㅇ (gwi-yeo-wo) — So cute (short for 귀여워)\n귀여워 (gwi-yeo-wo) — So cute\nㄱㅅ (gam-sa) — Thanks (short for 감사)\n감사 (gam-sa) — Thanks\nㅇㅋ (o-ke-i) — OK (short for 오케이)\nㅎㅎ (heh-heh) — Hehe\nㄱㄱ (go-go) — Let's go (short for 고고)\nㅂㅂ (ba-i-ba-i) — Bye-bye (short for 바이바이)\n\nSYNK LAB\n#learnkorean #koreanslang #koreantexting #koreanlanguage #shorts\n\nTry it here https://synk.im/korean/idioms/",
+  "pinnedComment": "If your friend texted you ㄱㅇㅇ, what would you reply in Korean consonants only? 👇",
+  "alt": [
+    "A needle-felt miniature bedroom at night. Mongle, a coral felt blob mascot with no mouth, sends a selfie to a Korean friend, Minji, who replies only ㄱㅇㅇ. Mongle freezes, tilts sideways and sees a little face in the letters, then sends ???. Minji sends ㄱㅇㅇ!! again, then 귀여워!! — and the vowels fly up into the three consonants to spell 귀여워 (gwi-yeo-wo, so cute). Mongle blushes and bounces on the bed saying 귀여워…?!, then types 감사 and drops the vowels to proudly send ㄱㅅ (thanks). Minji floods back ㅇㅋ ㅎㅎ ㄱㄱ ㄱㅇㅇ ㅂㅂ and Mongle flops back onto the pillow."
+  ],
+  "madeForKids": false,
+  "alteredContent": false,
+  "category": "Education",
+  "_비고": "video.mp4 = e67 최종본(음량마감). 게시글은 카본 초안(12-14 · gemini.google.com 대화 a614e3999c3037d2) — 겹친 ㄱㅇㅇ 줄 하나를 빼고 ㅎㅎ 읽기를 heh-heh로만 다듬음. 어린이 전용 아님. 합성 표시: 켜지 않음 — 펠트 미니어처 꾸민 장면이고 실제 사람 · 사건을 흉내 내지 않으며, 목소리는 특정인이 아닌 TTS.",
+  "version": "e67-en-v1",
+  "자동끝줄": {
+    "문단": "Try it here https://synk.im/korean/idioms/",
+    "원고해시": "34ebec93af11d8bed52569e995bc0aa2935f459307b71b7e45b40c82916ba378"
+  }
+}

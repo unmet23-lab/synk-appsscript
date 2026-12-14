@@ -1,0 +1,63 @@
+{
+  "_예산": 120,
+  "_배우는말": [
+    {
+      "말": "귀여워",
+      "한글": "귀여워…?!",
+      "읽기": "gwi-yeo-wo",
+      "뜻": "so cute?!",
+      "초": 2.4,
+      "칸": [
+        "s4"
+      ],
+      "음성": [
+        "m7"
+      ]
+    }
+  ],
+  "s1": {
+    "model": "Omni 1.2 Flash",
+    "n": 1,
+    "cost": "9",
+    "dur": "3초",
+    "proj": "omni",
+    "start": "s1",
+    "key": "leans its whole dome a little to one side toward the phone"
+  },
+  "s2": {
+    "model": "Omni 1.2 Flash",
+    "n": 1,
+    "cost": "9",
+    "dur": "3초",
+    "proj": "omni",
+    "start": "s2",
+    "key": "stays frozen still in shock, its bead eyes slowly growing even bigger"
+  },
+  "s3": {
+    "model": "Omni 1.2 Flash",
+    "n": 1,
+    "cost": "9",
+    "dur": "3초",
+    "proj": "omni",
+    "start": "s3",
+    "key": "slowly leans its whole dome even further over to one side"
+  },
+  "s4": {
+    "model": "Omni 1.2 Flash",
+    "n": 1,
+    "cost": "9",
+    "dur": "3초",
+    "proj": "omni",
+    "start": "s4",
+    "key": "hops happily on the soft quilt three times"
+  },
+  "s5": {
+    "model": "Omni 1.2 Flash",
+    "n": 1,
+    "cost": "9",
+    "dur": "3초",
+    "proj": "omni",
+    "start": "s5",
+    "key": "slowly melts deeper back into the soft pillow"
+  }
+}

@@ -1,0 +1,5 @@
+Use your image generation tool to create exactly ONE image. Do not write code, do not edit files, do not run shell commands. After the image is generated, reply with one short line describing it.
+
+IMAGE BRIEF: a square 1:1 profile photo for a chat app — a handmade needle-felt miniature photographed with a macro lens. KKAMONG (keep 100% identical to the attached Kkamong reference): the dark-brown needle-felted little character from the reference, with exactly the same shape, colours, eyes and small details as the reference, smiling happily with its eyes, centred, from the chest up, filling most of the square. Plain soft warm-yellow felt background. Cozy, cute, crisp.
+
+Only Kkamong, nobody else. Absolutely no text, letters, numbers, symbols, icons, logos, emoji or watermarks anywhere. No hearts, no sparkles.

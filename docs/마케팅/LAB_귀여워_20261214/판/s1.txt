@@ -1,0 +1,16 @@
+Use your image generation tool to create exactly ONE image. Do not write code, do not edit files, do not run shell commands. After the image is generated, reply with one short line describing it.
+
+IMAGE BRIEF — one panel of a vertical comedy short: a handmade needle-felt miniature diorama photographed with a macro lens, portrait 9:16 (1080x1920), gentle depth of field, cozy handmade wool-felt textures everywhere, cute but crisp and refined (for young adults learning Korean). Everything — bed, pillow, lamp, phone, walls — is needle-felt and wool craft.
+
+MONGLE (keep 100% identical to the attached Mongle reference): the coral-pink needle-felted wool dome-shaped mascot — coral wool colour, fine felted fuzz, scalloped bottom hem with one thin continuous cream running stitch, two glossy black bead eyes with NO whites. Mongle has NO nose and NO mouth, ever, in every emotion. Its feelings show ONLY through its bead eyes (they may grow bigger and rounder, shrink into tiny dots, curve into happy arcs), pink felt blush, light-blue felt sweat drops, and the tilt, squash and stretch of its whole soft dome body. Mongle has NO arms, NO legs, NO hands, NO feet, NO tail and NO neck, ever — its sides are always smooth and round, it NEVER holds anything.
+
+ROOM (the same in every panel): a small cozy felt bedroom at night. Dark navy window with a few tiny felt stars on the left wall. A low bed with a cream wool quilt and ONE big round soft cream pillow against the back wall. A small warm felt bedside lamp glowing soft amber on the right. On the quilt in the middle stands a small light-wood felt phone stand holding ONE big felt smartphone (about as tall as Mongle) whose screen is a plain soft glowing pale-white rectangle — completely blank, no icons, no text. Warm amber lamp light mixed with the cool white glow of the phone.
+
+Attached images in order: (1) Mongle reference, (2) the room reference.
+
+SCENE:
+WIDE SHOT of the room from reference 2: MONGLE sits on the quilt in the lower middle, facing the big phone on its stand (phone slightly to the right, its blank screen turned toward Mongle and a little toward camera), Mongle's dome tilted a little to one side as if posing for a selfie, happy arc eyes, soft pink blush. The phone screen glows bright white (a camera flash moment) lighting Mongle's face.
+
+LAYOUT: keep the TOP 18% of the image calm and uncluttered — titles and chat bubbles will be added later. Keep important things away from the bottom 15%.
+
+Only what is described, nobody else — no people, no hands. Absolutely no text, letters, numbers, symbols, icons, labels, logos, speech bubbles, emoji or watermarks anywhere (the phone screen is a blank glowing rectangle). No real brands. No rings, holes or dense dot patterns anywhere. No steam, no smoke, no cartoon motion lines, no hearts, no sparkles. Mongle's open bead eyes are plain glossy black with no whites; Mongle has NO nose, NO mouth, NO arms, NO hands, NO legs and NO feet.

@@ -1,0 +1,10 @@
+{
+  "note": "LAB 영어 E67 「ㄱㅇㅇ = 귀여워」(2026-12-14 제작 · 슬롯 12-17 21:00 뉴욕) — 몽글 소진(ssfm-v30). 배우는 말 「귀여워」 자연 속도 한 번(tempo 0.95), speed 감속 없음.",
+  "voice": { "id": "tc_666a9871abcf27a5169850d0", "name": "소진" },
+  "defaults": { "model": "ssfm-v30", "lang": "ko", "emotion": "normal", "intensity": 0.9, "tempo": 1, "seed": 1315, "lufs": -16 },
+  "out": "../remotion/public/vo",
+  "trim": "both",
+  "lines": [
+    { "id": "m7", "text": "귀여워…?!", "prev": "한국 친구가 보낸 자음 세 개가 '귀여워'라는 뜻이었다는 걸 알게 된 학생이, 수줍고 기뻐서 볼이 빨개진 채 되읽는다.", "next": "", "emotion": "happy", "intensity": 0.9, "tempo": 0.95, "seed": 1707 }
+  ]
+}
