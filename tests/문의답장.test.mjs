@@ -4528,6 +4528,21 @@ test('13회차 GPT E3: 카드 밖 그 분의 다른 문의를 보내기 직전�
   assert.deepEqual([카드원장(p, 학생카드).state, 카드원장(p, 학생카드).result], ['failed', 'CHANGED']);
 });
 
+test('문의 답장 예약만 승인함을 한 번에 60초까지 기다리며 확인하지 못한 저장은 실패로 남긴다', async (t) => {
+  for (const [명령, 한도, 지연] of [['동기화', 60_000, false], ['동기화', 60_000, true], ['결정처리', undefined, false]]) {
+    const p = 판(t), ws = 가짜작업실([]), 대기 = [];
+    const 동기화 = async (옵션) => {
+      대기.push(옵션.시간제한ms);
+      return 지연 ? { ok: false, timeout: true } : { ok: true, first: { ok: true, stored: true }, fullItems: [] };
+    };
+    const r = await 실행(p, [명령, '--실행', '--json'], { ws, 운영자리시험: true, 워크스페이스동기화: 동기화, 경고: () => {} });
+    assert.deepEqual(대기, [한도, 한도]);
+    assert.equal(r.code, 지연 ? 1 : 0, r.글);
+    assert.equal(JSON.parse(r.글).syncFailed, 지연 || undefined);
+    assert.equal(ws.기록.sends.length, 0);
+  }
+});
+
 test('13회차 GPT E4: 운영 자리의 결정 처리는 기다리는 카드가 없어도 승인함 판 저장에 실패했으면 회차를 실패로 알린다', async (t) => {
   for (const [이름, 답, code] of [
     ['판 저장 실패', { ok: true, first: { ok: true, stored: false }, fullItems: [] }, 1],
