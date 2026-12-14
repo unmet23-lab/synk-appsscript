@@ -509,13 +509,16 @@ test('Wave 4B 구역 자리와 탭 계약: 새 구역이 정해진 두 구역 �
   assert.ok(f72.includes('href="/path/app/#arrival72"') && f72.includes('href="/study-abroad/check/"'));
   // 12월 13일 이후 교육과 제품을 나누고, 광고는 엔터테인먼트에서 안내한다.
   const shift = page('/en/shift/');
-  const academy = sectionOf(shift, 'academy');
+  const academy = shift.match(/<article\b[^>]*id="academy"[^>]*>([\s\S]*?)<\/article>/)?.[1];
+  assert.ok(academy, '영문 교육팀 카드에는 #academy가 있어야 한다');
   assert.deepEqual([...academy.matchAll(/<a [^>]*href="([^"]+)"/g)].map((m) => m[1]), ['/en/ai/']);
   assert.ok(shift.includes('href="/shift/ai-one-task/"') && shift.includes('href="#platform"'));
   assert.ok(page('/en/entertainment/').includes('href="/en/entertainment/marketing/"'));
-  const arrival = page('/community/').match(/<div class="cm-paths">([\s\S]*?)<\/div>/)?.[1] || '';
-  assert.match(arrival, /<a href="\/path\/app\/#arrival72">첫 72시간 체크리스트<\/a>/);
-  assert.match(arrival, /<a href="\/path\/app\/">PATH 앱<\/a>/);
+  const arrival = page('/community/').match(/<div class="arv-actions">([\s\S]*?)<\/div>/)?.[1] || '';
+  const actions = [...arrival.matchAll(/<a href="([^"]+)">([\s\S]*?)<\/a>/g)];
+  assert.deepEqual(actions.map((a) => a[1]), ['/path/app/#arrival72', '/path/app/', '/study-abroad/']);
+  assert.match(actions[0][2], /첫 72시간 체크리스트/);
+  assert.match(actions[1][2], /PATH 앱/);
 });
 
 test('Wave 4B 허브 바로가기: 탭마다 정해진 주소 그대로, 바깥 주소는 새 창과 noopener, 다크 칸 대비 규칙', () => {
@@ -625,5 +628,33 @@ test('한영 홈에서 강의장 로고와 시간표를 함께 불러오고 광�
     for (const attr of ['muted', 'loop', 'playsinline']) assert.match(film, new RegExp('\\s' + attr + '(?:\\s|=|>)'));
     assert.doesNotMatch(film, /\s(?:controls|autoplay)\b/);
     assert.doesNotMatch(media('studio'), /<button\b|himkkeot/i);
+  }
+});
+
+test('회사와 두 사업부에서 인물과 작품을 보기 전에 사업과 팀을 알 수 있다', () => {
+  const text = (s) => s.replace(/<(script|style|header)\b[^>]*>[\s\S]*?<\/\1>/gi, '')
+    .replace(/<!--[\s\S]*?-->|<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
+  const body = (route) => page(route).match(/<main\b[^>]*>([\s\S]*?)<\/main>/)?.[1] || '';
+  for (const base of ['/', '/en/']) {
+    const ent = body(base + 'entertainment/');
+    const shift = body(base + 'shift/');
+    const about = body(base + 'founder/');
+    const home = sectionOf(page(base), 'gate');
+    for (const [division, names] of [[ent, ['STUDIOS', 'PULSE', 'LIFE']], [shift, ['PRODUCTS', 'LABS', 'ACADEMY']]]) {
+      assert.equal((division.match(/<h1\b/g) || []).length, 1);
+      for (const team of names) {
+        for (const area of [division, home, about]) {
+          assert.match(text(area), new RegExp('\\b' + team + '\\b', 'i'), base + team);
+        }
+      }
+    }
+    const early = text(ent).split(/RIVET|리벳/i)[0];
+    assert.match(early, /광고|브랜드|commercial|brand|advertising|campaign/i);
+    assert.match(about, /yuho-founder[^"]+\.webp/);
+    assert.match(text(about), /양유호|Yuho|Yu Ho/i);
+    assert.doesNotMatch(about.split('</h1>')[0], /group-noctin|group-rivet/);
+    assert.match(text(shift), /연구|research/i);
+    assert.match(text(body(base + 'ai/')), /2027/);
+    assert.doesNotMatch(text(body(base + 'entertainment/life/')).match(/^.{0,95}/)[0], /왜 이 학과를 골랐나요/);
   }
 });

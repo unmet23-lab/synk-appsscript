@@ -1,0 +1,480 @@
+#gate.ov-gate {
+  display: block;
+  position: static;
+  width: 100%;
+  max-width: none;
+  min-height: 0;
+  height: auto;
+  margin: 0;
+  padding: clamp(64px, 7.5vh, 96px) clamp(24px, 5vw, 96px);
+  background: #ffffff;
+  background-image: none;
+  color: #0b0b0b;
+  border: 0;
+  border-top: 1px solid #e5e5e5;
+  box-sizing: border-box;
+  font-family: "SUIT", "Inter Tight", -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
+  word-break: keep-all;
+  overflow-wrap: break-word;
+  -webkit-font-smoothing: antialiased;
+}
+
+#gate.ov-gate *,
+#gate.ov-gate *::before,
+#gate.ov-gate *::after {
+  box-sizing: border-box;
+}
+
+#gate.ov-gate::before,
+#gate.ov-gate::after,
+#gate.ov-gate *::before,
+#gate.ov-gate *::after {
+  content: none !important;
+  display: none !important;
+}
+
+#gate.ov-gate .gate-in.ov-in {
+  display: block;
+  width: 100%;
+  max-width: 1420px;
+  margin: 0 auto;
+  padding: 0;
+  background: transparent;
+  border: 0;
+  box-shadow: none;
+}
+
+#gate.ov-gate .ov-top {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: end;
+  gap: 12px 32px;
+  margin: 0 0 clamp(36px, 4.6vh, 52px) 0;
+  padding: 0 0 clamp(20px, 2.5vh, 28px) 0;
+  border-bottom: 1px solid #e0e0e0;
+}
+
+#gate.ov-gate .ov-title {
+  margin: 0;
+  padding: 0;
+  min-width: 0;
+  font-size: clamp(28px, 2.5vw, 36px);
+  font-weight: 700;
+  line-height: 1.24;
+  letter-spacing: -0.028em;
+  color: #0b0b0b;
+  text-wrap: balance;
+}
+
+#gate.ov-gate .ov-top-links {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 22px;
+  min-width: 0;
+}
+
+#gate.ov-gate .ov-top-link,
+#gate.ov-gate .ov-div-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 44px;
+  margin: 0;
+  padding: 4px 0;
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1.35;
+  letter-spacing: -0.01em;
+  color: #0b0b0b;
+  text-decoration: none;
+}
+
+#gate.ov-gate .ov-link-arr {
+  display: inline-block;
+  font-size: 14px;
+  font-weight: 400;
+  color: #595959;
+  transition: transform 0.18s ease, color 0.18s ease;
+}
+
+#gate.ov-gate .ov-top-link:hover .ov-link-arr,
+#gate.ov-gate .ov-div-link:hover .ov-link-arr {
+  color: #0b0b0b;
+  transform: translateX(3px);
+}
+
+#gate.ov-gate .ov-top-link:hover,
+#gate.ov-gate .ov-div-link:hover {
+  text-decoration: underline;
+  text-underline-offset: 4px;
+  text-decoration-thickness: 1px;
+}
+
+#gate.ov-gate .ways.ov-ways {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  margin: 0;
+  padding: 0;
+  width: 100%;
+  max-width: none;
+  background: transparent;
+  border: 0;
+  box-shadow: none;
+}
+
+#gate.ov-gate .ways-head.ov-col-head {
+  display: block;
+  align-self: stretch;
+  min-width: 0;
+  margin: 0;
+  padding: 0 0 18px 0;
+  background: transparent;
+  border: 0;
+  border-bottom: 2px solid #0b0b0b;
+  border-radius: 0;
+  font-size: clamp(26px, 2.05vw, 30px);
+  font-weight: 700;
+  line-height: 1.24;
+  letter-spacing: -0.025em;
+  color: #0b0b0b;
+  text-transform: none;
+  text-wrap: balance;
+}
+
+#gate.ov-gate a.way.ov-way {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: start;
+  align-self: stretch;
+  column-gap: 20px;
+  width: 100%;
+  height: auto;
+  min-width: 0;
+  min-height: 48px;
+  margin: 0;
+  padding: 24px 0;
+  background: transparent;
+  border: 0;
+  border-bottom: 1px solid #dcdcdc;
+  border-radius: 0;
+  box-shadow: none;
+  color: #0b0b0b;
+  text-decoration: none;
+  transform: none;
+  transition: border-color 0.18s ease;
+}
+
+#gate.ov-gate a.way.ov-way:hover {
+  background: transparent;
+  border-bottom-color: #0b0b0b;
+  box-shadow: none;
+  transform: none;
+}
+
+#gate.ov-gate .way-body.ov-way-body {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+}
+
+#gate.ov-gate .ov-way-head {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  min-width: 0;
+}
+
+#gate.ov-gate .way-name.ov-way-name {
+  margin: 0;
+  padding: 0;
+  min-width: 0;
+  font-size: clamp(22px, 1.63vw, 24.5px);
+  font-weight: 700;
+  line-height: 1.3;
+  letter-spacing: -0.022em;
+  color: #0b0b0b;
+}
+
+#gate.ov-gate .ov-team {
+  font-family: "Inter Tight", "SUIT", -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.2;
+  letter-spacing: 0.08em;
+  color: #262626;
+  background: transparent;
+  border: 0;
+  padding: 0;
+  white-space: nowrap;
+}
+
+#gate.ov-gate .way-lang.ov-lang {
+  display: inline-block;
+  margin: 0 0 0 4px;
+  padding: 0;
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+  font-size: 13.5px;
+  font-weight: 500;
+  line-height: 1.25;
+  letter-spacing: -0.01em;
+  color: #525252;
+  white-space: nowrap;
+}
+
+#gate.ov-gate .way-desc.ov-way-desc {
+  display: block;
+  min-width: 0;
+  max-width: 54ch;
+  margin: 0;
+  padding: 0;
+  font-size: 15.5px;
+  font-weight: 400;
+  line-height: 1.54;
+  letter-spacing: -0.01em;
+  color: #3d3d3d;
+  text-wrap: pretty;
+}
+
+#gate.ov-gate .way-arr.ov-arr {
+  display: inline-block;
+  margin: 4px 0 0 0;
+  padding: 0;
+  width: auto;
+  height: auto;
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+  font-size: 17px;
+  font-weight: 400;
+  line-height: 1.3;
+  color: #595959;
+  transition: transform 0.18s ease, color 0.18s ease;
+}
+
+#gate.ov-gate a.way.ov-way:hover .way-arr.ov-arr {
+  color: #0b0b0b;
+  transform: translateX(3px);
+}
+
+#gate.ov-gate .ov-divs {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  margin: 14px 0 0 0;
+  padding: 0;
+}
+
+#gate.ov-gate .ov-div-link {
+  justify-self: start;
+}
+
+#gate.ov-gate a:focus-visible {
+  outline: 2px solid #0b0b0b;
+  outline-offset: 3px;
+  border-radius: 2px;
+}
+
+@media (min-width: 681px) {
+  #gate.ov-gate .ways.ov-ways {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    column-gap: clamp(48px, 5.5vw, 88px);
+    row-gap: 0;
+    align-items: stretch;
+  }
+
+  #gate.ov-gate .ways.ov-ways > :nth-child(1) { grid-column: 1; grid-row: 1; }
+  #gate.ov-gate .ways.ov-ways > :nth-child(2) { grid-column: 1; grid-row: 2; }
+  #gate.ov-gate .ways.ov-ways > :nth-child(3) { grid-column: 1; grid-row: 3; }
+  #gate.ov-gate .ways.ov-ways > :nth-child(4) { grid-column: 1; grid-row: 4; }
+  #gate.ov-gate .ways.ov-ways > :nth-child(5) { grid-column: 2; grid-row: 1; }
+  #gate.ov-gate .ways.ov-ways > :nth-child(6) { grid-column: 2; grid-row: 2; }
+  #gate.ov-gate .ways.ov-ways > :nth-child(7) { grid-column: 2; grid-row: 3; }
+  #gate.ov-gate .ways.ov-ways > :nth-child(8) { grid-column: 2; grid-row: 4; }
+
+  #gate.ov-gate .ov-divs {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    column-gap: clamp(48px, 5.5vw, 88px);
+  }
+}
+
+@media (min-width: 681px) and (max-width: 1024px) {
+  #gate.ov-gate {
+    padding: 52px clamp(24px, 4vw, 48px);
+  }
+
+  #gate.ov-gate .ov-top {
+    margin-bottom: 32px;
+    padding-bottom: 18px;
+  }
+
+  #gate.ov-gate .ov-title {
+    font-size: clamp(23px, 2.6vw, 28px);
+  }
+
+  #gate.ov-gate .ways.ov-ways,
+  #gate.ov-gate .ov-divs {
+    column-gap: clamp(28px, 3.8vw, 48px);
+  }
+
+  #gate.ov-gate .ways-head.ov-col-head {
+    font-size: clamp(21px, 2.3vw, 25px);
+    padding-bottom: 14px;
+  }
+
+  #gate.ov-gate a.way.ov-way {
+    padding: 19px 0;
+  }
+
+  #gate.ov-gate .way-name.ov-way-name {
+    font-size: clamp(18.5px, 2vw, 21.5px);
+    line-height: 1.32;
+  }
+
+  #gate.ov-gate .ov-team,
+  #gate.ov-gate .way-lang.ov-lang {
+    font-size: 12.5px;
+  }
+
+  #gate.ov-gate .way-desc.ov-way-desc {
+    font-size: 14.5px;
+    line-height: 1.5;
+  }
+}
+
+@media (max-width: 680px) {
+  #gate.ov-gate {
+    padding: 28px clamp(18px, 5vw, 22px) 32px;
+  }
+
+  #gate.ov-gate .ov-top {
+    grid-template-columns: minmax(0, 1fr);
+    justify-items: start;
+    gap: 4px;
+    margin-bottom: 16px;
+    padding-bottom: 10px;
+  }
+
+  #gate.ov-gate .ov-title {
+    font-size: clamp(18.5px, 4.9vw, 20.5px);
+    line-height: 1.28;
+    text-align: left;
+  }
+
+  #gate.ov-gate .ov-top-links {
+    gap: 2px 18px;
+  }
+
+  #gate.ov-gate .ov-top-link {
+    min-height: 36px;
+    padding: 2px 0;
+    font-size: 14px;
+  }
+
+  #gate.ov-gate .ways.ov-ways {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  #gate.ov-gate .ways.ov-ways > :nth-child(5) {
+    margin-top: 22px;
+  }
+
+  #gate.ov-gate .ways-head.ov-col-head {
+    font-size: 19px;
+    line-height: 1.25;
+    padding-bottom: 8px;
+    border-bottom-width: 1.5px;
+  }
+
+  #gate.ov-gate a.way.ov-way {
+    padding: 10px 0;
+    min-height: 48px;
+    column-gap: 10px;
+  }
+
+  #gate.ov-gate .way-body.ov-way-body {
+    gap: 0;
+  }
+
+  #gate.ov-gate .ov-way-head {
+    gap: 2px;
+  }
+
+  #gate.ov-gate .way-name.ov-way-name {
+    font-size: 16px;
+    line-height: 1.3;
+  }
+
+  #gate.ov-gate .ov-team,
+  #gate.ov-gate .way-lang.ov-lang {
+    font-size: 12px;
+  }
+
+  #gate.ov-gate .way-desc.ov-way-desc {
+    display: none;
+  }
+
+  #gate.ov-gate .way-arr.ov-arr {
+    margin-top: 1px;
+    font-size: 15px;
+  }
+
+  #gate.ov-gate .ov-divs {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    column-gap: 16px;
+    row-gap: 4px;
+    align-items: start;
+    margin: 14px 0 0 0;
+    padding: 0;
+  }
+
+  #gate.ov-gate .ov-div-link {
+    display: block;
+    min-width: 0;
+    min-height: 38px;
+    margin: 0;
+    padding: 8px 0;
+    font-size: 13.5px;
+    line-height: 1.35;
+    justify-self: start;
+  }
+
+  #gate.ov-gate .ov-div-link .ov-link-arr {
+    margin-left: 4px;
+  }
+}
+
+@media (max-width: 359px) {
+  #gate.ov-gate .ov-title {
+    font-size: 18px;
+  }
+
+  #gate.ov-gate .way-name.ov-way-name {
+    font-size: 15.5px;
+    line-height: 1.3;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  #gate.ov-gate a.way.ov-way,
+  #gate.ov-gate .way-arr.ov-arr,
+  #gate.ov-gate .ov-link-arr {
+    transition: none !important;
+  }
+
+  #gate.ov-gate a.way.ov-way:hover .way-arr.ov-arr,
+  #gate.ov-gate .ov-top-link:hover .ov-link-arr,
+  #gate.ov-gate .ov-div-link:hover .ov-link-arr {
+    transform: none !important;
+  }
+}
