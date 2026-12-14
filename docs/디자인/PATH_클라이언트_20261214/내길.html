@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex">
+<title>PATH 내 길 세 겉 시안</title>
+<link rel="icon" href="/docs/디자인/synk.im_두줄기_리디자인_20261208/시안/img/favicon.svg" type="image/svg+xml">
+<link rel="preload" href="/docs/디자인/synk.im_두줄기_리디자인_20261208/시안/fonts/SUIT.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="내길.css">
+</head>
+<body>
+<script>
+  // 판은 #a, #b, #c로 고른다. ?shot은 시안 판 고르기 단추를 숨긴다(찍기용).
+  document.body.className = 'skin-' + ((location.hash.match(/^#([abc])/) || [, 'a'])[1]);
+  if (/[?&]shot\b/.test(location.search)) document.documentElement.className = 'shot';
+</script>
+<div class="app">
+  <header class="top">
+    <a class="brand" href="#" aria-label="SYNK PATH 내 길">
+      <img class="k" src="/docs/디자인/synk.im_두줄기_리디자인_20261208/시안/img/synk-master-dark.svg" alt="SYNK">
+      <img class="w" src="/docs/디자인/synk.im_두줄기_리디자인_20261208/시안/img/synk-master-white.svg" alt="SYNK">
+      <b>PATH</b>
+    </a>
+    <nav class="nav" aria-label="PATH 메뉴" id="nav"></nav>
+    <div class="tools">
+      <button class="tool" type="button" data-act="cmd" aria-label="찾기"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M7 2.5a4.5 4.5 0 1 1 0 9 4.5 4.5 0 0 1 0-9zM10.4 10.4l3.1 3.1"/></svg><span class="lbl">찾기</span><kbd>Ctrl K</kbd></button>
+      <button class="me" type="button" data-act="me">내 정보</button>
+    </div>
+  </header>
+  <main class="view" id="main"></main>
+  <nav class="tabbar" id="tabbar" aria-label="PATH 메뉴"></nav>
+</div>
+<nav class="skins" aria-label="시안 판 고르기"><a href="#a">A 시네마</a><a href="#b">B 룩북</a><a href="#c">C 사진 전면</a><a href="앱.html#/today">오전 판</a></nav>
+<div class="scrim" id="scrim"></div>
+<div class="cmd" id="cmd" role="dialog" aria-label="찾기와 명령">
+  <div class="in"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M7 2.5a4.5 4.5 0 1 1 0 9 4.5 4.5 0 0 1 0-9zM10.4 10.4l3.1 3.1"/></svg><input type="text" placeholder="서류, 날짜, 할 일 찾기" aria-label="찾기"></div>
+  <div class="res" role="listbox"></div>
+  <div class="tip"><span><kbd>↑</kbd> <kbd>↓</kbd> 고르기</span><span><kbd>Enter</kbd> 열기</span><span><kbd>Esc</kbd> 닫기</span></div>
+</div>
+<div class="menu" id="menu" role="menu"></div>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+<div class="keys" id="keys" role="dialog" aria-label="단축키">
+  <h4>단축키</h4>
+  <dl>
+    <dt><kbd>J</kbd><kbd>K</kbd></dt><dd>서류를 아래위로 옮겨 다니기</dd>
+    <dt><kbd>X</kbd></dt><dd>챙긴 서류로 표시하거나 풀기</dd>
+    <dt><kbd>Enter</kbd></dt><dd>서류 자세히 열고 닫기</dd>
+    <dt><kbd>←</kbd><kbd>→</kbd></dt><dd>다섯 걸음 미리 보기</dd>
+    <dt><kbd>Ctrl</kbd><kbd>Z</kbd></dt><dd>방금 한 일 되돌리기</dd>
+    <dt><kbd>Ctrl</kbd><kbd>K</kbd></dt><dd>찾기</dd>
+    <dt><kbd>Esc</kbd></dt><dd>닫기, 지금 단계로 돌아오기</dd>
+  </dl>
+</div>
+<div class="sheet" id="sheet"></div>
+<script type="module" src="내길.mjs"></script>
+</body>
+</html>

@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>PATH 내 길 세 겉 모아 보기</title>
+<link rel="icon" href="/docs/디자인/synk.im_두줄기_리디자인_20261208/시안/img/favicon.svg" type="image/svg+xml">
+<style>
+  @font-face{font-family:'SYNK Sans';src:url(../../브랜드_폰트/SUIT/SUIT-Variable.woff2) format('woff2');font-weight:100 900;font-display:swap}
+  @font-face{font-family:'SUIT';src:url(../../브랜드_폰트/SUIT/SUIT-Variable.woff2) format('woff2');font-weight:100 900;font-display:swap}
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{font-family:'SYNK Sans','SUIT','Malgun Gothic',sans-serif;color:#0a0a0a;background:#fff;word-break:keep-all;-webkit-font-smoothing:antialiased;letter-spacing:-.01em}
+  header{padding:48px 48px 28px;border-bottom:1px solid rgba(10,10,10,.12)}
+  h1{font-size:44px;font-weight:800;letter-spacing:-.05em;line-height:1.1}
+  h1 span{font-weight:300;color:#555}
+  header p{margin-top:14px;font-size:16px;color:#3d3d3d;max-width:820px;line-height:1.6}
+  .grid{display:grid;grid-template-columns:repeat(3,1fr);border-bottom:1px solid rgba(10,10,10,.12)}
+  .card{padding:28px 32px 36px;border-right:1px solid rgba(10,10,10,.12);display:flex;flex-direction:column;gap:14px}
+  .card:last-child{border-right:0}
+  .card h2{font-size:24px;font-weight:800;letter-spacing:-.04em}
+  .card h2 small{font-size:14px;font-weight:500;color:#6b6b6b;margin-left:8px;letter-spacing:-.01em}
+  .card p{font-size:14px;color:#3d3d3d;line-height:1.6}
+  .shots{display:grid;grid-template-columns:1fr 92px;gap:10px;align-items:start}
+  .shots img{width:100%;display:block;border:1px solid rgba(10,10,10,.1)}
+  .open{display:inline-flex;align-items:center;justify-content:center;height:44px;padding:0 18px;background:#0a0a0a;color:#fff;font-weight:700;font-size:14px;text-decoration:none;align-self:flex-start}
+  .open:hover{opacity:.86}
+  .before{padding:28px 48px 56px}
+  .before h3{font-size:17px;font-weight:700;margin-bottom:12px}
+  .before .row{display:grid;grid-template-columns:repeat(2,minmax(0,560px));gap:24px}
+  .before figure img{width:100%;display:block;border:1px solid rgba(10,10,10,.1)}
+  .before figcaption{font-size:13px;color:#6b6b6b;margin-top:8px}
+  .before a{color:#0a0a0a;font-weight:600}
+  @media (max-width:900px){.grid{grid-template-columns:1fr}.card{border-right:0;border-bottom:1px solid rgba(10,10,10,.12)}.before .row{grid-template-columns:1fr}header,.before{padding-left:20px;padding-right:20px}h1{font-size:32px}}
+</style>
+</head>
+<body>
+<header>
+  <h1>PATH 내 길 <span>세 겉</span></h1>
+  <p>같은 자료와 같은 손(서류 챙기기와 되돌리기, 다섯 걸음 미리 보기, 오른쪽 클릭, Ctrl K 찾기, 물음표 단축키)을 두고 바탕만 셋으로 지었습니다. 오전 판의 회색 왼쪽 메뉴, 검색창 머리, 상태줄은 모두 걷었고, 다섯 걸음 사진은 같은 학생이 나오는 한 연작으로 새로 구웠습니다. 판을 열고 서류 줄을 눌러 보거나 다섯 걸음에 손을 올려 보세요.</p>
+</header>
+<section class="grid">
+  <article class="card">
+    <h2>A 시네마<small>검정</small></h2>
+    <div class="shots"><img src="캡처/내길_A_1440.jpg" alt="A 시네마 PC 화면"><img src="캡처/내길_A_390.jpg" alt="A 시네마 휴대폰 화면"></div>
+    <p>왼쪽은 지금 걸음의 사진과 그 아래 다섯 걸음 노선, 오른쪽은 남은 날과 서류입니다. Flighty처럼 남은 시간을 맨 위에 크게 두고, 노선에서는 지금 걸음만 노란 진행선과 흰 굵은 글로 칠했습니다. 휴대폰에서는 사진이 검은 바탕으로 이어지는 포스터가 되고, 사진을 누르면 앞뒤 걸음으로 넘어갑니다.</p>
+    <a class="open" href="내길.html#a">A 열어 보기</a>
+  </article>
+  <article class="card">
+    <h2>B 룩북<small>흰 바탕, 큰 사진과 목차</small></h2>
+    <div class="shots"><img src="캡처/내길_B_1440.jpg" alt="B 룩북 PC 화면"><img src="캡처/내길_B_390.jpg" alt="B 룩북 휴대폰 화면"></div>
+    <p>학교 이름과 남은 날을 한 줄에 두고, 그 아래 검은 선 밑에 지금 걸음 설명과 단추를 놓습니다. 왼쪽에는 지금 걸음의 사진을 잡지 펼침처럼 크게 세웁니다. 다섯 걸음은 잡지 목차처럼 가는 큰 숫자와 이름으로 서류 옆에 두고, 손을 올리거나 누르면 사진과 설명이 그 걸음으로 바뀝니다. 휴대폰에서는 학교 이름과 남은 날을 표지처럼 먼저 세우고, 그 아래 지금 걸음 글과 세로 사진을 나란히 둔 뒤 서류로 이어집니다.</p>
+    <a class="open" href="내길.html#b">B 열어 보기</a>
+  </article>
+  <article class="card">
+    <h2>C 사진 전면<small>사진 위 장 표시와 떠 있는 판</small></h2>
+    <div class="shots"><img src="캡처/내길_C_1440.jpg" alt="C 사진 전면 PC 화면"><img src="캡처/내길_C_390.jpg" alt="C 사진 전면 휴대폰 화면"></div>
+    <p>지금 걸음의 사진이 창을 채우고, 다섯 걸음은 사진 아래쪽에 장 표시로 둡니다. 학교 이름과 남은 날과 서류는 오른쪽에 떠 있는 판 하나에 모읍니다. 휴대폰에서는 판이 사진 위로 올라옵니다.</p>
+    <a class="open" href="내길.html#c">C 열어 보기</a>
+  </article>
+</section>
+<section class="before">
+  <h3>바꾸기 전</h3>
+  <div class="row">
+    <figure><img src="캡처/시안_앱오늘_1440.jpg" alt="오전 클라이언트 시안의 내 길 화면"><figcaption>오늘 오전 판(<a href="앱.html#/today">열어 보기</a>): 회색 왼쪽 메뉴, 검색창 머리, 표 같은 줄, 상태줄</figcaption></figure>
+    <figure><img src="캡처/지금_앱오늘_1440.jpg" alt="지금 공개 중인 PATH 앱 첫 화면"><figcaption>지금 공개 중인 앱(synk.im/path/app/)</figcaption></figure>
+  </div>
+</section>
+</body>
+</html>
