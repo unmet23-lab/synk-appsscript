@@ -5,8 +5,8 @@ const {DatabaseSync}=require('node:sqlite');
 const guard=require('./write-guard.cjs');
 const {fs}=guard;
 const {header,day,normalize,parse,exportText,summarize,requireValue,Problem,identifier}=require('./revenue-domain.cjs');
-const {monthlyFlow}=require('./revenue-flow.cjs');
-const actions=new Set(['resolve','snapshot','scan','add','void','folder','export','settings','tick']);
+const {prepareManagement,attachManagement}=require('./revenue-management.cjs');
+const actions=new Set(['classify','plan','unplan','resolve','snapshot','scan','add','void','folder','export','settings','tick']);
 const MAX_FILES=200, MAX_BYTES=1024*1024, MAX_ROWS=20000;
 
 function regular(file) {
@@ -122,7 +122,7 @@ function readExpenses(file,base,reader){
   }finally{db.close();}
 }
 function runLedger(root,action,input={},now=new Date(),departments,base,expenseReader){
-  requireValue(action!=='resolve'||typeof expenseReader==='function','지출 원장을 확인하세요.');
+  requireValue(!['resolve','plan','unplan','classify'].includes(action)||typeof expenseReader==='function','지출 원장을 확인하세요.');
   requireValue(actions.has(action)&&input&&typeof input==='object','요청을 확인해 주세요.');
   const today=day(now),month=input.month??today.slice(0,7),offset=input.offset??0;
   requireValue(typeof month==='string'&&/^20\d{2}-(0[1-9]|1[0-2])$/.test(month)&&Number.isSafeInteger(offset)&&offset>=0,'조회 기간을 확인해 주세요.');
@@ -180,10 +180,13 @@ function runLedger(root,action,input={},now=new Date(),departments,base,expenseR
     if(['tick','scan','settings','export'].includes(action))
       db.prepare('INSERT OR REPLACE INTO prefs VALUES(1,?)').run(JSON.stringify(prefs));
     const active=db.prepare('SELECT body FROM events WHERE voided IS NULL').all().map(x=>JSON.parse(x.body));
-    const {matching,...summary}=summarize(active,month,today,prefs.leadDays);
+    const receivables=[];
+    const {matching,...summary}=summarize(active,month,today,prefs.leadDays,receivables);
     const result={ok:true,month,today,...prefs,...summary,totalEntries:matching.length,offset,entries:matching.slice(offset,offset+50)};
-    if(expenseReader && action!=='tick')
-      result.flow=monthlyFlow(db,result,matching,active,expenseReader,action==='resolve'?input:null);
+    if(expenseReader && action!=='tick'){
+      prepareManagement(db);
+      attachManagement(db,result,matching,active,expenseReader,receivables,action,input);
+    }
     db.exec('COMMIT');
     if(action==='export'){
       requireValue(!prefs.scan.errors.length,'점검에서 보류한 파일이 있습니다. 먼저 오류를 확인해 주세요.');

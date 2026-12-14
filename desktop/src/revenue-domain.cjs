@@ -102,7 +102,7 @@ function exportText(entries){
   }
   return '\uFEFF'+header+'\r\n'+entries.map(e=>columns.map(k=>cell(e[k])).join(',')+'\r\n').join('');
 }
-function summarize(active,month,today,leadDays) {
+function summarize(active,month,today,leadDays,receivables) {
   const all=new Map(),byDept=new Map(),refs=new Map(),matching=[],issues=[];
   function bucket(map,key,currency,dept){
     if(!map.has(key))map.set(key,{currency,dept,contract:0n,sales:0n,received:0n,refunds:0n,fees:0n,
@@ -163,6 +163,7 @@ function summarize(active,month,today,leadDays) {
     if(due<=0n)continue;
     const days=(Date.parse(g.due)-Date.parse(today))/86400000;
     const reopened=g.afterSale<=0n?0n:(g.afterSale<due?g.afterSale:due);
+    if(!reopened && receivables)receivables.push({currency,due:g.due,amount:due});
     if(reopened>0n)warn('reopened','반환 후 남은 금액 '+fmt(reopened)+'의 감액 여부와 새 기한을 확인하세요.');
     for(const b of buckets(g.row)){
       b.outstanding+=due;

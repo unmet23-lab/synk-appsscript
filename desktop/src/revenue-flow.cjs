@@ -1,6 +1,6 @@
 'use strict';
 // Joined only for the selected month. Never persist a second copy of an expense.
-const {createHash}=require('node:crypto');
+const {createHash,randomUUID}=require('node:crypto');
 const {storedEvent,validDate}=require('./billing-assistant-schema.cjs');
 const {decimal,requireValue,digits,Problem}=require('./revenue-domain.cjs');
 const check=ok=>{if(!ok)throw new Error('Invalid expense source');};
@@ -34,6 +34,7 @@ function billingPayments(db,today){
     }
     out.push({id:e.mailId,date:e.occurredOn,currency:e.currency,refund,
       amount:e.amountMinor===null?null:BigInt(e.amountMinor),
+      vendor:e.accountKey||e.scopeKey ? [e.service,e.accountKey,e.scopeKey,e.itemKey] : null,
       service:e.service,invoice:e.invoiceId,identity:hash([scope,e.invoiceId,e.partialRefund])});
   }
   return out;
@@ -108,6 +109,44 @@ function candidates(payments,matching,active,month,today){
   return selected.sort((a,b)=>a.date.localeCompare(b.date)||a.id.localeCompare(b.id));
 }
 
+// Never accept a recipient, merchant or ledger key from the renderer. Rebuild
+// the target and its current revision from this account's snapshot.
+function classify(db,selected,change){
+  const entries=new Map(),rules=new Map();
+  for(const row of db.prepare('SELECT * FROM expense_use').iterate()){
+    check(['entry','rule'].includes(row.scope)&&['사업','개인'].includes(row.purpose)&&
+      /^[0-9a-f]{64}$/.test(row.target)&&typeof row.revision==='string');
+    (row.scope==='entry'?entries:rules).set(row.target,row);
+  }
+  let selectedTarget;
+  function identify(p){
+    const merchant=p.vendor?hash(['merchant',p.vendor]):null;
+    const item=hash(['item',p.mark,merchant]);
+    const rule=rules.get(merchant),entry=entries.get(item);
+    const token=hash(['purpose',item,p.key,entry?.revision,rule?.revision]);
+    if(change && token===change.token)selectedTarget=change.scope==='entry'?item:merchant;
+    p.classification={token,tag:merchant?(p.service?p.service+' ':'')+merchant.slice(0,12):'',
+      use:entry?.purpose??rule?.purpose??'미분류',source:entry?'entry':rule?'rule':'none',
+      rule:rule?.purpose??'미분류'};
+  }
+  selected.forEach(identify);
+  if(!change)return;
+  const {scope,use}=change;
+  requireValue(selectedTarget && ['entry','rule'].includes(scope)&&['사업','개인','미분류'].includes(use),
+    '영수증이나 분류가 바뀌었습니다. 새로고침한 뒤 다시 확인하세요.');
+  const bucket=scope==='entry'?entries:rules;
+  if(use==='미분류'){
+    db.prepare('DELETE FROM expense_use WHERE scope=? AND target=?').run(scope,selectedTarget);
+    bucket.delete(selectedTarget);
+  }else{
+    const revision=randomUUID();
+    db.prepare('INSERT OR REPLACE INTO expense_use(scope,target,purpose,revision) VALUES(?,?,?,?)')
+      .run(scope,selectedTarget,use,revision);
+    bucket.set(selectedTarget,{purpose:use,revision});
+  }
+  selected.forEach(identify);
+}
+
 function combine(summary,matching,source,selected,choices){
   const {month,totals,issues,scan}=summary;
   const uncertain=new Set(issues.filter(e=>!['overdue','due'].includes(e.kind)).map(e=>e.currency));
@@ -120,7 +159,7 @@ function combine(summary,matching,source,selected,choices){
     rows.set(currency,{currency,hasSales,sales:base?.sales??zero,net:base?.net??zero,
       fees:base?.fees??zero,manual:base?.expenses??zero,paid:0n,refunds:0n,count:0,
       provisional:!hasSales||source!=='ready'||!!scan.errors.length||!!base?.provisional||uncertain.has(currency),
-      checks:[],conflicts:0,example:null});
+      checks:[],conflicts:0,example:null,personal:0n,personalCount:0,personalHeld:0,unknownCount:0});
   }
   for(const p of selected){
     const r=rows.get(p.currency);
@@ -128,15 +167,25 @@ function combine(summary,matching,source,selected,choices){
     const choice=choices.get(p.key)??(optional?'반영':'보류');
     check(['보류','반영','제외'].includes(choice));
     const amount=decimal(p.amount,p.currency);
-    r.checks.push({key:p.key,date:p.date,kind:p.refund?'환불':'결제',amount,choice,optional,
+    r.checks.push({...p.classification,key:p.key,date:p.date,kind:p.refund?'환불':'결제',amount,choice,optional,
       reason:optional?'직접 대조':p.reasons.map(x=>x.reason).join(' ')});
+    if(p.classification.use==='개인'){
+      if(choice==='보류')r.personalHeld++;
+      if(choice==='반영'){
+        r.personalCount++;
+        r.personal+=p.refund?-p.amount:p.amount;
+      }
+      continue;
+    }
     if(choice==='보류'){r.conflicts++;r.example??=amount;}
     if(choice!=='반영')continue;
+    if(p.classification.use==='미분류'){r.unknownCount++;r.provisional=true;}
     r.count++;
     r[p.refund?'refunds':'paid']+=p.amount;
   }
   for(const r of rows.values()){
     const n=x=>minor(x,r.currency),fmt=x=>decimal(x,r.currency);
+    r.personal=r.personalHeld?null:fmt(r.personal);
     if(r.conflicts){
       r.provisional=true;
       r.spend=r.cashLeft=r.salesLeft=r.paid=r.refunds=null;
@@ -152,7 +201,7 @@ function combine(summary,matching,source,selected,choices){
   return {month,source,rows:[...rows.values()]};
 }
 
-function monthlyFlow(db,summary,matching,active,read,decision){
+function monthlyFlow(db,summary,matching,active,read,decision,change){
   const {month,today}=summary,slot=Number(month.replace('-',''));
   let selected,source,choices,reason='지출 원장의 위치와 형식을 확인하세요.';
   try{
@@ -163,12 +212,18 @@ function monthlyFlow(db,summary,matching,active,read,decision){
     reason='저장된 대조 결과를 확인하세요.';
     const saved=db.prepare('SELECT body FROM prefs WHERE k=?').get(slot);
     choices=new Map(JSON.parse(saved?.body??'[]'));
-    if(!decision)return combine(summary,matching,source,selected,choices);
+    for(const v of choices.values())check(['보류','반영','제외'].includes(v));
+    if(!change)classify(db,selected);
+    if(!decision&&!change)return combine(summary,matching,source,selected,choices);
   }catch(e){
     if(e instanceof Problem)reason=e.message;
     if((e.errcode&255)===5)reason='지출 원장이 사용 중입니다. 잠시 뒤에 다시 확인하세요.';
-    if(decision)throw new Problem(reason);
+    if(decision||change)throw new Problem(reason);
     return {month,source:'error',reason,rows:[]};
+  }
+  if(change){
+    classify(db,selected,change);
+    return combine(summary,matching,source,selected,choices);
   }
   const {key,choice}=decision;
   const keys=new Set(selected.filter(p=>p.key).map(p=>p.key));
