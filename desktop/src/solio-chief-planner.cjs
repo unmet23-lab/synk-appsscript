@@ -63,6 +63,7 @@ const CHIEF_ACTION_TABLE = Object.freeze({
     // 받은 문의는 남이 쓴 글이다. 입력은 늘 민감 + 제3자
     snapshot: Object.freeze({null: rule({title: '답장 초안 확인', sensitivity: '민감', thirdParty: true, snapshotKeys: ['drafts', 'pendingCount', 'running']})}),
     act: Object.freeze({
+      'mail-brief': rule({title: '메일 비서에게 최근 메일 보고 받기', compartments: ['company'], sensitivity: '민감', thirdParty: true, args: ['query'], snapshotKeys: ['total','urgent','replies','partial']}),
       // 새 문의를 읽고 초안을 만든다(초안 쓰기라 주의 모드에서는 확인을 받는다)
       'check-now': rule({title: '새 문의 읽고 초안 쓰기', actionKind: 'draft', sensitivity: '민감', thirdParty: true, minutes: 3, args: ['channel'], snapshotKeys: ['drafts', 'pendingCount'], runningKeys: ['running']}),
       'draft-create': rule({title: '문의 답장 초안 쓰기', actionKind: 'draft', sensitivity: '민감', thirdParty: true, minutes: 2, args: ['channel', 'pageId', 'sender', 'subject', 'incomingText'], required: ['channel', 'incomingText'], snapshotKeys: ['drafts', 'pendingCount'], runningKeys: ['running']}),
@@ -489,6 +490,9 @@ const TEMPLATES = Object.freeze({
     {stepId: 's1', capability: 'branding', method: 'snapshot', action: null},
     {stepId: 's2', capability: 'homepage', method: 'snapshot', action: null},
   ])}),
+  'ch-mail-brief': Object.freeze({label: '메일 비서', goal: '메일 비서', steps: Object.freeze([
+    {stepId:'s1', capability:'auto-reply', method:'act', action:'mail-brief'},
+  ])}),
 });
 const TEMPLATE_IDS = Object.freeze(Object.keys(TEMPLATES));
 /* 성능 측정 초안을 내보낼 수 있는 빠른 시작(1단계 고정 과제 3종) */
@@ -556,18 +560,19 @@ async function makePlan({goal, template = null, departments = [], attached = nul
   const capsOf = d => CAPABILITIES.filter(c => attachedTo(d, c, attached));
   // 이 칸에서 쓰지 않는 기능은 계획 AI에 건네지 않는다
   const live = new Set(depts.flatMap(capsOf).filter(c => capabilityAllowedIn(c, compartment)));
+  const actionsOf = c => Object.entries(CHIEF_ACTION_TABLE[c].act).filter(([,r]) => ruleAllowedIn(r, compartment));
   let extraCaution = false, res;
   try {
     // alive: 지우기 · 로그인 전환 뒤에는 거짓. 계획 AI 차례가 기다리는 사이에도 이것으로 멈춘다(5회차 카본 A2)
     res = await plannerTurn({taskSummary: maskGoal(goal, 1000), compartment, model, account, alive: typeof alive === 'function' ? alive : null, items: motif?.items || [], motifTimedOut: motif?.timedOut === true, motifDegraded: motif?.degraded === true,
       onCaution: () => { extraCaution = true; },
       // 행동마다 채울 수 있는 인자 키를 함께 건넨다(나머지 키는 null: 카본 A1)
-      capabilities: CAPABILITIES.filter(c => live.has(c)).map(c => ({capability: c, name: LABELS[c], snapshot: !!CHIEF_ACTION_TABLE[c].snapshot[null], actions: Object.keys(CHIEF_ACTION_TABLE[c].act),
-        actionArgs: Object.fromEntries(Object.entries(CHIEF_ACTION_TABLE[c].act).map(([a, r]) => [a, [...r.args]])),
+      capabilities: CAPABILITIES.filter(c => live.has(c)).map(c => ({capability: c, name: LABELS[c], snapshot: !!CHIEF_ACTION_TABLE[c].snapshot[null], actions: actionsOf(c).map(([a])=>a),
+        actionArgs: Object.fromEntries(actionsOf(c).map(([a, r]) => [a, [...r.args]])),
         // 행동마다 반드시 채울 인자(2회차 GA9)
-        requiredArgs: Object.fromEntries(Object.entries(CHIEF_ACTION_TABLE[c].act).map(([a, r]) => [a, [...r.required]])),
+        requiredArgs: Object.fromEntries(actionsOf(c).map(([a, r]) => [a, [...r.required]])),
         // 맡기기까지만 하는 큐 행동(그 결과에 기대는 단계를 세우지 않는다)
-        handoffActions: Object.entries(CHIEF_ACTION_TABLE[c].act).filter(([, r]) => r.queue === true).map(([a]) => a)})),
+        handoffActions: actionsOf(c).filter(([, r]) => r.queue === true).map(([a]) => a)})),
       departments: depts.map(d => ({id: d.id, name: d.name, capabilities: capsOf(d).filter(c => capabilityAllowedIn(c, compartment)), prohibited: prohibitionRules(d).rules})),
       guidance: guidance.map(g => ({...g, rule: maskGoal(g.rule, 200)})),
       limits: '부서 금지 사항 가운데 자유 서술 규칙은 안내로만 전달되며 코드가 막지 않습니다. ' + SELECT_RULE + ' ' + PLAN_RULES});
@@ -582,7 +587,23 @@ async function makePlan({goal, template = null, departments = [], attached = nul
   // 결제 · 충전 · SNS 게시를 시키는 목표라고 계획 AI가 답했으면 수동 안내로 멈춘다
   if (res?.outOfScope === true) throw fail('CAPABILITY_OUT_OF_SCOPE_PHASE1', {manual: MANUAL_GUIDE});
   if (!Array.isArray(res?.steps) || !res.steps.length) throw fail('CHIEF_PLAN_INVALID', {reason: 'NO_STEPS'});
-  const steps = buildPlan(res.steps, {departments: depts, attached, motif, compartment});
+  // 메일 조회의 기간과 대상은 AI가 생략하거나 바꾸지 못한다. 원래 한 문장 전체를 해석한다.
+  const raw = res.steps.map(s => {
+    if (s?.capability !== 'auto-reply' || s.action !== 'mail-brief') return s;
+    if (res.steps.length !== 1) throw fail('CHIEF_PLAN_INVALID');
+    // 선택된 부서의 정확한 호칭만 덜어낸다. 거래처, 기간 등 다른 조건은 버리지 않는다.
+    const dept = pickDept(depts, s.capability, s.departmentId, attached, s.action);
+    const name = typeof dept.name==='string' ? dept.name.trim() : '';
+    let query = goal;
+    if (typeof goal==='string' && /^.{1,40}(?:부서|팀|부|실|과)$/u.test(name) &&
+        goal.startsWith(name) && /^\s/u.test(goal.slice(name.length))) {
+      query = goal.slice(name.length).trim();
+      if (!query) throw fail('MAIL_QUERY');
+    }
+    require('./office-mail-brief.cjs').briefPlan(query, Date.now());
+    return {...s, args:{query}};
+  });
+  const steps = buildPlan(raw, {departments: depts, attached, motif, compartment});
   return {steps, source: 'ai', guidance, caution: motif?.caution === true, templateComplete: null};
 }
 

@@ -644,7 +644,11 @@ function officeQuota(provider,at){
 }
 function officeTasks(){
   if(!officeTaskSource)return null;
-  if(!officeEmployeeTasks)officeEmployeeTasks=writeGuard.outside(()=>createTaskRuntime({userData:app.getPath('userData'),current:()=>officeLoginOf(accountStatus()),office,model:loadOfficeModel,changed:()=>sendDesktop('synk:office-changed'),mailOptions:{secrets:subscriptionSecrets,openExternal:url=>shell.openExternal(url),bundledSendClients:runtime.mailSend||null},featureOptions:{designCatalog:runtime.clientId==='platform'&&!smoke?designCatalog():null,pick:officePickFiles,reveal:officeReveal,quota:officeQuota,chooseFolder:officeChooseFeatureFolder,saveFile:officeSaveFeatureFile,readCountry:createMarketDemandReader(),openExternal:url=>smoke?Promise.reject(new Error('SMOKE')):shell.openExternal(url),workflowModel:(account,nodeId)=>solioWorkflow().assignedModel(account,nodeId)},getUserPolicy:account=>solioUserPrefs().executionPolicy(account)}));
+  if(!officeEmployeeTasks)officeEmployeeTasks=writeGuard.outside(()=>createTaskRuntime({userData:app.getPath('userData'),current:()=>officeLoginOf(accountStatus()),office,model:loadOfficeModel,changed:()=>sendDesktop('synk:office-changed'),mailOptions:{secrets:subscriptionSecrets,openExternal:url=>shell.openExternal(url),bundledSendClients:runtime.mailSend||null,
+    briefReady:partial=>{
+      if(smoke||!Notification.isSupported())return;
+      try { new Notification({title:'솔리오 메일 비서',body:partial?'메일 보고에서 확인하지 못한 범위를 살펴보세요.':'자동 답장 비서에서 새 메일 보고를 확인하세요.',silent:true}).show(); } catch {}
+    }},featureOptions:{designCatalog:runtime.clientId==='platform'&&!smoke?designCatalog():null,pick:officePickFiles,reveal:officeReveal,quota:officeQuota,chooseFolder:officeChooseFeatureFolder,saveFile:officeSaveFeatureFile,readCountry:createMarketDemandReader(),openExternal:url=>smoke?Promise.reject(new Error('SMOKE')):shell.openExternal(url),workflowModel:(account,nodeId)=>solioWorkflow().assignedModel(account,nodeId)},getUserPolicy:account=>solioUserPrefs().executionPolicy(account)}));
   return officeEmployeeTasks;
 }
 // 기능(사업계획서 등)의 파일은 본체가 고르기 창으로 받는다. 화면은 경로를 보내지 않는다(사업계획서_설계.md 2절)
@@ -847,7 +851,7 @@ async function solioChiefSchemaTurn({account,nodeId,prompt,schema,compartment,ti
   }catch(e){check();throw e;}finally{clearTimeout(timer);clearInterval(watch);await fs.promises.rm(cwd,{recursive:true,force:true}).catch(()=>{});}
 }
 // strict 구조화 답(OpenAI strict · Claude --json-schema)이 함께 받도록 args의 열쇠를 모두 적고 모두 필수로 두되 null을 허용한다(null 열쇠는 계획기에 넘기기 전에 뺀다)
-const SOLIO_CHIEF_ARG_KEYS=['channel','source','provider','requestId','draftId','to','rootId','paths','checks','pageId','sender','subject','incomingText',
+const SOLIO_CHIEF_ARG_KEYS=['query','channel','source','provider','requestId','draftId','to','rootId','paths','checks','pageId','sender','subject','incomingText',
   'brandName','work','target','audienceMood','avoidColors','readId','optionId','siteType','goal','pagesNote','instruction','proceedWithoutReferences'];
 const SOLIO_CHIEF_ARGS_SCHEMA={type:'object',additionalProperties:false,required:SOLIO_CHIEF_ARG_KEYS,
   properties:Object.fromEntries(SOLIO_CHIEF_ARG_KEYS.map(k=>[k,['paths','checks'].includes(k)?{type:['array','null'],items:{type:'string'}}:k==='proceedWithoutReferences'?{type:['boolean','null']}:{type:['string','null']}]))};
@@ -885,6 +889,7 @@ async function solioChiefPlannerTurn(input){
     const userGuidance=typeof policy?.guidance==='string'&&policy.guidance.trim()?CP.maskGoal(policy.guidance.trim(),1000):'';
     return ['솔리오 치프의 실행 계획을 만듭니다. 아래 기능 표에 있는 조합만 최대 5단계로 고릅니다.',CP.PLAN_RULES,
       '부서 금지 사항(guidance)과 사용자 보고 지침(userGuidance)에 걸리는 일은 넣지 않습니다. 답장 초안 쓰기(draft-create)는 args에 channel과 incomingText를 꼭 넣습니다.',
+      '회사 공간에서 메일 정리, 거래처별 문의 보고, 견적 회신 대기 조회는 auto-reply의 mail-brief 하나만 고릅니다. query에는 목표 글 그대로 넣습니다. 초안이나 발송을 덧붙이지 않습니다.',
       CP.SELECT_RULE,
       '각 단계의 args는 capabilities의 actionArgs에 그 행동으로 적힌 키만 채우고, 나머지 키는 모두 null로 둡니다.',
       '각 행동의 requiredArgs에 적힌 필수 키는 null로 두지 말고 반드시 채웁니다.',
@@ -905,7 +910,9 @@ async function solioChiefReviewTurn(input){
 // 부서 폴더도 userData · 앱 트리 · 오리진 조각 같은 금지 경계는 실경로로 지나야 한다(solio-chief-runtime.cjs deptFolderOpts, 5회차 GA5 · 카본 A1)
 function solioChief(){return solioChiefService??=require('./solio-chief-host.cjs').createSolioChiefHost({userData:app.getPath('userData'),getAuthState:accountStatus,appRoot:app.getAppPath(),
   office:{
-    snapshot:async(a,input,scope)=>{const f=officeTasks()?.features;if(!f)return SOLIO_CHIEF_NA;if(!await solioChiefDeptOk(a,input?.departmentId,scope?.compartment))return {ok:false,code:'NOT_ALLOWED'};return (await f.snapshot(a,input))??SOLIO_CHIEF_NA;},
+    snapshot:async(a,input,scope)=>{const f=officeTasks()?.features;if(!f)return SOLIO_CHIEF_NA;if(!await solioChiefDeptOk(a,input?.departmentId,scope?.compartment))return {ok:false,code:'NOT_ALLOWED'};const snap=await f.snapshot(a,input);
+      if(snap?.brief){const {brief,...rest}=snap;return rest;}
+      return snap??SOLIO_CHIEF_NA;},
     // 하위 act()의 빈 답은 그대로 돌려준다(되돌릴 수 없는 행동의 빈 답은 결과 미확정으로 보존한다)
     act:async(a,input,current,scope)=>{const f=officeTasks()?.features;if(!f||typeof f.act!=='function')return SOLIO_CHIEF_NA;const dept=await solioChiefDept(a,input?.departmentId,scope?.compartment);if(!dept)return {ok:false,code:'NOT_ALLOWED'};
       // 계획 뒤에 부서 금지 사항이 더해졌으면 방금 읽은 최신 부서로 다시 막는다

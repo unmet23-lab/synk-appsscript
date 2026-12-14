@@ -1,0 +1,125 @@
+'use strict';
+const {briefPlan,buildReport,latestSlot}=require('./office-mail-brief.cjs');
+const {fail}=require('./office-mail-http.cjs');
+const {prohibited}=require('./solio-chief-planner.cjs');
+const working=new Set();
+const allowed=ctx=>!!ctx.mailBrief && ctx.dept.compartment!=='personal' && !prohibited(ctx.dept,'auto-reply','mail-brief');
+const owns=(ctx,scope,value)=>value?.member===ctx.member && value?.department===ctx.dept.id && value?.key===scope.key;
+const empty=()=>({on:false,through:0,retry:0,report:null,error:null});
+
+// 1부서에 최신 보고 1개만 보관한다. 기존 설정 파일의 다른 값은 변경하지 않는다.
+function read(ctx,scope,list) {
+  if(!list.brief) return empty();
+  let value;
+  try {value=JSON.parse(scope.secrets.decrypt(Buffer.from(list.brief,'base64')));}
+  catch {throw fail('MAIL_STORAGE');}
+  return owns(ctx,scope,value)?value:empty();
+}
+function seal(ctx,scope,state) {
+  if(!scope.secrets?.available())throw fail('MAIL_STORAGE');
+  const data=JSON.stringify({...state,key:scope.key,member:ctx.member,department:ctx.dept.id});
+  return Buffer.from(scope.secrets.encrypt(data)).toString('base64');
+}
+function checked(ctx,scope) {
+  if(!ctx.current())throw fail('AUTH_CHANGED');
+  if(!scope.current())throw fail('MAIL_CHANGED');
+}
+function known(all,id) {
+  return all.inFlight.includes(id)||all.handled.includes(id)||all.drafts.some(d=>d.sourceId===id && d.status!=='failed');
+}
+async function view(ctx,list,all,toInput) {
+  if(!allowed(ctx))return null;
+  try {
+    const scope=await ctx.mailBrief();
+    const {on,report,error}=read(ctx,scope,list);
+    checked(ctx,scope);
+    const items=report?.items.map(({source,inquiry,...row})=>{
+      const input=inquiry && toInput(inquiry,'mail');
+      return {...row,canDraft:!!input&&!known(all,input.sourceId)&&!prohibited(ctx.dept,'auto-reply','draft-create')};
+    });
+    return {connected:scope.connected,on,error,report:report?{...report,items}:null};
+  } catch(e) {
+    if(['NOT_ALLOWED','AUTH_CHANGED'].includes(e.code))throw e;
+    return {connected:false,on:false,error:'MAIL_STORAGE',report:null};
+  }
+}
+function validate(action,args) {
+  const keys=Object.keys(args);
+  if(action==='mail-brief' && (!keys.length || keys.length===1 && keys[0]==='query' && typeof args.query==='string'))return;
+  if(action==='mail-brief-clear' && !keys.length)return;
+  if(action==='mail-brief-schedule' && keys.length===1 && typeof args.on==='boolean')return;
+  if(['mail-brief-draft','mail-brief-open'].includes(action) && keys.length===1 && typeof args.id==='string' && /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(args.id))return;
+  throw fail('VALUE');
+}
+
+async function perform(ctx,repo,{action,args,draft,clock=false}) {
+  if(!allowed(ctx))return {ok:false,code:'NOT_ALLOWED'};
+  validate(action,args);
+  const at=ctx.now(), key=ctx.member+'/'+ctx.dept.id;
+  const plan=action==='mail-brief'?briefPlan(args.query??'',at):null;
+  if(working.has(key))return {ok:false,code:'BUSY'};
+  working.add(key);
+  try {
+    if(action==='mail-brief-clear'){
+      return await repo.line(async()=>{
+        const list=await repo.list();
+        delete list.brief;
+        await repo.saveList(list);
+        return {ok:true};
+      });
+    }
+    const scope=await ctx.mailBrief();
+    const check=()=>checked(ctx,scope);
+    const change=fn=>repo.line(async()=>{
+      const list=await repo.list();check();
+      const state=read(ctx,scope,list);
+      fn(state);
+      list.brief=seal(ctx,scope,state);
+      await repo.saveList(list,scope.current);
+      check();
+    });
+    const state=await repo.line(async()=>read(ctx,scope,await repo.list()));
+    check();
+    const slot=latestSlot(at);
+    if(clock && (!state.on || slot<=state.through || at<state.retry))return null;
+    if(!scope.connected)throw fail('MAIL_CONNECT');
+    if(action==='mail-brief-schedule'){
+      await change(s=>{
+        if(s.on!==args.on){s.on=args.on;s.through=slot;s.retry=0;}
+      });
+      return {ok:true};
+    }
+    if(action==='mail-brief-open'||action==='mail-brief-draft'){
+      const row=state.report?.items.find(r=>r.id===args.id);
+      if(!row)throw fail('MAIL_NOT_FOUND');
+      if(action==='mail-brief-open'){await scope.open(row.source);return {ok:true};}
+      if(!row.inquiry || prohibited(ctx.dept,'auto-reply','draft-create'))throw fail('NOT_ALLOWED');
+      return await draft(row.inquiry,scope.current,known);
+    }
+    let report;
+    try {
+      const groups=await scope.collect(plan);
+      check();
+      report=buildReport(plan,groups,at);
+    } catch(e) {
+      check();
+      if(['AUTH_CHANGED','NOT_ALLOWED','MAIL_CHANGED'].includes(e.code))throw e;
+      const code=['MAIL_CONNECT','MAIL_RECONNECT','MAIL_STORAGE','MAIL_CONFIG','MAIL_LIMIT'].includes(e.code)?e.code:'MAIL_NETWORK';
+      await change(s=>{s.error=code;if(clock)s.retry=at+15*60_000;});
+      return {ok:false,code};
+    }
+    await change(s=>{
+      s.report=report;s.error=null;s.retry=0;
+      if(clock)s.through=slot;
+    });
+    if(clock)scope.ready?.(report.partial);
+    return {ok:true,total:report.items.length,urgent:report.items.filter(r=>r.status==='긴급').length,
+      replies:report.items.filter(r=>r.status==='답장 필요').length,partial:report.partial};
+  }finally{working.delete(key);}
+}
+async function due(ctx,repo){
+  if(!allowed(ctx))return;
+  if(!await repo.line(async()=>!!(await repo.list()).brief))return;
+  return perform(ctx,repo,{action:'mail-brief',args:{},clock:true});
+}
+module.exports={view,perform,due};

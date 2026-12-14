@@ -412,6 +412,75 @@ function createOfficeMail({userData,secrets,current,authorized,openExternal,chan
     const filled=out.filter(x=>!again(x)).length>=cap;
     return {items:out.sort((x,y)=>again(x)-again(y)||(Date.parse(y.receivedAt)||0)-(Date.parse(x.receivedAt)||0)).slice(0,cap),failed,...(more&&!filled?{more:true}:{})};
   }
+  // 보고는 답장용 recentInbox와 달리 자동 메일과 보낸 편지도 읽는다.
+  // 이 손잡이는 본체 안에서만 쓰며 연결이 바뀌면 새 계정으로 넘어가지 않는다.
+  async function briefScope(a){
+    const version=bindingState(member(a)), selected=await bindings(a);
+    const current=()=>present(a)&&!version.controller.signal.aborted&&selected.every(b=>!revoked.has(b.id));
+    const check=()=>{if(!current())throw fail('MAIL_CHANGED');};
+    check();
+    const key=JSON.stringify(selected.map(b=>[b.provider,b.id]));
+    async function collect({after,before,asOf}){
+      if(!selected.length)throw fail('MAIL_CONNECT');
+      const conf=await clients();
+      check();
+      const groups=await Promise.all(selected.map(async b=>{
+        const {provider}=b, stop=AbortSignal.any([version.controller.signal,AbortSignal.timeout(inboxMs)]);
+        let login;
+        try{login=await refreshed(a,b,conf[provider],stop);}
+        catch(e){
+          check();
+          if(['NOT_ALLOWED','AUTH_CHANGED','MAIL_CHANGED'].includes(e.code))throw e;
+          return [{provider,folder:'all',items:[],error:problem(e).code}];
+        }
+        return Promise.all(['inbox','sent'].map(async folder=>{
+          const items=[];
+          let cursor=null;
+          const plan={terms:[],from:'',after,before,folder,provider:'all',attachment:''};
+          try{
+            for(let page=0;page<6;page++){
+              check();checkSignal(stop);
+              await getGrant(a,b,conf[provider]);
+              const result=await search({provider,...login,fetch,signal:stop,plan,asOf,brief:true,replyTo:folder==='inbox',cursor,previousItems:items});
+              await getGrant(a,b,conf[provider]);
+              check();
+              for(const m of result.items){
+                const sender=inboxSender(m.from),reply=replyAddress(m.replyTo);
+                const ours=login.address.toLowerCase(), source=m.sourceId||m.graphId;
+                const canReply=folder==='inbox'&&sender.address&&sender.address!==ours&&!AUTOMATED.test(sender.address.split('@')[0])
+                  &&(!m.replyTo||reply&&reply!==ours)&&source&&source.length<280;
+                items.push({...m,provider,folder,address:login.address,canOpen:!!sourceUrl(provider,login.address,m),
+                  inquiry:canReply?{externalId:provider+':'+source,sender:sender.text,subject:m.subject,incomingText:m.snippet||m.subject,
+                    ...(reply&&reply!==sender.address?{replyTo:reply}:{})}:null});
+              }
+              if(result.code)return {provider,folder,items,error:result.code};
+              if(!result.more)return {provider,folder,items};
+              if(!result.cursor)break;
+              cursor=result.cursor;
+            }
+            return {provider,folder,items,error:'MAIL_LIMIT'};
+          }catch(e){
+            check();
+            if(['NOT_ALLOWED','AUTH_CHANGED','MAIL_CHANGED'].includes(e.code))throw e;
+            return {provider,folder,items,error:stop.aborted?'MAIL_TIMEOUT':problem(e).code};
+          }
+        }));
+      }));
+      await guard(a);check();
+      const all=groups.flat();
+      if(all.every(g=>g.error&&!g.items.length))throw fail(all[0].error||'MAIL_NETWORK');
+      return all;
+    }
+    async function open(item){
+      const b=selected.find(x=>x.provider===item.provider);
+      if(!b)throw fail('MAIL_CHANGED');
+      const grant=await getGrant(a,b,(await clients())[b.provider]);
+      const url=sourceUrl(b.provider,grant.address,item);
+      if(!url)throw fail('MAIL_NOT_FOUND');
+      await guard(a);check();await openExternal(url);
+    }
+    return {key,connected:selected.length>0,current,collect,open};
+  }
   async function openResult(a,taskId,itemId){
     try{
       await guard(a);if(!goodId(taskId)||!goodId(itemId))throw fail('MAIL_NOT_FOUND');
@@ -427,6 +496,6 @@ function createOfficeMail({userData,secrets,current,authorized,openExternal,chan
   function accountChanged(next){
     for(const operations of [pending,pages])for(const op of operations.values())if(!same(next,op.account))op.controller.abort();
   }
-  return {vault,snapshot,connect,disconnect,bindings,generation,atGeneration,run,recentInbox,openResult,moreMail,valid,accountChanged,close(){closed=true;accountChanged(null);}};
+  return {vault,snapshot,connect,disconnect,bindings,generation,atGeneration,run,recentInbox,briefScope,openResult,moreMail,valid,accountChanged,close(){closed=true;accountChanged(null);}};
 }
 module.exports={createOfficeMail,visibleReceipt,summary};

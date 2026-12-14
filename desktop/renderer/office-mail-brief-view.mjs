@@ -1,0 +1,487 @@
+/* 「자동 답장 비서」 안의 메일 비서 보고 패널.
+   검정 방 1px 헤어라인 위계를 따르고 모든 데이터는 textContent로만 그린다.
+   조회 아래에 liveSpot() 하나를 두고 상세 버튼 아래에는 aria-hidden 안내로 같은 글을 표시한다. */
+
+const STATUS_ORDER = ['긴급', '답장 필요', '회신 대기', '확인', '참고', '처리', '판단 보류'];
+
+const PRESET_QUERIES = [
+  '지난달 거래처별 문의 내용 정리해 줘',
+  '견적을 보내고 아직 답변이 없는 업체 찾아줘'
+];
+
+const BRIEF_ERRORS = {
+  MAIL_QUERY: '지원하지 않는 조회 요청입니다. 빠른 조회를 고르거나 "오늘 메일 정리해 줘"처럼 기간별 정리를 입력해 주세요.',
+  MAIL_CONNECT: '사무실에서 메일함 연결을 먼저 켜 주세요.',
+  MAIL_RECONNECT: '메일 읽기 권한이 만료되었습니다. 사무실에서 계정을 다시 연결해 주세요.',
+  MAIL_NETWORK: '네트워크 연결이 불안정해 메일을 가져오지 못했습니다. 잠시 후 다시 시도해 주세요.',
+  MAIL_CHANGED: '메일함 상태가 바뀌었습니다. 다시 정리해 최신 목록을 확인해 주세요.',
+  MAIL_NOT_FOUND: '원본 메일을 찾을 수 없습니다. 메일함에서 삭제되었거나 이동되었을 수 있습니다.',
+  MAIL_STORAGE: '메일 보고를 저장하거나 열 수 없습니다. 이 기기의 암호화 설정을 확인한 후 다시 시도해 주세요.',
+  MAIL_CONFIG: '메일 연결 설정이 올바르지 않거나 준비되지 않았습니다. 사무실에서 메일 설정을 확인해 주세요.',
+  MAIL_LIMIT: '메일 요청 한도를 초과했습니다. 잠시 후 다시 시도해 주세요.',
+  BUSY: '메일 비서가 이미 정리 중입니다. 잠시만 기다려 주세요.',
+  DUPLICATE: '이미 같은 메일의 답장 초안이 초안 목록에 있습니다.',
+  SECRET_DETECTED: '민감한 인증 정보나 비밀키가 포함되어 있어 초안을 만들지 않았습니다.'
+};
+
+function pad2(n) {
+  return String(n).padStart(2, '0');
+}
+
+function fmtDateTime(v) {
+  if (v == null || v === '') return '';
+  const d = new Date(v);
+  if (Number.isNaN(d.getTime())) return String(v);
+  return `${d.getFullYear()}.${pad2(d.getMonth() + 1)}.${pad2(d.getDate())} ${pad2(d.getHours())}:${pad2(d.getMinutes())}`;
+}
+
+function fmtShortDate(v) {
+  if (v == null || v === '') return '';
+  const d = new Date(v);
+  if (Number.isNaN(d.getTime())) return String(v);
+  return `${pad2(d.getMonth() + 1)}.${pad2(d.getDate())} ${pad2(d.getHours())}:${pad2(d.getMinutes())}`;
+}
+
+function statusTone(status) {
+  if (status === '긴급') return 'is-urgent';
+  if (status === '답장 필요') return 'is-need';
+  if (status === '회신 대기') return 'is-wait';
+  return '';
+}
+
+function providerName(p) {
+  if (p === 'gmail') return 'Gmail';
+  if (p === 'outlook') return 'Outlook';
+  return p ? String(p) : '';
+}
+
+function describeError(err) {
+  if (!err) return '';
+  const raw = String(err).trim();
+  if (BRIEF_ERRORS[raw]) return BRIEF_ERRORS[raw];
+  for (const [code, msg] of Object.entries(BRIEF_ERRORS)) {
+    if (new RegExp('(?:^|[^A-Z0-9_])' + code + '(?:$|[^A-Z0-9_])').test(raw)) return msg;
+  }
+  if (/^[A-Z0-9_]+$/.test(raw)) return '메일 비서 작업 중 문제가 생겼습니다. 잠시 후 다시 시도해 주세요.';
+  return raw;
+}
+
+function tallyItems(items) {
+  let urgent = 0;
+  let need = 0;
+  let wait = 0;
+  const byStatus = new Map();
+  for (const s of STATUS_ORDER) byStatus.set(s, 0);
+  for (const it of items) {
+    const st = String(it?.status || '참고').trim() || '참고';
+    byStatus.set(st, (byStatus.get(st) || 0) + 1);
+    if (st === '긴급') urgent += 1;
+    else if (st === '답장 필요') need += 1;
+    else if (st === '회신 대기') wait += 1;
+  }
+  return { urgent, need, wait, byStatus };
+}
+
+export function mailBriefParts(K, sc) {
+  if (!sc || !sc.brief) return [];
+  const { el, btn, num, jelly } = K;
+  const brief = sc.brief;
+  const rep = brief.report || null;
+  const busy = !!sc.busy;
+
+  /* 접힌 상태: 기존 답장 화면을 가리지 않는 한 줄 진입 바 */
+  if (!sc.briefOpen) {
+    const bar = el('section', 'ar-brief ar-brief-closed');
+    bar.setAttribute('aria-label', '메일 비서');
+    const row = el('div', 'ar-brief-bar');
+    const info = el('div', 'ar-brief-barinfo');
+    info.append(el('strong', 'ar-brief-kicker', '메일 비서'));
+
+    if (rep) {
+      const items = Array.isArray(rep.items) ? rep.items : [];
+      const { urgent, need, wait } = tallyItems(items);
+      const summary = el('span', 'ar-brief-bartext');
+      summary.append(el('span', '', rep.title || rep.period || '최근 보고'));
+      for (const [lab, cnt, cls] of [['긴급', urgent, urgent > 0 ? 'is-urgent' : ''], ['답장 필요', need, need > 0 ? 'is-need' : ''], ['회신 대기', wait, '']]) {
+        if (rep.partial && cnt === 0) continue;
+        const cell = el('span', 'ar-brief-barstat');
+        cell.append(el('span', '', lab), num(cnt + '건', cls));
+        summary.append(cell);
+      }
+      if (rep.partial) summary.append(el('span', 'ar-brief-stale', '일부 조회'));
+      if (brief.error) summary.append(el('span', 'ar-brief-stale', '지난 결과'));
+      info.append(summary);
+    } else if (!brief.connected) {
+      info.append(el('span', 'ar-brief-bartext', '사무실에서 메일함을 연결하면 중요 메일과 답장할 건을 정리합니다.'));
+    } else {
+      info.append(el('span', 'ar-brief-bartext', '최근 메일에서 긴급 문의와 답장할 건을 추려 봅니다.'));
+    }
+
+    const openBtn = btn('메일 비서 열기', 'ar-brief-toggle', '', 'oss-ghost ar-brief-accent');
+    openBtn.setAttribute('aria-expanded', 'false');
+    row.append(info, openBtn);
+    bar.append(row);
+    return [bar];
+  }
+
+  /* 펼친 상태: 상단 제목과 정기 보고 전환 줄, 조회 입력, 보고 본문 */
+  const sec = el('section', 'ar-brief ar-brief-open');
+  sec.setAttribute('aria-label', '메일 비서');
+
+  const head = el('div', 'ar-brief-head');
+  const titleBox = el('div', 'ar-brief-titlebox');
+  const titleEl = el('h2', 'ar-brief-title', '메일 비서');
+  titleEl.tabIndex = -1;
+  titleEl.dataset.fxHead = '';
+  titleBox.append(
+    titleEl,
+    el('span', (brief.connected ? 'ar-sendon' : 'ar-sendoff') + ' ar-brief-conn', brief.connected ? '메일함 연결됨' : '메일함 미연결')
+  );
+
+  const headActs = el('div', 'ar-brief-headacts');
+  const schedBtn = btn(
+    brief.on ? '정기 보고 끄기' : '정기 보고 켜기',
+    'ar-brief-schedule',
+    '',
+    'oss-ghost ar-brief-sched',
+    busy
+  );
+  schedBtn.setAttribute('aria-pressed', String(!!brief.on));
+
+  const clearBtn = btn('기록 지우기', 'ar-brief-clear', 'ask', 'oss-ghost', busy);
+  if (sc.briefClear) clearBtn.setAttribute('aria-expanded', 'true');
+
+  const closeBtn = btn('기존 답장으로 전환', 'ar-brief-toggle', '', 'oss-ghost');
+  closeBtn.setAttribute('aria-expanded', 'true');
+
+  headActs.append(schedBtn, clearBtn, closeBtn);
+  head.append(titleBox, headActs);
+  sec.append(head);
+
+  /* 저장 보고 및 예약 삭제 확인 (한 번 확인) */
+  if (sc.briefClear) {
+    const clearBox = el('div', 'ar-brief-clearbox');
+    clearBox.setAttribute('role', 'region');
+    clearBox.setAttribute('aria-label', '기록 지우기 확인');
+    clearBox.append(el('p', 'ar-brief-cleartext', '저장된 보고서와 정기 보고 설정을 모두 지울까요?'));
+    const clearActs = el('div', 'ar-brief-clearacts');
+    clearActs.append(
+      btn('지우기', 'ar-brief-clear', 'yes', 'oss-ghost ar-brief-danger', busy),
+      btn('취소', 'ar-brief-clear', 'no', 'oss-ghost', busy)
+    );
+    clearBox.append(clearActs);
+    sec.append(clearBox);
+  }
+
+  /* 읽기 미연결 안내 (발송 연결과 구분) */
+  if (!brief.connected) {
+    sec.append(
+      el(
+        'p',
+        'ar-brief-alert',
+        '사무실에서 메일함 연결을 켜 주세요. 답장 발송 연결과는 별개입니다.'
+      )
+    );
+  }
+
+  /* 서버 오류 및 지난 결과 표시 */
+  if (brief.error) {
+    const errBox = el('div', 'ar-brief-alert is-err');
+    errBox.setAttribute('role', 'alert');
+    errBox.append(el('p', 'ar-brief-errline', describeError(brief.error)));
+    if (rep) {
+      errBox.append(el('p', 'ar-brief-errsub', '새로 불러오지 못해 지난 보고 결과를 보여 드립니다.'));
+    }
+    sec.append(errBox);
+  }
+
+  /* 텍스트 질문 입력과 빠른 조회 예문 */
+  const qBox = el('div', 'ar-brief-query');
+  const qRow = el('div', 'ar-brief-qrow');
+  const qIn = el('input', 'fx-in ar-brief-in');
+  qIn.type = 'text';
+  qIn.maxLength = 120;
+  qIn.dataset.fxF = 'ar-brief-query';
+  qIn.placeholder = '오늘 메일 정리해 줘';
+  qIn.setAttribute('aria-label', '메일 조회 요청');
+  qIn.value = sc.briefQuery != null ? String(sc.briefQuery) : '';
+
+  const askBtn = btn('조회', 'ar-brief-scan', 'input', 'oss-ghost ar-brief-accent', busy);
+  const weekBtn = btn('최근 7일 정리', 'ar-brief-scan', '', 'oss-ghost', busy);
+
+  qIn.addEventListener('keydown', e => {
+    if (e.key === 'Enter' && !e.isComposing && e.keyCode !== 229) {
+      e.preventDefault();
+      e.stopPropagation();
+      if (!askBtn.disabled) askBtn.click();
+    }
+  });
+
+  qRow.append(qIn, askBtn, weekBtn);
+  qBox.append(qRow, K.liveSpot());
+
+  const preRow = el('div', 'ar-brief-presets');
+  preRow.append(el('span', 'ar-brief-prelab', '빠른 조회'));
+  for (const preset of PRESET_QUERIES) {
+    preRow.append(btn(preset, 'ar-brief-scan', preset, 'oss-ghost ar-brief-chip', busy));
+  }
+  qBox.append(preRow);
+  qBox.append(
+    el(
+      'p',
+      'ar-brief-schedhint',
+      (brief.on
+        ? '솔리오 실행 중 오전 9시와 오후 5시에 보고합니다.'
+        : '정기 보고를 켜면 솔리오 실행 중 오전 9시와 오후 5시에 보고합니다.') +
+        ' 특정 거래처명이나 자유 검색은 지원하지 않습니다.'
+    )
+  );
+  sec.append(qBox);
+
+  if (!rep) {
+    if (busy || brief.connected) {
+      const empty = el('div', 'ar-brief-empty');
+      empty.append(el('p', '', busy ? '요청을 처리하고 있습니다.' : '저장된 보고서가 없습니다. 최근 7일 정리나 빠른 조회로 시작해 보세요.'));
+      sec.append(empty);
+    }
+    return [sec];
+  }
+
+  const items = Array.isArray(rep.items) ? rep.items : [];
+  const { urgent, need, wait, byStatus } = tallyItems(items);
+
+  /* 보고 시각, 범위, 긴급·답장 필요·회신 대기 집계 */
+  const metaBox = el('div', 'ar-brief-reporthead');
+  const titleLine = el('div', 'ar-brief-rtitleline');
+  titleLine.append(el('h4', 'ar-brief-rtitle', rep.title || '메일 정리 보고'));
+  if (brief.error) titleLine.append(el('span', 'ar-brief-stale', '지난 결과'));
+  if (rep.grouped) titleLine.append(el('span', 'ar-brief-mode', '거래처별 묶음'));
+  metaBox.append(titleLine);
+
+  const sumDl = el('dl', 'ar-sumrow ar-brief-sumrow');
+  const addStat = (label, valNode, tone = '') => {
+    const cell = el('div', 'ar-brief-stat' + (tone ? ' ' + tone : ''));
+    cell.append(el('dt', '', label));
+    const dd = el('dd', '');
+    if (typeof valNode === 'string') dd.textContent = valNode;
+    else dd.append(valNode);
+    cell.append(dd);
+    sumDl.append(cell);
+  };
+  if (rep.period) addStat('범위', rep.period);
+  if (rep.at != null) addStat('보고 시각', num(fmtDateTime(rep.at)));
+  const fmtCnt = n => (rep.partial && n === 0 ? '확인분 없음' : n + '건');
+  addStat('긴급', num(fmtCnt(urgent)), urgent > 0 ? 'is-urgent' : '');
+  addStat('답장 필요', num(fmtCnt(need)), need > 0 ? 'is-need' : '');
+  addStat('회신 대기', num(fmtCnt(wait)));
+  const ioParts = [];
+  if (rep.received != null && (!rep.partial || rep.received > 0)) ioParts.push(['받은 ', rep.received + '건']);
+  if (rep.sent != null && (!rep.partial || rep.sent > 0)) ioParts.push(['보낸 ', rep.sent + '건']);
+  if (ioParts.length) {
+    const ioSpan = el('span', '');
+    ioParts.forEach(([lab, val], i) => {
+      if (i > 0) ioSpan.append(el('span', '', ', '));
+      ioSpan.append(el('span', '', lab), num(val));
+    });
+    addStat('수발신', ioSpan);
+  } else if (rep.partial) {
+    addStat('수발신', '일부만 확인됨');
+  }
+  metaBox.append(sumDl);
+  sec.append(metaBox);
+
+  /* 미리보기 기반 요약 및 일부 조회 안내 */
+  const issues = Array.isArray(rep.issues) ? rep.issues.map(s => String(s || '').trim()).filter(Boolean) : [];
+  const hasWarn = !!rep.partial || issues.length > 0;
+  const issueBox = el('div', 'ar-brief-issues' + (hasWarn ? ' is-warn' : ''));
+  issueBox.append(
+    el(
+      'p',
+      'ar-brief-estline',
+      rep.partial
+        ? '일부 메일만 확인된 결과입니다. 일정과 금액은 원문 보기로 확인해 주세요.'
+        : '미리보기 기반 요약이므로 일정과 금액은 원문 보기로 확인해 주세요.'
+    )
+  );
+  if (issues.length) {
+    const issueUl = el('ul', 'ar-brief-issuelist');
+    for (const line of issues) issueUl.append(el('li', '', line));
+    issueBox.append(issueUl);
+  }
+  sec.append(issueBox);
+
+  /* 전체(빈 문자열 arg) 및 상태별 필터 */
+  const curFilter = sc.briefFilter ? String(sc.briefFilter) : '';
+  if (curFilter && !byStatus.has(curFilter)) byStatus.set(curFilter, 0);
+  const filterItems = [['전체', '', rep.partial && !items.length ? null : items.length, false]];
+  for (const [st, cnt] of byStatus.entries()) {
+    filterItems.push([st, st, rep.partial && cnt === 0 ? null : cnt, false]);
+  }
+  const filterTrack = jelly('상태별 필터', filterItems, curFilter, 'ar-brief-filter');
+  filterTrack.classList.add('ar-brief-filters');
+  sec.append(filterTrack);
+
+  const filtered = curFilter
+    ? items.filter(it => (String(it?.status || '참고').trim() || '참고') === curFilter)
+    : items;
+
+  if (!filtered.length) {
+    const emptyBox = el('div', 'ar-brief-empty');
+    if (!items.length) {
+      emptyBox.append(el('p', '', rep.partial ? '일부 메일만 확인되어 표시할 항목이 없습니다. 다시 조회해 주세요.' : '조회된 기간에 정리할 메일이 없습니다.'));
+    } else {
+      emptyBox.append(el('p', '', rep.partial ? `확인된 메일 중 '${curFilter}' 상태가 없습니다.` : `'${curFilter}' 상태의 메일이 없습니다.`));
+      emptyBox.append(btn('전체 목록 보기', 'ar-brief-filter', '', 'oss-ghost'));
+    }
+    sec.append(emptyBox);
+    return [sec];
+  }
+
+  const active = (sc.briefId != null && sc.briefId !== '' && filtered.find(it => String(it?.id) === String(sc.briefId))) || filtered[0];
+
+  /* 좌측 목록(독립 스크롤) + 우측 선택 상세(독립 스크롤) */
+  const grid = el('div', 'ar-brief-grid');
+  const listWrap = el('div', 'ar-brief-listwrap');
+  listWrap.setAttribute('role', 'region');
+  listWrap.setAttribute('aria-label', '정리된 메일 목록');
+
+  listWrap.addEventListener('keydown', e => {
+    if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
+    const rows = Array.from(listWrap.querySelectorAll('.ar-brief-row'));
+    const idx = rows.indexOf(e.target);
+    if (idx < 0) return;
+    e.preventDefault();
+    const next = rows[e.key === 'ArrowDown' ? Math.min(rows.length - 1, idx + 1) : Math.max(0, idx - 1)];
+    if (next) next.focus();
+  });
+
+  const makeRow = (it, hideParty) => {
+    const li = el('li', 'ar-brief-li');
+    const isSel = active && String(it?.id) === String(active.id);
+    const rowBtn = btn('', 'ar-brief-pick', it?.id ?? '', 'ar-brief-row' + (isSel ? ' is-active' : ''));
+    if (isSel) rowBtn.setAttribute('aria-current', 'true');
+
+    const topLine = el('span', 'ar-brief-rowtop');
+    const stText = String(it?.status || '참고').trim() || '참고';
+    topLine.append(el('span', ('ar-brief-st ' + statusTone(stText)).trim(), stText));
+    if (!hideParty) topLine.append(el('span', 'ar-brief-party', it?.party || '거래처 미확인'));
+    if (it?.deadline) topLine.append(el('span', 'ar-brief-due', '기한 ' + it.deadline));
+    if (it?.date) topLine.append(num(fmtShortDate(it.date), 'ar-brief-date'));
+
+    const subjLine = el('span', 'ar-brief-subj', it?.subject || '(제목 없음)');
+    const sumLine = el('span', 'ar-brief-sumline', it?.summary || '요약 없음');
+    rowBtn.append(topLine, subjLine, sumLine);
+    rowBtn.addEventListener('click', () => {
+      const doc = sec.ownerDocument;
+      const win = doc?.defaultView;
+      if (win && win.innerWidth <= 820) {
+        win.setTimeout(() => (doc.querySelector('#portal-entry .ar .ar-brief-detail') || doc.querySelector('.ar-brief-detail'))?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 20);
+      }
+    });
+    li.append(rowBtn);
+    return li;
+  };
+
+  if (rep.grouped) {
+    const groups = new Map();
+    for (const it of filtered) {
+      const partyName = String(it?.party || '').trim() || '기타 거래처';
+      if (!groups.has(partyName)) groups.set(partyName, []);
+      groups.get(partyName).push(it);
+    }
+    for (const [partyName, groupItems] of groups.entries()) {
+      const grp = el('div', 'ar-brief-group');
+      const gHead = el('div', 'ar-brief-ghead');
+      gHead.append(el('strong', 'ar-brief-gname', partyName), num(groupItems.length + '건', 'ar-brief-gcnt'));
+      const ul = el('ul', 'ar-brief-list');
+      for (const it of groupItems) ul.append(makeRow(it, true));
+      grp.append(gHead, ul);
+      listWrap.append(grp);
+    }
+  } else {
+    const ul = el('ul', 'ar-brief-list');
+    for (const it of filtered) ul.append(makeRow(it, false));
+    listWrap.append(ul);
+  }
+
+  const detail = el('div', 'ar-brief-detail');
+  detail.setAttribute('role', 'region');
+  detail.setAttribute('aria-label', '선택한 메일 상세');
+
+  if (active) {
+    const dTop = el('div', 'ar-brief-dettop');
+    const stText = String(active.status || '참고').trim() || '참고';
+    dTop.append(el('span', ('ar-brief-st ' + statusTone(stText)).trim(), stText));
+    if (active.category) dTop.append(el('span', 'ar-brief-cat', active.category));
+    if (active.provider) dTop.append(el('span', 'ar-brief-prov', providerName(active.provider)));
+    if (active.date) dTop.append(num(fmtDateTime(active.date), 'ar-brief-date'));
+    detail.append(dTop);
+
+    detail.append(el('h4', 'ar-brief-detsubj', active.subject || '(제목 없음)'));
+    detail.append(el('p', 'ar-brief-detsum', active.summary || '핵심 문장이 없습니다.'));
+
+    const dl = el('dl', 'ar-brief-dl');
+    const addDetail = (dtText, ddText, cls = '') => {
+      const row = el('div', 'ar-brief-dlrow');
+      row.append(el('dt', '', dtText), el('dd', cls, ddText));
+      dl.append(row);
+    };
+    addDetail('거래처', active.party || '미확인');
+    addDetail('기한', active.deadline || '미리보기에서 확인되지 않습니다. 원문을 확인하세요.', active.deadline ? 'is-due' : 'is-muted');
+    addDetail('판단 근거', active.reason || '근거 정보 없음');
+    detail.append(dl);
+
+    const canDraft = !!active.canDraft;
+    const canOpen = !!active.canOpen;
+    if (canDraft) {
+      detail.append(el('p', 'ar-brief-privacy', '답장 초안을 만들면 선택한 메일 내용이 외부 AI에 전달될 수 있습니다. 초안은 자동으로 발송되지 않습니다.'));
+    }
+    const acts = el('div', 'ar-brief-detacts');
+    acts.append(
+      btn('답장 초안 만들기', 'ar-brief-draft', active.id ?? '', 'oss-ghost ar-brief-accent', !canDraft || busy),
+      btn('원문 보기', 'ar-brief-open', active.id ?? '', 'oss-ghost', !canOpen || busy)
+    );
+    const notice = String(sc?.briefNotice || '');
+    const tell = el('p', 'oss-tell', notice);
+    tell.setAttribute('aria-hidden', 'true');
+    tell.hidden = !notice;
+    detail.append(acts, tell);
+
+    if (!canDraft || !canOpen) {
+      const note = !canDraft && !canOpen
+        ? '이 메일은 원문 보기와 답장 초안 작성을 사용할 수 없습니다.'
+        : !canDraft
+          ? '이 메일은 이미 처리했거나 초안이 있거나, 지금 답장 초안을 만들 수 없는 상태일 수 있습니다.'
+          : '이 메일은 원문 바로가기를 지원하지 않습니다.';
+      detail.append(el('p', 'ar-brief-unavail', note));
+    }
+
+  }
+
+  const makeJump = (label, getTarget) => {
+    const b = el('button', 'ar-brief-jump', label);
+    b.type = 'button';
+    b.addEventListener('click', e => {
+      e.preventDefault();
+      e.stopPropagation();
+      const target = getTarget();
+      if (!target) return;
+      target.setAttribute('tabindex', '-1');
+      target.focus({ preventScroll: true });
+      target.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    });
+    return b;
+  };
+  if (active) {
+    listWrap.setAttribute('tabindex', '-1');
+    detail.setAttribute('tabindex', '-1');
+    const jumpBar = el('div', 'ar-brief-jumpbar');
+    jumpBar.append(el('span', 'ar-brief-jumplab', '선택: ' + (active.subject || '(제목 없음)')), makeJump('상세로 이동', () => detail));
+    listWrap.prepend(jumpBar);
+    detail.prepend(makeJump('목록으로 이동', () => listWrap));
+  }
+
+  grid.append(listWrap, detail);
+  sec.append(grid);
+  return [sec];
+}

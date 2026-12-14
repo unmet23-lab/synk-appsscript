@@ -27,6 +27,7 @@ const {quoteAddress, MAILTO_MAX} = require('./quote-mailto.cjs');
 const {addressOK, subjectOK} = require('./office-auto-reply-mail-send.cjs');
 
 const id = 'auto-reply';
+const brief = require('./office-mail-brief-service.cjs');
 const fail = code => Object.assign(new Error(code), {code});
 const running = new Set();
 /* 초안 줄은 남겼고 업무 줄에는 아직 서는 중인 업무 번호. 이 사이에는 업무 줄에 없어도 멈춘 것으로 보지 않는다 */
@@ -137,9 +138,9 @@ function repository(store, member, deptId, current) {
     if (!valid(v)) throw fail('BROKEN');
     return v;
   };
-  const write = async (name, value) => {
+  const write = async (name, value, valid = () => true) => {
     check(); assertInside(dir, name);
-    await store.writeJson(dir, name, value, () => { if (!current()) return false; assertInside(dir, name); return true; });
+    await store.writeJson(dir, name, value, () => { if (!current() || !valid()) return false; assertInside(dir, name); return true; });
   };
   return {
     check,
@@ -151,7 +152,7 @@ function repository(store, member, deptId, current) {
       for (const d of v.drafts) if (d.delivery === 'sending' && !sending.has(member + '/' + deptId + '/' + d.id)) d.delivery = 'uncertain';
       return v;
     },
-    saveList: v => write('list.json', v),
+    saveList: (v, valid) => write('list.json', v, valid),
     /* prune은 새 초안이 확정된 뒤에만 켠다. 업무 줄에 서지 못한 초안 때문에 앞의 초안이 밀려나지 않게 한다.
        쓰는 중 · 공식 메일로 보내는 중(이 앱의 sending 집합 포함) · 보냈는지 모름인 초안은 오래되어도 지우지 않는다. 보냈는지 모름은 손님이
        draft-resolve-uncertain으로 정리할 때까지 남는다. 보내는 중 · 보냈는지 모름은 따로 두고, 쓰는 중을 포함한 일반 초안은 그 수와 상관없이 최신 40건까지 남긴다
@@ -472,7 +473,9 @@ async function snapshot(ctx) {
     // 화면은 일반 초안 최신 40건이고, 따로 지키는 쓰는 중 · 보내는 중 · 보냈는지 모름 초안도 정리할 수 있게 함께 보인다(보관 정리와 같은 몫)
     const live = d => sending.has(ctx.member + '/' + ctx.dept.id + '/' + d.id);
     const drafts = keepLatest(all.drafts, d => unsettled(d) || live(d)).map(d => draftView(d, live(d))), reads = c => typeof ctx.fetchInquiries === 'function' && (ctx.inquiryChannels || ['mail', 'sns']).includes(c);
-    return {broken, list: {mail: mailOut(list.mail), sns: snsOut(list.sns)}, mailSend: send, channels: channelsOf(send), tones: Object.entries(REPLY_TONES).map(([key, t]) => ({id: key, name: t.name, description: t.description})),
+    const report = await brief.view(ctx, list, all, inquiryOf);
+    repo.check();
+    return {...(report ? {brief: report} : {}), broken, list: {mail: mailOut(list.mail), sns: snsOut(list.sns)}, mailSend: send, channels: channelsOf(send), tones: Object.entries(REPLY_TONES).map(([key, t]) => ({id: key, name: t.name, description: t.description})),
       drafts, pendingCount: drafts.filter(d => d.status === 'pending').length, mailConnected,
       autoCheck: {mail: mailConnected && reads('mail'), sns: reads('sns')},
       lastCheckedAt: {...list.checked}, running: running.has(ctx.member + '/' + ctx.dept.id) || drafts.some(d => d.status === 'writing' || d.delivery === 'sending')};
@@ -484,6 +487,23 @@ async function act(ctx) {
   const args = ctx.args && typeof ctx.args === 'object' && !Array.isArray(ctx.args) ? ctx.args : {};
   const repo = repoOf(ctx), now = ctx.now || Date.now;
   const bad = {ok: false, code: 'VALUE'}, secret = {ok: false, code: 'SECRET_DETECTED'};
+  if (action?.startsWith('mail-brief')) {
+    const draft = async (row, valid, known) => {
+      const key = ctx.member + '/' + ctx.dept.id;
+      if (running.has(key)) return {ok:false, code:'BUSY'};
+      running.add(key);
+      try {
+        const input = inquiryOf(row, 'mail');
+        if (!input) return secret;
+        const held = repoOf({...ctx, current: () => ctx.current() && valid()});
+        if (await held.line(async () => known(await held.drafts(), input.sourceId))) return {ok:false, code:'DUPLICATE'};
+        held.check();
+        return await createDraft(ctx, held, input);
+      } finally { running.delete(key); }
+    };
+    try { return await brief.perform(ctx, repo, {action, args, draft}); }
+    catch(e) { return {ok:false, code:e.code || 'MAIL_STORAGE'}; }
+  }
   const withList = work => repo.line(async () => work(await repo.list()));
   const withDraft = work => repo.line(async () => {
     const all = await repo.drafts(), draft = all.drafts.find(d => d.id === args.draftId);
@@ -775,6 +795,7 @@ function dueNow(list, channel, now) {
 }
 /* 시계(2분마다)가 부른다. 읽는 어댑터가 없으면 확인한 척하지 않고 아무것도 하지 않는다 */
 async function due(ctx) {
+  if (ctx.mailBrief) await brief.due(ctx,repoOf(ctx)).catch(e => { if (e.code === 'AUTH_CHANGED') throw e; });
   if (typeof ctx.fetchInquiries !== 'function') return;
   const repo = repoOf(ctx);
   for (const channel of ['mail', 'sns']) {

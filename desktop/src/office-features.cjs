@@ -103,7 +103,7 @@ const LIGHT_MODELS=Object.freeze({claude:{model:'claude-haiku-5-5'},codex:{model
    designCatalog는 디자인부 공동 템플릿 카탈로그(solio-design-catalog.cjs createDesignCatalog)다. 홈페이지 제작에만 회원에 묶어 건넨다. 없으면 내장 설계도 6종만 쓴다 */
 function createOfficeFeatures({userData,io=fs,tasks=null,pick=null,reveal=null,departments=async()=>[],
   authorized=async()=>true, isCurrent=()=>true, quota=async()=>({}), now=Date.now, fetcher=null, chooseFolder=null, saveFile=null, readCountry=null, fetchContests=null, fetchPage=null, contestsTurn=null, workflowModel=null,
-  replyTurn=null, mailConnected=null, fetchInquiries=null, inquiryChannels=['mail','sns'], openExternal=null, brandingTurn=null, homepageTurn=null, mailSend=null, designCatalog=null}){
+  replyTurn=null, mailBrief=null, mailConnected=null, fetchInquiries=null, inquiryChannels=['mail','sns'], openExternal=null, brandingTurn=null, homepageTurn=null, mailSend=null, designCatalog=null}){
   const confirmations=new Map();
   const store=createFeatureStore(userData,io);
   const T=()=>typeof tasks==='function'?tasks():tasks;
@@ -118,6 +118,7 @@ function createOfficeFeatures({userData,io=fs,tasks=null,pick=null,reveal=null,d
   function context(a,dept,feature,current){
     const member=a.synk_user_id, departmentId=dept.id;
     return {store,member,dept,io,now,confirmations,current:()=>isCurrent(a)&&(!current||current()),pick,reveal,chooseFolder,saveFile,readCountry,fetchContests,fetchPage,contestsTurn,workflowModel:nodeId=>workflowModel?workflowModel(a,nodeId):null,
+      mailBrief:feature==='auto-reply'&&mailBrief?()=>mailBrief(a):null,
       replyTurn,mailConnected:async()=>{try{return !!mailConnected&&await mailConnected(a)===true;}catch{return false;}},fetchInquiries:fetchInquiries?(channel,options)=>fetchInquiries(a,channel,options):null,inquiryChannels,openExternal:openExternal?url=>openExternal(url):null,
       mailSend:feature==='auto-reply'&&mailSend?Object.freeze({status:()=>mailSend.status(a),connect:p=>mailSend.connect(a,p),disconnect:p=>mailSend.disconnect(a,p),send:input=>mailSend.sendMessage(a,input)}):null,
       brandingTurn,homepageTurn,designCatalog:feature==='homepage'?catalogFor(member):null,

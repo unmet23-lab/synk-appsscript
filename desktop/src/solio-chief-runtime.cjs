@@ -66,6 +66,9 @@ function summarize(step, res) {
   const name = LABEL[step.capability];
   switch (step.capability + ':' + (step.action ?? 'snapshot')) {
     case 'auto-reply:snapshot': return n(res?.pendingCount) != null ? `확인을 기다리는 답장 초안 ${res.pendingCount}건` : '답장 초안을 확인했습니다';
+    case 'auto-reply:mail-brief':
+      if (![res?.total,res?.urgent,res?.replies].every(v=>n(v)!=null && v>=0)) return '메일 보고에서 확인 범위를 살펴보세요.';
+      return (res.partial?'일부만 확인했으며 ':'')+'대화 '+res.total+'건 중 긴급 '+res.urgent+'건, 답장 필요 '+res.replies+'건입니다.';
     case 'auto-reply:check-now': return `새 문의 ${n(res?.found) ?? 0}건, 새 초안 ${n(res?.drafted) ?? 0}건`;
     case 'auto-reply:draft-create': return '답장 초안 1건을 만들었습니다';
     case 'auto-reply:draft-send': return '확인한 답장 메일 1건을 보냈습니다';
@@ -146,7 +149,7 @@ function artifactsOf(steps) {
     const k = s.capability + '/' + s.departmentId;
     if (seen.has(k)) continue;
     seen.add(k);
-    out.push({...navOf(s), label: LABEL[s.capability]});
+    out.push({...navOf(s), label: s.action==='mail-brief'?'메일 보고 열기':LABEL[s.capability]});
   }
   return out;
 }
@@ -235,9 +238,9 @@ function briefOf(run) {
   const handedSay = handed.length ? ' ' + josa(joinNouns(handed), '은', '는') + ' 맡겨 두었으니 끝나면 그 방에서 결과를 확인하시면 됩니다.' : '';
   // 이미 고른 시안을 다시 고르라고 권하지 않는다(GE6)
   const picked = done.some(s => s.capability === 'branding' && s.action === 'select');
-  const conclusion = done.length ? conclusionOf(done) + handedSay : handedSay.trim() || conclusionOf(done);
+  const conclusion = done.length===1 && done[0].action==='mail-brief' && done[0].result?.summary ? done[0].result.summary : done.length ? conclusionOf(done) + handedSay : handedSay.trim() || conclusionOf(done);
   const looked = [...done.filter(s => !(s.capability === 'branding' && picked)), ...run.steps.filter(s => s.status === 'submitted')];
-  return {conclusion, artifacts: artifactsOf(run.steps), checklist: [...new Set(looked.map(s => CHECKLIST[s.capability]).filter(Boolean))].slice(0, 6)};
+  return {conclusion, artifacts: artifactsOf(run.steps), checklist: [...new Set(looked.map(s => s.action==='mail-brief'?'메일 비서에서 원문과 답장이 필요한 대화를 확인합니다':CHECKLIST[s.capability]).filter(Boolean))].slice(0, 6)};
 }
 
 function withTimeout(promise, ms) {
@@ -548,6 +551,9 @@ function createChiefRuntime({store, office, departments = async () => [], motifB
   /* ── 단계 돌리기 ── */
   function validOutput(res, step = null) {
     if (!(isObj(res) && Object.keys(res).length > 0 && res.ok !== false && !res.__timeout && !res.__thrown && !hasSecret(JSON.stringify(res)))) return false;
+    if (step?.capability === 'auto-reply' && step.action === 'mail-brief') {
+      return typeof res.partial === 'boolean' && [res.total,res.urgent,res.replies].every(n=>Number.isSafeInteger(n)&&n>=0) && res.urgent+res.replies<=res.total;
+    }
     if (step?.capability === 'auto-reply' && step.action === 'draft-create') {
       // 빈 초안(drafted: 0 · draft: null)은 초안을 만든 것이 아니다
       if (res.drafted === 0 || res.hasReply === false || (Object.hasOwn(res, 'draft') && res.draft == null)) return false;
@@ -653,7 +659,7 @@ function createChiefRuntime({store, office, departments = async () => [], motifB
       res = await go.call;
       step.attempts = attempt + 1;
       // 큐 접수는 사전 조회 · 하위 호출을 합쳐 절대 마감을 넘겼으면 접수 답이 와도 시간 초과다(GC9). 읽기 · 초안은 아래 재시도 판단이 마감을 본다
-      if (res?.__timeout || (rule.queue && now() > deadline)) return {status: 'failed', error: 'STEP_TIMEOUT'};
+      if (res?.__timeout || (rule.queue && now() >= deadline)) return {status: 'failed', error: 'STEP_TIMEOUT'};
       // 하위 기능의 AUTH_CHANGED라도 로그인이 그대로면 이 단계의 거절로 닫는다(running에 갇히지 않게)
       if (res?.code === 'AUTH_CHANGED') { if (!same(held)) throw fail('AUTH_CHANGED'); return {status: 'failed', error: 'NOT_ALLOWED'}; }
       // 큐 접수 답은 최종 결과가 아니라 검수하지 않는다(맡기기까지만 한다)
@@ -757,6 +763,7 @@ function createChiefRuntime({store, office, departments = async () => [], motifB
       return {stepId: s.stepId, title: s.title, capability: s.capability, departmentId: s.departmentId, departmentName: s.departmentName || null, method: s.method, action: s.action, actionKind: s.actionKind,
         requiresApproval: s.requiresApproval, sensitivity: s.sensitivity, thirdParty: s.thirdParty, status: s.status, error: s.error || null, dependsOn: [...s.dependsOn],
         estimatedMinutes: s.estimatedMinutes, estimatedCost: s.estimatedCost, summary: s.result?.summary || null, nav: navOf(s),
+        ...(s.deadlineExceeded === true ? {deadlineExceeded: true} : {}),
         approval: live ? {token: s.token.hash, expiresAt: s.token.expiresAt, planVersion: run.planVersion, positive: rule?.positive || 'draft', targetSummary: pv.targetSummary} : null,
         approvalNeedsRefresh: s.status === 'awaiting_approval' && !live};
     });
@@ -1086,7 +1093,8 @@ function createChiefRuntime({store, office, departments = async () => [], motifB
     if (!refused) res = await started.call;
     // 답이 마감 뒤에 왔으면 되돌릴 수 있는 단계는 시간 초과로 본다(7회차 GA8). 맡김(접수가 끝난 큐)과 되돌릴 수 없는 단계의 확실한 답은
     // 이미 일어난 일이라 그대로 적는다. 답이 없거나 모르면 원래대로 시간 초과 · 결과 미확정이다
-    if (!refused && res && !res.__expired && !res.__timeout && !handoff && step.actionKind !== 'irreversible' && now() - stepStart >= T.stepTimeoutMs) res = {__timeout: true};
+    const deadlineExceeded = !refused && res != null && !res.__expired && !res.__timeout && now() - stepStart >= T.stepTimeoutMs;
+    if (deadlineExceeded && !handoff && step.actionKind !== 'irreversible') res = {__timeout: true};
     // 하위 기능이 AUTH_CHANGED를 돌려줬는데 로그인이 그대로면 결과를 모르는 것으로 닫는다(갇히지 않게)
     const lowerAuth = res?.code === 'AUTH_CHANGED';
     if (lowerAuth && !same(held)) return {ok: false, code: 'AUTH_CHANGED'};
@@ -1126,6 +1134,11 @@ function createChiefRuntime({store, office, departments = async () => [], motifB
         : banned ? {status: 'failed', error: banned}
         : ok ? {status: 'completed', result: {summary: summarize(step, res), fact: factOf(step, res), digest: digestOf({ok: true}), ...(madeDraft ? {draftId: madeDraft} : {})}}
         : {status: 'failed', error: res?.__timeout || now() - stepStart >= T.stepTimeoutMs ? 'STEP_TIMEOUT' : typeof res?.code === 'string' ? res.code : 'INVALID_OUTPUT'};
+    }
+    // 이미 접수되거나 발송된 건은 재실행하지 않는다. 확인이 늦은 사실을 결과와 함께 보존한다.
+    if (deadlineExceeded && (handoff || step.actionKind === 'irreversible')) {
+      outcome.deadlineExceeded = true;
+      if (outcome.result) outcome.result.summary += ' 결과는 제한 시간이 지난 뒤에 확인됐습니다.';
     }
     // 결과 기록 직전 펜스. 계정이 바뀌었으면 새 회원에게 넘기지 않고 파일은 dispatching 그대로 둔다
     if (!same(held)) return {ok: false, code: 'AUTH_CHANGED'};

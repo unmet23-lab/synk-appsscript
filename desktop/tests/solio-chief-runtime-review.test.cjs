@@ -29,7 +29,7 @@ function harness(t, opts = {}) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'chief-review-'));
   const userData = path.join(dir, 'userData'), work = path.join(dir, 'work'), appRoot = path.join(dir, 'app');
   for (const d of [userData, work, appRoot]) fs.mkdirSync(d, {recursive: true});
-  const clock = {skew: 0}, now = () => Date.now() + clock.skew;
+  const clock = {skew: 0}, now = () => (opts.fixedNow ?? Date.now()) + clock.skew;
   const snaps = {
     'auto-reply': {drafts: [{id: 'd1', channel: 'mail', status: 'approved', sender: 'Kim <customer@example.com>', subject: '가격 문의', replyText: '안녕하세요.', approvalHash: 'ah1', updatedAt: 1}],
       pendingCount: 1, running: false, mailSend: {connections: [{provider: 'gmail', address: 'owner@shop.example'}]}},
@@ -805,8 +805,19 @@ test('8회차 GA8: 집 폴더(~)로 시작하는 경로는 경로로 알아보�
   assert.equal(h.acts.length, 0);
 });
 
-test('8회차 GA9: 마감 시각 정각에 돌아온 초안 답도 시간 초과로 본다', () => {
-  const src = fs.readFileSync(path.join(__dirname, '../src/solio-chief-runtime.cjs'), 'utf8');
-  assert.match(src, /now\(\) - stepStart >= T\.stepTimeoutMs\) res = \{__timeout: true\}/);
-  assert.doesNotMatch(src, /now\(\) - stepStart > T\.stepTimeoutMs\) res = /);
+test('8회차 GA9: 초안 결과는 마감 1ms 전까지 받고 정각부터 시간 초과로 본다', async t => {
+  for (const [elapsed, expected] of [[119999, 'completed'], [120000, 'failed:STEP_TIMEOUT']]) {
+    const h = harness(t, {fixedNow: Date.now()});
+    h.motif = {caution_mode: true, degraded_no_brief: true};
+    const run = await h.plan([CHECK('s1')]);
+    await h.approve(run);
+    h.actImpl['auto-reply:check-now'] = async () => {
+      h.clock.skew += elapsed;
+      return {ok: true, found: 1, drafted: 1};
+    };
+    await h.decide(await h.card());
+    await h.host.settle();
+    assert.deepEqual(h.acts, ['auto-reply:check-now']);
+    assert.equal(h.steps(run.runId).s1, expected, elapsed + 'ms');
+  }
 });

@@ -94,6 +94,7 @@ export const CHIEF_QUICK_STARTS = Object.freeze([
   Object.freeze({ id: 'ch-inquiry-draft', label: '문의 답장 초안' }),
   Object.freeze({ id: 'ch-research-brief', label: '경쟁사와 공모전 조사' }),
   Object.freeze({ id: 'ch-brand-homepage', label: '브랜딩과 홈페이지 초안' }),
+  Object.freeze({ id: 'ch-mail-brief', label: '메일 비서' }),
 ]);
 export const CHIEF_SENSITIVITY_LABEL = Object.freeze({ '일상·취향': CHIEF_TEXT.sensitivityDaily, '업무·강점': CHIEF_TEXT.sensitivityWork, '민감': CHIEF_TEXT.sensitivityPrivate });
 export const sensitivityLabel = s => CHIEF_SENSITIVITY_LABEL[s] || CHIEF_TEXT.sensitivityPrivate;
@@ -122,6 +123,9 @@ export const CHIEF_CODE_TEXT = Object.freeze({
   CHIEF_PLAN_INVALID: '이 목표로는 실행 계획을 만들지 못했습니다. 빠른 시작을 눌러 보거나 목표를 조금 더 구체적으로 적어 주세요.',
   NO_DEPARTMENT: '이 일을 맡을 부서가 없습니다. 사무실에서 부서를 먼저 만들어 주세요.',
   DEPARTMENT_AMBIGUOUS: '이 일을 맡을 수 있는 부서가 여럿이라 하나로 정하지 못했습니다. 목표에 맡길 부서 이름을 함께 적어 주세요.',
+  MAIL_CONNECT: '메일 읽기 연결이 없습니다. 사무실에서 Gmail이나 Outlook을 먼저 연결해 주세요.',
+  MAIL_RECONNECT: '메일 읽기 연결이 끊겼습니다. 사무실에서 Gmail이나 Outlook을 다시 연결해 주세요.',
+  MAIL_NETWORK: '메일 서비스에 닿지 못했습니다. 인터넷 연결을 확인하고 잠시 뒤 다시 시도해 주세요.',
   DEPENDS_ON_HANDOFF: '오래 걸리는 작업의 결과를 이어 받는 단계가 들어 있어 계획을 세우지 않았습니다. 그 작업을 해당 기능 방에서 먼저 마쳐 주세요.',
   PLANNER_FAILED: '계획을 세우는 중에 문제가 생겼습니다. 잠시 뒤 다시 시도하거나 빠른 시작을 눌러 주세요.',
   CHIEF_PLAN_EMPTY_AFTER_CAUTION: '주의 모드라 실행할 수 있는 단계가 남지 않았습니다. 목표를 바꿔 다시 시도해 주세요.',
@@ -290,7 +294,8 @@ export function buildChiefScene(st = {}) {
   return {
     state, compartment, title: CHIEF_TEXT.title, lead: CHIEF_TEXT.lead,
     compartments: CHIEF_COMPARTMENTS.map(c => ({ ...c, on: c.id === compartment })),
-    quick: CHIEF_QUICK_STARTS.map(q => ({ ...q })),
+    // 메일 비서는 회사 칸에서만 노출한다
+    quick: CHIEF_QUICK_STARTS.filter(q => compartment === 'company' || q.id !== 'ch-mail-brief').map(q => ({ ...q })),
     // 빠른 시작에서 맡을 부서가 여럿인 기능은 사람이 고른다(7회차 유호님 「고르는 칸 만들기」). 부서 이름은 손님이 적은 글이라 거른다.
     // 목표 상자가 보이는 빈 상태에서만 세운다(다른 창에서 실행이 서면 고르는 줄은 보이지 않는다)
     choice: state === 'empty' ? chiefChoiceScene(st) : null,

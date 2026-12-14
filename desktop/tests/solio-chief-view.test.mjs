@@ -219,7 +219,7 @@ test('장면: 작업 영역 개인 공간 · 회사 공간, 빠른 시작 3종(�
   assert.deepEqual(sc.quick.map(q => [q.id, q.label]), [['ch-morning-triage', '아침 점검'], ['ch-inquiry-draft', '문의 답장 초안'], ['ch-research-brief', '경쟁사와 공모전 조사'],
     ['ch-brand-homepage', '브랜딩과 홈페이지 초안']]);
   const company = buildChiefScene({ compartment: 'company', snapshot: SNAP() });
-  assert.deepEqual(company.quick, sc.quick, '두 공간의 빠른 시작은 같다');
+  assert.deepEqual(company.quick, [...sc.quick, {id:'ch-mail-brief',label:'메일 비서'}], '메일 비서는 회사에만 보인다');
   assert.deepEqual(P.TEMPLATE_IDS.map(id => P.TEMPLATES[id].label), company.quick.map(q => q.label), '본체 빠른 시작 이름과 같다');
   assert.deepEqual(['일상·취향', '업무·강점', '민감', undefined, '다른 값'].map(sensitivityLabel), ['일상과 취향', '업무와 강점', '민감 자료', '민감 자료', '민감 자료']);
   assert.equal(sc.aggregates, '최근 14일 방문 4회, 완료 2건');
@@ -284,7 +284,7 @@ test('DOM: 열 때 방 진입(enter_room)으로 부르고, 빈 상태에 목표 
   assert.ok(m.host.querySelector('.sc.sc-room'));
   assert.ok(m.host.querySelector('textarea.sc-goal'));
   for (const label of ['솔리오 치프', '개인 공간', '회사 공간', '아침 점검', '문의 답장 초안', '경쟁사와 공모전 조사', '계획 만들기', '최근 14일 방문 4회, 완료 2건', '기록 지우기']) assert.ok(m.text().includes(label), label);
-  assert.deepEqual([...m.host.querySelectorAll('.sc-quick .sc-jelly')].map(b => b.textContent), ['아침 점검', '문의 답장 초안', '경쟁사와 공모전 조사', '브랜딩과 홈페이지 초안']);
+  assert.deepEqual([...m.host.querySelectorAll('.sc-quick .sc-jelly')].map(b => b.textContent), ['아침 점검', '문의 답장 초안', '경쟁사와 공모전 조사', '브랜딩과 홈페이지 초안', '메일 비서']);
   clean(m.text(), 'empty DOM');
   // 빠른 시작은 그 빠른 시작 하나로 계획한다
   m.byText('아침 점검').click();
@@ -798,10 +798,10 @@ test('DOM: 개인 공간으로 바꾸면 그 공간의 확인 열쇠로 기록�
 
 /* ════════════ 2단계(2A): 빠른 시작 · 방 이동 · 새 오류 문구 ════════════ */
 
-test('2단계 문구: 빠른 시작 4종(앞 3종은 그대로), 새 단계 오류 문구가 확정 문구이고 금지어가 0건이다', () => {
+test('2단계 문구: 빠른 시작 5종(앞 3종은 그대로), 새 단계 오류 문구가 확정 문구이고 금지어가 0건이다', () => {
   assert.deepEqual(CHIEF_QUICK_STARTS.map(q => q.id), [...P.TEMPLATE_IDS], '본체 빠른 시작과 같은 차례');
   assert.deepEqual(CHIEF_QUICK_STARTS.map(q => [q.id, q.label]), [['ch-morning-triage', '아침 점검'], ['ch-inquiry-draft', '문의 답장 초안'], ['ch-research-brief', '경쟁사와 공모전 조사'],
-    ['ch-brand-homepage', '브랜딩과 홈페이지 초안']]);
+    ['ch-brand-homepage', '브랜딩과 홈페이지 초안'], ['ch-mail-brief', '메일 비서']]);
   for (const q of CHIEF_QUICK_STARTS) assert.equal(q.label, P.TEMPLATES[q.id].label, q.id);
   assert.deepEqual(Object.keys(CHIEF_FEATURE_LABEL).sort(), [...P.CAPABILITIES].sort(), '아이디어 정리 · 오늘 일감은 2B로 미뤘다');
   for (const cap of P.CAPABILITIES) assert.equal(CHIEF_FEATURE_LABEL[cap], P.LABELS[cap], cap);

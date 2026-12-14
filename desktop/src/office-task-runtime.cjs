@@ -221,6 +221,8 @@ function createTaskRuntime({userData,current,office,model,changed,mailOptions,fe
   const isCurrent=a=>{const live=current();return !!live&&a?.synk_user_id===live.synk_user_id&&a.sessionGeneration===live.sessionGeneration;};
   const quota=featureOptions.quota|| (async()=>({}));
   const features=require('./office-features.cjs').createOfficeFeatures({userData,tasks:()=>tasks,pick:featureOptions.pick,reveal:featureOptions.reveal,chooseFolder:featureOptions.chooseFolder,saveFile:featureOptions.saveFile,readCountry:featureOptions.readCountry,workflowModel:featureOptions.workflowModel,designCatalog:featureOptions.designCatalog||null,
+    mailBrief:mailOptions?async a=>({...await mail.briefScope(a),secrets:mailOptions.secrets,
+      ready:partial=>{if(isCurrent(a)){changed?.();mailOptions.briefReady?.(partial);}}}):null,
     mailConnected:async a=>{const s=await mail?.snapshot(a);return !!s?.providers?.some(p=>p.connected&&!p.reconnect);},authorized,isCurrent,quota,
     openExternal:featureOptions.openExternal,inquiryChannels:['mail'],mailSend,
     // 자동 답장 비서가 새 문의를 읽는 길. 메일은 연결된 받은편지함을 읽기만 하고, SNS 댓글을 읽는 연결은 아직 없어 null이다

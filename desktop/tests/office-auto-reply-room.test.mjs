@@ -1042,3 +1042,55 @@ test('5차 P2-1: load()는 반영(ok) · 실패(failed) · 앞질림(superseded)
   const all = await Promise.all([h.room.reload(), h.room.reload()]);
   assert.deepEqual(all, ['superseded', 'ok'], '앞선 조회는 뒤의 조회에 앞질렸다');
 });
+
+const briefSample = () => ({ on:false, connected:true, report:{at:NOW,period:'최근 7일',title:'메일 보고',partial:true,issues:['보낸편지함을 모두 읽지 못했습니다.'],received:2,sent:0,items:[
+  {id:ID(7),party:'거래처',subject:'계약 내용 <img>',category:'계약',status:'긴급',date:new Date(NOW).toISOString(),summary:'서명 부탁드립니다.',reason:'오늘 마감',deadline:'오늘',canOpen:true,canDraft:true,provider:'gmail'},
+  {id:ID(8),party:'소식',subject:'겨울 소식',category:'뉴스레터',status:'참고',date:new Date(NOW).toISOString(),canOpen:true,canDraft:false,provider:'outlook'}
+]}});
+test('메일 비서에서 부분 조회와 전체 목록을 보여 주고 선택한 문의 한 건만 초안으로 전환한다', async () => {
+  const h=await opened({'mail-brief-draft':{ok:true,draft:D(2)}},SNAP({brief:briefSample()}));
+  assert.match(h.host.textContent,/보낸편지함을 모두 읽지 못했습니다/);
+  assert.match(h.host.textContent,/계약 내용 <img>/);
+  assert.match(h.host.textContent,/외부 AI/);
+  assert.equal(h.host.querySelector('img'),null);
+  const send=async (act,arg='')=>{await h.room.handle({act,arg});h.draw();};
+  await send('ar-brief-filter','참고');
+  assert.equal(h.room.scene().briefId,ID(8));
+  assert.doesNotMatch(h.host.textContent,/별도 기한 없음/);
+  assert.equal(h.host.querySelector('[data-fx-act="ar-brief-draft"]').disabled,true);
+  await send('ar-brief-filter');
+  await send('ar-brief-pick',ID(7));
+  await send('ar-brief-open',ID(7));
+  assert.deepEqual(h.of('mail-brief-open')[0][1],{id:ID(7)});
+  await send('ar-brief-draft',ID(7));
+  assert.deepEqual(h.of('mail-brief-draft')[0][1],{id:ID(7)});
+  assert.equal(h.room.scene().briefOpen,false);
+  assert.equal(h.room.scene().detail.id,ID(2));
+  assert.equal(h.of('draft-send').length,0);
+});
+test('지원하지 않는 질문은 조회 칸 가까이에 안내하고 기존 목록을 보존한다',async()=>{
+  const h=await opened({'mail-brief':{ok:false,code:'MAIL_QUERY'}}, SNAP({brief:briefSample()}));
+  await h.room.handle({act:'ar-brief-scan',arg:'input',fields:{'ar-brief-query':'이번 주 계약 메일 찾아줘'}});
+  h.draw();
+  const notices=h.host.querySelectorAll('[data-fx-live]');
+  assert.equal(notices.length,1);
+  assert.equal(notices[0].hidden,false);
+  assert.match(notices[0].textContent,/이해하지 못했습니다/);
+  assert.equal(h.host.querySelectorAll('[data-fx-act="ar-brief-pick"]').length,2);
+  const text=h.host.textContent;
+  assert.ok(text.indexOf('이해하지 못했습니다')<text.indexOf('계약 내용 <img>'));
+});
+test('메일 비서의 조회, 예약, 기록 지우기와 로그인 변경',async()=>{
+  const h=await opened({}, SNAP({brief:briefSample()}));
+  await h.room.handle({act:'ar-brief-scan',arg:'input',fields:{'ar-brief-query':'지난달 거래처별 문의 정리해 줘'}});
+  assert.deepEqual(h.of('mail-brief')[0][1],{query:'지난달 거래처별 문의 정리해 줘'});
+  await h.room.handle({act:'ar-brief-schedule'});
+  assert.deepEqual(h.of('mail-brief-schedule')[0][1],{on:true});
+  await h.room.handle({act:'ar-brief-clear',arg:'ask'});
+  assert.equal(h.of('mail-brief-clear').length,0);
+  await h.room.handle({act:'ar-brief-clear',arg:'yes'});
+  assert.equal(h.of('mail-brief-clear').length,1);
+  h.set({ok:false,code:'AUTH_CHANGED'});await h.room.reload();h.draw();
+  assert.equal(h.room.scene().brief,undefined);
+  assert.doesNotMatch(h.host.textContent,/서명 부탁/);
+});

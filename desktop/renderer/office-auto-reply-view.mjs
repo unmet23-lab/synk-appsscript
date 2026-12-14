@@ -3,10 +3,11 @@
    꽉 찬 흰 알약은 한 화면에 하나다(붙여 넣기가 열려 있으면 초안 쓰기, 닫혀 있으면 답장 복사, 설정에서는 저장). 글은 모두 textContent로 넣는다 */
 import { createFeatureKit } from './office-feature-kit.mjs';
 import { REPLY_LIMIT, REPLY_PLATFORMS, REPLY_SECRET, REPLY_UNCERTAIN, REPLY_WARN, looksSecret } from './office-auto-reply-model.mjs';
+import { mailBriefParts } from './office-mail-brief-view.mjs';
 
 export function createAutoReplyView(host, send, doc = host.ownerDocument) {
   const K = createFeatureKit(host, send, doc, {
-    keys: (k, sc) => (sc.stage !== 'ready' || sc.settingsOpen || !sc.items?.length ? null : k === 'j' ? ['ar-next'] : k === 'k' ? ['ar-prev'] : null),
+    keys: (k, sc) => (sc.stage !== 'ready' || sc.settingsOpen || (sc.tab === 'mail' && sc.brief && sc.briefOpen) || !sc.items?.length ? null : k === 'j' ? ['ar-next'] : k === 'k' ? ['ar-prev'] : null),
   });
   const { el, btn, num, jelly, say, top, link, liveSpot } = K;
 
@@ -299,10 +300,17 @@ export function createAutoReplyView(host, send, doc = host.ownerDocument) {
     return out;
   }
   function build(sc) {
+    // 메일 비서 보고가 열려 있으면 오해를 낳는 상단 문구와 설정, 탭을 빼고 보고만 그린다
+    if (sc.stage === 'ready' && !sc.settingsOpen && sc.tab === 'mail' && sc.brief && sc.briefOpen) {
+      const nav = el('div', 'oss-top ar-brief-nav');
+      nav.append(btn('← 사무실', 'ar-close', '', 'oss-back'));
+      return [nav, ...mailBriefParts(K, sc)];
+    }
     const parts = [header(sc), say(sc.say)];
     if (sc.stage !== 'ready') return [...parts, liveSpot()];
     parts.push(tabs(sc));
     if (sc.settingsOpen && sc.settings) return [...parts, settings(sc)];
+    if (sc.tab === 'mail') parts.push(...mailBriefParts(K, sc));
     parts.push(summary(sc), compose(sc), liveSpot());
     if (!sc.items.length && !sc.hiddenCount && !sc.showHidden) return parts;
     const grid = el('div', 'oss-grid ar-grid');

@@ -76,6 +76,7 @@ function fakeOffice() {
       const f = o.actImpl[input.feature + ':' + input.action];
       if (f) return f(input, current);
       if (input.feature === 'competitors' && input.action === 'read') return {ok: true, id: 'task-1'};
+      if (input.feature === 'auto-reply' && input.action === 'mail-brief') return {ok:true,total:7,urgent:2,replies:1,partial:true};
       if (input.feature === 'auto-reply' && input.action === 'check-now') return {ok: true, found: 1, drafted: 1};
       // 초안 쓰기는 만든 초안을 알려야 한다({ok: true}만 온 답은 빈 초안이다)
       if (input.feature === 'auto-reply' && input.action === 'draft-create') return {ok: true, drafted: 1};
@@ -462,6 +463,11 @@ test('정적 분리: preload 노출은 9개 채널과 진행 알림뿐이고, ma
   // 설정을 만든 뒤 펼쳐서 files를 다시 적는 꼴({...configFor(...), files: [...]})도 막도록 files 칸 정의는 파일 전체에서 하나뿐이다(8회차 GA7)
   const FILES_KEY = /(?:\bfiles|(['"`])files\1|\[\s*(['"`])files\2\s*\])\s*:/g;
   assert.equal([...pkgCode.matchAll(FILES_KEY)].length, 1, 'files 칸 정의는 하나뿐이다');
+  // 객체에 단축 속성으로 덧붙인 files에는 콜론이 없다. 주석 제거 뒤 줄바꿈과 끝 쉼표도 검사한다.
+  const FILES_SHORT = /(?:\{|,)\s*files\s*(?=,|})/;
+  assert.doesNotMatch(pkgCode, FILES_SHORT, 'files 단축 속성으로 배포 목록을 다시 정하지 않는다');
+  for (const bad of ["const files = ['docs/**']; const finalConfig = { ...configFor(id, options), files };",
+    '{...c,\n files,\n}', '{files, ...c}', '{...c, files, other: true}']) assert.match(bad, FILES_SHORT);
   for (const bad of ["const c = {...configFor(id, o), files: ['docs/**']}", "x = {...c, 'files': []}", "x = {...c, ['files']: []}", 'x = {...c, "files" : []}'])
     assert.equal([...bad.matchAll(FILES_KEY)].length, 1, '검사기 양성 대조: ' + bad);
   for (const bad of [`cfg.files.push('docs/**')`, `cfg['files'] = x`, `cfg["files"].unshift(y)`, 'Object.assign(config, extra)', 'cfg.files = []'])
@@ -1421,7 +1427,7 @@ test('wipeEpoch: 지움 세대가 오르면 늦게 들어오는 하위 act() 부
 test('호출 계약: 하위 기능은 office.snapshot(account, {feature, departmentId}) · office.act(account, {feature, departmentId, action, args}, current)만 부르고 run · tick은 0회다', async t => {
   const h = harness(t);
   for (const tpl of P.TEMPLATE_IDS) { const run = await planOk(h, {template: tpl, ...(PICK[tpl] ? {departmentPick: PICK[tpl]} : {})}); await approve(h, run); }
-  assert.deepEqual([...P.TEMPLATE_IDS], ['ch-morning-triage', 'ch-inquiry-draft', 'ch-research-brief', 'ch-brand-homepage']);
+  assert.deepEqual([...P.TEMPLATE_IDS], ['ch-morning-triage', 'ch-inquiry-draft', 'ch-research-brief', 'ch-brand-homepage', 'ch-mail-brief']);
   const g = await sendGate(h, [CLEAN()]);
   await decide(h, g.run, g.step, 'approve');
   await h.host.settle();
@@ -1432,7 +1438,7 @@ test('호출 계약: 하위 기능은 office.snapshot(account, {feature, departm
     else { assert.deepEqual(Object.keys(c.input).sort(), ['action', 'args', 'departmentId', 'feature']); assert.equal(typeof c.current, 'function'); }
   }
   const pairs = [...new Set(h.office.calls.map(c => c.input.feature + ':' + (c.m === 'act' ? c.input.action : 'snapshot')))].sort();
-  assert.deepEqual(pairs, ['auto-reply:check-now', 'auto-reply:snapshot', 'branding:snapshot', 'competitors:snapshot', 'contests:snapshot', 'harness-clean:save-patch', 'harness-clean:snapshot', 'homepage:snapshot',
+  assert.deepEqual(pairs, ['auto-reply:check-now', 'auto-reply:mail-brief', 'auto-reply:snapshot', 'branding:snapshot', 'competitors:snapshot', 'contests:snapshot', 'harness-clean:save-patch', 'harness-clean:snapshot', 'homepage:snapshot',
     'market-demand:snapshot']);
 });
 
@@ -1446,6 +1452,7 @@ test('호출 계약: (feature, action, snapshot 키) 표를 고정하고, 실제
     'market-demand:snapshot': ['latest', 'plan', 'running'], 'market-demand:run': ['latest', 'running'],
     'harness-clean:snapshot': ['scan', 'verified', 'folderName', 'busy'], 'harness-clean:scan': ['scan', 'folderName'], 'harness-clean:verify': ['verified'], 'harness-clean:save-patch': ['verified', 'folderName'],
     'contests:snapshot': ['read', 'last', 'running'], 'contests:scan': ['read', 'last'],
+    'auto-reply:mail-brief': ['total','urgent','replies','partial'],
     'auto-reply:snapshot': ['drafts', 'pendingCount', 'running'], 'auto-reply:check-now': ['drafts', 'pendingCount'], 'auto-reply:draft-create': ['drafts', 'pendingCount'], 'auto-reply:draft-send': ['drafts', 'mailSend'],
     'branding:snapshot': ['read', 'activeKit', 'running'], 'homepage:snapshot': ['draftRun', 'revision', 'list'],
     'branding:about-save': ['about', 'activeKit'], 'branding:generate': ['read', 'activeKit', 'running', 'lastError'], 'branding:select': ['activeKit', 'read'], 'branding:handoff-prepare': ['activeKit'],
@@ -1461,6 +1468,50 @@ test('호출 계약: (feature, action, snapshot 키) 표를 고정하고, 실제
     for (const action of Object.keys(P.CHIEF_ACTION_TABLE[cap].act)) assert.ok(src.includes(`'${action}'`), `${file}에 행동 ${action}`);
     for (const key of P.CHIEF_ACTION_TABLE[cap].snapshot.null.snapshotKeys) assert.match(src, new RegExp(`\\b${key}\\b`), `${file}의 snapshot 키 ${key}`);
   }
+});
+
+test('메일 비서는 회사 칸에서 보고만 만들고 결과에 일부 조회임을 남긴다', async t => {
+  const h=harness(t);
+  const run=await planOk(h,{template:'ch-mail-brief'});
+  assert.deepEqual(run.steps.map(s=>s.action),['mail-brief']);
+  await approve(h,run);
+  const result=await viewOf(h,run.runId);
+  assert.equal(result.status,'completed');
+  assert.match(result.brief.conclusion,/일부.*7건.*긴급 2건.*답장 필요 1건/);
+  assert.equal(result.brief.artifacts[0].label,'메일 보고 열기');
+  assert.equal(h.office.acts('auto-reply:draft-send'),0);
+  assert.equal((await h.call('plan',{compartment:'personal',template:'ch-mail-brief'})).code,'CHIEF_PLAN_INVALID');
+});
+test('메일 비서는 개인 칸에 같은 부서가 있어도 빠른 시작과 계획 AI에서 모두 차단한다',async()=>{
+  const personal={compartment:'personal',departments:[{id:'dops01',name:'영업부',compartment:'personal'}]};
+  assert.throws(()=>P.templatePick('ch-mail-brief',personal),{code:'CHIEF_PLAN_INVALID',reason:'NO_STEPS'});
+  let offered;
+  const plannerTurn=async({capabilities})=>{
+    offered=capabilities.find(c=>c.capability==='auto-reply');
+    return {steps:[{capability:'auto-reply',method:'act',departmentId:'dops01',action:'mail-brief'}]};
+  };
+  await assert.rejects(P.makePlan({...personal,goal:'오늘 메일 보고',plannerTurn}),{code:'CHIEF_ACTION_NOT_ALLOWED'});
+  assert.ok(offered.actions.includes('check-now'));
+  assert.ok(!offered.actions.includes('mail-brief') && !Object.hasOwn(offered.actionArgs,'mail-brief'));
+});
+test('메일 보고가 실패했거나 건수가 맞지 않으면 치프가 완료 처리하지 않는다',async t=>{
+  for(const reply of [{ok:false,code:'MAIL_NETWORK'},{ok:false,code:'BUSY'},
+    {ok:true,total:4,urgent:1,replies:1},{ok:true,total:1,urgent:1,replies:1,partial:false}]){
+    const h=harness(t);
+    h.office.actImpl['auto-reply:mail-brief']=async()=>reply;
+    const run=await planOk(h,{template:'ch-mail-brief'});
+    await approve(h,run);
+    const v=await viewOf(h,run.runId);
+    assert.equal(v.steps[0].status,'failed');assert.notEqual(v.status,'completed');
+  }
+});
+test('메일 비서 질문의 조건을 계획기가 임의로 바꾸거나 누락하지 못한다',async()=>{
+  const params={departments:[{id:'dops01',name:'영업부'}],plannerTurn:async()=>({steps:[{capability:'auto-reply',method:'act',action:'mail-brief',args:{query:'오늘'}}]})};
+  const goal='지난달 거래처별 문의 내용 정리해 줘';
+  assert.equal((await P.makePlan({...params,goal})).steps[0].args.query,goal);
+  assert.equal((await P.makePlan({...params,goal:'영업부 오늘 메일 정리해줘'})).steps[0].args.query,'오늘 메일 정리해줘');
+  for(const goal of ['읽지 않은 메일만','다른부서 오늘 메일 정리해줘','영업부 읽지 않은 메일만','영업부   '])
+    await assert.rejects(P.makePlan({...params,goal}),{code:'MAIL_QUERY'});
 });
 
 /* 빠른 시작 실행을 끝까지 돌리고 채택을 기록한다 */
@@ -2662,9 +2713,9 @@ test('2단계 주의 모드: 브랜딩 · 홈페이지 초안 만들기와 소�
   }
 });
 
-test('2단계 빠른 시작: 브랜딩과 홈페이지 초안은 계획 · 실행되지만 성능 측정 초안은 1단계 3종에서만 낸다(빠른 시작은 모두 4종)', async t => {
+test('2단계 빠른 시작: 브랜딩과 홈페이지 초안은 계획 · 실행되지만 성능 측정 초안은 1단계 3종에서만 낸다(빠른 시작은 모두 5종)', async t => {
   const h = harness(t);
-  assert.deepEqual([...P.TEMPLATE_IDS], ['ch-morning-triage', 'ch-inquiry-draft', 'ch-research-brief', 'ch-brand-homepage']);
+  assert.deepEqual([...P.TEMPLATE_IDS], ['ch-morning-triage', 'ch-inquiry-draft', 'ch-research-brief', 'ch-brand-homepage', 'ch-mail-brief']);
   assert.ok(!Object.hasOwn(P.TEMPLATES, 'ch-idea-todo'), '아이디어와 오늘 일감은 2B로 미뤘다');
   assert.deepEqual(P.TEMPLATES['ch-brand-homepage'].steps.map(s => s.capability + ':' + s.method), ['branding:snapshot', 'homepage:snapshot']);
   assert.deepEqual(['ch-morning-triage', 'ch-inquiry-draft', 'ch-research-brief'].map(id => P.TEMPLATES[id].label), ['아침 점검', '문의 답장 초안', '경쟁사와 공모전 조사']);
@@ -2782,10 +2833,10 @@ test('2단계 경계(GA5 · GA17 · 2회차 GA17 · 카본 A1 · 3회차 GA1 · 
   assert.ok(r.commits >= 1, r.mode);
 });
 
-test('2단계 경계: 회원 단위 어댑터는 본체에 남지 않고, 계획 AI 인자 스키마에는 브랜딩 · 홈페이지 인자 키만 더했으며 시안 고르기 규칙을 프롬프트에 적는다', () => {
+test('2단계 경계: 회원 단위 어댑터는 본체에 남지 않고, 계획 AI 인자 스키마에는 메일 보고와 브랜딩, 홈페이지 인자 키를 더했으며 시안 고르기 규칙을 프롬프트에 적는다', () => {
   const main = fs.readFileSync(path.join(DESKTOP, 'src/main.cjs'), 'utf8');
   const keys = /const SOLIO_CHIEF_ARG_KEYS=\[([^\]]*)\]/.exec(main)[1].match(/'([A-Za-z]+)'/g).map(s => s.slice(1, -1));
-  assert.deepEqual(keys, ['channel', 'source', 'provider', 'requestId', 'draftId', 'to', 'rootId', 'paths', 'checks', 'pageId', 'sender', 'subject', 'incomingText',
+  assert.deepEqual(keys, ['query', 'channel', 'source', 'provider', 'requestId', 'draftId', 'to', 'rootId', 'paths', 'checks', 'pageId', 'sender', 'subject', 'incomingText',
     'brandName', 'work', 'target', 'audienceMood', 'avoidColors', 'readId', 'optionId', 'siteType', 'goal', 'pagesNote', 'instruction', 'proceedWithoutReferences']);
   // 계획 AI 스키마의 인자 키는 표의 인자를 모두 품는다(표 밖 인자는 계획 정리에서 막는다)
   for (const byMethod of Object.values(P.CHIEF_ACTION_TABLE)) for (const r of Object.values(byMethod.act)) for (const a of r.args) assert.ok(keys.includes(a), a);
@@ -3070,18 +3121,25 @@ test('검수 GE3: 실제 기능 모듈의 act()가 치프 표의 행동과 실�
   }
   const {createOfficeFeatures} = require('../src/office-features.cjs');
   const dept = {id: 'ddev01', name: '개발부', folder: work};
-  const features = createOfficeFeatures({userData: dir, departments: async () => [dept], tasks: {featureRows: async () => ({ok: true, tasks: []}), submitFeature: (_a, spec) => ({ok: true, id: spec.id})}});
+  const features = createOfficeFeatures({userData: dir, departments: async () => [dept],
+    mailBrief:async()=>({connected:false,current:()=>true}),
+    tasks: {featureRows: async () => ({ok: true, tasks: []}), submitFeature: (_a, spec) => ({ok: true, id: spec.id})}});
   const account = {synk_user_id: 'owner-1234567890'};
   const HEX = 'a'.repeat(64);
   /* 행동마다 실행기가 실제로 건네는 꼴의 인자와, 준비물이 없는 사본에서 나와야 할 답. 모르는 행동이나 틀린 인자면 VALUE가 나온다 */
   const cases = {
     'competitors:read': [{requestId: crypto.randomUUID()}, 'EMPTY'], 'market-demand:run': [{}, 'NOT_CONFIGURED'], 'contests:scan': [{provider: 'claude'}, 'NO_SOURCES'],
+    'auto-reply:mail-brief': [{query:'오늘 메일 보고'}, 'MAIL_CONNECT'],
     'auto-reply:check-now': [{channel: 'mail'}, null], 'auto-reply:draft-create': [{channel: 'mail', sender: 'Kim <customer@example.com>', subject: '가격 문의 😀', incomingText: '가격이 얼마인가요?'}, null],
     'auto-reply:draft-send': [{draftId: 'd1', to: 'customer@example.com', subject: '가격 문의', provider: 'gmail', fromAddress: 'owner@shop.example', approvalHash: HEX, confirm: true}, 'NOT_FOUND'],
     'harness-clean:scan': [{source: 'department'}, 'ok'], 'harness-clean:verify': [{paths: ['없는 파일.js'], checks: ['npm-test']}, 'NOT_ORPHAN'], 'harness-clean:save-patch': [{paths: ['old/unused.js'], rootId: 'a'.repeat(16)}, 'VERIFY_FIRST'],
   };
   const caps = ['competitors', 'market-demand', 'contests', 'auto-reply', 'harness-clean'];
   assert.deepEqual(Object.keys(cases).sort(), caps.flatMap(cap => Object.keys(P.CHIEF_ACTION_TABLE[cap].act).map(a => cap + ':' + a)).sort(), '표의 행동을 빠짐없이 부른다(브랜딩 · 홈페이지는 2A GA15가 부른다)');
+  const report=args=>features.act(account,{feature:'auto-reply',departmentId:dept.id,action:'mail-brief',args});
+  assert.equal((await report({})).code,'MAIL_CONNECT');
+  assert.equal((await report({query:123})).code,'VALUE');
+  assert.equal((await report({foo:1})).code,'VALUE');
   const problems = async act => {
     const bad = [];
     for (const [key, [args, want]] of Object.entries(cases)) {
@@ -3116,7 +3174,7 @@ test('2회차 GA9: 계획 AI는 행동마다 필수 인자(requiredArgs)를 받�
   const caps = Object.fromEntries(h.plannerSeen.at(-1).capabilities.map(c => [c.capability, c]));
   assert.deepEqual(caps.homepage.requiredArgs, {'about-save': [], 'recommended-apply': [], generate: [], revise: ['instruction'], 'handoff-prepare': []});
   assert.deepEqual(caps.branding.requiredArgs, {'about-save': [], generate: [], select: ['readId', 'optionId'], 'handoff-prepare': []});
-  assert.deepEqual(caps['auto-reply'].requiredArgs, {'check-now': [], 'draft-create': ['channel', 'incomingText'], 'draft-send': []});
+  assert.deepEqual(caps['auto-reply'].requiredArgs, {'mail-brief': [], 'check-now': [], 'draft-create': ['channel', 'incomingText'], 'draft-send': []});
   // 필수 인자는 늘 그 행동의 인자 가운데 하나다
   for (const c of Object.values(caps)) for (const [a, req] of Object.entries(c.requiredArgs)) for (const k of req) assert.ok(c.actionArgs[a].includes(k), a + ':' + k);
   const main = fs.readFileSync(path.join(DESKTOP, 'src/main.cjs'), 'utf8');
@@ -3524,7 +3582,29 @@ test('7회차 GA8: 승인한 단계의 답이 마감 뒤에 오면 되돌릴 수
   h2.office.actImpl['auto-reply:draft-send'] = async () => { h2.clock.skew += 10 * 60000; return {ok: true}; };
   const r = await decide(h2, g.run, g.step, 'approve');
   assert.deepEqual([r.ok, r.run.steps.find(s => s.stepId === g.step.stepId).status], [true, 'completed']);
+  const sent=r.run.steps.find(s=>s.stepId===g.step.stepId);
+  assert.equal(sent.deadlineExceeded,true);
+  assert.match(sent.summary,/제한 시간이 지난 뒤/);
+  assert.equal(h2.readRun(g.run.runId).steps.find(s=>s.stepId===g.step.stepId).deadlineExceeded,true);
   assert.equal(h2.office.acts('auto-reply:draft-send'), 1);
+});
+
+test('승인한 작업의 접수 확인이 마감에 도착해도 접수 사실과 지연을 함께 남기고 다시 맡기지 않는다',async t=>{
+  const h=harness(t,{timings:{stepTimeoutMs:120000}});
+  h.planner=[{stepId:'q1',capability:'branding',method:'act',action:'generate',args:{}}];
+  h.motif={caution_mode:true,degraded_no_brief:true};
+  const run=await planOk(h,{goal:'브랜딩 시안 만들기'});
+  await approve(h,run);
+  const g=await gate(h);
+  h.office.actImpl['branding:generate']=async()=>{h.clock.skew+=120000;return {ok:true,queued:true,id:'task-1'};};
+  const result=await decide(h,g.run,g.step,'approve');
+  await h.host.settle();
+  const first=result.run.steps[0];
+  assert.equal(first.status,'submitted');
+  assert.equal(first.deadlineExceeded,true);
+  assert.match(first.summary,/제한 시간이 지난 뒤/);
+  assert.equal(h.readRun(run.runId).steps[0].deadlineExceeded,true);
+  assert.equal(h.office.acts('branding:generate'),1);
 });
 
 test('7회차 A4 · GA9: 빠른 시작에서 맡을 부서가 여럿이면 첫 부서로 짐작하지 않고 고를 부서를 돌려주며, 고른 부서로만 계획한다', async t => {

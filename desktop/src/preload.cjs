@@ -221,6 +221,10 @@ function officeAutoReplyArgs(action,a){
   else if(action==='draft-edit')ok=shape(['draftId','replyText'])&&officeTaskId(a.draftId)&&officeReplyBody(a.replyText,2000);
   else if(action==='draft-status')ok=shape(['draftId','status'])&&officeTaskId(a.draftId)&&['pending','failed','approved','sent','dismissed'].includes(a.status);
   else if(action==='draft-remove'||action==='draft-mailto')ok=shape(['draftId'])&&officeTaskId(a.draftId);
+  else if(action==='mail-brief')ok=shape([],['query'])&&(!keys.includes('query')||typeof a.query==='string'&&a.query.length<=120);
+  else if(action==='mail-brief-schedule')ok=shape(['on'])&&typeof a.on==='boolean';
+  else if(action==='mail-brief-open'||action==='mail-brief-draft')ok=shape(['id'])&&officeTaskId(a.id);
+  else if(action==='mail-brief-clear')ok=shape([]);
   else if(action==='check-now')ok=shape(['channel'])&&channel();
   // 공식 메일 발송(12-04 후속 1번): 연결과 해제는 채널과 제공자만, 보내기는 초안 번호 · 받는 사람 한 명 · 제목 · 확인(true)만 건너간다. 본체가 다섯 가지 안전 확인을 다시 한다
   else if(action==='channel-connect'||action==='channel-disconnect')ok=shape(['channelId','provider'])&&(a.channelId==='mail'||a.channelId==='sns')&&OFFICE_SEND_PROVIDERS.includes(a.provider);
@@ -1172,7 +1176,7 @@ contextBridge.exposeInMainWorld('synkDesktop',Object.freeze({
     const bad=()=>Promise.resolve({ok:false,code:'VALUE'});
     const COMPS=['personal','company'];
     const RID=/^[A-Za-z0-9_-]{8,80}$/,RUN=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/,STEP=/^[A-Za-z0-9_-]{1,32}$/;
-    const TEMPLATES=['ch-morning-triage','ch-inquiry-draft','ch-research-brief','ch-brand-homepage'];
+    const TEMPLATES=['ch-morning-triage','ch-inquiry-draft','ch-research-brief','ch-brand-homepage','ch-mail-brief'];
     const pick=(input,keys)=>{
       if(!input||typeof input!=='object'||Array.isArray(input)||!COMPS.includes(input.compartment))return null;
       const out={compartment:input.compartment};
