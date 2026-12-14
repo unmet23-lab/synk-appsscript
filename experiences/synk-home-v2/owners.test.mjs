@@ -71,7 +71,7 @@ test('사장님 수업 신청', async t => {
     for (const [time, width] of [[opening-1,390], [opening,320], [opening,1440]]) {
       const {page} = await visit(t, time, width);
       const actions = page.locator('#ask-line .btn-line:visible');
-      assert.equal(await actions.count(), time < opening ? 2 : 3);
+      assert.equal(await actions.count(), time < opening ? 3 : 4);
       assert.equal(await actions.first().getAttribute('href'), '/ai/owners/desk/');
       for (const action of await actions.all()) {
         for (const hover of [false,true]) {
@@ -91,8 +91,8 @@ test('사장님 수업 신청', async t => {
         }
         await page.mouse.move(0,0);
       }
-      await actions.nth(1).click();
       const id = time < opening ? '#card-custom' : '#apply';
+      await page.locator('#ask-line a[href="'+id+'"]').click();
       assert.equal(new URL(page.url()).hash, id);
       await page.waitForFunction(id => document.querySelector(id).getBoundingClientRect().top < innerHeight, id);
     }
@@ -119,6 +119,148 @@ test('사장님 수업 신청', async t => {
     assert.equal(fields.get('entry.1425474537'),group);
     return fields.get('entry.1372278933');
   }
+  const topics = {
+    profile: '가게 비서', grants: '지원사업', order: '주문 가능 수량', quote: '견적서',
+    cash: '하루 결산', leads: '놓친 매출 찾기', promo: '사진 홍보', reviews: '리뷰 분석',
+    site: '가게 홈페이지', guide: '직원 교육',
+  };
+  const topic = (page, id, section = '#topics') =>
+    page.locator(section + ' input[type=checkbox][data-topic="' + id + '"]');
+  async function finishCustom(p) {
+    await p.fill('#day', '2027-04-08');
+    await p.fill('#people', '2');
+    await p.selectOption('#mode', 'online');
+    await p.fill('#email', email);
+    await p.check('#consent');
+  }
+  await t.test('개방 전에는 고른 기능을 전송하지 않고 자정이 되면 같은 화면의 신청서와 연결한다', async t => {
+    const { page: p, posts } = await visit(t, opening - 1000, 390);
+    await p.locator('a[href="#topics"]').first().click();
+    assert.equal(new URL(p.url()).hash, '#topics');
+    await topic(p, 'quote').focus();
+    await p.keyboard.press('Space');
+    assert.ok(await topic(p, 'quote').isChecked());
+    assert.ok(await p.isHidden('#apply'));
+    await p.evaluate(() => document.querySelector('#apply').requestSubmit());
+    assert.deepEqual(posts, []);
+    await p.clock.setFixedTime(opening);
+    await p.evaluate(() => window.dispatchEvent(new Event('pageshow')));
+    assert.ok(await topic(p, 'quote', '#apply').isChecked());
+    await p.click('#topics-apply');
+    assert.ok(await p.isChecked('#custom'));
+    await finishCustom(p);
+    const body = await submit(p, posts);
+    assert.match(body, /^먼저 배울 기능 견적서$/m);
+    assert.doesNotMatch(body, /함께 배우고 싶은 기능|undefined|null/);
+  });
+  await t.test('열 가지 모두 양쪽에서 고르고 풀 수 있고 본문에 우선순위와 나머지가 한 번씩만 들어간다', async t => {
+    const { page: p, posts } = await visit(t, opening, 1440);
+    for (const group of ['#topics','#apply']) {
+      assert.equal(await p.locator(group+' input[type=checkbox][data-topic]').count(), 10);
+    }
+    assert.equal(await p.locator('#topics-summary[aria-live="polite"], #form-topics-status[aria-live="polite"]').count(), 1);
+    for (const [id, name] of Object.entries(topics)) {
+      const guide = topic(p, id), form = topic(p, id, '#apply');
+      for (const control of [guide, form]) {
+        assert.ok(await control.isVisible(), name);
+        assert.equal(await control.getAttribute('name'), null);
+        assert.ok(await control.evaluate((e, title) => Array.from(e.labels).some(l => l.innerText.includes(title)), name));
+      }
+      await guide.check();
+      assert.ok(await form.isChecked());
+      await form.uncheck();
+      assert.ok(!await guide.isChecked());
+      await form.check();
+      assert.ok(await guide.isChecked());
+    }
+    assert.equal(await p.inputValue('#topic-primary'), 'profile');
+    await p.selectOption('#topic-primary', 'guide');
+    await p.evaluate(() => window.dispatchEvent(new Event('focus')));
+    assert.equal(await p.inputValue('#topic-primary'), 'guide');
+    await finishCustom(p);
+    await p.fill('#task-custom', '두 매장에서 함께 쓸 안내문');
+    const body = await submit(p,posts);
+    const rows = body.split(/\r?\n/);
+    assert.deepEqual(rows.filter(line => line.startsWith('먼저 배울 기능 ')), ['먼저 배울 기능 직원 교육']);
+    assert.deepEqual(rows.filter(line => line.startsWith('실습 과제 ')), ['실습 과제 두 매장에서 함께 쓸 안내문']);
+    const more = rows.filter(line => line.startsWith('함께 배우고 싶은 기능 '));
+    assert.equal(more.length, 1);
+    assert.deepEqual(more[0].slice('함께 배우고 싶은 기능 '.length).split(/,\s*/).sort(),
+      Object.values(topics).filter(n => n !== '직원 교육').sort());
+  });
+  await t.test('결과 화면에서 뒤로 가면 첫 주제를 그대로 복원하거나 재확인하며 다른 주제로 임의로 바꾸지 않는다', async t => {
+    for (const first of ['order','guide']) {
+      const {page:p,posts} = await visit(t);
+      for (const id of ['guide','profile','order']) await topic(p,id).check();
+      if (first === 'order') await p.selectOption('#topic-primary', first);
+      assert.equal(await p.inputValue('#topic-primary'), first);
+      await finishCustom(p);
+      const expected = '먼저 배울 기능 ' + topics[first];
+      assert.ok((await submit(p,posts)).split(/\r?\n/).includes(expected));
+      await p.goBack();
+      await p.locator('#topic-primary').waitFor({state:'visible'});
+      const restored = await p.inputValue('#topic-primary');
+      assert.ok(restored === first || restored === '', '다른 주제로 바뀜 ' + restored);
+      for (const group of ['#topics','#apply']) {
+        const checked = await p.locator(group+' [data-topic]:checked').evaluateAll(list=>list.map(el=>el.dataset.topic));
+        assert.deepEqual(checked.sort(), ['guide','order','profile']);
+      }
+      posts.length = 0;
+      await finishCustom(p);
+      if (!restored) {
+        assert.match(await p.innerText('#form-topics-status'), /다시/);
+        await p.click('#submit-btn');
+        assert.deepEqual(posts, []);
+        assert.match(await p.innerText('#form-error'), /가장 먼저/);
+        assert.ok(await p.locator('#topic-primary').evaluate(el=>document.activeElement===el));
+        await p.selectOption('#topic-primary', first);
+        assert.ok(await p.isHidden('#form-error'));
+      }
+      assert.equal(await p.inputValue('#topic-primary'), first);
+      assert.ok((await submit(p,posts)).split(/\r?\n/).includes(expected));
+    }
+  });
+  await t.test('무료 실습과 맞춤 출강 사이를 오가도 희망 기능이나 메모가 무료 신청에 섞이지 않는다', async t => {
+    const {page:p,posts} = await visit(t);
+    await topic(p,'cash').check();
+    await p.fill('#task-custom','포장 안내를 준비해요');
+    await p.check('#free');
+    assert.ok(await topic(p,'cash','#apply').isHidden());
+    await topic(p,'promo').check();
+    assert.ok(await p.isChecked('#free'));
+    await p.click('#topics-apply');
+    assert.ok(await p.isChecked('#custom'));
+    assert.equal(await p.inputValue('#topic-primary'),'cash');
+    assert.ok(await topic(p,'promo','#apply').isChecked());
+    await p.check('#free');
+    await p.selectOption('#session',dates[1]);
+    await p.check('#follow');
+    await p.fill('#email',email);
+    await p.check('#consent');
+    const body = await submit(p,posts);
+    assert.match(body,/^\[사장님 무료 실습 신청\]/);
+    assert.match(body,/주간 지원사업 공고 마감과 자격 선별/);
+    assert.doesNotMatch(body,/하루 결산|사진 홍보|배울 기능|배우고 싶은 기능|포장 안내/);
+  });
+  await t.test('모두 해제하면 신청을 막고 마지막 무료반 이후에도 맞춤 출강의 한 기능만으로 신청된다', async t => {
+    const {page:p,posts}=await visit(t,Date.parse('2027-03-17T10:00:00+09:00'),320);
+    await finishCustom(p);
+    await topic(p,'site','#apply').check();
+    await topic(p,'profile').check();
+    await topic(p,'site').uncheck();
+    await p.fill('#task-custom', '임시 설명');
+    await p.fill('#task-custom', '');
+    await topic(p,'profile','#apply').uncheck();
+    await p.click('#submit-btn');
+    assert.deepEqual(posts,[]);
+    assert.ok(await p.isVisible('#form-error'));
+    await topic(p,'reviews').check();
+    assert.ok(await p.isHidden('#form-error'));
+    assert.ok(await p.evaluate(()=> document.documentElement.scrollWidth<=innerWidth+1));
+    const body = await submit(p,posts);
+    assert.match(body,/^먼저 배울 기능 리뷰 분석$/m);
+    assert.doesNotMatch(body,/가게 홈페이지|가게 비서|임시 설명|함께 배우고 싶은 기능/);
+  });
   await t.test('개방 전과 스크립트 비활성 상태에서는 신청할 수 없다', async t=>{
     for (const js of [true,false]) {
       const {page,posts}=await visit(t,js ? opening-1 : opening,390,js);

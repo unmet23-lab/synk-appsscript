@@ -43,6 +43,14 @@
   var taskSelect = document.getElementById('task');
   var taskCustom = document.getElementById('task-custom');
   var taskLabel = document.getElementById('task-label');
+  var topicsSection = document.getElementById('topics');
+  var topicsSummary = document.getElementById('topics-summary');
+  var topicsBefore = document.getElementById('topics-before');
+  var topicsApplyBtn = document.getElementById('topics-apply');
+  var formTopicsList = document.getElementById('form-topics-list');
+  var formTopicsStatus = document.getElementById('form-topics-status');
+  var topicPrimaryWrap = document.getElementById('topic-primary-wrap');
+  var topicPrimarySelect = document.getElementById('topic-primary');
 
   var emailInput = document.getElementById('email');
   var consentCheck = document.getElementById('consent');
@@ -59,6 +67,277 @@
   var lastToday = '';
   var isSubmitting = false, submitTimer = null;
   var allFreeExpired = false;
+  var topicCatalog = [];
+  var topicByKey = Object.create(null);
+  var selectedOrder = [];
+  var primaryKey = '';
+  var taskDirectAuto = false, pageReady = false;
+
+  function endCopula(word) {
+    var code = word ? word.charCodeAt(word.length - 1) - 44032 : -1;
+    var hasBatchim = code >= 0 && code <= 11171 && (code % 28 !== 0);
+    return word + (hasBatchim ? '이에요' : '예요');
+  }
+
+  function syncTaskRequirementUI() {
+    var isCustom = currentCourse === 'custom';
+    var explicitDirect = isCustom && taskSelect.value === 'direct' && !taskDirectAuto;
+    taskCustom.setAttribute('aria-required', explicitDirect ? 'true' : 'false');
+    if (taskLabel) {
+      if (isCustom) {
+        taskLabel.textContent = selectedOrder.length > 0 ? '실습 과제 (선택)' : '실습 과제 (기능 미선택 시 필수)';
+      } else {
+        taskLabel.textContent = '실습 과제 (필수)';
+      }
+    }
+  }
+
+  function syncTopicUI(isOpen) {
+    var isCustom = currentCourse === 'custom';
+    var count = selectedOrder.length;
+    if (count === 0) {
+      primaryKey = '';
+    } else if (count === 1) {
+      primaryKey = selectedOrder[0];
+    } else if (primaryKey && selectedOrder.indexOf(primaryKey) === -1) {
+      primaryKey = '';
+    }
+
+    for (var i = 0; i < topicCatalog.length; i++) {
+      var item = topicCatalog[i];
+      var isSelected = selectedOrder.indexOf(item.key) !== -1;
+      item.guideInput.checked = isSelected;
+      item.guideInput.disabled = isSubmitting;
+      if (item.guideItem) {
+        item.guideItem.classList.toggle('is-selected', isSelected);
+        item.guideItem.classList.toggle('is-disabled', isSubmitting);
+      }
+      if (item.formInput) {
+        var formDisabled = !isOpen || !isCustom || isSubmitting;
+        item.formInput.checked = isSelected;
+        item.formInput.disabled = formDisabled;
+        if (item.formCell) {
+          item.formCell.classList.toggle('is-selected', isSelected);
+          item.formCell.classList.toggle('is-disabled', formDisabled);
+        }
+      }
+    }
+
+    if (topicPrimarySelect && topicPrimaryWrap) {
+      var emptyOpt = topicPrimarySelect.options[0];
+      if (emptyOpt && !emptyOpt.value) {
+        emptyOpt.textContent = (count >= 2 && !primaryKey) ? '가장 먼저 배울 기능을 다시 선택해 주세요' : '먼저 기능을 골라 주세요';
+        emptyOpt.disabled = count > 0;
+        emptyOpt.hidden = count > 0;
+      }
+      for (var j = 0; j < topicCatalog.length; j++) {
+        var pOpt = topicCatalog[j].primaryOption;
+        if (!pOpt) continue;
+        var optSelected = selectedOrder.indexOf(topicCatalog[j].key) !== -1;
+        pOpt.disabled = !optSelected;
+        pOpt.hidden = !optSelected;
+      }
+      topicPrimarySelect.value = primaryKey || '';
+      var canPickPrimary = count >= 2;
+      topicPrimaryWrap.hidden = !canPickPrimary;
+      topicPrimarySelect.disabled = !isOpen || !isCustom || isSubmitting || !canPickPrimary;
+    }
+
+    var primaryName = primaryKey && topicByKey[primaryKey] ? topicByKey[primaryKey].name : '';
+    var restCount = count > 1 ? count - 1 : 0;
+
+    if (topicsSummary) {
+      if (!isOpen) {
+        if (count === 0) {
+          topicsSummary.textContent = '현재 선택된 기능이 없어요. 미리 골라 두시면 신청이 열릴 때 같은 탭의 맞춤 출강 신청서에 반영돼요.';
+        } else if (count === 1) {
+          topicsSummary.textContent = '1개 고르셨어요. 가장 먼저 배울 기능은 ' + endCopula(primaryName) + '. 신청이 열릴 때 같은 탭의 맞춤 출강 신청서에 반영돼요.';
+        } else if (!primaryName) {
+          topicsSummary.textContent = count + '개 고르셨어요. 신청이 열리면 신청서에서 가장 먼저 배울 기능 한 가지를 다시 선택해 주세요.';
+        } else {
+          topicsSummary.textContent = count + '개 고르셨어요. 가장 먼저 배울 기능은 ' + endCopula(primaryName) + '. 나머지 ' + restCount + '개 희망 기능과 함께 신청이 열릴 때 같은 탭의 맞춤 출강 신청서에 반영돼요.';
+        }
+      } else if (!isCustom) {
+        if (count === 0) {
+          topicsSummary.textContent = '1기 무료 실습은 지원사업 공고 선별 한 가지 주제로 진행하며 신청 시 공고 선별 주제만 전송됩니다. 미리 고르신 기능은 함께 전송되지 않습니다.';
+        } else {
+          topicsSummary.textContent = (primaryName ? count + '개 기능을 골라 두셨습니다(우선 기능 ' + primaryName + '). ' : count + '개 기능을 골라 두셨습니다. ') + '1기 무료 실습은 지원사업 공고 선별 한 가지 주제로 진행하며 신청 시 공고 선별 주제만 전송됩니다. 미리 고르신 기능은 함께 전송되지 않습니다.';
+        }
+      } else {
+        if (count === 0) {
+          topicsSummary.textContent = '현재 선택된 기능이 없어요. 위 목록이나 신청서에서 배우고 싶은 기능을 골라 보세요.';
+        } else if (count === 1) {
+          topicsSummary.textContent = '1개 고르셨어요. 가장 먼저 배울 기능은 ' + endCopula(primaryName) + '. 유료 맞춤 출강 신청서에 바로 반영됐어요.';
+        } else if (!primaryName) {
+          topicsSummary.textContent = count + '개 고르셨어요. 신청서에서 가장 먼저 배우고 싶은 기능 한 가지를 다시 선택해 주세요.';
+        } else {
+          topicsSummary.textContent = count + '개 고르셨어요. 가장 먼저 배울 기능은 ' + endCopula(primaryName) + '. 나머지 ' + restCount + '개 희망 기능까지 유료 맞춤 출강 신청서에 바로 반영됐어요.';
+        }
+      }
+    }
+
+    if (formTopicsStatus) {
+      if (count === 0) {
+        formTopicsStatus.textContent = '현재 선택된 기능이 없어요. 기능이나 아래 실습 과제 중 하나만 있어도 신청하실 수 있어요.';
+      } else if (count === 1) {
+        formTopicsStatus.textContent = '1개 선택됨. 가장 먼저 배울 기능은 ' + endCopula(primaryName) + '. 두 개 이상 고르시면 우선 기능을 바꾸실 수 있어요.';
+      } else if (!primaryName) {
+        formTopicsStatus.textContent = count + '개 선택됨. 가장 먼저 배우고 싶은 기능 한 가지를 다시 확인해 선택해 주세요.';
+      } else {
+        formTopicsStatus.textContent = count + '개 선택됨. 가장 먼저 배울 기능은 ' + endCopula(primaryName) + '. 나머지 ' + restCount + '개는 희망사항으로 함께 전달돼요.';
+      }
+    }
+
+    if (topicsBefore) {
+      topicsBefore.hidden = isOpen;
+    }
+    if (topicsApplyBtn) {
+      topicsApplyBtn.hidden = !isOpen;
+      topicsApplyBtn.disabled = !isOpen || isSubmitting;
+    }
+
+    syncTaskRequirementUI();
+  }
+
+  function toggleTopic(key, checked) {
+    if (!topicByKey[key] || isSubmitting) return;
+    pageReady = true;
+    var idx = selectedOrder.indexOf(key);
+    if (checked) {
+      if (idx === -1) {
+        selectedOrder.push(key);
+      }
+      if (selectedOrder.length === 1) {
+        primaryKey = selectedOrder[0];
+      }
+    } else {
+      var wasPrimary = primaryKey === key;
+      if (idx !== -1) {
+        selectedOrder.splice(idx, 1);
+      }
+      if (selectedOrder.length === 0) {
+        primaryKey = '';
+      } else if (selectedOrder.length === 1 || wasPrimary) {
+        primaryKey = selectedOrder[0];
+      }
+    }
+    if (selectedOrder.length > 0 && taskSelect.value === 'direct' && taskDirectAuto && !taskCustom.value.length) {
+      taskSelect.value = '';
+      taskDirectAuto = false;
+    }
+    if ((selectedOrder.length > 0 && errorTarget === taskSelect) || (selectedOrder.length < 2 && errorTarget === topicPrimarySelect)) {
+      clearError();
+    }
+    syncTopicUI(getKstToday() >= OPEN_DATE);
+  }
+
+  function restoreTopicsFromDom() {
+    var restoredPrimary = topicPrimarySelect ? topicPrimarySelect.value : '';
+    if (selectedOrder.length === 0) {
+      for (var i = 0; i < topicCatalog.length; i++) {
+        var item = topicCatalog[i];
+        if ((item.guideInput && item.guideInput.checked) || (item.formInput && item.formInput.checked)) {
+          selectedOrder.push(item.key);
+        }
+      }
+    }
+    if (selectedOrder.length === 1) {
+      primaryKey = selectedOrder[0];
+    } else if (selectedOrder.length >= 2 && (!primaryKey || selectedOrder.indexOf(primaryKey) === -1)) {
+      primaryKey = (restoredPrimary && selectedOrder.indexOf(restoredPrimary) !== -1) ? restoredPrimary : '';
+    }
+  }
+
+  function initTopics() {
+    if (!topicsSection) return;
+    if (formTopicsList) {
+      while (formTopicsList.firstChild) {
+        formTopicsList.removeChild(formTopicsList.firstChild);
+      }
+    }
+    var guideChecks = topicsSection.querySelectorAll('input[type="checkbox"][data-topic]');
+    for (var i = 0; i < guideChecks.length; i++) {
+      (function (gInput) {
+        var key = (gInput.getAttribute('data-topic') || '').trim();
+        if (!key || topicByKey[key]) return;
+        gInput.removeAttribute('name');
+        var guideItem = typeof gInput.closest === 'function' ? gInput.closest('.topic-item') : gInput.parentNode;
+        var nameNode = guideItem ? guideItem.querySelector('.topic-name') : null;
+        var name = nameNode ? nameNode.textContent.trim() : key;
+        var fInput = null;
+        var formCell = null;
+        if (formTopicsList) {
+          formCell = document.createElement('label');
+          formCell.className = 'form-topic-cell';
+          fInput = document.createElement('input');
+          fInput.type = 'checkbox';
+          fInput.id = 'topic-form-' + key;
+          fInput.setAttribute('data-topic', key);
+          fInput.disabled = true;
+          formCell.setAttribute('for', fInput.id);
+          var fName = document.createElement('span');
+          fName.className = 'form-topic-name';
+          fName.textContent = name;
+          formCell.appendChild(fInput);
+          formCell.appendChild(fName);
+          formTopicsList.appendChild(formCell);
+          fInput.addEventListener('change', function () {
+            toggleTopic(key, fInput.checked);
+          });
+        }
+        var record = {
+          key: key,
+          name: name,
+          guideInput: gInput,
+          guideItem: guideItem,
+          formInput: fInput,
+          formCell: formCell
+        };
+        topicCatalog.push(record);
+        topicByKey[key] = record;
+        gInput.addEventListener('change', function () {
+          toggleTopic(key, gInput.checked);
+        });
+      })(guideChecks[i]);
+    }
+    if (topicPrimarySelect) {
+      var prevVal = topicPrimarySelect.value;
+      topicPrimarySelect.removeAttribute('name');
+      while (topicPrimarySelect.firstChild) {
+        topicPrimarySelect.removeChild(topicPrimarySelect.firstChild);
+      }
+      var emptyOpt = document.createElement('option');
+      emptyOpt.value = '';
+      emptyOpt.textContent = '먼저 기능을 골라 주세요';
+      topicPrimarySelect.appendChild(emptyOpt);
+      for (var j = 0; j < topicCatalog.length; j++) {
+        var pOpt = document.createElement('option');
+        pOpt.value = topicCatalog[j].key;
+        pOpt.textContent = topicCatalog[j].name;
+        pOpt.disabled = true;
+        pOpt.hidden = true;
+        topicCatalog[j].primaryOption = pOpt;
+        topicPrimarySelect.appendChild(pOpt);
+      }
+      if (prevVal && topicByKey[prevVal]) {
+        topicPrimarySelect.value = prevVal;
+      }
+      topicPrimarySelect.addEventListener('change', function () {
+        var val = topicPrimarySelect.value;
+        if (val && selectedOrder.indexOf(val) !== -1) {
+          pageReady = true;
+          primaryKey = val;
+        }
+        syncTopicUI(getKstToday() >= OPEN_DATE);
+      });
+    }
+    restoreTopicsFromDom();
+    if (topicsApplyBtn) {
+      topicsApplyBtn.addEventListener('click', function () {
+        selectCourse('custom', true);
+      });
+    }
+  }
 
   function getKstToday() {
     return new Date(Date.now() + 32400000).toISOString().slice(0, 10);
@@ -150,7 +429,7 @@
       sharedTasks[i].hidden = !isCustom;
     }
     taskSelect.disabled = !isOpen || !isCustom;
-    taskCustom.disabled = !isOpen || !isCustom; taskCustom.setAttribute('aria-required', isCustom && taskSelect.value === 'direct' ? 'true' : 'false'); emailInput.disabled = !isOpen; consentCheck.disabled = !isOpen;
+    taskCustom.disabled = !isOpen || !isCustom; taskCustom.setAttribute('aria-required', isCustom && taskSelect.value === 'direct' && !taskDirectAuto ? 'true' : 'false'); emailInput.disabled = !isOpen; consentCheck.disabled = !isOpen;
     if (!isCustom) {
       taskSelect.removeAttribute('aria-invalid');
       taskCustom.removeAttribute('aria-invalid');
@@ -158,8 +437,8 @@
 
     if (isCustom) {
       activeTitle.textContent = '맞춤 출강을 신청합니다';
-      activeDesc.textContent = '포장 주문 답변, 견적 비교 등 실무 과제를 고르세요. 회신으로 일정과 비용을 협의하며 지난 날과 당일은 신청 불가입니다.';
-      taskLabel.textContent = '실습 과제 (필수)';
+      activeDesc.textContent = '열 가지 기능이나 실습 과제 중 배우고 싶은 내용을 고르세요. 수업 범위와 일정, 비용은 회신으로 협의하며 지난 날과 당일은 신청할 수 없습니다.';
+      taskLabel.textContent = selectedOrder.length > 0 ? '실습 과제 (선택)' : '실습 과제 (기능 미선택 시 필수)';
     } else {
       activeTitle.textContent = '1기 무료 실습을 신청합니다';
       activeDesc.textContent = '주간 업무용 지원사업 공고 고르기 실습입니다. 12월 사전 신청 확정자와 대기자를 우선 배정하며 남은 자리만 개별 회신합니다.';
@@ -176,6 +455,7 @@
     if (pickCustom) { pickCustom.hidden = !isOpen; pickCustom.disabled = !isOpen || isSubmitting; }
       if (pickFree) { pickFree.hidden = !isOpen || allFreeExpired; pickFree.disabled = !isOpen || allFreeExpired || isSubmitting; }
 
+    syncTopicUI(isOpen);
     updateSubmitButtonState();
   }
 
@@ -194,6 +474,7 @@
   }
 
   function syncTimeState(force) {
+    if (!pageReady) restoreTopicsFromDom();
     var today = getKstToday();
     if (!force && today === lastToday) {
       return today;
@@ -285,12 +566,17 @@
 
   function resolveTask() {
     var selected = taskSelect.value;
-    var customText = taskCustom.value.trim();
+    var customRaw = taskCustom.value;
+    var customText = customRaw.trim();
+    var hasTopics = selectedOrder.length > 0;
     if (currentCourse === 'free') {
       return { value: '주간 지원사업 공고 마감과 자격 선별' };
     }
+    if (selected === 'direct' && taskDirectAuto && !customRaw && hasTopics) {
+      selected = '';
+    }
     if (selected && selected !== 'direct') {
-      if (taskCustom.value.length > 0 && !customText) {
+      if (customRaw.length > 0 && !customText) {
         return { error: '공백만 입력할 수 없습니다. 반복할 일을 구체적으로 적어 주세요.', target: taskCustom };
       }
       if (customText) {
@@ -303,6 +589,9 @@
     }
 
     if (selected === 'direct') {
+      if (customRaw.length > 0 && !customText) {
+        return { error: '공백만 입력할 수 없습니다. 반복할 일을 구체적으로 적어 주세요.', target: taskCustom };
+      }
       if (!customText) {
         return { error: '직접 입력란에 원하시는 실습 내용을 적어 주세요.', target: taskCustom };
       }
@@ -312,11 +601,7 @@
       return { value: customText };
     }
 
-    if (selected) {
-      return { value: selected };
-    }
-
-    if (taskCustom.value.length > 0 && !customText) {
+    if (customRaw.length > 0 && !customText) {
       return { error: '공백만 입력할 수 없습니다. 반복할 일을 구체적으로 적어 주세요.', target: taskCustom };
     }
 
@@ -327,7 +612,11 @@
       return { value: customText };
     }
 
-    return { error: '실습하고 반복할 과제를 선택하거나 80자 이내로 입력해 주세요.', target: taskSelect };
+    if (hasTopics) {
+      return { value: '' };
+    }
+
+    return { error: '배우고 싶은 기능이나 실습 과제를 하나 이상 고르거나, 원하시는 내용을 직접 적어 주세요.', target: taskSelect };
   }
 
   radioCustom.addEventListener('change', function () {
@@ -369,17 +658,29 @@
 
   taskSelect.addEventListener('change', function () {
     clearError();
+    taskDirectAuto = false;
     if (!taskCustom.value.trim() && taskSelect.value && taskSelect.value !== 'direct') {
       taskCustom.value = '';
     } else if (taskSelect.value === 'direct') {
       taskCustom.focus();
-    } taskCustom.setAttribute('aria-required', taskSelect.value === 'direct' ? 'true' : 'false');
+    }
+    syncTaskRequirementUI();
   });
 
   taskCustom.addEventListener('input', function () {
-    if (taskCustom.value.trim().length > 0 && !taskSelect.value) {
-      taskSelect.value = 'direct'; taskCustom.setAttribute('aria-required', 'true');
+    if (errorTarget === taskSelect && taskCustom.value.trim().length > 0) {
+      clearError();
     }
+    if (taskCustom.value.trim().length > 0 && !taskSelect.value) {
+      if (selectedOrder.length === 0) {
+        taskSelect.value = 'direct';
+        taskDirectAuto = true;
+      }
+    } else if (!taskCustom.value.length && taskSelect.value === 'direct' && taskDirectAuto) {
+      taskSelect.value = '';
+      taskDirectAuto = false;
+    }
+    syncTaskRequirementUI();
   });
 
   form.addEventListener('submit', function (e) {
@@ -436,6 +737,12 @@
         areaInput.value = areaTrimmed;
       }
 
+      if (selectedOrder.length >= 2 && (!primaryKey || selectedOrder.indexOf(primaryKey) === -1)) {
+        e.preventDefault();
+        showError('가장 먼저 배우고 싶은 한 가지를 다시 선택해 주세요.', topicPrimarySelect);
+        return;
+      }
+
       var customTask = resolveTask();
       if (customTask.error) {
         e.preventDefault();
@@ -450,7 +757,25 @@
       if (modeVal === 'visit') {
         lines.push('방문 지역(시군구) ' + areaTrimmed);
       }
-      lines.push('실습 과제 ' + customTask.value);
+      if (selectedOrder.length > 0) {
+        var resolvedPrimary = selectedOrder.length === 1 ? selectedOrder[0] : primaryKey;
+        var primaryMeta = topicByKey[resolvedPrimary];
+        if (primaryMeta) {
+          lines.push('먼저 배울 기능 ' + primaryMeta.name);
+        }
+        var restTopicNames = [];
+        for (var r = 0; r < selectedOrder.length; r++) {
+          if (selectedOrder[r] !== resolvedPrimary && topicByKey[selectedOrder[r]]) {
+            restTopicNames.push(topicByKey[selectedOrder[r]].name);
+          }
+        }
+        if (restTopicNames.length > 0) {
+          lines.push('함께 배우고 싶은 기능 ' + restTopicNames.join(', '));
+        }
+      }
+      if (customTask.value) {
+        lines.push('실습 과제 ' + customTask.value);
+      }
     } else if (currentCourse === 'free') {
       if (allFreeExpired) {
         e.preventDefault();
@@ -513,7 +838,10 @@
     entryBody.value = lines.join('\n');
 
     isSubmitting = true;
-    submitBtn.setAttribute('aria-busy', 'true'); if (pickCustom) pickCustom.disabled = true; if (pickFree) pickFree.disabled = true;
+    submitBtn.setAttribute('aria-busy', 'true');
+    if (pickCustom) pickCustom.disabled = true;
+    if (pickFree) pickFree.disabled = true;
+    syncTopicUI(today >= OPEN_DATE);
     submitBtn.textContent = 'Google 접수 결과 화면으로 이동 중입니다…';
     window.setTimeout(function () {
       if (isSubmitting) { submitBtn.disabled = true; radioCustom.disabled = true; radioFree.disabled = true; }
@@ -522,6 +850,7 @@
 
   window.addEventListener('pageshow', function () {
     if (submitTimer) { window.clearTimeout(submitTimer); submitTimer = null; } isSubmitting = false; if (radioFree.checked !== radioCustom.checked) { var restoredCourse = radioFree.checked ? 'free' : 'custom'; if (restoredCourse === 'custom' || getKstToday() < '2027-03-16') currentCourse = restoredCourse; }
+    restoreTopicsFromDom(); pageReady = true;
     submitBtn.removeAttribute('aria-busy');
     syncTimeState(true);
   });
@@ -540,5 +869,6 @@
     syncTimeState(false);
   }, 1000);
 
+  initTopics();
   syncTimeState(true);
 })();

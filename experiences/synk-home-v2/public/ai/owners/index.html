@@ -4,17 +4,17 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>사장님 AI 수업 신청 SYNK</title>
-  <meta name="description" content="주문 마감 뒤 포장 문의 답변 초안과 지원사업 공고 선별처럼 가게 일 하나로 실습하는 사장님 맞춤 출강과 1기 무료 실습입니다.">
+  <meta name="description" content="유료 맞춤 출강은 가게 비서와 견적서 등 열 가지 기능 중 하나나 여러 개를 골라 실습하고, 1기 무료 온라인 실습은 지원사업 공고 선별 한 가지만 진행합니다.">
   <link rel="canonical" href="https://synk.im/ai/owners/">
   <meta property="og:type" content="website">
   <meta property="og:locale" content="ko_KR">
   <meta property="og:site_name" content="SYNK">
   <meta property="og:title" content="사장님 AI 수업 신청 SYNK">
-  <meta property="og:description" content="주문 마감 뒤 포장 문의 답변 초안과 지원사업 공고 선별처럼 가게 일 하나로 실습하는 사장님 맞춤 출강과 1기 무료 실습입니다.">
+  <meta property="og:description" content="유료 맞춤 출강은 가게 비서와 견적서 등 열 가지 기능 중 하나나 여러 개를 골라 실습하고, 1기 무료 온라인 실습은 지원사업 공고 선별 한 가지만 진행합니다.">
   <meta property="og:url" content="https://synk.im/ai/owners/">
   <link rel="icon" href="/assets/v13/img/favicon.svg" type="image/svg+xml"> <meta name="synk-visit-scope" content="excluded">
-  <link rel="stylesheet" href="./style.css?v=20261214b">
-  <script src="./app.js?v=20261214b" defer></script>
+  <link rel="stylesheet" href="./style.css?v=20261215topics1">
+  <script src="./app.js?v=20261215topics1" defer></script>
   <style>
     #ask-line { display: block !important; width: 100%; max-width: 100%; min-width: 0; box-sizing: border-box; white-space: normal; }
     #ask-line [hidden] { display: none !important; }
@@ -39,10 +39,10 @@
         <h1 id="intro-title">매주 손이 가는<br>가게 일 하나를 가져오세요</h1>
       </div>
       <div class="intro-side">
-        <p class="intro-copy">유료 맞춤 출강은 가게 문의, 문서 초안을 AI로 만듭니다.<br>1기 무료 온라인 실습은 AI로 지원사업 공고를 선별합니다.</p>
+        <p class="intro-copy">유료 맞춤 출강은 열 가지 기능 중 하나나 여러 개를 희망할 수 있고 수업 범위는 협의합니다.<br>1기 무료 실습은 지원사업 공고 선별 한 가지 주제로 진행합니다.</p>
         <div class="intro-status">
           <p id="open-status" class="status-line">한국 시간 2027년 2월 1일 0시에 수업 신청이 열립니다.</p>
-<p id="ask-line" class="ask-line"><a class="btn-line" href="/ai/owners/desk/">내 가게 무료 진단하기</a> <a id="jump-apply" class="btn-line" href="#apply" hidden>사장님 수업 신청</a> <a class="btn-line" href="#card-custom">과정과 일정 보기</a></p>
+<p id="ask-line" class="ask-line"><a class="btn-line" href="/ai/owners/desk/">내 가게 무료 진단하기</a> <a id="jump-topics" class="btn-line" href="#topics">배우고 싶은 기능 고르기</a> <a id="jump-apply" class="btn-line" href="#apply" hidden>사장님 수업 신청</a> <a class="btn-line" href="#card-custom">과정과 일정 보기</a></p>
         </div>
       </div>
     </div>
@@ -50,10 +50,75 @@
 
   <main class="wrap main-grid">
     <section class="guide-col" aria-label="수업 과정 및 준비 안내">
-      <div class="task-strip">
-        <h2 class="sec-title">수업에서 직접 만들고 가져가는 것</h2>
-        <p class="sec-text prompt-sample"><span class="prompt-badge">명령문 예시</span> "7시 포장 마감, 8시까지 남은 반찬만 매장에서 판다고 답해 줘."</p>
-      </div>
+      <section id="topics" class="topics-sec" aria-labelledby="topics-title">
+        <h2 id="topics-title" class="sec-title">배우고 싶은 기능을 편하게 골라 보세요</h2>
+        <p class="topics-hint">여러 개를 함께 고르실 수 있어요. 처음 고른 기능을 가장 먼저 실습하고 신청서에서 바꿀 수 있어요. 나머지 기능은 희망사항으로 전달되며, 수업 범위와 비용은 회신으로 협의해요.</p>
+        <ul class="topics-list">
+          <li class="topic-item">
+            <label class="topic-row" for="topic-guide-profile">
+              <input type="checkbox" id="topic-guide-profile" data-topic="profile" disabled>
+              <span class="topic-body"><span class="topic-name">가게 비서</span><span class="topic-desc">주차와 휴무일 문의 답장을 바로 준비해요</span></span>
+            </label>
+          </li>
+          <li class="topic-item">
+            <label class="topic-row" for="topic-guide-grants">
+              <input type="checkbox" id="topic-guide-grants" data-topic="grants" disabled>
+              <span class="topic-body"><span class="topic-name">지원사업</span><span class="topic-desc">공고문 자격 조건과 챙길 서류를 정리해요</span></span>
+            </label>
+          </li>
+          <li class="topic-item">
+            <label class="topic-row" for="topic-guide-order">
+              <input type="checkbox" id="topic-guide-order" data-topic="order" disabled>
+              <span class="topic-body"><span class="topic-name">주문 가능 수량</span><span class="topic-desc">남은 예약 수량을 계산해 답장을 작성해요</span></span>
+            </label>
+          </li>
+          <li class="topic-item">
+            <label class="topic-row" for="topic-guide-quote">
+              <input type="checkbox" id="topic-guide-quote" data-topic="quote" disabled>
+              <span class="topic-body"><span class="topic-name">견적서</span><span class="topic-desc">단체 주문 단가와 합계 견적서를 완성해요</span></span>
+            </label>
+          </li>
+          <li class="topic-item">
+            <label class="topic-row" for="topic-guide-cash">
+              <input type="checkbox" id="topic-guide-cash" data-topic="cash" disabled>
+              <span class="topic-body"><span class="topic-name">하루 결산</span><span class="topic-desc">마감 매출과 지출로 남은 금액을 정산해요</span></span>
+            </label>
+          </li>
+          <li class="topic-item">
+            <label class="topic-row" for="topic-guide-leads">
+              <input type="checkbox" id="topic-guide-leads" data-topic="leads" disabled>
+              <span class="topic-body"><span class="topic-name">놓친 매출 찾기</span><span class="topic-desc">문의만 한 손님께 보낼 안내문을 작성해요</span></span>
+            </label>
+          </li>
+          <li class="topic-item">
+            <label class="topic-row" for="topic-guide-promo">
+              <input type="checkbox" id="topic-guide-promo" data-topic="promo" disabled>
+              <span class="topic-body"><span class="topic-name">사진 홍보</span><span class="topic-desc">신메뉴 사진으로 홍보 게시물을 완성해요</span></span>
+            </label>
+          </li>
+          <li class="topic-item">
+            <label class="topic-row" for="topic-guide-reviews">
+              <input type="checkbox" id="topic-guide-reviews" data-topic="reviews" disabled>
+              <span class="topic-body"><span class="topic-name">리뷰 분석</span><span class="topic-desc">손님 후기 개선점을 찾고 답글을 준비해요</span></span>
+            </label>
+          </li>
+          <li class="topic-item">
+            <label class="topic-row" for="topic-guide-site">
+              <input type="checkbox" id="topic-guide-site" data-topic="site" disabled>
+              <span class="topic-body"><span class="topic-name">가게 홈페이지</span><span class="topic-desc">메뉴와 위치가 담긴 홈페이지를 제작해요</span></span>
+            </label>
+          </li>
+          <li class="topic-item">
+            <label class="topic-row" for="topic-guide-guide">
+              <input type="checkbox" id="topic-guide-guide" data-topic="guide" disabled>
+              <span class="topic-body"><span class="topic-name">직원 교육</span><span class="topic-desc">신입 직원 오픈 매뉴얼과 점검표를 정리해요</span></span>
+            </label>
+          </li>
+        </ul>
+        <p id="topics-summary" class="topics-status" aria-live="polite">현재 선택된 기능이 없어요. 미리 골라 두시면 신청이 열릴 때 같은 탭의 맞춤 출강 신청서에 반영돼요.</p>
+        <p id="topics-before" class="topics-before">신청은 2027년 2월 1일 0시 한국 시간에 열려요. 그전에는 같은 탭을 열어둔 동안 미리 골라 보실 수 있고, 따로 저장되거나 전송되지 않아요.</p>
+        <button type="button" class="btn-line topics-apply-btn" id="topics-apply" hidden disabled>고른 기능으로 유료 맞춤 출강 신청하기</button>
+      </section>
 
       <article class="course-item" id="card-custom" data-course="custom">
         <div class="course-top">
@@ -62,6 +127,7 @@
         </div>
         <h3 class="course-name">맞춤 출강</h3>
         <p class="course-desc">원하는 날짜와 방식의 출강이며 대표가 책임지고 강사 후보가 동행합니다.</p>
+        <p class="sec-text prompt-sample"><span class="prompt-badge">명령문 예시</span> "7시 포장 마감, 8시까지 남은 반찬만 매장에서 판다고 답해 줘."</p>
         <dl class="spec-list">
           <div class="spec-row">
             <dt>방식과 지역</dt>
@@ -152,7 +218,7 @@
 
           <div class="active-head" aria-live="polite">
             <h2 id="active-title" class="active-title">맞춤 출강을 신청합니다</h2>
-            <p id="active-desc" class="active-desc">포장 주문 답변, 견적 비교 등 실무 과제를 고르세요. 회신으로 일정과 비용을 협의하며 지난 날과 당일은 신청 불가입니다.</p>
+            <p id="active-desc" class="active-desc">열 가지 기능이나 실습 과제 중 배우고 싶은 내용을 고르세요. 수업 범위와 일정, 비용은 회신으로 협의하며 지난 날과 당일은 신청할 수 없습니다.</p>
           </div>
 
           <div id="custom-panel" class="panel-fields">
@@ -179,10 +245,25 @@
               <label for="area">지역 (방문 시군구 필수, 온라인 생략)</label>
               <input type="text" id="area" maxlength="60" placeholder="서울 마포구, 부산 해운대구" disabled>
             </div>
+            <div class="topics-form-block" id="form-topics-block">
+              <div class="topics-form-head">
+                <p class="topics-form-title" id="form-topics-title">유료 맞춤 출강에서 배우고 싶은 기능</p>
+                <p class="hint">고른 기능이나 실습 과제 가운데 하나만 있어도 편하게 신청하실 수 있어요.</p>
+              </div>
+              <div id="form-topics-list" class="form-topics-grid" role="group" aria-labelledby="form-topics-title"></div>
+              <p id="form-topics-status" class="topics-form-status">현재 선택된 기능이 없어요. 기능이나 아래 실습 과제 중 하나만 있어도 신청하실 수 있어요.</p>
+              <div class="field" id="topic-primary-wrap" hidden>
+                <label for="topic-primary">가장 먼저 배우고 싶은 한 가지</label>
+                <select id="topic-primary" disabled>
+                  <option value="">먼저 기능을 골라 주세요</option>
+                </select>
+              </div>
+            </div>
           </div>
 
           <div id="free-panel" class="panel-fields" hidden>
             <p id="free-closed-notice" class="closed-alert" hidden>1기 무료 실습은 마감되었고 맞춤 출강은 신청 종류에서 직접 선택해 계속 신청할 수 있습니다.</p>
+            <p id="free-topics-note" class="topics-free-note">1기 무료 실습은 지원사업 공고 선별 한 가지 주제로 진행하며 신청 시 공고 선별 주제만 전송됩니다. 미리 고르신 기능은 함께 전송되지 않습니다.</p>
 
             <div class="field">
               <label for="session">희망 실습 회차 (화요일 14:00~17:00 실시간 온라인)</label>
@@ -203,8 +284,9 @@
           </div>
 
           <div class="panel-fields shared-task">
+            <p class="hint" id="task-etc-hint">원하시는 실습 과제를 함께 고르거나, 가게에 필요한 내용을 80자 이내로 직접 적어 주세요.</p>
             <div class="field">
-              <label for="task" id="task-label">실습 과제 (필수)</label>
+              <label for="task" id="task-label">실습 과제 (기능 미선택 시 필수)</label>
               <select id="task">
                 <option value="">과제를 선택하거나 아래에 직접 입력해 주세요</option>
                 <option value="가게 조건 한 장 정리와 맞춤형 모집 공고 선별">가게 조건 한 장 정리와 맞춤형 모집 공고 선별</option>
@@ -226,7 +308,7 @@
               <input type="email" id="email" name="emailAddress" maxlength="254" autocomplete="email" placeholder="owner@example.com" required>
             </div>
 
-            <p class="privacy-copy">Google Forms를 통해 회신 이메일과 신청 항목(신청 종류, 희망일 또는 회차, 인원, 방식, 방문 시군구, 실습 과제, 회신 동의 여부)을 수집하며 수업 문의 답변과 요청받은 후속 연락 목적으로 이용합니다. 답변과 요청받은 후속 연락이 끝날 때까지 보관하며 동의를 거부할 수 있으나 거부 시 신청 제출이 불가합니다. 삭제와 철회는 <a href="mailto:hello@synk.im">hello@synk.im</a>으로 요청해 주시고 자세한 내용은 <a href="/privacy/#website-contact">개인정보 처리방침</a>을 확인하세요.</p>
+            <p class="privacy-copy">Google Forms를 통해 회신 이메일과 신청 항목(신청 종류, 희망일 또는 회차, 인원, 방식, 방문 시군구, 배우고 싶은 기능, 우선순위, 실습 과제, 회신 동의 여부)을 수집하며 수업 문의 답변과 요청받은 후속 연락 목적으로 이용합니다. 답변과 요청받은 후속 연락이 끝날 때까지 보관하며 동의를 거부할 수 있으나 거부 시 신청 제출이 불가합니다. 삭제와 철회는 <a href="mailto:hello@synk.im">hello@synk.im</a>으로 요청해 주시고 자세한 내용은 <a href="/privacy/#website-contact">개인정보 처리방침</a>을 확인하세요.</p>
 
             <div class="check-row">
               <input type="checkbox" id="consent" name="entry.1000387687" value="위 안내를 읽고, 문의 답변을 위한 개인정보 수집·이용에 동의합니다." required>
