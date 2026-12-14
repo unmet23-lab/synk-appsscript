@@ -1,5 +1,5 @@
 /* SYNK PARK 시안 설명 쪽: 12-14 새 대표 홈(experiences/synk-home-v2, lando.css · ways.css)이 바닥선이다.
-   흰 종이, 검은 글, 1px 선, 굵기 대비(300 대 750~800), 모서리는 카드 14px · 단추 8px · 고르는 줄만 알약 */
+   첫 화면은 검은 무대, 아래 절들은 흰 종이와 검은 글, 1px 선, 굵기 대비(300 대 750~800). 모서리는 단추 8px, 무대 그림은 각지게(새 홈 .say.split 그림과 같다) */
 @font-face{font-family:'SYNK Sans';src:url(assets/fonts/SUIT.woff2) format('woff2');font-weight:100 900;font-display:swap}
 @font-face{font-family:'Inter Tight';src:url(assets/fonts/InterTight.woff2) format('woff2');font-weight:100 900;font-display:swap}
 :root{
@@ -30,44 +30,51 @@ img{display:block;max-width:100%}
 .top .menu{display:none}
 .top :focus-visible{outline-color:#fff}
 
-/* ───────── 첫 화면: 새 대표 홈 첫 판(ways.css .say)의 짜임. 검은 판 위 경로와 두 줄 제목, 그 밑 흰 바탕에 둥근 세로 카드.
-   지난 판의 「검은 판 가운데에 제목, 설명, 흰 단추, 그림 한 장을 차례로 쌓은 짜임」은 세 판 이어 흔한 소개 틀로 읽혔다(12-13~14 카본 맹검 C016) ───────── */
-.say{position:relative;display:flex;flex-direction:column;min-height:min(100svh,calc(49vw + 330px));background:var(--paper);color:#fff}
-.say-sig{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,500px);gap:24px 56px;align-items:end;padding:clamp(104px,12vh,120px) var(--pad) clamp(26px,3.8vh,40px);background:#0b0b0b}
-.crumb{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:0 0 clamp(16px,2.4vh,24px);font-size:13px;font-weight:500;line-height:1.5;color:rgba(244,243,239,.54)}
+/* ───────── 첫 화면: 큰 무대 하나와 작은 고르는 줄(12-14). 왼쪽 무대(4:3)에 고른 구역 그림 하나, 무대 바로 아래 1px 줄에 네 구역.
+   오른쪽 칸은 위에 경로와 두 줄 제목, 아래에 본문과 단추, 고른 구역의 지금 상태를 두어 지금 상태가 고르는 줄과 같은 높이에서 끝난다.
+   유호님이 만족하신 PATH 일터 고르기(12-06)의 짜임이다. 지난 판(검은 글 판 밑 세로 카드 네 장)은 맹검 14에서 흔한 틀로 읽혔다.
+   무대 너비는 첫 화면 높이 안에 무대와 줄이 다 들도록 화면 높이로도 줄인다(위 여백 약 110, 줄 약 96, 아래 여백 약 48) ───────── */
+.say{position:relative;display:flex;flex-direction:column;justify-content:center;min-height:100svh;padding:clamp(96px,12.2vh,116px) var(--pad) clamp(28px,5vh,48px);background:#0b0b0b;color:#fff}
+.say-grid{--show-w:min(58vw,calc((100svh - 262px) * 4 / 3));width:100%;max-width:1600px;margin:0 auto;display:grid;grid-template-columns:minmax(0,var(--show-w)) minmax(340px,1fr);grid-template-rows:auto 1fr auto auto;grid-template-areas:"show head" "show ." "show body" "show now";column-gap:clamp(36px,4vw,64px)}
+.say-head{grid-area:head;min-width:0;container-type:inline-size}
+.crumb{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:0 0 clamp(14px,2.2vh,22px);font-size:13px;font-weight:500;line-height:1.5;color:rgba(244,243,239,.54)}
 .crumb a{color:rgba(244,243,239,.72);transition:color .2s}
 .crumb a:hover{color:#fff}
 .crumb [aria-current]{color:#fff;font-weight:700}
-.say h1{font-size:clamp(32px,min(4.3vw,7.2vh),64px);line-height:1.12;letter-spacing:-.052em}
+/* 제목 두 줄은 오른쪽 칸 너비에 맞춰 커진다(가장 긴 「서울의 가상 공원」이 6.1em이라 13.2cqi면 칸의 약 80%) */
+.say h1{font-size:clamp(30px,13.2cqi,64px);line-height:1.12;letter-spacing:-.052em}
 .say h1>span{display:block;white-space:nowrap}
 .say h1 .l1{font-weight:300}
 .say h1 .l2{font-weight:750}
-/* 본문은 넓은 화면에서 문장 끝에 맞춰 두 줄로 접는다(12-14 맹검 13: 한 줄이 스물여덟 자를 넘게 늘어져 문장 가운데서 끊겼다) */
-.say .lead{max-width:23em;font-size:clamp(16px,1.25vw,18px);font-weight:400;line-height:1.6;letter-spacing:-.02em;color:#c8c8c8;text-wrap:pretty}
-/* 넓은 화면의 VR 안내는 단추 옆 한 줄이다. 단추 아래로 내린 판은 검은 판이 길어지고 오른쪽 글 끝이 왼쪽 제목 끝과 어긋나
-   12-14 맹검 14에서 옛 판(단추 옆)에 졌다. 휴대폰은 폭이 좁아 단추 아래 한 줄이다(아래 680px 규칙) */
+.say-body{grid-area:body;min-width:0;padding-top:24px}
+.say .lead{max-width:23em;font-size:clamp(15.5px,1.2vw,17px);font-weight:400;line-height:1.62;letter-spacing:-.02em;color:#c8c8c8;text-wrap:pretty}
 .go{display:flex;flex-wrap:wrap;align-items:center;gap:10px 18px;margin-top:20px}
 .btn{display:inline-flex;align-items:center;height:46px;padding:0 22px;border-radius:8px;background:var(--paper);color:var(--ink);font-size:15px;font-weight:700;letter-spacing:-.01em;transition:opacity .2s}
 .btn:hover{opacity:.88}
 .btn:focus-visible{outline:2px solid #fff;outline-offset:3px}
 .go small{font-size:13px;font-weight:500;color:rgba(255,255,255,.72)}
+/* 고른 구역의 지금 상태. 고르는 줄과 같은 높이에서 무대 그림이 무엇인지 한 줄로 받친다 */
+.say-now{grid-area:now;min-width:0;margin-top:clamp(22px,3vh,32px);padding-top:16px;border-top:1px solid rgba(255,255,255,.18);font-size:15px;line-height:1.55;letter-spacing:-.02em}
+.say-now-t{display:block;font-weight:700;color:#fff}
+.say-now-d{display:block;margin-top:2px;font-weight:400;color:rgba(255,255,255,.74)}
 
-/* 네 구역 카드: 새 대표 홈의 세 서비스 카드(.services · .service)와 같은 틈, 모서리, 글씨.
-   그림은 글자 자리(카드 위 4~30%, 왼쪽 7~64%)에 하늘만 남는 눈길로 떴다(tools/고해상도굽기.py 구역그림). 그래서 글자 뒤에 받침을 깔지 않는다
-   (12-14 맹검 12에서 그림 하늘색을 옅게 깐 받침이 파스텔 그라데이션 덮개로 읽혔다). 카드는 그림 비율(1040×1600) 그대로여서 어느 폭에서도
-   그림이 잘리지 않는다(마을 카드 양 끝의 솔리오와 유주까지). 바탕색(--sky)은 그림이 뜨기 전에 보이는 그 하늘색이다 */
-.lands{position:relative;flex:1 1 auto;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;padding:10px 12px 12px;background:var(--paper)}
-.land{position:relative;display:flex;flex-direction:column;justify-content:flex-start;min-width:0;aspect-ratio:1040/1600;padding:clamp(20px,2.1vw,30px) clamp(18px,1.9vw,28px);border-radius:14px;overflow:hidden;isolation:isolate;background:var(--sky);color:#0b0b0b}
-.land-media{position:absolute;inset:0;z-index:0;overflow:hidden;pointer-events:none;transition:transform .55s cubic-bezier(.22,1,.36,1)}
-.land-media img{width:100%;height:100%;max-width:none;object-fit:cover}
-.land:hover .land-media,.land:focus-visible .land-media{transform:scale(1.028)}
-.land:focus-visible{outline:2px solid #0b0b0b;outline-offset:3px}
-.land-copy{position:relative;z-index:1;display:block;min-width:0}
-.land-head{display:flex;align-items:center;gap:.22em;font-size:clamp(22px,2.6vw,40px);line-height:1.12}
-.land-title{display:block;font-size:inherit;font-weight:800;line-height:1.12;letter-spacing:-.04em;white-space:nowrap}
-.land-chev{flex:0 0 auto;display:inline-block;width:.29em;height:.29em;margin-left:.04em;border-top:max(2px,.068em) solid currentColor;border-right:max(2px,.068em) solid currentColor;transform:rotate(45deg);opacity:.78;transition:transform .3s cubic-bezier(.22,1,.36,1),opacity .3s ease}
-.land:hover .land-chev,.land:focus-visible .land-chev{opacity:1;transform:translateX(4px) rotate(45deg)}
-.land-desc{display:block;margin-top:clamp(6px,.7vw,10px);font-size:clamp(14px,1.15vw,17px);font-weight:500;line-height:1.42;letter-spacing:-.02em;color:rgba(11,11,11,.82);text-wrap:balance}
+/* 큰 무대: 구역마다 그림 한 장을 겹쳐 두고 고른 것만 0.4초에 걸쳐 투명도로 바꾼다(밀거나 키우지 않는다). 무대에는 글을 얹지 않는다 */
+.show{grid-area:show;min-width:0}
+.show-stage{position:relative;display:block;aspect-ratio:4/3;overflow:hidden;background:#161616}
+.show-img{position:absolute;inset:0;width:100%;height:100%;max-width:none;object-fit:cover;opacity:0;transition:opacity .4s cubic-bezier(.22,1,.36,1)}
+.show-img.is-on{opacity:1}
+/* 고르는 줄: 새 대표 홈 stage-rail과 같은 1px 줄. 고른 칸은 위 2px 흰 선과 흰 글, 나머지는 옅은 글 */
+.rail{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));border-top:1px solid rgba(255,255,255,.18)}
+.rail button{position:relative;display:flex;flex-direction:column;align-items:flex-start;gap:3px;min-width:0;padding:15px 14px 6px;background:none;border:0;border-left:1px solid rgba(255,255,255,.12);font-family:var(--kr);text-align:left;color:rgba(255,255,255,.58);cursor:pointer;transition:color .25s}
+.rail button:first-child{padding-left:0;border-left:0}
+.rail button::before{content:"";position:absolute;left:0;right:0;top:-1px;border-top:2px solid #fff;transform:scaleX(0);transform-origin:left;transition:transform .4s cubic-bezier(.22,1,.36,1)}
+.rail button[aria-pressed="true"]{color:#fff}
+.rail button[aria-pressed="true"]::before{transform:scaleX(1)}
+.rail button:hover{color:#fff}
+.rail button:focus-visible{outline:2px solid #fff;outline-offset:-2px}
+.rn{font-family:var(--mix);font-size:12px;font-weight:500;letter-spacing:.08em;line-height:1.4}
+.rt{font-size:16px;font-weight:700;letter-spacing:-.025em;line-height:1.35;white-space:nowrap}
+.rd{font-size:13px;font-weight:400;letter-spacing:-.015em;line-height:1.42;opacity:.82;text-wrap:balance}
 
 .sec{padding:80px 0;border-bottom:1px solid var(--line)}
 .sec-head{display:grid;grid-template-columns:200px 1fr;gap:24px;align-items:baseline;margin-bottom:40px}
@@ -75,14 +82,6 @@ img{display:block;max-width:100%}
 .sec-head h2{font-size:clamp(28px,3.4vw,44px);font-weight:800;letter-spacing:-.045em;line-height:1.1}
 .sec-head div p{max-width:40em;margin-top:14px;font-size:17px;font-weight:300;line-height:1.7;text-wrap:pretty}
 .body{margin-left:224px}
-
-/* 광장 전체 그림은 첫 화면 밑 첫 자리에 크게 둔다. 다섯 친구가 한 줄로 반기는 장면과 네 구역의 방향을 한 장으로 보인다.
-   모서리는 새 대표 홈의 카드와 같은 14px이다 */
-.park{margin:clamp(40px,5vw,64px) 0 0;text-align:left}
-.park-img{display:block;overflow:hidden;border-radius:14px;background:#eee}
-.park-img img{width:100%;height:auto;aspect-ratio:2400/1071;object-fit:cover;transition:opacity .2s}
-.park-img:hover img{opacity:.9}
-.park figcaption{margin-top:14px;max-width:44em;font-size:15px;font-weight:400;line-height:1.7;color:var(--soft);text-wrap:pretty}
 
 .rows{border-top:1px solid var(--ink)}
 .row{display:grid;grid-template-columns:60px 200px 1fr 220px;gap:20px;padding:22px 0;border-bottom:1px solid var(--line);align-items:baseline}
@@ -119,12 +118,6 @@ table.cmp{width:100%;border-collapse:collapse;font-size:15px;line-height:1.6}
 
 .foot{padding:56px 0 80px;font-size:14px;color:var(--soft);line-height:1.7}
 
-@media (max-width:1000px){
-  /* 네 카드는 한 줄에 둘씩(대표 홈은 서비스가 셋이라 681px까지 세 칸이다) */
-  .lands{grid-template-columns:repeat(2,minmax(0,1fr))}
-  .land-head{font-size:clamp(22px,3.6vw,32px)}
-  .land-desc{font-size:clamp(14px,1.8vw,16px)}
-}
 @media (max-width:980px){
   .body{margin-left:0}
   .sec-head{grid-template-columns:1fr;gap:10px}
@@ -144,29 +137,36 @@ table.cmp{width:100%;border-collapse:collapse;font-size:15px;line-height:1.6}
   .top.open{position:fixed}
   .top.open nav{visibility:visible;opacity:1;transition:opacity .25s}
   html.nav-open,html.nav-open body{overflow:hidden}
-  .say-sig{grid-template-columns:1fr;gap:16px;padding:88px 22px 24px}
+}
+@media (max-width:900px){
+  /* 좁은 화면은 위에서부터 경로와 제목, 화면 폭 무대, 고르는 줄, 지금 상태, 본문과 단추 차례다(새 대표 홈 .say.stage도 좁으면 그림이 위, 글이 아래) */
+  .say{min-height:0;justify-content:flex-start;padding:84px 0 32px}
+  .say-grid{grid-template-columns:minmax(0,1fr);grid-template-rows:none;grid-template-areas:"head" "show" "now" "body"}
+  .say-head{padding:0 var(--pad) 22px}
+  .say h1{font-size:clamp(28px,11.6cqi,52px)}
+  .rail{margin:0 var(--pad)}
+  .say-now{margin:14px var(--pad) 0;padding-top:0;border-top:0}
+  .say-body{padding:18px var(--pad) 0}
 }
 @media (max-width:680px){
-  /* 휴대폰도 두 칸 세로 카드다. 대표 홈은 서비스 셋을 가로로 눕히지만, 공원 그림은 왼쪽 위 하늘에 글을 얹게 세로로 떠서
-     눕힌 칸에는 그림 가운데 띠만 남고 글 뒤에 하늘색을 깔아야 했다(12-14 맹검 12: 파스텔 덮개, 친구가 안개처럼 지워짐,
-     설명이 카페 문틀에 겹침). 두 칸이면 네 구역이 한 화면 반에 다 들고, 넓은 화면과 같은 그림을 자르지 않고 쓴다.
-     세로 카드를 옆으로 밀어 넘기는 한 줄(첫 화면은 카드 하나와 옆 카드 끝)도 시험했으나, 옆 카드가 글자 가운데서 잘리고
-     첫눈에 네 구역이 다 보이지 않아 맹검 14에서 두 칸 판에 졌다 */
-  .say{min-height:0}
-  .say-sig{padding:80px 20px 22px}
-  .say h1{font-size:clamp(26px,min(7.6vw,4.4vh),36px);line-height:1.16}
   .say .lead{font-size:15.5px;text-wrap:balance}
   /* VR 안내는 단추 옆에 좁게 끼우지 않고 단추 아래 한 줄로 둔다 */
   .go{flex-direction:column;align-items:flex-start;gap:10px;margin-top:16px}
-  .lands{gap:8px;padding:8px 10px 12px}
-  .land{padding:14px 12px}
-  .land-head{font-size:clamp(18px,5.4vw,22px)}
-  .land-desc{margin-top:4px;font-size:clamp(12.5px,3.4vw,14px);line-height:1.36}
+}
+@media (max-width:600px){
+  /* 휴대폰의 고르는 줄은 번호와 이름만 둔다. 고른 구역의 이름은 줄에서 바로 보이니, 아래 지금 상태는 한 줄 설명만 남긴다.
+     360px 폭에서는 「캐릭터 마을」이 두 줄로 접힌다 */
+  .say{padding-top:76px}
+  .rail button{padding:12px 6px 4px}
+  .rail button:first-child{padding-left:0}
+  .rt{font-size:14px;white-space:normal;text-wrap:balance}
+  .rd{display:none}
+  .say-now-t{display:none}
+  .say-now-d{margin-top:0}
 }
 @media (max-width:760px){
   :root{--gut:20px}
   .sec{padding:56px 0}
-  .park-img img{aspect-ratio:1.8/1}
   .two{grid-template-columns:1fr}
   .two>div{padding:24px 0}
   .two>div+div{padding-left:0;border-left:0;border-top:1px solid var(--line)}

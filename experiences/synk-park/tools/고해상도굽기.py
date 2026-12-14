@@ -8,9 +8,8 @@
   python -I experiences/synk-park/tools/고해상도굽기.py 합치기 <작업 폴더> [--결 A] [--그림자 해|gpt] [--해방위 -120] [--해고도 48]
   python -I experiences/synk-park/tools/고해상도굽기.py 그림자 <작업 폴더> [--해방위 …] [--떠올림 2.8]   (합치기가 남긴 중간 자료로 그림자와 떠 있는 친구 높이만 다시)
   python -I experiences/synk-park/tools/고해상도굽기.py 상자 <작업 폴더> [--결 A] [--덧 1.5]
-  python -I experiences/synk-park/tools/고해상도굽기.py 설명그림 <360 그림> [--위 24.3] [--아래 -42] [--출력 experiences/synk-park/assets/brief]
   python -I experiences/synk-park/tools/고해상도굽기.py 얼굴 <360 그림> [--결 A] [--크기 96]
-  python -I experiences/synk-park/tools/고해상도굽기.py 구역그림 <360 그림> [--출력 experiences/synk-park/assets/brief]
+  python -I experiences/synk-park/tools/고해상도굽기.py 무대그림 <360 그림> [--출력 experiences/synk-park/assets/brief]
 
 왜 이렇게 하나
   GPT 이미지 2.6(마스코트 정본 굽기)은 한 장에 157만 화소라 2:1 파노라마가 1774×887에 그친다. 1440 화면에서 앞을 보면 원본
@@ -42,12 +41,9 @@
   얼굴       looks.mjs의 그 결 chars(넓히기 전 상자로 되돌려)에서 친구마다 머리를 담은 정사각 얼굴 그림을 떠
              assets/looks/<결>/friends/<id>.webp로 쓴다. 폰에서 화면 밖 친구를 짚는 판(park.mjs updatePeeks)이 쓴다.
              넓히기 전 상자로 몽글|솔리오, 유주|비토 빈틈의 가운데 경도를 재어 portrait(폰 세로 화면 첫 틀)로 적는다.
-  설명그림   다 된 360도 그림에서 공원 계획 쪽 첫 화면 그림을 메르카토르 투영(가로 160도, 위 24.3도 ~ 아래 -42도)으로 뽑는다.
-             세로선이 곧고, 둥근 것은 둥글게 남는다(원통 원근은 눈높이 아래를 세로로 늘렸다). 폰은 가운데 3:2만 보이니 다섯 친구가 가운데 120도 안에 든다.
-             위끝은 대문 들보 바로 아래, 아래끝은 친구들 발끝보다 6도쯤 아래다. → park-A.webp(가로 2400, 높이는 위아래 끝에서), park-A-1200.webp
-  구역그림   공원 계획 쪽 첫 화면의 네 구역 카드 그림(12-14 새 대표 홈 첫 판의 세로 카드 1040×1604와 같은 비율, 1040×1600)을
-             무대, 일터, 한강은 구역 방향의 원근 조각으로, 마을은 친구 셋이 잘리지 않게 등장방형을 그대로 잘라 뜬다.
-             눈길은 아래 구역눈길. → land-<구역>.webp, land-<구역>-520.webp
+  무대그림   공원 계획 쪽 첫 화면 큰 무대(4:3)의 네 구역 그림을 만든다. 마을과 한강은 360도 그림에서 메르카토르로 뜨고,
+             무대와 일터는 사람이 있는 사진(RIVET, 호텔 프런트 체험 장면)을 4:3으로 자른다. 눈길과 자리는 아래 무대눈길.
+             → show-<구역>.webp, show-<구역>-800.webp
 
 좌표
   경도는 정면 0도에서 오른쪽이 +, 위도는 눈높이 0도에서 위가 +(looks.mjs와 같다). 등장방형 x = (경도/360 + 0.5)·W.
@@ -1053,86 +1049,64 @@ def 단계_얼굴(a):
         print(f'얼굴: {o / (c + ".webp")} (경도 {가운데 - 반폭:.1f}~{가운데 + 반폭:.1f}, 위도 {위 - 한변:.1f}~{위:.1f})')
 
 
-def 단계_설명그림(a):
-    eq = 그림읽기(Path(a.그림))
-    He, We = eq.shape[:2]
-    W, 폭 = 2400, 160.0
-    f = W / math.radians(폭)
-    # 세로는 메르카토르로 편다 — 원통 원근(tan)은 눈높이 아래를 세로로 늘려 솔리오 구슬이 달걀처럼 보였다(12-13).
-    # 메르카토르는 좁은 곳의 모양을 지켜 둥근 것은 둥글게, 선 것은 곧게 남는다
-    메 = lambda 도: math.log(math.tan(math.pi / 4 + math.radians(도) / 2))
-    # 위끝은 대문 들보 바로 아래(24.3도)다. 28도에서 자르니 들보와 서까래가 반쯤 잘려 흰 바탕에 맞닿았다(12-13 카본 맹검 C014).
-    # 지붕(34~37.5도)까지 담으면 그림이 길어져 첫 화면에서 친구들 발이 잘린다.
-    # 아래끝은 친구들 발끝(-35.5도 안팎)보다 6도쯤 아래다. 2:1로 -45도까지 담고 넓은 화면에서 위를 잘라 쓰니 남산타워 허리가 잘렸고
-    # 첫 화면 아래끝은 발 바로 밑에서 끊겼다(12-13 여덟째 맹검 C021). 이제 그림 높이를 위끝과 아래끝으로 정하고 화면은 자르지 않고 담는다
-    위끝, 아래 = a.위, a.아래
-    위y = 메(위끝)
-    H = int(round((위y - 메(아래)) * f))
-    xs = (np.arange(W) + 0.5) / W * 폭 - 폭 / 2
-    ys = (np.arange(H) + 0.5)
-    lat = np.degrees(2 * np.arctan(np.exp(위y - ys / f)) - math.pi / 2)
-    lon, lat = np.meshgrid(xs, lat)
-    P = 8
-    덧 = np.concatenate([eq[:, -P:], eq, eq[:, :P]], axis=1)
-    mx = ((lon / 360 + 0.5) * We - 0.5 + P).astype(np.float32)
-    my = ((0.5 - lat / 180) * He - 0.5).astype(np.float32)
-    out = cv2.remap(덧, mx, my, cv2.INTER_AREA if We > 6000 else cv2.INTER_LANCZOS4, borderMode=cv2.BORDER_REPLICATE)
-    o = Path(a.출력); o.mkdir(parents=True, exist_ok=True)
-    im = Image.fromarray(np.clip(out, 0, 255).astype(np.uint8))
-    im.save(o / 'park-A.webp', 'WEBP', quality=84, method=6)
-    im.resize((1200, round(H / 2)), Image.LANCZOS).save(o / 'park-A-1200.webp', 'WEBP', quality=86, method=6)
-    print(f'설명그림: {o / "park-A.webp"} {W}×{H} (위 {위끝:.1f}도 ~ 아래 {아래:.1f}도, 가로 {폭:.0f}도, 가로세로 {W / H:.3f})')
+# 설명 쪽 첫 화면 큰 무대(4:3)의 그림. 고른 구역 하나가 큰 무대에 서고 네 구역은 그 밑 작은 줄로 고른다. 12-14 맹검 14가 검은 글 판 밑에
+# 세로 카드 네 장을 늘어놓은 짜임을 흔한 틀로 짚어, 유호님이 만족하신 큰 무대와 작은 줄 짜임(PATH 일터 고르기 12-06)으로 다시 지었다.
+# - 마을(광장)은 메르카토르로 가로 124도를 떠서 대문 지붕 양 끝과 다섯 친구, 남산까지 한 장에 담는다. 세로 카드로 뜬 지난 판은
+#   지붕 윗변이 카드 끝에서 끝까지 곧게 뻗어 칼로 자른 선처럼 읽혔다(맹검 14 C014).
+# - 한강은 작은 육각 정자와 강, 건너편 도시를 담는다. 무대 큰 정자의 처마 끝(경도 -133)은 오른쪽 위 모서리에 조금 든다.
+# - 무대와 일터는 사람이 있는 사진을 쓴다. 빈 정자와 빈 카페는 사람 없는 건축 사진으로 읽혔다(맹검 14 C016). 무대는 첫 무대를 여는
+#   RIVET(새 대표 홈의 group-rivet.webp, 네 멤버가 다 들게 가운데 4:3), 일터는 호텔 프런트 체험에서 카운터 너머 어르신 손님을 마주한 장면이다.
+# 항목: (구역, '메르카토르', 가운데 경도, 가로 도, 아래끝 위도) 또는 (구역, '사진', 원본, (왼, 위, 오른, 아래))
+_체험 = Path(__file__).resolve().parents[2]
+무대눈길 = (
+    ('village', '메르카토르', -1.0, 124.0, -42.0),
+    ('river', '메르카토르', -164.0, 70.0, -27.0),
+    ('stage', '사진', _체험 / 'synk-home-v2' / 'public' / 'assets' / 'v13' / 'img' / 'group-rivet.webp', (200, 0, 1400, 900)),
+    ('work', '사진', _체험 / 'path-vr' / 'workday' / 'jobs' / 'hotel-front' / 'places' / 'front-checkout.jpg', (240, 0, 1680, 1080)),
+)
 
 
-# 설명 쪽 네 구역 카드의 눈길. 카드 글은 대표 홈 첫 판처럼 왼쪽 위(1440 카드의 위 4~22%, 왼쪽 7~64%)에 받침 없이 얹으니,
-# 그 자리에 하늘만 남게 골랐다. 카드는 그림 비율(1040×1600) 그대로 보여 어느 폭에서도 그림을 자르지 않는다(brief.css).
-# 12-14 카본 맹검 12가 짚은 흠을 여기서 막는다.
-# - 한강이 무대 큰 정자의 왼쪽 절반을 함께 담아, 두 카드가 같은 빈 정자 사진을 화각만 바꿔 쓴 것으로 보였다. 한강은 작은 육각 정자
-#   (경도 -156 ~ -139)와 강, 건너편 도시를 담고 무대 큰 정자(경도 -128 ~ -65)는 안 드는 눈길로 뜬다. 강가는 큰 나무가 하늘을 덮어
-#   글자 자리에 나뭇잎이 없는 눈길을 촘촘히 훑었다(경도 -164, 숙임 33, 시야 66). 숙임 30에서는 나무 꼭대기 잔가지가 설명 글에 닿았다.
-#   더 들면 무대 큰 정자의 처마 끝(경도 -133)이 오른쪽 끝 나뭇잎 사이로 조금 드는데, 작은 정자를 끝에서 띄우려면 이 둘 사이가 6도뿐이라 그대로 둔다.
-# - 마을은 친구들이 양 끝에서 반쪽씩 잘렸다. 친구 다섯은 3도 남짓한 틈을 두고 붙어 서 있고, 원근 조각은 아래로 갈수록 경도를 덜 담아
-#   양 끝을 그 틈에 맞추면 대문 지붕 끝이 원근으로 솟아 설명 글에 걸렸다. 그래서 마을은 등장방형을 그대로 잘라(세로선이 곧다)
-#   몽글|솔리오, 유주|비토 틈의 가운데(빈광장 판과 견줘 잰 경도 -34.95, 35.25) 사이를 담는다. 솔리오, 노야, 유주가 다 들고,
-#   위끝 위도 65도에서 대문 지붕 윗변(위도 38.5도 안팎)이 카드 위 24.5%로 내려와 설명 글 아래에 남는다. 발밑은 5%쯤 남는다.
-# - 휴대폰 두 칸 카드에서는 일터 설명(실사 VR로 미리 겪는 한국의 일터)이 두 줄로 카드 위 30%까지 내려와 나무 꼭대기에 걸렸다.
-#   일터는 고개를 28도 들어 그 자리까지 하늘로 비우고, 가게 둘(라운지, 카페)과 그 앞 바닥까지 담는다.
-# 항목: (구역, '원근', 경도, 숙임, 가로 시야) 또는 (구역, '등장방형', 왼 경도, 오른 경도, 위끝 위도)
-구역눈길 = (('stage', '원근', -96.0, 15.0, 58.0), ('village', '등장방형', -34.95, 35.25, 65.0),
-            ('work', '원근', 80.0, 28.0, 64.0), ('river', '원근', -164.0, 33.0, 66.0))
-
-
-def 등장방형자르기(eq, 왼, 오른, 위, 크기):
-    """등장방형 그림에서 경도 왼~오른을 가로로 꽉 채우고, 위도 위끝부터 같은 축척으로 세로 크기만큼 자른다."""
+def 메르카토르뜨기(eq, 가운데, 폭, 아래, 크기):
+    """등장방형 그림에서 가운데 경도 둘레 가로 폭(도)을 크기에 꽉 채우고, 아래끝 위도부터 메르카토르로 세로를 편다.
+    세로선이 곧고 둥근 것은 둥글게 남는다(원통 원근은 눈높이 아래를 세로로 늘려 솔리오 구슬이 달걀처럼 보였다, 12-13). 목표 밀도보다 촘촘한 원본은 먼저 넓이 평균으로 줄인다."""
     W, H = 크기
-    도 = (오른 - 왼) / W
     He, We = eq.shape[:2]
-    줄임 = (360 / 도) / We
-    if 줄임 < 1:  # 목표 밀도로 먼저 줄여(넓이 평균) 잔무늬가 깨지지 않게 한다
+    줄임 = (W * 360 / 폭) / We
+    if 줄임 < 1:
         eq = cv2.resize(eq, (round(We * 줄임), round(He * 줄임)), interpolation=cv2.INTER_AREA)
         He, We = eq.shape[:2]
-    LON, LAT = np.meshgrid(왼 + (np.arange(W) + 0.5) * 도, 위 - (np.arange(H) + 0.5) * 도)
-    mx = ((LON / 360 + 0.5) * We - 0.5).astype(np.float32)
+    f = W / math.radians(폭)
+    메 = lambda 도: math.log(math.tan(math.pi / 4 + math.radians(도) / 2))
+    위y = 메(아래) + H / f
+    xs = 가운데 - 폭 / 2 + (np.arange(W) + 0.5) / W * 폭
+    lat = np.degrees(2 * np.arctan(np.exp(위y - (np.arange(H) + 0.5) / f)) - math.pi / 2)
+    LON, LAT = np.meshgrid((xs + 180) % 360 - 180, lat)
+    P = 8
+    덧 = np.concatenate([eq[:, -P:], eq, eq[:, :P]], axis=1)
+    mx = ((LON / 360 + 0.5) * We - 0.5 + P).astype(np.float32)
     my = ((0.5 - LAT / 180) * He - 0.5).astype(np.float32)
-    return cv2.remap(eq, mx, my, cv2.INTER_LANCZOS4, borderMode=cv2.BORDER_REPLICATE)
+    뜬 = cv2.remap(덧, mx, my, cv2.INTER_LANCZOS4, borderMode=cv2.BORDER_REPLICATE)
+    return 뜬, math.degrees(2 * math.atan(math.exp(위y)) - math.pi / 2)
 
 
-def 단계_구역그림(a):
-    eq = 그림읽기(Path(a.그림))
+def 단계_무대그림(a):
     o = Path(a.출력); o.mkdir(parents=True, exist_ok=True)
-    for 이름, 방식, p1, p2, p3 in 구역눈길:
-        if 방식 == '등장방형':
-            뜬 = 등장방형자르기(eq, p1, p2, p3, (1040, 1600))
-            설명 = f'등장방형 경도 {p1:g} ~ {p2:g}, 위끝 위도 {p3:g}'
+    eq = None
+    for 이름, 방식, *값 in 무대눈길:
+        if 방식 == '메르카토르':
+            if eq is None:
+                eq = 그림읽기(Path(a.그림))
+            가운데, 폭, 아래 = 값
+            뜬, 위끝 = 메르카토르뜨기(eq, 가운데, 폭, 아래, (1600, 1200))
+            im = Image.fromarray(np.clip(뜬, 0, 255).astype(np.uint8))
+            설명 = f'경도 {가운데 - 폭 / 2:g} ~ {가운데 + 폭 / 2:g}, 위도 {아래:g} ~ {위끝:.1f}'
         else:
-            뜬 = 원근뽑기(eq, {'크기': (1040, 1600), '시야': p3, 'yaw': p1, 'pitch': p2}, cv2.INTER_AREA)
-            설명 = f'경도 {p1:g}, 숙임 {p2:g}, 시야 {p3:g}'
-        im = Image.fromarray(np.clip(뜬, 0, 255).astype(np.uint8))
-        im.save(o / f'land-{이름}.webp', 'WEBP', quality=82, method=6)
-        im.resize((520, 800), Image.LANCZOS).save(o / f'land-{이름}-520.webp', 'WEBP', quality=84, method=6)
-        # 카드 글자 자리 위쪽(위 8%, 왼쪽 70%)의 평균 색. 그림이 뜨기 전 카드 바탕색(--sky)으로 옮긴다
-        자리 = np.asarray(im)[: int(1600 * 0.08), : int(1040 * 0.7)].reshape(-1, 3).mean(0)
-        print(f'구역그림: {o / f"land-{이름}.webp"} ({설명}) 글자 자리 #{"".join(f"{round(v):02x}" for v in 자리)}')
+            원본, 상자 = 값
+            im = Image.open(원본).convert('RGB').crop(상자)
+            설명 = f'{원본.name}에서 {상자}'
+        im.save(o / f'show-{이름}.webp', 'WEBP', quality=82, method=6)
+        im.resize((800, 600), Image.LANCZOS).save(o / f'show-{이름}-800.webp', 'WEBP', quality=84, method=6)
+        print(f'무대그림: {o / f"show-{이름}.webp"} {im.size[0]}×{im.size[1]} ({설명})')
 
 
 def main():
@@ -1163,12 +1137,10 @@ def main():
     s.set_defaults(fn=단계_그림자)
     s = sub.add_parser('상자'); s.add_argument('작업'); s.add_argument('--결', default='A'); s.add_argument('--덧', type=float, default=1.5)
     s.set_defaults(fn=단계_상자)
-    s = sub.add_parser('설명그림'); s.add_argument('그림'); s.add_argument("--위", type=float, default=24.3); s.add_argument('--아래', type=float, default=-42.0)
-    s.add_argument('--출력', default=str(Path(__file__).resolve().parents[1] / 'assets' / 'brief')); s.set_defaults(fn=단계_설명그림)
     s = sub.add_parser('얼굴'); s.add_argument('그림'); s.add_argument('--결', default='A'); s.add_argument('--크기', type=int, default=96)
     s.set_defaults(fn=단계_얼굴)
-    s = sub.add_parser('구역그림'); s.add_argument('그림')
-    s.add_argument('--출력', default=str(Path(__file__).resolve().parents[1] / 'assets' / 'brief')); s.set_defaults(fn=단계_구역그림)
+    s = sub.add_parser('무대그림'); s.add_argument('그림')
+    s.add_argument('--출력', default=str(Path(__file__).resolve().parents[1] / 'assets' / 'brief')); s.set_defaults(fn=단계_무대그림)
     a = ap.parse_args()
     a.fn(a)
 
