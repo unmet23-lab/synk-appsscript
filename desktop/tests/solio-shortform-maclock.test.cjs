@@ -622,7 +622,7 @@ test('C 원문 컴파일: macOS는 실제 Apple SDK로 컴파일 · 링크, 리�
   if (process.platform === 'darwin') assert.ok((fs.statSync(out).mode & 0o111) !== 0, '링크된 실행 파일');
 });
 
-test('r6 GA10 · A4: 대기열 시간 제외 · 긴 한도 · close 중 크래시', async t => {
+test('r6 GA10 · A4: 대기열 시간 제외 · 긴 한도 · close 중 크래시', {timeout: 60_000}, async t => {
   const slowKid = () => {
     const {PassThrough} = require('node:stream'), c = Object.assign(new (require('node:events'))(), {stdin: new PassThrough(), stdout: new PassThrough(), exitCode: null, signalCode: null, kill: () => c.emit('exit')});
     let q = Promise.resolve();
@@ -632,7 +632,14 @@ test('r6 GA10 · A4: 대기열 시간 제외 · 긴 한도 · close 중 크래�
   };
   const slow = createMacLock({platform: 'darwin', binaryPath: helperCopy(t), expectedSha256: MOCK_SHA, opTimeoutMs: 300, spawnImpl: slowKid});
   cleanup(t).locks.push(slow);
-  assert.deepEqual(await Promise.all([slow.probe(), slow.probe(), slow.probe()]), [{ok: true}, {ok: true}, {ok: true}]);
+  // 3개 요청을 함께 넣되 각 응답에서만 200ms를 보낸다. 실제 자식 실행과 파일 준비에 걸리는 시간은 빼 둔다.
+  const turn = () => new Promise(resolve => setImmediate(resolve));
+  t.mock.timers.enable({apis: ['setTimeout']});
+  t.after(() => t.mock.timers.reset());
+  const probes = Promise.all([slow.probe(), slow.probe(), slow.probe()]);
+  await turn();
+  for (let n = 0; n < 3; n++) { t.mock.timers.tick(200); await turn(); }
+  assert.deepEqual(await probes, [{ok: true}, {ok: true}, {ok: true}]);
   const dir = tmp(t);
   let killClose = false;
   const {lock, kids} = mockLock(t, {opTimeoutMs: 100, hooks: {beforeSend: ({op}) => (op === 'readSha' ? 'stall' : op === 'close' && killClose ? (killClose = false, kids.at(-1).kill('SIGKILL'), 'stall') : null)}});
@@ -640,13 +647,16 @@ test('r6 GA10 · A4: 대기열 시간 제외 · 긴 한도 · close 중 크래�
   const a = await lock.createRelative(parent.handle, 'a.mp4');
   assertLocked(await lock.writeBytesAndSync(a.handle, Buffer.from('aaaa')));
   const sha = lock.readSha256AndSize(a.handle);
-  await new Promise(r => setTimeout(r, 400));
+  await turn(); // 직전 요청이 끝나고 읽기 제한이 걸린 뒤 일반 한도의 네 배를 보낸다.
+  t.mock.timers.tick(400);
+  assert.equal(kids[0].killed, false);
   kids[0].kill('SIGKILL');
   assert.deepEqual(await sha, {ok: false, code: 'EIO'});
   const b = await lock.createRelative((await lock.openParent(dir)).handle, 'b.mp4');
-  await lock.writeBytesAndSync(b.handle, Buffer.from('b'));
+  assertLocked(await lock.writeBytesAndSync(b.handle, Buffer.from('b')));
   killClose = true;
   assert.deepEqual(await lock.close(b.handle), {ok: false, code: 'LOCK_STATE_UNKNOWN'});
+  t.mock.timers.reset();
 });
 
 /* 실제 exportVideo를 목 워커 잠금으로 돌리는 한 벌 */

@@ -3024,20 +3024,38 @@ test('103. [R4-P2-4] 동기화경고 — HASH_MISMATCH(미디어만 올리기 �
   assert.equal(동기.동기화경고('앞', { skipped: true, media: { failed: 실패 } }), '');
 });
 
-test('104. [R4-P2-4] 비차단동기화 — 마감에 걸리면 안쪽 실행이 잠금을 풀 때까지 잠깐(정리대기) 기다린 뒤 돌아온다(다른 두 동기화와 같은 꼴)', async (t) => {
+test('104. [R4-P2-4] 비차단동기화 — 마감에 걸리면 안쪽 실행이 잠금을 풀 때까지 잠깐(정리대기) 기다린 뒤 돌아온다(다른 두 동기화와 같은 꼴)', {timeout: 30_000}, async (t) => {
   const 판 = 자리(t);
+  // 연결 전에 파일을 읽는 시간으로 200ms가 소진되면 정리 대기를 검증할 수 없다.
+  t.mock.timers.enable({apis: ['Date', 'setTimeout'], now: Date.now()});
+  const 접속 = Promise.withResolvers();
+  let 중단됨 = false, 돌아옴 = false;
   let 정리됨 = false;
   const connect = async (o) => ({ post: async (경로, _몸, i) => {
     // 로그아웃은 안쪽 실행의 finally(잠금 풀기 바로 앞)에서 불린다 — 정리가 끝났다는 표식으로 쓴다
     if (경로 === '/api/logout') { 정리됨 = true; return { ok: true }; }
     const signal = i?.signal || o?.signal;
     // 멈춤 신호를 받고도 조금 늦게(150ms) 끝나는 연결 — 그 사이 잠금은 안쪽 실행이 쥐고 있다
-    return new Promise((_res, rej) => { signal?.addEventListener('abort', () => setTimeout(() => rej(new Error('aborted')), 150), { once: true }); });
+    return new Promise((_res, rej) => {
+      signal.addEventListener('abort', () => {
+        중단됨 = true;
+        setTimeout(() => rej(new Error('aborted')), 150);
+      }, { once: true });
+      접속.resolve();
+    });
   } });
-  const 시작 = Date.now();
-  const r = await 동기.비차단동기화({ ...동기옵션(판, { connect }), 시간제한ms: 200 });
+  const 시작 = performance.now();
+  const 실행 = 동기.비차단동기화({ ...동기옵션(판, { connect }), 시간제한ms: 200 }).finally(() => { 돌아옴 = true; });
+  await Promise.race([접속.promise, 실행]);
+  t.mock.timers.tick(200);
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(중단됨, true);
+  assert.equal(돌아옴, false, '연결이 정리되기 전에는 돌아오지 않는다');
+  t.mock.timers.tick(150);
+  const r = await 실행;
+  t.mock.timers.reset();
   assert.equal(r.ok, false, JSON.stringify(r));
-  assert.ok(Date.now() - 시작 < 2500, '정리대기 안에 돌아온다');
+  assert.ok(performance.now() - 시작 < 2500, '정리대기 안에 돌아온다');
   assert.equal(정리됨, true, '안쪽 실행이 finally 정리(로그아웃 · 잠금 풀기)를 마친 뒤에 돌아온다');
   // 돌아온 즉시 동기화 잠금을 기다림 없이 다시 잡을 수 있다
   const { OS잠금 } = require('../tools/lib/OS잠금.js');
