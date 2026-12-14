@@ -164,6 +164,38 @@ function inquirySignals(text) {
   const native = /(?<![^\s,(])(?:한|두|세|네|열)\s*(?:개(?!월)|세트|장|매|명|벌|부(?!터)|건|묶음|송이|상자|박스|대|권)(?=$|[^가-힣]|은|는|이|가|을|를|도|에|의|로|과|와|씩|짜리|정도|부터|까지|만|입니다|인데|하고|요|제작|주문|견적|추가|인쇄)/;
   return {size,budget,hasDay,hasTime,hasCount:numeric.test(rest)||native.test(rest)};
 }
+// Compare the whole word, not its initial syllable. "10 개가" is
+// a quantity, while "4521 개정본" names a revision of drawing 4521.
+function isDrawingMeasure(id, tail) {
+  if (/^\d+(?:ea|pcs?|mm|cm|kg)$/i.test(id)) return true;
+  if (!/^[\d./-]+$/.test(id)) return false;
+  if (/^(?:\d{4}[./-]\d{1,2}[./-]\d{1,2}|\d{1,2}\/\d{1,2})$/.test(id)) return true;
+  const word = /^\s*([가-힣a-z]+)/i.exec(tail)?.[1] || '';
+  // With an explicit drawing label, read "4521대로" like "4521 대로".
+  // A short attached "3대로" or "3건으로" still denotes a quantity.
+  if (/^(?:건으로|대로)$/.test(word)) return !/^\s/.test(tail) && !/^\d{4,}$/.test(id);
+  if (word === '부터') return false;
+  if (word === '까지') return true;
+  const unit = /^(?:개|세트|장|매|명|벌|부|건|묶음|송이|상자|박스|대|권|롤|ea|pcs?|mm|cm|kg|월|일|년|시|원)/i.exec(word);
+  if (!unit) return false;
+  const ending = word.slice(unit[0].length);
+  return /^(?:씩|만|당|정도|짜리|이하|이상|쯤|까지|부터|내외|경)?(?:은|는|을|를|가|이|의|에|에서|도|면|이면|와|과|요|이요|로|으로|으로만|씩|만|이고|이며|인데|입니다|예요|이에요|입니다만|이나|나|추가|제작|주문)?$/.test(ending);
+}
+function hasDrawingReference(text) {
+  const normalized = text.normalize('NFKC').replace(/[‐‑–−]/g, '-');
+  const field = /(도면\s*번호|버전|판본|(?<![a-z0-9])rev\.?|(?<![a-z0-9])v(?=\s*\d))(?:은|는|이|가)?\s*[:=#]?\s*((?:[가-힣]+[-_]?(?=\d))?[a-z0-9]+(?:[-_./][a-z0-9]+)*)/gi;
+  for (const match of normalized.matchAll(field)) {
+    const [, label, id] = match;
+    if (/^(?:없이|없음|없어|없고|없는데|미상|미정|모르|몰라|모름|총|약)\D*\d/.test(id)) continue;
+    if (!/\d/.test(id)) {
+      if (/^(?:rev|버전|판본)/i.test(label) && /^[a-z]$/i.test(id)) return true;
+      continue;
+    }
+    const tail = normalized.slice(match.index + match[0].length);
+    if (!isDrawingMeasure(id.replace(/^[가-힣]+[-_]?/, ''), tail)) return true;
+  }
+  return /도면\s+[a-z]+[-_]\d+/i.test(normalized);
+}
 function directReply(text, pricing, known) {
   if (known) {
     if (/배송|택배/.test(text) && /^배송 안내  (?:매장|방문|현장)\s*(?:수령|픽업)만(?:\s*가능(?:합니다)?|\s*받습니다)?[.。]?$/.test(known)) {
@@ -183,8 +215,7 @@ function directReply(text, pricing, known) {
   }
   if (/추가|변경/.test(text) && !discount && !stock && !shipping) {
     if (/도면/.test(text) && /제작|가공|생산/.test(text)) {
-      const version = /(?:버전|판본|도면\s*번호)\s*[a-z0-9가-힣]{0,30}\d|(?:rev\.?|v)\s*\d/i.test(text);
-      return (version ? '' : '기준으로 삼을 도면의 번호나 버전을 알려 주실 수 있을까요? ') +
+      return (hasDrawingReference(text) ? '' : '기준으로 삼을 도면의 번호나 버전을 알려 주실 수 있을까요? ') +
         '기존 합의 범위와 제작 가능 여부를 확인한 뒤 별도 견적이 필요한지 안내드릴게요.';
     }
     return '요청하신 변경 사항을 확인했습니다. 기존 작업에 포함된 범위와 추가 비용이 있는지 먼저 안내드릴게요.';
