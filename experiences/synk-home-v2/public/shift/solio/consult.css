@@ -299,3 +299,169 @@ html[lang="ko"] body.dp-solio #solio-consult {
 #solio-consult .sc-spec dd {
   text-wrap: pretty;
 }
+
+html[lang="ko"] body.dp-solio #solio-consult .sc-ex {
+  margin-top: 18px;
+  word-break: keep-all;
+  overflow-wrap: break-word;
+}
+html[lang="ko"] body.dp-solio #solio-consult .sc-ex-h {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 700;
+  line-height: 1.38;
+  letter-spacing: -0.01em;
+  color: #111111;
+}
+html[lang="ko"] body.dp-solio #solio-consult .sc-ex-case {
+  margin: 4px 0 0;
+  font-size: 14px;
+  line-height: 1.48;
+  color: #444444;
+}
+html[lang="ko"] body.dp-solio #solio-consult .sc-cmp {
+  margin: 10px 0 0;
+  border-top: 1px solid #e5e5e5;
+  border-bottom: 1px solid #e5e5e5;
+}
+html[lang="ko"] body.dp-solio #solio-consult .sc-cmp > div {
+  display: grid;
+  grid-template-columns: minmax(56px, max-content) 1fr;
+  column-gap: 12px;
+  align-items: baseline;
+  padding: 6px 0;
+}
+html[lang="ko"] body.dp-solio #solio-consult .sc-cmp > div + div {
+  border-top: 1px solid #efefef;
+}
+html[lang="ko"] body.dp-solio #solio-consult .sc-cmp dt {
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.42;
+  color: #555555;
+}
+html[lang="ko"] body.dp-solio #solio-consult .sc-cmp dd {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 1.42;
+  color: #111111;
+}
+html[lang="ko"] body.dp-solio #solio-consult .sc-ex-src {
+  margin: 6px 0 0;
+  font-size: 14px;
+  line-height: 1.42;
+}
+html[lang="ko"] body.dp-solio #solio-consult .sc-ex-src a {
+  font-size: 14px;
+  font-weight: 500;
+  color: #222222;
+  text-decoration: underline;
+  text-decoration-color: #999999;
+  text-underline-offset: 4px;
+}
+html[lang="ko"] body.dp-solio #solio-consult .sc-ex-src a:hover {
+  color: #000000;
+  text-decoration-color: #111111;
+}
+html[lang="ko"] body.dp-solio #solio-consult .sc-ex-src a:focus-visible {
+  color: #000000;
+  text-decoration-color: #111111;
+  outline: 2px solid #111111;
+  outline-offset: 3px;
+}
+html[lang="ko"] body.dp-solio #solio-consult .sc-guide {
+  margin-top: 12px;
+}
+html[lang="ko"] body.dp-solio #solio-consult .sc-act {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 700;
+  line-height: 1.45;
+  color: #111111;
+}
+html[lang="ko"] body.dp-solio #solio-consult .sc-note {
+  margin: 4px 0 0;
+  font-size: 14px;
+  line-height: 1.45;
+  color: #555555;
+}
+html[lang="ko"] body.dp-solio #solio-consult .sc-more summary {
+  margin-top: 2px;
+  padding: 11px 0 12px;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.5;
+  color: #222222;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+html[lang="ko"] body.dp-solio #solio-consult .sc-more summary:hover {
+  color: #000000;
+}
+html[lang="ko"] body.dp-solio #solio-consult .sc-more summary:focus-visible {
+  color: #000000;
+  outline: 2px solid #111111;
+  outline-offset: 2px;
+}
+html[lang="ko"] body.dp-solio #solio-consult .sc-more p {
+  margin: 0;
+  padding-bottom: 8px;
+  font-size: 14px;
+  line-height: 1.55;
+  color: #555555;
+}
+html[lang="ko"] body.dp-solio #solio-consult .sc-alt {
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+}
+html[lang="ko"] body.dp-solio #solio-consult .sc-web {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.5;
+  color: #555555;
+  text-align: left;
+  word-break: keep-all;
+  overflow-wrap: break-word;
+}
+html[lang="ko"] body.dp-solio #solio-consult .sc-alt a[href^="/privacy/"] {
+  margin-top: 8px;
+  font-weight: 500;
+  color: #555555;
+}
+@media (max-width: 899px) {
+  html[lang="ko"] body.dp-solio #solio-consult .sc-guide,
+  html[lang="ko"] body.dp-solio #solio-consult .sc-aside {
+    padding-right: 68px;
+  }
+}
+@media (min-width: 900px) {
+  html[lang="ko"] body.dp-solio #solio-consult .sc-grid {
+    grid-template-rows: max-content max-content 1fr;
+  }
+  html[lang="ko"] body.dp-solio #solio-consult .sc-main {
+    grid-row: 1 / 4;
+  }
+  html[lang="ko"] body.dp-solio #solio-consult .sc-aside {
+    grid-row: 2;
+  }
+  html[lang="ko"] body.dp-solio #solio-consult .sc-foot {
+    grid-column: 1;
+    grid-row: 3;
+    align-self: start;
+    margin-top: 28px;
+    padding-top: 24px;
+    border-top: 1px solid #e5e5e5;
+    text-align: left;
+  }
+  html[lang="ko"] body.dp-solio #solio-consult .sc-ex {
+    margin-top: 20px;
+  }
+  html[lang="ko"] body.dp-solio #solio-consult .sc-ex-h {
+    font-size: 17px;
+  }
+  html[lang="ko"] body.dp-solio #solio-consult .sc-act {
+    font-size: 15.5px;
+  }
+}
