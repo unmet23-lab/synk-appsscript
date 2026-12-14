@@ -1,0 +1,207 @@
+/* PATH 홈 C 판(2026-12-15). 유호님이 고르신 앱 C 겉(사진 전면)과 같은 사진 연작으로 홈을 다시 지었다.
+   처음 불만이 「홈과 앱이 너무 똑같다」였으니 앱 캡처를 첫 화면에 얹지 않는다. 홈은 사진과 큰 글로 읽는 쪽이고, 앱 화면은 다섯 걸음 옆에 실제 크기로만 보인다.
+   바닥선: 대표 홈 시안(base.css, site.css)의 순흑과 순백, 1px 선, 모서리 없음, SUIT와 Inter Tight 300 대 800.
+   참고: 첫 화면 사진 한 장과 문장 하나(Toss, Monzo), 단계 옆 실제 앱 화면(Flighty), 실제 표(Ramp), 큰 무대와 작은 줄(12-06 PATH 일터 만족 사례). */
+body{background:#0b0b0b}
+.go{height:48px;padding:0 20px;display:inline-flex;align-items:center;gap:10px;font-family:var(--kr);font-size:15px;font-weight:700;letter-spacing:-.01em;white-space:nowrap;transition:background .25s,color .25s,border-color .25s}
+.go.w{background:#fff;color:#0b0b0b}
+.go.w:hover{background:#e9e9e9}
+.go.o{border:1px solid rgba(255,255,255,.6);color:#fff}
+.go.o:hover{border-color:#fff;background:rgba(255,255,255,.1)}
+.go.k{background:#0b0b0b;color:#fff}
+.go.k:hover{background:#333}
+.go i{font-style:normal;transition:transform .3s var(--ease)}
+.go:hover i{transform:translateX(3px)}
+
+/* 머리줄: SYNK 로고 옆에 PATH, 메뉴는 이 쪽의 세 구간과 언어(회사 메뉴는 바닥글로, 앱 열기는 첫 화면 단추 하나) */
+.top .brand{display:flex;align-items:center;gap:14px}
+.top .prod{font-family:var(--logo);font-weight:700;font-size:15px;letter-spacing:.08em;padding-left:14px;border-left:1px solid rgba(255,255,255,.4);line-height:18px}
+.top nav .app{height:36px;padding:0 14px;display:inline-flex;align-items:center;border:1px solid rgba(255,255,255,.6);font-weight:700;opacity:1!important;transition:background .2s,border-color .2s}
+.top nav .app:hover{background:rgba(255,255,255,.12);border-color:#fff}
+section[id]{scroll-margin-top:24px}
+
+/* ── 첫 화면: 사진 한 장, 문장 하나, 단추 둘. 오른쪽 아래는 지금 가장 가까운 실제 마감 ── */
+.hero{position:relative;height:100vh;height:100svh;min-height:640px;max-height:1080px;color:#fff;overflow:hidden;background:#111}
+.hero .bg{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:22% 62%}
+.hero::before{content:'';position:absolute;inset:0;z-index:1;pointer-events:none;
+  background:linear-gradient(90deg,rgba(0,0,0,.5) 0%,rgba(0,0,0,.3) 34%,rgba(0,0,0,0) 58%),linear-gradient(180deg,rgba(0,0,0,.56) 0%,rgba(0,0,0,.26) 40%,rgba(0,0,0,0) 62%),linear-gradient(0deg,rgba(0,0,0,.5),rgba(0,0,0,0) 34%)}
+.hero .in{position:absolute;z-index:2;left:48px;top:clamp(112px,16vh,160px);max-width:min(900px,72vw)}
+.hero .eyebrow{font-family:var(--kr);font-size:15px;font-weight:600;letter-spacing:-.01em;color:rgba(255,255,255,.84);display:flex;gap:14px;align-items:center}
+.hero .eyebrow b{font-family:var(--logo);font-weight:700;font-size:15px;letter-spacing:.08em;color:#fff}
+.hero h1{font-family:var(--kr);font-size:min(5.6vw,9vh,92px);line-height:1.08;letter-spacing:-.05em;margin-top:18px;text-shadow:0 2px 28px rgba(0,0,0,.22)}
+.hero h1>span{display:block;white-space:nowrap}
+.hero h1 .l1{font-weight:300}
+.hero h1 .l2{font-weight:800}
+.hero .sub{font-family:var(--kr);font-size:clamp(17px,1.35vw,20px);font-weight:400;line-height:1.55;letter-spacing:-.02em;color:rgba(255,255,255,.9);max-width:30em;margin-top:20px;word-break:keep-all;text-wrap:balance;text-shadow:0 1px 14px rgba(0,0,0,.3)}
+.hero .acts{display:flex;gap:10px;margin-top:30px;flex-wrap:wrap}
+.due{position:absolute;z-index:2;right:48px;bottom:44px;display:grid;gap:3px;min-width:300px;padding-top:14px;border-top:1px solid rgba(255,255,255,.62);font-family:var(--kr);color:#fff;text-shadow:0 1px 12px rgba(0,0,0,.45)}
+.due small{font-size:13px;font-weight:600;color:rgba(255,255,255,.84)}
+.due b{font-size:19px;font-weight:700;letter-spacing:-.03em}
+.due span{font-size:15px;color:rgba(255,255,255,.9)}
+.due em{font-style:normal;font-family:var(--mix);font-weight:700;color:#fff;margin-left:4px}
+.due:hover b{opacity:.8}
+.due[hidden]{display:none}
+/* 넓은 화면: 앱 C처럼 사진 위에 떠 있는 흰 판 하나. 실제 다가오는 접수 세 줄(맹검 C019: PATH가 하는 일이 첫 화면에 안 보인다) */
+.due{display:none}
+.dues{position:absolute;z-index:2;right:48px;bottom:48px;width:min(420px,34vw);background:#fff;color:#0a0a0a;font-family:var(--kr);box-shadow:0 0 0 1px rgba(10,10,10,.08),0 24px 60px rgba(0,0,0,.32)}
+.dues[hidden]{display:none}
+.dues .dh{display:flex;justify-content:space-between;align-items:baseline;gap:12px;padding:20px 24px 12px}
+.dues .dh b{font-size:15px;font-weight:800;letter-spacing:-.02em}
+.dues .dh span{font-size:12px;color:#6b6b6b}
+.dues ol{list-style:none;border-top:1px solid var(--line)}
+.dues li a{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 16px;align-items:baseline;padding:14px 24px;border-bottom:1px solid rgba(10,10,10,.07);transition:background .2s}
+.dues li a:hover{background:rgba(10,10,10,.04)}
+.dues .u{font-size:15px;letter-spacing:-.02em;color:#3d3d3d;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.dues .u b{font-weight:700;color:#0a0a0a}
+.dues .w{grid-column:1;font-size:13px;color:#555}
+.dues .n{grid-column:2;grid-row:1/3;align-self:center;font-family:var(--mix);font-size:26px;font-weight:300;letter-spacing:-.04em;font-variant-numeric:tabular-nums;text-align:right;line-height:1.1}
+.dues .n small{display:block;font-family:var(--kr);font-size:11px;font-weight:600;letter-spacing:0;color:#555;margin-bottom:2px}
+.dues li:first-child .n{font-weight:600}
+/* 아직 열리지 않은 접수는 시작까지 남은 날이라 흐리게(맹검 4차: 두 D-13이 똑같이 급해 보인다) */
+.dues li.op .n{font-weight:300;color:#8a8a8a}
+.dues .more{display:flex;justify-content:space-between;align-items:center;padding:14px 24px 16px;font-size:14px;font-weight:700}
+.dues .more i{font-style:normal;transition:transform .3s var(--ease)}
+.dues .more:hover i{transform:translateX(3px)}
+
+/* ── 다섯 걸음: 같은 학생의 사진 연작 다섯 장과 걸음 글, 누르면 앱의 그 화면 ── */
+.walk{background:#fff;color:#0a0a0a;padding:112px 48px 120px}
+.walk .head{padding-bottom:44px}
+.walk .head h2,.proof h2,.practice h2{font-family:var(--kr);font-size:clamp(28px,2.6vw,40px);font-weight:700;letter-spacing:-.045em;line-height:1.2}
+.walk .head h2 .thin{font-weight:300;color:#6b6b6b}
+.walk .head p{font-family:var(--kr);font-size:16px;line-height:1.6;color:#555;max-width:34em;margin-top:14px}
+.journey{list-style:none;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:12px}
+.journey a{display:block;color:#0a0a0a}
+.journey .ph{display:block;aspect-ratio:2/3;overflow:hidden;background:#ececec}
+.journey img{display:block;width:100%;height:100%;object-fit:cover;transition:opacity .3s var(--ease)}
+.journey a:hover img{opacity:.84}
+.journey .cap{display:block;padding:18px 8px 0 0}
+.journey .cta{display:inline-flex;align-items:center;gap:6px;margin-top:14px;font-family:var(--kr);font-size:14px;font-weight:700;letter-spacing:-.01em;color:#0a0a0a}
+.journey .cta i{font-style:normal;transition:transform .3s var(--ease)}
+.journey a:hover .cta i{transform:translateX(3px)}
+.journey .no{display:block;font-family:var(--mix);font-weight:300;font-size:14px;letter-spacing:.02em;color:#6b6b6b;margin-bottom:6px}
+.journey .nm{display:block;font-family:var(--kr);font-weight:800;font-size:clamp(20px,1.75vw,26px);letter-spacing:-.045em;line-height:1.2}
+.journey .ds{display:block;margin-top:8px;font-family:var(--kr);font-size:15px;line-height:1.6;letter-spacing:-.02em;color:#3d3d3d;text-wrap:pretty}
+
+/* ── 실제 표(대학 공개 모집 요강) ── */
+.proof{background:#fff;color:#0a0a0a;padding:0 48px 120px}
+.proof .grid{display:grid;grid-template-columns:minmax(280px,32%) 1fr;gap:56px;border-top:1px solid var(--line);padding-top:44px}
+.proof h2 .thin{display:block;font-weight:300;color:#6b6b6b}
+.proof .note{font-family:var(--kr);font-size:14px;line-height:1.6;color:#6b6b6b;margin-top:18px;max-width:24em}
+.proof .note{max-width:26em}
+.proof .go{margin-top:28px}
+.ptbl{width:100%;border-collapse:collapse;font-family:var(--kr);font-size:16px;letter-spacing:-.01em}
+.ptbl th{font-size:13px;font-weight:600;color:#6b6b6b;text-align:left;padding:0 16px 12px 0;border-bottom:1px solid var(--line)}
+.ptbl td{padding:16px 16px 16px 0;border-bottom:1px solid rgba(10,10,10,.07);vertical-align:top}
+.ptbl td b{display:block;font-weight:700;letter-spacing:-.02em}
+.ptbl td b .lt{font-weight:400;color:#3d3d3d}
+.ptbl td small{display:block;font-size:13px;color:#6b6b6b;margin-top:3px}
+.tnote{font-family:var(--kr);font-size:13px;color:#6b6b6b;margin-top:14px}
+.ptbl .r{text-align:right;font-family:var(--mix);font-variant-numeric:tabular-nums;white-space:nowrap}
+.ptbl .d{font-family:var(--mix);font-variant-numeric:tabular-nums;white-space:nowrap;color:#3d3d3d}
+.ptbl th:last-child,.ptbl td:last-child{padding-left:40px}
+.ptbl td:first-child>b{font-size:17px}
+.ptbl td.r{font-size:17px}
+.ptbl .d b{font-weight:500;color:#0a0a0a}
+.ptbl .d small{font-family:var(--mix)}
+.ptbl .d.now b{font-weight:800}
+.ptbl .d.now small{color:#0a0a0a;font-weight:700}
+.ptbl .d.gone{color:#a3a3a3}
+
+/* ── 연습: 왼쪽 큰 사진 무대(사진 위에 글을 얹지 않는다), 오른쪽 검은 칸에 장면 글과 장면 여덟 줄(12-06 큰 무대와 작은 줄) ── */
+.practice{background:#0b0b0b;color:#fff;padding-top:96px}
+.practice .head{display:grid;grid-template-columns:minmax(0,1fr) minmax(400px,34vw);align-items:end;padding:0 0 40px}
+.practice .head h2{padding-left:48px}
+.practice h2 .thin{font-weight:300;color:#a8a8a8}
+.practice .head p{font-family:var(--kr);font-size:16px;line-height:1.6;color:#a8a8a8;padding:0 48px 0 44px}
+.pr-wrap{display:grid;grid-template-columns:minmax(0,1fr) minmax(400px,34vw);min-height:min(760px,max(600px,82vh))}
+.stage{position:relative;overflow:hidden;background:#161616;min-height:560px}
+.stage>img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:50% 50%;opacity:0;transition:opacity .42s var(--ease)}
+.stage>img.photo{object-position:22% 50%;transform:scale(1.6);transform-origin:0% 100%}
+.stage>img.on{opacity:1}
+.stage>img.scene{filter:saturate(.8) contrast(1.03) brightness(.96)}
+.pr-side{display:flex;flex-direction:column;gap:40px;padding:40px 48px 44px 44px;font-family:var(--kr)}
+.cap small{display:block;font-size:13px;font-weight:600;color:#a8a8a8}
+.cap h3{font-size:clamp(30px,2.6vw,40px);font-weight:800;letter-spacing:-.045em;line-height:1.12;margin-top:8px}
+.cap p{font-size:15px;line-height:1.6;color:rgba(255,255,255,.8);margin-top:12px;text-wrap:pretty}
+.cap .meta{display:flex;margin-top:14px;font-size:14px;font-weight:600}
+.cap .meta span+span::before{content:'';display:inline-block;width:1px;height:11px;background:rgba(255,255,255,.4);margin:0 14px;vertical-align:-1px}
+.cap .go{margin-top:22px}
+/* 장면 여덟: 네 칸 격자. 그림은 사람과 뒤 배경(옷차림, 장소)이 보이게 당겨 자른다(앱 C 연습과 같은 자르기) */
+.strip{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:16px 10px;padding-top:24px;border-top:1px solid rgba(255,255,255,.16)}
+.strip button{display:block;align-self:start;text-align:left;color:rgba(255,255,255,.66);transition:color .25s}
+.strip button:hover,.strip button[aria-pressed="true"]{color:#fff}
+.strip .th{display:block;aspect-ratio:4/3;overflow:hidden;background:#222;outline:2px solid transparent;outline-offset:2px;transition:outline-color .25s}
+.strip img{display:block;width:100%;height:100%;object-fit:cover;filter:saturate(.85);opacity:.78;transform:scale(1.12);transform-origin:50% 40%;transition:opacity .25s}
+.strip img[data-sc="interview"]{filter:none;transform:scale(1.7);transform-origin:14% 75%}
+.strip button:hover img,.strip button[aria-pressed="true"] img{opacity:1}
+.strip button[aria-pressed="true"] .th{outline-color:#fff}
+.strip .nm{display:block;margin-top:8px;font-size:13px;font-weight:600;letter-spacing:-.02em;line-height:1.3}
+.strip button[aria-pressed="true"] .nm{font-weight:800}
+
+.honest{background:#fff;color:#6b6b6b;padding:28px 48px;font-family:var(--kr);font-size:14px;display:flex;justify-content:space-between;gap:24px;flex-wrap:wrap;border-bottom:1px solid var(--line)}
+.honest b{color:#0a0a0a;font-weight:600}
+
+/* 시안 판 고르기(시안에만 있는 작은 단추, 찍을 때는 ?shot으로 숨긴다) */
+.skins{position:fixed;left:50%;bottom:16px;transform:translateX(-50%);z-index:30;display:flex;background:#fff;color:#0a0a0a;box-shadow:0 0 0 1px rgba(10,10,10,.14),0 6px 18px rgba(0,0,0,.18);font-family:var(--kr);font-size:12px;font-weight:600;opacity:.6;transition:opacity .2s}
+.skins:hover{opacity:1}
+.skins a{padding:7px 10px;color:#6b6b6b}
+.skins a:hover{color:#0a0a0a}
+.shot .skins{display:none}
+
+@media (max-width:760px){
+  .hero{min-height:600px}
+  .hero .bg{object-position:20% 60%}
+  /* 휴대폰 첫 화면: 제목 뒤 나뭇가지가 가는 첫 줄과 엉키지 않게 위쪽을 더 누른다(맹검 C014) */
+  .hero::before{background:linear-gradient(180deg,rgba(0,0,0,.72) 0%,rgba(0,0,0,.5) 44%,rgba(0,0,0,.12) 68%),linear-gradient(0deg,rgba(0,0,0,.62),rgba(0,0,0,0) 36%)}
+  .top .prod{font-size:13px;padding-left:12px}
+  .top nav .hide-m{display:none}
+  .top nav .app{height:32px;padding:0 12px;font-size:13px}
+  .dues,.dues:not([hidden]){display:none}
+  .due{display:grid}
+  .due[hidden]{display:none}
+  .hero .in{left:20px;right:20px;top:96px;max-width:none}
+  .hero h1{font-size:calc((100vw - 40px) / 9.6)}
+  .hero .sub{font-size:16px}
+  .hero .acts{flex-direction:column;align-items:stretch;gap:6px}
+  .hero .acts .go{justify-content:center}
+  .hero .acts .go.o{border:0;height:40px;background:none}
+  .due{left:20px;right:20px;bottom:28px;min-width:0}
+  .due b{font-size:17px}
+  .walk,.proof{padding-left:20px;padding-right:20px}
+  .walk{padding-top:72px;padding-bottom:80px}
+  .walk .head,.practice .head{flex-direction:column;align-items:flex-start;padding-bottom:28px}
+  .walk .head p,.practice .head p{text-align:left}
+  /* 휴대폰 제목은 굵은 말과 가는 말을 두 줄로 나눈다(「지금 / 할 일부터」처럼 말 중간에서 꺾이지 않게) */
+  .walk .head h2 .thin,.practice h2 .thin{display:block}
+  /* 휴대폰: 앱 화면은 걸음마다 옆으로 넘기는 칸에 하나씩(고정된 큰 화면은 숨긴다) */
+  .journey{grid-template-columns:1fr;gap:0;border-top:1px solid var(--line)}
+  .journey li{border-bottom:1px solid var(--line)}
+  .journey a{display:grid;grid-template-columns:34vw minmax(0,1fr);gap:16px;align-items:center;padding:14px 0}
+  .journey .ph{aspect-ratio:4/5}
+  .journey .cap{padding:0}
+  .journey .no{font-size:13px;margin-bottom:4px}
+  .journey .nm{font-size:21px}
+  .journey .ds{font-size:14px;margin-top:6px}
+  .journey .cta{margin-top:8px;font-size:13px}
+  .ptbl th:last-child,.ptbl td:last-child{padding-left:14px}
+  .proof .grid{grid-template-columns:1fr;gap:28px}
+  .ptbl .hide-m{display:none}
+  .ptbl{font-size:14px}
+  .ptbl th,.ptbl td{padding-right:10px}
+  .ptbl th:last-child,.ptbl td:last-child{padding-right:0}
+  .ptbl .d{white-space:normal}
+  .practice{padding-top:72px}
+  .strip{grid-template-columns:repeat(4,minmax(0,1fr));gap:14px 8px;padding-top:20px}
+  .strip .nm{font-size:12px}
+  .tnote{font-size:12px}
+  .practice .head{display:block;padding:0 20px 28px}
+  .practice .head h2{padding-left:0}
+  .practice .head p{padding:0;margin-top:14px}
+  .pr-wrap{display:block;min-height:0}
+  .stage{min-height:0;aspect-ratio:4/3}
+  .pr-side{padding:24px 20px 56px;gap:28px}
+  .cap h3{font-size:30px}
+  .cap .go{width:100%;justify-content:center}
+  .honest{padding:22px 20px}
+}
+@media (prefers-reduced-motion:reduce){.journey img,.stage>img{transition:none}}

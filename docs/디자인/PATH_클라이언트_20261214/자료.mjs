@@ -279,7 +279,7 @@ export async function loadJobs(done) {
 // ── 연습: 지금 앱의 실사 장면과 공개 문구 ──
 const tool = (id) => EXISTING_TOOLS.find((t) => t.id === id);
 const PRACTICE = [
-  { id: 'interview', tool: 'interview-study', k: '대학 면접실', t: '대학 입학 면접 연습', m: ['질문 6개', '약 5분'], qs: TRACKS.map((x) => ({ k: x.name, q: x.main })), img: 'interview-study', go: '면접 연습 시작하기', short: '입학 면접' },
+  { id: 'interview', tool: 'interview-study', k: '대학 면접실', t: '대학 입학 면접 연습', m: ['질문 6개', '약 5분'], qs: TRACKS.map((x) => ({ k: x.name, q: x.main })), photo: './그림/연습/interview.webp', go: '면접 연습 시작하기', short: '입학 면접' },
   { id: 'hotel', tool: 'workday-vr', k: '서울 호텔 로비', t: '호텔 프런트 실사 VR', m: ['실사 16편', '음성 발화'], img: 'hotel-vr', go: '호텔 프런트 체험하기', short: '호텔 프런트' },
   { id: 'trade', tool: 'trade-vr', k: '서울 강남 무역 사무실', t: '해외영업과 무역 실사 VR', m: ['실사 16편', '음성 발화'], img: 'trade-vr', go: '무역 사무실 체험하기', short: '해외영업과 무역' },
   { id: 'medical', tool: 'medical-vr', k: '서울 강남 국제진료실', t: '의료 코디네이터 실사 VR', m: ['실사 16편', '음성 발화'], img: 'medical-vr', go: '국제진료실 체험하기', short: '의료 코디네이터' },
@@ -287,7 +287,8 @@ const PRACTICE = [
   { id: 'cafe', tool: 'cafe-vr', k: '서울 연남동 카페', t: '카페 바리스타 실사 VR', m: ['실사 16편', '음성 발화'], img: 'cafe-vr', go: '카페 체험하기', short: '카페 바리스타' },
   { id: 'startup', tool: 'startup-vr', k: '서울 성수 스타트업', t: 'IT 스타트업 오피스 실사 VR', m: ['실사 16편', '음성 발화'], img: 'startup-vr', go: '스타트업 체험하기', short: 'IT 스타트업' },
   { id: 'airport', tool: 'airport-vr', k: '인천공항 체크인 카운터', t: '인천공항 체크인 실사 VR', m: ['실사 16편', '음성 발화'], img: 'airport-vr', go: '공항 카운터 체험하기', short: '인천공항 체크인' },
-].map((x) => ({ ...x, d: x.d || tool(x.tool)?.summary.ko || '', href: tool(x.tool)?.url || 'https://synk.im/path/vr/', img: asset(x.img) }));
+].map((x) => ({ ...x, d: x.d || tool(x.tool)?.summary.ko || '', href: tool(x.tool)?.url || 'https://synk.im/path/vr/', img: x.photo ? new URL(x.photo, import.meta.url).href : asset(x.img) }));
+// 입학 면접은 공개 앱의 애니메이션풍 그림(interview-study.webp) 대신 다른 장면과 같은 실사로 보인다(12-15 유호님 「앞으로 이 애니메이션 버전은 없애버리자」)
 export const practice = () => PRACTICE;
 
 export function sideCards(S) {
@@ -493,9 +494,10 @@ function askLines() {
  * 질문에 닿는 근거 문장. 드문 낱말일수록 무겁게 센다(아포스티유, 화상 같은 말이 한국어, 필요 같은 말보다 앞선다).
  * 질문에 대학 이름이 있으면 그 대학, 「이 과정」이면 고른 과정, 「있나요」처럼 여러 과정을 묻는 말이면 고루, 그 밖에는 고른 과정을 조금 앞에 둔다.
  */
+// 여권번호, 등록번호 같은 숫자는 공개 앱과 같은 함수로 가린 뒤에 찾고 남긴다
+export const askMask = (q) => maskAsk(String(q).trim()).replaceAll(MASK_TOKEN, '[가린 번호]');
 export function askFind(q, S) {
-  // 여권번호, 등록번호 같은 숫자는 공개 앱과 같은 함수로 가린 뒤에 찾고 남긴다
-  q = maskAsk(String(q).trim()).replaceAll(MASK_TOKEN, '[가린 번호]');
+  q = askMask(q);
   const terms = askTerms(q), lines = askLines(), N = lines.length;
   const p = REAL.find((x) => x.id === S.prog) || null;
   const focus = askFocus(q, p), across = !focus && /있나요|어느|어디|어떤 (과정|대학)/.test(q);
