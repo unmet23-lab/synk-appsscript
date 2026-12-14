@@ -2473,7 +2473,8 @@ test('A3: the adapter itself reports a timeout as timeout and a missing plan as 
 });
 
 test('A2: moving a Claude row to a new login folder waits for work on the old folder and leaves everything as it was when the lock never frees',async()=>{
-  const f=fakeSystem({claudeLoggedIn:false,authLockOptions:{timeoutMs:300}});
+  const authLockOptions={timeoutMs:300};
+  const f=fakeSystem({claudeLoggedIn:false,authLockOptions});
   const login=async(email,replace,during)=>{
     const started=await f.service.startLogin('claude',{email,replace});assert.equal(started.ok,true);
     const folder=f.calls.filter(c=>c.argv.includes('login')).at(-1).options.env.CLAUDE_CONFIG_DIR;
@@ -2491,8 +2492,21 @@ test('A2: moving a Claude row to a new login folder waits for work on the old fo
   assert.equal(two.last.stage,'error');
   assert.equal(two.last.message,'다른 작업이 이 계정을 사용 중이라 로그인 교체를 마치지 못했습니다. 작업이 끝난 뒤 다시 시도해 주세요.');
   assert.ok(fs.existsSync(one.folder));assert.equal(fs.existsSync(two.folder),false);
-  // 작업이 기다리는 사이 끝나면 교체를 마친다(waitForSessions).
-  const three=await login('member@example.com',rowId,async()=>{await new Promise(r=>setTimeout(r,50));await session.release();});
+  // 성공 경로는 실제로 기존 세션을 확인한 뒤 잠금을 푼다. 한 번의 재시도 간격이 최대 300ms다.
+  let sawSession=false;
+  authLockOptions.timeoutMs=5000;
+  authLockOptions.isPidAlive=pid=>{
+    if(pid===process.pid)sawSession=true;
+    return true;
+  };
+  const three=await login('member@example.com',rowId,async()=>{
+    try{
+      await waitFor(()=>sawSession,1000);
+      assert.ok(sawSession,'교체하기 전에 진행 중인 세션을 확인한다');
+      assert.equal(f.changes.at(-1).login.stage,'verifying');
+      assert.ok(fs.existsSync(one.folder));
+    }finally{await session.release();}
+  });
   assert.equal(three.last.stage,'done');
   assert.ok(fs.existsSync(three.folder));
   for(let i=0;i<50&&fs.existsSync(one.folder);i++)await new Promise(r=>setTimeout(r,10));
