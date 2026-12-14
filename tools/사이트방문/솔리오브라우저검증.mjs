@@ -1,0 +1,167 @@
+// 현재 공개된 방문 모듈과 제품 HTML을 로컬에서만 결합한다. 모든 요청은 브라우저 안에서 끝난다.
+// node --test tools/사이트방문/솔리오브라우저검증.mjs (SYNK_VISIT_ASSET에 visit-count.js 경로)
+import { test, before, after } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { chromium } from 'playwright';
+import 통계 from './솔리오.js';
+
+const 경로 = ['/shift/solio/', '/en/shift/'];
+const 폴더 = process.env.SOLIO_TEST_ROOT || fileURLToPath(new URL('../../experiences/synk-home-v2/public/', import.meta.url));
+const 모듈 = fs.readFileSync(process.env.SYNK_VISIT_ASSET, 'utf8');
+const 시작 = 'https://synk.im';
+const 방문주소 = fs.readFileSync(path.join(폴더, 'shift/solio/daily.js'), 'utf8')
+  .match(/from ['"](\/assets\/v10\/visit-count\.js\?v=[a-f0-9]+)['"]/)?.[1];
+assert.ok(방문주소, '일별 모듈에서 기존 방문 모듈을 찾을 수 없습니다.');
+for (const 쪽 of 경로) {
+  const html = fs.readFileSync(path.join(폴더, 쪽, 'index.html'), 'utf8');
+  const 주소 = [...html.matchAll(/<script\b[^>]*\bsrc=["']([^"']*\/visit-count\.js[^"']*)["']/g)].map(m=>m[1]);
+  assert.deepEqual(주소, [방문주소], 쪽+' 방문 모듈이 여러 번 실행되지 않도록 주소를 맞추세요.');
+}
+let chrome;
+before(async () => {
+  chrome = await chromium.launch(process.env.SYNK_PLAYWRIGHT_CHROMIUM
+    ? { executablePath:process.env.SYNK_PLAYWRIGHT_CHROMIUM } : { channel:'chrome' });
+});
+after(() => chrome?.close());
+
+async function 환경(t, { 모바일 = false, 자동 = false, 거부 = false, 차단 = false, 실패 = false } = {}) {
+  const ctx = await chrome.newContext({ serviceWorkers:'block', isMobile:모바일, hasTouch:모바일,
+    userAgent: 모바일 ? 'Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 Chrome/131.0.0.0 Mobile Safari/537.36'
+      : 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/131.0.0.0 Safari/537.36',
+    viewport:모바일 ? {width:390,height:844} : {width:1440,height:900} });
+  t.after(() => ctx.close());
+  const 기록 = [], 오류 = [];
+  await ctx.route('**/*', async route => {
+    const req = route.request(), u = new URL(req.url());
+    if (req.method() === 'POST' && u.hostname === 'docs.google.com' && u.pathname.endsWith('/formResponse')) {
+      const body = new URLSearchParams(req.postData());
+      const data = JSON.parse(body.get('entry.1246660192'));
+      if (data.판 === 'action-v1') {
+        if (실패 && data.행동 === 'solio_download') { 실패 = false; return route.abort(); }
+        if (req.headers().referer || req.headers().cookie || [...body.keys()].length !== 1) 오류.push('extra data');
+        기록.push(data);
+      }
+      return route.fulfill({status:204});
+    }
+    if (u.origin === 시작 && req.method() === 'GET') {
+      if (경로.includes(u.pathname)) return route.fulfill({path:path.join(폴더,u.pathname,'index.html')});
+      if (u.pathname === '/assets/v10/visit-count.js') return route.fulfill({contentType:'text/javascript',body:모듈});
+      if (u.pathname === '/shift/solio/daily.js') return route.fulfill({path:path.join(폴더,u.pathname)});
+    }
+    return route.fulfill({status:204});
+  });
+  await ctx.addInitScript(({자동,거부,차단})=>{
+    if (!자동) Object.defineProperty(navigator,'webdriver',{get:()=>false});
+    if (거부) Object.defineProperty(navigator,'globalPrivacyControl',{get:()=>true});
+    if (차단) Object.defineProperty(window,'localStorage',{get(){throw new Error('unavailable')}});
+    for(const type of ['click','auxclick']) document.addEventListener(type,e=>{
+      if(e.target.closest('a')) e.preventDefault();
+    },true);
+  },{자동,거부,차단});
+  async function 열기(주소, 고정시각) {
+    const p = await ctx.newPage();
+    p.on('pageerror',e=>오류.push(e.message));
+    // 페이지가 방문 타이머를 등록하기 전에 같은 시계를 설치해야 취소도 같은 타이머에 적용된다.
+    if (고정시각) await p.clock.setFixedTime(new Date(고정시각));
+    await p.goto(시작+주소);
+    return p;
+  }
+  const 누름 = async (p,sel,n=0) => {
+    const l = p.locator(sel).nth(n);
+    await (모바일 ? l.tap() : l.click());
+  };
+  return { 기록, 오류, 열기, 누름 };
+}
+
+for (const 쪽 of 경로) for (const 모바일 of [false,true]) {
+  test(쪽 + (모바일 ? ' 모바일' : ' PC') + ' 반복 클릭, 링크 아이콘, 여러 설치 파일과 상담, 새로고침과 두 탭',async t=>{
+    const {기록,오류,열기,누름}=await 환경(t,{모바일});
+    const p=await 열기(쪽+'?utm_source=sample#solio-consult');
+    await p.locator('a[href="#solio-consult"]').evaluate(a=>a.click());
+    await p.waitForTimeout(120);
+    assert.equal(기록.length,0);
+    await 누름(p,'a[href="#platform"] i');
+    await 누름(p,'a[href="#platform"]');
+    for (let i=0;i<3;i++) await 누름(p,'[data-platform-downloads] a',i);
+    await 누름(p,'a[href="#solio-consult"]');
+    for(const i of [0,1,2,0]) await 누름(p,'.sc-link .sc-txt',i);
+    await 누름(p,'.sc-alt a[href^="https://docs.google.com/forms/"]');
+    await 누름(p,'.sc-alt a[href^="/privacy/"]');
+    await p.reload();
+    await 누름(p,'a[href="#platform"]');
+    const autre=await 열기(쪽);
+    await 누름(autre,'.sc-link');
+    await p.waitForTimeout(450);
+    assert.deepEqual(오류,[]);
+    const noms=['view','download','file','consult','task','contact','setup','marketing','company','form'];
+    assert.deepEqual(기록.map(x=>x.행동).sort(),noms.map(n=>'solio_'+n).sort());
+    for(const x of 기록) assert.deepEqual(x,{판:'action-v1',쪽,행동:x.행동});
+    const now=Date.now();
+    const rows=[['타임스탬프','기록'], ...기록.map(x=>[new Date(now).toISOString(),JSON.stringify(x)])];
+    const data=통계.일별자료(rows,{measured:경로},new Date(now+100));
+    assert.deepEqual(data.pages[경로.indexOf(쪽)].days[0].counts,Object.fromEntries(noms.map(n=>[n,1])));
+  });
+}
+
+test('점검과 끄기, 개인정보 신호, 자동화, 저장 차단은 세지 않는다', async t=>{
+  for (const [검색,옵션] of [['?from=qa',{}],['?from=self',{}],['?nocount=1',{}],['',{거부:true}],['',{자동:true}],['',{차단:true}]]) {
+    const {열기,기록,오류,누름}=await 환경(t,옵션);
+    const p=await 열기(경로[0]+검색);
+    await 누름(p,'a[href="#platform"]');
+    await p.goto(시작+경로[0]);
+    await 누름(p,'.sc-link');
+    await p.waitForTimeout(180);
+    assert.deepEqual(기록,[],검색);
+    assert.deepEqual(오류,[],검색);
+  }
+});
+
+test('한 브라우저의 두 영문 다운로드 버튼은 합치고 한국어와 나눈다. 다른 탭의 끄기도 따른다', async t=>{
+  const {열기,기록,누름,오류}=await 환경(t);
+  const p=await 열기(경로[1]+'?nocount=0');
+  await 누름(p,'a[href="#platform"]',1);
+  await 누름(p,'a[href="#platform"]',0);
+  const 한글=await 열기(경로[0]);
+  await 누름(한글,'a[href="#platform"]');
+  await 열기(경로[0]+'?nocount=1');
+  await 누름(p,'.sc-link');
+  await p.waitForTimeout(350);
+  assert.deepEqual(오류,[]);
+  for(const 쪽 of 경로) {
+    assert.deepEqual(기록.filter(x=>x.쪽===쪽).map(x=>x.행동).sort(),['solio_download','solio_view']);
+  }
+});
+
+test('단순 방문과 자정, 키보드 선택, 통신 실패 후 재시도', async t=>{
+  const {열기,기록,누름,오류}=await 환경(t,{실패:true});
+  const p=await 열기(경로[0], '2026-12-14T14:59:58Z');
+  await p.waitForTimeout(4400);
+  assert.deepEqual(기록.map(x=>x.행동),['solio_view']);
+  await 누름(p,'a[href="#platform"]');
+  await p.waitForTimeout(300);
+  await p.locator('a[href="#platform"]').press('Enter');
+  await p.waitForTimeout(300);
+  await p.clock.setFixedTime(new Date('2026-12-14T15:00:02Z'));
+  await p.locator('a[href="#platform"]').press('Enter');
+  await p.waitForTimeout(400);
+  assert.deepEqual(기록.map(x=>x.행동).sort(),['solio_download','solio_download','solio_view','solio_view']);
+  assert.deepEqual(오류,[]);
+});
+
+test('열어둔 탭에서 다음 날 통신만 돌아오면 다시 세지 않고 실제 조작은 센다', async t=>{
+  const {열기,기록,누름,오류}=await 환경(t);
+  const p=await 열기(경로[0], '2026-12-14T14:59:56Z');
+  await 누름(p,'a[href="#platform"]');
+  await p.waitForTimeout(350);
+  await p.clock.setFixedTime(new Date('2026-12-14T15:01:00Z'));
+  await p.evaluate(()=>window.dispatchEvent(new Event('online')));
+  await p.waitForTimeout(4400);
+  assert.deepEqual(기록.map(x=>x.행동).sort(),['solio_download','solio_view']);
+  await 누름(p,'a[href="#solio-consult"]');
+  await p.waitForTimeout(350);
+  assert.deepEqual(기록.map(x=>x.행동).sort(),['solio_consult','solio_download','solio_view','solio_view']);
+  assert.deepEqual(오류,[]);
+});

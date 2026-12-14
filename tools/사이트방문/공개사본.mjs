@@ -145,7 +145,8 @@ function 유학자료검사(파일들) {
 
 // 이 도구가 사본을 만들지 않고 제 공개 빌드가 송신까지 맡는 화면. 핵심행동목록.json에는 있고 아래 화면규칙에는 없다.
 // /world/는 tools/build-world-app-public.mjs가 싣고 보내는 코드는 experiences/synk-world-app/world-core-action.mjs다.
-export const 따로싣는화면 = new Set(['/world/']);
+// 솔리오 두 쪽은 홈페이지에서 /shift/solio/daily.js를 직접 싣는다.
+export const 따로싣는화면 = new Set(['/world/', '/shift/solio/', '/en/shift/']);
 
 // 공개 화면 등록표. 화면을 더할 때는 여기에 한 줄을 더하고 핵심행동목록.json에도 같은 행동을 적는다.
 // (Artist · Contents 허브 네 쪽은 사본을 만들지 않고 public/assets/v13/hub-action.js가 직접 보내므로 목록에만 있다.)

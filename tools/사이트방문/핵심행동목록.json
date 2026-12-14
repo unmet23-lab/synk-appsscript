@@ -11,5 +11,7 @@
   "/entertainment/contents/": ["contents_hub_outbound"],
   "/en/entertainment/contents/": ["contents_hub_en_outbound"],
   "/world/": ["world_apply_submit"],
-  "/korean/topik-mock/": ["topik_mock_complete"]
+  "/korean/topik-mock/": ["topik_mock_complete"],
+  "/shift/solio/": ["solio_view", "solio_download", "solio_file", "solio_consult", "solio_task", "solio_setup", "solio_marketing", "solio_company", "solio_form", "solio_contact"],
+  "/en/shift/": ["solio_view", "solio_download", "solio_file", "solio_consult", "solio_task", "solio_setup", "solio_marketing", "solio_company", "solio_form", "solio_contact"]
 }

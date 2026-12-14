@@ -13,6 +13,7 @@
 <link rel="stylesheet" href="/assets/v13/lando.css?v=a495bbdff76d">
 <link rel="stylesheet" href="/assets/v13/detail.css?v=ceb17b02ca60">
 <script type="module" src="/assets/v10/visit-count.js?v=37cff7e301e4"></script>
+<script type="module" src="/shift/solio/daily.js?v=72047efee460"></script>
 <script type="module" src="/social-conversion.js?v=07c3d1bb5c11"></script>
 <script defer src="/assets/v13/site.js?v=93a84e512b97"></script>
 <script defer src="/assets/v13/detail.js?v=835a0cc16f53"></script>
@@ -104,9 +105,9 @@
     <div class="sc-main">
       <p class="sc-inst">업무를 누르면 제목이 채워진 메일 창이 열립니다.</p>
       <ul class="sc-list">
-        <li><a class="sc-link" href="mailto:hello@synk.im?subject=%EC%86%94%EB%A6%AC%EC%98%A4%20%EC%97%85%EB%AC%B4%EC%9A%A9%20AI%20%ED%99%98%EA%B2%BD%20%EC%B4%88%EA%B8%B0%20%EC%84%A4%EC%A0%95%20%EB%AC%B8%EC%9D%98"><span class="sc-num" aria-hidden="true">01</span><span class="sc-txt">업무용 AI 환경 초기 설정</span><i class="sc-arr" aria-hidden="true">→</i></a></li>
-        <li><a class="sc-link" href="mailto:hello@synk.im?subject=%EC%86%94%EB%A6%AC%EC%98%A4%20%ED%99%8D%EB%B3%B4%20%EA%B8%80%EA%B3%BC%20%EA%B3%A0%EA%B0%9D%20%EB%8B%B5%EC%9E%A5%20%EC%B4%88%EC%95%88%20%EB%AC%B8%EC%9D%98"><span class="sc-num" aria-hidden="true">02</span><span class="sc-txt">홍보 글과 고객 답장 초안 준비</span><i class="sc-arr" aria-hidden="true">→</i></a></li>
-        <li><a class="sc-link" href="mailto:hello@synk.im?subject=%EC%86%94%EB%A6%AC%EC%98%A4%20%EA%B8%B0%EC%97%85%20%EC%97%85%EB%AC%B4%20%EC%9E%90%EB%8F%99%ED%99%94%20%EB%AC%B8%EC%9D%98"><span class="sc-num" aria-hidden="true">03</span><span class="sc-txt">기업 업무 자동화</span><i class="sc-arr" aria-hidden="true">→</i></a></li>
+        <li><a class="sc-link" data-solio-task="setup" href="mailto:hello@synk.im?subject=%EC%86%94%EB%A6%AC%EC%98%A4%20%EC%97%85%EB%AC%B4%EC%9A%A9%20AI%20%ED%99%98%EA%B2%BD%20%EC%B4%88%EA%B8%B0%20%EC%84%A4%EC%A0%95%20%EB%AC%B8%EC%9D%98"><span class="sc-num" aria-hidden="true">01</span><span class="sc-txt">업무용 AI 환경 초기 설정</span><i class="sc-arr" aria-hidden="true">→</i></a></li>
+        <li><a class="sc-link" data-solio-task="marketing" href="mailto:hello@synk.im?subject=%EC%86%94%EB%A6%AC%EC%98%A4%20%ED%99%8D%EB%B3%B4%20%EA%B8%80%EA%B3%BC%20%EA%B3%A0%EA%B0%9D%20%EB%8B%B5%EC%9E%A5%20%EC%B4%88%EC%95%88%20%EB%AC%B8%EC%9D%98"><span class="sc-num" aria-hidden="true">02</span><span class="sc-txt">홍보 글과 고객 답장 초안 준비</span><i class="sc-arr" aria-hidden="true">→</i></a></li>
+        <li><a class="sc-link" data-solio-task="company" href="mailto:hello@synk.im?subject=%EC%86%94%EB%A6%AC%EC%98%A4%20%EA%B8%B0%EC%97%85%20%EC%97%85%EB%AC%B4%20%EC%9E%90%EB%8F%99%ED%99%94%20%EB%AC%B8%EC%9D%98"><span class="sc-num" aria-hidden="true">03</span><span class="sc-txt">기업 업무 자동화</span><i class="sc-arr" aria-hidden="true">→</i></a></li>
       </ul>
     </div>
     <div class="sc-aside">
@@ -138,6 +139,7 @@
         <details class="faq-item" open><summary>솔리오는 어떤 앱입니까?</summary><div class="faq-a"><p>흩어진 할 일을 급한 순서로 줄 세우고, 부서마다 AI 직원이 무엇을 하고 있는지 한 화면에 모아 보는 1인 사장님 AI 사무실 PC 앱입니다.</p></div></details>
         <details class="faq-item"><summary>어떤 컴퓨터에서 쓸 수 있습니까?</summary><div class="faq-a"><p>Windows 64비트와 macOS 13 이상에서 쓰는 미리보기판이며 회원은 무료입니다. 정식 출시는 2027년 2월이며 사전예약을 받고 있습니다.</p></div></details>
         <details class="faq-item"><summary>설치 전에 미리 체험해 볼 수 있습니까?</summary><div class="faq-a"><p>로그인 없이 실제 업무 1건을 AI로 줄여 보는 <a href="/shift/ai-one-task/">내 업무 3분 웹 체험</a>을 먼저 해 보실 수 있습니다.</p></div></details>
+        <details class="faq-item"><summary>방문과 클릭은 어떻게 집계합니까?</summary><div class="faq-a"><p>식별 번호 없이 기기에 마지막 집계일만 저장해 방문과 클릭을 항목별 하루 한 번 익명 집계합니다. 브라우저에 날짜 표시가 계속 남지만 경로, 행동 종류, 버전만 전송하며 날짜는 보내지 않습니다. 이 페이지의 별도 일별 집계는 한국 날짜 기준이며 기존 방문 통계는 다음 안내에서 확인할 수 있습니다. <a href="/privacy/#site-visits">사이트 방문 통계 안내</a></p></div></details>
       </div>
       <a class="tlink" href="/guides/solo-ai-automation/">1인 사장님 AI 업무 자동화 가이드 읽기 <i aria-hidden="true">→</i></a>
     </div>

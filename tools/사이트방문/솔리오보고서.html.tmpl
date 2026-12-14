@@ -1,0 +1,177 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>솔리오 방문과 상담</title>
+<style>
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+[hidden]{display:none!important}
+body{font-family:"SUIT Variable","SUIT",-apple-system,BlinkMacSystemFont,"Malgun Gothic",sans-serif;background:#fff;color:#111;line-height:1.45;word-break:keep-all;-webkit-font-smoothing:antialiased}
+button{font:inherit;color:inherit;background:#fff;border:1px solid #111;border-radius:0;cursor:pointer}
+button:focus-visible{outline:2px solid #000;outline-offset:2px;position:relative;z-index:2}
+.wrap{max-width:1320px;margin:0 auto;padding:18px 24px 22px}
+.head{display:flex;justify-content:space-between;align-items:flex-end;gap:16px;padding-bottom:12px;border-bottom:1px solid #111}
+.kicker{font-size:11px;font-weight:700;letter-spacing:.04em;color:#555;margin-bottom:3px}
+h1{font-size:24px;font-weight:800;letter-spacing:-.025em;line-height:1.15}
+.meta{text-align:right;font-size:12px;color:#444}.meta strong{color:#111;font-weight:700;font-variant-numeric:tabular-nums}
+.ctrl{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px 16px;padding:10px 0;border-bottom:1px solid #111}
+.bar-grp{display:flex;align-items:center;flex-wrap:wrap;gap:6px}.bar-lbl{font-size:12px;font-weight:700;color:#444;margin-right:2px}
+.btn-row{display:flex;flex-wrap:wrap;gap:5px}
+.p-btn{padding:6px 12px;display:inline-flex;align-items:baseline;gap:6px;font-size:13px;font-weight:700}.p-btn small{font-size:11px;font-weight:400;color:#555}
+.d-btn{padding:6px 9px;font-size:12px;font-weight:600;font-variant-numeric:tabular-nums;border-color:#bbb}
+.p-btn.on,.d-btn.on,.t-btn.on{background:#111;color:#fff;border-color:#111}.p-btn.on small{color:#ddd}
+.grid-main{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:20px;padding-top:16px;align-items:start}
+.day-bar{display:flex;justify-content:space-between;align-items:baseline;flex-wrap:wrap;gap:8px;padding-bottom:10px;border-bottom:1px solid #111}
+.day-ttl{display:flex;align-items:baseline;flex-wrap:wrap;gap:6px 10px}.day-ttl h2{font-size:17px;font-weight:800;letter-spacing:-.02em;font-variant-numeric:tabular-nums}
+.day-sub{font-size:12px;color:#555}
+.legacy{font-size:12px;color:#444;border:1px solid #111;padding:4px 10px;background:#f7f7f7}.legacy strong{font-weight:800;color:#111;margin-left:5px;font-variant-numeric:tabular-nums}
+.notices{margin-top:10px;border:1px solid #111;background:#f5f5f5;padding:8px 12px;list-style:none;font-size:12px;font-weight:600}
+.notices li+li{margin-top:4px;padding-top:4px;border-top:1px solid #dcdcdc}
+.sec-h{font-size:11px;font-weight:700;color:#444;letter-spacing:.02em;margin:12px 0 6px;display:flex;justify-content:space-between;gap:8px}
+.cards{display:grid;gap:1px;background:#d4d4d4;border:1px solid #111}
+.g3{grid-template-columns:repeat(3,minmax(0,1fr))}.g4{grid-template-columns:repeat(4,minmax(0,1fr))}
+.card{background:#fff;padding:11px 13px;display:flex;flex-direction:column;justify-content:space-between;gap:7px}.pri .card{padding:13px 15px}
+.c-head{display:flex;flex-direction:column;gap:2px}.c-lbl{font-size:13px;font-weight:700;color:#111}.c-sub{font-size:11px;color:#555}
+.c-val{font-size:26px;font-weight:800;letter-spacing:-.025em;line-height:1.05;font-variant-numeric:tabular-nums}.pri .c-val{font-size:40px}.g4 .c-val{font-size:24px}
+.c-val.nil{color:#767676;font-weight:600}
+.tbl-head{display:flex;justify-content:space-between;align-items:baseline;flex-wrap:wrap;gap:6px;padding-bottom:10px;border-bottom:1px solid #111}
+.tbl-head h2{font-size:16px;font-weight:800;letter-spacing:-.015em}.tbl-head span{font-size:11.5px;color:#555}
+.tbl-wrap{margin-top:12px;overflow-x:auto;border:1px solid #111}
+table{width:100%;border-collapse:collapse;font-size:12px;font-variant-numeric:tabular-nums}
+th,td{padding:8px;border-bottom:1px solid #dcdcdc;text-align:right;vertical-align:middle}
+th{background:#f7f7f7;font-weight:700;color:#222;border-bottom:1px solid #111}
+th:first-child,td:first-child{text-align:left}th:last-child,td:last-child{border-left:1px solid #111}
+tbody tr:last-child td{border-bottom:0}tbody tr{cursor:pointer}tbody tr:hover{background:#fafafa}tbody tr.on{background:#f0f0f0;font-weight:700}
+.t-btn{padding:3px 7px;font-size:12px;font-weight:700;border-color:#bbb;white-space:nowrap}
+.t-flag{display:block;font-size:10px;color:#555;font-weight:400;margin-top:2px}.t-nil{color:#666666;font-weight:400;font-size:11px}
+.guide{margin-top:16px;border-top:1px solid #111;padding-top:11px;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px 18px;font-size:11.5px;color:#444;list-style:none}
+.guide strong{color:#111;font-weight:700}
+@media (max-width:1080px){.grid-main{grid-template-columns:1fr}.guide{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media (max-width:600px){
+  .wrap{padding:14px 12px 20px}.head{flex-direction:column;align-items:flex-start;gap:6px}.meta{text-align:left}
+  .bar-grp{width:100%;flex-direction:column;align-items:flex-start;gap:4px}
+  #pageBar{display:grid;grid-template-columns:1fr 1fr;width:100%}#dateBar{display:grid;grid-template-columns:repeat(4,1fr);width:100%}
+  .p-btn{flex-direction:column;align-items:flex-start;gap:1px}.d-btn{text-align:center;padding:6px 4px}
+  .g3{grid-template-columns:1fr}.g3 .card{flex-direction:row;align-items:center}.pri .c-val{font-size:32px}
+  .g4{grid-template-columns:repeat(2,minmax(0,1fr))}th,td{padding:7px 4px;font-size:11px}.t-btn{padding:2px 4px;font-size:11px}
+  .guide{grid-template-columns:1fr;gap:6px}
+}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="head">
+    <div><p class="kicker">SOLIO INTERNAL REPORT · 한국 날짜(KST) 기준</p><h1>솔리오 방문과 상담</h1></div>
+    <div class="meta"><p>수집 마감(한국 시각) <strong id="asOf">—</strong></p><p>갱신: PC에서 <strong>'최신 통계 열기.cmd'</strong> 실행</p></div>
+  </header>
+  <nav class="ctrl" aria-label="언어별 페이지 및 한국 날짜 선택">
+    <div class="bar-grp"><span class="bar-lbl">언어별 페이지</span><div class="btn-row" id="pageBar"></div></div>
+    <div class="bar-grp"><span class="bar-lbl">한국 날짜 (최근 7일)</span><div class="btn-row" id="dateBar"></div></div>
+  </nav>
+  <main class="grid-main">
+    <section aria-labelledby="selTitle">
+      <div class="day-bar">
+        <div class="day-ttl"><h2 id="selTitle">—</h2><span class="day-sub" id="selScope"></span></div>
+        <div class="legacy">기존 통계(순브라우저와 별도)<strong id="legacyVal">—</strong></div>
+      </div>
+      <ul class="notices" id="notices" aria-live="polite" hidden></ul>
+      <div class="sec-h"><span>주 지표 · 일일 순브라우저 수</span><span>원본 수치(합계·비율 미산출)</span></div>
+      <div class="cards g3 pri">
+        <div class="card"><div class="c-head"><span class="c-lbl">페이지 방문</span><span class="c-sub" data-s="view"></span></div><strong class="c-val" data-v="view">—</strong></div>
+        <div class="card"><div class="c-head"><span class="c-lbl">무료 다운로드 버튼</span><span class="c-sub" data-s="download"></span></div><strong class="c-val" data-v="download">—</strong></div>
+        <div class="card"><div class="c-head"><span class="c-lbl">업무 상담 버튼</span><span class="c-sub" data-s="consult"></span></div><strong class="c-val" data-v="consult">—</strong></div>
+      </div>
+      <div class="sec-h"><span>단계별 선택 · 일일 순브라우저 수</span><span>클릭 기준(실제 설치·접수 아님)</span></div>
+      <div class="cards g3">
+        <div class="card"><div class="c-head"><span class="c-lbl">설치 파일 선택</span><span class="c-sub" data-s="file"></span></div><strong class="c-val" data-v="file">—</strong></div>
+        <div class="card"><div class="c-head"><span class="c-lbl">업무 선택</span><span class="c-sub" data-s="task"></span></div><strong class="c-val" data-v="task">—</strong></div>
+        <div class="card"><div class="c-head"><span class="c-lbl">문의 경로 선택</span><span class="c-sub" data-s="contact"></span></div><strong class="c-val" data-v="contact">—</strong></div>
+      </div>
+      <div class="sec-h"><span>세부 항목별 클릭 · 일일 순브라우저 수</span><span>여러 항목 중복 가능(누적 합산 금지)</span></div>
+      <div class="cards g4">
+        <div class="card"><div class="c-head"><span class="c-lbl">① AI 초기 설정</span><span class="c-sub" data-s="setup"></span></div><strong class="c-val" data-v="setup">—</strong></div>
+        <div class="card"><div class="c-head"><span class="c-lbl">② 홍보 글과 답장</span><span class="c-sub" data-s="marketing"></span></div><strong class="c-val" data-v="marketing">—</strong></div>
+        <div class="card"><div class="c-head"><span class="c-lbl">③ 기업 업무 자동화</span><span class="c-sub" data-s="company"></span></div><strong class="c-val" data-v="company">—</strong></div>
+        <div class="card"><div class="c-head"><span class="c-lbl">④ 웹 문의 양식</span><span class="c-sub" data-s="form"></span></div><strong class="c-val" data-v="form">—</strong></div>
+      </div>
+    </section>
+    <section aria-labelledby="tblTitle">
+      <div class="tbl-head"><h2 id="tblTitle">최근 7일 날짜별 주요 수치</h2><span id="tblScope"></span></div>
+      <div class="tbl-wrap">
+        <table>
+          <thead><tr><th scope="col">한국 날짜</th><th scope="col">페이지 방문</th><th scope="col">무료 다운로드 버튼</th><th scope="col">업무 상담 버튼</th><th scope="col">기존 방문 기록</th></tr></thead>
+          <tbody id="tbody"></tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+  <ul class="guide" aria-label="집계 기준 안내">
+  <li><strong>방문</strong>은 페이지가 4초 동안 보이거나 그 전에 화면을 조작했을 때, <strong>버튼</strong>은 눌렀을 때 집계하며 실제 설치 완료나 상담 접수 여부는 확인할 수 없습니다.</li>
+  <li><strong>같은 브라우저</strong>에서는 항목마다 하루에 한 번씩만 집계하므로, 같은 날 다시 방문하거나 같은 버튼을 여러 번 눌러도 한 번만 셉니다.</li>
+  <li><strong>여러 항목</strong>을 한 브라우저에서 이용하면 해당 항목마다 포함되며, 날짜나 항목끼리 겹칠 수 있어 누적 합산이나 비율은 만들지 않습니다.</li>
+  <li><strong>실제 사람 수</strong>와는 다를 수 있습니다. 통계를 끄거나 브라우저 저장이 차단되면 집계에서 빠지고, 휴대폰과 PC처럼 기기가 바뀌거나 저장 기록을 지우면 다시 집계됩니다.</li>
+  <li><strong>솔리오 한국어</strong>는 솔리오 전용 페이지 방문 수치이고, <strong>SHIFT 영어</strong>는 SHIFT 전체 페이지 방문 수치입니다.</li>
+  <li><strong>'방문 기록 N회'</strong>는 기존 방문 횟수 통계여서 하루 한 번만 세는 현재 수치와 기준이 다르며, 새 방식 측정 전 날짜는 줄표와 '측정 전'으로 표시합니다.</li>
+  <li><strong>'최신 통계 열기.cmd'</strong>를 사용자 PC에서 실행하면 한국 날짜 기준 최신 통계가 열립니다.</li>
+</ul>
+</div>
+<script>
+const data=__SOLIO_DATA__;
+const pages=Array.isArray(data&&data.pages)?data.pages:[];
+let pIdx=0,selDate=pages[0]&&pages[0].days[0]?pages[0].days[0].date:"";
+const isEn=s=>/shift|영어|영문/i.test(s||""),el=id=>document.getElementById(id);
+const mk=(t,c,x)=>{const n=document.createElement(t);if(c)n.className=c;if(x!==undefined)n.textContent=x;return n;};
+el("asOf").textContent=(data&&data.asOf)||"—";
+function render(fKind,fIdx){
+  const page=pages[pIdx];
+  if(!page||!page.days||!page.days.length)return;
+  const en=isEn(page.label);
+  let dIdx=page.days.findIndex(d=>d.date===selDate);
+  if(dIdx<0){dIdx=0;selDate=page.days[0].date;}
+  const day=page.days[dIdx],c=day.counts;
+  const pBar=el("pageBar"),dBar=el("dateBar"),nBox=el("notices"),tb=el("tbody");
+  pBar.replaceChildren();dBar.replaceChildren();nBox.replaceChildren();tb.replaceChildren();
+  pages.forEach((p,i)=>{
+    const b=mk("button","p-btn"+(i===pIdx?" on":""));b.type="button";b.setAttribute("aria-pressed",String(i===pIdx));
+    b.append(mk("span","",p.label),mk("small","",isEn(p.label)?"SHIFT 전체 페이지":"솔리오 전용 페이지"));
+    b.addEventListener("click",()=>{pIdx=i;render("page",i);});pBar.appendChild(b);
+  });
+  page.days.forEach((d,i)=>{
+    const b=mk("button","d-btn"+(i===dIdx?" on":""),d.date&&d.date.length===10?d.date.slice(5):d.date);
+    b.type="button";b.setAttribute("aria-pressed",String(i===dIdx));b.setAttribute("aria-label","한국 날짜 "+d.date+" 선택");
+    b.addEventListener("click",()=>{selDate=d.date;render("date",i);});dBar.appendChild(b);
+  });
+  el("selTitle").textContent="한국 날짜 "+day.date+" 집계";
+  el("selScope").textContent=en?"SHIFT 영문 전체 페이지 기준":"솔리오 한국어 단일 페이지 기준";
+  el("legacyVal").textContent=typeof day.visits==="number"?"방문 기록 "+day.visits+"회":"자료 없음";
+  const notes=[];
+  if(c===null||!c)notes.push("측정 전 — 아직 새 방식으로 측정된 자료가 없는 한국 날짜입니다.");
+  if(day.first)notes.push("측정을 시작한 날이라 일부 시간만 포함됩니다. (이날 첫 수신부터 집계)");
+  if(day.limited)notes.push("짧은 시간에 클릭이 몰려 일부 기록이 제외됐습니다.");
+  nBox.hidden=!notes.length;notes.forEach(t=>nBox.appendChild(mk("li","",t)));
+  const subs={view:en?"SHIFT 영문 전체 · 순브라우저":"솔리오 한국어 · 순브라우저",download:"버튼 클릭 · 순브라우저",consult:"버튼 클릭 · 순브라우저",file:"파일 클릭 · 실제 설치 아님",task:"업무 클릭 · 순브라우저",contact:"경로 클릭 · 실제 접수 아님"};
+  document.querySelectorAll("[data-v]").forEach(v=>{
+    const k=v.getAttribute("data-v"),ok=c!==null&&c&&typeof c[k]==="number";
+    v.textContent=ok?String(c[k]):"—";v.classList.toggle("nil",!ok);
+    const s=document.querySelector('[data-s="'+k+'"]');if(s)s.textContent=!ok?"측정 전":(subs[k]||"일일 순브라우저");
+  });
+  el("tblScope").textContent=(en?"SHIFT 영문 전체":"솔리오 한국어")+" · 날짜를 누르면 선택일이 바뀝니다";
+  page.days.forEach((d,i)=>{
+    const tr=mk("tr",i===dIdx?"on":""),td0=mk("td"),tbBtn=mk("button","t-btn"+(i===dIdx?" on":""),d.date);
+    tbBtn.type="button";tbBtn.setAttribute("aria-pressed",String(i===dIdx));tbBtn.setAttribute("aria-label","한국 날짜 "+d.date+" 선택");
+    tbBtn.addEventListener("click",e=>{e.stopPropagation();selDate=d.date;render("tbl",i);});td0.appendChild(tbBtn);
+    const fl=[];if(d.first)fl.push("일부 시간(첫 수신부터)");if(d.limited)fl.push("일부 기록 제외");
+    if(fl.length)td0.appendChild(mk("span","t-flag",fl.join(" · ")));tr.appendChild(td0);
+    ["view","download","consult"].forEach(k=>{const ok=d.counts!==null&&d.counts&&typeof d.counts[k]==="number";tr.appendChild(mk("td",ok?"":"t-nil",ok?String(d.counts[k]):"— 측정 전"));});
+    tr.appendChild(mk("td",typeof d.visits==="number"?"":"t-nil",typeof d.visits==="number"?"방문 기록 "+d.visits+"회":"자료 없음"));
+    tr.addEventListener("click",()=>{selDate=d.date;render();});tb.appendChild(tr);
+  });
+  if(fKind==="page"&&pBar.children[fIdx])pBar.children[fIdx].focus();
+  if(fKind==="date"&&dBar.children[fIdx])dBar.children[fIdx].focus();
+  if(fKind==="tbl"&&tb.children[fIdx])tb.children[fIdx].querySelector("button").focus();
+}
+render();
+</script>
+</body>
+</html>
