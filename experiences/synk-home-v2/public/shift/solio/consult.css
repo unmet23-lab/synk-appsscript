@@ -1,0 +1,301 @@
+#solio-consult {
+  background-color: #ffffff;
+  color: #111111;
+  border-top: 1px solid #e5e5e5;
+  padding: 44px var(--pad, 22px) 56px;
+  font-family: var(--kr, 'SYNK Sans', -apple-system, BlinkMacSystemFont, system-ui, sans-serif);
+  overflow-x: clip;
+}
+#solio-consult,
+#solio-consult *,
+#solio-consult *::before,
+#solio-consult *::after {
+  box-sizing: border-box;
+}
+#solio-consult .sc-grid {
+  display: flex;
+  flex-direction: column;
+}
+#solio-consult .sc-head {
+  margin: 0 0 10px;
+}
+#solio-consult .sc-eyebrow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 10px;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1.4;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: #111111;
+}
+#solio-consult .sc-eyebrow::before {
+  content: "";
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  background-color: #111111;
+  flex: 0 0 6px;
+}
+#solio-consult h2.sc-h {
+  margin: 0;
+  padding: 0;
+  font-size: clamp(23px, 6vw, 28px);
+  font-weight: 700;
+  line-height: 1.28;
+  letter-spacing: -0.025em;
+  color: #111111;
+  word-break: keep-all;
+  overflow-wrap: break-word;
+}
+#solio-consult .sc-main {
+  min-width: 0;
+}
+#solio-consult .sc-inst {
+  margin: 0 0 14px;
+  font-size: 14px;
+  line-height: 1.5;
+  color: #444444;
+  word-break: keep-all;
+  overflow-wrap: break-word;
+}
+#solio-consult .sc-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  border-top: 2px solid #111111;
+}
+#solio-consult .sc-list li {
+  margin: 0;
+  padding: 0;
+  border-bottom: 1px solid #dcdcdc;
+}
+#solio-consult .sc-link {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+  padding: 16px 10px;
+  color: #111111;
+  background-color: #ffffff;
+  text-decoration: none;
+  border-radius: 0;
+  transition: background-color 0.16s ease, color 0.16s ease;
+}
+#solio-consult .sc-link:hover {
+  background-color: #111111;
+  color: #ffffff;
+}
+#solio-consult .sc-link:focus-visible {
+  background-color: #111111;
+  color: #ffffff;
+  outline: 2px solid #111111;
+  outline-offset: 3px;
+}
+#solio-consult .sc-num {
+  flex: 0 0 auto;
+  min-width: 22px;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+  color: #666666;
+  transition: color 0.16s ease;
+}
+#solio-consult .sc-link:hover .sc-num,
+#solio-consult .sc-link:focus-visible .sc-num {
+  color: #cccccc;
+}
+#solio-consult .sc-txt {
+  flex: 1 1 auto;
+  min-width: 0;
+  font-size: clamp(17px, 4.6vw, 19px);
+  font-weight: 700;
+  line-height: 1.35;
+  letter-spacing: -0.015em;
+  word-break: keep-all;
+  overflow-wrap: break-word;
+}
+#solio-consult .sc-arr {
+  flex: 0 0 auto;
+  font-style: normal;
+  font-size: 18px;
+  line-height: 1;
+  transition: transform 0.16s ease;
+}
+#solio-consult .sc-link:hover .sc-arr,
+#solio-consult .sc-link:focus-visible .sc-arr {
+  transform: translateX(4px);
+}
+#solio-consult .sc-aside {
+  margin-top: 28px;
+  padding-top: 20px;
+  border-top: 1px solid #e5e5e5;
+}
+#solio-consult .sc-spec {
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 16px;
+}
+#solio-consult .sc-spec > div {
+  margin: 0;
+}
+#solio-consult .sc-spec dt { margin:0 0 5px; font-size:15px; font-weight:700; line-height:1.35; letter-spacing:-.01em; color:#111111; }
+#solio-consult .sc-spec .sc-plan dt {
+  color: #555555;
+}
+#solio-consult .sc-spec dd {
+  margin: 0;
+  font-size: 13.5px;
+  line-height: 1.6;
+  color: #444444;
+  word-break: keep-all;
+  overflow-wrap: break-word;
+}
+#solio-consult .sc-foot {
+  margin-top: 24px;
+  padding-top: 20px;
+  border-top: 1px solid #e5e5e5;
+}
+#solio-consult .sc-scope {
+  margin: 0;
+  font-size: 13.5px;
+  line-height: 1.65;
+  color: #555555;
+  word-break: keep-all;
+  overflow-wrap: break-word;
+}
+#solio-consult .sc-alt {
+  margin-top: 16px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 10px;
+}
+#solio-consult .sc-alt a {
+  display: inline-block;
+  padding: 3px 0;
+  font-size: 13.5px;
+  font-weight: 600;
+  line-height: 1.45;
+  color: #222222;
+  text-decoration: underline;
+  text-decoration-color: #999999;
+  text-underline-offset: 4px;
+  word-break: keep-all;
+  overflow-wrap: break-word;
+}
+#solio-consult .sc-alt a:hover {
+  color: #000000;
+  text-decoration-color: #111111;
+}
+#solio-consult .sc-alt a:focus-visible {
+  color: #000000;
+  text-decoration-color: #111111;
+  outline: 2px solid #111111;
+  outline-offset: 3px;
+}
+@media (max-width: 899px) {
+  #solio-consult .sc-foot {
+    padding-right: 72px;
+  }
+}
+@media (min-width: 900px) {
+  #solio-consult {
+    padding: clamp(72px, 7vw, 104px) var(--pad, 48px);
+  }
+  #solio-consult .sc-grid {
+    display: grid;
+    grid-template-columns: minmax(280px, 4.3fr) minmax(0, 6.7fr);
+    grid-template-rows: max-content auto max-content;
+    column-gap: clamp(40px, 5.5vw, 80px);
+  }
+  #solio-consult .sc-head {
+    grid-column: 1;
+    grid-row: 1;
+    margin: 0;
+  }
+  #solio-consult .sc-eyebrow {
+    font-size: 12px;
+    margin-bottom: 14px;
+  }
+  #solio-consult h2.sc-h {
+    font-size: clamp(30px, 2.7vw, 38px);
+    line-height: 1.25;
+  }
+  #solio-consult .sc-main {
+    grid-column: 2;
+    grid-row: 1 / 3;
+  }
+  #solio-consult .sc-inst {
+    margin-bottom: 18px;
+    font-size: 15px;
+  }
+  #solio-consult .sc-link {
+    gap: 18px;
+    padding: 23px 16px;
+  }
+  #solio-consult .sc-num {
+    min-width: 28px;
+    font-size: 13px;
+  }
+  #solio-consult .sc-txt {
+    font-size: clamp(20px, 1.8vw, 25px);
+    line-height: 1.32;
+  }
+  #solio-consult .sc-arr {
+    font-size: 22px;
+  }
+  #solio-consult .sc-aside {
+    grid-column: 1;
+    grid-row: 2 / 4;
+    align-self: start;
+    margin-top: 36px;
+    padding-top: 24px;
+  }
+  #solio-consult .sc-spec {
+    gap: 20px;
+  }
+  #solio-consult .sc-spec dd {
+    font-size: 14px;
+  }
+  #solio-consult .sc-foot {
+    grid-column: 2;
+    grid-row: 3;
+    margin-top: 28px;
+    padding-top: 0;
+    border-top: 0;
+  }
+  #solio-consult .sc-scope {
+    font-size: 14px;
+  }
+  #solio-consult .sc-alt {
+    margin-top: 18px;
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 12px 28px;
+  }
+  #solio-consult .sc-alt a {
+    font-size: 14px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  #solio-consult .sc-link,
+  #solio-consult .sc-num,
+  #solio-consult .sc-arr {
+    transition: none;
+  }
+}
+html[lang="ko"] body.dp-solio #solio-consult {
+  padding-left: 0;
+  padding-right: 0;
+}
+
+#solio-consult .sc-spec dd {
+  text-wrap: pretty;
+}
