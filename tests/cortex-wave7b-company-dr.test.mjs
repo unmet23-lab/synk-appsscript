@@ -172,6 +172,8 @@ test('미설치 auto는 Python으로 돌아가고 require와 변조된 핀은 �
   assert.equal(run(String.raw`
 m = load('backup-media.py')
 bridge = load('company-dr-rs/bridge.py')
+# The fixture represents a trusted checkout, even when the worker inherits umask 0002.
+if os.name=='posix': os.umask(0o077)
 with tempfile.TemporaryDirectory(suffix='-w7b') as folder, patch.object(bridge,'roots',lambda:[P(folder)]), \
      patch.object(bridge,'HERE',P(folder)):
     assert bridge.resolve('auto', m.Failure) is None
@@ -458,6 +460,8 @@ test('저장소 핀 우선순위와 미등록 플랫폼의 호스트 핀, 세 �
   assert.equal(run(String.raw`
 bridge=load('company-dr-rs/bridge.py')
 mode('require')
+# Keep both the synthetic host and checkout private to this Python child.
+if os.name=='posix': os.umask(0o077)
 with tempfile.TemporaryDirectory(suffix='-w7br2') as tmp:
     root=P(tmp)
     host=root/'company-dr'

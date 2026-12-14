@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "expectedCount": 445,
+  "expectedCount": 450,
   "sourceRuns": [
     41277757203,
     41284837729
@@ -3564,6 +3564,46 @@
       "name": "잘린 초안과 닫힌 초안을 구분하고 긴 초안의 평문을 출력하지 않는다",
       "group": "회사 복구 도구 company-dr-rs",
       "route": "local",
+      "profile": "default"
+    },
+    {
+      "id": "S446",
+      "file": "tests/검사대기최적화.test.js",
+      "name": "Windows 실제 관련시험 입구에서 대기표와 몰이 장부를 연결하고 마지막에 정리한다",
+      "group": "Windows 전용",
+      "route": "windows",
+      "profile": "default"
+    },
+    {
+      "id": "S447",
+      "file": "desktop/tests/solio-chief-runtime-review.test.cjs",
+      "name": "GC5: 대소문자를 구분하는 Windows 폴더에서 personal이 없고 Personal만 있으면 같은 폴더로 보지 않는다",
+      "group": "Windows 전용",
+      "route": "windows",
+      "profile": "default"
+    },
+    {
+      "id": "S448",
+      "file": "desktop/tests/solio-chief-runtime-review.test.cjs",
+      "name": "GC5 실제 폴더: 대소문자를 구분하는 폴더의 Personal은 개인 공간이 아니다",
+      "group": "Windows 대소문자 구분 폴더",
+      "route": "local",
+      "profile": "default"
+    },
+    {
+      "id": "S449",
+      "file": "desktop/tests/solio-chief-runtime-review.test.cjs",
+      "name": "GC6: 허용하지 않은 네트워크 공유를 가리키는 폴더 링크는 공유를 조회하기 전에 막는다",
+      "group": "Windows 전용",
+      "route": "windows",
+      "profile": "default"
+    },
+    {
+      "id": "S450",
+      "file": "desktop/tests/solio-chief-runtime-review.test.cjs",
+      "name": "GC6 이웃: 허용 폴더 안의 로컬 정션과 끊어진 정션은 예전처럼 실제 자리로 판정한다",
+      "group": "Windows 전용",
+      "route": "windows",
       "profile": "default"
     }
   ]

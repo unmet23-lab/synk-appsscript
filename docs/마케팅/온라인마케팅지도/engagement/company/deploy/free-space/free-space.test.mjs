@@ -64,7 +64,34 @@ function runVacuum(dir,{input='GO\n',env={}}={}){
   return {status:p.status,ready:lines[0],result:lines.at(-1),stderr:p.stderr};
 }
 const python=(()=>{for(const cmd of ['python3','python']){const p=spawnSync(cmd,['-c','import sys;print(sys.version_info>=(3,11))'],{encoding:'utf8'});if(p.status===0&&p.stdout.trim()==='True')return cmd;}return null;})();
-const nodeScan=file=>{const p=spawnSync(python,['-B',NODE_SCAN,'--db',file],{encoding:'utf8',timeout:60000});assert.equal(p.status,0,p.stderr);return JSON.parse(p.stdout);};
+// 호스팅 CI에는 DR 설치본이 없다. 그곳에서도 세 시나리오를 Python으로 모두 재현한다.
+// 설치본이 있거나 모드를 지정했으면 같은 DB를 다시 읽어 비교한다. 네이티브 오류는 그대로 실패시킨다.
+const {home:drHome}=createRequire(import.meta.url)(join(here,'../company-dr-rs/install.cjs'));
+const installed=process.env.SYNK_COMPANY_DR_HOME||existsSync(join(drHome,'pins.json'))||
+  (process.platform==='linux'&&existsSync('/opt/synk/company-dr/pins.json'));
+const scanMode=process.env.SYNK_COMPANY_DR_NATIVE??(installed?'require':'off');
+if(scanMode==='require')assert.ok(python,'회사 DR 강제 대조에는 Python 3.11 이상이 필요하다');
+test.before(t=>t.diagnostic(scanMode==='off'?'SQLite 감사는 Python으로 실행한다':'SQLite 감사에서 Python과 '+scanMode+' 판정값을 대조한다'));
+function scanWith(file,mode){
+  const p=spawnSync(python,['-B',NODE_SCAN,'--db',file],{encoding:'utf8',timeout:60000,
+    env:{...process.env,SYNK_COMPANY_DR_NATIVE:mode}});
+  assert.ifError(p.error);
+  const result=p.stdout?JSON.parse(p.stdout):{};
+  assert.equal(p.status,0,'SQLite scan '+mode+': '+(result.code||result.error||p.stderr));
+  assert.equal(result.residue?.changedDuringScan,false,'SQLite scan '+mode+' must complete on a stable snapshot');
+  const {attempts}=result.residue;
+  assert.ok(Number.isInteger(attempts)&&attempts>=1&&attempts<=5);
+  return result;
+}
+function nodeScan(file){
+  const legacy=scanWith(file,'off');
+  if(scanMode==='off')return legacy;
+  const actual=scanWith(file,scanMode);
+  // 첫 연결이 WAL 파일을 만들면 한 번 더 읽을 수 있다. 재시도 횟수와 시간은 판정에서 제외한다.
+  const verdict=({pragma,rows,residue:{attempts,...counts}})=>({pragma,rows,counts});
+  assert.deepEqual(verdict(actual),verdict(legacy));
+  return actual;
+}
 // free-space-node.py가 vacuum.mjs 결과에 종료 코드를 exit로 덧붙여 scan.cjs에 넘긴다 — 시험도 같은 꼴로 판정한다.
 const vacuumed=run=>({...run.result,exit:run.status});
 const residue=(scan,parts=['freelist','inPage','logical','dbFile','walFile'])=>parts.reduce((n,k)=>n+scan.residue[k].payloadResidue+scan.residue[k].draftResidue,0);
