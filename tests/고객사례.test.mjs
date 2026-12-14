@@ -155,8 +155,30 @@ test('가이드 쪽 틀로 허브와 사례 쪽을 짓고 글을 안전하게 �
   assert.equal((hub.match(/<a href="\/cases\/[a-z0-9-]+\/"><span class="no">/g) || []).length, 2);
   assert.match(hub, /<p class="sub">광고 제작\(PULSE\), AI 실무 교육\(ACADEMY\) 고객이 남긴/, '허브 소개는 실린 팀만 밝힌다');
   assert.doesNotMatch(hub, /\(LIFE\)|\{팀목록\}/);
-  for (const html of [page, hub]) assert.equal(html.replace(/\r\n/g, '').includes('\n'), false, '줄끝이 틀과 같다');
+  const guide = 'guides/ai-video-ad-cost/index.html';
+  const template = fs.readFileSync(path.join(PUBLIC_DIR, guide), 'utf8');
+  const eol = template.includes('\r\n') ? '\r\n' : '\n';
+  for (const html of [page, hub]) assert.equal(html, html.replace(/\r?\n/g, eol), '줄끝이 틀과 같다');
   for (const html of [page, hub]) assert.doesNotMatch(html.slice(html.indexOf('<main')), /[·—]/, '우리 화면 글에 가운뎃점과 줄표가 없다');
+});
+
+test('리눅스와 Windows 모두 LF와 CRLF 틀을 각각 섞임 없이 유지한다', () => {
+  const guide = 'guides/ai-video-ad-cost/index.html';
+  const template = fs.readFileSync(path.join(PUBLIC_DIR, guide), 'utf8');
+  const cases = 사례읽기([SAMPLES]).map(x => x.사례);
+  for (const eol of ['\n', '\r\n']) {
+    const out = tmp(), publicDir = tmp();
+    const file = path.join(publicDir, guide);
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.writeFileSync(file, template.replace(/\r?\n/g, eol));
+    const r = 짓기({ cases, out, publicDir, 시험: true, 문구 });
+    assert.equal(r.written.length, cases.length + 1);
+    for (const rel of r.written) {
+      const html = fs.readFileSync(path.join(out, rel), 'utf8');
+      assert.ok(html.includes(eol));
+      assert.equal(html, html.replace(/\r\n?|\n/g, eol), rel);
+    }
+  }
 });
 
 test('목록 반영은 사이트맵, llms.txt, 방문 측정에 한 번씩만 더한다', () => {

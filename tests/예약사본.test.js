@@ -1233,14 +1233,30 @@ test('치우기 — 옮긴 뒤 다시 봐 그 사이 생긴 파일이 있으면 
     const 밖 = path.join(t.뿌리, '공용모듈');
     쓰기(밖, 'index.js', '지키기\n');
     fs.symlinkSync(밖, path.join(멈춤, 'node_modules'), 'junction');
-    const 산 = require('node:child_process').spawn(process.execPath, ['-e', 'setTimeout(() => {}, 120000)'], { cwd: 멈춤, stdio: 'ignore' });
-    try {
+    const 거절확인 = () => {
       const 산세션 = 도구.옛예약사본치우기({ 저장소: t.메인, 지금: 지금 + 5 * 60 * 60_000, 실행: true });
       assert.deepEqual(산세션.치움, []);
       assert.match(산세션.오류.map((x) => x.까닭).join(' / '), /쓰는 손이 있어 옮기지 못함/);
       assert.ok(fs.lstatSync(path.join(멈춤, 'node_modules')).isSymbolicLink(), '산 세션의 정션은 그대로다');
-    } finally { 산.kill(); }
-    for (let i = 0; i < 50 && 산.exitCode === null && 산.signalCode === null; i++) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 100);
+      assert.equal(fs.readFileSync(path.join(관리폴더(멈춤), 'locked'), 'utf8').trim(), 'initializing');
+    };
+    // POSIX에서는 다른 프로세스의 작업 폴더도 옮길 수 있다. 모든 OS에서 옮기기 거절 뒤의 복구를 검사한다.
+    const 원래옮기기 = fs.renameSync;
+    let 거절수 = 0;
+    const 옮기기 = require('node:test').mock.method(fs, 'renameSync', (from, to) => {
+      if (from === 멈춤 && to === 멈춤 + '.치우는중-' + process.pid) {
+        거절수++;
+        throw Object.assign(new Error('directory in use'), { code: 'EBUSY' });
+      }
+      return 원래옮기기(from, to);
+    });
+    try { 거절확인(); } finally { 옮기기.mock.restore(); }
+    assert.equal(거절수, 1);
+    if (process.platform === 'win32') {
+      const 산 = require('node:child_process').spawn(process.execPath, ['-e', 'setTimeout(() => {}, 120000)'], { cwd: 멈춤, stdio: 'ignore' });
+      try { 거절확인(); } finally { 산.kill(); }
+      for (let i = 0; i < 50 && 산.exitCode === null && 산.signalCode === null; i++) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 100);
+    }
     fs.unlinkSync(path.join(멈춤, 'node_modules'));
     쓰기(멈춤, '방금 만든 결과.md', '잃으면 안 됨\n');
 
