@@ -195,14 +195,17 @@ const Hook: React.FC<{ L: LocPack }> = ({ L }) => {
   );
 };
 
-// 위 벽 카드 — 「이모」(엄마의 자매) 한 줄(+ 12-12 원본 고침: 판본 글 cardUse가 있으면 그 아래 「쓰임」 한 줄 42px · 줄 바꿈 없음 — 두 줄이면 ⑥ 「아니~」 말풍선과 겹친다), 그 아래 두 나라의 식당 부름을 나란히(v3: = 꼴 대신, 글자 키움)
+// 위 벽 카드(12-15: 7.45초 위 칸 → 9.8초 두 나라 칸) — 「이모」(엄마의 자매) 한 줄(+ 12-12 원본 고침: 판본 글 cardUse가 있으면 그 아래 「쓰임」 한 줄 42px · 줄 바꿈 없음 — 두 줄이면 ⑥ 「아니~」 말풍선과 겹친다), 그 아래 두 나라의 식당 부름을 나란히(v3: = 꼴 대신, 글자 키움)
 const Card: React.FC<{ L: LocPack }> = ({ L }) => {
   const frame = useCurrentFrame();
   const t = frame / FPS;
   if (t < CARD.from || t >= CARD.to) return null;
   const sf = fr(CARD.from);
   const p = interpolate(frame, [sf, sf + 6], [0.85, 1], { ...clamp, easing: Easing.out(Easing.back(2.4)) });
-  const second = interpolate(frame, [sf + 15, sf + 21], [0, 1], clamp);
+  const cf = fr(CARD.cols); // 12-15 원본 고침: 위 칸은 7.45초(물음과 함께), 두 나라 칸은 9.8초에 — 그 전에는 칸을 아예 빼 카드가 몽글 말풍선 ④를 덮지 않게 한다
+  const showCols = frame >= cf;
+  const second = interpolate(frame, [cf, cf + 6], [0, 1], clamp);
+  const pc = interpolate(frame, [cf, cf + 6], [0.9, 1], { ...clamp, easing: Easing.out(Easing.back(2.4)) });
   const col = (label: string, call: React.ReactNode, color: string) => (
     <div style={{ flex: 1, background: '#F1E2C8', border: `3px solid ${INK}`, borderRadius: 26, padding: '8px 10px 12px' }}>
       <div style={{ fontFamily: L.font, fontWeight: 800, fontSize: 58, color: READ, lineHeight: 1.2 }}>{label}</div>
@@ -220,10 +223,12 @@ const Card: React.FC<{ L: LocPack }> = ({ L }) => {
         {L.cardUse && L.cardUse.trim() ? (
           <div style={{ fontFamily: L.font, fontWeight: 700, fontSize: 42, color: READ, lineHeight: 1.2, marginTop: 2, whiteSpace: 'nowrap' }}>{L.cardUse}</div>
         ) : null}
-        <div style={{ display: 'flex', gap: 16, marginTop: L.cardUse && L.cardUse.trim() ? 8 : 14, opacity: second }}>
+        {showCols ? (
+        <div style={{ display: 'flex', gap: 16, marginTop: L.cardUse && L.cardUse.trim() ? 8 : 14, opacity: second, transform: `scale(${pc})`, transformOrigin: '50% 0%' }}>
           {col(L.cardLeft, <span style={{ fontFamily: L.font, color: LOCAL }}>{L.localCall}</span>, LOCAL)}
           {col(L.cardRight, <span style={{ fontFamily: KO }}>이모~!</span>, MEAN)}
         </div>
+        ) : null}
       </div>
     </div>
   );
