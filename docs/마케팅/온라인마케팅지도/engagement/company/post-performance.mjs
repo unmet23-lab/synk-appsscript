@@ -196,10 +196,10 @@ const POST_GONE_MESSAGE = '플랫폼 게시물 목록을 두 번 끝까지 봤�
 export function createPostPerformanceService({ store, clock = () => new Date().toISOString(), collector = collectChannel, windowCollector = null, fetchImpl = globalThis.fetch,
   getCredentials = channel => ({ ...store.secret(`provider:${channel.platform}`), ...store.secret(`channel:${channel.id}`) }),
   isConnected = channel => !channel.collectionDisabled && !!(store.secret(`channel:${channel.id}`)?.accessToken || channel.platform === 'youtube' && (store.secret(`channel:${channel.id}`)?.apiKey || store.secret('provider:youtube')?.apiKey)),
-  autoTrack = false, collectTimeoutMs = 120000,
+  autoTrack = false, collectTimeoutMs = 120000, youtubeOwnerCache = null,
 } = {}) {
   if (!store) throw new Error('Post performance requires a store.');
-  const readWindows = windowCollector || ((channel, credentials, options) => collectYoutubeWindows(channel, credentials, { ...options, fetchImpl }));
+  const readWindows = windowCollector || ((channel, credentials, options) => collectYoutubeWindows(channel, credentials, { ...options, fetchImpl, youtubeOwnerCache }));
   const activeJobs = new Set(), controllers = new Set();
   let stopped = false;
   const stamp = () => iso(clock(), '서버 시각');

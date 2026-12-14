@@ -11,7 +11,7 @@ import { gzipSync } from 'node:zlib';
 import { Store, now, today, token, hash, publicUser, passwordMatches, passwordHashAsync } from './store.mjs';
 import {createJsonCompressor,acceptsGzip} from './json-compression.mjs';
 import { createClientAddress, createAttemptLimiter, reserveAttempts, createConcurrencyGuard, publicRequestError } from './request-security.mjs';
-import { normalizeChannelUrl, collectChannel, PLATFORM_CAPABILITIES } from './collectors.mjs';
+import { normalizeChannelUrl, collectChannel, createYoutubeOwnerCache, PLATFORM_CAPABILITIES } from './collectors.mjs';
 // GA5: compare channel addresses after the same normalization (threads.net ↔ threads.com).
 function canonicalOf(raw){if(typeof raw!=='string'||!raw.trim())return null;try{return normalizeChannelUrl(raw).canonicalUrl;}catch{return raw;}}
 import { analyze, companyOverview, analyticsCsv, shiftDate, dateRange, METRICS, metricPoint, compareMetric, metricIndex } from '../analytics.mjs';
@@ -494,7 +494,8 @@ export function createCompanyApp(options={}) {
     if(req.url==='/api/health'){const value=JSON.stringify({service:'synk-workspace-redirect',version:1});res.writeHead(200,{'Content-Type':'application/json','Cache-Control':'no-store'});res.end(req.method==='HEAD'?undefined:value);return;}
     res.writeHead(302,{'Location':origin+'/?tab=messenger','Cache-Control':'no-store'});res.end();
   });
-  const collector=options.collector??collectChannel;
+  // One YouTube owner-check cache for channel collection, post performance and the comment inbox (shared daily quota).
+  const youtubeOwnerCache=options.youtubeOwnerCache??createYoutubeOwnerCache(),collector=options.collector??((input,credentials,collectOptions={})=>collectChannel(input,credentials,{...collectOptions,youtubeOwnerCache}));
   const inflight=new Set();let queue=Promise.resolve();let timer,pushTimer,pathCaseTimer,researchSyncTimer,publicationTimer,publicationInboxTimer,publicationLinkTimer,weeklySummaryTimer,automationHealthTimer,deliveryCheckTimer,socialTimer;
   let ready=false,startTask=null,shutdownTask=null,stopRequested=false;
   const loginNow=options.loginNow??(()=>Date.now()),loginWork=createConcurrencyGuard(4);
@@ -668,7 +669,7 @@ export function createCompanyApp(options={}) {
     publicationInboxTick=Promise.resolve().then(()=>publicationInbox.scan()).then(result=>{finishRuntime(inboxRuntime,true);return result;},()=>{finishRuntime(inboxRuntime,false);});
     return publicationInboxTick;
   }
-  const postPerformance=automationReadScope.service(createPostPerformanceService({store,clock,collector:options.postPerformanceCollector??collector,getCredentials:collectionCredentialsFor,isConnected:hasConnection,fetchImpl:options.postPerformanceFetch,autoTrack:performanceAutoTrack}),['list','observations']);
+  const postPerformance=automationReadScope.service(createPostPerformanceService({store,clock,collector:options.postPerformanceCollector??collector,getCredentials:collectionCredentialsFor,isConnected:hasConnection,fetchImpl:options.postPerformanceFetch,autoTrack:performanceAutoTrack,youtubeOwnerCache}),['list','observations']);
   // Optional source lists omit unassigned features; their direct APIs and errors keep their own checks.
   function optionalWorkspace(service,feature,empty){return {...service,workspace(user){
     const live=user?.id&&store.get('users',user.id);
@@ -702,7 +703,7 @@ export function createCompanyApp(options={}) {
   const metaConnections=createMetaConnectionService({store,clock,getProviderConfig:providerConfig,fetchImpl:options.metaConnectionFetch});
   const socialHealthRuntime=runtimeJob('socialHealth',socialSchedule,60000);
   const socialDistribution=createSocialSourceDistribution({store,studio,publicationPackages,marketing:socialMarketing,publishing:socialPublishing,clock});
-  const socialInboxProvider=createSocialInboxProvider({store,clock,getCredentials:credentialsFor,...options.socialInboxOptions});
+  const socialInboxProvider=createSocialInboxProvider({store,clock,getCredentials:credentialsFor,youtubeOwnerCache,...options.socialInboxOptions});
   const socialInboxRecovery=createSocialInboxRecovery({store,inboxProvider:socialInboxProvider,clock,getProviderConfig:providerConfig,fetchImpl:options.metaConnectionFetch});
   const socialReplies=createSocialReplies({store,clock,getCredentials:credentialsFor,...options.socialInboxOptions,...options.socialReplyOptions});
   const socialAi=createSocialAiCopy({store,clock,...options.socialAiOptions});

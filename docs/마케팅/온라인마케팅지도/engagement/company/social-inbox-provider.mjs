@@ -109,7 +109,9 @@ const SCAN_INTERVAL_MS=5*60000,YOUTUBE_SCAN_INTERVAL_MS=30*60000;
 const scanIntervalFor=channel=>channel?.platform==='youtube'?YOUTUBE_SCAN_INTERVAL_MS:SCAN_INTERVAL_MS;
 // Author fields added 2026-12-07 and threadExternalId 2026-12-08: rows saved before gain them without a revision bump.
 const ADDED_FIELDS=new Set(['authorExternalId','isOwnComment','threadExternalId','rootExternalId']);
-export function createSocialInboxProvider({store,getCredentials,fetchImpl=globalThis.fetch,clock=()=>new Date().toISOString()}={}){
+// youtubeOwnerCache (collectors.mjs createYoutubeOwnerCache) keeps a passed channels.list mine owner check per connection for
+// a few hours; the server shares one with channel collection and post performance. Without it every scan checks again.
+export function createSocialInboxProvider({store,getCredentials,fetchImpl=globalThis.fetch,clock=()=>new Date().toISOString(),youtubeOwnerCache=null}={}){
   if(!store)throw new TypeError('store is required');
   const now=()=>new Date(clock()).toISOString(),inFlight=new Set(),controllers=new Set(),idleWaiters=[];let closed=false,scanning=false,scanTask=null;
   function settleIdle(){if(!inFlight.size&&!scanning)for(const resolve of idleWaiters.splice(0))resolve();}
@@ -247,8 +249,12 @@ export function createSocialInboxProvider({store,getCredentials,fetchImpl=global
         if(response.status<200||response.status>=300||data?.error)throw fail('PROVIDER_REJECTED','YouTube가 댓글 조회 요청을 거절했어요. 채널·권한 상태를 확인해 주세요.',502);
         return data;
       }
-      const mine=await api('channels',{part:'id',mine:'true',maxResults:50});
-      if(!Array.isArray(mine?.items)||!mine.items.some(item=>item?.id===channelId)||credentials.accountId&&credentials.accountId!==channelId)throw fail('ACCOUNT_MISMATCH','연결한 YouTube 계정이 SYNK 채널과 달라요.');
+      if(credentials.accountId&&credentials.accountId!==channelId)throw fail('ACCOUNT_MISMATCH','연결한 YouTube 계정이 SYNK 채널과 달라요.');
+      if(!youtubeOwnerCache?.verified(channel,credentials,channelId)){
+        const mine=await api('channels',{part:'id',mine:'true',maxResults:50});
+        if(!Array.isArray(mine?.items)||!mine.items.some(item=>item?.id===channelId))throw fail('ACCOUNT_MISMATCH','연결한 YouTube 계정이 SYNK 채널과 달라요.');
+        youtubeOwnerCache?.remember(channel,credentials,channelId);
+      }
       progress=loadYouTubeProgress(state.progress,youtubeProgressBinding(channel,state));
       const rowKey=externalId=>'youtube:'+hash('youtube:'+channelId+':'+externalId);
       const commentText=snippet=>typeof snippet?.textDisplay==='string'?snippet.textDisplay:typeof snippet?.textOriginal==='string'?snippet.textOriginal:'';

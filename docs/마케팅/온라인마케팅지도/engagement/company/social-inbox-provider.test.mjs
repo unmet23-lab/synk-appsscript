@@ -5,6 +5,7 @@ import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {Store} from './store.mjs';
 import {createSocialInboxProvider} from './social-inbox-provider.mjs';
+import {createYoutubeOwnerCache} from './collectors.mjs';
 import {createHash} from 'node:crypto';
 import {loadInboxProgress,validInboxCursor,youtubeProgressBinding,loadYouTubeProgress} from './social-inbox-progress.mjs';
 import {inboxReplyState} from './social-reply-observations.mjs';
@@ -610,7 +611,7 @@ test('Meta progress tasks keep strict numeric ids and YouTube tasks must say the
 
 const YT_CHANNEL='UC'+'A1b2C3d4E5f6G7h8I9j0K1'.slice(0,22),YT_VIDEO='dQw4w9WgXcQ',YT_READ='https://www.googleapis.com/auth/youtube.readonly',YT_FORCE='https://www.googleapis.com/auth/youtube.force-ssl';
 const YT_UPLOAD='https://www.googleapis.com/auth/youtube.upload';
-function youtubeFixture(t,{scope=YT_READ+' '+YT_UPLOAD+' '+YT_FORCE,threads}={}){
+function youtubeFixture(t,{scope=YT_READ+' '+YT_UPLOAD+' '+YT_FORCE,threads,youtubeOwnerCache=null}={}){
   const directory=mkdtempSync(join(tmpdir(),'synk-inbox-youtube-')),store=new Store(directory);t.after(()=>{store.close();rmSync(directory,{recursive:true,force:true});});
   const admin={id:'admin',role:'admin',active:true},member={id:'member',role:'member',active:true,teamId:'a'};for(const user of [admin,member])store.put('users',user.id,user);
   const channel={id:'yt',platform:'youtube',externalId:YT_CHANNEL,handle:'@synk',ownerIds:[member.id],teamId:'a',active:true,connectionVersion:2};store.put('channels',channel.id,channel);
@@ -627,7 +628,7 @@ function youtubeFixture(t,{scope=YT_READ+' '+YT_UPLOAD+' '+YT_FORCE,threads}={})
     if(parsed.pathname==='/youtube/v3/channels')return json({items:[{id:YT_CHANNEL}]});
     if(parsed.pathname==='/youtube/v3/commentThreads')return json({items:threads??defaultThreads});
     throw Error('Unexpected synthetic endpoint '+parsed.pathname);};
-  const provider=createSocialInboxProvider({store,fetchImpl,clock:()=>at});
+  const provider=createSocialInboxProvider({store,fetchImpl,clock:()=>at,youtubeOwnerCache});
   return {store,admin,member,channel,credentials,calls,provider,viewer,comment,setHandler:value=>{custom=value;},now:()=>at,advance:ms=>{at=new Date(Date.parse(at)+ms).toISOString();},enable:()=>provider.configure(admin,{channelId:channel.id,enabled:true}),sync:(options={})=>provider.sync(member,{channelId:channel.id,...options})};
 }
 
@@ -2514,4 +2515,20 @@ test('GB3: facebook-user scan paused by me/accounts 88% usage saves clean partia
   f2.advance(15*60000);
   const okAfterRetry=await f2.sync();
   assert.equal(okAfterRetry.status,'scanned','GA3: retrying exactly at nextRetryAt succeeds');
+});
+
+test('with the shared owner cache a YouTube scan checks channel ownership once per connection, never caches a mismatch and still reads comments',async t=>{
+  let at=Date.parse('2026-12-07T00:00:00.000Z');const cache=createYoutubeOwnerCache({now:()=>at});
+  const f=youtubeFixture(t,{youtubeOwnerCache:cache});f.enable();
+  const ownerReads=()=>f.calls.filter(call=>new URL(call.url).pathname==='/youtube/v3/channels').length,threadReads=()=>f.calls.filter(call=>new URL(call.url).pathname==='/youtube/v3/commentThreads').length;
+  f.setHandler(url=>url.pathname==='/youtube/v3/channels'?json({items:[{id:'UC'+'z'.repeat(22)}]}):null);
+  await assert.rejects(f.sync(),{code:'ACCOUNT_MISMATCH'});assert.equal(ownerReads(),1);
+  f.setHandler(null);f.enable();f.advance(30*60000);at+=30*60000;
+  const first=await f.provider.scanDue();assert.equal(first.checked,1);assert.equal(first.failed,0);assert.equal(ownerReads(),2,'a rejected check is asked again');const threads=threadReads();assert.ok(threads>0);
+  f.advance(30*60000);at+=30*60000;
+  f.store.setSecret('channel:yt',{...f.credentials,accessToken:'synthetic-google-secret-renewed',expiresAt:'2026-12-07T09:00:00.000Z'});
+  const due=await f.provider.scanDue();assert.equal(due.checked,1);assert.equal(due.failed,0);
+  assert.equal(ownerReads(),2,'the passed owner check is reused 30 minutes later, after the access token was renewed');assert.ok(threadReads()>threads,'comments are still read');
+  f.advance(30*60000);at+=6*60*60000;
+  assert.equal((await f.provider.scanDue()).checked,1);assert.equal(ownerReads(),3,'an expired owner check is asked again');
 });

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { PLATFORM_CAPABILITIES, CollectorError, normalizeChannelUrl, collectChannel, collectYoutubeWindows } from './collectors.mjs';
+import { PLATFORM_CAPABILITIES, CollectorError, normalizeChannelUrl, collectChannel, collectYoutubeWindows, createYoutubeOwnerCache, YOUTUBE_OWNER_CACHE_MS } from './collectors.mjs';
 
 const CHANNEL_ID = 'UCabcdefghijklmnopqrstuv';
 const OTHER_CHANNEL = 'UCzyxwvutsrqponmlkjihgfe';
@@ -866,4 +866,60 @@ test('a basic-metric 400 never turns off reel metrics for the rest of the collec
   assert.deepEqual(seen.map(([id, metric]) => [id, metric.split(',').length]), [['501', 6], ['501', 4], ['502', 4], ['503', 6]]);
   assert.equal(result.posts[0].metrics.views, null); assert.equal(result.posts[2].metrics.earlyRetention3sPct, 80);
   assert.ok(!result.warnings.some(warning => warning.includes('릴스 건너뛴 비율')));
+});
+
+// 2026-12-14: channels.list was the largest YouTube consumer of the shared 10,000 daily units. A passed owner check is reused per connection.
+const ownerFetch = (calls, mineIds = () => [CHANNEL_ID]) => async raw => {
+  const url = new URL(raw); calls.push(url);
+  if (url.origin === 'https://youtubeanalytics.googleapis.com') return ok({ columnHeaders: [{ name: 'shares' }], rows: [[1]] });
+  if (url.pathname.endsWith('/channels')) return ok({ items: url.searchParams.has('mine') ? mineIds().map(id => ({ id })) : [youTubeChannel()] });
+  if (url.pathname.endsWith('/playlistItems')) return ok({ items: [{ contentDetails: { videoId: VIDEO_A } }] });
+  return ok({ items: [video(VIDEO_A)] });
+};
+const mineCalls = calls => calls.filter(url => url.pathname.endsWith('/channels') && url.searchParams.get('mine') === 'true').length;
+
+test('a YouTube owner check is reused per connection for a few hours and checked again for a new token, reconnect or expiry', async () => {
+  let at = Date.parse('2026-12-14T12:00:00Z');
+  const cache = createYoutubeOwnerCache({ now: () => at }), calls = [];
+  const connection = { id: 'yt-1', platform: 'youtube', url: `https://youtube.com/channel/${CHANNEL_ID}`, connectionVersion: 3 };
+  const credentials = { accessToken: 'token-a', refreshToken: 'grant-1', accountId: CHANNEL_ID };
+  const collect = (input, creds) => collectChannel(input, creds, { fetchImpl: ownerFetch(calls), youtubeOwnerCache: cache });
+  await collect(connection, credentials); assert.equal(mineCalls(calls), 1);
+  await collect(connection, credentials); assert.equal(mineCalls(calls), 1, 'the same connection is not asked again');
+  await collect(connection, { ...credentials, accessToken: 'token-b' }); assert.equal(mineCalls(calls), 1, 'a refreshed access token of the same grant keeps the check');
+  await collect(connection, { ...credentials, refreshToken: 'grant-2' }); assert.equal(mineCalls(calls), 2, 'a new grant is checked');
+  await collect({ ...connection, connectionVersion: 4 }, credentials); assert.equal(mineCalls(calls), 3, 'a reconnect is checked');
+  at += YOUTUBE_OWNER_CACHE_MS; await collect(connection, credentials); assert.equal(mineCalls(calls), 4, 'an expired check is asked again');
+  const plain = []; await collectChannel(connection, credentials, { fetchImpl: ownerFetch(plain) }); await collectChannel(connection, credentials, { fetchImpl: ownerFetch(plain) });
+  assert.equal(mineCalls(plain), 2, 'without a cache every collection checks');
+});
+
+test('a failed YouTube owner check is never cached and a recorded account mismatch fails before asking YouTube', async () => {
+  const cache = createYoutubeOwnerCache(), calls = [];
+  const connection = { id: 'yt-1', platform: 'youtube', url: `https://youtube.com/channel/${CHANNEL_ID}` };
+  const credentials = { accessToken: 'token-a', refreshToken: 'grant-1' };
+  let owned = [OTHER_CHANNEL];
+  await assert.rejects(collectChannel(connection, credentials, { fetchImpl: ownerFetch(calls, () => owned), youtubeOwnerCache: cache }), error => error.code === 'ACCOUNT_MISMATCH');
+  owned = [CHANNEL_ID];
+  await collectChannel(connection, credentials, { fetchImpl: ownerFetch(calls, () => owned), youtubeOwnerCache: cache });
+  assert.equal(mineCalls(calls), 2, 'the rejected check was asked again');
+  const before = mineCalls(calls);
+  await assert.rejects(collectChannel(connection, { ...credentials, accountId: OTHER_CHANNEL }, { fetchImpl: ownerFetch(calls), youtubeOwnerCache: cache }), error => error.code === 'ACCOUNT_MISMATCH');
+  assert.equal(mineCalls(calls), before);
+});
+
+test('YouTube window reports skip both channel reads once this connection passed the owner check for the registered id', async () => {
+  const cache = createYoutubeOwnerCache(), calls = [];
+  const connection = { id: 'yt-1', platform: 'youtube', url: `https://youtube.com/channel/${CHANNEL_ID}`, connectionVersion: 1 };
+  const credentials = { accessToken: 'window-token', refreshToken: 'grant-1', accountId: CHANNEL_ID, scope: 'https://www.googleapis.com/auth/yt-analytics.readonly' };
+  const reports = () => ok({ kind: 'youtubeAnalytics#resultTable', columnHeaders: windowHeaders, rows: [[10, 5, 50, 1, 0, 0]] });
+  await collectYoutubeWindows(connection, credentials, { videos: windowVideos.slice(0, 1), fetchImpl: windowFetch(reports, calls), youtubeOwnerCache: cache });
+  const channelReads = () => calls.filter(url => url.pathname.endsWith('/channels')).length;
+  assert.equal(channelReads(), 2);
+  const second = await collectYoutubeWindows(connection, credentials, { videos: windowVideos.slice(0, 1), fetchImpl: windowFetch(reports, calls), youtubeOwnerCache: cache });
+  assert.equal(channelReads(), 2, 'no channels.list after the owner check passed'); assert.equal(second.videos[0].status, 'ready');
+  await collectChannel(connection, credentials, { fetchImpl: ownerFetch(calls), youtubeOwnerCache: cache });
+  assert.equal(mineCalls(calls), 1, 'channel collection reuses the window report owner check');
+  await collectYoutubeWindows({ ...connection, url: 'https://youtube.com/@synk' }, credentials, { videos: windowVideos.slice(0, 1), fetchImpl: windowFetch(reports, calls), youtubeOwnerCache: cache });
+  assert.equal(channelReads(), 5, 'a handle-only address still resolves the channel id first');
 });

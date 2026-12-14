@@ -1,4 +1,29 @@
+import {createHash} from 'node:crypto';
 import {instagramIdentity} from './meta-connection.mjs';
+
+// Each YouTube owner check (channels.list mine) spends a unit of the one Google project's 10,000 daily units that every
+// YouTube channel shares. On 2026-12-14 channels.list was the largest remaining consumer (2,146 calls in 12 hours), almost
+// all of it repeating "does this token own this channel" for connections already verified when they were made. A cache
+// keeps a passed owner check for a few hours per connection: the same channel record, connection version, refresh grant
+// (or access token when there is none), recorded account and YouTube channel. A reconnect or a different token makes a new
+// key and checks again. Callers that pass no cache keep checking on every call.
+export const YOUTUBE_OWNER_CACHE_MS = 6 * 60 * 60000;
+export function createYoutubeOwnerCache({ ttlMs = YOUTUBE_OWNER_CACHE_MS, now = () => Date.now(), max = 500 } = {}) {
+  const rows = new Map();
+  const key = (connection, credentials, channelId) => createHash('sha256').update(JSON.stringify([connection?.id ?? null, connection?.connectionVersion ?? 0, credentials?.refreshToken || credentials?.accessToken || '', credentials?.accountId || '', channelId])).digest('hex');
+  return {
+    verified(connection, credentials, channelId) {
+      const k = key(connection, credentials, channelId), until = rows.get(k);
+      if (until > now()) return true;
+      if (until !== undefined) rows.delete(k);
+      return false;
+    },
+    remember(connection, credentials, channelId) {
+      if (rows.size >= max) for (const [k, until] of rows) if (until <= now() || rows.size >= max) rows.delete(k);
+      rows.set(key(connection, credentials, channelId), now() + ttlMs);
+    },
+  };
+}
 
 /**
  * Read-only SNS collectors. Only fixed official API origins are fetched.
@@ -226,7 +251,7 @@ function capWarning(cap) { return `한 번에 모으는 한도(콘텐츠 ${cap.m
 const ANALYTICS_SCOPES = ['youtube', 'youtube.readonly', 'youtubepartner', 'yt-analytics-monetary.readonly', 'yt-analytics.readonly'].map(scope => `https://www.googleapis.com/auth/${scope}`);
 const youtubeAnalyticsScope = credentials => !credentials.scope || String(credentials.scope).split(/[\s,]+/).some(scope => ANALYTICS_SCOPES.includes(scope));
 
-async function youtube(channel, credentials, request, recent) {
+async function youtube(channel, credentials, request, recent, owner = {}) {
   const accessToken = typeof credentials.accessToken === 'string' ? credentials.accessToken.trim() : '';
   const publicOnly=credentials.publicOnly===true;
   const apiKey = accessToken ? undefined : required(credentials, 'apiKey', 'YouTube 계정을 연결하거나, 관리자에게 공개 통계 키를 넣어 달라고 해 주세요.');
@@ -237,8 +262,12 @@ async function youtube(channel, credentials, request, recent) {
   if (!item?.id) throw new CollectorError('CHANNEL_NOT_FOUND', 'YouTube에서 이 채널을 찾지 못했어요. 주소가 맞는지 봐 주세요.');
   if (channel.externalId && item.id !== channel.externalId) throw mismatch();
   if (accessToken&&!publicOnly) {
-    const mine = await api('channels', { part: 'id', mine: true, maxResults: 50 });
-    if (!mine.items?.some(owned => owned.id === item.id) || (credentials.accountId && credentials.accountId !== item.id)) throw mismatch();
+    if (credentials.accountId && credentials.accountId !== item.id) throw mismatch();
+    if (!owner.cache?.verified(owner.connection, credentials, item.id)) {
+      const mine = await api('channels', { part: 'id', mine: true, maxResults: 50 });
+      if (!mine.items?.some(owned => owned.id === item.id)) throw mismatch();
+      owner.cache?.remember(owner.connection, credentials, item.id);
+    }
   }
   const warnings = ['YouTube는 저장·도달 수치를 주지 않아요.', 'YouTube 구독자 수는 반올림된 값일 수 있어요.', '삭제·비공개 콘텐츠 때문에 채널 전체 조회수와 모은 콘텐츠 조회수 합이 다를 수 있어요.'];
   const ids = new Set();
@@ -681,12 +710,20 @@ export async function collectYoutubeWindows(input, credentials = {}, options = {
   if (!wanted.length) return { source: 'youtube-analytics-api-v2', timeZone: 'America/Los_Angeles', fetchedAt: fetchedAt(), videos: [] };
   const request = makeRequester({ fetchImpl, signal }), auth = { headers: { Authorization: `Bearer ${accessToken}` } };
   const api = (path, params) => request(endpoint('https://www.googleapis.com', `/youtube/v3/${path}`, params), auth);
-  const found = await api('channels', { part: 'id', ...(channel.externalId ? { id: channel.externalId } : { forHandle: channel.handle }) });
-  const channelId = found.items?.[0]?.id;
-  if (!channelId) throw new CollectorError('CHANNEL_NOT_FOUND', 'YouTube에서 이 채널을 찾지 못했어요. 주소가 맞는지 봐 주세요.');
-  if (channel.externalId && channelId !== channel.externalId) throw mismatch();
-  const mine = await api('channels', { part: 'id', mine: true, maxResults: 50 });
-  if (!mine.items?.some(owned => owned.id === channelId) || (credentials.accountId && credentials.accountId !== channelId)) throw mismatch();
+  const { youtubeOwnerCache: ownerCache } = options, connection = typeof input === 'object' ? input : null;
+  let channelId;
+  // An owner check this connection already passed for the registered channel id proves the channel exists and is
+  // owned, so neither channels.list read is repeated.
+  if (channel.externalId && (!credentials.accountId || credentials.accountId === channel.externalId) && ownerCache?.verified(connection, credentials, channel.externalId)) channelId = channel.externalId;
+  else {
+    const found = await api('channels', { part: 'id', ...(channel.externalId ? { id: channel.externalId } : { forHandle: channel.handle }) });
+    channelId = found.items?.[0]?.id;
+    if (!channelId) throw new CollectorError('CHANNEL_NOT_FOUND', 'YouTube에서 이 채널을 찾지 못했어요. 주소가 맞는지 봐 주세요.');
+    if (channel.externalId && channelId !== channel.externalId) throw mismatch();
+    const mine = await api('channels', { part: 'id', mine: true, maxResults: 50 });
+    if (!mine.items?.some(owned => owned.id === channelId) || (credentials.accountId && credentials.accountId !== channelId)) throw mismatch();
+    ownerCache?.remember(connection, credentials, channelId);
+  }
   const columns = ['views', ...Object.keys(YOUTUBE_WINDOW_METRICS)], results = [];
   let answered = 0, denied = null;
   for (const video of wanted) {
@@ -723,7 +760,7 @@ export async function collectChannel(input, credentials = {}, options = {}) {
   if (typeof fetchImpl !== 'function') throw new CollectorError('INVALID_CONFIG', '수집을 시작하지 못했어요.');
   const recent = recentWindow(options, credentials);
   const request = makeRequester({ fetchImpl, signal });
-  if (channel.platform === 'youtube') return recentResult(await youtube(channel, credentials, request, recent), recent);
+  if (channel.platform === 'youtube') return recentResult(await youtube(channel, credentials, request, recent, { cache: options.youtubeOwnerCache, connection: typeof input === 'object' ? input : null }), recent);
   if (channel.platform === 'tiktok') return recentResult(await tiktok(channel, credentials, request, recent), recent);
   if (channel.platform === 'instagram') return recentResult(await instagram(channel, credentials, request, recent), recent);
   if (channel.platform === 'facebook') return recentResult(await facebook(channel, credentials, request, recent), recent);
