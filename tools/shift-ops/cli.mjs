@@ -9,6 +9,7 @@ import { buildImpactReport, renderImpactReportHtml, renderPublicReviewPackMd, re
 import { buildLifecycleEmails } from './lib/lifecycle.mjs';
 import { parseCsv, renderPdfFromHtml } from './lib/html-pdf.mjs';
 import { syncGas } from './lib/gas.mjs';
+import { solioBrief } from './lib/solio.mjs';
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 // 라이브 공개 파일과 남의 담당 폴더에는 쓰지 않는다.
@@ -21,6 +22,9 @@ const HELP = `SYNK SHIFT 출강 운영 툴킷
 사용법: node tools/shift-ops/cli.mjs <명령> [옵션]
 
 명령
+  solio     솔리오 도입 상담용 비교표. 선택하면 일회성 구축비와 월 이용료를 구분한 내부 검토표
+            [--plan free|personal|business|team|enterprise] [--setup starter|marketing|company]
+            [--date YYYY-MM-DD] [--out <폴더>]  날짜는 설치일, 생략하면 일정은 상대 일자로 표시
   proposal  맞춤 제안서 + 강사 증거 카드 + 표준 견적서 (HTML, --pdf면 PDF도)
             --lecture <talk|report|automation|maker|video|promo|literacy|pilot> --org <기관> --out <폴더>
             [--audience company|public|school|shop] [--duration 2h|4h|day] [--people N] [--date YYYY-MM-DD]
@@ -56,6 +60,7 @@ export function parseArgs(argv) {
     const a = rest[i];
     if (!a.startsWith('--')) throw new UsageError(`알 수 없는 인자입니다: ${a}`);
     const key = a.slice(2);
+    if (cmd === 'solio' && Object.hasOwn(opts, key)) throw new UsageError(`--${key} 옵션은 한 번만 지정하세요.`);
     // 명령이 정해졌으면 받는 옵션인지 먼저 본다(뒤에 값이 없는 오타도 「쓸 수 없는 옵션」으로 알린다).
     if (ALLOWED_OPTS[cmd] && key !== 'help' && !ALLOWED_OPTS[cmd].includes(key)) checkOpts(cmd, { [key]: true });
     if (FLAGS.has(key)) { opts[key] = true; continue; }
@@ -69,6 +74,7 @@ export function parseArgs(argv) {
 
 // 명령마다 받는 옵션. 오타나 다른 명령의 옵션은 조용히 무시하지 않고 거절한다.
 export const ALLOWED_OPTS = Object.freeze({
+  solio: ['plan', 'setup', 'date', 'out'],
   proposal: ['lecture', 'org', 'out', 'audience', 'duration', 'people', 'date', 'tier', 'rate', 'contact', 'note', 'issued', 'pdf', 'session', 'force'],
   intake: ['lecture', 'org', 'in', 'out', 'people', 'date', 'audience', 'session', 'force'],
   report: ['lecture', 'org', 'reviews', 'out', 'followups', 'attendees', 'date', 'audience', 'pdf', 'session', 'contact', 'force'],
@@ -412,10 +418,25 @@ function cmdGas(opts, log) {
   return r;
 }
 
+function cmdSolio(opts, log) {
+  const brief = wrap(solioBrief)(opts);
+  if (opts.out === undefined) {
+    log(brief.markdown);
+    return brief;
+  }
+  const dir = outDir(opts.out);
+  if (fs.existsSync(path.join(dir, brief.name))) {
+    throw new UsageError('같은 상담표가 있습니다. 다른 폴더를 지정하세요.');
+  }
+  const file = writeSafe(dir, brief.name, brief.markdown);
+  log(`솔리오 내부 검토표 저장 위치 ${file}`);
+  return { ...brief, file };
+}
+
 export function main(argv = process.argv.slice(2), log = console.log) {
   const { cmd, opts } = parseArgs(argv);
   if (!cmd || cmd === '--help' || cmd === '-h' || cmd === 'help' || opts.help) { log(HELP); return null; }
-  const table = { proposal: cmdProposal, intake: cmdIntake, report: cmdReport, emails: cmdEmails, demo: cmdDemo, gas: cmdGas };
+  const table = { solio: cmdSolio, proposal: cmdProposal, intake: cmdIntake, report: cmdReport, emails: cmdEmails, demo: cmdDemo, gas: cmdGas };
   const fn = table[cmd];
   if (!fn) throw new UsageError(`알 수 없는 명령입니다: ${cmd} (--help로 쓸 수 있는 명령을 보세요)`);
   checkOpts(cmd, opts);
