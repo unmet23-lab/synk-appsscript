@@ -295,7 +295,7 @@ test('소기업 / 공고 마감과 숨김을 반영하고 7일 후 새 공고의
   t.diagnostic('소기업 / 첫날 4 → 후보 3 → 고정 추천 2 → 직접 제외 1, 7일 뒤 5 → 후보 2 → 고정 추천 1, 출처 실패 시 앞 결과 유지');
 });
 
-// 0.5.54에 없는 사업 점검은 해당 코드가 포함된 버전에서만 별도로 실행한다.
+// 사업 점검에서 읽는 배송 조건은 자동 답장 비서의 주의사항과 별도다.
 for (const name of ['꽃집','소기업']) test(name + ' / 사업 점검 전용 버튼으로 실제 연락문 파일을 두 번 만든다', async t => {
   const {createOps} = require('../../../../desktop/src/solio-ops-host.cjs');
   const {userData, canon, reopen} = await setup(t, name);
@@ -307,6 +307,10 @@ for (const name of ['꽃집','소기업']) test(name + ' / 사업 점검 전용 
   const next = await read(path.join(dir, '7일뒤', '문의.csv'));
   assert.equal(first.split('\n')[0], next.split('\n')[0]);
   await fs.writeFile(csv, first);
+  const policy = path.join(folder, '가게정보.csv');
+  const shop = name === '꽃집';
+  const terms = shop && await read(path.join(dir, '첫날', '가게정보.csv'));
+  if (shop) await fs.writeFile(policy, terms);
   const auth = () => ({signedIn:true, account, sessionGeneration:1});
   let last;
   function service(day) {
@@ -315,8 +319,17 @@ for (const name of ['꽃집','소기업']) test(name + ' / 사업 점검 전용 
       pick: async () => ({path:folder, online:false}),
       readApp: async () => ({plan:await c.snapshot()}),
       open: async p => {last = p; return ''; }});
-    return async (action, data, args) => ok(action ? await api.run({action, revision:data.revision, ...args})
+    const call = async (action, data, args) => ok(action ? await api.run({action, revision:data.revision, ...args})
       : await api.snapshot()).data;
+    call.expectStale = async data => {
+      last = null;
+      const before = await fs.readdir(folder);
+      const result = await api.run({action:'runRecipe', revision:data.revision, id:data.recipes[0].id});
+      assert.equal(result.code, 'STALE');
+      assert.equal(last, null);
+      assert.deepEqual(await fs.readdir(folder), before);
+    };
+    return call;
   }
   const button = name === '꽃집' ? '꽃다발 문의 확인' : '시제품 문의 확인';
   async function output(call, data, when, customer) {
@@ -325,6 +338,8 @@ for (const name of ['꽃집','소기업']) test(name + ' / 사업 점검 전용 
     const [lead] = leads;
     assert.ok(lead.draft.includes(canon.identity.brandName));
     assert.ok(lead.draft.includes(customer));
+    assert.doesNotMatch(lead.draft, /연습나/);
+    assert.equal(data.asOf, when === '첫날' ? '2026-12-14' : '2026-12-21');
     assert.equal(data.recipes.length, 1);
     assert.equal(data.recipes[0].name, button);
     last = null;
@@ -335,6 +350,20 @@ for (const name of ['꽃집','소기업']) test(name + ' / 사업 점검 전용 
     const text = await read(path.join(last, '연락문.txt'));
     assert.equal(text, lead.draft);
     assert.equal(text.trimEnd(), (await read(path.join(dir, when, '연락문.txt'))).trimEnd());
+    const body = text.split('\n').slice(1).join(' ');
+    if (shop && when === '첫날') {
+      assert.match(body, /예산.*할인.*확인/);
+      assert.doesNotMatch(body, /수령 날짜|수령 시간|할인해 드리|확정/);
+    } else if (shop) {
+      assert.match(body, /매장 수령만 가능합니다.*직접 들르실/);
+      assert.doesNotMatch(body, /배송비|배송이 가능|예산/);
+    } else if (when === '첫날') {
+      assert.match(body, /상자 규격.*희망 일정/);
+      assert.doesNotMatch(body, /수량/);
+    } else {
+      assert.match(body, /도면.*버전.*기존 합의.*별도 견적/);
+      assert.doesNotMatch(body, /수량|확정/);
+    }
     return {done, id:lead.id, path:last, text};
   }
   const start = service(14);
@@ -342,13 +371,30 @@ for (const name of ['꽃집','소기업']) test(name + ' / 사업 점검 전용 
   data = await start('saveRecipe', data, {name:button, kinds:['lead']});
   const a = await output(start, data, '첫날', '연습가');
   // 가상 문의에서 검토 연습을 끝냄. 발송은 하지 않는다.
-  await start('choose', a.done, {id:a.id, choice:'handled'});
+  const closed = await start('choose', a.done, {id:a.id, choice:'handled'});
   assert.equal(await read(csv), first);
   await reopen();
   const week = service(21);
-  assert.ok(!(await week()).cards.some(c => c.kind === 'lead' && c.canExport));
+  await week.expectStale(closed);
+  const restored = await week();
+  assert.deepEqual(restored.recipes, closed.recipes);
+  assert.ok(!restored.cards.some(c => c.kind === 'lead' && c.canExport));
   const combined = first.trimEnd() + '\n' + next.slice(next.indexOf('\n') + 1);
   await fs.writeFile(csv, combined);
+  await week.expectStale(restored);
+  if (shop) {
+    const before = await week();
+    assert.equal(await read(policy), terms);
+    // 임시 폴더에서만 배송 기준을 빼 본다. 변경 전 초안을 그대로 저장하지 않는다.
+    await fs.writeFile(policy, terms.split('\n')[0] + '\n');
+    await week.expectStale(before);
+    const missing = await week();
+    const fallback = missing.cards.find(c => c.kind === 'lead' && c.canExport).draft;
+    assert.match(fallback, /배송이 가능한지와 배송비를 확인/);
+    assert.doesNotMatch(fallback, /매장 수령만/);
+    await fs.writeFile(policy, terms);
+    await week.expectStale(missing);
+  }
   const b = await output(week, await week(), '7일뒤', '연습다');
   assert.notEqual(a.path, b.path);
   assert.equal(await read(path.join(a.path,'연락문.txt')), a.text);
@@ -359,5 +405,6 @@ for (const name of ['꽃집','소기업']) test(name + ' / 사업 점검 전용 
   assert.equal((await week('disconnect', removed)).source, '');
   assert.equal(await read(csv), combined);
   assert.equal(await read(path.join(b.path,'연락문.txt')), b.text);
+  if (shop) assert.equal(await read(policy), terms);
   t.diagnostic(name + ' / 같은 버튼, 다른 문의, 원본과 첫 결과 보존, 시험 연결 해제');
 });
