@@ -1,0 +1,95 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "N2",
+ "text": "사진을 챗지피티에 보내고, 얼굴은 그대로, 옷만 한복으로. 새해 사진관 느낌으로. 이렇게만 쓰세요.",
+ "dur": 5.419,
+ "words": [
+  {
+   "text": "사진을",
+   "start": 0.02,
+   "end": 0.31
+  },
+  {
+   "text": "챗지피티에",
+   "start": 0.356,
+   "end": 0.814
+  },
+  {
+   "text": "보내고,",
+   "start": 0.86,
+   "end": 1.15
+  },
+  {
+   "text": "얼굴은",
+   "start": 1.47,
+   "end": 1.761
+  },
+  {
+   "text": "그대로,",
+   "start": 1.807,
+   "end": 2.066
+  },
+  {
+   "text": "옷만",
+   "start": 2.417,
+   "end": 2.616
+  },
+  {
+   "text": "한복으로.",
+   "start": 2.662,
+   "end": 3.028
+  },
+  {
+   "text": "새해",
+   "start": 3.379,
+   "end": 3.548
+  },
+  {
+   "text": "사진관",
+   "start": 3.609,
+   "end": 3.944
+  },
+  {
+   "text": "느낌으로.",
+   "start": 3.99,
+   "end": 4.341
+  },
+  {
+   "text": "이렇게만",
+   "start": 4.601,
+   "end": 4.936
+  },
+  {
+   "text": "쓰세요.",
+   "start": 4.983,
+   "end": 5.419
+  }
+ ],
+ "source": {
+  "key": "cff2bd470f38cf0911a10cb4f5dd7804",
+  "voice": {
+   "id": "tc_5c3c52cb5827e00008dd7f3b",
+   "name": "범수"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "normal",
+   "intensity": 1,
+   "tempo": 1.12,
+   "seed": 1214,
+   "lufs": -17,
+   "voiceId": "tc_5c3c52cb5827e00008dd7f3b"
+  },
+  "speed": 1.05,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 9,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 158
+ }
+}

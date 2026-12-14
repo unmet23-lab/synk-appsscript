@@ -1,0 +1,85 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "N4",
+ "text": "프로필을 바꿨더니 다들 어디 사진관이냐고 묻더라고요. 사실은 사무실 형광등 밑이에요.",
+ "dur": 5.182,
+ "words": [
+  {
+   "text": "프로필을",
+   "start": 0.02,
+   "end": 0.356
+  },
+  {
+   "text": "바꿨더니",
+   "start": 0.402,
+   "end": 0.846
+  },
+  {
+   "text": "다들",
+   "start": 1.09,
+   "end": 1.32
+  },
+  {
+   "text": "어디",
+   "start": 1.381,
+   "end": 1.503
+  },
+  {
+   "text": "사진관이냐고",
+   "start": 1.55,
+   "end": 2.161
+  },
+  {
+   "text": "묻더라고요.",
+   "start": 2.207,
+   "end": 2.666
+  },
+  {
+   "text": "사실은",
+   "start": 3.537,
+   "end": 3.889
+  },
+  {
+   "text": "사무실",
+   "start": 3.934,
+   "end": 4.21
+  },
+  {
+   "text": "형광등",
+   "start": 4.255,
+   "end": 4.608
+  },
+  {
+   "text": "밑이에요.",
+   "start": 4.653,
+   "end": 5.182
+  }
+ ],
+ "source": {
+  "key": "c7b720d7958b63a70e85e00601b12116",
+  "voice": {
+   "id": "tc_5c3c52cb5827e00008dd7f3b",
+   "name": "범수"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "normal",
+   "intensity": 1,
+   "tempo": 1.12,
+   "seed": 1214,
+   "lufs": -17,
+   "voiceId": "tc_5c3c52cb5827e00008dd7f3b"
+  },
+  "speed": 1.05,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 9,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 178
+ }
+}

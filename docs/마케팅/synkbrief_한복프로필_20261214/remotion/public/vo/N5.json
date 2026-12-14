@@ -1,0 +1,80 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "N5",
+ "text": "한복 색 고르는 말까지, 영상 아래 글에 적어 뒀어요.",
+ "dur": 2.925,
+ "words": [
+  {
+   "text": "한복",
+   "start": 0.02,
+   "end": 0.258
+  },
+  {
+   "text": "색",
+   "start": 0.3,
+   "end": 0.398
+  },
+  {
+   "text": "고르는",
+   "start": 0.44,
+   "end": 0.719
+  },
+  {
+   "text": "말까지,",
+   "start": 0.761,
+   "end": 1.125
+  },
+  {
+   "text": "영상",
+   "start": 1.517,
+   "end": 1.825
+  },
+  {
+   "text": "아래",
+   "start": 1.881,
+   "end": 2.006
+  },
+  {
+   "text": "글에",
+   "start": 2.076,
+   "end": 2.202
+  },
+  {
+   "text": "적어",
+   "start": 2.244,
+   "end": 2.426
+  },
+  {
+   "text": "뒀어요.",
+   "start": 2.468,
+   "end": 2.925
+  }
+ ],
+ "source": {
+  "key": "f4acfce50c90fc9d717758ceb5f67428",
+  "voice": {
+   "id": "tc_5c3c52cb5827e00008dd7f3b",
+   "name": "범수"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "normal",
+   "intensity": 1,
+   "tempo": 1.12,
+   "seed": 1214,
+   "lufs": -17,
+   "voiceId": "tc_5c3c52cb5827e00008dd7f3b"
+  },
+  "speed": 1,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 9,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 145
+ }
+}
