@@ -92,3 +92,9 @@
   .films img,.org-h i,.org-list i{transition:none}
   .films li:hover img{transform:none}
 }
+/* 영문 쪽: 본문 칸의 라틴 글자는 Inter Tight로 그린다(DESIGN.md 글자 역할). 굵은 큰 제목은 낱말 사이를 조금 띄운다 */
+:lang(en) main{--kr:var(--mix);font-family:var(--mix)}
+:lang(en) main :is(h1,h2,h3){word-spacing:.05em}
+/* 창업자 칸: 대표 제목은 h2, 첫 경력 소제목은 h3(이전 h3, h4와 같은 모양) */
+.profile #who-t{font-family:var(--kr);font-size:clamp(26px,2.8vw,44px);font-weight:700;line-height:1.3;letter-spacing:-.045em;margin-top:12px;text-wrap:balance}
+.profile h3.cv-h{font-size:15px;line-height:normal;letter-spacing:-.01em;margin-top:40px;text-wrap:wrap}

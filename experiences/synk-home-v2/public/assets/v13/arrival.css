@@ -74,3 +74,6 @@
   .arv-go a+a{border-left:0;padding-left:0;border-top:1px solid var(--hl)}
   :lang(en) .arv-go a{font-size:min(8vw,36px)}
 }
+/* 영문 쪽: 본문 칸의 라틴 글자는 Inter Tight로 그린다(DESIGN.md 글자 역할). 굵은 큰 제목은 낱말 사이를 조금 띄운다 */
+:lang(en) main{--kr:var(--mix);font-family:var(--mix)}
+:lang(en) main :is(h1,h2,h3){word-spacing:.05em}

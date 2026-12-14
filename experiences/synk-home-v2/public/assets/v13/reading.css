@@ -4,3 +4,6 @@
 /* 한글 머리말(한국어와 TOPIK, 핵심 기준 등)이 시스템 글꼴로 떨어지지 않게 SUIT를 잇고, 영문 머리말은 다른 가이드와 같이 대문자로 */
 .say .kick,.label{font-family:'SYNK Latin','Inter Tight','SYNK Sans','SUIT',system-ui,sans-serif;text-transform:uppercase}
 .next.guide small{text-transform:uppercase}
+/* 영문 쪽: 본문 칸의 라틴 글자는 Inter Tight로 그린다(DESIGN.md 글자 역할). 굵은 큰 제목은 낱말 사이를 조금 띄운다 */
+:lang(en) main{--kr:var(--mix);font-family:var(--mix)}
+:lang(en) main :is(h1,h2,h3){word-spacing:.05em}

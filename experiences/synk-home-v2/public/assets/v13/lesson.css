@@ -54,3 +54,6 @@
   .ls-awards>li,.ls-awards>li:nth-child(even),:lang(en) .ls-awards>li{grid-template-columns:1fr;gap:4px;padding:22px 0;border-left:0}
   .ls-awards .d{grid-row:auto}
 }
+/* 영문 쪽: 본문 칸의 라틴 글자는 Inter Tight로 그린다(DESIGN.md 글자 역할). 굵은 큰 제목은 낱말 사이를 조금 띄운다 */
+:lang(en) main{--kr:var(--mix);font-family:var(--mix)}
+:lang(en) main :is(h1,h2,h3){word-spacing:.05em}

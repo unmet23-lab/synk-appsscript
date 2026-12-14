@@ -62,6 +62,7 @@
 .dp-contents .s-jump:hover a{opacity:.45}
 .dp-contents .s-jump a:hover{opacity:1}
 .dp-contents .s-jump a:hover::after{transform:translateX(6px)}
+.dp-contents .s-jump a[href^="#"]:hover::after{transform:translateY(3px)}
 
 /* 허브 왼쪽 칸: 장면 사진과 채널 이름 */
 .dp-contents .s-still{margin:0;display:flex;justify-content:center}
@@ -78,7 +79,7 @@
 .dp-contents .ch-dir{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));margin-top:56px;border-top:1px solid #fff}
 .dp-contents .ch-dir a{display:block;height:100%;padding:24px 20px 30px 0;transition:opacity .25s}
 .dp-contents .ch-dir li+li a{padding-left:20px;border-left:1px solid var(--hl-d)}
-.dp-contents .ch-dir span{display:block;font-size:14px;font-weight:700;color:#6f6f6f}
+.dp-contents .ch-dir span{display:block;font-size:14px;font-weight:700;color:#8a8a8a}
 .dp-contents .ch-dir b{display:flex;justify-content:space-between;align-items:baseline;gap:8px;margin-top:14px;font-family:var(--mix);font-size:clamp(18px,1.6vw,24px);font-weight:800;letter-spacing:-.035em;overflow-wrap:anywhere}
 .dp-contents .ch-dir b i{font-weight:300;transition:transform .35s var(--ease)}
 .dp-contents .ch-dir:hover a{opacity:.45}
@@ -122,3 +123,6 @@
 @media (max-width:360px){
   .dp-artist .d-rows .name{font-size:12.6vw}
 }
+/* 영문 쪽: 본문 칸의 라틴 글자는 Inter Tight로 그린다(DESIGN.md 글자 역할). 굵은 큰 제목은 낱말 사이를 조금 띄운다 */
+:lang(en) main{--kr:var(--mix);font-family:var(--mix)}
+:lang(en) main :is(h1,h2,h3){word-spacing:.05em}
