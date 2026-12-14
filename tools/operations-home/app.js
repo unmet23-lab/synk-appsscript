@@ -40,7 +40,7 @@ function markup(text,source){
 }
 async function getDoc(id,full=false){const key=id+(full?':full':'');if(!documentCache.has(key))documentCache.set(key,await json('/api/document?id='+encodeURIComponent(id)+(full?'&full=1':'')));return documentCache.get(key);}
 function nav(){
-  const r=route();$('#nav').innerHTML=`<a class="nav-home ${r==='home'?'selected':''}" href="#home" ${r==='home'?'aria-current="page"':''}><span class="nav-index">⌂</span>한눈에 보기</a><a class="${r.startsWith('resume')?'selected':''}" href="#resume" ${r.startsWith('resume')?'aria-current="page"':''}><span class="nav-index">↗</span>작업 이어가기</a>`+['기준과 자산','세 회사','사업과 실행'].map(group=>`<div class="nav-group">${group}</div>${data.panels.filter(p=>p.group===group).map(p=>`<a href="#${p.id}" class="${r===p.id?'selected':''}" ${r===p.id?'aria-current="page"':''}><span class="nav-index">${String(data.panels.indexOf(p)+1).padStart(2,'0')}</span>${p.title}</a>`).join('')}`).join('');
+  const r=route();$('#nav').innerHTML=`<a class="nav-home ${r==='home'?'selected':''}" href="#home" ${r==='home'?'aria-current="page"':''}><span class="nav-index">⌂</span>한눈에 보기</a><a class="${r.startsWith('resume')?'selected':''}" href="#resume" ${r.startsWith('resume')?'aria-current="page"':''}><span class="nav-index">↗</span>작업 이어가기</a>`+['기준과 자산','두 사업부','사업과 실행'].map(group=>`<div class="nav-group">${group}</div>${data.panels.filter(p=>p.group===group).map(p=>`<a href="#${p.id}" class="${r===p.id?'selected':''}" ${r===p.id?'aria-current="page"':''}><span class="nav-index">${String(data.panels.indexOf(p)+1).padStart(2,'0')}</span>${p.title}</a>`).join('')}`).join('');
 }
 function feedState(feed){
   const checked=validTime(feed.checkedAt),parts=[escape(feed.source||'AI 실행 환경')];
@@ -116,7 +116,7 @@ function home(){
 }
 function gallery(panel){
   if(panel.id==='mascots')return `<div class="mascot-grid">${[['kkamong','까몽'],['marin','마린'],['mongle','몽글']].map(([id,name])=>`<figure><img src="/asset/${id}" alt="${name} 승인 본체" data-synk-mascot="${name}"><figcaption><b>${name}</b><a href="/asset/${id}?original=1" target="_blank" rel="noopener">4K 원본 열기 ↗</a></figcaption></figure>`).join('')}</div>`;
-  if(panel.id==='brand')return `<div class="logo-grid">${['synk','synk-lab','synk-shift','synk-pulse'].map(n=>`<a href="/asset/${n}-logo?original=1" target="_blank" rel="noopener"><img src="/asset/${n}-logo" alt="${n.toUpperCase()} 승인 로고"><span>원본 열기 ↗</span></a>`).join('')}</div><div class="swatches">${['paper','ink','coral','lapis','meadow','butter'].map(c=>`<div><span class="swatch swatch-${c}"></span><b>${c}</b></div>`).join('')}</div>`;
+  if(panel.id==='brand')return `<div class="logo-grid">${['synk','synk-entertainment','synk-shift','synk-pulse'].map(n=>`<a href="/asset/${n}-logo?original=1" target="_blank" rel="noopener"><img src="/asset/${n}-logo" alt="${n.toUpperCase().replace('-',' ')} 승인 로고"><span>원본 열기 ↗</span></a>`).join('')}</div><div class="swatches">${['paper','ink','coral','lapis','meadow','butter'].map(c=>`<div><span class="swatch swatch-${c}"></span><b>${c}</b></div>`).join('')}</div>`;
   return '';
 }
 async function panelPage(panel){

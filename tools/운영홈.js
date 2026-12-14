@@ -69,7 +69,8 @@ function assets(root){
     const folder=path.posix.dirname(token['재질']['펠트']['정본사진']['평상복']);
     for(const [id,name] of [['mongle','몽글'],['kkamong','까몽'],['marin','마린']])items.push({id,name,file:folder+'/'+name+'_본체.png'});
   }catch{}
-  for(const name of ['SYNK','SYNK-LAB','SYNK-SHIFT','SYNK-PULSE'])items.push({id:name.toLowerCase()+'-logo',file:'docs/홍보물/마케팅실행_20260909/브랜드킷/배치용/'+name+'-Ink.png'});
+  // 12-09 통합 로고 정본: 회사 간판 셋(SYNK, 엔터테인먼트, SHIFT)과 PULSE 서비스 로고, 밝은 바탕용 검정 판
+  for(const [id,name] of [['synk','master'],['synk-entertainment','entertainment'],['synk-shift','shift'],['synk-pulse','pulse']])items.push({id:id+'-logo',file:'docs/디자인/브랜드로고_정본_20261209/svg/synk-'+name+'-dark.svg'});
   return items;
 }
 function state(root,{backupRoot,hermesHome=path.resolve(root)===DEFAULT_ROOT?path.join(process.env.LOCALAPPDATA||os.homedir(),'hermes'):null,snsCacheFile}={}){
