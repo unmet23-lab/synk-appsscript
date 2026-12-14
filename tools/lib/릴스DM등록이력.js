@@ -166,6 +166,13 @@ function readHistory(repo, registrationRoot = path.join(os.homedir(), 'SYNK_보�
     }
     return [...occupied.get(folder)].some(post => post !== url);
   }
+  // 12-15 — 키워드가 다른 릴스의 계획이 같은 자료 폴더를 가리킨 적이 있으면 공용 자료 폴더로 본다. 그 폴더의 등록 파일 주인을
+  // 이력이 찾지 못해도(주인 계획이 치워졌거나 영상이 원본창고로 옮겨져 지문 대조가 안 될 때) 같은 폴더에 두 번째 등록 파일을 올리면
+  // Talk가 manifest_already_exists로 막아, 전용 폴더 준비 없이 계획만 되풀이하다 「대조 필요」로 굳는다(PDF합치기 · 받아쓰기 · 가계부엑셀)
+  const sharedFolder = (folder, keyword) => files.some(({ plan }) =>
+    (plan?.items || []).some(item => item?.dm?.resource?.folder_id === folder && item.dm.keyword !== keyword));
+  const folderTaken = (candidate, url) =>
+    folderInUse(candidate.draft.dm.resource.folder_id, url) || sharedFolder(candidate.draft.dm.resource.folder_id, candidate.keyword);
   return candidate => {
     const url = canonical(candidate.url);
     if (!url) return pending('게시물 주소를 대조해야 합니다.');
@@ -224,7 +231,7 @@ function readHistory(repo, registrationRoot = path.join(os.homedir(), 'SYNK_보�
     const [existing] = relevant;
     if (!existing) {
       if (trace) return trace;
-      return folderInUse(candidate.draft.dm.resource.folder_id, url)
+      return folderTaken(candidate, url)
         ? { state: 'resource_folder_in_use', reason: '기존 DM 등록본이 있는 폴더입니다. 이 편의 전용 자료 폴더를 확인해 주세요.' }
         : null;
     }
@@ -238,7 +245,7 @@ function readHistory(repo, registrationRoot = path.join(os.homedir(), 'SYNK_보�
     }
     // GA2 — 미실행 옛 계획과만 다르더라도, 지금 후보의 자료 폴더를 기존 등록본이 쓰고 있으면(예: dm-폴더.json이 지워져 공용 폴더로 돌아감)
     // 교체 가능으로 보지 않고 폴더 점유로 알린다 → 자동화가 전용 폴더 준비부터 다시 한다
-    if (existing.replaceableDraftMismatch && folderInUse(candidate.draft.dm.resource.folder_id, url)) {
+    if (existing.replaceableDraftMismatch && folderTaken(candidate, url)) {
       return { state: 'resource_folder_in_use', reason: '기존 DM 등록본이 있는 폴더입니다. 이 편의 전용 자료 폴더를 확인해 주세요.' };
     }
     return existing;

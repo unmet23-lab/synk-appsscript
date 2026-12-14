@@ -736,6 +736,25 @@ test('GA2 — 전용 폴더 기록이 사라져 후보가 기존 등록본이 �
   assert.equal(run({ ...args, episodes: [examples[0].episode] }).results[0].state, 'previously_prepared');
 });
 
+test('12-15 — 키워드가 다른 릴스의 계획이 같은 자료 폴더를 가리킨 적이 있으면, 등록 주인을 찾지 못해도 공용 폴더로 보고 resource_folder_in_use', t => {
+  const { files, options } = fixture(t);
+  const real = { ...options, historyFor: undefined };
+  const 공용 = read(files[0].draft).dm.resource.folder_id;
+  assert.equal(read(files[1].draft).dm.resource.folder_id, 공용);
+  files.forEach(f => { const d = read(f.draft); delete d._첫DM?.등록; save(f.draft, d); });
+  const args = { ...real, write: true, allowUnappliedRefresh: true };
+  // 1편만 공용 폴더로 계획을 세운다(승인 · 등록 기록은 없다 — Talk에 두 번째 등록 파일을 올리면 막히는 자리)
+  assert.equal(run({ ...args, episodes: [examples[1].episode] }).prepared.length, 1);
+  const r = run({ ...args, episodes: [examples[0].episode] });
+  assert.deepEqual(r.prepared, [], '공용 폴더로 새 계획을 만들지 않는다');
+  assert.deepEqual(r.results.map(x => x.state), ['resource_folder_in_use']);
+  // 전용 폴더(곁 파일 적용)로 바뀌면 계획을 세운다
+  const d0 = read(files[0].draft);
+  d0.dm.resource.folder_id = 'DEDICATEDFOLDER_0002';
+  save(files[0].draft, d0);
+  assert.equal(run({ ...args, episodes: [examples[0].episode] }).prepared.length, 1);
+});
+
 // ── 12-06 v4 검수(auto-3p-t1-dm-v4-20261206) 회귀 ─────────────
 
 test('GA3 — v3 장부에서 게시 영수증만 보고 applied로 찍힌 행은 v4 이전 때 Talk 등록 완료 근거가 없으면 committing으로 보정하고, 완료 근거가 있는 행만 applied로 둔다', t => {
