@@ -211,6 +211,18 @@ test('사장님 수업 신청', async t => {
     }
     assert.deepEqual(posts,[]);
   });
+  await t.test('인원 오류가 떠도 인원과 방식은 두 칸 배치를 유지한다',async t=>{
+    for (const width of [421,1440]) {
+      const {page:p,posts}=await visit(t,opening,width);
+      await p.fill('#day','2027-02-20');
+      await p.locator('#submit-btn').click();
+      const [people,mode,error]=await Promise.all(['#people','#mode','#form-error'].map(id=>p.locator(id).boundingBox()));
+      assert.ok(Math.abs(people.y-mode.y)<2);
+      assert.ok(mode.x>people.x);
+      assert.ok(error.y>=people.y+people.height);
+      assert.equal(posts.length,0);
+    }
+  });
   await t.test('브라우저에서 이동이 취소되면 성공을 단정하거나 다시 전송하지 않고 재시도를 허용한다',async t=>{
     const {page:p,posts}=await visit(t);
     await p.fill('#day','2027-02-20');
@@ -226,6 +238,12 @@ test('사장님 수업 신청', async t => {
     await p.locator('#submit-btn:disabled').waitFor();
     assert.ok(await p.isDisabled('#free'));
     assert.ok(await p.isDisabled('#custom'));
+    await p.evaluate(()=>{
+      window.dispatchEvent(new Event('focus'));
+      document.dispatchEvent(new Event('visibilitychange'));
+    });
+    assert.ok(await p.isDisabled('#custom') && await p.isDisabled('#free'));
+    assert.ok(await p.isChecked('#custom') && !await p.isChecked('#free'));
     await p.locator('#submit-btn:enabled').waitFor({timeout:21000});
     assert.deepEqual(posts,[]);
     assert.ok(await p.locator('#form-error').isVisible());

@@ -130,8 +130,8 @@
 
   function syncCourseUI(isOpen) {
     var isCustom = currentCourse === 'custom';
-    radioCustom.disabled = !isOpen; radioCustom.checked = isCustom; radioCustom.tabIndex = (isCustom || allFreeExpired) ? 0 : -1;
-    radioFree.disabled = !isOpen || allFreeExpired; radioFree.checked = !isCustom; radioFree.tabIndex = (!isCustom && !allFreeExpired) ? 0 : -1;
+    radioCustom.disabled = !isOpen || isSubmitting; radioCustom.checked = isCustom; radioCustom.tabIndex = (isCustom || allFreeExpired) ? 0 : -1;
+    radioFree.disabled = !isOpen || allFreeExpired || isSubmitting; radioFree.checked = !isCustom; radioFree.tabIndex = (!isCustom && !allFreeExpired) ? 0 : -1;
     tabCustom.classList.toggle('is-checked', isCustom);
     tabFree.classList.toggle('is-checked', !isCustom); tabFree.classList.toggle('is-disabled', !isOpen || allFreeExpired); if (tabFreeLabel) tabFreeLabel.textContent = allFreeExpired ? '1기 무료 실습 (마감)' : '1기 무료 실습 (1회)';
 
