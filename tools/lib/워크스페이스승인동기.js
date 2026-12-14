@@ -31,7 +31,7 @@ const 경로들 = Object.freeze({ sync: '/api/ops-approvals/sync', logout: '/api
 const 한도 = Object.freeze({ items: 200, bytes: 850 * 1024, title: 200, summary: 500, detail: 4500, label: 40, url: 1000, metaText: 200,
   patchFiles: 30, patchFile: 300, choices: 6, choiceName: 120, choiceDescription: 500, result: 300, ackIds: 200, handoff: 20, fingerprint: 128 });
 const 최근ms = 14 * 24 * 3600_000;
-const 종류바꿈 = Object.freeze({ 'reels-dm': 'reels-dm', 'server-patch': 'auto-patch', 'sales-followup': 'sales-followup' });
+const 종류바꿈 = Object.freeze({ 'reels-dm': 'reels-dm', 'server-patch': 'auto-patch', 'sales-followup': 'sales-followup', 'inquiry-reply': 'inquiry-reply' });
 const 서버상태들 = Object.freeze(['pending', 'approved', 'rejected', 'executing', 'executing_reject', 'done', 'done_rejected', 'failed', 'needs_reconciliation', 'superseded']);
 const 진행상태들 = Object.freeze(['pending', 'approved', 'rejected', 'executing', 'executing_reject']);
 // 다시 보내도 결과가 같은(영구) 건너뜀 — 로컬에서 무효를 확정한 결정이라 invalidAckIds로 돌려줘 서버 대기에서만 지운다(「PC가 받음」으로 기록하지 않는다).
@@ -173,6 +173,12 @@ function 마스킹글(s) {
 }
 const 한줄 = (s, 최대) => 마스킹글(s).replace(제어, ' ').replace(/[\r\n\t]+/g, ' ').replace(/\s{2,}/g, ' ').trim().slice(0, 최대).trim();
 const 여러줄 = (s, 최대) => 마스킹글(s).replace(/\r\n?/g, '\n').replace(제어, '').slice(0, 최대);
+/** 카드 상세에 보일 모습(가림 · 줄바꿈 맞춤 · 제어 문자 뺌, 길이는 자르지 않는다). 밖으로 나갈 글은 이 모습과 같아야 한다(tools/문의답장 초안검사) */
+const 상세모습 = (s) => 여러줄(s, Number.MAX_SAFE_INTEGER);
+/** 운영 승인함 카드 상세로 실제 올라가는 모습(상세모습에 4,500자 한도까지). 문의 답장은 보내기 직전에 승인한 카드의 글이 이 모습에 다 들어 있는지 본다 */
+const 상세보임 = (s) => 여러줄(s || '', 한도.detail);
+// 상세를 자르지 않는 종류 — 승인하면 카드에 보인 본문이 그대로 밖으로 나간다
+const 전문종류들 = Object.freeze(['inquiry-reply']);
 const 시각 = (...후보) => {
   for (const v of 후보) {
     if (typeof v !== 'string' || !ISO꼴.test(v)) continue;
@@ -204,7 +210,8 @@ function 결과칸(it) {
   const 결과 = it.result && typeof it.result === 'object' ? it.result : {};
   return 빈칸뺌({
     resultSummary: 여러줄(it.resultSummary || (typeof 결과.summary === 'string' && !/^\s*[{[]/.test(결과.summary) ? 결과.summary : ''), 한도.result).trim(),
-    errorSummary: 여러줄(it.errorSummary || 결과.error || it.lastError || '', 한도.result).trim(),
+    // 다시 시도 끝에 성공한 항목에는 앞 시도의 오류(lastError)를 지금 오류로 보이지 않는다(12-13 GPT GA2)
+    errorSummary: 여러줄(it.errorSummary || 결과.error || (['done', 'done_rejected'].includes(it.status) ? '' : it.lastError) || '', 한도.result).trim(),
   });
 }
 
@@ -227,6 +234,15 @@ function 액션항목(it) {
     summary = '24시간 서버가 만든 변경이 미리 검사를 통과했어요. 시험한 뒤 반영할까요?';
     const 파일들 = (Array.isArray(m.files) ? m.files : []).map((f) => 상대경로(typeof f === 'string' ? f : f?.path || f?.경로)).filter(Boolean).slice(0, 한도.patchFiles);
     meta = { patchFiles: 파일들, checksPassed: true, stage: 한줄(m.jobId, 한도.metaText) };
+  } else if (kind === 'inquiry-reply') {
+    // 홈페이지 문의 답장(12-12, tools/문의답장). 카드 제목 · 요약은 그 실행기가 이름 · 주소 · 연락처 없이 만들어 meta에 싣는다.
+    // 메일 주소 · 전화번호는 아래 한줄 · 여러줄의 마스킹이 한 번 더 가린다. 답을 기다린 날수는 「보낸 지」 칸(daysSinceSent)으로 보인다
+    title = typeof m.cardTitle === 'string' && m.cardTitle.trim() ? m.cardTitle : '홈페이지 문의 답장 초안';
+    // 요약이 비면 기본 문장을 쓰되, 시험 카드는 메일이 나가지 않는다고 말한다(화면 안내와 같은 말, 12-13 GPT GA3)
+    summary = typeof m.cardSummary === 'string' && m.cardSummary.trim() ? m.cardSummary
+      : m.test === true ? '기능 점검 문의로 만든 시험 카드예요. 승인해도 메일은 나가지 않아요.' : '찾은 맥락과 답장 초안을 읽고 보낼지 정해 주세요. 승인하면 회사 메일로 바로 나가요.';
+    // 시험 카드(기능 점검 문의)는 test 표시를 실어 화면이 「메일이 나가요」 대신 「시험이라 나가지 않아요」를 보이게 한다(12-12 GPT GA16)
+    meta = { ...(Number.isSafeInteger(m.waitingDays) && m.waitingDays >= 0 ? { daysSinceSent: m.waitingDays } : {}), ...(m.test === true ? { test: true } : {}) };
   } else {
     const 단계이름 = { initial: '첫 연락', followup1: '첫 팔로업', followup2: '마지막 팔로업' };
     title = `영업 팔로업 초안${m.org ? ` (${m.org})` : ''}`;
@@ -1152,9 +1168,19 @@ function 스냅샷짓기({ env = process.env, repoRoot, 액션상태파일, 시�
     const i = items.map(진행).lastIndexOf(false);
     items.splice(i, 1);
   }
+  // 승인하면 본문이 그대로 밖으로 나가는 카드(문의 답장)는 상세를 자르지 않는다. 다 실을 수 없으면 아래에서 통째로 빼서
+  // 이번 판에는 보이지 않게 한다(잘린 글을 보고 승인한 뒤 PC가 다 보내는 일이 없게, 12-12 GPT GA9).
+  // 다른 종류의 상세를 1,500자 아래로 줄이기 전에 문의 답장 카드부터 뺀다(새 종류 때문에 원래 카드의 상세가 더 줄지 않게, 12-12 GPT GA8)
   for (const 줄임 of [1500, 500, 0]) {
     if (바이트(판) <= 한도.bytes) break;
-    items = items.map((x) => (x.detail && x.detail.length > 줄임 ? { ...x, detail: x.detail.slice(0, 줄임) } : x)).map((x) => (x.detail === '' ? (({ detail: _d, ...남 }) => 남)(x) : x));
+    if (줄임 < 1500) {
+      while (바이트(판) > 한도.bytes && items.some((x) => 전문종류들.includes(x.kind))) {
+        items.splice(items.map((x) => 전문종류들.includes(x.kind)).lastIndexOf(true), 1);
+        판.items = items;
+      }
+      if (바이트(판) <= 한도.bytes) break;
+    }
+    items = items.map((x) => (!전문종류들.includes(x.kind) && x.detail && x.detail.length > 줄임 ? { ...x, detail: x.detail.slice(0, 줄임) } : x)).map((x) => (x.detail === '' ? (({ detail: _d, ...남 }) => 남)(x) : x));
     판.items = items;
   }
   while (바이트(판) > 한도.bytes && items.length) items.pop();
@@ -1176,7 +1202,7 @@ function 기본ack경로(env = process.env, 액션상태파일) {
   const 로컬 = 로컬앱데이터(env) || (시험자리인가(env) ? path.join(os.tmpdir(), `synk-test-localappdata-${process.pid}`) : path.join(os.homedir(), 'AppData', 'Local'));
   return path.join(로컬, 'synk', 'telegram-actions', 'workspace-sync-ack.json');
 }
-const 기동종류들 = Object.freeze(['reels-dm', 'auto-patch', 'sales-followup']);
+const 기동종류들 = Object.freeze(['reels-dm', 'auto-patch', 'sales-followup', 'inquiry-reply']);
 /** 기동 대기 한 줄을 고른다 — 아는 종류와(있으면) 절대 경로 저장소 · 실행뿌리(결정을 반영한 도구 저장소)만 */
 function 기동줄(x) {
   const kind = typeof x === 'string' ? x : x?.kind;
@@ -1444,6 +1470,8 @@ function 트랙명령(kind, repoRoot = 뿌리, 대상) {
     'reels-dm': [t('릴스DM자동연결.js'), '--실행', ...곳],
     'auto-patch': [t('자동화서버/대기패치처리.cjs'), '--승인반영', ...곳],
     'sales-followup': [t('영업자동화/cli.mjs'), '동기화', '--실행'],
+    // 문의 답장은 결정 처리만 한다(새 초안 쓰기와 카본 호출은 30분 예약 「SYNK 문의 답장」이 맡는다)
+    'inquiry-reply': [t('문의답장/cli.mjs'), '결정처리', '--실행'],
   }[kind] || null;
 }
 /** 띄운 자식이 실제로 시작됐는지(spawn) 실패했는지(error) 먼저 오는 이벤트로 가린다. EventEmitter가 아닌 단순 가짜 자식은
@@ -1804,7 +1832,9 @@ async function 동기화실행({ env = process.env, repoRoot, connect, dryRun = 
       if (띄운.size) ack쓰기(ack경로, ack읽기(ack경로), clock(), undefined, { pendingTriggers: ack판읽기(ack경로).pendingTriggers.filter((x) => !띄운.has(기동열쇠(x))) });
       기동 = 띄움.map(({ 원래: _원래, ...x }) => x);
     }
-    return { ok: true, sent: true, ...기본, bytes: 판1.bytes, counts: 판1.counts, first: 응답요약(r1), second: r2?.error ? r2 : 응답요약(r2),
+    // 첫 판에 실린 전문 카드(문의 답장)의 항목 id. 판이 넘쳐 빠진 카드를 부른 쪽이 반영된 것으로 보지 않게 한다(12-13 GPT GC5)
+    const fullItems = (판1.snapshot?.items || []).filter((x) => 전문종류들.includes(x.kind)).map((x) => x.id);
+    return { ok: true, sent: true, ...기본, bytes: 판1.bytes, counts: 판1.counts, fullItems, first: 응답요약(r1), second: r2?.error ? r2 : 응답요약(r2),
       ...(r3 ? { third: r3?.error ? r3 : 응답요약(r3) } : {}),
       applied: 반영, skippedDecisions: 건너뜀, deferred: 보류, acked: 새ack, invalidAcked: 새무효ack, orphansCleared: 고아정리, triggered: 기동,
       media: { ready: 미디어표.size, uploaded: 새로올림, failed: 미디어실패.map((x) => ({ token: x.token || '', reason: x.reason || '', error: x.error || '' })), missing: 빠진미디어,
@@ -1833,7 +1863,7 @@ function 트랙작업들(반영, { env, 액션상태파일, repoRoot, 지정됨,
   let 공용 = null;
   try { 공용 = require('./공용작업본.js').공용작업본(뿌리); } catch { 공용 = null; }
   for (const x of 반영) {
-    if (!['reels-dm', 'auto-patch', 'sales-followup'].includes(x.kind)) continue;
+    if (!['reels-dm', 'auto-patch', 'sales-followup', 'inquiry-reply'].includes(x.kind)) continue;
     if (x.kind === 'auto-patch') {
       const 적힌 = 항목(x.id)?.meta?.repoRoot;
       if (typeof 적힌 === 'string' && 적힌) {
@@ -1912,7 +1942,7 @@ module.exports = {
   미디어, 미디어검사이유, 시안첨부들, 미디어파일검사, 시안미디어올리기, 시안미디어준비, 미디어캐시경로, 미디어캐시읽기, 미디어캐시쓰기, 미디어캐시빼기, 토큰게시표시, 후속결정반영, 후속장부경로, 운영상태경로,
   시안첨부해시들, 시안카드지문, 시안미디어칸, 워크스페이스채널시안, 후속구조, 후속장부상대글,
   로컬앱데이터, 임시폴더안, 미디어읽기판, 첨부해시하나, 읽을수없는첨부, 미디어뒤로기동, 미디어만올리기, 일시미디어실패,
-  토큰기록쓰기, 사라진첨부기록, 후속슬롯완전, 등록해시들, 미디어잠금경로,
+  토큰기록쓰기, 사라진첨부기록, 후속슬롯완전, 등록해시들, 미디어잠금경로, 상세모습, 상세보임, 전문종류들,
 };
 
 /**

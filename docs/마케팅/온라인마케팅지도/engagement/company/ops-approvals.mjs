@@ -1,5 +1,6 @@
 // 운영 승인함(2026-12-07, docs/설계_워크스페이스_운영승인함_20261207.md). 릴스 댓글 DM, 서버 대기 패치, 영업 팔로업, 시안 승인 네 가지
 // 자동화의 승인 대기를 관리자 워크스페이스 한 화면에서 보고 결정한다. 회사 서버는 PC의 실행기에 직접 닿지 않는다.
+// 12-12부터 홈페이지 문의 답장 초안(inquiry-reply, PC tools/문의답장)도 같은 판으로 온다. 승인하면 PC가 문의 접수의 직접 메일 보내기 경로로 보낸다.
 // PC 도구(tools/워크스페이스승인동기.js)가 마스킹한 판(snapshot)을 sync로 올리고, 같은 응답으로 아직 가져가지 않은 결정(pendingDecisions)을 받는다.
 // PC가 결정을 로컬에 멱등 기록하면 그 decisionId를 다음 sync의 ackIds로 돌려주고, 서버는 그때서야 대기 결정을 지운다(2단계 확정).
 // 저장은 documents 표의 세 종류(opsApprovals, opsApprovalDecisions, opsApprovalMeta)뿐이라 스키마가 바뀌지 않는다.
@@ -21,7 +22,9 @@ export const OPS_APPROVAL_LIMITS=Object.freeze({bytes:900*1024,items:200,ackIds:
   label:40,url:1000,fingerprint:128,metaText:200,patchFiles:30,patchFile:300,choices:6,choiceName:120,choiceDescription:500,
   resultSummary:300,errorSummary:300,feedback:600,ackKeep:500,futureSkewMs:5*60000,count:1000000,
   media:4,mediaLabel:80,mediaBytes:25*1024*1024,mediaDocs:2000,mediaOrphanMs:14*86400000,mediaPurgeMs:24*3600000,mediaTouchMs:86400000});
-export const OPS_APPROVAL_ITEM_KINDS=Object.freeze(['reels-dm','auto-patch','sales-followup','preview-approval','hit-followup']);
+export const OPS_APPROVAL_ITEM_KINDS=Object.freeze(['reels-dm','auto-patch','sales-followup','preview-approval','hit-followup','inquiry-reply']);
+// 항목이 있을 때만 세는 종류(예전 화면과 PC가 읽는 네 칸 꼴 byKind를 그대로 둔다).
+const OPS_APPROVAL_COUNT_WHEN_PRESENT=Object.freeze(['hit-followup','inquiry-reply']);
 // 시안 미리보기 파일 형식. 영상 둘, 그림 둘(studio-media.mjs receiveStudioMedia가 매직 바이트와 확장자를 맞춰 본다).
 export const OPS_APPROVAL_MEDIA_TYPES=Object.freeze({'image/png':'image','image/jpeg':'image','video/mp4':'video','video/webm':'video'});
 export const OPS_APPROVAL_STATUSES=Object.freeze(['pending','approved','rejected','executing','executing_reject','done','done_rejected','failed','needs_reconciliation','superseded']);
@@ -35,7 +38,7 @@ const SNAPSHOT_ID='latest';
 const META_ID='meta';
 const ROOT_KEYS=['version','generatedAt','channel','ackIds','invalidAckIds','serverHandoff','items','pullDecisions'];
 const ITEM_KEYS=['id','kind','title','summary','detail','status','fingerprint','createdAt','updatedAt','okLabel','noLabel','url','meta'];
-const META_KEYS=['account','episode','keyword','brand','stage','daysSinceSent','patchFiles','checksPassed','choices','recommended','resultSummary','errorSummary','decidedSource','media'];
+const META_KEYS=['account','episode','keyword','brand','stage','daysSinceSent','patchFiles','checksPassed','choices','recommended','resultSummary','errorSummary','decidedSource','media','test'];
 const MEDIA_KEYS=['id','kind','mimeType','byteSize','label'];
 const HANDOFF_KEYS=['job','applied24h','applied7d','already7d','conflict7d','rejected7d','pending','verdict','canDisableApp'];
 const HANDOFF_COUNTS=['applied24h','applied7d','already7d','conflict7d','rejected7d','pending'];
@@ -100,6 +103,8 @@ function itemMeta(raw,field){
     if(raw[key]!==undefined)out[key]=text(raw[key],OPS_APPROVAL_LIMITS.metaText,`${field}.${key}`,{lines:false});
   if(raw.daysSinceSent!==undefined)out.daysSinceSent=count(raw.daysSinceSent,`${field}.daysSinceSent`);
   if(raw.checksPassed!==undefined){if(typeof raw.checksPassed!=='boolean')invalid(`${field}.checksPassed`);out.checksPassed=raw.checksPassed;}
+  // 12-12 문의 답장 시험 카드(기능 점검 문의로 만든 것): 승인해도 메일이 나가지 않는다는 표시
+  if(raw.test!==undefined){if(typeof raw.test!=='boolean')invalid(`${field}.test`);out.test=raw.test;}
   if(raw.resultSummary!==undefined)out.resultSummary=text(raw.resultSummary,OPS_APPROVAL_LIMITS.resultSummary,`${field}.resultSummary`);
   if(raw.errorSummary!==undefined)out.errorSummary=text(raw.errorSummary,OPS_APPROVAL_LIMITS.errorSummary,`${field}.errorSummary`);
   if(raw.patchFiles!==undefined){
@@ -262,8 +267,8 @@ export function createOpsApprovalsService({store,clock=()=>Date.now(),hitFollowu
     return doc.items.map(item=>{const pending=open.get(item.id);return viewItem(item,pending&&pending.fingerprint===item.fingerprint?pending:null,acked);});
   }
   function countsOf(items){
-    // 상위 25% 후속 제안(hit-followup)은 항목이 있을 때만 센다(예전 화면과 PC가 읽는 네 칸 꼴을 그대로 둔다).
-    const byKind=Object.fromEntries(OPS_APPROVAL_ITEM_KINDS.filter(kind=>kind!=='hit-followup').map(kind=>[kind,0]));
+    // 상위 25% 후속 제안(hit-followup)과 문의 답장(inquiry-reply)은 항목이 있을 때만 센다(예전 화면과 PC가 읽는 네 칸 꼴을 그대로 둔다).
+    const byKind=Object.fromEntries(OPS_APPROVAL_ITEM_KINDS.filter(kind=>!OPS_APPROVAL_COUNT_WHEN_PRESENT.includes(kind)).map(kind=>[kind,0]));
     const counts={total:items.length,pending:0,waitingPc:0,active:0,done:0,byKind};
     for(const item of items){
       byKind[item.kind]=(byKind[item.kind]||0)+1;

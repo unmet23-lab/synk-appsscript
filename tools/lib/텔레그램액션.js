@@ -42,7 +42,8 @@ let 승인모듈 = null;
 const 승인 = () => (승인모듈 ||= require('../시안승인.js'));
 
 const 뿌리 = path.resolve(__dirname, '..', '..');
-const 종류들 = Object.freeze(['reels-dm', 'server-patch', 'sales-followup']);
+// inquiry-reply(12-12): 홈페이지 문의 답장 초안(tools/문의답장). 승인하면 그 실행기가 문의 접수의 직접 메일 경로로 보낸다
+const 종류들 = Object.freeze(['reels-dm', 'server-patch', 'sales-followup', 'inquiry-reply']);
 const 완료상태들 = Object.freeze(['done', 'done_rejected', 'failed', 'needs_reconciliation']);
 // 이 상태 중 하나라도 같은 (kind, refId, fingerprint)로 있으면 다시 보내지 않는다(CA4) — superseded만 새로 보낼 수 있다
 const 중복상태들 = Object.freeze(['sending', 'pending', 'approved', 'rejected', 'executing', 'executing_reject', ...완료상태들]);

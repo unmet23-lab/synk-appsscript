@@ -532,6 +532,275 @@ test('메일 중계 켜짐 시 직접 발송 성공(상태 replied 및 replySent
   assert.equal(failRes.status, 502);
 });
 
+test('문의 메일 보내기는 받는 분마다 한 줄로 서고, 보내는 쪽이 본 발송 기록이 그사이 바뀌었으면 보내기 전에 409로 거절한다(문의 답장 GD2)', async t => {
+  const sentPayloads = [];
+  let hold = null;
+  const mailFetch = async (_url, init) => {
+    const body = JSON.parse(String(init?.body || '{}'));
+    if (body.op === 'ping') {
+      return new Response(JSON.stringify({ status: 'ok', version: 1, remaining: 50 }), { status: 200, headers: { 'content-type': 'application/json' } });
+    }
+    sentPayloads.push(body);
+    if (hold) await hold;
+    return new Response(JSON.stringify({ ok: true, status: 'sent', version: 1 }), { status: 200, headers: { 'content-type': 'application/json' } });
+  };
+  // 같은 분(빵집)이 문의를 하나 더 냈다
+  const f = await fixture(t, { mailFetch, extraResponses: [{ responseId: 'resp-crm-901', email: 'Owner@Hanok-Bakery.example.test', type: 'PULSE · 제작 협업·작품 이용·광고', message: '견적서 파일도 함께 받을 수 있을까요?', hoursAgo: 2 }] });
+  const relayUrl = 'https://script.google.com/macros/s/AKfycb123456789012345678901234/exec';
+  assert.equal((await f.req('/api/settings/pulse-mail', { body: { relayUrl } })).status, 200);
+  assert.equal((await f.req('/api/settings/pulse-mail/ping', { body: {} })).status, 200);
+  assert.equal((await f.req('/api/settings/pulse-mail', { body: { enabled: true } })).status, 200);
+  await f.req('/api/website-inquiries/configure', { body: { enabled: true, revision: 0 } });
+  await f.req('/api/website-inquiries/collect', { body: {} });
+  const 목록 = async () => (await f.req('/api/website-inquiries')).data.items;
+  const inqs = await 목록();
+  const [a, b] = inqs.filter(i => i.email.toLowerCase() === 'owner@hanok-bakery.example.test').sort((x, y) => x.createdAt.localeCompare(y.createdAt));
+  assert.ok(a && b && a.id !== b.id, '같은 분의 문의 두 건');
+  const 보내기 = (row, extra = {}) => f.req(`/api/website-inquiries/${encodeURIComponent(row.id)}/send-reply`, {
+    body: { confirmSend: true, subject: '견적 안내드립니다', body: `안녕하세요, ${row.id.slice(0, 6)} 문의에 답변드립니다.`, revision: row.revision, ...extra },
+  });
+
+  // ① 담당자가 b로 먼저 직접 답장했다. 자동화가 b의 발송 기록을 「없음」으로 본 채 a로 보내면 메일을 내지 않고 409로 거절한다
+  assert.equal((await 보내기(b)).status, 200);
+  assert.equal(sentPayloads.length, 1);
+  const 늦음 = await 보내기(a, { expectSent: { [a.id]: null, [b.id]: null } });
+  assert.equal(늦음.status, 409);
+  // 일반 오류 응답은 SYNK_로 시작하는 코드만 싣는다. 문의 답장이 이 코드로 「그사이 다른 답장이 나감」을 알아본다
+  assert.equal(늦음.data?.code, 'SYNK_INQUIRY_SENT_MEANWHILE');
+  assert.equal(sentPayloads.length, 1, '거절한 보내기는 메일을 내지 않는다');
+  assert.equal((await 목록()).find(i => i.id === a.id).status, a.status, '거절한 문의의 상태는 그대로다');
+
+  // ② 보내는 쪽이 본 기록이 지금과 같으면 보낸다
+  const meta = (await f.req('/api/crm/inquiry-meta')).data.byId;
+  const b때 = Date.parse(meta[b.id].replySentAt);
+  assert.ok(Number.isFinite(b때));
+  assert.equal((await 보내기(a, { expectSent: { [a.id]: null, [b.id]: b때 } })).status, 200);
+  assert.equal(sentPayloads.length, 2);
+
+  // ③ 꼴이 다른 확인 값은 보내지 않고 400이다(배열, 글 시각, 이상한 문의 id)
+  const 지금a = (await 목록()).find(i => i.id === a.id);
+  // 발송한 b를 「없음」으로 본 항목 뒤에 꼴이 틀린 항목이 있어도 409가 아니라 400이다. Date가 나타낼 수 없는 시각도 꼴이 틀린 값이다(11회차 GPT)
+  for (const expectSent of [[], { [b.id]: String(b때) }, { '../x': null }, { [b.id]: null, '../x': null }, { [a.id]: 8640000000000001 }]) {
+    const 틀림 = await 보내기(지금a, { expectSent });
+    assert.equal(틀림.status, 400, JSON.stringify(expectSent));
+    assert.equal(틀림.data?.code, 'SYNK_INQUIRY_BAD_EXPECT_SENT');
+  }
+  assert.equal(sentPayloads.length, 2);
+
+  // ④ 같은 분께 두 보내기가 겹치면 뒤 보내기는 앞 보내기가 끝나기를 기다렸다가 바뀐 번호를 보고 409로 거절한다(줄이 없으면 둘 다 나간다)
+  const 학생 = (await 목록()).find(i => i.email === 'student@ub-path.example.test');
+  let 풀기;
+  hold = new Promise(resolve => { 풀기 = resolve; });
+  const 앞 = 보내기(학생, { body: '안녕하세요, 서류 안내드립니다.' });
+  const 뒤 = 보내기(학생, { body: '안녕하세요, 다른 안내드립니다.' });
+  try {
+    for (let i = 0; i < 50 && sentPayloads.length < 3; i++) await new Promise(r => setTimeout(r, 10));
+    assert.equal(sentPayloads.length, 3, '앞 보내기가 중계에 닿았다');
+    await new Promise(r => setTimeout(r, 30));
+    assert.equal(sentPayloads.length, 3, '뒤 보내기는 줄에서 기다린다');
+  } finally {
+    // 단정이 깨져도 붙잡은 중계를 풀어 서버가 닫히게 한다(시험이 멈추지 않고 실패로 끝난다)
+    풀기();
+    hold = null;
+  }
+  const [앞답, 뒤답] = await Promise.all([앞, 뒤]);
+  assert.equal(앞답.status, 200);
+  assert.equal(뒤답.status, 409);
+  assert.equal(sentPayloads.length, 3, '같은 분께 한 통만 나갔다');
+});
+
+test('보내는 쪽이 마지막으로 읽은 뒤 같은 분의 새 문의가 들어오면 확인 값에 없는 문의로 보고 보내기 전에 409로 돌려보낸다. 사람이 그 새 문의로 먼저 답했으면 그사이 발송이다(13회차 GPT)', async t => {
+  const sentPayloads = [];
+  const mailFetch = async (_url, init) => {
+    const body = JSON.parse(String(init?.body || '{}'));
+    if (body.op === 'ping') {
+      return new Response(JSON.stringify({ status: 'ok', version: 1, remaining: 50 }), { status: 200, headers: { 'content-type': 'application/json' } });
+    }
+    sentPayloads.push(body);
+    return new Response(JSON.stringify({ ok: true, status: 'sent', version: 1 }), { status: 200, headers: { 'content-type': 'application/json' } });
+  };
+  // 시험 도중 같은 분의 문의를 하나 더 받으려고 받을 목록을 쥐고 있다(읽을 때마다 이 목록을 다시 본다)
+  const 더받을 = [];
+  const f = await fixture(t, { mailFetch, extraResponses: 더받을 });
+  const relayUrl = 'https://script.google.com/macros/s/AKfycb123456789012345678901234/exec';
+  assert.equal((await f.req('/api/settings/pulse-mail', { body: { relayUrl } })).status, 200);
+  assert.equal((await f.req('/api/settings/pulse-mail/ping', { body: {} })).status, 200);
+  assert.equal((await f.req('/api/settings/pulse-mail', { body: { enabled: true } })).status, 200);
+  await f.req('/api/website-inquiries/configure', { body: { enabled: true, revision: 0 } });
+  await f.req('/api/website-inquiries/collect', { body: {} });
+  const 목록 = async () => (await f.req('/api/website-inquiries')).data.items;
+  const 빵집 = i => i.email.toLowerCase() === 'owner@hanok-bakery.example.test';
+  const 처음 = (await 목록()).filter(빵집);
+  assert.equal(처음.length, 1, '처음에는 같은 분의 문의가 하나다');
+  const [a] = 처음;
+  const 보내기 = (row, extra = {}) => f.req(`/api/website-inquiries/${encodeURIComponent(row.id)}/send-reply`, {
+    body: { confirmSend: true, subject: '견적 안내드립니다', body: '안녕하세요, 문의에 답변드립니다.', revision: row.revision, ...extra },
+  });
+  // 자동 답장은 a 하나만 읽었다
+  const 본기록 = { [a.id]: null };
+  // 그 뒤 같은 분(주소의 대소문자만 다름)의 새 문의가 들어왔다
+  더받을.push({ responseId: 'resp-crm-a1new', email: 'OWNER@Hanok-Bakery.example.test', type: 'PULSE · 제작 협업·작품 이용·광고', message: '촬영 날짜도 함께 여쭙니다.', hoursAgo: 1 });
+  await f.req('/api/website-inquiries/collect', { body: {} });
+  const b = (await 목록()).find(i => 빵집(i) && i.id !== a.id);
+  assert.ok(b, '같은 분의 새 문의');
+  // ① 아무도 답하지 않은 새 문의: 다시 읽어 함께 답하게 409(문의가 바뀜)다
+  const 새문의 = await 보내기(a, { expectSent: 본기록 });
+  assert.equal(새문의.status, 409);
+  assert.equal(새문의.data?.code, 'SYNK_INQUIRY_ROWS_CHANGED');
+  assert.equal(sentPayloads.length, 0);
+  // ② 담당자가 새 문의(b)로 먼저 직접 답했다(확인 값 없는 화면 보내기는 그대로 나간다): 자동 답장은 그사이 발송(409)이다
+  assert.equal((await 보내기(b)).status, 200);
+  assert.equal(sentPayloads.length, 1);
+  const 늦음 = await 보내기(a, { expectSent: 본기록 });
+  assert.equal(늦음.status, 409);
+  assert.equal(늦음.data?.code, 'SYNK_INQUIRY_SENT_MEANWHILE');
+  assert.equal(sentPayloads.length, 1, '거절한 보내기는 메일을 내지 않는다');
+  // ③ 새 문의의 기록을 읽을 수 없으면 보내지 않는다
+  const 옛meta = f.app.store.get('crmInquiryMeta', b.id);
+  f.app.store.put('crmInquiryMeta', b.id, { ...(옛meta || { id: b.id }), replySentAt: 'invalid-date' });
+  const 못읽음 = await 보내기(a, { expectSent: 본기록 });
+  assert.equal(못읽음.status, 409);
+  assert.equal(못읽음.data?.code, 'SYNK_INQUIRY_SENT_UNREADABLE');
+  f.app.store.put('crmInquiryMeta', b.id, 옛meta);
+  // ④ 새 문의와 그 발송 기록까지 읽고 보내면 나간다
+  const b때 = Date.parse((await f.req('/api/crm/inquiry-meta')).data.byId[b.id].replySentAt);
+  assert.ok(Number.isFinite(b때));
+  assert.equal((await 보내기(a, { expectSent: { [a.id]: null, [b.id]: b때 } })).status, 200);
+  assert.equal(sentPayloads.length, 2);
+});
+
+test('같은 분의 다른 문의끼리도 한 줄이라 자동 답장과 담당자 직접 보내기 가운데 어느 쪽이 먼저 서도 한 통만 나가고, 줄을 기다린 사이 주소가 지워진 문의는 바뀜(409)으로 돌려보낸다(문의 답장 11회차 GPT)', async t => {
+  const sentPayloads = [];
+  let hold = null;
+  const mailFetch = async (_url, init) => {
+    const body = JSON.parse(String(init?.body || '{}'));
+    if (body.op === 'ping') {
+      return new Response(JSON.stringify({ status: 'ok', version: 1, remaining: 50 }), { status: 200, headers: { 'content-type': 'application/json' } });
+    }
+    sentPayloads.push(body);
+    if (hold) await hold;
+    return new Response(JSON.stringify({ ok: true, status: 'sent', version: 1 }), { status: 200, headers: { 'content-type': 'application/json' } });
+  };
+  const 같은분 = 'twin@pair-studio.example.test';
+  // 둘째 문의는 주소의 대소문자만 다르게 적었다. 받는 분의 줄은 정규화한 주소라 같은 줄이다(11회차 카본 A)
+  const 문의 = (n, message, hoursAgo, email = 같은분) => ({ responseId: `resp-crm-91${n}`, email, type: 'PULSE · 제작 협업·작품 이용·광고', message, hoursAgo });
+  const f = await fixture(t, {
+    mailFetch,
+    extraResponses: [
+      문의(1, '짧은 광고 영상 견적이 궁금합니다.', 7),
+      문의(2, '촬영 일정도 함께 여쭙니다.', 6, 'Twin@Pair-Studio.example.test'),
+      문의(3, '자막 언어도 고를 수 있나요?', 5),
+      문의(4, '납품 파일 형식도 알려 주세요.', 4),
+    ],
+  });
+  const relayUrl = 'https://script.google.com/macros/s/AKfycb123456789012345678901234/exec';
+  assert.equal((await f.req('/api/settings/pulse-mail', { body: { relayUrl } })).status, 200);
+  assert.equal((await f.req('/api/settings/pulse-mail/ping', { body: {} })).status, 200);
+  assert.equal((await f.req('/api/settings/pulse-mail', { body: { enabled: true } })).status, 200);
+  await f.req('/api/website-inquiries/configure', { body: { enabled: true, revision: 0 } });
+  await f.req('/api/website-inquiries/collect', { body: {} });
+  const 목록 = async () => (await f.req('/api/website-inquiries')).data.items;
+  const [p, q, r, s] = (await 목록()).filter(i => i.email.toLowerCase() === 같은분).sort((x, y) => x.createdAt.localeCompare(y.createdAt));
+  assert.notEqual(q.email, 같은분, '둘째 문의는 대소문자가 다른 주소다');
+  assert.ok(p && q && r && s, '같은 분의 문의 네 건');
+  const 보내기 = (row, extra = {}) => f.req(`/api/website-inquiries/${encodeURIComponent(row.id)}/send-reply`, {
+    body: { confirmSend: true, subject: '답변드립니다', body: `안녕하세요, ${row.id.slice(0, 6)} 문의에 답변드립니다.`, revision: row.revision, ...extra },
+  });
+  const 그분기록 = async () => {
+    const byId = (await f.req('/api/crm/inquiry-meta')).data.byId;
+    return Object.fromEntries([p, q, r, s].map(i => [i.id, byId[i.id]?.replySentAt ? Date.parse(byId[i.id].replySentAt) : null]));
+  };
+  // 서버가 문의를 몇 번 읽었는지 센다. 보내기는 첫 읽기 바로 뒤 같은 흐름에서 받는 분의 줄에 선다
+  const 원래get = f.app.websiteInquiries.get;
+  const 읽음 = new Map();
+  let 바꿔읽기 = null;
+  f.app.websiteInquiries.get = (user, id, ...rest) => {
+    const got = 원래get(user, id, ...rest);
+    읽음.set(id, (읽음.get(id) || 0) + 1);
+    return 바꿔읽기 ? 바꿔읽기(id, got, 읽음.get(id)) : got;
+  };
+  t.after(() => { f.app.websiteInquiries.get = 원래get; });
+  const 기다리기 = async (조건, 글) => {
+    for (let i = 0; i < 300 && !조건(); i++) await new Promise(res => setTimeout(res, 10));
+    assert.ok(조건(), 글);
+  };
+
+  // ① 자동 답장(p, 발송 기록 확인 값을 줌)이 중계에 닿은 사이 담당자가 같은 분의 다른 문의(q)로 확인 값 없이 직접 보낸다.
+  // 문의마다 따로 줄을 서면 q가 바로 나가고, 같은 줄이어도 앞 보내기를 세지 않으면 줄에서 나온 q가 그대로 나간다
+  let 풀기;
+  hold = new Promise(res => { 풀기 = res; });
+  const 자동 = 보내기(p, { expectSent: await 그분기록() });
+  let 직접 = null;
+  try {
+    await 기다리기(() => sentPayloads.length === 1, '자동 답장이 중계에 닿았다');
+    읽음.delete(q.id);
+    직접 = 보내기(q);
+    await 기다리기(() => (읽음.get(q.id) || 0) >= 1, '담당자 보내기가 줄에 섰다');
+    assert.equal(sentPayloads.length, 1, '담당자 보내기는 같은 분의 줄에서 기다린다');
+  } finally {
+    // 단정이 깨져도 붙잡은 중계를 풀어 서버가 닫히게 한다(시험이 멈추지 않고 실패로 끝난다)
+    풀기();
+    hold = null;
+  }
+  const [자동답, 직접답] = await Promise.all([자동, 직접]);
+  assert.equal(자동답.status, 200);
+  assert.equal(직접답.status, 409);
+  assert.equal(직접답.data?.code, 'SYNK_INQUIRY_SENT_MEANWHILE');
+  assert.equal(sentPayloads.length, 1, '같은 분께 한 통만 나갔다');
+
+  // ② 반대 순서: 담당자가 q로 먼저 직접 보내 중계에 닿은 사이, 자동 답장(r)이 그 전에 읽은 발송 기록을 들고 줄에 선다
+  const 앞기록 = await 그분기록();
+  const 지금q = (await 목록()).find(i => i.id === q.id);
+  hold = new Promise(res => { 풀기 = res; });
+  const 직접2 = 보내기(지금q);
+  let 자동2 = null;
+  try {
+    await 기다리기(() => sentPayloads.length === 2, '담당자 보내기가 중계에 닿았다');
+    읽음.delete(r.id);
+    자동2 = 보내기(r, { expectSent: 앞기록 });
+    await 기다리기(() => (읽음.get(r.id) || 0) >= 1, '자동 답장이 줄에 섰다');
+  } finally {
+    풀기();
+    hold = null;
+  }
+  const [직접2답, 자동2답] = await Promise.all([직접2, 자동2]);
+  assert.equal(직접2답.status, 200);
+  assert.equal(자동2답.status, 409);
+  assert.equal(자동2답.data?.code, 'SYNK_INQUIRY_SENT_MEANWHILE');
+  assert.equal(sentPayloads.length, 2, '같은 분께 한 통만 더 나갔다');
+
+  // ③ 줄이 비면 다음 보내기는 평소대로 새 발송 기록을 보고 나간다(앞 줄에서 센 수가 남지 않는다)
+  assert.equal((await 보내기((await 목록()).find(i => i.id === r.id), { expectSent: await 그분기록() })).status, 200);
+  assert.equal(sentPayloads.length, 3);
+
+  // ④ 줄을 기다린 사이(첫 읽기 뒤) 바뀐 문의는 「보낼 주소 없음」(400)도, 바뀐 주소로의 발송도 아닌 「바뀜」(409)이다. 주소만 지워짐, 주소만 다른 분으로 바뀜,
+  // 번호만 바뀜을 따로 보고(한 번에 둘을 바꾸면 한쪽 확인을 지워도 다른 쪽이 409를 내 시험이 통과한다), 번호를 주지 않는 보내기(화면의 직접 보내기)도 본다.
+  // 앞 보내기가 모두 끝나 줄이 빈 뒤라 그사이 발송 거절(relayedWhileWaiting)이 섞이지 않는다(12회차 GPT · 카본)
+  const 넷째기록 = await 그분기록();
+  const 다른분 = 'someone-else@other-studio.example.test';
+  for (const [글, 바꿈, 번호줌] of [
+    ['주소만 지워짐', item => ({ ...item, email: '' }), true],
+    ['주소만 다른 분으로', item => ({ ...item, email: 다른분 }), true],
+    ['번호만 바뀜', item => ({ ...item, revision: item.revision + 1 }), true],
+    ['번호 없이 주소만 지워짐', item => ({ ...item, email: '' }), false],
+    ['번호 없이 주소만 다른 분으로', item => ({ ...item, email: 다른분 }), false],
+    // 번호를 주지 않는 보내기도 첫 읽기의 번호를 쥐고 줄 안에서 견준다(13회차 GPT)
+    ['번호 없이 번호만 바뀜', item => ({ ...item, revision: item.revision + 1 }), false],
+  ]) {
+    읽음.delete(s.id);
+    바꿔읽기 = (id, got, n) => {
+      if (id !== s.id || n < 2) return got;
+      const item = got?.item || got;
+      const 바뀐 = 바꿈(item);
+      return got?.item ? { ...got, item: 바뀐 } : 바뀐;
+    };
+    const 바뀜 = await 보내기(s, 번호줌 ? { expectSent: 넷째기록 } : { expectSent: 넷째기록, revision: undefined });
+    바꿔읽기 = null;
+    assert.equal(바뀜.status, 409, 글);
+    assert.equal(sentPayloads.length, 3, 글);
+  }
+});
+
 test('브랜드 킷 동의 강제/철회 정리, 100건 초과 메모 보존, 시안 고객응답/납품 리마인더 제외, 이메일 추출 및 성과 빈 기간 기본값을 검증한다', async t => {
   const f = await fixture(t);
   await f.req('/api/website-inquiries/configure', { body: { enabled: true, revision: 0 } });
@@ -3206,4 +3475,78 @@ test('R4 GA10(updateScopedTags): 비관리자가 떼어 둔 참조만 남은 태
   const back = store.get('crmCustomerProfiles', c1);
   assert.deepEqual(back.tagScopes['이탈주의'], { scopes: ['clients'], refs: { projects: [p2.id], pathCases: [] } });
   assert.equal(cohortsOf(back).length, 0);
+});
+
+test('문의 메일 보내기는 함께 답하는 그 분의 다른 문의 번호(expectRevisions)가 그사이 바뀌었거나 없거나 다른 분의 것이면 보내기 전에 409로, 꼴이 틀리면 400으로 거절한다(문의 답장 11회차 GPT)', async t => {
+  const sentPayloads = [];
+  const mailFetch = async (_url, init) => {
+    const body = JSON.parse(String(init?.body || '{}'));
+    if (body.op === 'ping') {
+      return new Response(JSON.stringify({ status: 'ok', version: 1, remaining: 50 }), { status: 200, headers: { 'content-type': 'application/json' } });
+    }
+    sentPayloads.push(body);
+    return new Response(JSON.stringify({ ok: true, status: 'sent', version: 1 }), { status: 200, headers: { 'content-type': 'application/json' } });
+  };
+  const f = await fixture(t, { mailFetch, extraResponses: [{ responseId: 'resp-crm-921', email: 'owner@hanok-bakery.example.test', type: 'PULSE · 제작 협업·작품 이용·광고', message: '견적서 파일도 함께 받을 수 있을까요?', hoursAgo: 2 }] });
+  const relayUrl = 'https://script.google.com/macros/s/AKfycb123456789012345678901234/exec';
+  assert.equal((await f.req('/api/settings/pulse-mail', { body: { relayUrl } })).status, 200);
+  assert.equal((await f.req('/api/settings/pulse-mail/ping', { body: {} })).status, 200);
+  assert.equal((await f.req('/api/settings/pulse-mail', { body: { enabled: true } })).status, 200);
+  await f.req('/api/website-inquiries/configure', { body: { enabled: true, revision: 0 } });
+  await f.req('/api/website-inquiries/collect', { body: {} });
+  const 목록 = async () => (await f.req('/api/website-inquiries')).data.items;
+  const 읽기 = async id => (await 목록()).find(i => i.id === id);
+  const [a, b] = (await 목록()).filter(i => i.email.toLowerCase() === 'owner@hanok-bakery.example.test').sort((x, y) => x.createdAt.localeCompare(y.createdAt));
+  const 학생 = (await 목록()).find(i => i.email === 'student@ub-path.example.test');
+  assert.ok(a && b && 학생);
+  const 보내기 = (row, extra = {}) => f.req(`/api/website-inquiries/${encodeURIComponent(row.id)}/send-reply`, {
+    body: { confirmSend: true, subject: '견적 안내드립니다', body: '안녕하세요, 문의에 답변드립니다.', revision: row.revision, ...extra },
+  });
+  // ① 꼴이 틀린 확인 값(배열, 음수, 소수, 글 번호, 이상한 id, 101개)은 400이다
+  for (const expectRevisions of [[], { [b.id]: -1 }, { [b.id]: 1.5 }, { [b.id]: String(b.revision) }, { '../x': 1 }, Object.fromEntries(Array.from({ length: 101 }, (_, i) => [`x${i}`, 1]))]) {
+    const 틀림 = await 보내기(a, { expectRevisions });
+    assert.equal(틀림.status, 400, JSON.stringify(expectRevisions).slice(0, 80));
+    assert.equal(틀림.data?.code, 'SYNK_INQUIRY_BAD_EXPECT_REVISIONS');
+  }
+  assert.equal(sentPayloads.length, 0);
+  // ② 보내는 쪽이 읽은 뒤 담당자가 b를 고쳤다(번호가 바뀜) → 메일을 내지 않고 409다
+  assert.equal((await f.req('/api/website-inquiries/' + encodeURIComponent(b.id), { body: { status: 'reviewing', replyDraft: '', revision: b.revision } })).status, 200);
+  const 바뀜 = await 보내기(a, { expectRevisions: { [a.id]: a.revision, [b.id]: b.revision } });
+  assert.equal(바뀜.status, 409);
+  assert.equal(바뀜.data?.code, 'SYNK_INQUIRY_ROWS_CHANGED');
+  // ③ 없는 문의와 ④ 다른 분의 문의도 409다
+  for (const expectRevisions of [{ [a.id]: a.revision, 'resp-none-1': 1 }, { [a.id]: a.revision, [학생.id]: 학생.revision }]) {
+    const r = await 보내기(a, { expectRevisions });
+    assert.equal(r.status, 409, JSON.stringify(expectRevisions));
+    assert.equal(r.data?.code, 'SYNK_INQUIRY_ROWS_CHANGED');
+  }
+  assert.equal(sentPayloads.length, 0, '거절한 보내기는 메일을 내지 않는다');
+  assert.equal((await 읽기(a.id)).status, a.status, '거절한 문의의 상태는 그대로다');
+  // ⑤ 지금 번호로 다시 읽고 보내면 나간다
+  const 지금b = await 읽기(b.id);
+  assert.equal((await 보내기(a, { expectRevisions: { [a.id]: a.revision, [b.id]: 지금b.revision } })).status, 200);
+  assert.equal(sentPayloads.length, 1);
+  // ⑥ 두 확인 값의 꼴은 줄에 서기 전에 모두 본다. 이미 보낸 a를 「없음」으로 본 expectSent(견주기라면 409)와 꼴이 틀린 expectRevisions를 함께 보내도 400이고,
+  // 번호가 옛것인 보내기(줄 안이라면 409)에 꼴이 틀린 expectSent를 보내도 400이다(12회차 GPT · 카본)
+  const 보낸a = await 읽기(a.id);
+  const 섞임 = await 보내기(보낸a, { expectSent: { [a.id]: null }, expectRevisions: { [a.id]: -1 } });
+  assert.equal(섞임.status, 400);
+  assert.equal(섞임.data?.code, 'SYNK_INQUIRY_BAD_EXPECT_REVISIONS');
+  const 옛번호 = await 보내기({ ...보낸a, revision: 보낸a.revision - 1 }, { expectSent: [] });
+  assert.equal(옛번호.status, 400);
+  assert.equal(옛번호.data?.code, 'SYNK_INQUIRY_BAD_EXPECT_SENT');
+  // ⑦ 기록은 있는데 읽을 수 없는 발송 시각은 「발송 없음」(null)으로 보지 않고 보내기 전에 멈춘다(12회차 GPT)
+  const 옛meta = f.app.store.get('crmInquiryMeta', b.id);
+  f.app.store.put('crmInquiryMeta', b.id, { ...(옛meta || { id: b.id }), replySentAt: 'invalid-date' });
+  const 못읽음 = await 보내기(지금b, { expectSent: { [b.id]: null } });
+  assert.equal(못읽음.status, 409);
+  assert.equal(못읽음.data?.code, 'SYNK_INQUIRY_SENT_UNREADABLE');
+  // 빈 글은 기록이 없는 것이라 그대로 나간다
+  f.app.store.put('crmInquiryMeta', b.id, { ...(옛meta || { id: b.id }), replySentAt: '' });
+  assert.equal(sentPayloads.length, 1, '읽을 수 없는 기록 앞에서는 메일을 내지 않는다');
+  // 확인 값에는 그 분의 모든 문의(이미 보낸 a 포함)를 싣는다(13회차 GPT)
+  const a때 = Date.parse((await f.req('/api/crm/inquiry-meta')).data.byId[a.id].replySentAt);
+  assert.ok(Number.isFinite(a때));
+  assert.equal((await 보내기(await 읽기(b.id), { expectSent: { [a.id]: a때, [b.id]: null } })).status, 200);
+  assert.equal(sentPayloads.length, 2);
 });

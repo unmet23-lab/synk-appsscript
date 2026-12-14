@@ -2417,6 +2417,105 @@ export function createCrmHubService({
     return { items, total: items.length, generatedAt: now };
   }
 
+  // 같은 받는 분께 가는 문의 메일 보내기는 한 줄로 세운다. 앞 보내기가 발송 기록과 상태를 남긴 뒤에 다음 보내기가 문의 번호와 발송 기록을 다시 본다.
+  // 문의 답장 자동화가 승인한 답장을 보내는 순간 담당자가 같은 분의 다른 문의로 직접 답장해 두 통이 나가지 않게 한다(2026-12-14 문의 답장 GD2)
+  // 줄마다 중계에 닿았을 수 있는 보내기 수를 센다. 줄에서 기다리는 사이 앞 보내기가 중계에 닿았으면, 발송 기록 확인 값(expectSent)을 주지 않은
+  // 보내기(담당자가 화면에서 직접 보내기)도 보내지 않고 409로 돌려보낸다. 자동 답장과 직접 보내기 가운데 어느 쪽이 먼저 줄에 서도 한 통만 나간다(12-14 문의 답장 11회차 GPT)
+  const inquiryReplyLines = new Map();
+  async function inOneLine(key, work) {
+    const line = inquiryReplyLines.get(key) || { tail: Promise.resolve(), relayed: 0 };
+    const before = line.tail;
+    const relayedSeen = line.relayed;
+    let release;
+    const mine = new Promise((resolve) => { release = resolve; });
+    const tail = before.then(() => mine);
+    line.tail = tail;
+    inquiryReplyLines.set(key, line);
+    try {
+      await before;
+      return await work({
+        relayedWhileWaiting: () => line.relayed !== relayedSeen,
+        markRelayed: () => { line.relayed += 1; },
+      });
+    } finally {
+      release();
+      if (line.tail === tail) inquiryReplyLines.delete(key);
+    }
+  }
+  // 그 문의의 마지막 발송 시각(ms). 기록이 없으면(값이 없거나 null이거나 빈 글) null이고, 기록은 있는데 읽을 수 없는 시각이면 undefined다.
+  // 읽을 수 없는 기록을 「발송 없음」으로 보면 이미 나간 메일 위에 또 보낼 수 있어 견주기 전에 멈춘다(12회차 GPT)
+  const replySentMs = (id) => {
+    const at = readInquiryMeta(id)?.replySentAt;
+    if (at === undefined || at === null || at === '') return null;
+    const ms = typeof at === 'number' ? at : typeof at === 'string' && at.trim() ? Date.parse(at) : NaN;
+    return Number.isFinite(ms) && Math.abs(ms) <= 8.64e15 ? ms : undefined;
+  };
+  // expectSent: { 문의 id: 그 문의의 마지막 발송 시각(ms) 또는 null }. 보내는 쪽이 마지막으로 읽은 그 분의 발송 기록이다. 하나라도 지금과 다르면
+  // 그사이 그 분께 다른 메일이 나간 것이니 보내기 전에 409로 거절한다(값이 없으면 보지 않는다. 사람이 화면에서 보내는 길은 그대로다)
+  // 꼴을 모두 본 뒤에 기록과 견준다. 잘못된 항목이 하나라도 있으면 앞 항목의 기록이 지금과 달라도 400이다. 시각은 Date가 나타낼 수 있는 범위만 받는다(11회차 GPT)
+  const plausibleSentMs = (v) => v === null || (typeof v === 'number' && Number.isFinite(v) && Math.abs(v) <= 8.64e15);
+  const okInquiryId = (id) => /^[A-Za-z0-9_.:-]{1,200}$/.test(id);
+  // 두 확인 값(expectSent, expectRevisions)의 꼴은 받는 분의 줄에 서기 전에 모두 본다. 꼴이 틀린 요청은 줄을 차지하지 않고,
+  // 줄 안의 견주기(409)가 다른 확인 값의 꼴 오류(400)를 가리지 않는다(12회차 GPT · 카본)
+  function checkExpectShapes(input) {
+    if (input.expectSent !== undefined) {
+      const entries = plain(input.expectSent) ? Object.entries(input.expectSent) : null;
+      if (!entries || entries.length > 100 || entries.some(([id, expected]) => !okInquiryId(id) || !plausibleSentMs(expected))) {
+        throw fail('발송 기록 확인 값을 확인해 주세요.', 400, 'SYNK_INQUIRY_BAD_EXPECT_SENT');
+      }
+    }
+    if (input.expectRevisions !== undefined) {
+      const entries = plain(input.expectRevisions) ? Object.entries(input.expectRevisions) : null;
+      if (!entries || entries.length > 100 || entries.some(([id, rev]) => !okInquiryId(id) || !Number.isSafeInteger(rev) || rev < 0)) {
+        throw fail('함께 답하는 문의 확인 값을 확인해 주세요.', 400, 'SYNK_INQUIRY_BAD_EXPECT_REVISIONS');
+      }
+    }
+  }
+  // 꼴은 checkExpectShapes가 줄에 서기 전에 봤다
+  function checkExpectSent(expectSent) {
+    if (expectSent === undefined) return;
+    const entries = Object.entries(expectSent);
+    if (entries.some(([id]) => replySentMs(id) === undefined)) {
+      throw fail('이 분의 발송 기록을 읽지 못해 보내지 않았어요. 문의 접수에서 직접 확인해 주세요.', 409, 'SYNK_INQUIRY_SENT_UNREADABLE');
+    }
+    if (entries.some(([id, expected]) => replySentMs(id) !== expected)) {
+      throw fail('그사이 이 분께 다른 답장 메일이 나갔어요. 새로 불러온 뒤 다시 확인해 주세요.', 409, 'SYNK_INQUIRY_SENT_MEANWHILE');
+    }
+  }
+  // expectRevisions: { 문의 id: 보내는 쪽이 마지막으로 읽은 그 문의의 번호 }. 함께 답하는 그 분의 다른 문의가 그사이 고쳐졌거나(글, 상태) 없어졌거나
+  // 다른 주소로 바뀌었으면 보내지 않고 409로 돌려보낸다. 보내는 쪽이 고친 글을 읽고 다시 쓰게 한다(값이 없으면 보지 않는다, 11회차 GPT)
+  function checkExpectRevisions(user, expectRevisions, lineKey) {
+    if (expectRevisions === undefined) return;
+    for (const [id, rev] of Object.entries(expectRevisions)) {
+      let other = null;
+      try {
+        const got = websiteInquiries.get(user, id);
+        other = got?.item || got;
+      } catch (error) {
+        if (error?.status !== 404) throw error;
+      }
+      if (!other || other.revision !== rev || normalizeEmail(other.email || '') !== lineKey) {
+        throw fail('함께 답하는 문의가 그사이 바뀌었어요. 새로 불러온 뒤 다시 확인해 주세요.', 409, 'SYNK_INQUIRY_ROWS_CHANGED');
+      }
+    }
+  }
+  // 확인 값(expectSent)을 준 보내기는 그 분 주소의 모든 문의가 확인 값에 있어야 한다. 보내는 쪽이 마지막으로 읽은 뒤 들어왔거나 이 주소로 바뀐 문의가
+  // 있으면, 그 문의에 사람이 먼저 답했을 수 있으니(발송 기록이 있으면 그사이 발송, 없으면 새 문의) 보내지 않고 409로 돌려보내 다시 읽게 한다.
+  // 확인 값에 든 문의의 기록만 견주면 그 틈의 발송을 놓친다(13회차 GPT). 확인 값이 없는 보내기(화면의 직접 보내기)는 그대로다
+  function checkNoUnseenRows(user, expectSent, lineKey) {
+    if (expectSent === undefined) return;
+    let items = null;
+    try { items = websiteInquiries.workspace(user)?.items; } catch { items = null; }
+    if (!Array.isArray(items)) throw fail('이 분의 문의 목록을 읽지 못해 보내지 않았어요. 문의 접수에서 직접 확인해 주세요.', 409, 'SYNK_INQUIRY_SENT_UNREADABLE');
+    const seen = new Set(Object.keys(expectSent));
+    const unseen = items.filter((r) => r && normalizeEmail(r.email) === lineKey && !seen.has(String(r.id)));
+    if (!unseen.length) return;
+    const sent = unseen.map((r) => replySentMs(String(r.id)));
+    if (sent.some((ms) => ms === undefined)) throw fail('이 분의 발송 기록을 읽지 못해 보내지 않았어요. 문의 접수에서 직접 확인해 주세요.', 409, 'SYNK_INQUIRY_SENT_UNREADABLE');
+    if (sent.some((ms) => ms !== null)) throw fail('그사이 이 분께 다른 답장 메일이 나갔어요. 새로 불러온 뒤 다시 확인해 주세요.', 409, 'SYNK_INQUIRY_SENT_MEANWHILE');
+    throw fail('그사이 이 분의 문의가 새로 들어왔어요. 새로 불러온 뒤 다시 확인해 주세요.', 409, 'SYNK_INQUIRY_ROWS_CHANGED');
+  }
+
   async function sendInquiryReply(actor, inquiryId, input = {}, context = {}) {
     const user = liveUser(actor, { write: true });
     if (user.role !== 'admin') throw fail('홈페이지 문의 메일 발송은 회사 관리자만 할 수 있어요.', 403, 'FORBIDDEN');
@@ -2425,16 +2524,35 @@ export function createCrmHubService({
     if (/[\r\n]/.test(String(input.subject || ''))) throw fail('메일 제목에는 줄바꿈을 넣을 수 없어요.');
     const subject = oneLine(cleanText(input.subject, 200, '메일 제목', true), 200);
     const body = cleanText(input.body, 6000, '답변 내용', true);
+    checkExpectShapes(input);
+    const first = websiteInquiries.get(user, inquiryId);
+    const firstRow = first?.item || first;
+    if (!firstRow) throw fail('해당 문의를 찾지 못했어요.', 404);
+    const lineKey = normalizeEmail(firstRow.email || '') || 'inquiry:' + inquiryId;
+    // 번호를 주지 않는 보내기(화면의 직접 보내기)도 첫 읽기의 번호를 쥐고 줄 안에서 견준다. 줄을 기다린 사이 고쳐진 문의로 보내지 않게 한다(13회차 GPT)
+    const seenRevision = input.revision !== undefined ? input.revision : firstRow.revision;
+    return inOneLine(lineKey, (line) => sendInquiryReplyInLine(user, inquiryId, input, context, { subject, body, lineKey, line, seenRevision }));
+  }
+
+  // 받는 분의 줄에 선 뒤의 보내기. 줄을 기다린 사이 앞 보내기가 이 문의나 그 분의 다른 문의를 바꿨을 수 있어 문의를 다시 읽고 번호와 발송 기록을 본다
+  async function sendInquiryReplyInLine(user, inquiryId, input, context, { subject, body, lineKey, line, seenRevision }) {
     const detail = websiteInquiries.get(user, inquiryId);
     const row = detail?.item || detail;
     if (!row) throw fail('해당 문의를 찾지 못했어요.', 404);
     const recipientEmail = normalizeEmail(row.email || '');
+    // 줄을 기다린 사이 주소가 바뀌거나 지워진 문의와 번호가 바뀐 문의는 「보낼 주소 없음」(400)보다 먼저 「바뀜」(409)으로 돌려보내 보내는 쪽이 새로 읽게 한다(11회차 GPT)
+    if ((recipientEmail || 'inquiry:' + inquiryId) !== lineKey || seenRevision !== row.revision) {
+      throw fail('그사이 다른 창에서 문의 내용이 바뀌었어요. 새로 불러온 뒤 다시 보내 주세요.', 409, 'CONFLICT');
+    }
     if (row.source === 'solio-app' || !recipientEmail) {
       throw fail('이 문의에는 회신할 이메일 주소가 없어 메일로 보낼 수 없어요.', 400, 'NO_EMAIL');
     }
-    if (input.revision !== undefined && input.revision !== row.revision) {
-      throw fail('그사이 다른 창에서 문의 내용이 바뀌었어요. 새로 불러온 뒤 다시 보내 주세요.', 409, 'CONFLICT');
+    if (line.relayedWhileWaiting()) {
+      throw fail('그사이 이 분께 다른 답장 메일을 보냈거나 보내는 중이었어요. 새로 불러온 뒤 다시 확인해 주세요.', 409, 'SYNK_INQUIRY_SENT_MEANWHILE');
     }
+    checkExpectSent(input.expectSent);
+    checkExpectRevisions(user, input.expectRevisions, lineKey);
+    checkNoUnseenRows(user, input.expectSent, lineKey);
     const [mailLocal, mailDomain] = recipientEmail.split('@');
     const mailtoUrl = `mailto:${encodeURIComponent(mailLocal)}@${encodeURIComponent(mailDomain)}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
     if (!pulseMail || typeof pulseMail.sendDirect !== 'function' || !pulseMail.active?.()) {
@@ -2446,7 +2564,13 @@ export function createCrmHubService({
       };
     }
     const key = 'inquiry-reply:' + inquiryId + ':' + sha256(subject + '\0' + body).slice(0, 12);
-    const verdict = await pulseMail.sendDirect({ key, to: recipientEmail, subject, body });
+    let verdict;
+    try {
+      verdict = await pulseMail.sendDirect({ key, to: recipientEmail, subject, body });
+    } finally {
+      // 중계가 꺼져 있던 경우만 빼고 중계에 닿았을 수 있는 보내기는 모두 센다. 이 줄에서 기다리던 다음 보내기가 이것을 보고 보내지 않는다
+      if (verdict?.kind !== 'off') line.markRelayed();
+    }
     if (verdict?.kind === 'off') {
       return {
         ok: false,

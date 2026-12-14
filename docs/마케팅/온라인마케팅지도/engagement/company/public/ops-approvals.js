@@ -1,14 +1,15 @@
 'use strict';
 // 운영 승인함(2026-12-07): 릴스 댓글 DM, 서버 대기 패치, 영업 팔로업, 시안 승인 대기를 관리자 워크스페이스 한 화면에서 보고 결정한다.
+// 12-12부터 홈페이지 문의 답장 초안(inquiry-reply)도 온다. 상세 본문에 보낼 제목과 본문이 그대로 있고, 승인하면 PC가 회사 메일로 보낸다.
 // 관리자만 쓰고 체험 화면에서는 숨는다. 자료는 /api/ops-approvals 한 벌이고, 결정은 decide, 되돌리기는 cancel로 보낸다.
 // 실제 실행은 PC가 다음 동기화 때 결정을 받아 간 뒤에 한다. 그래서 받아 가기 전까지는 되돌리기 단추를 둔다.
 // 화면 문구에는 가운뎃점과 줄표를 쓰지 않는다. 판에서 온 글도 제목과 요약은 쉼표로 바꾸고 모두 이스케이프한다.
 // CSP(style-src 'self') 때문에 인라인 style과 onclick을 쓰지 않는다. 동작은 data-oa-action과 문서 하나의 click 듣기로 처리한다.
 const opsApprovals={userId:null,data:null,loading:false,queued:false,error:'',request:0,loadedAt:0,triedAt:0,badgeOrder:0,
   filter:'all',expanded:new Set(),busy:'',busyKey:'',scanning:false,feedbackOpen:'',feedback:{},focus:'',staleTimer:null,renderedStale:null};
-const OPS_APPROVALS_FILTERS=[['all','전체'],['pending','승인 대기'],['reels-dm','릴스 댓글 DM'],['auto-patch','서버 대기 패치'],
+const OPS_APPROVALS_FILTERS=[['all','전체'],['pending','승인 대기'],['inquiry-reply','문의 답장'],['reels-dm','릴스 댓글 DM'],['auto-patch','서버 대기 패치'],
   ['sales-followup','영업 팔로업'],['preview-approval','시안 승인'],['hit-followup','상위 25% 후속 제안'],['done','완료와 기록']];
-const OPS_APPROVALS_KIND_LABELS={'reels-dm':'릴스 댓글 DM','auto-patch':'서버 대기 패치','sales-followup':'영업 팔로업','preview-approval':'시안 승인','hit-followup':'상위 25% 후속 제안'};
+const OPS_APPROVALS_KIND_LABELS={'inquiry-reply':'문의 답장','reels-dm':'릴스 댓글 DM','auto-patch':'서버 대기 패치','sales-followup':'영업 팔로업','preview-approval':'시안 승인','hit-followup':'상위 25% 후속 제안'};
 const OPS_APPROVALS_STATUS={pending:['승인 대기','accent'],approved:['승인됨','info'],rejected:['건너뛰기로 정함','muted'],executing:['실행 중','info'],
   executing_reject:['건너뛰는 중','muted'],done:['완료','ok'],done_rejected:['건너뜀','muted'],failed:['실패','danger'],
   needs_reconciliation:['확인 필요','warn'],superseded:['새 요청으로 바뀜','muted']};
@@ -252,6 +253,7 @@ function oaFacts(item){
 function oaNotes(item){
   const meta=oaObj(item.meta),out=[];
   if(item.kind==='sales-followup')out.push('<span class="oa-note is-safe">임시보관함에만 저장, 자동 발송 없음</span>');
+  if(item.kind==='inquiry-reply')out.push(meta.test===true?'<span class="oa-note is-safe">시험 카드라 승인해도 메일은 나가지 않아요</span>':'<span class="oa-note is-warn">승인하면 이 답장이 손님 메일로 바로 나가요</span>');
   if(item.kind==='auto-patch'&&meta.checksPassed===true)out.push('<span class="oa-note is-ok">검증 통과</span>');
   if(item.kind==='auto-patch'&&meta.checksPassed===false)out.push('<span class="oa-note is-warn">검증 확인 필요</span>');
   return out.length?`<div class="oa-notes">${out.join('')}</div>`:'';
@@ -262,14 +264,15 @@ function oaFiles(item){
   return `<div class="oa-files"><span class="oa-files-title">바뀐 파일 ${oaCount(files.length)}개</span><ul>${files.map(file=>`<li class="oa-file">${escape(file)}</li>`).join('')}</ul></div>`;
 }
 const OPS_APPROVALS_DETAIL_TITLE={'reels-dm':'보낼 DM과 공개 답글','auto-patch':'패치 내용과 검증 요약','sales-followup':'팔로업 초안','preview-approval':'시안 설명',
-  'hit-followup':'72시간 상위 25% 근거와 후속 3편 기획'};
+  'hit-followup':'72시간 상위 25% 근거와 후속 3편 기획','inquiry-reply':'찾은 맥락과 보낼 답장'};
 // 종류마다 판이 단추 글을 보내지 않았을 때 쓰는 기본 단추 글
-const OPS_APPROVALS_DEFAULT_LABELS={'hit-followup':['3편 기획 대기열에 올리기','이번엔 제외']};
+const OPS_APPROVALS_DEFAULT_LABELS={'hit-followup':['3편 기획 대기열에 올리기','이번엔 제외'],'inquiry-reply':['이대로 보내기','보내지 않기']};
 // 상세 본문은 승인할 글 그대로를 보여야 하므로 가운뎃점을 바꾸지 않고 이스케이프만 한다. 길면 접고 단추로 편다.
+// 문의 답장은 승인하면 보낼 본문이 그대로 손님께 나가므로 접지 않고 늘 전부 보인다(12-12 GPT GA9).
 function oaDetail(item){
   const detail=String(item.detail||'');
   if(!detail.trim())return '';
-  const long=detail.length>OPS_APPROVALS_FOLD_CHARS||detail.split('\n').length>6,open=opsApprovals.expanded.has(item.id),id=`oa-detail-${oaDomId(item.id)}`;
+  const long=item.kind!=='inquiry-reply'&&(detail.length>OPS_APPROVALS_FOLD_CHARS||detail.split('\n').length>6),open=opsApprovals.expanded.has(item.id),id=`oa-detail-${oaDomId(item.id)}`;
   const toggle=long?`<button type="button" class="oa-more" aria-expanded="${open}" aria-controls="${id}" data-oa-action="toggle" data-oa-id="${escape(item.id)}" data-oa-key="toggle:${escape(item.id)}">${open?'접기':'전문 펼치기'}</button>`:'';
   return `<section class="oa-detail"><h4>${escape(OPS_APPROVALS_DETAIL_TITLE[item.kind]||'자세한 내용')}</h4><div class="oa-detail-text${long&&!open?' is-folded':''}" id="${id}">${escape(detail)}</div>${toggle}</section>`;
 }
@@ -333,6 +336,9 @@ function oaDecisionLabel(item,pending){
   if(item.kind==='preview-approval'&&oaMedia(item).length)return pending.decision==='approve'?'좋아, 그대로 진행으로 정했어요':'수정 요청을 보냈어요';
   if(item.kind==='preview-approval')return pending.decision==='approve'?'좋아를 골랐어요':'다시 요청했어요';
   if(item.kind==='hit-followup')return pending.decision==='approve'?'3편 기획 대기열에 올리기로 정했어요':'이번엔 제외하기로 정했어요';
+  // 시험 카드는 승인해도 메일이 나가지 않으니 결정 문구도 그렇게 말한다(12-13 GPT GA3)
+  if(item.kind==='inquiry-reply'&&oaObj(item.meta).test===true)return pending.decision==='approve'?'시험 카드를 승인했어요. 메일은 나가지 않아요':'시험 카드를 넘겼어요';
+  if(item.kind==='inquiry-reply')return pending.decision==='approve'?'이대로 보내기로 정했어요':'보내지 않기로 정했어요';
   return pending.decision==='approve'?'승인됨':'건너뛰기로 정함';
 }
 // 처리 중인 단추 하나에만 aria-busy를 단다(workspace-jelly.css가 글 옆에 숨 쉬는 점을 붙인다)
@@ -440,7 +446,7 @@ function opsApprovalsBody(now=Date.now()){
   opsApprovals.renderedStale=oaStale(now);
   const error=opsApprovals.error?`<p class="oa-error" role="alert">${escape(opsApprovals.error)}</p>`:'';
   if(!data)return `${error}${opsApprovals.loading?'<p class="oa-loading" role="status">운영 승인함을 불러오는 중이에요.</p>':''}`;
-  if(!data.hasSnapshot)return `${error}<div class="oa-empty is-first" data-ws-state="empty"><b>아직 PC에서 올라온 승인 목록이 없어요.</b><p>PC가 다음에 동기화하면 릴스 댓글 DM, 서버 대기 패치, 영업 팔로업, 시안 승인이 이곳에 나타나요.</p></div>`;
+  if(!data.hasSnapshot)return `${error}<div class="oa-empty is-first" data-ws-state="empty"><b>아직 PC에서 올라온 승인 목록이 없어요.</b><p>PC가 다음에 동기화하면 홈페이지 문의 답장, 릴스 댓글 DM, 서버 대기 패치, 영업 팔로업, 시안 승인이 이곳에 나타나요.</p></div>`;
   const list=oaFiltered();
   return `${error}<div data-oa-stale>${opsApprovalsStaleNote(now)}</div>${opsApprovalsStats()}<div data-oa-handoff>${opsApprovalsHandoff(now)}</div>${opsApprovalsFilters()}${opsApprovalsOrphaned(now)}
     <div class="oa-list" data-oa-list>${list.length?list.map(opsApprovalsCard).join(''):opsApprovalsEmpty()}</div>`;
@@ -455,7 +461,7 @@ function opsApprovalsPage(){
       <div class="oa-head-copy">
         <p class="oa-eyebrow">관리자 전용</p>
         <h1 id="oa-title">운영 승인함</h1>
-        <p class="oa-desc">릴스 댓글 DM, 서버 대기 패치, 영업 팔로업, 시안 승인을 이곳에서 한 번에 확인하고 결정합니다. 상위 25% 후속 제안도 이곳에 함께 모여요.</p>
+        <p class="oa-desc">홈페이지 문의 답장, 릴스 댓글 DM, 서버 대기 패치, 영업 팔로업, 시안 승인을 이곳에서 한 번에 확인하고 결정합니다. 상위 25% 후속 제안도 이곳에 함께 모여요.</p>
       </div>
       <div class="oa-head-actions"><span data-oa-status>${opsApprovalsStatus(now)}</span><button type="button" class="btn small" data-oa-action="scan-hits" data-oa-key="scan-hits"${oaScanDisabled()?' disabled':''}>상위 25% 지금 찾기</button><button type="button" class="btn small" data-oa-action="refresh" data-oa-key="refresh"${opsApprovals.loading?' disabled':''}>${icon('refresh')}새로고침</button></div>
     </header>

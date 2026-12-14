@@ -20,6 +20,9 @@ export const QUICK_DECISION_LIMITS=Object.freeze({items:40,collected:40,rsiHealt
 export const QUICK_DECISION_SOURCE_PARAMS=Object.freeze({'ops-approvals':'opsApprovals','tip-shares':'tipShares',collected:'collected','rsi-health':'rsiHealth'});
 const SOURCE_HREF=Object.freeze({opsApprovals:'/?tab=ops-approvals',tipShares:'/?tab=tips',collected:'/?tab=collected',rsiHealth:'/?tab=rsi'});
 const OPS_KIND_BADGE=Object.freeze({'reels-dm':'릴스 DM','auto-patch':'서버 패치','sales-followup':'영업 팔로업','preview-approval':'시안 승인','hit-followup':'상위 25% 후속'});
+// 문의 답장(inquiry-reply)은 승인하면 손님에게 그대로 나가는 긴 글이다. 상세를 네 줄로 접는 덱에서는 전문을 못 본 채 정하게 되므로
+// 덱에 싣지 않고, 운영 승인함에서 전문을 펼쳐 보고 정한다.
+const OPS_DECK_EXCLUDED_KINDS=Object.freeze(['inquiry-reply']);
 const COLLECTED_SECTIONS=['contest','content','info','benchmark','design','opensource'];
 const COLLECTED_LABELS={contest:'공모전과 지원사업',content:'콘텐츠 소재',info:'정보',benchmark:'벤치마킹',design:'디자인 참고',opensource:'오픈소스와 도구'};
 
@@ -47,7 +50,7 @@ function opsNoLabel(item){
 }
 
 function fromOpsApprovals(data){
-  const items=(Array.isArray(data?.items)?data.items:[]).filter(item=>plain(item)&&item.status==='pending'&&!item.pendingDecision&&!item.pcReceived);
+  const items=(Array.isArray(data?.items)?data.items:[]).filter(item=>plain(item)&&item.status==='pending'&&!item.pendingDecision&&!item.pcReceived&&!OPS_DECK_EXCLUDED_KINDS.includes(item.kind));
   // 오래 기다린 것부터.
   items.sort((a,b)=>String(a.createdAt||a.updatedAt||'').localeCompare(String(b.createdAt||b.updatedAt||'')));
   const cards=items.map(item=>{

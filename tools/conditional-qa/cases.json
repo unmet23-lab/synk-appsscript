@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "expectedCount": 365,
+  "expectedCount": 367,
   "sourceRuns": [
     41277757203,
     41284837729
@@ -2924,6 +2924,22 @@
       "name": "Windows helper v2 preserves 64-bit IDs, missing roots, order, and skips junctions",
       "group": "로컬 Windows 도우미 (windows-helper v2)",
       "route": "local",
+      "profile": "default"
+    },
+    {
+      "id": "S366",
+      "file": "tests/문의답장.test.mjs",
+      "name": "10회차 GD5: 예약 설치는 정확한 우리 실행 꼴(동기화 --실행까지)만 우리 작업으로 보고 다른 옵션이나 인자로 cli를 부르는 작업은 건드리지 않는다",
+      "group": "Windows 전용",
+      "route": "windows",
+      "profile": "default"
+    },
+    {
+      "id": "S367",
+      "file": "tests/문의답장.test.mjs",
+      "name": "12회차 카본 E6: 예약 설치는 LOCALAPPDATA가 비어도 이 사용자의 로컬 앱 폴더로 운영 사본 자리를 잡는다",
+      "group": "Windows 전용",
+      "route": "windows",
       "profile": "default"
     }
   ]

@@ -604,7 +604,7 @@ test('the screen is only for admins outside the demo, and opening it reads the b
   const c=client();
   const html=c.run('opsApprovalsPage()');
   assert.match(html,/<h1 id="oa-title">운영 승인함<\/h1>/);
-  assert.match(html,/릴스 댓글 DM, 서버 대기 패치, 영업 팔로업, 시안 승인을 이곳에서 한 번에 확인하고 결정합니다\./);
+  assert.match(html,/홈페이지 문의 답장, 릴스 댓글 DM, 서버 대기 패치, 영업 팔로업, 시안 승인을 이곳에서 한 번에 확인하고 결정합니다\./);
   c.run('opsApprovalsPage()');await tick();await tick();
   assert.deepEqual(c.calls.map(call=>call[0]),['/api/ops-approvals'],'repeated renders do not repeat the read');
   assert.match(c.run('opsApprovalsBadge()'),/<b class="nav-badge"><span aria-hidden="true">1<\/span><span class="oa-sr">결정을 기다리는 항목 1건<\/span><\/b>/);
@@ -1226,4 +1226,107 @@ test('r5 GA5: drawing the menu badge right after the page never clears the 24 ho
   assert.equal(d.timers.pending.size,0);
   d.run('opsApprovalsScheduleStale()');
   assert.equal(d.timers.pending.size,0,'once the held back line is drawn no 0 ms redraw is scheduled again');
+});
+
+// ── 홈페이지 문의 답장(inquiry-reply, 12-12): PC tools/문의답장이 초안을 올리고, 승인하면 PC가 문의 접수의 직접 메일 경로로 보낸다 ──
+
+const inquiry=(over={})=>item({id:'act:0a1b2c3d4e',kind:'inquiry-reply',title:'홈페이지 문의 답장 초안, 유학과 취업 연계',
+  summary:'몽골어로 쓴 답장이에요. 같은 분이 보낸 문의 3건을 한 통으로 답해요.',okLabel:'이대로 보내기',noLabel:'보내지 않기',url:'',fingerprint:'fp-inquiry',
+  detail:'찾은 맥락\n울란바토르 유학 상담 관심 등록 화면에서 왔어요.\n\n보낼 제목\n[SYNK] 답장\n\n보낼 본문\nСайн байна уу?\n\n뜻\n안녕하세요?',
+  meta:{stage:'몽골어 답장',daysSinceSent:2},...over});
+
+test('12-12 inquiry replies sync like the other kinds, are counted only when present, and an approval reaches the PC with its kind',t=>{
+  const f=fixture(t);
+  push(f,[item()]);
+  assert.deepEqual(f.service.workspace(f.admin).counts.byKind,{'reels-dm':1,'auto-patch':0,'sales-followup':0,'preview-approval':0},'the four slot shape stays');
+  f.advance(1000);
+  assert.equal(push(f,[item(),inquiry()]).stored,true);
+  const view=f.service.workspace(f.admin);
+  assert.equal(view.counts.byKind['inquiry-reply'],1);assert.equal(view.counts.pending,2);
+  const row=view.items.find(i=>i.id===inquiry().id);
+  assert.equal(row.kind,'inquiry-reply');assert.equal(row.okLabel,'이대로 보내기');assert.equal(row.noLabel,'보내지 않기');
+  assert.match(row.detail,/보낼 본문\nСайн байна уу\?/,'the letter keeps its line breaks and letters');
+  const {decision}=f.service.decide(f.admin,{id:inquiry().id,fingerprint:'fp-inquiry',decision:'approve'});
+  f.advance(1000);
+  assert.deepEqual(push(f,[item(),inquiry()]).pendingDecisions.map(({id,kind,decision:d})=>({id,kind,decision:d})),[{id:inquiry().id,kind:'inquiry-reply',decision:'approve'}]);
+  assert.match(decision.decisionId,/^[0-9a-f-]{36}$/);
+  // 시험 카드 표시(test)는 참거짓만 받아 그대로 둔다(12-12 GPT GA16)
+  f.advance(1000);
+  push(f,[item(),inquiry({id:'act:0a1b2c3d4f',fingerprint:'fp-inquiry-test',meta:{daysSinceSent:0,test:true}})]);
+  assert.equal(f.service.workspace(f.admin).items.find(i=>i.id==='act:0a1b2c3d4f').meta.test,true);
+  assert.throws(()=>push(f,[inquiry({meta:{test:'yes'}})]),{status:400,code:'SYNK_OPS_INVALID'});
+});
+
+test('12-12 the screen shows a letter with its own chip, warning, title and default buttons, and says what was decided',async()=>{
+  let current=served([inquiry(),item()]);
+  const c=client({reply:async(path,body)=>{
+    if(path==='/api/ops-approvals/decide'){current=served([{...inquiry(),pendingDecision:{decisionId:'22222222-2222-4222-8222-222222222222',decision:body.decision,choiceIndex:null,feedback:'',decidedAt:new Date().toISOString(),decidedBy:'u1',canCancel:true}},item()]);return {ok:true,decision:current.items[0].pendingDecision};}
+    return current;
+  }});
+  await c.load();
+  const body=c.run('opsApprovalsBody()');
+  assert.match(body,/data-oa-action="filter"[^>]*>문의 답장<span class="oa-chip-count">/);
+  assert.match(body,/승인하면 이 답장이 손님 메일로 바로 나가요/);
+  assert.match(body,/<h4>찾은 맥락과 보낼 답장<\/h4>/);
+  // 문의 답장은 여섯 줄을 넘어도 접지 않는다(승인하면 보인 본문이 그대로 나간다, 12-12 GPT GA9)
+  assert.match(body,/class="oa-detail-text" id="oa-detail-act_0a1b2c3d4e"/);
+  assert.equal(/data-oa-action="toggle" data-oa-id="act:0a1b2c3d4e"/.test(body),false);
+  assert.match(body,/data-oa-action="toggle" data-oa-id="reels-dm:ep12:fp1"|class="oa-detail-text" id="oa-detail-reels-dm_ep12_fp1"/,'다른 종류의 접기 규칙은 그대로다');
+  assert.match(body,/data-oa-action="approve" data-oa-id="act:0a1b2c3d4e"[^>]*>이대로 보내기</);
+  assert.match(body,/data-oa-action="reject" data-oa-id="act:0a1b2c3d4e"[^>]*>보내지 않기</);
+  assert.equal(/[·—]/.test(body.replace(/<[^>]+>/g,' ')),false);
+  c.click({oaAction:'filter',oaFilter:'inquiry-reply'});
+  assert.equal((c.run('opsApprovalsBody()').match(/<article class="oa-card/g)||[]).length,1);
+  c.click({oaAction:'approve',oaId:inquiry().id});await tick();await tick();await tick();
+  assert.deepEqual(c.calls.find(call=>call[0]==='/api/ops-approvals/decide'),['/api/ops-approvals/decide',{id:inquiry().id,fingerprint:'fp-inquiry',decision:'approve'}]);
+  assert.match(c.run('opsApprovalsBody()'),/이대로 보내기로 정했어요/);
+  // 판이 단추 글을 싣지 않았을 때도 종류의 기본 글을 쓴다(상위 25% 후속 제안과 같은 규칙)
+  const bare=client({reply:()=>({...served([]),items:[{...opsApprovalItem(inquiry()),okLabel:'',noLabel:'',pendingDecision:null,pcReceived:false}],counts:{total:1,pending:1,waitingPc:0,active:0,done:0,byKind:{}}})});
+  await bare.load();
+  assert.match(bare.run('opsApprovalsBody()'),/data-oa-action="approve" data-oa-id="act:0a1b2c3d4e"[^>]*>이대로 보내기</);
+  // 거절 단추도 종류의 기본 글을 쓴다(두 단추가 같은 글로 보이지 않게, 12-14 문의 답장 10회차 GPT GA1)
+  assert.match(bare.run('opsApprovalsBody()'),/data-oa-action="reject" data-oa-id="act:0a1b2c3d4e"[^>]*>보내지 않기</);
+  // 시험 카드는 「메일이 나가요」 대신 「시험이라 나가지 않아요」를 보인다(12-12 GPT GA16)
+  const trial=client({reply:()=>served([inquiry({meta:{daysSinceSent:0,test:true}})])});
+  await trial.load();
+  const trialBody=trial.run('opsApprovalsBody()');
+  assert.match(trialBody,/시험 카드라 승인해도 메일은 나가지 않아요/);
+  assert.equal(/손님 메일로 바로 나가요/.test(trialBody),false);
+});
+
+test('12-12 the one minute deck leaves letters to the approvals tab, where the whole text unfolds',async()=>{
+  const {createQuickDecisionsService}=await import('./quick-decisions.mjs');
+  const items=[{...opsApprovalItem(inquiry()),pendingDecision:null,pcReceived:false},{...opsApprovalItem(patch()),pendingDecision:null,pcReceived:false}];
+  const out=createQuickDecisionsService({opsApprovals:{workspace:()=>({items})}}).workspace({id:'a',role:'admin'});
+  assert.deepEqual(out.items.map(card=>card.id),[patch().id]);
+  assert.equal(out.bySource.opsApprovals,1);
+});
+
+test('12-13 a letter never folds while other long details still fold, and approving a trial card says no mail goes out',async()=>{
+  const lines=Array.from({length:9},(_,i)=>`줄 ${i+1}`).join('\n');
+  const c=client({reply:()=>served([inquiry({detail:`${inquiry().detail}\n${lines}\n마지막 줄까지 보여요`}),item({detail:lines})])});
+  await c.load();
+  const body=c.run('opsApprovalsBody()');
+  // 문의 답장은 아홉 줄을 더해도 접지 않고 마지막 줄까지 그대로 보인다(12-13 GPT GA1)
+  assert.match(body,/<div class="oa-detail-text" id="oa-detail-act_0a1b2c3d4e">[^<]*마지막 줄까지 보여요<\/div>/);
+  // 처음부터 마지막 줄까지 상세 전문이 그대로다(마지막 줄만 남아도 통과하지 않게, 5회차 GPT GA1)
+  const shown=/<div class="oa-detail-text" id="oa-detail-act_0a1b2c3d4e">([^<]*)<\/div>/.exec(body)?.[1]??'';
+  const unescape=(s)=>s.replace(/&lt;/g,'<').replace(/&gt;/g,'>').replace(/&quot;/g,'"').replace(/&#0*39;|&#x0*27;/gi,"'").replace(/&amp;/g,'&');
+  assert.equal(unescape(shown),`${inquiry().detail}\n${lines}\n마지막 줄까지 보여요`);
+  assert.equal(/data-oa-action="toggle" data-oa-id="act:0a1b2c3d4e"/.test(body),false);
+  // 다른 종류의 긴 상세는 지금처럼 접고 펼치기 단추를 단다(12-13 GPT GA2, 카본 A1)
+  assert.match(body,/<div class="oa-detail-text is-folded" id="oa-detail-reels-dm_ep12_fp1">/);
+  assert.match(body,/data-oa-action="toggle" data-oa-id="reels-dm:ep12:fp1"/);
+  // 시험 카드를 승인하면 결정 줄도 메일이 나가지 않는다고 말한다(12-13 GPT GA3)
+  const trialItem=()=>inquiry({meta:{daysSinceSent:0,test:true}});
+  let current=served([trialItem()]);
+  const trial=client({reply:async(path,b)=>{
+    if(path==='/api/ops-approvals/decide'){current=served([{...trialItem(),pendingDecision:{decisionId:'33333333-3333-4333-8333-333333333333',decision:b.decision,choiceIndex:null,feedback:'',decidedAt:new Date().toISOString(),decidedBy:'u1',canCancel:true}}]);return {ok:true,decision:current.items[0].pendingDecision};}
+    return current;
+  }});
+  await trial.load();
+  trial.click({oaAction:'approve',oaId:trialItem().id});await tick();await tick();await tick();
+  const after=trial.run('opsApprovalsBody()');
+  assert.match(after,/시험 카드를 승인했어요. 메일은 나가지 않아요/);
+  assert.equal(/이대로 보내기로 정했어요/.test(after),false);
 });
