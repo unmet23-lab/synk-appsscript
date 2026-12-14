@@ -97,14 +97,43 @@ export const 권리요청의심 = (message) => {
 /** 개인정보 요청(확정 또는 확인 대기)이거나 그렇게 보이는 행. 이런 행이 하나라도 있는 분께는 자동 초안을 쓰지 않고 그 글을 모델에 넘기지 않는다 */
 export const 권리행인가 = (row) => row?.classification?.category === 'privacy' || Boolean(row?.classification?.reviewNeeded) || 권리요청의심(row?.message);
 
+// 사전예약 등록(앱 출시 소식, AI 매뉴얼 시즌 1)은 이메일만 모으고 답장하지 않는다(12-14 유호님 「단순한 사전예약 이메일 수집만 하고 따로 답변은 하지마.
+// 앞으로 사전예약 문의가 많이와도 똑같이 대응 해」). 서버가 대기 명단으로 세지 않은 등록(양식이 다르거나 다시 낸 등록)과 문의 유형이 달라 첫 줄 표식만 맞는
+// 행도 빼되, 「궁금한 점」에 질문을 적은 등록에는 지금처럼 초안을 쓴다(12-14 유호님 「질문엔 초안 유지」, 「18회차 열어」). 뺀 등록은 같은 분의 다른 질문에
+// 답할 때 지난 기록으로 싣는다
+const 사전예약상품 = new Set(['app-reserve', 'ai-manual-season1']);
+const 사전예약표식 = Object.freeze(['[SYNK 사전예약]', '[AI 매뉴얼 시즌 1 사전예약]']);
+export const 사전예약행인가 = (row) => 사전예약상품.has(row?.registration?.productId) || 사전예약표식.includes(첫줄(row));
+/**
+ * 사전예약 등록에 질문이 있는가. 회사 서버가 읽은 hasNote(website-inquiry-registration.mjs)가 참이면 따르고, 서버가 등록으로 읽지 못한 행이나 풀어 쓴
+ * 글자, 유니코드 줄 구분자 때문에 서버가 놓친 질문도 서버와 같은 규칙으로 글에서 직접 읽는다. 「궁금한 점:」 뒤에 글이 있거나, 그 줄 다음에 「들어온 곳」이나
+ * 「다시 등록」 줄이 오기 전에 글이 있으면 질문이다
+ */
+export function 사전예약질문인가(row) {
+  if (row?.registration?.hasNote === true) return true;
+  let 메모중 = false;
+  for (const 줄 of 손님글(row?.message).split('\n').slice(1)) {
+    if (!줄.trim()) continue;
+    if (줄.startsWith('들어온 곳:') || 줄.startsWith('다시 등록:')) { 메모중 = false; continue; }
+    if (줄.startsWith('궁금한 점:')) {
+      if (줄.slice('궁금한 점:'.length).trim()) return true;
+      메모중 = true;
+      continue;
+    }
+    if (메모중) return true;
+  }
+  return false;
+}
+
 /**
  * 답장이 필요한 행인가. 24시간 미응답 경보(cs-triage pending)와 같은 거름(새 문의 또는 확인 중, 기능 점검 아님, 솔리오 앱 글 아님,
- * 사전예약 대기 명단만인 등록 아님)에 개인정보 요청(확인 대기 포함)과 메일 주소 없는 행을 더 뺀다. 개인정보 요청은 실제 처리가 따라야 해서 사람이 맡는다.
+ * 사전예약 대기 명단만인 등록 아님)에 개인정보 요청(확인 대기 포함)과 메일 주소 없는 행, 질문 없는 사전예약 등록(위)을 더 뺀다. 개인정보 요청은 실제 처리가 따라야 해서 사람이 맡는다.
  */
 export function 답할행인가(row) {
   if (!row || typeof row !== 'object' || typeof row.id !== 'string' || !row.id) return false;
   if (!답할상태.includes(row.status) || !주소열쇠(row.email).includes('@')) return false;
   if (시험행인가(row) || 빼는분류.has(row.classification?.category) || 권리행인가(row)) return false;
+  if (사전예약행인가(row) && !사전예약질문인가(row)) return false;
   return !row.registration?.waitlistOnly;
 }
 

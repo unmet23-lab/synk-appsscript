@@ -4436,8 +4436,12 @@ test('12회차 카본 F: 풀어 쓴(NFD) 한글, 가림 차례, 정상 판정의
   assert.ok(!다듬은.includes(nfd('이름: 이')) && !/이름: 이\n/.test(다듬은), 다듬은);
   assert.equal(핵심.캐스팅기본글인가(nfd('안녕하세요. SYNK PULSE 캐스팅북을 보고 문의합니다.\n상담에서 함께 정하고 싶은 것: 사용 매체와 기간, 업종 전속 여부, 사진·영상 수량')), true);
   assert.equal(핵심.언어짐작({ rows: [{ message: nfd('안녕하세요. 수강 문의합니다.') }] }), 'ko');
-  const 사전예약 = 핵심.묶기([행('n1', { email: 'nfd@example.com', message: nfd('[SYNK 사전예약]\n관심: 몽글 앱'), type: '출시 소식 문의', classification: { category: 'release', label: '출시', isTest: false } })]);
-  assert.ok(사전예약.length === 1 && 핵심.맞은화면들(사전예약[0]).some((x) => /사전예약 화면/.test(x)), '첫 줄 [SYNK 사전예약]을 읽는다');
+  // 풀어 쓴 첫 줄 [SYNK 사전예약]도 사전예약 등록으로 읽는다. 질문이 없으면 답할 문의에서 빼고(12-14 사전예약은 답장하지 않는다), 풀어 쓴
+  // 「궁금한 점」에 질문을 적었으면 초안을 쓰고 사전예약 화면 사실을 싣는다(12-14 「질문엔 초안 유지」, 18회차)
+  const nfd등록 = (id, 글) => 행(id, { email: `${id}@example.com`, message: nfd(글), type: '출시 소식 문의', classification: { category: 'release', label: '출시', isTest: false } });
+  assert.equal(핵심.답할행인가(nfd등록('n0', '[SYNK 사전예약]\n관심: 몽글 앱')), false, '첫 줄 [SYNK 사전예약]을 읽는다');
+  const 사전예약 = 핵심.묶기([nfd등록('n1', '[SYNK 사전예약]\n관심: 몽글 앱\n궁금한 점: 언제 나오나요?')]);
+  assert.ok(사전예약.length === 1 && 핵심.맞은화면들(사전예약[0]).some((x) => /사전예약 화면/.test(x)), '풀어 쓴 「궁금한 점」의 질문을 읽는다');
   // F4, F8: 제어 문자가 낀 이름도 한 번에 가리고(두 번 가려도 같다), 이름이 든 메일 주소와 주소 쿼리는 이름보다 먼저 통째로 가린다
   const 한번 = 핵심.글가림('김\x07서연', ['김서연']);
   assert.equal(한번, '(이름)');
@@ -4953,4 +4957,74 @@ test('14회차 GPT G1, G8: 뜻 칸에 카드 칸 이름 같은 줄이 든 초안
   assert.equal(핵심.검사에이름(검사, ['김정상', '정상']), false);
   assert.equal(핵심.검사에이름({ ...검사, verdict: '김정상 님' }, ['김정상', '정상']), true, '정해 둔 값이 아닌 판정 칸은 그대로 본다');
   assert.equal(핵심.카드준비({ group: 정상묶음, draft: 몽골초안, review: 검사, now: 지금 }).ok, true);
+});
+
+// 12-14 유호님 「단순한 사전예약 이메일 수집만 하고 따로 답변은 하지마. 앞으로 사전예약 문의가 많이와도 똑같이 대응 해」, 「질문엔 초안 유지」, 「18회차 열어」
+const 사전예약행 = (id, email, o = {}) => 행(id, { email, type: '출시 소식 문의', classification: { category: 'release', label: '출시', isTest: false }, ...o });
+const 사전예약등록 = (o = {}) => ({ productId: 'app-reserve', label: 'SYNK 사전예약', source: 'ig-mn', language: 'mn', hasNote: false, resubmitted: false, waitlistOnly: false, manualReviewRequired: true, ...o });
+
+test('18회차: 사전예약 등록은 「궁금한 점」에 질문을 적었을 때만 답한다. 양식이 다르거나 다시 낸 등록, AI 매뉴얼 사전예약, 표식만 맞는 행, 빈 질문 칸은 빼고 같은 분의 다른 질문은 답한다', () => {
+  const 주소 = 'reserve-person@example.org';
+  // 빼는 행: 서버가 사람 확인으로 둔 질문 없는 등록(모르는 줄), 두 번 다시 낸 등록, AI 매뉴얼 사전예약(질문 칸이 없다), 문의 유형이 달라 첫 줄 표식만 맞는 행,
+  // 질문 칸이 빈 등록
+  const 양식 = 사전예약행('m1', 주소, { createdAt: 전(30), message: '[SYNK 사전예약]\n관심: 몽글 앱\n전화: 없음\n들어온 곳: ig-mn · 화면 언어 몽골어', registration: 사전예약등록() });
+  const 다시 = 사전예약행('m2', 'reserve-again@example.org', { createdAt: 전(29), message: '[SYNK 사전예약]\n관심: 몽글 앱\n들어온 곳: ig-mn · 화면 언어 몽골어\n다시 등록: 주소 고침(앞 등록은 버림)\n다시 등록: 한 번 더', registration: 사전예약등록({ resubmitted: true }) });
+  const 책 = 사전예약행('m3', 'book@example.org', { createdAt: 전(28), message: '[AI 매뉴얼 시즌 1 사전예약]\n동의: 예\n들어온 곳: ai-manual · 화면 언어 한국어\n덧붙임 글', registration: 사전예약등록({ productId: 'ai-manual-season1', label: 'AI 매뉴얼 시즌 1 사전예약', language: 'ko' }) });
+  const 표식만 = 사전예약행('m4', 'marker@example.org', { type: 'LAB · 한국어 교육', createdAt: 전(27), message: '[SYNK 사전예약]\n관심: 한국어\n들어온 곳: direct · 화면 언어 한국어', registration: null });
+  const 빈칸 = 사전예약행('m5', 'empty-note@example.org', { createdAt: 전(26), message: '[SYNK 사전예약]\n관심: 몽글 앱\n궁금한 점:   \n들어온 곳: ig-mn · 화면 언어 몽골어\n\n', registration: null });
+  // 글의 첫 줄이 표식이 아니어도 서버가 사전예약 등록으로 읽은 행이면 같은 규칙을 따른다
+  const 번호만 = 사전예약행('m6', 'id-only@example.org', { createdAt: 전(26), message: '안녕하세요', registration: 사전예약등록() });
+  for (const r of [양식, 다시, 책, 표식만, 빈칸, 번호만]) {
+    assert.equal(핵심.사전예약행인가(r), true, r.id);
+    assert.equal(핵심.사전예약질문인가(r), false, r.id);
+    assert.equal(핵심.답할행인가(r), false, r.id);
+  }
+  // 답하는 행: 서버가 질문을 읽은 등록, 서버 표시가 없어도 「궁금한 점」에 질문을 적은 행(첫 줄 표식만 맞는 행, 다음 줄로 이어 쓴 질문, 유니코드 줄 구분자로 나뉜 질문)
+  const 질문등록 = 사전예약행('w1', 'ask-a@example.org', { createdAt: 전(25), message: '[SYNK 사전예약]\n관심: 몽글 앱\n궁금한 점: 언제 나오나요?\n들어온 곳: ig-mn · 화면 언어 몽골어', registration: 사전예약등록({ hasNote: true }) });
+  const 표식질문 = 사전예약행('w2', 'ask-b@example.org', { type: 'LAB · 한국어 교육', createdAt: 전(24), message: '[SYNK 사전예약]\n관심: 한국어\n궁금한 점: 무료인가요?\n들어온 곳: direct · 화면 언어 한국어', registration: null });
+  const 이어쓴 = 사전예약행('w3', 'ask-c@example.org', { createdAt: 전(23), message: '[SYNK 사전예약]\n관심: 몽글 앱\n궁금한 점:\n아이도 쓸 수 있나요?\n들어온 곳: ig-mn · 화면 언어 몽골어', registration: 사전예약등록({ hasNote: undefined }) });
+  const 줄구분 = 사전예약행('w4', 'ask-d@example.org', { createdAt: 전(22), message: '[SYNK 사전예약]\u2028관심: 몽글 앱\u2028궁금한 점: 값은 얼마인가요?', registration: null });
+  // 서버는 꼴이 다른 「들어온 곳」 줄을 메모로 읽어 질문으로 셌다. 글만 읽으면 놓치는 질문도 서버 표시로 답한다
+  const 서버표시 = 사전예약행('w7', 'ask-e@example.org', { createdAt: 전(21), message: '[SYNK 사전예약]\n관심: 몽글 앱\n궁금한 점:\n들어온 곳: 인스타그램 광고', registration: 사전예약등록({ hasNote: true }) });
+  for (const r of [질문등록, 표식질문, 이어쓴, 줄구분, 서버표시]) {
+    assert.equal(핵심.사전예약행인가(r), true, r.id);
+    assert.equal(핵심.사전예약질문인가(r), true, r.id);
+    assert.equal(핵심.답할행인가(r), true, r.id);
+  }
+  // 대기 명단만인 등록은 전처럼 빼고, 질문 칸에 적었어도 개인정보 요청으로 보이면 뺀다
+  assert.equal(핵심.답할행인가(사전예약행('w5', 'wait@example.org', { message: '[SYNK 사전예약]\n관심: 몽글 앱\n들어온 곳: ig-mn · 화면 언어 몽골어', registration: 사전예약등록({ waitlistOnly: true, manualReviewRequired: false }) })), false);
+  assert.equal(핵심.답할행인가(사전예약행('w6', 'rights@example.org', { message: '[SYNK 사전예약]\n관심: 몽글 앱\n궁금한 점: 제 개인정보를 지워 주세요\n들어온 곳: ig-mn · 화면 언어 몽골어', registration: 사전예약등록({ hasNote: true }) })), false);
+  // 표식과 비슷한 다른 첫 줄, 울란바토르 관심 등록, TOPIK 반 관심 등록은 이 규칙 밖이다
+  const 안내 = 행('k1', { email: 'other@example.org', message: '[SYNK 사전예약 안내]\n관심: 한국어' });
+  const 울란 = 행('k2', { email: 'ub@example.org', message: '[울란바토르 관심 등록 · 유학 상담]\n이름: 볼드\n들어온 곳: ub-consult · 화면 언어 몽골어', registration: { productId: 'ub-consult', label: '한국 유학 상담', source: 'ub-consult', language: 'mn', hasNote: false, resubmitted: false, waitlistOnly: false, manualReviewRequired: true } });
+  const 토픽 = 행('k3', { email: 'topik@example.org', type: 'LAB · 한국어 교육', message: '[TOPIK 4급 온라인 반 관심 등록]\n이름: 볼드', registration: { productId: 'topik4', label: 'TOPIK 4급 온라인 반', source: 'direct', language: 'ko', hasNote: false, resubmitted: false, waitlistOnly: false, manualReviewRequired: true } });
+  for (const r of [안내, 울란, 토픽]) {
+    assert.equal(핵심.사전예약행인가(r), false, r.id);
+    assert.equal(핵심.답할행인가(r), true, r.id);
+  }
+  // 질문 없는 사전예약만 남긴 분은 묶이지 않는다. 같은 분이 따로 남긴 질문은 답하고 그 등록은 지난 기록으로 실어 사전예약 화면 사실을 함께 준다.
+  // 질문을 적은 사전예약은 그 등록으로 묶여 사전예약 화면 사실을 싣는다
+  const 질문 = 행('q1', { email: 주소, createdAt: 전(5), message: '한국어 수업은 언제 시작하나요?' });
+  const 묶음 = 핵심.묶기([양식, 다시, 책, 표식만, 빈칸, 질문, 질문등록]);
+  assert.deepEqual(묶음.map((g) => g.rows.map((r) => r.id)), [['w1'], ['q1']]);
+  assert.deepEqual(묶음[1].history.map((r) => r.id), ['m1']);
+  assert.ok(핵심.맞은화면들(묶음[1]).some((x) => /사전예약 화면/.test(x) && x.endsWith(핵심.지난화면표)));
+  assert.ok(핵심.맞은화면들(묶음[0]).some((x) => /사전예약 화면/.test(x) && !x.endsWith(핵심.지난화면표)));
+});
+
+test('18회차: 사전예약 등록은 질문이 있을 때만 답한다(초안 회차). 질문 없이 양식이 다르거나 다시 낸 사전예약으로는 모델을 부르지 않고, 질문을 적은 사전예약만 초안을 써 승인함에 올린다', async (t) => {
+  const p = 판(t);
+  const ws = 가짜작업실([
+    사전예약행('m1', 'mn-a@example.org', { createdAt: 전(129), message: '[SYNK 사전예약]\n관심: 몽글 앱\n전화: 없음\n들어온 곳: ig-mn · 화면 언어 몽골어', registration: 사전예약등록() }),
+    사전예약행('m2', 'mn-b@example.org', { createdAt: 전(118), message: '[SYNK 사전예약]\n관심: 몽글 앱\n들어온 곳: ig-mn · 화면 언어 몽골어\n다시 등록: 주소 고침(앞 등록은 버림)\n다시 등록: 한 번 더', registration: 사전예약등록({ resubmitted: true }) }),
+    사전예약행('w1', 'mn-c@example.org', { createdAt: 전(100), message: '[SYNK 사전예약]\n관심: 몽글 앱\n궁금한 점: 유학 준비도 함께 되나요?\n들어온 곳: ig-mn · 화면 언어 몽골어', registration: 사전예약등록({ hasNote: true }) }),
+  ]);
+  const 쓴 = [];
+  const out = await 초안회차({ ws, 액션, 액션옵션: { 상태파일: p.액션상태파일, env: p.액션환경 }, dir: p.dir, 초안쓰기: 가짜초안쓰기(쓴), now: 지금, 실행: true, 최대: 5 });
+  assert.equal(쓴.length, 1, '질문을 적은 사전예약으로만 초안 모델을 부른다');
+  assert.equal(쓴[0].답할문의.length, 1);
+  assert.match(쓴[0].답할문의[0].글, /유학 준비도 함께 되나요/);
+  assert.deepEqual([out.candidates.length, out.drafted.length, out.reposted.length, out.failed.length], [1, 1, 0, 0]);
+  assert.equal(항목들(p).length, 1, '그 한 건만 승인함에 올린다');
+  assert.equal(ws.기록.sends.length, 0);
 });
