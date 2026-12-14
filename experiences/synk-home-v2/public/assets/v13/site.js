@@ -99,3 +99,136 @@
     });
   });
 })();
+
+// 정적 페이지 탐색 준비: 허용된 내부 링크 의도와 유휴 시간에 HTML, 전용 CSS만 저우선 캐시 준비
+(() => {
+  try {
+    if (!/^https?:$/.test(location.protocol) || typeof fetch !== 'function') return;
+    const KO_ONLY = new Set(['/shift/solio/', '/shift/motif/', '/shift/shortform/']), ALLOW = new Set(KO_ONLY);
+    ['', 'entertainment/', 'shift/', 'founder/', 'korean/', 'ai/', 'studio/', 'study-abroad/', 'job/', 'community/', 'guides/',
+      'entertainment/artist/', 'entertainment/contents/', 'entertainment/life/', 'entertainment/marketing/',
+      'guides/ai-video-ad-cost/', 'guides/company-ai-training/', 'guides/solo-ai-automation/',
+      'guides/topik-4-study-roadmap/', 'guides/korea-study-cost-checklist/'
+    ].forEach((s) => { ALLOW.add('/' + s); ALLOW.add('/en/' + s); });
+
+    const here = location.pathname;
+    if (!ALLOW.has(here)) return;
+    const isEn = here.startsWith('/en/'), twin = isEn ? here.slice(3) || '/' : '/en' + here;
+    const MAX_TOTAL = 12, MAX_ACTIVE = 2, HOVER_MS = 75;
+    const started = new Set(), seenCss = new Set(), inflight = new Map(), queue = [];
+    let sent = 0, hoverEl = null, hoverTimer = 0, idleId = 0, navTimer = 0, paused = false;
+
+    document.querySelectorAll('link[rel="stylesheet"][href]').forEach((l) => {
+      try { const u = new URL(l.getAttribute('href'), location.href); if (u.origin === location.origin) seenCss.add(u.pathname + u.search); } catch {}
+    });
+    const canRun = () => {
+      if (paused || document.hidden || document.visibilityState === 'hidden' || navigator.onLine === false) return false;
+      const c = navigator.connection || navigator.mozConnection || navigator.webkitConnection;
+      return !(c && (c.saveData || /^(slow-2g|2g|3g)$/i.test(c.effectiveType || '')));
+    };
+    const okCss = (h) => /^\/shift\/solio\/consult\.css(?:\?v=[a-z0-9._-]+)?$/i.test(h) || /^\/assets\/v13\/[a-z0-9_-]+(?:\.[a-z0-9_-]+)*\.css(?:\?v=[a-z0-9._-]+)?$/i.test(h);
+    const pickPath = (a) => {
+      if (!a || a.tagName !== 'A' || a.hasAttribute('download') || a.hasAttribute('target') || (a.target && a.target !== '_self')) return '';
+      const raw = (a.getAttribute('href') || '').trim();
+      if (!raw || raw.includes('?') || raw.includes('#')) return '';
+      try { const u = new URL(raw, location.href); return u.origin === location.origin && !u.search && !u.hash && u.pathname !== here && ALLOW.has(u.pathname) ? u.pathname : ''; }
+      catch { return ''; }
+    };
+    const isLang = (a, p) => p === twin || (isEn ? !p.startsWith('/en/') && !KO_ONLY.has(p) : p.startsWith('/en/')) || a.hasAttribute('hreflang') || a.hasAttribute('lang') || /\blang\b/i.test(a.className);
+    const lowGet = (url, ctrl) => fetch(url, Object.assign({ credentials: 'same-origin', mode: 'same-origin', redirect: 'error', priority: 'low' }, ctrl ? { signal: ctrl.signal } : null));
+
+    const runTask = async (path) => {
+      const ctrl = typeof AbortController === 'function' ? new AbortController() : null;
+      const timer = ctrl ? setTimeout(() => { try { ctrl.abort(); } catch {} }, 8000) : 0;
+      let done = false;
+      inflight.set(path, ctrl);
+      try {
+        const res = await lowGet(path, ctrl), ct = (res.headers && res.headers.get('content-type')) || '';
+        if (!res.ok || res.redirected || (ct && !/text\/html/i.test(ct))) return;
+        const html = await res.text(), end = html.search(/<\/head\s*>/i);
+        if (end < 0) return;
+        const head = html.slice(0, end).replace(/<!--[\s\S]*?-->/g, ''), re = /<link\s+rel="stylesheet"\s+href="([^"'\s<>]+)"\s*\/?>/gi, cssList = [];
+        for (let m; cssList.length < 5 && (m = re.exec(head)); ) if (okCss(m[1]) && !seenCss.has(m[1]) && !cssList.includes(m[1])) cssList.push(m[1]);
+        for (const css of cssList) {
+          if (seenCss.has(css)) continue;
+          if (!canRun()) return;
+          seenCss.add(css);
+          let cssOk = false;
+          try {
+            const r2 = await lowGet(css, ctrl), c2 = (r2.headers && r2.headers.get('content-type')) || '';
+            if (r2.ok && !r2.redirected && (!c2 || /text\/css/i.test(c2))) { await r2.text(); cssOk = true; }
+          } finally { if (!cssOk) seenCss.delete(css); }
+          if (!cssOk) return;
+        }
+        done = true;
+      } catch {} finally { if (timer) clearTimeout(timer); inflight.delete(path); if (!done) started.delete(path); pump(); }
+    };
+    const pump = () => {
+      if (!canRun()) return;
+      while (inflight.size < MAX_ACTIVE && queue.length && sent < MAX_TOTAL) { const next = queue.shift(); if (!started.has(next)) { started.add(next); sent++; runTask(next); } }
+    };
+    const enqueue = (path, urgent) => {
+      if (!path || started.has(path) || sent >= MAX_TOTAL || !canRun()) return;
+      const i = queue.indexOf(path);
+      if (i >= 0) { if (urgent && i > 0) { queue.splice(i, 1); queue.unshift(path); } }
+      else if (urgent) queue.unshift(path);
+      else if (sent + queue.length < MAX_TOTAL) queue.push(path);
+      pump();
+    };
+    const clearHover = () => { clearTimeout(hoverTimer); hoverTimer = 0; hoverEl = null; };
+    const clearPending = (keep) => {
+      clearHover();
+      if (idleId) { (typeof cancelIdleCallback === 'function' ? cancelIdleCallback : clearTimeout)(idleId); idleId = 0; }
+      queue.length = 0;
+      inflight.forEach((ctrl, p) => { if (p !== keep && ctrl) try { ctrl.abort(); } catch {} });
+    };
+
+    const findA = (e) => (e.target && e.target.closest ? e.target.closest('a[href]') : null);
+    document.addEventListener('pointerover', (e) => {
+      if (e.pointerType !== 'mouse' && e.pointerType !== 'pen') return;
+      const a = findA(e);
+      if (!a) { if (hoverEl) clearHover(); return; }
+      if (a === hoverEl || (e.relatedTarget && a.contains(e.relatedTarget))) return;
+      clearHover(); hoverEl = a;
+      const p = pickPath(a);
+      if (p) hoverTimer = setTimeout(() => { hoverTimer = 0; if (hoverEl === a) enqueue(p, true); }, HOVER_MS);
+    }, { passive: true });
+    document.addEventListener('pointerout', (e) => { if (hoverEl && findA(e) === hoverEl && !(e.relatedTarget && hoverEl.contains(e.relatedTarget))) clearHover(); }, { passive: true });
+    document.addEventListener('focusin', (e) => { const a = findA(e); if (a && !(e.relatedTarget && a.contains(e.relatedTarget))) enqueue(pickPath(a), true); }, { passive: true });
+    document.addEventListener('pointerup', (e) => { if (e.pointerType === 'touch') enqueue(pickPath(findA(e)), true); }, { passive: true });
+    document.addEventListener('click', (e) => {
+      if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+      const a = findA(e), raw = a && !a.hasAttribute('download') && !a.hasAttribute('target') && (!a.target || a.target === '_self') ? (a.getAttribute('href') || '').trim() : '';
+      if (!raw || raw[0] === '#') return;
+      try {
+        const u = new URL(raw, location.href);
+        if (!/^https?:$/.test(u.protocol) || (u.origin === location.origin && u.pathname === here && u.search === location.search && u.hash)) return;
+        paused = true; clearPending(u.origin === location.origin ? u.pathname : '');
+        clearTimeout(navTimer); navTimer = setTimeout(() => { paused = false; }, 1500);
+      } catch {}
+    }, { passive: true });
+    document.addEventListener('visibilitychange', () => { if (document.hidden) clearPending(''); }, { passive: true });
+    addEventListener('pageshow', () => { paused = false; }, { passive: true });
+
+    const collect = (els, max, out) => {
+      const add = (a) => { if (out.length >= max) return false; const p = pickPath(a); return p && !isLang(a, p) && !out.includes(p) ? (out.push(p), true) : false; };
+      els.forEach((el) => { if (out.length < max) { if (el.tagName === 'A') add(el); else for (const a of el.querySelectorAll('a[href]')) if (add(a)) break; } });
+      if (out.length < max) els.forEach((el) => { if (el.tagName !== 'A') el.querySelectorAll('a[href]').forEach(add); });
+    };
+    const runIdle = () => {
+      idleId = 0; if (!canRun()) return;
+      const gnb = [...document.querySelectorAll('#gnb > a[href]')], picks = [];
+      if (here === '/' || here === '/en/') { collect([...document.querySelectorAll('.service')], 3, picks); collect(gnb, picks.length + 3, picks); }
+      else {
+        const subs = [...document.querySelectorAll('.dv-subnav')];
+        if (subs.length) {
+          for (const s of subs) { if (picks.length >= 3) break; collect([...s.querySelectorAll('a[href]')], picks.length + 1, picks); }
+          collect(gnb, picks.length + 2, picks);
+        } else collect(gnb, 3, picks);
+      }
+      picks.slice(0, 6).forEach((p) => enqueue(p, false));
+    };
+    const scheduleIdle = () => { idleId = (typeof requestIdleCallback === 'function' ? (fn) => requestIdleCallback(fn, { timeout: 1200 }) : (fn) => setTimeout(fn, 250))(runIdle); };
+    if (document.readyState === 'complete') scheduleIdle(); else addEventListener('load', scheduleIdle, { once: true, passive: true });
+  } catch {}
+})();
