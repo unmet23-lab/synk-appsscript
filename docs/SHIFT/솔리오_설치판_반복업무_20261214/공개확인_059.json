@@ -1,0 +1,91 @@
+{
+  "version": "0.5.59",
+  "buildId": "20261214.5",
+  "sourceHash": "3ec0a8f98e37ee2a737d674a653351b1fd651e3439d0784dc5a4197aa48b82a3",
+  "artifact": {
+    "platform": "win32",
+    "arch": "x64",
+    "url": "https://github.com/unmet23-lab/synk-policy/releases/download/platform-preview-0.5.59/SYNK-Platform-Preview-0.5.59-Signal-win-x64.exe",
+    "bytes": 364263936,
+    "sha256": "f1804eb7401a8eec1fc1226d6feeb5a2a10abb3e5d81f923bc8abb0bd1ace378",
+    "asarSHA256": "fc74fa8e318042ae36a78c34bfe59c50047d62902041ebd6daa5c63456528f9c"
+  },
+  "verifiedWindowsFiles": 97,
+  "windowsBuild": "49325341390",
+  "pagesRelease": "49335243160",
+  "separateProcesses": true,
+  "source": "installed Windows application files in an isolated profile",
+  "beforeFeedUpdate": {
+    "checkedAt": "2026-12-14T16:28:39.052Z",
+    "feedVersion": "0.5.58",
+    "code": "UPDATE_DOWNGRADE_REJECTED",
+    "openCurrentPrompt": true
+  },
+  "runs": [
+    {
+      "scenario": "first-open-no-account",
+      "checkedAt": "2026-12-14T16:31:43.909Z",
+      "entryMs": 1167,
+      "update": "current",
+      "normalQuit": true,
+      "openCurrentPrompt": false,
+      "checks": 3,
+      "pageErrors": 0,
+      "portal": "auth"
+    },
+    {
+      "scenario": "saved-in-0.5.57",
+      "checkedAt": "2026-12-14T16:32:05.711Z",
+      "entryMs": 758,
+      "update": "current",
+      "normalQuit": true,
+      "openCurrentPrompt": false,
+      "checks": 21,
+      "pageErrors": 0,
+      "mockAccount": true,
+      "planVersionBefore": 1,
+      "planVersionAfter": 1,
+      "comparisons": [
+        "sameText"
+      ],
+      "preparation": [
+        "condition",
+        "documents",
+        "source"
+      ],
+      "widths": [
+        1440,
+        390
+      ],
+      "checkedCopy": true,
+      "previousNoticeCleared": true
+    },
+    {
+      "scenario": "restart-in-0.5.59",
+      "checkedAt": "2026-12-14T16:32:38.417Z",
+      "entryMs": 744,
+      "update": "current",
+      "normalQuit": true,
+      "openCurrentPrompt": false,
+      "checks": 21,
+      "pageErrors": 0,
+      "mockAccount": true,
+      "planVersionBefore": 1,
+      "planVersionAfter": 1,
+      "comparisons": [
+        "sameText"
+      ],
+      "preparation": [
+        "condition",
+        "documents",
+        "source"
+      ],
+      "widths": [
+        1440,
+        390
+      ],
+      "checkedCopy": true,
+      "previousNoticeCleared": true
+    }
+  ]
+}
