@@ -5,6 +5,7 @@ const path = require('node:path');
 const crypto = require('node:crypto');
 const { EXCERPT_INDEX_VERSION, REPEAT_REPLIED, fault, emptyState, compactMessage, inspectThread, updateJob, publicView, textValue, choiceApplies, handoffEvidenceMatches } = require('./estimate-domain.cjs');
 const {gmailOriginalUrl}=require('./estimate-gmail.cjs');
+const {fromMessage}=require('./solio-cake-inquiry.cjs');
 const {originalMessageUrl}=require('./estimate-outlook.cjs');
 
 const hash = value => crypto.createHash('sha256').update(value).digest('hex');
@@ -295,6 +296,9 @@ function openVault({root,owner,safe,now=Date.now,checkWrite=()=>{},commitWrite=c
       if(prior?.generation===generation)inspections.delete(prior.group_id);
       groups.add(grp);
       const compact={id:entry.evidenceId?hash(entry.evidenceId):id,at:entry.at,...compactMessage(entry,hash)};
+      // Extract before the full text is discarded. Only structured fields accompany the encrypted excerpt.
+      const cakeOrder=compact.signals.complete&&fromMessage(entry);
+      if(cakeOrder)compact.cakeOrder=cakeOrder;
       if(prior && compact.id!==id){
         const old=getThread(grp);
         if(old && old.sourceEvidenceId===id && currentEvidence(old)){
@@ -357,13 +361,24 @@ function openVault({root,owner,safe,now=Date.now,checkWrite=()=>{},commitWrite=c
       canResume=messages.length>1 && (box.provider!=='naver' || canContinueNaver(messages));
     }
     const state=prior?.state || {};
+    const previousCustomer=state.customer?.evidenceId;
     const result=inspectStoredThread(messages,box.provider,state);
+    if(result?.reading?.complete && ['reply','review'].includes(result.status)){
+      const current=messages.find(m=>m.id===result.evidenceId);
+      const note=current ? current.cakeOrder : prior?.cakeEvidence===result.evidenceId ? prior.cakeOrder : null;
+      // These compact providers have no verified sender history for merging. Hold a possible follow-up.
+      if(note){
+        const earlier=current && (previousCustomer && previousCustomer!==current.id ||
+          messages.some(m=>m.id!==current.id&&!m.outgoing&&!m.draft&&!m.excluded&&m.at<=current.at));
+        result.cakeOrder=earlier?{...note,review:true}:note;
+      }
+    }
     inspections.delete(group);
     if(canResume){
       // Retain recent multi-message conversations only. Eviction and reopening both rebuild from the encrypted rows.
       let lastAt=prior?.lastAt ?? -Infinity;
       for(const message of messages)lastAt=Math.max(lastAt,message.at);
-      inspections.set(group,{generation,state,lastAt});
+      inspections.set(group,{generation,state,lastAt,cakeEvidence:result?.evidenceId,cakeOrder:result?.cakeOrder});
       if(inspections.size>128)inspections.delete(inspections.keys().next().value);
     }
     const old=db.prepare('SELECT generation,at FROM threads WHERE box=? AND id=?').get(box.id,group);

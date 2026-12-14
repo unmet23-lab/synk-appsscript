@@ -318,7 +318,8 @@ function cardRequest(action,owner,role,isCurrent){
 }
 function openEstimate(){
   if(runtime.clientId!=='platform'||smoke||!estimateBinding())return {ok:false,code:'SIGN_IN_REQUIRED'};
-  estimateWindow ||= createEstimateWindow({BrowserWindow,ipcMain,session,safeStorage,shell,userData:app.getPath('userData'),getParent:()=>window,getBinding:estimateBinding});
+  estimateWindow ||= createEstimateWindow({BrowserWindow,ipcMain,session,safeStorage,shell,userData:app.getPath('userData'),getParent:()=>window,getBinding:estimateBinding,
+    readPlan:()=>handWiredCall('synk:solio-canon-snapshot',[],()=>solioCanon().snapshot())});
   return estimateWindow.open();
 }
 // SYNK Calm 전용 창(calm-window.cjs): 계정 없이 공개 주소 하나만 여는 플랫폼 창의 곁창이다. 로그인과 상관없이 연다.

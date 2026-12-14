@@ -2,6 +2,7 @@
 
 const { createHash } = require('node:crypto');
 const { balance } = require('./solio-ops-sales-balance.cjs');
+const { cakeShop,caseNote,describe } = require('./solio-cake-inquiry.cjs');
 const { replyFor } = require('./solio-ops-shop-faq.cjs');
 const { waiting } = require('./solio-ops-sales-wait.cjs');
 const { rates } = require('./solio-ops-sales-requests.cjs');
@@ -270,10 +271,15 @@ function lead(g, ctx) {
   const question = inbound.at(-1);
   const refused = inbound.some(r => optOut.test(r.내용));
   if (!question) return { error: '고객이 문의한 내용을 연결해야 합니다.' };
-  const intent = inquiryIntent(question.내용);
+  const recent = inbound.length<=10 && Date.parse(question.날짜)-Date.parse(inbound[0].날짜)<=7*86400000;
+  const cake = recent && cakeShop(ctx.canon) && g.문의.every(r=>ctx.mailProof?.has(r.문의번호))
+    ? caseNote(inbound.map(r=>r.내용)) : null;
+  const originalIntent = inquiryIntent(question.내용);
+  const closed = follow?.상태 === '완료' || (approved && latest === approved);
+  const intent = cake && !closed && originalIntent==='other' && /주문|예약|픽업|수령/.test(question.내용)
+    ? 'question' : originalIntent;
   const reorder = follow?.재주문일;
   const promise = follow?.약속일;
-  const closed = follow?.상태 === '완료' || (approved && latest === approved);
   const due = [[promise, '약속한 연락일'], [reorder, '재주문 예정일']]
     .filter(([d, why]) => d && d <= ctx.today && d > last.날짜 && (!closed || why === '재주문 예정일'))
     .sort(([a], [b]) => b.localeCompare(a))[0];
@@ -299,6 +305,13 @@ function lead(g, ctx) {
     choices:[handled]
   };
   const direct = action === 'reply' || action === 'read';
+  if (direct && cake) {
+    const {summary,draft} = describe(cake);
+    const title = name + '님 케이크 문의';
+    if (!draft || action!=='reply' || closed) return {title,detail:summary,choices:[handled]};
+    return {title,detail:summary,draft,outputs:[{name:'연락문.txt',bytes:draft},{name:'주문 정리.txt',bytes:summary}],
+      label:'주문과 답장 저장',choices:[handled]};
+  }
   const mailOnly = !direct && g.문의.every(r => ctx.mailProof?.has(r.문의번호));
   const consentKey = mailOnly ? 'sales_permission_' + hash(g.ref, name) : '';
   const consentMark = mailOnly ? hash(ctx.today, g.문의.map(r => ctx.mailProof.get(r.문의번호)), follow, due) : '';

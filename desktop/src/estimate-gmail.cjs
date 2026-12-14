@@ -2,6 +2,7 @@
 
 const { createHash } = require('node:crypto');
 const { fault, inspectThread, headerDisplayName, headerAddresses, submissionFlags, sameCurrentBody, originalBodyVersions } = require('./estimate-domain.cjs');
+const {fromMessage}=require('./solio-cake-inquiry.cjs');
 const API = 'https://gmail.googleapis.com/gmail/v1/users/me';
 const SCOPE = 'https://www.googleapis.com/auth/gmail.readonly';
 const SCAN_BODY_DATA_LIMIT = 131072;
@@ -247,6 +248,10 @@ function fromThread(box, item) {
   const classified = inspectThread(messages,text=>createHash('sha256').update(text).digest('hex'),
     (a,b)=>(order.ranks.get(a)??0)-(order.ranks.get(b)??0));
   const evidence=classified && messages.find(m=>m.id===classified.evidenceId);
+  if(classified?.reading?.complete && ['reply','review'].includes(classified.status)){
+    const note=fromMessage(evidence,messages);
+    if(note)classified.cakeOrder=note;
+  }
   if(classified && (order.uncertain.has(classified.lastAt)||order.uncertain.has(evidence?.at)||order.uncertain.has(classified.customerOrigin?.at))){
     classified.orderUncertain=true;
     classified.status='review';
