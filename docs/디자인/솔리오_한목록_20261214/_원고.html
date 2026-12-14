@@ -1,0 +1,844 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>솔리오 오늘 한 목록</title>
+<meta name="claude:search" content="솔리오 PC 앱의 「오늘」을 한 목록으로 더 줄인 시안입니다. 왼쪽 목록에서 고른 일을 오른쪽에서 바로 끝내 보고, 처음 쓰는 날과 다 끝난 뒤를 바꿔 볼 수 있습니다. 지금 화면과 나란히 놓았고, 새 기능이 오늘에 들어오는 길과 근거도 함께 있습니다.">
+<meta name="claude:viewport-fit-sides" content="cover">
+<style>
+/* VOICE 유호님이 고를 앱 첫 화면 시안, 차분한 전후 비교판
+   IDEA 솔리오가 밤새 점검을 끝내 두고, 아침에는 직접 하실 일만 왼쪽 한 목록에 남긴다. 고른 일은 오른쪽에서 그 자리에서 끝낸다
+   PICTURE 정리 뒤 1440 창. 제목줄, 왼쪽 목록, 오른쪽 자세히, 아래 상태줄이 제자리에 있고 칸마다 따로 스크롤한다
+   COLOUR 바깥 순백(밤에는 순흑), 앱 순흑 #0b0b0b와 1px 선, 솔리오 노랑 #fed027은 자세히 칸의 지금 누를 한 곳에만
+   TYPE SUIT 가는 300과 굵은 800, 숫자 Inter Tight, 솔리오 이름 SYNK Latin
+   LAYOUT 노트북은 목록 600과 자세히 나머지, 좁은 창은 목록 한 단과 덮는 자세히 */
+/*@@글꼴@@*/
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0b0b0b);--ink:light-dark(#0a0a0a,#ffffff);--soft:light-dark(#6b6b6b,#a8a8a8);--line:light-dark(rgba(10,10,10,.14),rgba(255,255,255,.16));--solio:#fed027;--kr:'SUIT Variable','SUIT','Pretendard','Apple SD Gothic Neo','Malgun Gothic',system-ui,sans-serif;--mix:'Inter Tight','SUIT Variable','SUIT',system-ui,sans-serif;--logo:'SYNK Latin','Inter Tight',system-ui,sans-serif;--ease:cubic-bezier(.22,1,.36,1)}
+:root[data-theme=light]{color-scheme:light}
+:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0;margin:0;padding:0}
+[hidden]{display:none!important}
+body{background:var(--bg);color:var(--ink);font:16px/1.55 var(--kr);letter-spacing:-.01em;word-break:keep-all;overflow-x:clip;-webkit-font-smoothing:antialiased}
+p,dd,td{text-wrap:pretty}
+h1,h2,h3,.d-lead,.t-tail,.d-note{text-wrap:balance}
+.t-d{text-wrap:pretty}
+button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;text-align:left}
+:focus-visible{outline:2px solid currentColor;outline-offset:3px}
+a{color:inherit;text-decoration:none;font-weight:600}
+a:hover{opacity:.7}
+.band{padding-block:clamp(28px,4vw,56px);padding-left:max(5vw,16px,env(safe-area-inset-left,0px));padding-right:max(5vw,16px,env(safe-area-inset-right,0px))}
+.wrap{max-width:1560px;margin:0 auto}
+
+/* 비교판 머리 */
+.top h1{font-weight:800;font-size:clamp(32px,4vw,52px);line-height:1.05;letter-spacing:-.045em}
+.top .lead{font-size:17px;font-weight:500;line-height:1.55;letter-spacing:-.02em;max-width:46em;margin-top:16px}
+.ctrl{display:flex;flex-wrap:wrap;align-items:center;gap:10px 22px;margin-top:28px;padding-top:18px;border-top:1px solid var(--line)}
+.ctrl>span{font-size:14px;font-weight:600;color:var(--soft)}
+.seg{display:flex;border:1px solid var(--line);border-radius:8px;overflow:hidden}
+.seg button{height:40px;padding:0 16px;font-size:15px;font-weight:600;border-left:1px solid var(--line)}
+.seg button:first-child{border-left:0}
+.seg button[aria-current=true]{background:var(--ink);color:var(--bg)}
+.ctrl .hint{font-size:14px;color:var(--soft)}
+
+/* 나란히 */
+.pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:clamp(16px,2.4vw,36px)}
+.pair>div>h2{display:flex;flex-wrap:wrap;align-items:baseline;gap:2px 12px;font-size:20px;font-weight:700;letter-spacing:-.03em;margin-bottom:12px}
+.pair>div>h2 small{font-family:var(--mix);font-size:13px;font-weight:500;color:var(--soft);letter-spacing:0}
+.shot{position:relative;overflow:hidden;border-radius:6px;outline:1px solid var(--line);outline-offset:-1px;background:#0b0b0b}
+.shot.w1440{aspect-ratio:1440/900}
+.shot.w390{aspect-ratio:390/844}
+.shot>img{display:block;width:100%;height:100%;object-fit:cover}
+.shot>.stage{position:absolute;left:0;top:0;transform-origin:0 0}
+.p390 .pair{max-width:900px}
+.p390 .pair .shot{max-width:390px}
+.sec{font-size:clamp(22px,2.2vw,30px);font-weight:700;letter-spacing:-.035em;line-height:1.2}
+.sec+p{font-size:16px;color:var(--soft);margin-top:8px;max-width:46em}
+.p390 .sec{margin-bottom:20px}
+
+/* 달라진 것 */
+.diff{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));border-top:1px solid var(--line);margin-top:20px}
+.diff div{padding:20px 22px 4px 0}
+.diff div+div{padding-left:22px;border-left:1px solid var(--line)}
+.diff s{display:block;text-decoration:none;font-size:14px;color:var(--soft);line-height:1.5}
+.diff b{display:block;font-size:17px;font-weight:700;letter-spacing:-.025em;line-height:1.4;margin-top:8px}
+.flow{grid-template-columns:repeat(3,minmax(0,1fr))}
+.flow i{display:block;font-style:normal;font-family:var(--mix);font-size:13px;font-weight:600;color:var(--soft)}
+.flow b{margin-top:6px}
+.flow s{margin-top:6px}
+.rule{font-size:17px;font-weight:700;letter-spacing:-.025em;line-height:1.5;margin-top:24px;max-width:46em}
+
+/* 표 */
+.scroll{overflow-x:auto;margin-top:20px}
+table{width:100%;border-collapse:collapse;font-size:15px}
+th{font-size:13px;font-weight:600;color:var(--soft);text-align:left;padding:10px 16px 10px 0;border-bottom:1px solid var(--ink)}
+td{padding:14px 16px 14px 0;border-bottom:1px solid var(--line);vertical-align:top;line-height:1.55}
+td:first-child{font-weight:700}
+td.n{font-family:var(--mix);font-variant-numeric:tabular-nums;text-align:right;white-space:nowrap;padding-right:0;font-weight:600}
+th.n{text-align:right;padding-right:0}
+.nums{max-width:680px}
+.nums td.n:last-child{font-weight:800}
+.note{font-size:14px;color:var(--soft);max-width:52em;margin-top:16px}
+.checks{list-style:none;margin-top:16px;border-top:1px solid var(--line);max-width:60em}
+.checks li{padding:13px 0;border-bottom:1px solid var(--line);font-size:15px;line-height:1.6}
+
+@media(max-width:900px){.p1440 .pair{grid-template-columns:minmax(0,1fr)}.diff{grid-template-columns:repeat(2,minmax(0,1fr))}.diff div:nth-child(3){padding-left:0;border-left:0}.diff div:nth-child(n+3){border-top:1px solid var(--line);margin-top:12px}.flow{grid-template-columns:minmax(0,1fr)}.flow div,.flow div+div{padding-left:0;border-left:0}.flow div+div{border-top:1px solid var(--line);margin-top:12px}}
+@media(max-width:600px){
+  .diff{grid-template-columns:minmax(0,1fr)}.diff div,.diff div+div{padding-left:0;border-left:0}.diff div+div{border-top:1px solid var(--line);margin-top:12px}
+  table{font-size:13px}
+  .stack thead{display:none}
+  .stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--line)}
+  .stack td{display:grid;grid-template-columns:4.6em minmax(0,1fr);gap:12px;border:0;padding:4px 0;text-align:left}
+  .stack td::before{content:attr(data-l);font-weight:600;color:var(--soft)}
+  .stack td.n{white-space:normal;text-align:left}
+}
+
+/* ───── 솔리오 앱 창(정리 뒤). 바깥 비교판의 밤낮과 상관없이 늘 순흑 ───── */
+.stage{container-type:inline-size;container-name:app;background:#0b0b0b;color:#fff;font-family:var(--kr);overflow:hidden}
+.app{position:absolute;inset:0;display:grid;grid-template-rows:56px minmax(0,1fr) 44px;color-scheme:dark}
+.win{position:absolute;top:0;right:0;display:flex;z-index:9}
+.win i{display:grid;place-items:center;width:46px;height:40px;opacity:.82}
+.win svg{width:11px;height:11px;stroke:#fff;stroke-width:1.1;fill:none}
+/* 제목줄: 구와 이름, 자리 셋. 「SOLIO」 펼침과 「더 보기」 단추 두 길을 탭 하나로 합쳤다 */
+.a-head{display:flex;align-items:stretch;gap:48px;padding:0 160px 0 40px;border-bottom:1px solid rgba(255,255,255,.12)}
+.a-id{display:flex;align-items:center;gap:12px}
+.orb{position:relative;width:26px;height:26px;border-radius:50%;background:radial-gradient(circle at 34% 28%,#2b2b2b 0,#0e0e0e 52%,#000 100%);box-shadow:inset 0 0 0 1px rgba(255,255,255,.16)}
+.orb i{position:absolute;top:45%;width:3px;height:3px;border-radius:50%;background:#fff4e0}
+.orb i:first-child{left:33%}
+.orb i+i{left:57%}
+.a-id b{font-family:var(--logo);font-weight:600;font-size:12px;letter-spacing:.28em}
+.tabs{display:flex;gap:28px}
+.tab{position:relative;display:flex;align-items:center;font-size:15px;font-weight:600;color:#9a9a9a;letter-spacing:-.02em;transition:color .2s}
+.tab:hover{color:#fff}
+.tab[aria-current=page]{color:#fff;font-weight:700}
+.tab[aria-current=page]::after{content:'';position:absolute;left:0;right:0;bottom:-1px;height:2px;background:#fff}
+.tab .dot{display:inline-block;margin-left:6px;font-family:var(--mix);font-size:12px;font-weight:700;font-variant-numeric:tabular-nums;color:#0b0b0b;background:#fff;border-radius:4px;padding:0 5px;line-height:18px}
+/* 몸: 왼쪽 목록과 오른쪽 자세히. 칸마다 따로 스크롤한다 */
+.a-body{position:relative;display:grid;grid-template-columns:minmax(0,600px) minmax(0,1fr);grid-template-rows:minmax(0,1fr);min-height:0}
+.a-body.one{grid-template-columns:minmax(0,1fr)}
+.pane{min-height:0;overflow-y:auto;overflow-x:hidden;scrollbar-width:thin;scrollbar-color:rgba(255,255,255,.18) transparent}
+.p-list{padding:40px 40px 48px;border-right:1px solid rgba(255,255,255,.12)}
+.p-detail{position:relative;padding:40px 40px 56px 64px}
+.p-one{padding:40px 40px 64px}
+
+/* 목록: 번호, 제목과 까닭. 줄에는 단추를 두지 않는다(누를 곳은 자세히의 한 곳). 끝 칸은 하는 중과 처음 할 일의 걸리는 시간만 */
+.t-date{font-size:13px;font-weight:600;color:#9a9a9a}
+.t-say{font-size:46px;line-height:1.1;letter-spacing:-.05em;margin-top:14px;font-weight:300}
+.t-say span{display:block}
+.t-say .l2{font-weight:800}
+.t-list{list-style:none;margin-top:36px;border-top:1px solid rgba(255,255,255,.14)}
+.t-item{position:relative;border-bottom:1px solid rgba(255,255,255,.14);transition:opacity .2s var(--ease),max-height .24s var(--ease)}
+.t-item.leave{overflow:hidden;opacity:0;max-height:0!important}
+.t-row{position:relative;display:grid;grid-template-columns:30px minmax(0,1fr) auto 12px;align-items:center;column-gap:14px;width:calc(100% + 28px);margin-inline:-14px;padding:19px 14px 20px;border-radius:8px;transition:background .15s}
+.t-row:hover{background:rgba(255,255,255,.035)}
+.t-item.sel .t-row,.t-more.sel{background:rgba(255,255,255,.07)}
+.t-item.sel .chev,.t-more.sel .chev{color:#fff}
+.t-n{align-self:start;padding-top:4px;font-family:var(--mix);font-size:12px;font-weight:600;font-variant-numeric:tabular-nums;color:#8c8c8c;letter-spacing:.02em}
+.t-t{display:block;font-size:19px;font-weight:700;letter-spacing:-.035em;line-height:1.35}
+.t-d{display:block;font-size:14px;line-height:1.5;margin-top:3px;color:#9a9a9a}
+.t-meta{font-family:var(--mix);font-size:14px;font-weight:600;font-variant-numeric:tabular-nums;color:#d6d6d6;white-space:nowrap}
+.chev{width:12px;height:12px;stroke:currentColor;stroke-width:1.6;fill:none;flex:none;color:#8c8c8c;transition:transform .2s var(--ease)}
+.ck{width:14px;height:14px;stroke:#fff;stroke-width:1.8;fill:none}
+.t-item.fin .t-t{color:#8c8c8c}
+.t-item.fin .t-meta{color:#8c8c8c}
+/* 보조 줄: 이번 주 안에 할 일과 괜찮은 것. 오늘 할 일과 간격을 두고, 줄을 긋지 않고 조용하게 */
+.t-aux{margin-top:24px}
+.t-more{position:relative;display:flex;align-items:center;justify-content:space-between;gap:16px;width:calc(100% + 28px);margin-inline:-14px;padding:13px 14px;border-radius:8px;font-size:15px;font-weight:500;color:#cfcfcf;letter-spacing:-.01em;transition:color .2s,background .15s}
+.t-more:hover{color:#fff;background:rgba(255,255,255,.035)}
+.t-more b{font-family:var(--mix);font-variant-numeric:tabular-nums;font-weight:600;color:inherit;margin-left:8px}
+.t-more b.in{margin:0}
+/* 괜찮은 것은 챙길 줄이 아니라 안심 줄: 확인 표시와 낮은 밝기 */
+.t-more.ok{font-weight:400;color:#8c8c8c}
+.t-more.ok:hover,.t-more.ok.sel{color:#e6e6e6}
+.t-more.ok>span{display:inline-flex;align-items:center;gap:10px}
+.t-more.ok .ck{width:13px;height:13px;stroke:currentColor}
+.t-more[aria-expanded=true] .chev{transform:rotate(180deg)}
+.t-week{margin:4px 0 10px}
+.t-empty{margin-top:36px;border-top:1px solid rgba(255,255,255,.14)}
+.t-steps{display:flex;align-items:center;gap:14px;margin-top:24px}
+.t-steps .segs{flex:1;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px}
+.t-steps i{height:4px;border-radius:2px;background:rgba(255,255,255,.36);transition:background .3s}
+.t-steps i.on{background:#fff}
+.t-steps .n{font-family:var(--mix);font-size:13px;font-weight:600;font-variant-numeric:tabular-nums;color:#fff}
+.t-tail{font-size:14px;line-height:1.6;color:#9a9a9a;margin-top:22px;max-width:30em}
+.t-quiet{font-size:15px;margin-top:16px}
+.running .t-list,.running .t-more{opacity:.35;pointer-events:none}
+
+/* 자세히: 목록과 같은 순흑 판. 노랑은 이 칸의 지금 누를 한 곳에만 */
+.d-wrap{max-width:760px}
+.d-wrap.enter{animation:dIn .22s var(--ease)}
+@keyframes dIn{from{transform:translateY(6px);opacity:0}to{transform:none;opacity:1}}
+.d-k{font-size:12px;font-weight:600;color:#8c8c8c;letter-spacing:.01em}
+.d-k .n{font-family:var(--mix);font-variant-numeric:tabular-nums}
+.d-h{font-size:34px;font-weight:800;letter-spacing:-.045em;line-height:1.14;margin-top:10px}
+.d-lead{font-size:16px;line-height:1.65;color:#b4b4b4;margin-top:12px;max-width:34em}
+.d-sec{margin-top:34px}
+.d-s{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:4px 16px;padding-bottom:10px;border-bottom:1px solid rgba(255,255,255,.14);font-size:13px;font-weight:600;color:#9a9a9a}
+.d-s b{font-size:15px;font-weight:700;color:#fff;letter-spacing:-.02em}
+.d-sec.plain .d-s{border-bottom:0;padding-bottom:0}
+.d-s.lbl b{font-size:13px;font-weight:600;color:#9a9a9a;letter-spacing:0}
+/* 다음 문의: 선은 구역 위에 하나, 이름표와 줄 사이에는 긋지 않는다 */
+.d-sec:has(>.d-s.lbl){padding-top:16px;border-top:1px solid rgba(255,255,255,.14)}
+.d-s.lbl{border-bottom:0;padding-bottom:4px}
+.d-s em{font-style:normal;font-weight:500;color:#9a9a9a;margin-right:8px}
+.d-s .wait{font-weight:600;color:#e6e6e6}
+/* 손님이 남긴 말: 인용 칸 안에 한 줄씩, 보낸 시각은 말 바로 뒤에 */
+.d-quote{list-style:none;margin-top:14px;padding-left:14px;border-left:2px solid rgba(255,255,255,.24)}
+.d-quote li{padding:3px 0;font-size:15px;line-height:1.6}
+.d-quote p{display:inline;color:#d6d6d6}
+.d-quote time{margin-left:10px;font-family:var(--mix);font-size:12px;font-variant-numeric:tabular-nums;color:#8c8c8c;white-space:nowrap}
+.d-draft{margin-top:8px;padding:14px 14px 14px 18px;border:1px solid rgba(255,255,255,.18);border-radius:10px;background:#141414;font-size:16px;line-height:1.75}
+.d-lb{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-top:20px;font-size:13px;font-weight:600;color:#9a9a9a;line-height:1.4}
+.d-edit{display:inline-flex;align-items:center;gap:6px;height:28px;margin:-6px -8px -6px 0;padding:0 8px;border-radius:6px;font-size:13px;font-weight:600;color:#e6e6e6}
+.d-edit:hover{background:rgba(255,255,255,.08);color:#fff}
+.d-lb svg{width:12px;height:12px;stroke:currentColor;stroke-width:1.3;fill:none;stroke-linejoin:round}
+/* 초안은 그 자리에서 고치고, 보낼 단추도 같은 상자에 있다. 고친 글이 그대로 복사된다. 굵은 글은 내 가게 정보로 채운 값 */
+.d-draft.ed{transition:box-shadow .2s,border-color .2s}
+.d-draft.ed:hover{border-color:rgba(255,255,255,.3)}
+.d-draft.ed:has(.d-txt:focus){border-color:rgba(255,255,255,.62)}
+.d-txt{padding-right:4px;white-space:pre-wrap;outline:none;cursor:text;color:#bcbcbc}
+.d-txt b{font-weight:700;color:#fff}
+.d-bar{display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-end;gap:10px 12px;margin-top:14px}
+.d-hint{flex:1 1 200px;font-size:13px;line-height:1.5;color:#9a9a9a}
+.d-acts{display:flex;flex-direction:row-reverse;gap:8px;margin-left:auto}
+/* 넓은 창의 단축키: Ctrl Enter가 노란 단추를 누른다 */
+.d-keys{display:inline-flex;align-items:center;gap:4px;margin-left:auto;font-family:var(--mix);font-size:11px;font-weight:600;color:#9a9a9a}
+.d-keys kbd{font:inherit;min-width:20px;padding:2px 6px;border-radius:4px;box-shadow:inset 0 0 0 1px rgba(255,255,255,.22);text-align:center}
+.d-keys+.d-acts{margin-left:0}
+/* 넓은 창: 상자 안에서 고칠 글과 단추 줄 사이에 가는 선 하나 */
+.d-draft .d-bar{margin:14px -14px 0 -18px;padding:12px 14px 0 18px;border-top:1px solid rgba(255,255,255,.1)}
+/* 다음 문의: 지금 펼친 문의 밖의 것은 한 줄씩. 누르면 그 문의가 위로 펼쳐진다 */
+.d-q{margin-top:2px}
+.d-qi{position:relative;display:grid;grid-template-columns:minmax(0,1fr) 14px;align-items:center;column-gap:12px;width:calc(100% + 20px);margin-inline:-10px;padding:13px 10px 14px;border-radius:8px;text-align:left}
+.d-qi::after{content:'';position:absolute;left:10px;right:10px;bottom:0;height:1px;background:rgba(255,255,255,.09)}
+button.d-qi{transition:background .15s}
+button.d-qi:hover{background:rgba(255,255,255,.035)}
+.d-qi>span>b{display:block;font-size:15px;font-weight:700;letter-spacing:-.02em}
+.d-qi>span>span{display:block;font-size:13px;color:#9a9a9a;margin-top:2px}
+.d-qi.fin>span>b{color:#8c8c8c}
+.d-qi>span>span em{font-style:normal;font-weight:500;color:#9a9a9a;margin-right:8px}
+.d-tab{display:grid;grid-template-columns:auto minmax(0,1fr);margin-top:22px;border-top:1px solid rgba(255,255,255,.14)}
+.d-sec .d-tab{margin-top:0;border-top:0}
+.d-tab dt,.d-tab dd{padding:12px 0;border-bottom:1px solid rgba(255,255,255,.09);font-size:15px;line-height:1.5}
+.d-tab dt{font-weight:600;white-space:nowrap;padding-right:24px}
+.d-tab dd{color:#b4b4b4;text-align:right}
+.d-tab dd.n{font-family:var(--mix);font-variant-numeric:tabular-nums;color:#fff;font-weight:600}
+.d-tab dd.sum{font-weight:800}
+.d-ul{list-style:none;margin-top:4px}
+.d-ul li{position:relative;padding:11px 0;border-bottom:1px solid rgba(255,255,255,.09);font-size:15px;line-height:1.55;color:#d6d6d6}
+.d-btns{display:flex;flex-wrap:wrap;gap:10px;margin-top:16px}
+.btn{display:inline-flex;align-items:center;justify-content:center;height:42px;padding:0 18px;border-radius:8px;font-size:15px;font-weight:700;letter-spacing:-.02em;color:#fff;white-space:nowrap;box-shadow:inset 0 0 0 1px rgba(255,255,255,.28);transition:background .2s,opacity .2s}
+.btn:hover{background:rgba(255,255,255,.07)}
+.btn.go{background:var(--solio);color:#0b0b0b;box-shadow:none}
+.btn.go:hover{background:var(--solio);opacity:.88}
+.btn.dead,.btn.dead:hover{background:transparent;color:#8c8c8c;box-shadow:inset 0 0 0 1px rgba(255,255,255,.12);cursor:default;opacity:1}
+.d-note{font-size:14px;color:#8c8c8c;margin-top:18px;line-height:1.6;max-width:34em}
+/* 첫날 내 가게 정보: 오른쪽에서 바로 네 칸을 채운다 */
+.d-form{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px 14px;margin-top:26px}
+.d-f{display:grid;gap:7px}
+.d-f>span{font-size:14px;font-weight:600;color:#e6e6e6;letter-spacing:-.01em}
+.d-f input{width:100%;height:46px;padding:0 14px;border:1px solid rgba(255,255,255,.18);border-radius:8px;background:#141414;color:#fff;font:inherit;font-size:16px;letter-spacing:-.01em;outline:none;transition:border-color .2s}
+.d-f input::placeholder{color:#6f6f6f}
+.d-f input:hover{border-color:rgba(255,255,255,.3)}
+.d-f input:focus{border-color:rgba(255,255,255,.62)}
+/* 적는 대로 바뀌는 미리 보기. 손님 말과 답장 말풍선으로 보이고, 안 적은 칸은 흐린 보기 값, 적은 값은 희고 굵게 들어간다. 손님 칸은 모을 자료 줄에 쓴다 */
+.d-pre{display:flex;flex-direction:column;margin-top:24px;padding:16px 18px 14px;border-radius:12px;background:#141414}
+.d-pre .lb{display:block;font-size:12px;font-weight:600;color:#9a9a9a;margin-bottom:12px}
+.d-pre .bub{max-width:84%;padding:10px 14px;font-size:14.5px;line-height:1.65}
+.d-pre .bub.in{align-self:flex-start;border-radius:16px 16px 16px 4px;background:#222;color:#cfcfcf}
+.d-pre .bub.out{align-self:flex-end;margin-top:8px;border-radius:16px 16px 4px 16px;background:transparent;box-shadow:inset 0 0 0 1px rgba(255,255,255,.26);color:#cfcfcf}
+.d-pre .bub.out b{font-weight:700;color:#fff}
+.d-pre .bub.out i{font-style:normal;color:#8a8a8a}
+.d-pre-col{display:flex;gap:12px;margin-top:14px;padding-top:12px;border-top:1px solid rgba(255,255,255,.08);font-size:13.5px;line-height:1.6;color:#cfcfcf}
+.d-pre-col .lb2{flex:none;font-weight:600;color:#9a9a9a}
+.d-pre-col b{font-weight:700;color:#fff}
+.d-pre-col i{font-style:normal;color:#8a8a8a}
+.d-fin{display:flex;align-items:center;gap:10px;margin-top:20px;font-size:17px;font-weight:600;letter-spacing:-.02em}
+.d-run{list-style:none;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:28px;margin-top:26px;border-top:1px solid rgba(255,255,255,.14)}
+.d-run li{display:flex;align-items:center;gap:10px;padding:10px 0;border-bottom:1px solid rgba(255,255,255,.09);font-size:14px;color:#6f6f6f;transition:color .2s}
+.d-run li i{width:14px;height:14px;border-radius:50%;box-shadow:inset 0 0 0 1px rgba(255,255,255,.2)}
+.d-run li.on{color:#d6d6d6}
+.d-run li.now{color:#fff;font-weight:700}
+.d-run li.now i{box-shadow:inset 0 0 0 1px #fff}
+.sheet-top{position:sticky;top:0;z-index:2;display:flex;align-items:center;justify-content:space-between;height:52px;margin:0 -16px 22px;padding:0 6px;background:#0b0b0b;border-bottom:1px solid rgba(255,255,255,.12)}
+.back{display:inline-flex;align-items:center;gap:6px;height:40px;padding:0 10px;border-radius:8px;font-size:15px;font-weight:700}
+.back .chev{color:#fff}
+.back:hover{background:rgba(255,255,255,.07)}
+/* 덮은 자세히의 위아래: 목록 차례대로 앞 일과 다음 일 */
+.s-nav{display:flex;align-items:center;gap:2px}
+.s-nav .n{font-family:var(--mix);font-size:13px;font-weight:600;font-variant-numeric:tabular-nums;color:#9a9a9a;margin-right:8px}
+.s-nav button{display:grid;place-items:center;width:40px;height:40px;border-radius:8px}
+.s-nav button:hover{background:rgba(255,255,255,.07)}
+.s-nav button[aria-disabled=true]{opacity:.32;pointer-events:none}
+.s-nav .chev{color:#fff}
+
+/* 상태줄: 마지막 점검과 다시 점검. 점검하는 동안은 진행 */
+.a-foot{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:0 40px;border-top:1px solid rgba(255,255,255,.12);font-size:13px;color:#9a9a9a;white-space:nowrap;overflow:hidden}
+.a-foot>span{overflow:hidden;text-overflow:ellipsis}
+.a-foot button{height:28px;padding:0 12px;border-radius:6px;font-weight:600;color:#e6e6e6;background:rgba(255,255,255,.08)}
+.a-foot button:hover{background:rgba(255,255,255,.14)}
+.f-run{display:flex;align-items:center;gap:12px}
+.f-run .bar{width:160px;height:2px;background:rgba(255,255,255,.16)}
+.f-run .bar i{display:block;height:100%;background:#fff;transition:width .3s var(--ease)}
+.f-run .n{font-family:var(--mix);font-variant-numeric:tabular-nums;color:#fff}
+
+/* 되돌리기: 끝낸 줄은 그 자리에서 빠지고, 상태줄 위에 흰 줄이 6초 선다 */
+.toast{position:absolute;left:40px;bottom:60px;z-index:8;display:flex;align-items:center;gap:22px;min-height:46px;padding:0 8px 0 18px;border-radius:8px;background:#fff;color:#0a0a0a;font-size:15px;font-weight:600;letter-spacing:-.02em}
+.toast.enter{animation:toastIn .24s var(--ease)}
+@keyframes toastIn{from{transform:translateY(10px);opacity:0}to{transform:none;opacity:1}}
+.toast button{height:34px;padding:0 12px;border-radius:6px;font-weight:700}
+.toast button:hover{background:rgba(10,10,10,.06)}
+
+/* 내 가게: 가운데는 내 가게 정보. 왼쪽 차례, 오른쪽 본문 */
+.m-wrap{display:grid;grid-template-columns:200px minmax(0,720px);gap:72px;align-items:start}
+.m-nav{position:sticky;top:0;display:grid;gap:2px}
+.m-nav b{font-size:13px;font-weight:600;color:#9a9a9a;padding:14px 0 6px}
+.m-nav b:first-child{padding-top:0}
+.m-nav button{height:34px;font-size:15px;font-weight:600;color:#9a9a9a;letter-spacing:-.02em;transition:color .2s}
+.m-nav button:hover{color:#fff}
+.m-nav button[aria-current=true]{color:#fff;font-weight:700}
+.m-say{font-size:40px;line-height:1.15;letter-spacing:-.05em;font-weight:300}
+.m-say span{display:block}
+.m-say .l2{font-weight:800}
+.m-sec{margin-top:40px;scroll-margin-top:24px}
+.m-sec h3{display:flex;align-items:baseline;justify-content:space-between;gap:16px;font-size:13px;font-weight:600;color:#9a9a9a;padding-bottom:10px;border-bottom:1px solid rgba(255,255,255,.16)}
+.m-sec p{font-size:17px;line-height:1.7;margin-top:14px;letter-spacing:-.02em}
+.m-sec dl{display:grid;grid-template-columns:minmax(0,1fr) auto}
+.m-sec dt,.m-sec dd{padding:13px 0;border-bottom:1px solid rgba(255,255,255,.1);font-size:16px}
+.m-sec dt{font-weight:600}
+.m-sec dd{font-family:var(--mix);font-variant-numeric:tabular-nums;font-weight:600;text-align:right;color:#fff}
+.m-sec dd.k{font-family:var(--kr);color:#a8a8a8;font-weight:500}
+
+/* 더 보기: 줄 목록 하나 */
+.x-list{list-style:none;max-width:720px;border-top:1px solid rgba(255,255,255,.16)}
+.x-list li{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:16px;padding:19px 0 20px;border-bottom:1px solid rgba(255,255,255,.16)}
+.x-list b{display:block;font-size:19px;font-weight:700;letter-spacing:-.03em}
+.x-list span{display:block;font-size:14px;color:#9a9a9a;margin-top:3px}
+
+/* 좁은 창(390 폭): 목록 한 단, 자리 셋은 제목줄 아래 줄로, 자세히는 제목줄 아래를 모두 덮는다(자리 줄과 상태줄까지) */
+@container app (max-width:700px){
+  .d-lead{text-wrap:pretty}
+  .app{grid-template-rows:auto minmax(0,1fr) 44px}
+  .a-head{flex-wrap:wrap;gap:0;padding:0 16px}
+  .a-id{height:52px}
+  .tabs{order:3;width:100%;height:44px;gap:24px}
+  .a-body{position:static;grid-template-columns:minmax(0,1fr)}
+  .p-list{padding:24px 16px 32px;border-right:0}
+  .p-detail.sheet{position:absolute;inset:52px 0 0;z-index:7;background:#0b0b0b;padding:0 16px 40px}
+  .p-detail.sheet.enter{animation:sheetIn .24s var(--ease)}
+  .p-one{padding:28px 16px 48px}
+  .t-say{font-size:32px;margin-top:10px}
+  .t-list,.t-empty{margin-top:26px}
+  .t-row{grid-template-columns:24px minmax(0,1fr) auto 12px;column-gap:10px;padding:16px 14px 17px}
+  .t-t{font-size:17px}
+  .t-d{font-size:13.5px}
+  .t-meta{font-size:13px}
+  .t-steps{gap:12px}
+  .d-h{font-size:26px}
+  .d-lead{font-size:15px}
+  .d-draft{font-size:15px;padding:14px 15px}
+  .d-form{grid-template-columns:minmax(0,1fr)}
+  .d-keys{display:none}
+  /* 좁은 창: 노란 단추는 상자 바로 아래 한 줄로 넓게(상자 안 단추가 고칠 글과 부딪히지 않게) */
+  .d-draft+.d-bar{margin-top:12px}
+  .d-draft+.d-bar .d-hint{flex-basis:100%}
+  .d-draft+.d-bar .d-acts{flex:1 1 100%;margin-left:0}
+  .d-draft+.d-bar .btn{flex:1;height:48px}
+  .d-run{grid-template-columns:minmax(0,1fr)}
+  .toast{left:16px;right:16px;bottom:56px;justify-content:space-between}
+  .sheet-open .toast{bottom:16px}
+  /* 덮인 자리 줄, 목록, 상태줄은 숨겨 누르거나 키보드로 닿지 않게 한다. 목록의 읽던 자리는 그대로 남는다 */
+  .sheet-open .tabs,.sheet-open .p-list,.sheet-open .a-foot{visibility:hidden}
+  .a-foot{padding:0 16px}
+  .m-wrap{grid-template-columns:minmax(0,1fr);gap:0}
+  .m-nav{display:none}
+  .m-say{font-size:30px}
+  .x-list b{font-size:18px}
+}
+@keyframes sheetIn{from{transform:translateX(28px);opacity:0}to{transform:none;opacity:1}}
+
+/* 한 창만 화면 가득(캡처용) */
+body.solo{background:#0b0b0b}
+body.solo>*:not(.solo-stage){display:none}
+.solo-stage{position:fixed;inset:0}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<header class="band top"><div class="wrap">
+  <h1>솔리오 오늘, 한 목록으로</h1>
+  <p class="lead">솔리오가 밤새 점검을 끝내 두고, 아침에는 직접 하실 일만 왼쪽 목록에 남깁니다. 목록에서 고른 일은 오른쪽에서 바로 끝냅니다. 새로 붙는 기능도 이 목록의 한 줄로만 들어옵니다.</p>
+  <div class="ctrl">
+    <span id="ctrl-label">정리 뒤 화면</span>
+    <div class="seg" role="group" aria-labelledby="ctrl-label">
+      <button id="set-morning" data-set="morning" aria-current="true">아침</button>
+      <button id="set-first" data-set="first">처음 쓰는 날</button>
+      <button id="set-done" data-set="done">다 끝난 뒤</button>
+    </div>
+    <span class="hint">정리 뒤 화면은 직접 눌러 끝내 볼 수 있습니다. 목록은 위아래 방향키로도 옮겨 다닙니다.</span>
+  </div>
+</div></header>
+
+<section class="band p1440" aria-label="1440 폭 비교"><div class="wrap pair">
+  <div><h2>지금 <small>1440 × 900, 2단계까지 들어간 오늘</small></h2><div class="shot w1440"><img src="@@그림:지금_1440@@" alt="지금 솔리오 오늘 화면. 왼쪽에 점검을 마쳤다는 두 줄 문장과 안내 두 줄, 1순위부터 3순위까지 챙길 일이 단추와 함께 있고, 오른쪽에 오늘 점검한 것 네 묶음이 같은 문제를 다시 적고 있다"></div></div>
+  <div><h2>정리 뒤 <small>1440 × 900, 왼쪽 목록과 오른쪽 자세히</small></h2><div class="shot w1440" data-w="1440" data-h="900" data-겹침허용></div></div>
+</div></section>
+
+<section class="band" aria-label="달라진 것"><div class="wrap">
+  <h2 class="sec">달라진 것</h2>
+  <div class="diff">
+    <div><s>왼쪽 할 일과 오른쪽 묶음 넷이 같은 문제를 두 번 말합니다</s><b>한 목록에서 한 번만 말합니다</b></div>
+    <div><s>단추를 누르면 다른 방으로 옮겨 가서 일을 다시 찾습니다</s><b>고른 일은 오른쪽에서 끝냅니다. 답장은 고칠 글과 단추가 한 상자에 있어 단추 하나로 복사하고 보낼 곳까지 열고, 처음 쓰는 날의 가게 정보도 오른쪽에 바로 적습니다</b></div>
+    <div><s>「SOLIO」 펼침과 「더 보기」 두 길, 첫 화면 자리 다섯</s><b>위 탭 셋: 오늘, 내 가게, 더 보기</b></div>
+    <div><s>기능이 생길 때마다 오늘에 줄과 창이 따로 붙습니다</s><b>새 기능도 목록의 한 줄로만 들어옵니다</b></div>
+  </div>
+  <div class="scroll nums"><table class="stack">
+    <thead><tr><th>잰 것(아침, 1440 첫 화면)</th><th class="n">지금</th><th class="n">정리 뒤</th></tr></thead>
+    <tbody>
+      <tr><td data-l="잰 것">같은 문제를 두 번 말하는 곳</td><td class="n" data-l="지금">3</td><td class="n" data-l="정리 뒤">0</td></tr>
+      <tr><td data-l="잰 것">다른 방에 가지 않고 그 자리에서 끝내는 일</td><td class="n" data-l="지금">0</td><td class="n" data-l="정리 뒤">3</td></tr>
+      <tr><td data-l="잰 것">머리의 길찾기</td><td class="n" data-l="지금">2</td><td class="n" data-l="정리 뒤">1</td></tr>
+      <tr><td data-l="잰 것">첫 화면 자리</td><td class="n" data-l="지금">5</td><td class="n" data-l="정리 뒤">3</td></tr>
+    </tbody>
+  </table></div>
+</div></section>
+
+<section class="band p390" aria-label="390 폭 비교"><div class="wrap">
+  <h2 class="sec">좁은 창(390 폭)에서</h2>
+  <div class="pair">
+    <div><h2>지금 <small>390 × 844</small></h2><div class="shot w390"><img src="@@그림:지금_390@@" alt="좁은 창의 지금 솔리오 오늘 화면. 두 줄 문장 아래 안내 두 줄과 시각 바꾸기, 그 아래 1순위와 2순위 일이 큰 단추와 함께 이어진다"></div></div>
+    <div><h2>정리 뒤 <small>390 × 844</small></h2><div class="shot w390" data-w="390" data-h="844" data-겹침허용></div></div>
+  </div>
+</div></section>
+
+<section class="band" aria-label="새 기능이 오늘에 들어오는 길"><div class="wrap">
+  <h2 class="sec">새 기능이 오늘에 들어오는 길</h2>
+  <p>오늘 GPT 쪽에서 붙인 기능도 지금 앱에 다 들어와 있습니다. 다만 기능마다 오늘에 줄이나 창을 따로 달고 들어와서, 기능이 늘수록 어지러움이 다시 쌓입니다. 정리 뒤에는 들어오는 길이 하나뿐입니다.</p>
+  <div class="diff flow">
+    <div><i>1</i><b>기능</b><s>사업 점검 여덟 가지, 매출과 미수금, 메일 비서, 공고 조사, 백업, PC 진단</s></div>
+    <div><i>2</i><b>밤 점검</b><s>기능마다 직접 하실 일이 있을 때만 한 줄을 냅니다. 제목과 까닭, 그리고 오른쪽에서 끝낼 단추 하나입니다.</s></div>
+    <div><i>3</i><b>오늘</b><s>급한 순서로 셋까지 보이고, 이번 주 안에 할 일은 접고, 괜찮은 것은 수만 셉니다.</s></div>
+  </div>
+  <p class="rule">오늘 화면에 줄이나 칸을 직접 다는 변경은 시험이 막습니다. GPT 세션도 이 길로만 들어옵니다.</p>
+  <div class="scroll"><table class="stack">
+    <thead><tr><th>오늘 붙은 기능</th><th>지금</th><th>정리 뒤</th></tr></thead>
+    <tbody>
+      <tr><td data-l="기능">사업 점검 여덟 가지</td><td data-l="지금">오늘 오른쪽의 「사업 점검」 줄, 누르면 따로 열리는 큰 창</td><td data-l="정리 뒤">찾은 것마다 목록 한 줄(시안의 놓친 문의, 잔금, 영업시간). 업무 폴더 고르기는 처음 할 일, 전용 버튼은 내 가게의 일하는 순서</td></tr>
+      <tr><td data-l="기능">매출, 입금, 환불, 미수금</td><td data-l="지금">결제 비서 안의 매출 창</td><td data-l="정리 뒤">받을 돈이 생기면 목록 한 줄, 전체 장부는 더 보기</td></tr>
+      <tr><td data-l="기능">메일 비서와 정기 보고</td><td data-l="지금">AI 직원의 자동 답장 방 안</td><td data-l="정리 뒤">답할 메일이 있을 때만 목록 한 줄, 정기 보고는 알림</td></tr>
+      <tr><td data-l="기능">공고 조사</td><td data-l="지금">사업계획서 방에 새 화면을 붙이는 중</td><td data-l="정리 뒤">마감이 다가오는 공고만 목록 한 줄, 전체는 내 가게의 모은 자료</td></tr>
+      <tr><td data-l="기능">가게 숏폼</td><td data-l="지금">첫 화면 자리 하나</td><td data-l="정리 뒤">더 보기. 새 영상이 준비되면 목록 한 줄</td></tr>
+    </tbody>
+  </table></div>
+</div></section>
+
+<section class="band" aria-label="가져온 것과 근거"><div class="wrap">
+  <h2 class="sec">가져온 것과 그 근거</h2>
+  <p>1단계 시안과 같은 근거에, 사람이 들어와 일하는 화면은 웹 문서가 아니라 클라이언트로 짓는다는 SYNK 기준을 더했습니다.</p>
+  <div class="scroll"><table class="stack">
+    <thead><tr><th>가져온 것</th><th>어디서</th><th>근거</th></tr></thead>
+    <tbody>
+      <tr><td data-l="가져온 것">결과는 한 화면에 모으고, 누를 단추는 하나</td><td data-l="어디서">CleanMyMac X 스마트 스캔 결과 화면</td><td data-l="근거"><a href="https://macpaw.com/news/cleanmymac-got-the-red-dot-award">Red Dot 2021</a>, <a href="https://macpaw.com/news/cleanmymac-if-design-award">iF 디자인상 2020</a></td></tr>
+      <tr><td data-l="가져온 것">할 일은 한 줄씩, 끝내면 그 자리에서 빠지고 되돌리기가 뜸</td><td data-l="어디서">Things 3 오늘 화면</td><td data-l="근거"><a href="https://culturedcode.com/things/blog/2017/06/back-from-wwdc/">Apple Design Award 2017</a></td></tr>
+      <tr><td data-l="가져온 것">고칠 글과 보내기 단추를 한 상자에, 이름표는 상자 위에, 단축키는 단추 옆에</td><td data-l="어디서">Slack 메시지 작성 칸, Linear 댓글 작성 칸</td><td data-l="근거">두 업무 도구가 지금 쓰는 작성 칸 짜임</td></tr>
+      <tr><td data-l="가져온 것">적는 대로 바뀌는 미리 보기</td><td data-l="어디서">Stripe 대시보드의 결제 화면 꾸미기</td><td data-l="근거">설정을 바꾸는 대로 옆의 미리 보기가 바뀌는 짜임</td></tr>
+      <tr><td data-l="가져온 것">제자리에 있는 제목줄과 상태줄, 목록과 자세히를 나란히, 칸마다 따로 스크롤, 방향키</td><td data-l="어디서">SYNK 클라이언트 기준</td><td data-l="근거">DESIGN 6번 원칙(유호님 12-12 「제대로 된 클라이언트처럼」)</td></tr>
+      <tr><td data-l="가져온 것">순흑 바탕, 가는 300과 굵은 800의 두 줄 문장, 1px 선, 노랑은 지금 누를 한 곳</td><td data-l="어디서">대표 홈페이지 시안(바닥선)</td><td data-l="근거">홈 짜임의 본보기 Lando Norris 사이트, Awwwards 올해의 사이트 2025</td></tr>
+    </tbody>
+  </table></div>
+</div></section>
+
+<section class="band" aria-label="확인한 것"><div class="wrap">
+  <h2 class="sec">확인한 것</h2>
+  <ul class="checks" id="checks"><li>흐름 점검 166개가 모두 통과했습니다. 아침, 처음 쓰는 날, 다 끝난 뒤를 넓은 창(1440)과 좁은 창(390)에서 차례로 눌러 보며 줄 고르기, 방향키와 Esc, 답장 초안 고치기와 복사, 「보냈어요」, 되돌리기 알림, 첫날 네 칸과 적는 대로 바뀌는 미리 보기를 봤습니다.</li><li>화면 마감 검사에서 좁은 창(390)과 넓은 창(1440) 모두 누를 곳 일곱 군데씩이 다 반응했고 결함은 없었습니다.</li><li>글꼴 셋(SUIT, Inter Tight, SYNK Latin)이 모두 실리고, 390과 1440 어느 폭에서도 가로로 넘치는 곳이 없습니다.</li><li>Gemini 맹검을 7판부터 10판까지 네 번 받는 동안 기각은 한 번도 없었고, 10판에서는 좁은 창 답장 화면이 처음으로 「그대로 냄」(8점)을 받았습니다. 마지막 판은 9판과 10판을 나란히 견준 판정에서 더 낫다고 고른 쪽만 합쳤습니다(답장 상자는 9판, 문의 머리와 「다음 문의」 구분선은 10판). 여러 판에 걸쳐 남은 지적은 첫 화면이 흔한 어두운 목록 틀처럼 보인다는 것과 왼쪽 위 솔리오 구가 작다는 것인데, 구는 정본이라 그대로 두었습니다.</li></ul>
+</div></section>
+
+<section class="band" aria-label="고르시면"><div class="wrap">
+  <h2 class="sec">고르시면</h2>
+  <p>이 방향을 고르시면 다음 단계에서 짓습니다. 기능은 오늘에 「직접 하실 일」 한 줄만 낼 수 있게 들어오는 길을 하나로 묶고, 오늘에 줄이나 칸을 직접 다는 변경은 시험이 막게 하며, GPT 세션이 읽는 설계 문서에 같은 규칙을 적습니다. 자리는 오늘, 내 가게, 더 보기 셋으로 줄이고, 옛 자리로 오던 길은 새 자리로 잇습니다. 매일 점검은 지금의 오전 9시에서 밤 11시로 옮겨, 아침에 여시면 할 일이 이미 정리돼 있게 합니다. 화면의 「정본」 같은 안쪽 말은 「내 가게 정보」처럼 누구나 아는 말로 바꿉니다.</p>
+</div></section>
+
+<script>
+{
+const CHEV_R='<svg class="chev" viewBox="0 0 12 12" aria-hidden="true"><path d="M4.2 2 8 6l-3.8 4"/></svg>';
+const CHEV_D='<svg class="chev" viewBox="0 0 12 12" aria-hidden="true"><path d="M2 4.2 6 8l4-3.8"/></svg>';
+const CHEV_U='<svg class="chev" viewBox="0 0 12 12" aria-hidden="true"><path d="M2 7.8 6 4l4 3.8"/></svg>';
+const BACK='<svg class="chev" viewBox="0 0 12 12" aria-hidden="true"><path d="M7.8 2 4 6l3.8 4"/></svg>';
+const CHECK='<svg class="ck" viewBox="0 0 14 14" aria-hidden="true"><path d="M2.5 7.4 5.6 10.3 11.6 3.9"/></svg>';
+const WIN='<div class="win" aria-hidden="true"><i><svg viewBox="0 0 11 11"><path d="M1 5.5h9"/></svg></i><i><svg viewBox="0 0 11 11"><rect x="1" y="1" width="9" height="9"/></svg></i><i><svg viewBox="0 0 11 11"><path d="M1 1l9 9M10 1 1 10"/></svg></i></div>';
+const KN=['','한','두','세','네','다섯'];
+const TODAY=[
+  {k:'lead',t:'놓친 문의 2건에 답하기',d:'가족사진 견적을 물은 두 분이 이틀째 답을 기다립니다.',m:'2건',ok:'놓친 문의 2건에 답했습니다.'},
+  {k:'balance',t:'잔금 30만 원 받기',d:'웨딩 스냅 납품을 마쳤고 잔금 안내를 아직 보내지 않았습니다.',m:'300,000원',ok:'잔금 안내를 보냈습니다.'},
+  {k:'backup',t:'사진 원본 백업 켜기',d:'원본 212GB가 이 PC에만 있습니다.',m:'212GB',doing:'켜는 중',ok:'사진 원본 백업을 켰습니다.'}
+];
+const WEEK=[
+  {k:'notice',t:'청년 창업 지원사업 마감 3일 전',d:'모은 자료 가운데 내 가게와 맞는 공고입니다.',m:'3일 남음',ok:'이번 공고는 넘겼습니다.'},
+  {k:'shop',t:'네이버 영업시간 고치기',d:'내 가게 정보는 오전 11시부터인데 네이버에는 10시로 나옵니다.',m:'1곳',ok:'영업시간을 고쳤습니다.'}
+];
+/* 첫날 내 가게 정보 네 칸. 넷째는 미리 보기에 쓰는 보기 값 */
+const FORM=[['work','하는 일','예: 가족사진을 찍는 1인 사진관','가족사진을 찍는 1인 사진관'],['guest','손님','예: 돌잔치를 앞둔 30대 부모','돌잔치를 앞둔 30대 부모'],['price','가격','예: 가족사진 기본 25만 원','가족사진 기본 25만 원'],['hours','영업시간','예: 매일 오전 11시부터 오후 8시','매일 오전 11시부터 오후 8시']];
+/* 적은 값은 굵게, 안 적은 칸은 보기 값을 흐리게 넣은 답장 초안 */
+function slot(k){const f=FORM.find(x=>x[0]===k),t=(G.form[k]||'').trim();return t?'<b>'+esc(t)+'</b>':'<i>'+esc(f[3])+'</i>';}
+function previewHTML(){return'안녕하세요, '+slot('work')+'입니다. '+slot('price')+'이고, '+slot('hours')+' 사이에 찍을 수 있습니다. 편하신 시간을 알려 주세요.';}
+/* 손님 칸은 답장이 아니라 자료 모으기에 쓴다 */
+function previewColHTML(){return slot('guest')+' 손님이 요즘 찾는 것과 내 가게에 맞는 지원사업을 매일 모읍니다.';}
+const SETUP=[
+  {k:'canon',t:'내 가게 정보 채우기',d:'하는 일, 손님, 가격, 영업시간을 적어 둡니다.',m:'3분',ok:'내 가게 정보를 채웠습니다.'},
+  {k:'ai',t:'AI 구독 찾기',d:'Claude, ChatGPT, Gemini 가운데 이 PC에서 쓰시는 것을 찾습니다.',m:'10초',doing:'찾는 중',ok:'Claude와 ChatGPT를 찾았습니다.'},
+  {k:'folder',t:'업무 폴더 고르기',d:'견적, 납품, 영수증이 모이는 폴더 하나를 고릅니다.',m:'30초',doing:'고르는 중',ok:'문서의 「사진관 업무」 폴더를 골랐습니다.'},
+  {k:'collect',t:'자료 모으기 켜기',d:'내 가게 정보로 지원사업, 경쟁사 소식, 시장 수요를 모읍니다.',m:'10초',doing:'켜는 중',ok:'자료 모으기를 켰습니다.'}
+];
+/* 처음 할 일마다: 무엇을 하는지, 해 두면 달라지는 것, 누를 단추 하나 */
+const GAIN={
+  canon:{lead:'네 칸만 적어 두시면 답장 초안에 가격과 영업시간이 들어가고, 맞는 지원사업을 골라 둡니다.',btn:['저장하기','save'],note:'다 못 채워도 적은 만큼 씁니다. 나중에 내 가게에서 고칠 수 있습니다.'},
+  ai:{lead:'Claude, ChatGPT, Gemini 가운데 이 PC에서 쓰시는 구독을 찾아 솔리오가 함께 씁니다. 새로 결제하지 않습니다.',gain:['답장 초안과 안내문을 씁니다.','모은 자료를 내 가게에 맞춰 고릅니다.'],btn:['찾기','do']},
+  folder:{lead:'견적, 납품, 영수증이 모이는 폴더 하나를 고릅니다. 솔리오는 읽기만 하고 고치지 않습니다.',gain:['받을 돈과 빠진 납품을 찾습니다.','밤마다 백업할 곳을 압니다.'],btn:['폴더 고르기','do']},
+  collect:{lead:'내 가게 정보로 지원사업, 경쟁사 소식, 시장 수요를 저절로 모읍니다.',sent:['한 줄 소개','업종','핵심 손님','상품','경쟁사 이름과 주소'],btn:['이대로 켜기','do'],note:'이 PC에 로그인된 Claude나 ChatGPT 구독으로 보내고, 사용량도 그 구독에서 나갑니다. 끄면 바로 멈춥니다.'}
+};
+const OK=[
+  ['PC와 파일',[['보안','이상 없음'],['저장 공간','140GB 남음'],['앱 새 판','최신'],['업무 폴더','잘 읽힘']]],
+  ['AI 도구',[['Claude','연결됨'],['ChatGPT','연결됨'],['이번 달 구독 비용','예상 안쪽']]],
+  ['손님과 돈',[['예약 빈자리','없음'],['납품 파일','빠진 것 없음'],['이번 달 영수증','대조 끝'],['자주 묻는 질문','새 것 없음']]],
+  ['사이트와 사업',[['사이트 인증서','52일 남음'],['내 가게 정보','최신'],['자료 모으기','켜짐']]]
+];
+const OKN=OK.reduce((n,[,r])=>n+r.length,0);
+const RUNLIST=['보안','저장 공간','앱 새 판','업무 폴더','Claude','ChatGPT','구독 비용','예약 빈자리','납품 파일','영수증','자주 묻는 질문','놓친 문의','받을 돈','원본 백업','사이트 인증서','내 가게 정보','영업시간','지원사업 공고','자료 모으기'];
+const TOTAL=RUNLIST.length;
+const ALL=[...TODAY,...WEEK,...SETUP];
+const ASK={
+  lead1:{who:'돌잔치 가족사진 문의',ch:'네이버 톡톡',wait:'이틀째 기다림',msgs:[['13일','오후 3:12','돌잔치 가족사진 찍으려는데 가격이랑 다음 주말에 시간 되는지 궁금해요.'],['','오후 3:13','아기까지 네 식구예요.'],['14일','오전 10:02','혹시 확인 가능하실까요?']]},
+  lead2:{who:'주말 가족사진 문의',ch:'카카오톡 채널',wait:'이틀째 기다림',msgs:[['13일','오후 8:40','12월 안에 주말 가족사진 1시간 촬영 가능한가요?']]}
+};
+const DRAFT={
+  lead1:'안녕하세요, 망원동 사진관입니다. 늦게 답드려 죄송합니다. 돌잔치 가족사진은 기본 **25만 원**이고 **보정본 10장**이 들어갑니다. 이번 주 **토요일 오후 2시**와 **일요일 오전 11시**가 비어 있습니다. 편하신 시간을 알려 주시면 바로 잡아 두겠습니다.',
+  lead2:'안녕하세요, 망원동 사진관입니다. 주말 가족사진은 **1시간 촬영에 25만 원**입니다. 12월에는 **토요일 오후가 두 번** 남았습니다. 원하시는 날짜를 알려 주세요.',
+  balance:'안녕하세요, 망원동 사진관입니다. 웨딩 스냅 보정본을 어제 보내 드렸습니다. 잔금 **30만 원**을 **12월 20일까지** 보내 주시면 됩니다. 추가 보정 5장은 원하시면 따로 안내드리겠습니다.',
+  shop:'화요일부터 일요일 오전 11시부터 오후 8시, 월요일 쉼'
+};
+/* 노란 단추는 복사와 보낼 곳 열기를 함께 한다. 셋째는 복사한 뒤 단추 옆에 서는 한 줄 */
+const APP={lead1:['톡톡','네이버 톡톡을','톡톡에 붙여 넣어 보내셨으면 눌러 주세요.'],lead2:['채널','카카오톡 채널을','채널에 붙여 넣어 보내셨으면 눌러 주세요.'],balance:['카카오톡','카카오톡을','카카오톡에 붙여 넣어 보내셨으면 눌러 주세요.'],shop:['플레이스','네이버 플레이스를','영업시간 칸에 붙여 넣고 저장하셨으면 눌러 주세요.']};
+const DONE={lead1:'보냈어요',lead2:'보냈어요',balance:'보냈어요',shop:'고쳤어요'};
+/* 모든 창이 함께 쓰는 상태. 고른 줄(sel)과 탭(tab)만 창마다 따로 둔다. epoch는 상태를 바꿀 때마다 늘어, 그 전에 걸어 둔 시간차 동작을 버린다 */
+const G={phase:'morning',week:false,running:false,step:0,done:{},busy:{},copied:{},sent:{},ask:null,edit:{},toast:null,toastNew:false,sec:'work',form:{},epoch:0};
+let runTimer=0,toastTimer=0;
+const stages=()=>[...document.querySelectorAll('.stage')];
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const leftOf=list=>list.filter(x=>!G.done[x.k]);
+const find=k=>ALL.find(x=>x.k===k);
+const pad=n=>String(n).padStart(2,'0');
+const tabOf=r=>r.tab||'today';
+const PEN='<svg viewBox="0 0 12 12" aria-hidden="true"><path d="M8.3 1.7 10.3 3.7 4.2 9.8 1.7 10.3 2.2 7.8Z"/></svg>';
+/* 초안의 **값**은 굵게 보이고, 복사할 때는 표시를 뺀다 */
+const rich=s=>esc(s).replace(/\*\*(.+?)\*\*/g,'<b>$1</b>');
+const plain=s=>s.replace(/\*\*/g,'');
+/* 좁은 창(700 이하)은 목록만 보이고 고르면 자세히가 덮는다. 넓은 창은 늘 무언가를 오른쪽에 보인다 */
+const narrow=r=>(parseFloat(r.style.width)||r.clientWidth||innerWidth)<=700;
+function selectable(k){
+  if(k==='ok')return G.phase!=='first';
+  const x=find(k);if(!x)return false;
+  if(SETUP.includes(x))return G.phase==='first';
+  return G.phase!=='first'&&!G.done[k];
+}
+function autoSel(r){
+  if(narrow(r))return null;
+  if(G.phase==='first'){const n=SETUP.find(x=>!G.done[x.k]);return n?n.k:SETUP[SETUP.length-1].k;}
+  const n=leftOf(TODAY)[0];return n?n.k:'ok';
+}
+function selOf(r){
+  if(tabOf(r)!=='today'||G.running)return null;
+  const s=r.sel;
+  if(s===undefined||(s&&!selectable(s)))return autoSel(r);
+  if(s===null)return narrow(r)?null:autoSel(r);
+  return s;
+}
+/* 목록에 보이는 일의 차례. 좁은 창에서 덮은 자세히의 위아래 단추가 이 차례로 옮긴다 */
+function seqOf(){
+  if(G.phase==='first')return SETUP.map(x=>x.k);
+  const s=leftOf(TODAY).map(x=>x.k);
+  if(G.week)s.push(...leftOf(WEEK).map(x=>x.k));
+  return s;
+}
+function headline(){
+  if(G.running)return['점검하고 있습니다.','다른 일을 하셔도 됩니다.'];
+  if(G.phase==='first'){const n=leftOf(SETUP).length;return n===SETUP.length?['반갑습니다.',KN[n]+' 가지만 해 두세요.']:n?['잘하고 계십니다.',KN[n]+' 가지 남았습니다.']:['준비를 마쳤습니다.','오늘 밤 첫 점검을 합니다.'];}
+  const n=leftOf(TODAY).length;return['오늘 직접 하실 일은',n?KN[n]+' 가지입니다.':'다 끝났습니다.'];
+}
+function rowHTML(x,i,sel,setup){
+  const fin=setup&&G.done[x.k],cur=sel===x.k;
+  const meta=G.busy[x.k]?x.doing:fin?'끝냄':setup?x.m:'';
+  return'<li class="t-item'+(cur?' sel':'')+(fin?' fin':'')+'" data-row="'+x.k+'"><button class="t-row" type="button" data-act="row" data-k="'+x.k+'"'+(cur?' aria-current="true"':'')+'>'
+    +'<span class="t-n">'+(fin?CHECK:pad(i+1))+'</span><span><span class="t-t">'+esc(x.t)+'</span><span class="t-d">'+esc(x.d)+'</span></span><span class="t-meta">'+esc(meta)+'</span>'+CHEV_R+'</button></li>';
+}
+function listHTML(r){
+  const sel=selOf(r),[l1,l2]=headline();
+  let h='<div class="'+(G.running?'running':'')+'"><p class="t-date">12월 15일 화요일</p><h1 class="t-say"><span>'+esc(l1)+'</span> <span class="l2">'+esc(l2)+'</span></h1>';
+  if(G.phase==='first'){
+    const n=SETUP.filter(x=>G.done[x.k]).length;
+    h+='<div class="t-steps" role="img" aria-label="처음 할 일 '+SETUP.length+'가지 가운데 '+n+'가지를 끝냈습니다"><span class="segs">'+SETUP.map(x=>'<i'+(G.done[x.k]?' class="on"':'')+'></i>').join('')+'</span><span class="n">'+n+'/'+SETUP.length+'</span></div>';
+    h+='<ul class="t-list">'+SETUP.map((x,i)=>rowHTML(x,i,sel,true)).join('')+'</ul>';
+    return h+'<p class="t-tail">다 해 두시면 매일 밤 11시에 저절로 점검하고, 아침에는 직접 하실 일만 남깁니다.</p></div>';
+  }
+  const rest=leftOf(TODAY);
+  h+=rest.length?'<ul class="t-list">'+rest.map((x,i)=>rowHTML(x,i,sel,false)).join('')+'</ul>':'<p class="t-tail t-quiet">오늘 밤 11시에 다시 점검하고, 새로 생긴 일만 여기에 올립니다.</p><div class="t-empty"></div>';
+  const wk=leftOf(WEEK);
+  h+='<div class="t-aux">';
+  if(wk.length){
+    h+='<button class="t-more" type="button" data-act="week" aria-expanded="'+G.week+'"><span>이번 주 안에 할 일<b>'+wk.length+'</b></span>'+CHEV_D+'</button>';
+    if(G.week)h+='<ul class="t-list t-week">'+wk.map((x,i)=>rowHTML(x,rest.length+i,sel,false)).join('')+'</ul>';
+  }
+  h+='<button class="t-more ok'+(sel==='ok'?' sel':'')+'" type="button" data-act="row" data-k="ok"'+(sel==='ok'?' aria-current="true"':'')+'><span>'+CHECK+'<span>나머지 <b class="in">'+OKN+'</b>가지는 괜찮습니다</span></span>'+CHEV_R+'</button></div>';
+  return h+'</div>';
+}
+/* 자세히. 노랑은 이 칸에서 처음 누를 수 있는 단추 하나에만 */
+function detailHTML(r,k){
+  let first=true;
+  const B=(label,act,key)=>{const g=first?' go':'';first=false;return'<button class="btn'+g+'" type="button" data-act="'+act+'"'+(key?' data-k="'+key+'"':'')+'>'+esc(label)+'</button>';};
+  const dead=label=>'<button class="btn dead" type="button" data-act="noop" tabindex="-1" aria-disabled="true">'+esc(label)+'</button>';
+  /* 초안과 보낼 단추를 한 상자에 둔다. 복사한 뒤에는 같은 자리에 「보냈어요」, 왼쪽에 할 일 한 줄 */
+  const bar=key=>'<div class="d-bar">'+(G.sent[key]?dead('끝냈습니다'):G.copied[key]?'<span class="d-hint">'+esc(APP[key][2])+'</span><span class="d-acts">'+B(DONE[key],'sent',key)+B('다시 복사','recopy',key)+'</span>':(narrow(r)?'':'<span class="d-keys" aria-hidden="true"><kbd>Ctrl</kbd><kbd>Enter</kbd></span>')+'<span class="d-acts">'+B('복사하고 '+APP[key][0]+' 열기','copy',key)+'</span>')+'</div>';
+  const draft=(key,lb)=>'<p class="d-lb"><b>'+lb+'</b><button class="d-edit" type="button" data-act="edit" data-k="'+key+'">'+PEN+'고치기</button></p><div class="d-draft ed"><div class="d-txt" contenteditable="true" spellcheck="false" role="textbox" aria-multiline="true" aria-label="'+lb+'" data-draft="'+key+'">'+(G.edit[key]!=null?esc(G.edit[key]):rich(DRAFT[key]))+'</div>'+(narrow(r)?'':bar(key))+'</div>'+(narrow(r)?bar(key):'');
+  const nar=narrow(r),sq=seqOf(),si0=sq.indexOf(k);
+  const nav=si0<0?'':'<span class="s-nav"><span class="n">'+pad(si0+1)+' / '+pad(sq.length)+'</span><button type="button" data-act="step" data-k="-1" aria-label="앞 일"'+(si0===0?' aria-disabled="true"':'')+'>'+CHEV_U+'</button><button type="button" data-act="step" data-k="1" aria-label="다음 일"'+(si0===sq.length-1?' aria-disabled="true"':'')+'>'+CHEV_D+'</button></span>';
+  const top=nar?'<div class="sheet-top"><button type="button" class="back" data-act="back">'+BACK+'<span>목록</span></button>'+nav+'</div>':'';
+  const head=(kk,h,lead)=>top+'<p class="d-k">'+kk+'</p><h2 class="d-h">'+esc(h)+'</h2>'+(lead?'<p class="d-lead">'+esc(lead)+'</p>':'');
+  const rest=leftOf(TODAY),ti=rest.findIndex(x=>x.k===k);
+  const kTo=ti<0?'이번 주 안에':nar?'직접 하실 일':'직접 하실 일 <span class="n">'+pad(ti+1)+' / '+pad(rest.length)+'</span>';
+  if(k==='lead'){
+    /* 문의는 한 번에 하나만 펼친다. 손님이 남긴 말은 시각과 함께 모두 보이고, 같은 급의 단추를 둘 세우지 않으며 나머지는 「다음 문의」 줄로 둔다 */
+    const keys=['lead1','lead2'],cur=G.ask&&!G.sent[G.ask]?G.ask:keys.find(s=>!G.sent[s]);
+    const last=a=>{const m=a.msgs;let d='';m.forEach(x=>{if(x[0])d=x[0];});return d+' '+m[m.length-1][1];};
+    let h=head(kTo,'놓친 문의 2건에 답하기','초안은 내 가게 정보로 썼습니다. 굵게 보이는 가격과 시간만 맞는지 보시면 됩니다.');
+    if(cur){const a=ASK[cur];
+      h+='<section class="d-sec plain"><h3 class="d-s"><b>'+esc(a.who)+'</b><span><em>'+esc(a.ch)+'</em><strong class="wait">'+esc(a.wait)+'</strong></span></h3>'
+        +'<ol class="d-quote">'+a.msgs.map(([d,t,q])=>'<li><p>'+esc(q)+'</p><time>'+esc((d?d+' ':'')+t)+'</time></li>').join('')+'</ol>'+draft(cur,'답장 초안')+'</section>';}
+    const others=keys.filter(s=>s!==cur);
+    if(others.length){const left=others.filter(s=>!G.sent[s]).length;
+      h+='<section class="d-sec"><h3 class="d-s lbl"><b>'+(left?'다음 문의':'보낸 문의')+'</b><span>'+others.length+'건</span></h3><div class="d-q">'
+        +others.map(s=>G.sent[s]?'<div class="d-qi fin"><span><b>'+esc(ASK[s].who)+'</b><span>보냈습니다</span></span>'+CHECK+'</div>'
+          :'<button class="d-qi" type="button" data-act="ask" data-k="'+s+'"><span><b>'+esc(ASK[s].who)+'</b><span><em>'+esc(ASK[s].ch)+'</em>'+esc(last(ASK[s]))+'</span></span>'+CHEV_R+'</button>').join('')+'</div></section>';}
+    return h;
+  }
+  if(k==='balance')return head(kTo,'잔금 30만 원 받기','웨딩 스냅 견적과 받은 돈을 맞춰 봤습니다. 손님이 아직 고르지 않은 추가 보정은 넣지 않았습니다.')
+    +'<dl class="d-tab"><dt>견적</dt><dd class="n">500,000원</dd><dt>받은 돈(11월 28일 계약금)</dt><dd class="n">200,000원</dd><dt>추가 보정 5장(제안만 함)</dt><dd class="n">0원</dd><dt>받을 돈</dt><dd class="n sum">300,000원</dd></dl>'
+    +'<section class="d-sec plain"><h3 class="d-s"><b>잔금 안내문</b><span>카카오톡으로 보내실 글</span></h3>'+draft('balance','안내문 초안')+'</section>';
+  if(k==='backup')return head(kTo,'사진 원본 백업 켜기','원본 212GB가 C 드라이브에만 있습니다. 켜면 매일 밤 D 드라이브로 옮겨 두고, 지운 사진은 30일 동안 되살릴 수 있습니다.')
+    +'<dl class="d-tab"><dt>원본</dt><dd>C 드라이브의 사진관 원본 폴더</dd><dt>옮길 곳</dt><dd>D 드라이브, 1.2TB 남음</dd><dt>언제</dt><dd>매일 밤 11시 점검이 끝난 뒤</dd></dl>'
+    +'<div class="d-btns">'+(G.busy.backup?dead('켜는 중'):B('켜기','do','backup'))+'</div>';
+  if(k==='notice')return head(kTo,'청년 창업 지원사업','모은 자료 가운데 내 가게와 맞는 공고입니다.')
+    +'<dl class="d-tab"><dt>마감</dt><dd>12월 18일, 3일 남음</dd><dt>지원</dt><dd>최대 1,000만 원</dd><dt>맞는 곳</dt><dd>서울 마포구, 1인 사업자, 촬영 업종</dd></dl>'
+    +'<div class="d-btns">'+B('공고 원문 열기','link')+B('이번 공고는 넘기기','skip','notice')+'</div>';
+  if(k==='shop')return head(kTo,'네이버 영업시간 고치기','공개된 곳의 영업시간을 내 가게 정보와 맞춰 봤습니다.')
+    +'<dl class="d-tab"><dt>내 가게 정보</dt><dd>화요일부터 일요일 오전 11시부터 오후 8시</dd><dt>네이버 플레이스</dt><dd>매일 오전 10시부터 오후 7시</dd><dt>인스타그램 소개</dt><dd>내 가게 정보와 같음</dd></dl>'
+    +'<section class="d-sec plain"><h3 class="d-s"><b>네이버 플레이스</b><span>영업시간 칸에 붙여 넣을 글</span></h3>'+draft('shop','바꿀 글')+'</section>';
+  if(k==='ok'){
+    let h=head('어젯밤 11시 점검','괜찮은 것 '+OKN+'가지','손볼 것이 없던 것입니다. 달라지면 오늘 목록에 한 줄로 올라옵니다.');
+    OK.forEach(([g,rows])=>{h+='<section class="d-sec"><h3 class="d-s"><b>'+g+'</b><span>'+rows.length+'가지</span></h3><dl class="d-tab">'+rows.map(([a,b])=>'<dt>'+a+'</dt><dd>'+b+'</dd>').join('')+'</dl></section>';});
+    return h;
+  }
+  const si=SETUP.findIndex(x=>x.k===k);
+  if(si>=0){
+    const x=SETUP[si],gk=GAIN[k],kk=nar?'처음 할 일':'처음 할 일 <span class="n">'+(si+1)+' / '+SETUP.length+'</span>';
+    if(G.done[k]){
+      const nx=SETUP.find(y=>!G.done[y.k]);
+      return head(kk,x.t,'')+'<p class="d-fin">'+CHECK+'<span>'+esc(x.ok)+'</span></p>'
+        +(nx?'<div class="d-btns">'+B('다음 할 일 보기','row',nx.k)+'</div>':'<p class="d-note">처음 할 일을 다 해 두셨습니다. 오늘 밤 11시에 첫 점검을 합니다.</p>');
+    }
+    if(k==='canon')return head(kk,x.t,gk.lead)+'<div class="d-form">'+FORM.map(([fk,lb,ph])=>'<label class="d-f"><span>'+lb+'</span><input type="text" autocomplete="off" spellcheck="false" data-field="'+fk+'" placeholder="'+esc(ph)+'" value="'+esc(G.form[fk]||'')+'"></label>').join('')+'</div>'
+      +'<div class="d-pre"><span class="lb">문의가 오면 답장 초안을 이렇게 씁니다. 흐린 글은 적으신 말로 바뀝니다</span><p class="bub in">가격이랑 다음 주말에 시간 되나요?</p><p class="bub out" data-preview>'+previewHTML()+'</p>'
+      +'<p class="d-pre-col"><span class="lb2">모을 자료</span><span data-preview-col>'+previewColHTML()+'</span></p></div>'
+      +'<div class="d-btns">'+B(leftOf(SETUP).some(y=>y.k!==k)?'저장하고 다음으로':gk.btn[0],gk.btn[1],k)+'</div><p class="d-note">'+esc(gk.note)+'</p>';
+    let h=head(kk,x.t,gk.lead);
+    if(gk.gain)h+='<section class="d-sec"><h3 class="d-s"><b>해 두면 달라지는 것</b></h3><ul class="d-ul">'+gk.gain.map(s=>'<li>'+esc(s)+'</li>').join('')+'</ul></section>';
+    if(gk.sent)h+='<section class="d-sec"><h3 class="d-s"><b>켜면 보내는 내용</b><span>'+gk.sent.length+'가지</span></h3><ul class="d-ul">'+gk.sent.map(s=>'<li>'+esc(s)+'</li>').join('')+'</ul></section>';
+    h+='<div class="d-btns">'+(G.busy[k]?dead(x.doing):B(gk.btn[0],gk.btn[1],k))+'</div>';
+    if(gk.note)h+='<p class="d-note">'+esc(gk.note)+'</p>';
+    return h;
+  }
+  return'';
+}
+function runHTML(){
+  return'<div class="d-wrap"><p class="d-k">지금 점검 중</p><h2 class="d-h"><span class="n" style="font-family:var(--mix)">'+G.step+' / '+TOTAL+'</span></h2><ul class="d-run">'
+    +RUNLIST.map((name,i)=>'<li class="'+(i<G.step?'on':i===G.step?'now':'')+'">'+(i<G.step?CHECK:'<i></i>')+'<span>'+esc(name)+'</span></li>').join('')+'</ul></div>';
+}
+function footHTML(){
+  if(G.running)return'<span class="f-run">점검 중<span class="bar"><i style="width:'+Math.round(G.step/TOTAL*100)+'%"></i></span><span class="n">'+G.step+'/'+TOTAL+'</span></span>';
+  if(G.phase==='first')return'<span>아직 첫 점검 전입니다.</span>';
+  return'<span>어젯밤 11시에 저절로 점검했습니다.</span><button type="button" data-act="again">다시 점검</button>';
+}
+function shopHTML(){
+  const nav=[['work','하는 일'],['guest','손님'],['price','가격'],['hours','영업시간'],['brand','브랜드']];
+  let h='<div class="m-wrap"><nav class="m-nav" aria-label="내 가게 차례"><b>내 가게 정보</b>';
+  nav.forEach(([k,l])=>{h+='<button type="button" data-act="sec" data-k="'+k+'" aria-current="'+(G.sec===k)+'">'+l+'</button>';});
+  h+='<b>솔리오가 쓰는 것</b>';
+  [['found','모은 자료'],['order','일하는 순서'],['review','AI 심사']].forEach(([k,l])=>{h+='<button type="button" data-act="sec" data-k="'+k+'" aria-current="'+(G.sec===k)+'">'+l+'</button>';});
+  h+='</nav><div><h1 class="m-say"><span>솔리오는 이 정보를 보고</span> <span class="l2">점검하고 모읍니다.</span></h1>';
+  h+='<section class="m-sec" id="m-work"><h3>하는 일</h3><p>가족사진과 웨딩 스냅을 찍는 1인 사진관입니다. 마포구 망원동에서 6년째 운영합니다.</p></section>';
+  h+='<section class="m-sec" id="m-guest"><h3>손님</h3><p>돌잔치와 가족사진을 남기려는 30대 부모, 스몰 웨딩을 준비하는 예비부부가 많습니다.</p></section>';
+  h+='<section class="m-sec" id="m-price"><h3>가격</h3><dl><dt>가족사진 기본</dt><dd>250,000원</dd><dt>웨딩 스냅</dt><dd>500,000원</dd><dt>보정 추가 1장</dt><dd>15,000원</dd></dl></section>';
+  h+='<section class="m-sec" id="m-hours"><h3>영업시간</h3><p>화요일부터 일요일 오전 11시부터 오후 8시, 월요일은 쉽니다. 예약은 네이버 예약과 카카오톡 채널로 받습니다.</p></section>';
+  h+='<section class="m-sec" id="m-brand"><h3>브랜드</h3><p>따뜻한 자연광과 꾸미지 않은 표정. 말투는 짧고 정중하게 씁니다.</p></section>';
+  h+='<section class="m-sec" id="m-found"><h3>모은 자료 <span>어젯밤 11시</span></h3><dl><dt>지원사업과 공모전</dt><dd>4</dd><dt>경쟁사 소식</dt><dd>3</dd><dt>시장 수요</dt><dd>1</dd><dt>쓸 만한 오픈소스</dt><dd>2</dd></dl></section>';
+  h+='<section class="m-sec" id="m-order"><h3>일하는 순서</h3><dl><dt>사진관 하루 마감</dt><dd class="k">문의, 견적, 정산, 주문 자료</dd></dl></section>';
+  h+='<section class="m-sec" id="m-review"><h3>AI 심사</h3><p>제출용 사업계획서를 AI 심사위원 둘이 채점합니다. 지난 채점은 82점입니다.</p></section>';
+  return h+'</div></div>';
+}
+function moreHTML(){
+  const rows=[['가게 숏폼','15초 세로 홍보 영상'],['AI 직원','맡겨 둔 일과 기록'],['알림','지난 7일 동안 일어난 일'],['SYNK 서재','실전 AI 매뉴얼과 작업 폴더'],['커뮤니티','다른 사장님들의 질문과 답'],['설정','매일 점검 시각, 알림, 테마'],['내 계정','로그인과 계정 정보']];
+  return'<ul class="x-list">'+rows.map(([t,s])=>'<li><span><b>'+t+'</b><span>'+s+'</span></span>'+CHEV_R+'</li>').join('')+'</ul>';
+}
+function appHTML(r,sel){
+  const tabs=[['today','오늘'],['shop','내 가게'],['more','더 보기']];
+  const n=G.phase==='first'?leftOf(SETUP).length:leftOf(TODAY).length,nar=narrow(r),T=tabOf(r);
+  let h=WIN+'<div class="app'+(nar&&T==='today'&&sel?' sheet-open':'')+'"><header class="a-head"><div class="a-id"><span class="orb"><i></i><i></i></span><b>SOLIO</b></div><nav class="tabs" aria-label="솔리오 자리">';
+  tabs.forEach(([k,l])=>{h+='<button class="tab" type="button" data-act="tab" data-k="'+k+'"'+(T===k?' aria-current="page"':'')+'>'+l+(k==='today'&&n&&T!=='today'?'<span class="dot">'+n+'</span>':'')+'</button>';});
+  h+='</nav></header>';
+  if(T==='today'){
+    h+='<div class="a-body"><section class="pane p-list" aria-label="오늘 목록">'+listHTML(r)+'</section>';
+    if(!nar)h+='<section class="pane p-detail" aria-label="자세히">'+(G.running?runHTML():'<div class="d-wrap'+(r.enter?' enter':'')+'">'+detailHTML(r,sel)+'</div>')+'</section>';
+    else if(sel)h+='<section class="pane p-detail sheet'+(r.enter?' enter':'')+'" aria-label="자세히" data-overlay><div class="d-wrap">'+detailHTML(r,sel)+'</div></section>';
+    h+='</div>';
+  }else h+='<div class="a-body one"><div class="pane p-one">'+(T==='shop'?shopHTML():moreHTML())+'</div></div>';
+  h+='<footer class="a-foot">'+footHTML()+'</footer>';
+  if(G.toast)h+='<div class="toast'+(G.toastNew?' enter':'')+'" role="status" data-overlay><span>'+esc(G.toast.msg)+'</span>'+(G.toast.k?'<button type="button" data-act="undo" data-k="'+G.toast.k+'">되돌리기</button>':'')+'</div>';
+  return h+'</div>';
+}
+/* 굵은 글이 섞인 초안에서도 글자 수로 커서를 되돌린다 */
+function caretAt(el,n){const w=document.createTreeWalker(el,NodeFilter.SHOW_TEXT);let t,last=null;while((t=w.nextNode())){last=t;if(n<=t.length)break;n-=t.length;}if(!last)return;const rg=document.createRange();rg.setStart(last,Math.min(n,last.length));rg.collapse(true);const gs=getSelection();gs.removeAllRanges();gs.addRange(rg);}
+/* 다시 그려도 읽던 자리와 초점은 그대로. 고른 줄이 바뀔 때만 자세히가 맨 위에서 새로 들어온다 */
+function paint(r){
+  const q=s=>r.querySelector(s);
+  const ls=q('.p-list')?.scrollTop||0,ds=q('.p-detail')?.scrollTop||0,os=q('.p-one')?.scrollTop||0;
+  const fa=document.activeElement,fk=r.contains(fa)&&fa.dataset?.act?[fa.dataset.act,fa.dataset.k||'']:null;
+  let fd=null;const ff=r.contains(fa)&&fa.dataset?.field?[fa.dataset.field,fa.selectionStart||0]:null;
+  if(r.contains(fa)&&fa.dataset?.draft){fd=[fa.dataset.draft,fa.innerText.length];const gs=getSelection();
+    if(gs.rangeCount&&fa.contains(gs.anchorNode)){const rg=gs.getRangeAt(0),pre=rg.cloneRange();pre.selectNodeContents(fa);pre.setEnd(rg.endContainer,rg.endOffset);fd[1]=pre.toString().length;}}
+  const sel=selOf(r),moved=r.shown!==undefined&&r.shown!==sel;
+  r.enter=moved;
+  r.innerHTML=appHTML(r,sel);
+  if(q('.p-list'))q('.p-list').scrollTop=ls;
+  if(q('.p-detail'))q('.p-detail').scrollTop=moved||r.toTop?0:ds;
+  r.toTop=false;
+  if(q('.p-one'))q('.p-one').scrollTop=os;
+  r.shown=sel;r.enter=false;
+  if(fk){const el=q('[data-act="'+fk[0]+'"]'+(fk[1]?'[data-k="'+fk[1]+'"]':''));if(el)el.focus({preventScroll:true});}
+  if(fd){const el=q('[data-draft="'+fd[0]+'"]');if(el){el.focus({preventScroll:true});caretAt(el,fd[1]);}}
+  if(ff){const el=q('[data-field="'+ff[0]+'"]');if(el){el.focus({preventScroll:true});try{el.setSelectionRange(ff[1],ff[1]);}catch(_){}}}
+}
+function fit(){document.querySelectorAll('.shot[data-w]').forEach(s=>{const st=s.querySelector('.stage');if(!st)return;st.style.transform='scale('+(s.clientWidth/+s.dataset.w)+')';});}
+function paintAll(){
+  stages().forEach(paint);G.toastNew=false;
+  const cur=G.phase==='first'?'first':leftOf(TODAY).length?'morning':'done';
+  document.querySelectorAll('[data-set]').forEach(b=>{if(b.dataset.set===cur)b.setAttribute('aria-current','true');else b.removeAttribute('aria-current');});
+  fit();
+}
+function toast(msg,k){clearTimeout(toastTimer);G.toast={msg,k};G.toastNew=true;const ep=G.epoch;toastTimer=setTimeout(()=>{if(ep!==G.epoch)return;G.toast=null;paintAll();},6000);}
+/* 끝낸 일. 목록 일은 그 자리에서 접히며 빠지고 다음 일이 오른쪽에 온다. 처음 할 일은 줄에 끝냄 표시가 남는다 */
+function finish(k){
+  const x=find(k);if(!x)return;
+  const ep=G.epoch;
+  if(SETUP.includes(x)){
+    G.done[k]=true;delete G.busy[k];
+    const nx=SETUP.find(y=>!G.done[y.k]);
+    stages().forEach(s=>{if(s.sel===k)s.sel=narrow(s)?(nx?nx.k:null):undefined;});
+    toast(x.ok,k);paintAll();return;
+  }
+  stages().forEach(s=>{const li=s.querySelector('[data-row="'+k+'"]');if(li){li.style.maxHeight=li.offsetHeight+'px';void li.offsetHeight;li.classList.add('leave');}});
+  setTimeout(()=>{if(ep!==G.epoch)return;G.done[k]=true;delete G.busy[k];stages().forEach(s=>{if(s.sel===k)s.sel=narrow(s)?null:undefined;});toast(x.ok,k);paintAll();},240);
+}
+function run(){
+  clearInterval(runTimer);G.running=true;G.step=0;paintAll();
+  const ep=G.epoch;
+  runTimer=setInterval(()=>{if(ep!==G.epoch){clearInterval(runTimer);return;}G.step++;if(G.step>=TOTAL){clearInterval(runTimer);G.running=false;toast('점검을 마쳤습니다. 새로 생긴 일은 없습니다.',null);}paintAll();},140);
+}
+function setPhase(p){
+  clearInterval(runTimer);clearTimeout(toastTimer);
+  Object.assign(G,{phase:p==='first'?'first':'morning',week:false,running:false,step:0,done:{},busy:{},copied:{},sent:{},ask:null,edit:{},toast:null,toastNew:false,form:{},epoch:G.epoch+1});
+  if(p==='done')TODAY.forEach(x=>{G.done[x.k]=true;});
+  stages().forEach(s=>{s.sel=undefined;s.shown=undefined;s.tab='today';});paintAll();
+}
+function act(e){
+  const r=e.currentTarget,t=e.target.closest('[data-act]');
+  if(!t)return;
+  const a=t.dataset.act,k=t.dataset.k;
+  if(a==='noop')return;
+  if(a==='tab'){
+    r.tab=k;
+  }
+  else if(a==='save'){finish(k);return;}
+  /* 「고치기」는 초안 끝에 커서를 두고 바로 고치게 한다. 다시 그리지 않아 초점이 남는다 */
+  else if(a==='edit'){const el=r.querySelector('.p-detail [data-draft="'+k+'"]');if(el){el.focus({preventScroll:true});caretAt(el,el.innerText.length);}return;}
+  else if(a==='row')r.sel=k;
+  else if(a==='back')r.sel=null;
+  else if(a==='step'){const sq=seqOf(),nx=sq[sq.indexOf(selOf(r))+(+k)];if(!nx)return;r.sel=nx;}
+  else if(a==='ask'){if(!k)return;G.ask=k;stages().forEach(s=>{s.toTop=true;});}
+  else if(a==='week')G.week=!G.week;
+  else if(a==='again'){run();return;}
+  else if(a==='do'){if(G.busy[k])return;G.busy[k]=true;paintAll();const ep=G.epoch;setTimeout(()=>{if(ep===G.epoch)finish(k);},900);return;}
+  else if(a==='copy'||a==='recopy'){if(a==='copy')G.copied[k]=Date.now();try{navigator.clipboard&&navigator.clipboard.writeText(G.edit[k]??plain(DRAFT[k])).catch(()=>{});}catch(_){}
+    toast(a==='copy'?'복사하고 '+APP[k][1]+' 열었습니다.':'다시 복사했습니다.',null);}
+  /* 복사 단추가 같은 자리에서 「보냈어요」로 바뀌므로, 겹쳐 누른 둘째 누름은 보낸 것으로 치지 않는다 */
+  else if(a==='sent'){if(Date.now()-(G.copied[k]||0)<600)return;G.sent[k]=true;
+    if(k==='lead1'||k==='lead2'){if(G.sent.lead1&&G.sent.lead2){finish('lead');return;}
+      stages().forEach(s=>{s.toTop=true;});G.ask=['lead1','lead2'].find(s=>!G.sent[s])||null;toast(ASK[k].who+'에 답했습니다.',k);}
+    else{finish(k);return;}}
+  else if(a==='skip'){finish(k);return;}
+  else if(a==='link')toast('공고 원문은 기본 브라우저에서 열립니다.',null);
+  else if(a==='undo'){clearTimeout(toastTimer);G.toast=null;
+    /* 문의 하나를 되돌리면 그 문의가 다시 펼쳐진다 */
+    if(ASK[k]){delete G.sent[k];delete G.copied[k];G.ask=k;stages().forEach(s=>{s.sel='lead';s.toTop=true;});}
+    else{delete G.done[k];
+      for(const s of k==='lead'?['lead1','lead2']:[k]){delete G.sent[s];delete G.copied[s];}
+      if(k==='lead')G.ask=null;
+      stages().forEach(s=>{s.sel=narrow(s)?null:k;});}}
+  else if(a==='sec'){G.sec=k;paintAll();const el=r.querySelector('#m-'+k);if(el)el.scrollIntoView({block:'start',behavior:'smooth'});return;}
+  paintAll();
+}
+function onInput(e){const d=e.target.closest&&e.target.closest('[data-draft]');if(d)G.edit[d.dataset.draft]=d.innerText;if(e.target.dataset&&e.target.dataset.field){const k=e.target.dataset.field;G.form[k]=e.target.value;
+  document.querySelectorAll('[data-field="'+k+'"]').forEach(el=>{if(el!==e.target)el.value=e.target.value;});
+  document.querySelectorAll('[data-preview]').forEach(el=>{el.innerHTML=previewHTML();});
+  document.querySelectorAll('[data-preview-col]').forEach(el=>{el.innerHTML=previewColHTML();});}}
+function mount(shot){
+  const st=document.createElement('div');
+  st.className='stage';st.style.width=shot.dataset.w+'px';st.style.height=shot.dataset.h+'px';st.addEventListener('click',act);st.addEventListener('input',onInput);shot.append(st);
+}
+const params=new URLSearchParams(location.search);
+if(params.get('solo')){
+  document.body.classList.add('solo');
+  const st=document.createElement('div');st.className='stage solo-stage';st.addEventListener('click',act);st.addEventListener('input',onInput);document.body.append(st);
+}else{
+  document.querySelectorAll('.shot[data-w]').forEach(mount);
+  addEventListener('resize',fit);
+  document.querySelectorAll('[data-set]').forEach(b=>b.addEventListener('click',()=>setPhase(b.dataset.set)));
+}
+/* 단축키: Esc는 덮은 자세히를 닫고, 넓은 창의 목록은 위아래 방향키로 옮기며, Ctrl Enter는 오른쪽의 노란 단추를 누른다. 초안이나 칸에 적는 동안은 그 칸이 키를 쓰고, Esc는 적기를 마친다 */
+addEventListener('keydown',e=>{
+  if(e.key==='Enter'&&(e.ctrlKey||e.metaKey)){
+    const r=stages().find(s=>s.contains(document.activeElement))||(document.body.classList.contains('solo')?stages()[0]:null);
+    const go=r&&!narrow(r)&&r.querySelector('.p-detail .btn.go');
+    if(go){e.preventDefault();go.click();}
+    return;
+  }
+  if(e.target.closest&&e.target.closest('[contenteditable],input')){if(e.key==='Escape')e.target.blur();return;}
+  const all=stages();
+  if(e.key==='Escape'){let any=false;all.forEach(s=>{if(narrow(s)?selOf(s):s.sel){s.sel=null;any=true;}});if(any)paintAll();return;}
+  if(e.key!=='ArrowDown'&&e.key!=='ArrowUp')return;
+  const r=all.find(s=>s.contains(document.activeElement))||(document.body.classList.contains('solo')?all[0]:null);
+  if(!r||narrow(r)||tabOf(r)!=='today'||G.running)return;
+  const keys=[...r.querySelectorAll('[data-act="row"]')].map(b=>b.dataset.k);
+  if(!keys.length)return;
+  const i=keys.indexOf(selOf(r)),ni=e.key==='ArrowDown'?Math.min(keys.length-1,i+1):Math.max(0,i-1);
+  e.preventDefault();r.sel=keys[ni];paintAll();
+  r.querySelector('[data-act="row"][data-k="'+keys[ni]+'"]')?.focus({preventScroll:false});
+});
+const want=params.get('state');
+setPhase(want==='first'||want==='done'?want:'morning');
+if(params.get('tab'))stages().forEach(s=>{s.tab=params.get('tab');});
+if(params.get('week'))G.week=true;
+if(params.get('open'))stages().forEach(s=>{s.sel=params.get('open');s.shown=params.get('open');});
+if(params.get('toast'))toast(params.get('toast'),params.get('undo')||null);
+paintAll();
+}
+</script>
+</body>
+</html>
