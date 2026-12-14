@@ -65,3 +65,4 @@
 
 - 2026-12-13 01:05 총괄 · Fable: 기획됨 — 새로 만듦
 - 2026-12-15 02:48 구현 · sched-origin-build-1215-0247: 만드는중 — 설계 「94d5dab3c08b」 근거 「통과 2026-12-15」
+- 2026-12-15 05:28 구현 · sched-origin-build-1215-0247: 놓음 — 완료 조건 6개를 모두 확인했고 서버에는 이미 반영됨(earlyoom active·enabled, 시작 스크립트 메타데이터 --시작글 완료, reset 뒤에도 켜짐). 코드는 아직 origin에 없음: PC가 붐벼 바로올리기 관련 시험이 두 번 모두 30분 한도에 걸려 멈춤(시험 실패 아님). 다음에 할 첫 일: 공용 작업본 .tmp/오리진/이어받기/261213-ALL-worker-memory-guard/의 변경.patch(바탕 b85aa166e7, files/에 같은 판)를 적용해 node --test tests/일꾼서버.test.js와 원격오푸스워커_실행 새 시험을 확인하고 바로올리기로 올린 뒤, files/의 장 파일 기록대로 완료 조건 표시·검수중·반영됨(검수 없음(내부 도구))으로 옮긴다. 측정값과 12-12 journal 숫자는 files/docs/오리진/판/의 적음 줄과 files/docs/현장노트/시험_화면확인.md#worker-memory-guard에 있다. 실수: 시험을 멈추다 다른 세션의 node --test(PID 17356)를 함께 멈춤
