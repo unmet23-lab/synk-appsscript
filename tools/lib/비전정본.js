@@ -7,8 +7,8 @@ const sourcePath = path.resolve(__dirname, '../../docs/비전_정본.md');
 // 2026-12-14 비전 정본을 두 사업부 여섯 부서로 다시 짰다. 회사와 사업부는 `##`, 부서는 사업부 아래 `###`로 둔다.
 // 전면 비전과 서브텍스트는 그 절보다 한 단계 아래 제목(사업부면 `###`, 부서면 `####`) 바로 다음 문단이다.
 // 여섯 부서 모두 전면 비전이 있고(12-14 유호님 승인), 서브텍스트는 LIFE만 따로 둔다. SHIFT 세 부서는 SHIFT 서브텍스트 한 문단이 소개를 맡는다.
-const brands = { synk: 'SYNK', shift: 'SYNK SHIFT', studios: 'STUDIOS', pulse: 'PULSE', life: 'LIFE', products: 'PRODUCTS', labs: 'LABS', academy: 'ACADEMY' };
-const optionalSubtext = new Set(['studios', 'pulse', 'products', 'labs', 'academy']);
+const brands = { synk: 'SYNK', entertainment: 'SYNK 엔터테인먼트', shift: 'SYNK SHIFT', studios: 'STUDIOS', pulse: 'PULSE', life: 'LIFE', products: 'PRODUCTS', labs: 'LABS', academy: 'ACADEMY' };
+const optionalSubtext = new Set(['entertainment', 'studios', 'pulse', 'products', 'labs', 'academy']);
 
 function sectionOf(source, name) {
   const lines = source.split('\n');
