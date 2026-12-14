@@ -2738,13 +2738,13 @@ export function createCompanyApp(options={}) {
       if(path==='/api/creator-reviews'){if(demoRequest)throw httpError('개인 점검은 실제 작업실에서 저장해 주세요.');const result=creatorReviews.save(user,input);audit(user,'creator-review-created',result.record.id);return send(res,201,result);}
       const creatorReviewRoute=path.match(/^\/api\/creator-reviews\/([^/]+)(?:\/(archive))?$/);
       if(creatorReviewRoute){if(demoRequest)throw httpError('개인 점검은 실제 작업실에서 저장해 주세요.');const result=creatorReviewRoute[2]?creatorReviews.archive(user,creatorReviewRoute[1],input):creatorReviews.save(user,input,creatorReviewRoute[1]);audit(user,creatorReviewRoute[2]?'creator-review-archived':'creator-review-updated',result.record.id);return send(res,200,result);}
-      const inquiryReplySend=path.match(/^\/api\/website-inquiries\/([^/]+)\/send-reply$/);
+      const inquiryReplySend=path.match(/^\/api\/website-inquiries\/([^/]+)\/(send-reply|send-quote-reply)$/);
       if(inquiryReplySend){
         if(demoRequest)throw httpError('문의 메일 발송은 실제 작업실에서 진행해 주세요.');
         const originalHash=auth.hash;
         const authorize=()=>{const latest=session(req);if(stopRequested||!latest||latest.hash!==originalHash||latest.user.id!==user.id)throw httpError('로그인 상태를 다시 확인해 주세요.',401);if(latest.user.role!=='admin')throw httpError('관리자만 문의 메일을 발송할 수 있어요.',403);return latest.user;};
         authorize();
-        const result=await crmHub.sendInquiryReply(user,decodeSegment(inquiryReplySend[1]),input,{authorize});
+        const result=await crmHub.sendInquiryReply(user,decodeSegment(inquiryReplySend[1]),input,{authorize,quoteReply:inquiryReplySend[2]==='send-quote-reply'});
         return send(res,200,result);
       }
       const inquiryConvert=path.match(/^\/api\/website-inquiries\/([^/]+)\/convert$/);

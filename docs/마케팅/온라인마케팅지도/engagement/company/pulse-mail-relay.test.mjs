@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {createHash,generateKeyPairSync,sign} from 'node:crypto';
 import vm from 'node:vm';
+import {pulseMailSignedMessage} from './pulse-mail.mjs';
 
 // 판 2 메일 중계(founder@synk.im 소유 Apps Script)를 Node vm에서 가짜 Apps Script 서비스로 돌린다.
 const source=readFileSync(new URL('./pulse-mail-relay/relay.gs',import.meta.url),'utf8');
@@ -16,8 +17,10 @@ function relay({key=nHex,quota=100,mailFails=false,lock=true}={}){
     BigInt,JSON,Math,Number,String,Date,isFinite,parseInt,
     Utilities:{
       DigestAlgorithm:{SHA_256:'SHA_256'},Charset:{UTF_8:'UTF_8'},
+      newBlob:(data,type,name)=>({data:Buffer.from(data).toString('base64'),type,name}),
+      base64Encode:value=>Buffer.from(value).toString('base64'),
       base64Decode:value=>{if(!/^[A-Za-z0-9+/=]*$/.test(value))throw new Error('bad');return signed(Buffer.from(value,'base64'));},
-      computeDigest:(alg,value)=>{assert.equal(alg,'SHA_256');return signed(createHash('sha256').update(value,'utf8').digest());},
+      computeDigest:(alg,value)=>{assert.equal(alg,'SHA_256');return signed(createHash('sha256').update(typeof value==='string'?value:Buffer.from(value),'utf8').digest());},
       formatDate:(date,tz,fmt)=>{assert.equal(tz,'Asia/Seoul');assert.equal(fmt,'yyyyMMdd');return new Date(date.getTime()+9*3600000).toISOString().slice(0,10).replaceAll('-','');},
     },
     PropertiesService:{getScriptProperties:()=>({getProperty:name=>props.has(name)?props.get(name):null,setProperty:(name,value)=>props.set(name,String(value)),deleteProperty:name=>props.delete(name),getProperties:()=>Object.fromEntries(props)})},
@@ -38,9 +41,30 @@ function request({op='send',key='p1:direction_proposed:0123456789ab',ts=NOW,to='
 }
 const at=(r,now=NOW)=>{const realNow=Date.now;Date.now=()=>now;try{return r();}finally{Date.now=realNow;}};
 
+test('견적 서명은 수신인, 본문, PDF 원본을 묶고 고객용 한 부만 붙인다',()=>{
+  const r=relay(),post=req=>at(()=>r.post(req));
+  const pdf=Buffer.from('%PDF-1.5\n한글\n%%EOF\n').toString('base64');
+  const payload={v:1,op:'quote',key:'p1:quote:0123456789ab',ts:NOW,to:'client@example.com',subject:'[SYNK] Quote',body:'KRW 120',quotePdf:pdf};
+  const sig=sign('sha256',Buffer.from(pulseMailSignedMessage(payload)),privateKey).toString('base64');
+  const mail={...payload,sig};
+  for(const quotePdf of [undefined,'',pdf+'=','YQ==','a'.repeat(699056)])assert.equal(post({...mail,quotePdf}).code,'pdf');
+  assert.equal(post({...mail,quotePdf:Buffer.from('%PDF-2.0\n%%EOF').toString('base64')}).code,'signature');
+  assert.equal(post({...mail,body:'KRW 140'}).code,'signature');
+  assert.equal(post({...request(),quotePdf:pdf}).code,'format');
+  assert.equal(r.sent.length,0);
+  assert.equal(post(mail).status,'sent');
+  assert.equal(post(mail).status,'duplicate');
+  assert.equal(r.sent.length,1);
+  assert.deepEqual(JSON.parse(JSON.stringify(r.sent[0].attachments)),[{data:pdf,type:'application/pdf',name:'SYNK-Quote.pdf'}]);
+  assert.equal(r.sent[0].body,payload.body);
+  const broken=relay({mailFails:true});
+  assert.equal(at(()=>broken.post(mail)).status,'failed');
+  assert.equal(at(()=>broken.post(mail)).status,'unknown');
+});
+
 test('중계: 서명한 ping은 판 번호와 남은 몫을 돌려준다',()=>{
   const r=relay();const answer=at(()=>r.post(request({op:'ping'})));
-  assert.deepEqual(answer,{ok:true,status:'ok',remaining:100,version:1,protocol:2,capabilities:['ad-kr','en','ad-en','cs-receipt']},'GD1(v3): 판 번호 1 · 새 기능은 protocol · capabilities');
+  assert.deepEqual(answer,{ok:true,status:'ok',remaining:100,version:1,protocol:2,capabilities:['ad-kr','en','ad-en','cs-receipt','quote-pdf']},'GD1(v3): 판 번호 1 · 새 기능은 protocol · capabilities');
 });
 
 test('중계: 서명한 메일은 한 번만 보내고, 보낼 이름 · 답장 주소는 중계가 박는다',()=>{
@@ -92,7 +116,7 @@ test('중계: 받는 사람 하나 · 제목 머리 · 제어 문자 · 길이�
 
 test('중계: 보내다 끊긴 열쇠는 unknown, 보내기 예외는 열쇠를 지워 다시 보낼 수 있다',()=>{
   const r=relay();r.props.set('k:p1:preview_ready:0123456789ab','sending:'+(NOW-1000));
-  assert.deepEqual(at(()=>r.post(request({key:'p1:preview_ready:0123456789ab'}))),{ok:false,status:'unknown',code:'interrupted',version:1,protocol:2,capabilities:['ad-kr','en','ad-en','cs-receipt']});
+  assert.deepEqual(at(()=>r.post(request({key:'p1:preview_ready:0123456789ab'}))),{ok:false,status:'unknown',code:'interrupted',version:1,protocol:2,capabilities:['ad-kr','en','ad-en','cs-receipt','quote-pdf']});
   const failing=relay({mailFails:true});
   assert.equal(at(()=>failing.post(request())).status,'failed');
   assert.equal(failing.props.has('k:p1:direction_proposed:0123456789ab'),false);
@@ -101,7 +125,7 @@ test('중계: 보내다 끊긴 열쇠는 unknown, 보내기 예외는 열쇠를 
 
 test('중계: 하루 상한 · 잠금 실패는 busy(서버가 나중에 같은 열쇠로 다시)',()=>{
   const r=relay();r.props.set('d:20261108','200');
-  assert.deepEqual(at(()=>r.post(request())),{ok:false,status:'busy',code:'cap',version:1,protocol:2,capabilities:['ad-kr','en','ad-en','cs-receipt']});
+  assert.deepEqual(at(()=>r.post(request())),{ok:false,status:'busy',code:'cap',version:1,protocol:2,capabilities:['ad-kr','en','ad-en','cs-receipt','quote-pdf']});
   assert.equal(at(()=>relay({quota:0}).post(request())).code,'cap');
   assert.equal(at(()=>relay({lock:false}).post(request())).code,'lock');
   assert.equal(r.props.has('k:p1:direction_proposed:0123456789ab'),false);

@@ -18,7 +18,9 @@ const signed=bytes=>[...bytes].map(b=>b>127?b-256:b);
 function appsScript(getNow){
   const props=new Map(),sent=[];let pending=null;
   const ctx={BigInt,JSON,Math,Number,String,Date:class extends Date{static now(){return getNow();}},isFinite,parseInt,
-    Utilities:{DigestAlgorithm:{SHA_256:1},Charset:{UTF_8:1},base64Decode:v=>signed(Buffer.from(v,'base64')),computeDigest:(_,v)=>signed(createHash('sha256').update(v,'utf8').digest()),formatDate:d=>new Date(d.getTime()+9*3600000).toISOString().slice(0,10).replaceAll('-','')},
+    Utilities:{DigestAlgorithm:{SHA_256:1},Charset:{UTF_8:1},
+      newBlob:(v,type,name)=>({type,name,data:Buffer.from(v).toString('base64')}),base64Encode:v=>Buffer.from(v).toString('base64'),
+      base64Decode:v=>signed(Buffer.from(v,'base64')),computeDigest:(_,v)=>signed(createHash('sha256').update(typeof v==='string'?v:Buffer.from(v),'utf8').digest()),formatDate:d=>new Date(d.getTime()+9*3600000).toISOString().slice(0,10).replaceAll('-','')},
     PropertiesService:{getScriptProperties:()=>({getProperty:n=>props.has(n)?props.get(n):null,setProperty:(n,v)=>props.set(n,String(v)),deleteProperty:n=>props.delete(n),getProperties:()=>Object.fromEntries(props)})},
     LockService:{getScriptLock:()=>({tryLock:()=>true,releaseLock(){}})},
     MailApp:{getRemainingDailyQuota:()=>100,sendEmail:m=>sent.push(JSON.parse(JSON.stringify(m)))},
@@ -363,6 +365,24 @@ test('판 4 · 이미 함: 되묻기를 다 답함 · 결제 요청 뒤 확인 �
   assert.equal(pulseMailActed(row,'images_ready',{id:'client:p:1:draft_ready:1'}),true);
   assert.equal(pulseMailActed({studio:{request:{rounds:[{round:1,kind:'images'}]}}},'images_ready',{id:'client:p:1:draft_ready:1'}),false);
 });
+test('고객 견적 전용 sendDirect는 실제 중계 코드에서 PDF와 본문 한 통으로만 처리한다',async t=>{
+  const f=await fixture(t);
+  await f.connect();
+  const mail={key:'inquiry-quote:01',to:'client@example.com',subject:'[SYNK] Quote',body:'KRW 4455'};
+  for(const q of [{},{quotePdf:undefined},{quotePdf:Buffer.alloc(525000)},{quotePdf:Buffer.from('not-pdf')}]){
+    assert.equal((await f.service.sendDirect({...mail,...q})).kind,'failed');
+  }
+  assert.equal(f.relay.sent.length,0);
+  const quotePdf=Buffer.from('%PDF-1.4\n금액\n%%EOF\n');
+  const send=()=>f.service.sendDirect({...mail,quotePdf});
+  assert.equal((await send()).kind,'sent');
+  assert.equal((await send()).kind,'unknown');
+  assert.equal(f.relay.sent.length,1);
+  assert.deepEqual(f.relay.sent[0].attachments,[{name:'SYNK-Quote.pdf',type:'application/pdf',data:quotePdf.toString('base64')}]);
+  assert.equal(f.relay.sent[0].body,mail.body);
+  assert.equal(f.outbox().length,0);
+});
+
 test('판 4 · 함 밖 한 통(sendDirect · 다시 열기 코드): 꺼져 있으면 안 보내고, 켜지면 중계로, 같은 열쇠는 한 통, 함에 안 남음',async t=>{
   const f=await fixture(t),mail={key:'open:1',to:'client@example.com',subject:'〔SYNK PULSE〕 프로젝트 열기 코드 123456',body:'코드는 123456예요.'};
   assert.equal((await f.service.sendDirect(mail)).kind,'off');assert.equal(f.relay.sent.length,0);
@@ -768,7 +788,7 @@ test('v4 GD3: 중계가 구판으로 내려가 광고 제목 머리를 거부하
   f.advance(60*24*3+1);await f.service.tick();
   const held=f.outbox().find(item=>item.projectId===row.id);
   assert.deepEqual([held.state,held.reason,held.attempts],['pending','relay_upgrade_needed',0]);
-  /* GA5(v4-r2): 거부된 ad-kr만 내리고 en · ad-en · cs-receipt는 남긴다. */ const c=f.service.settings(f.admin).connection;assert.deepEqual([c.state,c.protocol,c.capabilities],['ok',2,['en','ad-en','cs-receipt']]);
+  /* GA5(v4-r2): 거부된 ad-kr만 내리고 en · ad-en · cs-receipt는 남긴다. */ const c=f.service.settings(f.admin).connection;assert.deepEqual([c.state,c.protocol,c.capabilities],['ok',2,['en','ad-en','cs-receipt','quote-pdf']]);
   const progress=f.project();f.event(progress,'preview_ready');f.advance(4);await f.service.tick();
   assert.equal(f.outbox().find(item=>item.projectId===progress.id).state,'sent','진행 메일은 그대로');
   f.override=null;await f.service.ping(f.admin);f.advance(61);await f.service.tick();
@@ -784,7 +804,7 @@ test('v4-r2 GA5: ad-en만 거부되면 그 기능만 내리고 같은 회차의 
   const enItem=f.outbox().find(item=>item.projectId===en.id),koItem=f.outbox().find(item=>item.projectId===ko.id);
   assert.deepEqual([enItem.state,enItem.reason],['pending','relay_upgrade_needed']);
   assert.equal(koItem.state,'sent','한국어 광고 후속 메일은 ad-kr로 간다');assert.ok(f.relay.sent.some(mail=>mail.subject.startsWith('(광고) 〔SYNK PULSE〕 ')));
-  const c=f.service.settings(f.admin).connection;assert.deepEqual([c.state,c.protocol,c.capabilities],['ok',2,['ad-kr','en','cs-receipt']]);
+  const c=f.service.settings(f.admin).connection;assert.deepEqual([c.state,c.protocol,c.capabilities],['ok',2,['ad-kr','en','cs-receipt','quote-pdf']]);
 });
 
 test('v4 GD4: 후속 안내는 48시간 만료가 아니라 발송 창을 따른다 — 3일째 보류된 줄이 6일째 중계 복구에 나간다',async t=>{

@@ -6,7 +6,11 @@ import path from 'node:path';
 import { 산정, 견적대상, 견적준비, 견적붙이기, 견적보관 } from '../tools/문의답장/견적.mjs';
 import { 기본원장폴더, 운영원장인가 } from '../tools/문의답장/원장.mjs';
 import { 묶기, 카드준비, 카드머리 } from '../tools/문의답장/핵심.mjs';
-import { 초안회차 } from '../tools/문의답장/실행.mjs';
+import { 원장읽기 } from '../tools/문의답장/원장.mjs';
+import 액션 from '../tools/lib/텔레그램액션.js';
+import 동기 from '../tools/lib/워크스페이스승인동기.js';
+import { opsApprovalItem } from '../docs/마케팅/온라인마케팅지도/engagement/company/ops-approvals.mjs';
+import { 결정회차, 초안회차 } from '../tools/문의답장/실행.mjs';
 import { 초안지시문 } from '../tools/문의답장/초안.mjs';
 import { classifyWebsiteInquiry } from '../docs/마케팅/온라인마케팅지도/engagement/company/website-inquiry-service.mjs';
 import { offers } from '../tools/신사업/구매문의.mjs';
@@ -26,6 +30,64 @@ function setup(t) {
   fs.writeFileSync(path.join(folder,'산정기준.json'),JSON.stringify(conf));
   return {folder,render:()=>Buffer.from('fixture')};
 }
+test('실제 승인 버스는 견적 지문과 결정 번호만 보내며 승인 전, 변경 후, 중복 실행에서 발송하지 않는다',async t=>{
+  for (const change of ['valid','tamper','edited','unknown','partial','rate']){
+    const opt=setup(t),dir=path.join(opt.folder,'ledger'),calls=[];
+    const env={SYNK_OPS_APPROVAL_CHANNEL:'workspace'};
+    const 액션옵션={env,상태파일:path.join(opt.folder,'actions.json')};
+    const rows=[structuredClone(name)];
+    if(change==='partial')rows.push({...training,consent:false});
+    if(change==='rate')fs.writeFileSync(path.join(opt.folder,'산정기준.json'),'{}');
+    const ws={async get(route){
+      if(route==='/api/website-inquiries')return {items:structuredClone(rows)};
+      if(route==='/api/crm/inquiry-meta')return {byId:{}};
+      throw Error('unexpected read');
+    },async post(route,data){
+      calls.push({route,data});
+      if(change==='unknown')throw Error('connection lost');
+      return {ok:true,relayOff:false,sentAt:new Date(now).toISOString()};
+    }};
+    const args={ws,dir,now,액션,액션옵션,견적설정:opt,실행:true,초안쓰기:async()=>({ok:true,draft})};
+    const run=await 초안회차(args);
+    const entries=()=>액션.목록({...액션옵션,지금:now});
+    if(change==='partial'||change==='rate'){
+      assert.equal(entries().length,0,change);
+      assert.equal(run.failed.length,1,change);
+      continue;
+    }
+    assert.equal(run.drafted.length,1,JSON.stringify(run));
+    const it=entries()[0],card=opsApprovalItem(동기.액션항목(it));
+    assert.equal(card.meta.quote.lines[0].kind,'name');
+    assert.equal(card.meta.quote.lang,'ko');
+    assert.equal(card.fingerprint,it.fingerprint);
+    await 결정회차(args);
+    assert.equal(calls.length,0);
+    const decisionId='00000000-1111-4444-bbbb-222222222222';
+    const result=액션.외부결정적용({token:it.token,decision:'approve',fingerprint:it.fingerprint,decisionId,decidedAt:new Date(now).toISOString()},액션옵션);
+    assert.equal(result.ok,true);
+    if(change==='tamper'){
+      const state=JSON.parse(fs.readFileSync(액션옵션.상태파일,'utf8'));
+      state.items[it.token].meta.quote.lines[0].amount++;
+      fs.writeFileSync(액션옵션.상태파일,JSON.stringify(state));
+    }
+    if(change==='edited'){rows[0].message+='\n수량: 2';rows[0].revision++;}
+    const send=await 결정회차(args);
+    await 결정회차({...args,now:now+3600000});
+    if(change==='tamper'||change==='edited'){assert.equal(calls.length,0);continue;}
+    assert.equal(calls.length,1,JSON.stringify(send));
+    assert.equal(calls[0].route,'/api/website-inquiries/a/send-quote-reply');
+    assert.deepEqual(calls[0].data.quoteApproval,{decisionId,fingerprint:it.fingerprint,rowIds:['a']});
+    assert.doesNotMatch(JSON.stringify(calls[0].data),/quoteAmounts|quotePdf|hourly|@mock/);
+    assert.equal(send.sent.length,change==='valid'?1:0);
+    if(change==='unknown'){
+      assert.equal(원장읽기(dir).cards[it.fingerprint].state,'uncertain');
+      rows.push(structuredClone(training));
+      await 초안회차({...args,now:now+7200000});
+      assert.equal(entries().length,1);
+    }
+  }
+});
+
 test('두 양식과 두 언어를 모두 인식하고 지난 문의와 섞지 않는다',()=>{
   for(const [kind,o] of Object.entries(offers)) for(const label of o.labels) {
     const g=묶기([row(label.normalize('NFD'),{consent:'위 안내를 읽고, 문의 답변을 위한 개인정보 수집·이용에 동의합니다.'})])[0];
@@ -139,7 +201,10 @@ test('실제 회차 입구의 미리보기, 초안과 견적 한 장, 상태 변
   assert.equal(bad.failed.length,1);assert.equal(pdf().length,1);
   rows=[{...training,id:'c',email:'second@mock.demo'}];
   await 초안회차({...args,실행:true,초안쓰기:async()=>({ok:true,draft:{...draft,check:['개인정보 요청으로 보여요: 직접 확인']}})});
-  assert.equal(cards.length,2);assert.doesNotMatch(cards[1].text,/내부 추천액/);assert.equal(pdf().length,1);
+  assert.equal(cards.length,1);assert.equal(pdf().length,1);
+  assert.match(cards[0].fingerprint,/^iq4:/);
+  assert.equal(cards[0].meta.quote.lines[0].amount,15000);
+  assert.doesNotMatch(JSON.stringify(cards[0].meta.quote),/43200|nobody|hourly|budget|when|"Q-/);
   assert.equal(writes,0);
 });
 

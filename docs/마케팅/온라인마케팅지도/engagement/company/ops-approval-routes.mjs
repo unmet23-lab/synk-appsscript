@@ -14,7 +14,7 @@ import {resolve} from 'node:path';
 import {opsApprovalError,OPS_APPROVAL_LIMITS,OPS_APPROVAL_MEDIA_TYPES,OPS_APPROVAL_MEDIA_ID_RE} from './ops-approvals.mjs';
 
 const ROOT='/api/ops-approvals';
-const POSTS=new Map([[ROOT+'/decide','decide'],[ROOT+'/cancel','cancel'],[ROOT+'/sync','sync'],[ROOT+'/scan-hits','scanHits']]);
+const POSTS=new Map([[ROOT+'/quote-preview','quotePreview'],[ROOT+'/decide','decide'],[ROOT+'/cancel','cancel'],[ROOT+'/sync','sync'],[ROOT+'/scan-hits','scanHits']]);
 const MEDIA=ROOT+'/media';
 const MEDIA_ID=/^\/api\/ops-approvals\/media\/([0-9a-fA-F-]{36})$/;
 const fileSha256=path=>new Promise((done,fail)=>{const hash=createHash('sha256');createReadStream(path).on('error',fail).on('data',chunk=>hash.update(chunk)).on('end',()=>done(hash.digest('hex')));});
@@ -118,7 +118,8 @@ export function createOpsApprovalRoutes({service,body,send,session,origin,isStop
     if(!csrfOk(req,auth.body?.csrfToken))throw opsApprovalError('회사 프로그램 화면에서 요청해 주세요.',403,'SYNK_OPS_CSRF');
     const input=await body(req,action==='sync'?SYNC_BODY:SMALL_BODY);
     const user=recheckWriter(req,auth,demoRequest);
-    const result=service[action](user,input);
+    const result=await service[action](user,input);
+    if(action==='quotePreview')recheckWriter(req,auth,demoRequest);
     // sync가 고른 지울 시안(표식 24시간 지남)의 캐시 파일은 거래가 커밋된 뒤 지우고(GB3, mediaCloud가 꺼져 있어도 디스크가 새지 않게),
     // 지운 것(ENOENT 포함)만 문서를 정리한다. 실패한 문서는 남아 다음 sync에서 다시 시도한다(GA11).
     if(action==='sync'&&Array.isArray(result?.purgeMedia)&&result.purgeMedia.length&&typeof service.purgeMedia==='function')

@@ -54,7 +54,11 @@ const clean=(value,max)=>String(value??'').replace(/[\u0000-\u001f\u007f\u2028\u
 const iso=ms=>new Date(ms).toISOString();
 
 export const validPulseMailAddress=value=>typeof value==='string'&&value.length<=254&&EMAIL.test(value);
-export const pulseMailSignedMessage=({op,key='',ts,to='',subject='',body=''})=>JSON.stringify(['pulse-mail/v1',op,key,ts,to,subject,body]);
+export const pulseMailSignedMessage=({op,key='',ts,to='',subject='',body='',quotePdf})=>{
+  const parts=['pulse-mail/v1',op,key,ts,to,subject,body];
+  if(op==='quote')parts.push(createHash('sha256').update(Buffer.from(quotePdf,'base64')).digest('hex'));
+  return JSON.stringify(parts);
+};
 
 // 받는 사람: 담당자가 고친 주소(request.contact.email)가 있으면 그것, 없으면 의뢰서 주소. 담당자가 끄면 없음.
 export function pulseMailRecipient(row){
@@ -503,11 +507,23 @@ export function createPulseMailService({store,notificationsFor,clock=()=>new Dat
     store.put(PULSE_MAIL_OUTBOX,id,next);log({projectId:row.id,moment:'request_received',state:'pending',reason:null});return next;
   }
   // 함을 거치지 않는 한 통(다시 열기 코드 — pulse-mail-open.mjs). 코드 원문은 함 · 기록에 두지 않는다. 연결 문제면 순간 메일과 같은 끊김 복구 길을 탄다.
-  async function sendDirect({key:id,to,subject,body}){
+  async function sendDirect(mail){
+    const {key:id,to,subject,body,quotePdf}=mail;
     const c=config();if(!active(c))return {kind:'off',code:'off'};
     if(!validPulseMailAddress(to))return {kind:'failed',code:'to'};
     const at=now(),secret=keys(at.iso);let result=null;
-    try{result=await relayCall(c.relayUrl,signedRequest({op:'send',key:pulseMailRelayKey(id),ts:at.ms,to,subject,body},secret));}catch{result=null;}
+    const quote=Object.hasOwn(mail,'quotePdf')||String(id).startsWith('inquiry-quote:');
+    if(quote&&(!Buffer.isBuffer(quotePdf)||!quotePdf.length||quotePdf.length>512*1024))return {kind:'failed',code:'pdf'};
+    const op=quote?{op:'quote',quotePdf:quotePdf.toString('base64')}:{op:'send'};
+    try{result=await relayCall(c.relayUrl,signedRequest({...op,key:pulseMailRelayKey(id),ts:at.ms,to,subject,body},secret));}catch{result=null;}
+    // 견적 전용 작업을 모르는 중계로 일반 메일을 재시도하거나 다른 메일의 연결 상태를 바꾸지 않는다.
+    if(quote){
+      const json=result?.json;
+      if(json?.ok===true&&json.status==='sent'&&json.capabilities?.includes('quote-pdf'))return {kind:'sent',code:'sent'};
+      if(json?.ok===false&&json.status==='busy'&&['cap','lock'].includes(json.code))return {kind:'deferred',code:json.code};
+      if(json?.ok===false&&json.status==='rejected')return {kind:'failed',code:'quote_rejected'};
+      return {kind:'unknown',code:'quote_unconfirmed'};
+    }
     const verdict=judge(result);
     if(verdict.kind==='broken')setConnection('broken',verdict.code,now().iso,null,c.relayGen||0);
     return verdict;

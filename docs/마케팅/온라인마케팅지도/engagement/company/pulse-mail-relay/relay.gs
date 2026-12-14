@@ -6,7 +6,7 @@
 var RELAY_VERSION = 1;
 var RELAY_PROTOCOL = 2;
 // 고객응대관 고정 접수 확인 메일 머리 「[SYNK] 」(12-07, Wave 3C)는 SUBJECT_HEADS에서 받고 capabilities에 'cs-receipt'로 알린다.
-var RELAY_CAPABILITIES = ['ad-kr', 'en', 'ad-en', 'cs-receipt'];
+var RELAY_CAPABILITIES = ['ad-kr', 'en', 'ad-en', 'cs-receipt', 'quote-pdf'];
 var SENDER_NAME = 'SYNK PULSE';
 var REPLY_TO = 'hello@synk.im';
 // 제목 머리(판 2): 한국어 〔SYNK PULSE〕 · 영어 [SYNK PULSE], 광고성 메일(정보통신망법 제50조 제4항)은 그 앞에 「(광고) 」 · 「[Ad] 」 — 회사 서버의 후속 안내(12-07).
@@ -36,7 +36,7 @@ function doPost(e) {
 function relayHandle_(raw, now) {
   var req;
   try { req = JSON.parse(raw || ''); } catch (err) { return {ok: false, status: 'rejected', code: 'format'}; }
-  if (!req || typeof req !== 'object' || req.v !== 1 || ['send', 'ping', 'status'].indexOf(req.op) < 0) return {ok: false, status: 'rejected', code: 'format'};
+  if (!req || typeof req !== 'object' || req.v !== 1 || ['send', 'quote', 'ping', 'status'].indexOf(req.op) < 0) return {ok: false, status: 'rejected', code: 'format'};
   var props = PropertiesService.getScriptProperties();
   var n = String(props.getProperty('SERVER_KEY_N') || '').trim().toLowerCase();
   if (!/^[0-9a-f]{512}$/.test(n)) return {ok: false, status: 'rejected', code: 'no_key'};
@@ -45,7 +45,15 @@ function relayHandle_(raw, now) {
   var probe = req.op === 'status';
   var key = ping ? '' : req.key, to = ping || probe ? '' : req.to, subject = ping || probe ? '' : req.subject, body = ping || probe ? '' : req.body;
   if ([key, to, subject, body].some(function (value) { return typeof value !== 'string'; })) return {ok: false, status: 'rejected', code: 'format'};
-  var message = JSON.stringify([SIGNED_TAG, req.op, key, req.ts, to, subject, body]);
+  var signedFields = [SIGNED_TAG, req.op, key, req.ts, to, subject, body];
+  var pdf = null;
+  if (req.op === 'quote') {
+    pdf = relayQuoteBytes_(req.quotePdf);
+    if (!pdf || subject.indexOf('[SYNK] ') !== 0) return {ok: false, status: 'rejected', code: 'pdf'};
+    var digest = Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, pdf);
+    signedFields.push(digest.map(function (b) { return ('0' + (b & 255).toString(16)).slice(-2); }).join(''));
+  } else if (req.quotePdf !== undefined) return {ok: false, status: 'rejected', code: 'format'};
+  var message = JSON.stringify(signedFields);
   if (typeof req.sig !== 'string' || !relayVerify_(message, req.sig, n)) return {ok: false, status: 'rejected', code: 'signature'};
   if (ping) return {ok: true, status: 'ok', remaining: MailApp.getRemainingDailyQuota()};
   // 서버가 「보냈는지 모름」 줄을 한 번 되묻는다 — 보내지 않고 열쇠만 읽는다.
@@ -69,9 +77,11 @@ function relayHandle_(raw, now) {
     if (count >= DAILY_CAP || MailApp.getRemainingDailyQuota() < 1) return {ok: false, status: 'busy', code: 'cap'};
     props.setProperty(slot, 'sending:' + now);
     try {
-      MailApp.sendEmail({to: to, subject: subject, body: body, name: SENDER_NAME, replyTo: REPLY_TO});
+      var messageOptions = {to: to, subject: subject, body: body, name: SENDER_NAME, replyTo: REPLY_TO};
+      if (pdf) messageOptions.attachments = [Utilities.newBlob(pdf, 'application/pdf', 'SYNK-Quote.pdf')];
+      MailApp.sendEmail(messageOptions);
     } catch (err) {
-      props.deleteProperty(slot);
+      if (!pdf) props.deleteProperty(slot);
       return {ok: false, status: 'failed', code: 'send'};
     }
     props.setProperty(slot, 'sent:' + now);
@@ -80,6 +90,16 @@ function relayHandle_(raw, now) {
   } finally {
     lock.releaseLock();
   }
+}
+
+function relayQuoteBytes_(value) {
+  if (typeof value !== 'string' || value.length > 699052 || value.length % 4 || !/^[a-zA-Z0-9+/]+={0,2}$/.test(value)) return null;
+  var data;
+  try { data = Utilities.base64Decode(value); } catch (e) { return null; }
+  if (data.length > 524288 || Utilities.base64Encode(data) !== value) return null;
+  if (String.fromCharCode.apply(null, data.slice(0, 5)) !== '%PDF-') return null;
+  if (!/%%EOF\s*$/.test(String.fromCharCode.apply(null, data.slice(-16)))) return null;
+  return data;
 }
 
 function relayCheck_(key, to, subject, body) {

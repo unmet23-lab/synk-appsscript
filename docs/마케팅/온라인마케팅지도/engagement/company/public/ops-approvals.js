@@ -6,7 +6,7 @@
 // 화면 문구에는 가운뎃점과 줄표를 쓰지 않는다. 판에서 온 글도 제목과 요약은 쉼표로 바꾸고 모두 이스케이프한다.
 // CSP(style-src 'self') 때문에 인라인 style과 onclick을 쓰지 않는다. 동작은 data-oa-action과 문서 하나의 click 듣기로 처리한다.
 const opsApprovals={userId:null,data:null,loading:false,queued:false,error:'',request:0,loadedAt:0,triedAt:0,badgeOrder:0,
-  filter:'all',expanded:new Set(),busy:'',busyKey:'',scanning:false,feedbackOpen:'',feedback:{},focus:'',staleTimer:null,renderedStale:null};
+  filter:'all',expanded:new Set(),busy:'',busyKey:'',scanning:false,feedbackOpen:'',feedback:{},quotes:new Map(),focus:'',staleTimer:null,renderedStale:null};
 const OPS_APPROVALS_FILTERS=[['all','전체'],['pending','승인 대기'],['inquiry-reply','문의 답장'],['reels-dm','릴스 댓글 DM'],['auto-patch','서버 대기 패치'],
   ['sales-followup','영업 팔로업'],['preview-approval','시안 승인'],['hit-followup','상위 25% 후속 제안'],['done','완료와 기록']];
 const OPS_APPROVALS_KIND_LABELS={'inquiry-reply':'문의 답장','reels-dm':'릴스 댓글 DM','auto-patch':'서버 대기 패치','sales-followup':'영업 팔로업','preview-approval':'시안 승인','hit-followup':'상위 25% 후속 제안'};
@@ -29,7 +29,7 @@ function opsApprovalsIdentity(){
   if(opsApprovals.userId===id)return;
   opsApprovalsClearStaleTimer();
   Object.assign(opsApprovals,{userId:id,data:null,loading:false,queued:false,error:'',request:opsApprovals.request+1,loadedAt:0,triedAt:0,badgeOrder:0,
-    filter:'all',expanded:new Set(),busy:'',busyKey:'',scanning:false,feedbackOpen:'',feedback:{},focus:'',renderedStale:null});
+    filter:'all',expanded:new Set(),busy:'',busyKey:'',scanning:false,feedbackOpen:'',feedback:{},quotes:new Map(),focus:'',renderedStale:null});
 }
 // 마지막 동기화가 24시간이 되는 순간 동기화 시각, 오래됨 경고, 서버 전환 점검 세 칸만 다시 그려, 「앱에서 꺼도 되는 예약」 안내가
 // 탭을 열어 둔 채로도 보류 안내로 바뀌게 한다. 카드 목록과 쓰던 사유 칸은 건드리지 않는다(선택 범위와 입력 커서를 지킨다).
@@ -128,6 +128,7 @@ async function opsApprovalsLoad({quiet=false}={}){
     const ids=new Set(oaItems().map(item=>item.id));
     for(const id of [...opsApprovals.expanded])if(!ids.has(id))opsApprovals.expanded.delete(id);
     if(opsApprovals.feedbackOpen&&!ids.has(opsApprovals.feedbackOpen))opsApprovals.feedbackOpen='';
+    oaQuotePrune();
   }catch(error){
     if(request!==opsApprovals.request||user!==opsApprovals.userId)return;
     if(!quiet||state.tab==='ops-approvals')opsApprovals.error=error?.message||'운영 승인함을 불러오지 못했어요.';
@@ -253,7 +254,8 @@ function oaFacts(item){
 function oaNotes(item){
   const meta=oaObj(item.meta),out=[];
   if(item.kind==='sales-followup')out.push('<span class="oa-note is-safe">임시보관함에만 저장, 자동 발송 없음</span>');
-  if(item.kind==='inquiry-reply')out.push(meta.test===true?'<span class="oa-note is-safe">시험 카드라 승인해도 메일은 나가지 않아요</span>':'<span class="oa-note is-warn">승인하면 이 답장이 손님 메일로 바로 나가요</span>');
+  // 견적 카드는 단추 하나로 바로 나가지 않으므로 견적 칸의 안내가 이 줄을 대신한다
+  if(item.kind==='inquiry-reply'&&(meta.test===true||!oaQuoteCard(item)))out.push(meta.test===true?'<span class="oa-note is-safe">시험 카드라 승인해도 메일은 나가지 않아요</span>':'<span class="oa-note is-warn">승인하면 이 답장이 손님 메일로 바로 나가요</span>');
   if(item.kind==='auto-patch'&&meta.checksPassed===true)out.push('<span class="oa-note is-ok">검증 통과</span>');
   if(item.kind==='auto-patch'&&meta.checksPassed===false)out.push('<span class="oa-note is-warn">검증 확인 필요</span>');
   return out.length?`<div class="oa-notes">${out.join('')}</div>`:'';
@@ -356,10 +358,213 @@ function oaCelebrate(id){
   const clearEl=root.querySelector('.oa-empty[data-ws-state="clear"]');
   if(clearEl&&typeof window!=='undefined'&&typeof window.wjSparkBurst==='function')window.wjSparkBurst(clearEl);
 }
+// 고객 견적(2026-12-15): 문의 답장에 견적이 붙은 카드는 금액 확인, 최종 검토, 승인의 세 걸음을 밟는다. 문구는 확정된 문구표 그대로 쓴다.
+const OPS_APPROVALS_QUOTE_COPY={header:'고객용 견적서',recommend:'추천 금액',price:'고객에게 보낼 금액',total:'합계',unit:'원',
+  name:'맞춤 한글 이름 선물',hotel:'호텔 프런트 온라인 교육',languageNotice:'교육 진행 언어는 아직 확정되지 않았어요.',
+  preview:'견적서 미리보기',download:'견적서 내려받기',review:'최종 확인하기',send:'견적서와 답장 보내기',back:'다시 수정하기',exclude:'보내지 않기',recall:'승인 회수하기',
+  summary:'금액을 확인하고 승인하면 고객용 견적서와 답장을 한 통으로 보내요.',
+  instructions:"현재 입력 단계에서 '최종 확인하기'를 누른 뒤, 그다음 '견적서와 답장 보내기'를 눌러 승인해 주세요. 금액만 수정해서는 전송되지 않아요.",
+  error:'1원 이상 999,999,999원 이하의 원 단위 정수로 입력해 주세요.',
+  previewError:'견적서 미리보기를 불러오지 못했어요. 잠시 후 다시 시도해 주세요.',previewRetry:'미리보기 다시 시도',
+  forbidden:'작업실 소유자만 견적을 확인하고 승인할 수 있어요.',
+  unavailable:'이 견적은 승인할 수 없어요. 문의 내용과 견적 정보를 확인해 주세요.',
+  reverted:'추천 금액으로 돌아왔어요. 고객에게 보낼 금액을 다시 확인해 주세요.',
+  queued:'전송 대기 중이에요. PC가 다음 실행 때 고객에게 답장과 견적서 PDF를 한 통으로 발송해요.',
+  success:'승인을 완료해 전송 대기 상태로 등록했어요. PC가 다음 실행 때 고객에게 답장과 견적서 PDF를 한 통으로 발송해요.',
+  stale:'미리보기 이후 금액이나 내용이 바뀌었어요. 최신 견적서를 다시 확인해 주세요.',
+  warn:"'견적서와 답장 보내기'를 누르면 전송 대기 상태가 되며, PC가 다음 실행 때 고객에게 답장과 견적서 PDF를 한 통으로 발송해요. 회수는 PC가 받기 전까지만 가능해요.",
+  recallNotice:'회수는 PC가 받기 전까지만 가능해요.',recallSuccess:'승인을 회수했어요. 금액과 내용을 다시 수정할 수 있어요.',recallUnavailable:'PC가 이미 받아 가 회수할 수 없어요.'};
+const OPS_APPROVALS_QUOTE_MAX=999999999;
+const OPS_APPROVALS_QUOTE_FILE='SYNK-Quote.pdf';
+const oaQuoteAmountOk=value=>Number.isSafeInteger(value)&&value>=1&&value<=OPS_APPROVALS_QUOTE_MAX;
+const oaQuoteSame=(a,b)=>Array.isArray(a)&&Array.isArray(b)&&a.length===b.length&&a.every((value,index)=>value===b[index]);
+const oaQuoteWon=value=>`${oaCount(value)}${OPS_APPROVALS_QUOTE_COPY.unit}`;
+// 견적이 붙었거나 견적용 지문이면 일반 승인 단추와 경로를 모두 막는다. 자료를 읽지 못해도 막힌 채로 남는다.
+function oaQuoteCard(item){
+  return item?.kind==='inquiry-reply'&&(oaObj(item.meta).quote!=null||String(item.fingerprint||'').startsWith('iq4:'));
+}
+// 화면이 아는 모양의 견적만 돌려준다. 하나라도 어긋나거나 시험 카드면 null이고, 그 카드는 보내지 않기만 할 수 있다.
+function oaQuoteOf(item){
+  if(!oaQuoteCard(item)||!item.fingerprint)return null;
+  const meta=oaObj(item.meta),quote=oaObj(meta.quote),lines=oaList(quote.lines),whole=value=>Number.isSafeInteger(value)&&value>=0;
+  if(meta.test===true||quote.v!==1||lines.length<1||lines.length>8)return null;
+  return lines.every(line=>line&&(line.kind==='name'||line.kind==='hotel')&&whole(line.qty)&&whole(line.minutes)&&whole(line.people)&&oaQuoteAmountOk(line.amount))?quote:null;
+}
+function oaQuoteLineName(line){return line.kind==='hotel'?OPS_APPROVALS_QUOTE_COPY.hotel:OPS_APPROVALS_QUOTE_COPY.name;}
+function oaQuoteLineSpec(line){
+  const qty=oaCount(line.qty||1);
+  if(line.kind!=='hotel')return `${qty}건`;
+  return `온라인 ${qty}회 ${oaCount(line.minutes||60)}분 ${line.people<1||line.people>10?'최대 10명':`${line.people}명`}`;
+}
+// 쉼표는 없거나 세 자리마다 바르게 찍힌 것만 받는다. 소수, 부호, 0으로 시작하는 수는 받지 않는다.
+function oaQuoteParse(value){
+  const text=String(value??'').trim();
+  return /^(?:[1-9]\d{0,8}|[1-9]\d{0,2}(?:,\d{3}){1,2})$/.test(text)?Number(text.replace(/,/g,'')):null;
+}
+// 쓰던 금액과 미리보기는 지문과 견적 내용이 같은 동안만 쓴다. 바뀌면 버리고 새 추천 금액에서 다시 시작한다.
+function oaQuoteDraft(item,amounts){
+  const quote=oaQuoteOf(item);
+  if(!quote){opsApprovals.quotes.delete(item.id);return null;}
+  const key=JSON.stringify([item.fingerprint,quote]),old=opsApprovals.quotes.get(item.id);
+  if(old&&old.key===key&&!amounts)return old;
+  const start=Array.isArray(amounts)&&amounts.length===quote.lines.length&&amounts.every(oaQuoteAmountOk)?amounts:quote.lines.map(line=>line.amount);
+  // 편집 칸의 처음 값과 되돌린 값은 쉼표 없이 둬서 끝에 숫자를 붙여도 형식이 깨지지 않게 한다
+  const draft={key,values:start.map(String),checked:start.map(()=>false),edited:false,preview:null,error:'',notice:!amounts&&old&&(old.edited||old.preview||old.notice)?OPS_APPROVALS_QUOTE_COPY.stale:''};
+  opsApprovals.quotes.set(item.id,draft);
+  return draft;
+}
+function oaQuotePrune(){
+  for(const id of [...opsApprovals.quotes.keys()]){
+    const item=oaFindItem(id);
+    if(item&&oaGroup(item)==='pending')oaQuoteDraft(item);else opsApprovals.quotes.delete(id);
+  }
+}
+function oaQuoteTotal(values){
+  const amounts=values.map(oaQuoteParse);
+  return amounts.includes(null)?'-':oaQuoteWon(amounts.reduce((sum,value)=>sum+value,0));
+}
+function oaQuoteHead(item,quote,title){
+  const facts=[quote.number,quote.date].filter(value=>typeof value==='string'&&value);
+  return `<div class="oa-quote-head"><h4 id="oa-quote-title-${oaDomId(item.id)}" tabindex="-1" data-oa-key="quote-title:${escape(item.id)}">${escape(title)}</h4>${facts.length?`<p class="oa-quote-number">${facts.map(value=>`<span>${escape(value)}</span>`).join('')}</p>`:''}</div>`;
+}
+// 확정된 금액 줄: 최종 검토와 승인 뒤 표시가 함께 쓴다
+function oaQuoteAmounts(quote,amounts){
+  const copy=OPS_APPROVALS_QUOTE_COPY,lines=quote&&quote.lines.length===amounts.length?quote.lines:null;
+  const rows=lines?lines.map((line,index)=>`<div><dt>${escape(oaQuoteLineName(line))}<span>${escape(oaQuoteLineSpec(line))}</span></dt><dd>${escape(oaQuoteWon(amounts[index]))}</dd></div>`).join(''):'';
+  return `<dl class="oa-quote-amounts">${rows}<div class="is-total"><dt>${copy.total}</dt><dd>${escape(oaQuoteWon(amounts.reduce((sum,value)=>sum+value,0)))}</dd></div></dl>`;
+}
+function oaQuoteActions(item,dis,idAttr){
+  const copy=OPS_APPROVALS_QUOTE_COPY,quote=oaQuoteOf(item),draft=quote?oaQuoteDraft(item):null,id=escape(item.id);
+  const reject=`<button type="button" class="btn" data-oa-action="reject" ${idAttr} data-oa-key="reject:${id}"${oaBusy(`reject:${item.id}`)}${dis}>${copy.exclude}</button>`;
+  if(!draft)return `<p class="oa-quote-notice is-error" role="status">${copy.unavailable}</p><div class="oa-actions is-single">${reject}</div>`;
+  const titleId=`oa-quote-title-${oaDomId(item.id)}`,notice=draft.notice?`<p class="oa-quote-notice" role="status">${escape(draft.notice)}</p>`:'';
+  if(draft.preview){
+    const preview=draft.preview;
+    return `<section class="oa-quote is-review" aria-labelledby="${titleId}">${oaQuoteHead(item,quote,copy.preview)}
+      ${oaQuoteAmounts(quote,preview.amounts)}
+      <div class="oa-quote-appendix">${escape(preview.appendix)}</div>
+      <button type="button" class="btn oa-quote-download" data-oa-action="quote-download" ${idAttr} data-oa-key="quote-download:${id}">${copy.download}</button>
+      <p class="oa-quote-notice">${copy.warn}</p></section>
+      <div class="oa-actions oa-quote-final"><button type="button" class="btn primary" data-oa-action="quote-send" ${idAttr} data-oa-key="approve:${id}"${oaBusy(`approve:${item.id}`)}${dis}>${copy.send}</button><button type="button" class="btn" data-oa-action="quote-back" ${idAttr} data-oa-key="quote-back:${id}"${dis}>${copy.back}</button></div>`;
+  }
+  const lines=quote.lines.map((line,index)=>{
+    const field=`oa-quote-${oaDomId(item.id)}-${index}`,bad=draft.checked[index]&&oaQuoteParse(draft.values[index])===null;
+    return `<li class="oa-quote-line"><p class="oa-quote-name" id="${field}-name"><b>${escape(oaQuoteLineName(line))}</b><span>${escape(oaQuoteLineSpec(line))}</span></p>
+      ${line.kind==='hotel'?`<p class="oa-quote-language">${copy.languageNotice}</p>`:''}
+      <p class="oa-quote-recommend"><span>${copy.recommend}</span><b>${escape(oaQuoteWon(line.amount))}</b></p>
+      <div class="oa-quote-field"><label for="${field}" id="${field}-label">${copy.price}</label><span class="oa-quote-input"><input id="${field}" type="text" inputmode="numeric" autocomplete="off" value="${escape(draft.values[index])}" data-oa-quote-input="${id}" data-oa-quote-index="${index}" data-oa-quote-fingerprint="${escape(item.fingerprint)}" data-oa-key="quote-input:${id}:${index}" aria-labelledby="${field}-name ${field}-label" aria-describedby="${field}-error" aria-invalid="${bad}"${dis?' readonly':''}><span>${copy.unit}</span></span></div>
+      <p class="oa-quote-error" id="${field}-error" data-oa-quote-error="${index}" role="alert"${bad?'':' hidden'}>${copy.error}</p></li>`;
+  }).join('');
+  return `<section class="oa-quote" aria-labelledby="${titleId}" data-oa-quote-form>${oaQuoteHead(item,quote,copy.header)}${notice}
+    <p class="oa-quote-guide">${copy.instructions}</p><ul class="oa-quote-lines">${lines}</ul>
+    <p class="oa-quote-total"><span>${copy.total}</span><output data-oa-quote-total>${escape(oaQuoteTotal(draft.values))}</output></p>
+    ${draft.error?`<p class="oa-quote-notice is-error" role="alert">${escape(draft.error)}</p>`:''}</section>
+    <div class="oa-actions"><button type="button" class="btn primary" data-oa-action="quote-preview" ${idAttr} data-oa-key="quote-preview:${id}"${oaBusy(`quote-preview:${item.id}`)}${dis}>${draft.error&&draft.error!==copy.forbidden?copy.previewRetry:copy.review}</button>${reject}</div>`;
+}
+// 승인한 견적의 대기 표시. 금액이 없는 결정(보내지 않기 포함)은 null을 돌려 기존 표시를 그대로 쓴다.
+function oaQuoteDecided(item,pending,dis,idAttr){
+  const copy=OPS_APPROVALS_QUOTE_COPY,amounts=pending.quoteAmounts;
+  if(item.kind!=='inquiry-reply'||pending.decision!=='approve'||!Array.isArray(amounts)||!amounts.length||amounts.length>8||!amounts.every(oaQuoteAmountOk))return null;
+  const locked=pending.canCancel===false;
+  return `<div class="oa-decided oa-quote-decided" role="status"><p class="oa-decided-copy">${icon('check')}<span><b>${escape(oaDecisionLabel(item,pending))}</b>${locked?'':`<span class="oa-decided-reason">${copy.queued}</span>`}</span></p>${oaQuoteAmounts(oaQuoteOf(item),amounts)}<p class="oa-locked">${locked?copy.recallUnavailable:copy.recallNotice}</p>${locked?'':`<button type="button" class="btn small quiet" data-oa-action="cancel" ${idAttr} data-oa-key="cancel:${escape(item.id)}"${oaBusy(`cancel:${item.id}`)}${dis}>${copy.recall}</button>`}</div>`;
+}
+// 화면을 다시 그려도 쓰던 금액 칸과 커서 자리를 지킨다
+function oaQuoteCursor(){
+  const field=document.activeElement;
+  return field?.dataset?.oaQuoteInput?{key:field.dataset.oaKey,start:field.selectionStart,end:field.selectionEnd}:null;
+}
+function oaQuoteRestoreCursor(cursor){
+  if(!cursor)return;
+  const key=typeof CSS!=='undefined'&&CSS.escape?CSS.escape(cursor.key):cursor.key;
+  const field=document.querySelector?.(`[data-oa-root] [data-oa-key="${key}"]`);
+  if(!field)return;
+  if(document.activeElement!==field)field.focus?.({preventScroll:true});
+  if(Number.isInteger(cursor.start))field.setSelectionRange?.(cursor.start,cursor.end);
+}
+// 금액 칸은 전체를 다시 그리지 않고 그 칸의 오류와 합계만 고친다. 여기서는 아무것도 보내지 않는다.
+function oaQuoteInput(field,settled){
+  opsApprovalsIdentity();
+  const item=oaFindItem(String(field.dataset.oaQuoteInput||'')),index=Number(field.dataset.oaQuoteIndex);
+  if(!item||oaGroup(item)!=='pending'||opsApprovals.busy===item.id)return;
+  // 지문이 바뀌기 전에 그린 칸의 값은 새 견적에 적지 않는다
+  if(field.dataset.oaQuoteFingerprint!==String(item.fingerprint))return;
+  const draft=oaQuoteDraft(item);
+  if(!draft||!Number.isSafeInteger(index)||index<0||index>=draft.values.length)return;
+  const value=String(field.value??''),amount=oaQuoteParse(value);
+  if(value!==draft.values[index]){draft.edited=true;draft.preview=null;}
+  draft.values[index]=settled&&amount!==null?String(amount):value;
+  if(field.value!==draft.values[index])field.value=draft.values[index];
+  // 쓰는 도중에는 새 오류를 띄우지 않고, 칸을 떠나거나 최종 확인을 누를 때 알린다
+  draft.checked[index]=amount===null&&(settled||draft.checked[index]);
+  const form=field.closest?.('[data-oa-quote-form]'),error=form?.querySelector?.(`[data-oa-quote-error="${index}"]`),total=form?.querySelector?.('[data-oa-quote-total]');
+  field.setAttribute?.('aria-invalid',String(draft.checked[index]));
+  if(error)error.hidden=!draft.checked[index];
+  if(total)total.textContent=oaQuoteTotal(draft.values);
+}
+function oaQuotePreviewResult(value,amounts){
+  const result=oaObj(value),pdf=result.pdfBase64;
+  if(result.ok!==true||typeof result.appendix!=='string'||!result.appendix.trim()||result.filename!==OPS_APPROVALS_QUOTE_FILE)return null;
+  if(typeof result.quoteProof!=='string'||!/^[0-9a-f]{64}$/i.test(result.quoteProof)||!oaQuoteSame(result.quoteAmounts,amounts))return null;
+  // JVBERi0은 PDF 첫머리(%PDF-)다
+  if(typeof pdf!=='string'||!pdf.startsWith('JVBERi0')||!/^[A-Za-z0-9+/]+={0,2}$/.test(pdf))return null;
+  return {amounts:amounts.slice(),appendix:result.appendix,pdfBase64:pdf,proof:result.quoteProof};
+}
+async function opsApprovalsQuotePreview(item){
+  opsApprovalsIdentity();
+  if(opsApprovals.busy||oaFindItem(item.id)!==item||oaGroup(item)!=='pending')return;
+  const draft=oaQuoteDraft(item);
+  if(!draft)return;
+  const amounts=draft.values.map(oaQuoteParse),bad=amounts.indexOf(null);
+  draft.preview=null;draft.error='';
+  if(bad>=0){
+    draft.checked=amounts.map(amount=>amount===null);
+    opsApprovals.focus=`quote-input:${item.id}:${bad}`;opsApprovalsPaint();return;
+  }
+  draft.notice='';
+  const user=opsApprovals.userId,values=draft.values.join('|');
+  opsApprovals.busy=item.id;opsApprovals.busyKey=`quote-preview:${item.id}`;opsApprovalsPaint();
+  let preview=null,stale=false,forbidden=false;
+  try{
+    preview=oaQuotePreviewResult(await api('/api/ops-approvals/quote-preview',{id:item.id,fingerprint:item.fingerprint,quoteAmounts:amounts}),amounts);
+  }catch(error){stale=error?.status===409;forbidden=error?.status===403&&error?.code==='SYNK_QUOTE_OWNER';}
+  opsApprovalsIdentity();
+  if(user!==opsApprovals.userId)return;
+  opsApprovals.busy='';opsApprovals.busyKey='';
+  // 기다리는 사이 목록이 바뀌었으면 늦게 온 미리보기를 쓰지 않는다
+  const current=oaFindItem(item.id),same=current&&oaGroup(current)==='pending'&&oaQuoteDraft(current)===draft&&draft.values.join('|')===values;
+  if(same&&preview){draft.preview=preview;opsApprovals.focus=`quote-title:${item.id}`;}
+  else{
+    // 권한 없음(403)은 다시 해도 같으므로 다시 시도 안내 대신 소유자 안내를 보인다
+    if(same){if(stale)draft.notice=OPS_APPROVALS_QUOTE_COPY.stale;else draft.error=forbidden?OPS_APPROVALS_QUOTE_COPY.forbidden:OPS_APPROVALS_QUOTE_COPY.previewError;}
+    opsApprovals.focus=`quote-preview:${item.id}`;
+  }
+  opsApprovalsPaint();
+  if(!same||!preview)void opsApprovalsLoad({quiet:true});
+}
+function oaQuoteBack(item){
+  const draft=oaQuoteDraft(item);
+  if(!draft||opsApprovals.busy)return;
+  draft.preview=null;
+  opsApprovals.focus=`quote-input:${item.id}:0`;opsApprovalsPaint();
+}
+function oaQuoteDownload(item){
+  const preview=oaQuoteDraft(item)?.preview;
+  if(!preview)return;
+  try{
+    const raw=atob(preview.pdfBase64),bytes=new Uint8Array(raw.length);
+    for(let index=0;index<raw.length;index+=1)bytes[index]=raw.charCodeAt(index);
+    const url=URL.createObjectURL(new Blob([bytes],{type:'application/pdf'})),link=document.createElement('a');
+    link.href=url;link.download=OPS_APPROVALS_QUOTE_FILE;
+    document.body.appendChild(link);link.click();link.remove();
+    setTimeout(()=>URL.revokeObjectURL(url),30000);
+  }catch{notify(OPS_APPROVALS_QUOTE_COPY.previewError);}
+}
 function oaActions(item){
   const group=oaGroup(item),busy=opsApprovals.busy===item.id,dis=busy||opsApprovals.loading&&!opsApprovals.data?' disabled':'',idAttr=`data-oa-id="${escape(item.id)}"`;
   if(group==='waiting'&&item.pendingDecision){
     const pending=oaObj(item.pendingDecision);
+    const quoted=oaQuoteDecided(item,pending,dis,idAttr);
+    if(quoted)return quoted;
     const reason=pending.feedback?`<span class="oa-decided-reason">보낸 사유: ${oaEsc(pending.feedback)}</span>`:'';
     // PC가 받아 간 뒤에도 무엇을 어떤 사유로 보냈는지는 남겨 두고, 되돌리기 단추만 감춘다
     if(pending.canCancel===false)return `<div class="oa-decided" role="status"><p class="oa-decided-copy">${icon('check')}<span><b>${escape(oaDecisionLabel(item,pending))}</b>${reason}</span></p><p class="oa-locked">PC가 결정을 받아 처리하고 있어요. 이제는 되돌릴 수 없어요.</p></div>`;
@@ -368,6 +573,7 @@ function oaActions(item){
   if(group==='waiting')return '<p class="oa-locked">PC가 결정을 받아 처리하고 있어요. 이제는 되돌릴 수 없어요.</p>';
   if(group==='active')return '<p class="oa-locked">PC에서 처리하고 있어요. 끝나면 결과가 이곳에 나타나요.</p>';
   if(group!=='pending')return '';
+  if(oaQuoteCard(item))return oaQuoteActions(item,dis,idAttr);
   if(item.kind==='preview-approval'){
     const meta=oaObj(item.meta),choices=oaList(meta.choices).map(oaObj).filter(choice=>Number.isSafeInteger(choice.index)&&choice.name);
     const picks=choices.length>1?`<div class="oa-choices" role="group" aria-label="후보 고르기">${choices.map(choice=>{
@@ -388,10 +594,12 @@ function oaActions(item){
 }
 function opsApprovalsCard(item){
   const group=oaGroup(item),when=oaWhen(item.updatedAt||item.createdAt);
+  // 금액 입력이나 미리보기 중인 견적 카드에서 판이 보낸 정해진 안내 한 문장만 해요체로 바꿔 보인다
+  const summary=group==='pending'&&oaQuoteOf(item)&&item.summary==='금액을 확인하고 승인하면 고객용 견적서와 답장을 한 통으로 보냅니다.'?OPS_APPROVALS_QUOTE_COPY.summary:item.summary;
   return `<article class="oa-card is-${group}" data-oa-card="${escape(item.id)}" aria-labelledby="oa-title-${oaDomId(item.id)}"${opsApprovals.busy===item.id?' aria-busy="true"':''}>
     <div class="oa-card-meta"><span class="oa-kind" data-kind="${escape(item.kind)}">${escape(OPS_APPROVALS_KIND_LABELS[item.kind]||'기타')}</span>${oaStatusBadge(item)}${when?`<time class="oa-time" datetime="${escape(item.updatedAt||item.createdAt)}">${escape(when)}</time>`:''}</div>
     <h3 class="oa-card-title" id="oa-title-${oaDomId(item.id)}">${oaEsc(item.title)}</h3>
-    ${item.summary?`<p class="oa-card-summary">${oaEsc(item.summary)}</p>`:''}
+    ${summary?`<p class="oa-card-summary">${oaEsc(summary)}</p>`:''}
     ${oaFacts(item)}${oaNotes(item)}${oaFiles(item)}${oaDetail(item)}
     ${oaLink(item)?`<div class="oa-links">${oaLink(item)}</div>`:''}
     ${oaResults(item)}
@@ -469,6 +677,9 @@ function opsApprovalsPage(){
   </section>`;
   // 본문을 그린 뒤 같은 now로 예약한다(renderedStale이 이번에 그린 상태를 가리킨다)
   opsApprovalsScheduleStale(now);
+  // 워크스페이스 전체가 다시 그려질 때도 쓰던 금액 칸으로 돌아온다
+  const cursor=oaQuoteCursor();
+  if(cursor)queueMicrotask(()=>oaQuoteRestoreCursor(cursor));
   return html;
 }
 
@@ -479,6 +690,7 @@ function opsApprovalsPaint(){
   // 탭을 떠났으면 타이머를 치우고, 탭에 있으면 본문을 그린 뒤 24시간이 되는 순간에 맞춰 다시 예약한다(그릴 때와 같은 now를 쓴다)
   if(!root||state.tab!=='ops-approvals'){opsApprovalsScheduleStale(now);return;}
   const active=document.activeElement,activeKey=root.contains?.(active)?active?.dataset?.oaKey||'':'';
+  const cursor=activeKey?oaQuoteCursor():null;
   const status=root.querySelector('[data-oa-status]'),body=root.querySelector('[data-oa-body]'),refresh=root.querySelector('.oa-head-actions [data-oa-action="refresh"]'),scan=root.querySelector('.oa-head-actions [data-oa-action="scan-hits"]');
   if(status)status.innerHTML=opsApprovalsStatus(now);
   if(body)body.innerHTML=opsApprovalsBody(now);
@@ -490,6 +702,7 @@ function opsApprovalsPaint(){
   if(want){
     const target=root.querySelector(`[data-oa-key="${typeof CSS!=='undefined'&&CSS.escape?CSS.escape(want):want}"]`);
     if(target&&!target.disabled)target.focus?.({preventScroll:true});
+    if(cursor&&cursor.key===want)oaQuoteRestoreCursor(cursor);
   }
 }
 
@@ -545,40 +758,86 @@ async function opsApprovalsDecide(item,decision,{choiceIndex,feedback}={}){
   const payload={id:item.id,fingerprint:item.fingerprint,decision};
   if(decision==='choose')payload.choiceIndex=choiceIndex;
   if(feedback)payload.feedback=feedback;
+  // 견적 카드는 지금 지문과 금액으로 받은 미리보기가 있을 때만 승인할 수 있다. 보내지 않기에는 견적 값을 싣지 않는다.
+  const quoteCard=oaQuoteCard(item);
+  let quoteDraft=null;
+  if(quoteCard){
+    opsApprovalsIdentity();
+    if(oaFindItem(item.id)!==item||oaGroup(item)!=='pending')return;
+    if(decision!=='reject'){
+      quoteDraft=oaQuoteDraft(item);
+      const preview=quoteDraft?.preview;
+      if(decision!=='approve'||!preview||!oaQuoteSame(quoteDraft.values.map(oaQuoteParse),preview.amounts))return;
+      payload.quoteAmounts=preview.amounts.slice();payload.quoteProof=preview.proof;
+    }
+  }
+  const user=opsApprovals.userId;
+  let switched=false;
+  const userSwitched=()=>{if(quoteCard){opsApprovalsIdentity();switched=user!==opsApprovals.userId;}return switched;};
   opsApprovals.busy=item.id;opsApprovals.busyKey=decision==='choose'?`choose:${item.id}:${choiceIndex}`:feedback?`feedback-send:${item.id}`:`${decision}:${item.id}`;opsApprovalsPaint();
   let celebrate=false;
   try{
     const result=await api('/api/ops-approvals/decide',payload);
+    if(userSwitched())return;
     const decided=oaObj(result?.decision);
     if(decided.decisionId){item.pendingDecision={decisionId:decided.decisionId,decision:decided.decision,choiceIndex:decided.choiceIndex??null,feedback:decided.feedback||'',decidedAt:decided.decidedAt,decidedBy:decided.decidedBy,canCancel:true};celebrate=decision==='approve'||decision==='choose';}
+    if(quoteDraft&&item.pendingDecision)item.pendingDecision.quoteAmounts=Array.isArray(decided.quoteAmounts)?decided.quoteAmounts:payload.quoteAmounts;
+    if(quoteCard)opsApprovals.quotes.delete(item.id);
     delete opsApprovals.feedback[item.id];if(opsApprovals.feedbackOpen===item.id)opsApprovals.feedbackOpen='';
     opsApprovals.focus=`cancel:${item.id}`;
-    notify(decision==='reject'&&item.kind==='preview-approval'?`${oaMedia(item).length?'수정 요청':'다시 요청'}을 남겼어요. 다음 PC 동기화에서 전해져요.`:'결정을 남겼어요. 다음 PC 동기화에서 실행돼요.');
+    notify(quoteDraft?OPS_APPROVALS_QUOTE_COPY.success:decision==='reject'&&item.kind==='preview-approval'?`${oaMedia(item).length?'수정 요청':'다시 요청'}을 남겼어요. 다음 PC 동기화에서 전해져요.`:'결정을 남겼어요. 다음 PC 동기화에서 실행돼요.');
   }catch(error){
-    notify(error?.message||'결정을 남기지 못했어요. 새로고침한 뒤 다시 해 주세요.');
+    if(!userSwitched()){
+      // 승인이 실패한 미리보기는 다시 쓰지 않는다. 금액은 남기고 최종 확인부터 다시 한다.
+      if(quoteDraft){
+        quoteDraft.preview=null;
+        if(error?.status===409)quoteDraft.notice=OPS_APPROVALS_QUOTE_COPY.stale;
+        opsApprovals.focus=`quote-title:${item.id}`;
+      }
+      notify(error?.message||'결정을 남기지 못했어요. 새로고침한 뒤 다시 해 주세요.');
+    }
   }finally{
-    opsApprovals.busy='';opsApprovals.busyKey='';opsApprovalsPaint();
-    // Fable F1: opsApprovalsLoad가 첫 await 전에 동기로 opsApprovalsPaint를 다시 부르므로,
-    // 축하 클래스(oa-decided-fresh)와 반짝임은 그 동기 그리기 뒤에 붙여야 등장 움직임이 살아남는다.
-    void opsApprovalsLoad({quiet:true});
-    if(celebrate)oaCelebrate(item.id);
+    // 기다리는 사이 다른 사용자로 바뀌었으면 새 사용자의 화면 상태를 건드리지 않는다
+    if(!switched){
+      opsApprovals.busy='';opsApprovals.busyKey='';opsApprovalsPaint();
+      // Fable F1: opsApprovalsLoad가 첫 await 전에 동기로 opsApprovalsPaint를 다시 부르므로,
+      // 축하 클래스(oa-decided-fresh)와 반짝임은 그 동기 그리기 뒤에 붙여야 등장 움직임이 살아남는다.
+      void opsApprovalsLoad({quiet:true});
+      if(celebrate)oaCelebrate(item.id);
+    }
   }
 }
 async function opsApprovalsCancel(item){
   const pending=oaObj(item.pendingDecision);
   if(opsApprovals.busy||!pending.decisionId||pending.canCancel===false)return;
+  const quoteCard=oaQuoteCard(item),recalled=quoteCard&&pending.decision==='approve'&&Array.isArray(pending.quoteAmounts)?pending.quoteAmounts:null;
+  const user=opsApprovals.userId;
+  let switched=false;
+  const userSwitched=()=>{if(quoteCard){opsApprovalsIdentity();switched=user!==opsApprovals.userId;}return switched;};
   opsApprovals.busy=item.id;opsApprovals.busyKey=`cancel:${item.id}`;opsApprovalsPaint();
   try{
     await api('/api/ops-approvals/cancel',{id:item.id,decisionId:pending.decisionId});
+    if(userSwitched())return;
     item.pendingDecision=null;
+    if(quoteCard){
+      // 회수하면 승인했던 금액에서 이어서 고친다. 미리보기는 새로 받아야 한다.
+      const draft=oaQuoteDraft(item,recalled);
+      // 보내지 않기를 되돌리면 입력했던 금액 대신 추천 금액으로 시작하므로 그 카드 안에서 알린다
+      if(draft&&!recalled&&pending.decision==='reject')draft.notice=OPS_APPROVALS_QUOTE_COPY.reverted;
+      opsApprovals.focus=draft?`quote-input:${item.id}:0`:`reject:${item.id}`;
+      notify(recalled?OPS_APPROVALS_QUOTE_COPY.recallSuccess:'결정을 되돌렸어요. 다시 고를 수 있어요.');
+      return;
+    }
     const choices=item.kind==='preview-approval'?oaList(oaObj(item.meta).choices).map(oaObj).filter(choice=>Number.isSafeInteger(choice.index)&&choice.name):[];
     opsApprovals.focus=choices.length>1?`choose:${item.id}:${choices[0].index}`:`approve:${item.id}`;
     notify('결정을 되돌렸어요. 다시 고를 수 있어요.');
   }catch(error){
-    notify(error?.message||'되돌리지 못했어요. 새로고침해 주세요.');
+    if(!userSwitched())notify(error?.message||'되돌리지 못했어요. 새로고침해 주세요.');
   }finally{
-    opsApprovals.busy='';opsApprovals.busyKey='';opsApprovalsPaint();
-    void opsApprovalsLoad({quiet:true});
+    if(!switched){
+      opsApprovals.busy='';opsApprovals.busyKey='';opsApprovalsPaint();
+      void opsApprovalsLoad({quiet:true});
+    }
   }
 }
 
@@ -602,6 +861,16 @@ document.addEventListener('click',event=>{
   if(action==='cancel'){void opsApprovalsCancel(item);return;}
   if(action==='zoom'){oaZoom(item,button.dataset.oaMedia);return;}
   if(oaGroup(item)!=='pending')return;
+  if(oaQuoteCard(item)){
+    // 견적 카드에서 받는 동작은 이 다섯뿐이다. 일반 승인은 낡은 화면에서 눌러도 보내지 않는다.
+    if(action==='quote-preview')void opsApprovalsQuotePreview(item);
+    else if(action==='quote-back')oaQuoteBack(item);
+    else if(action==='quote-download')oaQuoteDownload(item);
+    // 최종 확인을 두 번 누른 손이 같은 자리에 나타난 보내기까지 누르지 않게 연속 클릭은 버린다
+    else if(action==='quote-send'&&!(event.detail>1))void opsApprovalsDecide(item,'approve');
+    else if(action==='reject')void opsApprovalsDecide(item,'reject');
+    return;
+  }
   if(action==='approve'){void opsApprovalsDecide(item,'approve');return;}
   if(action==='reject'&&item.kind!=='preview-approval'){void opsApprovalsDecide(item,'reject');return;}
   if(action==='choose'&&item.kind==='preview-approval'){
@@ -623,8 +892,16 @@ document.addEventListener('click',event=>{
 // 사유 입력은 화면을 다시 그리지 않고 글만 적어 둔다(쓰는 중에 커서를 잃지 않게).
 document.addEventListener('input',event=>{
   const field=event.target,id=field?.dataset?.oaFeedback;
+  if(field?.dataset?.oaQuoteInput&&opsApprovalsAllowed()){oaQuoteInput(field,false);return;}
   if(!id||!opsApprovalsAllowed())return;
   opsApprovals.feedback[id]=String(field.value||'').slice(0,OPS_APPROVALS_FEEDBACK_MAX);
+});
+document.addEventListener('change',event=>{
+  if(event.target?.dataset?.oaQuoteInput&&opsApprovalsAllowed())oaQuoteInput(event.target,true);
+});
+// 금액 칸의 엔터는 아무 동작도 일으키지 않는다
+document.addEventListener('keydown',event=>{
+  if(event.key==='Enter'&&event.target?.dataset?.oaQuoteInput)event.preventDefault();
 });
 // 창이 다시 보이면 뒤에 있는 동안 24시간이 지났을 수 있으니 세 칸을 바로 맞추고, 1분보다 오래된 목록은 조용히 다시 읽는다.
 document.addEventListener('visibilitychange',()=>{

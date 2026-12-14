@@ -1,4 +1,7 @@
 import { createHash, randomUUID } from 'node:crypto';
+import { isWorkspaceOwner } from './workspace-owner.mjs';
+import { checkBaseReply, checkQuoteText, quoteBinding, quoteGrants, quoteClaims, quoteHash } from './inquiry-quote.mjs';
+import { quoteOutput } from './inquiry-quote-pdf.mjs';
 import { hasWorkspaceFeature } from './workspace-access.mjs';
 
 // 통합 고객관리(CRM Hub · 2026-12-07):
@@ -2629,6 +2632,60 @@ export function createCrmHubService({
     throw fail('그사이 이 분의 문의가 새로 들어왔어요. 새로 불러온 뒤 다시 확인해 주세요.', 409, 'SYNK_INQUIRY_ROWS_CHANGED');
   }
 
+  const changedQuote = () => fail('승인한 견적과 문의가 달라 발송을 중단했어요.', 409, 'SYNK_QUOTE_CHANGED');
+  const claimId = id => quoteHash(['v1',id]);
+  function readGrant(approval) {
+    const grant = store.get(quoteGrants,approval.decisionId);
+    if (!grant?.dispatchedAt || grant.startedAt || grant.decisionId!==approval.decisionId ||
+        grant.fingerprint!==approval.fingerprint || !isWorkspaceOwner(store,{id:grant.decidedBy})) throw changedQuote();
+    return grant;
+  }
+  async function prepareQuote(inquiryId,input,subject,body) {
+    const a=input.quoteApproval;
+    const fields=['quoteApproval','expectRevisions','expectSent','revision','confirmSend','subject','body'];
+    if (!plain(a)||Object.keys(a).length!==3||!fields.every(k=>Object.hasOwn(input,k))||Object.keys(input).length!==fields.length||
+        typeof a.decisionId!=='string'||!/^[a-f0-9-]{36}$/.test(a.decisionId)||typeof a.fingerprint!=='string'||
+        !Array.isArray(a.rowIds)||!a.rowIds.includes(inquiryId)||a.rowIds.length>100||new Set(a.rowIds).size!==a.rowIds.length||
+        a.rowIds.some(id=>typeof id!=='string'||!okInquiryId(id)||!Object.hasOwn(input.expectRevisions,id)||!Object.hasOwn(input.expectSent,id)))throw changedQuote();
+    checkBaseReply(subject,body);
+    const grant=readGrant(a);
+    const out=await quoteOutput(a.fingerprint,grant.quote,grant.amounts);
+    if(out.quoteProof!==grant.proof)throw changedQuote();
+    const finalBody=body+'\n\n'+out.appendix;
+    checkQuoteText(subject,finalBody);
+    return {out,body:finalBody,base:body};
+  }
+
+  // 마지막 비동기 작업(PDF 생성)을 마친 뒤 주소별 잠금 안에서 원문과 권한을 다시 읽고 발송을 기록한다.
+  function startQuote(user,input,subject,address,prepared) {
+    const a=input.quoteApproval;
+    return store.transaction(()=>{
+      const grant=readGrant(a);
+      if (grant.proof!==prepared.out.quoteProof||grant.mailHash!==quoteHash([subject,prepared.base]))throw changedQuote();
+      const rows=a.rowIds.map(id=>{
+        const detail=websiteInquiries.get(user,id),r=detail?.item||detail;
+        if (!r||r.id!==id||!['new','reviewing'].includes(r.status)||r.source==='solio-app'||r.classification?.isTest||
+            r.classification?.category==='test'||r.salesPurpose?.suspected||['privacy','other'].includes(r.salesPurpose?.decision)||
+            store.get(quoteClaims,claimId(id)))throw changedQuote();
+        return r;
+      });
+      if(grant.quote.binding!==quoteBinding(address,subject,prepared.base,rows,Object.keys(input.expectSent)))throw changedQuote();
+      const kinds=[];
+      for(const r of rows){
+        const first=String(r.message||'').normalize('NFC').split(/[\r\n\u2028\u2029\u0085\v\f]/u)[0].trim();
+        const kind=['[한글 이름 선물 견적]','[Hangul name gift quote]'].includes(first)?'name':
+          ['[호텔 프런트 교육 견적]','[Hotel front desk training quote]'].includes(first)?'hotel':'';
+        if(![true,'위 안내를 읽고, 문의 답변을 위한 개인정보 수집·이용에 동의합니다.'].includes(r.consent))throw changedQuote();
+        if(kind)kinds.push(kind);
+      }
+      if(JSON.stringify(kinds)!==JSON.stringify(grant.quote.lines.map(l=>l.kind)))throw changedQuote();
+      const startedAt=nowIso(),decisionId=grant.decisionId;
+      for(const row of rows)store.put(quoteClaims,claimId(row.id),{decisionId,startedAt});
+      store.put(quoteGrants,decisionId,{...grant,startedAt});
+      return 'inquiry-quote:'+quoteHash([address,rows.map(r=>[r.id,r.revision]).sort()]);
+    });
+  }
+
   async function sendInquiryReply(actor, inquiryId, input = {}, context = {}) {
     const user = liveUser(actor, { write: true });
     if (user.role !== 'admin') throw fail('홈페이지 문의 메일 발송은 회사 관리자만 할 수 있어요.', 403, 'FORBIDDEN');
@@ -2638,17 +2695,26 @@ export function createCrmHubService({
     const subject = oneLine(cleanText(input.subject, 200, '메일 제목', true), 200);
     const body = cleanText(input.body, 6000, '답변 내용', true);
     checkExpectShapes(input);
+    const quote=context.quoteReply===true;
+    if(quote!==Object.hasOwn(input,'quoteApproval')||(!quote&&['quotePdf','quoteAmounts','quoteProof'].some(k=>Object.hasOwn(input,k))))throw changedQuote();
     const first = websiteInquiries.get(user, inquiryId);
     const firstRow = first?.item || first;
     if (!firstRow) throw fail('해당 문의를 찾지 못했어요.', 404);
     const lineKey = normalizeEmail(firstRow.email || '') || 'inquiry:' + inquiryId;
     // 번호를 주지 않는 보내기(화면의 직접 보내기)도 첫 읽기의 번호를 쥐고 줄 안에서 견준다. 줄을 기다린 사이 고쳐진 문의로 보내지 않게 한다(13회차 GPT)
     const seenRevision = input.revision !== undefined ? input.revision : firstRow.revision;
-    return inOneLine(lineKey, (line) => sendInquiryReplyInLine(user, inquiryId, input, context, { subject, body, lineKey, line, seenRevision }));
+    // 값이 없으면 본문만 보내는 일반 경로와 견적 전용 경로를 교차하지 않는다.
+    const prepared=quote?await prepareQuote(inquiryId,input,subject,body):null;
+    return inOneLine(lineKey, (line) => sendInquiryReplyInLine(user, inquiryId, input, context,
+      { subject, body:prepared?.body??body, lineKey, line, seenRevision, prepared }));
   }
 
   // 받는 분의 줄에 선 뒤의 보내기. 줄을 기다린 사이 앞 보내기가 이 문의나 그 분의 다른 문의를 바꿨을 수 있어 문의를 다시 읽고 번호와 발송 기록을 본다
-  async function sendInquiryReplyInLine(user, inquiryId, input, context, { subject, body, lineKey, line, seenRevision }) {
+  async function sendInquiryReplyInLine(user, inquiryId, input, context, { subject, body, lineKey, line, seenRevision, prepared }) {
+    if(prepared){
+      context.authorize?.();
+      if(liveUser(user,{write:true}).role!=='admin')throw changedQuote();
+    }
     const detail = websiteInquiries.get(user, inquiryId);
     const row = detail?.item || detail;
     if (!row) throw fail('해당 문의를 찾지 못했어요.', 404);
@@ -2666,6 +2732,7 @@ export function createCrmHubService({
     checkExpectSent(input.expectSent);
     checkExpectRevisions(user, input.expectRevisions, lineKey);
     checkNoUnseenRows(user, input.expectSent, lineKey);
+    if(prepared&&(!pulseMail?.active?.()||typeof pulseMail.sendDirect!=='function'))return {ok:false,relayOff:true};
     const [mailLocal, mailDomain] = recipientEmail.split('@');
     const mailtoUrl = `mailto:${encodeURIComponent(mailLocal)}@${encodeURIComponent(mailDomain)}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
     if (!pulseMail || typeof pulseMail.sendDirect !== 'function' || !pulseMail.active?.()) {
@@ -2676,10 +2743,23 @@ export function createCrmHubService({
         message: '메일 중계가 아직 켜져 있지 않아요. 초안을 복사하거나 기본 메일 앱으로 보내 주세요.',
       };
     }
-    const key = 'inquiry-reply:' + inquiryId + ':' + sha256(subject + '\0' + body).slice(0, 12);
+    const key = prepared ? startQuote(user,input,subject,recipientEmail,prepared) : 'inquiry-reply:' + inquiryId + ':' + sha256(subject + '\0' + body).slice(0, 12);
     let verdict;
     try {
-      verdict = await pulseMail.sendDirect({ key, to: recipientEmail, subject, body });
+      verdict = await pulseMail.sendDirect({ key, to: recipientEmail, subject, body, ...(prepared?{quotePdf:prepared.out.pdf}:{}) });
+      if(prepared&&['deferred','failed','off'].includes(verdict?.kind)){
+        // 중계가 전송 시작 전 거절을 확인한 경우에만 점유를 푼다. 연결 유실과 전송 중단은 해제하지 않는다.
+        store.transaction(()=>{
+          const a=input.quoteApproval;
+          for(const id of a.rowIds){
+            if(store.get(quoteClaims,claimId(id))?.decisionId===a.decisionId)store.remove(quoteClaims,claimId(id));
+          }
+          const {startedAt,...grant}=store.get(quoteGrants,a.decisionId);
+          store.put(quoteGrants,a.decisionId,grant);
+        });
+        return {ok:false,relayOff:true};
+      }
+      if(prepared&&(verdict?.kind!=='sent'||verdict.code==='duplicate'))throw fail('발송 여부를 확인하기 전에는 다시 보내지 않습니다.',502,'SYNK_QUOTE_UNCONFIRMED');
     } finally {
       // 중계가 꺼져 있던 경우만 빼고 중계에 닿았을 수 있는 보내기는 모두 센다. 이 줄에서 기다리던 다음 보내기가 이것을 보고 보내지 않는다
       if (verdict?.kind !== 'off') line.markRelayed();
@@ -2696,14 +2776,18 @@ export function createCrmHubService({
       throw fail('메일 중계 전송에 실패했어요. 잠시 후 다시 시도하거나 직접 메일 앱으로 보내 주세요.', 502, 'MAIL_SEND_FAILED');
     }
     const sentAt = nowIso();
-    const prevMeta = readInquiryMeta(inquiryId) || { id: inquiryId };
-    store.put(CRM_KINDS.inquiryMeta, inquiryId, {
-      ...prevMeta,
-      replySentAt: sentAt,
-      replyDelivery: 'relay',
-      replySubject: subject.slice(0, 120),
-      updatedAt: sentAt,
+    const receipt = id => store.put(CRM_KINDS.inquiryMeta,id,{
+      ...(readInquiryMeta(id)||{id}),replySentAt:sentAt,replyDelivery:'relay',
+      replySubject:subject.slice(0,120),updatedAt:sentAt,
     });
+    if(prepared){
+      // 한 통이 덮는 개별 문의에 모두 같은 발송 증거를 남긴다. 상태 수정과 달리 PC가 끊겨도 이 기록은 남는다.
+      store.transaction(()=>{
+        const {decisionId,rowIds}=input.quoteApproval;
+        store.put(quoteGrants,decisionId,{...store.get(quoteGrants,decisionId),sentAt});
+        rowIds.forEach(receipt);
+      });
+    }else receipt(inquiryId);
     audit(user, 'website-inquiry-reply-sent', inquiryId);
     let updated = null;
     let statusSyncPending = false;
@@ -2717,9 +2801,22 @@ export function createCrmHubService({
       // 동시 수정 충돌(409)이나 갱신 오류 시 다른 담당자의 변경을 덮어쓰지 않고 발송 완료 사실만 안전하게 알린다
       statusSyncPending = true;
     }
+    const quoteMoved=[];
+    if(prepared)for(const id of input.quoteApproval.rowIds){
+      if(id===inquiryId)continue;
+      try{
+        const other=websiteInquiries.get(user,id),r=other?.item||other;
+        if(!r||input.expectRevisions[id]!==r.revision||normalizeEmail(r.email)!==recipientEmail)continue;
+        // 사용자가 이미 작성한 다른 초안은 기존 PC 절차가 보존하고 알린다.
+        if(r.draftEdited&&r.replyDraft?.trim()&&r.replyDraft!==r.classification?.draft&&r.replyDraft!==prepared.base)continue;
+        const moved=websiteInquiries.update(user,id,{revision:r.revision,status:'replied',replyDraft:body},context);
+        if(moved?.item?.status==='replied')quoteMoved.push({id,revision:moved.item.revision});
+      }catch{ /* 발송 이후 변경된 문의는 PC가 재조회해 대조한다. */ }
+    }
     return {
       ok: true,
       relayOff: false,
+      ...(prepared?{quoteMoved,quoteReplyBody:body}:{}),
       sentAt,
       ...(statusSyncPending ? { statusSyncPending: true } : {}),
       item: updated?.item || row,

@@ -242,7 +242,7 @@ function 액션항목(it) {
     summary = typeof m.cardSummary === 'string' && m.cardSummary.trim() ? m.cardSummary
       : m.test === true ? '기능 점검 문의로 만든 시험 카드예요. 승인해도 메일은 나가지 않아요.' : '찾은 맥락과 답장 초안을 읽고 보낼지 정해 주세요. 승인하면 회사 메일로 바로 나가요.';
     // 시험 카드(기능 점검 문의)는 test 표시를 실어 화면이 「메일이 나가요」 대신 「시험이라 나가지 않아요」를 보이게 한다(12-12 GPT GA16)
-    meta = { ...(Number.isSafeInteger(m.waitingDays) && m.waitingDays >= 0 ? { daysSinceSent: m.waitingDays } : {}), ...(m.test === true ? { test: true } : {}) };
+    meta = { ...(Number.isSafeInteger(m.waitingDays) && m.waitingDays >= 0 ? { daysSinceSent: m.waitingDays } : {}), ...(m.test === true ? { test: true } : {}), ...(m.quote ? {quote:m.quote} : {}) };
   } else {
     const 단계이름 = { initial: '첫 연락', followup1: '첫 팔로업', followup2: '마지막 팔로업' };
     title = `영업 팔로업 초안${m.org ? ` (${m.org})` : ''}`;

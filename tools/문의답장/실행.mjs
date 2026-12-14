@@ -14,6 +14,8 @@
 //   사람의 풀기(cli.mjs 풀기, → failed) 둘뿐이다.
 import { 종류, 승인글, 거절글, 답할상태, 묶기, 묶음서명, 묶음열쇠, 기다린날, 기다린시간, 대표행, 맥락만들기, 카드지문, 카드머리, 카드준비, 손님이름들, 행지문, 행글지문, 답할행인가, 필수글, 승인함보임, 거절서명, 수명판정, 버스산것, 가림, 시각읽기, 감시id } from './핵심.mjs';
 import { 원장읽기, 원장쓰기, 운영원장인가 } from './원장.mjs';
+import { quoteBodyEnd, shownMailHash, quoteData, quoteHash, quoteBinding, quoteFingerprint, checkBaseReply } from '../../docs/마케팅/온라인마케팅지도/engagement/company/inquiry-quote.mjs';
+import { 본문끝, 견적상품 } from './핵심.mjs';
 import { 견적대상, 견적안내, 견적준비, 견적붙이기, 견적보관, 권리경고 } from './견적.mjs';
 import crypto from 'node:crypto';
 
@@ -63,8 +65,40 @@ const 안옮김글 = (n) => (n ? [`보낼 때 본 글과 달라졌거나 같은 
 const 덮음적기 = (c, 서버가고침) => { c.draftOverwritten = Boolean(c.sendRowHadDraft) && Boolean(서버가고침); return c.draftOverwritten ? 1 : 0; };
 const 덮음글 = (c) => (c?.draftOverwritten ? ['보낸 문의에 적혀 있던 다른 초안은 보낸 본문으로 바뀌었어요.'] : []);
 /** 원장 열쇠가 카드 내용으로 다시 잰 지문과 같은가(열쇠를 만든 뒤 본문이나 행이 바뀌지 않았다) */
-const 카드맞음 = (fp, c) => Boolean(c?.draft) && Array.isArray(c.rowIds)
-  && 카드지문({ refId: c.refId, test: c.test, rowIds: c.rowIds, subject: c.draft.subject, body: c.draft.body, n: c.n }) === fp;
+function 카드맞음(fp, c) {
+  if (!c?.draft || !Array.isArray(c.rowIds)) return false;
+  const base = 카드지문({ refId: c.refId, test: c.test, rowIds: c.rowIds, subject: c.draft.subject, body: c.draft.body, n: c.n });
+  try { return (c.quote ? quoteFingerprint(base, c.quote) : base) === fp; } catch { return false; }
+}
+
+// 내부 계산 자료 중 고객에게 필요한 고정 필드만 꺼낸다. 미입력 수량, 시간, 인원은 기본 조건을 명시한다.
+function 고객견적(group, draft, q, prev, base) {
+  const count = group.rows.filter(견적상품).length;
+  if (group.test || !count) {
+    if (prev || q) throw Error('QUOTE_GROUP');
+    return null;
+  }
+  const items = 견적대상(group);
+  if (items.length !== count || 권리경고(draft)) throw Error('QUOTE_REVIEW');
+  checkBaseReply(draft.subject,draft.body);
+  let binding;
+  try { binding = quoteBinding(group.rows[0].email, draft.subject, draft.body, group.rows, 감시id(group)); }
+  catch { throw Error('QUOTE_ROWS'); }
+  if (prev) {
+    if (prev.binding !== binding || prev.lines.length !== count) throw Error('QUOTE_CHANGED');
+    return quoteData(prev);
+  }
+  if (q?.error) throw Error('QUOTE_RATE');
+  if (!q?.doc || q.doc.sample || q.doc.quotes.length !== count) throw Error('QUOTE_COUNT');
+  const lines = items.map(({kind,qty,people,minutes},i) => {
+    const row = q.doc.quotes[i];
+    if (row.kind !== kind) throw Error('QUOTE_ORDER');
+    return {kind, qty:qty||0, people:people||0, minutes:minutes||0, amount:row.amount};
+  });
+  const number = 'SQ-'+quoteHash([base,binding,q.doc.date,lines]).slice(0,12).toUpperCase();
+  const lang = ['ko','en','mn','ru'].includes(draft.language) ? draft.language : 'en';
+  return quoteData({v:1,number,date:q.doc.date,lang,binding,lines});
+}
 
 export async function 문의목록(ws) {
   const r = await ws.get('/api/website-inquiries');
@@ -278,7 +312,7 @@ async function 남은행옮기기(c, 행표, ws, 저장) {
   const 쥔 = new Set(Array.isArray(c.held) ? c.held : []);
   let 새로쥠 = 0;
   let 옮김 = 0;
-  const 본문 = String(c.draft?.body || '').trim();
+  const 본문 = String(c.sentQuoteBody || c.draft?.body || '').trim();
   for (const id of c.unmoved || []) {
     const r = 행표.get(id);
     if (!옮겨도되나(c, r)) continue;
@@ -288,7 +322,7 @@ async function 남은행옮기기(c, 행표, ws, 저장) {
     if (!Number.isSafeInteger(r.revision)) { 못.push(id); continue; }
     // 서버가 고친 문의를 돌려준 답만 옮긴 것으로 센다. 그 밖의 답(빈 답, 실패 답)은 옮기지 못한 행으로 남긴다(12회차 GPT)
     try {
-      const 답 = await ws.post(`/api/website-inquiries/${encodeURIComponent(r.id)}`, { revision: r.revision, status: 'replied', replyDraft: c.draft.body });
+      const 답 = await ws.post(`/api/website-inquiries/${encodeURIComponent(r.id)}`, { revision: r.revision, status: 'replied', replyDraft: c.sentQuoteBody || c.draft.body });
       // 돌려준 문의가 이 문의이고 답장함 상태일 때만이다(실패 답에 문의가 실려 와도 옮긴 것으로 세지 않게, 13회차 GPT)
       if (답 && typeof 답 === 'object' && 답.ok !== false && 답.item && typeof 답.item === 'object' && 답.item.id === r.id && 답.item.status === 'replied') {
         옮김 += 1;
@@ -464,7 +498,7 @@ export function 남은카드낡음(카드, g, 기록) {
  *   그 분께 보내는 중이거나 나갔는지 모르는 카드가 이 행들과 겹치면 올리지 않는다. 같은 지문의 닫힌 카드는 덮지 않는다.
  *   n: 그 묶음에서 몇 번째 카드인지. 다시 올리기(같은 초안)는 앞 번호를 그대로 주고, 새 초안은 비워 다음 번호를 쓴다
  */
-export async function 카드올리기({ group, draft, review = null, dir, 원장, 액션, 액션옵션 = {}, now = Date.now(), 손초안 = false, n: 준번호 = null, 본기록 = null, 견적 = null }) {
+export async function 카드올리기({ group, draft, review = null, dir, 원장, 액션, 액션옵션 = {}, now = Date.now(), 손초안 = false, n: 준번호 = null, 본기록 = null, 견적 = null, 이전견적 = null }) {
   const rowIds = group.rows.map((r) => r.id);
   // 쓰기전: 원장에 아무것도 적기 전에 멈췄다(초안 회차가 그 묶음을 쉬게 하거나 새로 쓰게 적는다)
   if (!group.test && 막힌카드(원장, group)) return { ok: false, 쓰기전: true, 막힘: true, error: 'HELD: 이 분께 보내던 답장이 나갔는지 아직 확인하지 못했다' };
@@ -475,7 +509,23 @@ export async function 카드올리기({ group, draft, review = null, dir, 원장
   const signature = 묶음서명(group);
   const 앞 = 원장.groups[group.refId] || {};
   const n = Number.isSafeInteger(준번호) && 준번호 > 0 ? 준번호 : (Number(앞.posts) || 0) + 1;
-  const fingerprint = 카드지문({ refId: group.refId, test: group.test, rowIds, subject: 준비.draft.subject, body: 준비.draft.body, n });
+  const base = 카드지문({ refId: group.refId, test: group.test, rowIds, subject: 준비.draft.subject, body: 준비.draft.body, n });
+  let quote;
+  try {
+    quote = 고객견적(group, 준비.draft, 견적, 이전견적, base);
+    if (quote) shownMailHash(승인함보임(준비.text.replace(본문끝, quoteBodyEnd)));
+  }
+  catch (e) {
+    const reason = {
+      QUOTE_ROWS:'묶인 문의의 주소, 문의 번호와 변경 이력을 다시 확인해 주세요.',
+      QUOTE_RATE:'비공개 산정기준의 상품별 단가를 확인해 주세요.',
+      QUOTE_REVIEW:'모든 문의의 견적 동의와 개인정보 처리 요청 여부를 확인해 주세요.',
+      QUOTE_CHANGED:'문의 내용이 달라졌어요. 견적을 다시 계산해 주세요.',
+      SYNK_QUOTE_INVALID:'초안의 가격 표현, 길이, 견적 건수와 금액 범위를 확인해 주세요.',
+    }[e?.code || e?.message];
+    return {ok:false, 쓰기전:true, error:'QUOTE_REVIEW: '+(reason || '견적 항목의 누락과 순서를 확인해 주세요.')};
+  }
+  const fingerprint = quote ? quoteFingerprint(base, quote) : base;
   const 옛 = 원장.cards[fingerprint];
   // 같은 지문의 닫힌 카드는 덮지 않는다(대기 카드만 같은 번호로 다시 올린다). 번호를 올려 두어 다음 회차가 새 번호로 쓴다(12-13 라)
   if (옛 && 옛.state !== 'pending') {
@@ -488,6 +538,7 @@ export async function 카드올리기({ group, draft, review = null, dir, 원장
   const 거절 = 거절서명(group.rows);
   원장.cards[fingerprint] = {
     refId: group.refId, signature, rejectSig: 거절, rowIds, n, primaryId: 대표행(group.rows).id, test: Boolean(group.test),
+    ...(quote ? { quote } : {}),
     rowSigs: Object.fromEntries(group.rows.map((r) => [r.id, 행지문(r)])),
     rowTexts: Object.fromEntries(group.rows.map((r) => [r.id, 행글지문(r)])),
     ...(손초안 ? { manual: true } : {}), draft: 준비.draft, review: 준비.review, createdAt: 옛?.createdAt || 때(now), state: 'pending',
@@ -517,9 +568,9 @@ export async function 카드올리기({ group, draft, review = null, dir, 원장
     }
   }
   const r = await 액션.보내기({
-    kind: 종류, refId: group.refId, fingerprint, text: 준비.text, okLabel: 승인글, noLabel: 거절글,
-    // 승인함으로는 제목, 요약, 기다린 날, 시험 표시만 간다(워크스페이스승인동기.js 액션항목). 행 id와 서명은 이 PC의 액션 state에만 남는다
-    meta: { cardTitle: 머리.제목, cardSummary: 머리.요약, waitingDays: 기다린날(group, now), signature, rowIds, ...(group.test ? { test: true } : {}) },
+    kind: 종류, refId: group.refId, fingerprint, text: quote ? 준비.text.replace(본문끝, quoteBodyEnd) : 준비.text, okLabel: quote ? '최종 확인하기' : 승인글, noLabel: 거절글,
+    // 원문 행 번호, 내부 단가와 산출서는 승인함 메타데이터에 포함하지 않는다.
+    meta: { cardTitle: 머리.제목, cardSummary: quote ? '금액을 확인하고 승인하면 고객용 견적서와 답장을 한 통으로 보냅니다.' : 머리.요약, ...(quote ? {quote} : {}), waitingDays: 기다린날(group, now), signature, rowIds, ...(group.test ? { test: true } : {}) },
     ...액션옵션,
     // 문의 답장은 다른 종류의 채널 설정(SYNK_OPS_APPROVAL_CHANNEL)과 상관없이 운영 승인함에만 올린다(12-12 GPT GA15)
     env: { ...(액션옵션.env || process.env), SYNK_OPS_APPROVAL_CHANNEL: 'workspace' },
@@ -620,7 +671,7 @@ export async function 초안회차({ ws, items, 액션, 액션옵션 = {}, dir, 
       if (!실행) { out.candidates.push({ ...표, repost: 낡음 === null ? null : true }); continue; }
       const 다시봄 = await 올리기전();
       if (!다시봄.group) { out.skipped.push({ ...표, why: 다시봄.why }); continue; }
-      const r = await 카드올리기({ group: 다시봄.group, draft: 남은카드.draft, review: 남은카드.review || null, dir, 원장, 액션, 액션옵션, now, 손초안: Boolean(남은카드.manual), n: 남은카드.n, 본기록 });
+      const r = await 카드올리기({ group: 다시봄.group, draft: 남은카드.draft, review: 남은카드.review || null, dir, 원장, 액션, 액션옵션, now, 손초안: Boolean(남은카드.manual), n: 남은카드.n, 이전견적: 남은카드.quote, 본기록 });
       // 남은 초안이 지금 검사를 못 지나면(이름이 새로 드러남 같은) 다시 올리지 않고 다음 회차가 새로 쓰게 한다
       if (!r.ok && r.쓰기전) { 원장.groups[g.refId] = { ...(원장.groups[g.refId] || gi), state: 'redraft', lastError: 오류글(r.error), updatedAt: 때(now) }; 원장쓰기(dir, 원장, { now }); }
       (r.ok ? out.reposted : out.failed).push({ ...표, ...(r.ok ? (r.token ? { token: r.token } : {}) : { why: [오류글(r.error)] }) });
@@ -725,6 +776,10 @@ export async function 결정회차({ ws, 액션, 액션옵션 = {}, dir, now = D
       continue;
     }
     if (c.test) { await 마감('done', 'TEST', '시험 문의라 메일은 보내지 않았어요. 문의 상태도 그대로 두었어요.', 'skipped'); continue; }
+    if (c.quote && (!/^[0-9a-f-]{36}$/.test(it.decisionId || '') || c.test || !카드맞음(it.fingerprint, {...c,quote:it.meta?.quote}))) {
+      await 멈춤('QUOTE_CHANGED', '승인한 견적과 일치하지 않아 보내지 않았어요.');
+      continue;
+    }
     // 수명 표의 머리 검사: 승인함에서 기다리던 그 묶음의 지금 카드나 보내던 카드만 보낸다(이 카드 뒤에 같은 분께 새 초안을 올렸으면 옛 카드는 보내지 않는다, 12-12 GPT GA11)
     const 판 = 수명판정({ 카드: c, 버스: 'executing', 지금카드: 원장.groups[c.refId]?.fingerprint === it.fingerprint });
     if (!판.보내기) {
@@ -736,7 +791,7 @@ export async function 결정회차({ ws, 액션, 액션옵션 = {}, dir, now = D
     }
     // 운영 승인함에 이 제목과 본문이 본문 끝 표시까지 다 보인 카드를, 운영 승인함에서 승인한 것만 보낸다(12-12 GPT GA7 · GA8 · GA13 · GA15).
     // 승인함이 보인 글은 카드 글이 승인 동기화의 모습(가림, 4,500자 한도)을 거친 글이다(카본 A7)
-    if (it.channel !== 'workspace' || it.decidedSource !== 'workspace' || !승인함보임(String(it.displayText || '')).includes(필수글(c.draft))) {
+    if (it.channel !== 'workspace' || it.decidedSource !== 'workspace' || !승인함보임(String(it.displayText || '')).includes(c.quote ? 필수글(c.draft).replace(본문끝,quoteBodyEnd) : 필수글(c.draft))) {
       await 멈춤('NOT_SHOWN', '운영 승인함에서 이 답장 전체를 보고 승인한 카드가 아니라 보내지 않았어요. 다음 회차에 다시 올릴게요.');
       continue;
     }
@@ -758,6 +813,8 @@ export async function 결정회차({ ws, 액션, 액션옵션 = {}, dir, now = D
       await 마감('done', 'SENT_EARLIER', ['이 답장은 앞선 시도에서 이미 나가 다시 보내지 않았어요.', ...못옮김글(못), ...쥔행글(쥠), ...덮음글(c)].join(' '));
       continue;
     }
+    // 견적은 응답을 잃은 뒤에 승인을 다시 쓰지 않는다. 발송 흔적이 불분명하면 같은 문의가 섞인 새 초안도 막는다.
+    if (c.quote && c.maybeSent) { await 마감('failed', 'UNCERTAIN', 모름글, 'uncertain'); continue; }
     // 나갔을 수 있는 카드의 보낸 행에 첫 시도 뒤 이 제목의 발송 기록이 있는데 흔적이 아니면, 그 행이 우리 시도 때 번호 그대로일 때(보내기가 행을
     // 고치지 못한 채 응답을 잃음)만 같은 행에 같은 글로 다시 보낸다(중계 열쇠가 같아 두 번 나가지 않는다, 12-13 GPT GB4). 시도 뒤에 행이 고쳐졌으면
     // 우리 메일인지 사람이 같은 제목으로 보낸 다른 답인지 가를 수 없고, 다시 보내면 두 통이 될 수 있으니 보내지 않고 나갔는지 모름으로 둔다(12-13 GPT GA6)
@@ -767,6 +824,10 @@ export async function 결정회차({ ws, 액션, 액션옵션 = {}, dir, now = D
     if (지금행.some((r) => !r)) { await 멈춤('ROW_MISSING', '문의 기록 일부가 없어져 보내지 않았어요.'); continue; }
     if (지금행.some((r) => 묶음열쇠(r.email) !== c.refId)) { await 멈춤('EMAIL_CHANGED', '문의의 메일 주소가 달라져 보내지 않았어요. 다시 확인해 새 초안을 올릴게요.'); continue; }
     const 남은 = 지금행.filter((r) => 답할상태.includes(r.status));
+    if (!c.quote && 남은.some(견적상품)) {
+      await 멈춤('QUOTE_REQUIRED', '금액과 견적서가 없는 예전 카드여서 발송하지 않았어요. 새 견적을 확인해 주세요.');
+      continue;
+    }
     if (!남은.length) {
       if (c.maybeSent) { await 멈춤('ALREADY_REPLIED', '그사이 답장했거나 닫은 문의라 보내지 않았어요.'); continue; }
       await 마감('done', 'ALREADY_REPLIED', '그사이 답장했거나 닫은 문의라 보내지 않았어요.', 'skipped');
@@ -877,7 +938,9 @@ export async function 결정회차({ ws, 액션, 액션옵션 = {}, dir, now = D
     저장();
     let 답;
     try {
-      답 = await ws.post(`/api/website-inquiries/${encodeURIComponent(첫.id)}/send-reply`, { subject: c.draft.subject, body: c.draft.body, confirmSend: true, revision: 첫.revision, expectSent, expectRevisions });
+      const route = c.quote ? 'send-quote-reply' : 'send-reply';
+      const approval = c.quote ? {quoteApproval:{decisionId:it.decisionId, fingerprint:it.fingerprint, rowIds:c.rowIds}} : {};
+      답 = await ws.post(`/api/website-inquiries/${encodeURIComponent(첫.id)}/${route}`, { subject: c.draft.subject, body: c.draft.body, confirmSend: true, revision: 첫.revision, expectSent, expectRevisions, ...approval });
     } catch (e) {
       const s = Number(e?.status) || 0;
       c.inFlight = false;
@@ -897,17 +960,33 @@ export async function 결정회차({ ws, 액션, 액션옵션 = {}, dir, now = D
       // 502(중계 실패), 5xx, 끊김: 나갔는지 모른다. 같은 행에 같은 제목과 본문으로만 다시 보낸다(중계 열쇠가 같아 두 번 나가지 않는다).
       // 끝내 확인하지 못하면 나갔는지 모름으로 둔다(직접 다시 보내라고 하지 않는다, 12-12 GPT GA5)
       c.maybeSent = true; 저장();
+      if (c.quote) { await 마감('failed', 'UNCERTAIN', 모름글, 'uncertain'); continue; }
       await 재시도(s ? `HTTP_${s}` : 'NETWORK', 모름글);
       continue;
     }
     c.inFlight = false;
     // 응답 꼴을 엄격히 읽는다. 중계 꺼짐은 ok가 false이고 relayOff가 true인 답뿐이고, 보냄은 ok가 true이고 relayOff가 true가 아닌 답뿐이다.
     // 그 밖의 꼴(글로 적힌 "false", 빈 답 등)은 나갔는지 모르는 것으로 둔다(12회차 GPT)
-    if (답?.ok === false && 답?.relayOff === true) { 안나감(); 저장(); await 재시도('RELAY_OFF', '회사 메일 중계가 꺼져 있어 보내지 못했어요. 문의 접수 화면의 직접 메일 보내기나 메일 앱으로 보내 주세요.'); continue; }
-    if (답?.ok !== true || 답?.relayOff === true) { c.maybeSent = true; 저장(); await 재시도('SEND_UNKNOWN', 모름글); continue; }
+    if (답?.ok === false && 답?.relayOff === true) { 안나감(); 저장(); await 재시도('RELAY_OFF', c.quote ? '메일 중계 연결을 확인해 주세요. 견적은 보내지 않았어요.' : '회사 메일 중계가 꺼져 있어 보내지 못했어요. 문의 접수 화면의 직접 메일 보내기나 메일 앱으로 보내 주세요.'); continue; }
+    if (답?.ok !== true || 답?.relayOff === true) {
+      c.maybeSent = true; 저장();
+      if (c.quote) await 마감('failed', 'UNCERTAIN', 모름글, 'uncertain');
+      else await 재시도('SEND_UNKNOWN', 모름글);
+      continue;
+    }
     // 보낸 사실과 함께 옮길 행을 먼저 원장에 남긴다(옮기기 중에 끊겨도 다음 회차가 이 행들을 답한 것으로 보고 이어서 옮긴다).
     // 보낸 행은 서버가 답장함으로 옮겼다. 다른 변경과 겹쳐 서버가 상태를 덮지 못했으면(statusSyncPending) 그 행도 옮길 행에 둔다
     보냄적기(c, 행표, { now, sentAt: typeof 답.sentAt === 'string' ? 답.sentAt : null, 뺄행: 답.statusSyncPending ? '' : 첫.id });
+    let 함께옮김 = 0;
+    if (c.quote && typeof 답.quoteReplyBody === 'string' && 답.quoteReplyBody.startsWith(c.draft.body.trim()+'\n\n')) {
+      c.sentQuoteBody = 답.quoteReplyBody;
+      for (const moved of Array.isArray(답.quoteMoved) ? 답.quoteMoved : []) {
+        if (!c.unmoved.includes(moved?.id) || !Number.isSafeInteger(moved.revision)) continue;
+        c.movedRevs = {...c.movedRevs,[moved.id]:moved.revision};
+        c.unmoved = c.unmoved.filter(id=>id!==moved.id);
+        함께옮김++;
+      }
+    }
     // 서버가 보낸 행의 상태와 답 칸까지 고쳤으면(상태 맞추기가 밀리지 않음) 그 행에 사람이 적어 둔 다른 초안은 보낸 본문으로 바뀌었다
     out.overwrote += 덮음적기(c, !답.statusSyncPending);
     저장();
@@ -916,7 +995,7 @@ export async function 결정회차({ ws, 액션, 액션옵션 = {}, dir, now = D
     out.newHeld += 쥠;
     // 옮긴 수는 서버가 답장함으로 옮긴 보낸 행과 실제로 옮긴 행만 센다. 보낼 때 본 글과 달라졌거나 같은 글인지 알 수 없어(글 지문이 없는 옛 카드)
     // 옮기지 않은 행은 옮긴 것으로 세지 않고 따로 알린다(11회차 GPT)
-    const 서버옮김 = 답.statusSyncPending ? 0 : 1;
+    const 서버옮김 = (답.statusSyncPending ? 0 : 1) + 함께옮김;
     const 안옮김 = Math.max(0, 남은.length - 서버옮김 - 옮김 - 못 - 쥠);
     await 마감('done', 'SENT', [`보냈어요. 손님 메일로 나갔고 문의 ${서버옮김 + 옮김}건을 답장함으로 옮겼어요.`, ...못옮김글(못), ...쥔행글(쥠), ...안옮김글(안옮김),
       // 모든 문의에 사람이 적은 초안이 있어 그런 행으로 보냈으면 그 행의 초안은 서버가 보낸 본문으로 바꿨다(한계, 화면의 직접 보내기와 같다). 그 일도 알린다
