@@ -859,7 +859,14 @@ test('다시 골라도 계속 바뀌면 정한 횟수만큼만 다시 하고 아
 test('고르기에 쓴 시간이 한도를 넘을 것 같으면 다시 고르지 않는다(12-13)', (t) => {
   const 방 = 시험방(t);
   let 번 = 0;
-  const 결과 = 실제회차({ ...방.옵션, 다시고르기: 5, 고르기한도분: 1e-9, 집계기록: 집계중(() => { 번 += 1; fs.writeFileSync(방.문서들[0], 번 % 2 ? '.tmp/old-a' : '.tmp/old-b'); }) }, 1);
+  // 첫 선택에 31초가 걸렸다면 다음 선택까지 걸리는 예상 시간은 1분을 넘는다.
+  t.mock.timers.enable({ apis: ['Date'], now: Date.now() });
+  const 결과 = 실제회차({ ...방.옵션, 다시고르기: 5, 고르기한도분: 1, 집계기록: 집계중(() => {
+    t.mock.timers.tick(31000);
+    번 += 1;
+    fs.writeFileSync(방.문서들[0], 번 % 2 ? '.tmp/old-a' : '.tmp/old-b');
+  }) }, 1);
+  assert.equal(번, 1);
   assert.equal(결과.다시고름, undefined);
   보류확인(방, 결과);
 });

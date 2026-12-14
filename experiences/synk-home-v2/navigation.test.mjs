@@ -81,12 +81,16 @@ test('홈페이지 이동 준비', async t => {
 
   await t.test('SHIFT에서 실제 하위 링크와 버전이 있는 상담 CSS를 찾는다', async t => {
     const { page, seen, errors } = await visit(t, { start: '/shift/' });
-    const ready = page.waitForRequest(req => req.resourceType() === 'fetch' && req.url().includes('/shift/solio/consult.css'));
-    await page.evaluate(() => window.runIdle());
-    const css = await ready;
+    // CSS 요청과 문서 수신 순서는 정해져 있지 않다. 각 문서가 route를 지난 뒤 횟수를 센다.
+    const paths = ['/shift/solio/', '/shift/motif/', '/ai/'];
+    const [css] = await Promise.all([
+      page.waitForRequest(req => req.resourceType() === 'fetch' && req.url().includes('/shift/solio/consult.css')),
+      ...paths.map(path => page.waitForResponse(origin + path)),
+      page.evaluate(() => window.runIdle()),
+    ]);
     assert.ok(source('shift/solio/index.html').includes('href="' + css.url().slice(origin.length) + '"'));
-    for (const path of ['/shift/solio/', '/shift/motif/', '/ai/']) {
-      assert.equal(seen.filter(entry => entry.url === origin + path).length, 1);
+    for (const path of paths) {
+      assert.equal(seen.filter(entry => entry.url === origin + path).length, 1, path);
     }
     assert.ok(!seen.some(entry => entry.url.includes('/shift/ai-one-task/')));
     assert.deepEqual(errors, []);

@@ -225,7 +225,7 @@ test('이어받기: 서버가 코드를 주면 server 모드, 보낸 칸은 서�
     calls.push({ url, init, body: JSON.parse(init.body) });
     return { ok: true, status: 201, json: async () => ({ ok: true, handoffCode: 'SYNK-ABCD-EF23', withdrawToken: 'f'.repeat(64), expiresAt: '2026-12-14T00:00:00.000Z', consentId: 'consent-x' }) };
   };
-  const out = await requestHandoff(reqArgs(hp, { fetchImpl, storage, endpoint: 'https://example.test/api/public/handoff' }));
+  const out = await requestHandoff(reqArgs(hp, { fetchImpl, storage, clock: () => '2026-12-07T00:00:00.000Z', endpoint: 'https://example.test/api/public/handoff' }));
   assert.deepEqual(out, { mode: 'server', handoffCode: 'SYNK-ABCD-EF23', withdrawToken: 'f'.repeat(64), expiresAt: '2026-12-14T00:00:00.000Z', consentId: 'consent-x', sessionSaved: true });
   assert.equal(calls.length, 1);
   assert.equal(calls[0].url, 'https://example.test/api/public/handoff');
@@ -312,7 +312,8 @@ test('서버 계약: 실제 핸드오프 서비스에 그대로 넣으면 코드
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'synk-boss-diagnosis-'));
   const store = new Store(dir);
   t.after(() => { store.close(); fs.rmSync(dir, { recursive: true, force: true }); });
-  const service = createCustomerHandoffService({ store, clock: () => '2026-12-07T01:00:00.000Z' });
+  const clock = () => '2026-12-07T01:00:00.000Z';
+  const service = createCustomerHandoffService({ store, clock });
   const asFetch = (action) => async (url, init) => {
     try {
       const result = service[action](JSON.parse(init.body), { client: 'test' });
@@ -325,11 +326,11 @@ test('서버 계약: 실제 핸드오프 서비스에 그대로 넣으면 코드
     { role: 'solo', bottleneck: 'workflow', mode: 'diy', budget: 'zero' },
   ]) {
     const hp = buildHandoffPayload(pick);
-    const out = await requestHandoff(reqArgs(hp, { fetchImpl: asFetch('create') }));
+    const out = await requestHandoff(reqArgs(hp, { fetchImpl: asFetch('create'), clock }));
     assert.equal(out.mode, 'server', JSON.stringify(pick));
     assert.match(out.handoffCode, /^SYNK-[A-HJ-NP-Z2-9]{4}-[A-HJ-NP-Z2-9]{4}$/);
     assert.equal(out.expiresAt, '2026-12-14T01:00:00.000Z', '7일 뒤 만료');
-    const again = await requestHandoff(reqArgs(hp, { fetchImpl: asFetch('create') }));
+    const again = await requestHandoff(reqArgs(hp, { fetchImpl: asFetch('create'), clock }));
     assert.equal(again.handoffCode, out.handoffCode, '같은 요청 번호면 코드가 두 번 생기지 않는다');
     const w = await withdrawHandoff({ handoffCode: out.handoffCode, withdrawToken: out.withdrawToken, fetchImpl: asFetch('withdraw') });
     assert.equal(w.server, 'withdrawn');

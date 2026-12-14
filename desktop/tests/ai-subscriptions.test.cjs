@@ -157,7 +157,11 @@ function fakeSystem({claudeLoggedIn=true,geminiLoggedIn=true,fetch=null,secrets=
     child.stdin={write(text){stdinWrites.push(text);if(child.onInput)child.onInput(text);return true;},end(text){if(text!=null)stdinWrites.push(text);child.stdinEnded=true;}};
     // onSpawn: 시험이 부른 순간의 환경을 보거나(격리 폴더 내용 등) 답을 바꿔 넣는다. {out,code}를 돌려주면 그 답으로 끝낸다.
     const hooked=state.onSpawn?.({command,argv,options,joined});
-    if(hooked){reply(hooked.out,hooked.code??0);return child;}
+    if(hooked){
+      const finish=()=>reply(hooked.out,hooked.code??0);
+      if(hooked.ready)hooked.ready.then(finish);else finish();
+      return child;
+    }
     if(command==='powershell.exe'&&argv.includes('-EncodedCommand')){
       // 런처: 창의 PID를 한 줄 찍고, WaitForExit면 창이 닫힐 때까지(시험이 닫을 때까지) 살아 있다.
       const script=Buffer.from(argv[argv.indexOf('-EncodedCommand')+1],'base64').toString('utf16le');
@@ -547,27 +551,44 @@ test('a renewal that lands while a full check is reading the old folder keeps th
     const started=await f.service.startLogin('claude',{email,replace});assert.equal(started.ok,true);
     const folder=f.calls.filter(c=>c.argv.includes('login')).at(-1).options.env.CLAUDE_CONFIG_DIR;
     await new Promise(r=>setImmediate(r));await new Promise(r=>setImmediate(r));
-    f.service.submitCode(started.id,'abcDEF123456#state');
-    for(let i=0;i<60&&!['done','error'].includes(f.changes.at(-1)?.login?.stage);i++)await new Promise(r=>setTimeout(r,5));
+    assert.equal(f.service.submitCode(started.id,'abcDEF123456#state').ok,true);
+    if(replace){
+      assert.equal(f.changes.at(-1).login.stage,'verifying');
+      oldRead.resolve();
+    }
+    await waitFor(()=>f.changes.at(-1)?.login?.id===started.id&&['done','error'].includes(f.changes.at(-1).login.stage),2500);
+    assert.equal(f.changes.at(-1).login.id,started.id);
     return {folder,last:f.changes.at(-1).login};
   };
   f.state.claudeAuthOverride=auth(first);
   const one=await login('member@example.com');assert.equal(one.last.stage,'done');
   const renewId=(await f.service.check()).rows.find(r=>r.service==='claude').id;
-  // 전체 확인이 옛 폴더를 읽는 동안(사용량 답을 늦춘다) 같은 계정으로 다시 로그인한다. 다시 로그인이 옛 폴더를 지우므로 옛 읽기는 실패로 끝난다
-  // (여기서는 사용량 화면을 못 읽은 답으로 흉내 낸다 — 「로그인 필요」와 달리 다시 읽지 않는 실패다). 새 폴더는 새 기한을 답한다.
-  f.state.claudeUsageByDir={[one.folder]:'Error: ENOENT: no such file or directory\n'};
-  f.state.claudeAuthByDir={[one.folder]:JSON.stringify({loggedIn:false,authMethod:'none'})};f.state.claudeAuthOverride=auth(second);f.state.usageDelay=80;
-  const before=f.calls.length,running=f.service.check();
-  // 전체 확인이 옛 폴더의 사용량을 실제로 읽기 시작한 뒤에 다시 로그인한다(경합을 확실히 만든다).
-  for(let i=0;i<100&&!f.calls.slice(before).some(c=>c.argv.includes('/usage')&&c.options.env.CLAUDE_CONFIG_DIR===one.folder);i++)await new Promise(r=>setTimeout(r,2));
-  assert.ok(f.calls.slice(before).some(c=>c.argv.includes('/usage')&&c.options.env.CLAUDE_CONFIG_DIR===one.folder));
-  const two=await login('member@example.com',renewId);assert.equal(two.last.stage,'done');
-  await running;
+  // 이전 폴더를 읽기 시작한 뒤 갱신을 요청한다. 새 인증이 진행 중일 때만 이전 읽기를 끝낸다.
+  const oldRead=Promise.withResolvers();
+  let reading=false;
+  f.state.onSpawn=({argv,options})=>{
+    if(argv.includes('/usage')&&options.env.CLAUDE_CONFIG_DIR===one.folder){
+      reading=true;
+      return {ready:oldRead.promise,out:'Error: ENOENT: no such file or directory\n',code:1};
+    }
+  };
+  f.state.claudeAuthByDir={[one.folder]:JSON.stringify({loggedIn:false,authMethod:'none'})};
+  f.state.claudeAuthOverride=auth(second);
+  const running=f.service.check();
+  let two;
+  try{
+    await waitFor(()=>reading,2500);
+    assert.ok(reading);
+    two=await login('member@example.com',renewId);
+    assert.equal(two.last.stage,'done');
+  }finally{
+    oldRead.resolve();
+    await running;
+    f.state.onSpawn=null;
+  }
   let row;
   for(let i=0;i<80;i++){const snap=await f.service.snapshot();row=snap.rows.find(r=>r.service==='claude');if(!snap.checking&&row.loginUntil===Date.parse(second))break;await new Promise(r=>setTimeout(r,10));}
   assert.equal(row.loginUntil,Date.parse(second));assert.equal(row.state,'ok');
-  f.state.usageDelay=0;
   // 「이 PC의 기존 로그인 쓰기」가 같은 계정을 찾으면 자기 폴더로 읽는 줄에 기본 로그인의 기한을 적지 않는다(그 회차에 폴더의 auth status를 못 읽어도).
   f.state.claudeAuthByDir={[two.folder]:'garbled'};f.state.claudeAuthOverride=auth(third);
   assert.equal((await f.service.useExisting('claude')).ok,true);
