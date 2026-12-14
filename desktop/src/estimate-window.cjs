@@ -76,6 +76,12 @@ function createEstimateWindow({BrowserWindow,ipcMain,session,safeStorage,shell,u
       instance.show();void service.opened();return {ok:true};
     } catch {if(panel===instance)clear();return {ok:false,code:'OPEN_FAILED',message:'견적 비서 창을 열지 못했어요.'};}
   }
-  return {open,sync,close:clear};
+  async function opsSnapshot(){
+    const original=service;
+    if(!original||!current())return null;
+    const value=await original.snapshot();
+    return service===original&&current()?value:null;
+  }
+  return {open,sync,close:clear,opsSnapshot};
 }
 module.exports={createEstimateWindow};

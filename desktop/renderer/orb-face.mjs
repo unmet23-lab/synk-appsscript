@@ -11,6 +11,7 @@ import {
   normalizePortalWorkspaceState,
   validatePortalInviteInput,
 } from './portal-entry-state.mjs';
+import { createOpsPanel } from './solio-ops-panel.mjs';
 import { solioToday, solioTodayNeedsReread, joinNames } from './solio-today.mjs';
 import { placeKey, placeOf, placeBar, moreItems, moreLabel, fanPlaces, AXIS_ALIAS, SETUP_WINDOWS, SETUP_FIRST, SETUP_DROPPED } from './solio-places.mjs';
 import { buildTodayOneclick, TODAY_CHECKUP_STEPS, TODAY_GROUPS, todayOfficeSteps } from './solio-today-oneclick.mjs';
@@ -295,6 +296,142 @@ export function createOrbFaceController({ view, options = {}, env = {} } = {}) {
   let bizFrom = 'oneclick';
   /* 오늘에서 눌렀는데 열리지 않았을 때 그 자리에 남기는 이유 한 줄(설계 1절 3항). 다른 곳으로 가거나 다시 누르면 지운다 */
   let todayNote = '';
+  let opsData = null;
+  let opsStatus = 'idle';
+  let opsKey = null;
+  let opsGen = 0;
+  let opsPanel = null;
+
+  function opsAllowed() {
+    return !disposed && space === 'solio' && clientMode() === 'app' && memberShown(machine.read()) && !!machine.read().accountKey && sol.account === machine.read().accountKey;
+  }
+
+  function getOpsApi() {
+    const api = options?.productBridges?.solioOps;
+    return api && typeof api.snapshot === 'function' ? api : null;
+  }
+
+  function closeOpsPanel() {
+    if (!opsPanel) return;
+    const panel = opsPanel;
+    opsPanel = null;
+    panel.destroy?.();
+  }
+
+  function resetOps(nextKey = null) {
+    opsGen += 1;
+    opsKey = nextKey;
+    opsData = null;
+    opsStatus = 'idle';
+    closeOpsPanel();
+  }
+
+  function summarizeOps() {
+    if (!opsData) {
+      return opsStatus === 'error' ? '다시 확인 필요' : '불러오는 중';
+    }
+    const source = typeof opsData.source === 'string' ? opsData.source.trim() : '';
+    if (!source && !(Array.isArray(opsData.cards) && opsData.cards.some((card) => card && card.active !== false))) return '미연결';
+    const cards = Array.isArray(opsData.cards) ? opsData.cards : [];
+    const notices = Array.isArray(opsData.notices) ? opsData.notices : [];
+    let blocked = 0;
+    let choices = 0;
+    let exportable = 0;
+    for (const card of cards) {
+      if (!card) continue;
+      if (card.blocked) blocked += 1;
+      if (Array.isArray(card.choices) && card.choices.length > 0) choices += 1;
+      if (card.canExport) exportable += 1;
+    }
+    const parts = [];
+    if (blocked > 0) parts.push(`확인 필요 ${blocked}건`);
+    if (choices > 0) parts.push(`선택 ${choices}건`);
+    if (!parts.length && exportable > 0) parts.push(`저장 가능 ${exportable}건`);
+    if (!parts.length && cards.length > 0) parts.push(`점검 ${cards.length}건`);
+    if (notices.length > 0 && parts.length < 2) parts.push(`알림 ${notices.length}건`);
+    return parts.length ? parts.join(', ') : '이상 없음';
+  }
+
+  function requestOpsSnapshot(force = false) {
+    const api = getOpsApi();
+    if (!api || !opsAllowed()) return;
+    const key = String(machine.read().accountKey || '');
+    if (opsKey !== key) resetOps(key);
+    if (!force && opsStatus !== 'idle') return;
+    const gen = ++opsGen;
+    opsStatus = 'loading';
+    const opsSkip = {};
+    const opsOk = () => gen === opsGen && opsAllowed() && String(machine.read().accountKey || '') === key;
+    Promise.resolve()
+      .then(() => (opsOk() ? api.snapshot() : opsSkip))
+      .then((res) => {
+        if (res === opsSkip || !opsOk()) return;
+        if (res && res.ok && res.data && typeof res.data === 'object') {
+          opsData = res.data;
+          opsStatus = 'ready';
+        } else {
+          opsData = null;
+          opsStatus = 'error';
+        }
+        render();
+      })
+      .catch(() => {
+        if (gen !== opsGen || !opsAllowed() || String(machine.read().accountKey || '') !== key) return;
+        opsData = null;
+        opsStatus = 'error';
+        render();
+      });
+  }
+
+  function syncOpsScene(today) {
+    const api = getOpsApi();
+    if (!api || !opsAllowed()) {
+      if (opsPanel || opsData || opsStatus !== 'idle' || opsKey !== null) resetOps(null);
+      return;
+    }
+    const key = String(machine.read().accountKey || '');
+    if (opsKey !== key) resetOps(key);
+    if (!today) return;
+    if (opsStatus === 'idle') requestOpsSnapshot(false);
+    today.ops = summarizeOps();
+  }
+
+  function refreshOps() {
+    if (!getOpsApi() || !opsAllowed()) return;
+    requestOpsSnapshot(true);
+  }
+
+  function openOpsPanel() {
+    const api = getOpsApi();
+    if (!api || !opsAllowed()) return;
+    const key = String(machine.read().accountKey || '');
+    if (opsKey !== key) resetOps(key);
+    closeOpsPanel();
+    let panelRef = null;
+    panelRef = createOpsPanel({
+      api,
+      data: opsData,
+      onData: (nextData) => {
+        if (opsPanel !== panelRef || !opsAllowed() || String(machine.read().accountKey || '') !== key) return;
+        if (nextData && typeof nextData === 'object') {
+          opsGen += 1;
+          opsData = nextData;
+          opsStatus = 'ready';
+          render();
+        }
+      },
+      onClose: () => {
+        if (opsPanel !== panelRef) return;
+        opsPanel = null;
+        opsData = null;
+        opsStatus = 'idle';
+        opsGen += 1;
+        requestOpsSnapshot(true);
+        render();
+      },
+    });
+    opsPanel = panelRef;
+  }
   /* 셋째 축 「커스텀」(2026-12-07). customAxis: 지금 커스텀 축 안에 있다(커스텀에서 연 방도 커스텀 탭에 남는다). customActiveKey: 커스텀 하위 탭에서 지금 칸('custom'은 목록 자신).
      customMenuEdit: 목록 편집 중. customMenuError: 저장 실패 글. customNav: 커스텀이 방을 여는 동안 참이라, 그 길의 roomGo 따위가 축을 풀지 않는다.
      customMenuCache: 이 계정의 목록과 저장 회차. savedAt은 마지막으로 받아들인 저장의 updatedAt이다. 그보다 옛 회원 설정 판이 새 목록을 덮지 않는다 */
@@ -2267,6 +2404,7 @@ export function createOrbFaceController({ view, options = {}, env = {} } = {}) {
     const officeSteps = todayOfficeSteps(officeCockpitOf(state)?.steps || []);
     const run = { id: ++todaySeq, account, stage: 'checkup', checkupSeq: 0, officeSeq: 0, officeSteps, officeStarted: false, startedAt: now(), doneAt: null };
     todayRun = run;
+    refreshOps();
     if (!runOneclickSweep('checkup', { steps: TODAY_CHECKUP_STEPS })) { if (todayRun === run) todayRun = null; render(); return false; }
     run.checkupSeq = sweepSeqs.checkup;
     return true;
@@ -2601,6 +2739,7 @@ export function createOrbFaceController({ view, options = {}, env = {} } = {}) {
     return results === sweep.results ? sweep : { ...sweep, results };
   }
   function sweepStop() {
+    resetOps(null);
     for (const k of Object.keys(sweeps)) { sweepSeqs[k] += 1; sweeps[k] = freshSweep(); }
     // 앞 계정의 오늘 회차와 열린 시트를 버린다. 늦게 끝난 회차는 회차 번호가 달라 다음 단계를 잇지 못한다
     todayRun = null; sheet = null; todayNote = '';
@@ -2750,6 +2889,7 @@ export function createOrbFaceController({ view, options = {}, env = {} } = {}) {
       const more = member && state.accountKey ? { open: sheet === 'more', label: moreLabel(inboxCount), count: inboxCount,
         items: moreItems({ books: shelfable(state), community: communityOn(state), calm: calmOn(), account: !!rooms.hasAccount?.(), inboxCount }) } : null;
       if (today) today.note = todayNote;
+      syncOpsScene(today);
       const todaySheetKey = typeof sheet === 'string' && sheet.startsWith('group:') && at === 'oneclick' && !todoOn && !aside ? sheet.slice(6) : null;
       const side = solioSideRail({ member: memberShown(state), office: scenes.office, subs: sol.account === state.accountKey ? sol.snapshot : null,
         subsOpenable: subsOn, tasks: Array.isArray(offRes?.tasking?.tasks) ? offRes.tasking.tasks : null,
@@ -4907,6 +5047,9 @@ export function createOrbFaceController({ view, options = {}, env = {} } = {}) {
       // 오늘의 묶음 시트: 묶음 열쇠(같은 묶음을 다시 누르면 닫는다) 또는 close
       case 'today-sheet': return todaySheet(typeof payload === 'string' ? payload : '');
       // 오늘의 줄 단추와 직접 챙길 것의 단추(solio-today-oneclick-view.mjs)
+      case 'today-ops':
+        openOpsPanel();
+        return true;
       case 'today-run': return todayRunAct(payload);
       // AI 도구 연결 상태 줄의 「다시 확인」(구독과 정산, 협업 흐름)
       case 'runtime-check': return inspectApi ? (void inspectRun('ai-runtime'), render(), true) : false;

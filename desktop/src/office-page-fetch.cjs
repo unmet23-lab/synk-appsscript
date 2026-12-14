@@ -205,14 +205,14 @@ function allows(rules, url) {
 }
 
 const decompressors = { gzip: zlib.createGunzip, 'x-gzip': zlib.createGunzip, deflate: zlib.createInflate, br: zlib.createBrotliDecompress };
-async function requestOnce(url, { request, lookup, timeoutMs, parentSignal, robots }) {
+async function requestOnce(url, { request, lookup, timeoutMs, parentSignal, robots, mobile }) {
   const timeout = AbortSignal.timeout(timeoutMs);
   const signal = parentSignal ? AbortSignal.any([timeout, parentSignal]) : timeout;
   const send = request || (url.protocol === 'https:' ? https.request : http.request);
   try {
     const res = await new Promise((resolve, reject) => {
       const req = send(url, { method: 'GET', agent: false, lookup, signal, headers: {
-        'User-Agent': UA, Accept: robots ? 'text/plain' : 'text/html, application/xhtml+xml, application/rss+xml, application/atom+xml, application/xml, text/xml',
+        'User-Agent': mobile && !robots ? UA+' (Android 14; Mobile)' : UA, Accept: robots ? 'text/plain' : 'text/html, application/xhtml+xml, application/rss+xml, application/atom+xml, application/xml, text/xml',
         'Accept-Encoding': 'gzip, deflate, br',
       } }, resolve);
       req.once('error', reject);
@@ -258,7 +258,7 @@ function securityPage(text) {
     /<form\b[^>]+id=["']challenge-form["']|<title>[^<]*(?:captcha|security check)[^<]*<\/title>/i.test(text);
 }
 
-function createPageFetcher({ resolver = (host, options) => dns.lookup(host, options), request, env = process.env,
+function createPageFetcher({ resolver = (host, options) => dns.lookup(host, options), request, mobile = false, env = process.env,
   now = Date.now, sleep = (ms, signal) => delay(ms, undefined, { signal }), gapMs = 2000, timeoutMs = REQUEST_MS } = {}) {
   const lookup = publicLookup(resolver);
   const robotsCache = new Map(), hostQueue = new Map(), lastStart = new Map();
@@ -273,7 +273,7 @@ function createPageFetcher({ resolver = (host, options) => dns.lookup(host, opti
       if (wait > 0) await sleep(wait, signal);
       signal?.throwIfAborted();
       lastStart.set(key, now());
-      return requestOnce(url, { lookup, request, timeoutMs, parentSignal: signal, robots });
+      return requestOnce(url, { lookup, request, timeoutMs, parentSignal: signal, robots, mobile });
     });
     hostQueue.set(key, job);
     try { return await job; } finally { if (hostQueue.get(key) === job) hostQueue.delete(key); }

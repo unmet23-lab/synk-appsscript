@@ -92,7 +92,18 @@ export function createTodayOneclickView(host, send, doc, { reduced = () => false
   chief.setAttribute('aria-live', 'polite');
   const groups = mk(doc, 'ul', 'td-groups');
   groups.setAttribute('aria-label', '점검하는 묶음');
-  right.append(rhead, chief, groups);
+  const opsBtn = mk(doc, 'button', 'td-business');
+  opsBtn.type = 'button';
+  const opsTitle = mk(doc, 'span', 'td-business-title');
+  setText(opsTitle, '사업 점검');
+  const opsMeta = mk(doc, 'span', 'td-business-meta');
+  const opsArrow = mk(doc, 'span', 'td-business-arrow');
+  opsArrow.setAttribute?.('aria-hidden', 'true');
+  setText(opsArrow, '›');
+  opsBtn.append(opsTitle, opsMeta, opsArrow);
+  setHidden(opsBtn, true);
+  opsBtn.addEventListener('click', () => send({ act: 'ops' }));
+  right.append(rhead, chief, opsBtn, groups);
 
   /* ── 아래 세 자리 ── */
   const spots = mk(doc, 'nav', 'td-spots');
@@ -316,6 +327,9 @@ export function createTodayOneclickView(host, send, doc, { reduced = () => false
       setHidden(again, !done);
       setText(again, done ? sc.cta?.label || '' : '');
       setText(chief, sc.chief);
+      const opsSummaryText = typeof sc?.ops === 'string' ? sc.ops.trim() : '';
+      setHidden(opsBtn, !opsSummaryText);
+      setText(opsMeta, opsSummaryText);
       paintGroups(sc);
       paintSpots(sc);
       paintSheet(sc);

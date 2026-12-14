@@ -1,0 +1,551 @@
+'use strict';
+
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const { schemas, guide, build } = require('../src/solio-ops-sales.cjs');
+const base = { today: '2026-12-14', nowHHmm: '11:00', canon: { brandName: '연습공방' } };
+const cards = (kind, tables, extra) => build({ ...base, tables, ...extra }).filter(r => r.kind === kind);
+const one = (kind, tables, extra) => {
+  const list = cards(kind, tables, extra);
+  assert.equal(list.length, 1);
+  assert.match(list[0].id, /^[a-zA-Z0-9._-]{1,100}$/);
+  return list[0];
+};
+const choice = (card, id) => {
+  const item = card.choices.find(r => r.id === id);
+  assert.ok(item, id);
+  assert.match(item.id, /^[a-zA-Z0-9_-]{1,40}$/);
+  return JSON.parse(JSON.stringify({ [item.key]: item.value }));
+};
+const thread = { 건번호: 'K1', 고객: '테스트' };
+const inquiry = { ...thread, 문의번호: 'M1', 날짜: '2026-12-06', 방향: '수신', 동의: '예', 내용: '머그컵 가격을 알려주세요.' };
+const answer = { ...thread, 문의번호: 'M2', 날짜: '2026-12-09', 방향: '발신', 동의: '', 내용: '견적을 보냅니다.' };
+const follow = { ...thread, 상태: '진행', 약속일: '2026-12-14', 안내자료: '머그컵 색상표' };
+const quote = { ...thread, 판: '1', 날짜: '2026-12-07', 상태: '확정', 합의내용: '머그컵 제작', 금액: '45000', 통화: 'KRW' };
+const add = { 건번호: 'K1', 요청번호: 'A1', 판: '1', 내용: '각인', 수량: '3', 단가: '5000', 단가승인: '예', 고객동의: '예' };
+const pay = { 건번호: 'K1', 거래번호: 'T1', 날짜: '2026-12-09', 구분: '입금', 금액: '20000', 통화: 'KRW' };
+const sale = { 견적: [quote], 추가요청: [add], 입금: [pay] };
+const money = change => one('balance', { ...sale, ...change });
+const slot = { 자리번호: 'S1', 날짜: '2026-12-14', 시작: '14:00', 종료: '15:00', 상태: '취소' };
+const first = { ...slot, 대기번호: 'W1', 고객: '첫손님', 순서: '1', 동의: '예', 상태: '대기', 응답기한: '2026-12-14 11:30' };
+const second = { ...first, 고객: '둘째손님', 순서: '2', 대기번호: 'W2', 응답기한: '' };
+const queue = { 취소자리: [slot], 대기자: [second, first] };
+const wait = (state, extra, change) => one('wait', { ...queue, ...change }, { state, ...extra });
+
+test('양식과 설명이 대응하며 연결하지 않은 자료와 빈 자료를 구분한다', () => {
+  assert.equal(Object.keys(schemas).length, 7);
+  for (const [name, columns] of Object.entries(schemas)) {
+    assert.ok(guide[name]);
+    assert.equal(columns.length, new Set(columns).size);
+  }
+  assert.deepEqual(schemas.문의, ['문의번호', '고객', '날짜', '방향', '내용', '동의', '건번호']);
+  const missing = build({ ...base, tables: {} });
+  assert.equal(missing.length, 3);
+  assert.ok(missing.every(c => c.blocked && c.title.includes('연결')));
+  const empty = build({ ...base, tables: { 문의: [], 견적: [], 취소자리: [] } });
+  assert.equal(empty.length, 3);
+  assert.deepEqual(empty.map(c => c.kind), ['lead', 'balance', 'wait']);
+  assert.ok(empty.every(c => c.blocked && c.detail.includes('아직 기록') && !/연결/.test(c.title + c.detail)));
+});
+
+test('문의별 데이터로 약속일, 이전 대화, 함께 보낼 자료를 넣고 처리한 연락은 재시작 뒤 숨긴다', () => {
+  const data = { 문의: [answer, inquiry], 후속: [follow] };
+  const before = structuredClone(data);
+  const card = one('lead', data);
+  assert.match(card.detail, /약속한 연락일 2026-12-14/);
+  assert.match(card.draft, /머그컵 가격/);
+  assert.match(card.draft, /머그컵 색상표/);
+  assert.match(card.draft, /연습공방/);
+  const state = choice(card, 'handled');
+  assert.equal(one('lead', data, { state }).draft, undefined);
+  assert.deepEqual(data, before);
+});
+
+test('견적 발신 뒤 사흘 경과와 새로운 회신을 구분하고 발신 직후에는 연락하지 않는다', () => {
+  const data = { 문의: [inquiry, answer] };
+  assert.match(one('lead', data).detail, /견적 안내 후 5일/);
+  assert.equal(one('lead', data, { today: '2026-12-10' }).draft, undefined);
+  assert.equal(one('lead', data, { today: '2026-12-11' }).draft, undefined);
+  assert.ok(one('lead', data, { today: '2026-12-12' }).draft);
+  for (const content of ['네 감사합니다', '다음 주에 연락드리겠습니다', '취소할게요', '연락하지 마세요']) {
+    const update = { ...inquiry, 문의번호: 'M3', 날짜: '2026-12-10', 내용: content };
+    assert.equal(one('lead', { 문의: [...data.문의, update] }).draft, undefined);
+  }
+  const more = { ...inquiry, 문의번호: 'M4', 날짜: '2026-12-10', 내용: '파란색도 가능할까요?' };
+  const direct = one('lead', { 문의: [...data.문의, more] });
+  assert.match(direct.detail, /답한 기록/);
+  assert.match(direct.draft, /파란색/);
+  assert.doesNotMatch(direct.draft, /가격/);
+});
+
+test('동의가 모호하면 개별 질문만 직접 답변하고 거절, 무효 날짜와 중복은 발송문을 만들지 않는다', () => {
+  const reply = one('lead', { 문의: [{ ...inquiry, 동의: '' }] });
+  assert.match(reply.draft, /머그컵 가격/);
+  assert.doesNotMatch(reply.draft, /주문|검토|재연락/);
+  assert.equal(one('lead', { 문의: [{ ...inquiry, 동의: '', 내용: '안녕하세요.' }] }).draft, undefined);
+  for (const update of [{ 동의: '아니오' }, { 동의: '' }, { 날짜: '2026-02-30' }, { 고객: '다른고객' }, { 문의번호: 'M2' }]) {
+    assert.equal(one('lead', { 문의: [{ ...inquiry, ...update }, answer] }).draft, undefined);
+  }
+  assert.equal(one('lead', { 문의: [inquiry, answer], 후속: [{ ...follow, 상태: '취소' }] }).draft, undefined);
+  assert.equal(one('lead', { 문의: [inquiry, answer], 견적: [{ ...quote, 상태: '취소' }] }).draft, undefined);
+});
+
+test('취소 조건을 묻거나 취소 후 다시 예약하는 문의를 버리지 않고 실제 취소와 구분한다', () => {
+  const input = 내용 => ({ ...inquiry, 동의: '', 내용 });
+  for (const text of ['예약 취소하면 환불되나요?', '예약 취소 시 환불이 되는지 궁금합니다', '취소 위약금이 얼마인가요',
+    '지난번엔 취소했는데 다시 예약하고 싶어요', '취소해도 되나요?']) {
+    const result = one('lead', { 문의: [input(text)] });
+    assert.match(result.title, /답변이 필요/, text);
+    assert.ok(result.draft, text);
+  }
+  const again = { ...input('다음 주에 다시 예약하고 싶어요'), 문의번호: 'M3', 날짜: base.today };
+  assert.ok(one('lead', { 문의: [input('예약 취소할게요.'), answer, again] }).draft);
+  for (const text of ['취소할게요', '예약 취소해 주세요.', '취소 부탁드립니다']) {
+    const result = one('lead', { 문의: [{ ...inquiry, 내용: text }] });
+    assert.equal(result.draft, undefined);
+    assert.match(result.detail, /새로 처리할 건은 없/);
+  }
+  assert.match(one('lead', { 문의: [input('예약 취소 관련')] }).detail, /취소.*확인/);
+});
+
+test('취소를 요청하고 답장까지 받은 고객은 재연락하거나 확인을 다시 요구하지 않는다', () => {
+  for (const 내용 of ['예약 취소하고 싶어요','예약 취소 가능할까요?','환불 가능한가요?']) {
+    const item = one('lead', { 문의: [{ ...inquiry, 내용 }, { ...answer, 내용:'네, 처리했습니다.' }] });
+    assert.match(item.detail, /새로 처리할 건은 없/);
+    assert.equal(item.draft, undefined);
+  }
+});
+
+test('취소나 환불 문의 뒤 직접 정한 연락일과 재주문일을 지키며 명시된 취소와 거절은 제외한다', () => {
+  const sent = { ...answer, 내용:'확인 후 연락드리겠습니다.' };
+  for (const 내용 of ['환불 가능한가요?', '취소 수수료가 얼마인가요?', '취소 후 다시 예약하고 싶어요']) {
+    const 문의 = [{ ...inquiry, 내용 }, sent];
+    assert.match(one('lead',{ 문의, 후속:[follow] }).detail,/약속한 연락일/);
+    assert.match(one('lead',{ 문의, 후속:[{ ...follow, 약속일:'', 재주문일:base.today }] }).detail,/재주문 예정일/);
+    assert.equal(one('lead',{ 문의, 후속:[{ ...follow, 상태:'취소' }] }).draft,undefined);
+  }
+  for (const 내용 of ['취소해 주세요.', '환불 가능한가요? 연락하지 마세요.']) {
+    assert.equal(one('lead',{ 문의:[{ ...inquiry, 내용 },sent], 후속:[follow] }).draft,undefined);
+  }
+  for(const 내용 of ['지난번 취소했는데 다시 예약 가능할까요?', '견적 부탁드립니다. 취소와 환불 규정도 알려주세요.', '취소 수수료가 얼마인가요?']) {
+    const 문의 = [{ ...inquiry, 내용 },answer];
+    assert.match(one('lead',{ 문의 }).detail,/견적 안내 후 5일/);
+    assert.equal(one('lead',{ 문의 },{today:'2026-12-10'}).draft,undefined);
+  }
+});
+
+test('연락 판단은 마지막 수신, 약속과 의도에 따라 나뉘고 거절하거나 취소한 건에는 권유하지 않는다', () => {
+  const {contactAction} = require('../src/solio-ops-sales.cjs');
+  // 열은 미답, 미답이면서 약속일, 회신 후 사흘 경과, 회신 후 약속일 순이다.
+  const table = {
+    cancel:         ['none','none','none','none'],
+    returning:      ['reply','reply','remind','scheduled'],
+    question:       ['reply','reply','remind','scheduled'],
+    refundQuestion: ['reply','reply','none','check'],
+    unclear:        ['check','check','none','check'],
+    ack:            ['none','scheduled','remind','scheduled'],
+    other:          ['read','scheduled','remind','scheduled'],
+  };
+  for (const [intent,expected] of Object.entries(table)) {
+    for (const pending of [true,false]) for (const due of [false,true]) {
+      const row = {intent,pending,due,days:3};
+      assert.equal(contactAction(row),expected[(pending?0:2)+Number(due)]);
+      assert.equal(contactAction({...row,refused:true}),'none');
+      assert.equal(contactAction({...row,cancelledCase:true}),pending && intent==='returning' ? 'reply' : 'none');
+    }
+  }
+});
+
+test('답변 전인 새 문의와 재예약은 보여 주고 모호한 취소나 환불 약속에는 원문 확인만 준다', () => {
+  const incoming = (내용,후속=follow) => one('lead',{ 문의:[{...inquiry,내용}], 후속:[후속] });
+  assert.match(incoming('지난번은 취소했는데 다시 예약할까요?',{...follow,상태:'취소'}).draft,/날짜/);
+  assert.match(incoming('원하는 색상이 있나요?',{...follow,약속일:'2026-12-20'}).title,/답변/);
+  assert.equal(incoming('취소할게요. 감사합니다').draft,undefined);
+  for (const 내용 of ['포장은 필요 없어요','취소하고 싶어요','환불 가능한가요?']) {
+    const data = { 문의:[{...inquiry,내용},answer], 후속:[follow] };
+    const card=one('lead',data);
+    assert.match(card.detail,/약속한 연락일/);
+    assert.equal(card.draft,undefined);
+    assert.equal(card.outputs,undefined);
+    assert.match(one('lead',data,{state:choice(card,'handled')}).detail,/새로 처리할 건은 없/);
+  }
+});
+
+test('같은 대화를 번호만 바꿔 가져오거나 답장 뒤 한 번 더 연락해도 다시 올리지 않는다', () => {
+  const data={문의:[inquiry,answer]};
+  const state=choice(one('lead',data),'handled');
+  const renumbered={문의:[inquiry,{...answer,문의번호:'새번호'}]};
+  assert.match(one('lead',renumbered,{state}).detail,/새로 처리할 건은 없/);
+  const again={...answer,문의번호:'후속',날짜:'2026-12-10',내용:'궁금하신 부분이 있으실까요?'};
+  assert.match(one('lead',{문의:[inquiry,answer,again]}).detail,/새로 처리할 건은 없/);
+  const firstReply={...answer,문의번호:'접수',날짜:'2026-12-06',내용:'확인 후 연락드리겠습니다.'};
+  const quoteSent={...answer,내용:'견적서 보내드립니다.'};
+  const before=[inquiry,firstReply,quoteSent];
+  const reminder=one('lead',{문의:before});
+  assert.match(reminder.detail,/견적 안내 후 5일/);
+  const sent={...again,내용:reminder.draft};
+  assert.match(one('lead',{문의:[...before,sent]}).detail,/새로 처리할 건은 없/);
+  const mail={문의:[{...inquiry,동의:''},answer]};
+  const consent=one('lead',mail,{mailProof:new Map([['M1','첫 메일'],['M2','답장']])});
+  assert.equal(consent.draft,undefined);
+  assert.equal(consent.outputs,undefined);
+  assert.ok(consent.choices.some(x=>x.id==='skip'));
+});
+
+test('메일 재연락을 처리한 다음 날에는 동의 확인을 다시 요구하지 않는다', () => {
+  const tables = { 문의: [{ ...inquiry, 동의:'' }, answer] };
+  const mailProof = new Map([['M1','first'],['M2','second']]);
+  const card = one('lead',tables,{ mailProof });
+  const skip = choice(card, 'skip');
+  assert.match(one('lead',tables,{ mailProof, state:skip, today:'2026-12-15' }).detail,/새로 처리할 건은 없/);
+  const state = choice(card, 'consent');
+  Object.assign(state, choice(one('lead',tables,{ mailProof, state }), 'handled'));
+  const tomorrow = one('lead',tables,{ mailProof, state, today:'2026-12-15' });
+  assert.match(tomorrow.detail, /새로 처리할 건은 없/);
+  assert.equal(tomorrow.draft, undefined);
+});
+
+test('답장을 마친 대화는 동의 여부를 묻지 않고 재연락 시기가 된 건만 한 줄로 요약한다', () => {
+  const received = { ...inquiry, 동의: '' };
+  for (const out of [{ ...answer, 날짜: base.today }, { ...answer, 날짜: '2026-12-12' }, { ...answer, 내용: '다시 연락드립니다.' }]) {
+    const card = one('lead', { 문의: [received, out] });
+    assert.match(card.detail, /새로 처리할 건은 없/);
+    assert.doesNotMatch(card.title, /확인 필요/);
+  }
+  const other = [received, answer].map(r => ({ ...r, 문의번호: r.문의번호 + '2', 건번호: 'K2' }));
+  const summary = one('lead', { 문의: [received, answer, ...other] });
+  assert.match(summary.detail, /동의.*2건/);
+  assert.doesNotMatch(summary.detail, /테스트|K1|K2/);
+  assert.equal(summary.draft, undefined);
+});
+
+test('인용문과 다른 경로로 중복 수집한 메시지는 직전 답변 순서를 바꾸지 않는다', () => {
+  const copy = { ...inquiry, 날짜: answer.날짜 };
+  const messages = [copy, answer, { ...copy, 문의번호: 'M3' },
+    { ...inquiry, 날짜: '2026-12-13', 문의번호: 'M4', 내용: '> 수신 거부\n> 문의 내용' }];
+  const result = one('lead', { 문의: messages });
+  assert.match(result.detail, /견적 안내 후 5일/);
+  assert.doesNotMatch(result.draft, /수신 거부/);
+});
+
+test('품목이 정확히 맞는 단가만 답변에 쓰고 동의 없는 개별 회신에 재주문 제안을 넣지 않는다', () => {
+  const data = { 문의: [{ ...inquiry, 동의: '' }] };
+  const answer = one('lead', data, { canon: { pricing: '머그컵: 12,000원\n유리 머그컵 15000원' } });
+  assert.match(answer.draft, /머그컵 가격은 12,000원/);
+  assert.doesNotMatch(answer.draft, /15,000원|다시 주문|재주문/);
+  for (const pricing of ['유리 머그컵 15000원', '머그컵 12,000원 이상', '머그컵: 1만원\n머그컵: 2만원']) {
+    assert.doesNotMatch(one('lead', data, { canon: { pricing } }).draft, /\d원/);
+  }
+});
+
+test('같은 고객의 건번호가 다르면 후속 안내와 준비한 자료가 섞이지 않는다', () => {
+  const other = { ...inquiry, 건번호: 'K2', 문의번호: 'M9', 내용: '접시도 있나요?' };
+  const results = cards('lead', { 문의: [inquiry, answer, other], 후속: [follow] });
+  assert.equal(results.length, 2);
+  assert.notEqual(results[0].id, results[1].id);
+  assert.doesNotMatch(results[1].draft, /머그컵/);
+  assert.doesNotMatch(results[0].draft, /접시/);
+});
+
+test('완료된 견적의 재주문은 지정일 이후에만 제시하고 이후 실제 연락이 있으면 숨긴다', () => {
+  const data = { 문의: [inquiry, answer], 견적: [quote],
+    후속: [{ ...thread, 상태: '완료', 재주문일: '2026-12-14' }] };
+  assert.equal(one('lead', data, { today: '2026-12-13' }).draft, undefined);
+  assert.match(one('lead', data).draft, /다시 주문/);
+  data.문의.push({ ...answer, 문의번호: 'M3', 날짜: '2026-12-14' });
+  assert.equal(one('lead', data).draft, undefined);
+});
+
+test('재주문일과 약속일이 도래해도 동의가 불명확하거나 거절한 고객에게는 연락문을 만들지 않는다', () => {
+  for (const row of [follow, { ...thread, 상태: '완료', 재주문일: base.today }]) {
+    for (const 동의 of ['예', '', '아니오']) {
+      const data = { 후속: [row], 문의: [{ ...inquiry, 동의 }, answer] };
+      const card = one('lead', data);
+      if (동의 === '예') assert.match(card.draft, row.재주문일 ? /다시 주문/ : /약속드린/);
+      else {
+        assert.equal(card.draft, undefined);
+        assert.equal(card.outputs, undefined);
+      }
+    }
+  }
+});
+
+test('고객 동의 전 추가금은 변경 견적에만 넣고 사업자가 승인하지 않은 단가는 노출하지 않는다', () => {
+  const proposed = { ...add, 요청번호: 'A2', 내용: '포장', 수량: '2', 단가: '3000', 고객동의: '' };
+  const pending = { ...proposed, 요청번호: 'A3', 내용: '새 디자인', 단가: '999999', 단가승인: '' };
+  const result = money({ 추가요청: [add, proposed, pending] });
+  const [change, bill] = result.outputs;
+  assert.match(change.bytes, /추가 제안액 6,000원/);
+  assert.match(change.bytes, /총액 66,000원/);
+  assert.match(bill.bytes, /남은 금액 40,000원/);
+  assert.doesNotMatch(bill.bytes, /포장|새 디자인/);
+  assert.doesNotMatch(result.draft, /999/);
+  assert.match(result.detail, /단가 승인 필요/);
+});
+
+test('최신 확정 전체 견적으로 대체하며 이전 판 추가금과 다음 판 제안을 이중 청구하지 않는다', () => {
+  const v2 = { ...quote, 판: '2', 금액: '70000' };
+  const v3 = { ...quote, 판: '3', 금액: '90000', 상태: '제안' };
+  const card = money({ 견적: [v3, quote, v2] });
+  assert.match(card.draft, /남은 금액 50,000원/);
+  assert.match(card.detail, /3판은 확정 전/);
+  assert.doesNotMatch(card.draft, /각인|90,000/);
+  assert.ok(money({ 견적: [quote, { ...v2, 상태: '취소' }] }).blocked);
+});
+
+const video = { 견적: [{ ...quote, 합의내용: '가로형 영상 제작' }],
+  문의: [{ ...inquiry, 날짜: '2026-12-12', 내용: '세로형과 썸네일도 추가해 주세요.' }], 입금: [pay] };
+const priceList = { pricing: '세로형 20,000원, 썸네일: 1만원' };
+test('대화의 복수 요청을 품목별로 선택해 변경 견적만 만들고 잔금에서 제외한다', () => {
+  const draft = one('balance', video, { canon: priceList });
+  assert.equal(draft.choices.length, 2);
+  assert.match(draft.choices[0].label, /세로형 1건 20,000원/);
+  assert.equal(draft.outputs.length, 1);
+  const state = choice(draft, draft.choices[0].id);
+  const chosen = one('balance', video, { canon: priceList, state });
+  assert.equal(chosen.outputs.length, 2);
+  assert.match(chosen.outputs[0].bytes, /세로형 1건 20,000원/);
+  assert.doesNotMatch(chosen.outputs[0].bytes, /썸네일/);
+  assert.match(chosen.outputs[1].bytes, /남은 금액 25,000원/);
+  const both = { ...state, ...choice(chosen, chosen.choices[1].id) };
+  const all = one('balance', video, { canon: priceList, state: both });
+  assert.match(all.outputs[0].bytes, /추가 제안액 30,000원/);
+  assert.doesNotMatch(all.outputs[1].bytes, /썸네일|세로형/);
+  const updated = one('balance', video, { canon: { pricing: '세로형 12,000원' }, state: both });
+  assert.equal(updated.outputs.length, 1);
+  assert.doesNotMatch(updated.draft, /세로형|썸네일/);
+});
+
+test('추가 요청 후보는 기존 합의와 수기 입력, 인용, 발신, 취소, 다른 고객, 옛 견적의 요청을 제외한다', () => {
+  const check = data => one('balance', { ...video, ...data }, { canon: priceList });
+  const covered = check({ 견적: [{ ...quote, 합의내용: '가로형과 세로형' }], 추가요청: [{ ...add, 내용: '썸네일' }] });
+  assert.equal(covered.choices, undefined);
+  assert.match(covered.detail, /기존 합의와 겹쳐/);
+  for (const update of [{ 날짜: '2026-12-05' }, { 내용: '알겠습니다.\n> 세로형과 썸네일도 추가해 주세요.' },
+    { 방향: '발신' }, { 고객: '다른 손님' }]) {
+    assert.equal(check({ 문의: [{ ...video.문의[0], ...update }] }).choices, undefined);
+  }
+  const cancel = { ...video.문의[0], 문의번호: 'M3', 내용: '추가 작업 취소할게요.' };
+  assert.equal(check({ 문의: [...video.문의, cancel] }).choices, undefined);
+});
+
+test('가격표 금액이 조건부이거나 충돌하면 고객 제안에 적용하지 않고 확인할 대상을 알린다', () => {
+  for (const pricing of ['세로형: 2만원부터', '세로형: 1만원\n세로형: 2만원', '세로형: 1만원 (단체)', '가격: 5만원', '']) {
+    const result = one('balance', video, { canon: { pricing } });
+    assert.equal(result.choices, undefined);
+    assert.match(result.detail, /고객 요청 ‘세로형’의 수량과 단가/);
+    assert.doesNotMatch(result.draft, /세로형/);
+  }
+});
+
+test('분할 입금과 연결한 환불, 취소를 원거래 순서에 관계없이 각각 한 번 반영한다', () => {
+  const part = { ...pay, 거래번호: 'T2', 금액: '15000' };
+  const refund = { ...pay, 거래번호: 'T3', 금액: '5000', 구분: '환불', 원거래번호: 'T1' };
+  const reversal = { ...part, 거래번호: 'T4', 구분: '취소', 원거래번호: 'T2' };
+  assert.match(money({ 입금: [refund, part, pay] }).draft, /남은 금액 30,000원/);
+  assert.match(money({ 입금: [reversal, refund, part, pay] }).draft, /남은 금액 45,000원/);
+  for (const update of [{ 금액: '20001' }, { 원거래번호: 'T9' }, { 날짜: '2026-12-08' }, { 구분: '취소' }]) {
+    assert.ok(money({ 입금: [pay, { ...refund, ...update }] }).blocked);
+  }
+});
+
+test('입금표가 없거나 해당 기록이 없고 완납 또는 초과 입금일 때 잘못된 잔금 안내를 만들지 않는다', () => {
+  for (const rows of [undefined, [], [{ ...pay, 금액: '60000' }], [{ ...pay, 금액: '75000' }]]) {
+    const result = money({ 입금: rows });
+    assert.equal(result.outputs, undefined);
+    assert.equal(result.draft, undefined);
+  }
+  assert.match(money({ 입금: [] }).detail, /입금 기록을 확인하지 못했습니다/);
+  assert.match(money({ 입금: undefined }).detail, /사업자료\.xlsx.*입금.*시트/);
+});
+
+test('사장님이 당일 해당 건의 입금 없음을 확인할 때만 확정 금액으로 잔금 안내를 만들고 취소할 수 있다', () => {
+  const data = { ...sale, 입금: [] };
+  const waiting = one('balance', data);
+  assert.equal(waiting.draft, undefined);
+  assert.ok(!waiting.blocked);
+  assert.match(waiting.choices.find(c => c.id === 'noPayment').label, /입금이 없었음을 확인/);
+  const state = choice(waiting, 'noPayment');
+  const confirmed = one('balance', data, { state });
+  assert.match(confirmed.draft, /실입금액 0원/);
+  assert.match(confirmed.outputs[0].bytes, /남은 금액 60,000원/);
+  assert.match(confirmed.detail, /사장님이 직접 확인/);
+  assert.equal(one('balance', data, { state: choice(confirmed, 'undoNoPayment') }).draft, undefined);
+  assert.equal(one('balance', data, { state, today: '2026-12-15' }).draft, undefined);
+  for (const change of [
+    { 견적: [{ ...quote, 금액: '90000' }] }, { 추가요청: [{ ...add, 수량: '4' }] },
+    { 견적: [{ ...quote, 고객: '다른고객' }] }, { 입금: undefined },
+    { 문의: [{ ...inquiry, 내용: '입금했습니다.' }] },
+  ]) assert.equal(one('balance', { ...data, ...change }, { state }).draft, undefined);
+  const paid = one('balance', sale, { state });
+  assert.match(paid.draft, /남은 금액 40,000원/);
+  assert.equal(paid.choices, undefined);
+});
+
+test('다른 건만 입금한 경우 확인 전에는 청구하지 않으며 한 건의 확인이 다른 건으로 넘어가지 않는다', () => {
+  const other = { ...quote, 건번호: 'K2', 고객: '두번째', 금액: '100000' };
+  const data = { 견적: [quote, other], 입금: [{ ...pay, 건번호: 'K2' }] };
+  const [empty, received] = cards('balance', data);
+  assert.equal(empty.draft, undefined);
+  assert.match(received.draft, /남은 금액 80,000원/);
+  const state = choice(empty, 'noPayment');
+  const [first, second] = cards('balance', data, { state });
+  assert.match(first.draft, /남은 금액 45,000원/);
+  assert.match(second.draft, /남은 금액 80,000원/);
+  const [, emptyOther] = cards('balance', { ...data, 입금: [] }, { state });
+  assert.equal(emptyOther.draft, undefined);
+});
+
+test('문의, 미확정과 취소 견적, 무료 견적, 금액 오류와 입금표 미연결은 입금 없음 선택을 제공하지 않는다', () => {
+  for (const partial of [{ 견적: [], 문의: [inquiry] }, { 견적: [{ ...quote, 상태: '제안' }] },
+    { 견적: [{ ...quote, 상태: '취소' }] }, { 견적: [{ ...quote, 금액: '0' }] },
+    { 견적: [{ ...quote, 금액: '-1' }] }, { 입금: undefined }]) {
+    const card = one('balance', { 견적: [quote], 입금: [], ...partial });
+    assert.equal(card.draft, undefined);
+    assert.equal(card.choices, undefined);
+  }
+  const pending = { 견적: [quote], 입금: [], 추가요청: [{ ...add, 고객동의: '' }] };
+  const state = choice(one('balance', pending), 'noPayment');
+  const [change, bill] = one('balance', pending, { state }).outputs;
+  assert.match(change.bytes, /추가 제안액 15,000원/);
+  assert.match(bill.bytes, /남은 금액 45,000원/);
+  assert.doesNotMatch(bill.bytes, /각인|60,000원/);
+});
+
+test('통화의 최소 단위로 정확하게 계산한다', () => {
+  const r = money({ 견적: [{ ...quote, 금액: '20.30', 통화: 'USD' }], 추가요청: [{ ...add, 단가: '0.01' }],
+    입금: [{ ...pay, 금액: '19.99', 통화: 'USD' }] });
+  assert.match(r.draft, /0\.34 USD/);
+});
+
+test('통화, 합의 범위, 날짜, 중복, 계산 범위가 모호하면 정산을 중단한다', () => {
+  for (const change of [
+    { 입금: [pay, pay] }, { 입금: [pay, { ...pay, 거래번호: '다른번호' }] },
+    { 입금: [{ ...pay, 금액: '2.5' }] }, { 입금: [{ ...pay, 통화: 'USD' }] },
+    { 입금: [{ ...pay, 날짜: '2026-02-29' }] }, { 견적: [quote, quote] },
+    { 견적: [{ ...quote, 금액: '9007199254740991' }] }, { 견적: [{ ...quote, 판: '1.5' }] },
+    { 추가요청: [{ ...add, 내용: '머그컵 제작' }] }, { 추가요청: [{ ...add, 판: '3' }] },
+    { 추가요청: [{ ...add, 수량: '9007199254740991' }] }, { 추가요청: [add, add] },
+  ]) assert.ok(money(change).blocked, JSON.stringify(change));
+});
+
+test('다른 건에 한 거래번호가 중복 배정되면 관련된 두 건 모두 중단한다', () => {
+  const result = cards('balance', { 견적: [quote, { ...quote, 건번호: 'K2' }], 입금: [pay, { ...pay, 건번호: 'K2' }] });
+  assert.equal(result.length, 2);
+  assert.ok(result.every(r => r.blocked && /중복/.test(r.detail)));
+});
+
+test('당일 빈자리에 동의한 대기자 중 시간 전체가 맞는 한 명만 순서대로 보여 준다', () => {
+  const before = structuredClone(queue);
+  const ready = wait();
+  assert.match(ready.draft, /첫손님/);
+  assert.doesNotMatch(ready.draft, /둘째손님/);
+  assert.doesNotMatch(ready.title + ready.detail, /둘째손님/);
+  for (const update of [{ 동의: '' }, { 동의: '아니오' }, { 시작: '14:01' }, { 종료: '14:59' },
+    { 상태: '거절' }, { 날짜: '2026-12-15' }]) {
+    const result = wait({}, {}, { 대기자: [{ ...first, ...update }, second] });
+    assert.match(result.draft, /둘째손님/);
+    assert.doesNotMatch(result.draft, /첫손님/);
+  }
+  assert.deepEqual(queue, before);
+});
+
+test('대기자가 실제로 연락받았을 때만 예약금 대기를 제공하고 재시작 후에도 다음 사람을 막는다', () => {
+  const ready = wait();
+  assert.equal(ready.choices.some(r => r.id === 'hold'), false);
+  assert.equal(ready.choices.some(r => r.id === 'paid'), false);
+  assert.equal(ready.choices.some(r => r.id === 'booked'), false);
+  const sent = choice(ready, 'contact');
+  const contacted = wait(sent);
+  assert.equal(contacted.draft, undefined);
+  assert.match(contacted.title, /첫손님.*응답 대기/);
+  assert.ok(contacted.choices.some(r => r.id === 'hold'));
+  const hold = choice(contacted, 'hold');
+  assert.equal(wait(hold).draft, undefined);
+  assert.match(wait(hold).title, /첫손님.*예약금/);
+  const paid = choice(wait(hold), 'paid');
+  assert.ok(wait(paid).blocked);
+  assert.equal(wait(paid).choices, undefined);
+  assert.match(wait(choice(wait(hold), 'declined')).draft, /둘째손님/);
+  assert.deepEqual(choice(ready, 'contact'), sent);
+});
+
+test('연락 직후 입금한 경우에도 사장님이 직접 입금을 확인해야 다음 안내를 종료한다', () => {
+  const sent = choice(wait(), 'contact');
+  const pending = wait(sent);
+  assert.ok(!pending.blocked);
+  assert.match(pending.choices.find(c => c.id === 'paid').label, /예약금 입금 확인/);
+  const paid = wait(choice(pending, 'paid'));
+  assert.ok(paid.blocked);
+  assert.equal(paid.choices, undefined);
+  assert.equal(paid.draft, undefined);
+  assert.match(paid.detail, /직접 확인한 입금/);
+});
+
+test('엑셀의 한 자리 오전 시각도 정렬과 기한 비교에 두 자리로 쓰고 원문은 보존한다', () => {
+  const morning = {
+    취소자리: [{ ...slot, 시작: '9:30', 종료: '10:30' }],
+    대기자: [{ ...first, 시작: '8:05', 종료: '10:30', 응답기한: base.today + ' 9:05' }],
+  };
+  const before = structuredClone(morning);
+  const early = wait({}, { nowHHmm: '8:59' }, morning);
+  assert.match(early.draft, /09:30~10:30/);
+  assert.equal(early.validUntil, base.today + ' 09:05');
+  assert.equal(wait({}, { nowHHmm: '09:00' }, morning).validUntil, early.validUntil);
+  const contact = choice(early, 'contact');
+  const after = wait(contact, { nowHHmm: '09:05' }, morning);
+  assert.equal(after.validUntil, base.today + ' 09:30');
+  assert.ok(after.choices.some(c => c.id === 'expired'));
+  assert.ok(wait(contact, { nowHHmm: '09:30' }, morning).blocked);
+  assert.deepEqual(morning, before);
+  const tooShort = { ...morning.대기자[0], 종료: '9:45' };
+  assert.ok(wait({}, { nowHHmm: '08:20' }, { ...morning, 대기자: [tooShort] }).blocked);
+  for (const wrong of ['9:5', '24:00', '9:60', '09:61', '9:05:00']) {
+    const invalid = { ...morning.대기자[0], 응답기한: base.today + ' ' + wrong };
+    assert.ok(wait({}, { nowHHmm: '08:20' }, { ...morning, 대기자: [invalid] }).blocked);
+  }
+});
+
+test('기한 경과만으로 자동 배정하지 않고 직접 확인해야 다음 순서로 이동한다', () => {
+  const sent = choice(wait(), 'contact');
+  const after = { nowHHmm: '11:31' };
+  const timedOut = wait(sent, after);
+  assert.equal(timedOut.draft, undefined);
+  assert.ok(!wait(sent).choices.some(r => r.id === 'expired'));
+  assert.match(wait(choice(timedOut, 'expired'), after).draft, /둘째손님/);
+  assert.equal(wait(undefined, after).draft, undefined);
+});
+
+test('응답기한이 없을 때도 시작 직전까지만 안내하고 시작 시각부터 막는다', () => {
+  const data = { 대기자: [second] };
+  const before = wait({}, { nowHHmm: '13:59' }, data);
+  assert.match(before.draft, /둘째손님/);
+  assert.equal(before.validUntil, base.today + ' 14:00');
+  const started = wait({}, { nowHHmm: '14:00' }, data);
+  assert.equal(started.draft, undefined);
+  assert.equal(started.choices, undefined);
+  assert.match(started.detail, /시작 시각이 지났습니다/);
+});
+
+test('대기 중 자료가 바뀌거나 예약·입금 원본이 확인되면 다음 연락을 중단한다', () => {
+  const sent = choice(wait(), 'contact');
+  const changed = wait(sent, {}, { 대기자: [second] });
+  assert.equal(changed.draft, undefined);
+  assert.match(changed.detail, /자료가 달라/);
+  for (const 상태 of ['입금대기', '확정', '마감']) {
+    assert.ok(wait(sent, {}, { 취소자리: [{ ...slot, 상태 }] }).blocked);
+  }
+  for (const 상태 of ['입금완료', '확정']) {
+    assert.ok(wait(sent, {}, { 대기자: [first, { ...second, 상태 }] }).blocked);
+  }
+});
+
+test('이미 연락한 대기자의 원본 기록을 지키고 중복 명단과 잘못된 시각은 차단한다', () => {
+  const active = wait({}, {}, { 대기자: [first, { ...second, 상태: '입금대기' }] });
+  assert.equal(active.draft, undefined);
+  assert.match(active.title, /둘째손님.*예약금/);
+  for (const value of [{ 순서: '2' }, { 대기번호: 'W2' }, { 고객: '둘째손님' },
+    { 시작: '24:01' }, { 응답기한: '2026-02-30 11:00' }]) {
+    assert.ok(wait({}, {}, { 대기자: [{ ...first, ...value }, second] }).blocked);
+  }
+});

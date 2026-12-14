@@ -433,6 +433,14 @@
     "fetch": 1
    }
   },
+  "solio-ops-shop-ocr.cjs": {
+   "kind": "local",
+   "what": "선택한 가게 이미지만 Windows 내장 문자 인식에 전달",
+   "places": {
+    "child": 1,
+    "modules": 1
+   }
+  },
   "solio-shortform-maclock.cjs": {
    "kind": "local",
    "what": "macOS 내보내기 파일 잠금 도우미",

@@ -604,6 +604,7 @@ export function createOrbFaceView(root, { options = {}, look = {}, onAction = ()
   // 2026-12-13부터 이 자리는 「오늘」(solio-today-oneclick-view.mjs)이다. 두 콕핏의 줄을 네 묶음으로 합쳐 한 장에 보인다(메뉴 정리 1단계 3-2절)
   const ocView = createTodayOneclickView(ocEl, p => {
     if (p?.act === 'sweep') onAction('oneclick-sweep');
+    else if (p?.act === 'ops') onAction('today-ops');
     else if (p?.act === 'run') onAction('today-run', p.run);
     else if (p?.act === 'sheet') onAction('today-sheet', p.key);
   }, doc, { reduced: () => reduced(), sheetHost: layers.app });
@@ -3649,6 +3650,7 @@ export function createOrbFaceView(root, { options = {}, look = {}, onAction = ()
     return mode === 'portal' || mode === 'app';
   }
   function dialogOutside() {
+    if (doc?.querySelector?.('.sops-backdrop')) return true;
     const open = doc.querySelector?.('dialog[open]');
     return Boolean(open && !root.contains(open));
   }
@@ -3885,6 +3887,7 @@ export function createOrbFaceView(root, { options = {}, look = {}, onAction = ()
     else if (!on && (!name || !name.contains(event.relatedTarget))) { stage.setHot(null); stage.setFace(null); for (const b of sw.names.children) b.classList.remove('hot'); }
   };
   const onKeyDown = event => {
+    if (doc?.querySelector?.('.sops-backdrop')) return;
     // 다음 키 누름은 앞 Enter의 되돌림 약속을 버린다. 이번 키가 Enter 저장이면 아래에서 다시 적는다(검토 D10)
     enterBack = null;
     if (disposed || event.defaultPrevented || event.isComposing) return;

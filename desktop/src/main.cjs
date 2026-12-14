@@ -951,7 +951,33 @@ function solioShortform(){return solioShortformService??=require('./solio-shortf
 const SOLIO_SHORTFORM_CHANNELS=['snapshot','saveAsset','deleteAsset','plan','render','reviseText','confirmPlatformAiDisclosure','exportVideo','exportBenchmarkDraft','cancel','wipe','dismissNotice'];
 function pcAudit(){return pcAuditService??=require('./pc-audit-desktop.cjs').createDesktopPcAudit({getAuthState:accountStatus,shell,platform:process.platform,onChanged:()=>sendDesktop('synk:pc-audit-changed')});}
 // 솔리오 점검실 · 사무실 원클릭(12-07): AI 도구 연결 · PC 위생 점검, 사무실 최신화, 사이트 생존 점검. 회원은 각 서비스가 getAuthState(accountStatus)에서 시작과 끝에 다시 읽는다
-let oneclickInspectorService=null,siteProbeService=null;
+let oneclickInspectorService=null,siteProbeService=null,opsService=null;
+function solioOps(){
+  return opsService??=require('./solio-ops-host.cjs').createOps({
+    userData:app.getPath('userData'),getAuthState:accountStatus,
+    readApp:async()=>{
+      const [plan,sites,estimate]=await Promise.allSettled([
+        handWiredCall('synk:solio-canon-snapshot',[],()=>solioCanon().snapshot()),
+        handWiredCall('synk:site-probe-snapshot',[],()=>siteProbe().snapshot()),
+        handWiredCall('synk:open-estimate',[],()=>estimateWindow?.opsSnapshot()),
+      ]);
+      return {plan:plan.value,sites:sites.value,estimate:estimate.value};
+    },
+    open:dir=>shell.openPath(dir),
+    pick:async action=>{
+      const held=lifecycle.live(), live=()=>lifecycle.sameKey(lifecycle.live(),held);
+      const title=action==='setup'?'새 사업 폴더를 만들 위치':action==='connect'?'솔리오 사업 자료 폴더':'결과를 저장할 위치';
+      const picked=await dialog.showOpenDialog(window,{title,properties:['openDirectory','createDirectory']});
+      if(!live()||picked.canceled||!picked.filePaths[0])return null;
+      if(action==='export')return {path:picked.filePaths[0]};
+      const response=await dialog.showMessageBox(window,{type:'question',buttons:['취소','연결하기'],cancelId:0,defaultId:0,
+        message:'이 폴더를 현재 계정의 사업 점검에 사용할까요?',
+        detail:picked.filePaths[0]+'\n지정된 업무 표와 납품, 원본, 메일, 증빙, 카드, 가게 폴더를 읽고 결과를 별도 폴더에 저장합니다. 고객에게 직접 발송하지 않습니다.',
+        checkboxLabel:'등록한 공개 홈페이지와 가게의 예약 및 문의 링크에 접속해 모바일 연결 상태도 확인',checkboxChecked:false});
+      return live()&&response.response===1?{path:picked.filePaths[0],online:response.checkboxChecked}:null;
+    }
+  });
+}
 const oneclickViewersFile=()=>require('./sns-health.cjs').defaultViewersFile();
 // 비밀키 위생이 볼 폴더: 이 회원 사무실의 부서 폴더와 등록 폴더. 사무실을 쓰지 않는 회원은 빈 목록(점검할 폴더 없음)이다
 async function oneclickOfficeRoots(){let view;try{view=await officeCall((service,account)=>service.snapshot(account));}catch{return null;}if(view?.ok===false&&['NOT_AVAILABLE','NOT_ALLOWED','LAUNCHER_ONLY','SIGN_IN_REQUIRED'].includes(view.code))return [];if(!view||view.ok===false)return null;if(!view.available)return [];return [...(Array.isArray(view.departments)?view.departments.map(d=>d?.folder):[]),...(Array.isArray(view.roots?.added)?view.roots.added:[])].filter(f=>typeof f==='string');}
@@ -1061,7 +1087,7 @@ const SELF_WIPE=new Set(['synk:solio-chief-wipe','synk:solio-shortform-wipe']);
 const wipeBlocked=new Set();
 function solioHostCall(make,work){if(runtime.clientId!=='platform'||smoke)return {ok:false,code:'LAUNCHER_ONLY'};const status=accountStatus();if(status?.signedIn!==true||!status.account)return {ok:false,code:'SIGN_IN_REQUIRED'};const refused=handRefusal();if(refused)return {ok:false,code:refused};const held=lifecycle.live();return trackSolioServiceResult('host',solioErrorOwnerKey(),Promise.resolve().then(()=>work(writeGuard.outside(make))).catch(()=>({ok:false,code:'NOT_AVAILABLE'})).then(result=>lifecycle.sameKey(lifecycle.live(),held)?result:{ok:false,code:'AUTH_CHANGED'}));}
 // 워크플로우 지도는 화면을 한 번도 열지 않았어도 만들어 알린다. 외부 CLI에 주는 메모리 상태(Live IPC)를 로그아웃 · 계정 전환 즉시 비활성으로 바꾸고, 콜드 스타트에서 로그인 회원의 배정을 올린다
-function solioHostsAccountChanged(state){designCatalogService?.accountChanged();solioExportService?.accountChanged();pcAuditService?.accountChanged();oneclickInspectorService?.accountChanged();siteProbeService?.accountChanged();solioUserPrefsService?.accountChanged();(solioWorkflowService??(runtime.clientId==='platform'&&!smoke?solioWorkflow():null))?.accountChanged();try{(solioMotifService??(runtime.clientId==='platform'&&!smoke?solioMotif():null))?.accountChanged();}catch{}officeRulesService?.accountChanged();const pickKey=solioPickKeyOf(state??accountStatus());if(pickKey!==solioPickAuthKey){solioPickAuthKey=pickKey;solioPickService?.accountChanged();}if(solioChiefService){solioChiefService.accountChanged();sendDesktop('synk:solio-chief-progress',{compartment:null,runId:null,status:'auth_changed',stepId:null});}if(solioShortformService){let changed=true;try{changed=solioShortformService.accountChanged(state)?.changed!==false;}catch{changed=true;}if(changed)sendDesktop('synk:solio-shortform-progress',{storeId:null,runId:null,status:'auth_changed'});}officeHandoffService?.accountChanged(officeLoginOf(state));try{require('./office-feature-harness-clean-host.cjs').keepOnly(officeLoginOf(state)?.synk_user_id??null);}catch{}}
+function solioHostsAccountChanged(state){opsService?.accountChanged();designCatalogService?.accountChanged();solioExportService?.accountChanged();pcAuditService?.accountChanged();oneclickInspectorService?.accountChanged();siteProbeService?.accountChanged();solioUserPrefsService?.accountChanged();(solioWorkflowService??(runtime.clientId==='platform'&&!smoke?solioWorkflow():null))?.accountChanged();try{(solioMotifService??(runtime.clientId==='platform'&&!smoke?solioMotif():null))?.accountChanged();}catch{}officeRulesService?.accountChanged();const pickKey=solioPickKeyOf(state??accountStatus());if(pickKey!==solioPickAuthKey){solioPickAuthKey=pickKey;solioPickService?.accountChanged();}if(solioChiefService){solioChiefService.accountChanged();sendDesktop('synk:solio-chief-progress',{compartment:null,runId:null,status:'auth_changed',stepId:null});}if(solioShortformService){let changed=true;try{changed=solioShortformService.accountChanged(state)?.changed!==false;}catch{changed=true;}if(changed)sendDesktop('synk:solio-shortform-progress',{storeId:null,runId:null,status:'auth_changed'});}officeHandoffService?.accountChanged(officeLoginOf(state));try{require('./office-feature-harness-clean-host.cjs').keepOnly(officeLoginOf(state)?.synk_user_id??null);}catch{}}
 // 「이 PC의 내 자료 지우기」(설계 5-1절). 치프와 숏폼의 자기 지우기도 같은 차례를 그 제품 범위로 쓴다. 무엇을 지우는지와 차례는 data-wipe.cjs, 묻는 창과 알림은 data-wipe-desktop.cjs다
 const wipeSeeds=()=>{const partner=require('./chatgpt-partner.json');return {configFingerprint:authConfig?.fingerprint||'unconfigured',chatgptClientId:partner?.clientId,chatgptIssuer:partner?.issuer};};
 let dataWipeService=null;
@@ -1092,6 +1118,7 @@ function handWiredWipes(){
     row('mentor',own,()=>{solioMentorService=null;}),
     row('prefs',own,()=>solioUserPrefsService?.accountChanged()),
     row('workflow',own,()=>{const service=solioWorkflowService;solioWorkflowService=null;return service?.dispose();}),
+    row('ops',own,()=>{const service=opsService;opsService=null;service?.accountChanged();}),
     row('site-probe',own,()=>{const service=siteProbeService;siteProbeService=null;service?.accountChanged();}),
     row('billing',own,()=>{const service=billingAssistant;billingAssistant=null;return service?.close();}),
     row('chatgpt',own,()=>{const service=chatgptConnection;chatgptConnection=undefined;service?.close();}),
@@ -2028,6 +2055,8 @@ function createWindow(){
     'synk:oneclick-inspect-snapshot':()=>solioHostCall(oneclickInspector,service=>service.snapshot()),
     'synk:oneclick-inspect-run':input=>solioHostCall(oneclickInspector,service=>service.run(input)),
     'synk:oneclick-refresh-office':input=>solioHostCall(oneclickInspector,service=>service.refreshOffice(input)),
+    'synk:solio-ops-snapshot':()=>solioHostCall(solioOps,service=>service.snapshot()),
+    'synk:solio-ops-run':input=>solioHostCall(solioOps,service=>service.run(input)),
     'synk:site-probe-snapshot':()=>solioHostCall(siteProbe,service=>service.snapshot()),
     'synk:site-probe-add':input=>solioHostCall(siteProbe,service=>service.add(input)),
     'synk:site-probe-remove':input=>solioHostCall(siteProbe,service=>service.remove(input)),

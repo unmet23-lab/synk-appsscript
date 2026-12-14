@@ -1,0 +1,230 @@
+'use strict';
+const path=require('node:path');
+const {randomUUID}=require('node:crypto');
+const {fsp,createLogin,memberBase,readMemberJson,writeAtomic,createLine}=require('./solio-member-file.cjs');
+const {load,stamp,publish,error,templates}=require('./solio-ops-files.cjs');
+const {hash,fromApp,addMail,addStatements,localDay,mobileSites}=require('./solio-ops-sources.cjs');
+const outputFolders=Object.freeze({lead:'고객 연락',balance:'변경 견적과 잔금',shop:'가게 점검',delivery:'납품',tax:'정산',wait:'빈자리 안내',faq:'반복 질문',work:'업종별 업무'});
+const kinds=Object.keys(outputFolders);
+const commands=new Set(['setup','connect','open','disconnect','month','export','choose','saveRecipe','runRecipe','removeRecipe']);
+const validKinds=ks=>Array.isArray(ks)&&ks.length>0&&ks.length<=kinds.length&&new Set(ks).size===ks.length&&ks.every(k=>kinds.includes(k));
+const validMonth=m=>typeof m==='string'&&/^(?:19|20)\d\d-(?:0[1-9]|1[0-2])$/.test(m);
+const validName=s=>typeof s==='string'&&s.trim()&&s.length<=32&&!/[\x00-\x1f]/.test(s);
+const stale=()=>error('STALE','자료가 바뀌었습니다. 다시 읽고 내용을 확인해 주세요.');
+const cancel=()=>error('CANCELLED','취소했습니다.');
+const invalid=()=>error('VALUE','선택한 항목을 다시 확인해 주세요.');
+function validate(input){
+  const {action,id,revision,choice}=input||{};
+  if(!commands.has(action)||typeof revision!=='string'||!/^[0-9a-f]{24}$/.test(revision))throw invalid();
+  if(['choose','export','runRecipe','removeRecipe'].includes(action)&&(typeof id!=='string'||!/^[-a-zA-Z0-9_.]{1,100}$/.test(id)))throw invalid();
+  if(action==='choose'&&(typeof choice!=='string'||!/^[-a-zA-Z0-9_]{1,40}$/.test(choice)))throw invalid();
+  if(action==='saveRecipe'&&(!validName(input.name)||!validKinds(input.kinds)))throw invalid();
+  if(action==='month'&&!validMonth(input.month))throw invalid();
+}
+function view(card){
+  const {id,title,kind,detail,draft,label,blocked}=card;
+  return {id,title,kind,detail,draft:blocked?undefined:draft,label,blocked:!!blocked,
+    canExport:!blocked&&!!(card.make||card.outputs?.length||draft),
+    choices:blocked?[]:(card.choices||[]).map(({id,label})=>({id,label}))};
+}
+const emptyStore=()=>({version:1,folder:null,state:{},history:[],recipes:[],month:''});
+function checkedStore(doc){
+  if(doc===null)return emptyStore();
+  if(doc.version!==1||!Array.isArray(doc.recipes)||!Array.isArray(doc.history)||!doc.state||typeof doc.state!=='object'||
+    doc.recipes.some(r=>!validKinds(r.kinds)||!validName(r.name))||doc.folder&&typeof doc.folder.path!=='string')throw error('BROKEN','저장된 연결 정보를 읽지 못했습니다.');
+  return doc;
+}
+function suggest(doc,available,canon){
+  const used=[...new Set([...doc.history].reverse())].reverse().filter(k=>available.has(k));
+  if(used.length)return used;
+  const order=/예약|스튜디오|미용|네일|사진/.test(canon.industry)?['wait','lead','faq','shop']:
+    /제작|디자인|영상|개발/.test(canon.industry)?['balance','delivery','lead']:['work','lead','shop','faq'];
+  return order.filter(k=>available.has(k));
+}
+function createOps({userData,getAuthState,pick,open,readApp,now=()=>new Date(),checkSites=mobileSites,domains}){
+  const login=createLogin(getAuthState), queue=createLine(), base=memberBase(fsp,userData,'SolioOps');
+  const modules=domains||[require('./solio-ops-sales.cjs'),require('./solio-ops-pack.cjs'),require('./solio-ops-shop.cjs'),require('./solio-ops-work.cjs')];
+  const schemas=Object.assign({},...modules.map(d=>d.schemas)), guide=Object.assign({},...modules.map(d=>d.guide));
+  let controller=new AbortController(), evidence=null;
+  function accountChanged(){evidence=null;controller.abort();controller=new AbortController();}
+  async function execute(input){
+    const held=login.login(), signal=controller.signal;
+    const guard=()=>{if(signal.aborted||!login.same(held))throw error('AUTH_CHANGED','로그인한 계정이 바뀌었습니다.');};
+    if(!held)return {ok:false,code:'SIGN_IN_REQUIRED',message:'로그인한 뒤 이용해 주세요.'};
+    try{
+      if(input!==undefined)validate(input);
+      return await queue(held.id,async()=>{
+        guard();
+        const doc=checkedStore(await readMemberJson(fsp,base,held.id,512*1024));
+        guard();
+        const save=async()=>{
+          const text=JSON.stringify(doc);
+          if(Buffer.byteLength(text)>512*1024)throw error('LIMIT','저장된 처리 기록이 많습니다. 완료한 건을 자료에서 정리해 주세요.');
+          await writeAtomic(fsp,base,held.id,text,()=>!signal.aborted&&login.same(held));
+          guard();
+        };
+        async function inspect(){
+          guard();
+          const clock=now(), today=localDay(clock), month=doc.month||today.slice(0,7);
+          const notices=[], excluded=new Set();
+          function exclude(name,reason){
+            const blocked={카드:['tax'],증빙:['tax'],가게:['shop','faq'],메일:['lead','faq','tax'],원본:['delivery'],납품:['delivery','work-3']}[name];
+            for(const k of blocked)excluded.add(k);
+            notices.push(name+' 자료가 필요한 업무는 보류했습니다. '+reason);
+          }
+          const app=fromApp(await readApp(),notices);guard();
+          const ctx={today,month,nowHHmm:clock.toTimeString().slice(0,5),tables:{},files:[],state:doc.state,signal,
+            canon:app.canon,sites:app.sites};
+          let digest='',unavailable=false;
+          const cards=[...app.cards];
+          if(doc.folder){
+            try{
+              const payload=await load(doc.folder.path,doc.folder.stamp,schemas,guard);
+              digest=payload.digest;ctx.tables=payload.tables;ctx.files=payload.files;
+              for(const issue of payload.failed)exclude(issue.name,issue.reason);
+              for(const [group,add] of [['카드',addStatements],['메일',addMail]]){
+                try{add(ctx,notices,cards);}catch(e){guard();exclude(group,e.ops?e.message:'파일 형식을 확인하세요.');}
+              }
+            }catch(e){
+              guard();unavailable=true;
+              notices.push(e.ops?e.message:'폴더를 읽지 못했습니다. 연결 상태와 접근 권한을 확인해 주세요.');
+            }
+          }else notices.push('업무 폴더를 연결하면 문의와 예약, 견적, 납품, 정산 자료를 함께 확인합니다.');
+          if(!unavailable){
+            // A button should use the same public page and OCR evidence the owner just saw.
+            // Snapshot, another account, another folder or changed inputs always start a new read.
+            const sourceKey=hash(JSON.stringify([held.id,held.generation,doc.folder,digest,app.sites,today]));
+            if(!input||evidence?.key!==sourceKey||Date.now()-evidence.at>5*60*1000)
+              evidence={key:sourceKey,at:Date.now(),pages:new Map(),ocr:new Map()};
+            const session=evidence;
+            ctx.ocr=session.ocr;
+            async function probe(links){
+              const key=JSON.stringify(links);
+              if(!session.pages.has(key))session.pages.set(key,await checkSites(links,signal));
+              guard();
+              return session.pages.get(key);
+            }
+            if(doc.folder?.online&&ctx.sites.length){
+              const other=ctx.sites.slice(10);
+              if(other.length)notices.push('등록한 공개 주소 중 첫 10개를 새로 확인했습니다. 나머지는 이전 확인 결과입니다.');
+              ctx.sites=[...await probe(ctx.sites.slice(0,10)),...other];
+            }
+            guard();
+            const links=modules.flatMap(d=>d.links?.(ctx)||[]);
+            const urls=[...new Map(links.map(s=>[s.url,s])).values()].filter(s=>!ctx.sites.some(t=>t.url===s.url));
+            if(urls.length>10)notices.push('가게 링크는 앞에서 10개까지 직접 확인했습니다.');
+            if(urls.length&&doc.folder?.online){
+              const live=await probe(urls.slice(0,10));guard();
+              ctx.sites=[...ctx.sites,...live.map(({text,...s})=>s)];
+            }else if(urls.length)notices.push('공개 링크의 모바일 접속 확인은 폴더를 다시 연결할 때 켤 수 있습니다.');
+            ctx.facts=excluded.has('shop')?null:modules.find(mod=>mod.replyFacts)?.replyFacts(ctx);
+            for(const mod of modules){cards.push(...await mod.build(ctx));guard();}
+          }
+          const emptyInput=!Object.values(ctx.tables).some(t=>t?.length)&&!ctx.files.length;
+          const primary={lead:['문의','후속'],wait:['취소자리','대기자'],balance:['견적','입금','추가요청'],delivery:['납품'],tax:['카드거래','영수증'],faq:['문의']};
+          for(let i=cards.length-1;i>=0;i--){
+            const c=cards[i];
+            const unused=c.blocked&&primary[c.kind]&&!primary[c.kind].some(k=>ctx.tables[k]?.length)&&!(c.kind==='faq'&&ctx.tables.문의&&emptyInput);
+            if(unused||c.id==='shop-audit'&&c.blocked||excluded.has(c.id)||excluded.has(c.kind))cards.splice(i,1);
+          }
+          if(doc.folder&&!unavailable&&emptyInput)notices.push('사업자료.xlsx에서 필요한 시트에 입력한 뒤 저장하고 다시 점검해 주세요.');
+          if(new Set(cards.map(c=>c.id)).size!==cards.length)throw error('DUPLICATE','중복된 업무 번호를 확인해 주세요.');
+          const rows=cards.map(view);
+          if(unavailable)for(const row of rows)row.canExport=false;
+          const revision=hash(JSON.stringify([held.id,held.generation,doc,today,digest,app.canon,rows,notices,ctx.sites.map(({text,...item})=>item)]));
+          const unique=[...new Set(notices)].slice(0,15);
+          if(notices.length>15)unique.push('자료 확인 안내가 더 있습니다. 표시된 내용을 먼저 확인해 주세요.');
+          return {cards,digest,unavailable,data:{revision,asOf:today,month,source:doc.folder?path.basename(doc.folder.path):'',
+            cards:rows,notices:unique,recipes:doc.recipes,suggestion:suggest(doc,new Set(rows.filter(r=>r.canExport).map(r=>r.kind)),ctx.canon),message:''}};
+        }
+        const current=await inspect();
+        async function verifySource(selected){
+          if(doc.folder){
+            const latest=await load(doc.folder.path,doc.folder.stamp,schemas,guard);
+            if(latest.digest!==current.digest)throw stale();
+          }
+          guard();
+          const date=now();
+          const clock=localDay(date)+' '+date.toTimeString().slice(0,5);
+          if(current.data.asOf!==localDay(date)||selected.some(c=>c.validUntil&&c.validUntil<=clock))throw stale();
+        }
+        const result=(snapshot,message='')=>{guard();return {ok:true,data:{...snapshot.data,message}};};
+        if(input===undefined)return result(current);
+        const {action,id,choice}=input;
+        if(input.revision!==current.data.revision)throw stale();
+        let message='';
+        if(action==='connect'||action==='setup'){
+          const answer=await pick(action);
+          guard();if(!answer)throw cancel();
+          const dir=action==='setup'?await publish(answer.path,'솔리오 사업 자료',templates(schemas,guide),guard,true):answer.path;
+          const folder={path:dir,stamp:stamp(dir),online:answer.online===true};
+          if(action==='connect')await load(dir,folder.stamp,schemas,guard);
+          if(doc.folder?.stamp!==folder.stamp){doc.state={};doc.history=[];}
+          doc.folder=folder;
+          await save();
+          if(action==='setup'){guard();await open(dir);}
+          message=action==='setup'?'사업자료.xlsx를 만들었습니다. 필요한 시트에 입력하고 저장한 뒤 다시 읽어 주세요.':'업무 폴더를 연결했습니다.';
+        }else if(action==='disconnect'){
+          doc.folder=null;doc.state={};doc.history=[];
+          message='연결을 해제했습니다. 기존 파일은 그대로 있습니다.';
+          await save();
+        }else if(action==='open'){
+          if(!doc.folder||stamp(doc.folder.path)!==doc.folder.stamp)throw stale();
+          guard();
+          if(await open(doc.folder.path))throw error('OPEN','자료 폴더를 열지 못했습니다.');
+          return result(current);
+        }else if(action==='month'){
+          doc.month=input.month;await save();
+        }else if(action==='saveRecipe'){
+          if(doc.recipes.length>=20||doc.recipes.some(r=>r.name===input.name.trim()))throw error('RECIPE','다른 이름을 쓰거나 기존 버튼을 정리해 주세요. 최대 20개까지 만들 수 있습니다.');
+          doc.recipes.push({id:randomUUID(),name:input.name.trim(),kinds:input.kinds});
+          await save();message='다음에도 이 순서로 준비할 수 있습니다.';
+        }else if(action==='removeRecipe'){
+          doc.recipes=doc.recipes.filter(r=>r.id!==id);await save();message='전용 버튼을 지웠습니다.';
+        }else if(action==='choose'){
+          const card=current.cards.find(c=>c.id===id&&!c.blocked);
+          const selected=card?.choices?.find(c=>c.id===choice);
+          if(!selected?.key||current.unavailable)throw invalid();
+          await verifySource([card]);
+          if(selected.value===null)delete doc.state[selected.key];else doc.state[selected.key]=selected.value;
+          await save();message='처리 상태를 반영했습니다.';
+        }else{
+          if(current.unavailable)throw error('FOLDER','연결한 자료 폴더를 읽을 수 없습니다. 폴더 위치와 접근 권한을 확인해 주세요.');
+          const recipe=doc.recipes.find(r=>r.id===id);
+          if(action==='runRecipe'&&!recipe)throw invalid();
+          const chosen=action==='export'?current.cards.filter(c=>c.id===id):
+            recipe.kinds.flatMap(k=>current.cards.filter(c=>c.kind===k&&view(c).canExport));
+          if(!chosen.length||chosen.some(c=>!view(c).canExport))throw error('EMPTY','먼저 자료와 확인할 항목을 점검해 주세요. 지금 저장할 결과가 없습니다.');
+          const missing=action==='runRecipe'?recipe.kinds.filter(k=>!chosen.some(c=>c.kind===k)):[];
+          const target=doc.folder?.path;
+          let parent=target;
+          if(!parent){
+            parent=(await pick('export'))?.path;guard();if(!parent)throw cancel();
+          }
+          const outputs=[];
+          for(const [index,card] of chosen.entries()){
+            const files=card.make?await card.make():card.outputs?.length?card.outputs:[{name:'안내문.txt',bytes:card.draft}];
+            guard();
+            if(!files.length)throw invalid();
+            const folder=chosen.length>1?String(index+1).padStart(String(chosen.length).length,'0')+' '+outputFolders[card.kind]+'/':'';
+            for(const f of files)outputs.push({name:folder+f.name,bytes:f.bytes});
+          }
+          await verifySource(chosen);
+          const out=await publish(parent,'솔리오 결과 '+current.data.asOf,outputs,guard);
+          message=chosen.length+'건을 '+path.basename(out)+' 폴더에 저장했습니다. 외부로 전송하지 않았습니다.';
+          if(missing.length)message+=' 준비할 자료가 없는 업무 '+missing.length+'종은 제외했습니다.';
+          doc.history=[...doc.history,...new Set(chosen.map(c=>c.kind))].slice(-20);
+          try{await save();}catch{guard();message+=' 최근 사용 순서는 저장하지 못했습니다.';}
+          guard();
+          if(await open(out).catch(()=>true))message+=' 결과 폴더를 직접 열어 주세요.';
+        }
+        return result(await inspect(),message);
+      });
+    }catch(e){
+      if(signal.aborted||!login.same(held))return {ok:false,code:'AUTH_CHANGED',message:'로그인한 계정이 바뀌었습니다.'};
+      return e.ops?{ok:false,code:e.code,message:e.message}:{ok:false,code:'STORAGE',message:'자료 처리에 실패했습니다. 폴더 권한과 양식을 확인해 주세요.'};
+    }
+  }
+  return {snapshot:()=>execute(),run:input=>execute(input??null),accountChanged};
+}
+module.exports={createOps,validate};

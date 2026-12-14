@@ -1273,6 +1273,33 @@ contextBridge.exposeInMainWorld('synkDesktop',Object.freeze({
     onChanged:callback=>subscribe('synk:oneclick-inspect-changed',callback),
   }),
   // 솔리오 사무실 원클릭(12-07): 내 사이트와 공개 링크 생존 점검. 주소와 이름, 안전한 번호만 건너간다
+  solioOps:Object.freeze({
+    snapshot:()=>ipcRenderer.invoke('synk:solio-ops-snapshot'),
+    run:input=>{
+      if(!solioPlain(input)||typeof input.revision!=='string'||!/^[0-9a-f]{24}$/.test(input.revision))return solioInvalid();
+      const {action,revision,id,choice,month,kinds,name}=input;
+      if(!['setup','connect','open','disconnect','month','export','choose','saveRecipe','runRecipe','removeRecipe'].includes(action))return solioInvalid();
+      const value={action,revision};
+      if(['choose','export','runRecipe','removeRecipe'].includes(action)){
+        if(typeof id!=='string'||!/^[-a-zA-Z0-9_.]{1,100}$/.test(id))return solioInvalid();
+        value.id=id;
+      }
+      if(action==='choose'){
+        if(typeof choice!=='string'||!/^[-a-zA-Z0-9_]{1,40}$/.test(choice))return solioInvalid();
+        value.choice=choice;
+      }
+      if(action==='month'){
+        if(typeof month!=='string'||!/^\d{4}-(?:0[1-9]|1[0-2])$/.test(month))return solioInvalid();
+        value.month=month;
+      }
+      if(action==='saveRecipe'){
+        if(!Array.isArray(kinds)||!kinds.length||kinds.length>8||!kinds.every(k=>['lead','balance','shop','delivery','tax','wait','faq','work'].includes(k))||
+          typeof name!=='string'||!name.trim()||name.length>32)return solioInvalid();
+        value.kinds=kinds.slice();value.name=name;
+      }
+      return ipcRenderer.invoke('synk:solio-ops-run',value);
+    }
+  }),
   siteProbe:Object.freeze({
     snapshot:()=>ipcRenderer.invoke('synk:site-probe-snapshot'),
     add:input=>{const value=siteProbeAdd(input);return value?ipcRenderer.invoke('synk:site-probe-add',value):solioInvalid();},

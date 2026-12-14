@@ -455,3 +455,96 @@ test('옛 이름: 오늘, 펼침, 찾기, 머리 아래 줄, 더 보기의 보�
   for (const word of ['점검실', '원클릭', '사무실', '커스텀']) assert.ok(palette(h, word).some(i => i.run?.kind === 'nav' && i.run?.target === 'oneclick'), word);
   assert.ok(palette(h, '디자인실').some(i => i.run?.kind === 'nav' && i.run?.target === 'design'), '디자인실');
 });
+
+test('사업 점검은 다리가 있는 회원 화면에만 보이며 앞 계정의 늦은 응답은 버린다',async t=>{
+  const old=await enter(t);
+  assert.equal(old.room().today.ops,undefined);
+  let resolve,reads=0;
+  const first=new Promise(done=>{resolve=done;});
+  const api={snapshot:async()=>++reads===1?first:{ok:true,data:{source:'새 계정',cards:[{canExport:true}]}}};
+  const h=await enter(t,{productBridges:{solioOps:api}});
+  assert.equal(reads,1);
+  h.face.setState(signedIn(OTHER,2));
+  await settle(28);
+  const current=h.room().today.ops;
+  assert.match(current,/1건/);
+  resolve({ok:true,data:{source:'이전 계정',cards:[{blocked:true},{blocked:true}]}});
+  await settle(18);
+  assert.equal(h.room().today.ops,current);
+  assert.equal(reads,2);
+});
+test('사업 점검을 다시 읽으면 첫 오류를 해소하고 급한 응답만 함께 표시한다',async t=>{
+  let reads=0;
+  const api={snapshot:async()=>++reads===1?{ok:false}:{ok:true,data:{source:'자료',cards:[{choices:[{id:'check'}]}]}}};
+  const h=await enter(t,{productBridges:{solioOps:api}});
+  assert.match(h.room().today.ops,/다시/);
+  assert.equal(h.face.handle('oneclick-sweep'),true);
+  await until(()=>/1건/.test(h.room().today.ops),'점검이 끝나도 첫 오류가 남았습니다.');
+  assert.equal(reads,2);
+});
+
+test('사업 점검 안에서만 Tab과 Shift+Tab이 돌고 필터 변경과 닫기 뒤에도 초점을 잃지 않는다', async t => {
+  const { createMiniWindow, MiniKeyboardEvent } = await import('./fixtures/mini-dom.mjs');
+  const { mountOpsPanelForTest } = await import('../renderer/solio-ops-panel.mjs');
+  const { document: doc } = createMiniWindow();
+  const trigger = doc.createElement('button');
+  doc.body.appendChild(trigger);
+  trigger.focus();
+  const data = { source:'연습', month:'2026-12', asOf:'2026-12-14', cards:[
+    {id:'c1', kind:'lead', title:'문의'},
+    {id:'c2', kind:'tax', title:'정산'}
+  ] };
+  const panel = mountOpsPanelForTest({ data }, doc.body);
+  t.after(() => panel.destroy());
+  const key = (name, shiftKey = false) => {
+    const event = new MiniKeyboardEvent('keydown', { key:name, shiftKey, bubbles:true, cancelable:true });
+    doc.activeElement.dispatchEvent(event);
+    return event.defaultPrevented;
+  };
+  const first = doc.activeElement;
+  assert.ok(panel.root.contains(first));
+  assert.ok(key('Tab', true));
+  assert.ok(panel.root.contains(doc.activeElement) && first !== doc.activeElement);
+  assert.ok(key('Tab'));
+  assert.ok(first === doc.activeElement);
+  const tax = () => panel.root.querySelector('[data-filter-kind="tax"]');
+  tax().focus();
+  tax().click();
+  assert.ok(doc.activeElement === tax());
+  const held = new MiniKeyboardEvent('keydown', { key:'Enter', repeat:true, bubbles:true, cancelable:true });
+  doc.activeElement.dispatchEvent(held);
+  assert.equal(held.defaultPrevented,true);
+  assert.equal(panel.root.querySelector('.sops-detail-pane').dataset.cardId, 'c2');
+  assert.ok(panel.root.contains(doc.activeElement));
+  key('Escape');
+  assert.ok(!doc.body.contains(panel.root));
+  assert.ok(trigger === doc.activeElement);
+  assert.equal(key('Tab'), false);
+});
+
+test('정산 월을 이번 달로 되돌리고 확인이 필요한 항목을 목록에서 알 수 있다', async t => {
+  const { createMiniWindow } = await import('./fixtures/mini-dom.mjs');
+  const { mountOpsPanelForTest } = await import('../renderer/solio-ops-panel.mjs');
+  const { document: doc } = createMiniWindow();
+  const data = { revision:'before', source:'연습', month:'2026-11', asOf:'2026-12-14', cards:[
+    {id:'tx', kind:'tax', title:'영수증 대조', blocked:true, detail:'파일 이름을 확인하세요.'},
+  ] };
+  const sent = [];
+  const api = {
+    snapshot: async () => ({ok:true, data}),
+    run: async input => {
+      sent.push(input);
+      return {ok:true, data:{...data, month:input.month, revision:'after'}};
+    },
+  };
+  const panel = mountOpsPanelForTest({ data, api }, doc.body);
+  t.after(() => panel.destroy());
+  assert.match(panel.root.querySelector('.sops-card-row').textContent, /확인 필요/);
+  assert.doesNotMatch(panel.root.textContent, /선행 확인 항목/);
+  const reset = () => panel.root.querySelector('[data-ops-action="monthReset"]');
+  reset().click();
+  await tick();
+  assert.deepEqual(sent, [{action:'month', revision:'before', month:'2026-12'}]);
+  assert.equal(reset().disabled, true);
+  assert.equal(panel.root.querySelector('.sops-month-input').value, '2026-12');
+});
