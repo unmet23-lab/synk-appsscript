@@ -1308,6 +1308,24 @@ test('일꾼은 흠장부와 최종본검사를 실행하고 형제 SYNK-talk �
   assert.deepEqual([r.시험, r.통과, r.건너뜀], [6, 6, 0]);
 });
 
+test('일꾼은 예약사본의 Windows 폴더 잠금 검증을 PC에서 실행하고 그 실패를 반영한다', (t) => {
+  const 잠금 = 'tests/예약사본.test.js', 보통 = 'tests/다른.test.js';
+  const root = 저장소(t, {
+    [잠금]: "require('node:test')('잠금 실패', () => { throw Error('잠금 누락'); });\n",
+    [보통]: "require('node:test')('됨', () => {});\n",
+  });
+  const 기록 = [];
+  const 일꾼 = { 실행: (입력) => {
+    기록.push([입력.시험, 입력.이PC전용]);
+    return 일꾼답([[일꾼TAP([['서버 시험', true]]), 0]]);
+  } };
+  const r = 관련.돌리기({ root, 시험: [잠금, 보통], 자리: false, 일꾼 });
+  assert.deepEqual(기록, [[[보통], [잠금]]]);
+  assert.equal(r.일꾼.이PC.파일, 1);
+  assert.equal(r.통과함, false);
+  assert.equal(r.실패[0].이름, '잠금 실패');
+});
+
 test('일꾼 — 학교 화면 브라우저 시험은 서버로 보내지 않고 처음부터 이 PC에 맡긴다(서버는 브라우저를 못 띄워 29건이 모두 깨졌다, 12-05)', (t) => {
   const 학교 = 'experiences/school-front/school.browser.test.mjs', 보통 = 'tests/다른.test.js';
   const root = 저장소(t, { [학교]: "import test from 'node:test';\ntest('학교', () => {});\n", [보통]: "require('node:test')('됨', () => {});\n" });
@@ -1398,6 +1416,11 @@ test('일꾼 CLI는 같은 크기·수정 시각·숨긴 변경과 실행 중 �
   fs.copyFileSync(require.resolve('../tools/일꾼시험.js'), 실행기파일);
   // 임시 사본의 실행기는 사본 안에 둔 정적 require 한 줄을 별도 프로세스로 돌려 부른다(__dirname이 사본을 가리켜야 HEAD 희소 규칙을 본다)
   const 사본실행 = (원천, ...인자) => {
+    // Windows에서 Git 쓰기 수를 정할 때 쓰는 실제 모듈도 실행기 옆에 둔다. 시험할 커밋은 바꾸지 않는다.
+    fs.mkdirSync(path.join(원천, 'tools/lib'), { recursive: true });
+    for (const 이름 of ['ego차례.js', '관련시험몰이.cjs']) {
+      fs.copyFileSync(path.join(__dirname, '../tools/lib', 이름), path.join(원천, 'tools/lib', 이름));
+    }
     const 부름 = path.join(원천, 'tools', '사본부름.cjs');
     fs.writeFileSync(부름, "const r = require('./일꾼시험.js').PC커밋시험(...JSON.parse(process.argv[2]));\nrequire('node:fs').writeFileSync(process.argv[3], JSON.stringify(r));\n");
     const 답 = path.join(원천, '.git', '사본답.json');

@@ -38,6 +38,20 @@ function git(root, args, 옵션 = {}) {
   return spawnSync('git', args, { cwd: root, encoding: 'utf8', windowsHide: true, maxBuffer: 64 << 20, timeout: 120000, ...옵션 });
 }
 
+// 임시 클론에서 파일을 쓰는 명령에만 적용한다. 시험 프로세스나 저장소 설정에는 전달하지 않는다.
+function 격리Git인자(폴더, args, env, 플랫폼 = process.platform, 코어 = os.availableParallelism?.() ?? 1, 실행 = git) {
+  if (플랫폼 !== 'win32' || !['checkout', 'sparse-checkout'].includes(args[0]) ||
+      require('./lib/ego차례.js').가드꺼짐(env)) return args;
+  // 동시 쓰기는 가용 코어의 1/4 이내로 제한한다. 명시된 로컬 상한도 넘지 않는다.
+  const 상한 = env.SYNK_LOCAL_TEST_CONCURRENCY == null ? 5 : require('./lib/관련시험몰이.cjs').로컬상한(env, 플랫폼);
+  const 수 = Math.min(5, Math.floor(코어 / 4), 상한);
+  if (!Number.isInteger(수) || 수 < 2) return args;
+  // 명시된 Git 설정을 우선한다. 조회 실패 때도 원래 명령을 보낸다.
+  const 설정 = 실행(폴더, ['config', '--get', 'checkout.workers'], { env, timeout: 5000 });
+  if (설정.status !== 1 || 설정.error || 설정.stderr) return args;
+  return ['-c', 'checkout.workers=' + 수, ...args];
+}
+
 /** origin 주소가 GitHub의 이 저장소인가 — 다른 호스트의 같은 이름은 아니다. */
 const 우리저장소인가 = (url) => 우리저장소.test(String(url || '').trim());
 
@@ -294,7 +308,7 @@ function PC커밋시험(root, 머리, 시험) {
     if (p.status !== 0 || p.error) throw Error(`PC 시험 ${단계} 실패 — ${(p.error?.message || String(p.stderr || '').trim()).slice(-500)}`);
     return p.stdout;
   };
-  const git실행 = (args, opts) => 확인(git(사본, args, { env, timeout: 600000, ...opts }), args[0]);
+  const git실행 = (args, opts) => 확인(git(사본, 격리Git인자(사본, args, env), { env, timeout: 600000, ...opts }), args[0]);
   try {
     git실행(['clone', '-q', '--shared', '--no-checkout', '--single-branch', '--no-tags', '--', 원본, '.']);
     git실행(['config', 'core.longpaths', 'true']);
@@ -362,13 +376,55 @@ function 격리환경() {
   return env;
 }
 
+function 격리기본경고(사유) {
+  process.stderr.write('[일꾼] 격리 사본을 기본 임시 폴더에 만든다 (' + 사유 + ')\n');
+  return null;
+}
+
+// 별도 SSD를 검증해 등록한 PC만 사용한다. 경로가 바뀌거나 용량이 부족하면 종전 임시 폴더에 만든다.
+function 격리전용부모(원본, env, { 플랫폼 = process.platform, 기본 = os.tmpdir(), 파일 = fs } = {}) {
+  if (플랫폼 !== 'win32' || !env.LOCALAPPDATA || require('./lib/ego차례.js').가드꺼짐(env)) return null;
+  const win = path.win32;
+  let 표;
+  try { 표 = JSON.parse(파일.readFileSync(win.join(env.LOCALAPPDATA, 'synk', 'isolated-test-root.json'), 'utf8')); }
+  catch (e) { return e.code === 'ENOENT' ? null : 격리기본경고('등록 정보 읽기 실패'); }
+  try {
+    const p = 표.dir;
+    if (표.version !== 1 || typeof p !== 'string' || !/^[A-Za-z]:\\/.test(p) || win.dirname(p) === p ||
+        win.parse(p).root.toLowerCase() === win.parse(기본).root.toLowerCase() ||
+        파일.realpathSync.native(p) !== p) return 격리기본경고('등록 경로 불일치');
+    const 상대 = win.relative(원본, p);
+    if (!win.isAbsolute(상대) && !상대.startsWith('..\\')) return 격리기본경고('원본과 경로 겹침');
+    const d = 파일.lstatSync(p, { bigint: true });
+    if (!d.isDirectory() || d.isSymbolicLink() || !d.ino || String(d.dev) !== 표.dev ||
+        String(d.ino) !== 표.ino || String(d.birthtimeNs) !== 표.birthtimeNs) return 격리기본경고('전용 폴더 교체');
+    const 공간 = 파일.statfsSync(p);
+    return 공간.bavail * 공간.bsize >= 12 * 1024 ** 3 ? p : 격리기본경고('여유 공간 12GiB 미만');
+  } catch { return 격리기본경고('전용 폴더 확인 실패'); }
+}
+
+function 격리임시폴더(전용) {
+  if (전용) {
+    try { return fs.mkdtempSync(path.join(전용, 'synk-격리시험-')); } catch { 격리기본경고('전용 위치에 생성 실패'); }
+  }
+  return fs.mkdtempSync(path.join(fs.realpathSync.native(os.tmpdir()), 'synk-격리시험-'));
+}
+
 /** 빈 격리 사본을 연다 → { 사본, 원본, 닫기 }. 원본의 객체를 빌려 쓰는(--shared) 체크아웃 없는 클론이다. */
-function 격리사본만들기(root) {
+function 격리사본만들기(root, 부모찾기 = 격리전용부모) {
   const 원본 = fs.realpathSync(root);
-  const 폴더 = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'synk-격리시험-')));
   const env = 격리환경();
+  const 폴더 = 격리임시폴더(부모찾기(원본, env));
+  const 생성 = fs.lstatSync(폴더, { bigint: true });
+  if (!생성.isDirectory() || fs.realpathSync.native(폴더) !== 폴더) throw Error('격리 시험 임시 폴더 경로가 달라졌다');
   const 닫기 = () => {
-    try { fs.rmSync(폴더, { recursive: true, force: true, maxRetries: 6, retryDelay: 150 }); } catch (e) {
+    try {
+      const 지금 = fs.lstatSync(폴더, { bigint: true });
+      if (!지금.isDirectory() || fs.realpathSync.native(폴더) !== 폴더 || 생성.dev !== 지금.dev ||
+          생성.ino !== 지금.ino || (process.platform === 'win32' && 생성.birthtimeNs !== 지금.birthtimeNs)) throw Error('생성한 임시 폴더가 교체됐다');
+      fs.rmSync(폴더, { recursive: true, force: true, maxRetries: 6, retryDelay: 150 });
+    } catch (e) {
+      if (e.code === 'ENOENT') return;
       process.stderr.write(`[일꾼] 경고: 격리 시험 사본을 치우지 못했다 (${폴더}) — ${e.code || e.message}\n`);
     }
   };
@@ -584,7 +640,7 @@ function 격리사본맞추기(사본, root, 커밋, 시험) {
     if (p.status !== 0 || p.error) throw Error(`격리 시험 ${단계} 실패 — ${(p.error?.message || String(p.stderr || '').trim()).slice(-500)}`);
     return p.stdout;
   };
-  const git실행 = (args, opts) => 확인(git(폴더, args, { env, timeout: 600000, ...opts }), args[0] === 'sparse-checkout' ? `sparse-checkout ${args[1]}` : args[0]);
+  const git실행 = (args, opts) => 확인(git(폴더, 격리Git인자(폴더, args, env), { env, timeout: 600000, ...opts }), args[0] === 'sparse-checkout' ? `sparse-checkout ${args[1]}` : args[0]);
   git실행(['update-ref', '--no-deref', 'HEAD', 커밋]);
   git실행(['update-ref', 'refs/remotes/origin/master', 커밋]);
   const 규칙 = 격리희소규칙(폴더, 커밋, 시험, env);
@@ -1132,4 +1188,4 @@ async function main(argv = process.argv.slice(2)) {
 if (require.main === module) main().then((c) => { process.exitCode = c; }, (e) => { console.error(e.stack || e.message); process.exitCode = 1; });
 
 module.exports = { 개발자동시험, 준비, 실행, 응답읽기, 올리기명령, 올리기응답, 못쓰는까닭, 우리저장소인가, PC사본빌리기, PC커밋시험, 실패판, 격리사본만들기, 격리사본맞추기, 격리희소시험, 격리희소규칙, 격리설치폴더, 사본안설치경로,
-  작업본패치수집, 작업본실행, 작업본원격명령, 작업본적용글, 작업본로컬돌림, 패치묶기, 희소무늬맞나, 본문비밀있나 };
+  격리Git인자, 격리전용부모, 작업본패치수집, 작업본실행, 작업본원격명령, 작업본적용글, 작업본로컬돌림, 패치묶기, 희소무늬맞나, 본문비밀있나 };

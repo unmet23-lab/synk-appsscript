@@ -66,6 +66,17 @@ ntests=${#tests[@]}
 # node --test는 없는 파일을 말없이 건너뛴다 — 하나라도 없으면 PC에서 돈다(작업본과 커밋이 다르다는 뜻이다)
 for t in "${tests[@]}" "${pc_tests[@]}"; do [ -f "$s/$t" ] || { log "커밋에 시험 파일이 없다: $t"; finish 208; }; done
 [ -f "$s/tools/lib/관련시험몰이.cjs" ] || { log "커밋에 관련시험몰이가 없다"; finish 209; }
+# TMPDIR을 바꾸면 소켓 시험이 깨지고 /tmp를 직접 쓰는 Git 시험도 보호하지 못한다.
+# 큰 Git 시험 한 개가 약 66,000개를 썼다. 두 개 분량보다 적으면 설치 전에 PC에서 검증한다.
+# 전체 수가 0이면 한도가 없는 파일시스템일 수 있다. 7자리 이상은 충분하며 큰 부호 없는 수도 산술로 바꾸지 않는다.
+if [ "$ntests" -gt 0 ] && counts=$(stat -f -c '%c %d' -- /tmp 2>/dev/null) &&
+   [[ $counts =~ ^[1-9][0-9]*[[:space:]]+([0-9]{1,6})$ ]]; then
+  free_inodes=${BASH_REMATCH[1]}
+  if (( 10#$free_inodes < 132000 )); then
+    log "서버 /tmp 임시 파일 수 부족 (남음 $free_inodes, 기준 132000, df -i /tmp)"
+    finish 213
+  fi
+fi
 # PC 전용 파일만 있으면 빈 몰이는 Node 기본 모듈로 장부를 쓴다.
 if [ "$ntests" -gt 0 ]; then
   # CI wide-tests · syntax-check가 시험 전에 까는 폴더와 같다(.github/workflows/wide-tests.yml 「install dependencies」)
@@ -84,7 +95,7 @@ if [ "$ntests" -gt 0 ]; then
     fi
   done
 fi
-rm -rf "$jd" && mkdir -p "$jd"
+rm -rf "$jd" && mkdir -p "$jd" || { log "시험 작업 폴더 준비 실패"; finish 212; }
 # 마감 안에서 시험 한도를 줄인다 — 몰이 끝 기다림(50초) · 환경 셈(120초) · 읽기 셈(25초) · 여유를 남긴다
 l=$(( $(남은) - 60 - 130 - 30 )); [ "$l" -ge 30 ] || { log "마감 안에 시험할 시간이 없다"; finish 211; }
 [ "$l" -lt "$LIMIT" ] && LIMIT=$l

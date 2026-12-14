@@ -26,6 +26,32 @@ function 읽기전용git환경(base = process.env) {
 const git환경 = 깨끗한시험git환경();
 const 원본읽기git환경 = 읽기전용git환경();
 
+test('격리 Git은 Windows의 파일 쓰기에만 병렬 설정을 붙이고 사용자 설정과 작은 상한을 지킨다', () => {
+  const 입력 = ['checkout', '--detach', '--force', '-q', 'HEAD'];
+  const 인자 = (env = {}, 플랫폼 = 'win32', 코어 = 24, 답 = { status: 1 }, 명령 = 입력) =>
+    일꾼.격리Git인자('격리', 명령, env, 플랫폼, 코어, (폴더, args, 옵션) => {
+      assert.equal(폴더, '격리');
+      assert.deepEqual(args, ['config', '--get', 'checkout.workers']);
+      assert.equal(옵션.env, env);
+      return 답;
+    });
+  assert.deepEqual(인자(), ['-c', 'checkout.workers=5', ...입력]);
+  assert.deepEqual(인자({ SYNK_LOCAL_TEST_CONCURRENCY: '24' }), ['-c', 'checkout.workers=5', ...입력]);
+  assert.deepEqual(인자({}, 'win32', 12), ['-c', 'checkout.workers=3', ...입력]);
+  assert.deepEqual(인자({ SYNK_LOCAL_TEST_CONCURRENCY: '2' }), ['-c', 'checkout.workers=2', ...입력]);
+  assert.equal(인자({ SYNK_LOCAL_TEST_CONCURRENCY: '1' }), 입력);
+  assert.equal(인자({ SYNK_LOAD_GUARD: 'off' }), 입력);
+  assert.equal(인자({}, 'linux'), 입력);
+  assert.equal(인자({}, 'win32', 4), 입력);
+  for (const 답 of [{ status: 0, stdout: '1' }, { status: 128 }, { status: 1, stderr: '오류' }, { status: null, error: Error() }]) {
+    assert.equal(인자({}, 'win32', 24, 답), 입력);
+  }
+  for (const 명령 of [['clean'], ['update-ref'], ['clone']]) assert.equal(인자({}, 'win32', 24, undefined, 명령), 명령);
+  const 희소 = ['sparse-checkout', 'set', '--no-cone', '--stdin'];
+  assert.deepEqual(인자({}, 'win32', 8, undefined, 희소), ['-c', 'checkout.workers=2', ...희소]);
+  assert.equal(입력[0], 'checkout');
+});
+
 function 가짜저장소(t, url) {
   const 폴더 = fs.mkdtempSync(path.join(os.tmpdir(), 'synk-일꾼시험-'));
   t.after(() => fs.rmSync(폴더, { recursive: true, force: true }));
@@ -33,6 +59,113 @@ function 가짜저장소(t, url) {
   execFileSync('git', ['remote', 'add', 'origin', url], { cwd: 폴더, env: git환경 });
   return 폴더;
 }
+
+test('격리 전용 부모는 등록한 다른 드라이브의 같은 폴더만 허용하고 조건이 달라지면 기본값으로 돌아간다', (t) => {
+  const 경고 = t.mock.method(process.stderr, 'write', () => true);
+  const 등록 = { version: 1, dir: 'X:\\private\\scratch', dev: '1', ino: '2', birthtimeNs: '3' };
+  const 파일 = {
+    readFileSync: () => JSON.stringify(등록),
+    realpathSync: { native: p => p },
+    lstatSync: () => ({ isDirectory: () => true, isSymbolicLink: () => false, dev: 1n, ino: 2n, birthtimeNs: 3n }),
+    statfsSync: () => ({ bsize: 4096, bavail: 4 * 1024 ** 2 }),
+  };
+  const 선택 = ({ 바꿈, 설정, 원본 = 'X:\\work', 플랫폼 = 'win32', 기본 = 'Y:\\tmp' } = {}) =>
+    일꾼.격리전용부모(원본, { LOCALAPPDATA: 'Y:\\local', ...설정 }, { 플랫폼, 기본, 파일: { ...파일, ...바꿈 } });
+  assert.equal(선택(), 등록.dir);
+  assert.equal(선택({ 원본: 'Y:\\repo' }), 등록.dir);
+  assert.equal(선택({ 플랫폼: 'linux' }), null);
+  assert.equal(선택({ 바꿈: { readFileSync: () => { throw Object.assign(Error(), { code: 'ENOENT' }); } } }), null);
+  assert.equal(경고.mock.callCount(), 0);
+  assert.equal(선택({ 기본: 'x:\\tmp' }), null);
+  assert.equal(선택({ 원본: 'x:\\PRIVATE' }), null);
+  assert.equal(선택({ 원본: 등록.dir }), null);
+  assert.equal(선택({ 설정: { SYNK_LOAD_GUARD: 'off' } }), null);
+  for (const 바꿈 of [
+    { readFileSync: () => '{' }, { readFileSync: () => { throw Error('없음'); } },
+    { realpathSync: { native: () => 'X:\\other' } }, { statfsSync: () => ({ bsize: 4096, bavail: 1 }) },
+    ...[{ dev: 4n }, { ino: 0n }, { ino: 5n }, { birthtimeNs: 1n }, { isSymbolicLink: () => true }].map(d =>
+      ({ lstatSync: () => ({ ...파일.lstatSync(), ...d }) })),
+  ]) assert.equal(선택({ 바꿈 }), null);
+  assert.ok(경고.mock.calls.some(c => String(c.arguments[0]).includes('여유 공간')));
+  assert.ok(경고.mock.calls.every(c => !String(c.arguments[0]).includes(등록.dir)));
+});
+
+test('격리 사본은 선택한 위치를 쓰고 그곳에 만들 수 없을 때만 기본 위치에서 다시 만든다', (t) => {
+  const 원본 = 가짜저장소(t, 'https://example.invalid/disks.git');
+  const 전용 = fs.realpathSync.native(가짜저장소(t, 'https://example.invalid/place.git'));
+  const 경고 = t.mock.method(process.stderr, 'write', () => true);
+  for (const 부모 of [전용, path.join(전용, '없음')]) {
+    const 열린 = 일꾼.격리사본만들기(원본, () => 부모);
+    try {
+      const 예상 = 부모 === 전용 ? 전용 : fs.realpathSync.native(os.tmpdir());
+      assert.equal(path.dirname(열린.사본), 예상);
+      assert.equal(경고.mock.callCount(), 부모 === 전용 ? 0 : 1);
+    } finally { 열린.닫기(); }
+    assert.equal(fs.existsSync(열린.사본), false);
+  }
+  assert.match(경고.mock.calls[0].arguments[0], /전용 위치에 생성 실패/);
+  assert.ok(fs.existsSync(전용));
+});
+
+test('격리 사본은 많은 파일의 바이트와 희소 예외를 지키고 다시 맞출 때 잔재와 변경을 걷는다', (t) => {
+  const root = 가짜저장소(t, 'https://example.invalid/isolated.git');
+  const g = (cwd, ...args) => execFileSync('git', args, { cwd, env: git환경, windowsHide: true, encoding: 'utf8' }).trim();
+  const 쓰기 = (상대, 값) => {
+    const 곳 = path.join(root, 상대);
+    fs.mkdirSync(path.dirname(곳), { recursive: true });
+    fs.writeFileSync(곳, 값);
+  };
+  쓰기('tools/lib/일꾼자리희소.txt', '/*\n!*.png\n/자료/남길.png\n');
+  쓰기('자료/남길.png', Buffer.from([0, 255, 0]));
+  쓰기('자료/뺄.png', '제외');
+  const 파일들 = Array.from({ length: 132 }, (_, i) => ['자료/칸 ' + i + '.bin', Buffer.from([0, i, 10, 13, 255])]);
+  for (const [p, b] of 파일들) 쓰기(p, b);
+  g(root, 'add', '-f', '.');
+  g(root, '-c', 'user.name=fixture', '-c', 'user.email=fixture@example.invalid', 'commit', '-qm', 'fixture');
+  const 머리 = g(root, 'rev-parse', 'HEAD');
+  const 열린 = 일꾼.격리사본만들기(root);
+  t.after(열린.닫기);
+  const 사본 = 열린.사본;
+  쓰기(파일들[0][0], '작업 중');
+  for (let 회 = 0; 회 < 2; 회++) {
+    // 별도 프로세스에만 설정하고 Git이 실제 받은 인자를 본다. 둘째 실행은 가드를 끈 재시도다.
+    const 추적 = path.join(root, 'git-' + 회 + '.jsonl');
+    const env = { ...git환경, GIT_CONFIG_NOSYSTEM: '1', GIT_CONFIG_GLOBAL: path.join(root, '빈설정'),
+      GIT_TRACE2_EVENT: 추적, SYNK_LOCAL_TEST_CONCURRENCY: '2', SYNK_LOAD_GUARD: 회 ? 'off' : 'on' };
+    execFileSync(process.execPath, ['-e', 'require(process.argv[1]).격리사본맞추기(process.argv[2], process.argv[3], process.argv[4], [])',
+      require.resolve('../tools/일꾼시험.js'), 사본, root, 머리], { env, windowsHide: true });
+    const 호출 = fs.readFileSync(추적, 'utf8').trim().split(/\r?\n/).map(s => JSON.parse(s))
+      .filter(e => e.event === 'start' && e.argv.includes('checkout')).map(e => e.argv.slice(1));
+    const 병렬 = !회 && process.platform === 'win32' && os.availableParallelism?.() >= 8;
+    assert.deepEqual(호출, [[...(병렬 ? ['-c', 'checkout.workers=2'] : []), 'checkout', '--detach', '--force', '-q', 머리]]);
+    assert.equal(g(사본, 'rev-parse', 'HEAD'), 머리);
+    assert.equal(g(사본, 'status', '--porcelain'), '');
+    assert.doesNotMatch(g(사본, 'config', '--local', '--list'), /checkout\.workers=/i);
+    assert.equal(fs.existsSync(path.join(사본, '자료/뺄.png')), false);
+    assert.deepEqual(fs.readFileSync(path.join(사본, '자료/남길.png')), Buffer.from([0, 255, 0]));
+    for (const [p, b] of 파일들) assert.deepEqual(fs.readFileSync(path.join(사본, p)), b);
+    if (!회) {
+      fs.writeFileSync(path.join(사본, 파일들[0][0]), '변경');
+      fs.writeFileSync(path.join(사본, '임시'), '잔재');
+    }
+  }
+  assert.equal(fs.readFileSync(path.join(root, 파일들[0][0]), 'utf8'), '작업 중');
+  // 같은 이름으로 바꿔 놓은 폴더를 치우지 않는다. 번호만 다르게 보여 주고 실제 사본은 그대로 둔다.
+  const 원래 = fs.lstatSync;
+  const 바꿔보기 = t.mock.method(fs, 'lstatSync', (p, opt) => {
+    const d = 원래(p, opt);
+    if (p === 사본 && opt?.bigint) d.ino += 1n;
+    return d;
+  });
+  const 경고 = t.mock.method(process.stderr, 'write', () => true);
+  try {
+    열린.닫기();
+    assert.ok(fs.existsSync(사본));
+    assert.ok(경고.mock.calls.some(c => String(c.arguments[0]).includes('교체됐다')));
+  } finally { 바꿔보기.mock.restore(); 경고.mock.restore(); }
+  열린.닫기();
+  assert.equal(fs.existsSync(사본), false);
+});
 
 test('PC 시험은 끝난 주인의 하루 지난 사본만 회수하고 활성 사본, 교체된 경로와 원본은 보존한다', (t) => {
   const root = fs.realpathSync(가짜저장소(t, 'https://example.invalid/lease.git'));
@@ -456,7 +589,7 @@ test('시험.sh는 PC 전용 파일만 받으면 빈 자리에서 설치 없이 
   fs.writeFileSync(path.join(홈, '판/tools/관련시험.js'), 'exports.환경시험 = require("../node_modules/환경.cjs");');
 
   const 셸 = fs.readFileSync(path.join(__dirname, '..', 'tools', '일꾼', '시험.sh'), 'utf8').replace(/\r\n/g, '\n');
-  function 실행(서버, PC) {
+  function 실행(서버, PC, 흉내 = '') {
     const 준비 = `
 export HOME="$PWD"
 unset NODE_TEST_CONTEXT
@@ -472,6 +605,7 @@ npm() {
   echo "$1" >> "$HOME/호출"
   mkdir -p node_modules && echo 'module.exports = (_root, tests) => tests;' > node_modules/환경.cjs
 }
+${흉내}
 `;
     const 결과 = spawnSync('git', ['-c', 'alias.worker-bash=!bash -s', 'worker-bash'], { cwd: 홈, input: 준비 + 셸, encoding: 'utf8' });
     assert.equal(결과.status, 0, 결과.stderr);
@@ -486,12 +620,21 @@ npm() {
   assert.deepEqual(빈.환경, []);
   assert.equal(fs.existsSync(path.join(홈, '호출')), false);
   const 서버 = ['tests/server.test.js'];
-  const 혼합 = 실행(서버, pc);
+  const 파일수 = (수) => `stat() { [ "$3" = '%c %d' ] && [ "$5" = /tmp ] && echo '${수}'; }`;
+  for (const 남음 of [0, 1, 131999]) {
+    const 판 = 실행(서버, pc, 파일수('1048576 ' + 남음));
+    assert.match(판.되돌림, new RegExp('준비 실패 213.*파일 수 부족.*남음 ' + 남음 + ','));
+  }
+  assert.equal(fs.existsSync(path.join(홈, '호출')), false, '파일 자리가 부족하면 설치하기 전에 중단한다');
+  assert.match(실행([], pc, 'mkdir() { return 1; }').되돌림, /준비 실패 212.*작업 폴더/);
+  const 혼합 = 실행(서버, pc, 파일수('1048576 132000'));
+  assert.equal(fs.existsSync(path.join(홈, 'jobs', '검증.d')), false);
   assert.equal(혼합.몰이?.status, 0, JSON.stringify(혼합));
   assert.deepEqual(Object.keys(혼합.taps), ['0'], 혼합.장부글);
   assert.match(혼합.taps[0], /ok 1 - 서버 시험/);
   assert.deepEqual(혼합.환경, 서버);
   assert.deepEqual(fs.readFileSync(path.join(홈, '호출'), 'utf8').trim().split('\n'), ['hash', 'ci', 'install']);
+  assert.equal(실행(서버, pc, 파일수('0 0')).몰이?.status, 0, '파일 수 제한이 없는 환경에서 잘못 되돌리지 않는다');
 });
 
 // ── --작업본(축 3-B, docs/설계_PC부하분산_3축_무중단_20261209.md 3-3-2) ─────────────────────────────────────────

@@ -1287,6 +1287,8 @@ const 환경무늬 = /SYNK-talk|SYNK_TALK|SYNK_REQUIRE_TALK|SYNK_CHROME|크롬|c
 // node_modules만 있어 파일째 1번 줄에서 깨졌다(12-05 캠퍼스 카페 push, 서버 0/3).
 // 학교 화면 브라우저 시험은 Playwright 모듈만 있으면 돌다가 브라우저를 못 띄워 29건이 3초 만에 모두 깨진다(12-05, master에서도 0/29). 그때마다 이 PC가 고른 시험 전부를 다시 돌다 15분 한도에 걸려 학교 화면 올리기가 막혔다.
 const 이PC전용 = new Set(['tests/hermes-synk-validation-data.test.cjs', 'tests/검사이력.test.js', 'tests/operations-home-automation-browser.test.cjs',
+  // 다른 프로세스의 현재 폴더 이동을 막는 Windows 동작을 검증한다. Linux는 이동을 허용한다.
+  'tests/예약사본.test.js',
   'experiences/synk-world-app/qa/daily-tutor-store.test.mjs', 'experiences/synk-world-app/qa/life-progress-store.test.mjs', 'experiences/synk-world-app/qa/tutor-selection-store.test.mjs',
   // 실제 자격 보호 모듈(SYNK-talk/lib/자격증명.js)을 시험 등록 전에 읽는다.
   'tests/synk-id-provision-guard.test.cjs', 'experiences/school-front/school.browser.test.mjs']);
