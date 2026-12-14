@@ -1,6 +1,7 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { isWorkspaceOwner } from './workspace-owner.mjs';
 import { checkBaseReply, checkQuoteText, quoteBinding, quoteGrants, quoteClaims, quoteHash } from './inquiry-quote.mjs';
+import { openInvitation, confirmInvitation } from './inquiry-acceptance.mjs';
 import { quoteOutput } from './inquiry-quote-pdf.mjs';
 import { hasWorkspaceFeature } from './workspace-access.mjs';
 
@@ -2680,9 +2681,12 @@ export function createCrmHubService({
       }
       if(JSON.stringify(kinds)!==JSON.stringify(grant.quote.lines.map(l=>l.kind)))throw changedQuote();
       const startedAt=nowIso(),decisionId=grant.decisionId;
+      const invite=openInvitation(store,{...grant,startedAt},rows,prepared.body);
+      if(!invite)throw changedQuote();
+      checkQuoteText(subject,invite.wire);
       for(const row of rows)store.put(quoteClaims,claimId(row.id),{decisionId,startedAt});
       store.put(quoteGrants,decisionId,{...grant,startedAt});
-      return 'inquiry-quote:'+quoteHash([address,rows.map(r=>[r.id,r.revision]).sort()]);
+      return {...invite,key:'inquiry-quote:'+quoteHash([address,rows.map(r=>[r.id,r.revision]).sort()])};
     });
   }
 
@@ -2743,10 +2747,11 @@ export function createCrmHubService({
         message: '메일 중계가 아직 켜져 있지 않아요. 초안을 복사하거나 기본 메일 앱으로 보내 주세요.',
       };
     }
-    const key = prepared ? startQuote(user,input,subject,recipientEmail,prepared) : 'inquiry-reply:' + inquiryId + ':' + sha256(subject + '\0' + body).slice(0, 12);
+    const invitation=prepared?startQuote(user,input,subject,recipientEmail,prepared):null;
+    const key = invitation?.key ?? 'inquiry-reply:' + inquiryId + ':' + sha256(subject + '\0' + body).slice(0, 12);
     let verdict;
     try {
-      verdict = await pulseMail.sendDirect({ key, to: recipientEmail, subject, body, ...(prepared?{quotePdf:prepared.out.pdf}:{}) });
+      verdict = await pulseMail.sendDirect({ key, to: recipientEmail, subject, body:invitation?.wire??body, ...(prepared?{quotePdf:prepared.out.pdf}:{}) });
       if(prepared&&['deferred','failed','off'].includes(verdict?.kind)){
         // 중계가 전송 시작 전 거절을 확인한 경우에만 점유를 푼다. 연결 유실과 전송 중단은 해제하지 않는다.
         store.transaction(()=>{
@@ -2783,9 +2788,8 @@ export function createCrmHubService({
     if(prepared){
       // 한 통이 덮는 개별 문의에 모두 같은 발송 증거를 남긴다. 상태 수정과 달리 PC가 끊겨도 이 기록은 남는다.
       store.transaction(()=>{
-        const {decisionId,rowIds}=input.quoteApproval;
-        store.put(quoteGrants,decisionId,{...store.get(quoteGrants,decisionId),sentAt});
-        rowIds.forEach(receipt);
+        confirmInvitation(store,invitation.link,sentAt);
+        invitation.link.rowIds.forEach(receipt);
       });
     }else receipt(inquiryId);
     audit(user, 'website-inquiry-reply-sent', inquiryId);

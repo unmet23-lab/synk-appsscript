@@ -1031,6 +1031,263 @@
   margin: 0;
 }
 
+/* 고객이 수락한 견적(2026-12-15): 목록 위 접힌 줄. 이 섹션 안에서만 쓴다. */
+.ops-approvals .oa-accepts {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+  margin-top: 18px;
+  padding: 16px 18px;
+  border: 1px solid var(--ws-line);
+  border-radius: var(--ws-radius-lg);
+  background: var(--ws-surface);
+}
+
+.ops-approvals .oa-accepts p {
+  margin: 0;
+}
+
+.ops-approvals .oa-accepts-title {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 10px;
+  margin: 0;
+  color: var(--ws-ink);
+  font-size: 17px;
+  font-weight: 700;
+  line-height: 1.4;
+}
+
+.ops-approvals .oa-accepts-count {
+  display: inline-flex;
+  align-items: center;
+  min-height: 22px;
+  padding: 0 9px;
+  border-radius: 999px;
+  background: var(--ws-cta);
+  color: var(--ws-cta-ink);
+  font-family: var(--ws-latin);
+  font-size: 12.5px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.ops-approvals .oa-accepts-guide {
+  color: var(--ws-ink);
+  font-size: 13.5px;
+  line-height: 1.6;
+  word-break: keep-all;
+}
+
+.ops-approvals .oa-accepts-more {
+  color: var(--ws-ink-muted);
+  font-size: 12.5px;
+}
+
+.ops-approvals .oa-accepts-error {
+  padding: 10px 12px;
+  border: 1px solid var(--ws-danger-line);
+  border-radius: var(--ws-radius-sm);
+  background: var(--ws-danger-bg);
+  color: var(--ws-danger);
+  font-size: 13.5px;
+  line-height: 1.55;
+}
+
+.ops-approvals .oa-accepts-list {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border-top: 1px solid var(--ws-line-muted);
+}
+
+.ops-approvals .oa-accepts-list > li {
+  min-width: 0;
+  border-bottom: 1px solid var(--ws-line-muted);
+}
+
+.ops-approvals .oa-accept-summary {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  min-height: 48px;
+  padding: 10px 4px;
+  color: var(--ws-ink);
+  font-size: 13.5px;
+  line-height: 1.45;
+  cursor: pointer;
+  list-style: none;
+}
+
+.ops-approvals .oa-accept-summary::-webkit-details-marker {
+  display: none;
+}
+
+.ops-approvals .oa-accept-summary::before {
+  content: "";
+  flex: 0 0 auto;
+  width: 7px;
+  height: 7px;
+  margin-right: 2px;
+  border-right: 2px solid currentColor;
+  border-bottom: 2px solid currentColor;
+  transform: rotate(-45deg);
+  transition: transform 0.15s ease;
+}
+
+.ops-approvals .oa-accept[open] > .oa-accept-summary::before {
+  transform: rotate(45deg);
+}
+
+/* 배경은 바꾸지 않고 번호 밑줄로만 hover를 표시한다(밝은 배경에 글씨가 묻히지 않게, PC와 모바일 공통) */
+.ops-approvals .oa-accept-summary:hover .oa-accept-number {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.ops-approvals .oa-accept-summary:focus-visible {
+  outline: 2px solid var(--ws-accent);
+  outline-offset: 2px;
+}
+
+.ops-approvals .oa-accept-number {
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+.ops-approvals .oa-accept-fact {
+  display: inline-flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 2px 6px;
+  min-width: 0;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+.ops-approvals .oa-accept-label {
+  color: var(--ws-ink-muted);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.ops-approvals .oa-accept-total {
+  font-weight: 700;
+}
+
+.ops-approvals .oa-accept-badge {
+  display: inline-flex;
+  align-items: center;
+  min-height: 22px;
+  margin-left: auto;
+  padding: 1px 9px;
+  border: 1px solid var(--ws-warn-line);
+  border-radius: 999px;
+  background: var(--ws-warn-bg);
+  color: var(--ws-warn);
+  font-size: 12px;
+  font-weight: 620;
+  white-space: nowrap;
+}
+
+.ops-approvals .oa-accept-body {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+  padding: 4px 4px 16px 22px;
+}
+
+.ops-approvals .oa-accept-lines {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+  color: var(--ws-ink);
+  font-size: 13.5px;
+  line-height: 1.5;
+}
+
+.ops-approvals .oa-accept-lines > div {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  min-width: 0;
+}
+
+.ops-approvals .oa-accept-lines dt {
+  min-width: 0;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+
+.ops-approvals .oa-accept-line-scope {
+  display: block;
+  color: var(--ws-ink-secondary);
+  font-size: 12.5px;
+}
+
+.ops-approvals .oa-accept-lines dd {
+  flex: 0 1 auto;
+  margin: 0;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  overflow-wrap: anywhere;
+}
+
+.ops-approvals .oa-accept-lines .is-total {
+  padding-top: 8px;
+  border-top: 1px solid var(--ws-line);
+  font-weight: 650;
+}
+
+.ops-approvals .oa-accept-lines .is-total dd {
+  font-size: 16px;
+  font-weight: 700;
+}
+
+.ops-approvals .oa-accept-block {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+  padding: 12px 14px;
+  border-radius: var(--ws-radius-sm);
+}
+
+.ops-approvals .oa-accept-block h3 {
+  margin: 0;
+  color: var(--ws-ink-muted);
+  font-size: 12.5px;
+  font-weight: 650;
+}
+
+.ops-approvals .oa-accept-block.is-draft {
+  border: 1px solid var(--ws-control-line);
+  background: var(--ws-canvas);
+}
+
+.ops-approvals .oa-accept-block.is-shown {
+  border: 1px dashed var(--ws-line);
+}
+
+.ops-approvals .oa-accept-text {
+  color: var(--ws-ink);
+  font-size: 13.5px;
+  line-height: 1.65;
+  white-space: pre-wrap;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+
 /* 시안 미리보기(2026-12-07): 그림과 영상을 카드 안에서 바로 본다. 세로 9:16 영상도 잘리지 않게 높이를 묶고 contain으로 맞춘다. */
 .ops-approvals .oa-preview {
   display: flex;
@@ -1258,6 +1515,11 @@
   .ops-approvals .oa-quote-input { flex: 0 0 auto; width: 100%; }
   .ops-approvals .oa-quote-download { align-self: stretch; }
   .ops-approvals .oa-quote-final { grid-template-columns: minmax(0, 1fr); }
+  .ops-approvals .oa-accepts { padding: 14px 12px; }
+  .ops-approvals .oa-accept-badge { margin-left: 0; }
+  .ops-approvals .oa-accept-body { padding-left: 4px; }
+  .ops-approvals .oa-accept-lines > div { flex-direction: column; gap: 2px; }
+  .ops-approvals .oa-accept-lines dd { text-align: left; }
 }
 
 @media (prefers-reduced-motion: reduce) {

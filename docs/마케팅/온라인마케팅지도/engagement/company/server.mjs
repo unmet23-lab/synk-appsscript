@@ -157,6 +157,8 @@ import { resolvePlatformUrl } from '../../../../../tools/company-messenger/platf
 import { createSynkIdentity, synkIdentityConfig } from './synk-identity.mjs';
 import { createCustomerIdentity, customerIdentityConfig } from './customer-identity.mjs';
 import { createEntryDestinations, createNativeBearerIdentity } from './entry-destinations.mjs';
+import { createQuoteResponseRoutes } from './inquiry-acceptance-routes.mjs';
+import { listQuoteAcceptances } from './inquiry-acceptance.mjs';
 import { createSolioBizplanReview, SOLIO_BIZPLAN_REVIEW_PATH } from './solio-bizplan-review.mjs';
 import { createSolioFeedback, SOLIO_FEEDBACK_PATH } from './solio-feedback.mjs';
 import { createSolioMotifSync, isSolioMotifPath } from './solio-motif-sync.mjs';
@@ -802,7 +804,8 @@ export function createCompanyApp(options={}) {
   // 파일은 <dataDir>/ops-approval-cache/studio-media/<uuid>.<ext>. PC가 원본을 갖고 있어 사라지면 missingMediaIds로 다시 올린다.
   const opsMediaRoot=join(store.directory,'ops-approval-cache');
   // 영업 첫 연락(12-14)은 승인 기록을 맞춘 요청만 회사 메일 중계(pulseMail)로 보낸다.
-  const opsApprovalsService=opsApprovalModules?createOpsApprovalsService({store,clock,hitFollowup,mediaDirectory:join(opsMediaRoot,'studio-media'),pulseMail}):null;
+  const opsApprovalsService=opsApprovalModules?createOpsApprovalsService({store,clock,hitFollowup,
+    quoteAcceptances:user=>listQuoteAcceptances({store,websiteInquiries,clock},user),mediaDirectory:join(opsMediaRoot,'studio-media'),pulseMail}):null;
   const opsApprovalRoutes=opsApprovalsService?createOpsApprovalRoutes({service:opsApprovalsService,body,send,session,origin,isStopped:()=>stopRequested,
     storeDirectory:opsMediaRoot,receiveStudioMedia,commitStudioMedia,discardStudioMedia,serveStudioMedia}):null;
   const rsiHealthService=rsiHealthModules?createRsiHealthService({store,clock}):null;
@@ -1640,12 +1643,14 @@ export function createCompanyApp(options={}) {
     if(raw.length>maxChars)throw httpError('입력이 너무 큽니다. 내용이나 항목 수를 줄여 주세요.',413);
     try{return JSON.parse(raw);}catch{throw httpError('입력 형식을 확인해 주세요.');}
   }
+  const quoteResponse=createQuoteResponseRoutes({origin,store,websiteInquiries,clock,body,clientAddress});
   const server=createServer(async(req,res)=>{try{
     if(req.headers.host!==originUrl.host&&!(options.allowTestHost&&req.headers.host?.startsWith('127.0.0.1:')))throw httpError('등록된 회사 주소로 접속해 주세요.',403);
     const url=new URL(req.url,origin),path=url.pathname,method=req.method;
     // Entry reads precede employee session handling and messenger cleanup. They
     // create no company/customer/project session and always use writeResponse.
     if((path==='/api/native/entry/destinations'||path==='/api/customer/entry/destinations')&&await entryDestinations(req,res,url))return;
+    if(path.startsWith('/quote/')||path.startsWith('/api/quote/'))return await quoteResponse(req,res,url);
     if(path===SOLIO_BIZPLAN_REVIEW_PATH&&await solioBizplanReview(req,res,url))return;
     if(path===SOLIO_FEEDBACK_PATH&&await solioFeedback(req,res,url))return;
     if(isSolioMotifPath(path)&&await solioMotif(req,res,url))return;

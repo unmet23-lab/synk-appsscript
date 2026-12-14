@@ -7,18 +7,24 @@ import {Store} from './store.mjs';
 import {createCrmHubService} from './crm-hub.mjs';
 import {createOpsApprovalsService,opsApprovalItem} from './ops-approvals.mjs';
 import {quoteBodyEnd,quoteBinding,quoteFingerprint,quoteData,checkBaseReply,quoteGrants} from './inquiry-quote.mjs';
+import {answerQuote,listQuoteAcceptances} from './inquiry-acceptance.mjs';
+import {customerCopy} from './inquiry-acceptance-copy.mjs';
+import {quoteHash} from './inquiry-quote.mjs';
 import {quoteOutput} from './inquiry-quote-pdf.mjs';
 
 const subject='[SYNK] 요청하신 견적',body='안녕하세요.\n문의하신 내용을 확인했습니다.',email='inquiry@example.test';
 const lines=[{kind:'name',qty:2,minutes:0,people:0,amount:1234},{kind:'hotel',qty:0,minutes:75,people:8,amount:56780}];
 const base='iq3:'+'e'.repeat(40);
-function fixture(t,{lang='ko',onSend,only=false}={}){
-  const folder=mkdtempSync(join(tmpdir(),'synk-quote-approval-')),store=new Store(folder);
-  t.after(()=>{store.close();rmSync(folder,{recursive:true,force:true});});
+function fixture(t,{lang='ko',onSend,only=false,existing=null}={}){
+  const folder=existing?null:mkdtempSync(join(tmpdir(),'synk-quote-approval-'));
+  const store=existing||new Store(folder);
+  if(!existing)t.after(()=>{store.close();rmSync(folder,{recursive:true,force:true});});
   const user=store.createUser({email:'owner@example.test',role:'admin',name:'Owner'});
   const pc=store.createUser({email:'automation@example.test',role:'admin',name:'Automation'});
   store.put('settings','workspaceOwner',{userId:user.id});
-  const board=createOpsApprovalsService({store});
+  let offset=0;
+  const scope={store,clock:()=>new Date(Date.now()+offset).toISOString()};
+  const board=createOpsApprovalsService({store,quoteAcceptances:u=>listQuoteAcceptances(scope,u)});
   const rows=[{id:'a',email,revision:1,consent:true,status:'new',message:'[한글 이름 선물 견적]\nBudget (with currency): USD 98765'},
     {id:'b',email,revision:4,status:'reviewing',consent:true,message:'[Hotel front desk training quote]'}].slice(0,only?1:2);
   const q=quoteData({v:1,number:'SQ-123456789012',date:'2026-12-15',lang,binding:quoteBinding(email,subject,body,rows),lines:lines.slice(0,rows.length)});
@@ -31,6 +37,7 @@ function fixture(t,{lang='ko',onSend,only=false}={}){
   const sent=[];
   const inquiries={workspace:()=>({items:rows}),get:(_,id)=>({item:rows.find(r=>r.id===id)}),
     update:(_,id,update)=>{const row=rows.find(r=>r.id===id);Object.assign(row,update);row.revision++;return {item:row};}};
+  scope.websiteInquiries=inquiries;
   const crm=createCrmHubService({store,websiteInquiries:inquiries,pulseMail:{active:()=>true,sendDirect:async mail=>{
     sent.push(mail);return onSend?onSend(mail):{kind:'sent'};
   }}});
@@ -44,7 +51,7 @@ function fixture(t,{lang='ko',onSend,only=false}={}){
     sync({ackIds:[decisionId],pullDecisions:false});
     return {out,input:make(decisionId)};
   };
-  return {board,store,user,pc,rows,q,item,id,fingerprint,preview,decide,sync,sent,make,send,prepare};
+  return {scope,tick:ms=>{offset+=ms;},board,store,user,pc,rows,q,item,id,fingerprint,preview,decide,sync,sent,make,send,prepare};
 }
 
 test('승인액은 소유자가 미리 본 명세와 같은 경우에만 저장한다. 취소와 거절에는 발송 권한이 없다',async t=>{
@@ -88,14 +95,15 @@ test('수정한 두 상품과 원본 답장, 미리 본 PDF 한 부가 정확히
   assert.equal(f.sent.length,1);
   const mail=f.sent[0];
   assert.equal(mail.to,email);
-  assert.equal(mail.body,body+'\n\n'+out.appendix);
+  const expected=body+'\n\n'+out.appendix;
+  assert.equal(mail.body,expected.replace('[고객 전용 링크]','https://workspace.synk.im/quote/#'+invitation(mail)));
   assert.match(mail.body,/4,234[\s\S]*50,001[\s\S]*54,235/);
   assert.doesNotMatch(mail.body,/98,?765|1,234|56,780|budget|hourly|추천|내부/i);
   assert.equal(mail.quotePdf.toString('base64'),out.pdfBase64);
   assert.equal(mail.quotePdf.subarray(0,5).toString(),'%PDF-');
   assert.ok(f.store.get(quoteGrants,id).sentAt);
-  assert.equal(f.rows[0].replyDraft,mail.body);
-  assert.equal(f.rows[1].replyDraft,mail.body);
+  assert.equal(f.rows[0].replyDraft,expected);
+  assert.equal(f.rows[1].replyDraft,expected);
   assert.equal(f.rows[1].status,'replied');
   assert.equal(f.store.get('crmInquiryMeta','b').replySentAt,f.store.get('crmInquiryMeta','a').replySentAt);
   assert.deepEqual(results.find(x=>x.value?.ok).value.quoteMoved,[{id:'b',revision:5}]);
@@ -174,5 +182,200 @@ test('고객 원문과 가격 혼입 방지, PDF 한 부 안에서 항목이 여
     assert.match(out.appendix,/7,999,999,992/);
     assert.ok(out.pdf.length<524288);
   }
+});
+
+function invitation(mail){
+  const match=/https:\/\/workspace\.synk\.im\/quote\/#([0-9a-f]{64})$/.exec(mail.body);
+  assert.ok(match&&match[1].length===64);
+  return match[1];
+}
+async function invited(t,options={}){
+  const f=fixture(t,options),{input,out}=await f.prepare(options.only?[4234]:[4234,50001]);
+  assert.equal((await f.send(input)).ok,true);
+  const token=invitation(f.sent[0]),{decisionId}=input.quoteApproval;
+  const view=(payload={token})=>answerQuote(f.scope,payload,false);
+  const {proof}=view();
+  const accept=(over={})=>answerQuote(f.scope,{token,proof,agree:true,...over},true);
+  return {...f,token,out,view,accept,decisionId,proof};
+}
+test('수락은 두 항목 전체에 한 번이다. 같은 금액을 본 소유자만 안내 초안을 보고 결제 상태는 없다',async t=>{
+  const f=await invited(t);
+  f.store.put('settings','bankGuide',{account:'not-a-real-transfer-account'});
+  const read=f.view(),owner=()=>f.board.workspace(f.user).quoteAcceptances;
+  assert.equal(read.quote.total,'KRW 54,235');
+  assert.deepEqual(read.quote.lines.map(l=>l.price),['KRW 4,234','KRW 50,001']);
+  assert.equal(read.quote.acceptedAt,null);
+  assert.equal(owner().total,0);
+  const first=f.accept();
+  const numeric={...f.scope,clock:()=>Date.now()};
+  assert.equal(answerQuote(numeric,{token:f.token},false).quote.acceptedAt,first.quote.acceptedAt);
+  assert.equal(listQuoteAcceptances(numeric,f.user).total,1);
+  assert.throws(()=>listQuoteAcceptances({...f.scope,clock:()=>NaN},f.user));
+  f.tick(1000);
+  assert.deepEqual(f.accept(),first);
+  assert.deepEqual(f.view(),first);
+  assert.equal(first.proof,null);
+  assert.ok(first.quote.acceptedAt);
+  assert.equal(owner().total,1);
+  const [entry]=owner().items;
+  assert.match(entry.notice,/SQ-123456789012.+KRW 54,235.*송금하지/);
+  assert.ok(entry.guidance.includes('별도로 안내'));
+  assert.ok(entry.lines.every(l=>entry.notice.includes(l.title)));
+  const metadata=JSON.stringify([first,entry]);
+  assert.doesNotMatch(metadata,/98765|56,?780|1,?234\b|inquiry@|amount|budget|binding|decisionId|proofHash|account|paid|transfer-account/i);
+  const copies=JSON.stringify([f.rows,f.out,owner(),f.store.all(quoteGrants),f.store.all('inquiryQuoteLinks'),f.sync()]);
+  assert.equal(copies.includes(f.token),false);
+  assert.equal(f.board.workspace(f.pc).quoteAcceptances,undefined);
+  assert.equal(listQuoteAcceptances(f.scope,f.pc),undefined);
+  assert.throws(()=>f.board.workspace({...f.pc,role:'viewer'}));
+  assert.equal(f.sync().quoteAcceptances,undefined);
+  assert.equal(f.sent.length,1);
+  assert.equal(f.store.all('inquiryQuoteLinks').length,1);
+});
+test('발송 직전 거절 후 새 키만 유효하며 중복, 전송 불명, 응답 유실에는 링크가 활성화되지 않는다',async t=>{
+  let count=0;
+  const f=fixture(t,{onSend:()=>({kind:++count===1?'deferred':'sent'})}),{input}=await f.prepare([1,2]);
+  await f.send(input);await f.send(input);
+  const [a,b]=f.sent.map(invitation);
+  assert.notEqual(a,b);
+  assert.equal(answerQuote(f.scope,{token:a},false),null);
+  assert.equal(answerQuote(f.scope,{token:b},false).ok,true);
+  for(const reply of [{kind:'unknown'},{kind:'sent',code:'duplicate'},{kind:'duplicate'},null]){
+    const g=fixture(t,{onSend:()=>{if(!reply)throw Error('disconnected');return reply;}});
+    const p=await g.prepare([3,4]);
+    await assert.rejects(g.send(p.input));
+    assert.equal(answerQuote(g.scope,{token:invitation(g.sent[0])},false),null);
+    assert.equal(g.store.all('inquiryQuoteLinks').length,0);
+  }
+});
+test('수락 버튼에는 유효한 조회 증거와 명시적 동의가 필요하다. 금액 입력과 다른 링크의 증거를 거부한다',async t=>{
+  const a=await invited(t),b=await invited(t);
+  for(const bad of [{agree:false},{agree:'true'},{agree:1},{amount:1},{proof:b.proof},{token:b.token},{proof:undefined},
+    {number:'SQ-123456789012'},{proof:a.proof.slice(0,-1)+'x'},{paid:true},{token:[a.token]}])assert.equal(a.accept(bad),null);
+  assert.equal(a.view({token:a.token,agree:true}),null);
+  assert.equal(a.view({token:'1'.repeat(64)}),null);
+  a.tick(15*60000);
+  assert.equal(a.accept(),null);
+  assert.equal(a.view().quote.acceptedAt,null);
+  assert.ok(a.accept({proof:a.view().proof}).quote.acceptedAt);
+});
+test('30일은 접속 기한이다. 수락한 건과 안내 초안은 이후에도 소유자에게 남는다',async t=>{
+  const f=await invited(t);
+  f.tick(29*86400000);
+  assert.ok(f.accept({proof:f.view().proof}).quote.acceptedAt);
+  f.tick(2*86400000);
+  assert.equal(f.view(),null);
+  assert.equal(f.accept(),null);
+  assert.ok(f.board.workspace(f.user).quoteAcceptances.items[0].notice);
+});
+test('수락 전후에 각각 종결, 원문 변경, 동의 철회, 삭제 요청, 발송과 승인 변경, 권한 변경 시 차단한다',async t=>{
+  for(const after of [false,true]){
+    const f=await invited(t),{store,rows,decisionId}=f;
+    if(after)f.accept();
+    const verify=()=>{
+      assert.equal(f.view(),null);
+      assert.equal(f.accept(),null);
+      assert.equal(f.board.workspace(f.user).quoteAcceptances?.total??0,0);
+    };
+    for(const patch of [{consent:false},{email:'other@example.test'},{message:'changed'},{status:'closed'},
+      {classification:{isTest:true}},{salesPurpose:{decision:'other'}},{source:'solio-app'}]){
+      const old=rows[1];rows[1]={...old,...patch};verify();rows[1]=old;
+    }
+    rows.push({id:'c',email:email.toUpperCase(),classification:{category:'privacy'}});verify();rows.pop();
+    const r=rows.pop();verify();rows.push(r);
+    for(const [kind,id,patch] of [
+      ['websiteInquiryErasures','b',{erasedAt:new Date().toISOString()}],
+      ['websiteInquiries','b',{salesFinalized:true}],['crmInquiryMeta','b',{replySentAt:'later'}],
+      ['inquiryQuoteClaims',quoteHash(['v1','a']),{decisionId:'new'}],
+      [quoteGrants,decisionId,{amounts:[4,5]}],[quoteGrants,decisionId,{proof:'changed'}],
+      [quoteGrants,decisionId,{sentAt:null}],['settings','workspaceOwner',{userId:f.pc.id}],
+      ['users',f.user.id,{active:false}],['inquiryQuoteLinks',store.all('inquiryQuoteLinks')[0].id,{acceptedAt:'2026-01-01T00:00:00.000Z'}]]){
+      const old=store.get(kind,id);
+      store.put(kind,id,{...old,...patch});verify();
+      if(old)store.put(kind,id,old);else store.remove(kind,id);
+    }
+    assert.ok(f.view());
+  }
+});
+test('옛 승인 증명을 쓰거나 미리보기와 다른 명세로 전용 메일을 발송할 수 없다',async t=>{
+  const f=fixture(t),{input}=await f.prepare([3,4]),id=input.quoteApproval.decisionId;
+  const g=f.store.get(quoteGrants,id);
+  f.store.put(quoteGrants,id,{...g,proof:'0'.repeat(64)});
+  await assert.rejects(f.send(input));
+  assert.equal(f.sent.length,0);
+  assert.equal(f.store.all('inquiryQuoteLinks').length,0);
+});
+test('네 언어 고객 화면과 초안은 실제 보낸 상품과 원화 금액만 사용한다',async t=>{
+  for(const lang of ['ko','en','mn','ru']){
+    const f=await invited(t,{lang,only:true}),c=customerCopy[lang];
+    assert.ok(f.sent[0].body.includes(c.invitation));
+    assert.ok(f.out.appendix.endsWith('['+c.linkLabel+']'));
+    const {quote}=f.accept();
+    assert.equal(quote.lang,lang);
+    assert.equal(quote.total,'KRW 4,234');
+    assert.ok(f.out.appendix.includes(quote.lines[0].title));
+    const entry=f.board.workspace(f.user).quoteAcceptances.items[0];
+    assert.ok(entry.notice.startsWith(c.notice.replace('{amount}',quote.total).replace('{number}',quote.number)));
+    assert.equal(entry.guidance,c.guidance);
+    assert.ok(c.invalid&&c.reply&&c.agree&&c.waiting&&c.accepted);
+  }
+});
+
+test('비로그인 수락 경로의 출처, 본문 크기, 중복 요청, 호출 제한, 문의 종결을 실제 서버에서 확인한다',async t=>{
+  const {createCompanyApp}=await import('./server.mjs');
+  const dir=mkdtempSync(join(tmpdir(),'synk-quote-http-'));
+  const app=createCompanyApp({dataDir:dir,port:0,allowTestHost:true,schedule:false,synkIdentityConfig:null});
+  t.after(async()=>{await app.stop();rmSync(dir,{recursive:true,force:true});});
+  const addr=await app.start(),base='http://127.0.0.1:'+addr.port;
+  const f=await invited(t,{existing:app.store});
+  const at=new Date().toISOString();
+  for(const row of f.rows){
+    const {id,status,revision,replyDraft,...data}=row;
+    app.store.put('websiteInquiries',id,{id,status,revision,replyDraft,salesPurpose:'product',updatedAt:at,payload:app.store.encrypt({...data,createdAt:at,submittedAt:at})});
+  }
+  for(const name of ['','response.css','response.js','copy.mjs']){
+    const r=await fetch(base+'/quote/'+name);
+    assert.equal(r.status,200);
+    assert.equal(r.headers.get('referrer-policy'),'no-referrer');
+    assert.equal(r.headers.get('cache-control'),'no-store');
+    assert.equal(r.headers.get('set-cookie'),null);
+    assert.match(r.headers.get('content-security-policy'),/frame-ancestors 'none'/);
+    assert.ok((await r.text()).length>50);
+  }
+  const post=async(action,body,extra={})=>{
+    const res=await fetch(base+'/api/quote/'+action,{method:'POST',body:JSON.stringify(body),
+      headers:{origin:app.origin,'content-type':'application/json',...extra}});
+    const data=await res.json();
+    if(res.status!==200)assert.deepEqual(data,{ok:false});
+    return {status:res.status,data};
+  };
+  const open={token:f.token};
+  assert.equal((await fetch(base+'/api/quote/accept')).status,405);
+  assert.equal((await post('view',open,{origin:'https://unrelated.invalid'})).status,403);
+  assert.equal((await post('view?token=x',open)).status,400);
+  assert.equal((await post('view',{token:'0'.repeat(64)})).status,404);
+  assert.equal((await post('view',open,{'x-synk-demo':'1'})).status,403);
+  assert.equal((await post('view',open,{'sec-fetch-site':'cross-site'})).status,403);
+  assert.equal((await post('view',open,{'content-type':'text/plain'})).status,400);
+  assert.equal((await post('view',{token:'a'.repeat(769)})).status,413);
+  const view=await post('view',open);
+  assert.equal(view.status,200);
+  const accept={...open,proof:view.data.proof,agree:true};
+  assert.equal((await post('accept',accept,{origin:'null'})).status,403);
+  assert.equal((await post('accept',{...accept,amount:1000})).status,404);
+  assert.equal((await post('view',open)).data.quote.acceptedAt,null);
+  const [a,b]=await Promise.all([post('accept',accept),post('accept',accept)]);
+  assert.equal(a.status,200);
+  assert.ok(a.data.quote.acceptedAt);
+  assert.deepEqual(a,b);
+  assert.deepEqual(await post('view',open),a);
+  const before=app.websiteInquiries.get(f.user,'a');
+  const closed=app.websiteInquiries.update(f.user,'a',{revision:before.revision,status:'closed'});
+  assert.equal((await post('view',open)).status,404);
+  app.websiteInquiries.update(f.user,'a',{revision:closed.item.revision,status:'reviewing'});
+  assert.equal((await post('view',open)).status,404);
+  assert.equal(f.board.workspace(f.user).quoteAcceptances.total,0);
+  for(let i=0;i<45;i++)await post('view',open);
+  assert.equal((await post('view',open)).status,429);
 });
 

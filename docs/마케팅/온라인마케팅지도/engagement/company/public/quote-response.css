@@ -1,0 +1,443 @@
+/* 고객 견적 수락 화면(/quote/, 2026-12-15). 흰 종이와 검은 잉크 두 색의 전표. 외부 자원과 그림 없이 같은 출처 글꼴만 쓴다. */
+
+@font-face {
+  font-family: "SUIT";
+  src: url("/consultation/assets/SUIT-Variable.woff2") format("woff2-variations"),
+    url("/consultation/assets/SUIT-Variable.woff2") format("woff2");
+  font-weight: 100 900;
+  font-style: normal;
+  font-display: swap;
+}
+
+:root {
+  --qr-paper: #ffffff;
+  --qr-ink: #000000;
+  --qr-ink-soft: #333333;
+  --qr-ink-quiet: #595959;
+  --qr-hair: #d4d4d4;
+  --qr-off: #8a8a8a;
+  color-scheme: light;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+[hidden] {
+  display: none !important;
+}
+
+html {
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+  background: var(--qr-paper);
+}
+
+body {
+  margin: 0;
+  background: var(--qr-paper);
+  color: var(--qr-ink);
+  /* 키릴 문자는 SUIT에 없어 시스템 글꼴로 넘어간다 */
+  font-family: "SUIT", system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans", "Helvetica Neue", Arial, sans-serif;
+  font-size: 16px;
+  line-height: 1.6;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+  hyphens: auto;
+  -webkit-font-smoothing: antialiased;
+}
+
+.qr-page {
+  width: 100%;
+  max-width: 760px;
+  margin: 0 auto;
+  padding: clamp(20px, 5vw, 72px) clamp(12px, 4vw, 32px) 64px;
+}
+
+/* 머리: SYNK 글자 로고 */
+.qr-mast {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  margin-bottom: clamp(20px, 4vw, 36px);
+  padding-bottom: 14px;
+  border-bottom: 2px solid var(--qr-ink);
+}
+
+.qr-logo {
+  font-size: 20px;
+  font-weight: 800;
+  line-height: 1;
+  letter-spacing: 0.16em;
+}
+
+.qr-main {
+  min-width: 0;
+}
+
+/* 불러오는 중, 열 수 없음, 확인 못 함 */
+.qr-notice {
+  min-width: 0;
+  padding: clamp(20px, 5vw, 40px);
+  border: 1px solid var(--qr-ink);
+}
+
+.qr-message {
+  margin: 0;
+  font-size: clamp(18px, 4.4vw, 22px);
+  font-weight: 650;
+  line-height: 1.5;
+}
+
+.qr-message:focus {
+  outline: none;
+}
+
+.qr-message:focus-visible {
+  outline: 3px solid var(--qr-ink);
+  outline-offset: 4px;
+}
+
+.qr-notice .qr-btn {
+  margin-top: 24px;
+}
+
+/* 전표 */
+.qr-slip {
+  min-width: 0;
+  padding: clamp(18px, 5vw, 44px);
+  border: 1px solid var(--qr-ink);
+}
+
+.qr-heading {
+  margin: 0;
+  font-size: clamp(23px, 5.4vw, 34px);
+  font-weight: 750;
+  line-height: 1.3;
+  letter-spacing: -0.01em;
+}
+
+.qr-heading:focus {
+  outline: none;
+}
+
+.qr-heading:focus-visible {
+  outline: 3px solid var(--qr-ink);
+  outline-offset: 4px;
+}
+
+/* 총액과 송금 금지 안내: 가장 먼저 읽힌다 */
+.qr-sum {
+  margin-top: clamp(18px, 4vw, 28px);
+  padding-top: 16px;
+  border-top: 2px solid var(--qr-ink);
+}
+
+.qr-total {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  margin: 0;
+  min-width: 0;
+}
+
+.qr-total-label {
+  font-size: 15px;
+  font-weight: 700;
+  line-height: 1.4;
+}
+
+.qr-total-value {
+  min-width: 0;
+  max-width: 100%;
+  margin-left: auto;
+  font-size: clamp(24px, 7.2vw, 46px);
+  font-weight: 800;
+  line-height: 1.15;
+  letter-spacing: -0.01em;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  word-break: normal;
+  overflow-wrap: anywhere;
+  hyphens: none;
+}
+
+.qr-hold {
+  margin: 16px 0 0;
+  padding: 14px 16px;
+  border: 2px solid var(--qr-ink);
+  font-size: 15.5px;
+  font-weight: 650;
+  line-height: 1.6;
+}
+
+.qr-hold p {
+  margin: 0;
+}
+
+.qr-hold-title {
+  font-size: 16.5px;
+  font-weight: 800;
+}
+
+.qr-hold .qr-hold-text {
+  margin-top: 6px;
+  font-weight: 600;
+}
+
+/* 번호, 발행일, 수락 일시 */
+.qr-meta {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 190px), 1fr));
+  gap: 12px 24px;
+  margin: 24px 0 0;
+  padding: 14px 0;
+  border-top: 1px solid var(--qr-ink);
+  border-bottom: 1px solid var(--qr-ink);
+}
+
+.qr-meta-row {
+  min-width: 0;
+}
+
+.qr-meta dt {
+  color: var(--qr-ink-quiet);
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+.qr-meta dd {
+  margin: 2px 0 0;
+  font-size: 15.5px;
+  font-weight: 650;
+  line-height: 1.45;
+  font-variant-numeric: tabular-nums;
+}
+
+/* 항목 */
+.qr-lines {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.qr-line {
+  min-width: 0;
+  padding: 20px 0;
+  border-bottom: 1px solid var(--qr-hair);
+}
+
+.qr-line:last-child {
+  border-bottom: 1px solid var(--qr-ink);
+}
+
+.qr-line-head {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: baseline;
+  gap: 4px 20px;
+}
+
+.qr-line-title {
+  margin: 0;
+  min-width: 0;
+  font-size: 17px;
+  font-weight: 700;
+  line-height: 1.45;
+}
+
+.qr-line-price {
+  margin: 0;
+  font-size: 17.5px;
+  font-weight: 750;
+  line-height: 1.45;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  white-space: nowrap;
+  hyphens: none;
+}
+
+.qr-line-scope {
+  margin: 6px 0 0;
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1.55;
+}
+
+.qr-line-body {
+  margin: 8px 0 0;
+  color: var(--qr-ink-soft);
+  font-size: 14.5px;
+  line-height: 1.65;
+  white-space: pre-line;
+}
+
+.qr-line-limit {
+  margin: 6px 0 0;
+  color: var(--qr-ink-soft);
+  font-size: 14px;
+  line-height: 1.6;
+  white-space: pre-line;
+}
+
+/* 동의와 수락 */
+.qr-consent {
+  display: grid;
+  gap: 14px;
+  margin-top: 28px;
+}
+
+.qr-check {
+  display: grid;
+  grid-template-columns: 44px minmax(0, 1fr);
+  align-items: start;
+  min-width: 0;
+  border: 1px solid var(--qr-ink);
+}
+
+.qr-check-box {
+  width: 24px;
+  height: 24px;
+  margin: 12px 0 0 12px;
+  accent-color: var(--qr-ink);
+  cursor: pointer;
+}
+
+.qr-check-box:focus-visible {
+  outline: 3px solid var(--qr-ink);
+  outline-offset: 3px;
+}
+
+.qr-check-box:disabled,
+.qr-check-box:disabled + .qr-check-label {
+  cursor: default;
+}
+
+.qr-check-label {
+  display: block;
+  min-height: 48px;
+  padding: 12px 14px 12px 6px;
+  font-size: 15.5px;
+  font-weight: 650;
+  line-height: 1.5;
+  cursor: pointer;
+}
+
+.qr-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  max-width: 100%;
+  min-height: 52px;
+  margin: 0;
+  padding: 12px 20px;
+  border: 2px solid var(--qr-ink);
+  border-radius: 0;
+  background: var(--qr-ink);
+  color: var(--qr-paper);
+  font: inherit;
+  font-size: 17px;
+  font-weight: 750;
+  line-height: 1.35;
+  text-align: center;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.qr-btn:hover:not(:disabled) {
+  background: #222222;
+}
+
+.qr-btn:focus-visible {
+  outline: 3px solid var(--qr-ink);
+  outline-offset: 3px;
+}
+
+.qr-btn:disabled {
+  border-color: var(--qr-off);
+  background: var(--qr-paper);
+  color: var(--qr-ink-quiet);
+  cursor: not-allowed;
+}
+
+.qr-btn[aria-busy="true"] {
+  cursor: progress;
+}
+
+.qr-btn-quiet {
+  width: auto;
+  min-width: min(100%, 220px);
+  background: var(--qr-paper);
+  color: var(--qr-ink);
+}
+
+.qr-btn-quiet:hover:not(:disabled) {
+  background: #f0f0f0;
+}
+
+.qr-progress {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 650;
+  line-height: 1.5;
+}
+
+.qr-reply {
+  margin: 24px 0 0;
+  color: var(--qr-ink-soft);
+  font-size: 14.5px;
+  line-height: 1.6;
+}
+
+/* 휴대폰(390px, 320px) */
+@media (max-width: 520px) {
+  .qr-line-head {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .qr-line-price {
+    text-align: left;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+
+  .qr-total-value {
+    margin-left: 0;
+    text-align: left;
+  }
+
+  .qr-hold {
+    padding: 12px 14px;
+    font-size: 15px;
+  }
+}
+
+@media (max-width: 340px) {
+  .qr-check {
+    grid-template-columns: 40px minmax(0, 1fr);
+  }
+
+  .qr-check-box {
+    margin-left: 10px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * {
+    transition: none !important;
+    animation: none !important;
+  }
+}
+
+@media print {
+  .qr-consent,
+  .qr-notice .qr-btn {
+    display: none !important;
+  }
+}

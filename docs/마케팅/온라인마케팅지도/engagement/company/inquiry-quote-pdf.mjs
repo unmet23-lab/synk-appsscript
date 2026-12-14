@@ -1,3 +1,4 @@
+import {customerCopy} from './inquiry-acceptance-copy.mjs';
 import {fileURLToPath} from 'node:url';
 import {createHash} from 'node:crypto';
 import {checkQuote,quoteAmounts,quoteHash} from './inquiry-quote.mjs';
@@ -145,12 +146,27 @@ async function pdfOf(q,amounts){
   return pdf;
 }
 
+// 메일 명세와 같은 변환을 쓴다. 추천 단가와 원래의 문의는 응답에 섞지 않는다.
+export function customerQuote(grant){
+  const q=checkQuote(grant.fingerprint,grant.quote);
+  const {lines,total}=sheet(q,quoteAmounts(q,grant.amounts),q.lang);
+  return {lang:q.lang,number:q.number,date:q.date,lines,total};
+}
+
+export const quoteLinkPrefix='https://workspace.synk.im/quote/#';
+export function withQuoteLink(body,token){
+  const pos=body.lastIndexOf('\n[');
+  if(pos<0||!body.endsWith(']')||!/^[0-9a-f]{64}$/.test(token))throw new Error('Invalid quote invitation');
+  return body.slice(0,pos+1)+quoteLinkPrefix+token;
+}
+
 export async function quoteOutput(fp,quote,input){
   const data=checkQuote(fp,quote),amounts=quoteAmounts(data,input);
-  const {appendix}=sheet(data,amounts,data.lang);
+  const c=customerCopy[data.lang];
+  const appendix=sheet(data,amounts,data.lang).appendix+'\n\n'+c.invitation+'\n['+c.linkLabel+']';
   const pdf=await pdfOf(data,amounts);
   const digest=createHash('sha256').update(pdf).digest('hex');
-  const quoteProof=quoteHash([fp,amounts,appendix,digest]);
+  const quoteProof=quoteHash([fp,amounts,appendix,quoteLinkPrefix,digest]);
   return {pdf,quoteProof,appendix,quoteAmounts:amounts};
 }
 

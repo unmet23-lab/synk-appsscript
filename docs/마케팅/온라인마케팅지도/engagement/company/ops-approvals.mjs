@@ -19,7 +19,7 @@ import {join} from 'node:path';
 
 import {isWorkspaceOwner} from './workspace-owner.mjs';
 import {checkQuote,quoteAmounts,quoteData,quoteGrants,shownMailHash} from './inquiry-quote.mjs';
-import {quoteOutput} from './inquiry-quote-pdf.mjs';
+import {quoteOutput,withQuoteLink} from './inquiry-quote-pdf.mjs';
 
 export const OPS_APPROVAL_KINDS=Object.freeze({snapshot:'opsApprovals',decisions:'opsApprovalDecisions',meta:'opsApprovalMeta',media:'opsApprovalMedia'});
 export const OPS_APPROVAL_LIMITS=Object.freeze({bytes:900*1024,items:200,ackIds:200,handoff:20,id:80,title:200,summary:500,detail:4500,
@@ -242,7 +242,7 @@ function decideInput(input){
 // mediaDirectory: 시안 캐시 파일 폴더(<dataDir>/ops-approval-cache/studio-media). 주면 sync가 파일이 실제로 있는지 보고(없으면 missingMediaIds),
 // 정리한 문서의 파일을 지운다(purgeMediaFiles). 주지 않으면 store.directory 기준 같은 자리를 쓰되, 그 폴더가 있을 때만 파일을 본다
 // (파일 없이 saveMedia만 부르는 단위 시험이 깨지지 않게).
-export function createOpsApprovalsService({store,clock=()=>Date.now(),hitFollowup=null,mediaDirectory=null}){
+export function createOpsApprovalsService({store,clock=()=>Date.now(),hitFollowup=null,mediaDirectory=null,quoteAcceptances=null}){
   const explicitMediaDir=typeof mediaDirectory==='string'&&mediaDirectory?mediaDirectory:null;
   const fallbackMediaDir=typeof store?.directory==='string'&&store.directory?opsApprovalMediaDirectory(store.directory):null;
   // 파일 존재를 볼 폴더. 명시했거나 기본 폴더가 실제로 있을 때만 본다.
@@ -312,6 +312,10 @@ export function createOpsApprovalsService({store,clock=()=>Date.now(),hitFollowu
     const orphanedDecisions=orphansOf(doc).sort((a,b)=>String(a.decidedAt).localeCompare(String(b.decidedAt)))
       .map(entry=>({decisionId:entry.decisionId,id:entry.id,kind:entry.kind,title:entry.title||entry.id,decidedAt:entry.decidedAt,canCancel:!entry.dispatchedAt}));
     const extra={hitFollowup:{enabled:!!hitFollowup,error:hits.error}};
+    if(quoteAcceptances&&isWorkspaceOwner(store,user)){
+      try{extra.quoteAcceptances=quoteAcceptances(user);}
+      catch{extra.quoteAcceptances={items:[],total:0,error:true};}
+    }
     if(!doc)return {hasSnapshot:false,revision:null,syncedAt:null,generatedAt:null,channel:null,serverHandoff:[],counts:countsOf(items),items,orphanedDecisions,...extra};
     return {hasSnapshot:true,revision:revisionOf(doc),syncedAt:doc.syncedAt||null,generatedAt:doc.generatedAt||null,channel:doc.channel||null,
       serverHandoff:Array.isArray(doc.serverHandoff)?doc.serverHandoff:[],counts:countsOf(items),items,orphanedDecisions,...extra};
@@ -549,7 +553,9 @@ export function createOpsApprovalsService({store,clock=()=>Date.now(),hitFollowu
         store.get(OPS_APPROVAL_KINDS.decisions,id)||metaDoc().acked.some(r=>r.id===id&&r.fingerprint===fp))throw changedQuote();
       return item;
     };
-    const item=current(),mailHash=shownMailHash(item.detail),out=await quoteOutput(fp,item.meta.quote,input.quoteAmounts);
+    const item=current(),out=await quoteOutput(fp,item.meta.quote,input.quoteAmounts);
+    // 전용 주소가 실제로 들어가는 길이까지 승인 전에 검사한다.
+    const mailHash=shownMailHash(item.detail,withQuoteLink(out.appendix,'0'.repeat(64)));
     requireOwner(user);current();
     if(previews.size>=100)previews.delete(previews.keys().next().value);
     previews.set(out.quoteProof,{id,fp,mailHash,user:user.id,amounts:out.quoteAmounts,expires:nowMs()+1800000});

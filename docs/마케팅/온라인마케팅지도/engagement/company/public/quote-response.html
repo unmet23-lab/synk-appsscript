@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; font-src 'self'; img-src 'none'; media-src 'none'; object-src 'none'; frame-src 'none'; worker-src 'none'; manifest-src 'none'; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
+<meta name="robots" content="noindex,nofollow">
+<meta name="color-scheme" content="light">
+<title>SYNK</title>
+<link rel="stylesheet" href="/quote/response.css">
+<script type="module" src="/quote/response.js"></script>
+</head>
+<body>
+<div class="qr-page">
+  <header class="qr-mast"><span class="qr-logo" translate="no">SYNK</span></header>
+
+  <main class="qr-main">
+    <section class="qr-notice" data-qr-view="loading">
+      <p class="qr-message" role="status" aria-live="polite" data-qr-text="loading"><span lang="ko">수정이나 문의는 받은 견적 메일에 답장해 주세요.</span><br><span lang="en">For changes or questions, please reply to the quote email you received.</span><br><span lang="mn">Өөрчлөлт болон асуух зүйл байвал хүлээн авсан үнийн саналын имэйлд хариу бичнэ үү.</span><br><span lang="ru">Для правок или вопросов ответьте на полученное письмо со сметой.</span></p>
+    </section>
+
+    <section class="qr-notice" data-qr-view="invalid" hidden>
+      <p class="qr-message" role="alert" tabindex="-1" data-qr-text="invalid"></p>
+    </section>
+
+    <section class="qr-notice" data-qr-view="uncertain" hidden>
+      <p class="qr-message" role="alert" tabindex="-1" data-qr-text="uncertain"></p>
+      <button type="button" class="qr-btn qr-btn-quiet" data-qr-retry data-qr-text="retry"></button>
+    </section>
+
+    <article class="qr-slip" data-qr-view="quote" aria-labelledby="qr-heading" hidden>
+      <h1 class="qr-heading" id="qr-heading" tabindex="-1"></h1>
+
+      <section class="qr-sum" aria-labelledby="qr-total-label">
+        <p class="qr-total">
+          <span class="qr-total-label" id="qr-total-label" data-qr-text="total"></span>
+          <strong class="qr-total-value" data-qr-field="total"></strong>
+        </p>
+        <p class="qr-hold" data-qr-pending-only data-qr-text="before"></p>
+        <div class="qr-hold is-accepted" data-qr-accepted-only hidden>
+          <p class="qr-hold-title" data-qr-text="waiting"></p>
+          <p class="qr-hold-text" data-qr-text="guidance"></p>
+        </div>
+      </section>
+
+      <dl class="qr-meta">
+        <div class="qr-meta-row"><dt data-qr-text="number"></dt><dd data-qr-field="number"></dd></div>
+        <div class="qr-meta-row"><dt data-qr-text="date"></dt><dd data-qr-field="date"></dd></div>
+        <div class="qr-meta-row" data-qr-accepted-only hidden><dt data-qr-text="acceptedAt"></dt><dd><time data-qr-field="acceptedAt"></time></dd></div>
+      </dl>
+
+      <ol class="qr-lines" data-qr-lines></ol>
+
+      <div class="qr-consent" data-qr-pending-only>
+        <div class="qr-check">
+          <input class="qr-check-box" type="checkbox" id="qr-agree" autocomplete="off">
+          <label class="qr-check-label" for="qr-agree" data-qr-text="agree"></label>
+        </div>
+        <button type="button" class="qr-btn" data-qr-accept data-qr-text="accept" disabled></button>
+        <p class="qr-progress" role="status" aria-live="polite" data-qr-progress hidden></p>
+      </div>
+
+      <p class="qr-reply" data-qr-text="reply"></p>
+    </article>
+  </main>
+</div>
+</body>
+</html>

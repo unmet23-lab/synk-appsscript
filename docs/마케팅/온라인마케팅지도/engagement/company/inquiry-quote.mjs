@@ -9,12 +9,13 @@ const exact=(o,keys)=>o&&typeof o==='object'&&!Array.isArray(o)&&Object.keys(o).
 const range=(n,max,min=0)=>Number.isSafeInteger(n)&&n>=min&&n<=max;
 const money=n=>range(n,999999999,1);
 export const quoteBodyEnd='(답장 본문 끝. 최종 승인한 견적 명세와 PDF를 함께 보냅니다.)';
-export function shownMailHash(detail){
+export function shownMailHash(detail,suffix=''){
   const parts=String(detail).split('보낼 제목\n');
   if(parts.length!==2||!parts[1].includes(quoteBodyEnd))throw error();
   const [subject,body,...rest]=parts[1].split('\n'+quoteBodyEnd)[0].split('\n\n보낼 본문\n');
   if(!subject||!body||rest.length||subject.includes('\n'))throw error();
   checkBaseReply(subject,body);
+  if(suffix)checkQuoteText(subject,body.trim()+'\n\n'+suffix);
   return quoteHash([subject.trim().replace(/\s+/gu,' '),body.trim()]);
 }
 export function quoteBinding(email,subject,body,rows,watch=rows.map(r=>r.id)){

@@ -6,7 +6,7 @@
 // 화면 문구에는 가운뎃점과 줄표를 쓰지 않는다. 판에서 온 글도 제목과 요약은 쉼표로 바꾸고 모두 이스케이프한다.
 // CSP(style-src 'self') 때문에 인라인 style과 onclick을 쓰지 않는다. 동작은 data-oa-action과 문서 하나의 click 듣기로 처리한다.
 const opsApprovals={userId:null,data:null,loading:false,queued:false,error:'',request:0,loadedAt:0,triedAt:0,badgeOrder:0,
-  filter:'all',expanded:new Set(),busy:'',busyKey:'',scanning:false,feedbackOpen:'',feedback:{},quotes:new Map(),focus:'',staleTimer:null,renderedStale:null};
+  filter:'all',expanded:new Set(),busy:'',busyKey:'',scanning:false,feedbackOpen:'',feedback:{},quotes:new Map(),acceptsOpen:new Set(),focus:'',staleTimer:null,renderedStale:null};
 const OPS_APPROVALS_FILTERS=[['all','전체'],['pending','승인 대기'],['inquiry-reply','문의 답장'],['reels-dm','릴스 댓글 DM'],['auto-patch','서버 대기 패치'],
   ['sales-followup','영업 팔로업'],['preview-approval','시안 승인'],['hit-followup','상위 25% 후속 제안'],['done','완료와 기록']];
 const OPS_APPROVALS_KIND_LABELS={'inquiry-reply':'문의 답장','reels-dm':'릴스 댓글 DM','auto-patch':'서버 대기 패치','sales-followup':'영업 팔로업','preview-approval':'시안 승인','hit-followup':'상위 25% 후속 제안'};
@@ -29,7 +29,7 @@ function opsApprovalsIdentity(){
   if(opsApprovals.userId===id)return;
   opsApprovalsClearStaleTimer();
   Object.assign(opsApprovals,{userId:id,data:null,loading:false,queued:false,error:'',request:opsApprovals.request+1,loadedAt:0,triedAt:0,badgeOrder:0,
-    filter:'all',expanded:new Set(),busy:'',busyKey:'',scanning:false,feedbackOpen:'',feedback:{},quotes:new Map(),focus:'',renderedStale:null});
+    filter:'all',expanded:new Set(),busy:'',busyKey:'',scanning:false,feedbackOpen:'',feedback:{},quotes:new Map(),acceptsOpen:new Set(),focus:'',renderedStale:null});
 }
 // 마지막 동기화가 24시간이 되는 순간 동기화 시각, 오래됨 경고, 서버 전환 점검 세 칸만 다시 그려, 「앱에서 꺼도 되는 예약」 안내가
 // 탭을 열어 둔 채로도 보류 안내로 바뀌게 한다. 카드 목록과 쓰던 사유 칸은 건드리지 않는다(선택 범위와 입력 커서를 지킨다).
@@ -129,6 +129,7 @@ async function opsApprovalsLoad({quiet=false}={}){
     for(const id of [...opsApprovals.expanded])if(!ids.has(id))opsApprovals.expanded.delete(id);
     if(opsApprovals.feedbackOpen&&!ids.has(opsApprovals.feedbackOpen))opsApprovals.feedbackOpen='';
     oaQuotePrune();
+    oaAcceptPrune();
   }catch(error){
     if(request!==opsApprovals.request||user!==opsApprovals.userId)return;
     if(!quiet||state.tab==='ops-approvals')opsApprovals.error=error?.message||'운영 승인함을 불러오지 못했어요.';
@@ -649,14 +650,85 @@ async function opsApprovalsCancelOrphan(id,decisionId){
     void opsApprovalsLoad({quiet:true});
   }
 }
+// 고객이 수락한 견적(2026-12-15): 서버가 소유자에게만 주는 quoteAcceptances를 목록 위에 접힌 줄로 보인다.
+// 계좌가 준비되기 전이라 결제 요청, 입금 확인, 발송 단추는 두지 않는다. 고객의 이전 승인 내역, 링크, 추천 금액, 연락처는 받지도 보이지도 않는다.
+// 문구는 네온 확정표의 owner 칸 그대로이고, 서버 값은 원문 그대로 이스케이프만 한다.
+const OPS_APPROVALS_ACCEPT_COPY={heading:'고객이 수락한 견적',waiting:'계좌 안내 대기',draft:'결제 안내 초안',when:'수락 일시',
+  guide:'사업자 계좌 준비 중에는 결제 요청과 입금 확인을 하지 않으며 결제가 자동 시작되거나 초안이 자동 발송되지 않아요. 수정 요청 시 기존 문의를 먼저 닫아야 전용 링크가 만료돼요. 닫아도 수락 기록은 삭제되지 않고 남지만 초안과 함께 승인함 목록에서 사라지니 일반 종결은 주의해 주세요.',
+  more:'최근 {n}건 표시',error:'수락 기록을 모두 확인하지 못했어요. 잠시 후 새로고침해 주세요.',accepted:'고객에게 표시된 안내',total:'합계'};
+const OPS_APPROVALS_ACCEPT_LANGS=['ko','en','mn','ru'];
+const OPS_APPROVALS_ACCEPT_MAX=50;
+const oaAcceptText=(value,max=4000)=>typeof value==='string'&&value.length<=max;
+const oaAcceptFilled=(value,max)=>oaAcceptText(value,max)&&value.trim()!=='';
+function oaAcceptRaw(){const raw=opsApprovals.data?.quoteAcceptances;return raw&&typeof raw==='object'&&!Array.isArray(raw)?raw:null;}
+// 알아보는 모양의 수락 기록만 쓰고, 화면에 필요한 칸만 골라 옮긴다
+function oaAcceptItems(raw){
+  return oaList(raw?.items).map(oaObj).filter(item=>oaAcceptFilled(item.number,64)&&oaAcceptFilled(item.total,64)
+    &&oaAcceptFilled(item.acceptedAt,64)&&Number.isFinite(Date.parse(item.acceptedAt))&&oaAcceptText(item.notice)&&oaAcceptText(item.guidance)
+    &&Array.isArray(item.lines)&&item.lines.length>0&&item.lines.length<=100
+    &&item.lines.every(line=>line&&typeof line==='object'&&['title','scope','price'].every(key=>oaAcceptText(line[key]))))
+    .slice(0,OPS_APPROVALS_ACCEPT_MAX)
+    .map(item=>({key:`${item.number}|${item.acceptedAt}`,number:item.number,total:item.total,acceptedAt:item.acceptedAt,
+      lang:OPS_APPROVALS_ACCEPT_LANGS.includes(item.lang)?item.lang:'',notice:item.notice,guidance:item.guidance,
+      lines:item.lines.map(line=>({title:line.title,scope:line.scope,price:line.price}))}));
+}
+function oaAcceptPrune(){
+  const keys=new Set(oaAcceptItems(oaAcceptRaw()).map(item=>item.key));
+  for(const key of [...opsApprovals.acceptsOpen])if(!keys.has(key))opsApprovals.acceptsOpen.delete(key);
+}
+// 수락 일시는 한국 시간으로 적고 시간대 이름을 함께 붙인다
+function oaAcceptWhen(iso){
+  const ms=Date.parse(iso||'');if(!Number.isFinite(ms))return '';
+  try{return new Intl.DateTimeFormat('ko-KR',{timeZone:'Asia/Seoul',year:'numeric',month:'long',day:'numeric',hour:'2-digit',minute:'2-digit',hourCycle:'h23',timeZoneName:'short'}).format(ms);}
+  catch{return `${oaWhen(iso)} UTC+9`;}
+}
+function oaAcceptItem(item){
+  const copy=OPS_APPROVALS_ACCEPT_COPY,lang=item.lang?` lang="${escape(item.lang)}"`:'';
+  const rows=item.lines.map(line=>`<div><dt><span class="oa-accept-line-title"${lang}>${escape(line.title)}</span>${line.scope.trim()?`<span class="oa-accept-line-scope"${lang}>${escape(line.scope)}</span>`:''}</dt><dd>${escape(line.price)}</dd></div>`).join('');
+  return `<li><details class="oa-accept" data-oa-accept="${escape(item.key)}"${opsApprovals.acceptsOpen.has(item.key)?' open':''}>
+    <summary class="oa-accept-summary">
+      <span class="oa-accept-number">${escape(item.number)}</span>
+      <span class="oa-accept-fact"><span class="oa-accept-label">${copy.total}</span><b class="oa-accept-total">${escape(item.total)}</b></span>
+      <span class="oa-accept-fact"><span class="oa-accept-label">${copy.when}</span><time datetime="${escape(item.acceptedAt)}">${escape(oaAcceptWhen(item.acceptedAt))}</time></span>
+      <span class="oa-accept-badge">${copy.waiting}</span>
+    </summary>
+    <div class="oa-accept-body">
+      <dl class="oa-accept-lines">${rows}<div class="is-total"><dt>${copy.total}</dt><dd>${escape(item.total)}</dd></div></dl>
+      <section class="oa-accept-block is-draft"><h3>${copy.draft}</h3><p class="oa-accept-text"${lang}>${escape(item.notice)}</p></section>
+      <section class="oa-accept-block is-shown"><h3>${copy.accepted}</h3><p class="oa-accept-text"${lang}>${escape(item.guidance)}</p></section>
+    </div>
+  </details></li>`;
+}
+function opsApprovalsAccepts(){
+  const given=opsApprovals.data?.quoteAcceptances;
+  if(given===undefined||given===null)return '';
+  const raw=oaAcceptRaw();
+  // 응답은 있으나 모양이 어긋나면(total, items 개수, 항목 칸, error 유형) 이전 결과와 수치를 숨기고 오류 안내만 보인다
+  const shaped=Boolean(raw)&&Number.isSafeInteger(raw.total)&&raw.total>=0&&typeof raw.error==='boolean'
+    &&Array.isArray(raw.items)&&raw.items.length===Math.min(raw.total,OPS_APPROVALS_ACCEPT_MAX)
+    &&oaAcceptItems(raw).length===raw.items.length;
+  // 새로고침이 실패하면(opsApprovals.error) 이전에 받은 수락 목록을 그대로 두지 않고 오류 안내로 바꾼다
+  const copy=OPS_APPROVALS_ACCEPT_COPY,total=shaped?raw.total:0;
+  const failed=!shaped||raw.error===true||(Boolean(opsApprovals.error)&&total>0);
+  if(!failed&&!total)return '';
+  // 불완전한 조회면 이전 목록을 남기지 않고 안내만 보인다
+  const items=failed?[]:oaAcceptItems(raw);
+  const more=!failed&&total>items.length&&items.length?`<p class="oa-accepts-more">${escape(copy.more.replace('{n}',oaCount(items.length)))}</p>`:'';
+  return `<section class="oa-accepts" aria-labelledby="oa-accepts-title" data-oa-accepts>
+    <h2 class="oa-accepts-title" id="oa-accepts-title">${copy.heading}${failed?'':`<span class="oa-accepts-count">${oaCount(total)}</span>`}</h2>
+    <p class="oa-accepts-guide">${copy.guide}</p>
+    ${failed?`<p class="oa-accepts-error" role="alert">${copy.error}</p>`:''}${more}
+    ${items.length?`<ul class="oa-accepts-list">${items.map(oaAcceptItem).join('')}</ul>`:''}
+  </section>`;
+}
 function opsApprovalsBody(now=Date.now()){
   const data=opsApprovals.data;
   opsApprovals.renderedStale=oaStale(now);
   const error=opsApprovals.error?`<p class="oa-error" role="alert">${escape(opsApprovals.error)}</p>`:'';
   if(!data)return `${error}${opsApprovals.loading?'<p class="oa-loading" role="status">운영 승인함을 불러오는 중이에요.</p>':''}`;
-  if(!data.hasSnapshot)return `${error}<div class="oa-empty is-first" data-ws-state="empty"><b>아직 PC에서 올라온 승인 목록이 없어요.</b><p>PC가 다음에 동기화하면 홈페이지 문의 답장, 릴스 댓글 DM, 서버 대기 패치, 영업 팔로업, 시안 승인이 이곳에 나타나요.</p></div>`;
+  if(!data.hasSnapshot)return `${error}${opsApprovalsAccepts()}<div class="oa-empty is-first" data-ws-state="empty"><b>아직 PC에서 올라온 승인 목록이 없어요.</b><p>PC가 다음에 동기화하면 홈페이지 문의 답장, 릴스 댓글 DM, 서버 대기 패치, 영업 팔로업, 시안 승인이 이곳에 나타나요.</p></div>`;
   const list=oaFiltered();
-  return `${error}<div data-oa-stale>${opsApprovalsStaleNote(now)}</div>${opsApprovalsStats()}<div data-oa-handoff>${opsApprovalsHandoff(now)}</div>${opsApprovalsFilters()}${opsApprovalsOrphaned(now)}
+  return `${error}${opsApprovalsAccepts()}<div data-oa-stale>${opsApprovalsStaleNote(now)}</div>${opsApprovalsStats()}<div data-oa-handoff>${opsApprovalsHandoff(now)}</div>${opsApprovalsFilters()}${opsApprovalsOrphaned(now)}
     <div class="oa-list" data-oa-list>${list.length?list.map(opsApprovalsCard).join(''):opsApprovalsEmpty()}</div>`;
 }
 function opsApprovalsPage(){
@@ -899,6 +971,12 @@ document.addEventListener('input',event=>{
 document.addEventListener('change',event=>{
   if(event.target?.dataset?.oaQuoteInput&&opsApprovalsAllowed())oaQuoteInput(event.target,true);
 });
+// 수락 견적 줄의 펼침은 다시 그려도 유지한다(toggle은 거품이 일지 않아 잡기 단계에서 듣는다)
+document.addEventListener('toggle',event=>{
+  const node=event.target,key=node?.dataset?.oaAccept;
+  if(typeof key!=='string'||!opsApprovalsAllowed())return;
+  if(node.open)opsApprovals.acceptsOpen.add(key);else opsApprovals.acceptsOpen.delete(key);
+},true);
 // 금액 칸의 엔터는 아무 동작도 일으키지 않는다
 document.addEventListener('keydown',event=>{
   if(event.key==='Enter'&&event.target?.dataset?.oaQuoteInput)event.preventDefault();
