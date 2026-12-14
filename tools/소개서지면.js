@@ -25,14 +25,18 @@ const { 바꾸기 } = require('./lib/마크다운을html로.js');
 const 뿌리 = require('path').resolve(__dirname, '..') + '/';
 
 const 소개서 = [
-  { 키:'lab',   이름:'SYNK LAB',   쪽:'학부모·학생이 읽는 초대장',           길:'docs/정본/SYNK LAB/SYNK LAB 소개서.txt' },
+  { 키:'lab',   이름:'SYNK LAB',   쪽:'12월 12일부터 보관한 옛 교실 소개서', 길:'docs/정본/SYNK LAB/SYNK LAB 소개서.txt' },
   { 키:'corp',  이름:'SYNK 기업',  쪽:'파트너·투자자·함께 일할 사람',        길:'docs/정본/SYNK/SYNK 기업소개서.txt' },
   { 키:'shift', 이름:'SYNK SHIFT', 쪽:'기관·기업·개인 · 교육과 기회 연결',   길:'docs/정본/SYNK SHIFT/SYNK SHIFT 소개서.txt' },
 ];
 
 const 판 = [];
+// 2026-12-14 비전 정본을 두 사업부 여섯 부서로 다시 짰다. LAB 소개서는 12월 12일부터 보관한 옛 교실 소개서라
+// 비전을 다시 넣지 않고 적힌 그대로 보인다(그 문장은 지금 비전 정본 LIFE 절의 어학 준비 줄로 옮겨 있다).
+const 비전키 = { lab: null, corp: 'synk', shift: 'shift' };
 for (const s of 소개서) {
-  const md = require('./lib/비전정본.js').withVisionBlock(fs.readFileSync(뿌리 + s.길, 'utf8'), s.키 === 'corp' ? 'synk' : s.키);
+  const 원문 = fs.readFileSync(뿌리 + s.길, 'utf8');
+  const md = 비전키[s.키] ? require('./lib/비전정본.js').withVisionBlock(원문, 비전키[s.키]) : 원문.replace(/\r\n/g, '\n');
   const { 본문, 목차 } = 바꾸기(md.replace(/^<!-- synk-vision:(?:start|end) -->\r?\n?/gm, ''));
   판.push({ ...s, 본문, 목차, 글자: md.replace(/\s/g, '').length });
 }

@@ -14,8 +14,9 @@ const targets = [
     file: 'docs/정본/SYNK/SYNK FAQ.txt',
     start: '<!-- synk-vision:faq:start -->',
     end: '<!-- synk-vision:faq:end -->',
-    body: visions => ['synk', 'lab'].map(key =>
-      ['**' + visions[key].name + '의 비전**', '**' + visions[key].headline + '**', visions[key].subtext].filter(Boolean).join('\n\n')
+    // 2026-12-14 두 사업부 여섯 부서: 회사 비전(전면 문장과 서브텍스트)과, 한국어 앱 두 개와 유학 준비를 맡은 LIFE의 전면 문장만 옮긴다.
+    body: visions => [['synk', true], ['life', false]].map(([key, withSubtext]) =>
+      ['**' + visions[key].name + '의 비전**', '**' + visions[key].headline + '**', withSubtext ? visions[key].subtext : ''].filter(Boolean).join('\n\n')
     ).join('\n\n'),
   },
 ];
