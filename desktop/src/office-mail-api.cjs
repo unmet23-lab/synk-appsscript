@@ -709,7 +709,7 @@ function gmailQuery(p,asOf){
 }
 async function gmailItem(id,p,asOf,get,replyTo=false,brief=false) {
   const headers=new URL(GMAIL+'/'+id),summary=new URL(headers);
-  headers.search=new URLSearchParams([['format','metadata'],['metadataHeaders','Subject'],['metadataHeaders','From'],...(brief&&p.folder==='sent'?[['metadataHeaders','To']]:[]),...(replyTo?[['metadataHeaders','Reply-To']]:[]),['fields','id,payload/headers']]);
+  headers.search=new URLSearchParams([['format','metadata'],['metadataHeaders','Subject'],['metadataHeaders','From'],...(brief&&p.folder==='sent'?[['metadataHeaders','To'],['metadataHeaders','Auto-Submitted']]:[]),...(replyTo?[['metadataHeaders','Reply-To']]:[]),['fields','id,payload/headers']]);
   summary.search=new URLSearchParams({format:'full',fields:brief?'id,threadId,internalDate,snippet':'id,internalDate,snippet'});
   const meta=await get(headers);
   if(meta.id!==id||!Array.isArray(meta.payload?.headers))throw fail('MAIL_NETWORK');
@@ -721,6 +721,7 @@ async function gmailItem(id,p,asOf,get,replyTo=false,brief=false) {
   const subject=meta.payload.headers.find(h=>typeof h?.name==='string'&&h.name.toLowerCase()==='subject');
   const reply=replyTo?text(meta.payload.headers.find(h=>typeof h?.name==='string'&&h.name.toLowerCase()==='reply-to')?.value,1000):'';
   return {id:randomUUID(),sourceId:id,subject:text(subject?.value),from:text(from[0]?.value),date,snippet:decodeSnippet(m.snippet),
+    ...(brief&&p.folder==='sent'&&meta.payload.headers.some(h=>typeof h?.name==='string'&&h.name.toLowerCase()==='auto-submitted'&&/^\s*auto-(?:replied|generated)\b/i.test(h.value))?{autoReply:true}:{}),
     ...(brief?{thread:gmailId(m.threadId)?m.threadId:'',to:text(meta.payload.headers.find(h=>h?.name?.toLowerCase()==='to')?.value,512)}:{}),...(reply?{replyTo:reply}:{})};
 }
 async function gmailPage({plan,asOf,get,positions,seen,replyTo,brief}){

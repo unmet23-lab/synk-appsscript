@@ -633,6 +633,20 @@ function chatgptCall(op) {
 let officeService=null,officeLoading=null;
 const officeTaskSource=officeTasksEnabled({packaged,mode:runtime.mode,clientId:runtime.clientId,platform:process.platform,smoke});
 let officeEmployeeTasks=null;
+const officeMailOnly=packaged && !officeOff() && runtime.clientId==='platform' && process.platform==='win32' && !smoke;
+function mailReportReady(partial){
+  if(smoke||!Notification.isSupported())return;
+  try{new Notification({title:'솔리오 메일 비서',body:partial?'메일 보고에서 확인하지 못한 범위를 살펴보세요.':'메일 비서에서 새 보고를 확인하세요.',silent:true}).show();}catch{}
+}
+// 일반 업무와 초안, 발송 호출은 계속 officeTasks()로만 받는다.
+function officeReports(){
+  if(!officeMailOnly)return officeTasks();
+  if(!officeEmployeeTasks)officeEmployeeTasks=writeGuard.outside(()=>require('./office-packaged-mail.cjs').createPackagedMail({
+    userData:app.getPath('userData'),office,secrets:subscriptionSecrets,openExternal:url=>shell.openExternal(url),
+    current:()=>{const s=accountStatus();return s?.signedIn===true ? officeLoginOf(s):null;},
+    changed:()=>sendDesktop('synk:office-changed'),notify:mailReportReady}));
+  return officeEmployeeTasks;
+}
 let ideaOffice=null, ideaClosing=null;
 function officeIdeaCall(action, topic) {
   if (!officeTaskSource || ideaClosing) return {ok:false, code:'NOT_AVAILABLE'};
@@ -668,10 +682,7 @@ function officeQuota(provider,at){
 function officeTasks(){
   if(!officeTaskSource)return null;
   if(!officeEmployeeTasks)officeEmployeeTasks=writeGuard.outside(()=>createTaskRuntime({userData:app.getPath('userData'),current:()=>officeLoginOf(accountStatus()),office,model:loadOfficeModel,changed:()=>sendDesktop('synk:office-changed'),mailOptions:{secrets:subscriptionSecrets,openExternal:url=>shell.openExternal(url),bundledSendClients:runtime.mailSend||null,
-    briefReady:partial=>{
-      if(smoke||!Notification.isSupported())return;
-      try { new Notification({title:'솔리오 메일 비서',body:partial?'메일 보고에서 확인하지 못한 범위를 살펴보세요.':'자동 답장 비서에서 새 메일 보고를 확인하세요.',silent:true}).show(); } catch {}
-    }},featureOptions:{designCatalog:runtime.clientId==='platform'&&!smoke?designCatalog():null,pick:officePickFiles,reveal:officeReveal,quota:officeQuota,chooseFolder:officeChooseFeatureFolder,saveFile:officeSaveFeatureFile,readCountry:createMarketDemandReader(),openExternal:url=>smoke?Promise.reject(new Error('SMOKE')):shell.openExternal(url),workflowModel:(account,nodeId)=>solioWorkflow().assignedModel(account,nodeId)},getUserPolicy:account=>solioUserPrefs().executionPolicy(account)}));
+    briefReady:mailReportReady},featureOptions:{designCatalog:runtime.clientId==='platform'&&!smoke?designCatalog():null,pick:officePickFiles,reveal:officeReveal,quota:officeQuota,chooseFolder:officeChooseFeatureFolder,saveFile:officeSaveFeatureFile,readCountry:createMarketDemandReader(),openExternal:url=>smoke?Promise.reject(new Error('SMOKE')):shell.openExternal(url),workflowModel:(account,nodeId)=>solioWorkflow().assignedModel(account,nodeId)},getUserPolicy:account=>solioUserPrefs().executionPolicy(account)}));
   return officeEmployeeTasks;
 }
 // 기능(사업계획서 등)의 파일은 본체가 고르기 창으로 받는다. 화면은 경로를 보내지 않는다(사업계획서_설계.md 2절)
@@ -933,11 +944,11 @@ async function solioChiefReviewTurn(input){
 // 부서 폴더도 userData · 앱 트리 · 오리진 조각 같은 금지 경계는 실경로로 지나야 한다(solio-chief-runtime.cjs deptFolderOpts, 5회차 GA5 · 카본 A1)
 function solioChief(){return solioChiefService??=require('./solio-chief-host.cjs').createSolioChiefHost({userData:app.getPath('userData'),getAuthState:accountStatus,appRoot:app.getAppPath(),
   office:{
-    snapshot:async(a,input,scope)=>{const f=officeTasks()?.features;if(!f)return SOLIO_CHIEF_NA;if(!await solioChiefDeptOk(a,input?.departmentId,scope?.compartment))return {ok:false,code:'NOT_ALLOWED'};const snap=await f.snapshot(a,input);
+    snapshot:async(a,input,scope)=>{if(officeMailOnly&&input?.feature!=='auto-reply')return SOLIO_CHIEF_NA;const f=officeReports()?.features;if(!f)return SOLIO_CHIEF_NA;if(!await solioChiefDeptOk(a,input?.departmentId,scope?.compartment))return {ok:false,code:'NOT_ALLOWED'};const snap=await f.snapshot(a,input);
       if(snap?.brief){const {brief,...rest}=snap;return rest;}
       return snap??SOLIO_CHIEF_NA;},
     // 하위 act()의 빈 답은 그대로 돌려준다(되돌릴 수 없는 행동의 빈 답은 결과 미확정으로 보존한다)
-    act:async(a,input,current,scope)=>{const f=officeTasks()?.features;if(!f||typeof f.act!=='function')return SOLIO_CHIEF_NA;const dept=await solioChiefDept(a,input?.departmentId,scope?.compartment);if(!dept)return {ok:false,code:'NOT_ALLOWED'};
+    act:async(a,input,current,scope)=>{if(officeMailOnly&&(input?.feature!=='auto-reply'||input?.action!=='mail-brief'))return SOLIO_CHIEF_NA;const f=officeReports()?.features;if(!f||typeof f.act!=='function')return SOLIO_CHIEF_NA;const dept=await solioChiefDept(a,input?.departmentId,scope?.compartment);if(!dept)return {ok:false,code:'NOT_ALLOWED'};
       // 계획 뒤에 부서 금지 사항이 더해졌으면 방금 읽은 최신 부서로 다시 막는다
       if(require('./solio-chief-planner.cjs').prohibited(dept,input?.feature??input?.capability,input?.action))return {ok:false,code:'CHIEF_DEPARTMENT_PROHIBITED'};
       // 부서 조회를 기다리는 동안 로그아웃 · 계정 전환 · 지우기가 있었으면 act()에 들어가지 않는다
@@ -1179,6 +1190,7 @@ async function officeMailDraft(account,id){
 }
 async function officeWithTasks(service,account){
   const view=await officeHandoffInto(await service.snapshot(account),account);
+  if(view?.available&&officeMailOnly)return {...view,mailBriefOnly:true};
   const tasks=view?.available&&officeTasks();
   if(!tasks)return view;
   const history=await tasks.snapshot(account);
@@ -1725,6 +1737,7 @@ function initializeAccountServices(){
     solioBackupSweep();
     pcProfileWarm();
     if(officeTaskSource)officeTasks();
+    else if(officeMailOnly)officeReports();
     if(suiteStore&&runtime.clientId!=='platform'){suiteFollower=createSuiteFollower({store:suiteStore,auth});void suiteFollower.start();}else if(suitePublisher)void suitePublisher.initialize(auth);else void auth.initialize();
   }
   if(runtime.clientId==='platform'&&!careNotifications){
@@ -2118,13 +2131,13 @@ function createWindow(){
     'synk:chatgpt-cancel':()=>chatgptCall('cancel'),
     'synk:chatgpt-disconnect':()=>chatgptCall('disconnect'),
     'synk:office-task-submit':input=>officeCall((_service,account)=>officeTasks()?.submit(account,input)??{ok:false,code:'NOT_AVAILABLE'}),
-    'synk:office-mail-connect':p=>officeCall((_s,a)=>officeTasks()?.mail?.connect(a,p)??{ok:false,code:'NOT_AVAILABLE'}),
-    'synk:office-mail-disconnect':p=>officeCall((_s,a)=>officeTasks()?.mail?.disconnect(a,p)??{ok:false,code:'NOT_AVAILABLE'}),
+    'synk:office-mail-connect':p=>officeCall((_s,a)=>officeReports()?.mail?.connect(a,p)??{ok:false,code:'NOT_AVAILABLE'}),
+    'synk:office-mail-disconnect':p=>officeCall((_s,a)=>officeReports()?.mail?.disconnect(a,p)??{ok:false,code:'NOT_AVAILABLE'}),
     'synk:office-mail-open':(task,item)=>officeCall((_s,a)=>officeTasks()?.mail?.openResult(a,task,item)??{ok:false,code:'NOT_AVAILABLE'}),
     'synk:office-mail-more':(task,provider,page)=>officeCall((_s,a)=>officeTasks()?.mail?.moreMail(a,task,provider,page)??{ok:false,code:'NOT_AVAILABLE'}),
     'synk:office-task-action':(id,action,text)=>officeCall((_service,account)=>action==='mailDraft'?officeMailDraft(account,id):(officeTasks()?.action(account,id,action,text)??{ok:false,code:'NOT_AVAILABLE'})),
-    'synk:office-feature-snapshot':(feature,departmentId)=>officeCall((_service,account)=>officeTasks()?.features?.snapshot(account,{feature,departmentId})??{ok:false,code:'NOT_AVAILABLE'}),
-    'synk:office-feature-action':(feature,departmentId,action,args)=>officeCall((_service,account)=>officeTasks()?.features?.act(account,{feature,departmentId,action,args},()=>officeSameLogin(account))??{ok:false,code:'NOT_AVAILABLE'}),
+    'synk:office-feature-snapshot':(feature,departmentId)=>officeCall((_service,account)=>officeReports()?.features?.snapshot(account,{feature,departmentId})??{ok:false,code:'NOT_AVAILABLE'}),
+    'synk:office-feature-action':(feature,departmentId,action,args)=>officeCall((_service,account)=>officeReports()?.features?.act(account,{feature,departmentId,action,args},()=>officeSameLogin(account))??{ok:false,code:'NOT_AVAILABLE'}),
     'synk:office-watch':on=>officeCall((service,account)=>service.watch(on===true,account)),
     'synk:office-department-save':input=>officeCall((service,account)=>officeSaveDepartment(service,account,input)),
     'synk:office-department-remove':id=>officeCall((service,account)=>service.removeDepartment(id,account)),

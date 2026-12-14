@@ -402,7 +402,7 @@ function deskItems(d, staffCount, ui, { seats = 1, index = 0 } = {}) {
   if (index >= OFFICE_FLOOR_DEPTS) inner.push(['note', '그림에는 여섯째 부서까지 책상이 놓입니다.']);
   return [['item', '책상', officeDeskLine(plan), open, 'desk', ''], ['grp', 'desk', inner, !open]];
 }
-function departmentRow(d, staff, ui, tasking, tasks = [], place = {}, used = new Set()) {
+function departmentRow(d, staff, ui, tasking, tasks = [], place = {}, used = new Set(), mailBriefOnly = false) {
   const key = 'd:' + d.id, lead = officeLead(staff), alert = staff.some(v => v.alert);
   // 닫힌 줄에는 경로를 쓰지 않는다(11-23 맹검이 「inapp\기획부」를 짚었다). 빈 부서는 직원이 서는 길을 말하고, 온전한 경로는 부서 설정의 「폴더」 줄에 있다
   const mid = lead ? rowActivity(lead, d.folder || '') : tasking ? '일을 맡기면 직원이 자리에 앉습니다' : '이 부서 폴더에서 일을 시작하면 직원이 섭니다';
@@ -441,7 +441,9 @@ function departmentRow(d, staff, ui, tasking, tasks = [], place = {}, used = new
     more.push(['item', CONTESTS_NAME, l.line, false, CONTESTS_FEATURE, l.when, 'feature']);
   }
   // 12-04: 마케팅부 · 고객지원부 · 운영부 · 영업부 「자동 답장 비서」(무료 1 · 2)
-  if (tasking && (attachesAutoReply(d) || used.has(REPLY_FEATURE + '/' + d.id))) {
+  if (mailBriefOnly && attachesAutoReply(d) && d?.compartment !== 'personal') {
+    more.push(['item', '메일 비서', '중요 메일과 답장할 건을 읽기 전용으로 보고합니다', false, REPLY_FEATURE, '', 'feature']);
+  } else if (!mailBriefOnly && tasking && (attachesAutoReply(d) || used.has(REPLY_FEATURE + '/' + d.id))) {
     const l = replyTaskLine(featureTask(tasks, REPLY_FEATURE, d.id));
     more.push(['item', REPLY_NAME, l.line, false, REPLY_FEATURE, l.when, 'feature']);
   }
@@ -544,11 +546,12 @@ export function officeRoom(snap, ui = {}, now = Date.now(), { subs = null } = {}
   // 쉬는 때는 수용 인원 줄이 숫자 대신 쉰다고 말하므로, 맨 위 글도 「몇까지인데」를 세지 않는다(0.5.2 공개 검수 A4)
   const capInfo = countableCapacity(pc, subscriptions, settings.manualCap);
   const cap = capInfo && capInfo.counted && !officeResting(capInfo) ? capInfo.cap : null;
-  const head = officeTaskHeadline(officeHeadline(list, { cap }), list, snap.tasking);
+  const mailBriefOnly = snap.mailBriefOnly === true;
+  const head = officeTaskHeadline(officeHeadline(list, { cap }), list, mailBriefOnly ? null : snap.tasking);
   const view = ui.view || (settings.view === 'top' ? 'top' : 'tilted');
-  const tasking = Array.isArray(snap.tasking?.tasks);
+  const tasking = !mailBriefOnly && Array.isArray(snap.tasking?.tasks);
   const used = new Set(Array.isArray(snap.tasking?.used) ? snap.tasking.used.filter(x => typeof x === 'string') : []);
-  const rows = departments.map((d, index) => departmentRow(d, list.filter(v => v.departmentId === d.id), ui, tasking, snap.tasking?.tasks, { seats: officeSeats(cap ?? 1), index }, used));
+  const rows = departments.map((d, index) => departmentRow(d, list.filter(v => v.departmentId === d.id), ui, tasking, mailBriefOnly ? undefined : snap.tasking?.tasks, { seats: officeSeats(cap ?? 1), index }, used, mailBriefOnly));
   const lobby = list.filter(v => v.departmentId == null);
   if (lobby.length) rows.push(lobbyRow(lobby, departments, ui, tasking));
   // 종류가 다른 줄 앞의 틈은 위에 부서 줄이 있을 때만 둔다(세션도 부서도 없으면 수용 인원이 첫 줄이다)
@@ -984,19 +987,34 @@ export function createOfficeRoom({ api = null, rulesApi = null, communityApi = n
      부서가 없으면 부서 더하기 칸을 연다. 연 기능이 없거나 그 부서가 없으면 false */
   const FEATURE_KEYS = new Set(['bizplan', ...DEPT_FEATURES.map(([k]) => k)]);
   const rulesHasOtherDraft = deptId => Boolean(err.departmentId && err.departmentId !== deptId && err.hasUnsavedDraft?.());
+  let lastSnap = null;
+  const isMailBriefOnly = () => Boolean((lastSnap ?? st?.snap)?.mailBriefOnly === true);
   function canOpenFeature(feature, deptId = null) {
     if (!FEATURE_KEYS.has(feature) || (feature === RULES_KIND && !st.rules)) return false;
     if (feature === RULES_KIND && rulesHasOtherDraft(deptId)) return false;
+    if (isMailBriefOnly() && feature !== RULES_KIND) {
+      if (feature !== REPLY_FEATURE) return false;
+      const d = deptId ? deptOf(deptId) : null;
+      return deptId ? Boolean(d && attachesAutoReply(d) && d.compartment !== 'personal') : departments().some(x => attachesAutoReply(x) && x?.compartment !== 'personal');
+    }
     return deptId ? !!deptOf(deptId) : departments().length > 0;
   }
   function openFeature(feature, deptId = null, opts = null) {
     const strict = opts?.strictDept === true;
     if (!FEATURE_KEYS.has(feature) || (feature === RULES_KIND && !st.rules)) return false;
+    const briefOnly = isMailBriefOnly();
+    if (briefOnly && feature !== RULES_KIND && feature !== REPLY_FEATURE) return false;
     const list = departments();
-    if (!list.length) { if (!strict) openAdd(); return false; }
+    if (!list.length) { if (!strict && !(briefOnly && feature !== RULES_KIND)) openAdd(); return false; }
     const exact = deptOf(deptId);
     if (strict && !exact) return false;
-    const id = exact ? deptId : list[0].id;
+    let id = exact ? deptId : list[0].id;
+    if (briefOnly && feature === REPLY_FEATURE) {
+      if (exact && (!attachesAutoReply(exact) || exact.compartment === 'personal')) return false;
+      const target = exact || (!strict ? list.find(x => attachesAutoReply(x) && x?.compartment !== 'personal') : null);
+      if (!target) return false;
+      id = target.id;
+    }
     // 다른 부서의 규칙 방에 저장하지 않은 초안이 있으면 엄격 경로에서 조용히 버리지 않는다
     if (strict && rulesHasOtherDraft(id)) return false;
     pickChat('d:' + id);
@@ -1057,10 +1075,13 @@ export function createOfficeRoom({ api = null, rulesApi = null, communityApi = n
       settle(snap);
       holdDesks(snap, now);
       const room = officeRoom(snap, st, now, { subs });
+      lastSnap = snap;
+      const mailBriefOnly = snap?.mailBriefOnly === true;
+      const hasTasking = !mailBriefOnly && Array.isArray(snap?.tasking?.tasks);
       // 고른 직원의 자리가 비어 다른 직원으로 넘어갔으면 그 직원을 고른 것으로 둔다. 옛 자리에 새 세션이 서도 손님이 누르지 않은 고르기로 돌아가지 않는다(최종 검수 F1)
       if (room.visible && st.pick && room.lookPick !== st.pick) st.pick = room.lookPick;
       // 기능 줄(사업계획서 읽기)은 부서 줄과 작업 화면에만 보이고 일 맡기기 카드에는 섞지 않는다(코드 검수 P2-5)
-      const plain = room.visible && snap.tasking && Array.isArray(snap.tasking.tasks) ? { ...snap.tasking, tasks: snap.tasking.tasks.filter(t => !t.feature) } : (room.visible ? snap.tasking : null);
+      const plain = room.visible && hasTasking ? { ...snap.tasking, tasks: snap.tasking.tasks.filter(t => !t.feature) } : (room.visible && !mailBriefOnly ? snap.tasking : null);
       const chat = room.visible ? chatScene(room, plain, now, snap.assignments) : null;
       const tasking = tasks.scene(plain, snap?.departments);
       const deptId = openDeptId(), depts = Array.isArray(snap?.departments) ? snap.departments : [];
@@ -1068,14 +1089,15 @@ export function createOfficeRoom({ api = null, rulesApi = null, communityApi = n
       // 작업 화면은 일 맡기기가 켜진 판에서 부서가 남아 있을 때만 선다. 부서를 빼면 사무실로 돌아간다
       // 「직원 특징과 규칙」은 일 맡기기가 꺼진 판에서도 선다(부서와 폴더만 쓴다)
       const rulesOnly = !!err.departmentId && !biz.departmentId && !DEPT_FEATURES.some(([k, r]) => k !== RULES_KIND && r.departmentId);
-      if (deptId && (!room.visible || !dept || (!rulesOnly && !Array.isArray(snap?.tasking?.tasks)))) closeFeatures();
+      const replyBriefOnly = mailBriefOnly && !!reply.departmentId && !!dept && attachesAutoReply(dept) && !biz.departmentId && !DEPT_FEATURES.some(([k, r]) => k !== REPLY_FEATURE && r.departmentId);
+      if (deptId && (!room.visible || !dept || (!rulesOnly && !replyBriefOnly && !hasTasking))) closeFeatures();
       // 눌린 직원의 한마디(office-greet.mjs). 그림의 자료와 따로 둔다 — 분이 바뀔 때마다 그림을 다시 짓지 않게
       const greets = room.visible ? officeGreets(room.seated, { tasks: Array.isArray(plain?.tasks) ? plain.tasks : null, now, done: todoDone() }) : null;
       const open = DEPT_FEATURES.find(([, r]) => r.departmentId);
       const opened = biz.departmentId ? biz.scene(featureTask(snap?.tasking?.tasks, 'bizplan', deptId), { departments: depts, deptName: dept.name })
-        : open ? open[1].scene(featureTask(snap?.tasking?.tasks, open[0], deptId), { deptName: dept.name }) : null;
+        : open ? open[1].scene(mailBriefOnly ? null : featureTask(snap?.tasking?.tasks, open[0], deptId), { deptName: dept.name, mailBriefOnly }) : null;
       // 기능별 첫 진입 안내: 처음 여는 기능이면 본 화면 위에 안내 한 장이 먼저 선다(건너뛰기 없음)
-      const tourScene = opened && tour ? tour.scene(opened.kind) : null;
+      const tourScene = opened && tour && !(mailBriefOnly && opened.kind === REPLY_FEATURE) ? tour.scene(opened.kind) : null;
       const feature = opened && tourScene ? { ...opened, tour: tourScene } : opened;
       return room.visible ? { ...room, greets, ...(tasking ? {tasking} : {}), ...(feature ? { feature } : {}), ...(chat ? { chat } : {}), focus: focusReq, opening: openReq, ...(ideaReq ? { idea: ideaReq } : {}) } : room;
     },

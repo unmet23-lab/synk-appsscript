@@ -193,7 +193,8 @@ test('연결: 컨트롤러가 처음 안내에 회원 설정을 넘기고 「이
   assert.match(ctl, /case 'feature-tour': return featureTourAct\(payload\);/);
   // 사무실 기능 화면은 office-room이 장면에 안내를 싣는다
   const office = fs.readFileSync(new URL('../renderer/office-room.mjs', import.meta.url), 'utf8');
-  assert.match(office, /const tourScene = opened && tour \? tour\.scene\(opened\.kind\) : null;/);
+  // 읽기 전용 설치판에 발송과 초안을 안내하는 기존 자동 답장 비서 설명을 띄우지 않는다.
+  assert.match(office, /const tourScene = opened && tour && !\(mailBriefOnly && opened\.kind === REPLY_FEATURE\) \? tour\.scene\(opened\.kind\) : null;/);
   assert.match(office, /if \(p\.act === 'tour-done'\) \{ if \(tour\) await tour\.complete\(String\(p\.arg \|\| ''\)\); changed\(\); return true; \}/);
 });
 
@@ -214,6 +215,29 @@ test('사무실 기능 화면: 처음 여는 기능이면 장면에 안내가 �
   f = office.scene(snap, Date.now()).feature;
   assert.equal(f.tour, undefined);
   assert.equal(f.stage, 'start');
+});
+
+test('같은 부서에서 자동 답장 안내는 일반 화면에만 뜨고 보고 전용 화면은 바로 열린다', async () => {
+  const { createOfficeRoom } = await import('../renderer/office-room.mjs');
+  for (const mailBriefOnly of [false, true]) {
+    const snap = { ok: true, available: true, mailBriefOnly, state: { sessions: [] }, assignments: {}, settings: {}, roots: {},
+      departments: [{ id: 'oper01', name: '운영부', compartment: 'company', folder: 'C:\\company' }], tasking: { tasks: [] } };
+    const api = { async featureSnapshot() {
+      return { ok: true, brief: { only: mailBriefOnly, providers: [], connected: false, on: false },
+        list: { mail: { rules: [] }, sns: { rules: [], pages: [] } }, drafts: [], tones: [], pendingCount: 0 };
+    } };
+    const seen = [];
+    const room = createOfficeRoom({ api, tour: { scene(kind) { seen.push(kind); return { kind }; } }, snapshot: () => snap });
+    room.scene(snap, Date.now());
+    assert.equal(room.openFeature('auto-reply', 'oper01', { strictDept: true }), true);
+    await flush();
+    const f = room.scene(snap, Date.now()).feature;
+    assert.equal(f.kind, 'auto-reply');
+    assert.equal(f.tour?.kind, mailBriefOnly ? undefined : 'auto-reply');
+    assert.deepEqual(seen, mailBriefOnly ? [] : ['auto-reply']);
+    if (mailBriefOnly) assert.equal(f.briefOpen, true);
+    room.dispose?.();
+  }
 });
 
 /* ── 12-04 1차 검수 회귀 ── */

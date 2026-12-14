@@ -7,7 +7,7 @@ import { mailBriefParts } from './office-mail-brief-view.mjs';
 
 export function createAutoReplyView(host, send, doc = host.ownerDocument) {
   const K = createFeatureKit(host, send, doc, {
-    keys: (k, sc) => (sc.stage !== 'ready' || sc.settingsOpen || (sc.tab === 'mail' && sc.brief && sc.briefOpen) || !sc.items?.length ? null : k === 'j' ? ['ar-next'] : k === 'k' ? ['ar-prev'] : null),
+    keys: (k, sc) => (sc.stage !== 'ready' || sc.briefOnly || sc.brief?.only === true || sc.settingsOpen || (sc.tab === 'mail' && sc.brief && sc.briefOpen) || !sc.items?.length ? null : k === 'j' ? ['ar-next'] : k === 'k' ? ['ar-prev'] : null),
   });
   const { el, btn, num, jelly, say, top, link, liveSpot } = K;
 
@@ -23,7 +23,8 @@ export function createAutoReplyView(host, send, doc = host.ownerDocument) {
   host.addEventListener('input', e => { if (e.target?.classList?.contains('ar-reply')) guard(); });
 
   function header(sc) {
-    return top('ar-close', '자동 답장 비서', '', sc.stage !== 'ready' ? [] : [
+    const only = Boolean(sc.briefOnly || sc.brief?.only === true);
+    return top('ar-close', only ? '메일 비서' : '자동 답장 비서', '', sc.stage !== 'ready' || only ? [] : [
       link(sc.settingsOpen ? '초안으로 돌아가기' : '말투와 주기 설정', 'ar-settings', '', !!sc.busy),
       btn(sc.busy === 'check-now' ? '확인하는 중' : '지금 확인하기', 'ar-check', '', 'oss-ghost', !!sc.busy),
     ]);
@@ -300,14 +301,15 @@ export function createAutoReplyView(host, send, doc = host.ownerDocument) {
     return out;
   }
   function build(sc) {
+    const only = Boolean(sc.briefOnly || sc.brief?.only === true);
     // 메일 비서 보고가 열려 있으면 오해를 낳는 상단 문구와 설정, 탭을 빼고 보고만 그린다
-    if (sc.stage === 'ready' && !sc.settingsOpen && sc.tab === 'mail' && sc.brief && sc.briefOpen) {
+    if (sc.stage === 'ready' && ((only && sc.brief) || (!sc.settingsOpen && sc.tab === 'mail' && sc.brief && sc.briefOpen))) {
       const nav = el('div', 'oss-top ar-brief-nav');
       nav.append(btn('← 사무실', 'ar-close', '', 'oss-back'));
       return [nav, ...mailBriefParts(K, sc)];
     }
     const parts = [header(sc), say(sc.say)];
-    if (sc.stage !== 'ready') return [...parts, liveSpot()];
+    if (sc.stage !== 'ready' || only) return [...parts, liveSpot()];
     parts.push(tabs(sc));
     if (sc.settingsOpen && sc.settings) return [...parts, settings(sc)];
     if (sc.tab === 'mail') parts.push(...mailBriefParts(K, sc));

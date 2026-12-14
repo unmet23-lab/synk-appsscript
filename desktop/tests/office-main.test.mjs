@@ -166,7 +166,7 @@ test('the handlers pass only the agreed values; the snapshot is the office answe
   const service = new Proxy({}, { get: (_t, name) => (...a) => { calls.push([name, ...a.slice(0, -1).map(plain), a.at(-1).synk_user_id]); return name === 'snapshot' ? { ok: true, available: true } : { ok: true }; } });
   const ctx = {
     officeCall: run => run(service, YUHO),
-    officeTasks:()=>null, officeHandoffInto: view => view,
+    officeMailOnly:false, officeTasks:()=>null, officeReports:()=>null, officeHandoffInto: view => view,
     officeSaveDepartment: (s, account, input) => { calls.push(['officeSaveDepartment', plain(input), account.synk_user_id]); return { ok: true }; },
     officeAddRoot: (s, account) => { calls.push(['officeAddRoot', account.synk_user_id]); return { ok: true }; },
     officeRemoveRoot: (s, account, dir) => { calls.push(['officeRemoveRoot', dir, account.synk_user_id]); return { ok: true }; },
@@ -605,7 +605,7 @@ test('the running app opens no window for an --office-unhook second instance and
 /* 사무실과 채널 줄을 한 자리에 이어 돌린다. packaged · shipped만 바꾼다 */
 function wired({ packaged, shipped }) {
   const ctx = {
-    officeTasks:()=>null, officeHandoff:()=>null, officeHandoffInto: view => view,
+    process:{platform:'win32'}, officeReports:()=>null, officeTasks:()=>null, officeHandoff:()=>null, officeHandoffInto: view => view,
     // 직원 규칙(12-04)은 이 가짜 판에서 서지 않는다(일 맡기기 · 기능처럼 ok:false)
     officeRules: () => new Proxy({}, { get: () => () => ({ ok: false, code: 'NOT_AVAILABLE' }) }),
     officeTaskSource: false,
@@ -628,7 +628,7 @@ function wired({ packaged, shipped }) {
   const handlerLines = lines.slice(start).filter(l => /^ {4}'synk:office-/.test(l));
   vm.runInNewContext([
     source('const officeOff='), source('let officeService=null,officeLoading=null;'), source('const officeAccountOf='), source('const officeLoginOf='), source('function office(){'),
-    source('async function officeWithTasks('), source('async function officeCall(work){'), source('function officeIdeaCall('), `globalThis.handlers=({\n${handlerLines.join('\n')}\n});`,
+    source('const officeMailOnly='), source('async function officeWithTasks('), source('async function officeCall(work){'), source('function officeIdeaCall('), `globalThis.handlers=({\n${handlerLines.join('\n')}\n});`,
   ].join('\n'), ctx);
   return ctx;
 }
@@ -652,10 +652,55 @@ test('the office ships on (officeShipped), and a packaged build with the switch 
   assert.equal(room.scene({ ok: false, code: 'NOT_AVAILABLE' }, Date.now(), null).visible, false);
   for (const [label, options] of [['source run', { packaged: false, shipped: false }], ['packaged, office shipped', { packaged: true, shipped: true }]]) {
     const on = wired(options);
+    const probe = wired(options);
+    assert.equal((await ask(probe, 'synk:office-snapshot')).mailBriefOnly, options.packaged ? true : undefined);
     for (const channel of CHANNELS) assert.equal((await ask(on, channel)).ok, !/^synk:office-(task|mail|feature|idea|handoff|rules)-/.test(channel), `${label}: ${channel}`);
     assert.deepEqual([on.loads, on.offices.length], [1, 1], `${label}: one office`);
     assert.deepEqual(on.calls, ['snapshot', 'watch', 'officeSaveDepartment', 'removeDepartment', 'assign', 'saveSettings', 'officeAddRoot', 'officeRemoveRoot', 'seen'], label);
   }
+});
+
+test('설치된 Windows의 실제 IPC 네 곳은 읽기용 실행기를 공유하고 작업과 발송은 계속 닫혀 있다',async()=>{
+  const ctx=wired({packaged:true,shipped:true}), events=[];
+  const record=key=>async()=>{events.push(key);return {ok:true};};
+  Object.assign(ctx,{mailReportReady(){},subscriptionSecrets:{},require(file){
+    assert.equal(file,'./office-packaged-mail.cjs');
+    return {createPackagedMail(options){
+      events.push('new');
+      assert.equal(options.current().synk_user_id,YUHO.synk_user_id);
+      return {features:{snapshot:record('snapshot'),act:record('act')},mail:{connect:record('connect'),disconnect:record('disconnect')}};
+    }};
+  }});
+  vm.runInNewContext([source('let officeEmployeeTasks=null;'),source('function officeReports(){')].join('\n'),ctx);
+  for(const id of ['mail-connect','mail-disconnect','feature-snapshot','feature-action'])
+    assert.equal((await ask(ctx,'synk:office-'+id)).ok,true);
+  assert.equal((await ask(ctx,'synk:office-task-submit')).ok,false);
+  assert.deepEqual(events,['new','connect','disconnect','snapshot','act']);
+});
+
+test('설치판 치프는 회사 메일 조회만 호출하고 보고 본문과 계정 정보를 돌려주지 않는다', async () => {
+  const start = main.indexOf('  office:{',main.indexOf('function solioChief(){'));
+  const end = main.indexOf('  departments:',start);
+  assert.ok(start > 0 && end > start);
+  const calls = [], features = {
+    snapshot: async () => ({ok:true,brief:{report:{},providers:[]}}),
+    act: async (_a, input) => { calls.push(input.action);return {ok:true,total:3}; }
+  };
+  const host = vm.runInNewContext('({' + main.slice(start,end) + '})', {
+    officeMailOnly:true, SOLIO_CHIEF_NA:{ok:false,code:'NOT_AVAILABLE'},
+    officeReports:()=>({features}), solioChiefDeptOk:async()=>true,
+    solioChiefDept:async()=>({name:'운영부'}), require:()=>({prohibited:()=>false})
+  }).office;
+  const input = {feature:'auto-reply',departmentId:'room01'}, company={compartment:'company'};
+  assert.deepEqual(plain(await host.snapshot({},input,company)),{ok:true});
+  assert.equal((await host.snapshot({},{...input,feature:'oss'},company)).code,'NOT_AVAILABLE');
+  for (const action of ['mail-brief-clear','mail-brief-open','mail-brief-schedule','mail-brief-draft','draft-send']) {
+    assert.equal((await host.act({},{...input,action},()=>true,company)).code,'NOT_AVAILABLE');
+  }
+  const run = {...input,action:'mail-brief'};
+  assert.equal((await host.act({},run,()=>false,company)).code,'AUTH_CHANGED');
+  assert.equal((await host.act({},run,()=>true,company)).total,3);
+  assert.deepEqual(calls,['mail-brief']);
 });
 
 test('preload: the feature bridge passes only the feature name, department, an agreed action and its typed fields (no paths)', async () => {
@@ -709,7 +754,7 @@ test('preload: the feature bridge passes only the feature name, department, an a
 
 test('the office snapshot carries the features a department has used, so a renamed department keeps its row (오픈소스 설계 2절)', async () => {
   const fakeTasks = { snapshot: async () => ({ ok: true, tasks: [] }), features: { used: async a => (a.synk_user_id === YUHO.synk_user_id ? new Set(['oss/dev01', 'bizplan/plan01']) : new Set()) } };
-  const ctx = { officeTasks: () => fakeTasks, officeHandoffInto: view => view, setTimeout, clearTimeout };
+  const ctx = { officeMailOnly:false, officeTasks: () => fakeTasks, officeHandoffInto: view => view, setTimeout, clearTimeout };
   const withTasks = vm.runInNewContext(source('async function officeWithTasks(') + '\nofficeWithTasks', ctx);
   const service = { snapshot: async () => ({ ok: true, available: true, departments: [{ id: 'dev01', name: '마케팅부' }] }) };
   assert.deepEqual(plain(await withTasks(service, YUHO)).tasking.used, ['bizplan/plan01', 'oss/dev01']);

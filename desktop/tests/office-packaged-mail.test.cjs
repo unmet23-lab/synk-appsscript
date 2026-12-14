@@ -1,0 +1,82 @@
+'use strict';
+const test=require('node:test'),assert=require('node:assert/strict');
+const fs=require('node:fs/promises'),path=require('node:path'),os=require('node:os');
+const {createPackagedMail}=require('../src/office-packaged-mail.cjs');
+const {createOfficeMail}=require('../src/office-mail.cjs');
+const {createFeatureClock}=require('../src/office-features-due.cjs');
+const time=(h,m=0)=>+new Date(2026,11,14,h,m);
+async function setup(t){
+  const userData=await fs.mkdtemp(path.join(os.tmpdir(),'installed-mail-'));
+  const a={synk_user_id:'company_member',sessionGeneration:1},dept={name:'운영부',id:'room01',compartment:'company'};
+  const state={user:a,allowed:true,dept,reads:0,notify:0,ms:time(8)};
+  let app,clock;
+  const secrets={available:()=>true,encrypt:v=>Buffer.from(v),decrypt:b=>b.toString('utf8')};
+  const office=async()=>({allowed:async()=>state.allowed,snapshot:async()=>({available:state.allowed,departments:[dept]})});
+  function start(){
+    app?.close();
+    app=createPackagedMail({userData,office,current:()=>state.user,now:()=>state.ms,secrets,
+      notify(){state.notify++;},makeClock:opts=>(clock=createFeatureClock({...opts,schedule:()=>null})),
+      makeMail:opts=>createOfficeMail({...opts,clients:async()=>({gmail:{id:'client'}}),
+        authorize:async()=>({subject:'fixture',address:'sender@example.test',refreshToken:'fixture',scope:'test'}),
+        refresh:async()=>({access:'fixture',refreshToken:'fixture',scope:'test'}),
+        search:async({brief,plan})=>{
+          assert.ok(brief);state.reads++;await state.wait;
+          const sent=plan.folder==='sent';
+          return {items:[{id:sent?'send':'receive',sourceId:sent?'ab11':'ab22',thread:'aa11',subject:'Product details',
+            date:new Date(time(7,sent?30:0)).toISOString(),from:sent?'sender@example.test':'buyer@example.test',
+            snippet:sent?'Test Studio | Founder & CEO | sender@example.test':'Please reply.'}],more:false};
+        }})});
+  }
+  start();t.after(async()=>{app.close();await fs.rm(userData,{recursive:true,force:true});});
+  const base={departmentId:dept.id,feature:'auto-reply'};
+  const action=(action,args={},data={})=>app.features.act(a,{...base,action,args,...data});
+  const read=()=>app.features.snapshot(a,base);
+  const tick=async(h,m=0)=>{state.ms=time(h,m);await clock.poll();};
+  return {a,state,start,app:()=>app,read,action,tick};
+}
+test('공개 설치판은 읽기 기능만 허용하고 회사 계정과 부서를 확인한다',async t=>{
+  const {a,state,app,read,action}=await setup(t);
+  assert.equal(app().submit,undefined);assert.equal(app().mailSend,undefined);
+  assert.equal((await read()).brief.only,true);
+  assert.ok((await app().mail.connect(a,'gmail')).ok);
+  assert.equal((await read()).brief.providers[0].address,'sender@example.test');
+  for(const act of ['draft-send','mail-brief-draft','check-now','mail-settings','draft-create','send-connect','unknown'])
+    assert.equal((await action(act)).code,'NOT_ALLOWED');
+  assert.equal((await action('mail-brief',{},{feature:'oss'})).code,'NOT_ALLOWED');
+  assert.equal((await action('mail-brief',{},{departmentId:'room02'})).code,'NOT_ALLOWED');
+  assert.deepEqual(await action('mail-brief'),{ok:true,total:1,urgent:0,replies:1,partial:false});
+  const row=(await read()).brief.report.items[0];
+  assert.equal(row.canDraft,false);assert.equal(row.status,'답장 필요');
+  state.dept.compartment='personal';assert.equal((await read()).code,'NOT_ALLOWED');
+  state.dept.compartment='company';state.dept.prohibitions=['금지: auto-reply/mail-brief'];
+  assert.equal((await action('mail-brief')).code,'NOT_ALLOWED');
+  state.dept.prohibitions=[];state.allowed=false;assert.equal((await read()).code,'NOT_ALLOWED');
+  state.allowed=true;state.user={...a,sessionGeneration:2};assert.equal((await read()).code,'NOT_ALLOWED');
+});
+test('설치판 재시작 뒤 방을 열지 않아도 예약과 연결을 복원하고, 늦게 로그인하면 한 회차만 보고한다',async t=>{
+  const {a,state,app,read,action,start,tick}=await setup(t);
+  assert.ok((await app().mail.connect(a,'gmail')).ok);
+  assert.ok((await action('mail-brief-schedule',{on:true})).ok);
+  await tick(8,23);start();await tick(8,40);await tick(8,47);assert.equal(state.notify,0);
+  await tick(9);await tick(9,3);assert.equal(state.notify,1);assert.equal(state.reads,2);
+  start();await tick(9,10);await tick(9,16);assert.equal(state.notify,1);
+  state.ms=time(17);assert.ok((await action('mail-brief')).ok);assert.equal(state.notify,1);
+  await tick(17);await tick(17,2);assert.equal(state.notify,2);
+  state.user=null;await tick(18);assert.equal(state.notify,2);
+  state.user=a;await tick(66);await tick(66,6);await tick(66,10);assert.equal(state.notify,3);
+  assert.equal((await read()).brief.on,true);
+  assert.ok((await action('mail-brief-schedule',{on:false})).ok);
+  await tick(81);assert.equal(state.notify,3);
+  assert.ok((await app().mail.disconnect(a,'gmail')).ok);
+  const last=await read();assert.equal(last.brief.connected,false);assert.equal(last.brief.report,null);
+});
+test('조회 도중 부서가 금지되면 결과를 저장하지 않는다',async t=>{
+  const {a,state,app,read,action}=await setup(t);
+  await app().mail.connect(a,'gmail');
+  let done;state.wait=new Promise(resolve=>{done=resolve;});
+  const p=action('mail-brief');
+  for(let i=0;i<100&&!state.reads;i++)await new Promise(resolve=>setTimeout(resolve,5));
+  assert.ok(state.reads);
+  state.dept.compartment='personal';done();assert.equal((await p).ok,false);
+  state.dept.compartment='company';assert.equal((await read()).brief.report,null);
+});

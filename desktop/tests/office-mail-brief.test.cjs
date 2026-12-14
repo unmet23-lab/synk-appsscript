@@ -25,8 +25,8 @@ test('PC 달력과 조회 범위, 지원하지 않는 조건 거절',()=>{
 });
 test('같은 대화의 최신 방향만 추적하고 같은 제목과 다른 메일함은 분리한다',()=>{
   const rows=[msg('sent','1','견적서'),msg('inbox','1','Re: 견적서 확인했습니다',at(14,9)),
-    msg('sent','2','견적서'),msg('inbox','2','견적서 문의',at(14,10),'outlook'),
-    msg('inbox','3','가격 문의'),msg('sent','3','안내드립니다',at(14,10)),
+    {...msg('sent','2','견적서'),snippet:'견적서를 전달합니다.'},msg('inbox','2','견적서 문의',at(14,10),'outlook'),
+    msg('inbox','3','가격 문의'),{...msg('sent','3','안내드립니다',at(14,10)),snippet:'가격은 10만원입니다.'},
     msg('inbox','4','계약 서명 오늘 오후 3시까지 부탁'),msg('inbox','5','(광고) 긴급 할인'),
     msg('inbox','6','뉴스레터'),msg('inbox','7','입금 완료')];
   const r=report([...rows,rows[0]]);
@@ -77,13 +77,13 @@ test('견적서를 전달한 답장과 일반적인 맺음말의 회신 상태�
     assert.deepEqual(report([rows[0],reply],'미회신 견적').items,[]);
     assert.equal(report([rows[0],reply]).items[0].status,'처리');
   }
-  assert.equal(report([{...rows[1],subject:'확인',snippet:null}]).items[0].status,'참고');
+  assert.equal(report([{...rows[1],subject:'확인',snippet:null}]).items[0].status,'판단 보류');
   assert.equal(report([{...rows[1],subject:'첨부',snippet:'첨부 자료 확인 부탁드립니다.'}],'회신 대기').items.length,1);
   for(const snippet of ['문의 주신 내용 답변드리오니 참고 바랍니다.','문의 주신 내용 답변드립니다. 추가 문의 사항은 연락 주세요.','문의 주신 내용 답변드립니다. 언제든지 연락 주시기 바랍니다.'])
     assert.equal(report([rows[0],{...rows[1],subject:'답장',snippet}]).items[0].status,'처리');
 });
 test('지난달 문의와 요약은 기한 경계와 보낸 답장을 구분한다',()=>{
-  const rows=[msg('inbox','1','문의',at(0,23)),msg('sent','1','안내드립니다',at(0,23)+1000),msg('inbox','2','문의',at(1,0))];
+  const rows=[msg('inbox','1','문의',at(0,23)),{...msg('sent','1','안내드립니다',at(0,23)+1000),snippet:'재고는 10개입니다.'},msg('inbox','2','문의',at(1,0))];
   rows[0].snippet='안녕하세요. 수량 확인 부탁드립니다.';
   const r=report(rows,'지난달 거래처별 문의 내용 정리해 줘');
   assert.equal(r.items.length,1);assert.equal(r.items[0].status,'처리');assert.equal(r.items[0].summary,'수량 확인 부탁드립니다.');
@@ -91,7 +91,7 @@ test('지난달 문의와 요약은 기한 경계와 보낸 답장을 구분한�
 test('기간 밖 회신 상태를 단정하지 않고 문의에 대한 일반 답변은 회신 요청으로 세지 않는다',()=>{
   const inbound=msg('inbox','a','상품 문의',at(13,10));
   const outbound={...msg('sent','a','Re: 상품 문의',at(14,9)),snippet:'문의 주신 내용 답변드립니다. 재고는 100개입니다.'};
-  const rows=[inbound,outbound,msg('sent','b','견적서',at(13,14)),msg('inbox','b','견적 받았습니다',at(14,9))];
+  const rows=[inbound,outbound,{...msg('sent','b','견적서',at(13,14)),snippet:'견적서입니다.'},msg('inbox','b','견적 받았습니다',at(14,9))];
   const past=report(rows,'어제 메일을 정리해 줘');
   assert.deepEqual(past.items.map(i=>i.status),['판단 보류','판단 보류']);
   assert.ok(past.items.every(i=>i.reason.includes('이후의 답장')&&!i.inquiry));

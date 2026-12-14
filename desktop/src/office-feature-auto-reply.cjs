@@ -844,6 +844,6 @@ async function run(spec, hooks, tools) {
 
 module.exports = {id, name: '자동 답장 비서', tier: 'free',
   attach: dept => dept?.name === '마케팅부' || dept?.name === '고객지원부' || dept?.name === '운영부' || dept?.name === '영업부',
-  snapshot, act, due, run, REPLY_TONES,
+  snapshot, act, due, run, REPLY_TONES, repoOf,
   // 시험용
   replyPrompt, takeReply, promises, dueNow, inquiryOf, emptyList, validList, validDrafts, channelsOf, approvalHashOf, LIMIT, PLATFORMS, NOTICE, SAFETY_NOTE, PLACEHOLDER, SEND_PROVIDERS};

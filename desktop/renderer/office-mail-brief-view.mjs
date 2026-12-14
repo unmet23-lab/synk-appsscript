@@ -24,6 +24,18 @@ const BRIEF_ERRORS = {
   SECRET_DETECTED: '민감한 인증 정보나 비밀키가 포함되어 있어 초안을 만들지 않았습니다.'
 };
 
+const BRIEF_ONLY_ERRORS = {
+  MAIL_CONNECT: '위에서 Gmail이나 Outlook 메일함을 먼저 연결해 주세요.',
+  MAIL_RECONNECT: '메일 읽기 권한이 만료되었습니다. 위에서 계정을 다시 연결해 주세요.',
+  MAIL_CONFIG: '메일 연결 설정이 올바르지 않거나 준비되지 않았습니다. 설정을 확인한 뒤 이 화면에서 연결해 주세요.',
+  SECRET_DETECTED: '민감한 인증 정보나 비밀키가 포함되어 있어 요청을 처리하지 않았습니다.'
+};
+
+const PROVIDER_LABELS = {
+  gmail: 'Gmail',
+  outlook: 'Outlook'
+};
+
 function pad2(n) {
   return String(n).padStart(2, '0');
 }
@@ -86,11 +98,15 @@ export function mailBriefParts(K, sc) {
   if (!sc || !sc.brief) return [];
   const { el, btn, num, jelly } = K;
   const brief = sc.brief;
+  const only = brief.only === true || sc.briefOnly === true;
+  const providers = Array.isArray(brief.providers) ? brief.providers : [];
+  const activeConnected = only ? (providers.length ? providers.some(p => p.connected && !p.reconnect) : !!brief.connected) : !!brief.connected;
+  const needsReconnect = only && !activeConnected && providers.some(p => p.reconnect);
   const rep = brief.report || null;
   const busy = !!sc.busy;
 
   /* 접힌 상태: 기존 답장 화면을 가리지 않는 한 줄 진입 바 */
-  if (!sc.briefOpen) {
+  if (!only && !sc.briefOpen) {
     const bar = el('section', 'ar-brief ar-brief-closed');
     bar.setAttribute('aria-label', '메일 비서');
     const row = el('div', 'ar-brief-bar');
@@ -135,7 +151,7 @@ export function mailBriefParts(K, sc) {
   titleEl.dataset.fxHead = '';
   titleBox.append(
     titleEl,
-    el('span', (brief.connected ? 'ar-sendon' : 'ar-sendoff') + ' ar-brief-conn', brief.connected ? '메일함 연결됨' : '메일함 미연결')
+    el('span', (activeConnected ? 'ar-sendon' : 'ar-sendoff') + ' ar-brief-conn', activeConnected ? '메일함 연결됨' : needsReconnect ? '다시 연결 필요' : '메일함 미연결')
   );
 
   const headActs = el('div', 'ar-brief-headacts');
@@ -144,19 +160,94 @@ export function mailBriefParts(K, sc) {
     'ar-brief-schedule',
     '',
     'oss-ghost ar-brief-sched',
-    busy
+    busy || (only && !brief.on && !activeConnected)
   );
   schedBtn.setAttribute('aria-pressed', String(!!brief.on));
 
   const clearBtn = btn('기록 지우기', 'ar-brief-clear', 'ask', 'oss-ghost', busy);
   if (sc.briefClear) clearBtn.setAttribute('aria-expanded', 'true');
 
-  const closeBtn = btn('기존 답장으로 전환', 'ar-brief-toggle', '', 'oss-ghost');
-  closeBtn.setAttribute('aria-expanded', 'true');
-
-  headActs.append(schedBtn, clearBtn, closeBtn);
+  headActs.append(schedBtn, clearBtn);
+  if (!only) {
+    const closeBtn = btn('기존 답장으로 전환', 'ar-brief-toggle', '', 'oss-ghost');
+    closeBtn.setAttribute('aria-expanded', 'true');
+    headActs.append(closeBtn);
+  }
   head.append(titleBox, headActs);
   sec.append(head);
+
+  /* 설치판 전용 상단 메일 계정별 연결 · 다시 연결 · 연결 해제 */
+  if (only && providers.length) {
+    const acctBox = el('div', 'ar-brief-clearbox ar-brief-accounts');
+    acctBox.setAttribute('role', 'region');
+    acctBox.setAttribute('aria-label', '메일 계정 연결');
+    acctBox.style.display = 'grid';
+    acctBox.style.gap = '8px';
+    for (const p of providers) {
+      const pLabel = PROVIDER_LABELS[p.id] || p.id;
+      const hasConn = Boolean(p.connected || p.reconnect || p.address);
+      const isReconn = p.reconnect === true;
+      const isActive = p.connected === true && !isReconn;
+      const acctRow = el('div', 'ar-brief-bar ar-brief-acct');
+      acctRow.dataset.provider = p.id;
+      acctRow.style.flexWrap = 'wrap';
+      const info = el('div', 'ar-brief-barinfo');
+      info.style.minWidth = '0';
+      info.style.flex = '1 1 200px';
+      info.append(
+        el('strong', 'ar-brief-kicker', pLabel),
+        el('span', (isActive ? 'ar-sendon' : 'ar-sendoff') + ' ar-brief-conn', isActive ? '연결됨' : isReconn ? '다시 연결 필요' : '미연결')
+      );
+      if (p.address) {
+        const addrEl = el('span', 'ar-brief-bartext ar-brief-addr', p.address);
+        addrEl.style.overflowWrap = 'anywhere';
+        addrEl.style.wordBreak = 'break-all';
+        addrEl.style.minWidth = '0';
+        info.append(addrEl);
+      }
+      const acctActs = el('div', 'ar-brief-headacts');
+      if (!p.configured) {
+        acctActs.append(btn('설정 필요', 'ar-brief-connect', p.id, 'oss-ghost', true));
+      } else if (hasConn) {
+        acctActs.append(btn('다시 연결', 'ar-brief-connect', p.id, isReconn ? 'oss-ghost ar-brief-accent' : 'oss-ghost', busy));
+      } else {
+        acctActs.append(btn('연결', 'ar-brief-connect', p.id, 'oss-ghost ar-brief-accent', busy));
+      }
+      if (hasConn) {
+        const discBtn = btn('연결 해제', 'ar-brief-disconnect', 'ask:' + p.id, 'oss-ghost', busy);
+        discBtn.setAttribute('aria-expanded', String(sc.briefDisconnect === p.id));
+        acctActs.append(discBtn);
+      }
+      acctRow.append(info, acctActs);
+      acctBox.append(acctRow);
+    }
+    sec.append(acctBox);
+  }
+
+  /* 계정 연결 해제 실수 방지 별도 확인 */
+  const discTarget = only && sc.briefDisconnect
+    ? providers.find(p => p.id === sc.briefDisconnect && (p.connected || p.reconnect || p.address))
+    : null;
+  if (discTarget) {
+    const pLabel = PROVIDER_LABELS[discTarget.id] || discTarget.id;
+    const discBox = el('div', 'ar-brief-clearbox ar-brief-discbox');
+    discBox.setAttribute('role', 'region');
+    discBox.setAttribute('aria-label', `${pLabel} 연결 해제 확인`);
+    const discText = el(
+      'p',
+      'ar-brief-cleartext',
+      `${pLabel}${discTarget.address ? ` (${discTarget.address})` : ''} 연결을 해제할까요? 연결을 해제하면 저장된 보고서와 정기 보고 예약이 초기화됩니다.`
+    );
+    discText.style.overflowWrap = 'anywhere';
+    discText.style.wordBreak = 'break-all';
+    const discActs = el('div', 'ar-brief-clearacts');
+    discActs.append(
+      btn('연결 해제 확인', 'ar-brief-disconnect', 'yes:' + discTarget.id, 'oss-ghost ar-brief-danger', busy),
+      btn('취소', 'ar-brief-disconnect', 'no', 'oss-ghost', busy)
+    );
+    discBox.append(discText, discActs);
+    sec.append(discBox);
+  }
 
   /* 저장 보고 및 예약 삭제 확인 (한 번 확인) */
   if (sc.briefClear) {
@@ -174,21 +265,22 @@ export function mailBriefParts(K, sc) {
   }
 
   /* 읽기 미연결 안내 (발송 연결과 구분) */
-  if (!brief.connected) {
-    sec.append(
-      el(
-        'p',
-        'ar-brief-alert',
-        '사무실에서 메일함 연결을 켜 주세요. 답장 발송 연결과는 별개입니다.'
-      )
-    );
+  if (!activeConnected) {
+    const alertText = !only
+      ? '사무실에서 메일함 연결을 켜 주세요. 답장 발송 연결과는 별개입니다.'
+      : providers.length && providers.every(p => !p.configured)
+        ? '메일 연결 설정이 준비되지 않았습니다. 설정을 확인한 뒤 위에서 메일함을 연결해 주세요.'
+        : needsReconnect
+          ? '메일 읽기 연결이 끊겼습니다. 위에서 계정을 다시 연결해 주세요.'
+          : '위에서 Gmail이나 Outlook 메일함을 연결해 주세요. 메일은 읽기 전용으로만 조회합니다.';
+    sec.append(el('p', 'ar-brief-alert', alertText));
   }
 
   /* 서버 오류 및 지난 결과 표시 */
   if (brief.error) {
     const errBox = el('div', 'ar-brief-alert is-err');
     errBox.setAttribute('role', 'alert');
-    errBox.append(el('p', 'ar-brief-errline', describeError(brief.error)));
+    errBox.append(el('p', 'ar-brief-errline', (only && BRIEF_ONLY_ERRORS[brief.error]) || describeError(brief.error)));
     if (rep) {
       errBox.append(el('p', 'ar-brief-errsub', '새로 불러오지 못해 지난 보고 결과를 보여 드립니다.'));
     }
@@ -239,7 +331,7 @@ export function mailBriefParts(K, sc) {
   sec.append(qBox);
 
   if (!rep) {
-    if (busy || brief.connected) {
+    if (busy || activeConnected) {
       const empty = el('div', 'ar-brief-empty');
       empty.append(el('p', '', busy ? '요청을 처리하고 있습니다.' : '저장된 보고서가 없습니다. 최근 7일 정리나 빠른 조회로 시작해 보세요.'));
       sec.append(empty);
@@ -423,7 +515,9 @@ export function mailBriefParts(K, sc) {
     const dl = el('dl', 'ar-brief-dl');
     const addDetail = (dtText, ddText, cls = '') => {
       const row = el('div', 'ar-brief-dlrow');
-      row.append(el('dt', '', dtText), el('dd', cls, ddText));
+      const dd = el('dd', cls, ddText);
+      dd.style.overflowWrap = 'anywhere';
+      row.append(el('dt', '', dtText), dd);
       dl.append(row);
     };
     addDetail('거래처', active.party || '미확인');
@@ -431,23 +525,27 @@ export function mailBriefParts(K, sc) {
     addDetail('판단 근거', active.reason || '근거 정보 없음');
     detail.append(dl);
 
-    const canDraft = !!active.canDraft;
+    const canDraft = !only && !!active.canDraft;
     const canOpen = !!active.canOpen;
-    if (canDraft) {
+    if (!only && canDraft) {
       detail.append(el('p', 'ar-brief-privacy', '답장 초안을 만들면 선택한 메일 내용이 외부 AI에 전달될 수 있습니다. 초안은 자동으로 발송되지 않습니다.'));
     }
     const acts = el('div', 'ar-brief-detacts');
-    acts.append(
-      btn('답장 초안 만들기', 'ar-brief-draft', active.id ?? '', 'oss-ghost ar-brief-accent', !canDraft || busy),
-      btn('원문 보기', 'ar-brief-open', active.id ?? '', 'oss-ghost', !canOpen || busy)
-    );
+    if (!only) {
+      acts.append(btn('답장 초안 만들기', 'ar-brief-draft', active.id ?? '', 'oss-ghost ar-brief-accent', !canDraft || busy));
+    }
+    acts.append(btn('원문 보기', 'ar-brief-open', active.id ?? '', 'oss-ghost', !canOpen || busy));
     const notice = String(sc?.briefNotice || '');
     const tell = el('p', 'oss-tell', notice);
     tell.setAttribute('aria-hidden', 'true');
     tell.hidden = !notice;
     detail.append(acts, tell);
 
-    if (!canDraft || !canOpen) {
+    if (only) {
+      if (!canOpen) {
+        detail.append(el('p', 'ar-brief-unavail', '이 메일은 원문 바로가기를 지원하지 않습니다.'));
+      }
+    } else if (!canDraft || !canOpen) {
       const note = !canDraft && !canOpen
         ? '이 메일은 원문 보기와 답장 초안 작성을 사용할 수 없습니다.'
         : !canDraft
