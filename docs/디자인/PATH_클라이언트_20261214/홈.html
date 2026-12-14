@@ -1,0 +1,209 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+<title>한국 유학 안내 | SYNK PATH 시안</title>
+<link rel="icon" href="/docs/디자인/synk.im_두줄기_리디자인_20261208/시안/img/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/docs/디자인/synk.im_두줄기_리디자인_20261208/시안/base.css">
+<link rel="stylesheet" href="/docs/디자인/synk.im_두줄기_리디자인_20261208/시안/site/site.css">
+<style>
+/* PATH 홈 시안(2026-12-14). 겉은 대표 홈 시안(base.css · site.css)을 그대로 잇고 짜임만 짓는다.
+   ① 첫 화면 아래가 곧 제품 화면(Linear 홈) ② 단계를 화면 폭 큰 글 줄로(Dulcedo, Awwwards 오늘의 사이트 2026-02-24)
+   ③ 지루한 확인을 화면이 대신하는 실제 표(Ramp) ④ 고른 하나는 큰 무대, 나머지는 작은 줄(12-06 PATH 일터 만족 사례). */
+.hero{position:relative;background:#0b0b0b;color:#fff;padding:112px 48px 0;overflow:hidden}
+.hero .eyebrow{font-family:var(--kr);font-size:15px;font-weight:600;letter-spacing:-.01em;color:#a8a8a8;display:flex;gap:14px;align-items:center}
+.hero .eyebrow b{font-family:var(--logo);font-weight:700;font-size:15px;letter-spacing:.08em;color:#fff}
+.hero h1{font-family:var(--kr);font-size:min(5.6vw,9.6vh,96px);line-height:1.1;letter-spacing:-.05em;margin-top:22px}
+.hero h1>span{display:block;white-space:nowrap}
+.hero h1 .l1{font-weight:300}
+.hero h1 .l2{font-weight:700}
+.hero .sub{font-family:var(--kr);font-size:clamp(17px,1.45vw,21px);font-weight:400;line-height:1.5;letter-spacing:-.02em;color:#a8a8a8;max-width:34em;margin-top:22px;text-wrap:balance;word-break:keep-all}
+.hero .acts{display:flex;gap:10px;margin-top:30px;flex-wrap:wrap}
+.go{height:48px;padding:0 20px;border-radius:8px;display:inline-flex;align-items:center;gap:10px;font-family:var(--kr);font-size:15px;font-weight:700;letter-spacing:-.01em;white-space:nowrap;transition:background .25s,color .25s,transform .3s var(--ease),border-color .25s}
+.go.w{background:#fff;color:#0b0b0b}
+.go.w:hover{background:var(--solio)}
+.go.o{border:1px solid rgba(255,255,255,.28);color:#fff}
+.go.o:hover{border-color:#fff}
+.go.k{background:#0b0b0b;color:#fff}
+.go.k:hover{background:var(--solio);color:#0b0b0b}
+.go i{font-style:normal;transition:transform .3s var(--ease)}
+.go:hover i{transform:translateX(3px)}
+.shot{position:relative;margin:56px auto 0;max-width:1344px}
+.shot img{display:block;width:100%;border-radius:20px 20px 0 0;outline:1px solid rgba(255,255,255,.14);outline-offset:-1px}
+.shot .m{display:none}
+.shot::after{content:'';position:absolute;left:0;right:0;bottom:0;height:22%;background:linear-gradient(to bottom,rgba(11,11,11,0),#0b0b0b);pointer-events:none}
+.shot figcaption{position:absolute;left:0;right:0;bottom:22px;z-index:2;text-align:center;font-family:var(--kr);font-size:14px;font-weight:500;color:#a8a8a8}
+
+/* 단계 줄: 앱의 「내 길」 눈금과 같은 이름 다섯 */
+.steps5{background:#fff;color:#0a0a0a;padding:96px 48px 104px}
+.steps5 .head{display:flex;justify-content:space-between;align-items:baseline;gap:24px;padding-bottom:28px}
+.steps5 .head h2{font-family:var(--kr);font-size:clamp(28px,2.6vw,40px);font-weight:700;letter-spacing:-.045em;line-height:1.2}
+.steps5 .head h2 .thin{font-weight:300;color:#6b6b6b}
+.steps5 .head p{font-family:var(--kr);font-size:15px;color:#6b6b6b;max-width:26em;text-align:right}
+.st{display:grid;grid-template-columns:72px 1fr minmax(260px,30%) 40px;align-items:center;gap:24px;border-top:1px solid var(--line);padding:22px 0;transition:background .3s}
+.st:last-child{border-bottom:1px solid var(--line)}
+.st .no{font-family:var(--mix);font-weight:300;font-size:20px;color:#6b6b6b;letter-spacing:-.02em}
+.st .nm{font-family:var(--kr);font-weight:700;font-size:clamp(34px,4.6vw,72px);letter-spacing:-.055em;line-height:1.05;white-space:nowrap;transition:transform .45s var(--ease)}
+.st .ds{font-family:var(--kr);font-size:15px;font-weight:500;line-height:1.5;color:#404040;letter-spacing:-.02em}
+.st .ar{font-family:var(--mix);font-size:22px;text-align:right;transition:transform .3s var(--ease)}
+.st:hover .nm{transform:translateX(10px)}
+.st:hover .ar{transform:translateX(4px)}
+.st .tag{display:inline-block;font-family:var(--kr);font-size:12px;font-weight:700;color:#0a0a0a;background:var(--solio);border-radius:4px;padding:2px 6px;margin-left:12px;vertical-align:middle;letter-spacing:0}
+
+/* 실제 표 */
+.proof{background:#fff;color:#0a0a0a;padding:0 48px 112px}
+.proof .grid{display:grid;grid-template-columns:minmax(280px,32%) 1fr;gap:56px;border-top:1px solid var(--line);padding-top:40px}
+.proof h2{font-family:var(--kr);font-size:clamp(26px,2.3vw,34px);font-weight:700;letter-spacing:-.045em;line-height:1.25}
+.proof h2 .thin{display:block;font-weight:300;color:#6b6b6b}
+.proof .note{font-family:var(--kr);font-size:14px;line-height:1.6;color:#6b6b6b;margin-top:18px;max-width:24em}
+.proof .note b{color:#0a0a0a;font-weight:600}
+.proof .go{margin-top:28px}
+.ptbl{width:100%;border-collapse:collapse;font-family:var(--kr);font-size:15px;letter-spacing:-.01em}
+.ptbl th{font-size:13px;font-weight:600;color:#6b6b6b;text-align:left;padding:0 16px 12px 0;border-bottom:1px solid var(--line)}
+.ptbl td{padding:16px 16px 16px 0;border-bottom:1px solid rgba(10,10,10,.07);vertical-align:top}
+.ptbl td b{display:block;font-weight:700;letter-spacing:-.02em}
+.ptbl td small{display:block;font-size:13px;color:#6b6b6b;margin-top:3px}
+.ptbl .r{text-align:right;font-family:var(--mix);font-variant-numeric:tabular-nums;white-space:nowrap}
+.ptbl .d{font-family:var(--mix);font-variant-numeric:tabular-nums;white-space:nowrap}
+.ptbl .d.now::before{content:'';display:inline-block;width:6px;height:6px;border-radius:50%;background:var(--solio);margin-right:7px;vertical-align:2px;box-shadow:0 0 0 1px rgba(10,10,10,.2)}
+.ptbl .d.gone{color:#a3a3a3}
+
+/* 연습: 큰 무대 하나 + 작은 줄 */
+.practice{background:#0b0b0b;color:#fff;padding:104px 48px 112px}
+.practice .head{display:flex;justify-content:space-between;align-items:baseline;gap:24px;margin-bottom:36px}
+.practice h2{font-family:var(--kr);font-size:clamp(28px,2.6vw,40px);font-weight:700;letter-spacing:-.045em;line-height:1.2}
+.practice h2 .thin{font-weight:300;color:#a8a8a8}
+.practice .head p{font-family:var(--kr);font-size:15px;color:#a8a8a8;max-width:28em;text-align:right}
+.big-stage{display:grid;grid-template-columns:1.55fr 1fr;gap:40px;align-items:end}
+.big-stage .pic{position:relative;border-radius:10px;overflow:hidden;outline:1px solid rgba(255,255,255,.12);outline-offset:-1px;aspect-ratio:16/9;background:#161616}
+.big-stage .pic img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;transition:opacity .35s,transform .9s var(--ease)}
+.big-stage .txt small{display:block;font-family:var(--kr);font-size:14px;font-weight:600;color:#a8a8a8}
+.big-stage .txt h3{font-family:var(--kr);font-size:clamp(26px,2.4vw,36px);font-weight:700;letter-spacing:-.045em;line-height:1.2;margin-top:10px}
+.big-stage .txt p{font-family:var(--kr);font-size:16px;line-height:1.6;color:#c7c7c7;margin-top:14px;max-width:24em}
+.big-stage .txt .meta{display:flex;gap:18px;margin-top:20px;font-family:var(--kr);font-size:13px;color:#a8a8a8}
+.big-stage .txt .meta b{color:#fff;font-weight:600}
+.big-stage .txt .go{margin-top:28px}
+.strip{display:grid;grid-template-columns:repeat(8,1fr);gap:8px;margin-top:28px}
+.strip button{display:block;text-align:left;opacity:.56;transition:opacity .3s}
+.strip button:hover,.strip button[aria-pressed="true"]{opacity:1}
+.strip img{display:block;width:100%;aspect-ratio:16/10;object-fit:cover;border-radius:6px;outline:1px solid rgba(255,255,255,.1);outline-offset:-1px}
+.strip span{display:block;font-family:var(--kr);font-size:13px;font-weight:600;margin-top:8px;letter-spacing:-.01em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.strip button[aria-pressed="true"] img{outline:2px solid #fff;outline-offset:-2px}
+
+.honest{background:#fff;color:#0a0a0a;padding:28px 48px;border-top:1px solid var(--line);font-family:var(--kr);font-size:14px;color:#6b6b6b;display:flex;justify-content:space-between;gap:24px;flex-wrap:wrap}
+.honest b{color:#0a0a0a;font-weight:600}
+
+@media (max-width:860px){
+  .hero{padding:104px 20px 0}
+  .hero h1{font-size:calc((100vw - 40px) / 9.8)}
+  .hero .sub{font-size:16px}
+  .hero .acts .go{flex:1;justify-content:center}
+  .shot{margin-top:48px}
+  .shot .d{display:none}
+  .shot .m{display:block;width:78%;margin:0 auto;border-radius:20px 20px 0 0}
+  .steps5,.proof,.practice{padding-left:20px;padding-right:20px}
+  .steps5{padding-top:64px;padding-bottom:72px}
+  .steps5 .head{flex-direction:column;align-items:flex-start}
+  .steps5 .head p{text-align:left}
+  .st{grid-template-columns:36px 1fr 24px;gap:6px 12px;padding:18px 0}
+  .st .no{font-size:15px}
+  .st .nm{font-size:9.4vw}
+  .st .ds{grid-column:2/3;font-size:14px}
+  .st .ar{grid-row:1}
+  .st .ar{grid-column:3}
+  .proof .grid{grid-template-columns:1fr;gap:28px}
+  .ptbl .hide-m{display:none}
+  .ptbl{font-size:14px}
+  .ptbl th,.ptbl td{padding-right:10px}
+  .ptbl th:last-child,.ptbl td:last-child{padding-right:0}
+  .ptbl .d{white-space:normal}
+  .practice .head{flex-direction:column;align-items:flex-start}
+  .practice .head p{text-align:left}
+  .big-stage{grid-template-columns:1fr;gap:20px}
+  .strip{display:flex;overflow-x:auto;margin:20px -20px 0;padding:0 20px;scrollbar-width:none}
+  .strip::-webkit-scrollbar{display:none}
+  .strip button{flex:none;width:38vw}
+  .honest{padding:22px 20px}
+}
+</style>
+</head>
+<body>
+<header class="top on-dark">
+  <a class="logo" href="https://synk.im/" aria-label="SYNK 홈"><img src="/docs/디자인/synk.im_두줄기_리디자인_20261208/시안/img/synk-master-white.svg" alt="SYNK"></a>
+  <nav aria-label="주 메뉴">
+    <a href="https://synk.im/entertainment/" aria-current="page">엔터테인먼트</a>
+    <a href="https://synk.im/shift/">SHIFT</a>
+    <a href="https://synk.im/founder/">회사 소개</a>
+    <span class="lang"><b>한글</b><a href="https://synk.im/en/study-abroad/">ENG</a><a href="https://synk.im/reserve/?lang=mn">MN</a></span>
+  </nav>
+</header>
+
+<main>
+  <section class="hero" aria-labelledby="hero-t">
+    <p class="eyebrow"><b>SYNK PATH</b><span>2027년 2월 정식 출시 예정</span></p>
+    <h1 id="hero-t"><span class="l1">실제 대학 요강 비교부터</span><span class="l2">서류와 마감까지 챙깁니다</span></h1>
+    <p class="sub">면접과 일터에서 쓸 한국어를 소리 내어 연습하고, 첫해 비용과 공식 채용 공고도 확인합니다.</p>
+    <div class="acts">
+      <a class="go w" href="앱.html#/today">PATH 앱 열기 <i>→</i></a>
+      <a class="go o" href="https://synk.im/study-abroad/check/">60초 자격과 비용 확인 <i>→</i></a>
+    </div>
+    <figure class="shot">
+      <img class="d" src="캡처/시안_홈그림_1440.jpg" alt="PATH 앱의 내 길 화면. 고른 과정의 단계와 다음 마감, 할 일 목록이 한 화면에 있다">
+      <img class="m" src="캡처/시안_앱오늘_390.jpg" alt="휴대폰에서 본 PATH 앱의 내 길 화면">
+    </figure>
+  </section>
+
+  <section class="steps5" aria-labelledby="steps-t">
+    <div class="head">
+      <h2 id="steps-t">다섯 단계로 나누어 <span class="thin">지금 할 일부터 챙깁니다</span></h2>
+      <p>단계마다 화면 하나가 돕고, 앱 맨 위에 지금 단계와 다음 날짜가 늘 보여 마감을 놓치지 않습니다.</p>
+    </div>
+    <div id="steps"></div>
+  </section>
+
+  <section class="proof" aria-labelledby="proof-t">
+    <div class="grid">
+      <div>
+        <h2 id="proof-t">대학 공개 모집 요강 기준<span class="thin" id="proof-date"></span></h2>
+        <p class="note">등록금, 한국어 급수 조건, 접수 일정을 대학 모집 요강 원문에서 옮겼습니다. <b>SYNK와 협약한 대학은 아직 없으며</b> PATH는 입학과 비자 결과를 보장하지 않습니다.</p>
+        <a class="go k" href="앱.html#/programs">내 조건으로 비교하기 <i>→</i></a>
+      </div>
+      <table class="ptbl" aria-label="공개 과정 목록">
+        <thead><tr><th>과정</th><th class="hide-m">필요한 한국어</th><th class="r">한 학기 등록금</th><th>다음 접수 마감</th></tr></thead>
+        <tbody id="ptbody"></tbody>
+      </table>
+    </div>
+  </section>
+
+  <section class="practice" aria-labelledby="pr-t">
+    <div class="head">
+      <h2 id="pr-t">입학 면접부터 일터까지 <span class="thin">소리 내어 연습합니다</span></h2>
+      <p>사람을 마주하듯 실사 장면을 보며 미리 말해 봅니다. 누르면 새 창에서 연습 화면이 바로 열립니다.</p>
+    </div>
+    <div class="big-stage">
+      <div class="pic"><img id="stage-img" src="/experiences/path-app/assets/interview-study.webp" alt=""></div>
+      <div class="txt">
+        <small id="stage-k">대학 입학 면접</small>
+        <h3 id="stage-t">대학 입학 면접 연습</h3>
+        <p id="stage-d">실제 입학 면접 질문 여섯 가지를 면접관 앞에서 미리 연습합니다.</p>
+        <div class="meta" id="stage-m"><span><b>여섯 질문</b></span><span><b>바로 시작</b></span></div>
+        <a class="go w" id="stage-go" href="https://synk.im/path/interview/study/" target="_blank" rel="noopener">입학 면접 VR 시작하기 <i>↗</i></a>
+      </div>
+    </div>
+    <div class="strip" id="strip" role="group" aria-label="연습 고르기"></div>
+  </section>
+
+  <p class="honest"><span>입학과 비자, 채용 결과를 보장하지 않으며 <b>공식 출처 확인</b>을 돕습니다.</span><span id="honest-date"></span></p>
+</main>
+
+<footer class="foot" style="background:#fff;color:#0a0a0a">
+  <div class="ask"><strong>무엇이든 물어보세요 <a href="mailto:hello@synk.im">hello@synk.im</a></strong>
+    <span class="go2" style="display:flex;gap:24px;font-size:15px;font-weight:700"><a href="https://synk.im/study-abroad/check/">60초 맞춤 진단</a><a href="https://synk.im/contact/">웹 문의 양식</a><a href="https://synk.im/reserve/path/">사전예약</a></span></div>
+  <div class="small"><span>개인정보처리방침</span><span>이용약관</span><span>© 2026 SYNK</span></div>
+  <div class="word">synk</div>
+</footer>
+<script type="module" src="홈.mjs"></script>
+</body>
+</html>

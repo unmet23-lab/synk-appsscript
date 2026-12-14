@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex">
+<title>PATH · 시안</title>
+<link rel="icon" href="/docs/디자인/synk.im_두줄기_리디자인_20261208/시안/img/favicon.svg" type="image/svg+xml">
+<link rel="preload" href="/docs/디자인/synk.im_두줄기_리디자인_20261208/시안/fonts/SUIT.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="시안.css">
+<script>try{var t=localStorage.getItem('path-mock-theme');if(t)document.documentElement.dataset.theme=t}catch(e){}</script>
+</head>
+<body>
+<div class="win">
+  <header class="bar">
+    <a class="brand" href="#/today" aria-label="SYNK PATH 처음으로">
+      <img class="dark" src="/docs/디자인/synk.im_두줄기_리디자인_20261208/시안/img/synk-master-dark.svg" alt="SYNK">
+      <img class="light" src="/docs/디자인/synk.im_두줄기_리디자인_20261208/시안/img/synk-master-white.svg" alt="SYNK">
+      <b>PATH</b>
+    </a>
+    <div class="mid">
+      <button class="icon-btn" type="button" data-act="back" aria-label="뒤로"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M10 3 5 8l5 5"/></svg></button>
+      <button class="icon-btn" type="button" data-act="fwd" aria-label="앞으로"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3l5 5-5 5"/></svg></button>
+      <button class="find" type="button" data-act="cmd"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M7 2.5a4.5 4.5 0 1 1 0 9 4.5 4.5 0 0 1 0-9zM10.4 10.4l3.1 3.1"/></svg><span>대학, 서류, 소식 찾기</span><kbd>Ctrl K</kbd></button>
+    </div>
+    <div class="right">
+      <div class="lang" role="group" aria-label="언어"><button type="button" aria-pressed="true">한국어</button><button type="button" aria-pressed="false">English</button><button type="button" aria-pressed="false">Монгол</button></div>
+      <button class="me" type="button" data-act="me"><i>나</i><span>로그인</span></button>
+    </div>
+  </header>
+  <div class="body" id="body">
+    <aside class="side" id="side" aria-label="PATH 메뉴"></aside>
+    <section class="list" id="list" aria-label="목록"></section>
+    <section class="detail" id="detail" aria-label="자세히"></section>
+  </div>
+  <footer class="foot" id="foot"></footer>
+  <nav class="tabbar" id="tabbar" aria-label="PATH 메뉴"></nav>
+</div>
+<div class="scrim" id="scrim"></div>
+<div class="cmd" id="cmd" role="dialog" aria-label="찾기와 명령">
+  <div class="in"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M7 2.5a4.5 4.5 0 1 1 0 9 4.5 4.5 0 0 1 0-9zM10.4 10.4l3.1 3.1"/></svg><input type="text" placeholder="대학, 서류, 소식, 화면 이름" aria-label="찾기"></div>
+  <div class="res" role="listbox"></div>
+  <div class="tip"><span><kbd>↑</kbd> <kbd>↓</kbd> 고르기</span><span><kbd>Enter</kbd> 열기</span><span><kbd>Esc</kbd> 닫기</span></div>
+</div>
+<div class="menu" id="menu" role="menu"></div>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+<div class="sheet" id="sheet" role="dialog" aria-label="자세히"></div>
+<script type="module" src="앱.mjs"></script>
+</body>
+</html>
