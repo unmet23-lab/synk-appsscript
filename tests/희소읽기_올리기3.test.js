@@ -12,6 +12,7 @@ const { execFileSync } = require('node:child_process');
 
 const 희소 = require('../tools/lib/희소읽기.cjs');
 const 관련 = require('../tools/관련시험.js');
+const { 격리전용부모 } = require('../tools/일꾼시험.js');
 
 const { 저장소, 커밋하기, 값읽는시험, 흐름3, wasm읽기 } = require('./lib/희소읽기판.js');
 const { 환경되돌림확인, 올리기판, 격리지켜보기, 올리기3 } = require('./lib/희소올리기판.js');
@@ -22,6 +23,8 @@ test('3차 GA1 올리기(워크트리 · 일꾼 없음) — 다시 쌓는 사이
   const 판 = 올리기판(t, { '.github/workflows/syntax-check.yml': 흐름3(true), 'tests/값.test.js': 값읽는시험(" require('../tools/남.js');"),
     'tools/남.js': 'module.exports = 1;\n', 'src/data-worker.wasm': 'w' });
   const 연 = 격리지켜보기(t);
+  const 기본 = fs.realpathSync.native(os.tmpdir());
+  const 전용 = 격리전용부모(fs.realpathSync(판.워), process.env);
   판.쓰기(판.워, 'tools/남.js', 'module.exports = 2;\n');
   let 끼어든 = null;
   const r = await 올리기3(판, 판.워, { 시험고리: { push직전: (차례) => {
@@ -35,7 +38,9 @@ test('3차 GA1 올리기(워크트리 · 일꾼 없음) — 다시 쌓는 사이
   assert.equal(판.원격머리(), 끼어든, '아무것도 올라가지 않았다');
   assert.equal(연.length, 1, '격리 사본은 한 번 열었다');
   assert.ok(연.every((p) => !fs.existsSync(p)), '올리기가 끝나면 격리 사본을 치운다');
-  assert.ok(연.every((p) => path.relative(os.tmpdir(), p).split(path.sep)[0].startsWith('synk-격리시험-')), '사본은 임시 폴더에 둔다(작업본 .tmp가 아니다)');
+  const [사본] = 연;
+  assert.ok(path.dirname(사본) === 기본 || path.dirname(사본) === 전용, '사본은 기본 임시 폴더나 검증된 전용 폴더 바로 아래에 둔다');
+  assert.match(path.basename(사본), /^synk-격리시험-.+$/);
   assert.equal(판.git(판.워, 'status', '--porcelain', '--untracked-files=all').split('\n').filter((l) => l && !l.endsWith('tools/남.js')).length, 0, '작업본을 더럽히지 않는다');
 });
 

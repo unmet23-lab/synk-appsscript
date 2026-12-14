@@ -108,6 +108,7 @@ const 가짜claude = (() => {
 
 function 로컬판(t) {
   const 뿌리 = 임시(t, 'local');
+  const 홈환경 = { USERPROFILE: 뿌리, HOME: 뿌리 };
   const subs = path.join(뿌리, 'subs');
   for (const f of ['claude-aaa', 'claude-bbb']) fs.mkdirSync(path.join(subs, 'accounts', f), { recursive: true });
   const 내일 = Date.now() + 86400000;
@@ -118,7 +119,7 @@ function 로컬판(t) {
   const log = path.join(뿌리, 'calls.jsonl');
   const db = path.join(subs, 'opus-worker-active.sqlite');
   const 돌리기 = ({ 계획 = {}, 환경 = {} } = {}) => {
-    const 바탕 = { ...process.env };
+    const 바탕 = { ...process.env, ...홈환경 };
     for (const k of ['CLAUDE_CONFIG_DIR', 'SYNK_CLAUDE_NO_ROTATE', 'SYNK_OPUS_WORKER_STATE', 'SYNK_OPUS_LOCAL', 'SYNK_OPUS_REMOTE', 'SYNK_OPUS_LEASE_WAIT_SEC']) delete 바탕[k];
     fs.rmSync(log, { force: true });
     const env = { ...바탕, SYNK_CLAUDE_BIN: bin, SYNK_CLAUDE_SUBS_DIR: subs, FAKE_CLAUDE_PLAN: JSON.stringify(계획), FAKE_CLAUDE_AUTH: '{}', FAKE_CLAUDE_INIT: '{}',
@@ -132,7 +133,7 @@ function 로컬판(t) {
    * 고정 지연(setTimeout) 대신 워커의 실제 진행에 맞춰 반납하므로 부하가 큰 Windows에서도 결정론적이다.
    */
   const 비동기돌리기 = ({ 계획 = {}, 환경 = {}, 인자 = [], 건너뜀때, 건너뜀글 = /건너뜀/ } = {}) => new Promise((풀림, 거절) => {
-    const 바탕 = { ...process.env };
+    const 바탕 = { ...process.env, ...홈환경 };
     for (const k of ['CLAUDE_CONFIG_DIR', 'SYNK_CLAUDE_NO_ROTATE', 'SYNK_OPUS_WORKER_STATE', 'SYNK_OPUS_LOCAL', 'SYNK_OPUS_REMOTE', 'SYNK_OPUS_LEASE_WAIT_SEC']) delete 바탕[k];
     fs.rmSync(log, { force: true });
     const env = { ...바탕, SYNK_CLAUDE_BIN: bin, SYNK_CLAUDE_SUBS_DIR: subs, FAKE_CLAUDE_PLAN: JSON.stringify(계획), FAKE_CLAUDE_AUTH: '{}', FAKE_CLAUDE_INIT: '{}',
@@ -151,8 +152,9 @@ function 로컬판(t) {
     });
     c.stdin.end('원래 지시');
   });
+  // 부모가 빌리는 계정의 임대 열쇠도 자식 프로세스의 기본 계정과 같아야 한다.
   const 계정들 = { A: { 이름: 'aaa', configDir: path.join(subs, 'accounts', 'claude-aaa'), email: 'aaa@example.com' },
-    B: { 이름: 'bbb', configDir: path.join(subs, 'accounts', 'claude-bbb'), email: 'bbb@example.com' }, 기본: { 이름: '기본', configDir: null } };
+    B: { 이름: 'bbb', configDir: path.join(subs, 'accounts', 'claude-bbb'), email: 'bbb@example.com' }, 기본: { 이름: '기본', configDir: path.join(뿌리, '.claude') } };
   return { subs, db, 돌리기, 비동기돌리기, 계정들 };
 }
 
@@ -991,7 +993,16 @@ test('클로드예약 P1-16 · P3-1 · 공용 origin-build 앱 원본 일괄 이
   const bom = fs.readFileSync(ps1Path).subarray(0, 3);
   assert.deepEqual([...bom], [0xEF, 0xBB, 0xBF], '예약설치.ps1에 UTF-8 BOM이 없다');
   if (process.platform === 'win32') {
-    const r = spawnSync('powershell.exe', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', ps1Path, '-Remove', '-Only', 'origin-build', '-DryRun', '-RepoRoot', path.join(__dirname, '..')], { encoding: 'utf8', timeout: 30_000 });
+    // 예약 작업에서 시작한 Windows PowerShell도 한글 미리보기를 UTF-8로 내보내도록 한다.
+    const 명령 = [
+      '$ErrorActionPreference = "Stop"',
+      '[Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($false)',
+      '& $env:SYNK_TEST_INSTALLER -Remove -Only origin-build -DryRun -RepoRoot $env:SYNK_TEST_ROOT',
+    ].join('\n');
+    const r = spawnSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-Command', 명령], {
+      env: { ...process.env, SYNK_TEST_INSTALLER: ps1Path, SYNK_TEST_ROOT: path.join(__dirname, '..') },
+      encoding: 'utf8', windowsHide: true, timeout: 30_000,
+    });
     assert.equal(r.status, 0, r.stderr || r.stdout);
     assert.match(r.stdout, /Would remove deprecated: SYNK 클로드예약 origin-build/);
   }

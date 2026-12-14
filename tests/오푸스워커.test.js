@@ -27,6 +27,9 @@ const args = process.argv.slice(2);
 const 막을키 = ${JSON.stringify(['ANTHROPIC_API_KEY', 'CLAUDE_API_KEY', 'ANTHROPIC_AUTH_TOKEN', 'ANTHROPIC_BASE_URL', 'ANTHROPIC_MODEL', 'CLAUDE_CODE_USE_BEDROCK', 'CLAUDE_CODE_USE_VERTEX', 'CLAUDE_CODE_OAUTH_TOKEN', 'CLAUDECODE', 'ANTHROPIC_FOUNDRY_API_KEY'])};
 const 키 = Object.keys(process.env).filter(k => 막을키.includes(k.toUpperCase()));
 const LOG = process.env.FAKE_CLAUDE_LOG;
+if (process.env.USERPROFILE !== path.dirname(LOG) || process.env.HOME !== path.dirname(LOG)) {
+  throw new Error('모의 계정은 시험용 홈 폴더에서만 실행해야 한다');
+}
 const cwd = process.cwd();
 const 인증값 = 차례 => {
   const d = 덮기[누구];
@@ -94,7 +97,7 @@ function 받기(m) {
   if (m.type === 'user') { 받음 = true; 실행(m.message.content); }
 }
 function 실행(지시문) {
-  기록({ 지시문 });
+  기록({ 지시문, pid: process.pid, 시각: Date.now() });
   줄({ type: 'system', subtype: 'init', apiKeySource: 할일 === 'apikey' ? 'apiKeyHelper' : 'none', permissionMode: 할일 === 'init-perm-default' ? 'default' : 'auto' });
   if (할일 === 'apikey' || 할일 === 'init-perm-default') { setTimeout(() => { 줄({ type: 'result', subtype: 'success', is_error: false, result: '막혀야 할 실행이 끝났다' }); process.exit(0); }, 3000); return; }
   if (할일 === 'tool-limit' || 할일 === 'overage') {
@@ -128,7 +131,8 @@ function 판(t, { rows, 폴더들 }) {
   const bin = path.join(뿌리, 'fake-claude.js');
   fs.writeFileSync(bin, 가짜claude);
   const log = path.join(뿌리, 'calls.jsonl');
-  return { subs, bin, log };
+  // 기본 계정도 임시 폴더에서 찾도록 한다. 실제 홈에 로그인 기록이 있으면 모의 계정이 바뀐다.
+  return { subs, bin, log, 홈환경: { USERPROFILE: 뿌리, HOME: 뿌리 } };
 }
 
 const 내일 = Date.now() + 86400000;
@@ -138,7 +142,7 @@ const 줄 = (folder, email, 사용률) => ({ service: 'claude', source: 'auto', 
 const 고정파일 = 판값 => path.join(판값.subs, 'opus-worker-active.sqlite');
 
 function 돌리기(판값, { 계획, email = 'base@example.com', 지시문 = '원래 지시: 일을 해라', 인자 = [], 환경 = {}, 인증 = {}, 초기 = {}, 사용량 = {}, bin = 판값.bin, 고정유지 = false }) {
-  const 바탕 = { ...process.env };
+  const 바탕 = { ...process.env, ...판값.홈환경 };
   for (const k of ['CLAUDE_CONFIG_DIR', 'SYNK_CLAUDE_NO_ROTATE', 'SYNK_OPUS_WORKER_STATE', 'SYNK_OPUS_LOCAL', 'SYNK_OPUS_REMOTE']) delete 바탕[k];
   const env = { ...바탕, SYNK_CLAUDE_BIN: bin, SYNK_CLAUDE_SUBS_DIR: 판값.subs, FAKE_CLAUDE_PLAN: JSON.stringify(계획),
     FAKE_CLAUDE_AUTH: JSON.stringify(인증), FAKE_CLAUDE_INIT: JSON.stringify(초기), FAKE_CLAUDE_USAGE: JSON.stringify(사용량), FAKE_CLAUDE_LOG: 판값.log, FAKE_CLAUDE_EMAIL: email,
@@ -474,13 +478,43 @@ test('r2 GA5 · get_usage에서 5시간 한도 100%(초기화 전)인 계정은 
   assert.deepEqual(뒤.부름.map(c => c.누구), ['claude-bbb', 'default', 'claude-aaa']);
 });
 
+// 시작과 다음 계정 인증이 느린 PC에서도 해당 자식이 차단 신호를 보내고 종료될 때까지만 잰다.
+// 실제 spawn과 종료 처리는 그대로 두고, 신호를 보낸 모의 프로세스와 같은 PID의 exit를 확인한다.
+function 종료기록환경(판값) {
+  const 파일 = path.join(path.dirname(판값.log), 'observe-exit.cjs');
+  fs.writeFileSync(파일, `
+    const cp = require('node:child_process'), fs = require('node:fs');
+    const spawn = cp.spawn;
+    cp.spawn = (...args) => {
+      const child = spawn(...args);
+      if (args[1]?.[0] === process.env.SYNK_CLAUDE_BIN && args[1][1] === '-p') {
+        child.once('exit', (code, signal) => {
+          const entry = { 종료pid: child.pid, 시각: Date.now(), code, signal };
+          fs.appendFileSync(process.env.FAKE_CLAUDE_LOG, JSON.stringify(entry) + '\\n');
+        });
+      }
+      return child;
+    };
+  `);
+  return 끼우기(파일);
+}
+
+function 즉시종료확인(r, 한도ms) {
+  const 첫 = r.부름.find(c => c.누구 === 'claude-aaa');
+  assert.ok(첫?.pid, '첫 모의 계정이 지시문을 받지 않았다');
+  const 종료 = r.모두.find(c => c.종료pid === 첫.pid);
+  assert.ok(종료, '첫 모의 계정의 실제 종료 기록이 없다');
+  assert.ok(종료.signal || (Number.isInteger(종료.code) && 종료.code !== 0), '차단 대상이 정상 종료할 때까지 기다렸다');
+  const 걸림 = 종료.시각 - 첫.시각;
+  assert.ok(걸림 >= 0 && 걸림 < 한도ms, '차단까지 ' + 걸림 + 'ms, 기준 ' + 한도ms + 'ms 미만');
+}
+
 test('r2 GA5 · 실행 중 rate_limit_event isUsingOverage면 곧바로 끊고 다음 계정으로 이어간다', t => {
   const 판값 = 판(t, 두계정());
-  const 시작 = Date.now();
-  const r = 돌리기(판값, { 계획: { 'claude-aaa': 'overage', 'claude-bbb': 'ok' } });
+  const r = 돌리기(판값, { 계획: { 'claude-aaa': 'overage', 'claude-bbb': 'ok' }, 환경: 종료기록환경(판값) });
   assert.equal(r.code, 0, r.stderr);
   assert.equal(r.stdout.trim(), '답:claude-bbb');
-  assert.ok(Date.now() - 시작 < 4500, '종량제 줄을 받고도 자식이 끝날 때까지 기다렸다');
+  즉시종료확인(r, 4500);
   assert.match(r.stderr, /계정 aaa 실행 중단 · 종량제/);
   // 도구 호출이 있었으니 다음 계정은 이어하기로 받는다.
   assert.ok(r.부름[1].지시문.startsWith('앞 워커가 계정 한도로 중간에 멈췄다.'));
@@ -510,11 +544,10 @@ test('r4 GA4 (b) · 2.1.323 실측 · apiKeyHelper는 auth status에서 드러�
 
 test('방어막 · 지시문 뒤 system/init에 예기치 않은 apiKeySource가 오면 즉시 끊는다', t => {
   const 판값 = 판(t, 두계정());
-  const 시작 = Date.now();
-  const r = 돌리기(판값, { 계획: { 'claude-aaa': 'apikey', 'claude-bbb': 'ok' } });
+  const r = 돌리기(판값, { 계획: { 'claude-aaa': 'apikey', 'claude-bbb': 'ok' }, 환경: 종료기록환경(판값) });
   assert.equal(r.code, 0, r.stderr);
   assert.equal(r.stdout.trim(), '답:claude-bbb');
-  assert.ok(Date.now() - 시작 < 2800);
+  즉시종료확인(r, 2800);
   assert.match(r.stderr, /계정 aaa 실행 중단 · 인증\(API 키로 돈다\(apiKeySource apiKeyHelper\)\)/);
 });
 
@@ -625,11 +658,10 @@ test('권한 모드가 auto가 아니면 initialize에서 지시문 전에 막�
   assert.match(전.stderr, /계정 aaa 건너뜀 · 지시문을 보내기 전 권한\(권한 모드가 auto가 아니다\(default\)\)/);
 
   // initialize에 current_permission_mode가 없으면 system/init의 permissionMode가 마지막 안전망이다.
-  const 시작 = Date.now();
-  const 뒤 = 돌리기(판값, { 계획: { 'claude-aaa': 'init-perm-default' }, 초기: { 'claude-aaa': { top: { current_permission_mode: null } } } });
+  const 뒤 = 돌리기(판값, { 계획: { 'claude-aaa': 'init-perm-default' }, 초기: { 'claude-aaa': { top: { current_permission_mode: null } } }, 환경: 종료기록환경(판값) });
   assert.equal(뒤.code, 0, 뒤.stderr);
   assert.equal(뒤.stdout.trim(), '답:claude-bbb');
-  assert.ok(Date.now() - 시작 < 2800, '권한 모드를 보고도 자식이 끝날 때까지 기다렸다');
+  즉시종료확인(뒤, 2800);
   assert.match(뒤.stderr, /계정 aaa 실행 중단 · 권한\(권한 모드가 auto가 아니다\(default\)\)/);
 });
 
@@ -1691,7 +1723,7 @@ test('라우팅 · --로컬 · SYNK_OPUS_LOCAL=1 · SYNK_OPUS_REMOTE=0 · 시험
 
 // ── 공유 임대 회차(2026-12-10 핵심 검수 GA1 · GA6 · A1) — 구독차례돌리기를 이 프로세스 안에서 돌려 장부 조회와 트랜잭션 사이에 끼어든다 ──
 function 안환경(판값, 환경 = {}) {
-  const 바탕 = { ...process.env };
+  const 바탕 = { ...process.env, ...판값.홈환경 };
   for (const k of ['CLAUDE_CONFIG_DIR', 'SYNK_CLAUDE_NO_ROTATE', 'SYNK_OPUS_WORKER_STATE', 'SYNK_OPUS_LOCAL', 'SYNK_OPUS_REMOTE', 'SYNK_OPUS_NO_LEASE',
     'SYNK_OPUS_PARENT_LEASE_KEY', 'SYNK_OPUS_PARENT_LEASE_ID', 'SYNK_OPUS_SHARE_MAX', 'SYNK_OPUS_SHARE_UNDER', 'SYNK_OPUS_LEASE_POLL_MS']) delete 바탕[k];
   return { ...바탕, SYNK_CLAUDE_BIN: 판값.bin, SYNK_CLAUDE_SUBS_DIR: 판값.subs, FAKE_CLAUDE_PLAN: '{}', FAKE_CLAUDE_AUTH: '{}', FAKE_CLAUDE_INIT: '{}', FAKE_CLAUDE_USAGE: '{}',
