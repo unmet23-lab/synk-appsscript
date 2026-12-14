@@ -140,7 +140,7 @@ test('공유 모듈은 묶음에서 한 번만 읽고 다음 호출에서 Window
 
 test('영상은 전체 프레임과 음성을 비교하되 기준과 후보는 쓰지 않는다',t=>{
   const {root}=fixture(t);
-  const {대조}=require('../tools/일꾼영상대조.js');
+  const {대조,묶음대조}=require('../tools/일꾼영상대조.js');
   function make(name,color,freq){
     const p=path.join(root,name+'.mp4');
     const r=spawnSync('ffmpeg',['-v','error','-f','lavfi','-i','color=c='+color+':s=64x96:r=8:d=1','-f','lavfi','-i','sine=frequency='+freq+':sample_rate=48000:duration=1','-c:v','mpeg4','-threads:v','1','-c:a','aac',p],{encoding:'utf8'});
@@ -152,8 +152,19 @@ test('영상은 전체 프레임과 음성을 비교하되 기준과 후보는 �
   const original=fs.readFileSync(ref);
   fs.copyFileSync(ref,other);
   assert.deepEqual(대조(ref,other),{일치:true,차이:[],기준프레임:8,후보프레임:8});
-  assert.ok(대조(ref,make('frame','red',400)).차이.includes('화면'));
-  assert.ok(대조(ref,make('audio','blue',800)).차이.includes('소리'));
+  const frame=make('frame','red',400), audio=make('audio','blue',800);
+  const 기준판정=[other,frame,audio].map(p=>대조(ref,p));
+  assert.ok(기준판정[1].차이.includes('화면'));
+  assert.ok(기준판정[2].차이.includes('소리'));
+  assert.deepEqual(묶음대조(ref,[other,frame,audio]),{일치:false,후보:기준판정});
+  assert.throws(()=>묶음대조(ref,[]));
+  assert.throws(()=>묶음대조(ref,[frame,ref]));
+  assert.throws(()=>묶음대조(ref,[other,other]));
+  const cli=(...files)=>spawnSync(process.execPath,[require.resolve('../tools/일꾼영상대조.js'),'--묶음',ref,...files],{encoding:'utf8'});
+  assert.equal(cli(other).status,0);
+  const mixed=cli(other,frame,audio);
+  assert.equal(mixed.status,1);
+  assert.deepEqual(JSON.parse(mixed.stdout),{일치:false,후보:기준판정});
   const audioFirst=path.join(root,'audio-first.mp4'), copy=path.join(root,'copy.mp4');
   const remux=spawnSync('ffmpeg',['-v','error','-i',ref,'-map','0:a:0','-map','0:v:0','-c','copy',audioFirst],{encoding:'utf8'});
   assert.equal(remux.status,0,remux.stderr);
@@ -164,6 +175,15 @@ test('영상은 전체 프레임과 음성을 비교하되 기준과 후보는 �
   assert.deepEqual(fs.readFileSync(other),original);
   fs.writeFileSync(other,original.subarray(0,50));
   assert.throws(()=>대조(ref,other));
+  assert.equal(cli(frame,other).status,2);
+  // 마지막 파일을 처리한 뒤 다시 확인할 때 첫 후보의 변경도 놓치지 않는다.
+  const stat=fs.lstatSync;
+  let count=0;
+  t.mock.method(fs,'lstatSync',function(file,...rest){
+    if (file===audio && ++count===2) fs.appendFileSync(audio,'!');
+    return stat(file,...rest);
+  });
+  assert.throws(()=>묶음대조(ref,[audio,frame]),/대조 중 파일 변경/);
 });
 
 test('전송과 실행을 합쳐 PC보다 느렸던 목록은 반복 위임하지 않는다',t=>{

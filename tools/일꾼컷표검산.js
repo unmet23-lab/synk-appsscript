@@ -2,11 +2,11 @@
 'use strict';
 
 // 컷표읽기 시험의 전수 계산만 위임한다. PC의 파일, 미커밋 패치나 작품을 보내지 않는다.
-// --등록 때만 양쪽을 번갈아 세 번 실행한다. 평소에는 등록한 입력과 일치할 때만 새로 계산한다.
+// 첫 등록은 양쪽을 번갈아 세 번 실행한다. 만료 후에는 같은 입력의 실제 PC 검사와 함께 재검증한다.
 const fs = require('node:fs');
 const path = require('node:path');
 const { createHash, randomUUID } = require('node:crypto');
-const { spawnSync } = require('node:child_process');
+const { spawnSync, execFile } = require('node:child_process');
 const root = path.resolve(__dirname,'..');
 const 계산 = 'tools/lib/컷표전수.py';
 const 측정기 = 'tools/lib/작업트리CPU.py';
@@ -55,10 +55,13 @@ function 셈정상(x) {
 function 같은가(a,b) {
   return 셈정상(a) && 셈정상(b) && a.돌림===b.돌림 && a.지문===b.지문;
 }
+function 절감({pc,vm}) {
+  return 같은가(pc?.result,vm?.result) && ['ms','cpu'].every(k=>
+    Number.isFinite(pc[k]) && Number.isFinite(vm[k]) && vm[k]>0 && vm[k]<pc[k]*0.85);
+}
 function 이득(쌍) {
-  return Array.isArray(쌍) && 쌍.length===3 && 쌍.every(p=>p?.pc && p?.vm) && 쌍.every(({pc,vm})=>
-    같은가(pc?.result,쌍[0].pc.result) && 같은가(pc.result,vm?.result) &&
-    ['ms','cpu'].every(k=>Number.isFinite(pc[k]) && Number.isFinite(vm[k]) && vm[k]>0 && vm[k]<pc[k]*0.85));
+  return Array.isArray(쌍) && 쌍.length===3 && 쌍.every(p=>
+    p && 절감(p) && 같은가(p.pc.result,쌍[0].pc.result));
 }
 
 // 기존 개발 시험 두 자리 중 빈 자리 하나만 쓴다. Git 미러의 공개된 원문만 추출하고 실행 전에 대조한다.
@@ -120,8 +123,7 @@ function 저장(data) {
   fs.writeFileSync(tmp,JSON.stringify({text,check:sha(text)}),{flag:'wx',mode:0o600});
   fs.renameSync(tmp,file);
 }
-function 등록() {
-  if (!허용(process.env,process.platform)) throw new Error('로컬 개발 사본에서만 비교할 수 있음');
+function 신규등록() {
   const 판 = 돌림(['git','rev-parse','origin/master']).stdout.trim();
   if (!commit.test(판)) throw new Error('기준 커밋 미확인');
   const key=조건(), 입력=지문(파일), 쌍=[];
@@ -138,9 +140,58 @@ function 등록() {
   if (!이득(쌍) || key!==조건()) throw new Error('입력과 판정 일치 또는 시간과 부하 절감 미확인');
   저장({time:Date.now(),판,key,입력,쌍});
 }
-function 유효(data, key, now=Date.now()) {
+// 같은 개발 검사가 실제로 요청된 때만 실행한다. PC 기준을 다시 재는 동안 서버도 같이 재어
+// 성공한 경로에서 원격 계산만큼 더 기다리거나 별도로 PC 전수 검사를 예약하지 않는다.
+function 함께측정(args,실행) {
+  const [cmd,...rest] = [...python,측정기,...args];
+  return new Promise((resolve,reject)=>{
+    const start=performance.now();
+    실행(cmd,rest,{cwd:root,encoding:'utf8',windowsHide:true,timeout:120000,maxBuffer:1<<20},
+      (error,stdout,stderr)=>{
+        if (error?.code===78 && !error.killed && !error.signal) return resolve(null);
+        try {
+          const row=읽기({error,status:error?error.code:0,stdout,stderr});
+          resolve({...row,ms:performance.now()-start});
+        } catch(e) { reject(e); }
+      });
+  });
+}
+async function 한쌍(판,입력,실행=execFile) {
+  if (!commit.test(판) || !hex.test(입력)) throw new Error('검산 원천 지문 오류');
+  const [pc,vm]=await Promise.allSettled([함께측정(로컬,실행),함께측정(서버실행(판,입력),실행)]);
+  if (pc.status==='rejected') throw pc.reason;
+  if (vm.status==='rejected') throw vm.reason;
+  return {pc:pc.value,vm:vm.value};
+}
+
+// 등록과 갱신은 두 자리를 모두 확보한 호출 하나만 저장한다. 유효한 일반 검사는
+// 서버의 기존 개발 시험 자리 수만큼 함께 실행할 수 있다. 경합 때 다른 호출을 기다리지 않는다.
+function 자리(모두,파일=장부()) {
+  const 잡음=[];
+  const 풀기=()=>잡음.forEach(l=>l.풀기());
+  try {
+    for (const i of [0,1]) {
+      const lock=require('./lib/OS잠금.js').OS잠금(파일+'.'+i+'.lock.sqlite');
+      if (!lock.busy) 잡음.push(lock);
+      if (모두 ? lock.busy : !lock.busy) break;
+    }
+    if (잡음.length===(모두?2:1)) return {풀기};
+  } catch {}
+  풀기();
+  return null;
+}
+function 등록() {
+  if (!허용(process.env,process.platform)) throw new Error('로컬 개발 사본에서만 비교할 수 있음');
+  const lock=자리(true);
+  if (!lock) throw new Error('다른 검산 실행 중 또는 등록 잠금 불가');
+  try { 신규등록(); } finally { lock.풀기(); }
+}
+function 등록증(data,key,now) {
   return data?.key===key && commit.test(data.판) && hex.test(data.입력) &&
-    Number.isSafeInteger(data.time) && now>=data.time && now-data.time<기한 && 이득(data.쌍);
+    Number.isSafeInteger(data.time) && data.time>0 && now>=data.time && 이득(data.쌍);
+}
+function 유효(data, key, now=Date.now()) {
+  return 등록증(data,key,now) && now-data.time<기한;
 }
 function 기준() {
   try {
@@ -148,12 +199,53 @@ function 기준() {
     const {text,check}=JSON.parse(fs.readFileSync(장부(),'utf8'));
     if (sha(text)!==check) return null;
     const data=JSON.parse(text);
-    if (data && 유효(data,조건()) && data.입력===지문(파일)) return data;
+    if (data && 등록증(data,조건(),Date.now()) && data.입력===지문(파일)) return data;
   } catch {}
   return null;
 }
+function 갱신(data,{pc,vm},현재,now=Date.now()) {
+  if (!등록증(data,현재,now) || now-data.time<기한 || !같은가(pc?.result,data.쌍[0].pc.result))
+    throw new Error('갱신 중 컷표 전수 판정 또는 입력 불일치');
+  if (!vm) return data; // 서버 준비 불가. 이번 결과는 PC 검사로만 사용한다.
+  if (!같은가(pc.result,vm.result)) throw new Error('갱신 중 원격 판정 불일치');
+  if (!절감({pc,vm})) return null;
+  const 후보 = Array.isArray(data.후보) ? data.후보 : [];
+  const 새쌍 = 후보.filter(p=>Number.isSafeInteger(p?.time) && p.time>=data.time+기한 &&
+    p.time<now && now-p.time<기한 && 같은가(pc.result,p.pc?.result) && 절감(p));
+  if (새쌍.length>2 || (새쌍.length===2 && 새쌍[0].time>=새쌍[1].time))
+    throw new Error('갱신 기록 중복 또는 순서 오류');
+  새쌍.push({pc,vm,time:now});
+  if (새쌍.length<3) return {...data,후보:새쌍};
+  if (!이득(새쌍)) throw new Error('갱신 조건 미충족');
+  return {판:data.판,key:data.key,입력:data.입력,time:now,쌍:새쌍};
+}
 function 전수() {
-  return 재검산(기준(), { pc:()=>읽기(돌림(로컬)), vm:측정, 중지:()=>저장(null), 현재:조건 });
+  return 검산경로({pc:()=>읽기(돌림(로컬)), vm:측정, 조회:기준, 잠금:자리, 쓰기:저장, 현재:조건,
+    비교:({판,입력})=>돌림([process.execPath,__filename,'--한쌍',판,입력],130000)});
+}
+function 검산경로({pc,vm,조회,잠금,쓰기,현재,비교}) {
+  const prior=조회();
+  if (!prior) return pc();
+  const 만료=!유효(prior,prior.key);
+  const lock=잠금(만료);
+  if (!lock) return pc();
+  try {
+    const data=조회();
+    if (!data || data.time!==prior.time || data.key!==prior.key) return pc();
+    if (유효(data,data.key)) return 재검산(data,{pc,vm,중지:()=>쓰기(null),현재});
+    if (!만료) return pc();
+    try {
+      const pair=읽기(비교(data));
+      const next=갱신(data,pair,현재());
+      if (next!==data) 쓰기(next);
+      const 상태=!next?'절감 미달로 중지':!pair.vm?'서버 준비 불가':next.후보?next.후보.length+'/3':'3/3 등록';
+      console.error('[일꾼] 컷표 전수 PC 판정, 갱신 '+상태);
+      return pair.pc.result;
+    } catch(e) {
+      쓰기(null);
+      throw e;
+    }
+  } finally { lock.풀기(); }
 }
 function 재검산(data, { pc, vm, 중지, 현재 }) {
   if (!data) return pc();
@@ -180,8 +272,9 @@ if (require.main===module) {
   (async()=>{
     const [arg,...rest]=process.argv.slice(2);
     if (arg==='--원격' && rest.length===2) process.exitCode=await 원격(...rest);
+    else if (arg==='--한쌍' && rest.length===2 && 허용(process.env,process.platform)) console.log(JSON.stringify(await 한쌍(...rest)));
     else if (arg==='--등록' && !rest.length) 등록();
     else throw new Error('사용법 node tools/일꾼컷표검산.js --등록');
   })().catch(e=>{ console.error(e.message); process.exitCode=1; });
 }
-module.exports={ 전수, 같은가, 이득, 허용, 유효, 명령, 재검산, 사전일치, 응답판정 };
+module.exports={ 전수, 갱신, 한쌍, 검산경로, 자리, 같은가, 이득, 허용, 유효, 명령, 재검산, 사전일치, 응답판정 };

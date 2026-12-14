@@ -24,20 +24,32 @@ function 지문(file) {
     '-c:a','pcm_f64le','-f','framehash','-hash','sha256','-']);
   return 지문계산(probe,rows);
 }
-function 대조(a,b) {
-  const files = [a,b].map(p => path.resolve(p));
+function 묶음대조(기준, 후보) {
+  if (!Array.isArray(후보) || !후보.length) throw new Error('후보 파일을 지정하세요');
+  const files = [기준,...후보].map(p => path.resolve(p));
   const before = files.map(상태);
-  if (before[0] === before[1]) throw new Error('서로 다른 두 파일을 지정하세요');
-  const [ref, candidate] = files.map(지문);
+  // 같은 경로나 하드링크를 독립적인 여러 번의 결과로 집계하지 않는다.
+  const ids = before.map(s => s.split('/',2).join('/'));
+  if (new Set(ids).size !== files.length) throw new Error('서로 다른 파일을 지정하세요');
+  // 기준은 이 호출 동안에만 보관한다. 각 후보는 매번 끝까지 다시 디코딩한다.
+  const ref = 지문(files[0]);
+  const 결과 = files.slice(1).map(p => 판정(ref,지문(p)));
   if (files.some((p,i) => 상태(p) !== before[i])) throw new Error('대조 중 파일 변경');
-  return 판정(ref,candidate);
+  return {일치:결과.every(r=>r.일치), 후보:결과};
+}
+function 대조(a,b) {
+  return 묶음대조(a,[b]).후보[0];
 }
 if (require.main === module) {
   try {
-    if (process.argv.length !== 4) throw new Error('사용법 node tools/일꾼영상대조.js 기준.mp4 후보.mp4');
-    const result = 대조(...process.argv.slice(2));
+    const args = process.argv.slice(2);
+    const 여러개 = args[0] === '--묶음';
+    if (여러개) args.shift();
+    if (args.length < 2 || (!여러개 && args.length !== 2))
+      throw new Error('사용법 node tools/일꾼영상대조.js [--묶음] 기준.mp4 후보.mp4 [후보2.mp4 ...]');
+    const result = 여러개 ? 묶음대조(args[0],args.slice(1)) : 대조(...args);
     console.log(JSON.stringify(result));
     process.exitCode = result.일치 ? 0 : 1;
   } catch (e) { console.error(e.message); process.exitCode = 2; }
 }
-module.exports = { 대조 };
+module.exports = { 대조, 묶음대조 };

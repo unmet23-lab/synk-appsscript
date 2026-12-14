@@ -1,7 +1,7 @@
 'use strict';
 const test=require('node:test');
 const assert=require('node:assert/strict');
-const {같은가,이득,허용,유효,명령,재검산,사전일치,응답판정}=require('../tools/일꾼컷표검산.js');
+const {같은가,이득,허용,유효,명령,재검산,사전일치,응답판정,갱신}=require('../tools/일꾼컷표검산.js');
 const {자막규격,자막칸,글꼴값}=require('../tools/lib/자막띠.cjs');
 const {지문계산,판정}=require('../tools/lib/영상동등계산.cjs');
 const key='a'.repeat(64);
@@ -21,6 +21,111 @@ test('컷표 검산은 세 번 모두 전수 판정과 시간, PC CPU 개선을 
   assert.equal(이득(쌍.slice(0,2)),false);
   assert.equal(유효(data,key,2),true);
   for (const [k,t] of [[key,0],[key,86400001],['changed',2]]) assert.equal(유효(data,k,t),false);
+});
+
+test('만료 후 같은 원문과 실측 세 쌍을 다시 확인하기 전까지 PC 판정을 쓴다',()=>{
+  const day=86400000, start=data.time+day;
+  const pair={pc:{...pc,ms:9200},vm:{...vm,ms:3200}};
+  assert.equal(갱신(data,{pc,vm:null},key,start),data);
+  let d=data;
+  for (let i=0;i<3;i++) {
+    d=갱신(d,pair,key,start+i);
+    assert.equal(유효(d,key,start+i),i===2);
+    if (i<2) assert.equal(d.후보.length,i+1);
+  }
+  assert.equal(d.후보,undefined);
+  assert.deepEqual(d.쌍.map(p=>[p.pc.ms,p.vm.ms,p.time]),[0,1,2].map(i=>[9200,3200,start+i]));
+  assert.equal(유효(d,key,d.time+day),false);
+  const once=갱신(data,pair,key,start);
+  assert.equal(갱신(once,pair,key,start+day).후보.length,1);
+  assert.equal(갱신(once,pair,key,start).후보.length,1);
+  const fake={...once,후보:[once.후보[0],once.후보[0]]};
+  assert.throws(()=>갱신(fake,pair,key,start+1),/중복/);
+});
+
+test('재측정 중 차이나 실패, 이전 근거 변조, 절감 미달로는 원격 승격하지 않는다',()=>{
+  const now=86400001;
+  const bad={...result,지문:'b'.repeat(64)};
+  assert.throws(()=>갱신(data,{pc,vm},key,now-1));
+  assert.throws(()=>갱신(data,{pc,vm},'changed',now));
+  assert.throws(()=>갱신({...data,쌍:[]},{pc,vm},key,now));
+  assert.throws(()=>갱신(data,{pc,vm:{...vm,result:bad}},key,now));
+  assert.throws(()=>갱신(data,{pc:{...pc,result:bad},vm:{...vm,result:bad}},key,now));
+  assert.throws(()=>갱신(data,{pc:null,vm:null},key,now));
+  const once=갱신(data,{pc,vm},key,now);
+  for(const delta of [{ms:9350},{cpu:8925},{cpu:0},{ms:NaN}])
+    assert.equal(갱신(once,{pc,vm:{...vm,...delta}},key,now+1),null);
+});
+
+test('만료 때는 PC 실측을 돌려주고 경합이나 등록 변경 때 한 번만 PC에서 검사한다',()=>{
+  const {검산경로}=require('../tools/일꾼컷표검산.js');
+  const pair={pc:{...pc,result:{...result,side:'pc'}},vm};
+  const 응답={status:0,stderr:'',stdout:JSON.stringify(pair)};
+  const 기록=[];
+  let 해제=0,단독=0,함께=0;
+  const 옵션={pc:()=>++단독,vm:()=>assert.fail(),조회:()=>data,쓰기:x=>기록.push(x),현재:()=>key,
+    잠금:모두=>{assert.equal(모두,true);return {풀기:()=>해제++};},비교:()=>{함께++;return 응답;}};
+  assert.equal(검산경로(옵션).side,'pc');
+  assert.equal(기록[0].후보.length,1);
+  assert.equal(검산경로({...옵션,잠금:()=>null}),1);
+  for(const change of [{time:2},{key:'new'}]){
+    let 호출=0;
+    검산경로({...옵션,조회:()=>호출++?{...data,...change}:data});
+  }
+  assert.deepEqual([해제,단독,함께,기록.length],[3,3,1,1]);
+  for(const change of [{status:1},{stdout:'{'},{stderr:'실패'},{stdout:JSON.stringify({...pair,vm:{...vm,result:null}})}]){
+    assert.throws(()=>검산경로({...옵션,비교:()=>({...응답,...change})}));
+  }
+  assert.deepEqual(기록.slice(1),[null,null,null,null]);
+  assert.deepEqual([해제,단독],[7,3]);
+});
+
+test('동시 실측은 서버 준비 불가와 검사 실패, 시간 초과 및 잘린 출력을 구별한다',async()=>{
+  const {한쌍}=require('../tools/일꾼컷표검산.js');
+  const run=(오류=null,글=JSON.stringify(vm),경고='')=>한쌍(data.판,key,(cmd,args,옵션,완료)=>{
+    assert.equal(옵션.windowsHide,true);
+    if(args.includes('--원격')) 완료(오류,글,경고);
+    else 완료(null,JSON.stringify(pc),'');
+  });
+  const ready=await run();
+  assert.deepEqual(ready.pc.result,result);
+  assert.deepEqual(ready.vm.result,result);
+  const busy=await run({code:78});
+  assert.equal(busy.vm,null);
+  assert.deepEqual(busy.pc.result,result);
+  for (const error of [{code:1},{code:null,signal:'SIGTERM',killed:true},{code:78,killed:true}])
+    await assert.rejects(run(error));
+  await assert.rejects(run(null,'{'));
+  await assert.rejects(run(null,JSON.stringify(vm),'실패'));
+});
+
+test('검산은 두 자리까지 공유하고 갱신은 한 자리만 잡았을 때 즉시 반납한다',t=>{
+  const {자리}=require('../tools/일꾼컷표검산.js');
+  const fs=require('node:fs'),path=require('node:path');
+  const dir=fs.mkdtempSync(path.join(require('node:os').tmpdir(),'cut-lock-'));
+  const ledger=path.join(dir,'new','cut.json');
+  const locks=[];
+  t.after(()=>{
+    for(const lock of locks) lock.풀기();
+    fs.rmSync(dir,{recursive:true,force:true});
+  });
+  function take(all) {
+    const lock=자리(all,ledger);
+    assert.ok(lock);
+    locks.push(lock);
+    return lock;
+  }
+  const a=take(false),b=take(false);
+  assert.equal(자리(false,ledger),null);
+  a.풀기();
+  assert.equal(자리(true,ledger),null);
+  take(false).풀기();
+  b.풀기();
+  const exclusive=take(true);
+  assert.equal(자리(true,ledger),null);
+  assert.equal(자리(false,ledger),null);
+  exclusive.풀기();
+  take(true);
 });
 
 test('개발용 PC 외에서는 실행하지 않고 서버에는 공개 커밋과 고정 목록만 넘긴다',()=>{
