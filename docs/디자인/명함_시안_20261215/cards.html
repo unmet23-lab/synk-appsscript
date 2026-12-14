@@ -1,0 +1,314 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>SYNK 명함 시안 세 가지 (2026-12-15)</title>
+<!--
+  명함 세 시안의 원고. 재단 크기 90×50mm에 사방 2mm 도련을 더한 94×54mm(세로 시안은 54×94mm)로 짓는다.
+  글은 재단선에서 5mm 안(작업 좌표 7mm 안)에만 둔다. 사진과 큰 글자만 도련까지 나간다.
+  render.cjs가 이 폴더를 로컬 서버로 열고, 보관함의 비공개 연락처를 [data-k] 칸에 넣어 굽는다.
+  주소 뒤 ?face=A-front 는 한 면만, ?draft=A 는 시안 한 벌을 인쇄 쪽으로, &guides 는 재단선과 안전선을 보인다.
+-->
+<style>
+@font-face { font-family: 'SUIT'; src: url('../synk.im_두줄기_리디자인_20261208/시안/fonts/SUIT.woff2') format('woff2'); font-weight: 100 900; font-display: block; }
+@font-face { font-family: 'Inter Tight'; src: url('../synk.im_두줄기_리디자인_20261208/시안/fonts/InterTight.woff2') format('woff2'); font-weight: 100 900; font-display: block; }
+@font-face { font-family: 'SYNK Latin'; src: url('../synk.im_두줄기_리디자인_20261208/시안/fonts/SYNKLatin-Regular.woff2') format('woff2'); font-weight: 400; font-display: block; }
+@font-face { font-family: 'SYNK Latin'; src: url('../synk.im_두줄기_리디자인_20261208/시안/fonts/SYNKLatin-SemiBold.woff2') format('woff2'); font-weight: 600; font-display: block; }
+@font-face { font-family: 'SYNK Latin'; src: url('../synk.im_두줄기_리디자인_20261208/시안/fonts/SYNKLatin-Bold.woff2') format('woff2'); font-weight: 700; font-display: block; }
+
+:root { --ink: #0a0a0a; --paper: #ffffff; --logo-ink: #0d0e12; --solio: #fed027; }
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html, body { background: #cfcfcf; }
+body { font-family: 'SUIT', sans-serif; color: var(--ink); -webkit-font-smoothing: antialiased; text-rendering: geometricPrecision; font-kerning: normal; font-synthesis: none; }
+body:not(.one):not(.print) { display: flex; flex-wrap: wrap; gap: 8mm; padding: 8mm; align-items: flex-start; }
+.en, .ct, .lat { font-family: 'Inter Tight', sans-serif; }
+
+.face { position: relative; overflow: hidden; width: 94mm; height: 54mm; background: var(--paper); color: var(--ink); flex: 0 0 auto; }
+.face.portrait { width: 54mm; height: 94mm; }
+.face > * { position: absolute; }
+.face img { display: block; max-width: none; }
+
+/* ───────── 시안 A 「흑과 백」 앞면: 검정 종이에 심볼만 잉크 없이 눌러 찍는다(형압) ───────── */
+.a-front { background: #0a0a0a; }
+/* 심볼 그림 높이 20mm. 정본 SVG는 240 칸 안에 그림이 165.94 칸이라 상자는 20 × 240 / 165.94 = 28.92mm다. 가운데 정렬. */
+.a-front .deboss { left: calc(47mm - 14.46mm); top: calc(27mm - 14.46mm); width: 28.92mm; height: 28.92mm; }
+.a-front .deboss svg { width: 100%; height: 100%; display: block; overflow: visible; }
+.a-front .deboss path { fill: #070707; }
+
+/* ───────── 시안 A 뒷면: 흰 종이. 왼쪽 위 로고, 아래 왼쪽 이름, 아래 오른쪽 연락처 ───────── */
+/* 12-15 교차 검수 「Mobile·Email·Web 이름표와 판을 가로지르는 선이 인쇄소 무료 서식 같다」를 받아 이름표와 선을 빼고 여백으로만 나눈다.
+   여백은 재단선에서 6mm(작업 좌표 8mm). 마스터 로고 그림 높이 4mm, 정본 상자의 위아래 14칸과 좌우 16칸 여백을 당겨 그림 왼쪽 위를 (8, 8)mm에 둔다.
+   이름 묶음과 연락처 묶음은 둘 다 아래 8mm에 붙이고 마지막 줄 글 크기와 줄 높이가 같아 기준선이 맞는다.
+   두 번째 검수 「연락처가 가운데쯤 왼쪽 맞춤으로 떠 있어 오른쪽 여백이 헐겁다」를 받아 연락처를 오른쪽 여백선에 붙여(오른쪽 맞춤)
+   왼쪽 로고와 이름이 왼쪽 여백선을, 연락처가 오른쪽 여백선을 나눠 쥐게 한다. */
+.a-back .logo { left: calc(8mm - 16 * 4mm / 105.74); top: calc(8mm - 14 * 4mm / 105.74); height: calc(133.74 * 4mm / 105.74); }
+.a-back .stack { left: 8mm; bottom: 8mm; }
+.name { display: flex; align-items: baseline; gap: 1.6mm; white-space: nowrap; }
+.name b { font-weight: 800; letter-spacing: -0.04em; }
+.name span { font-weight: 300; letter-spacing: -0.02em; }
+.a-back .name b { font-size: 13pt; line-height: 1; }
+.a-back .name span { font-size: 8pt; }
+.a-back .en { margin-top: 1.7mm; font-size: 7pt; line-height: 1.4; white-space: nowrap; letter-spacing: -0.005em; }
+.en b { font-weight: 600; }
+.en span { font-weight: 300; margin-left: 1.3mm; }
+.ct span { display: block; white-space: nowrap; font-variant-numeric: tabular-nums; }
+/* 다섯 번째 검수 「길이가 다른 세 줄을 오른쪽 맞춤해 블록 왼쪽 끝선이 계단처럼 깨진다」를 받아, 왼쪽 맞춤 블록을 통째로 오른쪽 여백선에 붙인다
+   (가장 긴 메일 줄의 오른끝이 여백선, 세 줄의 왼끝은 한 세로선). */
+.a-back .ct { right: 8mm; bottom: 8mm; font-size: 7pt; font-weight: 500; line-height: 1.4; text-align: left; }
+
+/* ───────── 시안 B 「큰 글자」 앞면: 흰 두꺼운 종이, 홈페이지 맨 아래의 큰 synk를 판 폭 가득. 글자는 꼬리까지 안전선 안에 둔다 ───────── */
+.tag { font-weight: 300; line-height: 1.12; letter-spacing: -0.045em; white-space: nowrap; }
+.tag span { display: block; }
+.tag .l1 { font-weight: 300; }
+.tag .l2 { font-weight: 750; }
+/* 세 번째 검수 「첫 줄 문장 두 줄과 큰 글자 사이가 좁아 숨이 막히고, 큰 글자가 오른쪽 아래로 치우쳐 아래 여백이 답답하다」를 받아
+   첫 줄 문장을 한 줄(7.5pt)로 줄이고, 여백을 뒷면과 같은 재단선 6mm(작업 좌표 8mm)로 맞춘다. 한글 윗선이 8mm에 닿도록 글 상자를 둔다. */
+.b-front .tag { left: 7.87mm; top: 7.63mm; font-size: 7.5pt; }
+.b-front .tag span { display: inline; }
+.b-front .giant { left: 0; top: 0; width: 94mm; height: 54mm; overflow: visible; }
+.b-front .giant text { font-family: 'SYNK Latin'; font-weight: 700; fill: var(--ink); }
+
+/* ───────── 시안 B 뒷면: 왼쪽 위 이름, 오른쪽 위 작은 심볼, 왼쪽 아래 연락처 ───────── */
+/* 12-15 교차 검수 「구석 심볼이 모서리에 아슬아슬하다」를 받아 여백을 재단선에서 6mm(작업 좌표 8mm)로 넓혔고,
+   두 번째 검수 「왼쪽 아래 한 귀퉁이에 정보를 몰고 심볼만 오른쪽 위에 동떨어져 있다」를 받아 이름을 위로 올려 심볼과 같은 윗선에 둔다.
+   앞면의 첫 줄 문장과 같은 자리(왼쪽 위)에서 읽기가 시작되고, 연락처는 앞면의 큰 글자처럼 아래에 놓인다.
+   심볼 그림 높이 5mm, 그림 오른쪽 위가 (86, 8)mm. 상자 7.232mm(= 5 × 240 / 165.94), 그림 밖 여백은 좌우 32칸, 위 37.03칸.
+   이름 글 상자는 한글 잉크 윗선이 8mm(심볼 윗선)에 닿는 자리에 둔다. 세 번째 검수 「이름과 심볼의 윗선이 맞지 않는다」를 받아 재 보니
+   이름이 0.55mm 높게 떠 있어 내렸다(잉크 윗선은 면 그림에서 잰다). */
+.b-back .logo { width: 7.232mm; height: 7.232mm; left: calc(86mm + 32 * 7.232mm / 240 - 7.232mm); top: calc(8mm - 37.03 * 7.232mm / 240); }
+.b-back .who { left: 8mm; top: 7.8mm; }
+.b-back .name { font-size: 10pt; gap: 1.3mm; line-height: 1.1; }
+.b-back .name b { font-weight: 800; letter-spacing: -0.035em; }
+.b-back .en { margin-top: 1.1mm; font-size: 6.5pt; font-weight: 400; line-height: 1.2; white-space: nowrap; }
+.b-back .ct { left: 8mm; bottom: 8mm; font-size: 7pt; font-weight: 500; line-height: 1.4; }
+
+/* ───────── 시안 C 「세 장면」 앞면 셋: 세 사업을 한 연작의 정물 사진으로 ───────── */
+/* 세 번째 검수 「사진 위에 사업명과 설명을 얹어 영세 업체 전단지 같다」, 「둘째 장만 구석 로고가 없어 연작 정렬이 깨진다」를 받아
+   사진 위 글과 덧칠을 걷고, 왼쪽 아래 한 자리에 제목(이름표)과 작은 로고만 둔다. 앞면 석 장은 로고 그림 왼쪽 아래가 (7, 87)mm로 같다.
+   네 번째 검수 「3D 동화 마을, 빛나는 노트북 객석, 매끈한 얼굴 클로즈업이 서로 다른 그림체라 한 연작으로 묶이지 않고 AI 스톡 같다」,
+   「강의실 화면과 왼쪽 아래에 로고가 두 번 들어간다」를 받아, 홈페이지 세 칸의 사진 대신 같은 창가 빛, 같은 밝은 참나무, 같은 렌즈로
+   찍은 정물 석 장(수업 전 책상, 강의 전 강의실, 촬영 전 스튜디오)을 새로 구웠다. 사람과 글자가 없는 사진이라 앞면 로고는 왼쪽 아래 한 곳에만 있다.
+   다섯 번째 검수 「사진 위에 업종 문구를 검정 글씨로 얹어 학원 홍보 리플릿 같다」를 받아 이름표도 걷고, 앞면에는 사진과 작은 로고만 둔다.
+   여섯 번째 검수 「따뜻한 나무 정물이 카페 엽서 같고, 의자와 천 조각에 AI 사진 티가 난다」를 받아, 사진 석 장을 흑백 저조도 근접 정물로 바꿨다.
+   물건 하나에 좁은 창빛 한 줄만 들고 나머지는 깊은 그늘이라 홈페이지의 흑과 백에 맞고, 왼쪽 아래 그늘에는 흰 로고를 둔다. */
+.c-front { color: #ffffff; background: #0b0b0b; }
+.c-front .photo { left: 0; top: 0; width: 100%; height: 100%; object-fit: cover; object-position: 50% 50%; }
+.c-front .lockup { left: 7mm; bottom: 7mm; }
+/* 작은 마스터 로고: 그림 높이 3.2mm. 정본 상자의 위아래 14칸, 왼쪽 16칸 여백을 당겨 그림 왼쪽 아래가 묶음의 왼쪽 아래(7, 87mm)에 닿는다. */
+.c-front .lockup .logo { position: static; display: block; margin-left: calc(-16 * 3.2mm / 105.74); margin-bottom: calc(-14 * 3.2mm / 105.74); height: calc(133.74 * 3.2mm / 105.74); }
+
+/* ───────── 시안 C 뒷면: 왼쪽 위에 로고, 왼쪽 아래에 이름과 연락처 한 묶음 ───────── */
+/* 세 번째 검수 「광고 제작과 기업 강의까지 아우르는 명함에 첫 줄 문장이 어울리지 않는다」를 받아 뒷면 첫 줄 문장을 뺀다.
+   다섯 번째 검수 「위 절반이 기준점 없이 비고 아래 절반에 모두 몰려 위아래 비례가 무너진다」를 받아 이름을 위 여백선으로 올리고,
+   연락처와 로고만 아래에 뒀더니, 여섯 번째 검수에서 「위아래 끝으로 찢어 놓아 가운데가 어정쩡하게 빈다」를 받았다. 같은 검수가 옛 판의
+   「아래 왼쪽 축에 한 묶음으로 정돈한 배치」는 깔끔하다고 봐서, 이름과 연락처는 다시 아래 한 묶음으로 모으고 왼쪽 위에 로고 하나를 기준점으로 둔다
+   (A 뒷면과 같은 짜임). */
+/* 작은 마스터 로고: 그림 높이 3.2mm. 정본 상자의 위 14칸, 왼쪽 16칸 여백을 당겨 그림 왼쪽 위가 (7, 7mm)에 닿는다. */
+.c-back .logo { left: calc(7mm - 16 * 3.2mm / 105.74); top: calc(7mm - 14 * 3.2mm / 105.74); height: calc(133.74 * 3.2mm / 105.74); }
+.c-back .stack { left: 7mm; right: 7mm; bottom: 7mm; }
+.c-back .who { position: static; }
+.c-back .name b { font-size: 13pt; line-height: 1; }
+.c-back .name span { font-size: 8pt; }
+.c-back .en { margin-top: 1.4mm; font-size: 6.5pt; line-height: 1.2; white-space: nowrap; }
+.c-back .ct { margin-top: 5mm; font-size: 7pt; font-weight: 500; line-height: 1.42; }
+
+/* ───────── 보기 방식 ───────── */
+body.one, body.print { background: transparent; }
+body.one .face, body.print .face { display: none; }
+body.one .face.on { display: block; }
+body.print .face.on { display: block; break-after: page; }
+/* 대비 재기용: 글과 로고를 숨긴 바탕만 */
+body.notext .copy, body.notext .lockup, body.notext .tag, body.notext .stack, body.notext .info, body.notext .who, body.notext .ct, body.notext .logo { visibility: hidden; }
+/* 블렌더 형압용 높이 지도: 검정 바탕에 흰 심볼 */
+body.mask .a-front { background: #000; }
+body.mask .a-front .deboss path { fill: #fff; filter: none; }
+body.guides .face::after { content: ''; position: absolute; inset: 2mm; outline: 0.08mm solid rgba(255, 40, 40, .9); pointer-events: none; z-index: 90; }
+body.guides .face::before { content: ''; position: absolute; inset: 7mm; outline: 0.08mm dashed rgba(0, 140, 255, .9); pointer-events: none; z-index: 91; }
+</style>
+</head>
+<body>
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <!-- 형압 미리보기: 빛이 왼쪽 위에서 올 때 눌린 홈의 위 왼쪽 벽은 그늘, 아래 오른쪽 벽은 빛을 받는다. 단위는 심볼 240칸(1칸 ≈ 0.12mm). -->
+  <filter id="deboss" x="-6%" y="-6%" width="112%" height="112%" color-interpolation-filters="sRGB">
+    <feOffset in="SourceAlpha" dx="1.5" dy="1.5" result="o1"/>
+    <feComposite in="SourceAlpha" in2="o1" operator="out" result="band1"/>
+    <feGaussianBlur in="band1" stdDeviation=".75" result="b1"/>
+    <feComposite in="b1" in2="SourceAlpha" operator="in" result="s1"/>
+    <feFlood flood-color="#000" flood-opacity=".95"/>
+    <feComposite in2="s1" operator="in" result="shade"/>
+    <feOffset in="SourceAlpha" dx="-1.1" dy="-1.1" result="o2"/>
+    <feComposite in="SourceAlpha" in2="o2" operator="out" result="band2"/>
+    <feGaussianBlur in="band2" stdDeviation=".55" result="b2"/>
+    <feComposite in="b2" in2="SourceAlpha" operator="in" result="s2"/>
+    <feFlood flood-color="#fff" flood-opacity=".17"/>
+    <feComposite in2="s2" operator="in" result="lit"/>
+    <feMerge><feMergeNode in="SourceGraphic"/><feMergeNode in="shade"/><feMergeNode in="lit"/></feMerge>
+  </filter>
+</svg>
+
+<!-- 시안 A 「흑과 백」 -->
+<section class="face a-front" data-face="A-front" data-draft="A" aria-label="시안 A 앞면">
+  <div class="deboss" data-svg="../브랜드로고_정본_20261209/svg/synk-symbol-dark.svg" data-filter="deboss"></div>
+</section>
+
+<section class="face a-back" data-face="A-back" data-draft="A" aria-label="시안 A 뒷면">
+  <img class="logo" src="../브랜드로고_정본_20261209/svg/synk-master-dark.svg" alt="SYNK">
+  <div class="stack">
+    <p class="name"><b>양유호</b><span>대표</span></p>
+    <p class="en"><b>Yuho Yang</b><span>Founder &amp; CEO</span></p>
+  </div>
+  <p class="ct"><span data-k="phone">010 0000 0000</span><span data-k="email">founder@synk.im</span><span data-k="web">synk.im</span></p>
+</section>
+
+<!-- 시안 B 「큰 글자」 -->
+<section class="face b-front" data-face="B-front" data-draft="B" aria-label="시안 B 앞면">
+  <h1 class="tag"><span class="l1">즐거울 때,</span> <span class="l2">가장 빠르게 흡수됩니다.</span></h1>
+  <svg class="giant" viewBox="0 0 94 54" aria-label="synk"><text x="7" y="52">synk</text></svg>
+</section>
+
+<section class="face b-back" data-face="B-back" data-draft="B" aria-label="시안 B 뒷면">
+  <img class="logo" src="../브랜드로고_정본_20261209/svg/synk-symbol-dark.svg" alt="SYNK">
+  <div class="who">
+    <p class="name"><b>양유호</b><span>대표</span></p>
+    <p class="en">Yuho Yang, Founder &amp; CEO</p>
+  </div>
+  <p class="ct"><span data-k="phone">010 0000 0000</span><span data-k="email">founder@synk.im</span><span data-k="web">synk.im</span></p>
+</section>
+
+<!-- 시안 C 「세 장면」 -->
+<section class="face portrait c-front c-korean" data-face="C-front-korean" data-draft="C" aria-label="시안 C 앞면 한국어 교육">
+  <img class="photo" src="img/c-korean.jpg" alt="">
+  <div class="lockup"><img class="logo" src="../브랜드로고_정본_20261209/svg/synk-master-white.svg" alt="SYNK"></div>
+</section>
+
+<section class="face portrait c-front c-ai" data-face="C-front-ai" data-draft="C" aria-label="시안 C 앞면 AI 활용 강의">
+  <img class="photo" src="img/c-ai.jpg" alt="">
+  <div class="lockup"><img class="logo" src="../브랜드로고_정본_20261209/svg/synk-master-white.svg" alt="SYNK"></div>
+</section>
+
+<section class="face portrait c-front c-studio" data-face="C-front-studio" data-draft="C" aria-label="시안 C 앞면 광고 제작">
+  <img class="photo" src="img/c-studio.jpg" alt="">
+  <div class="lockup"><img class="logo" src="../브랜드로고_정본_20261209/svg/synk-master-white.svg" alt="SYNK"></div>
+</section>
+
+<section class="face portrait c-back" data-face="C-back" data-draft="C" aria-label="시안 C 뒷면">
+  <img class="logo" src="../브랜드로고_정본_20261209/svg/synk-master-dark.svg" alt="SYNK">
+  <div class="stack">
+    <div class="who">
+      <p class="name"><b>양유호</b><span>대표</span></p>
+      <p class="en"><b>Yuho Yang</b><span>Founder &amp; CEO</span></p>
+    </div>
+    <p class="ct"><span data-k="phone">010 0000 0000</span><span data-k="email">founder@synk.im</span><span data-k="web">synk.im</span></p>
+  </div>
+</section>
+
+<script>
+(() => {
+  const q = new URLSearchParams(location.search);
+  const faces = [...document.querySelectorAll('.face')];
+  if (q.get('face')) {
+    document.body.classList.add('one');
+    faces.filter((f) => f.dataset.face === q.get('face')).forEach((f) => f.classList.add('on'));
+  } else if (q.get('draft')) {
+    document.body.classList.add('print');
+    const on = faces.filter((f) => f.dataset.draft === q.get('draft'));
+    on.forEach((f) => f.classList.add('on'));
+    const portrait = on.some((f) => f.classList.contains('portrait'));
+    const st = document.createElement('style');
+    st.textContent = `@page { size: ${portrait ? '54mm 94mm' : '94mm 54mm'}; margin: 0; }`;
+    document.head.appendChild(st);
+  }
+  if (q.has('guides')) document.body.classList.add('guides');
+  if (q.has('mask')) document.body.classList.add('mask');
+  if (q.has('notext')) document.body.classList.add('notext');
+
+  // 비공개 연락처는 render.cjs가 window.CARD_DATA로 넣는다. 없으면 자리표시 글이 남는다.
+  const data = window.CARD_DATA || {};
+  document.querySelectorAll('[data-k]').forEach((el) => { if (data[el.dataset.k]) el.textContent = data[el.dataset.k]; });
+
+  // 정본 SVG를 글로 불러와 그대로 심는다(형압 미리보기 필터를 걸려고). 모양과 비율은 건드리지 않는다.
+  const inline = Promise.all([...document.querySelectorAll('[data-svg]')].map(async (box) => {
+    const txt = await (await fetch(box.dataset.svg)).text();
+    box.innerHTML = txt;
+    const svg = box.querySelector('svg');
+    svg.removeAttribute('width'); svg.removeAttribute('height');
+    if (box.dataset.filter && !q.has('mask')) svg.querySelectorAll('path').forEach((p) => p.setAttribute('filter', `url(#${box.dataset.filter})`));
+  }));
+
+  // 큰 synk: 꼬리까지 판 안에 둔다. 여백은 재단선에서 6mm(작업 좌표 8~86mm), y 꼬리 끝은 아래 여백선(46mm)에 닿는다.
+  // (12-15 교차 검수: 꼬리를 재단선에서 자른 두 판이 모두 'svnk'로 읽히거나 「꼬리 끝만 잘린 초보 실수」로 기각됐고,
+  //  5mm 여백 판은 「오른쪽 아래로 치우쳐 k 오른쪽과 y 아래가 답답하다」는 지적을 받았다.)
+  // 둥근 s는 잉크 끝이 한 점이라 곧은 글자와 같은 선에 두면 안으로 들어가 보인다. 그래서 s만 0.4mm 밖으로 낸다(시각 보정).
+  // 글자 사이는 자간 한 값이 아니라 두 글자 잉크 사이의 가장 좁은 틈으로 정한다. 홈페이지와 같은 자간(-0.05em)에서는
+  // y 오른팔 끝이 n 기둥에 맞붙고 s와 y 사이는 벌어져 「s-y-n 사이가 들쭉날쭉하다」는 지적을 받았다.
+  // 곧은 기둥끼리(n-k)가 가장 넓고, 사선이 끼면 아래로 흰 자리가 벌어지므로 가장 좁은 틈을 줄인다. 단위는 em.
+  const GAPS = [0.030, 0.020, 0.044];   // s-y, y-n, n-k
+  const OPTICAL_S = 0.4;
+  const SAFE_L = 8 - OPTICAL_S, SAFE_R = 86, SAFE_B = 46;
+  const fitGiant = () => {
+    const P = 1000, BASE = 1050, OX = 150;
+    const cv = document.createElement('canvas'); cv.width = 1000; cv.height = 1400;
+    const ctx = cv.getContext('2d', { willReadFrequently: true });
+    ctx.font = `700 ${P}px "SYNK Latin"`; ctx.textBaseline = 'alphabetic'; ctx.fillStyle = '#000';
+    // 글자마다 줄(가로 한 줄)별 잉크 왼끝과 오른끝을 잰다. 펜 자리(글자 원점) 기준 픽셀.
+    const shape = (ch) => {
+      ctx.clearRect(0, 0, cv.width, cv.height); ctx.fillText(ch, OX, BASE);
+      const d = ctx.getImageData(0, 0, cv.width, cv.height).data;
+      const L = new Array(cv.height).fill(null), R = new Array(cv.height).fill(null);
+      let top = null, bot = null;
+      for (let y = 0; y < cv.height; y++) for (let x = 0; x < cv.width; x++) {
+        if (d[(y * cv.width + x) * 4 + 3] < 128) continue;
+        if (L[y] === null || x < L[y]) L[y] = x - OX;
+        if (R[y] === null || x > R[y]) R[y] = x - OX;
+        if (top === null) top = y; bot = y;
+      }
+      return { L, R, asc: BASE - top, desc: bot - BASE };
+    };
+    document.querySelectorAll('.giant text').forEach((t) => {
+      const word = t.dataset.word || t.textContent; t.dataset.word = word;
+      const g = [...word].map(shape);
+      // 앞 글자 오른끝과 뒤 글자 왼끝이 같은 줄에 있는 곳 가운데 가장 좁은 틈이 GAPS가 되도록 펜 자리를 민다.
+      const pen = [0];
+      for (let i = 1; i < g.length; i++) {
+        let need = -Infinity;
+        for (let y = 0; y < cv.height; y++) if (g[i - 1].R[y] !== null && g[i].L[y] !== null) need = Math.max(need, g[i - 1].R[y] - g[i].L[y]);
+        pen.push(pen[i - 1] + need + 1 + GAPS[i - 1] * P);
+      }
+      const inkL = Math.min(...g[0].L.filter((v) => v !== null)) + pen[0];
+      const inkR = Math.max(...g[g.length - 1].R.filter((v) => v !== null)) + pen[g.length - 1] + 1;
+      const size = (SAFE_R - SAFE_L) / ((inkR - inkL) / P);
+      const k = size / P;
+      const desc = Math.max(...g.map((q) => q.desc)) * k, asc = Math.max(...g.map((q) => q.asc)) * k;
+      const base = SAFE_B - desc;
+      t.setAttribute('font-size', size.toFixed(3));
+      t.setAttribute('y', base.toFixed(3));
+      t.textContent = '';
+      const NS = 'http://www.w3.org/2000/svg';
+      const boxes = [];
+      [...word].forEach((ch, i) => {
+        const sp = document.createElementNS(NS, 'tspan');
+        const x = SAFE_L + (pen[i] - inkL) * k;
+        sp.setAttribute('x', x.toFixed(3)); sp.textContent = ch; t.appendChild(sp);
+        const Ls = g[i].L.filter((v) => v !== null), Rs = g[i].R.filter((v) => v !== null);
+        boxes.push({ ch, x0: +(x + Math.min(...Ls) * k).toFixed(2), x1: +(x + (Math.max(...Rs) + 1) * k).toFixed(2), top: +(base - g[i].asc * k).toFixed(2), bottom: +(base + g[i].desc * k).toFixed(2) });
+      });
+      const gaps = GAPS.map((v) => +(v * size).toFixed(2));
+      t.dataset.size = size.toFixed(2);
+      t.dataset.ink = JSON.stringify({ x0: SAFE_L, x1: SAFE_R, top: +(base - asc).toFixed(2), baseline: +base.toFixed(2), bottom: SAFE_B, gapsMm: gaps });
+      t.dataset.glyphs = JSON.stringify(boxes);
+    });
+  };
+
+  window.cardsReady = (async () => {
+    await document.fonts.ready;
+    await Promise.all(['700 10px "SYNK Latin"', '800 10px "SUIT"', '300 10px "SUIT"', '500 10px "Inter Tight"'].map((f) => document.fonts.load(f)));
+    fitGiant();
+    await inline;
+    await Promise.all([...document.images].map((im) => im.complete ? 0 : new Promise((r) => { im.onload = im.onerror = r; })));
+    return true;
+  })();
+})();
+</script>
+</body>
+</html>
