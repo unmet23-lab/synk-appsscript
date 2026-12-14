@@ -17,7 +17,9 @@
  * 지키는 것(12-06 교차 검수 GA1~GA8 · CA1 · CA2 반영)
  * - 자료 종류가 url인 원고만 전용 폴더로 옮긴다. Drive 파일 자료(kind drive · file_id)는 Talk가 파일의 부모 폴더를 folder_id와 맞춰 보므로
  *   폴더 ID만 바꾸면 깨진다 — drive_file_resource_unsupported로 멈춘다(GA1).
- * - Drive 연결은 tools/company-messenger/data/drive-storage.json(공용 작업본)에서 자료함 소유 계정(ownerEmail, 기본 unmet23@gmail.com)과
+ * - 12-14부터 전용 폴더는 Drive 전체 권한 열쇠(~/.synk-drive-unmet23/drive-oauth.json, SYNK_REELS_DM_FOLDER_OAUTH로 바꿈)가 있으면 그것으로 만든다.
+ *   등록 파일은 Talk가 서버와 같은 OAuth 앱(아래 메신저 연결)으로 올려야 서버가 읽으므로 메신저 연결은 바꾸지 않는다(폴더연결고르기).
+ * - 열쇠 파일이 없을 때 Drive 연결은 tools/company-messenger/data/drive-storage.json(공용 작업본)에서 자료함 소유 계정(ownerEmail, 기본 unmet23@gmail.com)과
  *   이메일이 같은 연결 정확히 하나만 쓴다. activeConnectionId(메신저 파일 저장 계정)는 따르지 않는다(GA2, Talk synkbrief-publication과 같은 기준).
  *   토큰 응답에 drive 스코프가 있는지(drive.file만으로는 Drive 화면에서 만든 02_배포본을 못 볼 수 있다, GA4), about.user.emailAddress가
  *   연결 계정과 같은지, 자료함이 그 계정 소유의 비휴지통 폴더인지 먼저 본다.
@@ -254,7 +256,37 @@ function 자료종류검사(resource) {
   return resource;
 }
 
-async function 전용폴더확보({ episode, itemId, postId, libraryRoot, previousFolderId = null, registry, bindingFile, fetchImpl, now = Date.now(), ownerEmail = 기본소유계정 } = {}) {
+// 2026-12-14 — 전용 폴더 만들기만 Drive 전체 권한(drive) 열쇠로 한다. 등록 파일(manifest.json)은 Talk가 서버와 같은 OAuth 앱인
+// 메신저 연결(drive.file + drive.metadata.readonly)로 올려야 서버가 본문을 읽으므로(SYNK-talk docs/synkbrief_DM.md 「등록본 생성·업로드와
+// drive.file 읽기 권한」) 메신저 연결은 그대로 두고, 이 열쇠 파일이 있으면 폴더 준비만 이것을 쓴다. 예전 앱도 이 열쇠로 만든 폴더 안에
+// 파일을 쓸 수 있음을 12-14에 실제로 확인했다. 열쇠의 계정이 자료함 소유 계정과 다르면 소유자확인에서 drive_owner_mismatch로 멈춘다.
+const 기본폴더열쇠파일 = (env = process.env) => env.SYNK_REELS_DM_FOLDER_OAUTH || path.join(os.homedir(), '.synk-drive-unmet23', 'drive-oauth.json');
+function 폴더열쇠읽기(file, { ownerEmail = 기본소유계정 } = {}) {
+  let 바이트;
+  try { 바이트 = fs.readFileSync(file); } catch (e) {
+    if (e?.code === 'ENOENT') return null;
+    throw new 폴더준비오류('drive_registry_missing', 'Drive 폴더 열쇠를 읽지 못했어요.');
+  }
+  요구(바이트.length <= 연결상한, 'drive_registry_invalid', 'Drive 폴더 열쇠 파일이 너무 커요.');
+  let 값;
+  try { 값 = JSON.parse(바이트.toString('utf8').replace(/^﻿/, '')); } catch { throw new 폴더준비오류('drive_registry_invalid', 'Drive 폴더 열쇠 파일이 깨졌어요.'); }
+  const 날것 = 값?.tokens?.default || 값;
+  const credentials = { client_id: 날것?.client_id, client_secret: 날것?.client_secret, refresh_token: 날것?.refresh_token };
+  요구(Object.values(credentials).every((v) => typeof v === 'string' && v.length > 0 && v.length <= 8192),
+    'drive_connection_missing', 'Drive 폴더 열쇠에 client_id · client_secret · refresh_token이 없어요.');
+  const 주인 = String(ownerEmail || '').trim().toLowerCase();
+  요구(주인.includes('@'), 'drive_connection_missing', '자료함 소유 계정을 확인해 주세요.');
+  return { email: 주인, credentials };
+}
+/** 폴더 준비가 쓸 연결 — 열쇠 파일을 따로 주거나(시험 포함) 기본 자리에 있으면 그것, 아니면 메신저 연결(registry) */
+function 폴더연결고르기({ registry, folderKeyFile, ownerEmail = 기본소유계정 } = {}) {
+  // registry만 따로 준 호출(시험 · 다른 자리)은 기본 열쇠 파일을 보지 않는다 — 실제 PC의 열쇠가 시험에 끼어들지 않게
+  const 열쇠파일 = folderKeyFile || (registry ? null : 기본폴더열쇠파일());
+  const 열쇠 = 열쇠파일 ? 폴더열쇠읽기(열쇠파일, { ownerEmail }) : null;
+  return 열쇠 || 연결읽기(registry || 기본연결파일(), { ownerEmail });
+}
+
+async function 전용폴더확보({ episode, itemId, postId, libraryRoot, previousFolderId = null, registry, folderKeyFile, bindingFile, fetchImpl, now = Date.now(), ownerEmail = 기본소유계정 } = {}) {
   편검사(episode); 항목검사(itemId);
   요구(typeof postId === 'string' && 게시물식.test(postId), 'invalid_post', '게시물 ID를 확인해 주세요.');
   아이디검사(libraryRoot, 'invalid_library_root');
@@ -268,7 +300,7 @@ async function 전용폴더확보({ episode, itemId, postId, libraryRoot, previo
   try {
     const 판 = 장부읽기(장부);
     const 앞 = 판.items[키] || null;
-    const 연결 = 연결읽기(registry || 기본연결파일(), { ownerEmail });
+    const 연결 = 폴더연결고르기({ registry, folderKeyFile, ownerEmail });
     const d = 드라이브(연결, fetchImpl || fetch);
     await d.소유자확인();
 
@@ -511,4 +543,5 @@ function 원고DM자료적용(repo, episode, itemId, draft) {
 module.exports = {
   폴더준비오류, 전용폴더확보, 원고폴더갱신, 곁파일잠금으로, 원고잠금경로, 연결읽기, 폴더이름, 검색글, 장부잠금경로, 자료종류검사, 비공개인가,
   기본연결파일, 기본장부파일, 배포폴더이름, 허용스코프, 기본소유계정, 원고DM자료적용, 곁파일경로, DM폴더곁파일, DM폴더스키마,
+  기본폴더열쇠파일, 폴더열쇠읽기, 폴더연결고르기,
 };

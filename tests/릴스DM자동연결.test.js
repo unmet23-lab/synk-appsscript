@@ -839,6 +839,36 @@ test('GA2 — Drive 연결은 activeConnectionId가 아니라 자료함 소유 �
   assert.throws(() => 폴더준비.연결읽기(file, { ownerEmail: 메일 }), e => e.code === 'drive_connection_missing');
 });
 
+test('12-14 — 폴더 준비만 Drive 전체 권한 열쇠 파일을 쓰고, 없으면 메신저 연결로 돌아간다 · registry만 준 호출은 기본 열쇠를 보지 않는다', async t => {
+  const 판 = 드라이브판(t);
+  const 열쇠 = path.join(판.dir, 'drive-oauth.json');
+  // 열쇠 파일이 없으면 메신저 연결(자료함 소유 계정의 c1)을 쓴다
+  assert.equal(폴더준비.폴더열쇠읽기(열쇠, { ownerEmail: 메일 }), null);
+  assert.equal(폴더준비.폴더연결고르기({ registry: 판.registry, folderKeyFile: 열쇠, ownerEmail: 메일 }).credentials.client_id, 'cid');
+  // 열쇠 파일이 있으면 그것이 이긴다 — 계정은 자료함 소유 계정으로 두고 Drive의 about 대조(소유자확인)로 지킨다
+  save(열쇠, { client_id: 'full-cid', client_secret: 'full-secret', refresh_token: 'full-rt', scopes: ['https://www.googleapis.com/auth/drive'] });
+  const 고른 = 폴더준비.폴더연결고르기({ registry: 판.registry, folderKeyFile: 열쇠, ownerEmail: 'Owner@Example.invalid' });
+  assert.deepEqual(고른, { email: 'owner@example.invalid', credentials: { client_id: 'full-cid', client_secret: 'full-secret', refresh_token: 'full-rt' } });
+  // clasp 모양(tokens.default)도 읽는다
+  save(열쇠, { tokens: { default: { client_id: 'c2', client_secret: 's2', refresh_token: 'r2' } } });
+  assert.equal(폴더준비.폴더열쇠읽기(열쇠, { ownerEmail: 메일 }).credentials.refresh_token, 'r2');
+  // registry만 준 호출은 이 PC의 기본 열쇠 자리를 보지 않는다(시험에 실제 열쇠가 끼어들지 않게)
+  assert.equal(폴더준비.폴더연결고르기({ registry: 판.registry, ownerEmail: 메일 }).credentials.client_id, 'cid');
+  assert.match(폴더준비.기본폴더열쇠파일({}), /\.synk-drive-unmet23[\\/]drive-oauth\.json$/);
+  assert.equal(폴더준비.기본폴더열쇠파일({ SYNK_REELS_DM_FOLDER_OAUTH: 'X:/k.json' }), 'X:/k.json');
+  // 깨졌거나 값이 빠진 열쇠는 메신저 연결로 조용히 넘어가지 않고 멈춘다
+  fs.writeFileSync(열쇠, '{깨짐');
+  assert.throws(() => 폴더준비.폴더연결고르기({ registry: 판.registry, folderKeyFile: 열쇠, ownerEmail: 메일 }), e => e.code === 'drive_registry_invalid');
+  save(열쇠, { client_id: 'a', client_secret: '', refresh_token: 'b' });
+  assert.throws(() => 폴더준비.폴더열쇠읽기(열쇠, { ownerEmail: 메일 }), e => e.code === 'drive_connection_missing');
+  // 실제 확보에서도 토큰 요청에 열쇠 파일의 값이 실린다
+  save(열쇠, { client_id: 'full-cid', client_secret: 'full-secret', refresh_token: 'full-rt' });
+  const r = await 확보(판, { folderKeyFile: 열쇠 });
+  assert.equal(r.ok, true);
+  const 토큰요청 = 판.d.호출.find(c => c.url.includes('oauth2.googleapis.com'));
+  assert.equal(new URLSearchParams(토큰요청.body).get('client_id'), 'full-cid');
+});
+
 test('GA3 — 02_배포본이 공유돼 있거나 전용 폴더가 비공개가 아니면(만든 직후 재확인 포함) 멈춘다', async t => {
   const 공유배포 = 드라이브판(t, { 배포공유: true });
   await assert.rejects(확보(공유배포), e => e.code === 'deploy_root_shared');
