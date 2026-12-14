@@ -78,6 +78,50 @@ test('저장 도중 분이 바뀌어도 일반 업무는 계속하고 시작한 
   calls=0;
   assert.match((await app.call('export',ready,{id:ready.cards.find(c=>c.kind==='work').id})).message,/저장했습니다/);
 });
+test('자정이 지나면 예전 연락문 저장을 막고 다시 읽은 CSV에서 빠진 조건만 묻는다',async t=>{
+  const app=fixture(t);
+  const december=new Date(2026,11,31,23,59), january=new Date(2027,0,1,0,0);
+  let saving=false, reads=0;
+  app.opts.now=()=>saving && reads++>0 ? january : december;
+  app.restart();
+  await app.call('setup',await app.call());
+  const dir=app.last;
+  const csv=['\uFEFF'+schema.문의.join(','),
+    '1,가,2026-12-31,수신,1월 2일 00:00 예약하면 할인되나요?,,A',
+    '2,나,2026-12-31,수신,"２０개 견적 부탁드립니다.\r\n> 1월 2일까지 5개",,B',
+    ''].join('\r\n');
+  put(dir,'문의.csv',csv);
+  const before=await app.call();
+  const leads=before.cards.filter(c=>c.kind==='lead'&&c.canExport);
+  assert.equal(leads.length,2);
+  const id=leads.find(c=>c.detail.startsWith('건번호 A\n')).id;
+  const exportOld=()=>app.api.run({action:'export',id,revision:before.revision});
+  // 첫 요청은 점검과 저장 직전 확인 사이에 자정을 넘긴다. 두 번째는 처음부터 다음 날이다.
+  saving=true;
+  assert.equal((await exportOld()).code,'STALE');
+  assert.ok(reads>=2);
+  assert.equal((await exportOld()).code,'STALE');
+  assert.ok(!fs.readdirSync(dir).some(f=>f.startsWith('솔리오 결과')));
+  let current=await app.call();
+  assert.equal(current.asOf,'2027-01-01');
+  for(const lead of leads){
+    const reviewed=current.cards.find(c=>c.id===lead.id);
+    current=await app.call('export',current,{id:lead.id});
+    const saved=fs.readFileSync(path.join(app.last,'연락문.txt'),'utf8');
+    assert.equal(saved,reviewed.draft);
+    const body=saved.split('\n').slice(1).join(' ');
+    assert.doesNotMatch(body,/확정|할인됩니다|가능합니다|\d원|\d%/);
+    if(lead.id===id){
+      assert.match(body,/예약.*할인.*확인/);
+      assert.doesNotMatch(body,/날짜|시간|알려 주/);
+    }else{
+      assert.match(body,/일정.*알려/);
+      assert.match(body,/견적/);
+      assert.doesNotMatch(saved,/수량|5개|예약/);
+    }
+  }
+  assert.equal(fs.readFileSync(path.join(dir,'문의.csv'),'utf8'),csv);
+});
 test('공개 주소는 점검할 때만 다시 확인하고 저장은 확인한 화면을 참조한다',async t=>{
   const app=fixture(t);
   let probes=0;
@@ -295,4 +339,61 @@ test('입금 시트가 없을 때와 비어 있을 때를 구분하고 미입금
   const paid=balance(await app.call());
   assert.match(paid.draft,/남은 금액 55,000원/);
   assert.deepEqual(paid.choices,[]);
+});
+
+test('같은 실행에서는 같은 표만 한 번 풀고 수정된 행, 다른 표와 증빙 바이트를 다시 읽는다',async t=>{
+  const {load,stamp}=require('../src/solio-ops-files.cjs');
+  const app=fixture(t),dir=app.home;
+  const {workbook}=require('../src/solio-ops-pack-excel.cjs');
+  const make=n=>workbook([['주문',schema.주문.map(()=>20),[schema.주문,['1','인쇄소','엽서',n,'장','접수']]]]);
+  put(dir,'사업자료.xlsx',make('2'));
+  put(dir,'문의.csv',[schema.문의.join(','),'a,이름,2026-12-12,수신,문의,,A'].join('\n'));
+  put(dir,'증빙/a.txt','abc');
+  const identity=stamp(dir),parsed=new Map();
+  const read=(digestOnly=false)=>load(dir,identity,schema,()=>{},{parsed,digestOnly});
+  const first=await read(),original=parsed.get('사업자료.xlsx');
+  assert.ok(original);
+  first.tables.주문[0].수량='99';first.tables.문의.push({});
+  const second=await read();
+  assert.equal(second.tables.주문[0].수량,'2');
+  assert.equal(second.tables.문의.length,1);
+  assert.equal(parsed.get('사업자료.xlsx'),original);
+  assert.deepEqual(await read(true),{digest:first.digest});
+  put(dir,'증빙/a.txt','abd');
+  assert.notEqual((await read(true)).digest,first.digest);
+  put(dir,'사업자료.xlsx',make('3'));
+  assert.equal((await read()).tables.주문[0].수량,'3');
+  assert.notEqual(parsed.get('사업자료.xlsx'),original);
+  put(dir,'문의.csv','알 수 없는 열\n');
+  await assert.rejects(read(true),{code:'TABLE'});
+  put(dir,'문의.csv',schema.문의.join(','));
+  await read();
+  put(dir,'사업자료.xlsx','손상된 문서');
+  await assert.rejects(read(),{code:'TABLE',message:/사업자료/});
+});
+test('일괄 저장을 준비하는 사이 원본이 바뀌면 결과를 쓰지 않는다',async t=>{
+  const app=fixture(t);
+  let dir;
+  app.opts.domains=[{schemas:{주문:schema.주문},build:ctx=>ctx.tables.주문?.length?[{
+    kind:'work',id:'sample',title:'주문',make:async()=>{
+      records(dir,{주문:[['1','인쇄소','엽서','3','장','접수']]});
+      return [{name:'결과.txt',bytes:'엽서 2장'}];
+    }
+  }]:[]}];
+  app.restart();
+  await app.call('setup',await app.call());dir=app.last;
+  records(dir,{주문:[['1','인쇄소','엽서','2','장','접수']]});
+  const data=await app.call('saveRecipe',await app.call(),{name:'발주',kinds:['work']});
+  const result=await app.api.run({action:'runRecipe',revision:data.revision,id:data.recipes[0].id});
+  assert.equal(result.code,'STALE');
+  assert.equal(fs.readdirSync(dir).some(name=>name.startsWith('솔리오 결과')),false);
+});
+test('사업 점검의 연결 창과 진행 및 오류 안내에서 같은 이름의 업무 폴더를 쓴다',()=>{
+  for(const file of ['src/solio-ops-host.cjs','src/solio-ops-files.cjs','src/solio-ops-book.cjs','renderer/solio-ops-panel.mjs']){
+    const source=fs.readFileSync(path.join(__dirname,'..',file),'utf8');
+    assert.match(source,/업무 폴더/);
+    assert.doesNotMatch(source,/자료 폴더|사업 폴더|양식 폴더/);
+  }
+  const main=fs.readFileSync(path.join(__dirname,'../src/main.cjs'),'utf8');
+  assert.match(main,/새 업무 폴더를 만들 위치.+기존 업무 폴더 연결/);
 });

@@ -989,7 +989,7 @@ function solioOps(){
     open:dir=>shell.openPath(dir),
     pick:async action=>{
       const held=lifecycle.live(), live=()=>lifecycle.sameKey(lifecycle.live(),held);
-      const title=action==='setup'?'새 사업 폴더를 만들 위치':action==='connect'?'솔리오 사업 자료 폴더':'결과를 저장할 위치';
+      const title=action==='setup'?'새 업무 폴더를 만들 위치':action==='connect'?'기존 업무 폴더 연결':'결과를 저장할 위치';
       const picked=await dialog.showOpenDialog(window,{title,properties:['openDirectory','createDirectory']});
       if(!live()||picked.canceled||!picked.filePaths[0])return null;
       if(action==='export')return {path:picked.filePaths[0]};

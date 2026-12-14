@@ -57,6 +57,10 @@ function createOps({userData,getAuthState,pick,open,readApp,now=()=>new Date(),c
         guard();
         const doc=checkedStore(await readMemberJson(fsp,base,held.id,512*1024));
         guard();
+        // Scope parsed cells to this queued action and the selected directory.
+        // A refresh, another account or a folder switch must start from scratch.
+        const parsed=input?new Map():undefined;
+        const readFolder=(folder,digestOnly=false)=>load(folder.path,folder.stamp,schemas,guard,{parsed,digestOnly});
         const save=async()=>{
           const text=JSON.stringify(doc);
           if(Buffer.byteLength(text)>512*1024)throw error('LIMIT','저장된 처리 기록이 많습니다. 완료한 건을 자료에서 정리해 주세요.');
@@ -79,7 +83,7 @@ function createOps({userData,getAuthState,pick,open,readApp,now=()=>new Date(),c
           const cards=[...app.cards];
           if(doc.folder){
             try{
-              const payload=await load(doc.folder.path,doc.folder.stamp,schemas,guard);
+              const payload=await readFolder(doc.folder);
               digest=payload.digest;ctx.tables=payload.tables;ctx.files=payload.files;
               for(const issue of payload.failed)exclude(issue.name,issue.reason);
               for(const [group,add] of [['카드',addStatements],['메일',addMail]]){
@@ -140,7 +144,7 @@ function createOps({userData,getAuthState,pick,open,readApp,now=()=>new Date(),c
         const current=await inspect();
         async function verifySource(selected){
           if(doc.folder){
-            const latest=await load(doc.folder.path,doc.folder.stamp,schemas,guard);
+            const latest=await readFolder(doc.folder,true);
             if(latest.digest!==current.digest)throw stale();
           }
           guard();
@@ -158,7 +162,8 @@ function createOps({userData,getAuthState,pick,open,readApp,now=()=>new Date(),c
           guard();if(!answer)throw cancel();
           const dir=action==='setup'?await publish(answer.path,'솔리오 사업 자료',templates(schemas,guide),guard,true):answer.path;
           const folder={path:dir,stamp:stamp(dir),online:answer.online===true};
-          if(action==='connect')await load(dir,folder.stamp,schemas,guard);
+          parsed.clear();
+          if(action==='connect')await readFolder(folder,true);
           if(doc.folder?.stamp!==folder.stamp){doc.state={};doc.history=[];}
           doc.folder=folder;
           await save();
@@ -171,7 +176,7 @@ function createOps({userData,getAuthState,pick,open,readApp,now=()=>new Date(),c
         }else if(action==='open'){
           if(!doc.folder||stamp(doc.folder.path)!==doc.folder.stamp)throw stale();
           guard();
-          if(await open(doc.folder.path))throw error('OPEN','자료 폴더를 열지 못했습니다.');
+          if(await open(doc.folder.path))throw error('OPEN','업무 폴더를 열지 못했습니다.');
           return result(current);
         }else if(action==='month'){
           doc.month=input.month;await save();
@@ -189,7 +194,7 @@ function createOps({userData,getAuthState,pick,open,readApp,now=()=>new Date(),c
           if(selected.value===null)delete doc.state[selected.key];else doc.state[selected.key]=selected.value;
           await save();message='처리 상태를 반영했습니다.';
         }else{
-          if(current.unavailable)throw error('FOLDER','연결한 자료 폴더를 읽을 수 없습니다. 폴더 위치와 접근 권한을 확인해 주세요.');
+          if(current.unavailable)throw error('FOLDER','연결한 업무 폴더를 읽을 수 없습니다. 폴더 위치와 접근 권한을 확인해 주세요.');
           const recipe=doc.recipes.find(r=>r.id===id);
           if(action==='runRecipe'&&!recipe)throw invalid();
           const chosen=action==='export'?current.cards.filter(c=>c.id===id):

@@ -9,7 +9,7 @@ const bookName='사업자료.xlsx';
 const M = 1024 * 1024, MAX = 256*M;
 const folders = ['납품', '원본', '증빙', '메일', '가게', '카드'];
 const error = (code, message) => Object.assign(new Error(message), {code, ops:true});
-const bad = () => error('PATH', '자료 폴더나 파일이 바뀌었거나 바로 가기가 있습니다. 원본 폴더를 다시 연결해 주세요.');
+const bad = () => error('PATH', '업무 폴더나 파일이 바뀌었거나 바로 가기가 있습니다. 업무 폴더를 다시 연결해 주세요.');
 function part(s) {
   if (!s || s.length>170 || /[\x00-\x1f<>:"|?*\\\/]|[. ]$|^(?:con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\.|$)/i.test(s)) throw bad();
   return s;
@@ -80,7 +80,28 @@ function templates(schemas,guide) {
   out.push({name:'먼저 읽어 주세요.txt',bytes:'\uFEFF'+notes.join('\r\n')});
   return out;
 }
-async function load(dir,identity,schemas,guard){
+// One command can inspect, verify and refresh the same folder. Never reuse a
+// read: compare actual bytes, then reuse only the decoded string cells. Mail,
+// statements and domain builders must each receive their own mutable rows.
+function decodeTables(name,bytes,schemas,parsed){
+  const digest=parsed&&createHash('sha256').update(bytes).digest('hex');
+  let item=parsed?.get(name);
+  if(!item||item.digest!==digest){
+    let tables;
+    if(name===bookName){
+      const sheets=new Set(), data=readBook(bytes,schemas,sheets);
+      tables=Array.from(sheets,key=>[key,data[key]||[]]);
+    }else{
+      const key=name.slice(0,-4);
+      tables=[[key,readTable(bytes,schemas[key],key)]];
+    }
+    if(!parsed)return tables;
+    item={digest,tables};
+    parsed.set(name,item);
+  }
+  return item.tables.map(([key,rows])=>[key,rows.map(row=>({...row}))]);
+}
+async function load(dir,identity,schemas,guard,{parsed,digestOnly=false}={}){
   const tables={}, files=[], hash=createHash('sha256');
   const check=()=>{guard();if(stamp(dir)!==identity)throw bad();};
   check();
@@ -145,19 +166,20 @@ async function load(dir,identity,schemas,guard){
       const bytes=got.bytes;
       total+=bytes.length;
       hash.update(JSON.stringify([id,bytes.length])).update(bytes);
-      if(depth)files.push({name:id,bytes});
-      else if(book){
-        const sheets=new Set(), data=readBook(bytes,schemas,sheets);
-        // 제목을 확인한 빈 시트는 연결된 자료다. CSV나 다른 출처의 행을 덮지 않는다.
-        for(const sheet of sheets)merge(sheet,data[sheet]||[]);
-        hasBook=true;
-      }else merge(key,readTable(bytes,schemas[key],key));
+      // Verification still hashes every byte. Keep the count for rollback and
+      // empty-folder checks without retaining another full set of attachments.
+      if(depth)files.push(digestOnly?null:{name:id,bytes});
+      else {
+        for(const [sheet,rows] of decodeTables(name,bytes,schemas,parsed))merge(sheet,rows);
+        if(book)hasBook=true;
+      }
     }
     if(!sameFile(before,folder(base)))throw bad();
   }
   await visit(dir,'',0);
   check();
-  if(!hasBook&&!files.length&&!Object.keys(tables).length)throw error('EMPTY','사용할 자료가 없습니다. 양식을 만들거나 표가 들어 있는 사업 폴더를 선택해 주세요.');
+  if(!hasBook&&!files.length&&!Object.keys(tables).length)throw error('EMPTY','사용할 자료가 없습니다. 양식을 만들거나 표가 들어 있는 업무 폴더를 선택해 주세요.');
+  if(digestOnly)return {digest:hash.digest('hex')};
   return {tables,files,failed,digest:hash.digest('hex')};
 }
 // A picker grants one parent. Publish only a fully written, new directory.

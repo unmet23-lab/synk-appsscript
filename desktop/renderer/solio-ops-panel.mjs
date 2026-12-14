@@ -1605,7 +1605,7 @@ function createPanelCore(options = {}, mountTarget = null) {
         makeEl(doc, 'div', { className: 'sops-center-stage' }, [
           makeEl(doc, 'div', { className: 'sops-hero-box' }, [
             makeEl(doc, 'h2', { className: 'sops-hero-title', text: '사업 점검 화면을 준비하고 있습니다' }),
-            makeEl(doc, 'p', { className: 'sops-hero-desc', text: '연결된 자료 폴더와 점검 항목을 불러오는 중입니다.' }),
+            makeEl(doc, 'p', { className: 'sops-hero-desc', text: '연결된 업무 폴더와 점검 항목을 불러오는 중입니다.' }),
           ]),
         ]),
       ]);
@@ -1657,7 +1657,7 @@ function createPanelCore(options = {}, mountTarget = null) {
                 dataset: { opsAction: 'setup' },
                 text: '새 업무 폴더 만들기',
                 disabled: state.loading || !hasValidApi,
-                onClick: () => requestAction('setup', {}, '새 양식 폴더 생성과 연결을 준비하고 있습니다.'),
+                onClick: () => requestAction('setup', {}, '새 업무 폴더를 만들고 연결하고 있습니다.'),
               }),
               makeEl(doc, 'button', {
                 type: 'button',
@@ -1665,7 +1665,7 @@ function createPanelCore(options = {}, mountTarget = null) {
                 dataset: { opsAction: 'connect' },
                 text: '기존 업무 폴더 연결',
                 disabled: state.loading || !hasValidApi,
-                onClick: () => requestAction('connect', {}, '연결할 자료 폴더를 선택하고 있습니다.'),
+                onClick: () => requestAction('connect', {}, '연결할 업무 폴더를 선택하고 있습니다.'),
               }),
             ]),
           ]),
@@ -1926,7 +1926,7 @@ function createPanelCore(options = {}, mountTarget = null) {
               dataset: { opsAction: 'connect' },
               text: isConnected ? '다른 폴더 연결' : '기존 업무 폴더 연결',
               disabled: state.loading,
-              onClick: () => requestAction('connect', {}, '연결할 자료 폴더를 선택하고 있습니다.'),
+              onClick: () => requestAction('connect', {}, '연결할 업무 폴더를 선택하고 있습니다.'),
             }),
             makeEl(doc, 'button', {
               type: 'button',
@@ -1934,7 +1934,7 @@ function createPanelCore(options = {}, mountTarget = null) {
               dataset: { opsAction: 'setup' },
               text: '새 폴더 만들기',
               disabled: state.loading,
-              onClick: () => requestAction('setup', {}, '새 양식 폴더 생성과 연결을 준비하고 있습니다.'),
+              onClick: () => requestAction('setup', {}, '새 업무 폴더를 만들고 연결하고 있습니다.'),
             }),
             makeEl(doc, 'button', {
               type: 'button',

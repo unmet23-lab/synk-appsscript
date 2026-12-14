@@ -85,18 +85,137 @@ function subjectOf(text) {
     .replace(/[.!?]+$/, '').trim();
   return topic ? '‘' + topic.slice(0, 36) + (topic.length > 36 ? '…' : '') + '’' : '지난 문의';
 }
-function directReply(text, pricing) {
-  const request = text.replace(/^안녕하세요[\s,.!~]*/, '');
+// Dates, times and counts here only suppress questions. Never take a booking,
+// promise availability or set a price from the customer's own description.
+// One expression of a dimension, amount, duration or date must not double as
+// another field. Consume whole spans, keeping a separator between their neighbours.
+function inquirySignals(text) {
+  // Normalize compatibility units (㎜, ㎝, ㎖, ℓ) only in the classifier.
+  let rest = text.normalize('NFKC').replace(/오늘\s*(?:미리\s*)?예약\s*(?:하면|할\s*경우|시)/g, ' ');
+  function take(pattern, accept = () => true, {keepRejected=false} = {}) {
+    let found = false;
+    rest = rest.replace(pattern, (...args) => {
+      if (!accept(...args)) return keepRejected ? args[0] : ' ';
+      found = true;
+      return ' ';
+    });
+    return found;
+  }
+  const valid = (year,month,day) => date([year,month.padStart(2,'0'),day.padStart(2,'0')].join('-'));
+  const dimensions = take(/(?<![\d.])\d+(?:\.\d+)?(?:\s*[x×*]\s*\d+(?:\.\d+)?)+(?:\s*(?:mm|cm|m|inch|in|ml|l|밀리|센티|인치|리터)(?![a-z]))?|(?<![\d.])\d+(?:\.\d+)?\s*(?:mm|cm|inch|ml|밀리|센티|인치|리터)(?![a-z])|\b[ab][0-6]\b/gi);
+  // Do not detach the last number of a date or clock time as in "12/24 M" or "14:00 L".
+  // "12.16 M" can denote a pickup date followed by a clothing size. Prefer a valid
+  // dotted MM.DD here only with a separated M/L and no explicit measurement field.
+  const shortUnit = take(/(?<![\d.])(?:\d+\.\d+|(?<!\d\s*[./:-]\s*)\d+)\s*(?:m|l|in)(?![a-z])/gi,
+    (token,at,source) => {
+      const candidate = /^(\d{2})\.(\d{2})\s+[ml]$/i.exec(token);
+      if (!candidate || !valid('2000', candidate[1], candidate[2])) return true;
+      return /(?:규격|길이|너비|높이|폭|용량|두께|크기|부피)\s*[:=]?\s*$/.test(source.slice(0,at));
+    }, {keepRejected:true});
+  const label = take(/(?<!\S)(?:XS|S|M|L|XL|XXL)\s*사이즈/gi);
+  const size = dimensions || shortUnit || label;
+  const budget = take(/(?<![\d.,])\d+(?:,\d{3})*(?:\.\d+)?\s*(?:만|천|백)?\s*원(?!하|래)|(?:^|\s)[일이삼사오육칠팔구십백천]*[만천백]\s*원|예산.{0,8}(?:자유|상관없|맡)/g);
+
+  // A two-digit year needs the same separator twice. Thus 12/24-25
+  // and 12/24-12/26 still start with the date 12/24.
+  const korean = take(/(?<!\d)(?:(\d{4})\s*년\s*)?(\d{1,2})\s*월\s*(\d{1,2})\s*일/g,
+    (_,y,m,d) => valid(y || '2000',m,d));
+  // "12월 16일 전까지" has a specific day. Only remove bare durations after matching it.
+  take(/(?<![\d.])\d+(?:\.\d+)?\s*(?:kg|mg|g|t|그램|톤)(?![a-z])|(?<!\d)\d+\s*박\s*\d+\s*일|(?<!\d)\d+\s*일(?:간|짜리|차|\s*(?:이용권|권|동안|이내|코스|숙박|대여|후|전까지|분량|기념))/gi);
+  const longYear = take(/(?<![\d.])(\d{4})\s*([./-])\s*(\d{1,2})\s*\2\s*(\d{1,2})(?!\d)/g,
+    (_,y,sep,m,d) => valid(y,m,d));
+  // The last component in '12. 16. 50개' or '12. 16. 15:00' belongs to
+  // the next field. Leave it in place when consuming the month and day.
+  const shortYear = take(/(?<![\d.])(\d{2})\s*([./-])\s*(\d{1,2})\s*\2\s*(\d{1,2})(?!\d|,\d{3})/g,
+    (token,y,sep,m,d,at,source) => {
+      // 26.12.16 시술 cannot start with a month. Only split off a following
+      // quantity or hour when the first two components are themselves a date.
+      const monthDay = valid('2000',y,m);
+      if (monthDay && /^\s*(?::|시(?!제품)|개|세트|박스|상자|장|명|매|부|권|대|건|벌|송이|묶음)/.test(source.slice(at+token.length))) return false;
+      return valid('20'+y,m,d) || monthDay;
+    }, {keepRejected:true});
+  const units = /^(?:개|명|인|시|매|건|주|장|벌|부|권|세트|박스|상자|대)(?:$|[^가-힣]|이하|이상|까지|부터|정도|입니다|으로|만큼|쯤|이면|면|을|를|에|의)/;
+  // A colon separates clock parts only after digits. A field label like 수령일: can precede either form.
+  // An attached 시 is a time unit regardless of the following particle ("2-3시엔").
+  // With a space, keep product names ("12-16 시술") for the date matcher.
+  const hourRange = take(/(?<![\d./-]|\d:)(?:[01]?\d|2[0-3])(?::[0-5]\d)?\s*-\s*(?:[01]?\d|2[0-3])(?::[0-5]\d(?!\d)|(\s*)시(?!간|제품|\s*[6-9]\d\s*분))/g,
+    (token,space,at,source) => {
+      if (space === undefined) return true;
+      const suffix = source.slice(at+token.length);
+      if (space === '') return !/^(?:술|공|승|트지|연|험|안(?!에))/.test(suffix);
+      return /^(?:$|[^가-힣]|에|엔|쯤|경|반|부터|부턴|까지|까진|정도|사이|로|가량|입니다|예요|요|면|인|이고|중|가능|예약|방문|픽업|수령|는|도|가|나|만|라|를|일까요|이요|보다|와|랑|하고|께|여도|이면|밖에|든지|이후|이나|전)/.test(suffix);
+    }, {keepRejected:true});
+  const shortDate = take(/(?<![\d.x×*]|\d:)(\d{1,2})\s*([./-])\s*(\d{1,2})(?!\d|\.\d)/gi,
+    (token,m,sep,d,at,source) => {
+      const tail = source.slice(at+token.length);
+      if (sep==='.' && /^[a-z]/i.test(tail)) return false;
+      // A separated product name in "12-16 상자 50개" is not a unit of 16.
+      const range = sep==='-' && !/^\s+(?:세트|박스|상자)/.test(tail);
+      if (units.test(tail.trimStart()) && (range || !/^\s/.test(tail))) return false;
+      return valid('2000',m,d);
+    }, {keepRejected:true});
+  const hasDay = korean || longYear || shortYear || shortDate ||
+    /(?<!\d)(?:0?[1-9]|[12]\d|3[01])\s*일(?!정|간|주일|짜리|차)|[월화수목금토일]요일|오늘|모레|내일|글피/.test(rest);
+  const hasTime = take(/(?<!\d|\d:)(?:[01]?\d|2[0-3])(?::[0-5]\d(?!\d)|\s*시(?!간|제품|\s*[6-9]\d\s*분))|(?:^|\s|오전|오후|저녁)(?:한|두|세|네|다섯|여섯|일곱|여덟|아홉|열한|열두|열)\s*시(?!간)|정오|자정/g) || hourRange;
+  // Numeric counts accept Korean endings such as 10개면 and 200매로.
+  // Native numerals need a word boundary on both sides to avoid "튼튼한 상자".
+  const numeric = /(?<![a-z\d.,×*/-])(?:[1-9]\d{0,2}(?:,\d{3})+|[1-9]\d*)\s*(?:개(?!월)|세트|장|매|명|벌|부(?!터)|건|묶음|송이|상자|박스|대|권)(?!당)/i;
+  const native = /(?<![^\s,(])(?:한|두|세|네|열)\s*(?:개(?!월)|세트|장|매|명|벌|부(?!터)|건|묶음|송이|상자|박스|대|권)(?=$|[^가-힣]|은|는|이|가|을|를|도|에|의|로|과|와|씩|짜리|정도|부터|까지|만|입니다|인데|하고|요|제작|주문|견적|추가|인쇄)/;
+  return {size,budget,hasDay,hasTime,hasCount:numeric.test(rest)||native.test(rest)};
+}
+function directReply(text, pricing, known) {
+  if (known) {
+    if (/배송|택배/.test(text) && /^배송 안내  (?:매장|방문|현장)\s*(?:수령|픽업)만(?:\s*가능(?:합니다)?|\s*받습니다)?[.。]?$/.test(known)) {
+      return known + '\n매장에 직접 들르실 수 있을까요?';
+    }
+    return known;
+  }
   if (/취소|위약금|환불/.test(text) && !/다시\s*예약|재예약/.test(text)) return '예약 내역을 확인한 뒤 적용되는 취소 및 환불 조건을 알려 드릴게요.';
+  const request = text.replace(/^안녕하세요[\s,.!~]*/, '');
+  const booking = /예약|방문/.test(text), discount = /할인/.test(text), stock = /재고/.test(text);
+  const shipping = /배송|택배|퀵서비스/.test(text) && !/(?:배송|택배|퀵서비스)\s*(?:말고|대신|없이|제외)/.test(text);
+  const quote = /견적/.test(text), price = /가격|비용|요금|얼마/.test(text);
   const product = /^(.{1,40}?)(?:은|는|의)?\s*(?:가격|비용|요금|얼마)/.exec(request)?.[1].trim();
-  if (product && !/할인|여러|추가|견적|계약/.test(request)) {
+  if (product && !booking && !shipping && !stock && !discount && !quote && !/여러|추가|계약/.test(request)) {
     const amount = rates(pricing).get(product.replace(/\s/g, '').toLowerCase());
     if (amount) return product + ' 가격은 ' + amount.toLocaleString('ko-KR') + '원입니다.';
   }
-  if (/추가|변경/.test(text)) return '요청하신 변경 사항을 확인했습니다. 기존 작업에 포함된 범위와 추가 비용이 있는지 먼저 안내드릴게요.';
-  if (/가격|비용|얼마|견적/.test(text)) return '필요한 수량과 원하시는 일정을 알려 주시면 그에 맞춰 견적을 보내 드릴게요.';
-  if (/예약|방문/.test(text)) return '원하시는 날짜와 시간을 알려 주시면 예약할 수 있는지 확인해 드릴게요.';
-  return '문의해 주셔서 감사합니다. 자세한 내용을 확인해 안내드리겠습니다.';
+  if (/추가|변경/.test(text) && !discount && !stock && !shipping) {
+    if (/도면/.test(text) && /제작|가공|생산/.test(text)) {
+      const version = /(?:버전|판본|도면\s*번호)\s*[a-z0-9가-힣]{0,30}\d|(?:rev\.?|v)\s*\d/i.test(text);
+      return (version ? '' : '기준으로 삼을 도면의 번호나 버전을 알려 주실 수 있을까요? ') +
+        '기존 합의 범위와 제작 가능 여부를 확인한 뒤 별도 견적이 필요한지 안내드릴게요.';
+    }
+    return '요청하신 변경 사항을 확인했습니다. 기존 작업에 포함된 범위와 추가 비용이 있는지 먼저 안내드릴게요.';
+  }
+  const {hasDay,hasTime,hasCount,size,budget} = inquirySignals(request);
+  const needs = [], checks = [];
+  if (quote) checks.push('견적');
+  else if (price) checks.push('가격');
+  if (stock) checks.push('재고');
+  if (shipping) checks.push('배송이 가능한지와 배송비');
+  const flowers = !shipping && /꽃다발|꽃바구니/.test(text) && /할인|예약|찾아|픽업|수령/.test(text);
+  if (flowers) {
+    if (!budget) needs.push('예산');
+    if (!hasDay) needs.push('수령 날짜');
+    if (!hasTime) needs.push('수령 시간');
+    checks.push('꽃 입고 일정', '제작 시간', '예약 가능 여부');
+  } else if (booking) {
+    if (!hasDay && !hasTime) needs.push('날짜와 시간');
+    else if (!hasDay) needs.push('날짜');
+    else if (!hasTime) needs.push('시간');
+    checks.push('예약 가능 여부');
+  }
+  if (!flowers && (quote || (price && /시제품|제작|인쇄/.test(text)))) {
+    if (!hasCount) needs.push('필요한 수량');
+    if (!size && /상자|포장|박스|완충재/.test(request)) needs.push('상자 규격');
+    else if (!size && /시제품|제작|인쇄/.test(request)) needs.push('제품 규격');
+    if (!booking && !hasDay && !/(?:이번|다음|다다음)\s*(?:주|달)|주말|월말|월초/.test(request)) needs.push('희망 일정');
+  }
+  if (discount) checks.push('할인 적용 여부');
+  if (!checks.length) return '문의해 주셔서 감사합니다. 자세한 내용을 확인해 안내드리겠습니다.';
+  const ask = needs.length ? needs.join(', ') + (/날짜$/.test(needs.at(-1)) ? '를' : '을') + ' 알려 주실 수 있을까요? ' : '';
+  return ask + checks.join(', ') + (/가격$|견적$/.test(checks.at(-1)) ? '을' : '를') + ' 확인해 안내드릴게요.';
 }
 // 마지막 수신의 의도와 연락 시기를 따로 판단한다. 확인이 필요한 대화에는 문안을 붙이지 않는다.
 function inquiryIntent(text) {
@@ -201,8 +320,8 @@ function lead(g, ctx) {
   const detail = [reason, last.날짜 + ' ' + last.방향 + ' 기록을 확인했습니다.',
     latest && '관련 견적 ' + latest.판 + '판 (' + latest.상태 + ') ' + compact(latest.합의내용 || '').slice(0, 100),
     follow?.안내자료 && '함께 확인할 자료  ' + follow.안내자료].filter(Boolean).join('\n');
-  const known = direct && replyFor(question.내용, ctx.facts);
-  const body = direct ? known || directReply(question.내용, ctx.canon?.pricing) :
+  const known = direct && !/재고/.test(question.내용) && replyFor(question.내용, ctx.facts);
+  const body = direct ? directReply(question.내용, ctx.canon?.pricing, known) :
     due?.[1] === '재주문 예정일' ? '다시 주문하실 시기가 되었는데 이번에도 같은 내용으로 준비해 드릴까요?' :
     due ? '약속드린 대로 진행에 필요한 내용을 함께 확인해 볼까요?' :
     '앞서 보내 드린 안내에서 궁금한 점이나 조정이 필요한 부분이 있으실까요?';

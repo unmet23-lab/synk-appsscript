@@ -549,3 +549,245 @@ test('이미 연락한 대기자의 원본 기록을 지키고 중복 명단과 
     assert.ok(wait({}, {}, { 대기자: [{ ...first, ...value }, second] }).blocked);
   }
 });
+
+test('꽃 예약과 배송 문의에서 알려 준 시간과 예산은 다시 묻지 않고 배송 가능 여부를 지어내지 않는다',()=>{
+  const reply=(내용,facts)=>one('lead',{문의:[{...inquiry,내용,동의:''}]},{facts}).draft.split('\n').slice(1).join('\n');
+  const pink=reply('12월 16일 저녁 6시에 찾아갈 분홍 꽃다발이 필요해요. 오늘 예약하면 할인되나요?');
+  assert.match(pink,/예산/);assert.match(pink,/할인 적용 여부/);
+  assert.doesNotMatch(pink,/수령 시간|날짜|할인해|예약이 확정/);
+  const delivery='12월 23일에 노란 꽃다발을 5만 원 안에서 배송받을 수 있나요?';
+  assert.match(reply(delivery),/배송이 가능한지/);
+  assert.doesNotMatch(reply(delivery),/배송이 가능합니다|예산|매장/);
+  const pickup=reply(delivery,new Map([['배송',{field:'배송',value:'매장 수령만 가능합니다.'}]]));
+  assert.match(pickup,/매장 수령만/);assert.match(pickup,/직접 들르실/);
+  assert.doesNotMatch(reply('내일 오후 3시 예약 가능한가요?'),/알려 주시면/);
+  assert.match(reply('내일 예약 가능한가요?'),/시간을 알려/);
+  assert.match(reply('오후 4시 방문할 수 있나요?'),/날짜를 알려/);
+  assert.match(reply('예약 가능한가요?'),/날짜와 시간/);
+});
+test('제작 견적에서 받은 수량과 규격은 다시 묻지 않고 추가 요청의 도면 판본과 합의 범위를 먼저 확인한다',()=>{
+  const reply=내용=>one('lead',{문의:[{...inquiry,내용,동의:''}]}).draft.split('\n').at(-1);
+  const quote=reply('종이 완충재 시제품 20개 제작 견적을 받을 수 있나요?');
+  assert.match(quote,/상자 규격.*희망 일정/);
+  assert.doesNotMatch(quote,/수량/);
+  assert.doesNotMatch(reply('100x120mm 상자 20개 12월 23일 견적 문의'),/알려 주시면/);
+  assert.match(reply('상자 제작 견적 문의'),/수량.*상자 규격.*희망 일정/);
+  const change=reply('같은 도면으로 시제품 10개 추가 제작이 가능한가요?');
+  assert.match(change,/도면의 번호나 버전.*합의 범위.*별도 견적/);
+  assert.doesNotMatch(change,/추가 비용이 발생|제작 가능합니다/);
+  assert.doesNotMatch(reply('도면 v2로 10개 추가 제작이 가능한가요?'),/버전을 알려/);
+});
+
+test('백일 촬영과 상자 규격, 단가와 달력 날짜를 서로 잘못 읽지 않는다',()=>{
+  const reply=내용=>one('lead',{문의:[{...inquiry,동의:'',내용}]}).draft.split('\n').slice(1).join('\n');
+  for(const when of ['100일 촬영','2월 30일','12/0','2.5cm']) assert.match(reply(when+' 오후 3시 예약 문의'),/날짜/,when);
+  for(const when of ['오늘 저녁 6시','토요일 정오','12/16 자정','１２월 １６일 １８：３０','내일 여섯 시']) {
+    assert.doesNotMatch(reply(when+' 예약 문의'),/날짜|시간/,when);
+  }
+  for(const when of ['내일 2시간','내일 24:60','내일 25시','내일 9:89']) assert.match(reply(when+' 예약 문의'),/시간/,when);
+  for(const item of ['100x120 상자','A4 박스','12/23 상자','1장당 인쇄','1개월']) assert.match(reply(item+' 제작 견적 문의'),/수량/,item);
+  for(const item of ['8.6x5.2cm 명함 200매','2.5cm 스티커 500장','1.0mm 아크릴 시제품 10개']) {
+    const body=reply(item+' 인쇄 견적 문의');
+    assert.match(body,/희망 일정/,item);assert.doesNotMatch(body,/수량/,item);
+  }
+  const multi=reply('엽서 100장 가격과 택배 가능 여부 알려주세요');
+  assert.match(multi,/가격/);assert.match(multi,/배송/);
+  for(const text of ['12월 16일 원하는 시간에 찾아갈 꽃다발 예약 가능한가요?', '내일 저녁 6시에 픽업할 꽃다발이 원래 할인되나요?', '신입사원 축하 꽃다발 내일 6시 수령 예약 가능한가요?'])assert.match(reply(text),/예산/,text);
+  assert.doesNotMatch(reply('3만 원 꽃다발 내일 오후 4시 예약하면 할인되나요?'),/예산|수령 시간|날짜/);
+  assert.match(reply('머그컵 가격과 재고도 알려 주세요.'),/가격.*재고/);
+});
+
+
+test('날짜와 기간, 인원 범위, 원단 두께, 품목을 꾸미는 한글을 구별한다',()=>{
+  const reply=내용=>one('lead',{문의:[{...inquiry,내용,동의:''}]}).draft.split('\n').at(-1);
+  for(const ask of ['성인 2-3명','오후 2-3시','2박 3일','30일 이용권','7일권','3일 동안','3일 이내','3.5만원','100일 기념 꽃다발']){
+    assert.match(reply(ask+' 예약 가능한가요?'),/날짜/,ask);
+  }
+  for(const ask of ['1.5T 아크릴 시제품 10개','2-3장 인쇄','1.2kg 포장','3.5만원 꽃다발']){
+    assert.match(reply(ask+' 견적 문의'),/희망 일정/,ask);
+  }
+  for(const ask of ['12/16 원하는 시간에 찾아갈','픽업은 12/16.','12월 16일','내일 저녁 6시']){
+    assert.doesNotMatch(reply(ask+' 꽃다발 예약 가능한가요?'),/수령 날짜/,ask);
+  }
+  for(const ask of ['튼튼한 상자','깔끔한 박스','특별한 상자']) assert.match(reply(ask+' 제작 견적 문의'),/수량/,ask);
+  for(const ask of ['한 상자','포장용 두 박스','상자20개']) assert.doesNotMatch(reply(ask+' 제작 견적 문의'),/수량/,ask);
+});
+
+test('점 날짜와 표준 날짜, 입체 규격과 꽃 픽업의 확인 항목을 분리한다',()=>{
+  const reply=내용=>one('lead',{문의:[{...inquiry,내용,동의:''}]}).draft.split('\n').at(-1);
+  for(const when of ['2026. 12. 16.','12. 16.','26.12.16','2026-12-16.','12/16.']) {
+    assert.doesNotMatch(reply(when+' 오후 3시 예약 문의'),/날짜|시간/,when);
+  }
+  assert.doesNotMatch(reply('명함 90x50mm 200매 인쇄 견적 문의드립니다. 희망 일정은 12/16.'),/수량|희망 일정/);
+  for(const item of ['100 x 120 x 80 상자','12. 23 상자','깔끔한 명함','단열 박스','튼튼한 상자','한 부분도 확인할 명함']) {
+    assert.match(reply(item+' 제작 견적 문의'),/수량/,item);
+  }
+  for(const item of ['1.5t 아크릴 시제품 10개','2.5kg 상자 100개','4.5g 상자 20개']){
+    assert.match(reply(item+' 제작 견적 문의'),/희망 일정/,item);
+  }
+  const flower=reply('졸업식 꽃다발 픽업 견적 문의드립니다');
+  assert.match(flower,/수령 날짜.*수령 시간/);
+  assert.doesNotMatch(flower,/희망 일정|규격/);
+  assert.match(reply('꽃다발 3.5만 원 정도로 예약 가능한가요?'),/수령 날짜/);
+});
+
+test('명확한 날짜 다음의 명사와 숫자 수량의 조사를 보존하고 치수 두 축을 함께 해석한다',()=>{
+  const reply=내용=>one('lead',{문의:[{...inquiry,내용,동의:''}]}).draft.split('\n').at(-1);
+  for(const detail of ['매장 방문','개업 꽃다발','인원 2명','장미 꽃다발','부탁드립니다','시간을 정해']){
+    assert.doesNotMatch(reply('12/16 '+detail+' 예약 문의'),/날짜/,detail);
+  }
+  for(const spec of ['12/16 명함 200매 인쇄','12/16 시제품 10개 제작','2026-12-16 매장 인쇄물 10개']){
+    assert.doesNotMatch(reply(spec+' 견적 문의'),/희망 일정|수량/,spec);
+  }
+  for(const when of ['12/24-25','12/24-12/26','12.24-25','2026-12-16','26.12.16']){
+    assert.doesNotMatch(reply(when+' 예약 문의'),/날짜/,when);
+  }
+  for(const n of ['명함 200매면','시제품 10개면','스티커 100장으로','10개예요','100개쯤']){
+    assert.doesNotMatch(reply(n+' 제작 견적 부탁드립니다'),/수량/,n);
+  }
+  const dims=reply('8.6 x 5.2 상자 100개 제작 견적 문의');
+  assert.match(dims,/희망 일정/);assert.doesNotMatch(dims,/규격|수량/);
+});
+
+test('마침표 날짜의 바로 뒤에 적힌 수량과 시간은 날짜에 흡수되지 않는다',()=>{
+  const reply=내용=>one('lead',{문의:[{...inquiry,내용,동의:''}]}).draft.split('\n').at(-1);
+  for(const line of ['12. 16. 50개 상자 100x100mm 제작','12. 16. 20세트 제작','12. 16. 30박스 제작',
+    '12/16 명함 90x50mm 200매 인쇄','12/16 시제품 100x50mm 10개 제작','12/16 A4 전단지 500장 인쇄']){
+    assert.doesNotMatch(reply(line+' 견적 문의'),/희망 일정|수량/,line);
+  }
+  for(const line of ['12. 16. 15:00','12. 16. 3시','12/16 개인 촬영 오후 3시','2026-12-16 매장 방문 오후 3시']){
+    assert.doesNotMatch(reply(line+' 방문 예약 가능한가요?'),/날짜|시간/,line);
+  }
+});
+
+test('월과 일이 있는 기한을 기간으로 지우지 않고 시간 범위는 시각으로 남긴다',()=>{
+  const reply=내용=>one('lead',{문의:[{...inquiry,내용,동의:''}]}).draft.split('\n').at(-1);
+  for (const suffix of ['전까지', '이내', '후', '동안']) {
+    assert.doesNotMatch(reply('12월 16일 '+suffix+' 명함 200매 인쇄 견적 부탁드립니다'),/희망 일정|수량/,suffix);
+  }
+  for (const suffix of ['숙박','대여','기념 꽃다발']) {
+    assert.doesNotMatch(reply('12월 24일 '+suffix+' 예약 가능한가요?'),/날짜/,suffix);
+  }
+  for (const slot of ['오후 2-3시','10-11시','2 - 3 시','2~3시','14-15:00']) {
+    assert.doesNotMatch(reply('내일 '+slot+' 사이 방문 예약 가능한가요?'),/날짜|시간/,slot);
+    assert.match(reply(slot+' 사이 방문 예약 가능한가요?'),/날짜/,slot);
+  }
+});
+
+test('품목 앞 하이픈 날짜와 쉼표 수량, 유니코드 규격을 구분한다',()=>{
+  const reply=내용=>one('lead',{문의:[{...inquiry,내용,동의:''}]}).draft.split('\n').at(-1);
+  for (const spec of ['12-16 상자 100x100mm 50개','12-16 박스 100x100mm 50개','12-16 세트 상품 50개',
+    '12. 16. 1,000개 상자 100x100mm','12. 16. 2,000매 명함 90x50mm','12. 16. 10,000장 전단지 A4']) {
+    assert.doesNotMatch(reply(spec+' 제작 견적 문의'),/희망 일정|수량/,spec);
+  }
+  for (const spec of ['2.5㎝ 스티커','1.5㎜ 아크릴','1.2m 현수막','2.5in 스티커','2.5 inch 앨범','1.5L 용기','1.5㎖ 샘플']) {
+    const result=reply(spec+' 500장 제작 견적 문의');
+    assert.match(result,/희망 일정/,spec);
+    assert.doesNotMatch(result,/수량|제품 규격/,spec);
+  }
+  for (const spec of ['2-3명','2-3장','2-3세트','2-3박스','1.5oz']) assert.match(reply(spec+' 제작 견적 문의'),/희망 일정/,spec);
+});
+
+test('날짜 뒤 시술 등 품목명과 시각 범위의 시작과 끝을 섞지 않는다',()=>{
+  const reply=내용=>one('lead',{문의:[{...inquiry,내용,동의:''}]}).draft.split('\n').at(-1);
+  for (const name of ['시술','시승','시공','시안 확인','시험 촬영','시제품']) {
+    const result=reply('12-16 '+name+' 예약 가능한가요?');
+    assert.doesNotMatch(result,/날짜/,name);
+    assert.match(result,/시간/,name);
+  }
+  assert.doesNotMatch(reply('12-16 시공 견적 문의'),/희망 일정/);
+  for (const slot of ['14:00-15:00','오후 2:30-3:30','오후 2:30 - 3:30','10:05-11:15','2-3시쯤','2-3 시에','2-3시까지','2-3시 반']) {
+    assert.doesNotMatch(reply('내일 '+slot+' 방문 예약 가능한가요?'),/날짜|시간/,slot);
+    assert.match(reply(slot+' 방문 예약 가능한가요?'),/날짜/,slot);
+  }
+});
+
+test('옷과 꽃다발의 M, L 호수 앞에 적힌 날짜와 시각은 길이나 용량에 넣지 않는다',()=>{
+  const reply=내용=>one('lead',{문의:[{...inquiry,내용,동의:''}]}).draft.split('\n').at(-1);
+  for(const when of ['12/24 M 사이즈','2026-12-16 L 사이즈','12. 16 M 사이즈','12.16 M 사이즈','12/24 M','12-16 L']) {
+    assert.doesNotMatch(reply(when+' 꽃다발 오후 3시 방문 예약 가능한가요?'),/수령 날짜|수령 시간/,when);
+    assert.doesNotMatch(reply(when+' 단체티 50장 제작 견적 문의'),/희망 일정|수량/,when);
+  }
+  assert.doesNotMatch(reply('내일 14:00 L 사이즈 꽃다발 방문 예약 가능한가요?'),/수령 시간/);
+  for(const size of ['1.2m','1.2 m','8.6 x 5.2m','1.2m 사이즈','2.5 in','1.5 L','1.5L','1.5 ℓ']) {
+    const result=reply('규격: '+size+' 용기 10개 제작 견적 문의');
+    assert.match(result,/희망 일정/,size);
+    assert.doesNotMatch(result,/제품 규격|수량/,size);
+  }
+});
+
+test('항목 뒤에 바로 붙은 날짜를 시각의 분과 구별한다',()=>{
+  const reply=내용=>one('lead',{문의:[{...inquiry,내용,동의:''}]}).draft.split('\n').at(-1);
+  for(const field of ['수령일:12/24','예약일:12-16','희망일：12.24','날짜: 12/24']) {
+    assert.doesNotMatch(reply(field+' 꽃다발 오후 3시 방문 예약 가능한가요?'),/수령 날짜|수령 시간/,field);
+  }
+  for(const field of ['날짜:12-16 시공','납기:12.24 명함 200매','납기:12/24 상자 50개']) {
+    assert.doesNotMatch(reply(field+' 견적 문의'),/희망 일정/,field);
+  }
+  for(const field of ['시간:2-3시','시간:14:00','시간:3시','시간:14:00-15:00','시간:2:30-3:30','시간: 14:00-15:00']) {
+    const result=reply(field+' 방문 예약 문의');
+    assert.match(result,/날짜/,field);
+    assert.doesNotMatch(result,/시간/,field);
+  }
+});
+
+test('점 날짜 뒤에 띄어 쓴 상품 호수와 용량을 구분하고 수치 뒤 사이즈 설명을 보존한다',()=>{
+  const reply=내용=>one('lead',{문의:[{...inquiry,내용,동의:''}]}).draft.split('\n').at(-1);
+  for(const size of ['M','L','m 사이즈','l 사이즈','M 사이즈']) {
+    assert.doesNotMatch(reply('12.16 '+size+' 꽃다발 오후 3시 방문 예약 가능한가요?'),/수령 날짜|수령 시간/,size);
+    assert.doesNotMatch(reply('12.16 '+size+' 단체티 50장 제작 견적 문의'),/희망 일정|수량/,size);
+  }
+  for(const spec of ['규격: 1.5 L 사이즈','1.5 L 사이즈','1.2 m 사이즈','규격: 2.50 L','용량 1.25 L','1.25 L','1.25L','규격 12.16 m']) {
+    const result=reply(spec+' 용기 10개 제작 견적 문의');
+    assert.match(result,/희망 일정/,spec);
+    assert.doesNotMatch(result,/수량|제품 규격/,spec);
+  }
+});
+
+test('시간 범위의 조사나 어미 때문에 시각이 날짜로 바뀌지 않는다',()=>{
+  const reply=내용=>one('lead',{문의:[{...inquiry,내용,동의:''}]}).draft.split('\n').at(-1);
+  for (const slot of ['2-3시는','14-15시는','2-3시나 4-5시','2-3시도','2-3시가','2-3시만','2-3시라도','2-3시인데','2-3시로는','2 - 3 시는']) {
+    assert.doesNotMatch(reply('내일 '+slot+' 방문 예약 가능한가요?'),/날짜|시간/,slot);
+    const result=reply(slot+' 방문 예약 가능한가요?');
+    assert.match(result,/날짜/,slot);
+    assert.doesNotMatch(result,/시간/,slot);
+  }
+  for(const item of ['시공','시안','시트지','시연','시승','시술']) {
+    assert.doesNotMatch(reply('12-16 '+item+' 100x100mm 50개 제작 견적 문의'),/희망 일정|수량/,item);
+  }
+});
+
+test('숫자에 붙은 시각 단위는 끝말이 달라도 한 시각과 범위에서 똑같이 읽는다',()=>{
+  const reply=내용=>one('lead',{문의:[{...inquiry,내용,동의:''}]}).draft.split('\n').at(-1);
+  for (const ending of ['엔','인가요','까진','부턴','께','쯤엔','여도','라서','랍니다','쯤으로','이면','밖에','밖에는','에만','든지','쯤이요']) {
+    for(const hour of ['3시','2-3시','14-15시']) {
+      const slot=hour+ending;
+      const when=reply(slot+' 방문 예약 가능한가요?');
+      assert.doesNotMatch(when,/시간/,slot);
+      assert.match(when,/날짜/,slot);
+      assert.doesNotMatch(reply('내일 '+slot+' 방문 예약 가능한가요?'),/날짜|시간/,slot);
+    }
+  }
+  for(const hour of ['2-3 시엔','2-3 시이후','2-3 시이나','2-3 시전에','2-3 시인가요','2-3 시까진','2 - 3 시부턴']) {
+    assert.doesNotMatch(reply('내일 '+hour+' 방문 예약 가능한가요?'),/날짜|시간/,hour);
+  }
+  for(const item of ['시술','시안','시공','시트지','시제품','시승','시험 촬영']) {
+    const result=reply('12-16 '+item+' 방문 예약 문의');
+    assert.doesNotMatch(result,/날짜/,item);
+    assert.match(result,/시간/,item);
+  }
+});
+
+test('두 자리 연도 뒤에 시술이나 매장을 적어도 날짜가 보존된다',()=>{
+  const reply=내용=>one('lead',{문의:[{...inquiry,내용,동의:''}]}).draft.split('\n').at(-1);
+  for (const date of ['26.12.16','26-12-16','26/12/16','26. 12. 16.']) {
+    for(const product of ['시술','시승','시공','매장','명함','상자']) {
+      const answer=reply(date+' '+product+' 방문 예약 문의');
+      assert.doesNotMatch(answer,/날짜/,date+' '+product);
+      assert.match(answer,/시간/,date+' '+product);
+    }
+  }
+  for(const amount of ['1,000개','10개','20세트','200매']) {
+    assert.doesNotMatch(reply('12. 16. '+amount+' 상자 90x50mm 제작 견적 문의'),/일정|수량/,amount);
+  }
+});
