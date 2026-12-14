@@ -17,8 +17,15 @@ const good = () => ({ version: 1, commit, manifestDigest: manifest.digest, expec
 function scratch(t) { const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'conditional-qa-test-')); t.after(() => { if (!c.within(os.tmpdir(), dir) || fs.lstatSync(dir).isSymbolicLink()) throw Error('Unsafe test cleanup'); fs.rmSync(dir, { recursive: true, force: true }); }); return dir; }
 
 test('all 113 original cases have one concrete route and a live source file', () => {
-  assert.equal(check(root), 450);
-  assert.deepEqual(Object.fromEntries(['windows', 'linux', 'local'].map(route => [route, manifest.cases.filter(row => row.route === route).length])), { windows: 250, linux: 17, local: 183 });
+  assert.equal(check(root), 451);
+  assert.deepEqual(Object.fromEntries(['windows', 'linux', 'local'].map(route => [route, manifest.cases.filter(row => row.route === route).length])), { windows: 250, linux: 17, local: 184 });
+});
+test('한국어 주문 캡처는 실제 Windows 인식기가 있는 로컬에서 검사한다', () => {
+  const ocr = manifest.cases.find(row => row.id === 'S451');
+  assert.equal(ocr.file, 'desktop/tests/estimate-chat-ocr.test.cjs');
+  assert.equal(ocr.name, 'Windows 한국어 OCR이 가상 케이크 문의를 PNG와 JPEG에서 읽는다');
+  assert.equal(ocr.route, 'local');
+  assert.equal(ocr.profile, 'default');
 });
 test('Windows queue and Chief path checks have exact routes, including the case-sensitive folder fixture', () => {
   for (const [file, routes] of [

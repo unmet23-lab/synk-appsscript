@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "expectedCount": 450,
+  "expectedCount": 451,
   "sourceRuns": [
     41277757203,
     41284837729
@@ -3604,6 +3604,14 @@
       "name": "GC6 이웃: 허용 폴더 안의 로컬 정션과 끊어진 정션은 예전처럼 실제 자리로 판정한다",
       "group": "Windows 전용",
       "route": "windows",
+      "profile": "default"
+    },
+    {
+      "id": "S451",
+      "file": "desktop/tests/estimate-chat-ocr.test.cjs",
+      "name": "Windows 한국어 OCR이 가상 케이크 문의를 PNG와 JPEG에서 읽는다",
+      "group": "Windows 한국어 OCR",
+      "route": "local",
       "profile": "default"
     }
   ]
