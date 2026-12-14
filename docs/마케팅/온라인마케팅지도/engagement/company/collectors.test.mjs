@@ -990,6 +990,63 @@ test('an owner check that ends in an error drops the earlier pass too', async ()
   assert.equal(mineCalls(calls), before + 1, 'channel collection asks again');
 });
 
+test('a handle address is looked up again for window reports even while the registered channel has a pass', async () => {
+  const cache = createYoutubeOwnerCache(), calls = [];
+  const connection = { id: 'yt-1', platform: 'youtube', url: 'https://youtube.com/@synk', externalId: CHANNEL_ID };
+  const credentials = { accessToken: 'window-token', refreshToken: 'grant-1', scope: 'https://www.googleapis.com/auth/yt-analytics.readonly' };
+  let handleOwner = CHANNEL_ID;
+  const fetchImpl = async raw => {
+    const url = new URL(raw); calls.push(url);
+    if (url.origin === 'https://youtubeanalytics.googleapis.com') return ok({ kind: 'youtubeAnalytics#resultTable', columnHeaders: windowHeaders, rows: [[10, 5, 50, 1, 0, 0]] });
+    if (url.pathname.endsWith('/channels')) return ok({ items: url.searchParams.has('mine') ? [{ id: CHANNEL_ID }] : url.searchParams.get('part') === 'id' ? [{ id: handleOwner }] : [youTubeChannel({ id: handleOwner })] });
+    if (url.pathname.endsWith('/playlistItems')) return ok({ items: [{ contentDetails: { videoId: VIDEO_A } }] });
+    return ok({ items: [video(VIDEO_A)] });
+  };
+  await collectChannel(connection, credentials, { fetchImpl, youtubeOwnerCache: cache });
+  assert.equal(cache.start(connection, credentials).verified(CHANNEL_ID), true);
+  handleOwner = OTHER_CHANNEL;
+  const analyticsBefore = calls.filter(url => url.origin === 'https://youtubeanalytics.googleapis.com').length;
+  await assert.rejects(collectYoutubeWindows(connection, credentials, { videos: windowVideos.slice(0, 1), fetchImpl, youtubeOwnerCache: cache }), error => error.code === 'ACCOUNT_MISMATCH');
+  assert.equal(calls.filter(url => url.origin === 'https://youtubeanalytics.googleapis.com').length, analyticsBefore, 'no analytics report is asked for a handle that moved');
+});
+
+test('a record and an address naming different channels are refused before any owner-checked request', async () => {
+  const calls = [], connection = { id: 'yt-1', platform: 'youtube', url: `https://youtube.com/channel/${OTHER_CHANNEL}`, externalId: CHANNEL_ID };
+  const credentials = { accessToken: 'token-a', refreshToken: 'grant-1', accountId: OTHER_CHANNEL, scope: 'https://www.googleapis.com/auth/yt-analytics.readonly' };
+  const fetchImpl = ownerFetch(calls, () => [OTHER_CHANNEL]);
+  await assert.rejects(collectChannel(connection, credentials, { fetchImpl, youtubeOwnerCache: createYoutubeOwnerCache() }), error => error.code === 'ACCOUNT_MISMATCH');
+  await assert.rejects(collectYoutubeWindows(connection, credentials, { videos: windowVideos.slice(0, 1), fetchImpl, youtubeOwnerCache: createYoutubeOwnerCache() }), error => error.code === 'ACCOUNT_MISMATCH');
+  assert.equal(calls.length, 0);
+});
+
+test('the recorded account a YouTube read started with is the one it compares, even if the object changes mid-flight', async () => {
+  const connection = { id: 'yt-1', platform: 'youtube', url: 'https://youtube.com/@synk' };
+  for (const read of [
+    (credentials, fetchImpl, cache) => collectChannel(connection, credentials, { fetchImpl, youtubeOwnerCache: cache }),
+    (credentials, fetchImpl, cache) => collectYoutubeWindows(connection, credentials, { videos: windowVideos.slice(0, 1), fetchImpl, youtubeOwnerCache: cache }),
+  ]) {
+    const calls = [], cache = createYoutubeOwnerCache();
+    const credentials = { accessToken: 'token-a', refreshToken: 'grant-1', accountId: OTHER_CHANNEL, scope: 'https://www.googleapis.com/auth/yt-analytics.readonly' };
+    const fetchImpl = async raw => { credentials.accountId = CHANNEL_ID; const url = new URL(raw); calls.push(url); return ok({ items: url.searchParams.has('mine') ? [{ id: CHANNEL_ID }] : url.searchParams.get('part') === 'id' ? [{ id: CHANNEL_ID }] : [youTubeChannel()] }); };
+    await assert.rejects(read(credentials, fetchImpl, cache), error => error.code === 'ACCOUNT_MISMATCH');
+    assert.equal(mineCalls(calls), 0);
+    assert.equal(cache.start(connection, { ...credentials, accountId: OTHER_CHANNEL }).verified(CHANNEL_ID), false);
+    assert.equal(cache.start(connection, credentials).verified(CHANNEL_ID), false);
+  }
+});
+
+test('letting an old failure go from a full cache still keeps every check that started before it from storing a pass', async () => {
+  const cache = createYoutubeOwnerCache({ max: 1 }), a = { id: 'yt-a' }, b = { id: 'yt-b' }, token = { accessToken: 'token-a' };
+  const slow = cache.start(a, token);
+  cache.start(a, token).failed(CHANNEL_ID);
+  cache.start(b, token).failed(CHANNEL_ID);
+  slow.passed(CHANNEL_ID);
+  assert.equal(cache.start(a, token).verified(CHANNEL_ID), false, 'the slow good answer does not come back');
+  const fresh = cache.start(a, token);
+  fresh.passed(CHANNEL_ID);
+  assert.equal(cache.start(a, token).verified(CHANNEL_ID), true, 'a check started afterwards can pass');
+});
+
 test('YouTube window reports skip both channel reads once this connection passed the owner check for the registered id', async () => {
   const cache = createYoutubeOwnerCache(), calls = [];
   const connection = { id: 'yt-1', platform: 'youtube', url: `https://youtube.com/channel/${CHANNEL_ID}`, connectionVersion: 1 };

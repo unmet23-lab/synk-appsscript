@@ -11,13 +11,14 @@ import {instagramIdentity} from './meta-connection.mjs';
 // start() fixes the identity when a reader begins, before any request, so a credentials or connection object changed while
 // a request is in flight cannot store its pass under another key. Every owner check that does not pass (a different
 // channel, or a request that failed) drops the earlier pass, and a pass is never stored when a check of the same key failed
-// after this one started, so a slow good answer cannot bring back a pass another reader just dropped.
+// after this one started, so a slow good answer cannot bring back a pass another reader just dropped. When an old failure is
+// let go to keep the memory small, every check that started before it loses the right to store a pass instead.
 export const YOUTUBE_OWNER_CACHE_MS = 6 * 60 * 60000;
 const OWNER_DROP_MEMORY_MS = 10 * 60000;
 export function createYoutubeOwnerCache({ ttlMs = YOUTUBE_OWNER_CACHE_MS, now = () => Date.now(), max = 500 } = {}) {
   const rows = new Map(), dropped = new Map();
-  let sequence = 0;
-  const trim = (map, stale) => { if (map.size < max) return; for (const [k, value] of map) if (stale(value) || map.size >= max) map.delete(k); };
+  let sequence = 0, droppedFloor = 0;
+  const trim = (map, stale, gone = () => {}) => { if (map.size < max) return; for (const [k, value] of map) if (stale(value) || map.size >= max) { gone(value); map.delete(k); } };
   return {
     start(connection, credentials) {
       const identity = JSON.stringify([connection?.id ?? null, connection?.connectionVersion ?? 0, credentials?.refreshToken || credentials?.accessToken || '', credentials?.accountId || '']);
@@ -31,14 +32,14 @@ export function createYoutubeOwnerCache({ ttlMs = YOUTUBE_OWNER_CACHE_MS, now = 
         },
         passed(channelId) {
           const k = key(channelId);
-          if ((dropped.get(k)?.sequence || 0) > ticket) return;
+          if (ticket < droppedFloor || (dropped.get(k)?.sequence || 0) > ticket) return;
           trim(rows, until => until <= now());
           rows.set(k, now() + ttlMs);
         },
         failed(channelId) {
           const k = key(channelId);
           rows.delete(k);
-          trim(dropped, row => row.at <= now() - OWNER_DROP_MEMORY_MS);
+          trim(dropped, row => row.at <= now() - OWNER_DROP_MEMORY_MS, row => { droppedFloor = Math.max(droppedFloor, row.sequence); });
           dropped.set(k, { sequence: ++sequence, at: now() });
         },
       };
@@ -290,6 +291,7 @@ async function youtube(channel, credentials, request, recent, owner = {}) {
   // An owner-checked read compares against the channel id the record already holds even when its address is a handle,
   // and a connection recorded for another YouTube channel is refused before any request spends quota.
   const owned = accessToken && !publicOnly, registered = channel.externalId || (owned ? owner.registered : null);
+  if (owned && channel.externalId && owner.registered && channel.externalId !== owner.registered) throw mismatch();
   if (owned && registered && credentials.accountId && credentials.accountId !== registered) throw mismatch();
   const response = await api('channels', { part: 'snippet,statistics,contentDetails', ...(channel.externalId ? { id: channel.externalId } : { forHandle: channel.handle }) });
   const item = response.items?.[0];
@@ -737,6 +739,7 @@ export async function collectYoutubeWindows(input, credentials = {}, options = {
   const accessToken = typeof credentials.accessToken === 'string' ? credentials.accessToken.trim() : '';
   if (!accessToken || credentials.publicOnly === true || !youtubeAnalyticsScope(credentials)) throw new CollectorError('AUTH_REQUIRED', 'YouTube 분석 수치는 채널 주인 계정으로 연결하고 YouTube 분석 권한을 허락해야 받을 수 있어요.');
   // The owner-check identity is fixed now, before any request, so a credentials object changed mid-flight cannot store a pass.
+  credentials = { ...credentials };
   const ticket = options.youtubeOwnerCache?.start(typeof input === 'object' ? input : null, credentials);
   const wanted = (Array.isArray(videos) ? videos : []).filter(video => /^[A-Za-z\d_-]{11}$/.test(video?.externalId || '') && WINDOW_DATE.test(video.startDate || '') && WINDOW_DATE.test(video.endDate || '') && video.startDate <= video.endDate).slice(0, 50);
   const fetchedAt = () => new Date().toISOString();
@@ -744,12 +747,14 @@ export async function collectYoutubeWindows(input, credentials = {}, options = {
   const request = makeRequester({ fetchImpl, signal }), auth = { headers: { Authorization: `Bearer ${accessToken}` } };
   const api = (path, params) => request(endpoint('https://www.googleapis.com', `/youtube/v3/${path}`, params), auth);
   const registered = channel.externalId || registeredYoutubeId(input);
-  // A connection recorded for another YouTube channel is refused before any request spends quota.
+  // A record and an address that name different channels, or a connection recorded for another YouTube channel, are refused
+  // before any request spends quota.
+  if (channel.externalId && registeredYoutubeId(input) && channel.externalId !== registeredYoutubeId(input)) throw mismatch();
   if (registered && credentials.accountId && credentials.accountId !== registered) throw mismatch();
   let channelId;
-  // An owner check this connection already passed for the registered channel id proves the channel exists and is
-  // owned, so neither channels.list read is repeated.
-  if (registered && ticket?.verified(registered)) channelId = registered;
+  // An owner check this connection already passed for the channel id in the address proves the channel exists and is owned,
+  // so neither channels.list read is repeated. A handle address is looked up every time, since a handle can move.
+  if (channel.externalId && ticket?.verified(channel.externalId)) channelId = channel.externalId;
   else {
     const found = await api('channels', { part: 'id', ...(channel.externalId ? { id: channel.externalId } : { forHandle: channel.handle }) });
     channelId = found.items?.[0]?.id;
@@ -794,7 +799,11 @@ export async function collectChannel(input, credentials = {}, options = {}) {
   if (typeof fetchImpl !== 'function') throw new CollectorError('INVALID_CONFIG', '수집을 시작하지 못했어요.');
   const recent = recentWindow(options, credentials);
   const request = makeRequester({ fetchImpl, signal });
-  if (channel.platform === 'youtube') return recentResult(await youtube(channel, credentials, request, recent, { ticket: options.youtubeOwnerCache?.start(typeof input === 'object' ? input : null, credentials), registered: registeredYoutubeId(input) }), recent);
+  // The YouTube reader works from a copy taken now, so a credentials object changed while a request is in flight changes nothing.
+  if (channel.platform === 'youtube') {
+    const fixed = { ...credentials };
+    return recentResult(await youtube(channel, fixed, request, recent, { ticket: options.youtubeOwnerCache?.start(typeof input === 'object' ? input : null, fixed), registered: registeredYoutubeId(input) }), recent);
+  }
   if (channel.platform === 'tiktok') return recentResult(await tiktok(channel, credentials, request, recent), recent);
   if (channel.platform === 'instagram') return recentResult(await instagram(channel, credentials, request, recent), recent);
   if (channel.platform === 'facebook') return recentResult(await facebook(channel, credentials, request, recent), recent);
