@@ -1818,6 +1818,7 @@ test('63. (GA13) 같은 밀리초에 예약한 A · B — B가 먼저 확정(또
   }
   // 내 예약 전에 로컬 닫기로 닫힌 옛 항목은 다시 보내기를 막지 않는다
   const 판 = 판짜기(t);
+  t.mock.timers.enable({ apis: ['Date'], now: Date.now() }); // 닫기와 재예약의 시각이 같아도 순서를 구별한다.
   await 보내둠(판, 'ga13c');
   await 승인.닫기({ 묶음: 'ga13c', 까닭: '다시 보냄', 장부: 판.장부, env: 판.env, fetchImpl: 가짜().fetchImpl });
   const 다시 = await 승인.보내기({ 대상, 묶음: 'ga13c', 장부: 판.장부, env: 판.env, fetchImpl: 가짜().fetchImpl });

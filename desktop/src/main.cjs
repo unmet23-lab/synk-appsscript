@@ -1,5 +1,5 @@
 'use strict';
-const {app,BrowserWindow,WebContentsView,ipcMain,session,protocol,Menu,Tray,shell,dialog,safeStorage,screen,globalShortcut,clipboard,Notification,systemPreferences,desktopCapturer}=require('electron');
+const {app,BrowserWindow,WebContentsView,ipcMain,session,protocol,Menu,Tray,shell,dialog,safeStorage,screen,globalShortcut,clipboard,Notification:NativeNotification,systemPreferences,desktopCapturer}=require('electron');
 const fs=require('node:fs'),path=require('node:path'),{spawn}=require('node:child_process');
 
 // 아래 대형 기능 모듈은 실제로 부를 때 처음 require한다(기동 시 동기 로딩을 줄인다). 두 번째부터는 require.cache가 같은 모듈을 돌려준다
@@ -11,7 +11,7 @@ const createSolioByokProviders=(...args)=>require('./solio-byok-providers.cjs').
 const {CLIENTS,DEV_URLS,PLATFORM_ENTRY,identity,sourceScope}=require('./catalog.cjs');
 const {safeEntry,assertSender,trustedEntry,worldNotificationAllowed,preferences,allowedNavigation,externalDestination,contentSecurityPolicy,nativeContentSecurityPolicy}=require('./security.cjs');
 const {createClientLifecycle}=require('./client-lifecycle.cjs');
-const {resolveProgramRoot}=require('./program-root.cjs');
+const {resolveProgramRoot,ownsNativeNotifications}=require('./program-root.cjs');
 const {loadDevelopmentReleases}=require('./local-releases.cjs');
 const {createNativeContent}=require('./native-content.cjs');
 const {createConnectionContent,connectionContentSecurityPolicy}=require('./connection-content.cjs');
@@ -119,6 +119,12 @@ const teacherPreview=createTeacherPreview({packaged,mode:runtime.mode,clientId:r
 const smokeArtifacts=smoke?(packaged?path.join(app.getPath('temp'),'SYNK Desktop Smoke',current.sessionScope):path.join(__dirname,'..','artifacts')):null;
 const authConfig=configuration(runtime.mode==='development'&&!runtime.auth?.clients?.[runtime.clientId]?null:runtime.auth,runtime.clientId,runtime.mode);
 const teacherAuthConfig=runtime.clientId==='messenger'?configuration(runtime.auth?.clients?.teacher?runtime.auth:null,'teacher',runtime.mode):null;
+// Decide before any support probe, including the automatic care reminder check.
+const nativeNotifications=ownsNativeNotifications({
+  platform:process.platform,packaged,smoke:smoke||process.argv.includes('--synk-smoke'),
+  executable:process.execPath,executableName:current.executableName,env:process.env,getHome:()=>app.getPath('home')
+});
+const Notification=nativeNotifications?NativeNotification:Object.freeze({isSupported:()=>false});
 app.setName(current.productName);
 // 소스 실행은 current가 '.source' 범위라 이 폴더(그리고 이 폴더로 잡는 단일 실행 잠금)와 작업 표시줄 ID가 설치된 Preview와 갈린다(catalog.cjs sourceScope).
 app.setPath('userData',path.join(app.getPath('appData'),'SYNK Desktop',current.sessionScope+(smoke?'.smoke':'')));
@@ -1768,7 +1774,7 @@ function createWindow(){
   }
   // Same page permissions are not implicit desktop permissions. Media remains unavailable until a deliberate consent flow is implemented.
   // The one exception is WORLD's study reminders: notifications its own trusted page asks for in the main window (security.cjs).
-  const worldNotification=(contents,permission,url,isMainFrame)=>!!window&&!window.isDestroyed()&&contents===window.webContents&&worldNotificationAllowed({clientId:runtime.clientId,permission,url,entry,isMainFrame});
+  const worldNotification=(contents,permission,url,isMainFrame)=>nativeNotifications&&!!window&&!window.isDestroyed()&&contents===window.webContents&&worldNotificationAllowed({clientId:runtime.clientId,permission,url,entry,isMainFrame});
   ownSession.setPermissionRequestHandler((contents,permission,callback,details)=>callback(worldNotification(contents,permission,details?.requestingUrl,details?.isMainFrame)));
   ownSession.setPermissionCheckHandler((contents,permission,_origin,details)=>worldNotification(contents,permission,details?.requestingUrl||contents?.getURL?.(),details?.isMainFrame));
   if(smoke&&runtime.clientId==='platform')ownSession.webRequest.onBeforeRequest({urls:['http://*/*','https://*/*','ws://*/*','wss://*/*']},(details,callback)=>{smokeNetworkRequests.push(details.url);callback({cancel:true});});

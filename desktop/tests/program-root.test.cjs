@@ -1,6 +1,28 @@
 'use strict';
 const {test}=require('node:test'),assert=require('node:assert/strict'),path=require('node:path'),fs=require('node:fs/promises'),os=require('node:os'),crypto=require('node:crypto');
-const {resolveProgramRoot}=require('../src/program-root.cjs');
+const {resolveProgramRoot,ownsNativeNotifications}=require('../src/program-root.cjs');
+
+test('Windows notification registration is reserved for the installed executable, even if a test has the same product name',()=>{
+  const local='C:\\Users\\Example\\AppData\\Local';
+  for(const executableName of ['SYNKPlatformPreview','SYNKWorldPreview','SYNKMessengerPreview']){
+    const root=path.win32.join(local,'Programs',executableName),executable=path.win32.join(root,executableName+'.exe');
+    const options={platform:'win32',env:{LOCALAPPDATA:local},packaged:true,executableName,executable};
+    const disk={lstatSync:file=>({isFile:()=>file===path.win32.join(root,'Uninstall '+executableName+'.exe')}),realpathSync:{native:file=>file}};
+    const allow=(changes={},files=disk)=>ownsNativeNotifications({...options,...changes},files);
+    assert.equal(allow(),true);
+    assert.equal(allow({executable:executable.toLowerCase()}),true);
+    const redirected={...disk,realpathSync:{native:file=>file.replace(local,'D:\\Redirected')}};
+    assert.equal(allow({},redirected),true);
+    assert.equal(allow({executable:executable.replace(local,'D:\\Redirected')},redirected),true);
+    for(const options of [{smoke:true},{packaged:false},{executable:'D:\\qa\\win-unpacked\\'+executableName+'.exe'},
+      {executable:root+'-copy\\'+executableName+'.exe'},{env:{}},{env:{LOCALAPPDATA:'relative'}}]){
+      assert.equal(allow(options),false);
+    }
+    assert.equal(allow({}, {...disk,lstatSync(){throw Error('not installed');}}),false);
+    assert.equal(allow({}, {...disk,realpathSync:{native:file=>file===executable?'D:\\qa\\win-unpacked\\'+executableName+'.exe':file}}),false);
+    assert.equal(allow({platform:'darwin',packaged:false}),true);
+  }
+});
 const {createInstallations,installationPaths}=require('../src/installations.cjs');
 const resolve=(env,getHome)=>resolveProgramRoot({platform:'win32',env,getHome});
 test('explicit LocalAppData wins, including redirected drive and UNC paths',()=>{

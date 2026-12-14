@@ -23,4 +23,24 @@ function resolveProgramRoot({platform,env={},getHome}={}) {
   if(!profile)throw unavailable('INSTALLATION_ROOT_UNAVAILABLE');
   return path.win32.join(profile,'AppData','Local','Programs');
 }
-module.exports={resolveProgramRoot};
+// Electron 44 for Windows can create a Start Menu shortcut and register a toast
+// activator even on Notification.isSupported(). The shortcut name comes from the
+// executable product name, so an isolated userData folder or AppID cannot protect it.
+function ownsNativeNotifications({platform,packaged,smoke,executable,executableName,env,getHome},fs=require('node:fs')) {
+  if(platform!=='win32')return true;
+  if(!packaged||smoke||!executableName||!executable)return false;
+  try {
+    const win=path.win32;
+    const programs=resolveProgramRoot({platform,env,getHome});
+    const root=win.join(programs,executableName),file=executableName+'.exe';
+    // A redirected user profile may put Programs on a different volume. Resolve
+    // only that parent, not a link which redirects this product into a QA build.
+    const physical=win.join(fs.realpathSync.native(programs),executableName,file).toLowerCase();
+    const launched=win.normalize(executable).toLowerCase();
+    if(launched!==win.join(root,file).toLowerCase()&&launched!==physical)return false;
+    // Unpacked builds also have synk-install.json. Only the installer adds the uninstaller.
+    if(!fs.lstatSync(win.join(root,'Uninstall '+executableName+'.exe')).isFile())return false;
+    return fs.realpathSync.native(executable).toLowerCase()===physical;
+  } catch {return false;}
+}
+module.exports={resolveProgramRoot,ownsNativeNotifications};

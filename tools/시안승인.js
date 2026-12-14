@@ -694,12 +694,18 @@ async function 보내기(o = {}) {
     // ① 텔레그램을 부르기 전에 토큰을 sending으로 먼저 등록한다 — 발송 직후 message_id 기록 전에 눌린 버튼도 받기가 알아보고
     //    수신 위치를 전진하지 않은 채 다음 회차로 미룬다(GB2 · GA7)
     let 토큰;
+    // 예약과 확정 사이의 새 결정만 우선한다. 같은 밀리초의 닫기와 재예약도 구별한다.
+    const 결정됨 = (it) => ['approved', 'rejected', 'closed'].includes(it.status);
+    const 예약전결정 = new Map();
     const 예약잠금 = 잠그기(잠금파일, { 기다림ms: 보내기잠금ms });
     if (예약잠금.busy) throw new 받지않음(`state 잠금을 ${보내기잠금ms / 1000}초 안에 잡지 못해 보내지 않았다 — 잠시 뒤 다시`);
     try {
       const 상태 = 상태읽기(판.상태경로);
       낡은발송정리(상태);
       do { 토큰 = crypto.randomBytes(5).toString('hex'); } while (상태.items[토큰]);
+      for (const it of Object.values(상태.items)) {
+        if (it && it.묶음 === o.묶음 && 결정됨(it)) 예약전결정.set(it.token, it.status);
+      }
       상태.seq = (상태.seq || 0) + 1;   // 단조 증가 예약 번호 — 같은 밀리초에 예약해도 차례가 갈린다(GA13)
       상태.items[토큰] = { token: 토큰, seq: 상태.seq, 묶음: o.묶음, chat_id: 대상채팅(o.대상 || 기본대상), 후보: 이름들, predictionEvents, ...화면, status: 'sending', sentAt: new Date().toISOString() };
       예약잠금.지키기();
@@ -747,8 +753,7 @@ async function 보내기(o = {}) {
           const 더늦은 = (it) => ((Number(it.seq) || 0) || (Number(앞.seq) || 0)
             ? (Number(it.seq) || 0) > (Number(앞.seq) || 0) : String(it.sentAt || '') > String(앞.sentAt || ''));
           // 내가 예약한 뒤 이미 결정 · 종료된 항목이 있으면(더 늦은 예약이거나, 내 예약 뒤에 결정됨) 그 결정을 덮지 않는다(GA13)
-          const 확정후 = (it) => ['approved', 'rejected', 'closed'].includes(it.status)
-            && (더늦은(it) || String(it.decidedAt || it.closedAt || '') >= String(앞.sentAt || ''));
+          const 확정후 = (it) => 결정됨(it) && (더늦은(it) || 예약전결정.get(it.token) !== it.status);
           if (다른.some(확정후) || 다른대기.some(더늦은)) {
             // 더 늦게 예약한 시안이 먼저 확정됐거나 그 묶음이 이미 결정됐다 — 늦게 돌아온 옛 발송인 내가 물러난다(GC6 · GA13)
             내상태 = 'superseded';

@@ -60,7 +60,12 @@ async function runMain({packaged,clientId,mode='development',argv=[]}){
   class Tray extends EventEmitter{setToolTip(text){seen.trays.push(text);}setContextMenu(){}isDestroyed(){return false;}destroy(){}}
   const session=fakeSession(),display={workArea:{x:0,y:0,width:1920,height:1080}};
   const electron={app,BrowserWindow:Window,Tray,ipcMain:{removeHandler(){},handle:(name,handler)=>handlers.set(name,handler)},session:{fromPartition:name=>{seen.partitions.push(name);return session;}},protocol:{registerSchemesAsPrivileged(){}},Menu:{setApplicationMenu(){},buildFromTemplate:template=>({template})},shell:{openExternal:async()=>{throw Error('No browser allowed');}},dialog:{},safeStorage:{isEncryptionAvailable:()=>false},screen:{getAllDisplays:()=>[display],getPrimaryDisplay:()=>display},globalShortcut:{register:()=>false,unregister(){}},clipboard:{writeText(){throw Error('No clipboard allowed');}}};
+  seen.nativeChecks=0;
+  electron.Notification={isSupported(){seen.nativeChecks++;return true;}};
   const stubs={...recordingStubs(seen,electron),
+    './care-notifications.cjs':{createCareNotifications({Notification}){return {
+      start(){seen.careSupported=Notification.isSupported();},syncAccount(){},dispose(){}
+    };}},
     'node:fs':{readFileSync:file=>{if(packaged&&file===path.join(appPath,'runtime.json'))return JSON.stringify(runtime);if(!packaged&&file===authFile)return JSON.stringify(raw);throw Error('unexpected read '+file);}},
     'node:child_process':{spawn(){throw Error('No process allowed');}},
     './local-releases.cjs':{loadDevelopmentReleases:()=>[]},
@@ -76,6 +81,13 @@ async function runMain({packaged,clientId,mode='development',argv=[]}){
   return {...seen,userData:paths.userData,sessionData:paths.sessionData,sessionScope:environment.sessionScope};
 }
 
+test('an unpacked Platform and a source launch never ask Electron to register Windows notifications',async()=>{
+  for(const packaged of [true,false]){
+    const result=await runMain({packaged,clientId:'platform'});
+    assert.equal(result.careSupported,false);
+    assert.equal(result.nativeChecks,0);
+  }
+});
 async function runPreview(file,argv){
   const seen=record(),paths={appData,downloads:path.join(root,'Downloads')};let window=null;
   const app=electronApp({packaged:false,seen,paths}),contents=Object.assign(new EventEmitter(),{setWindowOpenHandler(){},getURL:()=>'',send(){}});
