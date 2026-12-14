@@ -68,13 +68,22 @@ test('large upload receipt requires current exact remote source proof for OneDri
 
 test('large upload receipt encrypts exact bytes and rejects remote checksum mismatch and unsafe prior copies', { skip: !crypt }, async t => {
   const f = await fixture(t);
+  // Use the same prior-copy batch as reconcile. Only the bytes change in this fixture.
+  // Inspect the real path before and after the batch. Never cache the manifest or the copy contents.
+  const copies = () => JSON.parse(fs.readFileSync(path.join(f.vault, '상태/OneDrive/copy-manifest.json'), 'utf8'));
+  const root = copies().oneDriveRoot;
+  const lookups = t.mock.method(policy, 'linkPaths');
+  const inspect = () => policy.linkPaths([f.target], { cloudDestinationRoot: root });
+  const links = { root, targets: new Set([path.resolve(f.target).toLowerCase()]), linked: inspect() };
+  assert.equal(links.linked(f.target), false);
+  const options = { ...f.options, prior: { copies, links } };
   assert.throws(() => sourceLocation({ ...f.row, sourceScope: 'fixture' }, f.options.roots), /INVENTORY_INVALID/);
   assert.throws(() => sourceLocation({ ...f.row, sourceRoot: f.root }, f.options.roots), /SCOPE_MISMATCH/);
   assert.throws(() => sourceLocation({ ...f.row, bytes: policy.MAX_ENCRYPTED_RECEIPT_BYTES + 1 }, f.options.roots), /INVENTORY_INVALID/);
   assert.throws(() => sourceLocation({ ...f.row, priorOneDriveCopy: undefined }, f.options.roots), /INVENTORY_INVALID/);
   await assert.rejects(preserveSource({ ...f.row, priorOneDriveCopy: { ...f.row.priorOneDriveCopy,
-    target: path.join(f.root, 'different-copy.jsonl') } }, f.options), /PRIOR_COPY_UNCONFIRMED/);
-  const receipt = await preserveSource(f.row, f.options), restored = path.join(f.root, 'restored.jsonl');
+    target: path.join(f.root, 'different-copy.jsonl') } }, options), /PRIOR_COPY_UNCONFIRMED/);
+  const receipt = await preserveSource(f.row, options), restored = path.join(f.root, 'restored.jsonl');
   await crypt.decryptFile(f.pair.privateKey, receipt.filePath, restored);
   assert.deepEqual(await fileDigest(restored), await fileDigest(f.row.sourcePath));
   assert.equal(sha(fs.readFileSync(restored)), sha(f.original)); assert.deepEqual(fs.readFileSync(f.target), f.safe);
@@ -90,10 +99,12 @@ test('large upload receipt encrypts exact bytes and rejects remote checksum mism
   verifiedFiles[0].remoteSha256 = 'b'.repeat(64);
   assert.equal((await verifyDriveCoverage(receipt, f.vault, { verification })).ok, false);
   fs.writeFileSync(f.target, '{"ok":false}\n');
-  await assert.rejects(preserveSource(f.row, f.options), /PRIOR_COPY_CHANGED/);
+  await assert.rejects(preserveSource(f.row, options), /PRIOR_COPY_CHANGED/);
   fs.writeFileSync(f.target, f.safe); fs.appendFileSync(f.row.sourcePath, '{"new":true}\n');
-  await assert.rejects(preserveSource(f.row, f.options), /INVENTORY_STALE/);
+  await assert.rejects(preserveSource(f.row, options), /INVENTORY_STALE/);
   assert.deepEqual(fs.readFileSync(f.target), f.safe);
+  assert.equal(inspect()(f.target), false);
+  assert.equal(lookups.mock.callCount(), 2, 'only the two real boundary scans are needed');
 });
 
 test('changed large receipt is reclassified and encrypted; concurrent edits and size overflow fail closed', { skip: !crypt }, async t => {

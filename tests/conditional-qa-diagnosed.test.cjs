@@ -55,6 +55,21 @@ test('an undiagnosed failure alerts with its test, file and receipt', () => {
   assert.match(read.시험[0].안내[0], /SYNK-conditional-qa\/runs\/a{40}-\*\/result\.json/);
 });
 
+test('mixed or truncated failures stay red without pointing only at the first backup test', () => {
+  const check = description => {
+    const result = localStatus.judge([row('a', 'failure', description)], { now: NOW, manifestCases });
+    assert.equal(result.ok, false);
+    assert.equal(result.problems.length, 1);
+    const report = localStatus.report(result);
+    assert.match(report, /not ok 1 - local verification failed at a{40}: S030/);
+    assert.match(report, /phases\[\]\.unexpectedFailures/);
+    return report;
+  };
+  for (const description of ['FAIL 76/79: S030 S031 S035', 'FAIL 75/79: S030 S031 +2', 'FAIL 77/79: S030 S9999'])
+    assert.doesNotMatch(check(description), /location:/);
+  assert.match(check('FAIL 77/79: S030 S031'), /location: 'tests\/large-backup-receipt\.test\.cjs'/);
+});
+
 test('a plain line still alerts in the old form', () => {
   const result = localStatus.judge([row('a', 'failure', INCOMPLETE)], { now: NOW, manifestCases });
   assert.deepEqual(result.problems, [`local verification failed at ${sha('a')}`]);

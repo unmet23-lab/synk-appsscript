@@ -1321,12 +1321,12 @@ test('26) GA4(2차): 2개 파일 반입 도중 · 직후 반입전확인이 거�
     const 반입 = (반입전확인) => api.허용변경반입(r.repo, 사본.사본뿌리, 변경.바뀐경로, 사본.초기사본맵, 변경.뒤사본맵, 본기준, { 반입전확인 });
     return { r, head, 읽기, 반입 };
   };
-  const 백업수 = () => fs.readdirSync(os.tmpdir()).filter((n) => n.startsWith('synk-gpt-worker-bak-')).length;
 
   await t.test('1번 파일 쓴 뒤 2번 파일 직전에 브랜치 전환', (tt) => {
     const { r, head, 읽기, 반입 } = 준비(tt);
     const 전 = api.본git지문(r.repo);
-    const 백업전 = 백업수();
+    // 같은 임시 폴더를 쓰는 다른 일꾼의 백업은 제외하고, 이번 반입이 실제로 만든 경로만 본다.
+    const 생성 = tt.mock.method(fs, 'mkdtempSync');
     let b직전본 = null;
     const 결과 = 반입(() => {
       if (읽기('a.js') === '2\n') { // 1번 파일이 이미 쓰인 시점 = 2번 파일 쓰기 직전
@@ -1341,7 +1341,9 @@ test('26) GA4(2차): 2개 파일 반입 도중 · 직후 반입전확인이 거�
     assert.equal(읽기('a.js'), '1\n', '1번 파일 롤백');
     assert.equal(읽기('b.js'), '1\n', '2번 파일 미작성');
     assert.equal(r.git('status', '--porcelain'), '');
-    assert.equal(백업수(), 백업전, '롤백 성공 뒤 백업 폴더 정리');
+    const 백업 = 생성.mock.calls.filter(call => call.arguments[0] === path.join(os.tmpdir(), 'synk-gpt-worker-bak-'));
+    assert.ok(백업.length > 0, '롤백 전 백업 폴더를 실제로 만들었다');
+    for (const { result } of 백업) assert.equal(fs.existsSync(result), false, '롤백 성공 뒤 백업 폴더 정리');
   });
 
   await t.test('마지막 파일 쓴 직후 거짓', (tt) => {

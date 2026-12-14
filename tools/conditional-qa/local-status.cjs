@@ -159,7 +159,10 @@ function failureLine(row, manifestCases) {
   const named = failedCases(row.status.description), text = `local verification failed at ${row.commit}`;
   if (!named) return { text };
   const first = manifestCases.get(named.ids[0]), label = named.ids.length === 1 && named.complete && first ? `${named.ids[0]} ${first.name}` : `${named.ids.join(' ')}${named.complete ? '' : ' and more'}`;
-  return { text: `${text}: ${label}`, location: first?.file, cases: named.ids };
+  // A FAIL list also includes missing results. Do not blame its first file when the list is mixed or truncated.
+  const location = named.complete && first?.file && named.ids.every(id => manifestCases.get(id)?.file === first.file)
+    ? first.file : undefined;
+  return { text: `${text}: ${label}`, location, cases: named.ids };
 }
 // Every state other than an exact PASS of that commit's own manifest stays unfinished. Pending, absent, offline or not run never passes.
 function judge(rows, { now = Date.now(), reachedFirst = true, truncated = false, diagnosed = [], manifestCases = new Map(), paused = null } = {}) {
