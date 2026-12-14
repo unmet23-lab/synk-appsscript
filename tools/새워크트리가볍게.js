@@ -15,6 +15,7 @@
  *
  *   node tools/새워크트리가볍게.js --설치   공용 .git/hooks/post-checkout을 tools/git훅/post-checkout으로 깐다
  *   node tools/새워크트리가볍게.js --상태   훅이 깔렸는지와 최근 기록 다섯 줄
+ *   node tools/새워크트리가볍게.js --만들기 <경로> [-b <가지>] [--분리] [<바탕>]
  *   (훅이 부를 때) node tools/새워크트리가볍게.js <앞 HEAD> <새 HEAD> <1|0>
  *
  * 공용 작업본 · 운영 사본 · 헤르메스 작업 폴더 같은 다른 곳의 워크트리는 건드리지 않는다.
@@ -30,12 +31,33 @@ const 훅원본 = path.join(__dirname, 'git훅', 'post-checkout');
 const 표지 = 'SYNK 새 워크트리 가볍게';
 const 기록이름 = 'synk-새워크트리가볍게.log';
 
-function git(폴더, args) {
+function git(폴더, args, { input, 훅끄기 } = {}) {
   const env = { ...process.env };
+  if (훅끄기) env.SYNK_LIGHT_OFF = '1';
   for (const k of ['GIT_DIR', 'GIT_WORK_TREE', 'GIT_INDEX_FILE']) delete env[k];
-  const r = spawnSync('git', args, { cwd: 폴더, encoding: 'utf8', env });
-  if (r.status !== 0) throw new Error(`git ${args.join(' ')} — ${String(r.stderr).trim()}`);
+  const r = spawnSync('git', args, { cwd: 폴더, encoding: 'utf8', env, input });
+  if (r.status !== 0) throw new Error(`git ${args.join(' ')} — ${r.error?.message || r.stderr.trim() || `종료 ${r.status}`}`);
   return r.stdout.trim();
+}
+
+/** git-publish-core.cjs의 가볍게()와 같은 순서로 대소문자가 섞인 확장자까지 제외한다. */
+function 예상무늬() {
+  const { 가볍게뺄, 가볍게미디어 } = require('./lib/git-publish-core.cjs');
+  return [
+    '/*',
+    ...가볍게뺄.map((p) => `!/${p}/`),
+    ...가볍게미디어.확장자.map((e) => `!/${가볍게미디어.폴더}/**/*.${e.replace(/[a-z]/g, (c) => `[${c}${c.toUpperCase()}]`)}`),
+  ];
+}
+
+function 이미가볍게인가(폴더) {
+  try {
+    if (git(폴더, ['config', '--bool', '--get', 'core.sparseCheckout']) !== 'true') return false;
+    const 파일 = path.resolve(폴더, git(폴더, ['rev-parse', '--git-path', 'info/sparse-checkout']));
+    const 무늬 = fs.readFileSync(파일, 'utf8').split(/\r?\n/).filter(Boolean);
+    const 예상 = 예상무늬();
+    return 무늬.length === 예상.length && 무늬.every((줄, i) => 줄 === 예상[i]);
+  } catch (_) { return false; }
 }
 
 /** 세션이 만든 가볍게 대상 워크트리 자리인가: …/.claude/worktrees/<이름> · …/.codex/worktrees/<이름>/… · D:/SYNK-worktrees/codex/<이름>[/<하위>] (12-01 유호님 「1+2단계」).
@@ -166,6 +188,7 @@ async function 훅(args, { cwd = process.cwd(), env = process.env, codexRoot, cl
     } catch (_) { /* 훅은 git을 막지 않는다 */ }
     return { 결과: '대상 아님', 폴더 };
   }
+  if (이미가볍게인가(폴더)) return 경량완료(폴더, '이미 가볍게 함');
   let r;
   try {
     const { 가볍게 } = require('./lib/git-publish-core.cjs');
@@ -178,6 +201,59 @@ async function 훅(args, { cwd = process.cwd(), env = process.env, codexRoot, cl
   const 줄 = { 폴더, 결과: r.결과, ...(r.이유 ? { 이유: r.이유 } : {}), ...(r.파일 != null ? { 파일: r.파일, 바이트: r.바이트 } : {}), ...(표식 !== undefined ? { 표식 } : {}) };
   기록(폴더, 줄);
   return 줄;
+}
+
+function 경량완료(폴더, 결과) {
+  const 표식 = 비영상오리진예약인가(폴더) ? 가볍게표식쓰기(폴더) : undefined;
+  const 줄 = { 폴더, 결과, ...(표식 !== undefined ? { 표식 } : {}) };
+  기록(폴더, 줄);
+  return 줄;
+}
+
+const 만들기사용법 = '사용법: node tools/새워크트리가볍게.js --만들기 <경로> [-b <가지>] [--분리] [<바탕>]';
+const 값인가 = (값) => typeof 값 === 'string' && 값.trim() !== '' && !값.startsWith('-');
+
+function 만들기({ 저장소 = process.cwd(), 경로, 가지, 분리 = false, 바탕 = 'HEAD', codexRoot, claudeRoot, 공용찾기 = 공용git폴더 } = {}) {
+  if (!값인가(경로) || !값인가(바탕) || (가지 !== undefined && (!값인가(가지) || 분리))) {
+    return { 결과: '멈춤', 이유: 만들기사용법 };
+  }
+  const 폴더 = path.resolve(저장소, 경로);
+  let mainRoot;
+  try { mainRoot = path.dirname(공용찾기(저장소)); } catch (e) { return { 결과: '멈춤', 폴더, 이유: `공용 작업본을 찾지 못했다 — ${e.message}` }; }
+  try {
+    const 선택 = 분리 ? ['--detach'] : 가지 ? ['-b', 가지] : [];
+    if (!대상인가(폴더, { codexRoot, claudeRoot, mainRoot })) {
+      git(저장소, ['worktree', 'add', ...선택, 폴더, 바탕]);
+      // 수동 사본이나 훅이 없는 저장소에서도 경량 부모의 설정이 복사되면 전체를 꺼낸다.
+      if (git(폴더, ['config', '--bool', '--get', '--default', 'false', 'core.sparseCheckout']) === 'true') {
+        git(폴더, ['sparse-checkout', 'disable']);
+      }
+      return { 결과: '전체 만듦', 폴더 };
+    }
+    if (git(저장소, ['config', '--bool', '--get', '--default', 'false', 'extensions.worktreeConfig']) !== 'true') {
+      git(저장소, ['config', 'extensions.worktreeConfig', 'true']);
+    }
+    const input = 예상무늬().join('\n') + '\n';
+    git(저장소, ['worktree', 'add', '--no-checkout', ...선택, 폴더, 바탕], { 훅끄기: true });
+    git(폴더, ['sparse-checkout', 'set', '--no-cone', '--stdin'], { input });
+    git(폴더, ['checkout', '-q', 'HEAD'], { 훅끄기: true });
+    return 경량완료(폴더, '가볍게 만듦');
+  } catch (e) {
+    // 실패한 자리에 기존 작업이나 생성 도중의 파일이 있을 수 있어 그대로 둔다.
+    return { 결과: '멈춤', 폴더, 이유: `${폴더} 생성 실패 — ${e.message}` };
+  }
+}
+
+function 만들기인자([경로, ...나머지]) {
+  const 옵션 = { 경로 };
+  for (let i = 0; i < 나머지.length; i++) {
+    const 값 = 나머지[i];
+    if (값 === '-b' && !옵션.가지 && 값인가(나머지[i + 1])) 옵션.가지 = 나머지[++i];
+    else if (값 === '--분리' && !옵션.분리) 옵션.분리 = true;
+    else if (값인가(값) && !옵션.바탕) 옵션.바탕 = 값;
+    else return null;
+  }
+  return 옵션;
 }
 
 /** 깔 훅 글 — 작업본이 CRLF로 꺼냈어도 sh가 읽게 LF로 맞춘다. */
@@ -215,6 +291,16 @@ function 상태({ 저장소 = process.cwd() } = {}) {
 }
 
 async function main(argv = process.argv.slice(2), opts = {}) {
+  if (argv[0] === '--만들기') {
+    const 인자 = 만들기인자(argv.slice(1));
+    const r = 인자 && 만들기({ 저장소: opts.cwd, ...opts, ...인자 });
+    if (!r || r.결과 === '멈춤') {
+      console.error(r?.이유 || 만들기사용법);
+      return 1;
+    }
+    console.log(`${r.결과}: ${r.폴더}`);
+    return 0;
+  }
   if (argv[0] === '--설치') {
     const r = 설치();
     console.log(r.결과 === '멈춤' ? `멈춤 — ${r.이유}` : `${r.결과}: ${r.자리}`);
@@ -225,6 +311,10 @@ async function main(argv = process.argv.slice(2), opts = {}) {
     console.log(`${r.깔림 ? '깔림' : '안 깔림(또는 원본과 다름)'}: ${r.자리}`);
     for (const 줄 of r.최근) console.log(`  ${줄}`);
     return 0;
+  }
+  if (argv[0]?.startsWith('-')) {
+    console.error(만들기사용법);
+    return 1;
   }
   await 훅(argv, opts);
   return 0;
@@ -238,4 +328,4 @@ if (require.main === module) {
   });
 }
 
-module.exports = { 훅, 설치, 상태, 대상인가, D클로드사본인가, 영상예약사본인가, main, 기록이름, 가볍게표식이름 };
+module.exports = { 훅, 설치, 상태, 만들기, 예상무늬, 이미가볍게인가, 대상인가, D클로드사본인가, 영상예약사본인가, main, 기록이름, 가볍게표식이름 };

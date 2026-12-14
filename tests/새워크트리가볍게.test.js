@@ -48,6 +48,8 @@ function 새판(t) {
   깃(공용, 'add', '-A');
   깃(공용, 'commit', '-q', '-m', '바탕');
   const 판 = { 뿌리, 공용 };
+  판.만들기 = (...args) => spawnSync(process.execPath, ['tools/새워크트리가볍게.js', '--만들기', ...args],
+    { cwd: 공용, encoding: 'utf8' });
   /** git worktree add를 그대로 부르고 종료 코드·폴더를 돌려준다. */
   판.워크트리 = (자리, { 바탕 = 'master', env = {} } = {}) => {
     const 폴더 = path.isAbsolute(자리) ? 자리 : path.join(공용, 자리);
@@ -317,6 +319,142 @@ test('훅: 끈 때 · 이미 있는 워크트리의 checkout · 도구가 깨진
   assert.equal(옛.status, 0, 옛.stderr);
   assert.ok(다있나(옛.폴더));
   assert.deepEqual(판.기록(), []);
+});
+
+test('훅: 경량 부모의 무늬를 물려받은 Codex와 비영상 오리진 사본은 다시 경량화하지 않는다', (t) => {
+  const 판 = 새판(t);
+  도구.설치({ 저장소: 판.공용 });
+  const 부모 = 판.워크트리('.claude/worktrees/parent');
+  assert.equal(부모.status, 0, 부모.stderr);
+  assert.equal(판.기록()[0].결과, '가볍게 함');
+  assert.ok(도구.이미가볍게인가(부모.폴더), '공통 가볍게()가 쓴 무늬와 일치');
+
+  const 코덱스 = path.join(판.뿌리, 'SYNK-worktrees', 'codex', 'child');
+  const 예약 = path.join(판.공용, '.claude', 'worktrees', 'sched-origin-plan-1215-0520');
+  for (const 폴더 of [코덱스, 예약]) {
+    깃(부모.폴더, 'worktree', 'add', '-q', '--detach', 폴더, 'HEAD');
+    assert.ok(빠졌나(폴더));
+    assert.deepEqual(상태(폴더), []);
+    const 줄 = 판.기록().at(-1);
+    assert.equal(path.resolve(줄.폴더), 폴더);
+    assert.equal(줄.결과, '이미 가볍게 함');
+    assert.equal(줄.표식, 폴더 === 예약 ? true : undefined);
+    assert.equal(있나(깃(폴더, 'rev-parse', '--git-dir').trim(), 도구.가볍게표식이름), 폴더 === 예약);
+  }
+});
+
+test('이미가볍게인가: 줄바꿈과 빈 줄만 무시하고 설정이나 무늬가 다르면 생략하지 않는다', (t) => {
+  const { 공용 } = 새판(t);
+  const 파일 = '.git/info/sparse-checkout';
+  const 무늬 = 도구.예상무늬();
+  깃(공용, 'config', '--worktree', 'core.sparseCheckout', 'true');
+  assert.equal(도구.이미가볍게인가(공용), false, '파일 없음');
+  쓰기(공용, 파일, 무늬.join('\r\n\r\n') + '\r\n');
+  assert.equal(도구.이미가볍게인가(공용), true);
+  for (const 변경 of [무늬.slice(1), [...무늬].reverse(), [...무늬, '/docs/홍보물/**'], ['/* ', ...무늬.slice(1)]]) {
+    쓰기(공용, 파일, 변경.join('\n'));
+    assert.equal(도구.이미가볍게인가(공용), false);
+  }
+  쓰기(공용, 파일, 무늬.join('\n'));
+  깃(공용, 'config', '--worktree', 'core.sparseCheckout', 'false');
+  assert.equal(도구.이미가볍게인가(공용), false);
+});
+
+test('--만들기: D: Codex 새 가지는 첫 checkout부터 미디어를 쓰지 않고 코드와 문서만 꺼낸다', (t) => {
+  const 판 = 새판(t);
+  도구.설치({ 저장소: 판.공용 });
+  깃(판.공용, 'config', 'extensions.worktreeConfig', 'false');
+  // 미디어를 전부 꺼냈다가 나중에 지우는 구현도 잡도록 checkout 필터에서 실패시킨다.
+  쓰기(판.공용, '.git/info/attributes', '*.png filter=media\n*.mp4 filter=media\n*.mp3 filter=media\n');
+  깃(판.공용, 'config', 'filter.media.smudge', 'node -e "process.exit(1)"');
+  깃(판.공용, 'config', 'filter.media.required', 'true');
+  const 폴더 = path.join(판.뿌리, 'SYNK-worktrees', 'codex', 'job-2', 'SYNK-appsscript');
+  const r = 판.만들기(폴더, '-b', 'codex/new', 'master');
+  assert.equal(r.status, 0, r.stderr);
+  assert.match(r.stdout, /가볍게 만듦/);
+  assert.ok(빠졌나(폴더));
+  assert.ok(있나(폴더, 'docs/마케팅/온라인마케팅지도/server.js'));
+  assert.equal(fs.readFileSync(path.join(폴더, 'docs/남길.md'), 'utf8'), '남김\n');
+  assert.equal(깃(폴더, 'branch', '--show-current').trim(), 'codex/new');
+  assert.deepEqual(깃(폴더, 'config', '--show-scope', '--get', 'core.sparseCheckout').trim().split(/\s+/), ['worktree', 'true']);
+  assert.ok(도구.이미가볍게인가(폴더));
+  assert.deepEqual(상태(폴더), []);
+  assert.ok(다있나(판.공용));
+  assert.deepEqual(판.기록().map((줄) => 줄.결과), ['가볍게 만듦']);
+});
+
+test('--만들기: D: Claude는 전체를 꺼내고 --분리로 만든 오리진 예약 사본에만 표식을 남긴다', (t) => {
+  const 판 = 새판(t);
+  도구.설치({ 저장소: 판.공용 });
+  const 전체 = path.join(판.뿌리, 'SYNK-worktrees', 'SYNK-appsscript', 'full');
+  const r = 판.만들기(전체, '-b', 'claude/full');
+  assert.equal(r.status, 0, r.stderr);
+  assert.match(r.stdout, /전체 만듦/);
+  assert.ok(다있나(전체));
+  assert.deepEqual(상태(전체), []);
+  assert.equal(깃(전체, 'branch', '--show-current').trim(), 'claude/full');
+  assert.deepEqual(판.기록(), []);
+
+  const 경로 = '.claude/worktrees/sched-origin-chief-1215-0600';
+  const 예약 = path.join(판.공용, 경로);
+  const 분리 = 판.만들기(경로, '--분리', 'master');
+  assert.equal(분리.status, 0, 분리.stderr);
+  assert.equal(깃(예약, 'branch', '--show-current').trim(), '');
+  assert.ok(빠졌나(예약));
+  assert.deepEqual(상태(예약), []);
+  assert.ok(있나(깃(예약, 'rev-parse', '--git-dir').trim(), 도구.가볍게표식이름));
+  assert.equal(판.기록().at(-1).표식, true);
+  assert.equal(판.기록().at(-1).결과, '가볍게 만듦');
+});
+
+test('만들기: 경량 부모에서 만든 수동 사본은 훅이 없어도 전체를 꺼낸다', (t) => {
+  const 판 = 새판(t);
+  const 부모 = 도구.만들기({ 저장소: 판.공용, 경로: '.claude/worktrees/parent' });
+  assert.equal(부모.결과, '가볍게 만듦', 부모.이유);
+  const 폴더 = path.join(판.뿌리, 'manual');
+  const r = 도구.만들기({ 저장소: 부모.폴더, 경로: 폴더, 분리: true });
+  assert.deepEqual(r, { 결과: '전체 만듦', 폴더 });
+  assert.ok(다있나(폴더));
+  assert.deepEqual(상태(폴더), []);
+  assert.ok(빠졌나(부모.폴더));
+});
+
+test('--만들기: 잘못된 인자와 기존 경로는 종료 1로 알리고 기존 파일은 보존한다', (t) => {
+  const 판 = 새판(t);
+  const 경로 = '.claude/worktrees/taken';
+  for (const args of [[], ['--분리'], [경로, '-b'], [경로, '--오타'], [경로, 'master', 'HEAD'], [경로, '-b', 'new', '--분리']]) {
+    const r = 판.만들기(...args);
+    assert.equal(r.status, 1, r.stderr);
+    assert.match(r.stderr, /사용법: .*--만들기 <경로>/);
+  }
+  assert.ok(!있나(판.공용, 경로));
+  쓰기(판.공용, 경로 + '/keep', '보존');
+  const r = 판.만들기(경로, '--분리');
+  assert.equal(r.status, 1);
+  assert.match(r.stderr, /git worktree add/);
+  assert.equal(fs.readFileSync(path.join(판.공용, 경로, 'keep'), 'utf8'), '보존');
+  assert.deepEqual(판.기록(), []);
+});
+
+test('만들기: 공용 위치를 모르면 시작하지 않고 checkout 실패 시 새 워크트리와 가지를 보존한다', (t) => {
+  const 판 = 새판(t);
+  const 경로 = '.claude/worktrees/unfinished';
+  const 폴더 = path.join(판.공용, 경로);
+  const 실패 = 도구.만들기({ 저장소: 판.공용, 경로, 공용찾기() { throw new Error('조회 실패'); } });
+  assert.equal(실패.결과, '멈춤');
+  assert.match(실패.이유, /조회 실패/);
+  assert.ok(!fs.existsSync(폴더));
+
+  쓰기(판.공용, '.git/info/attributes', '*.md filter=broken\n');
+  깃(판.공용, 'config', 'filter.broken.smudge', 'node -e "process.exit(1)"');
+  깃(판.공용, 'config', 'filter.broken.required', 'true');
+  const r = 판.만들기(경로, '-b', 'unfinished');
+  assert.equal(r.status, 1);
+  assert.match(r.stderr, /git checkout -q HEAD/);
+  assert.ok(있나(폴더, '.git'));
+  assert.equal(깃(폴더, 'branch', '--show-current').trim(), 'unfinished');
+  assert.deepEqual(판.기록(), []);
+  assert.ok(다있나(판.공용));
 });
 
 test('설치: 남의 post-checkout 훅은 덮지 않는다', (t) => {
