@@ -426,11 +426,12 @@ function wsRankOf(item,today){
   if(item.group==='messenger'&&item.reasons.some(reason=>['reply','review','recovery'].includes(reason)))return 1;
   return soon?2:3;
 }
+// 기다린 시간은 「째 대기」로 쓴다(여섯째 판). 「1일 6시간 지연」이 기한을 넘긴 시간처럼 읽혀서다. 늦음은 빨강이 알린다
 function wsWaitLabel(hours){
   const h=Math.floor(Number(hours||0));
   if(!Number.isFinite(h)||h<=0)return '';
-  if(h>=24){const d=Math.floor(h/24),rem=h%24;return rem?`${d}일 ${rem}시간 지연`:`${d}일 지연`;}
-  return `${h}시간 대기`;
+  if(h>=24){const d=Math.floor(h/24),rem=h%24;return rem?`${d}일 ${rem}시간째 대기`:`${d}일째 대기`;}
+  return `${h}시간째 대기`;
 }
 function wsWhy(item,today){
   const due=wsDueText(item.due,today);
@@ -539,7 +540,8 @@ function wsSourceText(item){
   return 'SNS 검토';
 }
 function wsSourceMark(item){return item.kind==='client'?workspaceCompanyMark('PULSE'):item.kind==='schedule'?workspaceCompanyMark(item.row?.company):item.kind==='sns'&&item.room==='lab'?workspaceCompanyMark('LAB'):'';}
-function wsKindGlyph(item){return {crm:'people',tip:'tip',client:'file',chat:'chat',schedule:'calendar',sns:'sns'}[item?.kind]||'inbox';}
+// 일의 종류 그림(여섯째 판): 홈페이지 문의는 창, 학생 상담은 학생, 다시 챙길 일과 일정은 달력, 영상 일은 화면과 재생 삼각
+function wsKindGlyph(item){if(item?.kind==='crm')return item.crm?.kind==='path_case'?'student':item.crm?.kind==='reminder'?'calendar':'web';return {tip:'tip',client:'film',chat:'chat',schedule:'calendar',sns:'sns'}[item?.kind]||'inbox';}
 // 사무실의 「아카데미」 방은 오프라인 한국어 교육 보관(12-12)으로 숨긴다. 그 방에 모이던 LAB 문의와 SNS 일은 전체 목록에 그대로 남는다.
 function wsOfficeRooms(){return WS_ROOMS.filter(room=>!(room.id==='lab'&&typeof waEntryArchived==='function'&&waEntryArchived('teaching')));}
 function wsOfficeRoomKnown(room){return wsOfficeRooms().some(entry=>entry.id===room);}
@@ -587,12 +589,8 @@ function wsWhen(item,today){
   if(item.kind==='sns')return String(item.time||'');
   return wsDueText(item.due,today);
 }
-function wsRowLead(item){
-  if(item.kind==='crm'&&item.crm?.kind==='path_case')return `<span class="ws-av is-kind" aria-hidden="true">${workspaceShellGlyph('student')}</span>`;
-  const who=wsWho(item);
-  if(who.name)return workspaceAvatar(who.name,{id:who.id,org:Boolean(who.org)});
-  return `<span class="ws-av is-kind" aria-hidden="true">${wsSourceMark(item)||workspaceShellGlyph(wsKindGlyph(item))}</span>`;
-}
+// 줄 맨 앞은 일의 종류 그림 하나(16px, 옅은 색)다. 사람 이름표 원은 두지 않는다(여섯째 판, 글로 읽는 줄)
+function wsRowLead(item){return `<span class="v6-kind" aria-hidden="true">${workspaceShellGlyph(wsKindGlyph(item))}</span>`;}
 function wsRowAt(item){
   if(item.kind==='crm')return item.crm?.waitingSince||'';
   if(item.kind==='chat')return item.task?.message?.createdAt||item.task?.createdAt||'';
@@ -609,7 +607,22 @@ function wsRowSay(item){
 // 「나머지」와 「나중에 볼 일」 띠의 줄은 제목을 한 단 낮춰 급한 줄과 무게를 가른다(맹검 12-13: 급한 일과 나머지의 위계가 없다)
 function wsRowHtml(item,{selected=false,tab=false,today=wsKstDate(),note=false,quiet=false}={}){
   const late=note?Boolean(item.late):wsIsLate(item,today),at=wsAtText(wsRowAt(item),today),when=wsWhen(item,today),who=wsRowWho(item),say=wsRowSay(item);
-  return `<button type="button" class="ws-row${note?' is-note':''}${quiet?' is-quiet':''}" data-action="ws-inbox-select" data-key="${escape(item.key)}" tabindex="${tab?0:-1}"${selected?' aria-current="true"':''} aria-controls="ws-inbox-detail">${wsRowLead(item)}<span class="ws-r-main"><span class="ws-r1"><span class="ws-rt">${escape(item.title)}</span>${at?`<span class="ws-rat">${escape(at)}</span>`:''}</span><span class="ws-r2"><span class="ws-rp">${who?`<b>${escape(who)}</b>`:''}${escape(say)}</span>${when?`<span class="ws-rtime${late?' is-late':''}">${escape(when)}</span>`:''}</span></span>${late?'<span class="sr-only">, 늦은 일</span>':''}</button>`;
+  return `<div class="ws-rw"><button type="button" class="ws-row${note?' is-note':''}${quiet?' is-quiet':''}" data-action="ws-inbox-select" data-key="${escape(item.key)}" tabindex="${tab?0:-1}"${selected?' aria-current="true"':''} aria-controls="ws-inbox-detail">${wsRowLead(item)}<span class="ws-r-main"><span class="ws-r1"><span class="ws-rt">${escape(item.title)}</span><span class="ws-rh-slot" data-n="${note?1:2}" aria-hidden="true"></span>${at?`<span class="ws-rat">${escape(at)}</span>`:''}</span><span class="ws-r2"><span class="ws-rp">${who?`<b>${escape(who)}</b>`:''}${escape(say)}</span>${when?`<span class="ws-rtime${late?' is-late':''}">${escape(when)}</span>`:''}</span></span>${late?'<span class="sr-only">, 늦은 일</span>':''}</button>${wsRowHover(item,{note,time:when||at,late:Boolean(when)&&late})}</div>`;
+}
+// 고객 일의 먼저 할 일 하나(수락, 완료, 없으면 첫 동작). 자세히의 주 단추와 줄 바로가기가 같은 것을 고른다
+function wsClientActions(item){return (item?.data?.actions||[]).filter(action=>['start','complete','accept','request_changes','reopen'].includes(action.action));}
+function wsClientFirstAction(item){const actions=wsClientActions(item);return actions.find(action=>['accept','complete'].includes(action.action))||actions.find(action=>action.action!=='request_changes')||null;}
+// 줄에 머무르면 받은 때 자리에 바로가기 둘(나중에, 그 일의 R이나 Ctrl Enter)이 나온다. 줄 단추 안에 단추를 넣을 수 없어 줄의 형제로 두고
+// 탭 순서에서는 뺀다(글쇠 H, R, Ctrl Enter와 오른쪽 클릭 메뉴가 같은 일을 한다). 알아 둘 것 줄에는 「나중에」가 없다
+function wsRowHover(item,{note=false,time='',late=false}={}){
+  const key=escape(item.key),button=(rk,glyph,label,keys='')=>`<button type="button" class="ws-rh" data-action="ws-row-key" data-rk="${rk}" data-key="${key}" tabindex="-1" aria-label="${escape(label)}" title="${escape(keys?`${label} (${keys})`:label)}">${workspaceShellGlyph(glyph)}</button>`;
+  let second;
+  if(item.kind==='crm'&&item.crm?.draftReply)second=button('reply','copy','답장 복사','R');
+  else if(item.kind==='chat'&&item.task?.channelId)second=button('reply','chat','대화 열기','R');
+  else if(item.kind==='client'&&wsClientFirstAction(item)){const first=wsClientFirstAction(item);second=button('act','check',first.label||'처리','Ctrl Enter');}
+  else second=button('open','open','열기');
+  // 끝의 보이지 않는 시간 글은 실제 시간 열과 같은 폭을 차지해 바로가기를 시간 바로 왼쪽에 세운다(workspace-client.css 「줄 바로가기의 짜임」)
+  return `<span class="ws-rhov">${note?'':button('later','clock','나중에','H')}${second}<span class="ws-rh-ghost${late?' is-late':''}" aria-hidden="true">${escape(time)}</span></span>`;
 }
 
 // ── 결재할 안건 줄(설계 3.2 결재판 규칙). quick-decisions.js는 고치지 않고 그 전역 함수만 읽는다 ──
@@ -622,7 +635,7 @@ function wsQdInfo(){
 function wsQdShown(qd=wsQdInfo()){return qd.allowed&&qd.free&&!qd.failed&&(qd.n>0||workspaceInbox.sel==='qd'&&Boolean(qdState.data));}
 function wsQdRowHtml(qd,{selected=false,tab=false}={}){
   const done=qd.n<1;
-  return `<button type="button" class="ws-row is-qd${done?' is-done':''}" data-action="ws-inbox-select" data-key="qd" tabindex="${tab?0:-1}"${selected?' aria-current="true"':''} aria-controls="ws-inbox-detail"><span class="ws-av is-kind" aria-hidden="true">${workspaceShellGlyph(done?'check':'stamp')}</span><span class="ws-r-main"><span class="ws-r1"><span class="ws-rt">${done?'오늘 결재 끝':`결재할 안건 <span class="ws-num">${qd.n}</span>건`}</span>${done?'':'<span class="ws-rtime">오늘</span>'}</span><span class="ws-r2"><span class="ws-rp">${done?'오늘 결재할 안건을 모두 마쳤습니다':'열어서 승인하거나 반려합니다'}</span></span></span></button>`;
+  return `<button type="button" class="ws-row is-qd${done?' is-done':''}" data-action="ws-inbox-select" data-key="qd" tabindex="${tab?0:-1}"${selected?' aria-current="true"':''} aria-controls="ws-inbox-detail"><span class="ws-av is-kind" aria-hidden="true">${workspaceShellGlyph(done?'check':'stamp')}</span><span class="ws-r-main"><span class="ws-r1"><span class="ws-rt">${done?'오늘 결재 끝':`결재할 안건 <span class="ws-num">${qd.n}</span>건`}</span>${done?'':'<span class="ws-rtime">오늘</span>'}</span><span class="ws-r2"><span class="ws-rp">${done?'오늘 결재할 안건을 모두 마쳤습니다':'열어서 승인하거나 반려합니다'}</span></span><span class="v5-go" aria-hidden="true">${workspaceShellGlyph('chev')}</span></span></button>`;
 }
 function wsOfficeQdEnsure(force=false){
   if(typeof ensureQuickDecisions!=='function'||typeof qdAllowed!=='function'||!qdAllowed())return;
@@ -825,6 +838,8 @@ function wsOfficeExtraHtml(){
   const health=[['예약 문제',`${(D.problems||[]).length}건`,(D.problems||[]).length>0],['시각 지난 검토',`${late}개`,late>0],['오늘 자료를 모은 계정',`${Number(H.collectOk)||0} / ${Number(H.collectTotal)||0}`,false],['다시 연결할 계정',`${Number(H.needsReconnect)||0}개`,Number(H.needsReconnect)>0]];
   return `${going}<h3>운영 상태</h3><dl class="ws-health">${health.map(([label,value,warn])=>`<div><dt>${escape(label)}</dt><dd class="${warn?'is-warn':''}">${escape(value)}</dd></div>`).join('')}</dl>`;
 }
+// 휴대폰 「사무실」 제목 위 오늘 날짜(App Store 「투데이」 탭의 날짜 머리)
+function wsTodayLong(){try{return new Intl.DateTimeFormat('ko-KR',{timeZone:'Asia/Seoul',month:'long',day:'numeric',weekday:'long'}).format(new Date());}catch{return '';}}
 function wsOfficeListParts(model,qd=wsQdInfo()){
   const {room,turn,notes}=wsOfficeLists(model),view=wsOfficeView(),today=model.today,sel=workspaceInbox.sel;
   const ts=wsGroupsState(model,wsOfficeTurnGroups(room)),ns=wsGroupsState(model,wsOfficeNoteGroups(room)),shown=wsQdShown(qd);
@@ -835,7 +850,7 @@ function wsOfficeListParts(model,qd=wsQdInfo()){
     const enabled=wsRoomEnabled(entry),wait=wsRoomWait(model,entry,enabled),n=enabled?wsRoomCount(model,entry.id):0,tail=!enabled?'내 소속 아님':wait||(n?String(n):'');
     return `<option value="${entry.id}"${room===entry.id?' selected':''}${enabled?'':' disabled'}>${escape(entry.job)}${tail?` (${escape(tail)})`:''}</option>`;
   })].join('');
-  const head=`<h1 class="sr-only" id="ws-inbox-title">사무실</h1><div class="ws-o-big"><span aria-hidden="true">사무실</span><button type="button" class="ws-ib" data-action="command" aria-label="찾기와 명령">${workspaceShellGlyph('search')}</button></div>${seg}<span class="ws-sp"></span><label class="ws-o-room"><span class="sr-only">업무 고르기</span><select data-action="ws-office-room">${options}</select></label><button type="button" class="ws-ib" data-crm-action="daily-wrapup" aria-label="오늘 마감 요약" title="오늘 마감 요약">${workspaceShellGlyph('calendar')}</button>`;
+  const head=`<h1 class="sr-only" id="ws-inbox-title">사무실</h1><div class="ws-o-big"><span aria-hidden="true">사무실<span class="v4-day">${escape(wsTodayLong())}</span></span><button type="button" class="ws-ib" data-action="command" aria-label="찾기와 명령">${workspaceShellGlyph('search')}</button></div>${seg}<span class="ws-sp"></span><label class="ws-o-room"><span class="sr-only">업무 고르기</span><select data-action="ws-office-room">${options}</select></label><button type="button" class="ws-ib v5-tb" data-crm-action="daily-wrapup" aria-label="오늘 마감 요약" title="오늘 마감 요약">${workspaceShellGlyph('wrap')}오늘 마감</button>`;
   // 목록 위 얇은 줄: 소속 안내, 미지정 안내, 못 읽은 묶음과 다시 읽기 하나
   const failed=[...(view==='turn'?ts.failed:ns.failed)],names=failed.map(group=>WS_GROUPS[group]);
   if(view==='turn'&&qd.allowed&&qd.free&&qd.failed){failed.unshift('qd');names.unshift('결재할 안건');}
@@ -894,7 +909,7 @@ function wsPropRows(item,model=null){
 // 관련: 이 일과 이어진 곳(고객 기록, 고객 화면, 시안과 원본). 자세히 아래 고정 칸에 이미 있는 여는 단추는 다시 두지 않는다
 function wsRelatedLinks(item){
   const key=escape(item.key),links=[];
-  if(item.kind==='crm'&&item.crm?.href&&wsCrmCanSend(item))links.push(`<button type="button" class="ws-rl-a" data-action="ws-crm-open" data-key="${key}">${workspaceShellGlyph('people')}<span>${escape(String(item.crm.customerName||'').trim()?`${String(item.crm.customerName).trim()} 고객 기록`:'고객 기록')}</span><span class="ws-rl-go" aria-hidden="true">${workspaceShellGlyph('chev')}</span></button>`);
+  if(item.kind==='crm'&&item.crm?.href&&wsCrmCanSend(item))links.push(`<button type="button" class="ws-rl-a" data-action="ws-crm-open" data-key="${key}">${workspaceShellGlyph('person')}<span>${escape(String(item.crm.customerName||'').trim()?`${String(item.crm.customerName).trim()} 고객 기록`:'고객 기록')}</span><span class="ws-rl-go" aria-hidden="true">${workspaceShellGlyph('chev')}</span></button>`);
   if(item.kind==='client'&&item.data?.href)links.push(`<button type="button" class="ws-rl-a" data-action="ws-client-open" data-key="${key}">${workspaceShellGlyph('open')}<span>${escape(item.data.actionLabel||'고객 화면에서 열기')}</span><span class="ws-rl-go" aria-hidden="true">${workspaceShellGlyph('chev')}</span></button>`);
   if(item.kind==='tip'&&typeof tipLink==='function'){const row=item.row||{};if(row.draft?.url)links.push(tipLink(row.draft.url,'시안 보기'));if(row.url)links.push(tipLink(row.url,'게시물 열기'));}
   return links.filter(Boolean);
@@ -937,8 +952,11 @@ function wsHistInline(item,model){const hist=wsHistHtml(item,model?.today||wsKst
 function wsPropsHtml(item,{model=null,inline=false}={}){
   if(!item)return '';
   const rows=wsPropRows(item,model).filter(([,value])=>value),links=wsRelatedLinks(item);
-  const pairs=list=>list.map(([label,value])=>`<div class="ws-pr"><dt>${escape(label)}</dt><dd>${value}</dd></div>`).join('');
+  const pairs=list=>list.map(([label,value])=>`<div class="ws-pr" data-k="${escape(label)}"><dt>${escape(label)}</dt><dd>${value}</dd></div>`).join('');
   if(inline){const all=links.length?[...rows,['관련',links.join('')]]:rows;return all.length?`<section class="ws-pg"><h3>속성</h3><dl class="ws-pl">${pairs(all)}</dl></section>`:'';}
+  // 넓은 화면 오른쪽 맥락 칸(여섯째 판): 고객 문의, 메신저 할 일, 고객 일은 고객이나 대화방, 속성 표, 지난 기록이나 첨부와 버전
+  const ctx=['crm','chat','client'].includes(item.kind)?wsV6Ctx(item,model):'';
+  if(ctx)return ctx;
   const props=rows.length?`<section class="ws-pg"><h3>속성</h3><dl class="ws-pl">${pairs(rows)}</dl></section>`:'';
   const rel=links.length?`<section class="ws-pg ws-rel"><h3>관련</h3><ul class="ws-rl">${links.map(link=>`<li>${link}</li>`).join('')}</ul></section>`:'';
   const hist=wsHistHtml(item,model?.today||wsKstDate());
@@ -951,17 +969,20 @@ function wsCrmCanSend(item){
   return Boolean(c)&&c.kind==='inquiry'&&!String(item.title||'').startsWith('[솔리오]')&&!wsDemo()&&typeof state!=='undefined'&&state.user?.role==='admin'&&Boolean(wsCrmInquiryId(c));
 }
 // 자세히 아래 고정 칸: 위에 답장 칸이나 고칠 점 칸, 아래 오른쪽 끝에 주 단추
-function wsDockKeys(html){return String(html||'').replace(/aria-keyshortcuts="([^"]+)"/g,(all,keys)=>`${all} data-kbd="${escape(keys.split('+').map(name=>name==='Control'?'Ctrl':name).join(' '))}"`);}
+// 두 글쇠(Ctrl Enter)는 칩 둘로 그리도록 따로도 적는다(data-v6k1, data-v6k2)
+// 대체 글쇠가 함께 적힌 단추(「Control+Enter R」)는 첫 글쇠로 칩을 그리고 나머지는 data-kbd-alt로 머무름 안내에 적는다
+function wsDockKeys(html){return String(html||'').replace(/aria-keyshortcuts="([^"]+)"/g,(all,keys)=>{const name=combo=>combo.split('+').map(part=>part==='Control'?'Ctrl':part).join(' '),[main,...rest]=keys.trim().split(/\s+/),label=name(main),parts=label.split(' '),alt=rest.map(name).join(', ');return `${all} data-kbd="${escape(label)}"${parts.length===2?` data-v6k1="${escape(parts[0])}" data-v6k2="${escape(parts[1])}"`:''}${alt?` data-kbd-alt="${escape(alt)}"`:''}`;});}
 function wsDockHtml(top,buttons,after=''){return top||buttons||after?`<div class="ws-dock">${wsDockKeys(top)}${buttons?`<div class="ws-acts">${wsDockKeys(buttons)}</div>`:''}${after}</div>`:'';}
 // 위 막대: 출처와 순번, 「나중에」(내 차례 일에만), 「다음 일」
 function wsDetailBarHtml(item,model,key,rows){
   // 순번은 목록 머리와 아래 탭의 「내 차례」 수와 같은 셈이다. 결재판 줄은 일 하나가 아니라 안건 묶음이라 세지 않는다(맹검 12-13: 4 / 7과 6이 어긋남).
   // 「다음 일」은 그대로 목록의 다음 줄(결재판 줄 포함)이다
   const at=key?rows.indexOf(key):-1,work=rows.filter(entry=>entry!=='qd'),pos=key&&key!=='qd'?work.indexOf(key):-1;
-  const crumb=item?`${wsSourceMark(item)||workspaceShellGlyph(wsKindGlyph(item))}<span>${escape(wsSourceText(item))}</span>`:key==='qd'?`${workspaceShellGlyph('stamp')}<span>오늘 1분 결재판</span>`:`${workspaceShellGlyph('inbox')}<span>${wsOfficeView()==='notes'?'알아 둘 것':'내 차례'}</span>`;
+  const crumb=item?`${workspaceShellGlyph(wsKindGlyph(item))}<span>${escape(wsSourceText(item))}</span>`:key==='qd'?`${workspaceShellGlyph('stamp')}<span>오늘 1분 결재판</span>`:`${workspaceShellGlyph('inbox')}<span>${wsOfficeView()==='notes'?'알아 둘 것':'내 차례'}</span>`;
   const later=item&&model.items.some(entry=>entry.key===item.key)?`<button type="button" class="ws-btn ws-btn-text" data-action="ws-queue-skip" data-key="${escape(item.key)}" aria-keyshortcuts="H">${workspaceShellGlyph('clock')}나중에</button>`:'';
   const next=(item||key==='qd')&&at>=0&&rows[at+1]?`<button type="button" class="ws-btn ws-btn-text" data-action="ws-queue-next" aria-keyshortcuts="J">다음 일${workspaceShellGlyph('next')}</button>`:'';
-  return `<span class="ws-crumb">${crumb}${pos>=0?`<span class="ws-pos">${pos+1} / ${work.length}</span>`:''}</span>${later}${next}`;
+  // 자세히를 내려 읽어 제목이 지나가면 머리줄에 이 일의 제목이 오른다(wsV6HeadTitle이 .v6-past를 단다)
+  return `<span class="ws-crumb">${crumb}${pos>=0?`<span class="ws-pos">${pos+1} / ${work.length}</span>`:''}${item?`<b class="v6-crumb-t" aria-hidden="true">${escape(item.title)}</b>`:''}</span>${later}${next}`;
 }
 // 고른 일이 없을 때: 목록의 상태 글(확인하는 중, 일부를 불러오지 못했습니다, 지금 내 차례인 일이 없습니다), 목록에 줄이 있으면 「왼쪽에서 일을 고르세요」. 동작 단추는 없다.
 function wsDetailEmptyHtml(model,qd,rows){
@@ -1007,19 +1028,22 @@ function wsNoteHtml(label,at,text,glyph='calendar'){
   return `<figure class="ws-said is-note"><span class="ws-av is-kind" aria-hidden="true">${workspaceShellGlyph(glyph)}</span><div class="ws-said-main"><figcaption class="ws-said-h"><b>${escape(label)}</b>${when?`<time datetime="${escape(String(at))}">${escape(when)}</time>`:''}</figcaption><p class="ws-said-t">${escape(String(text||''))}</p></div></figure>`;
 }
 // 몸은 종류마다 있는 동작과 그 함수가 읽는 값을 그대로 쓴다. meta:false면 속성 쌍은 속성 칸이 맡는다.
-function wsDetailBodyHtml(item,model,{meta=true}={}){
+// props는 좁은 화면의 속성 띠이고 제목 바로 아래에 둔다(마크업 순서째로). 고객 문의, 고객 일, 메신저 할 일은 여섯째 판 흐름(wsV6Flow)이다
+function wsDetailBodyHtml(item,model,{meta=true,props=''}={}){
   const busy=workspaceTurn.busy.has(item.key),key=escape(item.key),off=busy?' disabled':'',metaHtml=rows=>meta?wsMeta(rows):'';
   const lead=label=>escape(label);
   if(item.kind==='crm'){
-    const c=item.crm||{},wait=wsWaitLabel(c.waitingHours),name=String(c.customerName||'').trim(),send=wsCrmCanSend(item);
-    // 답장 칸(시안 셋째 판): AI가 준비한 초안을 그 자리에서 고쳐 쓴다. 관리자는 고객 문의에 바로 메일로 보내고(확인 창을 한 번 더 거친다), 그 밖에는 복사해 쓴다
-    const reply=send||c.draftReply?`<div class="ws-reply"><label class="ws-reply-h" for="ws-reply">${workspaceShellGlyph('reply')}<span>${c.draftReply?'AI가 준비한 답장 초안':'답장'}</span><span class="ws-reply-sub">${send?'고쳐서 바로 보낼 수 있습니다':'고쳐서 복사할 수 있습니다'}</span></label><textarea id="ws-reply" class="ws-ta ws-reply-t" rows="5" maxlength="6000" data-key="${key}" placeholder="고객에게 보낼 답장을 적어 주세요.">${escape(c.draftReply||'')}</textarea></div>`:'';
+    const c=item.crm||{},name=String(c.customerName||'').trim(),send=wsCrmCanSend(item),draft=String(c.draftReply||'');
+    // 답장 칸(여섯째 판): 메일 작성기처럼 받는 사람과 제목을 한 줄 머리에 두고, AI가 준비한 초안을 그 자리에서 고쳐 쓴다. 고치면 「고친 초안」과 되돌리기가 보인다.
+    // 관리자는 고객 문의에 바로 메일로 보내고(확인 창을 한 번 더 거친다), 그 밖에는 복사해 쓴다
+    const to=`<div class="v6-to"><span class="v6-to-r"><span class="v6-to-k">받는 사람</span><b>${escape(name)}</b>${c.email?`<span class="v6-to-a">${escape(c.email)}</span>`:''}</span><span class="v6-to-r"><span class="v6-to-k">제목</span><span class="v6-to-s">Re: ${escape(item.title)}</span></span>${draft?'<span class="v6-to-ai">AI 초안</span>':''}</div>`;
+    const reply=send||draft?`<div class="ws-reply">${to}<label class="ws-reply-h" for="ws-reply">${workspaceShellGlyph('reply')}<span>${draft?'AI가 준비한 답장 초안':'답장'}</span><span class="ws-reply-sub">${send?'고쳐서 바로 보낼 수 있습니다':'고쳐서 복사할 수 있습니다'}</span></label><textarea id="ws-reply" class="ws-ta ws-reply-t" rows="5" maxlength="6000" data-key="${key}" placeholder="고객에게 보낼 답장을 적어 주세요.">${escape(draft)}</textarea>${draft?`<div class="v6-draft"><span class="v6-draft-k">AI 초안</span><button type="button" class="v6-draft-reset" data-v6-reset="${key}">${workspaceShellGlyph('undo')}<span>초안으로 되돌리기</span></button></div>`:''}</div>`:'';
+    const reset=draft?`<button type="button" class="ws-btn ws-btn-text v6-reset" data-v6-reset="${key}">초안으로 되돌리기</button>`:'';
     const snooze=c.kind==='reminder'?`<button type="button" class="ws-btn ws-btn-text" data-action="ws-crm-snooze" data-key="${key}"${off}>3일 뒤 알림</button>`:'';
-    const copy=c.draftReply?`<button type="button" class="ws-btn ws-btn-line" data-action="ws-crm-copy" data-key="${key}" aria-keyshortcuts="R">${workspaceShellGlyph('copy')}답장 복사</button>`:'';
+    const copy=draft?`<button type="button" class="ws-btn ws-btn-line" data-action="ws-crm-copy" data-key="${key}" aria-keyshortcuts="R">${workspaceShellGlyph('copy')}답장 복사</button>`:'';
     const open=c.href&&!send?`<button type="button" class="ws-btn ws-btn-primary" data-action="ws-crm-open" data-key="${key}" aria-keyshortcuts="Control+Enter">${lead(c.kind==='path_case'?'상담 열기':'고객 기록 열기')}</button>`:'';
     const mail=send?`<button type="button" class="ws-btn ws-btn-primary" data-action="ws-crm-send" data-key="${key}" aria-keyshortcuts="Control+Enter" data-key-label="메일 보내기"><span>${name?`<span class="ws-btn-who">${escape(name)} 님께 </span>`:''}메일 보내기</span></button>`:'';
-    const said=c.summary?(c.kind==='inquiry'?wsSaidHtml({name:c.customerName,id:c.customerId},c.waitingSince,c.summary,{cut:180,tag:'고객'}):wsNoteHtml(c.kind==='path_case'?'상담 알림':'다시 챙길 일',c.waitingSince,c.summary,c.kind==='path_case'?'student':'calendar')):'';
-    return `<div class="ws-dpad"><div class="ws-src">${workspaceShellGlyph('people')}${escape(wsSourceText(item))}</div><h2 class="ws-d-title" id="ws-detail-title" tabindex="-1">${escape(item.title)}</h2>${said}${metaHtml([['고객',escape(c.customerName||'')],['대기 경과',wait?`<span class="ws-tag is-warn">${escape(wait)}</span>`:''],['기한',c.dueDate?`<span class="ws-mono">${escape(c.dueDate)}</span>`:'']])}${wsHistInline(item,model)}${wsDockHtml(reply,snooze+copy+open+mail)}</div>`;
+    return `<div class="ws-dpad v6-pad" data-v6="${escape(c.kind||'crm')}"><div class="ws-src">${workspaceShellGlyph('people')}${escape(wsSourceText(item))}</div><h2 class="ws-d-title" id="ws-detail-title" tabindex="-1">${escape(item.title)}</h2>${props}<div class="v6-flow">${wsV6Flow(item,model)}</div>${wsDockHtml(reply,reset+snooze+copy+open+mail)}</div>`;
   }
   if(item.kind==='tip'){
     const row=item.row,data=tipShares.data||{},link=typeof tipLink==='function',tipOff=tipShares.busy?.has(String(row.row))?' disabled':'';
@@ -1030,35 +1054,37 @@ function wsDetailBodyHtml(item,model,{meta=true}={}){
     if(row.pending)acts=`<div class="ws-sent" role="status"><span class="ws-tag">${escape(typeof tipChoiceLabel==='function'?tipChoiceLabel(row.pending.to):'')} 정했습니다</span><p>${row.pending.claimed?'장부에 옮기는 중입니다.':'곧 장부에 옮깁니다. 그 전에는 되돌릴 수 있습니다.'}</p></div>${row.pending.claimed&&!next?'':`<div class="ws-acts">${row.pending.claimed?'':`<button type="button" class="ws-btn ws-btn-line" data-tip-action="undo" data-tip-row="${row.row}"${tipOff}>${workspaceShellGlyph('undo')}되돌리기</button>`}${next}</div>`}`;
     else if(!data.canDecide)acts='<p class="ws-d-lead">이 계정은 장부를 올리는 자동화 계정이라 고를 수 없습니다.</p>';
     else acts=`<div class="ws-acts"><button type="button" class="ws-btn ws-btn-line" data-tip-action="decide" data-tip-to="버림" data-tip-row="${row.row}"${tipOff}>버림</button><button type="button" class="ws-btn ws-btn-decide" data-tip-action="decide" data-tip-to="적용 중" data-tip-row="${row.row}"${tipOff} aria-keyshortcuts="Control+Enter">${lead('적용해')}</button></div>`;
-    return `<div class="ws-dpad"><div class="ws-src">${workspaceShellGlyph('tip')}공유한 게시물, ${escape(row.target||'시안')}${item.time?`, ${escape(item.time)}`:''}</div><h2 class="ws-d-title" id="ws-detail-title" tabindex="-1">${escape(item.title)}</h2>${row.note?`<p class="ws-d-lead">${escape(row.note)}</p>`:''}${metaHtml([['받은 곳','텔레그램'],['시안',draft],['원본',source]])}<div class="ws-dock">${acts}</div></div>`;
+    return `<div class="ws-dpad"><div class="ws-src">${workspaceShellGlyph('tip')}공유한 게시물, ${escape(row.target||'시안')}${item.time?`, ${escape(item.time)}`:''}</div><h2 class="ws-d-title" id="ws-detail-title" tabindex="-1">${escape(item.title)}</h2>${props}${row.note?`<p class="ws-d-lead">${escape(row.note)}</p>`:''}${metaHtml([['받은 곳','텔레그램'],['시안',draft],['원본',source]])}<div class="ws-dock">${acts}</div></div>`;
   }
   if(item.kind==='client'){
     const data=item.data||{},note=workspaceInbox.noteFor===item.key;
-    const actions=(data.actions||[]).filter(action=>['start','complete','accept','request_changes','reopen'].includes(action.action));
     // 먼저 할 일 하나(수락, 완료, 없으면 첫 동작)만 주 단추이고 맨 앞에 선다
-    const first=actions.find(action=>['accept','complete'].includes(action.action))||actions.find(action=>action.action!=='request_changes');
+    const actions=wsClientActions(item),first=wsClientFirstAction(item);
     const order=first?[...actions.filter(action=>action!==first),first]:actions;
     const buttons=order.map(action=>action.action==='request_changes'?`<button type="button" class="ws-btn ws-btn-line" data-action="ws-client-note" data-key="${key}"${off}>${escape(action.label||'더 고치기')}</button>`:`<button type="button" class="ws-btn ${action===first?'ws-btn-decide':'ws-btn-line'}" data-action="ws-client-act" data-key="${key}" data-workflow="${escape(action.action)}"${off}${action===first?' aria-keyshortcuts="Control+Enter"':''}>${action===first?lead(action.label||action.action):escape(action.label||action.action)}</button>`).join('');
     const form=note?`<div class="ws-fb"><label for="ws-client-note">무엇을 더 고칠지 적어 주세요</label><textarea id="ws-client-note" class="ws-ta" rows="4" maxlength="3000" placeholder="예: 두 번째 장면의 자막을 빼 주세요."></textarea><div class="ws-acts"><button type="button" class="ws-btn ws-btn-text" data-action="ws-client-note-cancel">그만두기</button><button type="button" class="ws-btn ws-btn-primary" data-action="ws-client-act" data-key="${key}" data-workflow="request_changes"${off} aria-keyshortcuts="Control+Enter">${lead('고칠 점 보내기')}</button></div></div>`:'';
-    const said=data.text?(data.kind==='feedback'&&String(data.customerName||'').trim()?wsSaidHtml({name:data.customerName,id:data.customerId||'',org:true},data.createdAt,data.text,{tag:'고객'}):`<p class="ws-d-lead">${escape(data.text)}</p>`):'';
-    return `<div class="ws-dpad"><div class="ws-src">${workspaceCompanyMark('PULSE')}PULSE 영상 제작, 고객 일${data.projectTitle?`, ${escape(data.projectTitle)}`:''}</div><h2 class="ws-d-title" id="ws-detail-title" tabindex="-1">${escape(item.title)}</h2>${said}${metaHtml([['상태',escape(data.statusLabel||'')],['기한',data.dueDate?`<span class="ws-mono">${escape(data.dueDate)}</span>`:''],['내 몫',escape(data.group==='review'?'검토':'담당')]])}${wsHistInline(item,model)}${wsDockHtml(form,form?'':buttons)}</div>`;
+    return `<div class="ws-dpad v6-pad" data-v6="client"><div class="ws-src">${workspaceCompanyMark('PULSE')}PULSE 영상 제작, 고객 일${data.projectTitle?`, ${escape(data.projectTitle)}`:''}</div><h2 class="ws-d-title" id="ws-detail-title" tabindex="-1">${escape(item.title)}</h2>${props}<div class="v6-flow">${wsV6Flow(item,model)}</div>${wsDockHtml(form,form?'':buttons)}</div>`;
   }
   if(item.kind==='chat'){
-    const task=item.task||{},body=Array.from(String(task.message?.body||'')).slice(0,400).join('');
+    const task=item.task||{};
     const {acts,hint}=wsChatActions(task,item.reasons),confirm=workspaceInbox.chatConfirm===item.key&&acts.some(act=>act.stage==='changes');
     const first=acts.find(act=>act.primary);
     const buttons=[...acts.filter(act=>!act.primary),...acts.filter(act=>act.primary)].map(act=>`<button type="button" class="ws-btn ${act.primary?'ws-btn-decide':'ws-btn-line'}" data-action="${act.stage==='changes'?'ws-chat-changes':'ws-chat-stage'}" data-key="${key}" data-stage="${act.stage}"${off}${act===first?' aria-keyshortcuts="Control+Enter"':''}>${act===first?lead(act.label):escape(act.label)}</button>`).join('');
     const open=task.channelId?`<button type="button" class="ws-btn ${acts.length?'ws-btn-line':'ws-btn-primary'}" data-action="ws-chat-open" data-key="${key}" aria-keyshortcuts="${acts.length?'R':'Control+Enter R'}">${workspaceShellGlyph('chat')}대화 열기</button>`:'';
     const ask=confirm?`<div class="ws-fb" role="group" aria-labelledby="ws-chat-changes-q"><p id="ws-chat-changes-q">수정 요청으로 바꾸고 대화에서 고칠 점을 남깁니다.</p><div class="ws-acts"><button type="button" class="ws-btn ws-btn-text" data-action="ws-chat-changes-cancel" data-key="${key}">그만두기</button><button type="button" class="ws-btn ws-btn-primary" data-action="ws-chat-changes-confirm" data-key="${key}"${off} aria-keyshortcuts="Control+Enter">수정 요청하고 대화 열기</button></div></div>`:'';
-    return `<div class="ws-dpad"><div class="ws-src">${workspaceShellGlyph('chat')}메신저 할 일</div><h2 class="ws-d-title" id="ws-detail-title" tabindex="-1">${escape(item.title)}</h2>${body?wsSaidHtml(task.message?.user||task.createdBy,task.message?.createdAt||task.createdAt,body,{cut:400}):''}${metaHtml([['맡긴 사람',escape(task.createdBy?.name||'')],['기한',task.dueDate?`<span class="ws-mono">${escape(task.dueDate)}</span>`:''],['단계',escape(WS_STAGE[task.stage]||'')]])}${wsHistInline(item,model)}${wsDockHtml(ask,ask?'':open+buttons,hint?`<p class="ws-hint">${escape(hint)}</p>`:'')}</div>`;
+    // 답글 칸(여섯째 판): 원래 글에 바로 답글을 단다(Enter, wsV6SendQuick). 그림 후보의 「…안으로 답글 쓰기」가 이 칸을 채운다
+    // 답글은 원래 글에 달리므로 안내는 원래 글을 쓴 사람이다(할 일로 맡긴 사람과 다를 수 있다). 모르면 「원문에 답글」
+    const to=String(task.message?.user?.name||'').trim(),hintText=to?`${to} 님에게 답글`:'원문에 답글';
+    const quick=wsV6CanReply(task)&&!ask?`<label class="v6-quick"><span class="sr-only">${escape(hintText)}</span><input type="text" class="v6-quick-in" data-key="${key}" maxlength="2000" autocomplete="off" placeholder="${escape(hintText)}"></label>`:'';
+    return `<div class="ws-dpad v6-pad" data-v6="chat"><div class="ws-src">${workspaceShellGlyph('chat')}메신저 할 일</div><h2 class="ws-d-title" id="ws-detail-title" tabindex="-1">${escape(item.title)}</h2>${props}<div class="v6-flow">${wsV6Flow(item,model)}</div>${wsDockHtml(ask||quick,ask?'':open+buttons,hint?`<p class="ws-hint">${escape(hint)}</p>`:'')}</div>`;
   }
   if(item.kind==='schedule'){
     const row=item.row,valid=typeof waParseWorkHref==='function'&&waParseWorkHref(row.href);
-    return `<div class="ws-dpad"><div class="ws-src">${wsSourceMark(item)}${escape(wsSourceText(item))}</div><h2 class="ws-d-title" id="ws-detail-title" tabindex="-1">${escape(item.title)}</h2>${metaHtml([['날짜',row.date?`<span class="ws-mono">${escape(row.date)}</span>`:'일정 미정']])}${valid?`<div class="ws-dock"><div class="ws-acts"><button type="button" class="ws-btn ws-btn-primary" data-action="wa-mine-open" data-company="${escape(row.company)}" data-work-id="${escape(row.id)}" aria-keyshortcuts="Control+Enter">${lead('열기')}</button></div></div>`:''}</div>`;
+    return `<div class="ws-dpad"><div class="ws-src">${wsSourceMark(item)}${escape(wsSourceText(item))}</div><h2 class="ws-d-title" id="ws-detail-title" tabindex="-1">${escape(item.title)}</h2>${props}${metaHtml([['날짜',row.date?`<span class="ws-mono">${escape(row.date)}</span>`:'일정 미정']])}${valid?`<div class="ws-dock"><div class="ws-acts"><button type="button" class="ws-btn ws-btn-primary" data-action="wa-mine-open" data-company="${escape(row.company)}" data-work-id="${escape(row.id)}" aria-keyshortcuts="Control+Enter">${lead('열기')}</button></div></div>`:''}</div>`;
   }
   const review=item.review||{},thumb=review.thumb,plates=(review.plates||[]).map(plate=>`<span class="ws-plate"><span>${escape(typeof ssPfName==='function'?ssPfName(plate.platform):plate.platform)}</span> <span class="ws-mono">${escape(plate.handle||'')}</span></span>`).join('');
   const cover=thumb?.src?(thumb.kind==='video'?`<video class="ws-cover" src="${escape(thumb.src)}" preload="metadata" muted playsinline aria-label="${escape(item.title)} 표지 영상"></video>`:`<img class="ws-cover" src="${escape(thumb.src)}" alt="${escape(item.title)} 표지">`):'<span class="ws-cover is-empty" aria-hidden="true"></span>';
-  return `<div class="ws-dpad ws-sns"><figure class="ws-cover-wrap">${cover}</figure><div class="ws-sns-info"><div class="ws-src">${item.room==='lab'?workspaceCompanyMark('LAB'):workspaceShellGlyph('sns')}SNS 검토, AI가 확인 중</div><h2 class="ws-d-title" id="ws-detail-title" tabindex="-1">${escape(item.title)}</h2><p class="ws-d-lead">AI가 텔레그램 검토 링크로 확인하고 승인합니다. 직접 승인하려면 검토 링크에서 해 주세요.</p>${metaHtml([['나가는 때',`<span class="ws-mono">${escape(review.at||'')}</span>${item.late?' <span class="ws-tag is-warn">시각 지남</span>':''}`],['계정',plates]])}<div class="ws-acts"><a class="ws-btn ws-btn-line" href="/?tab=social&section=today" data-action="wa-open" data-tab="social" data-section="today">SNS 화면에서 보기</a></div></div></div>`;
+  return `${props}<div class="ws-dpad ws-sns"><figure class="ws-cover-wrap">${cover}</figure><div class="ws-sns-info"><div class="ws-src">${item.room==='lab'?workspaceCompanyMark('LAB'):workspaceShellGlyph('sns')}SNS 검토, AI가 확인 중</div><h2 class="ws-d-title" id="ws-detail-title" tabindex="-1">${escape(item.title)}</h2><p class="ws-d-lead">AI가 텔레그램 검토 링크로 확인하고 승인합니다. 직접 승인하려면 검토 링크에서 해 주세요.</p>${metaHtml([['나가는 때',`<span class="ws-mono">${escape(review.at||'')}</span>${item.late?' <span class="ws-tag is-warn">시각 지남</span>':''}`],['계정',plates]])}<div class="ws-acts"><a class="ws-btn ws-btn-line" href="/?tab=social&section=today" data-action="wa-open" data-tab="social" data-section="today">SNS 화면에서 보기</a></div></div></div>`;
 }
 function wsOfficeDetailParts(model,qd=wsQdInfo(),rows=wsOfficeRows(model,qd),{live=false}={}){
   // 휴대폰에서 목록만 보일 때는 자세히를 비워 둔다(결재판도 넣지 않는다). 그래서 동작 글쇠가 아무것도 하지 않는다.
@@ -1070,7 +1096,325 @@ function wsOfficeDetailParts(model,qd=wsQdInfo(),rows=wsOfficeRows(model,qd),{li
   if(key==='qd'&&wsQdShown(qd)){if(typeof qdState!=='undefined'&&qdState.collapsed)qdState.collapsed=false;return {key,qd:true,bar:wsDetailBarHtml(null,model,key,rows),body:live?'':`<div class="wj-stage ws-qd-stage">${typeof quickDecisionsHomeHtml==='function'?quickDecisionsHomeHtml():''}</div>`,props:wsPropsHtml(null,{qd:true})};}
   const item=key==='qd'?null:wsOfficeFind(model,key);
   if(!item)return {key,bar:wsDetailBarHtml(null,model,key,rows),body:wsDetailGoneHtml(model,key,rows),props:wsPropsHtml(null)};
-  return {key,bar:wsDetailBarHtml(item,model,key,rows),body:`<div class="ws-props-inline">${wsPropsHtml(item,{inline:true,model})}</div>${wsDetailBodyHtml(item,model,{meta:false})}`,props:wsPropsHtml(item,{model})};
+  return {key,bar:wsDetailBarHtml(item,model,key,rows),body:wsDetailBodyHtml(item,model,{meta:false,props:`<div class="ws-props-inline">${wsPropsHtml(item,{inline:true,model})}</div>`}),props:wsPropsHtml(item,{model})};
+}
+
+// ── 여섯째 판 자세히(12-14 유호님 「이어서 해」, 시안 여섯째 판을 옮김) ──
+// 자세히를 세 부분으로 나눈다. 가운데는 대화 흐름(받은 글, 첨부, 답글, 조용한 기록 줄), 바닥에는 붙어 있는 작성기, 오른쪽에는 늘 보이는 맥락 칸
+// (고객이나 프로젝트, 속성 표, 지난 기록). Front의 대화 화면, Attio의 기록 화면, Intercom 받은편지함의 짜임이다.
+// 고른 그림, 검토 막대 자리, 그림 비율과 크기처럼 그린 뒤에만 아는 것은 HTML 글에 넣지 않고 wsV6After가 그린 뒤에 입힌다
+// (글에 넣으면 고르기만으로 자세히가 바뀐 내용이 되어 글 쓰는 중에 「이 일의 내용이 바뀌었습니다」가 뜬다).
+const wsV6={pick:new Map(),jump:new Map(),sent:new Map(),replies:new Map(),rooms:null,roomsAt:0,roomsBusy:false,dims:new Map(),lastSent:null,refocus:''};
+const WS_V6_PLAY='<svg class="v6-play-g" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M8 5.5v13l10.5-6.5z"/></svg>';
+function wsV6Dur(hours){const d=Math.floor(hours/24),r=hours%24;return d?`${d}일${r?` ${r}시간`:''}`:`${hours}시간`;}
+function wsV6Tc(seconds){const n=Math.max(0,Number(seconds)||0);return `${Math.floor(n/60)}:${String(Math.floor(n%60)).padStart(2,'0')}`;}
+function wsV6HasT(comment){return comment?.t!==null&&comment?.t!==undefined&&comment?.t!==''&&Number.isFinite(Number(comment.t));}
+function wsV6When(at){try{return at?wsHistTime(at,wsKstDate()):'';}catch{return '';}}
+// 편집본 버전: 사람이 적은 이름(label)이 먼저고, 「v1」처럼 번호뿐이면 올린 파일 이름을 쓴다. v1, v2 표시는 올린 차례로 매긴다
+function wsV6VerMark(versions,id){const at=(Array.isArray(versions)?versions:[]).findIndex(row=>row?.id&&row.id===id);return at>=0?`v${at+1}`:'';}
+function wsV6VerTitle(version){const label=String(version?.label||'').trim(),name=String(version?.name||'').trim();return /^v\d+$/i.test(label)?(name||label):(label||name);}
+function wsV6Day(date){const text=String(date||'');if(/^\d{4}-\d{2}-\d{2}$/.test(text)&&typeof wsShortDate==='function')return wsShortDate(text);if(!Number.isFinite(Date.parse(text)))return text.slice(0,20);try{return wsAtText(text,wsKstDate());}catch{return '';}}
+function wsV6Paras(text,lead=''){return String(text||'').trim().split(/\n{2,}/).map((part,i)=>`<p>${i===0?lead:''}${escape(part).replace(/\n/g,'<br>')}</p>`).join('');}
+function wsV6Size(bytes){const n=Number(bytes)||0;return !n?'':n<1024?`${n}B`:n<1048576?`${Math.round(n/1024)}KB`:`${(n/1048576).toFixed(1)}MB`;}
+function wsV6Msg({name,sub='',at='',body='',tag='',tc='',att='',cls='',attrs='',more=false}){
+  return `<article class="v6-msg${cls?' '+cls:''}"${attrs}><header class="v6-msg-h"><b>${escape(name||'보낸 사람')}</b>${tag?`<span class="v6-msg-tag">${escape(tag)}</span>`:''}${sub?`<span class="v6-msg-sub">${escape(sub)}</span>`:''}${at?`<time datetime="${escape(at)}">${escape(wsV6When(at))}</time>`:''}</header><div class="v6-msg-b">${wsV6Paras(body,tc?`<span class="v6-tc">${escape(tc)}</span>`:'')}</div>${more?'<button type="button" class="v6-more" data-v6-more aria-expanded="false">전문 보기</button>':''}${att}</article>`;
+}
+function wsV6Sys(glyph,html,at='',{now=false,late=false}={}){
+  return `<p class="v6-sys">${workspaceShellGlyph(glyph)}<span class="v6-sys-x">${html}${late?' <span class="v6-late">늦음</span>':''}</span>${now?'<span class="v6-sys-t">지금</span>':at?`<time class="v6-sys-t" datetime="${escape(at)}">${escape(wsV6When(at))}</time>`:''}</p>`;
+}
+// 메신저 첨부 가운데 그림만 크게 보는 후보다. 두 장 이상이면 A, B, C로 부른다(「B안으로 답글 쓰기」)
+function wsV6Url(url){const text=String(url||'');return text.startsWith('/api/files/')?`/messenger${text}`:text;}
+function wsV6IsImage(file){const mime=String(file?.mime||file?.mimeType||'');return Boolean(file?.url)&&(mime.startsWith('image/')||file.type==='image');}
+function wsV6Images(files){const list=(Array.isArray(files)?files:[]).filter(wsV6IsImage);return list.map((file,i)=>({...file,url:wsV6Url(file.url),tag:list.length>1?String.fromCharCode(65+i):''}));}
+function wsV6FileName(file){return `${file?.tag?`${file.tag} `:''}${file?.name||''}`.trim();}
+function wsV6GoLabel(tag){return tag?`${tag}안으로 답글 쓰기`:'이 그림으로 답글 쓰기';}
+// 답글은 원래 글 번호(숫자)가 있을 때만 단다. 번호가 없으면 메신저 서버가 대화방의 새 글로 저장하므로 답글 칸과 「…답글 쓰기」를 두지 않는다
+function wsV6CanReply(task){return Boolean(task?.channelId)&&/^[1-9]\d*$/.test(String(task?.messageId||''));}
+// 그림 후보: 크게 보는 무대 하나와 고르는 줄(Frame.io 검토 화면의 짜임). 누르면 그 자리에서 무대가 바뀌고, 「…안으로 답글 쓰기」는 답글 칸을 채운다
+function wsV6PickHtml(files,key,canReply){
+  const first=files[0];
+  const strip=files.length>1?`<div class="v6-strip" role="listbox" aria-label="후보 ${files.length}장">${files.map((file,i)=>`<button type="button" class="v6-thumb${i===0?' is-on':''}" role="option" aria-selected="${i===0}" data-v6-show="${i}" data-url="${escape(file.url)}" data-tag="${escape(file.tag)}" data-label="${escape(file.name||'')}" aria-label="${escape(wsV6FileName(file))}"><img src="${escape(file.url)}" alt="" loading="lazy" decoding="async" data-v6-img><span>${escape(file.tag)}</span></button>`).join('')}</div>`:'';
+  return `<div class="v6-pick" data-v6-pick="${escape(key)}"><div class="v6-stage"><img class="v6-stage-img" src="${escape(first.url)}" alt="${escape(wsV6FileName(first))}" decoding="async" data-v6-img></div><div class="v6-stage-bar"><p class="v6-stage-cap"><b>${escape(first.tag)}</b><span class="v6-stage-l">${escape(first.name||'')}</span><span class="v6-stage-d" data-v6-dim="${escape(first.url)}"></span></p>${canReply?`<button type="button" class="ws-btn v6-pick-go" data-v6-go>${workspaceShellGlyph('reply')}<span class="v6-pick-go-t">${escape(wsV6GoLabel(first.tag))}</span></button>`:''}</div>${strip}</div>`;
+}
+// 답글: 메신저 답글 목록(고를 때 늦게 읽어 1분 기억)과 이 화면에서 방금 보낸 답글(서버 목록에 같은 번호가 오면 뺀다)
+function wsV6Replies(item){
+  const cached=wsV6.replies.get(String(item?.task?.messageId||'')),base=Array.isArray(cached?.list)?cached.list:[];
+  const ids=new Set(base.map(row=>row.id).filter(Boolean));
+  return [...base,...(wsV6.sent.get(item?.key)||[]).filter(row=>!row.id||!ids.has(row.id))];
+}
+// 답글 머리: 서버가 아는 전체 수가 보이는 수보다 많으면(한 번에 최근 50개까지 읽는다) 「가운데 최근 몇 개」로 적는다. 나머지는 대화 열기에서 본다
+function wsV6ThreadHtml(replies,total=0){const shown=replies.length,all=Math.max(Number(total)||0,shown);return shown?`<section class="v6-thread" aria-label="답글"><p class="v6-thread-h">${all>shown?`답글 ${all}개 가운데 최근 ${shown}개`:`답글 ${shown}개`}</p>${replies.map(row=>wsV6Msg({name:row.user?.name,at:row.createdAt,body:row.body,cls:'is-reply',att:wsV6ReplyFiles(row.files)})).join('')}</section>`:'';}
+// GA4: 글 없이 파일만 단 답글도 빈칸이 아니라 무엇이 붙었는지 한 줄로 보인다(파일 자체는 대화 열기에서)
+function wsV6ReplyFiles(files){
+  const list=Array.isArray(files)?files:[];if(!list.length)return '';
+  const pictures=list.filter(file=>String(file?.mime||file?.mimeType||'').startsWith('image/')||file?.type==='image').length===list.length;
+  const names=list.map(file=>String(file?.name||'').trim()).filter(Boolean).join(', ');
+  return `<p class="v6-msg-att">${workspaceShellGlyph(pictures?'image':'file')}<span class="v6-msg-att-t">${escape(pictures?`그림 ${list.length}장`:`첨부 ${list.length}개`)}</span>${names?`<span class="v6-msg-att-n">${escape(names)}</span>`:''}</p>`;
+}
+// 검토: 편집본의 실제 장면(영상 정보만 먼저 읽는다)과 의견 표시. 의견 표시를 누르면 재생 머리, 막대, 시각, 장면이 그 의견 자리로 간다(Frame.io)
+function wsV6PlayerHtml(item){
+  const data=item.data||{},version=data.version||null,media=version?.media||null,mime=String(media?.mimeType||'');
+  if(!version)return '';
+  const mark=wsV6VerMark(data.versions,version.id),name=wsV6VerTitle(version);
+  const cap=extra=>`<figcaption class="v6-ver">${mark?`<b>${escape(mark)}</b>`:''}${name?`<span>${escape(name)}</span>`:''}${extra}${version.createdAt?`<time datetime="${escape(version.createdAt)}">${escape(wsV6When(version.createdAt))}</time>`:''}</figcaption>`;
+  if(!media?.url||!/^(video|image)\//.test(mime)){
+    // 링크로 올린 버전은 장면 없이 버전 줄과 링크 하나(새 창)
+    const href=/^https?:\/\//i.test(String(version.url||''))?String(version.url):'';
+    return `<figure class="v6-player is-link">${cap(href?`<a class="v6-ver-a" href="${escape(href)}" target="_blank" rel="noopener noreferrer">링크 열기</a>`:'')}</figure>`;
+  }
+  const key=escape(item.key),comments=Array.isArray(data.comments)?data.comments:[],firstAt=comments.findIndex(wsV6HasT),first=firstAt>=0?Number(comments[firstAt].t):0;
+  const video=mime.startsWith('video/'),label=`${data.projectTitle||''} ${name}`.trim(),open=Boolean(data.href);
+  const screen=video?`<video class="v6-video" src="${escape(media.url)}" preload="metadata" muted playsinline${open?' aria-hidden="true"':` aria-label="${escape(label)}"`}></video>`:`<img src="${escape(media.url)}" alt="${open?'':escape(label)}" decoding="async">`;
+  const frame=open?`<button type="button" class="v6-frame" data-action="ws-client-open" data-key="${key}" aria-label="${escape(`${data.actionLabel||'고객 화면에서 열기'}${name?`, ${name}`:''} ${video?'재생':'보기'}`)}">${screen}</button>`:`<div class="v6-frame">${screen}</div>`;
+  const pins=comments.map((comment,i)=>wsV6HasT(comment)?`<button type="button" class="v6-pin${i===firstAt?' is-on':''}" aria-pressed="${i===firstAt}" data-t="${Number(comment.t)}" data-v6-jump="${i}" title="${escape(`${wsV6Tc(comment.t)} ${comment.text||''}`)}" aria-label="${escape(`${wsV6Tc(comment.t)} 의견으로 가기`)}"></button>`:'').join('');
+  const ctrl=video?`<div class="v6-ctrl">${open?`<button type="button" class="v6-ctrl-play" data-action="ws-client-open" data-key="${key}" tabindex="-1" aria-hidden="true" title="고객 화면에서 재생">${WS_V6_PLAY}</button>`:''}<div class="v6-scrub" data-key="${key}"><span class="v6-scrub-in"></span><span class="v6-head" aria-hidden="true"></span>${pins}</div><span class="v6-frame-tc">${wsV6Tc(first)}</span></div>`:'';
+  return `<figure class="v6-player">${frame}${ctrl}${cap(version.by?`<span class="v6-ver-m">${escape(version.by)} 님이 올렸습니다</span>`:'')}</figure>`;
+}
+// 가운데 대화 흐름: 사람이 쓴 글은 글로, 시스템이 붙인 일은 그림 하나와 한 줄로 조용히
+function wsV6Flow(item,model){
+  const out=[];let late=false;try{late=wsIsLate(item,model?.today||wsKstDate());}catch{}
+  if(item.kind==='crm'){
+    const c=item.crm||{},name=String(c.customerName||'').trim();
+    if(c.kind==='inquiry'){
+      // 휴대폰은 받은 글을 몇 줄로 접고 「전문 보기」로 편다. 접을 만큼 길지 않으면 그린 뒤 단추를 숨긴다(wsV6After의 is-fit)
+      const full=String(c.message||c.summary||'');
+      out.push(wsV6Msg({name:name||'고객',sub:c.email||'',at:c.waitingSince,body:full,cls:`is-src${c.email?' has-mail':''}`,more:Boolean(full)}));
+      if(c.draftReply)out.push(wsV6Sys('make',`AI가 ${c.inquiryType?`<b>${escape(c.inquiryType)}</b> 문의로 나누고 `:''}답장 초안을 써 두었습니다.`,c.classifiedAt||''));
+      const hours=Math.floor(Number(c.waitingHours||0));
+      if(hours>0)out.push(wsV6Sys('clock',`${escape(name||'고객')} 님이 ${wsV6Dur(hours)}째 답을 기다리고 있습니다.`,'',{now:true,late}));
+    }else{
+      const label=c.kind==='path_case'?'상담 알림':'다시 챙길 일';
+      if(c.message)out.push(wsV6Msg({name:name||label,at:c.waitingSince,body:c.message}));
+      out.push(wsV6Sys(c.kind==='path_case'?'student':'calendar',escape(c.summary||label),c.message?'':c.waitingSince,{now:Boolean(c.message),late}));
+    }
+  }else if(item.kind==='chat'){
+    const task=item.task||{},message=task.message||{},who=message.user||task.createdBy||{},files=wsV6Images(message.files),by=String(task.createdBy?.name||'').trim();
+    wsV6NeedReplies(item);
+    // 원래 글의 본문도 그림도 없으면(글을 지웠거나 못 읽음) 빈 글 칸을 그리지 않는다
+    const chars=Array.from(String(message.body||'')),said=chars.slice(0,4000).join('')+(chars.length>4000?'…':'');
+    if(said.trim()||files.length)out.push(wsV6Msg({name:who.name,at:message.createdAt||task.createdAt,body:said,att:files.length?wsV6PickHtml(files,item.key,wsV6CanReply(task)):''}));
+    out.push(wsV6Sys('chat',by?`<b>${escape(by)}</b> 님이 이 글을 할 일로 맡겼습니다.`:'이 글이 할 일로 올라왔습니다.',task.createdAt));
+    out.push(wsV6ThreadHtml(wsV6Replies(item),Number(task.message?.replyCount||0)));
+  }else if(item.kind==='client'){
+    const data=item.data||{},comments=Array.isArray(data.comments)?data.comments:[];
+    out.push(wsV6PlayerHtml(item));
+    if(comments.length)comments.forEach((comment,i)=>out.push(wsV6Msg({name:comment.by||data.customerName,tag:'고객',at:comment.at,body:comment.text,tc:wsV6HasT(comment)?wsV6Tc(comment.t):'',attrs:` data-c="${i}"`})));
+    else if(data.text)out.push(wsV6Msg({name:data.customerName,tag:'고객',at:data.createdAt,body:data.text}));
+    const why=wsCustomerWaiting(item)?'고객이 답을 기다리고 있습니다.':data.group==='review'?'검토할 차례가 왔습니다.':String(data.statusLabel||'').trim()?`${String(data.statusLabel).trim()} 단계입니다.`:'내 차례가 왔습니다.';
+    out.push(wsV6Sys('film',escape(why),data.updatedAt||''));
+  }
+  return out.join('');
+}
+// ── 오른쪽 맥락 칸 ──
+function wsV6Nums(list){const rows=list.filter(([,value])=>value!==''&&value!==null&&value!==undefined);return rows.length?`<dl class="v6-nums">${rows.map(([label,value,unit=''])=>`<div><dt>${escape(label)}</dt><dd><span class="v6-n">${escape(value)}</span>${unit?`<span class="v6-u">${escape(unit)}</span>`:''}</dd></div>`).join('')}</dl>`:'';}
+function wsV6Table(rows){const list=rows.filter(([,value])=>value);return list.length?`<dl class="v6-pt">${list.map(([label,value])=>`<div class="v6-pr" data-k="${escape(label)}"><dt>${escape(label)}</dt><dd>${value}</dd></div>`).join('')}</dl>`:'';}
+function wsV6Sec(head,body,cls=''){return body?`<section class="v6-sec${cls?' '+cls:''}"><h3 class="v6-h">${escape(head)}</h3>${body}</section>`:'';}
+function wsV6Ent(kind,name,sub,extra,item){
+  let links=[];try{links=wsRelatedLinks(item);}catch{}
+  const go=String(links[0]||'').replace(/<span>[^<]*고객 기록<\/span>/,'<span>고객 기록 열기</span>');
+  return `<header class="v6-ph"><h3 class="v6-h">${escape(kind)}</h3>${go}</header><section class="v6-ent"><p class="v6-ent-n">${escape(name)}</p>${sub?`<p class="v6-ent-s">${escape(sub)}</p>`:''}${extra}</section>`;
+}
+function wsV6Lines(list){return list.length?`<ul class="v6-list">${list.map(row=>`<li${row.now?' class="is-now"':''}><span class="v6-list-g">${row.mark?`<span class="v6-list-m">${escape(row.mark)}</span>`:workspaceShellGlyph(row.glyph||'file')}</span><span class="v6-list-t">${escape(row.title||'')}</span><span class="v6-list-d">${escape(row.date||'')}</span></li>`).join('')}</ul>`:'';}
+// 첨부: 그림은 누르면 가운데 무대에 크게, 그 밖의 파일은 이름과 크기만
+function wsV6FileRows(files){
+  const images=wsV6Images(files);
+  return files.length?`<ul class="v6-list v6-files">${files.map(file=>{
+    const at=images.findIndex(image=>image.url===wsV6Url(file.url));
+    if(at<0)return `<li><span class="v6-list-g">${workspaceShellGlyph('file')}</span><span class="v6-list-t">${escape(file.name||'첨부')}</span><span class="v6-list-d">${escape(wsV6Size(file.size))}</span></li>`;
+    const image=images[at];
+    return `<li${at===0?' class="is-now"':''}><button type="button" class="v6-file" data-v6-file="${at}" aria-pressed="${at===0}" title="${escape(`${wsV6FileName(image)} 크게 보기`)}"><span class="v6-list-g">${workspaceShellGlyph('image')}</span><span class="v6-list-t">${escape(wsV6FileName(image))}</span><span class="v6-list-d" data-v6-dim="${escape(image.url)}"></span></button></li>`;
+  }).join('')}</ul>`:'';
+}
+function wsV6Ctx(item,model){
+  let base=[];try{base=wsPropRows(item,model);}catch{}
+  const pick=label=>base.find(row=>row[0]===label)?.[1]||'';
+  if(item.kind==='crm'){
+    const c=item.crm||{},cu=c.customer||{};
+    if(c.kind!=='inquiry')return wsV6Ent(c.kind==='path_case'?'학생':'고객',c.customerName||'','','',item)+wsV6Sec('속성',wsV6Table([['상태',pick('상태')],['출처',pick('출처')],['기한',pick('기한')]]));
+    const head=wsV6Ent('고객',c.customerName||'',c.email||'',wsV6Nums([['문의',cu.inquiries??'','건'],['프로젝트',cu.projects??'','건'],['함께한 지',cu.sinceDays??'','일']]),item);
+    const props=wsV6Table([['상태',pick('상태')],['기한',pick('기한')],['받은 곳',escape(c.channel||'')],['유형',escape(c.inquiryType||'')],['접수',c.waitingSince?`<span class="ws-num">${escape(wsV6When(c.waitingSince))}</span>`:''],['담당',escape(cu.ownerName||'')]]);
+    const past=wsV6Lines((Array.isArray(cu.history)?cu.history:[]).map(row=>({glyph:row.kind==='project'?'file':'web',title:row.title,date:wsV6Day(row.date)})));
+    return head+wsV6Sec('속성',props)+wsV6Sec('지난 기록',past);
+  }
+  if(item.kind==='chat'){
+    const task=item.task||{},files=Array.isArray(task.message?.files)?task.message.files:[],room=wsV6Room(task.channelId);
+    return wsV6Ent('대화방',room?.name||'메신저',room?.members?`${room.members}명`:'','',item)
+      +wsV6Sec('속성',wsV6Table([['상태',pick('상태')],['단계',pick('단계')],['기한',pick('기한')],['맡긴 사람',pick('맡긴 사람')],['담당',pick('담당')],['검토',pick('검토')]]))
+      +wsV6Sec('첨부',wsV6FileRows(files));
+  }
+  if(item.kind==='client'){
+    // 버전은 올린 차례대로 온다. 최근 것부터 여덟 개를 두고, 그 전 버전은 개수만 적는다
+    const data=item.data||{},versions=Array.isArray(data.versions)?data.versions:[],recent=versions.map((version,at)=>({version,at})).slice(-8).reverse(),older=versions.length-recent.length;
+    const list=wsV6Lines(recent.map(({version,at})=>({mark:`v${at+1}`,title:wsV6VerTitle(version),date:version.now?'지금 보는 판':wsV6Day(version.at),now:Boolean(version.now)})))+(older>0?`<p class="v6-list-more">그 전 버전 ${older}개</p>`:'');
+    return wsV6Ent('프로젝트',data.projectTitle||'',data.customerName||'','',item)
+      +wsV6Sec('속성',wsV6Table([['상태',pick('상태')],['단계',pick('단계')],['기한',pick('기한')],['내 몫',pick('내 몫')],['담당',escape(data.ownerName||'')]]))
+      +wsV6Sec('버전',list);
+  }
+  return '';
+}
+// ── 늦게 읽는 자료: 메신저 답글과 대화방 이름. 읽으면 고른 일만 다시 칠하고, 글을 쓰는 중이면 다음 그리기로 미룬다 ──
+function wsV6Refresh(key){
+  if(typeof document==='undefined'||typeof state==='undefined'||!state.user||state.tab!=='home'||!key||workspaceInbox.sel!==key)return;
+  const detail=document.getElementById?.('ws-inbox-detail-body');
+  if(detail&&wsOfficeEditing(detail,key))return;
+  workspaceTurnPaint();
+}
+function wsV6Get(path){return fetch(`/messenger/api${path}`,{credentials:'same-origin',headers:{Accept:'application/json'}}).then(response=>response.ok?response.json():null).catch(()=>null);}
+function wsV6NeedReplies(item){
+  const id=String(item?.task?.messageId||''),count=Number(item?.task?.message?.replyCount||0);
+  if(!id)return;
+  const hit=wsV6.replies.get(id);
+  // 서버가 답글 0건이라고 알리면 기억해 둔 목록을 비운다(지워진 답글이 남아 보이지 않게)
+  if(!(count>0)){if(hit?.list?.length&&!hit.busy)wsV6.replies.set(id,{busy:false,at:Date.now(),count:0,list:[]});return;}
+  if(typeof fetch!=='function'||typeof queueMicrotask!=='function')return;
+  if(hit&&(hit.busy||hit.count===count&&Date.now()-hit.at<60000))return;
+  wsV6.replies.set(id,{busy:true,at:hit?.at||0,count:hit?.count??-1,list:hit?.list||[]});
+  const key=item.key;
+  queueMicrotask(async()=>{
+    const started=Date.now(),body=await wsV6Get(`/messages/${encodeURIComponent(id)}/replies?limit=50`);
+    const list=Array.isArray(body?.messages)?body.messages.map(row=>({id:String(row?.id||''),user:row?.user||null,createdAt:row?.createdAt||'',body:String(row?.body||''),files:Array.isArray(row?.files)?row.files:[]})):null;
+    wsV6.replies.set(id,{busy:false,at:Date.now(),count,list:list||hit?.list||[]});
+    // 이 화면에서 보낸 답글: 서버 목록에 들어왔으면 그쪽으로 보이고, 읽기 전에 보냈는데 목록에 없으면 다른 곳에서 지운 것이라 뺀다(되돌리기가 쥔 배열을 그대로 고친다)
+    const mine=list?wsV6.sent.get(key):null;
+    if(mine){const ids=new Set(list.map(row=>row.id));for(let at=mine.length-1;at>=0;at--){const row=mine[at];if(row.id&&(ids.has(row.id)||(row.sentAt||0)<started))mine.splice(at,1);}}
+    if(list)wsV6Refresh(key);
+  });
+}
+function wsV6Room(channelId){
+  const id=String(channelId||'');if(!id)return null;
+  if(!wsV6.roomsBusy&&(!wsV6.rooms||Date.now()-wsV6.roomsAt>300000)&&typeof fetch==='function'&&typeof queueMicrotask==='function'){
+    wsV6.roomsBusy=true;
+    queueMicrotask(async()=>{
+      const body=await wsV6Get('/channels');
+      wsV6.roomsBusy=false;wsV6.roomsAt=Date.now();
+      if(!Array.isArray(body?.channels))return;
+      wsV6.rooms=new Map(body.channels.map(room=>[String(room?.id||''),{name:String(room?.name||''),members:Number(room?.activeMemberCount??(Array.isArray(room?.memberIds)?room.memberIds.length:0))||0}]));
+      wsV6Refresh(workspaceInbox.sel);
+    });
+  }
+  return wsV6.rooms?.get(id)||null;
+}
+// ── 그린 뒤에 입히는 것 ──
+// 초안 표시: 답장이 AI 초안 그대로면 「AI 초안」, 고쳤으면 「고친 초안」이라 적고 되돌리기 단추를 보인다
+function wsV6DraftState(){
+  const field=document.getElementById?.('ws-reply'),dock=field?.closest?.('.ws-dock'),reset=dock?.querySelector?.('[data-v6-reset]');
+  if(!field||!dock||!reset)return;
+  const draft=String(wsFindItem(reset.dataset.v6Reset)?.crm?.draftReply||''),edited=draft&&String(field.value||'').trim()!==draft.trim()?'1':'0',text=edited==='1'?'고친 초안':'AI 초안';
+  if(dock.dataset.v6Edit!==edited)dock.dataset.v6Edit=edited;
+  for(const node of dock.querySelectorAll('.v6-to-ai,.v6-draft-k'))if(node.textContent!==text)node.textContent=text;
+}
+// 휴대폰은 받은 글을 몇 줄로 접는다. 접을 만큼 길지 않은 글에는 「전문 보기」를 숨긴다(is-fit). 창 폭이 바뀌면 다시 잰다
+function wsV6Fit(){
+  if(typeof document==='undefined'||typeof document.querySelectorAll!=='function')return;
+  // 짧은 글(.is-fit)은 접지 않고 문단 그대로 보이므로, 잴 때만 표시를 떼어 접힌 모양으로 잰다(같은 작업 안이라 화면에 깜빡이지 않는다)
+  for(const msg of document.querySelectorAll('.v6-msg.is-src:not(.is-open)')){const body=msg.querySelector('.v6-msg-b'),had=msg.classList.contains('is-fit');if(had)msg.classList.remove('is-fit');const fit=!body||body.scrollHeight<=body.clientHeight+1;if(fit)msg.classList.add('is-fit');}
+}
+if(typeof window!=='undefined'&&typeof window.addEventListener==='function'&&typeof requestAnimationFrame==='function'){
+  let wsV6FitQueued=false;
+  window.addEventListener('resize',()=>{if(wsV6FitQueued)return;wsV6FitQueued=true;requestAnimationFrame(()=>{wsV6FitQueued=false;wsV6Fit();});});
+}
+function wsV6DimText(node){const dims=wsV6.dims.get(node.dataset?.v6Dim||''),text=dims?`${dims.w}×${dims.h}`:'';if(node.textContent!==text)node.textContent=text;}
+function wsV6Measure(img){
+  const url=img.getAttribute('src')||'';
+  const done=()=>{
+    if(!(img.naturalWidth>1&&img.naturalHeight>1))return;
+    wsV6.dims.set(url,{w:img.naturalWidth,h:img.naturalHeight});
+    const ratio=`${img.naturalWidth}/${img.naturalHeight}`;if(img.style.getPropertyValue('--ar')!==ratio)img.style.setProperty('--ar',ratio);
+    for(const node of document.querySelectorAll('[data-v6-dim]'))wsV6DimText(node);
+  };
+  if(img.complete)done();else if(img._v6m!==url){img._v6m=url;img.addEventListener('load',done,{once:true});}
+}
+function wsV6ShowPick(button){
+  const pick=button?.closest?.('.v6-pick');if(!pick)return;
+  const at=String(Number(button.dataset.v6Show)||0),data=button.dataset;wsV6.pick.set(pick.dataset.v6Pick||'',Number(at));
+  for(const thumb of pick.querySelectorAll('.v6-thumb')){const on=thumb===button;if(thumb.classList.contains('is-on')!==on)thumb.classList.toggle('is-on',on);thumb.setAttribute('aria-selected',on?'true':'false');}
+  const img=pick.querySelector('.v6-stage-img'),set=(selector,value)=>{const node=pick.querySelector(selector);if(node&&node.textContent!==value)node.textContent=value;};
+  if(img&&img.getAttribute('src')!==data.url){img.src=data.url;img.alt=button.getAttribute('aria-label')||'';wsV6Measure(img);}
+  set('.v6-stage-cap b',data.tag||'');set('.v6-stage-l',data.label||'');set('.v6-pick-go-t',wsV6GoLabel(data.tag||''));
+  const dim=pick.querySelector('.v6-stage-d');if(dim){dim.dataset.v6Dim=data.url||'';wsV6DimText(dim);}
+  wsV6FileMark(at);
+}
+function wsV6FileMark(at){for(const row of document.querySelectorAll('[data-v6-file]')){const on=row.dataset.v6File===at,li=row.closest('li');if(li&&li.classList.contains('is-now')!==on)li.classList.toggle('is-now',on);if(row.getAttribute('aria-pressed')!==String(on))row.setAttribute('aria-pressed',on?'true':'false');}}
+function wsV6SetHead(pin){
+  const scrub=pin?.closest?.('.v6-scrub');if(!scrub)return;
+  const player=scrub.closest('.v6-player'),video=player?.querySelector('video'),total=Number(video?.duration),known=Number.isFinite(total)&&total>0;
+  const t=Number(pin.dataset.t)||0,left=known?`${Math.max(0,Math.min(100,t/total*100))}%`:'0%';
+  scrub.querySelector('.v6-scrub-in')?.style.setProperty('width',left);scrub.querySelector('.v6-head')?.style.setProperty('left',left);
+  const tc=player?.querySelector('.v6-frame-tc'),text=known?`${wsV6Tc(t)} / ${wsV6Tc(total)}`:wsV6Tc(t);if(tc&&tc.textContent!==text)tc.textContent=text;
+  for(const other of scrub.querySelectorAll('.v6-pin')){const on=other===pin;if(other.classList.contains('is-on')!==on)other.classList.toggle('is-on',on);other.setAttribute('aria-pressed',on?'true':'false');}
+  if(video&&known&&Math.abs((Number(video.currentTime)||0)-t)>0.05){try{video.currentTime=t;}catch{}}
+}
+// 영상 정보(길이)가 오면 의견 표시를 제자리에 두고, 고른 의견(없으면 첫 의견)의 장면을 보인다
+function wsV6Scrub(player){
+  const video=player.querySelector('video'),scrub=player.querySelector('.v6-scrub');if(!video||!scrub)return;
+  const place=()=>{
+    const total=Number(video.duration);if(!(Number.isFinite(total)&&total>0))return;
+    for(const pin of scrub.querySelectorAll('.v6-pin')){const left=`${Math.max(0,Math.min(100,(Number(pin.dataset.t)||0)/total*100))}%`;if(pin.style.left!==left)pin.style.left=left;}
+    if(!scrub.classList.contains('is-ready'))scrub.classList.add('is-ready');
+    const want=wsV6.jump.get(scrub.dataset.key||''),pin=(want!==undefined?scrub.querySelector(`.v6-pin[data-v6-jump="${want}"]`):null)||scrub.querySelector('.v6-pin.is-on')||scrub.querySelector('.v6-pin');
+    if(pin)wsV6SetHead(pin);else{const tc=player.querySelector('.v6-frame-tc'),text=`0:00 / ${wsV6Tc(total)}`;if(tc&&tc.textContent!==text)tc.textContent=text;}
+  };
+  if(video.readyState>=1)place();else if(!video._v6){video._v6=true;video.addEventListener('loadedmetadata',place,{once:true});}
+}
+// 자세히를 내려 읽어 제목이 머리줄 밑으로 지나가면 머리줄에 이 일의 제목을 올린다(Linear 이슈 화면)
+function wsV6HeadTitle(){
+  const scroll=document.getElementById?.('ws-inbox-detail-body'),box=document.getElementById?.('ws-inbox-detail');if(!scroll||!box)return;
+  if(!scroll._v6s){scroll._v6s=true;scroll.addEventListener('scroll',wsV6HeadTitle,{passive:true});}
+  const title=scroll.querySelector('.ws-d-title'),past=Boolean(title)&&title.getBoundingClientRect().bottom<scroll.getBoundingClientRect().top+4;
+  if(box.classList.contains('v6-past')!==past)box.classList.toggle('v6-past',past);
+}
+function wsV6QuickFor(key){return [...(document.querySelectorAll?.('.v6-quick-in')||[])].find(node=>node.dataset.key===key)||null;}
+// 새 답글은 늘 작성기 바로 위라 맨 아래로 내린다. 보낸 직후 2초 동안은 다시 그려도 방금 보낸 글이 보이게 내린다
+function wsV6ShowLast(key){const scroll=wsV6QuickFor(key)?.closest?.('.ws-dscroll');if(scroll)scroll.scrollTop=scroll.scrollHeight;}
+function wsV6After(){
+  if(typeof document==='undefined'||typeof document.querySelectorAll!=='function'||!document.getElementById?.('ws-inbox'))return;
+  if(wsV6.lastSent){if(Date.now()<wsV6.lastSent.until)wsV6ShowLast(wsV6.lastSent.key);else wsV6.lastSent=null;}
+  if(wsV6.refocus){const input=wsV6QuickFor(wsV6.refocus),now=document.activeElement;wsV6.refocus='';if(input&&(!now||now===document.body||!now.isConnected))input.focus({preventScroll:true});}
+  wsV6DraftState();
+  for(const img of document.querySelectorAll('.v6-pad img[data-v6-img]'))wsV6Measure(img);
+  for(const node of document.querySelectorAll('[data-v6-dim]'))wsV6DimText(node);
+  for(const player of document.querySelectorAll('.v6-player'))wsV6Scrub(player);
+  wsV6Fit();
+  // 작성기 옆 한 글자 단축키는 글을 치는 칸 바로 옆이라 단추에 칩을 두지 않고 머무르면 뜨는 안내로 옮긴다
+  for(const button of document.querySelectorAll('.ws-dock .ws-btn[data-kbd]:not([data-kbd*=" "]):not([title])'))button.title=`${String(button.textContent||'').trim()} (${button.dataset.kbd})`;
+  for(const button of document.querySelectorAll('.ws-dock .ws-btn[data-kbd-alt]:not([title])'))button.title=`${String(button.textContent||'').trim()} (${button.dataset.kbdAlt})`;
+  for(const pick of document.querySelectorAll('.v6-pick[data-v6-pick]')){
+    const want=String(Number(wsV6.pick.get(pick.dataset.v6Pick||''))||0),thumb=pick.querySelector(`.v6-thumb[data-v6-show="${want}"]`);
+    if(thumb&&!thumb.classList.contains('is-on'))wsV6ShowPick(thumb);else wsV6FileMark(thumb?want:'0');
+  }
+  wsV6HeadTitle();
+}
+function wsV6PutThread(key){
+  const item=wsFindItem(key),flow=wsV6QuickFor(key)?.closest?.('.v6-pad')?.querySelector?.('.v6-flow');if(!item||!flow)return;
+  const old=flow.querySelector('.v6-thread'),html=wsV6ThreadHtml(wsV6Replies(item),Number(item.task?.message?.replyCount||0));
+  if(old)old.outerHTML=html;else if(html)flow.insertAdjacentHTML('beforeend',html);
+  wsV6ShowLast(key);wsV6.lastSent={key,until:Date.now()+2000};
+}
+// 답글 칸: Enter로 실제 메신저에 원래 글의 답글로 보낸다(같은 출처, 회사 로그인의 CSRF 값). 보낸 뒤 5초 안에는 되돌릴 수 있다
+function wsV6Send(path,method,body){return fetch(`/messenger/api${path}`,{method,credentials:'same-origin',headers:{Accept:'application/json',...(body?{'Content-Type':'application/json'}:{}),...(typeof state!=='undefined'&&state?.csrf?{'X-CSRF-Token':state.csrf}:{})},...(body?{body:JSON.stringify(body)}:{})});}
+async function wsV6SendQuick(input){
+  const body=String(input.value||'').trim(),key=input.dataset.key||'';
+  if(!body||input.dataset.busy)return;
+  const task=wsFindItem(key)?.task;if(!wsV6CanReply(task))return;
+  input.dataset.busy='1';input.setAttribute('aria-busy','true');
+  try{
+    const response=await wsV6Send(`/channels/${encodeURIComponent(task.channelId)}/messages`,'POST',{body,fileIds:[],replyToId:String(task.messageId)});
+    if(!response.ok)throw new Error(String(response.status));
+    const sent=(await response.json().catch(()=>({})))?.message||null;
+    const mine=wsV6.sent.get(key)||[],row={id:String(sent?.id||''),user:sent?.user||{name:state.user?.name||'나'},createdAt:sent?.createdAt||new Date().toISOString(),body:sent?.body||body,sentAt:Date.now()};
+    mine.push(row);wsV6.sent.set(key,mine);
+    if(String(input.value||'').trim()===body)input.value='';
+    wsV6PutThread(key);
+    wsOfficeToast('답글을 보냈습니다.',row.id?{label:'되돌리기',run:async()=>{
+      try{const undone=await wsV6Send(`/messages/${encodeURIComponent(row.id)}`,'DELETE');if(!undone.ok)throw new Error(String(undone.status));}
+      catch{wsOfficeToast('답글을 되돌리지 못했습니다.');return;}
+      const at=mine.indexOf(row);if(at>=0)mine.splice(at,1);
+      const cached=wsV6.replies.get(String(task.messageId||''));if(cached?.list)cached.list=cached.list.filter(entry=>entry.id!==row.id);
+      wsV6PutThread(key);
+      const again=wsV6QuickFor(key);if(again&&!again.value){again.value=body;again.focus();}
+    }}:{});
+  }catch{wsOfficeToast('답글을 보내지 못했습니다. 잠시 뒤 다시 보내 주세요.');}
+  finally{delete input.dataset.busy;input.removeAttribute('aria-busy');}
 }
 
 // ── 그리기 ──
@@ -1079,6 +1423,11 @@ function wsOfficeEditing(detail,key){
   if(!detail||typeof document==='undefined')return false;
   if(workspaceInbox.noteFor===key||workspaceInbox.chatConfirm===key)return true;
   const active=document.activeElement;
+  // 빈 답글 칸(여섯째 판)에 초점만 있으면 잃을 글이 없으니 새 내용으로 그리고 그린 뒤 초점만 돌려준다(wsV6After)
+  if(active?.classList?.contains?.('v6-quick-in')&&!String(active.value||'').trim()&&detail.contains?.(active)){
+    const others=[...(detail.querySelectorAll?.('textarea,input:not([type="hidden"])')||[])].some(field=>field!==active&&field.id!=='ws-reply'&&String(field.value||'').trim());
+    if(!others){wsV6.refocus=active.dataset?.key||'';return false;}
+  }
   if(active&&detail.contains?.(active)&&wsIsEditable(active))return true;
   // 답장 칸은 고친 글을 workspaceInbox.replies에 두고 그린 뒤 wsOfficeFillDraft가 다시 채운다. 초점이 없으면 새 내용으로 그려도
   // 고친 글을 잃지 않으므로 막지 않는다(막으면 그만두기 단추가 없는 고객 문의에서 새 내용을 볼 길이 없다, 카본 E). 초점이 있으면 위에서 막는다
@@ -1147,6 +1496,7 @@ function wsOfficePaint(model,{user=false,focus=''}={}){
   if(focus==='row')wsOfficeFocusRow(sel);
   else if(focus==='detail')wsOfficeFocusDetail();
   else if(focus==='auto'){const now=document.activeElement;if(!now||!now.isConnected||now===document.body)wsOfficeFocusDetail();}
+  wsV6After();
 }
 function wsOfficeRz(which,widths){
   const range=widths?(which==='list'?widths.band.list:widths.band.prop):null,now=widths?(which==='list'?widths.list:widths.prop):0;
@@ -1175,6 +1525,7 @@ function wsOfficeAfterRender(){
   const want=wsO.focus;wsO.focus='';
   if(want==='row'){const y=wsO.listY;wsOfficeListBack();wsOfficeFocusRow(workspaceInbox.sel,{scroll:!y});}
   else if(want==='detail')wsOfficeFocusDetail();
+  wsV6After();
 }
 // 휴대폰 폭(760)을 넘나들면 결재판 표와 자세히 칸을 다시 적용한다. 넓어지는 순간에 처음 고름을 하지 않는다.
 function wsOfficeMq(){
@@ -1295,6 +1646,20 @@ function wsQueueSkip(key){
   const rows=wsOfficeRows(workspaceTurnModel()),next=rows.slice(at).find(entry=>entry!==key)||rows.find(entry=>entry!==key)||key;
   wsOfficeSelect(next,{focus:fromRow?'row':'auto'});
   wsOfficeToast('나중에 볼 일로 옮겼습니다',{label:'되돌리기',run:()=>{workspaceInbox.skipped=(workspaceInbox.skipped||[]).filter(entry=>entry!==key);wsOfficeSelect(key,{focus:'row'});}});
+}
+// 줄의 바로가기(여섯째 판): 그 줄을 고른 뒤 오른쪽 클릭 메뉴와 같은 길로 단추를 누른다. 「나중에」는 고른 일이 아니면 고름을 옮기지 않고 그 줄만 뒤로 보낸다
+function wsRowKey(key,rk){
+  if(!key)return;
+  if(rk==='later'){
+    if(workspaceInbox.sel===key){wsQueueSkip(key);return;}
+    workspaceInbox.skipped=[...(workspaceInbox.skipped||[]).filter(entry=>entry!==key),key];wsTurnRepaint();
+    wsOfficeToast('나중에 볼 일로 옮겼습니다',{label:'되돌리기',run:()=>{workspaceInbox.skipped=(workspaceInbox.skipped||[]).filter(entry=>entry!==key);wsTurnRepaint();}});
+    return;
+  }
+  wsOfficeSelect(key,{focus:'row'});
+  if(rk==='open'){wsOfficeFocusDetail();return;}
+  const button=wsOfficeKeyTarget(rk==='reply'?WS_KEY_REPLY:WS_KEY_ACT);
+  if(button)button.click();else wsOfficeFocusDetail();
 }
 function wsQueueNext(){
   let model;try{model=workspaceTurnModel();}catch{return;}
@@ -1519,7 +1884,7 @@ if(typeof document!=='undefined'&&typeof document.addEventListener==='function')
   document.addEventListener('keydown',wsOfficeMenuKey,true);
   document.addEventListener('keydown',wsOfficeKey);
   document.addEventListener('contextmenu',event=>{
-    const row=event.target?.closest?.('#ws-inbox-body .ws-row');
+    const row=event.target?.closest?.('#ws-inbox-body .ws-row')||event.target?.closest?.('#ws-inbox-body .ws-rw')?.querySelector?.('.ws-row');
     if(!row||typeof state==='undefined'||!state.user||state.tab!=='home'||wsClientMode()==='phone')return;
     const menuOpen=Boolean(wsO.menu&&!wsO.menu.hidden);
     if(!menuOpen&&wsLayerOpen())return;
@@ -1600,6 +1965,7 @@ document.addEventListener('click',event=>{
   if(action==='ws-office-view'){wsOfficeSetView(target.dataset.view);return;}
   if(action==='ws-queue-start'||action==='ws-queue-open'){wsQueueOpen(action==='ws-queue-open'?target.dataset.key||'':'');return;}
   if(action==='ws-queue-skip'){wsQueueSkip(target.dataset.key||'');return;}
+  if(action==='ws-row-key'){wsRowKey(target.dataset.key||'',target.dataset.rk||'');return;}
   if(action==='ws-queue-next'){wsQueueNext();return;}
   if(action==='ws-turn-retry'){wsTurnRetry(target.dataset.group);return;}
   if(action==='ws-chat-open'){const item=wsFindItem(target.dataset.key);if(item?.task)openWorkspaceDestination({type:'messenger',label:'대화',channelId:item.task.channelId,...(item.task.messageId?{messageId:item.task.messageId}:{})});return;}
@@ -1809,3 +2175,40 @@ document.addEventListener('visibilitychange',()=>{if(!document.hidden&&state.use
 document.addEventListener('click',event=>{const target=event.target.closest?.('[data-action]');if(!target||target.disabled)return;const action=target.dataset.action;if((action==='marin-workroom-panel'||action==='marin-profile')&&target.closest?.('#ws-tools-drawer')&&typeof setWorkspaceToolsOpen==='function'&&typeof workspaceToolsOpen==='function'&&workspaceToolsOpen())setWorkspaceToolsOpen(false,{restoreFocus:false});if(action==='marin-retry')void submitMarinMessage(true);if(action==='staff-stories-retry')retryStaffStoriesAssets();if(action==='marin-action')void dispatchMarinAction(target.dataset.entry,target.dataset.index).catch(error=>notify(error.message));if(action==='marin-account')marinAccountDialog();if(action==='marin-workroom-panel'&&['tasks','saved'].includes(target.dataset.panel)&&target.closest?.('#overlay')&&typeof closeModal==='function')closeModal();if(action==='marin-workroom-panel'&&['tasks','saved'].includes(target.dataset.panel))openWorkspaceDestination({type:'messenger',label:target.dataset.panel==='tasks'?'내 할 일':'저장한 메시지',panel:target.dataset.panel});if(action==='marin-profile'&&typeof openMarinProfile==='function')void openMarinProfile();if(action==='marin-clear'){Object.assign(marinHome,{entries:[],draft:'',error:'',pending:false,request:marinHome.request+1});saveMarinSession();render();document.getElementById('marin-input')?.focus();}});
 
 document.addEventListener('click',event=>{const target=event.target.closest?.('[data-action="marin-suggest"]');if(!target||!state.user)return;ensureMarinSession();marinHome.draft=target.dataset.prompt||'';saveMarinSession();const input=document.getElementById('marin-input');if(input){input.value=marinHome.draft;input.focus();}syncMarinHome();});
+
+// ── 여섯째 판 자세히의 손: 초안 되돌리기, 전문 보기, 의견 자리로 가기, 그림 후보 고르기, 답글 쓰기와 보내기 ──
+if(typeof document!=='undefined'&&typeof document.addEventListener==='function'){
+  document.addEventListener('input',event=>{if(event.target?.id==='ws-reply')wsV6DraftState();});
+  document.addEventListener('click',event=>{
+    const target=event.target;if(!target?.closest||typeof state==='undefined'||!state.user)return;
+    // 초안으로 되돌리기: 고쳐 쓴 답장을 AI 초안으로 돌린다(기억해 둔 고친 글도 함께 지운다)
+    const reset=target.closest('[data-v6-reset]');
+    if(reset){const item=wsFindItem(reset.dataset.v6Reset),field=document.getElementById('ws-reply');if(!item||!field)return;field.value=item.crm?.draftReply||'';wsOfficeSaveReply(field);field.focus();field.setSelectionRange?.(field.value.length,field.value.length);wsV6DraftState();return;}
+    const more=target.closest('[data-v6-more]');
+    if(more){const msg=more.closest('.v6-msg');if(!msg)return;const open=!msg.classList.contains('is-open');msg.classList.toggle('is-open',open);more.setAttribute('aria-expanded',String(open));more.textContent=open?'접기':'전문 보기';return;}
+    const jump=target.closest('[data-v6-jump]');
+    if(jump){
+      wsV6SetHead(jump);const scrubKey=jump.closest('.v6-scrub')?.dataset.key;if(scrubKey)wsV6.jump.set(scrubKey,jump.dataset.v6Jump);
+      const msg=jump.closest('.v6-pad')?.querySelector(`.v6-msg[data-c="${wsCss(jump.dataset.v6Jump||'')}"]`);if(!msg)return;
+      const reduce=typeof matchMedia==='function'&&matchMedia('(prefers-reduced-motion: reduce)').matches;
+      msg.scrollIntoView?.({block:'center',behavior:reduce?'auto':'smooth'});
+      msg.classList.remove('is-flash');void msg.offsetWidth;msg.classList.add('is-flash');setTimeout(()=>msg.classList.remove('is-flash'),1400);
+      return;
+    }
+    const thumb=target.closest('[data-v6-show]');
+    if(thumb){wsV6ShowPick(thumb);return;}
+    const file=target.closest('[data-v6-file]');
+    if(file){const pickThumb=document.querySelector(`.v6-pad .v6-pick .v6-thumb[data-v6-show="${wsCss(file.dataset.v6File||'')}"]`);if(pickThumb)wsV6ShowPick(pickThumb);(pickThumb?.closest('.v6-pick')||document.querySelector('.v6-pad .v6-pick'))?.scrollIntoView?.({block:'nearest'});return;}
+    const go=target.closest('[data-v6-go]');
+    if(go){const input=go.closest('.v6-pad')?.querySelector('.v6-quick-in'),tag=go.closest('.v6-pick')?.querySelector('.v6-thumb.is-on')?.dataset.tag||'';if(!input)return;const phrase=tag?`${tag}안으로 하겠습니다.`:'이 그림으로 하겠습니다.',rest=String(input.value||'').trim().replace(/^(?:[A-Z]안으로|이 그림으로) 하겠습니다\.\s*/,'');input.value=rest?`${phrase} ${rest}`:phrase;input.focus();input.setSelectionRange?.(input.value.length,input.value.length);}
+  });
+  // 답글 칸의 Enter는 보내기다(한글 조합 중, Shift와 Ctrl은 빼고). 후보 줄은 왼쪽과 오른쪽, Home, End로 옮긴다
+  document.addEventListener('keydown',event=>{
+    const input=event.target?.closest?.('.v6-quick-in');
+    if(input){if(event.key!=='Enter'||event.isComposing||event.keyCode===229||event.shiftKey||event.altKey||event.ctrlKey||event.metaKey)return;event.preventDefault();event.stopPropagation();void wsV6SendQuick(input);return;}
+    const thumb=event.target?.closest?.('.v6-thumb');
+    if(!thumb||!['ArrowLeft','ArrowRight','Home','End'].includes(event.key))return;
+    const all=[...thumb.parentElement.querySelectorAll('.v6-thumb')],at=all.indexOf(thumb),next=event.key==='Home'?0:event.key==='End'?all.length-1:Math.max(0,Math.min(all.length-1,at+(event.key==='ArrowRight'?1:-1)));
+    event.preventDefault();event.stopPropagation();all[next].focus();wsV6ShowPick(all[next]);
+  },true);
+}

@@ -91,3 +91,34 @@ test('full original intake documents and attachments survive backup and missing 
   const report=await acceptWorkspaceRestore({candidateDirectory:candidate,baselineDirectory:baseline,freshnessEvidence:{kind:'synthetic-rehearsal',declaredLatest:true,writersStopped:true,writersStoppedAt:manifest.createdAt,baselineCreatedAt:manifest.createdAt,recordedAt:new Date().toISOString()}});
   assert.equal(report.status,'rejected');assert.ok(report.issues.includes('REFERENCED_MEDIA_MISSING'),JSON.stringify(report));
 });
+
+test('workflow version media URL is the staff file route: same origin, range 206 and HEAD for project staff, 404 for other teams, and the customer route refuses staff cookies',async t=>{
+  const {request,create,invite,upload,app,users,tokens}=await fixture(t),mp4=Buffer.concat([Buffer.from([0,0,0,16]),Buffer.from('ftypisom0000'),Buffer.alloc(100)]);
+  // 수정 검토를 맡은 같은 팀 검토자: 관리자·매니저와 따로, 담당 검토자이고 같은 팀이라서 받는다(client-projects.mjs allowed)
+  for(const name of ['reviewer','peer']){users[name]=app.store.createUser({name,email:name+'@client-http.test',role:'member',teamId:'team-a'});tokens[name]=app.store.mint('session',users[name].id,{csrfToken:'client-csrf'},10);}
+  let row=await create('owner',{reviewerId:users.reviewer.id});assert.equal(row.reviewerId,users.reviewer.id);const uploaded=await upload(row,{body:mp4,headers:{'Content-Type':'video/mp4','X-File-Name':encodeURIComponent('첫 시안.mp4')}});
+  assert.equal(uploaded.status,201);row=uploaded.data.project;
+  const version=row.versions[0],media=version.media,customer=await invite(row);
+  assert.equal((await request('/pulse/api/action',{customer,body:{revision:customer.project.revision,action:'feedback',versionId:version.id,text:'2초 자막을 키워 주세요',seconds:2}})).status,200);
+  const workflow=await request('/api/client-workflow');assert.equal(workflow.status,200);
+  const item=workflow.data.items.find(entry=>entry.kind==='feedback');
+  assert.deepEqual(item.version.media,{url:'/api/client-media/'+media.id,mimeType:'video/mp4'});
+  assert.equal(item.version.name,media.fileName);assert.equal(item.ownerName,'owner');
+  assert.deepEqual(item.comments.map(comment=>[comment.t,comment.text,comment.by]),[[2,'2초 자막을 키워 주세요','합성 고객']]);
+  // <video preload="metadata">가 보내는 범위 요청과 HEAD를 직원 세션 쿠키로 받는다
+  const partial=await request(item.version.media.url,{headers:{Range:'bytes=0-15'}});
+  assert.equal(partial.status,206);assert.equal(partial.headers.get('content-range'),'bytes 0-15/'+mp4.length);assert.deepEqual(partial.bytes,mp4.subarray(0,16));
+  assert.equal(partial.headers.get('content-type'),'video/mp4');assert.equal(partial.headers.get('cross-origin-resource-policy'),'same-origin');
+  const head=await request(item.version.media.url,{method:'HEAD'});assert.equal(head.status,200);assert.equal(head.headers.get('content-length'),String(mp4.length));
+  for(const user of ['reviewer','manager','admin'])assert.equal((await request(item.version.media.url,{user,headers:{Range:'bytes=0-1'}})).status,206,user);
+  // 같은 팀이어도 담당 검토자가 아닌 직원은 받지 못하고, 그 사람의 업무 응답에도 이 프로젝트의 영상 주소와 의견이 실리지 않는다
+  for(const user of ['other','peer']){
+    assert.equal((await request(item.version.media.url,{user})).status,404,user);
+    const theirs=await request('/api/client-workflow',{user});
+    assert.ok([200,403].includes(theirs.status),user+' '+theirs.status);
+    assert.doesNotMatch(theirs.text,new RegExp(media.id+'|2초 자막을 키워 주세요|'+row.id),user);
+  }
+  assert.equal((await request(item.version.media.url,{user:null})).status,401);
+  // 프로젝트 화면이 고객에게 주는 주소는 고객 세션만 받는다(그래서 쓰지 않는다)
+  assert.equal((await request('/pulse/api/media/'+media.id)).status,401);
+});

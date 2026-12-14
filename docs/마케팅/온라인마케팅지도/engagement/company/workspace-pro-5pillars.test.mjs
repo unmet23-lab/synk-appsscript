@@ -337,7 +337,8 @@ test('기능 2 화면: Y · N · S 단축키는 카드의 decide 본문을 그�
   const key=(k,over={})=>ctx.__keydown({key:k,repeat:false,isComposing:false,keyCode:k.toUpperCase().charCodeAt(0),ctrlKey:false,metaKey:false,altKey:false,target:{matches:()=>false},preventDefault(){},...over});
   ctx.__load([qdCard('ops:a','opsApprovals'),qdCard('rsi:r1','rsiHealth'),qdCard('ops:m','opsApprovals',{multiChoice:true})]);
   // 서버 출처 이름(opsApprovals)을 화면이 알아듣고, 명시 라벨과 비파괴 나중에를 단축키와 함께 보여 준다(GA2 · CA2)
-  assert.deepEqual([...ctx.__labels()],['승인 (Y)','반려 (N)','나중에 (S)']);
+  assert.deepEqual([...ctx.__labels()],['승인','반려','나중에']);
+  assert.deepEqual([...ctx.__qd.inner().matchAll(/data-qd-action="(?:approve|reject|snooze)"[^>]*data-v6key="([YNS])"/g)].map(m=>m[1]),['Y','N','S'],'글쇠는 단추 끝 칩으로 보인다(여섯째 판)');
   key('y',{repeat:true});await tick();assert.equal(posts.length,0,'길게 누르기 반복 차단');
   key('y',{ctrlKey:true});await tick();assert.equal(posts.length,0);
   key('y',{isComposing:true});await tick();assert.equal(posts.length,0,'한글 조합 중 차단');
@@ -701,7 +702,9 @@ test('화면: 새 화면 코드는 인라인 style과 onclick을 쓰지 않고, 
   }
   const phrases={
     'ops-approvals.js':['시안 미리보기','크게 보기','고칠 점을 한 줄로 적어 주세요. 예: 3초 자막이 너무 빨라요','상위 25% 후속 제안','상위 25% 지금 찾기','72시간 상위 25% 근거와 후속 3편 기획','/api/ops-approvals/scan-hits','oa-preview-img','oa-preview-video','playsinline','preload="metadata"'],
-    'quick-decisions.js':['오늘 1분 결재판','결재가 필요한 안건만 모았어요. 키보드 Y로 승인하거나 실행하고, N으로 반려하거나 다시 요청하며, S로 나중에 볼 수 있어요.','오늘 결재할 안건을 모두 마쳤어요.','나중에 (S)','원본 화면 열기'],
+    'quick-decisions.js':['오늘 1분 결재판','결재가 필요한 안건만 모았습니다.','오늘 결재할 안건을 모두 마쳤습니다.','data-v6key="S" aria-keyshortcuts="S" data-kbd="S"','원본 화면 열기'],
+    // 명령창 줄 그림은 제목 글자가 아니라 탭, 종류, 할 일 이름으로 고른다(카본 C1): 메뉴는 사이드바와 같은 그림
+    'workspace-command.js':['wscmdGlyph(WSCMD_TAB_GLYPHS[m.id])','wscmdGlyph(WSCMD_KIND_GLYPHS[k])','wscmdGlyph(a.glyph || WSCMD_ACTION_GLYPHS[a.id])',"'ops-health': 'health'","lectures: 'lecture'"],
     'origin-command.js':['오리진에 바로 지시하기','예: SHIFT 강의 페이지에 1분 견적 계산기 추가 검토해 줘','오리진에 등록','모바일과 웹에서 보낸 지시와 오리진 기획, 구현, 검수 진행 상황을 한눈에 봐요.','설계 승인, 구현 진행','수정 의견 남기기'],
     'ops-cockpit.js':['AI 연료통과 서버 조종석','구독 한도와 만료 임박 크레딧, 24시간 자동화 서버와 32코어 작업 서버를 한곳에서 제어해요.','만료 임박 무료 크레딧','24시간 자동화 서버 (synk-auto-1)','32코어 작업 서버 (synk-worker-1)','최근 원격 제어 기록','연료통 새로고침','유휴 서버 끄기'],
   };

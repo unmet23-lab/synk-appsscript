@@ -7,6 +7,51 @@ import {clientRightsSourceVisible} from './client-rights-reminders.mjs';
 
 const fail=(message,status=400)=>Object.assign(new Error(message),{status});
 const latestPreview=row=>row.versions.filter(version=>version.kind==='preview').at(-1);
+// 사무실 수정 검토 칸에 쓰는 버전과 고객 코멘트. 항목의 versionId가 가리키는 버전(없거나 찾지 못하면 가장 최근 버전)을 보여 주고,
+// 고객이 그 버전에 남긴 의견과 이 항목의 의견을 영상 시간 순(시간 없는 의견은 뒤)으로 낸다. 승인 표시는 의견이 아니라 뺀다.
+// 파일은 직원 세션으로 읽는 같은 출처 주소 /api/client-media/<id>(범위 요청 206)로 준다. 프로젝트 화면의 /pulse/api/media는 고객 세션만 받는다
+const clientMediaUrl=id=>'/api/client-media/'+encodeURIComponent(id);
+const versionName=version=>[version?.media?.fileName,version?.fileName,version?.name].find(value=>typeof value==='string'&&value.trim())?.trim()||'';
+const commentSeconds=value=>typeof value==='number'&&Number.isFinite(value)&&value>=0?value:null;
+function clientReviewSource(row,ownerName){
+  return {
+    versions:(Array.isArray(row.versions)?row.versions:[]).filter(version=>version&&typeof version.id==='string'),
+    comments:(Array.isArray(row.messages)?row.messages:[]).filter(message=>message&&message.author==='customer'&&message.action!=='approve'),
+    customerName:typeof row.customerName==='string'?row.customerName:'',
+    ownerName,
+    byVersion:new Map(),
+    byId:null,
+  };
+}
+const reviewComment=(source,message)=>({messageId:message.id,t:commentSeconds(message.seconds),text:typeof message.text==='string'?message.text:'',by:message.authorName||source.customerName,at:message.at||''});
+const byReviewTime=(a,b)=>(a.t===null)-(b.t===null)||(a.t??0)-(b.t??0)||String(a.at).localeCompare(String(b.at))||String(a.messageId).localeCompare(String(b.messageId));
+// 버전마다 버전 칸, 버전 줄, 의견 목록을 한 번만 만들고 그 버전을 가리키는 항목들이 함께 쓴다(같은 버전에 의견이 몰려도 항목마다 다시 추리고 줄 세우지 않는다)
+function clientReviewVersion(source,version){
+  const key=version?version.id:'';
+  let entry=source.byVersion.get(key);
+  if(!entry){
+    entry={
+      version:version?{id:version.id,label:version.label||'',kind:version.kind||'',name:versionName(version),createdAt:version.createdAt||'',url:version.url||'',media:version.media?.id?{url:clientMediaUrl(version.media.id),mimeType:version.media.mimeType||''}:null}:null,
+      versions:source.versions.map(row=>({id:row.id,label:row.label||'',name:versionName(row),at:row.createdAt||'',now:!!version&&row.id===version.id})),
+      comments:version?source.comments.filter(message=>message.versionId===version.id).map(message=>reviewComment(source,message)).sort(byReviewTime):[],
+    };
+    entry.ids=new Set(entry.comments.map(comment=>comment.messageId));
+    source.byVersion.set(key,entry);
+  }
+  return entry;
+}
+function clientReviewFields(source,item){
+  const version=(item.versionId&&source.versions.find(row=>row.id===item.versionId))||source.versions.at(-1)||null;
+  const entry=clientReviewVersion(source,version);
+  // 이 항목의 의견이 다른 버전에 달렸으면(고친 결과 버전을 가리키는 항목) 그 한 건만 더해 다시 줄 세운다
+  let comments=entry.comments;
+  if(item.messageId&&!entry.ids.has(item.messageId)){
+    source.byId??=new Map(source.comments.map(message=>[message.id,message]));
+    const own=source.byId.get(item.messageId);
+    if(own)comments=[...comments,reviewComment(source,own)].sort(byReviewTime);
+  }
+  return {version:entry.version,versions:entry.versions,comments,ownerName:source.ownerName};
+}
 export const CLIENT_WORKFLOW_STATUS={open:'내 차례',in_progress:'고치는 중',review:'검토자 차례',changes_requested:'더 고쳐야 함',waiting_customer:'고객 차례',done:'끝남'};
 export function clientWorkflowHref(projectId,versionId=null,messageId=null,seconds=null){
   const query=new URLSearchParams({tab:'workroom',section:'clients',project:projectId});
@@ -88,7 +133,14 @@ items.push({id:`client:${row.id}:kickoff`,kind:'client_kickoff',group:'next',pro
     }
     return items;
   }
-  function context(user){const now=clock(),today=clientFollowUpToday(now),projects=clientProjects.workspace(user).projects,sources=new Map(),items=projects.flatMap(row=>projection(user,row,today,sources)).sort((a,b)=>b.updatedAt.localeCompare(a.updatedAt));return {now,today,projects,items,sources};}
+  // 항목마다 수정 검토 칸 자료(version · versions · comments · ownerName)를 붙인다. 프로젝트마다 버전과 고객 의견을 한 번만 추린다
+  function withReview(row,items){
+    if(!items.length)return items;
+    const source=clientReviewSource(row,typeof row.ownerName==='string'?row.ownerName:store.get('users',row.ownerId)?.name||'');
+    for(const item of items)Object.assign(item,clientReviewFields(source,item));
+    return items;
+  }
+  function context(user){const now=clock(),today=clientFollowUpToday(now),projects=clientProjects.workspace(user).projects,sources=new Map(),items=projects.flatMap(row=>withReview(row,projection(user,row,today,sources))).sort((a,b)=>b.updatedAt.localeCompare(a.updatedAt));return {now,today,projects,items,sources};}
   function workspace(user){user=current(user);const data=context(user);let deadlineOverlaps;try{deadlineOverlaps={data:buildClientDeadlineOverlaps(data.projects,{now:data.now})};}catch{deadlineOverlaps={error:'기한이 겹치는지 계산하지 못했어요. 새로 불러와 주세요.'};}return {items:data.items,projectGroups:buildClientProjectGroups(data.items,{today:data.today}),...taskRechecks.project(user,data),deadlineOverlaps};}
   function recheck(user,input){user=current(user);return store.transaction(()=>{taskRechecks.update(user,input,context(user));return workspace(user);});}
   function update(user,input){

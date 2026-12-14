@@ -145,7 +145,7 @@ test('the home repaint holds while pressing, keeps the live approval board and r
   assert.match(home,/workspaceRepaintLater\(app\)/,'a held repaint is tried again later');
   for(const name of ['wsOfficeHold','wsOfficeCapture','wsOfficeKeepQd','wsOfficeRestore','wsOfficeAfterRender','wsOfficeHtml','wsOfficePaint','wsDetailHistory'])
     assert.match(homeSource,new RegExp(`function ${name}\\(`),'marin-home.js has '+name);
-  assert.match(workspaceSource,/function wsAfterRender\(\)\{wsSideSync\(\);wsClientClamp\(\);wsNetPaint\(\);if\(typeof wsOfficeAfterRender==='function'\)wsOfficeAfterRender\(\);workspaceStatusKeysPaint\(\);\}/,'after the office, the status bar keys follow the picked item');
+  assert.match(workspaceSource,/function wsAfterRender\(\)\{wsSideSync\(\);wsClientClamp\(\);wsNetPaint\(\);if\(typeof wsOfficeAfterRender==='function'\)wsOfficeAfterRender\(\);workspaceStatusKeysPaint\(\);wsShellPaint\(\);\}/,'after the office, the status bar keys follow the picked item');
   assert.match(homeSource,/function marinHomePage\(\)\{[^}]*return wsOfficeHtml\(\);?\s*\}/,'the home page is the office');
 });
 

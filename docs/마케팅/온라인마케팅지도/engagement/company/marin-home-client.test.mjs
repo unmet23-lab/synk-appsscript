@@ -788,7 +788,8 @@ test('every membership reaches exactly the frozen drawer destinations: 1440 thro
   }
   // 관리 묶음 · 초대 둘은 관리자에게만.
   const admin=shellFixture({role:'admin'}),member=shellFixture({memberships:[['SHIFT','instructor']]});
-  assert.match(admin.run('workspaceSideNav(false)'),/<p class="ws-side-head">관리<\/p>[\s\S]*data-tab="admin"[\s\S]*data-tab="ops-health"[\s\S]*data-tab="settings"/);
+  // 12-14 여섯째 판: 「관리」 묶음은 접는 단추다(펼침은 이 기기에 기억)
+  assert.match(admin.run('workspaceSideNav(false)'),/<button type="button" class="ws-side-head v5-fold" data-action="ws-side-fold" aria-expanded="(?:true|false)" aria-controls="ws-side-admin"><span>관리<\/span>[\s\S]*<ul class="ws-side-list" id="ws-side-admin"[^>]*>[\s\S]*data-tab="admin"[\s\S]*data-tab="ops-health"[\s\S]*data-tab="settings"/);
   assert.doesNotMatch(member.run('workspaceSideNav(false)'),/data-tab="admin"|data-tab="ops-health"/);
   assert.match(admin.dialog(),/data-action="invite"[\s\S]*data-action="wa-invites"/);assert.doesNotMatch(member.dialog(),/data-action="invite"|data-action="wa-invites"/);
   // 회사 안내(LAB 학원 문서)는 오프라인 한국어 교육 보관(12-12)으로 사이드바에서 빠지고 주소로만 열린다.
@@ -881,7 +882,19 @@ test('an edited reply without focus no longer freezes the detail, and the chat a
   assert.match(home,/aria-keyshortcuts="\$\{acts\.length\?'R':'Control\+Enter R'\}"/,'a primary open-chat button names both keys');
   assert.match(home,/data-action="ws-chat-changes-confirm"[^>]*aria-keyshortcuts="Control\+Enter"/);
   assert.match(home,/snap\.id==='ws-client-note'\|\|snap\.id==='ws-reply'/,'the reply caret comes back after a full repaint');
-  assert.match(home,/body=Array\.from\(String\(task\.message\?\.body\|\|''\)\)\.slice\(0,400\)\.join\(''\)/,'chat bodies are cut by characters, not code units');
+  assert.match(home,/const chars=Array\.from\(String\(message\.body\|\|''\)\),said=chars\.slice\(0,4000\)\.join\(''\)\+\(chars\.length>4000\?'…':''\);/,'chat bodies are cut by characters, not code units, and say when they are cut');
+  // 아스트라 GA2 GA3 GA4 GA5 GA9: 쓰던 답글을 지우지 않고, 0건이면 기억을 비우고, 파일만 단 답글도 보이고, 안내는 원래 글쓴이, 머리 수는 전체와 보이는 수를 가른다
+  assert.match(home,/rest=String\(input\.value\|\|''\)\.trim\(\)\.replace\(/);
+  assert.match(home,/if\(!\(count>0\)\)\{if\(hit\?\.list\?\.length&&!hit\.busy\)wsV6\.replies\.set\(id,\{busy:false,at:Date\.now\(\),count:0,list:\[\]\}\);return;\}/);
+  assert.match(home,/function wsV6ReplyFiles\(files\)/);
+  assert.match(home,/const to=String\(task\.message\?\.user\?\.name\|\|''\)\.trim\(\),hintText=to\?`\$\{to\} 님에게 답글`:'원문에 답글';/);
+  assert.match(home,/`답글 \$\{all\}개 가운데 최근 \$\{shown\}개`/);
+  assert.match(home,/if\(said\.trim\(\)\|\|files\.length\)out\.push\(wsV6Msg\(\{name:who\.name,at:message\.createdAt\|\|task\.createdAt,body:said,/,'an empty original message draws no empty card');
+  // 답글 칸과 「…답글 쓰기」는 원래 글 번호가 숫자일 때만, 보내기도 번호 없이 대화방 새 글로 떨어지지 않는다
+  assert.match(home,/function wsV6CanReply\(task\)\{return Boolean\(task\?\.channelId\)&&\/\^\[1-9\]\\d\*\$\/\.test\(String\(task\?\.messageId\|\|''\)\);\}/);
+  assert.match(home,/const quick=wsV6CanReply\(task\)&&!ask\?/);
+  assert.match(home,/if\(!wsV6CanReply\(task\)\)return;/);
+  assert.doesNotMatch(home,/replyToId:[^,}]*:null/,'no fallback to a top-level message');
 });
 
 test('the change-request box ignores a held Ctrl Enter and covered layers like the reply box, long notices wrap on a phone, and the row focus ring stands out',()=>{
@@ -1163,7 +1176,7 @@ test('11-25 → 12-13 the office picks the first of my turn once, 나중에 send
   f.run("wsQueueSkip('client:c1')");
   assert.equal(f.run('workspaceInbox.sel'),'client:c3','the row that took its place is picked');
   assert.equal(f.run('workspaceTurnModel().items.at(-1).key'),'client:c1','the item sent for later goes to the end');
-  assert.match(f.run('wsOfficeListParts(workspaceTurnModel()).body'),/<div class="ws-grp is-later"><span>나중에 볼 일<\/span><span class="ws-n">1<\/span><\/div><button type="button" class="ws-row is-quiet" data-action="ws-inbox-select" data-key="client:c1"/);
+  assert.match(f.run('wsOfficeListParts(workspaceTurnModel()).body'),/<div class="ws-grp is-later"><span>나중에 볼 일<\/span><span class="ws-n">1<\/span><\/div><div class="ws-rw"><button type="button" class="ws-row is-quiet" data-action="ws-inbox-select" data-key="client:c1"/);
   // 줄에 든 일을 열면 그 일로
   f.run("wsQueueOpen('work:w1')");assert.equal(f.run('workspaceInbox.sel'),'work:w1');
   // 시안을 고른 뒤: 되돌리기는 그 자리에, 목록에 다른 일이 있으면 「다음 일」 하나
@@ -1262,7 +1275,7 @@ test('11-25 메신저 할 일은 서버가 준 단계만 처리 화면 안의 �
   // 자세히(12-13): 서버가 준 단계는 그 자리 단추이고 Ctrl Enter는 주 단추 하나를 누른다. 위 막대에는 「나중에」와 「다음 일」이 선다.
   f.run("wsOffice.room='';wsOfficeSelect('chat:t1',{paint:false})");
   const detail=f.run('wsOfficeDetailParts(workspaceTurnModel())');
-  assert.match(detail.body,/data-action="ws-chat-stage" data-key="chat:t1" data-stage="accepted" aria-keyshortcuts="Control\+Enter" data-kbd="Ctrl Enter">수락하기/,'고정 칸 주 단추는 글쇠 표(Ctrl Enter)를 단다');
+  assert.match(detail.body,/data-action="ws-chat-stage" data-key="chat:t1" data-stage="accepted" aria-keyshortcuts="Control\+Enter" data-kbd="Ctrl Enter" data-v6k1="Ctrl" data-v6k2="Enter">수락하기/,'고정 칸 주 단추는 글쇠 표(Ctrl Enter)를 단다');
   assert.match(detail.bar,/data-action="ws-queue-skip" data-key="chat:t1" aria-keyshortcuts="H">/);
   assert.match(detail.bar,/data-action="ws-queue-next" aria-keyshortcuts="J">다음 일/);
   assert.doesNotMatch(detail.body,/받기 · 끝내기는 대화방/);

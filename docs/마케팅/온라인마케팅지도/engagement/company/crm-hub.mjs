@@ -121,6 +121,19 @@ function inquiryCustomerName(row) {
   return '문의 고객';
 }
 
+// 문의를 받은 곳 이름. 고객 기록 타임라인과 사무실 긴급 대기가 같은 말을 쓴다
+function inquiryChannelOf(row) {
+  return row?.source === 'solio-app' ? '솔리오 피드백' : '홈페이지 문의';
+}
+
+// 긴 글을 max 글자 단위(UTF-16)에서 자르되 이모지 같은 짝 글자를 반으로 가르지 않는다
+function clipText(value, max) {
+  const text = String(value ?? '');
+  if (text.length <= max) return text;
+  const cut = text.slice(0, max);
+  return /[\uD800-\uDBFF]$/.test(cut) ? cut.slice(0, -1) : cut;
+}
+
 function buildReminderDrafts({ kind, customerName, title, dueDate, waitingHours }) {
   const realName = oneLine(customerName || '', 60);
   const koGreet = realName ? `안녕하세요 ${realName}님,` : '안녕하세요,';
@@ -167,8 +180,11 @@ export function createCrmHubService({
   postPerformance = null,
   clock = () => new Date().toISOString(),
   audit = () => {},
+  log = line => console.error(line),
 } = {}) {
   if (!store) throw new TypeError('store is required');
+  // 계산 실패를 운영 기록에 한 줄로 남긴다. 문의 글이나 메일이 섞이지 않게 오류 이름과 코드만 적는다
+  const logFailure = (tag, error) => { try { log(`${tag} ${String(error?.code || error?.name || 'Error').slice(0, 80)}`); } catch {} };
 
   function nowIso() {
     const iso = clock();
@@ -225,6 +241,17 @@ export function createCrmHubService({
       const data = pathCases.list(user);
       return Array.isArray(data?.items) ? data.items : [];
     } catch { return []; }
+  }
+
+  // 한 번의 응답 안에서 문의 · 프로젝트 · 상담 원본을 한 번씩만 읽어 나눠 쓴다(문의 복호화와 프로젝트 화면 계산이 무겁다).
+  // 긴급 대기는 열린 사무실마다 60초마다 불리고 리마인더 · 고객 기록이 같은 원본을 다시 읽으므로 그 호출에서 하나를 만들어 넘긴다. 넘겨받은 목록은 고치지 않는다
+  function sourceReader(user) {
+    const memo = new Map();
+    const once = (key, read) => () => {
+      if (!memo.has(key)) memo.set(key, read(user));
+      return memo.get(key);
+    };
+    return { inquiries: once('inquiries', safeInquiries), projects: once('projects', safeProjects), pathCases: once('pathCases', safePathCases) };
   }
 
   function safeCompanyWork(user, company) {
@@ -1657,7 +1684,8 @@ export function createCrmHubService({
     return link && link.dormant !== true && isCustomerId(link.customerId) ? resolveCustomerId(link.customerId) : '';
   }
 
-  function buildCustomerRecords(user) {
+  // src: sourceReader(user). 긴급 대기처럼 같은 응답에서 원본을 이미 읽은 쪽이 넘기면 다시 읽지 않는다(동기화는 원본을 바꾸지 않는다)
+  function buildCustomerRecords(user, src = sourceReader(user)) {
     // 저장 훅을 거치지 않고 바뀐 엔티티(직접 store.put, 파기, 은퇴)도 먼저 반영한다(바뀐 것이 없으면 쓰기 0건)
     syncAllEntities();
     const now = nowIso(), nowMs = Date.parse(now);
@@ -1695,6 +1723,9 @@ export function createCrmHubService({
           timeline: [],
           waitingSince: null,
           lastActivityAt: stored.updatedAt || '',
+          // 사무실 긴급 대기의 고객 요약만 쓴다(밑줄 칸이라 고객 기록 응답에는 실리지 않는다): 문의 · 프로젝트 · 상담이 처음 생긴 때, 가장 최근에 만든 프로젝트의 담당
+          _firstAt: '',
+          _latestProject: null,
         };
         map.set(key, entry);
       } else {
@@ -1714,9 +1745,13 @@ export function createCrmHubService({
     const bumpWaiting = (entry, at) => {
       if (at && (!entry.waitingSince || at < entry.waitingSince)) entry.waitingSince = at;
     };
+    const bumpFirst = (entry, at) => {
+      const ms = Date.parse(at || '');
+      if (Number.isFinite(ms) && (!entry._firstAt || ms < Date.parse(entry._firstAt))) entry._firstAt = new Date(ms).toISOString();
+    };
 
     // 1) 홈페이지 문의 · 솔리오 피드백
-    for (const row of safeInquiries(user)) {
+    for (const row of src.inquiries()) {
       const email = normalizeEmail(row.email || '');
       const key = customerIdOf('inquiry:' + row.id);
       const entry = ensure(key, { displayName: inquiryCustomerName(row), email });
@@ -1737,7 +1772,7 @@ export function createCrmHubService({
       entry.inquiries.push(item);
       entry.timeline.push({
         id: 'inq:' + row.id,
-        source: item.source === 'solio' ? '솔리오 피드백' : '홈페이지 문의',
+        source: inquiryChannelOf(row),
         kind: 'inquiry',
         at: row.createdAt || '',
         title: item.label,
@@ -1746,11 +1781,12 @@ export function createCrmHubService({
         href: item.href,
       });
       bumpActivity(entry, row.updatedAt || row.createdAt);
+      bumpFirst(entry, row.createdAt);
       if (['new', 'reviewing'].includes(row.status) && !waitlistOnlyInquiry(row)) bumpWaiting(entry, row.createdAt);
     }
 
     // 2) PULSE / 마케팅 프로젝트
-    for (const proj of safeProjects(user)) {
+    for (const proj of src.projects()) {
       // 보존 기한이 지나 지운 의뢰(익명화)는 고객 카드에 묶지 않는다
       if (proj.studio?.request?.retiredAt) continue;
       const reqEmail = projectEmail(proj);
@@ -1781,6 +1817,13 @@ export function createCrmHubService({
         href,
       });
       bumpActivity(entry, proj.updatedAt || proj.createdAt);
+      bumpFirst(entry, proj.createdAt || proj.updatedAt);
+      // 가장 최근에 만든 프로젝트(만든 때가 같으면 먼저 본 쪽, 곧 최근에 바뀐 쪽)의 담당
+      const startedMs = Date.parse(proj.createdAt || proj.updatedAt || '');
+      const latest = entry._latestProject;
+      if (!latest || (Number.isFinite(startedMs) && (!Number.isFinite(latest.ms) || startedMs > latest.ms))) {
+        entry._latestProject = { ms: startedMs, ownerName: proj.ownerName || '' };
+      }
       if (proj.stage !== 'archived' && openMsgs.length) {
         const oldest = openMsgs.map(m => m.at).filter(Boolean).sort()[0];
         bumpWaiting(entry, oldest || proj.updatedAt);
@@ -1788,7 +1831,7 @@ export function createCrmHubService({
     }
 
     // 3) PATH 유학 · 정착 상담함 (권한자만)
-    for (const c of safePathCases(user)) {
+    for (const c of src.pathCases()) {
       const key = customerIdOf('path:' + c.id);
       const entry = ensure(key, { displayName: c.wants ? c.wants.slice(0, 32) : '유학 정착 상담 학생', synkUserId: c.synkUserId || '' });
       if (!entry) continue;
@@ -1818,6 +1861,7 @@ export function createCrmHubService({
         href,
       });
       bumpActivity(entry, c.updatedAt || c.createdAt);
+      bumpFirst(entry, c.createdAt || c.updatedAt);
       if (c.status !== 'closed' && (c.status === 'new' || c.waiting || c.urgent || c.needsCheck)) {
         bumpWaiting(entry, c.updatedAt || c.createdAt);
       }
@@ -2190,7 +2234,7 @@ export function createCrmHubService({
     return { profile: saved, brandKit: saved.brandKit };
   }
 
-  function buildReminders(user, { includeDismissed = false } = {}) {
+  function buildReminders(user, { includeDismissed = false, src = sourceReader(user) } = {}) {
     const now = nowIso(), nowMs = Date.parse(now), today = kstDay(now);
     const list = [];
     const dismissalOf = id => store.get(CRM_KINDS.reminderDismissals, user.id + ':' + id);
@@ -2202,7 +2246,7 @@ export function createCrmHubService({
     };
 
     // 1) PULSE 시안 72시간+ 무응답 / 다음 연락일 도래
-    for (const proj of safeProjects(user)) {
+    for (const proj of src.projects()) {
       if (proj.stage === 'archived') continue;
       const latestPreview = (proj.versions || []).filter(v => v.kind === 'preview').at(-1);
       const previewAtMs = latestPreview?.createdAt ? Date.parse(latestPreview.createdAt) : NaN;
@@ -2260,7 +2304,7 @@ export function createCrmHubService({
     }
 
     // 2) 홈페이지 문의 24시간+ 미답변
-    for (const row of safeInquiries(user)) {
+    for (const row of src.inquiries()) {
       if (!['new', 'reviewing'].includes(row.status) || waitlistOnlyInquiry(row)) continue;
       const waitH = hoursSince(row.createdAt, nowMs);
       if (waitH < 24) continue;
@@ -2286,7 +2330,7 @@ export function createCrmHubService({
     }
 
     // 3) PATH 유학 상담 마감 D-7 또는 48시간+ 대기
-    for (const c of safePathCases(user)) {
+    for (const c of src.pathCases()) {
       if (c.status === 'closed') continue;
       const left = daysUntil(c.deadline, today);
       const waitH = hoursSince(c.updatedAt || c.createdAt, nowMs);
@@ -2340,14 +2384,75 @@ export function createCrmHubService({
     return { ok: true, dismissal: record };
   }
 
+  // 접수 자동 분류(cs-triage: 등급 · 부서 · 자주 묻는 질문)가 이 문의를 나눈 때. 문의 줄의 분류(classification)는 읽을 때마다 새로 계산해 시각이 없어 자동 분류 기록(csTriageMeta)의 시각을 쓴다.
+  // 분류 결과가 바뀌어 다시 나눴으면 그때(reclassifiedAt), 아니면 처음 나눈 때(triagedAt). 기록이 없으면(솔리오 피드백, 자동 분류 전에 들어온 문의) ''
+  function inquiryClassifiedAt(id, onError = null) {
+    let meta = null;
+    try { meta = store.get('csTriageMeta', id); } catch (error) { meta = null; onError?.(error); }
+    for (const at of [meta?.reclassifiedAt, meta?.triagedAt]) {
+      const ms = typeof at === 'string' ? Date.parse(at) : NaN;
+      if (Number.isFinite(ms)) return new Date(ms).toISOString();
+    }
+    return '';
+  }
+
+  // 사무실 자세히 칸의 고객 요약. 합쳐진 고객 기록(buildCustomerRecords, 고객 관리의 고객 기록과 같은 권한 범위)에서 문의 수, 프로젝트 수,
+  // 처음 함께한 날(문의 · 프로젝트 · 상담이 처음 생긴 날, 한국 날짜)부터 지난 날 수, 가장 최근에 만든 프로젝트의 담당, 이 문의를 뺀 최근 문의 · 프로젝트 5개(새것부터)를 문의 id별로 낸다.
+  // 고객 기록 계산이 실패하면 운영 기록에 남기고 빈 표를 돌려(고객 요약 null) 긴급 대기는 그대로 연다.
+  // 이력은 고객마다 타임라인을 한 번만 훑어 최근 문의 · 프로젝트 여섯 개를 잡아 두고, 문의마다 자기를 빼고 다섯을 쓴다(같은 고객 문의가 쌓여도 타임라인을 다시 훑지 않는다)
+  function inquiryCustomerSummaries(user, src, inquiryIds, now) {
+    const out = new Map();
+    let records;
+    try { records = buildCustomerRecords(user, src); } catch (error) { logFailure('SYNK_CRM_URGENT_CUSTOMER_SUMMARY_FAILED', error); return out; }
+    const today = kstDay(now);
+    for (const record of records) {
+      let recent = null, base = null;
+      for (const inquiry of record.inquiries) {
+        if (!inquiryIds.has(inquiry.id)) continue;
+        if (!recent) {
+          recent = [];
+          for (const entry of record.timeline) {
+            if (entry.kind !== 'project' && entry.kind !== 'inquiry') continue;
+            recent.push({ id: entry.id, row: { kind: entry.kind, title: String(entry.title || ''), date: kstDay(entry.at) } });
+            if (recent.length === 6) break;
+          }
+          const firstDay = kstDay(record._firstAt);
+          const since = firstDay ? daysUntil(today, firstDay) : null;
+          base = {
+            inquiries: record.inquiries.length,
+            projects: record.projects.length,
+            sinceDays: since === null ? null : Math.max(0, since),
+            ownerName: record._latestProject?.ownerName || '',
+          };
+        }
+        out.set(inquiry.id, {
+          ...base,
+          history: recent.filter(entry => entry.id !== 'inq:' + inquiry.id).slice(0, 5).map(entry => ({ ...entry.row })),
+        });
+      }
+    }
+    return out;
+  }
+
   function urgentQueue(actor) {
     const user = liveUser(actor);
     const now = nowIso(), nowMs = Date.parse(now);
     const items = [];
+    const src = sourceReader(user);
+    // 문의 전문 · 메일 주소 · 고객 요약은 문의 자세히(websiteInquiries.get: 관리자만)와 고객 기록(requireCrm)을 둘 다 열 수 있는 사람에게만 싣는다.
+    // 지금은 문의 줄이 관리자에게만 오르므로(safeInquiries) 문의 줄이 있으면 늘 참이다. 문의 줄을 다른 역할로 넓혀도 이 세 칸이 함께 넓어지지 않게 따로 본다
+    const inquiryDetail = user.role === 'admin' && canAccessCrm(user);
+    // 분류 기록을 못 읽으면 시각은 비우고 운영 기록에는 요청마다 한 번만 남긴다
+    let triageLogged = false;
+    const triageError = error => { if (triageLogged) return; triageLogged = true; logFailure('SYNK_CRM_URGENT_TRIAGE_META_FAILED', error); };
+    const openInquiries = src.inquiries().filter(row => ['new', 'reviewing'].includes(row.status) && !waitlistOnlyInquiry(row));
+    // 고객 기록은 문의 줄이 있을 때만 한 번 계산해 문의 줄들이 나눠 쓴다
+    const customers = inquiryDetail && openInquiries.length
+      ? inquiryCustomerSummaries(user, src, new Set(openInquiries.map(row => row.id)), now)
+      : null;
 
     // 1) 홈페이지 신규·검토중 문의 / 솔리오 앱 피드백 (관리자)
-    for (const row of safeInquiries(user)) {
-      if (!['new', 'reviewing'].includes(row.status) || waitlistOnlyInquiry(row)) continue;
+    for (const row of openInquiries) {
       const waitH = hoursSince(row.createdAt, nowMs);
       const isSolio = row.source === 'solio-app';
       const label = row.classification?.label || row.type || '고객 문의';
@@ -2364,12 +2469,20 @@ export function createCrmHubService({
         dueDate: '',
         href: '/?tab=crm&section=inquiries&inquiryId=' + encodeURIComponent(row.id),
         draftReply: row.replyDraft || '',
+        channel: inquiryChannelOf(row),
+        inquiryType: row.classification?.label || row.type || '',
+        classifiedAt: inquiryClassifiedAt(row.id, triageError),
+        ...(inquiryDetail ? {
+          email: oneLine(row.email || '', 320),
+          message: clipText(row.message, 4000),
+          customer: customers?.get(row.id) || null,
+        } : {}),
       });
     }
 
     // 2) PATH 급함 · 위험확인 · 새 상담 (PATH 권한자)
     const queuedPathIds = new Set();
-    for (const c of safePathCases(user)) {
+    for (const c of src.pathCases()) {
       if (c.status === 'closed') continue;
       if (!c.urgent && !c.needsCheck && c.status !== 'new' && !c.waiting) continue;
       queuedPathIds.add(c.id);
@@ -2391,7 +2504,7 @@ export function createCrmHubService({
     }
 
     // 3) 방치 · 마감 리마인더 (문의 지연 및 이미 오른 유학 상담과 중복되는 건 제외)
-    for (const r of buildReminders(user)) {
+    for (const r of buildReminders(user, { src })) {
       if (r.kind === 'inquiry_overdue') continue;
       if (r.kind === 'path_deadline_soon' && r.caseId && queuedPathIds.has(r.caseId)) continue;
       items.push({

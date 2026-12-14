@@ -210,7 +210,7 @@ async function qdLoad() {
     }
   } catch (error) {
     if (request !== qdState.request || identity !== qdIdentity()) return;
-    qdState.error = error?.message || '결재판을 불러오지 못했어요.';
+    qdState.error = error?.message || '결재판을 불러오지 못했습니다.';
   } finally {
     if (request === qdState.request) {
       qdState.loading = false;
@@ -315,11 +315,11 @@ function qdActions(item) {
   const no = qdText(item.noLabel) || '반려';
   const approve = item.multiChoice
     ? ''
-    : `<button type="button" class="qd-btn qd-btn-primary" data-qd-action="approve" data-qd-focus="approve"${busy}${qdBtnBusy(item, 'approve')}>${escape(ok)} (Y)</button>`;
+    : `<button type="button" class="qd-btn qd-btn-primary" data-qd-action="approve" data-qd-focus="approve" data-v6key="Y" aria-keyshortcuts="Y" data-kbd="Y"${busy}${qdBtnBusy(item, 'approve')}>${escape(ok)}</button>`;
   const reject = preview
-    ? `<button type="button" class="qd-btn" data-qd-action="reject" data-qd-focus="reject" aria-expanded="${qdState.feedbackOpen === qdItemKey(item)}"${busy}${qdBtnBusy(item, 'reject')}>다시 요청 (N)</button>`
-    : `<button type="button" class="qd-btn" data-qd-action="reject" data-qd-focus="reject"${busy}${qdBtnBusy(item, 'reject')}>${escape(no)} (N)</button>`;
-  const snooze = `<button type="button" class="qd-btn qd-btn-ghost" data-qd-action="snooze" data-qd-focus="snooze"${busy}>나중에 (S)</button>`;
+    ? `<button type="button" class="qd-btn" data-qd-action="reject" data-qd-focus="reject" aria-expanded="${qdState.feedbackOpen === qdItemKey(item)}" data-v6key="N" aria-keyshortcuts="N" data-kbd="N"${busy}${qdBtnBusy(item, 'reject')}>다시 요청</button>`
+    : `<button type="button" class="qd-btn" data-qd-action="reject" data-qd-focus="reject" data-v6key="N" aria-keyshortcuts="N" data-kbd="N"${busy}${qdBtnBusy(item, 'reject')}>${escape(no)}</button>`;
+  const snooze = `<button type="button" class="qd-btn qd-btn-ghost" data-qd-action="snooze" data-qd-focus="snooze" data-v6key="S" aria-keyshortcuts="S" data-kbd="S"${busy}>나중에</button>`;
   return `<div class="qd-actions">${approve}${reject}${snooze}</div>`;
 }
 function qdCard(item, deck) {
@@ -361,10 +361,10 @@ function qdInner() {
   const deck = qdDeck();
   const partial = Boolean(qdState.data?.partial);
   if (!partial && (remaining === 0 || (!qdItems().length && !qdState.data?.hasMore))) {
-    return `<div class="qd-line is-done" role="status"><span class="qd-sr" id="qd-title">오늘 1분 결재판</span><span class="qd-done-mark" aria-hidden="true">&#10003;</span><span class="qd-line-text">오늘 결재할 안건을 모두 마쳤어요.</span></div>`;
+    return `<div class="qd-line is-done" role="status"><span class="qd-sr" id="qd-title">오늘 1분 결재판</span><span class="qd-done-mark" aria-hidden="true">&#10003;</span><span class="qd-line-text">오늘 결재할 안건을 모두 마쳤습니다.</span></div>`;
   }
   if (partial && !qdItems().length && remaining === 0) {
-    return `<div class="qd-line is-error" role="alert"><span class="qd-sr" id="qd-title">오늘 1분 결재판</span><span class="qd-line-text">일부 출처를 읽지 못했어요.</span><button type="button" class="qd-btn qd-btn-ghost" data-qd-action="retry" data-qd-focus="retry">다시 시도</button></div>`;
+    return `<div class="qd-line is-error" role="alert"><span class="qd-sr" id="qd-title">오늘 1분 결재판</span><span class="qd-line-text">일부 출처를 읽지 못했습니다.</span><button type="button" class="qd-btn qd-btn-ghost" data-qd-action="retry" data-qd-focus="retry">다시 시도</button></div>`;
   }
   const current = qdCurrent(deck);
   const head = `<header class="qd-head">
@@ -378,18 +378,18 @@ function qdInner() {
   if (qdState.collapsed) return head;
   let body;
   if (current) body = qdCard(current, deck);
-  else if (qdState.loading) body = `<p class="qd-empty" aria-busy="true">다음 안건을 불러오고 있어요.</p>`;
-  else if (qdState.filter !== 'all' && qdSourceCount(qdState.filter) > 0) body = `<p class="qd-empty">이 출처 안건은 앞에 받은 안건을 끝내면 이어서 보여요. 원본 화면에서 바로 처리할 수도 있어요.</p>`;
-  else body = `<p class="qd-empty">이 출처에는 남은 안건이 없어요.</p>`;
+  else if (qdState.loading) body = `<p class="qd-empty" aria-busy="true">다음 안건을 불러오고 있습니다.</p>`;
+  else if (qdState.filter !== 'all' && qdSourceCount(qdState.filter) > 0) body = `<p class="qd-empty">이 출처 안건은 앞에 받은 안건을 끝내면 이어서 보입니다. 원본 화면에서 바로 처리할 수도 있습니다.</p>`;
+  else body = `<p class="qd-empty">이 출처에는 남은 안건이 없습니다.</p>`;
   // 판이 있는데 다음 묶음이나 충돌 뒤 다시 읽기가 실패했거나, 일부 출처가 빠졌으면 덱 위에 알리고 새로고침 없이 다시 시도하게 한다.
   const failed = qdState.error && !qdState.loading
     ? `<div class="qd-inline-error" role="alert"><span class="qd-line-text">${escape(qdText(qdState.error))}</span><button type="button" class="qd-btn qd-btn-ghost" data-qd-action="retry" data-qd-focus="retry">다시 시도</button></div>`
     : partial && !qdState.loading
-      ? `<div class="qd-inline-error" role="alert"><span class="qd-line-text">일부 출처를 읽지 못했어요. 빠진 안건이 있을 수 있어요.</span><button type="button" class="qd-btn qd-btn-ghost" data-qd-action="retry" data-qd-focus="retry">다시 시도</button></div>`
+      ? `<div class="qd-inline-error" role="alert"><span class="qd-line-text">일부 출처를 읽지 못했습니다. 빠진 안건이 있을 수 있습니다.</span><button type="button" class="qd-btn qd-btn-ghost" data-qd-action="retry" data-qd-focus="retry">다시 시도</button></div>`
       : '';
   return `${head}
     <div class="qd-body" id="qd-body">
-      <p class="qd-sub">결재가 필요한 안건만 모았어요. 키보드 Y로 승인하거나 실행하고, N으로 반려하거나 다시 요청하며, S로 나중에 볼 수 있어요.</p>
+      <p class="qd-sub">결재가 필요한 안건만 모았습니다.</p>
       ${failed}
       ${qdFilters()}
       ${body}
@@ -495,12 +495,12 @@ async function qdDecide(item, decision, options = {}) {
     if (identity !== qdIdentity()) return;
     qdDropItem(item);
     qdState.doneCount += 1;
-    qdAnnounce('결정을 남겼어요.');
+    qdAnnounce('결정을 남겼습니다.');
     qdState.focus = 'approve';
     if (typeof refreshWorkspaceSummary === 'function') void refreshWorkspaceSummary({ force: true, coalesce: true });
   } catch (error) {
     if (identity !== qdIdentity()) return;
-    if (typeof notify === 'function') notify(error?.message || '결정을 남기지 못했어요. 잠시 뒤 다시 해 주세요.');
+    if (typeof notify === 'function') notify(error?.message || '결정을 남기지 못했습니다. 잠시 뒤 다시 해 주세요.');
     if (error?.status === 409 || error?.status === 404) reload = true;
   } finally {
     if (identity === qdIdentity()) {
@@ -531,7 +531,7 @@ function qdSnooze(item) {
   qdSnoozeAdd(qdItemKey(item));
   const deck = qdDeck();
   if (wasLast || qdState.index >= deck.length) qdState.index = 0;
-  qdAnnounce('나중에 다시 볼게요.');
+  qdAnnounce('나중에 다시 보도록 미뤘습니다.');
   qdState.focus = 'snooze';
   qdPaint();
 }
@@ -609,7 +609,7 @@ async function qdFetchSource(source) {
     qdPaint();
   } catch (error) {
     if (identity !== qdIdentity()) return;
-    if (typeof notify === 'function') notify(error?.message || '이 출처 안건을 불러오지 못했어요.');
+    if (typeof notify === 'function') notify(error?.message || '이 출처 안건을 불러오지 못했습니다.');
   }
 }
 // 문서 안에 열린 모달이나 대화상자가 있으면 뒤에 가려진 결재 카드를 단축키로 건드리지 않는다.
@@ -637,7 +637,7 @@ function qdRenderedCurrent(cardEl = null) {
     qdState.feedbackOpen = '';
     qdState.feedbackText = '';
     qdPaint();
-    if (typeof notify === 'function') notify('카드 순서가 바뀌어 화면을 새로 맞췄어요. 안건을 확인한 뒤 다시 눌러 주세요.');
+    if (typeof notify === 'function') notify('카드 순서가 바뀌어 화면을 새로 맞췄습니다. 안건을 확인한 뒤 다시 눌러 주세요.');
     return null;
   }
   return current;

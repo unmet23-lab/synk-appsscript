@@ -3550,3 +3550,199 @@ test('문의 메일 보내기는 함께 답하는 그 분의 다른 문의 번�
   assert.equal((await 보내기(await 읽기(b.id), { expectSent: { [a.id]: a때, [b.id]: null } })).status, 200);
   assert.equal(sentPayloads.length, 2);
 });
+
+// 사무실 긴급 대기의 문의 줄에 더한 자세히 칸(email · message · channel · inquiryType · classifiedAt · customer) 시험 자료.
+// 빵집 사장님은 50시간 전과 2시간 전에 문의했고 프로젝트가 하나 있다. 같은 분이 일곱 번 낸 문의와 솔리오 피드백 하나도 둔다.
+// 긴 문의는 4,000번째 글자 자리에 이모지를 두어 짝 글자를 반으로 가르지 않는지 본다
+const LONG_INQUIRY = '가'.repeat(3999) + '😀' + '끝'.repeat(1200);
+async function urgentDetailFixture(t) {
+  const f = await fixture(t, {
+    extraResponses: [
+      { responseId: 'resp-crm-long', hoursAgo: 2, email: 'owner@hanok-bakery.example.test', type: 'PULSE · 제작 협업·작품 이용·광고', message: LONG_INQUIRY },
+      ...Array.from({ length: 7 }, (_, i) => ({ responseId: 'resp-crm-many-' + i, hoursAgo: 30 + i * 24, email: 'many@repeat.example.test', type: 'SHIFT · AI 업무 자동화', message: `자동화 문의 ${i + 1}번째예요.` })),
+    ],
+  });
+  await f.req('/api/website-inquiries/configure', { body: { enabled: true, revision: 0 } });
+  await f.req('/api/website-inquiries/collect', { body: {} });
+  const project = f.app.clientProjects.save(f.users.admin, { title: '한옥 빵집 신메뉴 숏폼', customerName: '빵집 사장님', contact: 'owner@hanok-bakery.example.test', ownerId: f.users.pulse.id, nextContactDate: f.kstDayShift(-1), summary: '신메뉴 숏폼 3편' }).project;
+  f.app.websiteInquiries.receiveSolio({ account: 'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee', requestId: '11111111-2222-4333-8444-555555555561', kind: 'bug', text: '저장 버튼이 가끔 느려요', appVersion: '1.4.0' });
+  const rows = (await f.req('/api/website-inquiries')).data.items;
+  const inquiries = {
+    first: rows.find(row => row.email === 'owner@hanok-bakery.example.test' && !row.message.startsWith('가')),
+    long: rows.find(row => row.message.startsWith('가가')),
+    solio: rows.find(row => row.source === 'solio-app'),
+    many: rows.filter(row => row.email === 'many@repeat.example.test').sort((a, b) => b.createdAt.localeCompare(a.createdAt)),
+  };
+  assert.ok(inquiries.first && inquiries.long && inquiries.solio && inquiries.many.length === 7, '시험 전제: 문의가 모두 들어왔다');
+  const urgent = async (user = 'admin') => {
+    const res = await f.req('/api/crm/urgent-queue', { user });
+    assert.equal(res.status, 200);
+    return res.data.items;
+  };
+  const itemOf = (items, row) => {
+    const item = items.find(entry => entry.id === 'crm-inq:' + row.id);
+    assert.ok(item, '긴급 대기에 문의 줄이 있다: ' + row.id);
+    return item;
+  };
+  const kst = iso => new Date(Date.parse(iso) + 9 * 3600000).toISOString().slice(0, 10);
+  return { f, project, inquiries, urgent, itemOf, kst };
+}
+
+test('긴급 대기 문의 줄 email: 관리자에게 문의 메일 주소를 싣고, 메일이 없는 솔리오 피드백은 빈 글자다', async t => {
+  const { inquiries, urgent, itemOf } = await urgentDetailFixture(t);
+  const items = await urgent();
+  assert.equal(itemOf(items, inquiries.long).email, 'owner@hanok-bakery.example.test');
+  assert.equal(itemOf(items, inquiries.first).email, 'owner@hanok-bakery.example.test');
+  assert.equal(itemOf(items, inquiries.many[0]).email, 'many@repeat.example.test');
+  assert.equal(itemOf(items, inquiries.solio).email, '');
+});
+
+test('긴급 대기 문의 줄 message: 문의 전문을 4,000자에서 자르되 짝 글자는 가르지 않고, 짧은 문의는 그대로이며 summary는 180자 그대로다', async t => {
+  const { inquiries, urgent, itemOf } = await urgentDetailFixture(t);
+  const items = await urgent();
+  assert.equal(inquiries.long.message, LONG_INQUIRY, '시험 전제: 문의 자세히는 전문을 준다');
+  const long = itemOf(items, inquiries.long);
+  assert.equal(long.message, LONG_INQUIRY.slice(0, 3999), '4,000번째 자리의 이모지 반쪽은 버린다');
+  assert.equal(long.summary, LONG_INQUIRY.slice(0, 180));
+  assert.equal(itemOf(items, inquiries.first).message, inquiries.first.message);
+  assert.equal(itemOf(items, inquiries.solio).message, inquiries.solio.message);
+});
+
+test('긴급 대기 문의 줄 channel: 고객 기록 타임라인과 같은 말로 홈페이지 문의와 솔리오 피드백을 나눈다', async t => {
+  const { f, inquiries, urgent, itemOf } = await urgentDetailFixture(t);
+  const items = await urgent();
+  assert.equal(itemOf(items, inquiries.long).channel, '홈페이지 문의');
+  assert.equal(itemOf(items, inquiries.solio).channel, '솔리오 피드백');
+  const timeline = (await f.req('/api/crm/customers')).data.items.flatMap(row => row.timeline);
+  for (const row of [inquiries.long, inquiries.first, inquiries.solio]) {
+    assert.equal(timeline.find(entry => entry.id === 'inq:' + row.id).source, itemOf(items, row).channel);
+  }
+});
+
+test('긴급 대기 문의 줄 inquiryType: 분류 이름을 싣는다(없으면 문의 유형)', async t => {
+  const { inquiries, urgent, itemOf } = await urgentDetailFixture(t);
+  const items = await urgent();
+  for (const row of [inquiries.first, inquiries.long, inquiries.solio, ...inquiries.many]) {
+    const expected = row.classification?.label || row.type || '';
+    assert.ok(expected, '시험 전제: 분류 이름이 있다');
+    assert.equal(itemOf(items, row).inquiryType, expected);
+  }
+  assert.notEqual(itemOf(items, inquiries.long).inquiryType, itemOf(items, inquiries.many[0]).inquiryType, '문의마다 제 분류를 싣는다');
+});
+
+test('긴급 대기 문의 줄 classifiedAt: 자동 분류 기록에서 다시 나눈 때, 없으면 처음 나눈 때를 ISO로 싣고 기록이 없으면 빈 글자다', async t => {
+  const { f, inquiries, urgent, itemOf } = await urgentDetailFixture(t);
+  const meta = id => f.app.store.get('csTriageMeta', id);
+  let items = await urgent();
+  const imported = meta(inquiries.long.id);
+  assert.ok(imported?.triagedAt, '시험 전제: 접수 때 자동 분류가 돌았다');
+  assert.equal(itemOf(items, inquiries.long).classifiedAt, new Date(imported.reclassifiedAt || imported.triagedAt).toISOString());
+  f.app.store.put('csTriageMeta', inquiries.first.id, { ...meta(inquiries.first.id), triagedAt: '2026-12-01T01:02:03.000Z', reclassifiedAt: '2026-12-02T04:05:06.000Z' });
+  f.app.store.put('csTriageMeta', inquiries.long.id, { ...imported, triagedAt: '2026-12-03T00:00:00Z', reclassifiedAt: null });
+  items = await urgent();
+  assert.equal(itemOf(items, inquiries.first).classifiedAt, '2026-12-02T04:05:06.000Z', '다시 나눈 때가 먼저다');
+  assert.equal(itemOf(items, inquiries.long).classifiedAt, '2026-12-03T00:00:00.000Z', '다시 나눈 적이 없으면 처음 나눈 때');
+  assert.ok(!meta(inquiries.solio.id), '시험 전제: 솔리오 피드백에는 자동 분류 기록이 없다');
+  assert.equal(itemOf(items, inquiries.solio).classifiedAt, '');
+});
+
+test('긴급 대기 문의 줄 customer: 합쳐진 고객 기록에서 문의 · 프로젝트 수, 함께한 날 수, 가장 최근 프로젝트 담당, 이 문의를 뺀 최근 기록 5개를 새것부터 싣는다', async t => {
+  const { f, project, inquiries, urgent, itemOf, kst } = await urgentDetailFixture(t);
+  const days = (a, b) => Math.round((Date.parse(a + 'T00:00:00Z') - Date.parse(b + 'T00:00:00Z')) / 86400000);
+  const labelOf = row => row.classification?.label || row.type || '문의';
+  const today = kst(f.nowIso());
+  // 같은 사장님의 두 번째 프로젝트를 1분 뒤에 관리자가 맡아 만든다: 담당은 가장 최근에 만든 프로젝트의 담당
+  const later = new Date(Date.parse(f.nowIso()) + 60000).toISOString();
+  f.setClock(later);
+  const second = f.app.clientProjects.save(f.users.admin, { title: '한옥 빵집 매장 사진', customerName: '빵집 사장님', contact: 'owner@hanok-bakery.example.test', ownerId: f.users.admin.id, summary: '매장 사진' }).project;
+  let items = await urgent();
+  const bakery = {
+    inquiries: 2,
+    projects: 2,
+    sinceDays: days(today, kst(inquiries.first.createdAt)),
+    ownerName: '관리자 유호',
+  };
+  assert.ok(bakery.sinceDays >= 2, '시험 전제: 첫 문의는 50시간 전');
+  assert.deepEqual(itemOf(items, inquiries.long).customer, {
+    ...bakery,
+    history: [
+      { kind: 'project', title: second.title, date: kst(second.updatedAt) },
+      { kind: 'project', title: project.title, date: kst(project.updatedAt) },
+      { kind: 'inquiry', title: labelOf(inquiries.first), date: kst(inquiries.first.createdAt) },
+    ],
+  }, '긴 문의의 기록에는 자기 자신이 없다');
+  assert.deepEqual(itemOf(items, inquiries.first).customer.history.map(entry => [entry.kind, entry.date]), [
+    ['project', kst(second.updatedAt)],
+    ['project', kst(project.updatedAt)],
+    ['inquiry', kst(inquiries.long.createdAt)],
+  ], '첫 문의의 기록에는 2시간 전 문의가 남고 자기 자신은 빠진다');
+  // 같은 분이 일곱 번 문의: 기록은 자기를 뺀 여섯 중 최근 다섯
+  for (const [index, row] of inquiries.many.entries()) {
+    const customer = itemOf(items, row).customer;
+    assert.equal(customer.inquiries, 7);
+    assert.equal(customer.projects, 0);
+    assert.equal(customer.ownerName, '');
+    assert.equal(customer.sinceDays, days(today, kst(inquiries.many.at(-1).createdAt)));
+    assert.deepEqual(customer.history, inquiries.many.filter((_, i) => i !== index).slice(0, 5).map(other => ({ kind: 'inquiry', title: labelOf(other), date: kst(other.createdAt) })));
+  }
+  // 솔리오 피드백은 그 한 건만 있는 고객이다
+  assert.deepEqual(itemOf(items, inquiries.solio).customer, { inquiries: 1, projects: 0, sinceDays: 0, ownerName: '', history: [] });
+  // 고객 기록 응답에는 고객 요약용 밑줄 칸이 새지 않는다
+  const listed = (await f.req('/api/crm/customers')).data.items;
+  assert.ok(listed.length && listed.every(row => !Object.keys(row).some(key => key.startsWith('_'))));
+  items = await urgent();
+  assert.equal(itemOf(items, inquiries.long).customer.ownerName, '관리자 유호', '다시 불러도 같다');
+});
+
+test('문의 자세히와 고객 기록을 열 수 없는 계정의 긴급 대기에는 문의 줄이 없고 email · message · customer도 어느 줄에도 없다', async t => {
+  const { f, inquiries, urgent } = await urgentDetailFixture(t);
+  let seenOtherItems = 0;
+  for (const user of ['pulse', 'pulse2', 'teacher', 'viewer']) {
+    const items = await urgent(user);
+    seenOtherItems += items.length;
+    assert.equal(items.some(item => item.kind === 'inquiry'), false, user + ': 문의 줄 없음');
+    for (const item of items) {
+      for (const key of ['email', 'message', 'customer']) assert.equal(Object.hasOwn(item, key), false, `${user} · ${item.kind} · ${key}`);
+    }
+    assert.equal((await f.req('/api/website-inquiries/' + encodeURIComponent(inquiries.long.id), { user })).status, 403, user + ': 같은 계정은 문의 자세히도 못 연다');
+  }
+  assert.ok(seenOtherItems > 0, '시험 전제: 문의가 아닌 줄(연락일 리마인더)은 받는다');
+  // 문의 줄이 없으면 고객 기록(고객 연결 동기화)을 계산하지 않는다. 관리자는 미리 한 번 불러 고객 연결을 만들어 둔다
+  f.app.crmHub.urgentQueue(f.users.admin);
+  const kinds = [];
+  const all = f.app.store.all.bind(f.app.store);
+  f.app.store.all = kind => { kinds.push(kind); return all(kind); };
+  try {
+    f.app.crmHub.urgentQueue(f.users.pulse);
+    assert.equal(kinds.includes('crmEntityLinks'), false, '문의 줄이 없는 사람은 고객 기록을 만들지 않는다');
+    f.app.crmHub.urgentQueue(f.users.admin);
+    assert.equal(kinds.filter(kind => kind === 'crmEntityLinks').length, 1, '관리자는 한 번만 만든다');
+    assert.equal(kinds.filter(kind => kind === 'websiteInquiries').length, 2, '문의 원본은 긴급 대기 한 번과 고객 연결 동기화 한 번만 읽는다');
+  } finally {
+    delete f.app.store.all;
+  }
+  const admin = (await urgent()).filter(item => item.kind === 'inquiry');
+  assert.ok(admin.length >= 10 && admin.every(item => typeof item.email === 'string' && typeof item.message === 'string' && Object.hasOwn(item, 'customer')), '관리자는 셋 다 받는다');
+});
+
+test('긴급 대기 문의 줄: 분류 기록이나 고객 기록을 못 읽으면 그 칸만 비우고, 운영 기록에는 요청마다 한 줄씩 오류 이름만 남긴다', async t => {
+  const { f, inquiries, urgent, itemOf } = await urgentDetailFixture(t);
+  const lines = [];
+  t.mock.method(console, 'error', (...args) => { lines.push(args.map(String).join(' ')); });
+  const get = f.app.store.get.bind(f.app.store);
+  // 메일 주소가 든 오류 글로 던져, 운영 기록에 오류 글이 섞이지 않는지도 본다
+  t.mock.method(f.app.store, 'get', (kind, ...rest) => {
+    if (kind === 'csTriageMeta' || kind === 'crmCustomerProfiles') throw Object.assign(new Error('읽기 실패 owner@hanok-bakery.example.test'), { code: 'EIO' });
+    return get(kind, ...rest);
+  });
+  const items = await urgent();
+  const first = itemOf(items, inquiries.first), many = itemOf(items, inquiries.many[0]);
+  for (const item of [first, many]) {
+    assert.equal(item.classifiedAt, '', '분류 시각만 빈다');
+    assert.equal(item.customer, null, '고객 요약만 빈다');
+    assert.equal(typeof item.message, 'string');
+  }
+  const ours = lines.filter(line => line.startsWith('SYNK_CRM_URGENT_')).sort();
+  assert.deepEqual(ours, ['SYNK_CRM_URGENT_CUSTOMER_SUMMARY_FAILED EIO', 'SYNK_CRM_URGENT_TRIAGE_META_FAILED EIO'], '문의가 여럿이어도 요청마다 한 줄씩');
+  assert.ok(ours.every(line => !line.includes('@')), '메일 주소나 오류 글은 남기지 않는다');
+});

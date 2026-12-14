@@ -928,7 +928,7 @@ test('admins find ops-health once in the admin group of the more drawer and side
   assert.doesNotMatch(drawer,/data-tools-group="utility"(?:(?!<\/section>)[\s\S])*data-tab="ops-health"/);
   const side=admin.run('workspaceSideNav(false)');
   assert.equal((side.match(/data-tab="ops-health"/g)||[]).length,1);
-  assert.match(side,/<p class="ws-side-head">관리<\/p>[\s\S]*data-tab="ops-health"/);
+  assert.match(side,/<button type="button" class="ws-side-head v5-fold" data-action="ws-side-fold" aria-expanded="(?:true|false)" aria-controls="ws-side-admin"><span>관리<\/span>[\s\S]*data-tab="ops-health"/);
   admin.run("selectWorkspaceView('workflow-board')");
   assert.equal(admin.state.tab,'workflow-board');assert.equal(admin.run('ensuredBoards'),1);
 });

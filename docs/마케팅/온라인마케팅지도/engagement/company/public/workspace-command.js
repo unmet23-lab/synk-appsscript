@@ -27,6 +27,17 @@ const WSCMD_KIND_LABELS = {
 
 // 회사 안내 문서는 모두 LAB 학원 핸드북과 커리큘럼이라 오프라인 한국어 교육 보관(2026-12-12)과 함께 명령창에서도 뺀다.
 // 주소(?tab=handbook)로는 그대로 열린다. 되살릴 때는 workspace-access.js의 보관 목록에서 handbook을 빼면 여기도 돌아온다.
+
+// 명령창 줄 앞의 종류 그림(여섯째 판, 한 줄 40px). 제목 글자로 고르지 않는다(이름에 「운영」, 「강의」가 들어 있으면 엉뚱한 그림이 붙었다).
+// 메뉴는 탭 이름으로 사이드바와 같은 그림을, 검색 결과는 종류로, 빠른 실행은 할 일 이름으로 고르고, 없으면 여는 그림이다
+const WSCMD_TAB_GLYPHS = { home: 'office', crm: 'people', messenger: 'chat', social: 'sns', workroom: 'make', members: 'person', research: 'collect', students: 'student', path: 'flag', lectures: 'lecture', admin: 'admin', 'ops-approvals': 'approvals', 'origin-board': 'board', 'ops-health': 'health', settings: 'settings', handbook: 'file' };
+const WSCMD_KIND_GLYPHS = { customer: 'people', project: 'film', inquiry: 'web', path: 'flag', lecture: 'lecture', member: 'person', channel: 'chat', guide: 'file' };
+const WSCMD_ACTION_GLYPHS = { 'daily-wrapup': 'wrap', 'crm-customers': 'people', 'crm-reminders': 'clock', 'new-project': 'film', 'origin-directive': 'flag', 'origin-board': 'board', 'ops-health': 'health', 'research-hub': 'collect', 'my-stories': 'make', 'pulse-deep-search': 'search' };
+function wscmdGlyph(name) {
+  if (typeof workspaceShellGlyph !== 'function') return '';
+  return `<span class="v6-cmd-g" aria-hidden="true">${workspaceShellGlyph(name || 'open')}</span>`;
+}
+
 function wscmdGuideArchived() {
   return typeof waEntryArchived === 'function' && waEntryArchived('handbook');
 }
@@ -66,7 +77,7 @@ function wscmdQuickActions() {
     list.push({ id: 'my-stories', title: '내 글감과 제보 열기', subtitle: '직접 올릴 소재와 독자 제보를 정리하는 화면으로 이동해요', badge: '이동' });
   }
   const night = typeof document !== 'undefined' && document.documentElement?.dataset?.lobbyTheme !== 'paper';
-  list.push({ id: 'toggle-theme', title: night ? '흰 판(밝은 화면)으로 바꾸기' : '검정 판(어두운 화면)으로 바꾸기', subtitle: '워크스페이스 전체와 메신저 바탕 색을 바꿔요', badge: '설정' });
+  list.push({ id: 'toggle-theme', glyph: night ? 'sun' : 'moon', title: night ? '흰 판(밝은 화면)으로 바꾸기' : '검정 판(어두운 화면)으로 바꾸기', subtitle: '워크스페이스 전체와 메신저 바탕 색을 바꿔요', badge: '설정' });
   if (typeof waFeature === 'function' && waFeature('clients') && typeof clientSearchOpen === 'function') {
     list.push({ id: 'pulse-deep-search', title: '광고 프로젝트 전체 본문 상세 검색', subtitle: '시안, 대화, 자료 파일명까지 깊게 찾아봐요', badge: '상세 검색' });
   }
@@ -126,13 +137,13 @@ function wscmdRenderResults() {
     const actions = wscmdQuickActions().filter(a => !q || `${a.title} ${a.subtitle} ${a.keywords || ''}`.toLowerCase().includes(q.toLowerCase()));
     if (actions.length) {
       sections.push(`<div class="wscmd-group">빠른 실행</div>` + actions.map(a =>
-        `<button type="button" class="wscmd-item" data-wscmd-exec="${escape(a.id)}"><span class="wscmd-item-main"><span class="wscmd-item-title">${escape(a.title)}</span><span class="wscmd-item-sub">${escape(a.subtitle)}</span></span><span class="wscmd-badge">${escape(a.badge)}</span></button>`
+        `<button type="button" class="wscmd-item" data-wscmd-exec="${escape(a.id)}">${wscmdGlyph(a.glyph || WSCMD_ACTION_GLYPHS[a.id])}<span class="wscmd-item-main"><span class="wscmd-item-title">${escape(a.title)}</span><span class="wscmd-item-sub">${escape(a.subtitle)}</span></span><span class="wscmd-badge">${escape(a.badge)}</span></button>`
       ).join(''));
     }
     const menus = wscmdLocalMenus(q);
     if (menus.length) {
       sections.push(`<div class="wscmd-group">메뉴 이동</div>` + menus.map(m =>
-        `<button type="button" class="wscmd-item" data-wscmd-tab="${escape(m.id)}"><span class="wscmd-item-main"><span class="wscmd-item-title">${escape(m.title)}</span><span class="wscmd-item-sub">${escape(m.subtitle)}</span></span><span class="wscmd-badge">${escape(m.badge)}</span></button>`
+        `<button type="button" class="wscmd-item" data-wscmd-tab="${escape(m.id)}">${wscmdGlyph(WSCMD_TAB_GLYPHS[m.id])}<span class="wscmd-item-main"><span class="wscmd-item-title">${escape(m.title)}</span><span class="wscmd-item-sub">${escape(m.subtitle)}</span></span><span class="wscmd-badge">${escape(m.badge)}</span></button>`
       ).join(''));
     }
   }
@@ -150,8 +161,8 @@ function wscmdRenderResults() {
         grouped.get(item.kind).push(item);
       }
       for (const [k, items] of grouped) {
-        sections.push(`<div class="wscmd-group">${escape(WSCMD_KIND_LABELS[k] || k)} (${items.length})</div>` + items.map(item =>
-          `<button type="button" class="wscmd-item" data-wscmd-href="${escape(item.href || '/?tab=home')}"><span class="wscmd-item-main"><span class="wscmd-item-title">${escape(item.title || '')}</span>${item.subtitle ? `<span class="wscmd-item-sub">${escape(item.subtitle)}</span>` : ''}</span><span class="wscmd-badge">${escape(item.badge || WSCMD_KIND_LABELS[k] || '')}</span></button>`
+        sections.push(`<div class="wscmd-group">${escape(WSCMD_KIND_LABELS[k] || k)}<span class="v6-gn">${items.length}</span></div>` + items.map(item =>
+          `<button type="button" class="wscmd-item" data-wscmd-href="${escape(item.href || '/?tab=home')}">${wscmdGlyph(WSCMD_KIND_GLYPHS[k])}<span class="wscmd-item-main"><span class="wscmd-item-title">${escape(item.title || '')}</span>${item.subtitle ? `<span class="wscmd-item-sub">${escape(item.subtitle)}</span>` : ''}</span><span class="wscmd-badge">${escape(item.badge || WSCMD_KIND_LABELS[k] || '')}</span></button>`
         ).join(''));
       }
     } else {

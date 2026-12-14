@@ -10,53 +10,68 @@ const workspaceNavDisplayLabel=(id,label)=>({home:'사무실',crm:'고객',resea
 const WORKSPACE_ROOM_IDS=['lab','shift','pulse','path','desk','lounge'];
 // 12-13 클라이언트: open은 결재판이 「모달이 열렸다」로 읽는 값이라 늘 false다. 고른 일(sel), 휴대폰 자세히(detail), 목록 갈래(view), 수정 요청에 적던 글(drafts), 처음 고름 표시(firstPick).
 const workspaceInbox={open:false,room:'',sel:'',detail:false,noteFor:'',chatConfirm:'',skipped:[],view:'turn',drafts:{},replies:{},sent:{},firstPick:true};
-// 메뉴, 제목줄, 상태줄, 사무실의 선 그림(12-13). 24칸에 1.5px 획이고 끝과 꺾임은 각지게 둔다. 큰 틀은 오른쪽 위를 45도로 깎아 SYNK 블레이드 로고의 결을 잇는다
+// 메뉴, 제목줄, 상태줄, 사무실의 선 그림(12-13, 12-14 여섯째 판). 24칸에 1.5px 획이고 끝과 꺾임은 각지게 둔다. 큰 틀은 오른쪽 위를 45도로 깎아 SYNK 블레이드 로고의 결을 잇는다
 // (시안 셋째 판 맹검의 「흔한 선 아이콘」 지적을 받아 둥근 끝의 기성 아이콘 결을 버렸다).
+// 그림은 SF Symbols의 계층 렌더링처럼 두 층이다. gb는 몸통(옅은 면과 획), gk는 몸통 안 세부(고른 칸에서는 그 자리 바탕색으로 뚫린다, --v5e-knock), gd는 몸통 밖 세부.
+// 같은 그림을 여러 뜻에 돌려 쓰지 않는다: 고객은 명함, 사람은 한 사람, 홈페이지 문의는 창, 영상 일은 화면과 재생 삼각, 강의는 글 줄이 적힌 화면.
 const WORKSPACE_SHELL_GLYPHS={
-  office:'<path d="M4 4.5h11.5L20 9v10.5H4z"/><path d="M4 14h4.5l1.5 2.2h4l1.5-2.2H20"/>',
-  inbox:'<path d="M4 4.5h11.5L20 9v10.5H4z"/><path d="M4 14h4.5l1.5 2.2h4l1.5-2.2H20"/>',
-  chat:'<path d="M4 5h11.5L20 9.5V16h-9.5L6 19.5V16H4z"/>',
-  sns:'<path d="M4 9.5v5h3.5l7.5 4.5V5L7.5 9.5z"/><path d="M18.5 9v6"/>',
-  make:'<path d="M5 19l.8-4.2L15.5 5 19 8.5l-9.7 9.7z"/><path d="M13 7.5l3.5 3.5"/>',
-  people:'<path d="M3.5 19.5v-2.8l2.7-2.7h6.6l2.7 2.7v2.8"/><path d="M9.5 11a3.2 3.2 0 1 0 0-6.4 3.2 3.2 0 0 0 0 6.4z"/><path d="M15.5 4.8a3.2 3.2 0 0 1 0 6"/><path d="M18 14l2.5 2.5v3"/>',
-  person:'<path d="M5 19.5v-2.8L7.7 14h8.6l2.7 2.7v2.8"/><path d="M12 11.5a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7z"/>',
-  admin:'<path d="M12 3.5l7 2.6v5.6c0 4.2-2.9 7.3-7 8.8-4.1-1.5-7-4.6-7-8.8V6.1z"/><path d="M9 12l2.2 2.2L15.5 10"/>',
-  collect:'<path d="M12 4v9.5M8 9.5l4 4 4-4"/><path d="M4 13.5V20h16v-6.5"/>',
+  office:'<path class="gb" d="M4 4.5h11.5L20 9v10.5H4z"/><path class="gk" d="M5 14h3.5l1.5 2.2h4l1.5-2.2H19"/>',
+  inbox:'<path class="gb" d="M4 4.5h11.5L20 9v10.5H4z"/><path class="gk" d="M5 14h3.5l1.5 2.2h4l1.5-2.2H19"/>',
+  chat:'<path class="gb" d="M4 5h11.5L20 9.5V16h-9.5L6 19.5V16H4z"/><path class="gk" d="M8 9.5h7M8 12.5h4.5"/>',
+  sns:'<path class="gb" d="M4 9.5v5h3.5l7.5 4.5V5L7.5 9.5z"/><path class="gd g-wave" d="M18.5 9v6"/>',
+  make:'<path class="gb" d="M5 19l.8-4.2L15.5 5 19 8.5l-9.7 9.7z"/><path class="gk" d="M13 7.5l3.5 3.5"/>',
+  people:'<path class="gb" d="M3.5 5.5h17v13h-17z"/><path class="gk" d="M8.75 12.2a1.9 1.9 0 1 0 0-3.8 1.9 1.9 0 0 0 0 3.8zM5.9 15.6c.5-1.3 1.6-2 2.85-2s2.35.7 2.85 2M14 10.2h3.6M14 13.6h3.6"/>',
+  person:'<path class="gb" d="M5 19.5v-2.8L7.7 14h8.6l2.7 2.7v2.8z"/><path class="gb" d="M12 11.5a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7z"/>',
+  admin:'<path class="gb" d="M12 3.5l7 2.6v5.6c0 4.2-2.9 7.3-7 8.8-4.1-1.5-7-4.6-7-8.8V6.1z"/><path class="gk" d="M9 12l2.2 2.2L15.5 10"/>',
+  collect:'<path class="gb" d="M4 13.5h4.5l1.5 2h4l1.5-2H20V20H4z"/><path class="gd g-drop" d="M12 3.5v8.5M8.5 8.5l3.5 3.5 3.5-3.5"/>',
   board:'<path d="M4 20h16"/><path d="M6.5 16.5V11M11 16.5V6.5M15.5 16.5V9M20 16.5v-3"/>',
   health:'<path d="M3.5 12.5h4l2.5-6 4 11 2.5-5h4"/>',
-  search:'<path d="M10.5 17a6.5 6.5 0 1 0 0-13 6.5 6.5 0 0 0 0 13z"/><path d="M15.5 15.5L20 20"/>',
-  more:'<path d="M4.5 7h15M4.5 12h15M4.5 17h15"/>',
+  search:'<path class="gb" d="M10.5 17a6.5 6.5 0 1 0 0-13 6.5 6.5 0 0 0 0 13z"/><path class="gd" d="M15.5 15.5L20 20"/>',
+  // 아래 탭 「더보기」: 줄 셋 대신 iOS 탭 막대의 더보기와 같은 점 셋(네모 끝)
+  more:'<path d="M4.5 11h3v3h-3zM10.5 11h3v3h-3zM16.5 11h3v3h-3z" fill="currentColor" stroke="none"/>',
   file:'<path d="M6 3.5h8.5l4 4v13H6z"/><path d="M9 11h6M9 14.5h6M9 18h3.5"/>',
-  tip:'<path d="M12 3.5l2.2 5.3 5.3 2.2-5.3 2.2-2.2 5.3-2.2-5.3L4.5 11l5.3-2.2z"/>',
-  approvals:'<path d="M5 3.5h10l4 4v13H5z"/><path d="M8.5 13.2l2.5 2.5 4.5-5"/>',
+  tip:'<path class="gb" d="M12 3.5l2.2 5.3 5.3 2.2-5.3 2.2-2.2 5.3-2.2-5.3L4.5 11l5.3-2.2z"/>',
+  approvals:'<path class="gb" d="M5 3.5h10l4 4v13H5z"/><path class="gk" d="M8.5 13.2l2.5 2.5 4.5-5"/>',
   settings:'<path d="M5 7h7M16 7h3M5 12h2M11 12h8M5 17h9M18 17h1"/><path d="M14 5v4M9 10v4M16 15v4"/>',
   chev:'<path d="M9.5 6.5l5.5 5.5-5.5 5.5"/>',
   left:'<path d="M14.5 6l-6 6 6 6"/>',
   external:'<path d="M13.5 4.5h6v6M19.5 4.5l-8 8"/><path d="M17.5 14v5.5h-13v-13H10"/>',
-  sidebar:'<path d="M3.5 5h13l4 4v10h-17z"/><path d="M9.5 5v14"/>',
+  sidebar:'<path class="gb2" d="M3.5 5h6v14h-6z"/><path d="M3.5 5h13l4 4v10h-17z"/><path d="M9.5 5v14"/>',
   sun:'<path d="M12 15.8a3.8 3.8 0 1 0 0-7.6 3.8 3.8 0 0 0 0 7.6z"/><path d="M12 3.5v2M12 18.5v2M3.5 12h2M18.5 12h2M6 6l1.4 1.4M16.6 16.6L18 18M6 18l1.4-1.4M16.6 7.4L18 6"/>',
   moon:'<path d="M19.5 14.5A7.5 7.5 0 0 1 9.5 4.5a7.5 7.5 0 1 0 10 10z"/>',
-  clock:'<path d="M12 20a8 8 0 1 0 0-16 8 8 0 0 0 0 16z"/><path d="M12 7.5V12l3 2"/>',
+  clock:'<path class="gb" d="M12 20a8 8 0 1 0 0-16 8 8 0 0 0 0 16z"/><path class="gk g-hands" d="M12 7.5V12l3 2"/>',
   reply:'<path d="M9.5 7l-5 5 5 5"/><path d="M4.5 12h9.5a5.5 5.5 0 0 1 5.5 5.5v1"/>',
   next:'<path d="M5 12h14M13 6l6 6-6 6"/>',
-  open:'<path d="M4.5 4.5h9l4 4v11h-13z"/><path d="M8 12h7M12 9l3 3-3 3"/>',
-  copy:'<path d="M8.5 8.5h8l3 3v8h-11z"/><path d="M15.5 8.5v-4h-11v11h4"/>',
+  open:'<path class="gb" d="M4.5 4.5h9l4 4v11h-13z"/><path class="gk" d="M8 12h7M12 9l3 3-3 3"/>',
+  copy:'<path class="gd g-back" d="M15.5 8.5v-4h-11v11h4"/><path class="gb" d="M8.5 8.5h8l3 3v8h-11z"/>',
   undo:'<path d="M9 6.5L4.5 11 9 15.5"/><path d="M4.5 11h10a5 5 0 0 1 0 10H12"/>',
   check:'<path d="M5 12.5l4.5 4.5L19 7.5"/>',
   warn:'<path d="M12 4l8.5 15.5h-17z"/><path d="M12 10v4.5M12 17v.5"/>',
   calendar:'<path d="M4 5.5h12l4 4v10H4z"/><path d="M4 10h16M8.5 3.5v4M14.5 3.5v4"/>',
-  student:'<path d="M2.5 9.5L12 5l9.5 4.5L12 14z"/><path d="M6.5 11.8v4.7l5.5 3 5.5-3v-4.7"/><path d="M21.5 9.5v5"/>',
-  flag:'<path d="M5.5 20.5V3.5"/><path d="M5.5 4.5h12.5l-3 4.25 3 4.25H5.5"/>',
+  student:'<path class="gb" d="M2.5 9.5L12 5l9.5 4.5L12 14z"/><path class="gd" d="M6.5 11.8v4.7l5.5 3 5.5-3v-4.7"/><path class="gd" d="M21.5 9.5v5"/>',
+  flag:'<path class="gd" d="M5.5 20.5V3.5"/><path class="gb" d="M5.5 4.5h12.5l-3 4.25 3 4.25H5.5z"/>',
   stamp:'<path d="M9.5 3.5h5v4.5l-1 3h4.5l1.5 4.5h-15L6 11h4.5l-1-3z"/><path d="M5 19.5h14"/>',
+  feedback:'<path class="gb" d="M20 5H8.5L4 9.5V16h9.5l4.5 3.5V16h2z"/><path class="gk" d="M8.5 10.5h7"/>',
+  // 홈페이지에서 온 문의: 깎인 모서리 창과 머리 띠
+  web:'<path class="gb" d="M3.5 5h13l4 4v10h-17z"/><path class="gk" d="M3.5 9.5h17"/>',
+  // 오늘 마감: 달력 몸통과 맺음 표시
+  wrap:'<path class="gb" d="M4 6h16v14H4z"/><path class="gd" d="M8 3.5V7M16 3.5V7"/><path class="gk" d="M8.5 14l2.5 2.5 4.5-5"/>',
+  // 강의: 글 줄이 적힌 화면(네 갈래 별표 같은 AI 상투 그림을 쓰지 않는다)
+  lecture:'<path class="gb" d="M3.5 4.5h17v11h-17z"/><path class="gk" d="M7.5 8.5h7M7.5 11.5h4.5"/><path class="gd" d="M12 15.5v4M8.5 19.5h7"/>',
+  // 영상 일: 화면 판과 재생 삼각(고리 없이). 그림 첨부: 판과 산 선 하나(해 동그라미 없이)
+  film:'<path class="gb" d="M3.5 5.5h17v13h-17z"/><path class="gk" d="M10.5 9.5v5l4-2.5z"/>',
+  image:'<path class="gb" d="M3.5 5.5h17v13h-17z"/><path class="gk" d="M6.5 15.5l4-4.5 3 3 2-2 2.5 3"/>',
 };
+// 사이드바 맨 위 회사 범위 고르개의 위아래 표시
+const WS_SCOPE_GLYPH='<svg class="ws-glyph v5e-ud" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M8.5 9.5L12 6l3.5 3.5M8.5 14.5L12 18l3.5-3.5"/></svg>';
 function workspaceShellGlyph(name){return `<svg class="ws-glyph" viewBox="0 0 24 24" aria-hidden="true" focusable="false">${WORKSPACE_SHELL_GLYPHS[name]||WORKSPACE_SHELL_GLYPHS.office}</svg>`;}
-// 사람 이름표: 이름 첫 글자 하나(시안 셋째 판 맹검의 「두 글자 이름표」 지적), 색은 사람마다 정해진 차분한 여섯 가지 가운데 하나(id, 없으면 이름의 해시).
+// 사람 이름표: 한 글자(시안 셋째 판 맹검의 「두 글자 이름표」 지적, 작은 원에 두 글자를 넣지 않는다. 세 글자 한글 이름은 이름의 첫 글자), 색은 사람마다 정해진 차분한 여섯 가지 가운데 하나(id, 없으면 이름의 해시).
 function workspaceAvatarTone(seed){const text=String(seed||'');let hash=0;for(const ch of text)hash=(hash*31+ch.codePointAt(0))>>>0;return text?`t${hash%6+1}`:'t1';}
-// 회사나 가게 이름(org)은 세 글자여도 앞 두 글자다(핏앤코 → 핏앤)
+// 회사나 가게 이름(org)은 세 글자여도 첫 글자다(핏앤코 → 핏). 로마자 이름은 머리글자 둘 그대로다
 function workspaceAvatarText(name,{org=false}={}){
   const clean=String(name||'').trim();if(!clean)return '?';
   const words=clean.split(/\s+/),head=Array.from(words[0]);
-  if(/^[가-힣]+$/.test(words[0]))return !org&&words.length===1&&head.length===3?head.slice(1).join(''):head.slice(0,2).join('');
+  if(/^[가-힣]+$/.test(words[0]))return !org&&words.length===1&&head.length===3?head[1]:head[0];
   const parts=clean.split(/[\s\-_.]+/).filter(Boolean),initial=part=>Array.from(part)[0]||'';
   return ((parts.length>1?initial(parts[0])+initial(parts[1]):initial(parts[0]))||'?').toUpperCase();
 }
@@ -65,20 +80,21 @@ function workspaceAvatar(name,{id='',extra='',org=false}={}){const text=workspac
 // ── 창 틀(12-13 유호님 「응, 옮겨 지어」, 설계 3.1): 넓은 화면은 제목줄 40px, 사이드바 232px, 상태줄 24px의 창 하나이고 칸마다 따로 스크롤한다 ──
 // 사이드바 접힘과 끌어서 바꾼 폭은 이 기기에만 기억한다(synk.workspace.client). 접힘과 겹쳐 뜸은 다시 그려지지 않는 <html>의 data 값으로 둔다.
 const WS_CLIENT_KEY='synk.workspace.client';
-const wsClient={side:'open',overlay:false,listW:0,propW:0,loaded:false};
+const wsClient={side:'open',overlay:false,listW:0,propW:0,admin:'closed',loaded:false,shellQueued:false};
 function wsClientWidth(){if(typeof window==='undefined')return 0;return Number(window.innerWidth)||Number(typeof document!=='undefined'?document.documentElement?.clientWidth:0)||0;}
 function wsClientMode(){const width=wsClientWidth();return !width||width>=1024?'dock':width<=760?'phone':'overlay';}
 function wsClientLoad(){
   if(wsClient.loaded)return;wsClient.loaded=true;
   try{
     const raw=JSON.parse(localStorage.getItem(WS_CLIENT_KEY)||'null');
-    if(raw&&typeof raw==='object'){wsClient.side=raw.side==='collapsed'?'collapsed':'open';for(const key of ['listW','propW']){const value=Number(raw[key]);wsClient[key]=Number.isFinite(value)&&value>0&&value<4000?Math.round(value):0;}}
+    if(raw&&typeof raw==='object'){wsClient.side=raw.side==='collapsed'?'collapsed':'open';wsClient.admin=raw.admin==='open'?'open':'closed';for(const key of ['listW','propW']){const value=Number(raw[key]);wsClient[key]=Number.isFinite(value)&&value>0&&value<4000?Math.round(value):0;}}
   }catch{}
 }
-function wsClientSave(){try{localStorage.setItem(WS_CLIENT_KEY,JSON.stringify({side:wsClient.side,listW:wsClient.listW,propW:wsClient.propW}));}catch{}}
+function wsClientSave(){try{localStorage.setItem(WS_CLIENT_KEY,JSON.stringify({side:wsClient.side,listW:wsClient.listW,propW:wsClient.propW,...(wsClient.admin==='open'?{admin:'open'}:{})}));}catch{}}
 // 폭 가두기(설계 3.1): 저장값이든 기본값이든 이 함수 하나로 가둔다. 사이드바(펼쳤을 때), 목록, 속성(그 폭대에서 보일 때), 자세히 최소 폭의 합이
 // 창 폭을 넘으면 속성부터, 그다음 목록을 최소값 쪽으로 줄인다. 저장하는 값은 사용자가 끈 값 그대로라 넓은 창에서 늘린 폭이 좁은 창을 망치지 않는다.
-const WS_CLIENT_BANDS=[{min:1280,list:[360,280,480],prop:[256,220,320],detail:420},{min:1024,list:[340,280,420],prop:null,detail:400},{min:761,list:[320,280,360],prop:null,detail:360}];
+// 여섯째 판(12-14): 맥락 칸은 1360 이상에서 296px로 늘 보이고, 자세히는 대화 흐름이 읽히게 520px 이상을 지킨다
+const WS_CLIENT_BANDS=[{min:1360,list:[340,280,440],prop:[296,264,340],detail:520},{min:1024,list:[340,280,420],prop:null,detail:400},{min:761,list:[320,280,360],prop:null,detail:360}];
 function wsClientWidths(width=wsClientWidth()){
   wsClientLoad();
   const band=WS_CLIENT_BANDS.find(row=>width>=row.min);if(!band)return null;
@@ -95,6 +111,7 @@ function wsClientClamp(){
   if(!widths){style.removeProperty('--ws-list-w');style.removeProperty('--ws-prop-w');return;}
   style.setProperty('--ws-list-w',`${widths.list}px`);
   if(widths.band.prop)style.setProperty('--ws-prop-w',`${widths.prop}px`);else style.removeProperty('--ws-prop-w');
+  wsShellQueue();
 }
 function wsSideShown(){const mode=wsClientMode();return mode==='dock'?wsClient.side!=='collapsed':mode==='overlay'&&wsClient.overlay;}
 // <html>의 접힘과 겹쳐 뜸 표시, 겹쳐 뜬 동안만 다는 대화상자 표시(결재판 qdModalOpen도 이것을 보고 물러난다), 제목줄 단추의 상태를 맞춘다.
@@ -166,11 +183,18 @@ function wsSideKey(event){
   else if(event.shiftKey&&active===first){event.preventDefault();last.focus();}
   else if(!event.shiftKey&&active===last){event.preventDefault();first.focus();}
 }
+// 「관리」 묶음 접기: 대표만 가끔 쓰는 칸이라 접어 두고, 펼침은 이 기기에 기억한다(synk.workspace.client). 지금 보는 쪽이 그 안이면 늘 펼쳐 그린다
+function wsSideFold(button){
+  const open=button.getAttribute('aria-expanded')!=='true',list=document.getElementById(button.getAttribute('aria-controls')||'');
+  if(!open&&list?.querySelector?.('[aria-current="page"]'))return;
+  button.setAttribute('aria-expanded',String(open));if(list)list.hidden=!open;
+  wsClient.admin=open?'open':'closed';wsClientSave();
+}
 if(typeof document!=='undefined'&&typeof document.addEventListener==='function'){
   document.addEventListener('keydown',wsSideKey,true);
   document.addEventListener('click',event=>{
-    const target=event.target?.closest?.('[data-action="ws-side-toggle"],[data-action="ws-side-close"],[data-action="ws-net-retry"]');
-    if(target){event.preventDefault();const action=target.dataset.action;if(action==='ws-side-toggle')wsSideToggle();else if(action==='ws-side-close')wsSideOverlay(false);else wsNetSync('check');return;}
+    const target=event.target?.closest?.('[data-action="ws-side-toggle"],[data-action="ws-side-close"],[data-action="ws-net-retry"],[data-action="ws-side-fold"]');
+    if(target){event.preventDefault();const action=target.dataset.action;if(action==='ws-side-fold')wsSideFold(target);else if(action==='ws-side-toggle')wsSideToggle();else if(action==='ws-side-close')wsSideOverlay(false);else wsNetSync('check');return;}
     // 겹쳐 뜬 사이드바에서 메뉴를 누르면 닫고 그 화면으로 간다(대화상자를 여는 「오리진 지시」도 사이드바 아래에 남지 않게).
     // 제목줄의 찾기와 명령, 계정 단추도 사이드바를 닫고 연다(카본 K1)
     if(wsClient.overlay&&event.target?.closest?.('#ws-side a[href],#ws-side button,.ws-titlebar button'))wsSideOverlay(false,{focus:false});
@@ -274,7 +298,11 @@ function workspaceOfficeKeyRows(){
     if(!combo||!label||seen.has(combo))continue;
     seen.add(combo);rows.push([combo.split('+').map(name=>WS_KEY_NAMES[name]||name),label]);
   }
-  return rows;
+  // 단추 안에 이미 보이는 글쇠 표(Ctrl Enter)는 상태줄에서 되풀이하지 않는다(다섯째 판 g). 작성기 옆 한 글자 표(R)는 단추에서 숨기므로(여섯째 판) 상태줄에 남긴다
+  // 칩은 ::after(한 글쇠, 테두리 단추의 두 글쇠)나 ::before(흰 주 단추의 두 글쇠)로 그린다
+  const chip=el=>{if(typeof getComputedStyle!=='function')return true;const on=pseudo=>{const style=getComputedStyle(el,pseudo);return style.display!=='none'&&style.content!=='none'&&style.content!=='normal';};return on('::after')||on('::before');};
+  const shown=new Set([...(document.querySelectorAll('[data-kbd]')||[])].filter(el=>(el.getClientRects?.()||[]).length&&chip(el)).map(el=>String(el.dataset?.kbd||'').trim()));
+  return rows.filter(([keys])=>!shown.has(keys.join(' ')));
 }
 function workspaceStatusKeyRows(){return [...(state.tab==='home'?workspaceOfficeKeyRows():[[['Ctrl','K'],'찾기와 명령']]),[['Ctrl','\\'],'메뉴']];}
 function workspaceStatusKeys(){
@@ -303,7 +331,40 @@ function workspaceStatusPaint(){
   const late=document.querySelector('[data-ws-status-late]');
   if(late){late.hidden=!info.late;if(late.dataset.total!==String(info.late)){late.dataset.total=String(info.late);late.innerHTML=workspaceStatusLateHtml(info.late);}}
 }
-function wsAfterRender(){wsSideSync();wsClientClamp();wsNetPaint();if(typeof wsOfficeAfterRender==='function')wsOfficeAfterRender();workspaceStatusKeysPaint();}
+function wsAfterRender(){wsSideSync();wsClientClamp();wsNetPaint();if(typeof wsOfficeAfterRender==='function')wsOfficeAfterRender();workspaceStatusKeysPaint();wsShellPaint();}
+// 고른 칸 그림의 뚫린 세부(gk)는 그 자리의 실제 바탕색이다. 반투명 바탕을 겹쳐 계산해 CSSOM으로 넣는다(사이드바와 아래 탭은 --v5e-knock, 탭 막대는 --v5f-knock)
+function wsSolidBg(el){
+  const parse=text=>{const n=(String(text).match(/[\d.]+/g)||[]).map(Number);return {r:n[0]||0,g:n[1]||0,b:n[2]||0,a:n.length>3?n[3]:(n.length?1:0)};};
+  const layers=[];
+  for(let node=el;node&&node.nodeType===1;node=node.parentElement){const color=parse(getComputedStyle(node).backgroundColor);if(color.a>0){layers.push(color);if(color.a>=1)break;}}
+  let out={r:10,g:10,b:10};
+  for(let i=layers.length-1;i>=0;i--){const c=layers[i];out={r:c.r*c.a+out.r*(1-c.a),g:c.g*c.a+out.g*(1-c.a),b:c.b*c.a+out.b*(1-c.a)};}
+  return `rgb(${Math.round(out.r)},${Math.round(out.g)},${Math.round(out.b)})`;
+}
+function wsKnockPaint(){
+  if(typeof document==='undefined'||typeof document.querySelectorAll!=='function'||typeof getComputedStyle!=='function')return;
+  for(const el of document.querySelectorAll('.ws-side-link[aria-current="page"],.ws-tab[aria-current="page"]')){const color=wsSolidBg(el);if(el.style.getPropertyValue('--v5e-knock')!==color)el.style.setProperty('--v5e-knock',color);}
+  const bar=document.querySelector('.ws-tabbar');
+  if(bar&&getComputedStyle(bar).display!=='none'){const color=wsSolidBg(bar);if(bar.style.getPropertyValue('--v5f-knock')!==color)bar.style.setProperty('--v5f-knock',color);}
+}
+// 찾기 칸은 사무실 목록 칸 위에 맞춘다(목록 칸의 세로선과 같은 축). 사무실이 아니거나 휴대폰이면 제자리로 돌아간다
+function wsSearchAlign(){
+  if(typeof document==='undefined'||typeof document.querySelector!=='function')return;
+  const center=document.querySelector('.ws-titlebar .ws-tb-c');if(!center)return;
+  const box=document.getElementById?.('ws-inbox-list')?.getBoundingClientRect?.();
+  if(!box||!box.width||wsClientWidth()<=760){if(center.classList.contains('v5e-al'))center.classList.remove('v5e-al');return;}
+  const at=center.getBoundingClientRect(),x=`${Math.round(box.left-at.left+8)}px`,w=`${Math.round(box.width-16)}px`;
+  if(!center.classList.contains('v5e-al'))center.classList.add('v5e-al');
+  if(center.style.getPropertyValue('--v5e-sx')!==x)center.style.setProperty('--v5e-sx',x);
+  if(center.style.getPropertyValue('--v5e-sw')!==w)center.style.setProperty('--v5e-sw',w);
+}
+function wsShellPaint(){wsKnockPaint();wsSearchAlign();}
+// 창 크기, 바탕 색, 폭 손잡이와 사이드바 접기가 바뀌면 다음 그림 틀에 한 번만 다시 잰다
+function wsShellQueue(){
+  if(wsClient.shellQueued||typeof requestAnimationFrame!=='function')return;
+  wsClient.shellQueued=true;requestAnimationFrame(()=>{wsClient.shellQueued=false;wsShellPaint();});
+}
+if(typeof window!=='undefined'&&typeof window.addEventListener==='function'){window.addEventListener('resize',wsShellQueue);window.addEventListener('synk:lobby-theme',wsShellQueue);}
 // 회사 이름 옆 작은 네모(사업 색은 표시에만).
 function workspaceCompanyMark(company){return company?`<i class="ws-co" data-co="${escape(company)}" aria-hidden="true"></i>`:'';}
 
@@ -342,13 +403,14 @@ function workspaceTurnBadge(){
   return `<b class="ws-turn-count" data-ws-turn-count aria-hidden="true" ${turn?'':'hidden'}>${turn>99?'99+':turn||''}</b><span class="sr-only" data-ws-turn-sr>${turn?`, 내 차례 ${turn}개`:''}</span>`;
 }
 function workspaceSideNav(demoMode=false){
+  wsClientLoad();
   const view=workspacePrimaryView();
   const access=typeof waAccess==='function'?waAccess():null;
   const row=(label,glyph,action,attrs,{current=false,href='',extra='',sub='',mark=''}={})=>{const tag=href?'a':'button',open=href?`<a class="ws-side-link" href="${href}"`:'<button type="button" class="ws-side-link"';return `<li>${open} data-action="${action}" ${attrs} ${current?'aria-current="page"':''}><span class="ws-side-ic" aria-hidden="true">${mark||workspaceShellGlyph(glyph)}</span><span class="ws-side-label">${escape(label)}</span>${extra}</${tag}>${sub}</li>`;};
   const sub=rows=>rows.length?`<ul class="ws-side-sub">${rows.join('')}</ul>`:'';
   const subRow=(label,action,attrs,current,extra='')=>`<li><button type="button" class="ws-side-sublink" data-action="${action}" ${attrs} ${current?'aria-current="page"':''}><span>${escape(label)}</span>${extra}</button></li>`;
   const brand=`<a class="ws-side-brand" href="/?tab=home" data-action="tab" data-tab="home" aria-label="SYNK Workspace 사무실"><img class="brand-logo" src="/brand-logo.svg" alt="" width="88" height="22"></a>`;
-  const nav=(label,org,body)=>`<nav class="ws-side" id="ws-side" aria-label="${label}"${wsClient.overlay?' role="dialog" aria-modal="true"':''}><div class="ws-side-org">${org}</div><div class="ws-side-scroll" id="ws-side-scroll">${body}</div></nav><button type="button" class="ws-side-scrim" data-action="ws-side-close" tabindex="-1" aria-label="메뉴 닫기"></button>`;
+  const nav=(label,org,body)=>`<nav class="ws-side" id="ws-side" aria-label="${label}"${wsClient.overlay?' role="dialog" aria-modal="true"':''}><div class="ws-side-org v5e-head">${org}</div><div class="ws-side-scroll" id="ws-side-scroll">${body}</div></nav><button type="button" class="ws-side-scrim" data-action="ws-side-close" tabindex="-1" aria-label="메뉴 닫기"></button>`;
   if(demoMode){
     const demoRows=[['overview','이번 주 비교','sns'],['history','전체 추이','board'],['analysis','상세 분석','health']].map(([id,label,glyph])=>row(label,glyph,'report-view',`data-view="${id}"`,{current:state.tab===id})).join('');
     const exits=[['home','사무실','office'],['messenger','메신저','chat'],['workroom','만들기','make'],['handbook','회사 안내','file']].filter(([id])=>!(typeof waEntryArchived==='function'&&waEntryArchived(id))).map(([id,label,glyph])=>row(label,glyph,'tab',`data-tab="${id}"`)).join('');
@@ -358,7 +420,7 @@ function workspaceSideNav(demoMode=false){
   if(state.user&&typeof workspaceTurnEnsure==='function'&&typeof queueMicrotask==='function')queueMicrotask(()=>workspaceTurnEnsure());
   const tabs=workspaceAvailableTabs().map(([id])=>id),has=id=>tabs.includes(id);
   const companies=typeof waCatalog==='function'&&access?waCatalog().companies.filter(item=>access.companies.includes(item.id)):[];
-  const scope=companies.length>1?`<label class="ws-side-scope"><span class="sr-only">보는 회사</span><select data-wa-company aria-label="화면에 표시할 회사 범위"><option value="all">겸임 업무 모두</option>${companies.map(item=>`<option value="${escape(item.id)}" ${wa.company===item.id?'selected':''}>${escape(item.name)}</option>`).join('')}</select></label>`:'';
+  const scope=companies.length>1?`<label class="ws-side-scope"><span class="sr-only">보는 회사</span><select data-wa-company aria-label="화면에 표시할 회사 범위"><option value="all">겸임 업무 모두</option>${companies.map(item=>`<option value="${escape(item.id)}" ${wa.company===item.id?'selected':''}>${escape(item.name)}</option>`).join('')}</select>${WS_SCOPE_GLYPH}</label>`:'';
   const socialTurn=typeof snsSimple!=='undefined'&&snsSimple.data&&typeof ssMyTurn==='function'?ssMyTurn(snsSimple.data):0;
   const socialSection=view==='social'&&typeof socialWorkspaceSection==='function'?socialWorkspaceSection():'';
   const socialSub=view==='social'&&typeof waFeature==='function'&&waFeature('social')?sub([['map','나라 지도'],['today','오늘'],['results','성과'],['accounts','계정']].map(([id,label])=>subRow(label,'social-view',`data-view="${id}"`,socialSection===id,id==='today'&&socialTurn?`<b class="nav-count social-turn" aria-hidden="true">${socialTurn}</b><span class="sr-only">, 내 차례 ${socialTurn}개</span>`:''))):'';
@@ -374,14 +436,14 @@ function workspaceSideNav(demoMode=false){
     has('members')?row('사람','person','tab','data-tab="members"',{href:'/?tab=members',current:view==='members'}):'',
     has('research')?row('수집함','collect','tab','data-tab="research"',{href:'/?tab=research',current:view==='research'}):'',
   ].join('');
-  // 회사 줄은 사업 색 네모를 아이콘 자리에 둔다(사업 색은 표시에만).
+  // 회사 줄은 뜻을 가진 그림을 둔다(학생, 유학 정착은 깃발, 강의는 글 줄이 적힌 화면). 아카데미 수업만 사업 색 네모다(사업 색은 표시에만).
   const companyRows=[
     has('teaching')?row('아카데미 한국어 수업','','tab','data-tab="teaching"',{href:'/?tab=teaching',current:view==='teaching',mark:workspaceCompanyMark('LAB')}):'',
     has('students')?row('학생 관리','student','tab','data-tab="students"',{href:'/?tab=students',current:view==='students'}):'',
-    has('path')?row('라이프 유학 정착 상담','','tab','data-tab="path"',{href:'/?tab=path',current:view==='path',mark:workspaceCompanyMark('PATH')}):'',
-    has('lectures')?row('SHIFT AI 강의','','tab','data-tab="lectures"',{href:'/?tab=lectures',current:view==='lectures',mark:workspaceCompanyMark('SHIFT')}):'',
+    has('path')?row('라이프 유학 정착 상담','flag','tab','data-tab="path"',{href:'/?tab=path',current:view==='path'}):'',
+    has('lectures')?row('SHIFT AI 강의','lecture','tab','data-tab="lectures"',{href:'/?tab=lectures',current:view==='lectures'}):'',
   ].join('');
-  const feedback=typeof waFeature==='function'&&waFeature('feedback')?`<li><a class="ws-side-link" href="/trial-feedback/"><span class="ws-side-ic" aria-hidden="true">${workspaceShellGlyph('external')}</span><span class="ws-side-label">체험 의견</span></a></li>`:'';
+  const feedback=typeof waFeature==='function'&&waFeature('feedback')?`<li><a class="ws-side-link" href="/trial-feedback/"><span class="ws-side-ic" aria-hidden="true">${workspaceShellGlyph('feedback')}</span><span class="ws-side-label">체험 의견</span></a></li>`:'';
   const utility=workspaceUtilityTabs().map(([id])=>id);
   const adminRows=[
     utility.includes('admin')?row('관리자','admin','tab','data-tab="admin"',{href:'/?tab=admin',current:view==='admin'}):'',
@@ -393,7 +455,9 @@ function workspaceSideNav(demoMode=false){
   ].join('');
   const handbook=utility.includes('handbook')?row('회사 안내','file','tab','data-tab="handbook"',{href:'/?tab=handbook',current:view==='handbook'}):'';
   const companyGroup=companyRows||feedback||handbook?`<p class="ws-side-head">회사</p><ul class="ws-side-list">${companyRows}${feedback}${handbook}</ul>`:'';
-  const adminGroup=adminRows?`<p class="ws-side-head">관리</p><ul class="ws-side-list">${adminRows}</ul>`:'';
+  // 「관리」는 접는 묶음이다(wsSideFold). 지금 보는 쪽이 그 안이면 펼쳐 그린다
+  const adminOpen=wsClient.admin==='open'||adminRows.includes('aria-current="page"');
+  const adminGroup=adminRows?`<button type="button" class="ws-side-head v5-fold" data-action="ws-side-fold" aria-expanded="${adminOpen}" aria-controls="ws-side-admin"><span>관리</span>${workspaceShellGlyph('chev')}</button><ul class="ws-side-list" id="ws-side-admin"${adminOpen?'':' hidden'}>${adminRows}</ul>`:'';
   return nav('워크스페이스 메뉴',`${brand}${scope}`,`<ul class="ws-side-list">${main}</ul>${companyGroup}${adminGroup}`);
 }
 // 휴대폰 아래 탭: 사무실(내 차례 배지), 고객, 메신저, SNS(볼 수 있을 때만), 더보기. 「더보기」는 도구 서랍(#ws-tools-drawer)을 아래 시트로 연다.
@@ -451,7 +515,7 @@ function workspaceToolsDrawer(demoMode=false){
 function workspaceTitleBar(demoMode=false){
   const signed=Boolean(state.user)&&!demoMode,shown=wsSideShown(),name=state.user?.name||'';
   const toggle=`<button type="button" class="ws-ib ws-side-toggle" data-action="ws-side-toggle" aria-controls="ws-side" aria-expanded="${shown}" aria-keyshortcuts="Control+Backslash" aria-label="${shown?'메뉴 접기':'메뉴 펴기'}" title="메뉴 접고 펴기  Ctrl \\">${workspaceShellGlyph('sidebar')}</button>`;
-  const command=signed?`<button type="button" class="ws-tb-cmd" data-action="command" aria-keyshortcuts="Control+K">${workspaceShellGlyph('search')}<span>찾기와 명령</span><kbd class="ws-kbd" aria-hidden="true">Ctrl K</kbd></button>`:'';
+  const command=signed?`<button type="button" class="ws-tb-cmd" data-action="command" aria-keyshortcuts="Control+K">${workspaceShellGlyph('search')}<span>찾기와 명령</span><kbd class="ws-kbd" aria-hidden="true">Ctrl</kbd><kbd class="ws-kbd" aria-hidden="true">K</kbd></button>`:'';
   const me=signed?`<button type="button" class="ws-tb-me" data-action="marin-account" aria-haspopup="dialog" aria-label="${escape(name||'내')} 계정 메뉴" title="${escape(name||'내 계정')}">${workspaceAvatar(name||'나',{id:state.user?.id||''})}</button>`:'';
   return `<header class="ws-titlebar"><div class="ws-tb-l">${toggle}</div><div class="ws-tb-c">${command}</div><div class="ws-tb-r">${me}</div></header>`;
 }

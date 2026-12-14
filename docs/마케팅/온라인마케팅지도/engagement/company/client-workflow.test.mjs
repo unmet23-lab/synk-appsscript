@@ -109,3 +109,60 @@ test('ordinary message capacity cannot remove outstanding feedback or bypass the
   row=f.projects.addVersion(f.users.owner,row.id,{revision:row.revision,kind:'final',label:'final',url:'https://files.example/final',guide:'사용 안내'}).project;
   assert.equal(row.stage,'delivered');assert.equal(row.messages.length,301);assert.ok(row.messages.some(message=>message.id===messageId));
 });
+
+// 사무실 수정 검토 칸: 항목마다 version · versions · comments · ownerName
+test('workflow item version: the version the request points to, else the latest one, with the uploaded file name and the staff media route',async t=>{
+  const f=await fixture(t),v1=f.version('v1');f.action('feedback',{versionId:v1.id,text:'12초 자막 수정',seconds:12});
+  const v2=f.version('v2');f.action('support',{text:'납품 일정이 궁금해요'});
+  let items=f.workflow.workspace(f.users.owner).items;
+  const feedback=items.find(item=>item.kind==='feedback'),support=items.find(item=>item.kind==='support');
+  assert.deepEqual(feedback.version,{id:v1.id,label:'v1',kind:'preview',name:'',createdAt:v1.createdAt,url:'https://files.example/v1',media:null});
+  assert.equal(support.versionId,null);assert.equal(support.version.id,v2.id,'versionId가 없으면 가장 최근 버전');
+  const mediaId='0f0e0d0c-0b0a-4908-8706-050403020100';
+  f.projects.addVersion(f.users.owner,f.read().id,{revision:f.read().revision,label:'v3',kind:'preview',url:''},{id:mediaId,diskName:mediaId+'.mp4',fileName:'빵집 숏폼 3차.mp4',mimeType:'video/mp4',byteSize:2048});
+  const v3=f.read().versions.at(-1);items=f.workflow.workspace(f.users.owner).items;
+  assert.deepEqual(items.find(item=>item.kind==='customer_review').version,{id:v3.id,label:'v3',kind:'preview',name:'빵집 숏폼 3차.mp4',createdAt:v3.createdAt,url:'',media:{url:'/api/client-media/'+mediaId,mimeType:'video/mp4'}});
+  assert.equal(items.find(item=>item.kind==='feedback').version.id,v1.id,'새 버전이 올라와도 요청이 가리킨 버전은 그대로');
+  assert.doesNotMatch(JSON.stringify(items),/diskName|byteSize|\/pulse\/api\/media/,'디스크 이름과 고객용 주소는 싣지 않는다');
+});
+
+test('workflow item versions: every version oldest first with its name, and only the item version marked now',async t=>{
+  const f=await fixture(t),v1=f.version('v1');f.action('feedback',{versionId:v1.id,text:'3초 로고 크게',seconds:3});const v2=f.version('v2');
+  const items=f.workflow.workspace(f.users.owner).items,feedback=items.find(item=>item.kind==='feedback');
+  const expected=now=>[{id:v1.id,label:'v1',name:'',at:v1.createdAt,now:now===v1.id},{id:v2.id,label:'v2',name:'',at:v2.createdAt,now:now===v2.id}];
+  assert.deepEqual(feedback.versions,expected(v1.id));
+  assert.deepEqual(items.find(item=>item.kind==='customer_review').versions,expected(v2.id));
+  f.update('owner',feedback.messageId,'submit_review',{versionId:v2.id});
+  assert.deepEqual(f.workflow.workspace(f.users.reviewer).items.find(item=>item.messageId===feedback.messageId).versions,expected(v2.id),'고친 시안을 검토에 올리면 그 시안이 지금 버전');
+});
+
+test('workflow item comments: customer comments on the same version by time mark with untimed last, own comment kept after a fix, approvals and other versions left out',async t=>{
+  const f=await fixture(t),v1=f.version('v1');
+  f.action('feedback',{versionId:v1.id,text:'12초 자막 수정',seconds:12});
+  f.action('feedback',{versionId:v1.id,text:'3.5초 로고 크게',seconds:3.5});
+  f.action('support',{versionId:v1.id,text:'전체 분위기는 좋아요'});
+  f.action('approve',{versionId:v1.id});
+  const [late,early,general,approval]=f.read().messages.slice(-4);assert.equal(approval.action,'approve','시험 전제: 승인 표시도 고객 글로 남는다');
+  const comment=(message,t)=>({messageId:message.id,t,text:message.text,by:'합성 고객',at:message.at});
+  const onV1=[comment(early,3.5),comment(late,12),comment(general,null)];
+  let items=f.workflow.workspace(f.users.owner).items;
+  for(const message of [late,early,general])assert.deepEqual(items.find(item=>item.messageId===message.id).comments,onV1);
+  assert.equal(items.find(item=>item.messageId===early.id).comments,items.find(item=>item.messageId===general.id).comments,'같은 버전을 가리키는 항목은 버전마다 한 번 만든 의견 목록을 함께 쓴다');
+  const v2=f.version('v2');f.update('owner',late.id,'submit_review',{versionId:v2.id});
+  f.action('feedback',{versionId:v2.id,text:'8초 컷을 짧게',seconds:8});const fresh=f.read().messages.at(-1);
+  assert.deepEqual(f.workflow.workspace(f.users.reviewer).items.find(item=>item.messageId===late.id).comments,[comment(fresh,8),comment(late,12)],'고친 시안의 의견과 이 요청의 원래 의견');
+  items=f.workflow.workspace(f.users.owner).items;
+  assert.deepEqual(items.find(item=>item.messageId===fresh.id).comments,[comment(fresh,8)],'다른 버전의 의견은 빠진다');
+  assert.deepEqual(items.find(item=>item.messageId===early.id).comments,onV1,'원래 버전의 의견 목록은 그대로');
+});
+
+test('workflow item ownerName: the project owner name on every item, for the owner, the reviewer and after reassignment',async t=>{
+  const f=await fixture(t),v1=f.version('v1');f.action('feedback',{versionId:v1.id,text:'1초 글자 수정',seconds:1});
+  const messageId=f.read().messages.at(-1).id,owned=f.workflow.workspace(f.users.owner).items;
+  assert.ok(owned.length>=2);assert.ok(owned.every(item=>item.ownerName==='owner'));
+  const v2=f.version('v2');f.update('owner',messageId,'submit_review',{versionId:v2.id});
+  const reviewed=f.workflow.workspace(f.users.reviewer).items;
+  assert.equal(reviewed.length,1);assert.equal(reviewed[0].ownerName,'owner','검토자에게도 담당자 이름');
+  const current=f.read();f.projects.save(f.users.manager,{...draft,revision:current.revision,ownerId:f.users.peer.id,reviewerId:f.users.reviewer.id},current.id);
+  const moved=f.workflow.workspace(f.users.peer).items;assert.ok(moved.length>=1);assert.ok(moved.every(item=>item.ownerName==='peer'));
+});
