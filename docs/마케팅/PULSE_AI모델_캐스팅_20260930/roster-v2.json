@@ -650,12 +650,12 @@
       "code": "F12",
       "name": "카린",
       "ageBand": "20대",
-      "hero": "C:/SYNK-LoRA/casting/girlgroup_v5_20261207/hero_2k/F12_karin_hero_1.png",
-      "heroEngine": "걸그룹 v5 리디자인 정식 2K (2026-12-08)",
+      "hero": "C:/SYNK-LoRA/casting/pulse_2028_v3_20261215/hero_2k/F12_karin_hero.png",
+      "heroEngine": "2028 A-v3 정본 2K (2026-12-15)",
       "gender": "여",
       "age": "20대 초반",
       "concept": "아이돌",
-      "tagline": "아이스 백금발의 압도적 냉미녀 리더",
+      "tagline": "아이스 백금발과 크롬 실버의 데이 레이브 냉미녀 리더",
       "impression": [
         "세련된",
         "강렬한",
@@ -687,9 +687,9 @@
         "shoe": "245"
       },
       "skin": "차갑고 깔끔한 쿨 아이보리 피부",
-      "eyes": "길고 날카롭게 올라간 완전 무쌍 · 차콜 스모키 라인",
+      "eyes": "길고 날카롭게 올라간 완전 무쌍 · 림리스 틴티드 선글라스",
       "hairBase": "5:5 가르마 아이스 플래티넘 백금발 긴 직모",
-      "outfit": "structured matte-black leather trench-moto jacket over an obsidian ribbed turtleneck and thin brushed silver pendant chain",
+      "outfit": "metallic chrome-silver cropped blouson jacket over a plain crisp white crew-neck cotton tee and wide white cargo trousers, rimless tinted sunglasses",
       "hair": [
         {
           "label": "기본 · 5:5 백금발 슬릭 롱",
@@ -706,15 +706,15 @@
       ],
       "looks": [
         {
-          "label": "오버사이즈 차콜 블레이저(하이패션)",
-          "prompt": "oversized structured charcoal wool blazer over a crisp white mock-neck top and tailored wide black trousers"
+          "label": "크롬 실버 크롭 블루종 · 화이트 카고(시그니처)",
+          "prompt": "metallic chrome-silver cropped blouson jacket over a plain white crew-neck tee and tailored wide white cargo trousers"
         },
         {
-          "label": "스터드 레더 바이커 · 생지 데님(스테이지)",
-          "prompt": "cropped matte-black studded-seam leather biker jacket over steel-gray turtleneck and raw dark-indigo wide denim"
+          "label": "도브 그레이 오버사이즈 블레이저(하이패션)",
+          "prompt": "oversized structured cool dove-grey wool blazer over a crisp white mock-neck top and tailored wide silver-white trousers"
         }
       ],
-      "context": "standing in a minimalist raw concrete Seoul art gallery in crisp architectural daylight, poised cold editorial gaze",
+      "context": "standing in a sunlit minimalist concrete Seoul contemporary gallery holding an unbranded brushed-silver minimalist perfume bottle",
       "hands": "holding a plain unbranded brushed-silver metallic minimalist perfume flacon near her collarbone",
       "spec": "명세서/F12_카린.json"
     },
@@ -723,12 +723,12 @@
       "code": "F13",
       "name": "레아",
       "ageBand": "20대",
-      "hero": "C:/SYNK-LoRA/casting/girlgroup_v5_20261207/hero_2k/F13_rea_hero_1.png",
-      "heroEngine": "걸그룹 v5 리디자인 정식 2K (2026-12-08)",
+      "hero": "C:/SYNK-LoRA/casting/pulse_2028_v3_20261215/hero_2k/F13_rea_hero.png",
+      "heroEngine": "2028 A-v3 정본 2K (2026-12-15)",
       "gender": "여",
       "age": "20대 초반",
       "concept": "아이돌",
-      "tagline": "짙은 눈썹과 와일드 웨이브의 록 디바",
+      "tagline": "칠흑 생머리와 캣아이의 130 BPM 데이 레이브 센터",
       "impression": [
         "강렬한",
         "세련된",
@@ -758,36 +758,36 @@
         "bottom": "25",
         "shoe": "245"
       },
-      "skin": "따뜻한 올리브 아이보리 피부",
-      "eyes": "짙은 아치형 눈썹과 깊고 강렬한 에스프레소 눈매",
-      "hairBase": "풍성하고 거친 칠흑 긴 내추럴 웨이브",
-      "outfit": "worn matte black vintage leather biker jacket with metallic silver snaps over a ribbed white crew-neck top and layered thin silver chains",
+      "skin": "맑고 깔끔한 아이보리 톤 피부 · 왼쪽 눈 아래 작은 매력점",
+      "eyes": "선명하고 날카로운 캣아이 눈매와 정돈된 짙은 눈썹",
+      "hairBase": "5:5 가르마 윤기 나는 칠흑 긴 생머리",
+      "outfit": "plain unbranded royal cobalt-blue and white striped collar knit jersey with zero logos over a black pleated mini skirt and thin silver chain belt",
       "hair": [
         {
-          "label": "기본 · 와일드 흑발 웨이브",
+          "label": "기본 · 5:5 칠흑 롱 스트레이트",
           "prompt": ""
         },
         {
           "label": "하이 하프업 포니테일",
-          "prompt": "voluminous jet-black wavy hair pulled casually into a messy textured high half-up ponytail"
+          "prompt": "glossy jet-black long straight hair pulled into a sleek high half-up ponytail with soft cheek strands"
         },
         {
-          "label": "사이드 스윕 록 웨이브",
-          "prompt": "jet-black wavy hair swept dramatically to one side in glossy deep rock-editorial waves"
+          "label": "사이드 스윕 글로시 웨이브",
+          "prompt": "jet-black long hair styled in glossy soft editorial waves swept smoothly over one shoulder"
         }
       ],
       "looks": [
         {
-          "label": "차콜 오버사이즈 니트 · 생지 데님(일상)",
-          "prompt": "washed charcoal oversized wool knit sweater tucked into raw dark-indigo straight jeans with silver chains"
+          "label": "코발트 스트라이프 저지 · 블랙 플리츠(시그니처)",
+          "prompt": "unbranded royal cobalt-blue and white striped knit collar jersey with black pleated mini skirt and silver chain belt"
         },
         {
-          "label": "워시드 블랙 리벳 데님 트러커(스테이지)",
-          "prompt": "vintage washed black riveted denim trucker jacket over crisp white ribbed mock-neck and wide raw denim"
+          "label": "블랙 코발트 트랙 재킷 · 플리츠(스테이지)",
+          "prompt": "plain unbranded black and royal-blue paneled cropped technical track jacket over crisp white mock-neck and black pleated skirt"
         }
       ],
-      "context": "leaning casually against a sunlit raw concrete Seoul rooftop wall at golden hour with an acoustic guitar neck blurred beside her",
-      "hands": "adjusting the collar of her vintage black leather jacket with both slender hands and subtle silver rings",
+      "context": "leaning calmly on a sunlit Seoul rooftop railing overlooking modern white buildings under clear blue sky holding an unbranded matte-silver beverage can",
+      "hands": "adjusting the collar of her cobalt-and-white knit top with slender hands and subtle silver rings",
       "spec": "명세서/F13_레아.json"
     },
     {
@@ -795,12 +795,12 @@
       "code": "F14",
       "name": "루이",
       "ageBand": "20대",
-      "hero": "C:/SYNK-LoRA/casting/girlgroup_v5_20261207/hero_2k/F14_rui_hero_1.png",
-      "heroEngine": "걸그룹 v5 리디자인 정식 2K (2026-12-08)",
+      "hero": "C:/SYNK-LoRA/casting/pulse_2028_v3_20261215/hero_2k/F14_rui_hero.png",
+      "heroEngine": "2028 A-v3 정본 2K (2026-12-15)",
       "gender": "여",
       "age": "20대 초반",
       "concept": "아이돌",
-      "tagline": "칠흑 울프컷의 걸크러시 무쌍 래퍼",
+      "tagline": "칠흑 울프컷과 화이트 윈드브레이커의 스트리트 래퍼",
       "impression": [
         "힙한",
         "개성 있는",
@@ -832,9 +832,9 @@
         "shoe": "240"
       },
       "skin": "깔끔한 뉴트럴 톤 피부",
-      "eyes": "길고 날카로운 완전 무쌍 · 곧은 진한 눈썹",
-      "hairBase": "칠흑 숏 울프 픽시컷 + 왼쪽 귀 작은 실버 링 둘",
-      "outfit": "heavyweight raw dark-indigo denim work jacket with brushed silver metal rivets over a fitted charcoal ribbed crew-neck tee",
+      "eyes": "길고 날카로운 무쌍 눈매 · 곧은 진한 눈썹",
+      "hairBase": "칠흑 레이어드 숏 울프컷 + 작은 실버 후프 귀걸이",
+      "outfit": "crisp plain white piped technical windbreaker layered over a solid royal cobalt-blue crew-neck tee and wide raw dark-indigo cargo denim",
       "hair": [
         {
           "label": "기본 · 칠흑 숏 울프컷",
@@ -842,25 +842,25 @@
         },
         {
           "label": "웨트 올백 숏컷",
-          "prompt": "short jet-black wolf-pixie hair styled slightly damp and brushed back loosely off her forehead"
+          "prompt": "short jet-black wolf-cut hair styled slightly damp and brushed back loosely off her forehead"
         },
         {
-          "label": "블랙 비니 숏컷",
-          "prompt": "short jet-black choppy hair worn neatly under a plain unbranded matte-black ribbed fisherman beanie"
+          "label": "차콜 비니 숏컷",
+          "prompt": "short jet-black choppy hair worn neatly under a plain unbranded charcoal ribbed knit beanie"
         }
       ],
       "looks": [
         {
-          "label": "슬레이트 후드집업 · 생지 데님(일상)",
-          "prompt": "oversized washed slate-gray heavyweight zip hoodie over white tee hem and wide raw-indigo denim"
+          "label": "화이트 파이핑 윈드브레이커 · 로우 인디고 카고(시그니처)",
+          "prompt": "plain crisp white piped technical windbreaker over solid royal-blue tee and wide raw dark-indigo cargo jeans"
         },
         {
-          "label": "리벳 생지 데님 베스트 · 블랙 카고(스테이지)",
-          "prompt": "structured raw indigo denim cropped utility vest with silver metal rivets over charcoal long-sleeve top and wide black cargo pants"
+          "label": "슬레이트 후드집업 · 로우 데님(일상)",
+          "prompt": "oversized washed slate-grey heavyweight zip hoodie over white tee and wide raw dark-indigo cargo denim"
         }
       ],
-      "context": "sitting casually on a concrete ledge at a sunlit Seoul urban skate plaza holding a blank unbranded matte-silver beverage can",
-      "hands": "holding a blank unbranded matte-black brushed aluminum cold-brew beverage can near her chest, cool slight smirk",
+      "context": "sitting casually on a concrete ledge at a sunlit Seoul skate plaza holding a blank unbranded matte-silver beverage can",
+      "hands": "holding a blank unbranded matte-silver brushed aluminum beverage can near her chest, cool slight smirk",
       "spec": "명세서/F14_루이.json"
     },
     {
@@ -868,12 +868,12 @@
       "code": "F15",
       "name": "보니",
       "ageBand": "20대",
-      "hero": "C:/SYNK-LoRA/casting/girlgroup_v5_20261207/hero_2k/F15_boni_hero_1.png",
-      "heroEngine": "걸그룹 v5 리디자인 정식 2K (2026-12-08)",
+      "hero": "C:/SYNK-LoRA/casting/pulse_2028_v3_20261215/hero_2k/F15_bonnie_hero.png",
+      "heroEngine": "2028 A-v3 정본 2K (2026-12-15)",
       "gender": "여",
       "age": "20대 초반",
       "concept": "아이돌",
-      "tagline": "히피 컬리펌과 주근깨의 4차원 막내",
+      "tagline": "미드나잇 보브와 실버 헤드폰의 서울 데이 레이브 막내",
       "impression": [
         "발랄한",
         "개성 있는",
@@ -904,36 +904,36 @@
         "bottom": "24",
         "shoe": "230"
       },
-      "skin": "생기 있는 웜톤, 볼과 콧등의 천연 주근깨",
-      "eyes": "반짝이는 장난기 가득한 눈과 환한 치아 미소",
-      "hairBase": "풍성한 체스트넛 코퍼 히피 컬리펌 + 목의 실버 유선 헤드폰",
-      "outfit": "vintage electric-blue and cream striped rugby knit layered under an open washed indigo denim jacket, retro silver wired headphones around her neck",
+      "skin": "맑고 생기 있는 내추럴 피부",
+      "eyes": "반짝이는 장난기 가득한 눈매와 자연스러운 밝은 미소",
+      "hairBase": "미드나잇 블루블랙 턱선 태슬 보브 + 가벼운 시스루 앞머리 + 목의 실버 유선 헤드폰",
+      "outfit": "plain crisp white cropped utility vest over a solid royal cobalt-blue crew-neck tee, charcoal cargo bermuda shorts, and silver wired DJ headphones around her neck",
       "hair": [
         {
-          "label": "기본 · 히피 컬리펌",
+          "label": "기본 · 미드나잇 블루블랙 보브",
           "prompt": ""
         },
         {
-          "label": "하이 스페이스 번(컬리 뿌까)",
-          "prompt": "bouncy chestnut-copper hippie curly hair gathered up into two fluffy playful high space-buns with curly tendrils"
+          "label": "하프업 미니 번(보브 뿌까)",
+          "prompt": "midnight blue-black chin-length bob styled with two playful tiny top half-up mini-buns keeping wispy bangs"
         },
         {
-          "label": "집게핀 반묶음 컬리",
-          "prompt": "chestnut-copper curly hair half-pinned back with a minimalist matte-black claw clip"
+          "label": "실버 헤어핀 슬릭 보브",
+          "prompt": "midnight blue-black bob neatly tucked behind both ears with two slim silver hair clips on the left side"
         }
       ],
       "looks": [
         {
-          "label": "오트밀 청키 니트 · 빈티지 데님(일상)",
-          "prompt": "relaxed oatmeal chunky knit sweater over crisp white collared tee, vintage indigo wide jeans, silver wired headphones"
+          "label": "화이트 유틸리티 베스트 · 코발트 티 · 버뮤다(시그니처)",
+          "prompt": "plain white cropped utility vest over solid royal cobalt-blue tee, charcoal cargo bermuda shorts, and silver wired headphones"
         },
         {
-          "label": "크롭 리벳 데님 · 코발트 스트라이프(스테이지)",
-          "prompt": "cropped washed indigo riveted denim jacket over cobalt-and-white striped long-sleeve top, silver wired headphones, wide denim cargo pants"
+          "label": "오트밀 청키 집업 카디건 · 캠코더(일상)",
+          "prompt": "relaxed oatmeal-white chunky knit zip cardigan over cobalt tee and charcoal cargo bermuda shorts holding a vintage mini-DV camcorder"
         }
       ],
-      "context": "sitting in a sunlit indie Seoul vinyl record and music studio holding a blank pastel-blue vinyl record sleeve, joyful quirky smile",
-      "hands": "gently adjusting the unbranded retro silver wired headphones resting around her neck with both petite hands, bright freckled grin",
+      "context": "inside a sunlit indie Seoul vinyl record shop wearing silver wired headphones over her ears with a candid joyful grin",
+      "hands": "holding a compact silver vintage mini-DV camcorder and adjusting the silver wired headphones around her neck",
       "spec": "명세서/F15_보니.json"
     },
     {
@@ -941,12 +941,12 @@
       "code": "M11",
       "name": "태혁",
       "ageBand": "20대",
-      "hero": "C:/SYNK-LoRA/casting/boygroup_v5_20261207/hero_2k/M11_taehyuk_hero_1.png",
-      "heroEngine": "보이그룹 v5 2호 NOCTIN 정식 2K 대표(2026-12-08)",
+      "hero": "C:/SYNK-LoRA/casting/pulse_2028_v3_20261215/hero_2k/M11_taehyuk_hero.png",
+      "heroEngine": "2028 A-v3 정본 2K (2026-12-15)",
       "gender": "남",
       "age": "20대 초반",
       "concept": "아이돌",
-      "tagline": "깊은 눈빛과 반듯한 선을 지닌 올백 하이패션 리더",
+      "tagline": "웨트 칠흑 장발과 블랙 롱코트의 베를린 테크노 리더",
       "impression": [
         "시크한",
         "듬직한",
@@ -979,44 +979,47 @@
       },
       "skin": "결이 고운 맑은 피부",
       "eyes": "차분하고 깊은 눈빛 · 반듯한 일자 눈썹",
-      "hairBase": "올백 웨이브 블랙",
+      "hairBase": "웨트 텍스처 칠흑 어깨선 레이어드 울프 장발",
       "hair": [
         {
-          "label": "기본 · 올백 웨이브 블랙",
+          "label": "기본 · 웨트 칠흑 레이어드 장발",
           "prompt": ""
         },
         {
-          "label": "슬릭 쉼표 앞머리",
-          "prompt": ""
+          "label": "슬릭 브러시드 백 장발",
+          "prompt": "wet-look jet-black shoulder-length hair brushed back sleekly off his forehead"
         },
         {
-          "label": "내린 텍스처 숏컷",
-          "prompt": ""
+          "label": "로우 하프업 번 장발",
+          "prompt": "jet-black shoulder-length layered hair gathered into a low half-up knot with loose cheek strands"
         }
       ],
       "looks": [
         {
-          "label": "차콜 더블 수트",
-          "prompt": ""
+          "label": "매트 블랙 오버사이즈 롱 울 코트(시그니처)",
+          "prompt": "oversized matte-black long wool coat over black mock-neck knit, wide tailored black trousers, and slim silver chain"
         },
         {
-          "label": "미드나잇 롱 코트",
-          "prompt": ""
+          "label": "차콜 더블 브레스트 울 수트(하이패션)",
+          "prompt": "structured charcoal-black double-breasted tailored wool suit over black mock-neck knit with slim silver chain"
         }
       ],
-      "spec": "명세서/M11_태혁.json"
+      "spec": "명세서/M11_태혁.json",
+      "outfit": "oversized matte-black tailored long wool coat over a black mock-neck knit and slim brushed-silver chain necklace",
+      "context": "standing on a minimalist concrete Seoul terrace at blue hour holding a plain heavy cut-crystal water glass",
+      "hands": "adjusting the matte-black wool lapel and slim silver chain with calm composure"
     },
     {
       "key": "M12",
       "code": "M12",
       "name": "카일",
       "ageBand": "20대",
-      "hero": "C:/SYNK-LoRA/casting/boygroup_v5_20261207/hero_2k/M12_kyle_hero_1.png",
-      "heroEngine": "보이그룹 v5 2호 NOCTIN 정식 2K 대표(2026-12-08)",
+      "hero": "C:/SYNK-LoRA/casting/pulse_2028_v3_20261215/hero_2k/M12_kyle_hero.png",
+      "heroEngine": "2028 A-v3 정본 2K (2026-12-15)",
       "gender": "남",
       "age": "20대 초반",
       "concept": "아이돌",
-      "tagline": "따뜻한 헤이즐 눈빛과 조각 같은 윤곽의 혼혈 비주얼 센터",
+      "tagline": "애쉬 블론드 웨이브와 헤이즐 눈빛의 하이패션 비주얼 센터",
       "impression": [
         "고급스러운",
         "신비로운",
@@ -1049,44 +1052,47 @@
       },
       "skin": "맑고 매끈한 피부",
       "eyes": "따뜻한 앰버 헤이즐 눈동자 · 깊고 입체적인 눈매",
-      "hairBase": "다크 에스프레소 가르마 웨이브",
+      "hairBase": "애쉬 베이지 샴페인 블론드 가르마 웨이브",
       "hair": [
         {
-          "label": "기본 · 다크 에스프레소 가르마 웨이브",
+          "label": "기본 · 애쉬 블론드 가르마 웨이브",
           "prompt": ""
         },
         {
           "label": "브러시드 백 하이패션",
-          "prompt": ""
+          "prompt": "ash-beige champagne-blonde wavy hair swept smoothly back in a runway editorial silhouette"
         },
         {
           "label": "내추럴 에어리 웨이브 펌",
-          "prompt": ""
+          "prompt": "ash-beige champagne-blonde hair styled in soft airy natural curls falling lightly over his brow"
         }
       ],
       "looks": [
         {
-          "label": "네이비 울 코트 · 아이보리 터틀넥",
-          "prompt": ""
+          "label": "스틸 그레이 크롭 블레이저 · 아이보리 실크 셔츠(시그니처)",
+          "prompt": "steel-grey cropped tailored blazer over neatly buttoned ivory silk shirt and black tailored trousers"
         },
         {
-          "label": "블랙 이브닝 재킷 · 실버 실크 셔츠",
-          "prompt": ""
+          "label": "미드나잇 울 롱코트 · 펄 터틀넥(하이패션)",
+          "prompt": "minimalist midnight-black wool overcoat over fine pearl-ivory turtleneck sweater and charcoal tailored trousers"
         }
       ],
-      "spec": "명세서/M12_카일.json"
+      "spec": "명세서/M12_카일.json",
+      "outfit": "steel-grey cropped tailored blazer layered over a neatly buttoned ivory silk shirt, black tailored trousers, and a small silver earring",
+      "context": "standing inside a minimalist stone art museum at cool blue hour holding a plain clear glass square perfume bottle",
+      "hands": "holding a plain unbranded minimalist clear glass square perfume flacon"
     },
     {
       "key": "M13",
       "code": "M13",
       "name": "제이든",
       "ageBand": "20대",
-      "hero": "C:/SYNK-LoRA/casting/boygroup_v5_20261207/hero_2k/M13_jayden_hero_1.png",
-      "heroEngine": "보이그룹 v5 2호 NOCTIN 정식 2K 대표(2026-12-08)",
+      "hero": "C:/SYNK-LoRA/casting/pulse_2028_v3_20261215/hero_2k/M13_jayden_hero.png",
+      "heroEngine": "2028 A-v3 정본 2K (2026-12-15)",
       "gender": "남",
       "age": "20대 초반",
       "concept": "아이돌",
-      "tagline": "백금발 크롭과 날렵한 무쌍 눈매의 하이패션 퍼포머",
+      "tagline": "아이스 플래티넘 크롭과 오프화이트 블루종의 테크노 퍼포머",
       "impression": [
         "시크한",
         "개성 있는",
@@ -1119,44 +1125,47 @@
       },
       "skin": "매끈하고 정돈된 피부",
       "eyes": "가로로 가늘고 날카롭게 올라간 무쌍 눈매",
-      "hairBase": "아이스 플래티넘 버즈 크롭",
+      "hairBase": "아이스 플래티넘 텍스처 숏 크롭 + 실버 이어커프",
       "hair": [
         {
-          "label": "기본 · 아이스 플래티넘 버즈 크롭",
+          "label": "기본 · 아이스 플래티넘 텍스처 크롭",
           "prompt": ""
         },
         {
           "label": "플래티넘 마이크로 뱅 크롭",
-          "prompt": ""
+          "prompt": "ice-platinum short hair styled in a clean forward-textured micro-bang crop"
         },
         {
-          "label": "매트 블랙 버즈 크롭",
-          "prompt": ""
+          "label": "슬릭 업 하이패션 크롭",
+          "prompt": "ice-platinum short crop lightly slicked upward and back in a sharp minimal high-fashion style"
         }
       ],
       "looks": [
         {
-          "label": "차콜 테크니컬 트렌치",
-          "prompt": ""
+          "label": "오프화이트 테크니컬 크롭 블루종 · 블랙 카고(시그니처)",
+          "prompt": "off-white structured cropped technical blouson over black mock-neck and wide black cargo trousers"
         },
         {
-          "label": "글로시 블랙 플라이트 블루종",
-          "prompt": ""
+          "label": "차콜 테크니컬 트렌치 코트(스테이지)",
+          "prompt": "matte charcoal-black technical trench coat over fitted steel-grey mock-neck knit and black cargo trousers"
         }
       ],
-      "spec": "명세서/M13_제이든.json"
+      "spec": "명세서/M13_제이든.json",
+      "outfit": "metallic silver-off-white structured cropped technical blouson over a black turtleneck and wide matte-black cargo trousers",
+      "context": "leaning against a raw concrete architectural wall at dusk holding a sleek unbranded matte-silver wireless audio device",
+      "hands": "adjusting the collar of his off-white structured blouson with subtle silver rings"
     },
     {
       "key": "M14",
       "code": "M14",
       "name": "도하",
       "ageBand": "20대",
-      "hero": "C:/SYNK-LoRA/casting/boygroup_v5_20261207/hero_2k/M14_doha_hero_1.png",
-      "heroEngine": "보이그룹 v5 2호 NOCTIN 정식 2K 대표(2026-12-08)",
+      "hero": "C:/SYNK-LoRA/casting/pulse_2028_v3_20261215/hero_2k/M14_doha_hero.png",
+      "heroEngine": "2028 A-v3 정본 2K (2026-12-15)",
       "gender": "남",
       "age": "20대 초반",
       "concept": "아이돌",
-      "tagline": "얇은 은테 사각 안경 너머 차분한 시선의 긱시크 프로듀서",
+      "tagline": "림리스 실버 사각 안경과 모듈러 신스의 긱시크 테크노 프로듀서",
       "impression": [
         "지적인",
         "차분한",
@@ -1188,33 +1197,36 @@
         "shoe": "270"
       },
       "skin": "맑고 고운 피부",
-      "eyes": "얇은 은테 사각 안경 너머 차분하고 또렷한 눈빛",
-      "hairBase": "은테 안경과 가벼운 앞머리",
+      "eyes": "얇은 림리스 실버 사각 안경 너머 차분하고 또렷한 눈빛",
+      "hairBase": "짙은 흑발 시스루 가르마 숏컷 + 림리스 실버 사각 안경",
       "hair": [
         {
-          "label": "기본 · 은테 안경과 가벼운 앞머리",
+          "label": "기본 · 림리스 안경과 시스루 가르마",
           "prompt": ""
         },
         {
-          "label": "안경 벗은 7:3 슬릭 파트",
-          "prompt": ""
+          "label": "림리스 안경과 7:3 슬릭 파트",
+          "prompt": "jet-black short hair in a neat 7:3 sleek part keeping his exact thin rimless silver rectangular glasses"
         },
         {
-          "label": "은테 안경과 웨이브 텍스처 뱅",
-          "prompt": ""
+          "label": "림리스 안경과 웨이브 텍스처 뱅",
+          "prompt": "jet-black hair in soft wavy textured bangs keeping his exact thin rimless silver rectangular glasses"
         }
       ],
       "looks": [
         {
-          "label": "슬레이트 메리노 니트 레이어드",
-          "prompt": ""
+          "label": "비대칭 차콜 화이트 니트 · 블랙 테크 베스트(시그니처)",
+          "prompt": "asymmetric charcoal-and-white architectural knit layered over crisp white tee with matte-black technical details"
         },
         {
-          "label": "미드나잇 사파이어 셔츠 재킷",
-          "prompt": ""
+          "label": "미드나잇 차콜 오버셔츠 · 화이트 티(스튜디오)",
+          "prompt": "minimalist midnight-charcoal overshirt jacket over crisp white crew-neck tee and tailored black wide trousers"
         }
       ],
-      "spec": "명세서/M14_도하.json"
+      "spec": "명세서/M14_도하.json",
+      "outfit": "asymmetric charcoal-and-white architectural knit or crisp white shirt under a matte-black buckled technical vest, thin rimless silver rectangular glasses",
+      "context": "inside a dimly lit raw concrete studio adjusting patch cables and filter knobs on an analog modular synthesizer rack",
+      "hands": "adjusting his rimless silver rectangular glasses and patching modular synthesizer cables"
     }
   ]
 }

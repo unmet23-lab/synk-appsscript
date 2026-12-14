@@ -19,7 +19,7 @@ const KMONG=`안녕하세요. PULSE 모델 캐스팅북을 보고 문의드려�
 
 [진행하고 싶은 모델]
 1. F15 보니 (여 · 20대 초반 · 상큼 · 166cm)
-   헤어 1번 기본 · 히피 컬리펌 / 목소리 3번 가까이 속삭이는
+   헤어 1번 기본 · 미드나잇 블루블랙 보브 / 목소리 3번 가까이 속삭이는
    메모: 헤어 3번처럼 묶는 것도 보고 싶어요
 
 [함께 고민 중인 모델]
@@ -35,7 +35,7 @@ const UNDECIDED=`[고른 모델]
 1. F12 카린 (여 · 20대 초반 · 상큼 · 165cm)
    헤어 2번 슬릭 하이 포니테일 / 목소리 1번 밝고 상큼한
 2. F15 보니 (여 · 20대 초반 · 상큼 · 166cm)
-   헤어 1번 기본 · 히피 컬리펌 / 목소리 3번 가까이 속삭이는
+   헤어 1번 기본 · 미드나잇 블루블랙 보브 / 목소리 3번 가까이 속삭이는
 
 [함께 비교한 모델] M11 태혁
 
@@ -115,7 +115,7 @@ test('every hair the casting book can send is a value the server and the demo ac
 
 test('an imported brief carries the picks to the staff box as short people lines, the client choice first',()=>{
   const text=intakeCastingText({reportText:`[표현·장면]\n장면·모델 메모:\n${KMONG}`});
-  assert.equal(text,'[진행하고 싶은 모델]\n1. F15 보니\n   헤어 1번 기본 · 히피 컬리펌\n\n[함께 고민 중인 모델]\n2. F12 카린\n   헤어 2번 슬릭 하이 포니테일');
+  assert.equal(text,'[진행하고 싶은 모델]\n1. F15 보니\n   헤어 1번 기본 · 미드나잇 블루블랙 보브\n\n[함께 고민 중인 모델]\n2. F12 카린\n   헤어 2번 슬릭 하이 포니테일');
   assert.deepEqual(picks(text),picks(KMONG),'and the box reads them back the same');
   assert.equal(intakeCastingText({reportText:ORDER}),'[진행하고 싶은 모델]\n1. M12 카일\n   헤어 3번 내추럴 에어리 웨이브 펌\n\n[함께 고민 중인 모델]\n2. F99');
   assert.deepEqual(readCastingCode(intakeCastingText({reportText:ORDER})).unknown,['F99'],'a model the app does not have yet still shows as not available');
@@ -160,8 +160,8 @@ test('only an editing staff member sees the box, and an imported brief fills it 
 
 test('the save notice names the pick, mentions other saved edits and asks for a new review when one was current',()=>{
   const item=readCastingCode('F15.2.1').items[0],before={revision:2,request:null,confirmation:null},after={revision:3,request:null,confirmation:null};
-  assert.equal(castingCodeSaveMessage(item,before,after),'캐스팅북 조합을 저장했어요: 보니 · 헤어 3 집게핀 반묶음 컬리. 고객 화면에도 그대로 보여요.');
-  assert.equal(castingCodeSaveMessage(item,before,after,{otherEdits:true}),'캐스팅북 조합을 저장했어요: 보니 · 헤어 3 집게핀 반묶음 컬리. 고객 화면에도 그대로 보여요. 다른 칸에서 고친 내용도 함께 저장했어요.');
+  assert.equal(castingCodeSaveMessage(item,before,after),'캐스팅북 조합을 저장했어요: 보니 · 헤어 3 실버 헤어핀 슬릭 보브. 고객 화면에도 그대로 보여요.');
+  assert.equal(castingCodeSaveMessage(item,before,after,{otherEdits:true}),'캐스팅북 조합을 저장했어요: 보니 · 헤어 3 실버 헤어핀 슬릭 보브. 고객 화면에도 그대로 보여요. 다른 칸에서 고친 내용도 함께 저장했어요.');
   assert.match(castingCodeSaveMessage(item,{revision:2,request:{strategyRevision:2},confirmation:{strategyRevision:2}},after),/고객에게 확인을 다시 요청해 주세요/);
   assert.equal(castingCodeSaveMessage(item,before,{...before}),'바뀐 내용이 없어 그대로 두었어요.');
   assert.equal(strategyReviewState({revision:2,request:{strategyRevision:2},confirmation:null}),'requested');assert.equal(strategyReviewState({revision:2,request:{strategyRevision:1},confirmation:{strategyRevision:1}}),'');

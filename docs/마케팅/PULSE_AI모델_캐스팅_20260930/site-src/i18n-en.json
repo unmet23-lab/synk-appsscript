@@ -6,23 +6,23 @@
     "RIVET": {
       "name": "RIVET",
       "kind": "4-Member Girl Group",
-      "line": "Seoul rock-street girl crush quartet with unmistakable presence",
-      "why": "A four-member girl group pairing ice-platinum cool leader Karin, mixed-heritage rock diva Rea, jet-black wolf-cut rapper Rui, and curly-haired freckled creator Bonnie. Raw denim, black leather, and silver metal rivets frame four unmistakable contrasts.",
-      "look": "Black leather, raw denim, silver metal rivet accents, and four sharply distinct hairstyles and moods",
+      "line": "Seoul daylight chrome-rave quartet at 130 BPM speed UK garage",
+      "why": "A four-member girl group pairing ice-platinum cool leader Karin, fierce jet-black vocal center Rea, short wolf-cut street rapper Rui, and midnight-bob DJ-headphone creator Bonnie. Chrome silver, cobalt blue, crisp white, and raw denim turn sunlit Seoul streets into a kinetic daylight stage.",
+      "look": "Chrome silver blousons, cobalt-and-white jerseys, technical windbreakers, and wide raw denim",
       "cuts": [
-        { "place": "Seoul Rooftop", "label": "35mm afternoon sunlight, denim and leather quartet editorial" },
-        { "place": "Concrete Loft Studio", "label": "Four distinct silhouettes, rock-street crew chemistry" }
+        { "place": "Seoul Daylight Skybridge", "label": "35mm midday sunlight, chrome and cobalt quartet editorial" },
+        { "place": "Rooftop Speaker Deck", "label": "Candid daylight chemistry beside brushed silver speakers" }
       ]
     },
     "NOCTIN": {
       "name": "NOCTIN",
       "kind": "4-Member Boy Group",
-      "line": "Four-member high-fashion boy group shaped by midnight air",
-      "why": "A four-member boy group built for luxury editorials and global brand films with deep midnight palettes and crisp tailoring. Classic leader Taehyuk, mixed-heritage visual center Kyle, platinum-crop rapper Jayden, and silver-rimmed producer Doha deliver four distinct silhouettes.",
-      "look": "Deep obsidian and moonlight silver, minimal tailored suiting, and high-fashion leather silhouettes",
+      "line": "Berlin underground techno high-fashion boy group at 134 BPM",
+      "why": "A four-member boy group built for luxury editorials and global night films with damp concrete minimalism and razor-sharp silhouettes. Wet-look long-haired leader Taehyuk, ash-blonde hazel-eyed visual center Kyle, platinum-crop performer Jayden, and rimless-glasses synth producer Doha deliver four distinct silhouettes.",
+      "look": "Deep obsidian long coats, steel-grey cropped tailoring, ivory silk, and matte off-white technical outerwear",
       "cuts": [
-        { "place": "Blue-Hour Marble Colonnade", "label": "Deep sapphire midnight high-fashion quartet editorial" },
-        { "place": "Seoul Night Concrete Studio", "label": "Restrained tailoring, crisp four-member contrast" }
+        { "place": "Brutalist Monolith Runway", "label": "Rain-slicked concrete runway, 35mm architectural quartet editorial" },
+        { "place": "Concrete Fluorescent Stairwell", "label": "Berlin underground night aesthetic, crisp four-member contrast" }
       ]
     }
   },
@@ -38,10 +38,10 @@
     "F13": {
       "name": "REA",
       "position": "Main Vocal, Center",
-      "tagline": "Bold brows and wild-wave rock diva",
+      "tagline": "Sleek jet-black straight hair and fierce cat-eye daylight-rave center",
       "build": "Tall, toned sculptural proportions",
       "fits": ["Fashion & Accessories", "Beauty & Fragrance", "Music & Entertainment", "Auto & Lifestyle"],
-      "hair": ["Default, Wild Jet-Black Waves", "High Half-Up Ponytail", "Side-Swept Rock Waves"]
+      "hair": ["Default, 5:5 Sleek Jet-Black Straight", "High Half-Up Ponytail", "Side-Swept Waves"]
     },
     "F14": {
       "name": "RUI",
@@ -54,26 +54,26 @@
     "F15": {
       "name": "BONNIE",
       "position": "Youngest, Creator",
-      "tagline": "Curly perm and freckles with bright offbeat charm",
+      "tagline": "Midnight blue-black bob and silver DJ headphones with offbeat creator charm",
       "build": "Petite, energetic proportions",
       "fits": ["Apps & Games", "Beverages & Desserts", "Casual Fashion", "Music & Entertainment", "Audio & Tech"],
-      "hair": ["Default, Hippie Curly Perm", "High Space Buns", "Claw-Clip Half-Up Curls"]
+      "hair": ["Default, Midnight Blue-Black Bob", "High Space Buns", "Claw-Clip Half-Up Bob"]
     },
     "M11": {
       "name": "TAEHYUK",
       "position": "Leader, Main Vocal",
-      "tagline": "Slicked-back high-fashion leader with deep presence",
+      "tagline": "Wet-look jet-black wolf cut and architectural black overcoat leader",
       "build": "Tall, structured high-fashion model proportions",
       "fits": ["Fragrance", "Watches & Jewelry", "Luxury Auto", "Tailored Fashion", "Men's Skincare"],
-      "hair": ["Default, Slicked-Back Wavy Black", "Sleek Comma Fringe", "Textured Short Down Cut"]
+      "hair": ["Default, Wet-Look Shoulder Wolf Cut", "Sleek Slicked-Back", "Textured Short Down Cut"]
     },
     "M12": {
       "name": "KYLE",
       "position": "Visual Center",
-      "tagline": "Warm hazel eyes and sculpted mixed-heritage visual center",
+      "tagline": "Ash-blonde waves and warm hazel eyes with runway-ready presence",
       "build": "Lean, elongated runway model build",
       "fits": ["Fragrance", "Luxury Fashion", "Beauty & Skincare", "Jewelry & Watches", "Hospitality & Travel"],
-      "hair": ["Default, Dark Espresso Parted Waves", "Brushed-Back Editorial", "Natural Airy Wave Perm"]
+      "hair": ["Default, Ash-Blonde Parted Waves", "Brushed-Back Editorial", "Dark Espresso Waves"]
     },
     "M13": {
       "name": "JAYDEN",
@@ -81,15 +81,15 @@
       "tagline": "Ice-platinum crop and sharp monolid runway performer",
       "build": "Lean, agile performer build",
       "fits": ["Luxury Streetwear", "Audio & Tech", "Fashion", "Beauty", "Gaming & Entertainment"],
-      "hair": ["Default, Ice-Platinum Buzz Crop", "Platinum Micro-Bang Crop", "Matte Black Buzz Crop"]
+      "hair": ["Default, Ice-Platinum Textured Crop", "Platinum Micro-Bang Crop", "Matte Black Buzz Crop"]
     },
     "M14": {
       "name": "DOHA",
       "position": "Lead Vocal, Producer",
-      "tagline": "Geek-chic producer with calm gaze behind thin silver frames",
+      "tagline": "Rimless silver-glasses synth producer with calm geek-chic clarity",
       "build": "Slim, tailored build",
       "fits": ["Electronics & Tech", "Finance & IT", "Eyewear & Fashion", "Fragrance", "Music & Entertainment"],
-      "hair": ["Default, Silver Frames & Light Fringe", "No Glasses 7:3 Sleek Part", "Silver Frames & Textured Waves"]
+      "hair": ["Default, Rimless Glasses & Wispy Part", "No Glasses 7:3 Sleek Part", "Rimless Glasses & Textured Waves"]
     },
     "F08": {
       "name": "YUNSEUL",

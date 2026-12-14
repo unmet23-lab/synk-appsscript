@@ -1,7 +1,7 @@
 {
   "schema": "synk-pulse-artist11-character-bible/v1",
-  "version": "1.2",
-  "updatedAt": "2026-12-10",
+  "version": "2.0",
+  "updatedAt": "2026-12-15",
   "markdownRef": "docs/마케팅/PULSE_AI모델_캐스팅_20260930/아티스트11인_캐릭터바이블.md",
   "colorTokenRule": "F12 카린(#CBD5E1)과 M13 제이든(#E2E8F0)은 원천 catalog.json과 명세서에서 동일 명칭(아이스 플래티넘)에 다른 HEX가 지정되어 있고, M12 카일(#CBD5E1)·F08 윤슬(#E2E8F0)과도 HEX가 겹친다. 자막·배지·UI 디자인 토큰은 color.name이 아니라 반드시 artist.code(F12, M13 등)를 고유 키로 매핑한다.",
   "scope": {
@@ -11,9 +11,9 @@
         "id": "RIVET",
         "nameKo": "리벳",
         "channel": "@rivet_synk",
-        "slogan": "기준은 우리가 새로 만든다.",
-        "world": "서울 성수동 콘크리트 옥상, 해질녘 노을 림 라이트와 차가운 슬레이트 그늘, 인디 바이닐 스튜디오",
-        "styleRule": "블랙 레더, 생지 데님, 실버 메탈 리벳 포인트 한 점으로 묶고 4인 헤어·실루엣·온도를 완전 대비",
+        "slogan": "한낮의 볼륨을 끝까지 올려, 기준은 우리가 새로 만든다.",
+        "world": "서울 한낮 맑은 코발트 하늘 아래 화이트 스카이브리지, 햇살 쏟아지는 콘크리트 지하보도, 크롬 스피커 옥상 주차장, 성수동 인디 레코드숍과 스케이트파크",
+        "styleRule": "크롬 실버, 코발트 블루, 순백 화이트, 로우 카고 데님과 테크니컬 윈드브레이커로 2028 서울 데이 레이브 룩을 세우고 4인 헤어·실루엣·온도를 완전 대비",
         "members": ["F12", "F13", "F14", "F15"],
         "seniorityOrder": ["F12(22, 맏언니)", "F13(22, 동갑 언니)", "F14(21, 둘째)", "F15(20, 막내)"]
       },
@@ -22,8 +22,8 @@
         "nameKo": "녹틴",
         "channel": "@noctin_synk",
         "slogan": "밤이 깊어질수록 진짜 실루엣이 선명해진다.",
-        "world": "서울 블루아워 석재 광장, 깊은 코발트 밤하늘, 미니멀 콘크리트 스튜디오, 야간 작업실과 호텔 라운지",
-        "styleRule": "딥 옵시디언과 문라이트 실버, 미니멀 테일러드 수트와 하이패션 레더 실루엣으로 4인 대비",
+        "world": "빗방울 젖은 서울·베를린 야간 아스팔트, 브루탈리스트 콘크리트 계단과 지하주차장, 차가운 백색 수직 형광등과 화이트 모놀리스 조명, 아날로그 모듈러 신스 룸",
+        "styleRule": "딥 옵시디언 블랙, 스틸 그레이, 오프화이트, 아이보리 실크와 테크니컬 아우터로 2028 베를린 테크노 하이패션 런웨이 4인 대비",
         "members": ["M11", "M12", "M13", "M14"],
         "seniorityOrder": ["M11(22, 큰형)", "M12(22, 동갑 형)", "M13(21, 둘째)", "M14(20, 막내)"]
       },
@@ -47,7 +47,7 @@
     "voice": "실사 인물 화면 내 직접 대사는 Typecast 및 외부 기계 TTS 전면 금지. HappyWan Prime(audio: true) 또는 Seedance 2.5(직접발성: true)의 영상 생성 모델 기본 자동 생성 음성 사용. 고정 음색 필요 시 승인된 실사 발성 컷 시드만 재사용.",
     "cutLengthRule": "슬롭 점검표 #67 및 컷연속성검사 T36·T37 기준: 화면 속 대사 컷은 일반 5.0초(생성 판 최대 6초, 한국어 약 22~28음절 이내) 상한. 28음절 초과 2문장 대사는 표시된 '/' 구간대로 2컷 분할.",
     "paceRule": "아티스트별 발성 빠르기는 11인 사이 상대 속도(느림·보통·경쾌) 기준. 실제 지시문 PACE는 현장노트(docs/현장노트/영상_ffmpeg_자막.md) 실측 기준과 첫 판 실측에 맞춰 조정.",
-    "videoEngine": "HappyWan Prime + tools/해피완60fps.py --모드 cinema24(등속 24fps, 9단계 180도 셔터 블러, 미세 그레인 3, 멀티샷 하드컷 자동 분할) 우선 주력. Seedance 2.5는 Seedance 3.0 대비 보존.",
+    "videoEngine": "아이돌·실사 뮤직 티저는 S83 기준(무균 배경 제거 2028 A-v3 인물 참조 + Suno v6 음원 직결 드리미나 Seedance 2.5 m2v 35mm/16mm 날것 핸드헬드 멀티샷, 7컷 정지 I2V·보케 한숨·정지 연장 엔딩·와이드 단체 립싱크 금지) 주력. 실사 대화 드라마는 HappyWan Prime + tools/해피완60fps.py --모드 cinema24 병행.",
     "music": "모든 노래와 배경음악(BGM)은 Suno v6 단독 전담(보유 창고 docs/홍보물/BGM/ 우선 재사용, ElevenLabs Music·Lyria 금지).",
     "acting": "슬롭 점검 #68(2026-12-10 확정): 억지 격투·칼싸움·공중 도약 액션 지양. 대화 연기, 눈빛과 절제된 미세 표정 변화, 시트콤 티키타카, 소품과 소리 반전 중심.",
     "commonForbidden": [
@@ -155,15 +155,15 @@
       "headRatio": 7.09,
       "color": { "tokenKey": "F13", "name": "옵시디언 블랙", "hex": "#18181B" },
       "specRef": "명세서/F13_레아.json",
-      "archetype": "열기가 먼저 터지는 록 디바",
-      "tagline": "짙은 눈썹과 와일드 웨이브의 록 디바",
+      "archetype": "열기가 먼저 터지는 데이 레이브 센터",
+      "tagline": "칠흑 긴 생머리와 강렬한 캣아이의 데이 레이브 보컬 센터",
       "keepTraits": [
-        "남유럽 혼혈 감성의 짙은 아치형 눈썹과 깊은 에스프레소 눈동자",
-        "풍성하고 거친 칠흑 긴 내추럴 웨이브",
-        "따뜻한 올리브 아이보리 자연 피부 결, 점 없음"
+        "5:5 칠흑 긴 생머리(바람결 레이어)와 강렬한 캣아이 시선",
+        "왼쪽 눈 밑 미세 매력점(2028 A-v3 정본 유지)",
+        "코발트 블루·화이트 스트라이프 저지 및 크롭 레이싱 재킷, 169cm 탄탄한 비율"
       ],
       "persona": {
-        "surface": "눈썹 각도와 헝클어진 흑발 웨이브만으로 현장의 온도를 올리는 글로벌 록 디바.",
+        "surface": "칠흑 긴 생머리와 강렬한 캣아이 시선으로 한낮 서울 거리의 온도를 단번에 끌어올리는 데이 레이브 보컬 센터.",
         "gap": "팀에서 제일 먼저 크게 웃고 정이 많은 화끈한 언니. 강아지 앞에서 목소리가 반 옥타브 올라가고 멤버들 야식 맛집 투어를 진두지휘한다.",
         "coreBelief": "지루한 리듬엔 타협하지 않는다.",
         "desire": "듣는 사람의 심장 박동이 빨라지는 뜨거운 무대와 목소리를 남기는 것.",
@@ -208,7 +208,7 @@
         "praise": "방금 그 톤 미쳤다! 진짜 소름 돋았어, 한 번만 더 들려줘!",
         "goodnight": "오늘 에너지 최고였어요. 다들 푹 쉬고 내일 또 신나게 달려 봐요!"
       },
-      "promptBlock": "Rea (F13), around twenty, youthful (looks 19-21) Korean-Southern European mixed heritage vibe female rock diva, voluminous dark wavy hair, defined thick arched brows, deep espresso eyes, warm olive-ivory natural skin with visible pores. Confident fluid movement: sweeps dark waves back over shoulder with left hand, slight chin lift, relaxed confident smirk. Natural slightly husky vibrant young Korean female voice with a light warm breath before speaking."
+      "promptBlock": "Rea (F13), around twenty, youthful (looks 19-21) Korean female daylight-rave vocal center, sleek jet-black 5:5 long straight hair, fierce cat-eye gaze, tiny subtle beauty mark under left eye, natural luminous skin with authentic pores, cobalt-blue and white striped jersey or racing jacket. Confident fluid movement: sweeps dark hair back over shoulder with left hand, slight chin lift, relaxed confident smirk. Natural slightly husky vibrant young Korean female voice with a light warm breath before speaking."
     },
     {
       "code": "F14",
@@ -295,15 +295,15 @@
       "headRatio": 7.0,
       "color": { "tokenKey": "F15", "name": "코발트 리벳", "hex": "#2563EB" },
       "specRef": "명세서/F15_보니.json",
-      "archetype": "엉뚱한 바이닐 수집가 브레인",
-      "tagline": "히피 컬리펌과 주근깨의 4차원 막내",
+      "archetype": "엉뚱한 캠코더·바이닐 브레인",
+      "tagline": "미드나잇 보브와 실버 DJ 헤드폰의 4차원 크리에이터 막내",
       "keepTraits": [
-        "풍성하고 탱글탱글한 체스트넛 코퍼 히피 컬리펌 실루엣",
-        "볼과 콧등의 천연 주근깨(절대 삭제 금지)",
-        "목에 건 레트로 실버 유선 헤드폰, 작은 하트형 얼굴과 환한 치아 미소"
+        "미드나잇 블루-블랙 시스루뱅 턱선 단발(태슬 보브)",
+        "목에 건 레트로 실버 유선 DJ 헤드폰(고정 시그니처)",
+        "화이트 크롭 유틸리티 베스트·코발트 이너·미니-DV 캠코더 소품, 밝고 또렷한 눈매"
       ],
       "persona": {
-        "surface": "차가운 록 긴장감을 1초 만에 호감 반전으로 터뜨리는 4차원 인디 키치 막내.",
+        "surface": "세 언니가 만든 쿨한 긴장감을 1초 만에 유쾌한 반전으로 터뜨리는 4차원 데이 레이브 크리에이터 막내.",
         "gap": "현관에서 10분 더 수다 떠는 막내처럼 보이지만, 레코드 숍 바이닐 디깅과 필름 구도로 팀 숏폼 킬링 훅을 제일 먼저 뽑아내는 기획 브레인.",
         "coreBelief": "재미있는 건 망설이지 않고 먼저 해 본다.",
         "desire": "차가워 보이는 RIVET의 세계에 누구나 웃으며 들어올 수 있는 첫 문을 여는 것.",
@@ -348,7 +348,7 @@
         "praise": "우와, 방금 언니 표정 완전 영화 포스터 같았어요! 진짜 한 장만 찍을게요!",
         "goodnight": "오늘 진짜 재밌었어요! 저 이제 갈게요~ 아 맞다, 내일 몇 시였죠?"
       },
-      "promptBlock": "Bonnie (F15), around twenty, youthful (looks 19-21) Korean female indie creator idol maknae, voluminous chestnut-copper hippie curly perm hair, natural light freckles across nose and cheeks (never remove), retro silver wired headphones around neck. Lively natural charm: leans slightly toward camera, playful head tilt, adjusts headphones lightly, bright genuine toothy smile. Bright lively natural young Korean female voice, expressive crisp brisk tempo, never childish or overly exaggerated."
+      "promptBlock": "Bonnie (F15), around twenty, youthful (looks 19-21) Korean female indie creator idol maknae, midnight blue-black chin-length tassel bob with light wispy bangs, bright sharp eyes, retro silver wired DJ headphones around neck, crisp white cropped vest over royal cobalt tee. Lively natural charm: leans slightly toward camera, playful head tilt, adjusts headphones or holds tiny silver vintage mini-DV camcorder, bright genuine smile. Bright lively natural young Korean female voice, expressive crisp brisk tempo, never childish or overly exaggerated."
     },
     {
       "code": "M11",
@@ -366,11 +366,11 @@
       "color": { "tokenKey": "M11", "name": "딥 옵시디언", "hex": "#0F172A" },
       "specRef": "명세서/M11_태혁.json",
       "archetype": "공기를 가라앉히는 밤의 앵커",
-      "tagline": "깊은 눈빛과 반듯한 선을 지닌 올백 하이패션 리더",
+      "tagline": "웨트 칠흑 장발 울프컷과 블랙 롱코트의 베를린 테크노 리더",
       "keepTraits": [
-        "차분하고 깊은 눈빛과 반듯한 일자 눈썹",
-        "곧은 콧대와 각이 선명한 턱선",
-        "광택감 있는 올백 웨이브 블랙(관자놀이 잔머리), 수염·점 없음"
+        "젖은 듯한 칠흑 어깨선 장발 울프·멀릿 컷(2028 A-v3 정본)",
+        "차분하고 날카로운 깊은 눈빛, 곧은 콧대와 각이 선명한 턱선",
+        "오버사이즈 매트 블랙 롱 울 코트와 실버 체인 목걸이, 수염·점 없음"
       ],
       "persona": {
         "surface": "한 발짝 걸어 나와 숨을 고르는 것만으로 밤의 주도권을 쥐는 클래식 하이패션 리더.",
@@ -419,7 +419,7 @@
         "goodnight": "오늘 늦은 시간까지 고생 많으셨어요. 푹 쉬시고 내일 봬요.",
         "goodnightViewer": "잘 자, 꿈에서 봐."
       },
-      "promptBlock": "Taehyuk (M11), around twenty, youthful (looks 19-21) Korean male idol leader, glossy slicked-back wavy jet-black hair with light strands near temples, deep calm eyes, straight brows, sculpted jawline, clean-shaven clear skin. Composed luxury aura: calmly adjusts silver watch cuff at left wrist, straightens shoulders, subtle composed half-smile after speaking. Deep resonant low-to-mid young Korean male voice, steady unhurried delivery."
+      "promptBlock": "Taehyuk (M11), around twenty-one, youthful Korean male idol leader, wet-look jet-black shoulder-length layered wolf cut, deep sharp calm eyes, straight brows, sculpted jawline, clean-shaven clear skin, oversized matte black architectural wool coat with slim silver chain necklace. Composed luxury Berlin-techno aura: calmly adjusts coat lapel or watch cuff, straightens shoulders, subtle composed half-smile after speaking. Deep resonant low-to-mid young Korean male voice, steady unhurried delivery."
     },
     {
       "code": "M12",
@@ -437,11 +437,11 @@
       "color": { "tokenKey": "M12", "name": "문라이트 실버", "hex": "#CBD5E1" },
       "specRef": "명세서/M12_카일.json",
       "archetype": "시간을 늦추는 앰버빛 몽상가",
-      "tagline": "따뜻한 헤이즐 눈빛과 조각 같은 윤곽의 혼혈 비주얼 센터",
+      "tagline": "애쉬 블론드 웨이브와 따뜻한 헤이즐 눈빛의 런웨이 비주얼 센터",
       "keepTraits": [
-        "따뜻한 앰버 헤이즐 눈동자(고정 시그니처)와 깊고 입체적인 혼혈 눈매",
-        "조각처럼 선명한 콧대와 입체 골격",
-        "다크 에스프레소 브라운 가르마 웨이브, 수염·점 없음"
+        "애쉬 베이지·샴페인 블론드 내추럴 가르마 웨이브(2028 A-v3 정본)",
+        "따뜻한 앰버 헤이즐 눈동자(고정 시그니처)와 입체적인 골격",
+        "스틸 그레이 크롭 블레이저·아이보리 실크 셔츠·작은 실버 이어링, 수염·점 없음"
       ],
       "persona": {
         "surface": "시선 한 번으로 화면의 시간을 0.8배속으로 늦추는 북유럽 혼혈 감성의 비주얼 센터.",
@@ -489,7 +489,7 @@
         "praise": "오늘 무드가 유난히 깊네요. 한 번 보면 못 잊을 것 같아요.",
         "goodnight": "오늘 하루도 참 길었죠. 복잡한 생각은 내려놓고, 오늘도 잘 자요."
       },
-      "promptBlock": "Kyle (M12), around twenty, youthful (looks 19-21) mixed-heritage vibe Korean male visual center, dark espresso-brown center-parted wavy hair, warm amber-hazel eyes (keep color), sculpted nose and bone structure, clean-shaven clear skin. Slow luxurious elegance: lightly lifts fingertips off navy wool coat lapel, turns face 5 degrees toward lens, slow calm blink, subtle closed half-smile. Smooth velvety low-mid young Korean male voice, unhurried breathy luxury tone."
+      "promptBlock": "Kyle (M12), around twenty-one, youthful mixed-heritage vibe Korean male visual center, ash-beige champagne-blonde center-parted wavy hair, warm amber-hazel eyes (keep color), small silver earring, sculpted nose and bone structure, clean-shaven clear skin, cropped tailored steel-grey blazer over unbuttoned ivory silk shirt. Slow luxurious elegance: lightly adjusts blazer lapel, turns face 5 degrees toward lens, slow calm blink, subtle closed half-smile. Smooth velvety low-mid young Korean male voice, unhurried breathy luxury tone."
     },
     {
       "code": "M13",
@@ -510,8 +510,8 @@
       "tagline": "백금발 크롭과 날렵한 무쌍 눈매의 하이패션 퍼포머",
       "keepTraits": [
         "가로로 가늘고 날카롭게 올라간 무쌍 눈매",
-        "아이스 플래티넘 버즈 크롭과 밝게 톤을 맞춘 눈썹",
-        "왼쪽 귀의 작은 실버 링 피어싱(고정), 수염·점 없음"
+        "아이스 플래티넘 숏 텍스처드 크롭과 오프화이트·실버 크롭 블루종",
+        "왼쪽 귀의 작은 실버 이어커프·링(고정), 수염·점 없음"
       ],
       "persona": {
         "surface": "백금발 버즈 크롭과 날 선 무쌍 눈매로 1초 만에 긴장감을 끌어올리는 완벽주의 퍼포머.",
@@ -577,11 +577,11 @@
       "color": { "tokenKey": "M14", "name": "사파이어 미스트", "hex": "#60A5FA" },
       "specRef": "명세서/M14_도하.json",
       "archetype": "안경 너머의 다정한 설계자",
-      "tagline": "얇은 은테 사각 안경 너머 차분한 시선의 긱시크 프로듀서",
+      "tagline": "림리스 실버 사각 안경 너머 차분한 시선의 테크노 프로듀서",
       "keepTraits": [
-        "얇은 메탈 실버 사각 안경(얼굴의 핵심 일부, 별도 지정 없으면 항상 유지)",
-        "안경 너머 차분하고 또렷한 눈빛",
-        "가르마를 탄 짙은 흑발 미디엄 숏컷, 수염·점 없음"
+        "얇은 림리스(무테) 실버 사각 안경(얼굴의 핵심 일부, 별도 지정 없으면 항상 유지)",
+        "안경 너머 차분하고 또렷한 눈빛과 아날로그 신스 프로듀서 아우라",
+        "가볍게 시스루 가르마를 탄 짙은 흑발 미디엄 숏컷, 수염·점 없음"
       ],
       "persona": {
         "surface": "얇은 은테 안경 너머의 이성적 시선으로 신뢰를 세웠다 웃는 순간 밤 공기를 녹이는 긱시크 프로듀서.",

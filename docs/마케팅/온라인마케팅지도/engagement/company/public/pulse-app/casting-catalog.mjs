@@ -94,49 +94,49 @@ export const CASTING_MODELS = Object.freeze([
     id: 'F12', name: '카린', gender: '여', description: k('세련된 · 강렬한 · 개성 있는'), // i18n-skip
     image: './assets/casting/f12.webp',
     hairLabels: [k('기본 · 5:5 백금발 슬릭 롱'), k('슬릭 하이 포니테일'), k('로우 시뇽 번')],
-    photos: photos('f12', [k('오버사이즈 차콜 블레이저(하이패션)'), k('스터드 레더 바이커 · 생지 데님(스테이지)')], k('콘크리트 갤러리 · 하이패션')),
+    photos: photos('f12', [k('크롬 실버 크롭 블루종 · 화이트 카고(시그니처)'), k('도브 그레이 오버사이즈 블레이저(하이패션)')], k('콘크리트 갤러리 · 실버 향수')),
   },
   {
     id: 'F13', name: '레아', gender: '여', description: k('강렬한 · 세련된 · 개성 있는'), // i18n-skip
     image: './assets/casting/f13.webp',
-    hairLabels: [k('기본 · 와일드 흑발 웨이브'), k('하이 하프업 포니테일'), k('사이드 스윕 록 웨이브')],
-    photos: photos('f13', [k('차콜 오버사이즈 니트 · 생지 데님(일상)'), k('워시드 블랙 리벳 데님 트러커(스테이지)')], k('서울 옥상 · 어쿠스틱 록 무드')),
+    hairLabels: [k('기본 · 5:5 칠흑 롱 스트레이트'), k('하이 하프업 포니테일'), k('사이드 스윕 글로시 웨이브')],
+    photos: photos('f13', [k('코발트 스트라이프 저지 · 블랙 플리츠(시그니처)'), k('블랙 코발트 트랙 재킷 · 플리츠(스테이지)')], k('서울 루프탑 · 데이 레이브 무드')),
   },
   {
     id: 'F14', name: '루이', gender: '여', description: k('힙한 · 개성 있는 · 강렬한'), // i18n-skip
     image: './assets/casting/f14.webp',
-    hairLabels: [k('기본 · 칠흑 숏 울프컷'), k('웨트 올백 숏컷'), k('블랙 비니 숏컷')],
-    photos: photos('f14', [k('슬레이트 후드집업 · 생지 데님(일상)'), k('리벳 생지 데님 베스트 · 블랙 카고(스테이지)')], k('서울 스케이트 플라자 · 스트리트')),
+    hairLabels: [k('기본 · 칠흑 숏 울프컷'), k('웨트 올백 숏컷'), k('차콜 비니 숏컷')],
+    photos: photos('f14', [k('화이트 파이핑 윈드브레이커 · 로우 인디고 카고(시그니처)'), k('슬레이트 후드집업 · 로우 데님(일상)')], k('서울 스케이트 플라자 · 실버 캔')),
   },
   {
     id: 'F15', name: '보니', gender: '여', description: k('발랄한 · 개성 있는 · 친근한'), // i18n-skip
     image: './assets/casting/f15.webp',
-    hairLabels: [k('기본 · 히피 컬리펌'), k('하이 스페이스 번(컬리 뿌까)'), k('집게핀 반묶음 컬리')],
-    photos: photos('f15', [k('오트밀 청키 니트 · 빈티지 데님(일상)'), k('크롭 리벳 데님 · 코발트 스트라이프(스테이지)')], k('인디 레코드 숍 · 바이닐')),
+    hairLabels: [k('기본 · 미드나잇 블루블랙 보브'), k('하프업 미니 번(보브 뿌까)'), k('실버 헤어핀 슬릭 보브')],
+    photos: photos('f15', [k('화이트 유틸리티 베스트 · 코발트 티 · 버뮤다(시그니처)'), k('오트밀 청키 집업 카디건 · 캠코더(일상)')], k('서울 인디 레코드 숍 · 유선 헤드폰')),
   },
   {
     id: 'M11', name: '태혁', gender: '남', description: k('시크한 · 듬직한 · 고급스러운'), // i18n-skip
     image: './assets/casting/m11.webp',
-    hairLabels: [k('기본 · 올백 웨이브 블랙'), k('슬릭 쉼표 앞머리'), k('내린 텍스처 숏컷')],
-    photos: photos('m11', [k('차콜 더블 수트'), k('미드나잇 롱 코트')], k('서울 호텔 라운지 테라스 · 크리스탈 글라스')),
+    hairLabels: [k('기본 · 웨트 칠흑 레이어드 장발'), k('슬릭 브러시드 백 장발'), k('로우 하프업 번 장발')],
+    photos: photos('m11', [k('매트 블랙 오버사이즈 롱 울 코트(시그니처)'), k('차콜 더블 브레스트 울 수트(하이패션)')], k('블루아워 콘크리트 테라스 · 크리스탈 글라스')),
   },
   {
     id: 'M12', name: '카일', gender: '남', description: k('고급스러운 · 신비로운 · 세련된'), // i18n-skip
     image: './assets/casting/m12.webp',
-    hairLabels: [k('기본 · 다크 에스프레소 가르마 웨이브'), k('브러시드 백 하이패션'), k('내추럴 에어리 웨이브 펌')],
-    photos: photos('m12', [k('네이비 울 코트 · 아이보리 터틀넥'), k('블랙 이브닝 재킷 · 실버 실크 셔츠')], k('블루아워 석조 미술관 · 유리 향수병')),
+    hairLabels: [k('기본 · 애쉬 블론드 가르마 웨이브'), k('브러시드 백 하이패션'), k('내추럴 에어리 웨이브 펌')],
+    photos: photos('m12', [k('스틸 그레이 크롭 블레이저 · 아이보리 실크 셔츠(시그니처)'), k('미드나잇 울 롱코트 · 펄 터틀넥(하이패션)')], k('블루아워 석조 미술관 · 유리 향수병')),
   },
   {
     id: 'M13', name: '제이든', gender: '남', description: k('시크한 · 개성 있는 · 날카로운'), // i18n-skip
     image: './assets/casting/m13.webp',
-    hairLabels: [k('기본 · 아이스 플래티넘 버즈 크롭'), k('플래티넘 마이크로 뱅 크롭'), k('매트 블랙 버즈 크롭')],
-    photos: photos('m13', [k('차콜 테크니컬 트렌치'), k('글로시 블랙 플라이트 블루종')], k('블루아워 서울 건축 벽면 · 무선 오디오')),
+    hairLabels: [k('기본 · 아이스 플래티넘 텍스처 크롭'), k('플래티넘 마이크로 뱅 크롭'), k('슬릭 업 하이패션 크롭')],
+    photos: photos('m13', [k('오프화이트 테크니컬 크롭 블루종 · 블랙 카고(시그니처)'), k('차콜 테크니컬 트렌치 코트(스테이지)')], k('블루아워 콘크리트 벽면 · 무선 오디오')),
   },
   {
     id: 'M14', name: '도하', gender: '남', description: k('지적인 · 차분한 · 세련된'), // i18n-skip
     image: './assets/casting/m14.webp',
-    hairLabels: [k('기본 · 은테 안경과 가벼운 앞머리'), k('안경 벗은 7:3 슬릭 파트'), k('은테 안경과 웨이브 텍스처 뱅')],
-    photos: photos('m14', [k('슬레이트 메리노 니트 레이어드'), k('미드나잇 사파이어 셔츠 재킷')], k('블루아워 디자인 스튜디오 · 실버 노트북')),
+    hairLabels: [k('기본 · 림리스 안경과 시스루 가르마'), k('림리스 안경과 7:3 슬릭 파트'), k('림리스 안경과 웨이브 텍스처 뱅')],
+    photos: photos('m14', [k('비대칭 차콜 화이트 니트 · 블랙 테크 베스트(시그니처)'), k('미드나잇 차콜 오버셔츠 · 화이트 티(스튜디오)')], k('콘크리트 스튜디오 · 아날로그 모듈러 신스')),
   },
 ]);
 
@@ -183,8 +183,8 @@ export const ORIGINAL_CHARACTERS = Object.freeze([
   character('IP05', '비토', 'BITO', 'bito', k('스틸 블루 우주복 탐험가, IT와 가전 테크 무드')), // i18n-skip
 ]);
 export const IDOL_TEAMS = Object.freeze([
-  { id: 'RIVET', name: 'RIVET', gender: '여', featured: true, tagline: k('대표 걸그룹 4인'), teaserUrl: '', members: ['F12', 'F13', 'F14', 'F15'] }, // i18n-skip
-  { id: 'NOCTIN', name: 'NOCTIN', gender: '남', featured: true, tagline: k('대표 보이그룹 4인'), teaserUrl: '', members: ['M11', 'M12', 'M13', 'M14'] }, // i18n-skip
+  { id: 'RIVET', name: 'RIVET', gender: '여', featured: true, tagline: k('대표 걸그룹 4인'), teaserUrl: 'https://www.youtube.com/shorts/AQSesHhCqWU', members: ['F12', 'F13', 'F14', 'F15'] }, // i18n-skip
+  { id: 'NOCTIN', name: 'NOCTIN', gender: '남', featured: true, tagline: k('대표 보이그룹 4인'), teaserUrl: 'https://www.youtube.com/shorts/nc0wngklxjw', members: ['M11', 'M12', 'M13', 'M14'] }, // i18n-skip
 ]);
 export const SOLO_MODEL_IDS = Object.freeze(['F08', 'M07', 'M08']);
 export const ACTIVE_SOLO_MODELS = Object.freeze(SOLO_MODEL_IDS.map(id => CASTING_MODELS.find(model => model.id === id)));
