@@ -34,6 +34,8 @@ const 행동뜻 = new Map([
   ['/study-abroad/check/', '유학 조건표 복사'],
   ['/shift/ai-one-task/', '요청문 복사'],
   ['/korean/idioms/', '오늘의 세 문제 완료'],
+  ['/shift/solio/', '문의 경로 선택'],
+  ['/en/shift/', '문의 경로 선택'],
 ]);
 const 조치 = {
   D14_EXPAND: '다른 상황에서도 같은 결과가 나는지 한 건 재현',
