@@ -431,17 +431,6 @@
       "원고": "게시/판본/UZ/원고_youtube.json",
       "AI표시": false,
       "지문": "24b140a77c42f672394ed31569a2c886ecf7448325912efa3e1cbcb21392cad9"
-    },
-    {
-      "계정": "lab-vn-instagram",
-      "파일": "게시/판본/VN/video.mp4",
-      "시각": "2026-12-13T13:00:00+07:00",
-      "언어": "vi",
-      "돌림": true,
-      "표지": "게시/판본/VN/cover.png",
-      "원고": "게시/판본/VN/원고_instagram.json",
-      "AI표시": false,
-      "지문": "fb89d10e3a858ddf689870d075b46b40636951d55e639240b31a761cd9afda00"
     }
   ],
   "미룰편": [],
