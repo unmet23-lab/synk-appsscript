@@ -647,6 +647,32 @@ test('12-14 — 재설계 전에 「대조 필요」로 굳은 편은 요청 장
   assert.equal(뒤.status, 'done'); assert(뒤.resumedAt);
 });
 
+test('12-14 — 전제가 덜 갖춰져 외부 쓰기 전에 실패로 닫힌 승인은, 지금 판정이 같은 계획의 준비됨이면 상시 승인일 때 다시 열어 끝낸다(최대 3번)', async t => {
+  const f = fixture(t);
+  const 원고 = read(f.draft); delete 원고._첫DM.등록; fs.writeFileSync(f.draft, JSON.stringify(원고, null, 2) + '\n');
+  await 자동.실행(f.기본); // 버튼 흐름으로 카드만 보낸다
+  const it = 결정(f, 'failed'); // ① 검증에서 실패로 닫힌 상태(외부 쓰기 전 — 요청 장부는 open 그대로)
+  assert.equal(요청행(f).exec_status, 'open');
+  const 상시 = { ...f.env }; delete 상시.SYNK_REELS_DM_STANDING_APPROVAL;
+  // 상시 승인이 꺼져 있으면 다시 열지 않는다
+  let 등록수 = 0;
+  const 꺼짐 = await 자동.실행({ ...f.기본, recordAndRegister: async () => { 등록수++; } });
+  assert.deepEqual([꺼짐.reopened, 꺼짐.executed, 등록수], [[], [], 0]);
+  // 상한에 닿은 승인은 다시 열지 않는다
+  const s = 상태읽기(f); s.items[it.token].reopenCount = 3; fs.writeFileSync(f.상태, JSON.stringify(s));
+  const 상한 = await 자동.실행({ ...f.기본, env: 상시, recordAndRegister: async () => { 등록수++; } });
+  assert.deepEqual([상한.reopened, 상한.executed, 등록수], [[], [], 0]);
+  delete s.items[it.token].reopenCount; fs.writeFileSync(f.상태, JSON.stringify(s));
+  // 상시 승인이고 지금 판정이 같은 계획의 준비됨이면 다시 열어 같은 회차에 끝낸다
+  const 호출 = [];
+  const r = await 자동.실행({ ...f.기본, env: 상시, approvePlan: (...a) => publisher.approvePlan(...a), recordAndRegister: 성공등록(호출) });
+  assert.deepEqual(r.reopened.map(x => [x.token, x.reopenCount]), [[it.token, 1]]);
+  assert.deepEqual(r.executed.map(e => [e.status, e.code]), [['done', 'D0123']]);
+  assert.equal(호출.length, 1);
+  assert.equal(요청행(f).exec_status, 'applied');
+  assert.match(자동.사람글(r), /다시 연 승인 .* — 1번째/);
+});
+
 test('12-14 — 한 번 이어받은 편이나 장부가 committing이 아닌 편은 다시 이어받지 않는다', async t => {
   const { f, it } = await 준비승인(t);
   await 자동.실행({ ...f.기본, approvePlan: (...a) => publisher.approvePlan(...a),

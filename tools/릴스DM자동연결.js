@@ -432,6 +432,8 @@ const 사람사유 = new Set(['manifest_conflict', 'journal_without_registration
 const 사유식 = /^[a-z][a-z0-9_]{2,59}$/;
 // GB10 — 폴더 준비(A) 단계는 Drive 장애가 이어져도 승인 실행(C)을 밀지 않게 실패 시도와 시간을 묶는다
 const 기본폴더실패최대 = 3;
+// 12-14 — 전제가 덜 갖춰져 실패로 닫힌 승인을 같은 승인으로 다시 여는 상한
+const 실패다시열기최대 = 3;
 const 폴더준비예산ms = 120_000;
 const 기록됨 = new Set(['올림', '올릴 것 없음', '남은장부', '건너뜀', '미룸']);
 
@@ -454,7 +456,7 @@ async function 실행(opts = {}) {
     승인요청옵션 = {}, actionStateFile, fetchImpl, 대상: 받는곳, driveFetch, registry, bindingFile, registerOptions = {}, ownerEmail,
   } = opts;
   const 보고 = { mode: write ? '실행' : '미리보기', since: null, max: null, folders: [], notices: [], autoApproved: [], executed: [], rejected: [],
-    needsReconciliation: [], deferred: [], retrying: [], resumed: [], issues: [] };
+    needsReconciliation: [], deferred: [], retrying: [], resumed: [], reopened: [], issues: [] };
   if (꺼짐인가(env)) return { ...보고, skipped: 'SYNK_REELS_DM_AUTO=off' };
 
   const { repo, mediaFallbackRoot, 기본저장소 } = 저장소고르기(opts, env);
@@ -604,6 +606,8 @@ async function 실행(opts = {}) {
 
   // ── B. 계획 준비 · 승인 요청 ──
   // GA3 · N7 — 준비 · 발송 · 안내 완료 전체를 요청 장부 옆(저장소 밖) OS 잠금 하나로 직렬화한다. 다른 회차가 쥐고 있으면 이번 회차 B단계는 건너뛴다
+  // 12-14 — B단계가 본 지금 판정(C-0의 실패 다시 열기가 쓴다). B단계를 건너뛴 회차는 null이라 다시 열지 않는다
+  let B판정 = null;
   let 발송잠금 = null;
   if (write) {
     const 잠금파일 = 발송잠금경로(요청파일);
@@ -619,6 +623,7 @@ async function 실행(opts = {}) {
   }
   async function 승인요청단계() {
     const 준비 = 런(write);
+    B판정 = 준비.results || [];
     if (write) for (const i of 준비.issues || []) if (!보고.issues.some((x) => x.단계 === '점검' && x.episode === i.episode && x.reason === i.reason)) 보고.issues.push({ 단계: '준비', ...i });
     // GB7 — 대조가 필요한 항목을 숨기지 않는다
     for (const r of 준비.results || []) {
@@ -678,6 +683,27 @@ async function 실행(opts = {}) {
           if (r?.ok) 보고.autoApproved.push({ ...대상, episode: it.meta.episode, itemId: it.meta.itemId });
           else if (!r?.skipped) 문제('상시 승인', 대상, r?.error || r?.reason || '승인으로 바꾸지 못했어요');
         } catch (e) { 문제('상시 승인', 대상, e); }
+      }
+    }
+    // C-0-1. 12-14 — 외부에 아무것도 쓰기 전에 전제(전용 자료 폴더 등)가 덜 갖춰져 failed로 닫힌 승인을, 전제가 갖춰진 뒤 같은 승인으로 다시 연다.
+    // B단계의 지금 판정이 바로 그 계획 지문의 「준비됨(previously_prepared)」이고 요청 장부가 같은 지문의 실행 전(open)일 때만, 최대 3번.
+    // 다시 연 승인도 아래 C단계에서 클레임 · 원고 재평가 · 자료 폴더 대조를 처음부터 다시 거친다
+    if (B판정 && typeof 액션.실패다시열기 === 'function' && typeof 액션.목록 === 'function') {
+      const 항목들 = 액션.목록(액션옵션);
+      for (const it of 항목들) {
+        if (!it || it.kind !== 종류 || it.status !== 'failed' || !내항목인가(it.meta) || (Number(it.reopenCount) || 0) >= 실패다시열기최대) continue;
+        // 같은 게시물에 그 뒤 새 카드가 있으면 그 카드가 맡는다
+        if (항목들.some((x) => x && x !== it && x.kind === 종류 && x.refId === it.refId && (Number(x.seq) || 0) > (Number(it.seq) || 0))) continue;
+        const m = it.meta, 대상 = { token: it.token, refId: it.refId };
+        const 판정 = B판정.filter((r) => r.episode === m.episode && r.itemId === m.itemId && r.postId === m.postId);
+        if (판정.length !== 1 || 판정[0].state !== 'previously_prepared' || 판정[0].planHash !== it.fingerprint) continue;
+        try {
+          const 지금 = 장부('requestState')(m.postId, 요청파일);
+          if (!지금 || 지금.planHash !== it.fingerprint || 지금.execStatus !== 'open') continue;
+          const r = 액션.실패다시열기(it.token, { kind: 종류, refId: it.refId, fingerprint: it.fingerprint, 최대: 실패다시열기최대, ...액션옵션 });
+          if (r?.ok) 보고.reopened.push({ ...대상, episode: m.episode, itemId: m.itemId, reopenCount: r.reopenCount });
+          else if (!r?.busy) 문제('실패 다시 열기', 대상, r?.error || '다시 열지 못했어요');
+        } catch (e) { 문제('실패 다시 열기', 대상, e); }
       }
     }
   }
@@ -1030,6 +1056,7 @@ function 사람글(r) {
   for (const a of r.autoApproved || []) 줄.push(`  상시 승인 ${a.refId}`);
   for (const e of r.executed) 줄.push(`  등록 ${e.refId}: ${e.status}${e.code ? ` ${e.code}` : ''}${e.error ? ` — ${e.error}` : ''}`);
   for (const x of r.rejected) 줄.push(`  건너뛰기 ${x.refId}: ${x.status}`);
+  for (const x of r.reopened || []) 줄.push(`  다시 연 승인 ${x.refId} — ${x.reopenCount}번째`);
   for (const x of r.resumed || []) 줄.push(`  이어서 등록 ${x.refId}`);
   for (const x of r.retrying || []) 줄.push(`  다음 회차에 이어서 ${x.refId}: ${x.state}${x.reason ? ` (${x.reason})` : ''} — ${x.retryCount}번째`);
   for (const x of r.deferred || []) 줄.push(`  다음 회차로 ${x.refId}: ${x.reason}`);

@@ -14,6 +14,7 @@
  *   실행클레임(token, { kind, refId, fingerprint }) · 거절클레임(...) → { ok, execId, item }
  *   실행재시도(token, { execId, maxRetries, error, retryDelayMs }) · await 실행완료(token, { execId, status, summary, error, replyText, fetchImpl })
  *   실행이어받기(token, { kind, refId, fingerprint }) — 바깥 실행 잠금을 쥔 회차가 끊긴 executing · needs_reconciliation 항목을 이어받는다(12-14 첫 연락)
+ *   실패다시열기(token, { kind, refId, fingerprint, 최대 }) — 외부 쓰기 전에 전제가 덜 갖춰져 failed로 닫힌 승인을 같은 승인으로 다시 연다(12-14 릴스 DM, 최대 3번)
  *
  * 상태 전이: sending → pending | superseded | (4xx 삭제 · 24시간 뒤 정리) · pending → approved | rejected | superseded
  *   sending은 5분 유예 동안 클릭을 보류하고, 그 뒤 24시간까지는 대기로 보아 실제 버튼 클릭으로 확정한다(GB4 · GC4)
@@ -953,6 +954,34 @@ function 실행이어받기(token, { kind, refId, fingerprint, env = process.env
   return 결과;
 }
 
+/**
+ * 실패로 닫힌 승인을 같은 승인으로 다시 연다(12-14 릴스 DM) — 외부에 아무것도 쓰기 전에 전제(전용 자료 폴더 등)가 덜 갖춰져
+ * failed로 닫힌 항목을, 부르는 쪽이 「지금은 같은 계획 지문의 실행 전 상태이고 전제도 갖춰졌다」를 확인한 뒤에만 부른다.
+ * 같은 (kind, refId, fingerprint)의 failed만 approved로 돌리고 reopenCount를 센다. 상한(기본 3번)에 닿으면 열지 않는다.
+ * 다시 연 승인도 보통 승인처럼 실행클레임 · 검증부터 거친다.
+ */
+function 실패다시열기(token, { kind, refId, fingerprint, 최대 = 3, env = process.env, 상태파일, 지금 = Date.now() } = {}) {
+  const 판 = 격리판정({ env, 상태파일, 쓰기: true });
+  if (!판.ok) return { ok: false, 코드: 2, error: 판.error };
+  let 결과;
+  const r = 잠금안(판.상태경로, 보내기잠금ms, (s, 저장) => {
+    const it = s.items[String(token)];
+    if (!it) { 결과 = { ok: false, error: '없는 토큰이다' }; return; }
+    if (it.kind !== kind || it.refId !== refId || it.fingerprint !== fingerprint) { 결과 = { ok: false, status: it.status, error: '(kind, refId, fingerprint)가 맞지 않는다' }; return; }
+    if (it.status !== 'failed') { 결과 = { ok: false, status: it.status, error: `${it.status}는 다시 열지 않는다` }; return; }
+    const 횟수 = Number(it.reopenCount) || 0;
+    if (횟수 >= 최대) { 결과 = { ok: false, status: it.status, error: `다시 연 횟수 상한(${최대}번)에 닿았다` }; return; }
+    it.status = 'approved';
+    it.reopenCount = 횟수 + 1;
+    it.reopenedAt = new Date(지금).toISOString();
+    delete it.execId; delete it.execStartedAt; delete it.executedAt; delete it.nextRetryAt;
+    저장();
+    결과 = { ok: true, status: it.status, reopenCount: it.reopenCount, item: { ...it } };
+  });
+  if (r && r.busy) return { ok: false, busy: true, error: '액션 state 잠금을 잡지 못했다 — 잠시 뒤 다시' };
+  return 결과;
+}
+
 // ── 워크스페이스 결정 반영(2026-12-07) ───────────────────────────────────────
 
 const 결정값 = Object.freeze({ approve: 'approved', reject: 'rejected' });
@@ -1009,5 +1038,5 @@ module.exports = {
   기본상태경로, 로드때운영상태경로들, 운영기본상태경로들, 상태경로, 잠금경로, 꺼짐인가, 격리판정, 격리망검사, 발송환경, 무음경보판정,
   토큰풀기, 설정파일토큰, 기본설정파일들, 기본설정토큰, 지금토큰들, 시작토큰, 프로세스환경토큰들, 기본상태토큰검사, 액션항목인가,
   상태읽기, 상태엄격읽기, 상태쓰기, 가리기, 낡은발송정리, 만료복구, 대기있음, 버튼만들기, 보내기, 콜백수신,
-  조회, 조회상태, 목록, 승인목록, 거절목록, 상태조회, 실행클레임, 거절클레임, 실행재시도, 실행완료, 실행이어받기,
+  조회, 조회상태, 목록, 승인목록, 거절목록, 상태조회, 실행클레임, 거절클레임, 실행재시도, 실행완료, 실행이어받기, 실패다시열기,
 };

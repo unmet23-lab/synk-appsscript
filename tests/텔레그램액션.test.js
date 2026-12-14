@@ -421,6 +421,27 @@ test('13-2. 실행이어받기 — 같은 열쇠의 executing · needs_reconcili
   assert.equal(항목(판, it.token).resumedAt, 뒤.resumedAt, '이어받은 흔적은 남는다(다시 이어받지 않게)');
 });
 
+test('13-3. 실패다시열기 — 같은 열쇠의 failed만 approved로 다시 열고, 상한 3번에 닿으면 열지 않는다(12-14)', async (t) => {
+  const 판 = 판짜기(t);
+  const { it } = await 보내둠(판);
+  await 수신(판, 액션버튼(53, 'cb-53', it, 'ok'), 가짜());
+  const 열쇠 = { kind: 'server-patch', refId: 'p-1', fingerprint: 'fp-1', env: 판.env };
+  assert.equal(액션.실패다시열기(it.token, 열쇠).ok, false, 'approved는 다시 열 것이 없다');
+  for (let 차례 = 1; 차례 <= 3; 차례++) {
+    상태고치기(판.액션상태, (s) => Object.assign(s.items[it.token], { status: 'failed', execId: 'old', executedAt: new Date().toISOString() }));
+    assert.equal(액션.실패다시열기(it.token, { ...열쇠, fingerprint: 'fp-다름' }).ok, false, '지문이 다르면 거절');
+    const r = 액션.실패다시열기(it.token, 열쇠);
+    assert.equal(r.ok, true, `${차례}번째`); assert.equal(r.reopenCount, 차례);
+    const 뒤 = 항목(판, it.token);
+    assert.equal(뒤.status, 'approved'); assert.equal(뒤.execId, undefined); assert.equal(뒤.executedAt, undefined); assert.ok(뒤.reopenedAt);
+    assert.deepEqual(액션.승인목록('server-patch', { env: 판.env }).map((x) => x.token), [it.token], '다시 연 승인은 승인목록에 다시 나온다');
+  }
+  상태고치기(판.액션상태, (s) => Object.assign(s.items[it.token], { status: 'failed' }));
+  const 상한 = 액션.실패다시열기(it.token, 열쇠);
+  assert.equal(상한.ok, false); assert.match(상한.error, /상한/);
+  assert.equal(항목(판, it.token).status, 'failed');
+});
+
 test('14. 크래시 복구 — executing 45분 초과는 needs_reconciliation, executing_reject 15분 초과는 rejected로 조회 때 바뀐다', async (t) => {
   const 판 = 판짜기(t);
   const { it } = await 보내둠(판);
