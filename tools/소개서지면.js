@@ -27,7 +27,7 @@ const 뿌리 = require('path').resolve(__dirname, '..') + '/';
 const 소개서 = [
   { 키:'lab',   이름:'SYNK LAB',   쪽:'12월 12일부터 보관한 옛 교실 소개서', 길:'docs/정본/SYNK LAB/SYNK LAB 소개서.txt' },
   { 키:'corp',  이름:'SYNK 기업',  쪽:'파트너·투자자·함께 일할 사람',        길:'docs/정본/SYNK/SYNK 기업소개서.txt' },
-  { 키:'shift', 이름:'SYNK SHIFT', 쪽:'기관·기업·개인 · 교육과 기회 연결',   길:'docs/정본/SYNK SHIFT/SYNK SHIFT 소개서.txt' },
+  { 키:'shift', 이름:'SYNK SHIFT', 쪽:'1인 사업자와 기업, AI 도구와 실무 교육',   길:'docs/정본/SYNK SHIFT/SYNK SHIFT 소개서.txt' },
 ];
 
 const 판 = [];
