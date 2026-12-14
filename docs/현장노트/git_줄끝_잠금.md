@@ -201,6 +201,12 @@ ode_modules`로 끊고 공용 `node_modules`가 남았는지 본 뒤, 커밋이 
 - 고침: `tools/클로드예약/목록.json`에서 판본 예약에 `reuseWorktree: true`를 켰다. 깨끗이 끝난 사본을 `wsched-<id>-warm`으로 남기고, 다음 회차는 미커밋 · 미푸시 · 확인 안 된 무시 결과물이 없을 때만 `checkout -B`로 origin/master의 바뀐 파일만 맞춰 다시 쓴다. 어긋난 데운 사본은 건드리지 않고 예전처럼 시각 이름으로 새로 푼다. 급할 때는 손으로 `git worktree add`를 한도 없이 끝낸 뒤 `실행.js <id> --작업폴더 <그 폴더>`로 띄우면 풀기 단계를 건너뛴다.
 - 다시 확인: 판본 회차 로그(`%LOCALAPPDATA%/synk/claude-sched/logs/synk-daily-lab-versions_*.log`)에 「데운 사본을 origin/master로 맞춰 다시 쓴다」가 찍히고 `worktree_failed`가 없는지 본다. 다른 full 예약도 같은 줄이 반복되면 목록에서 그 예약에 `reuseWorktree`를 켠다.
 
+### 파이썬 `open(p,'wb').write(<식>)`의 식이 실패하면 공용 문서가 0바이트가 된다 (2026-12-14 Claude)
+- 증상: 결정 표에 한 행을 넣는 스크립트가 `TypeError`로 멈췄는데 `docs/_ops/결정.md`가 0바이트로 남았다. 다른 세션들의 미커밋 행 아홉 줄도 함께 사라질 뻔했다.
+- 원인: `open(p,'wb')`가 먼저 파일을 비우고, 그다음에 `.write()`에 넘길 식(`nl.join(lines)`, bytes와 str 섞임)을 계산하다 실패했다.
+- 고침: 쓸 내용을 먼저 다 만들고 크기를 확인한 뒤 `p+'.tmp'`에 쓰고 `os.replace`로 바꾼다. 이미 비웠다면 미커밋 줄은 `.git/objects`에 남은 낱개 blob에서 찾는다. 여러 세션의 올리기 도구가 그때그때 작업본 판을 blob으로 남기므로(12-14 오전에만 결정 표 판이 28개 있었다) `find .git/objects -mindepth 2 -type f -mmin -240`으로 최근 객체를 모아 `git cat-file --batch-check`로 크기가 비슷한 blob만 고르고, 사라진 행의 낱말이 든 가장 늦은 blob을 HEAD 판과 줄 집합으로 대 본다. 이번에는 그사이 다른 세션이 1분 안에 같은 내용으로 다시 써서 잃은 줄은 없었다.
+- 다시 확인: 쓰기 전과 뒤의 `wc -c`, 그리고 `git diff --stat`이 내 줄 수만큼만 늘었는지 본다.
+
 ## 줄끝(CRLF·LF)
 
 ### 작업본이 CRLF인 문서로 「HEAD 판 + 내 줄」을 만들면 제목 비교가 전부 어긋난다
