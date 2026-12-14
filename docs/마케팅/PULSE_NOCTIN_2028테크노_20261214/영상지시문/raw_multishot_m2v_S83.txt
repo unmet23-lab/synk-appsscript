@@ -1,0 +1,19 @@
+# NOCTIN S83 Raw Handheld 35mm Multi-Shot (m2v) Prompt Reference (2026-12-14)
+# Engine: Dreamina Official VIP CLI (seedance_2.5, 720p, 9:16)
+# Inputs: 4 tight upper-body locked A-v3 member crops (sterile studio background cropped out) + 14.8s mastered Suno v6 audio (PULSE_NOCTIN_2028베를린테크노B2_런웨이_77s_ff23fb56.mp3)
+# Final Master: 게시/02-raw-film-15s/video.mp4 (17.42s, 24fps CFR, 1080x1920, BT.709, -14.5 LUFS, 0% freeze)
+
+## 1. Main 15s Multi-Shot (m2v)
+- Style: Raw unpolished 35mm Kodak Vision3 500T handheld underground Berlin/Seoul night street film, unretouched natural skin pores, stray hair, damp concrete parking garage, stained stairwell under bare fluorescent tube, rain-slicked street asphalt, real hardware mixer fader & patch cables, harsh spotlight close-up lip-sync ("NOCTIN, NOCTIN, never fade away").
+- Strictly NO sterile 3D render plazas, NO porcelain plastic skin, NO uniform 2.2s slow-mo camera-stare slideshow, NO bokeh exhale/smoking clichés.
+
+## 2. Kyle Replacement 4s Multi-Cut (m2v, replacing 4.667s-7.125s = frames 112..170)
+- Replaced the cheesy bokeh rain-window exhale shot per user feedback ("저 한숨부분만 약간 슬롭에 촌스러운 느낌이야").
+- 3 crisp varied tight close-ups of Kyle (@IMG1 = n_ref2_kyle.jpg, @AUD1 = 4s clean techno pulse) in the exact damp raw concrete corridor lighting:
+  1) 0.0-0.9s: Extreme handheld 85mm close-up side-profile striding past damp concrete wall under cold fluorescent sweep.
+  2) 1.0-1.8s: Raw 35mm handheld detail insert tracking tight on hand adjusting unbuttoned white silk collar & steel-grey blazer lapel.
+  3) 2.2-3.1s: Intense 50mm close-up beneath bare flickering concrete ceiling fluorescent tube, eyes lowered in shadow then lifting sharply past lens (cuts seamlessly into Jayden ascending under identical concrete fluorescent tube).
+
+## 3. Ending 4-Member Wet Street Finale (front-facing m2v, 4s -> 3.0s finale 14.417s-17.417s)
+- Replaced initial `first_last_frame` ending walk (which caused upper-body stiffness on far-right Jayden) with a fresh audio-synced front-facing `m2v` shot (`NOCTIN_END_FRONT_M2V_4s.mp4`, 4 tight member refs + 134 BPM Berlin acid drop audio).
+- Explicit `FRONT-FACING MEDIUM-WIDE SHOT, FACING DIRECTLY TOWARD THE CAMERA` with wide horizontal breathing room so all four members stride briskly toward the backward-moving handheld 35mm camera with relaxed shoulders, natural arm swing, and casual pocket stance on far-right Jayden, holding the N7 NOCTIN emblem for a full 3.0s (14.417s-17.417s).

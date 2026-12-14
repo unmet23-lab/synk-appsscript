@@ -1,0 +1,19 @@
+# RIVET S83 Raw Handheld 16mm Daylight Multi-Shot (m2v) Prompt Reference (2026-12-14)
+# Engine: Dreamina Official VIP CLI (seedance_2.5, 720p, 15s, 9:16)
+# Inputs: 4 tight upper-body locked A-v3 member crops (sterile studio background cropped out) + 14.8s mastered Suno v6 audio (PULSE_RIVET_2028크롬데이레이브A2_스피드UKG_48s_e1bad9d7.mp3)
+# Final Master: 게시/02-raw-film-15s/video.mp4 (15.04s, 24fps CFR, 1080x1920, BT.709, -14.5 LUFS, 0% freeze)
+
+## Main 15s Multi-Shot (m2v)
+GLOBAL STYLE AND REALISM: Raw unpolished Seoul handheld 16mm film and 2006 mini-DV camcorder street music video synced tightly to the rhythm and vocals of @AUD1. Real unretouched skin texture, wind-blown flyaway hair strands, authentic midday sunlight with natural slight lens flare and imperfect highlights, lively handheld camera energy, slight natural motion blur. Shot in real lived-in Seoul sunlit daytime locations: concrete pedestrian underpass, weathered parking-deck rooftop with painted lines, metal vents and pipes, real street glass storefront reflecting passing cars, sun-bleached concrete skatepark, real Seoul pedestrian overpass with hazy city skyline. Strictly NO sterile empty 3D render plazas, NO glossy plastic skin, NO stiff slow-motion camera-staring poses.
+
+MULTI-SHOT HARD-CUT SEQUENCE SYNCED TO @AUD1:
+- 0.0-1.8s: Lively shaky handheld over-the-shoulder shot moving behind all four young women laughing and walking briskly out of a sunlit Seoul concrete underpass into bright daylight, @IMG4 casually swinging wired headphones.
+- 1.8-3.8s: Hard cut! Fast handheld whip-pan to @IMG1 striding effortlessly across a weathered rooftop parking deck past painted asphalt lines and rooftop metal vents, lowering her rimless sunglasses mid-stride with a split-second candid glance.
+- 3.8-6.4s: Hard cut! Energetic handheld close-up tracking alongside @IMG2 walking briskly past a real Seoul street glass storefront reflecting trees and passing cars, naturally lip-syncing "feel the daylight run" from @AUD1 as street wind whips her black hair.
+- 6.4-8.8s: Hard cut! Ground-level sneaker tracking shot whipping upward into a dynamic wide-angle handheld shot of @IMG3 jogging and grooving freely to the upbeat rhythm at a sun-bleached concrete skatepark.
+- 8.8-11.2s: Hard cut! Candid handheld documentary shot of @IMG4 filming her three laughing friends with a tiny silver 2006 digital camcorder while they crowd around her bumping shoulders with genuine natural chemistry.
+- 11.2-15.0s: Hard cut! Quick rhythmic sneaker & laughing inserts snapping into a lively handheld backward tracking shot as all four young women walk briskly side by side across a real sunlit Seoul pedestrian overpass under clear blue upper sky (2.7s finale hold for crisp white R5 RIVET endcard).
+
+## Surgical Finish
+- Cleaned garbled rooftop asphalt text ("PRTOB") across frames 72..109 with textured asphalt inpaint leaving Karin and white stall lines 100% untouched.
+- Replaced final wide 4-member overpass shot (12.333s-15.04s) with a fresh audio-synced `m2v` shot (`RIVET_END_NOSING_4s.mp4`) explicitly enforcing closed-mouth relaxed cool smiles (zero wide-shot group lip-sync) while preserving 100% of 0.0-12.33s handheld energy, footsteps, laughter, and Rea's close-up lip-sync, crossfaded cleanly to the Suno track under the 2.7s R5 RIVET endcard.
