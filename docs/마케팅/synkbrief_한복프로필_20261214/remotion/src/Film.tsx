@@ -49,10 +49,12 @@ const PhotoEdge: React.FC<{ v: View }> = ({ v }) => {
 };
 
 // 선 밀기 — a를 깔고, sweep 동안 왼쪽부터 b가 드러난다(같은 구도 · 같은 얼굴 자리). jolt가 있으면 그때 화면이 한 번 흔들린다
-const Sweep: React.FC<{ from: number; a: string; b: string; sweep: [number, number]; v: View; drift?: number; pop?: boolean; jolt?: number }> = ({ from, a, b, sweep, v, drift = 0.02, pop = false, jolt }) => {
+const Sweep: React.FC<{ from: number; a: string; b: string; sweep: [number, number]; v: View; drift?: number; pop?: boolean; jolt?: number; punch?: number[] }> = ({ from, a, b, sweep, v, drift = 0.02, pop = false, jolt, punch = [] }) => {
   const f = useCurrentFrame();
   const t = from + f / FPS;
-  const z = pop ? interpolate(f, [0, 8], [1.035, 1], { ...clamp, easing: EASE_OUT }) : 1;
+  const z0 = pop ? interpolate(f, [0, 8], [1.035, 1], { ...clamp, easing: EASE_OUT }) : 1;
+  // 박 — 말의 둘째 마디에 맞춰 한 번 다가간다(사진이 멎어 보이지 않게)
+  const z = punch.reduce((m, x) => m * interpolate(t, [x - 0.02, x + 0.14, x + 0.9], [1, 1.06, 1.04], { ...clamp, easing: EASE_OUT }), z0);
   const dv = drifted({ ...v, k: v.k * z }, f, drift);
   const p = interpolate(t, sweep, [0, 1], { ...clamp, easing: EASE_IO });
   const L = dv.sx - dv.px * dv.k;
@@ -69,18 +71,78 @@ const Sweep: React.FC<{ from: number; a: string; b: string; sweep: [number, numb
   );
 };
 
-// 세 번 해 봐도 — 얼굴 자리 고정, 받은 사진이 박마다 바뀐다(바뀔 때 살짝 번쩍)
-const Flips: React.FC<{ from: number; flips: [number, string][] }> = ({ from, flips }) => {
+// 보낸 셀카 — 휴대폰 사진 한 장 크기의 카드로 들어와 얼굴 가까이까지 다가가고(박마다 크기가 바뀐다), 「느낌으로」 뒤 선이 밀려 받은 사진(r3)
+const SentGrow: React.FC<{ from: number; sweep: [number, number] }> = ({ from, sweep }) => {
   const f = useCurrentFrame();
   const t = from + f / FPS;
-  const key = flips.filter(([x]) => t >= x).map(([, k]) => k).pop() ?? flips[0][1];
-  const flash = flips.slice(1).reduce((m, [x]) => Math.max(m, interpolate(t, [x - 0.01, x + 0.03, x + 0.14], [0, 1, 0], clamp)), 0);
-  const pop = interpolate(f, [0, 8], [1.035, 1], { ...clamp, easing: EASE_OUT });
+  const g = interpolate(t, [from, from + 3.4], [0, 1], { ...clamp, easing: Easing.bezier(0.3, 0.2, 0.5, 1) });
+  const enter = interpolate(f, [0, 9], [0, 1], { ...clamp, easing: EASE_OUT });
+  const cw = interpolate(g, [0, 1], [640, 1080]);
+  const ch = interpolate(g, [0, 1], [960, 1920]);
+  const ctop = interpolate(g, [0, 1], [760, 0]) + (1 - enter) * 60;
+  const rad = interpolate(g, [0, 1], [28, 0]);
+  const rot = interpolate(g, [0, 1], [-2.2, 0]) * (1 - g);
+  const k0 = 640 / PW;
+  const v: View = drifted({ k: interpolate(g, [0, 1], [k0, FACEV.k]), px: 540, py: interpolate(g, [0, 1], [810, FACEV.py]), sx: 540, sy: interpolate(g, [0, 1], [1240, 1380]) + (1 - enter) * 60 }, Math.max(0, f - sec(3.4)), 0.05);
+  const p = interpolate(t, sweep, [0, 1], { ...clamp, easing: EASE_IO });
+  const L = v.sx - v.px * v.k;
+  const xLine = Math.round(1080 * p);
   return (
     <AbsoluteFill style={{ background: BG, overflow: 'hidden' }}>
-      <PhotoAt n={key} v={drifted({ ...FACEV, k: FACEV.k * pop }, f, 0.025)} />
-      <div style={{ position: 'absolute', inset: 0, background: `rgba(255,255,255,${0.12 * flash})` }} />
+      <div style={{ position: 'absolute', left: (1080 - cw) / 2, top: ctop, width: cw, height: ch, borderRadius: rad, overflow: 'hidden', opacity: enter, transform: `rotate(${rot}deg)`, transformOrigin: '540px 1240px' }}>
+        <div style={{ position: 'absolute', left: -(1080 - cw) / 2, top: -ctop, width: 1080, height: 1920 }}>
+          <PhotoAt n="before" v={v} />
+          {p > 0 ? <PhotoAt n="r3" v={v} clip={p < 1 ? `inset(0 ${Math.max(0, PW * v.k - (xLine - L))}px 0 0)` : undefined} /> : null}
+          {p > 0 && p < 1 ? <div style={{ position: 'absolute', left: xLine - 4, top: 600, width: 8, height: 1320, background: 'rgba(255,255,255,0.92)' }} /> : null}
+          {g > 0.6 ? <div style={{ opacity: (g - 0.6) / 0.4 }}><PhotoEdge v={v} /></div> : null}
+        </div>
+      </div>
       <TopShade />
+    </AbsoluteFill>
+  );
+};
+
+// 세 번 해 봐도 — 받은 사진 셋이 박마다 한 장씩 나란히 서고, 끝 박에 세 눈높이를 잇는 선이 지나간다(같은 얼굴)
+const Triptych: React.FC<{ from: number; at: number[]; line: number }> = ({ from, at, line }) => {
+  const f = useCurrentFrame();
+  const t = from + f / FPS;
+  const names = ['r1', 'r2', 'r3'];
+  const M = 24;
+  const GAP = 12;
+  const W = (1080 - 2 * M - 2 * GAP) / 3;
+  const TOP = 690;
+  const H = 1060;
+  const k = 0.74;
+  const cy = TOP + 470;
+  const lp = interpolate(t, [line, line + 0.5], [0, 1], { ...clamp, easing: EASE_IO });
+  const eyeY = cy + (640 - 700) * k;
+  return (
+    <AbsoluteFill style={{ background: BG, overflow: 'hidden' }}>
+      {names.map((n, i) => {
+        const a = interpolate(t, [at[i] - 0.02, at[i] + 0.22], [0, 1], { ...clamp, easing: EASE_OUT });
+        const kk = k * (1 + Math.max(0, t - at[i]) * 0.09) * (1.06 - 0.06 * a);
+        const dy = Math.max(0, t - at[i]) * 26 * (i % 2 === 0 ? 1 : -1);
+        const left = M + i * (W + GAP);
+        return (
+          <div key={n} style={{ position: 'absolute', left, top: TOP + (1 - a) * 70, width: W, height: H, overflow: 'hidden', borderRadius: 14, opacity: a }}>
+            <Img src={img(n)} style={{ position: 'absolute', left: W / 2 - 540 * kk, top: cy - TOP - 700 * kk + dy, width: PW * kk, height: PH * kk }} />
+          </div>
+        );
+      })}
+      {lp > 0 ? <div style={{ position: 'absolute', left: M, top: eyeY - 2, width: (1080 - 2 * M) * lp, height: 4, background: 'rgba(255,255,255,0.9)' }} /> : null}
+      <TopShade h={680} />
+    </AbsoluteFill>
+  );
+};
+
+// 반전 앞 — 바꾼 프로필(동그란 사진)이 화면 가득까지 커진 뒤 「사실은」에 선이 밀려 원래 사무실 셀카
+const ProfileGrow: React.FC<{ from: number; grow: [number, number]; children: React.ReactNode }> = ({ from, grow, children }) => {
+  const f = useCurrentFrame();
+  const t = from + f / FPS;
+  const r = interpolate(t, grow, [330, 1500], { ...clamp, easing: Easing.bezier(0.33, 0.5, 0.45, 1) });
+  return (
+    <AbsoluteFill style={{ background: BG }}>
+      <AbsoluteFill style={{ clipPath: `circle(${r}px at 540px 1200px)` }}>{children}</AbsoluteFill>
     </AbsoluteFill>
   );
 };
@@ -191,13 +253,13 @@ const Seq: React.FC<{ a: number; b: number; children: React.ReactNode }> = ({ a,
 export const Film: React.FC = () => (
   <AbsoluteFill style={{ background: BG }}>
     {/* 훅 — 0프레임에 화면 가득 형광등 밑 패딩 셀카, 0.2초부터 같은 자리에서 선이 밀려 가며 한복 사진 */}
-    <Seq a={S.a} b={S.b}><Sweep from={S.a} a="before" b="r2" sweep={S.aSweep} v={LOW} drift={0.045} /></Seq>
+    <Seq a={S.a} b={S.b}><Sweep from={S.a} a="before" b="r2" sweep={S.aSweep} v={LOW} drift={0.06} punch={[S.aPunch]} /></Seq>
     {/* 보낸 셀카와 한 줄 → 「느낌으로」 뒤 받은 사진 */}
-    <Seq a={S.b} b={S.c}><Sweep from={S.b} a="before" b="r2" sweep={S.bSweep} v={FACEV} pop drift={0.03} /></Seq>
+    <Seq a={S.b} b={S.c}><SentGrow from={S.b} sweep={S.bSweep} /></Seq>
     {/* 세 번 해 봐도 같은 얼굴 */}
-    <Seq a={S.c} b={S.d}><Flips from={S.c} flips={S.cFlip} /></Seq>
+    <Seq a={S.c} b={S.d}><Triptych from={S.c} at={S.cFlip.slice(0, 3).map(([x]) => x as number)} line={S.cFlip[3][0] as number} /></Seq>
     {/* 반전(원본 뼈대 7.2초 · 약 70% 자리) — 바꾼 프로필 위 「어디 사진관이야?」 → 「사실은」에 쿵, 선이 밀려 원래 사무실 셀카 */}
-    <Seq a={S.d} b={S.g}><Sweep from={S.d} a="r2" b="before" sweep={S.dSweep} v={LOW} pop jolt={S.dThud} /></Seq>
+    <Seq a={S.d} b={S.g}><ProfileGrow from={S.d} grow={S.dGrow}><Sweep from={S.d} a="r2" b="before" sweep={S.dSweep} v={LOW} drift={0.06} jolt={S.dThud} punch={[S.dPunch]} /></ProfileGrow></Seq>
     {/* 끝 3초 — 가장 센 장면(패딩 셀카 → 한복)을 더 크게 다시 */}
     <Seq a={S.g} b={CTA_FROM}><Sweep from={S.g} a="before" b="r2" sweep={S.gSweep} v={BIGV} pop drift={0.025} /></Seq>
     <Big />
