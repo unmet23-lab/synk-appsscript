@@ -39,7 +39,7 @@ const { acquireLock, replaceFile } = require('./lib/backup-primitives.cjs');
 const { 공용작업본 } = require('./lib/공용작업본.js');
 const { 스냅샷꼴, 스냅샷파일식, 오리진스냅샷검사, 구스냅샷꼴, 판단들, 분해칸, 추적떼기, 안전한공개주소: 공개주소검사, 안전URL, 같은쪽주소, 비밀꼴, 경로꼴, 인용모으기, 인용지우기 } = require('./lib/오리진스냅샷.cjs');
 const 부서정의 = require('./lib/부서정의.cjs');
-const { 부서들, 주소떼기 } = 부서정의; // 6영문 키(ARTIST · CONTENTS · ACADEMY · LIFE · MARKETING · SHIFT): 수집함/<부서>.jsonl도 이 여섯이다
+const { 부서들, 주소떼기 } = 부서정의; // 수집함 중 자동화 키 6개만 동기화한다.
 const { 주소열쇠, 주소꺼내기, 게시물단위 } = require('./수집/오리진원천수집.js');
 
 const 저장소 = path.resolve(__dirname, '..');
@@ -301,6 +301,8 @@ function 수집함읽기(폴더, 부서) {
   const 줄들 = 글.split(/\r?\n/).filter((l) => l.trim()).map((원문) => {
     let o = null;
     try { o = JSON.parse(원문.replace(/^﻿/, '')); } catch { /* 깨진 줄 */ }
+    // 다른 부서 파일에 섞인 수집 전용 줄도 원문만 보존하고 요약과 동기화에서 뺀다.
+    if (부서정의.수집전용부서인가(o?.부서)) o = null;
     return { 원문, o: o && typeof o === 'object' && !Array.isArray(o) ? o : null };
   });
   return { 글, 줄들 };

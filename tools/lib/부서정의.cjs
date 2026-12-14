@@ -16,6 +16,9 @@ const 부서들 = Object.freeze(['ARTIST', 'CONTENTS', 'ACADEMY', 'LIFE', 'MARKE
 const 내부키 = 'ALL';
 const 판부서목록 = Object.freeze([...부서들, 내부키]);
 const 옛부서들 = Object.freeze(['LAB', 'SHIFT', 'PULSE', 'PATH']);
+// 첫 오프라인 상품 판매 전에는 원천 수집에서 이름을 지정할 때만 받는다. 자동화 키와 분리한다.
+const 수집전용부서들 = Object.freeze(['EXPERIENCE']);
+const 수집전용부서인가 = (v) => typeof v === 'string' && 수집전용부서들.includes(v.trim().toUpperCase());
 const 한글이름 = Object.freeze({ ARTIST: '아티스트', CONTENTS: '콘텐츠', ACADEMY: '아카데미', LIFE: '라이프', MARKETING: '마케팅', SHIFT: 'SHIFT', ALL: '전체' });
 const 줄기목록 = Object.freeze({
   shift: Object.freeze(['SHIFT', 'ACADEMY', 'ALL']),
@@ -275,6 +278,7 @@ const 항목동결 = (item) => 동결판정(동결글모으기(item?.title, item
 const 줄동결 = (o) => (o && typeof o === 'object' ? 동결판정(동결글모으기(o.제목, o.칭찬, o.시험, o.분해표)).동결 : false);
 
 module.exports = {
+  수집전용부서들, 수집전용부서인가,
   부서들, 내부키, 판부서목록, 옛부서들, 한글이름, 줄기목록, 옛키바로, PULSE갈래, 핵심말,
   부서정규화, 옛부서정규화, PULSE좁히기, 부서아이디정규식, 동결판정, 음성소프트웨어식, 비교연동식, 비교연동뒤식, 비교연동앞식, 명시제작식, 주소떼기, 동결글모으기, 항목동결, 줄동결, 절제작말, 절제작부정식,
 };

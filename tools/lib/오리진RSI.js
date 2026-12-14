@@ -102,7 +102,7 @@ function 수집함풀기(글) {
     if (!l.trim()) continue;
     let o;
     try { o = JSON.parse(l); } catch { continue; }
-    if (!o || typeof o !== 'object' || Array.isArray(o)) continue;
+    if (!o || typeof o !== 'object' || Array.isArray(o) || 부서정의.수집전용부서인가(o.부서)) continue;
     줄들.push(o);
     담기(주소, 주소열쇠(주소꺼내기(o.출처)), o);
     if (typeof o.수집카드 === 'string') 담기(카드, o.수집카드, o);

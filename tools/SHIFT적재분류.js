@@ -1076,7 +1076,7 @@ async function 적재(줄들, { 상태폴더 = 기본상태폴더(), 날짜 = �
   if (!날짜만(날짜)) throw new 원장오류('BAD_DATE', `날짜 꼴이 틀렸다: ${날짜}`);
   // 정책 경보 날짜(검수 Astra r4 P1-9): 실제 처리일. 매일 동기화가 전날 원천 파일을 다시 읽을 때 오늘 날을 넘긴다(기본은 원천 날짜).
   const 경보일 = 날짜만(경보날짜) || 날짜;
-  const 원줄들 = Array.isArray(줄들) ? 줄들 : [];
+  const 원줄들 = Array.isArray(줄들) ? 줄들.filter((줄) => !부서정의.수집전용부서인가(줄?.부서)) : [];
   // 줄 단위 기록 열쇠(검수 Astra P1): 원본 줄의 해시와 같은 파일 안에서 몇 번째 나온 같은 줄인지(1부터).
   const 줄열쇠 = (() => { const 셈 = new Map(); return 원줄들.map((x) => { const h = 해시(JSON.stringify(x), 32); const n = (셈.get(h) || 0) + 1; 셈.set(h, n); return { h, occ: n }; }); })();
   줄들 = 원줄들.map(입력정규화);

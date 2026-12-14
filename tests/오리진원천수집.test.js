@@ -214,7 +214,7 @@ test('초점: 요청.md의 그 부서 절에서 안 한 줄 둘만 쓴다. 파�
   } finally { 판.치우기(); }
 });
 
-test('실제 본질과 지시문 틀로 네 부서 모두 요청문을 지을 수 있다(읽기만)', (t) => {
+test('실제 본질과 지시문 틀로 기본 여섯 부서 모두 요청문을 지을 수 있다(읽기만)', (t) => {
   const { 문서뿌리, 저장뿌리 } = 실제문서뿌리(t);
   for (const 부서 of 수.부서들) {
     const r = 수.요청준비({ 부서, 날짜, 문서뿌리, 저장뿌리 });
@@ -963,6 +963,12 @@ const 새본질문서 = `# 2줄기 본질
 
 - 경계: 맞춤 캠페인은 마케팅, 셀프 도구는 SHIFT.
 - 모을 인정 지표: 에피 어워드 수상작, AI SaaS 고전환 퍼널(리드 마그넷, 이메일 온보딩) 사례, GEO · 프로그래매틱 SEO 사례.
+
+## EXPERIENCE (오프라인 체험)
+
+**본질은 오프라인에서 직접 겪는 것이다.**
+
+- 모을 인정 지표: 미지의 체험은 우주, 심해; 쉼과 회복은 명상, 휴식.
 `;
 
 test('Wave 2A: 기본 목록은 부서 정본의 6영문 키이고, 옛 4키도 호환 브리지로 받는다', () => {
@@ -1027,7 +1033,7 @@ test('Wave 1 브리지: 새 본질 문서로 옛 4키와 신 6키 모두 요청�
   } finally { 판.치우기(); }
 });
 
-test('Wave 1 브리지: 실제 본질로 옛 4키와 신 6키 모두 요청문을 짓는다(읽기만)', (t) => {
+test('Wave 1 브리지: 실제 본질로 수집기가 받는 모든 부서의 요청문을 짓는다(읽기만)', (t) => {
   const { 문서뿌리, 저장뿌리 } = 실제문서뿌리(t);
   for (const 부서 of 수.받는부서들) {
     const r = 수.요청준비({ 부서, 날짜, 문서뿌리, 저장뿌리 });
@@ -1038,4 +1044,199 @@ test('Wave 1 브리지: 실제 본질로 옛 4키와 신 6키 모두 요청문�
   const 마케팅 = 수.절풀기(수.부서절(실제, 'MARKETING')).지표;
   for (const 낱말 of ['에피 어워드', '마케팅 대행 리뷰', '고전환 마케팅 자동화 퍼널', 'GEO', '어필리에이트', 'PR']) assert.ok(마케팅.includes(낱말), 낱말);
   assert.ok(수.절풀기(수.부서절(실제, 'PULSE')).지표.includes('프로그래매틱 SEO'), 'PULSE 폴백이 마케팅 지표까지 읽는다');
+});
+
+test('EXPERIENCE는 이름을 지정한 원천 수집에서만 받는다', () => {
+  const 정의 = require('../tools/lib/부서정의.cjs');
+  const 기본 = ['ARTIST', 'CONTENTS', 'ACADEMY', 'LIFE', 'MARKETING', 'SHIFT'];
+  assert.equal(수.인자(['experience']).부서, 'EXPERIENCE');
+  assert.deepEqual(수.부서들, 기본);
+  assert.deepEqual(정의.부서들, 기본);
+  assert.deepEqual(정의.판부서목록, [...기본, 'ALL']);
+  assert.equal(정의.옛부서정규화('EXPERIENCE'), null);
+  assert.equal(정의.부서정규화('EXPERIENCE'), null);
+  assert.deepEqual(require('../tools/lib/오리진스냅샷.cjs').부서들, 기본);
+});
+
+test('갈래는 괄호와 낫표 밖의 세미콜론 묶음으로 나누며 기본 6키의 쉼표 결과는 그대로다', () => {
+  assert.deepEqual(수.갈래나누기('체험은 VR, AR(야외, 실내); 대여는 「공간; 장비, 예약」, 비용; 기타.'),
+    ['체험은 VR, AR(야외, 실내)', '대여는 「공간; 장비, 예약」, 비용', '기타']);
+  assert.deepEqual(수.갈래나누기('후기(「쉼, 회복; 재방문」), [대기, 가격], 『칭찬, 불만』, 성과。'),
+    ['후기(「쉼, 회복; 재방문」)', '[대기, 가격]', '『칭찬, 불만』', '성과']);
+  const 기존 = {
+    ARTIST: ['버추얼 캐릭터의 팬 재방문', '캐릭터 IP 굿즈 사례'],
+    CONTENTS: ['웹드라마의 다음 회차 유지 장치', '패러디 숏폼(원본 0%, 5중 검토) 사례'],
+    ACADEMY: ['언어 학습 앱 리뷰', 'TOPIK 합격 후기', 'AI 교육 — 7일 안 업무 적용 사례'],
+    LIFE: ['유학원 리뷰', '외국인 근로자 장기 근속 사례'],
+    MARKETING: ['에피 어워드 수상작', 'AI SaaS 고전환 퍼널(리드 마그넷, 이메일 온보딩) 사례', 'GEO · 프로그래매틱 SEO 사례'],
+    SHIFT: ['원클릭 자동화 도구 후기', '숏폼 정책 변화'],
+  };
+  for (const 키 of 수.부서들) assert.deepEqual(수.절풀기(수.부서절(새본질문서, 키)).갈래, 기존[키], 키);
+});
+
+test('실제 본질의 기본 6키는 모을 인정 지표에 괄호와 낫표 밖 세미콜론이 없다', () => {
+  const 본질 = fs.readFileSync(path.join(뿌리, 'docs', '오리진', '본질.md'), 'utf8');
+  for (const 부서 of 수.부서들) {
+    const { 지표 } = 수.절풀기(수.부서절(본질, 부서));
+    assert.ok(지표, 부서);
+    assert.equal(수.바깥나누기(지표, ';').length, 1, 부서);
+  }
+});
+
+test('실제 EXPERIENCE 절의 각 묶음이 요청문에 남고, 요청 절이 없으면 하루에 한 묶음씩 돈다', (t) => {
+  const 자리 = 실제문서뿌리(t);
+  const 부서 = 'EXPERIENCE';
+  const 본질 = fs.readFileSync(path.join(자리.문서뿌리, 'docs', '오리진', '본질.md'), 'utf8');
+  const { 한줄, 갈래 } = 수.절풀기(수.부서절(본질, 부서));
+  assert.match(한줄, /오프라인/);
+  const 머리 = ['미지의 체험은', '쉼과 회복은', '공감과 소통 훈련은', '현장 운영은', '사업성은', '그 밖에'];
+  assert.equal(갈래.length, 머리.length);
+  머리.forEach((x, i) => assert.ok(갈래[i].startsWith(x), 갈래[i]));
+  assert.match(갈래[2], /체험\(방탈출, 팀 미션\)/);
+  fs.writeFileSync(path.join(자리.문서뿌리, 'docs', '오리진', '수집함', '요청.md'), 요청문서);
+  const 순서 = 갈래.map((_, i) => {
+    const r = 수.요청준비({ ...자리, 부서, 날짜: new Date(지금 + i * 864e5).toISOString().slice(0, 10) });
+    assert.equal(r.어디서, '지표 돌림');
+    assert.ok(r.요청문.includes(갈래.join(' / ')));
+    assert.equal(r.초점.length, 1);
+    return r.초점[0];
+  });
+  assert.deepEqual(new Set(순서), new Set(갈래));
+});
+
+test('EXPERIENCE 두 담당은 같은 요청을 받고, 기획이 수집함에 넣은 출처는 다시 모으지 않는다', async (t) => {
+  const 자리 = 실제문서뿌리(t);
+  const 함 = path.join(자리.문서뿌리, 'docs', '오리진', '수집함');
+  fs.writeFileSync(path.join(함, '요청.md'), '## LIFE\n- [ ] 유학\n## EXPERIENCE\n- [x] 끝\n- [ ] 팝업\n- [ ] 기업 연수\n- [ ] 대여');
+  const 받은 = [];
+  const 담당 = (답) => async (요청문) => { 받은.push(요청문); return { 상태: '받음', 답 }; };
+  const 옵션 = { ...자리, SOL: 담당(줄({ 출처: 'https://xr.example.com/post/1' })), 카본: 담당(agy답(줄({ 출처: 'https://xr.example.com/post/2' }))) };
+  const { 코드, 끝줄 } = await 돌려보기(['EXPERIENCE'], 옵션);
+  assert.equal(코드, 0);
+  assert.deepEqual(끝줄.초점, ['팝업', '기업 연수']);
+  assert.equal(끝줄.초점출처, '요청');
+  const 폴더 = path.join(자리.저장뿌리, 날짜);
+  const 요청 = fs.readFileSync(path.join(폴더, 'EXPERIENCE_요청문.txt'), 'utf8');
+  assert.deepEqual(받은, [요청, 요청]);
+  const 원본 = fs.readFileSync(path.join(폴더, 'EXPERIENCE_줄.jsonl'), 'utf8').trim().split('\n');
+  assert.deepEqual(원본.map((l) => JSON.parse(l).부서), ['EXPERIENCE', 'EXPERIENCE']);
+  const 파일 = path.join(함, 'EXPERIENCE.jsonl');
+  assert.equal(fs.existsSync(파일), false, '원천 수집이 기획의 확인 절차를 건너뛰지 않는다');
+  fs.appendFileSync(파일, 원본[0] + '\n');
+  const 다시 = await 돌려보기(['EXPERIENCE', '--다시'], 옵션);
+  assert.equal(다시.끝줄.뺀까닭.이미모음, 1);
+  assert.equal(다시.끝줄.줄, 1);
+  assert.equal(fs.readFileSync(파일, 'utf8'), 원본[0] + '\n');
+});
+
+test('EXPERIENCE 파일과 LIFE에 섞인 수집 전용 줄은 기존 부서의 요약, 채점, 집계와 출처를 바꾸지 않는다', async (t) => {
+  const 연계 = require('../tools/오리진수집연계.js');
+  const RSI = require('../tools/lib/오리진RSI.js');
+  const { inboxSummary } = await import('../tools/오리진자율공급.mjs');
+  const { inboxItems } = await import('../tools/신기술후보공급.mjs');
+  const { 문서뿌리, 저장뿌리 } = 실제문서뿌리(t);
+  const 수집함 = path.join(문서뿌리, 'docs', '오리진', '수집함');
+  const 자리 = { 수집함, 원천: 저장뿌리, 판: path.join(문서뿌리, '판'), 자산: path.join(문서뿌리, '자산') };
+  for (const d of Object.values(자리)) fs.mkdirSync(d, { recursive: true });
+  const 추가 = (파일, 부서, 번호) => fs.appendFileSync(path.join(수집함, 파일), 줄({
+    부서, 날짜, 제목: 'AI 체험 ' + 번호, 근거상태: '확인됨', 사전점수: 80, 출처: 'https://xr.example.com/post/' + 번호,
+  }) + '\n');
+  const 읽기 = async () => ({
+    요약: await 연계.요약(자리), 채점: RSI.후보사전채점(자리),
+    집계: inboxSummary(문서뿌리, 지금), 기술: inboxItems(문서뿌리, 지금),
+    출처: 수.모은출처({ 문서뿌리, 저장뿌리, 부서: 'LIFE', 날짜 }).최근,
+  });
+  추가('LIFE.jsonl', 'LIFE', 1);
+  const 전 = await 읽기();
+  assert.equal(전.요약.전체.구현가능, 1);
+  assert.equal(전.채점.전체.구현가능, 1);
+  assert.equal(전.집계.departmentsSummary.LIFE.confirmed14d, 1);
+  assert.equal(전.기술.length, 1);
+  추가('EXPERIENCE.jsonl', 'EXPERIENCE', 2);
+  추가('LIFE.jsonl', 'EXPERIENCE', 3);
+  추가('EXPERIENCE.jsonl', undefined, 4); // 줄에 부서가 없어도 파일 이름으로 걸러진다.
+  const 원본 = 찍어두기(수집함);
+  await 연계.동기화({ ...자리, 실행: true, 지금 });
+  assert.deepEqual(await 읽기(), 전);
+  for (const 파일 of ['LIFE.jsonl', 'EXPERIENCE.jsonl']) assert.equal(fs.readFileSync(path.join(수집함, 파일), 'utf8'), 원본[파일]);
+});
+
+test('LIFE 수집함을 다시 쓸 때 기존 EXPERIENCE 원문을 보존하고 새 LIFE 줄만 들인다', async (t) => {
+  const 연계 = require('../tools/오리진수집연계.js');
+  const { 오리진벤치마크내보내기 } = await import('../tools/수집서버/lib/오리진연계.mjs');
+  const { 문서뿌리, 저장뿌리 } = 실제문서뿌리(t);
+  const 수집함 = path.join(문서뿌리, 'docs', '오리진', '수집함');
+  const 파일 = path.join(수집함, 'LIFE.jsonl');
+  const 원문 = Buffer.from(' { "부서" : "EXPERIENCE", "제목" : "체험", "출처" : "https://xr.example.com/post/1" }  \r\n');
+  fs.writeFileSync(파일, 원문);
+
+  const 어제시각 = 지금 - 864e5;
+  const 어제 = new Date(어제시각).toISOString().slice(0, 10);
+  const 폴더 = path.join(저장뿌리, 어제);
+  fs.mkdirSync(폴더, { recursive: true });
+  const 새줄 = { 날짜: 어제, 부서: 'LIFE', 제목: '유학 상담', 출처: 'https://life.example.com/post/2' };
+  const 체험 = (번호) => 줄({ 날짜: 어제, 부서: 'EXPERIENCE', 출처: 'https://xr.example.com/post/' + 번호 });
+  fs.writeFileSync(path.join(폴더, 'EXPERIENCE_줄.jsonl'), 체험(3) + '\n');
+  fs.writeFileSync(path.join(폴더, 'LIFE_줄.jsonl'), [줄(새줄), 체험(4)].join('\n') + '\n');
+  assert.deepEqual(수.모은출처({ 문서뿌리, 저장뿌리, 부서: 'LIFE', 날짜 }).최근, [새줄.출처]);
+
+  // 동기화는 서버 스냅샷을 읽는다. 기존 체험 출처에 기각 결정이 와도 그 줄을 고치면 안 된다.
+  const decidedAt = new Date(어제시각).toISOString();
+  const 내보낸 = 오리진벤치마크내보내기(저장뿌리, [
+    { id: 'benchmark:1', title: '체험', url: JSON.parse(원문).출처, decision: { status: '안 씀', decidedAt } },
+    { id: 'benchmark:2', title: 새줄.제목, url: 새줄.출처, lastSeenAt: decidedAt,
+      facts: [{ name: '대상 부서', value: 새줄.부서 }], decision: { status: '써 볼 것', decidedAt } },
+  ], 어제시각);
+  fs.copyFileSync(path.join(저장뿌리, 'exports', 내보낸.relJson), path.join(폴더, path.basename(내보낸.relJson)));
+  const r = await 연계.동기화({ 원천: 저장뿌리, 수집함, 실행: true, 지금 });
+  assert.deepEqual(r.유입.map(({ 부서, 출처 }) => [부서, 출처]), [['LIFE', 새줄.출처]]);
+  const 결과 = fs.readFileSync(파일);
+  assert.deepEqual(결과.subarray(0, 원문.length), 원문);
+  const 추가 = JSON.parse(결과.subarray(원문.length).toString('utf8'));
+  assert.deepEqual([추가.부서, 추가.제목, 추가.출처], [새줄.부서, 새줄.제목, 새줄.출처]);
+  assert.deepEqual(fs.readdirSync(수집함).filter((이름) => 이름.endsWith('.jsonl')), ['LIFE.jsonl']);
+});
+
+test('매일 동기화는 EXPERIENCE 원천 파일과 SHIFT 원천에 섞인 EXPERIENCE 줄을 적재하지 않는다', async (t) => {
+  const 동기 = require('../tools/오리진매일동기화.js');
+  const { 문서뿌리, 저장뿌리 } = 실제문서뿌리(t);
+  const 폴더 = path.join(저장뿌리, 날짜);
+  fs.mkdirSync(폴더, { recursive: true });
+  const 체험 = 줄({ 날짜, 부서: 'EXPERIENCE', 출처: 'https://xr.example.com/post/1' });
+  const 기본 = 줄({ 날짜, 부서: 'SHIFT', 제목: '편집 도구', 출처: 'https://tools.example.com/post/2' });
+  fs.writeFileSync(path.join(폴더, 'EXPERIENCE_줄.jsonl'), 체험 + '\n');
+  fs.writeFileSync(path.join(폴더, 'SHIFT_줄.jsonl'), [기본, 체험].join('\n'));
+  const r = await 동기.SHIFT단계({ SHIFT원천: 저장뿌리, SHIFT상태: path.join(문서뿌리, '원장') }, 지금);
+  assert.equal(r.적재, 1, JSON.stringify(r));
+  assert.equal(r.적재요약.신호새로, 1);
+});
+
+test('SHIFT 원천에 EXPERIENCE 줄만 있으면 매일 동기화의 적재 수는 0이다', async (t) => {
+  const 동기 = require('../tools/오리진매일동기화.js');
+  const { 문서뿌리, 저장뿌리 } = 실제문서뿌리(t);
+  const 폴더 = path.join(저장뿌리, 날짜);
+  fs.mkdirSync(폴더, { recursive: true });
+  fs.writeFileSync(path.join(폴더, 'SHIFT_줄.jsonl'), 줄({ 날짜, 부서: 'EXPERIENCE', 출처: 'https://xr.example.com/post/1' }) + '\n');
+  const r = await 동기.SHIFT단계({ SHIFT원천: 저장뿌리, SHIFT상태: path.join(문서뿌리, '원장') }, 지금);
+  assert.equal(r.상태, '정상', JSON.stringify(r));
+  assert.deepEqual(r.적재파일, [날짜]);
+  assert.equal(r.적재, 0);
+  assert.equal(r.적재요약.신호새로, 0);
+});
+
+test('SHIFT 적재와 중복 파일 건너뛰기 모두 기본 6키의 줄 수만 입력으로 센다', async (t) => {
+  const { 적재 } = require('../tools/SHIFT적재분류.js');
+  const { 문서뿌리 } = 실제문서뿌리(t);
+  const 상태폴더 = path.join(문서뿌리, '원장');
+  const 기본 = 수.부서들.map((부서) => ({ 부서, 날짜, 제목: 부서, 출처: 'https://tools.example.com/' + 부서 }));
+  const 체험 = { 부서: 'EXPERIENCE', 날짜, 제목: '체험', 출처: 'https://xr.example.com/post/1' };
+  for (const [줄들, 기대] of [[기본, 기본.length], [[체험], 0]]) {
+    const sha256 = require('node:crypto').createHash('sha256').update(줄들.map((x) => JSON.stringify(x)).join('\n')).digest('hex');
+    const 파일기록 = { file_key: 날짜 + '/SHIFT_줄.jsonl', sha256 };
+    const 첫 = await 적재(줄들, { 상태폴더, 날짜, 파일기록 });
+    const 다시 = await 적재(줄들, { 상태폴더, 날짜, 파일기록 });
+    assert.equal(첫.요약.입력, 기대);
+    assert.equal(다시.건너뜀, true);
+    assert.equal(다시.요약.입력, 기대);
+  }
 });

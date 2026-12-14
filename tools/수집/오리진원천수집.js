@@ -6,7 +6,8 @@
  * 받은 줄을 저장소 밖에 쌓는다. 고르고 저장소(docs/오리진/수집함/)에 넣는 일은 기획 회차가 한다.
  * Windows 「SYNK 수집」(tools/수집/돌리기.js)이 목록.json의 「오리진원천-<부서>」 줄로 부른다. AI 세션 없이 돈다.
  *
- *   node tools/수집/오리진원천수집.js <ARTIST|CONTENTS|ACADEMY|LIFE|MARKETING|SHIFT|LAB|PULSE|PATH> [--마른] [--다시] [--시간분 55]
+ *   node tools/수집/오리진원천수집.js <ARTIST|CONTENTS|ACADEMY|LIFE|MARKETING|SHIFT|EXPERIENCE|LAB|PULSE|PATH> [--마른] [--다시] [--시간분 55]
+ *     EXPERIENCE는 이름을 지정할 때만 받는 수집 전용 부서다. 기획이 확인한 줄은 수집함/EXPERIENCE.jsonl에 쌓는다.
  *     2026-12-07 Wave 2A: 기본 목록(부서들)은 tools/lib/부서정의.cjs의 6영문 키(ARTIST · CONTENTS · ACADEMY · LIFE · MARKETING · SHIFT)다.
  *     옛 4키(LAB · PULSE · PATH)는 호환 브리지로 계속 받는다. 본질에 옛 절이 없으면 LAB → ACADEMY, PATH → LIFE, PULSE → ARTIST + CONTENTS + MARKETING(합친 절)으로 읽는다.
  *     요청.md 초점과 수집함 출처는 새 키 절 · 파일이 없으면 옛 키(ACADEMY → LAB 등)의 것을, 옛 키로 부르면 옮겨 간 새 키의 것도 읽는다.
@@ -50,7 +51,7 @@ const 부서정의 = require('../lib/부서정의.cjs');
 const 신부서들 = 부서정의.부서들; // 2026-12-07 본질 정본 6키
 const 부서들 = 신부서들; // 기본 목록 — Wave 2A부터 6영문 키
 const 옛부서들 = 부서정의.옛부서들; // 호환 브리지로 받는 옛 4키
-const 받는부서들 = Object.freeze([...new Set([...신부서들, ...옛부서들])]);
+const 받는부서들 = Object.freeze([...new Set([...신부서들, ...옛부서들, ...부서정의.수집전용부서들])]);
 /** 옛 키 → 본질의 새 절(Wave 1 호환 브리지). */
 const 옛키새절 = Object.freeze({ LAB: ['ACADEMY'], PATH: ['LIFE'], PULSE: ['ARTIST', 'CONTENTS', 'MARKETING'] });
 /** 새 키 → 요청.md 절 · 수집함 파일이 아직 옛 키로 있을 때 읽을 옛 키. */
@@ -301,18 +302,25 @@ function 부서절(본질글, 부서) {
   throw new Error(`본질에 「## ${부서}」 절이 없다`);
 }
 
-/** 「모을 인정 지표」를 쉼표로 가른다. 괄호 · 낫표 안의 쉼표는 가르지 않는다. */
-function 갈래나누기(지표) {
+/** 괄호와 낫표 밖에 있는 구분자만 가른다. */
+function 바깥나누기(글, 구분자) {
   const 결과 = [];
   let 깊이 = 0, 조각 = '';
-  for (const ch of String(지표 || '').replace(/[.。]\s*$/, '')) {
+  for (const ch of 글) {
     if ('(「『[（'.includes(ch)) 깊이 += 1;
     else if (')」』]）'.includes(ch)) 깊이 = Math.max(0, 깊이 - 1);
-    if (ch === ',' && 깊이 === 0) { 결과.push(조각.trim()); 조각 = ''; continue; }
+    if (ch === 구분자 && 깊이 === 0) { 결과.push(조각.trim()); 조각 = ''; continue; }
     조각 += ch;
   }
   결과.push(조각.trim());
-  return 결과.filter(Boolean);
+  return 결과;
+}
+
+/** 세미콜론이 있으면 머리말과 그 안의 나열을 한 갈래로 돌린다. 나머지는 종전처럼 쉼표로 가른다. */
+function 갈래나누기(지표) {
+  const 글 = String(지표 || '').replace(/[.。]\s*$/, '');
+  const 묶음 = 바깥나누기(글, ';');
+  return (묶음.length > 1 ? 묶음 : 바깥나누기(글, ',')).filter(Boolean);
 }
 
 /** 부서 절 → { 한줄(굵은 본질 문장), 배경(지표 밖의 점들), 지표, 갈래 } */
@@ -380,6 +388,7 @@ function 모은출처({ 문서뿌리, 저장뿌리, 부서, 날짜 }) {
       if (!l.trim()) continue;
       let o;
       try { o = JSON.parse(l); } catch { continue; }
+      if (부서정의.수집전용부서인가(o?.부서) && o.부서.trim().toUpperCase() !== 부서) continue;
       const u = 주소꺼내기(o?.출처);
       if (u) 항목.push({ u, 날짜: /^\d{4}-\d{2}-\d{2}$/.test(o.날짜 || '') ? o.날짜 : 기본날짜, 순: 항목.length });
     }
@@ -869,7 +878,7 @@ if (require.main === module) {
 }
 
 module.exports = {
-  부서들, 신부서들, 옛부서들, 받는부서들, 옛키새절, 새키옛키, 절합치기, 인자, main, 요청준비, 요청문짓기, 틀읽기, 부서절, 절풀기, 갈래나누기, 요청초점, 오늘초점, 모은출처,
+  부서들, 신부서들, 옛부서들, 받는부서들, 옛키새절, 새키옛키, 절합치기, 인자, main, 요청준비, 요청문짓기, 틀읽기, 부서절, 절풀기, 바깥나누기, 갈래나누기, 요청초점, 오늘초점, 모은출처,
   본문꺼내기, 객체들, 줄맞추기, 거르기, 주소꺼내기, 주소열쇠, 게시물단위, 판정, 담당돌리기, 앞회차옮기기,
   SOL인자, 카본인자, 카본글, 카본판정, 카본머리, 카본기본, agy실행, 카본모델, 수집이름, 기본저장뿌리,
   첫쪽으로갔나, 주소열기, 주소들열기, 다시내지말머리, 기다림기본,

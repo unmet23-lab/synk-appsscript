@@ -218,7 +218,7 @@ export function inboxSummary(repo, nowMs) {
     let confirmed = 0, scoreSum = 0, scored = 0;
     const text = ok.has(`${dept}.jsonl`) ? readText(path.join(dir, `${dept}.jsonl`)) : null;
     for (const r of parseJsonlLines(text || '').items) {
-      if (!r || r['근거상태'] !== '확인됨' || typeof r['날짜'] !== 'string') continue;
+      if (!r || 부서.수집전용부서인가(r.부서) || r['근거상태'] !== '확인됨' || typeof r['날짜'] !== 'string') continue;
       const d = r['날짜'].slice(0, 10);
       if (!/^\d{4}-\d{2}-\d{2}$/.test(d) || d < from || d > today) continue;
       confirmed += 1;

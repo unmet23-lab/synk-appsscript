@@ -14,6 +14,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
+import 부서 from './lib/부서정의.cjs';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { assertNoSymlinkChain, formatKstDate, kstWindowStartDate, parseJsonlLines,
   sha256Hex, stripUtf8Bom, writeFileAtomicSync } from './lib/cortex-common.mjs';
@@ -99,8 +100,10 @@ export function inboxItems(repo, nowMs) {
   const today = formatKstDate(nowMs), from = kstWindowStartDate(nowMs, WINDOW_DAYS);
   const out = [];
   for (const n of plainFiles(dir, (x) => x.endsWith('.jsonl'))) {
+    const fileDept = path.basename(n, '.jsonl');
+    if (부서.수집전용부서인가(fileDept)) continue;
     for (const r of parseJsonlLines(readText(path.join(dir, n)) || '').items) {
-      if (!r || typeof r !== 'object' || r['근거상태'] !== '확인됨') continue;
+      if (!r || typeof r !== 'object' || 부서.수집전용부서인가(r.부서) || r['근거상태'] !== '확인됨') continue;
       const score = r['사전점수'];
       if (typeof score !== 'number' || !Number.isFinite(score) || score < MIN_SCORE) continue;
       const day = typeof r['날짜'] === 'string' ? r['날짜'].slice(0, 10) : '';
@@ -109,7 +112,7 @@ export function inboxItems(repo, nowMs) {
       const blurb = String(r['칭찬'] ?? r['분해표']?.['첫가치체감'] ?? '');
       const hay = [title, blurb, r['갈래'], r['분해표']?.['핵심흐름']].filter((x) => typeof x === 'string').join(' ');
       if (!title.trim() || !isAiRelated(hay)) continue;
-      const dept = String(r['부서'] ?? n.replace(/\.jsonl$/, '')).toUpperCase();
+      const dept = String(r['부서'] ?? fileDept).toUpperCase();
       const canonicalId = String(r['수집카드'] || r['원키'] || `${dept}|${r['출처'] ?? ''}|${title}`);
       out.push({ source: 'inbox', canonicalId, day, score, title, url: r['출처'], dept, hay, hardwareHay: hardwareHayOf(r, blurb, r['분해표']?.['핵심흐름']) });
     }
