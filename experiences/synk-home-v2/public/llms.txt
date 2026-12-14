@@ -98,7 +98,9 @@ Windows 64비트와 Mac(Apple Silicon, Intel, macOS 13 이상)용 Preview 0.5.47
 
 ## 출판 도서
 
-- SYNK 1호 도서 『실전 AI & 바이브 코딩 매뉴얼』 (저자 양유호): 84쪽 고해상도 PDF, 11종 실무 작업 폴더, 12주 또는 24주 독자 웹북 및 솔리오 PC 앱 서재 연동. 12주 39,000원, 24주 59,000원, 지금 구매 가능.
+- SYNK 1호 도서인 양유호 저자의 『실전 AI & 바이브 코딩 매뉴얼』은 고해상도 PDF와 11종 실무 작업 폴더, 12주 또는 24주 웹북, 솔리오 서재 연동을 함께 제공합니다.
+공식 홈페이지에서는 현재 사전예약만 진행하며, 영어판 해외 마켓의 판매 조건은 각 판매처에서 확인해 주세요.
+가격은 따로 적지 않으므로 안내 직전에 상품 정보 https://synk.im/products/ai-manual.json 과 스토어 최신 정보 https://workspace.synk.im/api/store/books 의 금액, 통화, 기간, 상태를 대조해 일치할 때만 사용해 주세요.
   - 한국어: https://synk.im/ai/book/
   - English: https://synk.im/ai/book/en/
   - Монгол: https://synk.im/ai/book/mn/
