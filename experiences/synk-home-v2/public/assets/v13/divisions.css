@@ -1,4 +1,15 @@
 .dv-page{background-color:#ffffff;color:#0b0b0b;font-family:"SUIT","Inter Tight",-apple-system,BlinkMacSystemFont,system-ui,sans-serif;word-break:keep-all;overflow-wrap:break-word}
+.dv-page .dv-side details{margin:16px 0 4px;border-top:1px solid #e6e6e6;font-family:inherit}
+.dv-page .dv-side details[open]{padding-bottom:8px}
+.dv-page .dv-side details>summary{display:flex;align-items:center;gap:7px;width:fit-content;max-width:100%;box-sizing:border-box;min-height:44px;padding:12px 8px 12px 0;font-family:inherit;font-size:13px;font-weight:600;line-height:1.4;letter-spacing:-0.01em;color:#0b0b0b;list-style:none;cursor:pointer;user-select:none;-webkit-user-select:none;-webkit-tap-highlight-color:transparent}
+.dv-page .dv-side details>summary::-webkit-details-marker{display:none}
+.dv-page .dv-side details>summary::after{content:"";flex:0 0 auto;box-sizing:border-box;width:7px;height:7px;border-right:1.5px solid currentColor;border-bottom:1.5px solid currentColor;transform:translateY(-1.5px) rotate(45deg);transition:transform .18s ease}
+.dv-page .dv-side details[open]>summary::after{transform:translateY(1.5px) rotate(-135deg)}
+.dv-page .dv-side details>summary:hover{opacity:.72}
+.dv-page .dv-side details>summary:focus{outline:none}
+.dv-page .dv-side details>summary:focus-visible{outline:2px solid #0b0b0b;outline-offset:3px;border-radius:4px}
+.dv-page .dv-side details>.dv-sec-p{margin-top:10px}
+.dv-page .dv-side details>summary+.dv-sec-p{margin-top:8px}
 html[lang="en"] .dv-page{font-family:"Inter Tight","SUIT",-apple-system,BlinkMacSystemFont,system-ui,sans-serif;word-break:normal}
 .dv-mast,.dv-mast *,.dv-trio,.dv-trio *,.dv-lower,.dv-lower *{box-sizing:border-box}
 .dv-trio,.dv-col,.dv-lower,.dv-work,.dv-idx-row{scroll-margin-top:88px}
