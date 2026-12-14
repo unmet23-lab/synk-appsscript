@@ -448,6 +448,60 @@ test('정적 분리: preload 노출은 9개 채널과 진행 알림뿐이고, ma
   assert.match(schemaTurn, /ensureTempRunDir\([^]*finally\{[^}]*fs\.promises\.rm\(cwd/, 'GA3: 회원 · 칸별 일회용 폴더를 만들고 끝나면 지운다');
   // 최종 배포물 파일 목록: desktop 안의 package.json · runtime.json · src · renderer · assets만 싣는다(GC2: 따옴표 종류와 상관없이 JSON으로 풀어 본다)
   const pkg = fs.readFileSync(path.join(DESKTOP, 'tools/package.cjs'), 'utf8');
+  // configFor의 반환값이 멀쩡해도 build 직전에 계산한 키나 펼침으로 목록을 바꿀 수 있다.
+  // 설정을 전달하는 경로와 마지막 build 인자의 구조를 함께 고정한다.
+  const parse = require('acorn').parse;
+  function checkBuildConfig(source) {
+    const ast = parse(source, {ecmaVersion: 'latest', sourceType: 'commonjs'});
+    function* nodes(tree) {
+      yield tree;
+      for (const child of Object.values(tree)) {
+        if (Array.isArray(child)) {
+          for (const entry of child) if (entry?.type) yield* nodes(entry);
+        } else if (child?.type) yield* nodes(child);
+      }
+    }
+    const calls = (n, name) => n?.type === 'CallExpression' && n.callee.name === name;
+    const one = list => {
+      assert.equal(list.length, 1, '배포 설정 경로가 하나여야 한다');
+      return list[0];
+    };
+    const all = [...nodes(ast)];
+    for (const n of all) {
+      if (n.type !== 'ObjectExpression') continue;
+      if (n.properties.some(p => p.type === 'SpreadElement' &&
+          (p.argument.name === 'config' || calls(p.argument, 'configFor') || calls(p.argument, 'prepare')))) {
+        assert.ok(!n.properties.some(p => p.computed), '펼친 배포 설정에 계산한 키를 쓸 수 없다');
+      }
+    }
+    for (const [name, from] of [['configFor'], ['prepare', 'configFor'], ['main', 'prepare']]) {
+      const fn = one(ast.body.filter(n => n.type === 'FunctionDeclaration' && n.id.name === name));
+      const body = [...nodes(fn.body)];
+      assert.ok(!body.some(n => n.type === 'Property' && n.computed), '배포 설정에 계산한 키를 쓸 수 없다');
+      assert.ok(!body.some(n => n.type === 'AssignmentExpression' &&
+        (n.left.computed || n.left.name === 'config')), '배포 설정을 동적으로 바꿀 수 없다');
+      if (from) assert.ok(calls(one(body.filter(n => n.type === 'VariableDeclarator' &&
+        n.id.name === 'config')).init, from), '배포 설정은 이전 단계의 반환값을 그대로 쓴다');
+      if (name === 'prepare') assert.equal(one(body.filter(n => n.type === 'ReturnStatement')).argument.name, 'config');
+      if (name === 'main') assert.ok(body.includes(one(all.filter(n => calls(n, 'build')))));
+    }
+    const options = one(one(all.filter(n => calls(n, 'build'))).arguments);
+    assert.deepEqual(options.properties.map(p => p.key?.name), ['targets', 'config', 'publish']);
+    const fields = options.properties[1].value.properties;
+    assert.equal(fields.length, 2);
+    assert.equal(fields[0].type, 'SpreadElement');
+    assert.equal(fields[0].argument.name, 'config');
+    assert.equal(fields[1].key.name, 'electronVersion');
+    assert.ok(fields[1].shorthand);
+  }
+  checkBuildConfig(pkg);
+  for (const bad of [
+    pkg + "\nconst key='files'; const finalConfig={...configFor(id, options), [key]: ['docs/**']};",
+    pkg.replace('...config,electronVersion', "...config,electronVersion,[key]:['docs/**']"),
+    pkg.replace('...config,electronVersion', '...config,electronVersion,...extra'),
+    pkg.replace('return config;', "config[key]=['docs/**']; return config;"),
+    pkg.replace('config:{...config,electronVersion}', 'config:finalConfig'),
+  ]) assert.throws(() => checkBuildConfig(bad));
   // 글자로 files 칸을 읽지 않고, 배포가 실제로 쓰는 configFor()를 불러 나온 설정값을 본다. 따옴표 친 열쇠 · 겹친 열쇠 · 덧붙임 · 펼침 같은
   // 꼴과 상관없이 자바스크립트가 만든 값 그대로다(7회차 GA5). 모든 앱 · 판 · 운영체제 조합을 본다
   const {configFor} = require(path.join(DESKTOP, 'tools/package.cjs'));
