@@ -14,6 +14,75 @@ const {createGmailApi}=require('../src/estimate-gmail.cjs');
 const protectedStorage = { isEncryptionAvailable: () => true, encryptString: text => Buffer.from(text), decryptString: bytes => bytes.toString() };
 const owner = 'synthetic-member-estimate';
 
+test('Gmail 첫 묶음을 한도 대기 전에 저장하고 나머지와 새 기록을 빠짐없이 읽는다',async()=>{
+  const {scanGmail}=require('../src/estimate-gmail.cjs');
+  let now=0,spent=[],max=0;
+  const label='shop@example.invalid',commits=[];
+  const api=createGmailApi({access:async()=>'sample',now:()=>now,
+    wait:async ms=>{
+      assert.ok(commits.length>=2);
+      const until=now+ms;
+      await new Promise(resolve=>setImmediate(resolve));
+      now=Math.max(now,until);
+    },
+    fetcher:async url=>{
+      const kind=url.pathname.split('/me/')[1],full=kind.startsWith('threads/');
+      const cost=full?120:kind==='threads'?10:kind==='profile'?1:2;
+      spent=spent.filter(v=>now-v.at<60000);spent.push({at:now,cost});
+      max=Math.max(max,spent.reduce((a,b)=>a+b.cost,0));
+      assert.ok(max<=4800,'조회 예산 초과');
+      if(kind==='profile')return Response.json({historyId:'60',emailAddress:label});
+      if(kind==='threads'){
+        assert.equal(url.searchParams.get('maxResults'),'16');
+        const start=Number(url.searchParams.get('pageToken')||0);
+        return Response.json({threads:Array.from({length:Math.min(16,100-start)},(_,i)=>({id:String(start+i)})),
+          ...(start+16<100?{nextPageToken:String(start+16)}:{})});
+      }
+      if(full)return Response.json({id:kind.split('/')[1],messages:[]});
+      assert.equal(kind,'history');assert.equal(url.searchParams.get('startHistoryId'),'60');
+      return Response.json({historyId:'62',history:[{messagesAdded:[{message:{threadId:'100'}}]}]});
+    }});
+  await scanGmail({box:{id:'demo',label},api,commit:p=>commits.push({...p,at:now})});
+  assert.equal(commits[0].records.length,16);assert.equal(commits[0].at,0);
+  assert.equal(new Set(commits.flatMap(p=>p.records.map(t=>t.id))).size,101);
+  assert.equal(commits.at(-1).cursor.start,'62');assert.equal(commits.at(-1).complete,true);
+  assert.ok(now>=122000);
+});
+
+test('Gmail 한도 대기 중 창을 닫으면 남은 조회를 시작하지 않는다',async()=>{
+  const stop=new AbortController();let calls=0,authorizations=0;
+  const api=createGmailApi({access:async()=>{authorizations++;return 'sample';},signal:stop.signal,now:()=>0,
+    wait:async (ms,signal)=>{
+      assert.equal(signal,stop.signal);assert.equal(ms,61000);
+      const paused=require('node:timers/promises').setTimeout(ms,undefined,{signal});
+      stop.abort();await paused;
+    },
+    fetcher:async()=>{calls++;return Response.json({});}});
+  await Promise.all(Array.from({length:40},(_,i)=>api.thread(String(i))));
+  await assert.rejects(()=>api.thread('next'),{name:'AbortError'});
+  assert.equal(calls,40);assert.equal(authorizations,40);
+});
+
+test('Gmail 429는 재시도 시각이나 한도 회복을 기다리고 일일 제한은 즉시 알린다',async()=>{
+  const waits=[];let calls=0;
+  const api=createGmailApi({background:true,access:async()=>'sample',wait:async ms=>waits.push(ms),
+    fetcher:async()=>++calls===1?new Response('',{status:429}):calls===2?
+      new Response('',{status:429,headers:{'Retry-After':'68'}}):
+      Response.json({error:{errors:[{reason:'dailyLimitExceeded'}]}},{status:403})});
+  await assert.rejects(()=>api.profile(),/일일 조회 한도/);
+  assert.equal(calls,3);assert.deepEqual(waits,[61000,68000]);
+});
+
+test('Gmail 원문 열기에서는 조회 한도로 몇 분씩 멈추지 않는다',async()=>{
+  for(const after of [null,'120']){
+    const waits=[];
+    const api=createGmailApi({access:async()=>'sample',wait:async ms=>waits.push(ms),
+      fetcher:async()=>new Response('',{status:429,headers:after?{'Retry-After':after}:{}})});
+    await assert.rejects(()=>api.message('test'),/조회 한도/);
+    assert.deepEqual(waits,after?[]:[500,1000,2000,4000]);
+  }
+});
+
 test('공급자 설정이 깨져도 네이버와 저장한 일감을 열고 Gmail 조회 제한은 연결 해제로 오인하지 않는다',async t=>{
   const root=fs.mkdtempSync(path.join(os.tmpdir(),'synk-estimate-config-'));
   const svc=createEstimateService({root,owner,safe:protectedStorage,isCurrent:()=>true,
@@ -69,7 +138,7 @@ test('등록한 세 메일함을 각각 확인하고 한 서비스 실패와 한
   };
   let current=true;
   const service=createEstimateService({root,owner,safe:protectedStorage,isCurrent:()=>current,readConfig:async()=>({gmail:{},outlook:{}}),
-    gmailScan:ok('gmail'),gmailApi:()=>({}),naver:{scanNaver:ok('naver')},
+    gmailScan:ok('gmail'),gmailApi:args=>{assert.equal(args.background,true);return {};},naver:{scanNaver:ok('naver')},
     outlook:{scanOutlook:async()=>{seen.push('outlook');throw Error('synthetic private content');}}});
   t.after(()=>{service.close();fs.rmSync(root,{recursive:true,force:true});});
   await service.opened();

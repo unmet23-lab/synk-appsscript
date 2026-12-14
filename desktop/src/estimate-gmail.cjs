@@ -290,17 +290,48 @@ async function readOriginal({box,ref,api}) {
   return {text:body.text,partial:!body.complete||Boolean(body.unattributed?.length)};
 }
 
-function createGmailApi({ access, fetcher = fetch, signal, wait = delay }) {
+// https://developers.google.com/workspace/gmail/api/reference/quota
+// Keep one scan below the per-user ceiling, leaving room for other mail tools.
+// A full thread costs 120 units. Reserve before dispatch so parallel readers
+// cannot all spend the last available units while awaiting the network.
+function gmailBudget(now,wait,signal) {
+  const windowMs=61000, budget=4800;
+  let units=0;
+  const issued=[];
+  return async function dispatch(resource,send) {
+    const cost=resource.startsWith('/threads/') ? 120 :
+      resource.includes('/attachments/') ? 20 : resource.startsWith('/messages/') ? 60 :
+      resource==='/history' ? 2 : resource==='/profile' ? 1 : 10;
+    for (;;) {
+      signal?.throwIfAborted();
+      const at=now();
+      while(issued.length&&issued[0].until<=at)units-=issued.shift().cost;
+      if(units+cost<=budget) {
+        issued.push({until:at+windowMs,cost});
+        units+=cost;
+        return send();
+      }
+      await wait(Math.max(1,Math.ceil(issued[0].until-at)),signal);
+    }
+  };
+}
+
+function createGmailApi({ access, fetcher = fetch, signal, wait = delay, now = () => performance.now(), background = false }) {
+  const dispatch=gmailBudget(now,wait,signal);
   async function get(resource, params = {}) {
     const url = new URL(API + resource);
     for (const [key, value] of Object.entries(params)) if (value !== undefined && value !== null) url.searchParams.set(key, value);
     let refreshed = false, refreshNext = false;
     for (let attempt = 0; attempt < 5; attempt++) {
       signal?.throwIfAborted();
-      const token = await access(refreshNext);
-      refreshNext = false;
-      const response = await fetcher(url, { headers: {Authorization: 'Bearer ' + token}, redirect: 'error',
-        signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(45000)]) : AbortSignal.timeout(45000) });
+      const response = await dispatch(resource,async()=>{
+        // A quota pause may outlast the cached access token.
+        const token = await access(refreshNext);
+        refreshNext = false;
+        signal?.throwIfAborted();
+        return fetcher(url, { headers: {Authorization: 'Bearer ' + token}, redirect: 'error',
+          signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(45000)]) : AbortSignal.timeout(45000) });
+      });
       if (response.ok) return response.json();
       if (response.status === 401 && !refreshed) {
         refreshed = true;
@@ -315,8 +346,14 @@ function createGmailApi({ access, fetcher = fetch, signal, wait = delay }) {
       const serverProblem = [500, 502, 503, 504].includes(response.status);
       if (!dailyLimit && (rateLimited || serverProblem) && attempt < 4) {
         const retry = Number(response.headers.get('retry-after'));
-        await wait(Number.isFinite(retry) && retry > 0 ? Math.min(60000, retry * 1000) : 500 * 2 ** attempt, signal);
-        continue;
+        const fallback=rateLimited && background ? 61000 : 500 * 2 ** attempt;
+        const pause=Number.isFinite(retry) && retry>0 ? retry*1000 : fallback;
+        // Do not block a foreground connection or the original-message viewer
+        // for a quota window. If the server asks for longer, surface the error.
+        if (pause <= (background ? 120000 : 4000)) {
+          await wait(pause,signal);
+          continue;
+        }
       }
       const authProblem=!dailyLimit&&!rateLimited&&(response.status===401||response.status===403);
       const error = fault(authProblem?'MAIL_AUTH':'MAIL_PROVIDER',authProblem?'메일 읽기 연결을 확인해 주세요.':
@@ -338,10 +375,11 @@ function createGmailApi({ access, fetcher = fetch, signal, wait = delay }) {
       if (!cleanKey(messageId) || !attachmentKey(id)) throw fault('MAIL_SHAPE', '메일 본문의 번호를 확인하지 못했어요.');
       return get('/messages/' + messageId + '/attachments/' + encodeURIComponent(id));
     },
-    threads: page => get('/threads', { maxResults: 100, includeSpamTrash: 'true', pageToken: page || undefined }),
+    // Commit recent mail before the first quota pause, including archived orders.
+    threads: page => get('/threads', { maxResults: 16, includeSpamTrash: 'true', pageToken: page || undefined }),
     thread: id => { if (!cleanKey(id)) throw fault('MAIL_SHAPE', '메일 대화 번호를 확인하지 못했어요.');
       return get('/threads/' + id, { format: 'full' }); },
-    history: (start, page) => get('/history', { startHistoryId: start, maxResults: 100, pageToken: page || undefined }),
+    history: (start, page) => get('/history', { startHistoryId: start, maxResults: 16, pageToken: page || undefined }),
   };
 }
 

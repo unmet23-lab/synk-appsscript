@@ -122,7 +122,7 @@ function createEstimateService({root,owner,safe,isCurrent,commitWrite,readConfig
           const settings=await config();
           if(!settings[box.provider]) throw fault('CONFIG','이 메일 서비스의 앱 연결 설정이 필요해요.');
           const access=accessFor(box,settings);
-          if(box.provider==='gmail')await gmailScan({box,api:gmailApi({access,fetcher,signal}),commit,signal});
+          if(box.provider==='gmail')await gmailScan({box,api:gmailApi({access,fetcher,signal,background:true}),commit,signal});
           else await outlookTools().scanOutlook({box,access,commit,signal,fetcher});
         }
       } catch(error){
