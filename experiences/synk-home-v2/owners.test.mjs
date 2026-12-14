@@ -1,0 +1,322 @@
+// node --test experiences/synk-home-v2/owners.test.mjs
+// 브라우저의 모든 요청을 가로채므로 실제 접수함에는 아무것도 쓰지 않는다.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import { createRequire } from 'node:module';
+
+const { chromium } = createRequire(import.meta.url)('playwright');
+const root = new URL('./public/', import.meta.url);
+const local = 'https://synk.test';
+const action = 'https://docs.google.com/forms/d/e/1FAIpQLSc4Z1BdhPxMi0bWP7enSganI4xCIsTcCxRJ8EpxiWRxyVfsIg/formResponse';
+const consent = '위 안내를 읽고, 문의 답변을 위한 개인정보 수집·이용에 동의합니다.';
+const group = 'SHIFT · 학교·기업·기관 AI 강의';
+const email = 'test@example.invalid';
+const dates = ['2027-02-23', '2027-03-02', '2027-03-09', '2027-03-16'];
+const source = name => fs.readFileSync(new URL(name, root), 'utf8');
+const opening = new Date('2027-02-01T00:00:00+09:00').valueOf();
+
+test('강의 소개에서 별도로 신청하고 이전 문의 경로도 유지한다', () => {
+  const page = source('ai/index.html');
+  for (const link of ['/ai/owners/', '#curriculum', '#ask', 'mailto:hello@synk.im', 'https://pf.kakao.com/']) {
+    assert.ok(page.includes(link), link);
+  }
+  const code = ['index.html', 'app.js'].map(file => source('ai/owners/' + file)).join('\n');
+  assert.ok(code.includes('/privacy/#website-contact'));
+  assert.match(code, /<meta name="synk-visit-scope" content="excluded"/);
+  assert.doesNotMatch(code, /localStorage|sessionStorage|sendBeacon|no-cors|clarity\.ms/);
+});
+
+test('사장님 수업 신청', async t => {
+  let browser;
+  try { browser = await chromium.launch({channel:'chrome'}); }
+  catch { try { browser = await chromium.launch(); } catch (e) {
+    if (/not found|doesn.t exist|not installed/i.test(e.message)) return t.skip('Chromium이 필요합니다.');
+    throw e;
+  } }
+  t.after(() => browser.close());
+  async function visit(t, time = opening, width = 390, js = true) {
+    const page = await browser.newPage({ viewport:{ width, height: 844 }, timeZoneId: 'America/New_York', javaScriptEnabled:js });
+    page.setDefaultTimeout(3000);
+    const posts = [], errors = [];
+    t.after(async () => { await page.close(); assert.deepEqual(errors, []); });
+    page.on('pageerror', e => errors.push(e.message));
+    await page.route('**/*', async route => {
+      const r = route.request(), url = new URL(r.url());
+      if (r.method() === 'POST') {
+        posts.push({ url:r.url(), data:r.postData(), ref:r.headers().referer });
+        return route.fulfill({contentType:'text/html',body:'<title>fixture</title>'});
+      }
+      if (url.origin !== local) { errors.push(url.origin); return route.abort(); }
+      const path = new URL(url.pathname.slice(1) + (url.pathname.endsWith('/') ? 'index.html' : ''), root);
+      if (!path.href.startsWith(root.href) || !fs.existsSync(path)) {
+        errors.push(url.pathname);
+        return route.fulfill({ status:404 });
+      }
+      return route.fulfill({path:fileURLToPath(path)});
+    });
+    if (js) await page.clock.setFixedTime(time);
+    await page.goto(local + '/ai/owners/');
+    if (js) {
+      await page.evaluate(() => document.fonts.ready);
+      assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
+    }
+    return {page, posts};
+  }
+  async function sessions(p) {
+    return p.locator('#session option').evaluateAll(list => list.filter(o => o.value && !o.disabled).map(o => o.value));
+  }
+  await t.test('안내와 접수 때 첫 화면 단추가 읽히고 선택한 위치로 이동한다', async t => {
+    for (const [time, width] of [[opening-1,390], [opening,320], [opening,1440]]) {
+      const {page} = await visit(t, time, width);
+      const actions = page.locator('#ask-line .btn-line:visible');
+      assert.equal(await actions.count(), time < opening ? 1 : 2);
+      for (const action of await actions.all()) {
+        for (const hover of [false,true]) {
+          if (hover) await action.hover();
+          const contrast = await action.evaluate(el => {
+            const lightness = rgb => rgb.match(/[\d.]+/g).slice(0,3).reduce((v,n,i) => {
+              const x = Number(n)/255;
+              return v + [0.2126,0.7152,0.0722][i] * (x <= .04045 ? x/12.92 : ((x+.055)/1.055)**2.4);
+            }, 0);
+            const style = getComputedStyle(el);
+            let bg = el;
+            while (bg.parentElement && getComputedStyle(bg).backgroundColor === 'rgba(0, 0, 0, 0)') bg = bg.parentElement;
+            const a = lightness(style.color), b = lightness(getComputedStyle(bg).backgroundColor);
+            return (Math.max(a,b)+.05)/(Math.min(a,b)+.05);
+          });
+          assert.ok(contrast >= 4.5, await action.innerText() + ' 대비 ' + contrast);
+        }
+        await page.mouse.move(0,0);
+      }
+      await actions.first().click();
+      const id = time < opening ? '#card-custom' : '#apply';
+      assert.equal(new URL(page.url()).hash, id);
+      await page.waitForFunction(id => document.querySelector(id).getBoundingClientRect().top < innerHeight, id);
+    }
+  });
+  async function task(p) {
+    const field = p.locator('#task');
+    if (await p.isChecked('#free')) {
+      assert.ok(await field.isHidden());
+      assert.ok(await p.locator('#task-custom').isHidden());
+      return;
+    }
+    if (await field.evaluate(e=>e.tagName === 'SELECT')) await field.selectOption({index:1});
+    else await field.fill('주간 공고 마감 확인');
+  }
+  async function submit(p, posts) {
+    await Promise.all([p.waitForURL(action), p.locator('#apply [type=submit]').click()]);
+    assert.equal(posts.length,1);
+    assert.equal(posts[0].url,action);
+    assert.ok(!posts[0].ref?.includes(email));
+    const fields = new URLSearchParams(posts[0].data);
+    assert.deepEqual([...fields.keys()].sort(), ['emailAddress','entry.1000387687','entry.1372278933','entry.1425474537']);
+    assert.equal(fields.get('emailAddress'), email);
+    assert.equal(fields.get('entry.1000387687'),consent);
+    assert.equal(fields.get('entry.1425474537'),group);
+    return fields.get('entry.1372278933');
+  }
+  await t.test('개방 전과 스크립트 비활성 상태에서는 신청할 수 없다', async t=>{
+    for (const js of [true,false]) {
+      const {page,posts}=await visit(t,js ? opening-1 : opening,390,js);
+      assert.equal(await page.locator('#apply [type=submit]:visible:enabled').count(),0);
+      assert.match(await page.locator('body').innerText(),/hello@synk.im|문의/);
+      assert.deepEqual(posts,[]);
+    }
+  });
+  await t.test('한국 시간 자정에 이미 열어 둔 페이지도 신청을 받는다', async t=>{
+    const {page:p}=await visit(t,opening-1000);
+    await p.clock.setFixedTime(opening);
+    await p.evaluate(()=>window.dispatchEvent(new Event('pageshow')));
+    await p.locator('#free').click();
+    assert.deepEqual(await sessions(p),dates);
+  });
+  await t.test('당일인 실습은 마감하고 마지막 날 뒤에도 출강은 받는다', async t=>{
+    for (let i=0;i<dates.length;i++) {
+      const now = Date.parse(dates[i]+'T00:00:00+09:00');
+      const {page:p}=await visit(t,now,i%2?390:1440);
+      if (i<3) {
+        await p.locator('#free').click();
+        assert.deepEqual(await sessions(p),dates.slice(i+1));
+      } else {
+        assert.equal(await p.locator('#session:visible:enabled').count(),0);
+        await p.locator('#custom').click();
+        assert.equal(await p.locator('#day').getAttribute('min'),'2027-03-17');
+      }
+    }
+  });
+  await t.test('마지막 무료 실습일 직전에 입력하다가 자정을 넘겨도 다른 수업으로 전송하지 않는다',async t=>{
+    const edge = Date.parse('2027-03-16T00:00:00+09:00');
+    const {page:p,posts}=await visit(t,edge-1);
+    await p.locator('#free').click();
+    await p.selectOption('#session',dates.at(-1));
+    await task(p);
+    await p.fill('#email',email);
+    await p.check('#consent');
+    await p.evaluate(()=>document.querySelector('#apply').requestSubmit());
+    assert.deepEqual(posts,[]);
+    await p.check('#follow');
+    await p.clock.setFixedTime(edge);
+    await p.evaluate(()=>document.querySelector('#apply').requestSubmit());
+    assert.deepEqual(posts,[]);
+    assert.equal(await p.locator('#session:enabled').count(),0);
+    assert.ok(await p.isChecked('#free'));
+  });
+  await t.test('마감된 과정의 안내를 누르거나 화살표로 옮겨도 작성 중인 출강 신청이 그대로 남는다',async t=>{
+    const {page:p,posts}=await visit(t,Date.parse('2027-03-16T00:00:00+09:00'));
+    await p.fill('#day','2027-03-24');
+    await p.fill('#people','7');
+    await p.fill('#task-custom','견적 비교');
+    await p.locator('#card-free h3').click();
+    assert.ok(await p.isChecked('#custom'));
+    assert.ok(await p.locator('#free').isDisabled());
+    await p.locator('#custom').focus();
+    await p.keyboard.press('ArrowRight');
+    assert.ok(await p.isChecked('#custom'));
+    assert.equal(await p.inputValue('#day'),'2027-03-24');
+    assert.equal(await p.inputValue('#people'),'7');
+    assert.equal(await p.inputValue('#task-custom'),'견적 비교');
+    assert.equal(await p.locator('#card-free button:visible:enabled').count(),0);
+    assert.deepEqual(posts,[]);
+  });
+  await t.test('과정 안내의 제목과 목록이 유지되고 버튼으로 신청서에 갈 수 있다',async t=>{
+    const {page:p}=await visit(t);
+    assert.equal(await p.locator('.course-item[role=button]').count(),0);
+    assert.equal(await p.locator('#card-free').getByRole('list').count(),1);
+    await p.locator('#card-free').getByRole('button').click();
+    assert.ok(await p.isChecked('#free'));
+    await p.locator('#card-custom').getByRole('button').click();
+    assert.ok(await p.isChecked('#custom'));
+    assert.ok(await p.locator('#task').getByRole('option',{name:/견적/}).count());
+    await p.selectOption('#task','direct');
+    assert.match(await p.locator('label[for=task-custom]').innerText(),/필수|반드시|꼭/);
+  });
+  await t.test('오류가 입력칸과 함께 보이고 값을 바꾸면 이전 오류를 지운다',async t=>{
+    const {page:p,posts}=await visit(t);
+    for(const [field,value] of [['day','2027-02-20'],['people','3'],['session',dates[0]]]){
+      if(field==='session') await p.locator('#free').click();
+      await p.locator('#submit-btn').click();
+      const input=p.locator('#'+field), problem=p.locator('#form-error');
+      assert.ok(await problem.isVisible());
+      assert.equal(await input.getAttribute('aria-invalid'),'true');
+      assert.ok((await input.getAttribute('aria-describedby'))?.split(' ').includes('form-error'));
+      const rect=await problem.boundingBox();
+      assert.ok(rect.y>=0 && rect.y+rect.height<845, '화면 안 오류 '+field+' '+JSON.stringify(rect));
+      if(field==='session') await input.selectOption(value);
+      else await input.fill(value);
+      assert.notEqual(await input.getAttribute('aria-invalid'),'true');
+      assert.ok(await problem.isHidden());
+    }
+    assert.deepEqual(posts,[]);
+  });
+  await t.test('브라우저에서 이동이 취소되면 성공을 단정하거나 다시 전송하지 않고 재시도를 허용한다',async t=>{
+    const {page:p,posts}=await visit(t);
+    await p.fill('#day','2027-02-20');
+    await p.fill('#people','2');
+    await p.fill('#task-custom','포장 문의');
+    await p.fill('#email',email);
+    await p.check('#consent');
+    await p.evaluate(()=>{
+      const form = document.querySelector('#apply');
+      form.addEventListener('submit', e => e.preventDefault(),{once:true});
+      form.requestSubmit();
+    });
+    await p.locator('#submit-btn:disabled').waitFor();
+    assert.ok(await p.isDisabled('#free'));
+    assert.ok(await p.isDisabled('#custom'));
+    await p.locator('#submit-btn:enabled').waitFor({timeout:21000});
+    assert.deepEqual(posts,[]);
+    assert.ok(await p.locator('#form-error').isVisible());
+    assert.ok(await p.isEnabled('#free'));
+    assert.ok(await p.isEnabled('#custom'));
+    assert.equal(await p.inputValue('#day'),'2027-02-20');
+    const body=await submit(p,posts);
+    assert.match(body,/포장 문의/);
+  });
+  await t.test('방문 출강은 지역과 과제, 올바른 인원을 요구한다',async t=>{
+    const {page:p,posts}=await visit(t,opening,320);
+    await p.locator('#custom').click();
+    await p.fill('#day','2027-02-24');
+    await p.fill('#email',email);
+    await p.check('#consent');
+    await p.selectOption('#mode','visit');
+    await p.selectOption('#task','direct');
+    for(const [count,area,task] of [['3','  ','마감 확인'],['3','가상시','   '],['0','가상시','문의 답변'],['1.5','가상시','공고 확인']]){
+      await p.fill('#people',count);
+      await p.fill('#area',area);
+      await p.fill('#task-custom',task);
+      await p.locator('#submit-btn').click();
+      assert.deepEqual(posts,[]);
+      assert.ok(await p.locator('#form-error').isVisible());
+    }
+  });
+  await t.test('키보드로 선택하고 제출을 두 번 눌러도 한 건만 보낸다',async t=>{
+    const {page:p,posts}=await visit(t,opening,390);
+    await p.locator('#custom').focus();
+    await p.keyboard.press('ArrowRight');
+    assert.ok(await p.isChecked('#free'));
+    await p.selectOption('#session',dates[2]);
+    await task(p);
+    await p.fill('#email',email);
+    await p.check('#consent');
+    await p.check('#follow');
+    await Promise.all([p.waitForURL(action),p.evaluate(()=>{
+      const form = document.getElementById('apply');
+      form.requestSubmit();
+      form.requestSubmit();
+    })]);
+    assert.equal(posts.length,1);
+    assert.match(new URLSearchParams(posts[0].data).get('entry.1372278933'), /2027-03-09/);
+  });
+  await t.test('무료 실습에 다른 지역과 인원이 섞이지 않고 동의가 필수다',async t=>{
+    const {page:p,posts}=await visit(t);
+    await p.locator('#custom').click();
+    await p.selectOption('#mode','visit');
+    await p.fill('#area','가상시');
+    await p.fill('#people','17');
+    await p.locator('#free').click();
+    await p.selectOption('#session',dates[0]);
+    await task(p);
+    await p.check('#follow');
+    await p.fill('#email',email);
+    assert.ok(!await p.isChecked('#consent'));
+    await p.evaluate(()=>document.querySelector('#apply').requestSubmit());
+    assert.deepEqual(posts,[]);
+    await p.check('#consent');
+    const body=await submit(p,posts);
+    assert.ok(body.startsWith('[사장님 무료 실습 신청]'));
+    assert.match(body,/2027-02-23/);
+    assert.match(body,/지원사업 공고/);
+    assert.doesNotMatch(body,/가상시|17명/);
+    await p.goBack();
+    assert.ok(await p.locator('#apply [type=submit]').isEnabled());
+  });
+  for (const mode of ['online','visit']) await t.test('출강 요청과 지역 입력 ' +mode,async t=>{
+    const {page:p,posts}=await visit(t,opening,1440);
+    await p.locator('#custom').click();
+    await p.selectOption('#mode','visit');
+    await p.fill('#area','가상시');
+    await p.selectOption('#mode',mode);
+    await p.fill('#people','3');
+    await task(p);
+    await p.fill('#task-custom','신청 조건 표로 정리');
+    await p.check('#consent');
+    await p.fill('#email','bad');
+    await p.fill('#day','2027-02-10');
+    await p.evaluate(()=>document.querySelector('#apply').requestSubmit());
+    assert.deepEqual(posts,[]);
+    await p.fill('#email',email);
+    await p.fill('#day','2027-02-01');
+    await p.evaluate(()=>document.querySelector('#apply').requestSubmit());
+    assert.deepEqual(posts,[]);
+    await p.fill('#day','2027-02-11');
+    const body=await submit(p,posts);
+    assert.ok(body.startsWith('[사장님 출강 신청]'));
+    assert.equal(body.includes('가상시'),mode==='visit');
+    assert.match(body,/2027-02-11/);
+    assert.ok(body.includes('신청 조건 표로 정리'));
+    assert.doesNotMatch(body,/2027-02-23/);
+  });
+});
