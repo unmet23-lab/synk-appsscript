@@ -13,7 +13,7 @@ test('업무 다음 일·백업 수리 근거·서로 다른 측정 기간을 PC
   fs.writeFileSync(trackFile,'# 검증용 트랙\n## 제작 업무\n- **합성 제작 확인:** 담당: 제작 담당. 남은 일: 검증용 시안을 확인한다. [결과](qa/fixture.json)\n');
   fs.writeFileSync(path.join(fixtureRoot,'docs','마케팅_정본.md'),'# 검증용 마케팅\n합성 성과 자료의 측정 기간을 확인합니다.\n');
   fs.mkdirSync(path.join(fixtureRoot,'docs','_ops','qa'));fs.writeFileSync(path.join(fixtureRoot,'docs','_ops','qa','fixture.json'),'{}');
-  for(const file of ['docs/tools/synk-tokens.css','docs/브랜드_폰트/SUIT/SUIT-Variable.woff2','docs/브랜드_폰트/InterTight/InterTight-Regular.ttf','docs/브랜드_폰트/InterTight/InterTight-Bold.ttf','docs/브랜드_폰트/DM_Mono/DMMono-Regular.ttf']){
+  for(const file of ['docs/tools/synk-tokens.css','docs/브랜드_폰트/SUIT/SUIT-Variable.woff2','docs/브랜드_폰트/InterTight/InterTight-Regular.ttf','docs/브랜드_폰트/InterTight/InterTight-Bold.ttf','docs/브랜드_폰트/InterTight/InterTight-Variable.woff2','docs/브랜드_폰트/DM_Mono/DMMono-Regular.ttf']){
     const source=path.join(ROOT,file);if(!fs.existsSync(source))continue;
     fs.mkdirSync(path.dirname(path.join(fixtureRoot,file)),{recursive:true});fs.copyFileSync(source,path.join(fixtureRoot,file));
   }
@@ -38,7 +38,7 @@ test('업무 다음 일·백업 수리 근거·서로 다른 측정 기간을 PC
     await page.goto(url,{waitUntil:'domcontentloaded'});
     const state=await page.request.get(url+'/api/state');assert.equal((await state.json()).operations.runs.length,0,'empty injected Hermes fixture');
     await page.getByRole('heading',{name:'업무 단계와 근거',exact:true}).waitFor();
-    await page.getByText('구성요소 1개 · 성공 시각과 근거',{exact:true}).click();
+    await page.getByText('구성요소 1개의 성공 시각과 근거',{exact:true}).click();
     await page.getByText(/실패 단계 보완 확인/).waitFor();
     assert.match(await page.locator('.backup-component').innerText(),/backup-repair-status\.json/);
     await page.locator('.maintenance').screenshot({path:path.join(out,'backup-work-desktop.png')});

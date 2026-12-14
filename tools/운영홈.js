@@ -63,14 +63,14 @@ function runtime(root){
   catch{return {connected:false,stale:true,tasks:[],checkedAt:null,source:'Codex 공식 작업 조회'};}
 }
 function assets(root){
-  const items=[{id:'suit',file:'docs/브랜드_폰트/SUIT/SUIT-Variable.woff2'},{id:'inter',file:'docs/브랜드_폰트/InterTight/InterTight-Regular.ttf'},{id:'inter-bold',file:'docs/브랜드_폰트/InterTight/InterTight-Bold.ttf'},{id:'mono',file:'docs/브랜드_폰트/DM_Mono/DMMono-Regular.ttf'},{id:'tokens',file:'docs/tools/synk-tokens.css'}];
+  const items=[{id:'suit',file:'docs/브랜드_폰트/SUIT/SUIT-Variable.woff2'},{id:'inter',file:'docs/브랜드_폰트/InterTight/InterTight-Regular.ttf'},{id:'inter-bold',file:'docs/브랜드_폰트/InterTight/InterTight-Bold.ttf'},{id:'inter-var',file:'docs/브랜드_폰트/InterTight/InterTight-Variable.woff2'},{id:'mono',file:'docs/브랜드_폰트/DM_Mono/DMMono-Regular.ttf'},{id:'tokens',file:'docs/tools/synk-tokens.css'},{id:'favicon',file:'docs/디자인/브랜드로고_정본_20261209/svg/favicon.svg'}];
   try{
     const token=JSON.parse(fs.readFileSync(inside(root,'docs/디자인_토큰.json'),'utf8'));
     const folder=path.posix.dirname(token['재질']['펠트']['정본사진']['평상복']);
     for(const [id,name] of [['mongle','몽글'],['kkamong','까몽'],['marin','마린']])items.push({id,name,file:folder+'/'+name+'_본체.png'});
   }catch{}
-  // 12-09 통합 로고 정본: 회사 간판 셋(SYNK, 엔터테인먼트, SHIFT)과 PULSE 서비스 로고, 밝은 바탕용 검정 판
-  for(const [id,name] of [['synk','master'],['synk-entertainment','entertainment'],['synk-shift','shift'],['synk-pulse','pulse']])items.push({id:id+'-logo',file:'docs/디자인/브랜드로고_정본_20261209/svg/synk-'+name+'-dark.svg'});
+  // 12-09 통합 로고 정본: 회사 간판 셋(SYNK, 엔터테인먼트, SHIFT)과 PULSE 서비스 로고. 밝은 바탕용 검정 판과 어두운 바탕용 흰 판
+  for(const [id,name] of [['synk','master'],['synk-entertainment','entertainment'],['synk-shift','shift'],['synk-pulse','pulse']])items.push({id:id+'-logo',file:'docs/디자인/브랜드로고_정본_20261209/svg/synk-'+name+'-dark.svg'},{id:id+'-logo-white',file:'docs/디자인/브랜드로고_정본_20261209/svg/synk-'+name+'-white.svg'});
   return items;
 }
 function state(root,{backupRoot,hermesHome=path.resolve(root)===DEFAULT_ROOT?path.join(process.env.LOCALAPPDATA||os.homedir(),'hermes'):null,snsCacheFile}={}){

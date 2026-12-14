@@ -1,3 +1,43 @@
 <!doctype html>
-<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>SYNK 운영 홈</title><link rel="stylesheet" href="/asset/tokens"><link rel="stylesheet" href="/style.css"><script type="module" src="/app.js"></script></head>
-<body><a class="skip" href="#main">본문으로 이동</a><div class="layout"><aside class="sidebar"><a class="identity" href="#home" aria-label="SYNK 운영 홈"><img src="/asset/synk-logo" alt="SYNK"><span>운영 홈</span></a><nav id="nav" aria-label="운영 분야"></nav><div class="side-foot"><span class="connection-dot"></span><span id="connection">원문 연결 중</span><small>이 노트북에서만 열립니다</small></div></aside><div class="workspace"><header class="topbar"><button id="menu" class="icon-button" aria-label="메뉴 열기" aria-expanded="false">☰</button><div id="breadcrumb">운영 홈</div><label class="search"><span>자료 찾기</span><input id="search" type="search" placeholder="정본 안에서 검색" aria-label="정본 안에서 검색"><kbd>/</kbd></label><button id="refresh" class="quiet-button">새로 확인</button></header><div id="notice" role="status" aria-live="polite"></div><main id="main" tabindex="-1"><div class="loading">현재 원문을 읽고 있습니다.</div></main><footer id="footer"></footer></div></div></body></html>
+<html lang="ko" data-skin="dark" data-side="full"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="color-scheme" content="dark"><title>SYNK 운영 홈</title><link rel="icon" href="/asset/favicon" type="image/svg+xml"><link rel="stylesheet" href="/style.css"><script type="module" src="/app.js"></script></head>
+<body>
+<button class="skip" type="button" id="skip">본문으로 이동</button>
+<header class="titlebar">
+  <div class="tb-side">
+    <a class="tb-logo" href="#home" aria-label="SYNK 운영 홈, 한눈에 보기로"><img id="logo" src="/asset/synk-logo-white" alt="SYNK" width="52" height="13"><span>운영 홈</span></a>
+    <button class="ib" id="menu" type="button" aria-label="메뉴 접기" title="메뉴 접기와 펴기 ([)" aria-expanded="true"><svg class="ic" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3.5" y="4.5" width="17" height="15" rx="2"/><path d="M9.5 4.5v15"/></svg></button>
+  </div>
+  <div class="tb-find"><button class="find" id="find" type="button" aria-haspopup="dialog" aria-label="찾기와 명령 열기, Ctrl K"><svg class="ic" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4.5 4.5"/></svg><span>분야, 원문, 본문 찾기</span><kbd>Ctrl</kbd><kbd>K</kbd></button></div>
+  <div class="tb-main">
+    <button class="ib" id="back" type="button" aria-label="뒤로" title="뒤로 (Alt ←)"><svg class="ic" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m14.5 6-6 6 6 6"/></svg></button>
+    <button class="ib" id="fwd" type="button" aria-label="앞으로" title="앞으로 (Alt →)"><svg class="ic" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9.5 6 6 6-6 6"/></svg></button>
+    <span class="tb-title" id="tb-title">운영 홈</span>
+    <span class="tb-gap"></span>
+    <button class="ib" id="refresh" type="button" aria-label="새로 확인" title="새로 확인"><svg class="ic" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19.5 12a7.5 7.5 0 1 1-2.2-5.3"/><path d="M19.5 4.5v4.2h-4.2"/></svg></button>
+    <button class="ib" id="skin" type="button" aria-label="낮 화면으로" title="낮 화면으로"></button>
+  </div>
+</header>
+<aside class="sidebar" id="sidebar" aria-label="운영 분야"><nav class="nav" id="nav"></nav></aside>
+<section class="list" id="list" aria-labelledby="lh-title">
+  <div class="lhead"><h2 class="lh-title" id="lh-title">읽는 중</h2><span class="lh-n" id="lh-n"></span><div class="lh-act" id="lh-act"></div></div>
+  <label class="lfilter" id="lfilter" hidden><svg class="ic" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4.5 4.5"/></svg><input id="lf-input" type="search" placeholder="이 목록에서 거르기" aria-label="이 목록에서 거르기" autocomplete="off" spellcheck="false"></label>
+  <div class="pane-scroll" id="rows"></div>
+</section>
+<div class="grip" id="grip" role="separator" aria-orientation="vertical" aria-label="목록 너비" tabindex="0" title="끌어서 목록 너비 바꾸기, 두 번 누르면 처음대로"></div>
+<main class="detail" id="detail">
+  <div class="dbar" id="dbar"></div>
+  <div class="dscroll" id="dscroll" tabindex="-1"><div class="dpad"><p class="loading">현재 원문을 읽고 있습니다.</p></div></div>
+</main>
+<aside class="aside" id="aside" aria-label="속성"></aside>
+<footer class="statusbar" id="status"></footer>
+<div class="scrim" id="scrim" hidden></div>
+<div class="palette" id="palette" hidden role="dialog" aria-modal="true" aria-label="찾기와 명령">
+  <div class="p-input"><svg class="ic" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4.5 4.5"/></svg><input id="p-input" type="text" role="combobox" aria-expanded="true" aria-controls="p-list" aria-autocomplete="list" autocomplete="off" spellcheck="false" placeholder="갈 곳, 원문 이름, 본문 낱말을 적으세요"></div>
+  <div class="p-list" id="p-list" role="listbox" aria-label="찾은 것"></div>
+  <div class="p-foot"><span><kbd>↑</kbd><kbd>↓</kbd> 고르기</span><span><kbd>Enter</kbd> 열기</span><span><kbd>Esc</kbd> 닫기</span><span class="p-tip">초성으로도 찾습니다</span></div>
+</div>
+<div class="menu" id="ctxmenu" hidden role="menu" aria-label="바로 할 일"></div>
+<div class="keys" id="keys" hidden role="dialog" aria-modal="true" aria-labelledby="keys-h"><div class="keys-head"><h2 id="keys-h">단축키</h2><button class="ib" id="keys-x" type="button" aria-label="단축키 안내 닫기"><svg class="ic" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6.5 6.5l11 11M17.5 6.5l-11 11"/></svg></button></div><div class="keys-body" id="keys-body"></div></div>
+<div class="tip" id="tip" role="tooltip" hidden></div>
+<div class="toasts" id="toasts" aria-live="polite"></div>
+</body></html>
