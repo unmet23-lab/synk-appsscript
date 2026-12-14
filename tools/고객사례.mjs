@@ -28,10 +28,11 @@ export const COPY_FILE = path.join(ROOT, 'docs/마케팅/고객사례/화면문�
 const SHELL_PAGE = 'guides/ai-video-ad-cost/index.html';
 const SITE = 'https://synk.im';
 
+// 부서 이름표는 최신 조직 정본(docs/오리진/조직과_홈페이지_20261213.md)과 홈페이지 부서 설명을 따른다.
 export const TEAMS = Object.freeze({
   PULSE: { kick: 'PULSE', hub: '광고 제작(PULSE)', service: '광고 제작 PULSE', serviceUrl: '/studio/', tool: '60초 광고 견적 진단', toolUrl: '/studio/fit/', guide: 'AI 모델 광고 비용과 제작 절차', guideUrl: '/guides/ai-video-ad-cost/', og: '/assets/v13/og/studio-ko.jpg' },
-  ACADEMY: { kick: 'ACADEMY', hub: 'AI 활용 강의(ACADEMY)', service: 'AI 활용 강의', serviceUrl: '/ai/', tool: '내 업무 3분 웹 실습', toolUrl: '/shift/ai-one-task/', guide: '기업과 기관 AI 실무 출강', guideUrl: '/guides/company-ai-training/', og: '/assets/v13/og/ai-one-task.jpg' },
-  LIFE: { kick: 'LIFE', hub: '한국어 교육(LIFE)', service: '한국어 교육', serviceUrl: '/korean/', tool: '오늘의 관용구 세 문제', toolUrl: '/korean/idioms/', guide: 'TOPIK 4급 공부 순서와 드라마 회화', guideUrl: '/guides/topik-4-study-roadmap/', og: '/assets/v13/og/korean-idioms.jpg' },
+  ACADEMY: { kick: 'ACADEMY', hub: 'AI 실무 교육(ACADEMY)', service: 'AI 실무 교육 ACADEMY', serviceUrl: '/ai/', tool: '내 업무 3분 웹 실습', toolUrl: '/shift/ai-one-task/', guide: '기업과 기관 AI 실무 출강', guideUrl: '/guides/company-ai-training/', og: '/assets/v13/og/ai-one-task.jpg' },
+  LIFE: { kick: 'LIFE', hub: '한국 유학과 어학 준비(LIFE)', service: '한국 유학과 어학 준비 LIFE', serviceUrl: '/korean/', tool: '오늘의 관용구 세 문제', toolUrl: '/korean/idioms/', guide: 'TOPIK 4급 공부 순서와 드라마 회화', guideUrl: '/guides/topik-4-study-roadmap/', og: '/assets/v13/og/korean-idioms.jpg' },
   PRODUCTS: { kick: 'PRODUCTS', hub: '1인 사업자 PC 앱 솔리오(PRODUCTS)', service: '1인 사업자 PC 앱 솔리오', serviceUrl: '/shift/solio/', tool: '내 업무 3분 웹 실습', toolUrl: '/shift/ai-one-task/', guide: '1인 사업자 AI 업무 자동화', guideUrl: '/guides/solo-ai-automation/', og: '/assets/v13/og/shift-ko.jpg' },
 });
 export const CONSENTS = Object.freeze({ anonymous: '업종과 익명 공개', named: '브랜드명 공개' });

@@ -153,8 +153,8 @@ test('가이드 쪽 틀로 허브와 사례 쪽을 짓고 글을 안전하게 �
   const hub = fs.readFileSync(path.join(out, 'cases/index.html'), 'utf8');
   assert.match(hub, /<link rel="canonical" href="https:\/\/synk\.im\/cases\/">/);
   assert.equal((hub.match(/<a href="\/cases\/[a-z0-9-]+\/"><span class="no">/g) || []).length, 2);
-  assert.match(hub, /<p class="sub">광고 제작\(PULSE\), AI 활용 강의\(ACADEMY\) 고객이 남긴/, '허브 소개는 실린 팀만 밝힌다');
-  assert.doesNotMatch(hub, /한국어 교육\(LIFE\)|\{팀목록\}/);
+  assert.match(hub, /<p class="sub">광고 제작\(PULSE\), AI 실무 교육\(ACADEMY\) 고객이 남긴/, '허브 소개는 실린 팀만 밝힌다');
+  assert.doesNotMatch(hub, /\(LIFE\)|\{팀목록\}/);
   for (const html of [page, hub]) assert.equal(html.replace(/\r\n/g, '').includes('\n'), false, '줄끝이 틀과 같다');
   for (const html of [page, hub]) assert.doesNotMatch(html.slice(html.indexOf('<main')), /[·—]/, '우리 화면 글에 가운뎃점과 줄표가 없다');
 });
