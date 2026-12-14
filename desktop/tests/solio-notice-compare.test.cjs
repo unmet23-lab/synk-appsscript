@@ -7,6 +7,24 @@ const plan = Object.freeze({industry: '제조업', products: '원목 가구'});
 const invalid = {ok: false, code: 'VALUE'};
 const noPlan = {ok: false, code: 'NO_PLAN'};
 
+test('공고 앞머리 기호와 번호가 붙어도 원래 줄과 조건 단서를 보존한다', () => {
+  for (const prefix of ['○ ', '□', '- ', '• ', '※ ', 'ㅇ ', 'o ', '①', '1. ', '12)', '(3) ', 'ㆍ ', '가. ', '나)']) {
+    const r = compareNotice(plan, [
+      prefix + '업종: 제조업', '', prefix + '제품： 원목 가구',
+      prefix + '제출서류: 신청서, 필요 시 확인서', prefix + '구비서류: 사업자등록증',
+      prefix + '제외 업종: 제조업', '미포함 상품: 원목 가구',
+    ].join('\n'));
+    assert.deepEqual(r.comparisons, [
+      {line: 1, field: 'industry', status: 'sameText'}, {line: 3, field: 'products', status: 'sameText'},
+    ], prefix);
+    assert.deepEqual(r.preparation, [
+      {line: 1, kind: 'condition'}, {line: 3, kind: 'condition'},
+      {line: 4, kind: 'documents'}, {line: 5, kind: 'documents'},
+      {line: 6, kind: 'source'}, {line: 7, kind: 'source'},
+    ], prefix);
+  }
+});
+
 test('원문에 빈 줄, 탭, 다른 줄바꿈이 섞여도 줄 번호와 조건부 서류가 보존된다', () => {
   const text = '\r\n업태 :\t제조업\r\n \t \n제품： 원목 가구\r제출서류: 신청서, 해당 시 실적 증빙\n제외: 중복 신청\n';
   assert.deepEqual(compareNotice(plan, text), {

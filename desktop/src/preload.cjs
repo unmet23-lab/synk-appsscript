@@ -662,6 +662,14 @@ contextBridge.exposeInMainWorld('synkDesktop',Object.freeze({
     const reqStamp=input=>solioPlain(input)&&typeof input.sessionStamp==='string'&&STAMP_RE.test(input.sessionStamp)?input.sessionStamp:null;
     return Object.freeze({
       snapshot:()=>ipcRenderer.invoke('synk:solio-canon-snapshot'),
+      compareNotice:input=>{
+        const st=reqStamp(input);
+        if(!st||Object.keys(input).length!==3||!['text','expectedVersion','sessionStamp'].every(k=>Object.hasOwn(input,k)))return solioInvalid();
+        const {text,expectedVersion}=input;
+        if(!ver(expectedVersion)||typeof text!=='string'||text.length>20000||!text.trim()||
+          /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f-\u009f\u2028\u2029]/.test(text)||text.split(/\r\n?|\n/).length>300)return solioInvalid();
+        return go('compareNotice',{text,expectedVersion,sessionStamp:st});
+      },
       save:input=>{
         const st=reqStamp(input);
         if(!st||!ver(input.expectedVersion)||!solioPlain(input.canon)||!plainDeep(input.canon))return solioInvalid();

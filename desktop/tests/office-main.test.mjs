@@ -306,8 +306,10 @@ test('roots: adding opens the chooser and hands over the one chosen folder; remo
 
 test('an account change or sign-out reaches the office, a same-account renewal does not clear it, and quitting closes it', () => {
   const changed = [];
+  const canonSessions = [];
   let identityRefreshes = 0, cardRefreshes = 0, ideaRefreshes = 0;
   const ctx = {
+    scheduleRevenueCheck() {},
     careNotifications: null, pulseApp: null, workspaceApp: null, followWorkspaceNow() {}, syncCompanyEntry() {}, scheduleHiddenAuthRetry() {}, syncTrayApps: async () => {},
     window: null, trustedEntry: () => false, entry: '', runtime: { clientId: 'platform' },
     renewing: null, renewingAccount: () => ctx.renewing, ideaOffice: null,
@@ -320,6 +322,7 @@ test('an account change or sign-out reaches the office, a same-account renewal d
   ctx.cardReconciliation = { sync: () => { cardRefreshes++; } };
   ctx.ideaOffice = { loginChanged: () => { ideaRefreshes++; } };
   ctx.chatgptConnection = { accountChanged: () => { identityRefreshes++; } };
+  ctx.solioDesignAccountChanged = state => canonSessions.push([state.signedIn, state.account?.synk_user_id, state.sessionGeneration]);
   ctx.applyHandWiredAuth(signedIn(YUHO), { accountData: true });
   ctx.applyHandWiredAuth(signedIn(OTHER), { accountData: true });
   ctx.renewing = OTHER.synk_user_id;
@@ -334,6 +337,10 @@ test('an account change or sign-out reaches the office, a same-account renewal d
   assert.equal(cardRefreshes, changed.length, 'each published account transition reaches card reconciliation');
   assert.equal(identityRefreshes, changed.length, 'each published account transition reaches the identity connection');
   assert.equal(ideaRefreshes, changed.length, 'each published account transition reaches the idea session');
+  assert.deepEqual(canonSessions, [
+    [true, YUHO.synk_user_id, 1], [true, OTHER.synk_user_id, 1], [false, undefined, 1],
+    [false, undefined, undefined], [true, undefined, undefined], [true, YUHO.synk_user_id, 2],
+  ], 'the design service sees the full sequence including account changes, renewal, sign-out and fresh sign-in');
 
   // 끝낼 때: 정리 목록(quitSteps)의 사무실 줄이 서비스를 닫고 비워 둔다. 만들지 않았으면 줄이 없다
   const closed = [], quitCtx = { officeService: { close: () => closed.push(true) } };

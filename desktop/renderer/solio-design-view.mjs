@@ -11,6 +11,7 @@ import {
   mcpScene, bridgeState, failText, MICRO, CANON_TEXT, STUDIO_TEXT, BRAND_TEXT, REFS_TEXT, MCP_TEXT, studioDrafts,
   packScene, packUpdateRequest, packModuleOf, packChoiceOf, PACK_UI, PACK_TEXT,
 } from './solio-design-model.mjs';
+import { createSolioNoticeView } from './solio-notice-view.mjs';
 
 function h(doc, tag, attrs = {}, ...kids) {
   const el = doc.createElement(tag);
@@ -49,7 +50,7 @@ export function mountSolioDesign(host, {
   const clip = () => clipboard || globalThis.navigator?.clipboard || null;
   host.classList.add('sdz-host');
   let disposed = false, shown = false, wasHidden = false, room = 'design-studio', gen = 0, activeMember = null;
-  const canon = { snap: null, loading: false, queued: false, stale: false, promise: null, draft: null, editBase: null, ui: { ...CANON_UI, guided: false }, busy: false };
+  const canon = { snap: null, loading: false, queued: false, stale: false, readFailed: false, promise: null, draft: null, editBase: null, ui: { ...CANON_UI, guided: false }, busy: false };
   const design = { snap: null, loading: false, queued: false, stale: false, promise: null, sessionStamp: null };
   let studioUi = { ...STUDIO_UI };
   let brandUi = { ...BRAND_UI };
@@ -69,8 +70,32 @@ export function mountSolioDesign(host, {
     return typeof raw === 'string' && raw ? raw : null;
   };
   let pvKey = '';
+  const noticeView = createSolioNoticeView({
+    doc,
+    clip,
+    compareNotice: args => call(canonApi, 'compareNotice', args),
+    getCanonState: () => ({
+      available: Boolean(canonApi && typeof canonApi.compareNotice === 'function'),
+      active: Boolean(!disposed && shown && room === 'design-canon'),
+      member: activeMember,
+      readFailed: Boolean(canon.readFailed),
+      reloading: Boolean(canon.loading),
+      snap: canon.readFailed ? { ok: false } : canon.snap,
+      sessionStamp: !canon.readFailed && canon.snap?.ok !== false
+        ? (typeof canon.snap?.sessionStamp === 'string' && canon.snap.sessionStamp
+          ? canon.snap.sessionStamp
+          : (typeof canon.editStamp === 'string' ? canon.editStamp : null))
+        : null,
+      dirty: Boolean(canon.editBase && canon.draft && canonDirty(canon.editBase, canon.draft)),
+      busy: Boolean(canon.busy),
+      conflict: Boolean(canon.ui?.conflict),
+    }),
+    onAuthFail: () => { resetMemberState({ fail: true }); paint(); },
+    onConflict: () => { void loadCanon(); },
+  });
   function resetMemberState({ fail = false } = {}) {
     canon.snap = fail ? { ok: false } : null;
+    canon.readFailed = Boolean(fail);
     design.snap = fail ? { ok: false } : null;
     design.sessionStamp = null;
     canon.draft = null; canon.editBase = null; canon.editStamp = null; canon.ui = { ...CANON_UI, guided: false }; canon.busy = false;
@@ -85,6 +110,7 @@ export function mountSolioDesign(host, {
     for (const k of Object.keys(notes)) notes[k] = '';
     pvKey = '';
     if (fail) activeMember = null;
+    noticeView.reset();
   }
 
   /* ── 본체 부르기 ── */
@@ -92,22 +118,31 @@ export function mountSolioDesign(host, {
     if (!api || typeof api[method] !== 'function') return { ok: false, code: 'UNAVAILABLE' };
     try { const r = await api[method](args); return isObj(r) ? r : { ok: r !== false }; } catch { return { ok: false, code: 'FAILED' }; }
   }
-  function takeCanon(snap, { force = false } = {}) {
+  function takeCanon(snap, { force = false, fromSnapshot = false } = {}) {
     if (!isObj(snap)) return;
-    canon.snap = { ...(canon.snap || {}), ...snap };
+    const prevStamp = typeof canon.snap?.sessionStamp === 'string' && canon.snap.sessionStamp
+      ? canon.snap.sessionStamp
+      : (typeof canon.editStamp === 'string' && canon.editStamp ? canon.editStamp : null);
+    const nextStamp = typeof snap.sessionStamp === 'string' && snap.sessionStamp
+      ? snap.sessionStamp
+      : (fromSnapshot ? null : prevStamp);
+    canon.readFailed = false;
+    const baseSnap = canon.snap?.ok === false ? null : canon.snap;
+    canon.snap = { ...(baseSnap || {}), ...snap, sessionStamp: nextStamp };
     const latest = normalizeCanon(snap.canon ?? canon.snap.canon);
     // 고치던 것이 없으면 새 판을 그대로 받는다. 고치던 것이 있으면 손님의 글을 지키고, 저장 때 버전 충돌로 알린다
     if (force || !canon.draft || !canon.editBase || !canonDirty(canon.editBase, canon.draft)) {
       canon.draft = latest;
       canon.editBase = latest;
-      const st = typeof snap.sessionStamp === 'string' ? snap.sessionStamp : (typeof canon.snap?.sessionStamp === 'string' ? canon.snap.sessionStamp : null);
-      if (st || force) canon.editStamp = st;
+      if (nextStamp || force || fromSnapshot) canon.editStamp = nextStamp;
     }
+    noticeView.onCanonLoaded({ ok: true });
   }
   async function loadCanon() {
     if (!canonApi || disposed) return;
     if (canon.loading) { canon.queued = true; return canon.promise; }
     canon.loading = true;
+    noticeView.sync();
     const my = gen;
     const run = (async () => {
       try {
@@ -124,14 +159,21 @@ export function mountSolioDesign(host, {
               if (activeMember && activeMember !== member) { resetMemberState(); switched = true; }
               activeMember = member;
             }
-            takeCanon(r, { force: switched });
+            takeCanon(r, { force: switched, fromSnapshot: true });
           } else {
-            canon.snap = canon.snap || { ok: false };
+            canon.readFailed = true;
+            if (!canon.draft || !canon.editBase || !canonDirty(canon.editBase, canon.draft)) {
+              canon.snap = { ok: false };
+              canon.draft = null;
+              canon.editBase = null;
+              canon.editStamp = null;
+            }
+            noticeView.onCanonLoaded({ ok: false });
           }
           paint();
         } while (!disposed && my === gen && canon.queued);
       } finally {
-        if (my === gen) { canon.loading = false; canon.promise = null; }
+        if (my === gen) { canon.loading = false; canon.promise = null; noticeView.sync(); }
       }
     })();
     canon.promise = run;
@@ -171,7 +213,7 @@ export function mountSolioDesign(host, {
     design.promise = run;
     return run;
   }
-  if (typeof canonApi?.onChanged === 'function') { try { const off = canonApi.onChanged(() => { if (disposed) return; if (shown) void loadCanon(); else canon.stale = true; }); if (typeof off === 'function') offs.push(off); } catch { /* 알림이 없어도 연다 */ } }
+  if (typeof canonApi?.onChanged === 'function') { try { const off = canonApi.onChanged(() => { if (disposed) return; noticeView.onCanonChanged({ loading: shown }); if (shown) void loadCanon(); else canon.stale = true; }); if (typeof off === 'function') offs.push(off); } catch { /* 알림이 없어도 연다 */ } }
   if (typeof designApi?.onChanged === 'function') { try { const off = designApi.onChanged(() => { if (disposed) return; if (shown) void loadDesign(); else design.stale = true; }); if (typeof off === 'function') offs.push(off); } catch { /* 알림이 없어도 연다 */ } }
 
   /* ── 작은 그리기 도우미 ── */
@@ -312,7 +354,7 @@ export function mountSolioDesign(host, {
     if (stState === 'error') return [head(CANON_TEXT.title, CANON_TEXT.sub), ...errorBody(canon.snap, 'retry-canon')];
     const sc = canonScene({ ...canon.snap, canon: canon.editBase }, canon.draft, { ...canon.ui, busy: canon.busy });
     const a = sc.actions, r = sc.readiness;
-    const out = [head(sc.title, sc.sub)];
+    const out = [head(sc.title, sc.sub), noticeView.render()];
     out.push(h(doc, 'div', { class: 'sdz-gauge' },
       h(doc, 'p', { class: 'sdz-gauge-t' }, h(doc, 'span', { class: 'sdz-num' }, r.pctText), r.missingText ? h(doc, 'span', { class: 'sdz-gauge-m' }, r.missingText) : null),
       h(doc, 'div', { class: 'sdz-bar', role: 'progressbar', 'aria-valuemin': '0', 'aria-valuemax': '100', 'aria-valuenow': String(r.score), 'aria-label': r.pctText }, h(doc, 'i', { style: `width:${r.score}%` }))));
@@ -1065,6 +1107,7 @@ export function mountSolioDesign(host, {
       canon.draft = setCanonField(canon.draft, el.dataset.path, v);
       const save = host.querySelector('[data-act="canon-save"]');
       if (save) save.disabled = canon.busy || !canonDirty(canon.editBase, canon.draft);
+      noticeView.sync();
     } else if (f === 'refs-url' || f === 'refs-label') {
       refsUi[f === 'refs-url' ? 'url' : 'label'] = v;
       const add = host.querySelector('[data-act="refs-add"]');
@@ -1197,6 +1240,7 @@ export function mountSolioDesign(host, {
       const next = designRoomOf(key);
       const first = !shown;
       const moved = next !== room;
+      if (next !== 'design-canon') noticeView.reset();
       shown = true; room = next;
       // 컨트롤러는 자주 다시 그린다. 같은 방이면 다시 세우지 않는다(판이 바뀌면 판을 읽은 쪽이 그린다)
       if (!first && !moved && !wasHidden) return;
@@ -1204,18 +1248,18 @@ export function mountSolioDesign(host, {
       if (first || moved) host.scrollTop = 0;
       if (first) { canon.stale = false; design.stale = false; void loadCanon(); void loadDesign(); }
       else {
-        if (canon.stale) { canon.stale = false; void loadCanon(); }
+        if (canon.stale || (next === 'design-canon' && (canon.readFailed || canon.snap?.ok === false))) { canon.stale = false; void loadCanon(); }
         if (design.stale) { design.stale = false; void loadDesign(); }
       }
       paint();
     },
-    hide() { if (shown) wasHidden = true; shown = false; },
+    hide() { if (shown) wasHidden = true; shown = false; noticeView.reset(); },
     room: () => room,
     title: () => host.querySelector('.sdz-title'),
     refresh() { if (!disposed) { void loadCanon(); void loadDesign(); } },
     dispose() {
       if (disposed) return;
-      disposed = true; gen += 1;
+      disposed = true; gen += 1; noticeView.dispose();
       for (const off of offs.splice(0)) { try { off(); } catch { /* 이미 끊겼다 */ } }
       try { ro?.disconnect(); } catch { /* 이미 끊겼다 */ }
       try { void audioCtx?.close?.(); audioCtx = null; } catch { /* 이미 닫혔다 */ }

@@ -800,7 +800,7 @@ function solioDesignStart(service){
   }).finally(()=>{solioDesignStarting=null;});
   return solioDesignStarting;
 }
-const SOLIO_CANON_ACTIONS=new Set(['save','importBizplan','guideDraft','strengthen','revert','exportMarkdown','sendToBizplan']);
+const SOLIO_CANON_ACTIONS=new Set(['save','importBizplan','guideDraft','strengthen','revert','exportMarkdown','sendToBizplan','compareNotice']);
 const SOLIO_CANON_MUTATING=new Set(['save','importBizplan','guideDraft','strengthen','revert','sendToBizplan']);
 const SOLIO_DESIGN_ACTIONS=new Set(['generate','selectDraft','revise','revert','exportHtml','exportReact','checkSlop','setPreference','brandGenerate','brandConfirm','brandImportOffice','refsSelect','refsApplyPreset','refsAutoPick','refsAdd','refsRemove','packGenerate','packUpdate','packExport','mcpConnect','mcpDisconnect','mcpRotateToken','mcpSkillText','mcpSaveSkill']);
 const SOLIO_DESIGN_MUTATING=new Set(['generate','selectDraft','revise','revert','setPreference','brandGenerate','brandConfirm','brandImportOffice','refsSelect','refsApplyPreset','refsAutoPick','refsAdd','refsRemove','packGenerate','packUpdate','mcpConnect','mcpDisconnect','mcpRotateToken']);

@@ -12,6 +12,7 @@ const fs = require('./write-guard.cjs').fsp;
 const path = require('node:path');
 const {randomUUID} = require('node:crypto');
 const C = require('./solio-design-common.cjs');
+const {compareNotice: comparePlanText} = require('./solio-notice-compare.cjs');
 const {safeHttpsUrl, makeFact, missingFact, FIELD_NAMES, LIMITS: PROFILE_LIMITS} = require('./bizplan-profile-schema.cjs');
 
 const {clean, cleanMulti, scrub, fail, plainObject} = C;
@@ -1204,6 +1205,21 @@ function createSolioCanon({userData, getAuthState, llm = null, getLlm = null, sa
         ai: describeAi()};
     });
   }
+  // 화면의 초안이나 다른 회원의 경로를 받지 않고, 현재 로그인 회차에 저장된 두 칸만 읽는다.
+  async function compareNotice(input) {
+    if (!plainObject(input) || Object.keys(input).length !== 3 ||
+        !['text', 'expectedVersion', 'sessionStamp'].every(k => Object.hasOwn(input, k))) return {ok: false, code: 'VALUE'};
+    const {text, expectedVersion, sessionStamp} = input;
+    if (!Number.isSafeInteger(expectedVersion) || expectedVersion < 0 || typeof text !== 'string' || text.length > 20000) {
+      return {ok: false, code: 'VALUE'};
+    }
+    return authorized(async who => {
+      const saved = await readCanon(who);
+      if (saved.version !== expectedVersion) return {ok: false, code: 'VERSION_CONFLICT'};
+      const result = comparePlanText({industry: saved.identity.industry, products: saved.essence.products}, text);
+      return result.ok ? {...result, expectedVersion, sessionStamp} : result;
+    }, {sessionStamp, requireStamp: true});
+  }
   function describeAi() {
     const l = llmOf();
     try { return l?.describe ? l.describe() : {mode: l ? 'unknown' : 'none'}; } catch { return {mode: 'none'}; }
@@ -1400,7 +1416,7 @@ function createSolioCanon({userData, getAuthState, llm = null, getLlm = null, sa
     clearPendingExports();
     lastLoginKey = null;
   }
-  return {snapshot, save, importBizplan, guideDraft, strengthen, revert, exportMarkdown, sendToBizplan, brief, accountChanged, root};
+  return {snapshot, compareNotice, save, importBizplan, guideDraft, strengthen, revert, exportMarkdown, sendToBizplan, brief, accountChanged, root};
 }
 
 /* 디자인실 · 외부 MCP용 확장 브리프: 5필드 + 정본의 나머지 칸. 정본이 비어도 원클릭 · 부서 계획서로 보충한다 */

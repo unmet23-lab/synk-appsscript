@@ -1,0 +1,502 @@
+{
+  "platform": "win32-x64",
+  "scope": "local application extracted from Windows installer in isolated data folder",
+  "fixtures": [
+    "account",
+    "file picker",
+    "business plan scoring",
+    "clipboard"
+  ],
+  "publicRelease": false,
+  "osInstallation": false,
+  "format": [
+    "ok",
+    "version",
+    "industry",
+    "products"
+  ],
+  "candidate": true,
+  "version": "0.5.56",
+  "sourceHash": "b43c52375b0802a27aeb53b2b83efa306a09412fcbf96a2046fdfecd3df9e5c7",
+  "installerSha256": "a6c45580f237f08680bea3ba61afc4ca381744cbd7cd11b1244f3562eec049a9",
+  "asarSha256": "bd4c12f018fef3c941a850f7028ca9f075e8cbb2cb4363c8eb03d41d163e0864",
+  "verified": [
+    {
+      "file": "src/solio-notice-compare.cjs",
+      "lfSha256": "dd73365cdfb1ef5fc4f5b94c4edd0de356e06a796d3f4740398b2cf688c487ca"
+    },
+    {
+      "file": "src/solio-canon.cjs",
+      "lfSha256": "7acfa338610ad984ae28b057388da349f3334375bba0d979ebfc3c3224abb02f"
+    },
+    {
+      "file": "src/main.cjs",
+      "lfSha256": "8f484760e4124f830c2de2bcfe939deabe60f48741bca49906d0b4c7d590e76c"
+    },
+    {
+      "file": "src/preload.cjs",
+      "lfSha256": "2e1ca77d307ac5f348123344992770b1605ce61be6b693e00fe8579d5c99e7ba"
+    },
+    {
+      "file": "renderer/solio-design-view.mjs",
+      "lfSha256": "eecf8613e426721f0d60eb5216f29610bd7e4dcac812359e17c55c1aa880d4be"
+    },
+    {
+      "file": "renderer/solio-notice-view.mjs",
+      "lfSha256": "f86eb2142e165a6a94c301a4272717bbd13ab7d21eae125cfec2471d0a5ea107"
+    },
+    {
+      "file": "renderer/solio-design.css",
+      "lfSha256": "7a11413e086200cac4edc6f24581d20304d095fc04277fb8edeb166dfc262b77"
+    }
+  ],
+  "extractedSha256": {
+    "backend": "6b1685e258414b71bd49521a258e61826e7bc1b4f7e46e69ab58064626d10312",
+    "SYNKPlatformPreview.exe": "499b9aa692193a103bcf0e0478e1be42e87477c7ebb0a197d0af7ba46efa9bac",
+    "resources/app.asar": "bd4c12f018fef3c941a850f7028ca9f075e8cbb2cb4363c8eb03d41d163e0864",
+    "resources/synk-install.json": "e004f16643213fe8d6b58da84eec2523ee0cd0233412966bd0696f9b39f60bb7"
+  },
+  "runs": [
+    {
+      "checkedAt": "2026-12-14T12:39:50.505Z",
+      "pid": 18604,
+      "normalQuit": true,
+      "exitCode": 0,
+      "packaged": true,
+      "unchanged": true,
+      "checks": [
+        "빈 정본에서 시작",
+        "두 칸 저장과 다시 읽기",
+        "본체의 창 통신",
+        "열기 초점 유지",
+        "이전 공고는 남지 않음",
+        "대조 결과와 서류",
+        "처음에는 아무 항목도 체크하지 않음",
+        "준비 확인",
+        "원문을 빠짐없이 복사",
+        "체크 상태 복사",
+        "공고에 없는 정본 값은 복사하지 않음",
+        "목록을 화면 안으로 스크롤 1440",
+        "width 1440",
+        "목록을 화면 안으로 스크롤 390",
+        "width 390",
+        "초과 원문은 잘라 쓰지 않음",
+        "닫기 초점 유지",
+        "닫으면 내용 소거",
+        "종료 직전 대조 결과와 체크를 열어 둠"
+      ],
+      "before": [
+        true,
+        0,
+        "",
+        ""
+      ],
+      "after": [
+        true,
+        1,
+        "교육 서비스",
+        "수업 자료"
+      ],
+      "comparison": {
+        "ok": true,
+        "comparisons": [
+          {
+            "line": 1,
+            "field": "industry",
+            "status": "sameText"
+          },
+          {
+            "line": 2,
+            "field": "products",
+            "status": "differentText"
+          }
+        ],
+        "preparation": [
+          {
+            "line": 1,
+            "kind": "condition"
+          },
+          {
+            "line": 2,
+            "kind": "condition"
+          },
+          {
+            "line": 4,
+            "kind": "documents"
+          },
+          {
+            "line": 5,
+            "kind": "source"
+          }
+        ]
+      },
+      "clipboardFixture": "공고 대조\n이 도구는 글자 일치 여부만 비교합니다. 지원 자격 판정, 공고 자동 수집, 첨부 파일 열람은 지원하지 않으므로 공고 원문과 첨부 파일을 직접 확인해 주세요.\n\n준비 목록 (4개 중 1개 준비 완료)\n- [x] 조건 항목 | 1번째 줄: ○ 업종: 교육 서비스\n- [ ] 조건 항목 | 2번째 줄: □ 제품: 동화책\n- [ ] 제출 서류 | 4번째 줄: - 제출서류: 사업자등록증\n- [ ] 원문 위치 | 5번째 줄: 소재지: 공고 원문 확인",
+      "sizes": [
+        {
+          "width": 1440,
+          "doc": 1440,
+          "host": 1430,
+          "scroll": 1430,
+          "overflow": [],
+          "checklist": [
+            [
+              330,
+              375
+            ],
+            [
+              395,
+              440
+            ],
+            [
+              460,
+              505
+            ],
+            [
+              526,
+              571
+            ]
+          ]
+        },
+        {
+          "width": 390,
+          "doc": 390,
+          "host": 390,
+          "scroll": 390,
+          "overflow": [],
+          "checklist": [
+            [
+              301,
+              346
+            ],
+            [
+              367,
+              412
+            ],
+            [
+              432,
+              477
+            ],
+            [
+              497,
+              542
+            ]
+          ]
+        }
+      ],
+      "consoleErrors": [],
+      "startupPrompts": [
+        "이 앱은 저절로 새 판으로 바뀌지 않습니다.\nsynk.im에서 설치 파일을 새로 받아 주세요.\n\n0.5.56\n\n지금 판 열기"
+      ],
+      "blockedFetch": [
+        [
+          "ai-subscriptions.cjs:59",
+          "ai-subscriptions.cjs:71",
+          "ai-subscriptions.cjs:551"
+        ]
+      ]
+    },
+    {
+      "checkedAt": "2026-12-14T12:40:15.664Z",
+      "pid": 39512,
+      "normalQuit": true,
+      "exitCode": 0,
+      "packaged": true,
+      "unchanged": true,
+      "checks": [
+        "다른 프로세스에 같은 정본이 남음",
+        "두 칸 저장과 다시 읽기",
+        "본체의 창 통신",
+        "열기 초점 유지",
+        "이전 공고는 남지 않음",
+        "대조 결과와 서류",
+        "처음에는 아무 항목도 체크하지 않음",
+        "준비 확인",
+        "원문을 빠짐없이 복사",
+        "체크 상태 복사",
+        "공고에 없는 정본 값은 복사하지 않음",
+        "목록을 화면 안으로 스크롤 1440",
+        "width 1440",
+        "목록을 화면 안으로 스크롤 390",
+        "width 390",
+        "초과 원문은 잘라 쓰지 않음",
+        "닫기 초점 유지",
+        "닫으면 내용 소거",
+        "종료 직전 대조 결과와 체크를 열어 둠"
+      ],
+      "before": [
+        true,
+        1,
+        "교육 서비스",
+        "수업 자료"
+      ],
+      "after": [
+        true,
+        1,
+        "교육 서비스",
+        "수업 자료"
+      ],
+      "comparison": {
+        "ok": true,
+        "comparisons": [
+          {
+            "line": 1,
+            "field": "products",
+            "status": "sameText"
+          }
+        ],
+        "preparation": [
+          {
+            "line": 1,
+            "kind": "condition"
+          },
+          {
+            "line": 2,
+            "kind": "documents"
+          },
+          {
+            "line": 3,
+            "kind": "source"
+          }
+        ]
+      },
+      "clipboardFixture": "공고 대조\n이 도구는 글자 일치 여부만 비교합니다. 지원 자격 판정, 공고 자동 수집, 첨부 파일 열람은 지원하지 않으므로 공고 원문과 첨부 파일을 직접 확인해 주세요.\n\n준비 목록 (3개 중 1개 준비 완료)\n- [x] 조건 항목 | 1번째 줄: ① 상품: 수업 자료\n- [ ] 제출 서류 | 2번째 줄: 1. 구비서류: 신청서\n- [ ] 원문 위치 | 3번째 줄: 마감일은 첨부 참고",
+      "sizes": [
+        {
+          "width": 1440,
+          "doc": 1440,
+          "host": 1430,
+          "scroll": 1430,
+          "overflow": [],
+          "checklist": [
+            [
+              362,
+              407
+            ],
+            [
+              427,
+              472
+            ],
+            [
+              493,
+              538
+            ]
+          ]
+        },
+        {
+          "width": 390,
+          "doc": 390,
+          "host": 390,
+          "scroll": 390,
+          "overflow": [],
+          "checklist": [
+            [
+              334,
+              379
+            ],
+            [
+              399,
+              445
+            ],
+            [
+              465,
+              510
+            ]
+          ]
+        }
+      ],
+      "consoleErrors": [],
+      "startupPrompts": [
+        "이 앱은 저절로 새 판으로 바뀌지 않습니다.\nsynk.im에서 설치 파일을 새로 받아 주세요.\n\n0.5.56\n\n지금 판 열기"
+      ],
+      "blockedFetch": [
+        [
+          "ai-subscriptions.cjs:59",
+          "ai-subscriptions.cjs:71",
+          "ai-subscriptions.cjs:551"
+        ]
+      ]
+    },
+    {
+      "checkedAt": "2026-12-14T12:40:39.183Z",
+      "pid": 42408,
+      "normalQuit": true,
+      "exitCode": 0,
+      "packaged": true,
+      "unchanged": true,
+      "checks": [
+        "다른 프로세스에 같은 정본이 남음",
+        "두 칸 저장과 다시 읽기",
+        "본체의 창 통신",
+        "열기 초점 유지",
+        "이전 공고는 남지 않음",
+        "대조 결과와 서류",
+        "처음에는 아무 항목도 체크하지 않음",
+        "준비 확인",
+        "원문을 빠짐없이 복사",
+        "체크 상태 복사",
+        "공고에 없는 정본 값은 복사하지 않음",
+        "목록을 화면 안으로 스크롤 1440",
+        "width 1440",
+        "목록을 화면 안으로 스크롤 390",
+        "width 390",
+        "초과 원문은 잘라 쓰지 않음",
+        "닫기 초점 유지",
+        "닫으면 내용 소거",
+        "종료 직전 대조 결과와 체크를 열어 둠"
+      ],
+      "before": [
+        true,
+        1,
+        "교육 서비스",
+        "수업 자료"
+      ],
+      "after": [
+        true,
+        1,
+        "교육 서비스",
+        "수업 자료"
+      ],
+      "comparison": {
+        "ok": true,
+        "comparisons": [
+          {
+            "line": 1,
+            "field": "products",
+            "status": "sameText"
+          }
+        ],
+        "preparation": [
+          {
+            "line": 1,
+            "kind": "condition"
+          },
+          {
+            "line": 2,
+            "kind": "documents"
+          },
+          {
+            "line": 3,
+            "kind": "source"
+          }
+        ]
+      },
+      "clipboardFixture": "공고 대조\n이 도구는 글자 일치 여부만 비교합니다. 지원 자격 판정, 공고 자동 수집, 첨부 파일 열람은 지원하지 않으므로 공고 원문과 첨부 파일을 직접 확인해 주세요.\n\n준비 목록 (3개 중 1개 준비 완료)\n- [x] 조건 항목 | 1번째 줄: ① 상품: 수업 자료\n- [ ] 제출 서류 | 2번째 줄: 1. 구비서류: 신청서\n- [ ] 원문 위치 | 3번째 줄: 마감일은 첨부 참고",
+      "sizes": [
+        {
+          "width": 1440,
+          "doc": 1440,
+          "host": 1430,
+          "scroll": 1430,
+          "overflow": [],
+          "checklist": [
+            [
+              362,
+              407
+            ],
+            [
+              427,
+              472
+            ],
+            [
+              493,
+              538
+            ]
+          ]
+        },
+        {
+          "width": 390,
+          "doc": 390,
+          "host": 390,
+          "scroll": 390,
+          "overflow": [],
+          "checklist": [
+            [
+              334,
+              379
+            ],
+            [
+              399,
+              445
+            ],
+            [
+              465,
+              510
+            ]
+          ]
+        }
+      ],
+      "consoleErrors": [],
+      "startupPrompts": [
+        "이 앱은 저절로 새 판으로 바뀌지 않습니다.\nsynk.im에서 설치 파일을 새로 받아 주세요.\n\n0.5.56\n\n지금 판 열기"
+      ],
+      "blockedFetch": [
+        [
+          "ai-subscriptions.cjs:59",
+          "ai-subscriptions.cjs:71",
+          "ai-subscriptions.cjs:551"
+        ]
+      ]
+    }
+  ],
+  "longNotice": {
+    "pid": 47040,
+    "normalQuit": true,
+    "checkedAt": "2026-12-14T12:48:31.266Z",
+    "lines": 300,
+    "checks": [
+      {
+        "name": "다른 프로세스에 같은 정본이 남음",
+        "ok": true
+      },
+      {
+        "name": "두 칸 저장과 다시 읽기",
+        "ok": true
+      },
+      {
+        "name": "본체의 창 통신",
+        "ok": true
+      },
+      {
+        "name": "열기 초점 유지",
+        "ok": true
+      },
+      {
+        "name": "이전 공고는 남지 않음",
+        "ok": true
+      },
+      {
+        "name": "300번째 줄까지 이동 1440",
+        "ok": true
+      },
+      {
+        "name": "300번째 줄까지 이동 390",
+        "ok": true
+      },
+      {
+        "name": "300줄 모두 복사",
+        "ok": true
+      }
+    ],
+    "metrics": [
+      {
+        "width": 1440,
+        "outer": 1440,
+        "inner": 1105,
+        "scroll": 1105,
+        "top": 427.69793701171875,
+        "bottom": 472.29168701171875,
+        "visible": true
+      },
+      {
+        "width": 390,
+        "outer": 390,
+        "inner": 339,
+        "scroll": 339,
+        "top": 399.9375,
+        "bottom": 444.53125,
+        "visible": true
+      }
+    ],
+    "consoleErrors": []
+  }
+}
