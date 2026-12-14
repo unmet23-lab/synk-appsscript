@@ -1,6 +1,7 @@
 'use strict';
 
 // Local order notes only. Never use the customer's message to fill a price, availability or payment field.
+const {shopNote,oddQuantity}=require('./solio-order-shop.cjs');
 const labels={date:'수령일',time:'픽업 시각',flavor:'케이크 종류',size:'크기',count:'수량',lettering:'레터링 문구'};
 const cake=/케이크|케익|케잌|\bcakes?\b/i;
 const stop=/취소|환불|변경|알레르|알러지|수신\s*거부|연락.{0,8}(?:마세|마요|말아|말라|않)|필요\s*없|아니라|말고|거절|철회|배송|배달|재주문|주문.{0,8}(?:않|안\s*할)|이미\s*(?:결제|주문)|입금했|클레임|컴플레인|파손|예약\s*확정|재예약|불만/;
@@ -19,6 +20,7 @@ function extract(raw,subject=''){
   const fields={};
   let review=stop.test(text.replace(/(?:레터링|문구|글씨)(?:은|는|가|를)?\s*필요\s*없/g,''))||
     stop.test(subject)||/^(?:fw|fwd|전달)\s*:/i.test(subject);
+  if(/(?:저녁|아침)\s*12(?:\s*시|:)/.test(text)||oddQuantity.test(text))review=true;
   const conflicts=new Set();
   const put=(field,value)=>{
     if(!value || fields[field] && fields[field]!==value){
@@ -127,7 +129,7 @@ function describe(note){
   }
   const check=note.review?'조건을 원문에서 먼저 확인해 주세요.':
     missing.length?'확인할 항목은 '+joinKorean(missing)+'입니다.':'여섯 항목이 모두 있습니다. 제작 가능 여부와 금액을 확인해 주세요.';
-  const summary=[check,found.join(' / ')].filter(Boolean).join('  ');
+  const summary=[...(note.warnings||[]),check,found.join(' / ')].filter(Boolean).join('  ');
   const draft=note.review?'':'안녕하세요. 케이크 문의 감사합니다. '+(missing.length?
     '희망하시는 '+joinKorean(missing)+'만 알려 주실 수 있을까요?'+(missing.includes(labels.lettering)?' 레터링이 필요 없으시면 없다고 적어 주세요.':''):
     '보내 주신 주문 내용을 확인했습니다. 제작 가능 여부와 금액을 확인한 뒤 안내드리겠습니다.');
@@ -152,13 +154,14 @@ function caseNote(bodies){
   }
   return opening;
 }
-function projectOrder(thread,enabled){
+function projectOrder(thread,enabled,canon){
   if(!thread.cakeOrder)return thread;
   const {cakeOrder,...plain}=thread;
   if(!enabled || thread.awaitingEvidence || thread.orderUncertain || thread.needsReceiptReview ||
      thread.sentQuoteReply || thread.activityId || !thread.reading?.complete ||
      !(thread.status==='reply'||thread.status==='review'&&thread.reason==='직접 답할 내용인지 확인해 주세요.'))return plain;
-  const {summary,draft}=describe(cakeOrder);
+  const info=canon?shopNote(cakeOrder,thread.evidence||thread.request,{canon}):cakeOrder;
+  const {summary,draft}=describe(info);
   return {...plain,reason:summary,replyDraft:draft,status:draft?'reply':'review'};
 }
 module.exports={cakeShop,cakeNote,fromMessage,caseNote,describe,projectOrder};

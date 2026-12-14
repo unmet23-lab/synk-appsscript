@@ -147,6 +147,7 @@ function balance(g, ctx, helpers, quotes) {
   const title = name + '님 ' + [offered.length && '변경 견적', billable && '잔금 안내'].filter(Boolean).join(' 및 ');
   const check = detected.notes.length ? '추가 요청 확인' : '정산 확인';
   return { title: parts.length ? title : name + '님 ' + check, detail: detail.join('\n'),
+    settlement:{known:recorded||zeroConfirmed,diff,code,paid:ledger.paid,total},
     ...(choices.length ? { choices } : {}),
     ...(parts.length ? { draft: name + '님, 안녕하세요.\n' + parts.join('\n\n'), outputs, label: '견적과 정산 자료 저장' }
       : choices.length ? {} : { blocked: true }) };

@@ -18,19 +18,35 @@ function createEstimateWindow({BrowserWindow,ipcMain,session,safeStorage,shell,u
     if(changeTimer||!panel)return;
     changeTimer=setTimeout(()=>{changeTimer=null;if(current()&&panel&&!panel.isDestroyed()&&panel.webContents.getURL()===entry)panel.webContents.send('synk:estimate-updated');},200);
   }
-  let refreshTimer;
-  async function enabled(){
+  let refreshTimer,last=null,version=0;
+  function invalidate(){last=null;version++;}
+  async function settings(){
     try{
       const plan=await readPlan?.();
-      return plan?.ok===true && cakeShop({...plan.canon?.identity,...plan.canon?.essence});
-    }catch{return false;}
+      return plan?.ok===true?{...plan.canon?.identity,...plan.canon?.essence}:null;
+    }catch{return null;}
   }
-  async function orders(value){
-    if(!value?.ok || !value.data?.threads)return value;
+  async function orders(value,source,stamp,internal=false){
+    if(!value?.ok||!value.data)return value;
     const data={...value.data};
-    const active=[data.threads,data.selectedThreads].some(rows=>rows?.some(t=>t.cakeOrder)) && await enabled();
+    const named=[data.threads,data.selectedThreads].some(rows=>rows?.some(t=>t.cakeOrder));
+    const shop=named?await settings():null;
     for(const key of ['threads','selectedThreads']){
-      if(data[key])data[key]=data[key].map(t=>projectOrder(t,active));
+      if(Array.isArray(data[key]))data[key]=data[key].map(t=>{
+        const {orderMail,...plain}=t;
+        const projected=projectOrder(plain,cakeShop(shop),shop);
+        const ruleCheck=internal&&projected.status==='review'&&t.cakeOrder&&projectOrder(plain,cakeShop(shop)).status==='reply';
+        return internal?{...projected,orderMail,orderRuleCheck:!!ruleCheck,orderFields:cakeShop(shop)?t.cakeOrder?.fields:undefined}:projected;
+      });
+    }
+    if(stamp===version&&source===service&&current()&&Array.isArray(data.threads)){
+      const checked=Date.now();
+      // Keep no addresses, body, customer text or actionable drafts after the panel closes.
+      const threads=data.threads.filter(t=>!t.awaitingEvidence&&['reply','promise','draft','review'].includes(t.status))
+        .slice(0,200).map(t=>({id:t.id,boxId:t.boxId,lastAt:t.lastAt,status:t.status,subject:'마지막 확인 때 남은 문의',
+          orderMail:value.data.threads.find(row=>row.id===t.id&&row.boxId===t.boxId)?.orderMail,
+          reason:'견적 비서를 다시 열어 현재 답장과 처리 상태를 확인해 주세요.'}));
+      last={owner:bound.owner,generation:bound.generation,checked,threads};
     }
     return {...value,data};
   }
@@ -39,13 +55,14 @@ function createEstimateWindow({BrowserWindow,ipcMain,session,safeStorage,shell,u
     if(!readPlan||!valid())return;
     refreshTimer=setTimeout(async()=>{
       try{
-        if(valid() && await enabled() && valid())await original.action('scan',{});
+        if(valid() && cakeShop(await settings()) && valid())await original.action('scan',{});
       }catch{ /* The next snapshot reports connection failures. */ }
       finally{if(valid())follow(original,valid);}
     },5*60*1000);
     refreshTimer.unref?.();
   }
-  function clear(){
+  function clear(keep=false){
+    if(!keep||!current())invalidate();
     clearTimeout(refreshTimer);refreshTimer=null;
     bound=null;clearTimeout(changeTimer);changeTimer=null;
     const closed=service?.close();service=null;
@@ -59,7 +76,9 @@ function createEstimateWindow({BrowserWindow,ipcMain,session,safeStorage,shell,u
   const names=new Set(['connect','scan','more','openOriginal','openMailbox','readOriginal','confirmReceipt','disconnect','mark','reopen','quote','rememberQuote','repeatPreview','saveRepeatedQuote','job','handoff','accept','finish']);
   ipcMain.handle('synk:estimate-read',async (event,selectedIds)=>{
     if(!checked(event))return denied();const original=service;
-    const value=await orders(await original.snapshot(selectedIds));return original===service&&checked(event)?value:denied();
+    const stamp=version;
+    const value=await orders(await original.snapshot(selectedIds),original,stamp);
+    return original===service&&checked(event)?value:denied();
   });
   ipcMain.handle('synk:estimate-action',async(event,name,input)=>{
     if(!checked(event))return denied();
@@ -68,9 +87,16 @@ function createEstimateWindow({BrowserWindow,ipcMain,session,safeStorage,shell,u
       return {ok:false,code:'VALUE',message:'입력한 내용을 확인해 주세요.'};
     }
     const original=service;
-    const value=await orders(await original.action(name,input));return original===service&&checked(event)?value:denied();
+    invalidate();
+    const stamp=version;
+    const value=await orders(await original.action(name,input),original,stamp);
+    return original===service&&checked(event)?value:denied();
   });
-  function sync(){if(bound&&!current())clear();}
+  function sync(){
+    if(bound&&!current())clear();
+    const active=getBinding();
+    if(last&&(last.owner!==active?.owner||last.generation!==active?.generation||Date.now()-last.checked>15*60000))invalidate();
+  }
   async function open(){
     sync();const binding=getBinding();
     if(!binding)return denied();
@@ -84,6 +110,7 @@ function createEstimateWindow({BrowserWindow,ipcMain,session,safeStorage,shell,u
     ses.setPermissionRequestHandler((_wc,_permission,answer)=>answer(false));
     ses.setPermissionCheckHandler(()=>false);
     ses.webRequest.onBeforeRequest((details,answer)=>answer({cancel:!allowed.has(details.url)}));
+    invalidate();
     bound={...binding};
     const instance=new BrowserWindow({title:'솔리오 견적 비서',width:1080,height:800,minWidth:390,minHeight:430,
       show:false,parent:getParent()||undefined,autoHideMenuBar:true,
@@ -98,7 +125,7 @@ function createEstimateWindow({BrowserWindow,ipcMain,session,safeStorage,shell,u
     instance.webContents.on('will-navigate',(e,url)=>{if(url!==entry)e.preventDefault();});
     instance.webContents.on('will-redirect',e=>e.preventDefault());
     instance.webContents.on('will-attach-webview',e=>e.preventDefault());
-    instance.on('closed',()=>{if(panel===instance){panel=null;clear();}});
+    instance.on('closed',()=>{if(panel===instance){panel=null;clear(true);}});
     try {
       await instance.loadURL(entry);
       if(!valid())return denied();
@@ -106,11 +133,13 @@ function createEstimateWindow({BrowserWindow,ipcMain,session,safeStorage,shell,u
     } catch {if(panel===instance)clear();return {ok:false,code:'OPEN_FAILED',message:'견적 비서 창을 열지 못했어요.'};}
   }
   async function opsSnapshot(){
-    const original=service;
-    if(!original||!current())return null;
-    const value=await orders(await original.snapshot());
-    return service===original&&current()?value:null;
+    sync();
+    const original=service,stamp=version;
+    if(!original)return last?{ok:true,data:{closedAt:last.checked,threads:structuredClone(last.threads)}}:null;
+    if(!current())return null;
+    const value=await orders(await original.snapshot(),original,stamp,true);
+    return service===original&&current()&&stamp===version?value:null;
   }
-  return {open,sync,close:clear,opsSnapshot};
+  return {open,sync,close:()=>clear(),opsSnapshot};
 }
 module.exports={createEstimateWindow};

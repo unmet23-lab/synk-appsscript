@@ -4,6 +4,8 @@ const { createHash } = require('node:crypto');
 const { balance } = require('./solio-ops-sales-balance.cjs');
 const { cakeShop,caseNote,describe } = require('./solio-cake-inquiry.cjs');
 const { replyFor } = require('./solio-ops-shop-faq.cjs');
+const { shopNote } = require('./solio-order-shop.cjs');
+const { refused: contactStop } = require('./solio-order-mail.cjs');
 const { waiting } = require('./solio-ops-sales-wait.cjs');
 const { rates } = require('./solio-ops-sales-requests.cjs');
 
@@ -300,7 +302,7 @@ function lead(g, ctx) {
   const last = messages.at(-1);
   const inbound = messages.filter(r => r.방향 === '수신');
   const question = inbound.at(-1);
-  const refused = inbound.some(r => optOut.test(r.내용));
+  const refused = inbound.some(r => optOut.test(r.내용)||contactStop.test(r.내용));
   if (!question) return { error: '고객이 문의한 내용을 연결해야 합니다.' };
   const recent = inbound.length<=10 && Date.parse(question.날짜)-Date.parse(inbound[0].날짜)<=7*86400000;
   const cake = recent && cakeShop(ctx.canon) && g.문의.every(r=>ctx.mailProof?.has(r.문의번호))
@@ -337,7 +339,7 @@ function lead(g, ctx) {
   };
   const direct = action === 'reply' || action === 'read';
   if (direct && cake) {
-    const {summary,draft} = describe(cake);
+    const {summary,draft} = describe(shopNote(cake,inbound.map(r=>r.내용).join('\n'),ctx));
     const title = name + '님 케이크 문의';
     if (!draft || action!=='reply' || closed) return {title,detail:summary,choices:[handled]};
     return {title,detail:summary,draft,outputs:[{name:'연락문.txt',bytes:draft},{name:'주문 정리.txt',bytes:summary}],
@@ -393,12 +395,14 @@ function build(ctx) {
     for (const g of result.values()) {
       if (kind === 'lead' && !g.문의 && !g.후속) continue;
       if (kind === 'lead' && g.문의) conversations.set(g.ref, g);
+      if (kind === 'lead' && ctx.muted?.has(g.ref)) continue;
       if (kind === 'balance') g.conversation = conversations.get(g.ref);
       const item = g.error ? g : run(g, ctx, helpers, quotes);
       if (!item) continue;
       if (item.noConsent) { noConsent++; continue; }
       const card = item.error ? { title: primary + ' 확인 필요', detail: item.error, blocked: true } : item;
-      cards.push({ kind, id: id + '-' + hash(g.ref), ...card, detail: field + ' ' + g.ref + '\n' + card.detail });
+      const received=kind==='lead'&&g.문의?.filter(r=>r.방향==='수신').map(r=>r.날짜).sort().at(-1);
+      cards.push({ kind, id: id + '-' + hash(g.ref), ref:g.ref, received, ...card, detail: field + ' ' + g.ref + '\n' + card.detail });
     }
     if (noConsent) warning('재연락 대상에서 제외했습니다', '재연락 동의를 확인하지 못한 ' + noConsent + '건은 연락문을 만들지 않았습니다.');
     if (cards.length === start) warning(primary + ' 확인 결과', !tables[primary].length ?

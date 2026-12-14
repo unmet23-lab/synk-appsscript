@@ -48,9 +48,9 @@ function answer(field, facts) {
   return facts.has(field) ? [facts.get(field)] : [];
 }
 
-function faq({ today, tables }, facts, listed) {
+function faq({ today, tables, faqRows }, facts, listed) {
   const card = { id: 'shop-faq', kind: 'faq' };
-  const input = tables.문의;
+  const input = faqRows?.length ? [...(tables.문의||[]),...faqRows] : tables.문의;
   if (!input) return { ...card, blocked: true, title: '고객이 자주 묻는 내용을 확인하려면',
     detail: '사업자료.xlsx의 문의 시트에 최근 대화를 채우거나 메일 폴더에 수신한 메일을 넣어 주세요.' };
   if (!input.length) return { ...card, blocked: true, title: '문의 시트에 아직 기록이 없습니다',
@@ -59,8 +59,11 @@ function faq({ today, tables }, facts, listed) {
   const ids = new Map(), seen = new Set(), counts = new Map();
   for (const row of input) ids.set(row.문의번호, (ids.get(row.문의번호) || 0) + 1);
   let rejected = 0, read = 0;
+  const trend=new Map();
+  const refused=require('./solio-order-mail.cjs').refused;
+  const suppressed=new Set(input.filter(r=>r.동의==='아니오'||refused.test(r.내용||'')).map(r=>r.건번호).filter(Boolean));
   for (const r of input) {
-    if (r.방향 === '발신' || (date(r.날짜) && r.날짜 < start)) continue;
+    if (r.방향 === '발신'||suppressed.has(r.건번호)||r.동의==='아니오'||refused.test(r.내용||'') || (date(r.날짜) && r.날짜 < start)) continue;
     if (r.방향 !== '수신' || !r.문의번호 || !r.고객 || !r.내용 || !date(r.날짜) || r.날짜 > today ||
         ids.get(r.문의번호) !== 1 || r.내용.length > 16000) { rejected++; continue; }
     const body = questionText(r.내용);
@@ -69,7 +72,13 @@ function faq({ today, tables }, facts, listed) {
     if (seen.has(key)) { rejected++; continue; }
     seen.add(key);
     read++;
-    for (const field of subjects(body)) counts.set(field, (counts.get(field) || 0) + 1);
+    const days=(Date.parse(today)-Date.parse(r.날짜))/86400000;
+    for (const field of subjects(body)){
+      counts.set(field,(counts.get(field)||0)+1);
+      const pair=trend.get(field)||[0,0];
+      if(days<14)pair[days<7?0:1]++;
+      trend.set(field,pair);
+    }
   }
   const detail = [start + '부터 ' + today + '까지 수신한 고객 메시지 ' + read + '건을 살폈습니다. 한 메시지에서 같은 주제는 한 번만 셌습니다.'];
   if (rejected) detail.push('중복되거나 번호, 고객, 날짜, 방향, 내용이 불분명한 기록 ' + rejected + '건을 제외했습니다.');
@@ -77,7 +86,10 @@ function faq({ today, tables }, facts, listed) {
   if (!repeated.length) return { ...card, blocked: true, title: read ? '두 번 이상 나온 질문을 찾지 못했습니다' : '집계할 수 있는 최근 질문이 없습니다',
     detail: detail.join('\n') };
   const qa = [], page = new Map(), booking = [], pending = [];
+  card.promotion=[];
   for (const [field, , question, location, need] of repeated) {
+    const [current,previous]=trend.get(field);
+    if(current>=2&&current>previous&&!card.demand)card.demand={field,location,current,previous};
     const source = answer(field, facts);
     const visible = listed.filter(r => field === '가격' ? isPrice(r.field) : r.field === field);
     const mismatch = visible.find(r => facts.has(r.field) && r.match !== facts.get(r.field).match);
@@ -89,6 +101,8 @@ function faq({ today, tables }, facts, listed) {
     detail.push(location + '에 추가할 내용은 ' + [...new Set(source.map(f => f.where))].join(', ') + '에서 가져왔습니다.');
     const reply = source.length === 1 && field === source[0].field ? source[0].value : lines.join('\n    ');
     qa.push('Q. ' + question + '\nA. ' + reply);
+    if(!mismatch&&['주차','영업시간','예약안내','준비물','배송'].includes(field)&&
+      !/[@<>]|https?:|(?:\d[ -]?){7}/i.test(reply)&&reply.length<=180)card.promotion.push(qa.at(-1));
     if (!page.has(location)) page.set(location, []);
     page.get(location).push(...lines);
     if (field !== '배송') booking.push(...lines);

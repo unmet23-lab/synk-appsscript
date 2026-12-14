@@ -275,6 +275,7 @@ function outlookMessage({ boxId, folder, item, me,identities=[me] }) {
     id: hash(boxId, 'outlook', folder.id, item.id),
     evidenceId:hash(boxId,'outlook-message',item.id), originalUrl:originalMessageUrl(item.webLink), originalRef:{id:item.id,folderId:folder.id},
     possibleSelf:!outgoing&&!draft&&usesMemberAddress, receivedByMember,
+    messageId:item.internetMessageId,from:fromAddress,to:item.toRecipients?.length===1?addressOf(item.toRecipients[0]):'',
     directionUncertain:!draft && !outgoing && (usesMemberAddress || unverifiedSent),
     threadId: hash(boxId, 'outlook-thread', typeof item.conversationId === 'string' && item.conversationId ? item.conversationId : 'message:' + item.id),
     at, senderName, subject: textValue(String(item.subject || ''), 500), text, bodySource:unique === null ? 'snippet' : contentType==='html' ? 'html' : 'plain',

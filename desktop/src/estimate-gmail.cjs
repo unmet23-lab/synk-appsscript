@@ -3,6 +3,7 @@
 const { createHash } = require('node:crypto');
 const { fault, inspectThread, headerDisplayName, headerAddresses, submissionFlags, sameCurrentBody, originalBodyVersions } = require('./estimate-domain.cjs');
 const {fromMessage}=require('./solio-cake-inquiry.cjs');
+const {mailProof}=require('./solio-order-mail.cjs');
 const API = 'https://gmail.googleapis.com/gmail/v1/users/me';
 const SCOPE = 'https://www.googleapis.com/auth/gmail.readonly';
 const SCAN_BODY_DATA_LIMIT = 131072;
@@ -180,7 +181,7 @@ function gmailMessage(item) {
     partialBody: !body?.complete || !!body.unattributed?.length, outgoing: labels.has('SENT'), draft: labels.has('DRAFT'),
     excluded: labels.has('TRASH') || labels.has('SPAM'), ...submissionFlags(automatic,Boolean(headerOf(payload,'x-autoreply')||headerOf(payload,'x-autorespond'))),
     bulk: !!headerOf(payload, 'list-unsubscribe') || /bulk|list|junk/i.test(headerOf(payload, 'precedence')) || labels.has('CATEGORY_PROMOTIONS'),
-    to, cc: headerOf(payload, 'cc'), hasAttachments:hasFile(payload),
+    to, from:senders.length===1?senders[0].value:'', cc: headerOf(payload, 'cc'), hasAttachments:hasFile(payload),
     customerAddresses:addresses(['from','reply-to']),
     recipients:addresses(['to','cc','bcc']),
     messageId:headerOf(payload,'message-id').trim(),
@@ -248,6 +249,10 @@ function fromThread(box, item) {
   const classified = inspectThread(messages,text=>createHash('sha256').update(text).digest('hex'),
     (a,b)=>(order.ranks.get(a)??0)-(order.ranks.get(b)??0));
   const evidence=classified && messages.find(m=>m.id===classified.evidenceId);
+  if(classified?.reading?.complete && evidence){
+    const proof=mailProof(evidence,box.label);
+    if(proof)classified.orderMail=proof;
+  }
   if(classified?.reading?.complete && ['reply','review'].includes(classified.status)){
     const note=fromMessage(evidence,messages);
     if(note)classified.cakeOrder=note;

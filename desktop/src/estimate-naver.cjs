@@ -940,6 +940,7 @@ function naverMessage({ boxId, folder, uidvalidity, uid, record, me }) {
   const message = {
     ...base,
     customerStableId:own?hash(boxId,'naver-customer-message',own,one('from')):null,
+    messageId:own,from:one('from'),to:to.text,
     evidenceId:own?hash(boxId,'naver-message',own,one('from'),one('date'),subject.text,text):id,
     threadLinks:related.map(ref=>hash(boxId,'naver-thread',ref)), hasAttachments:found.hasAttachments===true,
     threadId: root ? hash(boxId, 'naver-thread', root) : base.threadId,

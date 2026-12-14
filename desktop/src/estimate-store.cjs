@@ -6,6 +6,7 @@ const crypto = require('node:crypto');
 const { EXCERPT_INDEX_VERSION, REPEAT_REPLIED, fault, emptyState, compactMessage, inspectThread, updateJob, publicView, textValue, choiceApplies, handoffEvidenceMatches } = require('./estimate-domain.cjs');
 const {gmailOriginalUrl}=require('./estimate-gmail.cjs');
 const {fromMessage}=require('./solio-cake-inquiry.cjs');
+const {mailProof}=require('./solio-order-mail.cjs');
 const {originalMessageUrl}=require('./estimate-outlook.cjs');
 
 const hash = value => crypto.createHash('sha256').update(value).digest('hex');
@@ -299,6 +300,8 @@ function openVault({root,owner,safe,now=Date.now,checkWrite=()=>{},commitWrite=c
       // Extract before the full text is discarded. Only structured fields accompany the encrypted excerpt.
       const cakeOrder=compact.signals.complete&&fromMessage(entry);
       if(cakeOrder)compact.cakeOrder=cakeOrder;
+      const proof=compact.signals.complete&&mailProof(entry,box.label);
+      if(proof)compact.orderMail=proof;
       if(prior && compact.id!==id){
         const old=getThread(grp);
         if(old && old.sourceEvidenceId===id && currentEvidence(old)){
@@ -363,8 +366,12 @@ function openVault({root,owner,safe,now=Date.now,checkWrite=()=>{},commitWrite=c
     const state=prior?.state || {};
     const previousCustomer=state.customer?.evidenceId;
     const result=inspectStoredThread(messages,box.provider,state);
+    const current=result?.reading?.complete&&messages.find(m=>m.id===result.evidenceId);
+    if(result?.reading?.complete){
+      const proof=current?current.orderMail:prior?.cakeEvidence===result.evidenceId&&prior.orderMail;
+      if(proof)result.orderMail=proof;
+    }
     if(result?.reading?.complete && ['reply','review'].includes(result.status)){
-      const current=messages.find(m=>m.id===result.evidenceId);
       const note=current ? current.cakeOrder : prior?.cakeEvidence===result.evidenceId ? prior.cakeOrder : null;
       // These compact providers have no verified sender history for merging. Hold a possible follow-up.
       if(note){
@@ -378,7 +385,7 @@ function openVault({root,owner,safe,now=Date.now,checkWrite=()=>{},commitWrite=c
       // Retain recent multi-message conversations only. Eviction and reopening both rebuild from the encrypted rows.
       let lastAt=prior?.lastAt ?? -Infinity;
       for(const message of messages)lastAt=Math.max(lastAt,message.at);
-      inspections.set(group,{generation,state,lastAt,cakeEvidence:result?.evidenceId,cakeOrder:result?.cakeOrder});
+      inspections.set(group,{generation,state,lastAt,cakeEvidence:result?.evidenceId,cakeOrder:result?.cakeOrder,orderMail:result?.orderMail});
       if(inspections.size>128)inspections.delete(inspections.keys().next().value);
     }
     const old=db.prepare('SELECT generation,at FROM threads WHERE box=? AND id=?').get(box.id,group);

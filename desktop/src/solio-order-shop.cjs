@@ -1,0 +1,99 @@
+'use strict';
+
+// Interpret only labelled, owner-supplied conditions. A customer's suggested
+// amount, an approximate price or an unrecognised calendar never opens a slot.
+const pad=n=>String(n).padStart(2,'0');
+const lines=s=>String(s||'').normalize('NFKC').split(/[;\n]/).map(v=>v.trim()).filter(Boolean);
+const flat=s=>s.replace(/\s+/g,'');
+const menu=s=>[...new Set(lines(s).flatMap(v=>v.split(/[,、/]/)).map(v=>v.trim())
+  .filter(v=>/^[가-힣a-zA-Z ]{1,36}케이크$/.test(v)))];
+const validDay=s=>/^\d{4}-\d\d-\d\d$/.test(s)&&Number.isFinite(Date.parse(s))&&new Date(s).toISOString().slice(0,10)===s;
+const validTime=s=>/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(s);
+const minute=(date,time)=>Date.parse(date+'T'+time+':00Z')/60000;
+const oddQuantity=/(?:[-−–—~～∼〜‐―]\s*\d+|\d+[.,]\d+)\s*(?:개|판)|(?:개|판)\s*(?:반|에서|내지|또는|혹은|이?나\s*(?:\d|한|두|세|네|다섯))|(?:\d+|한|두|세|네|다섯)\s*(?:에서|내지|또는|혹은|이?나|[-−–—~～∼〜‐―])\s*(?:\d+|한|두|세|네|다섯)\s*(?:개|판)/;
+function calendar(f,today){
+  const d=/^(?:(\d{4})년 )?(\d{1,2})월 (\d{1,2})일$/.exec(f.date);
+  const t=/^(?:(오전|오후|아침|저녁|낮) )?(\d{1,2})시(?: (\d{1,2})분)?$/.exec(f.time);
+  const date=d?[d[1]||today.slice(0,4),pad(d[2]),pad(d[3])].join('-'):'';
+  const hour=t&&(t[1]?Number(t[2])%12+(/저녁|오후|낮/.test(t[1])?12:0):+t[2]);
+  const doubtful=t&&t[1]&&(+t[2]<1||+t[2]>12||/낮|저녁/.test(t[1])&&+t[2]>=10&&+t[2]!==12||
+    /아침|저녁/.test(t[1])&&+t[2]===12);
+  return {date,time:t&&!doubtful?pad(hour)+':'+pad(t[3]||0):''};
+}
+function shopNote(note,text,{canon={},facts,tables={},today,nowHHmm}={}){
+  if(!note)return null;
+  const now=new Date();
+  today ||= [now.getFullYear(),pad(now.getMonth()+1),pad(now.getDate())].join('-');
+  nowHHmm ||= now.toTimeString().slice(0,5);
+  const f={...note.fields},warnings=[],menus=menu(canon.products);
+  const unquoted=String(text||'').normalize('NFKC').split(/^\s*(?:>|From:|보낸 사람:|On .*wrote:)/im)[0]
+    .replace(/["'“‘「][^"'”’」\n]*["'”’」]/g,' ');
+  const query=unquoted.replace(/(?:문구|레터링|글씨)\s*:[^/,\n;，]*/g,' ');
+  const tokens=query.split(/[\s,:，]+/);
+  const matched=menus.filter(v=>flat(query).includes(flat(v))||tokens.includes(v.replace(/\s*케이크$/,'')));
+  for(const line of lines(canon.products)){
+    const pair=/^별칭:\s*([가-힣a-zA-Z]{1,16})\s*=\s*(.+)$/.exec(line);
+    if(!pair||!tokens.includes(pair[1]))continue;
+    if(!menus.includes(pair[2]))warnings.push('메뉴 별칭을 확인해 주세요.');
+    else if(!matched.includes(pair[2]))matched.push(pair[2]);
+  }
+  if(matched.length>1||matched.length&&f.flavor&&!matched.some(v=>flat(v)===flat(f.flavor)))
+    warnings.push('메뉴가 여러 개로 읽혀 종류를 확인해 주세요.');
+  else if(matched.length===1)f.flavor=matched[0];
+  if(f.flavor&&menus.length&&!menus.some(v=>flat(v)===flat(f.flavor)))warnings.push('가게 메뉴와 종류를 대조해 주세요.');
+  const {date,time}=calendar(f,today);
+  if(f.time&&!validTime(time))warnings.push('오전과 오후를 확인해 주세요.');
+  if(f.date&&(!validDay(date)||date<today||date===today&&time&&time<=nowHHmm))
+    warnings.push('수령일이나 시각이 지났거나 불분명합니다. 연도와 시간을 다시 확인해 주세요.');
+  const rules=[...lines(canon.products),...lines(canon.oneLiner),...lines(canon.pricing)];
+  function rule(name){
+    const choices=rules.filter(v=>v.startsWith(name+':')).map(v=>v.slice(name.length+1).trim());
+    const value=facts?.get(name)?.value;
+    if(value)choices.push(value);
+    if(new Set(choices).size>1||choices.includes(''))warnings.push(name+' 기준을 확인해 주세요.');
+    return choices[0]||'';
+  }
+  const off=rule('휴무일'),hours=rule('영업시간'),prep=rule('최소 준비시간'),capacity=rule('시간당 제작 한도');
+  const limit=Number(/^([1-9]\d{0,2})\s*개$/.exec(capacity)?.[1]||0);
+  const lead=Number(/^(\d{1,3})\s*시간$/.exec(prep)?.[1]??-1);
+  if(capacity&&!limit||prep&&lead<0)warnings.push('제작 한도와 최소 준비시간을 확인해 주세요.');
+  let deadline=0;
+  if(validDay(date)){
+    const closed=off.split(/[,/\s]+/).filter(Boolean);
+    if(closed.some(v=>!validDay(v)&&!/^(?:[일월화수목금토]요일|없음|연중무휴)$/.test(v)))
+      warnings.push('휴무일 표기를 확인해 주세요.');
+    if(closed.includes(date)||closed.includes('일월화수목금토'[new Date(date).getUTCDay()]+'요일'))warnings.push('휴무일입니다.');
+    if(validTime(time)){
+      deadline=minute(date,time)-Math.max(0,lead)*60;
+      if(lead>0&&deadline<minute(today,nowHHmm))warnings.push('최소 준비시간이 부족합니다.');
+      const [a,b,...rest]=hours.split(/\s*[~-]\s*/);
+      if(hours&&(!validTime(a)||!validTime(b)||rest.length||a>time||b<=time))warnings.push('영업시간을 확인해 주세요.');
+      if(tables.예약가능?.length){
+        const hit=tables.예약가능.filter(r=>r.날짜===date&&r.시작<=time&&time<r.종료);
+        if(hit.length!==1||hit[0].예약창!=='공개'||!validTime(hit[0].시작)||!validTime(hit[0].종료))
+          warnings.push('공개된 예약 시간을 확인할 수 없습니다.');
+      }
+    }
+  }
+  const count=Number(/^([1-9]\d{0,2})\s*개$/.exec(f.count)?.[1]||0);
+  if(f.count&&!count||oddQuantity.test(unquoted))
+    warnings.push('정확한 주문 수량을 확인해 주세요.');
+  if(limit&&count>limit)warnings.push('시간당 제작 한도를 넘습니다.');
+  let amount=0;
+  if(f.flavor&&f.size&&count&&menus.includes(f.flavor)){
+    const item=flat(f.flavor+f.size);
+    const rows=lines(canon.pricing).filter(v=>flat(v).includes(item));
+    const price=rows.length===1&&/^(.+?)\s*:?\s+([1-9]\d{0,8}|[1-9]\d{0,2}(?:,\d{3}){1,2})\s*원$/.exec(rows[0]);
+    if(price&&flat(price[1])===item)amount=Number(price[2].replace(/,/g,''))*count;
+    const extra=rule('레터링 추가금');
+    if(amount&&extra&&f.lettering&&f.lettering!=='없음'){
+      if(/^(?:0|[1-9]\d{0,7}|[1-9]\d{0,2}(?:,\d{3}){1,2})\s*원$/.test(extra))
+        amount+=parseInt(extra.replace(/,/g,''),10)*count;
+      else amount=0;
+    }
+    if(/할인|쿠폰|추가|옵션|토퍼|배달|별도|두\s*종류|각각|씩|여러|다른|빼고|제외/.test(unquoted))amount=0;
+  }
+  const review=!!(note.review||warnings.length);
+  return {fields:f,date,time,count,amount:review?0:amount,limit,deadline,warnings,review};
+}
+module.exports={shopNote,menu,validDay,minute,oddQuantity};
