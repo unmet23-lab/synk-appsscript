@@ -663,6 +663,15 @@ test('12-14 — 전제가 덜 갖춰져 외부 쓰기 전에 실패로 닫힌 �
   const 상한 = await 자동.실행({ ...f.기본, env: 상시, recordAndRegister: async () => { 등록수++; } });
   assert.deepEqual([상한.reopened, 상한.executed, 등록수], [[], [], 0]);
   delete s.items[it.token].reopenCount; fs.writeFileSync(f.상태, JSON.stringify(s));
+  // 여러 편을 본 판정은 준비됨이어도, 그 편 하나만 본 판정이 폴더 점유면 다시 열지 않는다(① 재평가에서 또 실패할 승인)
+  const 승인요청 = require('../tools/릴스DM승인요청.js');
+  const 한편만점유 = { ...승인요청, run: (o) => {
+    const r = 승인요청.run({ ...f.승인요청옵션, ...o });
+    if (o.write || o.episodes?.length !== 1 || !o.episodes.includes(f.episode) || o.since) return r;
+    return { ...r, results: (r.results || []).map(x => ({ ...x, state: 'resource_folder_in_use', reason: '기존 DM 등록본이 있는 폴더입니다.' })) };
+  } };
+  const 점유 = await 자동.실행({ ...f.기본, env: 상시, 승인요청: 한편만점유, recordAndRegister: async () => { 등록수++; } });
+  assert.deepEqual([점유.reopened, 등록수], [[], 0]);
   // 상시 승인이고 지금 판정이 같은 계획의 준비됨이면 다시 열어 같은 회차에 끝낸다
   const 호출 = [];
   const r = await 자동.실행({ ...f.기본, env: 상시, approvePlan: (...a) => publisher.approvePlan(...a), recordAndRegister: 성공등록(호출) });

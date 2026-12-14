@@ -687,7 +687,8 @@ async function 실행(opts = {}) {
     }
     // C-0-1. 12-14 — 외부에 아무것도 쓰기 전에 전제(전용 자료 폴더 등)가 덜 갖춰져 failed로 닫힌 승인을, 전제가 갖춰진 뒤 같은 승인으로 다시 연다.
     // B단계의 지금 판정이 바로 그 계획 지문의 「준비됨(previously_prepared)」이고 요청 장부가 같은 지문의 실행 전(open)일 때만, 최대 3번.
-    // 다시 연 승인도 아래 C단계에서 클레임 · 원고 재평가 · 자료 폴더 대조를 처음부터 다시 거친다
+    // 다시 연 승인도 아래 C단계에서 클레임 · 원고 재평가 · 자료 폴더 대조를 처음부터 다시 거친다.
+    // 여러 편을 한꺼번에 본 B단계 판정은 같은 공용 폴더를 가리키는 다른 편의 계획을 가려 줄 수 있어, ① 재평가와 똑같이 그 편 하나만 다시 본다
     if (B판정 && typeof 액션.실패다시열기 === 'function' && typeof 액션.목록 === 'function') {
       const 항목들 = 액션.목록(액션옵션);
       for (const it of 항목들) {
@@ -700,6 +701,9 @@ async function 실행(opts = {}) {
         try {
           const 지금 = 장부('requestState')(m.postId, 요청파일);
           if (!지금 || 지금.planHash !== it.fingerprint || 지금.execStatus !== 'open') continue;
+          const 한편 = (승인요청.run({ ...런옵션, episodes: [m.episode], write: false }).results || [])
+            .filter((r) => r.episode === m.episode && r.itemId === m.itemId && r.postId === m.postId);
+          if (한편.length !== 1 || 한편[0].state !== 'previously_prepared' || 한편[0].planHash !== it.fingerprint) continue;
           const r = 액션.실패다시열기(it.token, { kind: 종류, refId: it.refId, fingerprint: it.fingerprint, 최대: 실패다시열기최대, ...액션옵션 });
           if (r?.ok) 보고.reopened.push({ ...대상, episode: m.episode, itemId: m.itemId, reopenCount: r.reopenCount });
           else if (!r?.busy) 문제('실패 다시 열기', 대상, r?.error || '다시 열지 못했어요');
