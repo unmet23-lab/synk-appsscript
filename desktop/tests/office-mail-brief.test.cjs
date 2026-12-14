@@ -12,6 +12,18 @@ const msg=(folder,thread,subject,stamp=at(14,8),provider='gmail')=>({
   date:new Date(stamp).toISOString(),subject,snippet:'',from:'고객 <buyer@example.test>',to:'sales@example.test'
 });
 const report=(rows,q='',error)=>buildReport(briefPlan(q,at()),[{provider:'gmail',folder:'inbox',items:rows,error}],at());
+test('받은 메일의 짧은 답 뒤에 인용한 옛 질문을 요약으로 고르지 않는다',()=>{
+  const summary=snippet=>report([{...msg('inbox','Q','Re: 케이크 주문 문의'),snippet}]).items[0].summary;
+  const quoted='On Mon, 14 Dec 2026 16:57:41 +0000, Shop <b@example.test> wrote: > 케이크 주문 가능할까요?';
+  assert.equal(summary('오후 세 시, 1호요. '+quoted),'오후 세 시, 1호요.');
+  assert.equal(summary('내일 오전입니다. 2026년 12월 14일 (월) 오후 2:00, 공방 <b@example.test>님이 작성: > 언제 수령하실까요?'),'내일 오전입니다.');
+  assert.equal(summary('오후 세 시요.\n> 이전 주문을 확인해 주세요.'),'오후 세 시요.');
+  assert.equal(summary('안녕하세요,\n> 수령일이 언제인가요?\n내일 오전입니다.\n> 몇 호인가요?\n1호요.'),'안녕하세요,\n내일 오전입니다.\n1호요.');
+  assert.equal(summary('수령일입니다.\nOn Monday, Shop wrote:\n> 어느 날인가요?\n다음 주입니다.'),'수령일입니다.\n다음 주입니다.');
+  assert.equal(summary('첫 줄입니다. 2개 > 1개일 때 알려 주세요.'),'2개 > 1개일 때 알려 주세요.');
+  assert.equal(summary('첫 줄입니다. On a card I wrote: 주문 가능할까요?'),'On a card I wrote: 주문 가능할까요?');
+  assert.equal(summary(quoted),quoted);
+});
 test('PC 달력과 조회 범위, 지원하지 않는 조건 거절',()=>{
   const p=briefPlan('지난달 거래처별 문의 내용 정리해 줘',at());
   assert.deepEqual([p.after,p.before,p.grouped,p.mode],['2026-11-01','2026-12-01',true,'inquiries']);

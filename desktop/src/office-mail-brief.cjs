@@ -270,12 +270,21 @@ function evidence(row) {
   return 'unknown';
 }
 
+// Gmail may flatten the reply and quoted headers onto one line. Keep the
+// underlying category, deadline and handling decision independent of this excerpt.
+function incomingExcerpt(snippet) {
+  const withoutHeaders=snippet.replace(/(?:^|\s)(?:On [^\n]{1,180} wrote:|\d{4}(?:년|[./-])[^\n]{1,180}(?:님이 작성|쓴 글)\s*:)\s*>[^\n]*/giu,'');
+  // Inline answers can follow individual quoted lines.
+  return withoutHeaders.split(/\r?\n/).filter(line=>!/^[ \t]*>/.test(line)).join('\n').trim() || snippet;
+}
+
 function describe(row, thread, at, incomplete) {
   if(row.folder==='sent')row={...row,snippet:authoredText(row)};
   const text = [row.subject,row.snippet].filter(Boolean).join(' ');
   const category = categoryOf(text);
-  const summary = ((row.snippet||'').split(/(?<=[.?!。])\s+/u).find(s=>request.test(s)||/까지|마감|기한|deadline/i.test(s))
-    || row.snippet || row.subject || '미리보기 없음').slice(0,180);
+  const excerpt=row.folder==='inbox'?incomingExcerpt(row.snippet||''):row.snippet||'';
+  const summary = (excerpt.split(/(?<=[.?!。])\s+/u).find(s=>request.test(s)||/까지|마감|기한|deadline/i.test(s))
+    || excerpt || row.subject || '미리보기 없음').slice(0,180);
   const clue = /(?:오늘|내일|금일|당일|\d{1,2}월\s*\d{1,2}일|\d{4}-\d{2}-\d{2})\s*(?:(?:오전|오후)?\s*\d{1,2}(?::\d{2}|시(?:\s*\d{1,2}분)?)|중|저녁|오후|오전)?\s*(?:까지|마감|기한)|(?:마감|기한|deadline)\s*[:은는]?\s*[^.!?]{1,24}/i.exec(text);
   const deadline = clue ? dateOf(new Date(row.date))+' 메일의 표현 “'+clue[0].trim()+'”' : '';
   const sent = row.folder==='sent', low = ['광고','뉴스레터'].includes(category);
