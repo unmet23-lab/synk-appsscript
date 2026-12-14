@@ -708,7 +708,8 @@ function 작업본패치수집({ root, 원격기준 = 'origin/master', env = pro
   const g = (args, 옵션 = {}) => git(root, ['--no-optional-locks', '-c', 'core.quotepath=false', ...args], { env: genv, ...옵션 });
   const 머리 = g(['rev-parse', '--verify', '-q', 'HEAD^{commit}']);
   if (머리.status !== 0) return { 폴백: 'HEAD 커밋을 못 읽었다' };
-  const mb = g(['merge-base', 'HEAD', 원격기준]);
+  const 머리값 = String(머리.stdout).trim();
+  const mb = g(['merge-base', 머리값, 원격기준]);
   const 기준 = String(mb.stdout || '').trim();
   if (mb.status !== 0 || !/^[0-9a-f]{40,64}$/.test(기준)) return { 폴백: `기준 커밋(merge-base HEAD ${원격기준})을 못 구했다` };
   const 원격본 = require('./원격오푸스워커.js');
@@ -725,7 +726,8 @@ function 작업본패치수집({ root, 원격기준 = 'origin/master', env = pro
     if (추적) x.추적 = true;
     표.set(p, x);
   };
-  const d = g(['diff', '--name-status', '-z', '--no-renames', 기준, 'HEAD']);
+  const d = 기준 === 머리값 ? { status: 0, stdout: '' }
+    : g(['diff', '--name-status', '-z', '--no-renames', 기준, 머리값]);
   if (d.status !== 0) return { 폴백: `기준과 HEAD 차이를 못 읽었다 — ${String(d.stderr || '').trim().slice(0, 160)}` };
   const 칸 = String(d.stdout || '').split('\0');
   for (let i = 0; i + 1 < 칸.length; i += 2) if (칸[i]) 적기(칸[i + 1], 칸[i], true);
@@ -745,10 +747,25 @@ function 작업본패치수집({ root, 원격기준 = 'origin/master', env = pro
   let 머리모드 = null;
   if (윈도 && 표.size) {
     머리모드 = new Map();
-    const t = g(['ls-tree', '-r', '-z', 'HEAD']);
-    for (const e of String(t.stdout || '').split('\0').filter(Boolean)) { const k = e.indexOf('\t'); 머리모드.set(e.slice(k + 1), e.slice(0, 6)); }
-    const ix = g(['ls-files', '-s', '-z']);
-    for (const e of String(ix.stdout || '').split('\0').filter(Boolean)) { const k = e.indexOf('\t'); 머리모드.set(e.slice(k + 1), e.slice(0, 6)); }
+    // 한두 경로의 실행 비트 때문에 전체 색인과 트리를 매번 펼치지 않는다.
+    // Windows 명령 길이에 가까워지면 한 번에 전체를 읽고 바뀐 이름만 보관한다.
+    const 이름들 = [...표.keys()];
+    const 좁게 = 이름들.length <= 128 && Buffer.byteLength(JSON.stringify(이름들)) <= 6000;
+    const 모드읽기 = (옵션, 목록) => {
+      const r = g(['--literal-pathspecs', ...옵션, ...(좁게 ? ['--', ...목록] : [])]);
+      if (r.status !== 0) return false;
+      for (const e of r.stdout.split('\0')) {
+        if (!e) continue;
+        const k = e.indexOf('\t');
+        if (k < 0) return false;
+        const p = e.slice(k + 1);
+        if (표.has(p) && (옵션[0] === 'ls-files' || !머리모드.has(p))) 머리모드.set(p, e.slice(0, 6));
+      }
+      return true;
+    };
+    if (!모드읽기(['ls-files', '-s', '-z'], 이름들)) return { 폴백: '색인 모드 조회 실패' };
+    const 남은 = 이름들.filter(p => !머리모드.has(p));
+    if (남은.length && !모드읽기(['ls-tree', '-r', '-z', 머리값], 남은)) return { 폴백: 'HEAD 모드 조회 실패' };
   }
   const 보낼 = [], 지울 = [], 건너뜀 = [];
   let 합계 = 0;
@@ -807,7 +824,10 @@ function 작업본패치수집({ root, 원격기준 = 'origin/master', env = pro
     }
     if (합계 > 작업본합계한도) return { 폴백: `보낼 합계가 100MiB를 넘는다(${Math.round(합계 / MiB)}MiB)` };
   }
-  return { 기준, 머리: String(머리.stdout).trim(), 보낼, 지울, 건너뜀, 합계 };
+  // 다른 세션이 수집 중 HEAD를 옮겼다면 두 커밋의 자료를 섞지 않는다.
+  const 확인 = g(['rev-parse', '--verify', '-q', 'HEAD^{commit}']);
+  if (확인.status !== 0 || String(확인.stdout).trim() !== 머리값) return { 폴백: '작업본 수집 중 HEAD 변경' };
+  return { 기준, 머리: 머리값, 보낼, 지울, 건너뜀, 합계 };
 }
 
 /** 패치 묶음 — gzip([머리 길이 4바이트][머리 JSON][보낼 파일 바이트를 차례로]). */
@@ -846,14 +866,29 @@ function 희소무늬맞나(규칙글) {
     }
     return { 뺌, 폴더만, re: new RegExp(고정 ? `^${re}$` : `(?:^|/)${re}$`) };
   });
+  // 폴더 전체 경로에 적용된 가장 뒤의 규칙까지는 형제들이 공유한다.
+  // 그보다 뒤에서 파일 자체에 맞는 규칙이 있으면 매번 그 규칙이 이긴다.
+  const 부모표 = new Map();
   return (경로) => {
-    const 칸 = String(경로).split('/');
-    const 후보 = 칸.map((_, i) => ({ p: 칸.slice(0, i + 1).join('/'), 폴더: i < 칸.length - 1 }));
-    for (let k = 무늬들.length - 1; k >= 0; k--) {
-      const m = 무늬들[k];
-      if (후보.some((c) => (!m.폴더만 || c.폴더) && m.re.test(c.p))) return !m.뺌;
+    const p = String(경로);
+    const 끝 = p.lastIndexOf('/');
+    const 부모 = p.slice(0, 끝 + 1);
+    let 번호 = 부모표.get(부모);
+    if (번호 === undefined) {
+      번호 = -1;
+      for (let i = p.indexOf('/'); i >= 0; i = p.indexOf('/', i+1)) {
+        const 위 = p.slice(0,i);
+        for (let j = 무늬들.length-1; j > 번호; j--) {
+          if (무늬들[j].re.test(위)) { 번호 = j; break; }
+        }
+      }
+      부모표.set(부모, 번호);
     }
-    return false;
+    for (let j = 무늬들.length-1; j > 번호; j--) {
+      const m = 무늬들[j];
+      if (!m.폴더만 && m.re.test(p)) return !m.뺌;
+    }
+    return 번호 >= 0 && !무늬들[번호].뺌;
   };
 }
 
@@ -953,7 +988,7 @@ git -C ~/repo cat-file -e "$BASE^{commit}" 2>/dev/null || { say "서버 미러�
 git clone -q --shared --no-tags --no-checkout ~/repo "$JOBDIR/w" &&
   git -C "$JOBDIR/w" reset -q --mixed --no-refresh "$BASE" || { say "시험용 Git 인덱스 준비 실패"; exit 204; }
 node -e "$BOOT" "$A" list ~/repo "$BASE" "$JOBDIR/files.list" || { say "꺼낼 목록 실패"; exit 204; }
-git -C "$JOBDIR/w" checkout-index --stdin -z < "$JOBDIR/files.list" || { say "기준 커밋 꺼내기 실패"; exit 204; }
+git -C "$JOBDIR/w" -c checkout.workers=6 checkout-index --stdin -z < "$JOBDIR/files.list" || { say "기준 커밋 꺼내기 실패"; exit 204; }
 node -e "$BOOT" "$A" apply "$JOBDIR/patch.gz" "$JOBDIR/w" "$JOBDIR/tests.list" || { say "패치 적용 실패"; exit 205; }
 LOCKSHA=$(git -C ~/repo rev-parse --verify -q "$BASE:package-lock.json" 2>/dev/null || echo none)
 NODEVER=$(node -v 2>/dev/null || echo unknown)

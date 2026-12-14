@@ -5,6 +5,10 @@ const assert = require('node:assert/strict');
 const { EventEmitter } = require('node:events');
 const 일꾼서버 = require('../tools/일꾼서버.js');
 
+test('새 시험 서버는 워커 파일 권한 보존에 필요한 getfacl과 setfacl을 설치한다', () => {
+  assert.match(일꾼서버.시작스크립트, /apt-get install -y git [^\n]* acl /);
+});
+
 /** addEventListener · removeEventListener 횟수를 세는 signal 감시. */
 function 감시(signal) {
   const 셈 = { 붙임: 0, 뗌: 0 };

@@ -152,7 +152,26 @@ function 잠그고(폴더, 고치기) {
 }
 
 const 통과 = (덧) => ({ acquired: true, ...덧, release() {} });
-const 잠깐 = (ms) => new Promise((r) => setTimeout(r, ms));
+// 자리가 반환될 때 상태 파일 교체를 감지하면 기존 잠금을 다시 시도한다.
+// 알림을 지원하지 않거나 변경을 놓쳐도 이전 주기로 확인한다.
+function 빈자리기다림(폴더, ms) {
+  return new Promise((resolve) => {
+    let 감시;
+    const 시한 = setTimeout(깨기, ms);
+    function 깨기() {
+      clearTimeout(시한);
+      감시?.close();
+      resolve();
+    }
+    if (ms < 120) return;
+    try {
+      감시 = fs.watch(폴더, { persistent: false }, (_, 이름) => {
+        if (이름 === 'state.json') 깨기();
+      });
+      감시.on('error', () => 감시.close());
+    } catch { /* 정해진 시간이 지나면 다시 확인한다. */ }
+  });
+}
 const 동기쉼 = (ms) => { try { Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms); } catch { /* 무시 */ } };
 const 살아있는항목 = (x, pidAlive, 지금) => pidAlive(Number(x.pid)) && !(지금 - Date.parse(x.startedAt) > 묵은항목ms);
 
@@ -258,7 +277,7 @@ async function ego슬롯잡기({ tag = 'ego', maxWaitMs = 15 * 60_000, pollMs = 
     const 지남 = Date.now() - 시작;
     if (지남 >= 기다림) return 진행({ timedOut: true }, '[ego차례] 대기 상한 초과 — 예약 유실 방지를 위해 진행');
     if (!알림) { 알림 = true; try { log(`[ego차례] ${tag}: ego 자리가 다 찼다 — 비기를 기다린다(최대 ${Math.round(기다림 / 60_000)}분)`); } catch { /* 무시 */ } }
-    await 잠깐(Math.min(쉼, 기다림 - 지남));
+    await 빈자리기다림(폴더, Math.min(쉼, 기다림 - 지남));
   }
 }
 

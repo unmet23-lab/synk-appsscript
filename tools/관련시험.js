@@ -1196,7 +1196,7 @@ function 한판돌리기({ root, 시험, 워크트리 = false, 한도ms = 15 * 6
         // 합계 = 서버 셈 + 이 PC 전용 파일의 PC 셈
         알리기(서버파일셈);
         알리기(PC파일셈.filter(([파일]) => 원격.이PC전용?.includes(파일)));
-        return { ...합계, 초, 끝난시험, 일꾼: 판 };
+        return { ...합계, 초, 끝난시험, 일꾼: 판, ...(여기.자리 ? { 자리: 여기.자리 } : {}) };
       }
       // 두 곳에서 본 파일은 실패를 확인한 PC 결과를 쓰고, 서버에서만 본 파일의 셈도 보존한다.
       const 실패판 = { ...여기, 초, 끝난시험, 일꾼: 판 };
@@ -1244,12 +1244,18 @@ function 한판돌리기({ root, 시험, 워크트리 = false, 한도ms = 15 * 6
   const 기본동시 = Math.max(2, Math.floor((os.availableParallelism ? os.availableParallelism() : os.cpus().length) / 3));
   const 동시 = Math.min(require('./lib/관련시험몰이.cjs').로컬상한(env, process.platform), 기본동시);
   const 설정 = 자리설정(root, 자리);
-  const 잡음 = 설정 ? 자리잡기(설정.폴더, 설정) : null;
-  const 시작 = process.hrtime.bigint();
+  let 잡음 = null, 시작 = process.hrtime.bigint();
   const 경과ms = () => Number((process.hrtime.bigint() - 시작) / 1000000n);
   let 폴더 = null, 판정;
   try {
     폴더 = fs.mkdtempSync(path.join(os.tmpdir(), 'synk-관련시험-'));
+    if (설정 && process.platform === 'win32' && 설정.기다림ms === undefined && !require('./lib/ego차례.js').가드꺼짐(env)) {
+      const 공유 = 동시 === 4 && !자리?.수 && !env.SYNK_관련시험_자리;
+      잡음 = require('./lib/관련시험줄.cjs').순서대로(설정.폴더,
+        { ...설정, 공유, 작업폴더: 폴더, 파일수: 시험.length, 한도ms },
+        { 잠그기, 살아있나, 잠깐, 단조ms, 표식, 자리낡음ms });
+    } else if (설정) 잡음 = 자리잡기(설정.폴더, 설정);
+    시작 = process.hrtime.bigint();
     const 일 = { 시험, 동시, 한도ms, 폴더, 고정: ['--test', '--test-timeout=120000', '--test-reporter=tap'] };
     fs.writeFileSync(path.join(폴더, '일.json'), JSON.stringify(일));
     // 몰이가 한도에 끊고 장부를 맺는다. 몰이 자신이 멈추면 30초 뒤 여기서 끝낸다(그때도 시간 넘김으로 본다).
@@ -1261,7 +1267,7 @@ function 한판돌리기({ root, 시험, 워크트리 = false, 한도ms = 15 * 6
     판정 = 몰이판정({ 장부글, tap, 시험, root, 몰이, 한도ms, 파일별셈 });
   } catch (error) {
     const 까닭 = `관련 시험 준비 실패 (${error.code || error.message})`;
-    판정 = { 시험: 0, 통과: 0, 실패수: 0, 취소: 0, 건너뜀: 0, 할일: 0, 실패: [], 통과함: false, TAP오류: 까닭, 이유: 까닭 };
+    판정 = { 시험: 0, 통과: 0, 실패수: 0, 취소: 0, 건너뜀: 0, 할일: 0, 실패: [], 통과함: false, TAP오류: 까닭, 이유: 까닭, ...(!잡음 && 설정 ? { 면제없음: true } : {}) };
   } finally {
     if (잡음) 잡음.놓기();
     if (폴더) {

@@ -389,7 +389,7 @@ command -v resize2fs >/dev/null 2>&1 && { resize2fs /dev/sda1 || true; }
 if [ ! -f /opt/synk-worker/준비.txt ]; then
   export DEBIAN_FRONTEND=noninteractive
   apt-get update -y \
-    && apt-get install -y git curl ca-certificates python3 python3-venv ffmpeg unzip jq rsync zstd cloud-guest-utils e2fsprogs iptables \
+    && apt-get install -y git curl ca-certificates python3 python3-venv ffmpeg unzip jq rsync zstd cloud-guest-utils e2fsprogs acl iptables \
     && curl -fsSL https://deb.nodesource.com/setup_26.x | bash - \
     && apt-get install -y nodejs \
     && NODE_VER=$(node -v) \
