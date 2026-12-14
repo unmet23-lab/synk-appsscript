@@ -26,16 +26,21 @@ test('10-02 개인화 엔진 기업 비전과 12-14 두 사업부 여섯 부서 
   const visions = loadVisions();
   assert.equal(visions.synk.headline, '누구에게나 확실히 도움이 되는 개인화 엔진을 만듭니다.');
   assert.equal(visions.synk.subtext, 'SYNK는 개인화 엔진 아틀라스를 만드는 기업입니다. 20대부터 60대까지 남녀노소 누구든 게임을 하거나 배우고 공부할 때, 컨설팅을 받을 때 그 사람의 목표와 상황에 맞는 도움을 받게 합니다. 한국어 교육, 기업의 AI 활용, 콘텐츠, 유학·취업 준비는 이 엔진이 쓰이는 분야입니다.');
-  // 12-14 옛 네 브랜드 절을 새 자리로 옮겼다. 옛 PATH 문장은 LIFE로, 옛 PULSE 전면 문장은 STUDIOS로 갔고 LAB과 PULSE 키는 없다.
+  // 12-14 옛 네 브랜드 절을 새 자리로 옮겼다. 옛 PATH 문장은 LIFE로, 옛 PULSE 전면 문장은 STUDIOS로 갔고 옛 LAB 키는 없다.
+  // 지금의 PULSE는 고객사 광고와 브랜딩을 맡은 부서이고, 같은 날 유호님이 승인한 새 전면 문장을 쓴다.
   assert.equal(visions.lab, undefined);
-  assert.equal(visions.pulse, undefined);
+  assert.equal(visions.pulse.headline, '고객사가 손님에게 먼저 떠올라 선택받도록 광고와 브랜딩을 만듭니다.');
+  assert.equal(visions.pulse.subtext, '');
   assert.equal(visions.life.headline, '한국 유학부터 취업까지, 함께 준비합니다.');
   assert.ok(visions.life.subtext.startsWith('LIFE는 한국에서 공부하고 일하려는 외국인이'));
   assert.doesNotMatch(visions.life.subtext, /SYNK PATH|LAB에서/);
-  // 10-22 SHIFT BM 결정(첫째 강의·학교 AI 진로 강의·강사 에이전시, 둘째 AI 업무 자동화 — 10-06 개인화 서비스 도입·운영 대신)의 문장.
-  // 전면 문장은 10-17 확정 그대로다. 파생 소개에는 서브텍스트 첫 문단만 간다. 12-13 조직에 맞춘 새 서브텍스트는 유호님 확인 뒤 바꾼다.
+  // 전면 문장은 10-17 확정 그대로다. 서브텍스트는 12-14 유호님이 승인한 세 부서 문단이다(10-22 강의 우선 두 문단을 대신한다).
   assert.equal(visions.shift.headline, '기업이 AI와 개인화 기술을 자기 업무와 고객 서비스에 활용하도록 돕습니다.');
-  assert.equal(visions.shift.subtext, '학교·기업·기관에서 AI 시대에 필요한 역량을 강의하고, 강의를 들은 기업의 반복 업무를 AI로 자동화해 고정비를 줄입니다. 학교에서는 AI 시대에 진로를 어떻게 맞춰 가고 어떤 소양을 준비할지 다루는 AI 진로 강의도 합니다. 강의가 첫째 사업이고, 강사를 찾아 의뢰에 맞게 배정하는 강사 에이전시도 함께 맡습니다.');
+  assert.equal(visions.shift.subtext, 'SYNK SHIFT는 PRODUCTS, LABS, ACADEMY 세 부서로 일합니다. PRODUCTS는 대표 제품 솔리오를 만들고 기업용 기술을 공급하며, LABS는 개인화 기술 모티프와 업무 자동화를 연구하고, ACADEMY는 1인 사업자와 창업자, 기업 실무자를 위한 AI 실무 교육과 도서를 맡습니다. 지금은 혼자 일하는 사람을 위한 PC 앱 솔리오의 미리보기판과 3분 웹 체험에서 오늘 급한 일의 순서와 사업계획서에서 고칠 부분을 먼저 확인해 볼 수 있고, 『실전 AI & 바이브 코딩 매뉴얼』 84쪽 전자책의 판매 페이지도 열어 두었습니다. 일할 때의 선호를 기억해 초안을 맞추는 모티프와 자동화 기술은 연구노트를 공개한 연구 단계이며, 기업과 공공기관, 1인 사장님을 위한 출강은 2027년 2월에 시작합니다.');
+  assert.doesNotMatch(visions.shift.subtext, /강사 에이전시|실전 AI와 바이브/);
+  assert.equal(visions.products.headline, '혼자 일하는 사람과 기업이 업무 정리와 점검에 바로 쓰는 AI 도구를 만듭니다.');
+  assert.equal(visions.labs.headline, '일할 때의 선호를 기억해 초안을 맞추고 반복 업무를 덜어 주는 AI를 연구합니다.');
+  assert.equal(visions.academy.headline, '1인 사업자와 기업 실무자가 현업에 바로 쓰는 AI 실무 교육을 만듭니다.');
   assert.equal(visions.studios.headline, '음악과 영상, 캐릭터의 이야기로 다시 찾고 싶은 작품을 만듭니다.');
   assert.equal(visions.studios.subtext, '');
   const block = withVisionBlock('# STUDIOS\n\n기존 본문', 'studios');
@@ -49,13 +54,15 @@ test('선택적 부연은 전면 문장이나 SYNK·SHIFT 부연 누락을 숨�
   const visions = loadVisions();
   assert.deepEqual(loadVisions(source.replace(/\n/g, '\r\n')), visions);
   assert.throws(() => loadVisions(source.replace(visions.synk.subtext, '')), /필요한 서브텍스트/);
-  // SHIFT 서브텍스트는 두 문단이다. 첫 문단만 지우면 둘째 문단이 서브텍스트로 올라오므로 구간 전체를 지운다.
-  const shiftSubtext = /(## SYNK SHIFT\n[\s\S]*?### 서브텍스트\n)[\s\S]*?(?=\n## )/;
+  // SHIFT 서브텍스트 문단을 지우면 바로 아래 부서(PRODUCTS) 절의 글을 대신 읽지 않는다.
+  const shiftSubtext = /(## SYNK SHIFT\n[\s\S]*?### 서브텍스트\n)[\s\S]*?(?=\n### )/;
   assert.match(source, shiftSubtext);
   assert.throws(() => loadVisions(source.replace(shiftSubtext, '$1')), /필요한 서브텍스트/);
   assert.throws(() => loadVisions(source.replace('#### 전면 비전\n\n' + visions.life.headline, '')), /전면 문장/);
   // 사업부의 전면 문장이 빠지면 그 아래 부서의 문장을 대신 읽지 않는다.
   assert.throws(() => loadVisions(source.replace('### 전면 비전\n\n' + visions.shift.headline, '')), /전면 문장/);
+  // 부서의 전면 문장이 빠지면 다음 부서의 문장을 대신 읽지 않는다.
+  assert.throws(() => loadVisions(source.replace('#### 전면 비전\n\n' + visions.products.headline, '')), /찾을 수 없습니다: PRODUCTS$/);
 });
 
 test('읽기 전용 대조는 쓰지 않고 재생성은 주변 조건과 줄바꿈을 보존한다', t => {
