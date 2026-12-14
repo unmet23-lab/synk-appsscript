@@ -71,7 +71,8 @@ test('사장님 수업 신청', async t => {
     for (const [time, width] of [[opening-1,390], [opening,320], [opening,1440]]) {
       const {page} = await visit(t, time, width);
       const actions = page.locator('#ask-line .btn-line:visible');
-      assert.equal(await actions.count(), time < opening ? 1 : 2);
+      assert.equal(await actions.count(), time < opening ? 2 : 3);
+      assert.equal(await actions.first().getAttribute('href'), '/ai/owners/desk/');
       for (const action of await actions.all()) {
         for (const hover of [false,true]) {
           if (hover) await action.hover();
@@ -90,7 +91,7 @@ test('사장님 수업 신청', async t => {
         }
         await page.mouse.move(0,0);
       }
-      await actions.first().click();
+      await actions.nth(1).click();
       const id = time < opening ? '#card-custom' : '#apply';
       assert.equal(new URL(page.url()).hash, id);
       await page.waitForFunction(id => document.querySelector(id).getBoundingClientRect().top < innerHeight, id);

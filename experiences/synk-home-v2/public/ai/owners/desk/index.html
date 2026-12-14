@@ -1,0 +1,198 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <meta name="synk-visit-scope" content="excluded">
+  <title>SYNK 사장님 AI 업무실</title>
+  <link rel="canonical" href="https://synk.im/ai/owners/desk/">
+  <link rel="icon" href="/assets/v13/img/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="./style.css?v=20261214d">
+</head>
+<body>
+  <a class="skip-link" href="#workspace">작업실 본문으로 이동</a>
+
+  <div class="shell">
+    <header class="topbar">
+      <div class="topbar-brand">
+        <a class="brand-link" href="#home" aria-label="사장님 업무실 첫 화면">
+          <img class="brand-logo" src="/assets/v13/img/synk-master-dark.svg" alt="SYNK">
+        </a>
+        <button type="button" id="btn-back" class="top-btn" aria-label="이전 화면으로 이동">뒤로</button>
+      </div>
+
+      <div class="topbar-title">
+        <span id="page-num" class="page-num" aria-hidden="true">01</span>
+        <h1 id="page-title" class="page-title">내 가게 업무 진단</h1>
+      </div>
+
+      <div class="topbar-tools">
+        <button type="button" id="btn-search" class="top-btn search-btn" aria-label="업무 찾기 단축키 Ctrl K" aria-keyshortcuts="Control+K">
+          <span class="search-label-full">업무 찾기</span>
+          <span class="search-label-short">찾기</span>
+          <kbd class="kbd-hint">Ctrl K</kbd>
+        </button>
+        <a class="top-apply" href="/ai/owners/" style="background:#fff;color:#000;border:1px solid #ccc;">
+          <span class="apply-full">사장님 수업 신청</span>
+          <span class="apply-short">신청</span>
+        </a>
+        <button type="button" id="btn-menu" class="top-btn menu-btn" aria-expanded="false" aria-controls="sidebar">업무 목록</button>
+      </div>
+    </header>
+
+    <div class="body-grid">
+      <div id="drawer-backdrop" class="drawer-backdrop" hidden></div>
+
+      <aside id="sidebar" class="sidebar" aria-label="업무 목록 영역">
+        <div class="drawer-head">
+          <span class="drawer-title">업무 목록</span>
+          <button type="button" id="btn-drawer-close" class="drawer-close">닫기</button>
+        </div>
+
+        <nav id="desk-nav" class="desk-nav" aria-label="업무 목록">
+          <div class="nav-group">
+            <p class="nav-group-label">시작</p>
+            <a class="nav-item is-active" href="#home" data-page="home" aria-current="page">
+              <span class="nav-num">01</span>
+              <span class="nav-label">업무 진단</span>
+            </a>
+            <a class="nav-item" href="#profile" data-page="profile">
+              <span class="nav-num">02</span>
+              <span class="nav-label">가게 비서</span>
+            </a>
+          </div>
+
+          <div class="nav-group">
+            <p class="nav-group-label">영업과 홍보</p>
+            <a class="nav-item" href="#order" data-page="order">
+              <span class="nav-num">03</span>
+              <span class="nav-label">주문 가능 수량</span>
+            </a>
+            <a class="nav-item" href="#leads" data-page="leads">
+              <span class="nav-num">04</span>
+              <span class="nav-label">놓친 매출 찾기</span>
+            </a>
+            <a class="nav-item" href="#promo" data-page="promo">
+              <span class="nav-num">05</span>
+              <span class="nav-label">사진 홍보</span>
+            </a>
+          </div>
+
+          <div class="nav-group">
+            <p class="nav-group-label">운영과 정산</p>
+            <a class="nav-item" href="#grants" data-page="grants">
+              <span class="nav-num">06</span>
+              <span class="nav-label">지원사업</span>
+            </a>
+            <a class="nav-item" href="#quote" data-page="quote">
+              <span class="nav-num">07</span>
+              <span class="nav-label">견적서</span>
+            </a>
+            <a class="nav-item" href="#reviews" data-page="reviews">
+              <span class="nav-num">08</span>
+              <span class="nav-label">리뷰 분석</span>
+            </a>
+            <a class="nav-item" href="#cash" data-page="cash">
+              <span class="nav-num">09</span>
+              <span class="nav-label">하루 결산</span>
+            </a>
+          </div>
+
+          <div class="nav-group">
+            <p class="nav-group-label">기반과 점검</p>
+            <a class="nav-item" href="#site" data-page="site">
+              <span class="nav-num">10</span>
+              <span class="nav-label">가게 홈페이지</span>
+            </a>
+            <a class="nav-item" href="#guide" data-page="guide">
+              <span class="nav-num">11</span>
+              <span class="nav-label">직원 교육</span>
+            </a>
+            <a class="nav-item" href="#care" data-page="care">
+              <span class="nav-num">12</span>
+              <span class="nav-label">수업 후 30일</span>
+            </a>
+          </div>
+        </nav>
+
+        <div class="sidebar-foot">
+          <p class="sidebar-tip">메뉴를 마우스 오른쪽 클릭하면 업무 주소를 복사할 수 있습니다.</p>
+          <a class="sidebar-apply" href="/ai/owners/">사장님 수업 신청</a>
+        </div>
+      </aside>
+
+      <div class="main-pane">
+        <div id="conflict-bar" class="conflict-bar" role="alert" hidden>
+          <p id="conflict-msg" class="conflict-msg">다른 탭에서 변경된 자료가 있어 덮어쓰기를 막았습니다.</p>
+          <div class="actions">
+            <button type="button" id="btn-conflict-pull">다른 탭 자료 불러오기</button>
+            <button type="button" id="btn-conflict-push" class="primary">현재 내용으로 저장</button>
+          </div>
+        </div>
+
+        <main id="workspace" class="workspace" tabindex="-1">
+          <div id="desk-stage" class="desk-stage"></div>
+        </main>
+
+        <footer class="statusbar" aria-label="자료 보관과 관리">
+          <div class="status-info" role="status" aria-live="polite">
+            <span id="storage-dot" class="storage-dot" aria-hidden="true"></span>
+            <span id="storage-text">기기 저장 꺼짐</span>
+          </div>
+          <div class="status-actions">
+            <button type="button" id="btn-storage" class="status-btn" aria-pressed="false">이 기기에 저장</button>
+            <button type="button" id="btn-undo" class="status-btn" disabled>되돌리기</button>
+            <button type="button" id="btn-reset" class="status-btn status-danger">초기화</button>
+          </div>
+        </footer>
+      </div>
+    </div>
+  </div>
+
+  <div id="search-modal" class="modal-layer" role="dialog" aria-modal="true" aria-labelledby="search-title" hidden>
+    <div class="modal-card search-card">
+      <div class="search-head">
+        <label id="search-title" for="search-input" class="sr-only">업무 빠른 이동</label>
+        <input id="search-input" type="search" placeholder="업무 이름이나 할 일을 입력해 주세요" autocomplete="off">
+        <button type="button" id="btn-search-close" class="top-btn">닫기</button>
+      </div>
+      <div id="search-list" class="search-list" role="listbox" aria-label="업무 검색 결과"></div>
+      <p class="search-foot muted">위아래 방향키로 고르고 Enter로 바로 이동합니다.</p>
+    </div>
+  </div>
+
+  <div id="confirm-modal" class="modal-layer" role="dialog" aria-modal="true" aria-labelledby="confirm-title" aria-describedby="confirm-desc" hidden>
+    <div class="modal-card confirm-card">
+      <h2 id="confirm-title" class="modal-title">확인</h2>
+      <p id="confirm-desc" class="modal-desc"></p>
+      <div class="actions modal-actions">
+        <button type="button" id="btn-confirm-cancel">취소</button>
+        <button type="button" id="btn-confirm-ok" class="primary">확인</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="copy-modal" class="modal-layer" role="dialog" aria-modal="true" aria-labelledby="copy-title" hidden>
+    <div class="modal-card copy-card">
+      <h2 id="copy-title" class="modal-title">직접 복사하기</h2>
+      <p class="modal-desc">자동 복사가 제한되어 내용을 선택해 두었습니다. Ctrl C를 눌러 복사해 주세요.</p>
+      <label for="copy-area" class="sr-only">복사할 텍스트</label>
+      <textarea id="copy-area" rows="7" readonly></textarea>
+      <div class="actions modal-actions">
+        <button type="button" id="btn-copy-select">전체 선택</button>
+        <button type="button" id="btn-copy-close" class="primary">닫기</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="ctx-menu" class="ctx-menu" role="menu" aria-label="업무 주소 메뉴" hidden>
+    <p id="ctx-menu-label" class="ctx-menu-label"></p>
+    <button type="button" id="btn-ctx-copy" class="ctx-menu-item" role="menuitem">업무 주소 복사</button>
+  </div>
+
+  <div id="toast-box" class="toast-box" role="status" aria-live="polite" aria-atomic="true" hidden></div>
+
+  <script type="module" src="./app.js?v=20261214d"></script>
+</body>
+</html>
