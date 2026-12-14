@@ -4,8 +4,9 @@
 import { PROGRAMS, RULES, programsFor, applyWindow, financeRule, scholarshipAmount, accreditationShort, accreditationLine } from '../../../experiences/path-app/study-data.mjs';
 import { CHANNELS, allPosts, programDates, nextDate, dateStatus, isNewPost } from '../../../experiences/path-app/channel-data.mjs';
 import { docsFor, TRANSLATE_DOCS } from '../../../experiences/path-app/docs-data.mjs';
-import { ARRIVAL_MILESTONES, ARRIVAL_GROUPS } from '../../../experiences/path-app/settle-90d.mjs';
+import { ARRIVAL_MILESTONES, ARRIVAL_GROUPS, createArrivalPlan } from '../../../experiences/path-app/settle-90d.mjs';
 import { EXISTING_TOOLS } from '../../../experiences/path-app/content.mjs';
+import { TRACKS } from '../../../experiences/path-app/interview-shape.mjs';
 import { buildAskSources } from '../../../experiences/path-app/ask-sources.mjs';
 import { CONTACTS, EMERGENCY_CHECKED, URGENT_TEXT } from '../../../experiences/path-app/emergency.mjs';
 import { maskAsk, MASK_TOKEN } from '../../../experiences/path-app/ask-shape.mjs';
@@ -32,7 +33,7 @@ const gloss = (s) => GLOSS.reduce((t, [re, to]) => t.replace(re, to), String(s ?
 // 할 일 자세히에 「접수 기간」 줄을 따로 두면, 안내 문장에서 같은 기간을 말하는 문장은 뺀다
 const dropDate = (s, iso) => String(s || '').split(/(?<=\.)\s+/).filter((x) => !x.includes(`${md(iso)}부터`)).join(' ');
 // 목록 줄에는 첫 문장만 둔다. 나머지는 자세히에 있다(12-14 맹검 [C129])
-const firstSent = (s) => String(s || '').split(/(?<=[.요])\s+/)[0] || '';
+export const firstSent = (s) => String(s || '').split(/(?<=[.요])\s+/)[0] || '';
 // 소식의 날 자세히: 접수 기간(시각까지)과 시험 날을 칸으로 세우고, 본문에서는 그 날짜를 말하는 문장을 뺀다(12-14 맹검 [C129])
 const dayKo = (iso) => { const [, m, d] = String(iso).split('-'); return `${+m}월 ${+d}일`; };
 const hourAt = (text, iso, verb) => { const r = text.match(new RegExp(`${dayKo(iso)} (\\d{1,2})시에 ${verb}`)); return r ? `\u00a0${r[1]}시` : ''; };
@@ -233,7 +234,7 @@ function postView(p) {
   return {
     id: p.id, ch: chName(p.channel), channel: p.channel, title: gloss(tidy(p.title.ko)), lead: gloss(tidy(p.points[0].ko)),
     days: n ? n.status.days : null, posted: p.postedAt, checked: md(p.checkedAt), checkedShort: md(p.checkedAt),
-    points: p.points.map((x) => gloss(tidy(x.ko))), note: tidy(p.note?.ko || ''), who: null,
+    points: p.points.map((x) => gloss(tidy(x.ko))), note: tidy(p.note?.ko || ''), who: null, fresh: isNewPost(p),
     dates: p.dates.map((d) => { const st = dateStatus(d); return { id: d.id, label: gloss(tidy(d.label.ko)), date: d.kind === 'apply' ? `${md(d.start)} ~ ${md(d.end)}` : md(d.start), days: st.state === 'past' || st.state === 'cancelled' ? -1 : st.days }; }),
     src: { url: p.source.url, label: p.source.title.ko },
   };
@@ -246,10 +247,39 @@ export function posts(tab = 'all') {
     .sort((a, b) => (a.days ?? 1e9) - (b.days ?? 1e9) || (a.posted < b.posted ? 1 : a.posted > b.posted ? -1 : 0));
 }
 
+// ── 일자리: 공개 앱과 같은 길(공개 설정 파일 → 회사 서버)로 공식 공고를 받는다. 공고를 지어 넣지 않는다 ──
+const COMPANY_KO = { Coupang: '쿠팡', Moloco: '몰로코' };
+const KR = /^(서울|한국)$/;
+const placesKo = (s) => String(s || '').split(';').map((x) => x.trim()).map((x) => (/^Seoul(, (South )?Korea)?$/i.test(x) ? '서울' : /^(South )?Korea$/i.test(x) ? '한국' : x))
+  .filter((x, i, a) => x && a.indexOf(x) === i).sort((a, b) => (KR.test(b) ? 1 : 0) - (KR.test(a) ? 1 : 0));
+const pad2 = (n) => String(n).padStart(2, '0');
+const localDay = (iso) => { const d = new Date(iso); return Number.isNaN(+d) ? '' : md(`${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`); };
+const localTime = (iso) => { const d = new Date(iso); return Number.isNaN(+d) ? '' : `${localDay(iso)} ${pad2(d.getHours())}:${pad2(d.getMinutes())}`; };
+let JOBS = { status: 'idle', jobs: [], at: '' };
+export const jobsState = () => JOBS;
+export const resetJobs = () => { JOBS = { status: 'idle', jobs: [], at: '' }; };
+export async function loadJobs(done) {
+  if (JOBS.status !== 'idle') return;
+  JOBS = { ...JOBS, status: 'loading' };
+  try {
+    const c = await (await fetch('https://synk.im/path/app/config.json', { credentials: 'omit' })).json();
+    const u = new URL('functions/v1/synk-path', String(c.accountApiUrl).replace(/\/?$/, '/'));
+    u.searchParams.set('action', 'jobs');
+    const r = await fetch(u.href, { headers: { apikey: c.supabasePublishableKey }, credentials: 'omit' });
+    const d = await r.json();
+    if (!r.ok || d.disabled || !Array.isArray(d.jobs)) throw new Error('off');
+    const jobs = d.jobs.filter((j) => /^https:\/\//.test(j.url || '') && j.title)
+      .sort((a, b) => String(b.updatedAt || '').localeCompare(String(a.updatedAt || '')))
+      .map((j) => { const pl = placesKo(j.location); return { id: j.id, title: j.title, company: COMPANY_KO[j.company] || j.company, place: pl.length > 1 ? `${pl[0]} 외 ${pl.length - 1}곳` : pl[0] || '', placeAll: pl.join(', '), url: j.url, updated: j.updatedAt ? localDay(j.updatedAt) : '', seen: j.observedAt ? localTime(j.observedAt) : '' }; });
+    JOBS = { status: 'ready', jobs, at: localTime(d.refresh?.checkedAt || d.jobs[0]?.observedAt || '') };
+  } catch { JOBS = { status: 'error', jobs: [], at: '' }; }
+  done?.();
+}
+
 // ── 연습: 지금 앱의 실사 장면과 공개 문구 ──
 const tool = (id) => EXISTING_TOOLS.find((t) => t.id === id);
 const PRACTICE = [
-  { id: 'interview', tool: 'interview-study', k: '대학 입학 면접', t: '대학 입학 면접 연습', m: ['여섯 질문', '바로 시작'], img: 'interview-study', go: '입학 면접 VR 시작하기', short: '입학 면접' },
+  { id: 'interview', tool: 'interview-study', k: '대학 면접실', t: '대학 입학 면접 연습', m: ['질문 6개', '약 5분'], qs: TRACKS.map((x) => ({ k: x.name, q: x.main })), img: 'interview-study', go: '면접 연습 시작하기', short: '입학 면접' },
   { id: 'hotel', tool: 'workday-vr', k: '서울 호텔 로비', t: '호텔 프런트 실사 VR', m: ['실사 16편', '음성 발화'], img: 'hotel-vr', go: '호텔 프런트 체험하기', short: '호텔 프런트' },
   { id: 'trade', tool: 'trade-vr', k: '서울 강남 무역 사무실', t: '해외영업과 무역 실사 VR', m: ['실사 16편', '음성 발화'], img: 'trade-vr', go: '무역 사무실 체험하기', short: '해외영업과 무역' },
   { id: 'medical', tool: 'medical-vr', k: '서울 강남 국제진료실', t: '의료 코디네이터 실사 VR', m: ['실사 16편', '음성 발화'], img: 'medical-vr', go: '국제진료실 체험하기', short: '의료 코디네이터' },
@@ -268,13 +298,21 @@ export function sideCards(S) {
 
 // ── 도착과 정착: 지금 앱의 첫 72시간과 첫 90일 ──
 const MS = new Map(ARRIVAL_MILESTONES.map((m) => [m.id, m]));
-const whenOf = (m) => (m.offset != null ? (m.kind === 'legal' ? `도착 ${m.offset}일 안` : `${m.offset}일째`) : m.when?.ko || (m.refMonths ? `${m.refMonths}개월 뒤 확인` : ''));
-export function settle() {
+const whenOf = (m) => (m.offset != null ? (m.kind === 'legal' ? `도착 ${m.offset}일 안` : m.offset === 1 ? '도착 다음 날' : `도착 ${m.offset}일 뒤`) : m.when?.ko || (m.refMonths ? `${m.refMonths}개월 뒤 확인` : ''));
+// 목록 오른쪽 칸에 드는 짧은 말(자세히에는 규칙 원문을 그대로 보인다)
+const whenShort = (m) => (m.when?.ko ? m.when.ko.replace('이사한 날부터 ', '이사 뒤 ').replace(/ 이내$/, ' 안') : whenOf(m));
+export const todayIso = () => new Date(todayKst() * DAY).toISOString().slice(0, 10);
+export const mdDay = (d) => md(d);
+// 도착 날짜를 넣으면 공개 앱과 같은 계산(createArrivalPlan)으로 항목마다 내 날짜와 남은 날을 센다
+export function settle(S = {}) {
+  const plan = createArrivalPlan({ arrivalDate: S.arrive || null, completedIds: S.done || [], today: todayIso() });
+  const P = new Map(plan.items.map((i) => [i.id, i]));
   return ARRIVAL_GROUPS.map((g) => ({
-    label: g.ko.replace(/\s*\(.*\)$/, ''), items: g.ids.map((id) => MS.get(id)).filter(Boolean).map((m) => ({
-      id: m.id, t: m.title.ko, d: m.note.ko, prep: m.prep?.ko || '', when: whenOf(m), group: g.ko.replace(/\s*\(.*\)$/, ''),
-      src: m.source ? { url: m.source.url, label: m.source.ko } : null, checked: md(m.checkedAt),
-    })),
+    label: g.ko.replace(/\s*\(.*\)$/, ''), items: g.ids.map((id) => MS.get(id)).filter(Boolean).map((m) => {
+      const p = P.get(m.id), due = p?.dueDate || p?.refDate || null;
+      return { id: m.id, t: m.title.ko, d: m.note.ko, prep: m.prep?.ko || '', rule: m.kind === 'advice' && m.offset != null ? `${whenOf(m)}까지` : whenOf(m), must: m.kind === 'legal' || m.kind === 'event', when: due ? md(due) : whenShort(m), date: due ? md(due) : '', days: p?.dueDate ? p.daysLeft : null,
+        group: g.ko.replace(/\s*\(.*\)$/, ''), src: m.source ? { url: m.source.url, label: m.source.ko } : null, checked: md(m.checkedAt) };
+    }),
   }));
 }
 
@@ -384,6 +422,7 @@ export function srcOf(view, id) {
   if (view === 'programs') return REAL.find((p) => p.id === id)?.source.url || null;
   if (view === 'news') return POSTS.find((p) => p.id === id)?.source.url || null;
   if (view === 'settle') return MS.get(id)?.source?.url || null;
+  if (view === 'jobs') return JOBS.jobs.find((j) => j.id === id)?.url || null;
   if (view === 'docs' || (view === 'today' && String(id).startsWith('doc-'))) {
     const did = todoDoc(id);
     for (const p of REAL) { const s = docsFor(p); if (s && s.all.some((d) => d.id === did)) return (s.visa.docs.some((d) => d.id === did) ? s.visa.source : s.program.source).url; }

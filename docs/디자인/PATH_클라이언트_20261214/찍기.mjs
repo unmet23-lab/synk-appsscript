@@ -28,12 +28,19 @@ async function settle(page) {
   await page.waitForTimeout(700);
 }
 
+// Windows에서 방금 읽힌 캡처 파일을 검색 색인이나 백신이 잠깐 잡고 있으면 쓰기가 UNKNOWN(-4094)으로 멈춘다(12-14). 잠깐 기다렸다 다시 쓴다
+async function save(file, buf) {
+  for (let i = 0; ; i++) {
+    try { fs.writeFileSync(file, buf); return; } catch (e) { if (i >= 8) throw e; await new Promise(r => setTimeout(r, 400 * (i + 1))); }
+  }
+}
+
 async function shoot(page, name, w) {
   await settle(page);
   // 휴대폰 흉내에서는 넘치면 창 폭도 같이 늘어 innerWidth와 비교하면 늘 0이다. 정한 폭과 비교한다
   const over = (await page.evaluate(() => document.documentElement.scrollWidth)) - w;
   const file = path.join(OUT, `${mode}_${name}_${w}.jpg`);
-  await page.screenshot({ path: file, type: 'jpeg', quality: 86 });
+  await save(file, await page.screenshot({ type: 'jpeg', quality: 86 }));
   console.log(mode, name, w, '가로 넘침', over);
 }
 
@@ -66,13 +73,23 @@ for (const [w, h, dsf] of sizes) {
       await p2.goto(base + DIR + '/앱.html#/today', { waitUntil: 'load', timeout: 90000 });
       await settle(p2);
       const r = await p2.evaluate(() => { const b = document.querySelector('.road').getBoundingClientRect(); return { x: b.left, y: b.top, w: b.width }; });
-      await p2.screenshot({ path: path.join(OUT, '시안_홈그림_1440.jpg'), type: 'jpeg', quality: 86, clip: { x: r.x, y: r.y, width: r.w, height: 600 } });
+      await save(path.join(OUT, '시안_홈그림_1440.jpg'), await p2.screenshot({ type: 'jpeg', quality: 86, clip: { x: r.x, y: r.y, width: r.w, height: 600 } }));
       await c2.close();
     }
     await page.goto(base + DIR + '/앱.html#/programs', { waitUntil: 'load', timeout: 90000 });
     await shoot(page, '앱대학', w);
     await page.goto(base + DIR + '/앱.html#/docs', { waitUntil: 'load', timeout: 90000 });
     await shoot(page, '앱서류', w);
+    // 다듬기(12-14 오후): 연습, 일자리(공개 앱과 같은 길로 받은 실제 공고), 도착과 정착, 소식
+    await page.goto(base + DIR + '/앱.html#/practice', { waitUntil: 'load', timeout: 90000 });
+    await shoot(page, '앱연습', w);
+    await page.goto(base + DIR + '/앱.html#/jobs', { waitUntil: 'load', timeout: 90000 });
+    await page.waitForSelector('.jrow', { timeout: 20000 }).catch(() => console.log('공고를 받지 못하고 찍음'));
+    await shoot(page, '앱일자리', w);
+    await page.goto(base + DIR + '/앱.html#/settle', { waitUntil: 'load', timeout: 90000 });
+    await shoot(page, '앱정착', w);
+    await page.goto(base + DIR + '/앱.html#/news', { waitUntil: 'load', timeout: 90000 });
+    await shoot(page, '앱소식', w);
     await page.goto(base + DIR + '/앱.html#/ask', { waitUntil: 'load', timeout: 90000 });
     await settle(page);
     await page.locator('[data-askq]').nth(3).click();
