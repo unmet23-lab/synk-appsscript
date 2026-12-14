@@ -179,6 +179,7 @@ Fable로 검수할 때는 **5.2(`claude-fable-5-2`)**로만 부른다(2026-11-11
 ## fal.ai (HappyWan Prime)
 
 - **계정 `unmet23`(키 `~/SYNK_보안/fal_unmet23.txt`, 선불 종량제 · 자동충전 끔 · 12-09 등재):** `alibaba/happy-wan/prime/reference-to-video`(최대 45초 · 참조 50장, 720p $0.14/초 · 1080p $0.28/초, Standard $0.10/초, 12-14까지 반값). **오리지널 5종 3D + PULSE 실사 주력**으로 쓰고, 4프레임 멈춤은 `tools/해피완60fps.py`(실사 기본 `cinema24` 24fps+9단계 180도 셔터+컷 분할, 3D `--모드 60fps`, `S81`)로 보정한다. 실사 대사는 무TTS **해피완 기본 자동 음성(`audio: true`)**을 쓴다(12-09~10 실측 통과).
+- **12-15 잔액 소진:** 08시 반쯤 해피완 요청이 올리기 준비 단계부터 HTTP 403 「User is locked. Reason: Exhausted balance」로 막혔다. 잠긴 동안은 접수도 결제도 되지 않는다. 충전은 금액을 정해 유호님께 여쭙는다(이날 VR 테마파크 첫 화면 움직임은 충전하지 않고 기각). 같은 해피완 프라임의 `alibaba/happy-wan/prime/image-to-video`는 `start_image_url`과 `end_image_url`을 받는다(가격 같음: 480p $0.068/초, 720p $0.14/초, 1080p $0.28/초, 그림 입력은 무료). 같은 그림을 처음과 끝에 넣으면 이음매 없는 되풀이 영상이 되는 구조이나 아직 구워 보지 않았다.
 
 ## 허깅페이스
 
