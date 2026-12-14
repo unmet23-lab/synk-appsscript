@@ -18,7 +18,7 @@
  * - 자료 종류가 url인 원고만 전용 폴더로 옮긴다. Drive 파일 자료(kind drive · file_id)는 Talk가 파일의 부모 폴더를 folder_id와 맞춰 보므로
  *   폴더 ID만 바꾸면 깨진다 — drive_file_resource_unsupported로 멈춘다(GA1).
  * - 12-14부터 전용 폴더는 Drive 전체 권한 열쇠(~/.synk-drive-unmet23/drive-oauth.json, SYNK_REELS_DM_FOLDER_OAUTH로 바꿈)가 있으면 그것으로 만든다.
- *   등록 파일은 Talk가 서버와 같은 OAuth 앱(아래 메신저 연결)으로 올려야 서버가 읽으므로 메신저 연결은 바꾸지 않는다(폴더연결고르기).
+ *   등록 파일도 같은 전용 앱 열쇠로 올린다(sns-dm-registration.js). 서버가 전용 앱의 읽기 전용 열쇠라 어느 앱이 만든 파일이든 읽는다(폴더연결고르기).
  * - 열쇠 파일이 없을 때 Drive 연결은 tools/company-messenger/data/drive-storage.json(공용 작업본)에서 자료함 소유 계정(ownerEmail, 기본 unmet23@gmail.com)과
  *   이메일이 같은 연결 정확히 하나만 쓴다. activeConnectionId(메신저 파일 저장 계정)는 따르지 않는다(GA2, Talk synkbrief-publication과 같은 기준).
  *   토큰 응답에 drive 스코프가 있는지(drive.file만으로는 Drive 화면에서 만든 02_배포본을 못 볼 수 있다, GA4), about.user.emailAddress가

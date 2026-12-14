@@ -370,7 +370,7 @@ test('GA2 · GA13 · N1 · N2 — 실행 상태 CAS: open → executing → comm
   assert.equal(장부행(file, post).exec_status, 'applied');
   assert.deepEqual(승인요청.claimExecution(post, hash, 'tok-d', file, { now: t0 + 86_400_000 }), { ok: false, reason: 'applied' });
   assert.deepEqual(승인요청.releaseExecution(post, hash, 'tok-b', file), { ok: false, reason: 'applied' });
-  assert.deepEqual(승인요청.requestState(post, file), { planHash: hash, execStatus: 'applied', notified: false });
+  assert.deepEqual(승인요청.requestState(post, file), { planHash: hash, execStatus: 'applied', notified: false, token: 'tok-b' });
 });
 
 test('GA2 · N4 — 실행을 시작한 행은 트리거가 카드 · 지문 · 계획 지문 교체와 삭제를 막고, 원고가 바뀌어도 새 계획으로 바꾸지 않는다', t => {

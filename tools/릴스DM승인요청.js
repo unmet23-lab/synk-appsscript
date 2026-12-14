@@ -450,7 +450,7 @@ function requestState(post, requestFile = 기본요청파일()) {
     if (!row) return null;
     let planHash = row.plan_hash || '';
     if (!planHash) { try { planHash = JSON.parse(row.card).planHash || ''; } catch { /* 빈 값 */ } }
-    return { planHash, execStatus: row.exec_status ?? 'open', notified: Boolean(row.notified) };
+    return { planHash, execStatus: row.exec_status ?? 'open', notified: Boolean(row.notified), token: row.exec_token || null };
   } finally { db.close(); }
 }
 

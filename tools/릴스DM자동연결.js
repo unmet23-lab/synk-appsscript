@@ -181,7 +181,7 @@ function 안전답장(종류, { episode, keyword, code, state } = {}) {
     case '승인기록실패':
       return `⚠️ 릴스 댓글 DM 등록을 시작하지 못했어요.\n· 편: ${편}\n· 까닭: 승인 기록을 남기지 못했어요. 이 PC의 실행 로그를 확인해 주세요.`;
     case '등록불확실':
-      return `⚠️ 릴스 댓글 DM 등록을 끝까지 확인하지 못했어요.\n· 편: ${편}\n· 키워드: ${키}\n· 상태: ${상태}\n같은 등록이 두 번 생기지 않게 자동으로 다시 시도하지 않아요. 등록 기록을 대조한 뒤 마무리할게요.`;
+      return `⚠️ 릴스 댓글 DM 등록을 자동으로 끝내지 못했어요.\n· 편: ${편}\n· 키워드: ${키}\n· 상태: ${상태}\n같은 등록이 두 번 생기지 않게 여기서부터는 자동으로 다시 시도하지 않아요. 등록 기록을 대조한 뒤 마무리할게요.`;
     case '흔적실패':
       return `⚠️ 릴스 댓글 DM 등록은 마쳤지만 게시 기록에 등록 코드를 적지 못했어요.\n· 편: ${편}\n· 키워드: ${키}\n· 등록 코드: ${코드 || '?'} (최근 7일 댓글 소급 확인 완료)\n· 까닭: 게시결과 파일 기록에 실패했어요. 이 PC의 실행 로그를 확인해 주세요.\n등록은 그대로 유효해요. 게시 기록에 이 코드를 적는 일은 대조하면서 마무리할게요.`;
     case '완료':
@@ -412,12 +412,24 @@ function 발송잠금경로(요청파일) {
   const 파일 = path.resolve(요청파일 || path.join(os.homedir(), 'SYNK_보안', '릴스DM승인요청', '요청.sqlite'));
   return path.join(path.dirname(파일), `${path.basename(파일).replace(/\.sqlite$/i, '')}.발송.lock.sqlite`);
 }
+/** 12-14 — 「대조 필요」로 멈춘 편을 이어받을 때 두 회차가 같은 편을 함께 잡지 않게 하는 잠금(요청 장부 옆) */
+function 이어받기잠금경로(요청파일) {
+  const 파일 = path.resolve(요청파일 || path.join(os.homedir(), 'SYNK_보안', '릴스DM승인요청', '요청.sqlite'));
+  return path.join(path.dirname(파일), `${path.basename(파일).replace(/\.sqlite$/i, '')}.이어받기.lock.sqlite`);
+}
 
 // ── 실행 ─────────────────────────────────────────────────────────────────────
 
 const 기본예산ms = 540_000;
 const 건당최대ms = 420_000;
 const 기본실행최대 = 2;
+// 12-14 — ④ Talk 등록이 한도 · 일시 오류로 끝나지 못한 편은 같은 승인으로 다음 회차가 이어서 부른다. 2시간 회차 기준 약 하루(12번) 이어 본 뒤에도
+// 끝나지 않으면 사람이 본다. 사람사유는 다시 불러도 결과가 같은 상태(다른 등록 파일 · 등록 행 없는 catch-up 기록)라 바로 멈춘다
+const 등록이어가기최대 = 12;
+const 등록이어가기간격ms = 90 * 60_000;
+const 이어갈상태 = new Set(['retry_later', 'awaiting_sync', 'pending_catchup', 'registration_locked', 'needs_reconciliation']);
+const 사람사유 = new Set(['manifest_conflict', 'journal_without_registration']);
+const 사유식 = /^[a-z][a-z0-9_]{2,59}$/;
 // GB10 — 폴더 준비(A) 단계는 Drive 장애가 이어져도 승인 실행(C)을 밀지 않게 실패 시도와 시간을 묶는다
 const 기본폴더실패최대 = 3;
 const 폴더준비예산ms = 120_000;
@@ -442,7 +454,7 @@ async function 실행(opts = {}) {
     승인요청옵션 = {}, actionStateFile, fetchImpl, 대상: 받는곳, driveFetch, registry, bindingFile, registerOptions = {}, ownerEmail,
   } = opts;
   const 보고 = { mode: write ? '실행' : '미리보기', since: null, max: null, folders: [], notices: [], autoApproved: [], executed: [], rejected: [],
-    needsReconciliation: [], deferred: [], issues: [] };
+    needsReconciliation: [], deferred: [], retrying: [], resumed: [], issues: [] };
   if (꺼짐인가(env)) return { ...보고, skipped: 'SYNK_REELS_DM_AUTO=off' };
 
   const { repo, mediaFallbackRoot, 기본저장소 } = 저장소고르기(opts, env);
@@ -670,29 +682,165 @@ async function 실행(opts = {}) {
     }
   }
   let 실행수 = 0;
+  // GB10 · CB2 — Talk 한 건(최대 420초)을 끝낼 시간이 남지 않았거나 건수 상한이면 클레임하지 않고 다음 회차로 넘긴다
+  const 예산남음 = (대상) => {
+    const 남은ms = 예산ms - (시계() - 시작시각);
+    if (실행수 < 실행최대 && 남은ms >= 건당최대ms) return true;
+    보고.deferred.push({ ...대상, reason: 실행수 >= 실행최대 ? `한 회차 실행 상한(${실행최대}건)` : '회차 시간 예산 부족' });
+    return false;
+  };
+  const 마감짓기 = (it, execId) => async (status, { summary = '', error = '', replyText = '' } = {}) => {
+    const 대상 = { token: it.token, refId: it.refId }, m = it.meta || {};
+    const 가린오류 = error ? 비밀가림(error) : '';
+    const r = await 액션.실행완료(it.token, { execId, status, summary, error: 가린오류, replyText, ...액션옵션, ...(fetchImpl ? { fetchImpl } : {}) });
+    보고.executed.push({ ...대상, episode: m.episode, itemId: m.itemId, status, ...(가린오류 ? { error: 가린오류 } : {}), closed: Boolean(r?.ok) });
+    if (status !== 'done') 문제('승인 실행', 대상, `${status}${가린오류 ? ` — ${가린오류}` : ''}`);
+    if (!r?.ok) 문제('승인 실행', 대상, `실행 결과를 액션 state에 닫지 못했어요 — ${r?.error || '알 수 없음'}`);
+    return r;
+  };
+  // 12-14 — ④에 들어갔던 편을 이어서 등록하기 전 확인: 계획 파일이 준비 폴더 안에 그대로 있고 승인 기록이 남아 있어야 한다.
+  // 승인 · 게시물이 처음 시도와 같은지는 등록기의 상태 지문이, 두 번째 등록 파일이 생기지 않는 것은 Talk 등록 도구가 지킨다
+  const 이어서확인 = (it) => {
+    const m = it.meta || {};
+    편검사(m.episode);
+    if (it.refId !== `${m.episode}/${m.itemId}/${m.postId}`) throw new Error('요청 대상과 정보가 달라요.');
+    if (typeof m.planFile !== 'string' || !path.isAbsolute(m.planFile) || path.basename(m.planFile) !== '계획.json') throw new Error('계획 파일 경로가 달라요.');
+    const 실계획 = fs.realpathSync(m.planFile);
+    if (!fs.existsSync(묶음뿌리) || !안쪽(fs.realpathSync(묶음뿌리), 실계획) || !fs.lstatSync(m.planFile).isFile()) throw new Error('계획 파일이 준비 폴더 밖이에요.');
+    const plan = readJson(실계획);
+    if (!Array.isArray(plan.items) || plan.items.length !== 1 || plan.items[0].id !== m.itemId || !plan.items[0].approval) throw new Error('승인 기록이 있는 계획이 아니에요.');
+  };
+  const 장부가잇는편인가 = (it) => {
+    let 지금 = null;
+    try { 지금 = 장부('requestState')(it.meta?.postId, 요청파일); } catch { 지금 = null; }
+    return 지금?.execStatus === 'committing' && 지금.token === it.token && 지금.planHash === it.fingerprint;
+  };
+  // ④ Talk 등록과 마무리 — 처음 실행과 이어서 등록이 같은 길을 탄다.
+  // 12-14 재설계: 한도 · 일시 오류로 끝나지 못한 등록은 「대조 필요」로 굳히지 않고 같은 승인으로 다음 회차가 이어서 부른다(실행재시도).
+  // Talk 등록 도구가 자료 폴더를 직접 읽어 우리 승인 등록 파일이면 잇고, 확실히 비었을 때만 다시 올리고, 다른 등록 파일이면 사람에게 넘긴다
+  const 등록하고마무리 = async (it, execId, 마감) => {
+    const 대상 = { token: it.token, refId: it.refId }, m = it.meta || {};
+    let reg;
+    try {
+      reg = await recordAndRegister(m.planFile, m.itemId, m.url, it.decidedSource === 상시승인출처 ? `${상시승인근거} 후 릴스 댓글 DM 자동 등록` : '텔레그램 승인 후 릴스 댓글 DM 자동 등록',
+        { repoRoot: repo, mediaFallbackRoot, ignoreLegacyDmFolderOverride: true, ...registerOptions });
+    } catch (e) { reg = { dm: { ok: false, state: 'registration_blocked' }, error: e?.message || String(e) }; }
+    const dm = reg?.dm;
+    const 성공 = dm?.ok === true && dm.state === 'registered' && dm.catchup_verified === true && 코드식.test(dm.routing_code || '');
+    if (!성공) {
+      const state = String(dm?.state || 'unknown');
+      const 사유 = 사유식.test(String(dm?.reason || '')) ? dm.reason : '';
+      // CB4 — 예외 · 등록기 오류 글은 가려서 액션 state · 보고에만 남긴다. GA5 — 답장에는 정형 상태만 싣는다
+      const 근거 = 비밀가림(reg?.error || dm?.error || '');
+      const 오류글 = [state, 사유, 근거].filter(Boolean).join(' — ');
+      const 이어갈만함 = 이어갈상태.has(state) && !사람사유.has(사유);
+      const 횟수 = (Number(it.retryCount) || 0) + 1;
+      if (이어갈만함 && 횟수 < 등록이어가기최대 && typeof 액션.실행재시도 === 'function') {
+        const r = 액션.실행재시도(it.token, { execId, maxRetries: 등록이어가기최대, retryDelayMs: 등록이어가기간격ms, error: 오류글, ...액션옵션 });
+        if (r?.ok && r.status === 'approved') {
+          // 요청 장부는 committing 그대로 — 다음 회차가 ⓪~③을 건너뛰고 ④부터 잇는다
+          보고.retrying.push({ ...대상, episode: m.episode, itemId: m.itemId, state, ...(사유 ? { reason: 사유 } : {}), retryCount: r.retryCount, nextRetryAt: r.nextRetryAt });
+          return;
+        }
+        문제('승인 실행', 대상, `다음 회차로 넘기지 못했어요 — ${r?.error || r?.status || '알 수 없음'}`);
+        await 마감('needs_reconciliation', { error: 오류글, replyText: 안전답장('등록불확실', { episode: m.episode, keyword: m.keyword, state }) });
+        return;
+      }
+      // 사람이 봐야 하는 상태(다른 등록 파일 · 등록 전 확인 실패)이거나 하루 동안 이어 봐도 끝나지 않았다 — 자동으로 더 잇지 않는다
+      await 마감('needs_reconciliation', { summary: JSON.stringify({ resumable: false, ...(이어갈만함 ? { attempts: 횟수 } : {}) }), error: 오류글,
+        replyText: 안전답장('등록불확실', { episode: m.episode, keyword: m.keyword, state: 사유 || state }) });
+      return;
+    }
+    const code = dm.routing_code;
+    let 흔적 = null, 흔적오류 = null;
+    try {
+      흔적 = 게시결과흔적적기({ repo, episode: m.episode, account: m.account, url: m.url, code, 잠금폴더: opts.게시결과잠금폴더 });
+    } catch (e) { 흔적오류 = e; 문제('게시결과 기록', 대상, e); }
+    if (흔적?.changed) {
+      try { 흔적.올림 = await 올리기([흔적.relPath], `chore(릴스DM): ${m.episode} DM 등록 완료 ${code}`, 대상); }
+      catch (e) { 문제('기록 올리기', 대상, e); }
+    }
+    if (흔적오류) {
+      // GB8 — Talk 등록은 끝났지만 게시결과에 코드를 적지 못했다. done으로 조용히 닫지 않고 코드와 함께 대조 필요로 남긴다(장부는 committing 그대로)
+      await 마감('needs_reconciliation', { summary: JSON.stringify({ code, registered: true, trace: 'unrecorded' }),
+        error: `registered ${code} — 게시결과 기록 실패: ${비밀가림(흔적오류.message || 흔적오류)}`,
+        replyText: 안전답장('흔적실패', { episode: m.episode, keyword: m.keyword, code }) });
+      const 끝 = 보고.executed.at(-1);
+      끝.code = code; 끝.trace = { changed: false, error: 'unrecorded' };
+      return;
+    }
+    // ⑤ committing → applied. GB7 — 실패하면 done으로 조용히 닫지 않고 코드와 함께 대조 필요로 남긴다
+    let 적용오류 = null;
+    try {
+      const 적용 = 장부('markApplied')(m.postId, m.planHash, it.token, 요청파일);
+      if (!적용?.ok) 적용오류 = `요청 장부를 applied로 바꾸지 못했어요(${적용?.reason || '알 수 없음'}).`;
+    } catch (e) { 적용오류 = `요청 장부를 applied로 바꾸지 못했어요 — ${e.message}`; }
+    if (적용오류) {
+      await 마감('needs_reconciliation', { summary: JSON.stringify({ code, registered: true, ledger: 'unapplied' }),
+        error: `registered ${code} — ${적용오류}`, replyText: 안전답장('등록불확실', { episode: m.episode, keyword: m.keyword, state: 'ledger_unapplied' }) });
+      const 끝 = 보고.executed.at(-1);
+      끝.code = code; 끝.trace = 흔적 ? { changed: 흔적.changed, 올림: 흔적.올림?.결과 } : null;
+      return;
+    }
+    await 마감('done', { summary: JSON.stringify({ code }), replyText: 안전답장('완료', { episode: m.episode, keyword: m.keyword, code }) });
+    const 끝 = 보고.executed.at(-1);
+    끝.code = code; 끝.trace = 흔적 ? { changed: 흔적.changed, 올림: 흔적.올림?.결과 } : null;
+  };
+  const 이어서등록 = async (it, execId, 마감, via) => {
+    const m = it.meta || {};
+    try { 이어서확인(it); } catch (e) {
+      await 마감('needs_reconciliation', { summary: JSON.stringify({ resumable: false }), error: `이어서 등록 전 확인 실패 — ${e.message}`,
+        replyText: 안전답장('등록불확실', { episode: m.episode, keyword: m.keyword, state: 'resume_check_failed' }) });
+      return;
+    }
+    보고.resumed.push({ token: it.token, refId: it.refId, episode: m.episode, itemId: m.itemId, via });
+    await 등록하고마무리(it, execId, 마감);
+  };
+
+  // C-1. 12-14 — 이 재설계 전에 「대조 필요」로 멈춘 편(④ Talk 등록에 들어간 뒤 결과를 몰라 굳은 편)을 한 번 이어받아 ④부터 잇는다.
+  // 요청 장부가 같은 지문 · 같은 토큰으로 committing이고, 한 번도 이어받은 적 없고, 사람이 봐야 한다고 닫은 기록(resumable:false)이 없는 편만
+  if (typeof 액션.실행이어받기 === 'function' && typeof 액션.목록 === 'function') {
+    for (const it0 of 액션.목록(액션옵션)) {
+      if (!it0 || it0.kind !== 종류 || it0.status !== 'needs_reconciliation' || it0.resumedAt || !내항목인가(it0.meta)) continue;
+      let 요약 = {};
+      try { 요약 = JSON.parse(it0.result?.summary || '{}') || {}; } catch { 요약 = {}; }
+      if (요약.resumable === false || !장부가잇는편인가(it0)) continue;
+      const 대상 = { token: it0.token, refId: it0.refId };
+      if (!예산남음(대상)) continue;
+      // 두 회차가 같은 편을 동시에 이어받지 않게 고르기와 이어받기를 요청 장부 옆 잠금 하나로 묶는다
+      let 잠금 = null, 받음 = null;
+      if (write) {
+        const { OS잠금 } = require('./lib/OS잠금.js');
+        잠금 = OS잠금(이어받기잠금경로(요청파일), { 기다림ms: 2000 });
+      }
+      if (잠금?.busy) { 보고.deferred.push({ ...대상, reason: '다른 회차가 이어받는 중' }); continue; }
+      try {
+        const 지금항목 = typeof 액션.상태조회 === 'function' ? 액션.상태조회(it0.token, 액션옵션) : it0;
+        if (지금항목?.status === 'needs_reconciliation' && !지금항목.resumedAt) {
+          받음 = 액션.실행이어받기(it0.token, { kind: 종류, refId: it0.refId, fingerprint: it0.fingerprint, ...액션옵션 });
+        }
+      } finally { 잠금?.풀기?.(); }
+      if (!받음) continue;
+      if (!받음.ok) { 문제('이어서 등록', 대상, `이어받지 못했어요 — ${받음.error || '알 수 없음'}`); continue; }
+      실행수++;
+      const it = { ...it0, ...받음.item };
+      await 이어서등록(it, 받음.execId, 마감짓기(it, 받음.execId), 'reconciliation');
+    }
+  }
+
   for (const it of 액션.승인목록(종류, 액션옵션)) {
     const 대상 = { token: it.token, refId: it.refId };
     // GB1 — --편 범위 밖이거나 이 사본이 만든 계획이 아니면 클레임하지 않는다(다른 편 · 다른 사본의 승인을 빼앗아 닫지 않게)
     if (!내항목인가(it.meta)) continue;
-    // GB10 · CB2 — Talk 한 건(최대 420초)을 끝낼 시간이 남지 않았거나 건수 상한이면 클레임하지 않고 다음 회차로 넘긴다
-    const 남은ms = 예산ms - (시계() - 시작시각);
-    if (실행수 >= 실행최대 || 남은ms < 건당최대ms) {
-      보고.deferred.push({ ...대상, reason: 실행수 >= 실행최대 ? `한 회차 실행 상한(${실행최대}건)` : '회차 시간 예산 부족' });
-      continue;
-    }
+    if (!예산남음(대상)) continue;
     const 클레임 = 액션.실행클레임(it.token, { kind: 종류, refId: it.refId, fingerprint: it.fingerprint, ...액션옵션 });
     if (!클레임?.ok) { 문제('승인 실행', 대상, `클레임 실패 — ${클레임?.error || '클레임하지 못했어요'}`); continue; }
     실행수++;
     const { execId } = 클레임;
     const m = it.meta || {};
-    const 마감 = async (status, { summary = '', error = '', replyText = '' } = {}) => {
-      const 가린오류 = error ? 비밀가림(error) : '';
-      const r = await 액션.실행완료(it.token, { execId, status, summary, error: 가린오류, replyText, ...액션옵션, ...(fetchImpl ? { fetchImpl } : {}) });
-      보고.executed.push({ ...대상, episode: m.episode, itemId: m.itemId, status, ...(가린오류 ? { error: 가린오류 } : {}), closed: Boolean(r?.ok) });
-      if (status !== 'done') 문제('승인 실행', 대상, `${status}${가린오류 ? ` — ${가린오류}` : ''}`);
-      if (!r?.ok) 문제('승인 실행', 대상, `실행 결과를 액션 state에 닫지 못했어요 — ${r?.error || '알 수 없음'}`);
-      return r;
-    };
+    const 마감 = 마감짓기(it, execId);
+    // 12-14 — 앞 회차가 ④ Talk 등록에 들어갔다가 다음 회차로 넘긴 편은 ⓪~③(점유 · 재평가 · 승인 기록)을 다시 하지 않고 ④부터 잇는다
+    if (장부가잇는편인가(it)) { await 이어서등록(it, execId, 마감, 'retry'); continue; }
     // ⓪ GA2 · GA13 · N1 — 검증 · 재평가 · approvePlan보다 먼저 요청 장부의 실행 상태를 open → executing으로 잡는다(단일 심판)
     let 점유됨 = false;
     try {
@@ -829,56 +977,8 @@ async function 실행(opts = {}) {
       await 마감('failed', { error: 'Talk 등록 직전 계획의 자료 폴더가 승인한 값과 달라요.', replyText: 안전답장('승인기록실패', { episode: m.episode }) });
       continue;
     }
-    // ④ Talk 등록 — 여기부터는 외부 쓰기 결과를 모를 수 있어 절대 자동 재시도하지 않는다
-    let reg;
-    try {
-      reg = await recordAndRegister(m.planFile, m.itemId, m.url, it.decidedSource === 상시승인출처 ? `${상시승인근거} 후 릴스 댓글 DM 자동 등록` : '텔레그램 승인 후 릴스 댓글 DM 자동 등록',
-        { repoRoot: repo, mediaFallbackRoot, ignoreLegacyDmFolderOverride: true, ...registerOptions });
-    } catch (e) { reg = { dm: { ok: false, state: 'registration_blocked' }, error: e?.message || String(e) }; }
-    const dm = reg?.dm;
-    const 성공 = dm?.ok === true && dm.state === 'registered' && dm.catchup_verified === true && 코드식.test(dm.routing_code || '');
-    if (!성공) {
-      const state = String(dm?.state || 'unknown');
-      // CB4 — 예외 · 등록기 오류 글은 가려서 액션 state · 보고에만 남긴다. GA5 — 답장에는 정형 상태만 싣는다
-      const 근거 = 비밀가림(reg?.error || dm?.error || '');
-      await 마감('needs_reconciliation', { error: 근거 ? `${state} — ${근거}` : state,
-        replyText: 안전답장('등록불확실', { episode: m.episode, keyword: m.keyword, state }) });
-      continue;
-    }
-    const code = dm.routing_code;
-    let 흔적 = null, 흔적오류 = null;
-    try {
-      흔적 = 게시결과흔적적기({ repo, episode: m.episode, account: m.account, url: m.url, code, 잠금폴더: opts.게시결과잠금폴더 });
-    } catch (e) { 흔적오류 = e; 문제('게시결과 기록', 대상, e); }
-    if (흔적?.changed) {
-      try { 흔적.올림 = await 올리기([흔적.relPath], `chore(릴스DM): ${m.episode} DM 등록 완료 ${code}`, 대상); }
-      catch (e) { 문제('기록 올리기', 대상, e); }
-    }
-    if (흔적오류) {
-      // GB8 — Talk 등록은 끝났지만 게시결과에 코드를 적지 못했다. done으로 조용히 닫지 않고 코드와 함께 대조 필요로 남긴다(장부는 committing 그대로)
-      await 마감('needs_reconciliation', { summary: JSON.stringify({ code, registered: true, trace: 'unrecorded' }),
-        error: `registered ${code} — 게시결과 기록 실패: ${비밀가림(흔적오류.message || 흔적오류)}`,
-        replyText: 안전답장('흔적실패', { episode: m.episode, keyword: m.keyword, code }) });
-      const 끝 = 보고.executed.at(-1);
-      끝.code = code; 끝.trace = { changed: false, error: 'unrecorded' };
-      continue;
-    }
-    // ⑤ committing → applied. GB7 — 실패하면 done으로 조용히 닫지 않고 코드와 함께 대조 필요로 남긴다
-    let 적용오류 = null;
-    try {
-      const 적용 = 장부('markApplied')(m.postId, m.planHash, it.token, 요청파일);
-      if (!적용?.ok) 적용오류 = `요청 장부를 applied로 바꾸지 못했어요(${적용?.reason || '알 수 없음'}).`;
-    } catch (e) { 적용오류 = `요청 장부를 applied로 바꾸지 못했어요 — ${e.message}`; }
-    if (적용오류) {
-      await 마감('needs_reconciliation', { summary: JSON.stringify({ code, registered: true, ledger: 'unapplied' }),
-        error: `registered ${code} — ${적용오류}`, replyText: 안전답장('등록불확실', { episode: m.episode, keyword: m.keyword, state: 'ledger_unapplied' }) });
-      const 끝 = 보고.executed.at(-1);
-      끝.code = code; 끝.trace = 흔적 ? { changed: 흔적.changed, 올림: 흔적.올림?.결과 } : null;
-      continue;
-    }
-    await 마감('done', { summary: JSON.stringify({ code }), replyText: 안전답장('완료', { episode: m.episode, keyword: m.keyword, code }) });
-    const 끝 = 보고.executed.at(-1);
-    끝.code = code; 끝.trace = 흔적 ? { changed: 흔적.changed, 올림: 흔적.올림?.결과 } : null;
+    // ④ Talk 등록 — 한도 · 일시 오류로 끝나지 못하면 같은 승인으로 다음 회차가 이어서 부른다(등록하고마무리)
+    await 등록하고마무리(it, execId, 마감);
   }
 
   // ── D. 거절 정리 ──
@@ -930,6 +1030,8 @@ function 사람글(r) {
   for (const a of r.autoApproved || []) 줄.push(`  상시 승인 ${a.refId}`);
   for (const e of r.executed) 줄.push(`  등록 ${e.refId}: ${e.status}${e.code ? ` ${e.code}` : ''}${e.error ? ` — ${e.error}` : ''}`);
   for (const x of r.rejected) 줄.push(`  건너뛰기 ${x.refId}: ${x.status}`);
+  for (const x of r.resumed || []) 줄.push(`  이어서 등록 ${x.refId}`);
+  for (const x of r.retrying || []) 줄.push(`  다음 회차에 이어서 ${x.refId}: ${x.state}${x.reason ? ` (${x.reason})` : ''} — ${x.retryCount}번째`);
   for (const x of r.deferred || []) 줄.push(`  다음 회차로 ${x.refId}: ${x.reason}`);
   for (const x of r.needsReconciliation || []) 줄.push(`  🔍 대조 필요 ${x.episode}/${x.itemId}: ${x.reason || '기록을 대조해 주세요'}`);
   for (const i of r.issues) 줄.push(`  ⚠ ${i.단계} ${i.episode || i.refId || ''}: ${i.reason}`);

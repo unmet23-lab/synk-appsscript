@@ -557,22 +557,109 @@ test('상시 승인 — 대기 카드의 지문이 요청 장부의 지금 계�
   assert.equal(상태읽기(f).items[it.token].status, 'pending');
 });
 
-test('needs_reconciliation이면 재시도 없이 그대로 마감하고 다음 회차에도 다시 부르지 않는다', async t => {
-  const f = fixture(t);
-  await 자동.실행(f.기본);
-  const it = 결정(f, 'approved');
-  let 재시도 = 0;
-  const 감싼액션 = { ...액션, 실행재시도: (...a) => { 재시도++; return 액션.실행재시도(...a); } };
+test('12-14 — ④ 등록이 한도 · 일시 상태로 끝나면 굳히지 않고, 다음 회차가 ⓪~③ 없이 ④부터 이어서 끝낸다', async t => {
+  const { f, it } = await 준비승인(t);
+  let 승인기록 = 0;
+  const approvePlan = (...a) => { 승인기록++; return publisher.approvePlan(...a); };
   const 등록호출 = [];
-  const 불확실 = async (...a) => { 등록호출.push(a); return { recorded: true, dm: { ok: false, state: 'needs_reconciliation', automatic_retry: false } }; };
-  const r = await 자동.실행({ ...f.기본, 액션: 감싼액션, approvePlan: () => {}, recordAndRegister: 불확실 });
-  assert.deepEqual(r.executed.map(e => [e.status, e.error]), [['needs_reconciliation', 'needs_reconciliation']]);
-  assert.equal(상태읽기(f).items[it.token].status, 'needs_reconciliation');
-  assert.match(f.tg.호출.filter(c => c.method === 'sendMessage').at(-1).body.text, /자동으로 다시 시도하지 않아요/);
-  const 또 = await 자동.실행({ ...f.기본, 액션: 감싼액션, approvePlan: () => {}, recordAndRegister: 불확실 });
-  assert.deepEqual(또.executed, []);
-  assert.deepEqual([등록호출.length, 재시도], [1, 0]);
-  assert.equal(read(f.receipt).판.find(row => row.계정 === 'yuhobuilds-instagram').후속?.some(x => /D\d{4}/.test(x)) || false, false);
+  let 결과 = { recorded: true, dm: { ok: false, state: 'retry_later', reason: 'provider_rate_limited', automatic_retry: false } };
+  const 등록 = async (...a) => { 등록호출.push(a); return 결과; };
+  const r = await 자동.실행({ ...f.기본, approvePlan, recordAndRegister: 등록 });
+  assert.deepEqual(r.executed, [], '대조 필요로 마감하지 않는다');
+  assert.deepEqual(r.retrying.map(x => [x.state, x.reason, x.retryCount]), [['retry_later', 'provider_rate_limited', 1]]);
+  assert.equal(상태읽기(f).items[it.token].status, 'approved');
+  assert.equal(요청행(f).exec_status, 'committing');
+  const 답수 = f.tg.호출.filter(c => c.method === 'sendMessage').length;
+  // 다음 시도 시각 전에는 부르지 않는다
+  const 이른 = await 자동.실행({ ...f.기본, approvePlan, recordAndRegister: 등록 });
+  assert.deepEqual([이른.executed, 이른.retrying, 등록호출.length], [[], [], 1]);
+  // 다음 회차 — ④부터 잇는다(점유 · 재평가 · 승인 기록 없이). 서버 동기화 대기도 한 번 더 넘긴다
+  t.mock.timers.tick(90 * 60_000);
+  결과 = { recorded: true, dm: { ok: false, state: 'awaiting_sync', reason: 'immediate_registration_unverified' } };
+  const 둘 = await 자동.실행({ ...f.기본, approvePlan, recordAndRegister: 등록 });
+  assert.deepEqual(둘.resumed.map(x => x.via), ['retry']);
+  assert.deepEqual(둘.retrying.map(x => x.retryCount), [2]);
+  t.mock.timers.tick(90 * 60_000);
+  결과 = { recorded: true, dm: { ok: true, state: 'registered', routing_code: 'D0123', catchup_verified: true } };
+  const 셋 = await 자동.실행({ ...f.기본, approvePlan, recordAndRegister: 등록 });
+  assert.deepEqual(셋.executed.map(e => [e.status, e.code]), [['done', 'D0123']]);
+  assert.deepEqual([등록호출.length, 승인기록], [3, 1]);
+  assert.equal(요청행(f).exec_status, 'applied');
+  assert.equal(상태읽기(f).items[it.token].status, 'done');
+  // 이어 가는 동안에는 텔레그램 답장을 보내지 않고, 끝났을 때 완료 한 통만 보낸다
+  const 답 = f.tg.호출.filter(c => c.method === 'sendMessage').slice(답수).map(c => c.body.text);
+  assert.equal(답.length, 1); assert.match(답[0], /등록을 마쳤어요/);
+});
+
+test('12-14 — 다른 등록 파일(manifest_conflict)이나 등록 전 확인 실패는 바로 사람에게 넘기고 다시 부르지 않는다', async t => {
+  for (const dm of [{ ok: false, state: 'needs_reconciliation', reason: 'manifest_conflict' }, { ok: false, state: 'registration_blocked', error: '현재 승인과 일치하는 게시 확인 기록이 필요합니다.' }]) {
+    await t.test(dm.reason || dm.state, async t2 => {
+      const { f, it } = await 준비승인(t2);
+      const 등록호출 = [];
+      const 등록 = async (...a) => { 등록호출.push(a); return { recorded: true, dm }; };
+      const r = await 자동.실행({ ...f.기본, approvePlan: (...a) => publisher.approvePlan(...a), recordAndRegister: 등록 });
+      assert.deepEqual(r.executed.map(e => e.status), ['needs_reconciliation']);
+      assert.deepEqual(r.retrying, []);
+      assert.equal(JSON.parse(상태읽기(f).items[it.token].result.summary).resumable, false);
+      assert.match(f.tg.호출.filter(c => c.method === 'sendMessage').at(-1).body.text, /자동으로 다시 시도하지 않아요/);
+      t2.mock.timers.tick(24 * 60 * 60_000);
+      const 또 = await 자동.실행({ ...f.기본, approvePlan: (...a) => publisher.approvePlan(...a), recordAndRegister: 등록 });
+      assert.deepEqual([또.executed, 또.resumed, 등록호출.length], [[], [], 1]);
+      assert.equal(요청행(f).exec_status, 'committing');
+    });
+  }
+});
+
+test('12-14 — 하루(12번) 이어 봐도 끝나지 않으면 사람에게 넘기고 멈춘다', async t => {
+  const { f, it } = await 준비승인(t);
+  let 등록수 = 0;
+  const 등록 = async () => { 등록수++; return { recorded: true, dm: { ok: false, state: 'awaiting_sync' } }; };
+  const 옵션 = { ...f.기본, approvePlan: (...a) => publisher.approvePlan(...a), recordAndRegister: 등록 };
+  for (let i = 1; i < 12; i++) {
+    const r = await 자동.실행(옵션);
+    assert.deepEqual(r.retrying.map(x => x.retryCount), [i]);
+    t.mock.timers.tick(90 * 60_000);
+  }
+  const 끝 = await 자동.실행(옵션);
+  assert.deepEqual(끝.executed.map(e => e.status), ['needs_reconciliation']);
+  assert.deepEqual(JSON.parse(상태읽기(f).items[it.token].result.summary), { resumable: false, attempts: 12 });
+  t.mock.timers.tick(24 * 60 * 60_000);
+  await 자동.실행(옵션);
+  assert.equal(등록수, 12);
+});
+
+test('12-14 — 재설계 전에 「대조 필요」로 굳은 편은 요청 장부가 committing이면 한 번 이어받아 ④부터 끝낸다', async t => {
+  const { f, it } = await 준비승인(t);
+  // 옛 규칙의 마감: ④에서 결과를 몰라 needs_reconciliation(요약 없음), 장부 committing
+  const 옛 = await 자동.실행({ ...f.기본, approvePlan: (...a) => publisher.approvePlan(...a),
+    recordAndRegister: async () => ({ recorded: true, dm: { ok: false, state: 'retry_later' } }),
+    액션: { ...액션, 실행재시도: undefined } });
+  assert.deepEqual(옛.executed.map(e => e.status), ['needs_reconciliation']);
+  const s = 상태읽기(f); delete s.items[it.token].result.summary; fs.writeFileSync(f.상태, JSON.stringify(s));
+  assert.equal(요청행(f).exec_status, 'committing');
+  const 호출 = [];
+  const r = await 자동.실행({ ...f.기본, approvePlan: () => { throw new Error('승인 기록을 다시 쓰면 안 된다'); }, recordAndRegister: 성공등록(호출) });
+  assert.deepEqual(r.resumed.map(x => x.via), ['reconciliation']);
+  assert.deepEqual(r.executed.map(e => [e.status, e.code]), [['done', 'D0123']]);
+  assert.equal(호출.length, 1);
+  assert.equal(요청행(f).exec_status, 'applied');
+  const 뒤 = 상태읽기(f).items[it.token];
+  assert.equal(뒤.status, 'done'); assert(뒤.resumedAt);
+});
+
+test('12-14 — 한 번 이어받은 편이나 장부가 committing이 아닌 편은 다시 이어받지 않는다', async t => {
+  const { f, it } = await 준비승인(t);
+  await 자동.실행({ ...f.기본, approvePlan: (...a) => publisher.approvePlan(...a),
+    recordAndRegister: async () => ({ recorded: true, dm: { ok: false, state: 'retry_later' } }), 액션: { ...액션, 실행재시도: undefined } });
+  const s = 상태읽기(f); delete s.items[it.token].result.summary; s.items[it.token].resumedAt = new Date().toISOString(); fs.writeFileSync(f.상태, JSON.stringify(s));
+  let 등록수 = 0;
+  const r = await 자동.실행({ ...f.기본, recordAndRegister: async () => { 등록수++; } });
+  assert.deepEqual([r.resumed, r.executed, 등록수], [[], [], 0]);
+  delete s.items[it.token].resumedAt; fs.writeFileSync(f.상태, JSON.stringify(s));
+  const db = new DatabaseSync(f.승인요청옵션.requestFile);
+  db.prepare("UPDATE requests SET exec_status='applied' WHERE post=?").run(examples[0].post); db.close();
+  const r2 = await 자동.실행({ ...f.기본, recordAndRegister: async () => { 등록수++; } });
+  assert.deepEqual([r2.resumed, r2.executed, 등록수], [[], [], 0]);
 });
 
 test('거절은 거절클레임 → done_rejected로 정리하고 approvePlan을 부르지 않는다', async t => {
@@ -1805,7 +1892,7 @@ test('GA5 · N9 — 텔레그램 답장은 정형 관문만 거쳐 고객 이름
 });
 
 for (const [이름, 등록] of [
-  ['등록 불확실', (경로) => async () => ({ dm: { ok: false, state: 'needs_reconciliation', error: `Talk 실패 고객 김민지 ${경로}` } })],
+  ['등록 불확실', (경로) => async () => ({ dm: { ok: false, state: 'needs_reconciliation', reason: 'manifest_conflict', error: `Talk 실패 고객 김민지 ${경로}` } })],
   ['등록 예외', (경로) => async () => { throw new Error(`EACCES: open '${경로}' 고객 김민지`); }],
   ['게시결과 기록 실패', (경로, f) => async () => { fs.rmSync(f.receipt); return { recorded: true, dm: { ok: true, state: 'registered', routing_code: 'D0123', catchup_verified: true } }; }],
 ]) {
@@ -1970,7 +2057,7 @@ test('GB7 — Talk 등록 뒤 markApplied가 실패하면 done으로 조용히 �
     assert.match(r.executed[0].error, /registered D0123 — 요청 장부를 applied로 바꾸지 못했어요/);
     assert.equal(요청행(f).exec_status, 'committing');
     const 답 = f.tg.호출.filter(c => c.method === 'sendMessage').at(-1).body.text;
-    assert.match(답, /끝까지 확인하지 못했어요/);
+    assert.match(답, /자동으로 끝내지 못했어요/);
     assert.doesNotMatch(답, /SQLITE|stale/);
     // 두 번째 경우를 위해 같은 요청을 다시 시작 전 상태로 돌린다(시험 전용)
     const db = new DatabaseSync(f.승인요청옵션.requestFile);

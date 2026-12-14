@@ -75,31 +75,33 @@ test('unapproved, modified media, changed DM source or a different actual post n
 test('registration failure preserves successful publication and does not leak provider failure content', async () => {
   const f = fixture(); f.approve();
   const result = await recordAndRegister(f.plan, f.item, f.url, '확인', { stateRoot: f.stateRoot, invoke: async () => { throw Error('access_token=PRIVATE'); } });
-  assert.equal(result.recorded, true); assert.equal(result.dm.state, 'needs_reconciliation');
+  assert.equal(result.recorded, true); assert.equal(result.dm.state, 'retry_later'); assert.equal(result.dm.reason, 'talk_unconfirmed');
   assert.equal(JSON.parse(fs.readFileSync(result.resultFile)).items[f.item].state, 'browser-published');
   assert.doesNotMatch(JSON.stringify(result), /PRIVATE|access_token/);
   for (const file of fs.readdirSync(f.stateRoot)) assert.doesNotMatch(fs.readFileSync(path.join(f.stateRoot, file), 'utf8'), /PRIVATE|access_token/);
 });
-test('lost outcome is reconciled read-only and an absent remote row never authorizes a second write', async () => {
-  const f = engine(); f.options.invoke = async input => { f.calls.push(input); if (input.apply) throw Error('disconnect'); return { ok: true, state: 'ready', registered: false }; };
-  assert.equal((await f.run()).state, 'needs_reconciliation');
-  assert.equal((await f.run()).state, 'needs_reconciliation');
-  assert.deepEqual(f.calls, [{ apply: true }, { apply: false }]);
+test('lost outcome is handed back to the Talk CLI, which settles it from the folder; only a safe reason code is kept', async () => {
+  const f = engine(); f.options.invoke = async input => { f.calls.push(input); if (f.calls.length === 1) throw Error('disconnect token=PRIVATE'); return { ok: false, state: 'retry_later', reason: 'upload_recheck_wait', note: 'PRIVATE' }; };
+  assert.deepEqual(await f.run(), { ok: false, state: 'retry_later', reason: 'talk_unconfirmed', automatic_retry: false });
+  assert.deepEqual(await f.run(), { ok: false, state: 'retry_later', reason: 'upload_recheck_wait', automatic_retry: false });
+  assert.deepEqual(f.status(), { fingerprint: f.status().fingerprint, state: 'retry_later', reason: 'upload_recheck_wait', updatedAt: '2026-10-20T01:00:00.000Z' });
+  assert.deepEqual(f.calls, [{ apply: true }, { apply: true }]);
 });
-test('lost completion resumes only after exact remote registration is proved, then completes existing catch-up', async () => {
+test('lost completion resumes through the same CLI and completes existing catch-up', async () => {
   const f = engine(); f.options.invoke = async input => { f.calls.push(input); throw Error('timeout'); };
   await f.run();
-  f.options.invoke = async input => { f.calls.push(input); return input.apply ? done : { ok: true, state: 'ready', registered: true }; };
+  f.options.invoke = async input => { f.calls.push(input); return done; };
   assert.equal((await f.run()).state, 'registered');
-  assert.deepEqual(f.calls, [{ apply: true }, { apply: false }, { apply: true }]);
+  assert.deepEqual(f.calls, [{ apply: true }, { apply: true }]);
 });
-test('interrupted Talk uploading journal forces reconciliation even if local status was lost', async () => {
-  const f = engine(); f.stage('uploading'); f.options.invoke = async input => { f.calls.push(input); return { ok: true, state: 'ready', registered: false }; };
-  assert.equal((await f.run()).state, 'needs_reconciliation');
-  assert.deepEqual(f.calls, [{ apply: false }]);
+test('a person-only conflict keeps its reason, and an unsafe reason is dropped', async () => {
+  const f = engine(); f.options.invoke = async () => ({ ok: false, state: 'needs_reconciliation', reason: 'manifest_conflict' });
+  assert.equal((await f.run()).reason, 'manifest_conflict'); assert.equal(f.status().reason, 'manifest_conflict');
+  const g = engine(); g.options.invoke = async () => ({ ok: false, state: 'weird_state', reason: 'Bearer PRIVATE' });
+  assert.deepEqual(await g.run(), { ok: false, state: 'needs_reconciliation', automatic_retry: false }); assert.equal(g.status().reason, undefined);
 });
-test('known pending catch-up or sync resumes through the same CLI and only complete catch-up is success', async t => {
-  for (const state of ['awaiting_sync', 'pending_catchup']) await t.test(state, async () => {
+test('known pending catch-up, sync or retry resumes through the same CLI and only complete catch-up is success', async t => {
+  for (const state of ['awaiting_sync', 'pending_catchup', 'retry_later']) await t.test(state, async () => {
     const f = engine(); f.options.invoke = async input => { f.calls.push(input); return f.calls.length === 1 ? { ok: false, state } : done; };
     assert.equal((await f.run()).state, state); assert.equal((await f.run()).state, 'registered');
     assert.deepEqual(f.calls, [{ apply: true }, { apply: true }]);
@@ -109,10 +111,10 @@ test('ambiguous success without catch-up confirmation is not a completed registr
   const f = engine(); f.options.invoke = async () => ({ ok: true, state: 'registered', routing_code: 'D0123' });
   assert.equal((await f.run()).state, 'needs_reconciliation');
 });
-test('changing approval while reconciliation awaits stops before applying', async () => {
-  const f = engine(); f.stage('uploading');
-  f.options.invoke = async input => { f.calls.push(input); f.handoff.publication_hash = 'b'.repeat(64); return { ok: true, state: 'ready', registered: true }; };
-  await assert.rejects(f.run(), /바뀌었습니다/); assert.deepEqual(f.calls, [{ apply: false }]);
+test('changing approval after an unfinished attempt stops before applying again', async () => {
+  const f = engine(); f.options.invoke = async input => { f.calls.push(input); return { ok: false, state: 'awaiting_sync' }; };
+  await f.run(); f.handoff.publication_hash = 'b'.repeat(64);
+  await assert.rejects(f.run(), /다릅니다/); assert.deepEqual(f.calls, [{ apply: true }]);
 });
 test('same plan cannot have two concurrent registration processes', async () => {
   const f = fixture(); f.approve(); publisher.recordInstagramPublication(f.plan, f.item, f.url, '확인');
@@ -123,17 +125,41 @@ test('same plan cannot have two concurrent registration processes', async () => 
   const second = await registerPublication(f.plan, f.item, options);
   assert.equal(second.state, 'registration_locked'); release(); assert.equal((await first).state, 'registered');
 });
-test('dead-process lock recovery only inspects an unknown outcome and never repeats the write',async()=>{
+test('dead-process lock recovery hands the unknown outcome to the Talk CLI (which judges it from the folder)',async()=>{
   const f=fixture();f.approve();publisher.recordInstagramPublication(f.plan,f.item,f.url,'확인');
   await registerPublication(f.plan,f.item,{stateRoot:f.stateRoot,invoke:async()=>{throw Error('lost outcome');}});
   const name=fs.readdirSync(f.stateRoot).find(n=>n.endsWith('.status.json')).replace(/\.status\.json$/,'.lock');
   const lock=path.join(f.stateRoot,name);fs.writeFileSync(lock,JSON.stringify({pid:2147483647,startedAt:new Date().toISOString()}));
-  // Even if its status write was lost, a dead owner's lock is an unknown outcome.
   fs.unlinkSync(path.join(f.stateRoot,name.replace(/\.lock$/,'.status.json')));
-  const calls=[];const result=await registerPublication(f.plan,f.item,{stateRoot:f.stateRoot,invoke:async value=>{calls.push(value);return {ok:true,state:'ready',registered:false};}});
-  assert.equal(result.state,'needs_reconciliation');assert.deepEqual(calls,[{apply:false}]);assert.equal(fs.existsSync(lock),false);
-  const again=await registerPublication(f.plan,f.item,{stateRoot:f.stateRoot,invoke:async value=>{calls.push(value);return {ok:true,state:'ready',registered:false};}});
-  assert.equal(again.state,'needs_reconciliation');assert.deepEqual(calls,[{apply:false},{apply:false}]);
+  const calls=[];const result=await registerPublication(f.plan,f.item,{stateRoot:f.stateRoot,invoke:async value=>{calls.push(value);return {ok:false,state:'retry_later',reason:'upload_recheck_wait'};}});
+  assert.equal(result.state,'retry_later');assert.deepEqual(calls,[{apply:true}]);assert.equal(fs.existsSync(lock),false);
+  const again=await registerPublication(f.plan,f.item,{stateRoot:f.stateRoot,invoke:async value=>{calls.push(value);return done;}});
+  assert.equal(again.state,'registered');assert.deepEqual(calls,[{apply:true},{apply:true}]);
+});
+test('the dedicated Drive key reaches the Talk CLI as a private temporary registry that is removed afterwards',async t=>{
+  const { uploadRegistryFrom } = require('../tools/lib/sns-dm-registration.js');
+  const f=fixture();f.approve();publisher.recordInstagramPublication(f.plan,f.item,f.url,'확인');
+  const keyFile=path.join(f.dir,'drive-oauth.json'),talk=path.join(f.dir,'talk');
+  const key={client_id:'fixture-client',client_secret:'fixture-secret',refresh_token:'fixture-refresh',email:'Owner@Example.com',scope:'https://www.googleapis.com/auth/drive'};
+  fs.writeFileSync(keyFile,JSON.stringify(key));
+  fs.mkdirSync(path.join(talk,'tools'),{recursive:true});
+  const seen=path.join(f.dir,'seen.json');
+  fs.writeFileSync(path.join(talk,'tools','synkbrief-publication.js'),
+    "const fs=require('fs');const a=process.argv.slice(2);const r=a[a.indexOf('--registry')+1];fs.writeFileSync("+JSON.stringify(seen)+",JSON.stringify({path:r,body:JSON.parse(fs.readFileSync(r,'utf8'))}));"+
+    "console.log(JSON.stringify({ok:true,state:'registered',routing_code:'D0444',catchup_verified:true}));");
+  const result=await registerPublication(f.plan,f.item,{stateRoot:f.stateRoot,talkRoot:talk,live:true,uploadKeyFile:keyFile});
+  assert.equal(result.routing_code,'D0444');
+  const got=JSON.parse(fs.readFileSync(seen,'utf8'));
+  assert.equal(path.dirname(got.path),f.stateRoot);assert.equal(fs.existsSync(got.path),false);
+  assert.deepEqual(got.body.connections,[{id:'dm-upload',email:'owner@example.com',credentials:{client_id:'fixture-client',client_secret:'fixture-secret',refresh_token:'fixture-refresh'}}]);
+  await t.test('narrow, broken or missing keys fall back to the messenger connection',()=>{
+    const out=path.join(f.stateRoot,'probe.registry.json');
+    for(const bad of [{...key,scope:'https://www.googleapis.com/auth/drive.readonly'},{...key,refresh_token:''},{...key,email:''}]){
+      fs.writeFileSync(keyFile,JSON.stringify(bad));assert.equal(uploadRegistryFrom(keyFile,out),null);}
+    fs.writeFileSync(keyFile,'{broken');assert.equal(uploadRegistryFrom(keyFile,out),null);
+    assert.equal(uploadRegistryFrom(path.join(f.dir,'none.json'),out),null);assert.equal(uploadRegistryFrom(null,out),null);
+    assert.equal(fs.existsSync(out),false);
+  });
 });
 test('legacy lock without a verifiable PID stays locked and reports its exact recovery location',async()=>{
   const f=fixture();f.approve();publisher.recordInstagramPublication(f.plan,f.item,f.url,'확인');
