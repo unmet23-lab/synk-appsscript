@@ -290,7 +290,7 @@ h1 span{color:var(--ink-3)}
 .poster .card span{display:-webkit-box;-webkit-line-clamp:4;-webkit-box-orient:vertical;overflow:hidden}
 .poster .card b{color:#FED027;font-weight:600}
 .poster .card i{position:absolute;right:12px;bottom:10px;padding:5px 13px;border-radius:6px;background:#FFFFFF;color:#0A0A0A;font-style:normal;font-size:12.5px;font-weight:700}
-.poster .word{position:absolute;z-index:1;left:16px;bottom:10px;font-size:min(7rem,22cqw);font-weight:800;line-height:.84;letter-spacing:-.06em;color:rgba(255,255,255,.12);pointer-events:none}
+.poster .word{position:absolute;z-index:1;left:16px;bottom:10px;font-size:clamp(40px,15cqw,42px);font-weight:800;line-height:.84;letter-spacing:-.06em;color:rgba(255,255,255,.50);pointer-events:none}
 .toc{margin:30px 0 0}
 .toc ol{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:12px 0 0;padding:0;list-style:none}
 .toc a{display:flex;flex-direction:column;gap:3px;height:100%;padding:14px 16px;border-radius:8px;background:var(--surface-1);box-shadow:inset 0 0 0 1px var(--line);text-decoration:none}

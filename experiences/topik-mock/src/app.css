@@ -93,7 +93,7 @@ img, svg, canvas { display: block; max-width: 100%; }
 .doors { margin-top: 40px; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); border-top: 1px solid var(--k); border-bottom: 1px solid var(--line); }
 .door { display: grid; align-content: start; gap: 14px; padding: 30px 32px 34px 0; text-align: left; }
 /* 흐리게 하는 것은 큰 이름뿐이다. 고르지 않은 쪽 설명도 읽혀야 고를 수 있다. */
-.door .big { opacity: .34; transition: opacity .35s var(--ease); }
+.door .big { opacity: .6; transition: opacity .35s var(--ease); }
 .door + .door { padding-left: 32px; box-shadow: inset 1px 0 0 var(--line); }
 .door:hover .big { opacity: .7; }
 .door.on .big { opacity: 1; }
