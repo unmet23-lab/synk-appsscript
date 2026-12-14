@@ -1,0 +1,84 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "plan": "../계획.json",
+ "version": null,
+ "voice": {
+  "id": "tc_5c3c52cb5827e00008dd7f3b",
+  "name": "범수"
+ },
+ "defaults": {
+  "model": "ssfm-v30",
+  "lang": "ko",
+  "emotion": "normal",
+  "intensity": 1,
+  "tempo": 1.12,
+  "seed": 1214,
+  "lufs": -17
+ },
+ "made": "2026-12-14T06:17:41.985Z",
+ "lines": [
+  {
+   "id": "P1",
+   "text": "회사 홈페이지에 올린 사진인데, 이 사람 등에 의자가 붙어 있었어요.",
+   "dur": 3.189,
+   "syllablesPerSec": 8.47,
+   "src": "P1.wav",
+   "key": "ce097a67a5da287483046b0757596c7c",
+   "words": 10
+  },
+  {
+   "id": "V2",
+   "text": "AI가 의자랑 사람을 한 몸으로 그린 거예요.",
+   "dur": 2.059,
+   "syllablesPerSec": 7.77,
+   "src": "V2.wav",
+   "key": "65187ecd1a575be3f04e770d6ad40340",
+   "words": 7
+  },
+  {
+   "id": "V3",
+   "text": "이 사진이 그대로, 홈페이지에 걸려 있었죠.",
+   "dur": 2.002,
+   "syllablesPerSec": 8.49,
+   "src": "V3.wav",
+   "key": "e1881fef27716ca63f03d90f270ad614",
+   "words": 6
+  },
+  {
+   "id": "V4",
+   "text": "캡처로 짚고 나서, 의자만 지운 그림으로 같은 날 바꿨어요.",
+   "dur": 2.722,
+   "syllablesPerSec": 8.45,
+   "src": "V4.wav",
+   "key": "641b1d7934f5e39703f2e0610833295c",
+   "words": 9
+  },
+  {
+   "id": "V5",
+   "text": "AI 사진은 올리기 전에, 손, 등, 뒤 배경을 확대해서 보세요.",
+   "dur": 3.726,
+   "syllablesPerSec": 5.64,
+   "src": "V5.wav",
+   "key": "9a4267f388fd73d5f3283043de771724",
+   "words": 10
+  },
+  {
+   "id": "P2",
+   "text": "확대해서 볼 자리 점검표는, 댓글에 의자 남기시면 PDF로 드려요.",
+   "dur": 3.442,
+   "syllablesPerSec": 6.97,
+   "src": "P2.wav",
+   "key": "825717c8872e897980fce22e5355f891",
+   "words": 9
+  },
+  {
+   "id": "P2G",
+   "text": "확대해서 볼 자리 점검표는, 게시글 주소에서 PDF로 받으세요.",
+   "dur": 3.212,
+   "syllablesPerSec": 7.16,
+   "src": "P2G.wav",
+   "key": "13c7c959d264751d71fa0302fb960b07",
+   "words": 8
+  }
+ ]
+}

@@ -1,0 +1,65 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "V3",
+ "text": "이 사진이 그대로, 홈페이지에 걸려 있었죠.",
+ "dur": 2.002,
+ "words": [
+  {
+   "text": "이",
+   "start": 0.02,
+   "end": 0.033
+  },
+  {
+   "text": "사진이",
+   "start": 0.101,
+   "end": 0.358
+  },
+  {
+   "text": "그대로,",
+   "start": 0.413,
+   "end": 0.642
+  },
+  {
+   "text": "홈페이지에",
+   "start": 0.846,
+   "end": 1.252
+  },
+  {
+   "text": "걸려",
+   "start": 1.292,
+   "end": 1.482
+  },
+  {
+   "text": "있었죠.",
+   "start": 1.523,
+   "end": 2.002
+  }
+ ],
+ "source": {
+  "key": "e1881fef27716ca63f03d90f270ad614",
+  "voice": {
+   "id": "tc_5c3c52cb5827e00008dd7f3b",
+   "name": "범수"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "normal",
+   "intensity": 1,
+   "tempo": 1.12,
+   "seed": 1214,
+   "lufs": -17,
+   "voiceId": "tc_5c3c52cb5827e00008dd7f3b"
+  },
+  "speed": 1.12,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 9,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 145
+ }
+}

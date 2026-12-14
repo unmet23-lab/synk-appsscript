@@ -1,0 +1,85 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "V5",
+ "text": "AI 사진은 올리기 전에, 손, 등, 뒤 배경을 확대해서 보세요.",
+ "dur": 3.726,
+ "words": [
+  {
+   "text": "AI",
+   "start": 0.02,
+   "end": 0.272
+  },
+  {
+   "text": "사진은",
+   "start": 0.325,
+   "end": 0.558
+  },
+  {
+   "text": "올리기",
+   "start": 0.613,
+   "end": 0.81
+  },
+  {
+   "text": "전에,",
+   "start": 0.864,
+   "end": 1.025
+  },
+  {
+   "text": "손,",
+   "start": 1.42,
+   "end": 1.564
+  },
+  {
+   "text": "등,",
+   "start": 1.941,
+   "end": 2.12
+  },
+  {
+   "text": "뒤",
+   "start": 2.532,
+   "end": 2.623
+  },
+  {
+   "text": "배경을",
+   "start": 2.676,
+   "end": 2.946
+  },
+  {
+   "text": "확대해서",
+   "start": 2.999,
+   "end": 3.287
+  },
+  {
+   "text": "보세요.",
+   "start": 3.341,
+   "end": 3.726
+  }
+ ],
+ "source": {
+  "key": "9a4267f388fd73d5f3283043de771724",
+  "voice": {
+   "id": "tc_5c3c52cb5827e00008dd7f3b",
+   "name": "범수"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "normal",
+   "intensity": 1,
+   "tempo": 1.12,
+   "seed": 1214,
+   "lufs": -17,
+   "voiceId": "tc_5c3c52cb5827e00008dd7f3b"
+  },
+  "speed": 1.12,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 9,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 162
+ }
+}

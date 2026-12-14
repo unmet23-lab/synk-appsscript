@@ -1,0 +1,75 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "P2G",
+ "text": "확대해서 볼 자리 점검표는, 게시글 주소에서 PDF로 받으세요.",
+ "dur": 3.212,
+ "words": [
+  {
+   "text": "확대해서",
+   "start": 0.05,
+   "end": 0.4
+  },
+  {
+   "text": "볼",
+   "start": 0.454,
+   "end": 0.562
+  },
+  {
+   "text": "자리",
+   "start": 0.615,
+   "end": 0.75
+  },
+  {
+   "text": "점검표는,",
+   "start": 0.79,
+   "end": 1.301
+  },
+  {
+   "text": "게시글",
+   "start": 1.597,
+   "end": 1.893
+  },
+  {
+   "text": "주소에서",
+   "start": 1.933,
+   "end": 2.27
+  },
+  {
+   "text": "PDF로",
+   "start": 2.35,
+   "end": 2.727
+  },
+  {
+   "text": "받으세요.",
+   "start": 2.767,
+   "end": 3.212
+  }
+ ],
+ "source": {
+  "key": "13c7c959d264751d71fa0302fb960b07",
+  "voice": {
+   "id": "tc_5c3c52cb5827e00008dd7f3b",
+   "name": "범수"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "normal",
+   "intensity": 1,
+   "tempo": 1.12,
+   "seed": 1214,
+   "lufs": -17,
+   "voiceId": "tc_5c3c52cb5827e00008dd7f3b"
+  },
+  "speed": 1.12,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 9,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 163
+ }
+}

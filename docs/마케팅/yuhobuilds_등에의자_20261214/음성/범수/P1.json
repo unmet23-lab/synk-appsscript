@@ -1,0 +1,85 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "P1",
+ "text": "회사 홈페이지에 올린 사진인데, 이 사람 등에 의자가 붙어 있었어요.",
+ "dur": 3.189,
+ "words": [
+  {
+   "text": "회사",
+   "start": 0.05,
+   "end": 0.229
+  },
+  {
+   "text": "홈페이지에",
+   "start": 0.27,
+   "end": 0.668
+  },
+  {
+   "text": "올린",
+   "start": 0.737,
+   "end": 0.874
+  },
+  {
+   "text": "사진인데,",
+   "start": 0.915,
+   "end": 1.286
+  },
+  {
+   "text": "이",
+   "start": 1.766,
+   "end": 1.78
+  },
+  {
+   "text": "사람",
+   "start": 1.835,
+   "end": 2
+  },
+  {
+   "text": "등에",
+   "start": 2.041,
+   "end": 2.164
+  },
+  {
+   "text": "의자가",
+   "start": 2.247,
+   "end": 2.48
+  },
+  {
+   "text": "붙어",
+   "start": 2.521,
+   "end": 2.659
+  },
+  {
+   "text": "있었어요.",
+   "start": 2.7,
+   "end": 3.189
+  }
+ ],
+ "source": {
+  "key": "ce097a67a5da287483046b0757596c7c",
+  "voice": {
+   "id": "tc_5c3c52cb5827e00008dd7f3b",
+   "name": "범수"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "normal",
+   "intensity": 1,
+   "tempo": 1.12,
+   "seed": 1214,
+   "lufs": -17,
+   "voiceId": "tc_5c3c52cb5827e00008dd7f3b"
+  },
+  "speed": 1.12,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 9,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 168
+ }
+}

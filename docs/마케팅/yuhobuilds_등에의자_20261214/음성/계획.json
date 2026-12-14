@@ -1,0 +1,16 @@
+{
+  "note": "yuhobuilds Y118 「사진 속 사람 등에 의자가 붙어 있었다」(12-14 15시 회차 · 축 ②). 목소리는 범수. 말은 모두 12-10 회사 홈페이지 한 쪽의 AI 사진(고치기 전 판 docs/디자인/synk.im_새로짓기_20261119/시안/assets/d/senior-taeo.webp · 고친 판 experiences/synk-home-v2/public/assets/v11/d/senior-taeo.webp)과 결정 12-10 행에서 나왔다.",
+  "voice": { "id": "tc_5c3c52cb5827e00008dd7f3b", "name": "범수" },
+  "defaults": { "model": "ssfm-v30", "lang": "ko", "emotion": "normal", "intensity": 1, "tempo": 1.12, "seed": 1214, "lufs": -17 },
+  "out": "범수",
+  "trim": "both",
+  "lines": [
+    { "id": "P1", "text": "회사 홈페이지에 올린 사진인데, 이 사람 등에 의자가 붙어 있었어요.", "speed": 1.12 },
+    { "id": "V2", "text": "AI가 의자랑 사람을 한 몸으로 그린 거예요.", "speed": 1.12 },
+    { "id": "V3", "text": "이 사진이 그대로, 홈페이지에 걸려 있었죠.", "speed": 1.12 },
+    { "id": "V4", "text": "캡처로 짚고 나서, 의자만 지운 그림으로 같은 날 바꿨어요.", "speed": 1.12 },
+    { "id": "V5", "text": "AI 사진은 올리기 전에, 손, 등, 뒤 배경을 확대해서 보세요.", "speed": 1.12 },
+    { "id": "P2", "text": "확대해서 볼 자리 점검표는, 댓글에 의자 남기시면 PDF로 드려요.", "speed": 1.12 },
+    { "id": "P2G", "text": "확대해서 볼 자리 점검표는, 게시글 주소에서 PDF로 받으세요.", "speed": 1.12 }
+  ]
+}

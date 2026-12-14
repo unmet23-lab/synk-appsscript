@@ -1,0 +1,80 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "V4",
+ "text": "캡처로 짚고 나서, 의자만 지운 그림으로 같은 날 바꿨어요.",
+ "dur": 2.722,
+ "words": [
+  {
+   "text": "캡처로",
+   "start": 0.05,
+   "end": 0.326
+  },
+  {
+   "text": "짚고",
+   "start": 0.363,
+   "end": 0.551
+  },
+  {
+   "text": "나서,",
+   "start": 0.588,
+   "end": 0.777
+  },
+  {
+   "text": "의자만",
+   "start": 1.039,
+   "end": 1.328
+  },
+  {
+   "text": "지운",
+   "start": 1.365,
+   "end": 1.54
+  },
+  {
+   "text": "그림으로",
+   "start": 1.603,
+   "end": 1.854
+  },
+  {
+   "text": "같은",
+   "start": 1.916,
+   "end": 2.116
+  },
+  {
+   "text": "날",
+   "start": 2.154,
+   "end": 2.204
+  },
+  {
+   "text": "바꿨어요.",
+   "start": 2.241,
+   "end": 2.722
+  }
+ ],
+ "source": {
+  "key": "641b1d7934f5e39703f2e0610833295c",
+  "voice": {
+   "id": "tc_5c3c52cb5827e00008dd7f3b",
+   "name": "범수"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "normal",
+   "intensity": 1,
+   "tempo": 1.12,
+   "seed": 1214,
+   "lufs": -17,
+   "voiceId": "tc_5c3c52cb5827e00008dd7f3b"
+  },
+  "speed": 1.12,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 9,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 180
+ }
+}

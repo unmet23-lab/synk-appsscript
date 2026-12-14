@@ -1,0 +1,80 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "P2",
+ "text": "확대해서 볼 자리 점검표는, 댓글에 의자 남기시면 PDF로 드려요.",
+ "dur": 3.442,
+ "words": [
+  {
+   "text": "확대해서",
+   "start": 0.04,
+   "end": 0.378
+  },
+  {
+   "text": "볼",
+   "start": 0.418,
+   "end": 0.526
+  },
+  {
+   "text": "자리",
+   "start": 0.566,
+   "end": 0.701
+  },
+  {
+   "text": "점검표는,",
+   "start": 0.741,
+   "end": 1.267
+  },
+  {
+   "text": "댓글에",
+   "start": 1.604,
+   "end": 1.874
+  },
+  {
+   "text": "의자",
+   "start": 1.927,
+   "end": 2.036
+  },
+  {
+   "text": "남기시면",
+   "start": 2.076,
+   "end": 2.535
+  },
+  {
+   "text": "PDF로",
+   "start": 2.643,
+   "end": 3.047
+  },
+  {
+   "text": "드려요.",
+   "start": 3.087,
+   "end": 3.442
+  }
+ ],
+ "source": {
+  "key": "825717c8872e897980fce22e5355f891",
+  "voice": {
+   "id": "tc_5c3c52cb5827e00008dd7f3b",
+   "name": "범수"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "normal",
+   "intensity": 1,
+   "tempo": 1.12,
+   "seed": 1214,
+   "lufs": -17,
+   "voiceId": "tc_5c3c52cb5827e00008dd7f3b"
+  },
+  "speed": 1.12,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 9,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 154
+ }
+}
