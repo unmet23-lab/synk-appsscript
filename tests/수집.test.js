@@ -11,7 +11,7 @@ const 상태 = require('../tools/수집/상태.js');
 const 그록 = require('../tools/lib/grok-contests.cjs');
 
 const 뿌리 = path.resolve(__dirname, '..');
-const 종류들 = ['수집 예약', 'Windows 예약', 'Claude 예약', '그록봇', '회사 서버 예약', '손으로'];
+const 종류들 = ['수집 예약', 'Windows 예약', 'Claude 예약', 'Codex 앱 예약', '그록봇', '회사 서버 예약', '손으로'];
 
 test('목록: 일마다 이름 · 누가 · 돌리는 곳 · 주기 · 결과 · 읽는 곳이 있고, 수집 예약은 있는 명령과 시각을 가진다', () => {
   const 목록 = 돌.목록읽기();
@@ -27,6 +27,16 @@ test('목록: 일마다 이름 · 누가 · 돌리는 곳 · 주기 · 결과 ·
     } else assert.ok(일.돌리는곳.이름 && 일.주기?.글, `${일.id} 예약 이름 · 주기 글`);
   }
   for (const id of ['공모-opus', '공모-sol', '공모-gemini', '공모-그록']) assert.ok(id들.has(id), `공모전 찾기 넷: ${id}`);
+});
+
+test('오리진 AI 맞춤 컴퓨터 연구는 Codex 앱에서만 돌며 날짜별 비공개 노트로 상태를 본다', () => {
+  const 연구 = 돌.목록읽기().find((x) => x.id === '오리진-AI맞춤컴퓨터');
+  assert.equal(연구.돌리는곳.종류, 'Codex 앱 예약');
+  assert.equal(연구.주기.글, '매주 화요일과 금요일 10:30 KST');
+  assert.match(연구.마지막.최근파일.폴더, /SYNK-보관함\/SHIFT\/AI맞춤컴퓨터\/오리진연구$/);
+  const 노트 = new RegExp(연구.마지막.최근파일.꼴);
+  assert.ok(노트.test('2026-12-15.md'));
+  assert.ok(!노트.test('연구장부.md') && !노트.test('2026-12-15.md.tmp'));
 });
 
 const 일 = { id: 't', 이름: '시험', 돌리는곳: { 종류: '수집 예약' }, 주기: { 매일: '08:30' }, 명령: ['x.js'] };
