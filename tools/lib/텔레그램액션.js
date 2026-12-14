@@ -13,6 +13,7 @@
  *     opts.읽기전용 = true면 잠금 · 쓰기 없이 파일만 읽고 만료는 메모리에서만 적용한다(--미리보기 · --목록 같은 보기 전용 호출)
  *   실행클레임(token, { kind, refId, fingerprint }) · 거절클레임(...) → { ok, execId, item }
  *   실행재시도(token, { execId, maxRetries, error, retryDelayMs }) · await 실행완료(token, { execId, status, summary, error, replyText, fetchImpl })
+ *   실행이어받기(token, { kind, refId, fingerprint }) — 바깥 실행 잠금을 쥔 회차가 끊긴 executing · needs_reconciliation 항목을 이어받는다(12-14 첫 연락)
  *
  * 상태 전이: sending → pending | superseded | (4xx 삭제 · 24시간 뒤 정리) · pending → approved | rejected | superseded
  *   sending은 5분 유예 동안 클릭을 보류하고, 그 뒤 24시간까지는 대기로 보아 실제 버튼 클릭으로 확정한다(GB4 · GC4)
@@ -926,6 +927,32 @@ async function 실행완료(token, { execId, status, summary = '', error = '', r
   return 결과;
 }
 
+/**
+ * 끊긴 실행을 이어받는다(12-14 첫 연락) — 같은 (kind, refId, fingerprint)의 executing(앞 회차가 호출 중에 끊김)이나
+ * needs_reconciliation(45분 초과) 항목에만 새 execId를 주고 executing으로 둔다. 실행기 바깥의 실행 잠금을 쥔 회차만 부른다
+ * (그 잠금이 「지금 다른 실행이 없다」를 보장한다). 이어받은 실행도 실행완료 · 실행재시도로 끝낸다.
+ */
+function 실행이어받기(token, { kind, refId, fingerprint, env = process.env, 상태파일, 지금 = Date.now() } = {}) {
+  const 판 = 격리판정({ env, 상태파일, 쓰기: true });
+  if (!판.ok) return { ok: false, 코드: 2, error: 판.error };
+  let 결과;
+  const r = 잠금안(판.상태경로, 보내기잠금ms, (s, 저장) => {
+    const it = s.items[String(token)];
+    if (!it) { 결과 = { ok: false, error: '없는 토큰이다' }; return; }
+    if (it.kind !== kind || it.refId !== refId || it.fingerprint !== fingerprint) { 결과 = { ok: false, status: it.status, error: '(kind, refId, fingerprint)가 맞지 않는다' }; return; }
+    if (!['executing', 'needs_reconciliation'].includes(it.status)) { 결과 = { ok: false, status: it.status, error: `${it.status}는 이어받지 않는다` }; return; }
+    it.status = 'executing';
+    it.execId = crypto.randomUUID();
+    it.execStartedAt = new Date(지금).toISOString();
+    it.resumedAt = it.execStartedAt;
+    delete it.executedAt; delete it.nextRetryAt;
+    저장();
+    결과 = { ok: true, execId: it.execId, item: { ...it } };
+  });
+  if (r && r.busy) return { ok: false, busy: true, error: '액션 state 잠금을 잡지 못했다 — 잠시 뒤 다시' };
+  return 결과;
+}
+
 // ── 워크스페이스 결정 반영(2026-12-07) ───────────────────────────────────────
 
 const 결정값 = Object.freeze({ approve: 'approved', reject: 'rejected' });
@@ -982,5 +1009,5 @@ module.exports = {
   기본상태경로, 로드때운영상태경로들, 운영기본상태경로들, 상태경로, 잠금경로, 꺼짐인가, 격리판정, 격리망검사, 발송환경, 무음경보판정,
   토큰풀기, 설정파일토큰, 기본설정파일들, 기본설정토큰, 지금토큰들, 시작토큰, 프로세스환경토큰들, 기본상태토큰검사, 액션항목인가,
   상태읽기, 상태엄격읽기, 상태쓰기, 가리기, 낡은발송정리, 만료복구, 대기있음, 버튼만들기, 보내기, 콜백수신,
-  조회, 조회상태, 목록, 승인목록, 거절목록, 상태조회, 실행클레임, 거절클레임, 실행재시도, 실행완료,
+  조회, 조회상태, 목록, 승인목록, 거절목록, 상태조회, 실행클레임, 거절클레임, 실행재시도, 실행완료, 실행이어받기,
 };

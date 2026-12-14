@@ -402,6 +402,25 @@ test('13. 실행재시도 — 상한 3회 전에는 approved + nextRetryAt(그�
   assert.deepEqual(액션.승인목록(undefined, { env: 판.env }), []);
 });
 
+test('13-2. 실행이어받기 — 같은 열쇠의 executing · needs_reconciliation만 새 execId로 이어받고, 이어받은 실행도 실행재시도로 끝난다(12-14)', async (t) => {
+  const 판 = 판짜기(t);
+  const { it } = await 보내둠(판);
+  await 수신(판, 액션버튼(52, 'cb-52', it, 'ok'), 가짜());
+  const 열쇠 = { kind: 'server-patch', refId: 'p-1', fingerprint: 'fp-1', env: 판.env };
+  assert.equal(액션.실행이어받기('0000000000', 열쇠).ok, false, '없는 토큰');
+  assert.equal(액션.실행이어받기(it.token, 열쇠).ok, false, 'approved는 이어받지 않는다(클레임으로 시작)');
+  상태고치기(판.액션상태, (s) => Object.assign(s.items[it.token], { status: 'needs_reconciliation', execId: 'old', nextRetryAt: new Date().toISOString() }));
+  assert.equal(액션.실행이어받기(it.token, { ...열쇠, fingerprint: 'fp-다름' }).ok, false, '지문이 다르면 거절');
+  const r = 액션.실행이어받기(it.token, 열쇠);
+  assert.equal(r.ok, true);
+  assert.notEqual(r.execId, 'old');
+  const 뒤 = 항목(판, it.token);
+  assert.equal(뒤.status, 'executing'); assert.equal(뒤.execId, r.execId); assert.ok(뒤.resumedAt); assert.equal(뒤.nextRetryAt, undefined);
+  const 재 = 액션.실행재시도(it.token, { execId: r.execId, error: '한도', retryDelayMs: 60_000, env: 판.env });
+  assert.equal(재.ok, true); assert.equal(재.status, 'approved');
+  assert.equal(항목(판, it.token).resumedAt, 뒤.resumedAt, '이어받은 흔적은 남는다(다시 이어받지 않게)');
+});
+
 test('14. 크래시 복구 — executing 45분 초과는 needs_reconciliation, executing_reject 15분 초과는 rejected로 조회 때 바뀐다', async (t) => {
   const 판 = 판짜기(t);
   const { it } = await 보내둠(판);
