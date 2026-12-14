@@ -180,8 +180,11 @@ test('WORLD 학습 알림: 앱 안 묻기 → OS 권한 → 예약 → 알림 �
    await context.close();}
 
   // ── C. 시험일 2주 전 점검: 잠금 화면에는 일의 종류 없이, 누르면 시험 형식 카드 → 이번 주 계획 ──
-  {const {context,page}=await device({exam:'2026-11-05'});
-   await start(page);await openLearn(page);
+  {const exam='2026-11-05', {context,page}=await device({exam});
+   await start(page);
+   // 첫 화면이 열린 뒤에도 Atlas가 시험 계획을 읽는 동안은 일반 복습 안내가 나온다.
+   await page.waitForFunction(date=>window.__synkEducation?.metrics()?.plan?.examPlan?.exam?.date===date,exam);
+   await openLearn(page);
    const card=page.locator('#panel-content [data-reminder-card="ask"]');await card.waitFor();
    assert.match(await card.innerText(),/시험일이 다가오면/);
    await clearToast(page);await page.locator('#panel-content [data-world="reminder-yes"]').click();await toast(page);

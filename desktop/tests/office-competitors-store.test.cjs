@@ -623,9 +623,9 @@ test('로그인 주소로 가는 인증 리디렉션은 login으로, 다른 인�
   const f = await setup(t);
   for (const n of [1, 2, 3, 4]) await f.add(n);
   const server = http.createServer((req, res) => {
-    if (req.url === '/feed/1') return res.writeHead(302, {Location:'/login?token=abc'}).end();
+    if (req.url === '/feed/1') return res.writeHead(302, {Location:'/login?token=fixture-sample-login-abc'}).end();
     if (req.url === '/feed/4') return res.writeHead(302, {Location:'/login'}).end();
-    if (req.url === '/feed/2') return res.writeHead(302, {Location:'/private?refresh_token=abc'}).end();
+    if (req.url === '/feed/2') return res.writeHead(302, {Location:'/private?refresh_token=fixture-sample-refresh-abc'}).end();
     if (req.url === '/feed/3') return res.writeHead(200, {'Content-Type':'application/rss+xml'}).end(f.rss().text);
     res.writeHead(404).end();
   });
@@ -643,7 +643,8 @@ test('로그인 주소로 가는 인증 리디렉션은 login으로, 다른 인�
     [['login', 'SECRET_DETECTED'], ['error', 'SECRET_DETECTED'], ['ok', undefined], ['login', undefined]]);
   assert.equal(read.pages[0].finalUrl, 'https://shop.example/feed/1');
   assert.equal(read.pages[3].finalUrl, 'https://shop.example/feed/4');
-  assert.ok(!JSON.stringify(read).includes('abc'));
+  // A generated page UUID may legitimately contain the hex substring "abc".
+  for (const result of [read, state]) assert.doesNotMatch(JSON.stringify(result), /fixture-sample-|[?&](?:refresh_)?token=/i);
   assert.equal(Object.keys(state.pages).length, 1);
 });
 
