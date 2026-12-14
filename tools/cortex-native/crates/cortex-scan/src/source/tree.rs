@@ -1,7 +1,7 @@
 use super::*;
 use std::{
     io::Write,
-    process::{Command, Stdio},
+    process::{Child, Command, Stdio},
     sync::Mutex,
 };
 
@@ -44,7 +44,16 @@ fn git(root: &Path) -> Command {
 // Keep Git's skip-worktree entries and tracked files despite .gitignore.
 // Walking the live filesystem separately avoids a serial git status of every
 // unrelated media asset. Only unknown source paths need check-ignore.
-fn tracked(root: &Path) -> io::Result<HashMap<String, bool>> {
+
+#[derive(Default)]
+struct Tracked {
+    files: HashMap<String, bool>,
+    // Include non-source parents and aliases in every inspected top-level scope.
+    #[cfg(windows)]
+    ordinary: Option<Vec<String>>,
+}
+
+fn tracked(root: &Path) -> io::Result<Tracked> {
     let git = root.join(".git");
     let index =
         if let Some(file) = std::env::var_os("GIT_INDEX_FILE").filter(|_| local_git_env(root)) {
@@ -62,12 +71,16 @@ fn tracked(root: &Path) -> io::Result<HashMap<String, bool>> {
         };
     match fs::read(index).ok().and_then(|data| paths(&data)) {
         Some(names) => Ok(names),
-        None => tracked_cli(root),
+        None => tracked_cli(root).map(|files| Tracked {
+            files,
+            #[cfg(windows)]
+            ordinary: None,
+        }),
     }
 }
 // Read only the path and flags from ordinary SHA-1 Git indexes. The command
 // fallback handles split/sparse indexes, extensions and unfamiliar formats.
-fn paths(data: &[u8]) -> Option<HashMap<String, bool>> {
+fn paths(data: &[u8]) -> Option<Tracked> {
     fn be(bytes: &[u8]) -> Option<usize> {
         Some(u32::from_be_bytes(bytes.try_into().ok()?) as usize)
     }
@@ -81,7 +94,11 @@ fn paths(data: &[u8]) -> Option<HashMap<String, bool>> {
     let count = be(data.get(8..12)?)?;
     let mut p = 12usize;
     let mut last = Vec::new();
-    let mut result = HashMap::new();
+    let mut result = Tracked::default();
+    #[cfg(windows)]
+    {
+        result.ordinary = Some(Vec::new());
+    }
     for _ in 0..count {
         let begin = p;
         let flags = u16::from_be_bytes(data.get(p + 60..p + 62)?.try_into().ok()?);
@@ -115,13 +132,26 @@ fn paths(data: &[u8]) -> Option<HashMap<String, bool>> {
         if name.len().min(4095) != usize::from(flags & 0xfff) || name.is_empty() {
             return None;
         }
+
+        #[cfg(windows)]
+        if let Some(names) = &mut result.ordinary {
+            if in_scope(name) || name.eq_ignore_ascii_case(".gitignore") {
+                if !matches!(be(data.get(begin + 24..begin + 28)?)?, 0o100644 | 0o100755)
+                    || flags & 0xf000 != 0
+                {
+                    result.ordinary = None;
+                } else {
+                    names.push(name.to_owned());
+                }
+            }
+        }
         if (name.starts_with("desktop/")
             || name.starts_with("experiences/")
             || name.starts_with("packages/"))
             && customer(name)
             && (source(name) || pkg(name))
         {
-            result.insert(
+            result.files.insert(
                 name.to_owned(),
                 extended & 0x4000 != 0 || flags & 0xb000 != 0,
             );
@@ -161,23 +191,59 @@ fn tracked_cli(root: &Path) -> io::Result<HashMap<String, bool>> {
     }
     Ok(found)
 }
-fn ignored(root: &Path, names: &[&String]) -> io::Result<HashSet<String>> {
-    if names.is_empty() {
-        return Ok(HashSet::new());
+fn check_ignore(root: &Path, no_index: bool) -> io::Result<Child> {
+    let mut command = git(root);
+    // Every request is a full batch. The writer closes stdin before we use any results.
+    command.arg("check-ignore").env("GIT_FLUSH", "0");
+    if no_index {
+        command.arg("--no-index");
     }
-    let mut child = git(root)
-        .args(ignore_args(root, names))
+    command
+        .args(["--stdin", "-z"])
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
-        .spawn()?;
+        .spawn()
+}
+
+// Starting Git on Windows takes as long as the walk. The process waits for
+// input. Never send it a single name until the index proof is complete.
+#[derive(Default)]
+struct WaitingGit(Option<Child>);
+impl Drop for WaitingGit {
+    fn drop(&mut self) {
+        if let Some(child) = self.0.take() {
+            let _ = child.wait_with_output();
+        }
+    }
+}
+fn ignored(
+    root: &Path,
+    names: &[&String],
+    index: &Tracked,
+    mut waiting: WaitingGit,
+) -> io::Result<HashSet<String>> {
+    if names.is_empty() {
+        return Ok(HashSet::new());
+    }
+    let mut child = if no_index(index, names) {
+        match waiting.0.take() {
+            Some(child) => child,
+            None => check_ignore(root, true)?,
+        }
+    } else {
+        drop(waiting);
+        check_ignore(root, false)?
+    };
     let mut stdin = child.stdin.take().unwrap();
     let output = std::thread::scope(|scope| -> io::Result<_> {
         let writer = scope.spawn(move || -> io::Result<()> {
+            let mut input = Vec::new();
             for name in names {
-                stdin.write_all(name.as_bytes())?;
-                stdin.write_all(&[0])?;
+                input.extend_from_slice(name.as_bytes());
+                input.push(0);
             }
+            stdin.write_all(&input)?;
             Ok(())
         });
         let output = child.wait_with_output()?;
@@ -200,10 +266,23 @@ pub(super) struct Tree {
     pub files: HashMap<String, bool>,
     pub dirs: HashSet<String>,
     pub links: HashSet<String>,
-    pub folded: HashSet<String>,
+    folded: std::sync::OnceLock<HashSet<String>>,
     pub listed: Vec<String>,
     pub errors: Vec<Value>,
 }
+impl Tree {
+    pub(super) fn folded(&self) -> &HashSet<String> {
+        self.folded.get_or_init(|| {
+            self.files
+                .keys()
+                .chain(self.dirs.iter())
+                .chain(self.links.iter())
+                .map(|p| p.to_lowercase())
+                .collect()
+        })
+    }
+}
+
 fn walk<'a>(scope: &rayon::Scope<'a>, root: &'a Path, rel: String, tree: &'a Mutex<Tree>) {
     let mut files = Vec::new();
     let mut links = Vec::new();
@@ -245,7 +324,13 @@ fn walk<'a>(scope: &rayon::Scope<'a>, root: &'a Path, rel: String, tree: &'a Mut
         Err(e) => errors.push(io_error(&rel, e)),
         Ok(()) => (),
     }
+    let candidates = files
+        .iter()
+        .filter(|(path, _)| source(path) || pkg(path))
+        .map(|(path, _)| path.clone())
+        .collect::<Vec<_>>();
     let mut state = tree.lock().unwrap();
+    state.listed.extend(candidates);
     state.links.extend(links);
     state.files.extend(files);
     if !top {
@@ -325,12 +410,45 @@ fn follow_links(root: &Path, base: &Path, tree: &mut Tree) {
     }
 }
 
-pub(super) fn list(root: &Path) -> Tree {
+// Unknown source names must wait for Git. The rest can be scanned immediately.
+#[derive(Default)]
+pub(super) struct Pending {
+    names: Vec<String>,
+    index: Tracked,
+    waiting: WaitingGit,
+}
+
+impl Pending {
+    pub(super) fn finish(mut self, root: &Path) -> (Vec<String>, Option<Value>) {
+        let paths: Vec<_> = self.names.iter().collect();
+        let error = match ignored(root, &paths, &self.index, self.waiting) {
+            Ok(skip) => {
+                self.names.retain(|p| !skip.contains(p));
+                None
+            }
+            Err(e) => Some(io_error(&root.to_string_lossy(), e)),
+        };
+        (self.names, error)
+    }
+}
+
+pub(super) fn list(root: &Path) -> (Tree, Pending) {
     let tree = Mutex::new(Tree::default());
     let git_repo = root.join(".git").exists();
     let canonical = root.canonicalize().ok();
-    let (index, ()) = rayon::join(
-        || git_repo.then(|| tracked(root)),
+    let ((index, waiting), ()) = rayon::join(
+        || {
+            rayon::join(
+                || git_repo.then(|| tracked(root)),
+                || {
+                    WaitingGit(if cfg!(windows) && git_repo {
+                        check_ignore(root, true).ok()
+                    } else {
+                        None
+                    })
+                },
+            )
+        },
         || {
             rayon::scope(|s| {
                 for scope in SCOPES.iter().copied().chain(["desktop"]) {
@@ -362,25 +480,25 @@ pub(super) fn list(root: &Path) -> Tree {
     if let Ok(m) = root.join("desktop/package.json").symlink_metadata() {
         tree.files
             .insert("desktop/package.json".into(), is_link(&m));
+        tree.listed.push("desktop/package.json".into());
     }
-    let mut listed: Vec<_> = tree
-        .files
-        .keys()
-        .filter(|p| source(p) || pkg(p))
-        .cloned()
-        .collect();
+    let mut pending = Pending {
+        waiting,
+        ..Default::default()
+    };
+    let mut listed = std::mem::take(&mut tree.listed);
     match index {
         Some(Ok(index)) => {
-            let untracked: Vec<_> = listed.iter().filter(|f| !index.contains_key(*f)).collect();
-            match ignored(root, &untracked) {
-                Ok(skip) => listed.retain(|p| !skip.contains(p)),
-                Err(e) => tree.errors.push(io_error(&root.to_string_lossy(), e)),
-            }
-            for (p, required) in index {
-                if required && !tree.files.contains_key(&p) {
-                    listed.push(p);
+            (listed, pending.names) = listed
+                .into_iter()
+                .partition(|p| index.files.contains_key(p));
+            pending.names.sort_unstable();
+            for (p, required) in &index.files {
+                if *required && !tree.files.contains_key(p) {
+                    listed.push(p.clone());
                 }
             }
+            pending.index = index;
         }
         Some(Err(e)) => tree.errors.push(io_error(&root.to_string_lossy(), e)),
         None => (),
@@ -389,50 +507,40 @@ pub(super) fn list(root: &Path) -> Tree {
     if let Some(base) = canonical.filter(|_| !tree.links.is_empty()) {
         follow_links(root, &base, &mut tree);
     }
-    tree.folded = tree
-        .files
-        .keys()
-        .chain(tree.dirs.iter())
-        .chain(tree.links.iter())
-        .map(|p| p.to_lowercase())
-        .collect();
     tree.listed.sort_unstable();
     tree.listed.dedup();
-    tree
+    (tree, pending)
 }
 
 #[cfg(not(windows))]
-fn ignore_args(_: &Path, _: &[&String]) -> [&'static str; 3] {
-    ["check-ignore", "--stdin", "-z"]
+fn no_index(_: &Tracked, _: &[&String]) -> bool {
+    false
 }
 
-// On Windows Git compares each stdin path with the entire index. For a large
-// worktree, verify separate, ordinary untracked paths in one pass first.
-// Retain the original command on sparse, unmerged or ambiguous input.
+// Reuse only the current scan's complete regular-file index. Pathspecs,
+// aliases, special modes and unrecognized indexes keep Git's own checks.
 #[cfg(windows)]
-fn ignore_args(root: &Path, names: &[&String]) -> &'static [&'static str] {
-    if names.len() >= 128 {
-        if let Ok(out) = git(root)
-            .args(["ls-files", "--cached", "--stage", "-t", "-z", "--full-name"])
-            .output()
-        {
-            if out.status.success() && separate_paths(&out.stdout, names) {
-                return &["check-ignore", "--no-index", "--stdin", "-z"];
-            }
-        }
-    }
-    &["check-ignore", "--stdin", "-z"]
+fn no_index(index: &Tracked, names: &[&String]) -> bool {
+    index
+        .ordinary
+        .as_ref()
+        .is_some_and(|records| separate_paths(records, names))
 }
 
 #[cfg(any(windows, test))]
-fn separate_paths(data: &[u8], names: &[&String]) -> bool {
-    let Some(records) = data.strip_suffix(&[0]) else {
-        return false;
-    };
+fn in_scope(name: &str) -> bool {
+    let head = name.split('/').next().unwrap();
+    head.eq_ignore_ascii_case("desktop")
+        || head.eq_ignore_ascii_case("packages")
+        || head.eq_ignore_ascii_case("experiences")
+        || !head.is_ascii()
+}
+#[cfg(any(windows, test))]
+fn separate_paths(records: &[String], names: &[&String]) -> bool {
     let mut files = HashSet::new();
     let mut parents = HashSet::new();
     for path in names {
-        if path.contains(['[', ']', '*', '?']) {
+        if !in_scope(path) || path.contains(['[', ']', '*', '?']) {
             return false;
         }
         let key = nfc(path).to_lowercase();
@@ -441,30 +549,18 @@ fn separate_paths(data: &[u8], names: &[&String]) -> bool {
         }
         files.insert(key);
     }
-    for line in records.split(|&b| b == 0) {
-        let Ok(line) = std::str::from_utf8(line) else {
-            return false;
+    records.par_iter().with_min_len(512).all(|name| {
+        let key = if name.is_ascii() {
+            name.to_ascii_lowercase()
+        } else {
+            nfc(name).to_lowercase()
         };
-        let Some((meta, name)) = line.split_once('\t') else {
-            return false;
-        };
-        if !(meta.starts_with("H 100644 ") || meta.starts_with("H 100755 "))
-            || !meta.ends_with(" 0")
-            || name.is_empty()
-        {
-            return false;
-        }
-        let key = nfc(name).to_lowercase();
-        if files.contains(&key)
-            || parents.contains(&key)
-            || key
+        !files.contains(&key)
+            && !parents.contains(&key)
+            && !key
                 .match_indices('/')
                 .any(|(slash, _)| files.contains(&key[..slash]))
-        {
-            return false;
-        }
-    }
-    true
+    })
 }
 
 #[test]
@@ -473,24 +569,68 @@ fn unknown_inputs_keep_git_index_checks() {
     let names = [&file];
     for pattern in ['[', ']', '*', '?'] {
         let alias = format!("experiences/app/{pattern}.ts");
-        assert!(!separate_paths(b"H 100644 abc 0\tother\0", &[&alias]));
+        assert!(!separate_paths(&["other".into()], &[&alias]));
     }
-    assert!(separate_paths(
-        b"H 100644 abc 0\texperiences/app/main.js\0",
-        &names
-    ));
-    for input in [
-        &b"H 100644 abc 0\tExperiences/app/Draft.ts\0"[..],
-        b"H 100755 abc 0\texperiences/app\0",
-        b"H 100644 abc 0\texperiences/app/draft.ts/child.js\0",
-        b"H 120000 abc 0\tother\0",
-        b"H 100644 abc 2\tother\0",
-        b"H 160000 abc 0\tother\0",
-        b"S 100644 abc 0\t.gitignore\0",
-        b"M 100644 abc 2\tother\0",
-        b"H 100644 abc 0\tpartial",
-        b"invalid\0",
+    assert!(separate_paths(&["experiences/app/main.js".into()], &names));
+    for spelling in [
+        "Experiences/app/Draft.ts",
+        "experiences/app",
+        "experiences/app/draft.ts/child.js",
     ] {
-        assert!(!separate_paths(input, &names));
+        assert!(!separate_paths(&[spelling.into()], &names));
+    }
+    assert!(!separate_paths(
+        &["experiences/demo/á.js".into()],
+        &[&"experiences/demo/a\u{301}.js".to_owned()]
+    ));
+    assert!(!separate_paths(&[], &[&"outside/file.js".to_owned()]));
+}
+
+#[test]
+fn parse_index_preserves_special_entries_and_rejects_truncation() {
+    fn entry(name: &str, mode: u32, flags: u16) -> Vec<u8> {
+        let mut bytes = b"DIRC\0\0\0\x03\0\0\0\x01".to_vec();
+        let start = bytes.len();
+        bytes.resize(start + 60, 0);
+        bytes[start + 24..start + 28].copy_from_slice(&mode.to_be_bytes());
+        bytes.extend_from_slice(&(flags | name.len() as u16).to_be_bytes());
+        if flags & 0x4000 != 0 {
+            bytes.extend_from_slice(&0x4000u16.to_be_bytes());
+        }
+        bytes.extend_from_slice(name.as_bytes());
+        bytes.resize(
+            start + (bytes.len() + 1 - start).next_multiple_of(8) + 20,
+            0,
+        );
+        bytes
+    }
+    let path = "experiences/demo/main.js";
+    let good = entry(path, 0o100644, 0);
+    assert_eq!(paths(&good).unwrap().files.get(path), Some(&false));
+    for cut in 0..good.len() {
+        assert!(paths(&good[..cut]).is_none());
+    }
+    for flags in [0x1000, 0x4000, 0x8000] {
+        let index = paths(&entry(path, 0o100755, flags)).unwrap();
+        assert_eq!(index.files.get(path), Some(&true));
+        #[cfg(windows)]
+        assert!(index.ordinary.is_none());
+    }
+    #[cfg(windows)]
+    {
+        let name = "experiences/demo/new.js".to_owned();
+        let candidates = [&name];
+        assert!(no_index(&paths(&good).unwrap(), &candidates));
+        for (file, mode, flags) in [
+            (path, 0o120000, 0),
+            (path, 0o160000, 0),
+            (".gitignore", 0o100644, 0x4000),
+            ("experiences/.gitignore", 0o100644, 0x4000),
+        ] {
+            assert!(!no_index(
+                &paths(&entry(file, mode, flags)).unwrap(),
+                &candidates
+            ));
+        }
     }
 }

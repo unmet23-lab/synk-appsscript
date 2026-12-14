@@ -7,7 +7,25 @@ use std::path::{Path, PathBuf};
 
 /// Node `path.resolve`에 해당하는 절대·정규화 경로(파일 시스템을 건드리지 않음).
 pub fn resolve(p: &Path) -> Option<PathBuf> {
-    std::path::absolute(p).ok()
+    let absolute = std::path::absolute(p).ok()?;
+    #[cfg(not(unix))]
+    {
+        Some(absolute)
+    }
+    // Unix absolute() retains "..". Git's commondir usually ends in "../..",
+    // so normalize lexically like path.resolve even for paths not yet created.
+    #[cfg(unix)]
+    {
+        let mut result = PathBuf::new();
+        for part in absolute.components() {
+            if part == std::path::Component::ParentDir {
+                result.pop();
+            } else {
+                result.push(part);
+            }
+        }
+        Some(result)
+    }
 }
 
 fn exists(p: &Path) -> bool {

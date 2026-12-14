@@ -32,9 +32,11 @@ fn kernel(text: &str) -> Option<usize> {
     Some(1 + memchr::memchr_iter(b'\n', &text.as_bytes()[..m.start()]).count())
 }
 
-#[derive(Default, serde::Serialize, serde::Deserialize)]
+#[derive(Default, PartialEq, serde::Serialize, serde::Deserialize)]
 struct Doc {
     digest: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    lf_digest: Option<String>,
     refs: Vec<Reference>,
     #[serde(skip_serializing_if = "Option::is_none")]
     kernel: Option<usize>,
@@ -46,7 +48,7 @@ struct Doc {
     errors: Vec<Value>,
     failed: bool,
 }
-fn read(root: &Path, file: &str, cache: &index::Index) -> Arc<Doc> {
+fn read(root: &Path, file: &str, cache: Option<&index::Index>) -> Arc<Doc> {
     let data = match fs::read(root.join(file)) {
         Ok(data) => data,
         Err(e) => {
@@ -58,13 +60,28 @@ fn read(root: &Path, file: &str, cache: &index::Index) -> Arc<Doc> {
         }
     };
     let digest = cortex_core::sha256_reader(&data[..]).unwrap();
-    if let Some(doc) = cache.get(file).filter(|d| d.digest == digest) {
+    if let Some(doc) = cache
+        .and_then(|c| c.get(file))
+        .filter(|d| d.digest == digest || d.lf_digest.as_ref() == Some(&digest))
+    {
         return doc.clone();
     }
     let text = String::from_utf8_lossy(&data);
+    let mut doc = parse(file, &text);
+    // During export only, prove the LF variant yields exactly the same
+    // extraction before accepting its own full byte digest on Windows.
+    if cfg!(windows) && cache.is_none() && !pkg(file) && text.contains("\r\n") {
+        let lf = text.replace("\r\n", "\n");
+        if parse(file, &lf) == doc {
+            doc.lf_digest = Some(cortex_core::sha256_reader(lf.as_bytes()).unwrap());
+        }
+    }
+    doc.digest = digest;
+    Arc::new(doc)
+}
+fn parse(file: &str, text: &str) -> Doc {
     let mut doc = Doc {
-        digest,
-        kernel: kernel(&text),
+        kernel: kernel(text),
         ..Default::default()
     };
     if pkg(file) {
@@ -75,19 +92,20 @@ fn read(root: &Path, file: &str, cache: &index::Index) -> Arc<Doc> {
                 .push(json!({"rule":"parse_failed","file":file,"error":e.to_string()})),
         }
     } else {
-        doc.refs = refs::extract(file, &text, &mut doc.errors);
+        doc.refs = refs::extract(file, text, &mut doc.errors);
         if !customer(file) && doc.kernel.is_none() {
-            doc.forbidden = text_reason(&text, file, 0);
+            doc.forbidden = text_reason(text, file, 0);
         }
     }
-    Arc::new(doc)
+    doc
 }
 
 struct Graph<'a> {
     root: &'a Path,
     canonical: PathBuf,
-    tree: Tree,
-    cache: index::Index,
+    tree: &'a Tree,
+    cache: Option<&'a index::Index>,
+    base: Option<&'a Graph<'a>>,
     docs: HashMap<String, Arc<Doc>>,
     resolved: HashMap<String, Option<String>>,
     external: HashMap<String, HashSet<String>>,
@@ -126,37 +144,61 @@ fn safe_candidate(p: &str) -> bool {
 }
 
 impl Graph<'_> {
-    fn prefetch(&mut self) {
-        let dirs: HashSet<_> = self
-            .docs
-            .values()
-            .flat_map(|d| &d.refs)
-            .flat_map(Reference::candidates)
-            .filter(|p| safe_candidate(p))
-            .map(|p| dirname(p))
-            .filter(|d| {
-                !self.tree.dirs.contains(*d)
-                    && (!self.tree.dirs.contains(dirname(d)) || self.tree.links.contains(*d))
-            })
-            .collect();
-        let mut dirs: Vec<_> = dirs.into_iter().collect();
-        dirs.sort_unstable();
-        let rows: Vec<_> = dirs
-            .par_iter()
-            .map(|&dir| (dir, external_names(self.root, dir)))
-            .collect();
-        for (dir, items) in rows {
-            if let Ok(names) = items {
-                self.external.insert(dir.to_string(), names);
-            }
+    // Share the runtime closure read-only. Extra paths, diagnostics and
+    // reachability are scoped to each batch and merged in filename order.
+    fn fork(&self) -> Graph<'_> {
+        Graph {
+            root: self.root,
+            canonical: self.canonical.clone(),
+            tree: self.tree,
+            cache: self.cache,
+            base: Some(self),
+            docs: HashMap::new(),
+            resolved: HashMap::new(),
+            external: HashMap::new(),
+            errors: Vec::new(),
         }
+    }
+    fn load_roots(
+        &mut self,
+        files: &[String],
+        forced: &HashSet<String>,
+    ) -> (HashSet<String>, HashSet<String>) {
+        let docs: Vec<_> = files
+            .par_iter()
+            .map(|file| read(self.root, file, self.cache))
+            .collect();
+        for (file, doc) in files.iter().zip(docs) {
+            self.errors.extend_from_slice(&doc.errors);
+            self.docs.insert(file.clone(), doc);
+        }
+        let roots: Vec<_> = files
+            .iter()
+            .filter(|f| source(f) && (forced.contains(*f) || !non_runtime(f)))
+            .cloned()
+            .collect();
+        let desktop = self.runtime(
+            roots
+                .iter()
+                .filter(|f| f.starts_with("desktop/") || forced.contains(*f))
+                .cloned()
+                .collect(),
+        );
+        (desktop, self.runtime(roots))
     }
 
     fn resolve(&mut self, p: &str) -> Option<String> {
         if !safe_candidate(p) {
             return None;
         }
-        if let Some(r) = self.resolved.get(p) {
+        if self.tree.files.get(p) == Some(&false) {
+            return Some(p.to_owned());
+        }
+        if let Some(r) = self
+            .resolved
+            .get(p)
+            .or_else(|| self.base.and_then(|base| base.resolved.get(p)))
+        {
             return r.clone();
         }
         let found = self.probe(p);
@@ -168,14 +210,18 @@ impl Graph<'_> {
             return true;
         }
         if self.tree.dirs.contains(dirname(dir)) {
-            return self.tree.folded.contains(&dir.to_lowercase()) && self.root.join(dir).is_dir();
+            return self.tree.folded().contains(&dir.to_lowercase())
+                && self.root.join(dir).is_dir();
         }
-        self.external.get(dirname(dir)).is_some_and(|files| {
-            files.contains(&format!(
-                "{}/",
-                dir.rsplit('/').next().unwrap().to_lowercase()
-            ))
-        })
+        self.external
+            .get(dirname(dir))
+            .or_else(|| self.base.and_then(|base| base.external.get(dirname(dir))))
+            .is_some_and(|files| {
+                files.contains(&format!(
+                    "{}/",
+                    dir.rsplit('/').next().unwrap().to_lowercase()
+                ))
+            })
     }
     fn probe(&mut self, p: &str) -> Option<String> {
         if let Some(found) = self.existing(p) {
@@ -218,21 +264,25 @@ impl Graph<'_> {
                 if self.tree.dirs.contains(p) || self.tree.links.contains(p) {
                     return None;
                 }
-                if self.tree.dirs.contains(dir) && !self.tree.folded.contains(&p.to_lowercase()) {
+                if self.tree.dirs.contains(dir) && !self.tree.folded().contains(&p.to_lowercase()) {
                     return None;
                 }
-                let files = self.external.entry(dir.to_owned()).or_insert_with(|| {
-                    if self.tree.dirs.contains(dirname(dir))
-                        && !self.tree.links.contains(dir)
-                        && !self.tree.folded.contains(&dir.to_lowercase())
-                    {
-                        return HashSet::new();
-                    }
-                    external_names(self.root, dir).unwrap_or_else(|e| {
-                        self.errors.push(io_error(dir, e));
-                        HashSet::new()
+                let files = if let Some(known) = self.base.and_then(|base| base.external.get(dir)) {
+                    known
+                } else {
+                    self.external.entry(dir.to_owned()).or_insert_with(|| {
+                        if self.tree.dirs.contains(dirname(dir))
+                            && !self.tree.links.contains(dir)
+                            && !self.tree.folded().contains(&dir.to_lowercase())
+                        {
+                            return HashSet::new();
+                        }
+                        external_names(self.root, dir).unwrap_or_else(|e| {
+                            self.errors.push(io_error(dir, e));
+                            HashSet::new()
+                        })
                     })
-                });
+                };
                 if !files.contains(&p.rsplit('/').next().unwrap().to_lowercase()) {
                     return None;
                 }
@@ -270,10 +320,14 @@ impl Graph<'_> {
         None
     }
     fn doc(&mut self, p: &str) -> Arc<Doc> {
-        if let Some(d) = self.docs.get(p) {
+        if let Some(d) = self
+            .docs
+            .get(p)
+            .or_else(|| self.base.and_then(|base| base.docs.get(p)))
+        {
             return d.clone();
         }
-        let d = read(self.root, p, &self.cache);
+        let d = read(self.root, p, self.cache);
         self.errors.extend_from_slice(&d.errors);
         self.docs.insert(p.to_owned(), d.clone());
         d
@@ -293,7 +347,11 @@ impl Graph<'_> {
         let mut visited: HashSet<_> = roots.iter().cloned().collect();
         let mut queue = VecDeque::from(roots);
         while let Some(cur) = queue.pop_front() {
-            let real = self.resolve(&cur).filter(|p| *p != cur);
+            let real = if self.tree.files.get(&cur) == Some(&false) {
+                None
+            } else {
+                self.resolve(&cur).filter(|p| *p != cur)
+            };
             for name in std::iter::once(cur).chain(real) {
                 for r in &self.doc(&name).refs {
                     if !r.module() {
@@ -399,7 +457,11 @@ impl Graph<'_> {
         if let Some(line) = doc.kernel {
             out.push(json!({"rule":"origin_kernel_token","file":file,"line":line}));
         }
-        let real = self.resolve(file).filter(|p| p != file);
+        let real = if self.tree.files.get(file) == Some(&false) {
+            None
+        } else {
+            self.resolve(file).filter(|p| p != file)
+        };
         if let Some(link) = &real {
             if hard(link) || (!non_runtime && tool(link)) {
                 out.push(json!({"rule":"hard_forbidden_reference","file":file,"line":1,"kind":"symlink","resolved":link}));
@@ -415,7 +477,11 @@ impl Graph<'_> {
                 package(name, p, out);
                 continue;
             }
-            let refs = self.doc(name);
+            let refs = if name == file {
+                doc.clone()
+            } else {
+                self.doc(name)
+            };
             for r in &refs.refs {
                 let direct = |rule: &str| json!({"rule":rule,"file":file,"line":r.line,"kind":r.kind,"raw":r.raw});
                 if let Some(target) = r.candidates().find(|s| hard(s)).cloned().or_else(|| {
@@ -501,15 +567,17 @@ pub fn scan(
         out.push(json!({"rule":"invalid_repo_root","path":root}));
         return Ok(0);
     }
-    let (cache, mut tree) = rayon::join(
+
+    let use_index = export.is_none() && root.join(".git").exists();
+    let ((mut tree, pending), cache) = rayon::join(
+        || tree::list(root),
         || {
-            if export.is_none() && root.join(".git").exists() {
+            if use_index {
                 index::load().unwrap_or_default()
             } else {
                 index::Index::new()
             }
         },
-        || tree::list(root),
     );
     let mut files = std::mem::take(&mut tree.listed);
     let mut errors = std::mem::take(&mut tree.errors);
@@ -550,40 +618,35 @@ pub fn scan(
     }
     files.retain(|f| !f.contains("/node_modules/") && (source(f) || pkg(f)));
     deadline.check()?;
-    let docs: Vec<_> = files
-        .par_iter()
-        .map(|file| read(root, file, &cache))
-        .collect();
     let mut graph = Graph {
         root,
-        cache,
+        cache: export.is_none().then_some(&cache),
+        base: None,
         canonical: root.canonicalize().map_err(|e| e.to_string())?,
-        tree,
+        tree: &tree,
         docs: HashMap::new(),
         resolved: HashMap::new(),
         external: HashMap::new(),
         errors,
     };
-    for (file, doc) in files.iter().zip(docs) {
-        graph.errors.extend_from_slice(&doc.errors);
-        graph.docs.insert(file.clone(), doc);
-    }
-    deadline.check()?;
-    graph.prefetch();
-    let roots: Vec<_> = files
-        .iter()
-        .filter(|f| source(f) && (forced.contains(*f) || !non_runtime(f)))
-        .cloned()
-        .collect();
-    let desktop = graph.runtime(
-        roots
-            .iter()
-            .filter(|f| f.starts_with("desktop/") || forced.contains(*f))
-            .cloned()
-            .collect(),
+    // The transitive closure of a union is the union of its closures.
+    // Wait for both sets of roots before deciding what is development-only.
+    let ((mut remaining, error), (mut desktop, mut reached)) = rayon::join(
+        || pending.finish(root),
+        || rayon::join(|| tree.folded(), || graph.load_roots(&files, &forced)).1,
     );
-    let reached = graph.runtime(roots);
-    let listed: HashSet<_> = files.iter().cloned().collect();
+    deadline.check()?;
+    graph.errors.extend(error);
+    remaining.retain(|f| !forced.contains(f) && !f.contains("/node_modules/"));
+    if !remaining.is_empty() {
+        let (other_desktop, other_reached) = graph.load_roots(&remaining, &forced);
+        desktop.extend(other_desktop);
+        reached.extend(other_reached);
+        files.extend(remaining);
+        files.sort_unstable();
+        files.dedup();
+    }
+    let listed: HashSet<_> = files.iter().collect();
     let mut extra: Vec<_> = reached
         .iter()
         .filter(|f| customer(f) && !listed.contains(*f))
@@ -591,18 +654,42 @@ pub fn scan(
         .collect();
     extra.sort_unstable();
     files.extend(extra);
-    let mut memo = HashMap::new();
+    let check = |graph: &mut Graph<'_>, files: &[String], out: &mut Vec<Value>| {
+        let mut memo = HashMap::new();
+        let mut count = 0;
+        for file in files {
+            let dev = !forced.contains(file) && !reached.contains(file) && non_runtime(file);
+            if graph.check(file, dev, desktop.contains(file), &mut memo, out) {
+                count += 1;
+            }
+        }
+        count
+    };
     let mut scanned = 0;
-    for file in files {
-        let dev = !forced.contains(&file) && !reached.contains(&file) && non_runtime(&file);
-        if graph.check(&file, dev, desktop.contains(&file), &mut memo, out) {
-            scanned += 1;
+    if export.is_some() || files.len() <= 128 {
+        scanned = check(&mut graph, &files, out);
+    } else {
+        let batches: Vec<_> = files
+            .par_chunks(96)
+            .map(|batch| {
+                let mut local = graph.fork();
+                let mut result = Vec::new();
+                let count = check(&mut local, batch, &mut result);
+                (count, result, local.errors)
+            })
+            .collect();
+        for (count, result, errors) in batches {
+            scanned += count;
+            out.extend(result);
+            graph.errors.extend(errors);
         }
     }
     if let Some(s) = export {
         *s = index::export(&graph.docs)?;
     }
-    out.extend(graph.errors);
+    out.append(&mut graph.errors);
+    drop(graph);
+    rayon::join(|| drop(cache), || drop(tree));
     if scanned == 0 {
         out.push(json!({"rule":"invalid_repo_root","path":root}));
     }
@@ -628,4 +715,38 @@ pub fn scan(
         )
     });
     Ok(scanned)
+}
+
+#[test]
+fn sealed_lf_requires_matching_bytes_and_never_masks_an_edit() {
+    let dir = std::env::temp_dir().join(format!(
+        "solio-lf-{}-{}",
+        std::process::id(),
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos()
+    ));
+    fs::create_dir(&dir).unwrap();
+    let name = "entry.js";
+    let path = dir.join(name);
+    let lf = "// origin-garden\n";
+    let edit = "// origin-kernel\n";
+    assert_eq!(lf.len(), edit.len());
+    fs::write(&path, lf.replace('\n', "\r\n")).unwrap();
+    let sealed = read(&dir, name, None);
+    assert!(sealed.kernel.is_none() && sealed.errors.is_empty());
+    let cache = index::Index::from([(name.to_owned(), sealed.clone())]);
+    assert!(Arc::ptr_eq(&read(&dir, name, Some(&cache)), &sealed));
+    fs::write(&path, lf).unwrap();
+    let hit = read(&dir, name, Some(&cache));
+    assert_eq!(Arc::ptr_eq(&hit, &sealed), cfg!(windows));
+    let expected = cfg!(windows).then(|| cortex_core::sha256_reader(lf.as_bytes()).unwrap());
+    assert_eq!(sealed.lf_digest, expected);
+    fs::write(&path, edit).unwrap();
+    let changed = read(&dir, name, Some(&cache));
+    assert!(!Arc::ptr_eq(&changed, &sealed));
+    assert_eq!(changed.kernel, Some(1));
+    fs::remove_file(path).unwrap();
+    fs::remove_dir(dir).unwrap();
 }

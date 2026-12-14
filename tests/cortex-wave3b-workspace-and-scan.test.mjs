@@ -317,6 +317,61 @@ test('case-folded lookup still needs a real file and foreign Git variables canno
   }
 });
 
+test('untracked entry points can make tracked helpers runtime dependencies across scan batches', native, t => {
+  const { dir: repoRoot, put } = fixture(t);
+  const git = (...args) => execFileSync('git', args, { cwd: repoRoot, windowsHide: true });
+  git('init', '-q');
+  const helper = 'experiences/demo/qa/helper.js';
+  put(helper, 'require("../../../tools/private.js");');
+  put('tools/private.js', 'module.exports = 1;');
+  for (let n = 0; n < 144; n++) put(`experiences/demo/lib/${n}.js`, 'export {};');
+  git('add', 'experiences');
+  put('.gitignore', 'experiences/demo/qa/\nexperiences/demo/main.js\n');
+  put('experiences/demo/main.js', 'require("./qa/helper.js");');
+  assert.equal(parity({ repoRoot }).scannedSourceFiles, 145);
+  put('.gitignore', 'experiences/demo/qa/\n');
+  const result = parity({ repoRoot }, 'runtime_internal_tool_reference');
+  assert.equal(result.scannedSourceFiles, 146);
+  assert.ok(result.violations.some(v => v.file === helper));
+  put('experiences/demo/main.js', 'require("./lib/00000.js");');
+  assert.equal(parity({ repoRoot }).scannedSourceFiles, 146);
+  put('experiences/demo/lib/130.js', 'require("../../../shared/hop.cjs");');
+  put('shared/hop.cjs', 'require("../tools/private.js");');
+  parity({ repoRoot }, 'transitive_internal_tool_reference');
+  // Exercise both entry orders within and across batches. Only a has an exit.
+  put('shared/a.js', 'require("./b.js"); require("./hop.cjs");');
+  put('shared/b.js', 'require("./a.js");');
+  const roots = [0, 1, 98, 99].map(n => `experiences/demo/lib/${n}.js`);
+  for (const order of ['abab', 'baba']) {
+    roots.forEach((file, i) => put(file, `require("../../../shared/${order[i]}.js");`));
+    const cycle = parity({ repoRoot }, 'transitive_internal_tool_reference');
+    for (const file of roots) {
+      assert.ok(cycle.violations.some(v => v.file === file && v.rule === 'transitive_internal_tool_reference'),
+        `${order}: ${file}`);
+    }
+  }
+});
+
+test('an untracked desktop manifest forces an ignored entry exactly once', native, t => {
+  const { dir: repoRoot, put } = fixture(t);
+  const git = (...args) => execFileSync('git', args, { cwd: repoRoot, windowsHide: true });
+  git('init', '-q');
+  put('experiences/demo/index.js', 'export {};');
+  git('add', 'experiences');
+  const entry = 'experiences/demo/qa/entry.js';
+  put('.gitignore', entry + '\n');
+  put(entry, 'require("../../../tools/private.js");');
+  put('tools/private.js', 'module.exports = 1;');
+  assert.equal(parity({ repoRoot }).scannedSourceFiles, 1);
+  put('desktop/package.json', JSON.stringify({ main: '../experiences/demo/qa/entry' }));
+  for (const ignore of [entry + '\n', '']) {
+    put('.gitignore', ignore);
+    const result = parity({ repoRoot }, 'runtime_internal_tool_reference');
+    assert.equal(result.scannedSourceFiles, 3);
+    assert.equal(result.violations.filter(v => v.file === entry).length, 1);
+  }
+});
+
 test('ZIP comments, directory bounds, local names and Unicode Path fields are validated', native, t => {
   const { put } = fixture(t);
   const scan = (data, rule) => parity({ skipSource: true, bundlePaths: [put('archive.zip', data)] }, rule);

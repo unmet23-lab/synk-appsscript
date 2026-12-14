@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "expectedCount": 451,
+  "expectedCount": 453,
   "sourceRuns": [
     41277757203,
     41284837729
@@ -3611,6 +3611,22 @@
       "file": "desktop/tests/estimate-chat-ocr.test.cjs",
       "name": "Windows 한국어 OCR이 가상 케이크 문의를 PNG와 JPEG에서 읽는다",
       "group": "Windows 한국어 OCR",
+      "route": "local",
+      "profile": "default"
+    },
+    {
+      "id": "S452",
+      "file": "tests/cortex-wave3b-workspace-and-scan.test.mjs",
+      "name": "untracked entry points can make tracked helpers runtime dependencies across scan batches",
+      "group": "CORTEX 소스와 묶음 검사",
+      "route": "local",
+      "profile": "default"
+    },
+    {
+      "id": "S453",
+      "file": "tests/cortex-wave3b-workspace-and-scan.test.mjs",
+      "name": "an untracked desktop manifest forces an ignored entry exactly once",
+      "group": "CORTEX 소스와 묶음 검사",
       "route": "local",
       "profile": "default"
     }

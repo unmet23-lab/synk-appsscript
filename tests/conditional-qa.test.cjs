@@ -17,8 +17,16 @@ const good = () => ({ version: 1, commit, manifestDigest: manifest.digest, expec
 function scratch(t) { const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'conditional-qa-test-')); t.after(() => { if (!c.within(os.tmpdir(), dir) || fs.lstatSync(dir).isSymbolicLink()) throw Error('Unsafe test cleanup'); fs.rmSync(dir, { recursive: true, force: true }); }); return dir; }
 
 test('all 113 original cases have one concrete route and a live source file', () => {
-  assert.equal(check(root), 451);
-  assert.deepEqual(Object.fromEntries(['windows', 'linux', 'local'].map(route => [route, manifest.cases.filter(row => row.route === route).length])), { windows: 250, linux: 17, local: 184 });
+  assert.equal(check(root), 453);
+  assert.deepEqual(Object.fromEntries(['windows', 'linux', 'local'].map(route => [route, manifest.cases.filter(row => row.route === route).length])), { windows: 250, linux: 17, local: 186 });
+});
+test('솔리오 미추적 파일과 강제 실행 경로는 로컬의 고정된 네이티브 검사기로 검증한다', () => {
+  const rows = manifest.cases.filter(row => ['S452', 'S453'].includes(row.id));
+  assert.deepEqual(rows.map(row => row.name), [
+    'untracked entry points can make tracked helpers runtime dependencies across scan batches',
+    'an untracked desktop manifest forces an ignored entry exactly once',
+  ]);
+  assert.ok(rows.every(row => row.file === 'tests/cortex-wave3b-workspace-and-scan.test.mjs' && row.route === 'local' && row.profile === 'default'));
 });
 test('한국어 주문 캡처는 실제 Windows 인식기가 있는 로컬에서 검사한다', () => {
   const ocr = manifest.cases.find(row => row.id === 'S451');

@@ -261,6 +261,14 @@ fn nanos() -> u128 {
 
 /// 같은 폴더의 임시 파일에 쓰고 rename. Windows 공유 위반(EBUSY/EACCES)이면 10~40ms 간격으로 최대 5번 다시 한다.
 pub fn atomic_write(file: &Path, body: &str) -> bool {
+    // Unix rename can replace a read-only file in a writable directory.
+    // In that case leave the hook's previous state and log untouched.
+    #[cfg(unix)]
+    match fs::metadata(file) {
+        Ok(meta) if meta.permissions().readonly() => return false,
+        Err(e) if e.kind() != std::io::ErrorKind::NotFound => return false,
+        _ => {}
+    }
     let dir = match file.parent() {
         Some(d) => d,
         None => return false,

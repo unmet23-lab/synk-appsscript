@@ -7,7 +7,7 @@ use oxc_span::SourceType;
 use serde_json::{json, Value};
 use std::collections::{HashMap, HashSet};
 
-#[derive(Default, Debug, Clone, serde::Serialize, serde::Deserialize)]
+#[derive(Default, Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct Reference {
     pub kind: String,
     pub line: usize,
