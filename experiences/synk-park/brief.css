@@ -50,18 +50,13 @@ img{display:block;max-width:100%}
 .go small{font-size:13px;font-weight:500;color:rgba(255,255,255,.72)}
 
 /* 네 구역 카드: 새 대표 홈의 세 서비스 카드(.services · .service)와 같은 틈, 모서리, 글씨.
-   그림은 글자 자리(카드 위 5~20%, 왼쪽 8~70%)가 맑은 하늘이 되는 눈길로 떴다(tools/고해상도굽기.py 구역그림).
-   카드 바탕색(--sky)은 그 하늘색이다. 글자 뒤에는 같은 색 받침을 왼쪽 위에만 깐다. 하늘 위에서는 보이지 않고,
-   남산이 글자 자리에 걸리는 캐릭터 마을에서만 글자 뒤를 옅게 가린다. 위로 비운 하늘을 남기려고 그림은 위에 맞춘다 */
+   그림은 글자 자리(카드 위 4~30%, 왼쪽 7~64%)에 하늘만 남는 눈길로 떴다(tools/고해상도굽기.py 구역그림). 그래서 글자 뒤에 받침을 깔지 않는다
+   (12-14 맹검 12에서 그림 하늘색을 옅게 깐 받침이 파스텔 그라데이션 덮개로 읽혔다). 카드는 그림 비율(1040×1600) 그대로여서 어느 폭에서도
+   그림이 잘리지 않는다(마을 카드 양 끝의 솔리오와 유주까지). 바탕색(--sky)은 그림이 뜨기 전에 보이는 그 하늘색이다 */
 .lands{position:relative;flex:1 1 auto;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;padding:10px 12px 12px;background:var(--paper)}
-.land{position:relative;display:flex;flex-direction:column;justify-content:flex-start;min-width:0;min-height:clamp(320px,34vw,640px);padding:clamp(20px,2.1vw,30px) clamp(18px,1.9vw,28px);border-radius:14px;overflow:hidden;isolation:isolate;background:var(--sky);color:#0b0b0b}
+.land{position:relative;display:flex;flex-direction:column;justify-content:flex-start;min-width:0;aspect-ratio:1040/1600;padding:clamp(20px,2.1vw,30px) clamp(18px,1.9vw,28px);border-radius:14px;overflow:hidden;isolation:isolate;background:var(--sky);color:#0b0b0b}
 .land-media{position:absolute;inset:0;z-index:0;overflow:hidden;pointer-events:none;transition:transform .55s cubic-bezier(.22,1,.36,1)}
-.land-media img{width:100%;height:100%;max-width:none;object-fit:cover;object-position:50% 0%}
-.land-media::after{content:"";position:absolute;inset:0;background:var(--sky);opacity:.9;
-  -webkit-mask-image:linear-gradient(180deg,#000 0%,#000 14%,transparent 34%),linear-gradient(90deg,#000 0%,#000 52%,transparent 80%);
-  -webkit-mask-composite:source-in;
-  mask-image:linear-gradient(180deg,#000 0%,#000 14%,transparent 34%),linear-gradient(90deg,#000 0%,#000 52%,transparent 80%);
-  mask-composite:intersect}
+.land-media img{width:100%;height:100%;max-width:none;object-fit:cover}
 .land:hover .land-media,.land:focus-visible .land-media{transform:scale(1.028)}
 .land:focus-visible{outline:2px solid #0b0b0b;outline-offset:3px}
 .land-copy{position:relative;z-index:1;display:block;min-width:0}
@@ -124,8 +119,6 @@ table.cmp{width:100%;border-collapse:collapse;font-size:15px;line-height:1.6}
 @media (max-width:1000px){
   /* 네 카드는 한 줄에 둘씩(대표 홈은 서비스가 셋이라 681px까지 세 칸이다) */
   .lands{grid-template-columns:repeat(2,minmax(0,1fr))}
-  /* 카드가 넓어지는 만큼 키도 키워 그림 아래(무대 계단, 친구들 발끝)가 잘리지 않게 한다 */
-  .land{min-height:clamp(380px,62vw,600px)}
   .land-head{font-size:clamp(22px,3.6vw,32px)}
   .land-desc{font-size:clamp(14px,1.8vw,16px)}
 }
@@ -151,23 +144,19 @@ table.cmp{width:100%;border-collapse:collapse;font-size:15px;line-height:1.6}
   .say-sig{grid-template-columns:1fr;gap:16px;padding:88px 22px 24px}
 }
 @media (max-width:680px){
-  /* 휴대폰 카드는 새 대표 홈처럼 가로로 눕혀, 왼쪽은 하늘색 바탕에 글, 오른쪽은 그림이 바탕색으로 스며든다 */
+  /* 휴대폰도 두 칸 세로 카드다. 대표 홈은 서비스 셋을 가로로 눕히지만, 공원 그림은 왼쪽 위 하늘에 글을 얹게 세로로 떠서
+     눕힌 칸에는 그림 가운데 띠만 남고 글 뒤에 하늘색을 깔아야 했다(12-14 맹검 12: 파스텔 덮개, 친구가 안개처럼 지워짐,
+     설명이 카페 문틀에 겹침). 두 칸이면 네 구역이 한 화면 반에 다 들고, 넓은 화면과 같은 그림을 자르지 않고 쓴다 */
   .say{min-height:0}
   .say-sig{padding:80px 20px 22px}
   .say h1{font-size:clamp(26px,min(7.6vw,4.4vh),36px);line-height:1.16}
-  .say .lead{font-size:15.5px}
-  .go{margin-top:16px}
-  .lands{display:flex;flex-direction:column;gap:8px;padding:8px 12px 14px}
-  .land{flex-direction:row;align-items:center;min-height:clamp(112px,16vh,160px);padding:14px 12px 14px clamp(16px,4.6vw,22px)}
-  .land-copy{width:56%;padding-right:6px}
-  .land-head{font-size:clamp(21px,5.8vw,25px);line-height:1.16}
-  .land-title{white-space:normal}
-  .land-desc{margin-top:5px;font-size:clamp(13.5px,3.6vw,15px);line-height:1.38}
-  .land-media{left:auto;width:48%}
-  /* 눕힌 칸에는 그림 가운데 띠만 보이니, 구역마다 무대, 친구들, 가게가 보이는 높이(--py)에 맞춘다 */
-  .land-media img{object-position:50% var(--py,60%)}
-  .land-media::after{opacity:1;-webkit-mask-image:none;mask-image:none;background:linear-gradient(90deg,var(--sky) 0%,color-mix(in srgb,var(--sky) 65%,transparent) 14%,color-mix(in srgb,var(--sky) 0%,transparent) 34%)}
-  .say .lead{text-wrap:balance}
+  .say .lead{font-size:15.5px;text-wrap:balance}
+  /* VR 안내는 단추 옆에 좁게 끼우지 않고 단추 아래 한 줄로 둔다 */
+  .go{flex-direction:column;align-items:flex-start;gap:10px;margin-top:16px}
+  .lands{gap:8px;padding:8px 10px 12px}
+  .land{padding:14px 12px}
+  .land-head{font-size:clamp(18px,5.4vw,22px)}
+  .land-desc{margin-top:4px;font-size:clamp(12.5px,3.4vw,14px);line-height:1.36}
 }
 @media (max-width:760px){
   :root{--gut:20px}
