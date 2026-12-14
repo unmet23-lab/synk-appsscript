@@ -3540,6 +3540,7 @@ const page = {
     if (s.includes('pl.length')) { 폴링 += 1; 기록.polls = 폴링; if (sc.창폴링 === 폴링) 창열기(); 화면(); return fn(arg); }
     if (s.includes('data-synk-ov')) { 화면(); return fn(arg); }
     if (s.includes('새 프로젝트') && s.includes('home:')) return { url: 'https://labs.google/fx/ko/tools/flow', home: false };
+    if (s.includes('grid_view')) return { n: 0 }; // 12-15 새 첫 화면의 「프로젝트」 탭 찾기 — 가짜 화면엔 탭이 없다
     if (s.includes('/asb/')) { 화면(); return fn(arg); }
     if (s.includes('div.batch-container')) return rows;
     기록.unknown.push(s.slice(0, 80));

@@ -106,6 +106,19 @@ try {
     for (let i = 0; i < 25; i++) {
       home = await page.evaluate(() => ({ url: location.href, home: /새 프로젝트/.test(document.body && document.body.innerText || "") }));
       if (home.home) break;
+      // 12-15: Flow 첫 화면이 「무엇을 만들까요?」 입력창 + 「빠른 흐름 · 프로젝트 · 아카데미」 탭으로 바뀌어 「새 프로젝트」가 프로젝트 탭 안으로 들어갔다.
+      // 글이 「프로젝트」뿐인 탭 하나로 좁혀질 때만 그 탭을 누른다(다른 단추는 누르지 않는다).
+      if (i >= 1 && i % 3 === 1) {
+        const tab = await page.evaluate(() => {
+          const vis = (e) => { const b = e.getBoundingClientRect(); return b.width > 0 && b.height > 0; };
+          const c = [...document.querySelectorAll("button, [role=tab], a")].filter(vis)
+            .filter((e) => /^\s*(grid_view\s*)?프로젝트\s*$/.test(e.innerText || ""));
+          if (c.length !== 1) return { n: c.length };
+          c[0].click();
+          return { n: 1 };
+        }).catch(() => ({ n: -1 }));
+        if (tab.n === 1) L.step(R, "프로젝트 탭 열기", tab);
+      }
       // 12-10: 새 계정 첫 진입 약관 · 환영 창이 첫 화면을 가리면 두 번만 덮개를 닫아 본다
       if (i === 2 || i === 6) await closeOverlays(page);
       await page.waitForTimeout(1500);
