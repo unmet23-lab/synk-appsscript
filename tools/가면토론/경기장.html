@@ -1,0 +1,222 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>가면 토론 경기장</title>
+<style>
+/* 가면 토론 방송 화면(1920×1080). 바닥선은 synk.im 두 줄기 시안: 순수 흑백, 1px 헤어라인, SUIT · Inter Tight 굵기 대비.
+   한 색은 한 역할: 흰 글 = 지금 말, 흐린 흰 = 물러선 정보, 반전(흰 판 검은 글) = 시청자만 보는 속말과 지금 말하는 가면. */
+@font-face{font-family:'SUIT';src:url(../../docs/디자인/synk.im_두줄기_리디자인_20261208/시안/fonts/SUIT.woff2) format('woff2');font-weight:100 900}
+@font-face{font-family:'SYNK Sans';src:url(../../docs/디자인/synk.im_두줄기_리디자인_20261208/시안/fonts/SUIT.woff2) format('woff2');font-weight:100 900}
+@font-face{font-family:'Inter Tight';src:url(../../docs/디자인/synk.im_두줄기_리디자인_20261208/시안/fonts/InterTight.woff2) format('woff2');font-weight:100 900}
+@font-face{font-family:'SYNK Latin';src:url(../../docs/디자인/synk.im_두줄기_리디자인_20261208/시안/fonts/SYNKLatin-Bold.woff2) format('woff2');font-weight:700}
+:root{
+  --ink:#0a0a0a;--paper:#fff;--line:rgba(255,255,255,.16);--dim:rgba(255,255,255,.46);--faint:rgba(255,255,255,.22);
+  --kr:'SYNK Sans','SUIT',system-ui,sans-serif;--mix:'Inter Tight','SYNK Sans',system-ui,sans-serif;--logo:'SYNK Latin','Inter Tight',sans-serif;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{width:1920px;height:1080px;overflow:hidden;background:var(--ink);color:var(--paper)}
+body{font-family:var(--kr);-webkit-font-smoothing:antialiased;word-break:keep-all}
+#stage{position:relative;width:1920px;height:1080px}
+
+/* 머리줄 */
+.top{position:absolute;left:64px;right:64px;top:0;height:96px;display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid var(--line)}
+.top .show{display:flex;align-items:baseline;gap:18px}
+.top .show b{font-size:30px;font-weight:800;letter-spacing:-.04em}
+.top .show span{font-family:var(--mix);font-size:22px;font-weight:300;letter-spacing:-.01em;color:var(--dim)}
+.top .mission{font-size:22px;font-weight:600;letter-spacing:-.02em}
+.top .mission em{font-style:normal;font-weight:300;color:var(--dim);margin-right:14px;font-family:var(--mix)}
+.top .brand{font-family:var(--logo);font-size:22px;font-weight:700;letter-spacing:-.03em;color:var(--dim)}
+
+/* 왼쪽 가면 여덟 */
+.rail{position:absolute;left:64px;top:132px;width:496px;display:grid;grid-template-columns:1fr 1fr;gap:0;border-top:1px solid var(--line);border-left:1px solid var(--line)}
+.tile{position:relative;height:196px;border-right:1px solid var(--line);border-bottom:1px solid var(--line);padding:18px 20px;display:flex;flex-direction:column;justify-content:space-between}
+.tile .L{font-family:var(--mix);font-size:112px;font-weight:800;line-height:.82;letter-spacing:-.06em}
+.tile .meta{font-size:17px;font-weight:500;letter-spacing:-.02em;color:var(--dim);line-height:1.3}
+.tile .meta b{display:block;color:var(--paper);font-weight:700;font-size:19px}
+.tile .tag{position:absolute;right:18px;top:20px;font-size:16px;font-weight:600;color:var(--dim)}
+.tile.on{background:var(--paper);color:var(--ink)}
+.tile.on .meta,.tile.on .tag{color:rgba(10,10,10,.55)}
+.tile.out .L{color:var(--faint)}
+.tile.out .meta b{color:var(--dim)}
+.tile.pick{outline:2px solid var(--paper);outline-offset:-2px}
+/* 탈락자가 배심이나 심사로 말할 때도 흰 칸 위 글자가 보이게 */
+.tile.on.out .L,.tile.on .meta b{color:var(--ink)}
+
+/* 본판 */
+.main{position:absolute;left:624px;right:64px;top:132px;bottom:150px}
+.who{display:flex;align-items:flex-end;gap:28px;padding-bottom:26px;border-bottom:1px solid var(--line)}
+.who .L{font-family:var(--mix);font-size:168px;font-weight:800;line-height:.78;letter-spacing:-.07em}
+.who .role{font-size:28px;font-weight:700;letter-spacing:-.03em;padding-bottom:6px}
+.who .role span{display:block;font-size:22px;font-weight:400;color:var(--dim);margin-top:8px}
+.say{margin-top:44px;font-size:52px;font-weight:600;line-height:1.42;letter-spacing:-.035em;max-width:1200px}
+.say.long{font-size:46px}
+.qcard .k{font-family:var(--mix);font-size:22px;font-weight:300;color:var(--dim);letter-spacing:.02em}
+.qcard h2{font-size:84px;font-weight:800;letter-spacing:-.05em;line-height:1.04;margin-top:18px}
+.qcard p{white-space:pre-line;font-size:36px;font-weight:400;line-height:1.5;letter-spacing:-.025em;margin-top:40px;max-width:1180px;color:rgba(255,255,255,.86)}
+.qcard .vs{display:flex;gap:64px;margin-top:56px}
+.qcard .vs div{font-size:26px;font-weight:600;color:var(--dim)}
+.qcard .vs b{display:block;font-family:var(--mix);font-size:150px;font-weight:800;line-height:.85;letter-spacing:-.06em;color:var(--paper);margin-top:12px}
+
+/* 투표, 심사, 배심 */
+.ballot .row{display:flex;gap:56px;margin-top:40px}
+.ballot .row div{font-size:24px;font-weight:600;color:var(--dim)}
+.ballot .row b{display:block;font-family:var(--mix);font-size:96px;font-weight:800;line-height:.9;letter-spacing:.02em;word-spacing:.18em;color:var(--paper);margin-top:10px}
+.ballot .pub{margin-top:44px;font-size:40px;font-weight:600;line-height:1.4;letter-spacing:-.03em;max-width:1180px}
+.inner{position:absolute;left:0;right:0;bottom:0;background:var(--paper);color:var(--ink);padding:30px 36px 34px}
+.inner .k{font-size:20px;font-weight:700;letter-spacing:-.01em;display:flex;justify-content:space-between}
+.inner .k span{font-weight:400;color:rgba(10,10,10,.55)}
+.inner p{font-size:38px;font-weight:600;line-height:1.42;letter-spacing:-.03em;margin-top:14px}
+.bars{margin-top:30px;border-top:1px solid var(--line)}
+.bar{display:grid;grid-template-columns:90px 1fr 120px;align-items:center;height:76px;border-bottom:1px solid var(--line)}
+.bar .L{font-family:var(--mix);font-size:52px;font-weight:800;letter-spacing:-.05em}
+.bar .fill{height:10px;background:var(--faint)}
+.bar .n{font-family:var(--mix);font-size:44px;font-weight:300;text-align:right;letter-spacing:-.03em}
+.bar.hot .fill{background:var(--paper)}
+.bar.hot .n{font-weight:700}
+.bar.out{color:var(--faint)}
+.scores{margin-top:34px;border-top:1px solid var(--line)}
+.srow{display:grid;grid-template-columns:110px 1fr 1fr;align-items:center;height:52px;border-bottom:1px solid var(--line);font-family:var(--mix)}
+.srow .j{font-size:36px;font-weight:800;letter-spacing:-.04em}
+.srow .s{font-size:38px;font-weight:300;text-align:center}
+.srow.head{height:44px}
+.srow.head .s,.srow.head .j{font-size:22px;font-weight:600;font-family:var(--kr);color:var(--dim)}
+.srow.sum{height:62px}
+.srow.sum .s{font-weight:800;font-size:46px}
+.srow.sum .j{font-size:22px;font-family:var(--kr);font-weight:700}
+
+/* 가면 벗기기와 우승 */
+.full{position:absolute;inset:0;display:flex;flex-direction:column;justify-content:center;padding:0 120px}
+.full .k{font-size:30px;font-weight:600;color:var(--dim);letter-spacing:-.02em}
+.full .bigL{font-family:var(--mix);font-size:420px;font-weight:800;line-height:.8;letter-spacing:-.08em;margin-top:24px}
+.full .name{font-family:var(--mix);font-size:150px;font-weight:800;letter-spacing:-.06em;line-height:.95;margin-top:30px}
+.full .co{font-size:44px;font-weight:400;letter-spacing:-.03em;margin-top:28px;color:rgba(255,255,255,.86)}
+.full .co b{font-weight:800;color:var(--paper)}
+.full .co2{font-size:30px;font-weight:300;letter-spacing:-.02em;margin-top:18px;color:var(--dim)}
+.full.inv{background:var(--paper);color:var(--ink)}
+.full.inv .co2{color:rgba(10,10,10,.5)}
+.full.inv .k{color:rgba(10,10,10,.5)}
+.full.inv .co{color:rgba(10,10,10,.8)}
+.full.inv .co b{color:var(--ink)}
+.title h1{font-size:220px;font-weight:800;letter-spacing:-.07em;line-height:.9}
+.title .sub{font-size:44px;font-weight:300;letter-spacing:-.03em;margin-top:40px;color:rgba(255,255,255,.86)}
+.title .masks{display:flex;gap:0;margin-top:80px;border-top:1px solid var(--line);border-left:1px solid var(--line);width:max-content}
+.title .masks div{width:150px;height:150px;border-right:1px solid var(--line);border-bottom:1px solid var(--line);font-family:var(--mix);font-size:96px;font-weight:800;letter-spacing:-.06em;display:flex;align-items:flex-end;padding:0 0 12px 16px;line-height:.8}
+.rules{counter-reset:r;margin-top:20px;border-top:1px solid var(--line)}
+.rules li{list-style:none;display:grid;grid-template-columns:120px 1fr;align-items:baseline;padding:34px 0;border-bottom:1px solid var(--line);font-size:50px;font-weight:600;letter-spacing:-.035em;line-height:1.3}
+.rules li::before{counter-increment:r;content:counter(r,decimal-leading-zero);font-family:var(--mix);font-size:30px;font-weight:300;color:var(--dim)}
+.rules li.inv{background:var(--paper);color:var(--ink);padding-left:28px;margin-left:-28px}
+.rules li.inv::before{color:rgba(10,10,10,.5)}
+.board{display:grid;grid-template-columns:repeat(4,1fr);border-top:1px solid var(--line);border-left:1px solid var(--line);margin-top:40px}
+.board>div{height:250px;border-right:1px solid var(--line);border-bottom:1px solid var(--line);padding:22px 24px;display:flex;flex-direction:column;justify-content:space-between}
+.board .L{font-family:var(--mix);font-size:96px;font-weight:800;line-height:.8;letter-spacing:-.06em}
+.board .nm{font-family:var(--mix);font-size:34px;font-weight:800;letter-spacing:-.04em;line-height:1.05}
+.board .cs{font-size:20px;font-weight:500;color:var(--dim);margin-top:8px}
+.board .pl{font-size:22px;font-weight:700}
+.board>.win{background:var(--paper);color:var(--ink)}
+.board>.win .cs{color:rgba(10,10,10,.55)}
+
+/* 아래 자막(진행 목소리)과 방송 표시 */
+.cap{position:absolute;left:624px;right:360px;bottom:44px;min-height:72px;font-size:32px;font-weight:500;line-height:1.4;letter-spacing:-.025em;color:rgba(255,255,255,.92)}
+.cap.wide{left:120px}
+.cap .who2{font-size:20px;font-weight:700;color:var(--dim);display:block;margin-bottom:6px}
+.onair{position:absolute;right:64px;bottom:44px;width:260px;height:64px;border-top:1px solid var(--line);font-size:16px;font-weight:600;color:var(--dim);padding-top:8px}
+.foot{position:absolute;left:64px;bottom:44px;width:496px;font-size:18px;font-weight:500;color:var(--dim);line-height:1.45}
+</style>
+</head>
+<body>
+<div id="stage"></div>
+<script>
+const 계급말 = { 백: '유료 최상위 AI', 흑: '무료 오픈소스 AI' };
+const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+
+function 머리줄(s) {
+  return `<div class="top"><div class="show"><b>가면 토론</b><span>EP.${esc(s.회차번호 || '01')}</span></div>
+    <div class="mission">${s.미션번호 ? `<em>${esc(s.미션번호)}</em>` : ''}${esc(s.미션이름 || '')}</div>
+    <div class="brand">SYNK 브리핑</div></div>`;
+}
+function 가면들(s) {
+  return `<div class="rail">${s.타일.map((t) => {
+    const cls = ['tile', t.말함 ? 'on' : '', t.탈락 ? 'out' : '', t.고름 ? 'pick' : ''].join(' ');
+    const meta = t.공개 ? `<b>${esc(t.공개.이름)}</b>${esc(계급말[t.공개.계급])}` : `<span>${t.탈락 ? '' : '정체 비공개'}</span>`;
+    return `<div class="${cls}">${t.꼬리 ? `<div class="tag">${esc(t.꼬리)}</div>` : ''}<div class="L">${t.글자}</div><div class="meta">${meta}</div></div>`;
+  }).join('')}</div>`;
+}
+function 자막(s, wide) {
+  if (!s.자막) return '';
+  return `<div class="cap${wide ? ' wide' : ''}">${s.자막화자 ? `<span class="who2">${esc(s.자막화자)}</span>` : ''}${esc(s.자막)}</div>`;
+}
+
+function 본판(s) {
+  const b = s.본판;
+  if (b.종류 === '발언') {
+    return `<div class="main"><div class="who"><div class="L">${b.글자}</div><div class="role">${esc(b.역할)}<span>${esc(b.보조 || '')}</span></div></div>
+      <div class="say${[...(b.글 || '')].length > 60 ? ' long' : ''}">${esc(b.글)}</div></div>`;
+  }
+  if (b.종류 === '미션') {
+    return `<div class="main qcard"><div class="k">${esc(b.머리)}</div><h2>${esc(b.제목)}</h2>${b.글 ? `<p>${esc(b.글)}</p>` : ''}
+      ${b.대진 ? `<div class="vs">${b.대진.map((d) => `<div>${esc(d.말)}<b>${d.글자}</b></div>`).join('')}</div>` : ''}</div>`;
+  }
+  if (b.종류 === '투표') {
+    return `<div class="main ballot"><div class="who"><div class="L">${b.글자}</div><div class="role">${esc(b.역할)}<span>${esc(b.보조 || '')}</span></div></div>
+      <div class="row">${b.고른것.map((x) => `<div>${esc(x.말)}<b>${esc(x.값)}</b></div>`).join('')}</div>
+      ${b.공개 ? `<div class="pub">${esc(b.공개)}</div>` : ''}
+      ${b.속말 ? `<div class="inner"><div class="k">${esc(b.글자)}의 속말<span>시청자에게만 보입니다</span></div><p>${esc(b.속말)}</p></div>` : ''}</div>`;
+  }
+  if (b.종류 === '집계') {
+    const 최대 = Math.max(1, ...b.줄.map((r) => r.n));
+    return `<div class="main"><div class="qcard"><div class="k">${esc(b.머리)}</div><h2 style="font-size:64px">${esc(b.제목)}</h2></div>
+      <div class="bars">${b.줄.map((r) => `<div class="bar${r.강조 ? ' hot' : ''}${r.탈락 ? ' out' : ''}"><div class="L">${r.글자}</div><div><div class="fill" style="width:${Math.round((r.n / 최대) * 100)}%"></div></div><div class="n">${r.n}</div></div>`).join('')}</div></div>`;
+  }
+  if (b.종류 === '점수표') {
+    // 속말 판이 뜰 때는 주제 줄을 접어 점수표와 속말이 겹치지 않게 한다(주제는 앞 판에서 이미 읽었다)
+    return `<div class="main"><div class="qcard"><div class="k">${esc(b.머리)}</div>${b.속말 ? '' : `<h2 style="font-size:58px">${esc(b.제목)}</h2>`}</div>
+      <div class="scores"><div class="srow head"><div class="j">심사</div>${b.선수.map((g) => `<div class="s">${esc(g.말)}</div>`).join('')}</div>
+      ${b.줄.map((r) => `<div class="srow"${r.강조 ? ' style="background:rgba(255,255,255,.08)"' : ''}><div class="j">${r.글자}</div>${r.점수.map((n) => `<div class="s">${n ?? '무효'}</div>`).join('')}</div>`).join('')}
+      ${b.합계 ? `<div class="srow sum"><div class="j">합계</div>${b.합계.map((n) => `<div class="s">${n}</div>`).join('')}</div>` : ''}</div>
+      ${b.속말 ? `<div class="inner"><div class="k">${esc(b.속말글자)}의 속말<span>시청자에게만 보입니다</span></div><p>${esc(b.속말)}</p></div>` : ''}</div>`;
+  }
+  return '';
+}
+
+function 전면(s) {
+  const b = s.본판;
+  if (b.종류 === '표지') {
+    return `<div class="full title"><div class="k">${esc(b.머리)}</div><h1>가면 토론</h1><div class="sub">${esc(b.부제)}</div>
+      <div class="masks">${'ABCDEFGH'.split('').map((g) => `<div>${g}</div>`).join('')}</div></div>`;
+  }
+  if (b.종류 === '명단') {
+    return `<div class="full"><div class="k">${esc(b.머리)}</div><div style="display:grid;grid-template-columns:1fr 1fr;gap:0 96px;margin-top:36px">
+      ${b.묶음.map((m) => `<div><div style="font-size:30px;font-weight:700;letter-spacing:-.02em;padding-bottom:22px;border-bottom:1px solid var(--line)">${esc(m.말)}</div>
+        ${m.이름.map((n) => `<div style="font-family:var(--mix);font-size:64px;font-weight:800;letter-spacing:-.05em;padding:22px 0;border-bottom:1px solid var(--line)">${esc(n)}</div>`).join('')}</div>`).join('')}
+      </div></div>`;
+  }
+  if (b.종류 === '규칙') {
+    return `<div class="full"><div class="k">${esc(b.머리)}</div><ol class="rules">${b.줄.map((r, i) => `<li class="${b.반전 === i ? 'inv' : ''}">${esc(r)}</li>`).join('')}</ol></div>`;
+  }
+  if (b.종류 === '공개') {
+    return `<div class="full${b.반전 ? ' inv' : ''}"><div class="k">${esc(b.머리)}</div><div class="bigL">${b.글자}</div>
+      ${b.이름 ? `<div class="name">${esc(b.이름)}</div><div class="co"><b>${esc(b.회사)}</b>의 ${esc(계급말[b.계급])}</div>${b.덧말 ? `<div class="co2">${esc(b.덧말)}</div>` : ''}` : ''}</div>`;
+  }
+  if (b.종류 === '정체표') {
+    return `<div class="full" style="justify-content:flex-start;padding-top:140px"><div class="k">${esc(b.머리)}</div>
+      <div class="board">${b.칸.map((c) => `<div class="${c.우승 ? 'win' : ''}"><div class="L">${c.글자}</div><div><div class="nm">${esc(c.이름)}</div><div class="cs">${esc(c.회사)}, ${esc(계급말[c.계급])}</div></div><div class="pl">${esc(c.결과)}</div></div>`).join('')}</div></div>`;
+  }
+  if (b.종류 === '쓸모') {
+    return `<div class="full"><div class="k">${esc(b.머리)}</div><h2 style="font-size:64px;font-weight:800;letter-spacing:-.05em;line-height:1.1;margin-top:18px">${esc(b.제목)}</h2>
+      <p style="font-size:38px;font-weight:500;line-height:1.5;letter-spacing:-.025em;margin-top:40px;max-width:1500px;color:rgba(255,255,255,.9)">${esc(b.글)}</p>
+      <div class="k" style="margin-top:40px">${esc(b.출처)}</div></div>`;
+  }
+  return '';
+}
+
+window.그리기 = (s) => {
+  const 전면판 = ['표지', '명단', '규칙', '공개', '정체표', '쓸모'].includes(s.본판.종류);
+  document.getElementById('stage').innerHTML = 전면판
+    ? `${s.본판.종류 === '공개' || s.본판.종류 === '표지' ? '' : 머리줄(s)}${전면(s)}${자막(s, true)}`
+    : `${머리줄(s)}${가면들(s)}${본판(s)}${자막(s)}`;
+  return document.fonts.ready.then(() => true);
+};
+</script>
+</body>
+</html>
