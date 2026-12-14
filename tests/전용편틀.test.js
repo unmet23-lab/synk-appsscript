@@ -365,7 +365,7 @@ test('PULSE 실사 — --실행: 기획(18~24초 · 5~7컷 칸표 · 받침 조�
     assert.ok(fs.statSync(path.join(편, '영상지시문', `${k.컷}.txt`)).size > 100);
   }
   const 첫그림 = fs.readFileSync(path.join(편, '이미지지시문', 'C01.txt'), 'utf8');
-  assert.match(첫그림, /One young adult woman matching the PULSE casting reference F12 \(F12_karin_hero_1\.png\)/);
+  assert.match(첫그림, /One young adult woman matching the PULSE casting reference F12 \(F12_karin_hero\.png\)/);
   assert.doesNotMatch(첫그림, /RIVET/, '이미지 프롬프트에 팀명 소품 오해 단어 없음');
   assert.match(첫그림, /카린이 카메라를 보고/);
   const 기획 = fs.readFileSync(path.join(편, '기획.md'), 'utf8');
@@ -405,7 +405,7 @@ test('PULSE 실사 — --실행: 기획(18~24초 · 5~7컷 칸표 · 받침 조�
   편세우기({ 편폴더: 편남, 멤버: '태혁', 포맷: '귀테스트', 마케팅폴더: 마케팅, 실행: true, 잠금폴더: 시험잠금, 기준건너뜀: true });
   const 남그림 = fs.readFileSync(path.join(편남, '이미지지시문', 'C01.txt'), 'utf8');
   const 남영상 = fs.readFileSync(path.join(편남, '영상지시문', 'C01.txt'), 'utf8');
-  assert.match(남그림, /One young adult man matching the PULSE casting reference M11 \(M11_taehyuk_hero_1\.png\)/);
+  assert.match(남그림, /One young adult man matching the PULSE casting reference M11 \(M11_taehyuk_hero\.png\)/);
   assert.doesNotMatch(남그림, /\b(woman|she|her)\b/i);
   assert.doesNotMatch(남영상, /\b(woman|she|her)\b/i);
   assert.match(남그림, /태혁이 「3초 귀 테스트!」/);

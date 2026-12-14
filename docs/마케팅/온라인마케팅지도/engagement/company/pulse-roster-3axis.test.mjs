@@ -11,6 +11,18 @@ import {join,dirname,resolve} from 'node:path';
 
 globalThis.location??=new URL('http://localhost/pulse-app/');
 const appDir=new URL('./public/pulse-app/',import.meta.url);
+// PULSE 채널에 공개한 2028 티저 두 편. 팀별 채널은 홈페이지에서 별도로 확인한다.
+function checkTeasers(html,section){
+  const expected={RIVET:'https://www.youtube.com/shorts/AQSesHhCqWU',NOCTIN:'https://www.youtube.com/shorts/nc0wngklxjw'};
+  const links=[...html.matchAll(/<a class="sx-team-teaser" [^>]+>/g)].map(m=>m[0]);
+  assert.equal(links.length,2,section);
+  for(const [team,url] of Object.entries(expected)){
+    assert.equal(IDOL_TEAMS.find(item=>item.id===team).teaserUrl,url,`${section} teaser ${team}`);
+    const link=links.find(s=>s.includes(`href="${url}"`));
+    assert.ok(link?.includes(`aria-label="데뷔 티저 보기: ${team} (새 탭)"`),team);
+    assert.match(link,/target="_blank" rel="noopener noreferrer"/);
+  }
+}
 const read=name=>readFileSync(new URL(name,appDir),'utf8');
 const {entryView}=await import('./public/pulse-app/film-home.mjs');
 const catalog=await import('./public/pulse-app/casting-catalog.mjs');
@@ -74,8 +86,7 @@ test('첫 화면 1쪽: 두 팀은 나란히, 그 아래 전속 솔로 모델 세
   const grid=door.slice(door.indexOf('<div class="sx-door-team-grid">'),door.indexOf('<div class="sx-door-solos"'));
   assert.equal((grid.match(/<div class="sx-door-team" role="group" aria-label="(RIVET|NOCTIN)">/g)||[]).length,2,'두 팀이 한 격자에 나란히');
   for(const name of ['RIVET','카린','레아','루이','보니','NOCTIN','태혁','카일','제이든','도하'])assert.ok(grid.includes(name),name);
-  for(const team of ['RIVET','NOCTIN'])assert.equal(IDOL_TEAMS.find(item=>item.id===team).teaserUrl,'',`door teaser ${team}`);
-  assert.doesNotMatch(grid,/sx-team-teaser|데뷔 티저 보기|youtube\.com\/shorts/,'door: 티저 링크 없음');
+  checkTeasers(grid,'door');
   for(const id of ['f12','f13','f14','f15','m11','m12','m13','m14'])assert.ok(grid.includes(`./assets/casting/${id}.webp`),id);
   // 솔로 칸: 팀 격자 바로 아래, 캐릭터 칸 위. 제목 · 부제는 확정 문구, 세 장은 윤슬 · 노아 · 시우 차례.
   const solos=door.slice(door.indexOf('<div class="sx-door-solos"'),door.indexOf('<div class="sx-door-chars">'));
@@ -148,11 +159,11 @@ test('추천 넷 · 업종 예시 · 의뢰서 출연진 단계에 예전 일반
   // 업종 예시 장면(확정표): 퇴역한 세린 · 미아 · 소이(f09 · f10 · f11)를 모두 걷고 지금 출연진 장면으로.
   const shots=Object.fromEntries(KINDS.filter(item=>item.shotShape==='scene').map(item=>[item.id,[item.shot,item.who]]));
   assert.deepEqual(shots,{
-    food:['./assets/request/model-scene-f15.webp','예시 장면 · 보니 · 히피 컬리펌과 주근깨의 4차원 막내'],
-    beauty:['./assets/request/model-scene-f12.webp','예시 장면 · 카린 · 아이스 백금발의 압도적 냉미녀 리더'],
+    food:['./assets/request/model-scene-f15.webp','예시 장면 · 보니 · 미드나잇 보브와 실버 헤드폰의 서울 데이 레이브 막내'],
+    beauty:['./assets/request/model-scene-f12.webp','예시 장면 · 카린 · 아이스 백금발과 크롬 실버의 데이 레이브 냉미녀 리더'],
     fashion:['./assets/request/model-scene-m08.webp','예시 장면 · 시우 · 눈 밑 매력점이 돋보이는 감성 장발 솔로 모델'],
     living:['./assets/request/model-scene-m07.webp','예시 장면 · 노아 · 햇살 같은 밝은 혼혈 솔로 모델'],
-    app:['./assets/request/model-scene-m14.webp','예시 장면 · 도하 · 얇은 은테 사각 안경 너머 차분한 시선의 긱시크 프로듀서'],
+    app:['./assets/request/model-scene-m14.webp','예시 장면 · 도하 · 림리스 실버 사각 안경과 모듈러 신스의 긱시크 테크노 프로듀서'],
     place:['./assets/request/model-scene-f08.webp','예시 장면 · 윤슬 · 시크하고 맑은 칼단발 솔로 모델'],
   });
   for(const [shot] of Object.values(shots)){assert.ok(existsSync(new URL(shot.replace('./',''),appDir)),shot);assert.ok(existsSync(new URL(shot.replace('./','').replace(/\.webp$/,'-l.webp'),appDir)),`${shot}: 큰 판`);}
@@ -189,8 +200,7 @@ test('의뢰서 출연진 단계: 안내 문구, 브랜드 맞춤 전속 제작 
   for(const [id,label,on2] of [['idol','아이돌과 솔로 모델',true],['character','오리지널 캐릭터',false],['custom','브랜드 맞춤 제작',false]])assert.ok(idol.includes(`aria-selected="${on2}" tabindex="${on2?0:-1}" data-do="casttab" data-id="${id}">${label}</button>`),id);
   assert.ok(idol.includes('<p class="sx-cast-group sx-small">대표 팀</p>'));
   for(const [team,line] of [['RIVET','대표 걸그룹 4인'],['NOCTIN','대표 보이그룹 4인']])assert.ok(idol.includes(`<b>${team}</b><span class="sx-small">${line}</span>`),team);
-  for(const team of ['RIVET','NOCTIN'])assert.equal(IDOL_TEAMS.find(item=>item.id===team).teaserUrl,'',`request teaser ${team}`);
-  assert.doesNotMatch(idol,/sx-team-teaser|데뷔 티저 보기|youtube\.com\/shorts/,'request: 티저 링크 없음');
+  checkTeasers(idol,'request');
   // 대표 팀 바로 아래 전속 솔로 모델 3인 묶음이 펼친 채 선다(접는 단추 없음). 이름 줄은 SOLO와 확정 쓰임 한 줄, 세 칸은 윤슬 · 노아 · 시우.
   const soloAt=idol.indexOf('<p class="sx-cast-group sx-small">전속 솔로 모델 3인</p><div class="sx-cast-team is-solos" role="group" aria-label="전속 솔로 모델 3인"><p class="sx-cast-team-head"><b>SOLO</b><span class="sx-small">음료, 카페, 뷰티, 라이프스타일 광고 모델</span></p><div class="sx-cast-row is-solos">');
   assert.ok(soloAt>idol.indexOf('<b>NOCTIN</b>'),'솔로 묶음은 두 팀 바로 아래');

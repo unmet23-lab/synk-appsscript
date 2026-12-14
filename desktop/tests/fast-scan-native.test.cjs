@@ -81,7 +81,7 @@ describe('fast_scan cross-platform fallback, security & cancellation hooks', () 
     const outside = mkTempDir('synk-fast-scan-fb-outside-');
     try {
       const claudeRoot = path.join(tmp, 'claude');
-      let clock = Date.now();
+      let clock = Date.parse('2026-12-09T09:00:00Z');
       const fA = path.join(claudeRoot, 'projects', 'p1', `${UUID_A}.jsonl`);
       const fB = path.join(claudeRoot, 'projects', 'p1', `${UUID_B}.jsonl`);
       writeJsonl(fA, [
@@ -90,6 +90,11 @@ describe('fast_scan cross-platform fallback, security & cancellation hooks', () 
       writeJsonl(fB, [
         { type: 'user', cwd: tmp, timestamp: new Date(clock - 1500).toISOString(), message: { content: 'hi-b' } },
       ]);
+      // The two scans finish file stats independently. Give changedAt a strict order
+      // even when both writes land in the same filesystem clock tick.
+      const timeA = new Date(clock - 2000), timeB = new Date(clock);
+      fs.utimesSync(fA, timeA, timeA);
+      fs.utimesSync(fB, timeB, timeB);
       const recNull = createOfficeRecords({
         roots: () => ({ claude: [claudeRoot], codex: [] }),
         now: () => clock,
@@ -101,7 +106,7 @@ describe('fast_scan cross-platform fallback, security & cancellation hooks', () 
         nativeScan: async () => { throw new Error('simulated-native-crash'); },
       });
       const [a, b] = await Promise.all([recNull.scan({ full: true }), recThrow.scan({ full: true })]);
-      assert.equal(a.length, 2);
+      assert.deepEqual(a.map(row => row.sessionId), [UUID_B, UUID_A]);
       assert.deepEqual(a, b);
 
       // Truncated native scan after >15s (so fullList actually executes!) must merge & preserve existing sessions (GPT A4/A11, Carbon A3, Claude CA2)
