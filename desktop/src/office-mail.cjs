@@ -468,8 +468,10 @@ function createOfficeMail({userData,secrets,current,authorized,openExternal,chan
         }));
         if(!before && ['all','urgent','reply'].includes(mode)){
           await getGrant(a,b,conf[provider]);check();
-          const bodyStop=AbortSignal.any([version.controller.signal,AbortSignal.timeout(inboxMs)]);
-          await readOriginals({groups:pair,provider,access:login.access,fetch,check,signal:bodyStop,plan:{after,before,asOf}});
+          const bodyMs=provider==='gmail'?inboxMs+90_000:inboxMs;
+          const bodyStop=AbortSignal.any([version.controller.signal,AbortSignal.timeout(bodyMs)]);
+          const recheck=async()=>{await guard(a);check();await getGrant(a,b,conf[provider]);check();};
+          await readOriginals({groups:pair,provider,access:login.access,fetch,check,recheck,signal:bodyStop,plan:{after,before,asOf}});
           await getGrant(a,b,conf[provider]);check();
         }
         return pair;

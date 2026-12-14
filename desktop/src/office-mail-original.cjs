@@ -91,7 +91,12 @@ async function bodyOf(row,get){
 // 대화에서 먼저 번호와 시각만 확인한다. 보관된 수신도 연결하되 기간 밖 본문은 가져오지 않는다.
 async function related(thread,rows,get,plan,room){
   valid(gmailId(thread));
-  const data=await get(gmail+'threads/'+thread+'?format=full&fields=id,messages(id,threadId,labelIds,internalDate)');
+  // 본문은 기간을 확인한 뒤에만 읽는다. 대화 조회는 메시지 번호, 라벨, 시각만 필요하다.
+  const path=gmail+'threads/'+thread+'?fields=id,messages(id,threadId,labelIds,internalDate)&format=';
+  let data=await get(path+'metadata');
+  valid(data.id===thread&&Array.isArray(data.messages));
+  // 일부 제공 환경은 metadata에서 internalDate를 생략한다. 그때도 payload를 요청하지 않는다.
+  if(data.messages.some(m=>m.internalDate==null))data=await get(path+'full');
   valid(data.id===thread&&Array.isArray(data.messages));
   const start=+day(plan.after), end=Math.min(Date.parse(plan.asOf)+1,plan.before?+day(plan.before):Infinity);
   const known=new Set(rows.map(r=>r.sourceId)),extra=[];
@@ -109,15 +114,32 @@ async function related(thread,rows,get,plan,room){
   return extra;
 }
 
-async function originals({groups,provider,access,fetch,signal,check,plan}){
+async function originals({groups,provider,access,fetch,signal,check,plan,recheck=check,
+  waitForQuota=require('node:timers/promises').setTimeout}){
   const headers=bearer(access);
   if(provider==='outlook')headers.Prefer='IdType="ImmutableId", outlook.body-content-type="text"';
   let limited=false;
-  const get=async url=>{
+  let cooldown=null;
+  const once=async url=>{
     check();
     if(limited||signal?.aborted)throw fail('MAIL_LIMIT');
     const m=await jsonRequest(fetch,new URL(url),{method:'GET',headers},signal);
     check();return m;
+  };
+  const get=async url=>{
+    // 먼저 실패한 요청이 만든 대기를 같은 편지함의 네 읽기 작업이 공유한다.
+    // 대기 전에 출발한 요청에 한해서만 한 번 더 읽는다.
+    if(cooldown){await cooldown;return once(url);}
+    try{return await once(url);}
+    catch(e){
+      if(e.code!=='MAIL_LIMIT'||provider!=='gmail'||limited||signal?.aborted)throw e;
+      if(!cooldown)cooldown=(async()=>{
+        await waitForQuota(65_000,undefined,{signal});
+        check();await recheck();check();
+      })();
+      await cooldown;
+      return once(url);
+    }
   };
   const run=async(entries,fn,miss)=>{
     let pos=0;

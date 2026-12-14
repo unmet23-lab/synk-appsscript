@@ -288,3 +288,76 @@ test('제목과 이전 회의의 날짜가 실제 기한보다 앞서도 명시�
   assert.equal(row('12월 10일 요청드린 자료를 오늘 오후 2시까지 회신해 주세요.').deadline,'12월 15일 수신 기준 오늘 오후 2시');
   assert.equal(row('12월 10일 발송드린 견적서 관련하여 오후 4시까지 회신 바랍니다.').deadline,'오후 4시');
 });
+
+test('Gmail 보고 목록에서 허용한 메타데이터로 충분하면 요약을 다시 요청하지 않는다',async()=>{
+  const {searchMailbox}=require('../src/office-mail-api.cjs');
+  for(const enough of [true,false]){
+    let count=0;
+    const fetch=async url=>{
+      count++;
+      if(url.pathname.endsWith('/messages'))return response({messages:[{id:'abc'}]});
+      const detail={id:'abc',threadId:'123',internalDate:String(at-1000),snippet:'요약'};
+      if(url.searchParams.get('format')==='metadata'){
+        assert.deepEqual(url.searchParams.getAll('metadataHeaders'),['Subject','From']);
+        assert.doesNotMatch(url.searchParams.get('fields'),/body|parts/);
+        return response({id:'abc',...enough?detail:{},payload:{headers:[{name:'From',value:'a@example.test'}]}});
+      }
+      return response(detail);
+    };
+    const data=await searchMailbox({provider:'gmail',fetch,brief:true,access:'fixture',address:'f@example.test',
+      plan:{terms:[],from:'',folder:'inbox',attachment:'',after:plan.after,before:''},asOf:plan.asOf});
+    assert.equal(data.items[0].thread,'123');assert.equal(data.items[0].snippet,'요약');
+    assert.equal(count,enough?2:3);
+  }
+});
+test('기한과 라벨만 필요한 대화는 메타데이터로 먼저 보고 시각이 없을 때만 같은 필드를 재확인한다',async()=>{
+  const sent=stamp(-1,['SENT']);
+  for(const enough of [true,false]){
+    const formats=[];
+    const report=await load(async url=>{
+      if(url.pathname.includes('threads/')){
+        const format=url.searchParams.get('format');formats.push(format);
+        assert.equal(url.searchParams.get('fields'),'id,messages(id,threadId,labelIds,internalDate)');
+        return response({id:'123',messages:[!enough&&format==='metadata'?{...sent,internalDate:undefined}:sent]});
+      }
+      return response({...sent,payload:part('Confirmed.')});
+    });
+    assert.deepEqual(formats,enough?['metadata']:['metadata','full']);
+    assert.deepEqual(report.originals,{read:1,total:1});assert.equal(report.partial,false);
+  }
+});
+test('Gmail 원문 한도에 걸린 네 작업은 대기를 공유하고 성공한 메일은 다시 읽지 않는다',async()=>{
+  for(const scenario of ['ok','again','abort','changed','permission']){
+    const messages=Array.from({length:8},(_,i)=>stamp(-i-1,['INBOX']));
+    const groups=[{provider:'gmail',folder:'inbox',items:messages.map((_,i)=>msg(undefined,-i-1))}];
+    const ac=new AbortController(),counts=new Map();
+    let waits=0,rechecked=0,changed=false;
+    const check=()=>{if(changed)throw Object.assign(Error('MAIL_CHANGED'),{code:'MAIL_CHANGED'});};
+    const waitForQuota=async(ms,_,{signal})=>{
+      waits++;assert.equal(ms,65000);assert.equal(signal,ac.signal);
+      await new Promise(r=>setImmediate(r));
+      if(scenario==='changed')changed=true;
+      if(scenario==='abort')ac.abort();
+    };
+    const fetch=async url=>{
+      if(url.pathname.includes('threads/'))return response({id:'123',messages});
+      const id=url.pathname.split('/').at(-1),n=(counts.get(id)||0)+1;counts.set(id,n);
+      if(id!=='999'&&(n===1&&Number(id)>=996||scenario==='again'||scenario==='permission'))
+        return new Response('{}',{status:scenario==='permission'?403:429});
+      return response({...messages.find(m=>m.id===id),payload:part('Please reply.')});
+    };
+    const job=originals({groups,provider:'gmail',access:'fixture',fetch,signal:ac.signal,plan,check,waitForQuota,recheck:()=>{rechecked++;}});
+    if(scenario==='changed'){await assert.rejects(job,{code:'MAIL_CHANGED'});assert.equal(rechecked,0);continue;}
+    await job;
+    const report=buildReport(plan,groups,at);
+    assert.equal(waits,scenario==='permission'?0:1);
+    assert.equal(counts.get('999'),1);assert.ok(Math.max(...counts.values())<=2);
+    if(scenario==='ok'){
+      assert.equal(rechecked,1);assert.equal(report.partial,false);
+      assert.deepEqual(report.originals,{read:8,total:8});
+    }else{
+      assert.equal(report.partial,true);assert.equal(report.items[0].status,'판단 보류');
+      if(scenario!=='again')assert.equal(Math.max(...counts.values()),1);
+    }
+  }
+});

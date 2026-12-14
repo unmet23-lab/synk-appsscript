@@ -711,11 +711,16 @@ async function gmailItem(id,p,asOf,get,replyTo=false,brief=false) {
   const headers=new URL(GMAIL+'/'+id),summary=new URL(headers);
   headers.search=new URLSearchParams([['format','metadata'],['metadataHeaders','Subject'],['metadataHeaders','From'],...(brief&&p.folder==='sent'?[['metadataHeaders','To'],['metadataHeaders','Auto-Submitted']]:[]),...(replyTo?[['metadataHeaders','Reply-To']]:[]),['fields','id,payload/headers']]);
   summary.search=new URLSearchParams({format:'full',fields:brief?'id,threadId,internalDate,snippet':'id,internalDate,snippet'});
+  // 기간이 끝나지 않은 보고는 목록의 헤더와 요약을 한 번에 읽는다.
+  // 발신자 필터는 헤더로 먼저 거르며, 본문이나 첨부는 이 단계에서 가져오지 않는다.
+  const joined=brief&&!p.before&&!p.from;
+  if(joined)headers.searchParams.set('fields','id,threadId,internalDate,snippet,payload/headers');
   const meta=await get(headers);
   if(meta.id!==id||!Array.isArray(meta.payload?.headers))throw fail('MAIL_NETWORK');
   const from=meta.payload.headers.filter(h=>typeof h?.name==='string'&&h.name.toLowerCase()==='from');
   if(addressValid(p.from)&&(from.length!==1||!gmailFromMatches(from[0].value,p.from.toLowerCase())))return null;
-  const m=await get(summary);
+  const complete=joined&&gmailId(meta.threadId)&&typeof meta.internalDate==='string'&&typeof meta.snippet==='string';
+  const m=complete?meta:await get(summary);
   if(m.id!==id||typeof m.internalDate!=='string'||!/^\d{1,15}$/.test(m.internalDate))throw fail('MAIL_NETWORK');
   const date=new Date(Number(m.internalDate)).toISOString();if(!within(date,p,asOf))return null;
   const subject=meta.payload.headers.find(h=>typeof h?.name==='string'&&h.name.toLowerCase()==='subject');
