@@ -1,0 +1,38 @@
+{
+  "판본": "UZ",
+  "컴포지션": "m76-UZ",
+  "언어": "uz",
+  "글": "docs/마케팅/LAB_놀랐을때_mn_20261125/remotion/src/film/판본/UZ.json",
+  "글sha256": "2e2784c9202e89b9ade74d39fc92c10d5f1ecfb21fc4ea88e12ed5b00f9ca18c",
+  "시각": "2026-12-13T15:53:25.446Z",
+  "영상": "docs/마케팅/LAB_놀랐을때_mn_20261125/게시/판본/UZ/video.mp4",
+  "표지": "docs/마케팅/LAB_놀랐을때_mn_20261125/게시/판본/UZ/cover.png",
+  "표지초": 3.3,
+  "돌림판본": {
+    "언어": "uz",
+    "파일": "게시/판본/UZ/video.mp4",
+    "표지": "게시/판본/UZ/cover.png",
+    "글": "게시/판본/UZ/글.json",
+    "원고": {
+      "instagram": "게시/판본/UZ/원고_instagram.json",
+      "telegram": "게시/판본/UZ/원고_telegram.json",
+      "youtube": "게시/판본/UZ/원고_youtube.json"
+    }
+  },
+  "음량": {
+    "LUFS": -14.7,
+    "봉우리dBFS": -1.4,
+    "리미터": 0.84
+  },
+  "길이초": 25.28,
+  "프레임": 758,
+  "영상Mbps": 11.59,
+  "소리kbps": 360,
+  "영상sha256": "36db46ad0de6565a8e6bdecf710945977c1c3c725feaa4249df998253aadd607",
+  "자산sha256": "d402ec42c85cafd0f2a32c907abe96d90c1414e25581e8bcd6c74ca7ba125b49",
+  "자산수": 46,
+  "구운때": "2026-12-13T15:53:24.492Z",
+  "인사sha256": "a57d1b617bc6221c1ee8bac62ac3f54f59d25c486f79c25167b44e342500500c",
+  "인사초": 1.7,
+  "표지프레임": 99
+}
