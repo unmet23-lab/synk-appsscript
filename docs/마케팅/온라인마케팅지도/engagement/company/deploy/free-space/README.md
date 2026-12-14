@@ -32,9 +32,9 @@ node scan.cjs <이름표> [--out <파일>]
   - DB 주인(uid)으로 낮춘 자식 프로세스가 읽는다. 앱이 DB를 열고 있을 때(-wal·-shm이 있을 때)만 읽는다. root가 사이드카 파일을 만들지 않게 하려는 것이다.
   - 자식은 권한을 낮추기 전에(root) 자기만의 마운트 이름공간을 만들고 전파를 private으로 바꾼 뒤, DB 폴더를 `/mnt`에 다시 붙여 그 경로로 읽는다(`owner_view`). 운영 DB 폴더는 위 두 마디(`/srv/synk/recovery-final-…/prepared`)가 root 전용(0700)이라 낮춘 uid로는 원래 경로를 지나지 못한다(10-23 `WAL_SIDECARS_MISSING`). 폴더를 열어 두고 fchdir로 상대 경로를 주면 파이썬 파일 읽기는 되지만, SQLite가 getcwd로 절대 경로를 만들어 마디마다 lstat하므로(`os_unix.c` `unixFullPathname`, 3.40.1) 연결이 같은 자리에서 막힌다.
   - 이름공간의 모든 마운트가 private이 된 것(전파 표시 `shared:`·`master:` 없음)을 `/proc/self/mountinfo`로 본 뒤에만 붙인다. 아니면 붙이지 않고 멈춘다(`MOUNT_PRIVATE_FAILED`·`MOUNT_STILL_SHARED`, 결과의 `code`). 붙인 자리는 자식과 그 자식이 끝나면 이름공간과 함께 사라진다 — 호스트 마운트 표에는 생기지 않는다.
-  - `mode=ro` 연결 하나를 열어 둔 채, 앞 읽기 트랜잭션에서 `data_version`·수·산 값·논리 스냅샷(serialize)을 읽는다.
-  - 실제 DB·WAL 파일 바이트는 다른 파이썬 프로세스가 읽어 넘긴다. 이 프로세스가 DB 파일을 따로 열었다 닫으면 열어 둔 연결의 POSIX 잠금이 풀리기 때문이다.
-  - 같은 연결의 뒤 읽기 트랜잭션에서 `data_version`과 산 값을 한 번 더 읽는다. 이 셋이 「조용한 한 번」이어야 한다 — 그사이 다른 연결의 커밋이 없고(`data_version` 그대로, WAL 프레임을 다 쓴 뒤 커밋을 공개하는 순간이 앞 스냅숏 뒤에 와도 잡힌다), DB·WAL 파일의 크기·수정 시각(체크포인트 포함)과 앞뒤 산 값이 같아야 한다. 아니면 0.5초 쉬고 처음부터 다섯 번까지 다시 읽는다. 그사이 쓰기가 있으면 지워진 값이 산 값으로 숨거나, 다른 종류 쓰기가 페이지를 나눠 스냅숏에 없는 사본을 남길 수 있어서다. 끝내 조용하지 않으면 `residue.changedDuringScan`이 참이고 판정하지 못한 것으로 친다. 논리 스냅샷의 구역은 앞의 산 값과, 실제 파일은 뒤의 산 값과 견준다.
+  - `mode=ro` 연결에서 현재 유효한 값과 `data_version`을 확인한다. [실행 방식과 설치 기준](../company-dr-rs/README.md)은 `SYNK_COMPANY_DR_NATIVE` 설정과 신뢰할 수 있는 핀, 설치 파일로 결정한다.
+  - Rust를 쓸 때는 Python이 유효한 값을 자식 프로세스에 전달한다. Rust가 DB와 WAL을 나눠 읽고 페이지 크기, 전체 페이지 수, 빈 페이지 수를 대조한다. Python만 쓰는 경우에는 논리 스냅샷을 만들고 별도 자식 프로세스가 실제 DB와 WAL을 읽는다. 두 방식 모두 파일을 다시 열었다 닫는 과정에서 기존 SQLite 잠금이 풀리지 않게 한다.
+  - 같은 연결에서 다시 읽어 버전과 값, 파일 크기와 수정 시각이 그대로인지 확인한다. 변한 경우 0.5초 뒤에 다시 읽어 최대 다섯 차례 확인한다. 끝내 안정된 결과를 얻지 못하면 `residue.changedDuringScan`이 참이 되고 판정을 보류한다.
 - 결과 칸:
   - `pragma.freelist_count`는 빈 페이지 수다.
   - `residue.freelist`·`inPage`는 논리 스냅샷의 빈 목록 페이지와 b-tree 페이지 안 빈 칸이다. `residue.fragmentBytes`는 셀 사이 1~3바이트 조각의 바이트 합(b-tree 페이지 머리 7번째 바이트)이다 — 자리를 몰라 표식은 못 보고 수만 센다.
@@ -43,8 +43,8 @@ node scan.cjs <이름표> [--out <파일>]
   - 빈 칸(`freelist`·`inPage`)의 `payloadLive`·`draftLive`는 산 줄의 사본이다. 그 줄을 지우면 잔여가 되므로 `scan.cjs` 요약은 `copies`로 따로 보인다.
 - 못 세는 것: 마지막 넘침 페이지의 남는 끝(본문이 끝난 뒤)은 세지 않고, 끝 판정(`afterClean`)도 그 자리를 보지 않는다. 페이지 안 빈 틈의 표식 없는 바이트는 세지만, 정리 뒤 판정에서는 VACUUM이 모든 쪽을 다시 쓴 증거가 있으면 잔여가 아니라 배치(`layout`)로 본다(아래 「정리」의 「확인」)(10-23 GPT 다섯째 GA2 — 후속). VACUUM이 새로 쓴 페이지는 0에서 시작하고 이 판부터 Store 연결은 모두 `secure_delete=ON`이라, 정리 직후 그 자리에 옛 바이트는 없다. 넘침 페이지에 이어지는 초안 글처럼 표식이 없는 조각이다. 빈 페이지가 0이어도, 다시 쓰인 페이지의 빈 칸이나 넘침 페이지의 남는 끝에 그런 조각이 있을 수 있다. 확실히 없애야 하면 VACUUM이다. 페이지 안 옛 칸은 앞머리(암호문 자리)가 오래 남으므로 `payloadResidue`로 잡힌다. 다른 종류(`socialInbox` 등)의 같은 이름 칸도 산 값으로 친다.
 - 종료 코드: 잔여를 세지 못했거나(메모리 부족 `skipped`) 조용한 한 번을 얻지 못하면 읽기 전용 실행도 종료 1이다(요약의 `decided` 거짓). 잠시 뒤 다시 잰다.
-- 로컬: `python3 free-space-node.py --db <company.sqlite>`. 시험은 둘이다.
-  - `node --test free-space.test.mjs`: 잔여·VACUUM·덮기·멈춤 길·실제 파일의 옛 페이지·동시 쓰기를 본다. 파이썬 3.11+가 있으면 scan까지 본다.
+- 로컬: `python3 free-space-node.py --db <company.sqlite>`. 읽기 전용 감사에는 아래 온라인 정리의 용량 제한을 적용하지 않는다.
+  - `node --test free-space.test.mjs`: 잔여·VACUUM·덮기·멈춤 길·실제 파일의 옛 페이지·동시 쓰기를 본다. Python 3.11 이상이면 Rust가 설치되지 않은 환경에서도 세 가지 잔여 사례를 검사한다. 설치본이 있거나 모드를 지정하면 시험에서 Python 결과와 대조한다.
   - `python3 free-space-node.test.py`: 표식 판정·칸 풀기·WAL 프레임과, 막는 조건·READY 손 맞춤을 본다. 다시 붙이기의 차례와 멈춤(전파가 private이 아니면 붙이지 않음), 자식의 차례(붙이기 → 권한 낮추기 → 붙인 경로로 재기)도 본다. 리눅스에서 root가 아닌 사용자로 돌리면 왜 fchdir로 모자란지(위 마디를 닫은 폴더에서 SQLite가 열지 못함)도 실제로 본다.
 
 ## 정리 — 잔여가 있을 때만
@@ -57,7 +57,7 @@ node scan.cjs <이름표> --vacuum --approval <승인 파일> --out <파일>
 - 막는 조건(아무것도 하지 않고 멈춤, 못 읽은 것도 막음):
   - 릴리스·운영 잠금이 잡혀 있음(`/proc/locks`로만 본다).
   - 이름에 backup·restore·dr·rearm·release·deploy·maintenance·disarm이 든 synk-* 서비스가 돈다.
-  - DB가 120MB를 넘는다. 크기는 DB 파일이 아니라 논리 크기(page_count × page_size)에 WAL을 더해 잰다 — 체크포인트가 막히면 새 페이지가 WAL에 쌓여 파일보다 크다. `vacuum.mjs`도 앞 WAL을 비운 뒤 같은 상한을 다시 본다. 아래 예산 안에 끝난다고 볼 수 없으니 따로 창을 잡는다.
+  - 온라인 VACUUM 대상이 120MiB를 넘는다. 크기는 DB 파일이 아니라 논리 크기(page_count × page_size)에 WAL을 더해 잰다 — 체크포인트가 막히면 새 페이지가 WAL에 쌓여 파일보다 크다. `vacuum.mjs`도 앞 WAL을 비운 뒤 같은 상한을 다시 본다. 아래 예산 안에 끝난다고 볼 수 없으니 따로 창을 잡는다.
   - 26시간 안에 끝난 정기 백업이 없다. 따로 사본을 만들지 않는다 — 사본도 빈 칸까지 담는다.
   - 회사 컨테이너가 healthy가 아니다.
   - 데이터 디스크·메모리 여유가 DB 크기의 3·4배가 안 된다.

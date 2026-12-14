@@ -83,7 +83,21 @@ function 제목들(줄, 단락포함) {
   return 목록;
 }
 
-function 원문발췌(뿌리, 지정, 낱말) {
+// 이전 인계문이 직접 지정한 주소만 바꾼다. 지도에 명시한 docs 바로 아래의 파일끼리만 한 번 연결한다.
+function 통합경로(뿌리, 경로, 지도읽기) {
+  const 폴더 = path.join(뿌리, 'docs');
+  if (path.dirname(경로) !== 폴더 || !fs.existsSync(path.join(폴더, '문서_지도.md'))) return 경로;
+  const 이름 = path.basename(경로);
+  const 대상 = [];
+  for (const 행 of 지도읽기()) {
+    const m = /^<!-- 통합한 원문 \[([^/\\:#\]]+\.md)\]\(([^/\\:#)]+\.md)\) -->$/.exec(행);
+    if (m && m[1] === 이름) 대상.push(m[2]);
+  }
+  if (대상.length > 1) throw Error('통합한 원문이 둘 이상입니다. 문서 지도를 확인하세요.');
+  return 대상.length ? path.join(폴더, 대상[0]) : 경로;
+}
+
+function 원문발췌(뿌리, 지정, 낱말, 지도읽기) {
   const [경로, ...나머지] = 지정.split('#');
   const 앵커 = 나머지.join('#');
   let 대상경로 = path.resolve(뿌리, 경로);
@@ -94,7 +108,7 @@ function 원문발췌(뿌리, 지정, 낱말) {
       break;
     }
   }
-  const 파일 = 실제경로(대상경로);
+  const 파일 = 실제경로(지도읽기 ? 통합경로(뿌리, 대상경로, 지도읽기) : 대상경로);
   if (path.extname(파일).toLowerCase() !== '.md' || (!안에(뿌리, 파일) && !path.isAbsolute(경로))) throw Error('공용 저장소의 Markdown 원문을 지정하세요. 외부 원문은 절대경로로 직접 지정합니다.');
   const { 내용, 판, 상대 } = 원문읽기(뿌리, 파일);
   const 줄 = 내용.split('\n'), 제목 = 제목들(줄, Boolean(앵커));
@@ -120,14 +134,23 @@ function 원문발췌(뿌리, 지정, 낱말) {
 function 현재찾기(작업본, 낱말, 명시 = []) {
   const 뿌리 = fs.realpathSync(공용작업본(작업본));
   const 결과 = { 낱말, 기준폴더: 뿌리, 상태: '원문 발췌', 승인판정: '자동 판정하지 않음', 원문: [], 후보: [] };
+  const 지도 = path.join(뿌리, 'docs', '문서_지도.md');
+  let 지도줄;
+  const 지도읽기 = () => 지도줄 ??= 원문읽기(뿌리, 지도).내용.split('\n');
   let 지정 = 명시;
   if (!지정.length) {
-    const 지도 = path.join(뿌리, 'docs', '문서_지도.md');
-    const 줄 = 원문읽기(뿌리, 지도).내용.split('\n');
-    const 발견 = new Map(), 제목일치 = new Map();
+    const 줄 = 지도읽기();
+    const 발견 = new Map(), 표시일치 = new Map(), 주제일치 = new Map(), 제목일치 = new Map();
     const 검색제목 = 낱말.join(' ').toLowerCase();
+    const 검색주제 = 검색제목.replace(/\s/g, '');
     for (const [i, 행] of 줄.entries()) {
-      if (!행.startsWith('|') || !맞음(행, 낱말)) continue;
+      if (!행.startsWith('|')) continue;
+      const 주제 = 행.split('|', 2)[1];
+      const 같은주제 = !/[()]/.test(주제) && 주제.split(',').some(x => x.toLowerCase().replace(/\s/g, '') === 검색주제);
+      if (!같은주제 && !맞음(행, 낱말)) continue;
+      // 같은 파일의 긴 이름에 들어 있는 낱말 때문에 다른 작업의 후보가 밀리지 않게 한다.
+      const 표시 = 행.replace(/\[([^\]]+)\]\([^)]+\)/g, '$1');
+      const 보이는말 = 맞음(표시, 낱말);
       for (const m of 행.matchAll(/\[([^\]]+)\]\(([^)]+?\.md(?:#[^)]*)?)\)/gi)) {
         const 링크 = decodeURIComponent(m[2]);
         if (/^(?:[\w+.-]+:|\/|\\)/.test(링크)) continue;
@@ -139,15 +162,17 @@ function 현재찾기(작업본, 낱말, 명시 = []) {
         const 위치 = (외부 ? 파일 : path.relative(뿌리, 파일).split(path.sep).join('/')) + (앵커 ? '#' + 앵커 : '');
         const 항목 = { 위치, 이름: m[1], 지도줄: i + 1, ...(외부 ? { 외부: true } : {}) };
         발견.set(위치, 항목);
+        if (보이는말) 표시일치.set(위치, 항목);
+        if (같은주제) 주제일치.set(위치, 항목);
         if (m[1].toLowerCase() === 검색제목) 제목일치.set(위치, 항목);
       }
     }
-    const 후보 = 제목일치.size ? 제목일치 : 발견;
+    const 후보 = [제목일치, 주제일치, 표시일치].find(x => x.size) || 발견;
     if (후보.size !== 1 || 후보.values().next().value.외부) return { ...결과, 상태: 후보.size ? '원문 선택 필요' : '지정된 원문 없음',
       후보: [...후보.values()].slice(0, 6), 더있는후보: Math.max(0, 후보.size - 6) };
     지정 = [...후보.keys()];
   }
-  결과.원문 = 지정.map(x => 원문발췌(뿌리, x, 낱말));
+  결과.원문 = 지정.map(x => 원문발췌(뿌리, x, 낱말, 명시.length ? 지도읽기 : null));
   return 결과;
 }
 

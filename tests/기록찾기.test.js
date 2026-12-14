@@ -13,6 +13,71 @@ const { spawnSync } = require('node:child_process');
 
 const 도구 = path.join(__dirname, '..', 'tools', '기록찾기.js');
 
+test('현재 — 합친 원문은 지도에서 한 번만 옮기고 명시한 절과 이웃 파일을 구분한다', t => {
+  const { 뿌리 } = 판(t);
+  const { 현재찾기 } = require('../tools/lib/작업원문.js');
+  const 문서 = path.join(뿌리, 'docs');
+  fs.writeFileSync(path.join(문서, '문서_지도.md'),
+    '<!-- 통합한 원문 [옛안.md](현행.md) -->\n| 설계 | [현재 설계](현행.md) |\n');
+  fs.writeFileSync(path.join(문서, '현행.md'), '# 지금 설계\n새 기준\n<a id="2-2"></a>\n## 판단\n코드 참조\n');
+  const 찾기 = 파일 => 현재찾기(뿌리, ['설계'], [파일]).원문[0];
+  assert.equal(찾기('docs/옛안.md').제목, '지금 설계');
+  assert.equal(찾기(path.join(문서, '옛안.md') + '#2-2').발췌[0].글, '코드 참조');
+  assert.throws(() => 찾기('docs/옛안.md#없는절'), /없습니다/);
+  assert.throws(() => 찾기('docs/다른.md'), /없습니다/);
+  fs.mkdirSync(path.join(문서, '별도'));
+  fs.writeFileSync(path.join(문서, '별도/옛안.md'), '# 별도 작업\n');
+  assert.equal(찾기('docs/별도/옛안.md').제목, '별도 작업');
+  fs.appendFileSync(path.join(문서, '문서_지도.md'), '<!-- 통합한 원문 [옛안.md](다른.md) -->\n');
+  assert.throws(() => 찾기('docs/옛안.md'), /둘 이상/);
+});
+
+test('현재 — 주소만 일치한 장은 보이는 주제를 가리지 않고 주소 자체는 계속 찾는다', t => {
+  const { 뿌리 } = 판(t);
+  const { 현재찾기 } = require('../tools/lib/작업원문.js');
+  const 쓰기 = (이름, 글) => fs.writeFileSync(path.join(뿌리, 'docs', 이름), 글);
+  쓰기('문서_지도.md', '| 회사와 공통 설계 | [저장소 안내](안내.md) |\n' +
+    '| 공통 기준, 코텍스 | [내부 도구](설계_특정파일.md) |\n' +
+    '| 다른 참고 | [별도 절](설계_특정파일.md#절) |\n');
+  쓰기('안내.md', '# 안내\n');
+  쓰기('설계_특정파일.md', '# 도구\n## 절\n');
+  assert.equal(현재찾기(뿌리, ['공통', '설계']).원문[0].제목, '안내');
+  assert.equal(현재찾기(뿌리, ['설계']).원문[0].제목, '안내');
+  assert.equal(현재찾기(뿌리, ['특정파일']).후보.length, 2);
+  assert.equal(현재찾기(뿌리, ['공통']).후보.length, 2);
+});
+
+test('현재 — CORTEX 지도에서 주제별 원문과 구판 주소가 한 문서의 올바른 절을 찾는다', t => {
+  const { 뿌리 } = 판(t);
+  const { 현재찾기 } = require('../tools/lib/작업원문.js');
+  const 문서 = path.resolve(__dirname, '../docs');
+  const 지도 = fs.readFileSync(path.join(문서, '문서_지도.md'), 'utf8');
+  const 정본 = 지도.match(/\[CORTEX\]\(([^)]+\.md)\)/)[1];
+  const 통합 = 지도.match(/<!-- 통합한 원문 \[([^\]]*CORTEX[^\]]+\.md)\]\(([^)]+)\) -->/);
+  assert.equal(통합[2], 정본);
+  assert.equal(fs.existsSync(path.join(문서, 통합[1])), false);
+  // 공용 작업본과 분리해서 이번 커밋이 실제로 제공하는 지도와 설계서를 검사한다.
+  for (const 이름 of ['문서_지도.md', 정본]) fs.copyFileSync(path.join(문서, 이름), path.join(뿌리, 'docs', 이름));
+  const 읽기 = (말, 명시 = []) => {
+    const r = 현재찾기(뿌리, 말.split(' '), 명시);
+    assert.equal(r.원문.length, 1, 말);
+    assert.equal(path.basename(r.원문[0].파일), 정본);
+    return r.원문[0];
+  };
+  const 대응 = {
+    '': ['CORTEX', 'SYNK CORTEX', '코텍스'],
+    '#native': ['Rust', 'Rust단일화', 'Rust 단일화', '네이티브', 'company-dr-rs'],
+    '#decision': ['판단모델', 'Snap'], '#ledger': ['원장드레인', 'tier4-drain', 'CORTEX 원장'],
+    '#worker': ['워커검수루프', '워커기억주입'], '#origin': ['ORIGIN v3', '기술흡수관문'],
+    '#refinery': ['결정론리허설', 'Refinery'], '#retirement': ['은퇴판정', '정리경로점검'],
+  };
+  for (const [절, 낱말] of Object.entries(대응)) {
+    const 직접 = 읽기('지정', ['docs/' + 정본 + 절]);
+    for (const 말 of 낱말) assert.equal(읽기(말).지문, 직접.지문, 말);
+  }
+  assert.equal(읽기('이전', ['docs/' + 통합[1] + '#2-2']).지문, 읽기('판단모델').지문);
+});
+
 test('현재 — 이웃 프로젝트의 담당 문서를 후보로 보존하고 명시한 경우에만 읽는다', t => {
   const { 뿌리 } = 판(t);
   const 작업본 = path.join(뿌리, '프로젝트');
