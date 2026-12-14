@@ -130,6 +130,11 @@ function dependencyInstall(folder, state) {
   finally { fs.closeSync(fd); }
   fs.writeFileSync(receipt, digest);
 }
+function installCheckoutDependencies({root, localTalk, homeworkTalk, tracked, state}, install = dependencyInstall) {
+  install(root, state); install(localTalk, state); install(homeworkTalk, state);
+  // WORLD bundles Atlas directly. Follow the hosted job only for commits containing its lockfile.
+  if (tracked.has('packages/atlas/package-lock.json')) install(path.join(root, 'packages/atlas'), state);
+}
 function siblingLink(pair, root) {
   const link = path.join(pair, 'SYNK-appsscript');
   if (fs.existsSync(link)) { if (fs.realpathSync(link).toLowerCase() !== fs.realpathSync(root).toLowerCase()) throw Error('Unexpected sibling workspace link'); }
@@ -185,7 +190,7 @@ function prepare(config, commit, { overlay, refreshTalk = true } = {}) {
   fs.mkdirSync(path.dirname(scopePath), { recursive: true }); fs.writeFileSync(scopePath, scope);
   pinned.push({ file: scopePath, sha256: sha256(scope) });
   if (overlay) for (const file of overlay.files) { relativePath(file); const dest = path.join(root, file); fs.mkdirSync(path.dirname(dest), { recursive: true }); fs.copyFileSync(path.join(overlay.root, file), dest); }
-  dependencyInstall(root, state); dependencyInstall(localTalk, state); dependencyInstall(homeworkTalk, state);
+  installCheckoutDependencies({ root, localTalk, homeworkTalk, tracked, state });
   const context = { version: 1, root, localTalk, homeworkTalk, candidate: Boolean(overlay), pinned, talkCommit,
     inputDigest: sha256(JSON.stringify({ manifest, talkCommit, scopeHash: sha256(scope) })),
     env: { SYNK_QA_CADDY: path.join(state, 'tools/caddy.exe'), SYNK_QA_CRYPTO_MODULE: path.join(state, 'tools/crypto.cjs'),
@@ -389,7 +394,7 @@ function release(state) {
     return receipt;
   } finally { fs.rmSync(lock, { force: true }); }
 }
-module.exports = { read, write, git, hashFile, provision, loadConfig, realFolder, clone, prepare, postcheck, materialize, verifyBlob, dependencyInstall, assertOwned, candidate, withCandidate, release, releasePreview, provisionSlot, slotConfigs, slotState, repairCheckout, ensureTestedTree, CHECKOUT_MS };
+module.exports = { read, write, git, hashFile, provision, loadConfig, realFolder, clone, prepare, postcheck, materialize, verifyBlob, dependencyInstall, installCheckoutDependencies, assertOwned, candidate, withCandidate, release, releasePreview, provisionSlot, slotConfigs, slotState, repairCheckout, ensureTestedTree, CHECKOUT_MS };
 if (require.main === module) {
   const [command, state, flag] = process.argv.slice(2);
   if (!['release', 'slot'].includes(command) || !state) { console.error('usage: node tools/conditional-qa/inputs.cjs release <candidate state> [--preview]\n       node tools/conditional-qa/inputs.cjs slot <worker state> <2-9>'); process.exitCode = 2; }

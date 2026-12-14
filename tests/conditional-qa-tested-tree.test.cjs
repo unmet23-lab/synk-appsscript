@@ -4,7 +4,7 @@ const test = require('node:test'), assert = require('node:assert/strict');
 const fs = require('node:fs'), path = require('node:path'), os = require('node:os'), cp = require('node:child_process');
 const root = path.resolve(__dirname, '..'), c = require('../tools/conditional-qa/contract.cjs');
 const { KEPT_DOCS, SPARSE_PATTERNS, outsideTestedTree, onTheWay, testedChanges, traceEnvironment, touchedOutside } = require('../tools/conditional-qa/tested-tree.cjs');
-const { write, git, ensureTestedTree } = require('../tools/conditional-qa/inputs.cjs');
+const { write, git, ensureTestedTree, installCheckoutDependencies } = require('../tools/conditional-qa/inputs.cjs');
 const { markUntouched, supersede, scheduleFullRun, notRunText, FULL_RUN_EVERY_MS, nextItem, tick, failureText, republishFailures } = require('../tools/conditional-qa/worker.cjs');
 const localStatus = require('../tools/conditional-qa/local-status.cjs');
 const { accountLedger, s122TraceOnly } = require('../tools/conditional-qa/trace-diagnosis.cjs');
@@ -12,6 +12,20 @@ const github = require('../tools/conditional-qa/github.cjs');
 const manifest = c.readManifest(root), local = manifest.cases.filter(row => row.route === 'local');
 function scratch(t) { const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cqa-tested-tree-')); t.after(() => fs.rmSync(dir, { recursive: true, force: true, maxRetries: 3 })); return dir; }
 const turn = () => new Promise(resolve => setTimeout(resolve, 1));
+
+test('WORLD installs Atlas for commits tracking its own lockfile, preserving both Talk installs', t => {
+  const state = scratch(t), root = path.join(state, 'app'), localTalk = path.join(state, 'talk'), homeworkTalk = path.join(state, 'hw');
+  const tracked = new Set(['package-lock.json', 'packages/atlas/package.json']);
+  const collect = () => {
+    const calls = [];
+    installCheckoutDependencies({root, localTalk, homeworkTalk, tracked, state}, (dir, where) => calls.push([dir, where]));
+    return calls;
+  };
+  const previous = [root, localTalk, homeworkTalk].map(dir => [dir, state]);
+  assert.deepEqual(collect(), previous);
+  tracked.add('packages/atlas/package-lock.json');
+  assert.deepEqual(collect(), [...previous, [path.join(root, 'packages', 'atlas'), state]]);
+});
 
 test('every local test file stays in the checkout, and the list is plain paths git cannot misread', () => {
   for (const row of local) assert.equal(outsideTestedTree(row.file), false, `${row.id} ${row.file}`);
@@ -28,6 +42,8 @@ test('only docs off the list count as outside; everything else in the repository
   assert.equal(outsideTestedTree('docs.md'), false);
   assert.equal(outsideTestedTree('.github/workflows/conditional-qa.yml'), false);
   assert.equal(outsideTestedTree('docs/_ops/트랙.md'), true);
+  assert.equal(outsideTestedTree('docs/디자인/synk.im_SYNK2_시안_20261207/serve.mjs'), false, 'S302 needs its tracked server');
+  assert.equal(outsideTestedTree('docs/디자인/another-preview/serve.mjs'), true);
   assert.equal(outsideTestedTree('docs/현장노트/git_줄끝_잠금.md'), true);
   for (const entry of KEPT_DOCS) {
     assert.equal(outsideTestedTree(entry.endsWith('/') ? `${entry}a.js` : entry), false, entry);
