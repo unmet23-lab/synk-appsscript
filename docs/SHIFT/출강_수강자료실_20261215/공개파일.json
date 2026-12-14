@@ -1,0 +1,51 @@
+{
+  "entry": "https://synk.im/ai/r/d0279a3339a348/",
+  "short": "https://synk.im/tea5286",
+  "files": [
+    {
+      "url": "https://synk.im/ai/r/d0279a3339a348/calendar.csv",
+      "bytes": 3996,
+      "sha256": "91b75a192a79bd571de25221695723af0ac6921d881fc7c5a5485ce4921b136e"
+    },
+    {
+      "url": "https://synk.im/ai/r/d0279a3339a348/index.html",
+      "bytes": 75150,
+      "sha256": "7540538d1d1e03de0c2df98dd091d3c5e901d14492bd7ff8391f25db79908dd8"
+    },
+    {
+      "url": "https://synk.im/ai/r/d0279a3339a348/library.json",
+      "bytes": 69502,
+      "sha256": "9db152eeea8d717eaa838f0224154eb72ffed3f6add6ee1e4c4d2e86a7d84f14"
+    },
+    {
+      "url": "https://synk.im/ai/r/d0279a3339a348/library.txt",
+      "bytes": 72405,
+      "sha256": "cf1a822e9d0ee3c3b756321ad4af052314e1f793207fc013c37d989b5304debd"
+    },
+    {
+      "url": "https://synk.im/ai/r/d0279a3339a348/review1.mp4",
+      "bytes": 294969,
+      "sha256": "c28bc0216ba34a7acd429e2fa43250c519ca0bd93a0f5445d01577e87cf697df"
+    },
+    {
+      "url": "https://synk.im/ai/r/d0279a3339a348/review2.mp4",
+      "bytes": 278558,
+      "sha256": "7fcbe907c4a74f351d5295c30fbe254adcdfe75db7d88156d814a965b9bf1346"
+    },
+    {
+      "url": "https://synk.im/ai/r/d0279a3339a348/review3.mp4",
+      "bytes": 455064,
+      "sha256": "ed5c6ba938aeed0cdb5e07b4f80d3d16b1cdfa6a1c5d1367a50d89cfd6faa899"
+    },
+    {
+      "url": "https://synk.im/ai/r/d0279a3339a348/workbook.pdf",
+      "bytes": 4480337,
+      "sha256": "b905e7065f145acbf85ea563ec7ebb446bbca241b6b4442e6401dc9567a038a6"
+    },
+    {
+      "url": "https://synk.im/tea5286/index.html",
+      "bytes": 1067,
+      "sha256": "604f80907df701a975ddaf4f3ff02f813a96cef9b73d15d02d908ee5af5b72a0"
+    }
+  ]
+}
