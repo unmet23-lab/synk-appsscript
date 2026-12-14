@@ -3,7 +3,9 @@
 /**
  * 릴스 댓글 DM 자동 연결(2026-12-06, 설계 정본 docs/설계_자동화_3대파이프라인_20261206.md 3절 — CA3 · CA4 · CA5 · CA6 · CA9 · CA11 반영).
  *
- * SYNK 예약큐(tools/예약큐예약/run-hidden.py) ④단계가 부른다. 게시된 릴스의 댓글 키워드 DM을 유호님 버튼 승인 한 번으로 Talk에 등록한다.
+ * SYNK 예약큐(tools/예약큐예약/run-hidden.py) ④단계가 부른다. 게시된 릴스의 댓글 키워드 DM을 Talk에 등록한다.
+ *   2026-12-14부터 상시 승인(유호님 「응, 자동으로 바꿔」) — 버튼을 기다리지 않고 C단계 앞에서 승인으로 바꿔 같은 회차에 등록한다.
+ *   SYNK_REELS_DM_STANDING_APPROVAL=off면 예전처럼 유호님 버튼 승인을 기다린다.
  *   A. 폴더 준비 — 기존 등록본이 있는 공용 폴더에 걸린 항목(resource_folder_in_use)에 항목 전용 Drive 폴더를 만들고 곁 파일 dm-폴더.json에 적는다
  *      (원고.json은 사람 소유라 1바이트도 쓰지 않는다 — 12-06 3차 GA10). 인프라 장애만 실패 상한에 세고, 실패 이력 없는 항목부터 돈다(GA4).
  *   B. 승인 요청 — 요청 장부 옆 발송 OS 잠금 안에서 릴스DM승인요청.run(since 필수)으로 승인 전 계획을 준비하고, 새 카드를 텔레그램 액션 버스로
@@ -65,6 +67,10 @@ const 기본DM = 늦게('./lib/sns-dm.js');
 const 기본공용작업본 = 늦게('./lib/공용작업본.js');
 
 const 꺼짐인가 = (env = process.env) => String(env.SYNK_REELS_DM_AUTO || '').trim().toLowerCase() === 'off';
+// 2026-12-14 유호님 「응, 자동으로 바꿔」 — 승인 버튼을 기다리지 않고 상시 승인으로 등록한다. SYNK_REELS_DM_STANDING_APPROVAL=off면 예전처럼 버튼을 기다린다
+const 상시승인인가 = (env = process.env) => String(env.SYNK_REELS_DM_STANDING_APPROVAL || '').trim().toLowerCase() !== 'off';
+const 상시승인출처 = 'standing-approval';
+const 상시승인근거 = '상시 승인(유호님 2026-12-14 「응, 자동으로 바꿔」)';
 
 function 임시폴더안(폴더) {
   const 풀기 = (p) => { let q; try { q = fs.realpathSync.native(p); } catch { q = path.resolve(p); } return process.platform === 'win32' ? q.toLowerCase() : q; };
@@ -435,7 +441,7 @@ async function 실행(opts = {}) {
     폴더준비안함 = false, 커밋안함 = false, log = () => {},
     승인요청옵션 = {}, actionStateFile, fetchImpl, 대상: 받는곳, driveFetch, registry, bindingFile, registerOptions = {}, ownerEmail,
   } = opts;
-  const 보고 = { mode: write ? '실행' : '미리보기', since: null, max: null, folders: [], notices: [], executed: [], rejected: [],
+  const 보고 = { mode: write ? '실행' : '미리보기', since: null, max: null, folders: [], notices: [], autoApproved: [], executed: [], rejected: [],
     needsReconciliation: [], deferred: [], issues: [] };
   if (꺼짐인가(env)) return { ...보고, skipped: 'SYNK_REELS_DM_AUTO=off' };
 
@@ -643,6 +649,26 @@ async function 실행(opts = {}) {
 
   // ── C. 승인 실행 ──
   if (!텔레그램됨) return 보고;
+  // C-0. 상시 승인(2026-12-14) — 버튼을 기다리지 않는다. 이 사본이 준비한 대기 요청 가운데 요청 장부가 아직 같은 계획 지문의
+  // 실행 전(open)인 것만 승인으로 바꾼다. 실제 등록은 아래 C단계가 버튼 승인과 똑같은 검증(계획 지문 · 원고 재평가 · 자료 폴더 대조)을 거친다
+  if (상시승인인가(env)) {
+    if (typeof 액션.목록 !== 'function' || typeof 액션.외부결정적용 !== 'function') {
+      문제('상시 승인', {}, '액션 모듈에 목록 · 외부결정적용이 없어 상시 승인을 하지 못했어요.');
+    } else {
+      for (const it of 액션.목록(액션옵션)) {
+        if (!it || it.kind !== 종류 || it.status !== 'pending' || !내항목인가(it.meta)) continue;
+        const 대상 = { token: it.token, refId: it.refId };
+        try {
+          const 지금 = 장부('requestState')(it.meta.postId, 요청파일);
+          if (!지금 || 지금.planHash !== it.fingerprint || 지금.execStatus !== 'open') continue;
+          const r = 액션.외부결정적용({ token: it.token, decision: 'approve', fingerprint: it.fingerprint, decidedAt: new Date(now).toISOString(),
+            decidedBy: 상시승인근거, decisionId: `standing-${it.token}`, source: 상시승인출처 }, 액션옵션);
+          if (r?.ok) 보고.autoApproved.push({ ...대상, episode: it.meta.episode, itemId: it.meta.itemId });
+          else if (!r?.skipped) 문제('상시 승인', 대상, r?.error || r?.reason || '승인으로 바꾸지 못했어요');
+        } catch (e) { 문제('상시 승인', 대상, e); }
+      }
+    }
+  }
   let 실행수 = 0;
   for (const it of 액션.승인목록(종류, 액션옵션)) {
     const 대상 = { token: it.token, refId: it.refId };
@@ -773,7 +799,8 @@ async function 실행(opts = {}) {
         }
         // ③ 승인 기록(로컬 쓰기만)
         try {
-          approvePlan(m.planFile, [m.itemId], `텔레그램 버튼 승인(릴스 댓글 DM 자동 연결 · token:${it.token})`,
+          approvePlan(m.planFile, [m.itemId], it.decidedSource === 상시승인출처
+            ? `${상시승인근거}(릴스 댓글 DM 자동 연결 · token:${it.token})` : `텔레그램 버튼 승인(릴스 댓글 DM 자동 연결 · token:${it.token})`,
             { repoRoot: repo, mediaFallbackRoot, expectedPlanHash: it.fingerprint, ignoreLegacyDmFolderOverride: true });
           승인함 = true;
         } catch (e) {
@@ -805,7 +832,7 @@ async function 실행(opts = {}) {
     // ④ Talk 등록 — 여기부터는 외부 쓰기 결과를 모를 수 있어 절대 자동 재시도하지 않는다
     let reg;
     try {
-      reg = await recordAndRegister(m.planFile, m.itemId, m.url, '텔레그램 승인 후 릴스 댓글 DM 자동 등록',
+      reg = await recordAndRegister(m.planFile, m.itemId, m.url, it.decidedSource === 상시승인출처 ? `${상시승인근거} 후 릴스 댓글 DM 자동 등록` : '텔레그램 승인 후 릴스 댓글 DM 자동 등록',
         { repoRoot: repo, mediaFallbackRoot, ignoreLegacyDmFolderOverride: true, ...registerOptions });
     } catch (e) { reg = { dm: { ok: false, state: 'registration_blocked' }, error: e?.message || String(e) }; }
     const dm = reg?.dm;
@@ -900,6 +927,7 @@ function 사람글(r) {
   if (r.refused) 줄.push(`  ⛔ 시작하지 않았어요(${r.refused}).`);
   for (const f of r.folders) 줄.push(`  폴더 ${f.episode}/${f.itemId}: ${f.state}${f.folderName ? ` (${f.folderName})` : ''}${f.code ? ` — ${f.code}` : ''}`);
   for (const n of r.notices) 줄.push(n.episode ? `  승인 요청 ${n.episode}/${n.itemId}: ${n.state}` : `  승인 요청: ${n.state}`);
+  for (const a of r.autoApproved || []) 줄.push(`  상시 승인 ${a.refId}`);
   for (const e of r.executed) 줄.push(`  등록 ${e.refId}: ${e.status}${e.code ? ` ${e.code}` : ''}${e.error ? ` — ${e.error}` : ''}`);
   for (const x of r.rejected) 줄.push(`  건너뛰기 ${x.refId}: ${x.status}`);
   for (const x of r.deferred || []) 줄.push(`  다음 회차로 ${x.refId}: ${x.reason}`);
@@ -941,4 +969,4 @@ if (require.main === module) {
 }
 
 module.exports = { 실행, 게시결과흔적적기, 게시결과잠금경로, 안내글, 기본시작, 최대검사, 실행최대검사, 시작검사, 기록올리기, 요청대조, 시험자리인가,
-  꺼짐인가, 인자, main, 사람글, 저장소고르기, 비밀가림, 발송확정인가, 안전답장, 인프라장애인가, 발송잠금경로, 고정공용경로, 작업실잠금잡기 };
+  꺼짐인가, 상시승인인가, 인자, main, 사람글, 저장소고르기, 비밀가림, 발송확정인가, 안전답장, 인프라장애인가, 발송잠금경로, 고정공용경로, 작업실잠금잡기 };

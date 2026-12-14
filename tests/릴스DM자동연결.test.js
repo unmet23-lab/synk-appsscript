@@ -333,6 +333,8 @@ function fixture(t) {
   const env = { ...process.env, SYNK_TELEGRAM_BOT_TOKEN: 시험토큰, SYNK_TELEGRAM_ALLOWED_USERS: String(나), SYNK_TELEGRAM_ENV: 시험설정, LOCALAPPDATA: 로컬 };
   delete env.SYNK_REELS_DM_AUTO;
   delete env.SYNK_TELEGRAM_ACTIONS_ENABLED;
+  // 기존 시험은 버튼 승인 흐름을 본다. 상시 승인(12-14 기본값)은 아래 따로 둔 시험이 켠다
+  env.SYNK_REELS_DM_STANDING_APPROVAL = 'off';
 
   const registry = path.join(밖, 'drive-storage.json');
   save(registry, { version: 1, installationId: 'test', activeConnectionId: 'c1',
@@ -511,6 +513,50 @@ test('계획 파일이 1바이트라도 바뀌면 approvePlan 없이 failed로 �
   assert.equal(상태읽기(f).items[it.token].status, 'failed');
 });
 
+test('상시 승인(12-14) — 버튼 없이 같은 회차에 승인 · approvePlan · Talk 등록까지 하고, 근거에 상시 승인을 남긴다', async t => {
+  const f = fixture(t);
+  const 원고 = read(f.draft); delete 원고._첫DM.등록; fs.writeFileSync(f.draft, JSON.stringify(원고, null, 2) + '\n');
+  const env = { ...f.env }; delete env.SYNK_REELS_DM_STANDING_APPROVAL;
+  assert.equal(자동.상시승인인가(env), true, '기본값은 상시 승인');
+  assert.equal(자동.상시승인인가({ SYNK_REELS_DM_STANDING_APPROVAL: 'off' }), false);
+  const 승인호출 = [], 등록호출 = [];
+  const approvePlan = (...a) => { 승인호출.push(a); return publisher.approvePlan(...a); };
+  const r = await 자동.실행({ ...f.기본, env, approvePlan, recordAndRegister: 성공등록(등록호출) });
+  assert.deepEqual(r.issues, []);
+  assert.deepEqual(r.notices.map(n => n.state), ['sent']);
+  assert.equal(r.autoApproved.length, 1);
+  assert.deepEqual(r.executed.map(e => [e.status, e.code]), [['done', 'D0123']]);
+  assert.equal(승인호출.length, 1);
+  assert.match(승인호출[0][2], /상시 승인\(유호님 2026-12-14/);
+  assert.match(승인호출[0][2], /token:/);
+  assert.match(등록호출[0].note, /상시 승인/);
+  const [it] = Object.values(상태읽기(f).items);
+  assert.equal(it.status, 'done');
+  assert.equal(it.decidedSource, 'standing-approval');
+  assert.equal(it.decisionId, `standing-${it.token}`);
+  assert.match(자동.사람글(r), /상시 승인 /);
+  // 다시 돌아도 승인 · 등록을 되풀이하지 않는다
+  const 또 = await 자동.실행({ ...f.기본, env, approvePlan, recordAndRegister: 성공등록(등록호출) });
+  assert.deepEqual([또.autoApproved, 또.executed], [[], []]);
+  assert.equal(등록호출.length, 1);
+});
+
+test('상시 승인 — 대기 카드의 지문이 요청 장부의 지금 계획과 다르면 승인으로 바꾸지 않는다', async t => {
+  const f = fixture(t);
+  await 자동.실행(f.기본);
+  const s = 상태읽기(f);
+  const [it] = Object.values(s.items);
+  assert.equal(it.status, 'pending');
+  it.fingerprint = 'f'.repeat(64);
+  fs.writeFileSync(f.상태, JSON.stringify(s));
+  const env = { ...f.env }; delete env.SYNK_REELS_DM_STANDING_APPROVAL;
+  let 등록수 = 0;
+  const r = await 자동.실행({ ...f.기본, env, recordAndRegister: async () => { 등록수++; } });
+  assert.deepEqual([r.autoApproved, r.executed], [[], []]);
+  assert.equal(등록수, 0);
+  assert.equal(상태읽기(f).items[it.token].status, 'pending');
+});
+
 test('needs_reconciliation이면 재시도 없이 그대로 마감하고 다음 회차에도 다시 부르지 않는다', async t => {
   const f = fixture(t);
   await 자동.실행(f.기본);
@@ -643,6 +689,7 @@ test('코드 위치와 다른 데이터 저장소 — 기존 .tmp/dm-* 등록본
   const env = { ...process.env, SYNK_TELEGRAM_BOT_TOKEN: 시험토큰, SYNK_TELEGRAM_ALLOWED_USERS: String(나), SYNK_TELEGRAM_ENV: 시험설정, LOCALAPPDATA: 로컬 };
   delete env.SYNK_REELS_DM_AUTO;
   delete env.SYNK_TELEGRAM_ACTIONS_ENABLED;
+  env.SYNK_REELS_DM_STANDING_APPROVAL = 'off';
   delete env.SYNK_SNS_PUBLISHER_ROOT;
   const registry = path.join(밖, 'drive-storage.json');
   save(registry, { version: 1, installationId: 'test', activeConnectionId: 'c1',
@@ -1017,6 +1064,7 @@ test('GB1 — 운영 사본의 새 게시결과를 즉시 잡고, 영상 · 과�
   fs.writeFileSync(시험설정, `TELEGRAM_BOT_TOKEN=${시험토큰}\nTELEGRAM_ALLOWED_USERS=${나}\n`);
   const env = { ...process.env, SYNK_TELEGRAM_BOT_TOKEN: 시험토큰, SYNK_TELEGRAM_ALLOWED_USERS: String(나), SYNK_TELEGRAM_ENV: 시험설정, LOCALAPPDATA: 로컬 };
   for (const k of ['SYNK_REELS_DM_AUTO', 'SYNK_TELEGRAM_ACTIONS_ENABLED', 'SYNK_SNS_PUBLISHER_ROOT', 'SYNK_SNS_MEDIA_FALLBACK_ROOT']) delete env[k];
+  env.SYNK_REELS_DM_STANDING_APPROVAL = 'off';
   const registry = path.join(밖, 'drive-storage.json');
   save(registry, { version: 1, connections: [{ id: 'c1', email: 메일, credentials: { client_id: 'cid', client_secret: 'csecret', refresh_token: 'rtoken' } }] });
   const lib = read(새편.운영쪽.draft).dm.resource.library_root;
