@@ -1,7 +1,7 @@
 'use strict';
 const fs = require('node:fs'), path = require('node:path'), cp = require('node:child_process'), os = require('node:os');
 const { readManifest, coverage, sha256 } = require('./contract.cjs');
-const { read, write, git, loadConfig, realFolder, clone, prepare, postcheck, slotConfigs, CHECKOUT_MS } = require('./inputs.cjs');
+const { read, write, git, loadConfig, realFolder, clone, prepare, postcheck, withLocalTemp, slotConfigs, CHECKOUT_MS } = require('./inputs.cjs');
 const github = require('./github.cjs');
 const { childRun } = require('./run.cjs');
 const { runnerFor } = require('./legacy-profile.cjs');
@@ -154,7 +154,11 @@ function ensureCommit(root, commit) {
 }
 async function verify(config, commit, output, serialRetry = false) {
   ensureCommit(config.root, commit);
-  const context = prepare(config, commit), manifest = readManifest(config.root), cases = manifest.cases.filter(row => row.route === 'local');
+  const run = temp => verifyInFolder(config, commit, output, serialRetry, temp);
+  return process.platform === 'win32' ? withLocalTemp(run) : run();
+}
+async function verifyInFolder(config, commit, output, serialRetry, temp) {
+  const context = prepare(config, commit, { temp }), manifest = readManifest(config.root), cases = manifest.cases.filter(row => row.route === 'local');
   fs.mkdirSync(output, { recursive: true });
   const trace = path.join(output, 'tested-tree-trace');
   const execution = await childRun([runnerFor(config.root), '--route', 'local', '--output', output, '--context', path.join(config.state, 'context.json')],

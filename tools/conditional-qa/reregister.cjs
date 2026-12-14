@@ -3,6 +3,7 @@ const fs = require('node:fs'), path = require('node:path'), { randomUUID } = req
 const { read, write, git, loadConfig } = require('./inputs.cjs');
 const { sha256, relativePath, within } = require('./contract.cjs');
 const { acquire, defaultState } = require('./worker.cjs');
+const { validCommit } = require('./github.cjs');
 const fileKey = value => process.platform === 'win32' ? value.toLowerCase() : value;
 function sameFile(left, right) {
   try { return fileKey(fs.realpathSync.native(left)) === fileKey(right); }
@@ -50,12 +51,20 @@ function recoverPrepared(state, entries, bytes, { add, reason, requestedAt, appl
 // git-ignore is not an eligibility rule. Use it for external QA assets, never instead
 // of committing new source. Ordinary re-registration still refuses unknown paths.
 // Neither mode pins tracked source or edits a checkout.
-function reregisterInputs({ state = defaultState(), files, reason, apply = false, add = false, now = Date.now(), lock = acquire }) {
+function reregisterInputs({ state = defaultState(), files, reason, apply = false, add = false, since, now = Date.now(), lock = acquire }) {
   state = path.resolve(state); const config = loadConfig(state);
   if (!Array.isArray(files) || !files.length || files.length > 50) throw Error('Choose 1-50 distinct registered inputs');
   files.forEach(relativePath);
   if (new Set(files.map(fileKey)).size !== files.length) throw Error('Choose 1-50 distinct registered inputs');
   if (typeof reason !== 'string' || !reason.trim() || reason.length > 500) throw Error('A reason is required (at most 500 characters)');
+  if (since !== undefined) {
+    if (add) throw Error('Only a replacement can have an earlier version');
+    validCommit(since);
+    if (git(config.sourceRepo, ['merge-base', since, 'refs/remotes/origin/master']) !== since)
+      throw Error('Input revision must already be on origin/master');
+    reason = '[' + since + '] ' + reason.trim();
+    if (reason.length > 500) throw Error('Reason including commit exceeds 500 characters');
+  }
   const requestedAt = new Date(now).toISOString(), release = apply ? lock(state) : () => {};
   try {
     const file = path.join(state, 'inputs.json'), originalBytes = fs.readFileSync(file), manifest = JSON.parse(originalBytes);
@@ -96,12 +105,22 @@ function reregisterInputs({ state = defaultState(), files, reason, apply = false
     });
     const summary = { applied: apply, reason: reason.trim(), requestedAt,
       ...(add && { add: true }), files: changes.map(({ row, data, sha }) => ({ file: row.file, from: row.sha256 || null, to: sha, bytes: data.length, unchanged: sha === row.sha256 })) };
+    const checked = new Set();
+    for (const { row, sha } of changes) {
+      if (row.sha256 === sha) continue;
+      const last = row.replaced?.filter(v => v.untilCommit).at(-1)?.untilCommit;
+      if (last && !checked.has(last)) {
+        if (!since || last === since || git(config.sourceRepo, ['merge-base', validCommit(last), since]) !== last)
+          throw Error('A later input revision is required');
+        checked.add(last);
+      }
+    }
     if (!apply) return summary;
     const id = `${now}-${randomUUID()}`, ledger = path.join(state, 'input-history', `${id}.json`);
     for (const { row, data, sha, source } of changes) {
       if (sha === row.sha256) continue;
       if (add) manifest.files.push(row);
-      else row.replaced = [...(row.replaced || []), { sha256: row.sha256, bytes: row.bytes, replacedAt: requestedAt, reason: summary.reason, request: id }];
+      else row.replaced = [...(row.replaced || []), { sha256: row.sha256, bytes: row.bytes, ...(since && { untilCommit: since }), replacedAt: requestedAt, reason: summary.reason, request: id }];
       Object.assign(row, { sha256: sha, bytes: data.length, source });
     }
     const inputsAfterSha256 = sha256(Buffer.from(JSON.stringify(manifest, null, 2) + '\n'));
@@ -123,7 +142,7 @@ function parse(args) {
     const arg = args[i];
     if (arg === '--apply') options.apply = true;
     else if (arg === '--add') options.add = true;
-    else if (arg === '--state' || arg === '--reason') {
+    else if (arg === '--state' || arg === '--reason' || arg === '--since') {
       if (!args[i + 1] || args[i + 1].startsWith('--')) throw Error(`Missing value for ${arg}`);
       options[arg.slice(2)] = args[++i];
     } else if (arg.startsWith('--')) throw Error(`Unknown option ${arg}`);

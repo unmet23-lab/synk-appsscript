@@ -2,7 +2,7 @@
 const test = require('node:test'), assert = require('node:assert/strict');
 const fs = require('node:fs'), os = require('node:os'), path = require('node:path'), cp = require('node:child_process');
 const { reregisterInputs, parse } = require('../tools/conditional-qa/reregister.cjs');
-const { write, read, materialize } = require('../tools/conditional-qa/inputs.cjs');
+const { write, read, appSnapshot, materialize } = require('../tools/conditional-qa/inputs.cjs');
 const { acquire } = require('../tools/conditional-qa/worker.cjs');
 const { REPO } = require('../tools/conditional-qa/github.cjs');
 const { sha256 } = require('../tools/conditional-qa/contract.cjs');
@@ -28,6 +28,41 @@ function fixture(t) {
   write(path.join(state, 'inputs.json'), { version: 1, frozenCommit: 'f'.repeat(40), files: rows });
   return { dir, source, state, old, current, inputs: path.join(state, 'inputs.json'), options: { state, files: [FILM], reason: 'shared copy repackaged the film and the tracked manifest followed', now: 1000 } };
 }
+test('versioned inputs follow the queued commit in either direction and refuse unknown bytes', t => {
+  const f = fixture(t);
+  const commit = () => {
+    cp.execFileSync('git', ['-c', 'user.name=Test', '-c', 'user.email=test@example.test', 'commit', '-qm', 'input', '--allow-empty'], { cwd:f.source, windowsHide:true });
+    return cp.execFileSync('git', ['rev-parse', 'HEAD'], { cwd:f.source, windowsHide:true, encoding:'utf8' }).trim();
+  };
+  const before = commit();
+  const sourceGit = (...args) => cp.execFileSync('git', args, { cwd:f.source, windowsHide:true });
+  sourceGit('branch', '-M', 'master');
+  const target = path.join(f.dir, 'checkout'), dest = path.join(target, FILM);
+  sourceGit('clone', '-q', '--no-local', f.source, target);
+  const since = commit(), after = commit();
+  sourceGit('update-ref', 'refs/remotes/origin/master', before);
+  assert.throws(() => reregisterInputs({ ...f.options, since }), /origin\/master/);
+  sourceGit('update-ref', 'refs/remotes/origin/master', after);
+  assert.throws(() => reregisterInputs({ ...f.options, since:'HEAD' }), /commit SHA/);
+  assert.equal(parse(['--since', since, FILM]).since, since);
+  reregisterInputs({ ...f.options, since, apply:true });
+  const checkout = revision => appSnapshot(f.state, target, revision, read(f.inputs), new Set(['tracked.json']));
+  for (const revision of [after, before, since]) {
+    assert.equal(checkout(revision).hashes[0], sha256(revision === before ? f.old : f.current));
+    assert.deepEqual(fs.readFileSync(dest), revision === before ? f.old : f.current);
+  }
+  fs.writeFileSync(dest, 'not a registered fixture');
+  assert.throws(() => checkout(before), /Existing fixture changed/);
+  fs.writeFileSync(path.join(f.source, FILM), 'new edition');
+  assert.throws(() => reregisterInputs({ ...f.options, since:before }), /later input revision/);
+  assert.throws(() => reregisterInputs(f.options), /later input revision/);
+  fs.writeFileSync(dest, f.current);
+  reregisterInputs({ ...f.options, since:after, now:2000, apply:true });
+  for (const [revision, bytes] of [[after, Buffer.from('new edition')], [before, f.old], [since, f.current]]) {
+    assert.equal(checkout(revision).hashes[0], sha256(bytes));
+    assert.deepEqual(fs.readFileSync(dest), bytes);
+  }
+});
 function shortPath(name) {
   // Read existing aliases only; never enable 8.3 names or change the volume.
   const script='Add-Type -TypeDefinition \'using System; using System.Text; using System.Runtime.InteropServices; public static class ShortPathProbe { [DllImport("kernel32.dll", CharSet=CharSet.Unicode, SetLastError=true)] public static extern uint GetShortPathName(string path, StringBuilder output, uint length); }\'; $b=New-Object System.Text.StringBuilder 32768; if([ShortPathProbe]::GetShortPathName($env:SYNK_QA_SHORT_PATH,$b,32768) -eq 0){throw "GetShortPathName failed"}; $b.ToString()';

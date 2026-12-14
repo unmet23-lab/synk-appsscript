@@ -4,7 +4,7 @@ const test = require('node:test'), assert = require('node:assert/strict');
 const fs = require('node:fs'), path = require('node:path'), os = require('node:os'), cp = require('node:child_process');
 const root = path.resolve(__dirname, '..'), c = require('../tools/conditional-qa/contract.cjs');
 const { KEPT_DOCS, SPARSE_PATTERNS, outsideTestedTree, onTheWay, testedChanges, traceEnvironment, touchedOutside } = require('../tools/conditional-qa/tested-tree.cjs');
-const { write, git, ensureTestedTree } = require('../tools/conditional-qa/inputs.cjs');
+const { write, git, withLocalTemp, ensureTestedTree } = require('../tools/conditional-qa/inputs.cjs');
 const { markUntouched, supersede, scheduleFullRun, notRunText, FULL_RUN_EVERY_MS, nextItem, tick, failureText, republishFailures } = require('../tools/conditional-qa/worker.cjs');
 const localStatus = require('../tools/conditional-qa/local-status.cjs');
 const { accountLedger, s122TraceOnly } = require('../tools/conditional-qa/trace-diagnosis.cjs');
@@ -23,9 +23,30 @@ test('every local test file stays in the checkout, and the list is plain paths g
   assert.deepEqual(SPARSE_PATTERNS.slice(0, 2), ['/*', '!/docs/']);
   assert.equal(new Set(KEPT_DOCS).size, KEPT_DOCS.length);
 });
+test('local verifications isolate physical temp folders and remove empty directories even on failure', async t => {
+  const actual = await withLocalTemp(directory => {
+    assert.equal(path.dirname(directory), fs.realpathSync.native(os.tmpdir()));
+    return directory;
+  });
+  assert.equal(fs.existsSync(actual), false);
+  const owner = fs.mkdtempSync(path.join(os.tmpdir(), 'qa-owner-'));
+  t.after(() => fs.rmdirSync(owner));
+  await withLocalTemp(async first => {
+    assert.equal(fs.realpathSync.native(first), first);
+    assert.equal(path.dirname(first), fs.realpathSync.native(owner));
+    await assert.rejects(withLocalTemp(async second => {
+      assert.notEqual(first, second);
+      throw new Error('fixture failed');
+    }, owner), /fixture failed/);
+    assert.deepEqual(fs.readdirSync(owner), [path.basename(first)]);
+  }, owner);
+  assert.deepEqual(fs.readdirSync(owner), []);
+});
 test('only docs off the list count as outside; everything else in the repository is under test', () => {
   assert.equal(outsideTestedTree('tools/conditional-qa/worker.cjs'), false);
   assert.equal(outsideTestedTree('docs.md'), false);
+  assert.equal(outsideTestedTree('docs/디자인/synk.im_SYNK2_시안_20261207/serve.mjs'), false, 'S302 imports its preview server');
+  assert.equal(outsideTestedTree('docs/디자인/synk.im_SYNK2_시안_20261207/a.html'), true);
   assert.equal(outsideTestedTree('.github/workflows/conditional-qa.yml'), false);
   assert.equal(outsideTestedTree('docs/_ops/트랙.md'), true);
   assert.equal(outsideTestedTree('docs/현장노트/git_줄끝_잠금.md'), true);

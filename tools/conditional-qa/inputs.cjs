@@ -1,5 +1,5 @@
 'use strict';
-const fs = require('node:fs'), path = require('node:path'), cp = require('node:child_process');
+const fs = require('node:fs'), path = require('node:path'), cp = require('node:child_process'), os = require('node:os');
 const { sha256, relativePath, within } = require('./contract.cjs');
 const { REPO, validCommit } = require('./github.cjs');
 const { SPARSE_PATTERNS } = require('./tested-tree.cjs');
@@ -96,6 +96,31 @@ function verifyBlob(state, row) {
   if (hashFile(source) !== row.sha256) throw Error(`Input mismatch: ${row.area}/${row.file}`);
   return source;
 }
+// A backlog can span an input replacement. Pick only a recorded version and keep the
+// other registered hashes available when the same worker moves between commits.
+function inputsAtCommit(root, commit, rows) {
+  validCommit(commit);
+  const reached = new Map();
+  function includes(sha) {
+    validCommit(sha);
+    if (!reached.has(sha)) {
+      try { git(root, ['cat-file', '-e', sha + '^{commit}'], { stdio: ['ignore', 'pipe', 'ignore'] }); }
+      catch { git(root, ['fetch', 'origin', 'master']); }
+      reached.set(sha, git(root, ['merge-base', sha, commit]) === sha);
+    }
+    return reached.get(sha);
+  }
+  return rows.map(row => {
+    const older = row.replaced?.find(version => version.untilCommit && !includes(version.untilCommit));
+    if (!older) return row;
+    return { ...row, sha256: older.sha256, bytes: older.bytes,
+      replaced: [...row.replaced, { sha256: row.sha256, bytes: row.bytes }] };
+  });
+}
+function appSnapshot(state, root, commit, manifest, tracked) {
+  const rows = inputsAtCommit(root, commit, manifest.files.filter(row => row.area === 'app'));
+  return { pinned: materialize(state, rows, root, { tracked }), hashes: rows.map(row => row.sha256) };
+}
 function materialize(state, rows, target, { tracked = new Set() } = {}) {
   const copied = [];
   for (const row of rows) {
@@ -159,7 +184,18 @@ function ensureTestedTree(root) {
   git(root, ['sparse-checkout', 'set', '--no-cone', '--stdin'], { input: testedTreePatterns, timeout: CHECKOUT_MS });
   return true;
 }
-function prepare(config, commit, { overlay, refreshTalk = true } = {}) {
+// On a relocated worker volume fsutil can exit 0 without enabling case sensitivity.
+// Keep the real S448 test in a fresh directory on the user's normal temp volume.
+async function withLocalTemp(run, parent = os.tmpdir()) {
+  const temp = fs.mkdtempSync(path.join(fs.realpathSync.native(parent), 'synk-local-qa-'));
+  try { return await run(temp); }
+  finally {
+    // Never recursively remove remaining diagnostics or a substituted path.
+    try { fs.rmdirSync(temp); }
+    catch (error) { if (error.code !== 'ENOENT') console.warn('Local QA temporary files retained:', temp, error.code); }
+  }
+}
+function prepare(config, commit, { overlay, refreshTalk = true, temp } = {}) {
   validCommit(commit); const { state } = config;
   if (['released.json', 'releasing.lock', ...RELEASED.map(name => `${name}.releasing`)].some(name => fs.existsSync(path.join(state, name))))
     throw Error('This candidate state was released or is being released; prepare a new one');
@@ -169,7 +205,7 @@ function prepare(config, commit, { overlay, refreshTalk = true } = {}) {
   git(root, ['checkout', '--detach', commit], { timeout: CHECKOUT_MS });
   const manifest = read(path.join(state, 'inputs.json'));
   const tracked = new Set(git(root, ['ls-files', '-z']).split('\0'));
-  const pinned = materialize(state, manifest.files.filter(row => row.area === 'app'), root, { tracked });
+  const { pinned, hashes } = appSnapshot(state, root, commit, manifest, tracked);
   const pair = path.join(state, 'workspace'), localTalk = path.join(pair, 'SYNK-talk'), homeworkTalk = path.join(state, 'homework/SYNK-talk');
   // The runtime and homework snapshots are explicit compatibility inputs from the completed audit.
   pinned.push(...materialize(state, manifest.files.filter(row => row.area === 'talk'), localTalk));
@@ -186,9 +222,12 @@ function prepare(config, commit, { overlay, refreshTalk = true } = {}) {
   pinned.push({ file: scopePath, sha256: sha256(scope) });
   if (overlay) for (const file of overlay.files) { relativePath(file); const dest = path.join(root, file); fs.mkdirSync(path.dirname(dest), { recursive: true }); fs.copyFileSync(path.join(overlay.root, file), dest); }
   dependencyInstall(root, state); dependencyInstall(localTalk, state); dependencyInstall(homeworkTalk, state);
+  // The WORLD rehearsal server builds the Atlas sources, whose dependencies have a separate lock.
+  const atlas = path.join(root, 'packages', 'atlas');
+  if (tracked.has('packages/atlas/package-lock.json')) dependencyInstall(atlas, state);
   const context = { version: 1, root, localTalk, homeworkTalk, candidate: Boolean(overlay), pinned, talkCommit,
-    inputDigest: sha256(JSON.stringify({ manifest, talkCommit, scopeHash: sha256(scope) })),
-    env: { SYNK_QA_CADDY: path.join(state, 'tools/caddy.exe'), SYNK_QA_CRYPTO_MODULE: path.join(state, 'tools/crypto.cjs'),
+    inputDigest: sha256(JSON.stringify({ manifest, appInputs: hashes, talkCommit, scopeHash: sha256(scope) })),
+    env: { ...(temp && { TEMP: temp, TMP: temp }), SYNK_QA_CADDY: path.join(state, 'tools/caddy.exe'), SYNK_QA_CRYPTO_MODULE: path.join(state, 'tools/crypto.cjs'),
       NODE_PATH: [path.join(localTalk, 'node_modules'), path.join(root, 'node_modules')].join(path.delimiter) } };
   write(path.join(state, 'context.json'), context); return context;
 }
@@ -389,7 +428,7 @@ function release(state) {
     return receipt;
   } finally { fs.rmSync(lock, { force: true }); }
 }
-module.exports = { read, write, git, hashFile, provision, loadConfig, realFolder, clone, prepare, postcheck, materialize, verifyBlob, dependencyInstall, assertOwned, candidate, withCandidate, release, releasePreview, provisionSlot, slotConfigs, slotState, repairCheckout, ensureTestedTree, CHECKOUT_MS };
+module.exports = { read, write, git, hashFile, provision, loadConfig, realFolder, clone, prepare, postcheck, withLocalTemp, appSnapshot, materialize, verifyBlob, dependencyInstall, assertOwned, candidate, withCandidate, release, releasePreview, provisionSlot, slotConfigs, slotState, repairCheckout, ensureTestedTree, CHECKOUT_MS };
 if (require.main === module) {
   const [command, state, flag] = process.argv.slice(2);
   if (!['release', 'slot'].includes(command) || !state) { console.error('usage: node tools/conditional-qa/inputs.cjs release <candidate state> [--preview]\n       node tools/conditional-qa/inputs.cjs slot <worker state> <2-9>'); process.exitCode = 2; }

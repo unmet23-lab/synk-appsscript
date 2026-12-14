@@ -1212,6 +1212,8 @@ Set-Alias -Name 'Get-Command' -Value 'Invoke-MockGetCommand' -Scope Global -Forc
   if (probePwsh.error?.code !== 'ENOENT') {
     const opsScript = path.join(REPO, 'tools', '운영사본', '예약옮기기.ps1');
     const psOps = `
+function global:Invoke-MockGit { $global:LASTEXITCODE = 0; ${psQuote(iso.commonGit)} }
+Set-Alias -Name 'git' -Value 'Invoke-MockGit' -Scope Global -Force
 function global:Invoke-MockGetTask { return $null }
 function global:Invoke-MockTestPath {
   param([string]$LiteralPath, [string]$PathType)
