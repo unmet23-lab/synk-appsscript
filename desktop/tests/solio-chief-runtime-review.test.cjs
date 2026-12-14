@@ -1,6 +1,6 @@
 'use strict';
 // 솔리오 치프 실행기 · 저장소의 교차 검수 지적 회귀 시험(GB2~GB7 · GC2~GC9 · F5, docs/오리진/판/261208-SHIFT-solio-chief-core.md).
-// - 모든 쓰기는 os.tmpdir()/chief-review-* 임시 폴더에서만 한다. 하위 기능은 공개 snapshot · act만 흉내 낸다.
+// - 쓰기는 새 chief-review-* 임시 폴더 안에서만 한다. GC5는 기본 볼륨이 지원하지 않으면 Windows 사용자 임시 폴더도 시도한다.
 // - POSIX 링크와 네트워크 공유는 이 PC에 만들지 않고 동기 fs를 흉내 내어 본다(실제 공유에 닿지 않는다).
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -26,7 +26,7 @@ const CHECK = (stepId, dependsOn = []) => ({stepId, capability: 'auto-reply', me
 const READ = (stepId, capability, dependsOn = []) => ({stepId, capability, method: 'snapshot', action: null, dependsOn});
 
 function harness(t, opts = {}) {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'chief-review-'));
+  const dir = fs.mkdtempSync(path.join(opts.tempRoot || os.tmpdir(), 'chief-review-'));
   const userData = path.join(dir, 'userData'), work = path.join(dir, 'work'), appRoot = path.join(dir, 'app');
   for (const d of [userData, work, appRoot]) fs.mkdirSync(d, {recursive: true});
   const clock = {skew: 0}, now = () => (opts.fixedNow ?? Date.now()) + clock.skew;
@@ -366,12 +366,22 @@ test('GC5: 대소문자를 구분하는 Windows 폴더에서 personal이 없고 
   assert.equal(S.inside(a, 'C:\\ud\\personal2\\x', true, statIo({})), false);
 });
 test('GC5 실제 폴더: 대소문자를 구분하는 폴더의 Personal은 개인 공간이 아니다', {skip: !WIN && 'Windows 전용'}, t => {
-  const h = harness(t);
-  fs.mkdirSync(h.memberDir, {recursive: true});
-  try { execFileSync('fsutil.exe', ['file', 'setCaseSensitiveInfo', h.memberDir, 'enable'], {stdio: 'pipe', windowsHide: true}); } catch { t.skip('이 PC에서 대소문자 구분 폴더를 만들 수 없다'); return; }
-  fs.mkdirSync(path.join(h.memberDir, 'Personal'));
-  fs.writeFileSync(path.join(h.memberDir, 'Personal', 'notes.txt'), 'x');
-  assert.throws(() => h.host.assertCustomerBoundary(path.join(h.memberDir, 'Personal', 'notes.txt'), {memberHash: h.hash, compartment: 'personal'}), {code: 'ORIGIN_BOUNDARY_VIOLATION'});
+  const roots = new Set([os.tmpdir()]);
+  if (process.env.LOCALAPPDATA) roots.add(path.join(process.env.LOCALAPPDATA, 'Temp'));
+  for (const tempRoot of roots) {
+    if (!fs.existsSync(tempRoot)) continue;
+    const h = harness(t, {tempRoot});
+    fs.mkdirSync(h.memberDir, {recursive: true});
+    try { execFileSync('fsutil.exe', ['file', 'setCaseSensitiveInfo', h.memberDir, 'enable'], {stdio: 'pipe', windowsHide: true}); } catch { continue; }
+    // fsutil이 접근 거절을 출력하고도 종료 코드 0을 반환하는 볼륨이 있다. 실제 이름 구분을 먼저 확인한다.
+    fs.mkdirSync(path.join(h.memberDir, 'Personal'));
+    if (fs.existsSync(path.join(h.memberDir, 'personal'))) continue;
+    const file = path.join(h.memberDir, 'Personal', 'notes.txt');
+    fs.writeFileSync(file, 'x');
+    assert.throws(() => h.host.assertCustomerBoundary(file, {memberHash: h.hash, compartment: 'personal'}), {code: 'ORIGIN_BOUNDARY_VIOLATION'});
+    return;
+  }
+  t.skip('이 PC에서 대소문자 구분 폴더를 만들 수 없다');
 });
 test('GC6: 허용하지 않은 네트워크 공유를 가리키는 폴더 링크는 공유를 조회하기 전에 막는다', {skip: !WIN && 'Windows 전용'}, t => {
   const touched = [], links = new Map();

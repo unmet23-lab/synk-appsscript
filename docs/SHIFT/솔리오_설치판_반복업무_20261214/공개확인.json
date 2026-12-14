@@ -1,0 +1,254 @@
+{
+  "version": "0.5.57",
+  "buildId": "20261214.3",
+  "sourceHash": "49f491763ebafbaa3ab82b3c9123349b3c4ebb46010a134c2cbbac47609e1343",
+  "release": "platform-preview-0.5.57",
+  "siteCommit": "e17ee5a86a80458ec40e04bf54de34966b65ae6d",
+  "feed": "https://synk.im/desktop/releases/preview.json",
+  "artifacts": [
+    {
+      "platform": "win32",
+      "arch": "x64",
+      "url": "https://github.com/unmet23-lab/synk-policy/releases/download/platform-preview-0.5.57/SYNK-Platform-Preview-0.5.57-Signal-win-x64.exe",
+      "bytes": 364197888,
+      "sha256": "73e6a509e0915d8b49757640aef4e2df8347a1b3e3cc396b82c0f0938285b412",
+      "asarSHA256": "e970d508752cbe691d3d81c7bdc16985a383c145002b54e547510e9a0414696f"
+    },
+    {
+      "platform": "darwin",
+      "arch": "arm64",
+      "url": "https://github.com/unmet23-lab/synk-policy/releases/download/platform-preview-0.5.57/SYNK-Platform-Preview-0.5.57-Signal-mac-arm64.dmg",
+      "bytes": 358499190,
+      "sha256": "83cd12b5832b192154c8fc4537b5ce1505f426e9a457e80099cd27267bb570cb",
+      "asarSHA256": "860d5e96e489cc992a6a0ccf6aee9802947dfe85a006cefeadc11befd157d2c5"
+    },
+    {
+      "platform": "darwin",
+      "arch": "x64",
+      "url": "https://github.com/unmet23-lab/synk-policy/releases/download/platform-preview-0.5.57/SYNK-Platform-Preview-0.5.57-Signal-mac-x64.dmg",
+      "bytes": 373488629,
+      "sha256": "447481f3ad348bd5fbfff32fdd68058b58e7d902dd469919cecd0a6fbf067d52",
+      "asarSHA256": "303b1440e1b3a4eb83f1fc66ee7d4dd3c336ab4db6c2e0fe00b7dcc4d661cb10"
+    }
+  ],
+  "signatureAndVersion": [
+    {
+      "from": "0.5.56",
+      "buildId": "20261214.2",
+      "to": "0.5.57",
+      "platform": "win32",
+      "arch": "x64",
+      "current": false
+    },
+    {
+      "from": "0.5.56",
+      "buildId": "20261214.2",
+      "to": "0.5.57",
+      "platform": "darwin",
+      "arch": "arm64",
+      "current": false
+    },
+    {
+      "from": "0.5.56",
+      "buildId": "20261214.2",
+      "to": "0.5.57",
+      "platform": "darwin",
+      "arch": "x64",
+      "current": false
+    },
+    {
+      "from": "0.5.57",
+      "buildId": "20261214.3",
+      "to": "0.5.57",
+      "platform": "win32",
+      "arch": "x64",
+      "current": true
+    },
+    {
+      "from": "0.5.57",
+      "buildId": "20261214.3",
+      "to": "0.5.57",
+      "platform": "darwin",
+      "arch": "arm64",
+      "current": true
+    },
+    {
+      "from": "0.5.57",
+      "buildId": "20261214.3",
+      "to": "0.5.57",
+      "platform": "darwin",
+      "arch": "x64",
+      "current": true
+    }
+  ],
+  "launch": "Windows x64, isolated profiles, real updater HTTPS. Mock signed-in profile, picker and clipboard for the two task runs only.",
+  "control": {
+    "mismatchedBuild": "UPDATE_BUILD_MISMATCH",
+    "openCurrentPrompt": true
+  },
+  "separateProcesses": true,
+  "runs": [
+    {
+      "scenario": "first-open-no-account",
+      "checkedAt": "2026-12-14T14:04:50.194Z",
+      "packaged": true,
+      "normalQuit": true,
+      "unchanged": true,
+      "state": "current",
+      "observedStartupStates": [],
+      "openCurrentPrompt": false,
+      "entry": "/index.html",
+      "portal": "auth",
+      "entryMs": 1280,
+      "checks": 3,
+      "pageErrors": 0
+    },
+    {
+      "scenario": "store-and-compare-fixture",
+      "checkedAt": "2026-12-14T14:05:22.604Z",
+      "packaged": true,
+      "normalQuit": true,
+      "unchanged": true,
+      "state": "current",
+      "observedStartupStates": [],
+      "openCurrentPrompt": false,
+      "entry": "/index.html",
+      "entryMs": 1469,
+      "checks": 21,
+      "pageErrors": 0,
+      "planVersionBefore": 0,
+      "planVersionAfter": 1,
+      "comparisons": [
+        "sameText",
+        "differentText"
+      ],
+      "preparation": [
+        "condition",
+        "condition",
+        "documents",
+        "source"
+      ],
+      "widths": [
+        1440,
+        390
+      ],
+      "overflow": []
+    },
+    {
+      "scenario": "restart-and-compare-new-notice",
+      "checkedAt": "2026-12-14T14:06:02.25Z",
+      "packaged": true,
+      "normalQuit": true,
+      "unchanged": true,
+      "state": "current",
+      "observedStartupStates": [],
+      "openCurrentPrompt": false,
+      "entry": "/index.html",
+      "entryMs": 751,
+      "checks": 21,
+      "pageErrors": 0,
+      "planVersionBefore": 1,
+      "planVersionAfter": 1,
+      "comparisons": [
+        "sameText"
+      ],
+      "preparation": [
+        "condition",
+        "documents",
+        "source"
+      ],
+      "widths": [
+        1440,
+        390
+      ],
+      "overflow": []
+    }
+  ],
+  "windowsInstalledUpdate": {
+    "from": "0.5.56",
+    "to": "0.5.57",
+    "buildId": "20261214.3",
+    "sourceHash": "49f491763ebafbaa3ab82b3c9123349b3c4ebb46010a134c2cbbac47609e1343",
+    "reopenedAt": "2026-12-14T14:07:04.0528625Z",
+    "verifiedPayloadFiles": 97,
+    "startMenuMatches": true
+  },
+  "followup": {
+    "version": "0.5.58",
+    "buildId": "20261214.4",
+    "sourceHash": "7e1bf0564606d7e1844f420af2e0946cded7e3a9d08c888c03c2f3b6c35dea5c",
+    "windows": {
+      "platform": "win32",
+      "arch": "x64",
+      "url": "https://github.com/unmet23-lab/synk-policy/releases/download/platform-preview-0.5.58/SYNK-Platform-Preview-0.5.58-Signal-win-x64.exe",
+      "bytes": 364246528,
+      "sha256": "79e9b5ed71b3810b98b34250638a386269f3430365c5b9c952f4a5fa23fecdc6",
+      "asarSHA256": "ef058541279a88f444cb3c1cfc83c1e625c46875f109306f04941a21ec975f6a"
+    },
+    "verifiedInstalledFiles": 97,
+    "verifiedIsolatedCopyFiles": 97,
+    "linkRestored": true,
+    "separateProcesses": true,
+    "runs": [
+      {
+        "scenario": "first-open-no-account",
+        "checkedAt": "2026-12-14T14:41:37.684Z",
+        "entryMs": 911,
+        "normalQuit": true,
+        "update": "current",
+        "openCurrentPrompt": false,
+        "checks": 3,
+        "portal": "auth",
+        "pageErrors": 0
+      },
+      {
+        "scenario": "saved-on-0.5.57",
+        "checkedAt": "2026-12-14T14:42:10.749Z",
+        "entryMs": 756,
+        "normalQuit": true,
+        "update": "current",
+        "openCurrentPrompt": false,
+        "checks": 21,
+        "pageErrors": 0,
+        "planVersionBefore": 1,
+        "planVersionAfter": 1,
+        "widths": [
+          1440,
+          390
+        ],
+        "comparisons": [
+          "sameText"
+        ],
+        "preparation": [
+          "condition",
+          "documents",
+          "source"
+        ]
+      },
+      {
+        "scenario": "restart-on-0.5.58",
+        "checkedAt": "2026-12-14T14:42:36.608Z",
+        "entryMs": 769,
+        "normalQuit": true,
+        "update": "current",
+        "openCurrentPrompt": false,
+        "checks": 21,
+        "pageErrors": 0,
+        "planVersionBefore": 1,
+        "planVersionAfter": 1,
+        "widths": [
+          1440,
+          390
+        ],
+        "comparisons": [
+          "sameText"
+        ],
+        "preparation": [
+          "condition",
+          "documents",
+          "source"
+        ]
+      }
+    ]
+  }
+}
