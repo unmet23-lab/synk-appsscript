@@ -5,11 +5,13 @@ const {pathToFileURL}=require('node:url');
 const {createBackgroundEstimateService}=require('./estimate-background.cjs');
 const {readClientConfig,configPath}=require('./estimate-auth.cjs');
 const {cakeShop,projectOrder}=require('./solio-cake-inquiry.cjs');
+const {ruleStore,limits,hasRule}=require('./estimate-chat-rules.cjs');
+const {chatAction,isChatAction}=require('./estimate-chat.cjs');
 
 function createEstimateWindow({BrowserWindow,ipcMain,session,safeStorage,shell,userData,getBinding,getParent,readPlan,serviceFactory=createBackgroundEstimateService}){
   const base=path.join(__dirname,'..','renderer','estimate');
   const entry=pathToFileURL(path.join(base,'index.html')).href;
-  const allowed=new Set(['index.html','estimate.css','estimate-ui.js','estimate-demo.js'].map(name=>pathToFileURL(path.join(base,name)).href));
+  const allowed=new Set(['index.html','estimate.css','estimate-ui.js','estimate-demo.js','estimate-chat.css','estimate-chat.js'].map(name=>pathToFileURL(path.join(base,name)).href));
   allowed.add(pathToFileURL(path.join(__dirname,'..','assets','launcher','SUIT.woff2')).href);
   let panel=null,service=null,bound=null,changeTimer=null,retiring=null;
   const current=()=>{const binding=getBinding();return !!bound&&!!binding&&binding.owner===bound.owner&&binding.generation===bound.generation;};
@@ -37,6 +39,7 @@ function createEstimateWindow({BrowserWindow,ipcMain,session,safeStorage,shell,u
       scope(state.data?.boxes)!==key||state.data.boxes.some(b=>b.phase!=='complete'))return false;
     stopped=null;watch=key;version++;return true;
   }
+  let chatSession=null;
   function invalidate(){last=null;version++;}
   async function settings(){
     try{
@@ -49,12 +52,21 @@ function createEstimateWindow({BrowserWindow,ipcMain,session,safeStorage,shell,u
     const data={...value.data};
     const named=[data.threads,data.selectedThreads].some(rows=>rows?.some(t=>t.cakeOrder));
     const shop=named?await settings():null;
+    let orderRules;
+    if(cakeShop(shop)&&source===service&&current()&&chatSession){
+      try{
+        const rules=chatSession.store.snapshot();
+        if(hasRule(rules))orderRules=limits(rules);
+      }catch{orderRules={unavailable:true};}
+    }
+    const projectionShop=orderRules?{...shop,orderRules}:shop;
     for(const key of ['threads','selectedThreads']){
       if(Array.isArray(data[key]))data[key]=data[key].map(t=>{
         const {orderMail,...plain}=t;
-        const projected=projectOrder(plain,cakeShop(shop),shop);
+        const projected=projectOrder(plain,cakeShop(shop),projectionShop);
         const ruleCheck=internal&&projected.status==='review'&&t.cakeOrder&&projectOrder(plain,cakeShop(shop)).status==='reply';
-        return internal?{...projected,orderMail,orderRuleCheck:!!ruleCheck,orderFields:cakeShop(shop)?t.cakeOrder?.fields:undefined}:projected;
+        return internal?{...projected,orderMail,orderRuleCheck:!!ruleCheck,orderFields:cakeShop(shop)?t.cakeOrder?.fields:undefined,
+          ...(orderRules&&t.cakeOrder?{orderRules}:{})}:projected;
       });
     }
     if(stamp===version&&source===service&&current()&&Array.isArray(data.threads)){
@@ -95,6 +107,8 @@ function createEstimateWindow({BrowserWindow,ipcMain,session,safeStorage,shell,u
   }
   function clear(keep=false){
     watch='';sessionKey='';
+    chatSession?.controller.abort();
+    chatSession=null;
     if(!keep||!current())invalidate();
     clearTimeout(refreshTimer);refreshTimer=null;
     bound=null;clearTimeout(changeTimer);changeTimer=null;
@@ -115,6 +129,16 @@ function createEstimateWindow({BrowserWindow,ipcMain,session,safeStorage,shell,u
   });
   ipcMain.handle('synk:estimate-action',async(event,name,input)=>{
     if(!checked(event))return denied();
+    if(isChatAction(name)){
+      const active=chatSession;
+      if(!active)return denied();
+      return chatAction(name,input,{
+        store:active.store,signal:active.controller.signal,settings,
+        valid:()=>active===chatSession&&checked(event),
+        readImage:(bytes,options)=>require('./estimate-chat-ocr.cjs').readChatImage(bytes,options),
+        changed:()=>{invalidate();changed();}
+      });
+    }
     if(!names.has(name)||!input||Array.isArray(input)||typeof input!=='object'||Object.keys(input).length>22||
       !Object.values(input).every(v=>v===null||['boolean','number'].includes(typeof v)||typeof v==='string'&&v.length<=2000)){
       return {ok:false,code:'VALUE',message:'입력한 내용을 확인해 주세요.'};
@@ -146,7 +170,10 @@ function createEstimateWindow({BrowserWindow,ipcMain,session,safeStorage,shell,u
     ses.setPermissionCheckHandler(()=>false);
     ses.webRequest.onBeforeRequest((details,answer)=>answer({cancel:!allowed.has(details.url)}));
     if(watch)version++;else invalidate();
+    let store;
+    try{store=ruleStore(path.join(userData,'Estimate'),binding.owner);}catch{return denied();}
     bound={...binding};
+    chatSession={store,controller:new AbortController()};
     const instance=new BrowserWindow({title:'솔리오 견적 비서',width:1080,height:800,minWidth:390,minHeight:430,
       show:false,parent:getParent()||undefined,autoHideMenuBar:true,
       webPreferences:{session:ses,preload:path.join(__dirname,'estimate-preload.cjs'),nodeIntegration:false,contextIsolation:true,sandbox:true,
@@ -164,7 +191,7 @@ function createEstimateWindow({BrowserWindow,ipcMain,session,safeStorage,shell,u
     instance.webContents.on('will-navigate',(e,url)=>{if(url!==entry)e.preventDefault();});
     instance.webContents.on('will-redirect',e=>e.preventDefault());
     instance.webContents.on('will-attach-webview',e=>e.preventDefault());
-    instance.on('closed',()=>{if(panel===instance){panel=null;if(!watch||!current())clear(true);else version++;}});
+    instance.on('closed',()=>{if(panel===instance){panel=null;chatSession?.controller.abort();if(!watch||!current())clear(true);else version++;}});
     try {
       await instance.loadURL(entry);
       if(!valid())return denied();

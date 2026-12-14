@@ -40,6 +40,8 @@ function build(filename) {
   const head = ['<meta http-equiv="Content-Security-Policy" content="default-src \'none\'; script-src ',
     scriptHash(browserDemo), ' ', scriptHash(ui), "; style-src 'unsafe-inline'; font-src data:; base-uri 'none'; form-action 'none'", '">'].join('');
   let html = read(path.join(screen, 'index.html')).replace(/<html\b/, '<html data-solio-example')
+    .replace(/\s*<link\b[^>]*href="estimate-chat\.css"[^>]*>/g,'')
+    .replace(/\s*<script\b[^>]*src="estimate-chat\.js"[^>]*><\/script>/g,'')
     .replace(/<link\b[^>]*href="estimate\.css"[^>]*>/, () => head + brand.블록() + '<style>' + css + '</style>')
     .replace(/\s*<script\b[^>]*src="estimate-(?:demo|ui)\.js"[^>]*><\/script>/g, '');
   html = html.replace('</body>', () => '<script>' + browserDemo + '</script><script>' + ui + '</script>\n</body>');

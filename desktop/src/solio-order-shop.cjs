@@ -42,7 +42,7 @@ function calendar(f,today){
     /아침|저녁/.test(t[1])&&+t[2]===12);
   return {date,time:t&&!doubtful?pad(hour)+':'+pad(t[3]||0):''};
 }
-function shopNote(note,text,{canon={},facts,tables={},today,nowHHmm}={}){
+function shopNote(note,text,{canon={},facts,tables={},today,nowHHmm,orderRules=canon.orderRules}={}){
   if(!note)return null;
   const now=new Date();
   today ||= [now.getFullYear(),pad(now.getMonth()+1),pad(now.getDate())].join('-');
@@ -88,8 +88,33 @@ function shopNote(note,text,{canon={},facts,tables={},today,nowHHmm}={}){
   const dayLimit=Number(/^([1-9]\d{0,2})\s*개$/.exec(daily)?.[1]||0);
   if(daily&&!dayLimit)warnings.push('하루 제작 한도를 확인해 주세요.');
   const limit=Number(/^([1-9]\d{0,2})\s*개$/.exec(capacity)?.[1]||0);
-  const lead=Number(/^(\d{1,3})\s*시간$/.exec(prep)?.[1]??-1);
+  let lead=Number(/^(\d{1,3})\s*시간$/.exec(prep)?.[1]??-1);
   if(capacity&&!limit||prep&&lead<0)warnings.push('제작 한도와 최소 준비시간을 확인해 주세요.');
+  const applied=[];
+  if(orderRules?.unavailable)warnings.push('저장된 공방 기준을 읽지 못했습니다. 기준을 확인해 주세요.');
+  if(orderRules?.planUnavailable)warnings.push('사업계획서를 읽지 못했습니다. 가게 조건을 확인하고 다시 정리해 주세요.');
+  if(!orderRules?.planUnavailable&&orderRules?.leadHours!=null){
+    if(prep&&lead!==orderRules.leadHours){
+      warnings.push('사업계획서의 최소 준비시간과 내 공방 기준이 다릅니다. 예약 조건을 확인해 주세요.');
+      lead=-1;
+    }else{
+      lead=orderRules.leadHours;
+      applied.push('최소 준비시간 '+lead+'시간');
+    }
+  }
+  if(!orderRules?.planUnavailable&&orderRules?.freeLetters!=null){
+    const free=orderRules.freeLetters;
+    const extra=rule('레터링 추가금');
+    // A fixed zero price and a finite free allowance disagree, as do
+    // a fixed positive charge and a positive free allowance.
+    if(extra&&(free>0||!/^(?:[1-9]\d{0,7}|[1-9]\d{0,2}(?:,\d{3}){1,2})\s*원$/.test(extra))){
+      warnings.push('사업계획서의 레터링 추가금과 무료 기준을 먼저 대조해 주세요.');
+    }else if(f.lettering&&f.lettering!=='없음'){
+      const n=[...new Intl.Segmenter('ko',{granularity:'grapheme'}).segment(f.lettering)].length;
+      if(n>free)warnings.push('레터링이 '+n+'자로 무료 기준 '+free+'자를 넘습니다. 추가 비용을 확인해 주세요.');
+      else applied.push('레터링 '+n+'자 (무료 '+free+'자까지)');
+    }
+  }
   let deadline=0;
   if(validDay(date)){
     const closed=off.split(/[,/\s]+/).filter(Boolean);
@@ -128,6 +153,6 @@ function shopNote(note,text,{canon={},facts,tables={},today,nowHHmm}={}){
     if(hints?.extra||extras.test(unquoted))amount=0;
   }
   const review=!!(note.review||warnings.length);
-  return {fields:f,date,time,count,amount:review?0:amount,limit,dayLimit,deadline,warnings,review};
+  return {fields:f,date,time,count,amount:review?0:amount,limit,dayLimit,deadline,warnings,review,...(applied.length?{applied}:{})};
 }
 module.exports={shopNote,menu,validDay,minute,oddQuantity,menuHints};

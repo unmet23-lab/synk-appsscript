@@ -9,6 +9,7 @@ const won=n=>n.toLocaleString('ko-KR')+'원';
 const setup=ctx=>mark(ctx.canon.products,ctx.canon.pricing,ctx.canon.industry,ctx.canon.oneLiner,
   ctx.tables.예약가능,[...(ctx.facts||[])].filter(([k])=>['영업시간','휴무일','최소 준비시간','시간당 제작 한도','하루 제작 한도','레터링 추가금'].includes(k)));
 const active=s=>['reserved','paid','picked'].includes(s?.stage);
+const shopSettings=(ctx,t)=>t.orderRules?mark(setup(ctx),t.orderRules):setup(ctx);
 const label={quoted:'견적 전달',reserved:'예약 확인',paid:'전액 입금 확인',picked:'픽업 완료'};
 const same=(rows,ref)=>(rows||[]).filter(r=>r.건번호===ref);
 
@@ -53,11 +54,11 @@ function take(ctx,item,booked){
   const key='order_'+mark(t.boxId,t.id);
   if(!t.orderFields||!cakeShop(ctx.canon))return;
   const body=t.evidence||t.request||'';
-  const note=shopNote({fields:t.orderFields,hints:proof?.hints},body,ctx);
+  const note=shopNote({fields:t.orderFields,hints:proof?.hints},body,{...ctx,orderRules:t.orderRules});
   const {date,time,count,amount,limit,deadline}=note;
   const slot=date+' '+time.slice(0,2);
   const stamp=mark(ref,t.boxId,t.id,t.evidenceId,t.lastAt,t.subject,proof,body,note.fields,date,time,amount,
-    setup(ctx),
+    shopSettings(ctx,t),
     same(ctx.tables.문의,ref).map(r=>ctx.mailProof?.get(r.문의번호)));
   card.orderStamp=stamp;
   const conflict=capacity(booked,key,note);
@@ -88,7 +89,7 @@ function take(ctx,item,booked){
   const f=note.fields;
   const terms=[f.flavor,f.size,f.count,date,time].join(' ')+' / '+won(amount);
   const seed={stamp,ref,slot,count,amount,date,time,deadline,limit,dayLimit:note.dayLimit,quotedDay:ctx.today,
-    original:proof.exact,party:proof.party,settings:setup(ctx),
+    original:proof.exact,party:proof.party,settings:shopSettings(ctx,t),
     originalId:mark(t.evidenceId),evidence:mark(t.evidenceId,t.orderFields),menuEvidence:proof.hints?mark(proof.hints):'',
     item:f.flavor+' '+f.size,channel:channel(t),store:mark(t.boxId)};
   const quote=terms+'\n레터링 '+f.lettering+'\n제작 가능 여부와 추가 비용을 확인한 후 안내해 주세요.';
@@ -134,7 +135,7 @@ function progress(ctx,cards,key,saved,booked){
     t.status==='review'&&t.orderFields&&Object.keys(t.orderFields).length===0);
   const evidence=mark(saved.stamp,t.evidenceId,source.proof,t.lastAt,t.activityId,t.status);
   card.orderStamp=evidence;
-  const settings=setup(ctx);
+  const settings=shopSettings(ctx,t);
   const changed=saved.settings!==settings;
   // A new cutoff cannot erase a reservation that the owner already accepted.
   const past=active(saved)&&t.orderRuleCheck&&sameMail&&!t.activityId&&(!t.repliedSinceRequest||source.proof.supplement);

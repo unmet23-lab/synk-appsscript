@@ -140,7 +140,7 @@ function describe(note){
   }
   const check=note.review?'조건을 원문에서 먼저 확인해 주세요.':
     missing.length?'확인할 항목은 '+joinKorean(missing)+'입니다.':'여섯 항목이 모두 있습니다. 제작 가능 여부와 금액을 확인해 주세요.';
-  const summary=[...(note.warnings||[]),check,found.join(' / ')].filter(Boolean).join('  ');
+  const summary=[...(note.warnings||[]),check,found.join(' / '),...(note.applied||[])].filter(Boolean).join('  ');
   const draft=note.review?'':'안녕하세요. 케이크 문의 감사합니다. '+(missing.length?
     '희망하시는 '+joinKorean(missing)+'만 알려 주실 수 있을까요?'+(missing.includes(labels.lettering)?' 레터링이 필요 없으시면 없다고 적어 주세요.':''):
     '보내 주신 주문 내용을 확인했습니다. 제작 가능 여부와 금액을 확인한 뒤 안내드리겠습니다.');
