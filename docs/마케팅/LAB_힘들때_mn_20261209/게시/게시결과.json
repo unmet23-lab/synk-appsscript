@@ -43,7 +43,7 @@
     },
     {
       "계정": "lab-tiktok",
-      "상태": "예약됨",
+      "상태": "게시됨",
       "시각": "2026-12-13T21:00:00+09:00",
       "방법": "ego Profile 8 · TikTok Studio",
       "주소": "https://www.tiktok.com/@synk.mn/video/7717480227412151560",
@@ -51,8 +51,9 @@
       "지문": "5ca35be4ee81e397bffd1ff0741e7d95943c3aa32fe10f5d82071509b51a9703",
       "표지": "docs/마케팅/LAB_힘들때_mn_20261209/게시/01-ig-fb-mn/cover.png",
       "AI표시": true,
-      "확인": "TikTok Studio 예약 목록 확인(Dec 13, 9:00 PM GMT+9 Seoul · Content check lite No issues found · 표지 차이 0.3)",
-      "편ID": "LAB_힘들때_mn_20261209"
+      "확인": "12-14 15:33 로그인 없이 틱톡 공개 oembed가 이 영상으로 답함",
+      "편ID": "LAB_힘들때_mn_20261209",
+      "기록시각": "2026-12-14T06:34:31.199Z"
     }
   ]
 }
