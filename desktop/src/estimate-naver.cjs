@@ -688,7 +688,7 @@ function mailTreeMarkup(raw, reasons) {
   return {markup,uncertainStyles};
 }
 
-function htmlText(html, unattributed, original=false, relatedImages=null) {
+function htmlText(html, unattributed, original=false, relatedImages=null, includeImageLabels=true) {
   const raw=String(html||'');
   let {markup,uncertainStyles}=mailTreeMarkup(raw,unattributed);
   if (/\s(?:style|hidden|aria-hidden)(?=[\s=/>])/iu.test(markup)) {
@@ -759,7 +759,7 @@ function htmlText(html, unattributed, original=false, relatedImages=null) {
       (inQuotedMail || decorative ? relatedImages.decorative : relatedImages.informative).add(id);
     }
     if(!inQuotedMail && label)unattributed?.push(ALT_REVIEW);
-    return original && label ? ' '+label.replace(/</gu,'&lt;').replace(/>/gu,'&gt;')+' ' : ' ';
+    return original && includeImageLabels && label ? ' '+label.replace(/</gu,'&lt;').replace(/>/gu,'&gt;')+' ' : ' ';
   }
   return visibleHtmlText(mailQuoteBlocks(markup,unattributed,original,renderImage));
 }

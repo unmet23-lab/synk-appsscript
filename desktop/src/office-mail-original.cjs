@@ -9,18 +9,20 @@ const header=(part,name)=>String(part?.headers?.find(h=>h?.name?.toLowerCase()==
 const clean=s=>s.replace(/[\x00-\x08\x0b-\x1f\u200b-\u200f\u202a-\u202e\u2060-\u2069\ufeff]/gu,'').trim();
 function valid(ok){if(!ok)throw fail('MAIL_NETWORK');}
 
-function readable(text,html=false){
+function readable(text,html=false,review){
   valid(typeof text==='string'&&text.length<=400_000);
   if(html){
     const warnings=[];
-    text=require('./estimate-naver.cjs').htmlText(text,warnings,true);
-    valid(!warnings.length);
+    // 삽입 그림과 대체 문구는 읽지 않는다. 글의 표시 여부가 불분명하면 분류에도 표시한다.
+    const {htmlText,isImageWarning}=require('./estimate-naver.cjs');
+    text=htmlText(text,warnings,true,null,false);
+    if(warnings.some(w=>!isImageWarning(w)))review.uncertainHtml=true;
   }
   valid(text.length<=MAX_TEXT&&!text.includes('\uFFFD'));
   text=clean(text);
   return text;
 }
-function mimeText(p,depth=0) {
+function mimeText(p,review,depth=0) {
   valid(p&&depth<=15);
   const type=String(p.mimeType||'').toLowerCase();
   if(p.filename||/^\s*attachment\b/i.test(header(p,'content-disposition')))return null;
@@ -29,20 +31,20 @@ function mimeText(p,depth=0) {
     if(type==='multipart/alternative'){
       const plain=p.parts.find(x=>x?.mimeType?.toLowerCase()==='text/plain'&&!x.filename&&x?.body?.size!==0&&!/^\s*attachment\b/i.test(header(x,'content-disposition')));
       if(plain){
-        const body=mimeText(plain,depth+1);
+        const body=mimeText(plain,review,depth+1);
         if(body)return body;
       }
       // 일정 초대나 동적 메일에 덧붙인 특수 형식보다 읽을 수 있는 HTML을 선택한다.
       const html=p.parts.find(x=>/^(?:text\/html|multipart\/related)$/i.test(x?.mimeType)&&
         !x.filename&&!/^\s*attachment\b/i.test(header(x,'content-disposition')));
-      if(html)return mimeText(html,depth+1);
+      if(html)return mimeText(html,review,depth+1);
       if(plain||p.parts.some(x=>x.mimeType==='text/plain'&&x.body?.size===0))return '';
       throw fail('MAIL_NETWORK');
     }
     // 반송 고지의 기계 판독용 상태와 첨부된 원본은 새로운 요청으로 읽지 않는다.
     const parts=type==='multipart/report'?p.parts.slice(0,1):p.parts;
     const texts=parts.filter(x=>!/^(?:message\/|text\/(?:rfc822-headers|calendar|x-amp-html)$)/i.test(x?.mimeType))
-      .map(x=>mimeText(x,depth+1)).filter(Boolean);
+      .map(x=>mimeText(x,review,depth+1)).filter(Boolean);
     return texts.length?readable(texts.join('\n')):null;
   }
   if(!['text/plain','text/html'].includes(type)){
@@ -57,7 +59,7 @@ function mimeText(p,depth=0) {
   const charset=/\bcharset\s*=\s*["']?([^\s;"']+)/i.exec(header(p,'content-type'))?.[1]||'utf-8';
   const decoded=require('./estimate-naver.cjs').decodeBytes(bytes,charset);
   valid(!decoded.doubtful);
-  return readable(decoded.text,type==='text/html');
+  return readable(decoded.text,type==='text/html',review);
 }
 const gmail='https://gmail.googleapis.com/gmail/v1/users/me/';
 const allowed=m=>!(m.labelIds||[]).some(l=>['DRAFT','TRASH','SPAM'].includes(l));
@@ -70,7 +72,7 @@ async function bodyOf(row,get){
     valid(gmailId(row.sourceId));
     const m=await get(gmail+'messages/'+row.sourceId+'?format=full&fields=id,threadId,labelIds,internalDate,payload');
     valid(m.id===row.sourceId&&m.threadId===row.thread&&allowed(m)&&sent(m)===(row.folder==='sent')&&+m.internalDate===Date.parse(row.date));
-    const text=mimeText(m.payload)??'';
+    const text=mimeText(m.payload,row)??'';
     if(row.related){
       row.subject=field(header(m.payload,'subject'))||'제목 없음';
       row.from=field(header(m.payload,'from'));
@@ -85,7 +87,7 @@ async function bodyOf(row,get){
     Date.parse(row.folder==='sent'?m.sentDateTime:m.receivedDateTime)===Date.parse(row.date));
   const type=m.body?.contentType?.toLowerCase();
   valid(type==='text'||type==='html');
-  return {text:readable(m.body.content,type==='html'),autoReply:automatic(m.internetMessageHeaders)};
+  return {text:readable(m.body.content,type==='html',row),autoReply:automatic(m.internetMessageHeaders)};
 }
 
 // 대화에서 먼저 번호와 시각만 확인한다. 보관된 수신도 연결하되 기간 밖 본문은 가져오지 않는다.

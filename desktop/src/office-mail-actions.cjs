@@ -17,9 +17,11 @@ function authored(text){
 
 // 수신 거부에 쓰는 회신인지 해당 절의 앞뒤에서 확인한다. 같은 문장의 거래 요청은 남긴다.
 function stripOptOut(line){
-  return line.replace(/\b(?:please\s+)?(?:reply|respond|let (?:us|me) know)\b/gi,(verb,index)=>{
-    const before=line.slice(Math.max(0,index-150),index);
-    const after=line.slice(index+verb.length,index+verb.length+150);
+  // 수신 거부 링크의 질문만 지운다. 같은 줄 앞뒤에 있는 업무 질문은 남긴다.
+  const cleaned=line.replace(/\bstop (?:these|receiving these) e-?mails\s*[?？]|(?:이런|이러한|이)\s*(?:이메일|메일)(?:을|를)?\s*(?:더\s*이상\s*)?받고\s*싶지\s*않으세요\s*[?？]/gi,'. ');
+  return cleaned.replace(/\b(?:please\s+)?(?:reply|respond|let (?:us|me) know)\b/gi,(verb,index)=>{
+    const before=cleaned.slice(Math.max(0,index-150),index);
+    const after=cleaned.slice(index+verb.length,index+verb.length+150);
     const purpose=/\b(?:to (?:opt[ -]out|unsubscribe|stop receiving)|(?:if you (?:would |do )?(?:prefer |like |want )?(?:not to (?:receive|hear)|to stop receiving|are not interested|(?:to )?unsubscribe|(?:to )?opt[ -]out)))[^.!?;]{0,65}$/i;
     const replyCode=/^\s+(?:(?:with|saying)\s+)?["'“‘]?(?:stop|unsubscribe|opt[ -]out|no(?!\s+later\b))\b/i;
     const end=/^\s+(?:to this (?:e-?mail|message)\s+)?(?:to (?:unsubscribe|opt[ -]out|stop)|if you (?:would like|want) (?:me|us) to stop|if you (?:want|would like) to (?:opt[ -]out|unsubscribe))\b/i;
@@ -58,7 +60,7 @@ function decide(row,at){
   const admin=/admin console|관리자? 콘솔|관리 콘솔/i.test(all)&&/action advised|권장|정책을 설정|설정을 검토|review and configure/i.test(all);
   const publish=/approval queue|before approving|승인.{0,22}보완|등록.{0,18}보완|반려.{0,30}수정|missing details|승인.{0,20}추가 정보/i.test(all);
   const queue=/editorial queue|심사.{0,8}(?:대기|접수)|nothing else you need to send|추가.{0,15}보내실 필요/i.test(all);
-  const pitch=/upvotes?|고객 유치|상품 소개|list (?:your|on)|listing fee|free to post|free (?:submission|listing)|reply stop|(?:invite|invitation).{0,65}list|discount|save \$|do.?follow|backlink|seo\b|search angles|competitor[s ]|newsletter|광고|홍보 제안|뉴스레터/i.test(subject+' '+t);
+  const pitch=/upvotes?|고객 유치|상품 소개|list (?:your|on)|\blisting\b[^.!?\n]{0,65}\bis free\b|listing fee|free to post|free (?:submission|listing)|reply stop|(?:invite|invitation).{0,65}list|discount|save \$|do.?follow|backlink|seo\b|search angles|competitor[s ]|newsletter|광고|홍보 제안|뉴스레터/i.test(subject+' '+t);
   const coverage=/editorial write.up|(?:cover|feature|article|interview).{0,65}(?:article|interested|like me|write.up)|put something together on this|기사.{0,18}(?:제안|작성|소개|다루|게재)|취재|인터뷰.{0,12}(?:제안|의향|가능)/i.test(all);
   const contact=/right (?:person|contact) to (?:talk|speak)|are you the right person|담당자.{0,10}(?:맞|연결)/i.test(t);
   const invite=/would you be interested in joining|등록.{0,15}(?:초대|관심 있으)/i.test(t);
@@ -131,7 +133,7 @@ function assessed(thread,at,{evidence,authoredText,awaitsResponse,categoryOf,inc
       .split(/(?:^|\n)[ \t]*(?:(?:(?:best|kind|warm|warmest)\s+)?regards\b|sincerely\b|best wishes\b|best\s*[,!]|(?:[가-힣]{2,4}\s+)?(?:드림|배상|올림)(?=[\s,.!]|$)|(?:confidentiality|privacy|legal)\s+(?:notice|disclaimer)\b|this (?:e-?mail|message) (?:and any attachments )?(?:is|may contain) (?:confidential|intended)|본\s*(?:메일|이메일|전자우편).{0,45}(?:기밀|비밀|수신인|수신자|무단))/i,1)[0].trim();
     // 긴 발신에도 서명 앞에서 실제 답변을 확인해야 한다.
     let confidence='signature';
-    if(!m.autoReply){
+    if(!m.autoReply&&!m.uncertainHtml){
       // 중간을 잘라 서명의 뒷부분을 독립된 회신으로 오인하지 않는다.
       confidence=evidence({...msg,snippet:text.slice(0,3800)});
     }
@@ -177,6 +179,10 @@ function assessed(thread,at,{evidence,authoredText,awaitsResponse,categoryOf,inc
   }
   if(row.original===''&&!tags.length&&status==='확인'){
     summary='텍스트 본문이 없는 메일입니다.';reason='첨부 파일이나 이미지가 있는지 직접 확인하세요.';
+  }
+  if(thread.some(m=>m.uncertainHtml&&(m.folder==='inbox'||!m.autoReply))){
+    if(!tags.includes('확인')&&status!=='확인')tags.push('확인');
+    reason+=' 서식에 따라 보이는 글이 다를 수 있으니 원문을 확인하세요.';
   }
   if(failed||tied||incomplete){
     tags=[...new Set([status,...tags].filter(s=>[urgent,reply,optional,direct].includes(s)))];

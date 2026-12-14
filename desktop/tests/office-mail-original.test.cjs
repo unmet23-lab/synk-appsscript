@@ -361,3 +361,48 @@ test('Gmail 원문 한도에 걸린 네 작업은 대기를 공유하고 성공�
     }
   }
 });
+test('본문에 로고나 추적용 그림이 있어도 작업 요청은 읽고 그림의 대체 문구와 인용은 배제',async()=>{
+  const received=stamp(-3,['INBOX']);
+  const html='<div>포털에서 신청서를 제출해 주세요.</div><img src="https://invalid.test/a" alt="Please reply"><blockquote type="cite">답장 부탁드립니다.</blockquote>';
+  const calls=[];
+  const r=await load(async url=>{
+    calls.push(url.hostname);
+    return response(url.pathname.includes('threads/')?{id:'123',messages:[received]}:{...received,payload:part(html,'text/html')});
+  },[msg(undefined)]);
+  assert.deepEqual(calls,['gmail.googleapis.com','gmail.googleapis.com']);
+  assert.deepEqual(labels(r.items[0]),['직접 처리']);assert.deepEqual(r.originals,{read:1,total:1});
+  assert.doesNotMatch(JSON.stringify(r),/invalid.test|신청서를|Please reply/);
+});
+test('그림 서명과 자동 회신, 표시 여부가 불명확한 발신은 수신 요청을 닫지 않는다',async()=>{
+  const received=stamp(-3),sent=stamp(-1,['SENT']);
+  for(const [html,auto,check] of [
+    ['<p>Kim</p><img alt="I have sent the documents today.">',false,false],
+    ['<p>등록했습니다.</p><img src="cid:logo">',true,false],
+    ['<style>.old{display:none}</style><div class="old">첨부 서류 모두 전달했습니다.</div>',false,true]
+  ]){
+    const r=await load(async url=>response(url.pathname.includes('threads/')?{id:'123',messages:[received,sent]}:
+      url.pathname.endsWith('/999')?{...sent,payload:{...part(html,'text/html'),headers:auto?[{name:'Auto-Submitted',value:'auto-replied'}]:[]}}:
+      {...received,payload:part('Please reply with the quote.')}));
+    assert.deepEqual(r.originals,{read:2,total:2});assert.equal(r.items[0].status,'답장 필요');
+    assert.equal(r.items[0].tags.includes('확인'),check);
+  }
+});
+test('표시가 불확실한 HTML의 요청은 본문을 버리지 않고 원문 확인도 안내',async()=>{
+  const received=stamp(-3,['INBOX']);
+  const html='<style>.a{color:blue}</style><div>신청서를 포털에서 제출해 주세요. 제출 후 답장해 주세요.</div><img alt="logo">';
+  const r=await load(async url=>response(url.pathname.includes('threads/')?{id:'123',messages:[received]}:{...received,payload:part(html,'text/html')}),[msg(undefined)]);
+  assert.deepEqual(r.originals,{read:1,total:1});assert.deepEqual(labels(r.items[0]),['직접 처리','답장 필요','확인']);
+  assert.match(r.items[0].reason,/서식/);
+});
+test('수신 거부용 질문과 거래 요청을 한 줄 안에서도 구별',()=>{
+  for(const footer of ['Stop these emails?','이런 메일을 더 이상 받고 싶지 않으세요?']){
+    assert.equal(one(msg('Listing a product is free. '+footer)).status,'참고');
+    assert.equal(one(msg('구독이 곧 끝나요. '+footer)).status,'참고');
+    assert.equal(one(msg('구독이 곧 끝나요. '+footer+' Please reply to unsubscribe.')).status,'참고');
+    assert.equal(one(msg('구독이 곧 끝나요. '+footer+' Please reply with the address.')).status,'답장 필요');
+    assert.equal(one(msg('납기가 언제인지 알려주세요. '+footer)).status,'답장 필요');
+    assert.equal(one(msg(footer+' Please send a quote for 10 units.')).status,'답장 필요');
+    assert.equal(one(msg('To opt-out: '+footer+' Please reply by tomorrow.')).status,'답장 필요');
+    assert.equal(one(msg(footer+' Reply soon to stop. Please reply by tomorrow.')).status,'답장 필요');
+  }
+});
