@@ -73,7 +73,10 @@ test('현재 — CORTEX 지도에서 주제별 원문과 구판 주소가 한 �
   };
   for (const [절, 낱말] of Object.entries(대응)) {
     const 직접 = 읽기('지정', ['docs/' + 정본 + 절]);
-    for (const 말 of 낱말) assert.equal(읽기(말).지문, 직접.지문, 말);
+    for (const 말 of 낱말) {
+      assert.equal(읽기(말).지문, 직접.지문, 말);
+      if (절 && !말.startsWith('CORTEX ')) assert.equal(읽기('CORTEX ' + 말).지문, 직접.지문, 'CORTEX ' + 말);
+    }
   }
   assert.equal(읽기('이전', ['docs/' + 통합[1] + '#2-2']).지문, 읽기('판단모델').지문);
 });
@@ -180,15 +183,33 @@ test('현재 — 옛 사본의 상대·절대 원문도 공용 작업본을 읽�
   fs.writeFileSync(path.join(옛, 파일),'# 정본\n## 현재\n받은 판 C\n');
   const 신설 = 'docs/새자료.md';
   fs.writeFileSync(path.join(옛, 신설), '# 새 자료\n## 현재\n첫 판\n## 보관\n' + '가'.repeat(400000));
-  git(옛, 'add', 신설); git(옛, 'rm', 'docs/예전.md'); git(옛,'commit','-am','변경');
-  git(뿌리,'update-ref','refs/remotes/origin/master',git(옛,'rev-parse','HEAD'));
+  const 지도 = 'docs/문서_지도.md';
+  fs.writeFileSync(path.join(옛, 지도), '<!-- 통합한 원문 [옛안.md](새자료.md) -->\n| 시험 | [시험](새자료.md#현재) |\n');
+  git(옛, 'add', 신설, 지도); git(옛, 'rm', 'docs/예전.md'); git(옛,'commit','-am','변경');
+  const 원격 = 'refs/remotes/origin/master', 받은 = git(옛,'rev-parse','HEAD');
+  git(뿌리,'update-ref',원격,받은);
   assert.throws(읽기, /겹칩니다/);
   fs.writeFileSync(p,'# 정본\n## 현재\n시험 A\n');
   assert.equal(읽기().발췌[0].글, '받은 판 C');
   assert.equal(읽기(신설).발췌[0].글, '첫 판');
+  assert.equal(읽기('docs/옛안.md').발췌[0].글, '첫 판');
+  assert.equal(현재찾기(옛, ['시험']).원문[0].지문, 읽기('docs/옛안.md').지문);
+  assert.equal(fs.existsSync(path.join(뿌리, 지도)), false);
   assert.throws(() => 읽기('docs/예전.md'), /원문을 삭제/);
+  // 지도에서 원문으로 넘어가는 순간 원격 참조가 바뀌어도 한 검색 안에서 두 판을 섞지 않는다.
+  const 읽기전 = fs.readFileSync;
+  const 중간갱신 = t.mock.method(fs, 'readFileSync', (경로, ...args) => {
+    if (경로 === path.join(fs.realpathSync(뿌리), 신설)) git(뿌리, 'update-ref', 원격, 'HEAD');
+    return 읽기전(경로, ...args);
+  });
+  try { assert.equal(현재찾기(옛, ['시험']).원문[0].발췌[0].글, '첫 판'); }
+  finally { 중간갱신.mock.restore(); }
+  assert.equal(읽기().발췌[0].글, '시험 A');
+  git(뿌리,'update-ref',원격,받은);
   fs.writeFileSync(path.join(뿌리, 신설), '# 새 자료\n## 현재\n동시 초안\n');
   assert.throws(() => 읽기(신설), /겹칩니다/);
+  fs.writeFileSync(path.join(뿌리, 지도), '<!-- 통합한 원문 [옛안.md](정본.md) -->\n');
+  assert.throws(() => 읽기('docs/옛안.md'), /겹칩니다/);
 });
 const 긴글 = (n) => '가나다라마바사아자차'.repeat(n / 10);
 

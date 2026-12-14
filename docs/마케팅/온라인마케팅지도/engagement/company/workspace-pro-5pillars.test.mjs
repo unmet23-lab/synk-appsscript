@@ -991,7 +991,7 @@ test('B1: pullPending:false 요청은 지시 · 카드 결정을 내려보내지
 
 test('A1: 상위 25% 결정 사유의 하이픈(날짜 · 범위)은 받고, 글 방향 뒤집기 문자는 400이다(CONTROL은 ASCII 이스케이프)',t=>{
   const source=readFileSync(join(here,'hit-followup.mjs'),'utf8');
-  const line=source.split('\n').find(row=>row.startsWith('const CONTROL='));
+  const line=source.split(/\r?\n/).find(row=>row.startsWith('const CONTROL='));
   assert.equal(line,String.raw`const CONTROL=/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f-\u009f\u200e\u200f\u202a-\u202e\u2066-\u2069]/;`);
   assert.doesNotMatch(source,/[\u200e\u200f\u202a-\u202e\u2066-\u2069]/,'보이지 않는 원시 제어 문자가 없다');
   const f=fixture(t,{cards:[hitCard('e3'),hitCard('e4')]});
