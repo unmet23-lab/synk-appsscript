@@ -1072,7 +1072,7 @@ function 신호중첩정제(신호) {
  * 적재. 파일기록 { file_key, sha256 }을 주면(검수 r3 P2-5) 같은 BEGIN IMMEDIATE 안에서 ingested_files를 먼저 확인 · 기록한다:
  * 같은 파일 · 같은 sha256이 이미 적재됐으면 아무것도 쓰지 않고 { 건너뜀: true }(동시 호출 두 번째도 여기서 막힌다).
  */
-async function 적재(줄들, { 상태폴더 = 기본상태폴더(), 날짜 = 오늘KST(), 경보날짜 = null, 마른 = false, fetch: f = null, 파일기록 = null, 이전적재있음 = false } = {}) {
+async function 적재(줄들, { 상태폴더 = 기본상태폴더(), 날짜 = 오늘KST(), 경보날짜 = null, 마른 = false, fetch: f = null, 파일기록 = null, 이전적재있음 = false, spoolDir } = {}) {
   if (!날짜만(날짜)) throw new 원장오류('BAD_DATE', `날짜 꼴이 틀렸다: ${날짜}`);
   // 정책 경보 날짜(검수 Astra r4 P1-9): 실제 처리일. 매일 동기화가 전날 원천 파일을 다시 읽을 때 오늘 날을 넘긴다(기본은 원천 날짜).
   const 경보일 = 날짜만(경보날짜) || 날짜;
@@ -1321,7 +1321,38 @@ async function 적재(줄들, { 상태폴더 = 기본상태폴더(), 날짜 = �
     // 돌려주는 사건 · 요약도 원장과 같은 정제를 거친다(--json에 원문이 새지 않게).
     return { 사건: Object.fromEntries(Object.entries(새).map(([k, 줄]) => [k, 줄.map(사건정제)])), 요약: 정제값(요약), 마른 };
   };
-  return 마른 ? 일(기억도구(상태폴더)) : 원장트랜잭션(상태폴더, 일);
+  if (마른) return 일(기억도구(상태폴더));
+  const 결과 = 원장트랜잭션(상태폴더, 일);
+  // 원장 잠금을 푼 뒤 새 사건이나 판정이 있는 회차만 포집한다.
+  try {
+    const 입력줄들 = Array.isArray(줄들) ? 줄들 : [];
+    const { 요약 } = 결과;
+    const frozenCount = 요약.동결 ?? 0, rejectedCount = 요약.거절.length, policyAlertCount = 요약.정책경보 ?? 0;
+    const 처리수 = 요약.입력 - (요약.기적재건너뜀 ?? 0);
+    const 차단수 = frozenCount + rejectedCount;
+    const 사건있음 = Object.values(결과?.사건 || {}).some(arr => Array.isArray(arr) && arr.length > 0);
+    if (!입력줄들.length || 처리수 <= 0 || (!사건있음 && !차단수 && !policyAlertCount)) return 결과;
+
+    const stateSnapshot = {
+      totalInputs: 요약.입력, newSignals: 요약.신호새로 ?? 0,
+      newBottlenecks: 요약.병목새로 ?? 0, newOpportunities: 요약.기회새로 ?? 0,
+    };
+    // 한 줄의 병목만 거절되고 신호나 기회는 등록될 수 있어 거절 건수로만 전체 차단을 판단하지 않는다.
+    const 등록있음 = 요약.신호새로 || 요약.전재묶음 || 요약.병목새로 || 요약.기회새로 || 요약.증거새로;
+    let route = 'admit_active';
+    if (policyAlertCount) route = policyAlertCount === 처리수 && !차단수 ? 'policy_alert' : 'mixed_batch';
+    else if (차단수) route = 등록있음 || 차단수 < 처리수 ? 'mixed_batch' : 'frozen_or_rejected';
+    const chosenAction = { route, frozenCount, policyAlertCount, fastTrackCount: 요약.급행실험 ?? 0, rejectedCount };
+    const 원천해시 = 입력줄들.map((줄, i) => 해시(줄?.원천id ?? 줄?.id ?? `줄${i + 1}`, 64)).sort();
+    const 수치 = Object.keys(요약).filter(k => Number.isFinite(요약[k])).sort().map(k => [k, 요약[k]]);
+    await require('./lib/고유학습포집.js').captureDecisionTrace({
+      spoolDir, source: 'shift_signal_triage', businessUnit: 'SHIFT', taskSignature: 'motif.shift_triage.verdict',
+      executionLayer: 'L0_CODE', provider: 'shift-deterministic-triage', stateSnapshot,
+      candidateActions: ['admit_active', 'frozen_or_rejected', 'policy_alert', 'mixed_batch'], chosenAction,
+      seed: `motif:shift_triage:${날짜만(날짜)}:${해시(JSON.stringify([수치, rejectedCount, 원천해시]), 64)}`,
+    });
+  } catch { /* 포집 실패와 무관하게 확정된 적재 결과를 돌려준다. */ }
+  return 결과;
 }
 
 function 동결판정(줄) { return 부서정의.동결판정(동결글(줄)); }
@@ -1385,6 +1416,7 @@ async function 주(argv) {
       상태폴더: 기본상태폴더(process.env, { 상태폴더: o.상태폴더 }), 날짜: o.날짜 || 오늘KST(), 마른: !!o.마른,
       fetch: o.공개조회 ? globalThis.fetch : null,
     });
+    try { await require('./lib/고유학습포집.js').flushLearningCaptures(); } catch {}
     r.요약.깨진줄 = 깨짐;
     if (o.json) console.log(JSON.stringify({ 요약: r.요약, 마른: r.마른 }, null, 2));
     else {

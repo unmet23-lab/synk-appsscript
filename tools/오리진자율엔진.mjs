@@ -812,7 +812,7 @@ function capsOf(store, day) {
   };
 }
 
-export async function main(argv, { log = console.log, env = process.env, now = Date.now(), repo = REPO } = {}) {
+export async function main(argv, { log = console.log, env = process.env, now = Date.now(), repo = REPO, spoolDir } = {}) {
   const cmd = argv[0];
   const json = argv.includes('--json');
   const dry = argv.includes('--드라이런');
@@ -837,6 +837,22 @@ export async function main(argv, { log = console.log, env = process.env, now = D
   const r = await runAutonomyCycle({ env, now, store, isolatedWorktree: !dry, metrics: input.metrics || {}, reactions: input.reactions || [], comprehension: input.comprehension || null, departments: input.departments || DEPARTMENTS, cards: input.cards || [], originalCards: input.originalCards ?? null, repo });
   if (!dry && r.mode !== 'manual_paused') {
     fs.appendFileSync(path.join(logDir, `${r.day}.jsonl`), JSON.stringify({ t: new Date(now).toISOString(), ...r }) + '\n');
+    try {
+      const { default: capture } = await import('./lib/고유학습포집.js');
+      const admittedCount = r.decisions.filter(d => d.status === 'ADMITTED').length;
+      const approvalRequiredCount = r.decisions.filter(d => d.status === 'APPROVAL_REQUIRED' || d.status === 'APPROVAL_REQUIRED_DEFERRED').length;
+      const route = approvalRequiredCount ? 'require_owner_approval' : admittedCount ? 'admit_autonomous' : 'idle_no_proposal';
+      const digest = sha256Hex(JSON.stringify(r.decisions.map(d => [d.cycle, d.status, d.ledger_key || ''])));
+      capture.captureDecisionTrace({
+        spoolDir, source: 'origin_autonomy_v3', businessUnit: 'CORE_OPS', taskSignature: 'motif.origin_autonomy.cycle',
+        executionLayer: 'L0_CODE', provider: 'origin-v3-kernel',
+        stateSnapshot: { day: r.day, totalDecisions: r.decisions.length, droppedCount: r.dropped.length },
+        candidateActions: ['admit_autonomous', 'require_owner_approval', 'idle_no_proposal'],
+        chosenAction: { route, admittedCount, approvalRequiredCount },
+        seed: `motif:origin_autonomy:${r.day}:${digest}`,
+      });
+      await capture.flushLearningCaptures();
+    } catch { /* 결정 로그는 이미 기록했다. */ }
   }
   if (json) log(JSON.stringify(r));
   else {

@@ -8,11 +8,12 @@
 //      --드라이런이거나 Supabase 자격이 없거나 불완전하면(URL만 있고 키 없음 등) 회차 전체가 드라이런이다(effectiveDryRun):
 //      그 도구의 --드라이런 --json(네트워크 · 스풀 변경 없음)으로 대기 건수만 세고, ② 청소도 셈만 하며, ④ 리포트 파일도 쓰지 않는다.
 //      끝 코드 0이어도 JSON의 ok가 true가 아니면 실패로 본다.
+//      실전에서는 이어서 원장 스크럽을 검증한다. 이 단계의 실패는 요약에만 남긴다.
 //   ② 만료 번들 청소 — tools/고유엔진증류팩.mjs 청소 --json으로 24시간 지난 로컬 추출 번들을 지운다(--드라이런이면 지우지 않고 셈만).
 //      이 자식에는 Supabase 자격 · 솔트 · 비밀 꼴 환경을 넘기지 않는다.
 //   ③ 스풀 · 엔진별 적격 현황 — seg-*.jsonl(본 스풀 · deferred/ · quarantine/)의 세그먼트 · 줄 수와 4대 고유 엔진별
 //      태스크 시그니처 · 실행 계층 · 기록 종류를 센다. 원문 · 자유 텍스트 칸은 한 바이트도 옮기지 않는다.
-//      시그니처는 닫힌 정본 목록(ALLOWED_TASK_SIGNATURES — 포집 다섯 곳과 고정 상수)에 있을 때만 이름을 싣고,
+//      시그니처는 닫힌 정본 목록(ALLOWED_TASK_SIGNATURES)에 있을 때만 이름을 싣고,
 //      그 밖의 값은 원문도 해시도 남기지 않고 고정 버킷 'unregistered' 하나로만 센다(꼴이 틀리면 invalidSignature).
 //      드레인 직전 · 직후 두 번 스냅샷을 떠서 엔진 상세는 직전 기준, eligibleSamples는 max(직전, 직후)로 둔다.
 //   ④ 리포트 — --출력 폴더에 weekly-<서울 날짜>.json과 latest.json을 임시 파일 + rename으로 원자 저장한다.
@@ -35,6 +36,7 @@ import { ENGINES, MIN_EFFECTIVE_SAMPLES, BUNDLE_PREFIX, isOwnBundle, isBundleExp
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 export const SCHEMA = 'synk-cortex-weekly-refinery/v1';
 export const DRAIN_TOOL = path.join(HERE, '원장드레인.mjs');
+export const SCRUB_TOOL = path.join(HERE, '원장스크럽검증.mjs');
 export const DISTILL_TOOL = path.join(HERE, '고유엔진증류팩.mjs');
 export const CHILD_TIMEOUT_MS = 60_000;
 const SEGMENT = /^seg-\d+-\d+\.jsonl$/;
@@ -52,7 +54,7 @@ const MAX_SIGNATURES = 50;
 const UNASSIGNED = 'unassigned';
 export const UNREGISTERED = 'unregistered';
 
-// 닫힌 정본 시그니처 — 포집 다섯 곳이 실제로 스풀에 쓰는 값(고유학습포집.js signatureSlug 결과)과 고정 상수만.
+// 닫힌 정본 시그니처 — 포집기가 실제로 스풀에 쓰는 값(고유학습포집.js signatureSlug 결과)과 고정 상수만.
 //   고르심장부.js  taste.goreusim.<단계들 slug>   맞대결심사.mjs  taste.pairwise.vote
 //   탈락컷보관.js  taste.rejected_cut.<DEFECTS slug>   검수묶음.mjs  guard.review.p0_resolved · p1_resolved
 //   게시성과.js(captureDelayedReward) → 원장드레인.mjs  marketing.post_perf.<REWARD_HORIZONS 소문자>
@@ -62,6 +64,8 @@ export const ALLOWED_TASK_SIGNATURES = new Set([
   'taste.pairwise.vote',
   ...['gaze', 'hand', 'logo', 'ratio', 'light', 'other'].map((s) => `taste.rejected_cut.${s}`),
   'guard.review.p0_resolved', 'guard.review.p1_resolved',
+  'fluency.locale_prefilter.verdict',
+  'motif.shift_triage.verdict', 'motif.phase0_eval.verdict', 'motif.origin_autonomy.cycle',
   ...['immediate', 'motif_zero_edit', 'd1_retention', 'd3_drama_transfer', 'd7_unassisted_transfer', 'd14_feature_outcome', 'level_audition',
     'offline_speech_success', 'funnel_conversion', 'ad_watch_72h', 'automation_zero_fault'].map((s) => `marketing.post_perf.${s}`),
   'ops.weekly_refinery',
@@ -289,13 +293,24 @@ function childEnv(env, homeDir) {
   return e;
 }
 
-// 청소 자식에는 Supabase 자격 · 솔트 · 그 밖의 비밀 꼴 환경을 하나도 넘기지 않는다(드레인 자식만 자격을 받는다)
+// 청소 자식에는 Supabase 자격 · 솔트 · 그 밖의 비밀 꼴 환경을 하나도 넘기지 않는다
 const SECRET_ENV = /SUPABASE|SECRET|TOKEN|PASSWORD|PASSWD|SALT|CREDENTIAL|PRIVATE|(?:^|_)KEY(?:$|_)|API_?KEY|AUTH|COOKIE|SESSION/i;
 export const SECRET_ENV_NAMES = Object.freeze(['SYNK_SUPABASE_URL', 'SYNK_SUPABASE_SERVICE_ROLE_KEY', 'SUPABASE_URL', 'SUPABASE_SERVICE_ROLE_KEY', 'SYNK_LEARNING_LOCAL_SALT']);
 export function purgeEnv(env, homeDir) {
   const e = childEnv(env, homeDir);
   for (const k of Object.keys(e)) if (SECRET_ENV.test(k)) delete e[k];
   for (const k of SECRET_ENV_NAMES) delete e[k];
+  return e;
+}
+
+const SCRUB_ENV_NAMES = [
+  'SYNK_SUPABASE_URL', 'SYNK_SUPABASE_SERVICE_ROLE_KEY', 'SUPABASE_URL', 'SUPABASE_SERVICE_ROLE_KEY',
+  'SUPABASE_ACCESS_TOKEN', 'SYNK_SUPABASE_ALLOWED_REFS', 'DRAMA_PILOT_PROJECT_REF', 'SUPABASE_PROJECT_REF',
+];
+function scrubEnv(env, homeDir) {
+  const src = env ?? process.env;
+  const e = purgeEnv(src, homeDir);
+  for (const k of SCRUB_ENV_NAMES) if (src[k] !== undefined) e[k] = src[k];
   return e;
 }
 
@@ -328,6 +343,25 @@ export function drainStep({ spoolDir, dryRun, env, homeDir, hasCredentials, run 
     drainMode, credentials,
     ok, exitCode: r.code, timedOut: r.timedOut, ...(r.spawnError ? { error: r.spawnError } : {}), stderrBytes: r.stderrBytes, result: drainSummary(r.json),
   };
+}
+
+// 자식의 임의 문자열은 이유 코드로도 옮기지 않는다.
+function scrubStep({ dryRun, env, homeDir, run = runNodeTool }) {
+  const summary = { ran: false, ok: true, verified: 0, excluded: 0, skippedReason: null };
+  if (dryRun) return { ...summary, skippedReason: 'dry_run' };
+  try {
+    // 기본 200행을 순서대로 반영하므로 한 행에 300ms가 걸려도 드레인용 60초 시한을 넘는다.
+    const r = run(SCRUB_TOOL, ['--json'], { env: scrubEnv(env, homeDir), timeoutMs: 240_000 });
+    const ok = r.code === 0 && !r.timedOut && !r.spawnError && r.json?.ok === true;
+    if (ok && r.json.skipped === true) {
+      return { ...summary, skippedReason: r.json.reason === 'no_management_token' ? 'no_management_token' : 'skipped' };
+    }
+    const count = n => Number.isSafeInteger(n) && n >= 0 && n <= 500 ? n : 0;
+    return { ...summary, ran: !r.spawnError, ok, verified: count(r.json?.verified), excluded: count(r.json?.excluded),
+      skippedReason: r.spawnError ? 'spawn_failed' : null };
+  } catch {
+    return { ...summary, ok: false, skippedReason: 'spawn_failed' };
+  }
 }
 
 /** ② 만료 로컬 번들 청소(--드라이런이면 지우지 않고 지울 개수만 센다) */
@@ -414,6 +448,7 @@ export function buildReport({ spoolDir, bundleDir, dryRun, env, homeDir, nowMs, 
   // 드레인 직전 스냅샷 — live 드레인이 본 스풀을 비워도 이번 회차가 본 표본을 잃지 않는다
   const pre = scanSpool(spoolDir);
   const drain = drainStep({ spoolDir, dryRun: mode.requestedDryRun, env, homeDir, hasCredentials: mode.hasCredentials, run });
+  const scrubVerification = scrubStep({ dryRun: effectiveDryRun, env, homeDir, run });
   const purge = purgeStep({ bundleDir, dryRun: effectiveDryRun, env, homeDir, nowMs, run });
   const spool = scanSpool(spoolDir);
   const engines = engineReadiness(pre.engines, spool.engines);
@@ -424,6 +459,7 @@ export function buildReport({ spoolDir, bundleDir, dryRun, env, homeDir, nowMs, 
     schema: SCHEMA, generatedAt: new Date(nowMs).toISOString(), date: seoulDate(nowMs), dryRun: effectiveDryRun, requestedDryRun: mode.requestedDryRun, drainMode: drain.drainMode,
     ok: drain.ok && purge.ok && !spool.problem && !pre.problem && Object.keys(folderErrors).length === 0,
     steps: { drain, purge },
+    scrubVerification,
     // spool 맨 위 칸은 드레인 뒤(지금 남은) 스풀, preDrain은 드레인 직전 스냅샷. 엔진 상세는 드레인 직전 기준(eligibleSamples = max)
     snapshotBasis: { spool: 'post_drain', engines: 'pre_drain', eligibleSamples: 'max_pre_post_drain' },
     spool: {

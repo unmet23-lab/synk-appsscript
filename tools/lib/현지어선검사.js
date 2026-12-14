@@ -114,7 +114,7 @@ const 한번최대 = 40;
  * → { ok, fallback, reason?, 확신: [줄…], System2: [줄…], L0불합격: [{ 줄, 사유 }], 점수: { id: score } }
  *   L0에서 걸린 줄은 L0불합격에도, System2에도 넣는다(정밀 검수 대상). 판단모델이 미가용이면 L0을 지난 줄도 전부 System2.
  */
-async function L1문법선필터(줄들, { 언어코드, decide, env = process.env, allowPaid = true, 연결 = require('./판단모델연결.js') } = {}) {
+async function L1문법선필터(줄들, { 언어코드, decide, env = process.env, allowPaid = true, 연결 = require('./판단모델연결.js'), spoolDir } = {}) {
   const 목록 = Array.isArray(줄들) ? 줄들 : [];
   const 글 = (z) => (typeof z === 'string' ? z : String(z?.글 ?? z?.번역 ?? ''));
   const 원 = (z) => (typeof z === 'string' ? '' : String(z?.원문 ?? ''));
@@ -125,7 +125,26 @@ async function L1문법선필터(줄들, { 언어코드, decide, env = process.e
   }
   const 기본 = { L0불합격, 점수: {} };
   const 모두System2 = (reason) => ({ ok: false, fallback: true, reason, ...기본, 확신: [], System2: [...L0불합격.map((x) => x.줄), ...지남] });
-  if (!지남.length) return { ok: true, fallback: false, ...기본, 확신: [], System2: L0불합격.map((x) => x.줄) };
+  async function 완료(result) {
+    if (!목록.length) return result;
+    try {
+      const { sha256Hex } = require('./cortex-common.cjs');
+      const 줄해시 = 목록.map(z => [sha256Hex(원(z)), sha256Hex(글(z))]);
+      const confidentCount = result.확신.length;
+      const route = confidentCount === 목록.length ? 'all_confident' : confidentCount ? 'mixed_route' : 'all_system2';
+      await require('./고유학습포집.js').captureDecisionTrace({
+        spoolDir, source: 'locale_grammar_prefilter', businessUnit: 'ACADEMY', taskSignature: 'fluency.locale_prefilter.verdict',
+        executionLayer: !지남.length ? 'L0_CODE' : result.ok ? 'L1_EXTERNAL_DECISION' : 'L2_SYSTEM2_LLM',
+        provider: !지남.length ? 'l0-locale-rule' : result.provider || 'system2-fallback',
+        stateSnapshot: { lang: 언어코드정리(언어코드) || 'unknown', totalLines: 목록.length, l0FailedCount: L0불합격.length },
+        candidateActions: ['all_confident', 'mixed_route', 'all_system2'],
+        chosenAction: { route, confidentCount, system2Count: result.System2.length },
+        seed: 'fluency:prefilter:' + sha256Hex(JSON.stringify([언어코드, 줄해시, route, confidentCount, result.System2.length])),
+      });
+    } catch { /* 포집 실패는 문법 판정에 영향을 주지 않는다. */ }
+    return result;
+  }
+  if (!지남.length) return 완료({ ok: true, fallback: false, ...기본, 확신: [], System2: L0불합격.map((x) => x.줄) });
   const 코드 = 언어코드정리(언어코드) || String(언어코드 ?? '').slice(0, 20);
   const 확신 = [], System2 = L0불합격.map((x) => x.줄);
   let provider = null;
@@ -138,7 +157,7 @@ async function L1문법선필터(줄들, { 언어코드, decide, env = process.e
     // allowPaid: false(구독 회차)면 브리지가 유료 키를 고르지 않는다(r3 GB4).
     const 답 = await 연결.tryDecideScore({ dataClass: 연결.PUBLIC, state: `현지어 문법 1차 채점(${코드})`, questions, decisionFn: decide, env,
       ...(allowPaid === false ? { allowPaid: false } : {}) });
-    if (!답?.ok) return 모두System2(답?.reason || 'decision_unavailable');
+    if (!답?.ok) return 완료(모두System2(답?.reason || 'decision_unavailable'));
     provider = 답.provider || provider;
     조각.forEach((z, j) => {
       const id = `l${i + j}`;
@@ -147,7 +166,7 @@ async function L1문법선필터(줄들, { 언어코드, decide, env = process.e
       if (typeof s === 'number' && s >= 확신문턱) 확신.push(z); else System2.push(z);
     });
   }
-  return { ok: true, fallback: false, provider, ...기본, 확신, System2 };
+  return 완료({ ok: true, fallback: false, provider, ...기본, 확신, System2 });
 }
 
 /**

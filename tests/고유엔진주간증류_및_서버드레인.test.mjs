@@ -191,15 +191,16 @@ test('주간증류: 자격이 있으면 실제 드레인(live)을 부르고 키 
   const run = (tool, args, { env }) => {
     calls.push([path.basename(tool), args, env.SYNK_SUPABASE_SERVICE_ROLE_KEY === SECRET]);
     if (tool === m.DRAIN_TOOL) return { code: 0, timedOut: false, spawnError: null, stderrBytes: 0, json: { ok: true, sent: 3, dropped: 0, deferred: 0, quarantined: 0, expired: 0, retained: 1, key: SECRET, reason: `${SECRET} https://x` } };
+    if (tool === m.SCRUB_TOOL) return { code: 0, timedOut: false, spawnError: null, stderrBytes: 0, json: { ok: true, skipped: true, reason: 'no_management_token', scanned: 0, verified: 0, excluded: 0 } };
     return { code: 0, timedOut: false, spawnError: null, stderrBytes: 0, json: { removed: [] } };
   };
   const logs = [];
   const code = await m.main(['--스풀', path.join(d, 'spool'), '--출력', path.join(d, 'out'), '--json'], { env: { ...FAKE_CREDS }, homeDir: d, log: (x) => logs.push(x), err: (x) => logs.push(x), run });
   assert.equal(code, 0);
-  assert.equal(calls[0][0], '원장드레인.mjs');
+  assert.deepEqual(calls.map(([name]) => name), ['원장드레인.mjs', '원장스크럽검증.mjs', '고유엔진증류팩.mjs']);
   assert.ok(!calls[0][1].includes('--드라이런') && calls[0][1].includes('--json'), '실제 드레인');
   assert.equal(calls[0][2], true, '자식에게는 환경으로 넘긴다');
-  assert.equal(calls[1][1][0], '청소');
+  assert.equal(calls[2][1][0], '청소');
   const rep = JSON.parse(logs.join('\n'));
   assert.deepEqual([rep.drainMode, rep.steps.drain.credentials, rep.steps.drain.result.sent, rep.steps.drain.result.retained, rep.steps.drain.result.reason], ['live', 'env', 3, 1, undefined]);
   for (const text of [logs.join('\n'), 읽(path.join(d, 'out', 'latest.json'))]) { assert.ok(!text.includes(SECRET)); assert.ok(!text.includes('abcdefgh')); }
@@ -208,24 +209,41 @@ test('주간증류: 자격이 있으면 실제 드레인(live)을 부르고 키 
   const half = [];
   assert.equal(await m.main(['--스풀', path.join(d, 'spool'), '--출력', path.join(d, 'half'), '--json'], { env: { SYNK_SUPABASE_URL: 'https://abcdefgh.supabase.co' }, homeDir: d, log: (x) => half.push(x), err: (x) => half.push(x), run }), 0);
   assert.ok(calls[0][1].includes('--드라이런'), '드레인 자식은 드라이런');
-  assert.equal(calls.length, 1, '청소 자식을 부르지 않는다(셈만)');
+  assert.equal(calls.length, 1, '드레인만 호출하고 스크럽과 청소는 건너뛴다');
   assert.equal(fs.existsSync(path.join(d, 'half')), false, '리포트 폴더를 만들지 않는다');
   const halfRep = JSON.parse(half.join('\n'));
   assert.deepEqual([halfRep.dryRun, halfRep.drainMode, halfRep.steps.purge.skipped], [true, 'dry_run_no_credentials', true]);
   assert.ok(['none', 'partial'].includes(halfRep.steps.drain.credentials), halfRep.steps.drain.credentials);
 });
 
-test('주간증류 GA2: 청소 자식에는 Supabase 자격 · 솔트 · 비밀 꼴 환경을 하나도 넘기지 않고, 드레인 자식만 자격을 받는다', async (t) => {
+test('주간증류는 env를 생략해도 스크럽을 실행하고 검증 건수를 보고한다', async t => {
+  const m = await imp('tools/고유엔진주간증류.mjs');
+  const d = tmp(t, 'default-env');
+  const calls = [];
+  const report = m.buildReport({
+    spoolDir: path.join(d, 'spool'), bundleDir: d, homeDir: d, nowMs: Date.now(), hasCredentials: true,
+    run(tool) {
+      calls.push(tool);
+      return { code: 0, json: tool === m.SCRUB_TOOL ? { ok: true, verified: 2, excluded: 1 } : { ok: true, removed: [] } };
+    },
+  });
+  assert.deepEqual(calls, [m.DRAIN_TOOL, m.SCRUB_TOOL, m.DISTILL_TOOL]);
+  assert.deepEqual(report.scrubVerification, { ran: true, ok: true, verified: 2, excluded: 1, skippedReason: null });
+});
+
+test('주간증류 GA2: 청소 자식에는 비밀값을 넘기지 않고 스크럽 자식에는 필요한 Supabase 자격만 넘긴다', async (t) => {
   const m = await imp('tools/고유엔진주간증류.mjs');
   const d = tmp(t, 'env');
   const seen = {};
   const run = (tool, args, { env }) => {
-    seen[tool === m.DRAIN_TOOL ? 'drain' : 'purge'] = env;
-    return { code: 0, timedOut: false, spawnError: null, stderrBytes: 0, json: tool === m.DRAIN_TOOL ? { ok: true } : { removed: [] } };
+    seen[tool === m.DRAIN_TOOL ? 'drain' : tool === m.SCRUB_TOOL ? 'scrub' : 'purge'] = env;
+    return { code: 0, timedOut: false, spawnError: null, stderrBytes: 0, json: tool === m.DISTILL_TOOL ? { removed: [] } : { ok: true } };
   };
   const env = { PATH: process.env.PATH ?? '', SYNK_SUPABASE_URL: 'https://abcdefgh.supabase.co', SYNK_SUPABASE_SERVICE_ROLE_KEY: SECRET, SUPABASE_URL: 'https://abcdefgh.supabase.co', SUPABASE_SERVICE_ROLE_KEY: SECRET, SYNK_LEARNING_LOCAL_SALT: SECRET, TELEGRAM_BOT_TOKEN: SECRET, OPENAI_API_KEY: SECRET };
   assert.equal(await m.main(['--스풀', path.join(d, 'spool'), '--출력', path.join(d, 'out')], { env, homeDir: d, log: () => {}, err: () => {}, run }), 0);
   assert.equal(seen.drain.SYNK_SUPABASE_SERVICE_ROLE_KEY, SECRET, '드레인은 자격을 받는다');
+  assert.equal(seen.scrub.SYNK_SUPABASE_SERVICE_ROLE_KEY, SECRET, '스크럽은 Supabase 자격을 받는다');
+  for (const k of ['SYNK_LEARNING_LOCAL_SALT', 'TELEGRAM_BOT_TOKEN', 'OPENAI_API_KEY']) assert.equal(seen.scrub[k], undefined, k);
   for (const k of ['SYNK_SUPABASE_URL', 'SYNK_SUPABASE_SERVICE_ROLE_KEY', 'SUPABASE_URL', 'SUPABASE_SERVICE_ROLE_KEY', 'SYNK_LEARNING_LOCAL_SALT', 'TELEGRAM_BOT_TOKEN', 'OPENAI_API_KEY']) assert.equal(seen.purge[k], undefined, k);
   assert.ok(!Object.values(seen.purge).includes(SECRET));
   assert.equal(seen.purge.PATH, env.PATH, '비밀이 아닌 환경은 남긴다');
@@ -259,21 +277,21 @@ test('주간증류 GA1 단위: 끊어 쓴 숫자열은 거부하고 짧은 숫�
   for (const s of ['marketing.post_perf.d7', 'taste.v2.round-12', 'guard.p0.2026', 'taste.sk-test-abcdefghijklmnopqrstuv', 'motif.policy.route']) assert.equal(sig(s), 'unregistered', s);
 });
 
-test('주간증류 GA1 · GA4: 정본 목록은 포집 다섯 곳의 실제 시그니처와 고정 상수뿐이다', async () => {
+test('주간증류 GA1 · GA4: 정본 목록은 포집기 아홉 곳의 실제 시그니처와 고정 상수뿐이다', async () => {
   const m = await imp('tools/고유엔진주간증류.mjs');
-  const { createRequire } = await import('node:module');
-  const req = createRequire(import.meta.url);
+  const req = (await import('node:module')).createRequire(import.meta.url);
   const { signatureSlug } = req(path.join(REPO, 'tools', 'lib', '고유학습포집.js'));
   const { 단계들 } = req(path.join(REPO, 'tools', '고르심장부.js'));
   const { DEFECTS } = req(path.join(REPO, 'tools', '탈락컷보관.js'));
   const horizons = /const REWARD_HORIZONS = new Set\(\[([^\]]+)\]\)/.exec(읽(path.join(REPO, 'tools', '원장드레인.mjs')))[1].match(/'([A-Z0-9_]+)'/g).map((x) => x.slice(1, -1));
   assert.ok(읽(path.join(REPO, 'tools', '맞대결심사.mjs')).includes("taskSignature: 'taste.pairwise.vote'"));
   assert.ok(읽(path.join(REPO, 'tools', '검수묶음.mjs')).includes("'guard.review.p0_resolved' : 'guard.review.p1_resolved'"));
-  const expected = new Set([
-    ...단계들.map((x) => signatureSlug(`taste.goreusim.${x}`)), signatureSlug('taste.pairwise.vote'),
-    ...DEFECTS.map((x) => signatureSlug(`taste.rejected_cut.${x}`)), 'guard.review.p0_resolved', 'guard.review.p1_resolved',
-    ...horizons.map((h) => `marketing.post_perf.${h.toLowerCase()}`), 'ops.weekly_refinery',
-  ]);
+  const captures = { 'lib/현지어선검사.js': 'fluency.locale_prefilter.verdict', 'SHIFT적재분류.js': 'motif.shift_triage.verdict',
+    '모티프선검증포집.mjs': 'motif.phase0_eval.verdict', '오리진자율엔진.mjs': 'motif.origin_autonomy.cycle' };
+  for (const [file, sig] of Object.entries(captures)) assert.ok(읽(path.join(REPO, 'tools', file)).includes(sig), `${file}에 ${sig} 누락`);
+  const expected = new Set([...Object.values(captures), signatureSlug('taste.pairwise.vote'), 'guard.review.p0_resolved', 'guard.review.p1_resolved',
+    ...단계들.map((x) => signatureSlug(`taste.goreusim.${x}`)), ...DEFECTS.map((x) => signatureSlug(`taste.rejected_cut.${x}`)),
+    ...horizons.map((h) => `marketing.post_perf.${h.toLowerCase()}`), 'ops.weekly_refinery']);
   assert.deepEqual([...m.ALLOWED_TASK_SIGNATURES].sort(), [...expected].sort());
 });
 
