@@ -71,7 +71,7 @@ test('홈페이지 이동 준비', async t => {
       for (const url of urls) {
         if (url === origin + start + 'shift/') continue;
         const css = url.slice(origin.length);
-        assert.match(css, /^\/(?:assets\/v13\/divisions|shift\/solio\/consult)\.css(?:\?v=[\w-]+)?$/);
+        assert.match(css, /^\/(?:assets\/v13\/(?:divisions|first)|shift\/solio\/consult)\.css(?:\?v=[\w-]+)?$/);
         assert.ok(html.includes('href="' + css + '"'));
       }
       assert.equal(page.url(), origin + start);

@@ -173,6 +173,54 @@ export function 반복확인(폴더, 장목록, 시작, 지금ms) {
   return 결과;
 }
 
+// 자발적으로 전달받은 후기의 승인 집계만 입력한다. 체험 횟수, 7일 사용과 30일 반복에는 더하지 않는다.
+const 체험이름 = new Map([['solio', '솔리오 주문 응대'], ['artist', '아티스트 연작'],
+  ['gift', '한글 이름 선물'], ['hotel', '호텔 응대 실습']]);
+
+export function 후기집계(자료, 지금ms) {
+  필드(자료, ['판', '집단']);
+  확인(자료.판 === 1 && Array.isArray(자료.집단) && 자료.집단.length <= 5000);
+  const 오늘 = 날짜(셈.한국날(지금ms)), 본것 = new Set(), 최신 = new Map();
+  for (const 행 of 자료.집단) {
+    필드(행, ['종류', '시작', '마감', '대상', '응답']);
+    const { 종류, 시작, 마감, 대상, 응답 } = 행;
+    const 키 = 종류 + '/' + 시작;
+    확인(체험이름.has(종류) && 날짜(시작) <= 날짜(마감) && 날짜(마감) < 오늘 && !본것.has(키));
+    본것.add(키);
+    확인(수(대상) && 대상 > 0 && 대상 <= 1000000 && 응답 && Object.getPrototypeOf(응답) === Object.prototype);
+    const 순간 = { A: 0, B: 0, N: 0 }, 이후 = { Y: 0, N: 0, X: 0, U: 0 };
+    let 응답수 = 0, 함께 = 0;
+    for (const [코드, 인원] of Object.entries(응답)) {
+      확인(/^[ABN][YNXU]$/.test(코드) && 수(인원) && 인원 <= 대상);
+      응답수 += 인원;
+      순간[코드[0]] += 인원;
+      이후[코드[1]] += 인원;
+      if (코드[0] !== 'N' && 코드[1] === 'Y') 함께 += 인원;
+    }
+    확인(응답수 <= 대상);
+    const 앞 = 최신.get(종류);
+    if (!앞 || 마감 > 앞.마감 || (마감 === 앞.마감 && 시작 > 앞.시작)) {
+      최신.set(종류, { 종류, 체험: 체험이름.get(종류), 시작, 마감, 대상, 응답수, 미응답: 대상 - 응답수, 순간, 이후, 함께 });
+    }
+  }
+  return [...최신.values()].sort((a,b) => a.종류.localeCompare(b.종류));
+}
+
+export function 후기확인(뿌리, 지금ms) {
+  if (!뿌리) return { 상태: '별도 실행', 집단: [] };
+  try {
+    let dir = 뿌리;
+    for (const name of ['.tmp', '오리진', '승인성과']) {
+      dir = path.join(dir, name);
+      확인(fs.lstatSync(dir).isDirectory());
+    }
+    const 집단 = 후기집계(작은파일(path.join(dir, '체험후기.json'), 1024 * 1024), 지금ms);
+    return { 상태: 집단.length ? '확인' : '승인 후기 없음', 집단 };
+  } catch (err) {
+    return { 상태: err.code === 'ENOENT' ? '승인 후기 없음' : '후기 집계 점검', 집단: [] };
+  }
+}
+
 export function 운영근거(뿌리, 표, 장목록, 시작, 지금ms) {
   if (!뿌리) return { 집계상태: '별도 실행', 관측: [], 반복: 빈검수('별도 실행') };
   const tmp = path.join(뿌리, '.tmp');

@@ -123,3 +123,23 @@ test('이름 한 글자를 새 단어에서 찾는 문제와 다음 연습 선�
     assert.deepEqual([실행.status, 실행.stdout], [2, '']);
   }
 });
+
+test('같은 날의 TOPIK 안내와 본체는 대표 결과 한 번만 보고하고, 다른 충돌은 유보한다', () => {
+  const r = 표본(7, 60, 12);
+  const make = suffix => ({ ...r.결과[0], 쪽: '/korean/topik-mock/', id: '261210-ACADEMY-topik-mock-' + suffix });
+  for (const pair of [['open', 'doors'], ['doors', 'open']]) {
+    const report = 보고하기({ ...r, 결과: pair.map(make) }, now, 표);
+    assert.equal(report.화면.length, 1);
+    assert.equal(report.화면[0].대표, make('open').id);
+    assert.match(글로(report), /시험 본체 한 번만 집계/);
+    assert.equal(report.화면[0].행동, 12);
+    assert.equal(report.후속수, 0);
+  }
+  const 변경 = [{ 총핵심행동: 11 }, { 측정대상: false }, { 시작일: '2026-12-03' }, { 창끝: '2026-12-10' }, { 총방문: 20 },
+    { 방문만: { 방문: 2 } }];
+  for (const other of [make('other'), ...변경.map(data => ({ ...make('doors'), ...data }))]) {
+    const report = 보고하기({ ...r, 결과: [make('open'), other] }, now, 표);
+    assert.equal(report.화면[0].상태, '측정 겹침');
+    assert.equal(report.화면[0].행동, null);
+  }
+});

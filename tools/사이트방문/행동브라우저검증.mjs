@@ -236,7 +236,11 @@ async function 화면시험(browser, 쪽, 모드, 접속경로 = 쪽, 대조 = f
       }
     } else if (쪽 === 진단) {
       // 고르기 네 번이면 결과가 열린다. 복사 거절은 행동 0건, 주 단추와 의뢰서 링크의 성공한 복사는 각각 1건이다.
-      for (const 칸 of ['cat:product', 'place:short', 'budget:b39', 'feel:hook']) await page.locator(`[data-key="${칸}"]`).click();
+      await page.locator('[data-key="cat:product"]').click();
+      await page.locator('[data-key="place:short"]').click();
+      // 공개 가격이 바뀌어도 15초 영상에 해당하는 예산 구간을 선택한다.
+      await page.locator('[data-key^="budget:b"]').filter({ hasText: '15초' }).click();
+      await page.locator('[data-key="feel:hook"]').click();
       await page.locator('#memo').waitFor({ state: 'attached' });
       const 복사 = page.getByRole('button', { name: '준비 메모 복사하기' });
       await 복사.click();
@@ -250,7 +254,7 @@ async function 화면시험(browser, 쪽, 모드, 접속경로 = 쪽, 대조 = f
       // 의뢰서 링크: 실제 주소와 새 탭 속성을 확인한다(외부 접속은 위 route와 click 막기로 로컬에서 끊는다).
       const 의뢰 = page.getByRole('link', { name: '준비 메모 복사하고 의뢰서 열기' });
       assert.deepEqual(await 의뢰.evaluate(a => [a.matches('a.request'), a.getAttribute('href'), a.getAttribute('target')]),
-        [true, 'https://workspace.synk.im/pulse-app/?start=request', '_blank']);
+        [true, 'https://workspace.synk.im/pulse-app/?start=request&fit_group=product&fit_channel=shorts&fit_pkg=s15&fit_win=impact', '_blank']);
       assert.ok(((await 의뢰.getAttribute('rel')) || '').split(/\s+/).includes('noopener'), '의뢰서 링크 rel=noopener');
       // 링크의 복사가 거절되면 행동은 늘지 않고 수동 복사 안내가 열린다.
       await page.evaluate(() => {
