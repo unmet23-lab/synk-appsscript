@@ -7,7 +7,8 @@
  * 키 값은 tools/lib/클로드키.js가 고르고 출력하지 않는다. 무료 크레딧 키 차례 그대로.
  */
 const crypto = require('node:crypto');
-const { decideYesNoBatch, containsSensitiveOrPii, decisionModelEnabled } = require('../lib/판단모델.js');
+const { containsSensitiveOrPii, decisionModelEnabled } = require('../lib/판단모델.js');
+const { tryDecideYesNoBatch } = require('../lib/판단모델연결.js');
 
 const 모델 = 'claude-opus-5-5';
 const 묶음크기 = 100;
@@ -152,7 +153,7 @@ async function 나누기({ 보내기, 종류, 설정, 항목, 캐시 = {}, 알�
   const 주제들 = 주제목록(종류, 설정);
   const 표 = {};
   const 남은 = [];
-  const 판정 = decisionModelEnabled() ? (판단기 ?? (설정?.판단모델사용 === true ? decideYesNoBatch : null)) : null;
+  const 판정 = decisionModelEnabled() ? (판단기 ?? (설정?.판단모델사용 === true ? tryDecideYesNoBatch : null)) : null;
   const 호출 = typeof 판정 === 'function' ? 판정 : 판정?.decideYesNoBatch?.bind(판정);
   const 질문 = 호출 && Object.fromEntries(주제들.map((t, i) => [
     'topic_' + i, '글에 다음 주제가 해당하는가? ' + t.이름 + ': ' + t.설명,
@@ -168,7 +169,8 @@ async function 나누기({ 보내기, 종류, 설정, 항목, 캐시 = {}, 알�
           const 글 = String(h.글).toWellFormed();
           const 공개 = 종류 === '광고' && !containsSensitiveOrPii(글);
           const r = await 호출({ state: { text: 글, industry: 설정?.업종 ?? '', kind: 종류 },
-            questions: 질문, role: '공개마케팅분류', dataClass: 공개 ? 'public_non_pii' : 'user_or_sensitive', provider: 'snap' });
+            questions: 질문, role: '공개마케팅분류', dataClass: 공개 ? 'public_non_pii' : 'user_or_sensitive', ...(공개 && { allowPaid: false }),
+            consentVerified: Array.isArray(설정?.국외처리동의) && 설정.국외처리동의.includes('snap') });
           if (r?.ok === true && !r.skipped) {
             const 점수 = Object.keys(질문).map((id) => r.answers?.[id]?.noul ?? r.answers?.[id]?.score);
             if (점수.every((s) => typeof s === 'number' && s >= 0 && s <= 1 && (s < 0.30 || s >= 0.65))) {

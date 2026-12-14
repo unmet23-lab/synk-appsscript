@@ -799,12 +799,48 @@ test('[A3, GA4, GA5] POSIX 원본 mode를 지키고 WAL과 대상 부모를 동�
     return fsyncSync(fd);
   };
   try {
-    const r = loop.commitWithWal({ repoRoot: repo, runId: 'fsync', entries });
+    // fs.openSync 감시는 같은 프로세스의 JS 구현만 볼 수 있다. 훅을 넣어 이 경로를 고정한다.
+    let observed = false;
+    const r = loop.commitWithWal({ repoRoot: repo, runId: 'fsync', entries,
+      __testBeforeCommitted: () => { observed = true; } });
+    assert.equal(observed, true);
     assert.equal(r.code, EXIT.PASS, JSON.stringify(r));
     assert.deepEqual(entries.slice(0, 2).map((e) => fs.statSync(path.join(repo, e.rel)).mode & 0o777), modes);
     for (const dir of [wal, path.dirname(wal), repo, path.join(repo, 'n')]) assert.ok(synced.includes(dir), dir);
     assert.ok(synced.filter((p) => p === wal).length >= 3);
   } finally { Object.assign(fs, { openSync, fsyncSync }); }
+
+  // 원래 실행 모드에서도 같은 입력을 별도 사본에 적용해 권한과 반입 결과를 대조한다.
+  const other = walFixture();
+  fs.chmodSync(path.join(other.repo, 'a.txt'), modes[0]);
+  for (const [i, mode] of modes.entries()) fs.chmodSync(other.entries[i].sourcePath, mode);
+  const actual = loop.commitWithWal({ repoRoot: other.repo, runId: 'mode', entries: other.entries });
+  assert.equal(actual.code, EXIT.PASS, JSON.stringify(actual));
+  for (const { rel } of other.entries.slice(0, 2)) {
+    assert.equal(read(other.repo, rel), read(repo, rel));
+    assert.equal(fs.statSync(path.join(other.repo, rel)).mode & 0o777, fs.statSync(path.join(repo, rel)).mode & 0o777);
+  }
+  assertGone(other.repo, 'del.txt');
+
+  // JS 감시로 자식의 fsync 횟수를 추정하지 않는다. 강제 모드는 응답 프레임에서도 실행 주체를 단언한다.
+  const bridge = require('../tools/lib/cortex-native-bridge.cjs');
+  if (bridge.parseNativeMode() === 'require') {
+    const native = walFixture();
+    fs.chmodSync(path.join(native.repo, 'a.txt'), modes[0]);
+    for (const [i, mode] of modes.entries()) fs.chmodSync(native.entries[i].sourcePath, mode);
+    const frame = bridge.runNativeCommandSync({
+      cmd: 'wal-commit', workspaceRoot: native.repo, isMutating: true,
+      payload: { runId: 'native', entries: native.entries },
+      jsFallback: () => assert.fail('require에서 네이티브 WAL 실행 누락'),
+    });
+    assert.equal(frame.meta.engine, 'rust');
+    assert.equal(frame.result.code, EXIT.PASS);
+    for (const [i, { rel }] of native.entries.slice(0, 2).entries()) {
+      assert.equal(read(native.repo, rel), read(repo, rel));
+      assert.equal(fs.statSync(path.join(native.repo, rel)).mode & 0o777, modes[i]);
+    }
+    assertGone(native.repo, 'del.txt');
+  }
 });
 
 test('WAL: 6단계 정상 반입(수정·신규·삭제) → 종료 0, 같은 볼륨 wal 폴더 정리', () => {

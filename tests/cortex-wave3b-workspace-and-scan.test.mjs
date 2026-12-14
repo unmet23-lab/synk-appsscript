@@ -9,7 +9,8 @@ import { fileURLToPath } from 'node:url';
 import { crc32, deflateRawSync } from 'node:zlib';
 import { checkSolioIsolation, MAX_ARCHIVE_ENTRY_BYTES } from '../tools/check-solio-isolation.mjs';
 import bridge from '../tools/lib/cortex-native-bridge.cjs';
-import { native } from './_cortex-native.cjs';
+import { indexDigest } from '../tools/cortex-native/install.cjs';
+import { native, pin } from './_cortex-native.cjs';
 import { zip, asar } from './fixtures/cortex-archives.mjs';
 
 const tools = fileURLToPath(new URL('../tools/', import.meta.url));
@@ -66,6 +67,33 @@ test('Workspace includes only internal tools and keeps Win32 binaries opt-in', (
   assert.deepEqual(all.sort(), [...common, 'hidden-run', 'windows-helper'].sort());
   for (const name of all) assert.doesNotMatch(fs.readFileSync(path.join(tools, name, 'Cargo.toml'), 'utf8'), /\[profile\.release\]/);
   assert.doesNotMatch(fs.readFileSync(path.join(tools, 'Cargo.lock'), 'utf8'), /name = "memmap2"/);
+});
+
+test('the installer and pinned scanner select the same platform-specific Solio index', () => {
+  const dir = path.join(tools, 'cortex-native');
+  const linux = path.join(dir, 'solio-index-linux.sha256');
+  const windows = path.join(dir, 'solio-index.sha256');
+  assert.equal(indexDigest, process.platform === 'linux' ? linux : windows);
+  const [selected, other] = [indexDigest, indexDigest === linux ? windows : linux].map(file => {
+    const digest = fs.readFileSync(file, 'utf8').trim();
+    assert.match(digest, /^[a-f0-9]{64}$/);
+    return digest;
+  });
+  assert.notEqual(selected, other);
+  // The release parity run must exercise a complete installation. Ordinary
+  // scans can still use the full Rust parser without a local index.
+  if (bridge.parseNativeMode() === 'require') {
+    assert.ok(pin.available, pin.reason);
+    const refs = pin.binPath.replace(/\.exe$/, '') + '.refs';
+    const stat = fs.lstatSync(refs);
+    assert.ok(stat.isFile() && !stat.isSymbolicLink() && stat.size <= 64 * 1024 * 1024);
+    assert.equal(createHash('sha256').update(fs.readFileSync(refs)).digest('hex'), selected);
+  }
+  if (pin.available) {
+    const binary = fs.readFileSync(pin.binPath);
+    assert.ok(binary.includes(selected));
+    assert.ok(!binary.includes(other));
+  }
 });
 
 test('sync bridge falls back only when permitted and rejects mismatched frames', t => {

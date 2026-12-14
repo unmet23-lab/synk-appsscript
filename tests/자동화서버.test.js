@@ -1631,7 +1631,8 @@ test('설치: 서버 몫만 묶고(PC 도구 · 일꾼 밖 코드 없음), sha25
   const files = m.collectFiles();
   for (const f of ['설치.mjs', '서버준비.sh', '받기.cjs', '받기예약.ps1', '메일연결.mjs', '노드.mjs', '단위만들기.mjs', 'README.md']) assert.ok(!files.includes(`tools/자동화서버/${f}`), f);
   assert.ok(files.includes('tools/자동화서버/bin/내보내기읽기.py') && files.includes('tools/lib/텔레그램보내기.js') && files.includes('tools/lib/클로드키.js') && files.includes('tools/자동화서버/bin/실행.mjs'));
-  assert.ok(files.every((f) => /^tools\/(?:(?:자동화서버|lib)\/|원장드레인\.mjs$|cortex-native\/pins\.json$)/.test(f)));
+  const 추가 = ['packages/motif/src/constants.mjs', 'packages/motif/src/gate.mjs', 'tools/판단예산발급.mjs'];
+  assert.deepEqual(files.filter((f) => !/^tools\/(?:(?:자동화서버|lib)\/|원장드레인\.mjs$|cortex-native\/pins\.json$)/.test(f)), 추가);
   assert.deepEqual(files.filter(f => f.startsWith('tools/cortex-native/')), ['tools/cortex-native/pins.json']);
   assert.ok(files.includes('tools/원장드레인.mjs') && files.includes('tools/lib/원장스풀러.js'));
   const b = JSON.parse(m.buildBundle(files, REPO, 'a'.repeat(40)));

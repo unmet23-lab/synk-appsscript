@@ -213,6 +213,7 @@ function 판정받기(뿌리, ans, stores, aliases, now) {
   if (ans.status === 'ok' && batch) {
     const 제목 = new Map([...(batch.live || []), ...batch.cards].map((c) => [c.id, c.title]));
     const 답들 = 판정.판정답맞추기(ans, batch);
+    const 출처 = new Map((Array.isArray(ans.results) ? ans.results : []).filter(r => r?.by === 'L0' || r?.by === 'L1').map(r => [r.id, r.by]));
     const 가리킴 = new Map(답들.map((r) => [r.id, r.dupOf]));
     // 이번 묶음의 다른 카드를 가리킨 답은 그 카드의 답 뒤에 본다 — 그 카드가 「안 씀」 카드와 같아 걸러지면 함께 거른다(여럿이 이어져도 끝에서부터).
     const 깊이 = (r) => { let n = 0; for (let d = r.dupOf; 가리킴.has(d) && n <= 답들.length; d = 가리킴.get(d)) n += 1; return n; };
@@ -224,12 +225,13 @@ function 판정받기(뿌리, ans, stores, aliases, now) {
       // 같은 공고로 본 카드가 사람이 「안 씀」으로 고른 카드면 이 카드도 거른다 — 제목 표기만 달리 다시 들어온 공고를 또 추천하지 않는다.
       const 안쓴 = 안쓴카드(cards, aliases, r.dupOf);
       if (안쓴 && 안쓴 !== card) {
-        card.screen = { status: 'filtered', reason: 한줄(`앞서 「안 씀」으로 고르신 공고와 같아 보여요: 「${안쓴.title}」`, 200), by: 'GPT', at: iso(now) };
+        card.screen = { status: 'filtered', reason: 한줄(`앞서 「안 씀」으로 고르신 공고와 같아 보여요: 「${안쓴.title}」`, 200), by: 출처.get(r.id) || 'GPT', at: iso(now) };
         card.rejectedLike = 안쓴.id;
       } else {
         delete card.rejectedLike;
         const 같은 = r.dupOf ? ` (같은 공고로 보이는 카드: ${제목.get(r.dupOf) || r.dupOf})` : '';
-        card.screen = { status: r.verdict === 'pass' ? 'pass' : 'filtered', reason: 한줄((r.reason || (r.verdict === 'pass' ? '조건에 맞아요.' : '조건에 맞지 않아요.')) + 같은, 200), by: 'GPT', at: iso(now) };
+        const 이유 = 출처.has(r.id) ? r.reason.replace(/^L[01]:\s*/, '') : r.reason;
+        card.screen = { status: r.verdict === 'pass' ? 'pass' : 'filtered', reason: 한줄((이유 || (r.verdict === 'pass' ? '조건에 맞아요.' : '조건에 맞지 않아요.')) + 같은, 200), by: 출처.get(r.id) || 'GPT', at: iso(now) };
       }
       card.judgedSha = card.contentSha;
       card.batch = null;

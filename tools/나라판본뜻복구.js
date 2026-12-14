@@ -66,7 +66,7 @@ function validAnswer(text, m) {
       (m.퀴즈?.length && (!['풀기','유일'].every(key => Array.isArray(a[key]) && m.퀴즈.every(q => a[key].filter(x => Number(x?.문제) === Number(q.문제)).length === 1))))) throw Error('완결된 뜻검사 답을 받지 못했습니다.');
 }
 // API크레딧허용: false(`--API크레딧안씀`)이거나 설정 allowOpenAiApiCredit이 불리언 true 외 값이면 gpt 시험관은 구독이 모두 한도여도 API 크레딧으로 잇지 않는다(12-03 CA2 · 3차 GA2).
-async function examine(tree, folder, c, only, check = () => {}, journal = folder, { API크레딧허용 = true } = {}) {
+async function examine(tree, folder, c, only, check = () => {}, journal = folder, { API크레딧허용 = true, decide, env } = {}) {
   const apiAllowed = API크레딧허용 && (!Object.hasOwn(c || {}, 'allowOpenAiApiCredit') || c.allowOpenAiApiCredit === true);
   check();
   const unlock = 잠그기(path.join(folder, '.검수크레딧.lock'), Infinity);
@@ -75,10 +75,23 @@ async function examine(tree, folder, c, only, check = () => {}, journal = folder
     if (only && !m.시험관.includes(only)) throw Error('배정되지 않은 시험관입니다.');
     const question = fs.readFileSync(path.join(folder, '질문.md'), 'utf8');
     const secret = path.join(os.homedir(), 'SYNK_보안');
+    const generation = crypto.createHash('sha256').update(JSON.stringify([path.resolve(folder),m.시각,m.지문,질문지문(m)])).digest('hex');
+    // 새 시험에만 무료 보조 판정을 한 번 남긴다. 시험지와 독립 시험관 수, 최종 판정은 바꾸지 않는다.
+    let 퀴즈대조;
+    if (!only && m.퀴즈?.length && !fs.existsSync(path.join(journal, '.검수크레딧', generation)) &&
+        m.시험관.every(s => !fs.existsSync(path.join(folder, '답_' + s + '.md')))) {
+      try {
+        // 전송 뒤 중단돼도 같은 시험을 재개하며 보조 판정을 재호출하지 않는다.
+        const 기록 = path.join(journal, '.검수크레딧', generation, '퀴즈대조.json');
+        atomic(기록, { 상태: '조회중' });
+        const r = await l1QuizPrecheck(folder, { decide, env }, m);
+        퀴즈대조 = r.ok ? { 공급자: r.provider, 의심: r.의심 } : { 미사용: r.reason };
+        atomic(기록, 퀴즈대조);
+      } catch { 퀴즈대조 = { 미사용: 'quiz_precheck_failed' }; }
+    }
     for (const judge of only ? [only] : m.시험관) {
       check();
       const dest = path.join(folder, '답_' + judge + '.md');
-      const generation = crypto.createHash('sha256').update(JSON.stringify([path.resolve(folder),m.시각,m.지문,질문지문(m)])).digest('hex');
       const callFile = path.join(journal, '.검수크레딧', generation, judge + '.json');
       const previous = fs.existsSync(callFile) ? readJson(callFile) : null;
       if (fs.existsSync(dest)) {
@@ -185,7 +198,8 @@ async function examine(tree, folder, c, only, check = () => {}, journal = folder
     const prep = readJson(path.join(m.편폴더, '게시', '준비.json')).돌림.판본[m.판본].검수.뜻;
     if (!m.시험관.every(s => Object.hasOwn(grade.시험관별, s)) || grade.지문 !== m.지문 ||
         prep.지문 !== m.지문 || prep.시각 !== grade.시각 || prep.결과 !== grade.결과) throw Error('최종 채점과 판본 기록이 일치하지 않습니다.');
-    return { 편: m.편, 판본: m.판본, 시험관: m.시험관, 결과: grade.결과, 지문: grade.지문, 채점시각:grade.시각, 검수기록:prep, 채점: path.join(folder, '채점.json') };
+    return { 편: m.편, 판본: m.판본, 시험관: m.시험관, 결과: grade.결과, 지문: grade.지문, 채점시각:grade.시각, 검수기록:prep, 채점: path.join(folder, '채점.json'),
+      ...(퀴즈대조 && { 퀴즈대조 }) };
   } finally { unlock(); }
 }
 function inWindow(slot, now) {
@@ -505,10 +519,10 @@ if (require.main === module) main(process.argv.slice(2)).catch(e => { console.er
  * 일치하지 않은 문제는 「의심」으로 돌려 먼저 보이게 하고, 시험관 호출 여부 · 판정은 부르는 쪽이 정한다(여기서 막거나 통과시키지 않는다).
  * → { ok, skipped?, fallback?, reason?, items, 의심: [문제 번호…] }
  */
-async function l1QuizPrecheck(folder, opts = {}) {
+async function l1QuizPrecheck(folder, opts = {}, verifiedMaterial) {
   const mat = path.join(folder, '재료.json');
   let material;
-  try { material = readJson(mat); } catch { return { ok: false, fallback: true, reason: 'material_unreadable', items: [], 의심: [] }; }
+  try { material = verifiedMaterial ?? readJson(mat); } catch { return { ok: false, fallback: true, reason: 'material_unreadable', items: [], 의심: [] }; }
   if (!Array.isArray(material?.퀴즈) || !material.퀴즈.length) return { ok: true, skipped: true, items: [], 의심: [] };
   const { L1퀴즈보기판정 } = require('./뜻검사.js');
   const r = await L1퀴즈보기판정(material, opts);

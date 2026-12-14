@@ -395,7 +395,7 @@ function 한도또는로그인오류(msg) {
   return null;
 }
 
-async function 자격확인본(folder, 후보, { fetchPage, carbon, budgetMs = 600000, 지금 = new Date(), batchSize = 2, concurrency = 2, 글한도 = 7000, 확인필요다시 = false, 첨부읽기, useDecisionLayer } = {}) {
+async function 자격확인본(folder, 후보, { fetchPage, carbon, budgetMs = 600000, 지금 = new Date(), batchSize = 2, concurrency = 2, 글한도 = 7000, 확인필요다시 = false, 첨부읽기, useDecisionLayer, decide, env } = {}) {
   // 웹 쪽은 최대 batchSize(기본 두 건)씩 함께 읽고, 묶음이 차는 대로 바로 카본에 묻는다. 카본에는 두 건 · 글 합 7,000자까지만 묶어 묻는다.
   // 크게 묶으면 구독 통로가 빈 답을 자주 냈다(11-20 여섯 건 묶음 23건 실패, 12-08 네 건 · 9,000자 묶음 셋 중 둘 실패).
   const 조건 = 조건읽기(folder);
@@ -531,6 +531,7 @@ async function 자격확인본(folder, 후보, { fetchPage, carbon, budgetMs = 6
 
   /** 읽은 공고 묶음을 카본에 묻고 기록한다. 시간이 모자라거나 한도 · 로그인 오류가 연달아 나서 그쳐야 하면 false. */
   let 물음 = 0, 연속막힘 = 0, 중단됨 = null;
+  const 대조 = { 보조: 0, 불일치: 0, 미사용: 0 };
   async function 묻기(batch) {
     const timeoutMs = Math.min(300000, until - Date.now() - 40000);
     if (timeoutMs < 30000) return false;
@@ -551,8 +552,15 @@ async function 자격확인본(folder, 후보, { fetchPage, carbon, budgetMs = 6
     }
     연속막힘 = 0;
     물음++;
-    for (const job of batch) {
+    // 카본이 답한 뒤 여유가 있으면 원문만 무료로 따로 대조한다. 실패한 묶음에는 시간을 더 쓰지 않는다.
+    const 보조 = L0켜짐 && batch.length <= 4 && until - Date.now() > 95000
+      ? await Promise.all(batch.map(job => L1자격보조판정(job, { decide, env, allowPaid: false, timeoutMs: 1500 }))) : [];
+    대조.보조 += 보조.filter(r => r.ok).length;
+    대조.미사용 += 보조.filter(r => !r.ok).length;
+    for (const [i, job] of batch.entries()) {
       const 답 = 답읽기(cases.find(x => x?.id === job.id), job.text);
+      if (보조[i]?.ok && 답?.quote && Object.entries(보조[i].확정).some(([k, v]) =>
+        (k === '유료툴필수' ? 답.공고?.유료툴필수 === true : 답.제한?.[k] === true) !== v)) 대조.불일치++;
       if (답 && !답.quote && 답.공고?.조기마감 === true) {
         // 자격 문장이 없어도 원문이 이미 닫혔다고 하면 「확인 필요」로 미루지 않고 「안 됨」으로 정한다(12-08).
         기록(job.key, job.제목, { ...조기마감판정, quote: 답.공고.조기마감quote, url: job.url, 공고: 답.공고 });
@@ -604,7 +612,7 @@ async function 자격확인본(folder, 후보, { fetchPage, carbon, budgetMs = 6
   }
   if (대기.length && !중단됨) await 묻기(대기.splice(0));
   판정저장(folder, 판정);
-  return { due: 할것.length, checked: 본수, asked: 물음, ...(L0수 && { l0: L0수 }), ...(다시맞춤 && { rejudged: 다시맞춤 }), ...(중단됨 && { stopped: 중단됨 }) };
+  return { due: 할것.length, checked: 본수, asked: 물음, ...(L0수 && { l0: L0수 }), ...(대조.보조 + 대조.미사용 && { l1: 대조 }), ...(다시맞춤 && { rejudged: 다시맞춤 }), ...(중단됨 && { stopped: 중단됨 }) };
 }
 
 // ---------- 트랙 3A: L0 자격 선추출 + L1 모호 슬롯 보조(2026-12-12) ----------
@@ -696,18 +704,20 @@ const L1자격슬롯 = Object.freeze({
  * → { ok: true, 확정: { 슬롯: true|false }, 불확실: [슬롯…] } 또는 { ok: false, fallback: true, reason }(던지지 않는다).
  * noul ≥ 0.85는 참, ≤ 0.15는 거짓으로 확정하고 그 사이는 불확실로 둔다. 글에 개인정보 꼴이 있으면 브리지가 무료 티어로 보내지 않는다.
  */
-async function L1자격보조판정(item, { decide, env = process.env } = {}) {
+async function L1자격보조판정(item, { decide, env = process.env, allowPaid, timeoutMs } = {}) {
   const 판단연결 = require('./판단모델연결.js');
   const 글 = 판단연결.날짜풀어쓰기(String(item?.text ?? item?.quote ?? '').replace(/\s+/g, ' ').trim().slice(0, 4000));
   if (!글) return { ok: false, fallback: true, reason: 'empty_text' };
+  // 판단모델의 문항 ID는 ASCII이다. 한국어 슬롯 이름은 응답을 받은 뒤 복원한다.
+  const 슬롯들 = Object.keys(L1자격슬롯);
   const 답 = await 판단연결.tryDecideYesNoBatch({
-    dataClass: 'public_non_pii', state: 글, decisionFn: decide, env,
-    questions: Object.entries(L1자격슬롯).map(([id, instructions]) => ({ id, instructions })),
+    dataClass: 'public_non_pii', state: 글, decisionFn: decide, env, allowPaid, timeoutMs,
+    questions: 슬롯들.map((k, i) => ({ id: 'slot_' + i, instructions: L1자격슬롯[k] })),
   });
   if (!답?.ok) return { ok: false, fallback: true, reason: 답?.reason || 'decision_unavailable' };
   const 확정 = {}, 불확실 = [];
-  for (const 슬롯 of Object.keys(L1자격슬롯)) {
-    const n = 답.answers?.[슬롯]?.noul;
+  for (const [i, 슬롯] of 슬롯들.entries()) {
+    const n = 답.answers?.['slot_' + i]?.noul;
     if (typeof n === 'number' && n >= 0.85) 확정[슬롯] = true;
     else if (typeof n === 'number' && n <= 0.15) 확정[슬롯] = false;
     else 불확실.push(슬롯);

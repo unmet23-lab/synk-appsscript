@@ -25,6 +25,7 @@ import crypto from 'node:crypto';
 import { spawnSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { 판단추가경로, 판단묶음확인 } from '../lib/판단모델묶음.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 export const REPO = path.resolve(HERE, '..', '..');
@@ -81,7 +82,7 @@ const SPEC = /(?:require\(\s*|import\s*\(\s*|from\s+|import\s+)(['"])(\.{1,2}\/[
 // 따옴표 · 백틱 안의 글(묶음 1) 또는 주석. 주석만 골라 지우는 데 쓴다.
 const NOTE = /("(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*'|`(?:\\[^]|[^`\\])*`)|\/\/.*|\/\*[^]*?\*\//g;
 
-// 올릴 파일(목록은 위 ENTRIES · DATA · SECTIONS · UNIT_FILE). 코드는 입구에서 시작해 상대 경로로 부르는 tools/ 안의 코드만 따라 더한다
+// 올릴 파일(목록은 위 ENTRIES · DATA · SECTIONS · UNIT_FILE). 입구에서 부르는 tools/ 코드와 판단용 정본 두 파일만 따라 더한다
 // (예: tools/lib/grok-contests.cjs → 공개쪽읽기.js). 목록에 없는 파일은 작업본에 있어도 싣지 않고, 코드가 목록 밖 자료나 설정 파일을
 // 부르면 멈춘다. 서버가 읽을 자료나 입구, 코드가 부르는 파일(주석 속 글은 빼고)이 없으면 올리기 전에 멈춘다.
 export function collectFiles(repo = REPO) {
@@ -123,14 +124,14 @@ export function collectFiles(repo = REPO) {
         target = withExt;
       }
       if (fs.statSync(target).isDirectory()) continue;
-      if (!target.startsWith(toolsRoot)) throw Error(`tools 밖을 부른다: ${path.relative(repo, f)} → ${m[2]}`);
+      if (!target.startsWith(toolsRoot) && !판단추가경로.includes(path.relative(repo, target).split(path.sep).join('/'))) throw Error(`tools 밖을 부른다: ${path.relative(repo, f)} → ${m[2]}`);
       if (CONFIG_NAME.test(path.basename(target))) throw Error(`코드가 설정 파일을 부른다(묶음에 싣지 않는다): ${path.relative(repo, f)} → ${m[2]}`);
       if (chosen.has(target)) continue;
       if (!CODE_EXT.test(target)) throw Error(`코드가 올릴 목록 밖의 자료를 부른다(서버가 읽을 자료면 설치.mjs DATA에 더한다): ${path.relative(repo, f)} → ${m[2]}`);
       chosen.add(target); queue.push(target);
     }
   }
-  return [...chosen].map((f) => path.relative(repo, f).split(path.sep).join('/')).sort();
+  return 판단묶음확인(repo, [...chosen].map((f) => path.relative(repo, f).split(path.sep).join('/')).sort());
 }
 
 export function buildBundle(files, repo = REPO, commit = null) {

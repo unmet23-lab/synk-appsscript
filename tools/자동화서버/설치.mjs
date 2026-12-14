@@ -18,6 +18,7 @@ import crypto from 'node:crypto';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { readArtifact } from '../cortex-native/install.cjs';
+import { 판단추가경로, 판단묶음확인 } from '../lib/판단모델묶음.mjs';
 import { currentAddress, sshArgs, PULL_KEY } from './노드.mjs';
 import { 계정묶음 } from './메일연결.mjs';
 import { 잠그기 } from './lib/공통.mjs';
@@ -35,7 +36,7 @@ const PREP_REL = 'tools/자동화서버/서버준비.sh';
 const PINS_REL = 'tools/cortex-native/pins.json';
 const EXTRA = ['tools/lib/텔레그램보내기.js', 'tools/원장드레인.mjs', PINS_REL];
 /** Windows 공용 파일은 LF로 보내고 tools/자동화서버/ 안은 처음부터 LF만 받는다. */
-export const LF로맞춤 = (rel) => /^tools\/lib\//.test(rel) || EXTRA.includes(rel);
+export const LF로맞춤 = (rel) => /^tools\/lib\//.test(rel) || EXTRA.includes(rel) || 판단추가경로.includes(rel);
 
 // ---------- 올릴 파일 고르기(시험이 부른다) ----------
 
@@ -80,12 +81,14 @@ export function collectFiles(repo = REPO) {
         target = withExt;
       }
       if (fs.statSync(target).isDirectory()) continue;
-      if (!target.startsWith(toolsRoot)) throw Error(`tools 밖을 부른다: ${path.relative(repo, f)} → ${m[2]}`);
-      if (!target.startsWith(base + path.sep) && !target.startsWith(path.join(toolsRoot, 'lib') + path.sep)) throw Error(`서버에 올리지 않는 곳을 부른다: ${path.relative(repo, f)} → ${m[2]}`);
+      if (!판단추가경로.includes(path.relative(repo, target).split(path.sep).join('/'))) {
+        if (!target.startsWith(toolsRoot)) throw Error(`tools 밖을 부른다: ${path.relative(repo, f)} → ${m[2]}`);
+        if (!target.startsWith(base + path.sep) && !target.startsWith(path.join(toolsRoot, 'lib') + path.sep)) throw Error(`서버에 올리지 않는 곳을 부른다: ${path.relative(repo, f)} → ${m[2]}`);
+      }
       if (!chosen.has(target)) { chosen.add(target); queue.push(target); }
     }
   }
-  return [...chosen].map((f) => path.relative(repo, f).split(path.sep).join('/')).sort();
+  return 판단묶음확인(repo, [...chosen].map((f) => path.relative(repo, f).split(path.sep).join('/')).sort());
 }
 
 /** buffers(검증을 통과한 바이트)를 주면 디스크를 다시 읽지 않고 그 바이트로만 묶는다(GC3). */

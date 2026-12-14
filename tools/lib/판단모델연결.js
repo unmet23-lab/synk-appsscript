@@ -10,9 +10,7 @@
  *     돌려 부르는 쪽이 기존 System 2 경로로 그대로 가게 한다.
  *   - 키 원문은 로그 · 오류 · 돌려주는 reason 어디에도 싣지 않는다.
  *
- * 판단모델.js는 글자 그대로의 상대 경로로 부르지 않고 처음 쓸 때 늦게 읽는다. 판단모델.js가 tools 밖(packages/motif)을 부르므로
- * 수집서버 · 자동화서버 설치.mjs의 collectFiles()가 그 경로까지 따라가 「tools 밖을 부른다」로 멈추지 않게 하기 위해서다.
- * 서버 묶음에 판단모델.js가 없으면 늦은 읽기가 실패하고, 이 브리지는 fallback을 돌려 기존 경로로 돈다.
+ * 두 서버 설치기가 의존성을 추적할 수 있도록 정적 경로로 늦게 읽는다. 모듈이 없는 이전 판은 기존 판정으로 넘긴다.
  */
 const fs = require('node:fs');
 const os = require('node:os');
@@ -30,8 +28,7 @@ function 판단모델() {
   if (모델캐시) return 모델캐시;
   if (모델오류) return null;
   try {
-    const 자리 = path.join(__dirname, ['판단모델', 'js'].join('.'));
-    모델캐시 = require(자리);
+    모델캐시 = require('./판단모델.js');
     return 모델캐시;
   } catch {
     모델오류 = true;
@@ -90,14 +87,13 @@ function KST날짜(nowMs = Date.now()) {
  * 날짜 꼴이 아니면 닫힌 쪽(끝남)으로 본다.
  */
 function 프로모션살아있나(만료일, nowMs = Date.now()) {
-  if (typeof 만료일 !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(만료일)) return false;
-  return KST날짜(nowMs) < 만료일;
+  return 판단모델()?.promotionActive?.(만료일, nowMs) === true;
 }
 
 function snap경로(env, { 유료만 = false, allowPaid = true, nowMs = Date.now() } = {}) {
   const 유료키 = allowPaid === false ? '' : 글값(env.SYNK_SNAP_PAID_API_KEY);
   const 무료키 = 유료만 ? '' : 글값(env.SUBQ_API_KEY);
-  // 공개 자료는 프로모션 키를 먼저 쓴다(비용 0). 만료된 프로모션은 건너뛰고 유료 키나 gemini-decision으로 넘긴다.
+  // 공개 자료는 무료 키를 먼저 쓴다. 유료 전환에는 별도 허용이 필요하다.
   if (무료키) {
     const 만료일 = 글값(env.SYNK_SNAP_PROMOTION_EXPIRES_KST) || 기본스냅만료일;
     if (프로모션살아있나(만료일, nowMs)) {
@@ -111,12 +107,14 @@ function snap경로(env, { 유료만 = false, allowPaid = true, nowMs = Date.now
   return null;
 }
 
-function gemini경로(env) {
+function gemini경로(env, nowMs) {
   if (env.SYNK_ENABLE_GEMINI_DECISION !== '1') return null;
+  const 만료일 = 글값(env.SYNK_GEMINI_FREE_EXPIRES_KST) || 기본무료만료일;
+  if (!프로모션살아있나(만료일, nowMs)) return null;
   const apiKey = loadGeminiFreeKey(env);
   if (!apiKey) return null;
   return { available: true, provider: 'gemini-decision', apiKey,
-    providerMeta: { 무료프로모션: true, 만료일: 글값(env.SYNK_GEMINI_FREE_EXPIRES_KST) || 기본무료만료일 } };
+    providerMeta: { 무료프로모션: true, 만료일 } };
 }
 
 /**
@@ -124,11 +122,13 @@ function gemini경로(env) {
  * user_or_sensitive는 유료 · 비학습 약관을 확인한 snap만 고르고, 부르는 쪽이 그 계정 · 녹음의 공급자 국외처리 동의를
  * 확인해 consentVerified: true를 넘긴 때만 연다(아니면 sensitive_requires_explicit_consent로 닫는다).
  * 그 밖의 dataClass 값은 user_or_sensitive로 본다.
- * allowPaid === false(구독 · 무료 전용 회차)이면 유료 키(SYNK_SNAP_PAID_API_KEY)는 어떤 경우에도 고르지 않는다(r3 GB4).
+ * 유료 키는 allowPaid === true 또는 SYNK_SNAP_PAID_VERIFIED=1로 유료 사용을 명시해야 고른다.
+ * allowPaid === false(구독 · 무료 전용 회차)이면 환경 설정과 무관하게 유료 키를 고르지 않는다.
  */
-function resolveDecisionRoute({ dataClass = PUBLIC, consentVerified = false, provider, env = process.env, allowPaid = true, nowMs = Date.now() } = {}) {
+function resolveDecisionRoute({ dataClass = PUBLIC, consentVerified = false, provider, env = process.env, allowPaid, nowMs = Date.now() } = {}) {
   env = env || {};
   if (!스위치켜짐(env)) return { available: false, reason: 'switch_off' };
+  const 유료승인 = allowPaid === true || (allowPaid === undefined && env.SYNK_SNAP_PAID_VERIFIED === '1');
   const 요청 = provider ?? (글값(env.SYNK_DECISION_PROVIDER) || undefined);
   if (dataClass !== PUBLIC) {
     // 무료 티어는 어떤 경우에도 고르지 않는다. 명시 요청이 snap이 아니면(예: gemini-decision) 그대로 막는다.
@@ -137,15 +137,17 @@ function resolveDecisionRoute({ dataClass = PUBLIC, consentVerified = false, pro
     const 유료키 = 글값(env.SYNK_SNAP_PAID_API_KEY);
     if (유료키 && env.SYNK_SNAP_NO_TRAINING_VERIFIED === '1') {
       if (consentVerified !== true) return { available: false, reason: 'sensitive_requires_explicit_consent' };
+      if (!유료승인) return { available: false, reason: 'paid_not_allowed' };
       return { available: true, provider: 'snap', apiKey: 유료키, providerMeta: { paid: true, 비학습약관확인: true } };
     }
     return { available: false, reason: 'sensitive_requires_paid_no_training' };
   }
-  const 길옵션 = { allowPaid, nowMs };
+  const 길옵션 = { allowPaid: 유료승인, nowMs };
   if (요청 === 'snap') return snap경로(env, 길옵션) || { available: false, reason: 'no_provider_configured' };
-  if (요청 === 'gemini-decision') return gemini경로(env) || { available: false, reason: 'no_provider_configured' };
+  if (요청 === 'gemini-decision') return gemini경로(env, nowMs) || { available: false, reason: 'no_provider_configured' };
   if (요청 !== undefined) return { available: false, reason: 'no_provider_configured' };
-  return snap경로(env, 길옵션) || gemini경로(env) || { available: false, reason: 'no_provider_configured' };
+  return snap경로(env, { nowMs, allowPaid: false }) || gemini경로(env, nowMs) ||
+    snap경로(env, { ...길옵션, 유료만: true }) || { available: false, reason: 'no_provider_configured' };
 }
 
 /**
@@ -213,11 +215,13 @@ async function 시도(함수이름, input = {}) {
   try {
     if (!input || typeof input !== 'object') return 물러남('invalid_input');
     const { decisionFn, env = process.env, allowPaid: _allowPaid, nowMs: _nowMs, ...나머지 } = input;
+    // 주입한 판단기도 같은 민감도 검사와 만료 판정이 있어야 한다. 이전 판은 상위 판정으로 돌린다.
+    if (typeof 판단모델()?.promotionActive !== 'function') return 물러남('decision_module_unavailable');
     let dataClass = input.dataClass === PUBLIC ? PUBLIC : SENSITIVE;
     // 이중 차단: 공개라고 들어와도 글에 개인정보 · 민감 꼴이 보이면 민감으로 올려 다시 고른다.
     if (dataClass === PUBLIC && 입력민감한가(input)) dataClass = SENSITIVE;
     const 경로 = resolveDecisionRoute({ dataClass, consentVerified: input.consentVerified === true, provider: input.provider, env,
-      allowPaid: input.allowPaid !== false, ...(Number.isFinite(input.nowMs) ? { nowMs: input.nowMs } : {}) });
+      allowPaid: input.allowPaid, ...(Number.isFinite(input.nowMs) ? { nowMs: input.nowMs } : {}) });
     if (!경로.available) return 물러남(경로.reason, { dataClass });
     let 부르기 = typeof decisionFn === 'function' ? decisionFn : null;
     if (!부르기) {

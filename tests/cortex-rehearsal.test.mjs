@@ -1,0 +1,147 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync, existsSync } from 'node:fs';
+import { example, rehearse, replay, extractionSql, runRehearsal } from '../tools/결정론리허설.mjs';
+import { spawnSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+import { retirement, walDependency, exitFor, fallbackStatus, checkLogs, sources, targets, statusSql } from '../tools/은퇴판정.mjs';
+
+const HOUR = 3600000, DAY = 24 * HOUR;
+const start = Date.parse('2026-12-13T12:57:27.464Z'), due = start + 7 * DAY;
+const iso = t => new Date(t).toISOString();
+const clean = () => ({
+  checked_at: iso(due + HOUR), all_drop_eligible: true,
+  tables: targets.map(table_reg => ({ table_reg, quarantine_active: true, started_at: iso(start), due_at: iso(due),
+    stats_reset_valid: true, track_counts_on: true, read_delta: 0, write_delta: 0, non_owner_grant_leaks: 0, drop_eligible: true })),
+});
+const logs = async (sql, from, to) => {
+  assert.match(sql, /42501/);
+  assert.ok(to > from && to - from <= DAY);
+  return { events: 1000, hours: Math.ceil((to - from) / HOUR), errors: 0, denied: 0 };
+};
+const reader = (status = clean()) => ({ query: async () => [{ status }], logs });
+
+test('c21 일곱 관측값으로만 판정하고 은퇴 표의 원본이나 권한을 바꾸지 않는다', async () => {
+  const migration = new URL('../../SYNK-talk/supabase/migrations/20261213120000_synk_phase2r_scream_test_quarantine_c21.sql', import.meta.url);
+  if (existsSync(migration)) {
+    const sql = readFileSync(migration, 'utf8').split('$status$')[1].trim().replaceAll('\r', '');
+    assert.equal(statusSql.replaceAll('\r', '').replace(' as status from verdicts', ' from verdicts'), sql);
+  }
+  assert.doesNotMatch(statusSql, /\b(?:drop table|grant |revoke |delete from|update ops|alter table)\b/i);
+  const r = await retirement(reader());
+  assert.equal(r.database, true);
+  assert.equal(r.log.windows, 8);
+  assert.equal(r.usageClear, false);
+  assert.equal(r.decision, 'HOLD');
+  assert.ok(r.fallbacks.every(x => x.uses === null));
+});
+
+test('기간 미달, 통계 초기화, 읽기 한 번, 동기화 갱신, 권한 변경, 빠진 표는 각각 보류한다', async () => {
+  for (const patch of [{read_delta: 1},{write_delta: 536},{non_owner_grant_leaks: 1},{stats_reset_valid:false},
+    {track_counts_on:false},{drop_eligible:false},{quarantine_active:false},{read_delta:null}]) {
+    const s = clean();
+    Object.assign(s.tables.at(-1), patch);
+    assert.equal((await retirement(reader(s))).database, false);
+  }
+  const s = clean();
+  s.checked_at = iso(due - 1);
+  assert.equal((await retirement(reader(s))).database, false);
+  s.tables[1] = s.tables[0];
+  await assert.rejects(retirement(reader(s)), /WATCH_INVALID/);
+  s.tables.pop();
+  await assert.rejects(retirement(reader(s)), /WATCH_INVALID/);
+});
+
+test('로그가 비었거나 일부 기간 미관측, 조회 오류, 실제 거부, 대상 오류가 있으면 통과시키지 않는다', async () => {
+  for (const patch of [{hours:0},{errors:1},{denied:1}]) {
+    const r = await retirement({ ...reader(), logs: async (...a) => ({ ...await logs(...a), ...patch }) });
+    assert.equal(r.database, false);
+  }
+  await assert.rejects(checkLogs(async () => { throw Error('no connection'); }, start, due), /no connection/);
+  await assert.rejects(checkLogs(async () => ({}), start, due), /LOGS_INCOMPLETE/);
+  const r = await checkLogs(async () => ({ events:0, hours:0, errors:0, denied:0 }), start, due);
+  assert.equal(r.gaps, 7);
+  assert.equal(r.pending, 1);
+  const s = clean();
+  s.checked_at = iso(due + 5 * DAY);
+  const after = await retirement({ ...reader(s), logs: async (...a) => ({ ...await logs(...a), denied: a[1] > due ? 1 : 0 }) });
+  assert.ok(after.log.denied > 0);
+  assert.equal(after.database, false);
+});
+
+test('두 CLI 모두 잘못된 인자를 무시하고 0으로 끝내지 않는다', () => {
+  for (const file of ['은퇴판정', '결정론리허설']) {
+    const cli = fileURLToPath(new URL('../tools/' + file + '.mjs', import.meta.url));
+    const r = spawnSync(process.execPath, [cli, '--invalid'], { encoding: 'utf8', windowsHide: true });
+    assert.equal(r.status, 2);
+    assert.match(r.stderr, /TIER4_BAD_ARGS/);
+  }
+});
+
+test('14일 관측은 PC, 자동화 서버, 회사 DR 각각의 빠짐없는 집계가 필요하다', async () => {
+  const evidence = sources.flatMap(source => Array.from({ length:14 }, (_, i) => ({
+    source, date: iso(due - (i + 1) * DAY).slice(0, 10), coveredSeconds:86400, native:1, fallback:0,
+  })));
+  const ready = await retirement(reader(), evidence, () => false);
+  assert.equal(ready.decision, 'REVIEW');
+  assert.equal(exitFor(ready), 0);
+  assert.equal(walDependency(), true);
+  const report = await retirement(reader(), evidence);
+  assert.equal(exitFor(report), 1);
+  assert.equal(report.usageClear, true);
+  assert.equal(report.walStillImported, true);
+  assert.equal(report.decision, 'HOLD');
+  assert.equal(fallbackStatus(evidence.slice(1), due)[0].complete, false);
+  assert.equal(fallbackStatus([...evidence, evidence[0]], due)[0].complete, false);
+  evidence[0].fallback++;
+  assert.equal((await retirement(reader(), evidence)).usageClear, false);
+  evidence[0].coveredSeconds--;
+  assert.equal(fallbackStatus(evidence, due)[0].complete, false);
+});
+
+test('System 2 사람 확정과 양쪽 스크럽, 유예가 끝난 내부 관측만 사전 정의한 선택지로 투영한다', async () => {
+  for (const pattern of [/SYSTEM_INTERNAL/,/L2_SYSTEM2_LLM/,/verified_by_test is true/,/FOUNDER_DIRECTOR/,
+    /t\.privacy_scrub_status='SCRUBBED_VERIFIED'/,/h\.privacy_scrub_status='SCRUBBED_VERIFIED'/,
+    /t\.training_eligible_after <= now\(\)/,/h\.training_eligible_after <= now\(\)/,/copies=1/,/all_diffs.trace_id=t.trace_id/,/h.training_eligible_after is not null/,/t.training_eligible_after is not null/]) assert.match(extractionSql, pattern);
+  assert.doesNotMatch(extractionSql, /select \*|\b(?:insert|update|delete|drop)\b/i);
+  const empty = await runRehearsal({ query: async () => [{traces:33, system2:17, scrubbed:0, human:0, signals:0, rewards:16, observations:[]}] });
+  assert.equal(empty.status, 'NO_CANDIDATE');
+  assert.equal(empty.pack.promotable, false);
+  assert.deepEqual(empty.golden, []);
+  await assert.rejects(runRehearsal({query:async () => [{}]}), /TOTALS_INVALID/);
+});
+
+test('후반 표본을 분리해 후보를 검증하고 같은 규칙 팩으로 골든 케이스를 재생한다', () => {
+  const rows = example();
+  rows[2].choices.reverse();
+  const a = rehearse(rows, 'EXAMPLE');
+  assert.deepEqual(rehearse(rows.reverse(), 'EXAMPLE'), a);
+  assert.equal(a.pack.rules.length, 1);
+  assert.deepEqual(a.canary.map(x => [x.training, x.holdout, x.matches]), [[9,3,3]]);
+  assert.equal(a.pack.promotable, false);
+  const [{ input, expected }] = a.golden;
+  assert.equal(replay(a.pack, input).answers.decision.choice, expected);
+  assert.equal(replay(a.pack, { ...input, state:{task:'guard.review.p0_resolved'} }), null);
+  assert.equal(replay(a.pack, { ...input, questions:{} }), null);
+  assert.equal(replay({ ...a.pack, mode:'ACTIVE_PRIMARY' }, input), null);
+});
+
+test('원문, 낯선 후보, 표본 부족, 동시각, 훈련 모순과 보류 집합 불일치는 규칙으로 내보내지 않는다', () => {
+  assert.throws(() => rehearse(Array(5001), 'TIER4'), /TOO_MANY_OBSERVATIONS/);
+  const invalid = example();
+  invalid[0].memo = 'private-free-text';
+  invalid[1].task = 'private-free-text';
+  invalid[2].choices.push('private-free-text');
+  const result = rehearse(invalid, 'EXAMPLE');
+  assert.equal(result.skipped, 3);
+  assert.ok(!JSON.stringify(result).includes('private-free-text'));
+  for (const index of [0, 11]) {
+    const rows = example();
+    rows[index].label = 'illustration';
+    const r = rehearse(rows, 'EXAMPLE');
+    assert.equal(r.canary[0].outcome, index === 0 ? 'CONFLICT' : 'DISAGREEMENT');
+    assert.equal(r.pack.rules.length, 0);
+  }
+  for (const rows of [example().slice(0,9),example().map(x => ({ ...x, epoch:1 }))])
+    assert.equal(rehearse(rows,'EXAMPLE').pack.rules.length, 0);
+});

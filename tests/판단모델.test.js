@@ -495,13 +495,23 @@ test('공개 광고의 개인정보 강등은 무료 등급을 막고 승인된 
   process.env.SYNK_SNAP_PAID_API_KEY = 'test-key-paid';
   await assert.rejects(decision.decideYesNoBatch({ ...input, providerMeta: noTraining, fetchImpl: shouldNotFetch }),
     { code: 'DECISION_DATA_CLASS_FORBIDDEN' });
+  await assert.rejects(decision.decideYesNoBatch({ ...input, apiKey: undefined, providerMeta: noTraining, fetchImpl: shouldNotFetch }),
+    { code: 'DECISION_DATA_CLASS_FORBIDDEN' });
+  process.env.SYNK_SNAP_PAID_VERIFIED = '1';
   const paid = await decision.decideYesNoBatch({ ...input, apiKey: undefined, providerMeta: noTraining, fetchImpl: async (url, init) => {
     assert.equal(init.headers.Authorization, 'Bearer test-key-paid');
     return response(yes());
   } });
   assert.equal(paid.dataClass, 'user_or_sensitive');
-  process.env.SYNK_SNAP_PAID_VERIFIED = '1';
-  assert.equal((await decision.decideYesNoBatch({ ...input, providerMeta: noTraining, fetchImpl })).dataClass, 'user_or_sensitive');
+  await assert.rejects(decision.decideYesNoBatch({ ...input, providerMeta: noTraining, fetchImpl: shouldNotFetch }),
+    { code: 'DECISION_DATA_CLASS_FORBIDDEN' });
+  assert.equal((await decision.decideYesNoBatch({ ...input, apiKey: 'test-key-paid', providerMeta: noTraining, fetchImpl })).dataClass, 'user_or_sensitive');
+  env(t, 'SUBQ_API_KEY', 'test-key-expired');
+  process.env.SYNK_SNAP_PROMOTION_EXPIRES_KST = '2026-12-13';
+  await assert.rejects(decision.decideYesNoBatch({ ...input, apiKey: 'test-key-expired', providerMeta: { ...noTraining, paid: true },
+    fetchImpl: shouldNotFetch }), { code: 'DECISION_PROMOTION_KEY_NOT_PAID' });
+  await assert.rejects(decision.decideYesNoBatch({ ...s.input, apiKey: undefined, nowMs: Date.parse('2026-12-14T00:00:00+09:00'),
+    providerMeta: {}, fetchImpl: shouldNotFetch }), { code: 'DECISION_PROMOTION_EXPIRED' });
 });
 
 test('중첩 객체의 undefined 선택 필드는 요청 직렬화에서 빠진다', async (t) => {
@@ -740,6 +750,78 @@ function pilot() {
   const opus = (topics) => ({ 응답: { content: [{ type: 'text', text: JSON.stringify({ 결과: topics.map((주제, 번호) => ({ 번호, 주제 })) }) }] } });
   return { items, settings, cache, answers, opus, input: { 종류: '광고', 설정: settings, 항목: items, 캐시: cache } };
 }
+
+test('12월 14일 만료 뒤 공개 판단은 무료 Gemini가 우선이고 전용 키만으로는 유료 전환하지 않는다', async () => {
+  const bridge = require('../tools/lib/판단모델연결.js');
+  const nowMs = Date.parse('2026-12-14T00:00:00+09:00');
+  const expired = { SUBQ_API_KEY: 'test-key-subq', SYNK_SNAP_PROMOTION_EXPIRES_KST: '2026-12-13',
+    SYNK_SNAP_PAID_API_KEY: 'test-key-paid', SYNK_SNAP_NO_TRAINING_VERIFIED: '1' };
+  const both = { ...expired, SYNK_ENABLE_GEMINI_DECISION: '1', SYNK_GEMINI_FREE_API_KEY: 'test-key-gemini' };
+  const calls = [];
+  const input = { dataClass: bridge.PUBLIC, state: '공개 공고', question: '분류', choices: ['a','b'], nowMs,
+    decisionFn: async x => { calls.push(x.provider); return { ok: true }; } };
+  for (const day of ['2026-12-13', '2027-02-29', '2027-04-31', '2027-13-05']) {
+    assert.equal(bridge.프로모션살아있나(day, nowMs), false);
+    const r = await bridge.tryDecideChoice({ ...input, env: { ...both, SYNK_SNAP_PROMOTION_EXPIRES_KST: day } });
+    assert.equal(r.provider, 'gemini-decision');
+  }
+  const n = calls.length;
+  for (const disabled of [expired, { ...both, SYNK_GEMINI_FREE_EXPIRES_KST: '2026-12-14' }, { ...both, SYNK_GEMINI_FREE_EXPIRES_KST: '2028-02-30' }]) {
+    assert.equal((await bridge.tryDecideChoice({ ...input, env: disabled })).fallback, true);
+  }
+  for (const disabled of [{}, { SYNK_SNAP_PAID_API_KEY: '' }, { SYNK_SNAP_NO_TRAINING_VERIFIED: '0' }]) {
+    const r = await bridge.tryDecideChoice({ ...input, env: { ...both, ...disabled }, state: '문의 test@sample.invalid', consentVerified: Object.keys(disabled).length > 0 });
+    assert.deepEqual([r.dataClass, r.fallback], [bridge.SENSITIVE, true]);
+  }
+  assert.equal(calls.length, n);
+  assert.equal((await bridge.tryDecideChoice({ ...input, env: both, consentVerified: true, dataClass: bridge.SENSITIVE })).reason, 'paid_not_allowed');
+  assert.equal((await bridge.tryDecideChoice({ ...input, env: expired, allowPaid: true })).provider, 'snap');
+  assert.equal((await bridge.tryDecideChoice({ ...input, env: both, provider: 'snap', allowPaid: false })).fallback, true);
+  assert.equal(calls.length, n + 1);
+});
+
+test('공모 자격은 실제 판단기와 격리 장부, 합성 Gemini 응답으로 다섯 슬롯을 한국어로 복원한다', async t => {
+  const s = await fixture(t);
+  const { L1자격보조판정 } = require('../tools/lib/contest-eligibility.cjs');
+  const nowMs = Date.parse('2026-12-14T01:00:00+09:00');
+  const settings = { SYNK_ENABLE_GEMINI_DECISION: '1', SYNK_GEMINI_FREE_API_KEY: 'test-key-gemini',
+    SYNK_GEMINI_FREE_EXPIRES_KST: '2099-01-01', SUBQ_API_KEY: 'test-key-expired', SYNK_SNAP_PROMOTION_EXPIRES_KST: '2026-12-13' };
+  env(t, 'SYNK_ENABLE_GEMINI_DECISION', '1');
+  let sent;
+  const decide = x => decision.decideYesNoBatch({ ...x, ...s.opts, nowMs, machineUuid: A, fetchImpl: async (url, options) => {
+    sent = JSON.parse(JSON.parse(options.body).contents[0].parts[0].text);
+    const answers = Object.fromEntries(Object.keys(sent.questions).map((k, i) => [k, { noul: [0.9, 0.1, 0.5, 0.05, 0.12][i] }]));
+    return response({ candidates: [{ content: { parts: [{ text: JSON.stringify({ answers }) }] } }],
+      usageMetadata: { promptTokenCount: 100, candidatesTokenCount: 40 } });
+  } });
+  const r = await L1자격보조판정({ text: '지역에 상관없이 개인 또는 팀이 접수합니다' }, { env: settings, decide });
+  assert.equal(r.ok, true, r.reason);
+  assert.equal(r.provider, 'gemini-decision');
+  assert.deepEqual(Object.keys(sent.questions), ['slot_0', 'slot_1', 'slot_2', 'slot_3', 'slot_4']);
+  assert.deepEqual(r.확정, { 누구나: true, 학생만: false, 단체만: false, 유료툴필수: false });
+  assert.deepEqual(r.불확실, ['직장인만']);
+  assert.equal(s.audit().filter(x => x.type === 'settle').length, 1);
+});
+
+test('업종과 댓글의 기본 판단기도 공개 광고만 무료로 보내고 민감 글은 동의 없으면 원래 분류로 넘긴다', async t => {
+  for (const [name, value] of Object.entries({ SYNK_ENABLE_GEMINI_DECISION: '1', SYNK_GEMINI_FREE_API_KEY: 'test-key-gemini',
+    SYNK_GEMINI_FREE_EXPIRES_KST: '2099-01-01', SUBQ_API_KEY: 'test-key-expired', SYNK_SNAP_PROMOTION_EXPIRES_KST: '2026-12-13',
+    SYNK_SNAP_PAID_API_KEY: 'test-key-paid', SYNK_SNAP_NO_TRAINING_VERIFIED: '1', SYNK_DECISION_PROVIDER: undefined })) env(t, name, value);
+  const p = pilot();
+  const calls = [];
+  t.mock.method(decision, 'decideYesNoBatch', async x => { calls.push([x.provider, x.dataClass]); return p.answers(x, 0.95); });
+  const r = await industry.나누기({ ...p.input, 설정: { ...p.settings, 판단모델사용: true }, 항목: [p.items[0], p.items[2]],
+    보내기: async () => p.opus([['배송·출고']]) });
+  assert.deepEqual(r.표, { a: ['할인·쿠폰'], c: ['배송·출고'] });
+  const reply = await comments.generateReply({ comment: { text: 'Bonjour' }, config: { enableSystem1Triage: true }, callClaudeImpl: noKeys });
+  assert.equal(reply.action, 'escalate');
+  process.env.SYNK_ENABLE_GEMINI_DECISION = '0';
+  env(t, 'SYNK_SNAP_PAID_VERIFIED', '1');
+  const fallback = await industry.나누기({ ...p.input, 설정: { ...p.settings, 판단모델사용: true }, 항목: [p.items[1]],
+    보내기: async () => p.opus([['배송·출고']]) });
+  assert.equal(fallback.부름, 1);
+  assert.deepEqual(calls, [['gemini-decision', 'public_non_pii']]);
+});
 
 test('업종 파일럿은 0.65를 채택하고 0.30은 Opus로 넘기며 캐시를 격리한다', async () => {
   const p = pilot();

@@ -520,11 +520,17 @@ test('r2 GA3: 2MB 지시문 + 경로 1000개도 전처리+주입이 180ms 안에
   assert.ok(걸림 < 600, `총 ${걸림}ms`);
   // 전처리 뒤 남은 예산이 타이머 한 틱보다 작으면 워커를 띄우지 않고 바로 원본(reason timeout · count 0).
   const t1 = performance.now();
-  const 끊김 = await 기억.prepareWorkerPrompt({ prompt: 큰글, files: 많은경로, timeoutMs: 10, force: true, env: {}, cardsRoot: 카드 });
+  const 짧은예산 = { prompt: 큰글, files: 많은경로, timeoutMs: 10, force: true, cardsRoot: 카드 };
+  const 끊김 = await 기억.prepareWorkerPrompt({ ...짧은예산, env: { SYNK_CORTEX_NATIVE: 'auto' } });
   assert.ok(performance.now() - t1 < 150, `${performance.now() - t1}ms`);
   assert.equal(끊김.prompt, 큰글);
   assert.equal(끊김.reason, 'timeout');
   assert.equal(끊김.count, 0);
+  // require는 실행할 수 없는 명시적 상한을 성공처럼 숨기지 않는다.
+  const t2 = performance.now();
+  await assert.rejects(기억.prepareWorkerPrompt({ ...짧은예산, env: { SYNK_CORTEX_NATIVE: 'require' } }),
+    /CORTEX_NATIVE_TIMEOUT/);
+  assert.ok(performance.now() - t2 < 150, `${performance.now() - t2}ms`);
 });
 
 test('r3 GA2: / · \\ 혼용 경로는 통째로 잡고, 끝에 붙은 리터럴 이스케이프(\\n · \\t · \\r · \\\\)는 경로로 이어 붙이지 않는다', () => {

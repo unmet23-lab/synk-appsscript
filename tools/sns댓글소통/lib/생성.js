@@ -9,7 +9,8 @@
  */
 const { 변환하기, 한국이름인가, 정규화 } = require('../../lib/몽골이름한글.js');
 const { buildPromptPayload } = require('./페르소나.js');
-const { decideYesNoBatch, decisionModelEnabled } = require('../../lib/판단모델.js');
+const { decisionModelEnabled } = require('../../lib/판단모델.js');
+const { tryDecideYesNoBatch } = require('../../lib/판단모델연결.js');
 const { maskPii, detectHardEscalation, validateReplyOutput, hasNonHangulLetters, languageKey, unverifiedPromise, normalize, SLOP_PHRASES, URGENT_CATEGORIES } = require('./검증.js');
 
 function 몽골이름힌트찾기(text, isNamePost = false) {
@@ -161,12 +162,13 @@ async function generateReply({ persona, comment, post = {}, recentReplies = [], 
   const foreign = hasNonHangulLetters(safeComment.text);
   const originalHard = detectHardEscalation(safeComment.text);
   const triage = skipSystem1Triage !== true && decisionModelEnabled()
-    ? system1TriageImpl ?? (config?.enableSystem1Triage === true ? decideYesNoBatch : null) : null;
+    ? system1TriageImpl ?? (config?.enableSystem1Triage === true ? tryDecideYesNoBatch : null) : null;
   const rescue = skipSystem1Triage !== true && (typeof triage === 'function' || config?.escalateOnTranslateFailure === true);
   let triageRisk = [];
   if (typeof triage === 'function' && /\p{L}/u.test(safeComment.text)) {
     try {
-      const r = await triage({ state: { text: safeComment.text }, questions: RISK_QUESTIONS, dataClass: 'user_or_sensitive', provider: 'snap' });
+      const r = await triage({ state: { text: safeComment.text }, questions: RISK_QUESTIONS, dataClass: 'user_or_sensitive', provider: 'snap',
+        consentVerified: Array.isArray(config?.국외처리동의) && config.국외처리동의.includes('snap') });
       if (r?.ok === true && !r.skipped) {
         triageRisk = RISK_CATEGORIES.filter((cat) => {
           const score = r.answers?.[cat]?.noul ?? r.answers?.[cat]?.score;

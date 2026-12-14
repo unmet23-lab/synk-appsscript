@@ -390,6 +390,24 @@ async function gpt판정(ctx, s, batchId) {
     상태쓰기(ctx.뿌리, ctx.줄, s);
     return { 한일: 'judge-bad-batch', batchId };
   }
+  const 선 = await 판정.운영선판정(batch, { 지금: ctx.지금(), decide: ctx.옵션.판단, env: ctx.옵션.판단env, skipL1: s.judge.l1Tried === batchId })
+    .catch(() => ({ results: [], remaining: batch.cards, reason: 'decision_error' }));
+  // 한 장짜리 묶음이 불확실하면 다음 깸부터는 GPT만 다시 시도한다.
+  if (선.remaining.length && (선.provider || 선.reason)) s.judge.l1Tried = batchId;
+  const 남은 = { ...batch, cards: 선.remaining };
+  if (!남은.cards.length && 선.results.length) {
+    const at = iso(ctx.지금());
+    const body = { schema: 판정.답꼴, batchId, section: batch.section, status: 'ok', code: null,
+      model: 선.provider || 'L0_CODE', account: null, finishedAt: at, results: 선.results };
+    원자쓰기(path.join(폴더(path.join(ctx.뿌리, 'inbox', ctx.줄)), `judge-${batchId}-${무작위(4)}.json`), body, { 표: ctx.줄 });
+    s.judge.answered.push(batchId);
+    s.judge.failedAt = null;
+    s.judge.history.push({ batchId, at, result: 'ok', code: null, account: null, cards: batch.cards.length, judged: 선.results.length, model: body.model });
+    s.judge.history = s.judge.history.slice(-20);
+    상태쓰기(ctx.뿌리, ctx.줄, s);
+    표시하기(ctx.뿌리, ctx.지금());
+    return { 한일: 'judged', batchId, result: 'ok', code: null, judged: 선.results.length };
+  }
   if (!gpt계정들(ctx.설정).length) {
     const now = ctx.지금();
     const 보호오류 = gpt보호설정오류(ctx.설정);
@@ -423,7 +441,7 @@ async function gpt판정(ctx, s, batchId) {
   const 시작 = now;
   s.paused = 쉬던; s.state = 'running'; s.job = 'judge'; s.slot = null; s.since = iso(시작); s.pid = process.pid;
   상태쓰기(ctx.뿌리, ctx.줄, s);
-  const { 결과, 계정 } = await GPT돌리기(ctx, s, { 고름, 프롬프트: () => 판정.판정프롬프트(batch, ctx.지금()), 스키마: 판정.판정스키마파일, 판정: true, 시간ms: ctx.옵션.판정시간ms ?? gpt줄시간.판정, 문턱값: gpt.문턱.판정 });
+  const { 결과, 계정 } = await GPT돌리기(ctx, s, { 고름, 프롬프트: () => 판정.판정프롬프트(남은, ctx.지금()), 스키마: 판정.판정스키마파일, 판정: true, 시간ms: ctx.옵션.판정시간ms ?? gpt줄시간.판정, 문턱값: gpt.문턱.판정 });
   now = ctx.지금();
   // 이번에는 돌지 않음: 답 편지를 쓰지 않고 실패 때(failedAt)도 적지 않는다 — 다음 깸이 새 시간으로 같은 묶음을 판정한다.
   if (결과.code === 'NO_TIME') {
@@ -432,15 +450,17 @@ async function gpt판정(ctx, s, batchId) {
     상태쓰기(ctx.뿌리, ctx.줄, s);
     return { 한일: 'judge-not-run', batchId, code: 'NO_TIME' };
   }
-  const results = 결과.됨 ? 판정.판정답맞추기(결과.답, batch) : [];
+  const 답들 = 결과.됨 ? 판정.판정답맞추기(결과.답, 남은) : [];
   // 답은 왔는데 묶음의 id가 하나도 없으면(모델이 id를 지어냈다) 판정하지 못한 답이다 — 실패로 적어 선별이 카드를 다시 묶게 한다.
-  const 빈답 = 결과.됨 && batch.cards.length > 0 && !results.length;
+  const 빈답 = 결과.됨 && 남은.cards.length > 0 && !답들.length;
   const status = 결과.됨 && !빈답 ? 'ok' : 'failed';
+  const results = status === 'ok' ? [...선.results, ...답들] : [];
   const code = 빈답 ? 'BAD_OUTPUT' : 결과.됨 ? null : 결과.code;
   const body = { schema: 판정.답꼴, batchId, section: batch.section, status, code, model: gpt.GPT모델, account: 계정, finishedAt: iso(now), results };
   원자쓰기(path.join(폴더(path.join(ctx.뿌리, 'inbox', ctx.줄)), `judge-${batchId}-${무작위(4)}.json`), body, { 표: ctx.줄 });
   if (status === 'ok') { s.judge.answered.push(batchId); s.judge.failedAt = null; } else s.judge.failedAt = iso(now);
-  s.judge.history.push({ batchId, at: iso(now), result: status, code, account: 계정, cards: batch.cards.length, judged: results.length });
+  s.judge.history.push({ batchId, at: iso(now), result: status, code, account: 계정, cards: batch.cards.length, judged: results.length,
+    ...(선.reason && { fallback: 선.reason }), ...(선.results.length && { prechecked: 선.results.length }) });
   if (s.judge.history.length > 20) s.judge.history.splice(0, s.judge.history.length - 20);
   if (쉬던) { s.state = 'stopped'; s.stopReason = 쉬던.stopReason; s.resumeAt = 쉬던.resumeAt; s.since = 쉬던.since; s.job = null; s.pid = null; s.paused = null; }
   // 시간이 모자라 다음 계정을 부르지 않았으면 로그인된 계정이 남았을 수 있으니 멈추지 않는다(30분 뒤 다시 판정하며 계정을 고른다).

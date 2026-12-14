@@ -27,6 +27,11 @@ fn fingerprint() -> String {
 }
 
 pub(super) fn load() -> Option<Index> {
+    // Git LF and Windows CRLF checkouts have distinct source digests and
+    // Cargo.lock fingerprints. Only the index for this build may be used.
+    #[cfg(target_os = "linux")]
+    let expected = include_str!("../../../../solio-index-linux.sha256").trim();
+    #[cfg(not(target_os = "linux"))]
     let expected = include_str!("../../../../solio-index.sha256").trim();
     if expected.len() != 64 {
         return None;

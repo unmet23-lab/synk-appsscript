@@ -4,6 +4,7 @@
 // gpt 줄은 cases/를 읽지 못하므로(단위의 InaccessiblePaths) 조건표와 잘못 거른 예를 묶음에 함께 싣는다.
 import fs from 'node:fs';
 import path from 'node:path';
+import { isDeepStrictEqual } from 'node:util';
 import { 코드자리, 원자쓰기, 무작위, 회차표, iso, 한줄, 읽기JSON, 폴더, 서울날 } from './바탕.mjs';
 import { 가리기 } from './가리기.mjs';
 import { 공식근거인가, 전날, 마감인용 } from './거르기.mjs';
@@ -238,7 +239,7 @@ const L1최소확신 = 0.6;
  * 실패 · 미가용이면 { ok: false, results: L0 확정분, remaining, fallbackNeeded: true, reason } — 부르는 쪽은 remaining만 기존 판정프롬프트로 넘긴다.
  * 확신이 낮거나 없는 답(confidence 누락 · null · NaN · < 0.6)은 판정하지 않고 remaining에 남긴다.
  */
-export async function 판정모델로판정(batch, { 지금 = Date.now(), decide, env = process.env } = {}) {
+export async function 판정모델로판정(batch, { 지금 = Date.now(), decide, env = process.env, allowPaid } = {}) {
   const { resolved, remaining } = L0사전판정(batch, 지금);
   if (!remaining.length) return { ok: true, results: resolved, l0Count: resolved.length, l1Count: 0, fallbackNeeded: false };
   const 열쇠들 = remaining.map((_, i) => `c${i}`);
@@ -249,15 +250,40 @@ export async function 판정모델로판정(batch, { 지금 = Date.now(), decide
   // 날짜는 풀어 써서 보낸다(판단모델의 개인정보 감지가 「2026-12-30」을 계좌번호 꼴로 본다, 판단모델연결.날짜풀어쓰기).
   const state = 판단연결.날짜풀어쓰기({ 칸: batch.section || '', 오늘: 서울날(지금), 조건표: batch.criteria || '(조건표 없음)',
     잘못거른예: (batch.cases || []).map((c) => ({ title: c.title, reason: c.reason, status: c.status })) });
-  const 답 = await 판단연결.tryDecideChoice({ dataClass: 'public_non_pii', state, questions, decisionFn: decide, env });
+  const 답 = await 판단연결.tryDecideChoice({ dataClass: 'public_non_pii', state, questions, decisionFn: decide, env, allowPaid });
   if (!답?.ok) return { ok: false, results: resolved, remaining, fallbackNeeded: true, reason: 답?.reason || 'decision_unavailable' };
   const results = [...resolved], 남음 = [];
   remaining.forEach((card, i) => {
     const a = 답.answers?.[열쇠들[i]];
     // 확신이 없거나(누락 · null · NaN) 모자라면 확정하지 않고 GPT 판정으로 넘긴다.
-    if (!a || !Object.hasOwn(L1선택지, a.choice) || typeof a.confidence !== 'number' || !Number.isFinite(a.confidence) || a.confidence < L1최소확신) { 남음.push(card); return; }
+    if (!a || !Object.hasOwn(L1선택지, a.choice) || typeof a.confidence !== 'number' || !Number.isFinite(a.confidence) || a.confidence < L1최소확신 || a.confidence > 1) { 남음.push(card); return; }
     results.push({ id: card.id, verdict: a.choice, reason: a.choice === 'pass' ? 'L1: 조건표에 맞음' : 'L1: 조건표에 맞지 않음', dupOf: null, by: 'L1' });
   });
-  return { ok: true, results, l0Count: resolved.length, l1Count: results.length - resolved.length,
+  return { ok: true, results, provider: 답.provider, l0Count: resolved.length, l1Count: results.length - resolved.length,
     fallbackNeeded: 남음.length > 0, ...(남음.length ? { remaining: 남음 } : {}) };
+}
+
+/** 운영에서는 원문 맥락이 필요한 판정은 GPT에 남긴다. 같은 주소의 다음 회차도 따로 본다. */
+export async function 운영선판정(batch, options) {
+  const 원본 = new Map([...(batch.live || []), ...batch.cards].map(c => [c.id, c]));
+  const { resolved, remaining } = L0사전판정(batch, options.지금);
+  const results = resolved.filter(r => {
+    if (!r.dupOf) return true;
+    const a = 원본.get(r.id), b = 원본.get(r.dupOf);
+    return a?.title && a.url && b && isDeepStrictEqual({ ...a, id: b.id }, b);
+  });
+  // 공모 조건, 마감, 이전에 사람이 살린 예나 중복 대조가 걸린 원문은 한 줄 적합도 점수로 걸러내지 않는다.
+  let provider, reason;
+  // 여러 카드는 서로 다른 주소의 같은 글일 수 있다. L1은 중복을 고를 수 없어 한 장일 때만 쓴다.
+  if (batch.cards.length === 1 && batch.section !== 'contest' && !batch.live?.length && !batch.cases?.length && !options.skipL1) {
+    const cards = remaining.filter(c => !c.aiClause && !c.deadline && !c.labels?.length && !c.facts?.length && !c.motion);
+    if (cards.length) {
+      const r = await 판정모델로판정({ ...batch, cards }, { ...options, allowPaid: false });
+      results.push(...r.results.filter(x => x.by === 'L1'));
+      provider = r.provider;
+      reason = r.reason;
+    }
+  }
+  const 완료 = new Set(results.map(r => r.id));
+  return { results, remaining: batch.cards.filter(c => !완료.has(c.id)), provider, reason };
 }

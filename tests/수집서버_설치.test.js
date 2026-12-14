@@ -765,7 +765,10 @@ function 단위문제(dir, 글) {
 const 나무쓰기 = (뿌리, rel, 글 = '') => { const f = path.join(뿌리, ...rel.split('/')); fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, 글); };
 function 작은나무(뿌리) {
   const 수 = (rel, 글 = '{}') => 나무쓰기(뿌리, `tools/수집서버/${rel}`, 글);
-  수('bin/줄.mjs', "import { a } from '../lib/a.mjs';\n");
+  수('bin/줄.mjs', "import { a } from '../lib/a.mjs';\nimport '../../lib/판단모델연결.js';\n");
+  const 판단파일 = ['tools/lib/판단모델연결.js', 'tools/lib/판단모델.js', 'tools/lib/cortex-common.cjs', 'tools/lib/cortex-common.mjs',
+    'tools/판단예산발급.mjs', 'packages/motif/src/gate.mjs', 'packages/motif/src/constants.mjs'];
+  for (const f of 판단파일) 나무쓰기(뿌리, f, fs.readFileSync(path.join(REPO, f)));
   수('bin/선별.mjs', "import 목록 from '../목록.json' with { type: 'json' };\n");
   수('bin/올리기.mjs', 'export {};\n');
   수('lib/a.mjs', "import { createRequire } from 'node:module';\nconst require = createRequire(import.meta.url);\nconst g = require('../../lib/grok-contests.cjs');\nexport const a = 1;\n");
@@ -778,7 +781,7 @@ function 작은나무(뿌리) {
   수('systemd/synk-collect-lane@.service', '[Unit]\n');
   수('systemd/synk-collect-lane@gpt.service.d/10-lane.conf', '[Service]\n');
   for (const f of ['설치.mjs', '서버준비.sh', '받기.cjs', '받기예약.ps1', 'README.md']) 수(f, '#');
-  return ['tools/lib/grok-contests.cjs', 'tools/lib/공개쪽읽기.js', ...[
+  return [...판단파일, 'tools/lib/grok-contests.cjs', 'tools/lib/공개쪽읽기.js', ...[
     'bin/줄.mjs', 'bin/선별.mjs', 'bin/올리기.mjs', 'lib/a.mjs', '목록.json', '카드스키마.json', '판정스키마.json', '요청문/_카드규칙.md', '요청문/판정.md',
     '요청문/contest-x.md', '조건표/contest.md', 'systemd/synk-collect-lane@.service', 'systemd/synk-collect-lane@gpt.service.d/10-lane.conf',
   ].map((f) => `tools/수집서버/${f}`)].sort();
@@ -831,7 +834,9 @@ test('올릴 파일: tools 밖을 부르거나, 코드가 설정 파일이나 �
     } finally { fs.rmSync(tmp, { recursive: true, force: true }); }
   };
   const 수 = 'tools/수집서버';
+  assert.throws(() => 바꿔봄((쓰기) => 쓰기(`${수}/bin/줄.mjs`, 'export {};')), /판단모델 필수 파일이 빠졌다: tools\/lib\/판단모델연결/);
   assert.throws(() => 바꿔봄((쓰기) => { 쓰기('docs/x.js'); 쓰기(`${수}/bin/올리기.mjs`, "import '../../../docs/x.js';\n"); }), /tools 밖을 부른다/);
+  assert.throws(() => 바꿔봄((쓰기) => { 쓰기('packages/motif/src/other.mjs'); 쓰기(`${수}/bin/올리기.mjs`, "import '../../../packages/motif/src/other.mjs';\n"); }), /tools 밖을 부른다/);
   assert.throws(() => 바꿔봄((쓰기) => { 쓰기(`${수}/config.json`, '{}'); 쓰기(`${수}/bin/올리기.mjs`, "import c from '../config.json' with { type: 'json' };\n"); }), /코드가 설정 파일을 부른다/);
   assert.throws(() => 바꿔봄((쓰기) => { 쓰기(`${수}/lib/Config.json`, '{}'); 쓰기(`${수}/lib/a.mjs`, "const c = require('./Config');\n"); }), /코드가 설정 파일을 부른다/);
   assert.throws(() => 바꿔봄((쓰기) => { 쓰기(`${수}/운영설정.json`, '{}'); 쓰기(`${수}/bin/올리기.mjs`, "import c from '../운영설정.json' with { type: 'json' };\n"); }), /코드가 올릴 목록 밖의 자료를 부른다/);

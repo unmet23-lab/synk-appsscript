@@ -1021,6 +1021,10 @@ async function L1퀴즈보기판정(재료, { decide, env = process.env, 글자�
     const 글표 = new Map();
     // 메모리의 재료.줄(고친 글)을 먼저 올리고, 디스크 판본 글(판.줄)은 빈 자리만 채운다(옛 문구가 고친 글을 덮지 않게).
     for (const z of [].concat(재료?.줄 || [], 판?.줄 || [])) if (z?.id != null && typeof z.글 === 'string' && z.글.trim() && !글표.has(String(z.id))) 글표.set(String(z.id), z);
+    // 보기로 잘못 연결된 비공개 칸도 화면과 똑같이 제외한다.
+    for (const z of [].concat(재료?.줄 || [], 판?.줄 || [])) {
+      if (판본글.한국어칸.has(z?.칸) || z?.칸 === '게시글' || String(z?.id).startsWith('게시글.')) 글표.delete(String(z?.id));
+    }
     const 화면 = (Array.isArray(재료?.줄) && 재료.줄.length ? 재료.줄 : 판?.줄 || [])
       .map((z) => (z?.id != null ? 글표.get(String(z.id)) : undefined))
       .filter((z) => z && !판본글.한국어칸.has(z.칸))
@@ -1037,7 +1041,7 @@ async function L1퀴즈보기판정(재료, { decide, env = process.env, 글자�
       };
     }
     const 연결 = require('./lib/판단모델연결.js');
-    const 답 = await 연결.tryDecideChoice({ dataClass: 연결.PUBLIC, state: 화면.join('\n'), questions, decisionFn: decide, env });
+    const 답 = await 연결.tryDecideChoice({ dataClass: 연결.PUBLIC, state: 화면.join('\n'), questions, decisionFn: decide, env, allowPaid: false });
     if (!답?.ok) return { ok: false, fallback: true, reason: 답?.reason || 'decision_unavailable' };
     const items = 퀴즈.map((q) => {
       const a = 답.answers?.[`q${Number(q.문제)}`];

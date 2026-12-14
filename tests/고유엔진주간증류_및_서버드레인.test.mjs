@@ -499,8 +499,8 @@ test('설치: 묶음에 원장드레인.mjs와 원장스풀러.js가 들어가�
   const files = m.collectFiles();
   const pins = 'tools/cortex-native/pins.json';
   for (const f of ['tools/원장드레인.mjs', 'tools/lib/원장스풀러.js', 'tools/lib/텔레그램보내기.js', 'tools/lib/cortex-native-bridge.cjs', pins]) assert.ok(files.includes(f), f);
-  assert.ok(files.every((f) => /^tools\/(?:(?:자동화서버|lib)\/|원장드레인\.mjs$|cortex-native\/pins\.json$)/.test(f)), '서버가 받는 자리만');
-  assert.ok(!files.some((f) => f.includes('packages')));
+  assert.deepEqual(files.filter((f) => !/^tools\/(?:(?:자동화서버|lib)\/|원장드레인\.mjs$|cortex-native\/pins\.json$)/.test(f)),
+    ['packages/motif/src/constants.mjs', 'packages/motif/src/gate.mjs', 'tools/판단예산발급.mjs'], '정본 두 파일과 예산 모듈만 추가');
   // CRLF 사본 → LF 묶음
   const d = tmp(t, 'bundle');
   write(path.join(d, 'tools', '원장드레인.mjs'), 'a\r\nb\r\n');
@@ -555,9 +555,11 @@ test('서버준비 · 목록 · 단위: tier4-drain.json이 CRED_NAMES · 자격
   assert.ok(at > 0);
   const next = lines.slice(at + 1, at + 3).join('\n');
   assert.ok(next.includes(`[ -s "$SECRETS/tier4-drain.json" ] || { printf '{}\\n' > "$SECRETS/tier4-drain.json"; chmod 0600 "$SECRETS/tier4-drain.json"; }`), next);
-  // 서버 묶음 경로 검사는 원장드레인.mjs 하나만 tools 바로 아래로 받는다
+  // 추가한 판단용 파일 세 개만 기존 경로 규칙의 예외로 둔다.
   const re = /^tools\/(?:(?:자동화서버|lib)\/|원장드레인\.mjs$|cortex-native\/pins\.json$)/;
-  assert.ok(sh.includes('!' + re + '.test(f.path)) throw Error("BAD_PATH " + f.path);'));
+  const added = JSON.parse(/const decision = (\[.*\])\.includes\(f.path\)/.exec(sh)[1]);
+  assert.deepEqual(added, ['tools/판단예산발급.mjs', 'packages/motif/src/gate.mjs', 'packages/motif/src/constants.mjs']);
+  assert.ok(sh.includes('!decision && !' + re + '.test(f.path)) throw Error("BAD_PATH " + f.path);'));
   assert.deepEqual(['pins.json', 'pins.json.bak', 'install.cjs', 'crates/pins.json'].map(p => re.test('tools/cortex-native/' + p)), [true, false, false, false]);
   assert.deepEqual(['tools/원장드레인.mjs', 'tools/lib/a.js', 'tools/자동화서버/b.mjs', 'tools/원장드레인.mjs.bak', 'tools/다른.mjs', 'packages/x.mjs'].map((p) => re.test(p)), [true, true, true, false, false, false]);
   // 목록 · 단위

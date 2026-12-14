@@ -22,7 +22,7 @@ const { judgeLine, jamo: jsJamo } = await import(pathToFileURL(path.join(REPO, '
 
 const 없는파일 = path.join(os.tmpdir(), 'synk-3b-없는-키.txt');
 const 무료만 = Object.freeze({ SYNK_ENABLE_GEMINI_DECISION: '1', SYNK_GEMINI_FREE_API_KEY: 'test-key-gemini', SUBQ_API_KEY: 'test-key-subq', SYNK_SNAP_PROMOTION_EXPIRES_KST: '2099-12-31', GEMINI_KEY_PATH_FREE: 없는파일 });
-const 유료비학습 = Object.freeze({ SYNK_SNAP_PAID_API_KEY: 'test-key-paid', SYNK_SNAP_NO_TRAINING_VERIFIED: '1', GEMINI_KEY_PATH_FREE: 없는파일 });
+const 유료비학습 = Object.freeze({ SYNK_SNAP_PAID_API_KEY: 'test-key-paid', SYNK_SNAP_NO_TRAINING_VERIFIED: '1', SYNK_SNAP_PAID_VERIFIED: '1', GEMINI_KEY_PATH_FREE: 없는파일 });
 const 빈환경 = Object.freeze({ GEMINI_KEY_PATH_FREE: 없는파일 });
 
 function 기록하는판단(답) {
@@ -194,6 +194,41 @@ test('#9 L1퀴즈보기판정: 퀴즈를 한 번의 choice 묶음으로 풀고 �
   assert.deepEqual(await 뜻검사.L1퀴즈보기판정(재료, { decide: 판.fn, env: 빈환경 }), { ok: false, fallback: true, reason: 'no_provider_configured' });
   assert.equal((await 뜻검사.L1퀴즈보기판정({ 퀴즈: [] }, { decide: 판.fn, env: 무료만 })).reason, 'no_quiz');
   assert.equal(판.부름.length, 1);
+});
+
+test('#9 한국어 원문이나 게시글이 보기로 섞이면 사전 판정에 보내지 않는다', async (t) => {
+  const 방 = fs.mkdtempSync(path.join(os.tmpdir(), 'synk-quiz-omit-'));
+  t.after(() => fs.rmSync(방, { recursive: true, force: true }));
+  const 재료 = 퀴즈재료(방);
+  const 판 = 기록하는판단({});
+  for (const id of ['k1', '게시글.1']) {
+    재료.줄.push({ id: '게시글.1', 글: '미공개 글' });
+    재료.퀴즈[0].보기id[0] = id;
+    const r = await 뜻검사.L1퀴즈보기판정(재료, { decide: 판.fn, env: 무료만 });
+    assert.equal(r.reason, 'quiz_option_text_missing');
+  }
+  assert.equal(판.부름.length, 0);
+});
+
+test('#9 뜻복구는 새 시험 첫 회만 보조 판정을 시도하고 실패해도 독립 시험관으로 이어간다', async t => {
+  const { sha256 } = require('../tools/lib/판본글.js');
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'synk-meaning-precheck-'));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const 편폴더 = path.join(root, 'docs', '마케팅', 'LAB_시험'), folder = path.join(root, 'exam');
+  fs.mkdirSync(편폴더, { recursive: true });
+  fs.mkdirSync(folder);
+  const q = path.join(folder, '질문.md'), m = 퀴즈재료(편폴더);
+  fs.writeFileSync(q, '문제');
+  fs.writeFileSync(path.join(folder, '재료.json'), JSON.stringify({
+    ...m, 편: 'LAB_시험', 판본: 'EN', 만든곳: root, 편폴더, 지문: sha256(m.글), 시험관: ['gpt'], 시험지: { 질문지문: sha256(q) },
+  }));
+  const 판 = 기록하는판단(() => { throw Error('응답 없음'); });
+  for (const only of ['gpt', null, null]) {
+    let checks = 0;
+    const check = () => { if (++checks === 2) throw Error('독립 시험관 진입'); };
+    await assert.rejects(뜻복구.examine(root, folder, {}, only, check, folder, { decide: 판.fn, env: 무료만 }), /독립 시험관 진입/);
+    assert.equal(판.부름.length, only ? 0 : 1);
+  }
 });
 
 test('#9 l1QuizPrecheck: 재료.json의 퀴즈를 미리 풀어 어긋난 문제를 의심으로 돌리고, 퀴즈가 없으면 건너뛴다', async (t) => {
@@ -690,7 +725,7 @@ test('r3 GB11 몽골어대조 CLI: 문자 체계 · 숫자 경고(케이팝 → 
 
 test('r3 GB4 몽골어대조: --구독 회차는 L1몽골어문법필터에 allowPaid: false를 넘겨 유료 API 키를 고르지 않는다', async () => {
   const 선검사 = require('../tools/lib/현지어선검사.js');
-  const 유료만 = { SYNK_SNAP_PAID_API_KEY: 'test-key-paid', SYNK_SNAP_NO_TRAINING_VERIFIED: '1', GEMINI_KEY_PATH_FREE: 없는파일 };
+  const 유료만 = { ...유료비학습 };
   const 판 = 기록하는판단({ ok: true, answers: { l0: { score: 3 } } });
   const 막힘 = await 선검사.L1몽골어문법필터('안녕하세요', 'Сайн байна уу', { decide: 판.fn, env: 유료만, allowPaid: false });
   assert.deepEqual([막힘.ok, 막힘.reason, 판.부름.length], [false, 'no_provider_configured', 0]);

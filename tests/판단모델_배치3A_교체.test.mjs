@@ -7,6 +7,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { createRequire } from 'node:module';
+import { spawnSync } from 'node:child_process';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const require = createRequire(import.meta.url);
@@ -20,8 +21,8 @@ const 메일 = await import(pathToFileURL(path.join(REPO, 'tools', '자동화서
 const 없는파일 = path.join(os.tmpdir(), 'synk-3a-없는-키.txt');
 // 무료 Gemini만 켜진 환경(민감 자료를 보낼 곳이 없어야 한다). 무료 snap 프로모션 키도 함께 둔다.
 const 무료만 = Object.freeze({ SYNK_ENABLE_GEMINI_DECISION: '1', SYNK_GEMINI_FREE_API_KEY: 'test-key-gemini', SUBQ_API_KEY: 'test-key-subq', SYNK_SNAP_PROMOTION_EXPIRES_KST: '2099-12-31', GEMINI_KEY_PATH_FREE: 없는파일 });
-const 제미나이만 = Object.freeze({ SYNK_ENABLE_GEMINI_DECISION: '1', SYNK_GEMINI_FREE_API_KEY: 'test-key-gemini', GEMINI_KEY_PATH_FREE: 없는파일 });
-const 유료비학습 = Object.freeze({ SYNK_SNAP_PAID_API_KEY: 'test-key-paid', SYNK_SNAP_NO_TRAINING_VERIFIED: '1', GEMINI_KEY_PATH_FREE: 없는파일 });
+const 제미나이만 = Object.freeze({ SYNK_ENABLE_GEMINI_DECISION: '1', SYNK_GEMINI_FREE_API_KEY: 'test-key-gemini', SYNK_GEMINI_FREE_EXPIRES_KST: '2099-01-01', GEMINI_KEY_PATH_FREE: 없는파일 });
+const 유료비학습 = Object.freeze({ SYNK_SNAP_PAID_API_KEY: 'test-key-paid', SYNK_SNAP_NO_TRAINING_VERIFIED: '1', SYNK_SNAP_PAID_VERIFIED: '1', GEMINI_KEY_PATH_FREE: 없는파일 });
 const 빈환경 = Object.freeze({ GEMINI_KEY_PATH_FREE: 없는파일 });
 
 function 기록하는판단(답들) {
@@ -39,7 +40,7 @@ function 환경바꿔(t, 바꿀) {
 // ---------------------------------------------------------------- 1. 브리지
 
 test('브리지 라우팅: public_non_pii는 snap(프로모션 키 먼저) · gemini-decision으로, 명시 공급자를 따른다', () => {
-  const g = 연결.resolveDecisionRoute({ env: 제미나이만 });
+  const g = 연결.resolveDecisionRoute({ env: { ...제미나이만, SYNK_GEMINI_FREE_EXPIRES_KST: undefined }, nowMs: Date.parse('2026-12-14T00:00:00+09:00') });
   assert.deepEqual([g.available, g.provider, g.apiKey, g.providerMeta.무료프로모션, g.providerMeta.만료일], [true, 'gemini-decision', 'test-key-gemini', true, '2027-12-31']);
   const s = 연결.resolveDecisionRoute({ env: 무료만 });
   assert.deepEqual([s.provider, s.apiKey, s.providerMeta.무료프로모션], ['snap', 'test-key-subq', true]);
@@ -226,12 +227,12 @@ test('공모 L0자격선추출: 누구나 · 연령 구간 · 학생 한정만 �
 });
 
 test('공모 L1자격보조판정: 슬롯 확률 0.85 이상 · 0.15 이하만 확정하고, 미가용이면 fallback', async () => {
-  const 판 = 기록하는판단({ 누구나: { type: 'noul', noul: 0.95 }, 학생만: { type: 'noul', noul: 0.05 }, 직장인만: { type: 'noul', noul: 0.5 }, 단체만: { type: 'noul', noul: 0.1 }, 유료툴필수: { type: 'noul', noul: 0.2 } });
+  const 판 = 기록하는판단({ slot_0: { type: 'noul', noul: 0.95 }, slot_1: { type: 'noul', noul: 0.05 }, slot_2: { type: 'noul', noul: 0.5 }, slot_3: { type: 'noul', noul: 0.1 }, slot_4: { type: 'noul', noul: 0.2 } });
   const r = await 자격.L1자격보조판정({ text: '응모 대상은 개인 또는 팀이며 국적과 상관없다' }, { decide: 판.fn, env: 제미나이만 });
   assert.deepEqual(r.확정, { 누구나: true, 학생만: false, 단체만: false });
   assert.deepEqual(r.불확실, ['직장인만', '유료툴필수']);
   assert.equal(판.부름[0].dataClass, 'public_non_pii');
-  assert.deepEqual(판.부름[0].questions.map((q) => q.id), ['누구나', '학생만', '직장인만', '단체만', '유료툴필수']);
+  assert.deepEqual(판.부름[0].questions.map((q) => q.id), ['slot_0', 'slot_1', 'slot_2', 'slot_3', 'slot_4']);
   assert.deepEqual(await 자격.L1자격보조판정({ text: '공고' }, { decide: 판.fn, env: 빈환경 }), { ok: false, fallback: true, reason: 'no_provider_configured' });
   const pii = await 자격.L1자격보조판정({ text: '문의 010-1234-5678' }, { decide: 판.fn, env: 무료만 });
   assert.deepEqual([pii.ok, pii.reason, 판.부름.length], [false, 'sensitive_requires_paid_no_training', 1]);
@@ -256,7 +257,13 @@ test('공모 자격확인: L0으로 확정한 공고는 카본을 부르지 않�
   };
   const 후보 = [{ 제목: '누구나 공모', 주소: 'https://a.example.kr/n' }, { 제목: '제천 공모', 주소: 'https://b.example.kr/n' }, { 제목: '학생 공모', 주소: 'https://c.example.kr/n' }];
   const dir = 폴더();
-  const r = await 자격.자격확인(dir, 후보, { fetchPage, carbon, 첨부읽기, useDecisionLayer: true, budgetMs: 600000 });
+  const 보조 = 기록하는판단({ slot_0: { noul: 0.95 }, slot_4: { noul: 0.02 } });
+  const r = await 자격.자격확인(dir, 후보, { fetchPage, carbon, 첨부읽기, useDecisionLayer: true, budgetMs: 600000,
+    decide: 보조.fn, env: 제미나이만 });
+  assert.deepEqual(r.l1, { 보조: 1, 불일치: 1, 미사용: 0 });
+  assert.equal(보조.부름.length, 1);
+  assert.match(보조.부름[0].state, /제천시민/);
+  assert.doesNotMatch(JSON.stringify(보조.부름[0]), /춘천|신청자조건/);
   assert.deepEqual([r.checked, r.asked, r.l0], [3, 1, 2]);
   assert.equal(묻은.length, 1);
   assert.ok(!/누구나 응모할|재학생 한정/.test(묻은[0]), 'L0 확정 공고는 카본에 가지 않는다');
@@ -651,13 +658,71 @@ test('r2 GB5 · B10 · GB18 팁: L1에 장부 메모를 보내지 않고, 도구
 
 // ---------------------------------------------------------------- 서버 묶음
 
-test('서버 묶음: 수집서버 · 자동화서버 collectFiles()가 브리지를 싣고 tools 밖을 부르지 않는다', async () => {
+test('서버 묶음: 수집과 자동화 모두 판단기와 예산, 민감도 검사를 독립 실행하고 정본 둘만 tools 밖에서 읽는다', async t => {
   const 수집 = await import(pathToFileURL(path.join(REPO, 'tools', '수집서버', '설치.mjs')).href);
   const 자동 = await import(pathToFileURL(path.join(REPO, 'tools', '자동화서버', '설치.mjs')).href);
   const a = 수집.collectFiles(), b = 자동.collectFiles();
+  환경바꿔(t, { SYNK_ENABLE_GEMINI_DECISION: '1', SYNK_DECISION_MODEL: undefined, SYNK_AGENT_LOOP_V1: undefined });
   for (const files of [a, b]) {
-    assert.ok(files.includes('tools/lib/판단모델연결.js'));
-    assert.ok(files.every((f) => f.startsWith('tools/')));
+    for (const f of ['tools/lib/판단모델연결.js', 'tools/lib/판단모델.js', 'tools/판단예산발급.mjs',
+      'tools/lib/cortex-common.cjs', 'tools/lib/cortex-common.mjs']) assert.ok(files.includes(f), f);
+    assert.deepEqual(files.filter(f => !f.startsWith('tools/')), ['packages/motif/src/constants.mjs', 'packages/motif/src/gate.mjs']);
+    const installer = files === a ? 수집 : 자동;
+    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'decision-bundle-'));
+    t.after(() => fs.rmSync(tmp, { recursive: true, force: true }));
+    const root = path.join(tmp, 'app'), stateDir = path.join(tmp, 'budget');
+    const 준비 = fs.readFileSync(path.join(REPO, 'tools', installer === 수집 ? '수집서버' : '자동화서버', '서버준비.sh'), 'utf8');
+    const 풀기 = [...준비.matchAll(/--input-type=module -e '([^']+)'/g)].find(m => m[1].includes('BUNDLE_SHAPE'))?.[1];
+    assert.ok(풀기);
+    const bundle = path.join(tmp, 'bundle.json');
+    fs.writeFileSync(bundle, installer.buildBundle(files));
+    const unpacked = spawnSync(process.execPath, ['--input-type=module', '-e', 풀기, bundle, root], { encoding: 'utf8', windowsHide: true });
+    assert.equal(unpacked.status, 0, unpacked.stderr);
+    assert.deepEqual(JSON.parse(fs.readFileSync(path.join(root, 'MANIFEST.json'))).files.map(f => f.path), files);
+    const bridge = require(path.join(root, 'tools/lib/판단모델연결.js'));
+    const budget = await import(pathToFileURL(path.join(root, 'tools/판단예산발급.mjs')).href);
+    const nowMs = Date.parse('2026-12-14T01:00:00+09:00');
+    let sends = 0;
+    const env = { ...제미나이만, SYNK_GEMINI_FREE_EXPIRES_KST: '2099-01-01', SUBQ_API_KEY: 'test-key-expired', SYNK_SNAP_PROMOTION_EXPIRES_KST: '2026-12-13' };
+    const input = { env, nowMs, stateDir, dataClass: bridge.PUBLIC, state: '공개 자료', questions: {
+      c0: { instructions: '유익한가?', criteria: { pass: '맞음', filtered: '아님' } },
+    }, fetchImpl: async () => {
+      sends++;
+      const text = JSON.stringify({ answers: { c0: { choice: 'pass', confidence: 0.9 } } });
+      return new Response(JSON.stringify({ candidates: [{ content: { parts: [{ text }] } }],
+        usageMetadata: { promptTokenCount: 100, candidatesTokenCount: 40 } }));
+    } };
+    const noLease = await bridge.tryDecideChoice(input);
+    assert.deepEqual([noLease.fallback, noLease.reason, sends], [true, 'DECISION_UNREGISTERED_HOST', 0]);
+    budget.registerHostLease({ nowMs, stateDir, hostCapUsd: 0.10 });
+    const r = await bridge.tryDecideChoice(input);
+    assert.equal(r.ok, true, r.reason);
+    assert.deepEqual([r.provider, r.answers.c0.choice], ['gemini-decision', 'pass']);
+    assert.equal((await bridge.tryDecideChoice({ ...input, state: 'test@example.invalid' })).dataClass, bridge.SENSITIVE);
+    assert.equal((await bridge.tryDecideChoice({ ...input, env: 빈환경 })).reason, 'no_provider_configured');
+    assert.equal((await bridge.tryDecideChoice({ ...input, env: { ...env, SYNK_DECISION_MODEL: 'off' } })).reason, 'switch_off');
+    assert.equal(sends, 1);
+    const audit = fs.readFileSync(path.join(stateDir, '판단장부-2026-12.jsonl'), 'utf8').trim().split('\n').map(JSON.parse);
+    assert.equal(audit.filter(x => x.type === 'settle').length, 1);
+    const { 판단묶음확인 } = await import('../tools/lib/판단모델묶음.mjs');
+    const 연결경로 = path.join(root, 'tools/lib/판단모델연결.js');
+    const 이전판 = path.join(tmp, 'older-bridge.js');
+    fs.copyFileSync(연결경로, 이전판);
+    let invoked = false;
+    const previous = await require(이전판).tryDecideChoice({ ...input, decisionFn: () => { invoked = true; } });
+    assert.deepEqual([previous.fallback, previous.reason, invoked], [true, 'decision_module_unavailable', false]);
+    fs.renameSync(연결경로, path.join(tmp, 'bridge-missing.js'));
+    assert.throws(() => installer.collectFiles(root), /판단모델연결\.js/);
+    fs.renameSync(path.join(tmp, 'bridge-missing.js'), 연결경로);
+    assert.throws(() => 판단묶음확인(root, files.filter(f => !f.endsWith('/gate.mjs'))), /판단모델 필수 파일이 빠졌다: packages\/motif\/src\/gate.mjs/);
+    const src = path.join(root, 'packages/motif/src'), relocated = path.join(tmp, 'moved');
+    fs.renameSync(src, relocated);
+    fs.symlinkSync(relocated, src, process.platform === 'win32' ? 'junction' : 'dir');
+    assert.throws(() => 판단묶음확인(root, files), /실제 위치가 다르다/);
+    fs.unlinkSync(src);
+    fs.renameSync(relocated, src);
+    fs.renameSync(path.join(root, 'packages/motif/src/gate.mjs'), path.join(root, 'gate-missing.mjs'));
+    assert.throws(() => installer.collectFiles(root), /gate\.mjs/);
   }
   assert.ok(a.includes('tools/수집서버/lib/판정.mjs') && b.includes('tools/자동화서버/bin/메일훑기.mjs'));
   assert.ok(!fs.readFileSync(path.join(REPO, 'tools', '자동화서버', 'bin', '메일훑기.mjs'), 'utf8').includes('\r'), '메일훑기.mjs는 LF');
@@ -697,6 +762,11 @@ test('r3 B4 브리지: 무료 snap 프로모션은 만료일(기본 2026-12-13, 
   assert.deepEqual(연결.resolveDecisionRoute({ env, nowMs: 당일 }), { available: false, reason: 'no_provider_configured' });
   const 유료로 = 연결.resolveDecisionRoute({ env: { ...env, ...유료비학습 }, nowMs: 당일 });
   assert.deepEqual([유료로.apiKey, 유료로.providerMeta.paid], ['test-key-paid', true]);
+  const 승인없음 = { ...env, ...유료비학습, SYNK_SNAP_PAID_VERIFIED: undefined };
+  assert.equal(연결.resolveDecisionRoute({ env: 승인없음, nowMs: 당일 }).available, false);
+  const 함께 = { ...env, ...유료비학습, ...제미나이만 };
+  assert.equal(연결.resolveDecisionRoute({ env: 함께, nowMs: 당일 }).provider, 'gemini-decision');
+  assert.equal(연결.resolveDecisionRoute({ env: { ...함께, SYNK_GEMINI_FREE_EXPIRES_KST: '2026-12-13' }, nowMs: 당일, allowPaid: false }).available, false);
   const 제미나이로 = 연결.resolveDecisionRoute({ env: { ...env, ...제미나이만 }, nowMs: 당일 });
   assert.equal(제미나이로.provider, 'gemini-decision');
   // 환경으로 연장한 만료일을 따른다. 날짜 꼴이 아니면 닫힌 쪽(만료)으로 본다.

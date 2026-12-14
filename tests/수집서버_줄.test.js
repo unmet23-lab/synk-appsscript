@@ -802,6 +802,48 @@ test('gpt 판정: 묶음을 웹 검색 없이(medium) 판정해 inbox/gpt에 답
   assert.deepEqual(await p.돌리기(), { 한일: 'stopped', code: 'QUOTA' }, '답한 묶음은 다시 판정하지 않는다');
 });
 
+test('판정 선별은 무료 경로로 확정한 것만 빼고 불확실한 카드와 키가 없는 회차를 GPT로 넘긴다', async (t) => {
+  const 판정 = await 부르기('lib/판정.mjs');
+  const p = await 판(t);
+  p.계정('bake1');
+  p.때('2026-12-14', '10:00');
+  const 쓰기 = (...cards) => 판정.묶음쓰기(p.뿌리, { section: 'info', cards, criteria: '조건표', cases: [], live: [], now: p.지금() });
+  const a = 판정카드('a', 'info'), b = 판정카드('b', 'info');
+  const 판단env = { SYNK_ENABLE_GEMINI_DECISION: '1', SYNK_GEMINI_FREE_API_KEY: 'test-key-gemini',
+    SUBQ_API_KEY: 'test-key-expired', SYNK_SNAP_PROMOTION_EXPIRES_KST: '2026-12-13', SYNK_GEMINI_FREE_EXPIRES_KST: '2099-01-01' };
+  const 호출 = [];
+  const 판단 = async input => {
+    호출.push(input.provider);
+    return { ok: true, answers: { c0: { choice: 'pass', confidence: 0.95 }, c1: { choice: 'filtered', confidence: 0.1 } } };
+  };
+  const id = 쓰기({ ...a, title: '같은 모집', url: 'https://a.example.edu/event' }, { ...b, title: '같은 모집', url: 'https://b.example.edu/news' });
+  assert.equal((await p.돌리기({ 판단, 판단env })).judged, 2);
+  assert.deepEqual(호출, []);
+  assert.ok(p.실행들().at(-1).프롬프트.includes(a.id) && p.실행들().at(-1).프롬프트.includes(b.id));
+  const 읽기 = k => p.편지(p.받은편지().find(n => n.startsWith('judge-' + k)));
+  assert.deepEqual(읽기(id).results.map(r => [r.id, r.by || 'GPT']), [[a.id, 'GPT'], [b.id, 'GPT']]);
+  const id2 = 쓰기(a);
+  assert.equal((await p.돌리기({ 판단, 판단env })).judged, 1);
+  assert.equal(읽기(id2).model, 'gemini-decision');
+  assert.equal(읽기(id2).results[0].by, 'L1');
+  assert.deepEqual(호출, ['gemini-decision']);
+  assert.equal(p.실행들().length, 1);
+  쓰기(b);
+  assert.equal((await p.돌리기({ 판단, 판단env: {} })).judged, 1);
+  assert.equal(p.실행들().length, 2);
+  assert.equal(p.상태().judge.history.at(-1).fallback, 'no_provider_configured');
+  const id3 = 쓰기(a);
+  const 불확실 = async () => ({ ok: true, answers: { c0: { choice: 'filtered', confidence: 0.1 } } });
+  assert.equal((await p.돌리기({ 판단: 불확실, 판단env })).judged, 1);
+  assert.equal(p.상태().judge.l1Tried, id3);
+  assert.equal(p.실행들().length, 3);
+  const same = { title: '연속 모집', url: 'https://ex.kr/post/123' };
+  const 다른회차 = await 판정.운영선판정({ section: 'contest', cards: [{ ...a, ...same, round: '1' }, { ...b, ...same, round: '2' }] }, { 지금: p.지금(), env: 판단env });
+  assert.equal(다른회차.remaining.length, 2);
+  const 다른원문 = await 판정.운영선판정({ section: 'info', cards: [{ ...a, ...same }, { ...b, ...same, officialUrl: 'https://ex.kr/application/2' }] }, { 지금: p.지금(), env: 판단env });
+  assert.equal(다른원문.remaining.length, 2);
+});
+
 test('gpt 판정(5회차 GQ4): 계정을 바꾸다 자정을 넘기면 다음 계정의 요청문에는 그때의 날짜가 들어간다', async (t) => {
   const gpt = await 부르기('lib/부르기gpt.mjs');
   const 판정 = await 부르기('lib/판정.mjs');

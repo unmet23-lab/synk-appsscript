@@ -11,7 +11,11 @@ const { assertNoSymlinkChain, readJsonSafeSync, sha256Hex, sha256FileSync, write
 const { defaultNativeBinDir, hashedBinaryName, platformKey, pruneOldNativeBinaries, verifyPinnedBinary } = require('../lib/cortex-native-bridge.cjs');
 
 const manifest = path.resolve(__dirname, '..', 'Cargo.toml');
-const indexDigest = path.join(__dirname, 'solio-index.sha256');
+// Seal Linux from a clean Git LF checkout (including tools/Cargo.lock).
+// Keep the Windows checkout bytes intact. Rust verifies the same target pin.
+// On a server, stage the ELF and its same-name .refs before activating the
+// new pins.json. Verify both hashes as the service user after activation.
+const indexDigest = path.join(__dirname, process.platform === 'linux' ? 'solio-index-linux.sha256' : 'solio-index.sha256');
 const pinsPath = path.join(__dirname, 'pins.json');
 const options = { encoding: 'utf8', windowsHide: true, maxBuffer: 64 * 1024 * 1024 };
 
@@ -196,4 +200,4 @@ if (require.main === module) {
   try { console.log(JSON.stringify(install(process.argv.slice(2)))); }
   catch (error) { console.error(error.message); process.exitCode = 1; }
 }
-module.exports = { build, install, readArtifact, setPin };
+module.exports = { build, install, readArtifact, setPin, indexDigest };
