@@ -5,6 +5,28 @@
 const pad=n=>String(n).padStart(2,'0');
 const lines=s=>String(s||'').normalize('NFKC').split(/[;\n]/).map(v=>v.trim()).filter(Boolean);
 const flat=s=>s.replace(/\s+/g,'');
+const key=s=>require('node:crypto').createHash('sha256').update(flat(s)).digest('hex').slice(0,32);
+const extras=/할인|쿠폰|추가|옵션|토퍼|배달|별도|두\s*종류|각각|씩|여러|다른|빼고|제외/;
+// Preserve only bounded menu lookup keys from unquoted, non-lettering text.
+function menuHints(text){
+  const keys=new Set(),aliases=new Set();
+  for(const part of text.split(/[^가-힣a-zA-Z \t]+/)){
+    const words=[];
+    for(const word of part.split(/[ \t]+/)){
+      if(!word)continue;
+      if(word.length>36){words.length=0;continue;}
+      const base=word.replace(/케이크[가-힣]*$/,'');
+      if(base)words.push(base);
+      if(words.length>6)words.shift();
+      if(base!==word){
+        for(let i=0;i<words.length;i++)keys.add(key(words.slice(i).join('')));
+        words.length=0;
+      }else if(aliases.size<96)aliases.add(key(base));
+      if(keys.size>96)return {keys:[],overflow:true};
+    }
+  }
+  return {keys:[...new Set([...keys,...aliases])],extra:extras.test(text)};
+}
 const menu=s=>[...new Set(lines(s).flatMap(v=>v.split(/[,、/]/)).map(v=>v.trim())
   .filter(v=>/^[가-힣a-zA-Z ]{1,36}케이크$/.test(v)))];
 const validDay=s=>/^\d{4}-\d\d-\d\d$/.test(s)&&Number.isFinite(Date.parse(s))&&new Date(s).toISOString().slice(0,10)===s;
@@ -30,16 +52,24 @@ function shopNote(note,text,{canon={},facts,tables={},today,nowHHmm}={}){
     .replace(/["'“‘「][^"'”’」\n]*["'”’」]/g,' ');
   const query=unquoted.replace(/(?:문구|레터링|글씨)\s*:[^/,\n;，]*/g,' ');
   const tokens=query.split(/[\s,:，]+/);
-  const matched=menus.filter(v=>flat(query).includes(flat(v))||tokens.includes(v.replace(/\s*케이크$/,'')));
+  const hints=note.hints;
+  const hit=s=>hints?hints.keys.includes(key(s)):tokens.includes(s);
+  const matched=menus.filter(v=>(!hints&&flat(query).includes(flat(v)))||hit(v.replace(/\s*케이크$/,'')));
+  if(hints?.overflow)warnings.push('주문 원문에서 메뉴를 확인해 주세요.');
   for(const line of lines(canon.products)){
     const pair=/^별칭:\s*([가-힣a-zA-Z]{1,16})\s*=\s*(.+)$/.exec(line);
-    if(!pair||!tokens.includes(pair[1]))continue;
+    if(!pair||!hit(pair[1]))continue;
     if(!menus.includes(pair[2]))warnings.push('메뉴 별칭을 확인해 주세요.');
     else if(!matched.includes(pair[2]))matched.push(pair[2]);
   }
-  if(matched.length>1||matched.length&&f.flavor&&!matched.some(v=>flat(v)===flat(f.flavor)))
+  const builtin=f.flavor&&flat(f.flavor.replace(/\s*케이크$/,''));
+  const compound=matched.length===1&&builtin&&flat(matched[0].replace(/\s*케이크$/,'')).includes(builtin)&&
+    !menus.some(v=>flat(v)===flat(f.flavor));
+  if(matched.length>1||matched.length&&f.flavor&&!compound&&!matched.some(v=>flat(v)===flat(f.flavor)))
     warnings.push('메뉴가 여러 개로 읽혀 종류를 확인해 주세요.');
   else if(matched.length===1)f.flavor=matched[0];
+  if(hints?.flavorReply&&(!f.flavor||!hints.flavorReply.includes(key(f.flavor.replace(/\s*케이크$/,'')))))
+    warnings.push('회신에 적힌 종류를 가게 메뉴와 대조해 주세요.');
   if(f.flavor&&menus.length&&!menus.some(v=>flat(v)===flat(f.flavor)))warnings.push('가게 메뉴와 종류를 대조해 주세요.');
   const {date,time}=calendar(f,today);
   if(f.time&&!validTime(time))warnings.push('오전과 오후를 확인해 주세요.');
@@ -54,6 +84,9 @@ function shopNote(note,text,{canon={},facts,tables={},today,nowHHmm}={}){
     return choices[0]||'';
   }
   const off=rule('휴무일'),hours=rule('영업시간'),prep=rule('최소 준비시간'),capacity=rule('시간당 제작 한도');
+  const daily=rule('하루 제작 한도');
+  const dayLimit=Number(/^([1-9]\d{0,2})\s*개$/.exec(daily)?.[1]||0);
+  if(daily&&!dayLimit)warnings.push('하루 제작 한도를 확인해 주세요.');
   const limit=Number(/^([1-9]\d{0,2})\s*개$/.exec(capacity)?.[1]||0);
   const lead=Number(/^(\d{1,3})\s*시간$/.exec(prep)?.[1]??-1);
   if(capacity&&!limit||prep&&lead<0)warnings.push('제작 한도와 최소 준비시간을 확인해 주세요.');
@@ -79,6 +112,7 @@ function shopNote(note,text,{canon={},facts,tables={},today,nowHHmm}={}){
   if(f.count&&!count||oddQuantity.test(unquoted))
     warnings.push('정확한 주문 수량을 확인해 주세요.');
   if(limit&&count>limit)warnings.push('시간당 제작 한도를 넘습니다.');
+  if(dayLimit&&count>dayLimit)warnings.push('하루 제작 한도를 넘습니다.');
   let amount=0;
   if(f.flavor&&f.size&&count&&menus.includes(f.flavor)){
     const item=flat(f.flavor+f.size);
@@ -91,9 +125,9 @@ function shopNote(note,text,{canon={},facts,tables={},today,nowHHmm}={}){
         amount+=parseInt(extra.replace(/,/g,''),10)*count;
       else amount=0;
     }
-    if(/할인|쿠폰|추가|옵션|토퍼|배달|별도|두\s*종류|각각|씩|여러|다른|빼고|제외/.test(unquoted))amount=0;
+    if(hints?.extra||extras.test(unquoted))amount=0;
   }
   const review=!!(note.review||warnings.length);
-  return {fields:f,date,time,count,amount:review?0:amount,limit,deadline,warnings,review};
+  return {fields:f,date,time,count,amount:review?0:amount,limit,dayLimit,deadline,warnings,review};
 }
-module.exports={shopNote,menu,validDay,minute,oddQuantity};
+module.exports={shopNote,menu,validDay,minute,oddQuantity,menuHints};

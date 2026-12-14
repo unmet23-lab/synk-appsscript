@@ -195,12 +195,13 @@ function fixture(readPlan){
     async loadURL(url){instance=this;this.webContents.mainFrame={url};}
     show(){} isDestroyed(){return false;} destroy(){this.emit('closed');}
   }
-  const snapshot=()=>({ok:true,data:{threads:rows,selectedThreads:rows}});
+  const boxes=[{id:'box',label:'shop@example.org',phase:'complete'}];
+  const snapshot=()=>({ok:true,data:{threads:rows,selectedThreads:rows,boxes}});
   const windows=createEstimateWindow({BrowserWindow,ipcMain:{handle:(id,f)=>{handlers[id]=f;}},
     session:{fromPartition:()=>({setPermissionRequestHandler:ignore,setPermissionCheckHandler:ignore,webRequest:{onBeforeRequest:ignore}})},
     userData:'synthetic-vault',getBinding:()=>binding,getParent:ignore,readPlan,
     serviceFactory:()=>({opened:ignore,close:ignore,snapshot,action:name=>{actions.push(name);rows=[thread(gmail())];return snapshot();}})});
-  return {windows,actions,expire(){binding=null;windows.sync();},read:()=>handlers['synk:estimate-read']({sender:instance.webContents,senderFrame:instance.webContents.mainFrame})};
+  return {windows,actions,boxes,hide:()=>instance.destroy(),expire(){binding=null;windows.sync();},read:()=>handlers['synk:estimate-read']({sender:instance.webContents,senderFrame:instance.webContents.mainFrame})};
 }
 const settle=()=>new Promise(resolve=>setImmediate(resolve));
 test('창이 열린 동안 자동 재확인한 새 문의가 견적 비서와 사업 점검에 표시되고 닫으면 멈춘다',async t=>{
@@ -230,4 +231,41 @@ test('다른 업종, 계획 읽기 실패, 로그인 전환 중에는 추가로 
   const wait=Promise.withResolvers(),app=fixture(()=>wait.promise);
   await app.windows.open();t.mock.timers.tick(300000);app.expire();wait.resolve(plan);await settle();
   assert.deepEqual(app.actions,[]);
+});
+
+test('창 닫기 동의는 현재 로그인과 연결한 메일함에서만 유지하며 늦은 응답을 무시한다',async t=>{
+  t.mock.timers.enable({apis:['setTimeout']});
+  for(const mode of ['off','expire','stop','late','fail','changed','enabled']){
+    let read=async()=>plan;
+    const f=fixture(()=>read());
+    await f.windows.open();
+    const watch=(await f.windows.opsSnapshot()).data.watch;
+    assert.equal(watch.enabled,false);
+    assert.equal(await f.windows.setWatch(true,'wrong'),false);
+    if(mode!=='off')assert.equal(await f.windows.setWatch(true,watch.key),true);
+    f.hide();
+    if(mode==='expire')f.expire();
+    if(mode==='stop')await f.windows.setWatch(false);
+    if(mode==='changed')f.boxes[0].label='another@example.org';
+    if(mode==='fail')read=async()=>null;
+    const wait=Promise.withResolvers();
+    if(mode==='late')read=()=>wait.promise;
+    t.mock.timers.tick(300000);await settle();
+    if(mode==='late'){await f.windows.setWatch(false);wait.resolve(plan);await settle();}
+    assert.deepEqual(f.actions,mode==='enabled'?['scan']:[],mode);
+    if(mode==='enabled'){
+      assert.ok((await f.windows.opsSnapshot()).data.watch.enabled);
+      await f.windows.open();f.hide();
+      t.mock.timers.tick(300000);await settle();
+      assert.equal(f.actions.length,2);
+      await f.windows.setWatch(false);
+      t.mock.timers.tick(300000);await settle();
+      assert.equal(f.actions.length,2);
+      const closed=await f.windows.opsSnapshot();
+      assert.ok(closed.data.closedAt&&closed.data.watchStopped);
+      assert.ok(!closed.data.threads.some(c=>c.replyDraft||c.request||c.evidence));
+    }
+    if(mode==='fail'||mode==='changed')assert.ok((await f.windows.opsSnapshot()).data.watchStopped);
+    f.windows.close();
+  }
 });

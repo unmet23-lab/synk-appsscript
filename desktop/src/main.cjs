@@ -995,6 +995,7 @@ function pcAudit(){return pcAuditService??=require('./pc-audit-desktop.cjs').cre
 let oneclickInspectorService=null,siteProbeService=null,opsService=null;
 function solioOps(){
   return opsService??=require('./solio-ops-host.cjs').createOps({
+    setWatch:(enable,key)=>handWiredCall('synk:open-estimate',[],()=>estimateWindow?.setWatch(enable,key)),
     userData:app.getPath('userData'),getAuthState:accountStatus,
     readApp:async()=>{
       const [plan,sites,estimate]=await Promise.allSettled([

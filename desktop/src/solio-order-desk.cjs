@@ -7,10 +7,35 @@ const {build}=require('./solio-ops-sales.cjs');
 const mark=(...parts)=>hash(JSON.stringify(parts));
 const won=n=>n.toLocaleString('ko-KR')+'원';
 const setup=ctx=>mark(ctx.canon.products,ctx.canon.pricing,ctx.canon.industry,ctx.canon.oneLiner,
-  ctx.tables.예약가능,[...(ctx.facts||[])].filter(([k])=>['영업시간','휴무일'].includes(k)));
+  ctx.tables.예약가능,[...(ctx.facts||[])].filter(([k])=>['영업시간','휴무일','최소 준비시간','시간당 제작 한도','하루 제작 한도','레터링 추가금'].includes(k)));
 const active=s=>['reserved','paid','picked'].includes(s?.stage);
 const label={quoted:'견적 전달',reserved:'예약 확인',paid:'전액 입금 확인',picked:'픽업 완료'};
 const same=(rows,ref)=>(rows||[]).filter(r=>r.건번호===ref);
+
+function capacity(booked,key,{date,time,count,limit,dayLimit}){
+  if(!date||!time||!count)return '';
+  const day=booked.filter(([k,v])=>k!==key&&v.date===date).map(([,v])=>v);
+  const total=day.reduce((n,v)=>n+v.count,0);
+  if(dayLimit&&total+count>dayLimit)return '같은 날 '+total+'개가 잡혀 있습니다. 하루 '+dayLimit+'개 한도를 넘습니다.';
+  if(!limit)return '';
+  const at=minute(date,time);
+  const near=day.map(v=>({at:minute(date,v.time),count:v.count})).filter(v=>Math.abs(v.at-at)<60);
+  // Check every 60-minute window containing the new pickup, including across the hour boundary.
+  for(const start of [at,...near.filter(v=>v.at<at).map(v=>v.at)]){
+    const busy=near.reduce((n,v)=>n+(v.at>=start&&v.at<start+60?v.count:0),0);
+    if(busy+count>limit)return '같은 시간에 '+busy+'개가 잡혀 있습니다. 시간당 '+limit+'개 한도를 넘습니다.';
+  }
+  return '';
+}
+function history(ctx,item,booked){
+  if(!item.proof?.exact||!item.proof.party)return '';
+  const earlier=booked.map(([,v])=>v).filter(v=>v.stage==='picked'&&v.done<=ctx.today&&v.ref!==item.ref&&
+    v.party===item.proof.party&&v.store===mark(item.t.boxId)&&!ctx.clashes.has(v.ref))
+    .sort((a,b)=>b.done.localeCompare(a.done));
+  if(!earlier.length)return '';
+  const last=earlier[0];
+  return '같은 메일 주소의 이전 픽업 '+earlier.length+'건 / 최근 '+last.done+' '+last.item+' '+last.count+'개';
+}
 
 // Use the existing ledger rules (including reversals and duplicate IDs).
 // A projection is local to this calculation, never a transaction or a CSV write.
@@ -28,14 +53,14 @@ function take(ctx,item,booked){
   const key='order_'+mark(t.boxId,t.id);
   if(!t.orderFields||!cakeShop(ctx.canon))return;
   const body=t.evidence||t.request||'';
-  const note=shopNote({fields:t.orderFields},body,ctx);
+  const note=shopNote({fields:t.orderFields,hints:proof?.hints},body,ctx);
   const {date,time,count,amount,limit,deadline}=note;
   const slot=date+' '+time.slice(0,2);
   const stamp=mark(ref,t.boxId,t.id,t.evidenceId,t.lastAt,t.subject,proof,body,note.fields,date,time,amount,
     setup(ctx),
     same(ctx.tables.문의,ref).map(r=>ctx.mailProof?.get(r.문의번호)));
   card.orderStamp=stamp;
-  const busy=booked.filter(([k,v])=>k!==key&&v.slot===slot).reduce((sum,[,v])=>sum+v.count,0);
+  const conflict=capacity(booked,key,note);
   function hold(reason){
     card.detail=reason+'\n'+card.detail;
     card.urgent=true;
@@ -43,9 +68,10 @@ function take(ctx,item,booked){
     card.blocked=true;
   }
   if(ctx.clashes.has(ref)||['견적','추가요청','후속'].some(k=>same(ctx.tables[k],ref).length))return hold('같은 건번호의 거래 자료와 원문을 대조해 주세요.');
-  if(limit&&busy+count>limit)return hold('같은 시간에 '+busy+'개가 잡혀 있습니다. 시간당 '+limit+'개 한도를 넘습니다.');
+  if(conflict){card.capacityConflict=true;return hold(conflict);}
   if(note.review)return hold(note.warnings.join(' '));
   const {summary,missing,draft}=describe(note);
+  card.needsDetails=missing.length>0;
   const info=['건번호 '+ref,summary,body];
   if(missing.length)card.title=(note.fields.flavor||'케이크')+' 주문 / '+missing.join(', ')+' 확인';
   if(!missing.length&&!amount)info.push('등록한 메뉴와 크기에 해당하는 단가를 확인해 주세요.');
@@ -53,14 +79,17 @@ function take(ctx,item,booked){
   card.detail=info.join('\n');
   card.draft=draft;
   card.outputs=[{name:'주문 정리.txt',bytes:card.detail},{name:'연락문.txt',bytes:draft}];
+  const previous=history(ctx,item,booked);
+  if(previous){info.push(previous);card.detail=info.join('\n');}
   if(!proof?.exact||!row||row.날짜>ctx.today||missing.length||!amount){
     if(!proof?.exact)card.detail+='\n원본 메일 식별 정보가 없어 주문 확정을 보류했습니다.';
     return;
   }
   const f=note.fields;
   const terms=[f.flavor,f.size,f.count,date,time].join(' ')+' / '+won(amount);
-  const seed={stamp,ref,slot,count,amount,date,time,deadline,limit,original:proof.exact,party:proof.party,settings:setup(ctx),
-    originalId:mark(t.evidenceId),evidence:mark(t.evidenceId,t.orderFields),
+  const seed={stamp,ref,slot,count,amount,date,time,deadline,limit,dayLimit:note.dayLimit,quotedDay:ctx.today,
+    original:proof.exact,party:proof.party,settings:setup(ctx),
+    originalId:mark(t.evidenceId),evidence:mark(t.evidenceId,t.orderFields),menuEvidence:proof.hints?mark(proof.hints):'',
     item:f.flavor+' '+f.size,channel:channel(t),store:mark(t.boxId)};
   const quote=terms+'\n레터링 '+f.lettering+'\n제작 가능 여부와 추가 비용을 확인한 후 안내해 주세요.';
   card.title='견적 검토 '+terms;
@@ -98,7 +127,8 @@ function progress(ctx,cards,key,saved,booked){
     return hold('기존 합의를 현재 원문이나 가게 기준과 대조할 수 없습니다. 견적 비서와 거래 기록을 확인하세요.');
   const sameMail=source.proof.exact===saved.original;
   const sent=sameMail&&['waiting','done'].includes(t.status);
-  if(sameMail&&(saved.originalId!==mark(t.evidenceId)||t.orderFields&&saved.evidence!==mark(t.evidenceId,t.orderFields)))
+  if(sameMail&&(saved.originalId!==mark(t.evidenceId)||t.orderFields&&(saved.evidence!==mark(t.evidenceId,t.orderFields)||
+      saved.menuEvidence&&saved.menuEvidence!==mark(source.proof.hints))))
     return hold('원본의 주문 항목이 바뀌었습니다. 기존 합의를 먼저 대조하세요.');
   const response=!sameMail&&source.proof.ack&&(['done','reply','waiting'].includes(t.status)||
     t.status==='review'&&t.orderFields&&Object.keys(t.orderFields).length===0);
@@ -107,7 +137,7 @@ function progress(ctx,cards,key,saved,booked){
   const settings=setup(ctx);
   const changed=saved.settings!==settings;
   // A new cutoff cannot erase a reservation that the owner already accepted.
-  const past=active(saved)&&t.orderRuleCheck&&sameMail&&!t.activityId&&!t.repliedSinceRequest;
+  const past=active(saved)&&t.orderRuleCheck&&sameMail&&!t.activityId&&(!t.repliedSinceRequest||source.proof.supplement);
   if(blocked&&!sent&&!response&&!past||!sameMail&&!response||!sent&&!response&&
       ((!source.allowed&&!past)||saved.evidence!==mark(t.evidenceId,t.orderFields)))
     return hold('기존 합의 이후 새로운 회신이나 변경 사항이 있습니다. 고객이 보낸 내용을 먼저 확인하세요.');
@@ -128,14 +158,27 @@ function progress(ctx,cards,key,saved,booked){
   card.store=saved.store;card.channel=saved.channel;
   const choice=(id,text,extra={})=>({id,label:text,key,value:{...saved,...extra,stage:id}});
   if(saved.stage==='quoted'){
-    const busy=booked.filter(([,v])=>v.slot===slot).reduce((n,[,v])=>n+v.count,0);
-    if(deadline<=minute(ctx.today,ctx.nowHHmm)||limit&&busy+count>limit)return hold('최소 준비시간 또는 시간당 제작 한도를 확인하세요.');
+    const conflict=capacity(booked,key,saved);
+    if(conflict){card.capacityConflict=true;return hold(conflict);}
+    if(deadline<=minute(ctx.today,ctx.nowHHmm))return hold('최소 준비시간 또는 시간당 제작 한도를 확인하세요.');
     card.validUntil=new Date(deadline*60000).toISOString().slice(0,16).replace('T',' ');
     info.push('견적 전달 후 회신 대기 중입니다. 제작 일정과 고객의 동의를 확인하면 예약으로 표시하세요.');
     card.choices.unshift(choice('reserved',won(amount)+' 고객 합의와 제작 가능 확인',{agreed:ctx.today}));
+    if(!response&&sameMail&&!saved.followed&&saved.quotedDay&&!ctx.statementError&&
+        Date.parse(ctx.today)-Date.parse(saved.quotedDay)>=2*86400000&&!same(ctx.tables.입금,ref).length){
+      card.urgent=true;card.followDue=true;
+      info.push(saved.quotedDay+' 견적 전달 후 회신을 확인하지 못했습니다. 다른 경로의 답장과 연락 동의도 확인해 주세요.');
+      const permission=mark(ctx.today,evidence);
+      if(saved.followPermission===permission){
+        card.draft='견적과 관련해 추가로 궁금하신 점이나 변경을 원하시는 부분이 있으시면 편하실 때 답장해 주세요.';
+        card.label='견적 후속 연락 초안 저장';
+        card.choices.push({...choice('quoted','이미 안내함',{followed:true,followPermission:''}),id:'followed'});
+      }else card.choices.push({...choice('quoted','미회신과 연락 동의 확인 후 초안 보기',{followPermission:permission}),id:'follow'});
+      card.choices.push({...choice('quoted','견적 후속 연락 제외',{followed:true,followPermission:''}),id:'skipFollow'});
+    }
   }else{
     delete card.validUntil;
-    const record=ledger(ctx,ref,saved);
+    const record=ctx.statementError?{}:ledger(ctx,ref,saved);
     const settled=record?record.known&&record.diff===0:saved.manualPaid===true;
     if(record){
       card.settlement=record;
@@ -187,13 +230,22 @@ function desk(ctx,cards,notices){
   const first=cards.filter(c=>c.due<=ctx.today&&c.stage!=='picked');
   const debt=cards.filter(c=>c.settlement?.known&&c.settlement.diff>0);
   const late=cards.filter(c=>c.received&&c.received<ctx.today&&!c.blocked&&!c.stage);
-  const quotes=cards.filter(c=>c.stage==='quoted');
+  const quotes=cards.filter(c=>c.stage==='quoted'&&c.choices?.some(v=>v.id==='reserved'));
+  const pending=cards.filter(c=>c.id.startsWith('inbox-')&&c.received&&!c.stage);
+  const fresh=pending.filter(c=>c.received===ctx.today);
+  const ready=pending.filter(c=>c.choices?.some(v=>v.id==='quoted'));
+  const needs=pending.filter(c=>c.needsDetails);
+  const clashes=cards.filter(c=>c.capacityConflict);
+  const follow=quotes.filter(c=>c.followDue);
+  const openChats=cards.filter(c=>c.id.startsWith('order-chat-')&&c.draft);
   const priority=c=>first.includes(c)?0:c.urgent?1:debt.includes(c)?2:late.includes(c)?3:quotes.includes(c)?4:5;
-  if(![first,debt,late,quotes].some(a=>a.length)&&!cards.some(c=>c.urgent))return;
+  if(![first,debt,late,quotes,fresh,ready,needs,openChats].some(a=>a.length)&&!cards.some(c=>c.urgent))return;
   cards.sort((a,b)=>priority(a)-priority(b));
-  const detail=['오늘까지 픽업 '+first.length+'건','지난 문의 확인 '+late.length+'건','견적 회신 대기 '+quotes.length+'건',
+  const detail=['오늘 받은 미처리 메일 '+fresh.length+'건','견적 검토 '+ready.length+'건 / 빠진 정보 요청 '+needs.length+'건',
+    '대화 파일 답장 검토 '+openChats.length+'건 / 제작 한도 초과 '+clashes.length+'건',
+    '오늘까지 픽업 '+first.length+'건','지난 문의 확인 '+late.length+'건','견적 회신 대기 '+quotes.length+'건 / 후속 확인 '+follow.length+'건',
     '거래를 확인한 잔금 '+debt.length+'건',...debt.slice(0,8).map(c=>c.ref+' '+(c.settlement.code==='KRW'?won(c.settlement.diff):c.settlement.code+' 금액은 정산 자료에서 확인'))];
   if(cakeShop(ctx.canon))cards.unshift({id:'order-day',kind:'work',title:'오늘 먼저 확인할 주문과 연락',detail:detail.join('\n'),blocked:true});
-  else notices.unshift(detail.join(' / '));
+  else notices.unshift(detail.slice(3).join(' / '));
 }
 module.exports={desk};

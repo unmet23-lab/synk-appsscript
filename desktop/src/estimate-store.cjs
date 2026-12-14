@@ -378,6 +378,7 @@ function openVault({root,owner,safe,now=Date.now,checkWrite=()=>{},commitWrite=c
         const earlier=current && (previousCustomer && previousCustomer!==current.id ||
           messages.some(m=>m.id!==current.id&&!m.outgoing&&!m.draft&&!m.excluded&&m.at<=current.at));
         result.cakeOrder=earlier?{...note,review:true}:note;
+        if(result.orderMail)result.orderMail.hints=note.hints;
       }
     }
     inspections.delete(group);

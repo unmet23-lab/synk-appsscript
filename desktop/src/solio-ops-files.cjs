@@ -7,7 +7,7 @@ const {fsp, sameKey, sameFile, readRegular} = require('./solio-member-file.cjs')
 const {createBook,readBook}=require('./solio-ops-book.cjs');
 const bookName='사업자료.xlsx';
 const M = 1024 * 1024, MAX = 256*M;
-const folders = ['납품', '원본', '증빙', '메일', '가게', '카드'];
+const folders = ['납품', '원본', '증빙', '메일', '가게', '카드','솔리오주문'];
 const error = (code, message) => Object.assign(new Error(message), {code, ops:true});
 const bad = () => error('PATH', '업무 폴더나 파일이 바뀌었거나 바로 가기가 있습니다. 업무 폴더를 다시 연결해 주세요.');
 function part(s) {
@@ -149,6 +149,21 @@ async function load(dir,identity,schemas,guard,{parsed,digestOnly=false}={}){
         continue;
       }
       guard();
+      if(rel==='솔리오주문/'&&['카카오톡','인스타그램'].includes(name)){
+        const start=files.length,saved=total;
+        try{
+          const child=path.join(base,part(rawName));
+          const st=await fsp.lstat(child,{bigint:true});
+          if(++count>2000||st.isSymbolicLink()||!st.isDirectory())throw bad();
+          await visit(child,rel+name+'/',depth+1);
+        }
+        catch(e){
+          guard();files.length=start;total=saved;
+          failed.push({name,reason:'대화 파일 위치와 크기를 확인하세요.'});
+          hash.update(JSON.stringify(['unreadable',name]));
+        }
+        continue;
+      }
       const full=path.join(base,part(rawName)), id=rel+name;
       const st=await fsp.lstat(full,{bigint:true});
       if(++count>2000)throw error('LIMIT','한 업무 폴더에서 2천 개까지만 읽습니다. 지난 자료를 다른 곳에 옮겨 주세요.');
@@ -159,6 +174,11 @@ async function load(dir,identity,schemas,guard,{parsed,digestOnly=false}={}){
       }
       if(!depth&&!book&&!Object.hasOwn(schemas,key))throw bad();
       if(/^(?:원본|납품)\//.test(id)&&!referenced.has(fileKey(id)))continue;
+      if(id.startsWith('솔리오주문/')){
+        if(/^솔리오주문\/(?:카카오톡|인스타그램)\//.test(id)&&/\.(?:jpe?g|gif|png|mp4|webp|m4a|mov)$/i.test(id))continue;
+        if(!/^솔리오주문\/(?:정산\/[^/]+\.csv|카카오톡\/[^/]+\/[^/]+\.txt|인스타그램\/[^/]+\/[^/]+\.json)$/i.test(id)||
+            st.size>4*M||!st.size)throw error('TABLE','정산 CSV와 1대1 대화 파일의 위치, 형식과 크기(4MB 이하)를 확인하세요.');
+      }
       const limit=Math.min(depth?128*M:book?8*M:2*M,MAX-total);
       if(st.size>limit)throw error('LIMIT',id+' 용량을 확인하세요. 파일당 128MB, 사업자료.xlsx 8MB, CSV 2MB, 합계 256MB입니다. 지난 자료를 폴더 밖으로 옮겨 주세요.');
       const got=await readRegular(fsp,base,full,limit);

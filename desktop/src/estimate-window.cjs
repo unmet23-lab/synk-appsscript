@@ -19,6 +19,24 @@ function createEstimateWindow({BrowserWindow,ipcMain,session,safeStorage,shell,u
     changeTimer=setTimeout(()=>{changeTimer=null;if(current()&&panel&&!panel.isDestroyed()&&panel.webContents.getURL()===entry)panel.webContents.send('synk:estimate-updated');},200);
   }
   let refreshTimer,last=null,version=0;
+  let watch='',sessionKey='',stopped=null;
+  const scope=boxes=>boxes?.length?require('node:crypto').createHash('sha256')
+    .update(JSON.stringify([sessionKey,boxes.map(b=>[b.id,b.label,b.provider]).sort()])).digest('hex'):'';
+  function stopWatch(reason='중지',preserve=true){
+    if(!watch||!current())return;
+    watch='';
+    stopped={owner:bound.owner,generation:bound.generation,reason};
+    if(!panel){version++;clear(preserve);}else invalidate();
+  }
+  async function setWatch(enable,key){
+    if(!enable){stopWatch();return true;}
+    const original=service,stamp=version;
+    if(!key||!original||!panel||!current()||!cakeShop(await settings()))return false;
+    const state=await original.snapshot();
+    if(!state?.ok||!current()||!panel||original!==service||stamp!==version||
+      scope(state.data?.boxes)!==key||state.data.boxes.some(b=>b.phase!=='complete'))return false;
+    stopped=null;watch=key;version++;return true;
+  }
   function invalidate(){last=null;version++;}
   async function settings(){
     try{
@@ -55,13 +73,28 @@ function createEstimateWindow({BrowserWindow,ipcMain,session,safeStorage,shell,u
     if(!readPlan||!valid())return;
     refreshTimer=setTimeout(async()=>{
       try{
-        if(valid() && cakeShop(await settings()) && valid())await original.action('scan',{});
-      }catch{ /* The next snapshot reports connection failures. */ }
+        if(!valid())return;
+        const shop=await settings();
+        if(!valid())return;
+        if(!cakeShop(shop)){if(watch)stopWatch('가게 설정 확인 필요');return;}
+        if(watch){
+          const before=watch;
+          const state=await original.snapshot();
+          if(!valid()||before!==watch)return;
+          if(!state?.ok||scope(state.data?.boxes)!==watch){stopWatch('연결 상태 확인 필요',false);return;}
+        }
+        if(valid()){
+          const result=await original.action('scan',{});
+          if(valid()&&watch&&result?.ok===false)stopWatch('메일 확인 실패');
+          else if(valid()&&watch&&!panel&&result?.ok)await orders(result,original,version,true);
+        }
+      }catch{if(valid()&&watch)stopWatch('메일 확인 실패');}
       finally{if(valid())follow(original,valid);}
     },5*60*1000);
     refreshTimer.unref?.();
   }
   function clear(keep=false){
+    watch='';sessionKey='';
     if(!keep||!current())invalidate();
     clearTimeout(refreshTimer);refreshTimer=null;
     bound=null;clearTimeout(changeTimer);changeTimer=null;
@@ -87,6 +120,7 @@ function createEstimateWindow({BrowserWindow,ipcMain,session,safeStorage,shell,u
       return {ok:false,code:'VALUE',message:'입력한 내용을 확인해 주세요.'};
     }
     const original=service;
+    if(name==='connect'||name==='disconnect')watch='';
     invalidate();
     const stamp=version;
     const value=await orders(await original.action(name,input),original,stamp);
@@ -95,6 +129,7 @@ function createEstimateWindow({BrowserWindow,ipcMain,session,safeStorage,shell,u
   function sync(){
     if(bound&&!current())clear();
     const active=getBinding();
+    if(stopped&&(stopped.owner!==active?.owner||stopped.generation!==active?.generation))stopped=null;
     if(last&&(last.owner!==active?.owner||last.generation!==active?.generation||Date.now()-last.checked>15*60000))invalidate();
   }
   async function open(){
@@ -110,7 +145,7 @@ function createEstimateWindow({BrowserWindow,ipcMain,session,safeStorage,shell,u
     ses.setPermissionRequestHandler((_wc,_permission,answer)=>answer(false));
     ses.setPermissionCheckHandler(()=>false);
     ses.webRequest.onBeforeRequest((details,answer)=>answer({cancel:!allowed.has(details.url)}));
-    invalidate();
+    if(watch)version++;else invalidate();
     bound={...binding};
     const instance=new BrowserWindow({title:'솔리오 견적 비서',width:1080,height:800,minWidth:390,minHeight:430,
       show:false,parent:getParent()||undefined,autoHideMenuBar:true,
@@ -118,28 +153,50 @@ function createEstimateWindow({BrowserWindow,ipcMain,session,safeStorage,shell,u
         webviewTag:false,webSecurity:true,allowRunningInsecureContent:false}});
     panel=instance;
     const valid=()=>panel===instance&&current();
-    service=serviceFactory({root:path.join(userData,'Estimate'),owner:binding.owner,safe:safeStorage,isCurrent:valid,
+    const reuse=!!service;
+    if(!reuse)sessionKey=require('node:crypto').randomUUID();
+    const key=sessionKey;
+    const live=()=>sessionKey===key&&current()&&!!(panel||watch);
+    service ||= serviceFactory({root:path.join(userData,'Estimate'),owner:binding.owner,safe:safeStorage,isCurrent:live,
       readConfig:()=>readClientConfig({filename:configPath(process.env,process.platform,userData)}),
-      openExternal:async url=>{if(!valid())throw Error('AUTH_CHANGED');return shell.openExternal(url);},onChange:changed});
+      openExternal:async url=>{if(!live()||!panel)throw Error('AUTH_CHANGED');return shell.openExternal(url);},onChange:changed});
     instance.webContents.setWindowOpenHandler(()=>({action:'deny'}));
     instance.webContents.on('will-navigate',(e,url)=>{if(url!==entry)e.preventDefault();});
     instance.webContents.on('will-redirect',e=>e.preventDefault());
     instance.webContents.on('will-attach-webview',e=>e.preventDefault());
-    instance.on('closed',()=>{if(panel===instance){panel=null;clear(true);}});
+    instance.on('closed',()=>{if(panel===instance){panel=null;if(!watch||!current())clear(true);else version++;}});
     try {
       await instance.loadURL(entry);
       if(!valid())return denied();
-      instance.show();void service.opened();follow(service,valid);return {ok:true};
+      instance.show();if(!reuse){void service.opened();follow(service,live);}return {ok:true};
     } catch {if(panel===instance)clear();return {ok:false,code:'OPEN_FAILED',message:'견적 비서 창을 열지 못했어요.'};}
   }
   async function opsSnapshot(){
     sync();
     const original=service,stamp=version;
-    if(!original)return last?{ok:true,data:{closedAt:last.checked,threads:structuredClone(last.threads)}}:null;
+    const offline=()=>last||stopped?{ok:true,data:{closedAt:last?.checked,threads:structuredClone(last?.threads||[]),watchStopped:stopped?.reason}}:null;
+    if(!original)return offline();
     if(!current())return null;
     const value=await orders(await original.snapshot(),original,stamp,true);
+    if(service!==original||!current()||stamp!==version)return null;
+    const key=scope(value?.data?.boxes);
+    if(watch){
+      const shop=await settings();
+      if(service!==original||!current()||stamp!==version)return null;
+      if(!value?.ok||key!==watch||!cakeShop(shop)){
+        stopWatch('연결과 가게 설정 확인 필요',value?.ok&&key===watch);
+        if(panel&&service===original&&current()&&value?.ok){
+          if(key&&cakeShop(shop))value.data.watch={key,enabled:false};
+          value.data.watchStopped=stopped?.reason;
+          return value;
+        }
+        return offline();
+      }
+    }
+    if(value?.ok&&key)value.data.watch={key,enabled:!!watch};
+    if(value?.ok&&stopped)value.data.watchStopped=stopped.reason;
     return service===original&&current()&&stamp===version?value:null;
   }
-  return {open,sync,close:()=>clear(),opsSnapshot};
+  return {open,sync,close:()=>{stopped=null;clear();},opsSnapshot,setWatch};
 }
 module.exports={createEstimateWindow};

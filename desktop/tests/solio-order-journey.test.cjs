@@ -227,6 +227,8 @@ test('주소 선택 전 링크 없음, 링크 본문을 다시 읽고 실제 주
   const fields=['2026-12-23','오후 3시','피스타치오 케이크','1호','1개','없음'];
   const message=mail.searchParams.get('body').replace(/: /g,()=>': '+fields.shift());
   assert.equal(thread(message).orderFields.count,'1개');
+  f.input.estimate.data.threads=[thread(message)];
+  assert.match(find(await f.read()).title,/피스타치오 케이크.*42,000원/);
   f.input.estimate.data.boxes=[{...box,label:'shop@example.org\nbcc:x@example.org'}];
   assert.ok(!find(await f.read(),'order-link-'));
 });
@@ -244,4 +246,225 @@ test('실시간 문의와 같은 원본 파일을 중복 집계하지 않고 가
   assert.match(find(d,'order-demand').detail,/최근 7일 2건/);
   const promo=find(d,'order-promo');
   assert.match(promo.draft,/건물 지하 한 시간 무료/);assert.doesNotMatch(promo.draft,/손님가|손님나|example\.org/);
+});
+
+function series(rows,client='test@example.org'){
+  const messages=rows.map((line,i)=>{
+    const sent=line.startsWith('>');
+    const from=sent?box.label:client,to=sent?client:box.label;
+    const headers=[['From',from],['To',to],['Subject',(i?'Re: ':'')+subject],['Message-ID','<series'+i+'@example.org>']];
+    return {id:'mid'+i,internalDate:String(+new Date(2026,11,14,9,i)),labelIds:[sent?'SENT':'INBOX'],
+      payload:{mimeType:'text/plain',headers:headers.map(([name,value])=>({name,value})),
+        body:{data:Buffer.from(sent?line.slice(1):line).toString('base64url')}}};
+  });
+  const t=fromThread(box,{id:'series0',messages});
+  return {...projectOrder(t,true,plan().canon.essence),orderFields:t.cakeOrder?.fields};
+}
+test('실제 주문 링크의 메뉴와 보완 회신은 같은 검토본으로 연결하고 재발송 방지는 보존한다',async t=>{
+  const f=app(t);
+  const first='피스타치오 케이크 한 개, 2026년 12월 23일에 레터링 없이 주문 가능할까요?';
+  const ask='>픽업 시각과 크기를 알려 주세요.';
+  const last='오후 세 시, 1호요.';
+  const read=async(...rows)=>{
+    const s=series(rows);f.input.estimate.data.threads=[s];
+    return [s,find(await f.read())];
+  };
+  const [s,c]=await read(first,ask,last);
+  assert.equal(s.repliedSinceRequest,true);
+  assert.match(c.title,/피스타치오 케이크.*15:00.*42,000원/);
+  assert.ok(c.choices.some(v=>v.id==='quoted'));
+  assert.match((await read(first,last))[1].title,/42,000원/);
+  assert.match((await read(first,ask+'\n\n2026년 12월 14일 (월) 오전 9:01, 손님 <test@example.org>님이 작성:\n> '+first,last))[1].title,/42,000원/);
+  assert.ok(!(await read(first.replace('피스타치오','딸기케이크랑 고민했는데 피스타치오'),ask,last))[1]?.choices.some(k=>k.id==='quoted'));
+  const basic=order.replace('피스타치오 케이크','케이크');
+  const kind='>케이크 종류를 알려 주세요.';
+  for(const value of ['피스타치오 케이크요.','피스타치오 케이크','피스타치오케이크예요','피스타치오 케이크로 할게요',
+    '네, 피스타치오 케이크요','안녕하세요, 피스타치오 케이크요~','피스타치오요','피스타치오 케이크로 부탁드려요'])
+    assert.match((await read(basic,kind,value))[1].title,/42,000원/,value);
+  assert.match((await read(first,ask+'\n\n-- \n공방 이름\n\n2026년 12월 14일 오전 9:01, 손님 님이\n 작성:\n> '+first,last))[1].title,/42,000원/);
+  assert.ok(!(await read(basic,kind,'새싹 케이크요.'))[1]?.choices.some(v=>v.id==='quoted'));
+  for(const rows of [[first,'>견적 42000원입니다.',last],[first,ask,'취소합니다.'],[first,ask,'두 개로 바꿔주세요. '+last],
+    [first,ask,'쑥 케이크로 '+last],[first.replace('한 개','토퍼 추가 한 개'),ask,last]]){
+    const [,card]=await read(...rows);assert.ok(!card?.choices.some(v=>v.id==='quoted'),rows.join(' '));
+  }
+});
+test('견적 후 2일, 확인 후 한 번만 안내하고 재실행과 후속 제외를 반영한다',async t=>{
+  const f=app(t);let d=await f.read();const id=find(d).id;
+  d=await f.read(d,id,'quoted');assert.ok(!choice(d,'follow'));
+  f.cfg.now=()=>new Date(2026,11,16,10);f.restart();d=await f.read();
+  assert.ok(choice(d,'follow'));assert.ok(!find(d).draft);
+  d=await f.read(d,id,'follow');assert.match(find(d).draft,/견적/);
+  d=await f.read(d,id,'followed');f.restart();d=await f.read();
+  assert.ok(!choice(d,'follow')&&!find(d).draft&&choice(d,'reserved'));
+});
+test('같은 메일 주소의 이전 픽업만 내부에서 보이고 고객 초안에는 옮기지 않는다',async t=>{
+  const f=app(t);let d=await f.read();const id=find(d).id;
+  for(const stage of ['quoted','reserved','paid'])d=await f.read(d,id,stage);
+  f.cfg.now=()=>new Date(2026,11,23,16);f.restart();
+  d=await f.read(await f.read(),id,'picked');
+  const next=order.replace('23일','26일');
+  const rows=f.input.estimate.data.threads;
+  rows.push(thread(next,2));d=await f.read();
+  const current=d=>d.cards.find(c=>c.choices.some(k=>k.id==='quoted'));
+  assert.match(current(d).detail,/이전 픽업 1건/);assert.doesNotMatch(current(d).draft,/이전 픽업|12-23/);
+  rows[1]=series([next],'other@example.org');
+  d=await f.read();assert.doesNotMatch(current(d).detail,/이전 픽업/);
+});
+test('시각 경계를 넘는 60분과 하루 한도를 각각 예약 시점에 다시 계산한다',async t=>{
+  const f=app(t,[order.replace('3시','3시 50분'),order.replace('3시','4시 10분'),order.replace('3시','6시')]);
+  f.input.plan.canon.essence.pricing+=';하루 제작 한도: 2개';
+  let d=await f.read();
+  const ids=d.cards.filter(c=>c.choices.some(k=>k.id==='quoted')).sort((a,b)=>a.title.localeCompare(b.title)).map(c=>c.id);
+  assert.equal(ids.length,3);
+  for(const id of ids)d=await f.read(d,id,'quoted');
+  d=await f.read(d,ids[0],'reserved');
+  const second=()=>d.cards.find(c=>c.id===ids[1]);
+  assert.match(second().detail,/시간당/);assert.ok(!second().choices.some(c=>c.id==='reserved'));
+  d=await f.read(d,ids[2],'reserved');assert.match(second().detail,/하루/);
+});
+test('정산 CSV에서 같은 주문번호의 입금과 환불을 대조하고 다른 주문, 중복과 훼손은 보류한다',async t=>{
+  const f=app(t);put(f.home,'입금.csv','거래번호,건번호,날짜,구분,금액,통화,원거래번호\n');
+  let d=await f.read(await f.read(),'connect');const id=find(d).id;
+  d=await f.read(await f.read(d,id,'quoted'),id,'reserved');
+  const ref=/건번호 (\w+)/.exec(find(d).detail)[1];
+  const csv='결제번호,주문번호,처리일시,결제상태,결제금액,통화,원결제번호\n';
+  const file='솔리오주문/정산/12월.csv';
+  const rows='PA,'+ref+',2026-12-14 10:13:05,결제완료,"42,000",KRW,\nPB,OTHER,2026-12-14,입금,42000,KRW,\n';
+  put(f.home,file,csv+rows);d=await f.read();
+  assert.match(find(d).detail,/잔금 0원/);assert.match(d.notices.join(' '),/연결되지 않은 정산 내역 1건/);
+  put(f.home,file,csv+rows+'R1,'+ref+',2026-12-14,환불,10000,KRW,PA');d=await f.read();
+  assert.match(find(d).detail,/잔금 10,000원/);
+  for(const value of [csv+rows+rows,'broken','']){
+    put(f.home,file,value);d=await f.read();
+    assert.match(find(d).detail,/중복 거래/);assert.ok(!choice(d,'paid'));
+  }
+});
+test('카카오톡과 인스타그램 1대1 대화의 최신 질문만 정리하며 동일 대화와 그룹은 보류한다',async t=>{
+  const f=app(t,[]);
+  const file='솔리오주문/카카오톡/공방/대화.txt';
+  const chat='--------------- 2026년 12월 14일 월요일 ---------------\n[공방] [오전 9:10] 안녕하세요\n[고객] [오전 9:12] 쑥 케이크 1개 12월 23일 문구 없이 주문할게요.';
+  put(f.home,file,chat);
+  const json='솔리오주문/인스타그램/공방/message_1.json';
+  const ig={participants:[{name:'매장손님'},{name:'공방'}],messages:[
+    {sender_name:'매장손님',timestamp_ms:+new Date('2026-12-14T10:00:00+09:00'),content:order},
+    {sender_name:'공방',timestamp_ms:+new Date('2026-12-14T09:59:00+09:00'),content:'안녕하세요'}]};
+  put(f.home,json,JSON.stringify(ig));
+  let d=await f.read(await f.read(),'connect');
+  const chats=()=>d.cards.filter(c=>c.id.startsWith('order-chat-')&&c.draft);
+  assert.equal(chats().length,2,JSON.stringify(d.notices));
+  assert.match(chats().find(c=>c.title.includes('카카오톡')).draft,/픽업 시각과 크기/);
+  assert.match(chats().find(c=>c.title.includes('인스타그램')).detail,/여섯 항목/);
+  put(f.home,file,chat+'\n[공방] [오전 9:13] 감사합니다');d=await f.read();assert.equal(chats().length,1);
+  put(f.home,json.replace('_1','_2'),JSON.stringify(ig));d=await f.read();assert.equal(chats().length,0);
+  put(f.home,file,chat+'\n[다른 사람] [오전 9:14] '+order);d=await f.read();assert.equal(chats().length,0);
+});
+
+test('첫 1대1 문의는 명시한 상대가 있는 대화만 열고 오늘 요약에 집계한다',async t=>{
+  const f=app(t,[order,'쑥 케이크 1개 주문하고 싶어요.']);
+  const file='솔리오주문/카카오톡/공방/첫문의.txt';
+  put(f.home,file,'가상손님 님과 카카오톡 대화\n2026년 12월 14일 오전 9:05\n2026년 12월 14일 오전 9:05, 가상손님 : 안녕하세요\n[주문 양식]\n'+order);
+  put(f.home,'솔리오주문/카카오톡/공방/제목없음.txt','2026년 12월 14일 오전 9:05, 다른분 : '+order);
+  const ig={participants:[{name:'고객'},{name:'공방'}],messages:[
+    {sender_name:'고객',timestamp_ms:+new Date('2026-12-14T09:00:00+09:00'),content:order}]};
+  put(f.home,'솔리오주문/인스타그램/공방/message_1.json',JSON.stringify(ig));
+  const d=await f.read(await f.read(),'connect');
+  assert.match(find(d,'order-day').detail,/견적 검토 1건 \/ 빠진 정보 요청 1건/);
+  assert.match(find(d,'order-day').detail,/대화 파일 답장 검토 2건/);
+  assert.ok(d.cards.find(c=>c.detail?.includes('첫문의.txt')&&c.draft));
+  put(f.home,file,'손님님과 카카오톡 대화\n2026년 12월 14일 오전 9:05, 다른분 : '+order);
+  const after=await f.read();
+  assert.equal(after.cards.filter(c=>c.id.startsWith('order-chat-')&&c.draft).length,1);
+  assert.match(after.notices.join(' '),/카카오톡/);
+});
+
+test('실제 사업 점검에서 명시적으로 시작한 범위만 넘기고 지연 중지는 허용한다',async t=>{
+  const f=app(t);
+  const data=f.input.estimate.data;
+  const calls=[];
+  f.cfg.setWatch=async (enable,key)=>{calls.push([enable,key]);data.watch.enabled=enable;return true;};
+  f.restart();
+  assert.ok(!find(await f.read(),'order-watch'));
+  data.watch={key:'key',enabled:false};
+  let d=await f.read();
+  const send=(d,choice)=>f.api.run({action:'choose',id:'order-watch',choice,revision:d.revision});
+  data.watch.key='another';
+  assert.equal((await send(d,'start')).code,'STALE');assert.deepEqual(calls,[]);
+  d=await f.read();
+  data.boxes[0]={...data.boxes[0],checked:123456};
+  assert.ok((await send(d,'start')).ok);
+  assert.deepEqual(calls,[[true,'another']]);
+  assert.ok((await send(d,'stop')).ok);
+  assert.deepEqual(calls.at(-1),[false,undefined]);
+});
+test('카카오톡 여러 줄과 미디어 파일이 있어도 정산 확인을 분리한다',async t=>{
+  const f=app(t);const base='솔리오주문/카카오톡/공방/';
+  put(f.home,base+'대화.txt','2026년 12월 14일 오전 9:00, 공방 : 안녕하세요\n2026년 12월 14일 오전 9:12, 고객 : 쑥 케이크 1개\n12월 23일 문구 없이 주문할게요.');
+  put(f.home,base+'사진.jpg','placeholder');
+  let d=await f.read(await f.read(),'connect');
+  assert.match(find(d,'order-chat-').draft,/픽업 시각과 크기/);
+  const id=find(d).id;
+  d=await f.read(await f.read(d,id,'quoted'),id,'reserved');
+  const ref=/건번호 (\w+)/.exec(find(d).detail)[1];
+  put(f.home,'입금.csv','거래번호,건번호,날짜,구분,금액,통화,원거래번호\nT1,'+ref+',2026-12-14,입금,20000,KRW,');
+  put(f.home,base+'다른 파일.txt','');
+  d=await f.read();
+  assert.match(find(d).detail,/잔금 22,000원/);
+  assert.match(d.notices.join(' '),/카카오톡/);
+});
+
+test('대화 파일에서 만든 연락문만 저장하고 파일 이름, 원문과 참여자를 내보내지 않는다',async t=>{
+  const f=app(t,[]);
+  put(f.home,'솔리오주문/카카오톡/공방/내부파일.txt','손님님과 카카오톡 대화\n2026년 12월 14일 오전 9:05, 손님 : 쑥 케이크 1개 12월 23일 문구 없이 주문할게요.');
+  const d=await f.read(await f.read(),'connect');
+  const c=find(d,'order-chat-');
+  assert.ok(c.canExport);
+  const result=await f.api.run({action:'export',id:c.id,revision:d.revision});
+  assert.equal(result.ok,true,result.message);
+  const txt=fs.readdirSync(f.home,{recursive:true}).filter(p=>p.endsWith('안내문.txt'));
+  assert.equal(txt.length,1);
+  const text=fs.readFileSync(path.join(f.home,txt[0]),'utf8').trim();
+  assert.equal(text,c.draft);assert.doesNotMatch(text,/내부파일|손님|12월/);
+});
+
+test('같은 채널의 미디어와 두 번에 나눠 보낸 질문은 대화별로 분리한다',async t=>{
+  const f=app(t,[]);
+  const name='솔리오주문/카카오톡/공방/상담.txt';
+  const chat='2026년 12월 14일 월요일\n[고객] [오전 9:10] 피스타치오케이크 1개 12월 23일 문구 없이 주문할게요.\n[공방] [오전 9:12] 안녕하세요\n[공방] [오전 9:13] 픽업 시각과 크기를 알려 주세요.\n[고객] [오전 9:14] 오후 3시, 1호요.';
+  put(f.home,name,chat);
+  for(const [client,msg] of [['다른분',{photos:[{}]}],['손님',{content:order}]]){
+    const item={participants:[{name:client},{name:'공방'}],messages:[{sender_name:client,timestamp_ms:+new Date('2026-12-14T09:00:00+09:00'),...msg}]};
+    put(f.home,'솔리오주문/인스타그램/공방/'+client+'.json',JSON.stringify(item));
+  }
+  const d=await f.read(await f.read(),'connect');
+  assert.equal(d.cards.filter(c=>c.id.startsWith('order-chat-')&&c.draft).length,2);
+  assert.match(d.cards.find(c=>c.title.includes('카카오톡')).detail,/여섯 항목/);
+  put(f.home,name,chat.replace('안녕하세요','금액 3만원에 확정'));
+  assert.ok(!(await f.read()).cards.some(c=>c.title.includes('카카오톡')&&c.draft));
+});
+test('붙여 쓴 메뉴와 기호 옆의 이름을 읽고 여러 메뉴는 견적을 막는다',()=>{
+  const canon=plan().canon.essence;
+  for(const flavor of ['피스타치오케이크입니다','피스타치오케이크예요','(피스타치오케이크)','피스타치오케이크']){
+    const text=order.replace('피스타치오 케이크',flavor);
+    assert.equal(shopNote(cakeNote(text),text,{canon,today:'2026-12-14',nowHHmm:'09:00'}).amount,42000,flavor);
+  }
+  const two=order.replace('피스타치오 케이크','쑥케이크랑 피스타치오케이크');
+  assert.ok(shopNote(cakeNote(two),two,{canon}).review);
+});
+
+test('문장이 많은 문의에서도 등록 메뉴와 가격을 보존한다',()=>{
+  const canon=plan().canon.essence;
+  const para='안녕하세요 사장님 지인 추천으로 기념일 케이크 예약 문의드립니다.\n지난번에 친구 생일 케이크를 여기서 먹어봤는데 정말 맛있더라고요. 매장 안내 글을 읽고 생각난 내용도 있어요. ';
+  const text=para.repeat(3)+order;
+  assert.equal(shopNote(cakeNote(text),text,{canon,today:'2026-12-14',nowHHmm:'09:00'}).amount,42000);
+});
+test('대화 디렉터리가 바깥 폴더로 연결되어 있으면 읽지 않는다',async t=>{
+  const f=app(t,[]);
+  const outside=fs.mkdtempSync(path.join(os.tmpdir(),'solio-boundary-'));
+  t.after(()=>fs.rmSync(outside,{recursive:true,force:true,maxRetries:3}));
+  put(outside,'공방/비공개.txt','고객 님과 카카오톡 대화\n2026년 12월 14일 오전 9:05, 고객 : '+order);
+  put(f.home,'입금.csv','거래번호,건번호,날짜,구분,금액,통화,원거래번호\n');
+  fs.mkdirSync(path.join(f.home,'솔리오주문'));
+  fs.symlinkSync(outside,path.join(f.home,'솔리오주문','카카오톡'),process.platform==='win32'?'junction':'dir');
+  const d=await f.read(await f.read(),'connect');
+  assert.ok(!find(d,'order-chat-'));assert.match(d.notices.join(' '),/카카오톡/);
 });

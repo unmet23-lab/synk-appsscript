@@ -28,6 +28,36 @@ function day(at){
   return [d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-');
 }
 const refused=/(?:수신\s*거부|연락.{0,8}(?:마세|말아|하지\s*마|말라|원하지)|광고\s*거부|unsubscribe|do not contact)/i;
+// A previous sent message stays a reply for the general estimate assistant.
+// Only the local order desk may continue a strictly scoped exchange of missing details.
+function supplement(messages,account,note,latest){
+  if(!note||note.review||!account||messages.length<3||messages.length>12)return false;
+  const chain=messages.slice().sort((a,b)=>a.at-b.at);
+  if(chain[0].outgoing||chain.at(-1)!==latest||latest.outgoing||latest.at-chain[0].at>7*86400000)return false;
+  const ids=new Set();
+  let asked=false;
+  const owner=account.trim().toLowerCase(),client=single(latest.from);
+  const {cakeNote}=require('./solio-cake-inquiry.cjs');
+  const first=cakeNote(chain[0].text,chain[0].subject);
+  if(!client||client===owner||!first||first.review||
+    !note.hints?.flavorReply&&!Object.keys(note.fields).some(k=>!first.fields[k]))return false;
+  for(const [i,m] of chain.entries()){
+    if((i&&m.at<=chain[i-1].at)||!m.messageId||ids.has(m.messageId)||m.recipients?.length!==1||
+        m.customerAddresses?.length!==1||m.hasAttachments||m.draft||m.partialBody||m.excluded||m.automatic||
+        m.generated||m.bulk||m.copied||m.unreadable||m.uncertain||m.directionUncertain||m.possibleSelf)return false;
+    ids.add(m.messageId);
+    if(!m.outgoing){
+      const proof=mailProof(m,owner);
+      if(!proof?.exact||proof.blocked||single(m.from)!==client)return false;
+      continue;
+    }
+    const question=clean(m.text.split(/^\s*(?:>|--[ \t]*\r?$|On .*wrote:|보낸 사람:|\d{4}년\s*\d{1,2}월\s*\d{1,2}일[^\n]{0,400}\s*작성\s*:)/im)[0]);
+    if(single(m.from)!==owner||single(m.to)!==client||
+      !/^(?:안녕하세요\. 케이크 문의 감사합니다\. )?(?:희망하시는 )?(?:(?:수령일|픽업 시각|시각|케이크 종류|크기|수량|레터링 문구)(?:과 |와 |, )?){1,6}(?:만|을|를)? 알려\s*주(?:세요|실 수 있을까요)[?.!]*(?: 레터링이 필요 없으시면 없다고 적어 주세요\.)?$/.test(question))return false;
+    asked=true;
+  }
+  return asked;
+}
 function inbox(estimate){
   if(!estimate?.ok)return [];
   const data=estimate.data;
@@ -36,7 +66,7 @@ function inbox(estimate){
     const body=String(t.evidence||t.request||'').slice(0,1000);
     const box=data.boxes?.find(b=>b.id===t.boxId);
     const paused=!!(box&&box.phase!=='complete');
-    const allowed=!paused&&t.status==='reply'&&!t.repliedSinceRequest&&!t.sentQuoteReply&&!t.needsReceiptReview&&t.reading?.complete===true&&
+    const allowed=!paused&&t.status==='reply'&&(!t.repliedSinceRequest||t.orderFields&&t.orderMail?.supplement===true)&&!t.sentQuoteReply&&!t.needsReceiptReview&&t.reading?.complete===true&&
       !t.activityId&&!t.orderMail?.blocked&&!refused.test(body);
     const date=day(t.lastAt);
     const ref='M'+id.slice(0,12);
@@ -124,4 +154,4 @@ function reconcile(ctx,app,cards,notices){
   }
   for(let i=cards.length-1;i>=0;i--)if(hide.has(cards[i]))cards.splice(i,1);
 }
-module.exports={mailProof,inbox,reconcile,refused};
+module.exports={mailProof,inbox,reconcile,refused,supplement};
