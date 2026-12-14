@@ -1,0 +1,121 @@
+{
+ "_예산": 360,
+ "_배우는말": [
+  {
+   "말": "무인",
+   "한글": "무인",
+   "읽기": "mu-in",
+   "뜻": "no staff",
+   "초": 2.3,
+   "칸": [
+    "s5"
+   ],
+   "음성": [
+    "m5"
+   ]
+  },
+  {
+   "말": "감사합니다",
+   "한글": "감사합니다!",
+   "읽기": "gam-sa-ham-ni-da!",
+   "뜻": "Thank you!",
+   "초": 2.6,
+   "칸": [
+    "s8"
+   ],
+   "음성": [
+    "m8"
+   ]
+  }
+ ],
+ "s1": {
+  "model": "Omni 1.2 Flash",
+  "n": 1,
+  "cost": "9",
+  "dur": "3초",
+  "proj": "omni",
+  "start": "s1",
+  "key": "sinks its whole dome lower and lower twice"
+ },
+ "s2": {
+  "model": "Omni 1.2 Flash",
+  "n": 1,
+  "cost": "9",
+  "dur": "3초",
+  "proj": "omni",
+  "start": "s2",
+  "key": "slowly swivels its whole dome left and then right"
+ },
+ "s3": {
+  "model": "Omni 1.2 Flash",
+  "n": 1,
+  "cost": "9",
+  "dur": "3초",
+  "proj": "omni",
+  "start": "s3",
+  "key": "stretches its whole dome a little taller and tips it gently back"
+ },
+ "s4": {
+  "model": "Omni 1.2 Flash",
+  "n": 1,
+  "cost": "9",
+  "dur": "3초",
+  "proj": "omni",
+  "start": "s4",
+  "key": "slowly swivels on its wall arm until its lens points straight at Mongle"
+ },
+ "s5": {
+  "model": "Omni 1.2 Flash",
+  "n": 1,
+  "cost": "9",
+  "dur": "3초",
+  "proj": "omni",
+  "start": "s5",
+  "key": "gently leans its whole dome further back"
+ },
+ "s6": {
+  "model": "Omni 1.2 Flash",
+  "n": 1,
+  "cost": "9",
+  "dur": "3초",
+  "proj": "omni",
+  "start": "s6",
+  "key": "leans its whole dome sideways until its rounded wool side presses flat on the big green button"
+ },
+ "s7": {
+  "model": "Omni 1.2 Flash",
+  "n": 1,
+  "cost": "9",
+  "dur": "3초",
+  "proj": "omni",
+  "start": "s7",
+  "key": "clear water keeps pouring from the short tap spout into the cream paper bowl"
+ },
+ "s8": {
+  "model": "Omni 1.2 Flash",
+  "n": 1,
+  "cost": "9",
+  "dur": "3초",
+  "proj": "omni",
+  "start": "s8c",
+  "key": "bows its whole dome slowly forward until the top points down at the counter"
+ },
+ "s9": {
+  "model": "Omni 1.2 Flash",
+  "n": 1,
+  "cost": "9",
+  "dur": "3초",
+  "proj": "omni",
+  "start": "s9",
+  "key": "slowly dips its whole round body far down on its wall arm, like a deep polite bow"
+ },
+ "s10": {
+  "model": "Omni 1.2 Flash",
+  "n": 1,
+  "cost": "9",
+  "dur": "3초",
+  "proj": "omni",
+  "start": "s10",
+  "key": "sinks its whole dome a tiny bit lower"
+ }
+}

@@ -3,7 +3,7 @@
 import React from 'react';
 import { AbsoluteFill, Audio, Easing, Img, interpolate, OffthreadVideo, Sequence, staticFile, useCurrentFrame } from 'remotion';
 import { EN, KO } from '../lib/fonts';
-import { CARD, COVER, Cut, CUTS, FILM, FPS, fr, HEAD, RECAP, SAYS, SCENE_FROM, SCENE_TO, SFX, VO } from './data';
+import { CARD, COVER, Cut, CUTS, FILM, FPS, fr, HEAD, NOTES, RECAP, SAYS, SCENE_FROM, SCENE_TO, SFX, VO } from './data';
 import { 글꼴뒤, 말풍선, 맞춤 } from './말풍선';
 
 export { FPS };
@@ -22,7 +22,7 @@ const CutLayer: React.FC<{ c: Cut }> = ({ c }) => {
     <AbsoluteFill style={{ transform: `scale(${z})`, transformOrigin: `${c.ox}% ${c.oy}%` }}>
       <OffthreadVideo src={staticFile(`vid/${c.vid}`)} muted startFrom={c.from ? fr(c.from) : 0} playbackRate={c.rate ?? 1} style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
       {c.간판 ? (
-        <div style={{ position: 'absolute', left: c.간판.x, top: c.간판.y, transform: `translate(-50%, -50%) rotate(${c.간판.돌림}deg)`, fontFamily: KO, fontWeight: 800, fontSize: c.간판.크기, letterSpacing: 14, color: '#5A2E17', whiteSpace: 'nowrap', textShadow: '0 2px 0 rgba(255,236,205,0.7)', opacity: c.간판.켜짐 ? interpolate(frame, [fr(c.간판.켜짐), fr(c.간판.켜짐) + 5], [0, 0.92], clamp) : 0.92 }}>무인</div>
+        <div style={{ position: 'absolute', left: c.간판.x, top: c.간판.y, transform: `translate(-50%, -50%) rotate(${c.간판.돌림}deg)`, fontFamily: KO, fontWeight: 800, fontSize: c.간판.크기, letterSpacing: 14, color: '#5A2E17', whiteSpace: 'nowrap', textShadow: '0 2px 0 rgba(255,236,205,0.7)', filter: c.간판.흐림 ? `blur(${c.간판.흐림}px)` : undefined, opacity: c.간판.켜짐 ? interpolate(frame, [fr(c.간판.켜짐), fr(c.간판.켜짐) + 5], [0, 0.92], clamp) : 0.92 }}>무인</div>
       ) : null}
     </AbsoluteFill>
   );
@@ -82,6 +82,18 @@ const WordCard: React.FC = () => {
   );
 };
 
+// 칸 안내 한 줄 — 머리 글과 같은 남색 네온 꼴
+const Notes: React.FC = () => {
+  const frame = useCurrentFrame();
+  const n = NOTES.find((x) => frame >= fr(x.at) && frame < fr(x.to));
+  if (!n) return null;
+  return (
+    <div style={{ position: 'absolute', left: 68, width: 840, top: 270, display: 'flex', justifyContent: n.왼쪽 ? 'flex-start' : 'center', ...드나듦(frame, n.at, n.to, '50% 50%') }}>
+      <div style={{ background: NAVY, border: `5px solid ${NEON_PINK}`, borderRadius: 26, padding: '16px 40px 20px', fontFamily: EN, fontWeight: 800, fontSize: 64, lineHeight: 1.2, color: NEON_CYAN, whiteSpace: 'nowrap', boxShadow: '0 0 22px rgba(255,122,182,0.55), 0 8px 16px rgba(0,0,0,0.4)' }}>{n.text}</div>
+    </div>
+  );
+};
+
 // 끝 1초 작은 다시 보기
 const Recap: React.FC = () => {
   const frame = useCurrentFrame();
@@ -102,7 +114,9 @@ const 음악크기 = (frame: number) => {
   const t = frame / FPS;
   const 말 = Math.max(0, ...VO.map(([at, , len]) => interpolate(t, [at - 0.3, at, at + len, at + len + 0.3], [0, 1, 1, 0], clamp)));
   const 끝 = interpolate(frame, [fr(FILM) - 15, fr(FILM) - 1], [1, 0], clamp);
-  return (0.17 - 0.08 * 말) * 끝;
+  // 원곡이 3.0~4.75초에서 성기고 두 외침 사이 줄임까지 겹쳐 15dB 꺼졌다(12-14 음악층) — 그 구간만 올린다
+  const 받침 = interpolate(t, [2.7, 3.0, 4.75, 5.1], [1, 3, 3, 1], clamp);
+  return Math.min(0.6, (0.17 - 0.06 * 말) * 받침) * 끝;
 };
 
 const Sound: React.FC<{ from: number; to: number; music: boolean }> = ({ from, to, music }) => (
@@ -135,6 +149,7 @@ export const Film: React.FC = () => (
     <글꼴뒤>
       <Head />
       <WordCard />
+      <Notes />
       <Recap />
       {SAYS.map((s) => <말풍선 key={s.at} w={s} />)}
     </글꼴뒤>
