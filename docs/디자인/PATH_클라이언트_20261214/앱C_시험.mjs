@@ -18,6 +18,12 @@ const OUT = path.join(HERE, '캡처');
 const NAME = { today: '내길', programs: '대학', docs: '서류', practice: '연습', settle: '정착', jobs: '일자리', ask: '물어보기' };
 let pass = 0, fail = 0;
 const ok = (c, msg) => { c ? pass++ : (fail++, console.log('  실패:', msg)); };
+// 캡처 폴더의 그림은 다른 프로그램(검사, git)이 잠깐 붙잡을 때가 있어 몇 번 다시 쓴다(12-15 Windows에서 open UNKNOWN -4094)
+async function saveShot(f, buf) {
+  for (let i = 0; ; i++) {
+    try { fs.writeFileSync(f, buf); return; } catch (e) { if (i >= 8) throw e; await new Promise((r) => setTimeout(r, 500)); }
+  }
+}
 
 async function settled(p) {
   await p.evaluate(async () => { await document.fonts.ready; await Promise.all([...document.images].map((i) => (i.loading = 'eager', i.complete ? 0 : new Promise((r) => { i.onload = i.onerror = r; })))); });
@@ -115,6 +121,7 @@ const nav = async (p, phone, v) => {
         await click('#cap .cap-go');
         ok((await st(p)).view === 'docs', `${tag}: 사진 글 단추로 서류 화면`);
         await p.keyboard.press('1');
+        await p.waitForFunction(() => document.body.dataset.view === 'today', null, { timeout: 2000 }).catch(() => {}); // 주소가 바뀐 뒤 그려질 때까지
         ok((await st(p)).view === 'today', `${tag}: 숫자 1로 내 길`);
       }
       // 소식 줄은 그 자리에서 펼친다
@@ -128,29 +135,38 @@ const nav = async (p, phone, v) => {
       await frame(p, tag, w, phone);
       a = await st(p);
       ok(a.view === 'programs' && a.ph === 'campus' && a.cap === '원광대학교' && a.open === '', `${tag}: 처음 고른 과정(줄은 모두 접혀 있다) ${JSON.stringify(a)}`);
-      ok(await p.locator('.seg').count() === 0 && /TOPIK 3급으로 맞춰 봤어요/.test(await p.locator('.cond-line').textContent()), `${tag}: 내 한국어는 한 줄로`);
+      ok(await p.locator('.seg').count() === 0 && /^내 한국어능력시험 급수/.test(await p.locator('.cs-h').textContent()) && (await p.locator('.cond-say p').textContent()) === 'TOPIK 3급이면 다섯 과정 모두 급수가 맞아요.', `${tag}: 내 한국어는 맞는 과정 수를 말하는 한 문장`);
+      // 목록 위에는 제목과 그 한 문장뿐(출처 줄, 시험 설명, 거르기 탭이 없다)이고, 줄은 등록금과 마감 두 칸에 비교 단추가 없다
+      ok(await p.locator('#pane .over').evaluate((e) => !e.textContent.trim()) && await p.locator('#pane .tabs, #pane .cond-n, .item.prog .pk, .item.prog .item-h button').count() === 0, `${tag}: 목록 위가 가볍다`);
+      ok(await p.locator('.item.prog .fee').count() === 5 && await p.locator('.item.prog .du').count() === 5 && await p.locator('.prog-h .ch').count() === 2 && await p.locator('.item.prog .chev').count() === 5 && await p.locator('.item.prog .lack').count() === 0, `${tag}: 등록금과 마감 두 칸, 칸 이름은 한 번, 조건이 맞으면 줄에 적지 않는다`);
+      const al = await p.evaluate(() => { const r = (e) => Math.round(e.getBoundingClientRect().right); const u = (s) => [...new Set([...document.querySelectorAll(s)].map(r))]; return { fee: u('.item.prog .fee'), due: u('.item.prog .du'), ch: [...document.querySelectorAll('.prog-h .ch')].map(r) }; });
+      ok(al.fee.length === 1 && al.due.length === 1 && al.fee[0] === al.ch[0] && al.due[0] === al.ch[1], `${tag}: 칸이 세로로 맞는다 ${JSON.stringify(al)}`);
       ok(await p.locator('.item.prog').count() === 5, `${tag}: 과정 다섯`);
       // 내가 고른 과정은 맨 위 「내가 고른 과정」 아래에 따로 있다
-      ok(await p.locator('.item.prog').first().getAttribute('data-row') === 'wku-ug' && (await p.locator('.sub-h.first').textContent()).trim() === '내가 고른 과정' && /^다른 과정/.test((await p.locator('.sub-h:not(.first)').textContent()).trim()), `${tag}: 내가 고른 과정이 맨 위`);
+      ok(await p.locator('.item.prog').first().getAttribute('data-row') === 'wku-ug' && (await p.locator('.sub-h.first > span').first().textContent()).trim() === '내가 고른 과정' && /^다른 과정/.test((await p.locator('.sub-h:not(.first)').textContent()).trim()), `${tag}: 내가 고른 과정이 맨 위`);
       await click('.item.prog:not(.mine) .item-h');
       a = await st(p);
       ok(a.open && a.open !== 'wku-ug' && a.cap !== '원광대학교', `${tag}: 다른 과정을 열면 사진 글도 바뀐다 ${a.open} ${a.cap}`);
       const other = a.open;
       ok(await p.locator('.item.open .fit > div').count() === 3 && await p.locator('.item.open .src a').count() === 1, `${tag}: 자세히의 조건 맞춰 보기와 원문`);
       await click('[data-act="cond"]');
-      ok(await p.locator('.seg button').count() === 8, `${tag}: 바꾸기를 누르면 급수 고르기가 열린다`);
+      ok(await p.locator('.seg button').count() === 8 && await p.locator('.cond .cond-n').count() === 1, `${tag}: 급수 바꾸기를 누르면 급수 고르기와 시험 설명이 열린다`);
       await click('[data-topik="1"]');
       ok(/TOPIK 1급으로 바꿨어요/.test((await st(p)).toast), `${tag}: 급수 바꾸기 알림`);
-      const fitTab = await p.locator('[data-ptab="fit"] span').textContent();
+      const say1 = await p.locator('.cond-say').textContent(), miss1 = await p.locator('.item.prog.lack').count();
+      ok(/곳만|아직 없어요/.test(say1) && miss1 > 0 && /필요$/.test((await p.locator('.item.prog.lack .sub b').first().textContent()).trim()), `${tag}: 급수가 모자란 과정은 줄에 적는다 ${say1} ${miss1}`);
       await p.keyboard.press('Control+z');
       ok(await p.locator('[data-topik="3"]').getAttribute('aria-pressed') === 'true', `${tag}: 급수 되돌리기`);
-      ok(fitTab !== await p.locator('[data-ptab="fit"] span').textContent(), `${tag}: 급수에 따라 맞는 과정 수가 바뀐다`);
-      await click('[data-ptab="lang"]');
-      ok(await p.locator('.item.prog').count() === 2, `${tag}: 어학 탭`);
-      await click('[data-ptab="all"]');
-      // 비교: 둘을 고르면 판이 넓어지고 표가 나온다
-      await click(`.item.prog[data-row="${other}"] .pk`);
-      await click('.item.prog[data-row="wku-ug"] .pk');
+      ok(await p.locator('.item.prog.lack').count() === 0 && /모두/.test(await p.locator('.cond-say').textContent()), `${tag}: 급수에 따라 맞는 과정 수가 바뀐다`);
+      await click('[data-act="cond"]');
+      ok(await p.locator('.seg').count() === 0, `${tag}: 급수 고르기 접기`);
+      // 비교: 비교에 넣기는 펼친 자세히의 단추와 X 키로 한다. 넣은 줄에는 작은 표시가 붙고, 둘을 고르면 판이 넓어지고 표가 나온다
+      if ((await st(p)).open !== other) await click(`.item.prog[data-row="${other}"] .item-h`);
+      await click(`.item.prog[data-row="${other}"] .item-more [data-act="pick"]`);
+      ok(await p.locator(`.item.prog[data-row="${other}"] .pkd`).count() === 1, `${tag}: 비교에 넣은 줄 표시`);
+      await p.locator('.item.prog[data-row="wku-ug"] .item-h').focus();
+      await p.keyboard.press('x');
+      ok(await p.locator('.item.prog[data-row="wku-ug"] .pkd').count() === 1, `${tag}: X 키로 비교에 넣기`);
       await click('#dock [data-act="compare"]');
       a = await st(p);
       ok(a.wide && await p.locator('.cmp thead th').count() === 3, `${tag}: 비교 표 ${a.wide}`);
@@ -159,7 +175,7 @@ const nav = async (p, phone, v) => {
       ok(await p.locator('.cmp tr.key th').textContent() === '첫해 합계' && /만 원$/.test((await p.locator('.cmp tr.key td').first().textContent()).trim()), `${tag}: 비교 표 맨 위는 첫해 합계(만 원 꼴)`);
       ok(await p.locator('.cmp tr.grp').count() === 3 && /덜 들어요/.test(await p.locator('#cap p').textContent()), `${tag}: 표는 세 묶음, 사진 글은 얼마나 덜 드는지`);
       // 알림은 몇 초 뒤 사라지므로 찍을 때는 걷어 낸 화면을 찍는다
-      if (shoot) { await p.evaluate(() => document.querySelector('#toast').classList.remove('on')); await p.waitForTimeout(300); fs.writeFileSync(path.join(OUT, `앱C_대학_나란히_${w}.jpg`), await p.screenshot({ type: 'jpeg', quality: 86 })); }
+      if (shoot) { await p.evaluate(() => document.querySelector('#toast').classList.remove('on')); await p.waitForTimeout(300); await saveShot(path.join(OUT, `앱C_대학_나란히_${w}.jpg`), await p.screenshot({ type: 'jpeg', quality: 86 })); }
       await p.keyboard.press('Escape');
       ok(!(await st(p)).wide, `${tag}: Esc로 비교 닫기`);
       await click('#dock [data-act="pickclear"]');
@@ -225,7 +241,7 @@ const nav = async (p, phone, v) => {
       if (shoot) {
         await p.evaluate(() => { document.querySelector('#toast').classList.remove('on'); document.querySelector('#pane .scroll').scrollTop = 0; document.querySelector('#main').scrollTop = 0; });
         await p.waitForTimeout(400);
-        fs.writeFileSync(path.join(OUT, `앱C_정착_날짜_${w}.jpg`), await p.screenshot({ type: 'jpeg', quality: 86 }));
+        await saveShot(path.join(OUT, `앱C_정착_날짜_${w}.jpg`), await p.screenshot({ type: 'jpeg', quality: 86 }));
       }
       await click('section[data-grp="1"] .item.doc .item-h');
       ok(await p.locator('.item.open dd b').count() >= 1, `${tag}: 법정 기한에 내 날짜와 남은 날`);
@@ -292,11 +308,11 @@ const nav = async (p, phone, v) => {
           const q = await ctx.newPage();
           await open(q, v);
           if (v === 'jobs') await q.waitForFunction(() => !/받는 중/.test(document.querySelector('[data-jobs]')?.textContent || '받는 중'), null, { timeout: 20000 }).catch(() => {});
-          fs.writeFileSync(path.join(OUT, `앱C_${NAME[v]}_${w}.jpg`), await q.screenshot({ type: 'jpeg', quality: 86 }));
+          await saveShot(path.join(OUT, `앱C_${NAME[v]}_${w}.jpg`), await q.screenshot({ type: 'jpeg', quality: 86 }));
           if (v === 'ask') {
             await q.locator('[data-askq]').first().click(); await q.waitForTimeout(300);
             await q.evaluate(() => { document.querySelector('#main').scrollTop = 0; });
-            fs.writeFileSync(path.join(OUT, `앱C_물어보기_답_${w}.jpg`), await q.screenshot({ type: 'jpeg', quality: 86 }));
+            await saveShot(path.join(OUT, `앱C_물어보기_답_${w}.jpg`), await q.screenshot({ type: 'jpeg', quality: 86 }));
           }
           await q.close();
         }

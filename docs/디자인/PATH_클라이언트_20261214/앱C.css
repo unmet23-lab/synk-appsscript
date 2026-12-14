@@ -15,7 +15,7 @@
   --logo:'SYNK Latin','Inter Tight',system-ui,sans-serif;
   --now:#fed027; --late:#d93a3f;
   --ease:cubic-bezier(.22,1,.36,1); --quick:140ms; --move:260ms; --fade:420ms;
-  --top:60px; --pane:500px; --gap:28px;
+  --top:60px; --pane:500px; --gap:28px; --c-fee:112px; --c-due:112px; --c-chev:14px; --c-gap:14px;
   --t1:#0a0a0a; --t2:#3d3d3d; --t3:#6b6b6b; --t4:#a3a3a3;
   --line:rgba(10,10,10,.12); --line-2:rgba(10,10,10,.07); --fill:rgba(10,10,10,.04); --fill-2:rgba(10,10,10,.08);
   --paper:#ffffff; --float:0 0 0 1px rgba(10,10,10,.08),0 18px 50px rgba(10,10,10,.18);
@@ -146,6 +146,8 @@ body:not([data-view="today"]) .chap .stop.peek::before{background:rgba(255,255,2
 /* ── 글자 역할 ── */
 .over{font-size:13px;color:var(--t3);display:flex;gap:10px;align-items:baseline;flex-wrap:wrap}
 .over b{color:var(--t1);font-weight:600}
+.over:empty{display:none}
+.over:empty+.title{margin-top:0}
 .title{font-size:40px;font-weight:800;letter-spacing:-.05em;line-height:1.02;margin-top:12px}
 .title .thin{display:block;font-size:24px;font-weight:300;color:var(--t2);letter-spacing:-.04em;margin-top:6px}
 .title .n{font-family:var(--mix);font-weight:200;color:var(--t3);margin-left:12px;letter-spacing:-.04em}
@@ -186,21 +188,38 @@ body:not([data-view="today"]) .chap .stop.peek::before{background:rgba(255,255,2
 .tx .sub b{font-weight:700;color:var(--t1)}
 .rt{font-family:var(--mix);font-size:13px;color:var(--t2);padding-top:2px;white-space:nowrap;text-align:right}
 .rt .soon,.rt .must{color:var(--t1);font-weight:700}
-/* 대학 줄: 줄마다 회색 선을 긋지 않고 넉넉한 사이로 나눈다. 남은 날은 가는 큰 숫자, 「비교」는 테두리 없는 글 단추(+ 표시가 누를 곳임을 말한다)
-   (맹검 C016 세 판: 가는 회색 구분선과 작은 네모 단추가 반복되는 조회표 같다) */
+/* 대학 줄: 세 칸(과정, 한 학기 등록금, 원서 마감)을 맨 위 칸 이름 한 번에 맞춰 세로로 훑는다. 줄마다 회색 선을 긋지 않고 넉넉한 사이로 나눈다.
+   마감 날짜는 모두 같은 굵기로 두고 두 주 안이면 아래 남은 날만 굵게 한다
+   (맹검 C016 7차: 굵기가 다른 D-숫자와 작은 「+ 비교」 단추가 줄마다 붙어 오래된 가격 비교 사이트 같다) */
 .item.prog{border-bottom:0}
-.item.prog .item-h{padding:14px 10px}
-.item.prog .tx .nm{font-size:17px}
+.item.prog .item-h{padding:14px 10px;align-items:baseline}
+.item.prog .tx .nm{font-size:17px;font-weight:700}
 .item.prog.mine .tx .nm{font-weight:800}
-.item.prog .rt{display:flex;flex-direction:column;align-items:flex-end;gap:4px;padding-top:0}
-.item.prog .rt>.num{font-size:22px;font-weight:300;letter-spacing:-.03em;line-height:1.1;color:var(--t1)}
-.item.prog .rt>.num.soon{font-weight:600}
-.item.prog .rt>.num .till{font-family:var(--kr);font-size:12px;font-weight:600;letter-spacing:0;color:var(--t3);margin-right:6px;vertical-align:4px}
-.item.prog .rt>.num.end{font-family:var(--kr);font-size:14px;font-weight:500;color:var(--t3);padding-top:5px}
-.pk{display:inline-flex;align-items:center;gap:4px;padding:3px 0;font-family:var(--kr);font-size:13px;font-weight:700;color:var(--t1);transition:opacity var(--quick)}
-.pk svg{width:12px;height:12px}
-.pk:hover{opacity:.6}
-.pk[aria-pressed="true"]{color:var(--t1);font-weight:800}
+/* 내가 고른 과정은 왼쪽 검은 세로선으로 다른 줄과 가른다(맹검 10차 K56: 같은 생김새라 목록에 묻힌다) */
+.item.prog.mine .item-h{box-shadow:inset 2px 0 0 var(--t1)}
+.prog-notes{font-size:13.5px;color:var(--t2)}
+.prog-notes li{text-wrap:balance}
+.stats b i.kv{font-style:normal;font-family:var(--kr);font-weight:300;letter-spacing:-.04em}
+.item.prog .tx .sub{font-size:14px;margin-top:1px}
+.item.prog .tx .sub .rn,.item.prog .tx .sub .pkd{display:block;margin-top:3px;font-size:12.5px;font-weight:700;color:var(--t1)}
+.item.prog .tx .sub .rn.need{color:var(--t2);font-weight:600}
+.item.prog.lack .tx .nm,.item.prog.lack .fee{color:var(--t3)}
+.item.prog .rt{display:grid;grid-template-columns:var(--c-fee) var(--c-due) var(--c-chev);column-gap:var(--c-gap);align-items:baseline;padding-top:0;font-size:15px;color:var(--t1)}
+.item.prog .fee{text-align:right;font-size:16px;font-weight:500;letter-spacing:-.02em}
+.item.prog .du{display:grid;justify-items:end;text-align:right}
+.item.prog .du b{font-weight:500;letter-spacing:-.02em}
+.item.prog .du small{font-family:var(--kr);font-size:12px;color:var(--t3);white-space:normal;line-height:1.4;margin-top:2px}
+.item.prog .du small span{white-space:nowrap}
+.item.prog .du.soon small{color:var(--t1);font-weight:700}
+.item.prog .du.end{font-family:var(--kr);font-size:14px;color:var(--t3)}
+.item.prog .item-h{column-gap:var(--c-gap)}
+.item.prog .chev{align-self:start;padding-top:5px;color:var(--t2)}
+.item.prog .chev svg{display:block;width:14px;height:14px;transition:transform var(--quick)}
+.item.prog.open .chev svg{transform:rotate(180deg)}
+.item.prog .item-h:hover .chev{color:var(--t1)}
+.sub-h.prog-h{display:grid;grid-template-columns:minmax(0,1fr) var(--c-fee) var(--c-due) var(--c-chev);column-gap:var(--c-gap);align-items:baseline}
+.sub-h.prog-h:not(.first){padding-top:10px}
+.prog-h .ch{text-align:right;font-weight:600;white-space:nowrap}
 .sub-h.first{padding-top:16px}
 .sub-h .num{font-weight:500;margin-left:4px}
 .item.done .nm{color:var(--t3);font-weight:500}
@@ -281,11 +300,15 @@ body:not([data-view="today"]) .chap .stop.peek::before{background:rgba(255,255,2
 .after .l{font-size:14px;font-weight:600;margin-top:6px}
 .after .s{font-size:12px;color:var(--t3)}
 
-/* 대학: 내 한국어 한 줄(바꾸기를 누르면 그 자리에서 급수 고르기가 열린다), 묶음 탭, 비교 */
-.cond-line{margin-top:22px;display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:14px;align-items:center;padding:12px 0;border-top:1px solid var(--line);border-bottom:1px solid var(--line)}
-.cond-line .lbl{font-size:13px;font-weight:700;color:var(--t2)}
-.cond-line .v{font-size:15px;color:var(--t2)}
-.cond-line .v b{color:var(--t1);font-weight:800}
+/* 대학: 내 한국어는 몇 과정의 조건이 맞는지 말하는 한 문장과 끝의 글 단추(누르면 그 자리에서 급수 고르기와 시험 설명이 열린다) */
+.cond-say{margin-top:16px}
+.cs-h{display:flex;justify-content:space-between;align-items:baseline;gap:12px;font-size:12.5px;font-weight:600;color:var(--t3)}
+.cond-say p{margin-top:3px;font-size:16px;color:var(--t2);line-height:1.5;text-wrap:pretty}
+.cond-say p b{color:var(--t1);font-weight:800}
+.lk{display:inline-flex;align-items:center;gap:4px;font-size:13px;font-weight:700;color:var(--t1);white-space:nowrap;transition:opacity var(--quick)}
+.lk:hover{opacity:.6}
+.lk svg{width:14px;height:14px;transition:transform var(--quick)}
+.lk[aria-expanded="true"] svg{transform:rotate(180deg)}
 .cond{margin-top:12px}
 .cond-n{font-size:12.5px;color:var(--t3);margin-top:8px;line-height:1.5;text-wrap:pretty}
 .seg{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:4px}
@@ -552,6 +575,11 @@ body:not([data-view="today"]) .chap .stop.peek::before{background:rgba(255,255,2
   .seg button{font-size:11px}
   .cond{grid-template-columns:1fr;gap:8px}
   .item-h{padding:14px 10px}
+  :root{--c-fee:98px;--c-due:80px;--c-chev:14px;--c-gap:10px}
+  .item.prog .chev svg{width:14px;height:14px}
+  .item.prog .tx .nm{font-size:16px}
+  .item.prog .fee{font-size:15px}
+  .item.prog .rt{font-size:14px}
   .item-more .in{padding-left:0}
   .after .d{font-size:22px}
   .sos-go.in-pane{display:inline-flex;color:var(--t2);font-size:13px;gap:6px}

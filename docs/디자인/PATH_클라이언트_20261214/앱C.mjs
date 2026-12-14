@@ -14,7 +14,7 @@ const KEEP = ['done', 'picks', 'arrive', 'jobSaved', 'prog', 'cond'];
 if (!fresh) try { const x = JSON.parse(localStorage.getItem(KEY) || 'null'); if (x) for (const k of KEEP) if (x[k] != null) S[k] = x[k]; } catch {}
 const save = () => { try { localStorage.setItem(KEY, JSON.stringify(Object.fromEntries(KEEP.map((k) => [k, S[k]])))); } catch {} };
 // 화면 안에서만 쓰는 고름(탭, 거르기, 나란히 보기, 긴급 번호)
-const U = { progTab: 'all', jobTab: 'all', jobQ: '', compare: false, sos: false, cond: false };
+const U = { jobTab: 'all', jobQ: '', compare: false, sos: false, cond: false };
 
 // ── 받침에 따른 조사 ──
 const lastKo = (w) => [...String(w)].reverse().find((c) => c >= '가' && c <= '힣');
@@ -243,12 +243,13 @@ const today = {
 // sel: 사진 글이 말하는 과정, open: 판에서 펼친 줄(처음에는 모두 접어 목록이 먼저 보인다. 맹검: 판에 모집 요강을 줄여 붙인 듯 빽빽하다)
 const P = { sel: '', peek: '', open: '' };
 const fitText = (p) => (p.fit.full ? '조건 맞음' : p.fit.ok ? '급수와 학력 맞음' : p.fit.unknown ? '조건을 넣으면 맞춰 봐요' : `${p.fit.missLabel} 모자람`);
-const fitLine = (p) => (p.fit.full ? '내 조건이 모두 맞아요.' : p.fit.ok ? '한국어 급수와 학력이 맞아요.' : p.fit.unknown ? '조건을 넣으면 바로 맞춰 봐요.' : `${subj(p.fit.missLabel)} 모자라요.`);
+// 급수를 묻지 않는 과정에 「한국어 급수와 학력이 맞아요」라고 하면 사진 아래 「한국어 급수 필요 없음」과 엇갈린다(맹검 11차)
+const fitLine = (p) => (p.fit.full ? '내 조건이 모두 맞아요.' : p.fit.ok ? (p.needKorean.startsWith('TOPIK') ? '한국어 급수와 학력이 맞아요.' : '한국어 급수는 묻지 않고, 학력이 맞아요.') : p.fit.unknown ? '조건을 넣으면 바로 맞춰 봐요.' : `${subj(p.fit.missLabel)} 모자라요.`);
+// 묶음 탭(전체, 지금 맞는 과정, 어학, 학부)은 뺐다. 과정이 다섯이라 거를 일이 없고, 맞는지는 위 한 문장과 줄의 표시가 말한다
+// (맹검 C017 7차: 판 하나에 출처, 급수 바꾸기, 시험 설명, 거르기 넷, 과정, 등록금, 마감, 비교 단추가 한꺼번에 들어가 고르는 차례가 안 보인다)
 function progAll() {
   const all = D.programs(S);
-  const t = U.progTab;
-  const shown = all.filter((p) => t === 'all' || (t === 'fit' && p.fit.ok) || (t === 'lang' && p.kind === '어학') || (t === 'deg' && p.kind === '학부'));
-  return { all, shown };
+  return { all, shown: all };
 }
 function progCap(p) {
   const mine = p.id === S.prog;
@@ -259,7 +260,8 @@ function progStats(p) {
   return stripStats([
     p.next ? { v: `${p.next.days}<em>일</em>`, l: `${p.next.label}까지` } : { v: '끝', l: '이번 접수' },
     { v: bigMan(p.feeShort), l: '한 학기 등록금' },
-    { v: p.needKorean.startsWith('TOPIK') ? `${p.needKorean.match(/\d+/)[0]}<em>급 이상</em>` : '<em class="t">급수 없어도 돼요</em>', l: '필요한 한국어' },
+    // 급수가 필요 없으면 앞 두 칸과 같은 큰 글로 「필요 없음」(맹검 9차: 셋째 칸만 문장이라 크기와 굵기가 다르다. 10차: 「없음」만으로는 빠진 값처럼 보인다)
+    { v: p.needKorean.startsWith('TOPIK') ? `${p.needKorean.match(/\d+/)[0]}<em>급 이상</em>` : '<i class="kv">필요 없음</i>', l: '한국어 급수' },
   ]);
 }
 function progMore(p) {
@@ -282,24 +284,40 @@ function progMore(p) {
       ${p.next ? `<button type="button" class="btn sm line" data-act="ics" data-id="${esc(p.next.id)}">${ico('cal')}${esc(p.next.short)} 달력에 넣기</button>` : ''}
       <button type="button" class="btn sm line" data-act="pick">${S.picks.includes(p.id) ? '비교에서 빼기' : '비교에 넣기'}</button></div>`;
 }
-// 비교에 넣는 표시는 줄 오른쪽에 글로 둔다(왼쪽 네모는 서류에서 「챙겼어요」라서 뜻이 섞인다). 맹검이 「나란히」의 뜻을 몰라 「비교」로 바꿨다
+// 대학 줄은 세 칸(대학과 과정 이름, 한 학기 등록금, 원서 마감)이고 칸 이름은 맨 위에 한 번만 쓴다
+// (맹검 C129 · C016 7차: 줄마다 「급수와 학력 맞음」이 되풀이되어 달라지는 등록금과 과정명을 훑기 어렵고, 오른쪽 끝의 D-숫자와 「+ 비교」 단추가 가격 비교 사이트 같다).
+// 조건은 맞지 않을 때만 줄에 적는다(급수를 아직 안 넣었으면 필요한 급수를 적는다). 비교에 넣기는 펼친 자세히, X 키, 오른쪽 클릭으로 하고 넣은 줄에만 작은 표시를 둔다.
+// 줄 오른쪽 끝의 펼침 표시가 누르면 자세히가 열린다는 단서다(맹검 8차 K56: 인쇄된 표처럼 보여 누를 곳인지 모른다)
+const rowNote = (p) => {
+  if (S.cond.topik == null) return { t: p.needKorean, cls: 'need' };  // 클래스 이름 miss는 다른 화면의 빈 결과 글과 겹쳐 lack을 쓴다
+  const it = p.fit.items.find((x) => x.state === 'miss');
+  return it ? { t: it.label === '한국어' ? `${p.needKorean} 필요` : `${it.label} 모자람`, cls: 'lack' } : null;
+};
+function dueCell(p) {
+  const n = p.next;
+  if (!n) return '<span class="du end">접수 끝</span>';
+  // 접수 전이면 아래 줄을 「28일부터 접수」 꼴로 써서 위의 마감 날짜와 다르게 읽힌다(맹검 8차: 날짜 둘이 연달아 놓여 다시 읽게 된다)
+  const from = n.opens ? `${n.opens.slice(0, 7) === String(n.date).slice(0, 7) ? `${+n.opens.slice(8, 10)}일` : n.opensMd}부터 접수` : '';
+  return `<span class="du${!n.opens && n.days <= 14 ? ' soon' : ''}"><b class="num">${esc(D.mdDay(n.date))}</b><small>${n.opens ? esc(from) : n.days === 0 ? '오늘까지' : `${n.days}일 남음`}</small></span>`;
+}
 function progRow(p, open) {
-  const picked = S.picks.includes(p.id), mine = p.id === S.prog;
+  const picked = S.picks.includes(p.id), mine = p.id === S.prog, m = rowNote(p);
   return item(p.id, 'prog', {
-    nm: `${esc(p.uni)} <span class="lt">${esc(p.name)}</span>`,
-    sub: `${esc(fitText(p))}, 한 학기 ${esc(p.feeShort)}`,
-    rt: `<span class="num${p.next && p.next.days <= 14 ? ' soon' : ''}${p.next ? '' : ' end'}">${p.next ? `<small class="till">마감</small>${dday(p.next.days)}` : '접수 끝'}</span><button type="button" class="pk" data-act="pick" aria-pressed="${picked}" aria-label="${esc(`${p.uni} ${p.name}`)} 비교에 ${picked ? '넣음' : '넣기'}">${ico(picked ? 'check' : 'plus')}비교</button>`,
-    more: progMore(p), cls: `${picked ? 'picked' : ''}${mine ? ' mine' : ''}`, open,
+    nm: esc(p.uni),
+    sub: `${esc(p.name)}${m ? `<b class="rn ${m.cls}">${esc(m.t)}</b>` : ''}${picked ? '<span class="pkd">비교에 넣음</span>' : ''}`,
+    rt: `<span class="fee num">${esc(p.feeShort)}</span>${dueCell(p)}<span class="chev" aria-hidden="true">${ico('chev')}</span>`,
+    more: progMore(p), cls: `${picked ? 'picked' : ''}${mine ? ' mine' : ''}${m?.cls === 'lack' ? ' lack' : ''}`, open,
   });
 }
 // 내가 고른 과정은 「내가 고른 과정」 아래 맨 위에 따로 두고 나머지는 「다른 과정」으로 묶는다
 // (맹검 C018 · K56 세 판: 사진은 원광대를 말하는데 목록은 다른 대학으로 시작하고, 고른 과정이 작은 글로만 구별된다)
 function progList(shown) {
-  if (!shown.length) return '<li class="empty">이 묶음에 맞는 과정이 없어요.</li>';
+  if (!shown.length) return '<li class="empty">보여 드릴 과정이 없어요.</li>';
   const mine = shown.find((p) => p.id === S.prog), rest = shown.filter((p) => p.id !== S.prog);
   const rows = (ps) => ps.map((p) => progRow(p, p.id === P.open)).join('');
-  if (!mine) return rows(rest);
-  return `<li class="sub-h first">내가 고른 과정</li>${rows([mine])}${rest.length ? `<li class="sub-h">다른 과정 <span class="num">${rest.length}</span></li>${rows(rest)}` : ''}`;
+  const cols = '<span class="ch">한 학기 등록금</span><span class="ch">원서 마감</span><i aria-hidden="true"></i>';
+  if (!mine) return `<li class="sub-h prog-h first"><span>과정</span>${cols}</li>${rows(rest)}`;
+  return `<li class="sub-h prog-h first"><span>내가 고른 과정</span>${cols}</li>${rows([mine])}${rest.length ? `<li class="sub-h prog-h"><span>다른 과정 <span class="num">${rest.length}</span></span></li>${rows(rest)}` : ''}`;
 }
 const manKo = (n) => { const m = Math.floor(n / 10000), r = n % 10000; return m ? `${m.toLocaleString('ko-KR')}만${r ? ` ${r.toLocaleString('ko-KR')}원` : ' 원'}` : `${r.toLocaleString('ko-KR')}원`; };
 // 글 안의 「1,624,000원」도 「162만 4,000원」 꼴로 맞춘다(한 화면 안 금액 꼴은 하나)
@@ -342,14 +360,24 @@ function progDock() {
     <button type="button" class="btn line" data-act="pickclear">비우기</button>
     <button type="button" class="btn main" data-act="${U.compare ? 'compare-off' : 'compare'}"${n < 2 ? ' disabled' : ''}>${U.compare ? '목록으로<kbd>Esc</kbd>' : '비교하기'}</button>`;
 }
-// 내 한국어: 늘 펼친 여덟 칸 대신 한 줄로 보이고 「바꾸기」로 그 자리에서 연다(맹검: 엑셀 칸 같은 급수 고르기가 목록을 아래로 민다)
-function condLine(c) {
-  const k = c.topik == null ? '' : c.topik === 0 ? '급수 없음' : `TOPIK ${c.topik}급`;
+// 내 한국어는 몇 과정의 급수 조건이 맞는지 말하는 한 문장으로 쓰고, 급수 바꾸기는 그 끝의 글 단추로 그 자리에서 연다
+// (맹검 C017 · C018 7차: 내 한국어 칸, 테두리 단추, 시험 설명 줄이 목록 위에 따로 쌓인다).
+// TOPIK이 한국어능력시험이고 내 급수라는 것은 문장 위 작은 머리가 말하고, 문장은 급수와 맞는 과정 수만 짧게 말한다
+// (맹검 8차 이해 아니오: TOPIK의 뜻이 없고 사진의 「급수 없어도 돼요」와 기준이 섞인다. 9차 C129: 한 문장에 다 넣으니 급수가 되풀이되고 3급이 둘째 줄로 밀린다)
+const KO_N = ['', '한', '두', '세', '네', '다섯', '여섯', '일곱', '여덟', '아홉', '열'];
+const koN = (n) => KO_N[n] || String(n);
+function condSay(c, all) {
   const open = U.cond || c.topik == null;
-  return `<div class="cond-line"><span class="lbl">내 한국어</span><span class="v">${k ? `<b>${esc(k)}</b>${esc(ro(k).slice(k.length))} 맞춰 봤어요` : '급수를 넣으면 맞는 과정을 짚어 드려요'}</span>
-      <button type="button" class="btn sm line" data-act="cond" aria-expanded="${open}">${open ? '접기' : '바꾸기'}</button></div>
-    ${open ? `<div class="cond" role="group" aria-label="내 한국어 급수"><div class="seg">${[null, 0, 1, 2, 3, 4, 5, 6].map((l) => `<button type="button" data-topik="${l == null ? '' : l}" aria-pressed="${c.topik === l}">${l == null ? '모름' : l === 0 ? '없음' : `${l}급`}</button>`).join('')}</div></div>` : ''}
-    <p class="cond-n">TOPIK은 한국어능력시험이에요. 6급이 가장 높아요.</p>`;
+  const N = all.length, n = all.filter((p) => p.fit.items[0].state === 'ok').length;
+  const lv = c.topik ? `<b>TOPIK ${c.topik}급</b>` : '';
+  // 「조건이 맞아요」는 학력까지 맞는다고 읽혀(맹검 10차) 급수만 말한다. 맞는 과정이 없을 때는 지원할 수 없다고 바로 쓴다
+  // (11차의 「급수가 되풀이된다」로 「다섯 과정의 한국어 조건을 모두 채워요」까지 늘린 판은 휴대폰 줄을 꽉 채워 12차 짝에서 앞 판에 졌다)
+  const say = c.topik == null ? '아래에서 급수를 고르면 맞는 과정을 짚어 드려요.'
+    : n === N ? (c.topik ? `${lv}이면 ${koN(N)} 과정 모두 급수가 맞아요.` : `${koN(N)} 과정 모두 <b>급수를 묻지 않아요</b>.`)
+    : n ? (c.topik ? `${lv}이면 ${koN(N)} 과정 가운데 ${koN(n)} 곳만 급수가 맞아요.` : `<b>급수가 없어도</b> ${koN(N)} 과정 가운데 ${koN(n)} 곳은 급수를 묻지 않아요.`)
+    : c.topik ? `${lv}으로는 지원할 수 있는 과정이 아직 없어요.` : '<b>급수가 없으면</b> 지원할 수 있는 과정이 아직 없어요.';
+  return `<div class="cond-say"><div class="cs-h"><span>내 한국어능력시험 급수</span>${c.topik == null ? '' : `<button type="button" class="lk" data-act="cond" aria-expanded="${open}">${open ? '접기' : '바꾸기'}${ico('chev')}</button>`}</div><p>${say}</p></div>
+    ${open ? `<div class="cond" role="group" aria-label="내 한국어 급수"><div class="seg">${[null, 0, 1, 2, 3, 4, 5, 6].map((l) => `<button type="button" data-topik="${l == null ? '' : l}" aria-pressed="${c.topik === l}">${l == null ? '모름' : l === 0 ? '없음' : `${l}급`}</button>`).join('')}</div><p class="cond-n">급수는 1급부터 6급까지 있고 6급이 가장 높아요.</p></div>` : ''}`;
 }
 const programs = {
   render(id) {
@@ -366,16 +394,15 @@ const programs = {
     }
     U.compare = false;
     const c = S.cond;
-    const tabs = [['all', '전체', all.length], ['fit', '지금 맞는 과정', all.filter((p) => p.fit.ok).length], ['lang', '어학', all.filter((p) => p.kind === '어학').length], ['deg', '학부', all.filter((p) => p.kind === '학부').length]];
     return {
       ph: 'campus',
       cap: sel ? progCap(sel) : '',
       strip: sel ? progStats(sel) : '',
-      pane: `${head(`<span>대학이 공개한 모집 요강에서 옮겼어요</span><b>${esc(D.oldestCheck())} 확인</b>`, '대학과 과정', '', all.length)}
-        ${condLine(c)}
-        <div class="tabs" role="tablist">${tabs.map(([k, l, n]) => `<button type="button" role="tab" aria-selected="${U.progTab === k}" data-ptab="${k}">${l}<span class="num">${n}</span></button>`).join('')}</div>
-        <ul class="items" data-list>${progList(shown)}</ul>
-        <ul class="notes"><li>맞춰 본 결과는 판정이 아니에요. 입학과 비자는 대학과 공식 창구가 정해요.</li></ul>`,
+      // 목록 위에는 제목과 내 한국어 한 문장만 둔다. 출처와 확인 날짜는 밑글로 내린다(각 줄의 자세히에 원문 링크가 있다)
+      pane: `${head('', '대학과 과정')}
+        ${condSay(c, all)}
+        <ul class="items prog-list" data-list>${progList(shown)}</ul>
+        <ul class="notes prog-notes"><li>대학이 공개한 모집 요강을 ${esc(D.oldestCheck())}에 확인해 옮겼어요.</li><li>맞춰 본 결과는 참고용이에요. 입학은 대학이 정하고, 비자는 한국 대사관과 출입국 당국이 정해요.</li></ul>`,
       dock: progDock(),
     };
   },
@@ -844,6 +871,8 @@ function setTopik(v) {
 
 // ── 손: 누르기 ──
 const main = $('#main');
+// 휴대폰: 판이 머리줄 밑으로 올라오면 머리줄을 흰 바탕으로 바꾼다(사진 위에서는 투명). CSS의 .solid .top은 있었는데 켜는 곳이 없어 흰 판 위에 흰 로고가 남았다
+main.addEventListener('scroll', () => { const ph = $('.photo'); document.body.classList.toggle('solid', isPhone() && !!ph && main.scrollTop > ph.offsetHeight - 80); }, { passive: true });
 let pinned = null;
 main.addEventListener('click', (e) => {
   const t = e.target;
@@ -861,7 +890,6 @@ main.addEventListener('click', (e) => {
   if (act === 'ics') { ics(t.closest('[data-act]').dataset.id); return; }
   if (li && t.closest('.item-h')) { toggleOpen(li); return; }
   const tp = t.closest('[data-topik]'); if (tp) { setTopik(tp.dataset.topik === '' ? null : +tp.dataset.topik); return; }
-  const pt = t.closest('[data-ptab]'); if (pt) { U.progTab = pt.dataset.ptab; draw(); return; }
   const jt = t.closest('[data-jtab]'); if (jt) { U.jobTab = U.jobTab === jt.dataset.jtab && jt.closest('.stats') ? 'all' : jt.dataset.jtab; jobs.relist(); return; }
   const sr = t.closest('[data-scene]'); if (sr) { go('practice', sr.dataset.scene); return; }
   const aq = t.closest('[data-askq]'); if (aq) { askNow(aq.dataset.askq); return; }
