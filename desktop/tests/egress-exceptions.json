@@ -75,6 +75,13 @@
     "modules": 1
    }
   },
+  "estimate-chat-ocr.cjs": {
+   "kind": "local",
+   "what": "사용자가 고른 주문 대화 이미지 한 장을 Windows PowerShell에서 WinRT 문자 인식기로 읽기",
+   "places": {
+    "modules": 1
+   }
+  },
   "estimate-gmail.cjs": {
    "kind": "service",
    "what": "견적 Gmail 읽기",
