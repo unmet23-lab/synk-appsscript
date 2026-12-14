@@ -320,7 +320,7 @@ test('부서: 6영문 키 정본. 적힌 값이 먼저이고(여럿이면 첫째
   assert.equal(글('LAB에 가져올 것'), 'ACADEMY');
   for (const 헷갈림 of ['LABEL 디자인', 'a collaboration lab', 'shift work', 'career path', 'IMPULSE 구매', 'real life', 'artistic', 'marketing team']) assert.equal(글(헷갈림), null, 헷갈림);
   for (const [제목, 부서] of [
-    ['TOPIK 합격 앱', 'ACADEMY'], ['직장인 AI 실무 교육 워크숍', 'ACADEMY'], ['프롬프트 실습 강의', 'ACADEMY'],
+    ['TOPIK 합격 앱', 'LIFE'], ['한국어 학습 앱', 'LIFE'], ['직장인 AI 실무 교육 워크숍', 'ACADEMY'], ['프롬프트 실습 강의', 'ACADEMY'],
     ['한국 유학 준비 앱', 'LIFE'], ['외국인 한국 여행 체험', 'LIFE'], ['90일 정착 도우미', 'LIFE'],
     ['버추얼 아이돌 데뷔', 'ARTIST'], ['캐릭터 IP 이모티콘 판매', 'ARTIST'],
     ['웹드라마 다음 회차 장치', 'CONTENTS'], ['AI 브리핑 라디오 구독', 'CONTENTS'],
@@ -328,7 +328,8 @@ test('부서: 6영문 키 정본. 적힌 값이 먼저이고(여럿이면 첫째
     ['솔리오 같은 1인 사장님 도구', 'SHIFT'], ['원클릭 자동화 MCP 연결', 'SHIFT'], ['PC 음성 대화 소프트웨어', 'SHIFT'],
   ]) assert.equal(글(제목), 부서, 제목);
   assert.equal(글('ACADEMY와 LIFE'), null);
-  assert.equal(글('TOPIK과 한국 유학'), null);
+  assert.equal(글('TOPIK과 한국 유학'), 'LIFE');
+  assert.equal(글('한국어 회화와 AI 실무 교육'), null);
   assert.equal(글('무언가', { screen: { reason: '[우선:중 · 부서:SHIFT] 좋다' } }), 'SHIFT');
   assert.equal(글('무언가', { screen: { reason: '[우선:중 · 부서:MARKETING] 좋다' } }), 'MARKETING');
 });

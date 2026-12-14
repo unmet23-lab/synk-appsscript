@@ -16,6 +16,7 @@
 //   node tools/오리진자율엔진.mjs 돌리기 [--입력 <json>] [--드라이런] [--json]
 //   node tools/오리진자율엔진.mjs 상태 [--json]
 //   --입력 JSON: { metrics?: RPC 결과, reactions?: [...], cards?: [판 발의], comprehension?: { <발의 key>: 점수 }, departments?: [...] }
+import 성과 from './lib/오리진성과.cjs';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -33,7 +34,7 @@ export const DAILY_BUILD_CAP = 5;
 export const DAILY_SELF_OPTIMIZE_CAP = 1;
 export const DAILY_OWNER_BRIEFING_CAP = 3;
 export const K_ANON_MIN = 10;
-export const D14_MS = 14 * 24 * 3600_000;
+export const D14_MS = 성과.기준.관찰일수 * 24 * 3600_000;
 export const COMPREHENSION_THRESHOLD = 0.85;
 export const SANITIZED_RPC = 'get_origin_sanitized_task_metrics';
 export const CYCLES = Object.freeze(['DEPT_UPGRADE', 'D14_REACTION_FOLLOWUP', 'SYSTEM_SELF_OPTIMIZE']);
@@ -487,34 +488,47 @@ function mergeD14Scope(card, originalCards, repo = REPO) {
 }
 
 /**
- * D14_REACTION_FOLLOWUP — 배포 14일이 지난 장만. 방문 ≥ 60 · 전환율 < 5%면 D14_DEPRECATE.
+ * D14_REACTION_FOLLOWUP — 배포 14일이 지난 장만. 웹에서 폐기로 판정하고 유입과 집계 조건까지 확인한 경우에만 종료 검토.
  * GA68 · GE20 — 언제나 originalCards의 원 카드와 범위 · 위험 칸을 합쳐(mergeD14Scope) 후속 카드도 헌장(APPROVAL_REQUIRED)을 탄다.
  */
 export function planD14Followup({ reactions, originalCards = null, now = Date.now(), repo = REPO }) {
-  const out = [];
-  for (const r of reactions || []) {
+  const out = [], unique = new Map();
+  if (!Number.isFinite(now)) return out;
+  for (const r of Array.isArray(reactions) ? reactions : []) {
+    if (!r || typeof r !== 'object') continue;
+    const id = canonCardId(r);
+    if (id) unique.set(id, unique.has(id) ? null : r);
+  }
+  const counted = v => Number.isSafeInteger(v) && v >= 0;
+  const g = 성과.기준;
+  for (const [cardId, r] of unique) {
+    if (!r || !['폐기', '확장', '수정'].includes(r.verdict)) continue;
     const deployed = deployedAtOf(r);
     if (deployed === null || now - deployed < D14_MS) continue;
-    // 전환 집계가 끝난(명시적 유한 음이 아닌 number) 장만 전환율을 계산한다 — null · 빠짐을 0건으로 바꿔 청소를 발의하지 않는다
-    const counted = (v) => typeof v === 'number' && Number.isFinite(v) && v >= 0;
-    const rateReady = counted(r.visits) && counted(r.conversions);
-    const visits = counted(r.visits) ? Math.trunc(r.visits) : null;
-    const conv = counted(r.conversions) ? Math.trunc(r.conversions) : null;
-    const cardId = canonCardId(r);
+    const visits = r.visits ?? null, conv = r.conversions ?? null;
+    // 범위 확인용 옛 수동 수정안은 집계가 전혀 없을 수 있다. 일부만 있거나 잘못된 수치는 쓰지 않는다.
+    if (r.verdict !== '수정' || 'visits' in r || 'conversions' in r || 'measuredDays' in r) {
+      if (!counted(visits) || !counted(conv) || visits < g.최소방문
+        || !counted(r.measuredDays) || r.measuredDays > g.관찰일수
+        || (g.관찰일수 - r.measuredDays) / g.관찰일수 > g.결측한도) continue;
+      if (conv / visits < g.수정하한전환율 && visits < g.폐기최소방문) continue;
+      if (r.verdict === '확장' && (conv / visits < g.확장전환율 || conv < g.최소핵심행동)) continue;
+    }
+    if (r.verdict === '폐기' && (visits < g.폐기최소방문 || conv / visits >= g.수정하한전환율
+      || !counted(r.activeDays) || r.activeDays < g.폐기주소일수)) continue;
     const base = { cycle: 'D14_REACTION_FOLLOWUP', cardId, dept: String(r.dept || 'ALL').toUpperCase(), size: '작음', visits, conversions: conv, deployedAtMs: deployed, ...mergeD14Scope(r, originalCards, repo) };
     // GE13 — 같은 장 · 같은 배포 · 같은 행동이면 실행일이 달라도 같은 key
     const key = (act) => keyOf('D14', cardId, deployed, act);
-    if (rateReady && visits >= 60 && conv * 100 < visits * 5) out.push({ ...base, action: 'D14_DEPRECATE', title: `${base.cardId} 미사용 기능 청소(D+14 전환 ${((conv / visits) * 100).toFixed(1)}%)`, key: key('DEPRECATE') });
-    else if (r.verdict === '확장') out.push({ ...base, action: 'D14_EXPAND', title: `${base.cardId} 심화 후속`, key: key('EXPAND') });
+    if (r.verdict === '확장') out.push({ ...base, action: 'D14_EXPAND', title: `${base.cardId} 심화 후속`, key: key('EXPAND') });
     else if (r.verdict === '수정') out.push({ ...base, action: 'D14_FIX', title: `${base.cardId} 병목 교정`, key: key('FIX') });
-    else if (r.verdict === '폐기') out.push({ ...base, action: 'D14_DEPRECATE', title: `${base.cardId} 미사용 코드 제거`, key: key('DEPRECATE') });
+    else if (r.verdict === '폐기') out.push({ ...base, action: 'D14_DEPRECATE', title: `${base.cardId} 실험 종료 검토`, key: key('DEPRECATE') });
   }
   return out;
 }
 
 /** SYSTEM_SELF_OPTIMIZE — 내부 지표 가운데 가장 느린(에스컬레이션 동률이면 이름순) 작업 하나. */
 export function planSelfOptimize({ metrics }) {
-  const rows = ((metrics && metrics.internal) || []).filter((r) => Number(r.sample_count) >= 20);
+  const rows = ((metrics && metrics.internal) || []).filter((r) => Number(r.sample_count) >= 20 && Number.isFinite(r.p95_latency_ms) && r.p95_latency_ms > 0);
   if (!rows.length) return [];
   const worst = [...rows].sort((a, b) => (Number(b.p95_latency_ms) || 0) - (Number(a.p95_latency_ms) || 0)
     || (Number(b.escalated_count) || 0) - (Number(a.escalated_count) || 0) || String(a.task_signature).localeCompare(String(b.task_signature)))[0];
@@ -607,9 +621,11 @@ export async function runAutonomyCycle(options = {}) {
   // 저장소를 지정하지 않고 원장만 주입한 순수 판정은 작업본을 만들지 않는다.
   const isolated = options.isolatedWorktree ?? Boolean(options.repo || poolDir || useWarmPool === true || (!options.store && !options.ledgerFile));
   if (!isolated || autonomyMode(env) === 'manual_paused' || !fs.existsSync(path.join(repo, '.git'))) return decideCycle(options);
+  // 공용 원장을 찾지 못하면 무거운 사본을 준비하기 전에 기존 원장 오류로 멈춘다.
+  const ledgerFile = options.store || options.ledgerFile ? options.ledgerFile : ledgerPath(repo, env);
   const lease = acquireWarmWorktree({ repoRoot: repo, poolDir, env, useWarmPool, lightSparse: false, reconnectNodeModules: false, targetCommit: 'HEAD', fetchRemote: null, holderId: 'origin-' + process.pid });
   try {
-    return await decideCycle(options, lease.slotDir);
+    return await decideCycle({ ...options, ledgerFile }, lease.slotDir);
   } finally {
     try { releaseWarmWorktree(lease, { reset: false }); }
     catch (err) { console.warn(`판정 사본 반납 실패 (${lease.slotDir}) ${err.message}`); }

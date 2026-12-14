@@ -77,6 +77,9 @@ test('정상: 장부와 상태를 쓰고, 수집함 · 판 · 원천은 한 바�
     assert.deepEqual(JSON.parse(r.stdout), v);
     assert.deepEqual([v.판, v.날, v.운영상태보호, v.상태파일], [1, '2026-12-12', false, s.p('출력', '상태.json')]);
     assert.deepEqual([v.반응.상태, v.반응.요약읽음, v.반응.급증, v.반응.장부줄, v.반응.운영장부보호, v.반응.깨진줄, v.반응.장수], ['정상', true, false, 2, false, 0, 1]);
+    assert.deepEqual(v.반응.성과.점검, ['방문 자료 수신 확인']);
+    const [화면] = v.반응.성과.화면;
+    assert.deepEqual([화면.담당, 화면.방문, 화면.행동, 화면.후속키], ['LIFE', 9, 2, null]);
     assert.deepEqual(v.반응.판정별건수, { 관찰중: 1 });
     assert.deepEqual([v.수집.상태, v.수집.스냅샷수, v.수집.최신순번, v.수집.유입예정, v.수집.요청마감예정], ['정상', 1, 1, 1, 0]);
     assert.deepEqual([v.수집.부서별.ACADEMY, v.수집.부서별.LIFE], [{ 구현가능: 1, 조사필요: 1 }, { 구현가능: 0, 조사필요: 0 }]);
@@ -691,4 +694,68 @@ test('[Fable P1-2] SYNK_ORIGIN_SHARED_ROOT만 모의 뿌리로 주면 기본으�
   assert.deepEqual(폴더해시(작업본원장), 앞작업본);
   assert.deepEqual(운.찍기(), 앞모의);
   assert.equal(지문(실제SHIFT), 앞실제, '실제 공용 작업본의 SHIFT 원장이 바뀌었다');
+});
+
+test('기본 일일 명령에서 14일을 채운 뒤 한 번의 후속키를 만들고 다음 날도 같은 판정을 보존한다', t => {
+  const s = 준비(t);
+  const f = s.p('판', '261204-ACADEMY-x.md');
+  fs.writeFileSync(f, fs.readFileSync(f, 'utf8').replace('## 재는 값', '## 재는 값\n\n- 14일 목표: 방문 20회 이상, 전환율 20% 이상'));
+  let 키 = null;
+  for (const [언제, 수] of [['2026-12-23T23:59:59Z', 0], ['2026-12-24T00:00:00Z', 1], ['2026-12-25T00:00:00Z', 1]]) {
+    const 집계때 = new Date(Date.parse(언제) - 3600000).toISOString();
+    const 날마다 = Array.from({ length: 14 }, (_, i) => ({ 날: '2026-12-' + (10 + i), 방문: 5, 핵심행동: 2, 한도초과: 0 }));
+    fs.writeFileSync(s.p('요약.json'), JSON.stringify({ 판: 1, 만든때: 집계때, 방문: { 상태: '됨', 받은때: 집계때 }, 행동: { 상태: '됨', 받은때: 집계때, 화면별: [{ 쪽, 첫집계날: '2026-12-10', 날마다 }] } }));
+    const r = s.부름에({ SYNK_ORIGIN_BOARD_NOW: String(Date.parse(언제)) }, ...s.자료, ...s.쓰기, '--json');
+    assert.equal(r.status, 0, r.stderr);
+    const 결과 = s.상태().반응.성과;
+    assert.equal(결과.후속수, 수, JSON.stringify(결과.화면));
+    if (!수) assert.equal(결과.화면[0].상태, '관찰 중');
+    if (수) {
+      const [화면] = 결과.화면;
+      assert.deepEqual([화면.담당, 화면.방문, 화면.행동, 화면.상태], ['LIFE', 70, 28, '확장']);
+      assert.ok(화면.후속키);
+      키 ??= 화면.후속키;
+      assert.equal(화면.후속키, 키);
+    }
+  }
+});
+
+test('방문만 받은 첫날과 판에 실제로 기록한 수정 통과를 집계한다', t => {
+  const s = 준비(t), f = s.p('판', '261204-ACADEMY-x.md');
+  fs.writeFileSync(f, fs.readFileSync(f, 'utf8').replace('- 2026-12-10 09:00 구현: 반영됨',
+    '- 2026-12-09 09:00 구현: 검수중\n- 2026-12-10 09:00 검수: 반영됨 — 검수 「고쳐서 통과(2회)」 검수자 「확인자」'));
+  fs.writeFileSync(s.p('판', '261204-LIFE-pending.md'), [
+    '# 보류', '', '- 상태: 설계중', '- 부서: LIFE', '', '## 기록', '',
+    '- 2026-12-09 08:00 구현: 검수중', '- 2026-12-09 09:00 검수: 설계중 — 검수 「통과 못 함」',
+  ].join('\n'));
+  const 받은때 = '2026-12-12T01:00:00Z';
+  fs.writeFileSync(s.p('요약.json'), JSON.stringify({ 판: 1, 만든때: 받은때, 방문: { 상태: '됨', 받은때 },
+    행동: { 상태: '됨', 받은때, 화면별: [{ 쪽, 날마다: [{ 날: '2026-12-09', 방문: 7, 핵심행동: null },
+      { 날: '2026-12-10', 방문: 2, 핵심행동: null }, { 날: '2026-12-12', 방문: 8, 핵심행동: null }] }] } }));
+  const r = s.부름(...s.자료, ...s.쓰기, '--json');
+  assert.equal(r.status, 0, r.stderr);
+  const v = s.상태().반응.성과, [x] = v.화면;
+  assert.deepEqual([x.상태, x.방문, x.방문일, x.행동, v.후속수], ['행동 미측정', 2, 1, null, 0]);
+  assert.equal(v.검수.업무별.ACADEMY.수정횟수, 2);
+  assert.equal(v.검수.업무별.LIFE.미통과, 1);
+  assert.equal(v.화면.length, 1);
+});
+
+test('성과 기준을 읽지 못하면 실패를 알리면서 정상 반영한 장부와 판정 수를 보존한다', t => {
+  const s = 준비(t);
+  const hook = s.p('표오류.cjs');
+  fs.writeFileSync(hook, [
+    "const fs = require('node:fs'), read = fs.readFileSync;",
+    "fs.readFileSync = function(f, ...a) {",
+    "  if (f instanceof URL && decodeURIComponent(f.pathname).endsWith('/오리진/본질.md')) return '';",
+    "  return read.call(this, f, ...a);",
+    "};"
+  ].join('\n'));
+  const r = s.부름에({ NODE_OPTIONS: '--require "' + hook.replaceAll('\\', '/') + '"' }, ...s.자료, ...s.쓰기, '--json');
+  assert.notEqual(r.status, 0);
+  const a = s.상태().반응;
+  assert.deepEqual([a.상태, a.장부줄, a.장수, a.성과, s.장부().length], ['오류', 2, 1, null, 2]);
+  assert.equal(a.판정별건수.관찰중, 1);
+  assert.match(a.오류, /본질의 담당 표 읽기/);
+  assert.ok(!a.오류.includes(hook));
 });

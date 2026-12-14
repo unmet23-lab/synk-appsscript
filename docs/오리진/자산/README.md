@@ -2,8 +2,8 @@
 
 기획이 새 장을 쓰기 전에 읽는다. 우리가 이미 가진 것 위에 무엇을 얹을지, 잘된 바깥 사례와 견줘 어디가 비었는지를 부서마다 한 장에 적었다. 부서 키는 [부서 정본](../../../tools/lib/부서정의.cjs)의 여섯 영문 키다(2026-12-07 Wave 2A).
 
-- SYNK 엔터테인먼트: [ARTIST 아티스트](ARTIST.md) · [CONTENTS 콘텐츠](CONTENTS.md) · [ACADEMY 아카데미](ACADEMY.md) · [LIFE 라이프](LIFE.md) · [MARKETING 마케팅](MARKETING.md)
-- SYNK SHIFT: [SHIFT](SHIFT.md)
+- SYNK 엔터테인먼트의 STUDIOS는 [아티스트](ARTIST.md)와 [콘텐츠](CONTENTS.md)를, PULSE는 [고객사 광고](MARKETING.md)를, [LIFE](LIFE.md)는 어학 준비와 정착을 맡는다. 자사 마케팅은 오리진이 담당한다.
+- SYNK SHIFT의 [제품과 연구](SHIFT.md)는 PRODUCTS와 LABS, [AI 실무 교육](ACADEMY.md)은 ACADEMY가 맡는다.
 - 옛 시트: `LAB.md`는 ACADEMY로, `PATH.md`는 LIFE로 통째로 옮겼고, `PULSE.md`는 AI 모델 갈래를 ARTIST로, 영상 제작 갈래를 CONTENTS로, 광고 갈래와 약점 번호를 MARKETING으로 나눠 옮겼다.
 - 판의 ALL 장(도구 · 운영, 옛 「전체」)은 자산 시트가 없다. 근거에 저장소 경로와 사건 근거를 적는다.
 

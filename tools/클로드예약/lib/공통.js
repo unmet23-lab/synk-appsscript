@@ -140,7 +140,8 @@ function skillIdOf(task) {
   return (task && task.skillFrom) || (task && task.id);
 }
 
-const TRACK_LABEL = { shift: 'SYNK SHIFT 줄기(SHIFT · ALL 장)', enter: 'SYNK 엔터 줄기(ARTIST · CONTENTS · ACADEMY · LIFE · MARKETING 장)' };
+const { 줄기목록 } = require('../../lib/부서정의.cjs');
+const TRACK_LABEL = { shift: 'SYNK SHIFT 줄기(' + 줄기목록.shift.join(' · ') + ' 장)', enter: 'SYNK 엔터 줄기(' + 줄기목록.enter.join(' · ') + ' 장)' };
 
 /**
  * origin-build 2트랙 회차에 붙이는 줄기 · 원격 안내 줄들 — track이 없는 작업은 빈 배열.

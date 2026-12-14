@@ -5,13 +5,16 @@
 // 읽는 것은 공개 · 집계 · 비개인 원천뿐이다(고객 원문 · 개인정보 · 비밀값 0바이트).
 //   ① docs/오리진/판/*.md   반영됨 장 → originalCards 메타 스냅샷(cardId · dept · size · deployedAt · targetFiles · isDeployedSnapshot),
 //                           기획됨 장(많아야 10개) → plannedCards 메타 요약(제목 · 본문은 옮기지 않는다)
-//   ② --rsi <폴더>          가장 최근 YYYY-MM-DD.json 스냅샷의 비성역 도구 집계(수집 지연 · 실패 건수, 크레딧 작업 실패 건수)
+//   ② --rsi <폴더>          가장 최근 YYYY-MM-DD.json 스냅샷의 비성역 도구 집계(수집 상태 · 실패 건수, 크레딧 작업 실패 건수)
 //                           → metrics.internal_ops_metrics 행. 폴더가 없거나 못 읽으면 조용히 빈 배열이다.
 //                           이름에 전화 · 이메일 · 주민번호 · 긴 숫자 식별자 꼴이 있으면 그 항목은 통째로 뺀다.
 //   ③ docs/오리진/수집함/<부서>.jsonl   최근 14일 근거상태 「확인됨」 카드의 건수 · 평균 사전점수만(제목 · 출처 · 원문은 옮기지 않는다)
 //
 //   node tools/오리진자율공급.mjs --저장소 <repo> [--rsi <rsi스냅샷폴더>] [--출력 <파일>] [--현재 <ms>] [--json]
 // 끝 코드: 0 됨 · 2 쓰는 법 · 출력 자리(조상 포함)가 심볼릭 링크 · 1 그 밖의 오류(판 · 수집함 폴더를 못 읽거나 둘 다 없음 포함 — 호출자가 상태 조회로 물러난다).
+import 판 from './오리진판.js';
+import 성과 from './lib/오리진성과.cjs';
+import 부서 from './lib/부서정의.cjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import { assertNoSymlinkChain, formatKstDate, kstWindowStartDate, parseJsonlLines,
@@ -19,7 +22,7 @@ import { assertNoSymlinkChain, formatKstDate, kstWindowStartDate, parseJsonlLine
 import { fileURLToPath } from 'node:url';
 
 export const SCHEMA = 'synk-origin-autonomy-feed/v1';
-export const DEPARTMENTS = Object.freeze(['ARTIST', 'CONTENTS', 'ACADEMY', 'LIFE', 'MARKETING', 'SHIFT']);
+export const DEPARTMENTS = 부서.부서들;
 /** GA2: 장 머리 「부서」는 정본 7종과 정확히 같을 때만 쓴다. 괄호 · 사람 이름 · 자유 글이 붙으면 ALL로 바꾼다(값을 옮기지 않는다). */
 const DEPT_ALLOWED = new Set([...DEPARTMENTS, 'ALL']);
 export const normalizeDept = (v) => { const t = String(v ?? '').normalize('NFC').trim().toUpperCase(); return DEPT_ALLOWED.has(t) ? t : 'ALL'; };
@@ -120,15 +123,17 @@ export const safeCardId = (raw) => {
 };
 
 /** 판을 읽는다 → { deployed: [...], planned: [...], total } */
-export function scanBoard(repo) {
+export function scanBoard(repo, now = Date.now()) {
   const dir = path.join(repo, 'docs', '오리진', '판');
   const listed = sourceFiles(dir, (n) => n.endsWith('.md') && n !== 'README.md' && !n.startsWith('_'));
   const files = listed || [];
-  const deployed = [], planned = [];
+  const deployed = [], planned = [], reviews = [];
   for (const n of files) {
     const text = readText(path.join(dir, n));
     if (text === null) continue;
     const head = parseBoardHead(text);
+    const { 머리, 기록 } = 판.장풀기(text, n);
+    reviews.push({ 머리, 기록 });
     const cardId = safeCardId(n.slice(0, -3));
     const dept = normalizeDept(head['부서']);
     const size = SIZES.has(head['크기']) ? head['크기'] : '큼';
@@ -144,7 +149,7 @@ export function scanBoard(repo) {
     }
   }
   planned.sort((a, b) => (a.order ?? 999) - (b.order ?? 999) || (a.cardId < b.cardId ? -1 : 1));
-  return { deployed, planned: planned.slice(0, PLANNED_MAX), plannedTotal: planned.length, total: files.length, present: listed !== null };
+  return { reviews: 성과.검수집계(reviews, now), deployed, planned: planned.slice(0, PLANNED_MAX), plannedTotal: planned.length, total: files.length, present: listed !== null };
 }
 
 // ── ② RSI 스냅샷 ──
@@ -185,8 +190,7 @@ export function rsiMetrics(rsiDir) {
     if (!sig) continue;
     const bad = ['문제', '멈춤', '실패', '오류'].includes(it['상태']);
     const ok = it['상태'] === '정상';
-    const lag = typeof it['경과일'] === 'number' && Number.isFinite(it['경과일']) && it['경과일'] >= 0 ? Math.round(it['경과일'] * DAY_MS) : null;
-    rows.push({ business_unit: 'ALL', task_signature: `rsi_collect_${sig}`, execution_layer: 'L0', sample_count: 1, error_count: bad ? 1 : 0, success_count: ok ? 1 : 0, ...(lag !== null ? { p95_latency_ms: lag } : {}), window_hours: windowHours, metric_date: day });
+    rows.push({ business_unit: 'ALL', task_signature: `rsi_collect_${sig}`, execution_layer: 'L0', sample_count: 1, error_count: bad ? 1 : 0, success_count: ok ? 1 : 0, window_hours: windowHours, metric_date: day });
   }
   const fails = Array.isArray(j['속도']?.['크레딧작업']?.['실패목록']) ? j['속도']['크레딧작업']['실패목록'] : [];
   const byTask = new Map();
@@ -227,18 +231,59 @@ export function inboxSummary(repo, nowMs) {
 
 // ── 묶기 ──
 
+// PC에서 이미 계산한 기본 14일 판정만 사용한다. 서버 CLI에는 이 자료를 받는 경로나 쓰는 단계가 없다.
+export function readingIssues(report, now) {
+  const recent = s => typeof s === 'string' && Date.parse(s) <= now && now - Date.parse(s) <= 2 * DAY_MS;
+  return [
+    !recent(report.방문수신) && '방문 자료 수신 확인',
+    !recent(report.행동수신) && '행동 자료 수신 확인',
+    report.급증 !== false && '방문 급증 확인',
+    report.깨진줄 !== 0 && '깨진 집계 확인',
+  ].filter(Boolean);
+}
+
+export function reactionRows(report, owners, now) {
+  const reactions = [];
+  if (readingIssues(report, now).length) return reactions;
+  const paths = new Set(), conflicts = new Set();
+  for (const x of report.결과) {
+    if (x.상태 !== '반영됨' || x.판정 === '인계됨') continue;
+    if (paths.has(x.쪽)) conflicts.add(x.쪽);
+    paths.add(x.쪽);
+  }
+  const days = 성과.기준.관찰일수;
+  for (const x of report.결과) {
+    const owner = owners.get(x.쪽);
+    if (!owner || !x.측정대상 || x.상태 !== '반영됨' || conflicts.has(x.쪽)
+      || !['수정', '확장', '폐기'].includes(x.판정) || !x.id || !Number.isSafeInteger(x.반영시각ms)
+      || !Number.isInteger(x.경과일) || x.경과일 < days || x.한도초과합 !== 0
+      || !Number.isInteger(x.측정일수) || x.결측일 !== days - x.측정일수
+      || x.결측일 < 0 || x.결측일 / days > 성과.기준.결측한도
+      || x.판정 === '폐기' && x.활성주소 !== true) continue;
+    reactions.push({ cardId: safeCardId(x.id), dept: normalizeDept(owner.업무), deployedAtMs: x.반영시각ms,
+      visits: x.총방문, conversions: x.총핵심행동, measuredDays: x.측정일수, activeDays: x.켜진날수, verdict: x.판정 });
+  }
+  return reactions;
+}
+
 export function buildFeed({ repo, rsiDir = null, now = Date.now() }) {
-  const board = scanBoard(repo);
+  const board = scanBoard(repo, now);
   const inbox = inboxSummary(repo, now);
   // GA6: 판과 수집함이 둘 다 없으면 저장소 자리가 틀린 것이다. 정상 0건으로 쓰지 않고 멈춘다
   if (!board.present && !inbox.present) throw new SourceError(`판(docs/오리진/판)과 수집함(docs/오리진/수집함)이 둘 다 없다: ${repo}`, 'NO_SOURCES');
   const rsi = rsiMetrics(rsiDir);
+  const reviewRows = Object.entries(board.reviews.업무별).filter(([, v]) => v.검수).map(([business_unit, v]) => ({
+    business_unit, task_signature: 'board_review', execution_layer: 'L0', sample_count: v.검수,
+    escalated_count: v.미통과, error_count: v.미통과, success_count: v.첫통과 + v.수정통과,
+    window_hours: 성과.기준.관찰일수 * 24, metric_date: board.reviews.끝,
+  }));
   const inboxConfirmed14d = Object.values(inbox.departmentsSummary).reduce((s, v) => s + v.confirmed14d, 0);
   return {
     schema: SCHEMA,
     generatedAt: new Date(now).toISOString(),
-    metrics: { internal_ops_metrics: rsi.rows, member_k_anon_metrics: [] },
-    reactions: [],
+    metrics: { internal_ops_metrics: [...rsi.rows, ...reviewRows], member_k_anon_metrics: [] },
+    reviews: board.reviews,
+    reactions: [], // 방문 집계는 PC 전용. 이 서버 공급에 사본을 쌓지 않는다.
     cards: [],
     originalCards: board.deployed,
     comprehension: {},

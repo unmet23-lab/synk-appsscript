@@ -861,10 +861,10 @@ test('C12c 오리진자율엔진 GC10 · C3 · GC12 · GC15 · GC16 — 성역 �
   // GC16 — 전환 집계가 없으면(null · 빠짐 · 문자열) 청소를 발의하지 않는다
   const d = (days) => now - days * 24 * H;
   const plan = 자율.planD14Followup({ now, day: '2026-12-10', reactions: [
-    { cardId: 'N', deployedAtMs: d(20), visits: 100, conversions: null },
-    { cardId: 'U', deployedAtMs: d(20), visits: 100 },
-    { cardId: 'S', deployedAtMs: d(20), visits: 100, conversions: '0' },
-    { cardId: 'Z', deployedAtMs: d(20), visits: 100, conversions: 0 },
+    { cardId: 'N', deployedAtMs: d(20), verdict: '폐기', activeDays: 7, measuredDays: 14, visits: 100, conversions: null },
+    { cardId: 'U', deployedAtMs: d(20), verdict: '폐기', activeDays: 7, measuredDays: 14, visits: 100 },
+    { cardId: 'S', deployedAtMs: d(20), verdict: '폐기', activeDays: 7, measuredDays: 14, visits: 100, conversions: '0' },
+    { cardId: 'Z', deployedAtMs: d(20), verdict: '폐기', activeDays: 7, measuredDays: 14, visits: 100, conversions: 0 },
   ] });
   assert.deepEqual(plan.map((p) => [p.cardId, p.action]), [['Z', 'D14_DEPRECATE']]);
 });
@@ -887,12 +887,12 @@ test('C14 오리진자율엔진 — D+14 전환율 < 5% · 방문 ≥ 60이면 D
   const now = Date.parse('2026-12-10T00:00:00Z');
   const d = (days) => now - days * 24 * H;
   const plan = 자율.planD14Followup({ now, day: '2026-12-10', reactions: [
-    { cardId: 'A', deployedAtMs: d(14), visits: 60, conversions: 2 },
-    { cardId: 'B', deployedAtMs: d(15), visits: 60, conversions: 3 },
-    { cardId: 'C', deployedAtMs: d(13), visits: 500, conversions: 0 },
-    { cardId: 'D', deployedAtMs: d(20), visits: 59, conversions: 0 },
-    { cardId: 'E', deployedAtMs: d(20), visits: 100, conversions: 30, verdict: '확장' },
-    { cardId: 'F', deployedAtMs: d(20), visits: 100, conversions: 30, verdict: '수정' },
+    { cardId: 'A', deployedAtMs: d(14), verdict: '폐기', activeDays: 7, measuredDays: 14, visits: 60, conversions: 2 },
+    { cardId: 'B', deployedAtMs: d(15), verdict: '폐기', activeDays: 7, measuredDays: 14, visits: 60, conversions: 3 },
+    { cardId: 'C', deployedAtMs: d(13), verdict: '폐기', activeDays: 7, measuredDays: 14, visits: 500, conversions: 0 },
+    { cardId: 'D', deployedAtMs: d(20), verdict: '폐기', activeDays: 7, measuredDays: 14, visits: 59, conversions: 0 },
+    { cardId: 'E', deployedAtMs: d(20), measuredDays: 14, visits: 100, conversions: 30, verdict: '확장' },
+    { cardId: 'F', deployedAtMs: d(20), measuredDays: 14, visits: 100, conversions: 30, verdict: '수정' },
   ] });
   assert.deepEqual(plan.map((p) => [p.cardId, p.action]), [['A', 'D14_DEPRECATE'], ['E', 'D14_EXPAND'], ['F', 'D14_FIX']]);
 });
@@ -901,7 +901,7 @@ test('C15 오리진자율엔진 헌장 — 큼 · 유료 · 성역 · 외부 전
   const store = 자율.createMemoryStore();
   const now = Date.parse('2026-12-10T01:00:00Z');
   // GA68 — 범위가 적힌 반응(범위 없는 반응은 원 카드 범위 미확인으로 따로 승인 대기)
-  const reactions = ['A', 'B', 'C', 'D'].map((id) => ({ cardId: id, deployedAtMs: now - 20 * 24 * H, visits: 100, conversions: 0, targetFiles: ['tools/수요스캔/릴스.js'] }));
+  const reactions = ['A', 'B', 'C', 'D'].map((id) => ({ cardId: id, deployedAtMs: now - 20 * 24 * H, verdict: '폐기', activeDays: 7, measuredDays: 14, visits: 100, conversions: 0, targetFiles: ['tools/수요스캔/릴스.js'] }));
   // 발의를 큰 일로 바꿔 넣는다
   const originalCards = reactions.map((r) => ({ cardId: r.cardId, size: '작음', targetFiles: r.targetFiles }));
   const big = 자율.planD14Followup({ reactions, originalCards, now, day: '2026-12-10' }).map((p, i) => ({ ...p, size: i === 0 ? '큼' : '작음', newPaidContract: i === 1, touchesSanctuary: i === 2, sendsUserDataExternal: i === 3 }));
@@ -2065,7 +2065,7 @@ test('[GE10 ~ GE14] 원장 — 만료 임박 쓰기 거부 · 로그 먼저 확�
   const next = st(await cyc({ now: T0 + 24 * H, cards: [5, 6, 7, 1, 4].map(big) }));
   assert.deepEqual([next['큰 일 4'], next['큰 일 1'], next['큰 일 5'], next['큰 일 7']], ['APPROVAL_REQUIRED', 'DUPLICATE_REPLAY', 'APPROVAL_REQUIRED', 'APPROVAL_REQUIRED_DEFERRED']);
   // GE13 — D+14와 D+15에 이어 돌려도 같은 배포 후속은 한 번
-  const reactions = (conversions) => [{ cardId: 'Z', deployedAt: new Date(T0 - 14 * 24 * H).toISOString(), visits: 100, conversions, targetFiles: ['tools/수요스캔/릴스.js'] }];
+  const reactions = (conversions) => [{ cardId: 'Z', deployedAt: new Date(T0 - 14 * 24 * H).toISOString(), verdict: '폐기', activeDays: 7, measuredDays: 14, visits: 100, conversions, targetFiles: ['tools/수요스캔/릴스.js'] }];
   const originalCards = [{ cardId: 'Z', size: '작음', targetFiles: ['tools/수요스캔/릴스.js'] }];
   const d14 = async (o) => (await cyc(o)).decisions.find((d) => d.cycle === 'D14_REACTION_FOLLOWUP').status;
   assert.equal(await d14({ now: T0, reactions: reactions(1), originalCards }), 'ADMITTED');
