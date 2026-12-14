@@ -12,8 +12,9 @@
 </head>
 <body>
 <!-- 첫 화면은 큰 무대 하나와 작은 고르는 줄이다(12-14). 고른 구역 하나의 그림이 왼쪽 큰 무대(4:3)에 서고, 무대 바로 아래 1px 줄에서 네 구역을 고른다.
-     오른쪽 칸 위에는 경로와 두 줄 제목, 아래에는 본문과 단추, 고른 구역의 지금 상태가 선다. 유호님이 만족하신 PATH 일터 고르기(12-06)의 짜임이고,
+     오른쪽 칸은 경로, 두 줄 제목, 본문, 단추를 한 덩어리로 모아 무대와 줄의 세로 가운데에 세운다(새 대표 홈 .say.split). 유호님이 만족하신 PATH 일터 고르기(12-06)의 짜임이고,
      고르는 줄은 새 대표 홈 .say.stage의 stage-rail(위 2px 흰 선이 고른 칸을 짚는다)을 따른다. 무대에는 글을 얹지 않는다(친구들 얼굴이 그림 아래쪽에 있다).
+     고른 구역의 지금 상태 한 줄은 두지 않는다(12-15 맹검 15: 본문과 같은 「다섯 친구」 소개를 되풀이했고 고른 구역 이름도 줄과 겹쳤다). 구역마다 지금 상태는 아래 01 절에 있다.
      지난 판(검은 글 판 밑에 세로 카드 네 장)은 12-14 맹검 14에서 흔한 틀로 읽혔고, 무대와 일터 카드는 사람 없는 건물 사진으로 읽혔다 -->
 <section class="say" aria-label="SYNK PARK">
   <header class="top">
@@ -34,13 +35,12 @@
         <img class="show-img" data-land="river" data-src="assets/brief/show-river.webp" data-srcset="assets/brief/show-river-800.webp 800w, assets/brief/show-river.webp 1600w" sizes="(max-width:900px) 100vw, 58vw" alt="" width="1600" height="1200" decoding="async" fetchpriority="low">
       </a>
       <div class="rail" role="group" aria-label="공원의 네 구역">
-        <button type="button" aria-pressed="false" data-land="stage" data-now="준비 중입니다. 첫 무대는 RIVET과 NOCTIN이 엽니다."><span class="rn">01</span><span class="rt">무대</span><span class="rd">버추얼 아티스트 공연</span></button>
-        <button type="button" aria-pressed="true" data-land="village" data-now="광장에 나와 있는 다섯 친구에게 먼저 인사해 보세요."><span class="rn">02</span><span class="rt">캐릭터 마을</span><span class="rd">친구들이 맞아 주는 곳</span></button>
-        <button type="button" aria-pressed="false" data-land="work" data-now="일곱 곳 모두 지금 바로 열립니다."><span class="rn">03</span><span class="rt">일터 거리</span><span class="rd">실사 VR로 미리 겪는 한국의 일터</span></button>
-        <button type="button" aria-pressed="false" data-land="river" data-now="준비 중입니다."><span class="rn">04</span><span class="rt">한강 쉼터</span><span class="rd">강가에서 쉬어 가는 자리</span></button>
+        <button type="button" aria-pressed="false" data-land="stage"><span class="rn">01</span><span class="rt">무대</span><span class="rd">버추얼 아티스트 공연</span></button>
+        <button type="button" aria-pressed="true" data-land="village"><span class="rn">02</span><span class="rt">캐릭터 마을</span><span class="rd">친구들이 맞아 주는 곳</span></button>
+        <button type="button" aria-pressed="false" data-land="work"><span class="rn">03</span><span class="rt">일터 거리</span><span class="rd">실사 VR로 미리 겪는 한국의 일터</span></button>
+        <button type="button" aria-pressed="false" data-land="river"><span class="rn">04</span><span class="rt">한강 쉼터</span><span class="rd">강가에서 쉬어 가는 자리</span></button>
       </div>
     </div>
-    <p class="say-now" aria-live="polite"><strong class="say-now-t">캐릭터 마을</strong><span class="say-now-d">광장에 나와 있는 다섯 친구에게 먼저 인사해 보세요.</span></p>
     <div class="say-body">
       <p class="lead">다섯 친구가 반기는 광장 너머로 일터 일곱 곳이 이어져요. 손님과 동료를 마주 보며 한국어로 직접 응대해 볼 수 있어요.</p>
       <div class="go">
