@@ -7,7 +7,8 @@
  * 사이트맵(<site>/sitemap.xml)의 주소 가운데 한국어 쪽만 골라, 각 쪽이 이미 공개한 제목과 설명을 그대로 항목으로 쓴다.
  * 새 문구를 쓰지 않는다. 채널 제목은 회사 이름 SYNK, 채널 설명은 홈의 meta description을 그대로 쓴다.
  * 고르는 법: 200으로 열리고, <html lang>이 ko로 시작하고, robots noindex가 아니고, canonical이 그 주소와 같고,
- * 약관과 개인정보 쪽(/privacy/, /terms/, /data-deletion/)이 아닌 쪽. 날짜는 사이트맵 lastmod, 순서는 최근 것부터.
+ * 약관과 개인정보 쪽(/privacy/, /terms/, /data-deletion/)과 맞춤 도구 쪽(/brief/ 아래)이 아닌 쪽. 맞춤 도구 쪽은 배포 점검의
+ * skipPage처럼 AI 도구 이름이 내용이라 공개 검사에 걸리므로 뺀다. 날짜는 사이트맵 lastmod, 순서는 최근 것부터.
  * 기본 출력은 experiences/synk-home-v2/public/rss.xml이다. 쪽을 더하거나 사이트맵 날짜를 바꾼 뒤 다시 돌려 함께 공개한다.
  */
 import fs from 'node:fs';
@@ -17,6 +18,7 @@ import { fileURLToPath } from 'node:url';
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 export const DEFAULT_OUT = path.join(ROOT, 'experiences/synk-home-v2/public/rss.xml');
 export const EXCLUDE = Object.freeze(['/privacy/', '/terms/', '/data-deletion/']);
+export const EXCLUDE_UNDER = Object.freeze(['/brief/']);
 
 const decode = (s) => String(s)
   .replace(/&#x([0-9a-f]+);/gi, (_, h) => String.fromCodePoint(parseInt(h, 16)))
@@ -59,7 +61,7 @@ export function readSitemap(text) {
 export function koreanPath(loc, site) {
   if (!loc.startsWith(site + '/')) return false;
   const p = loc.slice(site.length);
-  if (EXCLUDE.includes(p)) return false;
+  if (EXCLUDE.includes(p) || EXCLUDE_UNDER.some((x) => p.startsWith(x))) return false;
   return !/(^|\/)(en|mn|uz|ja|zh|vi)(\/|$)/.test(p);
 }
 

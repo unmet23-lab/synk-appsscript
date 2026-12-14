@@ -26,6 +26,8 @@ test('주소로 한국어 쪽만 고른다', () => {
   assert.equal(koreanPath(`${site}/en/studio/`, site), false);
   assert.equal(koreanPath(`${site}/ai/book/mn/`, site), false);
   assert.equal(koreanPath(`${site}/privacy/`, site), false);
+  assert.equal(koreanPath(`${site}/brief/skills/`, site), false);
+  assert.equal(koreanPath(`${site}/brief/`, site), false);
   assert.equal(koreanPath('https://other.example/x/', site), false);
 });
 
