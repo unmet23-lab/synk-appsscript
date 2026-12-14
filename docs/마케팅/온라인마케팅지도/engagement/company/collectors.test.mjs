@@ -903,9 +903,32 @@ test('a failed YouTube owner check is never cached and a recorded account mismat
   owned = [CHANNEL_ID];
   await collectChannel(connection, credentials, { fetchImpl: ownerFetch(calls, () => owned), youtubeOwnerCache: cache });
   assert.equal(mineCalls(calls), 2, 'the rejected check was asked again');
-  const before = mineCalls(calls);
-  await assert.rejects(collectChannel(connection, { ...credentials, accountId: OTHER_CHANNEL }, { fetchImpl: ownerFetch(calls), youtubeOwnerCache: cache }), error => error.code === 'ACCOUNT_MISMATCH');
-  assert.equal(mineCalls(calls), before);
+  const before = calls.length, recorded = { ...credentials, accountId: OTHER_CHANNEL, scope: 'https://www.googleapis.com/auth/yt-analytics.readonly' };
+  await assert.rejects(collectChannel(connection, recorded, { fetchImpl: ownerFetch(calls), youtubeOwnerCache: cache }), error => error.code === 'ACCOUNT_MISMATCH');
+  await assert.rejects(collectYoutubeWindows(connection, recorded, { videos: windowVideos.slice(0, 1), fetchImpl: ownerFetch(calls), youtubeOwnerCache: cache }), error => error.code === 'ACCOUNT_MISMATCH');
+  assert.equal(calls.length, before, 'a connection recorded for another channel is refused without any YouTube request');
+});
+
+test('a fresh owner check that fails drops the earlier pass for every reader of the shared cache', async () => {
+  const cache = createYoutubeOwnerCache(), calls = [];
+  const connection = { id: 'yt-1', platform: 'youtube', url: 'https://youtube.com/@synk', connectionVersion: 1 };
+  const credentials = { accessToken: 'window-token', refreshToken: 'grant-1', scope: 'https://www.googleapis.com/auth/yt-analytics.readonly' };
+  let owned = [CHANNEL_ID];
+  const fetchImpl = async raw => {
+    const url = new URL(raw); calls.push(url);
+    if (url.origin === 'https://youtubeanalytics.googleapis.com') return ok({ kind: 'youtubeAnalytics#resultTable', columnHeaders: windowHeaders, rows: [[10, 5, 50, 1, 0, 0]] });
+    if (url.pathname.endsWith('/channels')) return ok({ items: url.searchParams.has('mine') ? owned.map(id => ({ id })) : url.searchParams.get('part') === 'id' ? [{ id: CHANNEL_ID }] : [youTubeChannel()] });
+    if (url.pathname.endsWith('/playlistItems')) return ok({ items: [{ contentDetails: { videoId: VIDEO_A } }] });
+    return ok({ items: [video(VIDEO_A)] });
+  };
+  await collectChannel(connection, credentials, { fetchImpl, youtubeOwnerCache: cache });
+  await collectChannel(connection, credentials, { fetchImpl, youtubeOwnerCache: cache });
+  assert.equal(mineCalls(calls), 1, 'the pass is reused');
+  owned = [OTHER_CHANNEL];
+  await assert.rejects(collectYoutubeWindows(connection, credentials, { videos: windowVideos.slice(0, 1), fetchImpl, youtubeOwnerCache: cache }), error => error.code === 'ACCOUNT_MISMATCH');
+  assert.equal(mineCalls(calls), 2, 'the handle-only window report asked YouTube and saw the channel is no longer owned');
+  await assert.rejects(collectChannel(connection, credentials, { fetchImpl, youtubeOwnerCache: cache }), error => error.code === 'ACCOUNT_MISMATCH');
+  assert.equal(mineCalls(calls), 3, 'channel collection does not reuse the dropped pass');
 });
 
 test('YouTube window reports skip both channel reads once this connection passed the owner check for the registered id', async () => {

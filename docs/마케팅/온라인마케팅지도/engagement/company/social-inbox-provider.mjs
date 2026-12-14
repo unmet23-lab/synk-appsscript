@@ -252,7 +252,7 @@ export function createSocialInboxProvider({store,getCredentials,fetchImpl=global
       if(credentials.accountId&&credentials.accountId!==channelId)throw fail('ACCOUNT_MISMATCH','연결한 YouTube 계정이 SYNK 채널과 달라요.');
       if(!youtubeOwnerCache?.verified(channel,credentials,channelId)){
         const mine=await api('channels',{part:'id',mine:'true',maxResults:50});
-        if(!Array.isArray(mine?.items)||!mine.items.some(item=>item?.id===channelId))throw fail('ACCOUNT_MISMATCH','연결한 YouTube 계정이 SYNK 채널과 달라요.');
+        if(!Array.isArray(mine?.items)||!mine.items.some(item=>item?.id===channelId)){youtubeOwnerCache?.forget(channel,credentials,channelId);throw fail('ACCOUNT_MISMATCH','연결한 YouTube 계정이 SYNK 채널과 달라요.');}
         youtubeOwnerCache?.remember(channel,credentials,channelId);
       }
       progress=loadYouTubeProgress(state.progress,youtubeProgressBinding(channel,state));

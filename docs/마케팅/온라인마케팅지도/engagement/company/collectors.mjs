@@ -22,6 +22,8 @@ export function createYoutubeOwnerCache({ ttlMs = YOUTUBE_OWNER_CACHE_MS, now = 
       if (rows.size >= max) for (const [k, until] of rows) if (until <= now() || rows.size >= max) rows.delete(k);
       rows.set(key(connection, credentials, channelId), now() + ttlMs);
     },
+    // A fresh owner check that fails drops the earlier pass, so no other reader keeps trusting it.
+    forget(connection, credentials, channelId) { rows.delete(key(connection, credentials, channelId)); },
   };
 }
 
@@ -257,6 +259,8 @@ async function youtube(channel, credentials, request, recent, owner = {}) {
   const apiKey = accessToken ? undefined : required(credentials, 'apiKey', 'YouTube 계정을 연결하거나, 관리자에게 공개 통계 키를 넣어 달라고 해 주세요.');
   const cap = recent || limits(credentials);
   const api = (path, params) => request(endpoint('https://www.googleapis.com', `/youtube/v3/${path}`, { ...params, key: apiKey }), accessToken ? { headers: { Authorization: `Bearer ${accessToken}` } } : {});
+  // A connection recorded for another YouTube channel is refused before any request spends quota.
+  if (accessToken && !publicOnly && channel.externalId && credentials.accountId && credentials.accountId !== channel.externalId) throw mismatch();
   const response = await api('channels', { part: 'snippet,statistics,contentDetails', ...(channel.externalId ? { id: channel.externalId } : { forHandle: channel.handle }) });
   const item = response.items?.[0];
   if (!item?.id) throw new CollectorError('CHANNEL_NOT_FOUND', 'YouTube에서 이 채널을 찾지 못했어요. 주소가 맞는지 봐 주세요.');
@@ -265,7 +269,7 @@ async function youtube(channel, credentials, request, recent, owner = {}) {
     if (credentials.accountId && credentials.accountId !== item.id) throw mismatch();
     if (!owner.cache?.verified(owner.connection, credentials, item.id)) {
       const mine = await api('channels', { part: 'id', mine: true, maxResults: 50 });
-      if (!mine.items?.some(owned => owned.id === item.id)) throw mismatch();
+      if (!mine.items?.some(owned => owned.id === item.id)) { owner.cache?.forget(owner.connection, credentials, item.id); throw mismatch(); }
       owner.cache?.remember(owner.connection, credentials, item.id);
     }
   }
@@ -711,17 +715,20 @@ export async function collectYoutubeWindows(input, credentials = {}, options = {
   const request = makeRequester({ fetchImpl, signal }), auth = { headers: { Authorization: `Bearer ${accessToken}` } };
   const api = (path, params) => request(endpoint('https://www.googleapis.com', `/youtube/v3/${path}`, params), auth);
   const { youtubeOwnerCache: ownerCache } = options, connection = typeof input === 'object' ? input : null;
+  // A connection recorded for another YouTube channel is refused before any request spends quota.
+  if (channel.externalId && credentials.accountId && credentials.accountId !== channel.externalId) throw mismatch();
   let channelId;
   // An owner check this connection already passed for the registered channel id proves the channel exists and is
   // owned, so neither channels.list read is repeated.
-  if (channel.externalId && (!credentials.accountId || credentials.accountId === channel.externalId) && ownerCache?.verified(connection, credentials, channel.externalId)) channelId = channel.externalId;
+  if (channel.externalId && ownerCache?.verified(connection, credentials, channel.externalId)) channelId = channel.externalId;
   else {
     const found = await api('channels', { part: 'id', ...(channel.externalId ? { id: channel.externalId } : { forHandle: channel.handle }) });
     channelId = found.items?.[0]?.id;
     if (!channelId) throw new CollectorError('CHANNEL_NOT_FOUND', 'YouTube에서 이 채널을 찾지 못했어요. 주소가 맞는지 봐 주세요.');
     if (channel.externalId && channelId !== channel.externalId) throw mismatch();
+    if (credentials.accountId && credentials.accountId !== channelId) throw mismatch();
     const mine = await api('channels', { part: 'id', mine: true, maxResults: 50 });
-    if (!mine.items?.some(owned => owned.id === channelId) || (credentials.accountId && credentials.accountId !== channelId)) throw mismatch();
+    if (!mine.items?.some(owned => owned.id === channelId)) { ownerCache?.forget(connection, credentials, channelId); throw mismatch(); }
     ownerCache?.remember(connection, credentials, channelId);
   }
   const columns = ['views', ...Object.keys(YOUTUBE_WINDOW_METRICS)], results = [];
