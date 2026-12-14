@@ -109,6 +109,32 @@ const 문법루브릭 = Object.freeze(['파손/오역', '어색함', '대체로 
 const 확신문턱 = 2.5;
 const 한번최대 = 40;
 
+/** 최종 판정은 새로 검사한 묶음당 한 번 남긴다. 항목 지문은 멱등 키를 만들 때만 쓴다. */
+async function 포집현지어판정({ 언어코드, 총줄수, 통과수, 불합격수, l0파손수 = 0,
+  executionLayer = 'L2_SYSTEM2_LLM', provider = 'system2-locale-check', 항목지문 = [], latencyMs = null, spoolDir } = {}) {
+  try {
+    // 스크럽 검사는 전화번호가 될 수 있는 8자리 이상 정수도 격리한다.
+    if (!Number.isSafeInteger(총줄수) || 총줄수 < 1 || 총줄수 >= 10_000_000 ||
+        ![통과수, 불합격수, l0파손수].every(n => Number.isSafeInteger(n) && n >= 0 && n <= 총줄수) ||
+        통과수 + 불합격수 !== 총줄수) return null;
+    const { sha256Hex } = require('./cortex-common.cjs');
+    const lang = 언어코드정리(언어코드) || 'other';
+    const batchHash = sha256Hex(JSON.stringify([lang, 총줄수, 통과수, 불합격수, l0파손수, 항목지문]));
+    const route = 불합격수 === 0 && l0파손수 === 0 ? 'all_pass' : 통과수 === 0 ? 'needs_review' : 'mixed_verdict';
+    // 모델 설정에 경로나 자격이 잘못 들어와도 스풀에 옮기지 않는다.
+    if (typeof provider !== 'string' || !/^[a-z][a-z0-9._-]{0,39}$/i.test(provider) ||
+        /^(?:sk-|sb_secret_|sbp_|AIza|eyJ)|\d{8}/i.test(provider)) provider = 'system2-locale-check';
+    if (!['L0_CODE', 'L1_EXTERNAL_DECISION', 'L1_SOVEREIGN_MODEL', 'L2_SYSTEM2_LLM'].includes(executionLayer)) return null;
+    return await require('./고유학습포집.js').captureDecisionTrace({
+      spoolDir, source: 'locale_check_verdict', businessUnit: 'CONTENTS', taskSignature: 'fluency.locale_prefilter.verdict',
+      executionLayer, provider, latencyMs, seed: `fluency:verdict:${batchHash}`,
+      stateSnapshot: { lang, totalLines: 총줄수, l0FailedCount: l0파손수 },
+      candidateActions: ['all_pass', 'needs_review', 'mixed_verdict'],
+      chosenAction: { route, passCount: 통과수, reviewCount: 불합격수 },
+    });
+  } catch { return null; }
+}
+
 /**
  * L1 문법 1차 점수. 줄들 = [{ id?, 원문?, 글|번역 }]. 원문은 보내지 않는다(현지어대조의 「원문을 안 보는 문법 채점」과 같은 전제).
  * → { ok, fallback, reason?, 확신: [줄…], System2: [줄…], L0불합격: [{ 줄, 사유 }], 점수: { id: score } }
@@ -190,4 +216,4 @@ async function L1몽골어문법필터(원문, 몽골어, opts = {}) {
     L0, 확신: r.확신.length === 1, score: r.점수.mn ?? null };
 }
 
-module.exports = { L0줄검사, L1문법선필터, L0몽골어선검사, L1몽골어문법필터, L0기계파손, 기계파손사유, 언어코드정리, 핵심숫자, 문법루브릭, 확신문턱 };
+module.exports = { 포집현지어판정, L0줄검사, L1문법선필터, L0몽골어선검사, L1몽골어문법필터, L0기계파손, 기계파손사유, 언어코드정리, 핵심숫자, 문법루브릭, 확신문턱 };

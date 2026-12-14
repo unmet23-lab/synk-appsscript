@@ -2594,6 +2594,93 @@ const 셸함수 = (n) => new RegExp(`^${n}\\(\\) \\{\\n[\\s\\S]*?^\\}`, 'm').exe
 const 셸 = (d, 글) => { const f = write(path.join(d, `t-${crypto.randomBytes(3).toString('hex')}.sh`), `set -euo pipefail\nsay() { printf '%s\\n' "$*"; }\ndie() { printf 'ERROR %s\\n' "$*" >&2; exit 1; }\n${글}\n`); return spawnSync(gitBash(), [f.replaceAll('\\', '/')], { encoding: 'utf8' }); };
 const 길 = (f) => f.replaceAll('\\', '/');
 
+test('네이티브 업로드는 ELF 옆의 두 색인 이름을 지원하고 검증한 바이트만 따로 올린다', async t => {
+  const { verifyNativeUpload, installSteps } = await imp('설치.mjs');
+  const d = tmp(t, 'native-upload');
+  const elf = Buffer.from('\x7fELFexample'), refs = Buffer.from('example-index');
+  const file = write(path.join(d, 'example.bin'), elf);
+  const pin = { sha256: sha(elf), size: elf.length };
+  const pins = { schema: 'synk-cortex-native-pins/v1', protocolVersion: 1, binaries: { 'linux-x64': pin } };
+  const bundle = JSON.stringify({ files: [{ path: 'tools/cortex-native/pins.json', b64: Buffer.from(JSON.stringify(pins)).toString('base64') }] });
+  const send = native => {
+    const calls = [];
+    installSteps({ upload: (bytes, remote) => calls.push([remote, bytes]), prep: args => calls.push(args) }, { bundle, native });
+    return calls;
+  };
+  const plain = verifyNativeUpload(file, pins);
+  assert.deepEqual(plain, { bytes: elf, pin });
+  const legacy = send(plain);
+  assert.deepEqual(legacy[1], ['install-native', legacy[0][0], pin.sha256, String(pin.size)]);
+  const read = fs.readFileSync;
+  const digestPath = path.join(REPO, 'tools/cortex-native/solio-index-linux.sha256');
+  t.mock.method(fs, 'readFileSync', (p, ...args) => p === digestPath ? sha(refs) + '\n' : read(p, ...args));
+  for (const sidecar of [file + '.refs', path.join(d, 'example.refs')]) {
+    write(sidecar, 'wrong');
+    assert.throws(() => verifyNativeUpload(file, pins), /CORTEX_INDEX_HASH_MISMATCH/);
+    write(sidecar, refs);
+    const native = verifyNativeUpload(file, pins);
+    fs.unlinkSync(sidecar);
+    assert.deepEqual(native.refs, { bytes: refs, sha256: sha(refs), size: refs.length });
+    const calls = send(native);
+    const remote = calls[0][0], remoteRefs = remote.replace(/\.bin$/, '.refs');
+    assert.match(remote, /^\/tmp\/synk-auto-native-[0-9a-f]{24}\.bin$/);
+    assert.deepEqual(calls.slice(0, 3), [[remote, elf], [remoteRefs, refs],
+      ['install-native', remote, pin.sha256, String(pin.size), remoteRefs, sha(refs), String(refs.length)]]);
+    assert.equal(calls[4][0], 'deploy');
+  }
+});
+
+test('서버준비.sh는 색인의 원본과 복사본을 검증하고 오래된 실행 파일과 색인을 함께 지운다', { skip: !gitBash() && 'bash 없음' }, t => {
+  const d = tmp(t, 'native-pair');
+  const install = 준비글().match(/^install_native\(\) \([\s\S]*?^\)/m)[0];
+  assert.ok(install.includes('install -o root -g root -m 0644 -- "$refs_src" "$stage/$name.refs"'));
+  assert.ok(install.includes('mv -fT -- "$stage/$name.refs" "$ROOT/bin/$name.refs"'));
+  const old = path.join(d, 'bin/synk-cortex-aaaaaaaaaaaa');
+  for (const name of ['a', 'b', 'c', 'd']) {
+    const f = write(path.join(d, 'bin/synk-cortex-' + name.repeat(12)), 'binary');
+    write(f + '.refs', 'index');
+    fs.utimesSync(f, name.charCodeAt(0) * 1000, name.charCodeAt(0) * 1000);
+  }
+  const base = `ROOT='${길(d)}'
+OPT="$ROOT/opt"
+${셸함수('prune_native')}`;
+  const prune = 셸(d, base + '\nprune_native synk-cortex-dddddddddddd');
+  assert.equal(prune.status, 0, prune.stderr);
+  assert.ok(!fs.existsSync(old) && !fs.existsSync(old + '.refs'));
+  assert.equal(fs.readdirSync(path.join(d, 'bin')).length, 6);
+  if (process.platform !== 'linux') return;
+  // 실제 ELF를 사용한다. 시험 계정에는 root 소유권 지정만 생략한다.
+  const prefix = '/tmp/synk-auto-native-' + crypto.randomBytes(12).toString('hex');
+  const hash = sha(fs.readFileSync('/bin/true'));
+  const target = path.join(d, 'bin/synk-cortex-' + hash.slice(0, 12));
+  const run = (content, corrupt = false) => 셸(d, `${base}
+${셸함수('ensure_native_bin')}
+${install}
+install() {
+  local args=()
+  while [ "$#" -gt 0 ]; do
+    case "$1" in -o|-g) shift 2 ;; *) args+=("$1"); shift ;; esac
+  done
+  command install "\${args[@]}"
+  ${corrupt ? 'if [[ "\${args[-1]}" = *.refs ]]; then printf wrong > "\${args[-1]}"; fi' : ''}
+}
+cp /bin/true ${prefix}.bin
+printf %s '${content}' > ${prefix}.refs
+install_native ${prefix}.bin ${hash} "$(stat -c %s /bin/true)" ${prefix}.refs ${sha('index')} 5`);
+  for (const result of [run('wrong'), run('index', true)]) {
+    assert.equal(result.status, 1, result.stderr);
+    assert.match(result.stderr, /색인 파일 sha256/);
+    assert.ok(!fs.existsSync(target) && !fs.existsSync(target + '.refs'));
+  }
+  const result = run('index');
+  assert.equal(result.status, 0, result.stderr);
+  assert.equal(sha(fs.readFileSync(target)), hash);
+  assert.equal(읽(target + '.refs'), 'index');
+  assert.equal(fs.statSync(target + '.refs').mode & 0o777, 0o644);
+  assert.ok(!fs.existsSync(prefix + '.bin') && !fs.existsSync(prefix + '.refs'));
+  assert.ok(!fs.readdirSync(path.join(d, 'bin')).some(name => name.startsWith('.native.')));
+});
+
 test('서버준비.sh는 핀과 실행 검사가 모두 맞아야 앱을 바꾼다', { skip: !gitBash() && 'bash 없음' }, t => {
   const d = tmp(t, 'native');
   const install = 준비글().match(/^install_native\(\) \([\s\S]*?^\)/m)[0];

@@ -154,13 +154,30 @@ export function verifyNativeUpload(file, pins = JSON.parse(fs.readFileSync(path.
   const artifact = readArtifact('linux-x64', file);
   if (artifact.pin.size !== expected.size) throw Error('CORTEX_BINARY_SIZE_MISMATCH');
   if (artifact.pin.sha256 !== expected.sha256) throw Error('CORTEX_BINARY_HASH_MISMATCH');
+  for (const sidecar of new Set([file + '.refs', file.replace(/\.bin$/, '') + '.refs'])) {
+    const stat = fs.lstatSync(sidecar, { throwIfNoEntry: false });
+    if (!stat) continue;
+    if (!stat.isFile()) throw Error('CORTEX_INDEX_INVALID');
+    const bytes = fs.readFileSync(sidecar);
+    const sha256 = crypto.createHash('sha256').update(bytes).digest('hex');
+    const expectedHash = fs.readFileSync(path.join(REPO, 'tools/cortex-native/solio-index-linux.sha256'), 'utf8').trim();
+    if (sha256 !== expectedHash) throw Error('CORTEX_INDEX_HASH_MISMATCH');
+    return { ...artifact, refs: { bytes, sha256, size: bytes.length } };
+  }
   return artifact;
 }
 
-function installNative(run, { bytes, pin }) {
-  const remote = `/tmp/synk-auto-native-${crypto.randomBytes(12).toString('hex')}.bin`;
+function installNative(run, { bytes, pin, refs }) {
+  const prefix = `/tmp/synk-auto-native-${crypto.randomBytes(12).toString('hex')}`;
+  const remote = prefix + '.bin';
   run.upload(bytes, remote);
-  run.prep(['install-native', remote, pin.sha256, String(pin.size)]);
+  const args = ['install-native', remote, pin.sha256, String(pin.size)];
+  if (refs) {
+    const remoteRefs = prefix + '.refs';
+    run.upload(refs.bytes, remoteRefs);
+    args.push(remoteRefs, refs.sha256, String(refs.size));
+  }
+  run.prep(args);
 }
 
 /** 실행 파일 배치가 성공한 뒤에만 새 핀이 든 앱을 활성화한다. */

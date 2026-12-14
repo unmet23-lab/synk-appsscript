@@ -281,11 +281,14 @@ ORDER BY rn ASC, created_at ASC, kind ASC, id ASC LIMIT ${limit}`;
 }
 
 /** queryRows(sql) → 행 배열, callEdgeRpc(rpc, args) → 성공 시 반환, 실패 시 예외 또는 { ok: false }. */
-export async function runScrubVerification({ queryRows, callEdgeRpc, limit = 200, dryRun = false }) {
+export async function runScrubVerification({ queryRows, callEdgeRpc, limit = 200, dryRun = false, concurrency = 8 }) {
   const rows = await queryRows(selectRows(limit));
   if (!Array.isArray(rows)) throw new Error('INVALID_RESULT');
   const counts = { scanned: 0, verified: 0, excluded: 0, failed: 0 };
-  for (const row of rows.slice(0, limit)) {
+  const workers = Math.max(1, Math.min(16, Number.isSafeInteger(concurrency) ? concurrency : 8));
+  // 워커들이 하나의 반복자를 공유한다. RPC가 끝난 워커가 남은 행을 하나씩 가져간다.
+  const pending = rows.slice(0, limit).values();
+  async function verify(row) {
     counts.scanned++;
     try {
       const { kind, id, canonical_payload } = row;
@@ -303,7 +306,37 @@ export async function runScrubVerification({ queryRows, callEdgeRpc, limit = 200
       else counts.excluded++;
     } catch { counts.failed++; }
   }
+  await Promise.all(Array.from({ length: Math.min(workers, rows.length, limit) }, async () => {
+    for (const row of pending) await verify(row);
+  }));
   return { ok: counts.failed === 0, dryRun, ...counts };
+}
+
+/** 읽기 전용 집계다. 시그니처와 리허설 입력, 규칙 본문은 반환하지 않는다. */
+export async function collectLedgerSnapshot(queryRows) {
+  const { ALLOWED_TASK_SIGNATURES, engineOf } = await import('./고유엔진주간증류.mjs');
+  const { ENGINES } = await import('./고유엔진증류팩.mjs');
+  const { extractionSql, rehearse } = await import('./결정론리허설.mjs');
+  const verifiedByEngine = Object.fromEntries(ENGINES.map(id => [id, 0]));
+  const rows = await queryRows(`SELECT task_signature, count(*)::int AS verified_count
+    FROM engine.synk_decision_traces
+    WHERE privacy_scrub_status = 'SCRUBBED_VERIFIED' AND actor_scope = 'SYSTEM_INTERNAL' AND synk_user_id IS NULL
+    GROUP BY task_signature`);
+  for (const { task_signature, verified_count } of rows) {
+    if (!ALLOWED_TASK_SIGNATURES.has(task_signature)) continue;
+    const engine = engineOf(task_signature);
+    if (!Object.hasOwn(verifiedByEngine, engine)) continue;
+    const count = Number(verified_count);
+    if (!Number.isSafeInteger(count) || count < 0) throw Error('INVALID_LEDGER_COUNT');
+    verifiedByEngine[engine] += count;
+  }
+  const [data] = await queryRows(extractionSql);
+  const reh = rehearse(data.observations, 'TIER4');
+  return { verifiedByEngine, rehearsal: {
+    status: reh.status === 'REHEARSAL_ONLY' ? 'REHEARSAL_ONLY' : 'NO_CANDIDATE',
+    eligible: reh.eligible, skipped: reh.skipped, candidateRules: reh.pack.rules.length, canaryCount: reh.canary.length,
+    scrubbedTraces: Number(data.scrubbed) || 0, humanDiffs: Number(data.human) || 0,
+  } };
 }
 
 function managementToken(env, root) {
@@ -349,13 +382,13 @@ async function runConfigured({ url, dryRun, limit }, { env, root, homeDir, fetch
     headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + key, ...extraHeaders },
     body: JSON.stringify(body),
   });
-  return runScrubVerification({
-    limit, dryRun,
-    async queryRows(query) {
-      const res = await post(`https://api.supabase.com/v1/projects/${ref}/database/query`, token, { query, read_only: true });
-      if (!res.ok) throw new Error('QUERY_FAILED');
-      return res.json();
-    },
+  async function queryRows(query) {
+    const res = await post(`https://api.supabase.com/v1/projects/${ref}/database/query`, token, { query, read_only: true });
+    if (!res.ok) throw new Error('QUERY_FAILED');
+    return res.json();
+  }
+  const result = await runScrubVerification({
+    limit, dryRun, queryRows,
     async callEdgeRpc(rpc, args) {
       const res = await post(`${origin}/functions/v1/tier4-drain/${rpc}`, config.key, args, { apikey: config.key });
       const text = await res.text();
@@ -365,6 +398,12 @@ async function runConfigured({ url, dryRun, limit }, { env, root, homeDir, fetch
       return body !== false && body?.ok !== false && !body?.error;
     },
   });
+  // 검증이 실패한 회차는 기존 오류 응답과 호출 수를 유지한다.
+  let ledger = null;
+  if (!dryRun && result.ok) {
+    try { ledger = await collectLedgerSnapshot(queryRows); } catch { ledger = null; }
+  }
+  return { ...result, ...(ledger ? { ledger } : {}) };
 }
 
 export async function main(argv = process.argv.slice(2), {

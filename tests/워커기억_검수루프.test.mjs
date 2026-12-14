@@ -511,6 +511,9 @@ test('[A4, GA2] 전체 시험과 Red 및 Green 자식의 실제 출력에서 비
 
 test('워커검수루프: 성역 경로 지정·반입은 종료 2', async () => {
   for (const p of ['tools/살생부검증.mjs', 'tools/lib/워커기억주입.js', 'packages/origin-kernel/src/a.mjs', 'packages/synk-core', 'tools/오리진판.js',
+    'tools/원장드레인.mjs', 'tools/원장스크럽검증.mjs', 'tools/고유엔진주간증류.mjs', 'tools/결정론리허설.mjs',
+    'tools/은퇴판정.mjs', 'tools/정리경로점검.mjs', 'tools/모티프선검증포집.mjs',
+    'tools/lib/고유학습포집.js', 'tools/lib/판단모델연결.js', 'tools/lib/판단모델묶음.mjs', 'tools/lib/tier4-read.mjs',
     'tools/lib/오리진선점.cjs', 'supabase/migrations/20261210120000_x_c19.sql', 'docs/오리진/본질.md', 'docs/AI_운영원칙.md', 'packages/motif/src/gate.mjs',
     'tools/GPT워커.js', '.github/workflows/a.yml', 'tools/lib/cjs-readonly-resolver.cjs', 'tools/check-solio-isolation.mjs', 'packages/motif/src', 'tools/lib']) {
     assert.equal(loop.isSanctuaryPath(p), true, p);
@@ -1051,6 +1054,13 @@ test('[GC22] 작업 사본은 독립 git 경계 — 워커가 최상위를 물�
   } finally { if (ext) ext.close(); }
   assert.equal(tops.length, 2);
   assert.equal(r.code, EXIT.PASS, JSON.stringify(r));
+  const gitBase = path.join(r.sessionDir, 'git-base');
+  assert.ok(fs.statSync(path.join(gitBase, 'objects')).isDirectory());
+  for (const [key, value] of [['gc.auto', '0'], ['maintenance.auto', 'false']]) {
+    const g = spawnSync('git', ['config', '--file', path.join(gitBase, 'config'), '--get', key], { encoding: 'utf8' });
+    assert.equal(g.status, 0, g.stderr);
+    assert.equal(g.stdout.trim(), value);
+  }
   const real = (p) => fs.realpathSync.native(p).toLowerCase();
   for (const top of tops) {
     assert.equal(real(top), real(path.join(r.sessionDir, 'work')), top);

@@ -6,6 +6,7 @@ import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 import assert from 'node:assert/strict';
+import bridge from './lib/cortex-native-bridge.cjs';
 
 const cwd = fileURLToPath(new URL('../', import.meta.url));
 const cleanup = '7742dfc723ea5f45b444cd6e6c7bb3b6ccff0ae2';
@@ -159,6 +160,45 @@ export function batchHeader(paths, texts) {
   return Buffer.from(JSON.stringify({ paths, sizes: texts.map(t => t.length) }) + '\n');
 }
 
+function scanner(paths, compare) {
+  const mode = bridge.parseNativeMode();
+  const pin = mode === 'off' ? null : bridge.verifyForCommand(undefined, undefined, 'retired-paths');
+  if (pin?.available) {
+    return input => {
+      const hits = [];
+      // Keep the JSON frame and its UTF-8 copy bounded even on large checkouts.
+      for (let start = 0; start < input.length;) {
+        let end = start, bytes = 0;
+        while (end < input.length && bytes < (16 << 20)) bytes += input[end++].length;
+        const payload = { paths, texts: input.slice(start, end).map(t => t.toString('utf8')) };
+        const frame = bridge.runNativeCommandSync({
+          cmd: 'retired-paths', payload, workspaceRoot: cwd, timeoutMs: 120_000, checkCommand: true,
+          env: { ...process.env, SYNK_CORTEX_NATIVE: 'require' },
+        });
+        const result = bridge.nativeResult(frame);
+        if (!frame.ok || !Array.isArray(result?.hits)) throw Error('INVALID_SCAN_RESULT');
+        for (const pair of result.hits) {
+          if (!Array.isArray(pair) || pair.length !== 2 || !pair.every(Number.isSafeInteger)
+              || pair[0] < 0 || pair[0] >= end - start) throw Error('INVALID_SCAN_RESULT');
+          hits.push([start + pair[0], pair[1]]);
+        }
+        start = end;
+      }
+      return hits;
+    };
+  }
+  if (mode === 'require' && pin.reason !== 'COMMAND_UNAVAILABLE') {
+    throw Error('CORTEX_NATIVE_REQUIRED_UNAVAILABLE: ' + pin.reason);
+  }
+  if (!compare) return null;
+  // A comparison must run an independent Rust implementation, even with an older pin.
+  const cargo = ['--manifest-path','tools/Cargo.toml','--locked','--release','-p','cortex-scan','--bin','retired-paths'];
+  const artifacts = exec('cargo', ['build', '--message-format=json', ...cargo]).toString().trim().split('\n').map(s => JSON.parse(s));
+  const binary = artifacts.find(x => x.target?.name === 'retired-paths' && x.executable)?.executable;
+  if (!binary) throw Error('SCAN_BUILD_MISSING');
+  return input => JSON.parse(exec(binary, [], Buffer.concat([batchHeader(paths, input), ...input])));
+}
+
 export function audit(compare = false) {
   const tracked = new Set(git('ls-files','-z'));
   const deleted = git('diff-tree','-r','--no-commit-id','--diff-filter=D','--name-only','-z',cleanup);
@@ -168,11 +208,7 @@ export function audit(compare = false) {
   if (!files.length || !paths.length) throw Error('EMPTY_SCAN');
   const texts = readIndex(files);
   if (paths.some(p => /%[\da-f]{2}|\\/i.test(p) || p.normalize('NFC') !== p)) throw Error('UNSUPPORTED_DELETED_NAME');
-  const cargo = ['--manifest-path','tools/Cargo.toml','--locked','--release','-p','cortex-scan','--bin','retired-paths'];
-  const artifacts = exec('cargo', ['build', '--message-format=json', ...cargo]).toString().trim().split('\n').map(s => JSON.parse(s));
-  const binary = artifacts.find(x => x.target?.name === 'retired-paths' && x.executable)?.executable;
-  if (!binary) throw Error('SCAN_BUILD_MISSING');
-  const run = input => JSON.parse(exec(binary, [], Buffer.concat([batchHeader(paths, input), ...input])));
+  const run = scanner(paths, compare);
   // 실제 삭제 경로를 메모리에서만 각기 한 문서에 넣어 두 엔진의 적중과 문서 번호까지 대조한다.
   if (compare) {
     const probes = paths.map(p => Buffer.from('[' + p + '] ' + p));
@@ -181,10 +217,10 @@ export function audit(compare = false) {
     assert.ok(paths.every((_, i) => seen.has(i)));
     assert.deepEqual(run(probes), expected);
   }
-  const native = measured(() => run(texts));
+  const scanned = measured(() => run ? run(texts) : reference(paths, texts));
   const before = compare ? measured(() => reference(paths, texts)) : null;
-  if (before) assert.deepEqual(native.hits, before.hits);
-  const matches = checkedMatches(native.hits, files, paths);
+  if (before) assert.deepEqual(scanned.hits, before.hits);
+  const matches = checkedMatches(scanned.hits, files, paths);
   const selected = new Set(files.map(f => f.file));
   const excluded = {};
   for (const p of tracked) if (!selected.has(p)) {
@@ -193,7 +229,7 @@ export function audit(compare = false) {
   }
   return { deleted: deleted.length, absent: paths.length, tracked: tracked.size, files: files.length,
     positiveChecks: compare ? paths.length : undefined, bytes: texts.reduce((n,t) => n + t.length, 0),
-    rustMs: native.ms, jsMs: before?.ms, matches, excluded };
+    rustMs: run ? scanned.ms : undefined, jsMs: run ? before?.ms : scanned.ms, matches, excluded };
 }
 
 if (typeof import.meta.main !== 'boolean') throw Error('SCAN_NODE_RUNTIME_UNSUPPORTED');

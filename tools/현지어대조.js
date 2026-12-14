@@ -38,7 +38,7 @@ const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 
-const { L0줄검사, L0기계파손, L1문법선필터 } = require('./lib/현지어선검사.js');
+const { L0줄검사, L0기계파손, L1문법선필터, 포집현지어판정 } = require('./lib/현지어선검사.js');
 const 선필터사용 = (argv) => argv.includes('--선필터') || process.env.SYNK_ENABLE_L1_LOCALCHECK === '1';
 const 묶음크기 = 4;
 const 기본역모델 = 'gemini-4-hydrogen';
@@ -404,6 +404,16 @@ async function 대조하기({ 줄들, 언어이름, 부름, 문법모델, 역모
     결과.set(k, r);
   }
   const 줄결과 = 줄들.map((z) => 결과.get(열쇠(z)));
+  if (!선필터 && 볼줄.length > 0) {
+    try {
+      const 통과수 = 볼줄.filter(z => 결과.get(열쇠(z)).판정 === '거름망 통과').length;
+      const 항목지문 = 볼줄.map(z => crypto.createHash('sha256').update(`${z.원문 ?? ''}\0${z.글}`, 'utf8').digest('hex'));
+      await 포집현지어판정({
+        언어코드: L1옵션.언어코드 ?? 언어이름, 총줄수: 볼줄.length, 통과수, 불합격수: 볼줄.length - 통과수,
+        executionLayer: 'L2_SYSTEM2_LLM', provider: String(문법모델 || 'system2-grammar').slice(0, 40), 항목지문, spoolDir: L1옵션.spoolDir,
+      });
+    } catch { /* 포집용 지문을 만들지 못해도 대조 결과는 그대로 준다. */ }
+  }
   return { 줄: 줄결과, 묶음수, 문법묶음수: 문법묶음.length, 역묶음수: 역묶음.length, 묶음크기: 크기, 다시본줄: 볼줄.length, 이은줄: 줄들.length - 볼줄.length, 호출오류 };
 }
 

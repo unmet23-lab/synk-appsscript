@@ -104,7 +104,9 @@ function runNodeTest(dir, files, { pattern, env, timeoutMs = 120000 } = {}) {
  */
 function sealGitBoundary(workDir) {
   const env = applyGitIsolation({ ...process.env, GIT_TERMINAL_PROMPT: '0' }, workDir);
-  for (const args of [['init', '-q', workDir], ['config', 'core.autocrlf', 'false'], ['add', '-A', '-f'],
+  // 첫 커밋 직후 .git을 복사할 때 백그라운드 정리가 objects를 바꾸지 않게 한다.
+  for (const args of [['init', '-q', '--template=', workDir], ['config', 'gc.auto', '0'], ['config', 'maintenance.auto', 'false'],
+    ['config', 'core.autocrlf', 'false'], ['add', '-A', '-f'],
     ['-c', 'user.name=synk-loop', '-c', 'user.email=loop@synk.local', '-c', 'commit.gpgSign=false', '-c', 'core.hooksPath=.git/no-hooks', 'commit', '-q', '--allow-empty', '-m', 'base']]) {
     const r = spawnSync('git', args, { cwd: workDir, env, encoding: 'utf8', windowsHide: true, timeout: 120_000 });
     if (r.status !== 0) throw new LoopExit(EXIT.WORKER, 'isolation_git_init_failed', { args: args[0], error: String(r.stderr || (r.error && r.error.message) || '').trim().slice(0, 400) });
@@ -330,6 +332,8 @@ async function runWorkerReviewLoop(o = {}) {
     }
     sealGitBoundary(workDir); // GC22
     const gitBase = path.join(sessionDir, 'git-base'); // 워커가 커밋해도 검수의 git diff가 시작 내용과 대조되게 검수 전에 되돌린다(GF1)
+    fs.rmSync(gitBase, { recursive: true, force: true });
+    fs.mkdirSync(path.join(workDir, '.git', 'objects'), { recursive: true });
     fs.cpSync(path.join(workDir, '.git'), gitBase, { recursive: true });
     const initialSanctuary = sanctuaryStateMap(repoRoot);
     const initialDirty = repoDirtyMap(repoRoot);

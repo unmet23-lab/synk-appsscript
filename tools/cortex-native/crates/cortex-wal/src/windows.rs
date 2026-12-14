@@ -186,6 +186,28 @@ pub fn signature(file: &File) -> io::Result<String> {
     ))
 }
 
+pub fn staged_signature(file: &File) -> io::Result<String> {
+    let i = info(file)?;
+    let mut basic = FILE_BASIC_INFO::default();
+    unsafe {
+        check(GetFileInformationByHandleEx(
+            file.as_raw_handle(),
+            FileBasicInfo,
+            (&mut basic as *mut FILE_BASIC_INFO).cast(),
+            size_of::<FILE_BASIC_INFO>() as u32,
+        ))?;
+    }
+    Ok(format!(
+        "{}:{}:{}:{}:{}:{}",
+        identity(&i),
+        i.nNumberOfLinks,
+        basic.LastWriteTime,
+        basic.ChangeTime,
+        i.nFileSizeHigh,
+        i.nFileSizeLow
+    ))
+}
+
 pub fn stage_mode(file: &File, src: &File, mode: Option<u32>) -> io::Result<u32> {
     let mut p = src.metadata()?.permissions();
     if let Some(mode) = mode {

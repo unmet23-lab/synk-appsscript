@@ -15,7 +15,7 @@
 //      태스크 시그니처 · 실행 계층 · 기록 종류를 센다. 원문 · 자유 텍스트 칸은 한 바이트도 옮기지 않는다.
 //      시그니처는 닫힌 정본 목록(ALLOWED_TASK_SIGNATURES)에 있을 때만 이름을 싣고,
 //      그 밖의 값은 원문도 해시도 남기지 않고 고정 버킷 'unregistered' 하나로만 센다(꼴이 틀리면 invalidSignature).
-//      드레인 직전 · 직후 두 번 스냅샷을 떠서 엔진 상세는 직전 기준, eligibleSamples는 max(직전, 직후)로 둔다.
+//      엔진 상세는 드레인 직전 기준이다. 적격 수는 드레인 전후와 조회에 성공한 원장 누적 수 중 가장 큰 값이다.
 //   ④ 리포트 — --출력 폴더에 weekly-<서울 날짜>.json과 latest.json을 임시 파일 + rename으로 원자 저장한다.
 //      드레인 전과 쓰기 직전에 폴더의 루트까지 조상 사슬과 두 최종 파일을 모두 먼저 검사해 고리(심볼릭 링크 · 정션)가 있으면 하나도 쓰지 않는다.
 //      effectiveDryRun(--드라이런 또는 자격 부재 · 불완전)이면 아무 파일도 쓰거나 지우지 않고 JSON만 표준 출력에 낸다(기존 리포트 보존).
@@ -243,17 +243,19 @@ export function scanSpool(spoolDir) {
 /**
  * 엔진별 MIN_EFFECTIVE_SAMPLES 대비 진행률.
  * postEngines(드레인 뒤 스냅샷)를 주면 엔진 상세는 드레인 직전(이번 회차가 본 표본) 기준으로 두고,
- * preDrainActiveEligible · postDrainActiveEligible를 함께 싣는다. eligibleSamples = max(드레인 전, 드레인 뒤) —
- * live 드레인이 본 스풀을 서버로 보내 비운 직후에도 이번 회차에 포집 · 처리된 표본이 리포트에서 사라지지 않는다.
+ * 같은 표본이 드레인 전후와 원장에 중복될 수 있어 가장 큰 값만 쓴다.
  */
-export function engineReadiness(engines, postEngines = engines) {
+const eligibleBasis = ledger => ledger ? 'max_pre_post_drain_and_ledger' : 'max_pre_post_drain';
+export function engineReadiness(engines, postEngines = engines, verifiedByEngine) {
   return Object.fromEntries(ENGINES.map((id) => {
     const e = engines[id] ?? emptyEngine();
     const p = postEngines[id] ?? emptyEngine();
-    const eligible = Math.max(e.eligibleSamples, p.eligibleSamples);
+    const ledgerVerifiedSamples = verifiedByEngine?.[id] ?? 0;
+    const eligible = Math.max(e.eligibleSamples, p.eligibleSamples, ledgerVerifiedSamples);
     const progress = Math.min(1, eligible / MIN_EFFECTIVE_SAMPLES);
     return [id, {
-      ...e, eligibleSamples: eligible, eligibleBasis: 'max_pre_post_drain',
+      ...e, eligibleSamples: eligible, eligibleBasis: eligibleBasis(verifiedByEngine),
+      ...(verifiedByEngine ? { ledgerVerifiedSamples } : {}),
       preDrainActiveEligible: e.eligibleSamples, postDrainActiveEligible: p.eligibleSamples,
       postDrain: { records: p.records, deferred: p.deferred, quarantined: p.quarantined, wouldQuarantine: p.wouldQuarantine },
       minEffectiveSamples: MIN_EFFECTIVE_SAMPLES, progress: Math.round(progress * 1000) / 1000, readyForDistillation: eligible >= MIN_EFFECTIVE_SAMPLES,
@@ -345,12 +347,30 @@ export function drainStep({ spoolDir, dryRun, env, homeDir, hasCredentials, run 
   };
 }
 
+const REHEARSAL_COUNTS = ['eligible', 'skipped', 'candidateRules', 'canaryCount', 'scrubbedTraces', 'humanDiffs'];
+const ledgerCount = n => Number.isSafeInteger(n) && n >= 0 && n <= 1_000_000;
+
+// 자식의 키와 값을 그대로 복사하지 않는다. 두 집계 중 하나만 유효해도 독립적으로 쓸 수 있다.
+function sanitizeLedger(ledger) {
+  if (!object(ledger)) return null;
+  const { verifiedByEngine, rehearsal } = ledger;
+  const snapshot = {};
+  if (object(verifiedByEngine) && ENGINES.some(id => ledgerCount(verifiedByEngine[id]))) {
+    snapshot.verifiedByEngine = Object.fromEntries(ENGINES.map(id => [id, ledgerCount(verifiedByEngine[id]) ? verifiedByEngine[id] : 0]));
+  }
+  if (object(rehearsal) && ['REHEARSAL_ONLY', 'NO_CANDIDATE'].includes(rehearsal.status) &&
+      REHEARSAL_COUNTS.every(k => ledgerCount(rehearsal[k]))) {
+    snapshot.rehearsal = { status: rehearsal.status, ...Object.fromEntries(REHEARSAL_COUNTS.map(k => [k, rehearsal[k]])) };
+  }
+  return snapshot;
+}
+
 // 자식의 임의 문자열은 이유 코드로도 옮기지 않는다.
 function scrubStep({ dryRun, env, homeDir, run = runNodeTool }) {
   const summary = { ran: false, ok: true, verified: 0, excluded: 0, skippedReason: null };
   if (dryRun) return { ...summary, skippedReason: 'dry_run' };
   try {
-    // 기본 200행을 순서대로 반영하므로 한 행에 300ms가 걸려도 드레인용 60초 시한을 넘는다.
+    // RPC와 후속 원장 집계까지 같은 자식에서 마친다.
     const r = run(SCRUB_TOOL, ['--json'], { env: scrubEnv(env, homeDir), timeoutMs: 240_000 });
     const ok = r.code === 0 && !r.timedOut && !r.spawnError && r.json?.ok === true;
     if (ok && r.json.skipped === true) {
@@ -358,7 +378,7 @@ function scrubStep({ dryRun, env, homeDir, run = runNodeTool }) {
     }
     const count = n => Number.isSafeInteger(n) && n >= 0 && n <= 500 ? n : 0;
     return { ...summary, ran: !r.spawnError, ok, verified: count(r.json?.verified), excluded: count(r.json?.excluded),
-      skippedReason: r.spawnError ? 'spawn_failed' : null };
+      skippedReason: r.spawnError ? 'spawn_failed' : null, ledgerSnapshot: ok ? sanitizeLedger(r.json.ledger) : null };
   } catch {
     return { ...summary, ok: false, skippedReason: 'spawn_failed' };
   }
@@ -448,10 +468,10 @@ export function buildReport({ spoolDir, bundleDir, dryRun, env, homeDir, nowMs, 
   // 드레인 직전 스냅샷 — live 드레인이 본 스풀을 비워도 이번 회차가 본 표본을 잃지 않는다
   const pre = scanSpool(spoolDir);
   const drain = drainStep({ spoolDir, dryRun: mode.requestedDryRun, env, homeDir, hasCredentials: mode.hasCredentials, run });
-  const scrubVerification = scrubStep({ dryRun: effectiveDryRun, env, homeDir, run });
+  const { ledgerSnapshot, ...scrubVerification } = scrubStep({ dryRun: effectiveDryRun, env, homeDir, run });
   const purge = purgeStep({ bundleDir, dryRun: effectiveDryRun, env, homeDir, nowMs, run });
   const spool = scanSpool(spoolDir);
-  const engines = engineReadiness(pre.engines, spool.engines);
+  const engines = engineReadiness(pre.engines, spool.engines, ledgerSnapshot?.verifiedByEngine);
   const { engines: _all, ...spoolRest } = spool;
   const unassigned = (all) => ({ records: all[UNASSIGNED].records, deferred: all[UNASSIGNED].deferred, quarantined: all[UNASSIGNED].quarantined });
   const folderErrors = { ...pre.folderErrors, ...spool.folderErrors };
@@ -460,8 +480,9 @@ export function buildReport({ spoolDir, bundleDir, dryRun, env, homeDir, nowMs, 
     ok: drain.ok && purge.ok && !spool.problem && !pre.problem && Object.keys(folderErrors).length === 0,
     steps: { drain, purge },
     scrubVerification,
+    ...(ledgerSnapshot?.rehearsal ? { ledgerRehearsal: ledgerSnapshot.rehearsal } : {}),
     // spool 맨 위 칸은 드레인 뒤(지금 남은) 스풀, preDrain은 드레인 직전 스냅샷. 엔진 상세는 드레인 직전 기준(eligibleSamples = max)
-    snapshotBasis: { spool: 'post_drain', engines: 'pre_drain', eligibleSamples: 'max_pre_post_drain' },
+    snapshotBasis: { spool: 'post_drain', engines: 'pre_drain', eligibleSamples: eligibleBasis(ledgerSnapshot?.verifiedByEngine) },
     spool: {
       ...spoolRest, unassigned: unassigned(_all),
       preDrain: { exists: pre.exists, problem: pre.problem, segments: pre.segments, records: pre.records, unreadableLines: pre.unreadableLines, skippedEntries: pre.skippedEntries, folderErrors: pre.folderErrors, byKind: pre.byKind, unassigned: unassigned(pre.engines) },

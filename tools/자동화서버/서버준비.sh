@@ -779,16 +779,29 @@ prune_native() {
   fi
   find "$ROOT/bin" -maxdepth 1 -type f -regextype posix-extended -regex '.*/synk-cortex-[0-9a-f]{12}' -printf '%T@ %f\n' |
     sort -rn | tail -n +4 | while read -r _ name; do
-      [ "$name" = "$active" ] || [ "$name" = "$installed" ] || rm -f -- "$ROOT/bin/$name"
+      [ "$name" = "$active" ] || [ "$name" = "$installed" ] || rm -f -- "$ROOT/bin/$name" "$ROOT/bin/$name.refs"
     done
 }
 
 # PC에서 검증한 실행 파일만 받는다. 복사 중 원본이 바뀌어도 최종 파일은 검증된 바이트다.
 install_native() (
   local src=${1:-} sha=${2:-} size=${3:-} stage="" name
+  local refs_src="" refs_sha=${5:-} refs_size=${6:-}
   [[ "$src" =~ ^/tmp/synk-auto-native-[0-9a-f]{24}\.bin$ ]] || die "실행 파일 자리 꼴이 틀리다"
-  trap 'rm -f -- "$src"; if [ -n "$stage" ]; then rm -f -- "$stage/$name"; rmdir -- "$stage"; fi' EXIT
-  [[ $# = 3 && "$sha" =~ ^[0-9a-f]{64}$ && "$size" =~ ^[1-9][0-9]{0,15}$ ]] || die "실행 파일 핀이 틀리다"
+  trap 'rm -f -- "$src"
+    if [ -n "$refs_src" ]; then rm -f -- "$refs_src"; fi
+    if [ -n "$stage" ]; then rm -f -- "$stage/$name" "$stage/$name.refs"; rmdir -- "$stage"; fi' EXIT
+  if [ "$#" = 6 ]; then
+    [[ "$4" =~ ^/tmp/synk-auto-native-[0-9a-f]{24}\.refs$ ]] || die "색인 파일 자리 꼴이 틀리다"
+    refs_src=$4
+    [[ "$refs_sha" =~ ^[0-9a-f]{64}$ && "$refs_size" =~ ^[1-9][0-9]{0,15}$ ]] || die "색인 파일 핀이 틀리다"
+    [[ -f "$refs_src" && ! -L "$refs_src" ]] || die "일반 색인 파일이 필요하다"
+    [ "$(stat -c %s -- "$refs_src")" = "$refs_size" ] || die "색인 파일 크기가 다르다"
+    [ "$(sha256sum < "$refs_src" | cut -d' ' -f1)" = "$refs_sha" ] || die "색인 파일 sha256이 다르다"
+  elif [ "$#" != 3 ]; then
+    die "실행 파일과 선택 색인의 인자 수가 틀리다"
+  fi
+  [[ "$sha" =~ ^[0-9a-f]{64}$ && "$size" =~ ^[1-9][0-9]{0,15}$ ]] || die "실행 파일 핀이 틀리다"
   [[ -f "$src" && ! -L "$src" ]] || die "일반 실행 파일이 필요하다"
   [ "$(stat -c %s -- "$src")" = "$size" ] || die "실행 파일 크기가 다르다"
   [ "$(sha256sum < "$src" | cut -d' ' -f1)" = "$sha" ] || die "실행 파일 sha256이 다르다"
@@ -799,7 +812,13 @@ install_native() (
   [ "$(head -c 4 -- "$stage/$name")" = $'\x7fELF' ] || die "ELF 파일이 아니다"
   [ "$(stat -c %s -- "$stage/$name")" = "$size" ] || die "복사한 실행 파일 크기가 다르다"
   [ "$(sha256sum < "$stage/$name" | cut -d' ' -f1)" = "$sha" ] || die "복사한 실행 파일 sha256이 다르다"
+  if [ -n "$refs_src" ]; then
+    install -o root -g root -m 0644 -- "$refs_src" "$stage/$name.refs"
+    [ "$(stat -c %s -- "$stage/$name.refs")" = "$refs_size" ] || die "복사한 색인 파일 크기가 다르다"
+    [ "$(sha256sum < "$stage/$name.refs" | cut -d' ' -f1)" = "$refs_sha" ] || die "복사한 색인 파일 sha256이 다르다"
+  fi
   "$stage/$name" --version >/dev/null || die "네이티브 실행 파일의 버전을 확인하지 못했습니다"
+  if [ -n "$refs_src" ]; then mv -fT -- "$stage/$name.refs" "$ROOT/bin/$name.refs"; fi
   mv -fT -- "$stage/$name" "$ROOT/bin/$name"
   prune_native "$name"
   say "native=$ROOT/bin/$name"

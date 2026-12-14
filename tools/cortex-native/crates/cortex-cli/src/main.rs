@@ -10,7 +10,7 @@ fn main() {
     let args: Vec<_> = env::args().skip(1).collect();
     if args == ["--optional-commands"] {
         println!(
-            "vault-encrypt vault-decrypt vault-hash-md5-sha256 secret-token-scan git-diff-classify"
+            "vault-encrypt vault-decrypt vault-hash-md5-sha256 secret-token-scan git-diff-classify retired-paths"
         );
         return;
     }
@@ -42,6 +42,12 @@ fn main() {
             .and_then(|_| {
                 serde_json::from_str::<RequestFrame>(&line).map_err(|_| "VAULT_REQUEST".into())
             })
+    } else if matches!(args[0].as_str(), "retired-paths" | "import-graph") {
+        // The full index can contain hundreds of MB of JSON strings.
+        let mut bytes = Vec::new();
+        std::io::Read::read_to_end(&mut input, &mut bytes)
+            .map_err(|e| e.to_string())
+            .and_then(|_| serde_json::from_slice(&bytes).map_err(|e| e.to_string()))
     } else {
         serde_json::from_reader::<_, RequestFrame>(&mut input).map_err(|e| e.to_string())
     };

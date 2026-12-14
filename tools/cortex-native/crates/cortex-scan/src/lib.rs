@@ -1,6 +1,7 @@
 mod archive;
 mod policy;
 mod refs;
+pub mod retired;
 mod source;
 
 use aho_corasick::AhoCorasick;
@@ -46,6 +47,7 @@ pub fn execute(request: &RequestFrame, deadline: Deadline) -> Result<Value, Stri
             )
         }
         "purge-scan" => purge(payload, deadline),
+        "retired-paths" => retired::execute(payload, deadline),
         _ => Err("CORTEX_NATIVE_UNKNOWN_COMMAND".into()),
     }
 }

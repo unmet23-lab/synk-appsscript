@@ -45,6 +45,29 @@ function git(cwd, ...args) {
   return r.stdout.trim();
 }
 
+test('솔리오가 무시 폴더의 추적 파일, 예외 경로, 직접 가져온 모듈과 정션을 검사한다', () => {
+  const root = tmp('solio-ignore');
+  git(root, 'init', '-q');
+  const app = 'experiences/probe';
+  const blocked = "import '../../../packages/origin-kernel/index.js';";
+  write(root, app + '/index.js', "import './ignored/loaded.js';");
+  write(root, app + '/kept/tracked.js', blocked);
+  git(root, 'add', app);
+  write(root, app + '/.gitignore', 'ignored/\nkept/\nvisible/*\n!visible/revived.js\nalias/\n');
+  write(root, app + '/ignored/loaded.js', blocked);
+  write(root, app + '/ignored/unrelated.js', blocked);
+  write(root, app + '/visible/revived.js', blocked);
+  write(root, app + '/visible/hidden.js', blocked);
+  const report = iso.checkSolioIsolation({ repoRoot: root });
+  const files = JSON.stringify(report.violations);
+  for (const name of ['tracked.js', 'revived.js', 'loaded.js']) assert.ok(files.includes(name), files);
+  for (const name of ['unrelated.js', 'hidden.js']) assert.ok(!files.includes(name), files);
+  const outside = tmp('solio-junction');
+  fs.symlinkSync(outside, path.join(root, app, 'alias'), process.platform === 'win32' ? 'junction' : 'dir');
+  const linked = iso.checkSolioIsolation({ repoRoot: root });
+  assert.ok(linked.violations.some(v => v.rule === 'symlink_escape'), JSON.stringify(linked.violations));
+});
+
 /** migration-checksum 슬롯 둘을 가진 유효 SQL을 만든다(마이그레이션_합본.js 규칙). */
 function sealedSql(body) {
   const zero = '0'.repeat(64);

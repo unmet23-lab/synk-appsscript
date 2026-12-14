@@ -27,7 +27,12 @@ pub(super) fn specifier(n: &Value) -> Option<(&Value, bool)> {
     }
 }
 pub(super) fn join(from: &str, spec: &str) -> Option<String> {
-    let path = Path::new(from).parent()?.join(spec);
+    let parent = if from.is_empty() {
+        Path::new("")
+    } else {
+        Path::new(from).parent()?
+    };
+    let path = parent.join(spec);
     let mut parts = Vec::new();
     for part in path.components() {
         match part {
@@ -41,30 +46,8 @@ pub(super) fn join(from: &str, spec: &str) -> Option<String> {
     }
     Some(parts.join("/"))
 }
-fn resolve(from: &str, spec: &str, files: &HashSet<&str>) -> Option<String> {
-    let rel = join(from, spec)?;
-    for ext in ["", ".js", ".json"] {
-        let name = format!("{rel}{ext}");
-        if files.contains(name.as_str()) && (supported(&name) || name.ends_with(".json")) {
-            return Some(name);
-        }
-    }
-    // Package main, file URL escaping and path.join use the caller's Node resolver.
-    if files.contains(format!("{rel}/package.json").as_str()) {
-        return None;
-    }
-    [
-        "/index.js",
-        "/index.json",
-        ".cjs",
-        ".mjs",
-        "/index.cjs",
-        "/index.mjs",
-    ]
-    .iter()
-    .map(|x| format!("{rel}{x}"))
-    .find(|s| files.contains(s.as_str()))
-}
+mod resolver;
+
 fn references(name: &str, src: &str) -> Result<Vec<Value>> {
     if !supported(name) {
         return Ok(Vec::new());
@@ -118,64 +101,94 @@ fn references(name: &str, src: &str) -> Result<Vec<Value>> {
         let Some(s) = raw.get(1..raw.len().saturating_sub(1)) else {
             continue;
         };
-        // An arbitrary escape (such as a newline or a Windows separator)
-        // cannot start a relative module. A dot or a continued line can.
-        if !relative(s)
-            && !s.starts_with(".\\")
-            && !s.starts_with("..\\")
-            && ![
-                "\\.",
-                "\\x2",
-                "\\u0",
-                "\\u{",
-                "\\05",
-                "\\\n",
-                "\\\r",
-                "\\\u{2028}",
-                "\\\u{2029}",
-            ]
-            .iter()
-            .any(|prefix| s.starts_with(prefix))
-        {
+        if !s.starts_with(['.', '\\']) {
             continue;
         }
-        // Escaped paths and computed expressions need cooked ESTree values.
-        if s.contains(['\\', '\r'])
-            || (i >= 2
-                && tokens[i - 1].kind() == Kind::LParen
-                && !matches!(tokens[i - 2].kind(), Kind::Ident | Kind::Import))
-        {
-            return references_from_tree(&estree(&parsed.program)?, src);
-        }
+        // Only escaped literals need decoding. Reparse that token as an
+        // expression in the same arena, never serialize the enclosing program.
+        let cooked;
+        let s = if s.contains(['\\', '\r']) {
+            use oxc_ast::ast::Expression;
+            cooked = parser(&arena, name, raw, true).parse_expression().ok();
+            match &cooked {
+                Some(Expression::StringLiteral(l)) => l.value.as_str(),
+                Some(Expression::TemplateLiteral(l)) if l.expressions.is_empty() => {
+                    let Some(value) = l.quasis[0].value.cooked.as_ref() else {
+                        continue;
+                    };
+                    value.as_str()
+                }
+                _ => continue,
+            }
+        } else {
+            s
+        };
         if !relative(s) {
             continue;
         }
-        if imports.contains(&(t.start(), t.end())) {
+        // preserve_parens=false, so a literal may be wrapped in any number
+        // of balanced parentheses, but not in a comma or binary expression.
+        let mut left = i;
+        let mut right = i + 1;
+        while left >= 2
+            && tokens[left - 1].kind() == Kind::LParen
+            && tokens[left - 2].kind() == Kind::LParen
+            && tokens.get(right).is_some_and(|t| t.kind() == Kind::RParen)
+        {
+            left -= 1;
+            right += 1;
+        }
+        if imports.contains(&(t.start(), t.end()))
+            || imports.contains(&(tokens[left].start(), tokens[right - 1].end()))
+        {
             let byte = t.start() as usize;
             utf16 += src[prev..byte].encode_utf16().count();
             refs.push(
                 json!({"s":s,"esm":true,"start":utf16,"end":utf16+raw.encode_utf16().count()}),
             );
             prev = byte;
-        } else if i >= 2 && tokens[i - 1].kind() == Kind::LParen {
-            let callee = tokens[i - 2].span().source_text(src);
-            let member = i >= 3 && tokens[i - 3].kind() == Kind::Dot;
-            let receiver = if member && i >= 4 && (i == 4 || tokens[i - 5].kind() != Kind::Dot) {
-                Some(tokens[i - 4].span().source_text(src))
-            } else {
-                None
-            };
-            if matches!(
-                tokens.get(i + 1).map(|t| t.kind()),
+        } else if left >= 2
+            && tokens[left - 1].kind() == Kind::LParen
+            && matches!(
+                tokens.get(right).map(|t| t.kind()),
                 Some(Kind::RParen | Kind::Comma)
-            ) && ((callee == "require" && (!member || receiver == Some("module")))
-                || (callee == "resolve" && receiver == Some("require")))
+            )
+        {
+            let mut end = left - 1;
+            if tokens[end - 1].kind() == Kind::QuestionDot {
+                end -= 1;
+            }
+            let text = |index: usize| tokens[index].span().source_text(src);
+            let member = |index: usize| {
+                index > 0 && matches!(tokens[index - 1].kind(), Kind::Dot | Kind::QuestionDot)
+            };
+            let direct = |index: usize| {
+                !member(index) && (index == 0 || tokens[index - 1].kind() != Kind::New)
+            };
+            let method = |obj: usize, key: &str| {
+                direct(obj)
+                    && matches!(
+                        (text(obj), key),
+                        ("require", "resolve") | ("module", "require")
+                    )
+            };
+            let require = if end >= 4
+                && tokens[end - 1].kind() == Kind::RBrack
+                && tokens[end - 3].kind() == Kind::LBrack
             {
+                let key = text(end - 2);
+                tokens[end - 2].kind() == Kind::Str && method(end - 4, &key[1..key.len() - 1])
+            } else if end >= 3 && member(end - 1) {
+                method(end - 3, text(end - 1))
+            } else {
+                end > 0 && direct(end - 1) && text(end - 1) == "require"
+            };
+            if require {
                 refs.push(json!({"s":s,"esm":false}));
             }
         }
-        if seen.insert(s) {
-            literals.push(s);
+        if seen.insert(s.to_owned()) {
+            literals.push(s.to_owned());
         }
     }
     refs.reverse();
@@ -187,6 +200,7 @@ fn references(name: &str, src: &str) -> Result<Vec<Value>> {
     );
     Ok(refs)
 }
+#[cfg(test)]
 fn references_from_tree(ast: &Value, src: &str) -> Result<Vec<Value>> {
     let mut refs = Vec::new();
     let mut literals = Vec::new();
@@ -226,6 +240,8 @@ pub fn graph(root: &Path, p: &Value, d: Deadline) -> Result<Value> {
     let files: HashSet<_> = strings(&p["files"]).collect();
     let changed: Vec<_> = strings(&p["changed"]).collect();
     let tests: Vec<_> = strings(&p["tests"]).collect();
+    let test_set: HashSet<_> = tests.iter().copied().collect();
+    let resolver = resolver::Resolver::new(root, &files);
     let mut pending = tests.clone();
     let mut done: HashSet<_> = strings(&p["visited"]).collect();
     for test in &tests {
@@ -235,7 +251,11 @@ pub fn graph(root: &Path, p: &Value, d: Deadline) -> Result<Value> {
     let mut rows = HashMap::new();
     let mut errors = Vec::new();
     let pool = rayon::ThreadPoolBuilder::new()
-        .num_threads(std::thread::available_parallelism().map_or(2, |n| n.get().min(8)))
+        .num_threads(
+            std::thread::available_parallelism()
+                .map_or(2, |n| n.get().min(16))
+                .min(tests.len().max(1)),
+        )
         .stack_size(8 << 20)
         .build()
         .map_err(|_| "RAYON_INIT_FAILED")?;
@@ -261,18 +281,11 @@ pub fn graph(root: &Path, p: &Value, d: Deadline) -> Result<Value> {
                     };
                     let hash = cortex_core::sha256_reader(src.as_bytes()).map_err(|_| INVALID)?;
                     let found = references(rel, &src);
-                    let edges: Vec<_> = found
+                    let test = test_set.contains(rel) && p["helpers"] != true;
+                    let (edges, complete, deferred) = found
                         .as_ref()
-                        .into_iter()
-                        .flatten()
-                        .filter_map(|r| {
-                            let s = r["s"].as_str()?;
-                            if r["esm"] == true && s.contains(['%', '?', '#']) {
-                                return None;
-                            }
-                            resolve(rel, s, &files)
-                        })
-                        .collect();
+                        .map(|refs| resolver.dependencies(rel, &src, refs, test))
+                        .unwrap_or_default();
                     // Conservative token shortlist. Node applies the exact Unicode
                     // boundaries and the repository's common-name exclusions.
                     let hits: Vec<_> = changed
@@ -286,18 +299,24 @@ pub fn graph(root: &Path, p: &Value, d: Deadline) -> Result<Value> {
                             src.contains(stem).then_some(i)
                         })
                         .collect();
-                    let complete = found.as_ref().is_ok_and(|refs| refs.len() == edges.len())
-                        && !src.contains("join(")
-                        && !src.contains("resolve(");
-                    Ok(Some((rel, hash, found, edges, hits, complete)))
+                    let mut row = json!({"hits":hits, "hash":hash, "complete":complete});
+                    if test {
+                        if complete {
+                            row["testDeps"] = json!(edges);
+                        } else {
+                            // Node can resolve ambiguous paths without another read.
+                            row["testClues"] = Value::Array(deferred);
+                        }
+                    }
+                    Ok(Some((rel, found, edges, row)))
                 })
                 .collect::<Result<Vec<_>>>()
         })?;
         pending.clear();
-        for (rel, hash, found, edges, hits, complete) in batch.into_iter().flatten() {
+        for (rel, found, edges, mut row) in batch.into_iter().flatten() {
             for dep in &edges {
                 reverse.entry(dep.clone()).or_default().push(rel);
-                if !dep.ends_with(".json")
+                if supported(dep)
                     && let Some(name) = files.get(dep.as_str())
                     && !done.contains(name)
                 {
@@ -306,10 +325,9 @@ pub fn graph(root: &Path, p: &Value, d: Deadline) -> Result<Value> {
             }
             match found {
                 Ok(refs) => {
-                    rows.insert(
-                        rel,
-                        json!({"refs":refs,"hits":hits,"hash":hash,"edges":edges,"complete":complete}),
-                    );
+                    row["edges"] = Value::Array(edges.into_iter().map(Value::String).collect());
+                    row["refs"] = Value::Array(refs);
+                    rows.insert(rel, row);
                 }
                 Err(e) => errors.push(e),
             }
@@ -326,8 +344,13 @@ pub fn graph(root: &Path, p: &Value, d: Deadline) -> Result<Value> {
             queue.extend(parents.iter().map(|&p| (p, why)))
         }
     }
-    affected.retain(|k, _| tests.contains(k));
-    let mut result = json!({"rows":rows,"affected":affected});
+    affected.retain(|k, _| test_set.contains(k));
+    let mut result = json!({"affected":affected});
+    result["rows"] = Value::Object(
+        rows.into_iter()
+            .map(|(name, row)| (name.to_owned(), row))
+            .collect(),
+    );
     if !errors.is_empty() {
         result["ok"] = json!(false);
         result["code"] = json!("PARSE_ERROR");
@@ -341,12 +364,43 @@ mod tests {
     use super::*;
 
     #[test]
+    fn dependencies_use_current_files_and_keep_raw_test_clues() {
+        let files = HashSet::from(["tools/helper.js", "src/entry.mjs", "src/a/index.js"]);
+        let resolver = resolver::Resolver::new(Path::new("."), &files);
+        let src = r#"read(path.join(ROOT, 'tools', 'helper.js')); // 'src/entry.mjs'
+read(resolve(__dirname, '..', 'src', 'a'))"#;
+        let (edges, complete, _) = resolver.dependencies("tests/a.test.js", src, &[], true);
+        assert!(complete);
+        assert_eq!(
+            edges,
+            ["src/entry.mjs", "tools/helper.js", "src/a/index.js"]
+        );
+        let src = r#"path.resolve(import.meta.dirname, '..', 'tools', 'helper.js')"#;
+        let (edges, complete, _) = resolver.dependencies("src/entry.mjs", src, &[], false);
+        assert!(complete);
+        assert_eq!(edges, ["tools/helper.js"]);
+        let (edges, complete, clues) = resolver.dependencies(
+            "tests/a.test.js",
+            "read('src/entry.mjs'); paths.join('/');",
+            &[],
+            true,
+        );
+        assert!(!complete);
+        assert_eq!(edges, ["src/entry.mjs"]);
+        assert_eq!(clues, [json!([false, ["/"]])]);
+        let mixed = "path.join(__dirname, variable, 'helper.js')";
+        assert!(!resolver.dependencies("src/entry.mjs", mixed, &[], false).1);
+    }
+
+    #[test]
     fn module_spans_agree_with_estree_in_utf16() {
         for src in [
             "/* 🧭 */ import './first.js'; export * from './two.js'; import(\u{60}./a.js\u{60});",
             "const v = require('./unit'); module.require('../lib'); require.resolve('./file')",
             "import('./a.js'); import('./a.js'); const alias = './possible.js';",
             "import('./\\u0061.js'); import(('./nested.js'));",
+            "require(('./x')); require['resolve']('./y'); module['require']('../z');",
+            "const p = `./a\r\nb`; import(`./\\x62.js`); require('\\u002e/a.js');",
             "obj.require('./a'); obj.module.require('./b'); obj.require.resolve('./c');",
             "require('./a' + ext); module.require('./b', opts); require.resolve('./c' + ext);",
             "const octal = '\\141'; require('./old');",

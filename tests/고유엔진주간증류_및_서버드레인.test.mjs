@@ -497,6 +497,87 @@ test('주간증류: 인자 오류는 끝 코드 2이고 값을 찍지 않으며,
   assert.deepEqual([m.engineOf('taste.x'), m.engineOf('academy.drill'), m.engineOf('motif.a'), m.engineOf('guard.b'), m.engineOf('ops.x', 'CORE_OPS'), m.engineOf(null, 'ACADEMY')], ['SYNK-Taste-1', 'SYNK-Fluency-1', 'SYNK-Motif-Policy-1', 'SYNK-Guard-1', 'unassigned', 'SYNK-Fluency-1']);
 });
 
+test('빈 주간 스풀에서도 원장 검증 수와 리허설 요약을 반영하되 자식의 자유 문자열은 버린다', async t => {
+  const m = await imp('tools/고유엔진주간증류.mjs');
+  const homeDir = tmp(t, 'ledger'), spoolDir = path.join(homeDir, 'empty');
+  const report = ledger => {
+    const calls = [];
+    const r = m.buildReport({ homeDir, spoolDir, env: {}, hasCredentials: true, nowMs: Date.now(),
+      run(tool, args) {
+        calls.push([tool, args]);
+        return { code: 0, json: tool === m.SCRUB_TOOL ? { ok: true, verified: 3, ledger } : { ok: true, removed: [] } };
+      } });
+    assert.deepEqual(calls.map(([tool]) => tool), [m.DRAIN_TOOL, m.SCRUB_TOOL, m.DISTILL_TOOL]);
+    assert.deepEqual(calls[1][1], ['--json']);
+    assert.deepEqual(r.scrubVerification, { ran: true, ok: true, verified: 3, excluded: 0, skippedReason: null });
+    for (const v of [SECRET, homeDir, RAW]) assert.ok(!JSON.stringify(r).includes(v));
+    return r;
+  };
+  const rehearsal = { status: 'NO_CANDIDATE', eligible: 0, skipped: 3, candidateRules: 0, canaryCount: 0, scrubbedTraces: 245, humanDiffs: 5 };
+  const verifiedByEngine = { 'SYNK-Taste-1': 99, 'SYNK-Fluency-1': 100, 'SYNK-Motif-Policy-1': 45, 'SYNK-Guard-1': 1 };
+  const r = report({ verifiedByEngine: { ...verifiedByEngine, [SECRET]: 1000 }, raw: RAW, rehearsal: { ...rehearsal, rules: [SECRET], path: homeDir } });
+  assert.deepEqual(r.readyEngines, ['SYNK-Fluency-1']);
+  assert.deepEqual(r.ledgerRehearsal, rehearsal);
+  assert.equal(r.snapshotBasis.eligibleSamples, 'max_pre_post_drain_and_ledger');
+  for (const [id, n] of Object.entries(verifiedByEngine)) {
+    const e = r.engines[id];
+    assert.deepEqual([e.eligibleBasis, e.ledgerVerifiedSamples, e.eligibleSamples], [r.snapshotBasis.eligibleSamples, n, n]);
+  }
+  const invalid = report({ verifiedByEngine: { 'SYNK-Taste-1': 1_000_001, 'SYNK-Fluency-1': '100', 'SYNK-Guard-1': -2, [SECRET]: 120 },
+    rehearsal: { ...rehearsal, status: SECRET } });
+  assert.equal(invalid.snapshotBasis.eligibleSamples, 'max_pre_post_drain');
+  assert.ok(!('ledgerVerifiedSamples' in invalid.engines['SYNK-Taste-1']) && !('ledgerRehearsal' in invalid));
+  const partial = report({ verifiedByEngine, rehearsal: { ...rehearsal, eligible: 0.5, humanDiffs: RAW } });
+  assert.ok(!('ledgerRehearsal' in partial));
+  assert.deepEqual(partial.readyEngines, ['SYNK-Fluency-1']);
+  const id = 'SYNK-Taste-1';
+  assert.equal(m.engineReadiness({ [id]: { eligibleSamples: 104 } }, { [id]: { eligibleSamples: 102 } }, verifiedByEngine)[id].eligibleSamples, 104);
+});
+
+test('서버 원장 드레인은 두 스풀을 먼저 검사하고 각각 한 번씩 실행해 실패와 합계를 보존한다', async t => {
+  const { ledgerDrain } = await imp('tools/자동화서버/jobs/ledger-drain.mjs');
+  const root = tmp(t, 'dual'), data = path.join(root, 'data'), home = path.join(root, 'home');
+  const primary = path.join(data, 'ledger-spool'), secondary = path.join(home, 'SYNK_보안', '원장스풀');
+  const calls = [], logs = [], replies = [];
+  const c = { p: { data }, env: {}, node: process.execPath, drainTool: TOOL, log: x => logs.push(x), childEnv: e => e,
+    run: async (_, args) => { calls.push(args); return replies.shift(); } };
+  const success = n => ({ code: 0, out: JSON.stringify({ drained: n }) });
+  write(path.join(secondary, 'seg-1.jsonl'), '{}');
+  assert.deepEqual(await ledgerDrain(c), { status: 'ok', code: 'EMPTY_SPOOL', detail: { segments: 0 } });
+  c.env.HOME = home;
+  assert.deepEqual(await ledgerDrain(c), { status: 'skipped', code: 'NO_DRAIN_CREDENTIALS', detail: { segments: 1 } });
+  Object.assign(c.env, FAKE_CREDS);
+  replies.push(success(4));
+  assert.deepEqual(await ledgerDrain(c), { status: 'ok', code: null, error: null, detail: { tail: '{"drained":4}', segments: 1, drained: 4 } });
+  assert.deepEqual(calls.pop(), [TOOL, '--스풀', secondary, '--json']);
+  c.p.home = home;
+  delete c.env.HOME;
+  for (const n of ['seg-a.jsonl', 'seg-b.jsonl', 'other.jsonl']) write(path.join(primary, n), '{}');
+  fs.mkdirSync(path.join(primary, 'seg-folder.jsonl'));
+  replies.push(success(2), success(4));
+  const result = await ledgerDrain(c);
+  assert.deepEqual([result.status, result.detail.segments, result.detail.drained], ['ok', 3, 6]);
+  assert.deepEqual(calls, [primary, secondary].map(dir => [TOOL, '--스풀', dir, '--json']));
+  assert.equal(logs.length, 3);
+  replies.push({ code: 0, out: '{"ok":true,"sent":3}' }, { code: 0, out: '{"ok":true,"sent":8}' });
+  assert.equal((await ledgerDrain(c)).detail.drained, 11);
+  replies.push(success(2), success(null));
+  assert.equal((await ledgerDrain(c)).detail.drained, 2);
+  replies.push({ code: 9, err: 'failed' }, success(4), success(2), { code: 0, timedOut: true });
+  for (const code of ['EXIT_9', 'TIMEOUT']) {
+    const failed = await ledgerDrain(c);
+    assert.deepEqual([failed.status, failed.code], ['failed', code]);
+  }
+  assert.equal(replies.length, 0);
+  const linked = path.join(root, 'linked');
+  fs.mkdirSync(linked);
+  fs.symlinkSync(path.join(home, 'SYNK_보안'), path.join(linked, 'SYNK_보안'), 'junction');
+  c.p.home = linked;
+  const before = calls.length;
+  const rejected = await ledgerDrain(c);
+  assert.deepEqual([rejected.status, rejected.code, calls.length], ['failed', 'SYMLINK_REJECTED', before]);
+});
+
 // ---------- 원장스풀러.js 동적 import 분리 ----------
 
 test('원장스풀러: 나이 관문 경로는 조각으로 두어 서버 묶음의 정적 추적에 걸리지 않고, 런타임 해석은 같은 자리다', async () => {

@@ -11,6 +11,18 @@ const DEFAULT_PINS = path.join(__dirname, '..', 'cortex-native', 'pins.json');
 const PIN_SCHEMA = 'synk-cortex-native-pins/v1';
 const DEFAULT_TIMEOUT_MS = 30_000;
 const BINARY_NAME = /^synk-cortex-([0-9a-f]{12})(?:\.exe)?$/;
+const verifiedBinaryCache = new Map();
+const lastMarkedAt = new Map();
+const usage = { native: 0, fallback: 0 };
+
+function getNativeUsageStats() {
+  return { ...usage };
+}
+
+function remember(cache, key, value) {
+  cache.set(key, value);
+  if (cache.size > 16) cache.delete(cache.keys().next().value);
+}
 
 const MUTATING_COMMANDS = Object.freeze(new Set([
   'wal', 'wal-commit', 'wal-recover', 'ledger', 'ledger-append', 'spool-append', 'ledger-drain',
@@ -63,11 +75,15 @@ function verifyPinnedBinary({
   const binPath = path.resolve(binDir, hashedBinaryName(sha256, platform));
   try {
     assertNoSymlinkChain(binDir, binPath);
-    const st = fs.lstatSync(binPath);
+    const st = fs.lstatSync(binPath, { bigint: true });
     if (st.isSymbolicLink() || !st.isFile()) return unavailable('BINARY_SYMLINK_OR_NOT_FILE');
-    if (st.size !== pin.size) return unavailable('BINARY_SIZE_MISMATCH');
-    if (sha256FileSync(binPath) !== sha256) return unavailable('BINARY_HASH_MISMATCH');
-    return { available: true, binPath, sha256, size: st.size, protocolVersion };
+    if (Number(st.size) !== pin.size) return unavailable('BINARY_SIZE_MISMATCH');
+    const key = `${binPath}\0${st.dev}:${st.ino}:${st.size}:${st.mtimeNs}:${st.ctimeNs}`;
+    if (verifiedBinaryCache.get(key) !== sha256) {
+      if (sha256FileSync(binPath) !== sha256) return unavailable('BINARY_HASH_MISMATCH');
+      remember(verifiedBinaryCache, key, sha256);
+    }
+    return { available: true, binPath, sha256, size: pin.size, protocolVersion };
   } catch (error) {
     if (error.code === 'ENOENT') return unavailable('BINARY_NOT_FOUND');
     if (error.code === 'SYMLINK_REJECTED' || error.code === 'ENOTDIR') return unavailable('BINARY_SYMLINK_OR_NOT_FILE');
@@ -155,6 +171,7 @@ async function fallback(jsFallback, payload, reason, cause) {
 }
 
 function fallbackFrame(output, reason) {
+  usage.fallback++;
   const meta = { engine: 'js', reason };
   if (typeof output?.ok === 'boolean' && Number.isInteger(output.exitCode) && Object.hasOwn(output, 'result')) {
     return { ...normalizeParityOutput(output), meta, ...(output.error !== undefined ? { error: output.error } : {}) };
@@ -172,8 +189,16 @@ class NativeStartError extends Error {
 
 function markUsed(file) {
   try {
+    const now = Date.now();
+    if (now - (lastMarkedAt.get(file) || 0) < 3600_000) return;
     const st = fs.lstatSync(file);
-    if (st.isFile()) fs.utimesSync(file, new Date(), st.mtime);
+    if (!st.isFile()) return;
+    if (now - (st.atimeMs || 0) < 3600_000) {
+      remember(lastMarkedAt, file, st.atimeMs);
+      return;
+    }
+    fs.utimesSync(file, new Date(now), st.mtime);
+    remember(lastMarkedAt, file, now);
   } catch { /* 이미지 잠금이나 읽기 전용 볼륨이어도 명령은 계속한다. */ }
 }
 
@@ -184,11 +209,21 @@ function verifyForCommand(pinsPath, binDir, command) {
   const v = verifyPinnedBinary({ pinsPath, binDir });
   if (!command || !v.available) return v;
   if (!commandSets.has(v.sha256)) {
-    const probe = spawnSync(v.binPath, ['--optional-commands'], {
+    const list = () => spawnSync(v.binPath, ['--optional-commands'], {
       encoding: 'utf8', windowsHide: true, timeout: 5000, stdio: ['ignore', 'pipe', 'ignore'],
     });
-    if (probe.status !== 0) return { available: false, reason: 'COMMAND_LIST_UNAVAILABLE' };
-    commandSets.set(v.sha256, new Set(probe.stdout.trim().split(/\s+/)));
+    let probe = list();
+    if (probe.status == null || ['EBUSY', 'EPERM'].includes(probe.error?.code)) {
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 10);
+      const current = verifyPinnedBinary({ pinsPath, binDir });
+      if (!current.available) return current;
+      if (current.sha256 !== v.sha256 || current.protocolVersion !== v.protocolVersion) {
+        return { available: false, reason: 'COMMAND_LIST_UNAVAILABLE' };
+      }
+      probe = list();
+    }
+    if (probe.error || probe.status !== 0) return { available: false, reason: 'COMMAND_LIST_UNAVAILABLE' };
+    remember(commandSets, v.sha256, new Set(probe.stdout.trim().split(/\s+/)));
   }
   return commandSets.get(v.sha256).has(command) ? v : { available: false, reason: 'COMMAND_UNAVAILABLE' };
 }
@@ -321,6 +356,7 @@ function runNativeCommandSync({
     if (response.meta.protocolVersion !== v.protocolVersion) throw new Error('CORTEX_NATIVE_PROTOCOL_MISMATCH');
     if (response.error === 'CORTEX_NATIVE_TIMEOUT') throw new Error(response.error);
     markUsed(v.binPath);
+    usage.native++;
     return response;
   } catch (cause) {
     if (!child?.pid && ['ENOENT', 'EACCES', 'ENOEXEC'].includes(cause.code)) {
@@ -363,6 +399,7 @@ async function runNativeCommand({
     const resp = await exchange(v.binPath, request, spawnImpl, env, vaultStream);
     if (resp.meta?.protocolVersion !== v.protocolVersion) throw new Error('CORTEX_NATIVE_PROTOCOL_MISMATCH');
     if (resp.error === 'CORTEX_NATIVE_TIMEOUT') throw new Error(resp.error);
+    usage.native++;
     return {
       ok: resp.ok,
       exitCode: resp.exitCode,
@@ -387,6 +424,7 @@ async function runNativeCommand({
 }
 
 module.exports = {
+  getNativeUsageStats, verifyForCommand,
   parseNativeMode, platformKey, defaultNativeBinDir, hashedBinaryName, verifyPinnedBinary,
   pruneOldNativeBinaries, runNativeCommand, runNativeCommandSync, normalizeParityOutput, nativeResult,
 };

@@ -141,7 +141,7 @@ fn write_synced(path: &Path, bytes: &[u8]) -> io::Result<()> {
     f.sync_all()
 }
 
-#[derive(Serialize, Deserialize, Debug, PartialEq, Eq)]
+#[derive(Clone, Serialize, Deserialize, Debug, PartialEq, Eq)]
 struct Ancestor {
     rel: String,
     id: String,
@@ -163,6 +163,8 @@ struct Entry {
     staged_new_path: Option<PathBuf>,
     staged_new_hash: Option<String>,
     staged_new_file_id: Option<String>,
+    #[serde(skip)]
+    staged_signature: Option<String>,
     #[serde(default)]
     stage_old_path: PathBuf,
     #[serde(default)]

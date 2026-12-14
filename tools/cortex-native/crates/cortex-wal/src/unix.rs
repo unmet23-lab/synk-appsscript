@@ -84,6 +84,7 @@ pub fn id(path: &Path) -> io::Result<String> {
     Ok(identity(&st))
 }
 
+pub use signature as staged_signature;
 pub fn signature(file: &File) -> io::Result<String> {
     let st = file.metadata()?;
     Ok(format!(

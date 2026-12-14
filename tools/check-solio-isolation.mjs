@@ -22,14 +22,16 @@
  * 종료 0 = 통과, 종료 2 = 위반.
  */
 import { spawnSync } from 'node:child_process';
+import { createRequire } from 'node:module';
 import fs from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import zlib from 'node:zlib';
 import policy from './cortex-native/solio-policy.json' with { type: 'json' };
 import bridge from './lib/cortex-native-bridge.cjs';
-import { ioViolation, preloadSources, probeLocal } from './purge-gate/source-batch.mjs';
-import { createModuleRefExtractor, JS_EXT, lineLookup } from './purge-gate/module-refs.mjs';
+
+const require = createRequire(import.meta.url);
+const ioViolation = (...args) => require('./purge-gate/source-batch.mjs').ioViolation(...args);
 
 export const EXIT_PASS = 0;
 export const EXIT_VIOLATION = 2;
@@ -140,6 +142,7 @@ function isGitTop(repoRoot) {
 }
 
 function listScopeFiles(repoRoot, violations, sizes) {
+  const { JS_EXT } = require('./purge-gate/module-refs.mjs');
   let tracked;
   if (isGitTop(repoRoot)) {
     const r = gitList(repoRoot, ['-t', '-co', '--exclude-standard']);
@@ -328,6 +331,8 @@ function collectStrings(v, out = []) {
 
 /** 검사 1: 소스 모듈 그래프 격리 */
 export function checkSourceIsolation(repoRoot) {
+  const { preloadSources, probeLocal } = require('./purge-gate/source-batch.mjs');
+  const { createModuleRefExtractor, JS_EXT, lineLookup } = require('./purge-gate/module-refs.mjs');
   const violations = [];
   let st;
   try { st = fs.statSync(repoRoot); } catch (e) { st = null; }

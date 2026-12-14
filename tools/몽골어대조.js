@@ -62,6 +62,16 @@ const 선검사 = () => require('./lib/현지어선검사.js');
 const L0몽골어선검사 = (...a) => 선검사().L0몽골어선검사(...a);
 const L1몽골어문법필터 = (...a) => 선검사().L1몽골어문법필터(...a);
 
+async function 포집몽골어판정(ko, mn, 통과, executionLayer, provider) {
+  try {
+    await 선검사().포집현지어판정({
+      언어코드: 'mn', 총줄수: 1, 통과수: 통과 ? 1 : 0, 불합격수: 통과 ? 0 : 1,
+      l0파손수: executionLayer === 'L0_CODE' ? 1 : 0, executionLayer, provider,
+      항목지문: [지문(Buffer.from(`${ko}\0${mn}`, 'utf8'))],
+    });
+  } catch { /* 포집 모듈을 읽지 못해도 장부와 종료 코드는 유지한다. */ }
+}
+
 /* 🔄 09-10 — 검문의 API 기본 문은 정책 `기본용도()`(= 무료 「글」)다.
  * Vertex는 `--돈 --유료-api`를 함께 준 실행만 탄다. 아래 09-03·09-04 사연은 이전 판의 근거다.
  * (09-03 판) 검문은 기본이 **「글」 열쇠**(공짜 몫)다 — 유호 확정 09-03 「글은 공짜, 그림은 유료」.
@@ -346,6 +356,7 @@ async function main() {
       const 실패 = 장부쓰기({ 시각: new Date().toISOString(), 대상, 대상지문, 번역지문: 지문(Buffer.from(String(mn), 'utf8')),
         통과: false, 사유, 층: { L0: L0.사유 } });
       if (실패) console.log(`⚠ 장부에 못 남겼다(${실패}) — 이 검문은 «셈에 안 잡힌다»: ${장부경로()}`);
+      await 포집몽골어판정(ko, mn, false, 'L0_CODE', 'l0-locale-rule');
       process.exitCode = 실패 ? 1 : 2;
       return;
     }
@@ -548,6 +559,9 @@ async function main() {
       뜻: 뜻미실행 ? null : { 큰것: 뜻.큰것.length, 작은것: 뜻.작은것.length },
     },
   });
+  if (process.env.SYNK_ENABLE_L1_LOCALCHECK !== '1') {
+    await 포집몽골어판정(ko, mn, 통과, 'L2_SYSTEM2_LLM', String(문법모델 || model || 'gemini').slice(0, 40));
+  }
   if (실패) console.log(`⚠ 장부에 못 남겼다(${실패}) — 이 검문은 «셈에 안 잡힌다»: ${장부경로()}`);
   else {
     console.log(`   장부: ${path.relative(ROOT, 장부경로()).replace(/\\/g, '/')}${대상지문 ? ` · 대상지문 ${대상지문}` : ' · (인자 모드 — 드리프트는 못 잰다)'}`);

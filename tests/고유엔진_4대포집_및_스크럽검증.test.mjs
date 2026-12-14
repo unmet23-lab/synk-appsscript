@@ -7,7 +7,10 @@ import { fileURLToPath } from 'node:url';
 import { createHash } from 'node:crypto';
 import { spawnSync } from 'node:child_process';
 import { createSyntheticPhase0Study, evaluatePhase0Study } from '../packages/motif/src/eval-phase0.mjs';
-import { L1문법선필터 } from '../tools/lib/현지어선검사.js';
+import { L1문법선필터, 포집현지어판정 } from '../tools/lib/현지어선검사.js';
+import { 대조하기 } from '../tools/현지어대조.js';
+import { tier4Reader } from '../tools/lib/tier4-read.mjs';
+import { example, extractionSql } from '../tools/결정론리허설.mjs';
 import { 적재 } from '../tools/SHIFT적재분류.js';
 import { main as autonomy } from '../tools/오리진자율엔진.mjs';
 import capture from '../tools/lib/고유학습포집.js';
@@ -151,6 +154,85 @@ test('네 포집기의 원문 비노출, 드레인 변환, 네 엔진의 정식 
     assert.deepEqual(e.taskSignatures, Object.fromEntries(signatures.map(s => [s, 1])));
     assert.deepEqual([e.eligibleSamples, e.wouldQuarantine, e.taskSignatures.unregistered ?? 0], [signatures.length, 0, 0]);
   }
+});
+
+function checkLocaleTrace(row) {
+  assert.equal(row.source, 'locale_check_verdict');
+  assert.equal(row.taskSignature, 'fluency.locale_prefilter.verdict');
+  assert.equal(row.businessUnit, 'CONTENTS');
+  assert.match(row.seed, /^fluency:verdict:[0-9a-f]{64}$/);
+  assert.deepEqual(row.candidateActions, ['all_pass', 'needs_review', 'mixed_verdict']);
+  const [{ args }] = recordToRpcCalls(row, { salt: 'a'.repeat(64) });
+  const text = [args.p_state_snapshot, args.p_candidate_actions, args.p_chosen_action].map(x => JSON.stringify(x)).join(':') + ':';
+  assert.equal(inspectCanonicalPayload(text, 'TRACE'), 'SCRUBBED_VERIFIED');
+}
+
+test('기본 현지어 대조는 새로 본 줄만 한 번 포집하며 이은 줄과 L1은 중복하지 않는다', async t => {
+  const { dir, spoolDir, records, read } = fixture(t);
+  const 줄들 = ['used', 'first', 'second'].map(id => ({ id, 원문: '비공개 원문 ' + id, 글: 'private translation ' + id, 대조: '직역' }));
+  const opts = {
+    줄들, 문법만: true, 선필터: false, 문법모델: 'fixture', 언어이름: '영어', L1옵션: { spoolDir },
+    이전결과: new Map([['used', { id: 'used', 판정: '거름망 통과', 문법: '정상', 번역: 줄들[0].글 }]]),
+    부름: async () => JSON.stringify({ 줄: [{ id: 'first', 판정: '정상' }, { id: 'second', 판정: '어색', 문제: 'private-reason' }] }),
+  };
+  const result = await 대조하기(opts);
+  assert.deepEqual(result.줄.map(z => z.판정), ['거름망 통과', '거름망 통과', '검수 필요']);
+  assert.equal(records().length, 1);
+  const [row] = records();
+  checkLocaleTrace(row);
+  assert.deepEqual(row.stateSnapshot, { lang: 'en', totalLines: 2, l0FailedCount: 0 });
+  assert.deepEqual(row.chosenAction, { route: 'mixed_verdict', passCount: 1, reviewCount: 1 });
+  assert.deepEqual([row.provider, row.executionLayer], ['fixture', 'L2_SYSTEM2_LLM']);
+  const 항목지문 = 줄들.slice(1).map(z => sha(z.원문 + '\0' + z.글));
+  await 포집현지어판정({ 언어코드: 'en', 총줄수: 2, 통과수: 1, 불합격수: 1, 항목지문, spoolDir });
+  assert.equal(records()[1].trace_id, row.trace_id);
+  await 대조하기({ ...opts, 이전결과: new Map(result.줄.map(z => [z.id, z])) });
+  assert.equal(records().length, 2);
+  await 대조하기({ ...opts, 선필터: true, L1옵션: { spoolDir, 연결: { tryDecideScore: async () => ({ ok: false }) } } });
+  assert.deepEqual(records().slice(2).map(r => r.source), ['locale_grammar_prefilter']);
+  for (const 총줄수 of [0, -1, 0.5, '1', NaN]) assert.equal(await 포집현지어판정({ 총줄수, spoolDir }), null);
+  await 포집현지어판정({ 언어코드: dir, 총줄수: 1, 통과수: 1, 불합격수: 0, provider: dir, spoolDir });
+  const pass = records().at(-1);
+  checkLocaleTrace(pass);
+  assert.deepEqual([pass.stateSnapshot.lang, pass.chosenAction.route], ['other', 'all_pass']);
+  for (const raw of ['비공개 원문', 'private translation', 'private-reason', ...항목지문, dir]) assert.ok(!read().includes(raw));
+});
+
+test('몽골어 대조의 기본 판정과 L0 조기 종료는 출력과 종료 코드를 바꾸지 않고 한 번씩 포집한다', t => {
+  const { dir, spoolDir, records, read } = fixture(t);
+  const tool = fileURLToPath(new URL('../tools/몽골어대조.js', import.meta.url));
+  const stub = `
+    const local = require('node:module').createRequire(process.argv[1]);
+    const stub = (id, exports) => { require.cache[local.resolve(id)] = { loaded: true, exports }; };
+    stub('./lib/몽골어맞춤법.js', { 맞춤법검사: async () => ({ 의심: [], 허용: [] }) });
+    stub('./lib/제미나이구독호출.js', { 부르기: async ({ model, schema }) =>
+      ({ model, text: schema ? JSON.stringify({ 판정: '정상', 이유: '' }) : '인사' }) });
+    require('node:module').runMain();`;
+  for (const enabled of ['0', '1']) {
+    const run = mode => {
+      const output = path.join(dir, 'log');
+      const fd = fs.openSync(output, 'w');
+      try {
+        const r = spawnSync(process.execPath, ['-e', stub, tool, '비공개 인사', 'Сайн байна уу' + (enabled === '1' ? ' {{name}}' : ''), '--구독'], {
+          stdio: ['ignore', fd, fd], env: { ...process.env, SYNK_MN_LEDGER: path.join(dir, 'mn.jsonl'), GEMINI_GRAMMAR_MODEL: 'fixture',
+            SYNK_ENABLE_L1_LOCALCHECK: enabled, SYNK_SPOOL_IN_TEST: '1', SYNK_LEARNING_SPOOL_DIR: spoolDir, SYNK_TIER4_TRACE_V1: mode },
+        });
+        assert.equal(r.status, 2, fs.readFileSync(output, 'utf8'));
+      } finally { fs.closeSync(fd); }
+      return fs.readFileSync(output, 'utf8');
+    };
+    assert.equal(run('off'), run('on'));
+  }
+  const all = records();
+  assert.equal(all.length, 2);
+  assert.deepEqual(all.map(r => [r.executionLayer, r.provider, r.stateSnapshot.l0FailedCount]),
+    [['L2_SYSTEM2_LLM', 'fixture', 0], ['L0_CODE', 'l0-locale-rule', 1]]);
+  for (const row of all) {
+    checkLocaleTrace(row);
+    assert.equal(row.stateSnapshot.lang, 'mn');
+    assert.deepEqual(row.chosenAction, { route: 'needs_review', passCount: 0, reviewCount: 1 });
+  }
+  for (const text of ['비공개 인사', 'Сайн байна уу', '{{name}}', dir]) assert.ok(!read().includes(text));
 });
 
 test('문법 세 반환 경로, 같은 입력의 고정 ID, 빈 입력과 모티프 불합격', async t => {
@@ -493,6 +575,66 @@ test('드라이런은 읽기만 하며 한도를 지키고, 잘못된 행이나 
   assert.deepEqual(result, { ok: false, dryRun: false, scanned: 4, verified: 0, excluded: 1, failed: 3 });
 });
 
+test('스크럽 RPC는 동시 실행 상한을 지키며 실패한 행도 한 번만 처리한다', async () => {
+  const batch = Array.from({ length: 40 }, (_, i) => ({ ...rows[0], id: String(i) }));
+  for (const [concurrency, expected] of [[undefined, 8], [3, 3], [99, 16], [0, 1], [2.5, 8]]) {
+    let active = 0, max = 0;
+    const seen = [];
+    const result = await runScrubVerification({ queryRows: () => batch, concurrency, limit: 35,
+      async callEdgeRpc(_, { p_target_id: id }) {
+        seen.push(id);
+        max = Math.max(max, ++active);
+        await new Promise(resolve => setImmediate(resolve));
+        active--;
+        if (id === '3') throw Error('fixture');
+        return id !== '15';
+      } });
+    assert.equal(max, expected);
+    assert.deepEqual(seen, batch.slice(0, 35).map(r => r.id));
+    assert.deepEqual(result, { ok: false, dryRun: false, scanned: 35, verified: 33, excluded: 0, failed: 2 });
+  }
+});
+
+test('실전 스크럽 뒤 같은 읽기 전용 API로 정본 시그니처와 리허설만 집계하고 읽기 실패를 격리한다', async t => {
+  const { dir } = fixture(t);
+  const env = { SUPABASE_URL: 'https://qiwxeddwwnzkwalpsuty.supabase.co',
+    SUPABASE_SERVICE_ROLE_KEY: 'private-service', SUPABASE_ACCESS_TOKEN: 'private-access' };
+  for (const failure of [0, 2, 3]) {
+    const logs = [], queries = [];
+    let applied = false;
+    const code = await scrub(['--json'], { root: dir, homeDir: dir, env, log: x => logs.push(x),
+      fetchImpl: async (url, init) => {
+        if (!url.startsWith('https://api.supabase.com/')) {
+          await new Promise(resolve => setImmediate(resolve));
+          applied = true;
+          return Response.json({ ok: true });
+        }
+        const body = JSON.parse(init.body);
+        queries.push([body.query, body.read_only, init.headers.Authorization, applied]);
+        if (queries.length === failure) throw Error(sensitive[0]);
+        if (queries.length === 1) return Response.json([rows[0]]);
+        if (queries.length === 2) return Response.json([
+          ['taste.goreusim.image', 20], ['taste.pairwise.vote', 81], ['fluency.locale_prefilter.verdict', 17],
+          ['motif.origin_autonomy.cycle', 2], ['guard.review.p0_resolved', 3],
+          ['taste.unknown', 200], ['ops.weekly_refinery', 300], [sensitive[0], 400],
+        ].map(([task_signature, verified_count]) => ({ task_signature, verified_count })));
+        return Response.json([{ observations: [...example(), { raw: sensitive[0] }], scrubbed: '123', human: 12 }]);
+      } });
+    assert.equal(code, 0);
+    assert.equal(queries.length, failure || 3);
+    for (const [i, [, readonly, auth, after]] of queries.entries()) assert.deepEqual([readonly, auth, after], [true, 'Bearer private-access', i > 0]);
+    assert.match(queries[1][0], /privacy_scrub_status = 'SCRUBBED_VERIFIED' AND actor_scope = 'SYSTEM_INTERNAL' AND synk_user_id IS NULL\s+GROUP BY task_signature/);
+    if (queries.length === 3) assert.equal(queries[2][0], extractionSql);
+    const result = JSON.parse(logs[0]);
+    assert.equal(result.verified, 1);
+    assert.deepEqual(result.ledger, failure ? undefined : {
+      verifiedByEngine: { 'SYNK-Taste-1': 101, 'SYNK-Fluency-1': 17, 'SYNK-Motif-Policy-1': 2, 'SYNK-Guard-1': 3 },
+      rehearsal: { status: 'REHEARSAL_ONLY', eligible: 12, skipped: 1, candidateRules: 1, canaryCount: 1, scrubbedTraces: 123, humanDiffs: 12 },
+    });
+    for (const text of [dir, sensitive[0], 'photo', 'private-access', 'private-service']) assert.ok(!logs[0].includes(text));
+  }
+});
+
 test('관리 API 조회와 Edge 반영은 같은 허용 프로젝트에서 자격을 나누고 결과 건수만 출력한다', async t => {
   const { dir } = fixture(t);
   const ref = 'qiwxeddwwnzkwalpsuty';
@@ -659,6 +801,12 @@ test('관리 토큰이 없으면 건너뛰고 작업본, 공용 작업본, 환�
   fs.writeFileSync(path.join(root, '.git'), 'gitdir: ' + gitDir + '\n');
   fs.writeFileSync(path.join(gitDir, 'commondir'), '../..\n');
   const logs = [], auth = [];
+  const readerAuth = [];
+  t.mock.method(globalThis, 'fetch', async (_, init) => {
+    readerAuth.push(init.headers.authorization);
+    return Response.json([]);
+  });
+  assert.throws(() => tier4Reader({ env: {}, root }), /TIER4_LIVE_READER_UNAVAILABLE/);
   const opts = { env: {}, root, homeDir: dir, log: s => logs.push(JSON.parse(s)), fetchImpl: async (_, init) => {
     auth.push(init.headers.Authorization);
     return Response.json([]);
@@ -670,9 +818,16 @@ test('관리 토큰이 없으면 건너뛰고 작업본, 공용 작업본, 환�
     fs.mkdirSync(talk);
     fs.writeFileSync(path.join(talk, '.env'), 'SUPABASE_ACCESS_TOKEN="' + name + '"\n');
     assert.equal(await scrub(['--json', '--드라이런'], opts), 0);
+    await tier4Reader({ env: {}, root }).query('select 1');
   }
   assert.equal(await scrub(['--json', '--드라이런'], { ...opts, env: { SUPABASE_ACCESS_TOKEN: 'env' } }), 0);
   assert.deepEqual(auth, ['Bearer main', 'Bearer worktrees', 'Bearer env']);
+  await tier4Reader({ env: { SUPABASE_ACCESS_TOKEN: 'env' }, root }).query('select 1');
+  assert.deepEqual(readerAuth, auth);
+  const localEnv = path.join(dir, 'worktrees', 'SYNK-talk', '.env');
+  fs.unlinkSync(localEnv);
+  fs.mkdirSync(localEnv);
+  assert.throws(() => tier4Reader({ env: {}, root }), /TIER4_CONFIG_UNREADABLE/);
 });
 
 test('주간증류는 실전 드레인 직후만 검증하고 자식 실패나 민감한 응답을 본 결과에 전파하지 않는다', t => {

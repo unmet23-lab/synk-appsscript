@@ -21,9 +21,32 @@ export function 드레인자격(c) {
  */
 async function ledgerDrain(c) {
   if (꺼짐값(c.env.SYNK_TIER4_TRACE_V1)) return { status: 'ok', code: 'MANUAL_PAUSED', detail: { pausedByEnv: true } };
-  const spoolDir = path.join(c.p.data, 'ledger-spool');
-  try { 링크없는폴더(c.p.data, spoolDir); } catch (e) { if (e instanceof 링크오류) return { status: 'failed', code: e.code, error: e.message }; throw e; }
-  const segments = 보통파일들(spoolDir, (n) => /^seg-.*\.jsonl$/.test(n)).length;
+  const primarySpool = path.join(c.p.data, 'ledger-spool');
+  const candidates = [primarySpool];
+  try {
+    링크없는폴더(c.p.data, primarySpool);
+    // origin-autonomy는 GA1 격리로 기본 스풀에 쓸 수 없다. 명시된 서비스 홈만 확인한다.
+    const homeRoot = String(c.p.home || c.env.HOME || '').trim();
+    const home = homeRoot ? fs.lstatSync(homeRoot, { throwIfNoEntry: false }) : null;
+    if (home?.isSymbolicLink()) throw new 링크오류('.');
+    if (home?.isDirectory()) {
+      const homeSpool = path.join(homeRoot, 'SYNK_보안', '원장스풀');
+      if (path.resolve(homeSpool) !== path.resolve(primarySpool) && fs.lstatSync(homeSpool, { throwIfNoEntry: false })) {
+        링크없는폴더(homeRoot, homeSpool);
+        candidates.push(homeSpool);
+      }
+    }
+  } catch (e) {
+    if (e instanceof 링크오류) return { status: 'failed', code: e.code, error: e.message };
+    throw e;
+  }
+  let segments = 0;
+  const spools = [];
+  for (const dir of candidates) {
+    const count = 보통파일들(dir, n => /^seg-.*\.jsonl$/.test(n)).length;
+    segments += count;
+    if (count) spools.push(dir);
+  }
   if (!segments) return { status: 'ok', code: 'EMPTY_SPOOL', detail: { segments: 0 } };
   const 자격값 = 드레인자격(c);
   if (!자격값) return { status: 'skipped', code: 'NO_DRAIN_CREDENTIALS', detail: { segments } };
@@ -32,11 +55,20 @@ async function ledgerDrain(c) {
   const drainEnv = { SYNK_SUPABASE_URL: 자격값.url, SYNK_SUPABASE_SERVICE_ROLE_KEY: 자격값.serviceRoleKey };
   if (c.env.SYNK_AGENT_LOOP_V1) drainEnv.SYNK_AGENT_LOOP_V1 = c.env.SYNK_AGENT_LOOP_V1;
   if (typeof c.env.SYNK_SUPABASE_ALLOWED_REFS === 'string') drainEnv.SYNK_SUPABASE_ALLOWED_REFS = c.env.SYNK_SUPABASE_ALLOWED_REFS;
-  const args = ['--스풀', spoolDir, '--json'];
-  const r = await c.run(c.node, [tool, ...args], { env: c.childEnv(drainEnv), cwd: path.dirname(tool), timeoutMs: 시한(c, 8, 1) });
-  c.log(`[원장드레인 ${args.slice(0, 2).join(' ')}] 끝 코드 ${r.code}${r.timedOut ? ' (시간 넘김)' : ''}\n${가린끝(r.out, 1200)}${r.err ? `\n${가린끝(r.err, 600)}` : ''}`);
-  const j = JSON풀기(r.out);
-  return 결과로(r, { segments, drained: j?.drained ?? null });
+  let last, failure, drained = null;
+  for (const dir of spools) {
+    const r = await c.run(c.node, [tool, '--스풀', dir, '--json'], { env: c.childEnv(drainEnv), cwd: path.dirname(tool), timeoutMs: 시한(c, 8, 1) });
+    c.log(`[원장드레인 --스풀 ${dir}] 끝 코드 ${r.code}${r.timedOut ? ' (시간 넘김)' : ''}\n${가린끝(r.out, 1200)}${r.err ? `\n${가린끝(r.err, 600)}` : ''}`);
+    const j = JSON풀기(r.out);
+    if (spools.length === 1) return 결과로(r, { segments, drained: j?.drained ?? null });
+    // 현재 원장드레인 CLI는 전송 건수를 sent로 내보낸다.
+    const count = j?.drained ?? (Number.isFinite(j?.sent) ? j.sent : null);
+    last = 결과로(r, { segments, drained: count });
+    if (r.timedOut || r.code !== 0) failure ??= { ...last, status: 'failed' };
+    if (Number.isFinite(drained) && Number.isFinite(count)) drained += count;
+    else if (count !== null) drained = count;
+  }
+  return failure ?? { ...last, detail: { ...last.detail, drained } };
 }
 
 export { ledgerDrain };

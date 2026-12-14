@@ -1,7 +1,7 @@
 use super::*;
 use journal::Journal;
 use rayon::prelude::*;
-use std::io::Seek;
+use std::{collections::HashMap, sync::Mutex};
 
 fn prepare(root: &Path, dir: &Path, id: &str, entries: &[Value]) -> io::Result<Manifest> {
     let mut manifest = Manifest {
@@ -18,6 +18,7 @@ fn prepare(root: &Path, dir: &Path, id: &str, entries: &[Value]) -> io::Result<M
         entries: Vec::with_capacity(entries.len()),
     };
     let wal_id = os::id(dir)?;
+    let chains = Mutex::new(HashMap::<PathBuf, Vec<Ancestor>>::new());
     let stage = |idx: usize, e: &Value| {
         let rel = e["rel"]
             .as_str()
@@ -25,11 +26,6 @@ fn prepare(root: &Path, dir: &Path, id: &str, entries: &[Value]) -> io::Result<M
             .unwrap();
         let op = e["op"].as_str().unwrap();
         let target = target(root, rel);
-        let parent = target.parent().unwrap();
-        check_chain(root, parent).map_err(|_| io::Error::other("linked_ancestor"))?;
-        if !parent.is_dir() {
-            fs::create_dir_all(parent)?;
-        }
         let mut m = Entry {
             idx,
             rel: rel.into(),
@@ -44,6 +40,7 @@ fn prepare(root: &Path, dir: &Path, id: &str, entries: &[Value]) -> io::Result<M
             exec_bits: 0,
             staged_new_hash: None,
             staged_new_file_id: None,
+            staged_signature: None,
             staged_new_path: None,
             stage_old_path: PathBuf::new(),
             rollback_stage_path: PathBuf::new(),
@@ -51,11 +48,24 @@ fn prepare(root: &Path, dir: &Path, id: &str, entries: &[Value]) -> io::Result<M
             ancestors: None,
         };
         m.paths(dir);
-        let chain = m.chain(root)?;
-        if chain.last().unwrap().id.split(':').next() != wal_id.split(':').next() {
-            return Err(io::Error::other("cross_volume"));
+        // Only preparation shares a snapshot. isolate and publish still
+        // compare every ancestor with the live filesystem for every entry.
+        {
+            let parent = m.target.parent().unwrap();
+            let mut known = chains.lock().unwrap();
+            if !known.contains_key(parent) {
+                check_chain(root, parent).map_err(|_| io::Error::other("linked_ancestor"))?;
+                if !parent.is_dir() {
+                    fs::create_dir_all(parent)?;
+                }
+                let chain = m.chain(root)?;
+                if chain.last().unwrap().id.split(':').next() != wal_id.split(':').next() {
+                    return Err(io::Error::other("cross_volume"));
+                }
+                known.insert(parent.to_owned(), chain);
+            }
+            m.ancestors = Some(known[parent].clone());
         }
-        m.ancestors = Some(chain);
         if op != "CREATE" {
             m.base_start_file_id = e["baseStartFileId"]
                 .as_str()
@@ -69,13 +79,7 @@ fn prepare(root: &Path, dir: &Path, id: &str, entries: &[Value]) -> io::Result<M
             let mut src = os::read(Path::new(e["sourcePath"].as_str().unwrap()))?;
             let mut dest = new_file(path)?;
             io::copy(&mut src, &mut dest)?;
-            dest.rewind()?;
-            let frozen = sha256_reader(&dest)?;
-            if !frozen.eq_ignore_ascii_case(e["sourceHash"].as_str().unwrap()) {
-                return Err(io::Error::other("targets_modified_after_freeze"));
-            }
             m.exec_bits = os::stage_mode(&dest, &src, e["mode"].as_u64().map(|n| n as u32))?;
-            m.staged_new_hash = Some(frozen);
             m.staged_new_file_id = Some(os::file_id(&dest)?);
             file = Some(dest);
         }
@@ -90,21 +94,49 @@ fn prepare(root: &Path, dir: &Path, id: &str, entries: &[Value]) -> io::Result<M
             .enumerate()
             .map(|(i, e)| stage(offset + i, e))
             .collect::<io::Result<Vec<_>>>()?;
-        staged
-            .par_iter()
-            .filter_map(|(_, file)| file.as_ref())
-            .try_for_each(File::sync_all)?;
-        manifest.entries.extend(staged.into_iter().map(|(m, _)| m));
+        let ready = staged
+            .into_par_iter()
+            .map(|(mut m, file)| {
+                if let Some(file) = file {
+                    file.sync_all()?;
+                    // NTFS finalizes write timestamps on close. Bind both the hash
+                    // and the signature to the same reopened, verified file.
+                    drop(file);
+                    let file = open_staged(&m)?;
+                    let before = os::staged_signature(&file)?;
+                    let frozen = sha256_reader(&file)?;
+                    if !frozen.eq_ignore_ascii_case(entries[m.idx]["sourceHash"].as_str().unwrap())
+                    {
+                        return Err(io::Error::other("targets_modified_after_freeze"));
+                    }
+                    if before != os::staged_signature(&file)? {
+                        return Err(io::Error::other("staging_changed"));
+                    }
+                    m.staged_new_hash = Some(frozen);
+                    m.staged_signature = Some(before);
+                }
+                Ok(m)
+            })
+            .collect::<io::Result<Vec<_>>>()?;
+        manifest.entries.extend(ready);
     }
     Ok(manifest)
 }
 
 pub(super) type Parents = std::collections::HashMap<PathBuf, (os::Acl, Vec<Vec<u8>>)>;
 
-fn pin(m: &Entry) -> io::Result<File> {
+fn open_staged(m: &Entry) -> io::Result<File> {
     let pinned = os::read(m.staged_new_path.as_ref().unwrap())?;
-    if Some(os::file_id(&pinned)?) != m.staged_new_file_id
-        || Some(sha256_reader(&pinned)?) != m.staged_new_hash
+    if Some(os::file_id(&pinned)?) != m.staged_new_file_id {
+        return Err(io::Error::other("staging_changed"));
+    }
+    Ok(pinned)
+}
+
+fn pin(m: &Entry) -> io::Result<File> {
+    let pinned = open_staged(m)?;
+    if Some(os::staged_signature(&pinned)?) != m.staged_signature
+        && Some(sha256_reader(&pinned)?) != m.staged_new_hash
     {
         return Err(io::Error::other("staging_changed"));
     }
@@ -251,6 +283,14 @@ fn import(manifest: &Manifest, journal: &mut Journal<'_>) -> io::Result<Vec<Opti
                 )
             }
         }))?;
+        // Pin before ACL preapplication changes the NTFS change time.
+        // Exclude writes continuously through isolation, ACL changes and link.
+        #[cfg(windows)]
+        let _pins = batch
+            .par_iter()
+            .filter(|m| m.staged_new_path.is_some())
+            .map(pin)
+            .collect::<io::Result<Vec<_>>>()?;
         let mut prepared = Vec::with_capacity(batch.len());
         let mut isolated = Vec::with_capacity(batch.len());
         for m in batch {
@@ -266,12 +306,6 @@ fn import(manifest: &Manifest, journal: &mut Journal<'_>) -> io::Result<Vec<Opti
             prepared.push(ready);
         }
         journal.phase(isolated)?;
-        #[cfg(windows)]
-        let _pins = batch
-            .par_iter()
-            .filter(|m| m.staged_new_path.is_some())
-            .map(pin)
-            .collect::<io::Result<Vec<_>>>()?;
         let mut published = Vec::with_capacity(batch.len());
         for (m, ready) in batch.iter().zip(prepared) {
             match publish(m, ready, &mut parents, &manifest.repo_root, journal) {
@@ -334,6 +368,45 @@ fn valid(e: &Value) -> bool {
         && (op == "DELETE"
             || (e["sourceHash"].as_str().is_some_and(valid_hash)
                 && e["sourcePath"].as_str().is_some_and(|s| !s.is_empty())))
+}
+
+#[test]
+fn staging_signature_is_transient_and_same_size_edits_are_rejected() {
+    let repo = tempfile::tempdir().unwrap();
+    let root = repo.path();
+    let stage = root.join("wal");
+    fs::create_dir(&stage).unwrap();
+    let source = root.join("source");
+    fs::write(&source, b"before").unwrap();
+    let entries = ["parent/a", "parent/b"].map(|rel|
+        json!({"rel":rel,"op":"CREATE","sourcePath":source,"sourceHash":hash(&source).unwrap()}));
+    let manifest = prepare(root, &stage, "test", &entries).unwrap();
+    let m = &manifest.entries[0];
+    assert_eq!(m.ancestors, manifest.entries[1].ancestors);
+    let file = pin(m).unwrap();
+    assert_eq!(
+        Some(os::staged_signature(&file).unwrap()),
+        m.staged_signature
+    );
+    drop(file);
+    let json = serde_json::to_value(m).unwrap();
+    assert!(json.get("stagedSignature").is_none());
+    let restored: Entry = serde_json::from_value(json).unwrap();
+    assert!(restored.staged_signature.is_none());
+    drop(pin(&restored).unwrap());
+    let staged = m.staged_new_path.as_ref().unwrap();
+    fs::write(staged, b"change").unwrap();
+    File::options()
+        .write(true)
+        .open(staged)
+        .unwrap()
+        .set_modified(SystemTime::UNIX_EPOCH)
+        .unwrap();
+    assert_eq!(pin(m).unwrap_err().to_string(), "staging_changed");
+    assert_eq!(pin(&restored).unwrap_err().to_string(), "staging_changed");
+    fs::rename(root.join("parent"), root.join("old")).unwrap();
+    fs::create_dir(root.join("parent")).unwrap();
+    assert!(!m.stable(root));
 }
 
 pub fn commit(root: &Path, dir: &Path, id: &str, input: &Value) -> io::Result<Value> {

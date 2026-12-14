@@ -136,6 +136,29 @@ test('상대 경로 리터럴은 별칭·변수·미완성 소스의 시험을 �
   }
 });
 
+test('시험 경로 조각에서 도우미와 package.json의 현재 main을 따라가고 줄바꿈과 이스케이프를 보존한다', t => {
+  const root = 저장소(t, {
+    'tests/start.test.js': "read(path.join(ROOT, 'lib', 'go.cjs'));\r\nconst x = `./a\r\nb`;",
+    'tests/other.test.js': "const x = 'lib/direct.mjs';",
+    'lib/go.cjs': "read(path.resolve(__dirname, 'nested', 'call.mjs'));",
+    'lib/nested/call.mjs': "export * from '../../p\\u006bg';",
+    'pkg/package.json': '{"main":"./folder"}',
+    'pkg/folder/index.js': "require('./inner.cjs');",
+    'pkg/folder/inner.cjs': '',
+    'pkg/after.js': '',
+    'lib/direct.mjs': "import './indirect.mjs?v=2';",
+    'lib/indirect.mjs': '',
+  });
+  const pick = p => 관련.고르기({ root, 바뀐: [p], 지도: null });
+  for (const p of ['pkg/package.json', 'pkg/folder/inner.cjs']) {
+    assert.deepEqual(pick(p).까닭, { 'tests/start.test.js': '모듈 참조: ' + p });
+  }
+  assert.deepEqual(pick('lib/indirect.mjs').시험, ['tests/other.test.js']);
+  fs.writeFileSync(path.join(root, 'pkg/package.json'), '{"main":"after"}');
+  assert.deepEqual(pick('pkg/folder/inner.cjs').시험, []);
+  assert.deepEqual(pick('pkg/after.js').시험, ['tests/start.test.js']);
+});
+
 test('구문 캐시는 같은 내용도 현재 폴더에서 해석하고 변경·손상 뒤에 다시 읽는다', (t) => {
   const root = 저장소(t, {
     'a/use.cjs': "require('./leaf.cjs');", 'b/use.cjs': "require('./leaf.cjs');",

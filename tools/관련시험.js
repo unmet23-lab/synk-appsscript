@@ -125,7 +125,21 @@ function 추적목록(root) {
   return (git(root, ['-c', 'core.quotepath=false', 'ls-files', '-z']) || '').split('\0').filter(Boolean);
 }
 function CI시험목록(root, 맞음 = CI시험판정(root), 추적 = 추적목록(root)) {
-  return 추적.filter((p) => 맞음(p) && 시험파일있나(root, p));
+  const 후보 = 추적.filter(p => 맞음(p));
+  const 수 = new Map(), 목록 = new Map();
+  for (const p of 후보) {
+    const dir = path.posix.dirname(p);
+    수.set(dir, (수.get(dir) || 0) + 1);
+  }
+  for (const [dir, count] of 수) {
+    if (count < 16) continue;
+    try {
+      const 항목 = fs.readdirSync(path.join(root, dir), { withFileTypes: true });
+      목록.set(dir, new Set(항목.filter(e => e.isFile()).map(e => e.name)));
+    } catch { /* 폴더를 나열할 수 없으면 개별로 확인한다. */ }
+  }
+  // 심볼릭 링크, 대소문자 차이, 희소 사본에서 빠진 파일은 직접 확인한다.
+  return 후보.filter(p => 목록.get(path.posix.dirname(p))?.has(path.posix.basename(p)) || 시험파일있나(root, p));
 }
 
 /** 조건부 등록부에 적힌 시험 파일들 — 등록부를 못 읽으면 null(그 파일로는 고르지 않는다). */
@@ -383,16 +397,16 @@ function 고르기({ root, 바뀐, 지도 = undefined, 받기 = true }) {
   const 원천 = 경로들.filter((p) => !기록인가(p));
   const 판정들 = 원천.map(글판정);
   const 모듈 = 원천.filter((p) => 모듈끝.test(p));
-  const 캐시 = 모듈.length ? 구문캐시(root) : null;
   const 파일들 = new Set([...추적, ...경로들]);
   const graphFiles = 모듈.length ? [...파일들].filter(p => 모듈끝.test(p)) : [];
-  const graph = (tests, visited = []) => runNativeCommandSync({
+  const graph = (tests, visited = [], helpers = false) => runNativeCommandSync({
     cmd: 'import-graph', workspaceRoot: path.resolve(root), timeoutMs: 120_000,
-    payload: { tests, files: graphFiles, changed: 원천, visited },
+    payload: { tests, files: graphFiles, changed: 원천, visited, helpers },
     jsFallback: () => null,
   });
   const frame = graph([...시험들]);
   const native = nativeResult(frame);
+  const 캐시 = 모듈.length ? 구문캐시(root) : null;
   const parseFailure = messages => {
     const errors = messages.map(e => e.replace(/ \(byte \d+\)$/, '')).sort();
     // Never declare a clean selection when a dependency could not be parsed.
@@ -410,9 +424,10 @@ function 고르기({ root, 바뀐, 지도 = undefined, 받기 = true }) {
     if (native && !모듈.length && 까닭[rel]) continue;
     let row = native?.rows[rel];
     let 글;
-    // Fully resolved helpers already have a digest and all outgoing edges
-    // from the same native read. Tests still need Node's path checks.
-    if (시험인가 || !row?.complete) {
+    // 구판은 testDeps를 보내지 않는다. 본문 후보나 미해결 경로가 있으면 기존 JS 판정을 유지한다.
+    const 본문필요 = 시험인가 && !까닭[rel] && row?.hits?.length !== 0;
+    const 의존확정 = 시험인가 ? (row?.complete && Array.isArray(row.testDeps)) || Array.isArray(row?.testClues) : row?.complete;
+    if (!row || 본문필요 || (모듈.length && !의존확정)) {
       try { 글 = fs.readFileSync(path.join(root, rel), 'utf8'); } catch { continue; }
     }
     const 확정경로 = [];
@@ -421,7 +436,7 @@ function 고르기({ root, 바뀐, 지도 = undefined, 받기 = true }) {
     if (native && (!row || (글 !== undefined && row.hash !== 지문(글)))) {
       // Batch the rest of this frontier, including their transitive imports.
       const extra = nativeResult(graph([...읽을파일].filter(p => p === rel || !native.rows[p]),
-        Object.keys(native.rows).filter(p => p !== rel)));
+        Object.keys(native.rows).filter(p => p !== rel), !시험인가));
       if (extra?.errors?.length) return parseFailure(extra.errors);
       if (extra) Object.assign(native.rows, extra.rows);
       row = extra?.rows[rel];
@@ -437,14 +452,16 @@ function 고르기({ root, 바뀐, 지도 = undefined, 받기 = true }) {
     }
     let 의존 = null;
     if (모듈.length) {
-      if (!시험인가 && row?.complete) {
-        의존 = new Set(row.edges);
+      if (글 === undefined && !row.testClues) {
+        의존 = new Set(시험인가 ? row.testDeps : row.edges);
         캐시?.읽기(rel.endsWith('.cjs') ? 'script' : 'module', 글, row.refs, row.hash);
       } else {
-        의존 = 글속모듈(root, rel, 글, 시험인가, { 파일들, 확정경로, 캐시, refs: row?.refs });
+        의존 = 글속모듈(root, rel, 글, 시험인가, { 파일들, 확정경로, 캐시, refs: row?.refs,
+          hash: row?.hash, 단서: 글 === undefined ? row.testClues : undefined });
+        if (글 === undefined) for (const dep of row.edges) 의존.add(dep);
       }
     }
-    if (시험인가 && !까닭[rel]) {
+    if (시험인가 && !까닭[rel] && 글 !== undefined) {
       const 경로글 = 글.replace(/\\+/g, '/');
       let 나머지;
       const 모듈밖 = () => 나머지 ??= (확정경로.length ? 참조밖(글, 확정경로).replace(/\\+/g, '/') : 경로글);
@@ -617,12 +634,12 @@ function 구문참조(모드, 글) {
 }
 
 /** 모듈 글 하나가 부르는 저장소 안 모듈 경로들 — 모듈 꼴, 시험 파일이면 위 다른 꼴까지. */
-function 글속모듈(root, rel, 글, 시험인가, { 파일들, 확정경로, 캐시, refs } = {}) {
+function 글속모듈(root, rel, 글, 시험인가, { 파일들, 확정경로, 캐시, refs, hash, 단서 } = {}) {
   const 폴더 = path.dirname(path.join(root, rel));
   const 찾음 = new Set();
   const 넣기 = (전체) => { const r = 모듈찾기(root, 전체, 파일들, 찾음); if (r) 찾음.add(r); return r; };
   const 모드 = rel.endsWith('.cjs') ? 'script' : 'module';
-  const 참조들 = 캐시 ? 캐시.읽기(모드, 글, refs) : refs ?? 구문참조(모드, 글);
+  const 참조들 = 캐시 ? 캐시.읽기(모드, 글, refs, hash) : refs ?? 구문참조(모드, 글);
   for (const 참조 of 참조들) {
     if (참조.후보 && !파일들) continue;
     const {s, esm} = 참조;
@@ -642,6 +659,10 @@ function 글속모듈(root, rel, 글, 시험인가, { 파일들, 확정경로, �
         if (조각.length && 따라갈끝.test(조각.at(-1))) 넣기(path.resolve(폴더, ...조각));
       }
     }
+    return 찾음;
+  }
+  if (단서) {
+    for (const [지역, 조각] of 단서) 넣기(path.resolve(지역 ? 폴더 : root, ...조각));
     return 찾음;
   }
   for (const [, , s] of 글.matchAll(글자)) {
