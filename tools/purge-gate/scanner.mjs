@@ -274,16 +274,21 @@ function prefixInsideTarget(ref, t) {
 
 const DYNAMIC_RULES = new Set(['dynamic_import_or_concat', 'dynamic_path_toward_target']);
 
+function assertHeadTree(headTree) {
+  if (headTree != null && typeof headTree.get !== 'function') throw new TypeError('headTree.get must be a function');
+}
+
 /**
  * --기존동적참조감사됨: HEAD와 blob이 같고 지금 · HEAD 모두 일반 파일(100644)인 파일에서 걸린 것이 동적 로더뿐일 때만 그 위반을 뺀다
  * (다른 위반이 하나라도 있으면 모두 남긴다). 실행 비트(100755)나 #! 본문 파일은 빼지 않는다 — scanRepoTree는 본문을 읽어
  * #!가 아닌 파일만 auditedCandidates로 넘기고, 그 집합이 오면 거기 든 파일만 뺀다.
  */
-export function dropAuditedHeadDynamic({ which, tree, headTree, violations, stats, auditedCandidates = null }) {
+export function dropAuditedHeadDynamic({ which, tree, headTree, violations, stats = {}, auditedCandidates = null }) {
+  assertHeadTree(headTree);
   const flagged = new Set(violations.filter((v) => v.repo === which && !DYNAMIC_RULES.has(v.rule)).map((v) => v.file));
   const keep = (v) => {
     if (v.repo !== which || !DYNAMIC_RULES.has(v.rule) || flagged.has(v.file)) return true;
-    const now = tree.get(v.file); const head = headTree.get(v.file);
+    const now = tree.get(v.file); const head = headTree?.get(v.file);
     return !now || !head || now.sha !== head.sha || now.mode !== '100644' || head.mode !== '100644'
       || (auditedCandidates !== null && !auditedCandidates.has(v.file));
   };
@@ -292,7 +297,7 @@ export function dropAuditedHeadDynamic({ which, tree, headTree, violations, stat
   for (let i = 0; i < violations.length; i += 1) if (keep(violations[i])) violations[w++] = violations[i];
   const dropped = violations.length - w;
   violations.length = w;
-  stats.auditedHeadDynamicSkipped += dropped;
+  stats.auditedHeadDynamicSkipped = (stats.auditedHeadDynamicSkipped ?? 0) + dropped;
 }
 
 // Keep the exact JS match and line mapping. Rust rejects views with no
@@ -345,7 +350,12 @@ function boundaryBatch(repoRoot, targets, targetInfo, tokenRes, combined, violat
   } };
 }
 
-export function scanRepoTree({ repoRoot, which, tree, headTree, targets, targetInfo, isMainRepo, violations, sealedOk, stats, allowAuditedHeadDynamic = false }) {
+export function scanRepoTree({ repoRoot, which, tree, headTree, targets, targetInfo, isMainRepo, violations, sealedOk, stats = {}, allowAuditedHeadDynamic = false }) {
+  assertHeadTree(headTree);
+  headTree ??= new Map();
+  stats.scannedFiles ??= 0;
+  stats.sealedSkipped ??= 0;
+  stats.auditedHeadDynamicSkipped ??= 0;
   const auditHead = isMainRepo && allowAuditedHeadDynamic;
   const tokenRes = targets.map((t) => ({ target: t, re: boundaryRegex(targetTokens(t, targetInfo.get(t).isDir)) }));
   const combined = boundaryRegex(targets.flatMap((t) => targetTokens(t, targetInfo.get(t).isDir)));

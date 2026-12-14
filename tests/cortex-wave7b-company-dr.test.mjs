@@ -13,6 +13,8 @@ const crate = join(deploy, 'company-dr-rs');
 const {home, key, exe, cargoRemap, sourceHash} = createRequire(import.meta.url)(join(crate, 'install.cjs'));
 const pin = JSON.parse(readFileSync(join(crate, 'pins.json'))).targets[key];
 const binary = join(home, pin?.sha256 || 'uninstalled', exe);
+const mode = process.env.SYNK_COMPANY_DR_NATIVE?.trim().toLowerCase() || 'auto';
+const native = { skip: !(pin && existsSync(binary)) && mode === 'auto' && ('Install the pinned company DR CLI for ' + key) };
 const env = {...process.env, PYTHONDONTWRITEBYTECODE:'1', PYTHONUTF8:'1'};
 const python = [env.PYTHON, 'python3', 'python',
   join(homedir(), '.cache/codex-runtimes/codex-primary-runtime/dependencies/python/python.exe')]
@@ -50,7 +52,7 @@ def cli(*args, code=0):
     return json.loads(child.stdout)
 `;
 
-test('독립 패키지와 설치 파일의 SHA-256 핀이 일치한다', () => {
+test('독립 패키지와 설치 파일의 SHA-256 핀이 일치한다', native, () => {
   assert.ok(pin && existsSync(binary), key);
   const hash = createHash('sha256');
   const sources = readdirSync(join(crate,'src'), {recursive:true})
@@ -80,7 +82,7 @@ test('체크아웃 줄끝이 CRLF여도 같은 소스 핀을 계산한다', t =>
   assert.equal(sourceHash(), pin.sourceSha256);
 });
 
-test('복구 파일, 영수증과 멤버 해시, 경로, 권한, 크기 및 개수 제한이 Python과 일치한다', () => {
+test('복구 파일, 영수증과 멤버 해시, 경로, 권한, 크기 및 개수 제한이 Python과 일치한다', native, () => {
   const result = run(String.raw`
 fixture = load('disaster-restore.test.py')
 case = fixture.RecoveryTests()
@@ -129,7 +131,7 @@ finally:
   assert.equal(result, true);
 });
 
-test('병렬 미디어 해시가 단일 패스 Python 결과와 같고 일반 파일만 허용한다', () => {
+test('병렬 미디어 해시가 단일 패스 Python 결과와 같고 일반 파일만 허용한다', native, () => {
   const rows = run(String.raw`
 m = load('backup-media.py')
 with tempfile.TemporaryDirectory(suffix='-w7b') as folder:
@@ -166,7 +168,7 @@ with tempfile.TemporaryDirectory(suffix='-w7b') as folder:
   assert.deepEqual(rows, [0,(1<<20)-1,1<<20,(3<<20)+5]);
 });
 
-test('미설치 auto는 Python으로 돌아가고 require와 변조된 핀은 실패한다', () => {
+test('미설치 auto는 Python으로 돌아가고 require와 변조된 핀은 실패한다', native, () => {
   assert.equal(run(String.raw`
 m = load('backup-media.py')
 bridge = load('company-dr-rs/bridge.py')
@@ -200,7 +202,7 @@ print('true')
 `), true);
 });
 
-test('150MiB 초과 DB와 WAL을 실제 프로세스로 감사해 모든 잔여 수치와 피크 RSS를 검증한다', t => {
+test('150MiB 초과 DB와 WAL을 실제 프로세스로 감사해 모든 잔여 수치와 피크 RSS를 검증한다', native, t => {
   const stats = run(String.raw`
 node = load('free-space/free-space-node.py')
 # Windows retains PeakWorkingSetSize on the child handle after exit. On Linux
@@ -292,7 +294,7 @@ with tempfile.TemporaryDirectory(suffix='-w7b') as folder:
   t.diagnostic(JSON.stringify(stats));
 });
 
-test('HA 의존 파일과 릴리스가 맞고 긴 PAX 경로와 마지막 매니페스트가 있는 복구 묶음을 검증한다', () => {
+test('HA 의존 파일과 릴리스가 맞고 긴 PAX 경로와 마지막 매니페스트가 있는 복구 묶음을 검증한다', native, () => {
   assert.equal(run(String.raw`
 fixture=load('disaster-restore.test.py')
 case=fixture.RecoveryTests()
@@ -408,7 +410,7 @@ finally:
 `), true);
 });
 
-test('512바이트와 64KiB 페이지에서 4MiB 경계를 넘는 WAL의 커밋과 표식 수가 일치한다', () => {
+test('512바이트와 64KiB 페이지에서 4MiB 경계를 넘는 WAL의 커밋과 표식 수가 일치한다', native, () => {
   assert.equal(run(String.raw`
 node=load('free-space/free-space-node.py')
 with tempfile.TemporaryDirectory(suffix='-w7b') as folder:
@@ -452,7 +454,7 @@ test('모드와 VACUUM 삽입 위치가 사라지거나 중복되면 원격 실�
   assert.ok(!result.includes(slot));
 });
 
-test('저장소 핀 우선순위와 미등록 플랫폼의 호스트 핀, 세 진입점의 설치 경로가 일치한다', () => {
+test('저장소 핀 우선순위와 미등록 플랫폼의 호스트 핀, 세 진입점의 설치 경로가 일치한다', native, () => {
   assert.equal(run(String.raw`
 bridge=load('company-dr-rs/bridge.py')
 mode('require')
@@ -493,7 +495,7 @@ print('true')
 `),true);
 });
 
-test('Linux 공유 체크아웃을 건너뛰고 신뢰한 설치본의 핀 오류만 즉시 거부한다', () => {
+test('Linux 공유 체크아웃을 건너뛰고 신뢰한 설치본의 핀 오류만 즉시 거부한다', native, () => {
   assert.equal(run(String.raw`
 import runpy, stat, types
 bridge=load('company-dr-rs/bridge.py')
@@ -595,7 +597,7 @@ print('true')
 `),true);
 });
 
-test('해시 묶음의 두 번째 업로드 실패에도 첫 번째 영수증을 보존한다', () => {
+test('해시 묶음의 두 번째 업로드 실패에도 첫 번째 영수증을 보존한다', native, () => {
   assert.equal(run(String.raw`
 import threading
 m=load('backup-media.py')
@@ -636,7 +638,7 @@ print('true')
 `),true);
 });
 
-test('산 값과 종료 바이트 전송 중 파이프가 닫혀도 자식의 거부 코드와 종료 상태를 읽는다', () => {
+test('산 값과 종료 바이트 전송 중 파이프가 닫혀도 자식의 거부 코드와 종료 상태를 읽는다', native, () => {
   assert.equal(run(String.raw`
 import errno
 from unittest.mock import Mock
@@ -667,7 +669,7 @@ print('true')
 `),true);
 });
 
-test('1GiB를 WAL로 넘어갈 때 잠금 페이지만 0으로 세고 다른 누락 페이지는 거부한다', () => {
+test('1GiB를 WAL로 넘어갈 때 잠금 페이지만 0으로 세고 다른 누락 페이지는 거부한다', native, () => {
   assert.equal(run(String.raw`
 node=load('free-space/free-space-node.py')
 page=4096
@@ -722,7 +724,7 @@ print('true')
 `),true);
 });
 
-test('FULL과 INCREMENTAL의 포인터맵, 넘침 페이지, 64KiB 빈 페이지를 Python과 대조한다', () => {
+test('FULL과 INCREMENTAL의 포인터맵, 넘침 페이지, 64KiB 빈 페이지를 Python과 대조한다', native, () => {
   assert.equal(run(String.raw`
 node=load('free-space/free-space-node.py')
 with tempfile.TemporaryDirectory(suffix='-w7br2') as tmp:
@@ -783,7 +785,7 @@ print('true')
 `),true);
 });
 
-test('첫 바이트가 테이블 잎처럼 보이는 비정형 WAL도 청크 경계까지 한 구역으로 센다', () => {
+test('첫 바이트가 테이블 잎처럼 보이는 비정형 WAL도 청크 경계까지 한 구역으로 센다', native, () => {
   assert.equal(run(String.raw`
 node=load('free-space/free-space-node.py')
 with tempfile.TemporaryDirectory(suffix='-w7br2') as tmp:
@@ -812,7 +814,7 @@ print('true')
 `),true);
 });
 
-test('잘린 초안과 닫힌 초안을 구분하고 긴 초안의 평문을 출력하지 않는다', () => {
+test('잘린 초안과 닫힌 초안을 구분하고 긴 초안의 평문을 출력하지 않는다', native, () => {
   const values = readFileSync(join(crate,'src/scan/values.rs'),'utf8');
   assert.match(values,/getrandom::fill\(&mut seed\)/);
   assert.match(values,/type Key = \[u8; 32\]/);

@@ -14,14 +14,13 @@ import { preflight } from '../tools/이해도검문.mjs';
 import weak from '../tools/worker-loop/ast-weakening.cjs';
 import related from '../tools/관련시험.js';
 import bridge from '../tools/lib/cortex-native-bridge.cjs';
+import { native } from './_cortex-native.cjs';
 import { buildBundle, collectFiles, installSteps, verifyNativeUpload } from '../tools/자동화서버/설치.mjs';
 import spool from '../tools/lib/원장스풀러.js';
 import { drain, anonSessionOf, ALLOWED_RPCS } from '../tools/원장드레인.mjs';
 import { scanSpool } from '../tools/고유엔진주간증류.mjs';
 import { stageExtractionFile } from '../tools/고유엔진증류팩.mjs';
 
-const pin = bridge.verifyPinnedBinary();
-const native = { skip: !pin.available && process.env.SYNK_CORTEX_NATIVE !== 'require' && pin.reason };
 const at = 1797120000000;
 const salt = 's'.repeat(32);
 const rpc = 'ingest_anon_micro_signal';

@@ -9,11 +9,10 @@ import { fileURLToPath } from 'node:url';
 import { crc32, deflateRawSync } from 'node:zlib';
 import { checkSolioIsolation, MAX_ARCHIVE_ENTRY_BYTES } from '../tools/check-solio-isolation.mjs';
 import bridge from '../tools/lib/cortex-native-bridge.cjs';
+import { native } from './_cortex-native.cjs';
 import { zip, asar } from './fixtures/cortex-archives.mjs';
 
 const tools = fileURLToPath(new URL('../tools/', import.meta.url));
-const pin = bridge.verifyPinnedBinary();
-const native = { skip: !pin.available && process.env.SYNK_CORTEX_NATIVE !== 'require' && pin.reason };
 
 function fixture(t) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'synk-wave3b-'));
@@ -175,7 +174,10 @@ test('purge-scan checks complete slug boundaries in candidate blob order', nativ
 
 test('Windows helper v2 preserves 64-bit IDs, missing roots, order, and skips junctions', { skip: process.platform !== 'win32' }, async t => {
   const { default: helper } = await import('../tools/lib/windows-helper.cjs');
-  try { helper.verifiedHelper(); } catch (e) { if (e.code === 'ENOENT') return t.skip('helper not installed'); throw e; }
+  try { helper.verifiedHelper(); } catch (e) {
+    if (e.code === 'ENOENT' && bridge.parseNativeMode() === 'auto') return t.skip('helper not installed');
+    throw e;
+  }
   const { dir, put } = fixture(t);
   const root = path.dirname(put('root/x', 'abc'));
   const outside = path.dirname(put('other/y', 'outside'));

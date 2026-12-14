@@ -12,6 +12,8 @@ import work from '../tools/복원/작업방식.cjs';
 import { md5파일, 암호문검사 } from '../tools/복원/GCS백업.mjs';
 import bridge from '../tools/lib/cortex-native-bridge.cjs';
 import diff from '../tools/lib/git-diff-helper-bridge.cjs';
+// git-diff-helper도 같은 CORTEX 실행 파일의 git-diff-classify 명령을 사용한다.
+import { native } from './_cortex-native.cjs';
 
 const pair = () => generateKeyPairSync('rsa', { modulusLength: 2048 });
 const { publicKey, privateKey } = pair();
@@ -32,7 +34,7 @@ async function mode(value, run) {
   }
 }
 
-test('SYNK-ENC-1 Node ↔ Rust across AES, stream and MiB boundaries', async t => {
+test('SYNK-ENC-1 Node ↔ Rust across AES, stream and MiB boundaries', native, async t => {
   const dir = fixture(t);
   const file = path.join(dir, '가.enc'), out = path.join(dir, '복원');
   for (const size of [0, 1, 15, 16, 17, 1 << 20, (2 << 20) + 31]) {
@@ -58,7 +60,7 @@ test('SYNK-ENC-1 Node ↔ Rust across AES, stream and MiB boundaries', async t =
   }
 });
 
-test('SYNK-KEY-1 locked RSA-4096 restores on both paths, including a stand-alone kit', async t => {
+test('SYNK-KEY-1 locked RSA-4096 restores on both paths, including a stand-alone kit', native, async t => {
   const dir = fixture(t);
   const password = 'local fixture only';
   const { locked, pubPem } = vault.makeKeys(password);
@@ -167,7 +169,7 @@ else:
     assert result['풀림'] == 1 and not result['손상']
 `;
 
-test('Python seal → Rust decrypt and Rust encrypt → Python OAEP + GCM + extract', async t => {
+test('Python seal → Rust decrypt and Rust encrypt → Python OAEP + GCM + extract', native, async t => {
   const dir = fixture(t);
   const data = randomBytes(65539);
   fs.writeFileSync(path.join(dir, 'plain'), data);
@@ -193,7 +195,7 @@ test('Python seal → Rust decrypt and Rust encrypt → Python OAEP + GCM + extr
   assert.deepEqual(fs.readFileSync(path.join(dir, 'back', '시험.bin')), data);
 });
 
-test('wrong key, invalid header, truncated or changed ciphertext and tag never replace existing output', t =>
+test('wrong key, invalid header, truncated or changed ciphertext and tag never replace existing output', native, t =>
   mode('require', async () => {
     const dir = fixture(t);
     const file = path.join(dir, 'a.enc'), out = path.join(dir, 'a');
@@ -223,7 +225,7 @@ test('wrong key, invalid header, truncated or changed ciphertext and tag never r
     assert.deepEqual(fs.readdirSync(dir).filter(n => n.endsWith('.part')), []);
   }));
 
-test('mutating native crash cannot replay encryption or decryption', async () => {
+test('mutating native crash cannot replay encryption or decryption', native, async () => {
   for (const cmd of ['vault-encrypt', 'vault-decrypt']) {
     let retries = 0;
     await assert.rejects(bridge.runNativeCommand({
@@ -235,7 +237,7 @@ test('mutating native crash cannot replay encryption or decryption', async () =>
   }
 });
 
-test('GCS md5 base64, hex and SHA-256 over the exact same bytes', async t => {
+test('GCS md5 base64, hex and SHA-256 over the exact same bytes', native, async t => {
   const file = path.join(fixture(t), 'hash');
   const data = randomBytes(3 * 1024 * 1024 + 1);
   fs.writeFileSync(file, data);
@@ -248,7 +250,7 @@ test('GCS md5 base64, hex and SHA-256 over the exact same bytes', async t => {
   for (const m of ['require', 'off']) assert.equal(await mode(m, () => md5파일(file)), actual.md5b64);
 });
 
-test('작업방식 batch and binary policies match JS, including word boundaries, padding and short OAuth values', async t => {
+test('작업방식 batch and binary policies match JS, including word boundaries, padding and short OAuth values', native, async t => {
   const dir = fixture(t);
   const oauth = path.join(dir, '.synk-drive-unmet23');
   fs.mkdirSync(oauth);
@@ -275,7 +277,7 @@ test('작업방식 batch and binary policies match JS, including word boundaries
   assert.equal((await mode('require', decide)).까닭, 'secret-in-binary');
 });
 
-test('작업방식 cache and exclusions preserve input order across batches', async t => {
+test('작업방식 cache and exclusions preserve input order across batches', native, async t => {
   const dir = fixture(t);
   const 줄 = { 곳: 'test', 뿌리: dir, 안봄: new Set(), 고름: () => true, 필수: true };
   const 도구 = { 금지인가: () => false, textPolicy: () => null };
@@ -294,7 +296,7 @@ test('작업방식 cache and exclusions preserve input order across batches', as
   assert.deepEqual(await mode('require', () => select(current.새캐시)), legacy);
 });
 
-test('stateless diff hunk ranges, mixed EOL and large binary paths', () => {
+test('stateless diff hunk ranges, mixed EOL and large binary paths', native, () => {
   const input = { largeBytes: 4096, files: [
     { path: '이름 #.txt', patch: '--- a/name\n+++ b/name\n@@ -1 +1,2 @@ section\n-a\r\n+b\n+c\r\n@@ -8 +9,0 @@\n-x\n\\ No newline at end of file\n' },
     { path: 'bin', bytes: 2 ** 32 + 1, patch: 'Binary files a/a and b/a differ\n' },

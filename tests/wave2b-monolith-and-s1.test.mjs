@@ -660,3 +660,31 @@ test('노래 검수는 구판 귀 설정도 Scribe 한 번으로 정리하고 �
   assert.ifError(run.error);
   assert.equal(run.status, 0, run.stderr);
 });
+
+test('CA1, CA2 HEAD가 없으면 동적 위반을 유지하고 get이 없는 HEAD는 거부한다', (t) => {
+  const { repoRoot, blob } = blobTree(t);
+  const which = 'appsscript';
+  const tree = new Map([['loader.js', blob('import(x)')]]);
+  const scan = (options) => {
+    const violations = [];
+    const stats = {};
+    scanner.scanRepoTree({ repoRoot, which, tree, isMainRepo: true, allowAuditedHeadDynamic: true,
+      targets: ['target.js'], targetInfo: new Map([['target.js', { isDir: false }]]), violations, stats, ...options });
+    return { violations, stats };
+  };
+  for (const options of [{}, { headTree: null }]) {
+    const { violations, stats } = scan(options);
+    assert.deepEqual(violations.map(v => v.rule), ['dynamic_import_or_concat']);
+    assert.deepEqual(stats, { scannedFiles: 1, sealedSkipped: 0, auditedHeadDynamicSkipped: 0 });
+
+    const directStats = {};
+    scanner.dropAuditedHeadDynamic({ which, tree, headTree: options.headTree, violations, stats: directStats });
+    assert.deepEqual(violations.map(v => v.rule), ['dynamic_import_or_concat']);
+    assert.equal(directStats.auditedHeadDynamicSkipped, 0);
+  }
+  const matched = scan({ headTree: tree });
+  assert.deepEqual(matched.violations, []);
+  assert.equal(matched.stats.auditedHeadDynamicSkipped, 1);
+  assert.throws(() => scan({ tree: new Map(), headTree: {} }), TypeError);
+  assert.throws(() => scanner.dropAuditedHeadDynamic({ which, tree, headTree: {}, violations: [], stats: {} }), TypeError);
+});

@@ -14,6 +14,14 @@ import { scanWav, analyzeBoredomMap } from '../tools/라디오제작/lib/지루�
 
 const require = createRequire(import.meta.url);
 const gate = require('../tools/media-gate-rs/native.cjs');
+const gateBin = process.env.SYNK_MEDIA_GATE_BIN || require('../tools/media-gate-rs/install.cjs').defaultInstallPath();
+const radioBin = process.env.SYNK_RADIO_RENDER_BIN || require('../tools/synkbrief-radio-render/install.cjs').defaultInstallPath();
+const auto = value => !value?.trim() || value.trim().toLowerCase() === 'auto';
+const gateAuto = auto(process.env.SYNK_CORTEX_NATIVE) && auto(process.env.SYNK_MEDIA_GATE_ENGINE);
+const gateNative = { skip: gateAuto && !fs.existsSync(gateBin) && 'Install synk-media-gate' };
+// 라디오의 출력 해시도 미디어 게이트로 직접 대조한다.
+const radioNative = { skip: gateAuto && auto(process.env.SYNK_RADIO_RENDER_ENGINE) &&
+  (gateNative.skip || (!fs.existsSync(radioBin) && 'Install synk-radio-render')) };
 const gaps = require('../tools/소리빈자리.js');
 const composition = require('../tools/한구성.js');
 const homage = require('../tools/오마주.js');
@@ -38,7 +46,7 @@ function wav(name, rate, channels, n, sample) {
   return file;
 }
 
-test('−62 dB 경계에서 부호와 채널에 관계없이 ±26만 무음이다', () => {
+test('−62 dB 경계에서 부호와 채널에 관계없이 ±26만 무음이다', gateNative, () => {
   for (const amplitude of [26, 27]) {
     const file = wav('경계' + amplitude, 16000, 2, 96000, (i, c) => (i + c) % 2 ? amplitude : -amplitude);
     mode('off');
@@ -62,7 +70,7 @@ test('−62 dB 경계에서 부호와 채널에 관계없이 ±26만 무음이�
   assert.equal(Math.round(reference.gaps[0].end * 8000), 24001);
 });
 
-test('한 번의 디코드로 구성, 컷, 박자, 정지, 음량, 프레임 시각, 회색 장면과 해시 일치', async () => {
+test('한 번의 디코드로 구성, 컷, 박자, 정지, 음량, 프레임 시각, 회색 장면과 해시 일치', gateNative, async () => {
   const video = path.join(tmp, '장면.mp4');
   ff(['-f', 'lavfi', '-i', 'color=black:s=160x240:r=25:d=5', '-f', 'lavfi', '-i', 'testsrc2=s=160x240:r=25:d=2',
     '-f', 'lavfi', '-i', 'anullsrc=r=16000:cl=mono:d=7', '-filter_complex', '[0:v][1:v]concat=n=2:v=1:a=0[v]',
@@ -100,7 +108,7 @@ test('한 번의 디코드로 구성, 컷, 박자, 정지, 음량, 프레임 시
   }
 });
 
-test('분수 프레임률과 소리 트랙이 없는 영상은 원래 시각으로 정지를 잰다', async () => {
+test('분수 프레임률과 소리 트랙이 없는 영상은 원래 시각으로 정지를 잰다', gateNative, async () => {
   const video = path.join(tmp, '분수.mp4');
   ff(['-f', 'lavfi', '-i', 'testsrc2=s=160x240:d=1:r=30000/1001', '-c:v', 'libx264', video]);
   mode('off');
@@ -128,7 +136,7 @@ test('분수 프레임률과 소리 트랙이 없는 영상은 원래 시각으�
   assert.deepEqual(await inspect('require'), await inspect('off'));
 });
 
-test('plainWhite의 배경 표준편차, 둘레, 밝은 패널과 작은 상자', () => {
+test('plainWhite의 배경 표준편차, 둘레, 밝은 패널과 작은 상자', gateNative, () => {
   const file = path.join(tmp, 'white.gray');
   const queries = [], expected = [];
   for (const delta of [0, 24, 25, 35, 59, 60, 61]) {
@@ -157,7 +165,7 @@ test('plainWhite의 배경 표준편차, 둘레, 밝은 패널과 작은 상자'
   assert.deepEqual(expected.slice(0, -2).map(r => r.plain), [false, false, true, true, false, false, false]);
 });
 
-test('받은뒤검사 잔상과 둘레의 모든 창을 NumPy 및 OpenCV 기준과 비교', () => {
+test('받은뒤검사 잔상과 둘레의 모든 창을 NumPy 및 OpenCV 기준과 비교', gateNative, () => {
   const video = path.join(tmp, '잔상.mp4');
   ff(['-f', 'lavfi', '-i', 'testsrc=s=320x180:r=12:d=3,fade=t=out:st=0:d=0.6,drawgrid=w=16:h=16:t=2:c=gray',
     '-pix_fmt', 'yuv420p', '-c:v', 'libx264', video]);
@@ -181,7 +189,7 @@ print(json.dumps([g.잔상재기(p,[(0,1,None),(1,2,None)],{"초":3}),g.둘레�
   assert.equal(rust[0].걸림[0].구간시작, 0);
 });
 
-test('화자 겹침, 역상, 페이드, 리미터, 청크 경계와 11025 Hz 지루함 지도', () => {
+test('화자 겹침, 역상, 페이드, 리미터, 청크 경계와 11025 Hz 지루함 지도', radioNative, () => {
   for (const [rate, channels] of [[48000, 2], [11025, 1]]) {
     const file = wav('라디오' + rate, rate, channels, rate * 24 + 17, (i, c) => {
       if (i > rate * 10 && i < rate * 21) return 0;

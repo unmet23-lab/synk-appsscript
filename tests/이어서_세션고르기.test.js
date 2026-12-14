@@ -1733,11 +1733,8 @@ test('기록읽기: 앱 보관 목록에 있고 그보다 먼저 바뀐 기록�
 /* ── 네이티브 원문 읽기(cortex-transcript selector) ───────────────────── */
 
 test('네이티브 원문 읽기: require와 off의 실행 결과가 같고, 못 쓰는 바이너리면 auto는 JS로, require는 실패한다', (t) => {
-  const 다리 = require('../tools/lib/cortex-native-bridge.cjs');
-  if (!다리.verifyPinnedBinary().available) {
-    t.skip('이 PC에 핀과 맞는 synk-cortex 바이너리가 없다');
-    return;
-  }
+  const { native } = require('./_cortex-native.cjs');
+  if (native.skip) return t.skip(native.skip);
   const 바탕 = 임시폴더();
   t.after(() => fs.rmSync(바탕, { recursive: true, force: true }));
   const 기록폴더 = path.join(바탕, 'sessions', 'acct', 'org');

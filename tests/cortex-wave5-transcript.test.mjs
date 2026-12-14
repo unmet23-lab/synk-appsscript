@@ -9,6 +9,7 @@ import { spawnSync } from 'node:child_process';
 import retro from '../tools/회고뽑기.js';
 import schedule from '../tools/예약멈춤.js';
 import morning from '../tools/아침점검.js';
+import { native } from './_cortex-native.cjs';
 
 function mode(value, work) {
   const old = process.env.SYNK_CORTEX_NATIVE;
@@ -87,7 +88,7 @@ function fixture(t) {
 const sha = bytes => createHash('sha256').update(bytes).digest('hex');
 const row = obj => JSON.stringify(obj) + '\n';
 
-test('7계정의 최신 사본, 손상된 미러, 역방향 끝판정과 전송 결과를 500ms 안에 확인', t => {
+test('7계정의 최신 사본, 손상된 미러, 역방향 끝판정과 전송 결과를 500ms 안에 확인', native, t => {
   const root = fixture(t);
   const now = Date.now();
   const createdAt = now - 4 * 3600_000;
@@ -167,7 +168,7 @@ test('7계정의 최신 사본, 손상된 미러, 역방향 끝판정과 전송 
   assert.deepEqual(smoke.회차들.map(x => x.판정.종류), actual.회차들.map(x => x.판정.종류));
 });
 
-test('마스킹 골든 코퍼스의 출력과 비밀값 제거를 각각 확인', () => {
+test('마스킹 골든 코퍼스의 출력과 비밀값 제거를 각각 확인', native, () => {
   const secret = 'ZxQ777AaBbCcDdEeFfGgHh';
   const rows = [];
   for (const prefix of ['sk-','pk-','rk-','ghp_','gho_','ghu_','ghs_','ghr_','github_pat_','xoxa-','xoxb-','xoxp-','xoxr-','xoxs-','AIza','ya29.','glpat-','hf_','LAB_sk-','한글sk-']) {
@@ -201,7 +202,7 @@ test('마스킹 골든 코퍼스의 출력과 비밀값 제거를 각각 확인'
   rows.forEach(([,marker],i)=>assert.ok(!right[i].includes(marker),'누출 '+i));
 });
 
-test('바이트 범위 안의 완결 줄만 해시하고 발췌한다', t => {
+test('바이트 범위 안의 완결 줄만 해시하고 발췌한다', native, t => {
   const file = path.join(fixture(t),'events.jsonl');
   const prefix = row({type:'assistant',message:{content:[{type:'text',text:'직전'}]}});
   const start = Buffer.byteLength(prefix);
@@ -224,7 +225,7 @@ test('바이트 범위 안의 완결 줄만 해시하고 발췌한다', t => {
 
 
 
-test('여러 응답 묶음, 청크보다 긴 줄, 잘못된 UTF-8과 덜 쓴 줄을 구분한다', t => {
+test('여러 응답 묶음, 청크보다 긴 줄, 잘못된 UTF-8과 덜 쓴 줄을 구분한다', native, t => {
   const file = path.join(fixture(t), 'pages.jsonl');
   const human = message => row({ type:'user', origin:{kind:'human'}, message:{content:message} });
   const bytes = Buffer.concat([

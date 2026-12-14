@@ -1282,7 +1282,8 @@ test('패치분류: off(JS) · require(네이티브) · auto가 같은 분류를
   assert.throws(() => 핵심.패치분류({ files: [{ path: 'x', bytes: -1 }] }, { env: { SYNK_CORTEX_NATIVE: 'off' } }), /GIT_DIFF_INVALID/);
   assert.throws(() => 핵심.패치분류({ files: [{ path: 1 }] }, { env: { ...못씀, SYNK_CORTEX_NATIVE: 'auto' } }), /GIT_DIFF_INVALID/);
   assert.equal(require('../tools/lib/git-publish-core.cjs').패치분류, 핵심.패치분류, '바로올리기 핵심도 같은 함수를 내보낸다');
-  if (!네이티브있음()) return t.skip('이 PC에 핀과 맞는 synk-cortex 바이너리가 없다');
+  const { native } = require('./_cortex-native.cjs');
+  if (native.skip) return t.skip(native.skip);
   const 켬 = 핵심.패치분류(패치들, { env: { ...process.env, SYNK_CORTEX_NATIVE: 'require' } });
   assert.equal(켬.engine, 'rust');
   assert.deepEqual(켬, 끔);

@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "expectedCount": 367,
+  "expectedCount": 445,
   "sourceRuns": [
     41277757203,
     41284837729
@@ -2940,6 +2940,630 @@
       "name": "12회차 카본 E6: 예약 설치는 LOCALAPPDATA가 비어도 이 사용자의 로컬 앱 폴더로 운영 사본 자리를 잡는다",
       "group": "Windows 전용",
       "route": "windows",
+      "profile": "default"
+    },
+    {
+      "id": "S368",
+      "file": "tests/내커밋.test.js",
+      "name": "패치분류: off(JS) · require(네이티브) · auto가 같은 분류를 내고, 못 쓰는 바이너리면 auto는 JS로, require는 멈춘다",
+      "group": "CORTEX 패치 분류",
+      "route": "local",
+      "profile": "default"
+    },
+    {
+      "id": "S369",
+      "file": "tests/이어서_세션고르기.test.js",
+      "name": "네이티브 원문 읽기: require와 off의 실행 결과가 같고, 못 쓰는 바이너리면 auto는 JS로, require는 실패한다",
+      "group": "CORTEX 세션 원문 읽기",
+      "route": "local",
+      "profile": "default"
+    },
+    {
+      "id": "S370",
+      "file": "tests/cortex-wave3b-workspace-and-scan.test.mjs",
+      "name": "source graph, forced runtime, package fields and symlink escape have identical verdicts",
+      "group": "CORTEX 소스와 묶음 검사",
+      "route": "local",
+      "profile": "default"
+    },
+    {
+      "id": "S371",
+      "file": "tests/cortex-wave3b-workspace-and-scan.test.mjs",
+      "name": "ZIP, ASAR, folder, unpacked payload and recursive source map parity",
+      "group": "CORTEX 소스와 묶음 검사",
+      "route": "local",
+      "profile": "default"
+    },
+    {
+      "id": "S372",
+      "file": "tests/cortex-wave3b-workspace-and-scan.test.mjs",
+      "name": "CB2 ASAR unpacked binaries only need metadata, while text and archives consume the read budget",
+      "group": "CORTEX 소스와 묶음 검사",
+      "route": "local",
+      "profile": "default"
+    },
+    {
+      "id": "S373",
+      "file": "tests/cortex-wave3b-workspace-and-scan.test.mjs",
+      "name": "purge-scan checks complete slug boundaries in candidate blob order",
+      "group": "CORTEX 소스와 묶음 검사",
+      "route": "local",
+      "profile": "default"
+    },
+    {
+      "id": "S374",
+      "file": "tests/cortex-wave3b-workspace-and-scan.test.mjs",
+      "name": "directory boundaries, multiple violations, nested templates and Windows imports match JS",
+      "group": "CORTEX 소스와 묶음 검사",
+      "route": "local",
+      "profile": "default"
+    },
+    {
+      "id": "S375",
+      "file": "tests/cortex-wave3b-workspace-and-scan.test.mjs",
+      "name": "directory links resolve inside the customer scopes, reject escapes and stop cycles",
+      "group": "CORTEX 소스와 묶음 검사",
+      "route": "local",
+      "profile": "default"
+    },
+    {
+      "id": "S376",
+      "file": "tests/cortex-wave3b-workspace-and-scan.test.mjs",
+      "name": "case-folded lookup still needs a real file and foreign Git variables cannot hide tracked files",
+      "group": "CORTEX 소스와 묶음 검사",
+      "route": "local",
+      "profile": "default"
+    },
+    {
+      "id": "S377",
+      "file": "tests/cortex-wave3b-workspace-and-scan.test.mjs",
+      "name": "ZIP comments, directory bounds, local names and Unicode Path fields are validated",
+      "group": "CORTEX 소스와 묶음 검사",
+      "route": "local",
+      "profile": "default"
+    },
+    {
+      "id": "S378",
+      "file": "tests/cortex-wave3c-wal-and-memory.test.mjs",
+      "name": "large ASAR and ZIP containers have the same entry budget inside a folder",
+      "group": "CORTEX WAL 복구와 워커 기억",
+      "route": "local",
+      "profile": "default"
+    },
+    {
+      "id": "S379",
+      "file": "tests/cortex-wave3c-wal-and-memory.test.mjs",
+      "name": "CREATE MODIFY DELETE preserve bytes, modes and inherited / protected ACEs",
+      "group": "CORTEX WAL 복구와 워커 기억",
+      "route": "local",
+      "profile": "default"
+    },
+    {
+      "id": "S380",
+      "file": "tests/cortex-wave3c-wal-and-memory.test.mjs",
+      "name": "Both engines reject changed bytes, replaced identities, links and frozen-source changes",
+      "group": "CORTEX WAL 복구와 워커 기억",
+      "route": "local",
+      "profile": "default"
+    },
+    {
+      "id": "S381",
+      "file": "tests/cortex-wave3c-wal-and-memory.test.mjs",
+      "name": "WAL v1 require to off after STEP1_ISOLATING restores and retries",
+      "group": "CORTEX WAL 복구와 워커 기억",
+      "route": "local",
+      "profile": "default"
+    },
+    {
+      "id": "S382",
+      "file": "tests/cortex-wave3c-wal-and-memory.test.mjs",
+      "name": "WAL v1 require to off after STEP2_ISOLATED restores and retries",
+      "group": "CORTEX WAL 복구와 워커 기억",
+      "route": "local",
+      "profile": "default"
+    },
+    {
+      "id": "S383",
+      "file": "tests/cortex-wave3c-wal-and-memory.test.mjs",
+      "name": "WAL v1 require to off after STEP3_LINKED restores and retries",
+      "group": "CORTEX WAL 복구와 워커 기억",
+      "route": "local",
+      "profile": "default"
+    },
+    {
+      "id": "S384",
+      "file": "tests/cortex-wave3c-wal-and-memory.test.mjs",
+      "name": "WAL v1 off to require after STEP1_ISOLATING restores and retries",
+      "group": "CORTEX WAL 복구와 워커 기억",
+      "route": "local",
+      "profile": "default"
+    },
+    {
+      "id": "S385",
+      "file": "tests/cortex-wave3c-wal-and-memory.test.mjs",
+      "name": "WAL v1 off to require after STEP2_ISOLATED restores and retries",
+      "group": "CORTEX WAL 복구와 워커 기억",
+      "route": "local",
+      "profile": "default"
+    },
+    {
+      "id": "S386",
+      "file": "tests/cortex-wave3c-wal-and-memory.test.mjs",
+      "name": "WAL v1 off to require after STEP3_LINKED restores and retries",
+      "group": "CORTEX WAL 복구와 워커 기억",
+      "route": "local",
+      "profile": "default"
+    },
+    {
+      "id": "S387",
+      "file": "tests/cortex-wave3c-wal-and-memory.test.mjs",
+      "name": "Native WAL reports conflict exit 5 and refuses a duplicate sequence before restoring",
+      "group": "CORTEX WAL 복구와 워커 기억",
+      "route": "local",
+      "profile": "default"
+    },
+    {
+      "id": "S388",
+      "file": "tests/cortex-wave3c-wal-and-memory.test.mjs",
+      "name": "A real crash during rollback leaves a resumable journal, never a JS replay",
+      "group": "CORTEX WAL 복구와 워커 기억",
+      "route": "local",
+      "profile": "default"
+    },
+    {
+      "id": "S389",
+      "file": "tests/cortex-wave3c-wal-and-memory.test.mjs",
+      "name": "A partial group rolls back in reverse and preserves edits made after publication",
+      "group": "CORTEX WAL 복구와 워커 기억",
+      "route": "local",
+      "profile": "default"
+    },
+    {
+      "id": "S390",
+      "file": "tests/cortex-wave3c-wal-and-memory.test.mjs",
+      "name": "Native WAL with PowerShell unavailable measures real single-file and batch wall time",
+      "group": "CORTEX WAL 복구와 워커 기억",
+      "route": "local",
+      "profile": "default"
+    },
+    {
+      "id": "S391",
+      "file": "tests/cortex-wave3c-wal-and-memory.test.mjs",
+      "name": "worker-memory matches JS card order, prompt, budget and masking for command and file rules",
+      "group": "CORTEX WAL 복구와 워커 기억",
+      "route": "local",
+      "profile": "default"
+    },
+    {
+      "id": "S392",
+      "file": "tests/cortex-wave3c-wal-and-memory.test.mjs",
+      "name": "worker-memory cold and warm native selection, plus end-to-end worker latency",
+      "group": "CORTEX WAL 복구와 워커 기억",
+      "route": "local",
+      "profile": "default"
+    },
+    {
+      "id": "S393",
+      "file": "tests/cortex-wave3c-wal-and-memory.test.mjs",
+      "name": "auto returns the original prompt after timeout or invalid ledger, require reports the failure",
+      "group": "CORTEX WAL 복구와 워커 기억",
+      "route": "local",
+      "profile": "default"
+    },
+    {
+      "id": "S394",
+      "file": "tests/cortex-wave3c-wal-and-memory.test.mjs",
+      "name": "malformed UTF-8 in a valid ledger yields the same cards as Node",
+      "group": "CORTEX WAL 복구와 워커 기억",
+      "route": "local",
+      "profile": "default"
+    },
+    {
+      "id": "S395",
+      "file": "tests/cortex-wave3c-wal-and-memory.test.mjs",
+      "name": "wal rejects conflicting names before staging",
+      "group": "CORTEX WAL 복구와 워커 기억",
+      "route": "local",
+      "profile": "default"
+    },
+    {
+      "id": "S396",
+      "file": "tests/cortex-wave3c-wal-and-memory.test.mjs",
+      "name": "recovery ignores only a torn tail and checks old before moving either live link",
+      "group": "CORTEX WAL 복구와 워커 기억",
+      "route": "local",
+      "profile": "default"
+    },
+    {
+      "id": "S397",
+      "file": "tests/cortex-wave3c-wal-and-memory.test.mjs",
+      "name": "RB_APPLYING completes after backup rotation, including remaining q-*",
+      "group": "CORTEX WAL 복구와 워커 기억",
+      "route": "local",
+      "profile": "default"
+    },
+    {
+      "id": "S398",
+      "file": "tests/cortex-wave3c-wal-and-memory.test.mjs",
+      "name": "RB_ISOLATED cannot identify an edit as the publication from its own hash",
+      "group": "CORTEX WAL 복구와 워커 기억",
+      "route": "local",
+      "profile": "default"
+    },
+    {
+      "id": "S399",
+      "file": "tests/cortex-wave3c-wal-and-memory.test.mjs",
+      "name": "a full record without a newline remains committed and a link batch only marks attempted items",
+      "group": "CORTEX WAL 복구와 워커 기억",
+      "route": "local",
+      "profile": "default"
+    },
+    {
+      "id": "S400",
+      "file": "tests/cortex-wave3c-wal-and-memory.test.mjs",
+      "name": "worker startup tolerates exhausted preprocessing time and malformed file lists",
+      "group": "CORTEX WAL 복구와 워커 기억",
+      "route": "local",
+      "profile": "default"
+    },
+    {
+      "id": "S401",
+      "file": "tests/cortex-wave4-lex-ledger-net.test.mjs",
+      "name": "Wave 4 comprehension checks scores, blocks, paths and JS/TS/Python symbols",
+      "group": "CORTEX 구문 분석과 원장 전송",
+      "route": "local",
+      "profile": "default"
+    },
+    {
+      "id": "S402",
+      "file": "tests/cortex-wave4-lex-ledger-net.test.mjs",
+      "name": "Wave 4 hierarchical assertions, option keys, aliases, module resolution and parse failures",
+      "group": "CORTEX 구문 분석과 원장 전송",
+      "route": "local",
+      "profile": "default"
+    },
+    {
+      "id": "S403",
+      "file": "tests/cortex-wave4-lex-ledger-net.test.mjs",
+      "name": "Wave 4 helper calls and shadowed assertion bindings cannot hide a lost assertion",
+      "group": "CORTEX 구문 분석과 원장 전송",
+      "route": "local",
+      "profile": "default"
+    },
+    {
+      "id": "S404",
+      "file": "tests/cortex-wave4-lex-ledger-net.test.mjs",
+      "name": "Wave 4 named default and barrel members resolve through transitive ESM bindings",
+      "group": "CORTEX 구문 분석과 원장 전송",
+      "route": "local",
+      "profile": "default"
+    },
+    {
+      "id": "S405",
+      "file": "tests/cortex-wave4-lex-ledger-net.test.mjs",
+      "name": "Wave 4 related tests match for transitive dependencies and textual references",
+      "group": "CORTEX 구문 분석과 원장 전송",
+      "route": "local",
+      "profile": "default"
+    },
+    {
+      "id": "S406",
+      "file": "tests/cortex-wave4-lex-ledger-net.test.mjs",
+      "name": "Wave 4 source offsets, segment bytes, REST and Edge retain both >53-bit integers",
+      "group": "CORTEX 구문 분석과 원장 전송",
+      "route": "local",
+      "profile": "default"
+    },
+    {
+      "id": "S407",
+      "file": "tests/cortex-wave4-lex-ledger-net.test.mjs",
+      "name": "Wave 4 generated reward and human diff requests match JSON.stringify byte for byte",
+      "group": "CORTEX 구문 분석과 원장 전송",
+      "route": "local",
+      "profile": "default"
+    },
+    {
+      "id": "S408",
+      "file": "tests/cortex-wave4-lex-ledger-net.test.mjs",
+      "name": "Wave 4 interrupted moves recover once and an active drain protects the 64 MiB boundary",
+      "group": "CORTEX 구문 분석과 원장 전송",
+      "route": "local",
+      "profile": "default"
+    },
+    {
+      "id": "S409",
+      "file": "tests/cortex-wave4-lex-ledger-net.test.mjs",
+      "name": "Wave 4 all dispositions, non-RPC rejection, TTL, redirect and shared deadline",
+      "group": "CORTEX 구문 분석과 원장 전송",
+      "route": "local",
+      "profile": "default"
+    },
+    {
+      "id": "S410",
+      "file": "tests/cortex-wave4-lex-ledger-net.test.mjs",
+      "name": "Wave 4 Rust enforces refs, RPC whitelist, session hash and no replay after spawn",
+      "group": "CORTEX 구문 분석과 원장 전송",
+      "route": "local",
+      "profile": "default"
+    },
+    {
+      "id": "S411",
+      "file": "tests/cortex-wave4-lex-ledger-net.test.mjs",
+      "name": "Wave 4 streaming weekly scan and distill projection keep raw IDs and reject private text",
+      "group": "CORTEX 구문 분석과 원장 전송",
+      "route": "local",
+      "profile": "default"
+    },
+    {
+      "id": "S412",
+      "file": "tests/cortex-wave5-transcript.test.mjs",
+      "name": "7계정의 최신 사본, 손상된 미러, 역방향 끝판정과 전송 결과를 500ms 안에 확인",
+      "group": "CORTEX 세션 원문 읽기",
+      "route": "local",
+      "profile": "default"
+    },
+    {
+      "id": "S413",
+      "file": "tests/cortex-wave5-transcript.test.mjs",
+      "name": "마스킹 골든 코퍼스의 출력과 비밀값 제거를 각각 확인",
+      "group": "CORTEX 세션 원문 읽기",
+      "route": "local",
+      "profile": "default"
+    },
+    {
+      "id": "S414",
+      "file": "tests/cortex-wave5-transcript.test.mjs",
+      "name": "바이트 범위 안의 완결 줄만 해시하고 발췌한다",
+      "group": "CORTEX 세션 원문 읽기",
+      "route": "local",
+      "profile": "default"
+    },
+    {
+      "id": "S415",
+      "file": "tests/cortex-wave5-transcript.test.mjs",
+      "name": "여러 응답 묶음, 청크보다 긴 줄, 잘못된 UTF-8과 덜 쓴 줄을 구분한다",
+      "group": "CORTEX 세션 원문 읽기",
+      "route": "local",
+      "profile": "default"
+    },
+    {
+      "id": "S416",
+      "file": "tests/cortex-wave6-media-and-radio.test.mjs",
+      "name": "−62 dB 경계에서 부호와 채널에 관계없이 ±26만 무음이다",
+      "group": "Rust 미디어 검사와 라디오 렌더링",
+      "route": "local",
+      "profile": "default"
+    },
+    {
+      "id": "S417",
+      "file": "tests/cortex-wave6-media-and-radio.test.mjs",
+      "name": "한 번의 디코드로 구성, 컷, 박자, 정지, 음량, 프레임 시각, 회색 장면과 해시 일치",
+      "group": "Rust 미디어 검사와 라디오 렌더링",
+      "route": "local",
+      "profile": "default"
+    },
+    {
+      "id": "S418",
+      "file": "tests/cortex-wave6-media-and-radio.test.mjs",
+      "name": "분수 프레임률과 소리 트랙이 없는 영상은 원래 시각으로 정지를 잰다",
+      "group": "Rust 미디어 검사와 라디오 렌더링",
+      "route": "local",
+      "profile": "default"
+    },
+    {
+      "id": "S419",
+      "file": "tests/cortex-wave6-media-and-radio.test.mjs",
+      "name": "plainWhite의 배경 표준편차, 둘레, 밝은 패널과 작은 상자",
+      "group": "Rust 미디어 검사와 라디오 렌더링",
+      "route": "local",
+      "profile": "default"
+    },
+    {
+      "id": "S420",
+      "file": "tests/cortex-wave6-media-and-radio.test.mjs",
+      "name": "받은뒤검사 잔상과 둘레의 모든 창을 NumPy 및 OpenCV 기준과 비교",
+      "group": "Rust 미디어 검사와 라디오 렌더링",
+      "route": "local",
+      "profile": "default"
+    },
+    {
+      "id": "S421",
+      "file": "tests/cortex-wave6-media-and-radio.test.mjs",
+      "name": "화자 겹침, 역상, 페이드, 리미터, 청크 경계와 11025 Hz 지루함 지도",
+      "group": "Rust 미디어 검사와 라디오 렌더링",
+      "route": "local",
+      "profile": "default"
+    },
+    {
+      "id": "S422",
+      "file": "tests/cortex-wave7a-vault-and-diff.test.mjs",
+      "name": "SYNK-ENC-1 Node ↔ Rust across AES, stream and MiB boundaries",
+      "group": "CORTEX 백업 암호화와 패치 분류",
+      "route": "local",
+      "profile": "default"
+    },
+    {
+      "id": "S423",
+      "file": "tests/cortex-wave7a-vault-and-diff.test.mjs",
+      "name": "SYNK-KEY-1 locked RSA-4096 restores on both paths, including a stand-alone kit",
+      "group": "CORTEX 백업 암호화와 패치 분류",
+      "route": "local",
+      "profile": "default"
+    },
+    {
+      "id": "S424",
+      "file": "tests/cortex-wave7a-vault-and-diff.test.mjs",
+      "name": "Python seal → Rust decrypt and Rust encrypt → Python OAEP + GCM + extract",
+      "group": "CORTEX 백업 암호화와 패치 분류",
+      "route": "local",
+      "profile": "default"
+    },
+    {
+      "id": "S425",
+      "file": "tests/cortex-wave7a-vault-and-diff.test.mjs",
+      "name": "wrong key, invalid header, truncated or changed ciphertext and tag never replace existing output",
+      "group": "CORTEX 백업 암호화와 패치 분류",
+      "route": "local",
+      "profile": "default"
+    },
+    {
+      "id": "S426",
+      "file": "tests/cortex-wave7a-vault-and-diff.test.mjs",
+      "name": "mutating native crash cannot replay encryption or decryption",
+      "group": "CORTEX 백업 암호화와 패치 분류",
+      "route": "local",
+      "profile": "default"
+    },
+    {
+      "id": "S427",
+      "file": "tests/cortex-wave7a-vault-and-diff.test.mjs",
+      "name": "GCS md5 base64, hex and SHA-256 over the exact same bytes",
+      "group": "CORTEX 백업 암호화와 패치 분류",
+      "route": "local",
+      "profile": "default"
+    },
+    {
+      "id": "S428",
+      "file": "tests/cortex-wave7a-vault-and-diff.test.mjs",
+      "name": "작업방식 batch and binary policies match JS, including word boundaries, padding and short OAuth values",
+      "group": "CORTEX 백업 암호화와 패치 분류",
+      "route": "local",
+      "profile": "default"
+    },
+    {
+      "id": "S429",
+      "file": "tests/cortex-wave7a-vault-and-diff.test.mjs",
+      "name": "작업방식 cache and exclusions preserve input order across batches",
+      "group": "CORTEX 백업 암호화와 패치 분류",
+      "route": "local",
+      "profile": "default"
+    },
+    {
+      "id": "S430",
+      "file": "tests/cortex-wave7a-vault-and-diff.test.mjs",
+      "name": "stateless diff hunk ranges, mixed EOL and large binary paths",
+      "group": "CORTEX 백업 암호화와 패치 분류",
+      "route": "local",
+      "profile": "default"
+    },
+    {
+      "id": "S431",
+      "file": "tests/cortex-wave7b-company-dr.test.mjs",
+      "name": "독립 패키지와 설치 파일의 SHA-256 핀이 일치한다",
+      "group": "회사 복구 도구 company-dr-rs",
+      "route": "local",
+      "profile": "default"
+    },
+    {
+      "id": "S432",
+      "file": "tests/cortex-wave7b-company-dr.test.mjs",
+      "name": "복구 파일, 영수증과 멤버 해시, 경로, 권한, 크기 및 개수 제한이 Python과 일치한다",
+      "group": "회사 복구 도구 company-dr-rs",
+      "route": "local",
+      "profile": "default"
+    },
+    {
+      "id": "S433",
+      "file": "tests/cortex-wave7b-company-dr.test.mjs",
+      "name": "병렬 미디어 해시가 단일 패스 Python 결과와 같고 일반 파일만 허용한다",
+      "group": "회사 복구 도구 company-dr-rs",
+      "route": "local",
+      "profile": "default"
+    },
+    {
+      "id": "S434",
+      "file": "tests/cortex-wave7b-company-dr.test.mjs",
+      "name": "미설치 auto는 Python으로 돌아가고 require와 변조된 핀은 실패한다",
+      "group": "회사 복구 도구 company-dr-rs",
+      "route": "local",
+      "profile": "default"
+    },
+    {
+      "id": "S435",
+      "file": "tests/cortex-wave7b-company-dr.test.mjs",
+      "name": "150MiB 초과 DB와 WAL을 실제 프로세스로 감사해 모든 잔여 수치와 피크 RSS를 검증한다",
+      "group": "회사 복구 도구 company-dr-rs",
+      "route": "local",
+      "profile": "default"
+    },
+    {
+      "id": "S436",
+      "file": "tests/cortex-wave7b-company-dr.test.mjs",
+      "name": "HA 의존 파일과 릴리스가 맞고 긴 PAX 경로와 마지막 매니페스트가 있는 복구 묶음을 검증한다",
+      "group": "회사 복구 도구 company-dr-rs",
+      "route": "local",
+      "profile": "default"
+    },
+    {
+      "id": "S437",
+      "file": "tests/cortex-wave7b-company-dr.test.mjs",
+      "name": "512바이트와 64KiB 페이지에서 4MiB 경계를 넘는 WAL의 커밋과 표식 수가 일치한다",
+      "group": "회사 복구 도구 company-dr-rs",
+      "route": "local",
+      "profile": "default"
+    },
+    {
+      "id": "S438",
+      "file": "tests/cortex-wave7b-company-dr.test.mjs",
+      "name": "저장소 핀 우선순위와 미등록 플랫폼의 호스트 핀, 세 진입점의 설치 경로가 일치한다",
+      "group": "회사 복구 도구 company-dr-rs",
+      "route": "local",
+      "profile": "default"
+    },
+    {
+      "id": "S439",
+      "file": "tests/cortex-wave7b-company-dr.test.mjs",
+      "name": "Linux 공유 체크아웃을 건너뛰고 신뢰한 설치본의 핀 오류만 즉시 거부한다",
+      "group": "회사 복구 도구 company-dr-rs",
+      "route": "local",
+      "profile": "default"
+    },
+    {
+      "id": "S440",
+      "file": "tests/cortex-wave7b-company-dr.test.mjs",
+      "name": "해시 묶음의 두 번째 업로드 실패에도 첫 번째 영수증을 보존한다",
+      "group": "회사 복구 도구 company-dr-rs",
+      "route": "local",
+      "profile": "default"
+    },
+    {
+      "id": "S441",
+      "file": "tests/cortex-wave7b-company-dr.test.mjs",
+      "name": "산 값과 종료 바이트 전송 중 파이프가 닫혀도 자식의 거부 코드와 종료 상태를 읽는다",
+      "group": "회사 복구 도구 company-dr-rs",
+      "route": "local",
+      "profile": "default"
+    },
+    {
+      "id": "S442",
+      "file": "tests/cortex-wave7b-company-dr.test.mjs",
+      "name": "1GiB를 WAL로 넘어갈 때 잠금 페이지만 0으로 세고 다른 누락 페이지는 거부한다",
+      "group": "회사 복구 도구 company-dr-rs",
+      "route": "local",
+      "profile": "default"
+    },
+    {
+      "id": "S443",
+      "file": "tests/cortex-wave7b-company-dr.test.mjs",
+      "name": "FULL과 INCREMENTAL의 포인터맵, 넘침 페이지, 64KiB 빈 페이지를 Python과 대조한다",
+      "group": "회사 복구 도구 company-dr-rs",
+      "route": "local",
+      "profile": "default"
+    },
+    {
+      "id": "S444",
+      "file": "tests/cortex-wave7b-company-dr.test.mjs",
+      "name": "첫 바이트가 테이블 잎처럼 보이는 비정형 WAL도 청크 경계까지 한 구역으로 센다",
+      "group": "회사 복구 도구 company-dr-rs",
+      "route": "local",
+      "profile": "default"
+    },
+    {
+      "id": "S445",
+      "file": "tests/cortex-wave7b-company-dr.test.mjs",
+      "name": "잘린 초안과 닫힌 초안을 구분하고 긴 초안의 평문을 출력하지 않는다",
+      "group": "회사 복구 도구 company-dr-rs",
+      "route": "local",
       "profile": "default"
     }
   ]

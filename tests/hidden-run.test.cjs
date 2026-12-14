@@ -8,7 +8,8 @@ const { spawnSync } = require('node:child_process');
 
 const installer = require('../tools/hidden-run/install.cjs');
 const pyScript = path.resolve(__dirname, '../tools/숨김실행.py');
-const builtExe = path.resolve(__dirname, '../tools/hidden-run/target/release', 'synk-hidden-run' + (process.platform === 'win32' ? '.exe' : ''));
+const { releasePath } = require('../tools/lib/cargo-artifact.cjs');
+const builtExe = releasePath(path.resolve(__dirname, '../tools/hidden-run'), 'synk-hidden-run' + (process.platform === 'win32' ? '.exe' : ''));
 const exePath = fs.existsSync(builtExe) ? builtExe : installer.설치경로();
 const HAS_BIN = fs.existsSync(exePath);
 const NEED_BIN = { skip: !HAS_BIN && (Boolean(process.env.CI) || process.platform !== 'win32') && 'CI/비Windows 환경(로컬 빌드 네이티브 바이너리 전용)' };

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { spawn, spawnSync } from 'node:child_process';
+import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import { builtinModules, createRequire } from 'node:module';
@@ -26,10 +26,17 @@ function workspace(t) {
   return dir;
 }
 
+function readLfJson(file) {
+  // core.autocrlf로 바뀐 작업본도 검사하되 줄끝 규칙은 Git에 저장되는 원문에 적용한다.
+  const blob = execFileSync('git', ['show', ':' + file], { cwd: repo, windowsHide: true });
+  assert.ok(!blob.includes(13), file);
+  const text = read(file).replace(/\r\n/g, '\n');
+  assert.ok(!text.includes('\r'), file);
+  return JSON.parse(text);
+}
+
 function contract(name) {
-  const raw = read('packages/synk-core/contracts/v1/' + name + '.schema.json');
-  assert.ok(!raw.includes('\r'));
-  const schema = JSON.parse(raw);
+  const schema = readLfJson('packages/synk-core/contracts/v1/' + name + '.schema.json');
   assert.equal(schema.$schema, 'https://json-schema.org/draft/2020-12/schema');
   assert.equal(schema.type, 'object');
   return schema;
@@ -40,7 +47,7 @@ function required(schema, keys) {
   for (const key of keys) assert.ok(Object.hasOwn(schema.properties, key), key);
 }
 
-test('v1 계약의 필수 필드, WAL 단계, IPC 양방향 프레임과 Windows 실행 파일 핀을 고정한다', () => {
+test('v1 계약의 필수 필드, WAL 단계, IPC 양방향 프레임과 플랫폼별 실행 파일 핀을 고정한다', () => {
   const spool = contract('spool-record');
   required(spool, ['recordKind', 'traceId', 'createdAt', 'payload']);
   assert.equal(spool.properties.payload.type, 'object');
@@ -65,14 +72,16 @@ test('v1 계약의 필수 필드, WAL 단계, IPC 양방향 프레임과 Windows
   required(request, ['requestId', 'workspaceRoot', 'cmd', 'timeoutMs', 'payload']);
   required(response, ['requestId', 'ok', 'exitCode', 'meta', 'result', 'error']);
   required(response.properties.meta, ['engine', 'protocolVersion', 'elapsedMs']);
-  const text = read('tools/cortex-native/pins.json');
-  assert.ok(!text.includes('\r'));
-  const pins = JSON.parse(text);
-  const win = pins.binaries['win32-x64'];
-  assert.match(win.sha256, /^[0-9a-f]{64}$/);
-  assert.ok(Number.isSafeInteger(win.size) && win.size > 0);
+  const pins = readLfJson('tools/cortex-native/pins.json');
+  const win = pins.binaries['win32-x64'], linux = pins.binaries['linux-x64'];
+  function checkedPin({ sha256, size }) {
+    assert.match(sha256, /^[0-9a-f]{64}$/);
+    assert.ok(Number.isSafeInteger(size) && size > 0);
+    return { sha256, size };
+  }
   assert.deepEqual(pins, {
-    schema: 'synk-cortex-native-pins/v1', protocolVersion: 1, binaries: { 'win32-x64': { sha256: win.sha256, size: win.size }, 'linux-x64': null },
+    schema: 'synk-cortex-native-pins/v1', protocolVersion: 1,
+    binaries: { 'win32-x64': checkedPin(win), 'linux-x64': linux === null ? null : checkedPin(linux) },
   });
 });
 

@@ -10,13 +10,12 @@ import { fileURLToPath } from 'node:url';
 import wal from '../tools/worker-loop/win32-wal-legacy.cjs';
 import memory from '../tools/lib/워커기억주입.js';
 import bridge from '../tools/lib/cortex-native-bridge.cjs';
+import { pin, native } from './_cortex-native.cjs';
 import { CORPORATE_INTERNAL_MODULES, isHardForbiddenPath, checkSolioIsolation, MAX_ARCHIVE_ENTRY_BYTES } from '../tools/check-solio-isolation.mjs';
 import { asar, zip } from './fixtures/cortex-archives.mjs';
 import cargo from '../tools/lib/cargo-artifact.cjs';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
-const pin = bridge.verifyPinnedBinary();
-const native = { skip: !pin.available && process.env.SYNK_CORTEX_NATIVE !== 'require' && pin.reason };
 const win = process.platform === 'win32';
 const sha = s => createHash('sha256').update(s).digest('hex');
 const mode = value => { process.env.SYNK_CORTEX_NATIVE = value; };
@@ -545,6 +544,8 @@ test('a full record without a newline remains committed and a link batch only ma
 });
 
 test('worker startup tolerates exhausted preprocessing time and malformed file lists', native, async () => {
+  // 두 입력 모두 실행 파일을 부르기 전에 끝나므로 필수 모드의 미설치를 직접 확인한다.
+  assert.ok(pin.available, pin.reason);
   mode('require');
   const options = { prompt: '본문', force: true, timeoutMs: 35 };
   const slow = Object.defineProperty([], '0', { get() {

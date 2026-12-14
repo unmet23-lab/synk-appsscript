@@ -5,6 +5,11 @@
       "sha256": "959d5bbfb391f5e60c356c3d8514d99f9d2ec51d1451da95615129b6d8b131d3",
       "bytes": 2214912,
       "sourceSha256": "6bad9795cc60c9f6cf162435313358def1d863733faf90e6fa7bee03adc44eb2"
+    },
+    "linux-x64": {
+      "sha256": "b4b67adea45f75fa90dbc0dbabdc7bdf1423d565b0243691912827e122bf60b3",
+      "bytes": 3527712,
+      "sourceSha256": "6bad9795cc60c9f6cf162435313358def1d863733faf90e6fa7bee03adc44eb2"
     }
   }
 }

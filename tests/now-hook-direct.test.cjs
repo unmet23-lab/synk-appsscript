@@ -8,9 +8,9 @@ const { spawnSync, execFileSync } = require('node:child_process');
 
 const installer = require('../tools/now-hook-bench/install.cjs');
 const nodeHook = path.resolve(__dirname, '../tools/지금상태.js');
-const exePath = fs.existsSync(installer.설치경로())
-  ? installer.설치경로()
-  : path.resolve(__dirname, '../tools/now-hook-bench/target/release', 'synk-now-hook-bench' + (process.platform === 'win32' ? '.exe' : ''));
+const { releasePath } = require('../tools/lib/cargo-artifact.cjs');
+const installed = installer.설치경로();
+const exePath = fs.existsSync(installed) ? installed : releasePath(path.resolve(__dirname, '../tools/now-hook-bench'), 'synk-now-hook-bench' + (process.platform === 'win32' ? '.exe' : ''));
 const HAS_BIN = fs.existsSync(exePath);
 const NEED_BIN = { skip: !HAS_BIN && (Boolean(process.env.CI) || process.platform !== 'win32') && 'CI/비Windows 환경(로컬 빌드 네이티브 바이너리 전용)' };
 

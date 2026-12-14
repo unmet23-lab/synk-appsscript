@@ -9,9 +9,9 @@ const { spawnSync } = require('node:child_process');
 const installer = require('../tools/record-search/install.cjs');
 const nodeTool = path.resolve(__dirname, '../tools/기록찾기.js');
 const repoRoot = path.resolve(__dirname, '..');
-const exePath = fs.existsSync(installer.설치경로())
-  ? installer.설치경로()
-  : path.resolve(__dirname, '../tools/record-search/target/release', 'synk-record-search' + (process.platform === 'win32' ? '.exe' : ''));
+const { releasePath } = require('../tools/lib/cargo-artifact.cjs');
+const installed = installer.설치경로();
+const exePath = fs.existsSync(installed) ? installed : releasePath(path.resolve(__dirname, '../tools/record-search'), 'synk-record-search' + (process.platform === 'win32' ? '.exe' : ''));
 const HAS_BIN = fs.existsSync(exePath);
 const NEED_BIN = { skip: !HAS_BIN && (Boolean(process.env.CI) || process.platform !== 'win32') && 'CI/비Windows 환경(로컬 빌드 네이티브 바이너리 전용)' };
 
