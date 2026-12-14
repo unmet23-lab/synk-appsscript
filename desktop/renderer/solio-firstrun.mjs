@@ -122,7 +122,7 @@ export function firstrunPcStep(pc, features = {}, reading = false) {
     const byCores = Math.floor(cores / 2), byMem = mem == null ? null : Math.floor(mem / 4);
     // 숫자는 바로 위 값에 있다. 까닭에는 어느 쪽이 수를 정했는지만 쓴다(적은 쪽이 정한다)
     const basis = byMem == null ? '' : byMem < byCores ? `메모리 ${mem}GB` : byMem > byCores ? `논리 코어 ${cores}개` : '논리 코어와 메모리';
-    fit = c.source === 'manual' ? `사무실에서는 직접 정한 ${countWord(c.cap)}까지 함께 일합니다.` : c.memKnown ? `그래서 사무실에서는 ${countWord(c.pcCap)}까지 함께 일합니다. ${eul(basis)} 보고 정했습니다.` : '';
+    fit = c.source === 'manual' ? `AI 직원은 직접 정한 ${countWord(c.cap)}까지 함께 일합니다.` : c.memKnown ? `그래서 AI 직원은 ${countWord(c.pcCap)}까지 함께 일합니다. ${eul(basis)} 보고 정했습니다.` : '';
   }
   if (!fit && features.backup && drives.length > 1) fit = `그래서 원클릭 판에는 드라이브 ${josa(many, ['이', '가'])} 모두 보입니다.`;
   if (!fit && features.backup && p.power?.laptop === true) fit = '노트북이라 배터리가 30% 아래면 업무 백업을 쉽니다.';

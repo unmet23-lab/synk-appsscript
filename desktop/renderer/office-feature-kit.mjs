@@ -29,7 +29,7 @@ export function createFeatureKit(host, send, doc = host.ownerDocument, { keys = 
   /* 위 줄: ← 사무실 · 작은 구 · 이름 · 오른쪽 단추들 */
   const top = (closeAct, who, rest = '', right = []) => {
     const t = el('div', 'oss-top');
-    t.append(btn('← 사무실', closeAct, '', 'oss-back'));
+    t.append(btn('← AI 직원', closeAct, '', 'oss-back'));
     const w = el('span', 'oss-who'); w.append(mini(), el('b', '', who)); if (rest) w.append(el('span', 'oss-rest', rest));
     t.append(w, el('span', 'oss-sp'), ...right.filter(Boolean));
     return t;

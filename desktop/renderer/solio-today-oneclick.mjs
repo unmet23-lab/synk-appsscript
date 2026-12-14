@@ -26,6 +26,9 @@ export const TODAY_ROW_NAME = Object.freeze({
 /* 직접 챙길 것의 차례: 손님이 기다리는 것부터 */
 export const TODAY_PICK_ORDER = Object.freeze(['todo', 'backup', 'pc', 'ai', 'runtime', 'sns', 'site', 'biz', 'update', 'rsi']);
 export const TODAY_PICK_MAX = 3;
+/* 처음 한 번 해 두면 되는 줄의 순위 자리 글과 머리 아래 한 줄(메뉴 정리 2단계 4-2절) */
+export const TODAY_SETUP_RANK = '처음 한 번';
+export const TODAY_SETUP_LINE = '처음 한 번 해 두면 되는 것이 있습니다.';
 /* 주 단추는 누르면 실제로 하는 일만 말한다(GPT 검수 GB8 · GC1). 끝난 뒤 다시 눌러도 같은 일이 다시 돈다(GPT 2차 검수 GB1) */
 export const TODAY_CTA = Object.freeze({
   plain: '지금 점검하기', backup: '점검하고 백업하기', free: '공간 비우고 백업하기',
@@ -55,14 +58,25 @@ export function openLabel(open) {
   return '자세히 보기';
 }
 const groupOf = key => TODAY_GROUPS.find(g => g.rows.includes(key))?.key || null;
+/* 줄의 단추 글. 콕핏이 따로 준 글(백업이 멈췄으면 「백업 상태 보기」)이 있으면 그것을 쓴다(메뉴 정리 2단계 4-1절) */
+const labelOf = x => (typeof x.openLabel === 'string' && x.openLabel ? cleanText(x.openLabel) : isObj(x.open) ? openLabel(x.open) : '');
+/* 켜기 안내(수집기 3-2절의 글). 조정기가 solio-collect-model.mjs collectConsent로 지어 넘긴다 */
+const consentOf = c => (!isObj(c) ? null : {
+  again: cleanText(c.again || ''), head: cleanText(c.head || ''), listTitle: cleanText(c.listTitle || ''),
+  list: Array.isArray(c.list) ? c.list.filter(x => typeof x === 'string' && x.trim()).map(cleanText) : [], market: cleanText(c.market || ''),
+  confirm: cleanText(c.confirm || ''), cancel: cleanText(c.cancel || ''),
+});
 /* 오늘이 여는 부서 기능은 그 부서에서만 연다. 부서가 사라졌으면 다른 부서로 대신 열지 않고 이유를 말한다(아스트라 설계 검토, 컨트롤러 oneclickRunHere strict) */
 const openOf = open => (!isObj(open) ? null : open.kind === 'office-feature' ? { ...open, strict: true } : { ...open });
 
 /* 오늘 장면.
    checkup · office: 두 콕핏 장면(buildOneclickCockpit, buildOfficeCockpit). 조정기가 이 계정의 회차를 얹어 넘긴다.
    run: 이 계정의 오늘 회차 한 장({ stage: checkup · office · done · aborted, officeStarted, doneAt }). 다른 계정의 것은 넘기지 않는다.
-   firstrun: 처음 안내를 아직 마치지 않았다. spots: 아래 세 자리({ shortform, bizplanLine }) */
-export function buildTodayOneclick({ checkup = null, office = null, run = null, firstrun = false, spots = null, now = Date.now() } = {}) {
+   firstrun: 처음 안내를 아직 마치지 않았다. spots: 아래 세 자리({ shortform, bizplanLine }).
+   schedule: 매일 정한 시각 점검의 한 줄({ line, saysLast, run }, 메뉴 정리 2단계 2절). 꺼져 있으면 넘기지 않는다.
+   fixes: 그 자리에서 끝내는 단추(메뉴 정리 2단계 4-1절). { [줄 열쇠]: { id, label, busy, note, fail, failOpen, failLabel, consent } }.
+     단추를 세울지는 다리를 가진 조정기가 정하고, 여기서는 그 줄에 싣기만 한다. label이 비면 단추 없이 결과 한 줄만 남는다 */
+export function buildTodayOneclick({ checkup = null, office = null, run = null, firstrun = false, spots = null, schedule = null, fixes = null, now = Date.now() } = {}) {
   if (!isObj(checkup) || checkup.visible !== true) return { visible: false };
   const r = isObj(run) ? run : null;
   const stage = r && ['checkup', 'office', 'done', 'aborted'].includes(r.stage) ? r.stage : null;
@@ -93,14 +107,34 @@ export function buildTodayOneclick({ checkup = null, office = null, run = null, 
   // 도는 동안 단추와 머리의 수는 지금 점검하는 차례다(묶음의 「점검 중 2/3」과 같은 뜻). 막대는 거쳐 간 수(step)로 찬다
   const pos = phase === 'running' ? Math.min(total, step + 1) : step;
 
-  // 셈: 끝낸 것(ok)은 이번에 점검한 양호 줄만, 챙길 것(k)은 경고 줄, 나머지(확인 전 · 최신화 중 · 이번에 점검하지 못한 줄)는 확인 못한 것(m)
+  // 셈: 끝낸 것(ok)은 이번에 점검한 양호 줄만, 챙길 것(k)은 경고 줄, 처음 설정(s)은 처음 한 번으로 챙길 것에 실제로 선 줄,
+  // 나머지(확인 전 · 최신화 중 · 이번에 점검하지 못한 줄과 셋에서 잘린 처음 설정 줄)는 확인 못한 것(m)이다. 한 줄을 두 번 세지 않는다(메뉴 정리 2단계 4-2절)
   const warnRows = ordered.filter(x => x.tone === 'warn');
   const okCount = ordered.filter(x => x.tone === 'ok' && ranNow(x)).length;
-  const k = warnRows.length, m = Math.max(0, total - okCount - k);
+  // 직접 챙길 것: 끝난 뒤에만, 경고 줄을 손님이 기다리는 차례로 먼저, 그 뒤에 처음 설정 줄을 합쳐 셋까지 둔다.
+  // 처음 설정은 그 줄이 경고도 끝냄도 아닐 때만 선다. 경고인 줄은 경고로만 선다
+  const rank = key => { const i = TODAY_PICK_ORDER.indexOf(key); return i < 0 ? TODAY_PICK_ORDER.length : i; };
+  const byRank = (a, b) => rank(a.key) - rank(b.key);
+  const sorted = phase === 'done' ? [...warnRows].sort(byRank) : [];
+  const setupRows = phase === 'done' ? ordered.filter(x => isObj(x.setup) && x.tone !== 'warn' && !(x.tone === 'ok' && ranNow(x))).sort(byRank) : [];
+  const shownWarn = sorted.slice(0, TODAY_PICK_MAX);
+  const shownSetup = setupRows.slice(0, Math.max(0, TODAY_PICK_MAX - shownWarn.length));
+  const k = warnRows.length, s = shownSetup.length, m = Math.max(0, total - okCount - k - s);
 
+  // 그 자리에서 끝내는 단추와 그 결과 한 줄(메뉴 정리 2단계 4-1절). 단추 글이 없으면 결과 한 줄만 남는다
+  const fixOf = key => {
+    const f = isObj(fixes) && isObj(fixes[key]) ? fixes[key] : null;
+    if (!f || typeof f.id !== 'string' || !f.id) return null;
+    const label = cleanText(typeof f.label === 'string' ? f.label : ''), note = cleanText(typeof f.note === 'string' ? f.note : '');
+    if (!label && !note) return null;
+    const failOpen = f.fail === true && isObj(f.failOpen) ? { ...f.failOpen } : null;
+    return { id: f.id, label, busy: f.busy === true, note, fail: f.fail === true, failOpen, failLabel: failOpen ? cleanText(f.failLabel || openLabel(failOpen)) : '',
+      consent: f.busy === true ? null : consentOf(f.consent) };
+  };
   const act = isObj(checkup.actions) ? checkup.actions : {};
   const kind = act.free ? 'free' : act.backup ? 'backup' : 'plain';
-  const again = phase === 'done';
+  // 저절로 돈 회차는 백업과 공간 비우기를 하지 않았으므로, 그 뒤의 주 단추는 「다시」를 붙이지 않는다(메뉴 정리 2단계 2절)
+  const again = phase === 'done' && (kind === 'plain' || r?.auto !== true);
   const cta = phase === 'running'
     ? { label: `점검 중 ${pos}/${total}`, busy: true, disabled: true, kind, again: false }
     : { label: TODAY_CTA[again ? `${kind}Again` : kind], busy: false, disabled: total === 0, kind, again };
@@ -113,11 +147,12 @@ export function buildTodayOneclick({ checkup = null, office = null, run = null, 
     const rest = m ? `연결 전이거나 확인 전인 ${countWords(m)}는 오른쪽에 있습니다.` : '';
     // 도중에 멈춘 회차는 끝냈다고 하지 않는다(설계 1절 3항)
     if (stopped) say = ['점검이 중간에 멈췄습니다.', k ? `${countWords(k)}는 챙겨 주세요.` : '다시 점검하면 남은 것을 확인합니다.'];
-    else if (!k && !m) say = [`${N}를 모두 끝냈습니다.`, '오늘은 더 챙길 것이 없습니다.'];
+    else if (!k && !m && !s) say = [`${N}를 모두 끝냈습니다.`, '오늘은 더 챙길 것이 없습니다.'];
     else if (!k) say = ['점검을 마쳤습니다.', '지금 직접 챙길 것은 없습니다.'];
-    else if (!m && okCount > 0) say = [`${countWords(okCount)}는 끝냈습니다.`, `${countWords(k)}만 챙겨 주세요.`];
+    else if (!m && !s && okCount > 0) say = [`${countWords(okCount)}는 끝냈습니다.`, `${countWords(k)}만 챙겨 주세요.`];
     else say = ['점검을 마쳤습니다.', `${countWords(k)}만 챙겨 주세요.`];
-    sub = rest;
+    // 머리의 「n 가지만 챙겨 주세요」는 경고(k)만 말한다. 경고 없이 처음 설정만 있으면 그 아래에 한 줄을 둔다
+    sub = [!stopped && !k && s ? TODAY_SETUP_LINE : '', rest].filter(Boolean).join(' ');
   } else {
     say = [`오늘 챙길 ${N},`, TODAY_LEAD[kind]];
     sub = '끝나면 직접 챙길 것만 남겨 드립니다.';
@@ -144,25 +179,36 @@ export function buildTodayOneclick({ checkup = null, office = null, run = null, 
       key: g.key, name: g.name, state, st, line: cleanText(line), warn, lead,
       rows: rows.map(x => ({ key: x.key, name: name(x), title: cleanText(x.title || ''), tone: x.tone, word: cleanText(x.word || ''),
         value: x.value ? String(x.value) : '', unit: x.unit ? String(x.unit) : '', val: x.value ? valueWords(x.value, x.unit) : '', line: cleanText(x.line || ''), open: openOf(x.open),
-        label: isObj(x.open) ? openLabel(x.open) : '' })),
+        label: labelOf(x), fix: fixOf(x.key) })),
     };
   }).filter(Boolean);
 
-  // 직접 챙길 것: 끝난 뒤에만, 손님이 기다리는 차례로 셋까지. 여는 곳이 없는 경고 줄은 그 묶음 시트를 여는 단추를 단다(머리글의 k와 늘 맞는다)
-  const rank = key => { const i = TODAY_PICK_ORDER.indexOf(key); return i < 0 ? TODAY_PICK_ORDER.length : i; };
-  const sorted = phase === 'done' ? [...warnRows].sort((a, b) => rank(a.key) - rank(b.key)) : [];
-  const picks = sorted.slice(0, TODAY_PICK_MAX).map((x, i) => ({
-    key: x.key, rank: `${i + 1}순위`, word: cleanText(x.word || ''), count: x.value ? cleanText(valueWords(x.value, x.unit)) : '',
-    title: cleanText(x.title || ''), line: cleanText(x.line || ''), open: openOf(x.open), group: groupOf(x.key),
-    label: isObj(x.open) ? openLabel(x.open) : '묶음 보기',
-  }));
-  const more = Math.max(0, sorted.length - picks.length);
+  // 직접 챙길 것의 카드. 경고 줄은 「n순위」, 처음 설정 줄은 「처음 한 번」이고 그 줄의 처음 설정 글과 여는 곳을 쓴다.
+  // 여는 곳이 없는 경고 줄은 그 묶음 시트를 여는 단추를 단다(머리글의 k와 늘 맞는다)
+  const card = (x, i, su) => {
+    const open = openOf(su ? su.open : x.open);
+    return {
+      key: x.key, rank: su ? TODAY_SETUP_RANK : `${i + 1}순위`, setup: !!su, word: cleanText((su ? su.word : x.word) || ''),
+      count: !su && x.value ? cleanText(valueWords(x.value, x.unit)) : '',
+      title: cleanText((su ? su.title : x.title) || ''), line: cleanText((su ? su.line : x.line) || ''), open, group: groupOf(x.key),
+      label: su && typeof su.label === 'string' && su.label.trim() ? cleanText(su.label) : !su && typeof x.openLabel === 'string' && x.openLabel ? cleanText(x.openLabel) : isObj(open) ? openLabel(open) : '묶음 보기',
+      fix: fixOf(x.key),
+    };
+  };
+  const picks = [...shownWarn.map((x, i) => card(x, i, null)), ...shownSetup.map((x, i) => card(x, i, x.setup))];
+  // 셋에서 잘린 경고 줄만 「그 밖에」로 센다. 잘린 처음 설정 줄은 m에 들어 아래 한 줄이 오른쪽 묶음으로 안내한다
+  const more = Math.max(0, sorted.length - shownWarn.length);
 
   const last = r && typeof r.doneAt === 'number' && phase === 'done' ? agoWords(r.doneAt, now) : '';
   const doing = stage === 'checkup' ? checkup.foot : stage === 'office' && officeOn ? office.foot : '';
-  // 오른쪽 머리 아래 한 줄. 끝난 뒤에는 마지막 점검 때(앱을 다시 켜면 모르므로 이번 실행에서 점검한 때만)
+  // 매일 점검 한 줄은 왼쪽에 선다. 도는 동안에는 막대에 자리를 내준다
+  const schedLine = isObj(schedule) ? cleanText(typeof schedule.line === 'string' ? schedule.line : '') : '';
+  const sched = schedLine && phase !== 'running' ? { line: schedLine, run: isObj(schedule.run) ? { ...schedule.run } : null } : null;
+  // 오른쪽 머리 아래 한 줄. 끝난 뒤에는 마지막 점검 때(앱을 다시 켜면 모르므로 이번 실행에서 점검한 때만).
+  // 매일 점검 한 줄이 왼쪽에서 마지막 점검을 말하면 오른쪽에서 되풀이하지 않는다
+  const saysLast = !!sched && schedule.saysLast === true;
   const chief = phase === 'running' ? cleanText(doing || '') : phase === 'idle' ? '이 PC와 계정에서 쓰는 것만 골라 점검합니다.'
-    : stopped ? '점검이 중간에 멈췄습니다. 다시 점검하면 남은 것을 확인합니다.' : last ? `마지막 점검 ${last}` : '';
+    : stopped ? '점검이 중간에 멈췄습니다. 다시 점검하면 남은 것을 확인합니다.' : last && !saysLast ? `마지막 점검 ${last}` : '';
   const sp = isObj(spots) ? spots : {};
   const bizLine = cleanText(typeof sp.bizplanLine === 'string' ? sp.bizplanLine : '');
   return {
@@ -171,7 +217,8 @@ export function buildTodayOneclick({ checkup = null, office = null, run = null, 
     head: { title: phase === 'done' ? '오늘 점검한 것' : phase === 'running' ? '지금 점검하는 것' : '오늘 점검할 것', count: phase === 'done' ? '' : phase === 'running' ? `${pos}/${total}` : `${total}가지` },
     cta, step, total, percent,
     firstrun: firstrun === true && phase !== 'running' ? { label: TODAY_FIRSTRUN, run: { kind: 'room', key: 'todo' } } : null,
-    ok: okCount, warn: k, unsettled: m,
+    sched,
+    ok: okCount, warn: k, setup: s, unsettled: m,
     picks, more, moreLine: more ? `그 밖에 ${more}건은 오른쪽 묶음에 있습니다.` : '',
     groups,
     spots: [

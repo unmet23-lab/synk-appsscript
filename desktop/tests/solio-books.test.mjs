@@ -1047,7 +1047,7 @@ test('보유 서재 장면: 독자 특전 배지 · 서점 독자 배지 · 설�
   // 사무실 다리가 없으면 클립보드로
   assert.equal(await m.act('recipe-run'), false);
   assert.deepEqual(sent.copies, [WEEK_NEW.recipe.prompt]);
-  assert.equal(m.scene().notice, '아직 AI 직원 사무실이 열려 있지 않아 프롬프트를 클립보드에 복사해 두었습니다.');
+  assert.equal(m.scene().notice, 'AI 직원을 아직 쓸 수 없어 프롬프트를 클립보드에 복사해 두었습니다.');
   assert.equal(m.scene().alert, false);
   assert.equal(await m.act('recipe-copy'), true);
   assert.equal(m.scene().notice, '이번 주 레시피를 복사했습니다.');
@@ -1183,7 +1183,7 @@ test('창: 이번 주 업데이트 카드와 주 전환, AI 직원에게 바로 
   office = { ok: false, code: 'OFFICE_UNAVAILABLE' };
   fire($('[data-sb="recipe-run"]'), 'click'); await tick(); await tick();
   assert.deepEqual(copies, [WEEK_NEW.recipe.prompt]);
-  assert.equal($('[data-sb-notice]').textContent, '아직 AI 직원 사무실이 열려 있지 않아 프롬프트를 클립보드에 복사해 두었습니다.');
+  assert.equal($('[data-sb-notice]').textContent, 'AI 직원을 아직 쓸 수 없어 프롬프트를 클립보드에 복사해 두었습니다.');
   // 설치: 겹침 · 취소 · 쓰기 실패 · 성공
   fire($('[data-sb-main]'), 'click'); await tick(); await tick();
   assert.deepEqual(installs, [{ account: ALICE, createSubfolder: true }]);

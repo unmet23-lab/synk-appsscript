@@ -225,8 +225,10 @@ test('실제 두 콕핏 장면과 맞물린다(점검실 다섯 줄 + 사무실 
   // 백업 줄(off)은 서지 않는다: PC와 파일 묶음은 PC와 앱 새 판 둘
   assert.deepEqual(sc.groups.find(g => g.key === 'pc').rows.map(r => r.key), ['pc', 'update']);
   assert.equal(sc.total, 7);
-  // 일감은 모두 처리(ok)로 끝낸 것, 판을 읽지 못한 줄은 확인 전
-  assert.equal(sc.ok + sc.warn + sc.unsettled, sc.total);
+  // 일감은 모두 처리(ok)로 끝낸 것, 판을 읽지 못한 줄은 확인 전. 한 번도 조사하지 않은 사업 줄은 처음 한 번으로 챙길 것에 선다(메뉴 정리 2단계 4-2절)
+  assert.equal(sc.ok + sc.warn + sc.setup + sc.unsettled, sc.total);
+  assert.deepEqual(sc.picks.map(p => [p.key, p.rank, p.word]), [['biz', '처음 한 번', '조사 전']]);
+  assert.equal(sc.setup, 1);
   assert.ok(sc.groups.every(g => g.line.length > 0));
 });
 
@@ -293,4 +295,28 @@ test('「SOLIO ⌄」 펼침의 방 목록과 지금 자리', () => {
     ['oneclick', '오늘', '챙길 일 2건', true], ['setup', '내 AI 세팅', '사업계획서 정본과 브랜드', false], ['bizplan', '사업계획서', 'AI 심사와 고칠 곳', false]]);
   assert.deepEqual(fanPlaces({ place: 'setup', shortform: true }).map(f => [f.key, f.current]), [['oneclick', false], ['setup', true], ['shortform', false], ['bizplan', false]]);
   assert.equal(PLACE_LABEL.more, '더 보기');
+});
+test('매일 점검 한 줄: 넘겨받은 줄만 서고 도는 동안 숨으며, 그 줄이 마지막 점검을 말할 때만 오른쪽 줄을 비운다(2단계 2절)', () => {
+  const rows = allOk(CK, r => ran(r));
+  const run = { stage: 'done', officeStarted: true, doneAt: NOW - 60_000 };
+  const go = { kind: 'aside', key: 'settings', focus: 'today' };
+  const base = buildTodayOneclick({ checkup: checkup(rows), run, now: NOW });
+  assert.equal(base.sched, null);
+  assert.match(base.chief, /^마지막 점검/);
+  const says = buildTodayOneclick({ checkup: checkup(rows), run, schedule: { line: '마지막 점검 오늘 오후 3:10', saysLast: true, run: go }, now: NOW });
+  assert.deepEqual(says.sched, { line: '마지막 점검 오늘 오후 3:10', run: go });
+  assert.equal(says.chief, '');
+  const not = buildTodayOneclick({ checkup: checkup(rows), run, schedule: { line: '내일부터 매일 오전 9시에 저절로 점검합니다.', saysLast: false, run: go }, now: NOW });
+  assert.match(not.chief, /^마지막 점검/, '마지막 점검을 말하지 않는 줄이면 오른쪽이 그대로 말한다');
+  const running = buildTodayOneclick({ checkup: checkup(rows, { phase: 'running', stepKey: 'pc' }), run: { stage: 'checkup' }, schedule: { line: '매일 오전 9시에 저절로 점검합니다.', run: go }, now: NOW });
+  assert.equal(running.sched, null, '도는 동안에는 막대에 자리를 내준다');
+});
+
+test('저절로 돈 회차 뒤의 주 단추는 「다시」를 붙이지 않고, 그냥 점검이면 「다시 점검하기」다(2단계 2절)', () => {
+  const rows = allOk(CK, r => ran(r));
+  const done = { stage: 'done', officeStarted: true, doneAt: NOW - 60_000 };
+  const backupKind = checkup(rows, { actions: { backup: true, free: false } });
+  assert.equal(buildTodayOneclick({ checkup: backupKind, run: { ...done, auto: true }, now: NOW }).cta.label, TODAY_CTA.backup);
+  assert.equal(buildTodayOneclick({ checkup: backupKind, run: done, now: NOW }).cta.label, TODAY_CTA.backupAgain);
+  assert.equal(buildTodayOneclick({ checkup: checkup(rows), run: { ...done, auto: true }, now: NOW }).cta.label, TODAY_CTA.plainAgain);
 });

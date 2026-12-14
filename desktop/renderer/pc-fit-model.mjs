@@ -77,7 +77,7 @@ function diskRow(p, st, f) {
 
 function cpuRow(p, f) {
   const cores = coresOf(p), mem = memOf(p);
-  if (!cores) return row('cpu', '처리', '프로세서를 읽지 못했습니다', [['note', f.office ? '사무실은 수를 셀 수 없을 때 한 번에 한 사람씩 맡깁니다. 사무실 방의 수용 인원 줄에서 직접 정할 수 있습니다.' : '「다시 진단」을 누르면 다시 잽니다.']]);
+  if (!cores) return row('cpu', '처리', '프로세서를 읽지 못했습니다', [['note', f.office ? '수를 셀 수 없으면 AI 직원은 한 번에 한 사람씩만 일합니다. AI 직원 방의 수용 인원 줄에서 직접 정할 수 있습니다.' : '「다시 진단」을 누르면 다시 잽니다.']]);
   const free = known(p.mem?.freeGb) ? ` · 지금 ${Math.round(p.mem.freeGb * 10) / 10}GB 비어 있음` : '';
   const mid = `논리 코어 ${cores}개 · ${mem == null ? '메모리를 읽지 못했습니다' : `메모리 ${mem}GB`}`;
   const memRow = ['row', '메모리', mem == null ? '읽지 못했습니다' : `${mem}GB${free}`];
@@ -88,10 +88,10 @@ function cpuRow(p, f) {
   const byCores = Math.floor(cores / 2), byMem = mem == null ? null : Math.floor(mem / 4);
   const basis = byMem == null ? '' : byMem < byCores ? `메모리 ${mem}GB` : byMem > byCores ? `논리 코어 ${cores}개` : `논리 코어 ${cores}개와 메모리 ${mem}GB`;
   const mine = c.source === 'manual';
-  const val = mine ? `사무실 ${countWord(c.cap)}까지 · 직접 정함` : c.memKnown ? `사무실 ${countWord(c.pcCap)}까지` : '';
-  const why = mine ? `사무실에서는 직접 정한 ${countWord(c.cap)}까지 함께 일합니다.${c.memKnown ? ` 이 PC만 보면 ${countWord(c.pcCap)}입니다. ${basis}를 보고 셈했습니다.` : ''}`
-    : !c.memKnown ? '메모리를 읽지 못해 사무실은 자동으로는 세지 않습니다. 사무실 방의 수용 인원 줄에서 직접 정할 수 있습니다.'
-      : `그래서 사무실에서는 ${countWord(c.pcCap)}까지 함께 일합니다. ${basis}를 보고 정했습니다. 구독이 적게 남으면 그보다 줄고, 사무실 방의 수용 인원 줄에서 직접 정할 수도 있습니다.`;
+  const val = mine ? `AI 직원 ${countWord(c.cap)}까지 · 직접 정함` : c.memKnown ? `AI 직원 ${countWord(c.pcCap)}까지` : '';
+  const why = mine ? `AI 직원은 직접 정한 ${countWord(c.cap)}까지 함께 일합니다.${c.memKnown ? ` 이 PC만 보면 ${countWord(c.pcCap)}입니다. ${basis}를 보고 셈했습니다.` : ''}`
+    : !c.memKnown ? '메모리를 읽지 못해 AI 직원 수를 자동으로 세지 않습니다. AI 직원 방의 수용 인원 줄에서 직접 정할 수 있습니다.'
+      : `그래서 AI 직원은 ${countWord(c.pcCap)}까지 함께 일합니다. ${basis}를 보고 정했습니다. 구독이 적게 남으면 그보다 줄고, AI 직원 방의 수용 인원 줄에서 직접 정할 수도 있습니다.`;
   return row('cpu', '처리', mid, [
     ['row', '프로세서', `논리 코어 ${cores}개`, `둘마다 한 사람 · ${byCores >= 1 ? countWord(byCores) : '없음'}`, ''],
     [...memRow, mem == null ? '' : `4GB마다 한 사람 · ${byMem >= 1 ? countWord(byMem) : '없음'}`, ''],
@@ -152,8 +152,8 @@ function toolsRow(p, f) {
   more.push(['row', '개발 도구', dev.length ? dev.join(' · ') : '없음', '', '']);
   if (f.office) {
     const office = [['claude', 'Claude Code'], ['codex', 'Codex']], ready = office.filter(([k]) => t[k]?.installed), missing = office.filter(([k]) => t[k] && !t[k].installed);
-    if (ready.length) more.push(['note', `사무실 직원은 이 PC의 ${ready.map(([, n]) => n).join('와 ')}로 일합니다.`]);
-    if (missing.length) { const names = missing.map(([, n]) => n).join('와 '); more.push(['note', `${names}${particle(names, ['이', '가'])} 이 PC에 없습니다. 사무실 직원으로 쓰려면 구독 방의 계정 관리에서 설치하고 로그인합니다.`]); }
+    if (ready.length) more.push(['note', `AI 직원은 이 PC의 ${ready.map(([, n]) => n).join('와 ')}로 일합니다.`]);
+    if (missing.length) { const names = missing.map(([, n]) => n).join('와 '); more.push(['note', `${names}${particle(names, ['이', '가'])} 이 PC에 없습니다. AI 직원으로 쓰려면 구독 방의 계정 관리에서 설치하고 로그인합니다.`]); }
   }
   more.push(['note', '로그인은 자격 파일이 있는지만 보고 내용은 읽지 않습니다.']);
   return row('tools', '도구', mid, more);

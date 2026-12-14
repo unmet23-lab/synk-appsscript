@@ -134,7 +134,7 @@ export function createOssRoom({ api = null, changed = () => {}, hidden = () => f
           if (!id) return true;
           if (!where) { st.live = '우리 일 어디에 쓸지 한 줄 적어 주세요.'; changed(); return true; }
           st.dlgWhere = where;
-          const res = await act('plan', { provider: provider(), repo: id, where }, `${st.deptName || '이 부서'}에 계획을 맡겼습니다. 답은 사무실의 업무 카드에 옵니다.`);
+          const res = await act('plan', { provider: provider(), repo: id, where }, `${st.deptName || '이 부서'}에 계획을 맡겼습니다. 답은 AI 직원의 업무 카드에 옵니다.`);
           if (res && res.ok !== false) { st.planned = new Set([...st.planned, id]); st.dlg = null; changed(); }
           return true;
         }

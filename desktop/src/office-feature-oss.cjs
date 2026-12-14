@@ -480,7 +480,7 @@ async function run(spec, hooks, tools) {
   const failed = async (reason, extra = {}) => {
     await write({ ...base, ...extra, status: 'failed', reason });
     const say = { COLLECT: extra.proxy ? '이 PC는 프록시를 거쳐 인터넷에 나가 읽지 못했습니다.' : 'GitHub와 허깅페이스에 닿지 못했습니다.', TIMEOUT: '조사가 20분을 넘겨 멈췄습니다.', AI: '조사관이 답하지 못했습니다.', ABOUT_EMPTY: '우리 일을 먼저 적어 주세요.', BROKEN: '설정 파일을 읽지 못했습니다.' }[reason];
-    return { summary: say || '이번에는 조사하지 못했습니다.', ref: id, alert: false };
+    return { summary: say || '이번에는 조사하지 못했습니다.', ref: id, alert: false, counted: false, missed: reason };
   };
   const late = () => clock() - started > RUN_MS;
   const turnMs = () => Math.max(1000, Math.min(TURN_MS, RUN_MS - (clock() - started)));
@@ -515,7 +515,7 @@ async function run(spec, hooks, tools) {
     const record = { ...base, status: 'ok', reason: null, collected: collectedNow(), filtered: filt.filtered, hot: [], shortlist: [], fit: [], dropped: [], summary: '모은 후보가 모두 걸러져 이번에는 권할 것이 없습니다.' };
     // 캐시를 못 써도 「권할 것이 없다」는 결과는 남긴다(GPT 다시 검수 GA4)
     if (!await write(record, async () => { await store.writeJson(f.d, 'cache.json', fetcher.prune(), live).catch(() => {}); })) return failed('TIMEOUT');
-    return { summary: record.summary, ref: id, alert: false };
+    return { summary: record.summary, ref: id, alert: false, counted: true, missed: null };
   }
 
   // 3. 고르기
@@ -621,7 +621,7 @@ async function run(spec, hooks, tools) {
     await store.writeJson(f.d, 'state.json', stateOut(s, { done: healed ? id : s.done, ...(stateReset ? { reset: day } : {}) }));
   });
   if (!wrote) return failed('TIMEOUT');
-  return { summary: record.summary, ref: id, alert: fit.length > 0 };
+  return { summary: record.summary, ref: id, alert: fit.length > 0, counted: true, missed: null };
 }
 
 module.exports = { id: 'oss', name: '오픈소스',

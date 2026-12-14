@@ -682,7 +682,7 @@ function officeQuota(provider,at){
 function officeTasks(){
   if(!officeTaskSource)return null;
   if(!officeEmployeeTasks)officeEmployeeTasks=writeGuard.outside(()=>createTaskRuntime({userData:app.getPath('userData'),current:()=>officeLoginOf(accountStatus()),office,model:loadOfficeModel,changed:()=>sendDesktop('synk:office-changed'),mailOptions:{secrets:subscriptionSecrets,openExternal:url=>shell.openExternal(url),bundledSendClients:runtime.mailSend||null,
-    briefReady:mailReportReady},featureOptions:{designCatalog:runtime.clientId==='platform'&&!smoke?designCatalog():null,pick:officePickFiles,reveal:officeReveal,quota:officeQuota,chooseFolder:officeChooseFeatureFolder,saveFile:officeSaveFeatureFile,readCountry:createMarketDemandReader(),openExternal:url=>smoke?Promise.reject(new Error('SMOKE')):shell.openExternal(url),workflowModel:(account,nodeId)=>solioWorkflow().assignedModel(account,nodeId)},getUserPolicy:account=>solioUserPrefs().executionPolicy(account)}));
+    briefReady:mailReportReady},featureOptions:{localeCountry:()=>app.getLocaleCountryCode(),designCatalog:runtime.clientId==='platform'&&!smoke?designCatalog():null,pick:officePickFiles,reveal:officeReveal,quota:officeQuota,chooseFolder:officeChooseFeatureFolder,saveFile:officeSaveFeatureFile,readCountry:createMarketDemandReader(),openExternal:url=>smoke?Promise.reject(new Error('SMOKE')):shell.openExternal(url),workflowModel:(account,nodeId)=>solioWorkflow().assignedModel(account,nodeId)},getUserPolicy:account=>solioUserPrefs().executionPolicy(account)}));
   return officeEmployeeTasks;
 }
 // 기능(사업계획서 등)의 파일은 본체가 고르기 창으로 받는다. 화면은 경로를 보내지 않는다(사업계획서_설계.md 2절)
@@ -2137,6 +2137,8 @@ function createWindow(){
     'synk:office-mail-open':(task,item)=>officeCall((_s,a)=>officeTasks()?.mail?.openResult(a,task,item)??{ok:false,code:'NOT_AVAILABLE'}),
     'synk:office-mail-more':(task,provider,page)=>officeCall((_s,a)=>officeTasks()?.mail?.moreMail(a,task,provider,page)??{ok:false,code:'NOT_AVAILABLE'}),
     'synk:office-task-action':(id,action,text)=>officeCall((_service,account)=>action==='mailDraft'?officeMailDraft(account,id):(officeTasks()?.action(account,id,action,text)??{ok:false,code:'NOT_AVAILABLE'})),
+    'synk:solio-collect-snapshot':()=>officeCall((_s,a)=>officeTasks()?.collect?.snapshot(a)??{ok:false,code:'NOT_AVAILABLE'}),
+    'synk:solio-collect-act':input=>officeCall((_s,a)=>officeTasks()?.collect?.act(a,input?.action,input)??{ok:false,code:'NOT_AVAILABLE'}),
     'synk:office-feature-snapshot':(feature,departmentId)=>officeCall((_service,account)=>officeReports()?.features?.snapshot(account,{feature,departmentId})??{ok:false,code:'NOT_AVAILABLE'}),
     'synk:office-feature-action':(feature,departmentId,action,args)=>officeCall((_service,account)=>officeReports()?.features?.act(account,{feature,departmentId,action,args},()=>officeSameLogin(account))??{ok:false,code:'NOT_AVAILABLE'}),
     'synk:office-watch':on=>officeCall((service,account)=>service.watch(on===true,account)),

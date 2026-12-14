@@ -9,6 +9,11 @@ export const PLACE_LABEL = Object.freeze({ oneclick: '오늘', setup: '내 AI �
 export const SETUP_ROOMS = Object.freeze(['design-canon', 'design-brand', 'design-refs', 'design-mcp']);
 export const SETUP_WINDOWS = Object.freeze(['motif', 'export']);
 export const SETUP_FIRST = 'design-canon';
+/* 솔리오가 사업계획서 정본으로 자료를 모으는 가상 자리(2026-12-14 메뉴 정리 2단계 3-1절). 사람이 만든 부서 번호는 무작위 12자라 겹치지 않는다.
+   이 자리의 업무와 결과는 AI 직원 방에 서지 않고, 내 AI 세팅의 정본 방 아래 「모은 자료」가 보인다 */
+export const SOLIO_SEAT = 'solio';
+export const isSolioTask = t => !!t && typeof t === 'object' && t.departmentId === SOLIO_SEAT;
+export const COLLECT_NAME = Object.freeze({ contests: '지원사업과 공모전', competitors: '경쟁사 소식', 'market-demand': '시장 수요', oss: '쓸 만한 오픈소스' });
 /* 메뉴와 찾기에서 뺀 옛 디자인실 방. 코드와 자료는 그대로이고, 그 열쇠로 오면 사업계획서 정본으로 간다 */
 export const SETUP_DROPPED = Object.freeze(['design-studio', 'design-pack']);
 export const SETUP_LABEL = Object.freeze({

@@ -33,7 +33,7 @@ import { josa, whenWords } from './solio-today.mjs';
 import { OFFICE_CHAT_ALL, officeChatContacts, officeChatFirst, officeChatPanes, officeChatKeyOk, officeChatDepartment, officeTaskChatKey } from './office-chat-model.mjs';
 import { officeGreets } from './office-greet.mjs';
 
-export const OFFICE_NAME = '사무실';
+export const OFFICE_NAME = 'AI 직원';
 /* 방이 보이는 동안 분 글을 다시 쓰는 사이, 솔리오가 보이는 동안 오브제의 느낌표를 맞추려고 다시 읽는 사이, 바뀜 알림을 모으는 시간(ms).
    desk: 남은 책상을 거두기까지 기다리는 시간. 세션이 오갈 때마다 책상이 놓였다 빠지며 사무실이 들썩이지 않게 한다(책상 설계 검토 P1-2) */
 export const OFFICE_TIMING = Object.freeze({ clock: 15000, poll: 60000, changed: 250, desk: 180000 });
@@ -50,7 +50,7 @@ export const OFFICE_CODE_SAY = Object.freeze({
   LIMIT: '더 넣을 수 없습니다. 부서는 24개, 보는 폴더는 8개까지입니다.',
   LOOK_LIMIT: '꾸민 자리가 너무 많습니다. 다른 자리의 모자나 이름을 지운 뒤 다시 해 주세요.',
   NOT_FOUND: '그 부서나 세션을 찾지 못했습니다. 화면을 다시 읽었습니다.',
-  NOT_ALLOWED: '이 계정에서는 사무실을 고칠 수 없습니다.',
+  NOT_ALLOWED: '이 계정에서는 AI 직원 설정을 고칠 수 없습니다.',
   SIGN_IN_REQUIRED: '로그인을 확인하는 중이라 저장하지 않았습니다. 잠시 뒤 다시 해 주세요.',
   AUTH_CHANGED: '로그인이 바뀌어 저장하지 않았습니다.',
   VALUE: '적은 값을 확인해 주세요.',
@@ -299,7 +299,7 @@ export function officeCapacityRow({ pc = null, subscriptions = {}, manualCap = n
   const note = ui.notes?.get?.('cap') || '';
   const c = countableCapacity(pc, subscriptions, manualCap);
   if (!c) {
-    return { key: 'cap', gap: true, nm: '수용 인원', mid: '이 PC의 프로세서와 메모리를 아직 읽지 못했습니다', val: '', when: '', label: rowLabel(['수용 인원', '이 PC의 프로세서와 메모리를 아직 읽지 못했습니다']), more: [['note', '사무실을 열어 두면 곧 다시 읽습니다.'], ['live', note]] };
+    return { key: 'cap', gap: true, nm: '수용 인원', mid: '이 PC의 프로세서와 메모리를 아직 읽지 못했습니다', val: '', when: '', label: rowLabel(['수용 인원', '이 PC의 프로세서와 메모리를 아직 읽지 못했습니다']), more: [['note', 'AI 직원 화면을 열어 두면 곧 다시 읽습니다.'], ['live', note]] };
   }
   const cores = Math.max(1, Math.floor(Number(pc.cores))), mem = c.memKnown ? Math.round(Math.max(0, Number(pc.totalMemGb))) : null;
   const resting = officeResting(c);
@@ -348,7 +348,7 @@ export function officeSettingsRow({ view = 'tilted', roots = {}, ui = {} } = {})
   const shown = view === 'top' ? '위에서' : '비스듬히';
   const more = [
     ['pick', '그림 각도', [['비스듬히', 'tilted'], ['위에서', 'top']], view === 'top' ? 'top' : 'tilted', '', 'view'],
-    ['note', '같은 사무실을 보는 각도입니다. 고른 각도는 다음에 열 때도 그대로입니다.'],
+    ['note', '같은 AI 직원 방을 보는 각도입니다. 고른 각도는 다음에 열 때도 그대로입니다.'],
     ...claude.map(dir => ['row', 'Claude Code', String(dir), addedOf(dir) != null ? ['빼기', 'root-remove', String(addedOf(dir)), ui.busy ? 'off' : ''] : '', '']),
     ...resting.map(dir => ['row', 'Claude Code', String(dir) + ' · 지금은 보지 않음', ['빼기', 'root-remove', String(dir), ui.busy ? 'off' : ''], '']),
     ...(resting.length ? [['note', '「지금은 보지 않음」은 구독 방의 계정 폴더이거나, 2초 안에 답하지 않거나 실제 위치를 알 수 없는 폴더입니다.']] : []),
@@ -382,7 +382,7 @@ function featureTask(tasks, feature, departmentId) {
   return (Array.isArray(tasks) ? tasks : []).filter(t => t?.feature === feature && t.departmentId === departmentId).sort((a, b) => b.updatedAt - a.updatedAt)[0] || null;
 }
 /* ── 부서의 책상(솔리오_사무실책상_20261125/README.md) ── 판의 값에, 손님이 눌러 아직 판에 오지 않은 값(ui.deskWant)을 얹는다 */
-export const OFFICE_FINISHES = Object.freeze([['office', '사무실과 같게'], ['black', '검정'], ['walnut', '호두나무']]);
+export const OFFICE_FINISHES = Object.freeze([['office', 'AI 직원 방과 같게'], ['black', '검정'], ['walnut', '호두나무']]);
 const finishWord = id => (OFFICE_FINISHES.find(([k]) => k === id) || OFFICE_FINISHES[0])[1];
 function deskOf(d, ui) {
   const desk = { ...(d?.desk && typeof d.desk === 'object' ? d.desk : {}), ...(ui?.deskWant?.get?.(d?.id) || {}) };
@@ -933,7 +933,7 @@ export function createOfficeRoom({ api = null, rulesApi = null, communityApi = n
           st.deskSeq += 1;
           changed();
         }
-        return after(key, res, field === 'size' ? `${value}인 책상으로 바꿨습니다.` : field === 'count' ? `책상을 ${ro(countWord(value))} 정했습니다.` : value === null ? '사무실과 같은 재질로 되돌렸습니다.' : `${finishWord(value)} 책상으로 바꿨습니다.`);
+        return after(key, res, field === 'size' ? `${value}인 책상으로 바꿨습니다.` : field === 'count' ? `책상을 ${ro(countWord(value))} 정했습니다.` : value === null ? 'AI 직원 방과 같은 재질로 되돌렸습니다.' : `${finishWord(value)} 책상으로 바꿨습니다.`);
       }
       case 'cap-mode': {
         if (arg === 'manual') { st.grps.add('cap:manual'); focusReq = ask({ key, field: 'cap' }); changed(); return true; }

@@ -4,6 +4,7 @@
 //   구독 스냅숏(읽은 때 check.at, 다음 초기화 resetsAt) · 「한 번에 처리」에서 사람이 끝낸 일(이 PC의 기록 fin)
 // 늦은 시각이 위다. 여섯을 넘으면 화면이 「끝낸 일 모두 보기」로 접는다(FINISHED_SHOWN).
 import { solioTaskWords } from './solio-queue.mjs';
+import { isSolioTask, COLLECT_NAME } from './solio-places.mjs';
 import { classifyCodexTask } from './office-task-room.mjs';
 import { bizplanLine } from './office-bizplan-model.mjs';
 import { ossLine } from './office-oss-model.mjs';
@@ -32,6 +33,12 @@ export function officeDone(snap, now, when = today) {
     const at = timeOf(t.updatedAt);
     if (!when(at, now)) continue;
     const key = 'task:' + t.id;
+    // 솔리오가 정본으로 모은 일(메뉴 정리 2단계 3-8절). 정말 읽은 회차만 남기고, 누르면 모은 자료를 연다
+    if (isSolioTask(t)) {
+      const name = Object.hasOwn(COLLECT_NAME, t.feature) ? COLLECT_NAME[t.feature] : '';
+      if (name && t.featureCounted === true) out.push({ key, at, where: '솔리오', say: `${eul(name)} 모았습니다.`, go: { room: 'collect' } });
+      continue;
+    }
     // 기능 일(사업계획서 · 조사관)은 그 방의 줄과 같은 첫 문장을 쓴다. 답이 비어 읽지 못하면 넣지 않는다
     if (t.feature === 'bizplan' || t.feature === 'oss') {
       let line = '';
@@ -85,7 +92,7 @@ function subsDone(snap, now) {
 /* 「한 번에 처리」에서 사람이 끝낸 일(컨트롤러가 이 PC에 적은 기록) */
 function humanDone(fin, now) {
   return (Array.isArray(fin) ? fin : []).filter(f => f && typeof f.say === 'string' && f.say.trim() && today(timeOf(f.at), now))
-    .map(f => ({ key: 'fin:' + f.key + ':' + f.at, at: timeOf(f.at), where: typeof f.where === 'string' ? f.where : '', say: f.say }));
+    .map(f => ({ key: 'fin:' + f.key + ':' + f.at, at: timeOf(f.at), where: typeof f.where === 'string' ? (f.where === '사무실' ? 'AI 직원' : f.where) : '', say: f.say }));
 }
 
 /* 오늘 끝낸 일 모두. 늦은 시각이 위이고, 같은 때면 열쇠 차례다. 줄마다 「09:40」 꼴의 시각을 붙인다 */

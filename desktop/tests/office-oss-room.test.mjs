@@ -277,7 +277,7 @@ test('방: 화면 글은 사무실 판의 부서 이름을 쓴다. 이름을 바
   assert.equal(room.scene(null, { deptName: '마케팅부' }).say[1], '맨 위 것부터 읽고, 쓸 만하면 마케팅부에 계획을 맡기세요.');
   await room.handle({ act: 'oss-plan-open', arg: 'gh:a/one' });
   await room.handle({ act: 'oss-plan-send', fields: { 'plan-where': '상품 영상 편집' } });
-  assert.equal(room.scene(null, { deptName: '마케팅부' }).live, '마케팅부에 계획을 맡겼습니다. 답은 사무실의 업무 카드에 옵니다.');
+  assert.equal(room.scene(null, { deptName: '마케팅부' }).live, '마케팅부에 계획을 맡겼습니다. 답은 AI 직원의 업무 카드에 옵니다.');
 });
 
 test('부서 줄: 한 번 쓴 부서는 이름을 바꿔도 「오픈소스」 줄이 남고, 사업계획서는 이름으로만 선다', async () => {

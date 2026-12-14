@@ -523,8 +523,8 @@ export function bizplanScene(snap, task, ui = {}, { departments = [], deptName =
   const depts = departments.filter(d => d && d.id !== ui.departmentId).map(d => ({ id: d.id, name: d.name }));
   if (!snap || snap.ok === false) {
     if (snap?.ok === false && snap.code !== 'NOT_AVAILABLE')
-      return { stage: 'error', head: ['사업계획서 기록을 읽지 못했습니다.', '기록 지우기를 누르면 처음부터 할 수 있습니다. 계획서와 회사 자료 파일은 그대로 둡니다.'], back: '← 사무실', live: ui.live || '', busy: ui.busy || null, clearAsk: !!ui.clearAsk };
-    return { stage: 'loading', head: [snap?.code === 'NOT_AVAILABLE' ? '이 판에서는 사업계획서 기능을 쓸 수 없습니다.' : '사업계획서를 여는 중입니다.', ''], back: '← 사무실', live: ui.live || '' };
+      return { stage: 'error', head: ['사업계획서 기록을 읽지 못했습니다.', '기록 지우기를 누르면 처음부터 할 수 있습니다. 계획서와 회사 자료 파일은 그대로 둡니다.'], back: '← AI 직원', live: ui.live || '', busy: ui.busy || null, clearAsk: !!ui.clearAsk };
+    return { stage: 'loading', head: [snap?.code === 'NOT_AVAILABLE' ? '이 판에서는 사업계획서 기능을 쓸 수 없습니다.' : '사업계획서를 여는 중입니다.', ''], back: '← AI 직원', live: ui.live || '' };
   }
   const read = snap.read;
   const running = task && ['queued', 'running', 'terminal', 'paused'].includes(task.status);
@@ -535,7 +535,7 @@ export function bizplanScene(snap, task, ui = {}, { departments = [], deptName =
   // 짓기 설정(설계 14.4): 쓰임(요약본 · 제출본)과 셈한 숫자. 만들기 단추 옆 메뉴에서 고른다
   const make = { use: snap.list?.settings?.use === 'submit' ? 'submit' : 'summary', calc: snap.list?.settings?.calc === true, paper: snap.list?.settings?.paper === 'dark' ? 'dark' : 'white' };
   const base = {
-    back: '← 사무실', provider, privacy: privacyLine(provider, others), live: ui.live || '', busy: ui.busy || null,
+    back: '← AI 직원', provider, privacy: privacyLine(provider, others), live: ui.live || '', busy: ui.busy || null,
     list: snap.list, broken: !!snap.broken || !!snap.draft?.broken, planChanged: !!snap.planChanged && !running && snap.read?.status !== 'failed',
     criteria: { mode: ui.criteriaMode || snap.list.criteria.mode, text: ui.criteriaText ?? snap.list.criteria.text, open: !!ui.criteriaOpen },
     clearAsk: !!ui.clearAsk, menu: ui.menu || null, marks, make,

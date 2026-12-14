@@ -2205,8 +2205,8 @@ function officeFake(answer) {
 
 test('사무실 stands last, only when the main process answers available:true, and an app without the bridge has no object', async t => {
   const cases = [
-    [{ office: officeFake(officeBoard()) }, ['subs', 'office'], ['구독', '사무실']],
-    [{ office: officeFake(officeBoard()), visits: readFake(visible()), health: readFake(healthy()) }, ['subs', 'visits', 'health', 'office'], ['구독', '방문자 분석', '계정 건강', '사무실']],
+    [{ office: officeFake(officeBoard()) }, ['subs', 'office'], ['구독', 'AI 직원']],
+    [{ office: officeFake(officeBoard()), visits: readFake(visible()), health: readFake(healthy()) }, ['subs', 'visits', 'health', 'office'], ['구독', '방문자 분석', '계정 건강', 'AI 직원']],
     [{ office: officeFake({ ok: true, available: false }), visits: readFake(visible()) }, ['subs', 'visits'], ['구독', '방문자 분석']],
     [{ office: officeFake({ ok: true, available: false }) }, [], []],
     [{}, [], []],
@@ -3088,7 +3088,7 @@ test('한 번에 처리: 메일에 넣어 열기 falls back to copying when the 
   h.view.copyText = async () => false;
   h.face.handle('todo-act', 'mail');
   await settle();
-  assert.equal(todo().card.note, '메일 프로그램을 열지 못했습니다. 사무실에서 초안을 열어 보내 주세요.');
+  assert.equal(todo().card.note, '메일 프로그램을 열지 못했습니다. AI 직원에서 초안을 열어 보내 주세요.');
   assert.equal(todo().card.key, 'quote:q1', '열지 못한 답장은 끝낸 것이 아니다');
 });
 
@@ -4731,6 +4731,30 @@ async function officeSweepFinished(h, tries = 600) {
   for (let i = 0; i < tries; i++) { if (officeRoom(h)?.officeCockpit?.phase === 'done') return officeRoom(h).officeCockpit; await tick(); await new Promise(r => setTimeout(r, 2)); }
   assert.fail('사무실 최신화가 끝나지 않았습니다: ' + JSON.stringify(officeRoom(h)?.officeCockpit?.phase));
 }
+
+test('카본 화면 검수 B2: 판만 다시 읽는 시스템 건강이 끝 시간을 넘기면 사무실 원클릭 05 줄은 양호가 아니라 확인 필요다', async t => {
+  let hang = false;
+  const snap = () => ({ ok: true, available: true, summary: { version: 1, latest: { at: new Date(Date.now() - 3600e3).toISOString(), day: '2026-12-06' }, trend: [], runs: [] } });
+  // 재기 도구가 없는 PC라 판만 다시 읽는다. 다시 읽기의 끝 시간(10초)만 곧바로 넘긴다
+  const rsiHealth = { snapshot: () => (hang ? new Promise(() => {}) : Promise.resolve(snap())) };
+  const timeout = (fn, ms) => setTimeout(fn, ms === 10000 ? 0 : ms > 5000 ? 60000 : 0);
+  const h = harness(t, { storage: memoryStorage({ [ORB_RETURNING_KEY]: '1' }), options: { rsiHealth }, env: { setTimeout: timeout } });
+  await settle();
+  h.face.setState(signedIn());
+  await settle(24);
+  h.face.handle('seg', 'office');
+  await settle(24);
+  h.face.handle('oneclick-sweep', 'office');
+  const first = await officeSweepFinished(h);
+  assert.notEqual(first.rows.find(r => r.key === 'rsi').tone, 'warn', '답하는 판은 확인 필요가 아니다');
+  hang = true;
+  h.face.handle('oneclick-sweep', 'office');
+  // 오늘 회차는 점검실을 먼저 돌고 사무실로 넘어온다. 사무실 칸이 도는 것을 본 뒤 끝을 기다린다
+  for (let i = 0; i < 600 && officeRoom(h)?.officeCockpit?.phase !== 'running'; i++) { await tick(); await new Promise(r => setTimeout(r, 2)); }
+  const done = await officeSweepFinished(h);
+  const row = done.rows.find(r => r.key === 'rsi');
+  assert.deepEqual([row.tone, row.word], ['warn', '확인 필요']);
+});
 
 test('GA7: 사이트 생존 점검이 BROKEN으로 답하면 사무실 원클릭 03 줄은 등록 전이 아니라 목록 손상이다', async t => {
   const siteProbe = {

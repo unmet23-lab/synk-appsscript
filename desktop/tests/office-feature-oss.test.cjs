@@ -117,6 +117,7 @@ test('2단계: 고르고 README를 읽고 쓴 것 가운데 인용이 맞는 것
   await act(s, 'about-save', ABOUT);
   const log = [];
   const out = await s.features.run(spec(s), hooks(), { turn: turnWith({ pick: pickAll, write: goodWrite, log }), providers: ['claude'], httpGet: s.net.get, now: () => NOW });
+  assert.deepEqual([out.counted,out.missed],[true,null]);
   assert.equal(out.summary, '우리 일에 쓸 만한 것이 넷 있습니다. 하나는 이 PC에서 무겁습니다.');
   assert.equal(out.alert, true);
   // 고르기의 꼴: hot은 모든 후보, shortlist는 권할 수 있는 후보. 거른 것(치트)은 어디에도 없다
@@ -241,6 +242,7 @@ test('모으지 못함: 다섯 곳을 모두 못 읽으면 AI를 부르지 않�
   const down = async () => { throw Object.assign(new Error('NET'), { code: 'NET' }); };
   const out = await s.features.run(spec(s), hooks(), { turn: async () => { asked++; return {}; }, httpGet: down, now: () => NOW, env: { HTTPS_PROXY: 'http://proxy:8080' } });
   assert.equal(asked, 0);
+  assert.deepEqual([out.counted,out.missed],[false,'COLLECT']);
   assert.equal(out.summary, '이 PC는 프록시를 거쳐 인터넷에 나가 읽지 못했습니다.');
   const v = await snap(s);
   assert.deepEqual([v.last.reason, v.last.proxy], ['COLLECT', true]);

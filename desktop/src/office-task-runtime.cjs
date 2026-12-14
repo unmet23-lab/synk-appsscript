@@ -11,6 +11,7 @@ const {ID:MEMBER}=require('./site-visits.cjs');
 const {openTaskConsole}=require('./office-task-console.cjs');
 const {runClaude}=require('./office-task-claude.cjs');
 const {claudeSubscriber,readSubscriber}=require('./office-task-claude-hook.cjs');
+const {SOLIO_DEPT_ID,COLLECT_FEATURES,createOfficeFeatures}=require('./office-features.cjs');
 const {createOfficeTasks}=require('./office-tasks.cjs');
 const {PERMISSION_MODES}=require('./solio-user-prefs.cjs');
 const fail=code=>Object.assign(new Error(code),{code});
@@ -220,7 +221,7 @@ function createTaskRuntime({userData,current,office,model,changed,mailOptions,fe
     clients:()=>mailSendModule.readSendClients(undefined,process.env,mailOptions.bundledSendClients||null),readOnlyClients:mailOptions.readOnlyClients||require('./office-mail-vault.cjs').readGmailClientState}):null;
   const isCurrent=a=>{const live=current();return !!live&&a?.synk_user_id===live.synk_user_id&&a.sessionGeneration===live.sessionGeneration;};
   const quota=featureOptions.quota|| (async()=>({}));
-  const features=require('./office-features.cjs').createOfficeFeatures({userData,tasks:()=>tasks,pick:featureOptions.pick,reveal:featureOptions.reveal,chooseFolder:featureOptions.chooseFolder,saveFile:featureOptions.saveFile,readCountry:featureOptions.readCountry,workflowModel:featureOptions.workflowModel,designCatalog:featureOptions.designCatalog||null,
+  const features=createOfficeFeatures({userData,collectTick:a=>collect.tick(a),tasks:()=>tasks,pick:featureOptions.pick,reveal:featureOptions.reveal,chooseFolder:featureOptions.chooseFolder,saveFile:featureOptions.saveFile,readCountry:featureOptions.readCountry,workflowModel:featureOptions.workflowModel,designCatalog:featureOptions.designCatalog||null,
     mailBrief:mailOptions?async a=>({...await mail.briefScope(a),secrets:mailOptions.secrets,
       ready:partial=>{if(isCurrent(a)){changed?.();mailOptions.briefReady?.(partial);}}}):null,
     mailConnected:async a=>{const s=await mail?.snapshot(a);return !!s?.providers?.some(p=>p.connected&&!p.reconnect);},authorized,isCurrent,quota,
@@ -229,10 +230,12 @@ function createTaskRuntime({userData,current,office,model,changed,mailOptions,fe
     fetchInquiries:async(a,channel,{knownIds=[],deprioritizeIds=[]}={})=>channel==='mail'&&mail?
       mail.recentInbox(a,{after:new Date(Date.now()-3*86_400_000).toISOString().slice(0,10),limit:10,knownIds,deprioritizeIds,signal:AbortSignal.timeout(60_000)}):null,
     departments:async a=>{const s=await (await office()).snapshot(a);return s?.available&&Array.isArray(s.departments)?s.departments:[];}});
-  async function context(a,departmentId,{folder=true}={}){
+  async function context(a,departmentId,{folder=true,feature}={}){
     const s=await (await office()).snapshot(a);
     if(!s?.available)return {ok:false,code:'NOT_ALLOWED'};
-    const dept=departmentId===null?null:s.departments.find(d=>d.id===departmentId);
+    const dept=departmentId===SOLIO_DEPT_ID
+      ? (folder===false&&COLLECT_FEATURES.includes(feature)?{name:'솔리오'}:null)
+      : departmentId===null?null:s.departments.find(d=>d.id===departmentId);
     if(departmentId!==null && !dept)return {ok:false,code:'FOLDER'};
     if(!folder){
       // 기능 업무: 부서가 있는지와 수용 인원만 본다. 부서 폴더를 쓰지 않는다(설계 검토 11)
@@ -253,7 +256,7 @@ function createTaskRuntime({userData,current,office,model,changed,mailOptions,fe
     }
     const role=await roleWithRules(a,dept,()=>policy);
     const mode=policy&&typeof policy==='object'&&PERMISSION_MODES.includes(policy.permissionMode)?policy.permissionMode:null;
-    return {ok:true,cwd,name:dept?.name||'사무실',role,cap,toolCaps,...(mode?{permissionMode:mode}:{})};
+    return {ok:true,cwd,name:dept?.name||'AI 직원',role,cap,toolCaps,...(mode?{permissionMode:mode}:{})};
   }
   async function run(spec,hooks){
     const env=employeeEnv(process.env), base=path.join(userData,'OfficeTaskRuns');
@@ -288,9 +291,10 @@ function createTaskRuntime({userData,current,office,model,changed,mailOptions,fe
   }
   const mail=mailOptions?require('./office-mail.cjs').createOfficeMail({...mailOptions,userData,current,authorized,changed}):null;
   tasks=createOfficeTasks({userData,current,authorized,context,run,mail,changed,quota});
+  const collect=require('./solio-collect.cjs').createSolioCollect({features,tasks,userData,quota,changed,localeCountry:featureOptions.localeCountry});
   const clock=guard.outside(()=>require('./office-features-due.cjs').createFeatureClock({account:current,available:authorized,tick:a=>guard.tick({member:a?.synk_user_id,product:'office',compartment:'company'},()=>features.tick(a))}));
   const close=tasks.close,accountChanged=tasks.accountChanged;
   // 로그인이 바뀌면 진행 중인 발송 동의와 발송도 바로 멈춘다
-  return Object.assign(tasks,{features,mailSend,accountChanged(next){mailSend?.accountChanged(next);accountChanged(next);},close(){mailSend?.close();clock.close();close();}});
+  return Object.assign(tasks,{features,collect,mailSend,accountChanged(next){mailSend?.accountChanged(next);accountChanged(next);},close(){mailSend?.close();clock.close();collect.close();close();}});
 }
 module.exports={enabled,createTaskRuntime,roleWithRules,featureRun,employeeEnv,claudeSubscriber,native,taskDirectory,ownsWorkers,supportsPromptGuard,supportsSchema};

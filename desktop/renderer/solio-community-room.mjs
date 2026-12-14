@@ -362,7 +362,7 @@ export function createSolioCommunityRoom({ api = null, changed = () => {}, copy 
       }
       // 사무실 기능을 사용할 수 없는 계정(available: false)은 「부서 없음」으로 오인하지 않는다
       if (r.available === false) {
-        m.departments = []; m.deptsLoading = false; m.deptsError = '이 계정에서는 사무실 부서 기능을 사용할 수 없습니다.';
+        m.departments = []; m.deptsLoading = false; m.deptsError = '이 계정에서는 AI 직원 부서 기능을 사용할 수 없습니다.';
         changed();
         return null;
       }
@@ -1187,7 +1187,7 @@ export function createSolioCommunityRoom({ api = null, changed = () => {}, copy 
           if (my !== gen) return true;
           st.busy = null;
           if (!ok && st.open) {
-            const msg = '부서 규칙 화면을 열지 못했습니다. 사무실에서 그 부서를 골라 열어 주세요.';
+            const msg = '부서 규칙 화면을 열지 못했습니다. AI 직원에서 그 부서를 골라 열어 주세요.';
             st.live = msg;
             if (st.modal === m) m.error = msg;
           }
@@ -1205,7 +1205,7 @@ export function createSolioCommunityRoom({ api = null, changed = () => {}, copy 
           if (ok) {
             if (st.modal === m) { importSeq += 1; st.modal = null; }
           } else if (st.open) {
-            const msg = '부서 만들기 화면을 열지 못했습니다. 사무실에서 직접 부서를 만들어 주세요.';
+            const msg = '부서 만들기 화면을 열지 못했습니다. AI 직원에서 직접 부서를 만들어 주세요.';
             st.live = msg;
             if (st.modal === m) m.error = msg;
           }

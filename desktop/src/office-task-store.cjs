@@ -5,6 +5,7 @@ const path = require('node:path');
 const { randomUUID,createHash } = require('node:crypto');
 const { ID: MEMBER } = require('./site-visits.cjs');
 
+const {COLLECT_FEATURES} = require('./office-features.cjs');
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const PROVIDERS = ['claude', 'codex'];
 const STATES = ['queued', 'paused', 'running', 'terminal', 'completed', 'interrupted', 'failed'];
@@ -77,7 +78,8 @@ function baseTask(row) {
   const visibleAnswer=provider==='codex' && row.viaTerminal===true && reason!=='MEMBER_RESULT'?'':answer;
   return { id, provider, departmentId, departmentName, prompt, previousId, status, answer:visibleAnswer, reason, createdAt, updatedAt, viaTerminal:row.viaTerminal===true,...(row.mailSearch===false?{mailSearch:false}:{}),
     ...(typeof row.feature==='string'?{feature:row.feature,featureKind:['read','score','compose','revise','generate'].includes(row.featureKind)?row.featureKind:'read',others:row.others===true,
-      featureRef:typeof row.featureRef==='string'?row.featureRef:null,featureAlert:row.featureAlert===true,...(row.feature==='competitors'?{trigger:row.trigger,featureCounted:row.featureCounted===true}: {})}:{}) };
+      featureRef:typeof row.featureRef==='string'?row.featureRef:null,featureAlert:row.featureAlert===true,...(COLLECT_FEATURES.includes(row.feature)
+        ?{trigger:row.trigger,featureCounted:row.featureCounted===true,featureCode:row.featureCode??null}: {})}:{}) };
 }
 
 function publicTask(row){
@@ -148,6 +150,10 @@ function createTaskStore(userData, io = fs, mail=null) {
     Object.assign(row,{status:receipt.unconfirmed?'interrupted':'completed',reason:receipt.unconfirmed?'UNCONFIRMED':null,
       answer:receipt.answer,viaTerminal:receipt.viaTerminal===true || receipt.viaTerminal==null && row.viaTerminal===true,
       sessionId:receipt.sessionId,updatedAt:receipt.updatedAt,answerFile:true});
+    if(COLLECT_FEATURES.includes(row.feature)&&typeof receipt.featureCounted==='boolean'){
+      row.featureCounted=receipt.featureCounted;
+      row.featureCode=receipt.featureCode??null;
+    }
     storedAnswers.add(member+'/'+row.id);
   }
   async function read(member,{metadataOnly=false,mailIds=null,cache=null}={}) {
@@ -286,6 +292,10 @@ function createTaskStore(userData, io = fs, mail=null) {
         const results=path.join(dir,'answers');
         await io.mkdir(results,{recursive:true,mode:0o700});
         const receipt={id:task.id,sessionId:task.sessionId,viaTerminal:task.viaTerminal===true,unconfirmed:task.reason==='UNCONFIRMED',updatedAt:task.updatedAt,answer:task.answer};
+        if(COLLECT_FEATURES.includes(task.feature)){
+          receipt.featureCounted=task.featureCounted===true;
+          receipt.featureCode=task.featureCode??null;
+        }
         await atomic(results,task.id+'.json',JSON.stringify(receipt),current);
         storedAnswers.add(k);
       }

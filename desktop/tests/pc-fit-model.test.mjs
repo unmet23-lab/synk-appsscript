@@ -61,13 +61,15 @@ test('the two top sentences name the PC and its drives (설계 5.2)', () => {
 test('the light laptop: office takes two because of memory, no graphics memory value, Claude Code and Codex are missing', () => {
   const room = pcRoom(snap(SAMPLES.light), ALL, NOW);
   const cpu = row(room, 'cpu');
-  assert.equal(cpu.val, '사무실 둘까지');
-  assert.match(notes(cpu)[0], /^그래서 사무실에서는 둘까지 함께 일합니다\. 논리 코어 4개와 메모리 8GB를 보고 정했습니다\./, 'both sides allow two');
+  assert.equal(cpu.val, 'AI 직원 둘까지');
+  assert.match(notes(cpu)[0], /^그래서 AI 직원은 둘까지 함께 일합니다\. 논리 코어 4개와 메모리 8GB를 보고 정했습니다\./, 'both sides allow two');
   assert.match(notes(row(pcRoom(snap(profile({ cpu: { cores: 24 }, mem: { totalGb: 7.8 } })), ALL, NOW), 'cpu'))[0], /둘까지 함께 일합니다\. 메모리 8GB를 보고 정했습니다\./, 'memory is the smaller side');
   assert.equal(row(room, 'gpu').mid, '그래픽 장치 1개 · 메모리 값 없음');
+  // 코어 수를 읽지 못하면 한 사람씩만 일한다고 말한다(카본 화면 검수 C1)
+  assert.equal(notes(row(pcRoom(snap(profile({ cpu: { cores: null } })), ALL, NOW), 'cpu'))[0], '수를 셀 수 없으면 AI 직원은 한 번에 한 사람씩만 일합니다. AI 직원 방의 수용 인원 줄에서 직접 정할 수 있습니다.');
   const tools = row(room, 'tools');
   assert.equal(tools.mid, '찾은 도구 없음');
-  assert.ok(notes(tools).some(n => n.startsWith('Claude Code와 Codex가 이 PC에 없습니다. 사무실 직원으로 쓰려면 구독 방의 계정 관리에서 설치하고 로그인합니다.')), notes(tools).join('|'));
+  assert.ok(notes(tools).some(n => n.startsWith('Claude Code와 Codex가 이 PC에 없습니다. AI 직원으로 쓰려면 구독 방의 계정 관리에서 설치하고 로그인합니다.')), notes(tools).join('|'));
   assert.match(notes(row(room, 'power'))[0], /배터리가 30% 아래이거나 절전 모드가 켜지면 업무 백업을 쉽니다/);
 });
 
@@ -80,14 +82,14 @@ test('the two-drive desktop: both drives as gauges, the desktop power line, the 
   assert.equal(row(room, 'power').mid, '데스크톱');
   assert.equal(notes(row(room, 'power'))[0], '배터리가 없어 전원 때문에 업무 백업을 쉬는 일은 없습니다.');
   assert.equal(row(room, 'net').mid, '유선 · 종량제 아님');
-  assert.equal(row(room, 'cpu').val, '사무실 넷까지');
+  assert.equal(row(room, 'cpu').val, 'AI 직원 넷까지');
 });
 
 test('the dev laptop: tools listed, office works with the two AI tools, a Codex login trace is missing', () => {
   const tools = row(pcRoom(snap(SAMPLES.dev), ALL, NOW), 'tools');
   assert.equal(tools.mid, 'Claude Code · Codex · VS Code · Cursor · Node · Python · Git · WSL');
   assert.deepEqual(tools.more.filter(m => m[0] === 'row').map(m => [m[1], m[2]]), [['Claude Code', '있음 · 로그인한 흔적 있음'], ['Codex', '있음 · 로그인한 흔적 없음'], ['Gemini CLI', '없음'], ['개발 도구', 'VS Code · Cursor · Node · Python · Git · WSL']]);
-  assert.ok(notes(tools).includes('사무실 직원은 이 PC의 Claude Code와 Codex로 일합니다.'));
+  assert.ok(notes(tools).includes('AI 직원은 이 PC의 Claude Code와 Codex로 일합니다.'));
 });
 
 test('C: nearly full and D: roomy: one suggestion with the Windows save-locations button; Solio does not move folders', () => {
@@ -224,20 +226,20 @@ test('the oneclick board uses the PC drives while the engine report is missing, 
 test('an account without 원클릭 and 사무실 reads only the measured values, not features it does not have (Fable 최종 P1)', () => {
   for (const [name, p] of Object.entries(SAMPLES)) {
     const room = pcRoom(snap(p), {}, NOW), all = text(room);
-    assert.doesNotMatch(all, /사무실|원클릭|업무 백업/, name);
+    assert.doesNotMatch(all, /사무실|AI 직원|원클릭|업무 백업/, name);
     assert.deepEqual(room.rows.map(r => r.key), ['disk', 'cpu', 'gpu', 'screen', 'os', 'tools'], 'power and line rows only matter for 업무 백업');
     assert.equal(row(room, 'cpu').val, '');
   }
   // 사무실만 보이는 계정은 사무실 문장만, 원클릭은 말하지 않는다
   const officeOnly = pcRoom(snap(SAMPLES.twoDrive), { features: { office: true } }, NOW);
-  assert.match(text(officeOnly), /사무실에서는 넷까지/);
+  assert.match(text(officeOnly), /AI 직원은 넷까지/);
   assert.doesNotMatch(text(officeOnly), /원클릭|업무 백업/);
 });
 
 test('a number set by hand in 사무실 wins on the board too (Fable 최종 P2-3)', () => {
   const cpu = row(pcRoom(snap(SAMPLES.twoDrive), { features: { office: true, officeCap: 6 } }, NOW), 'cpu');
-  assert.equal(cpu.val, '사무실 여섯까지 · 직접 정함');
-  assert.equal(notes(cpu)[0], '사무실에서는 직접 정한 여섯까지 함께 일합니다. 이 PC만 보면 넷입니다. 논리 코어 8개와 메모리 16GB를 보고 셈했습니다.');
+  assert.equal(cpu.val, 'AI 직원 여섯까지 · 직접 정함');
+  assert.equal(notes(cpu)[0], 'AI 직원은 직접 정한 여섯까지 함께 일합니다. 이 PC만 보면 넷입니다. 논리 코어 8개와 메모리 16GB를 보고 셈했습니다.');
 });
 
 test('the drive line draws what is left, like the oneclick bar (Fable 최종 P2-1), and graphics under 1GB is written in MB (P2-5)', () => {

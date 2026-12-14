@@ -123,7 +123,7 @@ test('picking a skin changes the floor at once with a new skinSeq, saves it, and
   h.res.saveSettings = { ok: false, code: 'NOT_ALLOWED' };
   await h.room.handle({ key: 'look', act: 'skin', arg: 'black' });
   assert.equal(h.scene().floor.skin, 'walnut', 'a refused save goes back');
-  assert.equal(live(rowOf(h.scene(), 'look')), '이 계정에서는 사무실을 고칠 수 없습니다.');
+  assert.equal(live(rowOf(h.scene(), 'look')), '이 계정에서는 AI 직원 설정을 고칠 수 없습니다.');
   const n = h.calls.length;
   await h.room.handle({ key: 'look', act: 'skin', arg: 'walnut' });
   assert.equal(h.calls.length, n, 'the skin it already wears is not saved again');

@@ -235,7 +235,7 @@ export function createCompetitorsRoom({ api = null, changed = () => {}, hidden =
           if (!text) { st.live = '맡길 글을 적어 주세요.'; changed(); return true; }
           st.draft.text = text;
           const held = st.draft;
-          const res = await act('response-submit', { text, confirm: true }, `${st.snap?.departmentName || '마케팅부'}에 대응을 맡겼습니다. 답은 사무실의 업무 카드에 옵니다.`);
+          const res = await act('response-submit', { text, confirm: true }, `${st.snap?.departmentName || '마케팅부'}에 대응을 맡겼습니다. 답은 AI 직원의 업무 카드에 옵니다.`);
           // 그사이 다른 항목의 초안을 열었으면 그 초안은 닫지 않는다
           if (okNow(res, my) && st.draft === held) { st.draft = null; changed(); }
           return true;

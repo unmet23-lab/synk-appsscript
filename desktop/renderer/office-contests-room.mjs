@@ -186,7 +186,7 @@ export function createContestsRoom({ api = null, changed = () => {}, hidden = ()
           st.busy = null;
           if (refused(res)) { refuse(res.code); return true; }
           if (!res || res.ok === false) { st.live = contestsCodeSay(res?.code); changed(); return true; }
-          st.live = `${st.snap?.departmentName || '기획부'}에 지원 준비를 맡겼습니다. 답은 사무실 업무 카드에 옵니다.`;
+          st.live = `${st.snap?.departmentName || '기획부'}에 지원 준비를 맡겼습니다. 답은 AI 직원 업무 카드에 옵니다.`;
           if (st.draft === held) clearDraft();
           changed();
           return true;

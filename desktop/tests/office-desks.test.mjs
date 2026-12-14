@@ -202,7 +202,7 @@ test('a department row carries 「책상」 with what stands now, folded until p
   assert.deepEqual(grp[2].filter(m => m[0] === 'pick').map(m => [m[1], m[3], m[5], m[2].map(([t]) => t).join(' ')]), [
     ['책상 크기', 'dmkt|3', 'desk-size', '1인 2인 3인 4인'],
     ['책상 수', 'dmkt|1', 'desk-count', '1 2 3 4 5 6'],
-    ['재질', 'dmkt|office', 'desk-finish', '사무실과 같게 검정 호두나무'],
+    ['재질', 'dmkt|office', 'desk-finish', 'AI 직원 방과 같게 검정 호두나무'],
   ]);
   assert.deepEqual(OFFICE_FINISHES.map(([k]) => k), ['office', 'black', 'walnut']);
   const open = deskRow(officeRoom(snapOf(), { grps: new Set(['d:dmkt:desk']) }, NOW), 'dmkt');
@@ -257,7 +257,7 @@ test('the words after a pick, the same value again, and values that do not exist
   assert.equal(await say('desk-size', 2), '2인 책상으로 바꿨습니다.');
   assert.deepEqual([await say('desk-count', 2), await say('desk-count', 3), await say('desk-count', 1)], ['책상을 둘로 정했습니다.', '책상을 셋으로 정했습니다.', '책상을 하나로 정했습니다.']);
   assert.equal(await say('desk-finish', 'black'), '검정 책상으로 바꿨습니다.');
-  assert.equal(await say('desk-finish', 'office'), '사무실과 같은 재질로 되돌렸습니다.');
+  assert.equal(await say('desk-finish', 'office'), 'AI 직원 방과 같은 재질로 되돌렸습니다.');
   const n = h.calls.length;
   for (const [act, v] of [['desk-size', 2], ['desk-size', 5], ['desk-size', 'x'], ['desk-count', 0], ['desk-count', 7], ['desk-finish', 'marble'], ['desk-finish', 'office']]) await h.room.handle({ key: 'd:dmkt', act, arg: 'dmkt|' + v });
   assert.equal(h.calls.length, n);

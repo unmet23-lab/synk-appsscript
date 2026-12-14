@@ -78,7 +78,7 @@ export function createOssView(host, send, doc = host.ownerDocument) {
   /* 위 줄: ← 사무실 · 조사관 · 오픈소스 · 단계 · 때 · 우리 일 · 단계 · 지금 조사 */
   function top(sc) {
     const t = el('div', 'oss-top');
-    t.append(btn('← 사무실', 'oss-close', '', 'oss-back'));
+    t.append(btn('← AI 직원', 'oss-close', '', 'oss-back'));
     const who = el('span', 'oss-who'), mini = el('span', 'oss-mini'); mini.setAttribute('aria-hidden', 'true');
     // 단계 말은 그 화면이 보이는 사실만. 결과가 없는 읽는 중 · 오류 · 깨짐 화면에는 붙이지 않는다
     const where = sc.stage === 'run' ? '조사 중' : sc.stage === 'start' ? (sc.back ? '우리 일 · 단계' : '시작 전') : sc.readLevel ? (sc.readLevel === 1 ? '가볍게 고름' : 'README까지 읽음') : '';

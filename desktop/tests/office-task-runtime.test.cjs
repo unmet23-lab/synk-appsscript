@@ -70,3 +70,33 @@ test('the default task folder is per member and an explicitly selected private a
   for(const folder of [userData,one,two,dir,path.join(department,'moved')])await assert.rejects(taskDirectory(userData,'member-one',{folder}));
   await assert.rejects(taskDirectory(userData,'../someone',null));
 });
+
+test('솔리오 자리는 폴더 없는 네 기능만 쓴다. 부서 없는 일반 업무의 기본 이름은 AI 직원이다',async t=>{
+  const userData=await fs.mkdtemp(path.join(os.tmpdir(),'solio-context-'));
+  t.after(()=>fs.rm(userData,{force:true,recursive:true}));
+  const tasksPath=require.resolve('../src/office-tasks.cjs'),runtimePath=require.resolve('../src/office-task-runtime.cjs');
+  const tasks=require.cache[tasksPath],runtime=require.cache[runtimePath];
+  const a={synk_user_id:'member_one',sessionGeneration:1};
+  let context,service;
+  try{
+    require.cache[tasksPath]={...tasks,exports:{...tasks.exports,createOfficeTasks:options=>{
+      context=options.context;return {close(){}};
+    }}};
+    delete require.cache[runtimePath];
+    service=require(runtimePath).createTaskRuntime({userData,current:()=>a,
+      office:async()=>({allowed:async()=>false,snapshot:async()=>({available:true,departments:[]})}),
+      model:async()=>({officeCapacity:()=>({cap:2,toolCaps:{claude:1}})})});
+    assert.equal(typeof service.collect.tick,'function');
+    for(const feature of ['contests','oss','competitors','market-demand']){
+      assert.deepEqual(await context(a,'solio',{feature,folder:false}),{ok:true,cwd:'',role:'',name:'솔리오',cap:2,toolCaps:{claude:1}});
+      assert.equal((await context(a,'solio',{feature,folder:true})).code,'FOLDER');
+    }
+    assert.equal((await context(a,'solio')).code,'FOLDER');
+    assert.equal((await context(a,'solio',{feature:'homepage',folder:false})).code,'FOLDER');
+    assert.equal((await context(a,null)).name,'AI 직원');
+  }finally{
+    service?.close();
+    require.cache[tasksPath]=tasks;
+    require.cache[runtimePath]=runtime;
+  }
+});

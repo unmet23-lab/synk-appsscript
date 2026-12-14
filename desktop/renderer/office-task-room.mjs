@@ -6,6 +6,28 @@ const ACTIVE_STATUSES = new Set(['queued', 'paused', 'running', 'terminal']);
 const RETRY_STATUSES = new Set(['interrupted', 'failed']);
 const STORAGE_CODES = new Set(['STORAGE', 'WRITE']);
 
+/* 업무 카드와 할 일의 부서 이름. 부서 없는 일은 이름을 바꾸기 전에 저장된 행에 「사무실」이 남아 있어도
+   화면에서는 「AI 직원」으로 읽는다(메뉴 정리 2단계 설계 4-3절). 부서가 있는 일은 저장된 이름을 그대로 쓰고,
+   이름이 없으면 받은 부서 목록(deptMap)에서 찾는다. 목록을 주지 않았거나 목록에 없는 부서(지운 부서, 아직 오지 않은 목록)도
+   번호 대신 「AI 직원」이다. 두 길(업무 카드와 할 일)이 같은 일을 같은 이름으로 말한다(카본 화면 검수 dept2 C1) */
+export function taskDeptLabel(task, deptMap = null) {
+  const noDept = task?.departmentId == null || String(task.departmentId) === '';
+  const saved = typeof task?.departmentName === 'string' ? task.departmentName.trim() : '';
+  if (saved) return noDept && saved === '사무실' ? 'AI 직원' : saved;
+  if (noDept || !(deptMap instanceof Map)) return 'AI 직원';
+  const name = deptMap.get(String(task.departmentId));
+  return typeof name === 'string' && name.trim() ? name.trim() : 'AI 직원';
+}
+
+/* 업무 카드 낭독 이름의 앞머리. 주체는 화면 글과 같다(솔리오가 맡긴 일은 「내가」로 읽지 않는다, 카본 화면 검수 A8).
+   부서 없는 일의 「AI 직원」은 장소가 아니라 일을 맡은 쪽이라 「에게」로 읽고(GPT 화면 검수 GA2),
+   견적 답장은 본체가 부서 이름을 「견적 담당」으로 저장하므로(office-quote-cards.cjs) 그 이름을 장소로 한 번 더 읽지 않는다(Fable 화면 검수 F2) */
+export function taskSpokenSubject({ quote = false, copied = false, who = 'AI 직원', at = '' } = {}) {
+  const staff = who === 'AI 직원', toWho = staff ? 'AI 직원에게' : `${who}에`;
+  if (quote) return staff || who === '견적 담당' ? `견적 담당이 ${at}에 맡은 일` : `견적 담당이 ${at}에 ${who}에서 맡은 일`;
+  return copied ? `솔리오가 ${at}에 앞의 일에 이어서 ${toWho} 맡긴 일` : `내가 ${at}에 ${toWho} 맡긴 일`;
+}
+
 const STORAGE_BLOCK_MSG = '작업 기록 저장소에 문제가 있어 새 작업을 보낼 수 없습니다.';
 const IPC_ERROR_MSG = '요청 전달 중 통신 오류가 발생했습니다. 잠시 후 다시 시도해 주세요.';
 const EMPTY_PROMPT_MSG = '작업 내용을 입력해 주세요.';

@@ -125,7 +125,7 @@ export function createMakerCore({ feature, api = null, changed = () => {}, hidde
     /* 초안을 받아 펼친다. mine(draft): 지금 보고 있는 것의 초안인가 */
     async prepare(to, args, mine) {
       const target = makerTarget(departments(), to);
-      if (!target) { tell(`${MAKER_DEPTS[to]}가 아직 없습니다. 사무실에서 ${MAKER_DEPTS[to]}를 더한 뒤 다시 눌러 주세요.`); return; }
+      if (!target) { tell(`${MAKER_DEPTS[to]}가 아직 없습니다. AI 직원에서 ${MAKER_DEPTS[to]}를 더한 뒤 다시 눌러 주세요.`); return; }
       if (st.busy) { tell('앞의 일을 하는 중입니다.'); return; }
       // 고치던 넘길 글을 새 초안으로 덮지 않는다
       if (st.handoff && (st.handoff.to === to || st.handoff.text !== st.handoff.first)) { tell('펼쳐 둔 넘길 글이 있습니다. 넘기거나 닫은 뒤 다시 눌러 주세요.'); return; }
@@ -167,7 +167,7 @@ export function createMakerCore({ feature, api = null, changed = () => {}, hidde
       if (refused(res)) { refuse(res.code); return; }
       if (!res || res.ok === false) { tell(codeSay(res?.code, 'handoff')); return; }
       if (st.handoff === held) dropHandoff();
-      tell(`${target.name}에 넘겼습니다. 답은 사무실 업무 카드에 옵니다.`);
+      tell(`${target.name}에 넘겼습니다. 답은 AI 직원 업무 카드에 옵니다.`);
     },
     base: (kind, deptName) => ({ kind, departmentId: st.departmentId, deptName, busy: st.busy, live: st.live, fieldSeq: st.fieldSeq, clear: { seq: st.clearSeq, names: st.clearNames },
       handoff: st.handoff ? { to: st.handoff.to, name: st.handoff.name, text: st.handoff.text,

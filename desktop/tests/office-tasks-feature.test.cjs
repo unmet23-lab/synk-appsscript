@@ -29,7 +29,7 @@ async function setup(t, root=null) {
     userData:root,store:createTaskStore(root),current:()=>state.account,authorized:()=>true,
     context:async (a,id,opts)=>{
       contexts.push({id,opts});
-      if (opts?.folder===false) return id==='plan01'?{ok:true,cwd:'',name:'기획부',role:'',cap:state.cap,toolCaps:state.toolCaps}:{ok:false,code:'FOLDER'};
+      if (opts?.folder===false) return ['plan01','solio'].includes(id)?{ok:true,cwd:'',name:id==='solio'?'솔리오':'기획부',role:'',cap:state.cap,toolCaps:state.toolCaps}:{ok:false,code:'FOLDER'};
       return {ok:true,cwd:path.join(root,'work',id||'office'),name:id||'사무실',role:'',cap:state.cap,toolCaps:state.toolCaps};
     },
     run(spec,hooks){return new Promise((resolve,reject)=>{calls.push({spec,hooks,resolve,reject});});},
@@ -159,4 +159,53 @@ test('기능 업무의 갈래와 「다른 회사 심사위원」: 줄에 남고
   assert.equal(c2.spec.kind,'read','갈래를 주지 않으면 읽기');
   assert.deepEqual(c2.spec.alsoProviders,[],'켜지 않으면 다른 회사로 보내지 않는다');
   c2.resolve({});
+});
+
+test('수집 업무의 문맥, 거둔 대기 행, 도는 행과 터미널 보존, 끝난 행의 읽기 결과',async t=>{
+  const f=await setup(t);
+  const collect=feature({feature:'oss',departmentId:'solio',trigger:'collect'});
+  f.state.cap=0;
+  assert.equal((await f.service.submitFeature(member,collect)).ok,true);
+  assert.deepEqual(await f.service.cancelQueued(member,collect.id),{ok:true,cancelled:true});
+  assert.deepEqual(await f.service.cancelQueued(member,collect.id),{ok:true,cancelled:false});
+  assert.equal((await f.row(collect.id,'interrupted')).reason,'CANCELLED');
+  f.state.cap=1;
+  const job={...collect,id:randomUUID()};
+  await f.service.submitFeature(member,job);
+  const c=await f.call(job.id);
+  assert.equal(c.spec.trigger,'collect');
+  assert.ok(f.contexts.every(x=>x.opts?.folder===false&&x.opts.feature==='oss'));
+  assert.equal((await f.service.cancelQueued(member,job.id)).cancelled,false);
+  await c.hooks.terminal(()=>true);
+  await f.row(job.id,'terminal');
+  assert.equal((await f.service.cancelQueued(member,job.id)).cancelled,false);
+  assert.equal(c.hooks.signal.aborted,false);
+  c.resolve({summary:'이번에 읽지 못함',counted:false,missed:'COLLECT',alert:true,ref:REF});
+  const done=await f.row(job.id,'completed');
+  assert.deepEqual([done.answer,done.reason,done.featureAlert,done.featureRef],['이번에 읽지 못함',null,true,REF]);
+  for(const task of [done,(await f.service.featureRows(member)).tasks.find(x=>x.id===job.id),
+      (await createTaskStore(f.root).read(member.synk_user_id)).find(x=>x.id===job.id)]){
+    assert.deepEqual([task.trigger,task.featureCounted,task.featureCode],['collect',false,'COLLECT']);
+  }
+});
+
+test('실제 부서는 collect를 수동으로 처리하고 성공과 실패 코드를 업무 상태와 따로 저장한다',async t=>{
+  const f=await setup(t);
+  for(const name of ['contests','oss','competitors','bizplan']){
+    const job=feature({feature:name,trigger:'collect'});
+    assert.equal((await f.service.submitFeature(member,job)).ok,true);
+    const c=await f.call(job.id);
+    assert.equal(c.spec.trigger,'manual');
+    c.resolve({summary:'한 줄',counted:true,missed:null});
+    const done=await f.row(job.id,'completed');
+    assert.equal(done.answer,'한 줄');
+    if(name!=='bizplan')assert.deepEqual([done.featureCounted,done.featureCode,done.trigger],[true,null,'manual']);
+  }
+  const data=await createTaskStore(f.root).read(member.synk_user_id);
+  data[0].status='paused';
+  data[0].answer='';
+  delete data[0].answerFile;
+  data[0].id=randomUUID();
+  await createTaskStore(f.root).write(member.synk_user_id,data);
+  assert.equal((await f.service.submitFeature(member,feature({feature:'contests',trigger:'collect'}))).code,'BUSY');
 });

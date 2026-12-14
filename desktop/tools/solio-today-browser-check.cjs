@@ -38,6 +38,11 @@ module.exports = async ({ open, boot, until, wait, capture, check, key, signedIn
   const theme = (w, t) => w.js(`(()=>{const t=${JSON.stringify(t)};if(t)document.documentElement.dataset.theme=t;else delete document.documentElement.dataset.theme;document.dispatchEvent(new CustomEvent('synk:theme-change',{detail:{theme:t}}));return true;})()`);
   // 숨은 창은 1초에 한 번만 그려서 여닫는 움직임이 늦게 끝난다(시트가 반쯤 투명하게 찍혔다). 찍거나 누르기 전에 끝이 있는 움직임이 모두 끝나기를 3초까지 기다린다
   const settle = w => w.js(`Promise.race([Promise.all(document.getAnimations().filter(a=>a.playState==='running'&&Number.isFinite(a.effect?.getComputedTiming?.().endTime)).map(a=>a.finished.catch(()=>null))),new Promise(r=>setTimeout(r,3000))]).then(()=>true)`);
+  // 그 요소를 품은 가장 가까운 스크롤 칸(overflow auto · scroll)만 내려 요소의 위끝을 칸 위에서 gap만큼 아래에 둔다.
+  // scrollIntoView는 overflow hidden인 문서까지 움직여 머리를 화면 밖으로 민다(사람의 휠로는 생기지 않는 화면이다)
+  const scrollTo = (w, sel, gap) => w.js(`(()=>{const el=document.querySelector(${JSON.stringify(sel)});if(!el)return false;let r=el.parentElement;
+    while(r&&!(r.scrollHeight>r.clientHeight+1&&/(auto|scroll)/.test(getComputedStyle(r).overflowY)))r=r.parentElement;if(!r)return false;
+    r.scrollTop+=el.getBoundingClientRect().top-r.getBoundingClientRect().top-${Number(gap) || 0};return true;})()`);
   // 두 크기에서 다크와 라이트를 찍는다. 찍은 뒤 1440×940과 처음 테마로 돌린다
   async function shots(w, name, { light = true } = {}) {
     if (PROBE) return;
@@ -74,8 +79,15 @@ module.exports = async ({ open, boot, until, wait, capture, check, key, signedIn
       bar:vis(td?.querySelector('.td-bar'))?parseFloat(td.querySelector('.td-bar i').style.width)||0:null,
       groups:td?[...td.querySelectorAll('[data-td-group]')].map(b=>({key:b.dataset.tdGroup,state:b.dataset.state||'',st:b.querySelector('.g-st')?.textContent.trim()||'',line:b.querySelector('.g-line')?.textContent||'',expanded:b.getAttribute('aria-expanded')})):[],
       picks:td?[...td.querySelectorAll('[data-td-pick]')].filter(vis).map(b=>b.dataset.tdPick):[],
+      setups:td?[...td.querySelectorAll('.p-item.setup [data-td-pick]')].filter(vis).map(b=>b.dataset.tdPick):[],
+      fixes:td?[...td.querySelectorAll('[data-td-fix]')].filter(vis).map(b=>b.dataset.tdFix+':'+b.textContent+(b.getAttribute('aria-busy')==='true'?':busy':'')):[],
+      fixNotes:td?[...td.querySelectorAll('.td-fix-note')].filter(vis).map(n=>n.textContent):[],
+      consent:vis(td?.querySelector('.td-consent'))?{items:[...td.querySelectorAll('.td-consent .c-list li')].map(li=>li.textContent),again:td.querySelector('.td-consent .c-again')?.textContent||'',ok:td.querySelector('.td-consent .c-ok')?.textContent||''}:null,
+      sub:td?.querySelector('.td-sub')?.textContent||'',
+      sched:vis(td?.querySelector('.td-sched'))?td.querySelector('.td-sched-t')?.textContent||'':'',
       pickMore:vis(td?.querySelector('.td-pick-more'))?td.querySelector('.td-pick-more').textContent:'',
       chief:td?.querySelector('.td-chief')?.textContent||'',
+      chiefShown:vis(td?.querySelector('.td-chief')),rheadLine:td?.querySelector('.td-rhead')?getComputedStyle(td.querySelector('.td-rhead')).borderBottomWidth:'',
       note:vis(td?.querySelector('.td-note'))?td.querySelector('.td-note').textContent:'',
       spots:td?[...td.querySelectorAll('[data-td-spot]')].filter(vis).map(b=>b.dataset.tdSpot):[],
       sheet:vis(sheet)?{head:sheet.querySelector('#orb-td-sheet-h')?.textContent||'',rows:[...sheet.querySelectorAll('.s-row')].map(r=>r.querySelector('b')?.textContent+':'+(r.dataset.tone||'')+':'+(r.querySelector('.s-word')?.textContent||'')),open:[...sheet.querySelectorAll('[data-td-row]')].filter(vis).map(b=>b.dataset.tdRow)}:null,
@@ -103,13 +115,27 @@ module.exports = async ({ open, boot, until, wait, capture, check, key, signedIn
     }
     return out;
   }
-  async function enter(config, { shortform = false, community = false } = {}) {
+  // 매일 점검(메뉴 정리 2단계 2절)은 정한 시각이 지났고 오늘 몫이 아직이면 들어오자마자 저절로 돈다. 그래서 창마다 그 값을 넣어 둔다.
+  // later: 사람이 누르는 흐름. 오늘 몫이 아직 오지 않은 시각(세 시간 뒤의 정각)이고, 세 시간 뒤가 내일이면 오늘 이미 점검한 것으로 적는다.
+  // due: 저절로 흐름. 오늘 0시가 정한 시각이고 이 PC에서 처음 본 날이 아니다
+  const TODAY_KEY = 'synk.solio.today.' + signedIn('none').account.synk_user_id;
+  function schedSeed(kind) {
+    const t = Date.now(), since = t - 2 * 86400e3;
+    if (kind === 'due') return { v: 1, on: true, time: '00:00', since };
+    const later = new Date(t + 3 * 3600e3);
+    if (later.getDate() !== new Date(t).getDate()) return { v: 1, on: true, time: '09:00', since, last: { startedAt: t - 60e3, doneAt: t - 30e3, auto: false } };
+    return { v: 1, on: true, time: String(later.getHours()).padStart(2, '0') + ':00', since };
+  }
+  async function enter(config, { shortform = false, community = false, sched = 'later' } = {}) {
     const w = await open({ width: 1440, height: 940, shortform, community });
+    // 창마다 새 저장소다. 한 번 불러와 그 자리의 저장소에 넣고, boot가 다시 불러온다
+    await w.win.loadURL('synk-desktop://platform/index.html').catch(() => null);
+    await w.js(`(()=>{localStorage.setItem(${JSON.stringify(TODAY_KEY)},${JSON.stringify(JSON.stringify(schedSeed(sched)))});return true;})()`);
     await boot(w, config, { restore: signedIn('none'), fold: true });
     const a = await until(w, s => s.mode === 'app' && s.ui === 'app', { timeout: 12000 });
     let ready = false;
     for (let i = 0; i < 80 && !ready; i++) { ready = await reachable(w, GO); if (!ready) await wait(100); }
-    return { w, ok: a.ok && ready, state: a.state };
+    return { w, ok: a.ok && ready, entered: a.ok, state: a.state };
   }
   async function sweep(w) {
     const pressed = await press(w, GO);
@@ -160,8 +186,10 @@ module.exports = async ({ open, boot, until, wait, capture, check, key, signedIn
     // 도는 동안 다시 눌러도 겹치지 않는다
     await w.js(`document.querySelector(${JSON.stringify(GO)}).click()`);
     const d = await doneLook(w);
-    check('today after the sweep: 끝난 뒤 문장, 1순위부터 셋까지의 챙길 것과 「그 밖에 n건」, 오른쪽 머리의 다시 점검, 마지막 점검 줄',
-      d.phase === 'done' && d.picks.length === 3 && /^그 밖에 \d+건은 오른쪽 묶음에 있습니다\.$/.test(d.pickMore) && !!d.again && /^마지막 점검/.test(d.chief) && d.go === null, d);
+    // 매일 점검이 켜져 있으면 마지막 점검 시각은 왼쪽 한 줄이 말하고 오른쪽 머리 아래 줄은 되풀이하지 않는다(메뉴 정리 2단계 2절 화면)
+    check('today after the sweep: 끝난 뒤 문장, 1순위부터 셋까지의 챙길 것과 「그 밖에 n건」, 오른쪽 머리의 다시 점검, 왼쪽 한 줄의 마지막 점검(머리 아래 줄은 되풀이하지 않고 빈 띠로 남지 않으며 머리 선이 겹치지 않음)',
+      d.phase === 'done' && d.picks.length === 3 && /^그 밖에 \d+건은 오른쪽 묶음에 있습니다\.$/.test(d.pickMore) && !!d.again && /마지막 점검(은)? 오늘/.test(d.sched) && !/^마지막 점검/.test(d.chief)
+        && d.chiefShown === false && d.rheadLine === '0px' && d.go === null, d);
     await shots(w, 'done-many');
     // 끝난 뒤 방이 길어 스크롤해도 글이 머리줄 밑으로 지나가지 않는다: 스크롤 칸의 위끝이 「더 보기」 단추보다 아래다
     const sc = await w.js(`(()=>{const room=document.querySelector(${JSON.stringify(TD)}).closest('.room'),mb=document.querySelector(${JSON.stringify(MORE_BTN)}).getBoundingClientRect();const r={scrollable:room.scrollHeight>room.clientHeight,roomTop:Math.round(room.getBoundingClientRect().top),headBottom:Math.round(mb.bottom)};return r;})()`);
@@ -320,7 +348,8 @@ module.exports = async ({ open, boot, until, wait, capture, check, key, signedIn
     await w.js('window.__orbFixture.setPc(' + JSON.stringify(ACCOUNTS.one.pc) + ')');
     await wait(300);
     const { pressed, d } = await sweep(w);
-    check('today an account with one thing to look after gets one 1순위 item and no 「그 밖에」 line', ok && pressed && d.phase === 'done' && d.picks.length === 1 && !d.pickMore, { state, d });
+    // 처음 한 번 카드(메뉴 정리 2단계 4-2절)는 경고 뒤에 따로 선다. 경고 카드만 센다
+    check('today an account with one thing to look after gets one 1순위 item and no 「그 밖에」 line', ok && pressed && d.phase === 'done' && d.picks.filter(k => !d.setups.includes(k)).length === 1 && !d.pickMore, { state, d });
     await shots(w, 'done-one');
     w.win.destroy();
   }
@@ -331,7 +360,9 @@ module.exports = async ({ open, boot, until, wait, capture, check, key, signedIn
     await w.js('window.__orbFixture.setPc(' + JSON.stringify(ACCOUNTS.zero.pc) + ')');
     await wait(300);
     const { pressed, d } = await sweep(w);
-    check('today an account with nothing to look after says so and shows no 직접 챙길 것', ok && pressed && d.phase === 'done' && d.picks.length === 0 && /챙길 것(이|은) 없습니다\.$/.test(d.say[1] || ''), { state, d });
+    check('today an account with nothing to look after says so and shows no 직접 챙길 것 (처음 한 번 카드만 그 아래 한 줄과 함께 설 수 있다)',
+      ok && pressed && d.phase === 'done' && d.picks.filter(k => !d.setups.includes(k)).length === 0 && /챙길 것(이|은) 없습니다\.$/.test(d.say[1] || '')
+      && (!d.setups.length || d.sub.startsWith('처음 한 번 해 두면 되는 것이 있습니다.')), { state, d });
     await shots(w, 'done-zero');
     w.win.destroy();
   }
@@ -349,6 +380,147 @@ module.exports = async ({ open, boot, until, wait, capture, check, key, signedIn
     const c2 = await look(w);
     check('today 커뮤니티 opens from 더 보기, and Esc closes it with the focus back on 더 보기 instead of the page',
       ok && mp && cp && c1 && !(await cOpen()) && c2.today && c2.focus?.act === 'more' && c2.focus?.arg === 'toggle', { more: m1.more, cp, c1, today: c2.today, focus: c2.focus, state });
+    w.win.destroy();
+  }
+
+  /* ── 5. 처음 한 번과 그 자리 단추(메뉴 정리 2단계 4-1절, 4-2절): 자료 모으기가 꺼진 계정에서 「켜기」를 누르면 보내는 내용을 그 자리에 펼치고,
+        「이대로 켜기」로 켠 뒤 결과 한 줄을 남긴다. 정본이 빈 계정은 「정본 채우기」로 내 AI 세팅을 연다 ── */
+  {
+    const offEngines = ['contests', 'market-demand', 'competitors', 'oss'].map(feature => ({ feature, state: 'off', reason: 'OFF', lastDoneAt: null, nextAt: null, note: null }));
+    const SENT = ['한 줄 소개', '업종', '핵심 고객', '상품', '차별점', '하는 일과 쓰는 도구', '경쟁사 이름과 주소'];
+    const collectOff = { ok: true, on: false, consent: { needed: true, fields: SENT }, provider: { last: null, reason: null }, engines: offEngines };
+    const { w, ok, state } = await enter({ ...ACCOUNTS.zero.config, collect: collectOff });
+    await w.js('window.__orbFixture.setPc(' + JSON.stringify(ACCOUNTS.zero.pc) + ')');
+    await wait(300);
+    const { pressed, d } = await sweep(w);
+    check('today a collector that is off stands as a 처음 한 번 card on 사업 with 켜기 in place and the open button second',
+      ok && pressed && d.phase === 'done' && d.setups.includes('biz') && d.fixes.includes('biz:켜기') && /챙길 것(이|은) 없습니다\.$/.test(d.say[1] || ''), { state, d });
+    await shots(w, 'setup-collect');
+    // 켜기를 누르기 전부터 센다. 안내를 펼치기만 해서는 켜지 않는다(GPT 화면 검수 GI2)
+    const before = (await w.js('window.__orbFixture.calls()')).filter(c => c === 'collect-act:on').length;
+    const fp = await press(w, `${TD} [data-td-fix="biz"]`);
+    const c1 = await poll(() => look(w), v => !!v.consent, { timeout: 4000, every: 80, hold: 0 });
+    const confirmFocus = await w.js(`document.activeElement?.dataset?.tdFixConfirm||''`);
+    check('today pressing 켜기 opens what will be sent in place (all seven items, first time is not 「다시」) and puts the focus on 이대로 켜기',
+      fp && JSON.stringify(c1.consent?.items) === JSON.stringify(SENT) && c1.consent?.again === '' && c1.consent?.ok === '이대로 켜기' && confirmFocus === 'biz', { fp, consent: c1.consent, confirmFocus });
+    await shots(w, 'setup-consent');
+    const mid = (await w.js('window.__orbFixture.calls()')).filter(c => c === 'collect-act:on').length;
+    const cp = await press(w, `${TD} [data-td-fix-confirm="biz"]`);
+    const ON_NOTE = '자료 모으기를 켰습니다.';
+    const c2 = await poll(() => look(w), v => v.fixNotes.includes(ON_NOTE), { timeout: 5000, every: 80, hold: 0 });
+    const after = (await w.js('window.__orbFixture.calls()')).filter(c => c === 'collect-act:on').length;
+    check('today 이대로 켜기 turns the collector on once, folds the notice and leaves one result line',
+      cp && mid === before && after - before === 1 && !c2.consent && c2.fixNotes.includes(ON_NOTE) && !c2.fixes.includes('biz:켜기'), { cp, calls: after - before, beforeConfirm: mid - before, c2: { consent: c2.consent, fixes: c2.fixes, notes: c2.fixNotes, setups: c2.setups } });
+    await shots(w, 'setup-collect-on', { light: false });
+    // 모은 자료 구역(설계 3-8절)은 내 AI 세팅의 정본 방 아래에 선다. 켠 뒤에는 네 엔진 줄과 「끄기」가 선다
+    const sp = await press(w, `${TD} [data-td-spot="setup"]`);
+    // 앱 문서는 넘치지 않게 막혀 있고 구역은 안쪽 스크롤 칸에 들어 있어, 문서 너비만으로는 구역 안의 가로 넘침이 보이지 않는다.
+    // 구역 자신과 그 스크롤 칸의 넘침, 칸의 내용 오른쪽 끝을 넘는 하위 요소 수를 함께 잰다(카본 화면 검수 I1)
+    const SPILL = `const spill=s=>{if(!s)return {selfOver:0,boxOver:0,out:0};let b=s.parentElement;
+      while(b&&b!==document.body){const cs=getComputedStyle(b);if(/(auto|scroll|hidden)/.test(cs.overflowX+' '+cs.overflowY))break;b=b.parentElement;}
+      b=b&&b!==document.body?b:document.documentElement;const r=b.getBoundingClientRect(),edge=r.left+b.clientLeft+b.clientWidth;
+      const out=[...s.querySelectorAll('*')].filter(e=>e.getClientRects().length>0&&e.getBoundingClientRect().right>edge+1).length;
+      return {selfOver:s.scrollWidth-s.clientWidth,boxOver:b.scrollWidth-b.clientWidth,out};};`;
+    const COL = () => w.js(`(()=>{${SPILL}const s=document.querySelector('#portal-entry [data-collect]'),vis=n=>!!n&&!n.hidden&&!n.closest('[hidden]')&&n.getClientRects().length>0;
+      return {shown:vis(s),on:s?.querySelector('.sdz-col-line')?.dataset.on||'',line:s?.querySelector('.sdz-col-line')?.textContent||'',rows:s?[...s.querySelectorAll('.sdz-col-row')].map(r=>r.dataset.feature):[],
+        toggle:s?.querySelector('.sdz-col-top button')?.textContent||'',bad:/[·—]|Claude\\s*Code/.test(s?.textContent||''),scrollW:document.documentElement.scrollWidth,innerW:innerWidth,...spill(s)};})()`);
+    const k1 = await poll(COL, v => v.shown && v.rows.length === 4, { timeout: 5000, every: 100, hold: 0 });
+    check('today after 켜기 the 모은 자료 section under 정본 shows the four collectors as on with 끄기 and no banned characters',
+      sp && k1.shown && k1.on === 'true' && JSON.stringify([...k1.rows].sort()) === JSON.stringify(['competitors', 'contests', 'market-demand', 'oss']) && k1.toggle === '끄기' && !k1.bad, { sp, k1 });
+    // 구역의 끄기, 다시 켜기, 나라 넣기를 실제로 누른다. 모형 본체는 계정 열쇠가 로그인한 계정과 다르면 거절하므로,
+    // 화면이 계정 열쇠 없이 보내면 여기서 「하지 못했습니다」나 「계정이 바뀌어」로 걸린다(Fable 화면 검수 F1, F5)
+    const SEC = '#portal-entry [data-collect]';
+    const SECV = () => w.js(`(()=>{const s=document.querySelector(${JSON.stringify(SEC)});return {note:s?.querySelector('.sdz-note')?.textContent||'',toggle:s?.querySelector('.sdz-col-top button')?.textContent||'',
+      on:s?.querySelector('.sdz-col-line')?.dataset.on||'',consent:!!s?.querySelector('.sdz-col-consent'),picker:!!s?.querySelector('[data-field="collect-country"]')};})()`);
+    const actsNow = async () => (await w.js('window.__orbFixture.calls()')).filter(c => /^collect-act:/.test(c));
+    const NO_GOOD = /하지 못했습니다|계정이 바뀌어/;
+    let n0 = (await actsNow()).length;
+    const offP = await press(w, `${SEC} [data-act="collect-off"]`);
+    const s1 = await poll(SECV, v => v.toggle === '켜기' && v.note.startsWith('껐습니다.'), { timeout: 5000, every: 80, hold: 0 });
+    const a1 = (await actsNow()).slice(n0);
+    check('today the 모은 자료 section 끄기 sends the signed-in account key, turns the four collectors off and says so in one line',
+      offP && s1.toggle === '켜기' && s1.on === 'false' && JSON.stringify(a1) === JSON.stringify(['collect-act:off']) && !NO_GOOD.test(s1.note), { offP, s1, a1 });
+    n0 = (await actsNow()).length;
+    const onP = await press(w, `${SEC} [data-act="collect-on"]`);
+    const s2 = await poll(SECV, v => v.consent, { timeout: 4000, every: 80, hold: 0 });
+    const okP = s2.consent && await press(w, `${SEC} [data-act="collect-confirm"]`);
+    const s3 = await poll(SECV, v => v.toggle === '끄기' && v.note.startsWith('켰습니다.'), { timeout: 5000, every: 80, hold: 0 });
+    const a2 = (await actsNow()).slice(n0);
+    check('today the 모은 자료 section 켜기 opens what will be sent and 이대로 켜기 turns it back on with the same account key',
+      onP && s2.consent && okP && s3.toggle === '끄기' && s3.on === 'true' && !s3.consent && JSON.stringify(a2) === JSON.stringify(['collect-act:on']) && !NO_GOOD.test(s3.note), { onP, s2, okP, s3, a2 });
+    // 시장 수요가 나라를 기다리는 판을 세우고 나라를 넣는다. 고르기만으로는 넣지 않는다(GPT 화면 검수 GD2)
+    await w.js(`(()=>{const c=window.__orbFixture.collect();window.__orbFixture.setCollect({...c,country:null,engines:c.engines.map(e=>e.feature==='market-demand'?{...e,state:'blocked',reason:'NO_COUNTRY'}:e)});})()`);
+    const s4 = await poll(SECV, v => v.picker, { timeout: 5000, every: 80, hold: 0 });
+    n0 = (await actsNow()).length;
+    await w.js(`(()=>{const sel=document.querySelector(${JSON.stringify(SEC + ' [data-field="collect-country"]')});sel.value='KR';sel.dispatchEvent(new Event('change',{bubbles:true}));})()`);
+    await wait(200);
+    const pickOnly = (await actsNow()).slice(n0);
+    const saveP = await press(w, `${SEC} [data-act="collect-country-save"]`);
+    const s5 = await poll(SECV, v => !v.picker && v.note.startsWith('나라를 넣었습니다.'), { timeout: 5000, every: 80, hold: 0 });
+    const a3 = (await actsNow()).slice(n0);
+    check('today the 모은 자료 section puts the picked country in only on 넣기, with the account key, and the market row stops waiting for a country',
+      s4.picker && pickOnly.length === 0 && saveP && !s5.picker && JSON.stringify(a3) === JSON.stringify(['collect-act:country']) && !NO_GOOD.test(s5.note), { s4, pickOnly, saveP, s5, a3 });
+    const wide = [];
+    for (const [W, H] of SIZES) {
+      await resize(w, W, H); await settle(w);
+      await scrollTo(w, '#portal-entry [data-collect]', 24); await wait(250);
+      const k = await COL(); wide.push([W, k.scrollW, k.innerW, k.selfOver, k.boxOver, k.out]);
+      if (!PROBE) await capture(w, `today-collect-section-${W}`);
+    }
+    check('today the 모은 자료 section has no sideways overflow at 1440, 960 and 390 (page, section, its scroll box and no child past the box edge)',
+      wide.every(([, s, i, self, box, out]) => s <= i && self <= 0 && box <= 0 && out === 0), { wide });
+    await resize(w, 1440, 940); await settle(w);
+    w.win.destroy();
+  }
+  {
+    const { w, ok, state } = await enter({ ...ACCOUNTS.zero.config, canonEmpty: true });
+    await w.js('window.__orbFixture.setPc(' + JSON.stringify(ACCOUNTS.zero.pc) + ')');
+    await wait(300);
+    const { pressed, d } = await sweep(w);
+    const label = await w.js(`document.querySelector(${JSON.stringify(TD)}+' [data-td-pick="biz"]')?.textContent||''`);
+    check('today an empty 정본 stands as a 처음 한 번 card with 정본 채우기', ok && pressed && d.setups.includes('biz') && label === '정본 채우기', { state, d, label });
+    await shots(w, 'setup-canon', { light: false });
+    const gp = await press(w, `${TD} [data-td-pick="biz"]`);
+    const g1 = await poll(() => look(w), v => v.prog === 'design-canon', { timeout: 4000 });
+    check('today 정본 채우기 opens 내 AI 세팅 on the 정본 room', gp && g1.prog === 'design-canon', { gp, prog: g1.prog, heading: g1.heading });
+    w.win.destroy();
+  }
+
+  /* ── 6. 매일 점검(메뉴 정리 2단계 2절): 정한 시각이 지났고 오늘 몫이 아직이면 누르지 않아도 첫 읽기가 답한 뒤 저절로 돌고 읽기만 한다.
+        끝나면 왼쪽 한 줄이 저절로 점검한 시각을 말하고, 오른쪽 머리 아래 줄은 마지막 점검을 되풀이하지 않는다 ── */
+  {
+    const { w, entered, state } = await enter(ACCOUNTS.one.config, { sched: 'due' });
+    const s1 = await poll(() => look(w), v => v.phase === 'running' || v.phase === 'done', { timeout: 20000, every: 100, hold: 0 });
+    const d = await doneLook(w);
+    const line = await w.js(`document.querySelector(${JSON.stringify(TD + ' .td-sched-t')})?.textContent||''`);
+    const saved = await w.js(`(()=>{try{return JSON.parse(localStorage.getItem(${JSON.stringify(TODAY_KEY)}));}catch{return null;}})()`);
+    const calls = await w.js('window.__orbFixture.calls()');
+    check('today the daily check runs by itself after the set time without a press, reads only, and says when it ran (the head line does not repeat it)',
+      entered && (s1.phase === 'running' || s1.phase === 'done') && d.phase === 'done' && /^오늘 (오전|오후) \d{1,2}:\d{2}에 저절로 점검했습니다\.$/.test(line)
+      && !/^마지막 점검/.test(d.chief) && saved?.last?.auto === true && !calls.includes('backup-oneclick') && !calls.includes('collect-act:nudge'),
+      { state, s1: s1.phase, d: { phase: d.phase, say: d.say, chief: d.chief, picks: d.picks }, line, last: saved?.last || null, backup: calls.filter(c => c.startsWith('backup')), nudge: calls.filter(c => c === 'collect-act:nudge').length });
+    await shots(w, 'done-auto');
+    // 설정 곁방의 「오늘 점검」 줄(설계 2절 화면): 더 보기 › 설정에서 펼치면 시각과 마지막 점검을 말하고, 안에 「매일 저절로 점검」과 「시각 바꾸기」가 있다
+    const ROW = '#portal-entry [data-room=settings] button.row[data-key="today"]';
+    const mp = await press(w, MORE_BTN);
+    await poll(() => look(w), v => Array.isArray(v.more), { timeout: 3000 });
+    const sp = await press(w, '#orb-more .ms-item[data-orb-arg="settings"]');
+    const r0 = await poll(() => w.js(`!!document.querySelector(${JSON.stringify(ROW)})`), v => v, { timeout: 4000 });
+    if (r0 && await w.js(`document.querySelector(${JSON.stringify(ROW)}).getAttribute('aria-expanded')!=='true'`)) await press(w, ROW);
+    // 이 줄과 펼친 내용(다음 줄 단추 앞까지의 형제)만 읽는다. 곁방의 다른 줄(구독, 토큰)은 이번 변경이 아니다
+    const row = await poll(() => w.js(`(()=>{const b=document.querySelector(${JSON.stringify(ROW)});let own='';
+      for(let n=b?.nextElementSibling;n&&!n.matches('button.row');n=n.nextElementSibling)own+=' '+n.textContent;
+      const all=(b?.textContent||'')+own;
+      return {text:b?.textContent||'',expanded:b?.getAttribute('aria-expanded')||'',room:own,bad:/[·—]|Claude\\s*Code/.test(all)};})()`), v => v.expanded === 'true', { timeout: 3000 });
+    check('today the settings side room has a 오늘 점검 row naming the time and the last automatic check, with 매일 저절로 점검 and 시각 바꾸기 inside',
+      mp && sp && r0 && /오늘 점검/.test(row.text) && /매일 오전 12시/.test(row.text) && /마지막 점검 오늘/.test(row.text) && /매일 저절로 점검/.test(row.room) && /시각 바꾸기/.test(row.room) && !row.bad,
+      { mp, sp, r0, text: row.text, expanded: row.expanded, bad: row.bad });
+    if (!PROBE) for (const [W, H] of [[1440, 940], [390, 844]]) {
+      await resize(w, W, H); await settle(w);
+      await scrollTo(w, ROW, 120); await wait(250);
+      await capture(w, `today-settings-row-${W}`);
+    }
+    await resize(w, 1440, 940); await settle(w);
     w.win.destroy();
   }
 

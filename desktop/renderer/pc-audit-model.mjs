@@ -104,7 +104,7 @@ export function hygieneScene(insp, ui = {}) {
   const risk = n(s?.riskCount), repos = n(s?.reposChecked), failedRepos = n(s?.failedRepos);
   let say, then, tone;
   if (running) { say = '작업 폴더와 캐시를 살피고 있습니다.'; then = '파일 내용은 읽지 않고 이름과 크기만 봅니다.'; tone = 'dim'; }
-  else if (!checked || !s) { say = '비밀키 파일과 AI 캐시를 아직 살피지 않았습니다.'; then = '사무실에 연결한 작업 폴더에서 비밀키처럼 보이는 파일 이름과 AI 캐시 크기를 확인합니다. 파일 내용은 읽지 않습니다.'; tone = 'dim'; }
+  else if (!checked || !s) { say = '비밀키 파일과 AI 캐시를 아직 살피지 않았습니다.'; then = 'AI 직원에 연결한 작업 폴더에서 비밀키처럼 보이는 파일 이름과 AI 캐시 크기를 확인합니다. 파일 내용은 읽지 않습니다.'; tone = 'dim'; }
   else if (risk) {
     // 이미 추적 중이거나 커밋을 기다리는 파일은 제외 목록만으로 다음 커밋에서 빠지지 않는다(GPT 검수 GA1)
     const hotKinds = (Array.isArray(s?.items) ? s.items : []).some(i => i && (i.kind === 'staged' || i.kind === 'tracked'));
@@ -113,7 +113,7 @@ export function hygieneScene(insp, ui = {}) {
       : '저장소에 올라가지 않게 제외 목록(.gitignore)에 넣으세요.';
     tone = 'block';
   }
-  else if (s.status === 'idle') { say = '사무실에 연결된 작업 폴더가 없습니다.'; then = '사무실에서 부서 폴더를 연결하면 그 저장소를 살핍니다.'; tone = 'dim'; }
+  else if (s.status === 'idle') { say = 'AI 직원에 연결된 작업 폴더가 없습니다.'; then = 'AI 직원에서 부서 폴더를 연결하면 그 저장소를 살핍니다.'; tone = 'dim'; }
   else if (s.status === 'unknown') { say = '일부 저장소를 확인하지 못했습니다.'; then = s.reason === 'GIT_MISSING' ? '이 PC에서 Git을 찾지 못했습니다. Git을 깔면 다시 살필 수 있습니다.' : `저장소 ${failedRepos}곳을 확인하지 못했습니다. 다시 점검해 주세요.`; tone = 'dim'; }
   else { say = `저장소 ${repos}곳에서 비밀키 파일을 찾지 못했습니다.`; then = '새 키 파일이 생기면 다음 점검 때 여기에 보입니다.'; tone = 'paper'; }
   const items = (Array.isArray(s?.items) ? s.items : []).filter(i => i && typeof i.file === 'string').map(i => ({

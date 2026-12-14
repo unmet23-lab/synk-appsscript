@@ -17,6 +17,7 @@ import { SOLIO_TODAY_NAMES, josa, joinNames, whenWords, korDate, benefitInfo } f
 import { TOKEN_RANGES, hasTokenError, modelLabel, tokenSummary, tokenText } from './subscriptions-tokens.mjs';
 import { NAME_MAX, nameProblem, pendingDeletion, membershipLines, sessionRows, signInMethods } from './account-page.mjs';
 import { pcSettingsRow } from './pc-fit-model.mjs';
+import { timeWords } from './solio-today-schedule.mjs';
 import { REPORT_STYLES, PERMISSION_MODES, REPORT_EXAMPLES, PERMISSION_NOTES, TOUR_FEATURES, reportWord, permissionWord, isReportStyle, isPermissionMode, PREFS_DEFAULT } from './solio-feature-tour.mjs';
 
 /* ── 오류 코드의 글. 옛 구독 판의 CODE_TEXT를 합니다체로 다시 썼다. 표에 없으면 DEFAULT_SAY다 ── */
@@ -1287,7 +1288,7 @@ export function settingsRoom(s = {}, st = {}, now = Date.now()) {
   // 한 번에 업데이트가 도는 동안의 판(orb-rooms.mjs unified). 설정 방을 닫았다 열어도 그대로 이어진다(2026-12-07)
   const unified = s.unified && typeof s.unified === 'object' && s.unified.active === true ? s.unified : null;
   const partialBkFail = s.partialBkFail === true;
-  const rows = [loading ? null : updateRow(u, env, st, bk, unified, partialBkFail), s.pc === undefined ? null : pcSettingsRow(s.pc, st, s.pcFeatures), ...(s.solioPrefs === undefined ? [] : solioPrefsRows(s.solioPrefs, st)),
+  const rows = [loading ? null : updateRow(u, env, st, bk, unified, partialBkFail), s.pc === undefined ? null : pcSettingsRow(s.pc, st, s.pcFeatures), todayRow(s, st), ...(s.solioPrefs === undefined ? [] : solioPrefsRows(s.solioPrefs, st)),
     startRow(p, cap, st), keyRow(desk, env, st), viewRow(desk, st), noticeRow(s, st, now), chatgptRow(s, st, now), draftRow(s, st)].filter(Boolean);
   // 둘째 줄은 켜지는 방식이다(시안 세 갈래). 자동 시작을 바꿀 수 없는 판이면 비운다
   const then = cap.launchAtLogin ? (!p.launchAtLogin ? '컴퓨터를 켤 때 함께 켜지 않습니다.' : p.startHidden && cap.tray ? '컴퓨터를 켜면 창 없이 함께 켜집니다.' : '컴퓨터를 켜면 창과 함께 켜집니다.') : '';
@@ -1688,6 +1689,27 @@ function viewRow(desk, st) {
     ['pick', '화면 테마', THEME_PICK.map(([w, v]) => [w, v]), theme, '', 'theme'], ['note', '기본은 다크입니다. 시스템을 고르면 이 PC의 밝은 화면, 어두운 화면 설정을 따릅니다.'], ...tog, ['live', st.notes?.get?.('view') || '']] };
 }
 /* 알림. 배너는 앱 설치 파일이 준비됐거나 실패했을 때만 뜬다(편의 31행, 설계 검토 D10). 구독 팁 켜고 끄기도 이 줄 안쪽이다(설계 검토 16절 D7) */
+/* 오늘 점검(2026-12-14 메뉴 정리 2단계 2절). 이 PC에 계정마다 둔 매일 점검의 켬과 시각이다.
+   s.today: { on, time('HH:MM'), last(마지막 점검 글) }. 회원이고 조정기가 넘길 때만 선다. 손님이 고르는 제품 동작이고 기본은 켬과 오전 9시다 */
+// 정한 시각 전에는 돌지 않는다(solio-today-schedule.mjs isDue). 그 시각에 꺼져 있었으면 같은 날 다시 열 때 돈다(Fable 화면 검수 F3)
+export const TODAY_ROW_SAY = '솔리오가 켜져 있으면 이 시각에 저절로 점검합니다. 그 시각에 꺼져 있었다면 그날 솔리오를 다시 열 때 점검합니다';
+function todayRow(s, st) {
+  const t = s.today;
+  if (!t || typeof t !== 'object' || s.member !== true || typeof t.time !== 'string') return null;
+  const on = t.on === true, open = !!st.grps?.has?.('today:time');
+  const more = [
+    ['tog', '매일 저절로 점검', TODAY_ROW_SAY, on, 'today', st.busy === 'today:today' ? 'off' : ''],
+    ['acts', [['시각 바꾸기', 'grp', 'time', open ? 'on' : '']]],
+    ['grp', 'time', [
+      ['fld', '시각', t.time, '24시간으로 적습니다. 예: 09:00', 'todayTime', 'time'],
+      ['acts', [['저장', 'today-save', '', 'enter'], ['닫기', 'grp', 'time']]],
+    ], !open],
+    ['live', st.notes?.get?.('today') || ''],
+  ];
+  const mid = on ? `매일 ${timeWords(t.time)}` : '꺼짐';
+  const when = typeof t.last === 'string' ? t.last : '';
+  return { key: 'today', nm: '오늘 점검', mid, val: '', when, now: false, label: rowLabel(['오늘 점검', mid, when]), more };
+}
 function noticeRow(s, st, now) {
   const n = s.notices;
   if (!n || typeof n !== 'object') return null;

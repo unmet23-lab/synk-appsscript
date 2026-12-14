@@ -22,7 +22,7 @@ const SCOPES = Object.freeze([
   [/^synk:office-idea-/, 'idea', 'company'],
   [/^synk:office-mail-/, 'mail', 'company'],
   [/^synk:office-handoff-/, 'handoff', 'company'],
-  [/^synk:(?:office-|oneclick-refresh-office$|oneclick-inspect-)/, 'office', 'company'],
+  [/^synk:(?:office-|oneclick-refresh-office$|oneclick-inspect-|solio-collect-)/, 'office', 'company'], // 솔리오 정본 자동 수집기는 사무실 기능 저장소에 둔다
   [/^synk:chatgpt-/, 'chatgpt', NO_COMPARTMENT],
   [/^synk:billing-assistant-/, 'billing', NO_COMPARTMENT],
   [/^synk:care-notifications-/, 'care', NO_COMPARTMENT],

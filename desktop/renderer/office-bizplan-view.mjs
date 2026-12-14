@@ -836,7 +836,7 @@ export function createBizplanView(host, send, doc = host.ownerDocument) {
       r.append(line);
       if (sc.taskId) r.append(btn('멈추기', 'biz-cancel', sc.taskId, 'chip', !!sc.busy));
       if (sc.progress?.total && (sc.stage !== 'composing' || many)) { const segs = el('div', 'segs'); for (let i = 1; i <= sc.progress.total; i++) segs.append(el('i', i < sc.progress.part ? 'full' : i === sc.progress.part ? 'on' : '')); r.append(segs); }
-      comp.append(r); root.append(comp, el('p', 'biz-foot', '다른 일을 하셔도 됩니다. 끝나면 사무실 맨 위 문장과 이 화면이 알려 드립니다.'));
+      comp.append(r); root.append(comp, el('p', 'biz-foot', '다른 일을 하셔도 됩니다. 끝나면 AI 직원 화면 맨 위 문장과 이 화면이 알려 드립니다.'));
     } else if (sc.stage === 'write') {
       writeStage(sc, root);
     } else if (sc.stage === 'start' || sc.stage === 'failed' || sc.stage === 'stopped') {

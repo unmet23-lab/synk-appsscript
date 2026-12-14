@@ -111,3 +111,23 @@ test('설계 검토 D1: 곁 회사 Claude 차례는 계정 확인을 기다린 �
   assert.equal(out,'done');
   assert.deepEqual(log.filter(x=>x[0]==='claude'),[],'끈 뒤에는 Claude로 보내지 않는다');
 });
+
+test('실제 부서의 공모전은 출처 실패와 읽은 결과가 빈 경우를 구분하며 업무의 요약을 유지한다',async t=>{
+  const fs=require('node:fs/promises');
+  const root=await fs.mkdtemp(require('node:path').join(require('node:os').tmpdir(),'solio-contest-'));
+  t.after(()=>fs.rm(root,{force:true,recursive:true}));
+  let rows=null;
+  const features=require('../src/office-features.cjs').createOfficeFeatures({userData:root,
+    departments:async()=>[{id:'plan01',name:'기획부'}],fetchContests:async()=>rows});
+  const spec={feature:'contests',departmentId:'plan01',member:'member_001',provider:'claude'};
+  const run=()=>features.run({...spec,id:require('node:crypto').randomUUID()},hooks,{});
+  assert.equal((await run()).missed,'ABOUT_EMPTY');
+  const r=await features.act({synk_user_id:spec.member},{...spec,action:'about-save',args:{work:'교육'}});
+  assert.equal(r.ok,true);
+  const failed=await run();
+  assert.deepEqual([failed.counted,failed.missed,failed.alert],[false,'COLLECT',false]);
+  assert.ok(failed.summary);
+  rows=[];
+  const empty=await run();
+  assert.deepEqual([empty.counted,empty.missed,empty.alert],[true,null,false]);
+});

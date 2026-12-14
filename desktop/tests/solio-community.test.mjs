@@ -1553,7 +1553,7 @@ test('v2 검수 회귀(GA6 · CA2 · GA7 · GA8 · CA3): 사무실 불가(availa
   unavail.r.open({ postId: POST_ID }); await flush();
   await unavail.r.handle({ act: 'cm-import', arg: '0' }); await flush();
   assert.equal(unavail.r.scene().modal.noDepts, false);
-  assert.match(unavail.r.scene().modal.deptsError, /사무실 부서 기능을 사용할 수 없습니다/);
+  assert.match(unavail.r.scene().modal.deptsError, /AI 직원 부서 기능을 사용할 수 없습니다/);
 
   // GA8: 저장 중 뒤쪽 탭(cm-tab mine)을 눌러도 모달이 사라지지 않고, 뷰는 뒤쪽 요소에 inert를 건다
   const { document, host } = mini();

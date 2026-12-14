@@ -8,8 +8,9 @@
 import { officeSessions, countWord } from './office-model.mjs';
 import { SOLIO_TODAY_NAMES, whenWords, josa } from './solio-today.mjs';
 import { nameOf } from './subscriptions-model.mjs';
-import { classifyCodexTask } from './office-task-room.mjs';
+import { classifyCodexTask, taskDeptLabel } from './office-task-room.mjs';
 import { solioBackupView, backupAttentionOnlyUpdate } from './solio-backup-model.mjs';
+import { isSolioTask } from './solio-places.mjs';
 
 const HOUR = 3600e3, DAY = 24 * HOUR;
 /* 「나중에」로 미룬 일이 다시 줄에 서기까지 */
@@ -101,7 +102,7 @@ export function solioQueueMemoPrune(memo = {}, now = Date.now()) {
 const TOOL = Object.freeze({ claude: 'Claude Code', codex: 'Codex' });
 const taskTool = t => (t?.provider === 'codex' ? 'GPT (Codex)' : 'Claude Code');
 const taskTitle = t => clip(String(t?.prompt ?? '').split('\n').find(l => l.trim()) || '', 28);
-const taskWhere = t => (typeof t?.departmentName === 'string' && t.departmentName.trim() ? t.departmentName.trim() : '사무실');
+const taskWhere = t => taskDeptLabel(t);
 const quoteFrom = q => { const f = String(q?.from ?? '').trim(); const m = /^"?([^"<]+?)"?\s*<[^>]+>$/.exec(f); return clip(m ? m[1] : f.replace(/^<|>$/g, ''), 24); };
 /* 견적 문의를 보낸 사람의 메일 주소. 「이름 <주소>」나 주소 하나만 받는다. 본체(src/quote-mailto.cjs)가 같은 규칙으로 메일 창을 연다 */
 export function quoteAddress(q) {
@@ -122,6 +123,8 @@ export function solioTaskWords(t) {
 /* 맡긴 일 하나. 사람이 할 일이 없으면 null, AI가 하는 중이면 { ai }. 사무실 대화 짜임의 목록도 이 가름을 쓴다(office-chat-model.mjs) */
 export function solioTaskItem(t, now) {
   if (!t || typeof t !== 'object' || t.id == null || !['claude', 'codex'].includes(t.provider)) return null;
+  // 솔리오가 정본으로 모으는 자리(solio)의 업무는 사람이 챙길 일이 아니다. 실패는 수집기가 스스로 다시 하고 모은 자료가 말한다(메뉴 정리 2단계 3-8절)
+  if (isSolioTask(t)) return null;
   const id = String(t.id), status = String(t.status || ''), reason = String(t.reason || '').trim();
   const since = timeOf(t.updatedAt) ?? timeOf(t.createdAt);
   const title = taskTitle(t), job = title ? `「${title}」 일` : '맡긴 일', where = taskWhere(t);
@@ -131,7 +134,7 @@ export function solioTaskItem(t, now) {
   // 공식 터미널에서 이어 간 Codex 일: 수기로 보관한 일과 옛 기록은 끝난 일이고, 답을 붙여 넣을 일은 사람의 차례다(사무실 카드와 같은 가름, Fable F5)
   const cs = classifyCodexTask(t);
   if (cs.memberResult || cs.legacyViaTerminal) return null;
-  if (cs.manualResult) return { ...base, key: `task:${id}:manual`, waiting: true, done: `${job}의 답을 보관했습니다.`, say: `${job}의 답을 직접 붙여 넣어 보관해야 합니다.`, then: '공식 터미널에서 확인한 답을 사무실의 그 업무에 붙여 넣어 주세요.', acts: [goOffice('사무실에서 붙여 넣기', id)] };
+  if (cs.manualResult) return { ...base, key: `task:${id}:manual`, waiting: true, done: `${job}의 답을 보관했습니다.`, say: `${job}의 답을 직접 붙여 넣어 보관해야 합니다.`, then: '공식 터미널에서 확인한 답을 AI 직원의 그 업무에 붙여 넣어 주세요.', acts: [goOffice('AI 직원에서 붙여 넣기', id)] };
   if (q) {
     const from = quoteFrom(q), subject = clip(q.subject, 34), asked = timeOf(q.date) ?? since;
     const whoAsked = from ? from + '님' : '고객', whoTo = from ? from + '님께' : '고객에게';
@@ -143,26 +146,26 @@ export function solioTaskItem(t, now) {
         say: `${whoAsked}의 견적 문의에 보낼 답장 초안이 있습니다.`,
         then: (subject ? `「${subject}」 · ` : '') + (to ? '메일 프로그램에 넣어 보내 주세요.' : '초안을 복사해 메일에서 보내 주세요.'),
         out: to ? `${to} 앞으로 답장 한 통이 나갑니다. 첨부는 없고, 보내기는 메일 프로그램에서 누릅니다.` : '',
-        acts: [...(to ? [{ id: 'mail', label: '메일에 넣어 열기', kind: 'mail', run: { task: { id, kind: 'mailDraft' }, copy: t.answer } }] : []), copy, { id: 'sent', label: '보냈어요', kind: 'mark' }, goOffice('사무실에서 보기', id)],
+        acts: [...(to ? [{ id: 'mail', label: '메일에 넣어 열기', kind: 'mail', run: { task: { id, kind: 'mailDraft' }, copy: t.answer } }] : []), copy, { id: 'sent', label: '보냈어요', kind: 'mark' }, goOffice('AI 직원에서 보기', id)],
         copied: '복사했습니다. 메일에서 보낸 뒤 「보냈어요」를 눌러 주세요.', mailed: '메일 프로그램에 답장을 넣었습니다. 보낸 뒤 「보냈어요」를 눌러 주세요.',
         done: `${whoTo} 견적 답장을 보냈습니다.` };
     }
     if (status === 'completed' && t.quoteOutcome === 'held') {
       return { ...base, key: 'quote-held:' + id, outside: true, since: asked,
-        done: `${whoAsked}의 보류한 견적 문의를 살폈습니다.`, say: `${whoAsked}의 견적 문의를 직원이 보류했습니다.`, then: '사무실에서 보류한 이유를 보고 답할지 정해 주세요.', acts: [goOffice('사무실에서 보기', id)] };
+        done: `${whoAsked}의 보류한 견적 문의를 살폈습니다.`, say: `${whoAsked}의 견적 문의를 직원이 보류했습니다.`, then: 'AI 직원에서 보류한 이유를 보고 답할지 정해 주세요.', acts: [goOffice('AI 직원에서 보기', id)] };
     }
     if (status === 'failed' && t.canRetry === true && reason !== 'CANCELLED') {
       return { ...base, key: 'quote-retry:' + id, outside: true, since: asked,
         done: `${whoAsked}의 견적 답장을 다시 맡겼습니다.`, say: `${whoAsked}의 견적 답장 초안을 쓰지 못했습니다.`, then: '「다시 작성」을 누르면 견적 담당이 다시 씁니다.',
-        acts: [{ id: 'resume', label: '다시 작성', kind: 'do', run: taskRun(id, 'resume') }, goOffice('사무실에서 보기', id)] };
+        acts: [{ id: 'resume', label: '다시 작성', kind: 'do', run: taskRun(id, 'resume') }, goOffice('AI 직원에서 보기', id)] };
     }
     // 견적 담당 일은 멈춘 채 만들어지기도 한다(본체 addRecipients). 멈춘 일은 그 자리에서 다시 시작하고, 중단된 일은 사무실에서 본다(Fable F7)
     if (status === 'paused') {
       return { ...base, key: 'quote-paused:' + id, outside: true, since: asked, done: `${whoAsked}의 견적 답장 일을 다시 시작했습니다.`, say: `${whoAsked}의 견적 답장 일이 멈춰 있습니다.`, then: '「다시 시작」을 누르면 견적 담당이 이어서 씁니다.',
-        acts: [{ id: 'resume', label: '다시 시작', kind: 'do', run: taskRun(id, 'resume') }, goOffice('사무실에서 보기', id)] };
+        acts: [{ id: 'resume', label: '다시 시작', kind: 'do', run: taskRun(id, 'resume') }, goOffice('AI 직원에서 보기', id)] };
     }
     if (status === 'interrupted' && reason !== 'CANCELLED') {
-      return { ...base, key: 'quote-stopped:' + id, outside: true, since: asked, done: `${whoAsked}의 중단된 견적 답장 일을 살폈습니다.`, say: `${whoAsked}의 견적 답장 일이 중단됐습니다.`, then: '사무실에서 이유를 보고 다시 맡겨 주세요.', acts: [goOffice('사무실에서 보기', id)] };
+      return { ...base, key: 'quote-stopped:' + id, outside: true, since: asked, done: `${whoAsked}의 중단된 견적 답장 일을 살폈습니다.`, say: `${whoAsked}의 견적 답장 일이 중단됐습니다.`, then: 'AI 직원에서 이유를 보고 다시 맡겨 주세요.', acts: [goOffice('AI 직원에서 보기', id)] };
     }
     return null;
   }
@@ -170,22 +173,22 @@ export function solioTaskItem(t, now) {
     const can = t.canOpenTerminal === true && !(t.provider === 'codex' && t.viaTerminal === true && reason === 'MEMBER_RESULT');
     return { ...base, key: `task:${id}:terminal`, waiting: true, done: `${job}의 터미널 확인을 마쳤습니다.`,
       say: `${job}을 맡은 ${taskTool(t)} 직원이 공식 터미널에서 확인을 기다립니다.`, then: '터미널에서 승인하거나 로그인하면 일이 이어집니다.',
-      acts: can ? [{ id: 'terminal', label: '터미널 열기', kind: 'open', run: taskRun(id, 'terminal') }, goOffice('사무실에서 보기', id)] : [goOffice('사무실에서 보기', id)],
+      acts: can ? [{ id: 'terminal', label: '터미널 열기', kind: 'open', run: taskRun(id, 'terminal') }, goOffice('AI 직원에서 보기', id)] : [goOffice('AI 직원에서 보기', id)],
       wait: '터미널에서 마치면 여기서 다음 일로 넘어갑니다.' };
   }
   if (status === 'paused') {
     return { ...base, key: `task:${id}:paused`, waiting: true, done: `${josa(job, ['을', '를'])} 다시 시작했습니다.`, say: `${job}이 멈춰 있습니다.`, then: '「다시 시작」을 누르면 직원이 이어서 합니다.',
-      acts: [{ id: 'resume', label: '다시 시작', kind: 'do', run: taskRun(id, 'resume') }, goOffice('사무실에서 보기', id)] };
+      acts: [{ id: 'resume', label: '다시 시작', kind: 'do', run: taskRun(id, 'resume') }, goOffice('AI 직원에서 보기', id)] };
   }
   if (status === 'failed' && reason === 'MAIL_CHOOSE') {
-    return { ...base, key: `task:${id}:choose`, waiting: true, done: `${josa(job, ['을', '를'])} 어떻게 할지 골랐습니다.`, say: `${job}을 어떻게 할지 골라야 직원이 이어 갑니다.`, then: '사무실에서 메일에서 찾을지, 일반 업무로 맡길지 골라 주세요.', acts: [goOffice('사무실에서 고르기', id)] };
+    return { ...base, key: `task:${id}:choose`, waiting: true, done: `${josa(job, ['을', '를'])} 어떻게 할지 골랐습니다.`, say: `${job}을 어떻게 할지 골라야 직원이 이어 갑니다.`, then: '메일에서 찾을지, 일반 업무로 맡길지 골라 주세요.', acts: [goOffice('AI 직원에서 고르기', id)] };
   }
   if (status === 'failed' && reason === 'MAIL_REVIEW') {
-    return { ...base, key: `task:${id}:review`, waiting: true, done: `${job}의 메일 검색 조건을 확인했습니다.`, say: `${job}의 메일 검색 조건을 확인해 주세요.`, then: '사무실에서 조건을 보고 「이 조건으로 찾기」를 누르면 이어 갑니다.', acts: [goOffice('사무실에서 확인', id)] };
+    return { ...base, key: `task:${id}:review`, waiting: true, done: `${job}의 메일 검색 조건을 확인했습니다.`, say: `${job}의 메일 검색 조건을 확인해 주세요.`, then: 'AI 직원에서 조건을 보고 「이 조건으로 찾기」를 누르면 이어 갑니다.', acts: [goOffice('AI 직원에서 확인', id)] };
   }
   const failed = (status === 'failed' || status === 'interrupted') && reason !== 'CANCELLED';
   if (failed && since != null && now - since < QUEUE_FAILED_MS) {
-    return { ...base, key: `task:${id}:failed`, done: `끝내지 못한 ${josa(job, ['을', '를'])} 살폈습니다.`, say: `${job}을 끝내지 못했습니다.`, then: '사무실에서 이유를 보고 다시 맡길 수 있습니다.', acts: [goOffice('사무실에서 보기', id)] };
+    return { ...base, key: `task:${id}:failed`, done: `끝내지 못한 ${josa(job, ['을', '를'])} 살폈습니다.`, say: `${job}을 끝내지 못했습니다.`, then: 'AI 직원에서 이유를 보고 다시 맡길 수 있습니다.', acts: [goOffice('AI 직원에서 보기', id)] };
   }
   return null;
 }
@@ -202,12 +205,12 @@ function officeItems(snap, now) {
     const who = v.departmentName || (v.folder ? v.folder + ' 폴더' : '부서 없는 일'), tool = TOOL[v.tool] || '프로그램';
     if (v.status === 'working') out.push({ key: 'staff:' + v.id, ai: true, src: 'office', who: tool });
     else if (v.status === 'asked') {
-      out.push({ key: 'ask:' + v.id, src: 'office', where: '사무실', waiting: true, since: num(v.askedAt), done: `${who}의 ${tool} 직원 승인을 마쳤습니다.`,
+      out.push({ key: 'ask:' + v.id, src: 'office', where: 'AI 직원', waiting: true, since: num(v.askedAt), done: `${who}의 ${tool} 직원 승인을 마쳤습니다.`,
         say: `${who}의 ${tool} 직원이 승인을 기다립니다.`, then: `${tool} 창에서 승인하면 일이 이어집니다.`,
-        acts: [goOffice('사무실에서 보기')], wait: `${tool} 창에서 승인하면 여기서 다음 일로 넘어갑니다.` });
+        acts: [goOffice('AI 직원에서 보기')], wait: `${tool} 창에서 승인하면 여기서 다음 일로 넘어갑니다.` });
     } else if (v.status === 'done' && v.alert) {
       const row = v.departmentId == null ? 'lobby' : 'd:' + v.departmentId;
-      out.push({ key: 'done:' + v.id, src: 'office', where: '사무실', since: null, done: `${who}의 끝낸 일을 확인했습니다.`,
+      out.push({ key: 'done:' + v.id, src: 'office', where: 'AI 직원', since: null, done: `${who}의 끝낸 일을 확인했습니다.`,
         say: `${ga(who)} 일을 하나 끝냈습니다.`, then: `결과는 ${tool} 창에 있습니다. 보셨으면 「확인했어요」를 눌러 주세요.`,
         acts: [{ id: 'seen', label: '확인했어요', kind: 'do', run: { office: { room: 'solio-office', act: 'row-fold', key: row } } }] });
     }

@@ -788,7 +788,7 @@ async function run(spec, hooks, tools) {
     trigger: spec.trigger, progress: p => hooks.progress?.(p)});
   if (r.code === 'AUTH_CHANGED') throw fail('CANCELLED');
   const say = {NO_SOURCES: '공고 출처를 먼저 넣어 주세요.', ABOUT_EMPTY: '우리 일을 먼저 적어 주세요.', BUSY: '이미 조사하고 있습니다.', COLLECT: '공고를 모으지 못했습니다.', SOURCES_FAILED: '공고 출처를 하나도 읽지 못했습니다.', AI: '조사관이 답하지 못했습니다.'};
-  return {summary: r.ok ? r.summary : say[r.code] || '이번에는 조사하지 못했습니다.', ref: r.readId || null, alert: !!r.ok && r.picks > 0};
+  return {summary: r.ok ? r.summary : say[r.code] || '이번에는 조사하지 못했습니다.', ref: r.readId || null, alert: !!r.ok && r.picks > 0, counted: !!r.ok, missed: r.ok ? null : r.code};
 }
 
 module.exports = {id, name: '공모전 조사관', tier: 'paid', attach: dept => dept?.name === '기획부', snapshot, act, run,

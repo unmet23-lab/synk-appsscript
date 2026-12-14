@@ -88,6 +88,10 @@ const setUpdate=patch=>{update={...update,...patch};tell(updateListeners,{...upd
 // 상태 규칙(office-model.mjs)이 읽는 칸으로 짓는다. 폴더 고르기 창은 열지 않고 정해 둔 가짜 폴더를 고른 것으로 친다. 정하지 않으면 볼 계정이 아닌 답이다
 let officeMailTestWait=null;
 let office=null;const officeListeners=new Set(),officeSeen={};let officeSeq=0;
+// 솔리오 정본 자동 수집기 판(main.cjs synk:solio-collect-*, 메뉴 정리 2단계 3-7절). configure({collect})로 주지 않으면 이 판에는 수집기가 없다(NOT_AVAILABLE, 부름도 적지 않는다)
+let collect=null;
+// configure({canonEmpty:true})이면 사업계획서 정본에 채운 칸이 없고 읽어 둔 사업계획서도 없는 판이다(오늘의 처음 한 번 「정본 채우기」)
+let canonEmptyMode=false;
 const officeEmit=()=>setTimeout(()=>{for(const fn of officeListeners){try{fn();}catch{}}},0);
 const officeNorm=p=>String(p||'').replace(/[\\/]+/g,'\\').replace(/\\+$/,'').toLowerCase();
 const officeDeptOf=spec=>{if(Object.hasOwn(office?.assignments||{},spec.id))return office.assignments[spec.id];const here=officeNorm(spec.cwd);let best=null,depth=-1;for(const d of office?.departments||[]){const f=officeNorm(d.folder);if(f&&(here===f||here.startsWith(f+'\\'))&&f.length>depth){best=d.id;depth=f.length;}}return best;};
@@ -153,7 +157,7 @@ const canonListeners=new Set(),designListeners=new Set();
 const canonBlank=()=>({v:1,version:0,identity:{brandName:'',oneLiner:'',industry:'',stage:'idea'},essence:{problem:'',solution:'',products:'',pricing:'',differentiators:'',proof:''},audience:{targetCustomers:'',customerPain:'',conversionGoal:'',channels:''},taste:{brandMood:'',voiceTone:'',visualKeywords:[],avoidStyle:'',avoidColors:'',referenceNotes:''},competitors:[]});
 let canonDoc={...canonBlank(),version:3,identity:{brandName:'달빛 공방',oneLiner:'손으로 빚은 생활 도자기를 정기 구독으로 보냅니다',industry:'생활 도자기',stage:'early'},essence:{...canonBlank().essence,products:'머그, 접시, 계절 한정 세트',differentiators:'작가가 직접 고른 유약과 작은 수량'},audience:{...canonBlank().audience,targetCustomers:'30대 1인 가구'},taste:{...canonBlank().taste,brandMood:'따뜻하고 차분한',visualKeywords:['흙','햇빛']}};
 let canonHistory=[{id:'h-qa-2',version:2,at:Date.now()-3600e3,sourceKind:'manual'},{id:'h-qa-1',version:1,at:Date.now()-7200e3,sourceKind:'imported'}];
-const canonView=()=>({ok:true,canon:JSON.parse(JSON.stringify(canonDoc)),readiness:{score:46,axes:[],missingFields:['essence.problem','essence.solution','essence.pricing','essence.proof','audience.customerPain','audience.conversionGoal']},history:canonHistory.slice(),bizplanAvailable:true,weakCriteria:[{label:'시장 근거',mark:'△',why:'수요를 보인 숫자가 없습니다'}],running:false,lastError:null});
+const canonView=()=>({ok:true,canon:JSON.parse(JSON.stringify(canonDoc)),readiness:{score:canonEmptyMode?0:46,percent:canonEmptyMode?0:46,axes:[],missingFields:['essence.problem','essence.solution','essence.pricing','essence.proof','audience.customerPain','audience.conversionGoal']},history:canonHistory.slice(),bizplanAvailable:!canonEmptyMode,weakCriteria:[{label:'시장 근거',mark:'△',why:'수요를 보인 숫자가 없습니다'}],running:false,lastError:null});
 const draftHtml=(t,bg,ink)=>'<!doctype html><html lang="ko"><head><meta charset="utf-8"><style>body{margin:0;font-family:sans-serif;background:'+bg+';color:'+ink+'}main{padding:64px 48px}h1{font-size:44px;margin:0 0 16px}p{font-size:18px;max-width:560px}@media (max-width:600px){main{padding:32px 20px}h1{font-size:30px}}</style></head><body><main><h1>'+t+'</h1><p>손으로 빚은 생활 도자기를 정기 구독으로 받아 보세요.</p></main></body></html>';
 let design=null;
 const designBase=()=>({ok:true,runtime:{available:true,mode:'cli',cliProviders:['claude'],byokProviders:[],imageProviders:[],preferredProvider:'auto',nodeFound:true},canonSummary:{ready:true,brandName:'달빛 공방',completeness:46,version:canonDoc.version},
@@ -469,6 +473,14 @@ contextBridge.exposeInMainWorld('synkDesktop',Object.freeze({
         if(!s.list.noticed&&args?.confirm!==true)return {ok:false,code:'NOTICE'};s.list.noticed=true;return {ok:true,id:'qa-oss-scan'};}
       if(feature==='oss'&&action==='level'){s.list.level=args?.level===1?1:2;return {ok:true};}
       return {ok:true};},
+    // 정본 자동 수집기. 켜기와 끄기는 네 엔진 줄의 상태를 본체처럼 바꾸고 사무실 바뀜을 알린다
+    collectSnapshot:async()=>{if(!collect)return {ok:false,code:'NOT_AVAILABLE'};calls.push('collect-snapshot');return JSON.parse(JSON.stringify(collect));},
+    collectAct:async(action,args)=>{calls.push('collect-act:'+action);if(!collect)return {ok:false,code:'NOT_AVAILABLE'};
+      if(typeof args?.accountKey!=='string'||args.accountKey!==auth.account?.synk_user_id)return {ok:false,code:'AUTH_CHANGED'};
+      if(action==='on'||action==='off'){const on=action==='on';collect={...collect,on,engines:collect.engines.map(e=>({...e,state:on?'idle':'off',reason:on?null:'OFF'}))};setTimeout(officeEmit,0);}
+      // 나라 넣기: 본체처럼 나라를 기다리던 시장 수요 줄만 풀린다
+      if(action==='country'){if(typeof args?.code!=='string'||!/^[A-Z]{2}$/.test(args.code))return {ok:false,code:'VALUE'};collect={...collect,country:args.code,engines:collect.engines.map(e=>e.feature==='market-demand'&&e.reason==='NO_COUNTRY'?{...e,state:'idle',reason:null}:e)};setTimeout(officeEmit,0);}
+      return {ok:true};},
     onChanged:fn=>{officeListeners.add(fn);return ()=>officeListeners.delete(fn);},
   }),
   oneclickInspect:Object.freeze({
@@ -533,6 +545,8 @@ contextBridge.exposeInMainWorld('synkDesktop',Object.freeze({
 contextBridge.exposeInMainWorld('__orbFixture',Object.freeze({
   wipes:()=>JSON.parse(JSON.stringify(wipes)),
   configure:value=>{
+    if(value?.collect!==undefined)collect=value.collect?JSON.parse(JSON.stringify(value.collect)):null;
+    if(value?.canonEmpty===true){canonEmptyMode=true;canonDoc={...canonBlank(),version:1};canonHistory=[];}
     if(value?.holdSubscriptionRead) heldSubscriptionRead=new Promise(resolve=>{releaseSubscriptionRead=resolve;});
     if(value?.env)env={...env,...value.env};if(value?.assignment)assignment=value.assignment;if(value?.invite)inviteMode=value.invite;if(value?.subs!==undefined)subs=value.subs;if(value?.subsFail)subsFail=value.subsFail;if(value?.visits!==undefined)visits=value.visits;if(value?.backup!==undefined)backup=value.backup;if(value?.health!==undefined)health=value.health;if(value?.rsi!==undefined)rsi=value.rsi;if(value?.office!==undefined)office=value.office;if(value?.bizplan!==undefined)bizplan=value.bizplan;if(value?.tokens)tokens=value.tokens;if(value?.inspect==='clean')inspectClean=true;if(value?.site==='ok')siteItems=siteSeed().filter(i=>i.ok.status==='ok');configured();},
   // 피드백 · 문의의 다음 답들과 붙잡기. sends()는 보낸 값이다
@@ -544,6 +558,9 @@ contextBridge.exposeInMainWorld('__orbFixture',Object.freeze({
   setBizplan:value=>{bizplan=value||null;setTimeout(()=>{for(const fn of bizplanListeners){try{fn({type:'changed'});}catch{}}},0);},
   // 사무실의 판을 바꾸고 본체처럼 바뀜을 알린다. office()는 지금 판(짧은 꼴)이다
   setOffice:value=>{office=value||null;officeEmit();},
+  // 자료 모으기 판을 바꾸고 본체처럼 사무실 바뀜을 알린다(실화면 점검이 나라를 기다리는 줄을 세울 때)
+  setCollect:value=>{collect=value?JSON.parse(JSON.stringify(value)):null;officeEmit();},
+  collect:()=>collect?JSON.parse(JSON.stringify(collect)):null,
   failOffice:code=>{officeFail=code||null;},
   holdOfficeMailReply:action=>{
     if(officeMailTestWait)throw new Error('A fixture reply is already held.');

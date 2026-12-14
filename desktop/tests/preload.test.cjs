@@ -446,3 +446,27 @@ test('solioCanon.guideDraft passes an optional unsaved draft rebuilt to the four
     assert.deepEqual(await sent(solioCanon.guideDraft({expectedVersion: 1, sessionStamp: ST, draft: bad})), VALUE, JSON.stringify(bad));
   assert.deepEqual(await sent(solioCanon.guideDraft({expectedVersion: -1, sessionStamp: ST, draft: {}})), VALUE);
 });
+
+test('솔리오 수집은 네 동작과 계정 열쇠, 나라 코드만 보내고 기존 자료와 본 표시를 연다',async()=>{
+  const {exposed,calls}=load(),{office}=exposed[0][1],accountKey='member_001';
+  calls.length=0;
+  await office.collectSnapshot();
+  await office.collectAct('on',{accountKey});
+  await office.collectAct('off',{accountKey});
+  await office.collectAct('country',{accountKey,code:'KR'});
+  await office.collectAct('nudge');
+  await office.collectAct('nudge',{accountKey});
+  await office.featureSnapshot('contests','solio');
+  await office.featureAction('competitors','solio','seen',{});
+  assert.deepEqual(plain(calls),[
+    ['synk:solio-collect-snapshot'],['synk:solio-collect-act',{action:'on',accountKey}],
+    ['synk:solio-collect-act',{action:'off',accountKey}],['synk:solio-collect-act',{action:'country',accountKey,code:'KR'}],
+    ['synk:solio-collect-act',{action:'nudge'}],['synk:solio-collect-act',{action:'nudge',accountKey}],['synk:office-feature-snapshot','contests','solio'],
+    ['synk:office-feature-action','competitors','solio','seen',{}],
+  ]);
+  for(const [action,args] of [['on'],['off',{accountKey:123}],['on',{accountKey,confirm:true}],['read',{accountKey}],
+    ['country',{accountKey,code:'KOR'}],['country',{code:'KR'}],['nudge',{provider:'codex'}],['nudge',null]]){
+    assert.deepEqual(plain(await office.collectAct(action,args)),{ok:false,code:'VALUE'});
+  }
+  assert.equal(calls.length,8);
+});

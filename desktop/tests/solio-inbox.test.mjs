@@ -165,9 +165,9 @@ test('office: failures with their own time, yesterday’s finished work, and nev
   ]) }, { queue: ['task:f1:failed'] });
   assert.deepEqual(r.rows.map(x => [x.day, x.time, x.where, x.say, x.more, x.act.label]), [
     ['오늘', '08:12', '견적부', '「주간 보고 쓰기」 일을 끝내지 못했습니다.', '', '할 일 보기'],
-    ['오늘', '07:12', '견적부', '한가람님의 견적 답장 초안을 쓰지 못했습니다.', '', '사무실 보기'],
-    ['오늘', '06:12', '조사관', '구독을 다 써서 다시 찰 때 조사합니다.', '', '사무실 보기'],
-    ['어제', '14:12', '개발부', '「가격표 오타 찾기」 일을 끝냈습니다.', '두 곳을 고쳤습니다.', '사무실 보기'],
+    ['오늘', '07:12', '견적부', '한가람님의 견적 답장 초안을 쓰지 못했습니다.', '', 'AI 직원 보기'],
+    ['오늘', '06:12', '조사관', '구독을 다 써서 다시 찰 때 조사합니다.', '', 'AI 직원 보기'],
+    ['어제', '14:12', '개발부', '「가격표 오타 찾기」 일을 끝냈습니다.', '두 곳을 고쳤습니다.', 'AI 직원 보기'],
   ]);
   assert.equal(r.rows[3].act.task, 'd2');
   clean(r.rows);
@@ -368,7 +368,7 @@ test('a line with its card up goes to that card and is not counted again; with t
   const g = await enter(t, { storage: memoryStorage({ [INBOX_KEY + ACCOUNT]: oldMemo() }), officeSnap: snap() });
   g.face.handle('inbox', 'toggle'); await settle();
   const r2 = g.inbox().groups[0].rows[0];
-  assert.deepEqual([r2.fresh, r2.act.label], [false, '사무실 보기']);
+  assert.deepEqual([r2.fresh, r2.act.label], [false, 'AI 직원 보기']);
   g.face.handle('inbox', 'row:' + r2.key); await settle();
   assert.equal(g.view.last().room.prog, 'office');
   // 없는 줄이나 닫힌 알림함의 누름은 아무 일도 하지 않는다

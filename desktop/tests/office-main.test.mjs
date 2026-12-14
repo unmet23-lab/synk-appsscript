@@ -371,7 +371,7 @@ function bridge() {
 test('preload exposes exactly the office bridge, frozen, and rebuilds every argument', async () => {
   const { office, calls, listeners } = bridge();
   assert.ok(Object.isFrozen(office));
-  assert.deepEqual(Object.keys(office), ['snapshot','ideaSnapshot','ideaStart','ideaResume','ideaCancel','connectMail','disconnectMail','openMailResult','moreMail','submitTask', 'taskAction', 'featureSnapshot', 'featureAction', 'watch', 'saveDepartment', 'removeDepartment', 'assign', 'saveSettings', 'addRoot', 'removeRoot', 'seen', 'handoffStatus', 'triggerHandoff', 'onChanged', 'onHomepageCatalog']);
+  assert.deepEqual(Object.keys(office), ['snapshot','ideaSnapshot','ideaStart','ideaResume','ideaCancel','connectMail','disconnectMail','openMailResult','moreMail','submitTask', 'taskAction', 'collectSnapshot', 'collectAct', 'featureSnapshot', 'featureAction', 'watch', 'saveDepartment', 'removeDepartment', 'assign', 'saveSettings', 'addRoot', 'removeRoot', 'seen', 'handoffStatus', 'triggerHandoff', 'onChanged', 'onHomepageCatalog']);
   const last = () => calls.at(-1);
   const refused = async (p, why) => { const before = calls.length; assert.deepEqual(plain(await p), { ok: false, code: 'VALUE' }, why); assert.equal(calls.length, before, `${why}: nothing crosses`); };
 

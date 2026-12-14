@@ -323,7 +323,7 @@ export function createBizplanRoom({ api = null, changed = () => {}, hidden = () 
           const n = sc.notes?.find(x => x.key === key);
           if (!n?.handing?.dept) { st.live = '맡길 부서를 골라 주세요.'; changed(); return true; }
           const extra = String(fields.extra ?? '').trim().slice(0, 2000);
-          const res = await act('handoff', { key, departmentId: n.handing.dept, provider: n.handing.provider, ...(extra ? { extra } : {}) }, '맡겼습니다. 답은 사무실의 업무 카드에 옵니다.');
+          const res = await act('handoff', { key, departmentId: n.handing.dept, provider: n.handing.provider, ...(extra ? { extra } : {}) }, '맡겼습니다. 답은 AI 직원의 업무 카드에 옵니다.');
           if (res?.ok) { st.hand = null; st.sel = null; changed(); }
           return true;
         }

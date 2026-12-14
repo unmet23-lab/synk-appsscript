@@ -319,7 +319,7 @@ test('N2-P2-2: 안내 자리가 함께 서도 제목 id가 겹치지 않고 자�
 
 test('미학: 안내 세 줄마다 짧은 이름이 붙고 공모전 셋째 줄은 사무실 기획부를 말한다', () => {
   for (const id of TOUR_FEATURES) { const tags = featureTourScene(id, PREFS()).points.map(p => p.tag); assert.ok(tags.every(Boolean), id); assert.equal(new Set(tags).size, 3, id); }
-  assert.equal(featureTourScene('contests', PREFS()).points[2].text, '마음에 드는 공모전은 사무실 기획부에 지원 준비를 바로 맡길 수 있습니다.');
+  assert.equal(featureTourScene('contests', PREFS()).points[2].text, '마음에 드는 공모전은 AI 직원의 기획부에 지원 준비를 바로 맡길 수 있습니다.');
   const css = fs.readFileSync(new URL('../renderer/solio-feature-tour.css', import.meta.url), 'utf8');
   assert.match(css, /\.ftour-prefs dt\{color:rgba\(243,241,236,\.74\)\}/);
   assert.match(css, /\.ftour-prefs\{[^}]*padding-top:16px;border-top:1px solid var\(--hair\)/);

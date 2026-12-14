@@ -21,7 +21,7 @@ export const ONECLICK_NEED_DEPT = '부서를 먼저 만듭니다';
    옛 「오늘」(work)은 사무실의 「일감 확인」이다. 팔레트와 옛 단축은 nav work를 그대로 보내도 되고, 컨트롤러가 일감 확인으로 연다 */
 export const AXIS = Object.freeze([
   Object.freeze({ key: 'oneclick', label: '점검실', keywords: ['점검실', '점검', '원클릭', 'oneclick', 'pc', 'ai세팅', '세팅', '최적화', '한번에', '홈', 'home', '도구', 'tools', 'checkup'] }),
-  Object.freeze({ key: 'office', label: '사무실', keywords: ['사무실', 'office', '직원', '부서', '팀'] }),
+  Object.freeze({ key: 'office', label: 'AI 직원', keywords: ['사무실', 'office', '직원', '부서', '팀'] }),
   // 셋째 칸 「디자인실」(2026-12-08, docs/디자인/솔리오_디자인실_사업계획서정본_20261208/설계.md 2.2절): 사업계획서 정본과 화면 시안. 설치판 모든 회원에게 열린다
   Object.freeze({ key: 'design', label: '디자인실', keywords: ['디자인실', '디자인', '스튜디오', '브랜드', '시안', '정본', 'design', 'studio', 'brand', 'mcp'] }),
   // 넷째 칸 「커스텀」(2026-12-07): 손님이 고른 방과 도구만 모은 목록(solio-custom-menu.mjs)
@@ -44,7 +44,7 @@ export const OFFICE_AXIS_PROGS = Object.freeze(['office-oneclick', 'todo', 'offi
 export const DESIGN_AXIS_PROGS = Object.freeze(['design-studio', 'design-canon', 'design-brand', 'design-refs', 'design-pack', 'design-mcp']);
 export const SUBNAV_LABEL = Object.freeze({
   oneclick: '점검실 원클릭', pc: '내 PC 진단', backup: '업무 백업', subs: '구독과 정산', workflows: '협업 흐름',
-  'office-oneclick': '사무실 원클릭', todo: '일감 확인', office: 'AI 직원', bizplan: '사업계획서', health: 'SNS 상태', visits: '방문자와 사이트', rsi: '시스템 건강', status: '현황', chief: '솔리오 치프', shortform: '가게 숏폼 제작',
+  'office-oneclick': 'AI 직원 원클릭', todo: '일감 확인', office: 'AI 직원', bizplan: '사업계획서', health: 'SNS 상태', visits: '방문자와 사이트', rsi: '시스템 건강', status: '현황', chief: '솔리오 치프', shortform: '가게 숏폼 제작',
   'design-studio': '디자인 스튜디오', 'design-canon': '사업계획서 정본', 'design-brand': '브랜드 키트', 'design-refs': '참고 디자인', 'design-pack': '브랜드 팩', 'design-mcp': '외부 도구 연결',
   custom: '커스텀 목록',
   // 내 AI 세팅의 창 둘(2026-12-13 메뉴 정리 1단계 3-5절). 지금 방 위에 뜨는 덮개라 하위 탭 줄에서 고른 표시가 없다
@@ -330,6 +330,7 @@ export function buildCommandPalette({ query = '', hub = null, checkupSubnav = nu
    왼쪽은 원형 계기판과 단 하나의 주 실행 단추, 오른쪽은 함께 점검하는 다섯 영역(01 PC, 02 백업, 03 구독과 정산, 04 AI 도구, 05 최신 유지)이다.
    이 함수는 DOM 없이 지금 판(PC 진단 · PC 사양 · 백업 · 구독 · 업데이트)과 한 번에 점검(sweep)의 상태로 장면 하나를 짓는다.
    읽지 못한 판은 「점검 전」으로 두고 양호로 세지 않는다. 화면 글에는 가운뎃점, 줄표, 「Claude Code」를 쓰지 않는다 */
+import { SOLIO_SEAT } from './solio-places.mjs';
 import { startupGroup } from './pc-audit-model.mjs';
 import { ORDER as SUB_ORDER, DAY_MS, accountState, balance, apiCredits, flowCredits, costOf, nextMonthlyBill, serviceGroups as groupServices, poolRunout } from './subscriptions-model.mjs';
 import { SOLIO_TODAY_NAMES, josa } from './solio-today.mjs';
@@ -791,7 +792,8 @@ export function buildOneclickCockpit({ pcAudit = null, pcProfile = null, pcOn = 
     const bytes = num0(st.bytes) ?? num0(st.protectedBytes) ?? num0(st.totalBytes);
     const parts = !backupOn ? ['이 계정에는 업무 백업이 아직 열리지 않았습니다'] : [freeFailed && backupStatus(backup, raw) === '끝남' ? '공간 비우기 확인 필요' : backupStatus(backup, raw), bytes ? `${gbWords(bytes)} 보관` : '', last ? `마지막 백업 ${last}` : ''].filter(Boolean);
     rows.push({ key: 'backup', tone, word, value: backupOn && folders ? String(folders) : '', unit: backupOn && folders ? '개 폴더' : '', line: cleanText(parts.join(', ')), gauge: null,
-      open: backupOn ? { kind: 'room', key: 'backup' } : null, installed, ready, waiting, lastFailed });
+      open: backupOn ? { kind: 'room', key: 'backup' } : null, installed, ready, waiting, lastFailed,
+      ...(backupOn && tone === 'warn' && (state === 'paused' || state === 'off') && installed ? { openLabel: '백업 상태 보기' } : {}) });
   }
   // 03 AI 구독과 남은 한도
   {
@@ -929,7 +931,7 @@ export function buildOneclickCockpit({ pcAudit = null, pcProfile = null, pcOn = 
   const again = phase === 'done';
   // 사무실 최신화가 도는 동안에는 이 단추를 막고 그 사실을 말한다. 눌러도 아무 일이 없는 단추로 두지 않는다(GPT 검수 GA10)
   const cta = phase === 'running' ? { label: COCKPIT_CTA.busy, busy: true, disabled: true }
-    : otherRunning === 'office' ? { label: '사무실 최신화 중', busy: false, disabled: true }
+    : otherRunning === 'office' ? { label: 'AI 직원 최신화 중', busy: false, disabled: true }
     : { label: freesOnPress ? (again ? COCKPIT_CTA.freeAgain : COCKPIT_CTA.free) : ready ? (again ? COCKPIT_CTA.backupAgain : COCKPIT_CTA.backup) : again ? COCKPIT_CTA.again : COCKPIT_CTA.plain, busy: false, disabled: false };
   const lead = freesOnPress ? COCKPIT_LEADS.free : ready ? COCKPIT_LEADS.backup : backupOn ? COCKPIT_LEADS.status : COCKPIT_LEADS.plain;
   const links = [
@@ -963,7 +965,7 @@ const OFFICE_DOING = Object.freeze({
   biz: '사업계획서와 조사관 결과를 다시 읽고 있습니다',
   rsi: '시스템 건강 계기판을 다시 재고 있습니다',
 });
-export const OFFICE_CTA = Object.freeze({ run: '사무실 한 번에 최신화', again: '다시 최신화하기', busy: '최신화하는 중' });
+export const OFFICE_CTA = Object.freeze({ run: 'AI 직원 일 한 번에 최신화', again: '다시 최신화하기', busy: '최신화하는 중' });
 /* SNS 진단 도구(tools/lib/계정건강.js)가 계정 줄의 val에 쓰는 판정 */
 const SNS_BAD = '건강하지 않음', SNS_WATCH = '지켜볼 것';
 /* 시스템 건강의 마지막 무인 실행이 확인을 부르는 상태(rsi-health-model.mjs RUN_ATTENTION과 같다) */
@@ -978,9 +980,10 @@ export function officeResearch(research, now = Date.now()) {
   // notRan: 부서에 붙어 있지만 한 번도 돌리지 않은 조사관 수(GPT 검수 GB7)
   const out = { ran: false, notRan: 0, competitors: 0, competitorsDept: null, contests: 0, contestsDept: null, oss: 0, ossDept: null, failed: 0 };
   for (const r of list) {
-    const s = r.snap;
-    if (s.broken) { out.failed += 1; continue; }
-    if (['competitors', 'contests', 'oss'].includes(r.feature) && !s.read) out.notRan += 1;
+    // 솔리오가 정본으로 모은 자리(solio)는 새 소식만 센다. 돌리지 않음과 실패는 수집기가 스스로 다시 하고 모은 자료가 말한다(메뉴 정리 2단계 3-8절)
+    const s = r.snap, seat = r.deptId === SOLIO_SEAT;
+    if (s.broken) { if (!seat) out.failed += 1; continue; }
+    if (!seat && ['competitors', 'contests', 'oss'].includes(r.feature) && !s.read) out.notRan += 1;
     if (r.feature === 'competitors') {
       if (s.read) out.ran = true;
       const unseen = Array.isArray(s.state?.unseen) && s.state.unseen.length > 0;
@@ -998,7 +1001,7 @@ export function officeResearch(research, now = Date.now()) {
       const n = s.unseen && Array.isArray(s.read?.fit) ? s.read.fit.filter(c => isObj(c) && !hidden.has(c.id)).length : 0;
       if (n > 0) { out.oss += n; out.ossDept ||= r.deptId; }
     }
-    if (s.last?.status === 'failed') out.failed += 1;
+    if (!seat && s.last?.status === 'failed') out.failed += 1;
   }
   return out;
 }
@@ -1010,7 +1013,8 @@ export function officeResearch(research, now = Date.now()) {
    rsiOn · rsi · rsiRaw: 시스템 건강을 볼 수 있고 그 장면(rsiHealthView)과 본체 판. refreshing: { sns, rsi } 시간 안에 끝나지 않아 아직 최신화 중인 것.
    features: 부서가 열린 조사관의 부서 id({ competitors, contests, oss }). sweep: 사무실 최신화 회차 */
 export function buildOfficeCockpit({ todo = null, autoReply = [], replyDept = null, healthOn = false, health = null, siteProbe = null, visitsOn = false, visits = null,
-  bizplan = null, research = [], rsiOn = false, rsi = null, rsiRaw = null, refreshing = {}, features = {}, sweep = null, paletteOn = true, firstrunDue = false, otherRunning = null, now = Date.now() } = {}) {
+  bizplan = null, research = [], rsiOn = false, rsi = null, rsiRaw = null, refreshing = {}, features = {}, sweep = null, paletteOn = true, firstrunDue = false, otherRunning = null,
+  canonEmpty = false, collect = null, now = Date.now() } = {}) {
   const sw = isObj(sweep) ? sweep : { phase: 'idle' };
   const phase = ['running', 'done'].includes(sw.phase) ? sw.phase : 'idle';
   const results = isObj(sw.results) ? sw.results : {};
@@ -1102,8 +1106,13 @@ export function buildOfficeCockpit({ todo = null, autoReply = [], replyDept = nu
     else { tone = 'ok'; word = '정상'; }
     const line = siteBroken ? ['저장한 주소 목록이 손상되어 불러오지 못했습니다', ...parts].join(', ')
       : parts.length ? parts.join(', ') : '자주 확인할 내 사이트 주소를 등록하면 살아 있는지 늘 확인합니다';
+    // 처음 한 번 해 두면 되는 일(메뉴 정리 2단계 4-2절): 생존 점검 판을 읽었는데 등록한 주소가 없을 때. 읽지 못한 판은 처음 설정이라 하지 않는다
+    const setup = p && !p.running && !items.length
+      ? { word: '등록 전', title: '내 사이트 주소 등록', line: '자주 확인할 내 사이트 주소를 등록하면 살아 있는지 늘 확인합니다', open: { kind: 'room', key: 'visits' }, label: '주소 등록하기' } : null;
     rows.push({ key: 'site', title: v || visitsOn === true ? OFFICE_COCKPIT_TITLE.site : OFFICE_SITE_TITLE_PLAIN, tone, word,
-      value: items.length ? `${good.length}/${items.length}` : '', unit: items.length ? '곳 정상' : '', line, open: { kind: 'room', key: 'visits' } });
+      value: items.length ? `${good.length}/${items.length}` : '', unit: items.length ? '곳 정상' : '', line, open: { kind: 'room', key: 'visits' },
+      // 응답 없는 주소가 있으면 그 자리에서 다시 확인할 수 있다(4-1절). 단추를 세울지는 생존 점검 다리가 있는 컨트롤러가 정한다
+      ...(setup ? { setup } : {}), ...(connErr.length && !p?.running ? { fixable: 'recheck' } : {}) });
   }
   // 04 사업과 실무 조사 최신화
   {
@@ -1124,17 +1133,31 @@ export function buildOfficeCockpit({ todo = null, autoReply = [], replyDept = nu
     if (r.failed) parts.push(`멈춘 조사 ${r.failed}곳`);
     if (r.notRan) parts.push(`아직 돌리지 않은 조사관 ${r.notRan}곳`);
     const news = r.competitors + r.contests + r.oss;
+    // 처음 한 번 해 두면 되는 일(메뉴 정리 2단계 4-2절). 한 줄에 여럿이면 이 차례로 하나만 고른다. 자료 모으기와 나라는 수집기 판이 있을 때만 붙는다
+    const c = isObj(collect) ? collect : null;
+    const first = [
+      canonEmpty === true ? { word: '정본 비어 있음', title: '사업계획서 정본 채우기', line: '정본을 채우면 솔리오와 내 AI가 같은 사업 설명을 읽습니다', open: { kind: 'nav', target: 'design' }, label: '정본 채우기' } : null,
+      c && c.off ? { word: c.needed ? '다시 켜야 함' : '자료 모으기 꺼짐', title: '정본으로 자료 모으기',
+        line: c.needed ? '보내는 내용이 바뀌어 다시 켜야 합니다' : '켜면 솔리오가 정본으로 지원사업과 공모전, 경쟁사 소식, 쓸 만한 오픈소스를 저절로 모읍니다',
+        open: { kind: 'collect' }, label: '모은 자료 보기', fixable: 'collect-on' } : null,
+      c && c.noCountry ? { word: '나라 고르기 전', title: '시장 수요를 볼 나라 고르기', line: '나라를 고르면 세계은행 공개 통계로 그 나라의 시장 수요를 모읍니다', open: { kind: 'collect' }, label: '나라 고르기' } : null,
+    ].find(Boolean) || null;
     let tone, word;
     if (!ran && !r.failed) { tone = 'idle'; word = '조사 전'; }
     else if (r.competitors || r.contests || judgesFailed || r.failed) { tone = 'warn'; word = r.contests ? '마감 임박' : r.competitors ? '변동 있음' : '확인 필요'; }
     // 열린 조사관 가운데 한 번도 돌리지 않은 곳이 남았으면 사업계획서 심사가 끝났어도 최신이라 하지 않는다(GPT 검수 GB7)
     else if (r.notRan) { tone = 'idle'; word = '조사 전'; }
+    // 조사가 한 번 돌았어도 처음 한 번이 남았으면(정본이 비었거나, 자료 모으기가 꺼졌거나 다시 켜야 하거나, 나라를 고르지 않았으면) 최신이라 하지 않고 그 일을 말한다(카본 화면 검수 E1)
+    else if (first) { tone = 'idle'; word = first.word; }
     else { tone = 'ok'; word = '최신'; }
     const line = parts.length ? parts.join(', ') : '사업계획서를 심사받거나 AI 직원에서 조사관을 돌리면 여기에 새 소식이 모입니다';
-    const open = r.competitors ? { kind: 'office-feature', feature: 'competitors', deptId: r.competitorsDept }
-      : r.contests ? { kind: 'office-feature', feature: 'contests', deptId: r.contestsDept }
-        : r.oss ? { kind: 'office-feature', feature: 'oss', deptId: r.ossDept } : { kind: 'room', key: 'bizplan' };
-    rows.push({ key: 'biz', tone, word, value: news ? String(news) : '', unit: news ? '건 새 소식' : '', line, open });
+    // 솔리오 자리의 소식이면 정본 방의 「모은 자료」를 연다. 실제 부서의 소식은 지금처럼 그 부서를 연다(메뉴 정리 2단계 3-8절)
+    const go = (feature, deptId) => (deptId === SOLIO_SEAT ? { kind: 'collect' } : { kind: 'office-feature', feature, deptId });
+    const open = r.competitors ? go('competitors', r.competitorsDept)
+      : r.contests ? go('contests', r.contestsDept)
+        : r.oss ? go('oss', r.ossDept) : { kind: 'room', key: 'bizplan' };
+    const setup = first || (word === '조사 전' ? { word: '조사 전', title: '사업 조사 시작하기', line, open, label: '' } : null);
+    rows.push({ key: 'biz', tone, word, value: news ? String(news) : '', unit: news ? '건 새 소식' : '', line, open, ...(setup ? { setup } : {}) });
   }
   // 05 시스템 건강(열린 운영 계정만)
   if (rsiOn === true) {
@@ -1191,17 +1214,17 @@ export function buildOfficeCockpit({ todo = null, autoReply = [], replyDept = nu
   const progress = sweepProgress(sw, steps);
   const percent = Math.round(progress * 100);
   const now0 = rows.find(r => r.key === stepKey);
-  const headline = phase === 'running' ? '사무실을 한 번에 최신화하고 있습니다'
+  const headline = phase === 'running' ? 'AI 직원 일을 한 번에 최신화하고 있습니다'
     : stillRunning ? '일부 영역을 아직 최신화하고 있습니다'
     : phase === 'done' ? (warns ? `확인이 필요한 영역이 ${warns}곳 남아 있습니다` : allOk ? '모든 영역을 최신으로 확인했습니다' : '최신화를 마쳤습니다')
       : warns ? `확인이 필요한 영역이 ${warns}곳 있습니다`
         : allOk ? '모든 영역이 최신 상태입니다'
-          : '오늘 사무실 일을 한 번에 최신화합니다';
+          : '오늘 AI 직원 일을 한 번에 최신화합니다';
   const names = { todo: '일감과 고객 문의', sns: 'SNS 상태', site: rows.find(r => r.key === 'site')?.title === OFFICE_SITE_TITLE_PLAIN ? '내 사이트' : '방문자와 내 사이트', biz: '사업 조사', rsi: '시스템 건강' };
   const lead = `${josa(rows.map(r => names[r.key]).join(', '), ['을', '를'])} 한 번에 다시 읽습니다.`;
   const stage = phase === 'running' ? (now0 ? `${now0.no} ${OFFICE_STAGE_WORD[now0.key]}` : '최신화 중') : stillRunning ? '최신화 중' : phase === 'done' ? (allOk && !warns ? SWEEP_STAGE.done : '최신화 완료') : '최신화 전';
   const last = agoWords(sw.lastRunAt, now);
-  const foot = phase === 'running' ? OFFICE_DOING[stepKey] || '사무실을 최신화하고 있습니다' : last ? `마지막 최신화 ${last}` : '아직 한 번도 최신화하지 않았습니다';
+  const foot = phase === 'running' ? OFFICE_DOING[stepKey] || 'AI 직원 일을 최신화하고 있습니다' : last ? `마지막 최신화 ${last}` : '아직 한 번도 최신화하지 않았습니다';
   // 점검실 점검이 도는 동안에는 이 단추를 막고 그 사실을 말한다(GPT 검수 GA10)
   const cta = phase === 'running' ? { label: OFFICE_CTA.busy, busy: true, disabled: true }
     : otherRunning === 'checkup' ? { label: '점검실 점검 중', busy: false, disabled: true }

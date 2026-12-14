@@ -149,7 +149,8 @@ test('오늘: 들어오면 오늘이 서고, 주 단추와 찾기가 넘기는 �
     const scenes = h.view.scenes.slice(before);
     assert.ok(!scenes.some(s => s.room?.cockpit?.phase === 'running' && s.room?.officeCockpit?.phase === 'running'), name + ': 두 회차가 겹쳐 돌지 않는다');
     assert.deepEqual(runOrder(scenes), ['pc', 'ai', 'work', 'biz'], name + ': 묶음이 위에서 아래로 한 번씩 돈다');
-    assert.deepEqual([d.step, d.percent, d.warn, d.picks, d.cta.label, d.chief], [d.total, 100, 0, [], '다시 점검하고 백업하기', '마지막 점검 방금'], name);
+    // 경고는 없고, 조사를 한 번도 돌리지 않은 사업 줄만 「처음 한 번」으로 선다(메뉴 정리 2단계 4-2절)
+    assert.deepEqual([d.step, d.percent, d.warn, d.picks.map(p => [p.key, p.rank, p.word]), d.cta.label, d.chief], [d.total, 100, 0, [['biz', '처음 한 번', '조사 전']], '다시 점검하고 백업하기', '마지막 점검 방금'], name);
   }
   assert.ok(b.calls.filter(x => x === 'site.run').length === 2, '최신화 단계도 두 번 돌았다');
 });
@@ -215,7 +216,8 @@ test('오늘: 최신화 단계 도중 로그인이 잠깐 끊기면 그 회차�
   const d = h.room().today;
   const officeKeys = h.room().officeCockpit.rows.filter(x => x.tone !== 'off').map(x => x.key);
   assert.deepEqual([d.phase, d.say[0], d.chief], ['done', '점검이 중간에 멈췄습니다.', '점검이 중간에 멈췄습니다. 다시 점검하면 남은 것을 확인합니다.'], '끊긴 회차가 「점검 중」을 쥐지 않고, 끝냈다고 말하지 않는다');
-  assert.deepEqual([d.ok, d.unsettled, d.ok + d.warn + d.unsettled], [d.total - officeKeys.length, officeKeys.length, d.total], '다 마친 점검 단계의 줄만 세고 끊긴 최신화 단계의 줄은 확인하지 못한 것이다');
+  // 끊긴 최신화 단계의 줄 가운데 처음 설정이 붙은 줄은 「처음 한 번」으로 서고, 나머지는 확인하지 못한 것이다(메뉴 정리 2단계 4-2절, 한 줄을 두 번 세지 않는다)
+  assert.deepEqual([d.ok, d.unsettled + d.setup, d.ok + d.warn + d.setup + d.unsettled, d.picks.filter(p => p.setup).map(p => p.key)], [d.total - officeKeys.length, officeKeys.length, d.total, ['biz']], '다 마친 점검 단계의 줄만 세고 끊긴 최신화 단계의 줄은 확인하지 못한 것이다');
   assert.equal(d.cta.disabled, false);
   b.box.site = null;
   const before = b.calls.length;

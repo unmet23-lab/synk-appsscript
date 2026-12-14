@@ -128,7 +128,7 @@ const NOTICES = Object.freeze({
   INSTALL_WRITE: '선택한 폴더에 파일을 만들지 못했습니다. 쓰기 권한이 있는 다른 폴더를 골라 주세요.',
   RECIPE_SENT: 'AI 직원 입력칸에 이번 주 레시피를 채워 두었습니다.',
   RECIPE_SENT_PAST: 'AI 직원 입력칸에 선택한 주 레시피를 채워 두었습니다.',
-  RECIPE_FALLBACK: '아직 AI 직원 사무실이 열려 있지 않아 프롬프트를 클립보드에 복사해 두었습니다.',
+  RECIPE_FALLBACK: 'AI 직원을 아직 쓸 수 없어 프롬프트를 클립보드에 복사해 두었습니다.',
   RECIPE_COPIED: '이번 주 레시피를 복사했습니다.',
   RECIPE_COPIED_PAST: '선택한 주 레시피를 복사했습니다.',
   UPDATES_LOADING: '이번 주 업데이트를 불러오고 있습니다.',

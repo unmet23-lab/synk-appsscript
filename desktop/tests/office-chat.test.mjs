@@ -42,7 +42,7 @@ test('contacts: 사무실 first, then each department, then 부서 없는 일 wh
   const h = harness();
   const c = h.scene().chat;
   assert.deepEqual(c.contacts.map(x => x.key), ['all', 'd:dmkt', 'd:ddev', 'lobby']);
-  assert.equal(c.contacts[0].nm, '사무실');
+  assert.equal(c.contacts[0].nm, 'AI 직원');
   assert.equal(c.sel, 'all', 'nothing waits on me, so the first pick is 사무실');
 });
 

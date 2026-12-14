@@ -30,6 +30,73 @@ function chevNode(doc) {
 }
 
 /* sheetHost: 묶음 시트를 붙일 자리(앱 층). 오늘 방은 스크롤되는 칸이라 시트가 함께 밀리지 않게 바깥에 둔다. 없으면 오늘 방 안에 붙인다 */
+/* 그 자리에서 끝내는 단추와 그 결과(메뉴 정리 2단계 4-1절). 카드와 묶음 시트의 줄이 같이 쓴다.
+   btn: 단추(하는 중이면 누를 수 없음 표시), tail: 켜기 안내, 결과 한 줄, 실패 때 여는 곳 */
+function fixNodes(doc, key, f, cls) {
+  const out = { btn: null, tail: [] };
+  if (!f) return out;
+  if (f.label && !f.consent) {
+    const b = mk(doc, 'button', cls + (f.busy ? ' busy' : ''), f.label);
+    b.type = 'button';
+    b.dataset.tdFix = key;
+    if (f.busy) { b.setAttribute('aria-disabled', 'true'); b.setAttribute('aria-busy', 'true'); }
+    out.btn = b;
+  }
+  if (f.consent) {
+    const c = f.consent, box = mk(doc, 'div', 'td-consent');
+    box.setAttribute('role', 'group');
+    box.setAttribute('aria-label', c.listTitle || c.head);
+    if (c.again) box.append(mk(doc, 'p', 'c-again', c.again));
+    box.append(mk(doc, 'p', 'c-head', c.head));
+    if (c.list.length) {
+      box.append(mk(doc, 'p', 'c-lt', c.listTitle));
+      const ul = mk(doc, 'ul', 'c-list');
+      for (const x of c.list) ul.append(mk(doc, 'li', '', x));
+      box.append(ul);
+    }
+    if (c.market) box.append(mk(doc, 'p', 'c-market', c.market));
+    const row = mk(doc, 'div', 'c-btns');
+    const ok = mk(doc, 'button', 'c-ok', c.confirm);
+    ok.type = 'button';
+    ok.dataset.tdFixConfirm = key;
+    row.append(ok);
+    if (c.cancel) { const no = mk(doc, 'button', 'c-no', c.cancel); no.type = 'button'; no.dataset.tdFixCancel = key; row.append(no); }
+    box.append(row);
+    out.tail.push(box);
+  }
+  if (f.note) {
+    const n = mk(doc, 'p', 'td-fix-note' + (f.fail ? ' fail' : ''), f.note);
+    n.setAttribute('role', 'status');
+    out.tail.push(n);
+  }
+  if (f.failOpen && f.failLabel) {
+    const b = mk(doc, 'button', 'td-fix-open', f.failLabel);
+    b.type = 'button';
+    b.dataset.tdFixopen = key;
+    out.tail.push(b);
+  }
+  return out;
+}
+const fixSig = f => (f ? [f.id, f.label, f.busy, f.note, f.fail, f.failOpen || null, f.failLabel, f.consent || null] : null);
+/* 다시 그린 뒤 초점을 둘 곳. 켜기를 누르면 안내의 「이대로 켜기」로, 안내를 닫거나 켜면 그 줄의 단추로, 단추가 없어지면 그 줄의 여는 단추로 간다 */
+function refocusOf(box, fa) {
+  if (!fa || !box.contains(fa) || !fa.dataset) return null;
+  const d = fa.dataset;
+  const key = d.tdPick || d.tdRow || d.tdFix || d.tdFixConfirm || d.tdFixCancel || d.tdFixopen;
+  if (!key) return null;
+  const order = d.tdFix ? ['data-td-fix-confirm', 'data-td-fix', 'data-td-pick', 'data-td-row']
+    // 안내가 그대로 남은 채 다시 그리면 누르던 단추에 그대로 둔다. 「닫기」에 있던 초점은 「이대로 켜기」로 옮기지 않는다(GPT 화면 검수 GE1)
+    : d.tdFixCancel ? ['data-td-fix-cancel', 'data-td-fix', 'data-td-fixopen', 'data-td-pick', 'data-td-row']
+      : d.tdFixConfirm ? ['data-td-fix-confirm', 'data-td-fix', 'data-td-fixopen', 'data-td-pick', 'data-td-row']
+      : d.tdFixopen ? ['data-td-fixopen', 'data-td-fix', 'data-td-pick', 'data-td-row'] : d.tdPick ? ['data-td-pick'] : ['data-td-row'];
+  return () => {
+    for (const a of order) {
+      const el = box.querySelector(`[${a}="${key}"]`);
+      if (el) { try { el.focus({ preventScroll: true }); } catch { /* 초점은 사람이 옮길 수 있다 */ } return; }
+    }
+  };
+}
+
 export function createTodayOneclickView(host, send, doc, { reduced = () => false, sheetHost = null } = {}) {
   if (!host || !doc) return { render() {}, focusHead() {}, focusGroup() { return false; }, sheetHead() { return null; }, title() { return null; }, dispose() {} };
   host.replaceChildren();
@@ -66,6 +133,13 @@ export function createTodayOneclickView(host, send, doc, { reduced = () => false
   const firstT = mk(doc, 'span');
   first.append(firstT, chevNode(doc));
   act.append(go, bar, first);
+  // 매일 정한 시각 점검의 한 줄과 설정 곁방의 그 줄을 여는 글 단추(메뉴 정리 2단계 2절)
+  const sched = mk(doc, 'p', 'td-sched');
+  const schedT = mk(doc, 'span', 'td-sched-t');
+  const schedB = mk(doc, 'button', 'td-sched-b', '시각 바꾸기');
+  schedB.type = 'button';
+  schedB.dataset.tdSched = '';
+  sched.append(schedT, schedB);
   const note = mk(doc, 'p', 'td-note');
   note.setAttribute('role', 'status');
   const pick = mk(doc, 'div', 'td-pick');
@@ -74,7 +148,7 @@ export function createTodayOneclickView(host, send, doc, { reduced = () => false
   const pickList = mk(doc, 'div', 'td-pick-list');
   const pickMore = mk(doc, 'p', 'td-pick-more');
   pick.append(pickList, pickMore);
-  left.append(date, say, sub, act, note, pick);
+  left.append(date, say, sub, act, sched, note, pick);
 
   /* ── 오른쪽 ── */
   const right = mk(doc, 'section', 'td-right');
@@ -138,12 +212,18 @@ export function createTodayOneclickView(host, send, doc, { reduced = () => false
   const runs = new Map();
   const motionOff = () => { try { return reduced() === true; } catch { return false; } };
 
+  const fixRuns = (k, f) => {
+    if (!f) return;
+    if (f.label && !f.busy) runs.set('fix:' + k, f.id);
+    if (f.consent) runs.set('fix:' + k, f.id);
+    if (f.failOpen) runs.set('fixopen:' + k, f.failOpen);
+  };
   function paintPicks(sc) {
     const list = sc.phase === 'done' ? sc.picks || [] : [];
-    const key = JSON.stringify(list.map(p => [p.key, p.rank, p.word, p.count, p.title, p.line, p.label, p.open || null, p.group]));
-    for (const p of list) runs.set('pick:' + p.key, p.open ? { kind: 'run', run: p.open } : { kind: 'sheet', key: p.group });
+    const key = JSON.stringify(list.map(p => [p.key, p.rank, p.word, p.count, p.title, p.line, p.label, p.open || null, p.group, fixSig(p.fix)]));
+    for (const p of list) { runs.set('pick:' + p.key, p.open ? { kind: 'run', run: p.open } : { kind: 'sheet', key: p.group }); fixRuns(p.key, p.fix); }
     if (key === pickKey) return;
-    const fa = doc.activeElement, had = fa && pickList.contains(fa) ? fa.dataset.tdPick : null;
+    const back = refocusOf(pickList, doc.activeElement);
     pickKey = key;
     pickList.replaceChildren(...list.map((p, i) => {
       const item = mk(doc, 'div', 'p-item' + (i === 0 ? ' first' : ''));
@@ -153,14 +233,18 @@ export function createTodayOneclickView(host, send, doc, { reduced = () => false
       const d = mk(doc, 'p', 'p-d', p.line);
       if (!p.line) d.hidden = true;
       const btns = mk(doc, 'div', 'p-btns');
-      const b = mk(doc, 'button', 'p-main', p.label);
+      // 그 자리에서 끝내는 단추가 있으면 그것이 먼저이고, 여는 단추는 테두리만 있는 둘째 단추가 된다
+      const fx = fixNodes(doc, p.key, p.fix, 'p-fix');
+      const b = mk(doc, 'button', 'p-main' + (fx.btn || p.fix?.consent ? ' sub' : ''), p.label);
       b.type = 'button';
       b.dataset.tdPick = p.key;
+      if (fx.btn) btns.append(fx.btn);
       btns.append(b);
-      item.append(meta, t, d, btns);
+      if (p.setup) item.classList.add('setup');
+      item.append(meta, t, d, btns, ...fx.tail);
       return item;
     }));
-    if (had) pickList.querySelector(`[data-td-pick="${had}"]`)?.focus?.({ preventScroll: true });
+    back?.();
   }
 
   function paintGroups(sc) {
@@ -215,14 +299,14 @@ export function createTodayOneclickView(host, send, doc, { reduced = () => false
 
   function paintSheet(sc) {
     const g = sc.sheet ? (sc.groups || []).find(x => x.key === sc.sheet) : null;
-    const key = g ? JSON.stringify([g.key, g.name, g.lead, sc.phase, g.rows.map(r => [r.key, r.name, r.word, r.value, r.unit, r.line, r.label, r.open || null])]) : '';
-    if (g) for (const r of g.rows) if (r.open) runs.set('row:' + r.key, { kind: 'run', run: r.open });
+    const key = g ? JSON.stringify([g.key, g.name, g.lead, sc.phase, g.rows.map(r => [r.key, r.name, r.word, r.value, r.unit, r.line, r.label, r.open || null, fixSig(r.fix)])]) : '';
+    if (g) for (const r of g.rows) { if (r.open) runs.set('row:' + r.key, { kind: 'run', run: r.open }); fixRuns(r.key, r.fix); }
     const was = !sheet.hidden;
     setHidden(sheet, !g);
     td.classList.toggle('has-sheet', !!g);
     if (!g) { sheetKey = ''; return; }
     if (key !== sheetKey) {
-      const fa = doc.activeElement, had = fa && srows.contains(fa) ? fa.dataset.tdRow : null;
+      const back = refocusOf(srows, doc.activeElement);
       sheetKey = key;
       setText(sh, g.name);
       setText(slead, g.lead || '');
@@ -235,15 +319,20 @@ export function createTodayOneclickView(host, send, doc, { reduced = () => false
         li.append(top);
         if (r.value) li.append(mk(doc, 'p', 's-val', r.val || r.value));
         if (r.line) li.append(mk(doc, 'p', 's-line', r.line));
+        const fx = fixNodes(doc, r.key, r.fix, 's-fix');
+        const btns = mk(doc, 'div', 's-btns');
+        if (fx.btn) btns.append(fx.btn);
         if (r.open && r.label) {
           const b = mk(doc, 'button', 's-open', r.label);
           b.type = 'button';
           b.dataset.tdRow = r.key;
-          li.append(b);
+          btns.append(b);
         }
+        if (btns.childNodes.length) li.append(btns);
+        li.append(...fx.tail);
         return li;
       }));
-      if (had) srows.querySelector(`[data-td-row="${had}"]`)?.focus?.({ preventScroll: true });
+      back?.();
     }
     if (!was && !motionOff()) { try { sheet.animate?.([{ opacity: 0, transform: 'translateX(12px)' }, { opacity: 1, transform: 'none' }], { duration: 240, easing: 'cubic-bezier(.22,1,.36,1)' }); } catch { /* 움직임 없이 선다 */ } }
   }
@@ -259,8 +348,26 @@ export function createTodayOneclickView(host, send, doc, { reduced = () => false
       send({ act: 'sweep' });
       return;
     }
+    if (hit('[data-td-sched]')) { stop(); if (scene?.sched?.run) send({ act: 'run', run: scene.sched.run }); return; }
     const fr = hit('[data-td-firstrun]');
     if (fr) { stop(); if (scene?.firstrun?.run) send({ act: 'run', run: scene.firstrun.run }); return; }
+    const fx = hit('[data-td-fix]');
+    if (fx) {
+      stop();
+      if (fx.getAttribute('aria-disabled') === 'true') return;
+      const id = runs.get('fix:' + fx.dataset.tdFix);
+      if (id) send({ act: 'fix', key: fx.dataset.tdFix, id });
+      return;
+    }
+    const fc = hit('[data-td-fix-confirm]') || hit('[data-td-fix-cancel]');
+    if (fc) {
+      stop();
+      const k = fc.dataset.tdFixConfirm || fc.dataset.tdFixCancel, id = runs.get('fix:' + k);
+      if (id) send({ act: 'fix', key: k, id, step: fc.dataset.tdFixConfirm ? 'confirm' : 'cancel' });
+      return;
+    }
+    const fo = hit('[data-td-fixopen]');
+    if (fo) { stop(); const r = runs.get('fixopen:' + fo.dataset.tdFixopen); if (r) send({ act: 'run', run: r }); return; }
     const pk = hit('[data-td-pick]');
     if (pk) {
       stop();
@@ -315,6 +422,9 @@ export function createTodayOneclickView(host, send, doc, { reduced = () => false
       barFill.style.width = `${Math.max(0, Math.min(100, Number(sc.percent) || 0))}%`;
       setHidden(first, !sc.firstrun || running);
       setText(firstT, sc.firstrun?.label || '');
+      setText(schedT, sc.sched?.line || '');
+      setHidden(sched, !sc.sched?.line);
+      setHidden(schedB, !sc.sched?.run);
       setText(note, sc.note || '');
       setHidden(note, !sc.note);
       paintPicks(sc);
@@ -327,6 +437,8 @@ export function createTodayOneclickView(host, send, doc, { reduced = () => false
       setHidden(again, !done);
       setText(again, done ? sc.cta?.label || '' : '');
       setText(chief, sc.chief);
+      // 끝난 뒤 말할 것이 없으면(마지막 점검을 왼쪽 한 줄이 말할 때) 빈 띠로 두지 않는다. 도는 동안에는 자리를 지켜 흔들리지 않는다
+      setHidden(chief, done && !sc.chief);
       const opsSummaryText = typeof sc?.ops === 'string' ? sc.ops.trim() : '';
       setHidden(opsBtn, !opsSummaryText);
       setText(opsMeta, opsSummaryText);

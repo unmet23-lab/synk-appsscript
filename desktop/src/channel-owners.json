@@ -182,6 +182,8 @@
   "synk:solio-chief-record-review-metrics": "hand",
   "synk:solio-chief-snapshot": "hand",
   "synk:solio-chief-wipe": "hand",
+  "synk:solio-collect-act": "hand",
+  "synk:solio-collect-snapshot": "hand",
   "synk:solio-community": "hand",
   "synk:solio-community-diagnose": "hand",
   "synk:solio-design-act": "hand",

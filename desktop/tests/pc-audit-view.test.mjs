@@ -206,7 +206,7 @@ test('위생 구역: 등록한 작업 폴더가 없으면 「사무실에 연결
   const s = h.section();
   assert.ok(s, '구역이 선다');
   assert.equal(s.querySelector('.pa-hy-h').textContent, '비밀키 유출 위생과 AI 캐시');
-  assert.equal(s.querySelector('.pa-hy-say').textContent, '사무실에 연결된 작업 폴더가 없습니다.');
+  assert.equal(s.querySelector('.pa-hy-say').textContent, 'AI 직원에 연결된 작업 폴더가 없습니다.');
   assert.doesNotMatch(s.textContent, /양호|찾지 못했습니다/);
   assert.match(s.textContent, /이 PC에 알려진 AI 캐시 폴더가 없습니다/);
 });

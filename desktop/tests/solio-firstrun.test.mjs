@@ -50,11 +50,11 @@ test('the plan step follows the one-click plan room: none, received, judging, ju
 test('this PC: numbers with the reason beside them, and the 「그래서」 lines only for features open to this member', () => {
   const owner = firstrunPcStep(pcOf(), { office: true, backup: true });
   assert.equal(owner.value, '논리 코어 16개, 메모리 32GB 노트북입니다.');
-  assert.equal(owner.note, '드라이브 둘(C: 953GB, D: 1.9TB)을 씁니다. 그래서 사무실에서는 여덟까지 함께 일합니다. 논리 코어와 메모리를 보고 정했습니다.', '「그래서」는 하나만(카드가 한 화면에 들게), 사무실이 먼저');
+  assert.equal(owner.note, '드라이브 둘(C: 953GB, D: 1.9TB)을 씁니다. 그래서 AI 직원은 여덟까지 함께 일합니다. 논리 코어와 메모리를 보고 정했습니다.', '「그래서」는 하나만(카드가 한 화면에 들게), 사무실이 먼저');
   assert.equal(firstrunPcStep(pcOf(), { backup: true }).note, '드라이브 둘(C: 953GB, D: 1.9TB)을 씁니다. 그래서 원클릭 판에는 드라이브 둘이 모두 보입니다.');
   assert.equal(firstrunPcStep(pcOf({ drives: { shown: [{ letter: 'C', size: 953 * G, free: 400 * G }], hidden: [] } }), { backup: true }).note, '드라이브 하나(C: 953GB)를 씁니다. 노트북이라 배터리가 30% 아래면 업무 백업을 쉽니다.');
-  assert.match(firstrunPcStep(pcOf({ mem: { totalGb: 7.8 } }), { office: true }).note, /그래서 사무실에서는 둘까지 함께 일합니다. 메모리 8GB를 보고 정했습니다./, '적은 쪽이 수를 정한다');
-  assert.equal(firstrunPcStep(pcOf(), { office: true, officeCap: 3 }).note, '드라이브 둘(C: 953GB, D: 1.9TB)을 씁니다. 사무실에서는 직접 정한 셋까지 함께 일합니다.');
+  assert.match(firstrunPcStep(pcOf({ mem: { totalGb: 7.8 } }), { office: true }).note, /그래서 AI 직원은 둘까지 함께 일합니다. 메모리 8GB를 보고 정했습니다./, '적은 쪽이 수를 정한다');
+  assert.equal(firstrunPcStep(pcOf(), { office: true, officeCap: 3 }).note, '드라이브 둘(C: 953GB, D: 1.9TB)을 씁니다. AI 직원은 직접 정한 셋까지 함께 일합니다.');
   const member = firstrunPcStep(pcOf(), {});
   assert.equal(member.note, '드라이브 둘(C: 953GB, D: 1.9TB)을 씁니다.', '맞춰 주는 기능이 없는 회원에게는 잰 값만(밖으로 보내지 않는다는 말은 마치는 줄의 작은 글 한 곳에)');
   const tight = firstrunPcStep(pcOf({ drives: { shown: [{ letter: 'C', size: 238 * G, free: 9 * G }, { letter: 'D', size: 1907 * G, free: 900 * G }], hidden: [] } }), {});
@@ -339,7 +339,7 @@ test('the owner in the dev build: AI team and backup protection; 바꾸기 picks
   const h = await enter(t, { office, backup });
   let fr = h.todo().firstrun;
   assert.deepEqual(fr.steps.map(s => s.id), ['plan', 'team', 'pc', 'turn']);
-  assert.match(fr.steps[2].note, /그래서 사무실에서는 여덟까지 함께 일합니다\./);
+  assert.match(fr.steps[2].note, /그래서 AI 직원은 여덟까지 함께 일합니다\./);
   h.face.handle('firstrun', 'change');
   await settle();
   fr = h.todo().firstrun;

@@ -297,7 +297,8 @@ test('the right rail model: team card from the office and subscriptions, at most
   // 컨트롤러가 장면에 레일을 싣고, PC 보안 진단은 진단 다리가 있을 때만 room-go로 연다
   const face = fs.readFileSync(new URL('../renderer/orb-face.mjs', import.meta.url), 'utf8');
   assert.ok(face.includes("backup: programs.some(p => p.key === 'backup'), pc: !!pcBridge, exportable: exportable(state), exclude: mainBizplan ? ['bizplan'] : [], now: now() });"));
-  assert.ok(face.includes("subsOpenable: subsOn, tasks: Array.isArray(offRes?.tasking?.tasks) ? offRes.tasking.tasks : null,"));
+  // 곁줄이 세는 맡긴 일에서 솔리오가 정본으로 모으는 자리(solio)의 업무는 뺀다(메뉴 정리 2단계 3-8절, officeOwn)
+  assert.ok(face.includes("subsOpenable: subsOn, tasks: Array.isArray(offRes?.tasking?.tasks) ? officeOwn(offRes).tasking.tasks : null,"));
   // 2026-12-07: 진단 다리가 있을 때만 열고, 점검실에서 열면 돌아올 곳 없이 닫을 때 점검실 원클릭으로 온다(설계 0절 P1-3)
   assert.match(face, /if \(key === 'pc'\) \{\r?\n\s*if \(!pcBridge\) return false;/);
   assert.ok(face.includes('if (fromCheckup) { asideBack = null; asideParent = null;'));

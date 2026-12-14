@@ -1484,7 +1484,7 @@ function inspectOk(now, over = {}) {
 }
 
 test('4축 상수: 점검실, 사무실, 디자인실의 하위 방이 섞이지 않고, 탭 이름에 가운뎃점이 없다(설계 0절 P1-4 · P2-1, 2026-12-08 디자인실)', () => {
-  assert.deepEqual(AXIS.map(a => [a.key, a.label]), [['oneclick', '점검실'], ['office', '사무실'], ['design', '디자인실'], ['custom', '커스텀'], ['community', '커뮤니티']]);
+  assert.deepEqual(AXIS.map(a => [a.key, a.label]), [['oneclick', '점검실'], ['office', 'AI 직원'], ['design', '디자인실'], ['custom', '커스텀'], ['community', '커뮤니티']]);
   assert.deepEqual(AXIS_TABS, ['oneclick', 'office', 'design', 'custom'], '머리 젤리 탭은 4축이다(2026-12-08)');
   assert.deepEqual(DESIGN_AXIS_PROGS, ['design-studio', 'design-canon', 'design-brand', 'design-refs', 'design-pack', 'design-mcp']);
   assert.deepEqual(DESIGN_AXIS_PROGS.map(k => SUBNAV_LABEL[k]), ['디자인 스튜디오', '사업계획서 정본', '브랜드 키트', '참고 디자인', '브랜드 팩', '외부 도구 연결']);
@@ -1497,7 +1497,7 @@ test('4축 상수: 점검실, 사무실, 디자인실의 하위 방이 섞이지
   assert.deepEqual(OFFICE_AXIS_PROGS, ['office-oneclick', 'todo', 'office', 'chief', 'shortform', 'bizplan', 'status'], '12-10부터 SNS 상태 · 방문자와 사이트 · 시스템 건강이 현황 하나로 묶여 아홉 칸이 일곱 칸이 된다(솔리오 통합 합류 설계 2-5절)');
   assert.ok(!OFFICE_AXIS_PROGS.includes('workflows') && !OFFICE_ROOM_PROGS.includes('workflows'), '협업 흐름은 사무실 길에 섞이지 않는다');
   assert.deepEqual(CHECKUP_AXIS_PROGS.map(k => SUBNAV_LABEL[k]), ['점검실 원클릭', '내 PC 진단', '업무 백업', '구독과 정산', '협업 흐름']);
-  assert.deepEqual(OFFICE_AXIS_PROGS.map(k => SUBNAV_LABEL[k]), ['사무실 원클릭', '일감 확인', 'AI 직원', '솔리오 치프', '가게 숏폼 제작', '사업계획서', '현황']);
+  assert.deepEqual(OFFICE_AXIS_PROGS.map(k => SUBNAV_LABEL[k]), ['AI 직원 원클릭', '일감 확인', 'AI 직원', '솔리오 치프', '가게 숏폼 제작', '사업계획서', '현황']);
   assert.deepEqual(STATUS_CELLS.map(k => [axisRoomOf(k), SUBNAV_LABEL[k]]), [['status', 'SNS 상태'], ['status', '방문자와 사이트'], ['status', '시스템 건강']], '세 칸의 예전 열쇠와 이름은 그대로 남는다');
   assert.equal(OFFICE_SUBNAV_LABEL, SUBNAV_LABEL, '예전 이름도 같은 표를 내보낸다');
   for (const s of Object.values(SUBNAV_LABEL)) assert.ok(!BANNED.test(s), s);
@@ -1573,7 +1573,7 @@ test('점검실 03: 결제 실패, 끝나는 체험, 읽지 못한 영수증 줄
   assert.match(hubSrc, /gpt: 'OpenAI API'/);
   assert.doesNotMatch(hubSrc, /Codex API/);
   // 점검실 콕핏도 사무실 최신화가 도는 동안 주 단추를 막는다(GPT 검수 GA10)
-  assert.deepEqual(buildOneclickCockpit({ now: CK_NOW, otherRunning: 'office' }).cta, { label: '사무실 최신화 중', busy: false, disabled: true });
+  assert.deepEqual(buildOneclickCockpit({ now: CK_NOW, otherRunning: 'office' }).cta, { label: 'AI 직원 최신화 중', busy: false, disabled: true });
 });
 
 test('점검실 04: AI 도구 다섯과 협업 흐름 경고를 합치고, 열린 계정은 협업 흐름으로, 일반 회원은 구독과 정산으로 간다(설계 0절 P1-11)', async () => {
@@ -1632,10 +1632,10 @@ test('사무실 원클릭: 일반 회원은 일감, 내 사이트, 사업 조사
   assert.deepEqual(c.rows.map(r => [r.no, r.key, r.title]), [['01', 'todo', OFFICE_COCKPIT_TITLE.todo], ['02', 'site', '내 사이트와 공개 링크'], ['03', 'biz', '사업과 실무 조사 최신화']]);
   assert.deepEqual(c.rows.map(r => [r.tone, r.word]), [['idle', '확인 중'], ['idle', '등록 전'], ['idle', '조사 전']], '등록 URL 0개, 미실행 조사관은 idle이다(설계 0절 P1-12)');
   assert.deepEqual([c.kind, c.steps, c.phase, c.percent, c.stage, c.warns], ['office', ['todo', 'site', 'biz'], 'idle', 0, '최신화 전', 0]);
-  assert.equal(c.headline, '오늘 사무실 일을 한 번에 최신화합니다');
+  assert.equal(c.headline, '오늘 AI 직원 일을 한 번에 최신화합니다');
   assert.equal(c.lead, '일감과 고객 문의, 내 사이트, 사업 조사를 한 번에 다시 읽습니다.');
   assert.deepEqual(c.cta, { label: OFFICE_CTA.run, busy: false, disabled: false });
-  assert.equal(OFFICE_CTA.run, '사무실 한 번에 최신화');
+  assert.equal(OFFICE_CTA.run, 'AI 직원 일 한 번에 최신화');
   assert.deepEqual(c.rows.map(r => r.open), [{ kind: 'room', key: 'todo' }, { kind: 'room', key: 'visits' }, { kind: 'room', key: 'bizplan' }]);
   assert.deepEqual(c.links.map(l => l.key), ['bizplan', 'palette'], '사업계획서 바로가기는 늘 선다(GPT 검수 GB20)');
   assert.deepEqual(c.links[0], { key: 'bizplan', label: '사업계획서', run: { kind: 'room', key: 'bizplan' } });
@@ -1746,7 +1746,7 @@ test('사무실 원클릭의 회차: 보이는 줄만큼 고르게 차오르고,
   assert.deepEqual([run.phase, run.stepKey, run.step, run.percent, run.stage], ['running', 'site', 1, 33, '02 사이트 확인']);
   assert.deepEqual(run.rows.map(r => r.tone), ['idle', 'run', 'idle']);
   assert.equal(run.rows[1].word, '최신화 중');
-  assert.deepEqual([run.headline, run.foot, run.cta.label, run.cta.disabled], ['사무실을 한 번에 최신화하고 있습니다', '내 사이트와 공개 링크가 살아 있는지 확인하고 있습니다', '최신화하는 중', true]);
+  assert.deepEqual([run.headline, run.foot, run.cta.label, run.cta.disabled], ['AI 직원 일을 한 번에 최신화하고 있습니다', '내 사이트와 공개 링크가 살아 있는지 확인하고 있습니다', '최신화하는 중', true]);
   const load = { office: 'ok', bizplan: 'ok' };
   const calm = { now: OFC_NOW, todo: { queue: [], load }, siteProbe: probeSnap([probeItem('a', { status: 'ok', http: 200, ms: 10 })]), research: [{ feature: 'oss', deptId: 'd', snap: { ok: true, departmentId: 'd', read: { fit: [] } } }] };
   const done = buildOfficeCockpit({ ...calm, sweep: { phase: 'done', steps: ['todo', 'site', 'biz'], results: { todo: 'done', site: 'done', biz: 'done' }, lastRunAt: OFC_NOW - 60000 } });

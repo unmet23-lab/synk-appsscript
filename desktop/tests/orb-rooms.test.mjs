@@ -703,7 +703,7 @@ test('when the launcher says the account changed, a late answer for the old acco
 });
 
 /* ── 셋째 묶음: 설정 방(설계 6.4, 설계 검토 D7 · D9)과 구독 줄의 팁(D7) ── */
-function setHarness({ currentTheme = null, desktop = { ok: true, preferences: { closeToTray: true, launchAtLogin: false, startHidden: false, globalShortcut: '', zoomFactor: 1 }, capabilities: { launchAtLogin: true, globalShortcut: true, tray: true } }, drafts = { ok: true, available: true, enabled: false }, update = { state: 'current', currentVersion: '0.4.97' }, answers = {}, confirm = true, rows = [weekly('c', 'claude', { passCount: 1, passUntil: NOW + 2 * D })], member = true, care = null, themes = null } = {}) {
+function setHarness({ currentTheme = null, desktop = { ok: true, preferences: { closeToTray: true, launchAtLogin: false, startHidden: false, globalShortcut: '', zoomFactor: 1 }, capabilities: { launchAtLogin: true, globalShortcut: true, tray: true } }, drafts = { ok: true, available: true, enabled: false }, update = { state: 'current', currentVersion: '0.4.97' }, answers = {}, confirm = true, rows = [weekly('c', 'claude', { passCount: 1, passUntil: NOW + 2 * D })], member = true, care = null, themes = null, today = null } = {}) {
   let careNow = care, clock = NOW, desk = desktop, draft = drafts, up = update, notices = { banners: true, mutedUntil: 0, schedule: false, start: '22:00', end: '08:00', weekdays: false };
   let snap = { ok: true, seq: 1, rows, check: { at: NOW - 60e3 }, usage: { accounts: {} }, settings: {}, tools: {}, login: null };
   const calls = [], listeners = { desktop: null, drafts: null, updates: null }, offs = [];
@@ -717,6 +717,7 @@ function setHarness({ currentTheme = null, desktop = { ok: true, preferences: { 
     environment: () => ({ platform: 'win32', version: '0.4.97', mode: 'development' }),
     copyDiagnostics: answer('copyDiagnostics', () => true),
     ...(care ? { care: { status: answer('care.status', () => careNow), configure: answer('care.configure', ({ enabled }) => (careNow = { ...careNow, enabled })) } } : {}),
+    ...(today ? { todaySchedule: today } : {}),
   };
   const subs = { save: answer('save', patch => (snap = { ...snap, seq: snap.seq + 1, settings: { ...snap.settings, ...(patch.settings || {}), ...(patch.tip ? { tips: { [patch.tip.key]: { until: clock + 28 * D, stops: 1 } } } : {}) } })) };
   let changes = 0;
@@ -895,6 +896,32 @@ test('notices go through the convenience channel: banner and quiet switches, qui
   assert.deepEqual([h.notices.mutedUntil, h.live('notice')], [0, '배너를 다시 띄웁니다.']);
   await h.press('notice', 'rest', 'toString');
   assert.equal(h.calls.filter(c => c[0] === 'notices.set').length, 6, 'an unknown rest is not saved');
+});
+
+test('오늘 점검 줄: 회원에게 켬과 시각을 보이고, 끄고 켜기와 시각 저장은 조정기의 다리로 간다(메뉴 정리 2단계 2절)', async () => {
+  let cur = { on: true, time: '09:00', last: '마지막 점검 오늘 오전 9:02' };
+  const sets = [];
+  const today = { read: () => cur, set: patch => { sets.push(patch); cur = { ...cur, ...patch }; return { ok: true, on: cur.on, time: cur.time }; } };
+  const h = setHarness({ today });
+  h.rooms.open('settings'); await settle();
+  assert.deepEqual(h.room().rows.map(r => r.key), ['update', 'today', 'start', 'key', 'view', 'notice', 'draft']);
+  assert.deepEqual([h.line('today').nm, h.line('today').mid, h.line('today').when], ['오늘 점검', '매일 오전 9시', '마지막 점검 오늘 오전 9:02']);
+  await h.press('today', 'today');
+  assert.deepEqual([sets.at(-1), h.line('today').mid, h.live('today')], [{ on: false }, '꺼짐', '매일 저절로 점검을 껐습니다. 직접 점검은 그대로 할 수 있습니다.']);
+  await h.press('today', 'grp', 'time');
+  assert.equal(h.line('today').more.find(x => x[0] === 'grp')[3], false, 'the time field opens');
+  await h.press('today', 'today-save', '', { todayTime: '7시' });
+  assert.deepEqual([h.live('today'), sets.length], ['시각을 09:30처럼 적어 주세요.', 1], 'a wrong time is not saved');
+  await h.press('today', 'today-save', '', { todayTime: '07:30' });
+  assert.deepEqual([sets.at(-1), h.live('today')], [{ time: '07:30' }, '시각을 오전 7시 30분으로 바꿨습니다. 매일 저절로 점검을 켜면 이 시각에 점검합니다.']);
+  assert.equal(h.line('today').more.find(x => x[0] === 'grp')[3], true, 'saving folds the field');
+  await h.press('today', 'today');
+  assert.deepEqual([sets.at(-1), h.line('today').mid, h.live('today')], [{ on: true }, '매일 오전 7시 30분', '매일 오전 7시 30분에 저절로 점검합니다.']);
+  // 손님이거나 조정기가 다리를 주지 않으면 줄이 없다
+  assert.ok(!setHarness({ today, member: false }).room().rows.some(r => r.key === 'today'));
+  const none = setHarness();
+  none.rooms.open('settings'); await settle();
+  assert.ok(!none.room().rows.some(r => r.key === 'today'));
 });
 
 test('the tip switch saves settings.tipsOff like the old board, and a member’s draft switch goes through the bridge (설계 검토 D7)', async () => {

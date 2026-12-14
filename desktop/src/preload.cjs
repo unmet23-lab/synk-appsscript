@@ -968,6 +968,15 @@ contextBridge.exposeInMainWorld('synkDesktop',Object.freeze({
       // mailDraft: 견적 초안을 메일 프로그램에 넣어 연다. 번호만 건너가고 받는 사람 · 글은 본체가 기록에서 읽는다(솔리오 첫 화면 12-02)
       return ['cancel','resume','terminal','mailDraft'].includes(action)?ipcRenderer.invoke('synk:office-task-action',id,action):officeInvalid();
     },
+    collectSnapshot:()=>ipcRenderer.invoke('synk:solio-collect-snapshot'),
+    collectAct:(action,args={})=>{
+      if(!['on','off','nudge','country'].includes(action)||!solioPlain(args)||
+        Object.keys(args).some(k=>k!=='accountKey'&&(k!=='code'||action!=='country')))return officeInvalid();
+      const {accountKey,code}=args;
+      if((action!=='nudge'||accountKey!==undefined)&&(typeof accountKey!=='string'||!/^[A-Za-z0-9_-]{8,80}$/.test(accountKey)))return officeInvalid();
+      if(action==='country'&&(typeof code!=='string'||!/^[A-Z]{2}$/.test(code)))return officeInvalid();
+      return ipcRenderer.invoke('synk:solio-collect-act',{action,...(accountKey?{accountKey}:{}),...(action==='country'?{code}:{})});
+    },
     featureSnapshot:(feature,departmentId)=>OFFICE_FEATURE.test(feature||'')&&officeId(departmentId)?ipcRenderer.invoke('synk:office-feature-snapshot',feature,departmentId):officeInvalid(),
     featureAction:(feature,departmentId,action,args)=>{const value=OFFICE_FEATURE.test(feature||'')&&officeId(departmentId)?(Object.hasOwn(OFFICE_FEATURE_ARGS,feature)?OFFICE_FEATURE_ARGS[feature](action,args):officeFeatureArgs(action,args)):null;return value?ipcRenderer.invoke('synk:office-feature-action',feature,departmentId,action,value):officeInvalid();},
     watch:on=>ipcRenderer.invoke('synk:office-watch',on===true),

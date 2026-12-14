@@ -2,7 +2,7 @@ import { mailCodeText } from './office-mail-model.mjs';
 import { createMailReviewPanel } from './office-mail-review.mjs';
 import { createOfficeMailControls, createOfficeMailResults } from './office-mail-view.mjs';
 import { createQuoteHandoffView, quoteOutcomeLabel } from './office-quote-handoff-view.mjs';
-import { classifyCodexTask, MAX_MANUAL_ANSWER_LENGTH } from './office-task-room.mjs';
+import { classifyCodexTask, MAX_MANUAL_ANSWER_LENGTH, taskDeptLabel, taskSpokenSubject } from './office-task-room.mjs';
 
 const NONE = Symbol('none');
 
@@ -21,7 +21,7 @@ const REASON_MESSAGES = {
   AUTH_CHANGED: '인증 상태가 변경되어 작업이 중단되었습니다.',
   CANCELLED: '요청에 따라 작업이 취소되었습니다.',
   NO_CLI: '선택한 작업 도구를 이 환경에서 실행할 수 없습니다.',
-  HOOKS_OFF: 'Claude Code에서 사무실 연결을 확인할 수 없어 요청을 보류했습니다.',
+  HOOKS_OFF: 'Claude Code에서 AI 직원 연결을 확인할 수 없어 요청을 보류했습니다.',
   WRITE: '작업 결과를 저장하지 못했습니다.',
   RESULT_TOO_LARGE: '결과 분량이 너무 커서 표시할 수 없습니다.',
   EMPTY: '맡길 내용을 입력해 주세요.',
@@ -186,13 +186,7 @@ function describeTask(task, deptMap, hasMail = false) {
     else statusText = '실패';
   }
 
-  let deptLabel = '사무실';
-  if (typeof task.departmentName === 'string' && task.departmentName.trim()) {
-    deptLabel = task.departmentName.trim();
-  } else if (task.departmentId != null && String(task.departmentId) !== '') {
-    const idStr = String(task.departmentId);
-    deptLabel = deptMap.get(idStr) || idStr;
-  }
+  const deptLabel = taskDeptLabel(task, deptMap);
 
   const metaParts = [deptLabel, providerLabel(task.provider)];
   if (task.previousId != null && String(task.previousId) !== '') {
@@ -1318,7 +1312,7 @@ export function createOfficeTaskView(host, dispatch, { formHost = null } = {}) {
     }
 
     const deptMap = new Map();
-    const deptOptions = [{ id: '', name: '사무실' }];
+    const deptOptions = [{ id: '', name: 'AI 직원' }];
     const seenDepts = new Set(['']);
     for (const item of rawDepts) {
       if (!item || typeof item !== 'object') continue;
@@ -1568,9 +1562,8 @@ export function createOfficeTaskView(host, dispatch, { formHost = null } = {}) {
     const long = Boolean(answer) && (answer.split('\n').length > 10 || answer.length > 700) && !['running', 'queued'].includes(String(task.status));
     if (rec.moreBtn.hidden !== !long) rec.moreBtn.hidden = !long;
     rec.el.classList.toggle('long', long);
-    // 낭독 이름의 주체는 화면 글과 같다: 솔리오가 맡긴 일은 「내가」로 읽지 않는다(카본 화면 검수 A8)
-    const who = info.deptLabel || '사무실', at = hhmm(task.createdAt);
-    const subject = quote ? `견적 담당이 ${at}에 ${who}에서 맡은 일` : copied ? `솔리오가 ${at}에 앞의 일에 이어서 ${who}에 맡긴 일` : `내가 ${at}에 ${who}에 맡긴 일`;
+    // 낭독 이름의 앞머리는 taskSpokenSubject가 정한다(주체, 「에게」, 견적 담당을 두 번 읽지 않기)
+    const subject = taskSpokenSubject({ quote, copied, who: info.deptLabel || 'AI 직원', at: hhmm(task.createdAt) });
     const label = `${subject}, ${providerLabel(task.provider)}, ${info.statusText}`;
     if (rec.el.getAttribute('aria-label') !== label) rec.el.setAttribute('aria-label', label);
   }

@@ -174,7 +174,7 @@ function markup() {
     <div class="here">
       <button class="here-orb" type="button" data-orb-act="open-switch" aria-expanded="false" aria-label="다른 공간으로 가기"></button>
       <button class="here-name" type="button" data-orb-act="open-switch" aria-expanded="false" aria-label="다른 공간으로 가기"><span data-here-text>SOLIO</span>${CHEVRON}</button>
-      <div class="seg" role="tablist" aria-label="보기" data-orb-seg hidden><span class="jelly" aria-hidden="true" data-seg-jelly></span><button type="button" role="tab" aria-selected="true" data-orb-act="seg" data-orb-arg="oneclick">점검실</button><button type="button" role="tab" aria-selected="false" tabindex="-1" data-orb-act="seg" data-orb-arg="office">사무실<i class="seg-dot" aria-hidden="true" data-seg-dot hidden></i></button><button type="button" role="tab" aria-selected="false" tabindex="-1" data-orb-act="seg" data-orb-arg="design">디자인실</button><button type="button" role="tab" aria-selected="false" tabindex="-1" data-orb-act="seg" data-orb-arg="custom">커스텀</button></div>
+      <div class="seg" role="tablist" aria-label="보기" data-orb-seg hidden><span class="jelly" aria-hidden="true" data-seg-jelly></span><button type="button" role="tab" aria-selected="true" data-orb-act="seg" data-orb-arg="oneclick">점검실</button><button type="button" role="tab" aria-selected="false" tabindex="-1" data-orb-act="seg" data-orb-arg="office">AI 직원<i class="seg-dot" aria-hidden="true" data-seg-dot hidden></i></button><button type="button" role="tab" aria-selected="false" tabindex="-1" data-orb-act="seg" data-orb-arg="design">디자인실</button><button type="button" role="tab" aria-selected="false" tabindex="-1" data-orb-act="seg" data-orb-arg="custom">커스텀</button></div>
       <nav class="rail" aria-label="이 공간의 프로그램" data-orb-rail hidden>
         <button class="obj" type="button" data-orb-prog="subs" aria-current="false" style="--k:0">${PROGRAM_ICON.subs}<span class="obj-n"></span></button>
         <button class="obj" type="button" data-orb-prog="backup" aria-current="false" style="--k:1">${PROGRAM_ICON.backup}<span class="obj-n"></span></button>
@@ -187,7 +187,7 @@ function markup() {
       <button class="quiet legacy-back" type="button" data-orb-act="legacy-back">돌아가기</button>
       <button class="quiet band-close" type="button" data-orb-act="band-close" hidden>PULSE 닫기</button>
     </div>
-    <nav class="office-subnav" aria-label="사무실의 방" data-office-subnav hidden></nav>
+    <nav class="office-subnav" aria-label="AI 직원의 방" data-office-subnav hidden></nav>
     <nav class="status-cells" aria-label="현황" data-status-cells hidden></nav>
     <section data-runtime-bar="subs" hidden></section>
     <div class="todo-bar" data-todo-bar hidden><span class="todo-n" data-todo-n></span><button class="todo-go" type="button" data-orb-act="todo-start" data-todo-go>1순위부터 처리</button></div>
@@ -274,8 +274,8 @@ function markup() {
     </div>
     <div class="room room-top room-office" data-room="solio-office" hidden>
       <div class="ofc rise" style="--i:1" data-ofc>
-        <aside class="ofc-list ofc-scroll" aria-label="사무실의 대화 상대">
-          <div class="ofc-list-h"><h2 class="ofc-h">사무실</h2><button class="ofc-plus" type="button" data-off-add-btn aria-expanded="false" aria-label="부서 더하기"><svg viewBox="0 0 14 14" aria-hidden="true"><path d="M7 1.5v11M1.5 7h11" stroke="currentColor" stroke-width="1.4" fill="none" stroke-linecap="round"/></svg></button></div>
+        <aside class="ofc-list ofc-scroll" aria-label="AI 직원의 대화 상대">
+          <div class="ofc-list-h"><h2 class="ofc-h">AI 직원</h2><button class="ofc-plus" type="button" data-off-add-btn aria-expanded="false" aria-label="부서 더하기"><svg viewBox="0 0 14 14" aria-hidden="true"><path d="M7 1.5v11M1.5 7h11" stroke="currentColor" stroke-width="1.4" fill="none" stroke-linecap="round"/></svg></button></div>
           <div class="rows off ofc-addrows" role="group" aria-label="부서 더하기" data-off-add hidden></div>
           <nav class="ofc-chats" aria-label="대화 상대" data-off-chats></nav>
           <p class="ofc-foot" data-off-foot></p>
@@ -289,7 +289,7 @@ function markup() {
               <button class="quiet ofc-side-btn" type="button" data-off-side-btn aria-expanded="false" aria-controls="ofc-side">이 부서</button>
             </div>
             <p class="more-note off-hint" data-off-hint hidden></p>
-            <div class="off-slot" role="img" aria-label="부서마다 직원이 앉아 있는 사무실 그림. 같은 내용이 왼쪽 목록과 오른쪽 칸에 글로 있습니다." data-off-slot hidden><canvas aria-hidden="true" data-off-floor></canvas><p class="off-bubble" aria-hidden="true" data-off-bubble hidden><b></b><span></span></p><p class="off-bubble off-handoff" aria-hidden="true" data-off-handoff hidden><b></b><span></span></p></div>
+            <div class="off-slot" role="img" aria-label="부서마다 AI 직원이 앉아 있는 그림. 같은 내용이 왼쪽 목록과 오른쪽 칸에 글로 있습니다." data-off-slot hidden><canvas aria-hidden="true" data-off-floor></canvas><p class="off-bubble" aria-hidden="true" data-off-bubble hidden><b></b><span></span></p><p class="off-bubble off-handoff" aria-hidden="true" data-off-handoff hidden><b></b><span></span></p></div>
             <div class="ofc-thread ofc-scroll" data-off-thread>
               <div class="rows off ofc-now" role="group" aria-label="지금 선 직원" data-off-center hidden></div>
               <div data-off-tasks></div>
@@ -607,6 +607,7 @@ export function createOrbFaceView(root, { options = {}, look = {}, onAction = ()
     else if (p?.act === 'ops') onAction('today-ops');
     else if (p?.act === 'run') onAction('today-run', p.run);
     else if (p?.act === 'sheet') onAction('today-sheet', p.key);
+    else if (p?.act === 'fix') onAction('today-fix', { key: p.key, id: p.id, step: p.step || '' });
   }, doc, { reduced: () => reduced(), sheetHost: layers.app });
   /* 셋째 축 「커스텀」의 목록 한 장(solio-custom-menu-view.mjs). 커스텀 목록(prog custom)이 열린 동안만 선다 */
   const cuEl = $('[data-room="solio-custom"]');
@@ -635,11 +636,13 @@ export function createOrbFaceView(root, { options = {}, look = {}, onAction = ()
     if (show) { if (stageEl.dataset.design !== '1') stageEl.dataset.design = '1'; } else if ('design' in stageEl.dataset) delete stageEl.dataset.design;
     if (!show) { ds?.hide(); return; }
     if (!ds) {
-      ds = mountSolioDesign(dsEl, { doc, canonApi: desktopBridge('solioCanon'), designApi: desktopBridge('solioDesign'),
+      // 계정 열쇠는 조정기가 쥔 값을 넘긴다. 본체의 정본 판에는 계정 열쇠가 없다(Fable 화면 검수 F1)
+      ds = mountSolioDesign(dsEl, { doc, canonApi: desktopBridge('solioCanon'), designApi: desktopBridge('solioDesign'), collectApi: desktopBridge('office'), accountKey: d.account,
         onNav: key => { onAction('room-go', key); }, onOpenBizplan: () => { onAction('room-go', 'bizplan'); } });
       dsAccount = d.account;
     }
-    ds.show(d.room);
+    // focus: 오늘, 할 일, 알림함이 「모은 자료」를 열어 달라고 한 표(메뉴 정리 2단계 3-8절). 같은 표는 방이 한 번만 받는다
+    ds.show(d.room, { focus: d.focus || null });
   }
   const setBtn = $('[data-settings-btn]');
   let ocRoom = null, pkShown = false, pkWidth = '', setWidth = '';
@@ -1605,7 +1608,7 @@ export function createOrbFaceView(root, { options = {}, look = {}, onAction = ()
     if (none) { segAt = null; segOn = null; }
     // 사무실에 새 소식이 있으면 「사무실」 칸에 작은 점이 붙는다(옛 오브제 줄의 느낌표 자리, 사무실 구현설계 7절)
     app.segDot.hidden = !g.alert;
-    const label = g.alert ? '사무실, 새 소식' : '사무실';
+    const label = g.alert ? 'AI 직원, 새 소식' : 'AI 직원';
     const officeTab = app.segBtns.find(b => b.dataset.orbArg === 'office');
     if (officeTab && officeTab.getAttribute('aria-label') !== label) officeTab.setAttribute('aria-label', label);
     // 처음 그릴 때는 글꼴이 아직 자리를 잡지 않았을 수 있어 다음 장에서 한 번 더 놓는다
@@ -2294,8 +2297,8 @@ export function createOrbFaceView(root, { options = {}, look = {}, onAction = ()
     putRows(app.offRows, side, 'solio-office');
     app.ofc.classList.toggle('no-side', !side.length);
     if (app.offSideBtn.hidden !== !side.length) app.offSideBtn.hidden = !side.length;
-    setText(app.offSideBtn, c && c.sel === 'all' ? '사무실 설정' : '이 부서');
-    for (const box of [app.offSide, app.offRows]) box.setAttribute('aria-label', c && c.sel === 'all' ? '사무실 설정' : '이 부서');
+    setText(app.offSideBtn, c && c.sel === 'all' ? 'AI 직원 설정' : '이 부서');
+    for (const box of [app.offSide, app.offRows]) box.setAttribute('aria-label', c && c.sel === 'all' ? 'AI 직원 설정' : '이 부서');
     if (sideWant) { sideWant = false; if (side.length && app.offSideBtn.offsetParent && !sideOpen()) setSide(true, { focus: false }); }
     // 스크롤: 상대를 바꾸면 대화 끝으로. 바닥에 있을 때만 바닥을 따라가고, 위로 올려 읽는 중에 새 말이 오면 「새 답 보기」를 둔다(설계 검토 16)
     const reveal = !!shown && !officeShown;

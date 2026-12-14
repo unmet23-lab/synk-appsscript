@@ -225,10 +225,12 @@ export function createSolioCommunityView(host, send, doc = host.ownerDocument) {
     box.hidden = !kids.length;
   }
   const fieldRow = (label, input, id) => { const r = el('div', 'cm-field'); const l = el('label', 'cm-label', label); l.htmlFor = id; input.id = id; r.append(l, input); return r; };
-  const select = (name, options, value, empty) => {
+  // 진단의 「관련 기능」 값은 본체 점검표 열쇠(solio-community-diagnose.cjs)라 그대로 두고 보이는 이름만 새 이름으로 쓴다
+  const featureName = v => (v === '사무실' ? 'AI 직원' : v);
+  const select = (name, options, value, empty, label = v => v) => {
     const s = el('select', 'fx-in cm-select'); s.dataset.fxF = name;
     const o0 = el('option', '', empty); o0.value = ''; s.append(o0);
-    for (const v of options) { const o = el('option', '', v); o.value = v; if (v === value) o.selected = true; s.append(o); }
+    for (const v of options) { const o = el('option', '', label(v)); o.value = v; if (v === value) o.selected = true; s.append(o); }
     s.value = value || '';
     return s;
   };
@@ -241,7 +243,7 @@ export function createSolioCommunityView(host, send, doc = host.ownerDocument) {
     const title = el('input', 'fx-in cm-title-in'); title.type = 'text'; title.dataset.fxF = 'cm-title'; title.value = c.title; title.maxLength = 120; title.placeholder = '한 줄로 무엇에 관한 글인지 적어 주세요';
     form.append(fieldRow('제목', title, 'cm-title-in'));
     const metas = el('div', 'cm-metas');
-    metas.append(fieldRow('업종', select('cm-industry', c.industries, c.meta.industry, '고르지 않음'), 'cm-industry-in'), fieldRow('관련 기능', select('cm-feature', c.features, c.meta.feature, '고르지 않음'), 'cm-feature-in'));
+    metas.append(fieldRow('업종', select('cm-industry', c.industries, c.meta.industry, '고르지 않음'), 'cm-industry-in'), fieldRow('관련 기능', select('cm-feature', c.features, c.meta.feature, '고르지 않음', featureName), 'cm-feature-in'));
     if (c.board === 'rules') { const d = el('input', 'fx-in'); d.type = 'text'; d.dataset.fxF = 'cm-department'; d.value = c.meta.department; d.maxLength = 40; d.placeholder = '예: 손님 응대'; metas.append(fieldRow('쓰는 부서', d, 'cm-department-in')); }
     form.append(metas);
     const body = el('textarea', 'oss-ta cm-body-in'); body.dataset.fxF = 'cm-body'; body.value = c.body; body.rows = 12; body.maxLength = 20000;
@@ -288,7 +290,7 @@ export function createSolioCommunityView(host, send, doc = host.ownerDocument) {
     if (g.step === 'input' || !g.result) {
       out.push(el('p', 'cm-notice', CREDIT_COPY.aiNotice));
       const form = el('div', 'cm-form');
-      form.append(fieldRow(CREDIT_COPY.featureLabel, select('dg-in-feature', g.features, g.feature, '기능을 골라 주세요'), 'dg-in-feature-in'));
+      form.append(fieldRow(CREDIT_COPY.featureLabel, select('dg-in-feature', g.features, g.feature, '기능을 골라 주세요', featureName), 'dg-in-feature-in'));
       form.append(fieldRow(CREDIT_COPY.symptomLabel, area('dg-in-symptom', g.symptom, 5, 2000, CREDIT_COPY.symptomHint), 'dg-in-symptom-in'));
       form.append(el('p', 'oss-note', '증상은 최소 10자 이상 적어 주세요.'));
       form.append(fieldRow(CREDIT_COPY.triedLabel, area('dg-in-tried', g.tried, 3, 500), 'dg-in-tried-in'));
@@ -313,7 +315,7 @@ export function createSolioCommunityView(host, send, doc = host.ownerDocument) {
     const human = el('section', 'cm-human'); human.setAttribute('aria-label', CREDIT_COPY.humanTitle);
     human.append(el('h3', 'cm-sec-h', CREDIT_COPY.humanTitle));
     const card = el('div', 'cm-form cm-dform');
-    card.append(fieldRow('관련 기능', select('dg-feature', r.features, r.card.feature, '기능을 골라 주세요'), 'dg-feature-in'));
+    card.append(fieldRow('관련 기능', select('dg-feature', r.features, r.card.feature, '기능을 골라 주세요', featureName), 'dg-feature-in'));
     card.append(fieldRow('증상 요약', area('dg-symptom', r.card.symptom, 4, 2000), 'dg-symptom-in'));
     const env = el('div', 'cm-field'); env.append(el('p', 'cm-label', '확인된 환경'), el('p', 'cm-env', r.environment || '없음')); card.append(env);
     card.append(fieldRow('시도해 본 조치', area('dg-tried', r.card.tried, 3, 3300), 'dg-tried-in'));
@@ -491,7 +493,7 @@ export function createSolioCommunityView(host, send, doc = host.ownerDocument) {
       return card;
     }
     if (m.noDepts) {
-      card.append(el('p', 'oss-note', '아직 규칙을 넣을 부서가 없습니다. 사무실에서 부서를 먼저 만든 뒤 다시 넣어 주세요.'));
+      card.append(el('p', 'oss-note', '아직 규칙을 넣을 부서가 없습니다. AI 직원에서 부서를 먼저 만든 뒤 다시 넣어 주세요.'));
       if (m.error) { const e = el('div', 'cm-err'); e.setAttribute('role', 'alert'); e.append(el('span', '', m.error)); card.append(e); }
       row.append(btn(busy ? '여는 중…' : '부서 만들러 가기', 'cm-import-add-dept', '', 'oss-pill', busy), btn('닫기', 'cm-modal-close', '', 'oss-ghost', busy));
       card.append(row);

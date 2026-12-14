@@ -146,3 +146,58 @@ test('REM-B1 P1-7: 기록을 지운 시각은 지난 자리만 건너뛰고 반�
   assert.equal(lastSlot(s,at(10)),at(10));
   assert.equal(scheduleOf({...l,clearedThrough:undefined,weekly:{...l.weekly,since:at(4)+1}}).since,since,'앞선 판이 옮긴 weekly.since');
 });
+
+test('기능 시계의 마지막은 수집기이며 가상 자리의 경쟁사 주간 예약은 부르지 않는다',async t=>{
+  const fs=require('node:fs/promises');
+  const root=await fs.mkdtemp(require('node:path').join(require('node:os').tmpdir(),'solio-clock-'));
+  t.after(()=>fs.rm(root,{recursive:true,force:true}));
+  const {createOfficeFeatures,COLLECT_FEATURES,SOLIO_DEPT_ID}=require('../src/office-features.cjs');
+  const a={synk_user_id:'member_001'},events=[];
+  const tasks={featureRows:async()=>({ok:true,tasks:[]}),submitFeature:async (_a,x)=>{events.push(x);return {ok:true,id:x.id};}};
+  const f=createOfficeFeatures({userData:root,tasks,departments:async()=>[{id:'solio'}],collectTick:account=>events.push(account)});
+  const args=feature=>({feature,departmentId:SOLIO_DEPT_ID});
+  for(const feature of COLLECT_FEATURES){
+    assert.equal((await f.snapshot(a,args(feature))).ok,true,feature);
+    for(const action of ['scan','run','read','page-add','about-save','set-countries'])
+      assert.equal((await f.act(a,{...args(feature),action,args:{}})).code,'NOT_ALLOWED');
+    const r=await f.act(a,{...args(feature),action:'seen',args:{}});
+    if(feature==='market-demand')assert.equal(r.code,'NOT_ALLOWED');
+    else if(feature==='contests')assert.equal(r.code,'VALUE'); // 본 공고 번호가 필요하다
+    else assert.equal(r.ok,true);
+  }
+  assert.equal((await f.snapshot(a,args('bizplan'))).code,'NOT_FOUND');
+  const comp=args('competitors');
+  assert.ok((await f.collectAct(a,{...comp,action:'page-add',args:{name:'가게',url:'https://shop.example.org'}})).ok);
+  const job={provider:'codex',taskId:require('node:crypto').randomUUID()};
+  const engine=require('../src/office-feature-competitors.cjs');
+  const original=engine.act;
+  const spy=t.mock.method(engine,'act',ctx=>original(ctx));
+  t.mock.method(engine,'due',async()=>events.push('weekly'));
+  await f.collectAct(a,{...comp,action:'read'},job);
+  assert.deepEqual(spy.mock.calls[0].arguments[0].dept,{id:'solio',folder:null,virtual:true,name:'솔리오',tool:'codex'});
+  assert.deepEqual([events[0].trigger,events[0].provider,events[0].id],['collect','codex',job.taskId]);
+  await f.tick(a);
+  assert.deepEqual(events.slice(1),[a]);
+});
+
+test('공모전과 오픈소스는 수집기가 정한 회사와 번호를 끝까지 쓴다',async t=>{
+  const {createOfficeFeatures}=require('../src/office-features.cjs');
+  const fs=require('node:fs/promises');
+  const root=await fs.mkdtemp(require('node:path').join(require('node:os').tmpdir(),'solio-collect-job-'));
+  t.after(()=>fs.rm(root,{recursive:true,force:true}));
+  const submitted=[];
+  const f=createOfficeFeatures({userData:root,tasks:{submitFeature:(_a,row)=>{submitted.push(row);return {ok:true};}}});
+  for(const feature of ['contests','oss']){
+    const job={taskId:require('node:crypto').randomUUID(),provider:'codex'};
+    const engine=require('../src/office-feature-'+feature+'.cjs');
+    t.mock.method(engine,'act',ctx=>{
+      assert.equal(ctx.dept.tool,job.provider);
+      assert.equal(ctx.args.provider,job.provider);
+      return ctx.submitFeature('claude',{id:'wrong',trigger:'manual'});
+    });
+    const r=await f.collectAct({synk_user_id:'member_001'},{feature,action:'scan',args:{}},job);
+    assert.equal(r.ok,true);
+    const row=submitted.at(-1);
+    assert.deepEqual([row.id,row.feature,row.departmentId,row.provider,row.trigger],[job.taskId,feature,'solio','codex','collect']);
+  }
+});

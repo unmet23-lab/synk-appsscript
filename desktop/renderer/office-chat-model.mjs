@@ -8,7 +8,7 @@ import { countWord } from './office-model.mjs';
 import { josa } from './solio-today.mjs';
 
 export const OFFICE_CHAT_ALL = 'all';
-export const OFFICE_CHAT_NAME = '사무실';
+export const OFFICE_CHAT_NAME = 'AI 직원';
 /* 맡기기가 꺼진 판(배포판)의 입력칸 자리 안내 */
 export const OFFICE_CHAT_OFF_SAY = Object.freeze({
   all: '일 맡기기는 아직 준비 중입니다. 부서 폴더에서 Claude Code나 Codex를 켜면 그 부서의 직원으로 섭니다.',
