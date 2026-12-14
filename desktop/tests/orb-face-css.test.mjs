@@ -19,6 +19,18 @@ test('the start button keeps a keyboard focus ring', () => {
   assert.match(css, /\.orb-wake:focus-visible\{outline:1px solid var\(--ring\)/);
 });
 
+// 화면이 바뀔 때마다 스크립트가 초점을 구 단추로 옮겨, 44px 단추의 둥근 테가 구 바깥에 계속 떠 있었다(유호님 12-14)
+test('the top-left orb button draws no ring outside the orb, and the other buttons keep theirs', () => {
+  assert.ok(css.includes('#portal-entry .here-orb:focus,#portal-entry .here-orb:focus-visible{outline:none}'));
+  const rules = [...css.replace(/\/\*[\s\S]*?\*\//g, '').matchAll(/([^{}]+)\{([^{}]*)\}/g)].filter(m => /\.here-orb(?![\w-])/.test(m[1]));
+  assert.ok(rules.length >= 2, 'the orb button rules are found');
+  for (const [, sel, body] of rules) {
+    for (const [, value] of body.matchAll(/(?:^|;)\s*outline(?:-[a-z]+)?\s*:\s*([^;]+)/g)) assert.equal(value.trim(), 'none', sel.trim());
+    if (/:focus/.test(sel)) assert.doesNotMatch(body, /border|box-shadow/, sel.trim());
+  }
+  assert.match(css, /#portal-entry \.back:focus-visible,#portal-entry \.reread:focus-visible,[^{]*\{outline:1px solid var\(--ring\);outline-offset:5px\}/);
+});
+
 test('the Solio room scrolls instead of overflowing, and a lone action sits under the sentence', () => {
   assert.match(css, /#portal-entry \.room\{[^}]*max-height:calc\(100% - 168px\);overflow-y:auto/);
   assert.match(css, /#portal-entry \.rows\[hidden\] \+ \.read\{justify-content:flex-start\}/);

@@ -45,8 +45,10 @@ test('ink reads on the yellow, the dim ink reads on the glass card and the yello
   assert.ok(ratio(win, y) >= 4.5, 'window buttons on yellow ' + ratio(win, y).toFixed(2));
   assert.ok(css.includes('#portal-entry:has(.orb-stage[data-lobby]) .portal-window-actions button{color:var(--lobby-win)}'));
   assert.ok(css.includes('#portal-entry:has(.orb-stage[data-lobby]) .portal-window-actions button:focus-visible{outline:2px solid var(--lobby-ink)'));
-  // 구 단추와 이름 단추의 초점 테도 로비에서는 먹색이다(Fable F5)
-  assert.ok(css.includes('#portal-entry .orb-stage[data-lobby] .here-orb:focus-visible,#portal-entry .orb-stage[data-lobby] .here-name:focus-visible{outline:2px solid var(--lobby-ink)'));
+  // 이름 단추의 초점 테는 로비에서 먹색이고(Fable F5), 구 단추는 바깥 테를 그리지 않는다(유호님 12-14)
+  assert.ok(css.includes('#portal-entry .orb-stage[data-lobby] .here-orb:focus,#portal-entry .orb-stage[data-lobby] .here-orb:focus-visible{outline:none}'));
+  assert.ok(css.includes('#portal-entry .orb-stage[data-lobby] .here-name:focus-visible{outline:2px solid var(--lobby-ink);outline-offset:2px}'));
+  assert.doesNotMatch(css, /\.here-orb:focus(?:-visible)?[^{}]*\{[^}]*outline:(?!none)/);
 });
 
 test('the space fan turns the lobby off, so its light-on-dark list never sits on the yellow', () => {

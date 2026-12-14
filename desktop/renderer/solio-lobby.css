@@ -121,7 +121,8 @@
 #portal-entry .orb-stage[data-lobby="todo"] .todo-wrap.scrolled{-webkit-mask-image:linear-gradient(transparent 76px,#000 116px);mask-image:linear-gradient(transparent 76px,#000 116px)}
 #portal-entry .orb-stage[data-lobby="todo"] .here-name{color:rgba(var(--lobby-ink-rgb),.72)}
 #portal-entry .orb-stage[data-lobby="todo"] .here-name:hover,#portal-entry .orb-stage[data-lobby="todo"] .here-name:focus-visible{color:var(--lobby-ink)}
-#portal-entry .orb-stage[data-lobby] .here-orb:focus-visible,#portal-entry .orb-stage[data-lobby] .here-name:focus-visible{outline:2px solid var(--lobby-ink);outline-offset:2px}
+#portal-entry .orb-stage[data-lobby] .here-orb:focus,#portal-entry .orb-stage[data-lobby] .here-orb:focus-visible{outline:none}
+#portal-entry .orb-stage[data-lobby] .here-name:focus-visible{outline:2px solid var(--lobby-ink);outline-offset:2px}
 /* 노란 바탕 위의 창 단추(최소화 · 최대화 · 닫기)는 먹색이다. 흰 단추는 노랑 위 1.3:1이었다(Fable F2) */
 /* 공간 펼침이 열린 동안 로비가 꺼지면 카드와 더미는 숨는다. 검정 방의 기본 자리로 옮겨 가 뛰지 않게 한다(Fable b P2) */
 #portal-entry .orb-stage[data-todo][data-fan="1"] .room-todo{visibility:hidden}
