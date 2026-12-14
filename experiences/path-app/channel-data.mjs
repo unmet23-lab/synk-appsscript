@@ -66,23 +66,24 @@ export const POSTS = Object.freeze([
   // 2026-12-01 자료 회차: TOPIK 누리집 공지 본문에서 직접 읽었다. 한국 안에서 보는 시험의 접수만 다룬다.
   {
     id: 'topik-110-kr-apply', channel: 'topik', status: 'official',
-    title: L('한국에서 보는 제110회 TOPIK은 12월 8~14일에 접수해요', 'TOPIK round 110 in Korea: register Dec 8–14'),
+    title: L('한국에서 보는 제110회 TOPIK 접수는 12월 14일에 끝났어요', 'TOPIK round 110 in Korea: registration closed on Dec 14'),
     points: [
-      L('제110회 TOPIK은 2027년 1월 10일 일요일에 한국에서 열려요. 접수는 2026년 12월 8일 10시에 시작해 12월 14일 16시에 끝나요. TOPIK 누리집의 온라인 접수는 한국 안에서 시험을 보는 사람만 해당돼요.',
-        'TOPIK round 110 is held in Korea on Sunday, Jan 10, 2027. Registration opens at 10:00 on Dec 8, 2026 and closes at 16:00 on Dec 14. Online registration on the TOPIK site is only for people taking the test in Korea.'),
-      L('접수는 지역별로 나눠 열려요. 12월 8일에는 서울 · 강원 · 경남 · 경북 · 전북 · 제주 · 충남 · 충북, 12월 9일에는 경기 · 인천 · 대전 · 대구 · 전남광주 · 부산 · 울산이 열리고, 12월 10일부터는 전 지역의 남은 자리를 접수해요. 새 접수는 매일 10시부터 16시까지만 돼요.',
-        'Registration opens by region: Seoul, Gangwon, Gyeongnam, Gyeongbuk, Jeonbuk, Jeju, Chungnam and Chungbuk on Dec 8; Gyeonggi, Incheon, Daejeon, Daegu, Jeonnam-Gwangju, Busan and Ulsan on Dec 9; any seats left in all regions from Dec 10. New registrations are taken only from 10:00 to 16:00 each day.'),
-      L('응시료는 TOPIK Ⅰ 40,000원, TOPIK Ⅱ 55,000원이고, 해외에서 발급된 카드와 해외 송금으로는 낼 수 없어요. 모바일 접수는 지원하지 않고 Mac도 지원하지 않으니 윈도우 PC로 접수하세요. 12월 14일 10시 전에 환불을 신청하면 응시료 전액을 돌려받아요. 매일 9~10시는 누리집 점검 시간이고 밤 11시~아침 7시는 은행 점검으로 신청에 오류가 날 수 있으니, 14일에는 아침 7시부터 9시 전까지 신청하세요.',
-        'TOPIK I costs ₩40,000 and TOPIK II ₩55,000; cards issued abroad and overseas transfers are not accepted. Use a Windows PC, not a phone or Mac. Full refunds close at 10:00 on Dec 14. Avoid site downtime (9:00–10:00 daily) and bank errors (23:00–7:00): that day, apply after 7:00 and before 9:00.')
+      L('제110회 TOPIK은 2027년 1월 10일 일요일에 한국에서 열려요. 접수는 2026년 12월 14일 16시에 끝났고 추가 접수는 없어요. 성적은 2027년 2월 4일 15시에 발표돼요.',
+        'TOPIK round 110 is held in Korea on Sunday, Jan 10, 2027. Registration closed at 16:00 on Dec 14, 2026, and there is no extra registration. Results come out at 15:00 on Feb 4, 2027.'),
+      L('접수한 사람이 영문 성명이나 생년월일, 사진을 고치려면 12월 15일 14시부터 12월 23일 23시 59분 사이에 TOPIK 누리집의 접수현황에서 정정을 신청하세요. 고칠 수 있는 범위는 매우 좁고, 이 기간이 지나면 아무것도 고칠 수 없어요. 수험표는 12월 28일 10시부터 시험이 시작되기 전까지 출력할 수 있어요.',
+        'If you registered and need to fix your English name, birth date or photo, request it on the TOPIK site between 14:00 on Dec 15 and 23:59 on Dec 23. Only limited changes are allowed, and none after that. You can print your test ticket from 10:00 on Dec 28 until the test starts.'),
+      L('환불을 신청하면 12월 21일까지는 응시료의 50%, 12월 22일부터 2027년 1월 9일 13시까지는 40%를 돌려받아요. 12월 14일 18시부터 15일 9시까지는 환불을 신청할 수 없어요. 매일 9~10시는 누리집 점검 시간이고, 밤 11시~아침 7시는 은행 점검으로 신청에 오류가 날 수 있어요.',
+        'Refunds are 50% of the fee through Dec 21, then 40% from Dec 22 until 13:00 on Jan 9, 2027. You cannot request one from 18:00 on Dec 14 to 9:00 on Dec 15. The site is down 9:00–10:00 daily, and bank maintenance (23:00–7:00) can cause errors.')
     ],
-    // 2026-12-02 자료 회차: 같은 공지 본문의 결제 기한 · 점검 시간 · Mac 문장을 더했다.
-    note: L('접수한 뒤 1시간 안에 결제 수단을 고르지 않으면 접수가 취소돼요. 신용카드는 접수 뒤 1시간 안에, 가상계좌는 그날 16시 전에 계좌를 받았다면 그날 23시 59분 59초까지 결제해야 접수가 끝나요. 접수 기간 뒤에는 추가 접수가 없어요. 시험 날 가져갈 신분증의 영문 성명이 수험표의 영문 성명과 일부라도 다르면 시험을 볼 수 없고, 모바일 신분증은 인정되지 않아요. 이 글은 한국 안 접수 안내이고, 시각은 모두 한국 시간이에요. 몽골에서 보는 시험은 topik.mn에서 따로 접수해요.',
-      'If you do not choose a payment method within 1 hour of registering, the registration is cancelled. Pay by card within 1 hour of registering, or by virtual account by 23:59:59 that day if the account was issued before 16:00; registration is complete only once paid. There is no extra registration after the period ends. If the English name on your ID differs at all from the one on your test ticket, you cannot take the test, and mobile IDs are not accepted. This post covers registration in Korea; all times are Korean time (KST). Tests taken in Mongolia are registered separately at topik.mn.'),
+    // 2026-12-14 17 자료 회차: 접수가 끝나 같은 공지 본문의 정정 · 수험표 · 환불 · 성적 발표 날짜로 바꿨다.
+    note: L('시험 날 가져갈 신분증의 영문 성명이 수험표의 영문 성명과 일부라도 다르면 시험을 볼 수 없고, 모바일 신분증은 인정되지 않아요. 이 글은 한국에서 보는 시험 안내이고, 시각은 모두 한국 시간이에요. 몽골에서 보는 시험은 topik.mn에서 따로 접수해요.',
+      'If the English name on your ID differs at all from the one on your test ticket, you cannot take the test, and mobile IDs are not accepted. This post covers the test held in Korea; all times are Korean time (KST). Tests taken in Mongolia are registered separately at topik.mn.'),
     source: { title: L('TOPIK 누리집 「제110회 한국어능력시험(TOPIK) 접수 안내[대한민국]」(2026-12-01)', 'TOPIK site: Round 110 TOPIK registration notice for Korea (2026-12-01)'), url: 'https://www.topik.go.kr/TWINFO/TWINFO0011.do?bbsId=BBSMSTR00076&nttId=140265' },
     checkedAt: '2026-12-14', postedAt: '2026-12-01',
     dates: [
       { id: 'topik-110-kr-reg', kind: 'apply', start: '2026-12-08', end: '2026-12-14', label: L('제110회 TOPIK 접수(한국)', 'TOPIK round 110 registration (Korea)') },
-      { id: 'topik-110-kr-exam', kind: 'exam', start: '2027-01-10', label: L('제110회 TOPIK 시험(한국)', 'TOPIK round 110 test (Korea)') }
+      { id: 'topik-110-kr-exam', kind: 'exam', start: '2027-01-10', label: L('제110회 TOPIK 시험(한국)', 'TOPIK round 110 test (Korea)') },
+      { id: 'topik-110-kr-result', kind: 'result', start: '2027-02-04', label: L('제110회 TOPIK 성적 발표(한국)', 'TOPIK round 110 results (Korea)') }
     ],
     forYou: null, action: { label: L('TOPIK 누리집 열기', 'Open the TOPIK site'), url: 'https://www.topik.go.kr/' }
   },
