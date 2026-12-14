@@ -6,6 +6,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const 돌 = require('../tools/수집/돌리기.js');
+const 원천수집 = require('../tools/수집/오리진원천수집.js');
 const 찾기 = require('../tools/수집/공모찾기.js');
 const 상태 = require('../tools/수집/상태.js');
 const 그록 = require('../tools/lib/grok-contests.cjs');
@@ -27,6 +28,30 @@ test('목록: 일마다 이름 · 누가 · 돌리는 곳 · 주기 · 결과 ·
     } else assert.ok(일.돌리는곳.이름 && 일.주기?.글, `${일.id} 예약 이름 · 주기 글`);
   }
   for (const id of ['공모-opus', '공모-sol', '공모-gemini', '공모-그록']) assert.ok(id들.has(id), `공모전 찾기 넷: ${id}`);
+});
+
+test('오리진원천-EXPERIENCE는 매주 월요일과 목요일 02:30에 수집하고 화요일은 건너뛴다', () => {
+  const 예약 = 돌.목록읽기().find((x) => x.id === '오리진원천-EXPERIENCE');
+  assert.ok(예약, '목록.json에 오리진원천-EXPERIENCE 수집 예약이 없다');
+  assert.equal(예약.돌리는곳.종류, '수집 예약');
+  assert.deepEqual(예약.주기.매주, ['월', '목']);
+  assert.equal(예약.주기.시각, '02:30');
+  assert.deepEqual(예약.명령, ['tools/수집/오리진원천수집.js', 'EXPERIENCE']);
+  assert.equal(원천수집.인자(예약.명령.slice(1)).부서, 예약.명령[1]);
+
+  for (const [시각, 기대] of [
+    ['2026-12-14T02:29:00+09:00', false],
+    ['2026-12-14T02:30:00+09:00', true],
+    ['2026-12-14T02:35:00+09:00', true],
+    ['2026-12-17T02:29:00+09:00', false],
+    ['2026-12-17T02:30:00+09:00', true],
+    ['2026-12-17T02:35:00+09:00', true],
+  ]) {
+    assert.equal(돌.때인가(예약, [], Date.parse(시각)).돌림, 기대, 시각);
+  }
+  const 화요일 = 돌.때인가(예약, [], Date.parse('2026-12-15T02:35:00+09:00'));
+  assert.equal(화요일.돌림, false);
+  assert.equal(화요일.까닭, '매주 월 · 목요일 회차');
 });
 
 test('오리진 AI 맞춤 컴퓨터 연구는 Codex 앱에서만 돌며 날짜별 비공개 노트로 상태를 본다', () => {
