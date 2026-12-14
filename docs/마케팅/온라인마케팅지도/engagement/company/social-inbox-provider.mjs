@@ -250,10 +250,13 @@ export function createSocialInboxProvider({store,getCredentials,fetchImpl=global
         return data;
       }
       if(credentials.accountId&&credentials.accountId!==channelId)throw fail('ACCOUNT_MISMATCH','연결한 YouTube 계정이 SYNK 채널과 달라요.');
-      if(!youtubeOwnerCache?.verified(channel,credentials,channelId)){
-        const mine=await api('channels',{part:'id',mine:'true',maxResults:50});
-        if(!Array.isArray(mine?.items)||!mine.items.some(item=>item?.id===channelId)){youtubeOwnerCache?.forget(channel,credentials,channelId);throw fail('ACCOUNT_MISMATCH','연결한 YouTube 계정이 SYNK 채널과 달라요.');}
-        youtubeOwnerCache?.remember(channel,credentials,channelId);
+      // The owner-check identity is fixed before the request; any check that does not pass, an error included, drops the earlier pass.
+      const ownerTicket=youtubeOwnerCache?.start(channel,credentials);
+      if(!ownerTicket?.verified(channelId)){
+        let mine;
+        try{mine=await api('channels',{part:'id',mine:'true',maxResults:50});}catch(error){ownerTicket?.failed(channelId);throw error;}
+        if(!Array.isArray(mine?.items)||!mine.items.some(item=>item?.id===channelId)){ownerTicket?.failed(channelId);throw fail('ACCOUNT_MISMATCH','연결한 YouTube 계정이 SYNK 채널과 달라요.');}
+        ownerTicket?.passed(channelId);
       }
       progress=loadYouTubeProgress(state.progress,youtubeProgressBinding(channel,state));
       const rowKey=externalId=>'youtube:'+hash('youtube:'+channelId+':'+externalId);

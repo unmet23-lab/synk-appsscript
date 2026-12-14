@@ -2531,7 +2531,11 @@ test('with the shared owner cache a YouTube scan checks channel ownership once p
   assert.equal(ownerReads(),2,'the passed owner check is reused 30 minutes later, after the access token was renewed');assert.ok(threadReads()>threads,'comments are still read');
   f.advance(30*60000);at+=6*60*60000;
   assert.equal((await f.provider.scanDue()).checked,1);assert.equal(ownerReads(),3,'an expired owner check is asked again');
-  f.setHandler(url=>url.pathname==='/youtube/v3/channels'?json({items:[{id:'UC'+'z'.repeat(22)}]}):null);f.advance(30*60000);at+=6*60*60000;
+  const sharedPass=()=>cache.start(f.store.get('channels','yt'),f.store.secret('channel:yt')).verified(f.channel.externalId);
+  assert.equal(sharedPass(),true,'the scan stored its pass under the identity every reader of the cache uses');
+  // Another reader stores a fresh pass while this scan's check is in flight; the scan's failed check must drop it.
+  f.setHandler(url=>{if(url.pathname!=='/youtube/v3/channels')return null;cache.start(f.store.get('channels','yt'),f.store.secret('channel:yt')).passed(f.channel.externalId);return json({items:[{id:'UC'+'z'.repeat(22)}]});});
+  f.advance(30*60000);at+=6*60*60000;
   assert.equal((await f.provider.scanDue()).failed,1);assert.equal(ownerReads(),4,'once the pass expired the scan asks again and sees another channel');
-  assert.equal(cache.verified(f.store.get('channels','yt'),f.store.secret('channel:yt'),f.channel.externalId),false,'a failed check drops the shared pass');
+  assert.equal(sharedPass(),false,'a failed scan check drops the pass another reader just stored');
 });

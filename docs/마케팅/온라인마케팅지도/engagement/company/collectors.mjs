@@ -7,25 +7,53 @@ import {instagramIdentity} from './meta-connection.mjs';
 // keeps a passed owner check for a few hours per connection: the same channel record, connection version, refresh grant
 // (or access token when there is none), recorded account and YouTube channel. A reconnect or a different token makes a new
 // key and checks again. Callers that pass no cache keep checking on every call.
+//
+// start() fixes the identity when a reader begins, before any request, so a credentials or connection object changed while
+// a request is in flight cannot store its pass under another key. Every owner check that does not pass (a different
+// channel, or a request that failed) drops the earlier pass, and a pass is never stored when a check of the same key failed
+// after this one started, so a slow good answer cannot bring back a pass another reader just dropped.
 export const YOUTUBE_OWNER_CACHE_MS = 6 * 60 * 60000;
+const OWNER_DROP_MEMORY_MS = 10 * 60000;
 export function createYoutubeOwnerCache({ ttlMs = YOUTUBE_OWNER_CACHE_MS, now = () => Date.now(), max = 500 } = {}) {
-  const rows = new Map();
-  const key = (connection, credentials, channelId) => createHash('sha256').update(JSON.stringify([connection?.id ?? null, connection?.connectionVersion ?? 0, credentials?.refreshToken || credentials?.accessToken || '', credentials?.accountId || '', channelId])).digest('hex');
+  const rows = new Map(), dropped = new Map();
+  let sequence = 0;
+  const trim = (map, stale) => { if (map.size < max) return; for (const [k, value] of map) if (stale(value) || map.size >= max) map.delete(k); };
   return {
-    verified(connection, credentials, channelId) {
-      const k = key(connection, credentials, channelId), until = rows.get(k);
-      if (until > now()) return true;
-      if (until !== undefined) rows.delete(k);
-      return false;
+    start(connection, credentials) {
+      const identity = JSON.stringify([connection?.id ?? null, connection?.connectionVersion ?? 0, credentials?.refreshToken || credentials?.accessToken || '', credentials?.accountId || '']);
+      const ticket = ++sequence, key = channelId => createHash('sha256').update(identity + '\n' + channelId).digest('hex');
+      return {
+        verified(channelId) {
+          const k = key(channelId), until = rows.get(k);
+          if (until > now()) return true;
+          if (until !== undefined) rows.delete(k);
+          return false;
+        },
+        passed(channelId) {
+          const k = key(channelId);
+          if ((dropped.get(k)?.sequence || 0) > ticket) return;
+          trim(rows, until => until <= now());
+          rows.set(k, now() + ttlMs);
+        },
+        failed(channelId) {
+          const k = key(channelId);
+          rows.delete(k);
+          trim(dropped, row => row.at <= now() - OWNER_DROP_MEMORY_MS);
+          dropped.set(k, { sequence: ++sequence, at: now() });
+        },
+      };
     },
-    remember(connection, credentials, channelId) {
-      if (rows.size >= max) for (const [k, until] of rows) if (until <= now() || rows.size >= max) rows.delete(k);
-      rows.set(key(connection, credentials, channelId), now() + ttlMs);
-    },
-    // A fresh owner check that fails drops the earlier pass, so no other reader keeps trusting it.
-    forget(connection, credentials, channelId) { rows.delete(key(connection, credentials, channelId)); },
   };
 }
+// Any owner check that does not pass, an error included, drops the earlier pass before the error goes on.
+async function checkYoutubeOwner(api, ticket, channelId) {
+  let mine;
+  try { mine = await api('channels', { part: 'id', mine: true, maxResults: 50 }); }
+  catch (error) { ticket?.failed(channelId); throw error; }
+  if (!mine.items?.some(owned => owned.id === channelId)) { ticket?.failed(channelId); throw mismatch(); }
+  ticket?.passed(channelId);
+}
+const registeredYoutubeId = input => typeof input?.externalId === 'string' && /^UC[A-Za-z0-9_-]{22}$/.test(input.externalId) ? input.externalId : null;
 
 /**
  * Read-only SNS collectors. Only fixed official API origins are fetched.
@@ -259,19 +287,18 @@ async function youtube(channel, credentials, request, recent, owner = {}) {
   const apiKey = accessToken ? undefined : required(credentials, 'apiKey', 'YouTube 계정을 연결하거나, 관리자에게 공개 통계 키를 넣어 달라고 해 주세요.');
   const cap = recent || limits(credentials);
   const api = (path, params) => request(endpoint('https://www.googleapis.com', `/youtube/v3/${path}`, { ...params, key: apiKey }), accessToken ? { headers: { Authorization: `Bearer ${accessToken}` } } : {});
-  // A connection recorded for another YouTube channel is refused before any request spends quota.
-  if (accessToken && !publicOnly && channel.externalId && credentials.accountId && credentials.accountId !== channel.externalId) throw mismatch();
+  // An owner-checked read compares against the channel id the record already holds even when its address is a handle,
+  // and a connection recorded for another YouTube channel is refused before any request spends quota.
+  const owned = accessToken && !publicOnly, registered = channel.externalId || (owned ? owner.registered : null);
+  if (owned && registered && credentials.accountId && credentials.accountId !== registered) throw mismatch();
   const response = await api('channels', { part: 'snippet,statistics,contentDetails', ...(channel.externalId ? { id: channel.externalId } : { forHandle: channel.handle }) });
   const item = response.items?.[0];
   if (!item?.id) throw new CollectorError('CHANNEL_NOT_FOUND', 'YouTube에서 이 채널을 찾지 못했어요. 주소가 맞는지 봐 주세요.');
   if (channel.externalId && item.id !== channel.externalId) throw mismatch();
-  if (accessToken&&!publicOnly) {
+  if (owned) {
+    if (registered && item.id !== registered) throw mismatch();
     if (credentials.accountId && credentials.accountId !== item.id) throw mismatch();
-    if (!owner.cache?.verified(owner.connection, credentials, item.id)) {
-      const mine = await api('channels', { part: 'id', mine: true, maxResults: 50 });
-      if (!mine.items?.some(owned => owned.id === item.id)) { owner.cache?.forget(owner.connection, credentials, item.id); throw mismatch(); }
-      owner.cache?.remember(owner.connection, credentials, item.id);
-    }
+    if (!owner.ticket?.verified(item.id)) await checkYoutubeOwner(api, owner.ticket, item.id);
   }
   const warnings = ['YouTube는 저장·도달 수치를 주지 않아요.', 'YouTube 구독자 수는 반올림된 값일 수 있어요.', '삭제·비공개 콘텐츠 때문에 채널 전체 조회수와 모은 콘텐츠 조회수 합이 다를 수 있어요.'];
   const ids = new Set();
@@ -709,27 +736,27 @@ export async function collectYoutubeWindows(input, credentials = {}, options = {
   if (typeof fetchImpl !== 'function') throw new CollectorError('INVALID_CONFIG', '수집을 시작하지 못했어요.');
   const accessToken = typeof credentials.accessToken === 'string' ? credentials.accessToken.trim() : '';
   if (!accessToken || credentials.publicOnly === true || !youtubeAnalyticsScope(credentials)) throw new CollectorError('AUTH_REQUIRED', 'YouTube 분석 수치는 채널 주인 계정으로 연결하고 YouTube 분석 권한을 허락해야 받을 수 있어요.');
+  // The owner-check identity is fixed now, before any request, so a credentials object changed mid-flight cannot store a pass.
+  const ticket = options.youtubeOwnerCache?.start(typeof input === 'object' ? input : null, credentials);
   const wanted = (Array.isArray(videos) ? videos : []).filter(video => /^[A-Za-z\d_-]{11}$/.test(video?.externalId || '') && WINDOW_DATE.test(video.startDate || '') && WINDOW_DATE.test(video.endDate || '') && video.startDate <= video.endDate).slice(0, 50);
   const fetchedAt = () => new Date().toISOString();
   if (!wanted.length) return { source: 'youtube-analytics-api-v2', timeZone: 'America/Los_Angeles', fetchedAt: fetchedAt(), videos: [] };
   const request = makeRequester({ fetchImpl, signal }), auth = { headers: { Authorization: `Bearer ${accessToken}` } };
   const api = (path, params) => request(endpoint('https://www.googleapis.com', `/youtube/v3/${path}`, params), auth);
-  const { youtubeOwnerCache: ownerCache } = options, connection = typeof input === 'object' ? input : null;
+  const registered = channel.externalId || registeredYoutubeId(input);
   // A connection recorded for another YouTube channel is refused before any request spends quota.
-  if (channel.externalId && credentials.accountId && credentials.accountId !== channel.externalId) throw mismatch();
+  if (registered && credentials.accountId && credentials.accountId !== registered) throw mismatch();
   let channelId;
   // An owner check this connection already passed for the registered channel id proves the channel exists and is
   // owned, so neither channels.list read is repeated.
-  if (channel.externalId && ownerCache?.verified(connection, credentials, channel.externalId)) channelId = channel.externalId;
+  if (registered && ticket?.verified(registered)) channelId = registered;
   else {
     const found = await api('channels', { part: 'id', ...(channel.externalId ? { id: channel.externalId } : { forHandle: channel.handle }) });
     channelId = found.items?.[0]?.id;
     if (!channelId) throw new CollectorError('CHANNEL_NOT_FOUND', 'YouTube에서 이 채널을 찾지 못했어요. 주소가 맞는지 봐 주세요.');
-    if (channel.externalId && channelId !== channel.externalId) throw mismatch();
+    if (registered && channelId !== registered) throw mismatch();
     if (credentials.accountId && credentials.accountId !== channelId) throw mismatch();
-    const mine = await api('channels', { part: 'id', mine: true, maxResults: 50 });
-    if (!mine.items?.some(owned => owned.id === channelId)) { ownerCache?.forget(connection, credentials, channelId); throw mismatch(); }
-    ownerCache?.remember(connection, credentials, channelId);
+    await checkYoutubeOwner(api, ticket, channelId);
   }
   const columns = ['views', ...Object.keys(YOUTUBE_WINDOW_METRICS)], results = [];
   let answered = 0, denied = null;
@@ -767,7 +794,7 @@ export async function collectChannel(input, credentials = {}, options = {}) {
   if (typeof fetchImpl !== 'function') throw new CollectorError('INVALID_CONFIG', '수집을 시작하지 못했어요.');
   const recent = recentWindow(options, credentials);
   const request = makeRequester({ fetchImpl, signal });
-  if (channel.platform === 'youtube') return recentResult(await youtube(channel, credentials, request, recent, { cache: options.youtubeOwnerCache, connection: typeof input === 'object' ? input : null }), recent);
+  if (channel.platform === 'youtube') return recentResult(await youtube(channel, credentials, request, recent, { ticket: options.youtubeOwnerCache?.start(typeof input === 'object' ? input : null, credentials), registered: registeredYoutubeId(input) }), recent);
   if (channel.platform === 'tiktok') return recentResult(await tiktok(channel, credentials, request, recent), recent);
   if (channel.platform === 'instagram') return recentResult(await instagram(channel, credentials, request, recent), recent);
   if (channel.platform === 'facebook') return recentResult(await facebook(channel, credentials, request, recent), recent);
