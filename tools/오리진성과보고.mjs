@@ -3,7 +3,9 @@
 import { createHash } from 'node:crypto';
 import { 비교하기 } from './lib/성과비교.mjs';
 import fs from 'node:fs';
-import { pathToFileURL } from 'node:url';
+import { pathToFileURL, fileURLToPath } from 'node:url';
+import 공용 from './lib/공용작업본.js';
+import { 운영근거, 수신진단 } from './lib/성과후속.mjs';
 import 반응 from './오리진반응판정.js';
 import { DEPARTMENTS, readingIssues, reactionRows, safeCardId } from './오리진자율공급.mjs';
 import { D14_MS, planD14Followup } from './오리진자율엔진.mjs';
@@ -25,6 +27,14 @@ export function 담당표(글 = fs.readFileSync(new URL('../docs/오리진/본�
   return 표;
 }
 
+// 공개 화면에서 실제로 보내는 순간을 쓴다. 결과를 연 사람의 풀이량이나 의뢰 여부는 알 수 없다.
+const 행동뜻 = new Map([
+  ['/korean/topik-mock/', '실전 결과를 처음 연 횟수'],
+  ['/studio/fit/', '광고 준비 메모 복사'],
+  ['/study-abroad/check/', '유학 조건표 복사'],
+  ['/shift/ai-one-task/', '요청문 복사'],
+  ['/korean/idioms/', '오늘의 세 문제 완료'],
+]);
 const 조치 = {
   D14_EXPAND: '다른 상황에서도 같은 결과가 나는지 한 건 재현',
   D14_FIX: '첫 성공을 막는 단계 하나를 고쳐 다시 비교',
@@ -48,7 +58,80 @@ function 다음(x, 담당, 충돌, 후보, 점검, 지금ms) {
   return [1, '근거 확인', '반영 시각과 경로, 확정된 측정일을 확인'];
 }
 
-export function 보고하기(r, 지금ms, 표 = 담당표()) {
+// 시험 환경으로 돌린 CLI와 따로 받은 동기화 자료에는 운영 집계를 붙이지 않는다.
+export function 운영뿌리() {
+  if (['SYNK_ORIGIN_SHARED_ROOT', 'SYNK_ORIGIN_BOARD_DIR', 'SYNK_SITE_VISITS_LEDGER',
+    'SYNK_SITE_VISITS_SUMMARY', 'SYNK_REVIEW_DIR', 'SYNK_ORIGIN_INBOX_DIR'].some(k => process.env[k]?.trim())) return null;
+  return 공용.공용작업본(fileURLToPath(new URL('../', import.meta.url)));
+}
+
+function 진단결과(x, 충돌, 점검, 시험, 지금ms) {
+  if (!시험 || !x.측정대상) return null;
+  const 경과일 = Number.isSafeInteger(x.반영시각ms) && x.반영시각ms > 0 && x.반영시각ms <= 지금ms
+    ? Math.floor((지금ms - x.반영시각ms) / 86400000) : null;
+  const 결과 = (구분, 조치, 우선도) => ({ 구분, 조치, 우선도, 경과일, 집계: 시험 });
+  if (점검.length) return 결과('집계 점검', 점검.join(', '), 0);
+  if (시험 !== '집계 시험 통과') return 결과(시험, '공개 목록과 마지막 수신의 행동 이름 및 집계 범위를 대조', 0);
+  if (충돌) return 결과('측정 겹침', x.쪽 === '/korean/topik-mock/' ?
+    '유입 경로를 따로 확인하고 실전 결과를 처음 연 횟수는 한 번만 집계' : '대표 작업을 정하고 같은 행동을 한 번만 집계', 2);
+  if (x.판정 === '측정전') {
+    if (x.시작일) return 결과('확정일 대기', '첫 수신 이후 확정된 하루가 있는지 확인', 5);
+    const 방문 = x.방문만?.방문;
+    if (방문 > 0) return 결과('첫 행동 수신 미확인', '방문 ' + 방문 + '회, ' + (행동뜻.get(x.쪽) || '첫 행동') + ' 기록이 없어 송신과 수신을 대조', 경과일 >= 2 || 방문 >= 20 ? 1 : 4);
+    return 결과(방문 === 0 ? '확정 방문 없음' : '방문 자료 미확인', '유입 링크가 열리고 방문 기록이 들어오는지 확인', 경과일 >= 7 ? 3 : 5);
+  }
+  if (x.측정일수 > 0 && x.총핵심행동 === 0) return 결과('관찰 기간 행동 0건', '기록이 시작된 뒤의 0건이다. 관찰 기간과 방문 표본을 확인', 7);
+  return 결과('수신 기록 있음', null, 7);
+}
+
+function 재사용글(x) {
+  function 단계(일수, 수치) {
+    if (일수 === 30 && x.일주일?.사용 === 0) return x.일주일.미응답 ? '30일 대상 미확인' : '30일 대상 없음';
+    if (!수치) return 일수 + '일 ' + (x.경과 < 일수 ? '관찰 전' : '미확인');
+    if (!수치.대상) return 일수 + '일 대상 없음';
+    if (!수치.확인) return 일수 + '일 응답 없음(' + 수치.대상 + '명 대상)';
+    const 차이 = 수치.전일차 === null ? '전일 비교 없음' : '마감 전날 대비 확인된 사용 ' + (수치.전일차 > 0 ? '+' : '') + 수치.전일차 + '명';
+    return 일수 + '일 ' + (일수 === 7 ? '사용 ' : '반복 ') + 수치.사용 + '/' + 수치.확인 + '명(미응답 ' + 수치.미응답 + '명, ' + 차이 + ')';
+  }
+  return x.담당 + ' ' + x.쪽 + ' ' + x.시작 + ' 시작, ' + x.마감 + ' 기준  ' + 단계(7, x.일주일) + ', ' + 단계(30, x.한달) +
+    (x.예정 ? '  ' + x.예정 + ' ' + x.다음 + (x.확인필요 ? ' 집계 확인 필요' : ' 확인 예정') : '');
+}
+const 수치표기 = n => Math.abs(n) < 0.01 && n !== 0 ? '0.01 미만' : String(Number(Math.abs(n).toFixed(2)));
+function 비용글(x) {
+  const 머리 = x.담당 + ' ' + x.쪽 + ' ' + x.시작 + ' 시작, ' + x.마감 + ' 기준  ';
+  if (!x.실사용) return 머리 + '같은 과제의 전후 집계 없음';
+  const 건수 = '각 ' + x.실사용.시도 + '회 중 실사용 ' + x.실사용.기존 + '건에서 ' + x.실사용.새방식 + '건';
+  if (!x.건당) return 머리 + 건수 + ', 실사용이 없는 방식이 있어 건당 비교 보류';
+  const v = x.건당;
+  const 변화 = (n, 단위) => n === 0 ? '변화 없음' : 수치표기(n) + 단위 + (n > 0 ? ' 절감' : ' 증가');
+  return 머리 + 건수 + ', 실사용 한 건당 시간 ' + 변화(v.절감초, '초') + ', 비용 ' + 변화(v.절감원, '원');
+}
+
+function 악화항목({ 건당: v, 실사용 }) {
+  if (!실사용) return '';
+  return [실사용.새방식 < 실사용.기존 && '실사용 감소', v?.절감초 < 0 && '작업 시간 증가',
+    v?.절감원 < 0 && '비용 증가', v && v.새방식.수정초 > v.기존.수정초 && '수정 시간 증가'].filter(Boolean).join(', ');
+}
+
+// 새벽 집계 뒤에 들어온 전날 승인 자료도 한 번 더 점검한다. 더 오래된 자료는 관측일과 함께만 보인다.
+const 최근악화 = 관측 => 관측.find(x => x.지연일 <= 1 && 악화항목(x));
+
+function 요약문({ 관측, 집계상태 }, 우선) {
+  const 선두 = 관측.find(x => x.마감 === 관측[0].마감 && (x.한달?.전일차 != null || x.일주일?.전일차 != null)) ?? 관측[0];
+  const 대조 = 최근악화(관측) ?? 관측.find(x => x.실사용) ?? 선두;
+  return ['고객 변화  ' + (선두 ? 재사용글(선두) : '7일 사용과 30일 반복 미확인 (' + 집계상태 + ')'),
+    '시간과 비용  ' + (대조 ? 비용글(대조) : '실사용 한 건당 전후 비교 자료 없음'),
+    '오늘 먼저 할 일  ' + 우선];
+}
+
+export function 보고하기(r, 지금ms, 표 = 담당표(), 뿌리 = null) {
+  const { 요약, 행동목록, 장목록 } = r.진단자료 ?? {};
+  const 근거 = 운영근거(뿌리, 표, 장목록 ?? [], r.검수?.시작, 지금ms);
+  let 시험 = new Map();
+  if (행동목록) {
+    try { 시험 = 수신진단(요약, 행동목록, 지금ms); }
+    catch { 시험 = new Map([...표.keys()].map(p => [p, '집계 시험 확인'])); }
+  }
   const 점검 = readingIssues(r, 지금ms);
   const reactions = reactionRows(r, 표, 지금ms);
   // 후보 계산만 한다. 원 작업 대조와 실행 권한 확인은 기존 판에서 따로 한다.
@@ -66,35 +149,56 @@ export function 보고하기(r, 지금ms, 표 = 담당표()) {
   for (const 그룹 of 묶음.values()) {
     const x = 그룹[0], 책임 = 표.get(x.쪽), 충돌 = 그룹.length > 1;
     const 후보 = 후보들.get(safeCardId(x.id));
-    const [순서, 상태, 할일] = 다음(x, 책임, 충돌, 후보, 점검, 지금ms);
+    const 진단 = 책임 ? 진단결과(x, 충돌, 점검, 시험.get(x.쪽) ?? (행동목록 ? '행동 이름 확인' : null), 지금ms) : null;
+    const [기존순서, 상태, 기존할일] = 다음(x, 책임, 충돌, 후보, 점검, 지금ms);
+    const 우선점검 = 진단?.조치 && (충돌 || x.판정 === '측정전' || 진단.우선도 === 0);
+    const 순서 = 우선점검 ? 진단.우선도 : 기존순서, 할일 = 우선점검 ? 진단.조치 : 기존할일;
     const 관측 = !충돌 && x.측정대상 && x.측정일수 > 0;
     const 방문만 = !충돌 && x.측정대상 ? x.방문만 : null;
     화면.push({ 순서, 담당: 책임?.담당 || '확인 필요', 쪽: 책임 ? x.쪽 : null,
-      작업수: 그룹.length, 상태, 할일, 후속키: 후보?.key ?? null,
+      작업수: 그룹.length, 상태, 할일, 진단, 행동의미: 행동뜻.get(x.쪽) ?? null, 후속키: 후보?.key ?? null,
       기간: 관측 ? [x.시작일, x.창끝] : 방문만 ? [방문만.시작, 방문만.끝] : null,
       측정일: 관측 ? x.측정일수 : null, 방문일: 관측 ? x.측정일수 : 방문만?.일수 ?? null,
       방문: 관측 ? x.총방문 : 방문만?.방문 ?? null, 행동: 관측 ? x.총핵심행동 : null,
       유입활성일: 관측 ? x.켜진날수 ?? null : null });
   }
   화면.sort((a, b) => a.순서 - b.순서 || (b.방문 ?? -1) - (a.방문 ?? -1) || String(a.쪽).localeCompare(String(b.쪽)));
-  const 실적 = [...new Set(표.values())].map(({ 담당, 변화, 위험 }) => ({ 담당, 변화, 위험, 장기성과: '미확인' }));
+  const 실적 = [...new Set(표.values())].map(행 => {
+    const 집단 = 근거.관측.filter(x => 표.get(x.쪽) === 행);
+    return { 담당: 행.담당, 변화: 행.변화, 위험: 행.위험, 장기성과: 집단.length ? 집단 : '미확인' };
+  });
   const 기준판 = createHash('sha256').update(JSON.stringify([...표])).digest('hex').slice(0, 12);
   const 첫째 = 화면[0];
+  const 손실 = 최근악화(근거.관측);
+  // 이전 미응답은 집단별 표시로 남긴다. 상단을 계속 차지해 수신 확인을 가리지 않게 한다.
+  const 만기 = 근거.관측.find(x => x.확인필요 && x.기한경과일 <= 2);
+  const 우선 = 점검[0] || (근거.집계상태 === '승인 집계 점검' ? '승인 집계의 날짜와 분모, 중복을 확인' :
+    손실 ? 손실.담당 + ' ' + 손실.쪽 + ' ' + 손실.시작 + ' 시작, ' + 손실.마감 + ' 마감 집단의 ' + 악화항목(손실) + ' 원인을 확인' :
+    만기 && 첫째?.순서 !== 0 ? 만기.담당 + ' ' + 만기.쪽 + ' ' + 만기.시작 + ' 시작 집단의 ' + 만기.다음 + ' 승인 집계 확인(' + 만기.예정 + ' 예정)' :
+    첫째 ? [첫째.담당, 첫째.쪽, 첫째.할일].filter(Boolean).join(' ') : '반영한 화면의 측정 경로 확인');
   return { 날: r.날, 기준판, 방문수신: r.방문수신, 행동수신: r.행동수신, 점검, 인계, 화면, 후속수: 화면.filter(x => x.후속키).length,
-    검수: r.검수, 실적, 우선: 점검[0] || (첫째 ? [첫째.담당, 첫째.쪽, 첫째.할일].filter(Boolean).join(' ') : '반영한 화면의 측정 경로 확인') };
+    검수: r.검수, 실적, 집계상태: 근거.집계상태, 반복: 근거.반복, 요점: 요약문(근거, 우선), 우선 };
 }
 
 export function 글로(v) {
   const 검 = v.검수, a = 검.전체;
-  const 줄 = [v.날 + ' SYNK 성과 보고', '먼저 할 일  ' + v.우선,
+  const 줄 = [v.날 + ' SYNK 성과 보고', ...v.요점,
     '수신 점검  ' + (v.점검.join(', ') || '정상') + '   관찰 대상 ' + v.화면.length + '곳   인계 ' + v.인계 + '건   후속 제안 ' + v.후속수 + '건',
     검.시작 + '부터 ' + 검.끝 + '까지 검수 ' + a.검수 + '회 중 첫 통과 ' + a.첫통과 + '회, 수정 뒤 통과 ' + a.수정통과 + '회(수정 ' + a.수정횟수 + '회), 미통과 ' + a.미통과 + '회, 집계 제외 ' + a.제외 + '회'];
   for (const x of v.화면) {
     const 기간 = x.기간 ? '  ' + x.기간.join('~') + ' 중 ' + x.방문일 + '일' : '';
     const 수치 = x.방문 === null ? '' : '  방문 ' + x.방문 + '회, 행동 ' + (x.행동 === null ? '미측정' : x.행동 + '건');
-    줄.push([x.담당, x.쪽 || '경로 확인', x.상태 + 기간 + 수치, x.할일].join('  '));
+    줄.push([x.담당, x.쪽 || '경로 확인', x.행동의미, x.상태 + 기간 + 수치, x.상태 !== x.진단?.구분 ? x.진단?.구분 : '', x.진단?.구분 !== x.진단?.집계 ? x.진단?.집계 : '',
+      x.진단?.경과일 != null ? x.진단.경과일 ? '공개 후 ' + x.진단.경과일 + '일' : '공개 24시간 이내' : '', x.할일].filter(Boolean).join('  '));
   }
-  줄.push('방문과 행동은 횟수입니다. 실제 재사용, 시간 절감과 매출은 별도 확인이 필요합니다.');
+  for (const x of v.실적.flatMap(x => Array.isArray(x.장기성과) ? x.장기성과 : [])) {
+    if (!줄.includes('고객 변화  ' + 재사용글(x))) 줄.push(재사용글(x));
+    if ((x.건당 || x.비교불가) && !줄.includes('시간과 비용  ' + 비용글(x))) 줄.push(비용글(x));
+  }
+  const 반복 = v.반복;
+  줄.push('첫 시안 점검  ' + 반복.상태 + '  검수 묶음 ' + 반복.읽은묶음 + '개, 작업 ' + 반복.작업수 + '건, 제외 ' + 반복.제외 + '개');
+  for (const x of 반복.첫시험) 줄.push('  ' + x.유형 + ' 관련 작업 ' + x.작업수 + '건  ' + x.시험);
+  줄.push('방문과 행동은 횟수입니다. 집계 시험은 외부 송신을 확인하지 않습니다. 실제 재사용과 절감은 승인된 집계로만 표시합니다.');
   return 줄.join('\n');
 }
 
@@ -110,7 +214,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     console.error('사용법  node tools/오리진성과보고.mjs [--json | --비교 집계.json]'); process.exitCode = 2;
   } else {
     const 현재ms = Date.now();
-    const 값 = 보고하기(반응.판정하기({ 장부미갱신: true, 성과: true, 현재ms }), 현재ms);
+    const 값 = 보고하기(반응.판정하기({ 장부미갱신: true, 성과: true, 현재ms, 보고근거: true }), 현재ms, 담당표(), 운영뿌리());
     console.log(process.argv.includes('--json') ? JSON.stringify(값, null, 2) : 글로(값));
   }
 }

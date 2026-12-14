@@ -1,0 +1,189 @@
+// PC 일일 보고 전용이다. 원장·웹·서버에 쓰지 않고 입력의 자유 문구는 내보내지 않는다.
+import fs from 'node:fs';
+import path from 'node:path';
+import { 같은과제비교 } from './성과비교.mjs';
+import 셈 from '../사이트방문/방문셈.js';
+import 범위도구 from '../사이트방문/측정범위.js';
+
+const 하루 = 셈.하루;
+function 확인(조건) {
+  if (!조건) throw Error('관측 집계 확인 필요');
+}
+function 필드(x, 키) {
+  확인(x && Object.getPrototypeOf(x) === Object.prototype && Object.keys(x).length === 키.length && 키.every(k => Object.hasOwn(x, k)));
+}
+function 날짜(s) {
+  확인(typeof s === 'string' && /^20\d\d-\d\d-\d\d$/.test(s));
+  const t = Date.parse(s);
+  확인(Number.isFinite(t) && new Date(t).toISOString().slice(0, 10) === s);
+  return t;
+}
+const 수 = v => Number.isSafeInteger(v) && v >= 0;
+const 누계 = ['7일확인', '7일사용', '30일확인', '30일반복'];
+const 칸 = ['쪽', '시작', '마감', '참여', ...누계, '비교'];
+
+function 추적(대상, 확인수, 사용, 경과, 만기, 이전사용) {
+  if (확인수 === null && 사용 === null) return null;
+  확인(경과 >= 만기 && 수(대상) && 수(확인수) && 수(사용) && 사용 <= 확인수 && 확인수 <= 대상);
+  return { 대상, 확인: 확인수, 사용, 미응답: 대상 - 확인수, 전일차: 수(이전사용) ? 사용 - 이전사용 : null };
+}
+
+function 건당비교(x) {
+  if (x === null) return null;
+  const { 기존한건: 전, 새한건: 후 } = 같은과제비교(x);
+  if (!전 || !후) return null;
+  return { 시도: x.기존.시도, 기존실사용: x.기존.실사용, 새실사용: x.새방식.실사용,
+    기존: 전, 새방식: 후, 절감초: 전.사람초 - 후.사람초, 절감원: 전.비용원 - 후.비용원 };
+}
+
+// 한 집단의 마지막 누계만 표시한다. 어제와 그제의 확인 수 차이는 그날 발생한 이용 건수가 아니다.
+export function 고객집계(x, 표, 지금ms) {
+  필드(x, ['판', '자료', '근거', '관측']);
+  확인(x.판 === 1 && x.자료 === '실측' && ['승인집계', '참여동의'].includes(x.근거));
+  확인(Array.isArray(x.관측) && x.관측.length > 0 && x.관측.length <= 3000);
+  const 오늘 = 날짜(셈.한국날(지금ms)), 최신 = new Map();
+  for (const r of x.관측) {
+    필드(r, 칸);
+    확인(표.has(r.쪽) && 수(r.참여) && r.참여 > 0);
+    확인(날짜(r.시작) <= 날짜(r.마감) && 날짜(r.마감) < 오늘);
+  }
+  for (const r of x.관측.slice().sort((a, b) => a.마감.localeCompare(b.마감))) {
+    const { 쪽, 시작, 마감, 참여 } = r, 키 = 쪽 + 시작, 전 = 최신.get(키)?.원;
+    if (전) {
+      확인(전.마감 !== 마감 && 전.참여 === 참여);
+      확인(누계.every(k => 전[k] === null || (수(r[k]) && 전[k] <= r[k])));
+    }
+    const 경과 = (날짜(마감) - 날짜(시작)) / 하루;
+    const 어제 = 오늘 - 날짜(마감) === 하루;
+    const 비교일 = 전 && 날짜(마감) - 날짜(전.마감) === 하루 ? 전 : null;
+    const 일주일 = 추적(참여, r['7일확인'], r['7일사용'], 경과, 7, 비교일?.['7일사용']);
+    const 한달 = 추적(일주일?.사용, r['30일확인'], r['30일반복'], 경과, 30, 비교일?.['30일반복']);
+    const 건당 = 건당비교(r.비교);
+    const 실사용 = r.비교 && { 시도: r.비교.기존.시도, 기존: r.비교.기존.실사용, 새방식: r.비교.새방식.실사용 };
+    const 다음일 = !일주일?.확인 || (!일주일.사용 && 일주일.미응답) ? 7
+      : 일주일.사용 && !한달?.확인 ? 30 : null;
+    const 예정 = 다음일 ? new Date(날짜(시작) + 다음일 * 하루).toISOString().slice(0, 10) : null;
+    최신.set(키, { 원: r, 값: { 쪽, 담당: 표.get(쪽).담당, 시작, 마감, 참여, 경과, 어제, 지연일: (오늘 - 날짜(마감)) / 하루 - 1,
+      일주일, 한달, 실사용, 건당, 비교불가: r.비교 !== null && !건당, 다음: 다음일 ? 다음일 + '일' : null,
+      예정, 확인필요: 예정 !== null && 날짜(예정) < 오늘, 기한경과일: 예정 ? (오늘 - 날짜(예정)) / 하루 : null } });
+  }
+  return [...최신.values()].map(x => x.값).sort((a, b) => b.마감.localeCompare(a.마감) ||
+    b.시작.localeCompare(a.시작) || a.쪽.localeCompare(b.쪽));
+}
+
+// 시험용 행동은 집계기 메모리 안에만 존재한다. 송신 성공이나 고객 반응으로 해석하지 않는다.
+export function 수신진단(요약, 행동목록, 지금ms) {
+  const 결과 = new Map(), 범위 = 요약?.범위, 승인 = 요약?.행동수집범위, 행동 = 요약?.행동;
+  const 기준 = Date.parse(행동?.받은때);
+  const 점검 = 원인 => new Map(Object.keys(행동목록).map(p => [p, 원인]));
+  if (!Number.isFinite(기준) || 기준 > 지금ms || 지금ms - 기준 > 2 * 하루 || 행동?.상태 !== '됨') return 점검('수신 확인');
+  if (!Array.isArray(범위?.retiredMeasured) || 범위.retiredMeasured.some(r => !r?.path) || !Array.isArray(범위?.measured) || !Array.isArray(승인?.measured) || 승인.받은때 !== 행동.받은때 ||
+      !범위도구.유효행동하한(승인.하한, 승인.받은때) || 범위.상태 !== '공개본 확인' ||
+      !Number.isFinite(Date.parse(범위.확인때)) || Date.parse(범위.확인때) > 지금ms ||
+      지금ms - Date.parse(범위.확인때) > 2 * 하루) return 점검('공개 범위 재확인');
+  const 시각 = new Date(기준).toISOString(), 행동하한 = new Map(Object.entries(승인.하한).map(([p, s]) => [p, Date.parse(s)]));
+  const 가상 = [];
+  for (const [쪽, 이름] of Object.entries(행동목록)) {
+    if (!범위.measured.includes(쪽) || !승인.measured.includes(쪽)) 결과.set(쪽, '집계 범위 누락');
+    else if (!Array.isArray(행동.화면별) || 행동.화면별.filter(x => x?.쪽 === 쪽).length !== 1 ||
+      !행동.화면별.find(x => x?.쪽 === 쪽)?.날마다?.some?.(r => r?.날 === 셈.한국날(기준))) 결과.set(쪽, '집계 행 확인');
+    else if (!Array.isArray(이름) || !이름.length) 결과.set(쪽, '행동 이름 확인');
+    else for (const 이름값 of 이름) 가상.push({ 타임스탬프: 시각, 기록: JSON.stringify({ 판: 'action-v1', 쪽, 행동: 이름값 }) });
+  }
+  const 판독 = 셈.방문줄들(가상, 540, { 세는쪽: 승인.measured, 행동하한 });
+  const 집계 = 셈.화면별행동(판독, 범위, [], 기준, 행동하한, {});
+  for (const [쪽, 이름] of Object.entries(행동목록)) {
+    if (결과.has(쪽)) continue;
+    const r = 집계.find(x => x.쪽 === 쪽)?.날마다.at(-1);
+    결과.set(쪽, r?.핵심행동 === 이름.length && 이름.every(k => r.행동별?.[k] === 1) ? '집계 시험 통과' : '집계 시험 실패');
+  }
+  return 결과;
+}
+
+// 지적 문장은 판정이나 지시가 아니다. 검수에서 반영된 유형에 대응하는 고정된 시험만 고른다.
+const 기준들 = [
+  ['파일 경로', /심볼릭|심링크|symlink|링크 경유|정션|대소문자.{0,24}(경로|사본|폴더|파일|디렉터리)|경로 구분자|역슬래시/i,
+    '파일을 읽거나 쓸 때 대소문자와 연결 폴더를 바꿔 같은 파일을 두 번 처리하거나 다른 파일을 덮는지 확인한다.'],
+  ['경합과 중단', /원자적|동시 실행|경쟁 조건|잠금 (?:전|밖|없이|후)|(?:^|\s)락을 |TOCTOU/i,
+    '저장 중 두 번째 실행과 강제 중단을 시험해 먼저 쓴 결과가 보존되는지 확인한다.'],
+  ['중복 처리', /재실행|두 번 (?:세|집계|기록|더|보)|중복(?:으로| (?:집계|실행|반영|등록|발행|전송|생성|처리|계상))/,
+    '같은 입력을 두 번 주고 결과가 한 번만 생기는지 확인한다.'],
+  ['날짜와 시각', /시간대|자정|시차|\bUTC\b|\bKST\b|미래 시각/i,
+    '한국 자정 직전과 직후, 같은 순간의 다른 시간대 표기, 달력에 없는 날짜를 시험한다.'],
+  ['수치 경계', /반올림|소수점(?! 초)|절삭|경계값|이상과 초과/,
+    '기준값과 바로 앞뒤의 원래 수치로 판정하고, 표시할 때만 반올림하는지 확인한다.'],
+  ['응답 지연', /타임아웃|시간 초과|timeout/i,
+    '정상 완료 직전과 직후에 시간 제한을 걸어 완료된 일이 실패나 중복으로 남지 않는지 확인한다.'],
+];
+
+function 작은파일(파일, 한도) {
+  const st = fs.lstatSync(파일);
+  확인(st.isFile() && st.size <= 한도);
+  return JSON.parse(fs.readFileSync(파일, 'utf8').replace(/^\uFEFF/, ''));
+}
+const 빈검수 = 상태 => ({ 상태, 읽은묶음: 0, 작업수: 0, 제외: 0, 첫시험: [] });
+
+export function 반복확인(폴더, 장목록, 시작, 지금ms) {
+  const 결과 = 빈검수('정상'), 작업 = new Set(), 기록 = 기준들.map(() => new Map());
+  확인(fs.lstatSync(폴더).isDirectory());
+  const 목록 = fs.readdirSync(폴더, { withFileTypes: true })
+    .filter(d => !d.isFile() && d.name.startsWith('origin-')).sort((a, b) => b.name.localeCompare(a.name));
+  const 정렬 = [...장목록].sort((a, b) => b.length - a.length);
+  const 후보 = [];
+  for (const d of 목록) {
+    const id = 정렬.find(k => d.name === 'origin-' + k || d.name.startsWith('origin-' + k + '-'));
+    if (!id) continue;
+    if (!d.isDirectory()) { 결과.제외++; continue; }
+    try {
+      const 위치 = path.join(폴더, d.name);
+      const 묶음 = 작은파일(path.join(위치, '묶음.json'), 1024 * 1024);
+      const ms = Date.parse(묶음.만든때);
+      확인(묶음.도구 === 'tools/검수묶음.mjs' && 묶음.이름 === d.name && Number.isFinite(ms));
+      if (ms > 지금ms || 셈.한국날(ms) < 시작) continue;
+      후보.push({ d, id, 위치, ms });
+    } catch { 결과.제외++; }
+  }
+  후보.sort((a, b) => b.ms - a.ms || b.d.name.localeCompare(a.d.name));
+  결과.제외 += Math.max(0, 후보.length - 160);
+  for (const { d, id, 위치, ms } of 후보.slice(0, 160)) {
+    try {
+      const 표 = 작은파일(path.join(위치, '지적표.json'), 512 * 1024);
+      확인(표.이름 === d.name && Array.isArray(표.지적) && 표.지적.every(i => i && typeof i.문제 === 'string'));
+      결과.읽은묶음++;
+      작업.add(id);
+      for (const i of 표.지적) {
+        if (i.처리 !== '반영' || !/^P[0123]$/.test(i.등급)) continue;
+        기준들.forEach(([, 패턴], n) => {
+          if (패턴.test(i.문제)) 기록[n].set(id, Math.max(ms, 기록[n].get(id) || 0));
+        });
+      }
+    } catch { 결과.제외++; }
+  }
+  결과.작업수 = 작업.size;
+  if (결과.제외) 결과.상태 = '일부 제외';
+  else if (!결과.읽은묶음) 결과.상태 = '자료 없음';
+  기준들.forEach(([유형, , 시험], n) => {
+    const 집합 = 기록[n];
+    if (집합.size > 1) 결과.첫시험.push({ 유형, 작업수: 집합.size, 최근: 셈.한국날(Math.max(...집합.values())), 시험 });
+  });
+  결과.첫시험.sort((a, b) => b.작업수 - a.작업수 || b.최근.localeCompare(a.최근));
+  return 결과;
+}
+
+export function 운영근거(뿌리, 표, 장목록, 시작, 지금ms) {
+  if (!뿌리) return { 집계상태: '별도 실행', 관측: [], 반복: 빈검수('별도 실행') };
+  const tmp = path.join(뿌리, '.tmp');
+  let 반복, 관측 = [], 집계상태 = '승인 집계 없음';
+  try {
+    확인(fs.lstatSync(tmp).isDirectory());
+    반복 = 반복확인(path.join(tmp, '검수'), 장목록, 시작, 지금ms);
+  } catch (e) { 반복 = 빈검수(e.code === 'ENOENT' ? '자료 없음' : '읽기 확인'); }
+  try {
+    const 기본 = path.join(tmp, '오리진'), 위치 = path.join(기본, '승인성과');
+    확인([tmp, 기본, 위치].every(p => fs.lstatSync(p).isDirectory()));
+    관측 = 고객집계(작은파일(path.join(위치, '실측.json'), 2 * 1024 * 1024), 표, 지금ms);
+    집계상태 = '확인';
+  } catch (e) { if (e.code !== 'ENOENT') 집계상태 = '승인 집계 점검'; }
+  return { 집계상태, 관측, 반복 };
+}
+
