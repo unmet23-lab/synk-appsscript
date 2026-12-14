@@ -1,0 +1,195 @@
+/* SYNK 홈(한영 두 쪽만 싣는다). lando.css 위에 얹는다.
+   1. 첫 화면: 철학 두 줄(300과 700) 아래 세 서비스가 첫 화면의 남은 높이를 채운다. 칸은 사진이 주인공이고 이름표는 왼쪽 위.
+   2. 회사 한 문장과 두 사업부 관문: 같은 빛의 두 사진 사이에서 엔터테인먼트와 SHIFT가 마주 보고, 그 아래 세 팀씩.
+   3. 새 소식: lando의 큰 제목 머리(hof-head)와 1px 목록. */
+
+/* ───────── 1. 첫 화면 ───────── */
+@media (min-width:861px){
+  .say{padding:clamp(96px,12vh,120px) var(--pad) clamp(24px,3.6vh,40px)}
+  .say h1{font-size:min(7.2vw,10.6vh,116px)}
+  .say .sub{margin-top:clamp(18px,3.2vh,36px)}
+}
+/* 낮은 창(윈도 125% 노트북 등): 슬로건과 칸 사이를 조여 칸 높이를 지킨다 */
+@media (min-width:861px) and (max-height:800px){
+  .say{padding-top:92px}
+  .say h1{font-size:min(7.2vw,10vh,116px)}
+  .say .sub{margin-top:16px}
+  .services{margin-top:22px}
+}
+
+/* 세 칸 바깥선은 머리줄(로고와 메뉴 끝)에 맞춘다 */
+.services{position:relative;flex:1 1 auto;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));grid-template-rows:minmax(0,1fr);gap:8px;width:100%;min-height:300px;max-height:660px;margin-top:clamp(28px,4.6vh,48px);text-align:left}
+.service{position:relative;display:block;min-width:0;min-height:0;overflow:hidden;border-radius:6px;background:#141414;color:#fff;isolation:isolate;container-type:size}
+.service::after{content:"";position:absolute;inset:0;z-index:3;border-radius:inherit;box-shadow:inset 0 0 0 1px rgba(255,255,255,.1);pointer-events:none}
+/* 덮개는 칸 높이 비율이 아니라 이름표 자리에 맞춘 px로 둔다(낮은 칸에서도 이름표 뒤 진하기가 같게) */
+.service::before{content:"";position:absolute;inset:0;z-index:1;pointer-events:none;background:linear-gradient(to bottom,rgba(8,8,8,.76) 0,rgba(8,8,8,.54) 128px,rgba(8,8,8,.2) 230px,rgba(8,8,8,0) 320px)}
+.service-media{position:absolute;inset:0;z-index:0;overflow:hidden;pointer-events:none;transition:transform .9s var(--ease),opacity .4s var(--ease)}
+.service-img{position:absolute;inset:0;display:block;width:100%;height:100%;max-width:none;object-fit:cover;object-position:var(--pos,50% 50%)}
+.service-copy{position:absolute;left:clamp(20px,2.1vw,32px);right:clamp(20px,2.1vw,32px);top:clamp(22px,2.4vw,34px);z-index:2;display:block}
+.service-head{display:flex;align-items:center;gap:.1em;font-family:var(--kr);font-size:clamp(28px,3vw,46px);font-weight:700;line-height:1.1;letter-spacing:-.05em}
+.service-title{font-weight:inherit;white-space:nowrap}
+.service-chev{flex:none;width:.64em;height:.64em;margin-top:.06em;transition:transform .35s var(--ease)}
+.service-desc{display:block;margin-top:clamp(8px,.8vw,12px);font-family:var(--kr);font-size:clamp(14px,1.2vw,18px);font-weight:500;line-height:1.35;letter-spacing:-.02em;color:rgba(255,255,255,.88);text-wrap:balance}
+:lang(en) .service-head{font-family:var(--mix);letter-spacing:-.045em}
+:lang(en) .service-desc{font-family:var(--mix);letter-spacing:-.01em}
+.service:focus-visible{outline:2px solid #fff;outline-offset:3px}
+@media (hover:hover) and (pointer:fine){
+  .services:hover .service:not(:hover) .service-media{opacity:.6}
+  .service:hover .service-media{transform:scale(1.03)}
+  .service:hover .service-chev{transform:translateX(5px)}
+}
+
+/* 한국어 교육: 개강 첫날 캠퍼스 실사. 걸어가는 선배가 칸 오른쪽에 오게 */
+.service--korean{--pos:72% 50%;--pos-m:62% 58%}
+
+/* AI 활용 강의: 강의장 그림(2:3) 위 스크린 자리에 서울 시각과 다음 자동화 일정을 겹친다.
+   그림은 칸 너비를 채우고 스크린이 칸 가운데쯤 오게 위를 22% 덜어 낸다 */
+.service--ai{background:#08080a}
+.hall-stage{position:absolute;left:50%;top:22%;width:max(100%,calc(100cqh * 2 / 3));aspect-ratio:2 / 3;transform:translate(-50%,-22%)}
+.hall-bg{display:block;width:100%;height:100%;max-width:none;object-fit:fill}
+.hall-screen{position:absolute;left:10.2%;top:32.4%;width:59.4%;height:24.6%;box-sizing:border-box;container-type:inline-size;color:#0d1017;-webkit-text-size-adjust:100%;text-size-adjust:100%;mix-blend-mode:multiply;opacity:.88}
+.hall-logo{position:absolute;left:56.9%;top:51.2%;width:50.5%;height:auto;max-width:none;transform:translate(-50%,-50%);opacity:.92}
+.hall-now,.hall-live{display:none}
+.hall-screen.is-live{display:flex;flex-direction:column;justify-content:center;gap:3.8cqi;font-family:var(--kr)}
+:lang(en) .hall-screen.is-live{font-family:var(--mix)}
+.hall-screen.is-live .hall-top{display:flex;align-items:center;justify-content:space-between;gap:3cqi;padding-bottom:3.8cqi;border-bottom:1px solid rgba(13,16,23,.18)}
+.hall-screen.is-live .hall-logo{position:static;flex:0 0 auto;width:23.5cqi;transform:none;opacity:.94}
+.hall-screen.is-live .hall-now{display:flex;align-items:baseline;gap:2cqi;min-width:0;white-space:nowrap}
+.hall-city{font-size:clamp(9px,4.3cqi,13.5px);font-weight:650;line-height:1;letter-spacing:-.02em;color:#343d4f}
+.hall-clock{font-size:clamp(12px,6.6cqi,21px);font-weight:800;line-height:1;letter-spacing:-.025em;font-variant-numeric:tabular-nums;color:#0d1017}
+.hall-screen.is-live .hall-live{display:flex;flex-direction:column;gap:2.4cqi;min-width:0}
+.hall-label{display:block;font-size:clamp(9px,4cqi,12.5px);font-weight:700;line-height:1.1;letter-spacing:-.01em;color:#3a4356}
+.hall-jobs{display:flex;flex-direction:column;gap:2.1cqi;min-width:0}
+.hall-job{display:flex;align-items:baseline;gap:2.8cqi;min-width:0;font-size:clamp(10px,5cqi,15.5px);line-height:1.2;letter-spacing:-.02em}
+.hall-job time{flex:0 0 auto;font-weight:750;font-variant-numeric:tabular-nums;color:#0d1017}
+.hall-job-full,.hall-job-short{flex:1 1 auto;min-width:0;font-weight:600;color:#1c2230;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.hall-job-short{display:none}
+/* 스크린이 작을 때(휴대폰): 로고와 시각, 가까운 일정 하나만 */
+@container (max-width:156px){
+  .hall-screen.is-live{gap:3.5%}
+  .hall-screen.is-live .hall-top{flex-direction:column;align-items:flex-start;gap:1.8cqi;padding-bottom:2.2cqi}
+  .hall-screen.is-live .hall-logo{width:32cqi}
+  .hall-screen.is-live .hall-now{gap:1.8cqi}
+  .hall-city{font-size:clamp(7px,9cqi,14px)}
+  .hall-clock{font-size:clamp(9px,12cqi,18.5px);line-height:1}
+  .hall-screen.is-live .hall-live{gap:1.5cqi}
+  .hall-label{font-size:clamp(7px,9cqi,14px);line-height:1.05}
+  .hall-job:nth-child(n+2),.hall-job-full{display:none}
+  .hall-job{gap:2cqi;font-size:clamp(7.8px,10cqi,15.5px);line-height:1.1}
+  .hall-job-short{display:block}
+}
+
+/* 광고 제작: 오팔린 〈시스루〉를 소리 없이 반복. 정지와 재생 단추는 넓은 화면에서 칸 왼쪽 아래(오른쪽 아래는 상담 단추 자리),
+   휴대폰에서는 칸 오른쪽 위에 두고 이름표 폭을 그만큼 비운다 */
+.service--studio{--pos:50% 42%;--pos-m:50% 46%;background:#08090d}
+.service--studio::before{background:linear-gradient(to bottom,rgba(8,8,8,.76) 0,rgba(8,8,8,.54) 128px,rgba(8,8,8,.2) 230px,rgba(8,8,8,0) 320px)}
+.studio-toggle{position:absolute;left:calc((200% + 16px) / 3 + clamp(20px,2.1vw,32px) - 7px);bottom:calc(clamp(20px,2.1vw,32px) - 7px);z-index:4;display:inline-flex;align-items:center;justify-content:center;width:44px;height:44px;margin:0;padding:0;border:0;border-radius:999px;background:transparent;color:#fff;cursor:pointer;-webkit-tap-highlight-color:transparent}
+.studio-toggle[hidden]{display:none}
+.studio-toggle-ico{display:inline-flex;align-items:center;justify-content:center;width:30px;height:30px;border-radius:999px;border:1px solid rgba(255,255,255,.32);background:rgba(10,10,10,.5);transition:background-color .2s,border-color .2s,transform .2s}
+.studio-toggle svg{display:block;width:12px;height:12px;fill:currentColor}
+.studio-toggle[data-playing="true"] .ico-play,.studio-toggle:not([data-playing="true"]) .ico-pause{display:none}
+.studio-toggle:hover .studio-toggle-ico{background:rgba(10,10,10,.82);border-color:rgba(255,255,255,.6)}
+.studio-toggle:active .studio-toggle-ico{transform:scale(.94)}
+.studio-toggle:focus-visible{outline:none}
+.studio-toggle:focus-visible .studio-toggle-ico{border-color:#fff;outline:2px solid #fff;outline-offset:2px}
+
+/* ───────── 2. 회사 한 문장과 두 사업부 관문 ───────── */
+.gate{display:block;height:auto;min-height:0;overflow:visible}
+.gate-top{max-width:calc(1344px + var(--pad) * 2);margin:0 auto;padding:clamp(96px,10vw,160px) var(--pad) clamp(56px,5.6vw,88px)}
+.gate-title{font-family:var(--kr);font-size:clamp(30px,3.9vw,62px);font-weight:300;line-height:1.24;letter-spacing:-.05em;max-width:21.5em;text-wrap:balance}
+.gate-title b{font-weight:700;white-space:nowrap}
+:lang(en) .gate-title{font-family:var(--mix);letter-spacing:-.04em;line-height:1.14;max-width:20em}
+.gate-top .btns{margin-top:clamp(28px,3vw,44px)}
+.doors{position:relative;display:grid;grid-template-columns:23vw minmax(0,1fr) 23vw;height:min(82vh,700px);min-height:600px;border-top:1px solid var(--hl-l)}
+.doors .side{background:#e8e6e2}
+.doors .side img{object-position:62% 50%}
+.doors .side.r{background:#e8e6e2}
+.doors .side.r img{inset:0;top:0;width:100%;height:100%;max-width:none;object-fit:cover;object-position:62% 50%;transform:none}
+.doors .mid{display:grid;grid-template-columns:repeat(2,minmax(0,420px));justify-content:center;align-content:center;align-items:start;column-gap:clamp(36px,4.4vw,72px);padding:0 clamp(16px,2vw,32px)}
+.doors .stack{min-width:0}
+.doors .stack .big{font-size:clamp(34px,4.2vw,66px)}
+:lang(en) .doors .stack .big{font-size:clamp(30px,3.6vw,56px)}
+.doors .ways{display:flex;flex-direction:column;width:100%;margin-top:clamp(24px,2.6vw,36px);border-top:1px solid var(--hl-l)}
+.team{display:flex;flex-direction:column;gap:7px;padding:15px 0 16px;border-bottom:1px solid var(--hl-l)}
+.stack.ent .team{align-items:flex-end;text-align:right}
+.team-id{font-family:var(--logo);font-size:12px;font-weight:600;line-height:1;letter-spacing:.16em;color:#6b6b6b;transition:color .2s}
+.team-role{font-family:var(--kr);font-size:clamp(15px,1.15vw,17px);font-weight:700;line-height:1.4;letter-spacing:-.03em;text-wrap:balance}
+.team-note{display:block;font-size:.84em;font-weight:600;letter-spacing:-.01em;color:#6b6b6b}
+:lang(en) .team-role{font-family:var(--mix);letter-spacing:-.02em}
+.team-desc{display:block;max-width:30em;font-family:var(--kr);font-size:14px;font-weight:400;line-height:1.5;letter-spacing:-.02em;color:#5c5c5c;text-wrap:pretty}
+:lang(en) .team-desc{font-family:var(--mix);letter-spacing:-.01em}
+.team:focus-visible{outline:2px solid var(--ink);outline-offset:4px}
+@media (hover:hover){
+  .team:hover .team-id{color:var(--ink)}
+  .team:hover .team-role{text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:5px}
+}
+/* 관문 단추: 칸 전체가 아니라 단추에만 반응한다(칸 안에 팀 링크가 있으므로) */
+.doors .stack .go{margin-top:clamp(24px,2.6vw,32px)}
+.doors .stack:hover .go{background:#0b0b0b;color:#fff;transform:none}
+.doors .stack .go:hover{background:var(--solio);color:#0b0b0b;transform:translateX(4px)}
+.doors .stack .go i{font-style:normal}
+@media (hover:hover){
+  .doors:has(.stack.ent:hover) .side.l img,.doors:has(.side.l:hover) .side.l img{transform:scale(1.045)}
+  .doors:has(.stack.shift:hover) .side.r img,.doors:has(.side.r:hover) .side.r img{transform:scale(1.045)}
+  .doors:has(.stack.ent:hover) .side.r,.doors:has(.stack.ent:hover) .stack.shift,.doors:has(.side.l:hover) .side.r,.doors:has(.side.l:hover) .stack.shift{opacity:.4}
+  .doors:has(.stack.shift:hover) .side.l,.doors:has(.stack.shift:hover) .stack.ent,.doors:has(.side.r:hover) .side.l,.doors:has(.side.r:hover) .stack.ent{opacity:.4}
+}
+@media (max-width:1320px) and (min-width:861px){
+  .doors{grid-template-columns:18vw minmax(0,1fr) 18vw}
+}
+@media (max-width:1180px) and (min-width:861px){
+  .doors{grid-template-columns:minmax(0,1fr) minmax(0,1fr);grid-template-rows:auto auto;height:auto;min-height:0}
+  .doors .side{height:min(34vw,360px)}
+  .doors .side.l{grid-column:1;grid-row:1}
+  .doors .side.r{grid-column:2;grid-row:1}
+  .doors .mid{grid-column:1 / -1;grid-row:2;padding:48px var(--pad) 72px}
+}
+
+/* ───────── 3. 새 소식 ───────── */
+#news .hof-head h2.kr{font-size:clamp(44px,6.2vw,104px)}
+
+/* ───────── 휴대폰 ───────── */
+@media (max-width:860px){
+  .say{min-height:100svh;padding:84px 16px 16px}
+  .say .sub{margin-top:14px}
+  .services{grid-template-columns:minmax(0,1fr);grid-template-rows:repeat(3,minmax(0,1fr));margin-top:20px;min-height:300px;max-height:690px}
+  .service-img{object-position:var(--pos-m,var(--pos,50% 50%))}
+  .service::before{background:linear-gradient(to bottom,rgba(8,8,8,.76) 0,rgba(8,8,8,.54) 72px,rgba(8,8,8,.18) 132px,rgba(8,8,8,0) 176px)}
+  .service-copy{left:18px;right:18px;top:16px}
+  .service-head{font-size:clamp(24px,7vw,30px)}
+  .service-desc{margin-top:4px;font-size:13.5px;line-height:1.3}
+  /* 강의장: 스크린을 칸 오른쪽에 두고 이름표는 왼쪽에 둔다 */
+  .service--ai{--sw:min(68cqw,140cqh)}
+  .service--ai .hall-stage{left:calc(96cqw - .696 * var(--sw));top:50%;width:var(--sw);transform:translateY(-44.7%);-webkit-mask-image:linear-gradient(to right,transparent 0,#000 14%);mask-image:linear-gradient(to right,transparent 0,#000 14%)}
+  .service--ai::before{background:linear-gradient(to right,rgba(8,8,10,.9) 0,rgba(8,8,10,.6) 40%,rgba(8,8,10,0) 62%)}
+  .service--ai .service-copy{right:auto;width:calc(96cqw - .594 * var(--sw) - 34px)}
+  .service--studio::before{background:linear-gradient(to bottom,rgba(8,8,8,.76) 0,rgba(8,8,8,.54) 72px,rgba(8,8,8,.18) 132px,rgba(8,8,8,0) 176px)}
+  .studio-toggle{left:auto;bottom:auto;right:10px;top:calc((200% + 16px) / 3 + 9px)}
+  .service--studio .service-copy{right:56px}
+
+  .gate-top{padding:72px var(--pad) 48px}
+  .gate-title{font-size:min(7.4vw,34px);line-height:1.3}
+  :lang(en) .gate-title{line-height:1.2}
+  .gate-top .btns{flex-direction:row;align-items:center;max-width:none}
+  .gate-top .btn{width:auto}
+  .doors{display:flex;flex-direction:column;height:auto;min-height:0}
+  .doors .side{height:auto;aspect-ratio:16 / 10;min-height:0}
+  .doors .side.l img,.doors .side.r img{object-position:50% 50%}
+  .doors .side.l{order:1}
+  .doors .side.r{order:4}
+  .doors .mid{display:contents}
+  .doors .stack{max-width:none;padding:36px var(--pad) 48px}
+  .doors .stack.ent,.doors .stack.shift{align-items:flex-start;text-align:left}
+  .doors .stack.ent{order:2}
+  .doors .stack.shift{order:5}
+  .doors .stack .big{font-size:min(12vw,56px)}
+  .stack.ent .team{align-items:flex-start;text-align:left}
+  .team-role{font-size:17px}
+  .doors .stack .go{align-self:stretch;justify-content:center}
+}
+@media (prefers-reduced-motion:reduce){
+  .service-media,.service-chev,.studio-toggle-ico{transition:none}
+  .service:hover .service-media{transform:none}
+  .service:hover .service-chev{transform:none}
+  .hall-sec{display:none}
+}

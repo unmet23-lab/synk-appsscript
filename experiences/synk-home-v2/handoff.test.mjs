@@ -427,7 +427,9 @@ test('Wave 4B JSON-LD 11쪽: JSON.parse 통과, inLanguage는 WebPage, FAQPage, 
         assert.equal(n.inLanguage, lang, `${r} ${n['@type']} inLanguage`);
       } else assert.ok(!('inLanguage' in n), `${r} ${n['@type']}에 inLanguage`);
       if (n['@type'] === 'FAQPage') {
-        assert.equal(n.mainEntity.length, 3, r + ' FAQ 3건');
+        // 보이는 FAQ와 같은 건수여야 한다(qa 1-8). 12-14 솔리오 익명 집계 문답이 보이는 FAQ에 더해져 /shift/solio/와 /en/shift/는 4건이다.
+        assert.equal(n.mainEntity.length, (s.match(/<details class="faq-item"/g) || []).length, r + ' FAQ가 보이는 문답과 같은 건수');
+        assert.ok(n.mainEntity.length >= 3, r + ' FAQ 3건 이상');
         for (const q of n.mainEntity) assert.ok(q['@type'] === 'Question' && q.name && q.acceptedAnswer['@type'] === 'Answer' && q.acceptedAnswer.text);
       }
     }
@@ -624,7 +626,8 @@ test('한영 홈에서 강의장 로고와 시간표를 함께 불러오고 광�
     assert.match(cover, /<script\b[^>]+src="\/assets\/v13\/hall-live\.js\?/);
     const film = media('studio').match(/<video\b[^>]*>/)?.[0] || '';
     assert.match(film, /src="\/assets\/v12\/home\/opalin\.mp4\?/);
-    assert.match(film, /poster="\/assets\/v12\/home\/opalin\.webp\?/);
+    // 표지는 같은 시스루 영상의 또렷한 한 장면이다(12-15, 눈 감은 첫 장면 대신 바닷가 장면으로 바꿈)
+    assert.match(film, /poster="\/assets\/v13\/img\/home-opalin\.webp\?/);
     for (const attr of ['muted', 'loop', 'playsinline']) assert.match(film, new RegExp('\\s' + attr + '(?:\\s|=|>)'));
     assert.doesNotMatch(film, /\s(?:controls|autoplay)\b/);
     assert.doesNotMatch(media('studio'), /<button\b|himkkeot/i);
