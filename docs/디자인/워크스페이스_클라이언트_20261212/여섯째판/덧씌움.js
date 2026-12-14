@@ -288,7 +288,42 @@
   document.documentElement.classList.add('v6');
   const g = n => workspaceShellGlyph(n);
   const esc = v => escape(String(v ?? ''));
+  // 기다린 시간은 「지연」 대신 「째 대기」로 쓴다. 「1일 6시간 지연」이 기한을 넘긴 시간처럼 읽혀서다(빨강이 늦음을 그대로 알린다)
+  if (typeof wsWaitLabel === 'function') {
+    wsWaitLabel = function (hours) {
+      const h = Math.floor(Number(hours || 0));
+      if (!Number.isFinite(h) || h <= 0) return '';
+      if (h >= 24) { const d = Math.floor(h / 24), rem = h % 24; return rem ? `${d}일 ${rem}시간째 대기` : `${d}일째 대기`; }
+      return `${h}시간째 대기`;
+    };
+  }
+  // 검토: 의견 표시를 누르면 재생 머리, 막대, 화면 위 시각, 흰 표시가 함께 그 의견 자리로 간다(Frame.io)
+  const jumpByKey = new Map();
+  const setHead = pin => {
+    const sc = pin.closest('.v6-scrub');
+    if (!sc) return;
+    const l = pin.dataset.l, t = Number(pin.dataset.t), total = Number(sc.dataset.total);
+    const fill = sc.querySelector('.v6-scrub-in'), head = sc.querySelector('.v6-head');
+    if (fill) { fill.dataset.w = l; fill.style.width = `${l}%`; }
+    if (head) { head.dataset.l = l; head.style.left = `${l}%`; }
+    const tc = sc.closest('.v6-player')?.querySelector('.v6-frame-tc');
+    if (tc && Number.isFinite(t) && Number.isFinite(total)) { const txt = `${tcf(t)} / ${tcf(total)}`; if (tc.textContent !== txt) tc.textContent = txt; }
+    sc.querySelectorAll('.v6-pin').forEach(x => { const on = x === pin; if (x.classList.contains('is-on') !== on) x.classList.toggle('is-on', on); x.setAttribute('aria-pressed', on ? 'true' : 'false'); });
+  };
+  // 자세히를 내려 읽어 제목이 머리줄 밑으로 지나가면, 머리줄에 이 일의 제목을 올린다(Linear 이슈 화면)
+  const headTitle = ds => {
+    const det = ds.closest('#ws-inbox-detail'), title = ds.querySelector('.ws-d-title'), crumb = det?.querySelector('.ws-dbar .ws-crumb');
+    if (!det || !crumb) return;
+    const text = (title?.textContent || '').trim();
+    let tb = crumb.querySelector('.v6-crumb-t');
+    if (!tb && text) { crumb.insertAdjacentHTML('beforeend', '<b class="v6-crumb-t" aria-hidden="true"></b>'); tb = crumb.querySelector('.v6-crumb-t'); }
+    if (tb && tb.textContent !== text) tb.textContent = text;
+    const past = Boolean(title) && title.getBoundingClientRect().bottom < ds.getBoundingClientRect().top + 4;
+    if (det.classList.contains('v6-past') !== past) det.classList.toggle('v6-past', past);
+  };
   Object.assign(WORKSPACE_SHELL_GLYPHS, {
+    // 고객: 명함(사람 아이콘과 겉모양부터 다르게). 몸통은 고른 칸에서 채워지고 안쪽 선은 바탕색으로 뚫린다
+    people: '<path class="gb" d="M3.5 5.5h17v13h-17z"/><path class="gk" d="M8.75 12.2a1.9 1.9 0 1 0 0-3.8 1.9 1.9 0 0 0 0 3.8zM5.9 15.6c.5-1.3 1.6-2 2.85-2s2.35.7 2.85 2M14 10.2h3.6M14 13.6h3.6"/>',
     // 영상 일: 화면 판과 재생 삼각(고리 없이)
     film: '<path class="gb" d="M3.5 5.5h17v13h-17z"/><path class="gk" d="M10.5 9.5v5l4-2.5z"/>',
     // 그림 첨부: 판과 산 선 하나(해 동그라미 없이)
@@ -366,7 +401,7 @@
       if (v?.poster) {
         const total = Number(v.duration || 0), pct = t => total ? Math.max(0, Math.min(100, t / total * 100)) : 0, first = list[0]?.t ?? 0;
         const open = d.href ? ` type="button" data-action="ws-client-open" data-key="${esc(item.key)}" aria-label="${esc(`${d.actionLabel || '고객 화면에서 열기'}, ${v.name || ''} 재생`)}"` : '', tagF = d.href ? 'button' : 'div';
-        out.push(`<figure class="v6-player"><${tagF} class="v6-frame"${open}><img src="${esc(v.poster)}" alt="${esc(`${d.projectTitle || ''} ${v.name || ''}`.trim())}" loading="lazy" decoding="async"><span class="v6-play" aria-hidden="true">${PLAY}${d.href ? '<span class="v6-play-t">고객 화면에서 재생</span>' : ''}</span><span class="v6-frame-tc">${tcf(first)} / ${tcf(total)}</span></${tagF}><div class="v6-scrub"><span class="v6-scrub-in" data-w="${pct(first)}"></span><span class="v6-head" data-l="${pct(first)}" aria-hidden="true"></span>${list.map((c, i) => `<button type="button" class="v6-pin" data-l="${pct(c.t)}" data-v6-jump="${i}" title="${esc(`${tcf(c.t)} ${c.text || ''}`)}" aria-label="${esc(`${tcf(c.t)} 의견으로 가기`)}"></button>`).join('')}</div><figcaption class="v6-ver"><b>${esc(v.label || '')}</b><span>${esc(v.name || '')}</span><span class="v6-ver-m">${esc(v.by || '')} 님이 올렸습니다</span><time datetime="${esc(v.uploadedAt || '')}">${esc(when(v.uploadedAt))}</time></figcaption></figure>`);
+        out.push(`<figure class="v6-player"><${tagF} class="v6-frame"${open}><img src="${esc(v.poster)}" alt="${esc(`${d.projectTitle || ''} ${v.name || ''}`.trim())}" decoding="async"></${tagF}><div class="v6-ctrl">${d.href ? `<button type="button" class="v6-ctrl-play" data-action="ws-client-open" data-key="${esc(item.key)}" tabindex="-1" aria-hidden="true" title="고객 화면에서 재생">${PLAY}</button>` : ''}<div class="v6-scrub" data-total="${total}" data-key="${esc(item.key)}"><span class="v6-scrub-in" data-w="${pct(first)}"></span><span class="v6-head" data-l="${pct(first)}" aria-hidden="true"></span>${list.map((c, i) => `<button type="button" class="v6-pin${c.t === first ? ' is-on' : ''}" aria-pressed="${c.t === first ? 'true' : 'false'}" data-l="${pct(c.t)}" data-t="${Number(c.t) || 0}" data-v6-jump="${i}" title="${esc(`${tcf(c.t)} ${c.text || ''}`)}" aria-label="${esc(`${tcf(c.t)} 의견으로 가기`)}"></button>`).join('')}</div><span class="v6-frame-tc">${tcf(first)} / ${tcf(total)}</span></div><figcaption class="v6-ver"><b>${esc(v.label || '')}</b><span>${esc(v.name || '')}</span><span class="v6-ver-m">${esc(v.by || '')} 님이 올렸습니다</span><time datetime="${esc(v.uploadedAt || '')}">${esc(when(v.uploadedAt))}</time></figcaption></figure>`);
       }
       if (list.length) list.forEach((c, i) => out.push(msg({ name: c.by || d.customerName, tag: '고객', at: c.at, body: c.text, tc: tcf(c.t), attrs: ` data-c="${i}"` })));
       else if (d.text) out.push(msg({ name: d.customerName, tag: '고객', at: d.createdAt, body: d.text }));
@@ -457,6 +492,17 @@
     try { return ctxHtml(item, opts.model || null) || origProps.apply(this, arguments); } catch (e) { console.warn('v6 맥락', e); return origProps.apply(this, arguments); }
   };
 
+  // 초안 표시: 답장이 AI 초안 그대로면 「AI 초안」, 고쳤으면 「고친 초안」이라 적고 되돌리기 단추를 보인다
+  const draftState = () => {
+    const f = document.getElementById('ws-reply'), dock = f?.closest('.ws-dock'), b = dock?.querySelector('[data-v6-reset]');
+    if (!f || !dock || !b) return;
+    const it = typeof wsFindItem === 'function' ? wsFindItem(b.dataset.v6Reset) : null, d = String(it?.crm?.draftReply || '');
+    const on = d && f.value.trim() !== d.trim() ? '1' : '0', t = on === '1' ? '고친 초안' : 'AI 초안';
+    if (dock.dataset.v6Edit !== on) dock.dataset.v6Edit = on;
+    dock.querySelectorAll('.v6-to-ai,.v6-draft-k').forEach(n => { if (n.textContent !== t) n.textContent = t; });
+  };
+  document.addEventListener('input', e => { if (e.target?.id === 'ws-reply') draftState(); });
+
   // 초안으로 되돌리기: 고쳐 쓴 답장을 AI 초안으로 돌린다(화면 안에서만 바뀌고 저장된 고친 글도 함께 바뀐다)
   document.addEventListener('click', e => {
     const b = e.target.closest?.('[data-v6-reset]');
@@ -467,6 +513,7 @@
     if (typeof wsOfficeSaveReply === 'function') wsOfficeSaveReply(f);
     f.focus();
     f.setSelectionRange(f.value.length, f.value.length);
+    draftState();
   });
 
   // 그림 후보 고르기: 누르거나 화살표로 옮기면 무대가 바뀐다
@@ -488,6 +535,9 @@
     if (jump) {
       const m = jump.closest('.v6-pad')?.querySelector(`.v6-msg[data-c="${jump.dataset.v6Jump}"]`);
       if (!m) return;
+      setHead(jump);
+      const sk = jump.closest('.v6-scrub')?.dataset.key;
+      if (sk) jumpByKey.set(sk, jump.dataset.v6Jump);
       m.scrollIntoView({ block: 'center', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
       m.classList.remove('is-flash'); void m.offsetWidth; m.classList.add('is-flash');
       setTimeout(() => m.classList.remove('is-flash'), 1400);
@@ -600,6 +650,7 @@
   const patchH = () => {
     if (lastSent) { if (Date.now() < lastSent.until) showLast(lastSent.key); else lastSent = null; }
     if (refocusKey) { const q = quickFor(refocusKey); if (q && document.activeElement !== q) q.focus({ preventScroll: true }); refocusKey = ''; }
+    draftState();
     document.querySelectorAll('.v6-pad [data-ar]').forEach(f => { if (f.style.getPropertyValue('--ar') !== f.dataset.ar) f.style.setProperty('--ar', f.dataset.ar); });
     document.querySelectorAll('.v6-scrub-in[data-w]').forEach(e => { e.style.width = `${e.dataset.w}%`; });
     document.querySelectorAll('.v6-scrub [data-l]').forEach(e => { e.style.left = `${e.dataset.l}%`; });
@@ -614,6 +665,45 @@
       const cur = pk.querySelector('.v6-thumb.is-on')?.dataset.v6Show || '0';
       document.querySelectorAll('[data-v6-file]').forEach(b => { const on = b.dataset.v6File === cur, li = b.closest('li'); if (li && li.classList.contains('is-now') !== on) { li.classList.toggle('is-now', on); b.setAttribute('aria-pressed', on ? 'true' : 'false'); } });
     });
+    document.querySelectorAll('.synk-workspace .ws-kbd:not([data-v6])').forEach(k => {
+      k.dataset.v6 = '1';
+      const keys = (k.textContent || '').trim().split(/\s+/).filter(Boolean);
+      if (keys.length < 2) return;
+      k.textContent = keys[0];
+      k.insertAdjacentHTML('afterend', keys.slice(1).map(x => `<kbd class="ws-kbd" data-v6="1">${esc(x)}</kbd>`).join(''));
+    });
+    document.querySelectorAll('.synk-workspace .ws-btn[data-kbd]').forEach(b => {
+      const keys = (b.dataset.kbd || '').trim().split(/\s+/).filter(Boolean);
+      if (keys.length === 2 && (b.dataset.v6k1 !== keys[0] || b.dataset.v6k2 !== keys[1])) { b.dataset.v6k1 = keys[0]; b.dataset.v6k2 = keys[1]; }
+    });
+    // 검토: 의견으로 간 자리를 다시 그린 뒤에도 입힌다
+    document.querySelectorAll('.v6-scrub[data-key]').forEach(sc => {
+      const want = jumpByKey.get(sc.dataset.key);
+      if (want == null) return;
+      const pin = sc.querySelector(`.v6-pin[data-v6-jump="${want}"]`);
+      if (pin && !pin.classList.contains('is-on')) setHead(pin);
+    });
+    // 결재판: 설명은 「~습니다」 한 문장, 단추 글 끝의 (Y)(N)(S)는 다른 화면과 같은 키 칩으로
+    document.querySelectorAll('.qd-root .qd-sub:not([data-v6])').forEach(x => { x.dataset.v6 = '1'; x.textContent = '결재가 필요한 안건만 모았습니다.'; });
+    document.querySelectorAll('.qd-root .qd-btn:not([data-v6k])').forEach(b => {
+      const m = /^(.*?)\s*\(([A-Z])\)\s*$/.exec(b.textContent || '');
+      b.dataset.v6k = m ? m[2] : '-';
+      if (!m) return;
+      b.textContent = m[1];
+      b.dataset.v6key = m[2]; // 칩은 CSS가 그린다(단추 글은 이름만 남아 상태줄과 읽기 도구가 그대로 읽는다)
+    });
+    // 명령창: 묶음 제목의 괄호 수는 목록 머리처럼 맨 숫자로
+    document.querySelectorAll('.wscmd-group:not([data-v6])').forEach(h => {
+      h.dataset.v6 = '1';
+      const m = /^(.*?)\s*\((\d+)\)\s*$/.exec(h.textContent || '');
+      if (m) h.innerHTML = `${esc(m[1])}<span class="v6-gn">${m[2]}</span>`;
+    });
+    // 자세히를 내려 읽으면 머리줄에 제목
+    const ds = document.querySelector('#ws-inbox-detail .ws-dscroll');
+    if (ds) {
+      if (!ds.dataset.v6s) { ds.dataset.v6s = '1'; ds.addEventListener('scroll', () => headTitle(ds), { passive: true }); }
+      headTitle(ds);
+    }
     document.querySelectorAll('.wscmd-item:not([data-v6])').forEach(it => {
       it.dataset.v6 = '1';
       const title = it.querySelector('.wscmd-item-title')?.textContent || '', hit = CMD.find(([re]) => re.test(title));

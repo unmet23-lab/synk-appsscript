@@ -1081,3 +1081,225 @@ html.v6 .synk-workspace .v6-draft{display:none}
   /* 고쳐 쓰는 중에는 본문 왼쪽에 흰 선(목록에서 고른 줄과 같은 표시) */
   html.v6 .synk-workspace .ws-dock:has(>.ws-reply) .ws-reply-t:focus{box-shadow:inset 2px 0 0 var(--v6-ink)}
 }
+
+/* ───────── 다듬기(손질 5, 12-14): Fable과 카본의 마감 진단을 합친 것 ─────────
+   한 벌로 맞춘 것: 둘째 단추(투명 바탕에 1px 선, 모서리 4), 키 칩(키마다 칩 하나, 흰 주 단추 안에서는 칩 없이 옅은 글), 아이콘 단추(맨몸 28px),
+   아이콘(16px에 선 1.5px), 굵기(제목, 이름, 상태와 오른쪽 칸 속성 값은 700, 본문은 400). 바닥선 시안의 굵기 대비를 업무 화면 크기에 맞춘 것 */
+
+/* 0) 토큰 */
+html.v6 body:has(.synk-workspace){--v6-btnline:#2e2e2e;--v6-cap-bg:#141414;--v6-cap-line:#2e2e2e;--v6-cap-ink:#8a8a8a;--v6-hover:#141414}
+html.v6[data-lobby-theme="paper"] body:has(.synk-workspace){--v6-btnline:#d4d4d4;--v6-cap-bg:#f5f5f5;--v6-cap-line:#d4d4d4;--v6-cap-ink:#6b6b6b;--v6-hover:#f6f6f6}
+
+/* 1) 키 칩 한 벌: 18px, Inter Tight 500 11px, 옅은 바탕에 1px 선. 여러 키는 키마다 칩 하나 */
+html.v6 .synk-workspace .ws-kbd,html.v6 .synk-workspace .ws-tb-cmd .ws-kbd,html.v6 .synk-workspace .ws-statusbar .ws-kbd,html.v6 .v6-kbd{display:inline-grid;place-items:center;box-sizing:border-box;min-width:18px;height:18px;margin:0;padding:0 5px;border:0;border-radius:3px;background:var(--v6-cap-bg);box-shadow:inset 0 0 0 1px var(--v6-cap-line);color:var(--v6-cap-ink);font:500 11px/18px var(--v6-num);letter-spacing:0;vertical-align:middle}
+html.v6 .synk-workspace .ws-kbd+.ws-kbd{margin-left:3px}
+html.v6[data-lobby-theme] body:has(.synk-workspace) #overlay:not(:has(.org-sheet)) .modal:has(.wscmd-wrap):not(.org-sheet) .wscmd-foot kbd{display:inline-grid;place-items:center;box-sizing:border-box;min-width:18px;height:18px;margin:0 3px 0 0;padding:0 5px;border:0;border-radius:3px;background:var(--v6-cap-bg);box-shadow:inset 0 0 0 1px var(--v6-cap-line);color:var(--v6-cap-ink);font:500 11px/18px var(--v6-num)}
+@media (min-width:761px){
+  html.v6 .synk-workspace .ws-dpad.v6-pad>.ws-dock .ws-btn[data-v6k2][data-kbd]::before,
+  html.v6 .synk-workspace .ws-dpad.v6-pad>.ws-dock .ws-btn[data-v6k2][data-kbd]::after{content:attr(data-v6k1);order:2;position:static;display:inline-grid;place-items:center;box-sizing:border-box;min-width:18px;height:18px;margin:0 0 0 6px;padding:0 5px;border:0;border-radius:3px;background:none;box-shadow:inset 0 0 0 1px var(--v6-btnline);color:var(--v6-cap-ink);font:500 11px/18px var(--v6-num);letter-spacing:0}
+  html.v6 .synk-workspace .ws-dpad.v6-pad>.ws-dock .ws-btn[data-v6k2][data-kbd]::after{content:attr(data-v6k2);order:3;margin-left:3px}
+  /* 흰 주 단추 안의 Ctrl Enter는 칩 없이 한 덩어리의 옅은 글(칩 두 개가 단추를 쪼갠다는 지적이 세 번). 흰 바탕과 글자 대비 5대 1 */
+  html.v6 .synk-workspace .ws-dpad.v6-pad>.ws-dock .ws-btn:is(.ws-btn-primary,.ws-btn-decide)[data-v6k2][data-kbd]::before,
+  html.v6 .synk-workspace .ws-dpad.v6-pad>.ws-dock .ws-btn:is(.ws-btn-primary,.ws-btn-decide)[data-v6k2][data-kbd]::after{min-width:0;padding:0;background:none;box-shadow:none;color:rgba(10,10,10,.6)}
+  html.v6 .synk-workspace .ws-dpad.v6-pad>.ws-dock .ws-btn:is(.ws-btn-primary,.ws-btn-decide)[data-v6k2][data-kbd]::before{content:attr(data-v6k1) " " attr(data-v6k2);margin-left:2px}
+  html.v6 .synk-workspace .ws-dpad.v6-pad>.ws-dock .ws-btn:is(.ws-btn-primary,.ws-btn-decide)[data-v6k2][data-kbd]::after{display:none}
+  html.v6[data-lobby-theme="paper"] .synk-workspace .ws-dpad.v6-pad>.ws-dock .ws-btn:is(.ws-btn-primary,.ws-btn-decide)[data-v6k2][data-kbd]::before,
+  html.v6[data-lobby-theme="paper"] .synk-workspace .ws-dpad.v6-pad>.ws-dock .ws-btn:is(.ws-btn-primary,.ws-btn-decide)[data-v6k2][data-kbd]::after{color:rgba(255,255,255,.6)}
+}
+
+/* 2) 아이콘 단추 한 벌: 맨몸 28px, 머무르면 옅은 바탕(Linear). 접기 단추의 채움과 달력 단추의 테두리를 걷는다 */
+html.v6 .synk-workspace .ws-side-toggle{width:28px;height:28px;padding:0;border:0;border-radius:4px;background:none;box-shadow:none;color:var(--v6-mute)}
+html.v6 .synk-workspace .ws-o-lh .ws-ib.v5-tb{height:28px;border:0;border-radius:4px;background:none;box-shadow:none;color:var(--v6-mute)}
+html.v6 .synk-workspace :is(.ws-side-toggle,.ws-o-lh .ws-ib.v5-tb):hover,html.v6 .synk-workspace .ws-o-lh .ws-ib.v5-tb[aria-pressed="true"]{background:var(--v6-tone);box-shadow:none;color:var(--v6-ink)}
+html.v6 .synk-workspace :is(.ws-side-toggle,.ws-o-lh .ws-ib.v5-tb) .ws-glyph{width:16px;height:16px}
+@container v6list (max-width:379px){html.v6 .synk-workspace .ws-o-lh .ws-ib.v5-tb{height:28px;border-radius:4px;box-shadow:none}}
+
+/* 3) 모서리 4 한 벌: 사이드바 줄, 목록 위 고르기, 자세히 머리 단추, 찾기 칸 */
+html.v6 .synk-workspace .ws-side-link,html.v6 .synk-workspace .ws-seg button,html.v6 .synk-workspace .ws-dbar .ws-btn,html.v6 .synk-workspace .ws-tb-cmd{border-radius:4px}
+
+/* 4) 아이콘 한 벌: 16px, 선 1.5px(24 격자에서 2.25). 목록은 옅은 회색, 고른 줄은 흰색 */
+html.v6 .synk-workspace :is(.v6-kind,.ws-side-ic,.ws-rhov>span,.ws-dbar .ws-crumb,.v6-cmd-g) .ws-glyph,html.v6 .synk-workspace .v6-sys>.ws-glyph{width:16px;height:16px;stroke-width:2.25}
+html.v6 .synk-workspace .v6-kind{color:var(--v6-faint)}
+html.v6 .synk-workspace .ws-row[aria-current="true"] .v6-kind{color:var(--v6-ink)}
+html.v6 .synk-workspace .v6-sys>.ws-glyph{width:14px;height:14px;color:var(--v6-dim)}
+
+/* 5) 계정 동그라미는 중립 회색(색은 노랑과 빨강 둘만) */
+html.v6 .synk-workspace .ws-tb-me .ws-av{background:#1f1f1f;box-shadow:inset 0 0 0 1px #2e2e2e;color:var(--v6-ink)}
+html.v6[data-lobby-theme="paper"] .synk-workspace .ws-tb-me .ws-av{background:#ededed;box-shadow:inset 0 0 0 1px #d4d4d4;color:#0a0a0a}
+
+/* 6) 사이드바 세로 축: 로고, 겸임 고르기 글자, 아이콘은 x16, 줄 글자는 x40 */
+@media (min-width:761px){
+  html.v6 .synk-workspace .ws-side-link{gap:8px}
+  html.v6 .synk-workspace .v5e-head .ws-side-scope select{width:calc(100% + 16px);margin-left:-8px;padding-left:8px;border-radius:4px}
+}
+
+/* 7) 목록: 머무름 바탕을 조금 더 보이게, 묶음 머리는 아래 줄과 한 덩어리(아래 선 없음) */
+html.v6 .synk-workspace .ws-grp{height:auto;padding:14px 16px 6px}
+html.v6 .synk-workspace .ws-grp+.ws-row{border-top-color:transparent}
+
+/* 8) 굵기 단계: 본문은 400, 상태 줄과 이름과 제목은 700. 오른쪽 칸 속성 표는 바닥선 시안처럼 흐린 400 항목명과 밝은 700 값을 줄마다 1px 선으로 나눈 다섯째 판 그대로 둔다(가린 견주기 두 번이 모두 이쪽을 골랐다) */
+html.v6 .synk-workspace .v6-pr dd .ws-tag.is-warn{font-weight:700}
+@media (min-width:761px){
+  html.v6 .synk-workspace .ws-dpad.v6-pad>.ws-props-inline .ws-pr dd{color:var(--v6-body);font-weight:400}
+  html.v6 .synk-workspace .ws-dpad.v6-pad>.ws-props-inline .ws-pr:first-child dd{color:var(--v6-ink);font-weight:700}
+  html.v6 .synk-workspace .ws-dpad.v6-pad>.ws-d-title{font:700 22px/30px var(--v6-disp);letter-spacing:-.02em}
+}
+html.v6 .synk-workspace .v6-ent-n{font:700 15px/22px var(--v6-disp);letter-spacing:-.01em}
+
+/* 9) 문의 작성기: Front, Intercom처럼 칸 바닥에 붙고 높이는 글만큼. 위에는 메신저, 검토와 같은 칸 너비 1px 선을 긋고, 단추 줄은 작성기 너비에 맞춘다 */
+@media (min-width:761px){
+  html.v6 .synk-workspace .ws-dpad.v6-pad>.ws-dock:has(>.ws-reply){flex:none;display:flex;flex-direction:column;margin:auto -32px 0;padding:16px 32px 14px;border-top:1px solid var(--v6-line)}
+  html.v6 .synk-workspace .ws-dpad.v6-pad>.ws-dock:has(>.ws-reply):focus-within{border-top-color:var(--v6-line)}
+  html.v6 .synk-workspace .ws-dpad.v6-pad>.ws-dock>.ws-reply{flex:none;border-radius:4px}
+  html.v6 .synk-workspace .ws-dpad.v6-pad>.ws-dock:has(>.ws-reply)>.ws-acts{flex:none;padding:12px 0 0}
+  html.v6 .synk-workspace .ws-dpad.v6-pad>.ws-dock>.ws-acts .ws-btn:is(.ws-btn-line,[data-action="ws-crm-copy"]){box-shadow:inset 0 0 0 1px var(--v6-btnline)}
+  html.v6 .synk-workspace .ws-dpad.v6-pad>.ws-dock>.ws-acts .ws-btn.v6-reset{font:500 12.5px/1 var(--cl-font)}
+}
+
+/* 10) 메신저: 큰 그림은 선 없는 검은 보기 판(다섯째 판 그대로 240, 휴대폰 200). 작은 그림은 같은 높이에 제 비율로 놓고 이름은 그림 왼쪽 아래 모서리에 얹는다(유튜브 썸네일의 길이 표시 자리). 고른 그림은 띄운 테 대신 1px 흰 선 */
+html.v6 .synk-workspace .v6-strip{gap:8px;padding:0;margin:2px 0 0}
+html.v6 .synk-workspace .v6-thumb img{box-sizing:border-box;border:1px solid var(--v6-line);transition:border-color .12s}
+html.v6 .synk-workspace .v6-thumb.is-on,html.v6 .synk-workspace .v6-thumb:focus-visible{box-shadow:none;outline:0}
+html.v6 .synk-workspace .v6-thumb.is-on img{border-color:var(--v6-ink)}
+html.v6 .synk-workspace .v6-thumb:focus-visible img{border-color:var(--v6-ink);box-shadow:0 0 0 1px var(--v6-ink)}
+@media (min-width:761px){html.v6 .synk-workspace .ws-dpad.v6-pad>.ws-dock .v6-quick-in{background:none;box-shadow:inset 0 0 0 1px var(--v6-btnline)}}
+
+/* 11) 검토 재생기: 영상 위 상자를 걷고 바로 아래 한 줄 막대(재생, 막대와 의견 표시, 시각). 의견 표시는 막대 위 8px, 지금 보는 것은 흰색 */
+html.v6 .synk-workspace .v6-frame{border-radius:4px 4px 0 0}
+html.v6 .synk-workspace .v6-ctrl{display:flex;align-items:center;gap:12px;height:36px;padding:0 12px 0 4px;border:1px solid var(--v6-line);border-top:0;border-radius:0 0 4px 4px;background:var(--v6-pane)}
+html.v6 .synk-workspace .v6-ctrl:not(:has(.v6-ctrl-play)){padding-left:12px}
+html.v6 .synk-workspace .v6-ctrl-play{flex:none;display:grid;place-items:center;width:28px;height:28px;margin:0;padding:0;border:0;border-radius:4px;background:none;color:var(--v6-ink);cursor:pointer}
+html.v6 .synk-workspace .v6-ctrl-play:hover{background:var(--v6-tone)}
+html.v6 .synk-workspace .v6-ctrl-play .v6-play-g{width:13px;height:13px;fill:currentColor}
+html.v6 .synk-workspace .v6-ctrl .v6-scrub{flex:1;height:2px;margin:0;border-radius:1px;background:var(--v6-strong)}
+html.v6 .synk-workspace .v6-ctrl .v6-head{top:-5px;height:12px}
+html.v6 .synk-workspace .v6-ctrl .v6-pin{top:-3px;width:8px;height:8px;margin-left:-4px;border-radius:2px;background:var(--v6-mute)}
+html.v6 .synk-workspace .v6-ctrl .v6-pin::before{inset:-10px -6px}
+html.v6 .synk-workspace .v6-ctrl .v6-pin.is-on{background:var(--v6-ink)}
+html.v6 .synk-workspace .v6-ctrl .v6-frame-tc{position:static;flex:none;padding:0;border-radius:0;background:none;color:var(--v6-mute);font:500 12px/1 var(--v6-num);font-variant-numeric:tabular-nums}
+/* 시각 배지 뒤 둘째 줄도 본문 시작선에 맞춘다(내어쓰기) */
+html.v6 .synk-workspace .v6-msg-b p:has(>.v6-tc:first-child){padding-left:48px;text-indent:-48px}
+html.v6 .synk-workspace .v6-tc{width:40px;margin-right:8px;padding:0;text-align:center;text-indent:0}
+html.v6 .synk-workspace .v6-msg.is-flash{border-radius:4px;box-shadow:0 0 0 12px var(--v6-tone)}
+
+/* 12) 내려 읽을 때 머리줄에 이 일의 제목 */
+html.v6 .synk-workspace .ws-dbar .v6-crumb-t{display:none;min-width:0;max-width:300px;overflow:hidden;color:var(--v6-ink);font:700 13px/18px var(--cl-font);white-space:nowrap;text-overflow:ellipsis}
+html.v6 .synk-workspace .ws-dbar .v6-crumb-t::before{content:"";display:inline-block;width:1px;height:12px;margin:0 12px 0 4px;background:var(--v6-line);vertical-align:-1px}
+@media (min-width:761px){html.v6 .synk-workspace #ws-inbox-detail.v6-past .ws-dbar .v6-crumb-t{display:inline-block}}
+
+/* 13) 되돌리기 알림: 모서리 4, 높이 36 */
+html.v6 .ws-toast{height:36px;padding:0 4px 0 16px;border-radius:4px}
+html.v6 .ws-toast button{height:28px;border-radius:4px}
+
+/* 14) 명령창: 줄 높이 40으로 고정, 고른 줄의 설명은 같은 줄에, 고르지 않은 탭은 500 회색, 묶음 수는 맨 숫자 */
+html.v6[data-lobby-theme] body:has(.synk-workspace) #overlay:not(:has(.org-sheet)) .modal:has(.wscmd-wrap):not(.org-sheet) .wscmd-item-main{flex-direction:row;align-items:baseline;gap:10px;min-width:0}
+html.v6[data-lobby-theme] body:has(.synk-workspace) #overlay:not(:has(.org-sheet)) .modal:has(.wscmd-wrap):not(.org-sheet) .wscmd-item-title{flex:0 1 auto;min-width:0}
+html.v6[data-lobby-theme] body:has(.synk-workspace) #overlay:not(:has(.org-sheet)) .modal:has(.wscmd-wrap):not(.org-sheet) .wscmd-item-sub{flex:1 1 auto;min-width:0;margin:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+html.v6[data-lobby-theme] body:has(.synk-workspace) #overlay:not(:has(.org-sheet)) .modal:has(.wscmd-wrap):not(.org-sheet) .wscmd-pill{border-radius:4px}
+html.v6[data-lobby-theme] body:has(.synk-workspace) #overlay:not(:has(.org-sheet)) .modal:has(.wscmd-wrap):not(.org-sheet) .wscmd-pill:not(.is-on){color:var(--v6-faint);font-weight:500}
+html.v6[data-lobby-theme] body:has(.synk-workspace) #overlay:not(:has(.org-sheet)) .modal:has(.wscmd-wrap):not(.org-sheet) .wscmd-pill.is-on{background:var(--v6-tone);color:var(--v6-ink);font-weight:700}
+html.v6[data-lobby-theme] body:has(.synk-workspace) #overlay:not(:has(.org-sheet)) .modal:has(.wscmd-wrap):not(.org-sheet) .wscmd-group .v6-gn{margin-left:6px;color:var(--v6-dim);font:400 11.5px/1 var(--v6-num);font-variant-numeric:tabular-nums}
+
+/* 15) 결재판: 끊긴 선과 접기를 걷고 제목을 다른 자세히와 같은 자리(x605)와 크기로. 단추는 한 벌, 화살표는 28px 테두리 네모 */
+@media (min-width:761px){html.v6 .synk-workspace .ws-inbox-detail .ws-dscroll:has(>.ws-qd-stage){padding:28px 32px 32px}}
+html.v6[data-lobby-theme] .synk-workspace .ws-inbox-detail .wj-stage .qd-root :is(.qd-head-gauge,.qd-toggle){display:none}
+html.v6[data-lobby-theme] .synk-workspace .ws-inbox-detail .wj-stage .qd-root .qd-head{margin:0;padding:0;border:0;box-shadow:none}
+html.v6[data-lobby-theme] .synk-workspace .ws-inbox-detail .wj-stage .qd-root .qd-body{border:0;box-shadow:none}
+html.v6[data-lobby-theme] .synk-workspace .ws-inbox-detail .wj-stage .qd-root .qd-title{color:var(--v6-ink);font:700 22px/30px var(--v6-disp);letter-spacing:-.02em}
+html.v6[data-lobby-theme] .synk-workspace .ws-inbox-detail .wj-stage .qd-root .qd-remaining{color:var(--v6-faint);font:300 15px/30px var(--v6-num)}
+html.v6[data-lobby-theme] .synk-workspace .ws-inbox-detail .wj-stage .qd-root .qd-sub{margin:4px 0 20px;color:var(--v6-faint);font:400 13px/20px var(--cl-font)}
+html.v6[data-lobby-theme] .synk-workspace .ws-inbox-detail .wj-stage .qd-root .qd-pill{height:26px;padding:0 9px;border:0;border-radius:4px;background:none;box-shadow:none;color:var(--v6-faint);font:500 12.5px/26px var(--cl-font)}
+html.v6[data-lobby-theme] .synk-workspace .ws-inbox-detail .wj-stage .qd-root .qd-pill:is(.is-on,[aria-pressed="true"]){background:var(--v6-tone);color:var(--v6-ink);font-weight:700}
+html.v6[data-lobby-theme] .synk-workspace .ws-inbox-detail .wj-stage .qd-root .qd-card{max-width:640px;padding:20px 24px;border-radius:4px;box-shadow:inset 0 0 0 1px var(--v6-line)}
+html.v6[data-lobby-theme] .synk-workspace .ws-inbox-detail .wj-stage .qd-root .qd-card-title{color:var(--v6-ink);font:700 17px/24px var(--v6-disp);letter-spacing:-.015em}
+html.v6[data-lobby-theme] .synk-workspace .ws-inbox-detail .wj-stage .qd-root .qd-card-summary{color:var(--v6-body);font:400 14px/22px var(--cl-font)}
+html.v6[data-lobby-theme] .synk-workspace .ws-inbox-detail .wj-stage .qd-root .qd-btn{display:inline-flex;align-items:center;gap:8px;height:32px;padding:0 10px 0 12px;border:0;border-radius:4px;background:none;box-shadow:inset 0 0 0 1px var(--v6-btnline);color:var(--v6-ink);font:700 13px/1 var(--cl-font)}
+html.v6[data-lobby-theme] .synk-workspace .ws-inbox-detail .wj-stage .qd-root .qd-btn:hover{background:var(--v6-tone)}
+html.v6[data-lobby-theme] .synk-workspace .ws-inbox-detail .wj-stage .qd-root .qd-btn.qd-btn-primary{background:#fff;box-shadow:none;color:#0a0a0a}
+html.v6[data-lobby-theme="paper"] .synk-workspace .ws-inbox-detail .wj-stage .qd-root .qd-btn.qd-btn-primary{background:#0a0a0a;color:#fff}
+html.v6[data-lobby-theme] .synk-workspace .ws-inbox-detail .wj-stage .qd-root .qd-btn.qd-btn-primary .v6-kbd{background:none;background:rgba(10,10,10,.08);box-shadow:none;color:rgba(10,10,10,.72)}
+html.v6[data-lobby-theme="paper"] .synk-workspace .ws-inbox-detail .wj-stage .qd-root .qd-btn.qd-btn-primary .v6-kbd{background:rgba(255,255,255,.16);box-shadow:none;color:rgba(255,255,255,.88)}
+html.v6[data-lobby-theme] .synk-workspace .ws-inbox-detail .wj-stage .qd-root .qd-icon-btn{display:inline-grid;place-items:center;width:28px;height:28px;padding:0;border:0;border-radius:4px;background:none;box-shadow:inset 0 0 0 1px var(--v6-btnline);color:var(--v6-mute)}
+html.v6[data-lobby-theme] .synk-workspace .ws-inbox-detail .wj-stage .qd-root .qd-icon-btn:hover{background:var(--v6-tone);color:var(--v6-ink)}
+html.v6[data-lobby-theme] .synk-workspace .ws-inbox-detail .wj-stage .qd-root .qd-open{color:var(--v6-mute);font:500 13px/1 var(--cl-font)}
+html.v6[data-lobby-theme] .synk-workspace .ws-inbox-detail .wj-stage .qd-root .qd-open:hover{color:var(--v6-ink)}
+
+/* 16) 휴대폰: 둘째 단추는 투명 바탕에 선, 모서리 4. 작성기 왼쪽 흰 세로선은 걷고, 초안 되돌리기는 작게. 아래 탭은 그대로 채운 기호(Apple 안내서의 탭 막대 권고) */
+@media (max-width:760px){
+  html.v6 .synk-workspace .ws-dpad.v6-pad>.ws-dock>.ws-acts .ws-btn{border-radius:4px}
+  html.v6 .synk-workspace .ws-dpad.v6-pad>.ws-dock>.ws-acts .ws-btn:is(.ws-btn-line,[data-action="ws-crm-copy"]){background:none;box-shadow:inset 0 0 0 1px var(--v6-strong);color:var(--v6-ink);font-weight:700}
+  html.v6 .synk-workspace .ws-dock:has(>.ws-reply) .ws-reply-t:focus{box-shadow:none}
+  html.v6 .synk-workspace .v6-draft-reset{color:var(--v6-faint);font:500 12px/1 var(--cl-font)}
+  html.v6 .synk-workspace .v6-draft-reset:hover{color:var(--v6-ink)}
+  html.v6 .synk-workspace .v6-draft-reset svg{width:12px;height:12px}
+}
+
+/* ── 다듬기 고침 1(찍어 본 뒤) ── */
+@media (min-width:761px){
+  html.v6 .synk-workspace .ws-dpad.v6-pad>.ws-dock:has(>.ws-reply){align-items:stretch}
+  html.v6 .synk-workspace .ws-tb-cmd{padding-left:8px;gap:14px}
+}
+/* 줄 위 바로가기는 머물러도 아이콘을 채우지 않는다(옅은 바탕만) */
+html.v6 .synk-workspace .ws-rhov>span:hover .ws-glyph .gb{fill-opacity:0}
+/* 검토 짚기: 앞 의견 끝 줄을 덮지 않게 위는 머리 바로 위까지만 깐다 */
+html.v6 .synk-workspace .v6-flow{isolation:isolate}
+html.v6 .synk-workspace .v6-msg{position:relative}
+html.v6 .synk-workspace .v6-msg.is-flash{background:none;box-shadow:none}
+html.v6 .synk-workspace .v6-msg.is-flash::before{content:"";position:absolute;inset:8px -12px -10px;z-index:-1;border-radius:4px;background:var(--v6-tone)}
+/* 결재판: 접기는 단추 한 벌 규칙보다 뒤에서 숨기고, 단추 끝 키 칩은 CSS로 */
+html.v6[data-lobby-theme] .synk-workspace .ws-inbox-detail .wj-stage .qd-root .qd-btn.qd-toggle{display:none}
+html.v6[data-lobby-theme] .synk-workspace .ws-inbox-detail .wj-stage .qd-root .qd-btn[data-v6key]::after{content:attr(data-v6key);position:static;display:inline-grid;place-items:center;box-sizing:border-box;min-width:18px;height:18px;margin:0;padding:0 5px;border-radius:3px;background:none;box-shadow:inset 0 0 0 1px var(--v6-btnline);color:var(--v6-cap-ink);font:500 11px/18px var(--v6-num)}
+html.v6[data-lobby-theme] .synk-workspace .ws-inbox-detail .wj-stage .qd-root .qd-btn.qd-btn-primary[data-v6key]::after{background:rgba(10,10,10,.08);box-shadow:none;color:rgba(10,10,10,.72)}
+html.v6[data-lobby-theme="paper"] .synk-workspace .ws-inbox-detail .wj-stage .qd-root .qd-btn.qd-btn-primary[data-v6key]::after{background:rgba(255,255,255,.16);box-shadow:none;color:rgba(255,255,255,.88)}
+/* 명령창: 한 줄로 바꾼 뒤 제목이 가운데로 가지 않게, 고른 줄도 40px */
+html.v6[data-lobby-theme] body:has(.synk-workspace) #overlay:not(:has(.org-sheet)) .modal:has(.wscmd-wrap):not(.org-sheet) .wscmd-item-main{justify-content:flex-start}
+html.v6[data-lobby-theme] body:has(.synk-workspace) #overlay:not(:has(.org-sheet)) .modal:has(.wscmd-wrap):not(.org-sheet) :is(.wscmd-item:focus,.wscmd-item:focus-visible,.wscmd-results:not(:has(.wscmd-item:focus)) .wscmd-group:first-child+.wscmd-item){min-height:40px}
+/* 휴대폰: 목록 화살표를 본문 왼쪽 선(x16)에, 머리 단추 사이를 넓히고, 주 단추 글은 700 */
+@media (max-width:760px){
+  html.v6 .synk-workspace #ws-inbox-detail [data-action="ws-inbox-back"]{padding-left:2px}
+  html.v6 .synk-workspace .ws-dbar .ws-btn{height:40px;margin-left:8px}
+  html.v6 .synk-workspace .ws-dpad.v6-pad>.ws-dock>.ws-acts .ws-btn-primary{font-weight:700}
+}
+/* 결재판 둘째 단추: 다섯째 판의 채움 규칙(:not 둘)보다 강하게 */
+html.v6[data-lobby-theme] .synk-workspace .ws-inbox-detail .wj-stage .qd-root .qd-btn{min-height:0}
+html.v6[data-lobby-theme] .synk-workspace .ws-inbox-detail .wj-stage .qd-root :is(.qd-btn,.qd-icon-btn):not(.qd-btn-primary):not(.qd-toggle){min-height:0;background:none;box-shadow:inset 0 0 0 1px var(--v6-btnline)}
+html.v6[data-lobby-theme] .synk-workspace .ws-inbox-detail .wj-stage .qd-root :is(.qd-btn,.qd-icon-btn):not(.qd-btn-primary):not(.qd-toggle):hover{background:var(--v6-tone)}
+html.v6[data-lobby-theme] .synk-workspace .ws-inbox-detail .wj-stage .qd-root .qd-filters{margin:0 0 16px}
+/* 1180: 기한 날짜도 값 굵기(400). 늦음은 빨강 낱말이 알린다 */
+html.v6 .synk-workspace .ws-props-inline .ws-pr:not(:first-child) dd .ws-num{color:var(--v6-body);font-weight:400}
+/* 오른쪽 칸 속성 값의 날짜와 시각도 값 굵기(앱의 .ws-num 600을 dd 굵기로) */
+html.v6 .synk-workspace .v6-pr dd .ws-num{font-weight:inherit}
+
+/* 17) 이름을 가린 견주기에서 나온 손질(12-14 Fable 짝 견주기) */
+/* 목록 줄 앞 종류 그림: 고르지 않은 줄도 알아보게 한 단계 밝게 */
+html.v6 .synk-workspace .v6-kind{color:var(--v6-mute)}
+/* 묶음 머리: 36에서 32로 조밀하게 */
+html.v6 .synk-workspace .ws-grp{padding:10px 16px 4px}
+/* 영상 검토 재생 막대: 재생 머리는 둥근 손잡이, 의견 표시는 막대 위의 가는 눈금이라 같은 자리에 겹쳐도 둘 다 보인다 */
+html.v6 .synk-workspace .v6-ctrl .v6-head{top:-4px;width:10px;height:10px;margin-left:-5px;border-radius:50%;background:var(--v6-ink)}
+html.v6 .synk-workspace .v6-ctrl .v6-pin{top:-16px;width:2px;height:10px;margin-left:-1px;border-radius:1px;background:var(--v6-mute)}
+html.v6 .synk-workspace .v6-ctrl .v6-pin::before{inset:-6px -7px}
+html.v6 .synk-workspace .v6-ctrl .v6-pin.is-on{background:var(--v6-ink)}
+/* 답장 작성기: 초안 그대로면 되돌리기 단추를 숨긴다(되돌릴 것이 없다) */
+html.v6 .synk-workspace .ws-dock:not([data-v6-edit="1"]) :is(.v6-reset,.v6-draft-reset){display:none}
+
+/* 18) 두 번째 견주기 뒤 손질(12-14) */
+/* 휴대폰 초안 줄: 고치기 전에는 줄을 접고 받는 사람 줄 끝에 「AI 초안」, 고친 뒤에만 「고친 초안」과 되돌리기 줄을 편다 */
+@media (max-width:760px){
+  html.v6 .synk-workspace .ws-dock:has(>.ws-reply) .v6-to{position:relative}
+  html.v6 .synk-workspace .ws-dock:has(>.ws-reply):not([data-v6-edit="1"]) .v6-draft{display:none}
+  html.v6 .synk-workspace .ws-dock:has(>.ws-reply):not([data-v6-edit="1"]) .v6-to-ai{display:flex;align-items:center;top:0;right:16px;height:44px;margin:0}
+  /* 답장을 쓰는 동안 원문을 다섯 줄까지(고친 뒤 열리는 초안 줄이 아래 단추 막대에 가리지 않는 높이) */
+  html.v6 .synk-workspace .v6-msg.is-src:not(.is-open) .v6-msg-b{-webkit-line-clamp:5}
+}
+/* 작은 회색 글은 흐린 글 색(#8a8a8a, 흰 판 #6b6b6b) 아래로 내리지 않는다. 바탕과 글자 대비 4.5:1 이상 */
+html.v6 .synk-workspace .ws-grp .ws-n,html.v6 .synk-workspace .ws-dpad.v6-pad .v6-to-k{color:var(--v6-faint)}
+html.v6[data-lobby-theme] body:has(.synk-workspace) #overlay:not(:has(.org-sheet)) .modal:has(.wscmd-wrap):not(.org-sheet) .wscmd-group .v6-gn{color:var(--v6-faint)}
+/* 찾기 칸의 Ctrl과 K는 한 단축키라 칩 사이를 3px로 */
+@media (min-width:761px){html.v6 .synk-workspace .ws-tb-cmd .ws-kbd+.ws-kbd{margin-left:-11px}}
+/* 고른 줄의 종류 그림도 회색으로 두어 굵은 제목이 먼저 읽힌다 */
+html.v6 .synk-workspace .ws-row[aria-current="true"] .v6-kind{color:var(--v6-mute)}
+/* 누를 수 있는 글은 밝게, 경로와 칸 이름과 상태 표기는 회색으로(11-09 말씀: 이름, 말, 누를 곳을 색과 굵기로 가른다) */
+html.v6 .synk-workspace .ws-dbar .ws-btn-text:is([data-action="ws-queue-skip"],[data-action="ws-queue-next"]),html.v6 .synk-workspace .v6-ph .ws-rl-a{color:var(--v6-ink)}
+html.v6 .synk-workspace .ws-dpad.v6-pad>.ws-dock>.ws-acts .ws-btn.v6-reset,html.v6 .synk-workspace .v6-draft-reset{color:var(--v6-body)}
+html.v6 .synk-workspace .ws-dpad.v6-pad>.ws-dock>.ws-acts .ws-btn.v6-reset:hover,html.v6 .synk-workspace .v6-draft-reset:hover{color:var(--v6-ink)}
