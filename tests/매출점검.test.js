@@ -1,0 +1,52 @@
+'use strict';
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const {checkCompany} = require('../tools/매출점검.cjs');
+const {header} = require('../desktop/src/revenue-ledger.cjs');
+
+test('회사 전용 입력, 여섯 부서, 빈 장부와 반복 점검, 마감 직전과 연체',t=>{
+  const root=fs.mkdtempSync(path.join(os.tmpdir(),'company-revenue-'));
+  t.after(()=>fs.rmSync(root,{recursive:true,force:true}));
+  const now=new Date(2026,11,14,9);
+  const check=()=>checkCompany(root,now);
+  const empty=check();
+  assert.equal(empty.totalEntries,0);
+  assert.match(empty.report,/자료가 없|거래가 없|기록이 없/);
+  assert.equal(empty.scan.added,0);
+  const input=path.join(root,'입력');
+  fs.writeFileSync(path.join(input,'A.csv'),header+'\nS1,A1,매출,2026-12-11,PULSE,KRW,50000,,2026-12-12\nP1,A1,입금,2026-12-13,PULSE,KRW,10000,300,\n');
+  fs.writeFileSync(path.join(input,'B.csv'),header+'\nS2,A2,매출,2026-12-11,PRODUCTS,USD,10.25,,2026-12-16\n');
+  fs.writeFileSync(path.join(input,'C.csv'),header+'\nS3,A3,매출,2026-12-11,PRODUTCS,USD,50,,2026-12-16\n');
+  const first=check();
+  assert.equal(first.scan.added,3);
+  assert.equal(first.scan.errors.length,1);
+  assert.match(first.report,/40,000/);
+  assert.match(first.report,/9,700/);
+  assert.match(first.report,/10\.25/);
+  assert.match(first.report,/PULSE/);
+  assert.match(first.report,/PRODUCTS/);
+  assert.equal(first.issues.length,2);
+  assert.equal(check().scan.added,0);
+  assert.equal(check().totalEntries,3);
+  assert.equal(fs.readFileSync(path.join(input,'C.csv'),'utf8').includes('PRODUTCS'),true);
+});
+
+test('회사 취소와 내보내기는 따로 실행하고 중복 옵션이나 잘못된 요청은 거부한다',t=>{
+  const {parseOptions}=require('../tools/매출점검.cjs');
+  assert.throws(()=>parseOptions(['--취소','S1','--취소','S2']));
+  assert.throws(()=>parseOptions(['--월','2026-12','--월','2026-11']));
+  assert.throws(()=>parseOptions(['--내보내기','--취소','S1']));
+  const root=fs.mkdtempSync(path.join(os.tmpdir(),'sales-options-'));
+  t.after(()=>fs.rmSync(root,{recursive:true,force:true}));
+  const now=new Date(2026,11,14,9);
+  checkCompany(root,now);
+  fs.writeFileSync(path.join(root,'입력','A.csv'),header+'\nS1,A1,매출,2026-11-11,PULSE,KRW,50000,,2026-12-12\n');
+  const exported=checkCompany(root,now,parseOptions(['--월','2026-11','--내보내기']));
+  assert.ok(exported.exported);
+  assert.equal(exported.totalEntries,1);
+  assert.equal(checkCompany(root,now,parseOptions(['--월','2026-11','--취소','S1'])).totalEntries,0);
+  assert.equal(checkCompany(root,now).totals.length,0);
+});

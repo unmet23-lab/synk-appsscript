@@ -1,6 +1,6 @@
 {
  "about": "버스 5번이 부르는 손 배선 본문(main.cjs applyHandWiredAuth)의 함수가 어느 쪽인지. accountData는 계정 자료를 여닫아 같은 열쇠의 빈 계정 상태에서 부르지 않는 것, always는 모든 상태에서 부르는 것이다. tests/merge-main.test.mjs가 본문과 대조한다.",
- "accountData": ["cardReconciliation?.sync", "chatgptConnection?.accountChanged", "careNotifications?.syncAccount", "pulseApp?.syncContext", "followWorkspaceNow", "workspaceApp?.syncContext", "syncCompanyEntry", "estimateWindow?.sync", "billingAssistant?.accountChanged", "officeService?.accountChanged", "officeEmployeeTasks?.accountChanged", "ideaOffice?.loginChanged", "solioHostsAccountChanged", "solioBizplanService?.accountChanged", "solioDesignAccountChanged", "solioBackupSweep", "pcProfileWarm", "workflowBoardSweep"],
+ "accountData": ["cardReconciliation?.sync", "chatgptConnection?.accountChanged", "careNotifications?.syncAccount", "pulseApp?.syncContext", "followWorkspaceNow", "workspaceApp?.syncContext", "syncCompanyEntry", "estimateWindow?.sync", "billingAssistant?.accountChanged", "scheduleRevenueCheck", "officeService?.accountChanged", "officeEmployeeTasks?.accountChanged", "ideaOffice?.loginChanged", "solioHostsAccountChanged", "solioBizplanService?.accountChanged", "solioDesignAccountChanged", "solioBackupSweep", "pcProfileWarm", "workflowBoardSweep"],
  "always": ["scheduleHiddenAuthRetry", "syncTrayApps"],
  "directSend": {
   "deliverDesktop": "메인 창 송신의 하나뿐인 끝. 버스가 부른다",

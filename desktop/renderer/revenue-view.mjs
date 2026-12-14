@@ -1,0 +1,2338 @@
+// 솔리오 고객용 매출 관리 뷰(독립 패널 + 결제 비서 상단 진입 항목).
+// DOM 조작은 textContent와 createElement만 사용하며 인증 변경 시 화면, 입력, 타이머, 이전 응답을 즉시 폐기한다.
+
+export const ENTRY_TYPES = Object.freeze(['계약', '매출', '입금', '환불', '반환', '감액', '비용']);
+export const CURRENCIES = Object.freeze(['KRW', 'USD', 'EUR', 'JPY']);
+export const PAGE_SIZE = 50;
+export const AUTO_POLL_MS = 30000;
+
+const CURRENCY_LABEL = Object.freeze({
+  KRW: '원화 (KRW)',
+  USD: '달러 (USD)',
+  EUR: '유로 (EUR)',
+  JPY: '엔화 (JPY)',
+});
+
+const CURRENCY_PREFIX = Object.freeze({
+  KRW: '₩',
+  USD: 'US$',
+  EUR: '€',
+  JPY: 'JP¥',
+});
+
+const TYPE_GUIDE = Object.freeze({
+  계약: '계약 금액을 기록합니다. 같은 관리번호에는 계약을 한 건만 등록할 수 있습니다.',
+  매출: '확정되거나 청구한 매출을 기록합니다. 같은 관리번호에 한 건만 가능하며 입금기한이 필수입니다.',
+  입금: '실제로 받은 돈을 수수료 차감 전 원금으로 기록합니다. 같은 관리번호에 여러 번 등록할 수 있습니다.',
+  환불: '매출 취소와 실제 돈 환불이 동시에 확정된 건만 기록합니다. 매출과 받은 돈을 함께 차감합니다.',
+  반환: '과입금이나 선금을 돌려준 건을 기록합니다. 매출은 유지하고 받은 돈만 차감합니다.',
+  감액: '할인이나 조정으로 청구 금액을 줄인 건을 기록합니다. 받은 돈은 유지하고 매출만 차감합니다.',
+  비용: '사업이나 부서 운영에 지출한 비용을 기록합니다.',
+});
+
+const ISSUE_KIND_KO = Object.freeze({
+  overdue: '연체',
+  due_soon: '기한 임박',
+  upcoming: '기한 임박',
+  due: '입금기한',
+  unmatched: '연결 확인',
+  orphan: '연결 확인',
+  overpaid: '과입금 확인',
+  excess_payment: '과입금 확인',
+  over_refund: '환불 초과',
+  excess_refund: '환불 초과',
+  missing_contract: '계약 확인',
+  missing_sales: '매출 확인',
+  duplicate: '중복 확인',
+  refund: '금액 초과 보류',
+  reopened: '반환 뒤 재확인',
+  error: '오류 확인',
+  invalid: '형식 확인',
+});
+
+const ERROR_KO = Object.freeze({
+  SIGN_IN_REQUIRED: '로그인이 필요합니다. 로그인한 뒤 다시 시도해 주세요.',
+  AUTH_CHANGED: '계정 상태가 변경되었습니다. 계정을 다시 확인해 주세요.',
+  BUSY: '이전 매출 작업을 처리하고 있습니다. 잠시 후 다시 시도해 주세요.',
+  REVENUE_BUSY: '이전 매출 작업을 처리하고 있습니다. 잠시 후 다시 시도해 주세요.',
+  INVALID: '입력한 내용을 다시 확인해 주세요.',
+  INVALID_INPUT: '입력한 내용을 다시 확인해 주세요.',
+  VALIDATION_ERROR: '입력한 내용을 다시 확인해 주세요.',
+  UNAVAILABLE: '매출 관리 기능을 사용할 수 없습니다. 잠시 후 다시 시도해 주세요.',
+  DUPLICATE_ID: '이미 사용했거나 취소된 거래번호입니다. 다른 거래번호를 입력해 주세요.',
+  ID_EXISTS: '이미 사용했거나 취소된 거래번호입니다. 다른 거래번호를 입력해 주세요.',
+  VOIDED_ID: '취소된 거래번호는 다시 사용할 수 없습니다. 새 거래번호를 입력해 주세요.',
+  DUPLICATE_CONTRACT: '같은 관리번호에는 계약을 한 건만 등록할 수 있습니다.',
+  DUPLICATE_SALES: '같은 관리번호에는 매출을 한 건만 등록할 수 있습니다.',
+  EXPORT_BLOCKED: '전용 폴더에 오류가 있는 파일이 남아 있어 내보낼 수 없습니다. 오류 파일을 고친 뒤 지금 점검을 실행해 주세요.',
+  SCAN_ERRORS: '전용 폴더에 오류가 있는 파일이 남아 있어 내보낼 수 없습니다. 오류 파일을 고친 뒤 지금 점검을 실행해 주세요.',
+  HAS_ERRORS: '확인이 필요한 오류 파일이 남아 있어 내보낼 수 없습니다. 오류를 먼저 해결해 주세요.',
+  NOT_FOUND: '대상 거래 내역을 찾지 못했습니다. 새로고침한 뒤 다시 확인해 주세요.',
+  ENTRY_NOT_FOUND: '대상 거래 내역을 찾지 못했습니다. 새로고침한 뒤 다시 확인해 주세요.',
+  PERMISSION_DENIED: '폴더나 파일에 접근할 권한이 없습니다. 권한을 확인한 뒤 다시 시도해 주세요.',
+});
+
+const CODE_RE = /^[A-Za-z0-9가-힣][A-Za-z0-9가-힣._-]{0,63}$/;
+const MONTH_RE = /^\d{4}-(0[1-9]|1[0-2])$/;
+const DATE_RE = /^(\d{4})-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/;
+const UNSIGNED_DEC_RE = /^(?:0|[1-9]\d*)(?:\.\d+)?$/;
+const SIGNED_DEC_RE = /^([+-])?(\d+)(?:\.(\d+))?$/;
+
+let idSeq = 0;
+
+function ownerKey(v) {
+  if (!v) return '';
+  if (typeof v === 'object') return String(v.id ?? v.userId ?? v.accountId ?? v.ownerId ?? v.email ?? '').trim();
+  return String(v).trim();
+}
+
+function sessionChanged(code) {
+  return code === 'AUTH_CHANGED' || code === 'SIGN_IN_REQUIRED';
+}
+
+function localDay(now) {
+  return [
+    now.getFullYear(),
+    String(now.getMonth() + 1).padStart(2, '0'),
+    String(now.getDate()).padStart(2, '0'),
+  ].join('-');
+}
+
+function localMonth(now) {
+  return [
+    now.getFullYear(),
+    String(now.getMonth() + 1).padStart(2, '0'),
+  ].join('-');
+}
+
+function shiftMonth(ym, delta) {
+  if (!MONTH_RE.test(ym)) return ym;
+  const [y, m] = ym.split('-').map(Number);
+  const total = y * 12 + (m - 1) + delta;
+  const ny = Math.floor(total / 12);
+  const nm = (total % 12) + 1;
+  if (ny < 1970 || ny > 9999) return ym;
+  return `${String(ny).padStart(4, '0')}-${String(nm).padStart(2, '0')}`;
+}
+
+export function isValidRevenueCode(value) {
+  return typeof value === 'string' && CODE_RE.test(value);
+}
+
+export function isValidIsoDate(value) {
+  if (typeof value !== 'string') return false;
+  const match = DATE_RE.exec(value);
+  if (!match) return false;
+  const year = Number(match[1]);
+  const month = Number(match[2]);
+  const day = Number(match[3]);
+  const maxDay = new Date(year, month, 0).getDate();
+  return day >= 1 && day <= maxDay;
+}
+
+export function generateEntryId(todayStr = '') {
+  const dayPart = /^\d{4}-\d{2}-\d{2}$/.test(todayStr) ? todayStr.replace(/-/g, '') : '00000000';
+  idSeq = (idSeq + 1) % 1000000;
+  let rand = '';
+  try {
+    const uuid = globalThis.crypto?.randomUUID?.();
+    if (typeof uuid === 'string') rand = uuid.replace(/-/g, '').slice(0, 8);
+  } catch {
+    rand = '';
+  }
+  if (!rand) {
+    rand = Math.floor(Math.random() * 0xffffffff).toString(16).padStart(8, '0');
+  }
+  const seqPart = idSeq.toString(36);
+  return `R${dayPart}-${rand}${seqPart}`.slice(0, 64);
+}
+
+function cleanDecimalInput(raw) {
+  if (typeof raw !== 'string' && typeof raw !== 'number') return '';
+  if (typeof raw === 'number' && !Number.isFinite(raw)) return String(raw);
+  const trimmed = String(raw).trim();
+  if (!trimmed) return '';
+  if (!trimmed.includes(',')) return trimmed;
+  if (/^[1-9]\d{0,2}(?:,\d{3})+(?:\.\d+)?$/.test(trimmed)) {
+    return trimmed.replace(/,/g, '');
+  }
+  return trimmed;
+}
+
+export function isPositiveDecimal(value) {
+  return typeof value === 'string' && UNSIGNED_DEC_RE.test(value) && /[1-9]/.test(value);
+}
+
+export function isNonNegativeDecimal(value) {
+  return typeof value === 'string' && UNSIGNED_DEC_RE.test(value);
+}
+
+export function isPositiveAmountString(value) {
+  const s = String(value ?? '').trim();
+  if (!s || s.startsWith('-')) return false;
+  const m = SIGNED_DEC_RE.exec(s);
+  if (!m) return false;
+  return /[1-9]/.test(m[2] + (m[3] || ''));
+}
+
+export function formatDecimalMoney(value, currency) {
+  const code = typeof currency === 'string' ? currency.trim().toUpperCase() : '';
+  const prefix = CURRENCY_PREFIX[code] || (code ? `${code} ` : '');
+  const raw = String(value ?? '0').trim() || '0';
+  const match = SIGNED_DEC_RE.exec(raw);
+  if (!match) return prefix ? `${prefix}${raw}` : raw;
+  const sign = match[1] === '-' && /[1-9]/.test(match[2] + (match[3] || '')) ? '-' : '';
+  const intFormatted = match[2].replace(/^0+(?=\d)/, '').replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+  const fracPart = match[3] !== undefined ? `.${match[3]}` : '';
+  return `${sign}${prefix}${intFormatted}${fracPart}`;
+}
+
+function fmtLastCheck(iso) {
+  if (typeof iso !== 'string' || !iso.trim()) return '점검 기록 없음';
+  const raw = iso.trim();
+  if (/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(raw)) {
+    const d = new Date(raw);
+    if (!Number.isNaN(d.getTime())) {
+      const y = d.getFullYear();
+      const mo = String(d.getMonth() + 1).padStart(2, '0');
+      const day = String(d.getDate()).padStart(2, '0');
+      const hh = String(d.getHours()).padStart(2, '0');
+      const mm = String(d.getMinutes()).padStart(2, '0');
+      return `${y}-${mo}-${day} ${hh}:${mm}`;
+    }
+  }
+  return raw.slice(0, 16);
+}
+
+const MONTH_FORMAT_ERROR = '조회 월을 YYYY-MM 형식으로 선택해 주세요.';
+const ISSUE_AMOUNT_AFTER_RE = /(?<![0-9A-Za-z.,_₩$€¥-])(-?(?:0|[1-9]\d{0,2}(?:,\d{3})+|[1-9]\d*)(?:\.\d+)?)\s*(KRW|USD|EUR|JPY)(?![A-Za-z0-9_])/g;
+const ISSUE_AMOUNT_BEFORE_RE = /(?<![A-Za-z0-9_])(KRW|USD|EUR|JPY)\s+(-?(?:0|[1-9]\d{0,2}(?:,\d{3})+|[1-9]\d*)(?:\.\d+)?)(?![0-9A-Za-z.,_-])/g;
+
+function formatIssueMoneyText(message) {
+  if (typeof message !== 'string' || !message) return '';
+  return message
+    .replace(ISSUE_AMOUNT_AFTER_RE, (_, num, cur) => formatDecimalMoney(num.replace(/,/g, ''), cur))
+    .replace(ISSUE_AMOUNT_BEFORE_RE, (_, cur, num) => formatDecimalMoney(num.replace(/,/g, ''), cur));
+}
+
+function resolveErrorText(res) {
+  const custom = typeof res?.message === 'string' ? res.message.trim() : '';
+  if (custom && /[가-힣]/.test(custom)) return custom;
+  const code = typeof res?.code === 'string' ? res.code.trim() : '';
+  if (code && ERROR_KO[code]) return ERROR_KO[code];
+  return '요청을 처리하지 못했습니다. 잠시 후 다시 시도해 주세요.';
+}
+
+export function validateRevenueEntry(draft, todayStr) {
+  const id = String(draft?.id ?? '').trim();
+  if (!id) return { ok: false, field: 'id', message: '거래번호를 입력해 주세요.' };
+  if (!isValidRevenueCode(id)) {
+    return {
+      ok: false,
+      field: 'id',
+      message: '거래번호는 한글이나 영문, 숫자로 시작하고 한글, 영문, 숫자, 점(.), 밑줄(_), 하이픈(-)만 써서 64자 이내로 입력해 주세요.',
+    };
+  }
+
+  const ref = String(draft?.ref ?? '').trim();
+  if (!ref) return { ok: false, field: 'ref', message: '관리번호를 입력해 주세요. 같은 청구 건은 같은 관리번호로 묶습니다.' };
+  if (!isValidRevenueCode(ref)) {
+    return {
+      ok: false,
+      field: 'ref',
+      message: '관리번호는 한글이나 영문, 숫자로 시작하고 한글, 영문, 숫자, 점(.), 밑줄(_), 하이픈(-)만 써서 64자 이내로 입력해 주세요.',
+    };
+  }
+
+  const type = String(draft?.type ?? '').trim();
+  if (!ENTRY_TYPES.includes(type)) {
+    return { ok: false, field: 'type', message: '거래 종류를 올바르게 선택해 주세요.' };
+  }
+
+  const date = String(draft?.date ?? '').trim();
+  if (!date || !isValidIsoDate(date)) {
+    return { ok: false, field: 'date', message: '거래일을 YYYY-MM-DD 형식으로 정확히 입력해 주세요.' };
+  }
+  if (todayStr && isValidIsoDate(todayStr) && date > todayStr) {
+    return { ok: false, field: 'date', message: `거래일은 오늘(${todayStr}) 이전이거나 오늘 날짜만 입력할 수 있습니다.` };
+  }
+
+  const deptRaw = String(draft?.dept ?? '').replace(/[\r\n\t]+/g, ' ').trim();
+  const dept = deptRaw || '일반';
+  if (dept.length > 48) {
+    return { ok: false, field: 'dept', message: '담당 부서나 사업명은 48자 이내로 입력해 주세요.' };
+  }
+
+  const currency = String(draft?.currency ?? '').trim().toUpperCase();
+  if (!CURRENCIES.includes(currency)) {
+    return { ok: false, field: 'currency', message: '통화는 KRW, USD, EUR, JPY 중에서 선택해 주세요.' };
+  }
+
+  const noDecimal = currency === 'KRW' || currency === 'JPY';
+
+  const amount = cleanDecimalInput(draft?.amount);
+  if (amount.includes(',')) {
+    return { ok: false, field: 'amount', message: '금액의 천 단위 쉼표 형식을 확인해 주세요.' };
+  }
+  if (!isPositiveDecimal(amount)) {
+    return { ok: false, field: 'amount', message: '금액은 0보다 큰 숫자로 입력해 주세요.' };
+  }
+  const [amountInt, amountFrac] = amount.split('.');
+  if (amountInt.length > 13) {
+    return { ok: false, field: 'amount', message: '금액 정수부는 13자리 이내로 입력해 주세요.' };
+  }
+  if (noDecimal && amountFrac !== undefined) {
+    return { ok: false, field: 'amount', message: '원화와 엔화는 소수점을 입력할 수 없습니다.' };
+  }
+  if (!noDecimal && amountFrac !== undefined && amountFrac.length > 2) {
+    return { ok: false, field: 'amount', message: '달러와 유로는 소수점 둘째 자리까지 입력해 주세요.' };
+  }
+
+  let fee = '';
+  if (type === '입금') {
+    const hasFeeInput = draft?.fee !== undefined && draft?.fee !== null && String(draft.fee).trim() !== '';
+    const rawFee = cleanDecimalInput(draft?.fee);
+    if (hasFeeInput || rawFee !== '') {
+      if (rawFee.includes(',')) {
+        return { ok: false, field: 'fee', message: '수수료의 천 단위 쉼표 형식을 확인해 주세요.' };
+      }
+      if (!isNonNegativeDecimal(rawFee)) {
+        return { ok: false, field: 'fee', message: '수수료는 0 이상의 숫자로 입력해 주세요.' };
+      }
+      const [feeInt, feeFrac] = rawFee.split('.');
+      if (feeInt.length > 13) {
+        return { ok: false, field: 'fee', message: '수수료 정수부는 13자리 이내로 입력해 주세요.' };
+      }
+      if (noDecimal && feeFrac !== undefined) {
+        return { ok: false, field: 'fee', message: '원화와 엔화는 소수점을 입력할 수 없습니다.' };
+      }
+      if (!noDecimal && feeFrac !== undefined && feeFrac.length > 2) {
+        return { ok: false, field: 'fee', message: '달러와 유로는 소수점 둘째 자리까지 입력해 주세요.' };
+      }
+      fee = rawFee;
+    }
+  }
+
+  let due = '';
+  if (type === '매출') {
+    const rawDue = String(draft?.due ?? '').trim();
+    if (!rawDue) {
+      return { ok: false, field: 'due', message: '매출을 등록할 때는 입금기한을 반드시 입력해 주세요.' };
+    }
+    if (!isValidIsoDate(rawDue)) {
+      return { ok: false, field: 'due', message: '입금기한을 YYYY-MM-DD 형식으로 정확히 입력해 주세요.' };
+    }
+    if (rawDue < date) {
+      return { ok: false, field: 'due', message: '입금기한은 거래일 당일이나 이후로 입력해 주세요.' };
+    }
+    due = rawDue;
+  }
+
+  return {
+    ok: true,
+    entry: { id, ref, type, date, dept, currency, amount, fee, due },
+  };
+}
+
+function normalizeSummary(row) {
+  const s = row && typeof row === 'object' ? row : {};
+  return {
+    currency: typeof s.currency === 'string' && s.currency.trim() ? s.currency.trim().toUpperCase() : 'KRW',
+    dept: typeof s.dept === 'string' && s.dept.trim() ? s.dept.trim() : '',
+    contract: String(s.contract ?? '0'),
+    sales: String(s.sales ?? '0'),
+    received: String(s.received ?? '0'),
+    refunds: String(s.refunds ?? '0'),
+    returned: String(s.returned ?? '0'),
+    credit: String(s.credit ?? '0'),
+    fees: String(s.fees ?? '0'),
+    expenses: String(s.expenses ?? '0'),
+    net: String(s.net ?? '0'),
+    outstanding: String(s.outstanding ?? '0'),
+    overdue: String(s.overdue ?? '0'),
+    balance: String(s.balance ?? '0'),
+    provisional: Boolean(s.provisional),
+    held: Number.isFinite(Number(s.held)) ? Math.max(0, Math.trunc(Number(s.held))) : 0,
+  };
+}
+
+const PROVISIONAL_ISSUE_KINDS = new Set([
+  'refund',
+  'duplicate',
+  'reopened',
+  'overpaid',
+  'unmatched',
+  'orphan',
+  'excess_payment',
+  'over_refund',
+  'excess_refund',
+  'missing_contract',
+  'missing_sales',
+  'error',
+  'invalid',
+]);
+
+function isProvisionalIssue(item) {
+  return Boolean(item && PROVISIONAL_ISSUE_KINDS.has(item.kind));
+}
+
+function isSummaryRowProvisional(row) {
+  return Boolean(row && (row.provisional || row.held > 0));
+}
+
+function hasProvisionalState(state) {
+  if (state.scan && state.scan.errors.length > 0) return true;
+  return state.totals.some(row => isCurrencyProvisional(state, row));
+}
+
+function isCurrencyProvisional(state, row) {
+  if (state.scan && state.scan.errors.length > 0) return true;
+  if (isSummaryRowProvisional(row)) return true;
+  const cur = row.currency;
+  if (state.departments.some(d => d.currency === cur && isSummaryRowProvisional(d))) return true;
+  return state.issues.some(
+    item => isProvisionalIssue(item) && (item.currency ? item.currency === cur : state.totals.length === 1)
+  );
+}
+
+function normalizeEntry(row) {
+  const e = row && typeof row === 'object' ? row : {};
+  return {
+    id: String(e.id ?? ''),
+    ref: String(e.ref ?? ''),
+    type: String(e.type ?? ''),
+    date: String(e.date ?? ''),
+    dept: String(e.dept ?? '일반') || '일반',
+    currency: String(e.currency ?? 'KRW').toUpperCase(),
+    amount: String(e.amount ?? '0'),
+    fee: String(e.fee ?? ''),
+    due: String(e.due ?? ''),
+    voided: e.voided === true || e.status === 'void',
+  };
+}
+
+function normalizeScan(scan) {
+  if (!scan || typeof scan !== 'object') return null;
+  return {
+    added: typeof scan.added === 'number' && Number.isFinite(scan.added) ? scan.added : 0,
+    skipped: typeof scan.skipped === 'number' && Number.isFinite(scan.skipped) ? scan.skipped : 0,
+    errors: Array.isArray(scan.errors) ? scan.errors.map(x => String(x ?? '')).filter(Boolean) : [],
+  };
+}
+
+function resolveRevenueCall(api) {
+  if (typeof api === 'function') return api;
+  if (api && typeof api.revenue === 'function') return (action, owner, input) => api.revenue(action, owner, input);
+  return null;
+}
+
+function makeEl(doc, tag, className = '', text = undefined) {
+  const node = doc.createElement(tag);
+  if (className) node.className = className;
+  if (text !== undefined && text !== null) node.textContent = String(text);
+  return node;
+}
+
+function isDisabled(btn) {
+  return Boolean(btn?.disabled || btn?.getAttribute?.('aria-disabled') === 'true');
+}
+
+let uidCounter = 0;
+
+export function mountRevenue(host, api) {
+  if (!host) {
+    return {
+      show() { return Promise.resolve(); },
+      hideAndClear() {},
+      clearForAuthChange() {},
+      open() { return Promise.resolve(); },
+      close() {},
+      isOpen() { return false; },
+      dispose() {},
+    };
+  }
+
+  const doc = host.ownerDocument || globalThis.document;
+  const win = doc?.defaultView || null;
+  const Clock = win?.Date ?? Date;
+  const uid = `rev-${++uidCounter}`;
+
+  const root = makeEl(doc, 'div', 'rev-root');
+  root.setAttribute('data-revenue-root', '');
+  root.hidden = true;
+
+  // 결제 비서 위에 놓이는 매출 관리 진입 항목
+  const launcher = makeEl(doc, 'section', 'rev-launcher');
+  launcher.setAttribute('aria-label', '매출 관리');
+  const launcherTitle = makeEl(doc, 'h3', 'rev-launcher-title', '매출 관리');
+  const launcherGuide = makeEl(
+    doc,
+    'p',
+    'rev-launcher-guide',
+    '계약과 매출, 입금과 환불, 반환과 감액, 비용 내역을 월별과 부서별로 집계하고 전용 폴더의 CSV 파일을 점검합니다.'
+  );
+  const launcherActions = makeEl(doc, 'div', 'rev-launcher-actions');
+  const openBtn = makeEl(doc, 'button', 'open-revenue-button', '매출 관리 열기');
+  openBtn.type = 'button';
+  openBtn.setAttribute('data-rev-act', 'open-panel');
+  openBtn.setAttribute('aria-haspopup', 'dialog');
+  openBtn.setAttribute('aria-expanded', 'false');
+  const launcherNotice = makeEl(doc, 'p', 'billing-status');
+  launcherNotice.setAttribute('role', 'status');
+  launcherNotice.setAttribute('aria-live', 'polite');
+  launcherActions.append(openBtn);
+  launcher.append(launcherTitle, launcherGuide, launcherActions, launcherNotice);
+
+  // 매출 관리 독립 패널
+  const dialog = makeEl(doc, 'dialog', 'rev-dialog');
+  dialog.setAttribute('data-revenue-panel', '');
+  dialog.setAttribute('aria-labelledby', `${uid}-title`);
+  dialog.hidden = true;
+
+  // 1) 상단 헤더 및 액션 바
+  const topbar = makeEl(doc, 'header', 'rev-topbar');
+  const titleGroup = makeEl(doc, 'div', 'rev-title-group');
+  const panelTitle = makeEl(doc, 'h2', 'rev-panel-title', '매출 관리');
+  panelTitle.id = `${uid}-title`;
+  panelTitle.setAttribute('tabindex', '-1');
+  const metaText = makeEl(doc, 'p', 'rev-meta-text');
+  titleGroup.append(panelTitle, metaText);
+
+  const toolbar = makeEl(doc, 'div', 'rev-toolbar');
+  const monthGroup = makeEl(doc, 'div', 'rev-month-group');
+  const monthLabel = makeEl(doc, 'label', 'rev-month-label', '조회 월');
+  monthLabel.setAttribute('for', `${uid}-month`);
+  const prevMonthBtn = makeEl(doc, 'button', 'rev-btn-small', '이전 달');
+  prevMonthBtn.type = 'button';
+  prevMonthBtn.setAttribute('data-rev-act', 'prev-month');
+  prevMonthBtn.setAttribute('aria-label', '이전 달 조회');
+  const monthInput = makeEl(doc, 'input', 'rev-month-input');
+  monthInput.type = 'month';
+  monthInput.id = `${uid}-month`;
+  monthInput.setAttribute('aria-label', '조회할 연월');
+  const nextMonthBtn = makeEl(doc, 'button', 'rev-btn-small', '다음 달');
+  nextMonthBtn.type = 'button';
+  nextMonthBtn.setAttribute('data-rev-act', 'next-month');
+  nextMonthBtn.setAttribute('aria-label', '다음 달 조회');
+  monthGroup.append(monthLabel, prevMonthBtn, monthInput, nextMonthBtn);
+
+  const refreshBtn = makeEl(doc, 'button', '', '새로고침');
+  refreshBtn.type = 'button';
+  refreshBtn.setAttribute('data-rev-act', 'refresh');
+
+  const scanBtn = makeEl(doc, 'button', '', '지금 점검');
+  scanBtn.type = 'button';
+  scanBtn.setAttribute('data-rev-act', 'scan');
+
+  const folderBtn = makeEl(doc, 'button', '', '입력 폴더 열기');
+  folderBtn.type = 'button';
+  folderBtn.setAttribute('data-rev-act', 'folder');
+
+  const exportBtn = makeEl(doc, 'button', '', '월별 CSV 내보내기');
+  exportBtn.type = 'button';
+  exportBtn.setAttribute('data-rev-act', 'export');
+
+  const closeBtn = makeEl(doc, 'button', '', '닫기');
+  closeBtn.type = 'button';
+  closeBtn.setAttribute('data-rev-act', 'close-panel');
+
+  toolbar.append(monthGroup, refreshBtn, scanBtn, folderBtn, exportBtn, closeBtn);
+  topbar.append(titleGroup, toolbar);
+
+  // 2) 고정 오류, 잠정 집계, 상태 배너
+  const bannersEl = makeEl(doc, 'div', 'rev-banners');
+  const errorBannerEl = makeEl(doc, 'p', 'rev-banner rev-banner-error');
+  errorBannerEl.setAttribute('role', 'alert');
+  errorBannerEl.setAttribute('data-rev-error', '');
+  errorBannerEl.hidden = true;
+
+  const provisionalBannerEl = makeEl(
+    doc,
+    'p',
+    'rev-banner rev-banner-provisional',
+    '확인이 필요한 항목이나 파일 오류가 있어 현재 금액은 잠정 집계입니다. 아래 점검 항목을 먼저 확인해 주세요.'
+  );
+  provisionalBannerEl.setAttribute('role', 'status');
+  provisionalBannerEl.setAttribute('data-rev-provisional', '');
+  provisionalBannerEl.hidden = true;
+
+  const statusBannerEl = makeEl(doc, 'p', 'rev-banner rev-banner-status');
+  statusBannerEl.setAttribute('role', 'status');
+  statusBannerEl.setAttribute('aria-live', 'polite');
+  statusBannerEl.setAttribute('data-rev-status', '');
+  statusBannerEl.hidden = true;
+
+  bannersEl.append(errorBannerEl, provisionalBannerEl, statusBannerEl);
+
+  // 3) 본문 작업 공간 (왼쪽 집계 및 목록 독립 스크롤 + 오른쪽 입력 폼 독립 스크롤)
+  const workspace = makeEl(doc, 'div', 'rev-workspace');
+  const mainPane = makeEl(doc, 'div', 'rev-main-pane');
+  const sidePane = makeEl(doc, 'aside', 'rev-side-pane');
+  sidePane.setAttribute('aria-label', '새 거래 등록');
+
+  // 왼쪽 3-1: 경고 및 입금기한 + 폴더 자동 점검 설정 (최우선 배치)
+  const issueSection = makeEl(doc, 'section', 'rev-section');
+  issueSection.setAttribute('aria-labelledby', `${uid}-sec-issues`);
+  const issueHead = makeEl(doc, 'div', 'rev-sec-head');
+  const issueTitle = makeEl(doc, 'h3', 'rev-sec-title', '경고 및 입금기한 점검');
+  issueTitle.id = `${uid}-sec-issues`;
+  const issueSub = makeEl(
+    doc,
+    'p',
+    'rev-sec-sub',
+    '전용 폴더의 매출양식.csv(UTF-8) 양식에 맞춰 파일을 넣으면 지금 점검이나 자동 점검으로 불러옵니다.'
+  );
+  issueHead.append(issueTitle, issueSub);
+
+  const settingsBar = makeEl(doc, 'div', 'rev-settings-bar');
+  const autoToggleBtn = makeEl(doc, 'button', '', '폴더 자동 점검 켜기 (현재 꺼짐)');
+  autoToggleBtn.type = 'button';
+  autoToggleBtn.setAttribute('data-rev-act', 'toggle-auto');
+  autoToggleBtn.setAttribute('aria-pressed', 'false');
+
+  const leadGroup = makeEl(doc, 'div', 'rev-lead-group');
+  const leadLabel = makeEl(doc, 'label', '', '기한 미리 알림(0~30일)');
+  leadLabel.setAttribute('for', `${uid}-lead`);
+  const leadInput = makeEl(doc, 'input', 'rev-lead-input');
+  leadInput.type = 'number';
+  leadInput.id = `${uid}-lead`;
+  leadInput.min = '0';
+  leadInput.max = '30';
+  leadInput.step = '1';
+  leadInput.value = '7';
+  const leadSaveBtn = makeEl(doc, 'button', 'rev-btn-small', '알림 일수 저장');
+  leadSaveBtn.type = 'button';
+  leadSaveBtn.setAttribute('data-rev-act', 'save-lead');
+  leadGroup.append(leadLabel, leadInput, leadSaveBtn);
+
+  settingsBar.append(autoToggleBtn, leadGroup);
+  const issueBody = makeEl(doc, 'div', 'rev-issue-body');
+  issueSection.append(issueHead, settingsBar, issueBody);
+
+  // 왼쪽 3-2: 통화별 합계
+  const totalsSection = makeEl(doc, 'section', 'rev-section');
+  totalsSection.setAttribute('aria-labelledby', `${uid}-sec-totals`);
+  const totalsHead = makeEl(doc, 'div', 'rev-sec-head');
+  const totalsTitle = makeEl(doc, 'h3', 'rev-sec-title', '통화별 합계');
+  totalsTitle.id = `${uid}-sec-totals`;
+  const totalsSub = makeEl(
+    doc,
+    'p',
+    'rev-sec-sub',
+    '계약, 매출, 입금, 비용은 선택한 달 기준이며 전체 미수와 전체 연체는 오늘 현재 전체 기간 기준입니다.'
+  );
+  totalsHead.append(totalsTitle, totalsSub);
+  const totalsBody = makeEl(doc, 'div', 'rev-totals-stack');
+  totalsSection.append(totalsHead, totalsBody);
+
+  // 왼쪽 3-3: 담당 부서 및 사업별 합계
+  const deptSection = makeEl(doc, 'section', 'rev-section');
+  deptSection.setAttribute('aria-labelledby', `${uid}-sec-depts`);
+  const deptHead = makeEl(doc, 'div', 'rev-sec-head');
+  const deptTitle = makeEl(doc, 'h3', 'rev-sec-title', '담당 부서 및 사업별 합계');
+  deptTitle.id = `${uid}-sec-depts`;
+  const deptSub = makeEl(doc, 'p', 'rev-sec-sub', '부서 또는 사업과 통화별 상세 집계입니다.');
+  deptHead.append(deptTitle, deptSub);
+  const deptBody = makeEl(doc, 'div', 'rev-dept-body');
+  deptSection.append(deptHead, deptBody);
+
+  // 왼쪽 3-4: 월 거래 내역 (최근순 50개씩 + 페이지 이동 + 취소)
+  const entriesSection = makeEl(doc, 'section', 'rev-section');
+  entriesSection.setAttribute('aria-labelledby', `${uid}-sec-entries`);
+  const entriesHead = makeEl(doc, 'div', 'rev-sec-head');
+  const entriesTitle = makeEl(doc, 'h3', 'rev-sec-title', '선택 월 거래 내역');
+  entriesTitle.id = `${uid}-sec-entries`;
+  const entriesSub = makeEl(
+    doc,
+    'p',
+    'rev-sec-sub',
+    '월별 CSV 내보내기는 등록된 행만 내보내며, 전용 폴더에 오류 파일이 남아 있으면 거절됩니다.'
+  );
+  entriesHead.append(entriesTitle, entriesSub);
+  const entriesBody = makeEl(doc, 'div', 'rev-entries-body');
+  const pagerBar = makeEl(doc, 'div', 'rev-pager');
+  const pagerInfo = makeEl(doc, 'span', 'rev-pager-info');
+  const pagerBtns = makeEl(doc, 'div', 'rev-pager-btns');
+  const prevPageBtn = makeEl(doc, 'button', 'rev-btn-small', '이전 50건');
+  prevPageBtn.type = 'button';
+  prevPageBtn.setAttribute('data-rev-act', 'prev-page');
+  const nextPageBtn = makeEl(doc, 'button', 'rev-btn-small', '다음 50건');
+  nextPageBtn.type = 'button';
+  nextPageBtn.setAttribute('data-rev-act', 'next-page');
+  pagerBtns.append(prevPageBtn, nextPageBtn);
+  pagerBar.append(pagerInfo, pagerBtns);
+  entriesSection.append(entriesHead, entriesBody, pagerBar);
+
+  // 왼쪽 3-5: 저장 위치 및 데이터 삭제 고지 (필수 안내)
+  const privacyNote = makeEl(
+    doc,
+    'p',
+    'rev-privacy-note',
+    '매출 기록과 전용 폴더 파일은 로그인한 앱 회원별로 이 PC에 저장됩니다. 이 PC의 같은 사용자 계정을 쓰는 사람은 저장된 파일을 볼 수 있으며, 이 PC의 내 자료 지우기에서 회원 전체 「모두 지우기」를 눌러 지울 때만 매출 기록과 매출 전용 폴더에 넣은 CSV 원본, 내보낸 파일도 함께 지워집니다. 회사 칸을 개별로 지워도 매출 기록과 전용 폴더 파일은 유지됩니다.'
+  );
+
+  mainPane.append(issueSection, totalsSection, deptSection, entriesSection, privacyNote);
+
+  // 오른쪽 3-6: 거래 직접 추가 폼 (주기적 갱신 중에도 입력 상태 100% 보존)
+  const formHead = makeEl(doc, 'div', 'rev-sec-head');
+  const formTitle = makeEl(doc, 'h3', 'rev-sec-title', '거래 직접 추가');
+  const formSub = makeEl(doc, 'p', 'rev-sec-sub', '같은 청구 건은 관리번호를 같게 적어 묶습니다.');
+  formHead.append(formTitle, formSub);
+
+  const form = makeEl(doc, 'form', 'rev-form');
+  form.setAttribute('novalidate', '');
+
+  // 종류 & 통화
+  const rowTypeCurr = makeEl(doc, 'div', 'rev-field-row');
+  const fieldType = makeEl(doc, 'div', 'rev-field');
+  const labelType = makeEl(doc, 'label', '', '종류');
+  labelType.setAttribute('for', `${uid}-type`);
+  const selectType = makeEl(doc, 'select', '');
+  selectType.id = `${uid}-type`;
+  selectType.name = 'type';
+  for (const t of ENTRY_TYPES) {
+    const opt = makeEl(doc, 'option', '', t);
+    opt.value = t;
+    selectType.append(opt);
+  }
+  selectType.value = '매출';
+  fieldType.append(labelType, selectType);
+
+  const fieldCurrency = makeEl(doc, 'div', 'rev-field');
+  const labelCurrency = makeEl(doc, 'label', '', '통화');
+  labelCurrency.setAttribute('for', `${uid}-currency`);
+  const selectCurrency = makeEl(doc, 'select', '');
+  selectCurrency.id = `${uid}-currency`;
+  selectCurrency.name = 'currency';
+  for (const c of CURRENCIES) {
+    const opt = makeEl(doc, 'option', '', CURRENCY_LABEL[c] || c);
+    opt.value = c;
+    selectCurrency.append(opt);
+  }
+  selectCurrency.value = 'KRW';
+  fieldCurrency.append(labelCurrency, selectCurrency);
+  rowTypeCurr.append(fieldType, fieldCurrency);
+
+  const typeHintEl = makeEl(doc, 'p', 'rev-hint', TYPE_GUIDE['매출']);
+
+  // 관리번호(ref)
+  const fieldRef = makeEl(doc, 'div', 'rev-field');
+  const labelRef = makeEl(doc, 'label', '', '관리번호 (동일 청구 건 묶음)');
+  labelRef.setAttribute('for', `${uid}-ref`);
+  const inputRef = makeEl(doc, 'input', '');
+  inputRef.type = 'text';
+  inputRef.id = `${uid}-ref`;
+  inputRef.name = 'ref';
+  inputRef.maxLength = 64;
+  inputRef.placeholder = '예: 2026-고객사A-01';
+  inputRef.autocomplete = 'off';
+  const refHintEl = makeEl(doc, 'p', 'rev-hint');
+  refHintEl.hidden = true;
+  fieldRef.append(labelRef, inputRef, refHintEl);
+
+  // 거래일(date) & 담당 부서(dept)
+  const rowDateDept = makeEl(doc, 'div', 'rev-field-row');
+  const fieldDate = makeEl(doc, 'div', 'rev-field');
+  const labelDate = makeEl(doc, 'label', '', '거래일 (오늘 이전 또는 오늘)');
+  labelDate.setAttribute('for', `${uid}-date`);
+  const inputDate = makeEl(doc, 'input', '');
+  inputDate.type = 'date';
+  inputDate.id = `${uid}-date`;
+  inputDate.name = 'date';
+  fieldDate.append(labelDate, inputDate);
+
+  const fieldDept = makeEl(doc, 'div', 'rev-field');
+  const labelDept = makeEl(doc, 'label', '', '담당 부서 / 사업명');
+  labelDept.setAttribute('for', `${uid}-dept`);
+  const inputDept = makeEl(doc, 'input', '');
+  inputDept.type = 'text';
+  inputDept.id = `${uid}-dept`;
+  inputDept.name = 'dept';
+  inputDept.maxLength = 64;
+  inputDept.value = '일반';
+  inputDept.placeholder = '일반';
+  fieldDept.append(labelDept, inputDept);
+  rowDateDept.append(fieldDate, fieldDept);
+
+  // 금액(amount)
+  const fieldAmount = makeEl(doc, 'div', 'rev-field');
+  const labelAmount = makeEl(doc, 'label', '', '금액 (실제 통화 단위)');
+  labelAmount.setAttribute('for', `${uid}-amount`);
+  const inputAmount = makeEl(doc, 'input', '');
+  inputAmount.type = 'text';
+  inputAmount.inputMode = 'decimal';
+  inputAmount.id = `${uid}-amount`;
+  inputAmount.name = 'amount';
+  inputAmount.placeholder = '예: 1500000 또는 120.50';
+  inputAmount.autocomplete = 'off';
+  fieldAmount.append(labelAmount, inputAmount);
+
+  // 입금기한(due: 매출만 필수) & 수수료(fee: 입금만 선택)
+  const fieldDue = makeEl(doc, 'div', 'rev-field');
+  const labelDue = makeEl(doc, 'label', '', '입금기한 (매출 필수)');
+  labelDue.setAttribute('for', `${uid}-due`);
+  const inputDue = makeEl(doc, 'input', '');
+  inputDue.type = 'date';
+  inputDue.id = `${uid}-due`;
+  inputDue.name = 'due';
+  fieldDue.append(labelDue, inputDue);
+
+  const fieldFee = makeEl(doc, 'div', 'rev-field');
+  const labelFee = makeEl(doc, 'label', '', '수수료 (입금만 선택 입력)');
+  labelFee.setAttribute('for', `${uid}-fee`);
+  const inputFee = makeEl(doc, 'input', '');
+  inputFee.type = 'text';
+  inputFee.inputMode = 'decimal';
+  inputFee.id = `${uid}-fee`;
+  inputFee.name = 'fee';
+  inputFee.placeholder = '없으면 비워 두세요';
+  inputFee.autocomplete = 'off';
+  fieldFee.append(labelFee, inputFee);
+
+  // 거래번호(id: 자동 고유번호 기본 생성 + 직접 변경 가능 + 재시도 시 고정)
+  const fieldId = makeEl(doc, 'div', 'rev-field');
+  const labelId = makeEl(doc, 'label', '', '거래번호 (자동 생성, 직접 수정 가능)');
+  labelId.setAttribute('for', `${uid}-id`);
+  const idLine = makeEl(doc, 'div', 'rev-id-line');
+  const inputId = makeEl(doc, 'input', '');
+  inputId.type = 'text';
+  inputId.id = `${uid}-id`;
+  inputId.name = 'id';
+  inputId.maxLength = 64;
+  inputId.autocomplete = 'off';
+  const regenIdBtn = makeEl(doc, 'button', 'rev-btn-small', '새 번호');
+  regenIdBtn.type = 'button';
+  regenIdBtn.setAttribute('data-rev-act', 'regen-id');
+  idLine.append(inputId, regenIdBtn);
+  const idHintEl = makeEl(doc, 'p', 'rev-hint', '한글, 영문, 숫자로 시작하며 최대 64자입니다. 취소한 거래번호는 다시 쓸 수 없습니다.');
+  fieldId.append(labelId, idLine, idHintEl);
+
+  const formErrorEl = makeEl(doc, 'p', 'rev-form-error');
+  formErrorEl.setAttribute('role', 'alert');
+  formErrorEl.setAttribute('data-rev-form-error', '');
+  formErrorEl.hidden = true;
+
+  const submitBtn = makeEl(doc, 'button', 'rev-btn-primary', '거래 저장');
+  submitBtn.type = 'button';
+  submitBtn.setAttribute('data-rev-act', 'add-submit');
+
+  form.append(
+    rowTypeCurr,
+    typeHintEl,
+    fieldRef,
+    rowDateDept,
+    fieldAmount,
+    fieldDue,
+    fieldFee,
+    fieldId,
+    formErrorEl,
+    submitBtn
+  );
+  sidePane.append(formHead, form);
+  workspace.append(mainPane, sidePane);
+  dialog.append(topbar, bannersEl, workspace);
+  root.append(launcher, dialog);
+
+  // 내부 상태
+  let activeOwner = '';
+  let gen = 0;
+  let pollGen = 0;
+  let busy = false;
+  let disposed = false;
+  let panelOpen = false;
+  let suspended = false;
+  let autoTimer = null;
+  let dateTouched = false;
+  let monthInvalid = false;
+  let formLocked = false;
+  let formLockGen = 0;
+  let pendingDayRefresh = false;
+  let lastLocalDay = '';
+  let entryTableCtx = null;
+
+  const makeInitialState = () => {
+    const now = new Clock();
+    const today = localDay(now);
+    lastLocalDay = today;
+    return {
+      month: localMonth(now),
+      today,
+      offset: 0,
+      auto: false,
+      leadDays: 7,
+      lastCheck: null,
+      totals: [],
+      departments: [],
+      issues: [],
+      entries: [],
+      totalEntries: 0,
+      scan: null,
+      errorText: '',
+      statusText: '',
+      confirmVoidId: '',
+      loadedOnce: false,
+    };
+  };
+
+  let state = makeInitialState();
+
+  function hasApi() {
+    return Boolean(resolveRevenueCall(api));
+  }
+
+  function clearAutoTimer() {
+    if (autoTimer !== null) {
+      const clearT = win?.clearTimeout ? win.clearTimeout.bind(win) : clearTimeout;
+      clearT(autoTimer);
+      autoTimer = null;
+    }
+  }
+
+  function syncLocalToday() {
+    const nowDay = localDay(new Clock());
+    if (!isValidIsoDate(nowDay) || nowDay === lastLocalDay) return false;
+    lastLocalDay = nowDay;
+    if (nowDay === state.today) return false;
+    const prevToday = state.today;
+    state.today = nowDay;
+    pendingDayRefresh = true;
+    inputDate.max = nowDay;
+    if (!dateTouched && (!inputDate.value || inputDate.value === prevToday)) {
+      inputDate.value = nowDay;
+    }
+    renderHeaderAndSettings();
+    return true;
+  }
+
+  function scheduleAutoRefresh() {
+    clearAutoTimer();
+    if (disposed || !panelOpen || !activeOwner || suspended || doc?.hidden) return;
+    const setT = win?.setTimeout ? win.setTimeout.bind(win) : setTimeout;
+    autoTimer = setT(() => {
+      autoTimer = null;
+      if (disposed || !panelOpen || !activeOwner || suspended || doc?.hidden) return;
+      const dayChanged = syncLocalToday();
+      if (dayChanged || pendingDayRefresh || state.auto) {
+        void pollLatestSnapshot({ force: dayChanged || pendingDayRefresh });
+      } else {
+        scheduleAutoRefresh();
+      }
+    }, AUTO_POLL_MS);
+    autoTimer?.unref?.();
+  }
+
+  function syncTypeDependentFields() {
+    const t = selectType.value || '매출';
+    typeHintEl.textContent = TYPE_GUIDE[t] || '';
+    const isSales = t === '매출';
+    const isDeposit = t === '입금';
+    inputDue.disabled = formLocked || !isSales;
+    fieldDue.hidden = !isSales;
+    inputFee.disabled = formLocked || !isDeposit;
+    fieldFee.hidden = !isDeposit;
+    updateRefDuplicateHint();
+  }
+
+  function updateRefDuplicateHint() {
+    const ref = String(inputRef.value || '').trim();
+    const t = selectType.value;
+    if (!ref || (t !== '계약' && t !== '매출')) {
+      refHintEl.textContent = '';
+      refHintEl.hidden = true;
+      return;
+    }
+    const dup = state.entries.some(e => !e.voided && e.ref === ref && e.type === t);
+    if (dup) {
+      refHintEl.className = 'rev-hint is-warn';
+      refHintEl.textContent = `현재 목록에 관리번호 ${ref}의 ${t} 내역이 이미 있습니다. 같은 관리번호에는 ${t}을 한 건만 등록할 수 있습니다.`;
+      refHintEl.hidden = false;
+    } else {
+      refHintEl.textContent = '';
+      refHintEl.hidden = true;
+    }
+  }
+
+  function resetFormInputs() {
+    const today = state.today || localDay(new Clock());
+    selectType.value = '매출';
+    selectCurrency.value = 'KRW';
+    inputRef.value = '';
+    inputDate.value = today;
+    inputDate.max = today;
+    dateTouched = false;
+    inputDept.value = '일반';
+    inputAmount.value = '';
+    inputFee.value = '';
+    inputDue.value = '';
+    inputId.value = generateEntryId(today);
+    formErrorEl.textContent = '';
+    formErrorEl.hidden = true;
+    syncTypeDependentFields();
+  }
+
+  function setFormLocked(locked) {
+    formLocked = locked;
+    const formControls = [
+      selectType,
+      selectCurrency,
+      inputRef,
+      inputDate,
+      inputDept,
+      inputAmount,
+      inputDue,
+      inputFee,
+      inputId,
+      regenIdBtn,
+    ];
+    for (const ctrl of formControls) {
+      ctrl.disabled = locked;
+    }
+    if (!locked) {
+      syncTypeDependentFields();
+    }
+  }
+
+  function setBusy(next) {
+    busy = next;
+    const controls = [
+      prevMonthBtn,
+      monthInput,
+      nextMonthBtn,
+      refreshBtn,
+      scanBtn,
+      folderBtn,
+      exportBtn,
+      autoToggleBtn,
+      leadSaveBtn,
+      prevPageBtn,
+      nextPageBtn,
+      regenIdBtn,
+      submitBtn,
+    ];
+    for (const ctrl of controls) {
+      if (next) ctrl.setAttribute('aria-disabled', 'true');
+      else ctrl.removeAttribute('aria-disabled');
+    }
+    if (entryTableCtx) {
+      for (const r of entryTableCtx.rows.values()) {
+        if (!r.voidBtn) continue;
+        if (next) r.voidBtn.setAttribute('aria-disabled', 'true');
+        else r.voidBtn.removeAttribute('aria-disabled');
+      }
+      for (const btn of [entryTableCtx.confirmYes, entryTableCtx.confirmNo]) {
+        if (!btn) continue;
+        if (next) btn.setAttribute('aria-disabled', 'true');
+        else btn.removeAttribute('aria-disabled');
+      }
+    }
+    if (next) dialog.setAttribute('aria-busy', 'true');
+    else dialog.removeAttribute('aria-busy');
+    updatePagerButtons();
+  }
+
+  function updatePagerButtons() {
+    const total = Math.max(0, state.totalEntries);
+    const hasPrev = state.offset > 0;
+    const hasNext = state.offset + PAGE_SIZE < total;
+    prevPageBtn.disabled = busy || monthInvalid || !hasPrev;
+    nextPageBtn.disabled = busy || monthInvalid || !hasNext;
+    exportBtn.disabled = monthInvalid;
+    refreshBtn.disabled = monthInvalid;
+    if (busy || monthInvalid) {
+      exportBtn.setAttribute('aria-disabled', 'true');
+      refreshBtn.setAttribute('aria-disabled', 'true');
+    } else {
+      exportBtn.removeAttribute('aria-disabled');
+      refreshBtn.removeAttribute('aria-disabled');
+    }
+  }
+
+  function ensureValidMonthInput() {
+    const raw = String(monthInput.value || '').trim();
+    if (monthInvalid || !MONTH_RE.test(raw)) {
+      monthInvalid = true;
+      state.errorText = MONTH_FORMAT_ERROR;
+      state.statusText = '';
+      updatePagerButtons();
+      renderBanners();
+      return false;
+    }
+    return true;
+  }
+
+  function renderBanners() {
+    const errText = state.errorText || (monthInvalid ? MONTH_FORMAT_ERROR : '');
+    const hasErr = Boolean(errText);
+    errorBannerEl.textContent = errText;
+    errorBannerEl.hidden = !hasErr;
+
+    const isProvisional = state.loadedOnce && hasProvisionalState(state);
+    provisionalBannerEl.hidden = !isProvisional;
+
+    const hasStatus = Boolean(state.statusText);
+    statusBannerEl.textContent = state.statusText;
+    statusBannerEl.hidden = !hasStatus;
+  }
+
+  function renderHeaderAndSettings() {
+    if (!monthInvalid && monthInput.value !== state.month) monthInput.value = state.month;
+    metaText.textContent = `기준일 ${state.today} / 마지막 점검 ${fmtLastCheck(state.lastCheck)}`;
+
+    autoToggleBtn.setAttribute('aria-pressed', String(state.auto));
+    autoToggleBtn.className = state.auto ? 'rev-btn-active' : '';
+    autoToggleBtn.textContent = state.auto
+      ? '폴더 자동 점검 켜짐 (15분마다)'
+      : '폴더 자동 점검 켜기 (현재 꺼짐)';
+
+    if (!doc || doc.activeElement !== leadInput) {
+      leadInput.value = String(state.leadDays);
+    }
+    if (state.today) {
+      inputDate.max = state.today;
+      if (!dateTouched && !inputDate.value) {
+        inputDate.value = state.today;
+      }
+    }
+  }
+
+  function renderIssuesSection() {
+    const scanErrors = state.scan?.errors || [];
+    const issues = state.issues || [];
+    if (!scanErrors.length && !issues.length) {
+      const empty = makeEl(
+        doc,
+        'p',
+        'rev-empty-text',
+        state.loadedOnce
+          ? '현재 확인된 파일 오류나 기한 경고가 없습니다.'
+          : '매출 내역을 불러오고 있습니다.'
+      );
+      issueBody.replaceChildren(empty);
+      return;
+    }
+
+    const list = makeEl(doc, 'ul', 'rev-issue-list');
+    for (const errMsg of scanErrors) {
+      const li = makeEl(doc, 'li', 'rev-issue-item');
+      const tag = makeEl(doc, 'span', 'rev-issue-tag is-error', '폴더 파일 오류');
+      const msg = makeEl(doc, 'span', 'rev-issue-msg', errMsg);
+      li.append(tag, msg);
+      list.append(li);
+    }
+    for (const item of issues) {
+      const li = makeEl(doc, 'li', 'rev-issue-item');
+      const kindLabel = ISSUE_KIND_KO[item.kind] || item.kind || '점검 필요';
+      const tagText = item.ref ? `${kindLabel} (${item.ref})` : kindLabel;
+      const isErrorKind =
+        item.kind === 'overdue' ||
+        item.kind === 'refund' ||
+        item.kind === 'over_refund' ||
+        item.kind === 'excess_refund' ||
+        item.kind === 'error';
+      const tag = makeEl(
+        doc,
+        'span',
+        isErrorKind ? 'rev-issue-tag is-error' : 'rev-issue-tag',
+        tagText
+      );
+      const msgText = formatIssueMoneyText(item.message) || '내역을 확인해 주세요.';
+      const msg = makeEl(doc, 'span', 'rev-issue-msg', msgText);
+      li.append(tag, msg);
+      list.append(li);
+    }
+    issueBody.replaceChildren(list);
+  }
+
+  function renderTotalsSection() {
+    if (!state.totals.length) {
+      const empty = makeEl(doc, 'p', 'rev-empty-text', '표시할 통화별 합계가 없습니다.');
+      totalsBody.replaceChildren(empty);
+      return;
+    }
+
+    const boxes = state.totals.map(row => {
+      const cur = row.currency;
+      const hasProvisional = isCurrencyProvisional(state, row);
+      const box = makeEl(doc, 'article', 'rev-currency-box');
+      const head = makeEl(doc, 'div', 'rev-currency-head');
+      head.append(
+        makeEl(doc, 'span', '', `${CURRENCY_LABEL[cur] || cur} 합계`),
+        makeEl(doc, 'span', '', hasProvisional ? `${state.month} 잠정 집계` : `${state.month} 기준`)
+      );
+
+      const kpiGrid = makeEl(doc, 'div', 'rev-kpi-grid');
+      const kpis = [
+        { label: '순매출 (환불, 감액 차감)', val: formatDecimalMoney(row.sales, cur), cls: '' },
+        { label: '순입금 (환불, 반환, 수수료 차감)', val: formatDecimalMoney(row.net, cur), cls: '' },
+        {
+          label: '전체 기간 미수 (오늘 현재)',
+          val: formatDecimalMoney(row.outstanding, cur),
+          cls: isPositiveAmountString(row.outstanding) ? 'is-warn' : '',
+        },
+        {
+          label: '전체 기간 연체 (오늘 현재)',
+          val: formatDecimalMoney(row.overdue, cur),
+          cls: isPositiveAmountString(row.overdue) ? 'is-overdue' : '',
+        },
+      ];
+      for (const k of kpis) {
+        const cell = makeEl(doc, 'div', 'rev-kpi-cell');
+        cell.append(
+          makeEl(doc, 'span', 'rev-kpi-label', k.label),
+          makeEl(doc, 'strong', k.cls ? `rev-kpi-val ${k.cls}` : 'rev-kpi-val', k.val)
+        );
+        kpiGrid.append(cell);
+      }
+
+      const subGrid = makeEl(doc, 'div', 'rev-sub-metrics');
+      const subs = [
+        ['계약', formatDecimalMoney(row.contract, cur)],
+        ['입금 원금', formatDecimalMoney(row.received, cur)],
+        ['환불', formatDecimalMoney(row.refunds, cur)],
+        ['반환', formatDecimalMoney(row.returned, cur)],
+        ['감액', formatDecimalMoney(row.credit, cur)],
+        ['수수료', formatDecimalMoney(row.fees, cur)],
+        ['비용', formatDecimalMoney(row.expenses, cur)],
+        ['참고 차액 (매출-비용-수수료)', formatDecimalMoney(row.balance, cur)],
+      ];
+      for (const [label, val] of subs) {
+        const item = makeEl(doc, 'div', 'rev-sub-metric');
+        item.append(makeEl(doc, 'span', '', label), makeEl(doc, 'b', '', val));
+        subGrid.append(item);
+      }
+
+      box.append(head, kpiGrid, subGrid);
+      return box;
+    });
+
+    totalsBody.replaceChildren(...boxes);
+  }
+
+  function renderDepartmentsSection() {
+    if (!state.departments.length) {
+      const empty = makeEl(doc, 'p', 'rev-empty-text', '표시할 부서 및 사업별 합계가 없습니다.');
+      deptBody.replaceChildren(empty);
+      return;
+    }
+
+    const wrap = makeEl(doc, 'div', 'rev-table-wrap');
+    const table = makeEl(doc, 'table', 'rev-table');
+    const thead = makeEl(doc, 'thead');
+    const headTr = makeEl(doc, 'tr');
+    const headers = [
+      ['부서 / 사업', false],
+      ['통화', false],
+      ['계약', true],
+      ['순매출', true],
+      ['입금 원금', true],
+      ['환불', true],
+      ['반환', true],
+      ['감액', true],
+      ['수수료', true],
+      ['비용', true],
+      ['순입금', true],
+      ['참고 차액', true],
+      ['전체 미수', true],
+      ['전체 연체', true],
+    ];
+    for (const [title, isNum] of headers) {
+      const th = makeEl(doc, 'th', isNum ? 'is-num' : '', title);
+      th.setAttribute('scope', 'col');
+      headTr.append(th);
+    }
+    thead.append(headTr);
+
+    const tbody = makeEl(doc, 'tbody');
+    for (const d of state.departments) {
+      const cur = d.currency;
+      const tr = makeEl(doc, 'tr');
+      tr.append(
+        makeEl(doc, 'td', '', d.dept || '일반'),
+        makeEl(doc, 'td', '', cur),
+        makeEl(doc, 'td', 'is-num', formatDecimalMoney(d.contract, cur)),
+        makeEl(doc, 'td', 'is-num', formatDecimalMoney(d.sales, cur)),
+        makeEl(doc, 'td', 'is-num', formatDecimalMoney(d.received, cur)),
+        makeEl(doc, 'td', 'is-num', formatDecimalMoney(d.refunds, cur)),
+        makeEl(doc, 'td', 'is-num', formatDecimalMoney(d.returned, cur)),
+        makeEl(doc, 'td', 'is-num', formatDecimalMoney(d.credit, cur)),
+        makeEl(doc, 'td', 'is-num', formatDecimalMoney(d.fees, cur)),
+        makeEl(doc, 'td', 'is-num', formatDecimalMoney(d.expenses, cur)),
+        makeEl(doc, 'td', 'is-num', formatDecimalMoney(d.net, cur)),
+        makeEl(doc, 'td', 'is-num', formatDecimalMoney(d.balance, cur)),
+        makeEl(doc, 'td', 'is-num', formatDecimalMoney(d.outstanding, cur)),
+        makeEl(
+          doc,
+          'td',
+          isPositiveAmountString(d.overdue) ? 'is-num is-overdue' : 'is-num',
+          formatDecimalMoney(d.overdue, cur)
+        )
+      );
+      tbody.append(tr);
+    }
+
+    table.append(thead, tbody);
+    wrap.append(table);
+    deptBody.replaceChildren(wrap);
+  }
+
+  function buildVoidConfirmRow(entry) {
+    const confirmTr = makeEl(doc, 'tr', 'rev-void-confirm-row');
+    confirmTr.setAttribute('data-confirm-for', entry.id);
+    const confirmTd = makeEl(doc, 'td');
+    confirmTd.setAttribute('colspan', '7');
+    const confirmBox = makeEl(doc, 'div', 'rev-void-confirm-box');
+    const confirmMsg = makeEl(
+      doc,
+      'span',
+      '',
+      `거래번호 ${entry.id} (${entry.type} ${formatDecimalMoney(entry.amount, entry.currency)}, 관리번호 ${entry.ref}) 행을 취소할까요? 취소 기록은 보존되며 이 거래번호는 다시 사용할 수 없습니다.`
+    );
+    const confirmActs = makeEl(doc, 'div', 'rev-void-confirm-acts');
+    const confirmYes = makeEl(doc, 'button', 'rev-btn-small rev-btn-danger', '취소 확정');
+    confirmYes.type = 'button';
+    confirmYes.setAttribute('data-rev-act', 'confirm-void');
+    confirmYes.setAttribute('data-entry-id', entry.id);
+    if (busy) confirmYes.setAttribute('aria-disabled', 'true');
+    confirmYes.addEventListener('click', event => {
+      if (disposed || busy || isDisabled(confirmYes)) return;
+      event?.preventDefault?.();
+      void onConfirmVoid(entry.id);
+    });
+
+    const confirmNo = makeEl(doc, 'button', 'rev-btn-small', '유지');
+    confirmNo.type = 'button';
+    confirmNo.setAttribute('data-rev-act', 'cancel-void');
+    confirmNo.setAttribute('data-entry-id', entry.id);
+    if (busy) confirmNo.setAttribute('aria-disabled', 'true');
+    confirmNo.addEventListener('click', event => {
+      if (disposed || busy || isDisabled(confirmNo)) return;
+      event?.preventDefault?.();
+      toggleVoidConfirmRow('', { focusTarget: 'trigger', triggerEntryId: entry.id });
+    });
+
+    confirmActs.append(confirmYes, confirmNo);
+    confirmBox.append(confirmMsg, confirmActs);
+    confirmTd.append(confirmBox);
+    confirmTr.append(confirmTd);
+    return { confirmTr, confirmYes, confirmNo };
+  }
+
+  function toggleVoidConfirmRow(nextId, { focusTarget = '', triggerEntryId = '' } = {}) {
+    const prevId = state.confirmVoidId;
+    state.confirmVoidId = nextId;
+    if (!entryTableCtx) {
+      renderEntriesSection();
+      if (focusTarget === 'confirm') {
+        try { entryTableCtx?.confirmYes?.focus?.({ preventScroll: true }); } catch {}
+      } else if (focusTarget === 'trigger') {
+        const restoreId = triggerEntryId || prevId;
+        try { entryTableCtx?.rows?.get(restoreId)?.voidBtn?.focus?.({ preventScroll: true }); } catch {}
+      }
+      return;
+    }
+    const { wrap, tbody, rows } = entryTableCtx;
+    const savedScrollLeft = wrap.scrollLeft;
+
+    if (prevId && rows.has(prevId)) {
+      rows.get(prevId).voidBtn?.setAttribute('aria-expanded', 'false');
+    }
+    if (entryTableCtx.confirmTr) {
+      const oldTr = entryTableCtx.confirmTr;
+      if (typeof oldTr.remove === 'function') {
+        oldTr.remove();
+      } else if (typeof tbody.removeChild === 'function') {
+        try { tbody.removeChild(oldTr); } catch {}
+      } else {
+        tbody.replaceChildren(...[...rows.values()].map(r => r.tr));
+      }
+      entryTableCtx.confirmTr = null;
+      entryTableCtx.confirmYes = null;
+      entryTableCtx.confirmNo = null;
+    }
+
+    if (nextId && rows.has(nextId)) {
+      const targetRow = rows.get(nextId);
+      if (!targetRow.entry.voided) {
+        targetRow.voidBtn?.setAttribute('aria-expanded', 'true');
+        const built = buildVoidConfirmRow(targetRow.entry);
+        entryTableCtx.confirmTr = built.confirmTr;
+        entryTableCtx.confirmYes = built.confirmYes;
+        entryTableCtx.confirmNo = built.confirmNo;
+        if (typeof targetRow.tr.after === 'function') {
+          targetRow.tr.after(built.confirmTr);
+        } else if (typeof tbody.insertBefore === 'function') {
+          tbody.insertBefore(built.confirmTr, targetRow.tr.nextSibling || null);
+        } else {
+          const nextChildren = [];
+          for (const r of rows.values()) {
+            nextChildren.push(r.tr);
+            if (r.entry.id === nextId) nextChildren.push(built.confirmTr);
+          }
+          tbody.replaceChildren(...nextChildren);
+        }
+        if (focusTarget === 'confirm') {
+          try { built.confirmYes.focus?.({ preventScroll: true }); } catch {}
+        }
+      }
+    } else if (focusTarget === 'trigger') {
+      const restoreId = triggerEntryId || prevId;
+      const restoreBtn = restoreId ? rows.get(restoreId)?.voidBtn : null;
+      try { restoreBtn?.focus?.({ preventScroll: true }); } catch {}
+    }
+
+    if (typeof savedScrollLeft === 'number' && wrap.scrollLeft !== savedScrollLeft) {
+      wrap.scrollLeft = savedScrollLeft;
+    }
+  }
+
+  function renderEntriesSection() {
+    const prevScrollLeft = entryTableCtx?.wrap ? entryTableCtx.wrap.scrollLeft : 0;
+    let prevFocus = null;
+    if (entryTableCtx && doc?.activeElement) {
+      const active = doc.activeElement;
+      if (active === entryTableCtx.confirmYes) {
+        prevFocus = { kind: 'confirmYes', id: state.confirmVoidId };
+      } else if (active === entryTableCtx.confirmNo) {
+        prevFocus = { kind: 'confirmNo', id: state.confirmVoidId };
+      } else {
+        for (const [id, r] of entryTableCtx.rows.entries()) {
+          if (r.voidBtn && active === r.voidBtn) {
+            prevFocus = { kind: 'voidBtn', id };
+            break;
+          }
+        }
+      }
+    }
+
+    const total = Math.max(0, state.totalEntries);
+    if (!state.entries.length) {
+      entryTableCtx = null;
+      const empty = makeEl(doc, 'p', 'rev-empty-text', `${state.month}에 등록된 거래 내역이 없습니다.`);
+      entriesBody.replaceChildren(empty);
+      pagerInfo.textContent = total > 0 ? `총 ${total}건 (현재 페이지 항목 없음)` : '총 0건';
+      updatePagerButtons();
+      return;
+    }
+
+    const start = state.offset + 1;
+    const end = state.offset + state.entries.length;
+    pagerInfo.textContent = `총 ${total}건 중 ${start}~${end}건 (최근순 50건씩 표시)`;
+    updatePagerButtons();
+
+    const wrap = makeEl(doc, 'div', 'rev-table-wrap');
+    const table = makeEl(doc, 'table', 'rev-table');
+    const thead = makeEl(doc, 'thead');
+    const headTr = makeEl(doc, 'tr');
+    const cols = [
+      ['거래일', false],
+      ['종류', false],
+      ['관리번호 / 거래번호', false],
+      ['담당 부서', false],
+      ['금액', true],
+      ['기한 / 수수료', false],
+      ['관리', false],
+    ];
+    for (const [label, isNum] of cols) {
+      const th = makeEl(doc, 'th', isNum ? 'is-num' : '', label);
+      th.setAttribute('scope', 'col');
+      headTr.append(th);
+    }
+    thead.append(headTr);
+
+    const tbody = makeEl(doc, 'tbody');
+    const rows = new Map();
+    const ctx = {
+      wrap,
+      tbody,
+      rows,
+      confirmTr: null,
+      confirmYes: null,
+      confirmNo: null,
+    };
+
+    for (const entry of state.entries) {
+      const tr = makeEl(doc, 'tr');
+      tr.setAttribute('data-entry-id', entry.id);
+
+      const refCell = makeEl(doc, 'td');
+      refCell.append(
+        makeEl(doc, 'span', '', entry.ref),
+        makeEl(doc, 'small', 'rev-entry-sub', `거래번호 ${entry.id}`)
+      );
+
+      const amtCell = makeEl(doc, 'td', 'is-num', formatDecimalMoney(entry.amount, entry.currency));
+
+      const extraParts = [];
+      if (entry.type === '매출' && entry.due) {
+        extraParts.push(`입금기한 ${entry.due}`);
+      }
+      if (entry.type === '입금' && entry.fee && isPositiveAmountString(entry.fee)) {
+        extraParts.push(`수수료 ${formatDecimalMoney(entry.fee, entry.currency)}`);
+      }
+      const extraCell = makeEl(doc, 'td', '', extraParts.join(' / ') || '-');
+
+      const actCell = makeEl(doc, 'td');
+      let voidBtn = null;
+      if (entry.voided) {
+        actCell.append(makeEl(doc, 'span', 'rev-entry-sub', '취소됨'));
+      } else {
+        const isConfirming = Boolean(state.confirmVoidId && state.confirmVoidId === entry.id);
+        voidBtn = makeEl(doc, 'button', 'rev-btn-small rev-btn-danger', '행 취소');
+        voidBtn.type = 'button';
+        voidBtn.setAttribute('data-rev-act', 'ask-void');
+        voidBtn.setAttribute('data-entry-id', entry.id);
+        voidBtn.setAttribute('aria-label', `거래번호 ${entry.id} 행 취소`);
+        voidBtn.setAttribute('aria-expanded', String(isConfirming));
+        if (busy) voidBtn.setAttribute('aria-disabled', 'true');
+        voidBtn.addEventListener('click', event => {
+          if (disposed || busy || isDisabled(voidBtn)) return;
+          event?.preventDefault?.();
+          const opening = state.confirmVoidId !== entry.id;
+          toggleVoidConfirmRow(opening ? entry.id : '', {
+            focusTarget: opening ? 'confirm' : 'trigger',
+            triggerEntryId: entry.id,
+          });
+        });
+        actCell.append(voidBtn);
+      }
+
+      tr.append(
+        makeEl(doc, 'td', '', entry.date),
+        makeEl(doc, 'td', '', entry.type),
+        refCell,
+        makeEl(doc, 'td', '', entry.dept || '일반'),
+        amtCell,
+        extraCell,
+        actCell
+      );
+      tbody.append(tr);
+      rows.set(entry.id, { entry, tr, voidBtn });
+
+      if (state.confirmVoidId && state.confirmVoidId === entry.id && !entry.voided) {
+        const built = buildVoidConfirmRow(entry);
+        ctx.confirmTr = built.confirmTr;
+        ctx.confirmYes = built.confirmYes;
+        ctx.confirmNo = built.confirmNo;
+        tbody.append(built.confirmTr);
+      }
+    }
+
+    table.append(thead, tbody);
+    wrap.append(table);
+    entryTableCtx = ctx;
+    entriesBody.replaceChildren(wrap);
+    if (typeof prevScrollLeft === 'number' && prevScrollLeft > 0) {
+      wrap.scrollLeft = prevScrollLeft;
+    }
+    if (prevFocus) {
+      let nextFocusEl = null;
+      if (prevFocus.kind === 'confirmYes' && prevFocus.id === state.confirmVoidId) {
+        nextFocusEl = ctx.confirmYes;
+      } else if (prevFocus.kind === 'confirmNo' && prevFocus.id === state.confirmVoidId) {
+        nextFocusEl = ctx.confirmNo;
+      } else if (prevFocus.kind === 'voidBtn') {
+        nextFocusEl = rows.get(prevFocus.id)?.voidBtn || null;
+      }
+      if (nextFocusEl) {
+        try { nextFocusEl.focus?.({ preventScroll: true }); } catch {}
+        if (typeof prevScrollLeft === 'number' && wrap.scrollLeft !== prevScrollLeft) {
+          wrap.scrollLeft = prevScrollLeft;
+        }
+      }
+    }
+  }
+
+  function renderPanel() {
+    renderHeaderAndSettings();
+    renderBanners();
+    renderIssuesSection();
+    renderTotalsSection();
+    renderDepartmentsSection();
+    renderEntriesSection();
+    updateRefDuplicateHint();
+  }
+
+  function applySnapshotPayload(res, { preserveScan = false } = {}) {
+    if (!res || typeof res !== 'object') return;
+    const prevToday = state.today;
+    if (typeof res.month === 'string' && MONTH_RE.test(res.month.trim())) {
+      state.month = res.month.trim();
+    }
+    if (typeof res.today === 'string' && isValidIsoDate(res.today.trim())) {
+      state.today = res.today.trim();
+    }
+    if (typeof res.auto === 'boolean') {
+      state.auto = res.auto;
+    }
+    if (typeof res.leadDays === 'number' && Number.isFinite(res.leadDays)) {
+      state.leadDays = Math.max(0, Math.min(30, Math.trunc(res.leadDays)));
+    }
+    if (res.lastCheck === null || typeof res.lastCheck === 'string') {
+      state.lastCheck = res.lastCheck;
+    }
+    if (Array.isArray(res.totals)) {
+      state.totals = res.totals.map(normalizeSummary);
+    }
+    if (Array.isArray(res.departments)) {
+      state.departments = res.departments.map(normalizeSummary);
+    }
+    if (Array.isArray(res.issues)) {
+      state.issues = res.issues.map(x => ({
+        kind: String(x?.kind ?? ''),
+        ref: String(x?.ref ?? ''),
+        message: String(x?.message ?? ''),
+        currency: typeof x?.currency === 'string' && x.currency.trim() ? x.currency.trim().toUpperCase() : '',
+        dept: typeof x?.dept === 'string' && x.dept.trim() ? x.dept.trim() : '',
+      }));
+    }
+    if (Array.isArray(res.entries)) {
+      state.entries = res.entries.map(normalizeEntry);
+    }
+    if (typeof res.totalEntries === 'number' && Number.isFinite(res.totalEntries)) {
+      state.totalEntries = Math.max(0, Math.trunc(res.totalEntries));
+    } else if (Array.isArray(res.entries)) {
+      state.totalEntries = state.entries.length;
+    }
+    if (typeof res.offset === 'number' && Number.isFinite(res.offset)) {
+      state.offset = Math.max(0, Math.trunc(res.offset));
+    }
+    if (res.scan && typeof res.scan === 'object') {
+      state.scan = normalizeScan(res.scan);
+    } else if (!preserveScan) {
+      state.scan = null;
+    }
+
+    if (state.confirmVoidId && !state.entries.some(e => e.id === state.confirmVoidId && !e.voided)) {
+      state.confirmVoidId = '';
+    }
+    pendingDayRefresh = false;
+    if (!dateTouched && state.today && (!inputDate.value || inputDate.value === prevToday)) {
+      inputDate.value = state.today;
+    }
+    state.loadedOnce = true;
+  }
+
+  function closeDialogElement() {
+    if (!panelOpen && dialog.hidden) return;
+    panelOpen = false;
+    clearAutoTimer();
+    openBtn.setAttribute('aria-expanded', 'false');
+    try {
+      if (dialog.open && typeof dialog.close === 'function') dialog.close();
+    } catch {
+      // 미니멀 테스트 DOM 호환
+    }
+    if (typeof dialog.removeAttribute === 'function') dialog.removeAttribute('open');
+    if (dialog.open) {
+      try { dialog.open = false; } catch {}
+    }
+    dialog.hidden = true;
+  }
+
+  function wipeStateAndInputs(authNotice = '') {
+    gen += 1;
+    pollGen += 1;
+    formLockGen += 1;
+    monthInvalid = false;
+    pendingDayRefresh = false;
+    entryTableCtx = null;
+    clearAutoTimer();
+    setFormLocked(false);
+    setBusy(false);
+    state = makeInitialState();
+    monthInput.value = state.month;
+    leadInput.value = String(state.leadDays);
+    autoToggleBtn.setAttribute('aria-pressed', 'false');
+    autoToggleBtn.className = '';
+    autoToggleBtn.textContent = '폴더 자동 점검 켜기 (현재 꺼짐)';
+    metaText.textContent = '';
+    pagerInfo.textContent = '';
+    updatePagerButtons();
+    resetFormInputs();
+    issueBody.replaceChildren();
+    totalsBody.replaceChildren();
+    deptBody.replaceChildren();
+    entriesBody.replaceChildren();
+    errorBannerEl.textContent = '';
+    errorBannerEl.hidden = true;
+    provisionalBannerEl.hidden = true;
+    statusBannerEl.textContent = '';
+    statusBannerEl.hidden = true;
+    launcherNotice.textContent = authNotice;
+  }
+
+  function clearForAuthChange(codeOrRes) {
+    suspended = true;
+    let errInput;
+    if (typeof codeOrRes === 'string') {
+      errInput = { code: codeOrRes.trim() || 'AUTH_CHANGED' };
+    } else if (codeOrRes && typeof codeOrRes === 'object') {
+      const hasCode = typeof codeOrRes.code === 'string' && codeOrRes.code.trim();
+      const hasMsg = typeof codeOrRes.message === 'string' && codeOrRes.message.trim();
+      errInput = hasCode || hasMsg ? codeOrRes : { ...codeOrRes, code: 'AUTH_CHANGED' };
+    } else {
+      errInput = { code: 'AUTH_CHANGED' };
+    }
+    const msg = resolveErrorText(errInput);
+    closeDialogElement();
+    wipeStateAndInputs(msg);
+  }
+
+  function hideAndClear() {
+    activeOwner = '';
+    suspended = false;
+    closeDialogElement();
+    wipeStateAndInputs('');
+    root.hidden = true;
+    host.replaceChildren();
+  }
+
+  async function invokeRevenue(action, extraInput = {}, { isBackgroundPoll = false } = {}) {
+    const call = resolveRevenueCall(api);
+    if (!call || !activeOwner || !panelOpen || disposed) return null;
+
+    const ownerAtCall = activeOwner;
+    const reqGen = isBackgroundPoll ? gen : ++gen;
+    const myPollGen = ++pollGen;
+    if (!isBackgroundPoll) {
+      setBusy(true);
+      state.errorText = '';
+      renderBanners();
+    }
+
+    const payload = {
+      month: state.month,
+      offset: state.offset,
+      ...extraInput,
+    };
+
+    let res;
+    try {
+      res = await call(action, ownerAtCall, payload);
+    } catch (err) {
+      res = {
+        ok: false,
+        code: typeof err?.code === 'string' ? err.code : 'REQUEST_FAILED',
+        message: typeof err?.message === 'string' && /[가-힣]/.test(err.message) ? err.message : '',
+      };
+    }
+
+    if (disposed || !panelOpen || ownerAtCall !== activeOwner) return null;
+    if (isBackgroundPoll) {
+      if (reqGen !== gen || myPollGen !== pollGen || busy) return null;
+    } else if (reqGen !== gen) {
+      return null;
+    }
+
+    if (!isBackgroundPoll) setBusy(false);
+
+    if (!res || res.ok !== true) {
+      if (sessionChanged(res?.code)) {
+        clearForAuthChange(res);
+        return null;
+      }
+      const errCode = typeof res?.code === 'string' ? res.code.trim() : '';
+      if (errCode && !ERROR_KO[errCode]) {
+        try { globalThis.console?.warn?.(`[revenue] ${action} failed (${errCode})`); } catch {}
+      }
+      state.errorText = resolveErrorText(res);
+      if (!isBackgroundPoll) state.statusText = '';
+      renderBanners();
+      scheduleAutoRefresh();
+      return res || { ok: false };
+    }
+
+    suspended = false;
+    launcherNotice.textContent = '';
+    return res;
+  }
+
+  async function loadSnapshot({ month = state.month, offset = state.offset, notice = '', preserveScan = true } = {}) {
+    const prevMonth = state.month;
+    const prevOffset = state.offset;
+    state.statusText = notice || '매출 내역을 불러오는 중입니다.';
+    renderBanners();
+
+    const res = await invokeRevenue('snapshot', { month, offset });
+    if (!res) return;
+    if (res.ok !== true) {
+      renderHeaderAndSettings();
+      updatePagerButtons();
+      return;
+    }
+
+    if (month !== prevMonth || offset !== prevOffset) {
+      state.confirmVoidId = '';
+    }
+    monthInvalid = false;
+    state.month = month;
+    state.offset = offset;
+    applySnapshotPayload(res, { preserveScan });
+    state.errorText = '';
+    state.statusText = notice || `${state.month} 매출 내역을 불러왔습니다.`;
+    renderPanel();
+    scheduleAutoRefresh();
+  }
+
+  async function pollLatestSnapshot({ force = false } = {}) {
+    if (disposed || !panelOpen || !activeOwner || suspended || (!state.auto && !force) || doc?.hidden || busy) {
+      scheduleAutoRefresh();
+      return;
+    }
+    const res = await invokeRevenue('snapshot', { month: state.month, offset: state.offset }, { isBackgroundPoll: true });
+    if (!res) return;
+    if (res.ok === true) {
+      applySnapshotPayload(res, { preserveScan: true });
+      state.errorText = '';
+      renderPanel();
+    }
+    scheduleAutoRefresh();
+  }
+
+  async function openPanel() {
+    if (disposed || !activeOwner || !hasApi()) return;
+    if (panelOpen && busy) return;
+    const openingFresh = !panelOpen;
+    if (openingFresh) {
+      wipeStateAndInputs('');
+      panelOpen = true;
+      suspended = false;
+      dialog.hidden = false;
+      openBtn.setAttribute('aria-expanded', 'true');
+      try {
+        if (typeof dialog.showModal === 'function') dialog.showModal();
+        else dialog.setAttribute('open', '');
+      } catch {
+        dialog.setAttribute('open', '');
+      }
+      if (!dialog.open) {
+        try { dialog.open = true; } catch {}
+      }
+      renderPanel();
+      try { panelTitle.focus?.({ preventScroll: true }); } catch {}
+    }
+    await loadSnapshot({ month: state.month, offset: state.offset, preserveScan: !openingFresh });
+  }
+
+  function closePanel({ restoreFocus = true } = {}) {
+    if (!panelOpen) return;
+    closeDialogElement();
+    wipeStateAndInputs('');
+    if (restoreFocus) {
+      try { openBtn.focus?.({ preventScroll: true }); } catch {}
+    }
+  }
+
+  async function onScan() {
+    if (disposed || busy || !activeOwner) return;
+    state.statusText = '전용 폴더의 CSV 파일을 점검하고 있습니다.';
+    renderBanners();
+    const res = await invokeRevenue('scan');
+    if (!res || res.ok !== true) return;
+
+    applySnapshotPayload(res, { preserveScan: false });
+    const scan = state.scan;
+    if (scan) {
+      const errCount = scan.errors.length;
+      state.statusText = errCount > 0
+        ? `폴더 점검 완료 (추가 ${scan.added}건, 건너뜀 ${scan.skipped}건, 오류 ${errCount}건). 오류 내역을 확인해 주세요.`
+        : `폴더 점검 완료 (추가 ${scan.added}건, 건너뜀 ${scan.skipped}건).`;
+    } else {
+      state.statusText = '폴더 점검을 마쳤습니다.';
+    }
+    state.errorText = '';
+    renderPanel();
+    scheduleAutoRefresh();
+  }
+
+  async function onSaveSettings(nextAuto, rawLeadDays) {
+    if (disposed || busy || !activeOwner) return;
+    const trimmed = String(rawLeadDays ?? '').trim();
+    const parsed = Number(trimmed);
+    if (trimmed === '' || !Number.isInteger(parsed) || parsed < 0 || parsed > 30) {
+      state.errorText = '기한 미리 알림 일수는 0일에서 30일 사이의 정수로 입력해 주세요.';
+      renderBanners();
+      try { leadInput.focus?.({ preventScroll: true }); } catch {}
+      return;
+    }
+    state.statusText = '매출 점검 설정을 저장하고 있습니다.';
+    renderBanners();
+    const res = await invokeRevenue('settings', { auto: Boolean(nextAuto), leadDays: parsed });
+    if (!res || res.ok !== true) return;
+
+    applySnapshotPayload(res, { preserveScan: true });
+    state.errorText = '';
+    state.statusText = state.auto
+      ? `설정을 저장했습니다. 로그인 중 15분마다 전용 폴더를 자동 점검하며 기한 ${state.leadDays}일 전부터 알립니다.`
+      : `설정을 저장했습니다. 폴더 자동 점검은 꺼져 있으며 기한 ${state.leadDays}일 전부터 알립니다.`;
+    renderPanel();
+    scheduleAutoRefresh();
+  }
+
+  async function onOpenFolder() {
+    if (disposed || busy || !activeOwner) return;
+    state.statusText = '매출 전용 입력 폴더를 열고 있습니다.';
+    renderBanners();
+    const res = await invokeRevenue('folder');
+    if (!res || res.ok !== true) return;
+
+    applySnapshotPayload(res, { preserveScan: true });
+    state.errorText = '';
+    state.statusText = '매출 입력 폴더를 열었습니다. 폴더 안의 매출양식.csv(UTF-8) 양식에 맞춰 파일을 넣어 주세요.';
+    renderPanel();
+    scheduleAutoRefresh();
+  }
+
+  async function onExportCsv() {
+    if (disposed || busy || !activeOwner) return;
+    if (!ensureValidMonthInput()) return;
+    const exportOwner = activeOwner;
+    const exportMonth = state.month;
+    const exportOffset = state.offset;
+    state.statusText = `${exportMonth} 등록 거래 CSV를 내보내고 있습니다.`;
+    renderBanners();
+    const res = await invokeRevenue('export');
+    if (!res) return;
+    if (res.ok !== true) {
+      const exportGen = gen;
+      const savedError = state.errorText;
+      const snap = await invokeRevenue(
+        'snapshot',
+        { month: exportMonth, offset: exportOffset },
+        { isBackgroundPoll: true }
+      );
+      if (disposed || !panelOpen || suspended || activeOwner !== exportOwner || gen !== exportGen) return;
+      if (snap && snap.ok === true) {
+        applySnapshotPayload(snap);
+        state.errorText = savedError;
+        state.statusText = '';
+        renderPanel();
+        scheduleAutoRefresh();
+      } else if (snap) {
+        state.errorText = savedError;
+        renderBanners();
+      }
+      return;
+    }
+
+    applySnapshotPayload(res, { preserveScan: true });
+    state.errorText = '';
+    state.statusText = res.exported === false
+      ? `${state.month}에 내보낼 등록 거래가 없거나 내보내기가 완료되지 않았습니다.`
+      : `${state.month} 등록 거래를 CSV로 내보내고 결과 폴더를 열었습니다.`;
+    renderPanel();
+    scheduleAutoRefresh();
+  }
+
+  async function onAddSubmit(event) {
+    event?.preventDefault?.();
+    if (disposed || busy || !activeOwner) return;
+
+    syncLocalToday();
+
+    // 거래번호가 비어 있을 때만 채우며, 검증 실패나 저장 실패 후 재시도할 때는 기존 거래번호를 그대로 유지한다.
+    if (!String(inputId.value || '').trim()) {
+      inputId.value = generateEntryId(state.today);
+    }
+
+    const check = validateRevenueEntry(
+      {
+        id: inputId.value,
+        ref: inputRef.value,
+        type: selectType.value,
+        date: inputDate.value,
+        dept: inputDept.value,
+        currency: selectCurrency.value,
+        amount: inputAmount.value,
+        fee: inputFee.value,
+        due: inputDue.value,
+      },
+      state.today
+    );
+
+    if (!check.ok) {
+      formErrorEl.textContent = check.message;
+      formErrorEl.hidden = false;
+      const fieldMap = {
+        id: inputId,
+        ref: inputRef,
+        type: selectType,
+        date: inputDate,
+        dept: inputDept,
+        currency: selectCurrency,
+        amount: inputAmount,
+        fee: inputFee,
+        due: inputDue,
+      };
+      try { fieldMap[check.field]?.focus?.({ preventScroll: true }); } catch {}
+      return;
+    }
+
+    formErrorEl.textContent = '';
+    formErrorEl.hidden = true;
+    state.statusText = '거래 내역을 저장하고 있습니다.';
+    renderBanners();
+
+    const submittedEntry = check.entry;
+    const rawAtSubmit = {
+      id: inputId.value,
+      amount: inputAmount.value,
+      fee: inputFee.value,
+      due: inputDue.value,
+    };
+    const lockToken = ++formLockGen;
+    setFormLocked(true);
+    let res;
+    try {
+      res = await invokeRevenue('add', { entry: submittedEntry });
+    } finally {
+      if (formLockGen === lockToken) {
+        setFormLocked(false);
+      }
+    }
+    if (!res) return;
+    if (res.ok !== true) {
+      formErrorEl.textContent = state.errorText;
+      formErrorEl.hidden = false;
+      return;
+    }
+
+    applySnapshotPayload(res, { preserveScan: true });
+    state.errorText = '';
+    formErrorEl.textContent = '';
+    formErrorEl.hidden = true;
+
+    // 저장이 성공한 뒤에만 제출 시점 이후 수정되지 않은 입력값을 다음 거래용으로 초기화한다.
+    if (inputId.value === rawAtSubmit.id) {
+      inputId.value = generateEntryId(state.today);
+    }
+    if (inputAmount.value === rawAtSubmit.amount) {
+      inputAmount.value = '';
+    }
+    if (inputFee.value === rawAtSubmit.fee) {
+      inputFee.value = '';
+    }
+    if (inputDue.value === rawAtSubmit.due) {
+      inputDue.value = '';
+    }
+
+    const entryMonth = submittedEntry.date.slice(0, 7);
+    state.statusText = entryMonth !== state.month
+      ? `거래번호 ${submittedEntry.id} (${submittedEntry.type}) 내역을 ${entryMonth}에 등록했습니다.`
+      : `거래번호 ${submittedEntry.id} (${submittedEntry.type}) 내역을 등록했습니다.`;
+    renderPanel();
+    scheduleAutoRefresh();
+  }
+
+  async function onConfirmVoid(entryId) {
+    if (disposed || busy || !activeOwner || !entryId) return;
+    state.statusText = `거래번호 ${entryId} 행을 취소하고 있습니다.`;
+    renderBanners();
+    const res = await invokeRevenue('void', { id: entryId });
+    if (!res || res.ok !== true) return;
+
+    state.confirmVoidId = '';
+    applySnapshotPayload(res, { preserveScan: true });
+    state.errorText = '';
+    state.statusText = `거래번호 ${entryId} 행을 취소했습니다. 취소 기록은 보존되며 이 거래번호는 다시 사용할 수 없습니다.`;
+    renderPanel();
+    scheduleAutoRefresh();
+  }
+
+  function onMonthChange() {
+    if (disposed || busy || !activeOwner) return;
+    const nextMonth = String(monthInput.value || '').trim();
+    if (!MONTH_RE.test(nextMonth)) {
+      monthInvalid = true;
+      state.errorText = MONTH_FORMAT_ERROR;
+      state.statusText = '';
+      updatePagerButtons();
+      renderBanners();
+      return;
+    }
+    const wasInvalid = monthInvalid;
+    monthInvalid = false;
+    updatePagerButtons();
+    if (nextMonth === state.month && state.offset === 0 && state.loadedOnce) {
+      if (wasInvalid) {
+        state.errorText = '';
+        renderBanners();
+      }
+      return;
+    }
+    void loadSnapshot({ month: nextMonth, offset: 0, preserveScan: true });
+  }
+
+  const onOpenClick = event => {
+    if (disposed || isDisabled(openBtn)) return;
+    event?.preventDefault?.();
+    void openPanel();
+  };
+  const onCloseClick = event => {
+    if (disposed || isDisabled(closeBtn)) return;
+    event?.preventDefault?.();
+    closePanel({ restoreFocus: true });
+  };
+  const onRefreshClick = event => {
+    if (disposed || isDisabled(refreshBtn)) return;
+    event?.preventDefault?.();
+    if (!ensureValidMonthInput()) return;
+    void loadSnapshot({ month: state.month, offset: state.offset, preserveScan: true });
+  };
+  const onPrevMonthClick = event => {
+    if (disposed || isDisabled(prevMonthBtn)) return;
+    event?.preventDefault?.();
+    const prev = shiftMonth(state.month, -1);
+    void loadSnapshot({ month: prev, offset: 0, preserveScan: true });
+  };
+  const onNextMonthClick = event => {
+    if (disposed || isDisabled(nextMonthBtn)) return;
+    event?.preventDefault?.();
+    const next = shiftMonth(state.month, 1);
+    void loadSnapshot({ month: next, offset: 0, preserveScan: true });
+  };
+  const onScanClick = event => {
+    if (disposed || isDisabled(scanBtn)) return;
+    event?.preventDefault?.();
+    void onScan();
+  };
+  const onToggleAutoClick = event => {
+    if (disposed || isDisabled(autoToggleBtn)) return;
+    event?.preventDefault?.();
+    void onSaveSettings(!state.auto, leadInput.value);
+  };
+  const onSaveLeadClick = event => {
+    if (disposed || isDisabled(leadSaveBtn)) return;
+    event?.preventDefault?.();
+    void onSaveSettings(state.auto, leadInput.value);
+  };
+  const onFolderClick = event => {
+    if (disposed || isDisabled(folderBtn)) return;
+    event?.preventDefault?.();
+    void onOpenFolder();
+  };
+  const onExportClick = event => {
+    if (disposed || isDisabled(exportBtn)) return;
+    event?.preventDefault?.();
+    void onExportCsv();
+  };
+  const onPrevPageClick = event => {
+    if (disposed || isDisabled(prevPageBtn) || state.offset <= 0) return;
+    event?.preventDefault?.();
+    if (!ensureValidMonthInput()) return;
+    void loadSnapshot({ month: state.month, offset: Math.max(0, state.offset - PAGE_SIZE), preserveScan: true });
+  };
+  const onNextPageClick = event => {
+    if (disposed || isDisabled(nextPageBtn) || state.offset + PAGE_SIZE >= state.totalEntries) return;
+    event?.preventDefault?.();
+    if (!ensureValidMonthInput()) return;
+    void loadSnapshot({ month: state.month, offset: state.offset + PAGE_SIZE, preserveScan: true });
+  };
+  const onRegenIdClick = event => {
+    if (disposed || busy || isDisabled(regenIdBtn)) return;
+    event?.preventDefault?.();
+    syncLocalToday();
+    inputId.value = generateEntryId(state.today);
+    formErrorEl.textContent = '';
+    formErrorEl.hidden = true;
+    try { inputId.focus?.({ preventScroll: true }); } catch {}
+  };
+  const onSubmitClick = event => {
+    if (disposed || isDisabled(submitBtn)) return;
+    event?.preventDefault?.();
+    void onAddSubmit(event);
+  };
+  const onFormKeyDown = event => {
+    if (disposed || event.isComposing || event.key !== 'Enter') return;
+    const target = event.target;
+    if (target === submitBtn) {
+      event.preventDefault?.();
+      if (!event.repeat && !isDisabled(submitBtn)) {
+        void onAddSubmit(event);
+      }
+      return;
+    }
+    if (target === regenIdBtn) {
+      event.preventDefault?.();
+      if (!event.repeat && !isDisabled(regenIdBtn)) {
+        onRegenIdClick(event);
+      }
+      return;
+    }
+    const tag = String(target?.tagName || target?.tag || '').toUpperCase();
+    if (tag === 'SELECT' || tag === 'BUTTON') return;
+    if (tag === 'INPUT') {
+      const inputType = String(target?.type || '').toLowerCase();
+      if (inputType === 'date' || inputType === 'month') return;
+      event.preventDefault?.();
+    }
+  };
+
+  function getFocusableInDialog() {
+    if (typeof dialog.querySelectorAll !== 'function') return [];
+    const selector = 'button:not([disabled]), input:not([disabled]), select:not([disabled]), [tabindex]:not([tabindex="-1"])';
+    return [...dialog.querySelectorAll(selector)].filter(el => {
+      if (!el || el.hidden || el.disabled) return false;
+      let cur = el;
+      while (cur && cur !== dialog) {
+        if (cur.hidden) return false;
+        cur = cur.parentElement;
+      }
+      return true;
+    });
+  }
+
+  function onDialogKeyDown(event) {
+    if (disposed || !panelOpen || event.isComposing) return;
+    if (event.key === 'Escape') {
+      event.preventDefault?.();
+      event.stopPropagation?.();
+      if (state.confirmVoidId) {
+        toggleVoidConfirmRow('', { focusTarget: 'trigger', triggerEntryId: state.confirmVoidId });
+        return;
+      }
+      closePanel({ restoreFocus: true });
+      return;
+    }
+    if (event.key === 'Tab') {
+      const items = getFocusableInDialog();
+      if (!items.length) return;
+      const first = items[0];
+      const last = items[items.length - 1];
+      const active = doc?.activeElement;
+      if (event.shiftKey) {
+        if (active === first || (active && typeof dialog.contains === 'function' && !dialog.contains(active))) {
+          event.preventDefault?.();
+          event.stopPropagation?.();
+          try { last.focus?.({ preventScroll: true }); } catch {}
+        } else {
+          event.stopPropagation?.();
+        }
+      } else if (active === last || (active && typeof dialog.contains === 'function' && !dialog.contains(active))) {
+        event.preventDefault?.();
+        event.stopPropagation?.();
+        try { first.focus?.({ preventScroll: true }); } catch {}
+      } else {
+        event.stopPropagation?.();
+      }
+    }
+  }
+
+  function onDialogCancel(event) {
+    event?.preventDefault?.();
+    if (panelOpen) closePanel({ restoreFocus: true });
+  }
+
+  function onTypeChange() {
+    syncTypeDependentFields();
+  }
+
+  function onRefInput() {
+    updateRefDuplicateHint();
+  }
+
+  function onDateInput() {
+    dateTouched = true;
+  }
+
+  function onVisibilityOrFocus() {
+    if (disposed || !panelOpen || !activeOwner || suspended) return;
+    if (doc?.hidden) {
+      clearAutoTimer();
+      return;
+    }
+    const dayChanged = syncLocalToday();
+    if ((dayChanged || pendingDayRefresh || state.auto) && !busy) {
+      void pollLatestSnapshot({ force: dayChanged || pendingDayRefresh });
+    } else {
+      scheduleAutoRefresh();
+    }
+  }
+
+  openBtn.addEventListener('click', onOpenClick);
+  closeBtn.addEventListener('click', onCloseClick);
+  refreshBtn.addEventListener('click', onRefreshClick);
+  prevMonthBtn.addEventListener('click', onPrevMonthClick);
+  nextMonthBtn.addEventListener('click', onNextMonthClick);
+  scanBtn.addEventListener('click', onScanClick);
+  autoToggleBtn.addEventListener('click', onToggleAutoClick);
+  leadSaveBtn.addEventListener('click', onSaveLeadClick);
+  folderBtn.addEventListener('click', onFolderClick);
+  exportBtn.addEventListener('click', onExportClick);
+  prevPageBtn.addEventListener('click', onPrevPageClick);
+  nextPageBtn.addEventListener('click', onNextPageClick);
+  regenIdBtn.addEventListener('click', onRegenIdClick);
+  submitBtn.addEventListener('click', onSubmitClick);
+  form.addEventListener('submit', onAddSubmit);
+  form.addEventListener('keydown', onFormKeyDown);
+  monthInput.addEventListener('change', onMonthChange);
+  selectType.addEventListener('change', onTypeChange);
+  inputRef.addEventListener('input', onRefInput);
+  inputDate.addEventListener('input', onDateInput);
+  inputDate.addEventListener('change', onDateInput);
+  dialog.addEventListener('keydown', onDialogKeyDown);
+  dialog.addEventListener('cancel', onDialogCancel);
+  doc?.addEventListener?.('visibilitychange', onVisibilityOrFocus);
+  win?.addEventListener?.('focus', onVisibilityOrFocus);
+
+  monthInput.value = state.month;
+  resetFormInputs();
+
+  return {
+    show(ownerOrNull) {
+      if (disposed) return Promise.resolve();
+      const key = ownerKey(ownerOrNull);
+      if (!hasApi() || !key) {
+        if (!root.hidden || activeOwner || panelOpen) hideAndClear();
+        return Promise.resolve();
+      }
+      if (!root.hidden && activeOwner === key) {
+        return Promise.resolve();
+      }
+      // 새 회원으로 전환하거나 처음 열 때: 이전 회원의 패널, 입력, 타이머, 미완료 응답을 모두 파기한다.
+      closeDialogElement();
+      wipeStateAndInputs('');
+      activeOwner = key;
+      suspended = false;
+      if (host.firstChild !== root) host.replaceChildren(root);
+      root.hidden = false;
+      host.hidden = false;
+      return Promise.resolve();
+    },
+    hideAndClear,
+    clearForAuthChange,
+    open: openPanel,
+    close: () => closePanel({ restoreFocus: true }),
+    isOpen: () => panelOpen,
+    dispose() {
+      if (disposed) return;
+      disposed = true;
+      openBtn.removeEventListener('click', onOpenClick);
+      closeBtn.removeEventListener('click', onCloseClick);
+      refreshBtn.removeEventListener('click', onRefreshClick);
+      prevMonthBtn.removeEventListener('click', onPrevMonthClick);
+      nextMonthBtn.removeEventListener('click', onNextMonthClick);
+      scanBtn.removeEventListener('click', onScanClick);
+      autoToggleBtn.removeEventListener('click', onToggleAutoClick);
+      leadSaveBtn.removeEventListener('click', onSaveLeadClick);
+      folderBtn.removeEventListener('click', onFolderClick);
+      exportBtn.removeEventListener('click', onExportClick);
+      prevPageBtn.removeEventListener('click', onPrevPageClick);
+      nextPageBtn.removeEventListener('click', onNextPageClick);
+      regenIdBtn.removeEventListener('click', onRegenIdClick);
+      submitBtn.removeEventListener('click', onSubmitClick);
+      form.removeEventListener('submit', onAddSubmit);
+      form.removeEventListener('keydown', onFormKeyDown);
+      monthInput.removeEventListener('change', onMonthChange);
+      selectType.removeEventListener('change', onTypeChange);
+      inputRef.removeEventListener('input', onRefInput);
+      inputDate.removeEventListener('input', onDateInput);
+      inputDate.removeEventListener('change', onDateInput);
+      dialog.removeEventListener('keydown', onDialogKeyDown);
+      dialog.removeEventListener('cancel', onDialogCancel);
+      doc?.removeEventListener?.('visibilitychange', onVisibilityOrFocus);
+      win?.removeEventListener?.('focus', onVisibilityOrFocus);
+      hideAndClear();
+    },
+  };
+}

@@ -428,6 +428,7 @@
     }
   ],
   "sites": {
+    "revenue-desktop.cjs": ["BillingAssistant"],
     "billing-assistant-desktop.cjs": [
       "BillingAssistant"
     ],

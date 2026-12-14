@@ -163,7 +163,7 @@ function publishAuthState(state){writeGuard.outside(()=>lifecycle.publish(state)
 // 버스 5번: 손 배선 서비스를 새 계정으로 바꾼다. 앞 줄의 함수는 계정 자료를 여닫으므로 같은 열쇠 안에서 계정이 빈 상태(확인 중, 다시 시도할 오류)에서는 부르지 않고,
 // 끝 줄의 둘(로그인 다시 시도 예약, 트레이 앱 줄)은 모든 상태에서 부른다. 새 함수를 넣으면 tests/hand-wired-auth.json에 어느 쪽인지 적는다
 function applyHandWiredAuth(state,{accountData}){
-  if(accountData){cardReconciliation?.sync();chatgptConnection?.accountChanged();careNotifications?.syncAccount();pulseApp?.syncContext(state);followWorkspaceNow();workspaceApp?.syncContext(state);syncCompanyEntry();estimateWindow?.sync();billingAssistant?.accountChanged();officeService?.accountChanged(officeLoginOf(state));officeEmployeeTasks?.accountChanged(officeLoginOf(state));ideaOffice?.loginChanged();solioHostsAccountChanged(state);solioBizplanService?.accountChanged(officeLoginOf(state));solioDesignAccountChanged(state);solioBackupSweep();pcProfileWarm();workflowBoardSweep();}
+  if(accountData){cardReconciliation?.sync();chatgptConnection?.accountChanged();careNotifications?.syncAccount();pulseApp?.syncContext(state);followWorkspaceNow();workspaceApp?.syncContext(state);syncCompanyEntry();estimateWindow?.sync();billingAssistant?.accountChanged();scheduleRevenueCheck();officeService?.accountChanged(officeLoginOf(state));officeEmployeeTasks?.accountChanged(officeLoginOf(state));ideaOffice?.loginChanged();solioHostsAccountChanged(state);solioBizplanService?.accountChanged(officeLoginOf(state));solioDesignAccountChanged(state);solioBackupSweep();pcProfileWarm();workflowBoardSweep();}
   scheduleHiddenAuthRetry(state);void syncTrayApps();
 }
 const workTable=createWorkTable({readKey:()=>lifecycle.live()});
@@ -341,6 +341,22 @@ const productPreviews=createProductPreviews({packaged,mode:runtime.mode,clientId
 // AI 구독 계정판: 플랫폼 창에서 로그인한 회원만, 공식 프로그램 출력만 읽는다(ai-subscriptions.cjs).
 let aiSubscriptions=null;
 let billingAssistant=null;
+let revenueService=null;
+function revenue(){
+  if(runtime.clientId!=='platform'||smoke||entry!==PLATFORM_ENTRY)return null;
+  return revenueService??=require('./revenue-desktop.cjs').createRevenue({
+    userData:app.getPath('userData'),getAuthState:accountStatus,openPath:folder=>shell.openPath(folder)
+  });
+}
+let revenuePending=null;
+function scheduleRevenueCheck(){
+  if(revenuePending||runtime.clientId!=='platform'||smoke)return;
+  revenuePending=require('node:timers').setTimeout(()=>{
+    revenuePending=null;
+    if(!quittingRequested&&accountStatus()?.signedIn===true)revenue()?.tick();
+  },1500);
+  revenuePending.unref?.();
+}
 async function billingRoomCall(action, cursor, enabled) {
   if(runtime.clientId!=='platform'||smoke)return {ok:false,code:'BILLING_UNAVAILABLE'};
   try {
@@ -1217,6 +1233,7 @@ const subscriptionUsageLogLeft=()=>{try{return fs.readdirSync(path.dirname(subsc
 // 모델별 토큰(11-15)도 같은 틱에서: 켜 둔 회원이면 3시간마다 뒤에서 센다(Claude Code가 오래된 대화를 지우기 전에 — 설계 검토 7). 판단은 ai-tokens.cjs auto.
 require('node:timers').setInterval(()=>{if(quittingRequested||runtime.clientId!=='platform'||smoke||accountStatus()?.signedIn!==true||(!aiSubscriptions&&!fs.existsSync(subscriptionBoardFile())&&!fs.existsSync(path.join(app.getPath('userData'),'AiSubscriptions','token-usage.json'))&&!subscriptionUsageLogLeft()))return;void Promise.resolve(subscriptions()?.autoTick()).catch(()=>{});void Promise.resolve(subscriptions()?.tokensAuto?.()).catch(()=>{});},2*60*1000).unref?.();
 app.on('before-quit',()=>{quittingRequested=true;startupWindow?.prepareForQuit();handoffCover?.prepareForQuit();});
+require('node:timers').setInterval(scheduleRevenueCheck,15*60*1000).unref?.();
 app.on('quit',()=>billingAssistant?.close());
 // 앱을 끝낼 때의 정리 목록. 만들어진 서비스만 올린다. 정리한 서비스는 비워 두어, 업데이트 넘김이 실패해 창이 돌아오면 다음에 쓸 때 새로 만든다.
 // 낮은 stage부터 차례로: 0 진행 중 작업 취소, 1 남은 곁창 닫기, 2 RAM 소거, 3 네이티브 코어(백업 호스트에 bye, 계기판, 숏폼 렌더와 FFmpeg)
@@ -1956,6 +1973,7 @@ function createWindow(){
     'synk:card-reconciliation-select':(role,owner)=>cardRequest('select',owner,role,platformSender()),
     'synk:card-reconciliation-compare':owner=>cardRequest('compare',owner,null,platformSender()),
     'synk:card-reconciliation-clear':owner=>cardRequest('clear',owner,null,platformSender()),
+    'synk:billing-assistant-revenue':(action,owner,input)=>revenue()?.request(action,owner,input,platformSender())??{ok:false,code:'UNAVAILABLE'},
     'synk:billing-assistant-snapshot':owner=>billingRoomCall('snapshot',owner??null),
     'synk:billing-assistant-changes':cursor=>billingRoomCall('checkChanges',cursor),
     'synk:billing-assistant-watch':(session,enabled)=>billingRoomCall('watchChanges',session,enabled===true),

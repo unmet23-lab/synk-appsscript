@@ -523,6 +523,7 @@ contextBridge.exposeInMainWorld('synkDesktop',Object.freeze({
   }),
   billingAssistant:Object.freeze({
     onChanged:onBillingChanged,
+    revenue:(action,owner,input={})=>ipcRenderer.invoke('synk:billing-assistant-revenue',action,owner,input),
     snapshot:owner=>ipcRenderer.invoke('synk:billing-assistant-snapshot',typeof owner==='string' && owner ? owner : null),
     checkChanges:cursor=>ipcRenderer.invoke('synk:billing-assistant-changes',
       typeof cursor?.session==='string' && cursor.session.length===36 && Number.isSafeInteger(cursor.revision) && cursor.revision>=0

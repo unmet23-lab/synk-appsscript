@@ -38,7 +38,7 @@ function fill(put) {
       company: [`SolioChief/${short}/company/index.json`, `SolioShortform/${short}/company/store/a.json`, `Office/${id}/pick/company/self/matches.json`, `Office/${id}/runs/company/r1/out.txt`, `motif/${mo}/company/meta.json`, `Egress/${short}/company/consent.json`,
         `Office/${id}/tasks.json`, `Office/${id}/answers/a.json`, `Office/${id}/features/oss/dept/list.json`, `OfficeWork/${id}/note.md`, `Solio/Office/${id}/features/bizplan/oneclick/list.json`, `OfficeMail/${id}/connections.enc`, `OfficeAutoReplyMail/${id}/send-grants.enc`,
         `OfficeHandoff/${m}/chain-1/state-0000000000000001.json`, `OfficeIdeaThinking/${m}/s-1/snapshot.json`, `SolioDesign/${s}/meta.json`, `SolioCanon/${s}/canon.json`, `OfficeTaskRuns/claude-${sha(id).slice(0, 16)}-aB3dE9/request.txt`],
-      rest: [`BillingAssistant/${sha(id)}/billing.sqlite`, `Estimate/${sha(id)}/work.sqlite`, `Solio/Mentor/${sha(id)}/requests.json`, `SolioPrefs/${m}.json`, `SolioPrefs/.${m}.json.1.tmp`, `SolioWorkflowConfig/${m}.json`, `SolioSiteProbe/${m}.json`,
+      rest: [`BillingAssistant/${sha(id)}/billing.sqlite`, `BillingAssistant/${sha(id)}/Revenue/revenue.sqlite`, `BillingAssistant/${sha(id)}/Revenue/입력/자료.csv`, `Estimate/${sha(id)}/work.sqlite`, `Solio/Mentor/${sha(id)}/requests.json`, `SolioPrefs/${m}.json`, `SolioPrefs/.${m}.json.1.tmp`, `SolioWorkflowConfig/${m}.json`, `SolioSiteProbe/${m}.json`,
         `ChatGPTConnection/${sha(JSON.stringify([id, 'https://auth.openai.com', 'client-1']))}.enc`, `DraftRecovery/${sha('fp\0' + id)}.enc`, `CareNotifications/${sha('fp\0' + id)}.enc`],
     };
     Object.values(lists[id]).flat().forEach(rest => put(rest, JSON.stringify({owner: id})));

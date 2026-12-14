@@ -1,0 +1,905 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import {
+  mountRevenue,
+  validateRevenueEntry,
+  formatDecimalMoney,
+  isValidRevenueCode,
+  isValidIsoDate,
+  ENTRY_TYPES,
+  CURRENCIES,
+  PAGE_SIZE,
+  AUTO_POLL_MS,
+} from '../renderer/revenue-view.mjs';
+import { mountBillingAssistant } from '../renderer/billing-assistant-view.mjs';
+
+class FakeElement extends EventTarget {
+  constructor(tag, doc) {
+    super();
+    this.tag = String(tag).toLowerCase();
+    this.tagName = String(tag).toUpperCase();
+    this.nodeType = 1;
+    this.ownerDocument = doc;
+    this.parentElement = null;
+    this.attributes = new Map();
+    this.children = [];
+    this._text = '';
+    this.className = '';
+    this.id = '';
+    this.name = '';
+    this.type = '';
+    this._value = '';
+    this._hasExplicitValue = false;
+    this.hidden = false;
+    this.disabled = false;
+    this.open = false;
+  }
+
+  get value() {
+    if (this.tag === 'select' && !this._hasExplicitValue) {
+      const firstOpt = this.children.find(c => c.tag === 'option');
+      return firstOpt ? firstOpt.value : '';
+    }
+    return this._value;
+  }
+
+  set value(v) {
+    this._hasExplicitValue = true;
+    this._value = String(v ?? '');
+  }
+
+  setAttribute(name, val) {
+    const str = String(val);
+    this.attributes.set(name, str);
+    if (name === 'id') this.id = str;
+    if (name === 'class') this.className = str;
+    if (name === 'open') this.open = true;
+  }
+
+  getAttribute(name) {
+    if (name === 'id' && this.id && !this.attributes.has('id')) return this.id;
+    if (name === 'class' && this.className && !this.attributes.has('class')) return this.className;
+    return this.attributes.get(name) ?? null;
+  }
+
+  hasAttribute(name) {
+    return this.attributes.has(name);
+  }
+
+  removeAttribute(name) {
+    this.attributes.delete(name);
+    if (name === 'open') this.open = false;
+  }
+
+  set textContent(val) {
+    for (const child of this.children) child.parentElement = null;
+    this.children = [];
+    this._text = String(val ?? '');
+  }
+
+  get textContent() {
+    const parts = [];
+    if (this._text) parts.push(this._text);
+    for (const child of this.children) {
+      const t = child.textContent;
+      if (t) parts.push(t);
+    }
+    return parts.join(' ');
+  }
+
+  append(...nodes) {
+    for (const node of nodes) {
+      if (!node) continue;
+      if (node.parentElement) {
+        const idx = node.parentElement.children.indexOf(node);
+        if (idx >= 0) node.parentElement.children.splice(idx, 1);
+      }
+      node.parentElement = this;
+      this.children.push(node);
+    }
+  }
+
+  appendChild(node) {
+    this.append(node);
+    return node;
+  }
+
+  replaceChildren(...nodes) {
+    for (const child of this.children) child.parentElement = null;
+    this.children = [];
+    this._text = '';
+    this.append(...nodes);
+  }
+
+  get firstChild() {
+    return this.children[0] ?? null;
+  }
+
+  contains(target) {
+    let cur = target;
+    while (cur) {
+      if (cur === this) return true;
+      cur = cur.parentElement;
+    }
+    return false;
+  }
+
+  showModal() {
+    this.open = true;
+    this.setAttribute('open', '');
+  }
+
+  close() {
+    this.open = false;
+    this.removeAttribute('open');
+  }
+
+  focus() {
+    if (this.ownerDocument) this.ownerDocument.activeElement = this;
+  }
+
+  find(pred) {
+    if (pred(this)) return this;
+    for (const child of this.children) {
+      const hit = child.find(pred);
+      if (hit) return hit;
+    }
+    return null;
+  }
+
+  findAll(pred, acc = []) {
+    if (pred(this)) acc.push(this);
+    for (const child of this.children) child.findAll(pred, acc);
+    return acc;
+  }
+
+  button(label) {
+    return this.find(n => n.tag === 'button' && n.textContent.includes(label));
+  }
+
+  byAttr(name, value = undefined) {
+    return this.find(n => (value === undefined ? n.hasAttribute(name) : n.getAttribute(name) === value));
+  }
+
+  inputByName(name) {
+    return this.find(n => (n.tag === 'input' || n.tag === 'select') && n.name === name);
+  }
+}
+
+function createFakeEnv(isoNow = '2026-12-14T09:30:00.000Z') {
+  const doc = new EventTarget();
+  const win = new EventTarget();
+  doc.defaultView = win;
+  doc.hidden = false;
+  doc.activeElement = null;
+  doc.createElement = tag => new FakeElement(tag, doc);
+
+  let nowMs = new Date(isoNow).getTime();
+  win.Date = class extends Date {
+    constructor(...args) {
+      if (args.length === 0) super(nowMs);
+      else super(...args);
+    }
+  };
+
+  let timerSeq = 0;
+  const timers = new Map();
+  win.setTimeout = (fn, delay) => {
+    const id = ++timerSeq;
+    timers.set(id, { id, fn, delay });
+    return id;
+  };
+  win.clearTimeout = id => {
+    timers.delete(id);
+  };
+
+  return {
+    doc,
+    win,
+    timers,
+    createHost: () => doc.createElement('section'),
+    advance(ms) { nowMs += ms; },
+    runNextTimer() {
+      const first = timers.values().next().value;
+      if (!first) return null;
+      timers.delete(first.id);
+      first.fn();
+      return first;
+    },
+    setVisible(visible) {
+      doc.hidden = !visible;
+      doc.dispatchEvent(new Event('visibilitychange'));
+    },
+  };
+}
+
+const tick = () => new Promise(resolve => setImmediate(resolve));
+
+function pending() {
+  let resolve;
+  const promise = new Promise(done => { resolve = done; });
+  return { promise, resolve };
+}
+
+function makeSnapshot(overrides = {}) {
+  return {
+    ok: true,
+    month: '2026-12',
+    today: '2026-12-14',
+    auto: false,
+    leadDays: 7,
+    lastCheck: '2026-12-14T00:15:00.000Z',
+    totals: [
+      {
+        currency: 'KRW',
+        contract: '5000000',
+        sales: '3200000',
+        received: '2500000',
+        refunds: '200000',
+        returned: '100000',
+        credit: '150000',
+        fees: '30000',
+        expenses: '400000',
+        net: '2170000',
+        outstanding: '850000',
+        overdue: '350000',
+        balance: '2770000',
+      },
+      {
+        currency: 'USD',
+        contract: '2000.00',
+        sales: '1450.50',
+        received: '1000.25',
+        refunds: '50.00',
+        returned: '25.00',
+        credit: '49.50',
+        fees: '15.25',
+        expenses: '200.00',
+        net: '910.00',
+        outstanding: '450.25',
+        overdue: '0.00',
+        balance: '1235.25',
+      },
+    ],
+    departments: [
+      {
+        dept: '교육사업',
+        currency: 'KRW',
+        contract: '5000000',
+        sales: '3200000',
+        received: '2500000',
+        refunds: '200000',
+        returned: '100000',
+        credit: '150000',
+        fees: '30000',
+        expenses: '400000',
+        net: '2170000',
+        outstanding: '850000',
+        overdue: '350000',
+        balance: '2770000',
+      },
+    ],
+    issues: [],
+    entries: [
+      {
+        id: 'TX-101',
+        ref: 'INV-2026-01',
+        type: '매출',
+        date: '2026-12-10',
+        dept: '교육사업',
+        currency: 'KRW',
+        amount: '3550000',
+        fee: '',
+        due: '2026-12-12',
+      },
+      {
+        id: 'TX-102',
+        ref: 'INV-2026-01',
+        type: '입금',
+        date: '2026-12-11',
+        dept: '교육사업',
+        currency: 'KRW',
+        amount: '2500000',
+        fee: '30000',
+        due: '',
+      },
+    ],
+    totalEntries: 2,
+    offset: 0,
+    ...overrides,
+  };
+}
+
+test('입력 검증과 십진 통화 조판이 명세 규칙과 7종 거래 유형을 정확히 따른다', () => {
+  assert.deepEqual(ENTRY_TYPES, ['계약', '매출', '입금', '환불', '반환', '감액', '비용']);
+  assert.deepEqual(CURRENCIES, ['KRW', 'USD', 'EUR', 'JPY']);
+  assert.equal(PAGE_SIZE, 50);
+
+  assert.equal(formatDecimalMoney('3200000', 'KRW'), '₩3,200,000');
+  assert.equal(formatDecimalMoney('1450.50', 'USD'), 'US$1,450.50');
+  assert.equal(formatDecimalMoney('-250.75', 'EUR'), '-€250.75');
+  assert.equal(formatDecimalMoney('9800', 'JPY'), 'JP¥9,800');
+
+  assert.equal(isValidRevenueCode('가나다_01.A-2'), true);
+  assert.equal(isValidRevenueCode('_badStart'), false);
+  assert.equal(isValidRevenueCode('-badStart'), false);
+  assert.equal(isValidRevenueCode('a'.repeat(64)), true);
+  assert.equal(isValidRevenueCode('a'.repeat(65)), false);
+  assert.equal(isValidIsoDate('2026-02-29'), false);
+  assert.equal(isValidIsoDate('2026-12-14'), true);
+
+  // 매출은 수금 기한 필수, 수수료는 무시
+  const missingDue = validateRevenueEntry({
+    id: 'TX-1', ref: 'REF-1', type: '매출', date: '2026-12-14', dept: '', currency: 'KRW', amount: '1000', fee: '50', due: '',
+  }, '2026-12-14');
+  assert.equal(missingDue.ok, false);
+  assert.equal(missingDue.field, 'due');
+
+  // 미래 거래일 거절
+  const futureDate = validateRevenueEntry({
+    id: 'TX-1', ref: 'REF-1', type: '비용', date: '2026-12-15', dept: '일반', currency: 'KRW', amount: '1000', fee: '', due: '',
+  }, '2026-12-14');
+  assert.equal(futureDate.ok, false);
+  assert.equal(futureDate.field, 'date');
+
+  // 0 이하 금액 거절
+  const zeroAmount = validateRevenueEntry({
+    id: 'TX-1', ref: 'REF-1', type: '입금', date: '2026-12-14', dept: '일반', currency: 'USD', amount: '0.00', fee: '', due: '',
+  }, '2026-12-14');
+  assert.equal(zeroAmount.ok, false);
+  assert.equal(zeroAmount.field, 'amount');
+
+  // 반환과 감액은 부서 기본값 '일반' 적용 및 fee/due 빈 문자열 정규화
+  const returnedOk = validateRevenueEntry({
+    id: '반환_01', ref: '청구-01', type: '반환', date: '2026-12-14', dept: '   ', currency: 'KRW', amount: '100,000', fee: '999', due: '2026-12-20',
+  }, '2026-12-14');
+  assert.equal(returnedOk.ok, true);
+  assert.deepEqual(returnedOk.entry, {
+    id: '반환_01',
+    ref: '청구-01',
+    type: '반환',
+    date: '2026-12-14',
+    dept: '일반',
+    currency: 'KRW',
+    amount: '100000',
+    fee: '',
+    due: '',
+  });
+});
+
+test('결제 비서 연동: revenue API가 없으면 기존 동작을 그대로 유지하고, 있으면 결제 비서 위에 진입점을 둔다', async () => {
+  const env1 = createFakeEnv();
+  const host1 = env1.createHost();
+  const legacyView = mountBillingAssistant(host1, {
+    snapshot: async () => ({
+      ok: true,
+      totals: [],
+      alerts: [],
+      subscriptions: [{ service: 'Figma', status: 'active', currency: 'USD', amountMinor: 1500, cycle: 'monthly' }],
+    }),
+  });
+  await legacyView.show('owner-1');
+  assert.equal(host1.firstChild.textContent, '결제 비서');
+  assert.equal(host1.button('매출 관리 열기'), null);
+  assert.match(host1.textContent, /Figma/);
+  legacyView.dispose();
+
+  const env2 = createFakeEnv();
+  const host2 = env2.createHost();
+  const calls = [];
+  const combinedView = mountBillingAssistant(host2, {
+    snapshot: async () => ({
+      ok: true,
+      totals: [],
+      alerts: [],
+      subscriptions: [{ service: 'Notion', status: 'active', currency: 'KRW', amountMinor: 12000, cycle: 'monthly' }],
+    }),
+    revenue: async (action, owner, input) => {
+      calls.push({ action, owner, input });
+      return makeSnapshot({ month: input.month, offset: input.offset });
+    },
+  });
+  await combinedView.show('owner-2');
+  assert.ok(host2.firstChild.textContent.includes('매출 관리'), '매출 관리 항목이 결제 비서 위에 위치해야 한다');
+  assert.match(host2.textContent, /Notion/);
+  assert.equal(calls.length, 0, '패널을 열기 전에는 불필요한 매출 조회를 하지 않는다');
+
+  host2.button('매출 관리 열기').dispatchEvent(new Event('click'));
+  await tick();
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].action, 'snapshot');
+  assert.equal(calls[0].owner, 'owner-2');
+  combinedView.dispose();
+});
+
+test('월 선택, 50건 페이지 이동, 반환·감액 포함 합계와 PC 저장 안내가 정확히 표시된다', async () => {
+  const env = createFakeEnv('2026-12-14T09:00:00.000Z');
+  const host = env.createHost();
+  const calls = [];
+  const view = mountRevenue(host, {
+    revenue: async (action, owner, input) => {
+      calls.push({ action, owner, input });
+      return makeSnapshot({
+        month: input.month,
+        offset: input.offset,
+        totalEntries: 120,
+      });
+    },
+  });
+
+  await view.show('member-a');
+  host.button('매출 관리 열기').dispatchEvent(new Event('click'));
+  await tick();
+
+  assert.equal(view.isOpen(), true);
+  assert.deepEqual(calls[0], { action: 'snapshot', owner: 'member-a', input: { month: '2026-12', offset: 0 } });
+
+  const text = host.textContent;
+  for (const expected of [
+    '₩3,200,000',
+    '₩2,170,000',
+    '₩100,000', // returned(반환)
+    '₩150,000', // credit(감액)
+    '₩2,770,000', // balance(참고 차액)
+    'US$1,450.50',
+    'US$25.00',
+    'US$49.50',
+    '교육사업',
+    '매출양식.csv',
+    '이 PC의 같은 사용자 계정',
+    '이 PC의 내 자료 지우기',
+    '매출 전용 폴더에 넣은 CSV 원본, 내보낸 파일도 함께 지워집니다',
+    '총 120건 중 1~2건',
+  ]) {
+    assert.ok(text.includes(expected), `누락된 화면 표시: ${expected}`);
+  }
+
+  // 다음 50건 페이지 이동 -> offset: 50
+  const nextPageBtn = host.button('다음 50건');
+  assert.equal(nextPageBtn.disabled, false);
+  nextPageBtn.dispatchEvent(new Event('click'));
+  await tick();
+  assert.deepEqual(calls.at(-1), { action: 'snapshot', owner: 'member-a', input: { month: '2026-12', offset: 50 } });
+
+  // 월 변경 시 offset이 0으로 초기화됨
+  const monthInput = host.byAttr('aria-label', '조회할 연월');
+  monthInput.value = '2026-11';
+  monthInput.dispatchEvent(new Event('change'));
+  await tick();
+  assert.deepEqual(calls.at(-1), { action: 'snapshot', owner: 'member-a', input: { month: '2026-11', offset: 0 } });
+
+  view.dispose();
+});
+
+test('기한 알림은 그대로 두고 파일 오류는 잠정 표시하며 내보내기가 거절된 뒤에도 최신 자료를 보여준다', async () => {
+  const env = createFakeEnv();
+  const host = env.createHost();
+  const responses = {
+    snapshot: makeSnapshot({
+      issues: [{ kind: 'overdue', currency:'KRW', ref: 'INV-99', message: '입금기한이 10일 지났습니다.' },
+        {kind:'due', currency:'KRW', ref:'INV-101', message:'2일 뒤 입금 예정 200000 KRW'}],
+    }),
+    scan: makeSnapshot({
+      issues: [],
+      scan: { added: 2, skipped: 1, errors: ['2026-12_오류.csv 4행: 금액이 올바르지 않습니다.'] },
+    }),
+    folder: makeSnapshot(),
+    export: {
+      ok: false,
+      code: 'INVALID',
+      message: '오류 파일이 남아 있어 CSV를 내보낼 수 없습니다. 오류 파일을 먼저 정리해 주세요.',
+    },
+  };
+
+  const calls = [];
+  const view = mountRevenue(host, {
+    revenue: async (action, owner, input) => {
+      calls.push({ action, owner, input });
+      return responses[action];
+    },
+  });
+
+  await view.show('member-a');
+  await view.open();
+
+  const provisionalBanner = host.byAttr('data-rev-provisional');
+  assert.equal(provisionalBanner.hidden, true);
+  assert.doesNotMatch(host.textContent, /2026-12 잠정 집계/);
+  assert.match(host.textContent, /입금기한이 10일 지났습니다/);
+  assert.match(host.textContent, /2일 뒤 입금 예정 ₩200,000/);
+
+  // issues가 비어 있어도 scan.errors가 있으면 여전히 잠정 집계임을 알리고 파일 오류를 노출
+  host.button('지금 점검').dispatchEvent(new Event('click'));
+  await tick();
+  assert.equal(provisionalBanner.hidden, false, 'scan.errors가 있으면 잠정 집계 배너가 보여야 한다');
+  assert.match(host.textContent, /2026-12_오류\.csv 4행/);
+
+  // 입력 폴더 열기
+  host.button('입력 폴더 열기').dispatchEvent(new Event('click'));
+  await tick();
+  assert.equal(calls.at(-1).action, 'folder');
+  assert.match(host.textContent, /매출양식\.csv\(UTF-8\)/);
+
+  responses.snapshot = makeSnapshot({
+    scan: {added: 1, skipped: 2, errors: ['새오류.csv 8행 금액 오류']},
+  });
+  // 내보내는 동안 가져온 다른 정상 파일과 오류 상태는 새로 읽는다.
+  host.button('월별 CSV 내보내기').dispatchEvent(new Event('click'));
+  await tick();
+  const errorBanner = host.byAttr('data-rev-error');
+  assert.equal(errorBanner.hidden, false);
+  assert.match(errorBanner.textContent, /오류 파일이 남아 있어 CSV를 내보낼 수 없습니다/);
+  assert.match(host.textContent, /새오류\.csv 8행/);
+
+  view.dispose();
+});
+
+test('거래 추가 시 실패 후 재시도해도 거래번호(id)가 바뀌지 않고, 성공 후에만 새 번호로 바뀐다', async () => {
+  const env = createFakeEnv();
+  const host = env.createHost();
+  const addPayloads = [];
+  let addAttempt = 0;
+
+  const view = mountRevenue(host, {
+    revenue: async (action, owner, input) => {
+      if (action === 'snapshot') return makeSnapshot();
+      if (action === 'add') {
+        addAttempt += 1;
+        addPayloads.push(input.entry);
+        if (addAttempt === 1) {
+          return { ok: false, code: 'REVENUE_BUSY', message: '일시적으로 저장하지 못했습니다. 다시 눌러 주세요.' };
+        }
+        return makeSnapshot({
+          entries: [input.entry, ...makeSnapshot().entries],
+          totalEntries: 3,
+        });
+      }
+      return makeSnapshot();
+    },
+  });
+
+  await view.show('member-a');
+  await view.open();
+
+  const idInput = host.inputByName('id');
+  const initialId = idInput.value;
+  assert.ok(isValidRevenueCode(initialId), '초기 자동 생성 거래번호가 규칙을 만족해야 한다');
+
+  // 1) 필수 항목(관리번호 ref) 누락으로 프론트 검증 실패 시에도 id 불변
+  host.button('거래 저장').dispatchEvent(new Event('click'));
+  await tick();
+  assert.equal(addPayloads.length, 0);
+  assert.equal(idInput.value, initialId);
+  assert.equal(host.byAttr('data-rev-form-error').hidden, false);
+
+  // 2) 감액 거래 입력 후 본체 일시 실패 시에도 id 불변
+  const typeSelect = host.inputByName('type');
+  typeSelect.value = '감액';
+  typeSelect.dispatchEvent(new Event('change'));
+  host.inputByName('ref').value = '청구-2026-77';
+  host.inputByName('date').value = '2026-12-14';
+  host.inputByName('dept').value = '솔루션팀';
+  host.inputByName('currency').value = 'USD';
+  host.inputByName('amount').value = '120.50';
+
+  host.button('거래 저장').dispatchEvent(new Event('click'));
+  await tick();
+  assert.equal(addPayloads.length, 1);
+  assert.equal(addPayloads[0].id, initialId);
+  assert.equal(idInput.value, initialId, '저장 실패 후에도 같은 거래번호가 유지되어야 한다');
+  assert.match(host.byAttr('data-rev-error').textContent, /일시적으로 저장하지 못했습니다/);
+
+  // 3) 재시도 클릭 시 첫 시도와 정확히 동일한 거래번호(id)로 재전송되고, 성공 직후 새 번호로 갱신됨
+  host.button('거래 저장').dispatchEvent(new Event('click'));
+  await tick();
+  assert.equal(addPayloads.length, 2);
+  assert.equal(addPayloads[1].id, initialId, '재시도 시 거래번호가 바뀌면 안 된다');
+  assert.equal(addPayloads[1].type, '감액');
+  assert.equal(addPayloads[1].due, '');
+  assert.equal(addPayloads[1].fee, '');
+  assert.notEqual(idInput.value, initialId, '저장 성공 후에는 다음 거래를 위해 새 고유번호가 채워진다');
+
+  view.dispose();
+});
+
+test('행 취소(void)는 반드시 사용자 확인을 거친 뒤에만 실행된다', async () => {
+  const env = createFakeEnv();
+  const host = env.createHost();
+  const voidCalls = [];
+
+  const view = mountRevenue(host, {
+    revenue: async (action, owner, input) => {
+      if (action === 'void') {
+        voidCalls.push(input);
+        return makeSnapshot({
+          entries: makeSnapshot().entries.filter(e => e.id !== input.id),
+          totalEntries: 1,
+        });
+      }
+      return makeSnapshot();
+    },
+  });
+
+  await view.show('member-a');
+  await view.open();
+
+  // 첫 클릭은 확인 안내만 열고 본체 void를 부르지 않는다
+  host.button('행 취소').dispatchEvent(new Event('click'));
+  await tick();
+  assert.equal(voidCalls.length, 0);
+  assert.match(host.textContent, /취소 기록은 보존되며 이 거래번호는 다시 사용할 수 없습니다/);
+
+  // '유지'를 누르면 취소하지 않고 닫힌다
+  host.button('유지').dispatchEvent(new Event('click'));
+  await tick();
+  assert.equal(voidCalls.length, 0);
+  assert.equal(host.button('취소 확정'), null);
+
+  // 다시 '행 취소' 후 Escape 키를 누르면 패널은 열린 채로 확인 줄만 먼저 닫히고, 한 번 더 누르면 패널이 닫히며 열기 버튼으로 초점이 돌아간다
+  const dialog = host.byAttr('data-revenue-panel');
+  host.button('행 취소').dispatchEvent(new Event('click'));
+  assert.ok(host.button('취소 확정'));
+  dialog.dispatchEvent(Object.assign(new Event('keydown'), { key: 'Escape' }));
+  assert.equal(host.button('취소 확정'), null);
+  assert.equal(view.isOpen(), true);
+
+  // 다시 '행 취소' 후 '취소 확정'을 눌러야 void가 호출된다
+  host.button('행 취소').dispatchEvent(new Event('click'));
+  await tick();
+  host.button('취소 확정').dispatchEvent(new Event('click'));
+  await tick();
+
+  assert.equal(voidCalls.length, 1);
+  assert.deepEqual(voidCalls[0], { month: '2026-12', offset: 0, id: 'TX-101' });
+
+  dialog.dispatchEvent(Object.assign(new Event('keydown'), { key: 'Escape' }));
+  assert.equal(view.isOpen(), false);
+  assert.equal(env.doc.activeElement, host.button('매출 관리 열기'));
+
+  view.dispose();
+});
+
+test('폴더 자동 점검(settings) 활성화 시 주기적으로 최신 결과를 확인하되 작성 중인 입력은 그대로 유지한다', async () => {
+  const env = createFakeEnv();
+  const host = env.createHost();
+  const calls = [];
+  let pollSeq = 0;
+
+  const view = mountRevenue(host, {
+    revenue: async (action, owner, input) => {
+      calls.push({ action, owner, input });
+      if (action === 'settings') {
+        return makeSnapshot({ auto: input.auto, leadDays: input.leadDays });
+      }
+      pollSeq += 1;
+      return makeSnapshot({
+        auto: calls.some(c => c.action === 'settings' && c.input.auto),
+        leadDays: 14,
+        lastCheck: `2026-12-14T01:0${pollSeq}:00.000Z`,
+      });
+    },
+  });
+
+  await view.show('member-a');
+  await view.open();
+  const readsBefore = calls.length;
+  env.runNextTimer();
+  await tick();
+  assert.equal(calls.length, readsBefore, '자동 점검을 꺼 두면 같은 날에는 장부를 다시 읽지 않는다');
+  assert.equal(env.timers.size, 1, '날짜가 바뀌었는지만 확인한다');
+
+  // 잘못된 leadDays(0~30 밖) 거절 확인
+  const leadInput = host.find(n => n.tag === 'input' && n.type === 'number');
+  leadInput.value = '45';
+  host.button('알림 일수 저장').dispatchEvent(new Event('click'));
+  await tick();
+  assert.equal(calls.filter(c => c.action === 'settings').length, 0);
+  assert.match(host.byAttr('data-rev-error').textContent, /0일에서 30일/);
+
+  // 유효한 leadDays = 14와 함께 폴더 자동 점검 켜기
+  leadInput.value = '14';
+  host.button('폴더 자동 점검 켜기').dispatchEvent(new Event('click'));
+  await tick();
+
+  const settingCall = calls.find(c => c.action === 'settings');
+  assert.deepEqual(settingCall.input, { month: '2026-12', offset: 0, auto: true, leadDays: 14 });
+  assert.equal(env.timers.size, 1);
+  assert.equal([...env.timers.values()][0].delay, AUTO_POLL_MS);
+
+  // 사용자가 새 거래 폼을 작성 중인 상태 만들기
+  host.inputByName('id').value = '내가적은번호-01';
+  host.inputByName('ref').value = '작성중-관리번호';
+  host.inputByName('amount').value = '777000';
+  host.inputByName('dept').value = '신규사업';
+
+  // 주기적 타이머 발화 -> 최신 snapshot 갱신 후에도 작성 중인 폼 입력값 완벽 유지
+  env.runNextTimer();
+  await tick();
+  assert.equal(calls.at(-1).action, 'snapshot');
+  assert.equal(host.inputByName('id').value, '내가적은번호-01');
+  assert.equal(host.inputByName('ref').value, '작성중-관리번호');
+  assert.equal(host.inputByName('amount').value, '777000');
+  assert.equal(host.inputByName('dept').value, '신규사업');
+
+  // 창이 숨겨지면 타이머 정리
+  env.setVisible(false);
+  assert.equal(env.timers.size, 0);
+
+  view.dispose();
+});
+
+test('계정 전환, 로그아웃, AUTH_CHANGED·SIGN_IN_REQUIRED 시 화면·입력·타이머·늦은 이전 계정 응답을 모두 폐기한다', async () => {
+  const env = createFakeEnv();
+  const host = env.createHost();
+  const pendingReads = [];
+
+  const view = mountRevenue(host, {
+    revenue: (action, owner, input) => {
+      if (action === 'snapshot' && owner === 'alice') {
+        const p = pending();
+        pendingReads.push(p);
+        return p.promise;
+      }
+      if (action === 'scan' && owner === 'bob') {
+        return Promise.resolve({ ok: false, code: 'AUTH_CHANGED' });
+      }
+      return Promise.resolve(makeSnapshot({
+        auto: true,
+        departments: [{ ...makeSnapshot().departments[0], dept: `부서-${owner}` }],
+      }));
+    },
+  });
+
+  await view.show('alice');
+  const openAlice = view.open();
+  host.inputByName('ref').value = 'ALICE-SECRET-REF';
+  host.inputByName('amount').value = '999999';
+
+  // alice 응답이 오기 전에 bob으로 계정 전환
+  await view.show('bob');
+  assert.equal(view.isOpen(), false, '계정이 바뀌면 열려 있던 패널을 즉시 닫아야 한다');
+  assert.equal(host.inputByName('ref').value, '', '이전 계정의 작성 중 입력값을 비워야 한다');
+  assert.equal(host.inputByName('amount').value, '');
+
+  // 뒤늦게 도착한 alice의 응답이 bob 화면에 절대 섞이지 않아야 한다
+  pendingReads[0].resolve(makeSnapshot({
+    auto: true,
+    departments: [{ ...makeSnapshot().departments[0], dept: 'ALICE-ONLY-DEPT' }],
+  }));
+  await openAlice;
+  await tick();
+  assert.doesNotMatch(host.textContent, /ALICE-ONLY-DEPT|ALICE-SECRET-REF/);
+  assert.equal(env.timers.size, 0);
+
+  // bob이 패널을 열고 auto 타이머가 돌던 중 AUTH_CHANGED가 발생하면 패널·데이터·입력·타이머 모두 즉시 제거
+  await view.open();
+  assert.match(host.textContent, /부서-bob/);
+  assert.equal(env.timers.size, 1);
+  host.inputByName('ref').value = 'BOB-DRAFT';
+
+  host.button('지금 점검').dispatchEvent(new Event('click'));
+  await tick();
+
+  assert.equal(view.isOpen(), false);
+  assert.equal(env.timers.size, 0);
+  assert.equal(host.inputByName('ref').value, '');
+  assert.doesNotMatch(host.textContent, /부서-bob/);
+  assert.match(host.textContent, /계정 상태가 변경/);
+
+  await view.show(null);
+  assert.equal(host.children.length, 0);
+  view.dispose();
+});
+
+test('안전한 DOM 사용(innerHTML 미사용) 및 패널 범위 스타일 격리를 지킨다', () => {
+  const revViewSrc = fs.readFileSync(new URL('../renderer/revenue-view.mjs', import.meta.url), 'utf8');
+  const revCssSrc = fs.readFileSync(new URL('../renderer/revenue.css', import.meta.url), 'utf8');
+  const orbCssSrc = fs.readFileSync(new URL('../renderer/orb-face.css', import.meta.url), 'utf8');
+
+  assert.doesNotMatch(revViewSrc, /innerHTML|outerHTML|insertAdjacentHTML/, 'XSS 방지를 위해 innerHTML 계열을 쓰지 않는다');
+  const html = fs.readFileSync(new URL('../renderer/index.html', import.meta.url), 'utf8');
+  assert.doesNotMatch(orbCssSrc, /@import.*revenue\.css/, '묶음 빌드는 CSS 내부 @import를 지원하지 않는다');
+  assert.ok(html.includes('<link rel="stylesheet" href="./revenue.css">'), '앱 진입점에 revenue.css가 연결되어야 한다');
+  assert.match(revCssSrc, /\[data-revenue-panel\]/);
+  assert.match(revCssSrc, /tabular-nums/);
+});
+
+test('월 조회 실패와 빈 월 입력 뒤에는 화면과 내보낼 월이 어긋나지 않는다', async () => {
+  const env=createFakeEnv(), host=env.createHost(), requests=[];
+  const view=mountRevenue(host,{revenue:async(action,owner,input)=>{
+    requests.push({action,input});
+    return input.month==='2026-11'?{ok:false,code:'BUSY'}:makeSnapshot({month:input.month});
+  }});
+  await view.show('one');
+  await view.open();
+  const month=host.byAttr('aria-label','조회할 연월');
+  for(const value of ['2026-11','']){
+    month.value=value;
+    month.dispatchEvent(new Event('change'));
+    await tick();
+    const start=requests.length;
+    host.button('월별 CSV 내보내기').dispatchEvent(new Event('click'));
+    await tick();
+    for(const {action,input} of requests.slice(start)){
+      if(action==='export'){
+        assert.equal(input.month,'2026-12');
+        assert.equal(month.value,input.month);
+      }
+    }
+  }
+  view.dispose();
+});
+test('닫기와 재열기 사이에 입력 초안은 지우고 전액 입금된 매출의 날짜만으로 연체라 하지 않는다',async()=>{
+  const env=createFakeEnv(),host=env.createHost();
+  const entry={type:'매출',date:'2026-12-01',id:'I01',ref:'book',dept:'책',amount:'12.99',currency:'USD',due:'2026-12-02',fee:''};
+  const view=mountRevenue(host,{revenue:async()=>makeSnapshot({issues:[],entries:[entry,{...entry,type:'입금',id:'P01',due:''}]})});
+  await view.show('one');
+  await view.open();
+  assert.doesNotMatch(host.textContent,/기한 지남/);
+  host.inputByName('ref').value='new-order';
+  host.inputByName('amount').value='100';
+  view.close();
+  await view.open();
+  assert.equal(host.inputByName('ref').value,'');
+  assert.equal(host.inputByName('amount').value,'');
+  view.dispose();
+});
+test('자동 폴더 점검을 꺼 두어도 날짜가 바뀌면 기준일과 연체를 다시 읽는다',async()=>{
+  const env=createFakeEnv(),host=env.createHost();
+  let count=0;
+  const view=mountRevenue(host,{revenue:async()=>makeSnapshot({auto:false,today:++count===1?'2026-12-14':'2026-12-15'})});
+  await view.show('one');await view.open();
+  env.advance(86400000);
+  env.win.dispatchEvent(new Event('focus'));await tick();
+  assert.ok(count>=2);
+  assert.match(host.textContent,/2026-12-15/);
+  view.dispose();
+});
+
+test('미수 계산을 보류한 통화만 잠정 표시하고 본체의 경고를 한글로 보여 준다', async () => {
+  const env=createFakeEnv(), host=env.createHost(), snapshot=makeSnapshot();
+  snapshot.totals[0].provisional=true;
+  snapshot.totals[0].held=1;
+  snapshot.issues=[
+    {kind:'refund',currency:'KRW',ref:'KR1',message:'환불 초과'},
+    {kind:'reopened',currency:'KRW',ref:'KR2',message:'반환 금액 확인'},
+  ];
+  const view=mountRevenue(host,{revenue:async()=>snapshot});
+  await view.show('one');
+  await view.open();
+  assert.equal(host.byAttr('data-rev-provisional').hidden,false);
+  const boxes=host.findAll(n=>n.tag==='article');
+  assert.match(boxes.find(n=>n.textContent.includes('KRW')).textContent,/잠정 집계/);
+  assert.doesNotMatch(boxes.find(n=>n.textContent.includes('USD')).textContent,/잠정 집계/);
+  assert.doesNotMatch(host.textContent,/refund|reopened/);
+  view.dispose();
+});
+
+test('지난달의 다른 통화 선금은 경고만 남기고 이번 달의 원화 금액을 잠정으로 바꾸지 않는다', async () => {
+  const env=createFakeEnv(), host=env.createHost(), snapshot=makeSnapshot();
+  snapshot.totals=snapshot.totals.filter(row=>row.currency==='KRW');
+  snapshot.issues=[{kind:'unmatched',currency:'USD',ref:'OLD',message:'연결된 매출이 없는 입금입니다.'}];
+  const view=mountRevenue(host,{revenue:async()=>snapshot});
+  await view.show('one');
+  await view.open();
+  assert.match(host.textContent,/연결된 매출이 없는 입금/);
+  assert.equal(host.byAttr('data-rev-provisional').hidden,true);
+  assert.doesNotMatch(host.textContent,/2026-12 잠정 집계/);
+  assert.match(host.textContent,/회원 전체 「모두 지우기」/);
+  assert.match(host.textContent,/회사 칸을 개별로 지워도 매출 기록과 전용 폴더 파일은 유지/);
+  view.dispose();
+});
+
+test('결제 비서 로그인이 만료되면 매출 입구에도 같은 로그인 안내를 표시한다', async () => {
+  const env=createFakeEnv(), host=env.createHost();
+  const view=mountBillingAssistant(host,{
+    snapshot:async()=>({ok:false,code:'SIGN_IN_REQUIRED'}),
+    revenue:async()=>makeSnapshot(),
+  });
+  await view.show('one');
+  await tick();
+  assert.match(host.firstChild.textContent,/로그인이 필요/);
+  assert.doesNotMatch(host.firstChild.textContent,/계정 상태가 변경/);
+  view.dispose();
+});

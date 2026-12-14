@@ -6,7 +6,7 @@ const {createDataWipe} = require('./data-wipe.cjs');
 const NAMES = Object.freeze({
   chief: '솔리오 치프', shortform: '가게 숏폼', pick: 'Solio Pick', motif: '내 모티프', egress: 'AI 전송 동의 기록',
   office: '사무실과 맡긴 일', bizplan: '사업계획서', canon: '사업계획서 정본', design: '디자인실', mail: '메일 연결과 읽은 기록', handoff: '책상 정리 기록', idea: '아이디어 회의 기록',
-  mentor: '멘토 피드백', prefs: '솔리오 설정', workflow: '협업 흐름 설정', ops: '사업 자료 연결과 처리 기록', 'site-probe': '내 사이트 점검', billing: '결제 도우미', chatgpt: 'ChatGPT 연결', estimate: '견적 비서', draft: '쓰던 메모', care: '알림 설정',
+  mentor: '멘토 피드백', prefs: '솔리오 설정', workflow: '협업 흐름 설정', ops: '사업 자료 연결과 처리 기록', 'site-probe': '내 사이트 점검', billing: '결제 비서', chatgpt: 'ChatGPT 연결', estimate: '견적 비서', draft: '쓰던 메모', care: '알림 설정',
 });
 const BOTH = ['chief', 'pick', 'motif', 'egress'];
 const COMPANY = ['office', 'shortform', 'bizplan', 'canon', 'design', 'mail', 'handoff', 'idea'];
@@ -19,7 +19,7 @@ const RELOAD = '지우는 칸에서 만들던 영상과 돌던 일은 멈추고,
 function confirmText(kind, compartment, extra = []) {
   if (kind === 'member') return {
     message: '이 PC에 저장된 내 자료를 모두 지울까요?',
-    detail: [`개인 칸과 회사 칸의 자료를 함께 지웁니다.\n${listed([...BOTH, ...COMPANY, ...extra])}`, `이 계정으로 저장한 설정도 지웁니다.\n${listed(MEMBER)}`, FOLDERS, RELOAD].join('\n\n'),
+    detail: [`개인 칸과 회사 칸의 자료를 함께 지웁니다.\n${listed([...BOTH, ...COMPANY, ...extra])}`, `이 계정으로 저장한 설정도 지웁니다.\n${listed(MEMBER)}`, '매출 전용 폴더에 넣은 CSV 원본과 내보낸 파일도 함께 지웁니다.', FOLDERS, RELOAD].join('\n\n'),
     button: '모두 지우기',
   };
   if (compartment === 'company') return {

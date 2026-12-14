@@ -22,7 +22,9 @@ test('sandbox preload passes the displayed owner, opaque billing session and cha
   // 창이 뜨며 첫 계정 열쇠를 한 번 받는다
   assert.deepEqual(calls.splice(0), [['synk:auth-key']]);
   const billing = bridge.billingAssistant;
-  assert.deepEqual(Object.keys(billing).sort(), ['checkChanges','importMail','onChanged','snapshot']);
+  assert.deepEqual(Object.keys(billing).sort(), ['checkChanges','importMail','onChanged','revenue','snapshot']);
+  await billing.revenue('settings','owner',{auto:true,leadDays:3});
+  assert.deepEqual(calls.splice(0),[['synk:billing-assistant-revenue','settings','owner',{auto:true,leadDays:3}]]);
   const spoof = {authenticated:true, approved:true, accountId:'another-member', filePath:'untrusted.eml'};
   await billing.importMail(spoof);
   await billing.snapshot(spoof);

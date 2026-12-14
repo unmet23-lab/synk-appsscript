@@ -1,3 +1,5 @@
+import { mountRevenue } from './revenue-view.mjs';
+
 // Use the same four minor units as the local ledger and reuse these formatters across rows.
 const moneyFormats = new Map(['KRW', 'JPY', 'USD', 'EUR'].map(currency => [
   currency, new Intl.NumberFormat('ko-KR', {style:'currency', currency})
@@ -151,19 +153,33 @@ export function mountBillingAssistant(host, api) {
   let suspended = false;
   let lastLedgerStatus = '';
   let statusBeforeCheckError = null;
+  let revenueHost = null;
+  let revenueView = null;
+
+  const hasRevenue = () => Boolean(api && typeof api.revenue === 'function');
+
+  function ensureRevenueView() {
+    if (!revenueView && hasRevenue()) {
+      revenueHost = doc.createElement('div');
+      revenueHost.className = 'revenue-assistant-slot';
+      revenueView = mountRevenue(revenueHost, api);
+    }
+    return revenueView;
+  }
 
   function clearRefreshTimer() {
     if (refreshTimer !== null) win.clearTimeout(refreshTimer);
     refreshTimer = null;
   }
 
-  function suspendSession() {
+  function suspendSession(code = 'AUTH_CHANGED') {
     // The next manual read must verify the displayed owner and acquire a fresh cursor.
     suspended = true;
     cursor = null;
     syncWatcher();
     clearRefreshTimer();
     detailsEl.replaceChildren();
+    revenueView?.clearForAuthChange?.(code || 'AUTH_CHANGED');
   }
 
   function syncWatcher() {
@@ -215,7 +231,7 @@ export function mountBillingAssistant(host, api) {
     if (request !== gen || disposed || doc.hidden || busy) return;
     if (res?.ok && !res.unchanged) renderSnapshot(res);
     else if (sessionChanged(res?.code)) {
-      suspendSession();
+      suspendSession(res?.code);
       statusEl.textContent = errorText(res.code);
     } else if (!res?.ok && statusBeforeCheckError === null) {
       statusBeforeCheckError = statusEl.textContent;
@@ -265,6 +281,7 @@ export function mountBillingAssistant(host, api) {
     setBusy(false);
     statusEl.textContent = '';
     detailsEl.replaceChildren();
+    revenueView?.hideAndClear?.();
     host.replaceChildren();
     host.hidden = true;
   }
@@ -302,7 +319,7 @@ export function mountBillingAssistant(host, api) {
     suspended = signedOut;
     setBusy(false, prefix, {skipRollover: signedOut});
     if (!res?.ok) {
-      if (signedOut) suspendSession();
+      if (signedOut) suspendSession(res?.code);
       else if (!cursor && res?.retryCursor) cursor = res.retryCursor;
       if (!signedOut && cursor) statusBeforeCheckError = prefix || lastLedgerStatus;
       const msg = errorText(res?.code);
@@ -359,7 +376,7 @@ export function mountBillingAssistant(host, api) {
     }
     if (!res?.ok) {
       const signedOut = sessionChanged(res?.code);
-      if (signedOut) suspendSession();
+      if (signedOut) suspendSession(res?.code);
       statusEl.textContent = errorText(res?.code);
       setBusy(false, statusEl.textContent, {skipRollover: signedOut});
       return;
@@ -386,7 +403,9 @@ export function mountBillingAssistant(host, api) {
     show(ownerOrNull) {
       if (disposed) return Promise.resolve();
       const key = ownerKey(ownerOrNull);
-      if (!hasBridge() || !key) {
+      const bridgeOn = hasBridge();
+      const revenueOn = hasRevenue();
+      if ((!bridgeOn && !revenueOn) || !key) {
         if (!host.hidden || activeOwner) hideAndClear();
         return Promise.resolve();
       }
@@ -395,9 +414,19 @@ export function mountBillingAssistant(host, api) {
       lastLedgerStatus = '';
       cursor = null;
       suspended = false;
-      if (host.firstChild !== heading) host.replaceChildren(heading, guide, actions, statusEl, detailsEl);
+      const rev = revenueOn ? ensureRevenueView() : null;
+      if (!revenueOn) revenueView?.hideAndClear?.();
+      if (bridgeOn && rev) {
+        host.replaceChildren(revenueHost, heading, guide, actions, statusEl, detailsEl);
+      } else if (bridgeOn) {
+        if (host.firstChild !== heading) host.replaceChildren(heading, guide, actions, statusEl, detailsEl);
+      } else if (rev) {
+        host.replaceChildren(revenueHost);
+      }
       host.hidden = false;
       detailsEl.replaceChildren();
+      const revShown = rev ? rev.show(key) : Promise.resolve();
+      if (!bridgeOn) return revShown;
       const loaded = loadSnapshot();
       checkForUpdates();
       return loaded;
@@ -409,6 +438,7 @@ export function mountBillingAssistant(host, api) {
       rereadBtn.removeEventListener('click', onReread);
       doc.removeEventListener?.('visibilitychange', checkForUpdates);
       win?.removeEventListener('focus', checkForUpdates);
+      revenueView?.dispose?.();
       hideAndClear();
     },
   };

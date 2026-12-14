@@ -51,6 +51,8 @@ test('회사 칸 지우기: 묻고, 새로고침하고, 그 회원의 회사 몫
 
 test('확인 창은 회사 칸이면 일감 전부가 지워진다는 것, 부서 폴더 파일은 남는다는 것, 창을 새로 띄운다는 것을 밝힌다', () => {
   const company = confirmText('compartment', 'company').detail, all = confirmText('member', null).detail, own = confirmText('compartment', 'personal').detail;
+  assert.match(all, /CSV 원본과 내보낸 파일/);
+  assert.doesNotMatch(company + own, /CSV 원본/);
   assert.match(company, /사무실에 맡긴 일과 결과는 하나도 남기지 않고 모두 지웁니다/);
   for (const text of [company, all]) assert.match(text, /부서로 고른 폴더의 파일은 앱 밖에 있어 지우지 않습니다/);
   for (const text of [company, all, own]) assert.match(text, /이 창을 새로 띄웁니다/);
