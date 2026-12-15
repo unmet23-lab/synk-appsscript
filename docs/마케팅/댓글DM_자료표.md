@@ -100,7 +100,7 @@ unmet23@gmail.com의 [SYNK_댓글DM_자료](https://drive.google.com/drive/folde
 |---|---|---|---|---|---|---|
 | `yuhobuilds-manual-live-20261008` · **`D0003`** | @yuhobuilds | [AI한테 한 줄 시켰더니](https://www.instagram.com/reel/DeMSHfwK5Iz/) | `매뉴얼` | 프로그램: [내 AI 직원 매뉴얼 만들기](https://synk.im/builds/) → [/builds/manual/](https://synk.im/builds/manual/) | 첫 안내 DM의 자료명·`D0003` 확인 → 코드 답장, 해당 첫 안내의 정확한 인용 답장 또는 선택 안내 버튼 → 자료 링크 1회. 팔로우 조건 없음. `중단`으로 후속 발송 억제 | 기존 릴스 1개 운영 ON. 이전 키워드 흐름은 실수신·중단 확인, 새 자료 선택 흐름은 합성 검증 완료·실수신 미시험. 일반 시청자 전체 지원과 Advanced 승인까지 확인한 것은 아님 |
 
-10-07 초안 ID `yuhobuilds-manual-20261007`는 과거 준비 기록으로 보존하며 LIVE ID와 혼용하지 않는다. 초기 비교·설계는 [실행안](댓글DM_자동화_실행안_20261007.md), 현재 서버 설정·승인·시각별 증거는 [운영 문서](../../../SYNK-talk/docs/synkbrief_DM.md)를 따른다.
+10-07 초안 ID `yuhobuilds-manual-20261007`는 과거 준비 기록으로 보존하며 LIVE ID와 혼용하지 않는다. 초기 비교와 설계는 10월 7일 기록이다. 현재 서버 설정·승인·시각별 증거는 [운영 문서](../../../SYNK-talk/docs/synkbrief_DM.md)를 따른다.
 
 [서버 자료 목록](../../../SYNK-talk/docs/synkbrief-catalog.md)의 10-08 21:35 KST 조회 당시에는 등록 3행 중 운영 1개였다. 이후 A/B 시험을 더한 설정은 총 5개이며 `D0001`·`D0002`는 만료, AI 직원 매뉴얼 `D0003`만 운영 ON, 시험 `D0004`·`D0005`는 OFF·보관 상태다. 목록 파일 자체의 최신 DB 조회 시각도 함께 확인한다. 새 자료는 새 캠페인으로 등록하면 고유 자료 코드가 자동 생성된다. 활성화 전 게시물·자료 제목·내용·해당 자료의 고유 URL을 서로 대조한다.
 

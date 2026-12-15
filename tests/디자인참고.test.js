@@ -812,13 +812,28 @@ test('GA2 · GA10 판단파일고치기는 워크스페이스판단.잠금.sqlit
   올리기모듈.제외목록쓰기(보관함, { deletedSourceIds: [], skippedSourceIds: [], exclusionsSeq: 1 });
   assert.equal(판단읽기(보관함).design.exclusionsSeq, 1);
   // 다른 프로세스가 잠금을 쥐고 있으면 42번 쓰기는 기다렸다가 풀린 뒤에 쓴다
-  const 쥠 = spawn(process.execPath, ['-e', `const { DatabaseSync } = require('node:sqlite'); const db = new DatabaseSync(${JSON.stringify(db파일)}); db.exec('BEGIN IMMEDIATE'); process.stdout.write('쥠'); Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 600); db.exec('COMMIT'); db.close();`], { stdio: ['ignore', 'pipe', 'inherit'] });
-  await new Promise((r) => 쥠.stdout.once('data', r));
+  const 남 = new DatabaseSync(db파일);
+  남.exec('BEGIN IMMEDIATE');
   let 끝남 = false;
-  const 기다림 = 제외자식(보관함, 42).then(() => { 끝남 = true; });
-  await new Promise((r) => setTimeout(r, 300));
-  assert.equal(끝남, false, '잠금이 풀릴 때까지 기다린다');
-  assert.equal(판단읽기(보관함).design.exclusionsSeq, 1);
+  const 준비 = Promise.withResolvers();
+  const 자식 = spawn(process.execPath, ['-e', `
+    const 모듈 = require(${JSON.stringify(워크스페이스모듈길)});
+    process.stdout.write('ready');
+    모듈.제외목록쓰기(${JSON.stringify(보관함)}, { deletedSourceIds: [], skippedSourceIds: ['s42'], exclusionsSeq: 42 });
+  `], { stdio: ['ignore', 'pipe', 'inherit'] });
+  자식.stdout.once('data', 준비.resolve);
+  const 기다림 = require('node:events').once(자식, 'close').then(([끝]) => {
+    끝남 = true;
+    assert.equal(끝, 0);
+  });
+  try {
+    await Promise.race([준비.promise, 기다림]);
+    await Promise.race([기다림, new Promise((r) => setTimeout(r, 300))]);
+    assert.equal(끝남, false, '잠금이 풀릴 때까지 기다린다');
+    assert.equal(판단읽기(보관함).design.exclusionsSeq, 1);
+  } finally {
+    남.close(); // 자식의 시작이 늦어져도 검사하기 전에는 잠금을 놓지 않는다
+  }
   await 기다림;
   assert.equal(판단읽기(보관함).design.exclusionsSeq, 42);
   // 41번 · 42번이 겹쳐 여러 번 돌아도 42번 목록은 41번으로 되돌아가지 않는다
@@ -1039,7 +1054,6 @@ test('r4 GA1 · GA5 같은 날 수락판(t1) 뒤 더 늦은 회차(t2)의 업로
 });
 
 test('r4 GA2 다른 연결이 .판상태.sqlite에 BEGIN IMMEDIATE를 쥔 사이 판파일쓰기가 기다리다 세션이 A→B(또는 로그아웃)로 바뀌면, 잠금이 풀려도 A의 답을 SQLite에도 판.json에도 쓰지 않는다', async (t) => {
-  const 잠깐 = (ms) => new Promise((r) => setTimeout(r, ms));
   const 행있나 = (db파일) => {
     const db = new DatabaseSync(db파일);
     try { return Boolean(db.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'board_state'").get()) && Boolean(db.prepare('SELECT 1 FROM board_state WHERE id = 1').get()); } finally { db.close(); }
@@ -1051,15 +1065,29 @@ test('r4 GA2 다른 연결이 .판상태.sqlite에 BEGIN IMMEDIATE를 쥔 사이
     const 남 = new DatabaseSync(db파일);
     남.exec('BEGIN IMMEDIATE');
     let 세션 = 'sess-A', 확인수 = 0, 끝남 = false;
-    const 쓰기 = 디.판파일쓰기(폴더, [{ id: 'A의 답' }], { 회차시각: tA, 수락됨: true, 허용세션ID: 'sess-A', 세션확인: async () => { 확인수 += 1; return 세션; } })
-      .finally(() => { 끝남 = true; });
-    await 잠깐(80);
-    assert.equal(끝남, false, '잠금이 풀릴 때까지 기다린다');
-    assert.ok(확인수 >= 2, '기다리는 동안 이벤트 루프를 막지 않고 세션을 거듭 본다');
-    세션 = 다음세션; // 잠금을 기다리는 사이 바뀐다
-    await 잠깐(40);
-    남.exec('COMMIT');
-    남.close();
+    const 재확인 = Promise.withResolvers();
+    const 쓰기 = 디.판파일쓰기(폴더, [{ id: 'A의 답' }], { 회차시각: tA, 수락됨: true, 허용세션ID: 'sess-A', 세션확인: async () => {
+      if (++확인수 === 2) 재확인.resolve();
+      return 세션;
+    } }).finally(() => { 끝남 = true; });
+    try {
+      // 먼저 끝나거나 잠금 한도를 넘기면 쓰기의 실패를 그대로 받는다.
+      await Promise.race([재확인.promise, 쓰기.then(() => assert.fail('잠금이 풀리기 전에 끝났다'))]);
+      await new Promise((r) => setImmediate(r));
+      assert.ok(확인수 >= 2, '기다리는 동안 이벤트 루프를 막지 않고 세션을 거듭 본다');
+      assert.equal(끝남, false, '잠금이 풀릴 때까지 기다린다');
+      assert.equal(행있나(db파일), false, '1단계 기록은 아직 잠금을 기다린다');
+      assert.equal(fs.existsSync(path.join(폴더, '판.json')), false, '잠금을 잡기 전에 내보내지 않는다');
+      if (다음세션 !== 세션) {
+        const 변경전 = 확인수;
+        세션 = 다음세션;
+        await 쓰기;
+        assert.ok(확인수 > 변경전, '잠금을 놓기 전에 변경된 세션을 읽었다');
+      }
+      남.exec('COMMIT');
+    } finally {
+      남.close();
+    }
     const 결과 = await 쓰기;
     if (다음세션 === 'sess-A') {
       assert.deepEqual(결과, 이긴것, '세션이 그대로면 잠금이 풀린 뒤 쓴다');
@@ -1084,17 +1112,24 @@ test('r4 GA4 · GA6 42번 목록을 A의 구버전 POST(T1.5) 전에 받았어�
   const 보관함 = 디자인보관함(t, ['a', 'x']);
   const 목록42 = { deletedSourceIds: [], skippedSourceIds: ['awwwards:x'], exclusionsSeq: 42 };
   const db파일 = path.join(보관함, 올리기모듈.판단잠금파일);
-  // 다른 프로세스가 판단 잠금을 쥐고 있다. 그 프로세스는 잠금을 쥔 사이(150ms 뒤) 회차 A의 구버전 POST 요청시각 T1.5를 찍는다
-  const 쥠 = spawn(process.execPath, ['-e', `const { DatabaseSync } = require('node:sqlite'); const db = new DatabaseSync(${JSON.stringify(db파일)}); db.exec('BEGIN IMMEDIATE'); process.stdout.write('쥠\\n');
-    const 쉼 = (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms); 쉼(150); const T15 = new Date().toISOString(); 쉼(150);
-    db.exec('COMMIT'); db.close(); process.stdout.write(T15 + '\\n');`], { stdio: ['ignore', 'pipe', 'inherit'] });
+  // 자식이 잠금을 쥔 뒤 부모가 T1을 기록해야 구버전 요청 시각 T1.5를 찍을 수 있다.
+  const 쥠 = spawn(process.execPath, ['-e', `const { DatabaseSync } = require('node:sqlite'); const db = new DatabaseSync(${JSON.stringify(db파일)});
+    db.exec('BEGIN IMMEDIATE');
+    process.stdin.once('data', () => {
+      const 쉼 = (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
+      쉼(150); const T15 = new Date().toISOString(); 쉼(150);
+      db.exec('COMMIT'); db.close(); process.stdout.write(T15 + '\\n');
+    });
+    process.stdin.resume(); process.stdout.write('ready\\n');`], { stdio: ['pipe', 'pipe', 'inherit'] });
+  const 준비 = Promise.withResolvers();
   let 나옴 = '';
-  const 다나옴 = new Promise((r) => { 쥠.stdout.on('data', (d) => { 나옴 += d; }); 쥠.on('exit', () => r()); });
-  await new Promise((r) => { const 봄 = () => (나옴.includes('쥠') ? r() : setTimeout(봄, 2)); 봄(); });
-  // T1: 42번 목록을 받는다. 저장은 잠금을 기다렸다가 T2에 적힌다(응답시각을 주지 않는 운영 길). 기다리는 사이 A가 T1.5에 요청을 보낸다
+  쥠.stdout.setEncoding('utf8').on('data', (d) => { 나옴 += d; if (나옴.includes('ready\n')) 준비.resolve(); });
+  const 다나옴 = require('node:events').once(쥠, 'close');
+  await Promise.race([준비.promise, 다나옴.then(() => assert.fail('판단 잠금을 잡지 못했다'))]);
   const T1 = new Date().toISOString();
+  await new Promise((r, reject) => 쥠.stdin.end('T1', (err) => err ? reject(err) : r()));
   올리기모듈.디자인응답쓰기(보관함, { 목록: 목록42 });
-  await 다나옴;
+  assert.equal((await 다나옴)[0], 0);
   const T15 = 나옴.trim().split('\n').at(-1);
   assert.ok(Date.parse(T1) < Date.parse(T15), `T1(${T1}) < T1.5(${T15})`);
   let 칸 = 판단읽기(보관함).design;
@@ -1189,26 +1224,33 @@ test('r5 GA3 · GA6 수락 → --올리지않음 → 503이면 로컬판(판.jso
 });
 
 test('r5 GA4 1단계 기록 뒤 2단계 내보내기 잠금을 기다리는 사이 세션이 A→B로 바뀌면 판.json을 쓰지 않고 세션바뀜으로 멈추며, 그 뒤 B · 로그아웃 상태의 맞추기도 A의 행을 내보내지 않는다', async (t) => {
-  const 잠깐 = (ms) => new Promise((r) => setTimeout(r, ms));
   const 폴더 = path.join(임시보관함(t), 디자인날);
   fs.mkdirSync(폴더, { recursive: true });
   const db파일 = path.join(폴더, 디.판상태파일);
   let 세션 = 'sess-A', 확인수 = 0, 남 = null, 끝남 = false;
+  const 재확인 = Promise.withResolvers();
   const 쓰기 = 디.판파일쓰기(폴더, [{ id: 'A의 답' }], { 회차시각: tB, 수락됨: true, 허용세션ID: 'sess-A', 세션확인: async () => {
     확인수 += 1;
-    // 두 번째 확인 = 2단계 첫 시도 직전(1단계는 이미 커밋됐다). 이때 남이 판상태 잠금을 쥔다
+    // 두 번째 확인은 1단계 커밋 뒤, 세 번째 확인은 2단계 잠금 획득 실패 뒤에 온다.
     if (확인수 === 2) { 남 = new DatabaseSync(db파일); 남.exec('BEGIN IMMEDIATE'); }
+    if (확인수 === 3) 재확인.resolve();
     return 세션;
   } }).finally(() => { 끝남 = true; });
-  await 잠깐(80);
-  assert.equal(끝남, false, '2단계 잠금을 기다린다');
-  assert.ok(확인수 >= 3, '2단계를 기다리는 동안에도 세션을 거듭 본다');
-  assert.deepEqual([판상태(폴더).run_at, 판상태(폴더).accepted], [tB, 1], '1단계 기록은 이미 커밋됐다');
-  assert.equal(fs.existsSync(path.join(폴더, '판.json')), false, '2단계는 아직 잠금을 기다린다');
-  세션 = 'sess-B';
-  await 잠깐(40);
-  남.exec('ROLLBACK');
-  남.close();
+  try {
+    await Promise.race([재확인.promise, 쓰기.then(() => assert.fail('2단계 잠금이 풀리기 전에 끝났다'))]);
+    await new Promise((r) => setImmediate(r));
+    assert.equal(끝남, false, '2단계 잠금을 기다린다');
+    assert.ok(확인수 >= 3, '2단계를 기다리는 동안에도 세션을 거듭 본다');
+    assert.deepEqual([판상태(폴더).run_at, 판상태(폴더).accepted], [tB, 1], '1단계 기록은 이미 커밋됐다');
+    assert.equal(fs.existsSync(path.join(폴더, '판.json')), false, '2단계는 아직 잠금을 기다린다');
+    const 변경전 = 확인수;
+    세션 = 'sess-B';
+    await 쓰기;
+    assert.ok(확인수 > 변경전, '내보내기 잠금을 놓기 전에 세션 B를 읽었다');
+    남.exec('ROLLBACK');
+  } finally {
+    남?.close();
+  }
   assert.deepEqual(await 쓰기, { 썼음: true, 내보냄: false, 까닭: '세션바뀜' });
   assert.equal(fs.existsSync(path.join(폴더, '판.json')), false, 'A의 답은 판.json에 없다');
   const 행db = new DatabaseSync(db파일);
