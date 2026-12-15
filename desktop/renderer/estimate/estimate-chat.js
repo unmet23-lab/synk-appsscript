@@ -7,11 +7,11 @@
     ['size', '크기'], ['count', '수량'], ['lettering', '레터링 문구']
   ];
   const T = {
-    lead: '외부 채널 연동 없이 PC에서만 처리합니다. 복사한 글이나 캡처 한 장을 직접 넣어 정리하세요. 초안, 원문, 이미지, 고객명은 저장하지 않습니다.',
+    lead: '외부 채널 연동 없이 PC에서만 처리합니다. 복사한 글이나 캡처 한 장을 직접 넣어 정리하세요. 초안, 원문, 이미지, 손님 이름은 저장하지 않습니다.',
     reading: 'PC에서 글자를 읽는 중입니다.',
     ocrCheck: '글자를 다 읽었습니다. 확인 후 정리를 눌러야 정리됩니다.',
     hasText: '입력칸에 이전 주문 글이 있어 캡처를 받지 않았습니다. 새 주문을 눌러 비운 뒤 넣어 주세요.',
-    pasteHere: '캡처는 고객 주문 입력칸에 붙여넣거나 캡처 1장 선택으로만 넣을 수 있습니다.',
+    pasteHere: '캡처는 손님 주문 입력칸에 붙여넣거나 캡처 1장 선택으로만 넣을 수 있습니다.',
     reviewed: '6항목을 정리했습니다. 검토가 필요해 답장 초안은 만들지 않았습니다.',
     noDraft: '6항목을 정리했습니다. 이번에는 답장 초안이 없습니다.',
     staleLoaded: '기준이 바뀌어 이전 결과와 편집을 닫고 새로 불러왔습니다. 새 기준을 직접 확인한 뒤 다시 진행해 주세요.',
@@ -21,7 +21,7 @@
     organized: '6항목과 빠진 내용, 확인할 점, 초안을 정리했습니다.',
     review: '아래 내용을 확인한 뒤 다시 정리해 주세요.',
     money: '금액은 임의로 계산하지 않습니다. 예약, 발송, 장부 연동 없이 초안만 돕습니다.',
-    noAuto: '고객 말이나 AI 결과로 공방 기준이 자동 저장되지 않습니다.',
+    noAuto: '손님 말이나 AI 결과로 공방 기준이 자동 저장되지 않습니다.',
     saved: '숫자 기준(준비 시간, 무료 글자 수)만 저장했습니다.',
     file: 'PNG나 JPEG 한 장만 넣을 수 있습니다. 크기나 용량 제한을 넘으면 줄여서 넣어 주세요.',
     ocrNo: '이 PC는 한국어 글자 읽기를 지원하지 않습니다. 주문 글을 직접 붙여넣어 주세요.',
@@ -75,7 +75,7 @@
     const r = {};
     r.root = el('details', 'scx', null, { id: 'scx-tool' });
     const head = el('summary');
-    head.append(el('span', 'scx-title', '카톡·인스타 주문 정리'), el('span', 'scx-badge', '메일 연결 없이 사용 가능'));
+    head.append(el('span', 'scx-title', '카톡과 인스타 주문 정리'), el('span', 'scx-badge', '메일 연결 없이 사용 가능'));
     r.status = el('p', 'scx-status', null, { role: 'status', 'aria-live': 'polite' });
     r.alert = el('p', 'scx-warn scx-err', null, { role: 'alert' });
 
@@ -94,7 +94,7 @@
     r.onceOff = btn('이번만 해제');
     r.onceBox = el('div', 'scx-warn');
     r.onceBox.append(r.onceText, row(r.onceOff));
-    r.order.append(el('h3', null, '고객 주문 입력', { id: 'scx-order-h' }), r.text, r.count, r.ocrNote,
+    r.order.append(el('h3', null, '손님 주문 입력', { id: 'scx-order-h' }), r.text, r.count, r.ocrNote,
       row(r.pick, r.read), r.imageInfo, r.onceBox, row(r.go, r.reset), r.file);
 
     r.out = el('section', 'scx-panel', null, { 'aria-labelledby': 'scx-out-h' });
@@ -832,6 +832,13 @@
   }
 
   function place(root) {
+    // 견적 비서의 「메신저 주문」 자리가 있으면 그 안에 펼쳐 둔다.
+    const host = document.getElementById('scx-host');
+    if (host) {
+      if (R.root.parentNode !== host) host.append(R.root);
+      R.root.open = true;
+      return;
+    }
     const shell = root.querySelector('.shell');
     if (!shell) {
       root.prepend(R.root);

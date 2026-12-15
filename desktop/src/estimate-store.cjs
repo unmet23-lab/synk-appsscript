@@ -162,7 +162,7 @@ function openVault({root,owner,safe,now=Date.now,checkWrite=()=>{},commitWrite=c
     return candidates.map(({messageId,at,subject,ref})=>{
       const readId='original-'+fingerprint([thread.boxId,thread.id,thread.evidenceId,messageId,at,ref]);
       const folder=ref.folder.toUpperCase()==='INBOX' ? '받은메일함' : ref.folder;
-      return {readId,label:folder+' · '+subject,subject,ref};
+      return {readId,label:folder+', '+subject,subject,ref};
     });
   }
   function effectiveThread(thread){

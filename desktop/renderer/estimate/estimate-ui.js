@@ -86,7 +86,7 @@
     if (st === 'review') return '직접 확인';
     if (st === 'waiting') return '회신 대기';
     if (st === 'done') return '완료';
-    return '자동·스팸';
+    return '자동 안내';
   }
 
   function isHandoffFinished(item) {
@@ -326,8 +326,8 @@
     var api = hasLiveApi ? window.solioEstimate : (hasPortableDemo ? window.solioEstimateDemo : null);
     if (!api) {
       clearNode(root);
-      var unavailableWrap = el('div', 'shell');
-      unavailableWrap.appendChild(el('p', 'notice', '견적 비서를 열지 못했어요. 솔리오에서 다시 열어 주세요.'));
+      var unavailableWrap = el('div', 'app-fail');
+      unavailableWrap.appendChild(el('p', '', '견적 비서를 열지 못했습니다. 솔리오에서 다시 열어 주세요.'));
       root.appendChild(unavailableWrap);
       return;
     }
@@ -348,11 +348,15 @@
         hasMore: false,
         scanning: false
       },
+      loaded: false,
       activeTab: 'mail',
+      sheet: false,
       pendingScan: false,
       busyCount: 0,
       noticeText: '',
       noticeError: false,
+      selectedThreadId: null,
+      openEvidence: {},
       selectedBoxId: null,
       confirmDisconnectBoxId: null,
       connectForm: {
@@ -362,90 +366,285 @@
       },
       renderedConnectKey: '',
       openBuckets: {
-        review: false,
+        review: true,
         waiting_done: false,
         excluded: false
       },
+      openSaved: null,
       openHandoffDocs: {},
       quoteThreadId: null,
+      quoteView: 'thread',
+      quoteOrphanId: null,
       quoteThreadCache: {},
       quoteForms: {},
       jobFormOpen: false,
       jobForm: createEmptyJobForm(),
       handoffThreadId: null,
+      handoffMode: 'item',
+      handoffItemId: null,
       handoffThreadCache: {},
       handoffForms: {},
       handoffFilter: 'all'
     };
 
+    // 메신저 주문 칸은 실제 솔리오 창에서만 연다(예시 화면에는 주문 정리 도구가 붙지 않는다).
+    var hasOrderTab = hasLiveApi && !(api.demo === true || api.isDemo === true || api.mode === 'demo');
+    var TAB_ORDER = ['mail', 'quote', 'handoff', 'order', 'connections'];
+    var TAB_INFO = {
+      mail: { l: '답장할 메일', s: '메일' },
+      quote: { l: '견적', s: '견적' },
+      handoff: { l: '직원 인계', s: '인계' },
+      order: { l: '메신저 주문', s: '주문' },
+      connections: { l: '메일 연결', s: '연결' }
+    };
+    var SVG_NS = 'http://www.w3.org/2000/svg';
+    var ICONS = {
+      search: 'M7 12A5 5 0 1 0 7 2a5 5 0 0 0 0 10zM10.6 10.6L14 14',
+      down: 'M4 6l4 4 4-4',
+      up: 'M4 10l4-4 4 4',
+      left: 'M10 3L5 8l5 5',
+      plus: 'M8 3v10M3 8h10'
+    };
+
+    function icon(name) {
+      var svg = document.createElementNS(SVG_NS, 'svg');
+      svg.setAttribute('viewBox', '0 0 16 16');
+      svg.setAttribute('class', 'i');
+      svg.setAttribute('aria-hidden', 'true');
+      var path = document.createElementNS(SVG_NS, 'path');
+      path.setAttribute('d', ICONS[name] || '');
+      svg.appendChild(path);
+      return svg;
+    }
+
     var refs = {
-      shell: el('div', 'shell'),
-      topRegion: el('header', 'section'),
-      connectionsView: el('div', ''),
-      mailView: el('div', ''),
-      quoteView: el('div', ''),
-      handoffView: el('div', ''),
+      shell: el('div', 'app'),
+      topRegion: el('header', 'a-head'),
+      tabsNav: el('nav', 'tabs'),
+      tabButtons: {},
+      body: el('div', 'a-body'),
+      footRegion: el('footer', 'a-foot'),
+      toast: el('div', 'toast'),
+      sheetTops: {},
+
+      mailView: el('section', 'view'),
+      quoteView: el('section', 'view'),
+      handoffView: el('section', 'view'),
+      orderView: el('section', 'view one'),
+      connectionsView: el('section', 'view'),
+
+      mailList: el('div', 'pane p-list'),
+      mailDetail: el('div', 'pane p-detail'),
+      quoteList: el('div', 'pane p-list'),
+      quoteDetail: el('div', 'pane p-detail'),
+      handoffListPane: el('div', 'pane p-list'),
+      handoffDetail: el('div', 'pane p-detail'),
+      connList: el('div', 'pane p-list'),
+      connDetail: el('div', 'pane p-detail'),
+      orderPane: el('div', 'pane p-one'),
+      orderFallback: null,
+
+      threadsRegion: el('div', ''),
+      mailDetailRegion: el('div', ''),
 
       boxesListRegion: el('div', ''),
-      boxConnectWrapper: el('section', 'section'),
+      boxDetailRegion: el('div', ''),
+      boxConnectWrapper: el('div', 'd-wrap'),
       boxConnectHeader: el('div', ''),
-      boxConnectProviderRow: el('div', 'actions'),
+      boxConnectProviderRow: el('div', 'seg'),
       boxConnectBody: el('div', ''),
       naverPasswordInput: null,
       connectSubmitBtn: null,
-      threadsRegion: el('div', ''),
 
-      quoteThreadsRegion: el('section', 'section'),
-      quoteJobsRegion: el('section', 'section'),
-      jobFormSection: el('section', 'section'),
-      jobSubmitBtn: null,
-      quoteEditorSection: el('section', 'section'),
+      quoteThreadsRegion: el('div', ''),
+      quoteSavedRegion: el('div', ''),
+      quoteDetailWrap: el('div', 'd-wrap'),
       quoteFormHeader: el('div', ''),
+      quotesListRegion: el('div', ''),
+      quoteCalc: el('div', ''),
+      quoteJobsRegion: el('section', 'd-sec'),
+      jobFormSection: el('div', 'd-sub'),
+      jobSubmitBtn: null,
       quoteFormFields: el('div', ''),
       quoteSubmitBtn: null,
-      quotesListRegion: el('section', 'section'),
 
-      handoffPickerRegion: el('section', 'section'),
-      handoffEditorSection: el('section', 'section'),
+      handoffListRegion: el('div', ''),
+      handoffPickerRegion: el('div', ''),
+      handoffItemRegion: el('div', ''),
+      handoffEditorSection: el('div', 'd-wrap'),
       handoffFormHeader: el('div', ''),
       handoffFormFields: el('div', ''),
-      handoffSubmitBtn: null,
-      handoffListRegion: el('section', 'section')
+      handoffSubmitBtn: null
     };
 
-    refs.boxConnectWrapper.appendChild(refs.boxConnectHeader);
-    refs.boxConnectWrapper.appendChild(refs.boxConnectProviderRow);
-    refs.boxConnectWrapper.appendChild(refs.boxConnectBody);
+    function makeSheetTop(tab) {
+      var top = el('div', 'sheet-top');
+      var back = el('button', 'back');
+      back.type = 'button';
+      back.appendChild(icon('left'));
+      back.appendChild(document.createTextNode('목록'));
+      back.addEventListener('click', function () { setSheet(false, true); });
+      var nav = el('div', 's-nav');
+      var count = el('span', 'n', '');
+      var prev = el('button', 'nv');
+      prev.type = 'button';
+      prev.setAttribute('aria-label', '이전 항목');
+      prev.appendChild(icon('up'));
+      prev.addEventListener('click', function () { moveRow(-1); });
+      var next = el('button', 'nv');
+      next.type = 'button';
+      next.setAttribute('aria-label', '다음 항목');
+      next.appendChild(icon('down'));
+      next.addEventListener('click', function () { moveRow(1); });
+      nav.appendChild(count);
+      nav.appendChild(prev);
+      nav.appendChild(next);
+      top.appendChild(back);
+      top.appendChild(nav);
+      refs.sheetTops[tab] = { node: top, count: count, prev: prev, next: next };
+      return top;
+    }
 
-    refs.connectionsView.appendChild(refs.boxConnectWrapper);
-    refs.connectionsView.appendChild(refs.boxesListRegion);
+    function buildHead() {
+      var id = el('div', 'a-id');
+      var orb = el('span', 'orb');
+      orb.setAttribute('aria-hidden', 'true');
+      orb.appendChild(el('i'));
+      orb.appendChild(el('i'));
+      id.appendChild(orb);
+      id.appendChild(el('span', 'a-logo', 'SOLIO'));
+      id.appendChild(el('span', 'a-name', '견적 비서'));
+      if (isDemoMode()) id.appendChild(el('span', 'a-demo', '예시 화면'));
+      refs.topRegion.appendChild(id);
 
-    refs.mailView.appendChild(refs.threadsRegion);
+      refs.tabsNav.setAttribute('aria-label', '견적 비서 자리');
+      TAB_ORDER.forEach(function (tab) {
+        if (tab === 'order' && !hasOrderTab) return;
+        var b = el('button', 'tab');
+        b.type = 'button';
+        b.dataset.tab = tab;
+        if (tab === 'connections') b.id = 'connections';
+        b.appendChild(el('span', 'l', TAB_INFO[tab].l));
+        b.appendChild(el('span', 's', TAB_INFO[tab].s));
+        var dot = el('span', 'dot');
+        dot.hidden = true;
+        b.appendChild(dot);
+        b.addEventListener('click', function () { switchTab(tab, 'tab'); });
+        refs.tabButtons[tab] = b;
+        refs.tabsNav.appendChild(b);
+      });
+      refs.topRegion.appendChild(refs.tabsNav);
 
-    refs.quoteEditorSection.appendChild(refs.quoteFormHeader);
-    refs.quoteEditorSection.appendChild(refs.quoteFormFields);
+      var tools = el('div', 'a-tools');
+      var find = el('button', 'a-find');
+      find.type = 'button';
+      find.setAttribute('aria-label', '찾기와 명령, Ctrl K');
+      find.appendChild(icon('search'));
+      find.appendChild(el('span', 'w', '찾기'));
+      find.appendChild(el('kbd', '', 'Ctrl K'));
+      find.addEventListener('click', function () { openPalette(); });
+      tools.appendChild(find);
+      refs.topRegion.appendChild(tools);
+    }
 
-    refs.quoteView.appendChild(refs.quoteThreadsRegion);
-    refs.quoteView.appendChild(refs.quoteJobsRegion);
-    refs.quoteView.appendChild(refs.jobFormSection);
-    refs.quoteView.appendChild(refs.quoteEditorSection);
-    refs.quoteView.appendChild(refs.quotesListRegion);
+    (function buildSkeleton() {
+      buildHead();
 
-    refs.handoffEditorSection.appendChild(refs.handoffFormHeader);
-    refs.handoffEditorSection.appendChild(refs.handoffFormFields);
+      refs.toast.hidden = true;
+      refs.toast.setAttribute('role', 'status');
+      refs.toast.setAttribute('aria-live', 'polite');
+      refs.toast.addEventListener('mouseenter', function () { clearTimeout(toastTimer); });
+      refs.toast.addEventListener('mouseleave', function () { if (!refs.toast.hidden) armToast(2500); });
 
-    refs.handoffView.appendChild(refs.handoffPickerRegion);
-    refs.handoffView.appendChild(refs.handoffEditorSection);
-    refs.handoffView.appendChild(refs.handoffListRegion);
+      [refs.mailList, refs.quoteList, refs.handoffListPane, refs.connList, refs.mailDetail, refs.quoteDetail, refs.handoffDetail, refs.connDetail, refs.orderPane].forEach(function (pane) {
+        pane.tabIndex = -1;
+      });
+      refs.mailList.setAttribute('aria-label', '메일 목록');
+      refs.mailDetail.setAttribute('aria-label', '메일 자세히');
+      refs.quoteList.setAttribute('aria-label', '견적 문의 목록');
+      refs.quoteDetail.setAttribute('aria-label', '견적 자세히');
+      refs.handoffListPane.setAttribute('aria-label', '인계 목록');
+      refs.handoffDetail.setAttribute('aria-label', '인계 자세히');
+      refs.connList.setAttribute('aria-label', '메일함 목록');
+      refs.connDetail.setAttribute('aria-label', '메일함 자세히');
 
-    refs.shell.appendChild(refs.topRegion);
-    refs.shell.appendChild(refs.connectionsView);
-    refs.shell.appendChild(refs.mailView);
-    refs.shell.appendChild(refs.quoteView);
-    refs.shell.appendChild(refs.handoffView);
+      refs.mailView.setAttribute('aria-label', TAB_INFO.mail.l);
+      refs.mailList.appendChild(refs.threadsRegion);
+      refs.mailDetail.appendChild(makeSheetTop('mail'));
+      refs.mailDetail.appendChild(refs.mailDetailRegion);
+      refs.mailView.appendChild(refs.mailList);
+      refs.mailView.appendChild(refs.mailDetail);
 
-    clearNode(root);
-    root.appendChild(refs.shell);
+      refs.quoteView.setAttribute('aria-label', TAB_INFO.quote.l);
+      refs.quoteList.appendChild(refs.quoteThreadsRegion);
+      refs.quoteList.appendChild(refs.quoteSavedRegion);
+      refs.quoteCalc.appendChild(refs.quoteJobsRegion);
+      refs.quoteCalc.appendChild(refs.jobFormSection);
+      refs.quoteCalc.appendChild(refs.quoteFormFields);
+      refs.quoteDetailWrap.appendChild(refs.quoteFormHeader);
+      refs.quoteDetailWrap.appendChild(refs.quotesListRegion);
+      refs.quoteDetailWrap.appendChild(refs.quoteCalc);
+      refs.quoteDetail.appendChild(makeSheetTop('quote'));
+      refs.quoteDetail.appendChild(refs.quoteDetailWrap);
+      refs.quoteView.appendChild(refs.quoteList);
+      refs.quoteView.appendChild(refs.quoteDetail);
+
+      refs.handoffView.setAttribute('aria-label', TAB_INFO.handoff.l);
+      refs.handoffListPane.appendChild(refs.handoffListRegion);
+      refs.handoffListPane.appendChild(refs.handoffPickerRegion);
+      refs.handoffEditorSection.appendChild(refs.handoffFormHeader);
+      refs.handoffEditorSection.appendChild(refs.handoffFormFields);
+      refs.handoffDetail.appendChild(makeSheetTop('handoff'));
+      refs.handoffDetail.appendChild(refs.handoffItemRegion);
+      refs.handoffDetail.appendChild(refs.handoffEditorSection);
+      refs.handoffView.appendChild(refs.handoffListPane);
+      refs.handoffView.appendChild(refs.handoffDetail);
+
+      if (hasOrderTab) {
+        refs.orderView.setAttribute('aria-label', TAB_INFO.order.l);
+        var orderHead = el('div', 'o-head');
+        orderHead.appendChild(el('p', 't-k', '메신저 주문'));
+        var orderSay = el('h1', 't-say');
+        orderSay.appendChild(el('span', '', '카톡과 인스타 주문을'));
+        orderSay.appendChild(el('span', 'l2', '한 번에 정리합니다.'));
+        orderHead.appendChild(orderSay);
+        orderHead.appendChild(el('p', 't-tail', '복사한 주문 글이나 캡처 한 장을 넣으면 날짜, 시각, 종류, 크기, 수량, 문구를 정리하고 빠진 것만 묻는 답장 초안을 만듭니다. 메일 연결 없이 이 PC 안에서만 처리하고, 원문과 이미지, 손님 이름, 초안은 저장하지 않습니다.'));
+        refs.orderFallback = el('p', 't-quiet', '주문 정리 칸을 불러오지 못했습니다. 견적 비서 창을 닫았다가 다시 열어 주세요.');
+        var orderHost = el('div', '');
+        orderHost.id = 'scx-host';
+        refs.orderPane.appendChild(orderHead);
+        refs.orderPane.appendChild(refs.orderFallback);
+        refs.orderPane.appendChild(orderHost);
+        refs.orderView.appendChild(refs.orderPane);
+      }
+
+      refs.connectionsView.setAttribute('aria-label', TAB_INFO.connections.l);
+      refs.boxConnectProviderRow.setAttribute('role', 'group');
+      refs.boxConnectProviderRow.setAttribute('aria-label', '메일 서비스');
+      refs.boxConnectWrapper.appendChild(refs.boxConnectHeader);
+      refs.boxConnectWrapper.appendChild(refs.boxConnectProviderRow);
+      refs.boxConnectWrapper.appendChild(refs.boxConnectBody);
+      refs.boxConnectWrapper.hidden = true;
+      refs.connList.appendChild(refs.boxesListRegion);
+      refs.connDetail.appendChild(makeSheetTop('connections'));
+      refs.connDetail.appendChild(refs.boxDetailRegion);
+      refs.connectionsView.appendChild(refs.connList);
+      refs.connectionsView.appendChild(refs.connDetail);
+
+      refs.body.appendChild(refs.mailView);
+      refs.body.appendChild(refs.quoteView);
+      refs.body.appendChild(refs.handoffView);
+      if (hasOrderTab) refs.body.appendChild(refs.orderView);
+      refs.body.appendChild(refs.connectionsView);
+
+      refs.shell.appendChild(refs.topRegion);
+      refs.shell.appendChild(refs.body);
+      refs.shell.appendChild(refs.footRegion);
+      refs.shell.appendChild(refs.toast);
+
+      clearNode(root);
+      root.appendChild(refs.shell);
+    })();
 
     function isDemoMode() {
       return hasPortableDemo;
@@ -805,7 +1004,7 @@
         var dlg = ensureOrigDialog();
         var boxLabel = curCtx.box.label || curCtx.thread.boxLabel || curCtx.box.email || curCtx.box.id;
         origState.title.textContent = (curChoice ? curChoice.displaySubject : curCtx.thread.subject) || '메일 원문';
-        origState.meta.textContent = '메일함: ' + boxLabel + (curChoice && curChoice.displayLabel ? ' · ' + curChoice.displayLabel : '');
+        origState.meta.textContent = '메일함: ' + boxLabel + (curChoice && curChoice.displayLabel ? ', ' + curChoice.displayLabel : '');
         origState.note.textContent = '';
         origState.note.hidden = true;
         origState.body.textContent = '원문을 불러오는 중…';
@@ -836,7 +1035,7 @@
             var mismatch = Boolean(orig && (orig.threadId !== req.threadId || !respIdOk));
             closeOriginalDialog(true);
             if (!mismatch) {
-              setNotice((res && (res.error || res.message)) || '원문을 불러오지 못했어요. 메일함에서 확인해 주세요.', true, btn);
+              setNotice((res && (res.error || res.message)) || '원문을 불러오지 못했습니다. 메일함에서 확인해 주세요.', true, btn);
             }
             return;
           }
@@ -846,8 +1045,8 @@
             ? (liveChoice && origSubject === liveChoice.subject ? liveChoice.displaySubject : origSubject)
             : ((liveChoice && liveChoice.displaySubject) || live.thread.subject || '메일 원문');
           origState.title.textContent = resolvedSubject;
-          origState.meta.textContent = '메일함: ' + liveBoxLabel + (liveChoice && liveChoice.displayLabel ? ' · ' + liveChoice.displayLabel : '');
-          origState.note.textContent = orig.partial ? '일부 내용만 불러왔어요.' : '';
+          origState.meta.textContent = '메일함: ' + liveBoxLabel + (liveChoice && liveChoice.displayLabel ? ', ' + liveChoice.displayLabel : '');
+          origState.note.textContent = orig.partial ? '일부 내용만 불러왔습니다.' : '';
           origState.note.hidden = !orig.partial;
           origState.body.textContent = orig.text;
           if (origState.dialog.open && !req.choiceMode && !orig.partial && orig.text.trim() && res.receiptToken) {
@@ -859,7 +1058,7 @@
           var live = matchDoneAction(req);
           closeOriginalDialog(Boolean(live));
           if (live) {
-            setNotice((err && err.message) || '원문을 불러오지 못했어요. 메일함에서 확인해 주세요.', true, btn);
+            setNotice((err && err.message) || '원문을 불러오지 못했습니다. 메일함에서 확인해 주세요.', true, btn);
           }
         });
         return;
@@ -875,13 +1074,13 @@
         var live = matchDoneAction(req);
         if (!live) return;
         if (!res || res.ok === false || res.opened === false) {
-          var msg = (res && (res.error || res.message)) || (kind === 'openMailbox' ? '메일함을 열지 못했어요.' : '메일 링크를 열지 못했어요. 메일함에서 확인해 주세요.');
+          var msg = (res && (res.error || res.message)) || (kind === 'openMailbox' ? '메일함을 열지 못했습니다.' : '메일 링크를 열지 못했습니다. 메일함에서 확인해 주세요.');
           setNotice(msg, true, btn);
         }
       }, function (err) {
         var live = matchDoneAction(req);
         if (!live) return;
-        var msg = (err && err.message) || (kind === 'openMailbox' ? '메일함을 열지 못했어요.' : '메일 링크를 열지 못했어요. 메일함에서 확인해 주세요.');
+        var msg = (err && err.message) || (kind === 'openMailbox' ? '메일함을 열지 못했습니다.' : '메일 링크를 열지 못했습니다. 메일함에서 확인해 주세요.');
         setNotice(msg, true, btn);
       });
     }
@@ -897,7 +1096,7 @@
           var badge = choice.displayLabel.charAt(0) === '[' ? choice.displayLabel : ('[' + choice.displayLabel + ']');
           var choiceTitle = badge + ' ' + choice.displaySubject;
 
-          var readBtn = el('button', '', choiceTitle + ' · 원문 보기');
+          var readBtn = el('button', '', choiceTitle + ' 원문 보기');
           readBtn.type = 'button';
           readBtn.disabled = state.busyCount > 0;
           var readKey = ctx.threadId + ':read:' + choice.readId;
@@ -925,6 +1124,12 @@
       }
     }
 
+    function mailboxOpenLabel(box) {
+      var name = box && PROVIDER_LABELS[box.provider];
+      if (!name) return '메일함 열기';
+      return (box.provider === 'naver' ? '네이버 메일' : name) + '에서 열기';
+    }
+
     function appendOriginalControls(host, thread, scope) {
       if (!host) return null;
       var ctx = getOriginalCtx(thread);
@@ -942,7 +1147,7 @@
         var isExpanded = Boolean(prevExp);
         var panelId = 'orig-choices-' + scopeName + '-' + String(ctx.threadId).replace(/[^a-zA-Z0-9_-]/g, '_');
 
-        var toggleBtn = el('button', '', '자세히 보기');
+        var toggleBtn = el('button', '', '원문 후보 보기');
         toggleBtn.type = 'button';
         toggleBtn.disabled = state.busyCount > 0;
         var toggleKey = ctx.threadId + ':primary';
@@ -1022,15 +1227,15 @@
         count++;
       }
       if (ctx.directOriginal) {
-        addBtn('자세히 보기', 'openOriginal', 'primary');
+        addBtn('원문 열기', 'openOriginal', 'primary');
         if (ctx.canReadOriginal) addBtn('솔리오에서 원문 보기', 'readOriginal', 'reader');
       } else if (ctx.canReadOriginal) {
-        addBtn('자세히 보기', 'readOriginal', 'primary');
+        addBtn('원문 보기', 'readOriginal', 'primary');
       }
-      if (ctx.canOpenMailbox) addBtn('메일함 열기', 'openMailbox', 'mailbox');
+      if (ctx.canOpenMailbox) addBtn(mailboxOpenLabel(ctx.box), 'openMailbox', 'mailbox');
       if (ctx.thread && ctx.thread.needsReceiptReview === true) {
         var receiptToken = displayedReceiptToken(ctx);
-        var receiptBtn = el('button', '', ctx.thread.needsTermsReview === true ? (ctx.thread.sentQuoteReply === true ? '이 회신은 별도 안내예요' : '아직 견적을 보내지 않았어요') : '수신 확인만 보냈어요');
+        var receiptBtn = el('button', '', ctx.thread.needsTermsReview === true ? (ctx.thread.sentQuoteReply === true ? '이 회신은 별도 안내입니다' : '아직 견적을 보내지 않았습니다') : '수신 확인만 보냈습니다');
         receiptBtn.type = 'button';
         receiptBtn.disabled = Boolean(isLocked()) || !receiptToken;
         if (!receiptToken) {
@@ -1042,7 +1247,7 @@
           if (!live || live.memberKey !== ctx.memberKey || live.boxId !== ctx.boxId || live.evidenceId !== ctx.evidenceId || !live.thread || live.thread.needsReceiptReview !== true || !liveToken || isLocked()) {
             return;
           }
-          runAction('confirmReceipt', { threadId: live.threadId, evidenceId: live.evidenceId, receiptToken: live.thread.receiptToken }, live.thread.needsTermsReview === true ? '이 회신을 확인했어요.' : '보낸 메일을 수신 확인으로 처리했어요.', false);
+          runAction('confirmReceipt', { threadId: live.threadId, evidenceId: live.evidenceId, receiptToken: live.thread.receiptToken }, live.thread.needsTermsReview === true ? '이 회신을 확인했습니다.' : '보낸 메일을 수신 확인으로 처리했습니다.', false);
         });
         wrap.appendChild(receiptBtn);
         count++;
@@ -1174,30 +1379,51 @@
     }
 
     function setNotice(text, isError, button) {
+      var besideButton = false;
       if (isError) {
         button = button || document.activeElement;
-        if (button && button.matches('button') && button.isConnected) {
+        if (button && typeof button.matches === 'function' && button.matches('button') && button.isConnected && button.parentNode) {
           var label = button.parentNode.querySelector('.action-error') || el('p', 'action-error');
           label.setAttribute('role', 'alert');
           label.textContent = text;
           button.insertAdjacentElement('afterend', label);
+          besideButton = true;
         }
       }
-      state.noticeText = text || '';
-      state.noticeError = Boolean(isError);
-      renderTopRegion();
+      // 오류는 상태줄에 남기고, 알림은 잠깐 띄웠다가 사라지게 한다.
+      state.noticeText = isError ? String(text || '') : '';
+      state.noticeError = Boolean(isError && text);
+      if (!isError && text) showToast(String(text));
+      // 좁은 창은 상태줄이 숨거나(자세히 덮개) 한 줄로 잘리므로, 누른 단추 옆에 붙이지 못한 오류는 알림 띠로도 띄운다
+      if (isError && text && !besideButton && isNarrow()) showToast(String(text), null, true);
+      renderFoot();
+    }
+
+    // 도메인이 만든 글 가운데 화면에서만 다듬는 것. 저장 값은 증거 지문과 공방 주문 정리에 그대로 쓰이므로 자료가 화면에 들어올 때만 바꾼다.
+    // 제목과 본문 첫 줄을 잇던 줄표는 문장 이음으로, 옛 판이 저장한 「고객의 요청」 까닭은 「손님 요청」으로 보인다.
+    var OLD_REPLY_REASON = '고객의 요청 뒤에 보낸 답장이 없어요.';
+    function shownText(text) {
+      if (typeof text !== 'string' || text.indexOf(' — ') === -1) return text;
+      return text.replace(/ — /g, function (m, at, all) { return /[.?!…。？！]$/.test(all.slice(0, at)) ? ' ' : '. '; });
+    }
+    function shownItem(item) {
+      if (!item || typeof item !== 'object') return item;
+      var out = Object.assign({}, item);
+      ['request', 'evidence', 'excerpt'].forEach(function (k) { if (typeof out[k] === 'string') out[k] = shownText(out[k]); });
+      if (out.reason === OLD_REPLY_REASON) out.reason = '손님 요청 뒤에 보낸 답장이 없어요.';
+      return out;
     }
 
     function normalizeData(raw) {
       var d = raw || {};
       var boxes = Array.isArray(d.boxes) ? d.boxes : [];
-      var threads = Array.isArray(d.threads) ? d.threads : [];
+      var threads = Array.isArray(d.threads) ? d.threads.map(shownItem) : [];
       var jobs = Array.isArray(d.jobs) ? d.jobs : [];
-      var selectedThreads = Array.isArray(d.selectedThreads) ? d.selectedThreads : [];
+      var selectedThreads = Array.isArray(d.selectedThreads) ? d.selectedThreads.map(shownItem) : [];
       var observedThreads = threads.concat(selectedThreads);
       var checkedIds = new Set(Array.isArray(d.checkedThreadIds) ? d.checkedThreadIds : []);
       var quotes = Array.isArray(d.quotes) ? d.quotes : [];
-      var handoffs = Array.isArray(d.handoffs) ? d.handoffs : [];
+      var handoffs = Array.isArray(d.handoffs) ? d.handoffs.map(shownItem) : [];
       var cap = d.capabilities && typeof d.capabilities === 'object' ? d.capabilities : {};
       var providers = PROVIDERS.slice();
       if (Array.isArray(cap.providers)) {
@@ -1221,11 +1447,11 @@
         delete state.handoffForms?.[id];
         if (state.quoteThreadId === id) {
           state.quoteThreadId = null;
-          clearNode(refs.quoteFormFields); refs.quoteSubmitBtn = null;
+          clearNode(refs.quoteFormFields); dropDock(refs.quoteDetailWrap); refs.quoteSubmitBtn = null; refs.quoteHelp = null;
         }
         if (state.handoffThreadId === id) {
           state.handoffThreadId = null;
-          clearNode(refs.handoffFormFields); refs.handoffSubmitBtn = null;
+          clearNode(refs.handoffFormFields); dropDock(refs.handoffEditorSection); refs.handoffSubmitBtn = null;
         }
       }
       var boxIds = new Set(boxes.map(function (box) { return box.id; }));
@@ -1362,16 +1588,36 @@
       } else if (lastSnapshotSequence || order < lastAppliedOrder) return;
       lastAppliedOrder = Math.max(lastAppliedOrder, order);
       state.data = normalizeData(raw);
+      state.loaded = true;
       syncOriginalContext();
       renderDataRegions();
     }
 
     function syncTabVisibility() {
-      refs.shell.className = isDemoMode() ? 'shell demo' : 'shell';
-      refs.connectionsView.hidden = state.activeTab !== 'connections';
+      if (state.activeTab === 'order' && !hasOrderTab) state.activeTab = 'mail';
+      refs.shell.className = 'app' + (isDemoMode() ? ' demo' : '') + (state.sheet ? ' sheet' : '');
+      if (!state.sheet) refs.toast.style.bottom = '';
       refs.mailView.hidden = state.activeTab !== 'mail';
       refs.quoteView.hidden = state.activeTab !== 'quote';
       refs.handoffView.hidden = state.activeTab !== 'handoff';
+      refs.orderView.hidden = state.activeTab !== 'order';
+      refs.connectionsView.hidden = state.activeTab !== 'connections';
+      placeConnect();
+      if (refs.orderFallback) refs.orderFallback.hidden = Boolean(document.getElementById('scx-tool'));
+    }
+
+    function isEmptyLive() {
+      return !isDemoMode() && state.loaded && (state.data.boxes || []).length === 0;
+    }
+
+    // 메일함 연결 칸 하나를, 처음 쓰는 날에는 메일 자세히에, 평소에는 메일 연결 자세히에 둔다.
+    function placeConnect() {
+      var wrap = refs.boxConnectWrapper;
+      var inMail = state.activeTab === 'mail' && isEmptyLive();
+      var inConn = state.activeTab === 'connections' && !state.selectedBoxId;
+      var host = inMail ? refs.mailDetail : (inConn ? refs.connDetail : null);
+      if (host && wrap.parentNode !== host) host.appendChild(wrap);
+      wrap.hidden = !host;
     }
 
     function syncInteractiveLocks() {
@@ -1394,13 +1640,38 @@
           !liveQuoteThread.awaitingEvidence
         );
         refs.quoteSubmitBtn.disabled = Boolean(actionBusy) || Boolean(qf && qf.stale) || !hasValidQuoteEvidence;
+        // 지금 메일로 저장한 견적이 있으면 다음 할 일은 답장 복사다. 노란 단추는 그쪽으로 넘기고 저장은 고칠 때 쓰는 단추가 된다.
+        var leadQuote = state.quoteThreadId ? getQuotesForThread(state.quoteThreadId).find(hasCurrentEvidence) : null;
+        var copyLeads = Boolean(leadQuote && leadQuote.replyDraft);
+        refs.quoteSubmitBtn.classList.toggle('go', !copyLeads);
+        refs.quoteSubmitBtn.classList.toggle('primary', copyLeads);
+        refs.quoteSubmitBtn.textContent = copyLeads ? '고친 내용으로 다시 저장' : '견적 초안 저장';
+        if (refs.quoteHelp) {
+          var helpSpan = refs.quoteHelp.querySelector('span');
+          if (helpSpan && helpSpan.lastChild) helpSpan.lastChild.nodeValue = refs.quoteSubmitBtn.textContent;
+        }
       }
       if (refs.handoffSubmitBtn) {
         refs.handoffSubmitBtn.disabled = actionBusy || !isHandoffExcerptConfirmed(state.handoffThreadId);
       }
     }
 
-    function runAction(name, payload, successMessage, isScan) {
+    function renderLive() {
+      renderTopRegion();
+      renderBoxesList();
+      renderThreadsList();
+      renderMailDetail();
+      renderQuoteThreads();
+      renderQuoteFormHeader();
+      renderQuotesList();
+      renderHandoffList();
+      renderHandoffPicker();
+      renderHandoffFormHeader();
+      renderHandoffDetail();
+      syncInteractiveLocks();
+    }
+
+    function runAction(name, payload, successMessage, isScan, opts) {
       var order = ++requestOrder;
       function markSubmittedFormStale() {
         if (!payload || (name !== 'quote' && name !== 'handoff')) return;
@@ -1414,7 +1685,7 @@
         }
       }
       var button = ({ connect: refs.connectSubmitBtn, job: refs.jobSubmitBtn, quote: refs.quoteSubmitBtn, handoff: refs.handoffSubmitBtn })[name];
-      if (button) button.parentNode.querySelector('.action-error')?.remove();
+      if (button && button.parentNode) button.parentNode.querySelector('.action-error')?.remove();
       if (isScan && isScanRunning()) {
         return Promise.resolve(false);
       }
@@ -1427,11 +1698,7 @@
       } else {
         state.busyCount += 1;
       }
-      renderTopRegion();
-      renderBoxesList();
-      renderThreadsList();
-      renderHandoffList();
-      syncInteractiveLocks();
+      renderLive();
 
       return Promise.resolve()
         .then(function () {
@@ -1439,12 +1706,10 @@
         })
         .then(function (res) {
           if (res && res.ok) {
+            state.noticeText = '';
+            state.noticeError = false;
             if (successMessage) {
-              state.noticeText = successMessage;
-              state.noticeError = false;
-            } else {
-              state.noticeText = '';
-              state.noticeError = false;
+              showToast(successMessage, opts && opts.undo);
             }
             if (res.data) {
               applyIncomingData(res.data, order);
@@ -1502,20 +1767,13 @@
           } else {
             state.busyCount = Math.max(0, state.busyCount - 1);
           }
-          renderTopRegion();
-          renderBoxesList();
-          renderThreadsList();
-          renderQuoteFormHeader();
-          renderHandoffFormHeader();
-          renderHandoffList();
-          renderQuoteThreads();
-          renderQuotesList();
-          renderHandoffPicker();
-          syncInteractiveLocks();
+          renderLive();
         });
     }
 
     function closeConnectCapabilities(note) {
+      var firstLoad = !state.loaded;
+      state.loaded = true;
       state.data.capabilities.connect = false;
       state.data.capabilities.readyProviders = [];
       if (note) state.data.capabilities.connectionNote = String(note).trim();
@@ -1523,7 +1781,12 @@
       if (!refs.boxConnectBody.firstChild || state.renderedConnectKey !== getConnectRenderKey()) {
         renderBoxConnectBody();
       }
-      syncInteractiveLocks();
+      if (firstLoad) {
+        renderLive();
+        placeConnect();
+      } else {
+        syncInteractiveLocks();
+      }
     }
 
     function loadSnapshotQuietly() {
@@ -1559,25 +1822,31 @@
         });
     }
 
-    function openQuoteForThread(thread) {
+    function openQuoteForThread(thread, opts) {
       if (!thread || !thread.id) return;
+      opts = opts || {};
       var prevId = state.quoteThreadId;
       state.quoteThreadId = thread.id;
+      state.quoteView = 'thread';
       if (state.quoteThreadId !== prevId && !isDemoMode()) {
         loadSnapshotQuietly();
       }
       state.quoteThreadCache[thread.id] = thread;
       ensureQuoteForm(thread.id, thread);
+      if (state.activeTab !== 'quote') state.sheet = false;
       state.activeTab = 'quote';
+      closeCtx();
       syncTabVisibility();
       renderTopRegion();
       renderQuoteThreads();
       renderQuoteJobs();
       renderQuoteFormHeader();
+      renderQuotesList();
       if (prevId !== thread.id || !refs.quoteFormFields.firstChild) {
         renderQuoteFormFields();
       }
       syncInteractiveLocks();
+      afterSelect('quote', !opts.noSheet);
     }
 
     function openQuoteFromHandoff(item) {
@@ -1590,715 +1859,944 @@
       openQuoteForThread(thread);
     }
 
-    function openHandoffForThread(thread) {
+    function openSavedQuote(threadId, opts) {
+      opts = opts || {};
+      state.openSaved = true;
+      var live = findThread(threadId);
+      if (live) {
+        openQuoteForThread(live, opts);
+        return;
+      }
+      if (!getQuotesForThread(threadId).length) return;
+      state.quoteView = 'orphan';
+      state.quoteOrphanId = threadId;
+      if (state.activeTab !== 'quote') state.sheet = false;
+      state.activeTab = 'quote';
+      closeCtx();
+      syncTabVisibility();
+      renderTopRegion();
+      renderQuoteThreads();
+      renderQuoteFormHeader();
+      renderQuotesList();
+      syncInteractiveLocks();
+      afterSelect('quote', !opts.noSheet);
+    }
+
+    function openHandoffForThread(thread, opts) {
       if (!thread || !thread.id) return;
+      opts = opts || {};
       var prevId = state.handoffThreadId;
       state.handoffThreadId = thread.id;
+      state.handoffMode = 'editor';
       if (state.handoffThreadId !== prevId && !isDemoMode()) {
         loadSnapshotQuietly();
       }
       state.handoffThreadCache[thread.id] = thread;
       ensureHandoffForm(thread.id, thread);
+      if (state.activeTab !== 'handoff') state.sheet = false;
       state.activeTab = 'handoff';
+      closeCtx();
       syncTabVisibility();
       renderTopRegion();
+      renderHandoffList();
       renderHandoffPicker();
       renderHandoffFormHeader();
       if (prevId !== thread.id || !refs.handoffFormFields.firstChild) {
         renderHandoffFormFields();
       }
+      renderHandoffDetail();
       syncInteractiveLocks();
+      afterSelect('handoff', !opts.noSheet);
     }
 
     function switchTab(tab, focusMode) {
+      if (tab === 'order' && !hasOrderTab) tab = 'mail';
+      if (!refs.tabButtons[tab]) tab = 'mail';
       closeOriginalDialog(false);
+      closeCtx();
+      var changed = state.activeTab !== tab;
       state.activeTab = tab;
+      if (changed) state.sheet = false;
       syncTabVisibility();
       renderTopRegion();
-      if (state.activeTab === 'quote') {
-        renderQuoteFormHeader();
+      if (tab === 'quote') {
+        var autoPick = null;
+        if (changed && state.quoteView === 'thread' && !state.quoteThreadId) {
+          var list = quoteThreadList();
+          autoPick = list.find(function (t) { return t.sentQuoteReply !== true && !currentThreadQuote(t); }) || list[0] || null;
+        }
+        if (autoPick) openQuoteForThread(autoPick, { noSheet: true });
+        else renderQuoteFormHeader();
       }
+      if (tab === 'handoff') renderHandoffDetail();
+      updateSheetNav();
       if (focusMode === 'connections') {
         var provBtn = refs.boxConnectProviderRow.querySelector('button.selected') || refs.boxConnectProviderRow.querySelector('button');
         if (provBtn) provBtn.focus();
       } else if (focusMode === 'tab') {
-        var activeTabBtn = refs.topRegion.querySelector('button[data-tab="' + tab + '"]');
+        var activeTabBtn = refs.tabButtons[tab];
         if (activeTabBtn) activeTabBtn.focus();
+      } else if (focusMode === 'list') {
+        focusList();
       }
     }
 
-    function focusMailThread(threadId) {
-      switchTab('mail');
-      var key = threadId == null ? '' : String(threadId);
-      var target = null;
-      if (key && refs.threadsRegion) {
-        var items = refs.threadsRegion.querySelectorAll('[data-thread-id]');
-        for (var i = 0; i < items.length; i++) {
-          if (items[i].getAttribute('data-thread-id') === key) {
-            target = items[i];
-            break;
-          }
-        }
+    function openConnect() {
+      if (isEmptyLive()) {
+        switchTab('mail');
+        setSheet(true);
+      } else {
+        state.selectedBoxId = null;
+        state.confirmDisconnectBoxId = null;
+        switchTab('connections');
+        renderBoxesList();
+        setSheet(true);
       }
-      if (!target) {
-        var activeTabBtn = refs.topRegion && refs.topRegion.querySelector('button[data-tab="mail"]');
-        if (activeTabBtn) activeTabBtn.focus();
-        return;
-      }
-      var card = null;
-      var node = target;
-      while (node && node !== refs.threadsRegion) {
-        var tag = (node.tagName || '').toUpperCase();
-        if (!card && tag === 'SECTION') {
-          card = node;
-        }
-        if (tag === 'DETAILS' && !node.open) {
-          node.open = true;
-        }
-        node = node.parentElement;
-      }
-      var scrollEl = card || target;
-      if (typeof scrollEl.scrollIntoView === 'function') {
-        scrollEl.scrollIntoView({ block: 'nearest' });
-      }
-      if (typeof target.focus === 'function') {
-        target.focus();
-      }
+      var provBtn = refs.boxConnectProviderRow.querySelector('button.selected') || refs.boxConnectProviderRow.querySelector('button');
+      if (provBtn) provBtn.focus();
     }
 
-    function pickUrgentLead() {
-      var threads = state.data.threads || [];
-      for (var i = 0; i < threads.length; i++) {
-        var t = threads[i];
-        if (isActionableThread(t)) {
-          var st = normalizeThreadStatus(t);
-          if (t.sentQuoteReply === true) {
-            return {
-              title: (st === 'promise') ? '지금 먼저 할 일 · 약속 이행 확인' : '지금 먼저 할 일 · 메일 확인',
-              detail: [t.subject, t.reason].filter(Boolean).join(' · '),
-              actionLabel: '메일 보기',
-              onAction: function () { focusMailThread(t.id); }
-            };
-          }
-          if (t.kind === 'quote' && !currentThreadQuote(t)) {
-            return {
-              title: '지금 먼저 할 일 · 견적 초안 작성',
-              detail: t.subject + (t.reason ? ' — ' + t.reason : ''),
-              actionLabel: '견적 작성',
-              onAction: function () { openQuoteForThread(t); }
-            };
-          }
-          var stepTitle = st === 'promise'
-            ? '지금 먼저 할 일 · 약속 이행 확인'
-            : (st === 'draft' ? '지금 먼저 할 일 · 미발송 초안 확인' : '지금 먼저 할 일 · 답장 초안 확인');
-          return {
-            title: stepTitle,
-            detail: t.subject + (t.reason ? ' — ' + t.reason : ''),
-            actionLabel: t.kind === 'quote' ? '견적 열기' : (state.activeTab === 'mail' ? '완료 표시' : '메일 보기'),
-            onAction: function () {
-              if (t.kind === 'quote') {
-                openQuoteForThread(t);
-              } else if (state.activeTab === 'mail') {
-                runAction('mark', { threadId: t.id, evidenceId: t.evidenceId }, '메일을 완료 처리했습니다.', false);
-              } else {
-                focusMailThread(t.id);
-              }
-            }
-          };
-        }
-      }
-
-      var handoffs = state.data.handoffs || [];
-      for (var h = 0; h < handoffs.length; h++) {
-        var item = handoffs[h];
-        if (!isHandoffFinished(item) && hasCurrentEvidence(item)) {
-          var linked = findThread(item.threadId) || state.handoffThreadCache[item.threadId];
-          var subj = item.subject || (linked && linked.subject) || '(제목 없음)';
-          var stepLabel = isHandoffAccepted(item) ? '인계 완료 처리 필요' : '인계 접수 필요';
-          return {
-            title: '지금 먼저 할 일 · ' + item.to + ' ' + stepLabel,
-            detail: subj + (item.due ? ' (기한: ' + item.due + ')' : ''),
-            actionLabel: '직원 인계 보기',
-            onAction: function () { switchTab('handoff', 'tab'); }
-          };
-        }
-      }
-
-      var boxes = state.data.boxes || [];
-      if (!isDemoMode() && boxes.length === 0) {
-        var cap = state.data.capabilities;
-        return {
-          title: '연결된 메일함이 없습니다.',
-          detail: cap && cap.connect
-            ? '메일함을 연결하면 답장할 메일과 견적 문의를 이곳에서 바로 정리할 수 있습니다.'
-            : '메일 연결 탭에서 서비스별 연결 방법과 준비 상태를 확인할 수 있습니다.',
-          actionLabel: state.activeTab === 'connections' ? null : '첫 메일함 연결',
-          onAction: state.activeTab === 'connections' ? null : function () { switchTab('connections', 'connections'); }
-        };
-      }
-
-      return {
-        title: '급한 메일과 대기 중인 인계가 없습니다.',
-        detail: '새 메일이 오면 다시 확인 버튼으로 불러올 수 있습니다.',
-        actionLabel: null,
-        onAction: null
-      };
+    function tabCounts() {
+      var mail = 0;
+      var quote = 0;
+      (state.data.threads || []).forEach(function (t) {
+        var b = getThreadBucket(t);
+        if (b === 'action') mail += 1;
+        if (t.kind === 'quote' && (b === 'action' || b === 'review') && t.sentQuoteReply !== true && !currentThreadQuote(t)) quote += 1;
+      });
+      var handoff = (state.data.handoffs || []).filter(function (h) {
+        return !isHandoffFinished(h) && hasCurrentEvidence(h);
+      }).length;
+      return { mail: mail, quote: quote, handoff: handoff };
     }
 
     function renderTopRegion() {
-      clearNode(refs.topRegion);
-
-      var titleRow = el('div', 'row');
-      titleRow.appendChild(el('h1', '', '솔리오 견적 비서'));
-      refs.topRegion.appendChild(titleRow);
-
-      if (isDemoMode()) {
-        var demoBanner = el('div', 'notice demo');
-        var demoRow = el('div', 'row');
-        demoRow.appendChild(el('strong', '', '예시 메일함'));
-        demoRow.appendChild(el('span', 'muted', '실제 메일 연결이나 발송 없이 견적과 직원 인계를 연습합니다.'));
-        demoBanner.appendChild(demoRow);
-        refs.topRegion.appendChild(demoBanner);
-      }
-
-      if (isScanRunning()) {
-        var scanNotice = el('div', 'notice');
-        scanNotice.appendChild(el('strong', '', '메일함 확인 중 · '));
-        scanNotice.appendChild(el('span', '', '재확인이 끝난 뒤 원문을 열거나 견적을 저장하거나 인계를 수락할 수 있습니다. 재검색 중이 아닌 다른 메일함은 계속 사용할 수 있습니다.'));
-        refs.topRegion.appendChild(scanNotice);
-      }
-
-      var urgent = pickUrgentLead();
-      var leadBox = el('div', 'lead');
-      var leadRow = el('div', 'row');
-      var leadTextWrap = el('div', '');
-      leadTextWrap.appendChild(el('strong', '', urgent.title));
-      leadTextWrap.appendChild(el('p', 'muted', urgent.detail));
-      leadRow.appendChild(leadTextWrap);
-
-      if (urgent.actionLabel && urgent.onAction) {
-        var leadActions = el('div', 'actions');
-        var leadBtn = el('button', 'primary', urgent.actionLabel);
-        leadBtn.type = 'button';
-        leadBtn.disabled = state.busyCount > 0;
-        leadBtn.addEventListener('click', urgent.onAction);
-        leadActions.appendChild(leadBtn);
-        leadRow.appendChild(leadActions);
-      }
-      leadBox.appendChild(leadRow);
-      refs.topRegion.appendChild(leadBox);
-
-      if (state.noticeText) {
-        var noticeEl = el('div', 'notice', state.noticeText);
-        refs.topRegion.appendChild(noticeEl);
-      }
-
-      var openCount = 0;
-      var threads = state.data.threads || [];
-      for (var i = 0; i < threads.length; i++) {
-        if (isActionableThread(threads[i])) openCount += 1;
-      }
-      var activeHandoffCount = 0;
-      var handoffs = state.data.handoffs || [];
-      for (var j = 0; j < handoffs.length; j++) {
-        if (!isHandoffFinished(handoffs[j]) && hasCurrentEvidence(handoffs[j])) activeHandoffCount += 1;
-      }
-
-      var navBar = el('nav', 'nav');
-      var tabGroup = el('div', 'actions');
-
-      var tabs = [
-        { id: 'mail', label: '답장할 메일' + (openCount ? ' (' + openCount + ')' : '') },
-        { id: 'quote', label: '견적' + (state.data.quotes.length ? ' (' + state.data.quotes.length + ')' : '') },
-        { id: 'handoff', label: '직원 인계' + (activeHandoffCount ? ' (' + activeHandoffCount + ')' : '') },
-        { id: 'connections', label: '메일 연결' }
-      ];
-
-      for (var t = 0; t < tabs.length; t++) {
-        (function (tabInfo) {
-          var btn = el('button', state.activeTab === tabInfo.id ? 'selected' : '', tabInfo.label);
-          btn.type = 'button';
-          btn.dataset.tab = tabInfo.id;
-          if (state.activeTab === tabInfo.id) btn.setAttribute('aria-current', 'page');
-          if (tabInfo.id === 'connections') {
-            btn.id = 'connections';
-          }
-          btn.addEventListener('click', function () {
-            switchTab(tabInfo.id, 'tab');
-          });
-          tabGroup.appendChild(btn);
-        })(tabs[t]);
-      }
-      navBar.appendChild(tabGroup);
-
-      var refreshGroup = el('div', 'actions');
-      if (isScanRunning()) {
-        refreshGroup.appendChild(el('span', 'muted', '확인 중...'));
-      }
-      var scanBtn = el('button', '', '다시 확인');
-      scanBtn.type = 'button';
-      scanBtn.disabled = isScanRunning() || state.busyCount > 0 || (!isDemoMode() && state.data.boxes.length === 0);
-      scanBtn.addEventListener('click', function () {
-        runAction('scan', {}, '메일함을 다시 확인했습니다.', true);
+      var counts = tabCounts();
+      Object.keys(refs.tabButtons).forEach(function (tab) {
+        var b = refs.tabButtons[tab];
+        if (state.activeTab === tab) b.setAttribute('aria-current', 'page');
+        else b.removeAttribute('aria-current');
+        var n = counts[tab] || 0;
+        var dot = b.querySelector('.dot');
+        dot.hidden = !n;
+        dot.textContent = n ? String(n) : '';
+        b.setAttribute('aria-label', TAB_INFO[tab].l + (n ? ', ' + n + '건' : ''));
       });
-      refreshGroup.appendChild(scanBtn);
-      navBar.appendChild(refreshGroup);
-
-      refs.topRegion.appendChild(navBar);
+      renderFoot();
     }
 
-    function renderThreadCard(thread, isUrgentFirst) {
-      var bucket = getThreadBucket(thread);
-      var stLabel = threadStatusLabel(thread);
-      var isAction = bucket === 'action';
-      var isReview = bucket === 'review';
-      var hideWorkItems = bucket === 'waiting_done' || bucket === 'excluded';
+    function runScan() {
+      runAction('scan', {}, '메일함을 다시 확인했습니다.', true);
+    }
 
-      var cardClass = isAction && isUrgentFirst ? 'section selected' : 'section';
-      var card = el('section', cardClass);
+    function canScan() {
+      return !(isScanRunning() || state.busyCount > 0 || (!isDemoMode() && state.data.boxes.length === 0));
+    }
 
-      var headerRow = el('div', 'row');
-      var titleSide = el('div', '');
-      var badgeText = '';
-      if (isAction) {
-        badgeText = (isUrgentFirst ? '[급한 메일] ' : '') + '[' + stLabel + '] ' + (thread.kind === 'quote' ? '[견적 요청] ' : '');
-      } else {
-        badgeText = '[' + stLabel + '] ';
-      }
-      titleSide.appendChild(el('span', 'muted', badgeText));
-      var titleBtn = el('strong', '', thread.subject || '(제목 없음)');
-      if (thread && thread.id != null && thread.id !== '') titleBtn.setAttribute('data-thread-id', String(thread.id));
-      titleBtn.tabIndex = -1;
-      titleSide.appendChild(titleBtn);
-      headerRow.appendChild(titleSide);
-
-      var statusText = stLabel + (thread.reason ? ' · ' + thread.reason : '');
-      headerRow.appendChild(el('span', 'muted', statusText));
-      card.appendChild(headerRow);
-
-      if (!hideWorkItems && thread.request) {
-        var reqBlock = el('div', '');
-        reqBlock.appendChild(el('strong', '', isReview ? '확인 내용: ' : '요청·약속 확인: '));
-        reqBlock.appendChild(el('span', '', thread.request));
-        card.appendChild(reqBlock);
-        var facts = thread.quoteRequest;
-        if (facts && (facts.review || !facts.scope || !facts.quantity)) {
-          var details = [];
-          if (Number.isInteger(facts.revisions)) details.push('수정 ' + facts.revisions + '회');
-          if (facts.deadline) details.push(facts.deadlineIsLimit === true ? facts.deadline + '까지 납품' : '희망 납품일 ' + facts.deadline);
-          if (details.length) card.appendChild(el('p', '', '이번 메일에 적힌 조건은 ' + details.join(', ') + '입니다. 금액을 정하기 전에 원문을 확인해 주세요.'));
-        }
-      }
-
-      var latestQuote = hideWorkItems ? null : currentThreadQuote(thread);
-      var shownDraft = (hideWorkItems || thread.sentQuoteReply === true) ? '' : ((latestQuote && latestQuote.replyDraft) ? latestQuote.replyDraft : thread.replyDraft);
-
-      if ((isAction || (isReview && shownDraft)) && thread.sentQuoteReply !== true) {
-        var draftBox = el('div', 'notice');
-        draftBox.appendChild(
-          el(
-            'div',
-            'muted',
-            latestQuote && latestQuote.replyDraft
-              ? '답장 초안 (최신 견적 기준 · 발송은 메일함에서 직접 진행)'
-              : '답장 초안 (발송은 메일함에서 직접 진행)'
-          )
-        );
-        if (shownDraft) {
-          var replyText=el('p', '', shownDraft);
-          replyText.style.whiteSpace='pre-line';
-          draftBox.appendChild(replyText);
+    function renderFoot() {
+      var foot = refs.footRegion;
+      keepFocus(foot, function () {
+        clearNode(foot);
+        var left;
+        if (state.noticeError && state.noticeText) {
+          left = el('div', 'f-err');
+          left.setAttribute('role', 'alert');
+          left.appendChild(el('i'));
+          var errText = el('span', '', state.noticeText);
+          errText.title = state.noticeText;
+          left.appendChild(errText);
+          var dismiss = el('button', 'x', '닫기');
+          dismiss.type = 'button';
+          dismiss.setAttribute('aria-label', '오류 알림 닫기');
+          dismiss.addEventListener('click', function () {
+            state.noticeText = '';
+            state.noticeError = false;
+            renderFoot();
+          });
+          left.appendChild(dismiss);
+        } else if (isScanRunning()) {
+          left = el('div', 'f-run');
+          var bar = el('span', 'bar');
+          bar.appendChild(el('i'));
+          left.appendChild(bar);
+          left.appendChild(el('span', '', '메일함을 확인하는 중입니다'));
         } else {
-          draftBox.appendChild(el('p', 'muted', '아직 준비된 답장 초안이 없습니다.'));
+          left = el('div', 'f-left');
+          var boxes = state.data.boxes || [];
+          if (isDemoMode()) {
+            left.appendChild(el('span', 'on', '예시 메일함'));
+            left.appendChild(el('span', '', '실제 메일을 읽거나 보내지 않습니다'));
+          } else if (!state.loaded) {
+            left.appendChild(el('span', '', '메일함 정보를 불러오는 중입니다'));
+          } else if (!boxes.length) {
+            left.appendChild(el('span', '', '연결된 메일함이 없습니다'));
+          } else {
+            left.appendChild(el('span', 'on', '메일함 ' + boxes.length + '곳 연결'));
+            var last = 0;
+            boxes.forEach(function (b) { var ms = toMs(b.completedAt); if (ms > last) last = ms; });
+            left.appendChild(el('span', '', last ? '마지막 확인 ' + fmtWhen(last) : '아직 전체 확인 전'));
+            var bad = boxes.filter(function (b) { return /^(error|failed)$/i.test(String(b.phase || '').trim()); }).length;
+            if (bad) left.appendChild(el('span', 'late', '점검 필요 ' + bad + '곳'));
+          }
         }
-        card.appendChild(draftBox);
-      }
-
-      var actionsRow = el('div', 'actions');
-      if (isAction) {
-        if (thread.kind === 'quote' && thread.sentQuoteReply !== true) {
-          var quoteBtn = el('button', 'primary', '견적 작성');
-          quoteBtn.type = 'button';
-          quoteBtn.disabled = state.busyCount > 0;
-          quoteBtn.addEventListener('click', function () {
-            openQuoteForThread(thread);
-          });
-          actionsRow.appendChild(quoteBtn);
-        }
-
-        var markBtn = el('button', thread.kind === 'quote' ? '' : 'primary', '완료 표시');
-        markBtn.type = 'button';
-        markBtn.disabled = state.busyCount > 0;
-        markBtn.addEventListener('click', function () {
-          runAction('mark', { threadId: thread.id, evidenceId: thread.evidenceId }, '완료로 표시했습니다.', false);
-        });
-        actionsRow.appendChild(markBtn);
-
-        var handoffBtn = el('button', '', '직원에게 넘기기');
-        handoffBtn.type = 'button';
-        handoffBtn.disabled = state.busyCount > 0;
-        handoffBtn.addEventListener('click', function () {
-          openHandoffForThread(thread);
-        });
-        actionsRow.appendChild(handoffBtn);
-      } else if (isReview) {
-        var reviewReopenBtn = el('button', 'primary', '다시 열기');
-        reviewReopenBtn.type = 'button';
-        reviewReopenBtn.disabled = state.busyCount > 0;
-        reviewReopenBtn.addEventListener('click', function () {
-          runAction('reopen', { threadId: thread.id, evidenceId: thread.evidenceId }, '답장할 메일로 다시 열었습니다.', false);
-        });
-        actionsRow.appendChild(reviewReopenBtn);
-
-        var reviewMarkBtn = el('button', '', '완료 표시');
-        reviewMarkBtn.type = 'button';
-        reviewMarkBtn.disabled = state.busyCount > 0;
-        reviewMarkBtn.addEventListener('click', function () {
-          runAction('mark', { threadId: thread.id, evidenceId: thread.evidenceId }, '완료로 표시했습니다.', false);
-        });
-        actionsRow.appendChild(reviewMarkBtn);
-
-        if (thread.kind === 'quote' && thread.sentQuoteReply !== true) {
-          var reviewQuoteBtn = el('button', '', '견적 작성');
-          reviewQuoteBtn.type = 'button';
-          reviewQuoteBtn.disabled = state.busyCount > 0;
-          reviewQuoteBtn.addEventListener('click', function () {
-            openQuoteForThread(thread);
-          });
-          actionsRow.appendChild(reviewQuoteBtn);
-        }
-
-        var reviewHandoffBtn = el('button', '', '직원에게 넘기기');
-        reviewHandoffBtn.type = 'button';
-        reviewHandoffBtn.disabled = state.busyCount > 0;
-        reviewHandoffBtn.addEventListener('click', function () {
-          openHandoffForThread(thread);
-        });
-        actionsRow.appendChild(reviewHandoffBtn);
-      } else {
-        var reopenBtn = el('button', '', '다시 열기');
-        reopenBtn.type = 'button';
-        reopenBtn.disabled = state.busyCount > 0;
-        reopenBtn.addEventListener('click', function () {
-          runAction('reopen', { threadId: thread.id, evidenceId: thread.evidenceId }, '답장할 메일로 다시 열었습니다.', false);
-        });
-        actionsRow.appendChild(reopenBtn);
-      }
-      var origChoicePanel = appendOriginalControls(actionsRow, thread, 'card');
-      card.appendChild(actionsRow);
-      if (origChoicePanel) card.appendChild(origChoicePanel);
-
-      var details = el('details', '');
-      var summary = el('summary', 'muted', '검토 근거·참고 상세 보기');
-      details.appendChild(summary);
-      if (thread.boxLabel) {
-        details.appendChild(el('p', 'muted', '메일함: ' + thread.boxLabel));
-      }
-      if (thread.reason) {
-        details.appendChild(el('p', 'muted', '분류·상태 이유: ' + thread.reason));
-      }
-      if (thread.reading && !thread.reading.complete) {
-        details.appendChild(el('p', 'muted', thread.reading.source === 'snippet'
-          ? '메일 미리보기만 확인했어요. 견적을 작성하기 전에 원문을 열어 주세요.'
-          : thread.reading.reason || '견적을 작성하기 전에 메일 원문을 확인해 주세요.'));
-      }
-      if (getThreadExcerpt(thread)) {
-        details.appendChild(el('p', '', '검토 근거: ' + getThreadExcerpt(thread)));
-      }
-      if (!hideWorkItems && latestQuote) {
-        details.appendChild(
-          el(
-            'p',
-            'muted',
-            '최근 견적: v' +
-              latestQuote.version +
-              ' ' +
-              latestQuote.title +
-              ' · 합계 ' +
-              formatTotal(latestQuote.total)
-          )
-        );
-      }
-      card.appendChild(details);
-
-      return card;
+        foot.appendChild(left);
+        var right = el('div', 'f-right');
+        var scanBtn = el('button', '', '다시 확인');
+        scanBtn.type = 'button';
+        scanBtn.setAttribute('data-fk', 'scan');
+        scanBtn.disabled = !canScan();
+        scanBtn.addEventListener('click', runScan);
+        right.appendChild(scanBtn);
+        foot.appendChild(right);
+      });
     }
 
-    function renderFoldedBucket(bucketKey, titleText, items) {
-      if (!items || items.length === 0) return null;
-      var details = el('details', 'section');
-      details.open = Boolean(state.openBuckets[bucketKey]);
-      details.addEventListener('toggle', function () {
-        state.openBuckets[bucketKey] = details.open;
-      });
-      var summary = el('summary', '', titleText + ' (' + items.length + '건)');
-      details.appendChild(summary);
-      for (var i = 0; i < items.length; i++) {
-        details.appendChild(renderThreadCard(items[i], false));
+    function threadBuckets() {
+      var out = { action: [], review: [], waiting_done: [], excluded: [] };
+      (state.data.threads || []).forEach(function (t) { out[getThreadBucket(t)].push(t); });
+      return out;
+    }
+
+    function listedThread(id) {
+      if (!id) return null;
+      var list = state.data.threads || [];
+      for (var i = 0; i < list.length; i++) {
+        if (list[i].id === id) return list[i];
       }
-      return details;
+      return null;
+    }
+
+    function workOrder() {
+      var bk = threadBuckets();
+      return bk.action.concat(bk.review).map(function (t) { return t.id; });
+    }
+
+    var lastWorkOrder = [];
+    // 고른 메일이 목록에서 빠지면 바로 옆 메일로 넘어간다. 처음에는 맨 위 답장할 메일을 고른다.
+    function ensureMailSelection() {
+      var order = workOrder();
+      var id = state.selectedThreadId;
+      if (id && listedThread(id)) {
+        lastWorkOrder = order;
+        return;
+      }
+      var next = null;
+      var at = id ? lastWorkOrder.indexOf(id) : -1;
+      if (at !== -1) {
+        for (var i = at + 1; i < lastWorkOrder.length && !next; i++) {
+          if (order.indexOf(lastWorkOrder[i]) !== -1) next = lastWorkOrder[i];
+        }
+        for (var j = at - 1; j >= 0 && !next; j--) {
+          if (order.indexOf(lastWorkOrder[j]) !== -1) next = lastWorkOrder[j];
+        }
+      }
+      state.selectedThreadId = next || order[0] || null;
+      revealThreadBucket(state.selectedThreadId);
+      lastWorkOrder = order;
+    }
+
+    function revealThreadBucket(id) {
+      var t = id ? findThread(id) : null;
+      if (!t) return;
+      var bucket = getThreadBucket(t);
+      if (bucket !== 'action') state.openBuckets[bucket] = true;
+    }
+
+    function neighbourId(id) {
+      var order = workOrder();
+      var at = order.indexOf(id);
+      if (at === -1) return state.selectedThreadId;
+      return order[at + 1] || order[at - 1] || null;
+    }
+
+    // 목록 줄과 자세히 머리의 첫 이름. 아직 견적이 없는 견적 문의는 다음 할 일인 「견적 필요」로 부른다(견적 탭과 같은 말)
+    function rowStatusLabel(t) {
+      if (t && t.kind === 'quote' && t.sentQuoteReply !== true && normalizeThreadStatus(t) === 'reply' && getThreadBucket(t) === 'action' && !currentThreadQuote(t)) return '견적 필요';
+      return threadStatusLabel(t);
+    }
+
+    function mailRow(t) {
+      var bucket = getThreadBucket(t);
+      var work = bucket === 'action' || bucket === 'review';
+      var li = el('li', 't-item' + (work ? '' : ' dim'));
+      var b = el('button', 't-row');
+      b.type = 'button';
+      b.setAttribute('data-row-key', 't:' + t.id);
+      b.setAttribute('data-fk', 'row:t:' + t.id);
+      b.setAttribute('data-thread-id', String(t.id));
+      if (state.selectedThreadId === t.id) b.setAttribute('aria-current', 'true');
+      var main = el('span', 't-main');
+      main.appendChild(el('span', 't-t', t.subject || '(제목 없음)'));
+      var d = el('span', 't-d');
+      d.appendChild(el('em', '', rowStatusLabel(t)));
+      d.appendChild(document.createTextNode((work ? t.request : t.reason) || t.reason || ''));
+      main.appendChild(d);
+      b.appendChild(main);
+      b.appendChild(el('span', 't-meta', shortTime(t.lastAt)));
+      b.addEventListener('click', function () { selectThread(t.id, { open: true }); });
+      b.addEventListener('contextmenu', function (e) {
+        e.preventDefault();
+        var at = menuPoint(e, b);
+        selectThread(t.id);
+        openCtx(at.x, at.y, mailMenu(t.id), 'row:t:' + t.id);
+      });
+      li.appendChild(b);
+      return li;
     }
 
     function renderThreadsList() {
-      clearNode(refs.threadsRegion);
+      ensureMailSelection();
+      var pane = refs.mailList;
+      var top = pane.scrollTop;
+      keepFocus(refs.threadsRegion, function () {
+        clearNode(refs.threadsRegion);
+        buildMailList(refs.threadsRegion);
+      });
+      pane.scrollTop = top;
+      updateSheetNav();
+    }
 
+    function buildMailList(R) {
+      if (isEmptyLive()) {
+        buildFirstRun(R);
+        return;
+      }
+      var boxes = state.data.boxes || [];
       var threads = state.data.threads || [];
-      var actionThreads = [];
-      var reviewThreads = [];
-      var waitingDoneThreads = [];
-      var excludedThreads = [];
-
-      for (var i = 0; i < threads.length; i++) {
-        var b = getThreadBucket(threads[i]);
-        if (b === 'action') {
-          actionThreads.push(threads[i]);
-        } else if (b === 'review') {
-          reviewThreads.push(threads[i]);
-        } else if (b === 'waiting_done') {
-          waitingDoneThreads.push(threads[i]);
+      var bk = threadBuckets();
+      var kicker = isDemoMode()
+        ? '예시 메일함 ' + boxes.length + '곳'
+        : (boxes.length === 1 ? (boxes[0].label || '메일함 1곳') : (boxes.length ? '메일함 ' + boxes.length + '곳' : '답장할 메일'));
+      R.appendChild(el('p', 't-k', kicker));
+      if (!state.loaded) {
+        sayLines(R, '메일함을', '불러오고 있습니다.');
+        ghostRows(R, 4);
+        return;
+      }
+      if (!threads.length) {
+        if (isScanRunning()) {
+          sayLines(R, '메일함을 읽고 있습니다.', '곧 목록이 채워집니다.');
+          ghostRows(R, 4);
         } else {
-          excludedThreads.push(threads[i]);
+          sayLines(R, '아직 읽은 메일이 없습니다.', '새 메일을 기다립니다.');
+          R.appendChild(el('p', 't-tail', '아래 상태줄의 다시 확인을 누르면 메일함을 새로 읽습니다.'));
         }
+        if (state.data.hasMore) appendMore(R);
+        return;
       }
-
-      var openWrap = el('section', 'section');
-      var openHead = el('div', 'row');
-      openHead.appendChild(el('h2', '', '답장할 메일'));
-      openHead.appendChild(el('span', 'muted', '메일 ' + actionThreads.length + '건'));
-      openWrap.appendChild(openHead);
-
-      if (actionThreads.length === 0) {
-        openWrap.appendChild(el('p', 'muted', '답장이나 약속 확인이 필요한 메일이 없습니다.'));
+      sayLines(R, '메일 ' + threads.length + '통을 살폈습니다.', bk.action.length ? bk.action.length + '통에 답장하면 됩니다.' : '지금 답장할 메일은 없습니다.');
+      if (bk.review.length) R.appendChild(el('p', 't-tail', '직접 확인이 필요한 ' + bk.review.length + '통은 아래에 따로 모았습니다.'));
+      if (bk.action.length) {
+        var ul = el('ul', 't-list');
+        bk.action.forEach(function (t) { ul.appendChild(mailRow(t)); });
+        R.appendChild(ul);
       } else {
-        for (var o = 0; o < actionThreads.length; o++) {
-          openWrap.appendChild(renderThreadCard(actionThreads[o], o === 0));
+        R.appendChild(el('p', 't-quiet', '새 메일이 오면 여기에 먼저 올라옵니다.'));
+      }
+      var aux = el('div', 't-aux');
+      [['review', '직접 확인할 메일'], ['waiting_done', '회신 대기와 처리한 메일'], ['excluded', '자동 안내']].forEach(function (g) {
+        var items = bk[g[0]];
+        if (!items.length) return;
+        var open = Boolean(state.openBuckets[g[0]]);
+        var btn = el('button', 't-more');
+        btn.type = 'button';
+        btn.setAttribute('aria-expanded', open ? 'true' : 'false');
+        btn.setAttribute('data-fk', 'grp:' + g[0]);
+        var label = el('span', '', g[1]);
+        label.appendChild(el('b', '', String(items.length)));
+        btn.appendChild(label);
+        btn.appendChild(icon('down'));
+        btn.addEventListener('click', function () {
+          state.openBuckets[g[0]] = !open;
+          renderThreadsList();
+        });
+        aux.appendChild(btn);
+        if (open) {
+          var sub = el('ul', 't-list t-sub');
+          items.forEach(function (t) { sub.appendChild(mailRow(t)); });
+          aux.appendChild(sub);
+        }
+      });
+      if (aux.firstChild) R.appendChild(aux);
+      if (state.data.hasMore) appendMore(R);
+    }
+
+    function appendMore(R) {
+      var wrap = el('div', 't-load');
+      var more = el('button', 'btn s', '메일 더 불러오기');
+      more.type = 'button';
+      more.disabled = isLocked();
+      more.setAttribute('data-fk', 'more');
+      more.addEventListener('click', function () {
+        if (!isLocked()) runAction('more', {}, '', false);
+      });
+      wrap.appendChild(more);
+      R.appendChild(wrap);
+    }
+
+    function buildFirstRun(R) {
+      R.appendChild(el('p', 't-k', '처음 쓰는 날'));
+      sayLines(R, '아직 연결된 메일함이 없습니다.', '메일함 하나만 연결하면 됩니다.');
+      R.appendChild(el('p', 't-tail', '연결하면 솔리오가 답장할 메일과 견적 문의를 먼저 골라 둡니다. 원본 메일은 읽기만 하고 바꾸지 않습니다.'));
+      var narrowRow = el('div', 't-tools only-narrow');
+      var narrowBtn = el('button', 'primary', '메일함 연결하기');
+      narrowBtn.type = 'button';
+      narrowBtn.addEventListener('click', function () { openConnect(); });
+      narrowRow.appendChild(narrowBtn);
+      R.appendChild(narrowRow);
+      var steps = el('ol', 't-steps');
+      [
+        ['01', '메일함 연결', '쓰고 있는 메일함 하나를 고릅니다.'],
+        ['02', '솔리오가 읽기', '답장할 메일과 견적 문의를 먼저 골라 둡니다.'],
+        ['03', '답장과 견적', '초안을 다듬어 메일함에서 보내면 끝납니다.']
+      ].forEach(function (s) {
+        var li = el('li');
+        li.appendChild(el('small', 'n', s[0]));
+        var body = el('div');
+        body.appendChild(el('b', '', s[1]));
+        body.appendChild(el('span', '', s[2]));
+        li.appendChild(body);
+        steps.appendChild(li);
+      });
+      R.appendChild(steps);
+      if (hasOrderTab) {
+        var alt = el('div', 't-alt');
+        alt.appendChild(el('span', '', '메일 없이 카톡과 인스타 주문만 정리할 수도 있습니다.'));
+        var orderBtn = el('button', 'btn s', '메신저 주문 열기');
+        orderBtn.type = 'button';
+        orderBtn.addEventListener('click', function () { switchTab('order', 'tab'); });
+        alt.appendChild(orderBtn);
+        R.appendChild(alt);
+      }
+    }
+
+    var lastMailDetailId = null;
+    function renderMailDetail() {
+      ensureMailSelection();
+      var pane = refs.mailDetail;
+      var t = isEmptyLive() ? null : listedThread(state.selectedThreadId);
+      var same = Boolean(t) && lastMailDetailId === t.id;
+      var top = pane.scrollTop;
+      keepFocus(refs.mailDetailRegion, function () {
+        clearNode(refs.mailDetailRegion);
+        if (isEmptyLive()) return;
+        refs.mailDetailRegion.appendChild(t ? buildMailDetail(t, !same) : mailEmpty());
+      });
+      if (same) pane.scrollTop = top;
+      else if (lastMailDetailId !== (t ? t.id : null)) pane.scrollTop = 0;
+      lastMailDetailId = t ? t.id : null;
+      placeConnect();
+      updateSheetNav();
+    }
+
+    function mailEmpty() {
+      var w = el('div', 'd-wrap d-empty');
+      var h = el('h2', 'd-h');
+      if (!state.loaded) {
+        h.appendChild(document.createTextNode('메일함을'));
+        h.appendChild(el('b', '', '불러오고 있습니다.'));
+        w.appendChild(h);
+        return w;
+      }
+      if ((state.data.threads || []).length) {
+        h.appendChild(document.createTextNode('지금 답장할'));
+        h.appendChild(el('b', '', '메일이 없습니다.'));
+        w.appendChild(h);
+        w.appendChild(el('p', 'd-lead', '회신을 기다리는 메일과 처리한 메일은 왼쪽 아래 묶음에서 다시 볼 수 있습니다.'));
+      } else {
+        h.appendChild(document.createTextNode('새 메일이 오면'));
+        h.appendChild(el('b', '', '여기서 바로 답장합니다.'));
+        w.appendChild(h);
+        w.appendChild(el('p', 'd-lead', '솔리오가 답장할 메일을 먼저 골라 초안까지 써 둡니다.'));
+      }
+      return w;
+    }
+
+    function draftFor(t) {
+      if (!t || t.sentQuoteReply === true) return '';
+      var b = getThreadBucket(t);
+      if (b !== 'action' && b !== 'review') return '';
+      var q = currentThreadQuote(t);
+      return String((q && q.replyDraft) || t.replyDraft || '');
+    }
+
+    function buildMailDetail(t, entering) {
+      var bucket = getThreadBucket(t);
+      var isAction = bucket === 'action';
+      var isReview = bucket === 'review';
+      var work = isAction || isReview;
+      var busy = state.busyCount > 0;
+      var w = el('div', 'd-wrap' + (entering ? ' enter' : ''));
+
+      var k = el('p', 'd-k');
+      var stepLabel = rowStatusLabel(t);
+      k.appendChild(el('span', isAction ? 'on' : '', stepLabel));
+      if (t.kind === 'quote' && stepLabel !== '견적 필요') k.appendChild(el('span', '', '견적 문의'));
+      if (t.boxLabel) k.appendChild(el('span', '', t.boxLabel));
+      var when = fmtWhen(t.lastAt);
+      if (when) k.appendChild(el('span', 'n', when));
+      w.appendChild(k);
+      w.appendChild(el('h2', 'd-h', t.subject || '(제목 없음)'));
+      if (t.reason) w.appendChild(el('p', 'd-lead', t.reason));
+
+      if (work && t.request) {
+        var reqSec = el('section', 'd-sec');
+        reqSec.appendChild(secHead(isReview ? '확인할 내용' : requestHeading(t)));
+        reqSec.appendChild(el('blockquote', 'd-quote', t.request));
+        w.appendChild(reqSec);
+        var facts = t.quoteRequest;
+        if (facts && t.kind === 'quote') {
+          var rows = [];
+          if (facts.scope) rows.push(['납품 범위', facts.scope]);
+          if (facts.quantity) rows.push(['수량', String(facts.quantity) + (facts.unit || ''), 'n']);
+          if (Number.isInteger(facts.revisions)) rows.push(['수정', facts.revisions + '회', 'n']);
+          if (facts.deadline) rows.push(['납기', facts.deadlineIsLimit === true ? facts.deadline + '까지 납품' : '희망 ' + facts.deadline]);
+          var caution = Boolean(facts.review || !facts.scope || !facts.quantity);
+          if (rows.length || caution) {
+            var factSec = el('section', 'd-sec');
+            factSec.appendChild(secHead('솔리오가 읽은 조건', rows.length ? '' : '메일에서 조건을 찾지 못했습니다'));
+            if (rows.length) factSec.appendChild(tabRows(rows));
+            if (caution) factSec.appendChild(el('p', 'd-note warn', '금액은 원문에서 조건을 한 번 더 확인한 뒤 정합니다.'));
+            w.appendChild(factSec);
+          }
         }
       }
 
-      if (state.data.hasMore) {
-        var moreRow = el('div', 'actions');
-        var moreBtn = el('button', '', '더 보기');
-        moreBtn.type = 'button';
-        moreBtn.disabled = isLocked();
-        moreBtn.addEventListener('click', function () {
-          runAction('more', {}, '', false);
-        });
-        moreRow.appendChild(moreBtn);
-        openWrap.appendChild(moreRow);
+      var shownDraft = draftFor(t);
+      var latestQuote = work ? currentThreadQuote(t) : null;
+      if ((isAction || (isReview && shownDraft)) && t.sentQuoteReply !== true) {
+        var draftSec = el('section', 'd-sec');
+        draftSec.appendChild(secHead('답장 초안', latestQuote && latestQuote.replyDraft ? '저장한 견적 기준' : ''));
+        var box = el('div', 'd-draft');
+        box.appendChild(el('div', shownDraft ? 'd-txt' : 'd-txt muted', shownDraft || '아직 준비된 답장 초안이 없습니다.'));
+        var bar = el('div', 'd-bar');
+        bar.appendChild(el('span', 'd-hint', '보내기는 메일함에서 직접 합니다.'));
+        if (shownDraft) {
+          var copyBtn = el('button', 'btn s');
+          copyBtn.type = 'button';
+          copyBtn.setAttribute('data-fk', 'copy');
+          copyBtn.appendChild(document.createTextNode('초안 복사'));
+          copyBtn.addEventListener('click', function () { copyText(shownDraft, copyBtn, '초안을 복사했습니다.'); });
+          bar.appendChild(copyBtn);
+        }
+        box.appendChild(bar);
+        draftSec.appendChild(box);
+        w.appendChild(draftSec);
       }
 
-      refs.threadsRegion.appendChild(openWrap);
+      var act = el('div', 'd-btns actions');
+      var primaryLabel = '';
+      function addBtn(label, cls, fk, fn, primary) {
+        var b = el('button', cls, label);
+        b.type = 'button';
+        b.disabled = busy;
+        b.setAttribute('data-fk', fk);
+        if (primary) {
+          b.setAttribute('data-primary', '');
+          primaryLabel = label;
+        }
+        b.addEventListener('click', fn);
+        act.appendChild(b);
+        return b;
+      }
+      var canQuote = t.kind === 'quote' && t.sentQuoteReply !== true;
+      if (isAction) {
+        if (canQuote) {
+          addBtn('견적 작성', 'go', 'quote', function () { openQuoteForThread(t); }, true);
+          addBtn('완료 표시', '', 'mark', function () { markThread(t); });
+        } else {
+          addBtn('완료 표시', 'go', 'mark', function () { markThread(t); }, true);
+        }
+        addBtn('직원에게 넘기기', '', 'handoff', function () { openHandoffForThread(t); });
+      } else if (isReview) {
+        addBtn('다시 열기', 'primary', 'reopen', function () { reopenThread(t); }, true);
+        addBtn('완료 표시', '', 'mark', function () { markThread(t); });
+        if (canQuote) addBtn('견적 작성', '', 'quote', function () { openQuoteForThread(t); });
+        addBtn('직원에게 넘기기', '', 'handoff', function () { openHandoffForThread(t); });
+      } else {
+        addBtn('다시 열기', 'primary', 'reopen', function () { reopenThread(t); }, true);
+      }
+      w.appendChild(act);
+      var orig = el('div', 'd-btns d-orig actions');
+      var choicePanel = appendOriginalControls(orig, t, 'mail');
+      if (orig.firstChild) w.appendChild(orig);
+      if (choicePanel) w.appendChild(choicePanel);
+      w.appendChild(helpLine([
+        primaryLabel ? [['Ctrl', 'Enter'], primaryLabel] : null,
+        work ? [['E'], '완료 표시'] : null,
+        shownDraft ? [['C'], '초안 복사'] : null,
+        [['J', 'K'], '다음과 이전 메일']
+      ]));
 
-      var reviewSec = renderFoldedBucket('review', '직접 확인할 메일', reviewThreads);
-      if (reviewSec) refs.threadsRegion.appendChild(reviewSec);
+      var det = el('details', '');
+      det.open = Boolean(state.openEvidence[t.id]);
+      det.addEventListener('toggle', function () { state.openEvidence[t.id] = det.open; });
+      det.appendChild(el('summary', '', '검토 근거 보기'));
+      if (t.boxLabel) det.appendChild(el('p', 'muted', '메일함: ' + t.boxLabel));
+      if (t.reason) det.appendChild(el('p', 'muted', '이렇게 분류한 까닭: ' + t.reason));
+      if (t.reading && !t.reading.complete) {
+        det.appendChild(el('p', 'muted', t.reading.source === 'snippet'
+          ? '메일 미리보기만 확인했습니다. 견적을 작성하기 전에 원문을 열어 주세요.'
+          : t.reading.reason || '견적을 작성하기 전에 메일 원문을 확인해 주세요.'));
+      }
+      if (getThreadExcerpt(t)) det.appendChild(el('p', '', '검토 근거: ' + getThreadExcerpt(t)));
+      if (latestQuote) {
+        det.appendChild(el('p', 'muted', '최근 견적: ' + latestQuote.title + ', 합계 ' + formatTotal(latestQuote.total)));
+      }
+      w.appendChild(det);
+      return w;
+    }
 
-      var waitingSec = renderFoldedBucket('waiting_done', '대기 중이거나 처리를 마친 메일', waitingDoneThreads);
-      if (waitingSec) refs.threadsRegion.appendChild(waitingSec);
+    function markThread(t) {
+      if (!t || isLocked()) return;
+      var id = t.id;
+      var next = neighbourId(id);
+      var wasSelected = state.selectedThreadId === id;
+      var before = normalizeThreadStatus(t);
+      var review = before === 'review';
+      runAction('mark', { threadId: id, evidenceId: t.evidenceId }, review ? '완료로 표시했습니다. 처리한 메일에서 다시 열 수 있습니다.' : '완료로 표시했습니다.', false, review ? null : {
+        undo: function () { undoMark(id, before); }
+      }).then(function (ok) {
+        if (ok && wasSelected && state.selectedThreadId === id && next !== id) {
+          state.selectedThreadId = next;
+          revealThreadBucket(next);
+          renderThreadsList();
+          renderMailDetail();
+        }
+      });
+    }
 
-      var excludedSec = renderFoldedBucket('excluded', '자동 안내·스팸', excludedThreads);
-      if (excludedSec) refs.threadsRegion.appendChild(excludedSec);
+    function undoMark(id, before) {
+      var t = findThread(id);
+      if (!t || isLocked()) return;
+      runAction('reopen', { threadId: id, evidenceId: t.evidenceId }, before === 'reply' ? '되돌렸습니다. 답장할 메일로 돌아왔습니다.' : '답장할 메일로 다시 열었습니다.', false).then(function (ok) {
+        if (ok) selectThread(id);
+      });
+    }
+
+    function reopenThread(t) {
+      if (!t || isLocked()) return;
+      runAction('reopen', { threadId: t.id, evidenceId: t.evidenceId }, '답장할 메일로 다시 열었습니다.', false);
+    }
+
+    function selectThread(id, opts) {
+      opts = opts || {};
+      var t = listedThread(id);
+      if (!t) return;
+      var bucket = getThreadBucket(t);
+      if (bucket !== 'action') state.openBuckets[bucket] = true;
+      if (state.activeTab !== 'mail') {
+        state.activeTab = 'mail';
+        state.sheet = false;
+        closeCtx();
+        syncTabVisibility();
+        renderTopRegion();
+      }
+      var changed = state.selectedThreadId !== id;
+      state.selectedThreadId = id;
+      renderThreadsList();
+      if (changed || !refs.mailDetailRegion.firstChild) renderMailDetail();
+      revealCurrent('mail');
+      if (opts.open) setSheet(true);
+      updateSheetNav();
+    }
+
+    function mailMenu(id) {
+      var t = listedThread(id);
+      if (!t) return [];
+      var bucket = getThreadBucket(t);
+      var work = bucket === 'action' || bucket === 'review';
+      var busy = isLocked();
+      var items = [{ label: '열기', run: function () { selectThread(id, { open: true }); } }];
+      if (work && t.kind === 'quote' && t.sentQuoteReply !== true) {
+        items.push({ label: '견적 작성', disabled: busy, run: function () { var cur = findThread(id); if (cur) openQuoteForThread(cur); } });
+      }
+      if (work) items.push({ label: '완료 표시', key: 'E', disabled: busy, run: function () { markThread(findThread(id)); } });
+      if (bucket !== 'action') items.push({ label: '다시 열기', disabled: busy, run: function () { reopenThread(findThread(id)); } });
+      if (work) items.push({ label: '직원에게 넘기기', disabled: busy, run: function () { var cur = findThread(id); if (cur) openHandoffForThread(cur); } });
+      var draft = draftFor(t);
+      if (draft) {
+        items.push({ sep: true });
+        items.push({ label: '초안 복사', key: 'C', run: function () { copyText(draftFor(findThread(id)) || draft, null, '초안을 복사했습니다.'); } });
+      }
+      return items;
     }
 
     function renderBoxesList() {
-      clearNode(refs.boxesListRegion);
-      var sec = el('section', 'section');
-      var head = el('div', 'row');
-      head.appendChild(el('h2', '', '연결된 메일함'));
-      head.appendChild(el('span', 'muted', isDemoMode() ? '예시 계정 목록 · 실제 메일함과 연결되지 않습니다.' : '원본 메일함은 읽기 전용으로 안전하게 유지됩니다.'));
-      sec.appendChild(head);
+      var pane = refs.connList;
+      var top = pane.scrollTop;
+      keepFocus(refs.boxesListRegion, function () {
+        clearNode(refs.boxesListRegion);
+        buildBoxList(refs.boxesListRegion);
+      });
+      pane.scrollTop = top;
+      renderBoxDetail();
+      updateSheetNav();
+    }
 
+    function buildBoxList(R) {
       var boxes = state.data.boxes || [];
-      if (boxes.length === 0) {
-        sec.appendChild(el('p', 'muted', '연결된 메일함이 없습니다.'));
-      } else {
-        for (var i = 0; i < boxes.length; i++) {
-          (function (box) {
-            var isSelected = state.selectedBoxId === box.id;
-            var boxCard = el('div', isSelected ? 'row selected' : 'row');
-            var info = el('div', '');
-            var providerName = PROVIDER_LABELS[box.provider] || '메일 서비스';
-            var boxTitle = isDemoMode()
-              ? '[예시 계정] ' + (box.label || providerName) + ' (' + providerName + ' · 예시)'
-              : (box.label || providerName) + ' (' + providerName + ')';
-            info.appendChild(el('strong', '', boxTitle));
-            var metaParts = [phaseLabel(box.phase)];
-            var completedText = formatKoreanTime(box.completedAt);
-            if (completedText) {
-              metaParts.push('마지막 전체 확인 시각: ' + completedText);
-            } else {
-              metaParts.push('마지막 전체 확인 시각: 아직 없음');
-            }
-            if (Number.isInteger(box.checked) && box.checked >= 0) {
-              metaParts.push('확인한 항목 ' + box.checked + '개');
-            }
-            if (box.detail) metaParts.push(box.detail);
-            if (box.connectionNote && box.connectionNote !== box.detail) metaParts.push(box.connectionNote);
-            info.appendChild(el('p', 'muted', metaParts.join(' · ')));
-            boxCard.appendChild(info);
+      R.appendChild(el('p', 't-k', '메일 연결'));
+      if (boxes.length) sayLines(R, '메일함 ' + boxes.length + '곳이', '연결되어 있습니다.');
+      else sayLines(R, '아직 연결된', '메일함이 없습니다.');
+      R.appendChild(el('p', 't-tail', isDemoMode() ? '예시 계정입니다. 실제 메일함과 연결되지 않습니다.' : '원본 메일함은 읽기만 하고 바꾸거나 지우지 않습니다.'));
+      var ul = el('ul', 't-list');
+      boxes.forEach(function (box) { ul.appendChild(boxRow(box)); });
+      var addItem = el('li', 't-item');
+      var add = el('button', 't-row');
+      add.type = 'button';
+      add.setAttribute('data-row-key', 'b:new');
+      add.setAttribute('data-fk', 'row:b:new');
+      if (!state.selectedBoxId) add.setAttribute('aria-current', 'true');
+      var addMain = el('span', 't-main');
+      var addLabel = el('span', 't-add');
+      addLabel.appendChild(icon('plus'));
+      addLabel.appendChild(document.createTextNode('새 메일함 연결'));
+      addMain.appendChild(addLabel);
+      add.appendChild(addMain);
+      add.addEventListener('click', function () { selectBox(null, { open: true }); });
+      addItem.appendChild(add);
+      ul.appendChild(addItem);
+      R.appendChild(ul);
+    }
 
-            var btnGroup = el('div', 'actions');
-            var selectBtn = el('button', isSelected ? 'selected' : '', isSelected ? '선택됨' : '선택');
-            selectBtn.type = 'button';
-            selectBtn.dataset.boxSelect = String(box.id);
-            selectBtn.addEventListener('click', function () {
-              state.selectedBoxId = box.id;
-              if (state.confirmDisconnectBoxId && state.confirmDisconnectBoxId !== box.id) {
-                state.confirmDisconnectBoxId = null;
-              }
-              renderBoxesList();
-              var nextSelect = refs.boxesListRegion.querySelector('button[data-box-select="' + String(box.id) + '"]');
-              if (nextSelect) nextSelect.focus();
-            });
-            btnGroup.appendChild(selectBtn);
+    function boxRow(box) {
+      var providerName = PROVIDER_LABELS[box.provider] || '메일 서비스';
+      var bad = /^(error|failed)$/i.test(String(box.phase || '').trim());
+      var li = el('li', 't-item' + (bad ? ' late' : ''));
+      var b = el('button', 't-row');
+      b.type = 'button';
+      b.setAttribute('data-row-key', 'b:' + box.id);
+      b.setAttribute('data-fk', 'row:b:' + box.id);
+      b.dataset.boxSelect = String(box.id);
+      if (state.selectedBoxId === box.id) b.setAttribute('aria-current', 'true');
+      var main = el('span', 't-main');
+      main.appendChild(el('span', 't-t', box.label || providerName));
+      var d = el('span', 't-d');
+      d.appendChild(el('em', '', phaseLabel(box.phase)));
+      d.appendChild(document.createTextNode(providerName + (isDemoMode() ? ' 예시 계정' : '')));
+      main.appendChild(d);
+      b.appendChild(main);
+      b.appendChild(el('span', 't-meta', shortTime(box.completedAt)));
+      b.addEventListener('click', function () { selectBox(box.id, { open: true }); });
+      b.addEventListener('contextmenu', function (e) {
+        e.preventDefault();
+        var at = menuPoint(e, b);
+        selectBox(box.id);
+        openCtx(at.x, at.y, [
+          { label: '열기', run: function () { selectBox(box.id, { open: true }); } },
+          { label: '연결 해제', disabled: isDemoMode() || isLocked(), run: function () { askDisconnect(box.id); } }
+        ], 'row:b:' + box.id);
+      });
+      li.appendChild(b);
+      return li;
+    }
 
-            var askDisconnectBtn = el('button', '', '연결 해제');
-            askDisconnectBtn.type = 'button';
-            askDisconnectBtn.disabled = isDemoMode() || isLocked();
-            askDisconnectBtn.addEventListener('click', function () {
-              if (isDemoMode() || isLocked()) return;
-              state.selectedBoxId = box.id;
-              state.confirmDisconnectBoxId = box.id;
-              renderBoxesList();
-              var cancelBtn = refs.boxesListRegion.querySelector('button[data-cancel-disconnect="' + String(box.id) + '"]');
-              if (cancelBtn) cancelBtn.focus();
-            });
-            btnGroup.appendChild(askDisconnectBtn);
-
-            boxCard.appendChild(btnGroup);
-            sec.appendChild(boxCard);
-
-            if (!isDemoMode() && state.confirmDisconnectBoxId === box.id) {
-              var guardExplicitActivation = function (btn) {
-                var repeatBlocked = false;
-                var spaceArmed = false;
-                function clearRepeatBlock() {
-                  repeatBlocked = false;
-                }
-                btn.addEventListener('pointerdown', clearRepeatBlock);
-                btn.addEventListener('mousedown', clearRepeatBlock);
-                btn.addEventListener('keydown', function (e) {
-                  if (e.key === 'Enter' || e.key === ' ' || e.key === 'Spacebar') {
-                    if (e.repeat) {
-                      repeatBlocked = true;
-                      e.preventDefault();
-                      Promise.resolve().then(clearRepeatBlock);
-                      return;
-                    }
-                    repeatBlocked = false;
-                    if (e.key === ' ' || e.key === 'Spacebar') {
-                      spaceArmed = true;
-                    }
-                  }
-                });
-                btn.addEventListener('keyup', function (e) {
-                  if (e.key === 'Enter' || e.key === ' ' || e.key === 'Spacebar') {
-                    if (e.key === ' ' || e.key === 'Spacebar') {
-                      if (!spaceArmed) {
-                        repeatBlocked = true;
-                        e.preventDefault();
-                        Promise.resolve().then(clearRepeatBlock);
-                        return;
-                      }
-                      spaceArmed = false;
-                    }
-                    repeatBlocked = false;
-                  }
-                });
-                btn.addEventListener('blur', function () {
-                  repeatBlocked = false;
-                  spaceArmed = false;
-                });
-                return function (e) {
-                  if (repeatBlocked && (!e || e.detail === 0)) {
-                    repeatBlocked = false;
-                    if (e) e.preventDefault();
-                    return true;
-                  }
-                  return false;
-                };
-              };
-              var confirmBox = el('div', 'notice');
-              var noticeId = 'disconnect-notice-' + String(box.id).replace(/[^a-zA-Z0-9_-]/g, '_');
-              var confirmNotice = el(
-                'p',
-                '',
-                '선택한 메일함(' +
-                  (box.label || providerName) +
-                  ')을 솔리오에서 연결 해제할까요? 이 PC에 저장한 이 메일함의 문의, 견적, 인계 기록과 여기서 기억한 가격표가 삭제됩니다. 원본 메일은 메일 서비스에 남습니다.'
-              );
-              confirmNotice.id = noticeId;
-              confirmBox.setAttribute('role', 'group');
-              confirmBox.setAttribute('aria-labelledby', noticeId);
-              confirmBox.appendChild(confirmNotice);
-              var confirmActions = el('div', 'actions');
-              var confirmYes = el('button', 'primary', '연결 해제 확인');
-              confirmYes.type = 'button';
-              confirmYes.dataset.confirmDisconnect = String(box.id);
-              confirmYes.setAttribute('aria-describedby', noticeId);
-              confirmYes.disabled = isLocked();
-              var ignoreConfirmRepeatClick = guardExplicitActivation(confirmYes);
-              confirmYes.addEventListener('click', function (e) {
-                if (ignoreConfirmRepeatClick(e)) return;
-                if (isLocked()) return;
-                var targetId = box.id;
-                confirmYes.disabled = true;
-                if (confirmNo) confirmNo.disabled = true;
-                runAction('disconnect', { id: targetId, confirm: true }, '메일함 연결을 해제했습니다. 원본 메일함은 그대로 유지됩니다.', false).then(function (ok) {
-                  if (ok) {
-                    state.confirmDisconnectBoxId = null;
-                    if (state.selectedBoxId === targetId) {
-                      state.selectedBoxId = null;
-                    }
-                  }
-                  renderBoxesList();
-                });
-              });
-              var confirmNo = el('button', '', '취소');
-              confirmNo.type = 'button';
-              confirmNo.dataset.cancelDisconnect = String(box.id);
-              confirmNo.disabled = !!isLocked();
-              var ignoreCancelRepeatClick = guardExplicitActivation(confirmNo);
-              confirmNo.addEventListener('click', function (e) {
-                if (ignoreCancelRepeatClick(e)) return;
-                if (isLocked()) return;
-                state.confirmDisconnectBoxId = null;
-                renderBoxesList();
-                var backBtn = refs.boxesListRegion.querySelector('button[data-box-select="' + String(box.id) + '"]');
-                if (backBtn) backBtn.focus();
-              });
-              confirmActions.appendChild(confirmYes);
-              confirmActions.appendChild(confirmNo);
-              confirmBox.appendChild(confirmActions);
-              sec.appendChild(confirmBox);
-            }
-          })(boxes[i]);
-        }
+    function selectBox(id, opts) {
+      opts = opts || {};
+      var changed = state.selectedBoxId !== (id || null);
+      state.selectedBoxId = id || null;
+      if (state.confirmDisconnectBoxId && state.confirmDisconnectBoxId !== id) state.confirmDisconnectBoxId = null;
+      if (state.activeTab !== 'connections') {
+        state.activeTab = 'connections';
+        state.sheet = false;
+        closeCtx();
+        syncTabVisibility();
+        renderTopRegion();
       }
+      renderBoxesList();
+      if (changed) refs.connDetail.scrollTop = 0;
+      revealCurrent('connections');
+      if (opts.open) setSheet(true);
+    }
 
-      refs.boxesListRegion.appendChild(sec);
+    function askDisconnect(id) {
+      if (isDemoMode() || isLocked()) return;
+      state.selectedBoxId = id;
+      state.confirmDisconnectBoxId = id;
+      if (state.activeTab !== 'connections') {
+        state.activeTab = 'connections';
+        state.sheet = false;
+        syncTabVisibility();
+        renderTopRegion();
+      }
+      renderBoxesList();
+      setSheet(true);
+      var cancelBtn = findByData(refs.connDetail, 'data-cancel-disconnect', String(id));
+      if (cancelBtn) cancelBtn.focus();
+    }
+
+    function renderBoxDetail() {
+      var box = null;
+      (state.data.boxes || []).forEach(function (b) { if (b.id === state.selectedBoxId) box = b; });
+      keepFocus(refs.boxDetailRegion, function () {
+        clearNode(refs.boxDetailRegion);
+        if (box) refs.boxDetailRegion.appendChild(buildBoxDetail(box));
+      });
+      placeConnect();
+    }
+
+    function buildBoxDetail(box) {
+      var providerName = PROVIDER_LABELS[box.provider] || '메일 서비스';
+      var bad = /^(error|failed)$/i.test(String(box.phase || '').trim());
+      var w = el('div', 'd-wrap');
+      var k = el('p', 'd-k');
+      k.appendChild(el('span', bad ? 'late' : 'on', phaseLabel(box.phase)));
+      k.appendChild(el('span', '', providerName));
+      if (isDemoMode()) k.appendChild(el('span', '', '예시 계정'));
+      w.appendChild(k);
+      w.appendChild(el('h2', 'd-h', box.label || providerName));
+      w.appendChild(el('p', 'd-lead', isDemoMode()
+        ? '예시 계정이라 실제 메일함과 연결되지 않습니다.'
+        : '이 메일함을 읽기만 합니다. 원본 메일은 메일 서비스에 그대로 남습니다.'));
+      var sec = el('section', 'd-sec');
+      sec.appendChild(secHead('연결 상태'));
+      sec.appendChild(tabRows([
+        ['상태', phaseLabel(box.phase)],
+        ['마지막 전체 확인', formatKoreanTime(box.completedAt) || '아직 없음'],
+        Number.isInteger(box.checked) && box.checked >= 0 ? ['확인한 항목', box.checked + '개', 'n'] : null,
+        box.detail ? ['읽은 범위', box.detail] : null,
+        box.connectionNote && box.connectionNote !== box.detail ? ['안내', box.connectionNote] : null
+      ]));
+      w.appendChild(sec);
+      var act = el('div', 'd-btns actions');
+      var ask = el('button', 'danger', '연결 해제');
+      ask.type = 'button';
+      ask.setAttribute('data-fk', 'disconnect');
+      ask.disabled = isDemoMode() || isLocked();
+      ask.addEventListener('click', function () { askDisconnect(box.id); });
+      act.appendChild(ask);
+      w.appendChild(act);
+      if (!isDemoMode() && state.confirmDisconnectBoxId === box.id) {
+        w.appendChild(buildDisconnectConfirm(box, providerName));
+      }
+      return w;
+    }
+
+    function guardExplicitActivation(btn) {
+      var repeatBlocked = false;
+      var spaceArmed = false;
+      function clearRepeatBlock() {
+        repeatBlocked = false;
+      }
+      btn.addEventListener('pointerdown', clearRepeatBlock);
+      btn.addEventListener('mousedown', clearRepeatBlock);
+      btn.addEventListener('keydown', function (e) {
+        if (e.key === 'Enter' || e.key === ' ' || e.key === 'Spacebar') {
+          if (e.repeat) {
+            repeatBlocked = true;
+            e.preventDefault();
+            Promise.resolve().then(clearRepeatBlock);
+            return;
+          }
+          repeatBlocked = false;
+          if (e.key === ' ' || e.key === 'Spacebar') {
+            spaceArmed = true;
+          }
+        }
+      });
+      btn.addEventListener('keyup', function (e) {
+        if (e.key === 'Enter' || e.key === ' ' || e.key === 'Spacebar') {
+          if (e.key === ' ' || e.key === 'Spacebar') {
+            if (!spaceArmed) {
+              repeatBlocked = true;
+              e.preventDefault();
+              Promise.resolve().then(clearRepeatBlock);
+              return;
+            }
+            spaceArmed = false;
+          }
+          repeatBlocked = false;
+        }
+      });
+      btn.addEventListener('blur', function () {
+        repeatBlocked = false;
+        spaceArmed = false;
+      });
+      return function (e) {
+        if (repeatBlocked && (!e || e.detail === 0)) {
+          repeatBlocked = false;
+          if (e) e.preventDefault();
+          return true;
+        }
+        return false;
+      };
+    }
+
+    function buildDisconnectConfirm(box, providerName) {
+      var confirmBox = el('div', 'notice');
+      var noticeId = 'disconnect-notice-' + String(box.id).replace(/[^a-zA-Z0-9_-]/g, '_');
+      var confirmNotice = el(
+        'p',
+        '',
+        (box.label || providerName) +
+          ' 메일함을 솔리오에서 연결 해제할까요? 이 PC에 저장한 이 메일함의 문의, 견적, 인계 기록과 여기서 기억한 가격표가 지워집니다. 원본 메일은 메일 서비스에 남습니다.'
+      );
+      confirmNotice.id = noticeId;
+      confirmBox.setAttribute('role', 'group');
+      confirmBox.setAttribute('aria-labelledby', noticeId);
+      confirmBox.appendChild(confirmNotice);
+      var confirmActions = el('div', 'actions');
+      var confirmYes = el('button', 'danger', '연결 해제 확인');
+      confirmYes.type = 'button';
+      confirmYes.dataset.confirmDisconnect = String(box.id);
+      confirmYes.setAttribute('aria-describedby', noticeId);
+      confirmYes.disabled = isLocked();
+      var confirmNo = el('button', '', '취소');
+      confirmNo.type = 'button';
+      confirmNo.dataset.cancelDisconnect = String(box.id);
+      confirmNo.disabled = Boolean(isLocked());
+      var ignoreConfirmRepeatClick = guardExplicitActivation(confirmYes);
+      confirmYes.addEventListener('click', function (e) {
+        if (ignoreConfirmRepeatClick(e)) return;
+        if (isLocked()) return;
+        var targetId = box.id;
+        confirmYes.disabled = true;
+        confirmNo.disabled = true;
+        runAction('disconnect', { id: targetId, confirm: true }, '메일함 연결을 해제했습니다. 원본 메일함은 그대로 있습니다.', false).then(function (ok) {
+          if (ok) {
+            state.confirmDisconnectBoxId = null;
+            if (state.selectedBoxId === targetId) {
+              state.selectedBoxId = null;
+            }
+          }
+          renderBoxesList();
+        });
+      });
+      var ignoreCancelRepeatClick = guardExplicitActivation(confirmNo);
+      confirmNo.addEventListener('click', function (e) {
+        if (ignoreCancelRepeatClick(e)) return;
+        if (isLocked()) return;
+        state.confirmDisconnectBoxId = null;
+        renderBoxesList();
+        var backBtn = findByData(refs.connDetail, 'data-fk', 'disconnect');
+        if (backBtn && !backBtn.disabled) backBtn.focus();
+      });
+      confirmActions.appendChild(confirmYes);
+      confirmActions.appendChild(confirmNo);
+      confirmBox.appendChild(confirmActions);
+      return confirmBox;
     }
 
     function renderBoxConnectHeaderAndButtons() {
-      clearNode(refs.boxConnectHeader);
       var cap = state.data.capabilities;
-      var head = el('div', 'row');
-      head.appendChild(el('h2', '', '메일함 연결'));
-      if (isDemoMode()) {
-        head.appendChild(el('span', 'muted demo', '실제 연결 경로: PC Solio > 견적 비서 열기 > 메일 연결'));
-      } else if (!cap.connect) {
-        head.appendChild(el('span', 'muted', '현재 앱에 메일 연결 설정이 구성되지 않았습니다.'));
-      } else {
-        head.appendChild(el('span', 'muted', '연결할 서비스를 선택하세요.'));
-      }
-      refs.boxConnectHeader.appendChild(head);
-
+      clearNode(refs.boxConnectHeader);
+      var k = el('p', 'd-k');
+      k.appendChild(el('span', 'on', '메일함 연결'));
+      if (isDemoMode()) k.appendChild(el('span', '', '예시 화면'));
+      refs.boxConnectHeader.appendChild(k);
+      refs.boxConnectHeader.appendChild(el('h2', 'd-h', '쓰는 메일을 고릅니다.'));
+      var lead = isDemoMode()
+        ? '실제 연결은 PC 솔리오의 견적 비서에서 합니다. 여기서는 연결 방법만 미리 봅니다.'
+        : (!cap.connect
+          ? '이 앱에는 아직 메일 연결 설정이 없습니다.'
+          : '고른 메일함을 읽기만 합니다. 원본 메일은 바꾸거나 지우지 않습니다.');
+      refs.boxConnectHeader.appendChild(el('p', 'd-lead', lead));
       if (cap.connectionNote) {
         refs.boxConnectHeader.appendChild(el('p', 'notice', cap.connectionNote));
       }
 
-      clearNode(refs.boxConnectProviderRow);
       var providers = cap.providers || PROVIDERS;
-
       if (providers.indexOf(state.connectForm.provider) === -1 && providers.length > 0) {
         state.connectForm.provider = providers[0];
       }
@@ -2307,27 +2805,33 @@
         state.connectForm.provider = cap.readyProviders[0];
       }
 
-      for (var i = 0; i < providers.length; i++) {
-        (function (prov) {
-          var isReady = Boolean(cap.connect && cap.readyProviders.indexOf(prov) !== -1);
-          var label = (PROVIDER_LABELS[prov] || '메일 서비스') + (isDemoMode() || isReady ? '' : ' (준비 중)');
-          var btn = el('button', state.connectForm.provider === prov ? 'selected' : '', label);
-          btn.type = 'button';
-          btn.dataset.provider = prov;
-          btn.addEventListener('click', function () {
-            state.connectForm.chosen = true;
-            if (state.connectForm.provider !== prov) {
-              state.connectForm.provider = prov;
-              state.connectForm.password = '';
-              renderBoxConnectHeaderAndButtons();
-              renderBoxConnectBody();
-            }
-            var focusedBtn = refs.boxConnectProviderRow.querySelector('button[data-provider="' + prov + '"]');
-            if (focusedBtn) focusedBtn.focus();
-          });
-          refs.boxConnectProviderRow.appendChild(btn);
-        })(providers[i]);
-      }
+      keepFocus(refs.boxConnectProviderRow, function () {
+        clearNode(refs.boxConnectProviderRow);
+        for (var i = 0; i < providers.length; i++) {
+          (function (prov) {
+            var isReady = Boolean(cap.connect && cap.readyProviders.indexOf(prov) !== -1);
+            var label = (PROVIDER_LABELS[prov] || '메일 서비스') + (isDemoMode() || isReady ? '' : ' (준비 중)');
+            var on = state.connectForm.provider === prov;
+            var btn = el('button', on ? 'selected' : '', label);
+            btn.type = 'button';
+            btn.dataset.provider = prov;
+            btn.setAttribute('aria-pressed', on ? 'true' : 'false');
+            btn.setAttribute('data-fk', 'prov:' + prov);
+            btn.addEventListener('click', function () {
+              state.connectForm.chosen = true;
+              if (state.connectForm.provider !== prov) {
+                state.connectForm.provider = prov;
+                state.connectForm.password = '';
+                renderBoxConnectHeaderAndButtons();
+                renderBoxConnectBody();
+              }
+              var focusedBtn = refs.boxConnectProviderRow.querySelector('button[data-provider="' + prov + '"]');
+              if (focusedBtn) focusedBtn.focus();
+            });
+            refs.boxConnectProviderRow.appendChild(btn);
+          })(providers[i]);
+        }
+      });
       syncInteractiveLocks();
     }
 
@@ -2342,14 +2846,27 @@
       var isReady = Boolean(cap.connect && cap.readyProviders.indexOf(prov) !== -1);
       var providerTitle = PROVIDER_LABELS[prov] || '메일 서비스';
 
+      function submitRow(label, disabled) {
+        var row = el('div', 'd-btns actions');
+        var btn = el('button', 'go', label);
+        btn.type = 'button';
+        btn.disabled = Boolean(disabled);
+        btn.setAttribute('data-primary', '');
+        btn.setAttribute('data-fk', 'connect');
+        row.appendChild(btn);
+        refs.boxConnectBody.appendChild(row);
+        refs.connectSubmitBtn = btn;
+        return btn;
+      }
+
       if (isDemoMode()) {
         var demoGuides = {
-          gmail: 'PC의 솔리오에서 견적 비서를 열고 메일 연결을 선택하세요. 브라우저에서 Google 계정에 로그인해 메일 읽기를 허용하면 연결됩니다.',
-          naver: '네이버 메일 환경설정에서 IMAP을 켜고, 앱 비밀번호는 네이버ID 보안설정의 2단계 인증 관리에서 발급하세요. PC의 솔리오에서 견적 비서를 열고 메일 연결에 주소와 앱 비밀번호를 입력하세요.',
-          outlook: 'PC의 솔리오에서 견적 비서를 열고 메일 연결을 선택하세요. 브라우저에서 Microsoft 계정에 로그인해 메일 읽기를 허용하면 연결됩니다.'
+          gmail: 'PC의 솔리오에서 견적 비서를 열고 메일 연결을 고르세요. 브라우저에서 Google 계정에 로그인해 메일 읽기를 허용하면 연결됩니다.',
+          naver: '네이버 메일 환경설정에서 IMAP을 켜고, 앱 비밀번호는 네이버ID 보안설정의 2단계 인증 관리에서 발급하세요. PC의 솔리오에서 견적 비서를 열고 메일 연결에 주소와 앱 비밀번호를 넣으면 됩니다.',
+          outlook: 'PC의 솔리오에서 견적 비서를 열고 메일 연결을 고르세요. 브라우저에서 Microsoft 계정에 로그인해 메일 읽기를 허용하면 연결됩니다.'
         };
         refs.boxConnectBody.appendChild(
-          el('p', '', demoGuides[prov] || 'PC의 솔리오에서 견적 비서를 열고 메일 연결을 선택하세요.')
+          el('p', 'd-note', demoGuides[prov] || 'PC의 솔리오에서 견적 비서를 열고 메일 연결을 고르세요.')
         );
         return;
       }
@@ -2359,27 +2876,20 @@
           refs.boxConnectBody.appendChild(
             el(
               'p',
-              'muted',
-              '네이버 메일은 메일 환경설정에서 IMAP 사용을 켜고, 앱 비밀번호는 네이버ID 보안설정의 2단계 인증 관리에서 발급해 연결합니다. 연결 준비가 확인되기 전에는 앱 비밀번호 입력칸이 열리지 않습니다.'
+              'd-note',
+              '네이버 메일은 메일 환경설정에서 IMAP 사용을 켜고, 네이버ID 보안설정의 2단계 인증 관리에서 발급한 앱 비밀번호로 연결합니다. 연결 준비가 확인되기 전에는 앱 비밀번호 입력칸이 열리지 않습니다.'
             )
           );
-          var disabledNaverActions = el('div', 'actions');
-          var disabledNaverBtn = el('button', 'primary', '네이버 메일함 연결');
-          disabledNaverBtn.type = 'button';
-          disabledNaverBtn.disabled = true;
-          refs.connectSubmitBtn = disabledNaverBtn;
-          disabledNaverActions.appendChild(disabledNaverBtn);
-          refs.boxConnectBody.appendChild(disabledNaverActions);
+          submitRow('네이버 메일함 연결', true);
           syncInteractiveLocks();
           return;
         }
 
-        var note = el(
+        refs.boxConnectBody.appendChild(el(
           'p',
-          'muted',
-          '네이버 메일은 메일 환경설정에서 IMAP을 켠 뒤, 기본 로그인 비밀번호가 아닌 네이버ID 보안설정의 2단계 인증 관리에서 발급한 앱 비밀번호를 입력해야 합니다. 연결 요청 직후 비밀번호 입력칸은 즉시 비워집니다.'
-        );
-        refs.boxConnectBody.appendChild(note);
+          'd-note',
+          '메일 환경설정에서 IMAP을 켠 뒤, 로그인 비밀번호가 아니라 네이버ID 보안설정의 2단계 인증 관리에서 발급한 앱 비밀번호를 넣어 주세요. 연결을 누르면 비밀번호 칸은 바로 비워집니다.'
+        ));
 
         var grid = el('div', 'grid');
 
@@ -2402,7 +2912,7 @@
         var pwInput = el('input', '');
         pwInput.type = 'password';
         pwInput.name = 'password';
-        pwInput.placeholder = '앱 비밀번호 입력';
+        pwInput.placeholder = '앱 비밀번호';
         pwInput.autocomplete = 'new-password';
         pwInput.value = state.connectForm.password;
         pwInput.addEventListener('input', function () {
@@ -2414,14 +2924,12 @@
         refs.naverPasswordInput = pwInput;
         refs.boxConnectBody.appendChild(grid);
 
-        var naverActions = el('div', 'actions');
-        var naverBtn = el('button', 'primary', '네이버 메일함 연결');
-        naverBtn.type = 'button';
+        var naverBtn = submitRow('네이버 메일함 연결', false);
         naverBtn.addEventListener('click', function () {
           var address = String(state.connectForm.address || '').trim();
           var password = String(state.connectForm.password || '');
           if (!address || !password) {
-            setNotice('네이버 메일 주소와 앱 비밀번호를 모두 입력해 주세요.', true);
+            setNotice('네이버 메일 주소와 앱 비밀번호를 모두 넣어 주세요.', true);
             return;
           }
           var payload = {
@@ -2433,125 +2941,194 @@
           pwInput.value = '';
           runAction('connect', payload, '네이버 메일함을 연결했습니다.', false);
         });
-        refs.connectSubmitBtn = naverBtn;
-        naverActions.appendChild(naverBtn);
-        refs.boxConnectBody.appendChild(naverActions);
       } else {
         if (!isReady) {
           var vendor = prov === 'gmail' ? 'Google' : (prov === 'outlook' ? 'Microsoft' : providerTitle);
           refs.boxConnectBody.appendChild(
             el(
               'p',
-              'muted',
-              providerTitle + '(' + vendor + ') 연결을 사용하려면 ' + vendor + ' 앱 등록이 필요합니다. 앱 등록이 완료되면 브라우저 로그인으로 읽기 전용 연결을 진행할 수 있습니다.'
+              'd-note',
+              providerTitle + ' 연결은 ' + vendor + ' 앱 등록이 끝나야 쓸 수 있습니다. 등록이 끝나면 브라우저 로그인으로 읽기 전용 연결을 합니다.'
             )
           );
         } else {
           refs.boxConnectBody.appendChild(
-            el('p', 'muted', providerTitle + ' 계정은 브라우저 로그인 창에서 인증해 연결합니다.')
+            el('p', 'd-note', providerTitle + ' 계정은 브라우저 로그인 창에서 인증해 연결합니다.')
           );
         }
-        var oauthActions = el('div', 'actions');
-        var oauthBtn = el('button', 'primary', providerTitle + ' 브라우저 로그인 연결');
-        oauthBtn.type = 'button';
-        oauthBtn.disabled = !isReady;
+        var oauthBtn = submitRow('브라우저에서 ' + providerTitle + ' 연결', !isReady);
         oauthBtn.addEventListener('click', function () {
           if (!state.data.capabilities.connect || state.data.capabilities.readyProviders.indexOf(prov) === -1) return;
           runAction('connect', { provider: prov }, providerTitle + ' 메일함을 연결했습니다.', false);
         });
-        refs.connectSubmitBtn = oauthBtn;
-        oauthActions.appendChild(oauthBtn);
-        refs.boxConnectBody.appendChild(oauthActions);
       }
 
       syncInteractiveLocks();
     }
 
+    function requestHeading(t) {
+      return normalizeThreadStatus(t) === 'promise' ? '지킬 약속' : '손님 요청';
+    }
+
+    function isOpenQuoteThread(t) {
+      var b = getThreadBucket(t);
+      return b === 'action' || b === 'review';
+    }
+
+    function quoteThreadList() {
+      return (state.data.threads || []).filter(function (t) {
+        var b = getThreadBucket(t);
+        return t.kind === 'quote' && (b === 'action' || b === 'review');
+      });
+    }
+
+    function savedQuoteGroups(exclude) {
+      var byThread = {};
+      (state.data.quotes || []).forEach(function (q) {
+        if (!q || !q.threadId || exclude[q.threadId]) return;
+        (byThread[q.threadId] = byThread[q.threadId] || []).push(q);
+      });
+      return Object.keys(byThread).map(function (id) {
+        var list = byThread[id].slice().sort(function (a, b) { return Number(b.version || 0) - Number(a.version || 0); });
+        return { threadId: id, latest: list[0], count: list.length };
+      }).sort(function (a, b) { return toMs(b.latest.createdAt) - toMs(a.latest.createdAt); });
+    }
+
+    function wonShort(val) {
+      if (val === null || val === undefined || val === '' || Number.isNaN(Number(val))) return '합계 보류';
+      return Number(val).toLocaleString('ko-KR') + '원';
+    }
+
     function renderQuoteThreads() {
-      clearNode(refs.quoteThreadsRegion);
-      var head = el('div', 'row');
-      head.appendChild(el('h2', '', '견적 대상 메일 선택'));
-      head.appendChild(el('span', 'muted', '메일을 선택하면 아래 견적 작성 칸이 열립니다.'));
-      refs.quoteThreadsRegion.appendChild(head);
+      var pane = refs.quoteList;
+      var top = pane.scrollTop;
+      keepFocus(pane, function () {
+        clearNode(refs.quoteThreadsRegion);
+        clearNode(refs.quoteSavedRegion);
+        buildQuoteList();
+      });
+      pane.scrollTop = top;
+      updateSheetNav();
+    }
 
-      var threads = state.data.threads || [];
-      var quoteThreads = [];
-      for (var i = 0; i < threads.length; i++) {
-        var bt = getThreadBucket(threads[i]);
-        if (threads[i].kind === 'quote' && (bt === 'action' || bt === 'review')) {
-          quoteThreads.push(threads[i]);
+    function buildQuoteList() {
+      var R = refs.quoteThreadsRegion;
+      var list = quoteThreadList();
+      var inList = {};
+      list.forEach(function (t) { inList[t.id] = true; });
+      var groups = savedQuoteGroups(inList);
+      var viewingThread = state.quoteView === 'thread' && state.quoteThreadId;
+      if (viewingThread && !inList[state.quoteThreadId] && !groups.some(function (g) { return g.threadId === state.quoteThreadId; })) {
+        var shown = getShownQuoteThread(state.quoteThreadId);
+        if (shown) {
+          list.unshift(shown);
+          inList[shown.id] = true;
         }
       }
-
-      if (state.quoteThreadId) {
-        var ensuredQuoteThread = getShownQuoteThread(state.quoteThreadId);
-        if (
-          ensuredQuoteThread &&
-          !quoteThreads.some(function (t) { return t.id === state.quoteThreadId; })
-        ) {
-          quoteThreads.unshift(ensuredQuoteThread);
-        }
+      var open = list.filter(isOpenQuoteThread);
+      var need = open.filter(function (t) { return t.sentQuoteReply !== true && !currentThreadQuote(t); }).length;
+      R.appendChild(el('p', 't-k', '견적'));
+      var many = open.length > 1;
+      if (!list.length) sayLines(R, '견적 문의가 아직 없습니다.', '메일이 오면 여기 모입니다.');
+      else if (!open.length) sayLines(R, '견적을 기다리는', '문의가 없습니다.');
+      else if (!need) sayLines(R, '견적 문의 ' + open.length + '건', (many ? '모두 ' : '') + '견적을 만들었습니다.');
+      else if (need === open.length) sayLines(R, '견적 문의 ' + open.length + '건이', (many ? '모두 ' : '') + '견적을 기다립니다.');
+      else sayLines(R, '견적 문의 ' + open.length + '건 가운데', need + '건이 견적을 기다립니다.');
+      if (list.length) {
+        var ul = el('ul', 't-list');
+        list.forEach(function (t) { ul.appendChild(quoteRow(t)); });
+        R.appendChild(ul);
+      } else if (state.data.hasMore) {
+        R.appendChild(el('p', 't-quiet', '불러온 메일에는 견적 문의가 없습니다. 메일을 더 불러오면 다시 찾습니다.'));
       }
+      if (state.data.hasMore) appendMore(R);
 
-      if (quoteThreads.length === 0) {
-        if (state.data && state.data.hasMore) {
-          refs.quoteThreadsRegion.appendChild(el('p', 'muted', '현재 불러온 메일 범위에는 견적 요청으로 분류된 메일이 없습니다. 아직 더 불러올 수 있는 메일이 있습니다.'));
-        } else {
-          refs.quoteThreadsRegion.appendChild(el('p', 'muted', '현재 견적 요청으로 분류된 메일이 없습니다.'));
-          return;
-        }
+      if (!groups.length) return;
+      var S = refs.quoteSavedRegion;
+      var openSaved = typeof state.openSaved === 'boolean' ? state.openSaved : groups.some(function (g) {
+        return (state.quoteView === 'orphan' && state.quoteOrphanId === g.threadId) || (state.quoteView === 'thread' && state.quoteThreadId === g.threadId);
+      });
+      var aux = el('div', 't-aux');
+      var toggle = el('button', 't-more');
+      toggle.type = 'button';
+      toggle.setAttribute('aria-expanded', openSaved ? 'true' : 'false');
+      toggle.setAttribute('data-fk', 'grp:saved');
+      var label = el('span', '', '저장한 견적');
+      label.appendChild(el('b', '', String(groups.length)));
+      toggle.appendChild(label);
+      toggle.appendChild(icon('down'));
+      toggle.addEventListener('click', function () {
+        state.openSaved = !openSaved;
+        renderQuoteThreads();
+      });
+      aux.appendChild(toggle);
+      if (openSaved) {
+        var sub = el('ul', 't-list t-sub');
+        groups.forEach(function (g) { sub.appendChild(savedRow(g)); });
+        aux.appendChild(sub);
       }
+      S.appendChild(aux);
+    }
 
-      for (var q = 0; q < quoteThreads.length; q++) {
-        (function (thread) {
-          var isSelected = state.quoteThreadId === thread.id;
-          var hideReq = getThreadBucket(thread) === 'waiting_done' || getThreadBucket(thread) === 'excluded';
-          var itemRow = el('div', isSelected ? 'row selected' : 'row');
-          var info = el('div', '');
-          info.appendChild(el('strong', '', thread.subject || '(제목 없음)'));
-          info.appendChild(el('p', 'muted', hideReq ? '' : (thread.request || '')));
-          itemRow.appendChild(info);
+    function quoteRow(t) {
+      var q = currentThreadQuote(t);
+      var li = el('li', 't-item');
+      var b = el('button', 't-row');
+      b.type = 'button';
+      b.setAttribute('data-row-key', 'q:' + t.id);
+      b.setAttribute('data-fk', 'row:q:' + t.id);
+      if (state.quoteView === 'thread' && state.quoteThreadId === t.id) b.setAttribute('aria-current', 'true');
+      var main = el('span', 't-main');
+      main.appendChild(el('span', 't-t', t.subject || '(제목 없음)'));
+      var d = el('span', 't-d');
+      var stillOpen = isOpenQuoteThread(t);
+      d.appendChild(el('em', '', q ? '견적 저장됨' : (t.sentQuoteReply === true ? '답장 보냄' : (stillOpen ? '견적 필요' : threadStatusLabel(t)))));
+      d.appendChild(document.createTextNode((stillOpen ? t.request : t.reason) || t.reason || ''));
+      main.appendChild(d);
+      b.appendChild(main);
+      b.appendChild(el('span', 't-meta', q ? wonShort(q.total) : shortTime(t.lastAt)));
+      b.addEventListener('click', function () {
+        var cur = getShownQuoteThread(t.id) || t;
+        openQuoteForThread(cur);
+      });
+      b.addEventListener('contextmenu', function (e) {
+        e.preventDefault();
+        var at = menuPoint(e, b);
+        openCtx(at.x, at.y, [
+          { label: '열기', run: function () { openQuoteForThread(getShownQuoteThread(t.id) || t); } },
+          { label: '답장할 메일에서 보기', disabled: !listedThread(t.id), run: function () { selectThread(t.id, { open: true }); } },
+          { label: '직원에게 넘기기', disabled: isLocked(), run: function () { openHandoffForThread(getShownQuoteThread(t.id) || t); } }
+        ], 'row:q:' + t.id);
+      });
+      li.appendChild(b);
+      return li;
+    }
 
-          var act = el('div', 'actions');
-          var openBtn = el('button', isSelected ? 'selected' : 'primary', isSelected ? '작성 중' : '선택해 견적 작성');
-          openBtn.type = 'button';
-          openBtn.addEventListener('click', function () {
-            openQuoteForThread(thread);
-          });
-          act.appendChild(openBtn);
-
-          var passBtn = el('button', '', '직원에게 넘기기');
-          passBtn.type = 'button';
-          passBtn.disabled = state.busyCount > 0;
-          passBtn.addEventListener('click', function () {
-            openHandoffForThread(thread);
-          });
-          act.appendChild(passBtn);
-
-          itemRow.appendChild(act);
-          refs.quoteThreadsRegion.appendChild(itemRow);
-        })(quoteThreads[q]);
-      }
-      if (state.data && state.data.hasMore) {
-        var quoteMoreBtn = el('button', '', '메일 더 보기');
-        quoteMoreBtn.type = 'button';
-        quoteMoreBtn.disabled = isLocked();
-        quoteMoreBtn.addEventListener('click', function () {
-          if (isLocked()) {
-            return;
-          }
-          runAction('more', {}, '', false);
-        });
-        refs.quoteThreadsRegion.appendChild(quoteMoreBtn);
-      }
-      if (quoteThreads.length === 0) {
-        return;
-      }
+    function savedRow(g) {
+      var q = g.latest;
+      var li = el('li', 't-item');
+      var b = el('button', 't-row');
+      b.type = 'button';
+      b.setAttribute('data-row-key', 's:' + g.threadId);
+      b.setAttribute('data-fk', 'row:s:' + g.threadId);
+      var on = (state.quoteView === 'orphan' && state.quoteOrphanId === g.threadId) || (state.quoteView === 'thread' && state.quoteThreadId === g.threadId);
+      if (on) b.setAttribute('aria-current', 'true');
+      var main = el('span', 't-main');
+      main.appendChild(el('span', 't-t', q.title || '견적 초안'));
+      var d = el('span', 't-d');
+      if ((q.version || 1) > 1) d.appendChild(el('em', '', (q.version - 1) + '번 고침'));
+      d.appendChild(document.createTextNode(q.subject || ''));
+      main.appendChild(d);
+      b.appendChild(main);
+      b.appendChild(el('span', 't-meta', wonShort(q.total)));
+      b.addEventListener('click', function () { openSavedQuote(g.threadId); });
+      li.appendChild(b);
+      return li;
     }
 
     function applyJobToQuoteForm(job) {
-      if (!state.quoteThreadId) {
-        setNotice('먼저 위에서 견적 대상 메일을 선택해 주세요.', true);
+      if (!state.quoteThreadId || state.quoteView !== 'thread') {
+        setNotice('먼저 왼쪽에서 견적 문의를 골라 주세요.', true);
         return;
       }
       var form = ensureQuoteForm(state.quoteThreadId);
@@ -2563,80 +3140,94 @@
       renderQuoteJobs();
       renderQuoteFormHeader();
       renderQuoteFormFields();
+      showToast('지난 작업의 개당 시간과 비용을 채웠습니다.');
+    }
+
+    function jobSummary(job) {
+      var parts = [];
+      if (job.scope) parts.push(job.scope);
+      if (job.deadline) parts.push('당시 납기 ' + job.deadline);
+      if (job.terms) parts.push('당시 조건 ' + job.terms);
+      if (job.quantity !== null && job.quantity !== undefined) parts.push('수량 ' + job.quantity);
+      if (job.buildMinutes !== null && job.buildMinutes !== undefined) parts.push('개당 제작 ' + job.buildMinutes + '분');
+      if (job.revisionMinutes !== null && job.revisionMinutes !== undefined) parts.push('개당 수정 ' + job.revisionMinutes + '분');
+      if (job.directCost !== null && job.directCost !== undefined) parts.push('개당 생성비 ' + formatSubtotal(job.directCost));
+      if (job.subcontractCost !== null && job.subcontractCost !== undefined) parts.push('개당 외주비 ' + formatSubtotal(job.subcontractCost));
+      return parts.join(', ');
     }
 
     function renderQuoteJobs() {
-      clearNode(refs.quoteJobsRegion);
-      var head = el('div', 'row');
-      var titleSide = el('div', '');
-      titleSide.appendChild(el('h2', '', '기준 작업 참고'));
-      titleSide.appendChild(el('p', 'muted', '기준 작업에서 한 단위당 시간과 비용을 가져옵니다. 수량은 이번 문의에 맞게 입력해 주세요.'));
-      head.appendChild(titleSide);
+      var R = refs.quoteJobsRegion;
+      keepFocus(R, function () {
+        clearNode(R);
+        var head = secHead('지난 작업', '고르면 개당 시간과 비용을 그대로 가져옵니다');
+        var headActions = el('div', 'actions');
+        var toggleJobBtn = el('button', 'btn s' + (state.jobFormOpen ? ' selected' : ''), state.jobFormOpen ? '기록 입력 닫기' : '실제 작업 기록 추가');
+        toggleJobBtn.type = 'button';
+        toggleJobBtn.setAttribute('data-fk', 'job-toggle');
+        toggleJobBtn.setAttribute('aria-expanded', state.jobFormOpen ? 'true' : 'false');
+        toggleJobBtn.addEventListener('click', function () {
+          state.jobFormOpen = !state.jobFormOpen;
+          refs.jobFormSection.hidden = !state.jobFormOpen;
+          if (state.jobFormOpen && !refs.jobFormSection.firstChild) {
+            renderJobForm();
+          }
+          renderQuoteJobs();
+          if (state.jobFormOpen) {
+            var first = refs.jobFormSection.querySelector('input, select, textarea');
+            if (first) first.focus();
+          }
+        });
+        headActions.appendChild(toggleJobBtn);
+        head.appendChild(headActions);
+        R.appendChild(head);
 
-      var headActions = el('div', 'actions');
-      var toggleJobBtn = el('button', state.jobFormOpen ? 'selected' : '', state.jobFormOpen ? '실제 작업 입력 닫기' : '실제 작업 기록 추가');
-      toggleJobBtn.type = 'button';
-      toggleJobBtn.addEventListener('click', function () {
-        state.jobFormOpen = !state.jobFormOpen;
-        refs.jobFormSection.hidden = !state.jobFormOpen;
-        if (state.jobFormOpen && !refs.jobFormSection.firstChild) {
-          renderJobForm();
+        var jobs = state.data.jobs || [];
+        var canFill = Boolean(state.quoteThreadId && state.quoteView === 'thread');
+        var activeForm = canFill ? ensureQuoteForm(state.quoteThreadId) : null;
+        var activeRefId = activeForm ? activeForm.referenceId : '';
+
+        if (jobs.length === 0) {
+          R.appendChild(el('p', 'd-note', '아직 저장한 작업 기록이 없습니다. 끝낸 작업 하나를 기록해 두면 다음 견적부터 바로 채웁니다.'));
+          return;
         }
-        renderQuoteJobs();
-      });
-      headActions.appendChild(toggleJobBtn);
-      head.appendChild(headActions);
-      refs.quoteJobsRegion.appendChild(head);
-
-      var jobs = state.data.jobs || [];
-      var activeForm = state.quoteThreadId ? ensureQuoteForm(state.quoteThreadId) : null;
-      var activeRefId = activeForm ? activeForm.referenceId : '';
-
-      if (jobs.length === 0) {
-        refs.quoteJobsRegion.appendChild(el('p', 'muted', '등록된 실제 작업 기록이 없습니다.'));
-      } else {
         for (var i = 0; i < jobs.length; i++) {
           (function (job) {
             var isSelected = Boolean(activeRefId && activeRefId === job.id);
-            var row = el('div', isSelected ? 'row selected' : 'row');
+            var row = el('div', 'j-row' + (isSelected ? ' on' : ''));
             var info = el('div', '');
-            info.appendChild(el('strong', '', job.title || '기준 작업'));
-            var summaryParts = [];
-            if (job.scope) summaryParts.push(job.scope);
-            if (job.deadline) summaryParts.push('당시 납기 ' + job.deadline);
-            if (job.terms) summaryParts.push('당시 조건 ' + job.terms);
-            if (job.quantity !== null && job.quantity !== undefined) summaryParts.push('수량 ' + job.quantity);
-            if (job.buildMinutes !== null && job.buildMinutes !== undefined) summaryParts.push('제작 시간 (개당 분) ' + job.buildMinutes + '분');
-            if (job.revisionMinutes !== null && job.revisionMinutes !== undefined) summaryParts.push('수정 시간 (개당 분) ' + job.revisionMinutes + '분');
-            if (job.directCost !== null && job.directCost !== undefined) summaryParts.push('직접 생성비 (개당 원) ' + formatSubtotal(job.directCost));
-            if (job.subcontractCost !== null && job.subcontractCost !== undefined) summaryParts.push('외주비 (개당 원) ' + formatSubtotal(job.subcontractCost));
-            info.appendChild(el('p', 'muted', summaryParts.join(' · ')));
+            info.appendChild(el('b', '', job.title || '지난 작업'));
+            info.appendChild(el('span', '', jobSummary(job)));
             row.appendChild(info);
-
-            var act = el('div', 'actions');
-            var pickBtn = el('button', isSelected ? 'selected' : '', isSelected ? '기준 적용됨' : '이 작업 채우기');
-            pickBtn.type = 'button';
-            pickBtn.addEventListener('click', function () {
-              applyJobToQuoteForm(job);
-            });
-            act.appendChild(pickBtn);
-
-            if (isSelected && activeForm) {
-              var clearRefBtn = el('button', '', '기준 해제');
-              clearRefBtn.type = 'button';
-              clearRefBtn.addEventListener('click', function () {
-                activeForm.referenceId = '';
-                renderQuoteJobs();
-                renderQuoteFormHeader();
-              });
-              act.appendChild(clearRefBtn);
+            if (canFill) {
+              var act = el('div', 'actions');
+              if (isSelected) {
+                var clearRefBtn = el('button', 'btn s', '해제');
+                clearRefBtn.type = 'button';
+                clearRefBtn.setAttribute('data-fk', 'job-clear:' + job.id);
+                clearRefBtn.setAttribute('aria-label', (job.title || '지난 작업') + ' 선택 해제');
+                clearRefBtn.addEventListener('click', function () {
+                  activeForm.referenceId = '';
+                  renderQuoteJobs();
+                  renderQuoteFormHeader();
+                });
+                act.appendChild(clearRefBtn);
+              } else {
+                var pickBtn = el('button', 'btn s', '채우기');
+                pickBtn.type = 'button';
+                pickBtn.setAttribute('data-fk', 'job-fill:' + job.id);
+                pickBtn.setAttribute('aria-label', (job.title || '지난 작업') + ' 기준으로 채우기');
+                pickBtn.addEventListener('click', function () {
+                  applyJobToQuoteForm(job);
+                });
+                act.appendChild(pickBtn);
+              }
+              row.appendChild(act);
             }
-
-            row.appendChild(act);
-            refs.quoteJobsRegion.appendChild(row);
+            R.appendChild(row);
           })(jobs[i]);
         }
-      }
+      });
     }
 
     function makeBoundField(labelText, tagName, inputType, fieldName, holder, key, placeholder) {
@@ -2711,7 +3302,7 @@
             ? ('상태: 정확한 날짜 지정 (' + val + ')')
             : '상태: 날짜 미선택 (미정)';
         } else {
-          stateNote.textContent = val ? ('상태: 조건·문구 (' + val + ')') : '상태: 미입력';
+          stateNote.textContent = val ? ('상태: 조건이나 문구 (' + val + ')') : '상태: 미입력';
         }
       }
 
@@ -2768,16 +3359,14 @@
       refs.jobFormSection.hidden = !state.jobFormOpen;
       refs.jobSubmitBtn = null;
 
-      var head = el('div', 'row');
-      head.appendChild(el('h3', '', '새 실제 작업 기록'));
-      head.appendChild(el('span', 'muted', '지난 작업 기록의 시간과 직접비는 개당 기준이에요. 작업명, 납품 범위, 수량과 숫자 항목은 모두 필수예요.'));
-      refs.jobFormSection.appendChild(head);
+      refs.jobFormSection.appendChild(el('h3', '', '새 작업 기록'));
+      refs.jobFormSection.appendChild(el('p', 'd-note', '시간과 비용은 개당 기준으로 적습니다. 별표가 붙은 칸을 모두 채워야 저장됩니다.'));
 
       var jf = state.jobForm;
       var textGrid = el('div', 'grid');
-      textGrid.appendChild(makeBoundField('작업 이름 *', 'input', 'text', 'title', jf, 'title', '예: 브로슈어 8p 제작').wrap);
-      textGrid.appendChild(makeBoundField('납품 범위 *', 'input', 'text', 'scope', jf, 'scope', '예: 시안 2종 및 인쇄 데이터').wrap);
-      textGrid.appendChild(makeDateOrTextField('납기 기록', 'deadline', jf, 'deadline', 'deadlineMode', '예: 5영업일 소요').wrap);
+      textGrid.appendChild(makeBoundField('작업 이름 *', 'input', 'text', 'title', jf, 'title', '예: 브로슈어 8쪽 제작').wrap);
+      textGrid.appendChild(makeBoundField('납품 범위 *', 'input', 'text', 'scope', jf, 'scope', '예: 시안 2종과 인쇄 데이터').wrap);
+      textGrid.appendChild(makeDateOrTextField('납기 기록', 'deadline', jf, 'deadline', 'deadlineMode', '예: 5영업일 걸림').wrap);
       textGrid.appendChild(makeBoundField('작업 조건', 'input', 'text', 'terms', jf, 'terms', '예: 수정 1회 포함').wrap);
       refs.jobFormSection.appendChild(textGrid);
 
@@ -2785,14 +3374,14 @@
       numGrid.appendChild(makeBoundField('수량 *', 'input', 'number', 'quantity', jf, 'quantity', '').wrap);
       numGrid.appendChild(makeBoundField('제작 시간 (개당 분) *', 'input', 'number', 'buildMinutes', jf, 'buildMinutes', '').wrap);
       numGrid.appendChild(makeBoundField('수정 시간 (개당 분) *', 'input', 'number', 'revisionMinutes', jf, 'revisionMinutes', '').wrap);
-      var directField = makeBoundField('직접 생성비 (개당 원) *', 'input', 'number', 'directCost', jf, 'directCost', '없으면 0 입력');
-      var subField = makeBoundField('외주비 (개당 원) *', 'input', 'number', 'subcontractCost', jf, 'subcontractCost', '없으면 0 입력');
+      var directField = makeBoundField('직접 생성비 (개당 원) *', 'input', 'number', 'directCost', jf, 'directCost', '없으면 0');
+      var subField = makeBoundField('외주비 (개당 원) *', 'input', 'number', 'subcontractCost', jf, 'subcontractCost', '없으면 0');
       numGrid.appendChild(directField.wrap);
       numGrid.appendChild(subField.wrap);
       refs.jobFormSection.appendChild(numGrid);
 
-      var act = el('div', 'actions');
-      var zeroBtn = el('button', '', '선택 비용 0원 채우기');
+      var act = el('div', 'd-btns actions');
+      var zeroBtn = el('button', '', '빈 비용 0원으로 채우기');
       zeroBtn.type = 'button';
       zeroBtn.addEventListener('click', function () {
         if (String(jf.directCost).trim() === '') {
@@ -2804,9 +3393,8 @@
           subField.control.value = '0';
         }
       });
-      act.appendChild(zeroBtn);
 
-      var saveJobBtn = el('button', 'primary', '실제 작업 저장');
+      var saveJobBtn = el('button', 'primary', '작업 기록 저장');
       saveJobBtn.type = 'button';
       saveJobBtn.addEventListener('click', function () {
         var numericKeys = ['quantity', 'buildMinutes', 'revisionMinutes', 'directCost', 'subcontractCost'];
@@ -2824,13 +3412,13 @@
           var key = numericKeys[k];
           var parsed = parseOptionalInt(jf[key]);
           if (!parsed.valid) {
-            setNotice('숫자 항목에는 0 이상의 정수만 입력해 주세요.', true);
+            setNotice('숫자 칸에는 0 이상의 정수만 넣어 주세요.', true);
             return;
           }
           payload[key] = parsed.blank ? null : parsed.value;
         }
         var submittedSnapshot = JSON.stringify(jf);
-        runAction('job', payload, '실제 작업 기록을 추가했습니다.', false).then(function (ok) {
+        runAction('job', payload, '작업 기록을 저장했습니다.', false).then(function (ok) {
           if (ok && state.jobForm === jf && JSON.stringify(state.jobForm) === submittedSnapshot) {
             state.jobForm = createEmptyJobForm();
             renderJobForm();
@@ -2839,6 +3427,7 @@
       });
       refs.jobSubmitBtn = saveJobBtn;
       act.appendChild(saveJobBtn);
+      act.appendChild(zeroBtn);
 
       refs.jobFormSection.appendChild(act);
       syncInteractiveLocks();
@@ -2909,7 +3498,7 @@
         var hasMethod = ((state.data && state.data.quotes) || []).some(function (q) { return q && q.repeatMethod; });
         if (lockedLive && hasMethod && lockedLive.kind === 'quote' && lockedLive.repliedSinceRequest === true && lockedLive.sentQuoteReply !== true) {
           var lockedNote = el('div', 'notice');
-          lockedNote.textContent = '고객 요청 뒤에 보낸 답장이 있어 이 문의에는 「지난번처럼 해줘」를 쓰지 않아요. 보낸 답장과 맞게 아래에서 견적을 정해 주세요.';
+          lockedNote.textContent = '손님 요청 뒤에 보낸 답장이 있어 이 문의에는 「지난번처럼 해줘」를 쓰지 않습니다. 보낸 답장과 맞게 아래에서 견적을 정해 주세요.';
           container.appendChild(lockedNote);
         }
         return;
@@ -3099,67 +3688,135 @@
       st.redraw();
     }
 
+    var lastQuoteDetailKey = null;
     function renderQuoteFormHeader() {
       syncOriginalContext();
-      clearNode(refs.quoteFormHeader);
-      if (!state.quoteThreadId) {
-        refs.quoteFormHeader.appendChild(el('h2', '', '견적 작성'));
-        refs.quoteFormHeader.appendChild(el('p', 'muted', '위 견적 대상 메일 목록에서 메일을 선택하면 견적 입력 칸이 열립니다.'));
-        return;
+      var H = refs.quoteFormHeader;
+      var orphan = state.quoteView === 'orphan' && state.quoteOrphanId && getQuotesForThread(state.quoteOrphanId).length > 0;
+      if (state.quoteView === 'orphan' && !orphan) state.quoteView = 'thread';
+      var back = orphan ? findThread(state.quoteOrphanId) : null;
+      if (back) {
+        orphan = false;
+        state.quoteView = 'thread';
+        state.quoteThreadId = back.id;
+        state.quoteThreadCache[back.id] = back;
+        ensureQuoteForm(back.id, back);
       }
+      refs.quoteCalc.hidden = Boolean(orphan);
+      Array.prototype.forEach.call(refs.quoteDetailWrap.children, function (c) {
+        if (c.classList.contains('d-dock')) c.hidden = Boolean(orphan);
+      });
+      keepFocus(H, function () {
+        clearNode(H);
+        if (orphan) {
+          buildOrphanHeader(H);
+          return;
+        }
+        if (!state.quoteThreadId) {
+          buildQuoteEmpty(H);
+          return;
+        }
+        buildQuoteHeader(H);
+      });
+      var key = orphan ? 'orphan:' + state.quoteOrphanId : 'thread:' + (state.quoteThreadId || '');
+      if (key !== lastQuoteDetailKey) {
+        lastQuoteDetailKey = key;
+        refs.quoteDetailWrap.classList.remove('enter');
+        void refs.quoteDetailWrap.offsetWidth;
+        refs.quoteDetailWrap.classList.add('enter');
+        refs.quoteDetail.scrollTop = 0;
+      }
+      if (back) renderQuoteFormFields();
+      updateSheetNav();
+    }
 
+    function buildQuoteEmpty(H) {
+      var w = el('div', 'd-empty');
+      var h = el('h2', 'd-h');
+      h.appendChild(document.createTextNode('견적 문의를 고르면'));
+      h.appendChild(el('b', '', '계산 칸이 열립니다.'));
+      w.appendChild(h);
+      w.appendChild(el('p', 'd-lead', '지난 작업을 고르면 개당 시간과 비용이 채워지고, 저장하면 손님에게 보낼 답장 초안도 함께 만들어집니다.'));
+      H.appendChild(w);
+    }
+
+    function buildOrphanHeader(H) {
+      var quotes = getQuotesForThread(state.quoteOrphanId);
+      var latest = quotes[0] || {};
+      var k = el('p', 'd-k');
+      k.appendChild(el('span', 'on', '저장한 견적'));
+      if ((latest.version || 1) > 1) k.appendChild(el('span', 'n', (latest.version - 1) + '번 고침'));
+      var when = fmtWhen(latest.createdAt);
+      if (when) k.appendChild(el('span', 'n', when));
+      H.appendChild(k);
+      H.appendChild(el('h2', 'd-h', latest.subject || latest.title || '저장한 견적'));
+      H.appendChild(el('p', 'd-lead', '지금 메일 목록에 없는 문의의 견적입니다. 메일함을 다시 확인하면 이어서 고칠 수 있습니다.'));
+    }
+
+    function buildQuoteHeader(H) {
       var thread = getShownQuoteThread(state.quoteThreadId);
       var form = ensureQuoteForm(state.quoteThreadId, thread);
+      var bucket = thread ? getThreadBucket(thread) : '';
 
-      var head = el('div', 'row');
-      var left = el('div', '');
-      left.appendChild(el('h2', '', '견적 작성 · ' + (thread && thread.subject ? thread.subject : '선택한 문의')));
-      if (thread && thread.request && getThreadBucket(thread) !== 'waiting_done' && getThreadBucket(thread) !== 'excluded') {
-        left.appendChild(el('p', '', '요청 내용: ' + thread.request));
+      var k = el('p', 'd-k');
+      k.appendChild(el('span', 'on', '견적 작성'));
+      if (thread) {
+        k.appendChild(el('span', '', threadStatusLabel(thread)));
+        if (thread.boxLabel) k.appendChild(el('span', '', thread.boxLabel));
+        var when = fmtWhen(thread.lastAt);
+        if (when) k.appendChild(el('span', 'n', when));
+      }
+      H.appendChild(k);
+      H.appendChild(el('h2', 'd-h', thread && thread.subject ? thread.subject : '선택한 문의'));
+      if (thread && thread.request && bucket !== 'waiting_done' && bucket !== 'excluded') {
+        H.appendChild(el('blockquote', 'd-quote', thread.request));
       }
       if (form.referenceId) {
         var jobs = state.data.jobs || [];
-        var refName = '선택한 기준 작업';
+        var refName = '고른 지난 작업';
         for (var i = 0; i < jobs.length; i++) {
           if (jobs[i].id === form.referenceId && jobs[i].title) {
             refName = jobs[i].title;
           }
         }
-        left.appendChild(el('p', 'muted', '적용된 기준 작업: ' + refName));
+        H.appendChild(el('p', 'd-note', refName + '의 시간과 비용으로 채웠습니다.'));
       }
-      head.appendChild(left);
 
+      var quoteChoicePanel = null;
       if (thread) {
-        var rightAct = el('div', 'actions');
+        var rightAct = el('div', 'd-btns actions');
         var handoffBtn = el('button', '', '직원에게 넘기기');
         handoffBtn.type = 'button';
         handoffBtn.disabled = state.busyCount > 0;
+        handoffBtn.setAttribute('data-fk', 'q-handoff');
         handoffBtn.addEventListener('click', function () {
           openHandoffForThread(thread);
         });
         rightAct.appendChild(handoffBtn);
-        var quoteChoicePanel = appendOriginalControls(rightAct, thread, 'quote');
-        head.appendChild(rightAct);
+        if (listedThread(thread.id)) {
+          var mailBtn = el('button', '', '답장할 메일에서 보기');
+          mailBtn.type = 'button';
+          mailBtn.setAttribute('data-fk', 'q-mail');
+          mailBtn.addEventListener('click', function () { selectThread(thread.id, { open: true }); });
+          rightAct.appendChild(mailBtn);
+        }
+        quoteChoicePanel = appendOriginalControls(rightAct, thread, 'quote');
+        H.appendChild(rightAct);
       }
-      refs.quoteFormHeader.appendChild(head);
-      if (quoteChoicePanel) refs.quoteFormHeader.appendChild(quoteChoicePanel);
-      renderRepeat(refs.quoteFormHeader, thread);
+      if (quoteChoicePanel) H.appendChild(quoteChoicePanel);
+      renderRepeat(H, thread);
 
       if (form.stale && (!thread || thread.awaitingEvidence || !thread.evidenceId || !getThreadExcerpt(thread))) {
-        var quoteStaleNotice = el('div', 'notice');
-        quoteStaleNotice.textContent = '현재 원문을 확인할 수 없어 입력은 유지했습니다.';
-        refs.quoteFormHeader.appendChild(quoteStaleNotice);
+        H.appendChild(el('div', 'notice', '지금은 원문을 확인할 수 없어 적어 둔 내용만 그대로 두었습니다.'));
       } else if (form.stale) {
         var staleBox = el('div', 'notice');
-        staleBox.appendChild(el('strong', '', '현재 문의를 다시 확인해 주세요'));
-        staleBox.appendChild(
-          el('p', '', '작성한 견적은 그대로 있습니다. 아래 메일 내용이 이번 견적의 기준인지 확인해 주세요.')
-        );
+        staleBox.appendChild(el('strong', '', '새 메일이 와서 다시 확인이 필요합니다'));
+        staleBox.appendChild(el('p', '', '적어 둔 견적은 그대로 있습니다. 아래 메일 내용이 이번 견적의 기준이 맞는지 확인해 주세요.'));
         if (thread && getThreadExcerpt(thread)) {
-          staleBox.appendChild(el('p', 'muted', '최신 검토 근거: ' + getThreadExcerpt(thread)));
+          staleBox.appendChild(el('p', 'muted', '새 메일 내용: ' + getThreadExcerpt(thread)));
         }
         var reconfirmActions = el('div', 'actions');
-        var reconfirmBtn = el('button', 'primary', '최신 메일 내용 수락 재확인');
+        var reconfirmBtn = el('button', 'primary', '새 메일 기준으로 이어서 쓰기');
         reconfirmBtn.type = 'button';
         reconfirmBtn.addEventListener('click', function () {
           var curThread = getShownQuoteThread(state.quoteThreadId);
@@ -3171,7 +3828,7 @@
         });
         reconfirmActions.appendChild(reconfirmBtn);
         staleBox.appendChild(reconfirmActions);
-        refs.quoteFormHeader.appendChild(staleBox);
+        H.appendChild(staleBox);
       }
 
       var handoffs = state.data.handoffs || [];
@@ -3180,10 +3837,10 @@
         if (thread && hItem.threadId === thread.id && hItem.evidenceId && hItem.evidenceId === thread.evidenceId &&
             hItem.to === '견적 담당' && !isHandoffFinished(hItem)) {
           var hoNote = el('div', 'notice');
-          hoNote.appendChild(el('strong', '', '견적 담당 인계 전달 사항'));
-          hoNote.appendChild(el('p', '', '다음 할 일: ' + (hItem.next || '-') + ' · 기한: ' + (hItem.due || '-')));
+          hoNote.appendChild(el('strong', '', '견적 담당에게 넘어온 내용'));
+          hoNote.appendChild(el('p', '', '다음 할 일: ' + (hItem.next || '없음') + ', 기한: ' + (hItem.due || '없음')));
           if (hItem.conditions) hoNote.appendChild(el('p', 'muted', '조건: ' + hItem.conditions));
-          refs.quoteFormHeader.appendChild(hoNote);
+          H.appendChild(hoNote);
           break;
         }
       }
@@ -3191,16 +3848,31 @@
       if (thread && (getThreadExcerpt(thread) || thread.boxLabel)) {
         var det = el('details', '');
         det.open = Boolean(form.stale);
-        det.appendChild(el('summary', 'muted', '검토 근거·출처 확인'));
+        det.appendChild(el('summary', '', '검토 근거 보기'));
         if (thread.boxLabel) det.appendChild(el('p', 'muted', '메일함: ' + thread.boxLabel));
         if (getThreadExcerpt(thread)) det.appendChild(el('p', '', '검토 근거: ' + getThreadExcerpt(thread)));
-        refs.quoteFormHeader.appendChild(det);
+        H.appendChild(det);
       }
+    }
+
+    // 좁은 창에서 칸 끝에 붙는 단추 줄은 자세히 묶음(d-wrap)의 바로 아래 자식이어야 붙는 범위가 자세히 전체가 된다
+    function dock(wrap, node, hidden) {
+      node.classList.add('d-dock');
+      node.hidden = Boolean(hidden);
+      wrap.appendChild(node);
+    }
+
+    function dropDock(wrap) {
+      Array.prototype.slice.call(wrap.children).forEach(function (c) {
+        if (c.classList.contains('d-dock')) wrap.removeChild(c);
+      });
     }
 
     function renderQuoteFormFields() {
       clearNode(refs.quoteFormFields);
+      dropDock(refs.quoteDetailWrap);
       refs.quoteSubmitBtn = null;
+      refs.quoteHelp = null;
 
       if (!state.quoteThreadId) {
         return;
@@ -3209,28 +3881,29 @@
       var threadId = state.quoteThreadId;
       var qf = ensureQuoteForm(threadId);
 
-      refs.quoteFormFields.appendChild(
-        el('p', 'muted', '작업 이름과 범위, 수량, 개당 제작 시간과 수정 시간, 시간당 목표 금액, 개당 생성비와 외주비, 일감 전체 구독료 배분을 모두 입력해야 금액 견적을 저장할 수 있어요. 없는 비용은 0원으로 적으면 돼요.')
-      );
-
+      var aboutSec = el('section', 'd-sec');
+      aboutSec.appendChild(secHead('견적 내용'));
       var textGrid = el('div', 'grid');
       textGrid.appendChild(makeBoundField('작업 이름 *', 'input', 'text', 'title', qf, 'title', '예: 신제품 패키지 3종 디자인').wrap);
-      textGrid.appendChild(makeBoundField('납품 범위 *', 'textarea', 'text', 'scope', qf, 'scope', '포함 작업과 산출물').wrap);
+      textGrid.appendChild(makeBoundField('납품 범위 *', 'textarea', 'text', 'scope', qf, 'scope', '포함 작업과 결과물').wrap);
       textGrid.appendChild(makeDateOrTextField('마감일 (납기)', 'deadline', qf, 'deadline', 'deadlineMode', '예: 착수 후 7영업일').wrap);
-      textGrid.appendChild(makeBoundField('진행·결제 조건', 'textarea', 'text', 'terms', qf, 'terms', '예: 선금 50%, 수정 2회 포함').wrap);
-      refs.quoteFormFields.appendChild(textGrid);
+      textGrid.appendChild(makeBoundField('진행과 결제 조건', 'textarea', 'text', 'terms', qf, 'terms', '예: 선금 50%, 수정 2회 포함').wrap);
+      aboutSec.appendChild(textGrid);
+      refs.quoteFormFields.appendChild(aboutSec);
 
+      var costSec = el('section', 'd-sec');
+      costSec.appendChild(secHead('시간과 비용', '시간과 생성비, 외주비는 개당 기준'));
       var workGrid = el('div', 'grid');
       workGrid.appendChild(makeBoundField('수량 *', 'input', 'number', 'quantity', qf, 'quantity', '').wrap);
       workGrid.appendChild(makeBoundField('제작 시간 (개당 분) *', 'input', 'number', 'buildMinutes', qf, 'buildMinutes', '').wrap);
       workGrid.appendChild(makeBoundField('수정 시간 (개당 분) *', 'input', 'number', 'revisionMinutes', qf, 'revisionMinutes', '').wrap);
       workGrid.appendChild(makeBoundField('목표 단가 (시간당 원) *', 'input', 'number', 'hourlyRate', qf, 'hourlyRate', '').wrap);
-      refs.quoteFormFields.appendChild(workGrid);
+      costSec.appendChild(workGrid);
 
       var costGrid = el('div', 'grid');
-      var directF = makeBoundField('직접 생성비 (개당 원) *', 'input', 'number', 'directCost', qf, 'directCost', '없으면 0 입력');
-      var subF = makeBoundField('외주비 (개당 원) *', 'input', 'number', 'subcontractCost', qf, 'subcontractCost', '없으면 0 입력');
-      var allocF = makeBoundField('구독료 배분 (일감 전체 원) *', 'input', 'number', 'allocation', qf, 'allocation', '없으면 0 입력');
+      var directF = makeBoundField('직접 생성비 (개당 원) *', 'input', 'number', 'directCost', qf, 'directCost', '없으면 0');
+      var subF = makeBoundField('외주비 (개당 원) *', 'input', 'number', 'subcontractCost', qf, 'subcontractCost', '없으면 0');
+      var allocF = makeBoundField('구독료 배분 (일감 전체 원) *', 'input', 'number', 'allocation', qf, 'allocation', '없으면 0');
       costGrid.appendChild(directF.wrap);
       costGrid.appendChild(subF.wrap);
       costGrid.appendChild(allocF.wrap);
@@ -3256,10 +3929,9 @@
       if (qf.replyFormat !== 'items' && qf.replyFormat !== 'paragraph') {
         qf.replyFormat = 'paragraph';
       }
-      var replyFormatWrap = el('div', taxWrap.tagName === 'DIV' ? taxWrap.className : '');
-      var replyFormatLabel = el('label', taxWrap.tagName === 'LABEL' ? taxWrap.className : '', '답장 형식');
-      replyFormatLabel.htmlFor = 'qf-reply-format';
-      var replyFormatSelect = el('select', taxSelect.className || '');
+      var replyFormatWrap = el('label', 'field');
+      replyFormatWrap.appendChild(el('span', '', '답장 형식'));
+      var replyFormatSelect = el('select', '');
       replyFormatSelect.id = 'qf-reply-format';
       replyFormatSelect.name = 'replyFormat';
       var replyFormatOptions = [
@@ -3277,34 +3949,15 @@
       replyFormatSelect.addEventListener('change', function () {
         qf.replyFormat = replyFormatSelect.value;
       });
-      replyFormatWrap.appendChild(replyFormatLabel);
       replyFormatWrap.appendChild(replyFormatSelect);
       costGrid.appendChild(replyFormatWrap);
+      costSec.appendChild(costGrid);
+      costSec.appendChild(el('p', 'd-note', '개당 제작 시간과 수정 시간을 시간으로 바꿔 목표 단가를 곱하고, 개당 생성비와 외주비를 더한 값에 수량을 곱합니다. 마지막에 일감 전체의 구독료 배분을 한 번 더합니다.'));
 
-      refs.quoteFormFields.appendChild(costGrid);
-      refs.quoteFormFields.appendChild(el('p', 'muted', '단위당 제작·수정 시간(분)을 60으로 나눠 시간당 목표 금액을 곱하고 개당 생성비와 외주비를 더한 값에 수량을 곱한 뒤, 전체 구독료 배분을 한 번 더해 계산해요.'));
-
-      var actionsRow = el('div', 'actions');
-      var fillZeroCostBtn = el('button', '', '선택 비용 0원 채우기');
-      fillZeroCostBtn.type = 'button';
-      fillZeroCostBtn.addEventListener('click', function () {
-        if (String(qf.directCost).trim() === '') {
-          qf.directCost = '0';
-          directF.control.value = '0';
-        }
-        if (String(qf.subcontractCost).trim() === '') {
-          qf.subcontractCost = '0';
-          subF.control.value = '0';
-        }
-        if (String(qf.allocation).trim() === '') {
-          qf.allocation = '0';
-          allocF.control.value = '0';
-        }
-      });
-      actionsRow.appendChild(fillZeroCostBtn);
-
-      var saveQuoteBtn = el('button', 'primary', '견적 초안 저장');
+      var actionsRow = el('div', 'd-btns actions');
+      var saveQuoteBtn = el('button', 'go', '견적 초안 저장');
       saveQuoteBtn.type = 'button';
+      saveQuoteBtn.setAttribute('data-primary', '');
       saveQuoteBtn.addEventListener('click', function () {
         if (qf.stale) {
           setNotice('새 메일이 도착했습니다. 위에서 최신 내용을 확인한 뒤 저장해 주세요.', true);
@@ -3343,17 +3996,43 @@
           var fieldKey = intFields[k];
           var parsed = parseOptionalInt(qf[fieldKey]);
           if (!parsed.valid) {
-            setNotice('숫자 항목에는 0 이상의 정수만 입력해 주세요.', true);
+            setNotice('숫자 칸에는 0 이상의 정수만 넣어 주세요.', true);
             return;
           }
           payload[fieldKey] = parsed.blank ? null : parsed.value;
         }
-        runAction('quote', payload, '견적 초안을 저장했습니다.', false);
+        runAction('quote', payload, '견적 초안을 저장했습니다. 답장 초안도 새로 만들었습니다.', false).then(function (ok) {
+          if (ok && state.quoteThreadId === threadId) {
+            refs.quoteDetail.scrollTop = 0;
+            revealNextGo(refs.quoteDetail);
+          }
+        });
       });
       refs.quoteSubmitBtn = saveQuoteBtn;
       actionsRow.appendChild(saveQuoteBtn);
 
-      refs.quoteFormFields.appendChild(actionsRow);
+      var fillZeroCostBtn = el('button', '', '빈 비용 0원으로 채우기');
+      fillZeroCostBtn.type = 'button';
+      fillZeroCostBtn.addEventListener('click', function () {
+        if (String(qf.directCost).trim() === '') {
+          qf.directCost = '0';
+          directF.control.value = '0';
+        }
+        if (String(qf.subcontractCost).trim() === '') {
+          qf.subcontractCost = '0';
+          subF.control.value = '0';
+        }
+        if (String(qf.allocation).trim() === '') {
+          qf.allocation = '0';
+          allocF.control.value = '0';
+        }
+      });
+      actionsRow.appendChild(fillZeroCostBtn);
+      refs.quoteFormFields.appendChild(costSec);
+      var quoteHelp = helpLine([[['Ctrl', 'Enter'], '견적 초안 저장']]);
+      dock(refs.quoteDetailWrap, actionsRow, refs.quoteCalc.hidden);
+      dock(refs.quoteDetailWrap, quoteHelp, refs.quoteCalc.hidden);
+      refs.quoteHelp = quoteHelp;
       syncInteractiveLocks();
     }
 
@@ -3453,21 +4132,21 @@
       };
       var scopeText = q.scope != null && String(q.scope).trim() !== '' ? String(q.scope).trim() : '미지정';
       var summaryText = '납품 범위 ' + scopeText
-        + ' · 시간당 ' + fmtWon(q.hourlyRate)
-        + ' · 수량 한 단위당 제작 ' + fmtMin(q.buildMinutes)
-        + ' · 한 단위당 수정 ' + fmtMin(q.revisionMinutes)
-        + ' · 수량 한 단위의 직접 생성비 ' + fmtWon(q.directCost) + ' 및 외주비 ' + fmtWon(q.subcontractCost)
-        + ' · 작업 전체의 구독료 배분액 ' + fmtWon(q.allocation)
-        + ' · 세금 ' + (getQuoteTaxLabel(q.taxMode) || '-')
-        + ' · 답장 형식 ' + (getReplyFormatLabel(q.replyFormat) || '-');
-      form.appendChild(el('p', 'muted', summaryText + ' 기준으로 기억합니다. 고객별 납기와 조건은 매번 새 문의에서 읽습니다.'));
+        + ', 시간당 ' + fmtWon(q.hourlyRate)
+        + ', 수량 한 단위당 제작 ' + fmtMin(q.buildMinutes)
+        + ', 한 단위당 수정 ' + fmtMin(q.revisionMinutes)
+        + ', 수량 한 단위의 직접 생성비 ' + fmtWon(q.directCost) + ' 및 외주비 ' + fmtWon(q.subcontractCost)
+        + ', 작업 전체의 구독료 배분액 ' + fmtWon(q.allocation)
+        + ', 세금 ' + (getQuoteTaxLabel(q.taxMode) || '-')
+        + ', 답장 형식 ' + (getReplyFormatLabel(q.replyFormat) || '-');
+      form.appendChild(el('p', 'muted', summaryText + ' 기준으로 기억합니다. 손님마다 다른 납기와 조건은 매번 새 문의에서 읽습니다.'));
 
       var savedMethod = q.repeatMethod || null;
       if (source && source.id !== q.id) {
         form.appendChild(el('p', 'notice', '확정하면 기존(' + (source.title || '이전 견적') + ') 대신 이 견적으로 회원 가격표를 교체합니다.'));
       } else if (savedMethod) {
         var curRev = savedMethod.includedRevisions != null ? String(savedMethod.includedRevisions) : '0';
-        form.appendChild(el('p', 'muted', '이미 기억한 견적입니다 · 저장된 단위: ' + (savedMethod.unit || '-') + ' · 기준 수정 횟수: ' + curRev + '회'));
+        form.appendChild(el('p', 'muted', '이미 기억한 견적입니다. 저장된 단위 ' + (savedMethod.unit || '-') + ', 기준 수정 횟수 ' + curRev + '회'));
       } else {
         form.appendChild(el('p', 'muted', '확정하면 이 단가와 답장 형식을 다음 견적에 쓸 방식으로 기억합니다.'));
       }
@@ -3528,7 +4207,7 @@
       var wrap = el('div', '');
       if (hasSaved) {
         var savedRevText = q.repeatMethod.includedRevisions != null ? String(q.repeatMethod.includedRevisions) + '회' : '-';
-        wrap.appendChild(el('p', 'muted', '기억된 방식: 수량 단위 ' + (q.repeatMethod.unit || '-') + ' · 기준 수정 횟수 ' + savedRevText));
+        wrap.appendChild(el('p', 'muted', '기억한 방식: 수량 단위 ' + (q.repeatMethod.unit || '-') + ', 기준 수정 횟수 ' + savedRevText));
       }
       if (!eligible) {
         return wrap;
@@ -3537,7 +4216,7 @@
       var details = el('details', '');
       var key = JSON.stringify([q.id, linkedThread.evidenceId, source && source.repeatMethod.id]);
       details.dataset.repeatDraft = key;
-      details.appendChild(el('summary', '', '다음에도 이렇게'));
+      details.appendChild(el('summary', '', '이 견적 방식 기억하기'));
       details.appendChild(buildRepeatMethodForm(q, linkedThread, source));
       var previous = drafts.get(key);
       if (previous) {
@@ -3549,7 +4228,7 @@
       return wrap;
     }
 
-var drafts = new Map();
+    var drafts = new Map();
     function renderQuotesList() {
       var openHistory = new Set(Array.from(refs.quotesListRegion.querySelectorAll('details[data-quote-history][open]')).map(function (entry) { return entry.dataset.quoteHistory; }));
       var focusKey, focusName;
@@ -3580,91 +4259,50 @@ var drafts = new Map();
         }
       });
       clearNode(refs.quotesListRegion);
-      var head = el('div', 'row');
-      head.appendChild(el('h2', '', '저장된 견적 초안'));
-      head.appendChild(el('span', 'muted', '총 ' + state.data.quotes.length + '건'));
-      refs.quotesListRegion.appendChild(head);
 
-      var quotes = state.data.quotes || [];
-      if (quotes.length === 0) {
-        refs.quotesListRegion.appendChild(el('p', 'muted', '아직 저장된 견적 초안이 없습니다.'));
-        return;
+      var orphan = state.quoteView === 'orphan' && state.quoteOrphanId;
+      var targetId = orphan ? state.quoteOrphanId : (state.quoteView === 'thread' ? state.quoteThreadId : null);
+      if (!targetId) return;
+      var quotes = getQuotesForThread(targetId);
+      if (!quotes.length) return;
+
+      var sec = el('section', 'd-sec');
+      var savedHead = secHead('저장한 견적', quotes.length > 1 ? '모두 ' + quotes.length + '개' : '');
+      if (!orphan && state.quoteThreadId === targetId) {
+        var editBtn = el('button', 'd-edit', '견적 고치기');
+        editBtn.type = 'button';
+        editBtn.setAttribute('data-fk', 'q-edit');
+        editBtn.addEventListener('click', function () {
+          var field = refs.quoteFormFields && refs.quoteFormFields.querySelector('input:not([type=hidden]):not([disabled]), textarea:not([disabled])');
+          if (!field) return;
+          var calm = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+          field.scrollIntoView({ block: 'center', behavior: calm ? 'auto' : 'smooth' });
+          field.focus({ preventScroll: true });
+        });
+        savedHead.appendChild(editBtn);
       }
-
-      for (var i = 0; i < quotes.length; i++) {
-        var q = quotes[i];
-        var card = el('div', 'section');
-        var topRow = el('div', 'row');
-        var left = el('div', '');
-        var verPrefix = q.version !== undefined && q.version !== null ? 'v' + q.version + ' · ' : '';
-        left.appendChild(el('strong', '', verPrefix + (q.title || '견적 초안')));
+      sec.appendChild(savedHead);
+      var shownMain = false;
+      quotes.forEach(function (q, index) {
         var linkedThread = findThread(q.threadId);
         var current = hasCurrentEvidence(q) && getQuotesForThread(q.threadId).find(hasCurrentEvidence)?.id === q.id;
-        var originalSubject = q.subject || (linkedThread && q.evidenceId && q.evidenceId === linkedThread.evidenceId && linkedThread.subject);
-        if (originalSubject) {
-          left.appendChild(el('p', 'muted', '대상 메일: ' + originalSubject));
+        var asMain = current || (orphan && index === 0 && !shownMain);
+        if (asMain) {
+          shownMain = true;
+          sec.appendChild(quoteCard(q, current, current ? linkedThread : null));
+          return;
         }
-        topRow.appendChild(left);
+        var old = el('details', 'd-old');
+        old.dataset.quoteHistory = q.id;
+        old.open = openHistory.has(q.id);
+        var oldLabel = orphan || hasCurrentEvidence(q) ? '이전 견적 ' : '이전 메일 기준 견적 ';
+        var oldWhen = fmtWhen(q.createdAt);
+        old.appendChild(el('summary', '', oldLabel.trim() + ', ' + (oldWhen ? oldWhen + ' 저장, ' : '') + formatTotal(q.total)));
+        old.appendChild(quoteCard(q, false, null));
+        sec.appendChild(old);
+      });
+      refs.quotesListRegion.appendChild(sec);
 
-        card.appendChild(topRow);
-        var content = card;
-        if (current) {
-          topRow.appendChild(el('strong', '', '합계: ' + formatTotal(q.total)));
-        } else {
-          content = el('details', '');
-          content.dataset.quoteHistory = q.id;
-          content.open = openHistory.has(q.id);
-          content.appendChild(el('summary', '', '이전 견적 이력 보기'));
-          card.appendChild(content);
-        }
-
-        var breakdownParts = [
-          '공급가액: ' + formatSubtotal(q.subtotal),
-          '부가세: ' + formatTax(q.tax),
-          '총액: ' + formatTotal(q.total)
-        ];
-        if (q.deadline) {
-          breakdownParts.push(isExactIsoDate(q.deadline) ? ('정확한 마감일: ' + q.deadline) : ('납기: ' + q.deadline));
-        }
-        content.appendChild(el('p', 'muted', breakdownParts.join(' · ')));
-
-        if (q.replyDraft) {
-          var draftNotice = el('div', 'notice');
-          draftNotice.appendChild(el('div', 'muted', current ? '견적 답장 초안' : '당시 견적 답장 초안'));
-          var draftBody = el('p', '', q.replyDraft);
-          draftBody.style.whiteSpace = 'pre-line';
-          draftNotice.appendChild(draftBody);
-          content.appendChild(draftNotice);
-        }
-
-        if (q.referenceTitle) {
-          var refDetails = el('details', '');
-          refDetails.appendChild(el('summary', 'muted', '참고 기준 작업 보기'));
-          refDetails.appendChild(el('p', '', '기준 작업: ' + q.referenceTitle));
-          content.appendChild(refDetails);
-        }
-
-        var repeatControl = renderRepeatMethodControl(q, current ? linkedThread : null, drafts);
-        if (repeatControl) {
-          content.appendChild(repeatControl);
-        }
-
-        if (current && canRememberQuote(q, linkedThread)) {
-          var cardAct = el('div', 'actions');
-          var handoffBtn = el('button', '', '직원에게 넘기기');
-          handoffBtn.type = 'button';
-          handoffBtn.disabled = state.busyCount > 0;
-          (function (targetThread) {
-            handoffBtn.addEventListener('click', function () {
-              openHandoffForThread(targetThread);
-            });
-          })(linkedThread);
-          cardAct.appendChild(handoffBtn);
-          card.appendChild(cardAct);
-        }
-
-        refs.quotesListRegion.appendChild(card);
-      }
       if (focusKey) {
         var restored = Array.from(refs.quotesListRegion.querySelectorAll('details[data-repeat-draft]')).find(function (details) {
           return details.open && details.dataset.repeatDraft === focusKey;
@@ -3673,145 +4311,324 @@ var drafts = new Map();
       }
     }
 
-    function renderHandoffPicker() {
-      clearNode(refs.handoffPickerRegion);
-      var head = el('div', 'row');
-      head.appendChild(el('h2', '', '직원에게 넘길 메일 선택'));
-      head.appendChild(el('span', 'muted', '요청과 노출된 발췌문을 검토한 뒤 담당자에게 넘길 수 있습니다.'));
-      refs.handoffPickerRegion.appendChild(head);
+    function quoteCard(q, current, linkedThread) {
+      var card = el('div', 'd-card');
+      card.appendChild(el('p', 'c-t', q.title || '견적 초안'));
+      var sub = [];
+      var saved = fmtWhen(q.createdAt);
+      if (saved) sub.push(saved + ' 저장');
+      if ((q.version || 1) > 1) sub.push((q.version - 1) + '번 고침');
+      if (q.referenceTitle) sub.push(q.referenceTitle + ' 작업 기준');
+      card.appendChild(el('p', 'c-sub', sub.join(', ')));
+      var rows = [
+        ['공급가액', formatSubtotal(q.subtotal), 'n'],
+        ['부가세', formatTax(q.tax), 'n'],
+        ['합계', formatTotal(q.total), 'n sum']
+      ];
+      if (q.deadline) rows.push(['납기', isExactIsoDate(q.deadline) ? formatKoreanTime(q.deadline) + '까지' : q.deadline]);
+      if (q.terms) rows.push(['조건', q.terms]);
+      card.appendChild(tabRows(rows));
 
-      var rawThreads = state.data.threads || [];
-      var threads = [];
-      for (var k = 0; k < rawThreads.length; k++) {
-        var b = getThreadBucket(rawThreads[k]);
-        if (b === 'action' || b === 'review') {
-          threads.push(rawThreads[k]);
-        }
-      }
-      if (state.handoffThreadId) {
-        var ensuredHandoffThread = getShownHandoffThread(state.handoffThreadId);
-        if (
-          ensuredHandoffThread &&
-          !threads.some(function (t) { return t.id === state.handoffThreadId; })
-        ) {
-          threads.unshift(ensuredHandoffThread);
-        }
+      if (q.replyDraft) {
+        var box = el('div', 'd-draft');
+        box.appendChild(el('div', 'd-txt', q.replyDraft));
+        var bar = el('div', 'd-bar');
+        bar.appendChild(el('span', 'd-hint', current ? '견적을 담은 답장 초안입니다. 메일함에서 보내 주세요.' : '그때 만든 답장 초안입니다.'));
+        var copyBtn = el('button', current ? 'btn s go' : 'btn s', '답장 복사');
+        copyBtn.type = 'button';
+        copyBtn.setAttribute('data-fk', 'qcopy:' + q.id);
+        copyBtn.addEventListener('click', function () { copyText(q.replyDraft, copyBtn, '답장 초안을 복사했습니다.'); });
+        bar.appendChild(copyBtn);
+        box.appendChild(bar);
+        card.appendChild(box);
       }
 
-      if (threads.length === 0) {
-        refs.handoffPickerRegion.appendChild(el('p', 'muted', '선택할 수 있는 메일이 없습니다.'));
+      var repeatControl = renderRepeatMethodControl(q, current ? linkedThread : null, drafts);
+      if (repeatControl) {
+        card.appendChild(repeatControl);
+      }
+
+      return card;
+    }
+
+    function handoffRank(item) {
+      if (isHandoffFinished(item)) return 2;
+      return hasCurrentEvidence(item) ? 0 : 1;
+    }
+
+    function sortedHandoffs() {
+      var list = (state.data.handoffs || []).slice();
+      list.sort(function (a, b) {
+        var ra = handoffRank(a);
+        var rb = handoffRank(b);
+        if (ra !== rb) return ra - rb;
+        return toMs(b.updatedAt || b.createdAt) - toMs(a.updatedAt || a.createdAt);
+      });
+      return list;
+    }
+
+    function visibleHandoffs() {
+      var f = state.handoffFilter;
+      return sortedHandoffs().filter(function (item) { return f === 'all' || item.to === f; });
+    }
+
+    function findHandoff(id) {
+      if (!id) return null;
+      var list = state.data.handoffs || [];
+      for (var i = 0; i < list.length; i++) {
+        if (list[i].id === id) return list[i];
+      }
+      return null;
+    }
+
+    function handoffStateLabel(item) {
+      if (isHandoffFinished(item)) return '완료';
+      if (!hasCurrentEvidence(item)) return '이전 메일';
+      return isHandoffAccepted(item) ? '진행 중' : '접수 대기';
+    }
+
+    function handoffSubject(item) {
+      var linked = getShownHandoffThread(item.threadId);
+      return item.subject || (linked && linked.subject) || '(제목 없음)';
+    }
+
+    function handoffDocText(item) {
+      return [
+        '받는 담당: ' + (item.to || '-'),
+        '다음 할 일: ' + (item.next || '-'),
+        '전달 조건: ' + (item.conditions || '-'),
+        '기한: ' + (item.due || '-'),
+        '참고 자료: ' + (item.reference || '-'),
+        '확인한 발췌문: ' + (item.excerpt || '-')
+      ].join('\n');
+    }
+
+    function renderHandoffList() {
+      var pane = refs.handoffListPane;
+      var top = pane.scrollTop;
+      keepFocus(refs.handoffListRegion, function () {
+        clearNode(refs.handoffListRegion);
+        buildHandoffList(refs.handoffListRegion);
+      });
+      pane.scrollTop = top;
+      updateSheetNav();
+    }
+
+    function buildHandoffList(R) {
+      var all = state.data.handoffs || [];
+      var open = all.filter(function (h) { return !isHandoffFinished(h) && hasCurrentEvidence(h); });
+      var waiting = open.filter(function (h) { return !isHandoffAccepted(h); }).length;
+      var staleOpen = all.filter(function (h) { return !isHandoffFinished(h) && !hasCurrentEvidence(h); }).length;
+      R.appendChild(el('p', 't-k', '직원 인계'));
+      if (!all.length) sayLines(R, '아직 넘긴 일이 없습니다.', '넘길 메일은 아래에 있습니다.');
+      else if (waiting) sayLines(R, '인계 ' + all.length + '건 가운데', waiting + '건이 접수를 기다립니다.');
+      else if (open.length) sayLines(R, '인계 ' + all.length + '건 가운데', open.length + '건이 진행 중입니다.');
+      else if (staleOpen) sayLines(R, '인계 ' + all.length + '건 가운데', staleOpen + '건은 새 메일을 확인해야 합니다.');
+      else sayLines(R, '인계 ' + all.length + '건', (all.length > 1 ? '모두 ' : '') + '마무리했습니다.');
+      if (!all.length) return;
+
+      var targets = HANDOFF_TARGETS.slice();
+      all.forEach(function (h) { if (h.to && targets.indexOf(h.to) === -1) targets.push(h.to); });
+      if (state.handoffFilter !== 'all' && targets.indexOf(state.handoffFilter) === -1) state.handoffFilter = 'all';
+      var seg = el('div', 'seg s');
+      seg.setAttribute('role', 'group');
+      seg.setAttribute('aria-label', '받는 담당으로 거르기');
+      [{ value: 'all', label: '전체' }].concat(targets.map(function (t) { return { value: t, label: t }; })).forEach(function (opt) {
+        var on = state.handoffFilter === opt.value;
+        var b = el('button', on ? 'selected' : '', opt.label);
+        b.type = 'button';
+        b.setAttribute('aria-pressed', on ? 'true' : 'false');
+        b.setAttribute('data-fk', 'hf:' + opt.value);
+        b.addEventListener('click', function () {
+          state.handoffFilter = opt.value;
+          renderHandoffList();
+          renderHandoffDetail();
+        });
+        seg.appendChild(b);
+      });
+      R.appendChild(seg);
+
+      var list = visibleHandoffs();
+      if (!list.length) {
+        R.appendChild(el('p', 't-quiet', state.handoffFilter + '에게 넘긴 일이 없습니다.'));
         return;
       }
+      var ul = el('ul', 't-list');
+      list.forEach(function (item) { ul.appendChild(handoffRow(item)); });
+      R.appendChild(ul);
+    }
 
-      for (var i = 0; i < threads.length; i++) {
-        (function (t) {
-          var selected = state.handoffThreadId === t.id;
-          var hideReq = getThreadBucket(t) === 'waiting_done' || getThreadBucket(t) === 'excluded';
-          var r = el('div', selected ? 'row selected' : 'row');
-          var info = el('div', '');
-          info.appendChild(el('strong', '', t.subject || '(제목 없음)'));
-          info.appendChild(el('p', 'muted', hideReq ? '' : (t.request || '')));
-          r.appendChild(info);
+    function handoffRow(item) {
+      var finished = isHandoffFinished(item);
+      var current = hasCurrentEvidence(item);
+      var li = el('li', 't-item' + (finished || !current ? ' dim' : ''));
+      var b = el('button', 't-row');
+      b.type = 'button';
+      b.setAttribute('data-row-key', 'h:' + item.id);
+      b.setAttribute('data-fk', 'row:h:' + item.id);
+      if (state.handoffMode === 'item' && state.handoffItemId === item.id) b.setAttribute('aria-current', 'true');
+      var main = el('span', 't-main');
+      main.appendChild(el('span', 't-t', handoffSubject(item)));
+      var d = el('span', 't-d');
+      d.appendChild(el('em', '', handoffStateLabel(item)));
+      if (item.to) d.appendChild(el('em', 'k', item.to));
+      d.appendChild(document.createTextNode(item.next || item.request || ''));
+      main.appendChild(d);
+      b.appendChild(main);
+      var meta = item.due && !finished
+        ? (isExactIsoDate(item.due) ? dueShort(item.due) : item.due)
+        : shortTime(item.updatedAt || item.createdAt);
+      b.appendChild(el('span', 't-meta', meta));
+      b.addEventListener('click', function () { selectHandoffItem(item.id, { open: true }); });
+      b.addEventListener('contextmenu', function (e) {
+        e.preventDefault();
+        var at = menuPoint(e, b);
+        selectHandoffItem(item.id);
+        openCtx(at.x, at.y, handoffMenu(item.id), 'row:h:' + item.id);
+      });
+      li.appendChild(b);
+      return li;
+    }
 
-          var act = el('div', 'actions');
-          var pickBtn = el('button', selected ? 'selected' : '', selected ? '선택됨' : '직원에게 넘기기');
-          pickBtn.type = 'button';
-          pickBtn.addEventListener('click', function () {
-            openHandoffForThread(t);
-          });
-          act.appendChild(pickBtn);
-          r.appendChild(act);
-          refs.handoffPickerRegion.appendChild(r);
-        })(threads[i]);
+    function handoffPickList() {
+      var threads = (state.data.threads || []).filter(function (t) {
+        var b = getThreadBucket(t);
+        return b === 'action' || b === 'review';
+      });
+      if (state.handoffThreadId) {
+        var ensured = getShownHandoffThread(state.handoffThreadId);
+        if (ensured && !threads.some(function (t) { return t.id === state.handoffThreadId; })) {
+          threads.unshift(ensured);
+        }
       }
+      return threads;
+    }
+
+    function renderHandoffPicker() {
+      var pane = refs.handoffListPane;
+      var top = pane.scrollTop;
+      keepFocus(refs.handoffPickerRegion, function () {
+        clearNode(refs.handoffPickerRegion);
+        var threads = handoffPickList();
+        var group = el('div', 't-group');
+        var gl = el('p', 't-gl');
+        gl.appendChild(el('span', '', '넘길 수 있는 메일'));
+        gl.appendChild(el('b', '', String(threads.length)));
+        group.appendChild(gl);
+        if (!threads.length) {
+          group.appendChild(el('p', 't-quiet', '지금 넘길 메일이 없습니다. 답장할 메일이 오면 여기서 고릅니다.'));
+          refs.handoffPickerRegion.appendChild(group);
+          return;
+        }
+        var ul = el('ul', 't-list');
+        threads.forEach(function (t) {
+          var hideReq = getThreadBucket(t) === 'waiting_done' || getThreadBucket(t) === 'excluded';
+          var li = el('li', 't-item');
+          var b = el('button', 't-row');
+          b.type = 'button';
+          b.setAttribute('data-row-key', 'p:' + t.id);
+          b.setAttribute('data-fk', 'row:p:' + t.id);
+          if (state.handoffMode === 'editor' && state.handoffThreadId === t.id) b.setAttribute('aria-current', 'true');
+          var main = el('span', 't-main');
+          main.appendChild(el('span', 't-t', t.subject || '(제목 없음)'));
+          var d = el('span', 't-d');
+          d.appendChild(el('em', '', rowStatusLabel(t)));
+          d.appendChild(document.createTextNode(hideReq ? '' : (t.request || '')));
+          main.appendChild(d);
+          b.appendChild(main);
+          b.appendChild(el('span', 't-meta', shortTime(t.lastAt)));
+          b.addEventListener('click', function () { openHandoffForThread(getShownHandoffThread(t.id) || t); });
+          li.appendChild(b);
+          ul.appendChild(li);
+        });
+        group.appendChild(ul);
+        refs.handoffPickerRegion.appendChild(group);
+      });
+      pane.scrollTop = top;
     }
 
     function renderHandoffFormHeader() {
-      clearNode(refs.handoffFormHeader);
-      if (!state.handoffThreadId) {
-        refs.handoffFormHeader.appendChild(el('h2', '', '인계 작성'));
-        refs.handoffFormHeader.appendChild(el('p', 'muted', '메일 목록에서 직원에게 넘기기를 누르면 노출된 발췌문 검토 후 작성할 수 있습니다.'));
-        return;
-      }
+      var H = refs.handoffFormHeader;
+      keepFocus(H, function () {
+        clearNode(H);
+        if (!state.handoffThreadId) return;
 
-      var thread = getShownHandoffThread(state.handoffThreadId);
-      var hf = ensureHandoffForm(state.handoffThreadId, thread);
-      var excerpt = getThreadExcerpt(thread);
+        var thread = getShownHandoffThread(state.handoffThreadId);
+        var hf = ensureHandoffForm(state.handoffThreadId, thread);
+        var excerpt = getThreadExcerpt(thread);
+        var bucket = thread ? getThreadBucket(thread) : '';
 
-      refs.handoffFormHeader.appendChild(el('h2', '', '인계 작성 · ' + (thread && thread.subject ? thread.subject : '선택한 문의')));
+        var k = el('p', 'd-k');
+        k.appendChild(el('span', 'on', '인계 쓰기'));
+        if (thread) {
+          k.appendChild(el('span', '', threadStatusLabel(thread)));
+          if (thread.boxLabel) k.appendChild(el('span', '', thread.boxLabel));
+        }
+        H.appendChild(k);
+        H.appendChild(el('h2', 'd-h', thread && thread.subject ? thread.subject : '선택한 문의'));
+        H.appendChild(el('p', 'd-lead', '받는 담당과 할 일, 기한을 적어 넘깁니다. 담당자는 아래 내용만 보고 일을 시작합니다.'));
 
-      if (hf.stale && (!thread || thread.awaitingEvidence || !thread.evidenceId || !getThreadExcerpt(thread))) {
-        var handoffStaleNotice = el('div', 'notice');
-        handoffStaleNotice.textContent = '입력은 유지됐고 선택한 메일 원문을 다시 확인해야 인계할 수 있습니다.';
-        refs.handoffFormHeader.appendChild(handoffStaleNotice);
-      } else if (hf.stale) {
-        var staleWarn = el('div', 'notice');
-        staleWarn.appendChild(el('strong', '', '현재 문의를 다시 확인해 주세요'));
-        staleWarn.appendChild(
-          el('p', '', '작성한 인계 내용은 그대로 있습니다. 아래 발췌문을 확인한 뒤 직원에게 전달할 내용을 다시 승인해 주세요.')
-        );
-        refs.handoffFormHeader.appendChild(staleWarn);
-      }
+        if (hf.stale && (!thread || thread.awaitingEvidence || !thread.evidenceId || !getThreadExcerpt(thread))) {
+          H.appendChild(el('div', 'notice', '적어 둔 내용은 그대로 있습니다. 메일 원문을 다시 확인해야 인계할 수 있습니다.'));
+        } else if (hf.stale) {
+          var staleWarn = el('div', 'notice');
+          staleWarn.appendChild(el('strong', '', '새 메일이 와서 다시 확인이 필요합니다'));
+          staleWarn.appendChild(el('p', '', '적어 둔 인계 내용은 그대로 있습니다. 아래 내용을 확인한 뒤 확인란에 다시 표시해 주세요.'));
+          H.appendChild(staleWarn);
+        }
 
-      var reviewBox = el('div', 'notice');
-      reviewBox.appendChild(el('strong', '', '전달 전 노출된 발췌문·근거 검토'));
-      if (thread && thread.request && getThreadBucket(thread) !== 'waiting_done' && getThreadBucket(thread) !== 'excluded') {
-        reviewBox.appendChild(el('p', '', '요청 내용: ' + thread.request));
-      }
-      if (excerpt) {
-        reviewBox.appendChild(el('p', '', '노출된 발췌문: ' + excerpt));
-      } else {
-        reviewBox.appendChild(el('p', 'muted', '노출된 발췌문이 없어 인계할 수 없습니다.'));
-      }
-      if (thread && thread.boxLabel) {
-        reviewBox.appendChild(el('p', 'muted', '메일함: ' + thread.boxLabel));
-      }
-      var latest = currentThreadQuote(thread);
-      if (latest) {
-        reviewBox.appendChild(
-          el('p', 'muted', '저장된 견적 참고: v' + latest.version + ' ' + latest.title + ' (' + formatTotal(latest.total) + ')')
-        );
-      }
+        var sec = el('section', 'd-sec');
+        sec.appendChild(secHead('넘길 내용', thread && thread.boxLabel ? thread.boxLabel : ''));
+        if (excerpt) {
+          sec.appendChild(el('blockquote', 'd-quote', excerpt));
+        } else {
+          sec.appendChild(el('p', 'd-note warn', '넘길 수 있는 발췌문이 없어 인계할 수 없습니다.'));
+        }
+        if (thread && thread.request && bucket !== 'waiting_done' && bucket !== 'excluded' && thread.request !== excerpt) {
+          sec.appendChild(el('p', 'd-note', requestHeading(thread) + ': ' + thread.request));
+        }
+        var latest = currentThreadQuote(thread);
+        if (latest) {
+          sec.appendChild(el('p', 'd-note', '저장한 견적: ' + latest.title + ', 합계 ' + formatTotal(latest.total)));
+        }
 
-      if (excerpt) {
-        var confirmLabel = el('label', 'row');
-        var confirmCheck = el('input', '');
-        confirmCheck.type = 'checkbox';
-        confirmCheck.name = 'excerptReviewed';
-        confirmCheck.checked = isHandoffExcerptConfirmed(state.handoffThreadId);
-        confirmCheck.addEventListener('change', function () {
-          var curTh = getShownHandoffThread(state.handoffThreadId);
-          if (confirmCheck.checked && curTh && getThreadExcerpt(curTh)) {
-            hf.loadedEvidenceKey = getThreadEvidenceKey(curTh);
-            hf.loadedEvidenceId = curTh.evidenceId != null ? String(curTh.evidenceId) : null;
-            hf.confirmedEvidenceKey = hf.loadedEvidenceKey;
-            hf.confirmedEvidenceId = hf.loadedEvidenceId;
-            hf.stale = false;
-          } else {
-            hf.confirmedEvidenceKey = null;
-            hf.confirmedEvidenceId = null;
-          }
-          renderHandoffFormHeader();
-          syncInteractiveLocks();
-        });
-        var checkWrap = el('div', 'actions');
-        checkWrap.appendChild(confirmCheck);
-        checkWrap.appendChild(el('span', '', '위 노출된 발췌문을 검토했으며 직원 인계에 포함하는 것을 승인합니다.'));
-        confirmLabel.appendChild(checkWrap);
-        reviewBox.appendChild(confirmLabel);
-      }
+        if (excerpt) {
+          var confirmLabel = el('label', 'check');
+          var confirmCheck = el('input', '');
+          confirmCheck.type = 'checkbox';
+          confirmCheck.name = 'excerptReviewed';
+          confirmCheck.setAttribute('data-fk', 'ho-check');
+          confirmCheck.checked = isHandoffExcerptConfirmed(state.handoffThreadId);
+          confirmCheck.addEventListener('change', function () {
+            var curTh = getShownHandoffThread(state.handoffThreadId);
+            if (confirmCheck.checked && curTh && getThreadExcerpt(curTh)) {
+              hf.loadedEvidenceKey = getThreadEvidenceKey(curTh);
+              hf.loadedEvidenceId = curTh.evidenceId != null ? String(curTh.evidenceId) : null;
+              hf.confirmedEvidenceKey = hf.loadedEvidenceKey;
+              hf.confirmedEvidenceId = hf.loadedEvidenceId;
+              hf.stale = false;
+            } else {
+              hf.confirmedEvidenceKey = null;
+              hf.confirmedEvidenceId = null;
+            }
+            renderHandoffFormHeader();
+            syncInteractiveLocks();
+          });
+          confirmLabel.appendChild(confirmCheck);
+          confirmLabel.appendChild(el('span', '', '위 내용을 확인했고 직원에게 넘기는 데 동의합니다.'));
+          sec.appendChild(confirmLabel);
+        }
 
-      if (!isHandoffExcerptConfirmed(state.handoffThreadId)) {
-        reviewBox.appendChild(
-          el('p', 'muted', '발췌문 검토 승인란에 체크한 상태에서만 인계 전달 버튼이 활성화됩니다.')
-        );
-      }
-
-      refs.handoffFormHeader.appendChild(reviewBox);
+        if (!isHandoffExcerptConfirmed(state.handoffThreadId)) {
+          sec.appendChild(el('p', 'd-note', '확인란에 표시해야 인계를 보낼 수 있습니다.'));
+        }
+        H.appendChild(sec);
+      });
     }
 
     function renderHandoffFormFields() {
       clearNode(refs.handoffFormFields);
+      dropDock(refs.handoffEditorSection);
       refs.handoffSubmitBtn = null;
 
       if (!state.handoffThreadId) {
@@ -3821,6 +4638,8 @@ var drafts = new Map();
       var threadId = state.handoffThreadId;
       var hf = ensureHandoffForm(threadId);
 
+      var sec = el('section', 'd-sec');
+      sec.appendChild(secHead('받는 사람과 할 일'));
       var grid = el('div', 'grid');
 
       var toWrap = el('label', 'field');
@@ -3843,21 +4662,21 @@ var drafts = new Map();
 
       grid.appendChild(makeBoundField('다음 할 일 *', 'input', 'text', 'next', hf, 'next', '예: 인쇄 사양 확인 후 시안 착수').wrap);
       grid.appendChild(makeDateOrTextField('기한 (마감일)', 'due', hf, 'due', 'dueMode', '예: 금요일 15:00').wrap);
-      grid.appendChild(makeBoundField('참고 자료', 'input', 'text', 'reference', hf, 'reference', '예: 견적 초안 v1, 첨부 사양서').wrap);
-      grid.appendChild(makeBoundField('전달 조건·주의사항', 'textarea', 'text', 'conditions', hf, 'conditions', '고객 요청 조건과 주의사항').wrap);
+      grid.appendChild(makeBoundField('참고 자료', 'input', 'text', 'reference', hf, 'reference', '예: 견적 초안, 첨부 사양서').wrap);
+      grid.appendChild(makeBoundField('전달 조건과 주의할 점', 'textarea', 'text', 'conditions', hf, 'conditions', '손님이 말한 조건과 주의할 점').wrap);
+      sec.appendChild(grid);
 
-      refs.handoffFormFields.appendChild(grid);
-
-      var act = el('div', 'actions');
-      var submitBtn = el('button', 'primary', '인계 전달');
+      var act = el('div', 'd-btns actions');
+      var submitBtn = el('button', 'go', '인계 보내기');
       submitBtn.type = 'button';
+      submitBtn.setAttribute('data-primary', '');
       submitBtn.addEventListener('click', function () {
         var shownThread = getShownHandoffThread(threadId);
         if (!shownThread || hf.stale || !isHandoffExcerptConfirmed(threadId)) {
           setNotice(
             hf.stale
-              ? '새 메일이 도착했습니다. 최신 메일에서 직원에게 전달할 내용을 다시 확인해 주세요.'
-              : '노출된 발췌문을 먼저 검토하고 승인 체크박스를 선택해 주세요.',
+              ? '새 메일이 도착했습니다. 최신 메일에서 넘길 내용을 다시 확인해 주세요.'
+              : '넘길 내용을 확인하고 확인란에 먼저 표시해 주세요.',
             true
           );
           return;
@@ -3878,100 +4697,185 @@ var drafts = new Map();
           payload.evidenceId = shownThread.evidenceId;
         }
         var submittedForm = JSON.stringify(hf);
-        runAction('handoff', payload, payload.to + '에게 인계를 등록했습니다.', false).then(function (ok) {
+        runAction('handoff', payload, payload.to + '에게 넘겼습니다.', false).then(function (ok) {
           if (ok && state.handoffForms[threadId]?.loadedEvidenceId === payload.evidenceId &&
               JSON.stringify(state.handoffForms[threadId]) === submittedForm) {
             if (state.handoffFilter !== 'all' && state.handoffFilter !== payload.to) {
               state.handoffFilter = 'all';
             }
             state.handoffForms[threadId] = createEmptyHandoffForm(getShownHandoffThread(threadId));
+            var made = (state.data.handoffs || []).filter(function (h) {
+              return h.threadId === threadId && h.to === payload.to;
+            }).sort(function (a, b) {
+              return toMs(b.createdAt || b.updatedAt) - toMs(a.createdAt || a.updatedAt);
+            })[0];
+            if (made) {
+              state.handoffMode = 'item';
+              state.handoffItemId = made.id;
+            }
             renderHandoffFormHeader();
             renderHandoffFormFields();
             renderHandoffList();
+            renderHandoffPicker();
+            renderHandoffDetail();
+            revealCurrent('handoff');
             syncInteractiveLocks();
           }
         });
       });
       refs.handoffSubmitBtn = submitBtn;
       act.appendChild(submitBtn);
-      refs.handoffFormFields.appendChild(act);
+      refs.handoffFormFields.appendChild(sec);
+      dock(refs.handoffEditorSection, act, false);
+      dock(refs.handoffEditorSection, helpLine([[['Ctrl', 'Enter'], '인계 보내기']]), false);
       syncInteractiveLocks();
     }
 
-    function renderSingleHandoffCard(item) {
-      var finished = isHandoffFinished(item);
-      var accepted = isHandoffAccepted(item);
-      var linked = getShownHandoffThread(item.threadId);
-      var subject = item.subject || (linked && linked.subject) || '(제목 없음)';
-      var current = hasCurrentEvidence(item);
+    function ensureHandoffSelection() {
+      var list = visibleHandoffs();
+      if (state.handoffItemId && list.some(function (h) { return h.id === state.handoffItemId; })) return;
+      state.handoffItemId = list.length ? list[0].id : null;
+    }
 
-      var card = el('div', 'section');
-      var top = el('div', 'row');
-      var left = el('div', '');
-      left.appendChild(el('strong', '', subject));
-      left.appendChild(el('span', 'muted', ' · 받는 담당: ' + (item.to || '-')));
-      top.appendChild(left);
-
-      var stateLabel = finished ? '인계 완료됨' : !current ? '이전 메일 인계 · 최신 문의 확인 필요' : (accepted ? '접수됨 · 업무 시작 가능' : '접수 대기');
-      top.appendChild(el('span', 'muted', stateLabel));
-      card.appendChild(top);
-
-      var content = card;
-      if (!current) {
-        content = el('details', '');
-        content.appendChild(el('summary', '', '이전 메일의 인계 기록 보기'));
-        card.appendChild(content);
+    var lastHandoffDetailKey = null;
+    function renderHandoffDetail() {
+      var editor = state.handoffMode === 'editor' && Boolean(state.handoffThreadId);
+      if (!editor) {
+        state.handoffMode = 'item';
+        ensureHandoffSelection();
       }
-      if (item.request) content.appendChild(el('p', '', '고객 요청 · ' + item.request));
-      content.appendChild(el('p', '', '조건: ' + (item.conditions || '-')));
-      var dueText = item.due
-        ? (isExactIsoDate(item.due) ? (item.due + ' (정확한 날짜)') : item.due)
-        : '-';
-      content.appendChild(el('p', '', '다음 할 일: ' + (item.next || '-') + ' · 기한: ' + dueText));
-      content.appendChild(el('p', 'muted', '참고: ' + (item.reference || '-')));
-      if (!current) {
-        content.appendChild(el('p', 'muted', '당시 승인한 발췌문 · ' + (item.excerpt || '-')));
-        if (!finished) card.appendChild(el('p', 'muted', '메일 목록에서 최신 문의를 확인한 뒤 다시 인계해 주세요.'));
-        return card;
-      }
-
-      var act = el('div', 'actions');
-      if (!accepted && !finished) {
-        var acceptBtn = el('button', 'primary', '인계 접수');
-        acceptBtn.type = 'button';
-        acceptBtn.disabled = state.busyCount > 0;
-        acceptBtn.addEventListener('click', function () {
-          runAction('accept', { id: item.id }, '인계를 접수했습니다. 이제 업무를 시작할 수 있습니다.', false);
-        });
-        act.appendChild(acceptBtn);
-      }
-
-      if (item.to === '견적 담당') {
-        var currentMail = findThread(item.threadId);
-        if (!currentMail || !item.evidenceId || currentMail.evidenceId !== item.evidenceId) {
-          act.appendChild(el('p', 'muted', '메일 목록에서 최신 문의를 확인한 뒤 견적을 작성해 주세요.'));
-        } else {
-          var writeQuoteBtn = el('button', accepted && !finished ? 'primary' : '', '이 문의로 견적 작성');
-          writeQuoteBtn.type = 'button';
-          writeQuoteBtn.disabled = state.busyCount > 0;
-          writeQuoteBtn.addEventListener('click', function () {
-            openQuoteFromHandoff(item);
-          });
-          act.appendChild(writeQuoteBtn);
+      refs.handoffEditorSection.hidden = !editor;
+      refs.handoffItemRegion.hidden = editor;
+      var item = editor ? null : findHandoff(state.handoffItemId);
+      var key = editor ? 'e:' + state.handoffThreadId : (item ? 'h:' + item.id : '');
+      var same = key === lastHandoffDetailKey;
+      var pane = refs.handoffDetail;
+      var top = pane.scrollTop;
+      keepFocus(refs.handoffItemRegion, function () {
+        clearNode(refs.handoffItemRegion);
+        if (!editor) refs.handoffItemRegion.appendChild(item ? buildHandoffItem(item, !same) : handoffEmpty());
+      });
+      if (same) {
+        pane.scrollTop = top;
+      } else {
+        pane.scrollTop = 0;
+        if (editor) {
+          refs.handoffEditorSection.classList.remove('enter');
+          void refs.handoffEditorSection.offsetWidth;
+          refs.handoffEditorSection.classList.add('enter');
         }
       }
+      lastHandoffDetailKey = key;
+      updateSheetNav();
+    }
 
-      if (accepted && !finished) {
-        var finishBtn = el('button', item.to === '견적 담당' ? '' : 'primary', '인계 완료');
-        finishBtn.type = 'button';
-        finishBtn.disabled = state.busyCount > 0;
-        finishBtn.addEventListener('click', function () {
-          runAction('finish', { id: item.id }, '인계를 완료했습니다.', false);
-        });
-        act.appendChild(finishBtn);
+    function handoffEmpty() {
+      var w = el('div', 'd-wrap d-empty');
+      var h = el('h2', 'd-h');
+      h.appendChild(document.createTextNode('메일을 고르면'));
+      h.appendChild(el('b', '', '인계서를 씁니다.'));
+      w.appendChild(h);
+      w.appendChild(el('p', 'd-lead', handoffPickList().length
+        ? '왼쪽 아래 넘길 수 있는 메일에서 하나를 고르면 받는 담당과 할 일, 기한을 적어 직원에게 넘길 수 있습니다.'
+        : '답장할 메일이 오면 여기서 바로 직원에게 넘길 수 있습니다.'));
+      return w;
+    }
+
+    function buildHandoffItem(item, entering) {
+      var finished = isHandoffFinished(item);
+      var accepted = isHandoffAccepted(item);
+      var current = hasCurrentEvidence(item);
+      var busy = state.busyCount > 0;
+      var w = el('div', 'd-wrap' + (entering ? ' enter' : ''));
+
+      var k = el('p', 'd-k');
+      k.appendChild(el('span', finished ? '' : (current ? 'on' : 'late'), handoffStateLabel(item)));
+      if (item.to) k.appendChild(el('span', '', item.to));
+      var when = fmtWhen(item.updatedAt || item.createdAt);
+      if (when) k.appendChild(el('span', 'n', when));
+      w.appendChild(k);
+      w.appendChild(el('h2', 'd-h', handoffSubject(item)));
+      w.appendChild(el('p', 'd-lead', finished
+        ? '마무리한 인계입니다.'
+        : (!current
+          ? '이전 메일을 기준으로 넘긴 일입니다. 메일 목록에서 최신 문의를 확인한 뒤 다시 넘겨 주세요.'
+          : (accepted ? '담당자가 접수했습니다. 일을 마치면 인계 완료를 눌러 주세요.' : '담당자가 아직 접수하지 않았습니다.'))));
+
+      var sec = el('section', 'd-sec');
+      sec.appendChild(secHead('맡긴 일'));
+      var dueText = item.due ? (isExactIsoDate(item.due) ? formatKoreanTime(item.due) + '까지' : item.due) : '정하지 않음';
+      sec.appendChild(tabRows([
+        ['받는 담당', item.to || '-'],
+        ['다음 할 일', item.next || '-'],
+        ['기한', dueText],
+        ['조건', item.conditions || '-'],
+        ['참고 자료', item.reference || '-']
+      ]));
+      w.appendChild(sec);
+
+      if (item.request) {
+        var reqSec = el('section', 'd-sec');
+        reqSec.appendChild(secHead('손님 요청'));
+        reqSec.appendChild(el('blockquote', 'd-quote', item.request));
+        w.appendChild(reqSec);
       }
-      if (act.firstChild) {
-        card.appendChild(act);
+
+      if (!current) {
+        var oldSec = el('section', 'd-sec');
+        oldSec.appendChild(secHead('그때 확인한 발췌문'));
+        oldSec.appendChild(el('blockquote', 'd-quote', item.excerpt || '-'));
+        w.appendChild(oldSec);
+      }
+
+      var act = el('div', 'd-btns actions');
+      var primaryLabel = '';
+      function addBtn(label, cls, fk, fn, primary) {
+        var b = el('button', cls, label);
+        b.type = 'button';
+        b.disabled = busy;
+        b.setAttribute('data-fk', fk);
+        if (primary) {
+          b.setAttribute('data-primary', '');
+          primaryLabel = label;
+        }
+        b.addEventListener('click', fn);
+        act.appendChild(b);
+        return b;
+      }
+      if (current) {
+        if (!accepted && !finished) {
+          // 접수와 완료는 되돌릴 수 없어 Ctrl Enter의 대상에서 뺀다
+          addBtn('인계 접수', 'go', 'ho-accept', function () {
+            runAction('accept', { id: item.id }, '인계를 접수했습니다. 이제 일을 시작할 수 있습니다.', false);
+          }, false);
+        }
+        if (item.to === '견적 담당') {
+          var currentMail = findThread(item.threadId);
+          if (currentMail && item.evidenceId && currentMail.evidenceId === item.evidenceId) {
+            var quoteFirst = accepted && !finished;
+            addBtn('이 문의로 견적 작성', quoteFirst ? 'go' : '', 'ho-quote', function () { openQuoteFromHandoff(item); }, quoteFirst);
+          }
+        }
+        if (accepted && !finished) {
+          var finishFirst = item.to !== '견적 담당';
+          addBtn('인계 완료', finishFirst ? 'go' : '', 'ho-finish', function () {
+            runAction('finish', { id: item.id }, '인계를 완료했습니다.', false);
+          }, false);
+        }
+      }
+      if (listedThread(item.threadId)) {
+        var mailBtn = el('button', '', '답장할 메일에서 보기');
+        mailBtn.type = 'button';
+        mailBtn.setAttribute('data-fk', 'ho-mail');
+        mailBtn.addEventListener('click', function () { selectThread(item.threadId, { open: true }); });
+        act.appendChild(mailBtn);
+      }
+      if (act.firstChild) w.appendChild(act);
+      if (current && item.to === '견적 담당') {
+        var mailNow = findThread(item.threadId);
+        if (!mailNow || !item.evidenceId || mailNow.evidenceId !== item.evidenceId) {
+          w.appendChild(el('p', 'd-note', '메일 목록에서 최신 문의를 확인한 뒤 견적을 작성해 주세요.'));
+        }
       }
 
       if (accepted || finished) {
@@ -3987,95 +4891,82 @@ var drafts = new Map();
         docTextarea.rows = 6;
         docTextarea.name = 'handoffDocument';
         docTextarea.setAttribute('aria-label', '직원에게 전달할 인계문');
-        docTextarea.value = [
-          '받는 담당: ' + (item.to || '-'),
-          '다음 할 일: ' + (item.next || '-'),
-          '전달 조건: ' + (item.conditions || '-'),
-          '기한: ' + (item.due || '-'),
-          '참고 자료: ' + (item.reference || '-'),
-          '승인 발췌문: ' + (item.excerpt || '-')
-        ].join('\n');
+        docTextarea.value = handoffDocText(item);
         docDetails.appendChild(docTextarea);
-        card.appendChild(docDetails);
+        var docAct = el('div', 'actions');
+        var docCopy = el('button', 'btn s', '인계문 복사');
+        docCopy.type = 'button';
+        docCopy.setAttribute('data-fk', 'ho-doc-copy');
+        docCopy.addEventListener('click', function () { copyText(handoffDocText(item), docCopy, '인계문을 복사했습니다.'); });
+        docAct.appendChild(docCopy);
+        docDetails.appendChild(docAct);
+        w.appendChild(docDetails);
       }
 
-      return card;
+      w.appendChild(helpLine([
+        primaryLabel ? [['Ctrl', 'Enter'], primaryLabel] : null,
+        [['J', 'K'], '다음과 이전 인계']
+      ]));
+      return w;
     }
 
-    function renderHandoffList() {
-      clearNode(refs.handoffListRegion);
-      var head = el('div', 'row');
-      head.appendChild(el('h2', '', '담당자별 수신 인계함'));
-
-      var filterBar = el('div', 'actions');
-      var filterOptions = [{ value: 'all', label: '전체' }];
-      for (var t = 0; t < HANDOFF_TARGETS.length; t++) {
-        filterOptions.push({ value: HANDOFF_TARGETS[t], label: HANDOFF_TARGETS[t] });
+    function selectHandoffItem(id, opts) {
+      opts = opts || {};
+      var picked = findHandoff(id);
+      if (!picked) return;
+      if (state.handoffFilter !== 'all' && picked.to !== state.handoffFilter) state.handoffFilter = 'all';
+      state.handoffMode = 'item';
+      state.handoffItemId = id;
+      if (state.activeTab !== 'handoff') {
+        state.activeTab = 'handoff';
+        state.sheet = false;
+        closeCtx();
+        syncTabVisibility();
+        renderTopRegion();
       }
-      for (var f = 0; f < filterOptions.length; f++) {
-        (function (opt) {
-          var btn = el('button', state.handoffFilter === opt.value ? 'selected' : '', opt.label);
-          btn.type = 'button';
-          btn.addEventListener('click', function () {
-            state.handoffFilter = opt.value;
-            renderHandoffList();
-          });
-          filterBar.appendChild(btn);
-        })(filterOptions[f]);
-      }
-      head.appendChild(filterBar);
-      refs.handoffListRegion.appendChild(head);
+      renderHandoffList();
+      renderHandoffPicker();
+      renderHandoffDetail();
+      revealCurrent('handoff');
+      if (opts.open) setSheet(true);
+      updateSheetNav();
+    }
 
-      var handoffs = state.data.handoffs || [];
-      if (handoffs.length === 0) {
-        refs.handoffListRegion.appendChild(el('p', 'muted', '등록된 직원 인계가 없습니다.'));
-        return;
+    function handoffMenu(id) {
+      var item = findHandoff(id);
+      if (!item) return [];
+      var finished = isHandoffFinished(item);
+      var accepted = isHandoffAccepted(item);
+      var current = hasCurrentEvidence(item);
+      var busy = isLocked();
+      var items = [{ label: '열기', run: function () { selectHandoffItem(id, { open: true }); } }];
+      if (current && !accepted && !finished) {
+        items.push({ label: '인계 접수', disabled: busy, run: function () { runAction('accept', { id: id }, '인계를 접수했습니다. 이제 일을 시작할 수 있습니다.', false); } });
       }
-
-      if (state.handoffFilter !== 'all') {
-        var filtered = handoffs.filter(function (item) {
-          return item.to === state.handoffFilter;
-        });
-        if (filtered.length === 0) {
-          refs.handoffListRegion.appendChild(el('p', 'muted', state.handoffFilter + ' 앞으로 전달된 인계가 없습니다.'));
-          return;
-        }
-        for (var i = 0; i < filtered.length; i++) {
-          refs.handoffListRegion.appendChild(renderSingleHandoffCard(filtered[i]));
-        }
-        return;
+      if (current && accepted && !finished) {
+        items.push({ label: '인계 완료', disabled: busy, run: function () { runAction('finish', { id: id }, '인계를 완료했습니다.', false); } });
       }
-
-      var groups = HANDOFF_TARGETS.slice();
-      for (var k = 0; k < handoffs.length; k++) {
-        if (handoffs[k].to && groups.indexOf(handoffs[k].to) === -1) {
-          groups.push(handoffs[k].to);
+      if (current && item.to === '견적 담당') {
+        var mail = findThread(item.threadId);
+        if (mail && item.evidenceId && mail.evidenceId === item.evidenceId) {
+          items.push({ label: '이 문의로 견적 작성', disabled: busy, run: function () { openQuoteFromHandoff(findHandoff(id) || item); } });
         }
       }
-
-      for (var g = 0; g < groups.length; g++) {
-        var groupName = groups[g];
-        var items = [];
-        for (var m = 0; m < handoffs.length; m++) {
-          if (handoffs[m].to === groupName) {
-            items.push(handoffs[m]);
-          }
-        }
-        if (items.length > 0) {
-          var groupWrap = el('div', '');
-          groupWrap.appendChild(el('h3', '', groupName + ' (' + items.length + '건)'));
-          for (var n = 0; n < items.length; n++) {
-            groupWrap.appendChild(renderSingleHandoffCard(items[n]));
-          }
-          refs.handoffListRegion.appendChild(groupWrap);
-        }
+      if (listedThread(item.threadId)) {
+        items.push({ label: '답장할 메일에서 보기', run: function () { selectThread(item.threadId, { open: true }); } });
       }
+      if (accepted || finished) {
+        items.push({ sep: true });
+        items.push({ label: '인계문 복사', run: function () { copyText(handoffDocText(findHandoff(id) || item), null, '인계문을 복사했습니다.'); } });
+      }
+      return items;
     }
 
     function renderDataRegions() {
       syncTabVisibility();
       renderTopRegion();
       renderThreadsList();
+      renderMailDetail();
       renderBoxesList();
       renderBoxConnectHeaderAndButtons();
       if (!refs.boxConnectBody.firstChild || state.renderedConnectKey !== getConnectRenderKey()) {
@@ -4086,16 +4977,832 @@ var drafts = new Map();
       refs.jobFormSection.hidden = !state.jobFormOpen;
       renderQuoteFormHeader();
       renderQuotesList();
+      renderHandoffList();
       renderHandoffPicker();
       renderHandoffFormHeader();
-      renderHandoffList();
+      renderHandoffDetail();
       syncInteractiveLocks();
+    }
+
+    // 화면 부품: 목록 머리, 자세히 칸 머리, 표, 단축키 안내
+    function sayLines(R, first, second) {
+      var h = el('h1', 't-say');
+      h.appendChild(el('span', '', first));
+      if (second) h.appendChild(el('span', 'l2', second));
+      R.appendChild(h);
+    }
+
+    function ghostRows(R, n) {
+      var ul = el('ul', 't-ghost');
+      ul.setAttribute('aria-hidden', 'true');
+      for (var i = 0; i < n; i++) {
+        var li = el('li');
+        li.appendChild(el('i'));
+        li.appendChild(el('i'));
+        ul.appendChild(li);
+      }
+      R.appendChild(ul);
+    }
+
+    function secHead(title, sub) {
+      var h = el('div', 'd-s');
+      h.appendChild(el('b', '', title));
+      if (sub) h.appendChild(el('small', '', sub));
+      return h;
+    }
+
+    function tabRows(rows) {
+      var dl = el('dl', 'd-tab');
+      (rows || []).forEach(function (r) {
+        if (!r) return;
+        dl.appendChild(el('dt', '', r[0]));
+        dl.appendChild(el('dd', r[2] || '', r[1]));
+      });
+      return dl;
+    }
+
+    function helpLine(items) {
+      var p = el('p', 'd-help');
+      (items || []).forEach(function (it) {
+        if (!it) return;
+        var s = el('span', '');
+        it[0].forEach(function (key) { s.appendChild(el('kbd', '', key)); });
+        s.appendChild(document.createTextNode(it[1]));
+        p.appendChild(s);
+      });
+      return p;
+    }
+
+    function findByData(rootNode, attr, value) {
+      if (!rootNode) return null;
+      var list = rootNode.querySelectorAll('[' + attr + ']');
+      for (var i = 0; i < list.length; i++) {
+        if (list[i].getAttribute(attr) === value) return list[i];
+      }
+      return null;
+    }
+
+    // 다시 그려도 누르던 단추에 초점이 남는다. 그 단추가 사라지면 그 칸에 초점을 둔다.
+    function keepFocus(container, fn) {
+      var active = document.activeElement;
+      var key = active && active !== document.body && container.contains(active) ? active.getAttribute('data-fk') : null;
+      fn();
+      if (!key) return;
+      var target = findByData(container, 'data-fk', key);
+      if (target && !target.disabled && !target.closest('[hidden]')) {
+        target.focus({ preventScroll: true });
+        return;
+      }
+      if (!document.activeElement || document.activeElement === document.body) {
+        var pane = container.closest('.pane');
+        if (pane) pane.focus({ preventScroll: true });
+      }
+    }
+
+    // 시각: 목록은 짧게, 자세히는 날짜까지
+    function toMs(v) {
+      if (v === null || v === undefined || v === '') return 0;
+      if (typeof v === 'number') return isFinite(v) ? v : 0;
+      var s = String(v).trim();
+      if (/^\d+$/.test(s)) return Number(s);
+      var t = Date.parse(s);
+      return isNaN(t) ? 0 : t;
+    }
+
+    function hm(d) {
+      var h = d.getHours();
+      var m = d.getMinutes();
+      return (h < 12 ? '오전 ' : '오후 ') + (h % 12 || 12) + ':' + (m < 10 ? '0' + m : String(m));
+    }
+
+    function dayDiff(d) {
+      var now = new Date();
+      var a = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+      var b = new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+      return Math.round((a - b) / 86400000);
+    }
+
+    function shortTime(v) {
+      var ms = toMs(v);
+      if (!ms) return '';
+      var d = new Date(ms);
+      var diff = dayDiff(d);
+      if (diff === 0) return hm(d);
+      if (diff === 1) return '어제';
+      if (d.getFullYear() === new Date().getFullYear()) return (d.getMonth() + 1) + '월 ' + d.getDate() + '일';
+      return d.getFullYear() + '. ' + (d.getMonth() + 1) + '. ' + d.getDate() + '.';
+    }
+
+    function dueShort(due) {
+      var p = String(due).split('-').map(Number);
+      var d = new Date(p[0], p[1] - 1, p[2]);
+      var diff = dayDiff(d);
+      if (diff === 0) return '오늘까지';
+      if (diff === -1) return '내일까지';
+      if (diff === 1) return '어제까지';
+      if (d.getFullYear() === new Date().getFullYear()) return (d.getMonth() + 1) + '월 ' + d.getDate() + '일까지';
+      return d.getFullYear() + '년 ' + (d.getMonth() + 1) + '월 ' + d.getDate() + '일까지';
+    }
+
+    function fmtWhen(v) {
+      var ms = toMs(v);
+      if (!ms) return '';
+      var d = new Date(ms);
+      var diff = dayDiff(d);
+      if (diff === 0) return '오늘 ' + hm(d);
+      if (diff === 1) return '어제 ' + hm(d);
+      if (d.getFullYear() === new Date().getFullYear()) return (d.getMonth() + 1) + '월 ' + d.getDate() + '일 ' + hm(d);
+      return d.getFullYear() + '년 ' + (d.getMonth() + 1) + '월 ' + d.getDate() + '일';
+    }
+
+    // 복사: 이 창은 클립보드 권한을 닫아 두었으므로 고른 글 복사를 먼저 쓴다.
+    function copyText(text, btn, message) {
+      var value = String(text || '');
+      if (!value) return;
+      var prev = document.activeElement;
+      var ta = document.createElement('textarea');
+      ta.value = value;
+      ta.setAttribute('readonly', '');
+      ta.setAttribute('aria-hidden', 'true');
+      ta.style.position = 'fixed';
+      ta.style.top = '-1000px';
+      ta.style.left = '0';
+      ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.select();
+      var ok = false;
+      try {
+        ok = document.execCommand('copy');
+      } catch (err) {
+        ok = false;
+      }
+      ta.remove();
+      if (prev && prev !== document.body && typeof prev.focus === 'function' && prev.isConnected) prev.focus({ preventScroll: true });
+      if (ok) {
+        showToast(message || '복사했습니다.');
+        return;
+      }
+      var failed = function () {
+        setNotice('복사하지 못했습니다. 글을 직접 골라 복사해 주세요.', true, btn || null);
+      };
+      try {
+        if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+          navigator.clipboard.writeText(value).then(function () { showToast(message || '복사했습니다.'); }, failed);
+          return;
+        }
+      } catch (err2) {
+        // 아래에서 알린다.
+      }
+      failed();
+    }
+
+    // 알림: 왼쪽 아래 흰 띠. 되돌릴 수 있으면 7초, 아니면 4초 뒤 사라진다.
+    var toastTimer = null;
+    var toastUndo = null;
+    function showToast(message, undo, isError) {
+      var t = refs.toast;
+      clearTimeout(toastTimer);
+      clearNode(t);
+      toastUndo = typeof undo === 'function' ? undo : null;
+      t.classList.toggle('err', Boolean(isError));
+      if (isError) t.appendChild(el('i', 'toast-dot'));
+      t.appendChild(el('span', 'toast-t', message));
+      if (toastUndo) {
+        var b = el('button', 'toast-b');
+        b.type = 'button';
+        b.appendChild(document.createTextNode('되돌리기'));
+        b.appendChild(el('kbd', '', 'Ctrl Z'));
+        b.addEventListener('click', runToastUndo);
+        t.appendChild(b);
+      }
+      t.hidden = false;
+      t.style.bottom = toastLift();
+      t.classList.remove('enter');
+      void t.offsetWidth;
+      t.classList.add('enter');
+      armToast(isError ? 8000 : (toastUndo ? 7000 : 4000));
+    }
+
+    function toastLift() {
+      if (!state.sheet) return '';
+      var pane = activeDetailPane();
+      if (!pane || !pane.classList.contains('p-detail')) return '';
+      var bars = pane.querySelectorAll('.d-btns');
+      var paneBottom = pane.getBoundingClientRect().bottom;
+      for (var i = 0; i < bars.length; i++) {
+        if (!bars[i].querySelector(':scope > button.go')) continue;
+        var r = bars[i].getBoundingClientRect();
+        // 자세히가 들어오며 4px 움직이는 동안에도 붙은 줄로 알아보도록 8px까지 같은 자리로 본다
+        if (r.height && Math.abs(r.bottom - paneBottom) < 8) return Math.round(r.height + 16) + 'px';
+      }
+      return '';
+    }
+
+    // 저장한 뒤 다음에 누를 노란 단추가 창 아래로 밀려 있으면, 칸 아래 흐림(56px) 위로 올라올 만큼만 내린다
+    function revealNextGo(pane) {
+      if (!pane || !pane.isConnected) return;
+      var list = pane.querySelectorAll('button.go');
+      var go = null;
+      for (var i = 0; i < list.length; i++) {
+        if (list[i].getClientRects().length && !list[i].closest('[hidden]')) { go = list[i]; break; }
+      }
+      if (!go) return;
+      for (var n = go.parentElement; n && n !== pane; n = n.parentElement) {
+        if (window.getComputedStyle(n).position === 'sticky') return;
+      }
+      var over = go.getBoundingClientRect().bottom - (pane.getBoundingClientRect().bottom - 64);
+      if (over <= 0) return;
+      var calm = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      pane.scrollBy({ top: Math.ceil(over), behavior: calm ? 'auto' : 'smooth' });
+    }
+
+    function armToast(ms) {
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(hideToast, ms);
+    }
+
+    function hideToast() {
+      clearTimeout(toastTimer);
+      refs.toast.hidden = true;
+      toastUndo = null;
+    }
+
+    function runToastUndo() {
+      var fn = toastUndo;
+      hideToast();
+      if (fn) fn();
+    }
+
+    // 오른쪽 클릭 메뉴
+    var ctxState = null;
+    function menuPoint(e, node) {
+      var r = node.getBoundingClientRect();
+      var x = e && typeof e.clientX === 'number' ? e.clientX : -1;
+      var y = e && typeof e.clientY === 'number' ? e.clientY : -1;
+      var inside = x >= r.left && x <= r.right && y >= r.top && y <= r.bottom;
+      return inside ? { x: x, y: y } : { x: r.left + 24, y: r.top + Math.round(r.height * 0.7) };
+    }
+
+    function openCtx(x, y, items, returnKey) {
+      closeCtx(false);
+      items = (items || []).filter(Boolean);
+      if (!items.some(function (it) { return !it.sep; })) return;
+      var menu = el('div', 'ctx');
+      menu.setAttribute('role', 'menu');
+      items.forEach(function (it) {
+        if (it.sep) {
+          if (menu.lastChild && !menu.lastChild.classList.contains('ctx-sep')) menu.appendChild(el('div', 'ctx-sep'));
+          return;
+        }
+        var b = el('button', 'ctx-i');
+        b.type = 'button';
+        b.setAttribute('role', 'menuitem');
+        b.appendChild(el('span', '', it.label));
+        if (it.key) b.appendChild(el('kbd', '', it.key));
+        b.disabled = Boolean(it.disabled);
+        b.addEventListener('click', function () {
+          closeCtx(true);
+          it.run();
+        });
+        menu.appendChild(b);
+      });
+      if (menu.lastChild && menu.lastChild.classList.contains('ctx-sep')) menu.removeChild(menu.lastChild);
+      menu.style.left = '0px';
+      menu.style.top = '0px';
+      refs.shell.appendChild(menu);
+      var r = menu.getBoundingClientRect();
+      var left = Math.max(8, Math.min(x, window.innerWidth - r.width - 8));
+      var top = Math.max(8, Math.min(y, window.innerHeight - r.height - 8));
+      menu.style.left = left + 'px';
+      menu.style.top = top + 'px';
+      var onDown = function (e) { if (!menu.contains(e.target)) closeCtx(false); };
+      var onAway = function () { closeCtx(false); };
+      ctxState = { menu: menu, returnKey: returnKey, onDown: onDown, onAway: onAway };
+      menu.addEventListener('keydown', ctxKeys);
+      var first = menu.querySelector('.ctx-i:not(:disabled)');
+      if (first) first.focus({ preventScroll: true });
+      setTimeout(function () {
+        if (!ctxState || ctxState.menu !== menu) return;
+        document.addEventListener('mousedown', onDown, true);
+        window.addEventListener('blur', onAway);
+        window.addEventListener('resize', onAway);
+        document.addEventListener('scroll', onAway, true);
+      }, 0);
+    }
+
+    function closeCtx(restoreFocus) {
+      if (!ctxState) return;
+      var s = ctxState;
+      ctxState = null;
+      document.removeEventListener('mousedown', s.onDown, true);
+      window.removeEventListener('blur', s.onAway);
+      window.removeEventListener('resize', s.onAway);
+      document.removeEventListener('scroll', s.onAway, true);
+      var hadFocus = s.menu.contains(document.activeElement);
+      s.menu.remove();
+      if ((restoreFocus || hadFocus) && s.returnKey) {
+        var back = findByData(refs.shell, 'data-fk', s.returnKey);
+        if (back) back.focus({ preventScroll: true });
+      }
+    }
+
+    function ctxKeys(e) {
+      if (!ctxState) return;
+      var list = Array.from(ctxState.menu.querySelectorAll('.ctx-i:not(:disabled)'));
+      var at = list.indexOf(document.activeElement);
+      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+        e.preventDefault();
+        if (!list.length) return;
+        var next = e.key === 'ArrowDown' ? (at + 1) % list.length : (at <= 0 ? list.length - 1 : at - 1);
+        list[next].focus();
+      } else if (e.key === 'Home' || e.key === 'End') {
+        e.preventDefault();
+        if (list.length) list[e.key === 'Home' ? 0 : list.length - 1].focus();
+      } else if (e.key === 'Escape' || e.key === 'Tab') {
+        e.preventDefault();
+        closeCtx(true);
+      }
+    }
+
+    // Ctrl K: 메일, 견적, 인계를 찾고 할 일을 바로 고른다.
+    var pal = null;
+    function paletteGroups(query) {
+      var groups = [];
+      var q = String(query || '').trim().toLowerCase();
+      var match = function (it) {
+        if (!q) return true;
+        return (String(it.label) + ' ' + String(it.sub || '')).toLowerCase().indexOf(q) !== -1;
+      };
+      function push(title, items, limit) {
+        var list = items.filter(Boolean).filter(match);
+        if (!q && limit) list = list.slice(0, limit);
+        if (list.length) groups.push({ title: title, items: list });
+      }
+
+      var cur = state.activeTab === 'mail' ? listedThread(state.selectedThreadId) : null;
+      if (cur) {
+        var bucket = getThreadBucket(cur);
+        var work = bucket === 'action' || bucket === 'review';
+        var busy = isLocked();
+        push('이 메일', [
+          work && cur.kind === 'quote' && cur.sentQuoteReply !== true ? { label: '견적 작성', sub: cur.subject, run: function () { openQuoteForThread(cur); } } : null,
+          work && !busy ? { label: '완료 표시', sub: cur.subject, key: 'E', run: function () { markThread(cur); } } : null,
+          bucket !== 'action' && !busy ? { label: '다시 열기', sub: cur.subject, run: function () { reopenThread(cur); } } : null,
+          work ? { label: '직원에게 넘기기', sub: cur.subject, run: function () { openHandoffForThread(cur); } } : null,
+          draftFor(cur) ? { label: '초안 복사', sub: cur.subject, key: 'C', run: function () { copyText(draftFor(cur), null, '초안을 복사했습니다.'); } } : null
+        ]);
+      }
+
+      var tabs = visibleTabs();
+      push('자리 이동', tabs.map(function (tab, i) {
+        return { label: TAB_INFO[tab].l, sub: '', key: 'Ctrl ' + (i + 1), run: function () { switchTab(tab, 'list'); } };
+      }));
+
+      push('할 일', [
+        canScan() ? { label: '메일함 다시 확인', sub: '새 메일을 읽어 옵니다', run: runScan } : null,
+        state.data.hasMore && !isLocked() ? { label: '메일 더 불러오기', sub: '지난 메일을 더 읽어 옵니다', run: function () { runAction('more', {}, '', false); } } : null,
+        { label: '새 메일함 연결', sub: 'Gmail, 네이버, Outlook', run: openConnect },
+        hasOrderTab ? { label: '카톡과 인스타 주문 정리', sub: '메신저 주문 칸을 엽니다', run: function () { switchTab('order', 'tab'); } } : null
+      ]);
+
+      push('메일', (state.data.threads || []).map(function (t) {
+        return {
+          label: t.subject || '(제목 없음)',
+          sub: threadStatusLabel(t) + (t.boxLabel ? ', ' + t.boxLabel : '') + (t.request ? ', ' + t.request : ''),
+          run: function () { selectThread(t.id, { open: true }); if (!isNarrow()) focusRow(); }
+        };
+      }), 8);
+
+      push('저장한 견적', savedQuoteGroups({}).map(function (g) {
+        return {
+          label: g.latest.title || '견적 초안',
+          sub: (g.latest.subject ? g.latest.subject + ', ' : '') + formatTotal(g.latest.total),
+          run: function () { openSavedQuote(g.threadId); }
+        };
+      }), 5);
+
+      push('인계', sortedHandoffs().map(function (h) {
+        return {
+          label: handoffSubject(h),
+          sub: handoffStateLabel(h) + (h.to ? ', ' + h.to : '') + (h.next ? ', ' + h.next : ''),
+          run: function () { selectHandoffItem(h.id, { open: true }); }
+        };
+      }), 5);
+      return groups;
+    }
+
+    function openPalette() {
+      if (pal) {
+        pal.input.focus();
+        pal.input.select();
+        return;
+      }
+      closeCtx(false);
+      closeOriginalDialog(false);
+      var prevFocus = document.activeElement;
+      var back = el('div', 'pal-back');
+      var box = el('div', 'pal');
+      box.setAttribute('role', 'dialog');
+      box.setAttribute('aria-modal', 'true');
+      box.setAttribute('aria-label', '찾기와 명령');
+      var inWrap = el('div', 'pal-in');
+      inWrap.appendChild(icon('search'));
+      var input = el('input', '');
+      input.type = 'text';
+      input.placeholder = '메일, 견적, 인계를 찾거나 할 일을 고르세요';
+      input.autocomplete = 'off';
+      input.spellcheck = false;
+      input.setAttribute('role', 'combobox');
+      input.setAttribute('aria-expanded', 'true');
+      input.setAttribute('aria-controls', 'pal-list');
+      input.setAttribute('aria-autocomplete', 'list');
+      inWrap.appendChild(input);
+      var list = el('div', 'pal-list');
+      list.id = 'pal-list';
+      list.setAttribute('role', 'listbox');
+      var foot = el('div', 'pal-foot');
+      [[['↑', '↓'], '고르기'], [['Enter'], '실행'], [['Esc'], '닫기']].forEach(function (f) {
+        var s = el('span', '');
+        f[0].forEach(function (key) { s.appendChild(el('kbd', '', key)); });
+        s.appendChild(document.createTextNode(f[1]));
+        foot.appendChild(s);
+      });
+      box.appendChild(inWrap);
+      box.appendChild(list);
+      box.appendChild(foot);
+      back.appendChild(box);
+      refs.shell.appendChild(back);
+      pal = { back: back, input: input, list: list, flat: [], index: 0, prevFocus: prevFocus };
+      back.addEventListener('mousedown', function (e) {
+        if (e.target === back) {
+          e.preventDefault();
+          closePalette(true);
+        } else if (e.target !== input && e.target !== list) {
+          e.preventDefault();
+        }
+      });
+      input.addEventListener('input', function () {
+        pal.index = 0;
+        fillPalette();
+      });
+      input.addEventListener('keydown', palKeys);
+      fillPalette();
+      input.focus();
+    }
+
+    function fillPalette() {
+      if (!pal) return;
+      var groups = paletteGroups(pal.input.value);
+      clearNode(pal.list);
+      pal.flat = [];
+      if (!groups.length) {
+        pal.list.appendChild(el('p', 'pal-none', '찾는 항목이 없습니다.'));
+        pal.input.removeAttribute('aria-activedescendant');
+        return;
+      }
+      if (pal.index >= 0 && pal.index >= groups.reduce(function (n, g) { return n + g.items.length; }, 0)) pal.index = 0;
+      groups.forEach(function (g) {
+        pal.list.appendChild(el('div', 'pal-g', g.title));
+        g.items.forEach(function (it) {
+          var n = pal.flat.length;
+          var row = el('div', 'pal-i');
+          row.id = 'pal-o-' + n;
+          row.setAttribute('role', 'option');
+          row.setAttribute('aria-selected', n === pal.index ? 'true' : 'false');
+          var text = el('div', '');
+          text.appendChild(el('b', '', it.label));
+          if (it.sub) text.appendChild(el('span', '', it.sub));
+          row.appendChild(text);
+          if (it.key) row.appendChild(el('kbd', '', it.key));
+          row.addEventListener('mousemove', function () {
+            if (pal && pal.index !== n) markPalette(n);
+          });
+          row.addEventListener('mousedown', function (e) { e.preventDefault(); });
+          row.addEventListener('click', function () { runPalette(n); });
+          pal.list.appendChild(row);
+          pal.flat.push({ item: it, row: row });
+        });
+      });
+      markPalette(pal.index);
+    }
+
+    function markPalette(n) {
+      if (!pal || !pal.flat.length) return;
+      pal.index = Math.max(0, Math.min(n, pal.flat.length - 1));
+      pal.flat.forEach(function (f, i) { f.row.setAttribute('aria-selected', i === pal.index ? 'true' : 'false'); });
+      var row = pal.flat[pal.index].row;
+      pal.input.setAttribute('aria-activedescendant', row.id);
+      row.scrollIntoView({ block: 'nearest' });
+    }
+
+    function runPalette(n) {
+      if (!pal || !pal.flat[n]) return;
+      var it = pal.flat[n].item;
+      closePalette(false);
+      it.run();
+      if (!document.activeElement || document.activeElement === document.body) {
+        if (state.sheet && isNarrow()) {
+          var detail = activeDetailPane();
+          if (detail) detail.focus({ preventScroll: true });
+        } else {
+          focusList();
+        }
+      }
+    }
+
+    function palKeys(e) {
+      if (!pal) return;
+      if (e.isComposing || e.keyCode === 229) return;
+      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+        e.preventDefault();
+        if (!pal.flat.length) return;
+        var n = pal.index + (e.key === 'ArrowDown' ? 1 : -1);
+        if (n < 0) n = pal.flat.length - 1;
+        if (n >= pal.flat.length) n = 0;
+        markPalette(n);
+      } else if (e.key === 'PageDown' || e.key === 'PageUp') {
+        e.preventDefault();
+        markPalette(pal.index + (e.key === 'PageDown' ? 6 : -6));
+      } else if (e.key === 'Enter') {
+        e.preventDefault();
+        runPalette(pal.index);
+      } else if (e.key === 'Escape') {
+        e.preventDefault();
+        closePalette(true);
+      } else if (e.key === 'Tab') {
+        e.preventDefault();
+      }
+    }
+
+    function closePalette(restoreFocus) {
+      if (!pal) return;
+      var p = pal;
+      pal = null;
+      p.back.remove();
+      if (restoreFocus && p.prevFocus && p.prevFocus.isConnected && typeof p.prevFocus.focus === 'function') {
+        p.prevFocus.focus({ preventScroll: true });
+      }
+    }
+
+    // 좁은 창: 자세히가 목록을 덮는 시트가 된다.
+    var narrowMq = typeof window.matchMedia === 'function' ? window.matchMedia('(max-width: 760px)') : null;
+    function isNarrow() {
+      return Boolean(narrowMq && narrowMq.matches);
+    }
+
+    function visibleTabs() {
+      return TAB_ORDER.filter(function (tab) { return Boolean(refs.tabButtons[tab]); });
+    }
+
+    function activeDetailPane() {
+      return ({ mail: refs.mailDetail, quote: refs.quoteDetail, handoff: refs.handoffDetail, connections: refs.connDetail, order: refs.orderPane })[state.activeTab] || null;
+    }
+
+    function activeListPane() {
+      return ({ mail: refs.mailList, quote: refs.quoteList, handoff: refs.handoffListPane, connections: refs.connList, order: refs.orderPane })[state.activeTab] || null;
+    }
+
+    function listPaneOf(tab) {
+      return ({ mail: refs.mailList, quote: refs.quoteList, handoff: refs.handoffListPane, connections: refs.connList })[tab] || null;
+    }
+
+    function rowsIn(pane) {
+      if (!pane) return [];
+      return Array.from(pane.querySelectorAll('[data-row-key]')).filter(function (r) { return !r.closest('[hidden]'); });
+    }
+
+    function currentRowIn(pane) {
+      var rows = rowsIn(pane);
+      for (var i = 0; i < rows.length; i++) {
+        if (rows[i].getAttribute('aria-current') === 'true') return rows[i];
+      }
+      return null;
+    }
+
+    function setSheet(on, focusBack) {
+      var was = state.sheet;
+      state.sheet = Boolean(on);
+      refs.shell.classList.toggle('sheet', state.sheet);
+      refs.toast.style.bottom = state.sheet && !refs.toast.hidden ? toastLift() : '';
+      if (state.sheet && !was && isNarrow()) {
+        var detail = activeDetailPane();
+        if (detail) detail.focus({ preventScroll: true });
+      }
+      if (!state.sheet && was && focusBack) focusList();
+      updateSheetNav();
+    }
+
+    function revealCurrent(tab) {
+      var row = currentRowIn(listPaneOf(tab || state.activeTab));
+      if (row) row.scrollIntoView({ block: 'nearest' });
+    }
+
+    function focusRow() {
+      var row = currentRowIn(activeListPane());
+      if (row) {
+        row.focus({ preventScroll: true });
+        row.scrollIntoView({ block: 'nearest' });
+        return true;
+      }
+      return false;
+    }
+
+    function focusList() {
+      if (focusRow()) return;
+      var pane = activeListPane();
+      if (pane) pane.focus({ preventScroll: true });
+    }
+
+    function afterSelect(tab, openSheet) {
+      revealCurrent(tab);
+      if (openSheet) setSheet(true);
+      updateSheetNav();
+    }
+
+    function activateRow(key) {
+      var at = key.indexOf(':');
+      var kind = key.slice(0, at);
+      var id = key.slice(at + 1);
+      if (kind === 't') selectThread(id);
+      else if (kind === 'q') {
+        var qt = getShownQuoteThread(id) || findThread(id);
+        if (qt) openQuoteForThread(qt, { noSheet: true });
+      } else if (kind === 's') openSavedQuote(id, { noSheet: true });
+      else if (kind === 'h') selectHandoffItem(id);
+      else if (kind === 'p') {
+        var pt = getShownHandoffThread(id) || findThread(id);
+        if (pt) openHandoffForThread(pt, { noSheet: true });
+      } else if (kind === 'b') selectBox(id === 'new' ? null : id);
+    }
+
+    function moveRow(dir) {
+      if (state.activeTab === 'order') return;
+      var pane = activeListPane();
+      var rows = rowsIn(pane);
+      if (!rows.length) return;
+      var cur = currentRowIn(pane);
+      var at = cur ? rows.indexOf(cur) : -1;
+      var next = at === -1 ? (dir > 0 ? 0 : rows.length - 1) : at + dir;
+      if (next < 0 || next >= rows.length) return;
+      var inList = pane.contains(document.activeElement);
+      activateRow(rows[next].getAttribute('data-row-key'));
+      if (inList) focusRow();
+      else revealCurrent();
+      updateSheetNav();
+    }
+
+    function updateSheetNav() {
+      Object.keys(refs.sheetTops).forEach(function (tab) {
+        var top = refs.sheetTops[tab];
+        var rows = rowsIn(listPaneOf(tab));
+        var cur = currentRowIn(listPaneOf(tab));
+        var at = cur ? rows.indexOf(cur) : -1;
+        top.count.textContent = at >= 0 ? (at + 1) + ' / ' + rows.length : '';
+        top.prev.disabled = at <= 0;
+        top.next.disabled = at === -1 || at >= rows.length - 1;
+      });
+    }
+
+    // 단축키: 글을 쓰는 칸과 한글 조합 중에는 글자 키를 가로채지 않는다.
+    function isTypingTarget(t) {
+      return Boolean(t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName)));
+    }
+
+    function primaryIn(pane) {
+      if (!pane) return null;
+      var list = pane.querySelectorAll('[data-primary]');
+      for (var i = 0; i < list.length; i++) {
+        if (!list[i].disabled && !list[i].closest('[hidden]') && list[i].getClientRects().length) return list[i];
+      }
+      return null;
+    }
+
+    var lastPrimaryKeyAt = 0;
+
+    function onGlobalKey(e) {
+      if (e.defaultPrevented) return;
+      if (e.isComposing || e.keyCode === 229) return;
+      if (pal) {
+        if (e.key === 'Escape') {
+          e.preventDefault();
+          closePalette(true);
+        } else if (e.key === 'Tab') {
+          e.preventDefault();
+          pal.input.focus();
+        }
+        return;
+      }
+      if (ctxState) return;
+      if (document.querySelector('dialog[open]')) return;
+      var key = e.key;
+      var code = e.code || '';
+      var mod = e.ctrlKey || e.metaKey;
+      if (mod && !e.altKey && !e.shiftKey) {
+        if (code === 'KeyK' || key === 'k' || key === 'K') {
+          e.preventDefault();
+          if (!e.repeat) openPalette();
+          return;
+        }
+        if (/^Digit[1-5]$/.test(code)) {
+          var tabs = visibleTabs();
+          var n = Number(code.slice(5)) - 1;
+          if (tabs[n]) {
+            e.preventDefault();
+            if (!e.repeat) switchTab(tabs[n], 'list');
+          }
+          return;
+        }
+        if (key === 'Enter') {
+          // 한 동작이 끝나면 으뜸 단추가 다음 단추로 바뀌므로, 길게 누른 자동 반복과 방금 누른 뒤 0.8초 안의 다시 누름은 받지 않는다
+          if (e.repeat || Date.now() - lastPrimaryKeyAt < 800) {
+            e.preventDefault();
+            return;
+          }
+          var primary = primaryIn(activeDetailPane());
+          if (primary) {
+            e.preventDefault();
+            lastPrimaryKeyAt = Date.now();
+            primary.click();
+          }
+          return;
+        }
+        if ((code === 'KeyZ' || key === 'z' || key === 'Z') && toastUndo && !isTypingTarget(e.target)) {
+          e.preventDefault();
+          if (!e.repeat) runToastUndo();
+        }
+        return;
+      }
+      if (mod || e.altKey) return;
+      if (key === 'Escape') {
+        if (state.sheet && isNarrow()) {
+          e.preventDefault();
+          setSheet(false, true);
+        }
+        return;
+      }
+      if (isTypingTarget(e.target)) return;
+      if (e.target && e.target.closest && e.target.closest('#scx-host')) return;
+      var target = e.target;
+      var listPane = activeListPane();
+      var inListOrBody = !target || target === document.body || target === document.documentElement || Boolean(listPane && listPane.contains(target));
+      if (e.shiftKey) return;
+      if (code === 'KeyJ' || key === 'j' || key === 'J') {
+        e.preventDefault();
+        moveRow(1);
+        return;
+      }
+      if (code === 'KeyK' || key === 'k' || key === 'K') {
+        e.preventDefault();
+        moveRow(-1);
+        return;
+      }
+      if ((key === 'ArrowDown' || key === 'ArrowUp') && inListOrBody && state.activeTab !== 'order') {
+        e.preventDefault();
+        moveRow(key === 'ArrowDown' ? 1 : -1);
+        return;
+      }
+      if (state.activeTab !== 'mail') return;
+      var cur = listedThread(state.selectedThreadId);
+      if (!cur) return;
+      if (code === 'KeyE' || key === 'e' || key === 'E') {
+        if (e.repeat) {
+          e.preventDefault();
+          return;
+        }
+        var b = getThreadBucket(cur);
+        if ((b === 'action' || b === 'review') && !isLocked()) {
+          e.preventDefault();
+          markThread(cur);
+        }
+        return;
+      }
+      if (code === 'KeyC' || key === 'c' || key === 'C') {
+        if (e.repeat) {
+          e.preventDefault();
+          return;
+        }
+        var draft = draftFor(cur);
+        if (draft) {
+          e.preventDefault();
+          copyText(draft, null, '초안을 복사했습니다.');
+        }
+      }
     }
 
     renderBoxConnectHeaderAndButtons();
     renderBoxConnectBody();
     renderJobForm();
     renderDataRegions();
+    document.addEventListener('keydown', onGlobalKey);
+    // 단추에 초점을 둔 채 Enter를 길게 누르면 다시 그려진 같은 자리 단추가 거듭 눌리므로, 단추에서는 자동 반복 Enter를 받지 않는다
+    document.addEventListener('keydown', function (e) {
+      if (e.repeat && e.key === 'Enter' && e.target && e.target.closest && e.target.closest('button')) e.preventDefault();
+    }, true);
+    if (narrowMq) {
+      var onNarrowChange = function () { updateSheetNav(); };
+      if (typeof narrowMq.addEventListener === 'function') narrowMq.addEventListener('change', onNarrowChange);
+      else if (typeof narrowMq.addListener === 'function') narrowMq.addListener(onNarrowChange);
+    }
 
     if (typeof api.onChanged === 'function') {
       api.onChanged(function (incoming) {

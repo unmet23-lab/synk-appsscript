@@ -813,7 +813,7 @@ function inspectThread(messages, digest, compareTied, continuation = {}) {
       active = { ...part, status: 'review', reason: m.copied ? '참조로 받은 편지라 담당자를 확인해 주세요.'
         : m.bulk ? '여러 사람에게 보낸 편지라 내 답이 필요한지 확인해 주세요.' : '직접 답할 내용인지 확인해 주세요.' };
     } else {
-      active = { ...part, status: 'reply', reason: '고객의 요청 뒤에 보낸 답장이 없어요.' };
+      active = { ...part, status: 'reply', reason: '손님 요청 뒤에 보낸 답장이 없어요.' };
     }
   }
   // A later batch starts before the display-only draft and promise adjustments below.
@@ -873,7 +873,7 @@ function appendQuote(state, thread, fields, makeId, now) {
 function repeatAction(state, name, input, thread, makeId, now, bindInputs) {
   if (!input.evidenceId || input.evidenceId !== thread.evidenceId) throw fault('STALE', '이번 문의를 다시 열어 주세요.');
   if(thread.repliedSinceRequest!==false && name!=='rememberQuote')throw fault('VALUE',REPEAT_REPLIED);
-  if(thread.sentQuoteReply && name!=='rememberQuote')throw fault('VALUE','이미 조건을 보낸 문의예요. 새 고객 요청이 오면 이전 견적을 다시 쓸 수 있어요.');
+  if(thread.sentQuoteReply && name!=='rememberQuote')throw fault('VALUE','이미 조건을 보낸 문의예요. 새 손님 요청이 오면 이전 견적을 다시 쓸 수 있어요.');
   const source = state.quotes.find(q => q.repeatMethod);
   const activeId = source?.repeatMethod.id || '';
   const latest = state.quotes.find(q => q.threadId === thread.id && q.evidenceId === thread.evidenceId);
@@ -996,7 +996,7 @@ function publicView(state, capabilities) {
     if (visible.kind==='quote' && visible.reading?.complete && !facts?.review && !facts?.checkTitle && facts?.scope && facts.quantity && facts.unit) {
       const revisions=Number.isInteger(facts.revisions) ? '수정 '+facts.revisions+'회' : '수정 횟수 확인 필요';
       const deadline=facts.deadline ? (facts.deadlineIsLimit ? facts.deadline+'까지 납품' : '희망 납품일 '+facts.deadline) : '희망 납품일 확인 필요';
-      visible.request=[facts.scope+' '+facts.quantity+facts.unit,revisions,deadline].join(' · ');
+      visible.request=[facts.scope+' '+facts.quantity+facts.unit,revisions,deadline].join(', ');
     }
     if (visible.reading) {
       const {source,complete,reason}=visible.reading;

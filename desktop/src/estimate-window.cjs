@@ -12,7 +12,8 @@ function createEstimateWindow({BrowserWindow,ipcMain,session,safeStorage,shell,u
   const base=path.join(__dirname,'..','renderer','estimate');
   const entry=pathToFileURL(path.join(base,'index.html')).href;
   const allowed=new Set(['index.html','estimate.css','estimate-ui.js','estimate-demo.js','estimate-chat.css','estimate-chat.js'].map(name=>pathToFileURL(path.join(base,name)).href));
-  allowed.add(pathToFileURL(path.join(__dirname,'..','assets','launcher','SUIT.woff2')).href);
+  for(const font of ['SUIT.woff2','InterTight-Regular.woff2','InterTight-SemiBold.woff2','InterTight.woff2'])
+    allowed.add(pathToFileURL(path.join(__dirname,'..','assets','launcher',font)).href);
   let panel=null,service=null,bound=null,changeTimer=null,retiring=null;
   const current=()=>{const binding=getBinding();return !!bound&&!!binding&&binding.owner===bound.owner&&binding.generation===bound.generation;};
   const checked=event=>current()&&panel&&!panel.isDestroyed()&&event.sender===panel.webContents&&event.senderFrame===panel.webContents.mainFrame&&event.senderFrame.url===entry;
@@ -174,8 +175,10 @@ function createEstimateWindow({BrowserWindow,ipcMain,session,safeStorage,shell,u
     try{store=ruleStore(path.join(userData,'Estimate'),binding.owner);}catch{return denied();}
     bound={...binding};
     chatSession={store,controller:new AbortController()};
+    // 솔리오 본창처럼 순흑 제목줄을 화면이 직접 그린다. 창 단추는 오른쪽 위 52px 자리에 겹쳐 둔다.
     const instance=new BrowserWindow({title:'솔리오 견적 비서',width:1080,height:800,minWidth:390,minHeight:430,
-      show:false,parent:getParent()||undefined,autoHideMenuBar:true,
+      show:false,parent:getParent()||undefined,autoHideMenuBar:true,backgroundColor:'#0b0b0b',
+      titleBarStyle:'hidden',titleBarOverlay:{color:'#0b0b0b',symbolColor:'#ffffff',height:52},
       webPreferences:{session:ses,preload:path.join(__dirname,'estimate-preload.cjs'),nodeIntegration:false,contextIsolation:true,sandbox:true,
         webviewTag:false,webSecurity:true,allowRunningInsecureContent:false}});
     panel=instance;

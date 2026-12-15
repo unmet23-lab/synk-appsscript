@@ -35,7 +35,7 @@ function build(filename) {
   const nativeLoader = "'use strict';\n// The standalone example builder inserts its synthetic mailbox adapter here.\n";
   if (!fs.existsSync(loader) || read(loader) !== nativeLoader) fs.writeFileSync(loader, nativeLoader);
   const ui = read(path.join(screen, 'estimate-ui.js'));
-  const css = read(path.join(screen, 'estimate.css')).replace(/@font-face\s*\{[^}]+\}/, '')
+  const css = read(path.join(screen, 'estimate.css')).replace(/@font-face\s*\{[^}]+\}/g, '')
     .replace(/(['"])SUIT\1/g, "'SUIT Variable'");
   const head = ['<meta http-equiv="Content-Security-Policy" content="default-src \'none\'; script-src ',
     scriptHash(browserDemo), ' ', scriptHash(ui), "; style-src 'unsafe-inline'; font-src data:; base-uri 'none'; form-action 'none'", '">'].join('');
