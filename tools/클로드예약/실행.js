@@ -752,7 +752,7 @@ async function runScheduledTask(o = {}) {
   const dryRun = Boolean(o.dryRun);
   let slotAcquired = false;
   const round = {};
-  let previousAttempt;
+  let previousAttempts = [];
   // 드라이런은 어느 분기에서도 상태 · 알림 · 폴더를 건드리지 않고 순수 JSON만 준다(GB12 · CB3).
   const finish = (status, exitCode, extra = {}) => {
     if (dryRun) return { id, status, exitCode, dryRun: true, ...extra };
@@ -822,7 +822,6 @@ async function runScheduledTask(o = {}) {
       const { left, first } = recovery.find(C.readState(stateDir)?.tasks?.[id]);
       round.left = left.map(x => x.info);
       if (first) {
-        previousAttempt = first.wt;
         round.before = recovery.push(first.wt, first.info, hardDeadlineMs - nowMs() - CLEANUP_RESERVE_MS - MIN_WORKER_MS);
         if (round.before.ok) {
           const old = cleanupWorktree({ wt: first.wt, mainRepo, wtRoot, nodeBin, env: baseEnv, spawnSyncImpl, logStream });
@@ -831,6 +830,9 @@ async function runScheduledTask(o = {}) {
           if (rest) round.left.push(rest);
         }
       }
+      const handed = new Set(resume.heldWork(round).map(x => x.dir));
+      if (round.before && !round.before.ok) handed.add(first.wt.dir);
+      previousAttempts = left.filter(x => handed.has(x.wt.dir)).map(x => x.wt);
     }
     const precheckNotes = [];
     // L0 편성 — 결정론 판정만으로 끝나는 회차는 슬롯 · 워크트리 · 워커를 건너뛴다(exit 124 근절). 판정이 워커를 원하면 그대로 이어 간다.
@@ -1161,10 +1163,13 @@ async function runScheduledTask(o = {}) {
         if (last) round.left = [...(round.left || []).filter(p => p.dir !== last.dir), last];
       }
     }
-    if (previousAttempt && round.before && !round.before.ok && previousAttempt.dir !== wt?.dir) {
+    for (const previousAttempt of previousAttempts) {
+      if (previousAttempt.dir === wt?.dir) continue;
       // 작업자가 이전 사본을 해결했으면 회차 시작 때의 실패를 다음 아침까지 남기지 않는다.
       const fresh = recovery.inspect(previousAttempt);
       if (fresh || !fs.existsSync(previousAttempt.dir)) {
+        const old = round.left.find(x => x.dir === previousAttempt.dir);
+        if (fresh && old?.blocked && old.head === fresh.head) fresh.blocked = old.blocked;
         round.left = round.left.filter(x => x.dir !== previousAttempt.dir);
         if (fresh && (fresh.commits || fresh.changes || fresh.changes === null)) round.left.push(fresh);
       }

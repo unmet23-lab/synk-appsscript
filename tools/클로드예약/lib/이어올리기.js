@@ -110,13 +110,17 @@ function outcome(code, remoteLost, after) {
   if (code === 124) return after?.ok ? 'timeout_pushed' : 'timeout';
   return code === 3 ? 'all_limited' : 'failed';
 }
+function heldWork(round) {
+  return (round.left || []).filter(a => !a.stale && a.commits && a.blocked && a.dir !== round.before?.dir)
+    .sort((a,b) => b.latest - a.latest).slice(0,3);
+}
 function handoff(round) {
   const x = round.before;
   const msg = x && !x.ok ? '남은 사본 ' + x.dir + '에 올리지 못한 커밋 ' + x.commits + '개, 까닭 ' + x.reason + '. 새 편을 고르기 전에 이것부터 이 사본으로 옮겨 풀고 올려라. 원본은 건드리지 않는다.\n' : '';
   const recent = (round.left || []).filter(a => !a.stale).sort((a,b)=>b.latest-a.latest);
   const pending = recent.filter(a => a.changes).slice(0,3);
-  const held = recent.filter(a => a.commits && a.blocked && a.dir !== x?.dir).slice(0,3);
+  const held = heldWork(round);
   return msg + held.map(a => '자동 재시도 중단 ' + a.dir + ' 커밋 ' + a.commits + '개 (' + a.blocked + '). 원본과 원격을 대조하고 미반영분만 이어서 처리해라.\n').join('')
     + pending.map(a => '남은 사본 ' + a.dir + '에서 미완성 파일 ' + a.changes + '개의 단계와 게시 주소부터 대조하고 겹치는 작업은 반복하지 마라.\n').join('');
 }
-module.exports = { PUSH_MS, previousNames, resumeTools, outcome, update, handoff };
+module.exports = { heldWork, PUSH_MS, previousNames, resumeTools, outcome, update, handoff };

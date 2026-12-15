@@ -1,5 +1,6 @@
 """1, 2, 3, 5번 작업의 준비(파일 담기), 익명 자료 만들기, 결과 회수."""
 import datetime as dt
+import hashlib
 import json
 import os
 import re
@@ -544,6 +545,41 @@ def _repo_file(repo, *parts):
     return path
 
 
+def _post_parts(path, rows):
+    parts = {}
+    result = []
+    for row in rows:
+        kind = row.get("kind")
+        if not isinstance(kind, str) or not kind.startswith("synk-perf-part"):
+            result.append(row)
+            continue
+        sha = row.get("sha256")
+        first, end, count = (row.get(k) for k in ("from", "to", "count"))
+        if (kind != "synk-perf-part/v1" or not isinstance(sha, str) or not re.fullmatch("[0-9a-f]{64}", sha)
+                or not all(type(v) is int for v in (first, end, count)) or not 0 <= first < end <= count):
+            raise c.SafetyError("게시 성과 조각의 참조 형식 오류")
+        if sha not in parts:
+            folder = path.parent / "게시성과_보관"
+            part = _repo_file(path.parent, folder.name, sha + ".jsonl")
+            if c.is_link(folder) or not part.is_file() or part.stat().st_size > 4 * 1024 * 1024:
+                raise c.SafetyError("게시 성과 조각 누락 또는 크기 오류")
+            data = part.read_bytes().replace(b"\r\n", b"\n")
+            if hashlib.sha256(data).hexdigest() != sha or not data.endswith(b"\n"):
+                raise c.SafetyError("게시 성과 조각 해시 오류")
+            records = [json.loads(s.decode("utf8")) for s in data[:-1].split(b"\n")]
+            if any(not isinstance(v, dict) or str(v.get("kind")).startswith("synk-perf-part") for v in records):
+                raise c.SafetyError("게시 성과 조각 내부 형식 오류")
+            parts[sha] = (records, 0)
+        records, offset = parts[sha]
+        if len(records) != count or offset != first:
+            raise c.SafetyError("게시 성과 조각의 범위 오류")
+        result.extend(records[first:end])
+        parts[sha] = (records, end)
+    if any(len(records) != offset for records, offset in parts.values()):
+        raise c.SafetyError("게시 성과 조각의 끝 누락")
+    return result
+
+
 def _read_jsonl(path, report):
     rows = []
     if not path.exists():
@@ -555,12 +591,14 @@ def _read_jsonl(path, report):
         try:
             row = json.loads(line)
         except ValueError:
+            if path.name == "게시성과.jsonl" and "synk-perf-part" in line:
+                raise c.SafetyError("게시 성과 참조 JSON 오류") from None
             row = None
         if isinstance(row, dict):
             rows.append(row)
         else:
             report["skipped_lines"] += 1
-    return rows
+    return _post_parts(path, rows) if path.name == "게시성과.jsonl" else rows
 
 
 # 판정 시점마다 함께 쓸 수 있는 화면 기록의 나이(시간). 시점 사이의 가운데에서 나눈다.

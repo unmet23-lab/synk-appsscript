@@ -190,7 +190,7 @@ function build({ repo, now = Date.now(), commit = null } = {}) {
   if (!accounts.length) throw new Error('계정 장부(docs/마케팅/sns-계정.json)에 SNS 계정이 없다 — 요약을 만들지 않는다');
   const byKey = new Map(accounts.map((a) => [a.key, a]));
   const ledgerFile = path.join(repo, 'docs', '_ops', '게시성과.jsonl');
-  const lines = fs.existsSync(ledgerFile) ? fs.readFileSync(ledgerFile, 'utf8').split(/\r?\n/).filter(Boolean).map((l) => { try { return JSON.parse(l); } catch { return null; } }).filter(Boolean) : [];
+  const lines = fs.existsSync(ledgerFile) ? require('../서버자동화/lib/게시장부.cjs').text(ledgerFile).split(/\r?\n/).filter(Boolean).map((l) => { try { return JSON.parse(l); } catch { return null; } }).filter(Boolean) : [];
   const ledger = ledgerOf(lines, Date.parse(from + 'T00:00:00+09:00'));
 
   const episodes = [];

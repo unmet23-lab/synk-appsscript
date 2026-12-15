@@ -65,6 +65,11 @@ test('목록을 잃어도 정확한 예약의 직속 사본만 고른다. 오래
   assert.match(r.find(s).first.wt.dir,/456$/);
   const blocked = r.find(s).left.map(x=>({...x.info,changes:0}));
   assert.match(R.handoff({left:blocked}),/자동 재시도 중단.*123.*conflict/);
+  assert.deepEqual(R.heldWork({left:blocked}).map(x=>x.dir), [first.wt.dir]);
+  assert.deepEqual(R.heldWork({left:blocked,before}), []);
+  const fixed = {...blocked.find(x=>x.dir===first.wt.dir), commits:0};
+  R.update(s,{left:[fixed]});
+  assert.equal(s.blockedPushes.length,0);
   assert.ok(R.handoff(round).includes(first.wt.dir));assert.match(R.handoff(round),/conflict/);
   assert.equal(R.outcome(124,{},{ok:true}),'timeout_pushed');
   assert.equal(R.outcome(0,null,before),'push_failed');assert.equal(R.outcome(124,null,null),'timeout');

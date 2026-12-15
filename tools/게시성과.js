@@ -47,6 +47,7 @@ const 성과지문 = require('./lib/성과지문연결.js');
 const { summarizeInteractive, renderInteractiveComparison } = require('./lib/참여형성과비교.js');
 
 const REPO_DEFAULT = path.resolve(__dirname, '..');
+const 게시장부 = require('./서버자동화/lib/게시장부.cjs');
 const LEDGER = 'docs/_ops/게시성과.jsonl';
 const SUMMARY = 'docs/마케팅/게시성과.md';
 const 실사학습파일 = 'docs/마케팅/제작양식/PULSE_실사학습.json';
@@ -84,11 +85,12 @@ const 채널이름 = (platform, channel) => `${판정.PLATFORM_LABEL[platform] |
 // ── 장부 ──────────────────────────────────────────────────────────────────
 
 function readLedgerFile(file) {
-  const text = fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : '';
+  const state = 게시장부.snapshot(file);
+  const text = state.text;
   const ledger = text.split(/\r?\n/).filter(l => l.trim()).map((l, i) => {
     try { return JSON.parse(l); } catch { throw new Error(`장부 ${i + 1}번째 줄이 JSON이 아니다`); }
   });
-  return { ledger, eol: eolOf(text) };
+  return { ledger, eol: eolOf(text), state };
 }
 
 function readLedger(file) {
@@ -104,12 +106,22 @@ const eolOf = text => (/\r\n/.test(text || '') ? '\r\n' : '\n');
 const withEol = (text, eol) => text.replace(/\r?\n/g, eol);
 
 // 판정 실행은 게시성과 잠금 안에서 읽은 줄끝을 재사용한다.
-function appendLines(file, lines, eol = fs.existsSync(file) ? eolOf(fs.readFileSync(file, 'utf8')) : '\n') {
+function appendLines(file, lines, eol, before = 게시장부.snapshot(file)) {
   fs.mkdirSync(path.dirname(file), { recursive: true });
-  fs.appendFileSync(file, lines.map(l => JSON.stringify(l)).join(eol) + eol, 'utf8');
+  const old = before.text;
+  eol ??= eolOf(old);
+  const added = lines.map(l => JSON.stringify(l));
+  게시장부.dataOnly(added);
+  const next = old + (old && !old.endsWith('\n') ? eol : '') + added.join(eol) + eol;
+  let body = next;
+  if (process.env.SYNK_POST_PERF_SCRATCH === '1' && process.env.SYNK_POST_PERF_NO_PUSH === '1') {
+    // 서버 리포 잠금 아래에서만 쓰고 회차 끝에 되돌리는 작업용 사본.
+    게시장부.replace(file, next, before);
+  } else body = 게시장부.write(file, next, before);
   // 장부에는 모든 판정을 남긴다. 한 번에 쓰는 같은 보상만 합치고 다음 호출의 재전송은 허용한다.
   const seen = new Set();
   for (const line of lines) 성과보상포집(line, {}, seen);
+  return body;
 }
 
 /** 72시간 · 7일 판정 줄 → 0..1 기본 점수(판정 이름과 평소 대비 배수를 섞는다) */
@@ -714,7 +726,8 @@ async function run(o, { now = Date.now(), shorts = null, data = null, 실사학�
   const repo = path.resolve(o.저장소 || REPO_DEFAULT);
   const ledgerFile = path.join(repo, LEDGER);
   const summaryFile = path.join(repo, SUMMARY);
-  const { ledger, eol } = readLedgerFile(ledgerFile);
+  const { ledger, eol, state } = readLedgerFile(ledgerFile);
+  const addedScreens = [];
   const report = { 결과: '미리 보기', 새판정: [], 편쓰기: [], 건너뜀: [], 올리기: null };
 
   if (o.요약) {
@@ -769,7 +782,7 @@ async function run(o, { now = Date.now(), shorts = null, data = null, 실사학�
   if (o.적기) {
     const line = 화면줄만들기(o.적기, o.값들);
     report.화면줄 = line;
-    if (o.실행) appendLines(ledgerFile, [line], eol);
+    addedScreens.push(line);
     // 미리 보기에서도 이 값이 들어간 판정을 보인다(장부 파일에는 --실행일 때만 쓴다)
     ledger.push(line);
     screens = screensOf(ledger);
@@ -787,7 +800,7 @@ async function run(o, { now = Date.now(), shorts = null, data = null, 실사학�
     });
     if (!lines.length) throw new Error('--적기목록에 적을 줄이 없다');
     report.화면줄들 = lines;
-    if (o.실행) appendLines(ledgerFile, lines, eol);
+    for (const line of lines) addedScreens.push(line);
     ledger.push(...lines);
     screens = screensOf(ledger);
   }
@@ -838,17 +851,15 @@ async function run(o, { now = Date.now(), shorts = null, data = null, 실사학�
   // 쓰기 — 장부(바뀐 판정만) → 편 폴더 → 요약 → 올리기
   const written = new Set();
   for (const rel of 연결.writeResults(repo, linkPlans)) written.add(rel);
-  if (linkLines.length || autoLines.length) {
-    appendLines(ledgerFile, [...linkLines, ...autoLines], eol);
-    ledger.push(...linkLines, ...autoLines);
-    written.add(LEDGER);
+  // 화면·연결·판정을 같은 순서로 한 번에 기록한다. 교체가 실패해도 일부 행만 남지 않는다.
+  const additions = [...addedScreens, ...linkLines, ...autoLines, ...newLines];
+  if (additions.length) {
+    const body = appendLines(ledgerFile, additions, eol, state);
+    for (const line of linkLines) ledger.push(line);
+    for (const line of autoLines) ledger.push(line);
+    for (const line of newLines) ledger.push(line);
+    for (const rel of 게시장부.paths(repo, body)) written.add(rel);
   }
-  if (newLines.length) {
-    appendLines(ledgerFile, newLines, eol);
-    ledger.push(...newLines);
-    written.add(LEDGER);
-  }
-  if (o.적기 || o.적기목록) written.add(LEDGER);
   for (const [folder, { dir, items }] of byFolder) {
     const order = { '24h': 0, '72h': 1, '7d': 2 };
     for (const x of items) x.lines.sort((a, b) => order[a.point] - order[b.point]);

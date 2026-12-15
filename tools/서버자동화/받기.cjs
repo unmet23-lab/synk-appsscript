@@ -46,6 +46,11 @@ const { spawnSync } = require('node:child_process');
 const { pathToFileURL } = require('node:url');
 const { acquireLock } = require('../lib/backup-primitives.cjs');
 const { 공용작업본 } = require('../lib/공용작업본.js');
+const 게시장부 = require('./lib/게시장부.cjs');
+function 게시합침(file, source, delta) {
+  게시장부.dataOnly(게시장부.rows(delta));
+  return 글병합(게시장부.text(file, source), delta);
+}
 const { 글병합 } = require('./lib/장부병합.cjs');
 let 원격고속엔진 = null;
 try { 원격고속엔진 = require('../lib/원격고속엔진.cjs'); } catch { /* 부분 사본·미설치 시 기존 ssh 폴백 */ }
@@ -473,7 +478,7 @@ function 계획(rel, f, c) {
   }
   if (델타꼴.test(rel)) {
     const 자리 = z.게시장부;
-    const r = 글병합(있으면(자리)?.toString('utf8'), buf.toString('utf8'));
+    const r = 게시합침(자리, 게시장부.raw(자리), buf.toString('utf8'));
     return { 자리, 할일: r.더함 ? '합침' : '그대로', 글: Buffer.from(r.글), 더함: r.더함, 장부: true };
   }
   if (채널델타꼴.test(rel)) {
@@ -621,12 +626,23 @@ function 장부쓰기(c, 서버buf) {
   if (!풀기) return { 할일: '잠김', 더함: 0 };
   try {
     const 기존 = 있으면(c.자리.게시장부)?.toString('utf8') || '';
-    const r = 글병합(기존, 서버buf.toString('utf8'));
+    const r = 게시합침(c.자리.게시장부, 기존, 서버buf.toString('utf8'));
     if (!r.더함) return { 할일: '그대로', 더함: 0 };
     const 글 = 기존.includes('\r\n') ? r.글.replace(/\n/g, '\r\n') : r.글;
-    const 앞 = 대기읽기(c.자리.게시대기);
-    대기쓰기(c.자리.게시대기, { summaryPending: true, pushPending: true, at: new Date().toISOString(), lines: (Number(앞?.lines) || 0) + r.더함 });
-    원자쓰기(c.자리.게시장부, Buffer.from(글));
+    const file = c.자리.게시대기, saved = 있으면(file), 앞 = 대기읽기(file);
+    const pending = { summaryPending: true, pushPending: true, at: new Date().toISOString(), lines: (Number(앞?.lines) || 0) + r.더함 };
+    const body = Buffer.from(JSON.stringify(pending, null, 1) + '\n');
+    원자쓰기(file, body);
+    try {
+      게시장부.write(c.자리.게시장부, 글, 기존);
+    } catch (err) {
+      // 교체 전 실패면 원래 대기를 복원한다. 강제 종료 시에는 먼저 쓴 대기가 남아 다음 회차가 복구한다.
+      if (있으면(file)?.equals(body) && (err.code === 'PERF_CONFLICT' || 게시장부.raw(c.자리.게시장부) === 기존)) {
+        if (saved) 원자쓰기(file, saved);
+        else fs.rmSync(file, { force: true });
+      }
+      throw err;
+    }
     return { 할일: '합침', 더함: r.더함 };
   } finally { 풀기(); }
 }
@@ -751,10 +767,10 @@ const 대기쓰기 = (file, v) => 원자쓰기(file, Buffer.from(JSON.stringify(
 async function 남은일(c, 요약, 알림, 장부더함) {
   return 대기잇기(c, 요약, 알림, 장부더함, {
     file: c.자리.게시대기, 요약다시: c.요약다시, 요약칸: '게시성과요약', 올리기칸: '장부올리기', 이름: '게시 성과',
-    경로들: () => [...게시성과경로들, ...(실사학습도구변경인가(c.작업본) ? [실사학습경로] : [])],
+    경로들: () => [...게시장부.paths(c.작업본), 게시성과경로들[1], ...(실사학습도구변경인가(c.작업본) ? [실사학습경로] : [])],
     메시지: (n) => `chore(게시 성과): 서버 판정 ${n}줄 받음(서버자동화 받기)`,
     // 12-12 — 장부부터 올리고, 생성물(요약 · 실사 학습)은 origin 판 위에서 다시 만든다. 실사 학습은 도구가 쓴 그대로일 때만 바꾼다(사람 손 변경은 지킨다).
-    장부경로: 게시성과경로들[0], 바탕칸: '생성물바탕',
+    장부경로: 게시성과경로들[0], 장부파일들: () => 게시장부.paths(c.작업본), 바탕칸: '생성물바탕',
     바탕맞추기: () => c.바탕맞추기(c.작업본, [게시성과경로들[1], 실사학습경로], (p) => p === 실사학습경로 && !실사학습도구판인가(c.작업본)),
     // 바탕 맞추기부터 요약 다시 만들기까지 게시성과.js와 같은 잠금 하나를 쥔다 — 다른 판정 실행이 요약 · 실사 학습을 쓰는 동안 그 파일을
     // origin 판으로 바꾸지 않고(GPT GA1 · 카본 A1), 바꾼 뒤 풀었다가 남에게 잠금을 넘겨 요약을 못 만든 채 끝나지 않게(GPT GA6)
@@ -801,20 +817,8 @@ async function 대기잇기(c, 요약, 알림, 장부더함, o) {
     요약[o.올리기칸] = 됨 ? 결과 : `${결과 === '실패' ? '실패' : 결과}${u?.이유 ? `(${String(u.이유).slice(0, 80)})` : ''}`;
     return 됨;
   };
-  // ① 장부 먼저(12-12) — 장부(jsonl)는 줄 덧붙임이라 origin 위에 늘 얹힌다. 생성물이 옛 바탕 때문에 막혀도 장부까지 묶여 멈추지 않게 따로 올린다
-  //   (12-08 ~ 12-12 요약 하나가 막혀 장부 900여 줄이 공용 작업본에만 남았다). 새 줄을 쓰면 장부쓰기가 표시를 새로 적어 다시 올린다.
-  if (v.pushPending && o.장부경로 && !v.ledgerPushed) {
-    if (!(await 올려보기([o.장부경로]))) {
-      알림.push(`${o.이름} 장부를 origin에 올리지 못했습니다(${요약[o.올리기칸]}) — 다음 회차에 다시 올립니다.`);
-      return false;
-    }
-    // 올린 장부로 요약을 다시 만든다 — 옛 판이 잠김을 「다시 만듦」으로 적고 남긴 표시({ summaryPending: false, pushPending: true })도
-    // 바탕이 이미 origin 판이라 ②가 바꾼 것이 없더라도 요약을 다시 만들게 한다(12-12 GPT GA4).
-    v = { ...v, ledgerPushed: true, ledgerPushedAt: new Date().toISOString(), summaryPending: true };
-    대기쓰기(file, v);
-  }
   // ② 생성물 바탕을 origin 판으로(12-12) — 옛 바탕 위에서 만든 생성물은 합치지 않고 origin 판으로 되돌린 뒤 ③에서 다시 만든다.
-  //   게시 성과는 ②부터 ③까지 게시성과.js와 같은 잠금 하나를 쥐고, ③의 자식(게시성과.js)은 그 잠금을 이어 쓴다(12-12 GPT GA6 — 사이에 풀면
+  //   게시 성과는 장부부터 생성물 올리기까지 게시성과.js와 같은 잠금 하나를 쥐고, ③의 자식(게시성과.js)은 그 잠금을 이어 쓴다(12-12 GPT GA6 — 사이에 풀면
   //   다른 판정 실행이 잡아 자식이 75로 끝나고, origin 판으로 바꾼 생성물만 남았다).
   const 바탕할일 = v.pushPending && typeof o.바탕맞추기 === 'function';
   let 잠금 = null;
@@ -824,7 +828,7 @@ async function 대기잇기(c, 요약, 알림, 장부더함, o) {
       const 까닭 = '다른 판정 실행이 게시 성과 잠금을 쥐고 있다';
       if (바탕할일) {
         요약[o.바탕칸] = `바쁨(${까닭})`;
-        알림.push(`${o.이름} 생성물의 바탕을 origin 판으로 맞추지 못했습니다(${요약[o.바탕칸]}) — 장부는 올렸고, 생성물은 다음 회차에 다시 만듭니다.`);
+        알림.push(`${o.이름} 생성물의 바탕을 origin 판으로 맞추지 못했습니다(${요약[o.바탕칸]}) — 남은 단계는 다음 회차에 다시 합니다.`);
       } else {
         요약[o.요약칸] = `못 만듦(잠김 — ${까닭})`;
         알림.push(`${o.이름} 요약을 다시 만들지 못했습니다(잠김 — ${까닭}) — 다음 회차에 다시 합니다.`);
@@ -833,6 +837,18 @@ async function 대기잇기(c, 요약, 알림, 장부더함, o) {
     }
   }
   try {
+    // ① 장부 먼저(12-12) — 잠금 안에서 참조와 조각을 함께 올린다. 생성물이 옛 바탕 때문에 막혀도 장부까지 묶여 멈추지 않게 따로 올린다
+    //   (12-08 ~ 12-12 요약 하나가 막혀 장부 900여 줄이 공용 작업본에만 남았다). 새 줄을 쓰면 장부쓰기가 표시를 새로 적어 다시 올린다.
+    if (v.pushPending && o.장부경로 && !v.ledgerPushed) {
+      if (!(await 올려보기(o.장부파일들?.() || [o.장부경로]))) {
+        알림.push(`${o.이름} 장부를 origin에 올리지 못했습니다(${요약[o.올리기칸]}) — 다음 회차에 다시 올립니다.`);
+        return false;
+      }
+      // 올린 장부로 요약을 다시 만든다 — 옛 판이 잠김을 「다시 만듦」으로 적고 남긴 표시({ summaryPending: false, pushPending: true })도
+      // 바탕이 이미 origin 판이라 ②가 바꾼 것이 없더라도 요약을 다시 만들게 한다(12-12 GPT GA4).
+      v = { ...v, ledgerPushed: true, ledgerPushedAt: new Date().toISOString(), summaryPending: true };
+      대기쓰기(file, v);
+    }
     if (바탕할일) {
       let r;
       try { r = o.바탕맞추기(); } catch (e) { r = { 결과: '실패', 이유: String(e?.message || e).split('\n')[0].slice(0, 120) }; }
@@ -851,16 +867,16 @@ async function 대기잇기(c, 요약, 알림, 장부더함, o) {
       v = { ...v, summaryPending: false, summaryAt: new Date().toISOString() };
       대기쓰기(file, v);
     }
-  } finally { 잠금?.풀기(); }
-  if (v.pushPending) {
-    // PC 「SYNK 게시 성과 판정」 예약이 하던 올리기를 대신한다: 그 경로만 origin에 올린다(서버 extra.jsonl은 origin에 들어간 줄만 걷는다).
-    if (!(await 올려보기(typeof o.경로들 === 'function' ? o.경로들() : o.경로들))) {
-      알림.push(`${o.이름} ${v.ledgerPushed ? '요약' : '장부 · 요약'}을 origin에 올리지 못했습니다(${요약[o.올리기칸]}) — 다음 회차에 다시 올립니다.`);
-      return false;
+    if (v.pushPending) {
+      // PC 「SYNK 게시 성과 판정」 예약이 하던 올리기를 대신한다: 그 경로만 origin에 올린다(서버 extra.jsonl은 origin에 들어간 줄만 걷는다).
+      if (!(await 올려보기(typeof o.경로들 === 'function' ? o.경로들() : o.경로들))) {
+        알림.push(`${o.이름} ${v.ledgerPushed ? '요약' : '장부 · 요약'}을 origin에 올리지 못했습니다(${요약[o.올리기칸]}) — 다음 회차에 다시 올립니다.`);
+        return false;
+      }
     }
-  }
-  fs.rmSync(file, { force: true });
-  return true;
+    fs.rmSync(file, { force: true });
+    return true;
+  } finally { 잠금?.풀기(); }
 }
 
 /** 받기 한 번 → { 코드, 요약, 알림 }. 옵션은 시험이 바꿔 끼운다(작업본 · 집 · 로컬 · 지원사업 · 읽기 · 주소 · 미리보기 · 잠금). */

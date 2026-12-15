@@ -2128,11 +2128,12 @@ test('v3 GB4 받기: 장부를 바꾸기 직전에 남은 일 표시를 먼저 �
   let 교체때표시 = null;
   t.after(() => { fs.renameSync = rename; });
   fs.renameSync = (a, b) => {
-    if (b === ledger) { 교체때표시 = 받기.대기읽기(대기); throw Object.assign(new Error('멈춤'), { code: 'EINTR' }); }
+    if (b === ledger) { 교체때표시 = 받기.대기읽기(대기); rename(a, b); throw Object.assign(new Error('멈춤'), { code: 'EINTR' }); }
     return rename(a, b);
   };
   assert.throws(() => 받기.장부쓰기(c, Buffer.from(`${L('2026-12-02T00:00:00Z', '2')}\n`)), /멈춤/);
   fs.renameSync = rename;
+  assert.equal(fs.readFileSync(ledger, 'utf8').trim().split('\n').length, 2, '실제 교체 직후 중단');
   assert.equal(교체때표시?.summaryPending, true);
   assert.equal(교체때표시?.pushPending, true);
   const 풀린잠금 = require('../tools/lib/게시성과잠금.js').잡기(path.join(작업본, 'output', '게시성과', '잠금'), { 다시: 1 });

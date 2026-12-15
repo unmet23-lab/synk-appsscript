@@ -13,6 +13,8 @@ import {
 } from './공통.mjs';
 import { 스냅샷글검사 } from './스냅샷.mjs';
 
+const 게시장부 = createRequire(import.meta.url)('./게시장부.cjs');
+const 게시줄 = file => 게시장부.rows(게시장부.text(file));
 const { 시간순병합 } = createRequire(import.meta.url)('./장부병합.cjs');
 
 const 시간 = 3600_000;
@@ -289,9 +291,9 @@ export function 델타내보내기(extraFile, deltaFile, 상한 = 델타조각�
  * → { before: Set(합친 뒤 모든 줄), extra: 남은 서버 줄 수, pruned: 걷은 줄 수 }
  */
 export function 장부합치기(ledgerFile, extraFile, { synced = false } = {}) {
-  const origin = 줄읽기(ledgerFile);
+  const origin = 게시줄(ledgerFile);
   const originSet = new Set(origin);
-  const 모든extra = [...new Set(줄읽기(extraFile))];
+  const 모든extra = 게시장부.dataOnly([...new Set(줄읽기(extraFile))]);
   const extra = 모든extra.filter((l) => !originSet.has(l));
   let pruned = 0;
   if (synced && extra.length !== 모든extra.length) {
@@ -301,7 +303,7 @@ export function 장부합치기(ledgerFile, extraFile, { synced = false } = {}) 
   if (extra.length) {
     const merged = 시간순병합(origin, extra).줄;
     fs.mkdirSync(path.dirname(ledgerFile), { recursive: true });
-    fs.writeFileSync(ledgerFile, merged.join('\n') + '\n');
+    원자쓰기(ledgerFile, merged.join('\n') + '\n', 0o640);
   }
   return { before: new Set([...origin, ...extra]), extra: extra.length, pruned };
 }
@@ -323,13 +325,14 @@ export function 미반영델타합치기(c) {
     try { names = fs.readdirSync(dir).filter((n) => /^delta(?:-\d{3})?\.jsonl$/.test(n)).sort(); } catch (e) { if (e.code !== 'ENOENT') throw e; }
     const 델타 = [...new Set(names.flatMap((n) => 줄읽기(path.join(dir, n))))];
     const ledger = path.join(c.p.repo, 'docs', '_ops', 장부이름);
-    const origin = 줄읽기(ledger);
+    if (칸 === 'post-perf') 게시장부.dataOnly(델타);
+    const origin = 칸 === 'post-perf' ? 게시줄(ledger) : 줄읽기(ledger);
     const 있던 = new Set(origin);
     const 더할 = 델타.filter((l) => !있던.has(l));
     out[칸] = 더할.length;
     if (!더할.length) continue;
     fs.mkdirSync(path.dirname(ledger), { recursive: true });
-    fs.writeFileSync(ledger, 시간순병합(origin, 더할).줄.join('\n') + '\n');
+    원자쓰기(ledger, 시간순병합(origin, 더할).줄.join('\n') + '\n', 0o640);
   }
   return out;
 }
@@ -355,8 +358,8 @@ async function postPerf(c) {
     const ledger = path.join(c.p.repo, 'docs', '_ops', '게시성과.jsonl');
     const extraFile = path.join(c.p.data, 'post-perf', 'extra.jsonl');
     const merged = 장부합치기(ledger, extraFile, { synced });
-    const r = await 노드(c, 'tools/게시성과.js', ['--캐시', cache, '--실행', '--안올림', '--저장소', c.p.repo], { env: { SYNK_POST_PERF_NO_PUSH: '1' }, timeoutMs: 15 * 60_000 });
-    const 새줄 = 줄읽기(ledger).filter((l) => !merged.before.has(l));
+    const r = await 노드(c, 'tools/게시성과.js', ['--캐시', cache, '--실행', '--안올림', '--저장소', c.p.repo], { env: { SYNK_POST_PERF_NO_PUSH: '1', SYNK_POST_PERF_SCRATCH: '1' }, timeoutMs: 15 * 60_000 });
+    const 새줄 = 게시줄(ledger).filter((l) => !merged.before.has(l));
     const 더함 = 줄더하기(extraFile, 새줄);
     const 내보낸줄 = 델타내보내기(extraFile, path.join(c.p.exports, 'post-perf', 'delta.jsonl'));
     // 07시 제작 등이 읽는 요약도 내보낸다 — PC 받기가 delta를 공용 작업본 장부에 합친 뒤 요약을 다시 만든다(GPT GA6).

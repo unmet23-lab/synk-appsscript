@@ -37,7 +37,7 @@ const readJson = (f) => { try { return JSON.parse(fs.readFileSync(f, 'utf8').rep
 function 장부읽기(file) {
   if (!fs.existsSync(file)) return [];
   const out = [];
-  for (const line of fs.readFileSync(file, 'utf8').split(/\r?\n/)) {
+  for (const line of require('./서버자동화/lib/게시장부.cjs').text(file).split(/\r?\n/)) {
     if (!line.trim()) continue;
     let j; try { j = JSON.parse(line); } catch { continue; }
     if (j && j.kind === '판정' && j.account && j.point in 나이순) out.push(j);

@@ -1667,7 +1667,7 @@ const 성과등록대상찾기 = (편들, 시즌설정, 채널 = null) => 성과
 function 성과읽기(root) {
   const file = path.join(root, 'docs', '_ops', '게시성과.jsonl');
   if (!fs.existsSync(file)) return [];
-  return fs.readFileSync(file, 'utf8').split(/\r?\n/).flatMap((l) => { try { const v = JSON.parse(l); return v && typeof v === 'object' ? [v] : []; } catch { return []; } });
+  return require('./서버자동화/lib/게시장부.cjs').text(file).split(/\r?\n/).flatMap((l) => { try { const v = JSON.parse(l); return v && typeof v === 'object' ? [v] : []; } catch { return []; } });
 }
 const 지표 = { 조회수: 'views', 좋아요: 'likes', 댓글: 'comments' };
 
@@ -2054,5 +2054,5 @@ if (require.main === module) {
 module.exports = {
   채널표, 인자읽기, 정규계정, 로컬경로포함, 경로가리기, 금지어검사, 문구검사, 시즌설정읽기, 에피소드목록, 미게시채널찾기, 대표행, 게시결과병합, 결과읽기, 원자적JSON저장,
   잠금경로, 파일잠금실행, 잠금잡혔나, 결과기록, 미반영저널저장, 저널목록, pid상태확인, 현재PID생성시각, 인스타릴스ID추출,
-  유튜브선택자, ego스크립트생성, ego결과읽기, 재생목록대상찾기, 고정댓글대상찾기, 성과등록계획, 성과등록대상찾기, 반응집계, 점검, 캡션정규화, 캡션맞음, X본문정리, 실행하기, 사람글,
+  유튜브선택자, ego스크립트생성, ego결과읽기, 재생목록대상찾기, 고정댓글대상찾기, 성과등록계획, 성과등록대상찾기, 성과읽기, 반응집계, 점검, 캡션정규화, 캡션맞음, X본문정리, 실행하기, 사람글,
 };

@@ -46,7 +46,7 @@ function 요약(room, now, 숫자 = {}) {
 function 장부(file) {
   if (!fs.existsSync(file)) return null;
   let 깨짐 = 0;
-  const rows = fs.readFileSync(file, 'utf8').split(/\r?\n/).filter(l => l.trim()).map(l => { try { return JSON.parse(l); } catch { 깨짐 += 1; return null; } }).filter(Boolean);
+  const rows = (path.basename(file) === '게시성과.jsonl' ? require('./서버자동화/lib/게시장부.cjs').text(file) : fs.readFileSync(file, 'utf8')).split(/\r?\n/).filter(l => l.trim()).map(l => { try { return JSON.parse(l); } catch { 깨짐 += 1; return null; } }).filter(Boolean);
   return { rows, 깨짐 };
 }
 /**
@@ -131,7 +131,7 @@ function 요약쓰기(자리, body) {
 }
 
 const LABEL = { youtube: '유튜브', instagram: '인스타그램', tiktok: '틱톡', facebook: '페이스북', threads: '스레드', telegram: '텔레그램', xiaohongshu: '샤오훙수', douyin: '더우인', linkedin: '링크드인', rutube: 'RUTUBE', vk: 'VK' };
-const lines = file => (fs.existsSync(file) ? fs.readFileSync(file, 'utf8').split(/\r?\n/) : [])
+const lines = file => (fs.existsSync(file) ? (path.basename(file) === '게시성과.jsonl' ? require('./서버자동화/lib/게시장부.cjs').text(file) : fs.readFileSync(file, 'utf8')).split(/\r?\n/) : [])
   .map(l => { try { return l.trim() ? JSON.parse(l) : null; } catch { return null; } }).filter(Boolean);
 
 /** 편 폴더 이름에서 사람이 읽는 제목만 남긴다: LAB_생신_mn_20261114 → 생신 */
