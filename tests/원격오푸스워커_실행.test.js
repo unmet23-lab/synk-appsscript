@@ -199,6 +199,28 @@ test('로컬 대체 · 지시문을 보내기 전 서버 문제면 이미 읽은
   assert.deepEqual(판.기록(), []);
 });
 
+test('서버가 RUNNING인데 SSH가 대답하지 않으면 실패 글이 「대답이 없다」이고 「스팟 자리 없음」이 아니다(장 261213-ALL-worker-memory-guard)', 끝까지, async t => {
+  const 판 = 무대(t);
+  const 멎음 = { 서버이름: 'synk-worker-1', 주소얻기상세: async o => ({ 주소: null, 상태: 'RUNNING', 켬: false, 켜기: Boolean(o?.켜기) }), 못씀글: 일꾼서버.못씀글 };
+  const 끔 = await 판.돌기({}, { 인자: [], 덧: { 일꾼서버: 멎음 } });
+  assert.equal(끔.code, 1, 끔.stderr);
+  assert.match(끔.stderr, /켜져 있지만 대답이 없다\(멎음\)/);
+  assert.doesNotMatch(끔.stderr, /스팟/);
+  const 대체 = await 판.돌기({}, { 인자: ['--로컬대체', '--유지', '--시간한도', '90'], 덧: { 일꾼서버: 멎음 } });
+  assert.equal(대체.code, 0, 대체.stderr);
+  assert.match(대체.stderr, /대답이 없다/);
+  assert.doesNotMatch(대체.stderr, /스팟/);
+  // 서버가 실제로 켜지지 않았을 때만 스팟 말을 쓴다
+  const 꺼짐 = await 판.돌기({}, { 인자: [], 덧: { 일꾼서버: { ...멎음, 주소얻기상세: async () => ({ 주소: null, 상태: 'TERMINATED', 켬: true, 켜기: true }) } } });
+  assert.match(꺼짐.stderr, /켜지 못했다\(상태 TERMINATED · 스팟 자리 없음일 수 있다\)/);
+  // 상태 출력(--점검)도 멎음을 꺼짐과 가른다
+  const 점검 = await 조용히(() => 원격.실행(['--점검', '--json'], {}, { 열쇠있음: () => true, 일꾼서버: { ...멎음, 주소얻기상세: async () => ({ 주소: null, 상태: 'RUNNING', 켬: false, 켜기: false }) } }));
+  const 서버 = JSON.parse(점검.stdout).서버;
+  assert.equal(서버.상태, '멎음');
+  assert.match(서버.까닭, /대답이 없다/);
+  assert.deepEqual(판.기록(), []);
+});
+
 test('로컬 대체 · 서버의 claude가 지시문을 받기 전에 죽거나 로그인 보내기가 끊기면 로그인을 지우고 이 PC에서 돈다', 끝까지, async t => {
   const 판 = 무대(t);
   const 죽음 = await 판.돌기({ aaa: { die: 7 } });

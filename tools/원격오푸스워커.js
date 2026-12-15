@@ -2905,6 +2905,18 @@ function 원격못쓰는까닭(env, 열쇠있음) {
   return null;
 }
 
+/** 일꾼 서버 주소와, 못 얻었으면 그 까닭(상태 · 사람에게 보일 한 줄)을 함께 낸다. 주소얻기상세가 없는 대역(시험의 가짜 일꾼서버)이면
+ * 예전처럼 주소얻기만 부르고 까닭은 상태를 모른다고 본다 — 이때도 「스팟 자리 없음」을 단정하지 않는다(장 261213-ALL-worker-memory-guard). */
+async function 주소와까닭(일꾼서버, 옵션) {
+  if (typeof 일꾼서버.주소얻기상세 === 'function') {
+    const 상세 = await 일꾼서버.주소얻기상세(옵션);
+    const 글 = 상세?.주소 ? null : (typeof 일꾼서버.못씀글 === 'function' ? 일꾼서버.못씀글(상세) : `일꾼 서버를 쓰지 못했다(상태 ${상세?.상태 || '알 수 없음'})`);
+    return { 주소: 상세?.주소 || null, 상태: 상세?.상태 || null, 글 };
+  }
+  const 주소 = await 일꾼서버.주소얻기(옵션);
+  return { 주소: 주소 || null, 상태: null, 글: 주소 ? null : (옵션?.켜기 ? '일꾼 서버를 켜지 못했다(스팟 자리 없음일 수 있다)' : '일꾼 서버가 꺼져 있다') };
+}
+
 const 기본열쇠있음 = () => fs.existsSync(path.join(os.homedir(), '.ssh', 'synk_worker'));
 
 async function 점검하기(env, 옵션, { 일꾼서버, ssh, 오푸스, 열쇠있음, 자리: 도구자리 = {} }) {
@@ -2913,9 +2925,11 @@ async function 점검하기(env, 옵션, { 일꾼서버, ssh, 오푸스, 열쇠�
   if (까닭) Object.assign(서버, { 상태: '못씀', 까닭 });
   else {
     try {
-      const 주소 = await 일꾼서버.주소얻기({ 켜기: false });
+      const 얻음 = await 주소와까닭(일꾼서버, { 켜기: false });
+      const 주소 = 얻음.주소;
       const r = 주소 ? ssh.ssh실행(주소, 원격명령(점검글(도구자리)), { timeout: 60000 }) : null;
-      if (!r) 서버.상태 = '꺼짐';
+      if (!r && 얻음.상태 === 'RUNNING') Object.assign(서버, { 상태: '멎음', 까닭: 얻음.글 });
+      else if (!r) 서버.상태 = '꺼짐';
       else if (!r.error && r.status === 0 && /^@@NO_RUNAS\r?$/m.test(r.stdout || '')) Object.assign(서버, { 상태: '확인실패', 까닭: `runner가 ${실행사용자}로 내려 보내지 못한다(sudo -n -u)` });
       else if (r.error || r.status !== 0 || !준비됨(r)) Object.assign(서버, { 상태: '확인실패', 까닭: '서버에 들어가 보지 못했다' });
       else {
@@ -3046,9 +3060,10 @@ async function 원격으로(env, 옵션, 원래, 흐름, 도구) {
 
     // 서버를 켜는 시간은 남을 기다리는 시간이 아니다 — 마감을 그만큼 미뤄, 꺼진 서버를 켜느라 예산을 다 쓰고 빈 슬롯을 두고 넘어가지 않게 한다.
     const 켜기시작 = Date.now();
-    const 주소 = await 일꾼서버.주소얻기({ 켜기: true });
+    const 얻음 = await 주소와까닭(일꾼서버, { 켜기: true });
     전송전마감ms += Date.now() - 켜기시작;
-    if (!주소) throw new Error('일꾼 서버를 켜지 못했다(스팟 자리 없음일 수 있다)');
+    const 주소 = 얻음.주소;
+    if (!주소) throw new Error(얻음.글);
 
     // 로그인을 쓰기 전부터 지운 뒤까지 쥐고 있는다 — 이 잠금을 쥔 작업만 그 슬롯에 로그인을 둔다.
     // 잠금 자리 · 쥔 작업 표시 · 멈추기 표식은 runner 전용(700)이라 claude-worker(-N)가 읽지도 바꾸지도 못한다.

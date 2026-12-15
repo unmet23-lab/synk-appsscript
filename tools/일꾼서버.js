@@ -17,6 +17,7 @@
  *   node tools/일꾼서버.js --명령 "<셸 명령>"  서버에서 한 줄을 돌린다(꺼져 있으면 켠다 · 표준 입력은 그대로 넘긴다)
  *   node tools/일꾼서버.js --결제옮기기     이 프로젝트의 결제를 unmet23 결제 계정(0161FA)으로 옮긴다(12-05부터 · 그 전에는 --지금을 더해야 옮긴다)
  *   node tools/일꾼서버.js --시작글         서버의 시작 스크립트(다음 부팅부터)와 SSH 열쇠 줄(사용자 · 공개키, 곧바로)을 이 파일의 판으로 바꾼다
+ *   node tools/일꾼서버.js --다시켜기       켜져 있는데 SSH가 대답하지 않는(멎은) 서버를 reset 하고 SSH가 받을 때까지 기다린다(대답하면 하지 않는다 · --강제)
  *   node tools/일꾼서버.js --지우기         서버만 지운다(프로젝트 · 문은 남긴다)
  *   node tools/일꾼서버.js --상시유지 <YYYY-MM-DD|끔|상태>  그 날 23:59:59 KST까지 쉬어도 끄지 않는다(지나면 저절로 30분 쉬면 끄기로 돌아간다)
  * 다른 도구는 require('./일꾼서버.js')의 { 주소얻기, ssh인자 }를 쓴다.
@@ -92,6 +93,29 @@ function GPT준비글() {
     'bash gpt-worker-setup.sh', '/usr/bin/python3 -I /opt/synk-worker/gpt-slot.py check',
   ].join('\n') + '\n';
 }
+
+// 메모리 보호(12-15 · 장 261213-ALL-worker-memory-guard): 스왑이 꺼져 있어(로그인 파일 보호) 메모리가 바닥나도 커널이 아무것도 죽이지 않고
+// 허우적대다 서버째 멎었다(12-12 14:45 KST부터 Under memory pressure → 15:37 DHCP lease lost · OOM 줄 0). earlyoom이 남은 메모리가
+// 10% 아래면 가장 큰 프로세스(대개 시험 · 렌더 자식)를 SIGTERM, 5% 아래면 SIGKILL로 먼저 죽인다. 통제 프로세스는 아예 고르지 않고(--ignore)
+// 셸 · ssh · 도커 데몬은 뒤로 미룬다(--avoid). 스왑이 없으니 -s 100으로 스왑 조건을 늘 참으로 둔다(README: 메모리와 스왑이 둘 다 문턱 아래여야 움직인다). 정규식은 프로세스 이름(comm, 15자)에 맞춘다. 패키지 설정(/etc/default)은 건드리지 않고 drop-in으로 덮는다.
+const 메모리보호무시꼴 = '^(sshd|sshd-session|sshd-auth|systemd|systemd-.*|sudo|dbus-daemon|google_guest_ag|google_osconfig|earlyoom|flock)$';
+const 메모리보호미룸꼴 = '^(bash|sh|dash|timeout|ssh|dockerd|containerd)$';
+const 메모리보호명령 = `/usr/bin/earlyoom -r 0 -m 10,5 -s 100 --ignore "${메모리보호무시꼴.replaceAll('$', '$$$$')}" --avoid "${메모리보호미룸꼴.replaceAll('$', '$$$$')}"`;
+const 메모리보호글 = `# 메모리 보호(earlyoom) — 실패해도 다른 준비를 막지 않고 켜짐.log에 남긴다
+memory_guard() {
+  command -v earlyoom >/dev/null 2>&1 \\
+    || DEBIAN_FRONTEND=noninteractive apt-get -o DPkg::Lock::Timeout=180 install -y earlyoom \\
+    || { DEBIAN_FRONTEND=noninteractive apt-get -o DPkg::Lock::Timeout=180 update -y && DEBIAN_FRONTEND=noninteractive apt-get -o DPkg::Lock::Timeout=180 install -y earlyoom; } \\
+    || return 1
+  mkdir -p /etc/systemd/system/earlyoom.service.d || return 1
+  cat > /etc/systemd/system/earlyoom.service.d/synk.conf <<'U'
+[Service]
+ExecStart=
+ExecStart=${메모리보호명령}
+U
+  systemctl daemon-reload && systemctl enable earlyoom && systemctl restart earlyoom && sleep 1 && systemctl is-active --quiet earlyoom
+}
+memory_guard || { echo "메모리 보호 켜기 실패 $(date -Is)" >> /opt/synk-worker/켜짐.log; rc=1; }`;
 
 /* 켤 때마다 도는 준비 스크립트. 처음 한 번만 깔고, 쉬면 끄는 타이머는 켤 때마다 새로 쓴다. */
 const 시작스크립트 = `#!/bin/bash
@@ -574,6 +598,7 @@ rc=0
 systemctl enable --now synk-idle-stop.timer || { echo "쉬면 끄기 켜기 실패 $(date -Is)" >> /opt/synk-worker/켜짐.log; rc=1; }
 systemctl enable --now synk-slot-gc.timer || { echo "슬롯 정리 켜기 실패 $(date -Is)" >> /opt/synk-worker/켜짐.log; rc=1; }
 systemctl enable --now synk-tmp-gc.timer || { echo "임시 정리 켜기 실패 $(date -Is)" >> /opt/synk-worker/켜짐.log; rc=1; }
+${메모리보호글}
 echo "켜짐 $(date -Is)" >> /opt/synk-worker/켜짐.log
 # 부팅 디스크를 키웠을 때 파티션·파일시스템이 따라 크도록 매 부팅 안전하게 시도한다(실패해도 다음 설치를 막지 않는다).
 command -v growpart >/dev/null 2>&1 && { growpart /dev/sda 1 || true; }
@@ -1011,7 +1036,14 @@ function ssh확인(주소, { timeoutMs = 20000, signal = null, spawnImpl = spawn
 /* 다른 도구용: 켜져 있으면 주소, 아니면 null. 켜기 = true면 꺼진 서버를 켜고 sshd가 받을 때까지 기다린다.
  * signal이 중단되면 단계마다 곧바로 AbortError로 멈춘다(진행 중인 fetch · 대기 · ssh 자식도 함께 끊는다).
  * 덧(시험용): { 토큰, 서버찾기, 부르기, 열쇠지문고정, ssh확인, 잠깐 } 갈아끼우기. */
-async function 주소얻기({ 켜기: 켤까 = false, 최대기다림초 = 150, signal = null } = {}, 덧 = {}) {
+async function 주소얻기(옵션 = {}, 덧 = {}) {
+  return (await 주소얻기상세(옵션, 덧)).주소;
+}
+
+/* 주소얻기와 같되 못 얻은 까닭을 함께 낸다: { 주소, 상태, 켬, 켜기 }.
+ * 상태 — '없음'(서버가 없다) · 구글이 알려 준 서버 상태(RUNNING · TERMINATED · STAGING …). 켬 — 이번에 start를 불렀는가.
+ * 주소가 null이고 상태가 RUNNING이면 서버는 켜져 있는데 SSH가 정한 시간 안에 대답하지 않은 것이다(12-12 메모리 바닥으로 멎음). */
+async function 주소얻기상세({ 켜기: 켤까 = false, 최대기다림초 = 150, signal = null } = {}, 덧 = {}) {
   const 토큰함수 = 덧.토큰 || 토큰;
   const 부르기함수 = 덧.부르기 || 부르기;
   const 찾기 = 덧.서버찾기 || ((tok, o) => 서버찾기(tok, { ...o, 부르기: 부르기함수 }));
@@ -1024,29 +1056,94 @@ async function 주소얻기({ 켜기: 켤까 = false, 최대기다림초 = 150, 
   중단확인(signal);
   let s = await 찾기(tok, sig);
   중단확인(signal);
-  if (!s) return null;
+  if (!s) return { 주소: null, 상태: '없음', 켬: false, 켜기: 켤까 };
   const 끝 = Date.now() + 최대기다림초 * 1000;
+  let 켬 = false;
   if (s.j.status !== 'RUNNING' && 켤까) {
-    if (s.j.status === 'TERMINATED' || s.j.status === 'STOPPED') await 부르기함수(tok, 'POST', `${기본}/zones/${s.존}/instances/${서버이름}/start`, {}, sig);
+    if (s.j.status === 'TERMINATED' || s.j.status === 'STOPPED') {
+      await 부르기함수(tok, 'POST', `${기본}/zones/${s.존}/instances/${서버이름}/start`, {}, sig);
+      켬 = true;
+    }
     while (Date.now() < 끝) {
       await 쉬기(5000, signal);
-      s = await 찾기(tok, sig);
+      const 새 = await 찾기(tok, sig);
       중단확인(signal);
-      if (s?.j.status === 'RUNNING') break;
+      if (!새) return { 주소: null, 상태: '없음', 켬, 켜기: 켤까 };
+      s = 새;
+      if (s.j.status === 'RUNNING') break;
     }
   }
-  if (!s || s.j.status !== 'RUNNING') return null;
+  const 못얻음 = { 주소: null, 상태: s.j.status || '알 수 없음', 켬, 켜기: 켤까 };
+  if (s.j.status !== 'RUNNING') return 못얻음;
   while (!(await 고정(tok, s, sig)) && Date.now() < 끝) { 중단확인(signal); await 쉬기(4000, signal); }
   중단확인(signal);
   const 주소 = 서버요약(s).주소;
-  while (Date.now() < 끝) {
+  // 끝이 이미 지났어도(켜는 데 시간을 다 썼어도) SSH는 한 번 물어본다 — 묻지도 않고 「대답이 없다」고 말하지 않게.
+  do {
     const timeoutMs = Math.min(20000, Math.max(1000, 끝 - Date.now()));
-    if (await 확인(주소, { timeoutMs, signal })) return 주소;
+    if (await 확인(주소, { timeoutMs, signal })) return { ...못얻음, 주소 };
     중단확인(signal);
     if (Date.now() >= 끝) break;
     await 쉬기(4000, signal);
+  } while (Date.now() < 끝);
+  return 못얻음;
+}
+
+/* 주소얻기상세가 주소를 못 냈을 때 사람에게 보일 한 줄. 「스팟 자리 없음」은 서버가 실제로 켜지지 않았을 때만 쓴다(장 261213-ALL-worker-memory-guard). */
+function 못씀글(상세) {
+  const 상태 = 상세?.상태;
+  if (상태 === '없음') return '일꾼 서버가 없다';
+  if (상태 === 'RUNNING') {
+    return 상세.켬 ? '일꾼 서버를 켰지만 정한 시간 안에 SSH가 대답이 없다(아직 부팅 중일 수 있다 · 잠시 뒤 node tools/일꾼서버.js로 본다)'
+      : '일꾼 서버가 켜져 있지만 대답이 없다(멎음) — node tools/일꾼서버.js --다시켜기로 다시 켠다';
   }
-  return null;
+  if (상세?.켜기) return `일꾼 서버를 켜지 못했다(상태 ${상태 || '알 수 없음'} · 스팟 자리 없음일 수 있다)`;
+  return `일꾼 서버가 꺼져 있다(상태 ${상태 || '알 수 없음'})`;
+}
+
+/* 상태 출력의 「들어가 보기」 줄들. r는 spawnSync 결과다. 실패면 멎음 안내를 덧붙인다(스팟 말은 쓰지 않는다 — 서버는 RUNNING이다). */
+function 들어가보기글(r) {
+  const 줄들 = String(r?.stdout || '').trim().split('\n');
+  const 유지줄 = 줄들.find((l) => l.startsWith('@@KEEP'));
+  const 보호줄 = 줄들.find((l) => l.startsWith('@@OOM'));
+  const 보통 = 줄들.filter((l) => !l.startsWith('@@KEEP') && !l.startsWith('@@OOM')).join(' · ');
+  if (r?.status !== 0) {
+    const 까닭 = r?.error?.code === 'ETIMEDOUT' ? '시간 초과' : (String(r?.stderr || '').trim().slice(0, 200) || `종료 ${r?.status ?? '없음'}`);
+    return { 성공: false, 줄: [`  들어가 보기: 실패 ${까닭}`, `  ⚠ ${못씀글({ 상태: 'RUNNING', 켬: false })}`] };
+  }
+  const 줄 = [`  들어가 보기: ${보통}`];
+  if (보호줄 !== undefined) 줄.push(`  메모리 보호(earlyoom): ${보호줄.slice(5).trim() || '알 수 없음'}`);
+  줄.push(`  ${상시유지요약(상시유지판정(유지줄 ? 유지줄.slice(6).trim() || null : null))}`);
+  return { 성공: true, 줄 };
+}
+
+/* --다시켜기: 멎은(RUNNING인데 SSH가 대답하지 않는) 서버를 reset 하고 SSH가 받을 때까지 기다린다.
+ * 서버가 대답하면 도는 작업을 잃지 않게 reset 하지 않는다(--강제면 한다). 꺼진 서버는 reset 하지 않는다(--켜기를 쓴다).
+ * 덧(시험용): { 토큰, 서버찾기, 부르기, 작업기다림, 열쇠지문고정, ssh확인, 잠깐 }. */
+async function 다시켜기({ 강제 = false, 최대기다림초 = 300, 알림 = (m) => console.log(m) } = {}, 덧 = {}) {
+  const 부르기함수 = 덧.부르기 || 부르기;
+  const 찾기 = 덧.서버찾기 || ((tok, o) => 서버찾기(tok, { ...o, 부르기: 부르기함수 }));
+  const 고정 = 덧.열쇠지문고정 || ((tok, s, o) => 열쇠지문고정(tok, s, { ...o, 부르기: 부르기함수 }));
+  const 확인 = 덧.ssh확인 || ssh확인;
+  const 기다림 = 덧.작업기다림 || 작업기다림;
+  const tok = await (덧.토큰 || 토큰)();
+  const s = await 찾기(tok, {});
+  if (!s) throw new Error('일꾼 서버가 없다');
+  if (s.j.status !== 'RUNNING') throw new Error(`서버가 ${s.j.status}라 reset 하지 않는다 — 꺼진 서버는 --켜기로 켠다`);
+  if (!강제) {
+    const 주소 = 서버요약(s).주소;
+    const 대답 = (await 고정(tok, s, {})) && (await 확인(주소, { timeoutMs: 20000 }));
+    if (대답) throw Object.assign(new Error('서버가 대답한다 — 도는 작업을 잃지 않게 reset 하지 않는다(그래도 하려면 --다시켜기 --강제)'), { 대답함: true });
+  }
+  알림(`서버를 reset 한다: ${서버이름} (${s.존})`);
+  const r = await 부르기함수(tok, 'POST', `${기본}/zones/${s.존}/instances/${서버이름}/reset`, {});
+  if (!r.ok) throw new Error(`reset 실패 ${r.코드}: ${JSON.stringify(r.j).slice(0, 300)}`);
+  await 기다림(tok, r.j);
+  알림('reset을 마쳤다 — SSH가 받을 때까지 기다린다');
+  const 상세 = await 주소얻기상세({ 켜기: true, 최대기다림초 }, { ...덧, 토큰: async () => tok });
+  if (!상세.주소) throw new Error(`reset 했지만 ${최대기다림초}초 안에 SSH가 대답이 없다(상태 ${상세.상태})`);
+  알림(`다시 켜졌다 — SSH가 받는다(${상세.주소})`);
+  return 상세.주소;
 }
 
 /** KST 날짜 글(YYYY-MM-DD) → 그 날 23:59:59+09:00의 Unix epoch 초. 없는 날짜 · 지난 날짜 · 최대일보다 먼 날짜는 거부한다. */
@@ -1110,8 +1207,9 @@ async function 상시유지명령(tok, 값) {
     return;
   }
   const 초 = v === '끔' ? null : 상시유지초계산(v);
-  const 주소 = await 주소얻기({ 켜기: true });
-  if (!주소) throw new Error('서버를 켜지 못했다(스팟 자리 없음일 수 있다)');
+  const 상세 = await 주소얻기상세({ 켜기: true });
+  const 주소 = 상세.주소;
+  if (!주소) throw new Error(못씀글(상세));
   const r = spawnSync('ssh', [...ssh인자(주소), 초 === null ? 상시유지지우기명령() : 상시유지쓰기명령(초)], { encoding: 'utf8', timeout: 40000, windowsHide: true });
   if (r.status !== 0) throw new Error(`상시 유지 ${초 === null ? '끄기' : '쓰기'} 실패: ${(r.stderr || r.stdout || '').trim().slice(0, 300)}`);
   if (초 === null) { console.log('상시 유지를 껐다 — 30분 쉬면 다시 스스로 꺼진다'); return; }
@@ -1133,13 +1231,9 @@ async function 점검(tok) {
   console.log(`  열쇠 지문: ${fs.existsSync(주소장) ? '고정됨' : '아직'} · 비밀키: ${fs.existsSync(열쇠) ? '있음' : '없음'}`);
   if (v.상태 === 'RUNNING' && v.주소) {
     await 열쇠지문고정(tok, s);
-    const r = spawnSync('ssh', [...ssh인자(v.주소), GPT점검명령 + ' 2>/dev/null || echo GPT-미준비; cat /opt/synk-worker/준비.txt 2>/dev/null || echo 준비 중; echo "$(nproc)코어 $(free -g | awk \'/Mem/{print $2}\')GB"; df -h / | tail -1; systemctl is-active synk-idle-stop.timer; echo "@@KEEP $(' + 상시유지읽기명령() + ')"'],
+    const r = spawnSync('ssh', [...ssh인자(v.주소), GPT점검명령 + ' 2>/dev/null || echo GPT-미준비; cat /opt/synk-worker/준비.txt 2>/dev/null || echo 준비 중; echo "$(nproc)코어 $(free -g | awk \'/Mem/{print $2}\')GB"; df -h / | tail -1; systemctl is-active synk-idle-stop.timer; echo "@@OOM $(systemctl is-active earlyoom 2>/dev/null)"; echo "@@KEEP $(' + 상시유지읽기명령() + ')"'],
       { encoding: 'utf8', timeout: 40000, windowsHide: true });
-    const 줄들 = String(r.stdout || '').trim().split('\n');
-    const 유지줄 = 줄들.find((l) => l.startsWith('@@KEEP'));
-    const 보통 = 줄들.filter((l) => !l.startsWith('@@KEEP')).join(' · ');
-    console.log(`  들어가 보기: ${r.status === 0 ? 보통 : '실패 ' + (r.stderr || '').trim().slice(0, 200)}`);
-    if (r.status === 0) console.log(`  ${상시유지요약(상시유지판정(유지줄 ? 유지줄.slice(6).trim() || null : null))}`);
+    for (const 줄 of 들어가보기글(r).줄) console.log(줄);
   }
   console.log('─'.repeat(56));
   return s;
@@ -1403,6 +1497,11 @@ if (require.main === module) {
       await 점검(tok);
       return;
     }
+    if (a.includes('--다시켜기')) {
+      try { await 다시켜기({ 강제: a.includes('--강제') }); } catch (e) { console.error(`\n🔴 ${e.message}\n`); process.exit(e.대답함 ? 3 : 2); }
+      await 점검(tok);
+      return;
+    }
     const ki = a.indexOf('--상시유지');
     if (ki >= 0) {
       await 상시유지명령(tok, a[ki + 1]);
@@ -1417,8 +1516,9 @@ if (require.main === module) {
     }
     const i = a.indexOf('--명령');
     if (i >= 0) {
-      const 주소 = await 주소얻기({ 켜기: true });
-      if (!주소) { console.error('서버를 켜지 못했다(스팟 자리 없음일 수 있다)'); process.exit(2); }
+      const 상세 = await 주소얻기상세({ 켜기: true });
+      const 주소 = 상세.주소;
+      if (!주소) { console.error(못씀글(상세)); process.exit(2); }
       const r = spawnSync('ssh', [...ssh인자(주소), a[i + 1]], { stdio: 'inherit', windowsHide: true });
       process.exit(r.status ?? 1);
     }
@@ -1426,6 +1526,6 @@ if (require.main === module) {
   })().catch((e) => { console.error(`\n🔴 ${e.message}\n`); process.exit(1); });
 }
 
-module.exports = { GPT준비글, GPT점검명령, 주소얻기, 잠깐, 토큰, ssh확인, abortError, ssh인자, 열쇠지문고정, 사용자, 클로드사용자, 클로드로그인뿌리, 클로드잠금뿌리, 클로드작업뿌리, 클로드저장소미러, 클로드노드캐시,
+module.exports = { GPT준비글, GPT점검명령, 주소얻기, 주소얻기상세, 못씀글, 들어가보기글, 다시켜기, 메모리보호명령, 메모리보호글, 잠깐, 토큰, ssh확인, abortError, ssh인자, 열쇠지문고정, 사용자, 클로드사용자, 클로드로그인뿌리, 클로드잠금뿌리, 클로드작업뿌리, 클로드저장소미러, 클로드노드캐시,
   클로드슬롯수, 클로드슬롯사용자목록, 클로드슬롯잠금뿌리, 클로드슬롯작업뿌리, 클로드슬롯로그인뿌리, 클로드슬롯준비표식,프로젝트, 서버이름, 머신, 머신후보, 디스크GB, 슬롯최소여유KB, 시작스크립트, 머신검증,
   상시유지파일, 상시유지최대일, 상시유지초계산, 상시유지판정, 상시유지요약, 상시유지쓰기명령, 상시유지지우기명령, 상시유지읽기명령, 블렌더판, 러스트판 };
