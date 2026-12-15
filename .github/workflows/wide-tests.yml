@@ -333,6 +333,10 @@ jobs:
         env:
           BUNDLE: ${{ matrix.bundle }}
         run: node tools/ci넓은시험.js 자산받기 "$BUNDLE"
+      # 원장 대조의 cargo run과 같은 빌드를 미리 끝내 최초 컴파일 시간을 시험의 120초에 넣지 않는다.
+      - name: build synk-cortex for ledger parity
+        if: matrix.bundle == '루트'
+        run: cargo build --locked --quiet --release --manifest-path tools/Cargo.toml --bin synk-cortex
       - name: run tests (기준선보다 늘어난 실패만 빨강)
         env:
           BUNDLE: ${{ matrix.bundle }}

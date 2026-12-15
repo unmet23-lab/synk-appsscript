@@ -23,6 +23,19 @@ test('syntax-check runs the shared media installer before the full safety suite 
   assert.doesNotMatch(syntax, /^ +sudo apt-get (?:update|install)\b/m);
 });
 
+test('루트 회귀 검사에서 원장 대조에 쓸 Rust 실행 파일을 시험 시작 전에 빌드한다', () => {
+  const wide = workflow.split('\n  wide:\n')[1]?.split(/\n  [\w.-]+:/)[0] || '';
+  const bundles = wide.match(/^        bundle: \[([^\]]+)\]$/m)?.[1].split(/\s*,\s*/);
+  assert.ok(bundles?.includes('루트'));
+  const steps = wide.split(/^      - /m);
+  const run = steps.findIndex(step => step.startsWith('name: run tests '));
+  assert.ok(run > 1 && steps[run].includes('tools/ci넓은시험.js "$BUNDLE"'));
+  assert.match(steps[run], /^          BUNDLE: \$\{\{ matrix\.bundle \}\}$/m);
+  assert.match(steps[run - 1].trimEnd(), /^name: [^\n]+\n        if: matrix\.bundle == '루트'\n        run: cargo build --locked --quiet --release --manifest-path tools\/Cargo\.toml --bin synk-cortex$/);
+  const ledger = fs.readFileSync(path.join(__dirname, '고유엔진_4대포집_및_스크럽검증.test.mjs'), 'utf8');
+  assert.ok(ledger.includes("['run', '--locked', '--quiet', '--release', '--manifest-path', 'tools/Cargo.toml', '--bin', 'synk-cortex', '--', ...args]"));
+});
+
 test('experiences runs inside Xvfb and other bundles use node directly, preserving the baseline argument', t => {
   const section = workflow.match(/      - name: run tests[^\n]*\n([\s\S]*?)(?=      - name: verify sparse)/)?.[1];
   const body = section?.match(/        run: \|\n([\s\S]*)/)?.[1].split('\n').map(line => line.slice(10)).join('\n');
