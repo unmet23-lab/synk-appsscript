@@ -178,10 +178,8 @@ struct Log {
     audio: Audio,
     summary: String,
     errors: String,
-    time_base: Option<f64>,
     times: Vec<Option<f64>>,
     diffs: Vec<[f64; 2]>,
-    time: Option<f64>,
 }
 fn number(line: &str, key: &str) -> Option<f64> {
     line.split_once(key)?
@@ -191,6 +189,77 @@ fn number(line: &str, key: &str) -> Option<f64> {
         .parse()
         .ok()
 }
+// Each metadata filter owns a file. Parsing FFmpeg's shared diagnostic
+// stream can lose or combine lines when it prints another output header.
+fn read_frames(
+    mut input: impl std::io::BufRead,
+    mut accept: impl FnMut(&str, &str) -> Result<(), String>,
+) -> Result<usize, String> {
+    let read = |input: &mut dyn std::io::BufRead, buf: &mut String| -> Result<bool, String> {
+        buf.clear();
+        if input.read_line(buf).map_err(|e| e.to_string())? == 0 {
+            return Ok(false);
+        }
+        if !buf.ends_with('\n') {
+            return Err("truncated frame measurement".into());
+        }
+        Ok(true)
+    };
+    let (mut line, mut value) = (String::new(), String::new());
+    let mut count = 0;
+    while read(&mut input, &mut line)? {
+        if number(&line, "frame:") != Some(count as f64) {
+            return Err(format!("unexpected metadata frame at {count}"));
+        }
+        if !read(&mut input, &mut value)? {
+            return Err("missing frame value".into());
+        }
+        accept(&line, value.trim_end_matches(['\r', '\n']))?;
+        count += 1;
+    }
+    Ok(count)
+}
+
+fn load_frames(dir: &Path, log: &mut Log) -> Result<(), String> {
+    let open = |name| {
+        std::fs::File::open(dir.join(name))
+            .map(std::io::BufReader::new)
+            .map_err(|e| format!("{name}: {e}"))
+    };
+    let clocks = read_frames(open("clock.txt")?, |line, value| {
+        if value != "synk.pts=1" {
+            return Err("invalid clock record".into());
+        }
+        let pts = line
+            .split_once(" pts:")
+            .and_then(|(_, value)| value.split_whitespace().next())
+            .ok_or("missing clock tick")?;
+        log.times.push(match pts {
+            "NOPTS" => None,
+            _ => Some(pts.parse::<i64>().map_err(|_| "invalid clock tick")? as f64 / 1_000_000.0),
+        });
+        Ok(())
+    })?;
+    let deltas = read_frames(open("diff.txt")?, |line, value| {
+        let time = number(line, "pts_time:")
+            .filter(|v| v.is_finite())
+            .ok_or("invalid difference time")?;
+        let avg = value
+            .strip_prefix("lavfi.signalstats.YAVG=")
+            .and_then(|v| v.parse::<f64>().ok())
+            .filter(|v| v.is_finite())
+            .ok_or("invalid difference value")?;
+        log.diffs.push([time, avg]);
+        Ok(())
+    })?;
+    if clocks != deltas + 1 {
+        return Err(format!(
+            "incomplete video measurements: {clocks} timestamps, {deltas} differences"
+        ));
+    }
+    Ok(())
+}
+
 impl Log {
     fn line(&mut self, l: &str) -> Result<(), String> {
         if l.contains("Duration: ") || l.contains("silence_start:") || l.contains("silence_end:") {
@@ -209,32 +278,6 @@ impl Log {
         }
         if l.contains("[error]") && self.errors.len() < 1024 {
             self.errors.push_str(l)
-        }
-        if l.contains("Parsed_showinfo_") {
-            // Changing the time base before tblend shifts the timestamps of
-            // 24/30 fps differences. Only ffprobe's display times use 6 decimals.
-            if let Some((_, rest)) = l.split_once("config in time_base: ") {
-                self.time_base = rest
-                    .split(',')
-                    .next()
-                    .and_then(|v| v.split_once('/'))
-                    .and_then(|(n, d)| Some(n.parse::<f64>().ok()? / d.parse::<f64>().ok()?));
-            } else if l.contains(" pts:") {
-                self.times.push(
-                    number(l, " pts:")
-                        .zip(self.time_base)
-                        .map(|(p, base)| common::py_round(p * base, 6)),
-                );
-            }
-        }
-        if l.contains("Parsed_metadata_") {
-            if l.contains("pts_time:") {
-                self.time = number(l, "pts_time:")
-            }
-            if let (Some(t), Some(v)) = (self.time, number(l, "YAVG=")) {
-                self.diffs.push([t, v]);
-                self.time = None
-            }
         }
         Ok(())
     }
@@ -290,20 +333,33 @@ fn decode(
         "1",
         "-threads",
         "2",
-        "-i",
     ]
     .into_iter()
     .map(Into::into)
     .collect();
+    // A graph reinitialisation reopens metadata files in truncate mode,
+    // silently discarding all measurements before e.g. a resolution change.
+    if full {
+        args.extend(["-reinit_filter:v:0", "0"].map(OsString::from));
+    }
+    args.push("-i".into());
     args.push(file.into());
+    let measurements = full
+        .then(tempfile::tempdir)
+        .transpose()
+        .map_err(|e| e.to_string())?;
     let mut visual = Visual::default();
     if full {
+        // Only the clock branch uses microsecond ticks. Rescaling before
+        // tblend changes its timestamps at 24/30 fps.
         let graph = concat!(
-            "[0:v:0]split=3[x][y][z];",
+            "[0:v:0]split=4[x][y][z][t];",
             "[x]fps=4,scale=72:128,format=gray[c];",
             "[y]fps=10,scale=54:96,format=gray[h];",
-            "[z]showinfo=checksum=0,scale=270:-1,tblend=all_mode=difference,",
-            "signalstats,metadata=print:key=lavfi.signalstats.YAVG[s]"
+            "[t]settb=AVTB,metadata=delete,metadata=add:key=synk.pts:value=1,",
+            "metadata=print:key=synk.pts:file=clock.txt,nullsink;",
+            "[z]scale=270:-1,tblend=all_mode=difference,signalstats,",
+            "metadata=print:key=lavfi.signalstats.YAVG:file=diff.txt[s]"
         );
         args.extend(["-filter_complex", graph, "-map", "[c]", "-map", "[h]"].map(OsString::from));
         if let Some(dir) = ocr {
@@ -377,9 +433,11 @@ fn decode(
     }
     let mut log = Log::default();
     let mut buf = Vec::new();
-    let out = common::run_ffmpeg(
+    let out = common::run_ffmpeg_in(
         &args,
         common::timeout(1800),
+        None,
+        measurements.as_ref().map(|d| d.path()),
         |p| visual.feed(&mut buf, p),
         |l| log.line(l),
     )
@@ -389,6 +447,9 @@ fn decode(
             "ffmpeg {} {} {}",
             out.code, log.errors, out.stderr_tail
         ));
+    }
+    if let Some(dir) = &measurements {
+        load_frames(dir.path(), &mut log)?;
     }
     if let Some(duration) = log.audio.duration {
         log.audio.end(duration);
@@ -435,14 +496,15 @@ pub fn run(sub: &str, args: &[String]) -> Result<i32, String> {
             let ocr = opts
                 .iter()
                 .find(|(k, _)| k == "ocr-dir")
-                .map(|(_, v)| Path::new(v));
+                .map(|(_, v)| common::abs_path(v))
+                .transpose()?;
             let audio = opts
                 .iter()
                 .find(|(k, _)| k == "audio")
                 .map(|(_, v)| v == "1");
             std::thread::scope(|s| -> Result<Value, String> {
                 let hash = s.spawn(|| motion_color::sha256_file(&file));
-                let mut result = decode(sub, &file, ocr, audio)?;
+                let mut result = decode(sub, &file, ocr.as_deref(), audio)?;
                 result["sha256"] = Value::String(hash.join().map_err(|_| "sha256 thread")??);
                 Ok(result)
             })?
@@ -451,4 +513,51 @@ pub fn run(sub: &str, args: &[String]) -> Result<i32, String> {
     };
     println!("{result}");
     Ok(0)
+}
+
+#[cfg(test)]
+mod frame_log_tests {
+    use super::{load_frames, Log};
+
+    fn parse(times: &str, diffs: &str) -> Result<Log, String> {
+        let tmp = tempfile::tempdir().unwrap();
+        std::fs::write(tmp.path().join("clock.txt"), times).unwrap();
+        std::fs::write(tmp.path().join("diff.txt"), diffs).unwrap();
+        let mut log = Log::default();
+        // FFmpeg 9 printed frame 8 inside the JPEG output header.
+        log.line("[info] major_brand : n: 8 pts: 4096 pts_time:0.32 fmt:yuv420p s:160x240")
+            .unwrap();
+        log.line("[Parsed_showinfo_7 @ 0] [info] n: 9 pts: 4608 pts_time:0.36")
+            .unwrap();
+        log.line("[Parsed_metadata_11 @ 0] [info] frame:8 pts:4608 pts_time:0.36")
+            .unwrap();
+        log.line("[Parsed_metadata_11 @ 0] [info] lavfi.signalstats.YAVG=77")
+            .unwrap();
+        load_frames(tmp.path(), &mut log)?;
+        Ok(log)
+    }
+
+    const CLOCK: &str = "frame:0    pts:0 pts_time:0\nsynk.pts=1\nframe:1 pts:10010033 pts_time:10.01\nsynk.pts=1\n";
+    const DIFF: &str = "frame:0 pts:300301 pts_time:10.01\nlavfi.signalstats.YAVG=2.66\n";
+
+    #[test]
+    fn clock_preserves_microseconds_and_console_noise_cannot_inject_frames() {
+        let log = parse(CLOCK, DIFF).unwrap();
+        assert_eq!(log.times, [Some(0.), Some(10.010033)]);
+        assert_eq!(log.diffs, [[10.01, 2.66]]);
+    }
+
+    #[test]
+    fn missing_or_corrupt_measurements_fail_closed() {
+        assert!(parse(CLOCK, "").is_err());
+        assert!(parse(CLOCK, DIFF.trim_end_matches("66\n")).is_err());
+        assert!(parse(CLOCK.trim_end(), DIFF).is_err());
+        assert!(parse(CLOCK, &DIFF.replace('\n', "\r\n")).is_ok());
+        assert!(parse("", "").is_err());
+        assert!(parse(&CLOCK.replace("frame:1", "frame:0"), DIFF).is_err());
+        assert!(parse(&CLOCK.replace("frame:1", "frame:2"), DIFF).is_err());
+        assert!(parse(CLOCK, &DIFF.replace("2.66", "NaN")).is_err());
+        assert!(parse(CLOCK, "frame:0 pts:1 pts_time:1\n").is_err());
+        assert!(parse("frame:0 pts:0 pts_time:0\nsynk.pts=1\n", "").is_ok());
+    }
 }

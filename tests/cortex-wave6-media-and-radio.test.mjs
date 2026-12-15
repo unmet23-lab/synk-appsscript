@@ -119,6 +119,16 @@ test('분수 프레임률과 소리 트랙이 없는 영상은 원래 시각으�
   assert.deepEqual(pass.diffs, diffs);
   assert.equal(pass.times[1], 0.033367);
   assert.equal(pass.times.length, 30);
+  // An FFmpeg graph restart would truncate both measurement files. A count
+  // comparison alone cannot distinguish the last five frames from all ten.
+  const mixed = path.join(tmp, '해상도변경.mjpg');
+  fs.writeFileSync(mixed, Buffer.concat(['160x120', '320x240'].map(size => ff([
+    '-f', 'lavfi', '-i', `color=blue:s=${size}:r=25`, '-frames:v', '5',
+    '-c:v', 'mjpeg', '-threads:v', '1', '-f', 'mjpeg', 'pipe:1',
+  ]))));
+  const changed = gate.prepublish(mixed, { audio: false });
+  assert.deepEqual(changed.times, Array.from({ length: 10 }, (_, i) => i / 25));
+  assert.equal(changed.diffs.length, 9);
   assert.equal(composition.analyze(video, { passData: pass }).pass, true);
   const inspect = async v => {
     mode(v);

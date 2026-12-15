@@ -156,12 +156,34 @@ pub(crate) mod common {
         O: FnMut(&[u8]) -> Result<(), String> + Send,
         E: FnMut(&str) -> Result<(), String> + Send,
     {
+        run_ffmpeg_in(args, limit, cancel, None, on_out, on_err_line)
+    }
+
+    pub fn run_ffmpeg_in<O, E>(
+        args: &[OsString],
+        limit: Duration,
+        cancel: Option<&AtomicBool>,
+        cwd: Option<&Path>,
+        on_out: O,
+        on_err_line: E,
+    ) -> Result<FfOutcome, FfError>
+    where
+        O: FnMut(&[u8]) -> Result<(), String> + Send,
+        E: FnMut(&str) -> Result<(), String> + Send,
+    {
         let signal_cancel = || {
             if let Some(c) = cancel {
                 c.store(true, Ordering::Release);
             }
         };
-        let mut cmd = Command::new(std::env::var_os("SYNK_FFMPEG_EXE").unwrap_or_else(|| "ffmpeg".into()));
+        let mut exe = std::env::var_os("SYNK_FFMPEG_EXE").unwrap_or_else(|| "ffmpeg".into());
+        if cwd.is_some() && Path::new(&exe).is_relative() && Path::new(&exe).components().count() > 1 {
+            exe = std::path::absolute(&exe).map_err(|e| FfError::Spawn(e.to_string()))?.into_os_string();
+        }
+        let mut cmd = Command::new(exe);
+        if let Some(dir) = cwd {
+            cmd.current_dir(dir);
+        }
         cmd.args(args).stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped());
         hide_window(&mut cmd);
         let mut child = cmd.spawn().map_err(|e| {
