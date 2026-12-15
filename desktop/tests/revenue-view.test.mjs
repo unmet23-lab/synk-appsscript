@@ -12,6 +12,7 @@ import {
   PAGE_SIZE,
   AUTO_POLL_MS,
 } from '../renderer/revenue-view.mjs';
+import { createBusiness } from '../renderer/revenue-business.mjs';
 import { mountBillingAssistant } from '../renderer/billing-assistant-view.mjs';
 
 class FakeElement extends EventTarget {
@@ -1128,4 +1129,175 @@ test('전월 비교와 펼친 목록을 유지하고 새 보류가 생기면 한
   details().open=false;
   await poll();
   assert.equal(details().open,false);
+});
+
+// Use the actual card with a minimal host. The fake server never persists a payment.
+function businessFixture(overrides = {},reply) {
+  const {doc} = createFakeEnv();
+  const calls = [];
+  const view = createBusiness({doc, request: async (action,input) => {
+    calls.push({action,input});
+    return reply ?? {ok:false, code:'BUSY'};
+  }});
+  const base = {
+    today:'2026-12-14',
+    business:{renewals:{items:[]},deals:[]},
+    management:{forecast:{rows:[]}},
+    flow:{source:'ready', rows:[]},
+    ...overrides,
+  };
+  view.update(base);
+  const press = async element => {
+    assert.ok(element && !element.disabled);
+    element.focus();
+    element.dispatchEvent(new Event('click'));
+    await tick();
+  };
+  const fill = (panel,values) => {
+    const inputs = panel.findAll(n=>n.tag === 'input' && n.type !== 'checkbox');
+    assert.equal(inputs.length,values.length);
+    inputs.forEach((el,i)=>{el.value=values[i];el.dispatchEvent(new Event('input'));});
+    const check = panel.find(n=>n.type==='checkbox');
+    check.checked=true;
+    check.dispatchEvent(new Event('change'));
+  };
+  const panel = () => view.root.find(n=>n.className.split(' ').includes('rev-biz-panel') && !n.hidden);
+  return {view,base,calls,press,fill,panel};
+}
+
+test('외부 견적은 세 자리 쉼표만 허용하고 긴 금액도 원문 숫자를 보존한다',async()=>{
+  const {view,calls,press,fill,panel}=businessFixture();
+  await press(view.root.button('외부 견적 등록'));
+  const form=panel();
+  const send=async amount=>{
+    fill(form,['Q-1','ORD-1','디자인',amount,'2026-12-10']);
+    await press(form.button('승인 기록'));
+  };
+  for (const value of ['10,00','1,,000','1,23,456',',100','1,000,','0,123','100,000원']) {
+    await send(value);
+    assert.match(form.textContent,/총액 입력 형식[^.]*저장하지 못했습니다\. 100000이나 100,000[^.]*쉼표/);
+  }
+  assert.equal(calls.length,0);
+  await send(' 9,007,199,254,740,993 ');
+  assert.doesNotMatch(form.textContent,/쉼표/);
+  assert.equal(calls[0].action,'approveExternal');
+  assert.equal(calls[0].input.amount,'9007199254740993');
+  await send('100000');
+  assert.equal(calls[1].input.amount,'100000');
+});
+
+test('입금 원금, 수수료의 쉼표를 확인하고 소수 금액과 같은 날 중복 입금도 구분한다',async()=>{
+  const deal={ref:'A1',token:'tx',dept:'영업',currency:'USD',amount:'12000.00',remaining:'11000.00',
+    canReceive:true,receipts:[{date:'2026-12-10',amount:'1000.00'}]};
+  const {view,calls,press,fill,panel}=businessFixture({business:{renewals:{items:[]},deals:[deal]}});
+  await press(view.root.button('입금 기록'));
+  const form=panel();
+  const send=async (value,fee)=>{
+    fill(form,['2026-12-10',value,fee]);
+    await press(form.button('저장'));
+  };
+  await send('12,34','');
+  assert.match(form.textContent,/입금 원금 입력 형식[^.]*저장하지 못했습니다\. 100000이나 100,000[^.]*쉼표/);
+  await send('2,000.50','10,0');
+  assert.match(form.textContent,/수수료 입력 형식[^.]*저장하지 못했습니다\. 100000이나 100,000[^.]*쉼표/);
+  await send('1,000.0','0');
+  assert.match(form.textContent,/중복/);
+  assert.equal(calls.length,0);
+  await send('2,000.50','1,000.25');
+  assert.doesNotMatch(form.textContent,/쉼표/);
+  assert.equal(calls[0].action,'collectQuote');
+  assert.equal(calls[0].input.amount,'2000.50');
+  assert.equal(calls[0].input.fee,'1000.25');
+  await send('2050','');
+  assert.equal(calls[1].input.fee,'');
+});
+
+test('고정비가 없는 통화의 매출 경고를 사업 고정비 안내에 복제하지 않는다',()=>{
+  const reason='매출과 입금의 연결, 중복 또는 조정 내역을 확인할 때까지 전망을 보류합니다.';
+  const row={fixedCount:0,fixed:'0',currency:'KRW',outgoing:null,reason};
+  const {view,base}=businessFixture({management:{forecast:{rows:[row]}}});
+  assert.doesNotMatch(view.root.textContent,/다음 달 사업 고정비 0건|매출과 입금의 연결/);
+  view.update({...base,management:{forecast:{rows:[{...row,fixedCount:1,fixed:'7000'}]}}});
+  assert.match(view.root.textContent,/다음 달 사업 고정비 1건/);
+  assert.doesNotMatch(view.root.textContent,/매출과 입금의 연결/);
+  view.update({...base,management:{forecast:{rows:[{...row,fixed:null,reason:'고정비 결제 내역과 갱신 여부를 확인하세요.'}]}}});
+  assert.match(view.root.textContent,/합산 보류/);
+});
+
+test('같은 금액의 일정이 있는 동안만 고정비 영역에서 대조하고 기존 확인 절차를 유지한다',async()=>{
+  const item={id:'PLAN1',token:'cmp',currency:'KRW',amount:'1500',date:'2027-01-05',label:'구독'};
+  const {view,base,press,calls}=businessFixture();
+  const row={...base,business:{renewals:{items:[],overlaps:[item]},deals:[]}};
+  for(let i=0;i<2;i++){
+    view.update(row);
+    const text=view.root.textContent;
+    const index=text.indexOf('별도 지출로 포함');
+    assert.ok(index>text.indexOf('월 고정비와 자동 분류') && index<text.indexOf('견적에서 수금까지'));
+    assert.equal(view.root.findAll(n=>n.tag==='button' && n.textContent==='별도 지출로 포함').length,1);
+    await press(view.root.button('별도 지출로 포함'));
+    assert.equal(calls.length,i);
+    await press(view.root.button('별개의 지출임을 확인'));
+    assert.deepEqual(calls[i],{action:'separatePlan',input:{token:'cmp',confirmed:true}});
+    view.update(base);
+    assert.equal(view.root.button('별도 지출로 포함'),null);
+  }
+});
+
+test('저장에 실패하면 키보드 초점을 복원하되 회원 전환과 사용자가 옮긴 초점을 존중한다',async()=>{
+  for (const mode of ['fail','success','moved','signedOut','blurred','inactive']) {
+    const wait=pending();
+    const {view,calls,panel,fill,press}=businessFixture({}, wait.promise);
+    const doc=view.root.ownerDocument;
+    const outside=doc.createElement('button');
+    doc.body=doc.createElement('main');
+    doc.body.append(view.root,outside);
+    const open=view.root.button('외부 견적 등록');
+    await press(open);
+    const form=panel();
+    fill(form,['Q-1','ORD-1','디자인','10,000','2026-12-10']);
+    const submit=form.button('승인 기록');
+    let scrolled=false;
+    submit.scrollIntoView=()=>{scrolled=true;};
+    await press(submit);
+    assert.equal(calls.length,1);
+    assert.equal(submit.disabled,true);
+    // In Chromium disabling a focused submit button drops focus to the body.
+    doc.activeElement=doc.body;
+    if (mode==='moved') outside.focus();
+    if (mode==='signedOut') view.clear();
+    if (mode==='blurred') doc.defaultView.dispatchEvent(new Event('blur'));
+    if (mode==='inactive') doc.hasFocus=()=>false;
+    wait.resolve(mode==='success'?{ok:true}:{ok:false,code:'BUSY'});
+    await tick();
+    const expected={fail:submit,success:open,moved:outside,signedOut:doc.body,blurred:doc.body,inactive:doc.body};
+    assert.ok(doc.activeElement===expected[mode],mode);
+    assert.equal(scrolled,mode==='fail',mode);
+  }
+});
+
+test('금액이 겹친 통화에만 두 가지 해결 방법을 알리고 새로고침하면 해소한 안내를 지운다',async t=>{
+  const env=createFakeEnv(), host=env.createHost();
+  const overlap={id:'X',currency:'KRW',amount:'1500',token:'ov',label:'X1',date:'2027-01-08'};
+  let overlaps=[overlap];
+  const view=mountRevenue(host,{revenue:async(action,owner,input={})=>{
+    const rows=['KRW','USD'].map(currency=>({currency,fixed:null,fixedCount:1,outgoing:null,
+      incoming:'0',change:null,planCount:1,reason:'고정비 결제 내역과 갱신 여부를 확인하세요.'}));
+    return makeSnapshot({month:input.month||'2026-12',auto:true,flow:{month:'2026-12',source:'ready',rows:[]},
+      business:{renewals:{items:[],overlaps},deals:[]},
+      management:{month:'2026-12',today:'2026-12-14',previousMonth:'2026-11',comparisons:[],
+        forecast:{month:'2027-01',plans:[],rows}}});
+  }});
+  t.after(()=>view.dispose());
+  await view.show('member-1');
+  host.button('매출 관리 열기').dispatchEvent(new Event('click'));
+  await tick();
+  const boxes=()=>host.findAll(n=>n.className.split(' ').includes('rev-forecast-box'));
+  assert.equal(boxes().length,2);
+  const isOverlap=b=>b.textContent.includes('별도 지출로 포함');
+  assert.deepEqual(boxes().map(isOverlap),[true,false]);
+  assert.match(boxes()[0].textContent,/예정 지출을 취소/);
+  overlaps=[];
+  env.win.dispatchEvent(new Event('focus'));
+  await tick();
+  assert.deepEqual(boxes().map(isOverlap),[false,false]);
 });

@@ -52,8 +52,29 @@ function isValidYmd(value) {
   return d <= max;
 }
 
+const COMMA_ERR_MSG = {
+  total: '총액 입력 형식이 맞지 않아 저장하지 못했습니다. 100000이나 100,000처럼 숫자만 쓰거나 뒤에서 세 자리마다 쉼표를 넣어 주세요.',
+  principal: '입금 원금 입력 형식이 맞지 않아 저장하지 못했습니다. 100000이나 100,000처럼 숫자만 쓰거나 뒤에서 세 자리마다 쉼표를 넣어 주세요.',
+  fee: '수수료 입력 형식이 맞지 않아 저장하지 못했습니다. 100000이나 100,000처럼 숫자만 쓰거나 뒤에서 세 자리마다 쉼표를 넣어 주세요.',
+};
+const bindCommaClear = (input, msgEl, errMsg, clear) => ['input', 'change'].forEach((ev) => input.addEventListener(ev, () => {
+  if (msgEl.textContent === errMsg && !cleanDecimalInput(input.value).includes(',')) clear();
+}));
+
+function cleanDecimalInput(raw) {
+  if (typeof raw !== 'string' && typeof raw !== 'number') return '';
+  if (typeof raw === 'number' && !Number.isFinite(raw)) return String(raw);
+  const trimmed = String(raw).trim();
+  if (!trimmed) return '';
+  if (!trimmed.includes(',')) return trimmed;
+  if (/^[1-9]\d{0,2}(?:,\d{3})+(?:\.\d+)?$/.test(trimmed)) {
+    return trimmed.replace(/,/g, '');
+  }
+  return trimmed;
+}
+
 function normDec(value) {
-  const s = String(value ?? '').trim();
+  const s = cleanDecimalInput(value);
   if (!DEC_RE.test(s)) return '';
   const parts = s.split('.');
   const intPart = parts[0].replace(/^0+(?=\d)/, '');
@@ -373,6 +394,10 @@ export function createBusiness({ doc, uid, request } = {}) {
 
   const setMoney = (target, currency, amount) => {
     clearNode(target);
+    const cls = String(target.className || '');
+    if (!/(?:^|\s)rev-biz-money(?:\s|$)/.test(cls)) {
+      target.className = cls ? `${cls} rev-biz-money` : 'rev-biz-money';
+    }
     if (currency) target.appendChild(el('span', 'rev-biz-ccy', currency));
     target.appendChild(el('span', 'rev-biz-num', fmtNum(amount)));
   };
@@ -438,32 +463,274 @@ export function createBusiness({ doc, uid, request } = {}) {
     };
   };
 
-  const runAction = async (errNode, action, payload, onSuccess) => {
+  const getActiveEl = () => {
+    try {
+      return d?.activeElement || null;
+    } catch {
+      return null;
+    }
+  };
+
+  const getPathInTree = (anc, node) => {
+    if (!anc || !node || typeof anc !== 'object' || typeof node !== 'object') return null;
+    if (anc === node) return [anc];
+    if (typeof anc.contains === 'function') {
+      try {
+        if (!anc.contains(node)) return null;
+        const path = [];
+        let cur = node;
+        let guard = 0;
+        while (cur && guard < 512) {
+          path.push(cur);
+          if (cur === anc) return path;
+          cur = cur.parentNode || cur.parentElement || null;
+          guard += 1;
+        }
+        path.push(anc);
+        return path;
+      } catch {}
+    }
+    const rootKids = anc.children || anc.childNodes;
+    if (rootKids && typeof rootKids.length === 'number') {
+      const stack = [[anc, [anc]]];
+      while (stack.length > 0) {
+        const [item, path] = stack.pop();
+        const kids = item?.children || item?.childNodes;
+        if (kids && typeof kids.length === 'number') {
+          for (let i = 0; i < kids.length; i += 1) {
+            const k = kids[i];
+            if (!k) continue;
+            const next = [...path, k];
+            if (k === node) return next;
+            stack.push([k, next]);
+          }
+        }
+      }
+      return null;
+    }
+    const path = [node];
+    let cur = node.parentNode || node.parentElement || null;
+    let guard = 0;
+    while (cur && guard < 512) {
+      path.push(cur);
+      if (cur === anc) return path;
+      cur = cur.parentNode || cur.parentElement || null;
+      guard += 1;
+    }
+    return null;
+  };
+
+  const findDocPath = () => {
+    if (d?.documentElement) {
+      const p = getPathInTree(d.documentElement, root);
+      if (p) return p;
+    }
+    if (d?.body) {
+      const p = getPathInTree(d.body, root);
+      if (p) return p;
+    }
+    return null;
+  };
+
+  const getTopAnc = (n) => {
+    let cur = n;
+    let guard = 0;
+    while (cur && guard < 512) {
+      const next = cur.parentNode || cur.parentElement || cur.host || null;
+      if (!next) break;
+      cur = next;
+      guard += 1;
+    }
+    return cur;
+  };
+
+  const isInteractiveEl = (n) => {
+    if (!n || typeof n !== 'object' || n === root || n === d?.body || n === d?.documentElement) return false;
+    const tag = String(n.tagName || n.nodeName || '').toUpperCase();
+    if (/^(BUTTON|INPUT|SELECT|TEXTAREA|A|SUMMARY)$/.test(tag)) return true;
+    if (typeof n.tabIndex === 'number' && n.tabIndex >= 0) return true;
+    const ti = typeof n.getAttribute === 'function' ? n.getAttribute('tabindex') : null;
+    return ti !== null && ti !== '' && !Number.isNaN(Number(ti)) && Number(ti) >= 0;
+  };
+
+  const isNodeDisabled = (n) => {
+    if (!n || typeof n !== 'object') return true;
+    if (n.disabled === true) return true;
+    if (typeof n.hasAttribute === 'function' && n.hasAttribute('disabled')) return true;
+    if (typeof n.getAttribute === 'function' && n.getAttribute('disabled') !== null) return true;
+    const ad = typeof n.getAttribute === 'function' ? n.getAttribute('aria-disabled') : n['aria-disabled'];
+    return ad === 'true' || n.ariaDisabled === 'true';
+  };
+
+  const isNodeHidden = (n) => {
+    if (!n || typeof n !== 'object') return true;
+    if (n.isConnected === false) return true;
+    if (n.nodeType === 11 && !n.host) return true;
+    if (n.hidden === true || n.inert === true) return true;
+    if (typeof n.hasAttribute === 'function') {
+      if (n.hasAttribute('hidden') || n.hasAttribute('inert')) return true;
+    } else if (typeof n.getAttribute === 'function') {
+      if (n.getAttribute('hidden') !== null || n.getAttribute('inert') !== null) return true;
+    }
+    const ah = typeof n.getAttribute === 'function' ? n.getAttribute('aria-hidden') : n['aria-hidden'];
+    if (ah === 'true' || n.ariaHidden === 'true') return true;
+    const tag = String(n.tagName || n.nodeName || '').toUpperCase();
+    if (tag === 'DIALOG') {
+      const openAttr = typeof n.hasAttribute === 'function'
+        ? n.hasAttribute('open')
+        : (typeof n.getAttribute === 'function' && n.getAttribute('open') !== null);
+      const isOpen = n.open === true || (n.open !== false && Boolean(openAttr));
+      if (!isOpen) return true;
+    }
+    if (n.style && (n.style.display === 'none' || n.style.visibility === 'hidden' || n.style.visibility === 'collapse')) {
+      return true;
+    }
+    const win = d?.defaultView || (
+      d && typeof document !== 'undefined' && d === document && typeof getComputedStyle === 'function'
+        ? { getComputedStyle }
+        : null
+    );
+    if (win && typeof win.getComputedStyle === 'function') {
+      try {
+        const cs = win.getComputedStyle(n);
+        if (cs && (cs.display === 'none' || cs.visibility === 'hidden' || cs.visibility === 'collapse')) return true;
+      } catch {}
+    }
+    return false;
+  };
+
+  const isFocusAllowed = (target, requireFocusFn, wasInDoc, startTop) => {
+    if (!target || typeof target !== 'object') return false;
+    if (requireFocusFn && typeof target.focus !== 'function') return false;
+    if (parentBusy || pendingReq) return false;
+    if (!isInteractiveEl(target) || isNodeDisabled(target)) return false;
+    if (target.isConnected === false || root.isConnected === false) return false;
+    const inRootPath = getPathInTree(root, target);
+    if (!inRootPath) return false;
+    const inDocPath = findDocPath();
+    if (wasInDoc && !inDocPath) return false;
+    if (startTop && startTop !== root && !inDocPath && !getPathInTree(startTop, root)) return false;
+    if (!inDocPath && !(root.parentNode || root.parentElement || root.host)) {
+      const bodyKids = d?.body ? (d.body.children || d.body.childNodes) : null;
+      const deKids = !d?.body && d?.documentElement ? (d.documentElement.children || d.documentElement.childNodes) : null;
+      if ((bodyKids && bodyKids.length > 0) || (deKids && deKids.length > 0)) return false;
+    }
+    const nodes = new Set(inRootPath);
+    if (inDocPath) {
+      for (let i = 0; i < inDocPath.length; i += 1) nodes.add(inDocPath[i]);
+    }
+    if (startTop && startTop !== root && startTop !== d && startTop.nodeType !== 9) {
+      const topPath = getPathInTree(startTop, root);
+      if (topPath) {
+        for (let i = 0; i < topPath.length; i += 1) nodes.add(topPath[i]);
+      }
+    }
+    for (const start of [target, root]) {
+      let cur = start.parentNode || start.parentElement || start.host || null;
+      let guard = 0;
+      while (cur && guard < 512) {
+        nodes.add(cur);
+        cur = cur.parentNode || cur.parentElement || cur.host || null;
+        guard += 1;
+      }
+    }
+    for (const anc of nodes) {
+      if (!anc || anc === d || anc.nodeType === 9) continue;
+      if (isNodeHidden(anc)) return false;
+      const ancTag = String(anc.tagName || anc.nodeName || '').toUpperCase();
+      if (ancTag === 'FIELDSET' && isNodeDisabled(anc)) return false;
+    }
+    return true;
+  };
+
+  const runAction = async (errNode, action, payload, onSuccess, nextFocus) => {
     if (parentBusy || pendingReq || typeof request !== 'function') return null;
     const myGen = gen;
+    const wasInDoc = Boolean(findDocPath());
+    const startTop = getTopAnc(root);
+    const prevFocus = getActiveEl();
+    const shouldRestore = isFocusAllowed(prevFocus, false, wasInDoc, startTop);
+    let lockedFocus = null;
+    const win = d?.defaultView;
+    const isDocInactive = () => typeof d?.hasFocus === 'function' && !d.hasFocus();
+    let winBlurred = isDocInactive();
+    const onWinBlur = () => {
+      winBlurred = true;
+    };
+    const restoreFocus = (candidates) => {
+      if (!shouldRestore || winBlurred || isDocInactive() || myGen !== gen || parentBusy || pendingReq) return;
+      const cur = getActiveEl();
+      if (
+        cur &&
+        cur !== prevFocus &&
+        cur !== d?.body &&
+        cur !== d?.documentElement &&
+        !(
+          cur === lockedFocus &&
+          (String(cur.tagName || cur.nodeName || '').toUpperCase() === 'DIALOG' || !isInteractiveEl(cur)) &&
+          getPathInTree(cur, root)
+        )
+      ) {
+        return;
+      }
+      const raw = typeof candidates === 'function' ? candidates(prevFocus) : candidates;
+      const list = Array.isArray(raw) ? raw : [raw];
+      for (let i = 0; i < list.length; i += 1) {
+        const target = list[i];
+        if (isFocusAllowed(target, true, wasInDoc, startTop)) {
+          try {
+            target.focus({ preventScroll: true });
+          } catch {
+            try {
+              target.focus();
+            } catch {}
+          }
+          try {
+            target.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
+          } catch {}
+          return;
+        }
+      }
+    };
     setNotice(errNode, '');
     pendingReq = true;
     syncBusy();
+    if (shouldRestore) lockedFocus = getActiveEl();
     let res = null;
+    let failed = false;
+    let caughtErr = null;
+    if (typeof win?.addEventListener === 'function') win.addEventListener('blur', onWinBlur, false);
     try {
       res = await request(action, payload);
     } catch (err) {
-      if (myGen === gen) setNotice(errNode, resolveError(err, action));
-      return null;
+      failed = true;
+      caughtErr = err;
     } finally {
+      if (typeof win?.removeEventListener === 'function') win.removeEventListener('blur', onWinBlur, false);
       if (myGen === gen) {
         pendingReq = false;
         syncBusy();
       }
     }
+    if (failed) {
+      if (myGen === gen) {
+        setNotice(errNode, resolveError(caughtErr, action));
+        restoreFocus(prevFocus);
+      }
+      return null;
+    }
     if (myGen !== gen || res === null || res === undefined) return null;
     if (res.ok === false || (!res.ok && (res.error || res.message || res.reason))) {
       setNotice(errNode, resolveError(res, action));
+      restoreFocus(prevFocus);
       return res;
     }
     if (res.ok) {
       onSuccess(res);
       if (lastSeenRes !== res && res.business) update(res);
+      restoreFocus(nextFocus !== undefined ? nextFocus : prevFocus);
+    } else {
+      restoreFocus(prevFocus);
     }
     return res;
   };
@@ -695,7 +962,7 @@ export function createBusiness({ doc, uid, request } = {}) {
       resetRecDraft();
       setHidden(recPanel, true);
       setAttr(recOpenBtn, 'aria-expanded', 'false');
-    });
+    }, () => [recOpenBtn]);
   });
 
   const recCancelBtn = mkBtn('취소', '', () => {
@@ -812,7 +1079,7 @@ export function createBusiness({ doc, uid, request } = {}) {
       await runAction(renErr, 'stopRecurring', { token: latest.token }, () => {
         setHidden(stopBox, true);
         setNotice(stopMsg, '');
-      });
+      }, () => [stopTriggerBtn, reviewBtn, holdBtn, recOpenBtn]);
     }, rowBtns);
 
     const stopKeepBtn = mkBtn('유지', '', () => {
@@ -1070,7 +1337,7 @@ export function createBusiness({ doc, uid, request } = {}) {
         if (res && typeof res === 'object') lastOptionsRes = res;
         applyQuoteOptions(res?.business?.options || []);
       }
-    });
+    }, (prev) => [prev, impOpenBtn, impReloadBtn, extOpenBtn]);
     if (!ok && myGen === gen && optionsApplySeq === seqBefore) {
       lastOptionsRes = null;
       quoteManualPick = true;
@@ -1148,7 +1415,7 @@ export function createBusiness({ doc, uid, request } = {}) {
       quoteOptMap.delete(usedToken);
       resetImpDraft();
       setHidden(impPanel, true);
-    });
+    }, () => [impOpenBtn, extOpenBtn]);
   });
 
   const impCancelBtn = mkBtn('취소', '', () => {
@@ -1203,13 +1470,15 @@ export function createBusiness({ doc, uid, request } = {}) {
   initDateInput(extDateInput);
   const extFormMsg = el('div', 'rev-biz-notice rev-biz-notice-danger');
   setHidden(extFormMsg, true);
+  const clearExtFormMsg = () => { setNotice(extFormMsg, ''); extFormMsg.textContent = ''; setHidden(extFormMsg, true); };
+  bindCommaClear(extAmtInput, extFormMsg, COMMA_ERR_MSG.total, clearExtFormMsg);
 
   const getExtSig = () => [
     extIdInput.value.trim(),
     extRefInput.value.trim(),
     extDeptInput.value.trim(),
     extCcySelect.value,
-    normDec(extAmtInput.value),
+    normDec(cleanDecimalInput(extAmtInput.value)),
     extDateInput.value.trim(),
   ].join('|');
 
@@ -1255,7 +1524,11 @@ export function createBusiness({ doc, uid, request } = {}) {
       setNotice(extFormMsg, '통화는 KRW, JPY, USD, EUR 중에서 선택하세요.');
       return;
     }
-    const amount = extAmtInput.value.trim();
+    const amount = cleanDecimalInput(extAmtInput.value);
+    if (amount.includes(',')) {
+      setNotice(extFormMsg, COMMA_ERR_MSG.total);
+      return;
+    }
     if (!isPosDec(amount)) {
       setNotice(extFormMsg, '총액을 0보다 큰 숫자로 입력하세요.');
       return;
@@ -1269,6 +1542,7 @@ export function createBusiness({ doc, uid, request } = {}) {
       setNotice(extFormMsg, '고유번호, 통화, 총액, 승인일과 중복 여부를 확인하고 체크하세요.');
       return;
     }
+    clearExtFormMsg();
     await runAction(
       dealErr,
       'approveExternal',
@@ -1278,6 +1552,7 @@ export function createBusiness({ doc, uid, request } = {}) {
         setHidden(extPanel, true);
         setAttr(extOpenBtn, 'aria-expanded', 'false');
       },
+      () => [extOpenBtn, impOpenBtn],
     );
   });
 
@@ -1328,13 +1603,14 @@ export function createBusiness({ doc, uid, request } = {}) {
   dealSec.appendChild(dealList);
 
   const hasDuplicateReceipt = (deal, date, amount) => {
-    const key = `${date}|${normDec(amount)}`;
+    const cleanAmt = normDec(cleanDecimalInput(amount));
+    const key = `${date}|${cleanAmt}`;
     const set = submittedReceipts.get(deal.token);
     if (set && set.has(key)) return true;
     const serverLogs = deal.receipts || deal.collections || deal.payments;
     if (Array.isArray(serverLogs)) {
       for (const entry of serverLogs) {
-        if (entry && String(entry.date || '').trim() === date && normDec(entry.amount) === normDec(amount)) {
+        if (entry && String(entry.date || '').trim() === date && normDec(cleanDecimalInput(entry.amount)) === cleanAmt) {
           return true;
         }
       }
@@ -1348,7 +1624,7 @@ export function createBusiness({ doc, uid, request } = {}) {
       set = new Set();
       submittedReceipts.set(token, set);
     }
-    set.add(`${date}|${normDec(amount)}`);
+    set.add(`${date}|${normDec(cleanDecimalInput(amount))}`);
   };
 
   const createDealRow = (token) => {
@@ -1448,7 +1724,7 @@ export function createBusiness({ doc, uid, request } = {}) {
       await runAction(dealErr, 'billQuote', { token: dl.token, date, due, confirmed: true }, () => {
         resetBillDraft();
         setHidden(billBox, true);
-      });
+      }, () => [colTriggerBtn, billTriggerBtn, impOpenBtn, extOpenBtn]);
     }, rowBtns);
 
     const billCancelBtn = mkBtn('취소', '', () => {
@@ -1482,13 +1758,18 @@ export function createBusiness({ doc, uid, request } = {}) {
     setAttr(colFeeInput, 'inputmode', 'decimal');
     const colMsg = el('div', 'rev-biz-notice rev-biz-notice-danger');
     setHidden(colMsg, true);
+    const clearColMsg = () => { setNotice(colMsg, ''); colMsg.textContent = ''; setHidden(colMsg, true); };
+    bindCommaClear(colAmtInput, colMsg, COMMA_ERR_MSG.principal, clearColMsg);
+    bindCommaClear(colFeeInput, colMsg, COMMA_ERR_MSG.fee, clearColMsg);
 
     const getColSig = () => {
       const dl = dealDataMap.get(token);
       const snap = dl
         ? `${dl.token}|${dl.canReceive === true}|${dl.currency}|${normDec(dl.amount)}|${normDec(dl.remaining ?? '')}`
         : '';
-      return `${snap}|${colDateInput.value.trim()}|${normDec(colAmtInput.value)}|${colFeeInput.value.trim() === '' ? '' : normDec(colFeeInput.value)}`;
+      const cleanAmt = cleanDecimalInput(colAmtInput.value);
+      const cleanFee = cleanDecimalInput(colFeeInput.value);
+      return `${snap}|${colDateInput.value.trim()}|${normDec(cleanAmt)}|${cleanFee === '' ? '' : normDec(cleanFee)}`;
     };
 
     const colConfirm = mkConfirm(
@@ -1525,12 +1806,20 @@ export function createBusiness({ doc, uid, request } = {}) {
         setNotice(colMsg, '입금일을 YYYY-MM-DD 형식의 실제 날짜로 입력하세요.');
         return;
       }
-      const amount = colAmtInput.value.trim();
+      const amount = cleanDecimalInput(colAmtInput.value);
+      if (amount.includes(',')) {
+        setNotice(colMsg, COMMA_ERR_MSG.principal);
+        return;
+      }
       if (!isPosDec(amount)) {
         setNotice(colMsg, '입금 원금을 0보다 큰 숫자로 입력하세요.');
         return;
       }
-      const fee = colFeeInput.value.trim();
+      const fee = cleanDecimalInput(colFeeInput.value);
+      if (fee.includes(',')) {
+        setNotice(colMsg, COMMA_ERR_MSG.fee);
+        return;
+      }
       if (fee !== '' && !isZeroOrPosDec(fee)) {
         setNotice(colMsg, '수수료는 비워 두거나 0 이상의 숫자로 입력하세요.');
         return;
@@ -1543,11 +1832,12 @@ export function createBusiness({ doc, uid, request } = {}) {
         setNotice(colMsg, '실제 입금일과 입금 원금, 수수료를 확인하고 체크하세요.');
         return;
       }
+      clearColMsg();
       await runAction(dealErr, 'collectQuote', { token: dl.token, date, amount, fee, confirmed: true }, () => {
         recordSubmittedReceipt(dl.token, date, amount);
         resetColDraft();
         setHidden(colBox, true);
-      });
+      }, () => [colTriggerBtn, billTriggerBtn, impOpenBtn, extOpenBtn]);
     }, rowBtns);
 
     const colCancelBtn = mkBtn('취소', '', () => {
@@ -1659,7 +1949,7 @@ export function createBusiness({ doc, uid, request } = {}) {
 
   root.appendChild(renSec);
   root.appendChild(dealSec);
-  const overlap = makeOverlap({ doc, request, root });
+  const overlap = makeOverlap({ doc: d, request, root: renSec, recOpenBtn, isFocusAllowed, getActiveEl, findDocPath, getStartTop: () => getTopAnc(root), getGen: () => gen });
 
   const syncFlowAndForecast = (res) => {
     recConfirm.lockBeforeSync();
@@ -1773,31 +2063,54 @@ export function createBusiness({ doc, uid, request } = {}) {
     // forecast.rows 고정비 전망 및 합산 보류 표시
     clearNode(renForecastBox);
     const forecastRows = Array.isArray(res?.management?.forecast?.rows) ? res.management.forecast.rows : [];
+    const renData = res?.business?.renewals;
+    const renItems = Array.isArray(renData?.items) ? renData.items : [];
+    const renOverlaps = Array.isArray(renData?.overlaps) ? renData.overlaps : [];
+    const resolveFixedHoldReason = (ccy, rawReason) => {
+      const clean = sanitizeText(rawReason, '');
+      if (clean && !/(?:매출|입금|미수|수금|청구|견적|불러오지 못한 거래)/.test(clean)) return clean;
+      const ovAmounts = new Set(
+        renOverlaps.filter((o) => o && o.currency === ccy).map((o) => String(o.amount ?? '')),
+      );
+      let derived = '';
+      for (const it of renItems) {
+        if (!it || it.use !== '사업' || it.currency !== ccy) continue;
+        const st = mapRenewalStatus(it);
+        const isRev = Boolean(it.review) || st === '확인 필요';
+        const isOv = ovAmounts.has(String(it.amount ?? '')) || (!ovAmounts.size && st === '전망 보류');
+        if (isRev || isOv) {
+          derived = isRev
+            ? '고정비 결제 내역과 갱신 여부를 확인하세요.'
+            : '같은 금액의 고정비와 예정 지출을 대조하세요.';
+        }
+      }
+      if (derived) return derived;
+      if (ovAmounts.size > 0) return '같은 금액의 고정비와 예정 지출을 대조하세요.';
+      if (Number(renData?.review || 0) > 0) return '고정비 결제 내역과 갱신 여부를 확인하세요.';
+      return '예정 지출과 통화, 금액이 겹쳐 날짜와 관계없이 합산을 보류했습니다. 두 내역을 대조하세요.';
+    };
     let hasForecastInfo = false;
     for (const fr of forecastRows) {
       if (!fr) continue;
       const fCount = Number(fr.fixedCount || 0);
-      const hasFixed = fCount > 0 || (fr.fixed !== undefined && fr.fixed !== null && isPosDec(fr.fixed));
-      const isHold = fr.fixed === null || fr.outgoing === null || Boolean(fr.reason);
-      if (!hasFixed && !isHold) continue;
+      if (!(fCount >= 1 || fr.fixed === null)) continue;
       hasForecastInfo = true;
       const line = el('div', 'rev-biz-subrow');
       const ccy = CURRENCIES.includes(fr.currency) ? fr.currency : String(fr.currency || 'KRW');
       line.appendChild(el('span', '', `다음 달 사업 고정비 ${fCount}건`));
       const m = el('span', 'rev-biz-money');
-      if (fr.fixed === null) {
+      const isFixedHold = fr.fixed === null || fr.fixed === undefined || String(fr.fixed).trim() === '';
+      if (isFixedHold) {
         m.textContent = `${ccy} 합산 보류`;
       } else {
-        setMoney(m, ccy, fr.fixed || '0');
+        setMoney(m, ccy, fr.fixed);
       }
       line.appendChild(m);
       renForecastBox.appendChild(line);
-      if (isHold) {
-        const holdReason = sanitizeText(
-          fr.reason,
-          '예정 지출과 통화, 금액이 겹쳐 날짜와 관계없이 합산을 보류했습니다. 두 내역을 대조하세요.',
+      if (isFixedHold) {
+        renForecastBox.appendChild(
+          el('div', 'rev-biz-notice rev-biz-notice-warn', resolveFixedHoldReason(ccy, fr.reason)),
         );
-        renForecastBox.appendChild(el('div', 'rev-biz-notice rev-biz-notice-warn', holdReason));
       }
     }
     setHidden(renForecastBox, !hasForecastInfo);
@@ -2026,11 +2339,15 @@ export function createBusiness({ doc, uid, request } = {}) {
   return { root, update, clear, setBusy };
 }
 
-function makeOverlap({ doc, request, root }) {
-  const box = Object.assign(doc.createElement('div'), { hidden: true }), rows = new Map();
-  let busy = false, inflight = false; if (root) root.append(box);
+function makeOverlap({ doc, request, root, recOpenBtn, isFocusAllowed, getActiveEl, findDocPath, getStartTop, getGen }) {
+  const box = Object.assign(doc.createElement('div'), { className: 'rev-biz-overlap', hidden: true }), rows = new Map();
+  const title = Object.assign(doc.createElement('h4'), { className: 'rev-biz-item-title', textContent: '같은 금액의 예정 지출과 고정비 비교' });
+  const listBox = Object.assign(doc.createElement('div'), { className: 'rev-biz-sublist' });
+  const hideBox = (flag) => { box.hidden = flag; if (flag) box.setAttribute?.('hidden', ''); else box.removeAttribute?.('hidden'); };
+  hideBox(true);
+  let busy = false, inflight = false, mounted = false; if (root) root.append ? root.append(box) : root.appendChild(box);
   const syncBusy = () => { for (const r of rows.values()) for (const b of r.btns) b.disabled = busy || inflight; };
-  const setKids = (el, ...ns) => el.replaceChildren ? el.replaceChildren(...ns) : (el.textContent = '', ns.length && el.append(...ns));
+  const setKids = (el, ...ns) => el.replaceChildren ? el.replaceChildren(...ns) : (el.textContent = '', ns.forEach((n) => (el.append ? el.append(n) : el.appendChild(n))));
   const mkBtn = (text, fn) => {
     const b = Object.assign(doc.createElement('button'), { type: 'button', className: 'rev-btn', disabled: busy || inflight, textContent: text });
     b.addEventListener('click', () => { if (!busy && !inflight) fn(); }); return b;
@@ -2039,8 +2356,35 @@ function makeOverlap({ doc, request, root }) {
     const n = Number(o.amount), money = (o.currency ? `${o.currency} ` : '') + (o.amount !== '' && o.amount != null && Number.isFinite(n) ? n.toLocaleString('ko-KR') : String(o.amount ?? ''));
     return `${o.date ? `${o.date} 예정으로 등록된 ` : '등록된 '}${o.id != null && o.id !== '' ? `직접 일정번호 ${o.id}의 ` : '직접 '}지출(${money})이 고정비 ${Array.isArray(o.label) ? o.label.join(', ') : String(o.label ?? '')} 항목과 같은 금액입니다. 중복이면 직접 일정을 취소합니다. 별도 지출이면 모두 예정 지출에 포함합니다.`;
   };
-  const submit = (token) => {
-    const row = rows.get(token), done = () => { inflight = false; syncBusy(); };
+  let clearSeq = 0, reqSeq = 0;
+  const submit = (token, btn) => {
+    if (busy || inflight) return;
+    const row = rows.get(token), myClear = clearSeq, myReq = ++reqSeq, myGen = typeof getGen === 'function' ? getGen() : undefined;
+    const wasInDoc = Boolean(typeof findDocPath === 'function' && findDocPath()), startTop = typeof getStartTop === 'function' ? getStartTop() : null;
+    const allow = (el, reqFn) => (typeof isFocusAllowed === 'function' ? isFocusAllowed(el, reqFn, wasInDoc, startTop) : Boolean(el && (!reqFn || typeof el.focus === 'function') && !el.disabled && !el.hidden && el.isConnected !== false));
+    const prevFocus = btn && (typeof getActiveEl === 'function' ? getActiveEl() === btn : false) ? btn : null;
+    const shouldRestore = Boolean(prevFocus && allow(prevFocus, false));
+    const win = doc?.defaultView, isDocInactive = () => { try { return typeof doc?.hasFocus === 'function' && !doc.hasFocus(); } catch { return false; } };
+    let winBlurred = isDocInactive(), cleaned = false;
+    const onWinBlur = () => { winBlurred = true; };
+    if (typeof win?.addEventListener === 'function') { try { win.addEventListener('blur', onWinBlur); } catch {} }
+    const done = () => {
+      if (!cleaned) { cleaned = true; if (typeof win?.removeEventListener === 'function') { try { win.removeEventListener('blur', onWinBlur); } catch {} } }
+      if (myReq === reqSeq && myClear === clearSeq) { inflight = false; syncBusy(); }
+    };
+    const restore = (list) => {
+      if (!shouldRestore || winBlurred || isDocInactive() || myClear !== clearSeq || (typeof getGen === 'function' && myGen !== getGen()) || busy || inflight) return;
+      const cur = typeof getActiveEl === 'function' ? getActiveEl() : null;
+      if (cur && cur !== prevFocus && cur !== doc?.body && cur !== doc?.documentElement) return;
+      for (const t of list) {
+        if (allow(t, true)) {
+          try { t.focus({ preventScroll: true }); } catch { try { t.focus(); } catch {} }
+          try { t.scrollIntoView?.({ block: 'nearest', inline: 'nearest' }); } catch {}
+          return;
+        }
+      }
+    };
+    const nextBtns = () => { const out = []; for (const r of rows.values()) if (r !== row) out.push(...r.btns); if (recOpenBtn) out.push(recOpenBtn); return out; };
     row?.setErr(''); inflight = true; syncBusy();
     const fmtErr = (x) => {
       let s = '';
@@ -2049,8 +2393,16 @@ function makeOverlap({ doc, request, root }) {
       if (!s) return '별도 지출 확인을 저장하지 못했습니다. 최신 예정 지출 내역을 다시 확인해 주세요.';
       return s.includes('다시 확인') ? s : `${/[.?!]$/.test(s) ? s : `${s}.`} 최신 예정 지출 내역을 다시 확인해 주세요.`;
     };
-    const fail = (e) => { done(); rows.get(token)?.setErr(fmtErr(e)); };
-    const ok = (res) => (res === false || (res && (res.ok === false || (!res.ok && (res.error || res.message || res.reason)))) ? fail(res) : done());
+    const fail = (e) => {
+      done();
+      if (myClear === clearSeq && (typeof getGen !== 'function' || myGen === getGen())) rows.get(token)?.setErr(fmtErr(e));
+      if (rows.get(token) === row && row?.btns.includes(prevFocus)) restore([prevFocus]);
+    };
+    const ok = (res) => {
+      if (res === false || (res && (res.ok === false || (!res.ok && (res.error || res.message || res.reason))))) return fail(res);
+      done();
+      restore(rows.get(token) !== row ? nextBtns() : (row?.btns.includes(prevFocus) ? [prevFocus] : []));
+    };
     try { const p = request('separatePlan', { token, confirmed: true }); p && typeof p.then === 'function' ? p.then(ok, fail) : ok(p); } catch (e) { fail(e); }
   };
   const makeRow = (o) => {
@@ -2070,23 +2422,29 @@ function makeOverlap({ doc, request, root }) {
     };
     const showConfirm = (focus) => {
       const note = Object.assign(doc.createElement('div'), { className: 'rev-flow-note' });
-      const ok = mkBtn('별개의 지출임을 확인', () => submit(row.item.token)), no = mkBtn('취소', () => showAsk(true));
-      note.append(Object.assign(doc.createElement('p'), { textContent: '고정비와 중복이 아닌 별개의 지출이 맞는지 확인해 주세요.' }), ok, no);
+      const btns = Object.assign(doc.createElement('div'), { className: 'rev-biz-actions' });
+      const ok = mkBtn('별개의 지출임을 확인', () => submit(row.item.token, ok)), no = mkBtn('취소', () => showAsk(true));
+      btns.append ? btns.append(ok, no) : (btns.appendChild(ok), btns.appendChild(no));
+      const promptEl = Object.assign(doc.createElement('p'), { textContent: '고정비와 중복이 아닌 별개의 지출이 맞는지 확인해 주세요.' });
+      note.append ? note.append(promptEl, btns) : (note.appendChild(promptEl), note.appendChild(btns));
       row.btns = [ok, no]; setKids(act, note); if (focus) ok.focus?.();
     };
-    showAsk(false); el.append(msg, act); return row;
+    showAsk(false); el.append ? el.append(msg, act) : (el.appendChild(msg), el.appendChild(act)); return row;
   };
-  const clear = () => { rows.clear(); setKids(box); box.hidden = true; };
+  const empty = () => { rows.clear(); setKids(listBox); setKids(box); mounted = false; hideBox(true); };
+  const clear = () => { clearSeq += 1; inflight = false; empty(); };
   const update = (res) => {
     const raw = res?.business?.renewals?.overlaps, seen = new Set();
     const list = (Array.isArray(raw) ? raw : []).filter((o) => o?.token && !seen.has(o.token) && seen.add(o.token));
-    if (!list.length) return clear();
-    box.hidden = false;
-    for (const [tok, r] of rows) if (!seen.has(tok)) { r.el.remove ? r.el.remove() : box.removeChild(r.el); rows.delete(tok); }
+    if (!list.length) return empty();
+    if (!mounted) { setKids(box, title, listBox); mounted = true; }
+    hideBox(false);
+    for (const [tok, r] of rows) if (!seen.has(tok)) { r.el.remove ? r.el.remove() : listBox.removeChild(r.el); rows.delete(tok); }
     list.forEach((o, i) => {
-      const r = rows.get(o.token) || rows.set(o.token, makeRow(o)).get(o.token), txt = describe(o);
+      const r = rows.get(o.token) || makeRow(o), txt = describe(o);
+      rows.delete(o.token); rows.set(o.token, r);
       r.item = o; if (r.msg.textContent !== txt) { r.msg.textContent = txt; r.setErr(''); }
-      if (!box.children || box.children[i] !== r.el) box.insertBefore && box.children ? box.insertBefore(r.el, box.children[i] || null) : box.append(r.el);
+      if (!listBox.children || listBox.children[i] !== r.el) listBox.insertBefore && listBox.children ? listBox.insertBefore(r.el, listBox.children[i] || null) : (listBox.append ? listBox.append(r.el) : listBox.appendChild(r.el));
     });
     syncBusy();
   };

@@ -2993,13 +2993,13 @@ export function mountRevenue(host, api) {
             )
           );
         }
-        if (isHeld && row.outgoing === null && !/정리/.test(row.reason)) {
+        if (isHeld && row.outgoing === null && !/정리/.test(row.reason) && mgmt?.overlapCurrencies?.includes(row.currency)) {
           box.append(
             makeEl(
               doc,
               'p',
               'rev-flow-note is-warn',
-              '예정 사업 지출과 매월 사업 고정비가 겹치면 중복된 예정 지출을 직접 정리해 주세요.'
+              '같은 금액의 예정 지출과 월 고정비가 겹쳐 다음 달 전망을 보류했습니다. 중복이면 예정 지출을 취소하거나, 다른 지출이면 ‘별도 지출로 포함’을 누르세요. 둘 중 하나만 선택하면 됩니다.'
             )
           );
         }
@@ -3458,6 +3458,9 @@ export function mountRevenue(host, api) {
       if (keptKey) pendingRuleKeys.add(keptKey);
     }
     state.management = normalizeManagementPayload(res.management, state.month, state.today);
+    if (state.management && Array.isArray(res.business?.renewals?.overlaps)) {
+      state.management.overlapCurrencies = res.business.renewals.overlaps.map((o) => o?.currency).filter(Boolean);
+    }
     syncPlanDateBounds();
     if (typeof res.auto === 'boolean') {
       state.auto = res.auto;

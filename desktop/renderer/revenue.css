@@ -1348,6 +1348,20 @@
   gap: 8px;
 }
 
+:is(#portal-entry [data-billing-assistant], :root) :is([data-revenue-panel] [data-revenue-business], [data-revenue-business]) .rev-biz-actions > button {
+  margin: 0;
+  max-width: 100%;
+}
+
+:is(#portal-entry [data-billing-assistant], :root) [data-revenue-business] .rev-biz-overlap {
+  margin: 10px 0 0;
+  min-width: 0;
+}
+
+:is(#portal-entry [data-billing-assistant], :root) [data-revenue-business] .rev-biz-overlap > .rev-biz-item-title {
+  margin: 0 0 6px;
+}
+
 :is(#portal-entry [data-billing-assistant], :root) [data-revenue-business] .rev-biz-desc {
   margin: 0 0 12px;
   font-size: 13px;
@@ -1553,11 +1567,14 @@
   cursor: pointer;
 }
 
-:is(#portal-entry [data-billing-assistant], :root) [data-revenue-business] .rev-biz-checkbox {
+:is(#portal-entry [data-billing-assistant], :root) :is([data-revenue-panel] [data-revenue-business], [data-revenue-business]) :is(input.rev-biz-checkbox, .rev-biz-checkbox) {
   flex: 0 0 auto;
   width: 15px;
   height: 15px;
+  min-width: 0;
+  min-height: 0;
   margin: 2px 0 0;
+  padding: 0;
   accent-color: var(--rev-biz-paper);
 }
 
@@ -1614,6 +1631,8 @@
   flex-wrap: wrap;
   align-items: baseline;
   gap: 4px;
+  min-width: 0;
+  max-width: 100%;
   font-family: var(--rev-biz-num);
   font-variant-numeric: tabular-nums;
 }
@@ -1626,9 +1645,11 @@
 }
 
 :is(#portal-entry [data-billing-assistant], :root) [data-revenue-business] .rev-biz-num {
+  min-width: 0;
   font-family: var(--rev-biz-num);
   font-variant-numeric: tabular-nums;
   color: var(--rev-biz-paper);
+  overflow-wrap: anywhere;
 }
 
 :is(#portal-entry [data-billing-assistant], :root) [data-revenue-business] .rev-biz-badge {
@@ -1670,6 +1691,7 @@
   display: flex;
   flex-direction: column;
   gap: 2px;
+  min-width: 0;
 }
 
 :is(#portal-entry [data-billing-assistant], :root) [data-revenue-business] .rev-biz-cell-key {
