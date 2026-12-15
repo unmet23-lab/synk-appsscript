@@ -5,7 +5,7 @@
  *   node tools/seo/indexnow.mjs /studio/ /ai/ …            미리 보기(보내지 않는다)
  *   node tools/seo/indexnow.mjs --바뀐 3                    사이트맵 lastmod가 최근 3일인 쪽
  *   node tools/seo/indexnow.mjs --바뀐 3 --실행             보낸다
- *   옵션: --site <주소> · --json
+ *   옵션: --site <주소> · --json. Git Bash에서는 /로 시작하는 경로가 윈도우 경로로 바뀌니 MSYS_NO_PATHCONV=1을 앞에 붙인다.
  *
  * 네이버 서치어드바이저의 RSS 제출은 매번 보안 문자를 묻는다. IndexNow는 사이트 뿌리의 열쇠 파일로 주인을 확인하므로 사람 손이 들지 않는다.
  * 열쇠는 비밀값이 아니다. 규약이 https://synk.im/<열쇠>.txt로 누구나 읽게 두라고 정한 글이고, 그 파일을 둘 수 있다는 것이 곧 주인 증명이다.
