@@ -11,16 +11,38 @@ function session(dir,owner){
     pending?.signal?.removeEventListener('abort',discard);
     pending=null;clearTimeout(timer);timer=null;
   }
-  let generation=0;
+  let generation=0, prices=null;
   async function dispatch(x,valid,ui={}){
     const sameOwner=valid,signal=ui.signal,expected=generation;
     valid=()=>{
       try{return !signal?.aborted&&sameOwner()===true;}catch{return false;}
     };
-    if(!valid()){discard();throw problem('AUTH_CHANGED');}
+    if(!valid()){prices=null;discard();throw problem('AUTH_CHANGED');}
     if(busy)throw problem('BUSY');
     const last=pending;
     if(x?.op!=='read')discard();
+    if(x?.op==='pricePreview'){
+      prices=null;
+      if(!shape(x,['op','revision','source']) || !(x.revision==='0'||keyOK(x.revision)))throw problem('VALUE');
+      const live=()=>valid()&&expected===generation;
+      busy=true;
+      try{
+        const {readPrices}=require('./estimate-shop-intake.cjs');
+        const parsed=await readPrices(x.source,signal);
+        if(!live())throw problem('AUTH_CHANGED');
+        const {previewPrices}=require('./estimate-shop-book.cjs');
+        const result=previewPrices(dir,x.revision,parsed,live);
+        if(!live())throw problem('AUTH_CHANGED');
+        prices={revision:x.revision,rows:structuredClone(result.pricePreview.rows)};
+        return result;
+      }finally{busy=false;}
+    }
+    if(x?.op==='priceBatch'){
+      const {selected}=require('./estimate-shop-intake.cjs');
+      if(!selected(prices,x))throw problem('STALE');
+      prices=null;
+      return shopBook(dir,x,valid);
+    }
     if(x?.op==='quotePdf'){
       const live=()=>valid()&&expected===generation;
       busy=true;
@@ -68,7 +90,7 @@ function session(dir,owner){
       return result;
     }finally{busy=false;}
   }
-  dispatch.invalidate=()=>{generation++;discard();};
+  dispatch.invalidate=()=>{generation++;prices=null;discard();};
   return dispatch;
 }
 module.exports={session};

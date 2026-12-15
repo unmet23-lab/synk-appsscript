@@ -269,3 +269,19 @@ test('창 닫기 동의는 현재 로그인과 연결한 메일함에서만 유�
     f.windows.close();
   }
 });
+
+test('크기 뒤 명시 수량과 레터링 제외를 구분하며 질문과 상충하는 요청은 확정하지 않는다',()=>{
+  const read=s=>cakeNote(s,'케이크 주문');
+  const one=read('5월 20일 딸기 1호 하나요. 레터링은 빼 주세요.');
+  assert.equal(one.fields.count,'1개');
+  assert.equal(one.fields.lettering,'없음');
+  const two=read('12월 24일 오후 6시에 딸기 1호 2개, 레터링은 빼 주세요.');
+  assert.equal(two.fields.count,'2개');
+  assert.equal(two.fields.lettering,'없음');
+  assert.equal(two.review,false);
+  assert.equal(read('딸기 1호 하나요? 레터링은 빼 주세요?').fields.count,undefined);
+  assert.equal(read('딸기 1호 하나요. 문구는 빼 주세요 말고 다시 넣어주세요').review,true);
+  assert.equal(read('딸기 1호 하나요. 2개요.').review,true);
+  assert.equal(read('레터링은 “1호 하나요” 부탁해요. 딸기 케이크 2호').fields.count,undefined);
+  assert.equal(read('딸기 1호 초 하나요. 레터링은 빼주세요').fields.count,undefined);
+});

@@ -9,7 +9,12 @@ const sizes = Object.freeze(['1호','2호','3호','4호','5호','6호','미니',
 const fields = ['day','time','flavor','size','count','minutes','lettering'];
 const math=require('./estimate-shop-math.cjs');
 const ledger=require('./estimate-shop-ledger.cjs');
+const intake = require('./estimate-shop-intake.cjs');
+const followup = require('./estimate-shop-followup.cjs');
 const commands = {
+  priceBatch:['rows','checked'], voice:['hello','end','ask'],
+  billPlan:['id','seq','deposit','first','final'], billClear:['id'],
+  returnPlan:['id','day','same','consent'], returnClear:['id'],
   starter:['industry','base','price'], recall:['code','consent','same'],
   remember:['code','consent','same','preferences','cautions'],
   label:['kind','name'], dropLabel:['kind','name'], sent:['id','estimate'], voidSent:['id','seq'],
@@ -83,11 +88,15 @@ const defaultsFor=k=>k==='menu'?flavors:math.options;
 const allowed=(kind,name)=>typeof name==='string'&&name.length<=24&&(
   choices[kind+'First'].some(first=>name.startsWith(first)&&choices[kind+'Last'].includes(name.slice(first.length)))||
   (support.starterLabel(kind,name)&&!defaultsFor(kind).includes(name)));
+function supports(kind,name,onlyDefault=false) {
+  if (kind==='size') return sizes.includes(name);
+  return defaultsFor(kind).includes(name) || (!onlyDefault && allowed(kind,name));
+}
 function addLabel(data,kind,name,ifMissing=false){
   const rows=rowsFor(data,kind),exists=rows.includes(name)||defaultsFor(kind).includes(name);
   if(ifMissing&&exists)return;
   requireTrue(allowed(kind,name),'RATE');
-  requireTrue(rows.length<(kind==='menu'?32:12),'FULL');
+  requireTrue(rows.length<(kind==='menu'?100:12),'FULL');
   requireTrue(!exists,'RATE');
   rows.push(name);
 }
@@ -126,7 +135,7 @@ function verify(data,portable=false) {
   must(shape(data,Object.keys(blank()))&&data.version===3&&integer(data.next,Number.MAX_SAFE_INTEGER));
   for(const k of ['menu','addon']){
     const labels=rowsFor(data,k),defaults=defaultsFor(k);
-    must(list(labels,k==='menu'?32:12)&&new Set(labels).size===labels.length&&
+    must(list(labels,k==='menu'?100:12)&&new Set(labels).size===labels.length&&
       labels.every(n=>allowed(k,n)&&!defaults.includes(n)));
   }
   const ctx=context(data);
@@ -193,6 +202,24 @@ function modify(db,state,x,at) {
   }
   if(['edit','done','cancel'].includes(x.op)&&cancelled.some(o=>o.id===x.id))throw problem('CANCELLED');
   switch(x.op){
+    case 'billPlan': case 'billClear': case 'voice': case 'returnPlan': case 'returnClear':
+      followup.modify(db,state,x);break;
+    case 'priceBatch': {
+      requireTrue(x.checked===true && Array.isArray(x.rows) && x.rows.length>0 && x.rows.length<=100 &&
+        Reflect.ownKeys(x.rows).length===x.rows.length+1);
+      // Check the complete batch again under the owner's write transaction.
+      const check=intake.preview({rows:x.rows,skipped:0},state,supports,checkPriceRow);
+      requireTrue(!check.skipped && check.rows.length===x.rows.length,'RATE');
+      for(const {flavor,size,base,extras} of check.rows){
+        addLabel(state,'menu',flavor,true);
+        for (const item of extras) addLabel(state,'addon',item.name,true);
+        const rate={flavor,size,base,extras,free:0,per:0,recipe:[]};
+        const updated=context(state);
+        math.validateRate(rate,updated.flavors,sizes,updated.options);
+        catalog.push(rate);
+      }
+      break;
+    }
     case 'starter': {
       const rate=support.starterRate(x);
       requireTrue(!catalog.some(r=>sameMenu(r,rate)),'RATE');
@@ -291,7 +318,7 @@ function modify(db,state,x,at) {
   }
 }
 
-function report({data,revision},at){
+function report({data,revision},at,db){
   const today=at.slice(0,10);
   const byMonth=new Map();
   function totals(day){
@@ -312,7 +339,7 @@ function report({data,revision},at){
     const m=totals(s.day);m.pairs++;m.before+=s.before;m.after+=s.after;m.saved+=s.before-s.after;
   }
   const ctx=context(data);
-  const view={...ledger.report(data),custom:{...choices,menus:data.menus,addons:data.addons},
+  const view={...ledger.report(data),growth:followup.report(db,data),custom:{...choices,menus:data.menus,addons:data.addons},
     revision,today,now:at.slice(11),flavors:ctx.flavors,sizes,orders,samples:data.samples.slice().reverse(),
     months:[...byMonth.values()].sort((a,b)=>b.month.localeCompare(a.month)),
     changes:data.changes.slice().reverse(),cancelled:data.cancelled.map(dated).reverse(),catalog:data.catalog,
@@ -356,13 +383,14 @@ function access(dir,valid,write,fn){
 }
 function persist(db,state,operation){
   const data=verify(state.data);
+  followup.prune(db,data,operation);
   if(['cancel','delete','forget','restore'].includes(operation)||empty(data))support.pruneNotes(db,data.orders);
   // Keep a v2-only shop usable in older installations until a new feature is saved.
   const old=Object.keys(extras()).every(key=>!data[key].length);
   const disk=old?Object.fromEntries(Object.keys(legacy()).map(k=>[k,k==='version'?2:data[k]])):data;
   const body=JSON.stringify(disk);
   // Leave room for deletion, cancellation and the encrypted backup envelope.
-  const reserve=['sent','cash','cost','label','sample','add','rate','starter','edit'].includes(operation)?65536:0;
+  const reserve=['sent','cash','cost','label','sample','add','rate','starter','priceBatch','edit'].includes(operation)?65536:0;
   requireTrue(body.length<8000000-reserve&&Buffer.byteLength(body)<8*1024*1024-1024-reserve,'FULL');
   const result=db.prepare('UPDATE shop SET body=?,revision=? WHERE id=1 AND revision=?')
     .run(body,randomUUID(),state.revision);
@@ -385,7 +413,7 @@ function shopBook(dir,x,valid,now=new Date()){
       modify(db,state.data,x,at);
       state=persist(db,state,x.op);
     }
-    const view=report(state,at);
+    const view=report(state,at,db);
     if(x.op==='recall')view.serviceNote=support.recall(db,x.code);
     if(x.op==='calc'){
       const {flavor,size,count,letters,extras}=x;
@@ -421,7 +449,24 @@ function importCopy(dir,revision,payload,valid){
     reviewCopy(payload);
     const next=Math.max(state.data.next,payload.data.next);
     state.data={...verify(payload.data,true),next};
-    return report(persist(db,state,'restore'),stamp(new Date()));
+    return report(persist(db,state,'restore'),stamp(new Date()),db);
   });
 }
-module.exports={shopBook,exportCopy,reviewCopy,importCopy,keyOK};
+function checkPriceRow({flavor,size,base,extras}) {
+  // Names and remaining slots are checked separately in intake.preview.
+  try {
+    return math.validateRate({flavor,size,base,extras,free:0,per:0,recipe:[]},[flavor],sizes,extras.map(e=>e.name));
+  } catch(e) {
+    if (e.code==='RATE') return false;
+    throw e;
+  }
+}
+function previewPrices(dir,revision,parsed,valid) {
+  return access(dir,valid,false,(state,db)=>{
+    requireTrue(state.revision===revision,'STALE');
+    const view=report(state,stamp(new Date()),db);
+    view.pricePreview=intake.preview(parsed,state.data,supports,checkPriceRow);
+    return view;
+  });
+}
+module.exports={shopBook,exportCopy,reviewCopy,importCopy,keyOK,previewPrices};

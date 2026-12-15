@@ -1185,9 +1185,14 @@ function createShopBook(host) {
     voidSent: { ...LEDGER_ERR, VALUE: VOID_ERR, QUOTE: VOID_ERR },
     cash: LEDGER_ERR,
     cost: LEDGER_ERR,
-    label: { VALUE: LEDGER_ERR.VALUE, OPTION: LEDGER_ERR.VALUE, FULL: '메뉴 32개, 옵션 12개 한도에 도달했습니다. 필요 없는 항목을 삭제한 뒤 다시 저장하세요.' },
+    label: { VALUE: LEDGER_ERR.VALUE, OPTION: LEDGER_ERR.VALUE, FULL: '메뉴 100개, 옵션 12개 한도에 도달했습니다. 필요 없는 항목을 삭제한 뒤 다시 저장하세요.' },
     dropLabel: { VALUE: USED_ERR, OPTION: USED_ERR },
-    starter: { VALUE: LEDGER_ERR.VALUE, FULL: '메뉴 32개, 옵션 12개 한도에 도달했습니다. 필요 없는 항목을 삭제한 뒤 다시 저장하세요.', RATE: '이미 있는 메뉴는 덮지 않아요. 최신 내용 새로고침 뒤 다시 확인해 주세요.' }
+    starter: { VALUE: LEDGER_ERR.VALUE, FULL: '메뉴 100개, 옵션 12개 한도에 도달했습니다. 필요 없는 항목을 삭제한 뒤 다시 저장하세요.', RATE: '이미 있는 메뉴는 덮지 않아요. 최신 내용 새로고침 뒤 다시 확인해 주세요.' },
+    pricePreview: { VALUE: LEDGER_ERR.VALUE },
+    priceBatch: { VALUE: LEDGER_ERR.VALUE, FULL: '메뉴 100개, 옵션 12개 한도에 도달했습니다. 필요 없는 항목을 삭제한 뒤 다시 저장하세요.', RATE: '이미 있는 메뉴는 덮지 않아요. 최신 내용 새로고침 뒤 다시 확인해 주세요.' },
+    voice: { VALUE: LEDGER_ERR.VALUE },
+    billPlan: { VALUE: LEDGER_ERR.VALUE, QUOTE: LEDGER_ERR.QUOTE, NOT_FOUND: LEDGER_ERR.NOT_FOUND },
+    returnPlan: { VALUE: LEDGER_ERR.VALUE }
   };
   const F = { day: '픽업 날짜', time: '픽업 시각', flavor: '상품 또는 맛', size: '크기 또는 구분', count: '수량', minutes: '준비 시간', lettering: '레터링' };
   const KEYS = ['day', 'time', 'flavor', 'size', 'count', 'minutes', 'lettering'];
@@ -1195,7 +1200,7 @@ function createShopBook(host) {
   // 단골 메모는 정해진 가벼운 항목만 고른다. 자유 글은 받지 않는다.
   const MEMO = { prefs: ['간단한 안내', '자세한 안내', '포장 최소화', '선물용 포장'], cauts: ['문구 재확인', '시간 재확인', '옵션 재확인', '수량 재확인'] };
   const PAGE = 20;
-  const READS = ['read', 'calc', 'backup', 'inspect', 'quotePdf'];
+  const READS = ['read', 'calc', 'backup', 'inspect', 'quotePdf', 'pricePreview'];
   const gid = 'sbo' + Math.random().toString(36).slice(2, 8);
   let cid = 0;
   let view = null, busy = false, autoTried = false, epoch = 0, backTo = 0;
@@ -1400,8 +1405,14 @@ function createShopBook(host) {
     if (disposed || status.hidden) return;
     if (!statusBtn.hidden && !statusBtn.disabled) statusBtn.focus(); else status.focus();
   }
-  function lockAll() { root.querySelectorAll('button, input, select').forEach((n) => { n.disabled = true; }); }
-  function clean(d, withNote) {
+  // 여러 줄 입력칸은 잠그기 전 상태를 기억했다가 요청이 끝나면 그대로 되돌린다.
+  const lockedText = new Map();
+  function lockAll() {
+    root.querySelectorAll('textarea').forEach((n) => { if (!lockedText.has(n)) lockedText.set(n, n.disabled); });
+    root.querySelectorAll('button, input, select, textarea').forEach((n) => { n.disabled = true; });
+  }
+  function freeText() { lockedText.forEach((was, n) => { n.disabled = was; }); lockedText.clear(); }
+  function clean(d, withNote, withPrice) {
     if (!d || typeof d !== 'object' || typeof d.revision !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(String(d.today))) return null;
     // 단골 메모는 메모 보기 응답에서만 받고, 정해진 항목이 아니거나 겹치면 버린다.
     const memoList = (v, list) => (Array.isArray(v) && v.length <= list.length && new Set(v).size === v.length && v.every((x) => list.includes(x)) ? v.slice() : null);
@@ -1414,6 +1425,21 @@ function createShopBook(host) {
     // 장부 필드가 없는 응답에서도 화면이 멈추지 않도록 빈 값으로 받는다.
     const zero = (x) => (Number.isSafeInteger(x) && x >= 0 ? x : 0);
     const custom = obj(d.custom) || {}, insight = obj(d.insight) || {};
+    // 말투, 지급 계획, 재주문일은 형식이 맞는 값만 받고 없으면 설정 없음으로 본다.
+    const grow = obj(d.growth) || {}, gv = obj(grow.voice) || {};
+    const upto = (x, n) => (Number.isInteger(x) && x >= 0 && x <= n ? x : 0);
+    const wonOk = (x) => Number.isSafeInteger(x) && x >= 0;
+    const growth = {
+      voice: { hello: upto(gv.hello, 3), end: upto(gv.end, 3), ask: upto(gv.ask, 2) },
+      bills: arr(grow.bills, (b) => obj(b) && str(b.id) && Number.isSafeInteger(b.seq) && wonOk(b.deposit) && (b.deposit ? realDate(b.first) : b.first === '') && realDate(b.final)),
+      returns: arr(grow.returns, (r) => obj(r) && str(r.id) && realDate(r.day))
+    };
+    // 가격표 미리보기는 미리보기 요청의 응답에서만 받는다.
+    const pp = withPrice ? obj(d.pricePreview) : null;
+    const pricePreview = pp ? {
+      skipped: zero(pp.skipped),
+      rows: arr(pp.rows, (r) => obj(r) && Number.isSafeInteger(r.line) && str(r.flavor) && str(r.size) && wonOk(r.base) && Array.isArray(r.extras) && r.extras.every((x) => obj(x) && str(x.name) && wonOk(x.price)))
+    } : null;
     // 공방 작업 계산이 실패하면 work는 null로 오고, 기존 화면은 그대로 쓴다.
     const w = obj(d.work);
     const work = w ? {
@@ -1439,7 +1465,8 @@ function createShopBook(host) {
       insight: { edits: zero(insight.edits), fields: arr(insight.fields, (f) => f && str(f.key) && Number.isSafeInteger(f.count)), timed: zero(insight.timed), minutes: zero(insight.minutes) },
       custom: Object.fromEntries(['menus', 'addons', 'menuFirst', 'menuLast', 'addonFirst', 'addonLast'].map((k) => [k, arr(custom[k], str)])),
       empty: d.empty === true, estimate: obj(d.estimate), recovery: obj(d.recovery), work,
-      serviceNote: sp && sc ? { preferences: sp, cautions: sc } : null
+      serviceNote: sp && sc ? { preferences: sp, cautions: sc } : null,
+      growth, pricePreview
     };
   }
   function wipe() {
@@ -1450,11 +1477,12 @@ function createShopBook(host) {
     [fFlavor, fSize, monthSel].forEach((s) => { s.replaceChildren(); delete s.dataset.key; });
     [askBox, listBox, listPager, previewBox, lookBox, forgetBox, memoView, sampleList, samplePager].forEach((n) => n.replaceChildren());
     priceDesk.wipe(); dayDesk.wipe(); moneyDesk.wipe(); closeDesk.wipe(); workDesk.wipe(); learnDesk.wipe();
+    growDesks.forEach((d) => d.wipe());
     clockBox.hidden = true; clockText.textContent = ''; autoAt = 0; autoDay = ''; typed.clear();
   }
   function dispose() { stopClock(); epoch += 1; busy = false; root.removeAttribute('aria-busy'); holdSource(false); wipe(); say(''); }
   // 가상 연습 중에는 실제 장부를 자동으로 다시 읽지 않는다.
-  function reload() { if (!disposed && !learnDesk.practicing() && ([secBook, secLink, secCmp].some((d) => d.open) || priceDesk.open() || dayDesk.open() || moneyDesk.open() || closeDesk.open() || workDesk.open() || learnDesk.open())) ensureLoad(); }
+  function reload() { if (!disposed && !learnDesk.practicing() && ([secBook, secLink, secCmp].some((d) => d.open) || priceDesk.open() || dayDesk.open() || moneyDesk.open() || closeDesk.open() || workDesk.open() || learnDesk.open() || growDesks.some((d) => d.open()))) ensureLoad(); }
   // 매장 PC 달력 기준으로 지금 날짜와 시각을 읽는다.
   function pcNow() {
     const d = new Date();
@@ -1470,7 +1498,7 @@ function createShopBook(host) {
   function calm() {
     if (!view || busy || disposed || document.visibilityState !== 'visible' || learnDesk.practicing()) return false;
     if (editing || preview || pendDel || pendForget || pendSample || ask || !codeNote.hidden) return false;
-    if ([priceDesk, moneyDesk, closeDesk].some((d) => d.open()) || dayDesk.keep()) return false;
+    if ([priceDesk, moneyDesk, closeDesk, ...growDesks].some((d) => d.open()) || dayDesk.keep()) return false;
     if (codeIn.value || lookup || linkMode !== 'none' || [fDay, fTime, fCount, fMin, sBefore, sAfter].some((n) => n.value) || fFlavor.value || fSize.value || fLet.checked) return false;
     for (const [n, rev] of typed) if (!n.isConnected || rev !== view.revision) typed.delete(n);
     if ([...typed.keys()].some((n) => (n.type === 'checkbox' || n.type === 'radio' ? n.checked : n.value))) return false;
@@ -1519,11 +1547,12 @@ function createShopBook(host) {
     if (code === 'STALE' || code === 'NOT_FOUND') {
       dropCode(); view = null; autoTried = true; preview = null; pendDel = pendForget = pendSample = ask = null;
       moneyDesk.wipe(); closeDesk.wipe();
+      growDesks.forEach((d) => d.wipe());
       if (editing) clearForm();
       resetChoice(); lookup = ''; lookPage = 0;
     }
     // 입력이나 파일 문제는 다시 읽어도 풀리지 않으므로 새로고침을 권하지 않는다. 스스로 취소한 백업은 오류로 강조하지 않는다.
-    say(msg, code !== 'BACKUP_CANCEL' && code !== 'PDF_CANCEL', !['VALUE', 'CONSENT', 'FULL', 'RATE', 'NO_PRICE', 'OPTION', 'QUOTE', 'BACKUP_OPEN', 'BACKUP_SAVE', 'BACKUP_CANCEL', 'EXPIRED', 'PDF_CANCEL', 'PDF_LOGO', 'PDF_INPUT', 'PDF_SAVE'].includes(code) || (op === 'starter' && code === 'RATE'));
+    say(msg, code !== 'BACKUP_CANCEL' && code !== 'PDF_CANCEL', !['VALUE', 'CONSENT', 'FULL', 'RATE', 'NO_PRICE', 'OPTION', 'QUOTE', 'BACKUP_OPEN', 'BACKUP_SAVE', 'BACKUP_CANCEL', 'EXPIRED', 'PDF_CANCEL', 'PDF_LOGO', 'PDF_INPUT', 'PDF_SAVE'].includes(code) || (['starter', 'priceBatch'].includes(op) && code === 'RATE'));
   }
   async function run(input, done, auto) {
     if (disposed) { dispose(); return; }
@@ -1537,15 +1566,15 @@ function createShopBook(host) {
     busy = input.op; root.setAttribute('aria-busy', 'true'); lockAll();
     let res = null;
     try { res = await call('shopBook', input); } catch (e) { res = null; }
-    busy = false; root.removeAttribute('aria-busy'); holdSource(false);
+    busy = false; root.removeAttribute('aria-busy'); holdSource(false); freeText();
     if (disposed) { dispose(); return; }
-    const data = res && res.ok === true ? clean(res.data, input.op === 'recall') : null;
+    const data = res && res.ok === true ? clean(res.data, input.op === 'recall', input.op === 'pricePreview') : null;
     if (ep !== epoch) {
       // reset·invalidate 뒤 늦은 응답은 성공 안내·발급 코드·실패 처리를 모두 버린다. 계정이 바뀐 응답만은 epoch와 무관하게 개인 내용을 모두 비운다.
       if (res && res.ok === false && res.code === 'AUTH_CHANGED') { fail(res); renderAll(); return; }
       // 비워지지 않은 같은 회원 화면이면 최신 보기만 조용히 받고, 무효화된 첫 자동 조회는 자동 조회 기회를 한 번 되살려 다시 읽는다.
       // 늦게 온 견적 결과와 복구 토큰은 화면에 남기지 않는다.
-      if (view && data) { followToday(data); view = { ...data, estimate: null, recovery: null, serviceNote: null }; pendDel = pendForget = pendSample = ask = null; if (preview && preview.rev !== view.revision) preview = null; dropStaleEdit(); }
+      if (view && data) { followToday(data); view = { ...data, estimate: null, recovery: null, serviceNote: null, pricePreview: null }; pendDel = pendForget = pendSample = ask = null; if (preview && preview.rev !== view.revision) preview = null; dropStaleEdit(); }
       else if (auto && !view) autoTried = false;
       renderAll(); reload(); return;
     }
@@ -1554,6 +1583,8 @@ function createShopBook(host) {
     if (preview && preview.rev !== view.revision) preview = null;
     if (!READS.includes(input.op)) dropCode();
     if (done) done();
+    // 가격표 미리보기는 성공 콜백에서만 쓰고 화면 값에는 남기지 않는다.
+    if (view) view.pricePreview = null;
     const lost = dropStaleEdit();
     renderAll();
     if (lost) { dropCode(); say(ERR.STALE, true, true); focusStatus(); }
@@ -2031,7 +2062,254 @@ function createShopBook(host) {
     rows.slice(samplePage * PAGE, samplePage * PAGE + PAGE).forEach((s) => sampleList.append(sampleRow(s)));
     samplePager.append(...pagerBtns(rows.length, samplePage, (p) => { samplePage = p; pendSample = null; renderAll(); }));
   }
-function createPriceDesk() {
+  function createIntakeDesk() {
+    const M = {
+      lead: '엑셀 xlsx 첫 시트와 CSV는 파일 고르기로, 가격표는 붙여넣기로 100줄까지 메뉴, 크기, 옵션만 불러와요.',
+      how: '한 줄에 메뉴, 크기, 기본가, 옵션, 추가금 순서로 적어요. 예: 딸기,1호,42000,토퍼,1000 크기가 없으면 기본으로 넣어요.',
+      size: '엑셀 xlsx는 4MB, CSV는 256KB, 사진은 8MB까지 한 번에 한 개만 넣어요. 사진 글자 읽기는 Windows 한국어 글자 인식에서만 돼요.',
+      skip: '수식, 중복, 기존 단가, 애매한 줄은 건너뛰어요.',
+      check: '원본을 대조해 주세요. 파일과 원문은 저장하지 않고, 문구비와 재료는 비워 둬요.',
+      need: '문구비와 재료는 필요하면 등록한 뒤 가격과 재료 설정에서 직접 넣어 주세요.',
+      backup: '파일, 원문, 입력 칸은 남기지 않고 등록한 가격표는 장부 백업에 함께 들어가요.',
+      agree: '원본과 한 줄씩 대조했어요.',
+      file: 'xlsx, CSV, PNG, JPEG 파일 한 개만 정해진 용량 안에서 넣을 수 있어요.',
+      hasText: '입력칸에 글이 있어 사진을 받지 않았어요. 글을 비운 뒤 다시 넣어 주세요.',
+      reading: '사진에서 글자를 읽는 중이에요.',
+      ocrDone: '사진 글자를 입력칸에 넣었어요. 잘못 읽은 곳을 고친 뒤 불러오기를 눌러 주세요.',
+      ocrNo: '이 PC에서는 사진 글자 읽기를 쓸 수 없어요. 가격표를 직접 붙여넣어 주세요.',
+      ocrBad: '사진에서 글자를 읽지 못했어요. 가격표를 직접 붙여넣어 주세요.',
+      ready: '파일을 골랐어요. 불러오기를 눌러 미리 확인해 주세요.',
+      long: '글이 너무 길어요. 100줄 안으로 나눠서 넣어 주세요.',
+      late: '입력이 바뀌어 늦게 온 결과는 넣지 않았어요. 다시 불러와 주세요.',
+      none: '등록할 수 있는 줄이 없어요. 수식, 중복, 기존 단가, 애매한 줄은 건너뛰어요.',
+      stale: '장부가 바뀌어 미리보기를 닫았어요. 다시 불러와 대조해 주세요.',
+      editFile: '원본 파일을 고친 뒤 다시 골라 주세요.',
+      done: '선택 메뉴를 등록했어요.'
+    };
+    // 가격표 미리보기는 공통 안내가 먼저 있어도 형식 오류만 전용 안내로 덮고, 나머지 정해진 안내는 그대로 둔다.
+    OP_ERR.pricePreview = { ...(OP_ERR.pricePreview || {}), VALUE: '불러올 수 있는 형식이 아니에요. 엑셀 xlsx 첫 시트, CSV, 붙여넣은 글을 확인해 주세요.' };
+    if (!OP_ERR.priceBatch) OP_ERR.priceBatch = { VALUE: LEDGER_ERR.VALUE, OPTION: LEDGER_ERR.OPTION, FULL: '메뉴 100개, 옵션 12개 한도에 도달했습니다. 필요 없는 항목을 삭제한 뒤 다시 저장하세요.', RATE: '이미 있는 메뉴는 덮지 않아요. 최신 내용 새로고침 뒤 다시 확인해 주세요.' };
+    if (!READS.includes('pricePreview')) READS.push('pricePreview');
+    const MAX_TEXT = 12000, CAP = { xlsx: 4 * 1048576, csv: 256 * 1024, img: 8 * 1048576 };
+    let gen = 0, job = null, src = null, fromOcr = false, pv = null, drawn = null, boxes = [];
+
+    const [sec, pane] = section('intake', '가격표 한꺼번에 등록');
+    pane.classList.add('sgintake');
+    const fileIn = field('input', 'file');
+    fileIn.accept = '.xlsx,.csv,.png,.jpg,.jpeg,image/png,image/jpeg';
+    const txt = field('textarea');
+    txt.rows = 6; txt.wrap = 'off'; txt.spellcheck = false; txt.placeholder = '딸기,1호,42000,토퍼,1000';
+    const fileInfo = note('', 'sbo-note sgintake-file');
+    const msg = note('', 'sbo-note sgintake-msg');
+    msg.tabIndex = -1; msg.setAttribute('role', 'status'); msg.setAttribute('aria-live', 'polite');
+    const loadBtn = mkBtn('불러오기', 'sbo-primary');
+    const pvBox = mk('div', 'sgintake-pv'), pvHead = mk('p', 'sbo-h', '불러온 메뉴 대조'), count = note('', 'sbo-note sgintake-count');
+    pvHead.tabIndex = -1;
+    const list = mk('ul', 'sgintake-list');
+    const allBtn = mkBtn('모두 선택'), noneBtn = mkBtn('모두 해제');
+    const [agreeLab, agreeBox] = check(M.agree);
+    const saveBtn = mkBtn('선택 등록', 'sbo-primary'), editBtn = mkBtn('수정'), cancelBtn = mkBtn('취소');
+    pvBox.append(pvHead, count, note(M.check), acts(allBtn, noneBtn), list, agreeLab, acts(saveBtn, editBtn, cancelBtn));
+    pvBox.hidden = true; fileInfo.hidden = true;
+    const pickLab = lab('엑셀 xlsx, CSV, 사진 파일 고르기', fileIn);
+    pickLab.classList.add('sgintake-pick');
+    const help = mk('details', 'sgintake-help');
+    help.append(mk('summary', '', '도움말'), note(M.how), note(M.size), note(M.skip), note(M.need), note(M.backup));
+    pane.append(note(M.lead), pickLab, fileInfo, lab('가격표 붙여넣기', txt), acts(loadBtn), msg, help, pvBox);
+    root.insertBefore(sec, secBook);
+
+    const tell = (t) => { msg.textContent = t || ''; };
+    const won = (n) => `${n.toLocaleString('ko-KR')}원`;
+    const okInt = (x, a, b) => Number.isSafeInteger(x) && x >= a && x <= b;
+    const okName = (s) => typeof s === 'string' && !!s.trim() && s.length <= 60;
+    const idle = () => !!view && !busy && !job && !disposed;
+    function magic(kind, b) {
+      if (kind === 'xlsx') return b.length > 4 && b[0] === 0x50 && b[1] === 0x4b && b[2] === 0x03 && b[3] === 0x04;
+      if (kind === 'img') return (b.length > 8 && b[0] === 0x89 && b[1] === 0x50 && b[2] === 0x4e && b[3] === 0x47) || (b.length > 3 && b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff);
+      return b.length > 0;
+    }
+    // 장부가 돌려준 미리보기는 정해진 모양만 받고, 하나라도 어긋나면 통째로 버린다.
+    function takePv(p) {
+      if (!p || typeof p !== 'object' || !Array.isArray(p.rows) || p.rows.length > 100 || !okInt(p.skipped, 0, 1e6)) return null;
+      const rows = [];
+      for (const r of p.rows) {
+        if (!r || !okInt(r.line, 1, 1e6) || !okName(r.flavor) || typeof r.size !== 'string' || r.size.length > 60 || !okInt(r.base, 0, 100000000) || !Array.isArray(r.extras) || r.extras.length > 12) return null;
+        const extras = [];
+        for (const e of r.extras) {
+          if (!e || !okName(e.name) || !okInt(e.price, 0, 10000000)) return null;
+          extras.push({ name: e.name, price: e.price });
+        }
+        rows.push({ line: r.line, flavor: r.flavor, size: r.size, base: r.base, extras });
+      }
+      return { rows, skipped: p.skipped };
+    }
+    function dropPv() { pv = null; drawn = null; boxes = []; list.replaceChildren(); agreeBox.checked = false; pvBox.hidden = true; }
+    function drawPv() {
+      list.replaceChildren(); boxes = []; drawn = pv;
+      pvBox.hidden = !pv;
+      if (!pv) return;
+      const cur = pv;
+      cur.rows.forEach((r, i) => {
+        const extra = r.extras.map((e) => `옵션 ${e.name} 추가금 ${won(e.price)}`).join(', ');
+        const full = `${r.line}번째 줄, ${r.flavor}, ${r.size || '기본'}, 기본가 ${won(r.base)}${extra ? `, ${extra}` : ''}`;
+        const [l, box] = check(full);
+        // 화면에는 금액을 오른쪽 열로 맞춰 나누고, 읽어 주는 이름은 한 문장 그대로 둔다.
+        box.setAttribute('aria-label', full);
+        l.querySelector('span').replaceChildren(
+          mk('span', 'sgintake-line', `${r.line}번째 줄`),
+          mk('span', 'sgintake-name', `${r.flavor}, ${r.size || '기본'}`),
+          mk('span', 'sgintake-cost', `기본가 ${won(r.base)}`),
+          ...r.extras.flatMap((e) => [mk('span', 'sgintake-opt', `옵션 ${e.name}`), mk('span', 'sgintake-add', `추가금 ${won(e.price)}`)])
+        );
+        box.checked = cur.on[i];
+        on(box, 'change', () => { cur.on[i] = box.checked; agreeBox.checked = false; syncPv(); });
+        boxes.push(box);
+        const li = mk('li', 'sgintake-row');
+        li.append(l); list.append(li);
+      });
+    }
+    function syncPv() {
+      if (!pv) return;
+      const ok = idle(), n = pv.on.filter(Boolean).length;
+      count.textContent = `${pv.rows.length}줄 중 ${n}줄 선택, 건너뛴 줄 ${pv.skipped}줄`;
+      boxes.forEach((b) => { b.disabled = !ok; });
+      [allBtn, noneBtn, editBtn, cancelBtn, agreeBox].forEach((b) => { b.disabled = !ok; });
+      saveBtn.disabled = !ok || !agreeBox.checked || !n;
+    }
+    function render() {
+      if (view && view.pricePreview != null) view.pricePreview = null;
+      if (pv && (!view || pv.rev !== view.revision)) { dropPv(); tell(M.stale); }
+      const ok = idle();
+      fileIn.disabled = !ok;
+      txt.readOnly = !!job;
+      loadBtn.disabled = !ok || !(src || txt.value.trim());
+      fileInfo.hidden = !src;
+      fileInfo.textContent = src ? `고른 파일: ${src.name}` : '';
+      if (drawn !== pv) drawPv();
+      syncPv();
+    }
+    function wipe() {
+      gen += 1; job = null; src = null; fromOcr = false;
+      txt.value = ''; txt.readOnly = false; fileIn.value = '';
+      dropPv(); tell('');
+      fileInfo.hidden = true; fileInfo.textContent = '';
+    }
+
+    async function pickFile() {
+      const f = fileIn.files && fileIn.files[0];
+      // 같은 파일을 다시 골라도 바뀜이 잡히도록 바로 비운다.
+      fileIn.value = '';
+      if (!f || disposed) return;
+      if (!view || busy || job) { say(T.busy); return; }
+      const name = String(f.name || ''), ep = epoch;
+      const kind = /\.xlsx$/i.test(name) ? 'xlsx' : /\.csv$/i.test(name) ? 'csv'
+        : /\.(png|jpe?g)$/i.test(name) || /^image\/(png|jpeg)$/.test(f.type) ? 'img' : '';
+      gen += 1; src = null; dropPv(); tell('');
+      if (!kind || f.size <= 0 || f.size > CAP[kind]) { tell(M.file); render(); return; }
+      if (kind === 'img' && txt.value.trim()) { tell(M.hasText); render(); return; }
+      const g = gen, mine = {};
+      job = mine;
+      if (kind === 'img') tell(M.reading);
+      render();
+      const alive = () => !disposed && g === gen && ep === epoch && job === mine;
+      const lost = () => { if (job === mine) { job = null; tell(M.late); render(); } };
+      let bytes = null;
+      try { bytes = new Uint8Array(await f.arrayBuffer()); } catch (e) { bytes = null; }
+      if (!alive()) { lost(); return; }
+      if (!bytes || !magic(kind, bytes)) { job = null; tell(M.file); render(); return; }
+      if (kind !== 'img') { job = null; src = { kind, bytes, name }; tell(M.ready); render(); return; }
+      let res = null;
+      try { res = await call('chatOcr', { bytes }); } catch (e) { res = null; }
+      if (!alive()) { lost(); return; }
+      job = null;
+      const got = res && res.ok === true && res.data && typeof res.data.text === 'string' ? res.data.text.trim() : '';
+      if (!got) { tell(res && res.ok === false && res.code === 'OCR_UNSUPPORTED' ? M.ocrNo : M.ocrBad); render(); return; }
+      if (got.length > MAX_TEXT) { tell(M.long); render(); return; }
+      txt.value = got; fromOcr = true;
+      tell(M.ocrDone); render(); txt.focus();
+    }
+    async function load() {
+      if (!view || disposed) return;
+      if (busy || job) { say(T.busy); return; }
+      gen += 1; dropPv(); tell('');
+      let source = null;
+      if (src) source = { kind: src.kind, bytes: src.bytes };
+      else {
+        const t = txt.value.trim();
+        if (!t) { render(); return; }
+        if (t.length > MAX_TEXT) { tell(M.long); render(); return; }
+        source = { kind: fromOcr ? 'ocr' : 'text', text: t };
+      }
+      const g = gen;
+      let got = false;
+      await run({ op: 'pricePreview', revision: view.revision, source }, () => {
+        const raw = view.pricePreview;
+        view.pricePreview = null;
+        // 기다리는 동안 접거나 계정이 바뀌어 비워졌으면 결과를 조용히 버린다.
+        if (g !== gen) return;
+        const p = takePv(raw);
+        if (!p || !p.rows.length) { tell(M.none); return; }
+        pv = { ...p, rev: view.revision, on: p.rows.map(() => true) };
+        got = true;
+        tell(`${p.rows.length}줄을 불러왔어요. 원본을 대조해 주세요.`);
+      });
+      if (got && pv && !disposed) pvHead.focus();
+    }
+    async function save() {
+      if (!pv || !view || disposed) return;
+      if (busy || job) { say(T.busy); return; }
+      if (pv.rev !== view.revision) { dropPv(); tell(M.stale); render(); return; }
+      if (!agreeBox.checked) return;
+      const cur = pv, g = gen;
+      const rows = cur.rows.filter((r, i) => cur.on[i]).map((r) => ({ line: r.line, flavor: r.flavor, size: r.size, base: r.base, extras: r.extras.map((e) => ({ name: e.name, price: e.price })) }));
+      if (!rows.length) return;
+      // 결과와 상관없이 다시 등록하려면 새로 불러와 대조하도록 미리보기와 확인을 먼저 걷는다.
+      dropPv(); tell('');
+      let ok = false;
+      await run({ op: 'priceBatch', revision: cur.rev, rows, checked: true }, () => { ok = g === gen; if (ok) tell(M.done); });
+      if (ok && !disposed) msg.focus();
+    }
+    function setAll(v) {
+      if (!pv) return;
+      pv.on.fill(v); agreeBox.checked = false;
+      boxes.forEach((b) => { b.checked = v; });
+      syncPv();
+    }
+
+    on(fileIn, 'change', pickFile);
+    // 전체를 골라 바꾸는 입력은 사진에서 읽은 글이 아니므로 사진 표시를 푼다.
+    on(txt, 'beforeinput', () => {
+      if (!job && fromOcr && txt.selectionStart === 0 && txt.selectionEnd === txt.value.length) fromOcr = false;
+    });
+    on(txt, 'input', () => {
+      if (job) return;
+      gen += 1; src = null; dropPv(); tell('');
+      if (!txt.value.trim()) fromOcr = false;
+      render();
+    });
+    on(loadBtn, 'click', load);
+    on(saveBtn, 'click', save);
+    on(agreeBox, 'change', syncPv);
+    on(allBtn, 'click', () => setAll(true));
+    on(noneBtn, 'click', () => setAll(false));
+    on(editBtn, 'click', () => {
+      const wasFile = !!src;
+      dropPv(); tell(wasFile ? M.editFile : ''); render();
+      const t = wasFile ? fileIn : txt;
+      if (!t.disabled) t.focus();
+    });
+    on(cancelBtn, 'click', () => {
+      dropPv(); tell(''); render();
+      if (!loadBtn.disabled) loadBtn.focus();
+    });
+    // 접으면 저장하지 않은 원문과 미리보기, 손으로 바꾼 칸 기록을 남기지 않고 진행 중이던 읽기 결과도 버린다. 토글 이벤트는 늦게 오거나 하나로 합쳐질 수 있어 올 때마다 비운다.
+    on(sec, 'toggle', () => {
+      wipe();
+      typed.forEach((_, n) => { if (pane.contains(n)) typed.delete(n); });
+    });
+    return { render, wipe, open: () => sec.open };
+  }
+  function createPriceDesk() {
   const S = {
     base: '상품 또는 맛, 크기 또는 구분 단위 개당 기본가(원)', free: '레터링 무료 글자 수', per: '초과 글자당 요금(원)',
     opts: '선택한 고정 옵션 요금', ings: '재료명 단위 개당 양(정수)',
@@ -2790,7 +3068,222 @@ function createPriceDesk() {
   return { render, wipe, offer, open, forget, pdfErr };
 }
 
-function createDayDesk() {
+  // 웹 견적 이어하기: 복사한 한 줄을 이 화면에서만 다시 계산하고, 장부와 앱 어디에도 저장하거나 보내지 않는다.
+  function createWebDesk() {
+    const W = {
+      lead: '복사한 웹 견적의 상품, 단가, 옵션, 수량, 합계를 다시 계산해요.',
+      warn: '장부 저장, 자동 전달 없이 복사해 직접 답장해요.',
+      hint: '웹 견적에서 복사한 한 줄을 칸에 붙여넣고 견적 확인하기를 눌러 주세요.',
+      bad: '형식 오류나 빈 항목은 직접 확인해 주세요.',
+      loaded: '견적을 다시 계산했어요. 금액을 확인한 뒤 답장을 복사해 주세요.',
+      other: '다른 견적이라 이전 확인을 풀었어요. 다시 확인해 주세요.',
+      changed: '원문이 바뀌어 이전 결과와 복사를 비웠어요. 다시 견적 확인하기를 눌러 주세요.',
+      again: '장부가 새로 바뀌어 확인을 풀었어요. 단가를 다시 대조해 주세요.',
+      agree: '가상 견적이며 단가는 직접 넣은 값이고 장부 가격이 아님을 확인했어요.',
+      extra: '배송비 같은 부가 비용은 합계에 넣지 않았어요. 따로 확인해 주세요.',
+      noView: '장부를 불러오면 같은 상품과 크기의 단가를 참고로 보여 드려요.',
+      noRef: '장부에 같은 상품과 크기가 없어 단가를 비교하지 않았어요. 장부에 쓰려면 가격과 재료 설정에서 직접 추가해 주세요.',
+      copied: '답장용 견적을 복사했어요.',
+      manual: '자동 복사가 막혔어요. 선택된 답장을 Ctrl+C로 복사해 주세요.'
+    };
+    const HEAD = 'SOLIO-QUOTE-1 ';
+    const WKEYS = ['industry', 'product', 'price', 'quantity', 'option', 'extra'];
+    const NAME = { cake: '케이크', flower: '꽃', nail: '네일', photo: '사진', cup: '각인컵' };
+    const MAX = 9999999;
+    // 제어 문자와 방향 바꿈 문자, 보이지 않는 서식 문자는 받지 않는다.
+    const BAD = /[\u0000-\u001f\u007f-\u009f\u00ad\u061c\u180e\u200b-\u200f\u2028-\u202e\u2060-\u206f\ufeff\ufff9-\ufffb]/;
+    const fmt = (n) => n.toLocaleString('ko-KR');
+    const wInt = (v, a, b) => { const s = String(v == null ? '' : v).trim(); if (!/^\d{1,7}$/.test(s)) return null; const n = Number(s); return n >= a && n <= b ? n : null; };
+    const wNum = (x, a, b) => Number.isSafeInteger(x) && x >= a && x <= b;
+    const wTxt = (x) => typeof x === 'string' && !BAD.test(x) && x.trim().length <= 60;
+
+    const [sec, pane] = section('sgweb', '웹 견적 이어하기');
+    sec.classList.add('sgweb');
+    const hint = note(W.hint);
+    hint.id = `${gid}-sgweb-hint`;
+    const src = field('textarea');
+    src.classList.add('sgweb-src');
+    // 한 줄 높이로 보이되 줄바꿈이 섞인 원문을 걸러 내는 검사가 그대로 돌도록 textarea를 유지한다.
+    src.rows = 1; src.wrap = 'off'; src.maxLength = 1000; src.spellcheck = false; src.autocomplete = 'off';
+    src.setAttribute('autocorrect', 'off'); src.setAttribute('autocapitalize', 'off');
+    src.setAttribute('aria-describedby', hint.id);
+    const parseBtn = mkBtn('견적 확인하기', 'sbo-primary'), clearBtn = mkBtn('비우기');
+    // 한 줄 칸에서 Enter는 보이지 않는 줄바꿈 대신 견적 확인하기로 잇는다.
+    on(src, 'keydown', (e) => {
+      if (e.key !== 'Enter' || e.isComposing) return;
+      e.preventDefault(); parseBtn.click();
+    });
+    const msg = note('', 'sbo-note sgweb-msg');
+    msg.setAttribute('role', 'status'); msg.setAttribute('aria-live', 'polite'); msg.hidden = true;
+    const box = mk('div', 'sgweb-box');
+    const info = note('', 'sbo-note sgweb-info'), sum = mk('p', 'sbo-h sgweb-sum'), ref = note('');
+    const fPrice = num(0, MAX), fExtra = num(0, MAX), fQty = num(1, 999);
+    const [agreeLab, agree] = check(W.agree);
+    const out = field('textarea');
+    out.classList.add('sgweb-out');
+    out.rows = 7; out.readOnly = true; out.spellcheck = false;
+    const copyBtn = mkBtn('답장 복사', 'sbo-primary');
+    const grid = mk('div', 'sbo-grid');
+    grid.append(lab('단가(원)', fPrice), lab('옵션 가격(원)', fExtra), lab('수량', fQty));
+    const calcPart = mk('div', 'sgweb-part'), replyPart = mk('div', 'sgweb-part'), srcRow = mk('div', 'sbo-coderow sgweb-row');
+    calcPart.append(info, grid, sum, note(W.extra), ref);
+    replyPart.append(lab('답장 미리보기', out), agreeLab, acts(copyBtn), note(W.warn));
+    srcRow.append(lab('웹 견적 한 줄', src), parseBtn, clearBtn);
+    box.append(calcPart, replyPart);
+    box.hidden = true;
+    pane.classList.add('sgweb-pane');
+    pane.append(note(W.lead), srcRow, hint, msg, box);
+    root.insertBefore(sec, secBook);
+
+    let cur = null, job = 0, seenRev = '', seenEp = epoch;
+
+    function tell(text, err) {
+      msg.textContent = text || '';
+      msg.hidden = !text;
+      msg.classList.toggle('is-err', !!err);
+    }
+    // 원문 그대로 다시 직렬화해 같아야 하므로 키 순서, 중복 키, 모르는 키, 소수, 지수 표기가 모두 걸러진다.
+    function parseLine(raw) {
+      if (typeof raw !== 'string' || /[\r\n\u2028\u2029]/.test(raw)) return null;
+      const s = raw.trim();
+      if (!s || s.length > 1000 || !s.startsWith(HEAD)) return null;
+      const body = s.slice(HEAD.length);
+      if (body[0] !== '{') return null;
+      let d = null;
+      try { d = JSON.parse(body); } catch (e) { return null; }
+      if (!d || typeof d !== 'object' || Array.isArray(d)) return null;
+      const ks = Object.keys(d);
+      if (ks.length !== WKEYS.length || ks.some((k, i) => k !== WKEYS[i])) return null;
+      if (JSON.stringify(d) !== body) return null;
+      if (typeof d.industry !== 'string' || !Object.prototype.hasOwnProperty.call(NAME, d.industry)) return null;
+      if (!wTxt(d.product) || !wTxt(d.option)) return null;
+      if (!wNum(d.price, 0, MAX) || !wNum(d.extra, 0, MAX) || !wNum(d.quantity, 1, 999)) return null;
+      const product = d.product.trim(), option = d.option.trim();
+      if (!product || (d.extra > 0 && !option)) return null;
+      return { industry: d.industry, product, price: d.price, quantity: d.quantity, option, extra: d.extra };
+    }
+    function mark(n, bad) { if (bad) n.setAttribute('aria-invalid', 'true'); else n.removeAttribute('aria-invalid'); }
+    function now() {
+      if (!cur) return null;
+      const price = wInt(fPrice.value, 0, MAX), extra = wInt(fExtra.value, 0, MAX), quantity = wInt(fQty.value, 1, 999);
+      const extraBad = extra === null || (extra > 0 && !cur.option);
+      mark(fPrice, price === null); mark(fExtra, extraBad); mark(fQty, quantity === null);
+      if (price === null || extraBad || quantity === null) return null;
+      return { ...cur, price, extra, quantity, total: (price + extra) * quantity };
+    }
+    // 장부 메뉴와는 상품 이름이 정확히 '맛 크기'(케이크는 '맛 케이크 크기'도)로 하나만 맞을 때만 짝짓는다.
+    function refOf(q) {
+      if (!view) return null;
+      const norm = (s) => String(s).replace(/\s+/g, ' ').trim();
+      const p = norm(q.product);
+      const hits = view.catalog.filter((r) => {
+        const f = norm(r.flavor), z = norm(r.size), names = [`${f} ${z}`];
+        if (q.industry === 'cake') names.push(`${f} 케이크 ${z}`);
+        return names.includes(p);
+      });
+      if (hits.length !== 1 || !wNum(hits[0].base, 0, Number.MAX_SAFE_INTEGER)) return null;
+      const ex = q.option ? hits[0].extras.filter((x) => x && x.name === q.option && wNum(x.price, 0, Number.MAX_SAFE_INTEGER)) : [];
+      return { base: hits[0].base, extra: ex.length === 1 ? ex[0].price : null };
+    }
+    function refText(q) {
+      if (!view) return W.noView;
+      const r = refOf(q);
+      if (!r) return W.noRef;
+      const cmp = (label, mine, book) => (mine === book ? `${label} 내 장부와 같아요(${fmt(book)}원).` : `${label} 내 장부 ${fmt(book)}원보다 ${fmt(Math.abs(mine - book))}원 ${mine > book ? '높아요' : '낮아요'}.`);
+      const parts = [cmp('단가가', q.price, r.base)];
+      if (r.extra !== null) parts.push(cmp('옵션 가격이', q.extra, r.extra));
+      return parts.join(' ');
+    }
+    function replyOf(q) {
+      const lines = ['안녕하세요, 문의 감사합니다.', `상품: ${q.product}`, `단가: ${fmt(q.price)}원`];
+      if (q.option) lines.push(`옵션: ${q.option} ${fmt(q.extra)}원`);
+      lines.push(`수량: ${q.quantity}`, `합계: ${fmt(q.total)}원, 부가 비용 별도`, '확인 후 편하실 때 답장 부탁드립니다.');
+      return lines.join('\n');
+    }
+    function paint() {
+      const q = now();
+      box.hidden = !cur;
+      if (!cur) { info.textContent = ''; sum.textContent = ''; ref.textContent = ''; out.value = ''; copyBtn.disabled = true; return; }
+      info.textContent = `업종 ${NAME[cur.industry]}, 상품 ${cur.product}, 옵션 ${cur.option || '없음'}`;
+      if (q) sum.replaceChildren('합계 ', mk('strong', 'sgweb-total', `${fmt(q.total)}원`));
+      else sum.textContent = W.bad;
+      ref.textContent = q ? refText(q) : '';
+      out.value = q ? replyOf(q) : '';
+      copyBtn.disabled = !!busy || disposed || !q || !agree.checked;
+    }
+    function drop() {
+      cur = null; job += 1;
+      fPrice.value = ''; fExtra.value = ''; fQty.value = '';
+      [fPrice, fExtra, fQty].forEach((n) => mark(n, false));
+      agree.checked = false; out.value = '';
+      paint();
+    }
+    async function copyReply() {
+      if (disposed || busy || !sec.open || !cur || !agree.checked) return;
+      const q = now();
+      if (!q) { tell(W.bad, true); paint(); return; }
+      const text = replyOf(q), t = ++job, ep = epoch;
+      let ok = false;
+      try {
+        if (!navigator.clipboard || typeof navigator.clipboard.writeText !== 'function') throw new Error('clipboard');
+        await navigator.clipboard.writeText(text);
+        ok = true;
+      } catch (e) { ok = false; }
+      // 기다리는 동안 원문, 금액, 확인, 계정이 바뀌었으면 결과를 버린다.
+      if (disposed || !sec.open || t !== job || ep !== epoch || !cur || !agree.checked || out.value !== text) return;
+      if (ok) { tell(W.copied); return; }
+      out.focus(); out.select();
+      tell(W.manual, true);
+    }
+
+    on(parseBtn, 'click', () => {
+      if (disposed || busy) return;
+      const prev = cur, q = parseLine(src.value);
+      drop();
+      if (!q) { tell(W.bad, true); render(); src.focus(); return; }
+      cur = q;
+      fPrice.value = String(q.price); fExtra.value = String(q.extra); fQty.value = String(q.quantity);
+      src.scrollLeft = 0;
+      tell(prev && JSON.stringify(prev) !== JSON.stringify(q) ? W.other : W.loaded, !!prev && JSON.stringify(prev) !== JSON.stringify(q));
+      render();
+    });
+    on(clearBtn, 'click', () => {
+      if (disposed || busy) return;
+      src.value = ''; drop(); tell(''); render(); src.focus();
+    });
+    on(src, 'input', () => {
+      if (cur || agree.checked) { drop(); tell(W.changed, true); render(); return; }
+      job += 1;
+      if (!msg.hidden) tell('');
+    });
+    [fPrice, fExtra, fQty].forEach((n) => on(n, 'input', () => { job += 1; agree.checked = false; tell(''); paint(); }));
+    on(agree, 'change', () => { job += 1; tell(''); paint(); });
+    on(copyBtn, 'click', copyReply);
+    // 닫으면 붙여넣은 원문과 계산 결과를 남기지 않는다. 토글 이벤트는 늦게 오거나 하나로 합쳐질 수 있어 올 때마다 비운다.
+    on(sec, 'toggle', () => { src.value = ''; drop(); tell(''); });
+
+    function render() {
+      if (disposed) return;
+      const rev = view ? view.revision : '';
+      if (rev !== seenRev || epoch !== seenEp) {
+        seenRev = rev; seenEp = epoch;
+        if (agree.checked) { agree.checked = false; job += 1; tell(W.again, true); }
+      }
+      const lock = !!busy;
+      src.readOnly = lock;
+      [parseBtn, clearBtn].forEach((n) => { n.disabled = lock; });
+      [fPrice, fExtra, fQty, agree].forEach((n) => { n.disabled = lock || !cur; });
+      paint();
+    }
+    function wipe() {
+      src.value = ''; drop(); tell('');
+      seenRev = ''; seenEp = epoch;
+    }
+    function open() { return sec.open; }
+    return { render, wipe, open };
+  }
+
+  function createDayDesk() {
   const KIND = { add: '처음 기록', edit: '수정', done: '완료', undo: '미완료로', cancel: '주문 취소', resume: '취소 되돌리기' };
   const MSG = {
     expired: '백업 미리보기를 확인한 지 5분이 지났거나 내용이 변경되어 백업을 다시 불러와야 합니다.',
@@ -3161,7 +3654,232 @@ function createDayDesk() {
     renderLookup();
     renderMemo();
   }
-function createWorkDesk() {
+  // 답장 말투 고르기: 예시에서 정해진 시작 인사, 요청 표현, 끝인사 종류만 번호로 골라 장부에 저장하고, 누를 때만 지금 답장 초안에 붙인다.
+  // 예시 원문과 답장 본문은 이 화면에만 두고 보내거나 저장하지 않는다. 직접 고친 답장과 확인이 필요한 답장은 건드리지 않는다.
+  function createVoiceDesk() {
+    const HELLO = ['안녕하세요, 문의 감사합니다.', '반갑습니다, 내용 잘 확인했습니다.', '안녕하세요, 찾아 주셔서 고맙습니다.'];
+    const END = ['확인 후 편하실 때 답장 부탁드립니다.', '궁금한 점은 언제든 말씀해 주세요.', '오늘도 편안한 하루 보내세요.'];
+    const ASK = ['필요하신 내용을 알려 주시면 확인 후 안내드리겠습니다.', '필요한 내용 알려 주시면 확인하고 안내드릴게요.'];
+    // 띄어쓰기를 뺀 어절로 찾는다. 둘 이상 걸리거나 하나도 없으면 애매한 것으로 보고 기본 문구(0)로 둔다.
+    const FIND = {
+      hello: [['문의감사'], ['반갑습니다', '잘확인했'], ['찾아주셔서']],
+      end: [['답장부탁'], ['언제든', '궁금한점'], ['편안한하루', '좋은하루']],
+      ask: [['드리겠습니다', '주시길'], ['드릴게요', '할게요', '주면']]
+    };
+    // 말투를 바꿀 때만 원래 초안의 맨 앞 고정 인사와 맨 끝 고정 인사를 바꾼다. 같은 줄에 이어진 본문, 금액, 질문은 그대로 둔다.
+    const HELLO_RE = /^(?:반갑습니다, 내용 잘 확인했습니다\.\s*|(?:안녕하세요|반갑습니다)(?=[.,!\s]|$)[.,!]*\s*)?(?:(?:(?:케이크 )?(?:주문 )?문의(?:해 ?주셔서)? ?감사(?:합니다|드립니다)|찾아 ?주셔서 ?(?:고맙습니다|감사합니다))(?=[.!\s]|$)[.!]*\s*)?/;
+    const END_RE = /(^|[.!?\n])\s*((?:(?:감사합니다|고맙습니다|감사드립니다)[.!]?\s*)?(?:오늘도 )?(?:편안한|좋은|즐거운|행복한) 하루 (?:보내세요|되세요)[.!]?|(?:감사합니다|고맙습니다|감사드립니다)[.!]?)$/;
+    // 본문이 이미 묻거나 요청하고 있으면 요청 표현을 덧붙이지 않는다.
+    const ASKED_RE = /[?？]|(?:알려|말씀해|보내|적어|골라|확인해)\s*주(?:세요|시면|시길|시겠|실)|부탁(?:드|합)/;
+    const MSG = {
+      lead: '예시에서 인사, 요청 표현만 뽑아 새 답장 초안에 써요.',
+      check: '승인한 말투만 따로 저장하고, 원문과 고객 정보는 남기지 않아요.',
+      vague: '표현이 애매하면 기본 문구로 보여 드려요.',
+      applyNote: '말투 적용을 누를 때만 지금 답장 초안에 붙어요. 본문과 겹치는 요청 문구는 넣지 않고, 직접 고친 답장은 덮지 않아요.',
+      keep: '말투 설정은 백업에 포함되지 않고 이 PC의 장부에만 저장돼요. 계정을 바꾸거나 화면을 닫으면 입력만 비워요.',
+      picked: '예시에서 말투를 뽑았어요. 확인 후 말투 저장을 눌러 주세요.',
+      applied: '말투를 적용했어요.',
+      saved: '말투를 저장했어요.',
+      cleared: '말투 설정을 해제했어요. 새 답장은 기본 문구 그대로예요.',
+      none: '저장한 말투가 없어요. 미리보기 후 말투 저장을 눌러 주세요.',
+      unsaved: '저장하지 않은 말투예요. 말투 저장을 누른 뒤 적용해 주세요.',
+      noDraft: '지금 주문으로 정리한 초안이 없어 말투를 쓰지 않았어요.',
+      review: '확인이 필요한 답장이라 말투를 쓰지 않았어요. 내용을 먼저 확인해 주세요.',
+      edited: '직접 고친 답장은 덮어쓰지 않아요. 고친 내용은 그대로 복사해 쓰세요.',
+      restored: '원래 답장으로 되돌렸어요.',
+      noRestore: '답장을 직접 고쳤거나 주문이 바뀌어 되돌리지 않았어요.',
+      moved: '주문이 바뀌어 원래 답장 복원을 닫았어요.',
+      empty: '말투 예시를 붙여 넣어 주세요.',
+      long: '예시가 6000자를 넘어 읽지 않았어요. 줄여서 넣어 주세요.',
+      again: '기록이 바뀌어 미리보기를 비웠어요. 다시 미리보기를 눌러 주세요.'
+    };
+    const [sec, pane] = section('voice', '답장 말투 고르기');
+    sec.classList.add('sgvoice');
+    const choice = (list, zero) => {
+      const s = field('select');
+      [zero, ...list].forEach((t, i) => { const o = mk('option', '', t); o.value = String(i); s.append(o); });
+      return s;
+    };
+    const srcSel = field('select');
+    [['ex', '직접 붙여 넣은 예시'], ['draft', '지금 답장 초안']].forEach(([v, t]) => { const o = mk('option', '', t); o.value = v; srcSel.append(o); });
+    const ex = field('textarea');
+    ex.rows = 4; ex.spellcheck = false; ex.setAttribute('autocomplete', 'off');
+    const exLab = lab('말투 예시', ex);
+    const helloSel = choice(HELLO, '기본 문구'), askSel = choice(['공손하게', '편하게'], '없음'), endSel = choice(END, '기본 문구');
+    const sels = [helloSel, askSel, endSel];
+    const lines = mk('p', 'sgvoice-lines'), savedText = note(''), out = note('', 'sbo-note sgvoice-msg');
+    const picks = mk('div', 'sgvoice-picks'), sampleBox = mk('div', 'sgvoice-sample');
+    out.setAttribute('role', 'status'); out.setAttribute('aria-live', 'polite');
+    const viewBtn = mkBtn('미리보기'), saveBtn = mkBtn('말투 저장', 'sbo-primary'), clearBtn = mkBtn('말투 해제');
+    const applyBtn = mkBtn('말투 적용', 'sbo-primary'), backBtn = mkBtn('원래 답장 복원');
+    picks.append(lab('시작 인사', helloSel), lab('요청 표현', askSel), lab('끝인사', endSel));
+    sampleBox.append(mk('p', 'sbo-h', '답장 미리보기'), lines);
+    pane.append(note(MSG.lead), lab('예시 가져올 곳', srcSel), exLab, note(MSG.check), acts(viewBtn), picks, sampleBox,
+      acts(saveBtn, applyBtn, backBtn, clearBtn), out, savedText, note(MSG.applyNote), note(MSG.keep));
+    root.insertBefore(sec, secBook);
+    // look은 지금 판본에서 고른 말투 미리보기, applied는 이 화면이 마지막으로 붙인 답장과 그 원래 답장이다.
+    let look = null, applied = null;
+
+    const intOk = (x, max) => Number.isInteger(x) && x >= 0 && x <= max;
+    function saved() {
+      const g = view && view.growth && typeof view.growth === 'object' ? view.growth.voice : null;
+      if (!g || typeof g !== 'object' || !intOk(g.hello, 3) || !intOk(g.end, 3) || !intOk(g.ask, 2)) return null;
+      return { hello: g.hello, end: g.end, ask: g.ask };
+    }
+    const anyOn = (v) => !!v && !!(v.hello || v.end || v.ask);
+    const chosen = () => ({ hello: Number(helloSel.value) || 0, end: Number(endSel.value) || 0, ask: Number(askSel.value) || 0 });
+    // 미리보기에서 고른 말투가 저장한 말투와 다르면 저장 전에는 적용하지 않는다.
+    const unsaved = () => {
+      const c = chosen(), s = saved() || { hello: 0, end: 0, ask: 0 };
+      return !!look && (c.hello !== s.hello || c.end !== s.end || c.ask !== s.ask);
+    };
+    const label = (list, i, zero) => (i ? list[i - 1] : zero);
+    function tell(text, err) { out.textContent = text || ''; out.classList.toggle('sbo-warn', !!err); }
+    function sniff(text) {
+      const flat = String(text).replace(/\s+/g, '');
+      const one = (groups) => {
+        const hit = groups.map((g, i) => (g.some((w) => flat.includes(w)) ? i + 1 : 0)).filter(Boolean);
+        return hit.length === 1 ? hit[0] : 0;
+      };
+      return { hello: one(FIND.hello), end: one(FIND.end), ask: one(FIND.ask) };
+    }
+    // 누르는 순간의 답장 상태를 본다. 정리 중이거나 검토, 보류, 편집 보호 중인 답장은 쓰지 않는다.
+    function draftWhy() {
+      if (!R || !R.draft || !R.result || !S || S.ocrJob || S.orgJob) return MSG.noDraft;
+      if (!R.result.hidden && (!R.review.hidden || R.fields.hidden || S.draftWarn || (R.keptBox && !R.keptBox.hidden))) return MSG.review;
+      if (R.result.hidden || R.draftBox.hidden || R.draft.readOnly || !R.draft.value.trim()) return MSG.noDraft;
+      return '';
+    }
+    function compose(base, v) {
+      let text = base.trim(), lead = '';
+      if (v.hello) {
+        // 맨 앞 고정 인사만 떼고, 인사와 본문 사이의 띄어쓰기나 줄바꿈은 원래대로 둔다.
+        const cut = HELLO_RE.exec(text)[0], gap = /\s+$/.exec(cut);
+        lead = HELLO[v.hello - 1] + (!cut ? '\n' : gap ? gap[0] : ' ');
+        text = text.slice(cut.length);
+      }
+      const own = END.find((s) => text.endsWith(s)), hit = own ? null : END_RE.exec(text);
+      let tail = own || (hit ? hit[2] : '');
+      const body = text.slice(0, text.length - tail.length).trim();
+      if (!body) return '';
+      const core = v.ask ? body.split('\n').filter((x) => !ASK.includes(x.trim())).join('\n').trim() : body;
+      const asks = !!v.ask && !ASKED_RE.test(core);
+      if (!asks && !v.end) return lead + text;
+      if (v.end) tail = body.includes(END[v.end - 1]) ? '' : END[v.end - 1];
+      // 요청 표현은 본문 뒤, 끝인사 앞에 둔다.
+      return lead + [asks ? core : body, asks ? ASK[v.ask - 1] : '', tail].filter(Boolean).join('\n');
+    }
+    function viewNow() {
+      if (disposed) return;
+      if (busy) { tell(T.busy, true); return; }
+      if (!view) return;
+      let text = '';
+      if (srcSel.value === 'draft') {
+        const why = draftWhy();
+        if (why) { tell(why, true); return; }
+        text = R.draft.value;
+      } else {
+        text = ex.value;
+        if (!text.trim()) { tell(MSG.empty, true); return; }
+      }
+      if (text.length > LIMIT.text) { tell(MSG.long, true); return; }
+      const c = sniff(text);
+      helloSel.value = String(c.hello); askSel.value = String(c.ask); endSel.value = String(c.end);
+      look = { rev: view.revision };
+      tell(c.hello && c.end && c.ask ? MSG.picked : MSG.vague);
+      render();
+    }
+    function save(off) {
+      if (disposed) return;
+      if (busy) { tell(T.busy, true); return; }
+      if (!view) return;
+      if (!off && (!look || look.rev !== view.revision)) { look = null; tell(MSG.again, true); render(); return; }
+      const c = off ? { hello: 0, end: 0, ask: 0 } : chosen();
+      tell('');
+      run({ op: 'voice', revision: view.revision, hello: c.hello, end: c.end, ask: c.ask }, () => {
+        look = null;
+        const s = saved();
+        const same = !!s && s.hello === c.hello && s.end === c.end && s.ask === c.ask;
+        tell(!same ? ERR.STALE : anyOn(c) ? MSG.saved : MSG.cleared, !same);
+      });
+    }
+    function applyNow() {
+      if (disposed) return;
+      if (busy) { tell(T.busy, true); return; }
+      const v = saved();
+      if (unsaved()) { tell(MSG.unsaved, true); return; }
+      if (!anyOn(v)) { tell(MSG.none, true); return; }
+      const why = draftWhy();
+      if (why) { tell(why, true); return; }
+      const cur = R.draft.value;
+      const mine = !!applied && applied.gen === S.gen && applied.orig === S.draftOrig && cur === applied.text;
+      const base = mine ? applied.orig : cur;
+      if (base !== S.draftOrig) { applied = null; tell(MSG.edited, true); render(); return; }
+      const next = compose(base, v);
+      if (!next) { tell(MSG.noDraft, true); return; }
+      R.draft.value = next;
+      applied = { gen: S.gen, orig: base, text: next };
+      tell(MSG.applied); render();
+    }
+    function restore() {
+      if (disposed || !applied) return;
+      if (busy) { tell(T.busy, true); return; }
+      const ok = !draftWhy() && applied.gen === S.gen && applied.orig === S.draftOrig && R.draft.value === applied.text;
+      if (ok) R.draft.value = applied.orig;
+      applied = null;
+      tell(ok ? MSG.restored : MSG.noRestore, !ok); render();
+    }
+    function render() {
+      const ready = !!view;
+      if (look && (!ready || look.rev !== view.revision)) { look = null; if (ready) tell(MSG.again); }
+      if (applied && R && R.draft && S && (applied.gen !== S.gen || applied.orig !== S.draftOrig || R.draft.value !== applied.text)) {
+        if (applied.gen !== S.gen || applied.orig !== S.draftOrig) tell(MSG.moved);
+        applied = null;
+      }
+      const s = saved(), on1 = anyOn(s);
+      if (!look) {
+        const z = s || { hello: 0, end: 0, ask: 0 };
+        helloSel.value = String(z.hello); askSel.value = String(z.ask); endSel.value = String(z.end);
+      }
+      const edit = unsaved();
+      savedText.textContent = !ready ? '장부를 불러오면 저장한 말투가 보여요.' : edit ? MSG.unsaved : on1 ? '저장한 말투로 새 답장 초안에 쓸 수 있어요.' : '저장한 말투가 없어요. 새 답장은 기본 문구 그대로예요.';
+      const c = chosen();
+      // 고른 표현만 실제 답장 순서대로 이어 하나의 예문으로 보여 준다.
+      lines.textContent = [label(HELLO, c.hello, ''), label(ASK, c.ask, ''), label(END, c.end, '')].filter(Boolean).join('\n') || '기본 문구';
+      exLab.hidden = srcSel.value !== 'ex';
+      const lock = !!busy || disposed;
+      srcSel.disabled = lock;
+      sels.forEach((x) => { x.disabled = lock || !ready; });
+      viewBtn.disabled = lock || !ready;
+      saveBtn.disabled = lock || !ready || !look;
+      clearBtn.disabled = lock || !on1;
+      applyBtn.disabled = lock || !on1 || edit;
+      backBtn.hidden = !applied;
+      backBtn.disabled = lock;
+    }
+    function wipe() {
+      ex.value = ''; srcSel.value = 'ex'; look = null; applied = null;
+      sels.forEach((x) => { x.value = '0'; });
+      lines.replaceChildren(); tell('');
+    }
+    on(viewBtn, 'click', viewNow);
+    on(saveBtn, 'click', () => save(false));
+    on(clearBtn, 'click', () => save(true));
+    on(applyBtn, 'click', applyNow);
+    on(backBtn, 'click', restore);
+    on(ex, 'input', () => { if (look) { look = null; render(); } });
+    on(srcSel, 'change', () => { look = null; tell(''); render(); });
+    sels.forEach((x) => on(x, 'change', () => { look = view ? { rev: view.revision } : null; render(); }));
+    // 섹션을 접으면 붙여 넣은 원문과 저장하지 않은 미리보기를 비운다. 이미 붙인 답장의 복원 정보는 남긴다.
+    on(sec, 'toggle', () => {
+      if (sec.open) return;
+      ex.value = ''; srcSel.value = 'ex'; look = null;
+      tell(''); render();
+    });
+    return { render, wipe, open: () => sec.open };
+  }
+
+  function createWorkDesk() {
   const PLAN_PAGE = 5, DUE_PAGE = 8, MAT_PAGE = 8;
   const brief = root.querySelector('summary[id$="-brief"]');
   const pane = brief.nextElementSibling;
@@ -4043,6 +4761,430 @@ function createLearnDesk() {
   }
   return { render, wipe, open: () => sec.open, practicing: () => !!prac };
 }
+function createFollowDesk() {
+  const M = {
+    lead: '오늘 PC 날짜로 픽업일 유효 견적 합계와 주문, 수금을 보여요.',
+    basis: '합계, 미수금, 수금 미확인, 견적 수정과 누락은 오늘 픽업 주문 기준이며 실제 매출이 아니에요. 제작 지연은 픽업 시각이 지난 미완료 주문이에요.',
+    first: '수정, 미확인은 따로 표시되니 먼저 확인할 일부터 보세요.',
+    calm: '지금 먼저 확인할 일이 없어요.',
+    loaded: '오늘 요약을 불러왔어요.',
+    bill: '최신 견적, 등록 수금액으로 기한을 정해 초안을 만들어요. 자동 발송, 결제 없이 남은 금액과 수금 미확인을 나눠요.',
+    billNone: '정해 둔 기한이 없어요.',
+    billBad: '예약금은 0원부터 견적 금액까지 정수로 적고, 기한은 예약금, 잔금 순서로 정해 주세요. 예약금이 0원이면 예약금 기한은 비워요.',
+    billCheck: '최신 견적과 등록 수금액을 다시 확인했어요.',
+    back: '동의 단골의 완료 주문별 재주문일을 정하면 예정 일정도 관리할 수 있어요. 오늘과 지난 일정만 안내 초안을 만들어요. 재주문, 철회, 취소, 삭제 시 멈춰요.',
+    backNone: '정해 둔 재주문 일정이 없어요.',
+    backBad: '재주문일은 완료한 주문의 픽업일보다 뒤여야 해요.',
+    backAsk: '같은 단골인지와 별도 수신 동의를 확인하고 모두 체크해 주세요.',
+    backCheck: '별도 수신 동의가 지금도 유지되는지 확인했어요.',
+    need: '확인란을 체크한 뒤 초안을 만들어 주세요.',
+    keep: '기한과 재주문일은 이 PC에만 저장하고 백업에는 들어가지 않아요.',
+    copyFail: '복사하지 못했어요. 다시 복사해 주세요.'
+  };
+  const HELLO = '안녕하세요, 찾아 주셔서 고맙습니다.';
+  const [sec, pane] = section('follow', '오늘 영업 브리핑');
+  pane.classList.add('sgfollow');
+  root.insertBefore(sec, secBook);
+
+  // seen은 마지막으로 그린 장부 응답이다. 새로 읽은 응답이면 이전 확인과 초안을 모두 거둔다.
+  let seen = null, accView = null, accs = new Map();
+  let billSeq = null, billPage = 0, backPage = 0, talk = null, draft = '', focusTo = null, draftRev = '', talkGen = 0;
+  // copying은 다시 확인을 마친 복사 명령이 도는 동안에만 켜진다.
+  let copying = false;
+
+  const won = (n) => `${n.toLocaleString('ko-KR')}원`;
+  const longDay = (s) => { const [y, m, d] = s.split('-').map(Number); return `${y}년 ${m}월 ${d}일`; };
+  const whenOf = (day) => (day < view.today ? '지난' : day === view.today ? '오늘' : '예정');
+  function head(text) { const h = mk('h4', 'sbo-h', text); h.tabIndex = -1; return h; }
+  function part(...kids) { const d = mk('div', 'sgfollow-part'); d.append(...kids); return d; }
+  function numbers(list) {
+    const all = list.slice().sort((a, b) => a - b);
+    return `제작 번호 ${all.slice(0, PAGE).join(', ')}${all.length > PAGE ? ` 외 ${all.length - PAGE}건` : ''}`;
+  }
+  function stepItem(title, rows, ...buttons) {
+    const li = mk('li', 'sgfollow-item'), t = mk('p', 'sgfollow-text', title);
+    t.classList.add('sgfollow-num');
+    li.append(t, ...rows.map(([key, rest]) => {
+      const p = mk('p', 'sgfollow-text');
+      p.classList.add('sgfollow-step');
+      p.append(mk('span', 'sgfollow-amt', key));
+      if (rest) p.append(mk('span', '', rest));
+      return p;
+    }));
+    if (buttons.length) li.append(acts(...buttons));
+    return li;
+  }
+  function item(text, ...buttons) {
+    const li = mk('li', 'sgfollow-item');
+    li.append(mk('p', 'sgfollow-text', text));
+    if (buttons.length) li.append(acts(...buttons));
+    return li;
+  }
+  function small(text, fn) { const b = mkBtn(text); tap(b, fn); return b; }
+
+  // 오늘 요약
+  const stats = mk('dl', 'sgfollow-stats'), STAT = {};
+  [['total', '오늘 픽업 유효 견적 합계'], ['due', '수금 확인 미수금'], ['late', '제작 지연'], ['unknown', '수금 미확인'], ['check', '견적 수정, 누락'], ['over', '초과 수금']].forEach(([k, text]) => {
+    const cell = mk('div', 'sgfollow-stat');
+    if (k === 'total' || k === 'due') cell.classList.add('sgfollow-key');
+    STAT[k] = mk('dd', '');
+    cell.append(mk('dt', '', text), STAT[k]);
+    stats.append(cell);
+  });
+  const freshBtn = mkBtn('새로 고침'), todoList = mk('ul', 'sgfollow-list');
+  const todoPart = part(head('먼저 확인할 일'), todoList);
+  pane.append(part(head('오늘 챙길 일 요약'), note(M.lead), stats, note(M.basis), acts(freshBtn)), todoPart);
+
+  // 예약금과 잔금 기한
+  const billHead = head('예약금, 잔금 안내'), billList = mk('ul', 'sgfollow-list'), billPager = mk('div', 'sbo-pager');
+  const billSel = field('select'), goalIn = field('input', 'text'), firstIn = field('input', 'date'), finalIn = field('input', 'date');
+  goalIn.inputMode = 'numeric'; goalIn.maxLength = 12; goalIn.autocomplete = 'off';
+  const billInfo = note(''), billSave = mkBtn('기한 정하기', 'sbo-primary'), billDrop = mkBtn('기한 삭제');
+  const billGrid = mk('div', 'sgfollow-form');
+  billGrid.append(lab('주문', billSel), billInfo, lab('예약금 목표(원)', goalIn), lab('예약금 기한', firstIn), lab('잔금 기한', finalIn));
+  pane.append(part(billHead, note(M.bill), billList, billPager, billGrid, acts(billSave, billDrop)));
+
+  // 단골 재주문 일정
+  const backHead = head('단골 재주문 일정'), backList = mk('ul', 'sgfollow-list'), backPager = mk('div', 'sbo-pager');
+  const backSel = field('select'), backDay = field('input', 'date');
+  const [sameLab, sameBox] = check('같은 단골의 마지막 완료 주문이 맞아요.');
+  const [okLab, okBox] = check('재주문 안내를 받겠다는 별도 수신 동의를 확인했어요.');
+  const backSave = mkBtn('동의, 저장', 'sbo-primary'), backInfo = note('');
+  const backGrid = mk('div', 'sgfollow-form');
+  backGrid.append(lab('완료 주문', backSel), backInfo, lab('재주문일', backDay));
+  pane.append(part(backHead, note(M.back), backList, backPager, backGrid, sameLab, okLab, acts(backSave)));
+
+  // 안내 초안
+  const talkHead = head(''), kindSel = field('select'), kindLab = lab('보낼 문구', kindSel);
+  const [talkLab, talkCheck] = check(''), talkText = talkLab.querySelector('span');
+  const makeBtn = mkBtn('초안 만들기', 'sbo-primary'), closeBtn = mkBtn('닫기');
+  const out = field('textarea'), outLab = lab('안내 초안', out), copyBtn = mkBtn('초안 복사', 'sbo-primary');
+  out.readOnly = true; out.rows = 7; out.classList.add('sgfollow-out');
+  const copyRow = acts(copyBtn);
+  const talkPart = part(talkHead, kindLab, talkLab, acts(makeBtn, closeBtn), outLab, copyRow);
+  pane.append(talkPart, note(M.keep));
+
+  function growth() {
+    const g = (view && view.growth) || {};
+    return { bills: Array.isArray(g.bills) ? g.bills : [], returns: Array.isArray(g.returns) ? g.returns : [] };
+  }
+  function accountOf(number) {
+    if (accView !== view) { accView = view; accs = new Map(view.accounts.map((a) => [a.number, a])); }
+    return accs.get(number);
+  }
+  // 최신 유효 견적만 믿는다. 수금을 읽지 못하면 0원이 아니라 미확인(null)으로 둔다.
+  function quoteOf(o) {
+    const a = accountOf(o.number), last = a && a.last;
+    const total = last && last.estimate ? last.estimate.totalWon : null;
+    if (!last || a.stale || !Number.isInteger(last.seq) || !Number.isSafeInteger(total) || total < 0) return { ok: false };
+    const got = Number.isSafeInteger(a.received) && a.received >= 0 ? a.received : null;
+    return { ok: true, seq: last.seq, total, got, over: !!a.overpaid || (got !== null && got > total) };
+  }
+  const canPlan = (q) => q.ok && !q.over && (q.got === null || q.got < q.total);
+  // 확인된 수금은 예약금부터 채우고, 예약금을 넘는 금액만 잔금에서 뺀다.
+  function stepsOf(p, q) {
+    if (q.over) return [];
+    const steps = [], rest = q.total - Math.max(q.got || 0, p.deposit);
+    if (p.deposit > 0 && (q.got === null || q.got < p.deposit)) steps.push({ name: '예약금', day: p.first, left: q.got === null ? null : p.deposit - q.got });
+    if (rest > 0) steps.push({ name: '잔금', day: p.final, left: q.got === null ? null : rest });
+    return steps;
+  }
+  function billsNow() {
+    return growth().bills.map((p) => {
+      const o = byId(p.id), q = o && quoteOf(o);
+      return q && q.ok && q.seq === p.seq ? { p, o, q, steps: stepsOf(p, q) } : null;
+    }).filter(Boolean).sort((a, b) => {
+      const x = a.steps.length ? a.steps[0].day : '9999', y = b.steps.length ? b.steps[0].day : '9999';
+      return x < y ? -1 : x > y ? 1 : a.o.number - b.o.number;
+    });
+  }
+  // 같은 코드의 주문이 모두 완료일 때 번호가 가장 큰 것만 대상이다. 앞뒤 어느 주문이든 미완료가 하나라도 있으면 빠진다.
+  function lastDone() {
+    const last = new Map(), undone = new Set();
+    view.orders.forEach((o) => {
+      if (!o.code) return;
+      if (!o.done) undone.add(o.code);
+      if (!last.has(o.code) || last.get(o.code).number < o.number) last.set(o.code, o);
+    });
+    return [...last.values()].filter((o) => !undone.has(o.code)).sort((a, b) => b.number - a.number);
+  }
+  function returnsNow() {
+    const able = new Map(lastDone().map((o) => [o.id, o]));
+    return growth().returns.filter((r) => able.has(r.id)).map((r) => ({ o: able.get(r.id), day: r.day })).sort((a, b) => (a.day < b.day ? -1 : a.day > b.day ? 1 : a.o.number - b.o.number));
+  }
+  const askable = (b) => b.q.got !== null && !b.q.over && b.steps.length > 0;
+  function textOf(t, name) {
+    if (!view || !t) return '';
+    if (t.kind === 'return') {
+      const r = returnsNow().find((x) => x.o.id === t.id);
+      return r && r.day <= view.today ? `${HELLO}\n수신 동의해 주신 재주문 시기가 되어 인사드리며, 필요하실 때 답장해 주시고 중단을 원하시면 알려 주세요.` : '';
+    }
+    const b = billsNow().find((x) => x.o.id === t.id), step = b && askable(b) && b.steps.find((s) => s.name === name);
+    if (!step) return '';
+    const other = b.steps.find((s) => s !== step);
+    const lines = [HELLO, `장부상 ${won(b.q.total)} 중 ${won(b.q.got)} 입금,`, `이번에 남은 ${step.name} ${won(step.left)},`, `기한 ${longDay(step.day)}입니다.`];
+    if (other) lines.push(`남은 ${other.name} ${won(other.left)},`, `기한 ${longDay(other.day)}입니다.`);
+    return [...lines, '입금하셨다면 확인하겠습니다.'].join('\n');
+  }
+
+  function options(sel, list, text) {
+    const keep = sel.value, none = mk('option', '', '주문 선택');
+    none.value = '';
+    sel.replaceChildren(none, ...list.map((o) => { const n = mk('option', '', text(o)); n.value = o.id; return n; }));
+    sel.value = list.some((o) => o.id === keep) ? keep : '';
+  }
+  function loadBill(id) {
+    const o = view && id ? byId(id) : null, q = o ? quoteOf(o) : null;
+    const p = q && q.ok ? growth().bills.find((x) => x.id === id && x.seq === q.seq) : null;
+    billSel.value = q && q.ok ? id : '';
+    billSeq = q && q.ok ? q.seq : null;
+    goalIn.value = p ? String(p.deposit) : '';
+    firstIn.value = p ? p.first : '';
+    finalIn.value = p ? p.final : '';
+    paintBill();
+  }
+  function loadBack(id) {
+    const r = view && id ? returnsNow().find((x) => x.o.id === id) : null;
+    backSel.value = id || '';
+    backDay.value = r ? r.day : '';
+    sameBox.checked = false; okBox.checked = false;
+    paintBack();
+  }
+  function paintBill() {
+    const o = view && billSel.value ? byId(billSel.value) : null, q = o ? quoteOf(o) : null, ready = !!(q && q.ok);
+    billInfo.textContent = ready ? `픽업 ${o.day}, 견적 금액 ${won(q.total)}, ${q.got === null ? '수금 미확인' : `장부 등록 수금액 ${won(q.got)}`}` : '';
+    billInfo.hidden = !ready;
+    [goalIn, finalIn, billSave].forEach((n) => { n.disabled = !ready; });
+    firstIn.disabled = !ready || /^0+$/.test(goalIn.value.trim());
+    billDrop.disabled = !ready;
+    billDrop.hidden = !ready || !growth().bills.some((p) => p.id === o.id && p.seq !== q.seq);
+  }
+  function paintBack() {
+    const id = view ? backSel.value : '', o = id ? byId(id) : null, r = o ? returnsNow().find((x) => x.o.id === id) : null;
+    [backDay, sameBox, okBox, backSave].forEach((n) => { n.disabled = !id; });
+    backInfo.textContent = o ? `픽업 ${o.day}${r ? `, 재주문일 ${r.day}` : ''}` : '';
+    backInfo.hidden = !o;
+  }
+  function paintTalk() {
+    talkPart.hidden = !talk;
+    out.value = draft;
+    outLab.hidden = !draft; copyRow.hidden = !draft;
+    if (!talk) { talkHead.textContent = ''; kindSel.replaceChildren(); return; }
+    const bill = talk.kind === 'bill', o = byId(talk.id);
+    talkHead.textContent = `제작 번호 ${o ? o.number : ''} ${bill ? '예약금, 잔금 안내' : '재주문 문구'}`;
+    talkText.textContent = bill ? M.billCheck : M.backCheck;
+    copyBtn.textContent = bill ? '초안 복사' : '문구 복사';
+    kindLab.hidden = !bill;
+    const keep = kindSel.value, b = bill ? billsNow().find((x) => x.o.id === talk.id) : null, names = b ? b.steps.map((s) => s.name) : [];
+    kindSel.replaceChildren(...names.map((n) => { const x = mk('option', '', `${n} 안내`); x.value = n; return x; }));
+    if (names.includes(keep)) kindSel.value = keep;
+  }
+  function openTalk(kind, id) {
+    talk = { kind, id }; draft = ''; draftRev = ''; talkCheck.checked = false; talkGen += 1;
+    kindSel.replaceChildren();
+    paintTalk(); talkHead.focus();
+  }
+  function dropDraft() { draft = ''; draftRev = ''; talkCheck.checked = false; talkGen += 1; paintTalk(); }
+
+  function paintBrief(bills, dues) {
+    const today = view.today, no = { late: [], unknown: [], check: [], over: [] };
+    let total = 0, due = 0;
+    view.orders.forEach((o) => {
+      if (!o.done && (o.day < today || (o.day === today && view.now && o.time < view.now))) no.late.push(o.number);
+      if (o.day !== today) return;
+      const q = quoteOf(o);
+      if (!q.ok) { no.check.push(o.number); return; }
+      total += q.total;
+      if (q.over) no.over.push(o.number);
+      else if (q.got === null) no.unknown.push(o.number);
+      else due += q.total - q.got;
+    });
+    STAT.total.textContent = won(total); STAT.due.textContent = won(due);
+    for (const k of ['late', 'unknown', 'check', 'over']) {
+      STAT[k].textContent = `${no[k].length}건`;
+      STAT[k].parentNode.classList.toggle('sgfollow-hot', no[k].length > 0);
+      STAT[k].parentNode.classList.toggle('sgfollow-zero', !no[k].length);
+    }
+    const rows = [['제작 지연', no.late], ['견적 수정, 누락', no.check], ['수금 미확인', no.unknown], ['초과 수금', no.over]];
+    for (const when of ['지난', '오늘']) {
+      for (const name of ['예약금', '잔금']) {
+        const hit = bills.map((b) => [b.o.number, b.steps.find((s) => s.name === name && whenOf(s.day) === when)]).filter((x) => x[1]);
+        const known = hit.filter((x) => x[1].left !== null);
+        const unknown = hit.filter((x) => x[1].left === null);
+        rows.push([`${when} ${name} 기한`, known.map((x) => x[0]), known.reduce((n, x) => n + x[1].left, 0)]);
+        rows.push([`${when} ${name} 기한, 수금 미확인`, unknown.map((x) => x[0])]);
+      }
+    }
+    rows.push(['재주문 일정', dues.map((r) => r.o.number)]);
+    const some = rows.filter((r) => r[1].length);
+    todoList.replaceChildren(...(some.length ? some.map(([k, list, left]) => item(`${k}: ${numbers(list)}${left ? `, 남은 금액 ${won(left)}` : ''}`)) : [item(M.calm)]));
+  }
+  function paintLists(bills, backs) {
+    billPage = clampPage(billPage, bills.length); backPage = clampPage(backPage, backs.length);
+    billList.replaceChildren(...(bills.length ? bills.slice(billPage * PAGE, (billPage + 1) * PAGE).map((b) => {
+      const rows = b.q.over ? [['초과 수금이라 확인이 필요해요', '']] : b.steps.length ? b.steps.map((s) => [`${whenOf(s.day)} ${s.name} ${s.left === null ? '수금 미확인' : won(s.left)}`, `기한 ${longDay(s.day)}`]) : [['남은 금액이 없어요', '']];
+      const keys = [];
+      if (askable(b)) keys.push(small('안내 초안', () => openTalk('bill', b.o.id)));
+      if (canPlan(b.q)) keys.push(small('기한 고치기', () => { loadBill(b.o.id); goalIn.focus(); }));
+      keys.push(small('기한 삭제', () => clearBill(b.o.id)));
+      return stepItem(`제작 번호 ${b.o.number}`, rows, ...keys);
+    }) : [item(M.billNone)]));
+    billPager.replaceChildren(...pagerBtns(bills.length, billPage, (p) => { billPage = p; render(); }));
+    backList.replaceChildren(...(backs.length ? backs.slice(backPage * PAGE, (backPage + 1) * PAGE).map((r) => {
+      const keys = [];
+      if (r.day <= view.today) keys.push(small('재주문 문구', () => openTalk('return', r.o.id)));
+      keys.push(small('일정 고치기', () => { loadBack(r.o.id); backDay.focus(); }), small('동의 철회, 삭제', () => clearBack(r.o.id)));
+      return stepItem(`제작 번호 ${r.o.number}`, [[`${whenOf(r.day)} 재주문일`, longDay(r.day)]], ...keys);
+    }) : [item(M.backNone)]));
+    backPager.replaceChildren(...pagerBtns(backs.length, backPage, (p) => { backPage = p; render(); }));
+  }
+  function clampPage(page, total) { return Math.min(page, Math.max(0, Math.ceil(total / PAGE) - 1)); }
+
+  function saveBill() {
+    const o = view && byId(billSel.value), q = o && quoteOf(o);
+    if (!q || !canPlan(q) || q.seq !== billSeq) { say(ERR.STALE, true, true); return; }
+    // 쉼표는 세 자리 구분으로 맞게 쓴 것만 받는다.
+    const raw = goalIn.value.trim(), deposit = /^(?:\d{1,12}|[1-9]\d{0,2}(?:,\d{3})+)$/.test(raw) ? Number(raw.replace(/,/g, '')) : -1;
+    const first = deposit === 0 ? '' : firstIn.value, final = finalIn.value;
+    if (deposit < 0 || deposit > q.total || (deposit > 0 && !realDate(first)) || !realDate(final) || (first && first > final)) { say(M.billBad, true); return; }
+    run({ op: 'billPlan', revision: view.revision, id: o.id, seq: q.seq, deposit, first, final }, () => { focusTo = billHead; say('기한을 저장했어요.'); });
+  }
+  function clearBill(id) {
+    if (!view || !id) return;
+    run({ op: 'billClear', revision: view.revision, id }, () => {
+      if (billSel.value === id) loadBill('');
+      focusTo = billHead; say('기한을 삭제했어요.');
+    });
+  }
+  function saveBack() {
+    const o = view && lastDone().find((x) => x.id === backSel.value), day = backDay.value;
+    if (!o) { say(ERR.STALE, true, true); return; }
+    if (!realDate(day) || day <= o.day) { say(M.backBad, true); return; }
+    if (!sameBox.checked || !okBox.checked) { say(M.backAsk, true); return; }
+    run({ op: 'returnPlan', revision: view.revision, id: o.id, day, same: true, consent: true }, () => { focusTo = backHead; say('저장했어요. 오늘과 지난 일정만 안내 초안을 만들어요.'); });
+  }
+  function clearBack(id) {
+    if (!view || !id) return;
+    run({ op: 'returnClear', revision: view.revision, id }, () => {
+      if (backSel.value === id) loadBack('');
+      focusTo = backHead; say('동의를 철회하고 일정을 삭제했어요.');
+    });
+  }
+  // 초안은 장부를 다시 읽어 판본이 그대로이고, 브리핑이 열려 있으며 작업 세대가 같을 때만 화면에 보여 준다.
+  async function makeDraft() {
+    if (!view || !talk || busy || !sec.open) return;
+    if (!talkCheck.checked) { say(M.need, true); return; }
+    const at = talk, name = kindSel.value, rev = view.revision, gen = talkGen;
+    await run({ op: 'read' }, () => {
+      if (gen !== talkGen || !sec.open || talk !== at) return;
+      const text = view.revision === rev ? textOf(at, name) : '';
+      if (!text) { talk = null; say(ERR.STALE, true); return; }
+      seen = view; draft = text; draftRev = view.revision; talkGen += 1; focusTo = copyBtn; say('');
+    });
+    // 새 초안을 만들지 못했으면 먼저 보이던 초안과 확인을 지운다.
+    if (gen === talkGen) dropDraft();
+  }
+  // 복사 직전에 장부를 다시 읽어 판본, 대상, 금액, 동의가 초안과 같을 때만 초안을 그대로 두고 복사한다. 바뀌었으면 바로 숨긴다.
+  async function copyDraft() {
+    if (!draft || !view || !talk || busy || disposed || !sec.open || seen !== view) return;
+    const at = talk, name = kindSel.value, text = draft, rev = draftRev, gen = talkGen, ep = epoch, bill = at.kind === 'bill';
+    // 다시 확인하지 못한 초안만 지우고, 그사이 새로 만든 초안은 건드리지 않는다.
+    const shut = () => { if (gen === talkGen && draft === text) dropDraft(); };
+    let state = '';
+    await run({ op: 'read' }, () => {
+      if (gen !== talkGen || !sec.open || talk !== at || draft !== text) return;
+      if (view.revision === rev && textOf(at, name) === text) { state = 'same'; seen = view; focusTo = copyBtn; return; }
+      state = 'gone'; talk = null; draft = ''; draftRev = ''; talkCheck.checked = false; talkGen += 1;
+      focusTo = bill ? billHead : backHead;
+    });
+    if (state === 'gone') { say(ERR.STALE, true); return; }
+    if (state !== 'same' || disposed || ep !== epoch || gen !== talkGen || draft !== text || !sec.open) { shut(); return; }
+    let ok = false;
+    try { await navigator.clipboard.writeText(text); ok = true; } catch (e) { ok = false; }
+    if (disposed || ep !== epoch || gen !== talkGen || draft !== text || !sec.open) { shut(); return; }
+    if (!ok) {
+      out.focus(); out.select();
+      copying = true;
+      try { ok = document.execCommand('copy'); } catch (e) { ok = false; } finally { copying = false; }
+    }
+    say(ok ? (bill ? '안내 초안을 복사했어요.' : '재주문 문구를 복사했어요.') : M.copyFail, !ok);
+  }
+
+  on(freshBtn, 'click', () => run({ op: 'read' }, () => { focusTo = freshBtn; say(M.loaded); }));
+  on(billSel, 'change', () => loadBill(billSel.value));
+  on(goalIn, 'input', paintBill);
+  on(billSave, 'click', saveBill);
+  on(billDrop, 'click', () => clearBill(billSel.value));
+  on(backSel, 'change', () => loadBack(backSel.value));
+  on(backSave, 'click', saveBack);
+  on(kindSel, 'change', dropDraft);
+  on(talkCheck, 'change', () => { if (!talkCheck.checked) dropDraft(); });
+  on(makeBtn, 'click', makeDraft);
+  on(copyBtn, 'click', copyDraft);
+  // 키보드와 우클릭 복사도 장부를 다시 확인한 뒤에만 복사하고, 끌어서 옮기기는 막는다.
+  on(out, 'copy', (e) => {
+    if (copying) return;
+    e.preventDefault();
+    copyDraft();
+  });
+  on(out, 'dragstart', (e) => e.preventDefault());
+  // 토글 이벤트는 접고 편 뒤 늦게 오거나 하나로 합쳐질 수 있어, 올 때마다 초안과 확인을 지우고 작업 세대를 올린다.
+  // 접은 상태면 저장하지 않은 기한, 재주문일, 동의 확인도 비운다.
+  on(sec, 'toggle', () => {
+    if (!sec.open) { talk = null; loadBill(''); loadBack(''); }
+    dropDraft();
+  });
+  on(closeBtn, 'click', () => {
+    const to = talk && talk.kind === 'return' ? backHead : billHead;
+    talk = null; dropDraft(); to.focus();
+  });
+
+  function render() {
+    // 판본이 바뀌면 고르던 주문의 기한과 재주문일을 최신 장부 값으로 다시 맞춘다.
+    const ready = !!view, moved = ready && (!seen || seen.revision !== view.revision);
+    if (!ready || view !== seen) {
+      draft = ''; talkCheck.checked = false; sameBox.checked = false; okBox.checked = false;
+      seen = view;
+    }
+    freshBtn.disabled = false;
+    [billSel, backSel, kindSel, talkCheck, makeBtn, closeBtn, copyBtn].forEach((n) => { n.disabled = !ready; });
+    stats.hidden = !ready; todoPart.hidden = !ready;
+    if (!ready) {
+      talk = null; focusTo = null;
+      [todoList, billList, billPager, backList, backPager].forEach((n) => n.replaceChildren());
+      Object.values(STAT).forEach((n) => { n.textContent = ''; });
+      paintBill(); paintBack(); paintTalk();
+      return;
+    }
+    const bills = billsNow(), backs = returnsNow(), dues = backs.filter((r) => r.day <= view.today);
+    paintBrief(bills, dues); paintLists(bills, backs);
+    const hadBill = billSel.value, hadBack = backSel.value;
+    options(billSel, view.orders.filter((o) => canPlan(quoteOf(o))).sort((a, b) => b.number - a.number), (o) => `제작 번호 ${o.number}`);
+    options(backSel, lastDone(), (o) => `제작 번호 ${o.number}`);
+    // 고르던 주문이 빠지거나 보낸 견적이 바뀌면 적던 값을 다른 기준으로 저장하지 않게 비운다. 다른 창에서 기한이나 재주문일을 고치거나 지웠으면 최신 값으로 다시 불러온다.
+    if (hadBill && (!billSel.value || quoteOf(byId(billSel.value)).seq !== billSeq)) loadBill(''); else if (moved && billSel.value) loadBill(billSel.value); else paintBill();
+    if (hadBack && !backSel.value) loadBack(''); else if (moved && backSel.value) loadBack(backSel.value); else paintBack();
+    if (talk && !(talk.kind === 'bill' ? bills.some((b) => b.o.id === talk.id && askable(b)) : dues.some((r) => r.o.id === talk.id))) { talk = null; draft = ''; }
+    paintTalk();
+    if (focusTo) {
+      const n = focusTo;
+      focusTo = null;
+      if (sec.open && !n.disabled && !n.closest('[hidden]')) n.focus();
+    }
+  }
+  function wipeAll() {
+    seen = null; accView = null; accs = new Map();
+    billSeq = null; billPage = 0; backPage = 0; talk = null; draft = ''; focusTo = null; draftRev = ''; talkGen += 1;
+    [goalIn, firstIn, finalIn, backDay, out].forEach((n) => { n.value = ''; });
+    [sameBox, okBox, talkCheck].forEach((n) => { n.checked = false; });
+    [billSel, backSel, kindSel, todoList, billList, billPager, backList, backPager].forEach((n) => n.replaceChildren());
+    Object.values(STAT).forEach((n) => { n.textContent = ''; });
+    billInfo.textContent = ''; backInfo.textContent = ''; talkHead.textContent = '';
+    stats.hidden = true; todoPart.hidden = true; billInfo.hidden = true; backInfo.hidden = true; billDrop.hidden = true;
+    talkPart.hidden = true; outLab.hidden = true; copyRow.hidden = true;
+  }
+  return { render, wipe: wipeAll, open: () => sec.open };
+}
 function createMoneyDesk() {
   const M = {
     privacy: '손님 이름, 연락처, 레터링 문구는 저장하지 않습니다.',
@@ -4610,13 +5752,13 @@ function createCloseDesk() {
     minutes: '준비 시간 수정이 잦다면 장식 단계별 표준 분을 미리 적어두세요.',
     lettering: '레터링 여부 수정이 잦다면 무료 글자 수와 추가 비용을 먼저 알리세요.'
   };
-  const MAX = { menu: 32, addon: 12 };
+  const MAX = { menu: 100, addon: 12 };
   const KIND = {
     menu: {
       title: '내 메뉴', list: 'menus', all: 'flavors', first: 'menuFirst', last: 'menuLast',
       a: '재료 낱말', b: '형태 낱말', add: '조합 메뉴 추가', guide: W.menuGuide,
       pickText: '재료 낱말과 형태 낱말을 골라 조합해 주세요.', none: '등록한 내 메뉴가 없습니다.',
-      full: '내 메뉴는 32개까지 등록할 수 있습니다. 쓰지 않는 메뉴를 삭제한 뒤 추가해 주세요.',
+      full: '내 메뉴는 100개까지 등록할 수 있습니다. 쓰지 않는 메뉴를 삭제한 뒤 추가해 주세요.',
       after: (n) => `${n} 조합 메뉴를 추가했습니다. 가격과 재료 설정에서 이 메뉴의 크기별 기본가를 넣어야 견적에 쓸 수 있습니다.`
     },
     addon: {
@@ -5126,7 +6268,8 @@ function createCloseDesk() {
     renderLink();
     renderList(); renderPreview(); renderCompare(); updateDup();
     priceDesk.render(); dayDesk.render(); renderAsk();
-    moneyDesk.render(); closeDesk.render(); workDesk.render(); learnDesk.render(); renderClock();
+    moneyDesk.render(); closeDesk.render(); workDesk.render(); learnDesk.render();
+    growDesks.forEach((d) => d.render()); renderClock();
     if (busy) lockAll();
     else if (backTo) {
       // 완료 상태를 바꾼 행으로 포커스를 돌려놓고, 그 행이 목록에서 빠졌으면 상태 안내로 옮긴다.
@@ -5319,6 +6462,7 @@ function createCloseDesk() {
   const closeDesk = createCloseDesk();
   const workDesk = createWorkDesk();
   const learnDesk = createLearnDesk();
+  const growDesks = [createFollowDesk(),createIntakeDesk(),createWebDesk(),createVoiceDesk()];
   // 자정을 넘기거나 창으로 돌아오면 기준 날짜와 시각을 확인하고, 작업 중이 아닐 때만 조용히 다시 읽는다.
   let autoAt = 0, autoDay = '', backTimer = 0;
   // 손으로 바꾼 칸은 같은 장부 기준에서 값이 남아 있는 동안 자동으로 다시 읽지 않는다.

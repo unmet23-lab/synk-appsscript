@@ -134,12 +134,13 @@ test('라벨 한도에서 필요한 항목만 추가하며 옵션이 가득 차�
   refuse(starter, 'FULL');
   const cup = {...starter, industry: 'cup'};
   act(cup);
-  for (const first of menuFirst.slice(0, 31)) act({op: 'label', kind: 'menu', name: first + '타르트'});
+  const names = menuFirst.flatMap(first => ['타르트','쉬폰','무스'].map(last => first + last));
+  for (const name of names.slice(0, 99)) act({op: 'label', kind: 'menu', name});
   refuse({...starter, industry: 'flower'}, 'FULL');
   act({...starter, industry: 'cake'});
   act({op: 'dropRate', flavor: '각인컵', size: '기본'});
   const {custom, catalog} = act(cup);
-  assert.deepEqual([custom.menus.length, custom.addons.length, catalog.length], [32, 12, 2]);
+  assert.deepEqual([custom.menus.length, custom.addons.length, catalog.length], [100, 12, 2]);
 });
 
 test('빈 원장에 두 창이 동시에 등록하면 먼저 저장한 단가만 남는다', async t => {

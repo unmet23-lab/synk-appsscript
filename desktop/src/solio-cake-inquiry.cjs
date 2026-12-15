@@ -40,7 +40,7 @@ function extract(raw,subject=''){
     if(/(?:문구|레터링|글씨)[은는를\s:]*$/.test(str.slice(0,at))||
       /^\s*(?:이?라고|로\s*(?:써|적어)|문구|레터링|넣어|써|적어|부탁)/.test(str.slice(at+all.length)))return letter(v);
     review=true;return ' ';
-  }).replace(/(?:레터링|문구|글씨)(?:은|는|가|를)?\s*(?:없이|없음|없어요|생략|안\s*(?:해|하|넣)|필요\s*없)/g,()=>letter('없음'))
+  }).replace(/(?:레터링|문구|글씨)(?:은|는|가|를)?\s*(?:빼[ \t]*주세요(?=[ \t]*(?:[.!。]|[\n,]|$))|없이|없음|없어요|생략|안\s*(?:해|하|넣)|필요\s*없)/g,()=>letter('없음'))
     .replace(/(?:레터링(?:\s*문구)?|문구|글씨)\s*:\s*([^\n,]{1,100})/g,(_,v)=>{
       if(/\d\s*(?:[월일시호개]|[:./-]\d)|픽업|수령|오전|오후/.test(v)){review=true;return ' ';}
       return letter(v);
@@ -78,6 +78,12 @@ function extract(raw,subject=''){
     });
   if(/\d\s*일(?!정)|\d\s*월/.test(text))put('date',null);
   if(/오전|오후|낮\s|저녁|아침|[한두세네다섯여섯일곱여덟아홉열]\s*시|정오|\d\s*분/.test(text))put('time',null);
+  // A bare "하나" can be an accessory. Only accept the explicit size and
+  // standalone polite quantity at the end of a clause, never quoted lettering.
+  text=text.replace(/(?<![\d.])([1-6][ \t]*호)[ \t]+(하나|둘|셋|넷)요(?=[ \t]*(?:[.!。]|[\n,]|$))/g,(_,size,word)=>{
+    put('count',countWords[word]+'개');
+    return size;
+  });
   text=text.replace(/(?<![\d.])(\d{1,2})\s*호(?!선|실|점)|미니(?:\s*사이즈)?|도시락/g,(v,n)=>{
     if(n&&+n>6)review=true;
     else put('size',n?(+n)+'호':v.startsWith('미니')?'미니':'도시락');
