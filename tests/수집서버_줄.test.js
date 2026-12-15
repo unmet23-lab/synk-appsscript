@@ -91,6 +91,8 @@ function 가짜grok() {
   if (할일 === 'quota') return 끝('', 'Error: rate limit exceeded (429). Try again later.\n', 1);
   if (할일 === 'login') return 끝('', 'Error: not logged in. Run grok login.\n', 1);
   if (할일 === 'prose-credit') return 끝(JSON.stringify({ text: 'AWS Activate 스타트업 크레딧(credits) 공고를 찾았지만 표로 정리하지 못했다. 신청서 글자 수 limit 안내도 있었다.', stopReason: 'end_turn', total_cost_usd: 0.2, num_turns: 4 }), '', 0);
+  if (할일 === 'schema-error') return 끝(JSON.stringify({ subtype: 'error_max_structured_output_retries', is_error: true,
+    stopReason: 설정.stop || 'end_turn', text: 설정.text, num_turns: 5, total_cost_usd: 0.2 }), 설정.err, 설정.exit || 0);
   if (할일 === 'fail-credit-text') return 끝(JSON.stringify({ text: 'startup credits 공고 일부, usage limit 300자', total_cost_usd: 0.3 }), 'Error: maximum turns reached\n', 1);
   return 끝(JSON.stringify({ text: '찾았다', structuredOutput: 설정.answer || { report: '', unavailable: [], cards: [] }, stopReason: 'end_turn', usage: { input_tokens: 100 }, total_cost_usd: 설정.cost ?? 0.5, num_turns: 3 }), '', 0);
 }
@@ -930,6 +932,32 @@ test('몫 읽기: codex app-server에 account/rateLimits/read를 물어 주간 �
 });
 
 /* ── grok 줄 ──────────────────────────────────────────────── */
+
+test('grok 줄: 진행 보고 뒤에 붙은 완전한 최종 답만 살리고 실제 오류, 잘린 답, 중복은 그대로 막는다', async (t) => {
+  const 앞 = JSON.stringify({ report: 'checking credits } "limit"', unavailable: [], cards: [] });
+  const 항목 = 카드(7, { debate: { motion: null, keyFacts: [], policy: [], sideA: [], sideB: [], fit: null, fitWhy: null }, mediaRefs: [] });
+  const 끝 = JSON.stringify({ report: '완료', unavailable: ['닫힌 곳'], cards: [항목] });
+  const text = 앞 + '\n\n' + 앞 + 끝;
+  const 실행 = async (옵션) => {
+    const p = await 판(t, { 줄: 'grok', 일들: ['contest-grok'] });
+    p.도구설정('grok', { do: 'schema-error', text, ...옵션 });
+    p.때('2026-12-03', '09:00');
+    await p.돌리기();
+    p.때('2026-12-03', '19:31');
+    const r = await p.돌리기();
+    return [r.code, p.상태().state, p.편지(p.받은편지()[0]).cards.map((c) => c.title)];
+  };
+  assert.deepEqual(await 실행({}), [null, 'idle', [항목.title]]);
+  for (const 옵션 of [{ text: 끝 + 끝 }, { text: 앞 + 앞 }, { text: text + '{' }, { text: '안내' + text },
+    { text: JSON.stringify({ report: '일부', unavailable: ['빠진 출처'], cards: [] }) + 끝 },
+    { text: text.replace('"quote":', '"extra":') }, { text: text.replace('"contest"', '"other"') },
+    { text: text.replace('"mediaRefs":[]', '"mediaRefs":{}') }, { stop: 'max_turns' }, { exit: 1 }]) {
+    assert.deepEqual(await 실행(옵션), ['BAD_OUTPUT', 'idle', []]);
+  }
+  assert.deepEqual(await 실행({ err: 'Error: insufficient credits' }), ['BILLING', 'stopped', []]);
+  assert.deepEqual(await 실행({ err: 'Error: rate limit exceeded (429)' }), ['QUOTA', 'stopped', []]);
+  assert.deepEqual(await 실행({ err: 'Error: not logged in' }), ['LOGIN_EXPIRED', 'stopped', []]);
+});
 
 test('grok 줄: 셈값 비용만으로는 멈추지 않음 — total_cost_usd는 billedUsd에 쌓아 적기만 하고, 웹 열기를 막은 인자 · 새 환경으로 부른다', async (t) => {
   환경바꾸기(t, { XAI_API_KEY: 'xai-test-not-passed', GROK_API_KEY: 'test-not-passed' });
@@ -1850,7 +1878,16 @@ test('docs 줄 agy(GB1): 09:00 agy가 35분 도는 동안에도 같은 프로세
   p.때('2026-12-03', '09:05');
   const 도중상태 = [];
   const 부르기 = async () => {
-    for (let i = 0; i < 4; i += 1) { await 쉼(80); p.더하기(9 * 60e3); 도중상태.push(p.상태().state); }
+    // 혼잡한 Windows에서도 가짜 gws 자식의 기동 속도로 곁읽기 횟수를 판정하지 않는다.
+    const 한도 = Date.now() + 5000;
+    for (let i = 0; i < 4; i += 1) {
+      await 쉼(80);
+      if (i === 3) {
+        while (p.기록('gws').length - 앞 < 3 && Date.now() < 한도) await 쉼(30);
+      }
+      p.더하기(9 * 60e3);
+      도중상태.push(p.상태().state);
+    }
     return { 됨: true, code: null, 답: 빈답, 원문: JSON.stringify(빈답), 토큰: null, 걸린ms: 36 * 60e3 };
   };
   assert.deepEqual(await p.agy돌리기({ agy부르기: 부르기, 문서간격ms: 30 }), { 한일: 'ran', job: 'contest-gemini', result: 'empty', code: null });

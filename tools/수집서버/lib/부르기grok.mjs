@@ -34,7 +34,7 @@ export function 답읽기(out) {
   if (!o || typeof o !== 'object' || typeof o.text !== 'string') return null;
   const 오류임 = o.is_error === true || /error/i.test(String(o.subtype || ''));
   const 오류글 = o.error == null ? '' : typeof o.error === 'string' ? o.error : JSON.stringify(o.error);
-  return { 글: o.text, 구조답: o.structuredOutput ?? null, 멈춘까닭: o.stopReason ?? null, 쓴양: o.usage ?? null, 비용USD: typeof o.total_cost_usd === 'number' && Number.isFinite(o.total_cost_usd) ? o.total_cost_usd : null, 턴수: o.num_turns ?? null, 오류임, 오류글 };
+  return { 글: o.text, 형식오류: o.subtype === 'error_max_structured_output_retries', 구조답: o.structuredOutput ?? null, 멈춘까닭: o.stopReason ?? null, 쓴양: o.usage ?? null, 비용USD: typeof o.total_cost_usd === 'number' && Number.isFinite(o.total_cost_usd) ? o.total_cost_usd : null, 턴수: o.num_turns ?? null, 오류임, 오류글 };
 }
 
 /** 글에서 맨 바깥 { … } 덩이들(글자열 안의 괄호는 세지 않는다). */
@@ -59,6 +59,39 @@ export function 마지막JSON(글) {
     for (const d of JSON덩이들(몸).reverse()) { try { return JSON.parse(d); } catch { /* 다음 덩이 */ } }
   }
   return null;
+}
+
+// Grok이 진행 보고까지 JSON으로 써서 최종 답과 붙인 경우에만 적용한다.
+// CLI의 형식 검사를 통과하지 않은 경로라 카드스키마.json의 제약을 중첩 항목까지 다시 확인한다.
+const 카드규칙 = new Set(['type', 'description', 'properties', 'additionalProperties', 'required', 'items', 'enum']);
+function 꼴일치(x, rule) {
+  if (!rule || Object.keys(rule).some((k) => !카드규칙.has(k))) return false;
+  const type = x === null ? 'null' : Array.isArray(x) ? 'array' : typeof x;
+  if (![rule.type].flat().includes(type) || (rule.enum && !rule.enum.includes(x))) return false;
+  if (type === 'array') return x.every((item) => 꼴일치(item, rule.items));
+  if (type !== 'object') return true;
+  return rule.additionalProperties === false && Array.isArray(rule.required) && rule.required.every((k) => Object.hasOwn(x, k)) &&
+    Object.keys(x).every((k) => Object.hasOwn(rule.properties, k) && 꼴일치(x[k], rule.properties[k]));
+}
+
+function 이어진카드답(글, 스키마) {
+  if (!스키마?.properties?.cards) return null;
+  const 덩이 = JSON덩이들(글);
+  if (덩이.length < 2) return null;
+  let i = 0;
+  const 답들 = [];
+  for (const d of 덩이) {
+    const j = 글.indexOf(d, i);
+    if (j < 0 || 글.slice(i, j).trim()) return null;
+    i = j + d.length;
+    let 값;
+    try { 값 = JSON.parse(d); } catch { return null; }
+    if (!꼴일치(값, 스키마)) return null;
+    답들.push(값);
+  }
+  const 끝 = 답들.pop();
+  if (글.slice(i).trim() || !끝.cards.length || 답들.some((a) => a.cards.length || a.unavailable.length)) return null;
+  return 끝;
 }
 
 // CLI 오류 글 가르기(12-03 3판): 결제 낱말 → BILLING, 한도 낱말 → QUOTA, 로그인 → LOGIN_EXPIRED. 턴 · 문맥 한도는 몫이 아니다.
@@ -95,6 +128,14 @@ export async function 그록부르기({ bin, 홈, 프롬프트, 스키마, 시�
     if (r.오류 === 'ENOENT') return { 됨: false, code: 'NOT_INSTALLED', 걸린ms };
     const 답 = 답읽기(r.out);
     const 기록 = { usage: 답?.쓴양 ?? null, 비용USD: 답?.비용USD ?? null, 걸린ms };
+    if (답?.형식오류) {
+      // text는 모델이 쓴 조사 내용이다. 여기에 든 credit이나 limit로 줄을 멈추지 않는다.
+      const code = 오류가르기([r.err, 답.오류글].join('\n'));
+      const 구조 = r.code === 0 && !code && !답.오류글 && 답.멈춘까닭 === 'end_turn' && !답.구조답
+        ? 이어진카드답(답.글, 스키마) : null;
+      if (!구조) return { 됨: false, code: code || 'BAD_OUTPUT', ...기록 };
+      return { 됨: true, code: null, 답: 구조, 원문: 답.글, 멈춘까닭: 답.멈춘까닭, 턴수: 답.턴수, ...기록 };
+    }
     if (r.code !== 0 || !답 || 답.오류임) {
       // 결과 JSON이 있으면 그 오류 칸만, 없으면 CLI가 찍은 출력을 본다. 결과가 스스로 오류라고 할 때만 그 글을 본다.
       const 글 = [r.err, !답 ? r.out : 답.오류글, 답?.오류임 ? 답.글.slice(0, 2000) : ''].join('\n').slice(-4000);
