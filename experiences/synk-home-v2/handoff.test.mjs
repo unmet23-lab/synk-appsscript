@@ -661,6 +661,8 @@ test('대표 영상 자리는 수상작과 현역 아이돌의 최근 영상으�
   // 재생 중 PULSE 칸 영상의 위아래 빈 띠에 밑의 표지 그림이 비치지 않는다
   const cinema = fs.readFileSync(path.join(PUBLIC, 'assets/v13/cinema.css'), 'utf8');
   assert.match(cinema, /\.dp-marketing \.d-reel video\.wide\{[^}]*background:#[0-9a-f]{3,6}/i);
+  // 카드 전체 링크 덮개가 이름표와 설명 글 고르기를 막지 않는다
+  assert.match(cinema, /\.ps-works article p\{[^}]*position:relative[^}]*z-index:1/);
 });
 
 test('회사와 두 사업부에서 인물과 작품을 보기 전에 사업과 팀을 알 수 있다', () => {

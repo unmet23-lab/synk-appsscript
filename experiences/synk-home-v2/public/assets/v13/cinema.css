@@ -32,6 +32,8 @@
 /* RIVET, NOCTIN 카드: 이름 링크가 카드 전체를 덮어 유튜브 데뷔 필름을 새 창으로 연다 */
 .ps-works article{position:relative}
 .ps-works h3 a::after{content:"";position:absolute;inset:0;border-radius:4px}
+/* 이름표와 설명 글은 카드 링크 덮개 위에 두어 글을 고르고 복사할 수 있게 한다(그림, 번호, 이름은 링크) */
+.ps-works article p{position:relative;z-index:1}
 .ps-works h3 a:focus-visible{outline:none}
 .ps-works h3 a:focus-visible::after{outline:2px solid currentColor;outline-offset:6px}
 .ps-works article img{transition:opacity .3s}
