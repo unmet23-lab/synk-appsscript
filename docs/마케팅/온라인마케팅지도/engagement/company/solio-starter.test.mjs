@@ -616,3 +616,106 @@ test('an inconclusive full-cancel webhook retries across channel rotation with s
   assert.equal(row().fullCancellation,true);assert.equal(c.count(),1);
   assert.equal((await c.f.client('state')).data.canReorder,false);
 });
+
+const surveyKind='solioStarterFeedback';
+async function responseCard(t){
+  const c=await automatic(t);
+  const order=(await c.f.client('state')).data;
+  const answer={day:0,rating:4,reason:'fit',used:true,consent:true,orderRef:order.orderRef};
+  const submit=(more={},owner=alice)=>c.f.client('feedback',{...answer,...more},owner);
+  return {...c,order,answer,submit,rows:()=>c.f.store().all(surveyKind)};
+}
+test('only answered categories are recorded, not customer texts, payment data or defaults',async t=>{
+  const c=await responseCard(t);
+  assert.equal(c.order.surveyDay,0);
+  const before=c.f.store().all('solioStarterOrders');
+  for(const patch of [{consent:false},{consent:1},{rating:0},{rating:6},{rating:4.5},{used:'yes'},{reason:'personal text'},{text:'not accepted'},{day:'0'},{day:4}]){
+    assert.equal((await c.submit(patch)).status,400);
+  }
+  assert.equal((await c.submit({},bob)).status,403);
+  assert.equal((await c.submit({orderRef:'b'.repeat(64)})).status,409);
+  assert.equal((await c.submit({day:7})).status,409);
+  assert.equal((await c.submit({day:-1})).status,409);
+  assert.deepEqual(c.rows(),[]);
+  const r=await c.submit();
+  assert.deepEqual(r.data,{ok:true,submitted:true,orderRef:c.answer.orderRef,day:0});
+  assert.deepEqual(c.f.store().all('solioStarterOrders'),before);
+  assert.deepEqual(Object.keys(c.rows()[0]).sort(),['at','consentVersion','day','expiresAt','mode','orderRef','rating','reason','used']);
+  assert.equal((await c.f.client('state')).data.surveyDay,undefined);
+  assert.equal(c.count(),0);
+});
+test('double submit and lost acknowledgement produce a single immutable feedback answer',async t=>{
+  const c=await responseCard(t);
+  const rr=await Promise.all([c.submit(),c.submit(),c.submit()]);
+  assert(rr.every(r=>r.status===200));
+  assert.equal((await c.submit({rating:1})).status,409);
+  assert.equal(c.rows().length,1);
+  assert.equal(c.rows()[0].rating,4);
+});
+test('purchase anniversaries in Korea, missed window and 90 day expiry of survey only',async t=>{
+  const c=await responseCard(t),start=c.f.gateway.stamp;
+  const state=async()=> (await c.f.client('state')).data;
+  const day=86400000,boundary=Math.floor((start+32400000)/day)*day-32400000;
+  for(const n of [7,30]){
+    c.f.gateway.stamp=boundary+n*day-1;
+    const previous=(await state()).surveyDay;
+    assert.notEqual(previous,n);
+    c.f.gateway.stamp++;
+    assert.equal((await state()).surveyDay,n);
+    assert.equal((await c.submit({day:0})).status,409);
+    assert.equal((await c.submit({day:n})).status,200);
+  }
+  const {expireStarterFeedback}=await import('./solio-starter.mjs');
+  assert.equal(expireStarterFeedback(c.f.store(),start+90*day-1),0);
+  c.f.gateway.stamp=start+90*day;
+  assert.equal(expireStarterFeedback(c.f.store(),c.f.gateway.stamp),2);
+  assert.equal((await state()).surveyDay,undefined);
+  assert.equal((await state()).phase,'paid');
+  assert.equal((await c.submit({day:30})).status,409);
+  assert.deepEqual(c.rows(),[]);
+});
+test('declining an invitation leaves refunds available and new orders independent',async t=>{
+  const c=await responseCard(t);
+  const response=(await c.request()).data;
+  assert.equal(response.refundStatus,'confirmed');
+  assert.equal(response.surveyDay,-1);
+  assert.equal((await c.submit()).status,409);
+  assert.equal((await c.submit({day:-1,used:false,rating:1})).status,200);
+  assert.equal((await c.request()).data.surveyDay,undefined);
+  assert.equal(c.count(),1);
+  assert.equal((await c.f.client('reorder',{...accept,orderRef:c.answer.orderRef})).status,200);
+  assert.equal((await c.submit({day:-1})).status,409);
+  assert.equal(c.rows().length,1);
+});
+test('a concurrent survey cannot block, replay or rewrite refund claims',async t=>{
+  const c=await responseCard(t);
+  const [a,b,d]=await Promise.all([c.request(),c.submit(),c.request()]);
+  assert.equal(a.data.refundReceipt,d.data.refundReceipt);
+  assert.equal(a.data.refundStatus,'confirmed');
+  assert([200,409].includes(b.status));
+  assert.equal(c.count(),1);
+  assert.equal((await c.submit()).status,409);
+  assert.equal((await c.submit({day:-1})).status,200);
+});
+test('survey timeout and cancellation remain independent after the expiry boundary',async t=>{
+  const c=await responseCard(t);
+  await c.request();
+  c.f.gateway.stamp+=90*86400000;
+  assert.equal((await c.submit({day:-1})).status,409);
+  assert.equal((await c.f.client('state')).data.surveyDay,undefined);
+  assert.equal((await c.request()).data.refundStatus,'confirmed');
+  assert.equal(c.count(),1);
+});
+
+test('normal reconciliation expires only feedback even while sales are off',async t=>{
+  const c=await responseCard(t);
+  await c.submit();
+  const store=c.f.store(),before=store.all('solioStarterOrders');
+  const {createSolioStarterRoutes}=await import('./solio-starter.mjs');
+  const route=createSolioStarterRoutes({store,env:{},now:()=>c.f.gateway.stamp});
+  await route.reconcile();assert.equal(c.rows().length,1);
+  c.f.gateway.stamp+=90*86400000;
+  await route.reconcile();
+  assert.deepEqual(c.rows(),[]);
+  assert.deepEqual(store.all('solioStarterOrders'),before);
+});

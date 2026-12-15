@@ -18,6 +18,27 @@ const hash = text => createHash('sha256').update(text).digest('hex');
 const dayOf = (stamp,days=0) => new Date(stamp+32400000+days*86400000).toISOString().slice(0,10);
 const hex = n => randomBytes(n).toString('hex');
 
+// Survey time comes from the verified original order, never from the device.
+const SURVEYS='solioStarterFeedback';
+const life=90*86400000;
+const reasons=['none','price','setup','fit','error','support','other'];
+function openDay(row,at){
+  if(!Number.isSafeInteger(row?.paidAt)||row.paidAt<=0||!Number.isSafeInteger(at)||
+    at<row.paidAt||at>=row.paidAt+life||!row.tx||row.conflict||row.otherStores||row.review||row.reviewChannel)return null;
+  if(row.refund&&['paid','cancelled'].includes(row.phase))return -1;
+  if(row.phase!=='paid')return null;
+  return [30,7,0].find(day=>dayOf(at)>=dayOf(row.paidAt,day))??null;
+}
+function surveyFields(body){
+  need(body.consent===true,400,'CONSENT');
+  need([-1,0,7,30].includes(body.day)&&Number.isInteger(body.rating)&&body.rating>=1&&body.rating<=5&&
+    reasons.includes(body.reason)&&typeof body.used==='boolean'&&typeof body.orderRef==='string',400);
+}
+export function expireStarterFeedback(store,at){
+  if(!Number.isSafeInteger(at)||at<=0)return;
+  return store.removeWhere(SURVEYS,"json_type(body,'$.expiresAt')='integer' AND json_extract(body,'$.expiresAt')<=?",at);
+}
+
 class StarterError extends Error {
   constructor(status,code) { super(code); this.status=status; }
 }
@@ -245,20 +266,46 @@ export function createSolioStarterRoutes({store,identity,send,env=process.env,fe
       (cfg.current.storeId===channel(row).storeId||cfg.settled.has(channel(row).storeId)) &&
       (!row.issued || Number.isSafeInteger(row.lastIssued)&&now()-row.lastIssued>=TTL);
   }
+  function invitation(row){
+    const day=openDay(row,now());
+    if(day===null)return {};
+    try{
+      return store.get(SURVEYS,orderRef(row)+'/'+day)?{}:{surveyDay:day};
+    }catch{return {}} // A missing optional invitation must not interrupt an order.
+  }
+  function feedback(key,body){
+    surveyFields(body);
+    return store.transaction(()=>{
+      const row=read(key),at=now();
+      need(row&&row.mode===cfg.mode&&orderRef(row)===body.orderRef,409,'RELOAD');
+      const day=openDay(row,at);
+      need(day!==null,409,'EXPIRED');
+      need(day===body.day,409,'RELOAD');
+      const {rating,reason,used}=body;
+      const id=body.orderRef+'/'+day,prior=store.get(SURVEYS,id);
+      if(prior){
+        need(prior.rating===rating&&prior.reason===reason&&prior.used===used,409,'RELOAD');
+      }else{
+        store.put(SURVEYS,id,{mode:row.mode,orderRef:body.orderRef,day,rating,reason,used,
+          consentVersion:1,at,expiresAt:row.paidAt+life});
+      }
+      return {ok:true,submitted:true,orderRef:body.orderRef,day};
+    });
+  }
   function view(row){
     const paid=row?.phase==='paid';
     const phase=!row?(cfg.enabled?'offer':'closed'):
       ['pending','failed'].includes(row.phase)&&(!cfg.enabled||
       (cfg.retired.has(row.channel)&&(row.issued||row.prior)&&!canMove(row)))?'hold':row.phase;
     return {ok:true,phase,test:cfg.test,price:PRICE,termsVersion:TERMS,termsUrl:cfg.termsUrl,
-      ...(row&&['paid','cancelled','hold'].includes(phase)?{orderRef:orderRef(row),
+      ...(row&&['paid','cancelled','hold'].includes(phase)?{orderRef:orderRef(row),...invitation(row),
         canReorder:cfg.enabled&&phase==='cancelled'&&simpleCancellation(row)&&row.fullCancellation===true,
         ...(row.refund?{refundReceipt:row.refund.number,requestedAt:row.refund.at,refundStatus:refundStatus(row,now())}:{})}:{}),
       days:paid?[0,7,30].map(day=>({day,date:dayOf(row.paidAt,day),due:dayOf(now())>=dayOf(row.paidAt,day),done:row.checks.includes(day)})):[]};
   }
   async function native(req,action) {
     const body=decode(await readBody(req,2048));
-    exact(body,action==='refund'?['account','orderRef','confirm']:action==='reorder'?['account','orderRef','consent','termsVersion']:action==='order'?['account','consent','termsVersion']:action==='check'?['account','day']:['account']);
+    exact(body,action==='feedback'?['account','orderRef','day','rating','reason','used','consent']:action==='refund'?['account','orderRef','confirm']:action==='reorder'?['account','orderRef','consent','termsVersion']:action==='order'?['account','consent','termsVersion']:action==='check'?['account','day']:['account']);
     let owner;
     try {owner=await identity(req)}
     catch(e){throw new StarterError([401,403].includes(e.status)?e.status:503,'LOGIN')}
@@ -276,6 +323,7 @@ export function createSolioStarterRoutes({store,identity,send,env=process.env,fe
       orders.reserve(key);
     }
     return serial(key,async()=>{
+      if(action==='feedback')return feedback(key,body);
       let row=read(key);
       if(action==='refund'||action==='reorder')need(row&&body.orderRef===orderRef(row),409,'RELOAD');
       // No checkout payload issued yet: there cannot be a transaction from that window.
@@ -413,7 +461,7 @@ export function createSolioStarterRoutes({store,identity,send,env=process.env,fe
       need(req.method==='POST',405,'METHOD');
       need(!stopping(),503,'UNAVAILABLE');
       attempts.reserve(clientAddress(req));
-      need(browser||hook||path.startsWith(APP)&&['state','order','check','refund','reorder'].includes(action),404,'NOT_FOUND');
+      need(browser||hook||path.startsWith(APP)&&['state','order','check','refund','reorder','feedback'].includes(action),404,'NOT_FOUND');
       const out=browser?await checkout(req):hook?await webhook(req):await native(req,action);
       send(res,200,out);
     } catch(e){
@@ -427,6 +475,16 @@ export function createSolioStarterRoutes({store,identity,send,env=process.env,fe
     }
     return true;
   }
-  if(validMode)route.reconcile=makeReconciler({store,kind:ROW,mode:cfg.mode,serial,read,sync,stopping,now});
+  const reconcile=validMode&&makeReconciler({store,kind:ROW,mode:cfg.mode,serial,read,sync,stopping,now});
+  let purgeAt=0;
+  route.reconcile=async()=>{
+    if(stopping())return;
+    const at=now();
+    if(at>=purgeAt){
+      try{expireStarterFeedback(store,at);purgeAt=at+3600000}
+      catch{console.warn('[solio-starter] feedback expiry deferred')}
+    }
+    if(reconcile)return reconcile();
+  };
   return route;
 }
