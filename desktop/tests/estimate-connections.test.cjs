@@ -14,10 +14,75 @@ const {createGmailApi}=require('../src/estimate-gmail.cjs');
 const protectedStorage = { isEncryptionAvailable: () => true, encryptString: text => Buffer.from(text), decryptString: bytes => bytes.toString() };
 const owner = 'synthetic-member-estimate';
 
+test('Gmail 첫 목록을 읽는 도중 도착한 문의도 먼저 반영하고 마지막에 다시 대조한다',async()=>{
+  const {scanGmail,localThreadId}=require('../src/estimate-gmail.cjs');
+  let now=0;
+  const seen=[],saved=[],box={id:'demo',label:'shop@example.invalid'};
+  const api={now:()=>now,profile:async()=>({emailAddress:box.label,historyId:'10'}),
+    threads:async page=>{
+      now+=61000;
+      const n=Number(page||0);
+      return {threads:[{id:'old'+n}],...(n<3?{nextPageToken:String(n+1)}:{})};
+    },
+    history:async(start,page)=>{
+      seen.push([start,page]);
+      if(start==='12')return {historyId:'13',history:[]};
+      if(page==='more')return {historyId:'12',history:[{messages:[{threadId:'two'}]}]};
+      return {historyId:'12',nextPageToken:'more',history:[{messagesAdded:[{message:{threadId:'one'}}],
+        labelsAdded:[{message:{threadId:'one'}}]}]};
+    },
+    thread:async id=>({id,messages:[]})};
+  await scanGmail({api,box,commit:p=>saved.push(p)});
+  assert.deepEqual(seen,[['10',null],['10','more'],['12',null],['10',null],['10','more']]);
+  const withMail=id=>saved.filter(p=>p.records.some(r=>r.id===localThreadId(box.id,id)));
+  assert.equal(withMail('one').length,2);
+  assert.equal(withMail('two').length,2);
+  assert.equal(saved[1].records.length,1);
+  assert.equal(saved[1].cursor.page,'1');
+  assert.equal(saved[1].cursor.mode,'list');
+  assert.equal(saved[1].cursor.start,'10');
+  assert.equal(saved[1].cursor.checked,1);
+  assert.ok(!saved.slice(0,-1).some(p=>p.complete));
+  assert.equal(saved.at(-1).cursor.start,'12');
+  assert.equal(saved.at(-1).cursor.checked,4);
+  assert.equal(saved.at(-1).complete,true);
+});
+
+test('Gmail 이어읽기 중 만료된 중간 기록은 목록의 위치나 세대를 바꾸지 않는다',async()=>{
+  const {scanGmail}=require('../src/estimate-gmail.cjs');
+  for(const httpStatus of [400,404]){
+    const box={id:'demo',label:'shop@example.invalid',cursor:{mode:'list',start:'10',page:'next',generation:2,checked:32}};
+    const saved=[];let calls=0;
+    const api={now:()=>0,profile:async()=>({emailAddress:box.label,historyId:'11'}),
+      threads:async page=>page==='next'?{threads:[],nextPageToken:'last'}:{threads:[]},
+      history:async start=>{assert.equal(start,'10');if(!calls++)throw Object.assign(Error(),{httpStatus});return {historyId:'12'};}};
+    await scanGmail({api,box,commit:p=>saved.push(p)});
+    assert.equal(calls,2);
+    assert.equal(saved.length,3);
+    assert.ok(saved[1].listFinished);
+    assert.equal(saved.at(-1).cursor.generation,2);
+    assert.equal(saved.at(-1).cursor.checked,32);
+    assert.equal(saved.at(-1).complete,true);
+  }
+});
+
+test('Gmail 대량 변경을 먼저 읽을 때 16개까지만 확인하고 끝 검사에서는 전부 읽는다',async()=>{
+  const {scanGmail}=require('../src/estimate-gmail.cjs');
+  const box={id:'demo',label:'shop@example.invalid',cursor:{mode:'list',start:'10',page:'next',generation:2,checked:32}};
+  const saved=[];
+  const api={now:()=>1,profile:async()=>({emailAddress:box.label,historyId:'11'}),
+    threads:async page=>page==='next'?{threads:[],nextPageToken:'last'}:{threads:[]},thread:async id=>({id,messages:[]}),
+    history:async()=>({historyId:'12',history:[{messages:Array.from({length:55},(_,i)=>({threadId:'t'+i}))}]})};
+  await scanGmail({api,box,commit:p=>saved.push(p)});
+  assert.deepEqual(saved.map(p=>p.records.length),[0,16,0,55]);
+  assert.equal(saved.at(-1).cursor.checked,32);
+  assert.equal(saved.at(-1).complete,true);
+});
+
 test('Gmail 첫 묶음을 한도 대기 전에 저장하고 나머지와 새 기록을 빠짐없이 읽는다',async()=>{
   const {scanGmail}=require('../src/estimate-gmail.cjs');
   let now=0,spent=[],max=0;
-  const label='shop@example.invalid',commits=[];
+  const label='shop@example.invalid',commits=[],starts=[];
   const api=createGmailApi({access:async()=>'sample',now:()=>now,
     wait:async ms=>{
       assert.ok(commits.length>=2);
@@ -39,11 +104,16 @@ test('Gmail 첫 묶음을 한도 대기 전에 저장하고 나머지와 새 기
           ...(start+16<100?{nextPageToken:String(start+16)}:{})});
       }
       if(full)return Response.json({id:kind.split('/')[1],messages:[]});
-      assert.equal(kind,'history');assert.equal(url.searchParams.get('startHistoryId'),'60');
+      assert.equal(kind,'history');
+      starts.push(url.searchParams.get('startHistoryId'));
+      if(starts.at(-1)==='62')return Response.json({historyId:'62',history:[]});
+      assert.equal(starts.at(-1),'60');
       return Response.json({historyId:'62',history:[{messagesAdded:[{message:{threadId:'100'}}]}]});
     }});
   await scanGmail({box:{id:'demo',label},api,commit:p=>commits.push({...p,at:now})});
   assert.equal(commits[0].records.length,16);assert.equal(commits[0].at,0);
+  assert.deepEqual(starts,['60','62','60']);
+  assert.equal(commits.find(p=>p.records.some(t=>t.id===require('../src/estimate-gmail.cjs').localThreadId('demo','100'))).at,61000);
   assert.equal(new Set(commits.flatMap(p=>p.records.map(t=>t.id))).size,101);
   assert.equal(commits.at(-1).cursor.start,'62');assert.equal(commits.at(-1).complete,true);
   assert.ok(now>=122000);
@@ -453,4 +523,44 @@ test('Outlook은 Graph 등록 SMTP 별칭 회신을 발신으로 보고 불명�
     assert.deepEqual(exact, { text: exactPrice, partial: false });
     assert.equal(graph.requests.filter(request => request.profile).at(-1).aliasesRequested, false);
   }
+});
+
+test('Gmail 새 문의 조회가 연속 실패해도 재시도할 때마다 저장된 목록 위치부터 나아간다',async()=>{
+  const {scanGmail}=require('../src/estimate-gmail.cjs');
+  for(const fail of ['history','thread']){
+    const box={id:'demo',label:'shop@example.invalid',cursor:{mode:'list',start:'10',page:'1',generation:2,checked:16}};
+    const pages=[];
+    const bad=()=>{throw Object.assign(new Error('unavailable'),{httpStatus:503});};
+    const api={now:()=>0,profile:async()=>({emailAddress:box.label,historyId:'12'}),
+      threads:async page=>{pages.push(page);return {threads:[{id:'old'+page}],nextPageToken:String(+page+1)};},
+      history:async()=>fail==='history'?bad():{historyId:'14',history:[{messages:[{threadId:'new'}]}]},
+      thread:async id=>id==='new'?bad():{id,messages:[]}};
+    for(let i=1;i<=2;i++){
+      await assert.rejects(()=>scanGmail({box,api,commit:p=>{assert.ok(!p.complete);box.cursor=p.cursor;}}),{httpStatus:503});
+      assert.deepEqual(box.cursor,{mode:'list',start:'10',page:String(i+1),generation:2,checked:16+i,pendingTextThreads:[]});
+    }
+    assert.deepEqual(pages,['1','2']);
+  }
+});
+
+test('Gmail 목록 토큰 만료 시 빠른 확인도 새 시작점부터 다시 읽는다',async()=>{
+  const {scanGmail}=require('../src/estimate-gmail.cjs');
+  const box={id:'demo',label:'shop@example.invalid'};
+  let now=0,profiles=0;
+  const saved=[],seen=[];
+  const api={now:()=>now,profile:async()=>({emailAddress:box.label,historyId:String(++profiles*10)}),
+    threads:async page=>{
+      if(page==='stale')throw Object.assign(Error('stale'),{httpStatus:400});
+      now+=61000;
+      return page?{threads:[]}:{threads:[],nextPageToken:profiles===1?'stale':'ok'};
+    },
+    history:async (start,page)=>{
+      seen.push([start,page]);
+      return start==='10'?{historyId:'11',nextPageToken:'stale-history'}:{historyId:'21'};
+    }};
+  await scanGmail({box,api,commit:p=>saved.push(p)});
+  assert.deepEqual(seen,[['10',null],['20',null],['20',null]]);
+  assert.equal(saved.filter(p=>p.reset).length,1);
+  assert.equal(saved.at(-1).cursor.generation,2);
+  assert.equal(saved.at(-1).complete,true);
 });

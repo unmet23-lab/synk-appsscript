@@ -1151,15 +1151,28 @@ test('일반 업무 문의와 견적 문의 모두를 모으고 견적 판본과
   await api.action('quote',{...q,terms:'수정 2회'});
   ({data}=await api.snapshot());assert.equal(data.quotes[0].version,2);assert.equal(data.quotes[1].terms,'수정 1회');
 });
-test('Gmail은 마지막 목록, 상세 조회와 검사 중 받은 변경분까지 확인하고 실패한 페이지를 이어간다',async()=>{
+test('Gmail은 마지막 목록, 상세 조회와 검사 중 받은 변경분까지 확인하고 실패한 페이지를 이어간다',async t=>{
+  let vault;
+  t.after(()=>vault?.close());
+  vault=openVault({root:tempRoot(t),owner,safe});
+  const label='studio@example.com';
+  const box={id:vault.register({provider:'gmail',subject:label,label,credential:{refresh:'fake'}}),label,provider:'gmail'};
   let fail=true;const calls=[],commits=[];
   const api={profile:async()=>({historyId:'10',emailAddress:box.label}),threads:async page=>{
-    calls.push(page||'first');return page?{threads:[{id:'b'}]}:{threads:[{id:'a'}],nextPageToken:'page2'};
+    calls.push(page||'first');
+    if(page==='page3')return {threads:[]};
+    return page?{threads:[{id:'b'}],nextPageToken:'page3'}:{threads:[{id:'a'}],nextPageToken:'page2'};
   },thread:async id=>{if(id==='b'&&fail)throw Error('network');return {id,messages:[gMessage('m'+id,'답변을 부탁드립니다.')]};},
   history:async start=>{assert.equal(start,'10');return {historyId:'18',history:[{messagesAdded:[{message:{threadId:'c'}}]}]};}};
   await assert.rejects(()=>scanGmail({box,api,commit:p=>commits.push(p)}));assert.ok(!commits.some(p=>p.complete));
   fail=false;await scanGmail({box:{...box,cursor:commits.at(-1).cursor},api,commit:p=>commits.push(p)});
-  assert.deepEqual(calls,['first','page2','page2']);assert.deepEqual(commits.flatMap(p=>p.records.map(x=>x.id)).sort(),['a','b','c'].map(id=>localThreadId(box.id,id)).sort());
+  assert.deepEqual(calls,['first','page2','page2','page3']);
+  // 재개 직후의 빠른 확인과 전체 대조가 같은 메일을 읽어도 하나의 문의만 남아야 한다.
+  assert.deepEqual(commits.flatMap(p=>p.records.map(x=>x.id)),['a','b','c','c'].map(id=>localThreadId(box.id,id)));
+  for(const part of commits)vault.commit(box.id,part);
+  const result=vault.snapshot({});
+  assert.equal(result.boxes[0].checked,3);
+  assert.deepEqual(result.threads.map(x=>x.id).sort(),['a','b','c'].map(id=>localThreadId(box.id,id)).sort());
   assert.equal(commits.at(-1).cursor.start,'18');assert.equal(commits.at(-1).complete,true);
 });
 test('등록한 Gmail 계정과 다른 프로필이면 메일을 열지 않는다',async()=>{

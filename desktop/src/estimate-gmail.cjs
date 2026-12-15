@@ -366,6 +366,7 @@ function createGmailApi({ access, fetcher = fetch, signal, wait = delay, now = (
     throw fault('MAIL_PROVIDER', '메일 서비스가 아직 응답할 수 없어요.');
   }
   return {
+    now,
     profile: () => get('/profile'),
     message: id => {
       if(!cleanKey(id))throw fault('MAIL_SHAPE','메일 번호를 확인해 주세요.');
@@ -383,6 +384,17 @@ function createGmailApi({ access, fetcher = fetch, signal, wait = delay, now = (
   };
 }
 
+function historyThreads(page) {
+  const ids = new Set();
+  for (const change of page.history || []) {
+    for (const item of change.messages || []) ids.add(item.threadId);
+    for (const field of ['messagesAdded','messagesDeleted','labelsAdded','labelsRemoved']) {
+      for (const item of change[field] || []) ids.add(item.message?.threadId);
+    }
+  }
+  return ids;
+}
+
 // Page commits include the cursor and materialized records. On retry, an unfinished page is replayed.
 async function scanGmail({ box, api, commit, signal }) {
   signal?.throwIfAborted();
@@ -394,17 +406,32 @@ async function scanGmail({ box, api, commit, signal }) {
   const pendingTextThreads = new Set(Array.isArray(cursor.pendingTextThreads) ? cursor.pendingTextThreads.filter(cleanKey) : []);
   const retryThisScan = new Set(pendingTextThreads);
   const previousPage = new Set();
-  let restarted = false;
+  // During the initial crawl, poll changes between list pages. This position is
+  // disposable: the final pass still reconciles from the original durable start.
+  const now = api.now || (()=>performance.now());
+  let liveStart = cursor.start, livePage = null, nextPoll = box.cursor?.page ? 0 : now()+60000;
+  let restarted = false, advanced = false;
   for (;;) {
     signal?.throwIfAborted();
     let page;
-    try { page = cursor.mode === 'list' ? await api.threads(cursor.page) : await api.history(cursor.start, cursor.page); }
+    // Always save one ordinary page first, even on resume. A repeatedly failing
+    // recent lookup must not pin the full mailbox to one position.
+    const live = advanced && cursor.mode === 'list' && cursor.page && now() >= nextPoll;
+    try { page = live ? await api.history(liveStart, livePage) :
+      cursor.mode === 'list' ? await api.threads(cursor.page) : await api.history(cursor.start, cursor.page); }
     catch (error) {
+      if (live && (error.httpStatus === 404 || error.httpStatus === 400)) {
+        // The regular history pass owns recovery. A stale optional page must
+        // never reset list progress, even after a restart.
+        nextPoll = Infinity;
+        continue;
+      }
       if (!restarted && (error.httpStatus === 404 && cursor.mode === 'history' || error.httpStatus === 400 && cursor.page)) {
         const fresh = await api.profile();
         if (!/^\d+$/.test(String(fresh.historyId)) || String(fresh.emailAddress).toLowerCase() !== box.label.toLowerCase()) throw fault('MAIL_AUTH', '메일함 연결을 다시 확인해 주세요.');
         cursor = { mode: 'list', start: String(fresh.historyId), page: null, checked: 0, generation: (cursor.generation || 0) + 1 };
-        restarted = true;
+        restarted = true; advanced = false;
+          liveStart = cursor.start; livePage = null; nextPoll = now()+60000;
         previousPage.clear();
         pendingTextThreads.clear();
         retryThisScan.clear();
@@ -413,23 +440,20 @@ async function scanGmail({ box, api, commit, signal }) {
       }
       throw error;
     }
-    if (!page || (cursor.mode === 'list' && page.threads != null && !Array.isArray(page.threads)) ||
-      (cursor.mode === 'history' && page.history != null && !Array.isArray(page.history))) throw fault('MAIL_SHAPE', '메일 목록을 확인하지 못했어요.');
-    const ids = new Set();
-    if (cursor.mode === 'list') {
+    const listing = !live && cursor.mode === 'list';
+    if (!page || (listing && page.threads != null && !Array.isArray(page.threads)) ||
+      (!listing && page.history != null && !Array.isArray(page.history))) throw fault('MAIL_SHAPE', '메일 목록을 확인하지 못했어요.');
+    const ids = listing ? new Set() : historyThreads(page);
+    if (listing) {
       for (const t of page.threads || []) ids.add(t.id);
-    } else {
-      for (const change of page.history || []) {
-        for (const item of change.messages || []) ids.add(item.threadId);
-        for (const field of ['messagesAdded','messagesDeleted','labelsAdded','labelsRemoved']) {
-          for (const item of change[field] || []) ids.add(item.message?.threadId);
-        }
-      }
+    } else if (!live) {
       // A body part can recover without a new Gmail history event.
       if (!page.nextPageToken) for (const id of retryThisScan) ids.add(id);
     }
     const records = [];
-    const list = [...ids];
+    // A single mass label change can affect many threads. Bound the fast
+    // pass; only the final history reconciliation consumes the full set.
+    const list = live ? [...ids].slice(0,16) : [...ids];
     for (let i = 0; i < list.length; i += 4) {
       signal?.throwIfAborted();
       const items = await Promise.all(list.slice(i,i+4).map(async id => {
@@ -451,14 +475,22 @@ async function scanGmail({ box, api, commit, signal }) {
       }));
       records.push(...items);
     }
-    const count = cursor.checked + (cursor.mode === 'list' ? ids.size : 0);
+    const count = cursor.checked + (listing ? ids.size : 0);
     cursor = { ...cursor, pendingTextThreads: [...pendingTextThreads] };
     signal?.throwIfAborted();
+    if (live) {
+      if (records.length) await commit({records,cursor});
+      livePage = page.nextPageToken || null;
+      if (!livePage && /^\d+$/.test(String(page.historyId))) liveStart = String(page.historyId);
+      nextPoll = now()+60000;
+      continue;
+    }
     if (page.nextPageToken) {
       if (typeof page.nextPageToken !== 'string' || previousPage.has(page.nextPageToken) || cursor.page === page.nextPageToken) throw fault('MAIL_SHAPE','같은 메일 목록이 다시 돌아왔어요.');
       previousPage.add(page.nextPageToken);
       cursor = { ...cursor, page: page.nextPageToken, checked: count };
       await commit({ records, cursor });
+      if (listing) advanced = true;
     } else if (cursor.mode === 'list') {
       cursor = { ...cursor, mode: 'history', page: null, checked: count };
       previousPage.clear();
