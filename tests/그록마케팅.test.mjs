@@ -25,11 +25,15 @@ function fixture(t){
     rank:async list=>list.map(c=>({id:c.id,reason:'교육에 활용',next:'교안 기획'})),write:async list=>list.map(c=>({id:c.id,...draft})),plan:async()=> '교안을 시험합니다.'};
 }
 
-test('한국 날짜 경계, 등록된 수집 시각',()=>{
+test('한국 날짜 경계와 그록 웹봇 전담 일정은 PC 중복 수집을 막는다',()=>{
   assert.equal(seoul(Date.parse('2026-12-15T15:00Z')),day);
-  const job=schedule.목록읽기().find(x=>x.id==='그록홍보팀');
-  assert.deepEqual(job.명령,['tools/그록마케팅/실행.mjs','--실행']);
-  assert.equal(schedule.오늘회차(job,Date.parse(day)).때ms,Date.parse(day+'T00:30Z'));
+  const jobs=schedule.목록읽기(),job=jobs.find(x=>x.id==='그록홍보팀');
+  assert.equal(job.돌리는곳.종류,'그록봇');
+  assert.equal(job.명령,undefined);
+  assert.ok(!jobs.some(x=>x.돌리는곳.종류==='수집 예약'&&x.명령?.includes('tools/그록마케팅/실행.mjs')));
+  for(const time of ['08:35','09:05','09:35','10:05','23:35']){
+    assert.equal(schedule.때인가(job,[],Date.parse(day+'T'+time+':00+09:00')).돌림,false,time);
+  }
 });
 test('추적 변수와 계정은 남기지 않으며 비공개 주소, 마켓, 개인정보는 거른다',()=>{
   assert.equal(publicUrl(make().url+'?utm_source=foo#frag'),make().url);
