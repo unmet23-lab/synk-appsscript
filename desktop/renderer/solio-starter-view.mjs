@@ -12,11 +12,21 @@ const COPY = {
   delayed: '결제 연결이 지연되고 있습니다. 잠시 후 다시 확인해 주세요.',
   declined: '결제가 거절되었습니다. 결제 수단을 확인한 뒤 다시 시도해 주세요.',
   checked: '결제 상태 점검이 완료되었습니다. 화면 안내에 따라 진행해 주세요.',
-  canceled_fact: '이미 취소된 결제입니다. 현재 화면에서는 취소 후 새 신청을 지원하지 않습니다.',
+  canceled_fact: '이미 취소된 결제입니다.',
   completed: '솔리오 AI 업무 환경 세팅 구입이 완료되었습니다. 사업 정보 화면에서 세팅 자료를 확인해 주세요.',
   requery: '결제 결과가 바로 보이지 않으면 재조회를 눌러 최신 상태를 확인해 주세요.',
   aftercare: '업무 지침과 준비 목록은 앱에서 텍스트로 복사해 다시 쓸 수 있습니다. 적용 후 첫날, 7일, 30일 셀프 점검으로 사후 관리를 이어가 주세요.',
   below: '무료 공고 대조와 기존 사업 정보 편집 기능은 바로 아래에서 그대로 이용할 수 있습니다.',
+  practice_guide: '구매 전에 웹 계산기에서 업종 예시로 먼저 체험해 보세요. 웹 계산기는 입력값을 저장하지 않는 가상 예시이며 아래 기존 무료 공고 대조 기능과는 별개로 구분됩니다.',
+  flow_preview: '구매한 뒤에는 내 사업 조건과 원가를 설정하고 첫 업무 한 건을 저장해 다음 날 그대로 이어 쓸 수 있습니다. 아래 기존 사업 정보 편집기에서 언제든 다시 설정할 수 있으며 이미 저장한 업무 목록은 그대로 남습니다.',
+  setup_intro: '결제 확인이 끝났습니다. 내 사업 조건과 원가를 먼저 설정해 주세요. 기존 사업 정보 편집기에서 언제든 고칠 수 있습니다.',
+  reuse_flow: '첫 업무 한 건을 저장해 보세요. 다음 날 앱을 열면 저장한 업무를 그대로 이어 쓸 수 있습니다. 사업 정보를 다시 설정해도 이미 저장한 업무 목록은 그대로 남습니다.',
+  refund_ask: '환불 신청을 접수할까요. 신청이 접수되어도 바로 승인되거나 돈이 들어오지 않습니다. 담당자가 결제 내역을 따로 확인한 뒤 처리하며 진행 상태는 이 화면에서 확인할 수 있습니다.',
+  refund_consent: '환불 신청이 바로 승인되거나 즉시 입금되지 않으며 담당자가 결제 내역을 따로 확인한 뒤 처리한다는 안내에 동의합니다.',
+  hold_detail: '부분취소나 확인이 필요한 내역이 있어 처리를 보류했습니다. 담당자가 결제 기록을 확인한 뒤 상태를 반영하므로 재조회로 확인해 주세요.',
+  reorder_guide: '이미 취소된 결제입니다. 전액 취소가 확실히 확인된 건만 다시 주문할 수 있습니다. 이전 결제창은 쓸 수 없으며 새 약관과 안내에 따로 동의해야 새 주문을 엽니다.',
+  reorder_consent: '이전 주문과 별도로 최신 제공 범위와 이용, 취소, 환불 안내를 모두 확인했으며 새 주문 결제에 동의합니다.',
+  reorder_blocked: '부분취소이거나 전액 취소가 확인되지 않은 내역, 판매 중지 상태에서는 재결제를 진행할 수 없습니다. 최신 상태 확인이 필요하면 재조회를 눌러 주세요.',
 };
 
 const CSS = `#solio-starter{--st-bg:#ffffff;--st-sub:#f7f8fa;--st-bd:#d0d5dd;--st-fg:#111827;--st-mu:#4b5563;--st-ac:#0f172a;--st-er:#b42318;--st-ok:#067647;box-sizing:border-box;width:100%;margin:0 0 12px;border:1px solid var(--st-bd);border-radius:0;background:var(--st-bg);color:var(--st-fg);font-size:13px;line-height:1.55}
@@ -41,6 +51,11 @@ const CSS = `#solio-starter{--st-bg:#ffffff;--st-sub:#f7f8fa;--st-bd:#d0d5dd;--s
 #solio-starter .sst-fb{margin:0;font-size:12px;color:var(--st-mu)}
 #solio-starter .sst-fb[data-tone="err"]{color:var(--st-er)}
 #solio-starter .sst-fb[data-tone="ok"]{color:var(--st-ok)}
+#solio-starter :is(.sst-body,.sst-box,.sst-act,.sst-row,.sdz-note){min-width:0;max-width:100%;word-break:keep-all;overflow-wrap:anywhere}
+#solio-starter .sdz-actions{display:flex;flex-wrap:wrap;align-items:center;gap:8px;width:100%;min-width:0}
+#solio-starter .sdz-btn{max-width:100%;white-space:normal;word-break:keep-all;overflow-wrap:anywhere}
+#solio-starter :is(button,.sdz-btn,.sdz-input,.sdz-select,input,textarea):focus-visible{outline:2px solid var(--st-ac);outline-offset:1px}
+#solio-starter>summary:focus-visible{outline:2px solid var(--st-ac);outline-offset:-2px}
 #portal-entry .room-design #solio-starter{--st-bg:#ffffff;--st-sub:#f7f8fa;--st-bd:#d0d5dd;--st-fg:#111827;--st-mu:#4b5563;--st-ac:#0f172a;--st-er:#b42318;--st-ok:#067647;color-scheme:light;display:block;align-self:stretch;box-sizing:border-box;width:100%;max-width:100%;min-width:0;margin:0 0 12px;padding:0;border:1px solid var(--st-bd);border-radius:0;background:var(--st-bg);color:var(--st-fg);font-size:13px;line-height:1.55}
 @media (prefers-color-scheme:dark){#portal-entry .room-design #solio-starter{--st-bg:#14171c;--st-sub:#1b2028;--st-bd:#2e3642;--st-fg:#f3f4f6;--st-mu:#9ca3af;--st-ac:#e5e7eb;--st-er:#f97066;--st-ok:#47cd89;color-scheme:dark}}
 #portal-entry .room-design #solio-starter:is([data-theme="dark"],[data-theme="dark"] *,[data-color-mode="dark"],[data-color-mode="dark"] *,.dark,.dark *,.theme-dark,.theme-dark *){--st-bg:#14171c;--st-sub:#1b2028;--st-bd:#2e3642;--st-fg:#f3f4f6;--st-mu:#9ca3af;--st-ac:#e5e7eb;--st-er:#f97066;--st-ok:#47cd89;color-scheme:dark}
@@ -107,21 +122,58 @@ const BADGES = {
 };
 
 const TERMS_RE = /^starter-v[1-9][0-9]{0,5}$/;
+const ORDER_REF_RE = /^[0-9a-f]{64}$/;
+const RECEIPT_RE = /^[A-Za-z0-9]{1,128}$/;
 
 function parseTermsVersion(raw) {
   return typeof raw === 'string' && TERMS_RE.test(raw) ? raw : '';
 }
 
+function parseOrderRef(raw) {
+  return typeof raw === 'string' && ORDER_REF_RE.test(raw) ? raw : '';
+}
+
+function parseRefundReceipt(raw) {
+  return typeof raw === 'string' && RECEIPT_RE.test(raw) ? raw : '';
+}
+
+function parseRequestedAt(raw) {
+  const num = typeof raw === 'number' ? raw : (typeof raw === 'string' && /^\d+$/.test(raw) ? Number(raw) : NaN);
+  if (!Number.isFinite(num) || num <= 0) return 0;
+  const ms = Math.trunc(num);
+  return ms > 0 && !Number.isNaN(new Date(ms).getTime()) ? ms : 0;
+}
+
+function formatRequestedAt(raw) {
+  const ms = parseRequestedAt(raw);
+  if (!ms) return '';
+  const d = new Date(ms);
+  const pad = (n) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}년 ${pad(d.getMonth() + 1)}월 ${pad(d.getDate())}일 ${pad(d.getHours())}시 ${pad(d.getMinutes())}분 ${pad(d.getSeconds())}초`;
+}
+
 function mapErr(kind, raw) {
   const c = String(raw || '').toLowerCase();
-  if (/closed|disabled/.test(c)) return COPY.sales_closed;
-  if (kind !== 'terms' && /consent|terms/.test(c)) return '결제 전 안내 확인과 동의가 필요합니다. 동의란에 체크한 뒤 다시 진행해 주세요.';
-  if (kind !== 'terms' && kind !== 'setup' && kind !== 'check' && /declin|reject|card|fail/.test(c)) return COPY.declined;
-  if (/cancel/.test(c)) return COPY.canceled_fact;
+  if (kind !== 'practice' && kind !== 'refund' && /closed|disabled/.test(c)) return COPY.sales_closed;
+  if (kind === 'refund' && /confirm|consent/.test(c)) return '환불 신청 전 확인 안내에 먼저 체크한 뒤 다시 진행해 주세요.';
+  if (kind !== 'terms' && kind !== 'practice' && kind !== 'refund' && /consent|terms/.test(c)) {
+    return kind === 'reorder'
+      ? '새 약관과 재구매 안내 확인 및 별도 동의가 필요합니다. 동의란에 다시 체크한 뒤 진행해 주세요.'
+      : '결제 전 안내 확인과 동의가 필요합니다. 동의란에 체크한 뒤 다시 진행해 주세요.';
+  }
+  if ((kind === 'order' || kind === 'reorder' || kind === 'state') && /declin|reject|card|fail/.test(c)) return COPY.declined;
+  if (kind !== 'refund' && /cancel/.test(c)) {
+    return kind === 'reorder'
+      ? '전액 취소 확인이 끝나지 않았거나 재구매 대상이 아니어서 새 주문을 열 수 없습니다. 재조회로 상태를 확인해 주세요.'
+      : COPY.canceled_fact;
+  }
   if (/hold|block|review/.test(c)) return '결제 확인이 보류되었습니다. 추가 결제를 멈추고 잠시 후 재조회로 상태를 확인해 주세요.';
   if (/version|conflict|stale|exist|already/.test(c)) return '화면 정보가 갱신되었습니다. 재조회를 눌러 최신 상태를 불러온 뒤 다시 진행해 주세요.';
   if (/auth|login|session|stamp/.test(c)) return '로그인 연결을 다시 확인해야 합니다. 사업 정보 화면을 새로 불러온 뒤 다시 시도해 주세요.';
   if (/delay|timeout|net/.test(c)) return COPY.delayed;
+  if (kind === 'practice') return '웹 계산기를 열지 못했습니다. 잠시 후 구매 전 체험 단추를 다시 눌러 주세요.';
+  if (kind === 'refund') return '환불 신청을 접수하지 못했습니다. 잠시 후 재조회로 상태를 확인한 뒤 다시 시도해 주세요.';
+  if (kind === 'reorder') return '재구매 결제창을 열지 못했습니다. 잠시 후 재조회로 상태를 확인한 뒤 다시 시도해 주세요.';
   if (kind === 'terms') return '이용, 취소, 환불 안내를 열지 못했습니다. 잠시 후 안내 단추를 다시 눌러 주세요.';
   if (kind === 'order') return '결제창을 열지 못했습니다. 잠시 후 다시 시도하거나 재조회로 상태를 확인해 주세요.';
   if (kind === 'setup') return '초기 사업 정보를 저장하지 못했습니다. 입력 항목을 확인한 뒤 다시 확정을 눌러 주세요.';
@@ -146,11 +198,13 @@ export function createStarter({ doc, api, get, reload } = {}) {
   }
 
   let root = null, badgeEl = null, bodyEl = null, consentRow = null, consentBox = null;
+  let refundConsentRow = null, refundConsentBox = null, reorderConsentRow = null, reorderConsentBox = null;
   let setupBox = null, setupLockNote = null, guideArea = null, pendingNoteEl = null;
   let curStamp = '', dataVersion = undefined, attemptedVersion = undefined, data = null, loadErr = '';
   let epoch = 0, reqSeq = 0, busyAction = '', polling = false, pollTimer = null, pollCount = 0, pollHalted = false;
   let fetched = false, syncingReload = false, retryPending = false, busySyncQueued = false, consent = false, termsVersion = '', termsNotice = '';
-  let paintedPhase = '', paintedTest = false, oppMounted = false, painting = false;
+  let refundConsent = false, reorderConsent = false;
+  let paintedPhase = '', paintedTest = false, paintedReceipt = '', paintedRequestedAt = 0, oppMounted = false, painting = false;
   let notes = {}, btns = {}, fbs = {}, inputs = {};
 
   const readInfo = () => (typeof get === 'function' ? get() || {} : {});
@@ -211,13 +265,43 @@ export function createStarter({ doc, api, get, reload } = {}) {
     });
   }
 
+  function canReorderNow(d = data) {
+    return Boolean(
+      d &&
+      d.phase === 'cancelled' &&
+      d.canReorder === true &&
+      parseOrderRef(d.orderRef) &&
+      parseTermsVersion(termsVersion),
+    );
+  }
+
+  function clearOrderConsent() {
+    consent = false;
+    if (consentBox) consentBox.checked = false;
+  }
+
+  function clearRefundConsent(clearMsg = false) {
+    refundConsent = false;
+    if (refundConsentBox) refundConsentBox.checked = false;
+    if (clearMsg) delete notes.refund;
+  }
+
+  function clearReorderConsent(clearMsg = false) {
+    reorderConsent = false;
+    if (reorderConsentBox) reorderConsentBox.checked = false;
+    if (clearMsg) delete notes.reorder;
+  }
+
   function syncControls(info = readInfo()) {
     const locked = Boolean(busyAction);
     const orderLocked = locked || !parseTermsVersion(termsVersion);
+    const reorderLocked = locked || !canReorderNow();
     Object.keys(btns).forEach((k) => {
-      if (btns[k]) btns[k].disabled = k === 'order' ? orderLocked : locked;
+      if (btns[k]) btns[k].disabled = k === 'order' ? orderLocked : k === 'reorder' ? reorderLocked : locked;
     });
     if (consentBox) consentBox.disabled = locked;
+    if (refundConsentBox) refundConsentBox.disabled = locked;
+    if (reorderConsentBox) reorderConsentBox.disabled = reorderLocked;
     const editing = Boolean(info.dirty || info.busy);
     const inputLocked = editing || busyAction === 'setup';
     Object.values(inputs).forEach((inp) => {
@@ -262,6 +346,7 @@ export function createStarter({ doc, api, get, reload } = {}) {
     btn.addEventListener('click', () => handler());
     row.appendChild(btn);
     const fb = el(doc, 'p', 'sdz-note sst-fb');
+    fb.setAttribute?.('aria-live', 'polite');
     const cur = notes[name];
     fb.hidden = !cur?.text;
     fb.textContent = cur?.text || '';
@@ -288,6 +373,33 @@ export function createStarter({ doc, api, get, reload } = {}) {
       });
       consentRow.appendChild(consentBox);
       consentRow.appendChild(el(doc, 'span', '', COPY.consent));
+    }
+    if (!refundConsentRow) {
+      refundConsentRow = el(doc, 'label', 'sst-check');
+      refundConsentBox = el(doc, 'input');
+      refundConsentBox.type = 'checkbox';
+      refundConsentBox.setAttribute('data-starter', 'refund-consent');
+      refundConsentBox.addEventListener('change', () => {
+        refundConsent = Boolean(refundConsentBox.checked);
+        if (refundConsent) setNote('refund', '', '');
+      });
+      refundConsentRow.appendChild(refundConsentBox);
+      refundConsentRow.appendChild(el(doc, 'span', '', COPY.refund_consent));
+    }
+    if (!reorderConsentRow) {
+      reorderConsentRow = el(doc, 'label', 'sst-check');
+      reorderConsentBox = el(doc, 'input');
+      reorderConsentBox.type = 'checkbox';
+      reorderConsentBox.setAttribute('data-starter', 'reorder-consent');
+      reorderConsentBox.addEventListener('change', () => {
+        reorderConsent = Boolean(reorderConsentBox.checked);
+        if (reorderConsent && parseTermsVersion(termsVersion)) {
+          termsNotice = '';
+          setNote('reorder', '', '');
+        }
+      });
+      reorderConsentRow.appendChild(reorderConsentBox);
+      reorderConsentRow.appendChild(el(doc, 'span', '', COPY.reorder_consent));
     }
     if (!setupBox) {
       setupBox = el(doc, 'div', 'sst-box');
@@ -376,7 +488,7 @@ export function createStarter({ doc, api, get, reload } = {}) {
         paint();
         return;
       }
-      applyState(res, after, reqVersion);
+      applyState(res, after, reqVersion, false, true);
       if (data?.phase === 'pending') {
         if (pollCount >= 30) {
           stopPoll();
@@ -404,14 +516,14 @@ export function createStarter({ doc, api, get, reload } = {}) {
     }
   }
 
-  function updateTermsVersion(raw, phaseHint) {
+  function updateTermsVersion(raw, phaseHint, reorderable = false) {
     const next = parseTermsVersion(raw);
     const prev = termsVersion;
     const orderable = ['offer', 'pending', 'failed'].includes(phaseHint);
     termsVersion = next;
     if (!next) {
-      consent = false;
-      if (consentBox) consentBox.checked = false;
+      clearOrderConsent();
+      clearReorderConsent();
       if (orderable) {
         termsNotice = 'missing';
         notes.order = {
@@ -422,20 +534,27 @@ export function createStarter({ doc, api, get, reload } = {}) {
       return;
     }
     if (!prev) {
-      consent = false;
-      if (consentBox) consentBox.checked = false;
+      clearOrderConsent();
+      clearReorderConsent();
       if (termsNotice === 'missing') {
         delete notes.order;
+        delete notes.reorder;
         termsNotice = '';
       }
       return;
     }
     if (prev !== next) {
-      consent = false;
-      if (consentBox) consentBox.checked = false;
+      clearOrderConsent();
+      clearReorderConsent();
       if (orderable) {
         termsNotice = 'changed';
         notes.order = {
+          tone: 'err',
+          text: '이용, 취소, 환불 안내 기준이 변경되어 동의가 해제되었습니다. 최신 안내를 확인한 뒤 다시 동의해 주세요.',
+        };
+      } else if (phaseHint === 'cancelled' && reorderable) {
+        termsNotice = 'changed';
+        notes.reorder = {
           tone: 'err',
           text: '이용, 취소, 환불 안내 기준이 변경되어 동의가 해제되었습니다. 최신 안내를 확인한 뒤 다시 동의해 주세요.',
         };
@@ -443,19 +562,59 @@ export function createStarter({ doc, api, get, reload } = {}) {
     }
   }
 
-  function applyState(res, info, reqVersion = info.version, keepRetry = false) {
+  function applyState(res, info, reqVersion = info.version, keepRetry = false, isFullState = false) {
     const prevPhase = data?.phase;
+    const prevOrderRef = data?.orderRef || '';
     const staleVersion = reqVersion !== info.version;
     const holdFailed = res.phase === 'failed' && retryPending && (!pollHalted || pollCount < 30);
     if (!keepRetry && !holdFailed) retryPending = false;
     const nextPhase = holdFailed ? 'pending' : res.phase;
-    updateTermsVersion(res.termsVersion, nextPhase);
+    const nextOrderRef = isFullState || res.orderRef !== undefined
+      ? parseOrderRef(res.orderRef)
+      : (nextPhase === 'closed' || nextPhase === 'offer' ? '' : prevOrderRef);
+    const txChanged = Boolean(prevOrderRef && nextOrderRef !== prevOrderRef);
+    const prevRefundReceipt = data?.refundReceipt || '';
+    const nextRefundReceipt = isFullState || res.refundReceipt !== undefined
+      ? parseRefundReceipt(res.refundReceipt)
+      : (txChanged || nextPhase === 'closed' || nextPhase === 'offer' ? '' : prevRefundReceipt);
+    const receiptChanged = Boolean(prevRefundReceipt && nextRefundReceipt !== prevRefundReceipt);
+    const nextRequestedAt = !nextRefundReceipt
+      ? 0
+      : (isFullState || res.requestedAt !== undefined
+          ? parseRequestedAt(res.requestedAt)
+          : (txChanged || receiptChanged || nextPhase === 'closed' || nextPhase === 'offer' ? 0 : parseRequestedAt(data?.requestedAt)));
+    const nextCanReorder = nextPhase === 'cancelled' && (
+      isFullState || res.canReorder !== undefined
+        ? res.canReorder === true
+        : (!txChanged && prevPhase === 'cancelled' && data?.canReorder === true)
+    );
+    updateTermsVersion(res.termsVersion, nextPhase, Boolean(nextCanReorder && nextOrderRef));
+    if (txChanged) {
+      clearOrderConsent();
+      clearRefundConsent(true);
+      clearReorderConsent(true);
+      delete notes.order;
+    }
+    if (!['offer', 'pending', 'failed'].includes(nextPhase)) {
+      clearOrderConsent();
+      delete notes.order;
+    }
+    if (prevPhase !== nextPhase || nextPhase !== 'paid' || !nextOrderRef || Boolean(nextRefundReceipt)) {
+      clearRefundConsent(nextPhase !== 'paid' || Boolean(nextRefundReceipt));
+    }
+    if (prevPhase !== nextPhase || nextPhase !== 'cancelled' || !nextCanReorder || !nextOrderRef || !parseTermsVersion(termsVersion)) {
+      clearReorderConsent(nextPhase !== 'cancelled');
+    }
     data = {
       phase: nextPhase,
       test: Boolean(res.test),
       days: Array.isArray(res.days) ? res.days : [],
       guide: !staleVersion && typeof res.guide === 'string' ? res.guide : '',
       needsSetup: Boolean(res.needsSetup),
+      orderRef: nextOrderRef,
+      refundReceipt: nextRefundReceipt,
+      requestedAt: nextRequestedAt,
+      canReorder: nextCanReorder,
     };
     dataVersion = reqVersion;
     if (!staleVersion) attemptedVersion = info.version;
@@ -514,7 +673,7 @@ export function createStarter({ doc, api, get, reload } = {}) {
     }
     if (manual) notes.state = { tone: 'ok', text: COPY.checked };
     else delete notes.state;
-    applyState(res, after, reqVersion);
+    applyState(res, after, reqVersion, false, true);
     if (data?.phase === 'pending') {
       if (!retryPending) pollCount = 0;
       pollHalted = false;
@@ -547,7 +706,10 @@ export function createStarter({ doc, api, get, reload } = {}) {
     }
     const prevTerms = termsVersion;
     const nextPhase = typeof res.phase === 'string' ? res.phase : data?.phase;
-    const canOrder = ['offer', 'pending', 'failed'].includes(nextPhase);
+    const nextCanReorder = nextPhase === 'cancelled'
+      && (res.canReorder !== undefined ? res.canReorder === true : data?.canReorder === true)
+      && Boolean(parseOrderRef(res.orderRef !== undefined ? res.orderRef : data?.orderRef));
+    const canOrder = ['offer', 'pending', 'failed'].includes(nextPhase) || nextCanReorder;
     const nextTerms = parseTermsVersion(res.termsVersion);
     const changed = Boolean(prevTerms && nextTerms && prevTerms !== nextTerms);
     notes.terms = {
@@ -560,77 +722,296 @@ export function createStarter({ doc, api, get, reload } = {}) {
     };
     if (typeof res.phase === 'string') applyState(res, after, reqVersion);
     else {
-      updateTermsVersion(res.termsVersion, nextPhase);
+      updateTermsVersion(res.termsVersion, nextPhase, nextCanReorder);
       paint();
     }
   }
 
-  async function onOrder() {
+  async function onPractice() {
     if (busyAction) return;
     const cur = readInfo();
     if (!cur.active || !cur.stamp || cur.stamp !== curStamp) return;
-    if (!data || !['offer', 'pending', 'failed'].includes(data.phase)) return;
-    const activeTerms = parseTermsVersion(termsVersion);
-    if (!activeTerms) {
-      termsNotice = 'missing';
-      setNote('order', 'err', '결제 전 안내 기준을 확인하지 못해 신청이 잠겼습니다. 최신 상태를 다시 조회합니다.');
-      syncControls(cur);
-      await fetchState(false);
-      return;
-    }
-    const agreed = Boolean(consentBox ? consentBox.checked : consent);
-    if (!agreed) {
-      setNote('order', 'err', '결제 전 제공 범위와 이용, 취소, 환불 안내 동의란에 먼저 체크한 뒤 다시 눌러 주세요.');
-      return;
-    }
     const myEpoch = epoch, myStamp = cur.stamp, reqVersion = cur.version;
     ++reqSeq;
-    busyAction = 'order';
+    busyAction = 'practice';
     syncControls(cur);
     let res;
     try {
-      res = await api.run({
-        action: 'order',
-        stamp: cur.stamp,
-        version: reqVersion,
-        consent: true,
-        termsVersion: activeTerms,
-      });
+      res = await api.run({ action: 'practice', stamp: cur.stamp, version: reqVersion });
     } catch {
-      res = { ok: false, code: 'ORDER_ERR' };
+      res = { ok: false, code: 'PRACTICE_ERR' };
     }
     if (myEpoch !== epoch) return;
     busyAction = '';
     const after = readInfo();
-    if (!after.active || after.stamp !== myStamp) {
+    if (!after.active || after.stamp !== myStamp) return;
+    if (!res?.ok) {
+      setNote('practice', 'err', mapErr('practice', res?.code));
+      syncControls(after);
+      return;
+    }
+    setNote('practice', 'ok', '공식 홈페이지 웹 계산기를 시스템 브라우저로 열었습니다. 업종 예시로 먼저 체험해 보세요.');
+    syncControls(after);
+  }
+
+  async function onRefund() {
+    if (busyAction) return;
+    const cur = readInfo();
+    if (!cur.active || !cur.stamp || cur.stamp !== curStamp) return;
+    const activeOrderRef = parseOrderRef(data?.orderRef);
+    if (!data || data.phase !== 'paid' || !activeOrderRef || data.refundReceipt) return;
+    const agreed = Boolean(refundConsentBox ? refundConsentBox.checked : refundConsent);
+    if (!agreed) {
+      setNote('refund', 'err', '환불 신청 전 확인 안내를 읽고 동의란에 먼저 체크한 뒤 다시 눌러 주세요.');
+      return;
+    }
+    const myEpoch = epoch, myStamp = cur.stamp, reqVersion = cur.version;
+    ++reqSeq;
+    busyAction = 'refund';
+    syncControls(cur);
+    let res;
+    try {
+      res = await api.run({
+        action: 'refund',
+        stamp: cur.stamp,
+        version: reqVersion,
+        orderRef: activeOrderRef,
+        confirm: true,
+      });
+    } catch {
+      res = { ok: false, code: 'REFUND_ERR' };
+    }
+    if (myEpoch !== epoch) return;
+    busyAction = '';
+    const after = readInfo();
+    if (!after.active || after.stamp !== myStamp) return;
+    if (!res?.ok) {
+      setNote('refund', 'err', mapErr('refund', res?.code));
+      syncControls(after);
+      return;
+    }
+    clearRefundConsent(true);
+    if (typeof res.phase === 'string') {
+      applyState(res, after, reqVersion);
+      if (data?.phase === 'pending') {
+        pollCount = 0;
+        pollHalted = false;
+        schedulePoll();
+      }
+    } else {
+      if (res.termsVersion !== undefined) updateTermsVersion(res.termsVersion, data?.phase);
+      if (data) {
+        const prevReceipt = data.refundReceipt || '';
+        if (res.orderRef !== undefined) data.orderRef = parseOrderRef(res.orderRef);
+        if (res.refundReceipt !== undefined) data.refundReceipt = parseRefundReceipt(res.refundReceipt);
+        if (!data.refundReceipt) data.requestedAt = 0;
+        else if (res.requestedAt !== undefined) data.requestedAt = parseRequestedAt(res.requestedAt);
+        else if (prevReceipt && data.refundReceipt !== prevReceipt) data.requestedAt = 0;
+        if (res.canReorder !== undefined) data.canReorder = data.phase === 'cancelled' && res.canReorder === true;
+        if (!data.refundReceipt) {
+          notes.refund = {
+            tone: 'ok',
+            text: '환불 신청 접수를 요청했습니다. 재조회를 눌러 접수번호와 현재 상태를 확인해 주세요.',
+          };
+        }
+        paint();
+      }
+    }
+  }
+
+  async function onOrder(isReorder = false) {
+    if (busyAction) return;
+    const cur = readInfo();
+    if (!cur.active || !cur.stamp || cur.stamp !== curStamp) return;
+    const actionKey = isReorder ? 'reorder' : 'order';
+    let activeOrderRef = '';
+    if (isReorder) {
+      activeOrderRef = parseOrderRef(data?.orderRef);
+      if (!data || data.phase !== 'cancelled' || data.canReorder !== true || !activeOrderRef) return;
+    } else {
+      if (!data || !['offer', 'pending', 'failed'].includes(data.phase)) return;
+    }
+    const activeTerms = parseTermsVersion(termsVersion);
+    if (!activeTerms) {
+      termsNotice = 'missing';
+      setNote(actionKey, 'err', '결제 전 안내 기준을 확인하지 못해 신청이 잠겼습니다. 최신 상태를 다시 조회합니다.');
+      syncControls(cur);
+      await fetchState(false);
+      return;
+    }
+    const agreed = isReorder
+      ? Boolean(reorderConsentBox ? reorderConsentBox.checked : reorderConsent)
+      : Boolean(consentBox ? consentBox.checked : consent);
+    if (!agreed) {
+      setNote(
+        actionKey,
+        'err',
+        isReorder
+          ? '새 약관과 이용, 취소, 환불 안내 동의란에 먼저 체크한 뒤 다시 눌러 주세요.'
+          : '결제 전 제공 범위와 이용, 취소, 환불 안내 동의란에 먼저 체크한 뒤 다시 눌러 주세요.',
+      );
+      return;
+    }
+    const myEpoch = epoch, myStamp = cur.stamp, reqVersion = cur.version;
+    ++reqSeq;
+    busyAction = actionKey;
+    syncControls(cur);
+    const payload = isReorder
+      ? {
+          action: 'reorder',
+          stamp: cur.stamp,
+          version: reqVersion,
+          termsVersion: activeTerms,
+          consent: true,
+          orderRef: activeOrderRef,
+        }
+      : {
+          action: 'order',
+          stamp: cur.stamp,
+          version: reqVersion,
+          consent: true,
+          termsVersion: activeTerms,
+        };
+    let res;
+    try {
+      res = await api.run(payload);
+    } catch {
+      res = { ok: false, code: isReorder ? 'REORDER_ERR' : 'ORDER_ERR' };
+    }
+    if (myEpoch !== epoch) return;
+    busyAction = '';
+    const after = readInfo();
+    if (after.stamp !== myStamp || curStamp !== myStamp) {
+      stopPoll();
+      return;
+    }
+    if (!after.active) {
+      if (!res?.ok && (/consent|terms/i.test(String(res?.code || '')) || (res?.termsVersion !== undefined && !parseTermsVersion(res?.termsVersion)))) {
+        clearOrderConsent();
+        clearReorderConsent();
+        termsVersion = '';
+        termsNotice = 'missing';
+        fetched = false;
+        paint();
+      }
       stopPoll();
       return;
     }
     if (!res?.ok) {
       const prevTerms = termsVersion;
       const errTerms = parseTermsVersion(res?.termsVersion);
-      if (errTerms) updateTermsVersion(errTerms, data?.phase);
+      const isConsentErr = /consent|terms/i.test(String(res?.code || ''));
+      const missingTermsErr = isConsentErr || (res?.termsVersion !== undefined && !errTerms);
+      if (isReorder && res?.canReorder === false && data) {
+        data.canReorder = false;
+        clearReorderConsent();
+      }
+      if (missingTermsErr) {
+        clearOrderConsent();
+        clearReorderConsent();
+        termsVersion = '';
+        termsNotice = '';
+        stopPoll();
+        polling = false;
+        const fallbackMsg = mapErr(actionKey, res?.code);
+        setNote(actionKey, 'err', fallbackMsg);
+        syncControls(after);
+        const now = readInfo();
+        if (myEpoch !== epoch || !now.active || now.stamp !== myStamp || curStamp !== myStamp) {
+          stopPoll();
+          return;
+        }
+        await fetchState(false);
+        if (myEpoch !== epoch) return;
+        const post = readInfo();
+        if (post.stamp !== myStamp || curStamp !== myStamp) return;
+        if (!post.active) {
+          stopPoll();
+          paint();
+          return;
+        }
+        const nextTerms = parseTermsVersion(termsVersion);
+        const canOrderAfter = isReorder
+          ? canReorderNow(data)
+          : Boolean(data && ['offer', 'pending', 'failed'].includes(data.phase) && nextTerms);
+        if (!nextTerms) {
+          termsNotice = 'missing';
+          if (!isReorder && data && ['offer', 'pending', 'failed'].includes(data.phase)) {
+            setNote('order', 'err', '결제 전 안내 기준을 확인하지 못해 신청이 잠겼습니다. 재조회를 눌러 최신 상태를 불러와 주세요.');
+          }
+          paint();
+          syncControls(post);
+          return;
+        }
+        if (canOrderAfter) {
+          if (prevTerms && prevTerms !== nextTerms) {
+            termsNotice = 'changed';
+            setNote(actionKey, 'err', '이용, 취소, 환불 안내 기준이 변경되어 동의가 해제되었습니다. 최신 안내를 확인한 뒤 다시 동의해 주세요.');
+          } else {
+            setNote(actionKey, 'err', fallbackMsg);
+          }
+        } else if (isReorder && !notes.state) {
+          setNote('state', 'err', fallbackMsg);
+        }
+        syncControls(post);
+        return;
+      }
+      if (errTerms) {
+        updateTermsVersion(errTerms, data?.phase, Boolean(data?.canReorder && parseOrderRef(data?.orderRef)));
+      }
+      if (isReorder && !canReorderNow(data)) {
+        setNote('state', 'err', mapErr('reorder', res?.code));
+        paint();
+        syncControls(after);
+        return;
+      }
       if (!(errTerms && prevTerms && prevTerms !== errTerms)) {
-        setNote('order', 'err', mapErr('order', res?.code));
+        setNote(actionKey, 'err', mapErr(actionKey, res?.code));
       } else {
         paint();
       }
       syncControls(after);
       return;
     }
-    consent = false;
-    if (consentBox) consentBox.checked = false;
+    clearOrderConsent();
+    clearReorderConsent(true);
     termsNotice = '';
     delete notes.order;
     const prevPhase = data?.phase;
     const rawPhase = typeof res.phase === 'string' ? res.phase : prevPhase;
-    const reopened = !rawPhase || ['offer', 'pending', 'failed'].includes(rawPhase);
+    const reopened = !rawPhase || ['offer', 'pending', 'failed'].includes(rawPhase) || (isReorder && rawPhase === 'cancelled');
     if (reopened) {
-      retryPending = Boolean(retryPending || prevPhase === 'failed' || res.phase === 'failed');
+      retryPending = Boolean(!isReorder && (retryPending || prevPhase === 'failed' || res.phase === 'failed'));
       pollCount = 0;
       pollHalted = false;
       if (typeof res.phase === 'string') {
-        applyState({ ...res, phase: 'pending' }, after, reqVersion, retryPending);
+        const nextRes = isReorder
+          ? {
+              ...res,
+              phase: 'pending',
+              canReorder: false,
+              orderRef: res.orderRef !== undefined ? res.orderRef : '',
+              refundReceipt: res.refundReceipt !== undefined ? res.refundReceipt : '',
+              requestedAt: res.requestedAt !== undefined ? res.requestedAt : 0,
+            }
+          : { ...res, phase: 'pending' };
+        applyState(nextRes, after, reqVersion, retryPending);
+      } else if (isReorder) {
+        applyState(
+          {
+            test: Boolean(data?.test),
+            ...res,
+            phase: 'pending',
+            termsVersion: res.termsVersion !== undefined ? res.termsVersion : activeTerms,
+            canReorder: false,
+            orderRef: res.orderRef !== undefined ? res.orderRef : '',
+            refundReceipt: res.refundReceipt !== undefined ? res.refundReceipt : '',
+            requestedAt: res.requestedAt !== undefined ? res.requestedAt : 0,
+          },
+          after,
+          reqVersion,
+          false,
+        );
       } else {
         updateTermsVersion(res.termsVersion, 'pending');
         if (data) data.phase = 'pending';
@@ -773,8 +1154,14 @@ export function createStarter({ doc, api, get, reload } = {}) {
     Object.values(inputs).forEach((inp) => { inp.value = ''; });
     if (typeof res.phase === 'string') applyState({ ...res, needsSetup: Boolean(res.needsSetup) }, after, reqVersion);
     else {
-      updateTermsVersion(res.termsVersion, data?.phase);
+      if (res.termsVersion !== undefined) updateTermsVersion(res.termsVersion, data?.phase);
       if (data) {
+        const prevReceipt = data.refundReceipt || '';
+        if (res.orderRef !== undefined) data.orderRef = parseOrderRef(res.orderRef);
+        if (res.refundReceipt !== undefined) data.refundReceipt = parseRefundReceipt(res.refundReceipt);
+        if (!data.refundReceipt) data.requestedAt = 0;
+        else if (res.requestedAt !== undefined) data.requestedAt = parseRequestedAt(res.requestedAt);
+        else if (prevReceipt && data.refundReceipt !== prevReceipt) data.requestedAt = 0;
         data.needsSetup = false;
         paint();
       }
@@ -824,10 +1211,46 @@ export function createStarter({ doc, api, get, reload } = {}) {
     delete notes[key];
     if (typeof res.phase === 'string') applyState(res, after, reqVersion);
     else {
-      updateTermsVersion(res.termsVersion, data?.phase);
+      if (res.termsVersion !== undefined) updateTermsVersion(res.termsVersion, data?.phase);
       item.done = true;
       paint();
     }
+  }
+
+  function appendPracticeBox(withFlowPreview) {
+    const pBox = el(doc, 'div', 'sst-box');
+    pBox.appendChild(el(doc, 'strong', '', '구매 전 웹 계산기 체험'));
+    pBox.appendChild(el(doc, 'p', 'sdz-note', COPY.practice_guide));
+    if (withFlowPreview) {
+      pBox.appendChild(el(doc, 'p', 'sdz-note', COPY.flow_preview));
+    }
+    pBox.appendChild(makeAction('practice', '구매 전 체험', false, onPractice));
+    bodyEl.appendChild(pBox);
+  }
+
+  function appendReceiptBox() {
+    if (!data?.refundReceipt) return;
+    const rBox = el(doc, 'div', 'sst-box');
+    rBox.appendChild(el(doc, 'strong', '', '환불 신청 접수 내역'));
+    const statusFact = data.phase === 'cancelled' ? '현재 결제 취소가 반영되어 있습니다.' : data.phase === 'hold' ? '현재 확인이 필요해 처리가 보류되어 있습니다.' : data.phase === 'paid' ? '현재 결제 취소 반영 전입니다.' : '현재 결제 상태를 확인 중입니다.';
+    const requestedAtText = formatRequestedAt(data.requestedAt);
+    const receiptGuide = requestedAtText
+      ? `접수번호 ${data.refundReceipt}, 접수 시각 ${requestedAtText} 내역을 남겨 두세요.`
+      : `접수번호 ${data.refundReceipt} 내역을 남겨 두세요.`;
+    const tail = data.phase === 'hold'
+      ? '담당자가 결제 내역과 처리 결과를 확인 중이며 실제 취소나 입금 여부는 카드사나 이용한 결제 수단에서 직접 확인해 주세요.'
+      : data.phase === 'cancelled'
+        ? '실제 취소 범위와 환불이나 입금 여부는 카드사나 이용한 결제 수단에서 직접 확인해 주세요.'
+        : '담당자가 결제 내역을 확인한 뒤 상태를 반영하며 실제 취소나 입금 여부는 카드사나 이용한 결제 수단에서 직접 확인해 주세요.';
+    rBox.appendChild(
+      el(
+        doc,
+        'p',
+        'sdz-note',
+        `환불 신청이 접수되었습니다. ${receiptGuide} ${statusFact} ${tail}`,
+      ),
+    );
+    bodyEl.appendChild(rBox);
   }
 
   function paint() {
@@ -840,6 +1263,8 @@ export function createStarter({ doc, api, get, reload } = {}) {
       data.phase === 'pending' &&
       paintedPhase === 'pending' &&
       paintedTest === Boolean(data.test) &&
+      paintedReceipt === (data.refundReceipt || '') &&
+      paintedRequestedAt === (data.requestedAt || 0) &&
       pendingNoteEl &&
       btns.state &&
       btns.terms &&
@@ -854,6 +1279,8 @@ export function createStarter({ doc, api, get, reload } = {}) {
     }
     paintedPhase = '';
     paintedTest = false;
+    paintedReceipt = '';
+    paintedRequestedAt = 0;
     oppMounted = false;
     pendingNoteEl = null;
     guideArea = null;
@@ -874,21 +1301,30 @@ export function createStarter({ doc, api, get, reload } = {}) {
       badgeEl.textContent = loadErr ? '조회 필요' : '상태 확인 중';
       bodyEl.appendChild(el(doc, 'p', 'sdz-note', loadErr || '솔리오 AI 업무 환경 세팅 상태를 확인하고 있습니다.'));
       bodyEl.appendChild(el(doc, 'p', 'sdz-note', `${COPY.preserve} ${COPY.below}`));
-      if (loadErr) bodyEl.appendChild(makeAction('state', '재조회', true, () => fetchState(true)));
+      if (loadErr) {
+        bodyEl.appendChild(makeAction('state', '재조회', true, () => fetchState(true)));
+        appendPracticeBox(true);
+      }
       syncControls(info);
       return;
     }
 
     const p = data.phase;
     badgeEl.textContent = p === 'paid' && data.needsSetup ? '구입 완료, 초기 설정 필요' : (BADGES[p] || '상태 확인');
+    appendReceiptBox();
 
     if (p === 'closed') {
       bodyEl.appendChild(el(doc, 'p', 'sdz-note', COPY.sales_closed));
+      appendPracticeBox(true);
       bodyEl.appendChild(el(doc, 'p', 'sdz-note', `${COPY.preserve} ${COPY.below}`));
+      syncControls(info);
       return;
     }
 
     if (p === 'offer' || p === 'pending' || p === 'failed') {
+      if (p === 'offer') {
+        appendPracticeBox(true);
+      }
       if (p === 'pending') {
         const pBox = el(doc, 'div', 'sst-box');
         pendingNoteEl = el(doc, 'p', 'sdz-note', pollHalted ? '자동 확인을 멈췄습니다. 직접 재조회를 눌러 상태를 확인해 주세요.' : COPY.requery);
@@ -910,13 +1346,15 @@ export function createStarter({ doc, api, get, reload } = {}) {
       consentBox.checked = consent;
       ord.appendChild(consentRow);
       const ordLabel = p === 'pending' ? '결제창 다시 열기' : p === 'failed' ? '결제 다시 시도' : '490,000원 결제 신청';
-      ord.appendChild(makeAction('order', ordLabel, p !== 'pending', onOrder));
+      ord.appendChild(makeAction('order', ordLabel, p !== 'pending', () => onOrder(false)));
       if (p !== 'pending') {
         ord.appendChild(makeAction('state', '재조회', false, () => fetchState(true)));
       }
       bodyEl.appendChild(ord);
       paintedPhase = p;
       paintedTest = Boolean(data.test);
+      paintedReceipt = data.refundReceipt || '';
+      paintedRequestedAt = data.requestedAt || 0;
       syncControls(info);
       return;
     }
@@ -924,6 +1362,7 @@ export function createStarter({ doc, api, get, reload } = {}) {
     if (p === 'hold') {
       const box = el(doc, 'div', 'sst-box');
       box.appendChild(el(doc, 'p', 'sdz-note', `${COPY.delayed} 보류 상태에서는 재결제를 지원하지 않으므로 재조회로 상태를 확인해 주세요.`));
+      box.appendChild(el(doc, 'p', 'sdz-note', COPY.hold_detail));
       box.appendChild(makeAction('state', '재조회', true, () => fetchState(true)));
       box.appendChild(makeAction('terms', '이용, 취소, 환불 안내', false, onTerms));
       bodyEl.appendChild(box);
@@ -933,10 +1372,34 @@ export function createStarter({ doc, api, get, reload } = {}) {
     }
 
     if (p === 'cancelled') {
+      const allowReorder = canReorderNow(data);
       const box = el(doc, 'div', 'sst-box');
-      box.appendChild(el(doc, 'p', 'sdz-note', COPY.canceled_fact));
+      if (allowReorder) {
+        box.appendChild(el(doc, 'p', 'sdz-note', COPY.reorder_guide));
+      } else {
+        box.appendChild(el(doc, 'p', 'sdz-note', COPY.canceled_fact));
+        const hasFullCancelRef = Boolean(data.canReorder === true && parseOrderRef(data.orderRef));
+        box.appendChild(
+          el(
+            doc,
+            'p',
+            'sdz-note',
+            hasFullCancelRef
+              ? '현재 판매가 닫혀 있거나 최신 약관 기준을 확인하지 못해 재구매가 잠겨 있습니다. 재조회로 최신 상태를 확인해 주세요.'
+              : COPY.reorder_blocked,
+          ),
+        );
+      }
       box.appendChild(makeAction('terms', '이용, 취소, 환불 안내', false, onTerms));
+      box.appendChild(makeAction('state', '재조회', !allowReorder, () => fetchState(true)));
       bodyEl.appendChild(box);
+      if (allowReorder) {
+        const rOrd = el(doc, 'div', 'sst-box');
+        reorderConsentBox.checked = reorderConsent;
+        rOrd.appendChild(reorderConsentRow);
+        rOrd.appendChild(makeAction('reorder', '490,000원 재구매', true, () => onOrder(true)));
+        bodyEl.appendChild(rOrd);
+      }
       bodyEl.appendChild(el(doc, 'p', 'sdz-note', `${COPY.preserve} ${COPY.below}`));
       syncControls(info);
       return;
@@ -960,6 +1423,7 @@ export function createStarter({ doc, api, get, reload } = {}) {
       gBox.appendChild(el(doc, 'strong', '', '맞춤 업무 지침 및 준비 목록'));
       gBox.appendChild(el(doc, 'p', 'sdz-note', COPY.aftercare));
       guideArea = el(doc, 'textarea', 'sdz-input sst-guide');
+      guideArea.setAttribute?.('aria-label', '맞춤 업무 지침 및 준비 목록');
       guideArea.readOnly = true;
       guideArea.rows = 7;
       guideArea.placeholder = '초기 설정 완료 또는 재조회 후 맞춤 업무 지침이 표시됩니다.';
@@ -972,6 +1436,9 @@ export function createStarter({ doc, api, get, reload } = {}) {
       bodyEl.appendChild(gBox);
 
       if (data.needsSetup) {
+        const sIntro = el(doc, 'div', 'sst-box');
+        sIntro.appendChild(el(doc, 'p', 'sdz-note', `${COPY.setup_intro} ${COPY.reuse_flow}`));
+        bodyEl.appendChild(sIntro);
         const oldAct = setupBox.querySelector?.('.sst-setup-act');
         if (oldAct) setupBox.removeChild(oldAct);
         const act = makeAction('setup', '초기 사업 정보 확정', true, onSetup);
@@ -979,7 +1446,10 @@ export function createStarter({ doc, api, get, reload } = {}) {
         setupBox.appendChild(act);
         bodyEl.appendChild(setupBox);
       } else {
-        bodyEl.appendChild(el(doc, 'div', 'sst-box', `${COPY.preserve} 기존 사업 정보를 그대로 사용하며, 정보 수정은 바로 아래 원래 편집 화면에서 진행해 주세요. ${COPY.below}`));
+        const pInfo = el(doc, 'div', 'sst-box');
+        pInfo.appendChild(el(doc, 'p', 'sdz-note', `${COPY.preserve} 기존 사업 정보를 그대로 사용하며, 정보 수정은 바로 아래 원래 편집 화면에서 진행해 주세요. ${COPY.below}`));
+        pInfo.appendChild(el(doc, 'p', 'sdz-note', COPY.reuse_flow));
+        bodyEl.appendChild(pInfo);
       }
 
       const dBox = el(doc, 'div', 'sst-box');
@@ -997,6 +1467,17 @@ export function createStarter({ doc, api, get, reload } = {}) {
         }
       });
       bodyEl.appendChild(dBox);
+
+      if (!data.refundReceipt && parseOrderRef(data.orderRef)) {
+        const rfBox = el(doc, 'div', 'sst-box');
+        rfBox.appendChild(el(doc, 'strong', '', '환불 신청 접수'));
+        rfBox.appendChild(el(doc, 'p', 'sdz-note', COPY.refund_ask));
+        refundConsentBox.checked = refundConsent;
+        rfBox.appendChild(refundConsentRow);
+        rfBox.appendChild(makeAction('refund', '환불 신청 접수', false, onRefund));
+        bodyEl.appendChild(rfBox);
+      }
+
       bodyEl.appendChild(el(doc, 'p', 'sdz-note', `${COPY.account} ${COPY.below}`));
       syncControls(info);
     }
@@ -1019,14 +1500,20 @@ export function createStarter({ doc, api, get, reload } = {}) {
     dataVersion = undefined;
     attemptedVersion = undefined;
     loadErr = '';
-    consent = false;
+    clearOrderConsent();
+    clearRefundConsent(true);
+    clearReorderConsent(true);
     termsVersion = '';
     termsNotice = '';
     paintedPhase = '';
     paintedTest = false;
+    paintedReceipt = '';
+    paintedRequestedAt = 0;
     pendingNoteEl = null;
     notes = {};
-    if (consentBox) consentBox.checked = false;
+    if (consentBox) consentBox.disabled = false;
+    if (refundConsentBox) refundConsentBox.disabled = false;
+    if (reorderConsentBox) reorderConsentBox.disabled = false;
     Object.values(inputs).forEach((inp) => {
       inp.value = '';
       inp.disabled = false;

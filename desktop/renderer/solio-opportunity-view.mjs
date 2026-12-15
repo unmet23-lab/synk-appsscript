@@ -65,6 +65,9 @@ const BUSY_TEXT = {
   restore: '마지막 정상 사본으로 복구하는 중입니다.',
   remove: '선택한 항목을 저장 목록에서 지우는 중입니다.',
   copy: '클립보드에 텍스트를 복사하는 중입니다.',
+  backup: '암호화 백업 파일을 저장하는 중입니다.',
+  inspect: '선택한 백업 파일을 확인하는 중입니다.',
+  import: '백업 파일에서 업무 목록을 복구하는 중입니다.',
 };
 
 function el(doc, tag, cls, text) {
@@ -140,6 +143,9 @@ export function createOpportunity({ doc, api, get } = {}) {
   let editGen = 0, analysis = null, analysisGen = -1, analysisSnap = '';
   let tone = '', statusText = '', statusSeq = 0, retryFn = null, staleMode = false, staleShown = false, restoreAsk = false, askState = null, confirmShown = false;
   let docControls = [], feedControls = [], savedControls = [], summaryControls = [];
+  let inspectState = null, inspectTimer = null, inspectSeq = 0, renderedInspectSeq = 0;
+  let tfMode = '', tfTone = '', tfMsg = '', tfRetryFn = null, transferListErr = false, staleRefreshing = false, syncingTransfer = false;
+  const TRANSFER_CSS = '.sop-saved-grid{display:grid;grid-template-columns:minmax(0,1.45fr) minmax(260px,1fr);gap:12px;align-items:start;width:100%;max-width:100%;box-sizing:border-box;}.sop-saved-grid>*{min-width:0;max-width:100%;box-sizing:border-box;}@media (max-width:920px){.sop-saved-grid{grid-template-columns:minmax(0,1fr);}}.sop-transfer-box{display:flex;flex-direction:column;gap:10px;min-width:0;max-width:100%;box-sizing:border-box;overflow-wrap:anywhere;word-break:break-word;}.sop-transfer-metrics{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;width:100%;box-sizing:border-box;}@media (max-width:420px){.sop-transfer-metrics{grid-template-columns:minmax(0,1fr);}}.sop-metric-item{display:flex;flex-direction:column;gap:4px;min-width:0;box-sizing:border-box;}.sop-metric-val{font-size:1.05rem;font-weight:700;line-height:1.35;}.sop-transfer-box .sdz-input,.sop-transfer-box .sdz-btn{max-width:100%;box-sizing:border-box;}.sop-transfer-box .sdz-actions{display:flex;flex-wrap:wrap;gap:8px;align-items:center;}.sop-transfer-box summary{cursor:pointer;user-select:none;}.sop-transfer-box :focus-visible{outline:2px solid currentColor;outline-offset:2px;}.sop-brand-text{margin:4px 0 0;font-weight:600;overflow-wrap:anywhere;word-break:break-word;white-space:pre-wrap;}';
 
   const readInfo = () => (typeof get === 'function' ? get() || {} : {});
 
@@ -149,11 +155,15 @@ export function createOpportunity({ doc, api, get } = {}) {
     if (!target?.appendChild) return;
     const st = el(doc, 'style');
     st.id = 'solio-opportunity-style';
-    st.textContent = OPP_CSS;
+    st.textContent = OPP_CSS + TRANSFER_CSS;
     target.appendChild(st);
   }
 
   function clearTimers() {
+    if (inspectTimer !== null) {
+      clearTimeout(inspectTimer);
+      inspectTimer = null;
+    }
     if (bootTimer !== null) {
       clearTimeout(bootTimer);
       bootTimer = null;
@@ -191,6 +201,7 @@ export function createOpportunity({ doc, api, get } = {}) {
 
   function dispose() {
     clearTimers();
+    resetTransferState();
     epoch += 1;
     findSeq += 1;
     busyOp = '';
@@ -561,6 +572,7 @@ export function createOpportunity({ doc, api, get } = {}) {
         dispose();
         return { aborted: true };
       }
+      if (cmd.op === 'list') transferListErr = false;
       syncUi();
       return { ok: true, work: res.work };
     }
@@ -571,6 +583,16 @@ export function createOpportunity({ doc, api, get } = {}) {
     ) {
       dispose();
       return { aborted: true };
+    }
+    if (cmd.op === 'list' && !(staleRefreshing && !errCode)) {
+      transferListErr = true;
+      clearInspectState();
+    } else if (errCode === 'CORRUPT') {
+      transferListErr = true;
+      clearInspectState();
+    } else if (errCode === 'RECOVERY') {
+      recovery = true;
+      clearInspectState();
     }
     syncUi();
     return { ok: false, code: errCode || 'UNKNOWN' };
@@ -848,8 +870,13 @@ export function createOpportunity({ doc, api, get } = {}) {
     if (currentId && !items.some((it) => it?.id === currentId)) {
       currentId = '';
     }
+    transferListErr = false;
+    if (inspectState && (recovery || items.length > 0 || items.length !== inspectState.itemCount || rev !== inspectState.rev)) {
+      clearInspectState();
+    }
     renderSummary();
     renderSaved();
+    syncTransferUi();
   }
 
   var restoreRev = null, restoreRetry = null;
@@ -1270,6 +1297,7 @@ export function createOpportunity({ doc, api, get } = {}) {
       return;
     }
     if (!r.ok) {
+      if (r.code === 'RECOVERY') renderSummary();
       setStatus('err', mapWorkErr(r.code), ['BUSY', 'UNAVAILABLE'].includes(r.code) ? () => doPreview() : null);
       return;
     }
@@ -1546,7 +1574,7 @@ export function createOpportunity({ doc, api, get } = {}) {
     const info = readInfo();
     const inactive = !info.active;
     const asking = Boolean(askState);
-    const mutating = busyOp === 'save' || busyOp === 'restore' || busyOp === 'remove';
+    const mutating = busyOp === 'save' || busyOp === 'restore' || busyOp === 'remove' || busyOp === 'backup' || busyOp === 'inspect' || busyOp === 'import';
     const workBusy = Boolean(busyOp);
     const locked = Boolean(inactive || workBusy);
     const otherLocked = Boolean(locked || asking);
@@ -1663,6 +1691,802 @@ export function createOpportunity({ doc, api, get } = {}) {
     } else if (!staleMode) {
       staleShown = false;
     }
+    syncTransferUi();
+  }
+
+  function toKstDateKey(iso) {
+    if (typeof iso !== 'string') return '';
+    const s = iso.trim();
+    if (!s) return '';
+    if (s.length === 10 && isValidDate(s)) return s;
+    const ms = Date.parse(s);
+    if (!Number.isFinite(ms)) return '';
+    return new Date(ms + 324e5).toISOString().slice(0, 10);
+  }
+
+  function countUniqueModifiedDays(list) {
+    if (!Array.isArray(list) || !list.length) return 0;
+    const days = new Set();
+    for (let i = 0; i < list.length; i += 1) {
+      const raw = typeof list[i]?.updated === 'string' ? list[i].updated : '';
+      const key = toKstDateKey(raw);
+      if (key) days.add(key);
+    }
+    return days.size;
+  }
+
+  function formatBrandSummary(brand) {
+    if (typeof brand === 'string') {
+      const t = brand.trim();
+      return t || '기록된 사업 요약이 없습니다.';
+    }
+    if (brand && typeof brand === 'object') {
+      const parts = [brand.summary, brand.name, brand.title, brand.category, brand.kind, brand.label]
+        .filter((v) => typeof v === 'string' && v.trim())
+        .map((v) => v.trim());
+      if (parts.length) return parts.join(' ');
+    }
+    return '기록된 사업 요약이 없습니다.';
+  }
+
+  function clearPassInputs() {
+    if (refs.tfPass) refs.tfPass.value = '';
+    if (refs.tfRepeat) refs.tfRepeat.value = '';
+  }
+
+  function clearInspectState() {
+    if (inspectTimer !== null) {
+      clearTimeout(inspectTimer);
+      inspectTimer = null;
+    }
+    inspectState = null;
+    renderedInspectSeq = 0;
+    if (refs.tfConfirmBox) {
+      clearNode(refs.tfConfirmBox);
+      refs.tfConfirmBox.hidden = true;
+    }
+    refs.tfImportBtn = null;
+    refs.tfCancelBtn = null;
+  }
+
+  function resetTransferState() {
+    clearPassInputs();
+    clearInspectState();
+    tfMode = '';
+    tfTone = '';
+    tfMsg = '';
+    tfRetryFn = null;
+    transferListErr = false;
+    staleRefreshing = false;
+    if (refs.tfMsgBox) {
+      refs.tfMsgBox.hidden = true;
+      refs.tfMsgBox.removeAttribute?.('data-tone');
+    }
+    if (refs.tfMsgText) refs.tfMsgText.textContent = '';
+    if (refs.tfRetryBtn) refs.tfRetryBtn.hidden = true;
+  }
+
+  function isFormDirty() {
+    return Boolean(isDirty() || refs?.docDraft?.value?.trim?.());
+  }
+
+  function getTransferLockReason() {
+    const info = readInfo();
+    if (!hasBound || !info.active) return '로그인한 유료 화면에서만 파일 백업과 복구를 진행할 수 있습니다.';
+    if (info.busy || busyOp || findBusy || askState) return '다른 작업을 처리하고 있습니다. 잠시 후 진행해 주세요.';
+    if (!listLoaded) return '저장 목록을 아직 확인하지 못해 파일 백업과 복구를 잠시 막았습니다. 목록 확인이 끝난 뒤 진행해 주세요.';
+    if (eL || transferListErr) return '저장 목록 조회에 확인이 필요한 오류가 있어 실행을 막았습니다. 목록 다시 읽기로 정상 상태를 먼저 확인해 주세요.';
+    if (recovery || restoreAsk) return '저장 사본 복구가 필요한 상태여서 실행을 막았습니다. 상단 복구 안내를 먼저 마친 뒤 진행해 주세요.';
+    if (staleMode) return '저장 목록 변경 확인이 남아 있어 실행을 막았습니다. 상단 안내에서 처리 방식을 먼저 선택해 주세요.';
+    if (isFormDirty()) return '작성하거나 수정 중인 미저장 내용이 있어 실행을 막았습니다. 먼저 저장하거나 입력을 비운 뒤 진행해 주세요.';
+    return '';
+  }
+
+  function setTransferNotice(nextTone, msg, onRetry, silentGlobal = false) {
+    tfTone = nextTone || '';
+    tfMsg = msg || '';
+    tfRetryFn = typeof onRetry === 'function' ? onRetry : null;
+    if (!silentGlobal && tfMsg) {
+      setStatus(tfTone, tfMsg, tfRetryFn);
+    } else {
+      syncTransferUi();
+    }
+  }
+
+  function focusTransferPass() {
+    clearPassInputs();
+    clearInspectState();
+    if (refs.tfFold) refs.tfFold.open = true;
+    tfTone = '';
+    tfMsg = '비밀문구를 새로 입력한 뒤 다시 시도해 주세요.';
+    tfRetryFn = null;
+    if (retryFn === focusTransferPass) {
+      setStatus('', '');
+    } else {
+      syncTransferUi();
+    }
+    revealAndFocus(refs.tfBox, refs.tfPass);
+  }
+
+  function cancelInspectConfirm() {
+    clearPassInputs();
+    clearInspectState();
+    if (refs.tfFold) refs.tfFold.open = true;
+    setTransferNotice(
+      'err',
+      '복구를 취소하고 선택 정보를 비웠습니다. 다시 복구하려면 비밀문구를 입력하고 백업 파일을 새로 선택해 주세요.',
+      focusTransferPass
+    );
+    revealAndFocus(refs.tfBox, refs.tfPass);
+  }
+
+  async function handleTransferError(stage, rawCode) {
+    const code = String(rawCode || '').toUpperCase();
+    clearPassInputs();
+    clearInspectState();
+    if (refs.tfFold) refs.tfFold.open = true;
+
+    if (code === 'ABORTED') {
+      const msg =
+        stage === 'backup'
+          ? '폴더 선택을 취소해 백업 파일을 만들지 않았습니다. 백업하려면 비밀문구를 다시 입력한 뒤 다시 시도해 주세요.'
+          : '파일 선택을 취소했습니다. 복구하려면 비밀문구를 다시 입력하고 백업 파일을 다시 선택해 주세요.';
+      setTransferNotice('err', msg, focusTransferPass);
+      return;
+    }
+
+    if (code === 'STALE') {
+      let refreshed = false;
+      if (!isFormDirty()) {
+        staleRefreshing = true;
+        const lr = await callWork({ op: 'list' }, false);
+        staleRefreshing = false;
+        if (lr.aborted) return;
+        if (lr.ok) {
+          refreshed = true;
+          listLoaded = true;
+          eL = false;
+          rL = false;
+          transferListErr = false;
+          staleMode = false;
+          conflictId = '';
+          applyListWork(lr.work, false);
+        } else if (lr.code && lr.code !== 'UNKNOWN') {
+          transferListErr = true;
+        }
+      } else {
+        staleMode = true;
+        staleShown = false;
+      }
+      const msg = refreshed
+        ? stage === 'backup'
+          ? '저장 목록이 바뀌어 최신 목록을 다시 확인했습니다. 목록을 확인한 뒤 비밀문구를 다시 입력해 백업을 다시 시도해 주세요.'
+          : '저장 목록이 바뀌어 최신 목록을 다시 확인했습니다. 다른 회원 계정의 파일은 불러올 수 없습니다. 목록에 이미 자료가 있거나 확인 시간이 지났다면 같은 계정으로 빈 목록을 준비한 뒤 처음부터 파일을 다시 선택해 복구해 주세요.'
+        : stage === 'backup'
+          ? '저장 목록이 바뀌었으나 최신 목록을 확인하지 못했습니다. 목록 다시 읽기로 최신 목록을 먼저 확인한 뒤 백업을 다시 시도해 주세요.'
+          : '저장 목록이 바뀌었으나 최신 목록을 확인하지 못했습니다. 목록 다시 읽기로 최신 목록을 먼저 확인한 뒤 복구를 다시 시도해 주세요.';
+      setTransferNotice('err', msg, transferListErr ? () => doList(true) : focusTransferPass);
+      return;
+    }
+
+    if (code === 'FILE' || code === 'VALUE' || code === 'SECRET_DETECTED') {
+      setTransferNotice(
+        'err',
+        '다른 회원 계정의 파일이거나 비밀문구가 맞지 않거나 파일이 손상되어 열 수 없습니다. 파일 크기가 너무 크거나 형식이 다른 경우에도 열리지 않습니다. 같은 계정인지와 비밀문구, 정상 백업 파일을 모두 확인한 뒤 다시 시도해 주세요.',
+        focusTransferPass
+      );
+      return;
+    }
+
+    if (code === 'EMPTY') {
+      const msg =
+        stage === 'backup'
+          ? '저장된 업무가 없어 백업 파일을 만들 수 없습니다. 업무를 한 건 이상 저장한 뒤 다시 시도해 주세요.'
+          : '선택한 파일에 복구할 업무가 들어 있지 않습니다. 정상 백업 파일을 골라 다시 시도해 주세요.';
+      setTransferNotice('err', msg, focusTransferPass);
+      return;
+    }
+
+    if (code === 'FULL') {
+      const msg =
+        stage === 'backup'
+          ? '저장 한도 30건을 초과한 자료가 있어 처리하지 못했습니다. 저장 목록을 정리한 뒤 다시 시도해 주세요.'
+          : '다른 회원 계정의 파일은 불러올 수 없습니다. 목록에 이미 자료가 있거나 확인 시간이 지났다면 같은 계정으로 빈 목록을 준비한 뒤 처음부터 파일을 다시 선택해 복구해 주세요. 한 번에 최대 30건까지 복구할 수 있습니다.';
+      setTransferNotice('err', msg, focusTransferPass);
+      return;
+    }
+
+    if (code === 'RECOVERY') {
+      recovery = true;
+      renderSummary();
+      setTransferNotice(
+        'err',
+        '복구가 필요한 상태입니다. 남아 있는 정상 사본을 확인한 뒤 복구를 먼저 실행하고 다시 시도해 주세요.',
+        () => doList(true)
+      );
+      return;
+    }
+
+    if (code === 'CORRUPT') {
+      transferListErr = true;
+      setTransferNotice(
+        'err',
+        '저장 자료에서 손상이 감지되었습니다. 원본은 보존되어 있으며 목록 다시 읽기로 정상 사본을 먼저 확인한 뒤 다시 시도해 주세요.',
+        () => doList(true)
+      );
+      return;
+    }
+
+    if (code === 'UNAVAILABLE' || code === 'BUSY') {
+      const msg =
+        code === 'BUSY'
+          ? '다른 작업을 처리하고 있습니다. 잠시 후 비밀문구를 다시 입력해 시도해 주세요.'
+          : '일시적으로 파일 도구를 불러오지 못했습니다. 잠시 후 비밀문구를 다시 입력해 다시 시도해 주세요.';
+      setTransferNotice('err', msg, focusTransferPass);
+      return;
+    }
+
+    if (stage !== 'backup') {
+      setTransferNotice(
+        'err',
+        '다른 회원 계정의 파일은 불러올 수 없습니다. 목록에 이미 자료가 있거나 확인 시간이 지났다면 같은 계정으로 빈 목록을 준비한 뒤 처음부터 파일을 다시 선택해 복구해 주세요.',
+        focusTransferPass
+      );
+      return;
+    }
+
+    setTransferNotice('err', '요청을 처리하지 못했습니다. 잠시 후 비밀문구를 다시 입력해 다시 시도해 주세요.', focusTransferPass);
+  }
+
+  async function doBackup() {
+    const pass = typeof refs.tfPass?.value === 'string' ? refs.tfPass.value : '';
+    const rep = typeof refs.tfRepeat?.value === 'string' ? refs.tfRepeat.value : '';
+    clearPassInputs();
+    clearInspectState();
+    if (refs.tfFold) refs.tfFold.open = true;
+    const lockMsg = getTransferLockReason();
+    if (lockMsg) {
+      setTransferNotice('err', lockMsg, null);
+      return;
+    }
+    if (!items.length) {
+      setTransferNotice(
+        'err',
+        '저장된 업무가 없어 백업 파일을 만들 수 없습니다. 첫 업무를 먼저 저장한 뒤 다시 시도해 주세요.',
+        focusTransferPass
+      );
+      return;
+    }
+    if (pass !== pass.trim()) {
+      setTransferNotice(
+        'err',
+        '비밀문구 앞이나 뒤에는 공백을 넣을 수 없습니다. 앞뒤 공백 없이 12자에서 128자 사이로 다시 입력해 주세요.',
+        focusTransferPass
+      );
+      revealAndFocus(refs.tfBox, refs.tfPass);
+      return;
+    }
+    if (pass.length < 12 || pass.length > 128) {
+      setTransferNotice(
+        'err',
+        '백업 파일을 잠글 비밀문구를 12자에서 128자 사이로 정해 주세요. 오타를 막기 위해 같은 문구를 두 번 입력합니다.',
+        focusTransferPass
+      );
+      revealAndFocus(refs.tfBox, refs.tfPass);
+      return;
+    }
+    if (pass !== rep) {
+      setTransferNotice(
+        'err',
+        '두 번 적은 비밀문구가 서로 다릅니다. 같은 비밀문구로 다시 입력해 주세요.',
+        focusTransferPass
+      );
+      revealAndFocus(refs.tfBox, refs.tfPass);
+      return;
+    }
+    setTransferNotice('', '', null, true);
+    const reqRev = rev;
+    const r = await callWork({ op: 'backup', rev: reqRev, passphrase: pass, repeat: rep });
+    if (r.aborted) return;
+    if (r.blocked) {
+      setTransferNotice('err', '다른 작업을 처리하고 있습니다. 잠시 후 비밀문구를 다시 입력해 시도해 주세요.', focusTransferPass);
+      return;
+    }
+    if (!r.ok) {
+      await handleTransferError('backup', r.code);
+      return;
+    }
+    const savedCount = typeof r.work?.count === 'number' && Number.isFinite(r.work.count) ? Math.floor(r.work.count) : items.length;
+    const fname = typeof r.work?.filename === 'string' && r.work.filename.trim() ? r.work.filename.trim() : '새 백업 파일';
+    if (refs.tfFold) refs.tfFold.open = true;
+    setTransferNotice(
+      'ok',
+      `${fname} 이름으로 업무 ${savedCount}건을 암호화해 백업했습니다. 비밀문구를 분실하면 복구할 수 없으니 안전한 곳에 따로 보관해 두세요.`,
+      null
+    );
+  }
+
+  async function doInspect() {
+    const pass = typeof refs.tfPass?.value === 'string' ? refs.tfPass.value : '';
+    clearPassInputs();
+    clearInspectState();
+    if (refs.tfFold) refs.tfFold.open = true;
+    const lockMsg = getTransferLockReason();
+    if (lockMsg) {
+      setTransferNotice('err', lockMsg, null);
+      return;
+    }
+    if (items.length > 0) {
+      setTransferNotice(
+        'err',
+        '다른 회원 계정의 파일은 불러올 수 없습니다. 목록에 이미 자료가 있거나 확인 시간이 지났다면 같은 계정으로 빈 목록을 준비한 뒤 처음부터 파일을 다시 선택해 복구해 주세요.',
+        null
+      );
+      return;
+    }
+    if (pass !== pass.trim()) {
+      setTransferNotice(
+        'err',
+        '비밀문구 앞이나 뒤에는 공백을 넣을 수 없습니다. 앞뒤 공백 없이 12자에서 128자 사이로 다시 입력해 주세요.',
+        focusTransferPass
+      );
+      revealAndFocus(refs.tfBox, refs.tfPass);
+      return;
+    }
+    if (pass.length < 12 || pass.length > 128) {
+      setTransferNotice(
+        'err',
+        '비밀문구는 12자에서 128자 사이로 입력해 주세요. 비밀문구를 확인한 뒤 다시 시도해 주세요.',
+        focusTransferPass
+      );
+      revealAndFocus(refs.tfBox, refs.tfPass);
+      return;
+    }
+    setTransferNotice('', '', null, true);
+    const reqRev = rev;
+    const r = await callWork({ op: 'inspect', rev: reqRev, passphrase: pass });
+    if (r.aborted) {
+      clearInspectState();
+      return;
+    }
+    if (r.blocked) {
+      setTransferNotice('err', '다른 작업을 처리하고 있습니다. 잠시 후 비밀문구를 다시 입력해 시도해 주세요.', focusTransferPass);
+      return;
+    }
+    if (!r.ok) {
+      await handleTransferError('inspect', r.code);
+      return;
+    }
+    const token = typeof r.work?.token === 'string' ? r.work.token : '';
+    if (!token) {
+      await handleTransferError('inspect', 'FILE');
+      return;
+    }
+    if (!listLoaded || recovery || staleMode || items.length > 0 || rev !== reqRev) {
+      setTransferNotice(
+        'err',
+        '다른 회원 계정의 파일은 불러올 수 없습니다. 목록에 이미 자료가 있거나 확인 시간이 지났다면 같은 계정으로 빈 목록을 준비한 뒤 처음부터 파일을 다시 선택해 복구해 주세요.',
+        focusTransferPass
+      );
+      return;
+    }
+    const count = typeof r.work?.count === 'number' && Number.isFinite(r.work.count) && r.work.count >= 0 ? Math.floor(r.work.count) : 0;
+    const brandText = formatBrandSummary(r.work?.brand);
+    inspectSeq += 1;
+    inspectState = {
+      seq: inspectSeq,
+      token,
+      count,
+      brandText,
+      rev: reqRev,
+      itemCount: items.length,
+      expiresAt: Date.now() + 120000,
+    };
+    inspectTimer = setTimeout(() => {
+      inspectTimer = null;
+      if (!inspectState) return;
+      clearInspectState();
+      setTransferNotice(
+        'err',
+        '복구 확인 시간이 지났습니다. 같은 계정으로 빈 목록을 준비한 뒤 처음부터 파일을 다시 선택해 복구해 주세요.',
+        focusTransferPass
+      );
+    }, 120000);
+    if (refs.tfFold) refs.tfFold.open = true;
+    setTransferNotice(
+      'ok',
+      `복구할 업무 ${count}건과 당시 사업 요약을 확인한 뒤 아래 확인 버튼을 눌러 복구를 진행해 주세요.`,
+      null
+    );
+    revealAndFocus(refs.tfConfirmBox, refs.tfImportBtn);
+  }
+
+  async function doImport() {
+    clearPassInputs();
+    if (refs.tfFold) refs.tfFold.open = true;
+    if (!inspectState || !inspectState.token) {
+      clearInspectState();
+      setTransferNotice(
+        'err',
+        '다른 회원 계정의 파일은 불러올 수 없습니다. 목록에 이미 자료가 있거나 확인 시간이 지났다면 같은 계정으로 빈 목록을 준비한 뒤 처음부터 파일을 다시 선택해 복구해 주세요.',
+        focusTransferPass
+      );
+      return;
+    }
+    const expired = Date.now() >= inspectState.expiresAt;
+    const changed = rev !== inspectState.rev || items.length !== 0 || items.length !== inspectState.itemCount || recovery;
+    if (expired || changed) {
+      clearInspectState();
+      setTransferNotice(
+        'err',
+        expired ? '복구 확인 시간이 지났습니다. 같은 계정으로 빈 목록을 준비한 뒤 처음부터 파일을 다시 선택해 복구해 주세요.' : '저장 목록 상태가 바뀌었거나 목록에 이미 자료가 있습니다. 같은 계정으로 빈 목록을 준비한 뒤 처음부터 파일을 다시 선택해 복구해 주세요.',
+        focusTransferPass
+      );
+      return;
+    }
+    const lockMsg = getTransferLockReason();
+    if (lockMsg) {
+      setTransferNotice('err', lockMsg, null);
+      return;
+    }
+    const reqToken = inspectState.token;
+    const reqRev = inspectState.rev;
+    clearInspectState();
+    setTransferNotice('', '', null, true);
+    const r = await callWork({ op: 'import', rev: reqRev, token: reqToken });
+    if (r.aborted) return;
+    if (r.blocked) {
+      setTransferNotice(
+        'err',
+        '다른 작업을 처리하고 있어 복구를 실행하지 못했습니다. 비밀문구를 다시 입력하고 백업 파일을 새로 선택해 주세요.',
+        focusTransferPass
+      );
+      return;
+    }
+    if (!r.ok) {
+      await handleTransferError('import', r.code);
+      return;
+    }
+    listLoaded = true;
+    eL = false;
+    rL = false;
+    transferListErr = false;
+    staleMode = false;
+    conflictId = '';
+    applyListWork(r.work, false);
+    if (refs.tfFold) refs.tfFold.open = true;
+    setTransferNotice(
+      'ok',
+      `백업 파일에서 업무 ${items.length}건을 복구했습니다. 저장 목록에서 원하는 항목을 열어 이어 쓰실 수 있습니다.`,
+      null
+    );
+  }
+
+  function ensureTransferFormMode(nextMode) {
+    if (!refs.tfFormWrap) return;
+    if (tfMode === nextMode && refs.tfPass) return;
+    clearPassInputs();
+    if (nextMode === 'backup' && inspectState) clearInspectState();
+    tfMode = nextMode;
+    clearNode(refs.tfFormWrap);
+    refs.tfPass = null;
+    refs.tfRepeat = null;
+    refs.tfBackupBtn = null;
+    refs.tfInspectBtn = null;
+
+    const passLbl = el(doc, 'label', 'sst-field');
+    passLbl.appendChild(
+      el(
+        doc,
+        'span',
+        '',
+        nextMode === 'backup'
+          ? '비밀문구 입력 (12자에서 128자, 앞뒤 공백 제외)'
+          : '백업 파일 비밀문구 입력 (12자에서 128자, 앞뒤 공백 제외)'
+      )
+    );
+    const passInp = el(doc, 'input', 'sdz-input');
+    passInp.type = 'password';
+    passInp.setAttribute('type', 'password');
+    passInp.name = 'passphrase';
+    passInp.setAttribute('name', 'passphrase');
+    passInp.autocomplete = 'new-password';
+    passInp.setAttribute('autocomplete', 'new-password');
+    passInp.setAttribute('aria-describedby', 'solio-transfer-guide');
+    passInp.placeholder = '12자에서 128자 사이로 입력해 주세요';
+    refs.tfPass = passInp;
+    passLbl.appendChild(passInp);
+    refs.tfFormWrap.appendChild(passLbl);
+
+    if (nextMode === 'backup') {
+      const repLbl = el(doc, 'label', 'sst-field');
+      repLbl.appendChild(el(doc, 'span', '', '비밀문구 다시 입력'));
+      const repInp = el(doc, 'input', 'sdz-input');
+      repInp.type = 'password';
+      repInp.setAttribute('type', 'password');
+      repInp.name = 'repeat';
+      repInp.setAttribute('name', 'repeat');
+      repInp.autocomplete = 'new-password';
+      repInp.setAttribute('autocomplete', 'new-password');
+      repInp.setAttribute('aria-describedby', 'solio-transfer-guide');
+      repInp.placeholder = '같은 비밀문구를 한 번 더 입력해 주세요';
+      refs.tfRepeat = repInp;
+      repLbl.appendChild(repInp);
+      refs.tfFormWrap.appendChild(repLbl);
+
+      passInp.addEventListener('keydown', (e) => {
+        if (e?.key === 'Enter') {
+          e.preventDefault?.();
+          if (refs.tfRepeat && !refs.tfRepeat.value) refs.tfRepeat.focus?.();
+          else doBackup();
+        }
+      });
+      repInp.addEventListener('keydown', (e) => {
+        if (e?.key === 'Enter') {
+          e.preventDefault?.();
+          doBackup();
+        }
+      });
+
+      const act = el(doc, 'div', 'sdz-actions');
+      refs.tfBackupBtn = makeBtn(doc, '백업 파일 저장', 'backup', true, () => doBackup());
+      act.appendChild(refs.tfBackupBtn);
+      refs.tfFormWrap.appendChild(act);
+    } else {
+      passInp.addEventListener('keydown', (e) => {
+        if (e?.key === 'Enter') {
+          e.preventDefault?.();
+          doInspect();
+        }
+      });
+      const act = el(doc, 'div', 'sdz-actions');
+      refs.tfInspectBtn = makeBtn(doc, '백업 파일 선택', 'inspect', true, () => doInspect());
+      act.appendChild(refs.tfInspectBtn);
+      refs.tfFormWrap.appendChild(act);
+    }
+  }
+
+  function renderInspectConfirm() {
+    if (!refs.tfConfirmBox) return;
+    if (!inspectState) {
+      if (renderedInspectSeq !== 0) clearInspectState();
+      return;
+    }
+    if (renderedInspectSeq === inspectState.seq && refs.tfImportBtn) return;
+    clearNode(refs.tfConfirmBox);
+    refs.tfConfirmBox.appendChild(el(doc, 'strong', '', '복구할 파일 내용 확인'));
+    refs.tfConfirmBox.appendChild(
+      el(
+        doc,
+        'p',
+        'sdz-note',
+        `복구할 업무 ${inspectState.count}건과 당시 사업 요약을 미리 보여 드립니다. 확인을 누르면 한 번만 복구합니다.`
+      )
+    );
+    const brandCard = el(doc, 'div', 'sop-card');
+    brandCard.appendChild(el(doc, 'span', 'sst-badge', '당시 사업 요약'));
+    brandCard.appendChild(el(doc, 'p', 'sdz-note sop-brand-text', inspectState.brandText));
+    refs.tfConfirmBox.appendChild(brandCard);
+    refs.tfConfirmBox.appendChild(el(doc, 'p', 'sdz-note', '확인 후 2분이 지나거나 목록 상태가 바뀌면 선택 정보를 비웁니다.'));
+    const act = el(doc, 'div', 'sdz-actions');
+    refs.tfImportBtn = makeBtn(doc, '확인하고 복구하기', 'import', true, () => doImport());
+    refs.tfCancelBtn = makeBtn(doc, '취소하고 다시 고르기', 'cancel-import', false, () => cancelInspectConfirm());
+    act.appendChild(refs.tfImportBtn);
+    act.appendChild(refs.tfCancelBtn);
+    refs.tfConfirmBox.appendChild(act);
+    refs.tfConfirmBox.hidden = false;
+    renderedInspectSeq = inspectState.seq;
+  }
+
+  function syncTransferUi() {
+    if (syncingTransfer || !root || !refs.tfBox) return;
+    syncingTransfer = true;
+    try {
+      const info = readInfo();
+      if (!hasBound || !info.active) {
+        if (inspectState || refs.tfPass?.value || refs.tfRepeat?.value) {
+          clearPassInputs();
+          clearInspectState();
+        }
+      }
+      if (inspectState) {
+        const expired = Date.now() >= inspectState.expiresAt;
+        const changed = rev !== inspectState.rev || items.length !== 0 || items.length !== inspectState.itemCount || recovery;
+        if (expired || changed) {
+          clearInspectState();
+          if (hasBound && info.active) {
+            tfTone = 'err';
+            if (items.length !== 0) {
+              tfMsg = '목록에 이미 자료가 있어 선택 정보를 비웠습니다. 빈 목록을 준비한 뒤 처음부터 파일을 다시 선택해 복구해 주세요.';
+            } else if (expired) {
+              tfMsg = '확인 시간 2분이 지나 선택 정보를 비웠습니다. 처음부터 파일을 다시 선택해 복구해 주세요.';
+            } else {
+              tfMsg = '목록 상태가 바뀌어 선택 정보를 비웠습니다. 목록을 확인한 뒤 처음부터 파일을 다시 선택해 복구해 주세요.';
+            }
+            tfRetryFn = focusTransferPass;
+          }
+        }
+      }
+
+      const count = Array.isArray(items) ? items.length : 0;
+      const dayCount = countUniqueModifiedDays(items);
+      const nextMode = count > 0 ? 'backup' : 'restore';
+      ensureTransferFormMode(nextMode);
+
+      if (!listLoaded) {
+        refs.tfBadge.textContent = '목록 확인 중';
+        refs.tfCountVal.textContent = '확인 중';
+        refs.tfDaysVal.textContent = '확인 중';
+        refs.tfSampleNote.textContent = '저장 목록을 불러오면 저장 건수와 서로 다른 마지막 수정일 수를 본인 화면에서만 보여 드립니다.';
+        refs.tfNextNote.textContent = '목록 확인이 끝나면 첫 업무 저장이나 백업과 복구 안내가 열립니다.';
+      } else {
+        refs.tfBadge.textContent = `저장 ${count}건`;
+        refs.tfCountVal.textContent = `${count}건`;
+        refs.tfDaysVal.textContent = `${dayCount}일`;
+        refs.tfSampleNote.textContent = `저장한 업무 ${count}건과 서로 다른 마지막 수정일 ${dayCount}일은 본인 화면에서만 보여 드립니다. 사용한 날짜나 반복률이 아닌 현재 저장 항목의 마지막 수정 날짜 수입니다.`;
+        refs.tfNextNote.textContent =
+          count === 0
+            ? '첫 업무 한 건을 저장해 보세요. 다음 날 앱을 열면 저장한 업무를 그대로 이어 쓸 수 있습니다. 다른 PC에서 보관한 백업 파일이 있다면 아래에서 복구할 수 있습니다.'
+            : '목록에서 저장한 업무를 다시 열어 이어 쓰실 수 있습니다. 내용을 저장한 뒤에는 아래에서 백업 파일로 따로 보관해 두세요.';
+      }
+
+      if (nextMode === 'backup') {
+        refs.tfFoldTitle.textContent = '백업 파일 내보내기';
+        refs.tfGuide1.textContent =
+          '저장된 유료 업무 목록과 당시 사업 요약만 암호화해 파일로 저장합니다. 로그인과 메일, 주문 정보, 설정 원본은 넣지 않습니다. 직접 고른 폴더에 새 파일로 만듭니다.';
+        refs.tfGuide2.textContent =
+          '백업 파일을 잠글 비밀문구를 12자에서 128자 사이로 정해 주세요. 오타를 막기 위해 같은 문구를 두 번 입력합니다. 앞뒤 공백은 넣을 수 없으며 비밀문구를 분실하면 복구할 수 없습니다.';
+      } else {
+        refs.tfFoldTitle.textContent = '백업 파일 불러오기';
+        refs.tfGuide1.textContent =
+          '같은 회원 계정의 빈 목록으로만 복구할 수 있습니다. 새 PC라면 같은 계정으로 로그인하고 기본 사업 정보를 먼저 설정해 주세요. 기존 자료는 덮어쓰지 않습니다.';
+        refs.tfGuide2.textContent =
+          '비밀문구를 먼저 입력한 뒤 백업 파일을 선택해 주세요. 복구할 업무 건수와 당시 사업 요약을 미리 보여 드립니다. 확인을 누르면 한 번만 복구합니다. 비밀문구는 12자에서 128자 사이로 앞뒤 공백 없이 입력하며 분실하면 복구할 수 없습니다.';
+      }
+
+      const lockMsg = getTransferLockReason();
+      const blocked = Boolean(lockMsg);
+      const hardBusy = Boolean(!hasBound || !info.active || info.busy || busyOp || askState);
+
+      refs.tfLockNote.hidden = !blocked;
+      refs.tfLockNote.textContent = lockMsg || '';
+
+      if (refs.tfPass) refs.tfPass.disabled = blocked;
+      if (refs.tfRepeat) refs.tfRepeat.disabled = blocked;
+      if (refs.tfBackupBtn) refs.tfBackupBtn.disabled = blocked;
+      if (refs.tfInspectBtn) refs.tfInspectBtn.disabled = blocked;
+
+      renderInspectConfirm();
+      if (refs.tfImportBtn) refs.tfImportBtn.disabled = blocked;
+      if (refs.tfCancelBtn) refs.tfCancelBtn.disabled = hardBusy;
+
+      const showMsg = Boolean(tfMsg || tfRetryFn);
+      refs.tfMsgBox.hidden = !showMsg;
+      refs.tfMsgText.textContent = tfMsg || '';
+      if (tfMsg && tfTone) refs.tfMsgBox.setAttribute('data-tone', tfTone);
+      else refs.tfMsgBox.removeAttribute?.('data-tone');
+      refs.tfRetryBtn.hidden = Boolean(busyOp || !tfRetryFn);
+      refs.tfRetryBtn.disabled = hardBusy;
+    } finally {
+      syncingTransfer = false;
+    }
+  }
+
+  function wrapBeside(parent, target, aside) {
+    const wrap = el(doc, 'div', 'sop-saved-grid');
+    if (!parent || !target) {
+      if (parent) parent.appendChild(aside);
+      return;
+    }
+    if (typeof parent.insertBefore === 'function') {
+      parent.insertBefore(wrap, target);
+      wrap.appendChild(target);
+      wrap.appendChild(aside);
+      return;
+    }
+    const snapshot = [];
+    while (parent.firstChild) {
+      snapshot.push(parent.firstChild);
+      parent.removeChild(parent.firstChild);
+    }
+    for (let i = 0; i < snapshot.length; i += 1) {
+      if (snapshot[i] === target) {
+        wrap.appendChild(target);
+        wrap.appendChild(aside);
+        parent.appendChild(wrap);
+      } else {
+        parent.appendChild(snapshot[i]);
+      }
+    }
+  }
+
+  function mountTransferDom() {
+    const box = el(doc, 'aside', 'sst-box sop-transfer-box');
+    box.setAttribute('data-opp', 'transfer-panel');
+    refs.tfBox = box;
+
+    const head = el(doc, 'div', 'sst-row');
+    head.appendChild(el(doc, 'strong', '', '저장 현황과 파일 보관'));
+    refs.tfBadge = el(doc, 'span', 'sst-badge', '목록 확인 중');
+    head.appendChild(refs.tfBadge);
+    box.appendChild(head);
+
+    const statCard = el(doc, 'div', 'sop-card');
+    const metrics = el(doc, 'div', 'sop-transfer-metrics');
+    const m1 = el(doc, 'div', 'sop-card sop-metric-item');
+    m1.appendChild(el(doc, 'span', 'sdz-note', '저장한 업무'));
+    refs.tfCountVal = el(doc, 'strong', 'sop-metric-val', '확인 중');
+    m1.appendChild(refs.tfCountVal);
+    const m2 = el(doc, 'div', 'sop-card sop-metric-item');
+    m2.appendChild(el(doc, 'span', 'sdz-note', '서로 다른 마지막 수정일'));
+    refs.tfDaysVal = el(doc, 'strong', 'sop-metric-val', '확인 중');
+    m2.appendChild(refs.tfDaysVal);
+    metrics.appendChild(m1);
+    metrics.appendChild(m2);
+    statCard.appendChild(metrics);
+    refs.tfSampleNote = el(doc, 'p', 'sdz-note', '');
+    refs.tfSampleNote.setAttribute('data-opp', 'transfer-summary');
+    refs.tfNextNote = el(doc, 'p', 'sdz-note', '');
+    refs.tfNextNote.setAttribute('data-opp', 'transfer-next');
+    statCard.appendChild(refs.tfSampleNote);
+    statCard.appendChild(refs.tfNextNote);
+    box.appendChild(statCard);
+
+    const fold = el(doc, 'details', 'sop-fold');
+    fold.setAttribute('data-opp', 'transfer-fold');
+    refs.tfFold = fold;
+    const sum = el(doc, 'summary');
+    refs.tfFoldTitle = el(doc, 'span', '', '백업 파일 불러오기');
+    sum.appendChild(refs.tfFoldTitle);
+    fold.appendChild(sum);
+
+    const pad = el(doc, 'div', 'sop-pad');
+    refs.tfGuide1 = el(doc, 'p', 'sdz-note', '');
+    refs.tfGuide2 = el(doc, 'p', 'sdz-note', '');
+    refs.tfGuide2.id = 'solio-transfer-guide';
+    pad.appendChild(refs.tfGuide1);
+    pad.appendChild(refs.tfGuide2);
+
+    refs.tfLockNote = el(doc, 'p', 'sdz-note', '');
+    refs.tfLockNote.setAttribute('data-opp', 'transfer-lock');
+    refs.tfLockNote.hidden = true;
+    pad.appendChild(refs.tfLockNote);
+
+    refs.tfFormWrap = el(doc, 'div', 'sop-pad');
+    pad.appendChild(refs.tfFormWrap);
+
+    refs.tfConfirmBox = el(doc, 'div', 'sop-card');
+    refs.tfConfirmBox.setAttribute('data-opp', 'inspect-confirm');
+    refs.tfConfirmBox.tabIndex = -1;
+    refs.tfConfirmBox.hidden = true;
+    pad.appendChild(refs.tfConfirmBox);
+
+    refs.tfMsgBox = el(doc, 'div', 'sop-card sop-transfer-msg');
+    refs.tfMsgBox.setAttribute('role', 'status');
+    refs.tfMsgBox.setAttribute('aria-live', 'polite');
+    refs.tfMsgBox.setAttribute('data-opp', 'transfer-status');
+    refs.tfMsgBox.hidden = true;
+    refs.tfMsgText = el(doc, 'p', 'sdz-note', '');
+    const msgAct = el(doc, 'div', 'sdz-actions');
+    refs.tfRetryBtn = makeBtn(doc, '다시 시도', 'transfer-retry', false, () => {
+      const fn = tfRetryFn;
+      if (fn && !busyOp) fn();
+    });
+    msgAct.appendChild(refs.tfRetryBtn);
+    refs.tfMsgBox.appendChild(refs.tfMsgText);
+    refs.tfMsgBox.appendChild(msgAct);
+    pad.appendChild(refs.tfMsgBox);
+
+    fold.appendChild(pad);
+    box.appendChild(fold);
+
+    wrapBeside(root, refs.saveFold, box);
+
+    ['input', 'change'].forEach((ev) => {
+      root.addEventListener?.(ev, () => {
+        if (hasBound) syncTransferUi();
+      });
+    });
   }
 
   function buildDom() {
@@ -1807,6 +2631,7 @@ export function createOpportunity({ doc, api, get } = {}) {
 
     const saveFold = el(doc, 'details', 'sop-fold');
     saveFold.open = true;
+    refs.saveFold = saveFold;
     const saveSum = el(doc, 'summary');
     saveSum.appendChild(el(doc, 'span', '', NEON.saveTitle));
     refs.savedBadge = el(doc, 'span', 'sst-badge', '0 / 30건');
@@ -2040,6 +2865,7 @@ export function createOpportunity({ doc, api, get } = {}) {
     outBox.appendChild(tplFold);
     root.appendChild(outBox);
 
+    mountTransferDom();
     cleanSnap = snapshotInputs();
     renderSaved();
     renderFeed();
@@ -2053,6 +2879,7 @@ export function createOpportunity({ doc, api, get } = {}) {
     if (!info) return null;
     if (!hasBound) {
       if (!info.active) return null;
+      resetTransferState();
       hasBound = true;
       boundStamp = info.stamp;
       boundVersion = info.version; wAct = true; sEp = -1; sA = null; aId = '';
@@ -2071,7 +2898,7 @@ export function createOpportunity({ doc, api, get } = {}) {
       clearTimeout(bootTimer);
       bootTimer = null;
     }
-    if (!info.active) wAct = false; else if (!wAct) { wAct = true; const d = kDay(); if (fExp()) rF = true; rL = true; eL = eF = false; bT = 0; if ((listLoaded || today) && today !== d) { today = d; renderSummary(); renderSaved(); } }
+    if (!info.active) { if (wAct || inspectState || refs.tfPass?.value || refs.tfRepeat?.value) resetTransferState(); wAct = false; } else if (!wAct) { resetTransferState(); wAct = true; const d = kDay(); if (fExp()) rF = true; rL = true; eL = eF = false; bT = 0; if ((listLoaded || today) && today !== d) { today = d; renderSummary(); renderSaved(); } }
     if (info.active && !info.busy && wWork() && !busyOp && !askState) {
       if (bootTimer !== null) {
         clearTimeout(bootTimer);

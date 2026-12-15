@@ -816,9 +816,17 @@ contextBridge.exposeInMainWorld('synkDesktop',Object.freeze({
   solioStarter:Object.freeze({run(input){
     const bad=()=>Promise.resolve({ok:false,code:'VALUE'});
     if(!input||typeof input!=='object'||typeof input.stamp!=='string'||input.stamp.length>128||
-      !Number.isSafeInteger(input.version)||input.version<0||!['state','terms','order','setup','check','work'].includes(input.action))return bad();
+      !Number.isSafeInteger(input.version)||input.version<0||!['state','terms','order','setup','check','work','practice','refund','reorder'].includes(input.action))return bad();
     const {action,stamp,version}=input,value={action,stamp,version};
-    if(action==='order'){
+    if(action==='refund'||action==='reorder'){
+      if(typeof input.orderRef!=='string'||!/^[0-9a-f]{64}$/.test(input.orderRef))return bad();
+      value.orderRef=input.orderRef;
+      if(action==='refund'){
+        if(input.confirm!==true)return Promise.resolve({ok:false,code:'CONSENT'});
+        value.confirm=true;
+      }
+    }
+    if(action==='order'||action==='reorder'){
       if(input.consent!==true||typeof input.termsVersion!=='string'||!/^starter-v[1-9][0-9]{0,5}$/.test(input.termsVersion))return Promise.resolve({ok:false,code:'CONSENT'});
       Object.assign(value,{consent:true,termsVersion:input.termsVersion});
     }

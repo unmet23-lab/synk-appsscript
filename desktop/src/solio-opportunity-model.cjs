@@ -41,10 +41,17 @@ function command(text){
   let o;
   try{o=JSON.parse(text)}catch{throw C.fail('VALUE')}
   const fields=new Map([['list',[]],['find',['keywords']],['open',['sourceId']],['restore',['rev']],['remove',['id','rev']],
+    ['backup',['rev','passphrase','repeat']],['inspect',['rev','passphrase']],['import',['rev','token']],
     ['preview',['id','form']],['save',['id','form','rev']]]);
   const keys=fields.get(o?.op);
   check(keys);
   exact(o,['op',...keys]);
+  if(keys.includes('passphrase')){
+    const s=o.passphrase;
+    check(typeof s==='string'&&s.isWellFormed()&&s.length>=12&&s.length<=128&&s.trim()===s&&!/\p{Cc}/u.test(s));
+    if(o.op==='backup')check(o.repeat===s);
+  }
+  if(keys.includes('token'))check(typeof o.token==='string'&&/^[a-f0-9]{64}$/.test(o.token));
   if(keys.includes('sourceId'))check(sourceIdOk(o.sourceId));
   if(keys.includes('keywords'))o.keywords=line(o.keywords,60);
   if(keys.includes('id'))check(o.id===''||typeof o.id==='string'&&/^[a-f0-9]{32}$/.test(o.id));

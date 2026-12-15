@@ -45,20 +45,24 @@ function handoff(canon,days){
     '', '스스로 점검할 일정',...days.map((d,i)=>[d.date,d.done?'확인함':'□',checklist[i]].join('  ')),
   ].join('\n');
 }
-function createSolioStarter({getAuthState,getAccessToken,canon,openExternal,userData,reader,now,fetcher=globalThis.fetch}){
+function createSolioStarter({getAuthState,getAccessToken,canon,openExternal,userData,reader,now,chooseFolder,chooseFile,fetcher=globalThis.fetch}){
   const working=new Set();
-  const work=require('./solio-opportunity.cjs').createWork({userData,openExternal,reader,now});
+  const work=require('./solio-opportunity.cjs').createWork({userData,openExternal,reader,now,chooseFolder,chooseFile});
   async function run(input){
     const who=loginOf(getAuthState);
     if(!who)return bad('SIGN_IN_REQUIRED');
     const stamp=sessionStampOf(who);
     if(!stamp||stamp!==input?.stamp)return bad('ACCOUNT_CHANGED');
     const {action,version}=input;
-    if(!['state','terms','order','setup','check','work'].includes(action)||!Number.isSafeInteger(version)||version<0)return bad('VALUE');
+    if(!['state','terms','order','setup','check','work','refund','reorder','practice'].includes(action)||!Number.isSafeInteger(version)||version<0)return bad('VALUE');
     if(action==='work'&&(typeof input.payload!=='string'||input.payload.length>12000))return bad('VALUE');
-    const more=action==='work'?['payload']:action==='order'?['consent','termsVersion']:action==='setup'?['profile']:action==='check'?['day']:[];
+    const ordering=action==='order'||action==='reorder';
+    const followup=action==='refund'||action==='reorder';
+    const more=action==='refund'?['orderRef','confirm']:action==='reorder'?['orderRef','consent','termsVersion']:action==='work'?['payload']:action==='order'?['consent','termsVersion']:action==='setup'?['profile']:action==='check'?['day']:[];
     if(!exact(input,['action','stamp','version',...more]))return bad('VALUE');
-    if(action==='order'&&(input.consent!==true||typeof input.termsVersion!=='string'||!/^starter-v[1-9][0-9]{0,5}$/.test(input.termsVersion)))return bad('CONSENT');
+    if(followup&&(typeof input.orderRef!=='string'||!/^[a-f0-9]{64}$/.test(input.orderRef)))return bad('VALUE');
+    if(action==='refund'&&input.confirm!==true)return bad('CONSENT');
+    if(ordering&&(input.consent!==true||typeof input.termsVersion!=='string'||!/^starter-v[1-9][0-9]{0,5}$/.test(input.termsVersion)))return bad('CONSENT');
     if(action==='check'&&![0,7,30].includes(input.day))return bad('VALUE');
     const profile=action==='setup'?validateProfile(input.profile):null;
     if(action==='setup'&&(!profile||version!==0))return bad('VALUE');
@@ -73,12 +77,18 @@ function createSolioStarter({getAuthState,getAccessToken,canon,openExternal,user
     if(working.has(slot))return bad('BUSY');
     working.add(slot);
     try{
+      if(action==='practice'){
+        await openExternal('https://synk.im/shift/solio/#solio-practice');
+        return stable()?{ok:true}:bad('ACCOUNT_CHANGED');
+      }
       const token=await getAccessToken();
       if(!stable())return bad('ACCOUNT_CHANGED');
       if(typeof token!=='string'||token.length>16384||!token||/\s/.test(token))return bad('LOGIN');
       const request={account:who.id.toLowerCase()};
-      const path=action==='check'?'check':action==='order'?'order':'state';
-      if(action==='order')Object.assign(request,{consent:true,termsVersion:input.termsVersion});
+      const path=ordering||action==='check'||action==='refund'?action:'state';
+      if(followup)request.orderRef=input.orderRef;
+      if(action==='refund')request.confirm=true;
+      if(ordering)Object.assign(request,{consent:true,termsVersion:input.termsVersion});
       if(action==='check')request.day=input.day;
       const response=await fetcher(base+path,{method:'POST',redirect:'error',credentials:'omit',cache:'no-store',
         headers:{'Content-Type':'application/json',Authorization:'Bearer '+token},body:JSON.stringify(request),signal:AbortSignal.timeout(18000)});
@@ -87,12 +97,27 @@ function createSolioStarter({getAuthState,getAccessToken,canon,openExternal,user
         const code=(await response.json().catch(()=>null))?.code;
         if(!stable())return bad('ACCOUNT_CHANGED');
         if(code==='ACCOUNT_CHANGED')return bad(code);
+        if(followup&&['RELOAD','NOT_PAID','CONSENT','CLOSED'].includes(code))return bad(code);
         return bad(response.status===401||code==='LOGIN'?'LOGIN':'UNAVAILABLE');
       }
       const info=await response.json();
       if(!stable())return bad('ACCOUNT_CHANGED');
       if(info?.ok!==true||!phases.has(info.phase)||info.price!==490000||typeof info.test!=='boolean')return bad('UNAVAILABLE');
       const out={ok:true,phase:info.phase,test:info.test,days:[]};
+      if(typeof info.orderRef==='string'&&/^[0-9a-f]{64}$/.test(info.orderRef)){
+        out.orderRef=info.orderRef;
+        out.canReorder=info.phase==='cancelled'&&info.canReorder===true;
+        if(typeof info.refundReceipt==='string'&&/^[a-f0-9]{24}$/.test(info.refundReceipt)){
+          out.refundReceipt=info.refundReceipt;
+          if(Number.isSafeInteger(info.requestedAt))out.requestedAt=info.requestedAt;
+        }
+      }
+      // Receipt is independent of the local business editor. No profile read can
+      // turn an accepted request into a failed one or replace the current draft.
+      if(action==='refund'){
+        if(!out.refundReceipt||out.orderRef!==input.orderRef)return bad('UNAVAILABLE');
+        return {ok:true,orderRef:out.orderRef,refundReceipt:out.refundReceipt,requestedAt:out.requestedAt};
+      }
       if(typeof info.termsVersion==='string'&&/^starter-v[1-9][0-9]{0,5}$/.test(info.termsVersion))
         out.termsVersion=info.termsVersion;
       if(action==='terms'){
@@ -101,7 +126,7 @@ function createSolioStarter({getAuthState,getAccessToken,canon,openExternal,user
         await openExternal(url);
         if(!stable())return bad('ACCOUNT_CHANGED');
       }
-      if(action==='order'&&['pending','failed'].includes(info.phase)){
+      if(ordering&&['pending','failed'].includes(info.phase)){
         if(typeof info.ticket!=='string'||!/^solio_[0-9a-f]{32}\.[0-9a-f]{64}$/.test(info.ticket))return bad('UNAVAILABLE');
         await openExternal(checkout+info.ticket);
         return stable()?out:bad('ACCOUNT_CHANGED');
@@ -115,11 +140,18 @@ function createSolioStarter({getAuthState,getAccessToken,canon,openExternal,user
       if(snap.expectedVersion!==version)return bad('VERSION_CONFLICT');
       if(action==='work'){
         try{
-          const result=await work({input:command,who,snap,stable});
+          const verify=async()=>{
+            if(!stable())throw {code:'ACCOUNT_CHANGED'};
+            const again=await run({action:'state',stamp,version});
+            if(!stable())throw {code:'ACCOUNT_CHANGED'};
+            if(!again.ok)throw {code:again.code};
+            if(again.phase!=='paid'||!out.orderRef||again.orderRef!==out.orderRef)throw {code:'NOT_READY'};
+          };
+          const result=await work({input:command,who,snap,stable,verify});
           return stable()?{ok:true,phase:'paid',work:result}:bad('ACCOUNT_CHANGED');
         }catch(err){
           if(!stable())return bad('ACCOUNT_CHANGED');
-          const known=['ACCOUNT_CHANGED','VERSION_CONFLICT','NOT_READY','STALE','CORRUPT','RECOVERY','NETWORK','FULL','VALUE','SECRET_DETECTED'];
+          const known=['ACCOUNT_CHANGED','VERSION_CONFLICT','NOT_READY','STALE','CORRUPT','RECOVERY','NETWORK','FULL','VALUE','SECRET_DETECTED','FILE','EMPTY','ABORTED','BUSY','LOGIN'];
           return bad(known.includes(err.code)?err.code:'UNAVAILABLE');
         }
       }

@@ -93,3 +93,29 @@ test('one of two concurrent setup calls can write, later check uses live account
   assert((await f.run('check',{version:1,day:0})).ok);
   assert.deepEqual(f.calls.at(-1),{account:f.auth.account.synk_user_id,day:0});
 });
+
+test('fixed practice link and explicit per-order consent on refunds and replacement orders',async t=>{
+  const f=await client(t);
+  const orderRef='0'.repeat(64),refundReceipt='a'.repeat(24);
+  assert.equal((await f.run('practice',{url:'https://example.net'})).ok,false);
+  assert.equal((await f.run('practice')).ok,true);
+  assert.deepEqual(f.opened,['https://synk.im/shift/solio/#solio-practice']);
+  assert.equal(f.calls.length,0);
+  assert.equal((await f.run('refund',{orderRef,confirm:false})).ok,false);
+  assert.equal((await f.run('reorder',{orderRef,...accept,consent:false})).ok,false);
+  Object.assign(f.server,{orderRef,refundReceipt});
+  f.beforeReply=async()=>{
+    f.beforeReply=null;
+    const s=await f.canon.snapshot();
+    const r=await f.canon.save({sessionStamp:s.sessionStamp,expectedVersion:0,canon:{brand:profile.brand}});
+    assert.equal(r.ok,true);
+  };
+  assert.equal((await f.run('refund',{orderRef,confirm:true})).refundReceipt,refundReceipt);
+  assert.deepEqual(f.calls[0],{account:f.auth.account.synk_user_id,orderRef,confirm:true});
+  Object.assign(f.server,{phase:'cancelled',canReorder:true});
+  assert.equal((await f.run('state')).canReorder,true);
+  Object.assign(f.server,{phase:'pending',ticket});
+  assert.equal((await f.run('reorder',{orderRef,...accept})).ok,true);
+  assert.deepEqual(f.calls.at(-1),{account:f.auth.account.synk_user_id,orderRef,...accept});
+  assert.equal(f.opened.at(-1),'https://synk.im/shift/solio/checkout/#'+ticket);
+});

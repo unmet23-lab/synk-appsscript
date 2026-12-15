@@ -65,9 +65,10 @@ async function load(dir,root,owner){
   return {rev,seq,items:latest?.board.items||[],recovery:broken||(valid.length===1&&seq>1),
     next:slots.find(s=>s!==latest).file};
 }
-function createWork({userData,openExternal,reader,now=Date.now}){
+function createWork({userData,openExternal,reader,now=Date.now,chooseFile,chooseFolder}){
+  const transfer=require('./solio-transfer.cjs').createTransfer({chooseFile,chooseFolder,now});
   const find=makeFeed({reader,now});
-  return async function run({input,who,snap,stable}){
+  return async function run({input,who,snap,stable,verify}){
     const cmd=input;
     check(snap.expectedVersion>0&&userData,'NOT_READY');
     const root=path.resolve(userData,'SolioCanon'),dir=C.memberRoot(root,who.subjectHash);
@@ -90,6 +91,9 @@ function createWork({userData,openExternal,reader,now=Date.now}){
       await openExternal(detail(cmd.sourceId));
       return {};
     }
+    // Picker delays must not block the editor or extend the authorization window.
+    const location=await transfer.choose(cmd.op,stable);
+    if(location)await verify();
     return C.withFileLock(path.join(dir,'.canon.lock'),async()=>{
       await ensure();
       const current=await load(dir,root,who.subjectHash);
@@ -98,7 +102,19 @@ function createWork({userData,openExternal,reader,now=Date.now}){
       if(cmd.op==='list')return describe(current);
       if(cmd.rev!==undefined)check(cmd.rev===current.rev,'STALE');
       const items=current.items;
-      if(cmd.op==='remove'){
+      if(['backup','inspect','import'].includes(cmd.op)){
+        check(!current.recovery,'RECOVERY');
+        const owner=who.subjectHash;
+        const bind=digest([C.sessionStampOf(who),snap.expectedVersion,profile,current.rev]);
+        const options={location,owner,bind,stable,password:cmd.passphrase};
+        if(cmd.op==='backup')return transfer.backup({...options,items});
+        check(!items.length,'FULL');
+        if(cmd.op==='inspect')return transfer.inspect({...options,validate:data=>{
+          const body={schema:1,owner,seq:1,items:data};
+          validateBoard({body,digest:digest(body)},owner);
+        }});
+        items.push(...transfer.consume(cmd.token,bind));
+      }else if(cmd.op==='remove'){
         check(!current.recovery,'RECOVERY');
         const pos=items.findIndex(i=>i.id===cmd.id);
         check(pos>=0,'STALE');

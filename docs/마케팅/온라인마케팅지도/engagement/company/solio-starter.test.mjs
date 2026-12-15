@@ -346,3 +346,140 @@ for(const cancelFirst of [true,false])test('former store paid arrives first; ind
   active('PAID');assert.equal((await f.client('state')).data.phase,'paid');
   active('PARTIAL_CANCELLED');assert.equal((await f.client('state')).data.phase,'cancelled');
 });
+
+test('request receipt is persistent, bound to a paid account and order, never a refund or a charge',async t=>{
+  const f=await fixture(t);
+  const initial=(await f.client('order',accept)).data;
+  await f.ticket(initial.ticket);
+  f.gateway.status='PAID';
+  const {orderRef}= (await f.client('state')).data;
+  assert.match(orderRef,/^[a-f0-9]{64}$/);
+  const confirm={orderRef,confirm:true};
+  assert.equal((await f.client('refund',{...confirm,confirm:false})).status,400);
+  assert.equal((await f.client('refund',confirm,bob)).status,403);
+  assert.equal((await f.client('refund',{...confirm,orderRef:'stale'})).status,409);
+  assert.equal((await f.client('reorder',{orderRef,...accept})).status,409);
+  f.gateway.status=502;
+  assert.equal((await f.client('refund',confirm)).status,503);
+  f.gateway.status='PAID';
+  const responses=await Promise.all([f.client('refund',confirm),f.client('refund',confirm)]);
+  const number=responses[0].data.refundReceipt;
+  assert.match(number,/^[a-f0-9]{24}$/);assert.equal(number,responses[1].data.refundReceipt);
+  assert.equal(responses[0].data.phase,'paid');
+  await f.start({...environment,SOLIO_STARTER_SELL:'0'});
+  assert.equal((await f.client('state')).data.refundReceipt,number);
+  assert.equal((await f.client('check',{day:0})).data.phase,'paid');
+});
+test('new purchase needs current full cancellation, new consent, independent ID and old event isolation',async t=>{
+  const f=await fixture(t);
+  const {ticket}=(await f.client('order',accept)).data;
+  const id=ticket.split('.')[0];await f.ticket(ticket);
+  f.gateway.status='PAID';
+  const {orderRef}=(await f.client('state')).data;
+  const again={...accept,orderRef};
+  const receipt=(await f.client('refund',{orderRef,confirm:true})).data.refundReceipt;
+  f.gateway.status='PARTIAL_CANCELLED';
+  f.gateway.change=p=>p.amount.cancelled=10000;
+  assert.equal((await f.client('state')).data.canReorder,false);
+  assert.equal((await f.client('reorder',again)).status,409);
+  f.gateway.status='CANCELLED';
+  assert.equal((await f.client('state')).data.canReorder,false);
+  f.gateway.change=p=>{p.amount.cancelled=490000;p.transactionId='other'};
+  assert.equal((await f.client('state')).data.canReorder,false);
+  f.gateway.change=p=>p.amount.cancelled=490000;
+  assert.equal((await f.client('state')).data.canReorder,true);
+  assert.equal((await f.client('order',accept)).data.phase,'cancelled');
+  assert.equal((await f.client('reorder',{...again,termsVersion:'old'})).status,400);
+  assert.equal((await f.client('reorder',{...again,consent:false})).status,400);
+  f.gateway.status='PARTIAL_CANCELLED';
+  assert.equal((await f.client('reorder',again)).status,409);
+  f.gateway.status='CANCELLED';
+  await f.start({...environment,SOLIO_STARTER_SELL:'0'});
+  assert.equal((await f.client('reorder',again)).status,403);
+  await f.start(environment);
+  const orders=await Promise.all([f.client('reorder',again),f.client('reorder',again)]);
+  assert.deepEqual(orders.map(r=>r.status).sort(),[200,409]);
+  const next=orders.find(r=>r.status===200).data;
+  assert.notEqual(next.ticket.split('.')[0],id);
+  assert.equal(f.store().get('solioStarterHistory',id).refund.number,receipt);
+  assert.equal((await f.ticket(ticket)).status,403);
+  f.gateway.status=404;f.gateway.change=null;
+  assert.equal((await f.ticket(next.ticket)).status,200);
+  f.gateway.status='PAID';
+  assert.equal((await f.hook(id,'Transaction.Cancelled')).status,200);
+  assert.equal((await f.hook(id,'Transaction.Paid')).status,200);
+  assert.equal((await f.hook(id,'Transaction.Paid',false)).status,401);
+  const state=(await f.client('state')).data;
+  assert.equal(state.phase,'paid');assert.notEqual(state.orderRef,orderRef);
+  assert.equal(state.refundReceipt,undefined);assert(state.days.every(d=>!d.done));
+  assert.equal((await f.client('refund',{orderRef,confirm:true})).status,409);
+});
+
+test('channel-less attempts can retry only the same authorized pending ID and never deliver',async t=>{
+ const f=await fixture(t);
+ const id=(await f.client('order',accept)).data.ticket.split('.')[0];
+ f.gateway.change=x=>{delete x.channel};
+ for(const state of ['READY','FAILED']){
+   f.gateway.status=state;
+   assert.equal((await f.client('state')).data.phase,state==='READY'?'pending':'failed');
+   assert.equal((await f.client('order',accept)).data.ticket.split('.')[0],id);
+   assert.equal((await f.client('check',{day:0})).status,403);
+ }
+ f.gateway.status='PAID';
+ assert.equal((await f.client('state')).status,409);
+ f.gateway.change=null;
+ assert.equal((await f.client('state')).data.phase,'paid');
+ assert.equal((await f.hook(id,'Transaction.CancelPending',false)).status,401);
+ assert.equal((await f.hook(id,'Transaction.CancelPending')).status,200);
+ assert.equal((await f.hook(id,'Transaction.Cancelled')).status,503);
+ assert.equal((await f.client('state')).data.phase,'paid');
+ f.gateway.status='READY';f.gateway.change=x=>{delete x.channel};
+ assert.equal((await f.client('order',accept)).status,409);
+});
+
+test('full cancellation still denies repurchase after store conflict, review or channel migration',async t=>{
+ const f=await fixture(t);
+ const {ticket}=(await f.client('order',accept)).data;
+ await f.ticket(ticket);f.gateway.status='PAID';
+ const {orderRef}=(await f.client('state')).data;
+ f.gateway.status='CANCELLED';f.gateway.change=p=>p.amount.cancelled=490000;
+ assert.equal((await f.client('state')).data.canReorder,true);
+ const db=f.store(),kind='solioStarterOrders',id=db.db.prepare("SELECT id FROM documents WHERE kind=?").get(kind).id;
+ const orig=db.get(kind,id);
+ for(const restriction of [{conflict:{seen:true}},{prior:['old']},{review:true},{otherStores:{old:{state:'paid'}}},{blockRetry:true},{reviewChannel:'old'}]){
+   db.put(kind,id,{...orig,...restriction});
+   assert.equal((await f.client('state')).data.canReorder,false);
+   assert.equal((await f.client('reorder',{orderRef,...accept})).status,409);
+   assert.equal(db.get(kind,id).id,orig.id);
+ }
+});
+
+test('two retired channels share a former store: verified late payment on the second lookup candidate freezes new checkout',async t=>{
+  const f=await fixture(t);
+  const ticket=(await f.client('order',accept)).data.ticket;
+  const id=ticket.split('.')[0];
+  assert.equal((await f.ticket(ticket)).status,200);
+  const middle='channel-key-'+randomUUID();
+  const history=(tag,channel)=>Object.fromEntries(Object.entries({...environment,SOLIO_STARTER_CHANNEL_KEY:channel})
+    .map(([k,v])=>[k.replace('STARTER_','STARTER_'+tag+'_'),v]));
+  f.gateway.stamp+=901000;
+  await f.start({...environment,...history('PREVIOUS',channelKey),SOLIO_STARTER_CHANNEL_KEY:middle,
+    SOLIO_STARTER_PREVIOUS_RETIRED:channelKey});
+  const second=(await f.client('order',accept)).data.ticket;
+  assert.equal((await f.ticket(second)).status,200);
+  const latestStore='store-'+randomUUID();
+  f.gateway.stamp+=901000;
+  await f.start({...environment,...history('PREVIOUS',middle),...history('PREVIOUS2',channelKey),
+    SOLIO_STARTER_STORE_ID:latestStore,SOLIO_STARTER_CHANNEL_KEY:'channel-key-'+randomUUID(),
+    SOLIO_STARTER_SETTLED_STORES:storeId,SOLIO_STARTER_PREVIOUS_RETIRED:channelKey+','+middle});
+  const next=(await f.client('order',accept)).data.ticket;
+  assert.equal(next.split('.')[0],id);
+  f.gateway.status='PAID';f.gateway.change=p=>p.amount.paid=1;
+  assert.equal((await f.hook(id,'Transaction.Paid',true,0,storeId)).status,409);
+  f.gateway.change=null;
+  assert.equal((await f.hook(id,'Transaction.Paid',true,0,storeId)).status,200);
+  f.gateway.expectedStore=latestStore;f.gateway.status=404;
+  assert.equal((await f.ticket(next)).status,403);
+  assert.equal((await f.client('order',accept)).data.phase,'hold');
+  assert.equal((await f.client('check',{day:0})).status,403);
+});
