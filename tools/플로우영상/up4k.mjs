@@ -17,7 +17,9 @@ const matchMod = await import(new URL("./up4k-match.cjs", import.meta.url).href)
 const M = matchMod.default || matchMod;
 
 const V4 = globalThis.V4 || {};
-const { round: R, id, 판, run, projectUrl, destPath, finish = false } = V4;
+const { round: R, id, 판, run, destPath, finish = false } = V4;
+// 12-15: results.json에 /chat/new로 적힌 옛 주소도 「전체 미디어」(프로젝트 뿌리)로 연다 — 대화 화면에는 줄 · 다운로드가 없다
+const projectUrl = L.projectRootUrl(V4.projectUrl);
 const key = String(V4.key || "");
 const titles = Array.isArray(V4.titles) ? V4.titles.map((t) => String(t || "").trim()).filter(Boolean) : [];
 // 이 판 720p를 받을 때 Flow가 준 파일 이름(「<제목>_<해시>.mp4」). 있으면 다운로드 폴더의 4K를 해시까지 맞춰 고르고, 그때만 원본을 지운다(GA3)
@@ -182,7 +184,7 @@ function 형제접수잠금(editId) {
   for (const [k, v] of Object.entries(res || {})) {
     if (k.startsWith("_") || !v || typeof v !== "object") continue;
     // 다른 계정 · 다른 프로젝트의 같은 key 기록은 별개 카드이므로 형제 잠금에 섞지 않는다(GPT 6.2 Sol r3 GA2)
-    const sameAcct = (!v.account || v.account === L.ACCOUNT) && (!v.projectUrl || v.projectUrl === projectUrl);
+    const sameAcct = (!v.account || v.account === L.ACCOUNT) && (!v.projectUrl || L.sameProjectRoot(v.projectUrl, projectUrl));
     const sameKey = !!key && sameAcct && v.key === key;
     const sameCard = !!editId && !!v.upscale4k && v.upscale4k.editUuid === editId;
     const sameTitle = !!t0 && sameAcct && Array.isArray(v.titles) && v.titles[0] === t0;

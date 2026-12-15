@@ -184,7 +184,11 @@ test('r3 lib — sameProjectRoot는 쿼리 · 끝 슬래시 · /chat 차이를 �
   try {
     const r = lib돌리기(base, `
       const P = 'https://flow.google.com/project/P';
-      const 답 = { 같음: [[P, P + '?authuser=0'], [P + '/', P], [P + '/chat/new?authuser=0', P], [P, 'https://flow.google.com/project/Q'], [null, P], ['', '']].map(([a, b]) => L.sameProjectRoot(a, b)) };
+      const U = 'https://flow.google.com/u/3/project/P';
+      const 답 = { 같음: [[P, P + '?authuser=0'], [P + '/', P], [P + '/chat/new?authuser=0', P], [P, 'https://flow.google.com/project/Q'], [null, P], ['', ''],
+        [U + '/chat/new?authuser=0', P], [P, 'https://flow.google.com/u/2/project/P/'], [U, 'https://flow.google.com/u/3/project/Q'],
+        [P, 'https://labs.google/u/2/fx/tools/flow/project/P/chat/new'], [P, 'https://labs.google/fx/ko/tools/flow/project/P/'],
+        [P, 'https://labs.google/fx/ko/tools/flow/project/Q'], [P, 'https://other.test/project/P']].map(([a, b]) => L.sameProjectRoot(a, b)) };
       // 1차에서 /animate를 골랐지만 칩이 2차 시도 직전에야 뜨는 화면
       const 한일 = []; let 골랐나 = false, 본횟수 = 0;
       const page = {
@@ -215,10 +219,43 @@ test('r3 lib — sameProjectRoot는 쿼리 · 끝 슬래시 · /chat 차이를 �
     `);
     const m = /@@(.+)/.exec(r.stdout + r.stderr);
     assert.ok(m, r.stdout + r.stderr);
-    assert.deepEqual(JSON.parse(m[1]), { 같음: [true, true, true, false, false, false], 늦음: [true, 1], 변경로그: ['시작하기'], 다른창: [] });
+    assert.deepEqual(JSON.parse(m[1]), { 같음: [true, true, true, false, false, false, true, true, false, true, true, false, false], 늦음: [true, 1], 변경로그: ['시작하기'], 다른창: [] });
   } finally { fs.rmSync(base, { recursive: true, force: true }); }
   const lib = fs.readFileSync(path.join(__dirname, '..', 'tools', '플로우영상', 'lib.mjs'), 'utf8');
   const 가림 = new RegExp(/const label = \/(.+?)\/i\.test\(raw\)/.exec(lib)[1], 'i');
   for (const 라벨 of ['Google 계정: 홍길동 (a@example.com)', 'Google Account: Hong (a@example.com)']) assert.ok(가림.test(라벨), 라벨);
   assert.ok(!가림.test('계정 세부정보'));
+});
+
+test('주소가 바뀌어도 같은 프로젝트의 4K 접수 잠금은 유지하고, 대화 화면에 남으면 준비를 멈춘다', () => {
+  const dir = path.join(__dirname, '..', 'tools', '플로우영상');
+  const up = fs.readFileSync(path.join(dir, 'up4k.mjs'), 'utf8');
+  const r01 = fs.readFileSync(path.join(dir, 'r01.mjs'), 'utf8');
+  // 실제 함수에 가짜 파일 목록과 기록만 준다. 접수와 다운로드는 실행하지 않는다.
+  const lock = up.match(/^const 정규식글 = .*$/m)[0] + '\n' +
+    up.match(/function 형제접수잠금\(editId\) \{[\s\S]*?\n\}/)[0];
+  const guard = r01.match(/const opened = await page\.url\(\);[\s\S]*?(?=\s*await L\.skipTour\(page\);)/)[0];
+  const base = fs.mkdtempSync(path.join(os.tmpdir(), 'flow-project-'));
+  try {
+    const r = lib돌리기(base, `
+      const projectUrl = 'https://flow.google.com/u/2/project/P';
+      const old = { account: 'worker', key: 'A', projectUrl: 'https://labs.google/fx/ko/tools/flow/project/P/chat/new' };
+      const find = new Function('L', 'fs', 'run', 'key', 'titles', 'projectUrl', ${JSON.stringify(lock + '\nreturn 형제접수잠금;')});
+      const hits = (change, edit) => find(
+        { ...L, ACCOUNT: 'worker', loadRes: () => ({ old: { ...old, ...change } }) },
+        { readdirSync: () => ['old_a_4k.submit.lock'] }, 'new', 'A', [], projectUrl
+      )(edit).length;
+      const check = async url => {
+        const page = { url: async () => url }, PJ = 'p', res = { _projects: { p: projectUrl } };
+        try { ${guard} return true; } catch (e) { if (!e.message.includes('전체 미디어')) throw e; return false; }
+      };
+      const seen = [await check(projectUrl), await check(projectUrl + '/chat/new'), await check('https://flow.google.com/project/Q')];
+      console.log('@@' + JSON.stringify([seen, hits({}), hits({account:'other'}), hits({projectUrl:'https://flow.google.com/project/Q'}),
+        hits({account:null}), hits({key:'B',upscale4k:{take:'a',editUuid:'id'}}, 'id')]));
+    `);
+    const m = /@@(.+)/.exec(r.stdout + r.stderr);
+    assert.equal(r.status, 0, r.stderr);
+    assert.ok(m, r.stdout + r.stderr);
+    assert.deepEqual(JSON.parse(m[1]), [[true, false, false], 1, 0, 0, 1, 1]);
+  } finally { fs.rmSync(base, { recursive: true, force: true }); }
 });

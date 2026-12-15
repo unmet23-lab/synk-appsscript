@@ -174,52 +174,66 @@ try {
       if (/\/project\/[0-9a-f-]{20,}/.test(u)) { proj = u; break; }
     }
     if (!proj) throw new Error("멈춤 — 프로젝트 주소로 안 넘어감");
-    res._projects[PJ] = proj;
+    res._projects[PJ] = L.projectRootUrl(proj);   // 12-15 새 화면은 /chat/new로 넘어간다 — 「전체 미디어」 뿌리로 적는다
     L.saveRes(res);
     L.step(R, "새 프로젝트", { project: proj });
+    if (proj !== res._projects[PJ]) {   // /chat 화면에는 계정 단추 · 설정이 다르게 놓인다 — 곧바로 「전체 미디어」로 옮긴다
+      try { await page.goto(res._projects[PJ], { timeout: 60000 }); } catch (e) { L.step(R, "goto 느림", { e: String(e).slice(0, 100) }); }
+    }
   } else {
-    try { await page.goto(res._projects[PJ], { timeout: 60000 }); } catch (e) { L.step(R, "goto 느림", { e: String(e).slice(0, 100) }); }
+    try { await page.goto(L.projectRootUrl(res._projects[PJ]), { timeout: 60000 }); } catch (e) { L.step(R, "goto 느림", { e: String(e).slice(0, 100) }); }
   }
   for (let i = 0; i < 20; i++) {
     const ready = await page.evaluate(() => !!document.querySelector("[role=textbox], [contenteditable=true]") && !!document.querySelector('button[aria-label="설정 트리거"]'));
     if (ready) break;
+    if (i >= 2 && (await L.agentComposer(page))) break;   // 12-15 새 화면 — 설정 트리거가 없다
     await page.waitForTimeout(1500);
   }
+  const opened = await page.url();
+  if (opened !== L.projectRootUrl(opened) || !L.sameProjectRoot(opened, res._projects[PJ])) {
+    throw new Error("프로젝트의 전체 미디어 화면을 열지 못했습니다.");
+  }
+  await L.skipTour(page);   // 첫 진입 투어 · 변경 로그 창이 아래 크레딧 읽기를 가리지 않게
   if (크레딧은프로젝트에서) {
     const c0 = await L.readCredits(page, R, "시작 전(프로젝트) " + PJ, R + "_계정창");
     Object.assign(res, { _creditsStart: c0.credits, _creditsStartAt: c0.at });
     L.saveRes(res);
   }
-  // 설정 창 읽기
-  await L.openSettings(page);
-  let info = await L.panelInfo(page);
-  L.step(R, "설정 창(처음)", info);
-  const listModels = async (tag) => {
-    await page.click('loc=css:button[aria-label="모델 제품군 선택"]', { label: "open model list" });
-    await page.waitForTimeout(2500);
-    const names = await page.evaluate(() => [...document.querySelectorAll("[role=menuitem], [role=option], [role=menuitemradio]")].filter((e) => e.getBoundingClientRect().width > 0).map((e) => (e.innerText || "").split("\n").map((x) => x.trim()).filter(Boolean).join(" / ").slice(0, 120)));
-    L.step(R, "모델 목록 " + tag, { names });
-    await page.keyboard.press("Escape");
-    await page.waitForTimeout(1000);
-    return names;
-  };
-  await L.clickInPanel(page, R, "동영상");
-  await L.clickInPanel(page, R, "프레임", false);
-  await page.waitForTimeout(1200);
-  await L.openSettings(page);
-  res._videoModels = await listModels("동영상");
-  await L.openSettings(page);
-  info = await L.panelInfo(page);
-  L.step(R, "설정 창(동영상)", info);
-  await L.clickInPanel(page, R, "이미지", false);
-  await page.waitForTimeout(1500);
-  await L.openSettings(page);
-  info = await L.panelInfo(page);
-  L.step(R, "설정 창(이미지)", info);
-  try { res._imageModels = await listModels("이미지"); } catch (e) { L.step(R, "이미지 모델 목록 못 읽음", { e: String(e).slice(0, 200) }); }
-  await L.openSettings(page);
-  await L.zoomShot(page, R, R + "_설정_이미지", L.panelRect);
-  await L.closeSettings(page);
+  if (await L.agentComposer(page)) {
+    // 12-15 새 화면(Agent settings)에는 「설정 트리거」가 없어 옛 설정 창 모델 목록을 못 읽는다 — 건너뛴다(clip.mjs가 /animate로 바꿔 설정한다)
+    L.step(R, "새 화면 — 옛 설정 창 모델 목록 건너뜀");
+  } else {
+    // 설정 창 읽기
+    await L.openSettings(page);
+    let info = await L.panelInfo(page);
+    L.step(R, "설정 창(처음)", info);
+    const listModels = async (tag) => {
+      await page.click('loc=css:button[aria-label="모델 제품군 선택"]', { label: "open model list" });
+      await page.waitForTimeout(2500);
+      const names = await page.evaluate(() => [...document.querySelectorAll("[role=menuitem], [role=option], [role=menuitemradio]")].filter((e) => e.getBoundingClientRect().width > 0).map((e) => (e.innerText || "").split("\n").map((x) => x.trim()).filter(Boolean).join(" / ").slice(0, 120)));
+      L.step(R, "모델 목록 " + tag, { names });
+      await page.keyboard.press("Escape");
+      await page.waitForTimeout(1000);
+      return names;
+    };
+    await L.clickInPanel(page, R, "동영상");
+    await L.clickInPanel(page, R, "프레임", false);
+    await page.waitForTimeout(1200);
+    await L.openSettings(page);
+    res._videoModels = await listModels("동영상");
+    await L.openSettings(page);
+    info = await L.panelInfo(page);
+    L.step(R, "설정 창(동영상)", info);
+    await L.clickInPanel(page, R, "이미지", false);
+    await page.waitForTimeout(1500);
+    await L.openSettings(page);
+    info = await L.panelInfo(page);
+    L.step(R, "설정 창(이미지)", info);
+    try { res._imageModels = await listModels("이미지"); } catch (e) { L.step(R, "이미지 모델 목록 못 읽음", { e: String(e).slice(0, 200) }); }
+    await L.openSettings(page);
+    await L.zoomShot(page, R, R + "_설정_이미지", L.panelRect);
+    await L.closeSettings(page);
+  }
   L.saveRes(res);
 } catch (e) {
   L.step(R, "오류", { e: String(e).slice(0, 400) });

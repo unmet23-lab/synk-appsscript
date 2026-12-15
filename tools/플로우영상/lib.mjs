@@ -102,11 +102,17 @@ export const projectRootUrl = (u) => {
     return cut < 0 ? s.replace(TAIL, "") : s.slice(0, cut).replace(TAIL, "") + s.slice(cut);
   }
 };
-// 두 주소가 같은 프로젝트인가 — ?authuser=0 같은 쿼리와 끝 슬래시 차이는 보지 않는다
+// 두 주소가 같은 프로젝트인가 — ?authuser=0 같은 쿼리, 끝 슬래시, 계정 접두어 /u/<번호> 차이는 보지 않는다(r4 GA10)
 export const sameProjectRoot = (a, b) => {
   if (!a || !b) return false;
-  const norm = (x) => projectRootUrl(x).split(/[?#]/)[0].replace(/\/+$/, "");
-  return norm(a) === norm(b);
+  const norm = (x) => projectRootUrl(x).split(/[?#]/)[0].replace(/\/+$/, "").replace(/\/u\/\d+(?=\/project\/)/, "");
+  const left = norm(a), right = norm(b);
+  if (left === right) return true;
+  // Flow의 기존 주소와 새 주소에서 언어와 계정 경로가 달라도 같은 프로젝트인지 본다.
+  // 실제로 여는 주소와 별도의 계정 검사는 그대로 둔다.
+  const project = (url) => /^https:\/\/(?:flow\.google\.com|labs\.google)(?:\/u\/\d+)?(?:\/fx(?:\/[\w-]+)?\/tools\/flow)?\/project\/([a-z0-9_-]+)$/i.exec(url)?.[1];
+  const id = project(left);
+  return !!id && id === project(right);
 };
 
 // 모델 · 판 · 「생성 시」 크레딧 · 줄 찾기 KEY · 프로젝트 · 시작 그림
