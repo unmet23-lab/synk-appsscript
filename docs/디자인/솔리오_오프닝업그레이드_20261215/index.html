@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="ko" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>솔리오 오프닝 업그레이드 비교 시안 2026-12-15</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="/docs/디자인/솔리오_오프닝업그레이드_20261215/style.css">
+</head>
+<body>
+<!-- 실제 솔리오 PC 앱 창 하나. 뷰포트 전체가 창이다 -->
+<main class="app" id="app">
+  <div class="orb-stage" id="stage">
+    <canvas class="orb-canvas" id="orb" aria-hidden="true"></canvas>
+    <div class="stage-glow" aria-hidden="true"></div>
+
+    <section class="room-today" id="today" aria-label="오늘">
+      <div class="td">
+        <div class="td-main">
+          <div class="td-left">
+            <p class="td-date" data-r="1">12월 15일 화요일</p>
+            <h1 class="td-say" data-r="2"><span class="l1">오늘 챙길 여덟 가지,</span><span class="l2">한 번에 점검합니다.</span></h1>
+            <p class="td-sub" data-r="3">끝나면 직접 챙길 것만 남겨 드립니다.</p>
+            <div class="td-act" data-r="4"><button type="button" class="td-go" id="go">지금 점검하기</button></div>
+          </div>
+          <div class="td-right">
+            <div class="td-rhead" data-r="3"><h2>오늘 점검할 것</h2><span class="td-n">8가지</span></div>
+            <p class="td-chief" data-r="4">이 PC와 계정에서 쓰는 것만 골라 점검합니다.</p>
+            <ul class="td-groups">
+              <li data-r="5"><button type="button" class="g-btn"><span class="g-top"><b>PC와 파일</b></span><span class="g-line">보안과 저장 공간, 업무 파일 백업, 앱 새 판</span></button></li>
+              <li data-r="6"><button type="button" class="g-btn"><span class="g-top"><b>AI 도구</b></span><span class="g-line">AI 구독과 비용, AI 도구 연결</span></button></li>
+              <li data-r="7"><button type="button" class="g-btn"><span class="g-top"><b>손님과 일</b></span><span class="g-line">일감과 문의</span></button></li>
+              <li data-r="8"><button type="button" class="g-btn"><span class="g-top"><b>사이트와 사업</b></span><span class="g-line">내 사이트, 사업계획서와 조사</span></button></li>
+            </ul>
+          </div>
+          <div class="td-spots one" data-r="9">
+            <div class="td-spots-l">
+              <button type="button" class="td-spot"><b>내 AI 세팅<span class="td-chev"><svg viewBox="0 0 7 12" aria-hidden="true"><path d="M1 1l5 5-5 5"/></svg></span></b><span>사업계획서 정본과 브랜드를 내 AI가 읽도록 돕습니다.</span></button>
+            </div>
+            <div class="td-spots-r">
+              <button type="button" class="td-spot"><b>사업계획서<span class="td-chev"><svg viewBox="0 0 7 12" aria-hidden="true"><path d="M1 1l5 5-5 5"/></svg></span></b><span>무료 심사 3번 남음</span></button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 머리줄: 왼쪽 위 검정 구 자리와 SOLIO, 오른쪽 더 보기 -->
+    <div class="here">
+      <button type="button" class="here-orb" id="here-orb" aria-label="솔리오"></button>
+      <button type="button" class="here-name" data-r="0">SOLIO<svg viewBox="0 0 8 5" aria-hidden="true"><path d="M.5.5 4 4 7.5.5"/></svg></button>
+    </div>
+    <button type="button" class="more-btn" data-r="2">더 보기</button>
+
+    <canvas class="fx-canvas" id="fx" aria-hidden="true"></canvas>
+
+    <!-- 창 조절 표시(운영체제 창 단추 자리) -->
+    <div class="win-ctl" aria-hidden="true"><span>—</span><span>□</span><span>✕</span></div>
+  </div>
+</main>
+
+<!-- 시안 비교 도크: 한 줄, 1px 선 -->
+<nav class="dock" id="dock" aria-label="시안 비교">
+  <div class="dk-group" role="group" aria-label="시안">
+    <button type="button" data-mode="current" aria-keyshortcuts="1">현재</button>
+    <button type="button" data-mode="d" aria-keyshortcuts="2">D 1차</button>
+    <button type="button" data-mode="h" aria-keyshortcuts="3">H 3D 구 비행</button>
+    <button type="button" data-mode="i" aria-keyshortcuts="4">I 공간 포털</button>
+    <button type="button" data-mode="j" aria-keyshortcuts="5">J 아키텍처 셔터</button>
+  </div>
+  <div class="dk-group" role="group" aria-label="구간">
+    <button type="button" data-span="full">전체 오프닝</button>
+    <button type="button" data-span="sig">SYNK 전환만</button>
+    <button type="button" data-span="quick">재진입 0.45초</button>
+  </div>
+  <div class="dk-group" role="group" aria-label="동작">
+    <button type="button" data-act="replay" aria-keyshortcuts="Space">다시 재생</button>
+    <button type="button" data-act="speed">1.0×</button>
+    <button type="button" data-act="sound">소리 켜짐</button>
+    <button type="button" data-act="theme">다크</button>
+    <button type="button" data-act="info" aria-expanded="false" aria-controls="info">설명</button>
+  </div>
+</nav>
+
+<aside class="info" id="info" hidden aria-label="시안 설명"></aside>
+
+<script type="module" src="/docs/디자인/솔리오_오프닝업그레이드_20261215/app.mjs"></script>
+</body>
+</html>

@@ -1,0 +1,167 @@
+/* 솔리오 오프닝 업그레이드 비교 시안(2026-12-15).
+   오늘 화면은 desktop/renderer/solio-today-oneclick.css, 머리줄과 바탕 빛은 desktop/renderer/orb-face.css의 값을 그대로 옮겼다.
+   순흑 #000000(라이트는 스튜디오 화이트 #F4F5F7), 1px 선, SUIT 300과 700, 솔리오 노랑 #FED027은 지금 누를 한 곳에만 쓴다.
+   카드 상자, 알약, 글로우, 그라데이션 상자, 큰 움직임은 쓰지 않는다 */
+
+@font-face{font-family:SUIT;src:url('/desktop/assets/launcher/SUIT.woff2') format('woff2');font-weight:100 900;font-display:block}
+@font-face{font-family:'Inter Tight';src:url('/desktop/assets/launcher/InterTight.woff2') format('woff2');font-weight:100 900;font-display:block}
+
+:root{
+  --orb-sans:SUIT,'Pretendard','Apple SD Gothic Neo','Malgun Gothic',system-ui,sans-serif;
+  --top:clamp(12px,3.4vh,38px);
+  --td-pad:clamp(20px,9.5vw,168px);--td-gap:clamp(40px,6.1vw,88px);
+  --bg:#000000;--paper:#F3F1EC;
+  --td-ink:#ffffff;--td-mute:#a8a8a8;--td-line:rgba(255,255,255,.16);--td-hover:rgba(255,255,255,.08);--td-ring:rgba(255,255,255,.32);
+  --td-solio:#fed027;--td-on-solio:#0b0b0b;
+  --here-ink:rgba(243,241,236,.7);--win-ink:rgba(243,241,236,.62);
+  --dock-bg:#000000;--dock-h:48px;
+  color-scheme:dark;
+}
+html[data-theme="light"]{
+  --bg:#F4F5F7;
+  --td-ink:#0a0a0a;--td-mute:#6b6b6b;--td-line:rgba(10,10,10,.14);--td-hover:rgba(10,10,10,.05);--td-ring:rgba(10,10,10,.3);
+  --here-ink:rgba(17,17,19,.68);--win-ink:rgba(17,17,19,.62);
+  --dock-bg:#F4F5F7;
+  color-scheme:light;
+}
+
+*,*::before,*::after{box-sizing:border-box}
+html,body{margin:0;width:100%;height:100%;overflow:hidden;background:var(--bg)}
+body{font-family:var(--orb-sans);font-size:15px;line-height:1.5;color:var(--td-ink);-webkit-font-smoothing:antialiased;text-rendering:optimizeLegibility;word-break:keep-all;overflow-wrap:break-word}
+button{font:inherit;color:inherit;letter-spacing:inherit;background:none;border:0;margin:0;padding:0;cursor:pointer;text-align:left;-webkit-tap-highlight-color:transparent}
+
+/* ── 앱 창: 뷰포트 전체 ── */
+.app{position:fixed;inset:0;width:100vw;height:100vh;overflow:hidden;background:var(--bg)}
+.orb-stage{position:relative;width:100%;height:100%;overflow:hidden;background:var(--bg);user-select:none;-webkit-user-select:none}
+.orb-canvas{position:absolute;inset:0;width:100%;height:100%;display:block;z-index:0}
+/* WebGL도 2D도 없을 때 orb-stage.mjs가 적는 정적 구(orb-face.css 그대로) */
+.orb-canvas[data-orb-mode="static"]{background:radial-gradient(circle var(--orb-sr,0px) at var(--orb-sx,50%) var(--orb-sy,50%),#030303 calc(100% - 1.5px),var(--orb-ring,rgba(243,241,236,.3)) calc(100% - .5px),transparent 100%),var(--orb-bg,#000)}
+.fx-canvas{position:absolute;inset:0;width:100%;height:100%;display:block;z-index:7;pointer-events:none}
+
+/* 들어온 뒤에만 구 쪽(왼쪽 위)에서 오는 흐린 빛 한 겹(orb-face.css .orb-stage::after 그대로). 켜지는 정도는 app.mjs가 시간으로 정한다 */
+.stage-glow{position:absolute;inset:0;z-index:1;pointer-events:none;mix-blend-mode:screen;opacity:0;background:
+  radial-gradient(ellipse 62% 52% at 10% -6%,rgba(197,214,245,.13),rgba(197,214,245,0) 72%),
+  radial-gradient(ellipse 55% 45% at 104% 108%,rgba(243,241,236,.055),rgba(243,241,236,0) 70%)}
+html[data-theme="light"] .stage-glow{display:none}
+
+/* ── 창 조절 표시 ── */
+.win-ctl{position:absolute;z-index:8;top:0;right:0;display:flex;pointer-events:none}
+.win-ctl span{display:grid;place-items:center;width:46px;height:32px;font:300 12px/1 var(--orb-sans);color:var(--win-ink)}
+
+/* ── 머리줄(orb-face.css .here, solio-today-oneclick.css .more-btn) ── */
+.here{position:absolute;z-index:5;left:calc(var(--td-pad) - 9px);top:var(--top);display:flex;align-items:center;gap:6px}
+.here-orb{width:44px;height:44px;border-radius:50%;background:none;border:0;padding:0;cursor:pointer}
+.here-orb:focus,.here-orb:focus-visible{outline:none}
+.here-name{display:inline-flex;align-items:center;gap:9px;padding:10px 8px 10px 0;font:400 12px/1 var(--orb-sans);letter-spacing:.2em;color:var(--here-ink);border-radius:2px}
+.here-name svg{width:8px;height:5px;flex:none;opacity:.7;fill:none;stroke:currentColor;stroke-width:1.2}
+.here-name:hover{color:var(--td-ink)}
+.more-btn{position:absolute;z-index:5;top:calc(var(--top) + 4px);right:max(var(--td-pad),152px);display:inline-flex;align-items:center;gap:8px;height:36px;padding:0 14px;
+  border-radius:8px;box-shadow:inset 0 0 0 1px var(--td-ring);font:600 14px/1 var(--orb-sans);color:var(--td-ink);white-space:nowrap;transition:background-color .2s}
+.more-btn:hover{background:var(--td-hover)}
+
+/* ── 오늘 화면(solio-today-oneclick.css 그대로의 비례) ── */
+.room-today{position:absolute;z-index:2;left:0;right:0;bottom:0;top:calc(var(--top) + 64px);overflow-x:hidden;overflow-y:auto;scrollbar-width:none;
+  padding:22px var(--td-pad) calc(var(--dock-h) + 48px);color:var(--td-ink);font-family:var(--orb-sans);word-break:keep-all}
+.room-today::-webkit-scrollbar{display:none}
+.room-today .td{position:relative;min-height:100%;display:flex;flex-direction:column}
+.room-today .td-main{flex:1 0 auto;display:grid;grid-template-columns:minmax(0,640px) minmax(300px,1fr);grid-template-rows:auto minmax(0,1fr) auto;column-gap:var(--td-gap);align-items:start}
+.room-today .td-left{grid-column:1;grid-row:1;min-width:0}
+.room-today .td-right{grid-column:2;grid-row:1;min-width:0}
+.room-today button:focus-visible{outline:2px solid currentColor;outline-offset:3px;border-radius:4px}
+.room-today .td-date{margin:0;font-size:14px;font-weight:600;line-height:1.4;color:var(--td-mute)}
+.room-today .td-say{margin:16px 0 0;font-size:clamp(32px,3.9vw,56px);line-height:1.16;letter-spacing:-.045em;font-weight:300;color:var(--td-ink)}
+.room-today .td-say span{display:block;text-wrap:balance}
+.room-today .td-say .l2{font-weight:700}
+.room-today .td-sub{margin:20px 0 0;max-width:30em;font-size:clamp(15px,1.25vw,18px);line-height:1.55;letter-spacing:-.02em;color:var(--td-mute);text-wrap:pretty}
+.room-today .td-act{margin-top:clamp(28px,4.2vh,40px);display:grid;justify-items:start}
+.room-today .td-go{display:inline-flex;align-items:center;gap:12px;height:56px;padding:0 28px;border-radius:8px;background:var(--td-solio);color:var(--td-on-solio);font-size:17px;font-weight:700;letter-spacing:-.02em;white-space:nowrap;transition:opacity .2s}
+.room-today .td-go:hover{opacity:.88}
+.room-today .td-rhead{display:flex;align-items:center;justify-content:space-between;gap:16px;min-height:30px;padding-bottom:14px;border-bottom:1px solid var(--td-line)}
+.room-today .td-rhead h2{margin:0;font-size:14px;font-weight:600;line-height:1.4;color:var(--td-mute)}
+.room-today .td-n{font:600 14px/1 'Inter Tight',var(--orb-sans);font-variant-numeric:tabular-nums;color:var(--td-mute)}
+.room-today .td-chief{margin:0;padding:14px 0 16px;font-size:14px;line-height:1.6;color:var(--td-mute);min-height:calc(14px * 1.6 + 30px)}
+.room-today .td-groups{list-style:none;margin:0;padding:0}
+.room-today .td-groups li:first-child{border-top:1px solid var(--td-line)}
+.room-today .td-groups li{border-bottom:1px solid var(--td-line)}
+.room-today .g-btn{display:block;width:100%;padding:17px 0 18px;transition:opacity .2s}
+.room-today .g-btn:hover{opacity:.7}
+.room-today .g-top{display:flex;align-items:baseline;justify-content:space-between;gap:16px}
+.room-today .g-top b{font-size:clamp(17px,1.35vw,19px);font-weight:700;letter-spacing:-.03em}
+.room-today .g-line{display:block;margin-top:6px;font-size:15px;line-height:1.5;color:var(--td-mute);text-wrap:pretty}
+.room-today .td-spots{grid-column:1/-1;grid-row:3;display:grid;grid-template-columns:subgrid;column-gap:var(--td-gap);margin-top:clamp(24px,3.4vh,36px);border-top:1px solid var(--td-line)}
+.room-today .td-spots-l{grid-column:1;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:var(--td-gap)}
+.room-today .td-spots-r{grid-column:2;display:grid}
+.room-today .td-spots.one .td-spots-l{grid-template-columns:minmax(0,1fr)}
+.room-today .td-spot{display:flex;flex-direction:column;align-items:flex-start;padding:22px 0 8px;transition:opacity .2s}
+.room-today .td-spot:hover{opacity:.7}
+.room-today .td-spot b{display:inline-flex;align-items:center;gap:10px;font-size:17px;font-weight:700;letter-spacing:-.025em}
+.room-today .td-spot span:not(.td-chev){margin-top:6px;font-size:15px;line-height:1.5;color:var(--td-mute);text-wrap:pretty}
+.room-today .td-chev svg{display:block;width:7px;height:12px;fill:none;stroke:currentColor;stroke-width:1.5}
+
+/* 시안이 펼침을 그리는 동안의 자리(app.mjs가 시간으로 투명도와 위치를 적는다) */
+[data-r]{will-change:opacity,transform}
+.room-today{transform-origin:var(--open-x,0px) var(--open-y,0px)}
+
+/* E · G(html[data-arch]): 구분선을 테두리 대신 같은 자리의 가상 요소로 그려 왼쪽에서 오른쪽으로 긋는다. 투명 테두리를 남겨 배치는 그대로다 */
+html[data-arch] .room-today :is(.td-rhead,.td-groups li,.td-spots){position:relative;border-color:transparent}
+html[data-arch] .room-today :is(.td-rhead,.td-groups li)::after,html[data-arch] .room-today .td-groups li:first-child::before,html[data-arch] .room-today .td-spots::before{
+  content:"";position:absolute;left:0;right:0;height:1px;background:var(--td-line);transform:scaleX(var(--line-k,1));transform-origin:left;pointer-events:none}
+html[data-arch] .room-today :is(.td-rhead,.td-groups li)::after{bottom:-1px}
+html[data-arch] .room-today .td-groups li:first-child::before,html[data-arch] .room-today .td-spots::before{top:-1px}
+/* .g-btn에는 손이 올 때의 투명도 전환이 있어, 시안 시계와 어긋나지 않게 그 안쪽 글에 건다 */
+html[data-arch] .room-today :is(.td-rhead,.g-btn,.td-spots)>*{opacity:var(--rk,1)}
+
+/* F · G: 노란 단추를 한 번 스치는 41도 광택. --sheen(0~1)은 app.mjs가 시간으로 적고, 0과 1에서는 단추 밖에 있다 */
+.room-today .td-go{position:relative;overflow:hidden}
+.room-today .td-go::after{content:"";position:absolute;inset:0;pointer-events:none;--p:calc(-20% + var(--sheen,0)*140%);
+  background:linear-gradient(139deg,transparent calc(var(--p) - 13px),rgba(255,255,255,.22) calc(var(--p) - 3px),rgba(255,255,255,.22) calc(var(--p) + 3px),transparent calc(var(--p) + 13px))}
+
+@media (max-width:719px){
+  .room-today .td-main{grid-template-columns:minmax(0,1fr);grid-template-rows:auto auto auto}
+  .room-today .td-right{grid-column:1;grid-row:2;margin-top:clamp(32px,5vh,44px)}
+  .room-today .td-spots{grid-template-columns:minmax(0,1fr)}
+  .room-today .td-spots-r{grid-column:1}
+}
+@media (max-width:519px){
+  .more-btn{top:max(calc(var(--top) + 7px),36px);right:16px;height:30px;padding:0 10px}
+  .room-today .td-spots-l{grid-template-columns:minmax(0,1fr)}
+}
+
+/* ── 시안 비교 도크: 화면 아래 가운데 한 줄, 1px 선 ── */
+.dock{position:fixed;z-index:20;left:50%;bottom:18px;transform:translateX(-50%);display:flex;align-items:center;flex-wrap:nowrap;
+  max-width:calc(100vw - 24px);padding:4px;border-radius:8px;background:var(--dock-bg);box-shadow:inset 0 0 0 1px var(--td-line);font-family:var(--orb-sans)}
+.dk-group{display:flex;align-items:center;gap:2px;padding:0 4px}
+.dk-group + .dk-group{border-left:1px solid var(--td-line)}
+.dock button{height:30px;padding:0 10px;border-radius:6px;font:500 12.5px/1 var(--orb-sans);letter-spacing:-.01em;color:var(--td-mute);white-space:nowrap;transition:color .15s,background-color .15s}
+.dock button:hover{color:var(--td-ink)}
+.dock button[aria-pressed="true"]{color:var(--td-ink);font-weight:700;background:var(--td-hover)}
+.dock button:focus-visible{outline:1px solid var(--td-ring);outline-offset:1px}
+.dock [data-act="speed"]{font-family:'Inter Tight',var(--orb-sans);font-variant-numeric:tabular-nums;min-width:46px;text-align:center}
+
+/* 좁은 창: 묶음마다 한 줄씩 가운데로 정돈한다(가로 넘침 없음) */
+@media (max-width:1100px){
+  .dock{flex-wrap:wrap;justify-content:center;width:max-content}
+  .dk-group{flex-wrap:wrap;justify-content:center}
+}
+@media (max-width:719px){
+  .dock{flex-direction:column;align-items:stretch;width:calc(100vw - 24px);bottom:12px;padding:2px 4px}
+  .dk-group{padding:3px 0;justify-content:center}
+  .dk-group + .dk-group{border-left:0;border-top:1px solid var(--td-line)}
+  .dock button{height:28px;padding:0 7px;font-size:12px}
+}
+
+/* ── 설명(누를 때만 오른쪽 아래에 연다) ── */
+.info{position:fixed;z-index:21;right:18px;bottom:calc(18px + var(--dock-h) + 10px);width:min(380px,calc(100vw - 24px));max-height:calc(100vh - var(--dock-h) - 60px);overflow-y:auto;
+  padding:18px 20px 20px;border-radius:8px;background:var(--dock-bg);box-shadow:inset 0 0 0 1px var(--td-line);color:var(--td-ink);font:400 13px/1.55 var(--orb-sans);scrollbar-width:thin}
+.info[hidden]{display:none}
+.info h3{margin:0;font-size:16px;font-weight:700;letter-spacing:-.03em}
+.info p{margin:6px 0 0;color:var(--td-mute)}
+.info h4{margin:16px 0 0;padding-bottom:6px;border-bottom:1px solid var(--td-line);font-size:12px;font-weight:600;color:var(--td-mute)}
+.info ul{margin:8px 0 0;padding:0 0 0 16px}
+.info li{margin:2px 0}
+.info table{width:100%;margin-top:6px;border-collapse:collapse}
+.info td{padding:4px 0;border-bottom:1px solid var(--td-line);vertical-align:top}
+.info td:last-child{text-align:right;white-space:nowrap;font:600 12px/1.6 'Inter Tight',var(--orb-sans);font-variant-numeric:tabular-nums;color:var(--td-mute)}
+.info code{font:500 12px/1.5 'Inter Tight',var(--orb-sans);word-break:break-all}
+.info .now{font:600 12px/1 'Inter Tight',var(--orb-sans);font-variant-numeric:tabular-nums;color:var(--td-mute);float:right;margin-top:3px}
+@media (max-width:719px){.info{right:12px;bottom:calc(12px + var(--dock-h) + 8px)}}
