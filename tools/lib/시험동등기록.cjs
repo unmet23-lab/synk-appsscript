@@ -7,7 +7,7 @@ const path = require('node:path');
 const fs = require('node:fs');
 const digest = value => createHash('sha256').update(value).digest('hex');
 // 등록 도우미와 시험 본문이 다른 폴더일 수 있다. 최종 파일 목록은 sourceDigest로 대조한다.
-const 내부경로 = rel => /^(?:tests|experiences|desktop|tools)\//.test(rel) &&
+const 내부경로 = rel => /^(?:tests|experiences|desktop|tools|packages|atlas)\//.test(rel) &&
   !rel.split('/').some(p => !p || p === '.' || p === '..' || p === 'node_modules');
 
 module.exports = async function* (events) {

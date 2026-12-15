@@ -25,6 +25,7 @@
 
 ## 맡은 작업에 맞는 입구
 
+- Windows에서 개발 중 Node 시험을 여러 파일로 직접 실행할 때는 `node tools/일꾼시험.js --자동 <시험 파일 목록>`을 쓴다. 공개된 입력으로 재현 가능한 계산은 구글 서버가 맡고 나머지는 PC에서 실행한다. 지정된 시험 명령과 옵션, 최종 검수와 배포 절차는 그대로 지킨다.
 - Apps Script의 배포 파일은 `Code.js`와 `엔진_synkbrief.js`다. 두 파일의 전역 이름 충돌을 확인한다. 익명 웹앱의 `doGet`은 HtmlService를 반환하지 않는다. `node --test tests/<파일>`로 시험하고 [deploy 스킬](.claude/skills/deploy/SKILL.md)에 따라 `deploy-security-check.js --push --검수없이 "<까닭>"`(보안·배포 관문 생략 기간)로 라이브까지 반영한다. `clasp pull`로 작업본을 덮지 않는다.
 - Atlas는 [8개 담당 엔진](docs/엔진8종_상향설계_v3.md#engine-owner-sources)과 [Atlas 설계](docs/아틀라스_설계.md#atlas-engine-ownership)를 따른다. 별도 LLM 하네스나 선택기를 만들지 않는다.
 - 영상은 시작, 재개, 지적 반영 때 공용 작업본의 `node tools/영상기준.js <편 폴더>`를 쓴다. 광고, 공모전, 포트폴리오, 사람이 나오는 SNS는 [synk-video](.claude/skills/synk-video/SKILL.md)로 시작하고 문맥 압축 뒤 다시 읽는다. 영상과 이미지의 승인 사례와 지적 반영은 [취향 학습과 재발 방지](docs/AI_운영원칙.md#style-learning), 제작 순서는 [제작 절차](docs/마케팅/기획장부/제작절차.md)와 [만족 사례 장부](docs/마케팅/제작양식/만족사례_장부.md)를 따른다.

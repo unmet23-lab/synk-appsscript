@@ -27,7 +27,8 @@ const zlib = require('node:zlib');
 const 꾸러미한도 = 300 << 20;
 const 동시 = 10;         // 32 vCPU(c2d-highcpu-32)에 자리 셋 — 이 PC(CPU의 3분의 1)보다 넉넉하다
 const 자리기다림초 = 120;  // 서버 자리 셋이 다 차 있으면 이만큼만 기다리고 이 PC로 돌린다
-const 서버한도초 = 300;    // 이 PC에서 15분 걸리던 시험이 서버에서 수십 초다 — 5분을 넘기면 걸린 것으로 보고 이 PC로 돌린다
+const 서버한도초 = 300;
+const 대형한도초 = 600;    // 큰 묶음이 5분에 끊겨 PC에서 처음부터 다시 실행되는 경우를 줄인다.
 // 비로그인 SSH 셸은 배포판의 cargo를 먼저 찾는다. 일꾼서버.js가 준비한 툴체인만
 // 두 시험 셸에서 우선하고 패키지를 내려받는 CARGO_HOME은 실행 계정의 것을 유지한다.
 // 설치 도중에는 프록시만 있을 수 있다. 자동 설치 없이 두 실행 파일이 모두 동작할 때만 전환한다.
@@ -168,7 +169,9 @@ async function 준비({ root, 머리, 바탕, 원격 = 'origin', 켜기기다림
     try { fs.rmSync(파일, { force: true }); } catch { /* 이미 없다 */ }
   }
   const 준비초 = Math.round((Date.now() - 시작) / 1000);
-  return { 주소, 작업, 머리, 준비초, 한도ms: 서버한도초 * 1000, 실행: (입력) => 실행({ ...입력, 주소, 작업, 머리, ssh인자: 서버.ssh인자 }) };
+  return { 주소, 작업, 머리, 준비초, 한도ms: 서버한도초 * 1000,
+    대형한도ms: require('./lib/ego차례.js').가드꺼짐(process.env) ? 서버한도초 * 1000 : 대형한도초 * 1000,
+    실행: (입력) => 실행({ ...입력, 주소, 작업, 머리, ssh인자: 서버.ssh인자 }) };
 }
 
 const b64 = (줄들) => Buffer.from(줄들.join('\n'), 'utf8').toString('base64');
@@ -179,7 +182,7 @@ const 홑따옴 = (s) => `'${String(s).replace(/'/g, `'\\''`)}'`;
  *  희소읽기: 거짓이면(SYNK_희소읽기=끔) 서버도 읽기 기록기를 붙이지 않고 읽음을 묶지 않는다(SPARSE_TRACE=0, 12-07 GA4).
  *  돌림: ssh를 부르는 함수(시험이 끼운다). */
 function 실행({ 주소, 작업, 머리, ssh인자, 시험, 이PC전용 = [], 새파일 = [], 한도ms, 희소읽기 = process.env.SYNK_희소읽기 !== '끔', 돌림 = spawnSync }) {
-  const 한도초 = Math.max(30, Math.min(서버한도초, Math.floor(한도ms / 1000)));
+  const 한도초 = Math.max(30, Math.min(시험.length >= 50 ? 대형한도초 : 서버한도초, Math.floor(한도ms / 1000)));
   // SSH 한도 = 자리 기다림 · 설치 · 시험 · 몰이 끝 기다림 · 환경 셈 · 여유. 서버는 그보다 마감여유초 앞의 마감(DEADLINE, 스크립트 시작부터 초) 안에서
   // 설치 · 시험 · 환경 셈 한도를 줄여 결과가 SSH 한도 전에 닿게 한다(일꾼몰이-6 GA2 · -7 GA3)
   const ssh한도초 = 자리기다림초 + 설치초 + 한도초 + 60 + 환경셈초 + 읽기셈초 + 마감여유초;
@@ -1092,6 +1095,7 @@ fi
 mapfile -d '' -t T < "$JOBDIR/tests.list"
 cd "$JOBDIR/w" || exit 205
 say "dev-$got 자리 · 기준 \${BASE:0:10} 위 작업본으로 시험 \${#T[@]}개"
+umask go-w || exit 205
 CI=1 timeout ${Math.max(30, Math.floor(한도초))} node --test --test-reporter=${동등 ? './tools/lib/시험동등기록.cjs' : 'tap'} "\${T[@]}"`;
 }
 
@@ -1101,18 +1105,30 @@ function 개발자동시험(root, 시험, { env = process.env, platform = proces
   if (platform !== 'win32' || env.NODE_TEST_CONTEXT || env.SYNK_일꾼 === '끔' ||
     require('./lib/ego차례.js').가드꺼짐(env) || 시험.length < 8 || path.resolve(root) !== path.resolve(__dirname, '..')) return null;
   const 기존 = p => /^tests\/[^:*?"<>|\\]+\.test\.[cm]?js$/.test(p);
-  const 확장 = 공개만 || !시험.every(기존);
-  if (확장 && (env.NODE_OPTIONS || env.NODE_PATH || env.SYNK_READ_TRACE_DIR ||
-      env.SYNK_PUBLIC_TESTS==='off')) return null;
-  if (!시험.every(p => (기존(p) || /^(?:experiences|desktop|tools)\/[\p{L}\p{N}._\/-]+\.test\.[cm]?js$/u.test(p)) &&
+  const 기존가능 = !공개만 && 시험.every(기존);
+  // 별도 실행기나 수집기를 받은 호출에서 직접 SSH를 열어 그 계약을 우회하지 않는다.
+  const 공개가능 = 돌림===spawnSync && 수집===작업본패치수집 &&
+    !env.NODE_OPTIONS && !env.NODE_PATH && !env.SYNK_READ_TRACE_DIR && env.SYNK_PUBLIC_TESTS!=='off';
+  if (!기존가능 && !공개가능) return null;
+  if (!시험.every(p => (기존(p) || /^(?:experiences|desktop|tools|packages|atlas|strata)\/[\p{L}\p{N}._\/-]+\.test\.[cm]?js$/u.test(p)) &&
       !p.split('/').some(part=>!part || part.startsWith('.') || part==='node_modules') &&
       fs.statSync(path.join(root,p),{throwIfNoEntry:false})?.isFile())) return null;
-  // 20개 경량 시험의 실측은 로컬 1.4초, 원격 준비 포함 37초였다. 짧은 묶음은 PC에서 제한해 실행한다.
-  if (시험.length < 24 && 시험.reduce((n, p) => n + fs.statSync(path.join(root, p)).size, 0) < 512 * 1024) return null;
-  return require('./lib/일꾼동등검증.cjs').위임(root, 시험, {
-    env, platform, 돌림, 환경찾기, 수집, 저장소, 실행기: __filename,
-    공개계획: 확장 ? require('./lib/공개모듈시험.cjs').계획 : null,
-  });
+  // 우선 기존 공개 파일만으로 완결되는 시험을 찾는다. 변경 중인 다른 작업의 대형 파일은 수집하지 않는다.
+  const 검증 = require('./lib/일꾼동등검증.cjs');
+  const 공통 = { env, platform, 돌림, 환경찾기, 수집, 저장소, 실행기: __filename };
+  let 선택 = false;
+  if (공개가능 && new Set(시험).size === 시험.length) {
+    const r = 검증.위임(root, 시험, { ...공통, 공개계획(폴더, 후보) {
+      const plan = require('./lib/공개모듈시험.cjs').계획(폴더, 후보);
+      선택 = !!plan && plan.tests.length >= 8;
+      return 선택 ? plan : null;
+    }});
+    // 원격에서 실제로 시작한 시험의 실패나 불일치를 다른 경로로 덮지 않는다.
+    if (r || 선택) return r;
+  }
+  if (!기존가능 || (시험.length < 24 &&
+      시험.reduce((n, p) => n + fs.statSync(path.join(root, p)).size, 0) < 512 * 1024)) return null;
+  return 검증.위임(root, 시험, 공통);
 }
 
 /** 이 PC에서 node --test로 돈다 → 종료 코드. */
@@ -1146,7 +1162,14 @@ async function 작업본실행({ root, 시험, 원격전용 = false, 동등 = fa
   if (까닭) return 폴백(까닭);
   let 수집;
   try { 수집 = (덧.수집 || 작업본패치수집)({ root, env }); } catch (e) { return 폴백(`작업본 차이를 못 모았다 — ${e.message}`); }
-  if (수집.폴백) return 폴백(수집.폴백);
+  if (수집.폴백) {
+    // 전체 패치의 용량 한도는 유지한다. 원격전용과 대조용 호출은 처음 정한 계약대로 처리한다.
+    if (!원격전용 && !동등 && !덧.돌림 && !덧.수집 && !덧.로컬돌림 && /^(?:10MiB 넘는 |보낼 합계가 100MiB)/.test(수집.폴백)) {
+      const r=개발자동시험(root,상대시험,{env,공개만:true});
+      if (r) { process.stdout.write(r.stdout); return r.status; }
+    }
+    return 폴백(수집.폴백);
+  }
   if (동등) {
     const stamp = require('./lib/일꾼동등검증.cjs').입력지문(수집);
     if (!stamp) return 폴백('입력을 빠짐없이 비교할 수 없다');

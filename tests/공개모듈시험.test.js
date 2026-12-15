@@ -113,3 +113,78 @@ test('예약 회차는 계산만 떼고 기존 검수와 로그인, 기록, 최�
   }
   assert.doesNotMatch(scheduledRoute({id:'synk-daily-publish'},'게시',{env:{}}).guide,/공개 저장소 안의 입력만/);
 });
+
+test('CommonJS 시험은 확정된 공개 의존성만 보낸다. 서버 준비 중의 경로 충돌과 패키지 변경은 거절한다', t=>{
+  const {root,put,build}=fixture(t);
+  const files=['tests/a.test.js','desktop/check/b.test.cjs','packages/x/c.test.mjs'];
+  put('atlas/trail.js',"module.exports=6;\n");
+  put('atlas/part.js',"module.exports=require('./trail');\n");
+  put(files[0],"const a=require('../atlas/part');require('node:test')('x',()=>{});\n");
+  put(files[1],"const b=require('../../atlas/part.js');\n");
+  put(files[2],"import c from '../../atlas/part.js';\n");
+  const plan=build(files);
+  assert.deepEqual(plan.tests,files);
+  assert.equal(plan.list.length,5);
+  assert.equal(plan.현재(),plan.stamp);
+  assert.doesNotMatch(명령(plan,Buffer.from('stub')),/module\.exports=6|module\.exports=require/);
+  const shadow=path.join(root,'atlas/trail');
+  fs.writeFileSync(shadow,'module.exports=0;');
+  assert.equal(plan.현재(),null);
+  assert.equal(build(files),null);
+  fs.unlinkSync(shadow);
+  fs.writeFileSync(path.join(root,'atlas/package.json'),'{"type":"module"}');
+  assert.equal(plan.현재(),null);
+  assert.equal(build(files),null);
+  fs.unlinkSync(path.join(root,'atlas/package.json'));
+  fs.writeFileSync(path.join(root,'atlas/trail.js'),'module.exports=7;');
+  assert.equal(plan.현재(),null);
+  assert.equal(build(files),null);
+});
+
+test('CommonJS에서 런타임 경로, 외부 도구, 동적 require는 위임하지 않는다',t=>{
+  const {put,build}=fixture(t);
+  const input='tests/check.test.cjs';
+  for (const text of ['require(name)',"module.require('node:fs')",'const f=require;f(x)',
+    "require('node:child_process')","require('node:fs')","require('node:os')","require('./thing.json')",
+    'require.resolve("./dep")','__dirname','__filename','process.env','globalThis.process',
+    'require("./dep" + suffix)','import("./thing.mjs")','new Function("return 3")','require("fs", 0)']) {
+    put(input,text);
+    assert.equal(build([input]),null,text);
+  }
+  put(input,"const {test}=require('node:test'); module.exports=()=>42;");
+  assert.deepEqual(build([input]).tests,[input]);
+});
+
+test('큰 묶음은 서버에서 더 기다리되 Windows 전용 파일은 제외하고 호출자가 정한 한도를 지킨다',()=>{
+  const {일꾼으로}=require('../tools/관련시험.js');
+  const run=(n,limit,large=600000)=>{
+    let got;
+    const files=Array.from({length:n},(_,i)=>'tests/'+i+'.test.js');
+    const r=일꾼으로({root:project,시험:[...files,'tests/예약사본.test.js'],새파일:[],한도ms:limit,
+      일꾼:{한도ms:300000,대형한도ms:large,실행:args=>{got=args;return {되돌림:'no server'};}}});
+    assert.equal(r.되돌림,'no server');
+    assert.deepEqual(got.시험,files);
+    assert.deepEqual(got.이PC전용,['tests/예약사본.test.js']);
+    return got.한도ms;
+  };
+  assert.equal(run(49,900000),300000);
+  assert.equal(run(50,900000),600000);
+  assert.equal(run(50,900000,300000),300000);
+  assert.equal(run(50,82000),82000);
+});
+
+test('커밋 시험과 개발 시험은 새 임시 폴더에 그룹 쓰기 권한을 더하지 않는다',()=>{
+  const w=require('../tools/일꾼시험.js');
+  const sh=fs.readFileSync(path.join(project,'tools/일꾼/시험.sh'),'utf8');
+  const dev=w.작업본원격명령({작업:'safe',기준:'d'.repeat(40)});
+  assert.match(sh,/umask go-w \|\| finish 210\r?\nenv "SYNK_새파일=/);
+  assert.match(dev,/umask go-w \|\| exit 205\r?\nCI=1 timeout /);
+  for (const n of [49,50]) {
+    let job;
+    w.실행({작업:'test',머리:'a'.repeat(40),시험:Array.from({length:n},(_,i)=>'tests/'+i+'.test.js'),
+      새파일:[],한도ms:600000,주소:'test',ssh인자:()=>[],
+      돌림:(cmd,args,opts)=>{job=opts.input;return {status:255,stdout:'',stderr:''};}});
+    assert.ok(job.includes('\nLIMIT='+(n===49?300:600)+'\n'));
+    assert.ok(job.includes('umask go-w || finish 210'));
+  }
+});

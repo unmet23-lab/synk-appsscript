@@ -1,50 +1,101 @@
 'use strict';
 
-// 다른 제작 작업의 파일은 수집하지 않는다. 공개된 ESM 원문만 서버의 Git에서 꺼내 쓴다.
+// 다른 제작 작업의 파일은 수집하지 않는다. 의존성을 확정한 공개 원문만 서버의 Git에서 꺼내 쓴다.
 const fs = require('node:fs');
 const path = require('node:path');
 const { spawnSync } = require('node:child_process');
 const { createHash } = require('node:crypto');
 
 const hash = (v, alg='sha256') => createHash(alg).update(v).digest('hex');
-const 안전 = p => /^(?:experiences|desktop|tools|tests)\/[\p{L}\p{N}._\/-]+\.mjs$/u.test(p) &&
+const 안전 = p => /^(?:experiences|desktop|tools|tests|packages|atlas|strata)\/[\p{L}\p{N}._\/-]+\.[cm]?js$/u.test(p) &&
   p.split('/').every(x=>x && !x.startsWith('.') && x !== 'node_modules');
+// 기존 시험경로 API는 ESM 판별 전용이다. CommonJS는 추가로 패키지 해석을 검사한다.
 const 시험경로 = p => 안전(p) && /\.test\.mjs$/.test(p);
-const 허용 = new Set(['node:test','node:assert','node:assert/strict','node:util','node:path']);
-const 외부 = new Set(['require','module','process','importScripts','fetch','WebSocket','localStorage',
+const 후보 = p => 시험경로(p) || (안전(p) && /\.test\.c?js$/.test(p));
+const 허용 = new Set(['node:test','node:assert','node:assert/strict','node:util','node:path','node:buffer','node:querystring','node:string_decoder','node:crypto','node:url','node:events','node:util/types']);
+const 외부 = new Set(['require','module','__dirname','__filename','process','importScripts','fetch','WebSocket','localStorage',
   'globalThis','global','eval','Function','XMLHttpRequest','navigator','indexedDB','Worker','Deno','Bun']);
 
 // 의존성 확정이 안 되는 시험은 PC에 둔다. 정적 분석을 실행 권한이나 격리 수단으로 쓰지 않는다.
-function 가져오기(p, text) {
+function 가져오기(p, text, 확인 = null) {
+  const cjs = !p.endsWith('.mjs');
   const deps = new Set();
-  const todo = [require('acorn').parse(text,{sourceType:'module',ecmaVersion:'latest'})];
+  const todo = [require('acorn').parse(text,{sourceType:cjs?'script':'module',ecmaVersion:'latest'})];
+  function 추가(name) {
+    if (허용.has(name)) return;
+    if (typeof name!=='string' || !/^\.{1,2}\//.test(name) || name.includes('\\') || name.endsWith('/'))
+      throw Error('외부 모듈');
+    let rel=path.posix.join(path.posix.dirname(p),name);
+    if (cjs && !path.posix.extname(rel)) {
+      if (!확인 || !안전(rel+'.js')) throw Error('해석 불가');
+      확인(rel);
+      rel+='.js';
+    }
+    if (!안전(rel)) throw Error('수집 범위 밖');
+    deps.add(rel);
+  }
+  const 지역모듈 = new WeakSet();
   while (todo.length) {
     const a = todo.pop();
+    // 함수 본문에 const module이 있는 경우 그 블록 안의 이름은 Node 내장 module이 아니다.
+    const 가림 = 지역모듈.has(a) || (a.type==='BlockStatement' && a.body.some(stmt=>
+      stmt.type==='VariableDeclaration' && stmt.kind==='const' && stmt.declarations.some(d=>d.id.name==='module')));
+    if (가림 && a.type==='Identifier' && a.name==='module') continue;
     if (a.type === 'ImportExpression' || a.type === 'MetaProperty' ||
         (a.type === 'Identifier' && 외부.has(a.name))) throw Error('환경 의존');
-    if (['ImportDeclaration','ExportNamedDeclaration','ExportAllDeclaration'].includes(a.type) && a.source) {
-      const name = a.source.value;
-      if (허용.has(name)) continue;
-      if (!/^\.{1,2}\//.test(name) || name.includes('\\')) throw Error('외부 모듈');
-      const rel=path.posix.join(path.posix.dirname(p),name);
-      if (!안전(rel)) throw Error('수집 범위 밖');
-      deps.add(rel);
+    if (cjs && a.type==='CallExpression' && a.callee.type==='Identifier' && a.callee.name==='require') {
+      if (a.optional || a.arguments.length!==1 || a.arguments[0].type!=='Literal') throw Error('동적 참조');
+      추가(a.arguments[0].value);
+      continue;
     }
-    for (const v of Object.values(a)) {
-      if (Array.isArray(v)) { for (const elem of v) if (elem?.type) todo.push(elem); }
-      else if (v?.type) todo.push(v);
+    if (cjs && a.type==='MemberExpression' && !a.computed && a.object.name==='module' && a.property.name==='exports') continue;
+    if (cjs && a.type==='UnaryExpression' && a.operator==='typeof' && a.argument.name==='module') continue;
+    // UMD가 전역과 this 중 하나를 받는 고정 구문만 예외로 둔다. 임의 전역 접근은 계속 PC 몫이다.
+    if (cjs && a.type==='ConditionalExpression' && text.slice(a.start,a.end)==="typeof globalThis !== 'undefined' ? globalThis : this") continue;
+    if (['ImportDeclaration','ExportNamedDeclaration','ExportAllDeclaration'].includes(a.type) && a.source) 추가(a.source.value);
+    for (const [key,v] of Object.entries(a)) {
+      // 비계산 속성명은 전역 참조가 아니다. 축약 값과 계산식, 실제 객체는 계속 방문한다.
+      if (!a.computed && ((key==='property' && a.type==='MemberExpression') ||
+          (key==='key' && a.type==='Property'))) continue;
+      for (const child of Array.isArray(v)?v:[v]) {
+        if (!child?.type) continue;
+        if (가림) 지역모듈.add(child);
+        todo.push(child);
+      }
     }
   }
   return [...deps];
 }
 
+// 서버에는 package.json을 보내지 않는다. .js 해석이 달라지는 경로와 확장자 없는 같은 이름의 파일을 거른다.
+function 모듈환경(root,p,빈경로,범위) {
+  for (const f of 빈경로) {
+    if (fs.lstatSync(path.join(root,f),{throwIfNoEntry:false})) throw Error('해석 충돌');
+  }
+  if (!p.endsWith('.js')) return;
+  let dir=path.dirname(path.join(root,p));
+  while (!범위.has(dir)) {
+    const file=path.join(dir,'package.json');
+    const st=fs.lstatSync(file,{throwIfNoEntry:false});
+    if (st) {
+      if (!st.isFile() || st.size>2**20) throw Error('패키지 확인 불가');
+      const type=JSON.parse(fs.readFileSync(file,'utf8')).type;
+      if (type!==undefined && type!=='commonjs') throw Error('모듈 형식 다름');
+      break;
+    }
+    if (dir===root || path.dirname(dir)===dir) break;
+    dir=path.dirname(dir);
+  }
+  범위.add(path.dirname(path.join(root,p)));
+}
+
 function 공개목록(root) {
-  const r = spawnSync('git',['--no-optional-locks','ls-tree','-rz','origin/master','--','tests','experiences','desktop','tools'],
+  const r = spawnSync('git',['--no-optional-locks','ls-tree','-rz','origin/master','--','tests','experiences','desktop','tools','packages','atlas','strata'],
     {cwd:root,encoding:'utf8',maxBuffer:32<<20,timeout:15000,windowsHide:true});
   if (r.error || r.status) return null;
   const map=new Map();
   for (const line of r.stdout.split('\0')) {
-    const m=/^100(?:644|755) blob ([0-9a-f]{40})\t(.+\.mjs)$/.exec(line);
+    const m=/^100(?:644|755) blob ([0-9a-f]{40})\t(.+\.[cm]?js)$/.exec(line);
     if (m) map.set(m[2],m[1]);
   }
   return map;
@@ -66,12 +117,12 @@ function 본문(root,p,oid) {
 }
 
 function 계획(root,대상,목록=공개목록) {
-  if (!대상.some(시험경로)) return null;
+  if (!대상.some(후보)) return null;
   const blobs=목록(root);
   if (!blobs) return null;
-  const cache=new Map(),files=new Map(),tests=[];
+  const cache=new Map(),files=new Map(),tests=[],범위=new Set();
   for (const t of 대상) {
-    if (!시험경로(t)) continue;
+    if (!후보(t)) continue;
     const seen=new Set(),todo=[t];
     try {
       while(todo.length) {
@@ -81,7 +132,10 @@ function 계획(root,대상,목록=공개목록) {
         if (!cache.has(p)) {
           cache.set(p,null);
           const {text,...entry}=본문(root,p,blobs.get(p));
-          cache.set(p,{entry,deps:가져오기(p,text)});
+          const 빈경로=[];
+          const deps=가져오기(p,text,rel=>빈경로.push(rel));
+          모듈환경(root,p,빈경로,범위);
+          cache.set(p,{entry,deps,빈경로});
         }
         const item=cache.get(p);
         if (!item) throw Error('확인 불가');
@@ -95,7 +149,14 @@ function 계획(root,대상,목록=공개목록) {
   const list=[...files.values()];
   const stamp=hash(JSON.stringify([tests,list]));
   function 현재() {
-    try { return list.every(f=>본문(root,f.p,f.oid).raw===f.raw) ? stamp : null; }
+    try {
+      const 검사=new Set();
+      for (const f of list) {
+        모듈환경(root,f.p,cache.get(f.p).빈경로,검사);
+        if (본문(root,f.p,f.oid).raw!==f.raw) return null;
+      }
+      return stamp;
+    }
     catch { return null; }
   }
   return {tests,list,stamp,현재,실행:()=>실행(root,{tests,list,stamp,현재})};

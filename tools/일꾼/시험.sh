@@ -116,6 +116,9 @@ trace=()
 if [ "${SPARSE_TRACE:-1}" != "0" ] && [ -f "$s/tools/lib/희소읽기.cjs" ] && [ -f "$s/tools/ci읽기기록.cjs" ]; then
   mkdir -p "$jd/읽기" && trace=("SYNK_READ_TRACE_DIR=$jd/읽기" "NODE_OPTIONS=${NODE_OPTIONS:+$NODE_OPTIONS }--require=$s/tools/ci읽기기록.cjs")
 fi
+# SSH 기본값 0002에서는 임시 폴더가 그룹 쓰기 가능으로 만들어진다.
+# 이번 시험의 새 파일과 폴더에만 적용한다. 이미 더 엄격한 마스크는 유지한다.
+umask go-w || finish 210
 env "SYNK_새파일=${NEW_JSON:-[]}" "SYNK_일꾼작업=$JOB" ${trace[@]+"${trace[@]}"} timeout --kill-after=10 "$((LIMIT + 40))" node tools/lib/관련시험몰이.cjs "$jd/일.json" >&2
 rc=$?
 for p in $(pgrep -u "$(id -u)"); do

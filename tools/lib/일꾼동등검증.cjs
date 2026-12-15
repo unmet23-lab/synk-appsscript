@@ -100,10 +100,12 @@ function 위임실행(root,시험,{ env,platform,돌림,환경찾기,수집,실�
     maxBuffer: 1 << 26, timeout: args[0] === '--test' ? 40 * 60e3 : 21 * 60e3 });
   const local = (files, reporter) => run(['--test', ...로컬인자(env,platform), '--test-reporter='+reporter,...files]);
   // 작은 혼합 묶음의 실측(24+1)은 원격 준비가 PC 실행보다 길었다.
-  if (pc.length && remote.length <= 24 &&
+  if (!plan && pc.length && remote.length <= 24 &&
       remote.reduce((n,p)=>n+fs.statSync(path.join(root,p)).size,0) < 512*1024) return null;
   const dir = 저장소 || (env.LOCALAPPDATA && path.join(env.LOCALAPPDATA,'synk','worker-parity-v1'));
-  const costKey = 지문([plan ? 'modules' : 'cost',root,시험,remote,sourceDigest(root,remote),process.version,env.CI]);
+  // 공개 시험의 지문에는 전체 의존성과 순서가 있다. PC 전용 파일은 항상 다시 실행한다.
+  const 대상키 = plan ? plan.stamp : 시험;
+  const costKey = 지문([plan ? 'modules-v2' : 'cost',root,대상키,remote,sourceDigest(root,remote),process.version,env.CI]);
   const slowFile = dir && path.join(dir,costKey+'.json');
   if (slowFile && 기준읽기(slowFile,costKey)) return null;
   const start = plan ? planStart : 시각();
@@ -125,7 +127,7 @@ function 위임실행(root,시험,{ env,platform,돌림,환경찾기,수집,실�
   if (!input) return null;
   const { source, results, version, count } = a.proof;
   if (sourceDigest(root, remote) !== source) return 차단('source');
-  const key = 지문([root, input, 시험, remote, source, version, process.version, platform, process.arch,
+  const key = 지문([root, input, 대상키, remote, source, version, process.version, platform, process.arch,
     env.CI, env.NODE_OPTIONS, env.NODE_ENV, env.TZ, env.LANG, 로컬인자(env,platform), sha(fs.readFileSync(path.join(root,기록기)))]);
   const file = dir && path.join(dir,key+'.json');
   const prior = file && 기준읽기(file,key);
@@ -152,8 +154,9 @@ function 위임실행(root,시험,{ env,platform,돌림,환경찾기,수집,실�
       환경찾기(root, remote).length) return 차단('input_changed');
   if (!prior && file) {
     기준쓰기(file,key,지문([count,results]));
-    // 실제 패치 수집·전송·결과 회수까지 PC보다 오래 걸리면 다음 하루는 이 목록을 PC로 돌린다.
-    if (remoteMs >= 1000 && remoteMs >= localMs) 기준쓰기(slowFile,costKey,지문(['slow']));
+    // 공개 시험은 CPU 절감이 우선이다. 첫 연결이 느려도 8초 이내거나 PC의 세 배 이내면 유지한다.
+    // 패치 전송 경로의 기준은 기존대로 둔다.
+    if (plan ? remoteMs > Math.max(8000, localMs*3) : (remoteMs >= 1000 && remoteMs >= localMs)) 기준쓰기(slowFile,costKey,지문(['slow']));
   }
   console.error('[일꾼시험] 원격 %d파일, PC 전용 확인 %d파일, 동등성 %s',remote.length,pc.length,prior?'재확인':'양쪽 대조');
   return { status:0, stdout, 원격:remote.length, PC:pc.length, 기준재사용:!!prior };
