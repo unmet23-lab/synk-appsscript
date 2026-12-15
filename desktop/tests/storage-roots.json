@@ -507,6 +507,9 @@
     "solio-opportunity.cjs": [
       "SolioCanon"
     ],
+    "solio-practice-store.cjs": [
+      "SolioCanon"
+    ],
     "solio-canon.cjs": [
       "Office",
       "Solio/Office",

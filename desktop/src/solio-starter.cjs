@@ -49,18 +49,18 @@ function handoff(canon,days){
 function createSolioStarter({getAuthState,getAccessToken,canon,openExternal,userData,reader,now,chooseFolder,chooseFile,fetcher=globalThis.fetch}){
   const working=new Set();
   const work=require('./solio-opportunity.cjs').createWork({userData,openExternal,reader,now,chooseFolder,chooseFile});
-  async function run(input){
+  async function run(input,deskState=false){
     const who=loginOf(getAuthState);
     if(!who)return bad('SIGN_IN_REQUIRED');
     const stamp=sessionStampOf(who);
     if(!stamp||stamp!==input?.stamp)return bad('ACCOUNT_CHANGED');
     const {action,version}=input;
-    if(!['state','terms','order','setup','check','work','refund','reorder','practice','help','care','feedback'].includes(action)||!Number.isSafeInteger(version)||version<0)return bad('VALUE');
+    if(!['state','terms','order','setup','check','work','refund','reorder','practice','help','care','feedback','desk'].includes(action)||!Number.isSafeInteger(version)||version<0)return bad('VALUE');
     if(action==='work'&&(typeof input.payload!=='string'||input.payload.length>12000))return bad('VALUE');
     const ordering=action==='order'||action==='reorder';
     const followup=action==='refund'||action==='reorder';
     const survey=action==='feedback';
-    const more=survey?['orderRef','day','rating','reason','used','consent']:action==='help'?['question']:action==='care'?['orderRef']:action==='refund'?['orderRef','confirm']:action==='reorder'?['orderRef','consent','termsVersion']:action==='work'?['payload']:action==='order'?['consent','termsVersion']:action==='setup'?['profile']:action==='check'?['day']:[];
+    const more=action==='desk'?['payload']:survey?['orderRef','day','rating','reason','used','consent']:action==='help'?['question']:action==='care'?['orderRef']:action==='refund'?['orderRef','confirm']:action==='reorder'?['orderRef','consent','termsVersion']:action==='work'?['payload']:action==='order'?['consent','termsVersion']:action==='setup'?['profile']:action==='check'?['day']:[];
     if(!exact(input,['action','stamp','version',...more]))return bad('VALUE');
     if(action==='help')return typeof input.question==='string'&&input.question.length<=400?{ok:true,intent:care.classify(input.question)}:bad('VALUE');
     if((followup||survey||action==='care')&&(typeof input.orderRef!=='string'||!/^[a-f0-9]{64}$/.test(input.orderRef)))return bad('VALUE');
@@ -72,13 +72,48 @@ function createSolioStarter({getAuthState,getAccessToken,canon,openExternal,user
     const profile=action==='setup'?validateProfile(input.profile):null;
     if(action==='setup'&&(!profile||version!==0))return bad('VALUE');
     const stable=()=>sameLogin(getAuthState,who);
+    if(action==='desk'){
+      if(typeof input.payload!=='string'||input.payload.length>24000)return bad('VALUE');
+      let cmd;
+      try{cmd=JSON.parse(input.payload)}catch{return bad('VALUE')}
+      if(!cmd||typeof cmd.op!=='string')return bad('VALUE');
+      const P=require('./solio-practice.cjs');
+      const O=require('./solio-practice-store.cjs');
+      try{
+        if(cmd.op==='parse'||cmd.op==='quote')return {ok:true,desk:P[cmd.op](cmd)};
+        if(cmd.op==='erase'){
+          const desk=await O.deskStore({cmd,who,userData,stable,now});
+          return stable()?{ok:true,desk}:bad('ACCOUNT_CHANGED');
+        }
+        P.check(['list','learn','forget','add','finish','remove'].includes(cmd.op));
+        const verify=async()=>{
+          P.check(stable(),'ACCOUNT_CHANGED');
+          const state=await run({action:'state',stamp,version},true);
+          P.check(stable(),'ACCOUNT_CHANGED');
+          P.check(state.ok,state.code);
+          P.check(version>0&&state.phase==='paid'&&state.orderRef&&state.orderRef===cmd.orderRef&&
+            state.firstJob&&!state.refundReceipt&&!state.refundStatus,'NOT_READY');
+        };
+        await verify();
+        const snap=await canon.snapshot();
+        P.check(stable()&&snap?.ok&&snap.sessionStamp===stamp,'ACCOUNT_CHANGED');
+        P.check(snap.expectedVersion===version,'VERSION_CONFLICT');
+        const desk=await O.deskStore({cmd,who,userData,stable,now,snap,verify});
+        return stable()?{ok:true,desk}:bad('ACCOUNT_CHANGED');
+      }catch(err){
+        if(!stable())return bad('ACCOUNT_CHANGED');
+        const known=['SIGN_IN_REQUIRED','LOGIN','ACCOUNT_CHANGED','SECRET_DETECTED','CONSENT','VERSION_CONFLICT','STALE',
+          'VALUE','CORRUPT','FULL','NOT_READY','BUSY'];
+        return bad(known.includes(err?.code)?err.code:'UNAVAILABLE');
+      }
+    }
     // Downloading a list must not block payment reconciliation or the care checklist.
     let command;
     if(action==='work'){
       try{command=require('./solio-opportunity-model.cjs').command(input.payload)}
       catch(err){return bad(err?.code==='SECRET_DETECTED'?'SECRET_DETECTED':'VALUE')}
     }
-    const slot=survey?stamp+'-feedback':action==='care'?stamp+'-care':action==='work'?stamp+(command.op==='find'?'-feed':'-work'):stamp;
+    const slot=deskState&&action==='state'?stamp+'-desk':survey?stamp+'-feedback':action==='care'?stamp+'-care':action==='work'?stamp+(command.op==='find'?'-feed':'-work'):stamp;
     if(working.has(slot))return bad('BUSY');
     working.add(slot);
     try{

@@ -1,3 +1,5 @@
+import { createTrialDesk, createPaidDesk } from './solio-practice-view.mjs';
+
 const OUTCOME_CSS = `#solio-starter [data-outcome],#solio-starter [data-survey],#solio-starter [data-job-result],#portal-entry .room-design #solio-starter [data-outcome],#portal-entry .room-design #solio-starter [data-survey],#portal-entry .room-design #solio-starter [data-job-result]{width:100%;max-width:100%;min-width:0;word-break:keep-all;overflow-wrap:anywhere}
 #solio-starter .sst-grid,#portal-entry .room-design #solio-starter .sst-grid{grid-template-columns:repeat(auto-fit,minmax(min(100%,160px),1fr))}
 #solio-starter .sst-line,#portal-entry .room-design #solio-starter .sst-line{display:flex;flex-direction:column;gap:6px;width:100%;min-width:0;padding:0 0 8px;border-bottom:1px solid var(--st-bd)}
@@ -17,7 +19,7 @@ const COPY = {
   qty_help: '1부터 1000까지 정수 수량을 입력해 주세요.',
   brand_label: '상호(선택)',
   brand_help: '필요할 때만 가게나 회사 이름을 입력해 주세요.',
-  sum_note: '단가와 수량으로 계산한 참고 금액입니다. 세금, 할인, 배송비, 납기 조건은 포함하지 않으며 임의로 확정하지 않습니다. 입력 내용은 이 기기 화면에만 남고 외부 전송이나 영업 연락으로 이어지지 않습니다.',
+  sum_note: '단가와 수량으로 계산한 참고 금액입니다. 세금이나 할인, 부대 비용과 일정 조건은 포함하지 않으며 임의로 확정하지 않습니다. 입력 내용은 이 기기 화면에만 남고 외부 전송이나 영업 연락으로 이어지지 않습니다.',
   range_err: '수량은 1부터 1000까지, 단가는 1원부터 10억원까지 정수만 계산할 수 있습니다.',
   paid_title: '내 사업 첫 업무 초안',
   paid_intro: '본인 주문과 이 PC에 저장된 사업 정보로 첫 견적, 고객 답장, 상품 소개 초안을 만듭니다. 저장된 사업 정보는 재방문 때도 반영되지만 임시 수량은 매번 입력해야 하며, 초안과 수정본은 자동 저장되지 않으니 직접 복사해 보관해 주세요.',
@@ -159,20 +161,6 @@ function setInvalid(inp, bad) {
   else inp.setAttribute('aria-invalid', 'false');
 }
 
-function composeDrafts({ brand, product, unit, qty }) {
-  const b = brand || MISSING;
-  const p = product || MISSING;
-  const u = unit !== null ? fmtWon(unit) : MISSING;
-  const q = qty !== null ? fmtWon(qty) : MISSING;
-  const sum = unit !== null && qty !== null ? fmtWon(unit * qty) : MISSING;
-  return {
-    sum,
-    quote: `안녕하세요. ${b}입니다. ${p} ${q}개 기준 예상 금액은 ${sum}원이며 개당 기준 단가는 ${u}원입니다. 세금, 배송비, 진행 일정은 별도 확인 후 안내해 드리겠습니다.`,
-    reply: `안녕하세요. ${b}입니다. ${p} 문의에 감사드립니다. 기준 단가는 ${u}원이며 ${q}개 기준 예상 금액은 ${sum}원입니다. 세부 조건과 가능 일정은 확인한 뒤 다시 안내해 드리겠습니다.`,
-    intro: `${b}에서 안내하는 ${p}입니다. 기준 단가는 ${u}원이며 필요하신 수량에 맞추어 안내합니다. 구체적인 거래 조건과 일정은 문의 주시면 확인 후 답변드리겠습니다.`,
-  };
-}
-
 const EXPIRED_SURVEY_NOTICE = '기간 만료 또는 주문 상태 변경으로 설문 응답이 기록되지 않았으며 설문과 이력을 닫았습니다. 다시 조회해 주세요.';
 
 function treeHasText(node, needle) {
@@ -223,13 +211,15 @@ function validSurveyDay(raw) {
 }
 
 export function createOutcome({ doc, api, get, onSurveyExpire } = {}) {
-  if (!doc || typeof api?.run !== 'function') {
+  const runner = typeof api?.run === 'function' ? (r) => api.run(r) : (typeof api?.solioStarter?.run === 'function' ? (r) => api.solioStarter.run(r) : null);
+  if (!doc || !runner) {
     return {
       mountTrial() {},
       mountPaid() {},
       mountSurvey() {},
       sync() {},
       clearPaid() {},
+      onErased() {},
       reset() {},
       dispose() {},
     };
@@ -247,6 +237,8 @@ export function createOutcome({ doc, api, get, onSurveyExpire } = {}) {
   let expireNoticeEl = null, expireNoticeKey = '';
 
   const readState = () => (typeof get === 'function' ? get() || {} : {});
+  const trialDesk = createTrialDesk({ doc, api, get: readState });
+  const paidDesk = createPaidDesk({ doc, api, get: readState, formatReuseLine });
   const nextId = (prefix) => {
     uid += 1;
     return `sst-out-${prefix}-${uid}`;
@@ -309,22 +301,11 @@ export function createOutcome({ doc, api, get, onSurveyExpire } = {}) {
   }
 
   function destroyTrial() {
-    detachNode(trialRoot);
-    trialStamp = '';
-    trialRoot = null;
-    trialInputs = null;
-    trialRunBtn = null;
+    trialDesk.reset();
   }
 
   function destroyPaid() {
-    paidEpoch += 1;
-    paidDraftSeq += 1;
-    detachNode(paidRoot);
-    paidKey = '';
-    paidRoot = null;
-    paidReuseEl = null;
-    paidControls = [];
-    paidCopyBtns = [];
+    paidDesk.clear();
   }
 
   function syncExpireNotice(st = readState()) {
@@ -483,107 +464,6 @@ export function createOutcome({ doc, api, get, onSurveyExpire } = {}) {
     return `${st.stamp}|${String(st.version)}|${st.orderRef}|${activeDay !== null ? String(activeDay) : 'none'}|${confirmed}`;
   }
 
-  function buildTrialPanel(st) {
-    const box = el(doc, 'div', 'sst-box');
-    box.setAttribute('data-outcome', 'trial');
-
-    const head = el(doc, 'div', 'sst-line');
-    head.appendChild(el(doc, 'strong', '', COPY.trial_title));
-    head.appendChild(el(doc, 'p', 'sdz-note', COPY.trial_intro));
-    box.appendChild(head);
-
-    const grid = el(doc, 'div', 'sst-grid');
-    const fProd = makeField(COPY.prod_label, COPY.prod_help, 64, false, 'data-job-product', '맞춤 제작 답례품 세트');
-    const fUnit = makeField(COPY.unit_label, COPY.unit_help, 0, true, 'data-job-unit', '25000');
-    const fQty = makeField(COPY.qty_label, COPY.qty_help, 0, true, 'data-job-qty', '10');
-    const fBrand = makeField(COPY.brand_label, COPY.brand_help, 64, false, 'data-job-brand', '');
-    grid.appendChild(fProd.wrap);
-    grid.appendChild(fUnit.wrap);
-    grid.appendChild(fQty.wrap);
-    grid.appendChild(fBrand.wrap);
-    box.appendChild(grid);
-
-    const act = el(doc, 'div', 'sst-act');
-    const row = el(doc, 'div', 'sdz-actions');
-    const runBtn = el(doc, 'button', 'sdz-btn sdz-main', '견적 예시 산출');
-    runBtn.type = 'button';
-    runBtn.setAttribute('type', 'button');
-    runBtn.setAttribute('data-job-run', '');
-    row.appendChild(runBtn);
-    act.appendChild(row);
-
-    const hintEl = el(doc, 'p', 'sdz-note sst-fb', '');
-    hintEl.hidden = true;
-    act.appendChild(hintEl);
-    box.appendChild(act);
-
-    const resultEl = el(doc, 'div', 'sst-act');
-    resultEl.setAttribute('data-job-result', '');
-    resultEl.setAttribute('role', 'status');
-    resultEl.setAttribute('aria-live', 'polite');
-    box.appendChild(resultEl);
-
-    const invalidate = () => {
-      clearNode(resultEl);
-      resultEl.hidden = true;
-      hintEl.hidden = false;
-      hintEl.textContent = '입력값이 수정되어 이전 견적 예시를 비웠습니다. 견적 예시 산출 단추를 눌러 새 결과를 확인해 주세요.';
-    };
-
-    const computeTrial = () => {
-      hintEl.hidden = true;
-      hintEl.textContent = '';
-      clearNode(resultEl);
-      resultEl.hidden = false;
-      const pChk = checkNameInput(fProd.inp.value, false);
-      const bChk = checkNameInput(fBrand.inp.value, true);
-      const uVal = parseStrictInt(fUnit.inp.value, 1000000000);
-      const qVal = parseStrictInt(fQty.inp.value, 1000);
-      setInvalid(fProd.inp, !pChk.ok);
-      setInvalid(fBrand.inp, !bChk.ok);
-      setInvalid(fUnit.inp, uVal === null);
-      setInvalid(fQty.inp, qVal === null);
-      if (uVal === null || qVal === null) {
-        const errP = el(doc, 'p', 'sdz-note sst-fb', COPY.range_err);
-        errP.setAttribute('data-tone', 'err');
-        resultEl.appendChild(errP);
-        return;
-      }
-      if (!pChk.ok || !bChk.ok) {
-        const errP = el(doc, 'p', 'sdz-note sst-fb', !pChk.ok ? pChk.msg : bChk.msg);
-        errP.setAttribute('data-tone', 'err');
-        resultEl.appendChild(errP);
-        return;
-      }
-      const total = fmtWon(uVal * qVal);
-      const unitTxt = fmtWon(uVal);
-      const qtyTxt = fmtWon(qVal);
-      const brandTxt = bChk.val || '솔리오 예시 상호';
-      const sumEl = el(doc, 'strong', '', `예상 합계 금액 ${total}원 (단가 ${unitTxt}원, 수량 ${qtyTxt}개)`);
-      const sampleEl = el(
-        doc,
-        'p',
-        'sdz-note',
-        `안녕하세요. ${brandTxt}입니다. ${pChk.val} ${qtyTxt}개 기준 예상 금액은 ${total}원이며 개당 기준 단가는 ${unitTxt}원입니다. 세금, 할인, 배송비, 납기 조건은 별도 확인 후 안내해 드리겠습니다.`,
-      );
-      const noteEl = el(doc, 'p', 'sdz-note sst-fb', COPY.sum_note);
-      resultEl.appendChild(sumEl);
-      resultEl.appendChild(sampleEl);
-      resultEl.appendChild(noteEl);
-    };
-
-    [fProd.inp, fUnit.inp, fQty.inp, fBrand.inp].forEach((inp) => {
-      ['input', 'change'].forEach((ev) => inp.addEventListener(ev, invalidate));
-    });
-    runBtn.addEventListener('click', computeTrial);
-    computeTrial();
-
-    trialStamp = st.stamp;
-    trialRoot = box;
-    trialInputs = [fProd.inp, fUnit.inp, fQty.inp, fBrand.inp];
-    trialRunBtn = runBtn;
-  }
-
   function syncTrialControls(st = readState()) {
     syncExpireNotice(st);
     const dis = !st.active || !canShowTrial(st);
@@ -593,285 +473,6 @@ export function createOutcome({ doc, api, get, onSurveyExpire } = {}) {
         if (inp) inp.disabled = dis;
       });
     }
-  }
-
-  function buildPaidPanel(st) {
-    const fj = st.firstJob || {};
-    const initBrand = pickSafeText64(fj.brand);
-    const initProd = pickSafeText64(fj.product);
-    const rawProdTrim = typeof fj.product === 'string' ? fj.product.trim() : '';
-    const initTarget = cleanServerText(fj.target);
-    const initIndustry = cleanServerText(fj.industry);
-    const rawPriceClean = typeof fj.price === 'number' && Number.isFinite(fj.price)
-      ? String(fj.price)
-      : typeof fj.price === 'string'
-        ? stripBrokenSurrogates(fj.price.replace(INVIS_G, ' ')).trim()
-        : '';
-    const rawPriceLabel = rawPriceClean.length > 64
-      ? `${cleanServerText(rawPriceClean)}…`
-      : rawPriceClean;
-    const autoUnit = parseSingleWonPrice(fj.price);
-
-    const myEpoch = ++paidEpoch;
-    const myKey = makePaidKey(st);
-    const box = el(doc, 'div', 'sst-box');
-    box.setAttribute('data-outcome', 'paid');
-
-    const head = el(doc, 'div', 'sst-line');
-    head.appendChild(el(doc, 'strong', '', COPY.paid_title));
-    head.appendChild(el(doc, 'p', 'sdz-note', COPY.paid_intro));
-    head.appendChild(el(doc, 'p', 'sdz-note', COPY.paid_guard));
-    head.appendChild(el(doc, 'p', 'sdz-note', COPY.paid_missing));
-    head.appendChild(
-      el(
-        doc,
-        'p',
-        'sdz-note',
-        `사업 정보 기준 업종은 ${initIndustry || MISSING}, 주요 고객층은 ${initTarget || MISSING}, 등록 가격은 ${rawPriceLabel || MISSING}입니다.`,
-      ),
-    );
-    const reuseP = el(doc, 'p', 'sdz-note sst-fb', formatReuseLine(st.days));
-    head.appendChild(reuseP);
-    if (!initProd) {
-      const prodHint = el(
-        doc,
-        'p',
-        'sdz-note sst-fb',
-        rawProdTrim
-          ? (rawProdTrim.length > 64
-              ? '등록된 상품명이 64자를 넘어 잘라서 자동 채우지 않았습니다. 사용할 상품명(64자 이내)을 직접 입력해 다시 생성해 주세요.'
-              : '등록된 상품명에 줄바꿈이나 제어 문자가 있어 자동 채우지 않았습니다. 사용할 상품명(64자 이내)을 직접 입력해 다시 생성해 주세요.')
-          : '등록된 상품명이 없어 상품명 칸을 비워 두었습니다. 사용할 상품명(64자 이내)을 직접 입력해 다시 생성해 주세요.',
-      );
-      head.appendChild(prodHint);
-    }
-    if (autoUnit === null) {
-      const priceHint = el(
-        doc,
-        'p',
-        'sdz-note sst-fb',
-        rawPriceLabel
-          ? '등록 가격이 협의 또는 범위형이거나 단일 원화 정가로 확인되지 않아 단가 칸을 비워 두었습니다. 원 단위 정수 단가를 직접 입력해 다시 생성해 주세요.'
-          : '등록된 단가 정보가 없어 단가 칸을 비워 두었습니다. 원 단위 정수 단가를 직접 입력해 다시 생성해 주세요.',
-      );
-      head.appendChild(priceHint);
-    }
-    box.appendChild(head);
-
-    const grid = el(doc, 'div', 'sst-grid');
-    const fProd = makeField(COPY.prod_label, COPY.prod_help, 64, false, 'data-job-product', initProd);
-    const fUnit = makeField(COPY.unit_label, COPY.unit_help, 0, true, 'data-job-unit', autoUnit !== null ? String(autoUnit) : '');
-    const fQty = makeField(COPY.qty_label, COPY.qty_help, 0, true, 'data-job-qty', '');
-    const fBrand = makeField(COPY.brand_label, COPY.brand_help, 64, false, 'data-job-brand', initBrand);
-    grid.appendChild(fProd.wrap);
-    grid.appendChild(fUnit.wrap);
-    grid.appendChild(fQty.wrap);
-    grid.appendChild(fBrand.wrap);
-    box.appendChild(grid);
-
-    const act = el(doc, 'div', 'sst-act');
-    const row = el(doc, 'div', 'sdz-actions');
-    const runBtn = el(doc, 'button', 'sdz-btn sdz-main', '초안 다시 생성');
-    runBtn.type = 'button';
-    runBtn.setAttribute('type', 'button');
-    runBtn.setAttribute('data-job-run', '');
-    row.appendChild(runBtn);
-    act.appendChild(row);
-
-    const hintEl = el(doc, 'p', 'sdz-note sst-fb', '');
-    hintEl.hidden = true;
-    act.appendChild(hintEl);
-    box.appendChild(act);
-
-    const resultEl = el(doc, 'div', 'sst-act');
-    resultEl.setAttribute('data-job-result', '');
-    resultEl.setAttribute('role', 'status');
-    resultEl.setAttribute('aria-live', 'polite');
-    box.appendChild(resultEl);
-
-    const renderDraftCards = (drafts) => {
-      const seq = ++paidDraftSeq;
-      clearNode(resultEl);
-      resultEl.hidden = false;
-      paidCopyBtns = [];
-      const sumLine = el(doc, 'strong', '', `예상 합계 금액 ${drafts.sum}원`);
-      resultEl.appendChild(sumLine);
-      const items = [
-        ['quote', '견적 초안', drafts.quote, '견적 복사'],
-        ['reply', '고객 답장 초안', drafts.reply, '고객 답장 복사'],
-        ['intro', '상품 소개 초안', drafts.intro, '소개 글 복사'],
-      ];
-      items.forEach(([kind, title, bodyText, btnLabel]) => {
-        const card = el(doc, 'div', 'sst-draft');
-        card.appendChild(el(doc, 'strong', '', title));
-        const bodyNode = el(doc, 'textarea', 'sdz-note sst-draft-body', bodyText);
-        bodyNode.value = bodyText;
-        bodyNode.readOnly = true;
-        bodyNode.rows = 1;
-        bodyNode.setAttribute?.('rows', '1');
-        bodyNode.setAttribute?.('readonly', '');
-        bodyNode.setAttribute?.('aria-label', title);
-        bodyNode.setAttribute?.('style', 'user-select:text;-webkit-user-select:text;field-sizing:content;min-height:1.5em;resize:vertical');
-        if (bodyNode.style && typeof bodyNode.style === 'object') {
-          bodyNode.style.userSelect = 'text';
-          bodyNode.style.webkitUserSelect = 'text';
-          bodyNode.style.fieldSizing = 'content';
-          bodyNode.style.minHeight = '1.5em';
-          bodyNode.style.resize = 'vertical';
-        }
-        card.appendChild(bodyNode);
-        const bRow = el(doc, 'div', 'sdz-actions');
-        const cBtn = el(doc, 'button', 'sdz-btn', btnLabel);
-        cBtn.type = 'button';
-        cBtn.setAttribute('type', 'button');
-        cBtn.setAttribute('data-job-copy', kind);
-        const fb = el(doc, 'p', 'sdz-note sst-fb', '');
-        fb.hidden = true;
-        const selectBody = () => {
-          if (bodyNode.value !== bodyText) bodyNode.value = bodyText;
-          try {
-            bodyNode.focus?.();
-          } catch {}
-          let selected = false;
-          try {
-            if (typeof bodyNode.select === 'function') {
-              bodyNode.select();
-              selected = true;
-            }
-            if (typeof bodyNode.setSelectionRange === 'function') {
-              bodyNode.setSelectionRange(0, bodyText.length);
-              selected = true;
-            }
-          } catch {}
-          if (!selected) {
-            try {
-              const win = doc.defaultView || globalThis;
-              const sel = doc.getSelection?.() || win?.getSelection?.();
-              if (sel && typeof doc.createRange === 'function' && typeof sel.removeAllRanges === 'function' && typeof sel.addRange === 'function') {
-                const range = doc.createRange();
-                if (typeof range.selectNodeContents === 'function') {
-                  range.selectNodeContents(bodyNode);
-                  sel.removeAllRanges();
-                  sel.addRange(range);
-                }
-              }
-            } catch {}
-          }
-        };
-        cBtn.addEventListener('click', async () => {
-          const cur = readState();
-          if (myEpoch !== paidEpoch || seq !== paidDraftSeq || !box.parentNode || box.isConnected === false || !cur.active || !canShowPaid(cur) || makePaidKey(cur) !== myKey) {
-            sync();
-            return;
-          }
-          selectBody();
-          const hasExec = typeof doc.execCommand === 'function';
-          let ok = false;
-          if (hasExec) {
-            try {
-              ok = doc.execCommand('copy') === true;
-            } catch {
-              ok = false;
-            }
-          }
-          const clip = !ok
-            ? (globalThis.navigator?.clipboard?.writeText
-                ? globalThis.navigator.clipboard
-                : doc.defaultView?.navigator?.clipboard?.writeText
-                  ? doc.defaultView.navigator.clipboard
-                  : null)
-            : null;
-          if (!ok && clip) {
-            try {
-              await clip.writeText(bodyText);
-              ok = true;
-            } catch {
-              ok = false;
-            }
-          }
-          if (myEpoch !== paidEpoch || seq !== paidDraftSeq || !box.parentNode || box.isConnected === false) return;
-          const after = readState();
-          if (!after.active || !canShowPaid(after) || makePaidKey(after) !== myKey) {
-            sync();
-            return;
-          }
-          if (!ok) selectBody();
-          fb.hidden = false;
-          fb.setAttribute('data-tone', ok ? 'ok' : 'err');
-          fb.textContent = ok
-            ? '초안을 복사했습니다. 전달하기 전에 빠진 내용과 조건을 꼭 확인해 주세요.'
-            : !hasExec && !clip
-              ? '클립보드 복사를 사용할 수 없습니다. 선택된 초안 문구를 Ctrl+C 또는 Command+C로 복사해 주세요.'
-              : '클립보드 복사에 실패했습니다. 선택된 초안 문구를 Ctrl+C 또는 Command+C로 복사해 주세요.';
-        });
-        bRow.appendChild(cBtn);
-        card.appendChild(bRow);
-        card.appendChild(fb);
-        paidCopyBtns.push(cBtn);
-        resultEl.appendChild(card);
-      });
-      resultEl.appendChild(el(doc, 'p', 'sdz-note sst-fb', COPY.sum_note));
-      syncPaidControls();
-    };
-
-    const invalidatePaid = () => {
-      paidDraftSeq += 1;
-      paidCopyBtns = [];
-      clearNode(resultEl);
-      resultEl.hidden = true;
-      hintEl.hidden = false;
-      hintEl.textContent = '입력값이 수정되어 이전 초안을 비웠습니다. 초안 다시 생성 단추를 눌러 최신 문구를 확인해 주세요.';
-    };
-
-    const runPaid = () => {
-      const cur = readState();
-      if (!cur.active || !canShowPaid(cur) || makePaidKey(cur) !== myKey) {
-        sync();
-        return;
-      }
-      hintEl.hidden = true;
-      hintEl.textContent = '';
-      const pChk = checkNameInput(fProd.inp.value, false);
-      const bChk = checkNameInput(fBrand.inp.value, true);
-      const uVal = parseStrictInt(fUnit.inp.value, 1000000000);
-      const qVal = parseStrictInt(fQty.inp.value, 1000);
-      setInvalid(fProd.inp, !pChk.ok);
-      setInvalid(fBrand.inp, !bChk.ok);
-      setInvalid(fUnit.inp, uVal === null);
-      setInvalid(fQty.inp, qVal === null);
-      if (uVal === null || qVal === null) {
-        paidDraftSeq += 1;
-        paidCopyBtns = [];
-        clearNode(resultEl);
-        resultEl.hidden = false;
-        const errP = el(doc, 'p', 'sdz-note sst-fb', COPY.range_err);
-        errP.setAttribute('data-tone', 'err');
-        resultEl.appendChild(errP);
-        return;
-      }
-      if (!pChk.ok || !bChk.ok) {
-        paidDraftSeq += 1;
-        paidCopyBtns = [];
-        clearNode(resultEl);
-        resultEl.hidden = false;
-        const errP = el(doc, 'p', 'sdz-note sst-fb', !pChk.ok ? pChk.msg : bChk.msg);
-        errP.setAttribute('data-tone', 'err');
-        resultEl.appendChild(errP);
-        return;
-      }
-      renderDraftCards(composeDrafts({ brand: bChk.val, product: pChk.val, unit: uVal, qty: qVal }));
-    };
-
-    [fProd.inp, fUnit.inp, fQty.inp, fBrand.inp].forEach((inp) => {
-      ['input', 'change'].forEach((ev) => inp.addEventListener(ev, invalidatePaid));
-    });
-    runBtn.addEventListener('click', runPaid);
-
-    paidKey = myKey;
-    paidRoot = box;
-    paidReuseEl = reuseP;
-    paidControls = [fProd.inp, fUnit.inp, fQty.inp, fBrand.inp, runBtn];
-    renderDraftCards(composeDrafts({ brand: initBrand, product: initProd, unit: autoUnit, qty: null }));
   }
 
   function setSurveyNote(tone, text) {
@@ -1078,7 +679,7 @@ export function createOutcome({ doc, api, get, onSurveyExpire } = {}) {
 
       let res;
       try {
-        res = await api.run({
+        res = await runner({
           action: 'feedback',
           stamp: reqStamp,
           version: reqVer,
@@ -1284,38 +885,15 @@ export function createOutcome({ doc, api, get, onSurveyExpire } = {}) {
   }
 
   function mountTrial(container) {
-    const st = readState();
-    if (!container || !canShowTrial(st)) {
-      destroyTrial();
-      return;
-    }
     ensureStyle();
-    if (!trialRoot || trialStamp !== st.stamp) {
-      destroyTrial();
-      buildTrialPanel(st);
-    }
-    syncTrialControls(st);
-    detachNode(trialRoot);
-    container.appendChild(trialRoot);
+    syncExpireNotice();
+    trialDesk.mount(container);
   }
 
   function mountPaid(container) {
-    const st = readState();
-    if (!container || !canShowPaid(st)) {
-      destroyPaid();
-      return;
-    }
     ensureStyle();
-    const nextKey = makePaidKey(st);
-    if (!paidRoot || paidKey !== nextKey) {
-      destroyPaid();
-      buildPaidPanel(st);
-    } else if (paidReuseEl) {
-      paidReuseEl.textContent = formatReuseLine(st.days);
-    }
-    syncPaidControls(st);
-    detachNode(paidRoot);
-    container.appendChild(paidRoot);
+    syncExpireNotice();
+    paidDesk.mount(container);
   }
 
   function mountSurvey(container) {
@@ -1345,18 +923,9 @@ export function createOutcome({ doc, api, get, onSurveyExpire } = {}) {
       reset();
       return;
     }
-    if (trialRoot) {
-      if (!canShowTrial(st) || trialStamp !== st.stamp) destroyTrial();
-      else syncTrialControls(st);
-    }
-    if (paidRoot) {
-      if (!canShowPaid(st) || paidKey !== makePaidKey(st)) {
-        destroyPaid();
-      } else {
-        if (paidReuseEl) paidReuseEl.textContent = formatReuseLine(st.days);
-        syncPaidControls(st);
-      }
-    }
+    syncExpireNotice(st);
+    trialDesk.sync();
+    paidDesk.sync();
     if (surveyRoot) {
       if (!canShowSurvey(st) || surveyKey !== makeSurveyKey(st)) {
         destroySurvey();
@@ -1370,8 +939,8 @@ export function createOutcome({ doc, api, get, onSurveyExpire } = {}) {
   }
 
   function reset() {
-    destroyTrial();
-    destroyPaid();
+    trialDesk.reset();
+    paidDesk.reset();
     destroySurvey();
     submittedMap.clear();
     skippedSet.clear();
@@ -1384,6 +953,7 @@ export function createOutcome({ doc, api, get, onSurveyExpire } = {}) {
     mountSurvey,
     sync,
     clearPaid: destroyPaid,
+    onErased: () => paidDesk.onErased(),
     reset,
     dispose: reset,
   };

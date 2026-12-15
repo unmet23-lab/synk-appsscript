@@ -1,6 +1,7 @@
 import { createOpportunity } from './solio-opportunity-view.mjs';
 import { createCare } from './solio-care-view.mjs';
 import { createOutcome } from './solio-outcome-view.mjs';
+import { createSetupImport, createEraseDesk } from './solio-practice-view.mjs';
 
 const SURVEY_DAYS = [0, 7, 30, -1];
 
@@ -240,13 +241,218 @@ export function createStarter({ doc, api, get, reload } = {}) {
   const WORK_MUTATION_OPS = new Set(['save', 'remove', 'delete', 'import', 'restore', 'recover']);
   const readInfo = () => (typeof get === 'function' ? get() || {} : {});
   let surveySyncSeq = 0;
-  const canUseOpp = (info = readInfo()) => Boolean(info.stamp && info.stamp === curStamp && !syncingReload && data?.phase === 'paid' && !data?.needsSetup && info.version === dataVersion);
+  const ACCOUNT_LOSS_CODES = new Set([
+    'SIGN_IN_REQUIRED',
+    'LOGIN',
+    'ACCOUNT_CHANGED',
+    'ACCOUNT_MISMATCH',
+    'ACCOUNT_REQUIRED',
+    'ACCOUNT_INVALID',
+    'ACCOUNT_EXPIRED',
+    'ACCOUNT_NOT_FOUND',
+    'NO_ACCOUNT',
+    'GENERATION_CHANGED',
+    'GENERATION_MISMATCH',
+    'UNAUTHENTICATED',
+    'UNAUTHORIZED',
+    'NOT_AUTHENTICATED',
+    'LOGIN_REQUIRED',
+    'INVALID_SESSION',
+    'INVALID_STAMP',
+    'USER_CHANGED',
+    'USER_MISMATCH',
+  ]);
+  const PERM_LOSS_CODES = new Set([
+    'NOT_READY',
+    'FORBIDDEN',
+    'PERMISSION_DENIED',
+    'ACCESS_DENIED',
+    'NOT_AUTHORIZED',
+    'NOT_PAID',
+    'PAID_REQUIRED',
+    'PAYMENT_REQUIRED',
+    'UNPAID',
+    'PLAN_REQUIRED',
+    'PLAN_CHANGED',
+    'PLAN_MISMATCH',
+    'NO_ENTITLEMENT',
+    'SETUP_REQUIRED',
+    'NEEDS_SETUP',
+    'NOT_SETUP',
+    'SETUP_INCOMPLETE',
+    'PHASE_CHANGED',
+    'PHASE_MISMATCH',
+    'INVALID_PHASE',
+  ]);
+  const VERSION_LOSS_CODES = new Set([
+    'VERSION_MISMATCH',
+    'VERSION_CHANGED',
+    'VERSION_CONFLICT',
+    'VERSION_EXPIRED',
+    'VERSION_INVALID',
+    'INVALID_VERSION',
+    'STALE_VERSION',
+    'OUTDATED_VERSION',
+    'PROFILE_CHANGED',
+    'PROFILE_MISMATCH',
+    'BUSINESS_INFO_CHANGED',
+    'BUSINESS_CHANGED',
+  ]);
+  let invalidGen = null;
+  const isInvalidSession = (info = readInfo()) => {
+    if (!invalidGen) return false;
+    if (!info.stamp || !curStamp || curStamp !== invalidGen.stamp || info.stamp !== invalidGen.stamp || data !== null) {
+      invalidGen = null;
+      return false;
+    }
+    if (!invalidGen.account && info.version !== invalidGen.version) {
+      invalidGen = null;
+      return false;
+    }
+    return true;
+  };
+  const isAuthed = (info = readInfo()) => Boolean(info.stamp && info.stamp === curStamp && !isInvalidSession(info));
+  const readLossKind = (res) => {
+    if (!res || res.ok) return '';
+    const raw = typeof res.code === 'string'
+      ? res.code
+      : typeof res.errorCode === 'string'
+        ? res.errorCode
+        : typeof res.reason === 'string'
+          ? res.reason
+          : typeof res.error?.code === 'string'
+            ? res.error.code
+            : typeof res.error === 'string' && /^[A-Za-z0-9_:-]+$/.test(res.error.trim())
+              ? res.error
+              : '';
+    const code = raw.trim().toUpperCase();
+    if (
+      res.status === 401 ||
+      ACCOUNT_LOSS_CODES.has(code) ||
+      /^(ACCOUNT|AUTH|SESSION|STAMP)(_[A-Z0-9]+)*_(CHANGED|MISMATCH|EXPIRED|INVALID|REQUIRED|LOST)$/.test(code)
+    ) {
+      return 'account';
+    }
+    if (
+      res.status === 403 ||
+      PERM_LOSS_CODES.has(code) ||
+      /^(ENTITLEMENT|PERMISSION|SUBSCRIPTION)(_[A-Z0-9]+)*_(REQUIRED|DENIED|LOST|EXPIRED|INVALID|CHANGED|MISMATCH)$/.test(code)
+    ) {
+      return 'perm';
+    }
+    if (
+      !code.startsWith('TERMS_') &&
+      (VERSION_LOSS_CODES.has(code) || /(^|_)VERSION_(MISMATCH|CHANGED|CONFLICT|EXPIRED|INVALID|OUTDATED|STALE)$/.test(code))
+    ) {
+      return 'version';
+    }
+    return '';
+  };
+  const dropInvalidGeneration = (res, lossKind, callEpoch, callData, reqStamp, reqVersion) => {
+    if (!lossKind || !curStamp || !reqStamp || curStamp !== reqStamp) return;
+    if (epoch !== callEpoch && (data === null || data !== callData)) return;
+    const info = readInfo();
+    if (
+      lossKind === 'version' &&
+      info?.stamp === curStamp &&
+      Number.isSafeInteger(info.version) &&
+      Number.isSafeInteger(reqVersion) &&
+      info.version > reqVersion
+    ) {
+      return;
+    }
+    if (
+      lossKind === 'version' &&
+      data !== null &&
+      dataVersion !== undefined &&
+      info.stamp === curStamp &&
+      info.version === dataVersion &&
+      (reqVersion === undefined ? data !== callData : dataVersion !== reqVersion)
+    ) {
+      return;
+    }
+    if (
+      lossKind === 'perm' &&
+      data !== null &&
+      data !== callData &&
+      data.phase === 'paid' &&
+      !data.needsSetup &&
+      info.stamp === curStamp &&
+      info.version === dataVersion
+    ) {
+      return;
+    }
+    const keepStamp = curStamp;
+    const targetVer = reqVersion !== undefined ? reqVersion : info.version;
+    wipeSession();
+    curStamp = keepStamp;
+    const blockAll = lossKind === 'account' || lossKind === 'perm';
+    invalidGen = { stamp: keepStamp, account: blockAll, version: targetVer };
+    if (info.stamp === keepStamp && (blockAll || info.version === targetVer)) {
+      fetched = true;
+      attemptedVersion = info.version;
+    }
+    const msg = typeof res?.message === 'string'
+      ? res.message.trim()
+      : typeof res?.error?.message === 'string'
+        ? res.error.message.trim()
+        : '';
+    loadErr = msg || '계정 또는 사업 정보가 변경되었습니다. 다시 확인해 주세요.';
+    btns = {};
+    fbs = {};
+    if (bodyEl) clearNode(bodyEl);
+    if (root) paint();
+  };
+  const childApi = {
+    ...api,
+    async run(req) {
+      const callStamp = curStamp;
+      const callEpoch = epoch;
+      const callVersion = dataVersion;
+      const callData = data;
+      let parsedPayload = null;
+      if (typeof req?.payload === 'string') {
+        try {
+          parsedPayload = JSON.parse(req.payload);
+        } catch {
+          parsedPayload = null;
+        }
+      } else if (req?.payload && typeof req.payload === 'object') {
+        parsedPayload = req.payload;
+      }
+      const reqStamp = typeof req?.stamp === 'string'
+        ? req.stamp
+        : typeof parsedPayload?.stamp === 'string'
+          ? parsedPayload.stamp
+          : callStamp;
+      const reqVersion = req?.version !== undefined
+        ? req.version
+        : parsedPayload?.version !== undefined
+          ? parsedPayload.version
+          : callVersion;
+      try {
+        const res = await api.run(req);
+        const lossKind = readLossKind(res);
+        if (lossKind) {
+          dropInvalidGeneration(res, lossKind, callEpoch, callData, reqStamp, reqVersion);
+        }
+        return res;
+      } catch (err) {
+        const lossKind = readLossKind(err);
+        if (lossKind) {
+          dropInvalidGeneration(err, lossKind, callEpoch, callData, reqStamp, reqVersion);
+        }
+        throw err;
+      }
+    },
+  };
+  const canUseOpp = (info = readInfo()) => Boolean(isAuthed(info) && !syncingReload && data?.phase === 'paid' && !data?.needsSetup && info.version === dataVersion);
   const care = createCare({
     doc,
-    api,
+    api: childApi,
     get: () => {
       const info = readInfo();
-      const authed = Boolean(info.stamp && info.stamp === curStamp);
+      const authed = isAuthed(info);
       const versionMatch = Boolean(authed && !syncingReload && info.version === dataVersion);
       const canReport = canUseOpp(info);
       const jobReady = Boolean(versionMatch && canReport && data?.firstJob && data?.firstJobVersion === info.version);
@@ -273,10 +479,10 @@ export function createStarter({ doc, api, get, reload } = {}) {
   });
   const outcome = createOutcome({
     doc,
-    api,
+    api: childApi,
     get: () => {
       const info = readInfo();
-      const authed = Boolean(info.stamp && info.stamp === curStamp);
+      const authed = isAuthed(info);
       const versionMatch = Boolean(authed && !syncingReload && info.version === dataVersion);
       const jobReady = Boolean(versionMatch && canUseOpp(info) && data?.firstJob && data?.firstJobVersion === info.version);
       return {
@@ -321,10 +527,49 @@ export function createStarter({ doc, api, get, reload } = {}) {
       return true;
     },
   });
+  const setupImport = createSetupImport({
+    doc,
+    api: childApi,
+    get: () => {
+      const info = readInfo();
+      const authed = isAuthed(info);
+      return {
+        stamp: authed ? info.stamp : '',
+        version: info.version,
+        active: Boolean(authed && info.active),
+        needsSetup: Boolean(authed && data?.phase === 'paid' && data?.needsSetup),
+        locked: Boolean(busyAction || syncingReload || info.dirty || info.busy),
+      };
+    },
+    getInputs: () => inputs,
+  });
+  const eraseDesk = createEraseDesk({
+    doc,
+    api: childApi,
+    get: () => {
+      const info = readInfo();
+      const authed = isAuthed(info);
+      const phase = authed && data ? data.phase : '';
+      const allowed = Boolean(
+        authed &&
+        !syncingReload,
+      );
+      return {
+        stamp: allowed ? info.stamp : '',
+        version: info.version,
+        active: Boolean(allowed && info.active),
+        visible: allowed,
+        locked: Boolean(busyAction || polling || syncingReload),
+      };
+    },
+    onErased: () => {
+      outcome.onErased?.();
+    },
+  });
   const oppApi = {
-    ...api,
+    ...childApi,
     async run(req) {
-      const res = await api.run(req);
+      const res = await childApi.run(req);
       if (res?.ok && req?.action === 'work') {
         let op = '';
         if (typeof req.payload === 'string') {
@@ -461,6 +706,8 @@ export function createStarter({ doc, api, get, reload } = {}) {
     } else {
       opp.sync();
     }
+    setupImport.sync();
+    eraseDesk.sync();
     care.sync();
     outcome.sync();
     if (info.busy) queueBusyCheck();
@@ -1345,6 +1592,7 @@ export function createStarter({ doc, api, get, reload } = {}) {
       return;
     }
     delete notes.setup;
+    setupImport.reset();
     syncingReload = true;
     const setupJob = res.firstJob && typeof res.firstJob === 'object' && !Array.isArray(res.firstJob) ? { ...res.firstJob } : { ...profile };
     Object.values(inputs).forEach((inp) => { inp.value = ''; });
@@ -1555,6 +1803,7 @@ export function createStarter({ doc, api, get, reload } = {}) {
 
   function finishPaint(info) {
     outcome.mountSurvey(bodyEl);
+    eraseDesk.mount(bodyEl);
     care.mount(bodyEl);
     syncControls(info);
   }
@@ -1597,6 +1846,8 @@ export function createStarter({ doc, api, get, reload } = {}) {
     clearNode(bodyEl);
 
     if (!info.stamp) {
+      setupImport.reset();
+      eraseDesk.reset();
       opp.dispose();
       care.reset();
       outcome.reset();
@@ -1777,6 +2028,7 @@ export function createStarter({ doc, api, get, reload } = {}) {
         const sIntro = el(doc, 'div', 'sst-box');
         sIntro.appendChild(el(doc, 'p', 'sdz-note', `${COPY.setup_intro} ${COPY.reuse_flow}`));
         bodyEl.appendChild(sIntro);
+        setupImport.mount(bodyEl);
         const oldAct = setupBox.querySelector?.('.sst-setup-act');
         if (oldAct) setupBox.removeChild(oldAct);
         const act = makeAction('setup', '초기 사업 정보 확정', true, onSetup);
@@ -1784,6 +2036,7 @@ export function createStarter({ doc, api, get, reload } = {}) {
         setupBox.appendChild(act);
         bodyEl.appendChild(setupBox);
       } else {
+        setupImport.detach();
         const pInfo = el(doc, 'div', 'sst-box');
         pInfo.appendChild(el(doc, 'p', 'sdz-note', `${COPY.preserve} 기존 사업 정보를 그대로 사용하며, 정보 수정은 바로 아래 원래 편집 화면에서 진행해 주세요. ${COPY.below}`));
         pInfo.appendChild(el(doc, 'p', 'sdz-note', COPY.reuse_flow));
@@ -1824,6 +2077,8 @@ export function createStarter({ doc, api, get, reload } = {}) {
   function wipeSession() {
     lastErrKey = '';
     surveySyncSeq += 1;
+    setupImport.reset();
+    eraseDesk.reset();
     outcome.reset();
     opp.dispose();
     care.reset();
