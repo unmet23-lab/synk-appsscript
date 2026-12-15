@@ -1668,12 +1668,12 @@
         "feet": 2381
       },
       "shotLabels": {
-        "context": "서울 스케이트 플라자 · 실버 캔"
+        "context": "하얀 돌 테라스 · 은빛 캔"
       },
       "shotTags": {
         "context": [
           "food",
-          "sports"
+          "travel"
         ],
         "look-1": [
           "fashion",
@@ -1836,7 +1836,7 @@
         "feet": 2450
       },
       "shotLabels": {
-        "context": "블루아워 석조 미술관 · 유리 향수병"
+        "context": "빛이 비껴드는 벽 앞 · 유리 향수병"
       },
       "shotTags": {
         "context": [
@@ -1892,11 +1892,11 @@
         "feet": 2338
       },
       "shotLabels": {
-        "context": "블루아워 콘크리트 벽면 · 무선 오디오"
+        "context": "콘크리트 복도 · 선글라스"
       },
       "shotTags": {
         "context": [
-          "tech",
+          "fashion",
           "ent"
         ],
         "look-1": [

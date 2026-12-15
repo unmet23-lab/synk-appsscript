@@ -12,13 +12,13 @@ export const KINDS=Object.freeze([
   // 업종마다 남긴 작품이 있으면 그 작품 그림을 두고(기업 도담중공업 — 진열 정본 docs/마케팅/PULSE_포트폴리오_제작준비_20261012/진열), 없으면 모델의 예시 장면을 둔다(2026-11-26 내린 작품의 그림 다섯을 바꿈).
   // 11-12: shotShape는 업종 그림의 꼴(tall 세로 9:16 · wide 가로 16:9 · scene 모델 장면 사진 폭 960). 늘리지 않고 꼴대로 놓는다 — 작품 그림은 큰 판이 없고(작품 원본 720p),
   // 모델 장면 사진은 의뢰서 큰 칸에서만 큰 판(srcset)으로 채운다(스크린 · 광고 틀에서는 꼴대로).
-  // 12-09 2팀 + 솔로 3인 체제: 예시 장면은 지금 내놓는 출연진(RIVET · NOCTIN · 전속 솔로 모델)만 쓴다. 퇴역한 세린 · 미아 · 소이는 쓰지 않는다.
-  {id:'food',label:k('음료 · 식품'),note:k('먹고 마시는 제품'),shot:shot('f15'),shotShape:'scene',who:k('예시 장면 · 보니 · 미드나잇 보브와 실버 헤드폰의 서울 데이 레이브 막내'),group:'product'},
+  // 12-15 2팀 + 솔로 2인 체제: 예시 장면은 지금 내놓는 출연진(RIVET · NOCTIN · 전속 솔로 모델)만 쓴다. 퇴역한 출연진은 예전 의뢰에서만 읽는다.
+  {id:'food',label:k('음료 · 식품'),note:k('먹고 마시는 제품'),shot:shot('f08'),shotShape:'scene',who:k('예시 장면 · 윤슬 · 검은 단발의 RIVET 멤버'),group:'product'},
   {id:'beauty',label:k('화장품 · 뷰티'),note:k('스킨케어, 색조, 뷰티 기기'),shot:shot('f12'),shotShape:'scene',who:k('예시 장면 · 카린 · 아이스 백금발과 크롬 실버의 데이 레이브 냉미녀 리더'),group:'product'},
   {id:'fashion',label:k('패션 · 잡화'),note:k('옷, 가방, 신발, 액세서리'),shot:shot('m08'),shotShape:'scene',who:k('예시 장면 · 시우 · 눈 밑 매력점이 돋보이는 감성 장발 솔로 모델'),group:'wear'},
   {id:'living',label:k('생활용품 · 가전'),note:k('집과 일상에서 쓰는 물건'),shot:shot('m07'),shotShape:'scene',who:k('예시 장면 · 노아 · 햇살 같은 밝은 혼혈 솔로 모델'),group:'product'},
   {id:'app',label:k('앱 · 웹 서비스'),note:k('화면으로 쓰는 서비스'),shot:shot('m14'),shotShape:'scene',who:k('예시 장면 · 도하 · 림리스 실버 사각 안경과 모듈러 신스의 긱시크 테크노 프로듀서'),group:'app'},
-  {id:'place',label:k('매장 · 공간 · 서비스'),note:k('찾아오거나 예약하는 곳'),shot:shot('f08'),shotShape:'scene',who:k('예시 장면 · 윤슬 · 시크하고 맑은 칼단발 솔로 모델'),group:'place'},
+  {id:'place',label:k('매장 · 공간 · 서비스'),note:k('찾아오거나 예약하는 곳'),shot:shot('m11'),shotShape:'scene',who:k('예시 장면 · 태혁 · 해 질 무렵의 테라스'),group:'place'},
   {id:'brand',label:k('브랜드 · 기업 전체'),note:k('제품 하나가 아니라 회사 이야기'),shot:'./assets/films/dodam-heavy-poster-v1.webp',shotShape:'wide',who:k('「이 아이를 보냅니다」 도담중공업 · 가상 브랜드로 만든 자체 작품'),group:'brand'},
 ]);
 export const CHANNELS=Object.freeze([
@@ -135,7 +135,7 @@ export const WIN=Object.freeze([
   {id:'story',label:k('이야기로 여운을'),note:k('끝까지 보게 하고, 끝에서 마음이 움직여요.'),cap:k('「이 아이를 보냅니다」 도담중공업 · 가상 브랜드로 만든 자체 작품'),poster:'./assets/request/w-dodam.webp',film:'./assets/request/film-dodam.mp4',kind:k('1분 1초 · 16:9'),ratio:'16:9'},
   {id:'impact',label:k('한 장면의 임팩트로'),note:k('한 번 보면 잊히지 않는 그림 하나로 이겨요.'),cap:k('「다리가 기억하는 것」 · 공모전 당선작'),poster:'./assets/request/w-seoullo.webp',film:'./assets/request/film-seoullo.mp4',kind:k('단편 애니메이션 · 2분 58초'),ratio:'16:9'},
   // 셋째 길 「웃음」(11-13 의뢰서 탭). 남긴 작품에 웃음으로 이기는 편이 없어 영상 없이 모델의 예시 장면을 둔다(2026-11-26).
-  {id:'laugh',label:k('웃음으로 퍼지게'),note:k('보다가 웃고, 친구에게 보내고 싶어져요.'),cap:k('보니 · 4차원 막내'),poster:shot('f15'),film:'',kind:k('예시 장면'),ratio:'9:16'},
+  {id:'laugh',label:k('웃음으로 퍼지게'),note:k('보다가 웃고, 친구에게 보내고 싶어져요.'),cap:k('노아 · 유쾌한 웃음 장면'),poster:shot('m07'),film:'',kind:k('예시 장면'),ratio:'9:16'},
 ]);
 // 얼마나 과감하게(11-13). 고르지 않으면 저희가 제안한다. 무엇을 고르든 제품 사실과 피할 말은 지킨다. ID는 서버 pulse-requests.mjs BOLDS와 같다.
 export const BOLD=Object.freeze([
@@ -165,8 +165,8 @@ export const REFERENCE_POINTS=Object.freeze([k('전개 · 구성'),k('색감 · 
 // 모델 추천: 캐스팅북 명세(roster-v2.json의 tagline · fits)에서 옮긴 한 줄과 업종이다.
 export const MODEL_LINES=Object.freeze({
   M03:{line:k('동네 특이한 형'),fits:['app','food','living']},
-  // 12-09 전속 솔로 모델(윤슬 · 노아 · 시우)의 한 줄은 확정 문구다. 퇴역한 F09 · F10 · F11 · M09 · M10은 예전 방이 읽도록 줄을 그대로 둔다.
-  F08:{line:k('시크하고 맑은 칼단발 솔로 모델'),fits:['food','fashion','app','place','beauty','brand']},
+  // 12-15 전속 솔로 모델(노아 · 시우)의 한 줄은 확정 문구다. 퇴역한 F09 · F10 · F11 · F15 · M09 · M10은 예전 방이 읽도록 줄을 그대로 둔다.
+  F08:{line:k('검은 단발의 RIVET 멤버'),fits:['food','fashion','app','place','beauty','brand']},
   F09:{line:k('실버 라벤더빛 몽환 오팔 페어리'),fits:['beauty','fashion','living']},
   F10:{line:k('햇살 머금은 혼혈 하이틴 보컬'),fits:['food','fashion','beauty','place']},
   F11:{line:k('브레이드 포인트의 힙한 막내 댄서'),fits:['app','food','fashion']},
@@ -176,11 +176,11 @@ export const MODEL_LINES=Object.freeze({
   M10:{line:k('뿔테 안경 천재 작곡가'),fits:['app','food','fashion']},
   F12:{line:k('아이스 백금발과 크롬 실버의 데이 레이브 냉미녀 리더'),fits:['fashion','beauty','brand']},
   F13:{line:k('칠흑 생머리와 캣아이의 130 BPM 데이 레이브 센터'),fits:['fashion','beauty','brand']},
-  F14:{line:k('칠흑 울프컷과 화이트 윈드브레이커의 스트리트 래퍼'),fits:['fashion','food','app']},
+  F14:{line:k('짧은 검은 머리와 흰 재킷, 시원하고 중성적인 인상'),fits:['fashion','food','app']},
   F15:{line:k('미드나잇 보브와 실버 헤드폰의 서울 데이 레이브 막내'),fits:['food','fashion','app','living','place']},
   M11:{line:k('웨트 칠흑 장발과 블랙 롱코트의 베를린 테크노 리더'),fits:['fashion','brand','beauty','place']},
-  M12:{line:k('애쉬 블론드 웨이브와 헤이즐 눈빛의 하이패션 비주얼 센터'),fits:['beauty','fashion','brand','food','living']},
-  M13:{line:k('아이스 플래티넘 크롭과 오프화이트 블루종의 테크노 퍼포머'),fits:['fashion','app','beauty']},
+  M12:{line:k('고급스럽고 세련된 하이패션 비주얼 센터'),fits:['beauty','fashion','brand','food','living']},
+  M13:{line:k('시크하고 개성 있는 테크노 퍼포머'),fits:['fashion','app','beauty']},
   M14:{line:k('림리스 실버 사각 안경과 모듈러 신스의 긱시크 테크노 프로듀서'),fits:['app','brand','fashion']},
   // 12-08 오리지널 캐릭터 5종: 한 줄은 카탈로그 설명과 같은 확정 문구다.
   IP01:{line:k('따뜻한 코랄 펠트 정령, 친근하고 포근한 무드'),fits:['living','food','brand','place']},
@@ -189,13 +189,13 @@ export const MODEL_LINES=Object.freeze({
   IP04:{line:k('포근한 유자빛 니트 요정, 웰니스와 감성 리빙 무드'),fits:['living','beauty','food']},
   IP05:{line:k('스틸 블루 우주복 탐험가, IT와 가전 테크 무드'),fits:['app','brand','living']},
 });
-// 모델 단계의 첫 판: 제작사가 업종마다 고른 넷(12-09 2팀 + 솔로 3인 체제 — 아이돌 RIVET · NOCTIN, 전속 솔로 모델 윤슬 · 노아 · 시우, 오리지널 캐릭터 IP01~IP05).
-// 대표 기반 모델 M03과 퇴역한 다섯 명(F09 · F10 · F11 · M09 · M10)은 새 의뢰에 내놓지 않는다. 넷 모두 그 업종이 fits에 든 사람이다.
+// 모델 단계의 첫 판: 제작사가 업종마다 고른 넷(12-15 2팀 + 솔로 2인 체제 — 아이돌 RIVET · NOCTIN, 전속 솔로 모델 노아 · 시우, 오리지널 캐릭터 IP01~IP05).
+// 대표 기반 모델 M03과 퇴역한 여섯 명(F09 · F10 · F11 · F15 · M09 · M10)은 새 의뢰에 내놓지 않는다. 넷 모두 그 업종이 fits에 든 사람이다.
 export const MODEL_PICKS=Object.freeze({
   beauty:['F12','M12','M08','IP04'],
-  food:['F08','M07','F15','IP03'],
+  food:['F08','M07','F14','IP03'],
   fashion:['F12','M11','F14','M13'],
-  living:['M07','IP01','IP04','F15'],
+  living:['M07','IP01','IP04','M12'],
   app:['IP02','IP05','M14','F14'],
   place:['F08','M11','IP03','IP01'],
   brand:['F12','M11','IP01','IP02'],

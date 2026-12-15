@@ -341,6 +341,52 @@ const 정적SUIT = () => fs.readdirSync(정본폴더)
 let 정본서체 = null;
 const 정본인가 = (buf) => (정본서체 ||= [브랜드폰트.woff2(), ...정적SUIT()]).some((정본) => buf.equals(정본));
 
+// /prompts/는 빌드가 페이지에 쓰인 문자만 남기고 같은 판의 바이트 수와 해시를 기록한다.
+// 다른 지면, 외부 스타일시트, 경로가 다른 파일에는 이 절대 주소를 허용하지 않는다.
+const 프롬프트지면 = 'docs/마케팅/맞춤도구/dist/prompts/index.html';
+const 프롬프트서체 = 'assets/SUIT-subset.woff2';
+const 프롬프트주소 = '/prompts/' + 프롬프트서체;
+function 기록과같나(기록, 바이트) {
+  return 기록?.bytes === 바이트.length && 기록.sha256 === require('node:crypto').createHash('sha256').update(바이트).digest('hex');
+}
+function 서체안이름검사(b) {
+  if (b.length < 48 || b.toString('ascii', 0, 4) !== 'wOF2' || b.readUInt32BE(8) !== b.length) return false;
+  // WOFF2의 표 목록을 지나 Brotli로 압축한 바이트에서 원본의 PostScript 이름을 확인한다.
+  let i = 48;
+  const 크기 = () => {
+    for (let k = 0; k < 5; k++) if (!(b.readUInt8(i++) & 128)) return;
+    throw Error('잘못된 WOFF2 길이');
+  };
+  try {
+    for (let t = 0; t < b.readUInt16BE(12); t++) {
+      const flags = b.readUInt8(i++), tag = flags & 63;
+      if (tag === 63) i += 4;
+      크기();
+      if ((flags >> 6) !== (tag === 10 || tag === 11 ? 3 : 0)) 크기();
+    }
+    const data = require('node:zlib').brotliDecompressSync(b.subarray(i, i + b.readUInt32BE(20)), { maxOutputLength: 4 * 1024 * 1024 });
+    return data.includes(Buffer.from('SUITVariable-Thin', 'utf16le').swap16());
+  } catch { return false; }
+}
+function 프롬프트빌드인가(html, font, manifest) {
+  if (manifest?.tool !== 'prompts' || manifest.path !== '/prompts/' || !manifest.files) return false;
+  const page = manifest.files['index.html'];
+  return (기록과같나(page, Buffer.from(html)) || 기록과같나(page, Buffer.from(html.replace(/\r\n/g, '\n'))))
+    && 기록과같나(manifest.files[프롬프트서체], font) && 서체안이름검사(font);
+}
+
+test('프롬프트 빌드의 한글 서체는 페이지와 함께 기록한 SUIT 파일만 인정한다', () => {
+  const dir = path.dirname(path.join(루트, 프롬프트지면));
+  const manifest = JSON.parse(fs.readFileSync(dir + '.manifest.json', 'utf8'));
+  const html = fs.readFileSync(path.join(dir, 'index.html'), 'utf8');
+  const font = fs.readFileSync(path.join(dir, 프롬프트서체));
+  assert.ok(프롬프트빌드인가(html, font, manifest));
+  assert.ok(!프롬프트빌드인가(html + '다른 화면', font, manifest));
+  assert.ok(!프롬프트빌드인가(html, font.subarray(0, -1), manifest));
+  assert.ok(!프롬프트빌드인가(html, font, {...manifest, path: '/다른-주소/'}));
+  assert.ok(!서체안이름검사(fs.readFileSync(path.join(dir, 'assets/InterTight-500.woff2'))));
+});
+
 /** 저장소(경계) 안의 상대 경로면 그 절대 경로(있든 없든), 아니면 null — data:·https:·`//`·`/` 로 시작하는 주소는 상대 경로가 아니다. */
 function 안쪽경로(기준, url, 경계) {
   if (/^(?:[a-z][a-z0-9+.-]*:|\/)/i.test(url)) return null;
@@ -397,6 +443,14 @@ function 잰다(파일, 경계 = 루트) {
         const 데이터 = url.match(/^data:font\/woff2[^,]*;base64,(.+)$/i);
         if (데이터) {                                                                 // ⓑ (지면 안의 data URI 는 ⓐ 가 이미 셌다)
           if (정본인가(Buffer.from(데이터[1], 'base64'))) 실음 = true;
+          continue;
+        }
+        if (url === 프롬프트주소 && 글 === html && path.resolve(파일) === path.resolve(경계, 프롬프트지면)) {
+          const manifest = 폴더 + '.manifest.json';
+          const file = path.join(폴더, 프롬프트서체);
+          const hasManifest = 적기(manifest, 있는파일(manifest));
+          if (적기(file, 있는파일(file)) && hasManifest &&
+              프롬프트빌드인가(html, fs.readFileSync(file), JSON.parse(fs.readFileSync(manifest, 'utf8')))) 실음 = true;
           continue;
         }
         const 서체 = 별칭 ? 홈주소(url, 'fonts/SUIT.woff2') : 안쪽경로(기준, url, 경계);

@@ -106,7 +106,7 @@ export const CASTING_MODELS = Object.freeze([
     id: 'F14', name: '루이', gender: '여', description: k('힙한 · 개성 있는 · 강렬한'), // i18n-skip
     image: './assets/casting/f14.webp',
     hairLabels: [k('기본 · 칠흑 숏 울프컷'), k('웨트 올백 숏컷'), k('차콜 비니 숏컷')],
-    photos: photos('f14', [k('화이트 본디드 재킷 · 생지 와이드 데님(시그니처)'), k('슬레이트 후드집업 · 로우 데님(일상)')], k('서울 스케이트 플라자 · 실버 캔')),
+    photos: photos('f14', [k('화이트 본디드 재킷 · 생지 와이드 데님(시그니처)'), k('슬레이트 후드집업 · 로우 데님(일상)')], k('하얀 돌 테라스 · 은빛 캔')),
   },
   {
     id: 'F15', name: '보니', gender: '여', description: k('발랄한 · 개성 있는 · 친근한'), // i18n-skip
@@ -123,14 +123,14 @@ export const CASTING_MODELS = Object.freeze([
   {
     id: 'M12', name: '카일', gender: '남', description: k('고급스러운 · 신비로운 · 세련된'), // i18n-skip
     image: './assets/casting/m12.webp',
-    hairLabels: [k('기본 · 아이스 플래티넘 숏 크롭'), k('플래티넘 마이크로 텍스처 크롭'), k('슬릭 업 플래티넘 하이패션')],
-    photos: photos('m12', [k('초크 아이보리 카프스킨 블루종(시그니처)'), k('미드나잇 울 롱코트 · 펄 터틀넥(하이패션)')], k('블루아워 석조 미술관 · 유리 향수병')),
+    hairLabels: [k('기본 · 아이스 플래티넘 숏 크롭'), k('브러시드 백 하이패션'), k('내추럴 에어리 웨이브 펌')],
+    photos: photos('m12', [k('초크 아이보리 카프스킨 블루종(시그니처)'), k('미드나잇 울 롱코트 · 펄 터틀넥(하이패션)')], k('빛이 비껴드는 벽 앞 · 유리 향수병')),
   },
   {
     id: 'M13', name: '제이든', gender: '남', description: k('시크한 · 개성 있는 · 날카로운'), // i18n-skip
     image: './assets/casting/m13.webp',
-    hairLabels: [k('기본 · 칠흑 텍스처 숏컷'), k('웨트 브러시드 백 하이패션'), k('내추럴 웨이브 가르마 컷')],
-    photos: photos('m13', [k('슬레이트 스톰케이프 블레이저 코트(시그니처)'), k('차콜 테크니컬 트렌치 코트(스테이지)')], k('블루아워 콘크리트 벽면 · 무선 오디오')),
+    hairLabels: [k('기본 · 칠흑 텍스처 숏컷'), k('플래티넘 마이크로 뱅 크롭'), k('슬릭 업 하이패션 크롭')],
+    photos: photos('m13', [k('슬레이트 스톰케이프 블레이저 코트(시그니처)'), k('차콜 테크니컬 트렌치 코트(스테이지)')], k('콘크리트 복도 · 선글라스')),
   },
   {
     id: 'M14', name: '도하', gender: '남', description: k('지적인 · 차분한 · 세련된'), // i18n-skip

@@ -236,10 +236,10 @@ test('every kind offers four hand-picked models who fit that kind, and the whole
     for(const id of picks){assert.ok(ACTIVE_ROSTER_MODELS.some(model=>model.id===id),id);assert.ok(MODEL_LINES[id].fits.includes(kind.id),`${id} fits ${kind.id}`);}
   }
   const flow=read('request-flow.mjs');
-  // 전체 출연진은 탭 셋 가운데 하나를 누르면 바로 보인다(12-09 2팀 + 솔로 3인): 아이돌 탭은 두 팀 여덟 명과 그 아래 펼친 전속 솔로 모델 세 명, 캐릭터는 다섯 종 전부. 접는 칸은 없다.
+  // 전체 출연진은 탭 셋 가운데 하나를 누르면 바로 보인다(12-15 2팀 + 솔로 2인): 아이돌 탭은 두 팀 여덟 명과 그 아래 펼친 전속 솔로 모델 두 명, 캐릭터는 다섯 종 전부. 접는 칸은 없다.
   assert.ok(flow.includes("monSwap(castStage(a,{tab:castTab},ctx))"));
   assert.ok(flow.includes("${IDOL_TEAMS.map(team=>castTeam(a,team)).join('')}"),'both teams');
-  assert.ok(flow.includes("${ACTIVE_SOLO_MODELS.map(item=>castTile(a,item,fitOf(a,item))).join('')}"),'the three solo models, open under the teams');
+  assert.ok(flow.includes("${ACTIVE_SOLO_MODELS.map(item=>castTile(a,item,fitOf(a,item))).join('')}"),'the two solo models, open under the teams');
   assert.doesNotMatch(flow,/moreidols|data-cast-extra|MORE_IDOLS|LESS_IDOLS|extraTeamOn/,'no fold left');
   assert.ok(flow.includes("${ORIGINAL_CHARACTERS.map(item=>castTile(a,item,fitOf(a,item))).join('')}"),'all five characters');
   assert.equal(IDOL_TEAMS.flatMap(team=>team.members).length+ACTIVE_SOLO_MODELS.length+ORIGINAL_CHARACTERS.length,ACTIVE_ROSTER_MODELS.length);
@@ -388,7 +388,7 @@ test('the model proposal corridor centres the proposed original character, marks
   assert.ok(css.includes('.sx-hall-strip>img.is-char-img{object-position:56% 48%}'));
   for(const [id,pos] of [['IP01','59% 50%'],['IP02','60% 48%'],['IP03','59% 48%'],['IP04','50% 48%'],['IP05','60% 48%']])
     assert.ok(css.includes(`.sx-hall-strip[data-hall-id="${id}"]>img.is-char-img{object-position:${pos}}`),`${id} vertical strip focal point`);
-  // 멈춘 복도(의뢰서 쓰기 · 모델 없는 방)도 현행 출연진(F12 중심, 아이돌 16 + 캐릭터 5)으로 통일되고 예전 일반 모델은 서지 않는다.
+  // 멈춘 복도(의뢰서 쓰기 · 모델 없는 방)도 현행 출연진(F12 중심, 아이돌 8 + 솔로 2 + 캐릭터 5)으로 통일되고 예전 일반 모델은 서지 않는다.
   const writing=projectView({mode:'customer',tab:'overview',live:{},project:{id:'p2',title:'오미톡',stage:'received',versions:[],studio:{assets:[],scenes:[],request:{number:'P-2',status:'writing',answers:{...emptyAnswers(),models:[]},files:[],asks:[],notes:[],rounds:[]},strategy:{data:{}}}}});
   const stoppedFirst=writing.match(/<div class="sx-hall" data-hall data-first="(\d+)" data-hall-key="stopped"/)?.[1];
   assert.ok(stoppedFirst,'stopped hall renders');
