@@ -87,7 +87,7 @@
       ],
       "보이는초": [
         4.15,
-        4.0,
+        4,
         4.2,
         3.9
       ],
@@ -153,8 +153,8 @@
       "보이는초": [
         4.15,
         1.7,
-        4.0,
-        2.0,
+        4,
+        2,
         4.2,
         1.55,
         1.7,
@@ -170,20 +170,20 @@
   "lang": "es",
   "font": "'Inter Tight', 'SUIT', sans-serif",
   "lineH": 1.12,
-  "head": "",
+  "head": "En el taxi",
   "headSize": 54,
   "headList": [
-    "",
-    "",
-    "",
-    ""
+    "①Residencia",
+    "②Mongolia",
+    "③No hablo bien",
+    "④Pare aquí"
   ],
   "listSize": 44,
-  "dorm": "",
-  "dormSize": 54,
+  "dorm": "Residencia",
+  "dormSize": 50,
   "tops": [
-    "",
-    ""
+    "De regreso…",
+    "¡Ahora sí lo dice en serio!"
   ],
   "topSizes": [
     56,
@@ -196,43 +196,66 @@
     "yeo-gi-seo se-wo ju-se-yo!"
   ],
   "readSizes": [
-    56,
-    56,
+    54,
     50,
-    56
+    50,
+    50
   ],
   "means": [
-    "",
-    "",
-    "",
-    "",
-    "",
-    "",
-    "",
-    "",
-    "",
-    "",
-    "",
-    ""
+    "A la residencia, por favor.",
+    "¿De dónde es?",
+    "¡Vengo de Mongolia!",
+    "¡Órale!\n¡Habla muy bien!",
+    "¡Todavía no hablo bien!",
+    "¡¿Eh?! ¡La residencia…!",
+    "¿Hace mucho frío allá?",
+    "¡Pare aquí, por favor!",
+    "¡Uy, ya nos pasamos!",
+    "¡Pare aquí, por favor!",
+    "¡De veras habla bien!",
+    "¡Todavía no hablo bien!"
   ],
   "meanSizes": [
-    54,
+    50,
     54,
     54,
     52,
     54,
-    56,
     54,
-    56,
-    56,
-    56,
-    50,
-    54
+    54,
+    54,
+    54,
+    54,
+    46,
+    42
   ],
-  "coverAt": 1.5,
-  "hello": "",
-  "helloName": "",
-  "helloRead": "",
-  "helloVo": "",
-  "helloSec": 1
+  "coverAt": 2.9,
+  "hello": "¡Taeksi,",
+  "helloName": "멕시코!",
+  "helloRead": "mek-si-ko",
+  "helloVo": "택시, 멕시코!",
+  "helloSec": 1.4,
+  "_원문": {
+    "hello": "택시 — 이 편의 낱말",
+    "head": "택시에서",
+    "headList.0": "① 기숙사",
+    "headList.1": "② 몽골",
+    "headList.2": "③ 잘 못해요",
+    "headList.3": "④ 여기서 세워 주세요",
+    "dorm": "기숙사",
+    "tops.0": "돌아가는 길…",
+    "tops.1": "이번엔 진심으로 말한다!",
+    "means.0": "기숙사로 가 주세요.",
+    "means.1": "어디서 왔어요?",
+    "means.2": "몽골에서 왔어요!",
+    "means.3": "우와!\n아주 잘하네요!(한국말을)",
+    "means.4": "아직 잘 못해요!",
+    "means.5": "어?! 기숙사…!",
+    "means.6": "거기(몽골)는 많이 추워요?",
+    "means.7": "여기서 세워 주세요!",
+    "means.8": "아이고, 지나쳤네!",
+    "means.9": "여기서 세워 주세요!",
+    "means.10": "정말로 잘하네요!(한국말을)",
+    "means.11": "아직 잘 못해요!"
+  }
 }
