@@ -139,6 +139,27 @@ function 받기판() {
   return { pc, put, 옵션, done: () => fs.rmSync(dir, { recursive: true, force: true }) };
 }
 
+test('Muse 조사 세 가지를 실제 목록으로 내보내고 PC에서 기존 이름과 수집 출처를 함께 읽는다', async () => {
+  const { 내보내기 } = await 부르기('lib/내보내기.mjs');
+  const { 목록읽기 } = await 부르기('lib/목록.mjs');
+  const 일들 = 목록읽기().filter((j) => j.export === 'radar-json' && j.lane === 'muse');
+  assert.equal(일들.length, 3);
+  const t = 받기판();
+  try {
+    const opt = t.옵션();
+    for (const j of 일들) {
+      const slot = new Date('2026-12-16T' + j.schedule.times[0] + ':00+09:00').toISOString();
+      내보내기(path.dirname(opt.원격뿌리), { job: j.id, section: j.section, who: j.who, slot, status: 'ok', text: '수집', cards: [브리프()] }, j);
+    }
+    assert.equal((await 받기(opt)).코드, 0);
+    for (const j of 일들) {
+      const 이름 = '서버_' + j.id + '-' + j.schedule.times[0].replace(':', '') + '.json';
+      const v = JSON.parse(글(path.join(opt.레이더뿌리, '2026-12-16', 이름)));
+      assert.deepEqual([v.job, v.finder, v.answer.cards.length], [j.id, 'muse', 1]);
+    }
+  } finally { t.done(); }
+});
+
 test('받기: exports/radar/는 .tmp/레이더 자리로 서버_를 붙여 받고, 꼴이 틀린 레이더 JSON은 BAD_JSON으로 두지 않으며, 다시 돌려도 더 받지 않는다', async () => {
   const t = 받기판();
   try {
