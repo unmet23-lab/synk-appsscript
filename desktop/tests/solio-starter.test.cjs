@@ -20,13 +20,14 @@ async function client(t){
   const server={ok:true,test:true,price:490000,phase:'paid',
     days:[0,7,30].map(day=>({day,date:'2026-12-15',due:true,done:false}))};
   const f={server,auth,canon,calls,opened,beforeToken:null,beforeReply:null};
-  const starter=createSolioStarter({getAuthState,canon,
+  const starter=createSolioStarter({getAuthState,canon,userData,
     getAccessToken:async()=>{await f.beforeToken?.();return 'only-test-token'},
     openExternal:async url=>{opened.push(url)},
     fetcher:async(url,args)=>{
       assert(url.startsWith('https://workspace.synk.im/api/native/solio/starter/'));
       assert.equal(args.headers.Authorization,'Bearer only-test-token');assert.equal(args.credentials,'omit');assert.equal(args.redirect,'error');
       calls.push(JSON.parse(args.body));await f.beforeReply?.();
+      if(f.response)return f.response();
       return Response.json(server);
     }});
   const s=await canon.snapshot();
@@ -118,4 +119,79 @@ test('fixed practice link and explicit per-order consent on refunds and replacem
   assert.equal((await f.run('reorder',{orderRef,...accept})).ok,true);
   assert.deepEqual(f.calls.at(-1),{account:f.auth.account.synk_user_id,orderRef,...accept});
   assert.equal(f.opened.at(-1),'https://synk.im/shift/solio/checkout/#'+ticket);
+});
+
+test('feedback follows the same account, order and day without forwarding profile or text',async t=>{
+  const f=await client(t),orderRef='8'.repeat(64);
+  Object.assign(f.server,{surveyDay:0,orderRef});
+  const answer={day:0,rating:3,reason:'setup',used:false,consent:true,orderRef};
+  const setup=await f.run('setup',{profile});
+  assert.equal(setup.surveyDay,0);
+  assert.deepEqual(setup.firstJob,{...profile,price:'38,000원'});
+  assert.equal((await f.run('feedback',answer)).code,'VERSION_CONFLICT');
+  const submit=patch=>f.run('feedback',{version:1,...answer,...patch});
+  assert.equal((await submit({consent:false})).code,'VALUE');
+  assert.equal((await submit({question:'free'})).code,'VALUE');
+  assert.equal(f.calls.length,1);
+  Object.assign(f.server,{submitted:true,day:0});
+  assert.deepEqual(await submit(),{ok:true,submitted:true,orderRef,day:0});
+  assert.deepEqual(f.calls.at(-1),{...answer,account:f.auth.account.synk_user_id});
+  assert.equal((await submit({day:7})).code,'UNAVAILABLE');
+  Object.assign(f.server,{surveyAnswered:[0],surveyDay:7});
+  assert.deepEqual((await f.run('state',{version:1})).surveyAnswered,[0]);
+  for(const bad of [[0,0],[7],[-1],['0'],[0,7,30,31]]){
+    f.server.surveyAnswered=bad;
+    assert.equal((await f.run('state',{version:1})).surveyAnswered,undefined);
+  }
+  f.beforeReply=()=>{f.auth.sessionGeneration++};
+  assert.equal((await submit()).code,'ACCOUNT_CHANGED');
+});
+
+test('previous setup never generates a first job for an unpaid, held, cancelled or refunded order',async t=>{
+  const f=await client(t),orderRef='8'.repeat(64);
+  Object.assign(f.server,{orderRef});
+  assert.equal((await f.run('setup',{profile})).ok,true);
+  for(const phase of ['pending','hold','cancelled']){
+    Object.assign(f.server,{phase});
+    assert.equal((await f.run('state',{version:1})).firstJob,undefined);
+  }
+  Object.assign(f.server,{phase:'paid',refundReceipt:'invalid',surveyAnswered:[-1]});
+  const invalid=await f.run('state',{version:1});
+  assert.equal(invalid.firstJob,undefined);
+  assert.equal(invalid.surveyAnswered,undefined);
+  Object.assign(f.server,{refundReceipt:'a'.repeat(24),refundStatus:'processing'});
+  const again=await f.run('refund',{orderRef,confirm:true,version:1});
+  assert.deepEqual(again.surveyAnswered,[-1]);
+  assert.equal(again.firstJob,undefined);
+});
+
+test('only a read-only care report gets one more attempt after a temporary read failure',async t=>{
+  const f=await client(t),orderRef='5'.repeat(64);
+  f.server.orderRef=orderRef;
+  await f.run('setup',{profile});
+  const read=()=>f.run('care',{orderRef,version:1});
+  let reads=0;
+  f.response=()=>++reads===1?Response.json({}, {status:500}):Response.json(f.server);
+  assert((await read()).care);
+  assert.equal(reads,3); // failure, fresh read and final order verification
+  reads=0;
+  f.response=()=>{reads++;return Response.json({}, {status:500})};
+  assert.equal((await read()).code,'UNAVAILABLE');
+  assert.equal(reads,2);
+  reads=0;
+  assert.equal((await f.run('refund',{orderRef,confirm:true,version:1})).code,'UNAVAILABLE');
+  assert.equal(reads,1);
+  f.response=()=>{setTimeout(()=>{f.auth.sessionGeneration++},30);return Response.json({}, {status:500})};
+  assert.equal((await read()).code,'ACCOUNT_CHANGED');
+});
+test('the refund survey belongs to the receipt and propagates an expiry rejection',async t=>{
+  const f=await client(t),orderRef='9'.repeat(64);
+  Object.assign(f.server,{orderRef,refundReceipt:'8'.repeat(24),refundStatus:'received',surveyDay:-1});
+  const answer={day:-1,orderRef,consent:true,used:false,rating:2,reason:'error'};
+  assert.equal((await f.run('state')).surveyDay,-1);
+  assert.equal((await f.run('refund',{orderRef,confirm:true})).surveyDay,-1);
+  f.response=()=>Response.json({ok:false,code:'EXPIRED'},{status:409});
+  assert.equal((await f.run('feedback',answer)).code,'EXPIRED');
+  f.response=()=>Response.json({ok:true,submitted:true,orderRef,day:-1});
+  assert.equal((await f.run('feedback',answer)).submitted,true);
 });

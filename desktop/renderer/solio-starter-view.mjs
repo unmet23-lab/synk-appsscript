@@ -1,5 +1,22 @@
 import { createOpportunity } from './solio-opportunity-view.mjs';
 import { createCare } from './solio-care-view.mjs';
+import { createOutcome } from './solio-outcome-view.mjs';
+
+const SURVEY_DAYS = [0, 7, 30, -1];
+
+function parseSurveyDay(raw) {
+  return typeof raw === 'number' && Number.isInteger(raw) && (raw === 0 || raw === 7 || raw === 30 || raw === -1) ? raw : null;
+}
+
+function parseSurveyAnswered(raw) {
+  if (!Array.isArray(raw)) return [];
+  const seen = new Set();
+  raw.forEach((item) => {
+    const day = parseSurveyDay(item);
+    if (day !== null) seen.add(day);
+  });
+  return SURVEY_DAYS.filter((day) => seen.has(day));
+}
 
 const COPY = {
   product: '솔리오 AI 업무 환경 세팅은 한 번 490,000원이며 월 결제가 없습니다. 로그인한 사업 정보 화면에서 바로 신청할 수 있습니다.',
@@ -212,27 +229,96 @@ export function createStarter({ doc, api, get, reload } = {}) {
   let fetched = false, syncingReload = false, retryPending = false, busySyncQueued = false, consent = false, termsVersion = '', termsNotice = '';
   let refundConsent = false, reorderConsent = false;
   let paintedPhase = '', paintedTest = false, paintedReceipt = '', paintedRequestedAt = 0, paintedRefundStatus = '', oppMounted = false, painting = false;
-  let notes = {}, btns = {}, fbs = {}, inputs = {};
+  let notes = {}, btns = {}, fbs = {}, inputs = {}, lastErrKey = '';
+  const pickErr = () => {
+    if (loadErr) return { key: 'state', text: loadErr };
+    if (lastErrKey && notes[lastErrKey]?.tone === 'err' && notes[lastErrKey]?.text) return { key: lastErrKey, text: notes[lastErrKey].text };
+    const k = Object.keys(notes).find((x) => notes[x]?.tone === 'err' && notes[x]?.text);
+    return k ? { key: k, text: notes[k].text } : { key: '', text: '' };
+  };
 
   const WORK_MUTATION_OPS = new Set(['save', 'remove', 'delete', 'import', 'restore', 'recover']);
   const readInfo = () => (typeof get === 'function' ? get() || {} : {});
-  const canUseOpp = (info = readInfo()) => Boolean(info.stamp && info.stamp === curStamp && data?.phase === 'paid' && !data?.needsSetup && (syncingReload || info.version === dataVersion));
+  let surveySyncSeq = 0;
+  const canUseOpp = (info = readInfo()) => Boolean(info.stamp && info.stamp === curStamp && !syncingReload && data?.phase === 'paid' && !data?.needsSetup && info.version === dataVersion);
   const care = createCare({
     doc,
     api,
     get: () => {
       const info = readInfo();
       const authed = Boolean(info.stamp && info.stamp === curStamp);
+      const versionMatch = Boolean(authed && !syncingReload && info.version === dataVersion);
       const canReport = canUseOpp(info);
+      const jobReady = Boolean(versionMatch && canReport && data?.firstJob && data?.firstJobVersion === info.version);
       return {
         stamp: authed ? info.stamp : '',
         version: info.version,
         active: Boolean(authed && info.active),
         canReport,
+        canUseJob: jobReady,
+        firstJob: jobReady ? data.firstJob : null,
         syncing: Boolean(syncingReload || busyAction === 'state'),
         orderRef: authed ? parseOrderRef(data?.orderRef) : '',
         phase: authed && data ? data.phase : '',
+        needsSetup: Boolean(authed && data?.phase === 'paid' && data?.needsSetup),
+        refundReceipt: authed && data ? (data.refundReceipt || '') : '',
+        refundStatus: authed && data ? (data.refundStatus || '') : '',
+        canReorder: Boolean(authed && canReorderNow(data)),
+        termsReady: Boolean(authed && parseTermsVersion(termsVersion)),
+        editing: Boolean(authed && (info.dirty || info.busy)),
+        errKey: authed ? pickErr().key : '',
+        errText: authed ? pickErr().text : '',
       };
+    },
+  });
+  const outcome = createOutcome({
+    doc,
+    api,
+    get: () => {
+      const info = readInfo();
+      const authed = Boolean(info.stamp && info.stamp === curStamp);
+      const versionMatch = Boolean(authed && !syncingReload && info.version === dataVersion);
+      const jobReady = Boolean(versionMatch && canUseOpp(info) && data?.firstJob && data?.firstJobVersion === info.version);
+      return {
+        stamp: authed ? info.stamp : '',
+        version: info.version,
+        active: Boolean(authed && info.active),
+        syncing: Boolean(syncingReload),
+        versionMatch,
+        phase: authed && data ? data.phase : '',
+        needsSetup: Boolean(authed && data?.needsSetup),
+        orderRef: authed ? parseOrderRef(data?.orderRef) : '',
+        refundReceipt: authed && data ? (data.refundReceipt || '') : '',
+        refundStatus: authed && data ? (data.refundStatus || '') : '',
+        days: authed && Array.isArray(data?.days) ? data.days : [],
+        canUseJob: jobReady,
+        firstJob: jobReady ? data.firstJob : null,
+        surveyDay: versionMatch && data ? data.surveyDay : null,
+        surveyAnswered: versionMatch && data && Array.isArray(data.surveyAnswered) ? data.surveyAnswered : [],
+        surveySyncSeq,
+      };
+    },
+    onSurveyExpire: ({ stamp, version, orderRef, surveySyncSeq: seq } = {}) => {
+      const info = readInfo();
+      const authed = Boolean(info.stamp && info.stamp === curStamp);
+      const versionMatch = Boolean(authed && !syncingReload && info.version === dataVersion);
+      if (
+        !versionMatch ||
+        !data ||
+        !stamp ||
+        info.stamp !== stamp ||
+        info.version !== version ||
+        !orderRef ||
+        parseOrderRef(data.orderRef) !== orderRef ||
+        surveySyncSeq !== seq
+      ) {
+        return false;
+      }
+      data.surveyDay = null;
+      data.surveyAnswered = [];
+      surveySyncSeq += 1;
+      setNote('state', 'info', '기간 만료 또는 주문 상태 변경으로 설문 응답이 기록되지 않았으며 설문과 이력을 닫았습니다. 다시 조회해 주세요.');
+      return true;
     },
   });
   const oppApi = {
@@ -292,6 +378,10 @@ export function createStarter({ doc, api, get, reload } = {}) {
   }
 
   function setNote(key, tone, text) {
+    const prevErr = lastErrKey;
+    if (!text) { delete notes[key]; if (lastErrKey === key) lastErrKey = ''; }
+    else { notes[key] = { tone, text }; if (tone === 'err') lastErrKey = key; else if (lastErrKey === key) lastErrKey = ''; }
+    if (!painting && root && (tone === 'err' || prevErr === key || !text)) care.sync();
     if (text) notes[key] = { tone, text };
     else delete notes[key];
     const fb = fbs[key];
@@ -372,6 +462,7 @@ export function createStarter({ doc, api, get, reload } = {}) {
       opp.sync();
     }
     care.sync();
+    outcome.sync();
     if (info.busy) queueBusyCheck();
   }
 
@@ -552,6 +643,7 @@ export function createStarter({ doc, api, get, reload } = {}) {
   }
 
   function invalidateGuide() {
+    outcome.clearPaid();
     opp.dispose();
     care.invalidateReport();
     oppMounted = false;
@@ -613,7 +705,7 @@ export function createStarter({ doc, api, get, reload } = {}) {
     }
   }
 
-  function applyState(res, info, reqVersion = info.version, keepRetry = false, isFullState = false) {
+  function applyState(res, info, reqVersion = info.version, keepRetry = false, isFullState = false, isSetupState = false) {
     const prevPhase = data?.phase;
     const prevOrderRef = data?.orderRef || '';
     const staleVersion = reqVersion !== info.version;
@@ -656,6 +748,10 @@ export function createStarter({ doc, api, get, reload } = {}) {
       clearOrderConsent();
       delete notes.order;
     }
+    if (txChanged || nextPhase !== 'paid' || !res.needsSetup) {
+      delete notes.setup;
+      if (lastErrKey === 'setup') lastErrKey = '';
+    }
     if (prevPhase !== nextPhase || nextPhase !== 'paid' || !nextOrderRef || Boolean(nextRefundReceipt)) {
       clearRefundConsent(nextPhase !== 'paid' || Boolean(nextRefundReceipt));
     }
@@ -673,7 +769,27 @@ export function createStarter({ doc, api, get, reload } = {}) {
       requestedAt: nextRequestedAt,
       refundStatus: nextRefundStatus,
       canReorder: nextCanReorder,
+      firstJob: !staleVersion && nextPhase === 'paid' && !res.needsSetup
+        ? (res.firstJob && typeof res.firstJob === 'object' && !Array.isArray(res.firstJob)
+            ? { ...res.firstJob }
+            : (!isFullState && !txChanged && res.firstJob === undefined && data?.firstJob && data?.firstJobVersion === reqVersion ? data.firstJob : null))
+        : null,
+      firstJobVersion: !staleVersion && nextPhase === 'paid' && !res.needsSetup && (
+        (res.firstJob && typeof res.firstJob === 'object' && !Array.isArray(res.firstJob)) ||
+        (!isFullState && !txChanged && res.firstJob === undefined && data?.firstJob && data?.firstJobVersion === reqVersion)
+      ) ? reqVersion : undefined,
+      surveyDay: !staleVersion
+        ? (res.surveyDay !== undefined ? parseSurveyDay(res.surveyDay) : (isFullState || txChanged || prevPhase !== nextPhase || res.refundReceipt !== undefined || res.refundStatus !== undefined ? null : (data?.surveyDay ?? null)))
+        : null,
+      surveyAnswered: !staleVersion && nextOrderRef && ['paid', 'hold', 'cancelled'].includes(nextPhase)
+        ? (isFullState || isSetupState || res.surveyAnswered !== undefined
+            ? parseSurveyAnswered(res.surveyAnswered)
+            : (txChanged || clearPrevOrder ? [] : (Array.isArray(data?.surveyAnswered) ? data.surveyAnswered : [])))
+        : [],
     };
+    if (staleVersion || isFullState || isSetupState || res.surveyAnswered !== undefined || txChanged || clearPrevOrder || !nextOrderRef || !['paid', 'hold', 'cancelled'].includes(nextPhase)) {
+      surveySyncSeq += 1;
+    }
     dataVersion = reqVersion;
     if (!staleVersion) attemptedVersion = info.version;
     loadErr = '';
@@ -778,7 +894,7 @@ export function createStarter({ doc, api, get, reload } = {}) {
           ? '이용, 취소, 환불 안내를 열었습니다. 확인 후 동의란에 체크해 진행해 주세요.'
           : '이용, 취소, 환불 안내를 열었습니다. 안내된 기준을 확인해 주세요.',
     };
-    if (typeof res.phase === 'string') applyState(res, after, reqVersion);
+    if (typeof res.phase === 'string') applyState({ ...res, surveyDay: res.surveyDay ?? null, surveyAnswered: res.surveyAnswered ?? [] }, after, reqVersion);
     else {
       updateTermsVersion(res.termsVersion, nextPhase, nextCanReorder);
       paint();
@@ -871,6 +987,14 @@ export function createStarter({ doc, api, get, reload } = {}) {
         if (res.refundStatus !== undefined) data.refundStatus = parseRefundStatus(res.refundStatus);
         else if (orderChanged || (prevReceipt && data.refundReceipt !== prevReceipt)) data.refundStatus = '';
         if (res.canReorder !== undefined) data.canReorder = data.phase === 'cancelled' && res.canReorder === true;
+        if (orderChanged || !data.orderRef) {
+          data.surveyAnswered = [];
+          surveySyncSeq += 1;
+        } else if (res.surveyAnswered !== undefined) {
+          data.surveyAnswered = parseSurveyAnswered(res.surveyAnswered);
+          surveySyncSeq += 1;
+        }
+        data.surveyDay = parseSurveyDay(res.surveyDay);
         if (!data.refundReceipt) {
           notes.refund = {
             tone: 'ok',
@@ -1195,8 +1319,14 @@ export function createStarter({ doc, api, get, reload } = {}) {
         profile[key] = raw;
       }
     }
-    const myEpoch = epoch, myStamp = cur.stamp, reqVersion = cur.version;
-    ++reqSeq;
+    const myEpoch = epoch, myStamp = cur.stamp, reqVersion = cur.version, reqOrderRef = parseOrderRef(data?.orderRef);
+    if (reqVersion !== 0) {
+      if (data && reqVersion !== dataVersion) invalidateGuide();
+      setNote('setup', 'err', mapErr('setup', 'VERSION'));
+      syncControls(cur);
+      return;
+    }
+    const mySeq = ++reqSeq;
     busyAction = 'setup';
     syncControls(cur);
     let res;
@@ -1205,7 +1335,7 @@ export function createStarter({ doc, api, get, reload } = {}) {
     } catch {
       res = { ok: false, code: 'SETUP_ERR' };
     }
-    if (myEpoch !== epoch) return;
+    if (myEpoch !== epoch || mySeq !== reqSeq) return;
     busyAction = '';
     const after = readInfo();
     if (!after.active || after.stamp !== myStamp) return;
@@ -1216,23 +1346,37 @@ export function createStarter({ doc, api, get, reload } = {}) {
     }
     delete notes.setup;
     syncingReload = true;
+    const setupJob = res.firstJob && typeof res.firstJob === 'object' && !Array.isArray(res.firstJob) ? { ...res.firstJob } : { ...profile };
     Object.values(inputs).forEach((inp) => { inp.value = ''; });
-    if (typeof res.phase === 'string') applyState({ ...res, needsSetup: Boolean(res.needsSetup) }, after, reqVersion);
+    if (typeof res.phase === 'string') applyState({ ...res, needsSetup: Boolean(res.needsSetup), surveyDay: res.surveyDay ?? null, surveyAnswered: res.surveyAnswered ?? [] }, after, reqVersion, false, false, true);
     else {
       if (res.termsVersion !== undefined) updateTermsVersion(res.termsVersion, data?.phase);
       if (data) {
         const prevReceipt = data.refundReceipt || '';
+        const prevOrder = data.orderRef || '';
         if (res.orderRef !== undefined) data.orderRef = parseOrderRef(res.orderRef);
+        const orderChanged = Boolean(prevOrder && data.orderRef !== prevOrder);
         if (res.refundReceipt !== undefined) data.refundReceipt = parseRefundReceipt(res.refundReceipt);
+        else if (orderChanged) data.refundReceipt = '';
         if (!data.refundReceipt) data.requestedAt = 0;
         else if (res.requestedAt !== undefined) data.requestedAt = parseRequestedAt(res.requestedAt);
-        else if (prevReceipt && data.refundReceipt !== prevReceipt) data.requestedAt = 0;
+        else if (orderChanged || (prevReceipt && data.refundReceipt !== prevReceipt)) data.requestedAt = 0;
         if (res.refundStatus !== undefined) data.refundStatus = parseRefundStatus(res.refundStatus);
-        else if (prevReceipt && data.refundReceipt !== prevReceipt) data.refundStatus = '';
+        else if (orderChanged || (prevReceipt && data.refundReceipt !== prevReceipt)) data.refundStatus = '';
+        if (res.surveyDay !== undefined) data.surveyDay = parseSurveyDay(res.surveyDay);
+        else if (orderChanged) data.surveyDay = null;
+        data.surveyAnswered = data.orderRef ? parseSurveyAnswered(res.surveyAnswered) : [];
+        surveySyncSeq += 1;
         data.needsSetup = false;
         paint();
       }
     }
+    if (data) {
+      data.firstJob = null;
+      data.firstJobVersion = undefined;
+    }
+    const setupOrderRef = data?.orderRef || '';
+    const sameOrderOnSave = !reqOrderRef || setupOrderRef === reqOrderRef;
     syncingReload = true;
     try {
       await reload?.();
@@ -1240,11 +1384,45 @@ export function createStarter({ doc, api, get, reload } = {}) {
       if (myEpoch === epoch) {
         syncingReload = false;
         const synced = readInfo();
-        if (synced.stamp === myStamp) {
-          if (dataVersion !== synced.version) opp.dispose();
-          dataVersion = synced.version;
-          attemptedVersion = synced.version;
-          if (root && data?.phase === 'paid' && !data.needsSetup) paint();
+        if (!synced.stamp && curStamp) {
+          curStamp = '';
+          wipeSession();
+          if (root) paint();
+        } else if (synced.stamp && synced.stamp !== myStamp) {
+          wipeSession();
+          curStamp = synced.stamp;
+          if (root) paint();
+          if (synced.active) fetchState(false);
+        } else if (synced.stamp === myStamp && mySeq === reqSeq) {
+          const validSetupSync = Boolean(
+            reqVersion === 0 &&
+            sameOrderOnSave &&
+            synced.version === 1 &&
+            data &&
+            data.phase === 'paid' &&
+            !data.needsSetup &&
+            (data.orderRef || '') === setupOrderRef,
+          );
+          if (validSetupSync) {
+            dataVersion = 1;
+            attemptedVersion = 1;
+            data.firstJob = setupJob;
+            data.firstJobVersion = 1;
+          } else {
+            dataVersion = undefined;
+            attemptedVersion = reqVersion;
+            if (data) {
+              data.firstJob = null;
+              data.firstJobVersion = undefined;
+              data.surveyDay = null;
+              data.surveyAnswered = [];
+            }
+            surveySyncSeq += 1;
+            invalidateGuide();
+          }
+          if (root) paint();
+        } else if (synced.stamp === myStamp && root) {
+          paint();
         }
       }
     }
@@ -1276,9 +1454,14 @@ export function createStarter({ doc, api, get, reload } = {}) {
       return;
     }
     delete notes[key];
-    if (typeof res.phase === 'string') applyState(res, after, reqVersion);
+    if (typeof res.phase === 'string') applyState({ ...res, surveyDay: res.surveyDay ?? null, surveyAnswered: res.surveyAnswered ?? [] }, after, reqVersion);
     else {
       if (res.termsVersion !== undefined) updateTermsVersion(res.termsVersion, data?.phase);
+      if (res.surveyDay !== undefined && data) data.surveyDay = parseSurveyDay(res.surveyDay);
+      if (res.surveyAnswered !== undefined && data) {
+        data.surveyAnswered = data.orderRef ? parseSurveyAnswered(res.surveyAnswered) : [];
+        surveySyncSeq += 1;
+      }
       item.done = true;
       paint();
     }
@@ -1371,6 +1554,7 @@ export function createStarter({ doc, api, get, reload } = {}) {
   }
 
   function finishPaint(info) {
+    outcome.mountSurvey(bodyEl);
     care.mount(bodyEl);
     syncControls(info);
   }
@@ -1415,6 +1599,7 @@ export function createStarter({ doc, api, get, reload } = {}) {
     if (!info.stamp) {
       opp.dispose();
       care.reset();
+      outcome.reset();
       badgeEl.textContent = '연결 대기';
       bodyEl.appendChild(el(doc, 'p', 'sdz-note', `로그인한 사업 정보 연결 후 세팅 상태를 확인합니다. ${COPY.below}`));
       return;
@@ -1443,6 +1628,7 @@ export function createStarter({ doc, api, get, reload } = {}) {
     appendReceiptBox();
 
     if (p === 'closed') {
+      outcome.mountTrial(bodyEl);
       bodyEl.appendChild(el(doc, 'p', 'sdz-note', COPY.sales_closed));
       bodyEl.appendChild(makeAction('state', '재조회', false, () => fetchState(true)));
       appendPracticeBox(true);
@@ -1453,6 +1639,7 @@ export function createStarter({ doc, api, get, reload } = {}) {
 
     if (p === 'offer' || p === 'pending' || p === 'failed') {
       if (p === 'offer') {
+        outcome.mountTrial(bodyEl);
         appendPracticeBox(true);
       }
       if (p === 'pending') {
@@ -1547,6 +1734,7 @@ export function createStarter({ doc, api, get, reload } = {}) {
 
     if (p === 'paid') {
       bodyEl.appendChild(el(doc, 'p', 'sdz-note', COPY.completed));
+      outcome.mountPaid(bodyEl);
       if (!data.needsSetup && canUseOpp(info)) {
         painting = true;
         const oppNode = opp.render();
@@ -1634,6 +1822,9 @@ export function createStarter({ doc, api, get, reload } = {}) {
   }
 
   function wipeSession() {
+    lastErrKey = '';
+    surveySyncSeq += 1;
+    outcome.reset();
     opp.dispose();
     care.reset();
     oppMounted = false;
@@ -1731,9 +1922,10 @@ export function createStarter({ doc, api, get, reload } = {}) {
     }
 
     if (syncingReload) {
-      dataVersion = info.version;
-      attemptedVersion = info.version;
-    } else if (!fetched) {
+      syncControls(info);
+      return root;
+    }
+    if (!fetched) {
       fetchState(false);
     } else if (data && info.version !== dataVersion) {
       invalidateGuide();

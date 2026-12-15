@@ -818,13 +818,19 @@ contextBridge.exposeInMainWorld('synkDesktop',Object.freeze({
   solioStarter:Object.freeze({run(input){
     const bad=()=>Promise.resolve({ok:false,code:'VALUE'});
     if(!input||typeof input!=='object'||typeof input.stamp!=='string'||input.stamp.length>128||
-      !Number.isSafeInteger(input.version)||input.version<0||!['state','terms','order','setup','check','work','practice','refund','reorder','care','help'].includes(input.action))return bad();
+      !Number.isSafeInteger(input.version)||input.version<0||!['state','terms','order','setup','check','work','practice','refund','reorder','care','help','feedback'].includes(input.action))return bad();
     const {action,stamp,version}=input,value={action,stamp,version};
     if(action==='help'){
       if(typeof input.question!=='string'||input.question.length>400)return bad();
       value.question=input.question;
     }
-    if(action==='refund'||action==='reorder'||action==='care'){
+    if(action==='feedback'){
+      if(input.consent!==true||typeof input.used!=='boolean'||![-1,0,7,30].includes(input.day)||
+        !Number.isInteger(input.rating)||input.rating<1||input.rating>5||
+        !['none','price','setup','fit','error','support','other'].includes(input.reason))return bad();
+      Object.assign(value,{consent:true,day:input.day,used:input.used,rating:input.rating,reason:input.reason});
+    }
+    if(action==='refund'||action==='reorder'||action==='care'||action==='feedback'){
       if(typeof input.orderRef!=='string'||!/^[0-9a-f]{64}$/.test(input.orderRef))return bad();
       value.orderRef=input.orderRef;
       if(action==='refund'){

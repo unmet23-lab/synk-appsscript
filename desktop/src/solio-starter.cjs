@@ -55,14 +55,17 @@ function createSolioStarter({getAuthState,getAccessToken,canon,openExternal,user
     const stamp=sessionStampOf(who);
     if(!stamp||stamp!==input?.stamp)return bad('ACCOUNT_CHANGED');
     const {action,version}=input;
-    if(!['state','terms','order','setup','check','work','refund','reorder','practice','help','care'].includes(action)||!Number.isSafeInteger(version)||version<0)return bad('VALUE');
+    if(!['state','terms','order','setup','check','work','refund','reorder','practice','help','care','feedback'].includes(action)||!Number.isSafeInteger(version)||version<0)return bad('VALUE');
     if(action==='work'&&(typeof input.payload!=='string'||input.payload.length>12000))return bad('VALUE');
     const ordering=action==='order'||action==='reorder';
     const followup=action==='refund'||action==='reorder';
-    const more=action==='help'?['question']:action==='care'?['orderRef']:action==='refund'?['orderRef','confirm']:action==='reorder'?['orderRef','consent','termsVersion']:action==='work'?['payload']:action==='order'?['consent','termsVersion']:action==='setup'?['profile']:action==='check'?['day']:[];
+    const survey=action==='feedback';
+    const more=survey?['orderRef','day','rating','reason','used','consent']:action==='help'?['question']:action==='care'?['orderRef']:action==='refund'?['orderRef','confirm']:action==='reorder'?['orderRef','consent','termsVersion']:action==='work'?['payload']:action==='order'?['consent','termsVersion']:action==='setup'?['profile']:action==='check'?['day']:[];
     if(!exact(input,['action','stamp','version',...more]))return bad('VALUE');
     if(action==='help')return typeof input.question==='string'&&input.question.length<=400?{ok:true,intent:care.classify(input.question)}:bad('VALUE');
-    if((followup||action==='care')&&(typeof input.orderRef!=='string'||!/^[a-f0-9]{64}$/.test(input.orderRef)))return bad('VALUE');
+    if((followup||survey||action==='care')&&(typeof input.orderRef!=='string'||!/^[a-f0-9]{64}$/.test(input.orderRef)))return bad('VALUE');
+    if(survey&&(input.consent!==true||![-1,0,7,30].includes(input.day)||typeof input.used!=='boolean'||
+      !Number.isInteger(input.rating)||input.rating<1||input.rating>5||!['none','price','setup','fit','error','support','other'].includes(input.reason)))return bad('VALUE');
     if(action==='refund'&&input.confirm!==true)return bad('CONSENT');
     if(ordering&&(input.consent!==true||typeof input.termsVersion!=='string'||!/^starter-v[1-9][0-9]{0,5}$/.test(input.termsVersion)))return bad('CONSENT');
     if(action==='check'&&![0,7,30].includes(input.day))return bad('VALUE');
@@ -75,7 +78,7 @@ function createSolioStarter({getAuthState,getAccessToken,canon,openExternal,user
       try{command=require('./solio-opportunity-model.cjs').command(input.payload)}
       catch(err){return bad(err?.code==='SECRET_DETECTED'?'SECRET_DETECTED':'VALUE')}
     }
-    const slot=action==='care'?stamp+'-care':action==='work'?stamp+(command.op==='find'?'-feed':'-work'):stamp;
+    const slot=survey?stamp+'-feedback':action==='care'?stamp+'-care':action==='work'?stamp+(command.op==='find'?'-feed':'-work'):stamp;
     if(working.has(slot))return bad('BUSY');
     working.add(slot);
     try{
@@ -87,8 +90,15 @@ function createSolioStarter({getAuthState,getAccessToken,canon,openExternal,user
       if(!stable())return bad('ACCOUNT_CHANGED');
       if(typeof token!=='string'||token.length>16384||!token||/\s/.test(token))return bad('LOGIN');
       const request={account:who.id.toLowerCase()};
-      const path=ordering||action==='check'||action==='refund'?action:'state';
-      if(followup)request.orderRef=input.orderRef;
+      const path=survey||ordering||action==='check'||action==='refund'?action:'state';
+      if(followup||survey)request.orderRef=input.orderRef;
+      if(survey){
+        const snap=await canon.snapshot();
+        if(!stable()||snap?.ok&&snap.sessionStamp!==stamp)return bad('ACCOUNT_CHANGED');
+        if(!snap?.ok)return bad('UNAVAILABLE');
+        if(snap.expectedVersion!==version)return bad('VERSION_CONFLICT');
+        Object.assign(request,{consent:true,rating:input.rating,reason:input.reason,used:input.used,day:input.day});
+      }
       if(action==='refund')request.confirm=true;
       if(ordering)Object.assign(request,{consent:true,termsVersion:input.termsVersion});
       if(action==='check')request.day=input.day;
@@ -109,18 +119,31 @@ function createSolioStarter({getAuthState,getAccessToken,canon,openExternal,user
         const code=(await response.json().catch(()=>null))?.code;
         if(!stable())return bad('ACCOUNT_CHANGED');
         if(code==='ACCOUNT_CHANGED')return bad(code);
+        if(survey&&['EXPIRED','RELOAD','CLOSED'].includes(code))return bad(code);
         if(followup&&['RELOAD','NOT_PAID','CONSENT','CLOSED'].includes(code))return bad(code);
         return bad(response.status===401||code==='LOGIN'?'LOGIN':'UNAVAILABLE');
       }
       const info=await response.json();
       if(!stable())return bad('ACCOUNT_CHANGED');
+      if(survey){
+        if(info?.ok!==true||info.submitted!==true||info.day!==input.day||info.orderRef!==input.orderRef)return bad('UNAVAILABLE');
+        return {ok:true,submitted:true,day:input.day,orderRef:input.orderRef};
+      }
       if(info?.ok!==true||!phases.has(info.phase)||info.price!==490000||typeof info.test!=='boolean')return bad('UNAVAILABLE');
       const out={ok:true,phase:info.phase,test:info.test,days:[]};
       if(typeof info.orderRef==='string'&&/^[0-9a-f]{64}$/.test(info.orderRef)){
         out.orderRef=info.orderRef;
+        if(info.phase==='paid'&&[0,7,30].includes(info.surveyDay)&&!info.refundReceipt)out.surveyDay=info.surveyDay;
+        const validReceipt=typeof info.refundReceipt==='string'&&/^[a-f0-9]{24}$/.test(info.refundReceipt);
+        if(Array.isArray(info.surveyAnswered)&&info.surveyAnswered.length<=3&&['paid','cancelled'].includes(info.phase)){
+          const allowed=validReceipt?[-1]:info.phase==='paid'&&info.refundReceipt==null?[0,7,30]:[];
+          const rounds=allowed.filter(n=>info.surveyAnswered.includes(n)&&n!==info.surveyDay);
+          if(rounds.length&&rounds.length===info.surveyAnswered.length)out.surveyAnswered=rounds;
+        }
         out.canReorder=info.phase==='cancelled'&&info.canReorder===true;
-        if(typeof info.refundReceipt==='string'&&/^[a-f0-9]{24}$/.test(info.refundReceipt)){
+        if(validReceipt){
           out.refundReceipt=info.refundReceipt;
+          if(info.surveyDay===-1&&['paid','cancelled'].includes(info.phase))out.surveyDay=-1;
           if(['received','processing','review','partial','confirmed'].includes(info.refundStatus)&&
             (info.refundStatus!=='confirmed'||info.phase==='cancelled'))out.refundStatus=info.refundStatus;
           if(Number.isSafeInteger(info.requestedAt))out.requestedAt=info.requestedAt;
@@ -133,7 +156,8 @@ function createSolioStarter({getAuthState,getAccessToken,canon,openExternal,user
       if(action==='refund'){
         if(!out.refundReceipt||out.orderRef!==input.orderRef)return bad('UNAVAILABLE');
         if(out.phase==='cancelled'||out.phase==='hold')return out;
-        return {ok:true,...(out.refundStatus?{refundStatus:out.refundStatus}:{}),orderRef:out.orderRef,refundReceipt:out.refundReceipt,requestedAt:out.requestedAt};
+        return {ok:true,...(out.surveyDay===-1?{surveyDay:-1}:{}),
+          ...(out.surveyAnswered?.includes(-1)?{surveyAnswered:[-1]}:{}),...(out.refundStatus?{refundStatus:out.refundStatus}:{}),orderRef:out.orderRef,refundReceipt:out.refundReceipt,requestedAt:out.requestedAt};
       }
       if(action==='terms'){
         const url=info.termsUrl;
@@ -189,11 +213,30 @@ function createSolioStarter({getAuthState,getAccessToken,canon,openExternal,user
           Object.entries(fields).some(([field,v])=>snap.canon?.[section]?.[field]!==v)))return bad('VERSION_CONFLICT');
       }
       out.needsSetup=snap.expectedVersion===0;
-      if(!out.needsSetup)out.guide=handoff(snap.canon,out.days);
+      if(!out.needsSetup){
+        const {identity={},essence={},audience={}}=snap.canon;
+        out.guide=handoff(snap.canon,out.days);
+        if(out.phase==='paid'&&out.orderRef&&info.refundReceipt==null){
+          const text=v=>typeof v==='string'?v.trim():'';
+          out.firstJob={brand:text(identity.brandName),industry:text(identity.industry),product:text(essence.products),
+            price:text(essence.pricing),target:text(audience.targetCustomers)};
+        }
+      }
       return out;
     }catch{return bad(stable()?'UNAVAILABLE':'ACCOUNT_CHANGED')}
     finally{working.delete(slot)}
   }
-  return Object.freeze({run});
+  // A care report is read-only. A temporary failure must not leave a
+  // permanently blank panel. Repeat the entire authenticated read at most
+  // once, including its version, order and post-read entitlement checks.
+  async function checked(input){
+    if(input?.action!=='care')return run(input);
+    const query=Object.freeze({...input,action:'care'});
+    const result=await run(query);
+    if(result?.ok||result?.code!=='UNAVAILABLE')return result;
+    await new Promise(resolve=>setTimeout(resolve,350));
+    return run(query);
+  }
+  return Object.freeze({run:checked});
 }
 module.exports={createSolioStarter};

@@ -22,7 +22,7 @@ const data=[
  ['service','컨설팅','매장 상담','예비 창업자'],
  ['general','출판업','안내 책자','동호회']
 ];
-function fakeClient(store,index,dir){
+function fakeClient(store,index,dir,mixed=false){
   const owner=randomUUID(),token=randomUUID(),origin='https://synk.im';
   const clock={at:Date.parse('2026-12-15T00:30:00Z')},now=()=>clock.at;
   const env={SOLIO_STARTER_MODE:'TEST',SOLIO_STARTER_CHANNEL_TYPE:'TEST',SOLIO_STARTER_CHANNEL_KEY:'channel-key-'+randomUUID(),
@@ -68,7 +68,7 @@ function fakeClient(store,index,dir){
   };
   const restart=()=>{routes=createSolioStarterRoutes({...options,fetcher})};
   restart();
-  const client=createSolioStarter({userData:dir,canon:{snapshot:()=>canon.snapshot(),save:async input=>{
+  const client=createSolioStarter({userData:dir,chooseFolder:async()=>dir,canon:{snapshot:()=>canon.snapshot(),save:async input=>{
     writes++;const saved=await canon.save(input);if(setupLost)throw Error('dropped save response');return saved;
   }},getAuthState,getAccessToken:async()=>token,openExternal:url=>opened.push(url),now:()=>now()+offset,
     fetcher:async(url,init)=>{
@@ -83,6 +83,120 @@ function fakeClient(store,index,dir){
     assert.equal((await run('help',{question:'환불'})).intent,'refund');
     assert.equal(attempts,0);
     const offer=await run('state');assert.equal(offer.phase,'offer',JSON.stringify(offer));assert.equal(attempts,unstable?2:1);
+    if(mixed){
+      const group=index%10;
+      const start=clock.at;
+      const summary={owner,index,preview:1,paid:0,restored:0,completed:0,refunded:0,pending:0,answers:0,returned:0,used:0};
+      for(let repeat=0;repeat<3;repeat++)assert.equal((await run('help',{question:'환불 신청'})).intent,'refund');
+      if(group===0)return summary;
+      async function buy(reorder,prior){
+        const order=await run(reorder?'reorder':'order',{consent:true,termsVersion:'starter-v1',...(reorder?{orderRef:prior}:{})});
+        assert.equal(order.phase,'pending',JSON.stringify(order));
+        assert.equal(opened.length,1);
+        const ticket=new URL(opened.pop()).hash.slice(1);
+        const res=await call('https://workspace.synk.im/api/store/solio-starter/checkout',{method:'POST',
+          headers:{origin,'content-type':'application/json'},body:JSON.stringify({ticket})});
+        const {payment}=await res.json();
+        assert.equal(payment.totalAmount,price);
+        assert.equal((await run('state')).phase,'pending');
+        if(group===1){summary.pending++;return}
+        const id=payment.paymentId;
+        approved.set(id,{id,status:'PAID',storeId:env.SOLIO_STARTER_STORE_ID,orderName:payment.orderName,
+          channel:{type:'TEST',key:env.SOLIO_STARTER_CHANNEL_KEY},transactionId:'tx-'+id,currency:'KRW',
+          paidAt:new Date(now()).toISOString(),method:{type:'PaymentMethodCard'},
+          amount:{total:price,paid:price,cancelled:0,discount:0,taxFree:0}});
+        const paid=await run('state');
+        assert.equal(paid.phase,'paid');assert.equal(paid.surveyDay,0);
+        summary.paid++;
+        return {id,ref:paid.orderRef};
+      }
+      const first=await buy(false);
+      if(!first)return summary;
+      const {id,ref:orderRef}=first;
+      if(group===2){assert.equal((await run('state')).needsSetup,true);return summary}
+      if(group===4){
+        restart();assert.equal((await run('state')).needsSetup,true);
+        assert.equal((await run('setup',{profile:{price:0}})).ok,false);
+      }
+      const [segment,industry,product,target]=data[index%data.length];
+      const profile={industry,product,target,brand:'가상사업'+index,price:38000+index};
+      const setup=await run('setup',{profile});
+      assert.equal(setup.needsSetup,false,JSON.stringify(setup));assert.equal(writes,1);
+      assert.deepEqual(setup.firstJob,{...profile,price:profile.price.toLocaleString('ko-KR')+'원'});
+      summary.completed++;version=1;
+      const feedback=async n=>{
+        const b={orderRef,day:n,consent:true,reason:n===-1?'price':'none',rating:n===-1?2:4,used:n!==-1};
+        assert(!(await run('feedback',{...b,consent:false})).ok);
+        if(group===5)return;
+        const r=await run('feedback',b);
+        assert.equal(r.submitted,true,JSON.stringify(r));summary.answers++;
+        if(n!==-1)summary.used++;
+        assert.equal((await run('feedback',b)).submitted,true);
+        assert.equal((await run('feedback',{...b,rating:1})).code,'RELOAD');
+        assert.equal((await run('state')).surveyDay,undefined);
+      };
+      await feedback(0);
+      assert.equal((await run('check',{day:0})).days[0].done,true);
+      const work=async cmd=>{const r=await run('work',{payload:JSON.stringify(cmd)});assert(r.work,JSON.stringify(r));return r.work};
+      const form={title:'고객 일정 '+index,sourceId:'',deadline:'2027-01-30',price:profile.price,cost:15000,stock:50,qty:10,
+        fee:0,extra:0,goal:'전시',plan:'견적 준비',status:'active',docs:[{name:'견적서',done:false}]};
+      const board=await work({op:'save',id:'',rev:(await work({op:'list'})).rev,form});
+      assert.equal((await run('care',{orderRef})).care.segment,segment);
+      if(group===3){
+        const passphrase=randomUUID(),out=await work({op:'backup',rev:board.rev,passphrase,repeat:passphrase});
+        const fresh=mkdtempSync(join(dir,'replacement-'));
+        const aux=createSolioCanon({userData:fresh,getAuthState});
+        const other=createSolioStarter({userData:fresh,canon:aux,getAuthState,getAccessToken:async()=>token,
+          chooseFile:async()=>join(dir,out.filename),fetcher:call,now});
+        const stamp2=(await aux.snapshot()).sessionStamp;
+        assert.equal((await other.run({action:'setup',version:0,profile,stamp:stamp2})).needsSetup,false);
+        const take=cmd=>other.run({action:'work',version:1,stamp:stamp2,payload:JSON.stringify(cmd)});
+        const rev=(await take({op:'list'})).work.rev;
+        const inspect=await take({op:'inspect',rev,passphrase});
+        assert.equal(inspect.work.count,1);
+        const back=await take({op:'import',rev,token:inspect.work.token});
+        assert.equal(back.work.items[0].form.title,form.title);summary.restored++;
+      }
+      if(group>=8){
+        clock.at+=day;
+        const refund=()=>run('refund',{orderRef,confirm:true});
+        const a=await refund(),b=await refund();
+        assert.ok(a.refundReceipt);assert.equal(a.refundReceipt,b.refundReceipt);
+        assert.deepEqual(actions,[id]);
+        if(lost||slow){
+          assert.notEqual(a.refundStatus,'confirmed');
+          restart();await routes.reconcile();
+          const payment=approved.get(id);payment.amount.cancelled=price;payment.status='CANCELLED';
+          restart();await routes.reconcile();
+        }
+        assert.equal((await run('state')).refundStatus,'confirmed');
+        assert.equal((await run('state')).firstJob,undefined);
+        assert.equal((await run('care',{orderRef})).care,undefined);
+        await feedback(-1);
+        assert.deepEqual(actions,[id]);summary.refunded++;
+        if(group===9){
+          const second=await buy(true,orderRef);
+          assert.notEqual(second.ref,orderRef);
+          assert.equal((await refund()).code,'RELOAD');
+          assert.equal((await run('state')).firstJob.brand,profile.brand);
+        }
+        return summary;
+      }
+      if(group===6)return summary;
+      for(const n of (group===4?[7]:[7,30])){
+        clock.at=start+n*day;restart();
+        const current=await run('state');
+        assert.equal(current.surveyDay,n);
+        assert.equal(current.firstJob.brand,profile.brand);
+        const prior=await work({op:'list'});
+        assert.equal(prior.items[0].form.title,form.title);
+        const currentForm={...form,plan:'견적 '+n+'일차'};
+        await work({op:'save',id:prior.items[0].id,rev:prior.rev,form:currentForm});
+        assert.equal((await run('check',{day:n})).days.find(d=>d.day===n).done,true);
+        await feedback(n);summary.returned++;
+      }
+      return summary;
+    }
     assert.equal((await run('order',{consent:true,termsVersion:'starter-v1'})).phase,'pending');
     assert.equal(opened.length,1);
     const ticket=new URL(opened.pop()).hash.slice(1);
@@ -158,4 +272,37 @@ test('isolated purchases, fulfilment, care and full refunds across independent s
   assert.equal(open.openReceipts[0].state,'partial');
   assert(!JSON.stringify(open).includes(first.key));
   console.log({TEST,LIVE,count,industries:new Set(results.map(r=>r.segment)).size,...metrics});
+});
+
+import {snapshotForOperator} from '../tools/solio-operator.mjs';
+test('mixed journeys, opted-in usage and verified payment totals match read-only operations',async t=>{
+  const count=process.env.SOLIO_CARE_1000==='1'?1000:10,unit=count/10;
+  const root=mkdtempSync(join(tmpdir(),'starter-outcome-')),store=new Store(root);
+  t.after(()=>{store.close();rmSync(root,{recursive:true,force:true,maxRetries:3})});
+  const rows=[];
+  for(let index=0;index<count;index++){
+    try{rows.push(await fakeClient(store,index,mkdtempSync(join(root,'member-')),true)())}
+    catch(e){console.error('case',index);throw e}
+    if((index+1)%100===0)console.log('completed',index+1);
+  }
+  assert.equal(new Set(rows.map(r=>r.owner)).size,count);
+  const counts=Object.fromEntries(['preview','paid','restored','completed','refunded','pending','answers','returned','used'].map(k=>[k,rows.reduce((n,r)=>n+r[k],0)]));
+  const at=Date.parse('2027-01-15T00:30:00Z');
+  const {TEST,LIVE}=snapshotForOperator(join(root,'company.sqlite'),()=>at);
+  assert.equal(LIVE.orders,0);assert.equal(TEST.verified,9*unit);
+  assert.equal(TEST.orders,10*unit);assert.equal(TEST.pending,unit);
+  assert.equal(TEST.refunded,2*unit);assert.equal(TEST.retainedKRW,price*7*unit);
+  assert.equal(TEST.scores,counts.answers);assert.equal(TEST.low,2*unit);
+  assert.equal(TEST.windows.reduce((s,w)=>s+w.used,0),counts.used);
+  assert.deepEqual(TEST.windows.map(w=>w.answers),[6,3,2,2].map(n=>n*unit));
+  assert.deepEqual(TEST.windows.map(w=>w.checks),[7,4,3,0].map(n=>n*unit));
+  assert.equal(TEST.exceptions+TEST.unconfirmedKRW+TEST.openReceipts,0);
+  assert.equal(counts.restored,unit);assert.equal(counts.completed,unit*7);
+  assert.equal(TEST.refundReasons.price,unit*2);
+  assert.equal(TEST.verified,counts.paid);
+  assert.equal(TEST.refunded,counts.refunded);
+  const expired=snapshotForOperator(join(root,'company.sqlite'),()=>at+100*day);
+  assert.equal(expired.TEST.scores,0);
+  assert.equal(expired.TEST.windows.reduce((s,w)=>s+w.eligible,0),0);
+  console.log('aggregate',JSON.stringify({counts,TEST,LIVE}));
 });

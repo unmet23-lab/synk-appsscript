@@ -24,5 +24,10 @@ test('desktop IPC passes help and care through the shipping bridge and never all
   assert((await starter.run({...care,...extra})).ok);
   for(const v of [{...help,question:42},{...help,question:'q'.repeat(401)},{...care,orderRef:'invalid'},{...care,version:-1}])
     assert.equal((await starter.run(v)).code,'VALUE');
+  const answer={...context,action:'feedback',orderRef,consent:true,reason:'error',rating:2,day:7,used:true};
+  for(const bad of [{day:1},{used:'yes'},{reason:'unknown'},{rating:0},{rating:'5'},{consent:false},{orderRef:'stale'}])
+    assert.equal((await starter.run({...answer,...bad})).code,'VALUE');
+  assert((await starter.run({...answer,...extra})).ok);
+  assert.deepEqual(calls.pop(),['synk:solio-starter-run',answer]);
   assert.deepEqual(calls,[['synk:solio-starter-run',help],['synk:solio-starter-run',care]]);
 });

@@ -189,6 +189,74 @@ export function createCare({ doc, api, get } = {}) {
   let hasContext = false, curStamp = '', curVersion = '', curOrderRef = '', curCancelled = false;
   let triedKey = '', cachedKey = '', cachedCare = null, careErr = '';
   let helpRoot = null, questionInput = null, askBtn = null, answerEl = null, faqBtns = [];
+  let ctxBox = null, ctxTextEl = null, ctxBtn = null, ctxSigPrev = '', ctxErrPrev = '', ctxFlag = '';
+  const CTX_COPY = {
+    setup: '사업 정보 입력이 아직 끝나지 않았습니다. 남은 항목을 채우시면 첫 업무 초안을 바로 확인하실 수 있습니다.',
+    refund: '환불 접수가 확인되었습니다. 정해진 절차에 따라 확인해 드리며 동의 없이 자동 재결제나 자동 복원을 진행하지 않습니다.',
+    cancelled: '결제 취소 상태가 확인되었습니다. 동의 없이 자동 재결제나 자동 복원을 진행하지 않습니다.',
+    err: '최근 오류가 확인되었거나 현재 정보만으로 정확한 판단이 어려운 문의입니다. 임의로 단정하거나 동의 없이 외부 전송하지 않으니 상태를 다시 확인한 뒤 문의해 주세요.',
+  };
+  const pickWhyQuestion = (st) => {
+    if (st.errText) return '화면에 오류가 표시될 때 어떻게 확인하나요';
+    if (st.refundReceipt || st.refundStatus || st.phase === 'cancelled') return '환불 신청 접수와 취소 처리 그리고 결제사 확인과 카드 반영은 어떻게 구별하나요';
+    if (st.phase === 'paid' && st.needsSetup) return '초기 설정을 마치기 전에는 왜 첫 업무 초안이 열리지 않나요';
+    if (st.phase === 'pending' || st.phase === 'hold') return '결제 확인이 늦어질 때 중복 주문 없이 어떻게 확인하나요';
+    return '결제 상태와 초기 설정에 따른 다음 행동은 무엇인가요';
+  };
+  const describeContext = (st, flag) => {
+    const hasRefund = Boolean(st.refundReceipt || st.refundStatus);
+    if (st.errText || flag === 'err' || flag === 'unknown') {
+      let tail = '서버 지연이나 갱신 충돌 시 중복 결제나 중복 취소를 진행하지 마시고 잠시 후 재조회 단추로 현재 상태를 먼저 확인해 주세요.';
+      if (st.phase === 'cancelled' || hasRefund) tail = '현재 취소 또는 환불 확인 단계이므로 새로 결제하거나 취소 신청을 거듭 누르지 마시고 잠시 후 재조회 단추로 반영 상태만 확인해 주세요.';
+      else if (st.phase === 'hold' || st.phase === 'pending') tail = '결제 확인 중이거나 보류 상태이므로 추가 결제를 열지 마시고 잠시 후 재조회 단추로 최신 상태만 확인해 주세요.';
+      else if (st.needsSetup) tail = `${CTX_COPY.setup} ${st.editing ? '아래 편집기 저장이나 취소를 먼저 마친 뒤 초기 5가지 항목과 정수 가격을 입력해 확정해 주세요.' : '상호, 업종, 대표 상품, 대표 가격 정수, 주요 고객층 5가지 항목을 입력한 뒤 초기 사업 정보 확정을 눌러 주세요.'}`;
+      else if (st.errKey === 'order' || st.errKey === 'terms') tail = !st.termsReady ? '약관 기준을 아직 불러오지 못해 신청이 잠겨 있으니 재조회 단추로 최신 상태를 먼저 불러와 주세요.' : '이용과 취소 및 환불 안내를 확인하고 동의란에 체크한 뒤 진행해 주세요.';
+      return { mode: 'error', tone: 'err', text: `${CTX_COPY.err} ${tail}` };
+    }
+    if (hasRefund || st.phase === 'cancelled') {
+      const tail = st.phase === 'cancelled'
+        ? (st.refundStatus === 'partial' ? '일부 금액만 취소된 부분 취소 내역이므로 재결제나 중복 취소 요청 없이 이용한 결제 수단에서 실제 취소 범위를 확인해 주세요.' : '취소 상태가 반영되었으므로 중복 취소 신청 없이 이용한 결제 수단에서 실제 환급 일정을 확인해 주세요.')
+        : '이미 환불 접수가 등록되어 처리 단계를 확인 중이므로 중복 취소를 요청하거나 새로 결제하지 마시고 잠시 후 재조회 단추로 반영 상태를 확인해 주세요.';
+      const lead = hasRefund ? CTX_COPY.refund : CTX_COPY.cancelled;
+      return { mode: hasRefund ? 'refund' : 'cancelled', tone: '', text: `${lead} ${tail}` };
+    }
+    if (st.phase === 'paid' && st.needsSetup) {
+      const tail = st.editing
+        ? '아래 사업 정보 편집기에서 수정 중이어서 초기 설정 칸이 잠시 잠겨 있습니다. 먼저 저장이나 취소를 마친 뒤 5가지 항목을 입력해 확정해 주세요.'
+        : '초기 설정 5가지 항목을 확정하기 전에는 첫 업무 초안과 활동 보고서가 열리지 않으니 상호, 업종, 대표 상품, 대표 가격, 주요 고객층을 입력해 확정해 주세요.';
+      return { mode: 'setup', tone: '', text: `${CTX_COPY.setup} ${tail}` };
+    }
+    if (st.phase === 'hold') return { mode: 'hold', tone: '', text: '결제 내역 확인이 보류되어 신청과 재결제가 잠겨 있습니다. 중복 결제를 시도하지 마시고 잠시 후 재조회 단추로 확인 결과를 조회해 주세요.' };
+    if (st.phase === 'pending') return { mode: 'pending', tone: '', text: '결제 결과를 확인하는 중입니다. 중복 주문을 막기 위해 바로 다시 결제하지 마시고 재조회 단추로 반영 여부를 먼저 확인해 주세요.' };
+    if (st.phase === 'failed') return { mode: 'failed', tone: '', text: '이전 결제가 완료되지 않았습니다. 결제 수단과 안내 동의 체크 여부를 확인하거나 재조회 단추로 최신 상태를 먼저 확인해 주세요.' };
+    if (st.phase === 'closed') return { mode: 'closed', tone: '', text: '현재 판매 준비 중이어서 결제 신청이 닫혀 있습니다. 상단 무료 견적 예시와 아래 무료 공고 대조 및 사업 정보 편집 기능을 먼저 이용해 주세요.' };
+    if (st.phase === 'offer') return { mode: 'offer', tone: '', text: !st.termsReady ? '결제 전 안내 기준을 아직 확인하지 못해 신청 단추가 잠겨 있습니다. 재조회 단추로 최신 안내 기준을 먼저 불러와 주세요.' : '상단 무료 견적 예시로 먼저 체험할 수 있으며 신청할 때는 이용과 취소 및 환불 안내를 확인하고 동의란에 체크한 뒤 진행해 주세요.' };
+    if (st.phase === 'paid') {
+      if (!st.canReport) {
+        return { mode: 'paid', tone: '', text: '사업 정보가 변경되었거나 최신 세팅 자료를 확인하는 중입니다. 재조회 단추를 눌러 현재 사업 정보 기준 상태를 먼저 불러와 주세요.' };
+      }
+      const hasDraft = Boolean(st.canUseJob !== false && st.firstJob && typeof st.firstJob === 'object' && !Array.isArray(st.firstJob));
+      if (!hasDraft) {
+        return { mode: 'paid', tone: 'ok', text: '결제와 초기 설정이 완료되었습니다. 맞춤 업무 지침과 아래 활동 보고서 새로 보기, 셀프 점검을 차례로 이용하거나 재조회 단추로 최신 상태를 확인해 보세요.' };
+      }
+      return { mode: 'paid', tone: 'ok', text: '결제와 초기 설정이 완료되었습니다. 상단 첫 업무 초안을 수정해 복사하거나 아래 활동 보고서 새로 보기와 셀프 점검을 차례로 이용해 보세요.' };
+    }
+    return { mode: 'loading', tone: '', text: '현재 주문과 설정 상태를 확인하고 있습니다. 잠시 기다리거나 재조회 단추로 최신 상태를 불러와 주세요.' };
+  };
+  const updateCareContext = (st = readState()) => {
+    const hasDraft = Boolean(st.canReport && st.canUseJob !== false && st.firstJob && typeof st.firstJob === 'object' && !Array.isArray(st.firstJob));
+    const sig = `${st.stamp || ''}|${String(st.version)}|${st.orderRef || ''}|${st.phase || ''}|${st.needsSetup ? 1 : 0}|${st.canReport ? 1 : 0}|${hasDraft ? 1 : 0}|${st.refundReceipt || ''}|${st.refundStatus || ''}|${st.canReorder ? 1 : 0}|${st.termsReady ? 1 : 0}|${st.editing ? 1 : 0}|${st.errKey || ''}|${st.errText || ''}`;
+    if (sig !== ctxSigPrev) { ctxSigPrev = sig; ctxFlag = ''; }
+    const errNow = String(st.errText || '');
+    if (errNow && errNow !== ctxErrPrev && helpRoot) helpRoot.open = true;
+    ctxErrPrev = errNow;
+    if (!ctxBox || !ctxTextEl) return;
+    const info = describeContext(st, ctxFlag);
+    ctxBox.setAttribute('data-care-context', info.mode);
+    if (info.tone) ctxTextEl.setAttribute('data-tone', info.tone);
+    else ctxTextEl.removeAttribute?.('data-tone');
+    ctxTextEl.textContent = info.text;
+  };
   let reportRoot = null, reportBadgeEl = null, reportContentEl = null, refreshBtn = null;
   let resetTimeDiff = null;
 
@@ -209,6 +277,8 @@ export function createCare({ doc, api, get } = {}) {
     const locked = Boolean(helpBusy || !st.active || !st.stamp);
     if (askBtn) askBtn.disabled = locked;
     if (questionInput) questionInput.disabled = Boolean(!st.stamp);
+    if (ctxBtn) ctxBtn.disabled = locked;
+    updateCareContext(st);
     faqBtns.forEach((b) => {
       if (b) b.disabled = locked;
     });
@@ -250,6 +320,8 @@ export function createCare({ doc, api, get } = {}) {
     if (questionInput) questionInput.value = '';
     if (answerEl) {
       answerEl.removeAttribute?.('data-tone');
+      ctxFlag = '';
+      ctxErrPrev = '';
       answerEl.textContent = DEFAULT_HELP_ANSWER;
     }
   }
@@ -278,6 +350,12 @@ export function createCare({ doc, api, get } = {}) {
     askBtn = null;
     answerEl = null;
     faqBtns = [];
+    ctxBox = null;
+    ctxTextEl = null;
+    ctxBtn = null;
+    ctxSigPrev = '';
+    ctxErrPrev = '';
+    ctxFlag = '';
     reportRoot = null;
     reportBadgeEl = null;
     reportContentEl = null;
@@ -333,6 +411,12 @@ export function createCare({ doc, api, get } = {}) {
     ) {
       sync();
       return;
+    }
+    if (!res?.ok) {
+      ctxFlag = 'err';
+    } else {
+      const nextIntent = typeof res.intent === 'string' && Object.prototype.hasOwnProperty.call(HELP_ANSWERS, res.intent) ? res.intent : 'unknown';
+      ctxFlag = nextIntent === 'unknown' || nextIntent === 'error' ? 'unknown' : '';
     }
     syncHelpControls(after);
     if (!res?.ok) {
@@ -608,6 +692,15 @@ export function createCare({ doc, api, get } = {}) {
       faqRow.appendChild(b);
       return b;
     });
+    ctxBtn = el(doc, 'button', 'sdz-btn', '현재 화면 진행 안내');
+    ctxBtn.type = 'button';
+    ctxBtn.setAttribute('data-care-why', '');
+    ctxBtn.addEventListener('click', () => {
+      const cur = readState();
+      updateCareContext(cur);
+      askHelp(pickWhyQuestion(cur));
+    });
+    faqRow.appendChild(ctxBtn);
     guideBox.appendChild(faqRow);
 
     const field = el(doc, 'label', 'sst-field');
@@ -636,6 +729,14 @@ export function createCare({ doc, api, get } = {}) {
     answerEl.setAttribute('data-care-answer', '');
     act.appendChild(answerEl);
     guideBox.appendChild(act);
+    ctxBox = el(doc, 'div', 'sst-box');
+    ctxBox.setAttribute('data-care-context', 'loading');
+    ctxBox.setAttribute('role', 'status');
+    ctxBox.setAttribute('aria-live', 'polite');
+    ctxBox.appendChild(el(doc, 'strong', '', '현재 상태 맞춤 다음 행동'));
+    ctxTextEl = el(doc, 'p', 'sdz-note sst-fb', '');
+    ctxBox.appendChild(ctxTextEl);
+    guideBox.appendChild(ctxBox);
 
     body.appendChild(guideBox);
     det.appendChild(body);
