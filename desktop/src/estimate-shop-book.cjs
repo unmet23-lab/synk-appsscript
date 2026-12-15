@@ -7,7 +7,10 @@ const flavors = Object.freeze('딸기 딸기생크림 딸기초코 초코 초콜
 const sizes = Object.freeze(['1호','2호','3호','4호','5호','6호','미니','도시락']);
 const fields = ['day','time','flavor','size','count','minutes','lettering'];
 const math=require('./estimate-shop-math.cjs');
+const ledger=require('./estimate-shop-ledger.cjs');
 const commands = {
+  label:['kind','name'], dropLabel:['kind','name'], sent:['id','estimate'], voidSent:['id','seq'],
+  cost:['id','seq','cost'], cash:['id','received'],
   cancel:['id'], resume:['id'], rate:['rate'], dropRate:['flavor','size'], calc:['flavor','size','count','letters','extras'],
   read: [], add: ['spec','link','code','consent'], edit: ['id','spec'], done: ['id','done'],
   delete: ['id'], forget: ['code'], sample: ['before','after'], removeSample: ['id']
@@ -18,8 +21,8 @@ const keyOK = s => matches(s,/^[a-f\d]{8}-[a-f\d]{4}-4[a-f\d]{3}-[89ab][a-f\d]{3
 const dayOK = d => matches(d,/^20\d\d-\d\d-\d\d$/) && Number.isFinite(Date.parse(d)) && new Date(d).toISOString().slice(0,10) === d;
 const pad = n => String(n).padStart(2,'0');
 const localDay = d => [d.getFullYear(),pad(d.getMonth()+1),pad(d.getDate())].join('-');
-const detailsOK = s => dayOK(s.day) && matches(s.time,/^(?:[01]\d|2[0-3]):[0-5]\d$/) &&
-  flavors.includes(s.flavor) && sizes.includes(s.size) && integer(s.count,999) &&
+const detailsOK = (s,names=flavors) => dayOK(s.day) && matches(s.time,/^(?:[01]\d|2[0-3]):[0-5]\d$/) &&
+  names.includes(s.flavor) && sizes.includes(s.size) && integer(s.count,999) &&
   integer(s.minutes,1440) && typeof s.lettering === 'boolean';
 const requireTrue = (ok,code='VALUE') => { if (!ok) throw problem(code); };
 
@@ -41,6 +44,10 @@ function validate(x) {
   requireTrue(typeof x?.op==='string' && Object.hasOwn(commands,x.op));
   if(x.op==='read')return requireTrue(shape(x,['op']));
   const keys=['op','revision',...commands[x.op]];
+  if(x.op==='delete'&&Object.hasOwn(x,'ack')){
+    keys.push('ack');
+    requireTrue(x.ack===true);
+  }
   if(['add','edit','resume'].includes(x.op)||x.op==='done'&&x.done===false){
     if(Object.hasOwn(x,'overlap')){
       keys.push('overlap');
@@ -49,7 +56,7 @@ function validate(x) {
   }
   requireTrue(shape(x,keys) && (x.revision==='0' || keyOK(x.revision)));
   if(Object.hasOwn(x,'id'))requireTrue(keyOK(x.id));
-  if(Object.hasOwn(x,'spec'))requireTrue(shape(x.spec,fields) && detailsOK(x.spec));
+  if(Object.hasOwn(x,'spec'))requireTrue(shape(x.spec,fields));
   if(x.op==='add'){
     requireTrue(['none','new','existing'].includes(x.link));
     requireTrue(typeof x.consent==='boolean' && (x.link!=='none'||!x.consent));
@@ -59,12 +66,33 @@ function validate(x) {
   if(x.op==='forget')requireTrue(codeOK(x.code));
   if(x.op==='sample')requireTrue(integer(x.before,86400)&&integer(x.after,86400));
   if(x.op==='done')requireTrue(typeof x.done==='boolean');
-  if(x.op==='rate')math.validateRate(x.rate,flavors,sizes);
-  if(['dropRate','calc'].includes(x.op))requireTrue(flavors.includes(x.flavor)&&sizes.includes(x.size),'RATE');
 }
 
-const blank=()=>({version:2,next:1,orders:[],samples:[],catalog:[],cancelled:[],changes:[]});
-const empty=data=>['orders','samples','catalog','cancelled','changes'].every(k=>!data[k].length);
+// Do not accept free text as a product label. Changes persist in history and travel in backups.
+const choices={
+  menuFirst:'딸기 초코 망고 말차 우유 블루베리 산딸기 레몬 바나나 복숭아 오레오 홍차 얼그레이 인절미 흑임자 고구마 단호박 당근 연유 바닐라 밤 무화과 자몽 유자 쑥 시나몬 피스타치오 라즈베리 카라멜 커피 모카 쿠키 메론 키위 체리 두바이 제주 한라봉 애플 사과'.split(' '),
+  menuLast:'케이크 생크림 크림치즈 갸또 타르트 치즈케이크 파운드 쉬폰 무스 롤케이크 컵케이크 떡케이크 설기 가나슈 시트 초코크림 버터크림 브라우니 쿠키 마들렌 마카롱 도시락'.split(' '),
+  addonFirst:'생일 기념일 축하 숫자 영문 한글 하트 별 리본 곰돌이 캐릭터 꽃 생화 설탕 초코 딸기 과일 크림 미니 대형 보냉 선물 투명 개별 프리미엄 금박 은박'.split(' '),
+  addonLast:'초 토퍼 장식 픽 카드 상자 리본 포장 가방 팩 케이스 받침 추가 스티커'.split(' ')
+};
+const rowsFor=(d,k)=>k==='menu'?d.menus:d.addons;
+const allowed=(kind,name)=>typeof name==='string'&&name.length<=24&&choices[kind+'First'].some(first=>
+  name.startsWith(first)&&choices[kind+'Last'].includes(name.slice(first.length)));
+const extras=()=>({menus:[],addons:[],quotes:[],cash:[],costs:[]});
+function context(data){
+  const names=flavors.concat(data.menus);
+  return {flavors:names, sizes, options:math.options.concat(data.addons), stampOK,
+    detailsOK:s=>detailsOK(s,names)};
+}
+function validateMenu(x,ctx){
+  if(x.spec)requireTrue(ctx.detailsOK(x.spec));
+  if(x.op==='rate')math.validateRate(x.rate,ctx.flavors,sizes,ctx.options);
+  if(['dropRate','calc'].includes(x.op))requireTrue(ctx.flavors.includes(x.flavor)&&sizes.includes(x.size),'RATE');
+}
+
+const legacy=()=>({version:2,next:1,orders:[],samples:[],catalog:[],cancelled:[],changes:[]});
+const blank=()=>({...legacy(),...extras(),version:3});
+const empty=data=>['orders','samples','catalog','cancelled','changes',...Object.keys(extras())].every(k=>!data[k].length);
 const stamp=now=>localDay(now)+' '+pad(now.getHours())+':'+pad(now.getMinutes());
 const stampOK=s=>typeof s==='string'&&s.length===16&&dayOK(s.slice(0,10))&&/^ (?:[01]\d|2[0-3]):[0-5]\d$/.test(s.slice(10));
 const asSpec=o=>Object.fromEntries(fields.map(k=>[k,o[k]]));
@@ -75,18 +103,27 @@ function initialize(db){
   db.prepare('INSERT INTO shop VALUES(1,?,?)').run('0',JSON.stringify(blank()));
 }
 
-// V1 only knew three keys. Its strict reader rejects V2 rather than trimming it.
+// Normalize old documents in memory only. A v2 reader rejects a v3 document without writing.
 function verify(data,portable=false) {
   const must=ok=>requireTrue(ok,portable?'BACKUP_OPEN':'STORE');
   const list=(a,n)=>Array.isArray(a)&&a.length<=n;
-  must(shape(data,Object.keys(blank()))&&data.version===2&&integer(data.next,Number.MAX_SAFE_INTEGER));
+  if(shape(data,Object.keys(legacy()))&&data.version===2){
+    data={...data,...extras(),version:3};
+  }
+  must(shape(data,Object.keys(blank()))&&data.version===3&&integer(data.next,Number.MAX_SAFE_INTEGER));
+  for(const k of ['menu','addon']){
+    const labels=rowsFor(data,k),defaults=k==='menu'?flavors:math.options;
+    must(list(labels,k==='menu'?32:12)&&new Set(labels).size===labels.length&&
+      labels.every(n=>allowed(k,n)&&!defaults.includes(n)));
+  }
+  const ctx=context(data);
   must(list(data.orders,2000)&&list(data.cancelled,2000)&&data.orders.length+data.cancelled.length<=2000);
-  must(list(data.samples,2000)&&list(data.changes,1000)&&list(data.catalog,flavors.length*sizes.length));
+  must(list(data.samples,2000)&&list(data.changes,1000)&&list(data.catalog,ctx.flavors.length*sizes.length));
   const numbers=new Set(),ids=new Set(),rates=new Set();
   const remember=(set,x)=>{must(!set.has(x));set.add(x);};
   for(const rows of [data.orders,data.cancelled]){
     for(const o of rows){
-      must(shape(o,[...fields,'number','id','done','code','consented']) && detailsOK(o) &&
+      must(shape(o,[...fields,'number','id','done','code','consented']) && ctx.detailsOK(o) &&
         integer(o.number,data.next-1) && keyOK(o.id) && typeof o.done==='boolean');
       if(rows===data.cancelled)must(!o.done);
       if(o.code===null)must(o.consented===null);
@@ -100,15 +137,15 @@ function verify(data,portable=false) {
     remember(ids,s.id);
   }
   for(const rate of data.catalog){
-    try{math.validateRate(rate,flavors,sizes);}catch{must(false);}
+    try{math.validateRate(rate,ctx.flavors,sizes,ctx.options);}catch{must(false);}
     remember(rates,rate.flavor+'-'+rate.size);
   }
   const last=new Map();
   for(const e of data.changes){
     must(shape(e,['number','at','kind','before','after'])&&numbers.has(e.number)&&stampOK(e.at));
     must(['add','edit','done','undo','cancel','resume'].includes(e.kind));
-    must(e.kind==='add'?e.before===null:shape(e.before,fields)&&detailsOK(e.before));
-    must(shape(e.after,fields)&&detailsOK(e.after));
+    must(e.kind==='add'?e.before===null:shape(e.before,fields)&&ctx.detailsOK(e.before));
+    must(shape(e.after,fields)&&ctx.detailsOK(e.after));
     const prev=last.get(e.number);
     if(prev)must(e.before!==null&&fields.every(k=>prev.after[k]===e.before[k]));
     if(!['edit','add'].includes(e.kind))must(fields.every(k=>e.before[k]===e.after[k]));
@@ -118,6 +155,7 @@ function verify(data,portable=false) {
     const e=last.get(o.number);
     if(e)must(fields.every(k=>o[k]===e.after[k])&&o.done===(e.kind==='done')&&(rows===data.cancelled)===(e.kind==='cancel'));
   }
+  try{ledger.verify(data,ctx);}catch{must(false);}
   return data;
 }
 function read(db) {
@@ -142,6 +180,28 @@ function modify(db,state,x,at) {
   }
   if(['edit','done','cancel'].includes(x.op)&&cancelled.some(o=>o.id===x.id))throw problem('CANCELLED');
   switch(x.op){
+    case 'sent':case 'voidSent':case 'cash':case 'cost':
+      ledger.modify(state,x,at,context(state));break;
+    case 'label':case 'dropLabel':{
+      const {kind,name}=x;
+      requireTrue(kind==='menu'||kind==='addon');
+      requireTrue(allowed(kind,name),'RATE');
+      const rows=rowsFor(state,kind),menu=kind==='menu';
+      if(x.op==='label'){
+        requireTrue(rows.length<(menu?32:12),'FULL');
+        requireTrue(!rows.includes(name)&&!(menu?flavors:math.options).includes(name),'RATE');
+        rows.push(name);
+      }else{
+        const i=rows.indexOf(name);
+        requireTrue(i>=0,'NOT_FOUND');
+        const has=entry=>menu?entry.flavor===name:entry.extras.some(e=>e.name===name);
+        requireTrue(!catalog.some(has)&&!state.quotes.some(q=>has(q.estimate)),'RATE');
+        if(menu)requireTrue(!orders.some(has)&&!cancelled.some(has)&&
+          !state.changes.some(e=>has(e.after)||(e.before&&has(e.before))),'RATE');
+        rows.splice(i,1);
+      }
+      break;
+    }
     case 'add': {
       requireTrue(orders.length+cancelled.length<2000&&state.next<Number.MAX_SAFE_INTEGER,'FULL');
       if(x.link==='existing')requireTrue(orders.some(o=>o.done&&o.code===x.code),'NOT_FOUND');
@@ -181,6 +241,7 @@ function modify(db,state,x,at) {
     case 'delete': {
       const list=orders.some(o=>o.id===x.id)?orders:cancelled;
       const [row]=list.splice(index(list),1);
+      ledger.erase(state,row.number,x.ack);
       state.changes=state.changes.filter(e=>e.number!==row.number);break;
     }
     case 'forget': {
@@ -226,10 +287,12 @@ function report({data,revision},at){
   for(const s of data.samples){
     const m=totals(s.day);m.pairs++;m.before+=s.before;m.after+=s.after;m.saved+=s.before-s.after;
   }
-  return {revision,today,now:at.slice(11),flavors,sizes,orders,samples:data.samples.slice().reverse(),
+  const ctx=context(data);
+  return {...ledger.report(data),custom:{...choices,menus:data.menus,addons:data.addons},
+    revision,today,now:at.slice(11),flavors:ctx.flavors,sizes,orders,samples:data.samples.slice().reverse(),
     months:[...byMonth.values()].sort((a,b)=>b.month.localeCompare(a.month)),
     changes:data.changes.slice().reverse(),cancelled:data.cancelled.map(dated).reverse(),catalog:data.catalog,
-    options:math.options,ingredients:math.ingredients,units:math.units,materials:math.materials(orders,data.catalog),
+    options:ctx.options,ingredients:math.ingredients,units:math.units,materials:math.materials(orders,data.catalog),
     empty:empty(data),estimate:null,recovery:null};
 }
 
@@ -261,9 +324,15 @@ function access(dir,valid,write,fn){
     return value;
   }finally{db.close();}
 }
-function persist(db,state){
-  const body=JSON.stringify(verify(state.data));
-  requireTrue(body.length<8000000,'FULL');
+function persist(db,state,operation){
+  const data=verify(state.data);
+  // Keep a v2-only shop usable in older installations until a new feature is saved.
+  const old=Object.keys(extras()).every(key=>!data[key].length);
+  const disk=old?Object.fromEntries(Object.keys(legacy()).map(k=>[k,k==='version'?2:data[k]])):data;
+  const body=JSON.stringify(disk);
+  // Leave room for deletion, cancellation and the encrypted backup envelope.
+  const reserve=['sent','cash','cost','label','sample','add','rate','edit'].includes(operation)?65536:0;
+  requireTrue(body.length<8000000-reserve&&Buffer.byteLength(body)<8*1024*1024-1024-reserve,'FULL');
   const result=db.prepare('UPDATE shop SET body=?,revision=? WHERE id=1 AND revision=?')
     .run(body,randomUUID(),state.revision);
   requireTrue(result.changes===1,'STALE');
@@ -276,14 +345,15 @@ function shopBook(dir,x,valid,now=new Date()){
   const write=!['read','calc'].includes(x.op);
   return access(dir,valid,write,(state,db)=>{
     if(x.op!=='read')requireTrue(state.revision===x.revision,'STALE');
+    validateMenu(x,context(state.data));
     if(write){
       modify(db,state.data,x,at);
-      state=persist(db,state);
+      state=persist(db,state,x.op);
     }
     const view=report(state,at);
     if(x.op==='calc'){
       const {flavor,size,count,letters,extras}=x;
-      view.estimate=math.quote(view.catalog,{flavor,size,count,letters,extras});
+      view.estimate=math.quote(view.catalog,{flavor,size,count,letters,extras},view.options);
     }
     return view;
   });
@@ -296,14 +366,17 @@ function exportCopy(dir,revision,valid){
     requireTrue(state.revision===revision,'STALE');
     const data=state.data;
     const orders=data.orders.map(o=>({...o,code:null,consented:null}));
-    return {at:stamp(new Date()),data:verify({...data,orders},true)};
+    const at=stamp(new Date());
+    requireTrue(stampOK(at),'STORE');
+    return {at,data:verify({...data,orders},true)};
   });
 }
 function reviewCopy(payload){
   requireTrue(shape(payload,['at','data'])&&stampOK(payload.at),'BACKUP_OPEN');
   const d=verify(payload.data,true);
   return {at:payload.at,orders:d.orders.length,cancelled:d.cancelled.length,samples:d.samples.length,
-    rates:d.catalog.length,changes:d.changes.length};
+    rates:d.catalog.length,changes:d.changes.length,quotes:d.quotes.length,cash:d.cash.length,
+    costs:d.costs.length,labels:d.menus.length+d.addons.length};
 }
 function importCopy(dir,revision,payload,valid){
   return access(dir,valid,true,(state,db)=>{
@@ -311,7 +384,7 @@ function importCopy(dir,revision,payload,valid){
     requireTrue(empty(state.data),'NOT_EMPTY');
     reviewCopy(payload);
     const next=Math.max(state.data.next,payload.data.next);
-    state.data={...payload.data,next};
+    state.data={...verify(payload.data,true),next};
     return report(persist(db,state),stamp(new Date()));
   });
 }

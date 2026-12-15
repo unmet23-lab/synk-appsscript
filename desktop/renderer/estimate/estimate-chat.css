@@ -529,3 +529,133 @@
 .scx .sday-stats,.scx .sday-mlist,.scx .sday-fs .sbo-grid{grid-template-columns:minmax(0,1fr)}
 .scx .sbo .sbo-btn.sday-stat{min-height:44px}
 }
+
+.scx .smny-body,.scx .smny-pane{display:grid;gap:8px;min-width:0}
+.scx .smny-state{display:grid;gap:6px;padding:10px;border:1px solid var(--sbo-line);border-radius:4px;background:var(--sbo-soft)}
+.scx .smny-state:focus{outline:2px solid currentColor;outline-offset:2px}
+.scx .smny-line{margin:0;font-size:13px;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.scx .smny-calc{overflow-wrap:anywhere}
+.scx .smny-state .sbo-dl dd{overflow-wrap:anywhere}
+@container (max-width:420px){
+.scx .smny-state{padding:8px}
+.scx .smny-line{font-size:12px}
+}
+
+.scx .sclo-wrap{display:grid;gap:8px;min-width:0}
+.scx .sclo-block{display:grid;gap:8px;min-width:0;padding-top:10px;border-top:1px solid var(--sbo-line)}
+.scx .sclo-block:first-child{padding-top:0;border-top:0}
+.scx .sclo-hot{font-weight:700}
+.scx .sclo-mlist{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 16px;margin:0;padding:0;list-style:none;border-top:1px solid var(--sbo-line)}
+.scx .sclo-mlist:empty{display:none}
+.scx .sclo-mlist li{display:flex;justify-content:space-between;gap:8px;padding:4px 0;border-bottom:1px solid var(--sbo-line);font-variant-numeric:tabular-nums}
+.scx .sclo-amt{flex:none;font-weight:600}
+.scx .sclo-parts{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr));gap:12px}
+.scx .sclo-part{display:grid;align-content:start;gap:8px;min-width:0;padding:10px;border:1px solid var(--sbo-line);border-radius:4px}
+.scx .sclo-list{margin:0;padding:0;list-style:none;border-top:1px solid var(--sbo-line)}
+.scx .sclo-list:empty{display:none}
+.scx .sclo-row{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:6px 10px;padding:6px 0;border-bottom:1px solid var(--sbo-line)}
+.scx .sclo-row>.sbo-confirm{flex:1 1 100%}
+.scx .sclo-name{flex:1 1 140px;overflow-wrap:anywhere}
+.scx .sclo-msg{margin:0;font-size:13px}
+.scx .sclo-msg:focus{outline:2px solid currentColor;outline-offset:2px}
+@container (max-width:420px){
+.scx .sclo-mlist{grid-template-columns:minmax(0,1fr)}
+.scx .sclo-part{padding:8px}
+.scx .sclo-row>.sbo-btn{flex:1 1 auto}
+}
+
+/* 보낸 견적과 원가, 하루 마감, 내 메뉴와 옵션: 핵심 수치 위계, 접은 안내, 넓은 폭 배치 */
+.scx .smny-fold,.scx .sclo-fold{min-width:0}
+.scx .smny-fold>summary,.scx .sclo-fold>summary{width:fit-content;max-width:100%;padding:2px 0;font-size:12px;font-weight:600;color:var(--sbo-mute);cursor:pointer}
+.scx .smny-fold>summary:hover,.scx .sclo-fold>summary:hover,.scx .smny-fold[open]>summary,.scx .sclo-fold[open]>summary{color:inherit}
+.scx .smny-fold>summary:focus-visible,.scx .sclo-fold>summary:focus-visible{outline:2px solid currentColor;outline-offset:2px;border-radius:2px}
+.scx .smny-fold>:not(summary),.scx .sclo-fold>:not(summary){margin-top:4px;max-width:72ch}
+
+.scx .smny-pick{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:end;gap:6px;max-width:28rem}
+.scx .smny-pick>.sbo-btn{min-width:4.5rem}
+.scx .smny-state{gap:8px;padding:10px 0 0;border:0;border-top:1px solid var(--sbo-line);border-radius:0;background:none}
+.scx .smny-state>.sbo-h{font-size:15px}
+.scx .smny-acts{align-items:center}
+.scx .smny-acts>.sbo-btn{flex:0 1 auto}
+.scx .smny-modes{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;max-width:30rem}
+.scx .smny-modes>.sbo-btn{min-height:36px}
+.scx .smny-cgrid{grid-template-columns:repeat(auto-fill,minmax(min(100%,9rem),1fr));max-width:56rem}
+.scx .smny-calc{padding:0;border:0}
+
+.scx .smny-dl,.scx .sclo-dl{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,10rem),1fr));gap:0 16px;margin:0}
+.scx .smny-pair,.scx .sclo-pair{display:grid;align-content:start;gap:2px;min-width:0;padding:7px 0;border-top:1px solid var(--sbo-line)}
+.scx .smny-dl dt,.scx .sclo-dl dt{font-size:12px;font-weight:600;color:var(--sbo-mute)}
+.scx .smny-dl dd,.scx .sclo-dl dd{margin:0;font-size:14px;font-weight:600;line-height:1.35;overflow-wrap:anywhere}
+.scx .smny-pair.is-key dd,.scx .sclo-pair.is-key dd{font-size:20px;font-weight:800;letter-spacing:-.02em;line-height:1.2}
+.scx .smny-pair.is-wide{grid-column:1/-1;grid-template-columns:minmax(6rem,9rem) minmax(0,1fr);align-items:baseline;column-gap:12px}
+.scx .sclo-dl .sclo-hot{font-weight:800}
+.scx .sclo-pair.is-zero dt,.scx .sclo-pair.is-zero dd{color:var(--sbo-mute);font-weight:500}
+.scx .sclo-dl.sclo-counts{display:flex;flex-wrap:wrap;gap:2px 14px;padding-top:6px;border-top:1px solid var(--sbo-line)}
+.scx .sclo-counts .sclo-pair{display:flex;align-items:baseline;gap:4px;padding:0;border:0}
+.scx .sclo-counts dt,.scx .sclo-counts dd{font-size:12px}
+
+.scx .sclo-bar{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:end;gap:6px;max-width:36rem}
+.scx .sclo-block>.sbo-h{font-size:14px}
+.scx .sclo-block>.sbo-note{max-width:72ch}
+.scx .sclo-items .sbo-item{grid-template-columns:minmax(0,1fr) auto;align-items:center;column-gap:12px}
+.scx .sclo-items .sbo-item>*{grid-column:1}
+.scx .sclo-items .sbo-item>.sbo-acts{grid-column:2;grid-row:1/span 2}
+.scx .sclo-items .sbo-meta{gap:4px 10px}
+.scx .sclo-items .sbo-tag{padding:0;border-color:transparent;color:var(--sbo-mute)}
+.scx .sclo-items .sbo-tag.is-strong{padding:0 6px;border-color:currentColor;color:inherit;font-weight:700}
+
+.scx .sclo-parts{gap:16px 32px}
+.scx .sclo-part{padding:10px 0 0;border:0;border-top:1px solid var(--sbo-line);border-radius:0}
+.scx .sclo-part>.sbo-h{font-size:14px}
+.scx .sclo-pick{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-items:end;gap:6px;max-width:32rem}
+.scx .sclo-pre{padding:0;border:0;font-size:12px;color:var(--sbo-mute)}
+.scx .sclo-pre.is-on{font-size:14px;font-weight:700;color:inherit}
+.scx .sclo-part .sbo-acts>.sbo-primary{min-width:8rem}
+.scx .sclo-name{font-size:14px;font-weight:600}
+.scx .sclo-row>.sbo-btn{min-height:32px;padding:0 12px;font-size:12px;color:var(--sbo-mute)}
+.scx .sclo-row>.sbo-btn:hover:not(:disabled),.scx .sclo-row>.sbo-btn:focus-visible{color:inherit}
+
+@container (min-width:900px){
+.scx .sclo-body{grid-template-columns:repeat(2,minmax(0,1fr));gap:12px 32px;align-items:start}
+.scx .sclo-body>.sclo-block:first-child,.scx .sclo-body>.sclo-block:last-child{grid-column:1/-1}
+}
+@container (min-width:960px){
+.scx .smny-body{grid-template-columns:minmax(20rem,28rem) minmax(0,1fr);grid-template-rows:auto auto 1fr;column-gap:24px;align-items:start}
+.scx .smny-body>*{grid-column:2}
+.scx .smny-body>.smny-state{grid-column:1;grid-row:1/-1}
+}
+@container (max-width:420px){
+.scx .smny-dl,.scx .sclo-dl{grid-template-columns:repeat(2,minmax(0,1fr));column-gap:12px}
+.scx .smny-pair.is-wide{grid-template-columns:minmax(0,1fr)}
+.scx .smny-pair.is-key dd,.scx .sclo-pair.is-key dd{font-size:18px}
+.scx .smny-cgrid{grid-template-columns:repeat(2,minmax(0,1fr))}
+.scx .sclo-row>.sbo-btn{flex:0 0 auto}
+}
+@container (max-width:330px){
+.scx .sclo-bar{grid-template-columns:auto minmax(0,1fr)}
+.scx .sclo-bar>.sbo-btn:last-child{grid-column:1/-1}
+}
+@container (max-width:300px){
+.scx .sclo-items .sbo-item{grid-template-columns:minmax(0,1fr)}
+.scx .sclo-items .sbo-item>.sbo-acts{grid-column:1;grid-row:auto}
+}
+@container (max-width:260px){
+.scx .smny-dl,.scx .sclo-dl,.scx .smny-cgrid,.scx .sclo-pick{grid-template-columns:minmax(0,1fr)}
+}
+
+@container (max-width:420px){
+.scx .sbo .smny-modes{grid-template-columns:minmax(0,105fr) minmax(0,69fr) minmax(0,45fr);gap:4px;align-items:stretch;max-width:none}
+.scx .sbo .smny-modes>.sbo-btn{display:flex;align-items:center;justify-content:center;height:auto;min-height:36px;margin:0;padding:4px 5px;font-size:13px;line-height:1.25;letter-spacing:-.03em;white-space:normal;word-break:keep-all;overflow-wrap:anywhere;text-wrap:balance}
+.scx .smny-dl,.scx .sclo-dl:not(.sclo-counts){display:flex;flex-wrap:wrap;column-gap:12px}
+.scx .smny-dl>.smny-pair,.scx .sclo-dl:not(.sclo-counts)>.sclo-pair{flex:1 1 auto;min-width:calc(50% - 6px);max-width:100%}
+.scx .smny-dl>.smny-pair.is-wide{flex-basis:100%}
+.scx .smny-state .smny-dl dd,.scx .sclo-dl:not(.sclo-counts) dd{font-variant-numeric:tabular-nums;text-wrap:pretty}
+.scx .smny-line{text-wrap:pretty}
+}
+@container (max-width:260px){
+.scx .smny-dl>.smny-pair,.scx .sclo-dl:not(.sclo-counts)>.sclo-pair{flex-basis:100%}
+}
+@container (max-width:240px){
+.scx .sbo .smny-modes>.sbo-btn{padding:4px 3px;font-size:12px;letter-spacing:-.02em}
+}
+.scx .sbo .smny-modes>[hidden],.scx .smny-dl>[hidden],.scx .sclo-dl>[hidden]{display:none!important}

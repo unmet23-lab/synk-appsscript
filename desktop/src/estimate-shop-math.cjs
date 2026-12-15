@@ -37,9 +37,9 @@ function validRows(rows, names, keys, valid) {
   return true;
 }
 
-function validPrices(rate) {
+function validPrices(rate, names = options) {
   return integer(rate.base, 0, 100_000_000) && integer(rate.free, 0, 500) && integer(rate.per, 0, 1_000_000) &&
-    validRows(rate.extras, options, ['name', 'price'], row => integer(row.price, 0, 10_000_000));
+    validRows(rate.extras, names, ['name', 'price'], row => integer(row.price, 0, 10_000_000));
 }
 
 function validRecipe(recipe) {
@@ -47,11 +47,11 @@ function validRecipe(recipe) {
     row => units.includes(row.unit) && integer(row.amount, 1, 1_000_000));
 }
 
-function validateRate(rate, flavors, sizes) {
+function validateRate(rate, flavors, sizes, names = options) {
   if (!shape(rate, ['flavor', 'size', 'base', 'free', 'per', 'extras', 'recipe']) ||
       typeof rate.flavor !== 'string' || !Array.isArray(flavors) || !flavors.includes(rate.flavor) ||
       typeof rate.size !== 'string' || !Array.isArray(sizes) || !sizes.includes(rate.size) ||
-      !validPrices(rate) || !validRecipe(rate.recipe)) fail('RATE');
+      !validPrices(rate, names) || !validRecipe(rate.recipe)) fail('RATE');
   return true;
 }
 
@@ -77,13 +77,13 @@ function findRate(catalog, {flavor, size}) {
   return catalog.find(rate => rate.flavor === flavor && rate.size === size);
 }
 
-function quote(catalog, x) {
+function quote(catalog, x, names = options) {
   if (!shape(x, ['flavor', 'size', 'count', 'letters', 'extras']) ||
       !integer(x.count, 1, 999) || !integer(x.letters, 0, 500)) fail('QUOTE');
   const rate = findRate(catalog, x);
   if (!rate) fail('NO_PRICE');
-  if (!list(x.extras, options.length) || !x.extras.every(name => options.includes(name))) fail('OPTION');
-  if (!validPrices(rate)) fail('QUOTE');
+  if (!list(x.extras, names.length) || !x.extras.every(name => names.includes(name))) fail('OPTION');
+  if (!validPrices(rate, names)) fail('QUOTE');
   return {flavor: rate.flavor, size: rate.size, ...price(rate, x)};
 }
 
