@@ -296,12 +296,13 @@ async function 화면시험(browser, 쪽, 모드, 접속경로 = 쪽, 대조 = f
       await 성공확인(() => 복사.click());
       await page.locator('.copy-note.ok').waitFor();
     } else {
-      await page.getByRole('button', { name: '내 일로 해 보기' }).click();
+      // 운영 화면과 이전 인계본의 버튼 문구가 다르다. 두 판의 정확한 이름만 허용한다.
+      await page.getByRole('button', { name: /^(내 업무로 시작하기|내 일로 해 보기)$/ }).click();
       await page.getByRole('radio').first().click();
       await page.locator('button.task').first().click();
-      const 복사 = page.getByRole('button', { name: '요청문 복사하기' });
+      const 복사 = page.getByRole('button', { name: /^(프롬프트|요청문) 복사하기$/ });
       await 복사.click();
-      await page.getByRole('button', { name: '예시로 채워 보기' }).click();
+      await page.getByRole('button', { name: /^(예시로 채우기|예시로 채워 보기)$/ }).click();
       await 복사.click();
       await page.locator('.copy-note.warn').waitFor();
       await 안정();
