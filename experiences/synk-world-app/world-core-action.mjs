@@ -4,7 +4,8 @@
 // 쪽, 행동 이름과 판 이름만 나간다. 학생 이름, 팀, 부르는 말, 계정은 싣지 않는다. 받는 곳, 세는 조건(synk.im의 사람 방문), 쪽 이름은 공개 방문 셈 자산이 정한다.
 // 아래 셋은 tools/사이트방문/의 핵심행동목록.json, 행동송신.mjs와 같아야 한다(tests/world-core-action.test.mjs가 대조한다).
 export const WORLD_PAGE='/world/';
-export const WORLD_ACTIONS=Object.freeze(['world_apply_submit']);
+// 내 4급(내 4급 장 「재는 값」): 새 주기 저장 world_keep4_date, 앞 성적이 유효할 때 생긴 새 주기 world_keep4_renew, 「4급 따기」 world_keep4_get4, 「이 회차로 준비하기」 world_keep4_plan. 날짜 값은 싣지 않는다.
+export const WORLD_ACTIONS=Object.freeze(['world_apply_submit','world_keep4_date','world_keep4_renew','world_keep4_get4','world_keep4_plan']);
 export const VISIT_ASSET='/assets/v10/visit-count.js?v=37cff7e301e4';
 
 /** 행동 하나를 보낸다. 보냈으면 true. 세지 않는 자리(다른 쪽, 개발 서버, 로봇)이거나 실패하면 false이고, 화면은 멈추지 않는다. */
