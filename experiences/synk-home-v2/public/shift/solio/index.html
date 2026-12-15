@@ -28,6 +28,8 @@
 <script defer src="/assets/v13/first-solio.js"></script>
 <link rel="stylesheet" href="/shift/solio/workshop.css?v=c766b29bbe82">
 <script type="module" src="/shift/solio/workshop.mjs?v=53fd36fee424"></script>
+<link id="sq-style" rel="stylesheet" href="/shift/solio/own-quote.css?v=d7a54ebb8a61">
+<script type="module" src="/shift/solio/own-quote.mjs?v=cd52a658768e"></script>
 </head>
 <body class="dp dp-solio">
 <main id="main" data-handoff-target="shift">
@@ -45,6 +47,7 @@
 <div class="cw-hero">
   <p class="cw-hero-text">공방 사장님과 함께 Windows PC 1대에 케이크 주문 업무 하나를 맞춰드립니다. 설정은 1회 제안가 49만 원이며 상담 가능하고, 별도인 '솔리오 직접 설정'은 판매 준비 중입니다.</p>
   <div class="cw-hero-links">
+    <a class="cw-hero-link" id="sq-open" href="#solio-quote" hidden>내 상품 견적 체험하기</a>
     <a class="cw-hero-link" href="#solio-trial" data-open-trial hidden>공방 주문 체험해 보기</a>
     <a class="cw-hero-link" href="#solio-inquiry">공방 설정 상담하기</a>
   </div>
@@ -84,6 +87,106 @@
   </div>
 </section>
 
+<section id="solio-quote" data-clarity-mask="true" aria-labelledby="sq-title" hidden>
+  <div class="sq-wrap">
+    <div class="sq-head">
+      <h2 id="sq-title" class="sq-title">내 상품 한 건 무료 견적 계산기</h2>
+      <div class="sq-lede">
+        <p class="sq-intro">설치나 로그인 없이 브라우저에서 상품명, 단가, 수량, 개당 옵션을 바꿔 즉시 계산하고 문구를 복사해 보는 무료 가상 실습입니다.</p>
+        <p class="sq-privacy">실제 주문이나 결제는 없으며 입력한 내용은 저장하거나 전송하지 않습니다. 직접 복사할 때만 기기에 옮겨지므로 고객 이름과 개인정보, 실제 주문 내용은 입력하지 마시기 바랍니다.</p>
+      </div>
+    </div>
+
+    <nav class="sq-nav">
+      <h3 class="sq-pick">업종별 예시 선택</h3>
+      <ul class="sq-tabs">
+        <li><a id="quote-cake" class="sq-tab" href="#quote-cake" data-sq-case="cake" aria-current="true">케이크 공방</a></li>
+        <li><a id="quote-flower" class="sq-tab" href="#quote-flower" data-sq-case="flower">꽃집</a></li>
+        <li><a id="quote-nail" class="sq-tab" href="#quote-nail" data-sq-case="nail">네일샵</a></li>
+        <li><a id="quote-photo" class="sq-tab" href="#quote-photo" data-sq-case="photo">사진관</a></li>
+        <li><a id="quote-cup" class="sq-tab" href="#quote-cup" data-sq-case="cup">주문 제작</a></li>
+      </ul>
+    </nav>
+    <p class="sq-switch">다른 업종을 선택하면 해당 업종의 예시로 바뀝니다. 수정한 내용이 필요하다면 먼저 복사해 두시기 바랍니다.</p>
+
+    <div id="sq-host" data-clarity-mask="true"></div>
+
+    <template id="sq-template">
+      <div class="sq-editor" data-clarity-mask="true">
+        <div class="sq-sheet">
+          <div class="sq-form">
+            <p id="sq-tip" class="sq-tip"></p>
+            <div class="sq-fields">
+              <div class="sq-field sq-field-wide">
+                <label for="sq-item">상품명</label>
+                <input id="sq-item" type="text" maxlength="60" autocomplete="off" spellcheck="false">
+              </div>
+              <div class="sq-field">
+                <label for="sq-price">개당 기본가, 원</label>
+                <input id="sq-price" type="text" inputmode="numeric" autocomplete="off" spellcheck="false">
+              </div>
+              <div class="sq-field">
+                <label for="sq-count">수량 1~999</label>
+                <input id="sq-count" type="text" inputmode="numeric" autocomplete="off" spellcheck="false">
+              </div>
+              <div class="sq-field">
+                <label for="sq-option">개당 옵션 이름</label>
+                <input id="sq-option" type="text" maxlength="60" autocomplete="off" spellcheck="false">
+              </div>
+              <div class="sq-field">
+                <label for="sq-extra">개당 옵션 추가금, 원</label>
+                <input id="sq-extra" type="text" inputmode="numeric" autocomplete="off" spellcheck="false">
+              </div>
+            </div>
+            <p id="sq-error" class="sq-error" role="alert" hidden></p>
+            <div class="sq-actions">
+              <button type="button" id="sq-reset" class="sq-btn sq-btn-line">선택한 예시로 되돌리기</button>
+            </div>
+          </div>
+
+          <div id="sq-result" class="sq-result">
+            <h3 class="sq-heading">가상 견적 계산 결과</h3>
+            <dl class="sq-sum" aria-live="polite">
+              <div class="sq-row">
+                <dt>기본 금액 합계</dt>
+                <dd id="sq-base-total"></dd>
+              </div>
+              <div class="sq-row">
+                <dt>옵션 추가금 합계</dt>
+                <dd id="sq-option-total"></dd>
+              </div>
+              <div class="sq-row sq-row-total">
+                <dt>가상 견적 합계</dt>
+                <dd id="sq-total"></dd>
+              </div>
+            </dl>
+            <p class="sq-limit">개당 기본가에 옵션 추가금을 더한 뒤 수량을 곱해 계산합니다. 세금, 배송비, 문구 초과금 등 사업자의 별도 비용은 자동으로 포함하지 않습니다.</p>
+            <pre id="sq-output" class="sq-pre"></pre>
+            <div class="sq-actions">
+              <button type="button" id="sq-copy" class="sq-btn sq-btn-solid">견적 문구 복사하기</button>
+            </div>
+            <p id="sq-status" class="sq-status" role="status"></p>
+          </div>
+        </div>
+
+        <div class="sq-ask">
+          <div class="sq-ask-head">
+            <h3 class="sq-heading">내 업종에 맞춘 상담 문의</h3>
+            <p class="sq-ask-help">실제 주문이나 개인정보, 계산기 입력값과 무관한 업종별 고정 초안만 담기며 자동으로 제출되지 않습니다. 복사만으로는 접수되지 않으므로 문의하시는 분이 직접 hello@synk.im으로 메일을 보내 주셔야 합니다.</p>
+          </div>
+          <div class="sq-ask-body">
+            <pre id="sq-draft" class="sq-pre"></pre>
+            <div class="sq-actions">
+              <button type="button" id="sq-copy-ask" class="sq-btn sq-btn-solid">문의 초안 복사하기</button>
+              <a id="sq-mail" class="sq-btn sq-btn-line" href="mailto:hello@synk.im">메일 앱으로 열기</a>
+            </div>
+            <p id="sq-ask-status" class="sq-status" role="status"></p>
+          </div>
+        </div>
+      </div>
+    </template>
+  </div>
+</section>
 <section id="solio-cake" aria-labelledby="cake-title">
   <div class="cake-inner">
     <div class="cake-lead">
