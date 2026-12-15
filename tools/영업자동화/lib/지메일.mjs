@@ -430,6 +430,47 @@ export async function 스레드회신있음({ accounts = [], threadIds = [], sin
   return false;
 }
 
+// 반송(12-14 첫 연락): 메일 서버의 배달 실패 알림만 반송이다. 지연 · 임시 실패 안내(아직 다시 보내는 중)는 반송이 아니다
+const 반송제목꼴 = /fail|undeliver|not\s+delivered|could\s+not\s+be\s+delivered|returned|rejected|address\s+not\s+found|실패|반송|전송되지|배달되지|주소를 찾을 수 없/i;
+const 영구제목꼴 = /permanent|영구/i;
+const 임시제목꼴 = /delay|temporar|will\s+retry|retrying|지연|일시적|warning:/i;
+// 영구 실패는 「Warning:」 머리가 붙어도 반송이고, 임시 실패나 지연은 제목에 failure가 섞여도 반송이 아니다(12-14 GPT GB9 · 다시 4 · Q16)
+export const 반송제목인가 = (s) => {
+  const x = String(s ?? '');
+  if (!반송제목꼴.test(x)) return false;
+  return 영구제목꼴.test(x) || !임시제목꼴.test(x);
+};
+/**
+ * 받는 주소 하나의 반송 조회(읽기 전용) → { ok, bounced, truncated, errors }
+ *   읽기 계정마다 from:(mailer-daemon OR postmaster)이고 since 뒤에 왔으며 본문에 그 주소가 든 편지를 찾아, 제목이 배달 실패를 말하면 반송이다.
+ *   계정 하나라도 읽지 못했거나 덜 읽었으면 ok: false다(부른 쪽은 보내지 않고 다음에 다시 본다).
+ */
+export async function 반송조회({ accounts = [], to, since, fetchImpl = globalThis.fetch, now = Date.now() } = {}) {
+  const 주소 = String(to ?? '').trim().toLowerCase();
+  if (!addressOK(주소)) return { ok: false, bounced: false, truncated: false, errors: [{ account: null, code: 'BAD_ADDRESS' }] };
+  const 계정들 = 읽기계정정리(accounts);
+  if (!계정들.length) return { ok: false, bounced: false, truncated: false, errors: [{ account: null, code: 'NO_READ_ACCOUNTS' }] };
+  // 중계 호출이 끝나기 전에 온 즉시 반송과 서버 사이 시계 차이를 놓치지 않게 2분 앞에서부터 본다(12-14 카본 CB4)
+  const 기점 = (Number.isFinite(since) ? since : now - 30 * 86_400_000) - 2 * 60_000;
+  const after = Math.floor(기점 / 1000);
+  const errors = [];
+  let bounced = false, truncated = false;
+  for (const a of 계정들) {
+    let token;
+    try { token = await 접근토큰(fetchImpl, a); } catch (e) { errors.push({ account: a.email, code: e.code || 'TOKEN_FAILED' }); continue; }
+    try {
+      const r = await 찾기(fetchImpl, token, `from:(mailer-daemon OR postmaster) after:${after} "${주소}"`);
+      truncated ||= r.truncated;
+      for (const id of r.ids) {
+        const m = await 머리읽기(fetchImpl, token, id);
+        if (!(Number(m.internalDate) > 기점)) continue;
+        if (반송제목인가(머리값(m, 'subject'))) bounced = true;
+      }
+    } catch (e) { errors.push({ account: a.email, code: e.code || 'READ_FAILED' }); }
+  }
+  return { ok: !errors.length && !truncated, bounced, truncated, errors };
+}
+
 /**
  * 읽기 전용 발송 · 회신 조회 → { results, scanned, errors, accountStatus }
  *   results: { [id]: { sent: [{ account, messageId, threadId, date, to, stage, via }], replies: [{ account, messageId, threadId, date, fromDomain, maskedSubject }] } }
@@ -562,7 +603,9 @@ export async function 발송회신조회({ accounts = [], targets = [], contacts
         const contact = contacts[t.id] || {};
         const entry = ledger[t.id] || {};
         const 이번 = 이번발송.get(t.id) || [];
-        const 보낸적 = ((entry.sentMessageIds || []).length > 0 && entry.lastSentAt) || 이번.length > 0;
+        // 12-14 첫 연락: 회사 메일 중계로 보낸 단계(sentStages의 channel: 'relay')도 보낸 적이 있는 것이다. Gmail 스레드가 없으니 아래 스레드 밖 길로 찾는다
+        const 중계보냄 = Object.values(entry.sentStages || {}).some((v) => v?.channel === 'relay') && Boolean(entry.firstSentAt);
+        const 보낸적 = ((entry.sentMessageIds || []).length > 0 && entry.lastSentAt) || 이번.length > 0 || 중계보냄;
         if (!보낸적) continue;
         const 첫발송 = Math.min(...[entry.firstSentAt, ...이번.map((x) => x.date)].map((x) => Date.parse(x || '')).filter(Number.isFinite));
         const 스레드 = [...new Set([...(entry.sentThreadIds || []), ...이번.map((x) => x.threadId).filter(Boolean)])];
@@ -621,3 +664,39 @@ export async function 발송회신조회({ accounts = [], targets = [], contacts
   return { results, scanned, errors, accountStatus };
 }
 
+/**
+ * 첫 연락 직전 확인(12-14 GPT 다시 r3 GA1 · GA2) → { ok, exchanged, errors, accountStatus }
+ *   최근 sinceDays일 안에 읽기 계정이 이 곳의 등록 주소로 보낸 메일이나 그 주소에서 받은 메일이 한 통이라도 있으면 exchanged다.
+ *   영업발송판정과 달리 일반 메일도 센다 — 원장 동기화 전에 Gmail로 직접 보낸 첫 연락이 있는 곳에 같은 첫 연락이 또 나가지 않게.
+ *   기관 도메인은 보지 않는다 — 같은 도메인을 쓰는 다른 곳(실제 원장에 두 도메인 다섯 곳)에 우리가 보낸 첫 연락을 이곳의 주고받음으로 오인하지 않게.
+ *   한 통이라도 있는지만 보므로 검색마다 첫 쪽만 읽는다. 계정 하나라도 토큰 · 조회에 실패하면 ok: false다(보내지 않고 미룬다).
+ */
+export async function 주고받음조회({ accounts = [], target, contact, sinceDays = 30, fetchImpl = globalThis.fetch, now = Date.now() } = {}) {
+  const 계정들 = 읽기계정정리(accounts);
+  const 주소들 = 대조기준(target, contact).주소들;
+  const errors = [], accountStatus = {};
+  if (!계정들.length) return { ok: false, exchanged: false, errors: [{ account: null, code: 'NO_READ_ACCOUNTS' }], accountStatus };
+  if (!주소들.length) return { ok: false, exchanged: false, errors: [{ account: null, code: 'NO_ADDRESS' }], accountStatus };
+  const after = Math.floor((now - Math.max(1, Number(sinceDays) || 30) * 86_400_000) / 1000);
+  const 묶음 = 주소들.join(' OR ');
+  let exchanged = false;
+  for (const a of 계정들) {
+    let token;
+    try { token = await 접근토큰(fetchImpl, a); } catch (e) {
+      errors.push({ account: a.email, code: e.code || 'TOKEN_FAILED' });
+      accountStatus[a.email] = { ok: false, truncated: false, error: e.code || 'TOKEN_FAILED' };
+      continue;
+    }
+    try {
+      // 받는 사람 칸만이 아니라 참조와 숨은 참조로 넣은 보낸 메일도 본다(12-15 Fable 설계 검토 P3)
+      const 보냄 = await 찾기(fetchImpl, token, `in:sent after:${after} {to:(${묶음}) cc:(${묶음}) bcc:(${묶음})}`, 1);
+      const 받음 = await 찾기(fetchImpl, token, `from:(${묶음}) after:${after} -in:sent -in:drafts -in:spam -in:trash`, 1);
+      if (보냄.ids.length || 받음.ids.length) exchanged = true;
+      accountStatus[a.email] = { ok: true, truncated: false, error: null };
+    } catch (e) {
+      errors.push({ account: a.email, code: e.code || 'READ_FAILED' });
+      accountStatus[a.email] = { ok: false, truncated: false, error: e.code || 'READ_FAILED' };
+    }
+  }
+  return { ok: !errors.length, exchanged, errors, accountStatus };
+}

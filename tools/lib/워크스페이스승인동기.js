@@ -31,7 +31,7 @@ const 경로들 = Object.freeze({ sync: '/api/ops-approvals/sync', logout: '/api
 const 한도 = Object.freeze({ items: 200, bytes: 850 * 1024, title: 200, summary: 500, detail: 4500, label: 40, url: 1000, metaText: 200,
   patchFiles: 30, patchFile: 300, choices: 6, choiceName: 120, choiceDescription: 500, result: 300, ackIds: 200, handoff: 20, fingerprint: 128 });
 const 최근ms = 14 * 24 * 3600_000;
-const 종류바꿈 = Object.freeze({ 'reels-dm': 'reels-dm', 'server-patch': 'auto-patch', 'sales-followup': 'sales-followup', 'inquiry-reply': 'inquiry-reply' });
+const 종류바꿈 = Object.freeze({ 'reels-dm': 'reels-dm', 'server-patch': 'auto-patch', 'sales-followup': 'sales-followup', 'inquiry-reply': 'inquiry-reply', 'sales-outreach': 'sales-outreach' });
 const 서버상태들 = Object.freeze(['pending', 'approved', 'rejected', 'executing', 'executing_reject', 'done', 'done_rejected', 'failed', 'needs_reconciliation', 'superseded']);
 const 진행상태들 = Object.freeze(['pending', 'approved', 'rejected', 'executing', 'executing_reject']);
 // 다시 보내도 결과가 같은(영구) 건너뜀 — 로컬에서 무효를 확정한 결정이라 invalidAckIds로 돌려줘 서버 대기에서만 지운다(「PC가 받음」으로 기록하지 않는다).
@@ -103,6 +103,11 @@ function 닫는괄호(주소, 시작 = 0) {
   }
   return -1;
 }
+// 영업 첫 연락 메일(12-14)의 길 표시(?from=out-shift-a3 · out-list-fb049b3c, 팔로업은 -f1 · -f2)는 개인정보도 토큰도 아니라 남긴다.
+// https · 정확히 synk.im · 포트와 조각 없이 쿼리가 from 하나뿐이고 그 값이 정해진 꼴일 때만이다(카드에 보이는 글 = 나갈 글).
+const 첫연락길꼴 = /^\?from=out-(?:shift|list)-[a-z0-9]{1,12}(?:-f[12])?$/;
+const 첫연락길표시 = (u, 주소) => u.protocol === 'https:' && u.hostname === 'synk.im' && !u.port && !u.hash && 첫연락길꼴.test(u.search)
+  && 주소 === `https://synk.im${u.pathname}${u.search}`;
 /**
  * 본문 속 링크를 가린다. 덩어리는 공백 · 큰따옴표 · <, > · |로만 끊는다(작은따옴표와 대괄호는 덩어리 안에 둔다 —
  * https://operator:review'sample@example.test/a 전체를 한 주소로 본다).
@@ -151,7 +156,8 @@ function 주소가림(입력) {
     let u = null; try { u = new URL(주소); } catch { u = null; }
     let 남길;
     if (u && (u.username || u.password)) return 가림;
-    if (u) 남길 = /[?#]/.test(주소) ? `${u.protocol}//${u.host}${u.pathname}` : 주소;
+    if (u && 첫연락길표시(u, 주소)) 남길 = 주소;
+    else if (u) 남길 = /[?#]/.test(주소) ? `${u.protocol}//${u.host}${u.pathname}` : 주소;
     else {
       // 풀리지 않는 주소는 ?나 # 앞까지만 남긴다. 그 앞에 @가 있으면 인증정보일 수 있어 가린다
       const 앞 = 주소.split(/[?#]/)[0];
@@ -178,7 +184,7 @@ const 상세모습 = (s) => 여러줄(s, Number.MAX_SAFE_INTEGER);
 /** 운영 승인함 카드 상세로 실제 올라가는 모습(상세모습에 4,500자 한도까지). 문의 답장은 보내기 직전에 승인한 카드의 글이 이 모습에 다 들어 있는지 본다 */
 const 상세보임 = (s) => 여러줄(s || '', 한도.detail);
 // 상세를 자르지 않는 종류 — 승인하면 카드에 보인 본문이 그대로 밖으로 나간다
-const 전문종류들 = Object.freeze(['inquiry-reply']);
+const 전문종류들 = Object.freeze(['inquiry-reply', 'sales-outreach']);
 const 시각 = (...후보) => {
   for (const v of 후보) {
     if (typeof v !== 'string' || !ISO꼴.test(v)) continue;
@@ -243,6 +249,19 @@ function 액션항목(it) {
       : m.test === true ? '기능 점검 문의로 만든 시험 카드예요. 승인해도 메일은 나가지 않아요.' : '찾은 맥락과 답장 초안을 읽고 보낼지 정해 주세요. 승인하면 회사 메일로 바로 나가요.';
     // 시험 카드(기능 점검 문의)는 test 표시를 실어 화면이 「메일이 나가요」 대신 「시험이라 나가지 않아요」를 보이게 한다(12-12 GPT GA16)
     meta = { ...(Number.isSafeInteger(m.waitingDays) && m.waitingDays >= 0 ? { daysSinceSent: m.waitingDays } : {}), ...(m.test === true ? { test: true } : {}), ...(m.quote ? {quote:m.quote} : {}) };
+  } else if (kind === 'sales-outreach') {
+    // 영업 첫 연락 · 팔로업 메일(12-14, tools/영업자동화/lib/첫연락.mjs). 제목 · 요약은 실행기가 기관 이름으로만 만든다(받는 분 이름 · 주소 없음).
+    // 서버는 승인할 때 단계 코드 · 받는 주소 해시 · 글 해시를 승인 기록으로 남기고, 보내기 요청을 그 기록과 맞춰 본다
+    const 단계이름 = { initial: '첫 연락', followup1: '첫 팔로업', followup2: '마지막 팔로업' };
+    const 단계 = Object.hasOwn(단계이름, m.stage) ? m.stage : '';
+    title = typeof m.cardTitle === 'string' && m.cardTitle.trim() ? m.cardTitle : `영업 ${단계이름[단계] || '첫 연락'} 메일`;
+    summary = typeof m.cardSummary === 'string' && m.cardSummary.trim() ? m.cardSummary : '아래 메일을 그대로 보낼지 정해 주세요. 승인하면 회사 메일로 나가요.';
+    const 날 = (v) => (typeof v === 'string' && /^\d{4}-\d\d-\d\d$/.test(v) ? v : '');
+    meta = {
+      stage: 단계이름[단계] || '', ...(단계 ? { outreachStage: 단계 } : {}), batch: 날(m.batch), nextOn: 날(m.nextOn),
+      toHash: typeof m.toHash === 'string' && /^[0-9a-f]{16}$/.test(m.toHash) ? m.toHash : '',
+      mailHash: typeof m.mailHash === 'string' && /^[0-9a-f]{64}$/.test(m.mailHash) ? m.mailHash : '',
+    };
   } else {
     const 단계이름 = { initial: '첫 연락', followup1: '첫 팔로업', followup2: '마지막 팔로업' };
     title = `영업 팔로업 초안${m.org ? ` (${m.org})` : ''}`;
@@ -1202,7 +1221,7 @@ function 기본ack경로(env = process.env, 액션상태파일) {
   const 로컬 = 로컬앱데이터(env) || (시험자리인가(env) ? path.join(os.tmpdir(), `synk-test-localappdata-${process.pid}`) : path.join(os.homedir(), 'AppData', 'Local'));
   return path.join(로컬, 'synk', 'telegram-actions', 'workspace-sync-ack.json');
 }
-const 기동종류들 = Object.freeze(['reels-dm', 'auto-patch', 'sales-followup', 'inquiry-reply']);
+const 기동종류들 = Object.freeze(['reels-dm', 'auto-patch', 'sales-followup', 'inquiry-reply', 'sales-outreach']);
 /** 기동 대기 한 줄을 고른다 — 아는 종류와(있으면) 절대 경로 저장소 · 실행뿌리(결정을 반영한 도구 저장소)만 */
 function 기동줄(x) {
   const kind = typeof x === 'string' ? x : x?.kind;
@@ -1452,7 +1471,8 @@ async function 결정반영(d, { env, 액션상태파일, 시안상태파일, �
   const id = String(d?.id || '');
   if (id.startsWith('hit:')) return 후속결정반영(d, { env, 후속장부, repoRoot, 운영상태폴더 });
   const 공통 = { decision: d.decision, fingerprint: d.fingerprint, decidedAt: d.decidedAt, decidedBy: d.decidedBy, decisionId: d.decisionId, source: 'workspace' };
-  if (id.startsWith('act:')) return 액션().외부결정적용({ ...공통, token: id.slice(4) }, { env, ...(액션상태파일 ? { 상태파일: 액션상태파일 } : {}) });
+  // 거절에 붙은 고칠 점 한 줄도 넘긴다(12-14 영업 첫 연락 「고칠 점」 — 실행기가 다시 쓰기에 쓴다)
+  if (id.startsWith('act:')) return 액션().외부결정적용({ ...공통, token: id.slice(4), ...(d.decision === 'reject' && d.feedback ? { feedback: String(d.feedback) } : {}) }, { env, ...(액션상태파일 ? { 상태파일: 액션상태파일 } : {}) });
   if (id.startsWith('pv:')) {
     return 시안().외부결정적용({ ...공통, token: id.slice(3), choiceIndex: d.choiceIndex, feedback: d.feedback },
       { env, ...(시안상태파일 ? { 상태파일: 시안상태파일 } : {}), ...(시안장부 ? { 장부: 시안장부 } : {}), ...(시안저장소 ? { 저장소: 시안저장소 } : {}), ...(운영상태폴더 ? { 운영상태폴더 } : {}),
@@ -1472,6 +1492,8 @@ function 트랙명령(kind, repoRoot = 뿌리, 대상) {
     'sales-followup': [t('영업자동화/cli.mjs'), '동기화', '--실행'],
     // 문의 답장은 결정 처리만 한다(새 초안 쓰기와 카본 호출은 30분 예약 「SYNK 문의 답장」이 맡는다)
     'inquiry-reply': [t('문의답장/cli.mjs'), '결정처리', '--실행'],
+    // 영업 첫 연락도 결정 처리만 한다(묶음 만들기와 카본 고쳐 쓰기는 30분 예약 「SYNK 첫 연락 묶음」이 맡는다)
+    'sales-outreach': [t('영업자동화/cli.mjs'), '첫연락결정', '--실행'],
   }[kind] || null;
 }
 /** 띄운 자식이 실제로 시작됐는지(spawn) 실패했는지(error) 먼저 오는 이벤트로 가린다. EventEmitter가 아닌 단순 가짜 자식은
@@ -1863,7 +1885,7 @@ function 트랙작업들(반영, { env, 액션상태파일, repoRoot, 지정됨,
   let 공용 = null;
   try { 공용 = require('./공용작업본.js').공용작업본(뿌리); } catch { 공용 = null; }
   for (const x of 반영) {
-    if (!['reels-dm', 'auto-patch', 'sales-followup', 'inquiry-reply'].includes(x.kind)) continue;
+    if (!['reels-dm', 'auto-patch', 'sales-followup', 'inquiry-reply', 'sales-outreach'].includes(x.kind)) continue;
     if (x.kind === 'auto-patch') {
       const 적힌 = 항목(x.id)?.meta?.repoRoot;
       if (typeof 적힌 === 'string' && 적힌) {

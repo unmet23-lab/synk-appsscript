@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import vm from 'node:vm';
+import {createHash} from 'node:crypto';
 import {mkdtempSync,rmSync,readFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join,dirname,resolve} from 'node:path';
@@ -604,7 +605,7 @@ test('the screen is only for admins outside the demo, and opening it reads the b
   const c=client();
   const html=c.run('opsApprovalsPage()');
   assert.match(html,/<h1 id="oa-title">운영 승인함<\/h1>/);
-  assert.match(html,/홈페이지 문의 답장, 릴스 댓글 DM, 서버 대기 패치, 영업 팔로업, 시안 승인을 이곳에서 한 번에 확인하고 결정합니다\./);
+  assert.match(html,/홈페이지 문의 답장, 릴스 댓글 DM, 서버 대기 패치, 영업 첫 연락과 팔로업, 시안 승인을 이곳에서 한 번에 확인하고 결정합니다\./);
   c.run('opsApprovalsPage()');await tick();await tick();
   assert.deepEqual(c.calls.map(call=>call[0]),['/api/ops-approvals'],'repeated renders do not repeat the read');
   assert.match(c.run('opsApprovalsBadge()'),/<b class="nav-badge"><span aria-hidden="true">1<\/span><span class="oa-sr">결정을 기다리는 항목 1건<\/span><\/b>/);
@@ -1329,4 +1330,519 @@ test('12-13 a letter never folds while other long details still fold, and approv
   const after=trial.run('opsApprovalsBody()');
   assert.match(after,/시험 카드를 승인했어요. 메일은 나가지 않아요/);
   assert.equal(/이대로 보내기로 정했어요/.test(after),false);
+});
+
+// ── 영업 첫 연락(12-14, docs/마케팅/마케팅봇_첫연락_구현설계_20261214.md) ──
+// 승인 기록, 「모두 승인」, 보내기 전 맞춤, 판정, 하루 상한. 메일 중계는 가짜(pulseMail.sendDirect)다. 주소는 example.org만 쓴다.
+
+const sha256=value=>createHash('sha256').update(value,'utf8').digest('hex');
+function outreach(n,{stage='initial',batch='2026-12-07',gen=1,...over}={}){
+  const to=`edu${n}@org${n}.example.org`;
+  const subject=`[SYNK] 시험기관 ${n} 교육 담당자님께 드리는 실전 AI 교육 제안`;
+  const body=`시험기관 ${n} 교육 담당자님께\n\n안녕하세요. 실전 AI 교육을 소개드립니다.\nhttps://synk.im/ai/?from=out-shift-a${n}\n\n감사합니다.\n시험강사 드림\nSYNK 대표`;
+  const mailHash=sha256(`${subject}\u0000${body}`);
+  const id=`act:${(0xa00000000+n).toString(16).padStart(10,'0').slice(-10)}`,fingerprint=`fp-outreach-${n}-${stage}`;
+  const key=`sales-outreach:shift-a${n}${gen>1?`-g${gen}`:''}:${stage}:e1:${mailHash.slice(0,12)}`;
+  const row=item({id,kind:'sales-outreach',title:`첫 연락: 시험기관 ${n}`,summary:'교육회사와 HRD 갈래의 첫 연락 메일이에요. 승인하면 이 글 그대로 회사 메일로 나가요.',
+    detail:`받는 곳: 시험기관 ${n} 교육 담당 (메일 도메인 org${n}.example.org)\n갈래와 단계: 교육회사와 HRD, 첫 연락\n\n제목\n${subject}\n\n본문\n${body}`,
+    fingerprint,okLabel:'이대로 보내기',noLabel:'건너뛰기',url:'',meta:{stage:'첫 연락',outreachStage:stage,batch,nextOn:'2026-12-12',toHash:sha256(to).slice(0,16),mailHash},...over});
+  return {item:row,send:{approvalId:id,fingerprint,key,to,subject,body,confirmSend:true}};
+}
+function outreachFixture(t,{relay=true}={}){
+  const directory=mkdtempSync(join(tmpdir(),'synk-ops-outreach-')),store=new Store(directory);
+  let now=NOW;
+  const calls=[];
+  const box={verdict:()=>({kind:'sent',code:'sent'})};
+  const pulseMail=relay?{sendDirect:async args=>{calls.push(args);const v=await box.verdict(args,calls.length);if(v instanceof Error)throw v;return v;}}:null;
+  const service=createOpsApprovalsService({store,clock:()=>new Date(now).toISOString(),pulseMail});
+  const admin=store.createUser({email:'ops-admin@example.test',name:'Admin',role:'admin'}),robot=store.createUser({email:'ops-robot@example.test',name:'Automation',role:'admin'});
+  const member=store.createUser({email:'ops-member@example.test',name:'Member',role:'member'});
+  t.after(()=>{store.close();assert.equal(dirname(resolve(directory)),resolve(tmpdir()));rmSync(directory,{recursive:true,force:true});});
+  return {store,service,admin,robot,member,calls,box,advance:ms=>{now+=ms;},iso:(offset=0)=>new Date(now+offset).toISOString(),nowMs:()=>now};
+}
+const batchOf=list=>({kind:'sales-outreach',items:list.map(({item:row})=>({id:row.id,fingerprint:row.fingerprint}))});
+
+test('12-14 first contact cards sync with their stage, batch day and hashes, are counted only when present, and a malformed outreach meta is refused',t=>{
+  const f=outreachFixture(t);
+  const a=outreach(1);
+  push(f,[item(),a.item]);
+  const view=f.service.workspace(f.admin);
+  assert.equal(view.counts.byKind['sales-outreach'],1);
+  const row=view.items.find(i=>i.id===a.item.id);
+  assert.equal(row.okLabel,'이대로 보내기');assert.equal(row.noLabel,'건너뛰기');
+  assert.deepEqual({outreachStage:row.meta.outreachStage,batch:row.meta.batch,toHash:row.meta.toHash,mailHash:row.meta.mailHash},
+    {outreachStage:'initial',batch:'2026-12-07',toHash:a.item.meta.toHash,mailHash:a.item.meta.mailHash});
+  assert.ok(row.detail.includes(a.send.body),'the whole letter is in the detail');
+  for(const meta of [{outreachStage:'followup3'},{toHash:'zz'},{mailHash:'a'.repeat(63)},{batch:'12/07'},{nextOn:''}])
+    assert.throws(()=>{f.advance(1000);push(f,[outreach(2,{meta:{...outreach(2).item.meta,...meta}}).item]);},{status:400,code:'SYNK_OPS_INVALID'},JSON.stringify(meta));
+});
+
+test('12-14 「모두 승인」 approves the waiting first contact cards in one go, skips changed, decided, finished or incomplete ones, and leaves a record the send can match',t=>{
+  const f=outreachFixture(t);
+  const [a,b,c,d,e]=[1,2,3,4,5].map(n=>outreach(n));
+  const incomplete=outreach(6,{meta:{stage:'첫 연락',outreachStage:'initial',batch:'2026-12-07'}});
+  push(f,[a.item,b.item,c.item,{...d.item,status:'executing'},incomplete.item]);
+  f.service.decide(f.admin,{id:b.item.id,fingerprint:b.item.fingerprint,decision:'approve'});
+  assert.throws(()=>f.service.decide(f.admin,{id:incomplete.item.id,fingerprint:incomplete.item.fingerprint,decision:'approve'}),{status:409,code:'SYNK_OPS_OUTREACH_INCOMPLETE'});
+  const out=f.service.decideBatch(f.admin,{kind:'sales-outreach',items:[
+    {id:a.item.id,fingerprint:a.item.fingerprint},{id:b.item.id,fingerprint:b.item.fingerprint},{id:c.item.id,fingerprint:'fp-changed'},
+    {id:d.item.id,fingerprint:d.item.fingerprint},{id:e.item.id,fingerprint:e.item.fingerprint},{id:incomplete.item.id,fingerprint:incomplete.item.fingerprint}]});
+  assert.deepEqual(out.approved.map(x=>x.id),[a.item.id]);
+  assert.equal(out.approved[0].decision,'approve');assert.match(out.approved[0].decisionId,/^[0-9a-f-]{36}$/);
+  assert.deepEqual(out.skipped,[{id:b.item.id,code:'SYNK_OPS_ALREADY_DECIDED'},{id:c.item.id,code:'SYNK_OPS_ITEM_CHANGED'},{id:d.item.id,code:'SYNK_OPS_NOT_PENDING'},
+    {id:e.item.id,code:'SYNK_OPS_ITEM_CHANGED'},{id:incomplete.item.id,code:'SYNK_OPS_OUTREACH_INCOMPLETE'}]);
+  const rec=f.store.get(OPS_APPROVAL_KINDS.outreachApprovals,a.item.id);
+  assert.deepEqual({fingerprint:rec.fingerprint,toHash:rec.toHash,mailHash:rec.mailHash,stage:rec.stage,usedKey:rec.usedKey},
+    {fingerprint:a.item.fingerprint,toHash:a.item.meta.toHash,mailHash:a.item.meta.mailHash,stage:'initial',usedKey:null});
+  assert.ok(rec.detail.includes(a.send.body));
+  assert.ok(f.store.get(OPS_APPROVAL_KINDS.outreachApprovals,b.item.id),'a single approval leaves a record too');
+  // 거절과 고칠 점은 기록을 남기지 않는다
+  f.service.decide(f.admin,{id:c.item.id,fingerprint:c.item.fingerprint,decision:'reject',feedback:'첫 문장을 짧게'});
+  assert.equal(f.store.get(OPS_APPROVAL_KINDS.outreachApprovals,c.item.id),null);
+  // 두 결정은 다음 동기화에서 종류와 함께 PC로 간다
+  f.advance(1000);
+  assert.deepEqual(push(f,[a.item,b.item,c.item,{...d.item,status:'executing'},incomplete.item]).pendingDecisions.map(x=>[x.id,x.kind,x.decision,x.feedback]).sort(),
+    [[a.item.id,'sales-outreach','approve',''],[b.item.id,'sales-outreach','approve',''],[c.item.id,'sales-outreach','reject','첫 문장을 짧게']].sort());
+  // 몸의 꼴이 틀리면 받지 않는다
+  for(const input of [{kind:'reels-dm',items:[{id:a.item.id,fingerprint:'x'}]},{kind:'sales-outreach',items:[]},{kind:'sales-outreach',items:[{id:a.item.id,fingerprint:'x'},{id:a.item.id,fingerprint:'y'}]},
+    {kind:'sales-outreach',items:Array.from({length:51},(_,i)=>({id:`act:${String(i).padStart(10,'0')}`,fingerprint:'x'}))},{kind:'sales-outreach',items:[{id:a.item.id}]},{kind:'sales-outreach',items:[{id:a.item.id,fingerprint:'x',extra:1}]}])
+    assert.throws(()=>f.service.decideBatch(f.admin,input),{status:400},JSON.stringify(input).slice(0,80));
+  assert.throws(()=>f.service.decideBatch(f.member,batchOf([a])),{status:403});
+});
+
+test('12-14 undoing an approval before the PC takes it removes the send record, and a PC that says the row is gone drops it too',t=>{
+  const f=outreachFixture(t);
+  const a=outreach(1),b=outreach(2);
+  push(f,[a.item,b.item]);
+  const {approved}=f.service.decideBatch(f.admin,batchOf([a,b]));
+  f.service.cancel(f.admin,{id:a.item.id,decisionId:approved[0].decisionId});
+  assert.equal(f.store.get(OPS_APPROVAL_KINDS.outreachApprovals,a.item.id),null);
+  // 판에서 끝난 줄(PC가 받기 전에 다른 길로 닫힘)의 결정과 기록은 함께 지운다
+  f.advance(1000);
+  push(f,[a.item,{...b.item,status:'failed'}],{pullDecisions:false});
+  assert.equal(f.store.get(OPS_APPROVAL_KINDS.outreachApprovals,b.item.id),null);
+});
+
+test('12-14 a first contact goes out only when the approval record, fingerprint, text, address and key all match, and the same key never goes out twice',async t=>{
+  const f=outreachFixture(t);
+  const a=outreach(1);
+  push(f,[a.item]);
+  await assert.rejects(f.service.sendOutreach(f.admin,a.send),{status:409,code:'SYNK_OPS_OUTREACH_NOT_APPROVED'});
+  f.service.decideBatch(f.admin,batchOf([a]));
+  const other=outreach(1,{});
+  const changedText={...a.send,body:`${a.send.body}\n덧붙임`};
+  changedText.key=`sales-outreach:shift-a1:initial:e1:${sha256(`${changedText.subject}\u0000${changedText.body}`).slice(0,12)}`;
+  const tries=[
+    [{...a.send,fingerprint:'fp-other'},409,'SYNK_OPS_OUTREACH_MISMATCH'],
+    [changedText,409,'SYNK_OPS_OUTREACH_MISMATCH'],
+    [{...a.send,to:'someone@org9.example.org'},409,'SYNK_OPS_OUTREACH_MISMATCH'],
+    [{...a.send,key:a.send.key.replace(':initial:',':followup1:')},409,'SYNK_OPS_OUTREACH_MISMATCH'],
+    [{...a.send,key:a.send.key.slice(0,-12)+'0'.repeat(12)},400,'SYNK_OPS_INVALID'],
+    [{...a.send,confirmSend:false},400,'SYNK_OPS_INVALID'],
+    [{...a.send,cc:'x@example.org'},400,'SYNK_OPS_INVALID'],
+    [{...a.send,subject:a.send.subject.replace('[SYNK] ','')},400,'SYNK_OPS_INVALID'],
+    [{...a.send,to:'a@b@example.org'},400,'SYNK_OPS_INVALID'],
+  ];
+  for(const [input,status,code] of tries)await assert.rejects(f.service.sendOutreach(f.admin,input),{status,code},JSON.stringify(input).slice(0,120));
+  await assert.rejects(f.service.sendOutreach(f.member,a.send),{status:403});
+  assert.equal(f.calls.length,0,'nothing reached the relay');
+  assert.equal(other.send.key,a.send.key);
+  const sent=await f.service.sendOutreach(f.admin,a.send);
+  assert.deepEqual(sent,{ok:true,outcome:'sent',code:'sent',sentAt:f.iso()});
+  assert.deepEqual(f.calls,[{key:a.send.key,to:a.send.to,subject:a.send.subject,body:a.send.body}]);
+  f.advance(60000);
+  assert.deepEqual(await f.service.sendOutreach(f.admin,a.send),{ok:true,outcome:'sent',code:'already',sentAt:new Date(f.nowMs()-60000).toISOString()});
+  assert.equal(f.calls.length,1);
+  // 같은 승인으로 다른 열쇠(다시 세운 카드의 열쇠)는 보내지 않는다
+  await assert.rejects(f.service.sendOutreach(f.admin,{...a.send,key:a.send.key.replace('shift-a1:','shift-a1-g2:')}),{status:409,code:'SYNK_OPS_OUTREACH_USED'});
+  assert.equal(f.calls.length,1);
+});
+
+test('12-14 relay answers map to sent, not sent, maybe and rejected, and a duplicate after a maybe takes the first maybe call as the sent time',async t=>{
+  const f=outreachFixture(t);
+  const cards=[1,2,3].map(n=>outreach(n));
+  push(f,cards.map(x=>x.item));
+  f.service.decideBatch(f.admin,batchOf(cards));
+  const [a,b,c]=cards;
+  const seq=[[{kind:'off',code:'off'},'not_sent'],[{kind:'retry',code:'busy'},'not_sent'],[{kind:'retry',code:'http_429'},'not_sent'],[{kind:'broken',code:'signature'},'not_sent'],
+    [{kind:'cap',code:'cap'},'not_sent'],[{kind:'retry',code:'timeout'},'maybe'],[{kind:'broken',code:'relay_down'},'maybe']];
+  for(const [verdict,outcome] of seq){
+    f.box.verdict=()=>verdict;
+    const r=await f.service.sendOutreach(f.admin,a.send);
+    assert.equal(r.outcome,outcome,JSON.stringify(verdict));assert.equal(r.ok,false);
+    f.advance(60000);
+  }
+  const firstMaybe=new Date(f.nowMs()-2*60000).toISOString();
+  f.box.verdict=()=>({kind:'sent',code:'duplicate'});
+  assert.deepEqual(await f.service.sendOutreach(f.admin,a.send),{ok:true,outcome:'sent',code:'duplicate',sentAt:firstMaybe});
+  // 중계 부르기가 던지면 나갔는지 모르는 것이고, 중계가 이 글을 거절하면 rejected다
+  f.box.verdict=()=>new Error('socket hang up');
+  assert.equal((await f.service.sendOutreach(f.admin,b.send)).outcome,'maybe');
+  f.box.verdict=()=>({kind:'failed',code:'to'});
+  assert.deepEqual(await f.service.sendOutreach(f.admin,c.send),{ok:false,outcome:'rejected',code:'to',sentAt:null});
+  // 중계가 없는 서버는 보내지 않는다
+  const g=outreachFixture(t,{relay:false});
+  push(g,[a.item]);g.service.decideBatch(g.admin,batchOf([a]));
+  assert.deepEqual(await g.service.sendOutreach(g.admin,a.send),{ok:false,outcome:'not_sent',code:'off',sentAt:null});
+});
+
+test('12-14 the server keeps its own Korean-day cap of ten first contacts, counts maybe calls, never counts a key twice, and opens again the next day',async t=>{
+  const f=outreachFixture(t);
+  const cards=Array.from({length:12},(_,i)=>outreach(i+1));
+  push(f,cards.map(x=>x.item));
+  f.service.decideBatch(f.admin,batchOf(cards));
+  f.box.verdict=(args)=>args.key===cards[9].send.key?{kind:'retry',code:'timeout'}:{kind:'sent',code:'sent'};
+  for(const card of cards.slice(0,10))await f.service.sendOutreach(f.admin,card.send);
+  assert.equal(f.calls.length,10);
+  assert.deepEqual(await f.service.sendOutreach(f.admin,cards[10].send),{ok:false,outcome:'not_sent',code:'server_cap',retryNextDay:true});
+  assert.equal(f.calls.length,10,'the eleventh did not reach the relay');
+  // 오늘 이미 센 열쇠(나갔는지 모름)를 다시 부르는 것은 새로 세지 않는다
+  f.box.verdict=()=>({kind:'sent',code:'duplicate'});
+  assert.equal((await f.service.sendOutreach(f.admin,cards[9].send)).outcome,'sent');
+  assert.equal((await f.service.sendOutreach(f.admin,cards[0].send)).code,'already');
+  // 한국 날짜가 바뀌면(15:00 UTC) 다시 열린다
+  f.box.verdict=()=>({kind:'sent',code:'sent'});
+  f.advance(Date.parse('2026-12-07T15:00:00.000Z')-f.nowMs());
+  assert.equal((await f.service.sendOutreach(f.admin,cards[10].send)).outcome,'sent');
+  assert.equal((await f.service.sendOutreach(f.admin,cards[11].send)).outcome,'sent');
+});
+
+test('12-14 GA1 a card whose shown letter is not the letter its hash names cannot be approved, one by one or in a batch',t=>{
+  const f=outreachFixture(t);
+  const a=outreach(1),b=outreach(2);
+  // 상세에는 덧붙인 문장이 있는데 글 해시는 짧은 본문으로 계산한 카드
+  const longer={...b.item,detail:b.item.detail.replace('감사합니다.','추가 조건이 있습니다.\n감사합니다.')};
+  const noBody={...outreach(3).item,detail:'받는 곳: 시험기관 3\n\n제목\n[SYNK] 제목만'};
+  push(f,[a.item,longer,noBody]);
+  assert.throws(()=>f.service.decide(f.admin,{id:longer.id,fingerprint:longer.fingerprint,decision:'approve'}),{status:409,code:'SYNK_OPS_OUTREACH_INCOMPLETE'});
+  const out=f.service.decideBatch(f.admin,{kind:'sales-outreach',items:[{id:longer.id,fingerprint:longer.fingerprint},{id:noBody.id,fingerprint:noBody.fingerprint},{id:a.item.id,fingerprint:a.item.fingerprint}]});
+  assert.deepEqual(out.skipped,[{id:longer.id,code:'SYNK_OPS_OUTREACH_INCOMPLETE'},{id:noBody.id,code:'SYNK_OPS_OUTREACH_INCOMPLETE'}]);
+  assert.deepEqual(out.approved.map(x=>x.id),[a.item.id]);
+  assert.equal(f.store.get(OPS_APPROVAL_KINDS.outreachApprovals,longer.id),null);
+  // 거절과 고칠 점은 글을 맞춰 보지 않는다
+  assert.equal(f.service.decide(f.admin,{id:longer.id,fingerprint:longer.fingerprint,decision:'reject',feedback:'덧붙인 문장을 빼 주세요'}).ok,true);
+});
+
+test('12-14 GA2 a PC that wrote the approval but has not sent its receipt yet keeps the send record, and the approved card still goes out',async t=>{
+  const f=outreachFixture(t);
+  const a=outreach(1),b=outreach(2),c=outreach(3);
+  push(f,[a.item,b.item,c.item]);
+  f.service.decideBatch(f.admin,batchOf([a,b,c]));
+  f.advance(1000);
+  push(f,[a.item,b.item,c.item]);
+  f.advance(1000);
+  // 받음 표시 없이 같은 지문의 승인 뒤 상태가 올라온 판: a는 승인, b는 다시 세워져 지문이 바뀜, c는 밀려남
+  push(f,[{...a.item,status:'approved'},{...b.item,fingerprint:'fp-rewritten'},{...c.item,status:'superseded'}],{pullDecisions:false});
+  assert.ok(f.store.get(OPS_APPROVAL_KINDS.outreachApprovals,a.item.id),'the applied approval keeps its record');
+  assert.equal(f.store.get(OPS_APPROVAL_KINDS.outreachApprovals,b.item.id),null);
+  assert.equal(f.store.get(OPS_APPROVAL_KINDS.outreachApprovals,c.item.id),null);
+  assert.equal((await f.service.sendOutreach(f.admin,a.send)).outcome,'sent');
+});
+
+test('12-14 GA3 a key that is being called is not called again, and a late answer never overwrites a sent key or its time',async t=>{
+  const f=outreachFixture(t);
+  const a=outreach(1),b=outreach(2);
+  push(f,[a.item,b.item]);
+  f.service.decideBatch(f.admin,batchOf([a,b]));
+  let release;
+  f.box.verdict=()=>new Promise(done=>{release=done;});
+  const first=f.service.sendOutreach(f.admin,a.send);
+  await new Promise(done=>setImmediate(done));
+  assert.equal(f.calls.length,1);
+  // 10분 안의 두 번째 요청은 중계를 부르지 않고 「나갔는지 모름」으로 돌아간다
+  assert.deepEqual(await f.service.sendOutreach(f.admin,a.send),{ok:false,outcome:'maybe',code:'in_flight',sentAt:null});
+  assert.equal(f.calls.length,1);
+  const firstAt=f.iso();
+  release({kind:'sent',code:'sent'});
+  assert.deepEqual(await first,{ok:true,outcome:'sent',code:'sent',sentAt:firstAt});
+  // 10분이 지나 넘겨받은 호출이 먼저 「바쁨」으로 끝나고, 앞 호출이 늦게 「보냄」을 받으면 보냄과 앞 호출의 때가 남는다
+  f.box.verdict=()=>new Promise(done=>{release=done;});
+  const slow=f.service.sendOutreach(f.admin,b.send);
+  await new Promise(done=>setImmediate(done));
+  const slowAt=f.iso();
+  const releaseSlow=release;
+  f.advance(11*60000);
+  f.box.verdict=()=>({kind:'retry',code:'busy'});
+  assert.equal((await f.service.sendOutreach(f.admin,b.send)).outcome,'not_sent');
+  releaseSlow({kind:'sent',code:'sent'});
+  assert.deepEqual(await slow,{ok:true,outcome:'sent',code:'sent',sentAt:slowAt});
+  const row=f.store.get(OPS_APPROVAL_KINDS.outreachSends,b.send.key);
+  assert.equal(row.outcome,'sent');assert.equal(row.sentAt,slowAt);
+  // 그 뒤 늦게 온 다른 판정도 보냄을 덮지 않는다
+  assert.deepEqual(await f.service.sendOutreach(f.admin,b.send),{ok:true,outcome:'sent',code:'already',sentAt:slowAt});
+  assert.equal(f.calls.length,3);
+});
+
+test('12-14 GA4 an approval whose mail has started going out cannot be undone',async t=>{
+  const f=outreachFixture(t);
+  const a=outreach(1),b=outreach(2);
+  push(f,[a.item,b.item]);
+  const {approved}=f.service.decideBatch(f.admin,batchOf([a,b]));
+  assert.equal((await f.service.sendOutreach(f.admin,a.send)).outcome,'sent');
+  assert.throws(()=>f.service.cancel(f.admin,{id:a.item.id,decisionId:approved[0].decisionId}),{status:409,code:'SYNK_OPS_OUTREACH_SENDING'});
+  assert.ok(f.store.get(OPS_APPROVAL_KINDS.outreachApprovals,a.item.id));
+  // 보내기 전인 카드는 그대로 되돌린다
+  assert.equal(f.service.cancel(f.admin,{id:b.item.id,decisionId:approved[1].decisionId}).cancelled,true);
+});
+
+test('12-14 GA5 a duplicate answer for a mail that went out the day before counts on that day, not today',async t=>{
+  const f=outreachFixture(t);
+  const cards=Array.from({length:11},(_,i)=>outreach(i+1));
+  push(f,cards.map(x=>x.item));
+  f.service.decideBatch(f.admin,batchOf(cards));
+  const [late,...fresh]=cards;
+  f.box.verdict=()=>({kind:'retry',code:'timeout'});
+  assert.equal((await f.service.sendOutreach(f.admin,late.send)).outcome,'maybe');
+  const firstMaybe=f.iso();
+  // 다음 한국 날짜: 새 첫 연락 아홉 통을 보낸 뒤, 어제 나간 메일이 「이미 보냄」으로 확정된다
+  f.advance(Date.parse('2026-12-07T15:30:00.000Z')-f.nowMs());
+  f.box.verdict=()=>({kind:'sent',code:'sent'});
+  for(const card of fresh.slice(0,9))assert.equal((await f.service.sendOutreach(f.admin,card.send)).outcome,'sent');
+  f.box.verdict=()=>({kind:'sent',code:'duplicate'});
+  assert.deepEqual(await f.service.sendOutreach(f.admin,late.send),{ok:true,outcome:'sent',code:'duplicate',sentAt:firstMaybe});
+  assert.equal(f.store.get(OPS_APPROVAL_KINDS.outreachSends,late.send.key).day,'2026-12-07');
+  // 오늘의 열 번째 자리는 그대로 남아 있다
+  f.box.verdict=()=>({kind:'sent',code:'sent'});
+  assert.equal((await f.service.sendOutreach(f.admin,fresh[9].send)).outcome,'sent');
+});
+
+test('12-14 GA7 the server also keeps a daily total of thirty, follow-ups included, and the thirty-first does not reach the relay',async t=>{
+  const f=outreachFixture(t);
+  const initial=Array.from({length:10},(_,i)=>outreach(i+1));
+  const follow=Array.from({length:21},(_,i)=>outreach(i+11,{stage:'followup1'}));
+  push(f,[...initial,...follow].map(x=>x.item));
+  f.service.decideBatch(f.admin,batchOf([...initial,...follow]));
+  for(const card of [...initial,...follow.slice(0,20)])assert.equal((await f.service.sendOutreach(f.admin,card.send)).outcome,'sent');
+  assert.equal(f.calls.length,30);
+  assert.deepEqual(await f.service.sendOutreach(f.admin,follow[20].send),{ok:false,outcome:'not_sent',code:'server_cap',retryNextDay:true});
+  assert.equal(f.calls.length,30);
+});
+
+test('12-14 CA1 · GPT 다시 1 a key left as maybe the day before needs a free slot today before it is asked again, so a real send today never makes eleven, and a not sent answer gives the slot back',async t=>{
+  const f=outreachFixture(t);
+  const cards=Array.from({length:21},(_,i)=>outreach(i+1));
+  push(f,cards.map(x=>x.item));
+  f.service.decideBatch(f.admin,batchOf(cards));
+  const [late,...rest]=cards;
+  const fresh=rest.slice(0,10),more=rest.slice(10);
+  f.box.verdict=()=>({kind:'retry',code:'timeout'});
+  assert.equal((await f.service.sendOutreach(f.admin,late.send)).outcome,'maybe');
+  // 다음 한국 날짜: 새 첫 연락 열 통으로 오늘이 찼으면 전날 남은 열쇠는 중계에 닿지 않고 다음 날로 미룬다
+  f.advance(Date.parse('2026-12-07T15:30:00.000Z')-f.nowMs());
+  f.box.verdict=()=>({kind:'sent',code:'sent'});
+  for(const card of fresh)assert.equal((await f.service.sendOutreach(f.admin,card.send)).outcome,'sent');
+  assert.deepEqual(await f.service.sendOutreach(f.admin,late.send),{ok:false,outcome:'not_sent',code:'server_cap',retryNextDay:true});
+  assert.equal(f.calls.length,11);
+  assert.equal(f.store.get(OPS_APPROVAL_KINDS.outreachSends,late.send.key).day,'2026-12-07');
+  // 그다음 날: 아홉 통 뒤 다시 물었는데 중계가 받지 않았다고 하면 오늘 자리를 비우고 처음 날로 돌아간다
+  f.advance(86400000);
+  for(const card of more.slice(0,9))assert.equal((await f.service.sendOutreach(f.admin,card.send)).outcome,'sent');
+  f.box.verdict=()=>({kind:'retry',code:'busy'});
+  assert.equal((await f.service.sendOutreach(f.admin,late.send)).outcome,'not_sent');
+  assert.equal(f.store.get(OPS_APPROVAL_KINDS.outreachSends,late.send.key).day,'2026-12-07');
+  // 다시 물어 이번에 실제로 나가면 오늘의 열 번째 자리를 쓰고, 열한 번째 새 첫 연락은 중계에 닿지 않는다
+  f.box.verdict=()=>({kind:'sent',code:'sent'});
+  assert.equal((await f.service.sendOutreach(f.admin,late.send)).outcome,'sent');
+  assert.equal(f.store.get(OPS_APPROVAL_KINDS.outreachSends,late.send.key).day,'2026-12-09');
+  assert.deepEqual(await f.service.sendOutreach(f.admin,more[9].send),{ok:false,outcome:'not_sent',code:'server_cap',retryNextDay:true});
+  assert.equal(f.calls.length,22);
+});
+
+test('12-14 CA4 the approval record remembers that its mail went out, so a resend after the send rows are cleaned is answered as already sent',async t=>{
+  const f=outreachFixture(t);
+  const a=outreach(1);
+  push(f,[a.item]);
+  f.service.decideBatch(f.admin,batchOf([a]));
+  assert.equal((await f.service.sendOutreach(f.admin,a.send)).outcome,'sent');
+  const sentAt=f.store.get(OPS_APPROVAL_KINDS.outreachApprovals,a.item.id).sentAt;
+  assert.equal(sentAt,f.iso());
+  f.advance(31*86400000);
+  push(f,[a.item],{pullDecisions:false});
+  assert.equal(f.store.get(OPS_APPROVAL_KINDS.outreachSends,a.send.key),null,'send rows are gone after 30 days');
+  assert.deepEqual(await f.service.sendOutreach(f.admin,a.send),{ok:true,outcome:'sent',code:'already',sentAt});
+  assert.equal(f.calls.length,1);
+});
+
+test('12-14 approval records are kept 60 days and send rows 30 days, then a stored sync cleans them',async t=>{
+  const f=outreachFixture(t);
+  const a=outreach(1),b=outreach(2);
+  push(f,[a.item,b.item]);
+  f.service.decideBatch(f.admin,batchOf([a,b]));
+  await f.service.sendOutreach(f.admin,a.send);
+  f.advance(31*86400000);
+  push(f,[],{pullDecisions:false});
+  assert.equal(f.store.all(OPS_APPROVAL_KINDS.outreachSends).length,0);
+  assert.equal(f.store.all(OPS_APPROVAL_KINDS.outreachApprovals).length,2);
+  f.advance(30*86400000);
+  push(f,[],{pullDecisions:false});
+  assert.equal(f.store.all(OPS_APPROVAL_KINDS.outreachApprovals).length,0);
+});
+
+test('12-14 the routes take 「모두 승인」 and the send with a bigger body and wait for the send',async t=>{
+  const {f,call,limits}=routeHarness(t);
+  const a=outreach(1);
+  push(f,[a.item]);
+  const batch=await call({method:'POST',path:'/api/ops-approvals/decide-batch',payload:batchOf([a])});
+  assert.equal(batch.error,undefined,JSON.stringify(batch.error));
+  assert.equal(batch.payload.approved.length,1);
+  const sent=await call({method:'POST',path:'/api/ops-approvals/outreach/send',payload:a.send});
+  assert.equal(sent.error,undefined,JSON.stringify(sent.error));
+  assert.equal(sent.payload.outcome,'not_sent','the route fixture has no relay');
+  assert.deepEqual(limits.slice(-2).map(x=>x.maxBytes),[64000,64000]);
+});
+
+test('12-14 the screen shows a first contact letter unfolded with its own chip and three buttons, and 「모두 승인」 sends one batch and offers one undo for all',async()=>{
+  const [a,b]=[1,2].map(n=>outreach(n,{batch:'2026-12-15'}));
+  let current=served([a.item,b.item,item()]);
+  const c=client({reply:async(path,body)=>{
+    if(path==='/api/ops-approvals/decide-batch')return {ok:true,approved:body.items.map((x,i)=>({id:x.id,fingerprint:x.fingerprint,decisionId:`4444444${i}-4444-4444-8444-444444444444`,decision:'approve',decidedAt:new Date().toISOString(),decidedBy:'u1'})),skipped:[]};
+    if(path==='/api/ops-approvals/cancel')return {ok:true,cancelled:true};
+    return current;
+  }});
+  await c.load();
+  const body=c.run('opsApprovalsBody()');
+  assert.match(body,/data-oa-action="filter"[^>]*>영업 첫 연락<span class="oa-chip-count">/);
+  assert.match(body,/<h4>받는 곳과 보낼 메일<\/h4>/);
+  assert.match(body,/승인하면 이 메일이 받는 기관에 그대로 나가요/);
+  assert.equal(/data-oa-action="toggle" data-oa-id="act:/.test(body),false,'the letter never folds');
+  assert.match(body,/data-oa-action="approve" data-oa-id="act:[0-9a-f]{10}"[^>]*>이대로 보내기</);
+  assert.match(body,/data-oa-action="feedback-open" data-oa-id="act:[0-9a-f]{10}"[^>]*>고칠 점</);
+  assert.match(body,/data-oa-action="reject" data-oa-id="act:[0-9a-f]{10}"[^>]*>건너뛰기</);
+  // 다른 종류가 섞인 전체 목록에서는 「모두 승인」 대신 첫 연락 거르개로 이끈다(12-14 Fable 화면 검수)
+  assert.match(body,/<div class="oa-batch is-hint"[^>]*><p><b>영업 첫 연락 2장<\/b>/);
+  assert.equal(/data-oa-action="batch-approve"/.test(body),false);
+  assert.equal(/[·—]/.test(body.replace(/<[^>]+>/g,' ')),false);
+  c.click({oaAction:'filter',oaFilter:'sales-outreach'});
+  assert.match(c.run('opsApprovalsBody()'),/<div class="oa-batch"[^>]*><p><b>영업 첫 연락 2장<\/b><span>12월 15일 묶음\. /);
+  const toasts=[];
+  c.context.wsOfficeToast=(text,action)=>toasts.push({text,action});
+  c.click({oaAction:'batch-approve'});
+  for(let i=0;i<6;i++)await tick();
+  const batchCall=c.calls.find(call=>call[0]==='/api/ops-approvals/decide-batch');
+  assert.deepEqual(batchCall[1],{kind:'sales-outreach',items:[{id:a.item.id,fingerprint:a.item.fingerprint},{id:b.item.id,fingerprint:b.item.fingerprint}]});
+  assert.equal(toasts.length,1);assert.equal(toasts[0].text,'2장을 승인했어요');assert.equal(toasts[0].action.label,'모두 되돌리기');
+  assert.match(c.run('opsApprovalsBody()'),/<p class="oa-batch-note" role="status">승인한 2장은 다음 PC 동기화에서 보내요\.<\/p>/,'자세한 사정은 줄바꿈이 되는 사정 줄에 남는다(12-15 Fable 화면 F3)');
+  toasts[0].action.run();
+  for(let i=0;i<8;i++)await tick();
+  assert.equal(c.calls.filter(call=>call[0]==='/api/ops-approvals/cancel').length,2);
+  assert.ok(c.notices.some(n=>/2장을 모두 되돌렸어요/.test(n)),c.notices.join(' / '));
+  // 고칠 점은 한 줄을 받아 거절과 함께 보낸다
+  current=served([a.item]);
+  const d=client({reply:async(path)=>path==='/api/ops-approvals/decide'?{ok:true,decision:{decisionId:'55555555-5555-4555-8555-555555555555',decision:'reject',feedback:'첫 문장을 짧게',decidedAt:new Date().toISOString(),decidedBy:'u1'}}:current});
+  await d.load();
+  d.click({oaAction:'feedback-open',oaId:a.item.id});
+  assert.match(d.run('opsApprovalsBody()'),/고칠 점을 한 줄로 적어 주세요/);
+  d.input({oaFeedback:a.item.id},'첫 문장을 짧게');
+  d.click({oaAction:'feedback-send',oaId:a.item.id});
+  for(let i=0;i<6;i++)await tick();
+  assert.deepEqual(d.calls.find(call=>call[0]==='/api/ops-approvals/decide'),['/api/ops-approvals/decide',{id:a.item.id,fingerprint:a.item.fingerprint,decision:'reject',feedback:'첫 문장을 짧게'}]);
+  assert.ok(d.notices.some(n=>/고칠 점을 남겼어요\. 다음 묶음에 다시 써서 올려요\./.test(n)));
+});
+
+test('12-14 화면 검수: 「모두 승인」이 한 장도 승인하지 못하면 보낸다는 말이 없고, 뒤 50장이 실패해도 앞 50장의 승인과 되돌리기를 보이며, 초점은 남는 단추로 간다',async()=>{
+  const [a,b]=[1,2].map(n=>outreach(n,{batch:'2026-12-15'}));
+  const zero=client({reply:async(path,body)=>path==='/api/ops-approvals/decide-batch'?{ok:true,approved:[],skipped:body.items.map(x=>({id:x.id,code:'changed'}))}:served([a.item,b.item])});
+  await zero.load();
+  const zeroToasts=[];zero.context.wsOfficeToast=(text,action)=>zeroToasts.push({text,action});
+  zero.click({oaAction:'filter',oaFilter:'sales-outreach'});
+  zero.click({oaAction:'batch-approve'});
+  for(let i=0;i<6;i++)await tick();
+  assert.equal(zeroToasts.length,0);
+  assert.ok(zero.notices.includes('승인한 카드가 없어요. 2장은 그 사이 바뀌어 빼 두었어요. 새로고침해 다시 확인해 주세요.'),zero.notices.join(' / '));
+  assert.equal(zero.notices.some(n=>/다음 PC 동기화에서 보내요/.test(n)),false);
+  // 51장: 첫 50장은 승인되고 남은 한 장의 요청이 실패한다
+  const many=Array.from({length:51},(_,i)=>outreach(i+1,{batch:'2026-12-15'}));
+  let batchCalls=0;
+  const decided=list=>list.map((x,i)=>({id:x.id,fingerprint:x.fingerprint,decisionId:`66666666-6666-4666-8666-${String(i).padStart(12,'0')}`,decision:'approve',decidedAt:new Date().toISOString(),decidedBy:'u1'}));
+  const half=client({reply:async(path,body)=>{
+    if(path==='/api/ops-approvals/decide-batch'){batchCalls++;if(batchCalls===2)throw Object.assign(new Error('요청을 처리하지 못했어요.'),{status:503,code:null});return {ok:true,approved:decided(body.items),skipped:[]};}
+    return served(many.map(x=>x.item));
+  }});
+  await half.load();
+  const toasts=[];half.context.wsOfficeToast=(text,action)=>toasts.push({text,action});
+  half.click({oaAction:'filter',oaFilter:'sales-outreach'});
+  half.click({oaAction:'batch-approve'});
+  for(let i=0;i<8;i++)await tick();
+  assert.equal(batchCalls,2);
+  assert.equal(toasts.length,1);
+  assert.equal(toasts[0].text,'50장만 승인했어요');
+  assert.match(half.run('opsApprovalsBody()'),/<p class="oa-batch-note" role="status">50장은 승인했고 나머지는 승인하지 못했어요\. 새로고침한 뒤 남은 카드를 다시 승인해 주세요\.<\/p>/);
+  assert.equal(toasts[0].action.label,'모두 되돌리기');
+  // 초점: 한 장이 남아 묶음 줄이 있으니 「모두 승인」으로 돌아간다
+  let focused='';
+  const root={contains:()=>false,querySelector:sel=>{const m=/^\[data-oa-key="(.+)"\]$/.exec(sel);return m?{disabled:false,focus(){focused=m[1];}}:null;}};
+  const f=client({reply:async(path,body)=>path==='/api/ops-approvals/decide-batch'?{ok:true,approved:decided(body.items),skipped:[]}:served([a.item,b.item]),querySelector:sel=>sel==='[data-oa-root]'?root:null});
+  await f.load();
+  f.context.wsOfficeToast=()=>{};
+  f.click({oaAction:'filter',oaFilter:'sales-outreach'});
+  f.click({oaAction:'batch-approve'});
+  for(let i=0;i<2;i++)await tick();
+  assert.equal(focused,`cancel:${a.item.id}`,'all approved, so focus goes to the first card undo');
+});
+
+test('12-14 화면 검수: 「모두 되돌리기」는 먼저 되돌린 장, PC가 받아 간 장, 연결이 안 된 장을 나눠 알린다',async()=>{
+  const cards=[1,2,3,4].map(n=>outreach(n,{batch:'2026-12-15'}));
+  const answer={};
+  answer[cards[1].item.id]=()=>{throw Object.assign(new Error('되돌릴 결정이 없어요. 새로고침해 주세요.'),{status:409,code:'SYNK_OPS_NO_DECISION'});};
+  answer[cards[2].item.id]=()=>{throw Object.assign(new Error('PC가 이미 결정을 받아 가서 되돌릴 수 없어요.'),{status:409,code:'SYNK_OPS_RECEIVED'});};
+  answer[cards[3].item.id]=()=>{throw Object.assign(new Error('요청을 처리하지 못했어요.'),{status:502,code:null});};
+  const c=client({reply:async(path,body)=>{
+    if(path==='/api/ops-approvals/decide-batch')return {ok:true,approved:body.items.map((x,i)=>({id:x.id,fingerprint:x.fingerprint,decisionId:`77777777-7777-4777-8777-${String(i).padStart(12,'0')}`,decision:'approve',decidedAt:new Date().toISOString(),decidedBy:'u1'})),skipped:[]};
+    if(path==='/api/ops-approvals/cancel'){const fn=answer[body.id];if(fn)return fn();return {ok:true,cancelled:true};}
+    return served(cards.map(x=>x.item));
+  }});
+  await c.load();
+  const toasts=[];c.context.wsOfficeToast=(text,action)=>toasts.push({text,action});
+  c.click({oaAction:'filter',oaFilter:'sales-outreach'});
+  c.click({oaAction:'batch-approve'});
+  for(let i=0;i<6;i++)await tick();
+  toasts[0].action.run();
+  for(let i=0;i<10;i++)await tick();
+  assert.ok(c.notices.includes('1장을 되돌렸어요. 1장은 이미 되돌린 카드예요. 1장은 PC가 이미 받아 가서 되돌리지 못했어요. 1장은 되돌리지 못했어요. 새로고침한 뒤 카드에서 하나씩 되돌려 주세요.'),c.notices.join(' / '));
+});
+
+test('12-14 Fable 화면 검수: 「모두 승인」은 첫 연락 거르개에서만 서고, 고칠 점을 적고 있는 카드는 빼며, 다른 결정을 처리하는 중이면 「모두 되돌리기」가 조용히 넘어가지 않는다',async()=>{
+  const [a,b,d]=[1,2,3].map(n=>outreach(n,{batch:'2026-12-15'}));
+  let release=null;
+  const c=client({reply:async(path,body)=>{
+    if(path==='/api/ops-approvals/decide-batch')return {ok:true,approved:body.items.map((x,i)=>({id:x.id,fingerprint:x.fingerprint,decisionId:`88888888-8888-4888-8888-${String(i).padStart(12,'0')}`,decision:'approve',decidedAt:new Date().toISOString(),decidedBy:'u1'})),skipped:[]};
+    if(path==='/api/ops-approvals/decide')return new Promise(done=>{release=()=>done({ok:true,decision:{decisionId:'99999999-9999-4999-8999-999999999999',decision:'reject',feedback:'첫 문장을 짧게',decidedAt:new Date().toISOString(),decidedBy:'u1'}});});
+    return served([a.item,b.item,d.item,item()]);
+  }});
+  await c.load();
+  // 전체 목록에서는 거르개로 이끄는 줄만, 첫 연락이 없는 다른 거르개에서는 아무 줄도 없다
+  let body=c.run('opsApprovalsBody()');
+  assert.match(body,/<div class="oa-batch is-hint"[^>]*><p><b>영업 첫 연락 3장<\/b><span>첫 연락만 모아 한 장씩 읽고 한 번에 승인할 수 있어요\.<\/span><\/p><button type="button" class="btn" data-oa-action="filter" data-oa-filter="sales-outreach" data-oa-key="batch-open">첫 연락만 보기<\/button>/);
+  c.click({oaAction:'filter',oaFilter:'reels-dm'});
+  assert.equal(/class="oa-batch/.test(c.run('opsApprovalsBody()')),false);
+  c.click({oaAction:'filter',oaFilter:'sales-outreach'});
+  // 그만두기는 적던 글을 버려 그 카드가 다시 묶음에 든다
+  c.click({oaAction:'feedback-open',oaId:a.item.id});
+  c.input({oaFeedback:a.item.id},'버릴 글');
+  assert.match(c.run('opsApprovalsBody()'),/<b>영업 첫 연락 2장<\/b><span>[^<]*고칠 점을 적고 있는 1장은 빼요\./);
+  c.click({oaAction:'feedback-cancel',oaId:a.item.id});
+  assert.equal(c.run(`opsApprovals.feedback[${JSON.stringify(a.item.id)}]`),undefined);
+  assert.match(c.run('opsApprovalsBody()'),/<b>영업 첫 연락 3장<\/b><span>12월 15일 묶음\. 한 장씩 읽고 고칠 곳이 없으면 한 번에 승인하세요\.<\/span>/);
+  // 카드 3에 고칠 점을 적기만 하고 보내지 않았다
+  c.click({oaAction:'feedback-open',oaId:d.item.id});
+  c.input({oaFeedback:d.item.id},'첫 문장을 짧게');
+  body=c.run('opsApprovalsBody()');
+  assert.match(body,/<b>영업 첫 연락 2장<\/b><span>12월 15일 묶음\. 한 장씩 읽고 고칠 곳이 없으면 한 번에 승인하세요\. 고칠 점을 적고 있는 1장은 빼요\.<\/span>/);
+  const toasts=[];c.context.wsOfficeToast=(text,action)=>toasts.push({text,action});
+  c.click({oaAction:'batch-approve'});
+  for(let i=0;i<6;i++)await tick();
+  const sent=c.calls.find(call=>call[0]==='/api/ops-approvals/decide-batch')[1].items.map(x=>x.id);
+  assert.deepEqual(sent,[a.item.id,b.item.id]);
+  assert.equal(toasts[0].text,'2장을 승인했어요');
+  assert.match(c.run('opsApprovalsBody()'),/<p class="oa-batch-note" role="status">고칠 점을 적고 있는 1장은 빼 두었어요\. 승인한 2장은 다음 PC 동기화에서 보내요\.<\/p>/);
+  // 카드 3의 고칠 점을 보내는 동안 「모두 되돌리기」를 누르면 알리고 아무것도 되돌리지 않는다
+  c.click({oaAction:'feedback-send',oaId:d.item.id});
+  await tick();
+  toasts[0].action.run();
+  for(let i=0;i<4;i++)await tick();
+  assert.ok(c.notices.includes('다른 결정을 처리하는 중이라 모두 되돌리지 못했어요. 카드에서 하나씩 되돌려 주세요.'),c.notices.join(' / '));
+  assert.equal(c.calls.filter(call=>call[0]==='/api/ops-approvals/cancel').length,0);
+  release();
+  for(let i=0;i<6;i++)await tick();
+  assert.ok(c.notices.some(n=>/고칠 점을 남겼어요\. 다음 묶음에 다시 써서 올려요\./.test(n)),c.notices.join(' / '));
 });

@@ -14,13 +14,17 @@ import {resolve} from 'node:path';
 import {opsApprovalError,OPS_APPROVAL_LIMITS,OPS_APPROVAL_MEDIA_TYPES,OPS_APPROVAL_MEDIA_ID_RE} from './ops-approvals.mjs';
 
 const ROOT='/api/ops-approvals';
-const POSTS=new Map([[ROOT+'/quote-preview','quotePreview'],[ROOT+'/decide','decide'],[ROOT+'/cancel','cancel'],[ROOT+'/sync','sync'],[ROOT+'/scan-hits','scanHits']]);
+// decide-batch: 영업 첫 연락 「모두 승인」(12-14). outreach/send: PC 실행기가 승인한 첫 연락 메일을 회사 메일로 보낸다(12-14).
+const POSTS=new Map([[ROOT+'/quote-preview','quotePreview'],[ROOT+'/decide','decide'],[ROOT+'/cancel','cancel'],[ROOT+'/sync','sync'],[ROOT+'/scan-hits','scanHits'],
+  [ROOT+'/decide-batch','decideBatch'],[ROOT+'/outreach/send','sendOutreach']]);
 const MEDIA=ROOT+'/media';
 const MEDIA_ID=/^\/api\/ops-approvals\/media\/([0-9a-fA-F-]{36})$/;
 const fileSha256=path=>new Promise((done,fail)=>{const hash=createHash('sha256');createReadStream(path).on('error',fail).on('data',chunk=>hash.update(chunk)).on('end',()=>done(hash.digest('hex')));});
 // 결정과 되돌리기는 작은 본문이다(다시 요청 사유 600자까지). 판 올리기는 900KB까지다.
 const SMALL_BODY={maxBytes:8000,maxChars:4000};
 const SYNC_BODY={maxBytes:OPS_APPROVAL_LIMITS.bytes,maxChars:OPS_APPROVAL_LIMITS.bytes};
+// 「모두 승인」(50건)과 첫 연락 메일 한 통(본문 4,000자)은 작은 본문보다 크다.
+const BATCH_BODY={maxBytes:64000,maxChars:32000};
 
 export function createOpsApprovalRoutes({service,body,send,session,origin,isStopped=()=>false,storeDirectory=null,
   receiveStudioMedia=null,commitStudioMedia=null,discardStudioMedia=null,serveStudioMedia=null}){
@@ -116,7 +120,8 @@ export function createOpsApprovalRoutes({service,body,send,session,origin,isStop
     if(!action)throw opsApprovalError('운영 승인함 주소를 확인해 주세요.',404,'SYNK_OPS_NOT_FOUND');
     if(req.method!=='POST')throw opsApprovalError('운영 승인함 요청을 확인해 주세요.',405,'SYNK_OPS_METHOD');
     if(!csrfOk(req,auth.body?.csrfToken))throw opsApprovalError('회사 프로그램 화면에서 요청해 주세요.',403,'SYNK_OPS_CSRF');
-    const input=await body(req,action==='sync'?SYNC_BODY:SMALL_BODY);
+    if(typeof service[action]!=='function')throw opsApprovalError('운영 승인함 주소를 확인해 주세요.',404,'SYNK_OPS_NOT_FOUND');
+    const input=await body(req,action==='sync'?SYNC_BODY:action==='decideBatch'||action==='sendOutreach'?BATCH_BODY:SMALL_BODY);
     const user=recheckWriter(req,auth,demoRequest);
     const result=await service[action](user,input);
     if(action==='quotePreview')recheckWriter(req,auth,demoRequest);

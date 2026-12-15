@@ -1,6 +1,9 @@
 // 운영 승인함(2026-12-07, docs/설계_워크스페이스_운영승인함_20261207.md). 릴스 댓글 DM, 서버 대기 패치, 영업 팔로업, 시안 승인 네 가지
 // 자동화의 승인 대기를 관리자 워크스페이스 한 화면에서 보고 결정한다. 회사 서버는 PC의 실행기에 직접 닿지 않는다.
 // 12-12부터 홈페이지 문의 답장 초안(inquiry-reply, PC tools/문의답장)도 같은 판으로 온다. 승인하면 PC가 문의 접수의 직접 메일 보내기 경로로 보낸다.
+// 12-14부터 영업 첫 연락 메일(sales-outreach, PC tools/영업자동화/lib/첫연락.mjs)도 온다(docs/마케팅/마케팅봇_첫연락_구현설계_20261214.md).
+//   승인 결정을 만들 때 같은 거래에서 승인 기록(opsOutreachApprovals)을 남기고, PC가 보내 달라고 하면(sendOutreach) 그 기록의 지문 ·
+//   받는 주소 해시 · 글 해시와 하루 상한을 모두 맞춘 요청만 회사 메일 중계(pulseMail.sendDirect)로 보낸다. 「모두 승인」은 decideBatch다.
 // PC 도구(tools/워크스페이스승인동기.js)가 마스킹한 판(snapshot)을 sync로 올리고, 같은 응답으로 아직 가져가지 않은 결정(pendingDecisions)을 받는다.
 // PC가 결정을 로컬에 멱등 기록하면 그 decisionId를 다음 sync의 ackIds로 돌려주고, 서버는 그때서야 대기 결정을 지운다(2단계 확정).
 // 저장은 documents 표의 세 종류(opsApprovals, opsApprovalDecisions, opsApprovalMeta)뿐이라 스키마가 바뀌지 않는다.
@@ -13,7 +16,7 @@
 //     sync 응답의 missingMediaIds[]는 이번 판이 가리키지만 서버에 없거나 표식이 찍혔거나 캐시 파일이 사라진 id다. PC는 캐시를 버리고 다시 올린다(GA4 · CA6).
 //   - 상위 25% 후속 제안(hit-followup.mjs)을 주입하면 workspace는 그 후보를 순수 읽기로 합쳐 보여 주고(CA7),
 //     decide · cancel은 hit:* 항목을 그 서비스로 넘기며, sync는 같은 ackIds로 확정하고 pendingDecisions에 함께 싣는다.
-import {randomUUID} from 'node:crypto';
+import {createHash,randomUUID} from 'node:crypto';
 import {existsSync} from 'node:fs';
 import {join} from 'node:path';
 
@@ -21,14 +24,21 @@ import {isWorkspaceOwner} from './workspace-owner.mjs';
 import {checkQuote,quoteAmounts,quoteData,quoteGrants,shownMailHash} from './inquiry-quote.mjs';
 import {quoteOutput,withQuoteLink} from './inquiry-quote-pdf.mjs';
 
-export const OPS_APPROVAL_KINDS=Object.freeze({snapshot:'opsApprovals',decisions:'opsApprovalDecisions',meta:'opsApprovalMeta',media:'opsApprovalMedia'});
+export const OPS_APPROVAL_KINDS=Object.freeze({snapshot:'opsApprovals',decisions:'opsApprovalDecisions',meta:'opsApprovalMeta',media:'opsApprovalMedia',
+  outreachApprovals:'opsOutreachApprovals',outreachSends:'opsOutreachSends'});
 export const OPS_APPROVAL_LIMITS=Object.freeze({bytes:900*1024,items:200,ackIds:200,handoff:20,id:80,title:200,summary:500,detail:4500,
   label:40,url:1000,fingerprint:128,metaText:200,patchFiles:30,patchFile:300,choices:6,choiceName:120,choiceDescription:500,
   resultSummary:300,errorSummary:300,feedback:600,ackKeep:500,futureSkewMs:5*60000,count:1000000,
   media:4,mediaLabel:80,mediaBytes:25*1024*1024,mediaDocs:2000,mediaOrphanMs:14*86400000,mediaPurgeMs:24*3600000,mediaTouchMs:86400000});
-export const OPS_APPROVAL_ITEM_KINDS=Object.freeze(['reels-dm','auto-patch','sales-followup','preview-approval','hit-followup','inquiry-reply']);
+export const OPS_APPROVAL_ITEM_KINDS=Object.freeze(['reels-dm','auto-patch','sales-followup','preview-approval','hit-followup','inquiry-reply','sales-outreach']);
 // 항목이 있을 때만 세는 종류(예전 화면과 PC가 읽는 네 칸 꼴 byKind를 그대로 둔다).
-const OPS_APPROVAL_COUNT_WHEN_PRESENT=Object.freeze(['hit-followup','inquiry-reply']);
+const OPS_APPROVAL_COUNT_WHEN_PRESENT=Object.freeze(['hit-followup','inquiry-reply','sales-outreach']);
+// 영업 첫 연락(12-14): 한 번에 승인하는 묶음 크기, 하루 상한(한국 날짜), 승인 기록 보관 기간
+export const OPS_OUTREACH_LIMITS=Object.freeze({batch:50,dailyInitial:10,dailyTotal:30,approvalKeepMs:60*86400000,sendKeepMs:30*86400000,
+  subject:150,body:4000,key:160,inFlightMs:10*60000});
+export const OPS_OUTREACH_STAGES=Object.freeze(['initial','followup1','followup2']);
+const OUTREACH_APPLIED=Object.freeze(['approved','executing','done','needs_reconciliation']);
+const OUTREACH_KEY_RE=/^sales-outreach:[a-z0-9-]{1,40}:(initial|followup1|followup2):e\d{1,6}:([0-9a-f]{12})$/;
 // 시안 미리보기 파일 형식. 영상 둘, 그림 둘(studio-media.mjs receiveStudioMedia가 매직 바이트와 확장자를 맞춰 본다).
 export const OPS_APPROVAL_MEDIA_TYPES=Object.freeze({'image/png':'image','image/jpeg':'image','video/mp4':'video','video/webm':'video'});
 export const OPS_APPROVAL_STATUSES=Object.freeze(['pending','approved','rejected','executing','executing_reject','done','done_rejected','failed','needs_reconciliation','superseded']);
@@ -42,7 +52,8 @@ const SNAPSHOT_ID='latest';
 const META_ID='meta';
 const ROOT_KEYS=['version','generatedAt','channel','ackIds','invalidAckIds','serverHandoff','items','pullDecisions'];
 const ITEM_KEYS=['id','kind','title','summary','detail','status','fingerprint','createdAt','updatedAt','okLabel','noLabel','url','meta'];
-const META_KEYS=['account','episode','keyword','brand','stage','daysSinceSent','patchFiles','checksPassed','choices','recommended','resultSummary','errorSummary','decidedSource','media','test','quote'];
+const META_KEYS=['account','episode','keyword','brand','stage','daysSinceSent','patchFiles','checksPassed','choices','recommended','resultSummary','errorSummary','decidedSource','media','test','quote',
+  'batch','nextOn','outreachStage','toHash','mailHash'];
 const MEDIA_KEYS=['id','kind','mimeType','byteSize','label'];
 const HANDOFF_KEYS=['job','applied24h','applied7d','already7d','conflict7d','rejected7d','pending','verdict','canDisableApp'];
 const HANDOFF_COUNTS=['applied24h','applied7d','already7d','conflict7d','rejected7d','pending'];
@@ -110,6 +121,11 @@ function itemMeta(raw,field){
   if(raw.checksPassed!==undefined){if(typeof raw.checksPassed!=='boolean')invalid(`${field}.checksPassed`);out.checksPassed=raw.checksPassed;}
   // 12-12 문의 답장 시험 카드(기능 점검 문의로 만든 것): 승인해도 메일이 나가지 않는다는 표시
   if(raw.test!==undefined){if(typeof raw.test!=='boolean')invalid(`${field}.test`);out.test=raw.test;}
+  // 12-14 영업 첫 연락: 묶음 날 · 다음 따라갈 날(YYYY-MM-DD), 단계 코드, 받는 주소 해시(16자), 보낼 글 해시(64자)
+  for(const key of ['batch','nextOn'])if(raw[key]!==undefined){if(typeof raw[key]!=='string'||!/^\d{4}-\d\d-\d\d$/.test(raw[key]))invalid(`${field}.${key}`);out[key]=raw[key];}
+  if(raw.outreachStage!==undefined){if(!OPS_OUTREACH_STAGES.includes(raw.outreachStage))invalid(`${field}.outreachStage`);out.outreachStage=raw.outreachStage;}
+  if(raw.toHash!==undefined){if(typeof raw.toHash!=='string'||!/^[0-9a-f]{16}$/.test(raw.toHash))invalid(`${field}.toHash`);out.toHash=raw.toHash;}
+  if(raw.mailHash!==undefined){if(typeof raw.mailHash!=='string'||!/^[0-9a-f]{64}$/.test(raw.mailHash))invalid(`${field}.mailHash`);out.mailHash=raw.mailHash;}
   if(raw.resultSummary!==undefined)out.resultSummary=text(raw.resultSummary,OPS_APPROVAL_LIMITS.resultSummary,`${field}.resultSummary`);
   if(raw.errorSummary!==undefined)out.errorSummary=text(raw.errorSummary,OPS_APPROVAL_LIMITS.errorSummary,`${field}.errorSummary`);
   if(raw.patchFiles!==undefined){
@@ -242,7 +258,8 @@ function decideInput(input){
 // mediaDirectory: 시안 캐시 파일 폴더(<dataDir>/ops-approval-cache/studio-media). 주면 sync가 파일이 실제로 있는지 보고(없으면 missingMediaIds),
 // 정리한 문서의 파일을 지운다(purgeMediaFiles). 주지 않으면 store.directory 기준 같은 자리를 쓰되, 그 폴더가 있을 때만 파일을 본다
 // (파일 없이 saveMedia만 부르는 단위 시험이 깨지지 않게).
-export function createOpsApprovalsService({store,clock=()=>Date.now(),hitFollowup=null,mediaDirectory=null,quoteAcceptances=null}){
+// pulseMail: 회사 메일 중계(pulse-mail.mjs). 영업 첫 연락 보내기(sendOutreach)만 쓴다. 없으면 보내기는 꺼진 것으로 답한다.
+export function createOpsApprovalsService({store,clock=()=>Date.now(),hitFollowup=null,mediaDirectory=null,quoteAcceptances=null,pulseMail=null}){
   const explicitMediaDir=typeof mediaDirectory==='string'&&mediaDirectory?mediaDirectory:null;
   const fallbackMediaDir=typeof store?.directory==='string'&&store.directory?opsApprovalMediaDirectory(store.directory):null;
   // 파일 존재를 볼 폴더. 명시했거나 기본 폴더가 실제로 있을 때만 본다.
@@ -290,6 +307,47 @@ export function createOpsApprovalsService({store,clock=()=>Date.now(),hitFollowu
   }
   const decisionOut=entry=>({decisionId:entry.decisionId,id:entry.id,kind:entry.kind,fingerprint:entry.fingerprint,decision:entry.decision,
     choiceIndex:entry.choiceIndex??null,feedback:entry.feedback||'',decidedAt:entry.decidedAt,decidedBy:entry.decidedBy,decidedSource:'workspace'});
+
+  // ── 영업 첫 연락(12-14) 승인 기록과 보낸 열쇠 ──
+  // 승인 기록은 승인 결정을 만든 거래에서 생기고(decide · decideBatch), 결정을 되돌리거나 PC가 무효로 돌려주거나 판의 줄이 바뀌면 지운다.
+  // PC가 받아 간 뒤에도 남아 보내기(sendOutreach)의 근거가 되고, 60일이 지나면 sync가 정리한다.
+  const outreachRecord=id=>{const doc=typeof id==='string'?store.get(OPS_APPROVAL_KINDS.outreachApprovals,id):null;return plain(doc)&&typeof doc.decisionId==='string'?doc:null;};
+  const dropOutreachRecord=(id,decisionId)=>{const doc=outreachRecord(id);if(doc&&doc.decisionId===decisionId)store.remove(OPS_APPROVAL_KINDS.outreachApprovals,id);};
+  // 카드 상세에서 보낼 글을 꺼낸다. PC 실행기의 카드글 꼴은 「…\n\n제목\n<제목 한 줄>\n\n본문\n<본문 끝까지>」다.
+  // 승인하는 사람이 읽은 제목 칸과 본문 칸 전체가 곧 보낼 글이다(일부만 보내는 요청을 막는다, 12-14 GPT GA1).
+  function outreachLetter(detail){
+    if(typeof detail!=='string')return null;
+    const head='\n\n제목\n',mid='\n\n본문\n',at=detail.indexOf(head);
+    if(at<0)return null;
+    const start=at+head.length,end=detail.indexOf('\n',start);
+    if(end<0||detail.slice(end,end+mid.length)!==mid)return null;
+    const subject=detail.slice(start,end),body=detail.slice(end+mid.length);
+    return subject&&body?{subject,body}:null;
+  }
+  const letterHash=letter=>createHash('sha256').update(`${letter.subject}\u0000${letter.body}`,'utf8').digest('hex');
+  function outreachReady(item){
+    const m=item.meta||{};
+    if(!OPS_OUTREACH_STAGES.includes(m.outreachStage)||!/^[0-9a-f]{16}$/.test(m.toHash||'')||!/^[0-9a-f]{64}$/.test(m.mailHash||'')||!item.detail)
+      throw opsApprovalError('보낼 메일 정보가 빠진 카드예요. PC가 다시 올린 뒤 승인해 주세요.',409,'SYNK_OPS_OUTREACH_INCOMPLETE');
+    // 카드에 보인 제목과 본문 전체의 해시가 카드가 말하는 글 해시와 같아야 승인한다
+    const letter=outreachLetter(item.detail);
+    if(!letter||letterHash(letter)!==m.mailHash)
+      throw opsApprovalError('카드에 보인 글과 보낼 글이 맞지 않아요. PC가 다시 올린 뒤 승인해 주세요.',409,'SYNK_OPS_OUTREACH_INCOMPLETE');
+  }
+  const putOutreachRecord=(item,entry)=>store.put(OPS_APPROVAL_KINDS.outreachApprovals,item.id,{id:item.id,decisionId:entry.decisionId,fingerprint:item.fingerprint,
+    toHash:item.meta.toHash,mailHash:item.meta.mailHash,stage:item.meta.outreachStage,detail:item.detail,decidedAt:entry.decidedAt,decidedBy:entry.decidedBy,usedKey:null});
+  function pruneOutreach(now){
+    for(const doc of store.all(OPS_APPROVAL_KINDS.outreachApprovals)){
+      if(!plain(doc)||typeof doc.id!=='string')continue;
+      const at=opsApprovalInstant(doc.decidedAt||'');
+      if(at===null||now-at>OPS_OUTREACH_LIMITS.approvalKeepMs)store.remove(OPS_APPROVAL_KINDS.outreachApprovals,doc.id);
+    }
+    for(const row of store.all(OPS_APPROVAL_KINDS.outreachSends)){
+      if(!plain(row)||typeof row.key!=='string')continue;
+      const at=opsApprovalInstant(row.calledAt||'');
+      if(at===null||now-at>OPS_OUTREACH_LIMITS.sendKeepMs)store.remove(OPS_APPROVAL_KINDS.outreachSends,row.key);
+    }
+  }
 
   // 판 밖에 남은 결정(고아). 시간만으로 지우지 않고, 관리자가 되돌리거나 PC가 무효를 확정해 돌려줄 때만 정리한다.
   const orphansOf=doc=>{const ids=new Set((doc?.items||[]).filter(plain).map(item=>item.id));return decisions().filter(entry=>!ids.has(entry.id));};
@@ -465,7 +523,7 @@ export function createOpsApprovalsService({store,clock=()=>Date.now(),hitFollowu
         const gone=new Set(snap.invalidAckIds),reqItems=new Map(snap.items.map(item=>[item.id,item]));
         // 이번 요청 판에 같은 지문의 pending 줄로 돌아와 있는 결정은 지난 회차의 무효 회신이 함께 올라와도 지우지 않는다(복원된 줄의 결정 보존).
         const restored=entry=>{const item=reqItems.get(entry.id);return !!item&&item.status==='pending'&&item.fingerprint===entry.fingerprint;};
-        for(const entry of open)if(gone.has(entry.decisionId)&&!snap.ackIds.includes(entry.decisionId)&&!restored(entry))store.remove(OPS_APPROVAL_KINDS.decisions,entry.id);
+        for(const entry of open)if(gone.has(entry.decisionId)&&!snap.ackIds.includes(entry.decisionId)&&!restored(entry)){store.remove(OPS_APPROVAL_KINDS.decisions,entry.id);dropOutreachRecord(entry.id,entry.decisionId);}
       }
       const prev=snapshotDoc(),prevMs=opsApprovalInstant(prev?.generatedAt||'');
       let stored=false,reason='',revision=revisionOf(prev),at=prev?.syncedAt||null;
@@ -481,8 +539,15 @@ export function createOpsApprovalsService({store,clock=()=>Date.now(),hitFollowu
         // (PC가 상태 파일을 일시적으로 못 읽은 회차 등).
         for(const entry of decisions()){
           const item=byId.get(entry.id);
-          if(item&&(item.status!=='pending'||item.fingerprint!==entry.fingerprint))store.remove(OPS_APPROVAL_KINDS.decisions,entry.id);
+          if(item&&(item.status!=='pending'||item.fingerprint!==entry.fingerprint)){
+            store.remove(OPS_APPROVAL_KINDS.decisions,entry.id);
+            // 같은 지문의 줄이 승인 뒤 상태로 넘어갔으면 PC가 이 승인을 이미 적은 것이다(받음 표시만 늦은 회차, 12-14 GPT GA2).
+            // 보내기의 근거인 승인 기록은 남긴다. 지문이 바뀌었거나 거절 쪽으로 끝난 줄만 기록을 함께 지운다.
+            const applied=entry.decision==='approve'&&item.fingerprint===entry.fingerprint&&OUTREACH_APPLIED.includes(item.status);
+            if(!applied)dropOutreachRecord(entry.id,entry.decisionId);
+          }
         }
+        pruneOutreach(now);
         ({purgedDiskNames,purgeQueue}=pruneOrphanMedia(mediaIdsOf(snap.items),now));
       }
       // 이번 요청 판이 가리키지만 서버에 없거나 표식이 찍힌 파일(older 판이어도 알려 준다, GA4 · CA6).
@@ -585,6 +650,8 @@ export function createOpsApprovalsService({store,clock=()=>Date.now(),hitFollowu
       }
       if(want.decision==='approve'&&item.kind==='preview-approval'&&Array.isArray(item.meta?.choices)&&item.meta.choices.length>1)
         throw opsApprovalError('후보가 여럿인 시안은 후보를 직접 골라 주세요.',400,'SYNK_OPS_CHOICE_REQUIRED');
+      const outreachApprove=want.decision==='approve'&&item.kind==='sales-outreach';
+      if(outreachApprove)outreachReady(item);
       // 줄이 판에서 빠져도 화면이 어떤 항목의 결정인지 알 수 있게 결정 당시 제목을 함께 둔다.
       const entry={decisionId:randomUUID(),id:item.id,kind:item.kind,title:item.title,fingerprint:item.fingerprint,decision:want.decision,choiceIndex:want.choiceIndex,
         feedback:want.feedback,decidedAt:new Date(nowMs()).toISOString(),decidedBy:user.id};
@@ -602,8 +669,145 @@ export function createOpsApprovalsService({store,clock=()=>Date.now(),hitFollowu
         }
       }else if(input.quoteAmounts!==undefined||input.quoteProof!==undefined)invalid('quoteAmounts');
       store.put(OPS_APPROVAL_KINDS.decisions,item.id,entry);
+      if(outreachApprove)putOutreachRecord(item,entry);
       const view=viewItem(item,entry,[]);
       return {ok:true,decision:{...view.pendingDecision,id:item.id,fingerprint:item.fingerprint}};
+    });
+  }
+
+  // 「모두 승인」(12-14): 영업 첫 연락 카드 여럿을 한 거래로 승인한다. 지문이 바뀌었거나 대기가 아니거나 이미 결정했거나
+  // PC가 받아 간 카드는 건너뛰고(까닭 코드와 함께 돌려준다) 나머지만 승인한다. 묶음 날이 달라도 함께 받는다.
+  function decideBatch(user,input){
+    admin(user);
+    exactKeys(input,['kind','items'],['kind','items'],'body');
+    if(input.kind!=='sales-outreach')invalid('kind');
+    if(!Array.isArray(input.items)||!input.items.length||input.items.length>OPS_OUTREACH_LIMITS.batch)invalid('items');
+    const wants=input.items.map((raw,i)=>{exactKeys(raw,['id','fingerprint'],['id','fingerprint'],`items[${i}]`);
+      return {id:itemId(raw.id,`items[${i}].id`),fingerprint:fingerprintOf(raw.fingerprint,`items[${i}].fingerprint`)};});
+    if(new Set(wants.map(want=>want.id)).size!==wants.length)invalid('items');
+    return store.transaction(()=>{
+      const doc=snapshotDoc();
+      if(!doc)throw opsApprovalError('아직 PC에서 올라온 승인 목록이 없어요.',409,'SYNK_OPS_NO_SNAPSHOT');
+      const byId=new Map(doc.items.map(item=>[item.id,item])),{acked}=metaDoc(),at=new Date(nowMs()).toISOString();
+      const approved=[],skipped=[];
+      for(const want of wants){
+        const item=byId.get(want.id);
+        let code='';
+        if(!item||item.kind!=='sales-outreach'||item.fingerprint!==want.fingerprint)code='SYNK_OPS_ITEM_CHANGED';
+        else if(item.status!=='pending')code='SYNK_OPS_NOT_PENDING';
+        else if(store.get(OPS_APPROVAL_KINDS.decisions,item.id)||acked.some(entry=>entry.id===item.id&&entry.fingerprint===item.fingerprint))code='SYNK_OPS_ALREADY_DECIDED';
+        else{try{outreachReady(item);}catch(error){code=error.code||'SYNK_OPS_OUTREACH_INCOMPLETE';}}
+        if(code){skipped.push({id:want.id,code});continue;}
+        const entry={decisionId:randomUUID(),id:item.id,kind:item.kind,title:item.title,fingerprint:item.fingerprint,decision:'approve',choiceIndex:null,
+          feedback:'',decidedAt:at,decidedBy:user.id};
+        store.put(OPS_APPROVAL_KINDS.decisions,item.id,entry);
+        putOutreachRecord(item,entry);
+        approved.push({...viewItem(item,entry,[]).pendingDecision,id:item.id,fingerprint:item.fingerprint});
+      }
+      return {ok:true,approved,skipped};
+    });
+  }
+
+  // 영업 첫 연락 보내기(12-14, PC 실행기가 부른다). 승인 기록 · 지문 · 글 해시 · 받는 주소 해시 · 열쇠 · 하루 상한을 모두 맞춘 요청만
+  // 회사 메일 중계로 보낸다. 결과 outcome: sent(보냄, 이미 보냄 포함) · not_sent(확실히 안 나감) · maybe(나갔는지 모름) · rejected(중계가 이 글을 거절).
+  const sha=value=>createHash('sha256').update(value,'utf8').digest('hex');
+  const kstDay=ms=>new Date(ms+9*3600000).toISOString().slice(0,10);
+  const OUTREACH_SEND_KEYS=['approvalId','fingerprint','key','to','subject','body','confirmSend'];
+  const RELAY_CONFIG_CODES=['signature','no_key','clock','format'];
+  function outreachOutcome(verdict){
+    const kind=verdict?.kind,code=String(verdict?.code||'');
+    if(kind==='sent')return 'sent';
+    if(kind==='off'||kind==='cap')return 'not_sent';
+    if(kind==='retry')return ['busy','relay_failed','http_429'].includes(code)?'not_sent':'maybe';
+    if(kind==='failed')return 'rejected';
+    if(kind==='broken')return RELAY_CONFIG_CODES.includes(code)?'not_sent':'maybe';
+    return 'maybe';
+  }
+  async function sendOutreach(user,input){
+    admin(user);
+    exactKeys(input,OUTREACH_SEND_KEYS,OUTREACH_SEND_KEYS,'body');
+    if(input.confirmSend!==true)invalid('confirmSend');
+    const approvalId=itemId(input.approvalId,'approvalId'),fingerprint=fingerprintOf(input.fingerprint,'fingerprint');
+    if(typeof input.key!=='string'||input.key.length>OPS_OUTREACH_LIMITS.key)invalid('key');
+    const keyMatch=OUTREACH_KEY_RE.exec(input.key);
+    if(!keyMatch)invalid('key');
+    const to=text(input.to,254,'to',{lines:false,required:true});
+    if(!/^[^\s@,;<>"'()]{1,64}@[A-Za-z0-9.-]{1,190}\.[A-Za-z]{2,24}$/.test(to))invalid('to');
+    const subject=text(input.subject,OPS_OUTREACH_LIMITS.subject,'subject',{lines:false,required:true});
+    if(!subject.startsWith('[SYNK] '))invalid('subject');
+    const body=text(input.body,OPS_OUTREACH_LIMITS.body,'body',{required:true});
+    const mailHash=sha(`${subject}\u0000${body}`),toHash=sha(to.toLowerCase()).slice(0,16);
+    if(keyMatch[2]!==mailHash.slice(0,12))invalid('key');
+    const now=nowMs(),day=kstDay(now),at=new Date(now).toISOString();
+    const gate=store.transaction(()=>{
+      const rec=outreachRecord(approvalId);
+      if(!rec)throw opsApprovalError('승인 기록이 없는 메일이에요. 승인함에서 승인한 카드만 보낼 수 있어요.',409,'SYNK_OPS_OUTREACH_NOT_APPROVED');
+      if(rec.fingerprint!==fingerprint||rec.stage!==keyMatch[1])throw opsApprovalError('승인한 카드와 보낼 메일이 달라요.',409,'SYNK_OPS_OUTREACH_MISMATCH');
+      const shown=outreachLetter(rec.detail);
+      if(rec.mailHash!==mailHash||!shown||shown.subject!==subject||shown.body!==body)
+        throw opsApprovalError('승인한 글과 보낼 글이 달라요.',409,'SYNK_OPS_OUTREACH_MISMATCH');
+      if(rec.toHash!==toHash)throw opsApprovalError('받는 주소가 승인한 카드와 달라요.',409,'SYNK_OPS_OUTREACH_MISMATCH');
+      if(rec.usedKey&&rec.usedKey!==input.key)throw opsApprovalError('이 승인으로는 이미 다른 메일을 보냈어요.',409,'SYNK_OPS_OUTREACH_USED');
+      // 보낸 표시는 승인 기록에도 남아 보내기 줄(30일)이 지워진 뒤에도 다시 보내지 않는다(12-14 카본 CA4)
+      if(rec.sentAt&&rec.usedKey===input.key)return {already:true,sentAt:rec.sentAt};
+      const rows=store.all(OPS_APPROVAL_KINDS.outreachSends).filter(row=>plain(row)&&typeof row.key==='string');
+      const existing=rows.find(row=>row.key===input.key)||null;
+      if(existing&&existing.approvalId!==approvalId)throw opsApprovalError('이 메일 열쇠는 다른 승인으로 쓰였어요.',409,'SYNK_OPS_OUTREACH_USED');
+      if(existing?.outcome==='sent')return {already:true,sentAt:existing.sentAt||existing.calledAt};
+      // 같은 열쇠를 지금 부르고 있으면(10분 안) 중계를 다시 부르지 않는다. 앞 호출이 나갔을 수도 있다(12-14 GPT GA3)
+      const wasCalling=existing?.outcome==='calling';
+      const calledMs=wasCalling?opsApprovalInstant(existing.calledAt||''):null;
+      if(wasCalling&&calledMs!==null&&now-calledMs<OPS_OUTREACH_LIMITS.inFlightMs)return {inFlight:true};
+      // 오늘(한국 날짜) 보냄 · 호출 중 · 나갔는지 모름으로 남은 열쇠를 센다. 오늘 이미 센 열쇠를 다시 부르면 새로 세지 않는다.
+      const counted=row=>row.day===day&&(row.outcome==='sent'||row.outcome==='calling'||row.everMaybe===true);
+      // 오늘 자리를 아직 쓰지 않은 열쇠는 처음 부르든, 전날 나갔는지 모른다고 남았든 오늘 상한을 본다. 다시 부른 호출이 오늘 새로 나갈 수 있다(12-14 GPT 다시 1)
+      if(!existing||!counted(existing)){
+        const today=rows.filter(counted),initial=today.filter(row=>row.stage==='initial').length;
+        if(today.length>=OPS_OUTREACH_LIMITS.dailyTotal||(rec.stage==='initial'&&initial>=OPS_OUTREACH_LIMITS.dailyInitial))return {cap:true};
+      }
+      // 앞 호출이 응답 없이 끊겼으면(calling으로 남음) 나갔을 수도 있는 것으로 본다.
+      const everMaybe=existing?.everMaybe===true||wasCalling;
+      const callId=randomUUID();
+      // 부르는 동안은 오늘 자리를 하나 잡는다. 답이 「이미 보냄」이면 처음 나갔을 수 있던 날로, 「나가지 않음」이면 앞서 나갔을 수 있던 날로 자리를 옮긴다
+      store.put(OPS_APPROVAL_KINDS.outreachSends,input.key,{key:input.key,approvalId,stage:rec.stage,day,outcome:'calling',code:'',callId,
+        firstCalledAt:existing?.firstCalledAt||at,calledAt:at,attempts:(existing?.attempts||0)+1,everMaybe,
+        firstMaybeAt:existing?.firstMaybeAt||(wasCalling?existing.calledAt:null),
+        lastMaybeAt:wasCalling?existing.calledAt:(existing?.lastMaybeAt||existing?.firstMaybeAt||null),sentAt:null});
+      if(!rec.usedKey)store.put(OPS_APPROVAL_KINDS.outreachApprovals,approvalId,{...rec,usedKey:input.key});
+      return {go:true,callId};
+    });
+    if(gate.already)return {ok:true,outcome:'sent',code:'already',sentAt:gate.sentAt};
+    if(gate.cap)return {ok:false,outcome:'not_sent',code:'server_cap',retryNextDay:true};
+    if(gate.inFlight)return {ok:false,outcome:'maybe',code:'in_flight',sentAt:null};
+    let verdict;
+    if(!pulseMail||typeof pulseMail.sendDirect!=='function')verdict={kind:'off',code:'off'};
+    else{try{verdict=await pulseMail.sendDirect({key:input.key,to,subject,body});}catch{verdict={kind:'retry',code:'network'};}}
+    const outcome=outreachOutcome(verdict),code=String(verdict?.code||'').slice(0,40),answeredAt=new Date(nowMs()).toISOString();
+    return store.transaction(()=>{
+      const row=store.get(OPS_APPROVAL_KINDS.outreachSends,input.key)||{key:input.key,approvalId,stage:keyMatch[1],day,calledAt:at,attempts:1};
+      // 이미 「보냄」으로 확정된 열쇠는 늦게 온 다른 응답이 덮지 않는다
+      if(row.outcome==='sent')return {ok:true,outcome:'sent',code:'already',sentAt:row.sentAt||row.calledAt};
+      // 뒤 호출이 이 열쇠를 넘겨받았으면 그 호출의 결과가 기록을 정한다. 이 호출이 나갔다고 들었을 때만 적는다
+      if(row.callId&&row.callId!==gate.callId&&outcome!=='sent')
+        return {ok:false,outcome:outcome==='not_sent'?'maybe':outcome,code,sentAt:null};
+      const next={...row,code,answeredAt};
+      if(outcome==='sent'){
+        // 「이미 보냄(duplicate)」이면 앞선 호출 가운데 나갔는지 모른다고 남은 가장 이른 호출의 때가 보낸 때다.
+        next.outcome='sent';next.sentAt=code==='duplicate'?(row.firstMaybeAt||at):at;
+        // 하루 상한은 실제로 나간 날에 센다(어제 나간 메일의 「이미 보냄」이 오늘 자리를 차지하지 않는다, 12-14 GPT GA5)
+        const sentMs=opsApprovalInstant(next.sentAt);
+        if(sentMs!==null)next.day=kstDay(sentMs);
+        const rec=outreachRecord(approvalId);
+        if(rec&&rec.usedKey===input.key&&!rec.sentAt)store.put(OPS_APPROVAL_KINDS.outreachApprovals,approvalId,{...rec,sentAt:next.sentAt});
+      }else if(outcome==='maybe'){next.outcome='maybe';next.everMaybe=true;next.firstMaybeAt=row.firstMaybeAt||at;next.lastMaybeAt=at;}
+      else{
+        next.outcome=outcome;
+        // 이 호출은 나가지 않았다. 앞 호출이 나갔을 수 있으면 그 날로 자리를 되돌려 오늘 자리를 비운다(12-14 GPT 다시 1)
+        const back=row.everMaybe===true?opsApprovalInstant(row.lastMaybeAt||row.firstMaybeAt||''):null;
+        if(back!==null)next.day=kstDay(back);
+      }
+      store.put(OPS_APPROVAL_KINDS.outreachSends,input.key,next);
+      return {ok:outcome==='sent',outcome,code,sentAt:outcome==='sent'?next.sentAt:null};
     });
   }
 
@@ -620,7 +824,11 @@ export function createOpsApprovalsService({store,clock=()=>Date.now(),hitFollowu
       if(found?.fingerprint?.startsWith('iq4:'))requireOwner(user);
       if(found&&found.decisionId===decisionId&&found.dispatchedAt)throw opsApprovalError('PC가 이미 결정을 받아 가서 되돌릴 수 없어요.',409,'SYNK_OPS_RECEIVED');
       if(!found||found.decisionId!==decisionId)throw opsApprovalError('되돌릴 결정이 없어요. 새로고침해 주세요.',409,'SYNK_OPS_NO_DECISION');
+      // 이 승인으로 보내기를 시작한 메일은 나갔을 수 있어 되돌리지 않는다(12-14 GPT GA4)
+      const rec=outreachRecord(id);
+      if(rec&&rec.decisionId===decisionId&&rec.usedKey)throw opsApprovalError('이미 보내기를 시작한 메일이라 되돌릴 수 없어요.',409,'SYNK_OPS_OUTREACH_SENDING');
       store.remove(OPS_APPROVAL_KINDS.decisions,id);
+      dropOutreachRecord(id,decisionId);
       return {ok:true,cancelled:true};
     });
   }
@@ -631,5 +839,5 @@ export function createOpsApprovalsService({store,clock=()=>Date.now(),hitFollowu
     return {pending:countsOf(items).pending};
   }
 
-  return {workspace,badgeCount,sync,decide,cancel,quotePreview,saveMedia,getMedia,pruneOrphanMedia,purgeMediaFiles,purgeMedia,confirmMediaPurged,scanHits,mediaDirectory:mediaDir};
+  return {workspace,badgeCount,sync,decide,decideBatch,sendOutreach,cancel,quotePreview,saveMedia,getMedia,pruneOrphanMedia,purgeMediaFiles,purgeMedia,confirmMediaPurged,scanHits,mediaDirectory:mediaDir};
 }

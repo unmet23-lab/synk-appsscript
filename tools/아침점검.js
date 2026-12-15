@@ -1273,6 +1273,24 @@ async function 실행(옵션 = {}) {
       detail: `회사 서버 미응답 목록을 읽지 못했어요(${cs점검실패}). SYNK_CS_OVERDUE_TOKEN · 서버 상태를 확인해 주세요 · ${cs작업실주소()}/?tab=crm&section=inquiries`,
     });
   }
+  // 12-14 첫 연락 묶음: 승인을 기다리는 카드가 있는 날에만 「오늘 보낼 것 N건」과 운영 승인함 주소, 이틀 멈춤(한 번), 보냈는지 확인 필요를 싣는다.
+  //   승인 묶음이 쌓이지 않게 8건 자르기에 묻히지 않는 맨 앞에 둔다. 읽기만 하고, 시험에서는 함수나 보관 폴더를 넘겼을 때만 본다.
+  if (옵션.skipOutreachCheck !== true && (옵션.outreachCheck || 옵션.outreachDir || !process.env.NODE_TEST_CONTEXT)) {
+    try {
+      const 결과 = 옵션.outreachCheck
+        ? await 옵션.outreachCheck({ 지금: now.getTime() })
+        : (await import(require('node:url').pathToFileURL(path.join(__dirname, '영업자동화', 'lib', '첫연락.mjs')).href))
+          .아침점검줄({ ...(옵션.outreachDir ? { dir: 옵션.outreachDir } : {}), ...(옵션.outreachStateFile ? { 상태파일: 옵션.outreachStateFile } : {}), 지금: now.getTime() });
+      for (const e of 결과?.이벤트들 || []) if (e?.id && e?.title) 최우선이벤트.push(e);
+    } catch (e) {
+      // 보관함이 없는 PC는 빈 결과로 끝나 여기 오지 않는다. 여기 온 것은 보관함 · 첫 연락 기록 · 승인 상태 파일이 깨졌거나 읽지 못한 것이라,
+      // 아침 점검은 끝까지 가되 한 줄로 알린다(12-15 카본 끝판 B). 까닭은 코드만 싣는다(경로가 섞이지 않게)
+      const 까닭 = String(e?.code || e?.name || 'UNKNOWN').slice(0, 60);
+      최우선이벤트.push({ id: 'sales-outreach-check-failed', kind: 'sales_outreach', needs_attention: true, notify: true,
+        title: '첫 연락 묶음 점검 확인 못 함',
+        detail: `첫 연락 보관함이나 승인 상태를 읽지 못했어요(${까닭}). node tools/영업자동화/cli.mjs 첫연락으로 상태를 확인해 주세요.` });
+    }
+  }
   수집이벤트.unshift(...최우선이벤트);
   // git 잠금 치움 안내: 이미 한 번 알린 notice id는 다시 알리지 않는다.
   const 본알림파일 = path.join(점검방, 'seen-notices.json');

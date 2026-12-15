@@ -1,15 +1,17 @@
 'use strict';
 // 운영 승인함(2026-12-07): 릴스 댓글 DM, 서버 대기 패치, 영업 팔로업, 시안 승인 대기를 관리자 워크스페이스 한 화면에서 보고 결정한다.
 // 12-12부터 홈페이지 문의 답장 초안(inquiry-reply)도 온다. 상세 본문에 보낼 제목과 본문이 그대로 있고, 승인하면 PC가 회사 메일로 보낸다.
+// 12-14부터 영업 첫 연락 메일(sales-outreach)도 온다. 카드마다 이대로 보내기, 고칠 점, 건너뛰기 단추가 있고, 대기 카드를 한 번에 승인하는
+// 「모두 승인」(decide-batch)과 그 묶음을 한 번에 되돌리는 알림을 둔다. 승인하면 PC가 다음 회차에 회사 메일로 보낸다.
 // 관리자만 쓰고 체험 화면에서는 숨는다. 자료는 /api/ops-approvals 한 벌이고, 결정은 decide, 되돌리기는 cancel로 보낸다.
 // 실제 실행은 PC가 다음 동기화 때 결정을 받아 간 뒤에 한다. 그래서 받아 가기 전까지는 되돌리기 단추를 둔다.
 // 화면 문구에는 가운뎃점과 줄표를 쓰지 않는다. 판에서 온 글도 제목과 요약은 쉼표로 바꾸고 모두 이스케이프한다.
 // CSP(style-src 'self') 때문에 인라인 style과 onclick을 쓰지 않는다. 동작은 data-oa-action과 문서 하나의 click 듣기로 처리한다.
 const opsApprovals={userId:null,data:null,loading:false,queued:false,error:'',request:0,loadedAt:0,triedAt:0,badgeOrder:0,
   filter:'all',expanded:new Set(),busy:'',busyKey:'',scanning:false,feedbackOpen:'',feedback:{},quotes:new Map(),acceptsOpen:new Set(),focus:'',staleTimer:null,renderedStale:null};
-const OPS_APPROVALS_FILTERS=[['all','전체'],['pending','승인 대기'],['inquiry-reply','문의 답장'],['reels-dm','릴스 댓글 DM'],['auto-patch','서버 대기 패치'],
+const OPS_APPROVALS_FILTERS=[['all','전체'],['pending','승인 대기'],['inquiry-reply','문의 답장'],['sales-outreach','영업 첫 연락'],['reels-dm','릴스 댓글 DM'],['auto-patch','서버 대기 패치'],
   ['sales-followup','영업 팔로업'],['preview-approval','시안 승인'],['hit-followup','상위 25% 후속 제안'],['done','완료와 기록']];
-const OPS_APPROVALS_KIND_LABELS={'inquiry-reply':'문의 답장','reels-dm':'릴스 댓글 DM','auto-patch':'서버 대기 패치','sales-followup':'영업 팔로업','preview-approval':'시안 승인','hit-followup':'상위 25% 후속 제안'};
+const OPS_APPROVALS_KIND_LABELS={'inquiry-reply':'문의 답장','sales-outreach':'영업 첫 연락','reels-dm':'릴스 댓글 DM','auto-patch':'서버 대기 패치','sales-followup':'영업 팔로업','preview-approval':'시안 승인','hit-followup':'상위 25% 후속 제안'};
 const OPS_APPROVALS_STATUS={pending:['승인 대기','accent'],approved:['승인됨','info'],rejected:['건너뛰기로 정함','muted'],executing:['실행 중','info'],
   executing_reject:['건너뛰는 중','muted'],done:['완료','ok'],done_rejected:['건너뜀','muted'],failed:['실패','danger'],
   needs_reconciliation:['확인 필요','warn'],superseded:['새 요청으로 바뀜','muted']};
@@ -247,6 +249,7 @@ function oaFacts(item){
   if(meta.keyword)facts.push(['댓글 단어',meta.keyword,true]);
   if(meta.brand)facts.push(['회사',meta.brand,true]);
   if(meta.stage)facts.push(['단계',meta.stage,true]);
+  if(item.kind==='sales-outreach'&&meta.batch)facts.push(['묶음',oaDay(meta.batch)]);
   if(Number.isSafeInteger(meta.daysSinceSent))facts.push(['보낸 지',`${meta.daysSinceSent}일`]);
   if(meta.decidedSource)facts.push(['결정한 곳',meta.decidedSource==='workspace'?'워크스페이스':meta.decidedSource==='telegram'?'텔레그램':meta.decidedSource]);
   // 계정, 편, 댓글 단어, 회사, 단계는 실행과 매칭에 쓰이는 값이라 가운뎃점까지 원문 그대로 보인다(이스케이프만).
@@ -255,6 +258,7 @@ function oaFacts(item){
 function oaNotes(item){
   const meta=oaObj(item.meta),out=[];
   if(item.kind==='sales-followup')out.push('<span class="oa-note is-safe">임시보관함에만 저장, 자동 발송 없음</span>');
+  if(item.kind==='sales-outreach')out.push('<span class="oa-note is-warn">승인하면 이 메일이 받는 기관에 그대로 나가요</span>');
   // 견적 카드는 단추 하나로 바로 나가지 않으므로 견적 칸의 안내가 이 줄을 대신한다
   if(item.kind==='inquiry-reply'&&(meta.test===true||!oaQuoteCard(item)))out.push(meta.test===true?'<span class="oa-note is-safe">시험 카드라 승인해도 메일은 나가지 않아요</span>':'<span class="oa-note is-warn">승인하면 이 답장이 손님 메일로 바로 나가요</span>');
   if(item.kind==='auto-patch'&&meta.checksPassed===true)out.push('<span class="oa-note is-ok">검증 통과</span>');
@@ -267,15 +271,19 @@ function oaFiles(item){
   return `<div class="oa-files"><span class="oa-files-title">바뀐 파일 ${oaCount(files.length)}개</span><ul>${files.map(file=>`<li class="oa-file">${escape(file)}</li>`).join('')}</ul></div>`;
 }
 const OPS_APPROVALS_DETAIL_TITLE={'reels-dm':'보낼 DM과 공개 답글','auto-patch':'패치 내용과 검증 요약','sales-followup':'팔로업 초안','preview-approval':'시안 설명',
-  'hit-followup':'72시간 상위 25% 근거와 후속 3편 기획','inquiry-reply':'찾은 맥락과 보낼 답장'};
+  'hit-followup':'72시간 상위 25% 근거와 후속 3편 기획','inquiry-reply':'찾은 맥락과 보낼 답장','sales-outreach':'받는 곳과 보낼 메일'};
 // 종류마다 판이 단추 글을 보내지 않았을 때 쓰는 기본 단추 글
-const OPS_APPROVALS_DEFAULT_LABELS={'hit-followup':['3편 기획 대기열에 올리기','이번엔 제외'],'inquiry-reply':['이대로 보내기','보내지 않기']};
+const OPS_APPROVALS_DEFAULT_LABELS={'hit-followup':['3편 기획 대기열에 올리기','이번엔 제외'],'inquiry-reply':['이대로 보내기','보내지 않기'],'sales-outreach':['이대로 보내기','건너뛰기']};
+// 고칠 점 한 줄을 받는 종류: 시안 승인(다시 요청)과 영업 첫 연락(고칠 점). 영업 첫 연락은 PC가 그 한 줄로 글을 다시 써서 새 카드로 올린다.
+const OPS_APPROVALS_FEEDBACK_KINDS=['preview-approval','sales-outreach'];
+// 묶음 날(YYYY-MM-DD)을 「12월 15일」로 보인다
+function oaDay(value){const m=/^(\d{4})-(\d\d)-(\d\d)$/.exec(String(value||''));return m?`${Number(m[2])}월 ${Number(m[3])}일`:String(value||'');}
 // 상세 본문은 승인할 글 그대로를 보여야 하므로 가운뎃점을 바꾸지 않고 이스케이프만 한다. 길면 접고 단추로 편다.
 // 문의 답장은 승인하면 보낼 본문이 그대로 손님께 나가므로 접지 않고 늘 전부 보인다(12-12 GPT GA9).
 function oaDetail(item){
   const detail=String(item.detail||'');
   if(!detail.trim())return '';
-  const long=item.kind!=='inquiry-reply'&&(detail.length>OPS_APPROVALS_FOLD_CHARS||detail.split('\n').length>6),open=opsApprovals.expanded.has(item.id),id=`oa-detail-${oaDomId(item.id)}`;
+  const long=item.kind!=='inquiry-reply'&&item.kind!=='sales-outreach'&&(detail.length>OPS_APPROVALS_FOLD_CHARS||detail.split('\n').length>6),open=opsApprovals.expanded.has(item.id),id=`oa-detail-${oaDomId(item.id)}`;
   const toggle=long?`<button type="button" class="oa-more" aria-expanded="${open}" aria-controls="${id}" data-oa-action="toggle" data-oa-id="${escape(item.id)}" data-oa-key="toggle:${escape(item.id)}">${open?'접기':'전문 펼치기'}</button>`:'';
   return `<section class="oa-detail"><h4>${escape(OPS_APPROVALS_DETAIL_TITLE[item.kind]||'자세한 내용')}</h4><div class="oa-detail-text${long&&!open?' is-folded':''}" id="${id}">${escape(detail)}</div>${toggle}</section>`;
 }
@@ -342,6 +350,7 @@ function oaDecisionLabel(item,pending){
   // 시험 카드는 승인해도 메일이 나가지 않으니 결정 문구도 그렇게 말한다(12-13 GPT GA3)
   if(item.kind==='inquiry-reply'&&oaObj(item.meta).test===true)return pending.decision==='approve'?'시험 카드를 승인했어요. 메일은 나가지 않아요':'시험 카드를 넘겼어요';
   if(item.kind==='inquiry-reply')return pending.decision==='approve'?'이대로 보내기로 정했어요':'보내지 않기로 정했어요';
+  if(item.kind==='sales-outreach')return pending.decision==='approve'?'이대로 보내기로 정했어요':pending.feedback?'고칠 점을 남겼어요':'건너뛰기로 정했어요';
   return pending.decision==='approve'?'승인됨':'건너뛰기로 정함';
 }
 // 처리 중인 단추 하나에만 aria-busy를 단다(workspace-jelly.css가 글 옆에 숨 쉬는 점을 붙인다)
@@ -591,6 +600,11 @@ function oaActions(item){
     return `<div class="oa-actions"><button type="button" class="btn primary" data-oa-action="approve" ${idAttr} data-oa-key="approve:${escape(item.id)}"${oaBusy(`approve:${item.id}`)}${dis}>${oaEsc(item.okLabel||(media?'좋아, 그대로 진행':'좋아'))}</button>${again}</div>${form}`;
   }
   const [okLabel,noLabel]=oaButtonLabels(item);
+  if(item.kind==='sales-outreach'){
+    const open=opsApprovals.feedbackOpen===item.id,fieldId=`oa-feedback-${oaDomId(item.id)}`;
+    const form=open?`<div class="oa-feedback"><label for="${fieldId}">고칠 점을 한 줄로 적어 주세요. 그 한 줄로 글을 다시 써서 다음 묶음에 올려요</label><textarea id="${fieldId}" rows="2" maxlength="${OPS_APPROVALS_FEEDBACK_MAX}" data-oa-feedback="${escape(item.id)}" data-oa-key="feedback:${escape(item.id)}" placeholder="예: 첫 문장을 더 짧게, 과정 이름은 빼 주세요">${escape(opsApprovals.feedback[item.id]||'')}</textarea><div class="oa-feedback-actions"><button type="button" class="btn small quiet" data-oa-action="feedback-cancel" ${idAttr}${dis}>그만두기</button><button type="button" class="btn small primary" data-oa-action="feedback-send" ${idAttr} data-oa-key="feedback-send:${escape(item.id)}"${oaBusy(`feedback-send:${item.id}`)}${dis}>고칠 점 보내기</button></div></div>`:'';
+    return `<div class="oa-actions is-three"><button type="button" class="btn primary" data-oa-action="approve" ${idAttr} data-oa-key="approve:${escape(item.id)}"${oaBusy(`approve:${item.id}`)}${dis}>${oaEsc(okLabel)}</button><button type="button" class="btn" aria-expanded="${open}" data-oa-action="feedback-open" ${idAttr} data-oa-key="feedback-open:${escape(item.id)}"${dis}>고칠 점</button><button type="button" class="btn quiet" data-oa-action="reject" ${idAttr} data-oa-key="reject:${escape(item.id)}"${oaBusy(`reject:${item.id}`)}${dis}>${oaEsc(noLabel)}</button></div>${form}`;
+  }
   return `<div class="oa-actions"><button type="button" class="btn primary" data-oa-action="approve" ${idAttr} data-oa-key="approve:${escape(item.id)}"${oaBusy(`approve:${item.id}`)}${dis}>${oaEsc(okLabel)}</button><button type="button" class="btn" data-oa-action="reject" ${idAttr} data-oa-key="reject:${escape(item.id)}"${oaBusy(`reject:${item.id}`)}${dis}>${oaEsc(noLabel)}</button></div>`;
 }
 function opsApprovalsCard(item){
@@ -726,9 +740,9 @@ function opsApprovalsBody(now=Date.now()){
   opsApprovals.renderedStale=oaStale(now);
   const error=opsApprovals.error?`<p class="oa-error" role="alert">${escape(opsApprovals.error)}</p>`:'';
   if(!data)return `${error}${opsApprovals.loading?'<p class="oa-loading" role="status">운영 승인함을 불러오는 중이에요.</p>':''}`;
-  if(!data.hasSnapshot)return `${error}${opsApprovalsAccepts()}<div class="oa-empty is-first" data-ws-state="empty"><b>아직 PC에서 올라온 승인 목록이 없어요.</b><p>PC가 다음에 동기화하면 홈페이지 문의 답장, 릴스 댓글 DM, 서버 대기 패치, 영업 팔로업, 시안 승인이 이곳에 나타나요.</p></div>`;
+  if(!data.hasSnapshot)return `${error}${opsApprovalsAccepts()}<div class="oa-empty is-first" data-ws-state="empty"><b>아직 PC에서 올라온 승인 목록이 없어요.</b><p>PC가 다음에 동기화하면 홈페이지 문의 답장, 릴스 댓글 DM, 서버 대기 패치, 영업 첫 연락과 팔로업, 시안 승인이 이곳에 나타나요.</p></div>`;
   const list=oaFiltered();
-  return `${error}${opsApprovalsAccepts()}<div data-oa-stale>${opsApprovalsStaleNote(now)}</div>${opsApprovalsStats()}<div data-oa-handoff>${opsApprovalsHandoff(now)}</div>${opsApprovalsFilters()}${opsApprovalsOrphaned(now)}
+  return `${error}${opsApprovalsAccepts()}<div data-oa-stale>${opsApprovalsStaleNote(now)}</div>${opsApprovalsStats()}<div data-oa-handoff>${opsApprovalsHandoff(now)}</div>${opsApprovalsFilters()}${opsApprovalsOrphaned(now)}${opsApprovalsBatchBar()}
     <div class="oa-list" data-oa-list>${list.length?list.map(opsApprovalsCard).join(''):opsApprovalsEmpty()}</div>`;
 }
 function opsApprovalsPage(){
@@ -741,7 +755,7 @@ function opsApprovalsPage(){
       <div class="oa-head-copy">
         <p class="oa-eyebrow">관리자 전용</p>
         <h1 id="oa-title">운영 승인함</h1>
-        <p class="oa-desc">홈페이지 문의 답장, 릴스 댓글 DM, 서버 대기 패치, 영업 팔로업, 시안 승인을 이곳에서 한 번에 확인하고 결정합니다. 상위 25% 후속 제안도 이곳에 함께 모여요.</p>
+        <p class="oa-desc">홈페이지 문의 답장, 릴스 댓글 DM, 서버 대기 패치, 영업 첫 연락과 팔로업, 시안 승인을 이곳에서 한 번에 확인하고 결정합니다. 상위 25% 후속 제안도 이곳에 함께 모여요.</p>
       </div>
       <div class="oa-head-actions"><span data-oa-status>${opsApprovalsStatus(now)}</span><button type="button" class="btn small" data-oa-action="scan-hits" data-oa-key="scan-hits"${oaScanDisabled()?' disabled':''}>상위 25% 지금 찾기</button><button type="button" class="btn small" data-oa-action="refresh" data-oa-key="refresh"${opsApprovals.loading?' disabled':''}>${icon('refresh')}새로고침</button></div>
     </header>
@@ -824,6 +838,88 @@ async function opsApprovalsScanHits(){
   }
 }
 
+// 「모두 승인」(12-14): 「영업 첫 연락」 거르개 안의 결정 전 카드. 묶음 날이 달라도 함께 승인한다.
+// 다른 종류가 섞인 목록에서는 한 번에 승인하지 않고 거르개로 이끌며, 고칠 점을 적고 있는 카드는 빼 둔다(12-14 Fable 화면 검수).
+function oaBatchPending(list){return list.filter(item=>item.kind==='sales-outreach'&&oaGroup(item)==='pending'&&!item.pendingDecision&&!item.pcReceived);}
+function oaFeedbackDrafting(item){return opsApprovals.feedbackOpen===item.id||Boolean(String(opsApprovals.feedback[item.id]||'').trim());}
+function oaBatchTargets(){return opsApprovals.filter==='sales-outreach'?oaBatchPending(oaFiltered()).filter(item=>!oaFeedbackDrafting(item)):[];}
+function opsApprovalsBatchBar(){
+  const pending=oaBatchPending(oaFiltered());
+  // 묶음 승인 뒤의 사정(빼 둔 장, 못 한 장, 언제 나가는지)은 줄바꿈이 되는 이 줄에 남긴다. 되돌리기 알림은 한 줄이라 휴대폰에서 잘린다(12-15 Fable 화면 F3)
+  const note=opsApprovals.filter==='sales-outreach'&&opsApprovals.batchNote?`<p class="oa-batch-note" role="status">${escape(opsApprovals.batchNote)}</p>`:'';
+  if(!pending.length)return note;
+  if(opsApprovals.filter!=='sales-outreach')
+    return `<div class="oa-batch is-hint" role="group" aria-label="영업 첫 연락 묶음"><p><b>영업 첫 연락 ${oaCount(pending.length)}장</b><span>첫 연락만 모아 한 장씩 읽고 한 번에 승인할 수 있어요.</span></p><button type="button" class="btn" data-oa-action="filter" data-oa-filter="sales-outreach" data-oa-key="batch-open">첫 연락만 보기</button></div>`;
+  const targets=oaBatchTargets(),drafting=pending.length-targets.length;
+  const busy=opsApprovals.busy==='batch',dis=opsApprovals.busy||!targets.length?' disabled':'';
+  const days=[...new Set(targets.map(item=>oaObj(item.meta).batch).filter(Boolean))].sort().map(oaDay);
+  return `<div class="oa-batch" role="group" aria-label="영업 첫 연락 한 번에 승인"><p><b>영업 첫 연락 ${oaCount(targets.length)}장</b><span>${days.length?`${escape(days.join(', '))} 묶음. `:''}한 장씩 읽고 고칠 곳이 없으면 한 번에 승인하세요.${drafting?` 고칠 점을 적고 있는 ${oaCount(drafting)}장은 빼요.`:''}</span></p><button type="button" class="btn primary" data-oa-action="batch-approve" data-oa-key="batch-approve"${busy?' aria-busy="true"':''}${dis}>모두 승인</button></div>${note}`;
+}
+async function opsApprovalsBatchApprove(){
+  if(opsApprovals.busy)return;
+  const targets=oaBatchTargets();
+  if(!targets.length)return;
+  const drafting=oaBatchPending(oaFiltered()).length-targets.length;
+  const draftingText=drafting?`고칠 점을 적고 있는 ${drafting}장은 빼 두었어요. `:'';
+  opsApprovals.batchNote='';opsApprovals.busy='batch';opsApprovals.busyKey='batch-approve';opsApprovalsPaint();
+  const done=[];let skipped=0;
+  try{
+    for(let at=0;at<targets.length;at+=50){
+      const chunk=targets.slice(at,at+50);
+      const result=await api('/api/ops-approvals/decide-batch',{kind:'sales-outreach',items:chunk.map(item=>({id:item.id,fingerprint:item.fingerprint}))});
+      for(const decided of oaList(result?.approved).map(oaObj)){
+        const item=chunk.find(entry=>entry.id===decided.id);
+        if(item&&decided.decisionId){item.pendingDecision={decisionId:decided.decisionId,decision:'approve',choiceIndex:null,feedback:'',decidedAt:decided.decidedAt,decidedBy:decided.decidedBy,canCancel:true};done.push(item);}
+      }
+      skipped+=oaList(result?.skipped).length;
+    }
+    // 한 장도 승인하지 못했으면 보낸다는 말을 붙이지 않는다(12-14 카본 화면 검수)
+    if(!done.length)notify(`승인한 카드가 없어요.${skipped?` ${skipped}장은 그 사이 바뀌어 빼 두었어요.`:''} 새로고침해 다시 확인해 주세요.`);
+    else{opsApprovals.batchNote=`${skipped?`${skipped}장은 그 사이 바뀌어 빼 두었어요. `:''}${draftingText}승인한 ${done.length}장은 다음 PC 동기화에서 보내요.`;oaBatchDoneToast(done,`${done.length}장을 승인했어요`);}
+  }catch(error){
+    // 앞 50장이 이미 승인됐으면 그 사실과 되돌리기를 함께 보인다
+    if(done.length){opsApprovals.batchNote=`${done.length}장은 승인했고 나머지는 승인하지 못했어요. 새로고침한 뒤 남은 카드를 다시 승인해 주세요.`;oaBatchDoneToast(done,`${done.length}장만 승인했어요`);}
+    else notify(error?.message||'한 번에 승인하지 못했어요. 새로고침한 뒤 다시 해 주세요.');
+  }finally{
+    // 키보드 초점: 묶음 줄이 남으면 「모두 승인」으로, 모두 승인돼 줄이 사라지면 첫 카드의 되돌리기로 간다
+    opsApprovals.busy='';opsApprovals.busyKey='';
+    opsApprovals.focus=done.length&&!oaBatchTargets().length?`cancel:${done[0].id}`:'batch-approve';
+    opsApprovalsPaint();
+    void opsApprovalsLoad({quiet:true});
+  }
+}
+function oaBatchDoneToast(done,text){
+  if(typeof wsOfficeToast==='function')wsOfficeToast(text,{label:'모두 되돌리기',run:()=>{void opsApprovalsBatchUndo(done);}});
+  else notify(text);
+}
+// 묶음 승인을 되돌린다. 카드에서 먼저 되돌린 장, PC가 이미 받아 간 장, 연결이 안 돼 못 되돌린 장을 나눠 알린다.
+async function opsApprovalsBatchUndo(items){
+  if(opsApprovals.busy){notify('다른 결정을 처리하는 중이라 모두 되돌리지 못했어요. 카드에서 하나씩 되돌려 주세요.');return;}
+  opsApprovals.batchNote='';opsApprovals.busy='batch';opsApprovals.busyKey='batch-approve';opsApprovalsPaint();
+  let undone=0,already=0,received=0,failed=0;
+  try{
+    for(const item of items){
+      const pending=oaObj(item.pendingDecision);
+      if(!pending.decisionId){already++;continue;}
+      try{await api('/api/ops-approvals/cancel',{id:item.id,decisionId:pending.decisionId});item.pendingDecision=null;undone++;}
+      catch(error){
+        if(error?.code==='SYNK_OPS_NO_DECISION'){item.pendingDecision=null;already++;}
+        else if(error?.code==='SYNK_OPS_RECEIVED'||error?.code==='SYNK_OPS_OUTREACH_SENDING')received++;
+        else failed++;
+      }
+    }
+    const parts=[];
+    if(undone)parts.push(already||received||failed?`${undone}장을 되돌렸어요.`:`${undone}장을 모두 되돌렸어요.`);
+    if(already)parts.push(`${already}장은 이미 되돌린 카드예요.`);
+    if(received)parts.push(`${received}장은 PC가 이미 받아 가서 되돌리지 못했어요.`);
+    if(failed)parts.push(`${failed}장은 되돌리지 못했어요. 새로고침한 뒤 카드에서 하나씩 되돌려 주세요.`);
+    notify(parts.join(' ')||'되돌릴 카드가 없어요.');
+  }finally{
+    opsApprovals.busy='';opsApprovals.busyKey='';opsApprovals.focus=opsApprovals.filter==='sales-outreach'?'batch-approve':'batch-open';opsApprovalsPaint();
+    void opsApprovalsLoad({quiet:true});
+  }
+}
+
 // 결정 보내기. 성공하면 그 줄에 결정을 붙여 바로 보이고, 목록을 조용히 다시 읽어 숫자를 맞춘다.
 async function opsApprovalsDecide(item,decision,{choiceIndex,feedback}={}){
   if(opsApprovals.busy)return;
@@ -857,7 +953,8 @@ async function opsApprovalsDecide(item,decision,{choiceIndex,feedback}={}){
     if(quoteCard)opsApprovals.quotes.delete(item.id);
     delete opsApprovals.feedback[item.id];if(opsApprovals.feedbackOpen===item.id)opsApprovals.feedbackOpen='';
     opsApprovals.focus=`cancel:${item.id}`;
-    notify(quoteDraft?OPS_APPROVALS_QUOTE_COPY.success:decision==='reject'&&item.kind==='preview-approval'?`${oaMedia(item).length?'수정 요청':'다시 요청'}을 남겼어요. 다음 PC 동기화에서 전해져요.`:'결정을 남겼어요. 다음 PC 동기화에서 실행돼요.');
+    notify(quoteDraft?OPS_APPROVALS_QUOTE_COPY.success:decision==='reject'&&item.kind==='preview-approval'?`${oaMedia(item).length?'수정 요청':'다시 요청'}을 남겼어요. 다음 PC 동기화에서 전해져요.`
+      :decision==='reject'&&item.kind==='sales-outreach'&&feedback?'고칠 점을 남겼어요. 다음 묶음에 다시 써서 올려요.':'결정을 남겼어요. 다음 PC 동기화에서 실행돼요.');
   }catch(error){
     if(!userSwitched()){
       // 승인이 실패한 미리보기는 다시 쓰지 않는다. 금액은 남기고 최종 확인부터 다시 한다.
@@ -920,9 +1017,10 @@ document.addEventListener('click',event=>{
   if(action==='refresh'){opsApprovals.error='';opsApprovals.focus='refresh';void opsApprovalsLoad({quiet:Boolean(opsApprovals.data)});return;}
   if(action==='filter'){
     const next=OPS_APPROVALS_FILTERS.some(([id])=>id===button.dataset.oaFilter)?button.dataset.oaFilter:'all';
-    opsApprovals.filter=next;opsApprovals.focus=`filter:${next}`;opsApprovalsPaint();return;
+    opsApprovals.filter=next;opsApprovals.batchNote='';opsApprovals.focus=`filter:${next}`;opsApprovalsPaint();return;
   }
   if(action==='scan-hits'){void opsApprovalsScanHits();return;}
+  if(action==='batch-approve'){void opsApprovalsBatchApprove();return;}
   if(action==='cancel-orphan'){void opsApprovalsCancelOrphan(String(button.dataset.oaId||''),String(button.dataset.oaDecisionId||''));return;}
   const item=oaFindItem(String(button.dataset.oaId||''));
   if(!item)return;
@@ -944,20 +1042,24 @@ document.addEventListener('click',event=>{
     return;
   }
   if(action==='approve'){void opsApprovalsDecide(item,'approve');return;}
-  if(action==='reject'&&item.kind!=='preview-approval'){void opsApprovalsDecide(item,'reject');return;}
+  if(action==='reject'&&item.kind!=='preview-approval'){if(opsApprovals.feedbackOpen===item.id)opsApprovals.feedbackOpen='';void opsApprovalsDecide(item,'reject');return;}
   if(action==='choose'&&item.kind==='preview-approval'){
     const index=Number(button.dataset.oaChoice);
     if(!Number.isSafeInteger(index))return;
     void opsApprovalsDecide(item,'choose',{choiceIndex:index});return;
   }
-  if(action==='feedback-open'&&item.kind==='preview-approval'){
-    opsApprovals.feedbackOpen=opsApprovals.feedbackOpen===item.id?'':item.id;
+  if(action==='feedback-open'&&OPS_APPROVALS_FEEDBACK_KINDS.includes(item.kind)){
+    const before=opsApprovals.feedbackOpen;
+    opsApprovals.feedbackOpen=before===item.id?'':item.id;
+    // 다른 카드의 고칠 점 칸이 열려 있었으면 그 카드도 닫아 그린다(카드 하나만 고쳐 그리면 앞 카드 칸이 열린 채 남는다)
+    const other=before&&before!==item.id?oaFindItem(before):null;
+    if(other&&!oaPatchCard(other,'actions')){opsApprovals.focus=`feedback:${item.id}`;opsApprovalsPaint();return;}
     opsApprovals.focus=opsApprovals.feedbackOpen?`feedback:${item.id}`:`feedback-open:${item.id}`;if(!oaPatchCard(item,'actions'))opsApprovalsPaint();return;
   }
-  if(action==='feedback-cancel'){opsApprovals.feedbackOpen='';opsApprovals.focus=`feedback-open:${item.id}`;if(!oaPatchCard(item,'actions'))opsApprovalsPaint();return;}
-  if(action==='feedback-send'&&item.kind==='preview-approval'){
+  if(action==='feedback-cancel'){delete opsApprovals.feedback[item.id];opsApprovals.feedbackOpen='';opsApprovals.focus=`feedback-open:${item.id}`;if(!oaPatchCard(item,'actions'))opsApprovalsPaint();return;}
+  if(action==='feedback-send'&&OPS_APPROVALS_FEEDBACK_KINDS.includes(item.kind)){
     const text=String(opsApprovals.feedback[item.id]||'').trim().slice(0,OPS_APPROVALS_FEEDBACK_MAX);
-    if(!text){notify(oaMedia(item).length?'수정할 내용을 한 줄이라도 적어 주세요.':'다시 요청할 이유를 한 줄이라도 적어 주세요.');opsApprovals.focus=`feedback:${item.id}`;if(!oaPatchCard(item,'actions'))opsApprovalsPaint();return;}
+    if(!text){notify(item.kind==='sales-outreach'?'고칠 점을 한 줄이라도 적어 주세요.':oaMedia(item).length?'수정할 내용을 한 줄이라도 적어 주세요.':'다시 요청할 이유를 한 줄이라도 적어 주세요.');opsApprovals.focus=`feedback:${item.id}`;if(!oaPatchCard(item,'actions'))opsApprovalsPaint();return;}
     void opsApprovalsDecide(item,'reject',{feedback:text});
   }
 });

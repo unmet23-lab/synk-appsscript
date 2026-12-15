@@ -1778,7 +1778,16 @@ test('cli CA7: 직접 실행 판정은 실경로 · Windows 대소문자를 맞�
 test('예약설치.ps1: 받기예약과 같은 안전 꼴(마커 · -Apply · -Remove · 운영 사본 숨김실행 · 매일 19:00 동기화 --실행)', () => {
   const s = fs.readFileSync(path.join(PKG, '예약설치.ps1'), 'utf8');
   assert.match(s, /\[synk-managed: sales-followup v1\]/);
-  assert.match(s, /param\(\[switch\]\$Apply, \[switch\]\$Remove\)/);
+  assert.match(s, /param\(\[switch\]\$Apply, \[switch\]\$Remove, \[switch\]\$Outreach\)/);
+  // 12-14 첫 연락 묶음(-Outreach): 다른 이름 · 마커, 08:30부터 30분마다 13시간, 첫연락 --실행
+  assert.match(s, /'SYNK 첫 연락 묶음'/);
+  assert.match(s, /\[synk-managed: sales-outreach v1\]/);
+  assert.match(s, /첫연락 --실행/);
+  assert.match(s, /-Daily -At '08:30'/);
+  assert.match(s, /-RepetitionInterval \(New-TimeSpan -Minutes 30\) -RepetitionDuration \(New-TimeSpan -Hours 13\)/);
+  assert.match(s, /\$t\[\$i \+ 1\] -ceq \$command/);
+  // 첫 연락은 놓친 회차를 밤늦게 몰아 돌리지 않는다(12-14 GPT GC1)
+  assert.match(s, /-StartWhenAvailable:\(-not \$Outreach\)/);
   assert.match(s, /synk\/ops\/SYNK-appsscript/);
   assert.match(s, /tools\/숨김실행\.py/);
   assert.match(s, /tools\/영업자동화\/cli\.mjs/);

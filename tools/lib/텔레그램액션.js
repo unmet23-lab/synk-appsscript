@@ -45,7 +45,8 @@ const 승인 = () => (승인모듈 ||= require('../시안승인.js'));
 
 const 뿌리 = path.resolve(__dirname, '..', '..');
 // inquiry-reply(12-12): 홈페이지 문의 답장 초안(tools/문의답장). 승인하면 그 실행기가 문의 접수의 직접 메일 경로로 보낸다
-const 종류들 = Object.freeze(['reels-dm', 'server-patch', 'sales-followup', 'inquiry-reply']);
+// sales-outreach(12-14): 영업 원장 첫 연락 · 팔로업 메일(tools/영업자동화/lib/첫연락.mjs). 승인하면 회사 서버의 메일 중계로 보낸다
+const 종류들 = Object.freeze(['reels-dm', 'server-patch', 'sales-followup', 'inquiry-reply', 'sales-outreach']);
 const 완료상태들 = Object.freeze(['done', 'done_rejected', 'failed', 'needs_reconciliation']);
 // 이 상태 중 하나라도 같은 (kind, refId, fingerprint)로 있으면 다시 보내지 않는다(CA4) — superseded만 새로 보낼 수 있다
 const 중복상태들 = Object.freeze(['sending', 'pending', 'approved', 'rejected', 'executing', 'executing_reject', ...완료상태들]);
@@ -992,7 +993,7 @@ const 외부잠금ms = 3_000;
  *   같은 decisionId면 alreadyApplied · 지문이 다르면 FINGERPRINT_MISMATCH · pending이 아니면 NOT_PENDING(덮어쓰지 않는다)
  *   → { ok: true, status } · { ok: true, alreadyApplied: true, status } · { ok: false, skipped: true, reason } · { ok: false, busy: true }
  */
-function 외부결정적용({ token, decision, fingerprint, decidedAt, decidedBy, decisionId, source = 'workspace' } = {}, { env = process.env, 상태파일 } = {}) {
+function 외부결정적용({ token, decision, fingerprint, decidedAt, decidedBy, decisionId, source = 'workspace', feedback } = {}, { env = process.env, 상태파일 } = {}) {
   if (!Object.hasOwn(결정값, String(decision))) return { ok: false, skipped: true, reason: 'INVALID_DECISION' };
   if (typeof token !== 'string' || !/^[0-9a-f]{10}$/.test(token)) return { ok: false, skipped: true, reason: 'NOT_FOUND' };
   if (typeof decisionId !== 'string' || !decisionId.trim()) return { ok: false, skipped: true, reason: 'INVALID_DECISION' };
@@ -1021,6 +1022,9 @@ function 외부결정적용({ token, decision, fingerprint, decidedAt, decidedBy
     it.decidedBy = String(decidedBy ?? '').slice(0, 80);
     it.decidedSource = String(source || 'workspace').slice(0, 40);
     it.decisionId = decisionId;
+    // 12-14: 거절에 붙은 고칠 점 한 줄(승인함 「고칠 점」). 실행기가 다시 쓰기에 쓴다
+    const 고칠점 = typeof feedback === 'string' ? 가리기(feedback.replace(/[\u0000-\u001f\u007f]+/g, ' ').trim(), 600) : '';
+    if (고칠점) it.feedback = 고칠점; else delete it.feedback;
     저장();
     결과 = { ok: true, status: it.status, kind: it.kind, refId: it.refId };
     })();

@@ -525,6 +525,8 @@ export async function 동기화({
         }
         const 일 = 팔로업일(id);
         if (now - Date.parse(e.lastSentAt) < 일 * 하루ms) continue;
+        // 12-14: 회사 메일 중계로 보낸 단계가 있는 곳은 새 첫 연락 흐름(첫연락.mjs)이 팔로업까지 맡는다(Gmail 초안 카드를 겹쳐 내지 않는다)
+        if (Object.values(e.sentStages || {}).some((v) => v?.channel === 'relay')) continue;
         const stage = 다음단계(e, maxFollowups);
         if (!stage) continue;
         if (!대상조회됨(e)) { out.blocked.push({ id, stage, codes: ['MAIL_SCAN_INCOMPLETE'] }); continue; }

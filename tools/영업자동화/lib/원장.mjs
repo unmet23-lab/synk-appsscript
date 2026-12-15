@@ -371,6 +371,14 @@ export const 보낸단계들 = (e) => 단계상태요약(e).sentStagesSet;
  */
 export function 유효연락처(contact, entry) {
   if (!contact || typeof contact !== 'object') return null;
+  // 12-14 첫 연락: 문의 양식(form) · 못 찾음(none) 연락처와 받는 주소가 없는 연락처는 옛 경로(초안 · 대조 · 팔로업)에서 연락처가 없는 것과 같다
+  if (!연락처메일인가(contact)) return null;
+  return 세대맞는연락처(contact, entry);
+}
+
+/** 연락처가 지금 원장의 같은 기관 · 같은 세대의 것인가 → contact | null(채널은 따지지 않는다. 연락처 저장이 채널을 바꿀 때 앞 칸을 이을지 가른다, 12-14 카본 CB1) */
+export function 세대맞는연락처(contact, entry) {
+  if (!contact || typeof contact !== 'object') return null;
   if (!entry || typeof entry !== 'object') return contact;
   const 원장세대 = 세대(entry);
   if (entry.org && contact.org && 기관정규화(entry.org) !== 기관정규화(contact.org)) return null;
@@ -417,6 +425,18 @@ export function 원장갱신({ dir, 기다림ms } = {}, fn) {
 }
 
 const 안전글 = (v, n) => String(v ?? '').replace(/[\u0000-\u001f\u007f]+/g, ' ').trim().slice(0, n);
+// 연락처 채널(12-14 첫 연락): mail(받는 주소 있음) · form(문의 양식 주소) · none(못 찾음). 채널 칸이 없는 옛 연락처는 mail이다
+export const 연락처채널들 = Object.freeze(['mail', 'form', 'none']);
+export const 연락처채널 = (c) => (c && typeof c === 'object' && 연락처채널들.includes(c.channel) ? c.channel : 'mail');
+export const 연락처메일인가 = (c) => 연락처채널(c) === 'mail' && addressOK(c?.to);
+const 확인일꼴 = /^\d{4}-\d{2}-\d{2}$/;
+const 언어꼴 = /^[a-z]{2}$/;
+function https주소(v, 이름) {
+  let u;
+  try { u = new URL(String(v)); } catch { throw 오류('INVALID_SOURCE_URL', `${이름}이 주소가 아니다`); }
+  if (u.protocol !== 'https:' || !u.hostname || u.username || u.password) throw 오류('INVALID_SOURCE_URL', `${이름}은 https:// 공식 누리집 주소여야 한다`);
+  return u.href;
+}
 const 도메인꼴 = /^(?=.{1,253}$)[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+$/;
 export const 연락처id꼴 = /^(?:SHIFT-[AB]\d{1,2}|LIST-[0-9a-f]{8})$/;
 const 도메인다듬기 = (x) => String(x ?? '').trim().toLowerCase().replace(/^@/, '');
@@ -430,15 +450,25 @@ const 도메인다듬기 = (x) => String(x ?? '').trim().toLowerCase().replace(/
  *   org(GB8): 저장된 연락처 · 원장의 기관과 다른 기관이면 ORG_MISMATCH. allowOrgChange(--기관바꿈)면 같은 잠금 안에서
  *   새 기관 연락처를 처음부터 만들고, 이전 기관의 원장 항목은 원장.archivedEntries에 보존한 뒤 새 기관 원장 항목(org: 새 기관)을 연다.
  */
-export function 연락처저장({ dir, id, to, domains, contactName, confirmed, sourceUrl, orgDisplay, customNote, followupDays, customSubject, customBody, org, allowOrgChange, rebindOrg = false } = {}) {
+export function 연락처저장({ dir, id, to, domains, contactName, confirmed, sourceUrl, orgDisplay, customNote, followupDays, customSubject, customBody, org, allowOrgChange, rebindOrg = false,
+  channel, formUrl, noneReason, sourceNote, checkedOn, window: 창구, lang, personal, now = Date.now() } = {}) {
   const 바꿈허용 = Boolean(allowOrgChange ?? rebindOrg);
   if (typeof id !== 'string' || !연락처id꼴.test(id)) throw 오류('INVALID_ID', `대상 id 꼴이 틀리다: ${id}`);
   if (to !== undefined && !addressOK(to)) throw 오류('INVALID_TO', '받는 주소가 RFC 5322 주소가 아니다');
-  if (sourceUrl != null && sourceUrl !== '') {
-    let u;
-    try { u = new URL(String(sourceUrl)); } catch { throw 오류('INVALID_SOURCE_URL', 'sourceUrl이 주소가 아니다'); }
-    if (u.protocol !== 'https:' || !u.hostname) throw 오류('INVALID_SOURCE_URL', 'sourceUrl은 https:// 공식 누리집 주소여야 한다');
+  if (channel !== undefined && !연락처채널들.includes(channel)) throw 오류('INVALID_CHANNEL', `채널은 ${연락처채널들.join(' · ')} 중 하나다`);
+  if (channel !== undefined && channel !== 'mail' && to !== undefined) throw 오류('INVALID_CHANNEL', '양식 · 못 찾음 연락처에는 받는 주소를 함께 주지 않는다');
+  if (channel === 'form' && !formUrl) throw 오류('INVALID_FORM_URL', '양식 연락처에는 문의 양식 주소가 있어야 한다');
+  if (channel === 'none' && !String(noneReason ?? '').trim()) throw 오류('INVALID_NONE_REASON', '못 찾음 연락처에는 까닭이 있어야 한다');
+  const 양식주소 = formUrl ? https주소(formUrl, '문의 양식 주소') : undefined;
+  if (checkedOn !== undefined) {
+    // 확인일은 실제 있는 날짜이고 오늘(한국 날짜)이나 그 앞이다(12-14 GPT GB15)
+    const s = String(checkedOn);
+    const 진짜 = 확인일꼴.test(s) && Number.isFinite(Date.parse(`${s}T00:00:00Z`)) && new Date(`${s}T00:00:00Z`).toISOString().slice(0, 10) === s;
+    if (!진짜) throw 오류('INVALID_CHECKED_ON', '확인일은 실제 있는 날짜(YYYY-MM-DD)다');
+    if (s > new Date(Number(now) + 9 * 3_600_000).toISOString().slice(0, 10)) throw 오류('INVALID_CHECKED_ON', '확인일은 오늘(한국 날짜)이나 그 앞이어야 한다');
   }
+  if (lang !== undefined && !언어꼴.test(String(lang))) throw 오류('INVALID_LANG', '언어는 두 글자 소문자 코드다(ko, mn …)');
+  if (sourceUrl != null && sourceUrl !== '') https주소(sourceUrl, 'sourceUrl');
   if (followupDays != null && !(Number.isInteger(followupDays) && followupDays >= 1 && followupDays <= 60)) throw 오류('INVALID_FOLLOWUP_DAYS', 'followupDays는 1~60 사이 정수다');
   let 준도메인;
   if (domains !== undefined) {
@@ -462,8 +492,8 @@ export function 연락처저장({ dir, id, to, domains, contactName, confirmed, 
         const 연 = 명시다름(앞?.org);
         throw 오류('ORG_MISMATCH', `${id}에 저장된 ${연 ? '연락처' : '원장'}은 다른 기관(${연 ? 앞.org : 원장앞.org})의 것이다 — 명단이 바뀌었으면 확인한 뒤 --기관바꿈으로 새로 등록한다`);
       }
-      // 세대가 맞지 않는 옛 기관 연락처(롤백 실패 · 정전으로 남은 것)는 이어 쓰지 않고 처음부터 만든다
-      if (앞 && !유효연락처(앞, 원장앞)) 앞 = null;
+      // 세대가 맞지 않는 옛 기관 연락처(롤백 실패 · 정전으로 남은 것)는 이어 쓰지 않고 처음부터 만든다(양식 · 못 찾음 연락처도 같은 기관 · 세대면 잇는다)
+      if (앞 && !세대맞는연락처(앞, 원장앞)) 앞 = null;
     } else if (새기관) {
       // GB2: 원장이 이미 새 기관이면 원장다름 = false — 새 기관의 발송 이력을 지우지 않는다
       const 원장다름 = Boolean(원장앞 && (!원장앞.org || 기관정규화(원장앞.org) !== 기관정규화(새기관)));
@@ -487,9 +517,61 @@ export function 연락처저장({ dir, id, to, domains, contactName, confirmed, 
         원장.entries[id] = { ...원장앞, orgEpoch: 원장세대, legacyMigrated: true };
         원장바뀜 = true;
       }
-    } else if (앞 && !유효연락처(앞, 원장앞)) {
+    } else if (앞 && !세대맞는연락처(앞, 원장앞)) {
       // CA1: --기관바꿈인데 기관을 주지 않은 호출도 세대가 맞지 않는 옛 연락처는 이어 쓰지 않는다
       앞 = null;
+    }
+    // 원장(새 세대)을 먼저 쓰고 연락처(같은 세대)를 쓴다. 연락처 쓰기가 실패하면 원장 이전 바이트 복원을 시도한다(GB3, 12-14 GPT GB8: 두 채널 모두 같은 절차)
+    const 함께쓰기 = () => {
+      잠금.지키기();
+      const 원장파일 = 경로들(d).원장;
+      let 원장이전 = null;
+      if (원장바뀜) {
+        try { 원장이전 = fs.readFileSync(원장파일); } catch (e) { if (e.code !== 'ENOENT') throw e; }
+        if (!보관함id꼴.test(String(원장.vaultId || ''))) 원장.vaultId = 새보관함id();
+        JSON쓰기(원장파일, 원장);
+      }
+      try { JSON쓰기(경로들(d).연락처, v); } catch (e) {
+        if (원장바뀜) {
+          try { if (원장이전) 원자쓰기(원장파일, 원장이전); else fs.rmSync(원장파일, { force: true }); } catch { /* 세대 불일치가 막는다 */ }
+        }
+        throw e;
+      }
+    };
+    // 채널: 준 값, 아니면 받는 주소를 줬으면 mail, 아니면 앞 연락처의 채널(유효하지 않은 앞 연락처는 이미 null)
+    const 새채널 = channel !== undefined ? channel : (to !== undefined ? 'mail' : (앞 ? 연락처채널(앞) : 'mail'));
+    if (새채널 !== 'mail') {
+      // 양식 · 못 찾음에 쓰지 않는 칸은 저장하지 않고 거절한다(12-14 GPT GB7)
+      const 안맞는칸 = Object.entries({ contactName, confirmed, domains, followupDays, customSubject, customBody, personal }).filter(([, x]) => x !== undefined).map(([k]) => k);
+      if (안맞는칸.length) throw 오류('INVALID_OPTION_FOR_CHANNEL', `양식 · 못 찾음 연락처에는 ${안맞는칸.join(', ')} 칸을 두지 않는다`);
+      // 양식 · 못 찾음: 받는 주소와 도메인을 남기지 않는다(옛 경로가 to만 보고 쓰는 일이 없게). 확인 기록 칸만 둔다
+      // 확인 기록(출처 · 확인일 · 양식 주소 · 까닭)은 같은 채널의 앞 연락처에서만 잇는다. 기관이 바뀐 옛 연락처(원래앞)는 쓰지 않는다(12-14 카본 CB1)
+      const 옛 = 앞 && 연락처채널(앞) === 새채널 ? 앞 : null;
+      // 표시 이름과 메모는 채널이 바뀌어도 같은 기관 · 같은 세대의 앞 연락처에서 이어 오고, 이번에 준 값이 이긴다(12-14 GPT GB7)
+      const 값 = {
+        channel: 새채널, confirmed: false, contactName: '', sourceUrl: '',
+        orgDisplay: orgDisplay !== undefined ? 안전글(orgDisplay, 80) : (앞?.orgDisplay || ''),
+        customNote: customNote !== undefined ? 안전글(customNote, 300) : (앞?.customNote || ''),
+        ...(새채널 === 'form' ? { formUrl: 양식주소 ?? 옛?.formUrl } : { noneReason: 안전글(noneReason ?? 옛?.noneReason, 200) }),
+      };
+      if (새채널 === 'form' && !값.formUrl) throw 오류('INVALID_FORM_URL', '양식 연락처에는 문의 양식 주소가 있어야 한다');
+      if (새채널 === 'none' && !값.noneReason) throw 오류('INVALID_NONE_REASON', '못 찾음 연락처에는 까닭이 있어야 한다');
+      값.sourceUrl = sourceUrl !== undefined ? (sourceUrl ? String(sourceUrl) : '') : (옛?.sourceUrl || '');
+      값.sourceNote = 안전글(sourceNote !== undefined ? sourceNote : 옛?.sourceNote, 200);
+      if (!값.sourceNote) delete 값.sourceNote;
+      값.checkedOn = checkedOn !== undefined ? String(checkedOn) : (옛?.checkedOn || '');
+      // 창구와 언어는 채널이 바뀌어도 같은 기관 · 세대의 앞 연락처에서 잇는다
+      값.window = 안전글(창구 !== undefined ? 창구 : 앞?.window, 60);
+      if (lang !== undefined) 값.lang = String(lang); else if (앞?.lang) 값.lang = 앞.lang;
+      if (새기관) 값.org = 새기관; else if (앞?.org) 값.org = 앞.org;
+      // 못 찾은 곳도 출처와 확인일을 남긴다(완료 조건 1, 12-14 GPT GB16)
+      if (!값.checkedOn) throw 오류('INVALID_CHECKED_ON', '양식 · 못 찾음 연락처에는 확인일(--확인일)이 있어야 한다');
+      if (!값.sourceUrl && !값.sourceNote && !(새채널 === 'form' && 값.formUrl)) throw 오류('INVALID_SOURCE', '양식 · 못 찾음 연락처에는 출처(--출처나 --출처메모)가 있어야 한다');
+      값.orgEpoch = 세대값;
+      값.updatedAt = new Date().toISOString();
+      v.contacts[id] = 값;
+      함께쓰기();
+      return 값;
     }
     const 새to = to !== undefined ? String(to).trim() : 앞?.to;
     if (!addressOK(새to)) throw 오류('INVALID_TO', '받는 주소(--주소)가 없다');
@@ -507,6 +589,9 @@ export function 연락처저장({ dir, id, to, domains, contactName, confirmed, 
       contactName: '', confirmed: false, sourceUrl: '', orgDisplay: '', customNote: '',
       ...(앞 || {}), to: 새to, domains: 도메인, manualDomains: 새직접, autoDomains: 새자동,
     };
+    // 확인 기록(확인일 · 출처 · 출처 메모)은 같은 받는 주소의 메일 연락처에서만 잇는다. 양식 · 못 찾음에서 메일로 바뀌거나 받는 주소가 바뀌면
+    // 옛 기록을 새 주소의 확인으로 쓰지 않고 이번에 준 값만 남긴다. 확인일을 다시 적기 전에는 보내기 자격(CONTACT_UNCHECKED)에 걸린다(12-15 카본 끝판 B)
+    if (!앞 || 연락처채널(앞) !== 'mail' || to바뀜) { 값.sourceUrl = ''; delete 값.checkedOn; delete 값.sourceNote; }
     if (confirmed !== undefined) 값.confirmed = confirmed === true;
     else if (to바뀜) 값.confirmed = false;
     if (contactName !== undefined) 값.contactName = 안전글(contactName, 60);
@@ -517,25 +602,20 @@ export function 연락처저장({ dir, id, to, domains, contactName, confirmed, 
     if (customSubject !== undefined) { if (customSubject) 값.customSubject = String(customSubject); else delete 값.customSubject; }
     if (customBody !== undefined) { if (customBody) 값.customBody = String(customBody); else delete 값.customBody; }
     if (새기관) 값.org = 새기관;
+    // 12-14 첫 연락: 채널과 확인 기록 칸(양식 · 못 찾음에서 메일로 바뀌면 그 칸은 지운다). 메일 연락처도 출처 메모(요람 · 전화로 확인 따위)를 둔다(12-15 카본 끝판 B)
+    값.channel = 'mail';
+    delete 값.formUrl; delete 값.noneReason;
+    if (sourceNote !== undefined) { const 메모 = 안전글(sourceNote, 200); if (메모) 값.sourceNote = 메모; else delete 값.sourceNote; }
+    if (checkedOn !== undefined) 값.checkedOn = String(checkedOn);
+    if (창구 !== undefined) 값.window = 안전글(창구, 60);
+    if (lang !== undefined) 값.lang = String(lang);
+    if (personal !== undefined) { if (personal === true) 값.personal = true; else delete 값.personal; }
+    else if (to바뀜) delete 값.personal;
     값.orgEpoch = 세대값;
     값.updatedAt = new Date().toISOString();
     v.contacts[id] = 값;
-    잠금.지키기();
-    // GB3: ① 원장(새 세대)을 먼저 쓰고 ② 연락처(같은 세대)를 쓴다. ②가 실패하면 원장 이전 바이트 복원을 시도하고,
-    //   복원마저 실패해도 원장 · 연락처 세대가 달라 유효연락처가 옛 연락처를 null로 본다(이중 안전)
-    const 원장파일 = 경로들(d).원장;
-    let 원장이전 = null;
-    if (원장바뀜) {
-      try { 원장이전 = fs.readFileSync(원장파일); } catch (e) { if (e.code !== 'ENOENT') throw e; }
-      if (!보관함id꼴.test(String(원장.vaultId || ''))) 원장.vaultId = 새보관함id();
-      JSON쓰기(원장파일, 원장);
-    }
-    try { JSON쓰기(경로들(d).연락처, v); } catch (e) {
-      if (원장바뀜) {
-        try { if (원장이전) 원자쓰기(원장파일, 원장이전); else fs.rmSync(원장파일, { force: true }); } catch { /* 세대 불일치가 막는다 */ }
-      }
-      throw e;
-    }
+    // GB3: 복원마저 실패해도 원장 · 연락처 세대가 달라 유효연락처가 옛 연락처를 null로 본다(이중 안전)
+    함께쓰기();
     return 값;
   });
 }

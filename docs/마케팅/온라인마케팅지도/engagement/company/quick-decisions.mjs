@@ -22,7 +22,8 @@ const SOURCE_HREF=Object.freeze({opsApprovals:'/?tab=ops-approvals',tipShares:'/
 const OPS_KIND_BADGE=Object.freeze({'reels-dm':'릴스 DM','auto-patch':'서버 패치','sales-followup':'영업 팔로업','preview-approval':'시안 승인','hit-followup':'상위 25% 후속'});
 // 문의 답장(inquiry-reply)은 승인하면 손님에게 그대로 나가는 긴 글이다. 상세를 네 줄로 접는 덱에서는 전문을 못 본 채 정하게 되므로
 // 덱에 싣지 않고, 운영 승인함에서 전문을 펼쳐 보고 정한다.
-const OPS_DECK_EXCLUDED_KINDS=Object.freeze(['inquiry-reply']);
+// 영업 첫 연락(12-14)은 메일 전문을 읽고 운영 승인함에서 묶음으로 정한다.
+const OPS_DECK_EXCLUDED_KINDS=Object.freeze(['inquiry-reply','sales-outreach']);
 const COLLECTED_SECTIONS=['contest','content','info','benchmark','design','opensource'];
 const COLLECTED_LABELS={contest:'공모전과 지원사업',content:'콘텐츠 소재',info:'정보',benchmark:'벤치마킹',design:'디자인 참고',opensource:'오픈소스와 도구'};
 

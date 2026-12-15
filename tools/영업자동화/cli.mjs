@@ -5,6 +5,11 @@
 //   node tools/영업자동화/cli.mjs 연락처등록 <id> [--주소 <메일>] [--도메인 a.kr,b.kr] [--담당 <이름>] [--확인함 --출처 https://…] [--표시이름 <기관>] [--팔로업일 N]
 //                                       [--제목 <첫 메일 제목>] [--본문 <첫 메일 본문, \n은 줄바꿈>] [--메모 <비공개 메모>] [--기관바꿈] [--실행]
 //       (준 칸만 바꾸고 나머지는 그대로 둔다. 주소를 바꾸면 --확인함을 다시 줘야 확인됨으로 남는다)
+//       확인 기록(12-14 첫 연락): [--확인일 YYYY-MM-DD] [--창구 <부서 · 창구>] [--언어 ko|mn …] [--개인(사람 이름이 든 주소, 자동 첫 연락에 안 씀)]
+//       문의 양식만 있으면 --양식 <https 주소>, 못 찾았으면 --못찾음 <까닭> [--출처 <확인한 쪽> | --출처메모 <글>] (둘은 --주소와 함께 쓰지 않는다)
+//   node tools/영업자동화/cli.mjs 첫연락 [--실행]               매일 첫 연락 묶음(결정 처리, 그날 첫 회차면 고쳐 쓰기 · 팔로업 · 새 첫 연락, lib/첫연락.mjs)
+//   node tools/영업자동화/cli.mjs 첫연락결정 [--실행]           승인함에서 받은 첫 연락 결정만 처리한다(승인한 카드만 회사 메일로 나간다)
+//   node tools/영업자동화/cli.mjs 첫연락 --풀기 <id> [--실행]   멈춘 곳(건너뜀 · 답 옴 · 반송 · 확인 필요)을 사람이 푼다
 //   node tools/영업자동화/cli.mjs 꾸러미 <id> [--단계 initial|followup1|followup2] [--pdf] [--강제] [--실행]   로컬 .eml만(Gmail 적재 기록과 따로 localDrafts에)
 //   node tools/영업자동화/cli.mjs 발송등록 <id> [--단계 initial] [--제목 <보낸 제목>] [--메시지 <Gmail id>] [--스레드 <Gmail thread id>] [--실행]
 //       (초안 없이 Gmail에서 바로 보낸 영업 메일을 발송 이력으로 등록한다 — 등록하지 않으면 발송으로 세지 않는다)
@@ -12,7 +17,7 @@
 //   node tools/영업자동화/cli.mjs 임시보관함적재 <id> [--단계 initial] [--pdf] [--강제] [--실행]
 //   node tools/영업자동화/cli.mjs 동기화 [--실행] [--명단동기화] [--일수 30] [--팔로업일 5] [--pdf]
 // 공통: --미리보기(기본, 아무것도 쓰지 않음) · --실행(쓰기) · --json · --보관폴더 <폴더>(기본 ~/Documents/SYNK-보관함/영업, SYNK_SALES_DIR)
-// 이 도구는 메일을 보내지 않는다. 초안을 만들고 Gmail 임시보관함에 넣는 데까지만 하고, 보내기는 유호님이 직접 하신다.
+// 첫연락 · 첫연락결정 밖의 명령은 메일을 보내지 않는다(초안과 Gmail 임시보관함까지). 첫 연락은 운영 승인함에서 승인한 카드만 회사 메일 중계로 보낸다.
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -26,8 +31,9 @@ import { createRequire } from 'node:module';
 
 const 워크스페이스모듈 = () => createRequire(import.meta.url)('../lib/워크스페이스승인동기.js');
 
-const 값옵션 = new Set(['--주소', '--도메인', '--담당', '--출처', '--표시이름', '--팔로업일', '--단계', '--보관폴더', '--일수', '--제목', '--본문', '--메모', '--메시지', '--스레드']);
-const 깃발옵션 = new Set(['--실행', '--미리보기', '--json', '--확인함', '--pdf', '--강제', '--명단동기화', '--기관바꿈']);
+const 값옵션 = new Set(['--주소', '--도메인', '--담당', '--출처', '--표시이름', '--팔로업일', '--단계', '--보관폴더', '--일수', '--제목', '--본문', '--메모', '--메시지', '--스레드',
+  '--양식', '--못찾음', '--확인일', '--창구', '--언어', '--출처메모', '--풀기']);
+const 깃발옵션 = new Set(['--실행', '--미리보기', '--json', '--확인함', '--pdf', '--강제', '--명단동기화', '--기관바꿈', '--개인']);
 
 export function 인자풀기(argv) {
   const [명령, ...rest] = argv;
@@ -91,7 +97,7 @@ export function 워크스페이스동기허용({ 실행, dir, env = process.env,
 }
 const 실경로풀기 = (p) => { let q = path.resolve(p); try { q = fs.realpathSync.native(q); } catch { /* 없는 경로는 그대로 */ } return process.platform === 'win32' ? q.toLowerCase() : q; };
 
-export async function main(argv, { 출력 = console.log, store, fetchImpl, renderPdf, targets: 대상들, now, 동기화주입 = {}, env = process.env, 워크스페이스동기화, 경고 = console.warn, 임시뿌리 } = {}) {
+export async function main(argv, { 출력 = console.log, store, fetchImpl, renderPdf, targets: 대상들, now, 동기화주입 = {}, env = process.env, 워크스페이스동기화, 경고 = console.warn, 임시뿌리, 첫연락주입 = {} } = {}) {
   const { 명령, 옵션, 위치 } = 인자풀기(argv);
   const 실행 = Boolean(옵션['--실행']);
   const json = Boolean(옵션['--json']);
@@ -130,10 +136,21 @@ export async function main(argv, { 출력 = console.log, store, fetchImpl, rende
     if (있음('--제목')) 값.customSubject = 옵션['--제목'];
     if (있음('--본문')) 값.customBody = 옵션['--본문'].replace(/\\n/g, '\n');
     if (있음('--메모')) 값.customNote = 옵션['--메모'];
+    // 12-14 첫 연락: 채널(메일 · 양식 · 못 찾음)과 확인 기록
+    const 채널깃발 = ['--주소', '--양식', '--못찾음'].filter(있음);
+    if (채널깃발.length > 1) throw 오류('INVALID_CHANNEL', `${채널깃발.join(' · ')}는 함께 쓰지 않는다(메일, 양식, 못 찾음 중 하나)`);
+    if (있음('--양식')) { 값.channel = 'form'; 값.formUrl = 옵션['--양식']; }
+    if (있음('--못찾음')) { 값.channel = 'none'; 값.noneReason = 옵션['--못찾음']; }
+    if (있음('--출처메모')) 값.sourceNote = 옵션['--출처메모'];
+    if (있음('--확인일')) 값.checkedOn = 옵션['--확인일'];
+    if (있음('--창구')) 값.window = 옵션['--창구'];
+    if (있음('--언어')) 값.lang = 옵션['--언어'];
+    if (있음('--개인')) 값.personal = true;
     const 칸 = Object.keys(값).filter((k) => !['dir', 'id', 'org', 'allowOrgChange'].includes(k));
     if (!실행) { 보임({ preview: true, id, fields: 칸 }, `미리보기: ${id} 연락처의 ${칸.join(', ') || '(바꿀 칸 없음)'}을 비공개 보관 폴더에 저장한다(--실행). 안 준 칸은 그대로 둔다.`); return 0; }
     const v = 연락처저장(값);
-    보임({ ok: true, id, fields: 칸, confirmed: v.confirmed }, `${id} 연락처를 저장했어요(비공개 보관 폴더, 바꾼 칸: ${칸.join(', ') || '없음'}${v.confirmed ? '' : ' · 아직 확인 전'}).`);
+    const 채널말 = { mail: '메일', form: '문의 양식', none: '못 찾음' }[v.channel || 'mail'];
+    보임({ ok: true, id, channel: v.channel || 'mail', fields: 칸, confirmed: v.confirmed }, `${id} 연락처를 저장했어요(${채널말}, 비공개 보관 폴더, 바꾼 칸: ${칸.join(', ') || '없음'}${v.channel === 'mail' && !v.confirmed ? ' · 아직 확인 전' : ''}).`);
     return 0;
   }
   if (명령 === '꾸러미' || 명령 === '임시보관함적재') {
@@ -248,8 +265,51 @@ export async function main(argv, { 출력 = console.log, store, fetchImpl, rende
     보임(r, 요약.join('\n'));
     return r.ok ? 0 : 1;
   }
-  출력('쓰는 법: node tools/영업자동화/cli.mjs 목록 | 초기화 | 연락처등록 <id> | 꾸러미 <id> | 발송등록 <id> | 임시보관함연결 | 임시보관함적재 <id> | 동기화 [--실행] [--json]');
+  if (명령 === '첫연락' || 명령 === '첫연락결정') {
+    const { 첫연락회차, 멈춤풀기 } = await import('./lib/첫연락.mjs');
+    if (옵션['--풀기'] !== undefined) {
+      if (명령 !== '첫연락') throw 오류('BAD_ARGS', '--풀기는 첫연락 명령에만 쓴다');
+      const r = 멈춤풀기({ dir, id: String(옵션['--풀기']).trim(), 실행, env, ...(now !== undefined ? { now } : {}) });
+      const 글 = 실행
+        ? `${r.풀었음 ? `${r.id}의 멈춤을 풀었어요.` : `${r.id}에는 풀 멈춤이 없었어요.`}${r.확인필요 ? ` 확인 필요 카드 ${r.확인필요}장은 닫았고, 다음 묶음이 새 카드로 다시 세워요.` : ''}`
+        : `미리보기: ${r.id}의 멈춤 ${r.멈춤 ? r.멈춤.reason : '없음'}, 확인 필요 카드 ${r.확인필요}장`;
+      보임(r, 글);
+      return 0;
+    }
+    // 운영 자리(기본 보관함, 운영 승인 버스, 시험 아님)에서만 진짜 작업실에 붙고 운영 승인함을 동기화한다
+    const 운영 = 워크스페이스동기허용({ 실행, dir: 옵션['--보관폴더'] ? dir : undefined, env, ...(임시뿌리 ? { 임시뿌리 } : {}) });
+    const r = await 첫연락회차({
+      dir, 명령, 실행, env, ...(now !== undefined ? { now } : {}), ...(대상들 ? { 대상들 } : {}),
+      ...(운영 ? { ws: () => createRequire(import.meta.url)('../작업실예약.js').connect(), 동기화: (o) => 워크스페이스모듈().비차단동기화(o) } : {}),
+      ...첫연락주입,
+    });
+    보임(r, 첫연락요약(r));
+    return r.ok ? 0 : 1;
+  }
+  출력('쓰는 법: node tools/영업자동화/cli.mjs 목록 | 초기화 | 연락처등록 <id> | 꾸러미 <id> | 발송등록 <id> | 임시보관함연결 | 임시보관함적재 <id> | 동기화 | 첫연락 | 첫연락결정 [--실행] [--json]');
   return 2;
+}
+
+/** 첫 연락 회차 결과를 사람이 읽는 글로(받는 주소 없음) */
+export function 첫연락요약(r) {
+  if (r.busy) return r.말;
+  if (r.미리보기) {
+    return [
+      `미리보기(아무것도 쓰거나 보내지 않음): 오늘 ${r.오늘}, 오늘 묶음 ${r.묶음만듦 ? '만듦' : '아직'}, 승인을 기다리는 카드 ${r.대기}장${r.멈춤 ? ', 이틀 넘게 밀려 새 카드는 멈춤' : ''}`,
+      `새로 세울 첫 연락 ${r.첫연락.length}곳: ${r.첫연락.map((x) => `${x.org}(${x.id})`).join(', ') || '없음'}`,
+      `팔로업 후보 ${r.팔로업후보.length}곳${r.확인필요 ? `, 보냈는지 확인이 필요한 카드 ${r.확인필요}장` : ''}`,
+      ...(Object.keys(r.뺀까닭 || {}).length ? [`고르지 않은 곳: ${Object.entries(r.뺀까닭).map(([k, n]) => `${k} ${n}곳`).join(', ')}`] : []),
+    ].join('\n');
+  }
+  const g = r.결정;
+  const 줄 = [`결정 처리: 보냄 ${g.보냄.length}, 보내지 않음 ${g.막힘.length}, 다시 볼 것 ${g.미룸.length}, 건너뜀 ${g.건너뜀.length}, 고칠 점 ${g.고칠점.length}, 확인 필요 ${g.확인필요.length}, 하루 상한으로 미룸 ${g.상한대기.length}`];
+  if (g.막힘.length) 줄.push(`보내지 않은 곳: ${g.막힘.map((x) => `${x.id}(${x.code})`).join(', ')}`);
+  if (r.묶음) {
+    const b = r.묶음;
+    줄.push(`${b.오늘} 묶음: 첫 연락 ${b.첫연락.length}장, 팔로업 ${b.팔로업.length}장, 고쳐 씀 ${b.고쳐씀.length}장${b.멈춤 ? ', 이틀 넘게 밀려 새 카드는 멈춤' : ''}`);
+    if (b.못세움.length) 줄.push(`세우지 않은 것: ${b.못세움.map((x) => `${x.id || '전체'} ${x.code}`).join(', ')}`);
+  }
+  return 줄.join('\n');
 }
 
 /** 직접 실행인지(CA7): 실경로로 풀고 Windows는 대소문자를 맞춰 견준다 */

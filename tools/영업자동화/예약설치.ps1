@@ -2,13 +2,17 @@
 #   powershell -File tools/영업자동화/예약설치.ps1            미리 보기(무엇을 걸지 보인다, 바꾸지 않음)
 #   powershell -File tools/영업자동화/예약설치.ps1 -Apply     「SYNK 영업 팔로업」을 매일 19:00(한국 시간)에 숨김실행.py로 건다
 #   powershell -File tools/영업자동화/예약설치.ps1 -Remove    그 예약을 지운다
+#   powershell -File tools/영업자동화/예약설치.ps1 -Outreach [-Apply | -Remove]
+#       12-14 첫 연락 묶음: 「SYNK 첫 연락 묶음」을 매일 08:30부터 30분마다 21:30까지 건다(cli.mjs 첫연락 --실행).
+#       그날 첫 회차가 묶음을 만들고, 나머지 회차는 승인함에서 받은 결정만 처리한다. 승인한 카드만 회사 메일로 나간다.
 # 운영 사본(%LOCALAPPDATA%\synk\ops\SYNK-appsscript)의 tools/영업자동화/cli.mjs 동기화 --실행을 돌린다(AI 0토큰, 메일 발송 없음).
 # 같은 이름의 남의 예약은 덮지 않는다. 이 PC의 시간대가 한국 표준시가 아니면 걸지 않는다.
 [CmdletBinding()]
-param([switch]$Apply, [switch]$Remove)
+param([switch]$Apply, [switch]$Remove, [switch]$Outreach)
 $ErrorActionPreference = 'Stop'
-$name = 'SYNK 영업 팔로업'
-$marker = '[synk-managed: sales-followup v1]'
+$name = if ($Outreach) { 'SYNK 첫 연락 묶음' } else { 'SYNK 영업 팔로업' }
+$marker = if ($Outreach) { '[synk-managed: sales-outreach v1]' } else { '[synk-managed: sales-followup v1]' }
+$scriptArgs = if ($Outreach) { '첫연락 --실행' } else { '동기화 --실행' }
 $ops = Join-Path $env:LOCALAPPDATA 'synk/ops/SYNK-appsscript'
 $launcher = Join-Path $ops 'tools/숨김실행.py'
 $script = Join-Path $ops 'tools/영업자동화/cli.mjs'
@@ -67,6 +71,9 @@ function Test-SamePath([string]$a, [string]$b) {
 #   node.exe [--옵션 …] <운영 cli.mjs> …
 #   powershell.exe · pwsh.exe [-NoProfile · -ExecutionPolicy 값 …] -File <운영 팔로업예약.ps1> …
 #   임의 실행 파일의 더미 인수로 운영 경로를 넣은 작업은 우리 작업이 아니다
+# 예약이 돌리는 명령(숨김실행 Rust 실행 꼴은 이 낱말까지 맞아야 우리 작업이다). 소유 판정 함수들 곁에 두어,
+#   이 구간만 떼어 도는 시험(tests/hidden-run-installers.test.cjs)에서도 -Outreach가 없으면 기본 「동기화」로 읽힌다
+$command = if ($Outreach) { '첫연락' } else { '동기화' }
 function Test-OurActionLine([string]$execute, [string]$arguments) {
     $exe = ([string]$execute).Trim().Trim('"')
     if (-not $exe) { return $false }
@@ -84,7 +91,7 @@ function Test-OurActionLine([string]$execute, [string]$arguments) {
             }
             return $false
         }
-        return [bool]($t.Count -eq ($i + 3) -and (Test-SamePath $t[$i] $opsCli) -and $t[$i + 1] -ceq '동기화' -and $t[$i + 2] -ceq '--실행')
+        return [bool]($t.Count -eq ($i + 3) -and (Test-SamePath $t[$i] $opsCli) -and $t[$i + 1] -ceq $command -and $t[$i + 2] -ceq '--실행')
     }
     $leaf = [System.IO.Path]::GetFileName($exe).ToLowerInvariant()
     if ($runtimes -notcontains $leaf) { return $false }
@@ -148,7 +155,7 @@ if ($tz.BaseUtcOffset -ne [TimeSpan]::FromHours(9)) { throw "This PC is not on K
 $helperPath = Join-Path (Split-Path (Split-Path -Parent $MyInvocation.MyCommand.Path) -Parent) 'lib\숨김실행찾기.ps1'
 if (-not (Test-Path -LiteralPath $helperPath -PathType Leaf)) { $helperPath = Join-Path $ops 'tools\lib\숨김실행찾기.ps1' }
 . $helperPath
-$resolved = Resolve-SynkHiddenRunAction -RepoRoot $ops -ScriptPath $script -LimitSeconds 1800 -ScriptArgs '동기화 --실행'
+$resolved = Resolve-SynkHiddenRunAction -RepoRoot $ops -ScriptPath $script -LimitSeconds 1800 -ScriptArgs $scriptArgs
 if ($resolved.Mode -eq 'python') {
     if (-not (Test-SynkHiddenRunRegularFile -Path $resolved.Execute)) { throw "pythonw.exe not found: $($resolved.Execute)" }
     foreach ($f in @($resolved.Launcher, $script)) {
@@ -162,15 +169,23 @@ if ($resolved.Mode -eq 'python') {
 $execute = $resolved.Execute
 $arguments = $resolved.Arguments
 if (-not $Apply) {
-    Write-Output "Preview: $name daily at 19:00 KST"
+    if ($Outreach) { Write-Output "Preview: $name daily from 08:30 KST, every 30 minutes until 21:30" }
+    else { Write-Output "Preview: $name daily at 19:00 KST" }
     Write-Output "  $execute $arguments"
     Write-Output "  (working directory $ops) — add -Apply to register."
     return
 }
 $action = New-ScheduledTaskAction -Execute $execute -Argument $arguments -WorkingDirectory $ops
-$trigger = New-ScheduledTaskTrigger -Daily -At '19:00'
+if ($Outreach) {
+    # 매일 08:30에 시작해 30분마다 13시간(21:30까지) 되풀이한다. 겹치면 새 회차를 건너뛴다(MultipleInstances IgnoreNew)
+    $trigger = New-ScheduledTaskTrigger -Daily -At '08:30'
+    $trigger.Repetition = (New-ScheduledTaskTrigger -Once -At '08:30' -RepetitionInterval (New-TimeSpan -Minutes 30) -RepetitionDuration (New-TimeSpan -Hours 13)).Repetition
+} else {
+    $trigger = New-ScheduledTaskTrigger -Daily -At '19:00'
+}
 $principal = New-ScheduledTaskPrincipal -UserId $currentUser -LogonType Interactive -RunLevel Limited
-$settings = New-ScheduledTaskSettingsSet -MultipleInstances IgnoreNew -StartWhenAvailable -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -ExecutionTimeLimit (New-TimeSpan -Minutes 40)
+# 첫 연락은 놓친 회차를 밤늦게 몰아 돌리지 않는다(30분마다 도는 반복이 다음 회차를 맡는다)
+$settings = New-ScheduledTaskSettingsSet -MultipleInstances IgnoreNew -StartWhenAvailable:(-not $Outreach) -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -ExecutionTimeLimit (New-TimeSpan -Minutes 40)
 $task = New-ScheduledTask -Action $action -Trigger $trigger -Principal $principal -Settings $settings -Description $marker
 Register-ScheduledTask -TaskPath '\' -TaskName $name -InputObject $task -Force:([bool]$existing) | Out-Null
 Write-Output "Installed: $name"

@@ -1096,6 +1096,40 @@ test('24시간 미응답 고객 문의는 맨 앞으로 강제 승격하고, 건
   }
 });
 
+test('첫 연락 묶음: 승인을 기다리는 카드가 있는 날에만 「오늘 보낼 것 N건」과 승인함 주소를 맨 앞에 싣고, 점검이 깨져도 아침 점검은 끝까지 간다(12-14)', async () => {
+  const 환경 = 임시장환경('2026-12-08T00:00:00.000Z');
+  try {
+    const sent = [];
+    const 받은 = [];
+    const 줄 = { id: 'sales-outreach-today', kind: 'sales_outreach', needs_attention: true, notify: true, title: '오늘 보낼 것 10건', detail: '운영 승인함에서 첫 연락 카드를 보고 「모두 승인」을 눌러 주세요. https://workspace.synk.im/?tab=ops-approvals' };
+    const r = await 아침점검.실행({ ...계기판공통(환경, sent), skipWorkflowBoardSync: true, dryRun: true,
+      outreachCheck: async (o) => { 받은.push(o); return { 이벤트들: [줄] }; } });
+    assert.equal(r.status, 'dryrun');
+    assert.equal(받은.length, 1);
+    assert.equal(typeof 받은[0].지금, 'number', '주입 점검도 실제 점검처럼 지금을 밀리초 숫자로 받는다');
+    assert.ok(r.attentionIds.indexOf('sales-outreach-today') >= 0 && r.attentionIds.indexOf('sales-outreach-today') < 2, r.attentionIds.join());
+    assert.match(r.text, /오늘 보낼 것 10건/);
+    assert.match(r.text, /https:\/\/workspace\.synk\.im\/\?tab=ops-approvals/);
+    // 카드가 없는 날, 끄기, 주입 없는 시험 실행은 조용하다
+    for (const 옵션 of [{ outreachCheck: () => ({ 이벤트들: [] }) }, { outreachCheck: () => ({ 이벤트들: [줄] }), skipOutreachCheck: true }, {}]) {
+      const 조용 = await 아침점검.실행({ ...계기판공통(환경, sent), skipWorkflowBoardSync: true, dryRun: true, ...옵션 });
+      assert.ok(!조용.attentionIds.includes('sales-outreach-today'));
+    }
+    // 점검이 깨져도 아침 점검은 끝까지 가고, 깨진 것은 조용히 넘기지 않고 코드만 담은 한 줄로 알린다(12-15 카본 끝판 B)
+    const 깨짐 = await 아침점검.실행({ ...계기판공통(환경, sent), skipWorkflowBoardSync: true, dryRun: true,
+      outreachCheck: () => { throw Object.assign(new Error('C:\\Users\\someone\\영업 깨짐'), { code: 'OUTREACH_FILE_BROKEN' }); } });
+    assert.ok(['ok', 'dryrun'].includes(깨짐.status), 깨짐.status);
+    assert.ok(!깨짐.attentionIds.includes('sales-outreach-today'));
+    assert.ok(깨짐.attentionIds.includes('sales-outreach-check-failed'), 깨짐.attentionIds.join());
+    assert.match(깨짐.text, /첫 연락 묶음 점검 확인 못 함/);
+    assert.match(깨짐.text, /OUTREACH_FILE_BROKEN/);
+    assert.doesNotMatch(깨짐.text, /someone/);
+    assert.equal(sent.length, 0);
+  } finally {
+    환경.지우기();
+  }
+});
+
 test('cs미응답점검: 주소와 운영 값이 모두 있을 때만 읽고, 실패해도 0건으로 조용히 돌아온다', async () => {
   const 호출 = [];
   const fetchImpl = async (url, opts) => { 호출.push({ url, auth: opts.headers.Authorization }); return { ok: true, json: async () => ({ count: 1, items: [{ id: 'web-1', tier: 'urgent', dept: 'SHIFT', overdueHours: 5, createdAt: '2026-12-06T00:00:00Z', email: 'x@example.test' }] }) }; };
