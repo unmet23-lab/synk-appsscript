@@ -1,0 +1,205 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>가게 업무 수업 코치 SYNK SHIFT</title>
+<meta name="description" content="사장님은 가게 업무를 바로 연습하고 강사 후보는 가상 학생과 대화하며 수업 진행을 익히는 화면입니다.">
+<meta name="synk-visit-scope" content="excluded">
+<meta name="referrer" content="no-referrer">
+<link rel="canonical" href="https://synk.im/ai/owners/coach/">
+<link rel="icon" href="/assets/v13/img/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="./style.css?v=20261215a">
+<script defer src="./copy.js?v=20261215a"></script>
+<script defer src="./coach.js?v=20261215a"></script>
+<script defer src="./app.js?v=20261215a"></script>
+</head>
+<body>
+<a class="skip" href="#main">본문으로 바로가기</a>
+<div class="wrap">
+<header class="top">
+<a class="brand" href="/ai/owners/">SYNK SHIFT</a>
+<a class="apply" href="/ai/owners/first/">첫 수업 신청하기</a>
+</header>
+<main id="main">
+<section class="intro">
+<p class="kicker">SYNK SHIFT 수업 도구</p>
+<h1>가게 업무 수업 코치</h1>
+<p class="lead" data-copy="desc">사장님은 가게 업무를 바로 연습하고 강사 후보는 가상 학생과 대화하며 수업 진행을 익히는 화면입니다.</p>
+<p class="note" data-copy="privacy"></p>
+<noscript><p class="warn">이 화면은 자바스크립트를 켜야 쓸 수 있습니다.</p></noscript>
+<p id="boot" class="warn" role="alert" hidden></p>
+</section>
+
+<div class="ctx">
+<div><label for="shop">업종</label><select id="shop"></select></div>
+<div><label for="topic">연습 주제</label><select id="topic"></select></div>
+<p id="ctx-msg" class="full hint" role="status" aria-live="polite"></p>
+</div>
+
+<nav class="tabs" aria-label="기능 고르기">
+<a href="#owner">양식 연습</a>
+<a href="#review">복습 질문</a>
+<a href="#impact">수업 후 점검</a>
+<a href="#teacher">강사 모의수업</a>
+</nav>
+
+<section id="owner" class="pane" aria-labelledby="h-owner">
+<h2 id="h-owner" tabindex="-1" data-copy="ownerTitle">사장님 실전 복습과 양식 연습</h2>
+<p data-copy="ownerIntro"></p>
+<ol class="steps">
+<li><h3>가상 예시</h3><p id="o-example"></p></li>
+<li><h3>첫 동작</h3><p id="o-step"></p></li>
+<li><h3>스스로 확인</h3><p id="o-check"></p></li>
+</ol>
+<label for="o-text">가게에 맞게 고칠 양식</label>
+<p class="hint" id="o-help">대괄호 빈칸만 가상의 내용이나 가게 사정에 맞게 바꿔 주세요. 손님 정보와 실제 매출 자료는 넣지 마세요.</p>
+<textarea id="o-text" rows="9" maxlength="2000" aria-describedby="o-help o-count"></textarea>
+<p id="o-count" class="hint"></p>
+<div class="acts">
+<button type="button" id="o-copy" class="main">양식 복사</button>
+<a id="o-desk" class="btn" href="/ai/owners/desk/">사장님 데스크에서 바로 해 보기</a>
+<button type="button" id="o-reset">처음 양식으로</button>
+</div>
+<p id="o-status" class="status" role="status" aria-live="polite"></p>
+<h3>한 번 더 연습</h3>
+<p id="o-retry"></p>
+<h3>이 기기에 저장</h3>
+<p data-copy="saveHelp"></p>
+<p class="warn">여러 사람이 함께 쓰는 기기에서는 저장하지 마세요. 다른 사람이 양식을 볼 수 있습니다.</p>
+<div class="acts">
+<button type="button" id="o-save">이 기기에 양식 저장</button>
+<button type="button" id="o-reopen" hidden>저장한 양식 다시 열기</button>
+</div>
+<ul id="o-list" class="saved" aria-label="저장한 양식 목록"></ul>
+<p id="o-empty" class="hint"></p>
+</section>
+
+<section id="review" class="pane" aria-labelledby="h-review" hidden>
+<h2 id="h-review" tabindex="-1">복습 질문 찾기</h2>
+<p data-copy="reviewHelp"></p>
+<p class="hint">이 화면은 미리 정리해 둔 복습 내용을 분류해서 찾아 드리는 검색형 도구입니다. 새 답을 지어내는 생성형 도구가 아닙니다.</p>
+<h3>이런 질문을 해 보세요</h3>
+<p id="r-example"></p>
+<button type="button" id="r-fill">예시 질문 넣기</button>
+<label for="r-q">궁금한 점</label>
+<textarea id="r-q" rows="4" maxlength="1000"></textarea>
+<div class="acts"><button type="button" id="r-ask" class="main">복습 내용 찾기</button></div>
+<p id="r-status" class="status" role="status" aria-live="polite"></p>
+<div id="r-result" hidden>
+<h3 id="r-head" tabindex="-1">찾은 내용</h3>
+<p id="r-text" class="summary"></p>
+<div id="r-known">
+<h3>다시 연습해 보기</h3>
+<p id="r-retry"></p>
+<a id="r-desk" class="btn" href="/ai/owners/desk/">사장님 데스크에서 다시 해 보기</a>
+</div>
+<div id="r-unknown" hidden>
+<p>질문을 조금 더 구체적으로 다시 적어 주시면 더 맞는 내용을 찾아 드립니다.</p>
+<button type="button" id="r-edit">질문 고쳐 쓰기</button>
+</div>
+<h3>그래도 해결되지 않으면</h3>
+<p data-copy="handoff"></p>
+<button type="button" id="r-prep">강사에게 문의 준비</button>
+<div id="r-send" class="sendbox" hidden></div>
+</div>
+</section>
+
+<section id="impact" class="pane" aria-labelledby="h-impact" hidden>
+<h2 id="h-impact" tabindex="-1">수업 후 사용 점검</h2>
+<p data-copy="followHelp"></p>
+<p class="warn">점검 기록은 이 화면을 연 동안에만 남습니다. 새로고침하거나 창을 닫으면 사라지니 결과지를 먼저 내려받아 두세요.</p>
+<label for="i-date">수업 날짜</label>
+<input type="date" id="i-date">
+<ol id="i-dates" class="dates" aria-label="점검 날짜"></ol>
+<p class="hint">아직은 점검일 전, 미회신은 점검일이 지났지만 기록이 없는 상태, 입력됨은 기록을 마친 상태입니다.</p>
+<div class="acts"><button type="button" id="i-ics">점검 날짜 달력 파일 내려받기</button></div>
+<p class="hint">내려받은 파일을 사용하시는 달력 앱에서 가져와야 알림이 울립니다.</p>
+<form id="i-form" novalidate>
+<label for="i-day">점검 시점</label>
+<select id="i-day"></select>
+<fieldset>
+<legend>배운 업무를 어떻게 쓰고 계신가요</legend>
+<label class="choice"><input type="radio" name="i-mode" value="직접">직접 입력해서 쓰고 있어요</label>
+<label class="choice"><input type="radio" name="i-mode" value="자동">자동으로 정리되게 쓰고 있어요</label>
+<label class="choice"><input type="radio" name="i-mode" value="미사용">아직 쓰지 않았어요</label>
+</fieldset>
+<p class="hint">아직 쓰지 않았어요를 고르시면 수업일부터 지금까지 한 번도 쓰지 않은 것으로 보고 누적 횟수와 사용 전후 걸린 시간을 모두 0으로 기록합니다.</p>
+<label for="i-count">지금까지 쓴 누적 횟수</label>
+<input type="number" id="i-count" min="0" max="1000000" step="1" inputmode="numeric">
+<label for="i-before">배우기 전 한 번 하는 데 걸린 시간, 분 단위</label>
+<input type="number" id="i-before" min="0" max="1440" step="0.1" inputmode="decimal">
+<label for="i-after">지금 한 번 하는 데 걸리는 시간, 분 단위</label>
+<input type="number" id="i-after" min="0" max="1440" step="0.1" inputmode="decimal">
+<div class="acts"><button type="submit" id="i-save" class="main">점검 기록하기</button></div>
+</form>
+<p id="i-status" class="status" role="status" aria-live="polite"></p>
+<div id="i-report" hidden>
+<h3 id="i-rhead" tabindex="-1">내 결과지</h3>
+<p id="i-text" class="summary report"></p>
+<div class="acts noprint">
+<button type="button" id="i-print">결과지 인쇄</button>
+<button type="button" id="i-txt">글 파일로 내려받기</button>
+</div>
+</div>
+<div id="i-reply" class="noprint" hidden>
+<h3>강사에게 내 회신 보내기</h3>
+<p>보내기는 선택입니다. 30일 회신은 원하실 때만 보내셔도 됩니다. 기록 원문이 아니라 아래에서 확인하신 요약만 보내집니다.</p>
+<label for="i-pick">보낼 기록</label>
+<select id="i-pick"></select>
+<div class="acts"><button type="button" id="i-prep">내 회신 준비</button></div>
+<p id="i-rstatus" class="status" role="status" aria-live="polite"></p>
+<div id="i-send" class="sendbox" hidden></div>
+</div>
+</section>
+
+<section id="teacher" class="pane" aria-labelledby="h-teacher" hidden>
+<h2 id="h-teacher" tabindex="-1" data-copy="teacherTitle">강사 모의수업</h2>
+<p class="hint"><span id="t-ctx"></span> <button type="button" class="link" id="t-top">업종과 주제 바꾸기</button></p>
+<p data-copy="teacherIntro"></p>
+<h3 class="num">1 가상 학생 고르기</h3>
+<label for="t-persona">가상 학생</label>
+<select id="t-persona"></select>
+<h3>가상 상황</h3>
+<p id="t-sit"></p>
+<h3>수업 목표</h3>
+<p id="t-goal"></p>
+<div class="acts"><button type="button" id="t-start" class="main">모의수업 시작</button></div>
+<h3 class="num">2 대화하기</h3>
+<ol id="t-chat" class="chat" aria-label="모의수업 대화" aria-live="polite"></ol>
+<label for="t-say">강사로서 할 말</label>
+<textarea id="t-say" rows="3" maxlength="1000" disabled aria-describedby="t-sayhint"></textarea>
+<p id="t-sayhint" class="hint">Ctrl과 Enter를 함께 눌러도 보낼 수 있습니다.</p>
+<div class="acts">
+<button type="button" id="t-send" class="main" disabled>말하기</button>
+<button type="button" id="t-reset">대화 처음부터</button>
+</div>
+<p id="t-status" class="status" role="status" aria-live="polite"></p>
+<h3 class="num">3 분석하기</h3>
+<div class="acts"><button type="button" id="t-import">연습 대화 가져오기</button></div>
+<label for="t-trans">모의 전사, 직접 고쳐도 됩니다</label>
+<p class="hint" id="t-thelp">이 칸은 기본적으로 익명 연습 전용입니다. 실제 수업 녹취나 받아쓴 글은 넣지 마세요. 줄마다 강사 또는 학생으로 시작해 주세요. 실제 이름이나 가게 이름은 지워 주세요. 이 글은 저장하지 않습니다. 질문 끝에 ? 또는 ？가 있어야 질문으로 표시됩니다. 강사가 한 번에 질문을 여러 개 해도 발언 한 번으로 셉니다. 예를 들면 강사 빠진 금액은 없나요? 처럼 적어 주세요. 분석하기 전에 직접 고칠 수 있고, 물음표가 빠졌다면 직접 넣은 뒤 다시 분석해 주세요.</p>
+<textarea id="t-trans" rows="8" maxlength="20000" aria-describedby="t-thelp"></textarea>
+<label for="t-secs">강사가 말한 시간, 초 단위 선택</label>
+<p class="hint" id="t-secshelp">1초부터 36000초까지 소수 없이 적어 주세요. 재지 않았다면 비워 두시면 미측정으로 봅니다.</p>
+<input type="number" id="t-secs" min="1" max="36000" step="1" inputmode="numeric" aria-describedby="t-secshelp">
+<label class="check" for="t-consent"><input type="checkbox" id="t-consent"><span data-copy="consent"></span></label>
+<div class="acts"><button type="button" id="t-analyze" class="main">분석하기</button></div>
+<p id="t-astatus" class="status" role="status" aria-live="polite" tabindex="-1"></p>
+<div id="t-result" hidden>
+<h3 id="t-rhead" tabindex="-1">시연 결과</h3>
+<p id="t-rtext" class="summary"></p>
+<h3>다음 주 과제</h3>
+<p id="t-practice" class="summary"></p>
+<div id="t-cmpbox" hidden><h3>직전 결과와 비교</h3><p id="t-cmp" class="summary"></p></div>
+<div class="acts"><button type="button" id="t-again">다시 시연하기</button></div>
+</div>
+</section>
+</main>
+<footer class="foot">
+<p>이 화면의 예시는 모두 가상입니다. 입력하신 문장은 이 기기 안에서만 처리되고, 문의나 회신은 직접 전송 단추를 누를 때만 확인하신 요약이 보내집니다.</p>
+<p><a href="/privacy/#website-contact">개인정보 처리 안내</a></p>
+</footer>
+</div>
+</body>
+</html>

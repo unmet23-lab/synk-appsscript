@@ -1,0 +1,76 @@
+@font-face{font-family:"SUIT";src:url("/assets/v13/fonts/SUIT.woff2") format("woff2");font-weight:100 900;font-style:normal;font-display:swap}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:#fff;color:#1b1b1b;font:17px/1.75 "SUIT",system-ui,-apple-system,"Apple SD Gothic Neo","Malgun Gothic","Noto Sans KR",sans-serif;word-break:keep-all;overflow-wrap:anywhere}
+[hidden]{display:none!important}
+.wrap{max-width:760px;margin:0 auto;padding:0 20px}
+.skip{position:absolute;left:-9999px;top:8px}
+.skip:focus{left:12px;background:#fff;padding:8px 12px;border:2px solid #1b1b1b;z-index:9}
+a{color:#1b1b1b;text-underline-offset:3px}
+.top{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px 16px;padding:18px 0;border-bottom:1px solid #1b1b1b}
+.brand{font-weight:800;letter-spacing:.06em;text-decoration:none}
+.brand::before{content:"";display:inline-block;width:8px;height:8px;background:#e4570c;margin-right:10px;vertical-align:middle}
+.apply{font-weight:700;text-decoration:none;border-bottom:2px solid #e4570c;padding:4px 0}
+.kicker{margin:48px 0 0;font-size:16px;font-weight:700;color:#4a4a4a}
+h1{font-size:clamp(28px,7vw,40px);line-height:1.3;letter-spacing:-.02em;margin:8px 0 16px}
+h2{font-size:clamp(23px,5.4vw,28px);line-height:1.4;margin:40px 0 12px}
+h2::before{content:"";display:block;width:28px;height:3px;background:#e4570c;margin-bottom:16px}
+h3{font-size:18px;line-height:1.5;margin:32px 0 8px}
+h3.num{padding-top:24px;border-top:1px solid #1b1b1b;margin-top:40px}
+p{margin:0 0 16px}
+.lead{font-size:18px}
+.note{border-top:1px solid #d9d9d9;padding-top:14px;color:#3d3d3d;font-size:16px}
+.hint{font-size:16px;color:#4a4a4a}
+.warn{font-size:16px;padding-left:14px;border-left:3px solid #e4570c}
+.ctx{display:grid;grid-template-columns:1fr 1fr;gap:12px 16px;padding:20px 0 4px;margin-top:32px;border-top:1px solid #1b1b1b}
+.ctx .full{grid-column:1/-1;margin:0;min-height:1.75em}
+.ctx>div{min-width:0}
+label{display:block;font-weight:700;margin:20px 0 6px}
+.ctx label{margin-top:0}
+input,select,textarea,button{font:inherit;font-size:17px;color:inherit}
+select,textarea,input[type=email],input[type=number],input[type=date]{display:block;width:100%;max-width:100%;min-height:48px;padding:10px 12px;border:1px solid #1b1b1b;border-radius:0;background:#fff}
+textarea{resize:vertical;line-height:1.7}
+textarea:disabled{background:#f4f4f4}
+input[type=number]:disabled,input[type=date]:disabled,input[type=email]:disabled{background:#f4f4f4;color:#5a5a5a;border-color:#8a8a8a;cursor:not-allowed}
+.tabs{display:grid;grid-template-columns:repeat(4,1fr);border-bottom:1px solid #1b1b1b;margin-top:8px}
+.tabs a{display:block;padding:14px 6px;text-align:center;text-decoration:none;font-weight:700;border-bottom:3px solid transparent;margin-bottom:-1px}
+.tabs a[aria-current=page]{border-bottom-color:#e4570c}
+button,.btn{display:inline-flex;align-items:center;justify-content:center;min-height:48px;max-width:100%;padding:10px 18px;border:1px solid #1b1b1b;border-radius:0;background:#fff;color:#1b1b1b;font-weight:700;line-height:1.4;text-align:center;text-decoration:none;cursor:pointer}
+button:hover,.btn:hover{background:#f2f2f2}
+.main{background:#1b1b1b;color:#fff}
+.main:hover{background:#000}
+button:disabled{opacity:.45;cursor:not-allowed}
+:focus-visible{outline:3px solid #e4570c;outline-offset:2px}
+.acts{display:flex;flex-wrap:wrap;gap:10px;margin:16px 0}
+.status{min-height:1.75em;font-weight:600}
+.bad{color:#b3261e}
+.steps{list-style:none;padding:0;margin:24px 0;border-top:1px solid #1b1b1b;counter-reset:s}
+.steps li{position:relative;counter-increment:s;padding:16px 0 16px 46px;border-bottom:1px solid #d9d9d9}
+.steps li::before{content:counter(s);position:absolute;left:0;top:18px;width:30px;height:30px;display:grid;place-items:center;border:1px solid #1b1b1b;font-size:16px;font-weight:700}
+.steps h3{margin:0 0 4px;font-size:17px}
+.steps p{margin:0}
+.saved,.dates{list-style:none;padding:0;margin:16px 0;border-top:1px solid #1b1b1b}
+.saved li,.dates li{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:4px 14px;padding:12px 0;border-bottom:1px solid #d9d9d9}
+.saved .meta{flex:1 1 auto;font-size:16px;color:#4a4a4a}
+button.link{min-height:44px;padding:0;border:0;background:none;text-decoration:underline;text-underline-offset:3px;text-align:left}
+.tag{font-weight:700}
+.tag::before{content:"";display:inline-block;width:8px;height:8px;border-radius:50%;background:#bdbdbd;margin-right:8px;vertical-align:middle}
+.tag.done::before{background:#e4570c}
+.tag.late::before{background:#1b1b1b}
+fieldset{border:0;padding:0;margin:20px 0 0;min-width:0}
+legend{font-weight:700;padding:0;margin-bottom:4px}
+.choice{display:flex;align-items:center;gap:10px;font-weight:400;margin:6px 0;min-height:44px}
+.choice input,.check input{width:22px;height:22px;flex:none;accent-color:#1b1b1b}
+.check{display:flex;align-items:flex-start;gap:12px;font-weight:400}
+.check input{margin-top:4px}
+.summary{white-space:pre-wrap;padding:14px 0;border-top:1px solid #1b1b1b;border-bottom:1px solid #1b1b1b}
+.sendbox{margin-top:20px;padding-top:4px;border-top:3px solid #1b1b1b}
+.chat{list-style:none;padding:0;margin:16px 0;display:flex;flex-direction:column;gap:12px}
+.chat li{max-width:88%;padding:12px 16px;border:1px solid #1b1b1b;white-space:pre-wrap}
+.chat .student{align-self:flex-start;border-left:4px solid #e4570c}
+.chat .teacher{align-self:flex-end;background:#1b1b1b;color:#fff}
+.chat .who{display:block;font-size:16px;font-weight:700}
+.foot{margin-top:72px;padding:24px 0 48px;border-top:1px solid #1b1b1b;font-size:16px;color:#3d3d3d}
+@media (max-width:560px){.top{padding:12px 0}.kicker,[data-copy="desc"]{display:none}h1{margin:16px 0 8px}.note{padding-top:10px;margin-bottom:8px;font-size:15px;line-height:1.6}.ctx{grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:6px 10px;padding:12px 0 0;margin-top:12px}.ctx label{margin-bottom:2px;font-size:15px}.ctx select{min-height:44px;padding:8px 10px;font-size:16px}.ctx .full{font-size:15px;line-height:1.6}.tabs{grid-template-columns:repeat(2,1fr);margin-top:6px}.tabs a{padding:10px 4px}}
+@media (max-width:420px){.wrap{padding:0 16px}.acts>*{flex:1 1 100%}.chat li{max-width:100%}}
+@media print{.skip,.noprint{display:none!important}body:has(#impact:not([hidden]) #i-report:not([hidden])) :is(.top,.intro,.ctx,.tabs,.foot,.pane:not(#impact),#impact>:not(#i-report)){display:none!important}body{font-size:12pt}}
