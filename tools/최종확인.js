@@ -37,6 +37,8 @@ const fs = require('node:fs');
 const path = require('node:path');
 const 묶음 = require('./lib/게시묶음.js');
 const 확인 = require('./lib/최종확인.js');
+const { sha256Hex } = require('./lib/cortex-common.cjs');
+const { capturePrivateDecision, safeAsciiToken } = require('./lib/고유학습포집.js');
 
 const REPO = path.resolve(__dirname, '..');
 
@@ -47,6 +49,28 @@ function listLine(x) {
   if (x.차례 === '못 읽음') return `${x.편} | 못 읽음 — ${x.까닭}`;
   const 맡음 = x.맡음 ? ` · 맡음: ${x.맡음.누가}(${x.맡음.시각.slice(0, 16).replace('T', ' ')} UTC)` : '';
   return `${x.슬롯 || '슬롯 없음'} | ${x.편} | ${x.까닭 || x.차례}${맡음}\n    볼 영상: ${x.볼영상 || '없음'}`;
+}
+
+function 포집최종확인판정(bundle, r, opts = {}) {
+  return capturePrivateDecision(() => {
+    const brand = String(bundle.prep?.브랜드 || '');
+    const files = Array.isArray(r.파일) ? r.파일 : [];
+    const media = files.map(f => f.sha256 || f.해시 || '').join(':');
+    return {
+      source: 'final_check', businessUnit: 'CONTENTS', taskSignature: 'taste.final_check.verdict',
+      executionLayer: 'L2_SYSTEM2_LLM', provider: 'internal-final-check',
+      stateSnapshot: {
+        brand: /^[A-Za-z0-9_-]{1,24}$/.test(brand) && safeAsciiToken(brand) === brand ? brand : 'other',
+        bundleDigest: sha256Hex(String(bundle.name || '')), videoCount: Math.min(99, files.length), mediaDigest: sha256Hex(media),
+      },
+      candidateActions: ['pass', 'minor_defect', 'needs_fix'],
+      chosenAction: {
+        verdict: r.결과 === '통과' ? 'pass' : r.결과 === '작은 흠' ? 'minor_defect' : 'needs_fix',
+        defectCount: Math.min(99, Array.isArray(r.갈래) ? r.갈래.length : 0), hasIndependentReview: Boolean(r.독립검수),
+      },
+      seed: `final_check:${bundle.name}:${media}:${r.결과}`,
+    };
+  }, opts.spoolDir);
 }
 
 function main(argv) {
@@ -117,6 +141,7 @@ function main(argv) {
   if (!memo || !memo.trim()) { console.error('--메모 "…"가 있어야 한다 — 통과면 무엇을 봤는지, 작은 흠이면 남은 흠, 미흡이면 무엇이 걸렸는지'); return 2; }
   let r;
   try { r = 확인.write(bundle, verb, memo, { 검수: opt('--검수') || '', 독립검수: opt('--독립검수') || '', 갈래: opt('--갈래') || '' }); } catch (error) { console.error(error.message); return 2; }
+  포집최종확인판정(bundle, r);
   console.log(`${bundle.name}: 최종 확인 ${r.결과} 기록 — ${path.relative(bundle.repo, 확인.recordFile(bundle))} · 영상 ${r.파일.length}개`);
   // 올릴 파일: 기록과 판정 이력(11-15까지 안내에 이력이 빠져 이력이 회차 사본에만 남았다), 검사가 남긴 검사이력이 있으면 그것도
   const 올릴 = [확인.recordFile(bundle), 확인.historyFile(bundle), path.join(bundle.dir, '게시', '검사이력.jsonl')]
@@ -126,4 +151,4 @@ function main(argv) {
 }
 
 if (require.main === module) process.exitCode = main(process.argv.slice(2));
-module.exports = { main };
+module.exports = { main, 포집최종확인판정 };

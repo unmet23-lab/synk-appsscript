@@ -118,7 +118,7 @@ test('GA5 · GA15 · GA16: 메모 원문 없음 · 200파일도 chosen_action 16
   // 드레인 변환도 격리하지 않는다
   const 드레인 = await import('../tools/원장드레인.mjs');
   const 호출 = 드레인.recordToRpcCalls(rec, { salt: 'f'.repeat(64) });
-  assert.deepEqual(호출.map(c => c.rpc), ['ingest_anon_decision_trace']);
+  assert.deepEqual(호출.map(c => c.rpc), ['system_ingest_internal_trace']);
   assert.equal(호출[0].args.p_execution_layer, 'L2_SYSTEM2_LLM', 'DDL 검사 제약 이름으로 보낸다');
   const p1만 = 통과결과();
   assert.equal(통과패치포집거리(p1만.결과, p1만.고리들).taskSignature, 'guard.review.p1_resolved');
@@ -202,7 +202,7 @@ test('꺼짐 스위치 · 시험 맥락 · 잘못된 스풀 자리 · 던지는 
   assert.deepEqual(세그먼트(spool), []);
 });
 
-test('GA1(r3): 통과 패치 드레인은 ingest_anon_decision_trace 1건만 부르고 ingest_anon_human_diff는 0건이다', async t => {
+test('GA1(r3): 통과 패치 드레인은 system_ingest_internal_trace 1건만 부르고 system_ingest_internal_human_diff는 0건이다', async t => {
   스위치비우기(t);
   const spool = 임시(t);
   const { 결과, 고리들 } = 통과결과();
@@ -212,8 +212,8 @@ test('GA1(r3): 통과 패치 드레인은 ingest_anon_decision_trace 1건만 부
   const fetchImpl = async (url, init) => { calls.push({ rpc: String(url).split('/rpc/')[1], body: JSON.parse(init.body) }); return { status: 200, text: async () => '' }; };
   const r = await 드레인.drain({ spoolDir: spool, url: 'https://abcdefghij.supabase.co', key: 'k', salt: 'e'.repeat(64), fetchImpl });
   assert.equal(r.sent, 1, JSON.stringify(r));
-  assert.deepEqual(calls.map(c => c.rpc), ['ingest_anon_decision_trace']);
-  assert.equal(calls.filter(c => c.rpc === 'ingest_anon_human_diff').length, 0);
+  assert.deepEqual(calls.map(c => c.rpc), ['system_ingest_internal_trace']);
+  assert.equal(calls.filter(c => c.rpc === 'system_ingest_internal_human_diff').length, 0);
   assert.equal(calls[0].body.p_execution_layer, 'L2_SYSTEM2_LLM');
   assert.equal(calls[0].body.p_model_provider_id, 'internal-review-capture');
   assert.notEqual(calls[0].body.p_execution_layer, 'L3_HUMAN');

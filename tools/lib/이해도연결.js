@@ -22,7 +22,8 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const { spawnSync } = require('node:child_process');
-const { parseJsonlLines, stripUtf8Bom } = require('./cortex-common.cjs');
+const { parseJsonlLines, sha256Hex, stripUtf8Bom } = require('./cortex-common.cjs');
+const { capturePrivateDecision, safeAsciiToken } = require('./고유학습포집.js');
 
 const CARD_ID_RE = /^[A-Za-z0-9가-힣_.-]{1,120}$/;
 const SANCTUARY_PREFIX = '승인 없는 성역 수정';
@@ -171,7 +172,7 @@ function shortfallsOf(j) {
  * 판의 장 하나를 이해도 검문에 대 본다.
  * 돌려줌: { ran: true, cardId, ok, score, threshold, reason, forbiddenHits, hardBlocked, advisory, summaryLine, details } 또는 Fail-Open { ran: false, hardBlocked: false, warning }.
  */
-function inspectBoardCard({ mainRepo, cardId, nodeBin = process.execPath, env = process.env, spawnSyncImpl = spawnSync, timeoutMs = 15_000, enforce = false } = {}) {
+function inspectBoardCard({ mainRepo, cardId, nodeBin = process.execPath, env = process.env, spawnSyncImpl = spawnSync, timeoutMs = 15_000, enforce = false, spoolDir } = {}) {
   if (typeof cardId !== 'string' || !CARD_ID_RE.test(cardId) || cardId.includes('..')) return openFail('invalid_card_id');
   if (typeof mainRepo !== 'string' || !mainRepo) return openFail('invalid_main_repo');
   const root = path.resolve(mainRepo);
@@ -190,8 +191,8 @@ function inspectBoardCard({ mainRepo, cardId, nodeBin = process.execPath, env = 
   const gateScript = path.join(root, 'tools', '이해도검문.mjs');
   try { if (!fs.statSync(gateScript).isFile()) return openFail('gate_script_missing'); } catch { return openFail('gate_script_missing'); }
 
-  let structured = false;
-  try { structured = isStructuredCard(fs.readFileSync(cardFile, 'utf8')); } catch { return openFail('card_unreadable'); }
+  let cardContent, structured;
+  try { cardContent = fs.readFileSync(cardFile, 'utf8'); structured = isStructuredCard(cardContent); } catch { return openFail('card_unreadable'); }
 
   let r;
   try {
@@ -207,7 +208,28 @@ function inspectBoardCard({ mainRepo, cardId, nodeBin = process.execPath, env = 
   if (r.status !== 0 && r.status !== 2) return openFail(`gate_exit_${r.status}`);
   // GA7 — 검문 출력이 어떤 기형이어도 예외를 던지지 않는다(판정 · 요약 조립 전체를 감싼다).
   try {
-    return assessGate(parseGateJson(r.stdout), { cardId, structured, enforced: enforceOf(enforce, env) });
+    const enforced = enforceOf(enforce, env);
+    const result = assessGate(parseGateJson(r.stdout), { cardId, structured, enforced });
+    if (result.ran) capturePrivateDecision(() => {
+      const { details, forbiddenHits, hardBlocked, ok, score } = result;
+      const milli = value => Math.max(0, Math.min(1000, Math.round((num(value) ?? 0) * 1000)));
+      return {
+        source: 'comprehension_gate', businessUnit: 'CORE_OPS', taskSignature: 'guard.comprehension.preflight',
+        executionLayer: 'L0_CODE', provider: 'internal-comprehension-gate',
+        stateSnapshot: {
+          cardDigest: sha256Hex(cardId), structured, enforce: enforced,
+          existenceMilli: milli(details.parts?.existence), verificationMilli: milli(details.parts?.verification),
+          clarityMilli: milli(details.parts?.clarity), forbiddenCount: Math.min(99, forbiddenHits.length),
+        },
+        candidateActions: ['pass', 'advisory', 'hard_block'],
+        chosenAction: {
+          verdict: hardBlocked ? 'hard_block' : ok ? 'pass' : 'advisory', scoreMilli: milli(score),
+          reasonCode: safeAsciiToken(details.blockKind || (ok ? 'pass' : 'below_threshold')),
+        },
+        seed: `comprehension_gate:${cardId}:${sha256Hex(cardContent)}:${enforced ? 'enforce' : 'default'}`,
+      };
+    }, spoolDir);
+    return result;
   } catch (e) {
     return openFail(`gate_assess_error:${String((e && e.message) || e).slice(0, 60)}`);
   }

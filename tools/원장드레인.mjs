@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// 원장 드레인 — 로컬 회전 스풀(~/SYNK_보안/원장스풀)을 운영 Supabase c19 RPC로 안전하게 옮긴다(2026-12-12 트랙 4).
+// 원장 드레인 — 로컬 회전 스풀(~/SYNK_보안/원장스풀)을 운영 Supabase RPC로 안전하게 옮긴다(2026-12-12 트랙 4).
 //
 //   node tools/원장드레인.mjs [--스풀 <경로>] [--드라이런] [--json] [--url <https://<ref>.supabase.co>]
 //
@@ -7,9 +7,9 @@
 //            → ~/SYNK_보안/supabase-tier4-drain.json({ url, serviceRoleKey }). 키 원문은 어디에도 찍지 않는다.
 //            --url은 키와 같은 프로젝트(origin)일 때만 받는다(URL_KEY_ORIGIN_MISMATCH).
 // 스풀 자리: --스풀 → SYNK_LEARNING_SPOOL_DIR → ~/SYNK_보안/원장스풀(고유학습포집.js와 같다).
-// 익명 claim_secret 솔트: SYNK_LEARNING_LOCAL_SALT → ~/SYNK_보안/원장솔트.key(없으면 32바이트 hex를 0600으로 만든다).
+// 구형 익명 세션 헬퍼 전용 솔트: SYNK_LEARNING_LOCAL_SALT → ~/SYNK_보안/원장솔트.key(없으면 32바이트 hex를 0600으로 만든다).
 // 지키는 것(Fail-Closed):
-//   · 허용 RPC 7개 밖은 부르지 않고 그 줄을 quarantine/으로 보낸다(IDEMPOTENCY_PAYLOAD_MISMATCH).
+//   · 허용 RPC 9개 밖은 부르지 않고 그 줄을 quarantine/으로 보낸다(IDEMPOTENCY_PAYLOAD_MISMATCH).
 //   · https://<ref>.supabase.co 밖의 호스트는 거부한다. fetch는 redirect: 'error' — 다른 곳으로 튕겨 데이터가 새지 않는다.
 //   · 실전에서는 운영 및 리허설 두 프로젝트만 허용한다. SYNK_SUPABASE_ALLOWED_REFS로 명시한 경우 그 목록만 쓴다.
 //   · 운영 DB는 engine 스키마를 PostgREST에 열지 않는다(406 PGRST106). 그 응답일 때만 같은 origin의 Edge Function
@@ -35,12 +35,16 @@ const { runNativeCommand, nativeResult } = require('./lib/cortex-native-bridge.c
 export const ALLOWED_RPCS = new Set([
   'ingest_anon_decision_trace', 'ingest_anon_micro_signal', 'ingest_anon_human_diff',
   'system_ingest_user_spooled_trace', 'system_ingest_user_spooled_micro_signal', 'system_ingest_user_spooled_human_diff',
-  'system_ingest_delayed_reward',
+  'system_ingest_delayed_reward', 'system_ingest_internal_trace', 'system_ingest_internal_human_diff',
+]);
+const INTERNAL_DIFF_ROLES = new Set(['FOUNDER_DIRECTOR', 'INSTRUCTOR', 'MENTOR', 'COUNSELOR', 'REDTEAM_CRITIC']);
+const INTERNAL_QUARANTINE = new Set([
+  'INVALID_INTERNAL_TRACE_ARGS', 'INTERNAL_TRACE_SOURCE_FORBIDDEN', 'INVALID_INTERNAL_DIFF_ARGS', 'INTERNAL_DIFF_REQUIRES_SYSTEM_TRACE',
 ]);
 export const DISPOSITION_CODES = Object.freeze([
   'ACCOUNT_DELETED_WRITE_BLOCKED', 'UNDER_14_UNCONSENTED_BLOCKED', 'SELF_CERTIFYING_SESSION_ID_MISMATCH',
   'ANON_SESSION_SECRET_MISMATCH', 'ANON_SIGNAL_OWNER_MISMATCH', 'ANON_DIFF_OWNER_MISMATCH',
-  'AGE_CONSENT_UNVERIFIED_DEFERRED', 'IDEMPOTENCY_PAYLOAD_MISMATCH',
+  'AGE_CONSENT_UNVERIFIED_DEFERRED', 'IDEMPOTENCY_PAYLOAD_MISMATCH', ...INTERNAL_QUARANTINE,
 ]);
 // c19 DDL의 검사 제약 — 어긋난 줄은 서버가 영영 받지 않으므로 보내기 전에 격리한다
 const BUSINESS_UNITS = new Set(['SHIFT', 'ARTIST', 'CONTENTS', 'ACADEMY', 'LIFE', 'MARKETING', 'CORE_OPS']);
@@ -204,10 +208,10 @@ export function anonSessionOf(seed, salt) {
   return { p_anonymous_session_id: `anon_${sha256Hex(claimSecret).slice(0, 32)}`, p_claim_secret: claimSecret };
 }
 
-function traceCall(record, salt, { engineSourceTag, taskSignature, stateSnapshot, candidateActions, chosenAction, executionLayer, provider }) {
+function traceCall(record, { engineSourceTag, taskSignature, stateSnapshot, candidateActions, chosenAction, executionLayer, provider }) {
   if (!BUSINESS_UNITS.has(record.businessUnit)) throw quarantine(`business_unit ${record.businessUnit}`);
   if (typeof taskSignature !== 'string' || !TASK_SIGNATURE.test(taskSignature)) throw quarantine('task_signature 형식');
-  const state = { source: engineSourceTag, ...(object(stateSnapshot) ? stateSnapshot : {}) };
+  const state = { ...(engineSourceTag === undefined ? {} : { source: engineSourceTag }), ...(object(stateSnapshot) ? stateSnapshot : {}) };
   const candidates = Array.isArray(candidateActions) ? candidateActions : [];
   const layer = EXECUTION_LAYER_ALIAS[executionLayer] ?? executionLayer;
   if (!EXECUTION_LAYERS.has(layer)) throw quarantine(`execution_layer ${String(executionLayer).slice(0, 40)}`);
@@ -215,9 +219,9 @@ function traceCall(record, salt, { engineSourceTag, taskSignature, stateSnapshot
   if (!object(chosenAction)) throw quarantine('chosen_action이 객체가 아니다');
   if (bytes(state) > 32_768 || bytes(candidates) > 32_768 || bytes(chosenAction) > 16_384) throw quarantine('trace 칸이 서버 크기 한도를 넘는다');
   return {
-    rpc: 'ingest_anon_decision_trace',
+    rpc: 'system_ingest_internal_trace',
     args: {
-      p_trace_id: uuid(record.trace_id, 'trace_id'), p_parent_trace_id: null, ...anonSessionOf(record.traceSeed ?? record.seed, salt),
+      p_trace_id: uuid(record.trace_id, 'trace_id'), p_parent_trace_id: null,
       p_business_unit: record.businessUnit, p_engine_source: ENGINE_SOURCE, p_task_signature: taskSignature,
       p_state_snapshot: state, p_candidate_actions: candidates, p_chosen_action: chosenAction,
       p_propensity_score: 1, p_is_exploration: false, p_execution_layer: layer, p_model_provider_id: provider,
@@ -225,8 +229,8 @@ function traceCall(record, salt, { engineSourceTag, taskSignature, stateSnapshot
   };
 }
 
-/** 스풀 한 줄 → 차례대로 부를 c19 RPC 목록. 받을 수 없는 줄은 IDEMPOTENCY_PAYLOAD_MISMATCH로 던져 격리한다 */
-export function recordToRpcCalls(record, { salt } = {}) {
+/** 스풀 한 줄 → 차례대로 부를 RPC 목록. 내부 기록과 완성된 RPC 인수에는 별도 솔트가 필요 없다. 받을 수 없는 줄은 IDEMPOTENCY_PAYLOAD_MISMATCH로 던져 격리한다 */
+export function recordToRpcCalls(record) {
   if (!object(record)) throw quarantine('레코드가 객체가 아니다');
   if (record.rpcName !== undefined || record.rpcArgs !== undefined) {
     if (typeof record.rpcName !== 'string' || !ALLOWED_RPCS.has(record.rpcName)) throw quarantine(`RPC_NOT_ALLOWED ${String(record.rpcName).slice(0, 80)}`);
@@ -236,7 +240,7 @@ export function recordToRpcCalls(record, { salt } = {}) {
   if (typeof record.seed !== 'string' || !record.seed) throw quarantine('seed가 없다');
   // 예전 검수묶음이 AI 검수 통과(review_patch_resolved)를 taste_human_diff로 남긴 줄 — 사람 정답 원장이 아니라 결정 trace(L2) 한 건으로 바꾼다
   if (record.recordKind === 'taste_human_diff' && record.source === 'review_patch_resolved') {
-    return [traceCall(record, salt, {
+    return [traceCall(record, {
       engineSourceTag: record.source, taskSignature: record.taskSignature, stateSnapshot: record.stateSnapshot,
       candidateActions: Array.isArray(record.candidateActions) && record.candidateActions.length > 0 ? record.candidateActions
         : (Array.isArray(record.rejectedAlternatives) ? record.rejectedAlternatives : []),
@@ -246,7 +250,7 @@ export function recordToRpcCalls(record, { salt } = {}) {
   }
   if (record.recordKind === 'decision_trace') {
     // 사람이 고르지 않은 결정(AI 검수 통과 등) — trace 한 건만. human_diff로 보내 사람 정답 원장을 오염시키지 않는다
-    return [traceCall(record, salt, {
+    return [traceCall(record, {
       engineSourceTag: record.source, taskSignature: record.taskSignature, stateSnapshot: record.stateSnapshot,
       candidateActions: record.candidateActions, chosenAction: record.chosenAction,
       executionLayer: record.executionLayer, provider: record.provider,
@@ -260,20 +264,26 @@ export function recordToRpcCalls(record, { salt } = {}) {
       : Array.isArray(record.stateSnapshot?.후보) && record.stateSnapshot.후보.length > 0 ? record.stateSnapshot.후보
         : Array.isArray(record.humanFinalPayload?.고름) ? [...new Set([...record.humanFinalPayload.고름, ...rejected])]
           : rejected;
-    const trace = traceCall(record, salt, {
+    const trace = traceCall(record, {
       engineSourceTag: record.source, taskSignature: record.taskSignature, stateSnapshot: record.stateSnapshot,
       candidateActions, chosenAction: record.humanFinalPayload,
       executionLayer: 'L3_HUMAN', provider: 'internal-taste-capture',
     });
     if (!object(record.aiDraftPayload) || !object(record.humanFinalPayload)) throw quarantine('diff 칸이 객체가 아니다');
     const tags = Array.isArray(record.tags) ? record.tags.map(String) : [];
+    if (tags.length > 32 || Buffer.byteLength(tags.join(','), 'utf8') > 4096) throw quarantine('tags 한도');
+    let actorRole = record.actorRole;
+    if (!Object.hasOwn(record, 'actorRole')) {
+      actorRole = tags.includes('ai_judge_vote') && !tags.includes('owner_vote') ? 'REDTEAM_CRITIC' : 'FOUNDER_DIRECTOR';
+    } else if (!INTERNAL_DIFF_ROLES.has(actorRole)) throw quarantine('actorRole 형식');
     return [trace, {
-      rpc: 'ingest_anon_human_diff',
+      rpc: 'system_ingest_internal_human_diff',
       args: {
         p_diff_id: uuid(record.diff_id, 'diff_id'), p_trace_id: trace.args.p_trace_id,
-        p_anonymous_session_id: trace.args.p_anonymous_session_id, p_claim_secret: trace.args.p_claim_secret,
+        p_actor_role: actorRole,
         p_ai_draft_payload: record.aiDraftPayload, p_human_final_payload: record.humanFinalPayload,
-        p_rejected_alternatives: Array.isArray(record.rejectedAlternatives) ? record.rejectedAlternatives : [], p_taste_or_error_tags: tags,
+        p_rejected_alternatives: rejected, p_taste_or_error_tags: tags,
+        p_verified_by_test: typeof record.verifiedByTest === 'boolean' ? record.verifiedByTest : true,
       },
     }];
   }
@@ -302,7 +312,7 @@ export function recordToRpcCalls(record, { salt } = {}) {
     }
     // 독립 게시물 보상 — 부모 trace는 보상과 같은 시드로 멱등 등록한다. 값이 아닌 정체(게시물 · 시점)만 담아 다시 보내도 같은 행이 된다
     const identity = { postKey: record.postKey ?? null, horizon };
-    const trace = traceCall({ ...record, businessUnit: record.businessUnit ?? 'MARKETING' }, salt, {
+    const trace = traceCall({ ...record, businessUnit: record.businessUnit ?? 'MARKETING' }, {
       engineSourceTag: record.source ?? 'post_perf', taskSignature: `marketing.post_perf.${horizon.toLowerCase()}`,
       stateSnapshot: identity, candidateActions: [], chosenAction: identity, executionLayer: 'L0_CODE', provider: 'internal-post-perf',
     });
@@ -368,6 +378,7 @@ export async function callRpc({ url, key, rpc, args, fetchImpl = globalThis.fetc
   // 평문 본문(「ACCOUNT_DELETED_WRITE_BLOCKED=false」 등) · details · hint · 제약 오류 속 사용자 문자열로 오판하지 않는다
   if (jsonOk && sqlstate === 'P0001' && typeof body.message === 'string') {
     const m = DISPOSITION_MESSAGE.exec(body.message);
+    if (m && INTERNAL_QUARANTINE.has(m[1])) throw quarantine(m[1]);
     if (m) throw Object.assign(new Error(`${m[1]}: ${rpc}`), { code: m[1] });
   }
   // 외래 키 위반(부모 trace 미도착)은 일시 상태 — 다음 주기에 부모가 도착하면 들어간다
@@ -413,15 +424,14 @@ export async function readBodyLimited(res, limit = MAX_BODY) {
 }
 
 /** 스풀 한 줄을 보내는 transport — drainSpoolSegments에 그대로 넘긴다. 한 번 Edge로 돌아서면 이 transport의 다음 RPC는 곧장 Edge로 간다 */
-export function createTransport({ url, key, salt, fetchImpl, allowLocalhost = false, timeoutMs, useEdge = false,
+export function createTransport({ url, key, fetchImpl, allowLocalhost = false, timeoutMs, useEdge = false,
   monotonicClock, env = process.env, allowedRefs } = {}) {
   const refs = refsFor(env, allowedRefs, fetchImpl);
   assertSupabaseUrl(url, { allowLocalhost, allowedRefs: refs });
   if (typeof key !== 'string' || !key) throw new Error('SUPABASE_KEY_MISSING');
-  if (typeof salt !== 'string' || salt.length < 32) throw new Error('LOCAL_SALT_REQUIRED');
   let edgeActive = Boolean(useEdge);
   return async record => {
-    const calls = recordToRpcCalls(record, { salt });
+    const calls = recordToRpcCalls(record);
     for (const { rpc, args } of calls) {
       const result = await callRpc({
         url, key, rpc, args, fetchImpl, allowLocalhost, timeoutMs, monotonicClock, env, allowedRefs: refs,
@@ -467,15 +477,10 @@ export function parseSpoolForReport(text) {
 }
 
 /** 드라이런 — 네트워크도 스풀 변경도 없이 변환만 검사하고 건수를 센다(quarantine/은 보내지 않으니 세지 않는다) */
-export function dryRun({ spoolDir, salt, env = process.env, homeDir = os.homedir() }) {
+export function dryRun({ spoolDir, env = process.env }) {
   if (switchOff(env) || switchOff()) return { ok: true, skipped: true, reason: 'switch_off' };
   const problem = spoolDirProblem(spoolDir);
   if (problem) return { ok: false, dryRun: true, reason: problem };
-  // 드라이런은 디스크에 솔트를 쓰지 않는다(create: false) — 있으면 읽기만 하고, 없거나 못 읽으면 임시 솔트로 변환만 검사한다
-  let dryRunSalt = typeof salt === 'string' && salt.length >= 32 ? salt : null;
-  if (!dryRunSalt) {
-    try { dryRunSalt = resolveLocalSalt({ env, homeDir, create: false }); } catch { dryRunSalt = randomBytes(32).toString('hex'); }
-  }
   const summary = { ok: true, dryRun: true, records: 0, rpcCalls: 0, wouldQuarantine: 0, unreadable: 0, byKind: {} };
   for (const folder of ['', 'deferred']) {
     const dir = path.join(path.resolve(spoolDir), folder);
@@ -498,7 +503,7 @@ export function dryRun({ spoolDir, salt, env = process.env, homeDir = os.homedir
         summary.records++;
         const kind = record?.recordKind ?? (record?.rpcName ? 'rpc' : 'unknown');
         summary.byKind[kind] = (summary.byKind[kind] ?? 0) + 1;
-        try { summary.rpcCalls += recordToRpcCalls(record, { salt: dryRunSalt }).length; } catch { summary.wouldQuarantine++; }
+        try { summary.rpcCalls += recordToRpcCalls(record).length; } catch { summary.wouldQuarantine++; }
       }
     }
   }
@@ -506,7 +511,7 @@ export function dryRun({ spoolDir, salt, env = process.env, homeDir = os.homedir
 }
 
 /** 실제 드레인 — 스풀러의 잠금 · 처분 · 삭제를 그대로 쓴다 */
-export async function drain({ spoolDir, url, key, salt, fetchImpl, allowLocalhost = false, nowMs, timeoutMs,
+export async function drain({ spoolDir, url, key, fetchImpl, allowLocalhost = false, nowMs, timeoutMs,
   monotonicClock, env = process.env, allowedRefs } = {}) {
   if (switchOff(env) || switchOff()) return { ok: true, skipped: true, reason: 'switch_off' };
   if (spoolDir) {
@@ -515,8 +520,7 @@ export async function drain({ spoolDir, url, key, salt, fetchImpl, allowLocalhos
   }
   const refs = refsFor(env, allowedRefs, fetchImpl);
   assertSupabaseUrl(url, { allowLocalhost, allowedRefs: refs });
-  const localSalt = salt ?? resolveLocalSalt({ env });
-  const transport = createTransport({ url, key, salt: localSalt, fetchImpl, allowLocalhost,
+  const transport = createTransport({ url, key, fetchImpl, allowLocalhost,
     timeoutMs, monotonicClock, env, allowedRefs: refs });
   const root = path.resolve(spoolDir ?? path.join(os.homedir(), 'SYNK_보안', '원장스풀'));
   const at = nowMs === undefined ? Date.now() : nowMs;
@@ -527,7 +531,7 @@ export async function drain({ spoolDir, url, key, salt, fetchImpl, allowLocalhos
   return nativeResult(await runNativeCommand({
     cmd: 'ledger-drain', workspaceRoot: root, env: { ...process.env, ...env }, jsFallback,
     timeoutMs: Math.max(60_000, budget * 2 + 5000),
-    payload: { url, key, salt: localSalt, nowMs: at, timeoutMs: budget, allowLocalhost: allowLocalhost === true,
+    payload: { url, key, nowMs: at, timeoutMs: budget, allowLocalhost: allowLocalhost === true,
       allowedRefs: Array.from(refs ?? DEFAULT_ALLOWED_SUPABASE_REFS) },
   }));
 }
@@ -563,7 +567,7 @@ export async function main(argv = process.argv.slice(2), { env = process.env, ho
   // 스위치가 꺼져 있으면 자격 증명이 없어도 조용히 끝낸다
   if (switchOff(env) || switchOff()) { print({ ok: true, skipped: true, reason: 'switch_off' }, '건너뜀(스위치 꺼짐)'); return 0; }
   if (o.dryRun) {
-    const r = dryRun({ spoolDir, env, homeDir });
+    const r = dryRun({ spoolDir, env });
     if (!r.ok) { print(r, `받지 않음: ${r.reason}`); return 1; }
     print(r, r.skipped ? '건너뜀(스위치 꺼짐)' : `드라이런: 줄 ${r.records} · 보낼 RPC ${r.rpcCalls} · 격리될 줄 ${r.wouldQuarantine} · 읽지 못한 줄 ${r.unreadable}`);
     return 0;
@@ -593,9 +597,7 @@ export async function main(argv = process.argv.slice(2), { env = process.env, ho
     refs = refsFor(env, allowedRefs, fetchImpl);
     assertSupabaseUrl(url, { allowedRefs: refs });
   } catch (e) { err(`받지 않음: ${e.message}`); return 1; }
-  let salt;
-  try { salt = resolveLocalSalt({ env, homeDir }); } catch (e) { err(`받지 않음: ${e.message}`); return 1; }
-  const r = await drain({ spoolDir, url, key: config.key, salt, fetchImpl, env, allowedRefs: refs, monotonicClock, timeoutMs });
+  const r = await drain({ spoolDir, url, key: config.key, fetchImpl, env, allowedRefs: refs, monotonicClock, timeoutMs });
   print(r, r.skipped ? '건너뜀(스위치 꺼짐)'
     : `드레인 ${r.ok ? '끝' : `일부 실패(${r.reason})`}: 보냄 ${r.sent} · 파기 ${r.dropped} · 보류 ${r.deferred} · 격리 ${r.quarantined} · 만료 ${r.expired} · 남김 ${r.retained}`);
   return r.ok ? 0 : 1;

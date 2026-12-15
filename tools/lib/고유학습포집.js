@@ -4,7 +4,7 @@
  * tools/lib/원장스풀러.js의 appendSpoolRecord를 감싼다. 보안 · 잠금 · 64MiB 상한 · 14일 TTL · 만 14세 미만 차단 · 원자 이동은
  * 스풀러가 그대로 지키고, 여기서는 (1) 꺼짐 스위치와 시험 맥락에서 바로 건너뛰고 (2) 같은 사건이 늘 같은 trace_id · diff_id ·
  * reward_id를 받게 결정론 UUID를 만들고 (3) 어떤 실패도 부른 쪽으로 던지지 않는다(본 업무 무영향).
- * 보낸 기록은 tools/원장드레인.mjs가 Supabase c19 RPC로 옮긴다.
+ * 보낸 기록은 tools/원장드레인.mjs가 Supabase RPC로 옮긴다.
  *
  * 스풀 자리: opts.spoolDir → SYNK_LEARNING_SPOOL_DIR → 스풀러 기본(~/SYNK_보안/원장스풀).
  * 시험(node --test 또는 *.test.mjs 직접 실행) 안에서는 spoolDir을 직접 주거나 SYNK_SPOOL_IN_TEST=1과 SYNK_LEARNING_SPOOL_DIR을 함께 줄 때만 쓴다.
@@ -102,7 +102,7 @@ function candidateList(list) {
 
 /** 사람 최종 판정과 AI 초안의 차이 한 건 → 스풀(Fail-Open, 던지지 않는다) */
 function captureTasteDiff({ source, businessUnit = 'CONTENTS', taskSignature, stateSnapshot = {}, aiDraftPayload, humanFinalPayload,
-  rejectedAlternatives = [], candidateActions, tags = [], seed, spoolDir } = {}) {
+  rejectedAlternatives = [], candidateActions, tags = [], actorRole, verifiedByTest, seed, spoolDir } = {}) {
   try {
     const target = resolveTarget({ spoolDir });
     if (target.skip) return Promise.resolve(target.skip);
@@ -115,6 +115,8 @@ function captureTasteDiff({ source, businessUnit = 'CONTENTS', taskSignature, st
       rejectedAlternatives: plain(Array.isArray(rejectedAlternatives) ? rejectedAlternatives : [rejectedAlternatives], []).filter((x) => x != null),
       // 결정 당시 실제로 고를 수 있었던 후보 식별자 — 드레인이 p_candidate_actions로 그대로 쓴다(없으면 탈락안으로 대신)
       candidateActions: candidateList(candidateActions),
+      ...(actorRole !== undefined ? { actorRole } : {}),
+      ...(typeof verifiedByTest === 'boolean' ? { verifiedByTest } : {}),
       tags: tagList(tags),
     };
     return track(append(record, target.spoolDir));
@@ -124,16 +126,18 @@ function captureTasteDiff({ source, businessUnit = 'CONTENTS', taskSignature, st
 }
 
 /** 사람이 고르지 않은 결정(AI 검수 통과 등) 한 건 → 스풀(Fail-Open, 던지지 않는다).
- *  human_diff가 아니므로 드레인은 ingest_anon_decision_trace 하나만 부른다 — 사람 정답 원장을 오염시키지 않는다 */
+ *  human_diff가 아니므로 드레인은 system_ingest_internal_trace 하나만 부른다 — 사람 정답 원장을 오염시키지 않는다 */
 function captureDecisionTrace({ source, businessUnit = 'CORE_OPS', taskSignature, executionLayer = 'L2_LLM', provider = 'internal-review-capture',
-  stateSnapshot = {}, candidateActions = [], chosenAction, tags = [], seed, spoolDir } = {}) {
+  stateSnapshot = {}, candidateActions = [], chosenAction, tags = [], seed, privateSeed = false, spoolDir } = {}) {
   try {
     const target = resolveTarget({ spoolDir });
     if (target.skip) return Promise.resolve(target.skip);
     if (!seed) return Promise.resolve({ ok: false, reason: 'MISSING_SEED' });
     const record = {
       schema: SCHEMA, recordKind: 'decision_trace', capturedAt: new Date().toISOString(),
-      source: String(source || 'unknown'), businessUnit, taskSignature: signatureSlug(taskSignature), seed: String(seed),
+      source: String(source || 'unknown'), businessUnit, taskSignature: signatureSlug(taskSignature),
+      // 시드에 경로나 외부 ID가 있을 수 있다. UUID는 원래 시드로 계산하고 스풀에는 지문만 둔다.
+      seed: privateSeed ? sha256Hex(String(seed)) : String(seed),
       trace_id: deterministicUuid(`trace:${seed}`),
       executionLayer: String(executionLayer), provider: String(provider),
       stateSnapshot: asObject(stateSnapshot), candidateActions: candidateList(candidateActions), chosenAction: asObject(chosenAction),
@@ -142,6 +146,26 @@ function captureDecisionTrace({ source, businessUnit = 'CORE_OPS', taskSignature
     return track(append(record, target.spoolDir));
   } catch (error) {
     return Promise.resolve({ ok: false, reason: error?.code ?? 'CAPTURE_FAILED' });
+  }
+}
+
+/** 숫자 사이에 구분자가 있는 전화번호도 코드로 복사하지 않는다. */
+function safeAsciiToken(value) {
+  const code = String(value).replace(/[^a-z0-9_-]/gi, '_');
+  if (code.replace(/\D/g, '').length >= 7 || /sk-[a-zA-Z0-9_-]{20}|sb_secret_|sbp_|AIza/.test(code)) return 'redacted_code';
+  return code.slice(0, 32);
+}
+
+/** 요약을 만드는 작업도 Fail-Open 범위에 넣고 시험과 꺼짐 상태에서는 생략한다. */
+function capturePrivateDecision(build, spoolDir) {
+  try {
+    const target = resolveTarget({ spoolDir });
+    if (target.skip) return Promise.resolve(target.skip);
+    const trace = build();
+    if (!trace) return Promise.resolve({ ok: true, skipped: true });
+    return captureDecisionTrace({ ...trace, privateSeed: true, spoolDir: target.spoolDir });
+  } catch {
+    return Promise.resolve({ ok: false, reason: 'CAPTURE_FAILED' });
   }
 }
 
@@ -174,4 +198,4 @@ async function flushLearningCaptures() {
   while (pending.size) await Promise.allSettled([...pending]);
 }
 
-module.exports = { captureTasteDiff, captureDecisionTrace, captureDelayedReward, deterministicUuid, signatureSlug, flushLearningCaptures, SCHEMA, NAMESPACE };
+module.exports = { capturePrivateDecision, safeAsciiToken, captureTasteDiff, captureDecisionTrace, captureDelayedReward, deterministicUuid, signatureSlug, flushLearningCaptures, SCHEMA, NAMESPACE };

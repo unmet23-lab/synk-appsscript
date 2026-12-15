@@ -82,6 +82,8 @@ const { spawn, spawnSync } = require('node:child_process');
 const { 공용작업본 } = require('./lib/공용작업본.js');
 const { 마지막JSON } = require('./lib/그록호출.js');
 const 관문 = require('./lib/미학관문.js');
+const { sha256Hex } = require('./lib/cortex-common.cjs');
+const { capturePrivateDecision } = require('./lib/고유학습포집.js');
 const 그림눈 = require('./lib/그림눈.js');
 const 아스트라영상눈 = require('./lib/아스트라영상눈.js');
 const { GPT검수 } = require('./lib/GPT검수모델.js');
@@ -1975,6 +1977,32 @@ function 결과자리확인(경로들, 불러오기 = () => require('./관문본
   if (!r || !r.ok) throw new Error(`결과 파일 자리가 공개 저장소에 올라갈 수 있거나 이미 추적 중이다(${경로들.map(f => path.basename(f)).join(' · ')}) — ${String(r?.까닭 || '판정하지 못함').slice(0, 400)}`);
 }
 
+function 포집미학맹검판정(o, { 이름, 화면들 = [], 모음, 반복약점, spoolDir }, opts = {}) {
+  return capturePrivateDecision(() => {
+    if (o.적중시험 || !Array.isArray(모음?.낱장) || !모음.낱장.length) return null;
+    const eye = o.눈 === 'gpt' || o.눈 === 'opus' ? o.눈 : 'carbon';
+    const count = verdict => Math.min(999, 모음.낱장.filter(x => x.판정 === verdict).length);
+    const shipAsIsCount = count('그대로 냄'), fixThenShipCount = count('고쳐서 냄'), rejectCount = count('기각');
+    if (!shipAsIsCount && !fixThenShipCount && !rejectCount) return null;
+    const media = 화면들.filter(h => !h.본보기).map(h => h.지문 || h.해시 || '').join(':');
+    return {
+      source: 'blind_aesthetic', businessUnit: 'CONTENTS', taskSignature: 'taste.blind_aesthetic.verdict',
+      executionLayer: 'L2_SYSTEM2_LLM', provider: `${eye}-blind-eye`,
+      stateSnapshot: {
+        targetDigest: sha256Hex(String(o.편 || 이름 || '')), eye, itemCount: Math.min(999, 모음.낱장.length),
+        pairCount: Math.min(999, Array.isArray(모음.쌍) ? 모음.쌍.length : 0),
+        repeatedWeaknessCount: Math.min(999, Array.isArray(반복약점) ? 반복약점.length : 0),
+      },
+      candidateActions: ['ship_as_is', 'fix_then_ship', 'reject'],
+      chosenAction: {
+        verdict: rejectCount ? 'reject' : fixThenShipCount ? 'fix_then_ship' : 'ship_as_is',
+        shipAsIsCount, fixThenShipCount, rejectCount,
+      },
+      seed: `blind_aesthetic:${o.눈}:${o.편 || 이름}:${media}`,
+    };
+  }, opts.spoolDir ?? spoolDir);
+}
+
 /** 답 모으기 → 결과 파일 · 편 기록. */
 function 마무리(o, { 이름, 폴더, 화면들, 작업들, 옮김, 아르곤본, 막힘, 시도, 영상잼 = null, 순간예외 = null, 적중파일: 적중쪽 = 적중파일 }) {
   // ⓓ — 띠를 뽑은 뒤(기다리는 사이) 영상이 바뀌었으면 이 답은 지금 영상의 것이 아니다: 기록하지 않는다
@@ -2124,6 +2152,7 @@ function 마무리(o, { 이름, 폴더, 화면들, 작업들, 옮김, 아르곤�
       }
     }
   }
+  포집미학맹검판정(o, { 이름, 화면들, 모음, 반복약점 });
   const 셈 = 판정들.map(p => `${p} ${모음.낱장.filter(x => x.판정 === p).length}`).join(' · ');
   console.log(`결과(${눈머리[o.눈]}): ${셈}${옮김.size ? ` · 지난 판정 이어받음 ${옮김.size}` : ''}${정리.남김화면.length ? ` · 이번에 안 봄 ${정리.남김화면.length}(옛 판정 그대로)` : ''}${정리.뺌.length ? ` · 뺌 ${정리.뺌.length}` : ''}${모음.빠짐.length ? ` · 답 없음 ${모음.빠짐.length}` : ''}${막힘.length ? ` · 막힘 ${막힘.map(m => m.꼴).join('/')}` : ''} → ${결과글파일}`);
   if (반복약점.length) console.log(`  ⚠ 같은 약점이 판을 넘어 이어 나왔다 ${반복약점.length}건 — 이 화면은 고친 판이나 짜임이 다른 판을 견준 뒤에 보인다(DESIGN 원칙 1):\n${반복약점.map(r => `    · ${반복한줄(r)}`).join('\n')}`);
@@ -2203,6 +2232,6 @@ function opus받기(o, 손 = {}) {
 
 if (require.main === module) { main(process.argv.slice(2)).then((c) => { process.exitCode = c; }, (e) => { console.error(e.message); process.exitCode = 2; }); }
 
-module.exports = { 인용, 쌍덩이, 경로가리기, 공개본보기경고, 파일이저장소밖인가, 안전본보기경고, 쌍번호풀기, 쌍묶음더하기, 결과자리확인, 화면맹검, 발표물맹검, 의도점검, 창고자동, 이해갈래, 본보기구분, 본보기묶음나누기, 본보기모으기, 본보기견줌셈, 견줌되돌려실행, 매체들, 기준읽기, 통과읽기, 모음읽기, 매체가르기, 기준글, 인자, 묶음나누기, 지시문, 답모으기, 끝코드, 결과글, 한대화, 저장소경로,
+module.exports = { 포집미학맹검판정, 인용, 쌍덩이, 경로가리기, 공개본보기경고, 파일이저장소밖인가, 안전본보기경고, 쌍번호풀기, 쌍묶음더하기, 결과자리확인, 화면맹검, 발표물맹검, 의도점검, 창고자동, 이해갈래, 본보기구분, 본보기묶음나누기, 본보기모으기, 본보기견줌셈, 견줌되돌려실행, 매체들, 기준읽기, 통과읽기, 모음읽기, 매체가르기, 기준글, 인자, 묶음나누기, 지시문, 답모으기, 끝코드, 결과글, 한대화, 저장소경로,
   띠간격, 띠프레임, 띠이름, 대조필터, 띠화면만들기, 이어받기, 같은컷, 지난기록읽기, 줄꺼짐, 막힘읽기, 채점, 적중요약, 적중시험, GPT글, opus질문, 묶음이름, main, 지시문한도,
   지난정리, 영상재기, 영상바뀜, 순간모자람, 아르곤부르기, 반복약점찾기, 직전맹검기록, 옛판필요점검 };

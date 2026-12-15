@@ -67,7 +67,11 @@ fn classify(body: &Value) -> Disposition {
             | "ANON_SIGNAL_OWNER_MISMATCH"
             | "ANON_DIFF_OWNER_MISMATCH" => Dropped,
             "AGE_CONSENT_UNVERIFIED_DEFERRED" => Deferred,
-            "IDEMPOTENCY_PAYLOAD_MISMATCH" => Quarantine,
+            "IDEMPOTENCY_PAYLOAD_MISMATCH"
+            | "INVALID_INTERNAL_TRACE_ARGS"
+            | "INTERNAL_TRACE_SOURCE_FORBIDDEN"
+            | "INVALID_INTERNAL_DIFF_ARGS"
+            | "INTERNAL_DIFF_REQUIRES_SYSTEM_TRACE" => Quarantine,
             _ => Retry,
         };
     }
@@ -148,10 +152,6 @@ pub fn execute(r: &RequestFrame, outer: Deadline) -> Result<Value, String> {
         .as_str()
         .filter(|s| !s.is_empty())
         .ok_or("SUPABASE_KEY_MISSING")?;
-    let salt = p["salt"]
-        .as_str()
-        .filter(|s| s.encode_utf16().count() >= 32)
-        .ok_or("LOCAL_SALT_REQUIRED")?;
     let timeout = p["timeoutMs"].as_u64().unwrap_or(15000);
     // The offline Windows build explicitly targets ring, without aws-lc/CMake.
     #[expect(
@@ -176,7 +176,7 @@ pub fn execute(r: &RequestFrame, outer: Deadline) -> Result<Value, String> {
         edge: false,
     };
     Ok(drain(Path::new(&r.workspace_root), p, outer, |raw| {
-        let Some(calls) = rpc::calls(raw, salt) else {
+        let Some(calls) = rpc::calls(raw, "") else {
             return Quarantine;
         };
         for call in calls {
@@ -204,6 +204,31 @@ pub fn execute(r: &RequestFrame, outer: Deadline) -> Result<Value, String> {
 mod tests {
     use super::*;
     use serde_json::json;
+    #[test]
+    fn internal_dispositions_require_exact_server_codes() {
+        for message in [
+            "INVALID_INTERNAL_TRACE_ARGS",
+            "INTERNAL_TRACE_SOURCE_FORBIDDEN",
+            "INVALID_INTERNAL_DIFF_ARGS",
+            "INTERNAL_DIFF_REQUIRES_SYSTEM_TRACE",
+        ] {
+            for text in [message.to_owned(), format!("{message}: detail")] {
+                assert!(matches!(
+                    classify(&json!({"code":"P0001","message":text})),
+                    Quarantine
+                ));
+            }
+            assert!(matches!(
+                classify(&json!({"code":"P0001","message":format!("{message}_OTHER")})),
+                Retry
+            ));
+            assert!(matches!(
+                classify(&json!({"code":"23503","message":message})),
+                Retry
+            ));
+        }
+    }
+
     #[test]
     fn pinned_origins() {
         for url in [
