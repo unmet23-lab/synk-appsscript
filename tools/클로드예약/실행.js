@@ -752,6 +752,7 @@ async function runScheduledTask(o = {}) {
   const dryRun = Boolean(o.dryRun);
   let slotAcquired = false;
   const round = {};
+  let previousAttempt;
   // 드라이런은 어느 분기에서도 상태 · 알림 · 폴더를 건드리지 않고 순수 JSON만 준다(GB12 · CB3).
   const finish = (status, exitCode, extra = {}) => {
     if (dryRun) return { id, status, exitCode, dryRun: true, ...extra };
@@ -821,6 +822,7 @@ async function runScheduledTask(o = {}) {
       const { left, first } = recovery.find(C.readState(stateDir)?.tasks?.[id]);
       round.left = left.map(x => x.info);
       if (first) {
+        previousAttempt = first.wt;
         round.before = recovery.push(first.wt, first.info, hardDeadlineMs - nowMs() - CLEANUP_RESERVE_MS - MIN_WORKER_MS);
         if (round.before.ok) {
           const old = cleanupWorktree({ wt: first.wt, mainRepo, wtRoot, nodeBin, env: baseEnv, spawnSyncImpl, logStream });
@@ -1157,6 +1159,14 @@ async function runScheduledTask(o = {}) {
       if (preserved && info) {
         const last = round.after?.ok ? recovery.inspect(wt) : info;
         if (last) round.left = [...(round.left || []).filter(p => p.dir !== last.dir), last];
+      }
+    }
+    if (previousAttempt && round.before && !round.before.ok && previousAttempt.dir !== wt?.dir) {
+      // 작업자가 이전 사본을 해결했으면 회차 시작 때의 실패를 다음 아침까지 남기지 않는다.
+      const fresh = recovery.inspect(previousAttempt);
+      if (fresh || !fs.existsSync(previousAttempt.dir)) {
+        round.left = round.left.filter(x => x.dir !== previousAttempt.dir);
+        if (fresh && (fresh.commits || fresh.changes || fresh.changes === null)) round.left.push(fresh);
       }
     }
     const status = resume.outcome(worker.code, remoteLost, round.after);

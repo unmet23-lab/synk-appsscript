@@ -19,6 +19,20 @@ function 자리(t) {
   };
   return {dir,put};
 }
+test('서버와 다른 PC 추천만 아침에 표시하고 영업 수신 시각은 예약표에서 확인한다',t=>{
+  const {dir,put}=자리(t), d='2026-12-15', now=new Date('2026-12-16T00:00:00Z');
+  const fit=[{id:'gh:owner/first'},{id:'gh:owner/second',where:'편집'}];
+  const a={누가:'sol',모델출처:'기본',결과:'받음',고른답:{fit:[...fit,...fit]}};
+  put(d+'/답_sol.json',a);put(d+'/후보.json',{후보:fit});
+  put(d+'/합침.json',{fit:[fit[0]],답세션:[{누가:'carbon',결과:'받음'}]});
+  for(const j of require('../tools/수집서버/목록.json').jobs.filter(j=>j.export==='radar-json')){
+    for(const time of j.schedule.times)put('.tmp/레이더/'+d+'/서버_'+j.id+'-'+time.replace(':','')+'.json',{});
+  }
+  const r=전날실적(dir,now,dir,dir);
+  assert.equal(r.결과.length,0);assert.match(r.실적,/추가 추천 1건.*second.*편집/);
+  put(d+'/답_sol.json',{...a,모델출처:'solio'});
+  assert.ok(!전날실적(dir,now,dir,dir).실적.includes('추천'));
+});
 test('영업 기회 두 건과 문의는 운영 경고가 8건 이상이어도 표시하며 한 통에 들어간다',()=>{
   const list=Array.from({length:14},(_,i)=>({id:String(i),title:'운'.repeat(150),detail:'경'.repeat(240)}));
   for(const id of ['pulse-brief-radar','shift-b2b-lead-radar','cs-overdue','inquiry-approval'])list.push({id,title:id+'x'.repeat(150),detail:'가'.repeat(240)});

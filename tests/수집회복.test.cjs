@@ -2,8 +2,20 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs'), path = require('node:path'), os = require('node:os');
-const {missing} = require('../tools/수집서버/대화복구.cjs');
+const {missing,collect} = require('../tools/수집서버/대화복구.cjs');
 const {candidates} = require('../tools/수요스캔/기획검토.cjs');
+
+test('둘째 예약 대화가 열리지 않아도 첫째 자료를 보존한다',async t=>{
+  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'synk-chat-'));
+  t.after(()=>fs.rmSync(dir,{recursive:true,force:true}));
+  let n=0,done=false;
+  const page={goto:async()=>{if(++n===2)throw Error('timeout')},waitForSelector:async()=>{},click:async()=>{},waitForFunction:async()=>{},
+    evaluate:async()=>[['first','{"cards":[],"report":"ok"}']]};
+  const file=path.join(dir,'data.json');
+  await collect(async()=>({page:()=>page,finish:async()=>{done=true}}),['first','second'].map(key=>({slot:0,label:key,key})),file);
+  assert.equal(done,true);
+  assert.deepEqual(JSON.parse(fs.readFileSync(file,'utf8')),{data:[['first.json',{cards:[],report:'ok'}]],failed:1});
+});
 
 test('대화 복구는 서울 시각 45분 지난 누락만 읽고, 정상 수신과 범위 밖은 생략한다',()=>{
   const root={path뿌리:'info',수요뿌리:'content'};

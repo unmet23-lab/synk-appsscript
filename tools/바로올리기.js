@@ -293,7 +293,7 @@ async function main(argv = process.argv.slice(2)) {
     console.log(JSON.stringify(r));
     if (['올림', '올릴 것 없음', '미리 보기'].includes(r.결과)) return 0;
     return /얹지 못|겹침/.test(r.이유) ? 4 : /시간 넘김|시간 초과/.test(r.이유) ? 124
-      : /fetch|push|통신|원격 확인/.test(r.이유) ? 6 : 5;
+      : /^(?:git )?(?:fetch|push)|통신 실패|원격 확인 실패/.test(r.이유) ? 6 : 5;
   }
   let 옵션;
   try {

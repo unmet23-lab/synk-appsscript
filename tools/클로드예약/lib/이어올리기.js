@@ -38,9 +38,19 @@ function resumeTools({ id, wtRoot, mainRepo, repoRoot, nodeBin, run, now, say })
     const rows = read(dir,['log','--format=%ct','--cherry-pick','--right-only','origin/master...'+head]);
     if (rows === null) return null;
     const times = rows ? rows.split('\n').map(t => Number(t) * 1000) : [];
-    const age = now() - times[0];
-    return { dir, head, commits: times.length, changes: dirty === null ? null : dirty.split('\0').filter(Boolean).length,
-      latest: times[0] || 0, stale: rows ? !(age >= 0 && age <= MAX_AGE) : false };
+    const changes = dirty === null ? null : dirty.split('\0').filter(Boolean);
+    let latest = times[0] || 0;
+    if (!times.length && changes?.length) {
+      // 커밋 전 작업은 실제 수정 파일의 시각을 쓴다. 삭제한 파일은 사본 생성 시각만 남을 수 있다.
+      for (const item of ['?? .git', ...changes]) {
+        const file = item.slice(3);
+        if (!file || path.isAbsolute(file) || file.split(/[\\/]/).includes('..')) continue;
+        try { latest = Math.max(latest, fs.lstatSync(path.join(dir,file)).mtimeMs); } catch { /* 삭제 또는 이름 변경 */ }
+      }
+    }
+    const age = now() - latest;
+    return { dir, head, commits: times.length, changes: changes?.length ?? null, latest,
+      stale: Boolean(times.length || changes?.length) && !(age >= -60000 && age <= MAX_AGE) };
   }
   function push(wt, info, remaining) {
     const timeout = Math.min(PUSH_MS, Math.floor(remaining));
@@ -63,27 +73,37 @@ function resumeTools({ id, wtRoot, mainRepo, repoRoot, nodeBin, run, now, say })
     const all = previousNames(wtRoot,id).map(wt => ({ wt, info: inspect(wt) })).filter(x => x.info);
     const left = all.filter(x => x.info.commits || x.info.changes || x.info.changes === null);
     const held = [...(state.blockedPushes || []),state.lastPendingPush];
-    const blocked = info => held.some(x=>x?.fails >= 2 && x.dir === info.dir && x.head === info.head);
-    return { left, first: left.filter(x => x.info.commits && !x.info.stale && !blocked(x.info)).sort((a,b) => b.info.latest-a.info.latest)[0] };
+    for (const {info} of left) {
+      const hold = held.find(x=>x?.fails >= 2 && x.dir === info.dir && x.head === info.head);
+      if (hold) info.blocked = hold.reason || 'failed';
+    }
+    left.sort((a,b) => b.info.latest-a.info.latest);
+    return { left, first: left.find(x => x.info.commits && !x.info.stale && !x.info.blocked) };
   }
   return { inspect, push, find };
 }
 
 function update(t, round) {
   if (!round) return;
-  if (round.left) {
-    t.remainingWorktrees = round.left.slice(0, 20);
-    t.blockedPushes = (t.blockedPushes || []).filter(p=>round.left.some(x=>x.dir === p.dir && x.head === p.head && x.commits));
-  }
+  if (round.left) t.remainingWorktrees = round.left.slice(0, 20);
   if (round.after) t.lastPushAfterWorker = round.after;
-  if (round.before) {
-    const p = t.lastPendingPush, x = round.before;
-    const same = p && p.dir === x.dir && p.head === x.head;
-    t.lastPendingPush = { ...x, fails: x.ok ? 0 : (same ? Number(p.fails) || 0 : 0) + 1 };
-    if (t.lastPendingPush.fails >= 2) t.blockedPushes = [...(t.blockedPushes || []).filter(p=>p.dir !== x.dir), t.lastPendingPush].slice(-20);
-  } else if (round.left && !round.left.some(x => x.head === t.lastPendingPush?.head && x.dir === t.lastPendingPush?.dir)) {
-    delete t.lastPendingPush;
+  if (!round.left && !round.after && !round.before) return;
+  const pending = new Map();
+  for (const p of [...(t.blockedPushes || []), ...(t.pendingPushes || []), t.lastPendingPush]) {
+    if (p?.fails) pending.set(p.dir,p);
   }
+  for (const x of [round.before,round.after]) {
+    if (!x) continue;
+    const p = pending.get(x.dir);
+    pending.delete(x.dir);
+    if (!x.ok) pending.set(x.dir,{...x,fails:1+(p?.head === x.head ? Number(p?.fails)||0 : 0)});
+  }
+  const left = [...pending.values()].filter(p=>!round.left ||
+    round.left.some(x=>x.dir === p.dir && x.head === p.head && x.commits));
+  t.blockedPushes = left.filter(p=>p.fails >= 2).slice(-20);
+  t.pendingPushes = left.filter(p=>p.fails < 2).slice(-20);
+  if (left.length) t.lastPendingPush = left.at(-1);
+  else delete t.lastPendingPush;
 }
 function outcome(code, remoteLost, after) {
   if (code === 0) return remoteLost ? 'remote_failed' : after && !after.ok ? 'push_failed' : 'ok';
@@ -93,7 +113,10 @@ function outcome(code, remoteLost, after) {
 function handoff(round) {
   const x = round.before;
   const msg = x && !x.ok ? '남은 사본 ' + x.dir + '에 올리지 못한 커밋 ' + x.commits + '개, 까닭 ' + x.reason + '. 새 편을 고르기 전에 이것부터 이 사본으로 옮겨 풀고 올려라. 원본은 건드리지 않는다.\n' : '';
-  const pending = round.left?.filter(a => a.changes && !a.stale).slice(0,3) || [];
-  return msg + pending.map(a => '남은 사본 ' + a.dir + '에서 미완성 파일 ' + a.changes + '개의 단계와 게시 주소부터 대조하고 겹치는 작업은 반복하지 마라.\n').join('');
+  const recent = (round.left || []).filter(a => !a.stale).sort((a,b)=>b.latest-a.latest);
+  const pending = recent.filter(a => a.changes).slice(0,3);
+  const held = recent.filter(a => a.commits && a.blocked && a.dir !== x?.dir).slice(0,3);
+  return msg + held.map(a => '자동 재시도 중단 ' + a.dir + ' 커밋 ' + a.commits + '개 (' + a.blocked + '). 원본과 원격을 대조하고 미반영분만 이어서 처리해라.\n').join('')
+    + pending.map(a => '남은 사본 ' + a.dir + '에서 미완성 파일 ' + a.changes + '개의 단계와 게시 주소부터 대조하고 겹치는 작업은 반복하지 마라.\n').join('');
 }
 module.exports = { PUSH_MS, previousNames, resumeTools, outcome, update, handoff };

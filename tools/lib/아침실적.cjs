@@ -3,7 +3,24 @@
 const fs = require('node:fs');
 const path = require('node:path');
 
-function 전날실적(root, now, local) {
+// 서버 보고를 덮지 않는다. PC 기본 계정이 같은 후보에서 추가로 고른 제안만 보고한다.
+function 추가추천(folder) {
+  try {
+    const read = name => JSON.parse(fs.readFileSync(path.join(folder, name+'.json'),'utf8'));
+    const report = read('합침'), pc = read('답_sol');
+    if (!report.답세션?.some(s=>s.누가==='carbon' && s.결과==='받음') ||
+        pc.모델출처 !== '기본' || pc.결과 !== '받음' || pc.누가 !== 'sol') return [];
+    const seen = new Set(report.fit.map(x=>x.id));
+    const known = new Set(read('후보').후보.map(x=>x.id));
+    return pc.고른답.fit.filter(x=>{
+      if (!known.has(x.id) || seen.has(x.id) || !/^(gh:|hf:)[\w.:/-]{1,150}$/.test(x.id)) return false;
+      seen.add(x.id);
+      return true;
+    });
+  } catch { return []; }
+}
+
+function 전날실적(root, now, local, oss = path.join(path.dirname(root),'SYNK-보관함','오픈소스조사')) {
   const 전날 = new Date(now.getTime() - 15 * 3600000).toISOString().slice(0, 10);
   const 날짜 = (t) => Number.isFinite(Date.parse(t)) ? new Date(Date.parse(t) + 9 * 3600000).toISOString().slice(0, 10) : '';
   const 읽기 = (f) => { try { return JSON.parse(fs.readFileSync(f, 'utf8')); } catch { return null; } };
@@ -34,8 +51,10 @@ function 전날실적(root, now, local) {
   }
   const 영업 = path.join(root,'.tmp','레이더');
   if (fs.existsSync(영업)) {
-    const 누락 = [['pulse-briefs-grok-0715','PULSE'],['shift-b2b-leads-grok-0815','SHIFT']]
-      .filter(([key]) => !fs.existsSync(path.join(영업,전날,'서버_'+key+'.json'))).map(([,name])=>name);
+    const jobs = require('../수집서버/목록.json').jobs;
+    const 누락 = [['pulse-briefs-grok','PULSE'],['shift-b2b-leads-grok','SHIFT']]
+      .filter(([id]) => jobs.find(j=>j.id===id)?.schedule.times.some(t=>
+        !fs.existsSync(path.join(영업,전날,'서버_'+id+'-'+t.replace(':','')+'.json')))).map(([,name])=>name);
     if (누락.length) 결과.push({id:'sales-source-missing',title:전날+' '+누락.join(', ')+' 영업 조사 결과가 도착하지 않았습니다.',detail:'제안 대기 건수와 별도로 수집 서버의 실행 상태를 확인하세요.'});
   }
   const 검토위치 = path.join(root,'.tmp','수요스캔',전날,'기획검토.md');
@@ -49,7 +68,10 @@ function 전날실적(root, now, local) {
     결과.push({id:'perf-summary-pending',title:'게시 성과 장부를 반영했지만 요약을 아직 올리지 못했어요'});
   const 완료 = Object.entries(상태).filter(([id, v]) => /^synk-daily-(lab|lab-versions|synkbrief|yuhobuilds|threads)$/.test(id) && 날짜(v?.lastSuccessAt) === 전날).length;
   const 받은수 = [...마지막.values()].filter(r => r.결과 === '받음').length;
-  const 실적 = 마지막.size || 완료 || 검토 ? '어제 진행 결과  수집 ' + 받은수 + '/' + 마지막.size + '회 수신, 제작 예약 ' + 완료 + '종 성공' + 검토 : '';
+  const 목록 = 추가추천(path.join(oss,전날));
+  const 보충 = 목록.length ? '\n오픈소스 추가 추천 ' + 목록.length + '건  ' + 목록[0].id.slice(0,55) +
+    '  ' + String(목록[0].where || '').replace(/[\r\n<>]/g,' ').slice(0,44) + ' (답_sol.json)' : '';
+  const 실적 = (마지막.size || 완료 || 검토 ? '어제 진행 결과  수집 ' + 받은수 + '/' + 마지막.size + '회 수신, 제작 예약 ' + 완료 + '종 성공' + 검토 : '') + 보충;
   return { 실적, 결과: 결과.map(e => ({ ...e, kind:'automation_results', needs_attention:true, notify:true })) };
 }
 
@@ -76,4 +98,4 @@ function 영업목록(folder, radar) {
   fs.renameSync(tmp,dest);
   return rows.length;
 }
-module.exports = { 전날실적, 영업목록 };
+module.exports = { 전날실적, 영업목록, 추가추천 };

@@ -32,8 +32,10 @@ async function collect(taskSpace, items, file) {
   const data = [];
   try {
     const p = task.page('p1');
+    const failed = [];
     for (const label of [...new Set(items.map(x=>x.label))]) {
       const group = items.filter(x=>x.label===label);
+      try {
       await p.goto('https://gemini.google.com/u/'+group[0].slot+'/scheduled?hl=en',{timeout:40000,waitUntil:'domcontentloaded'});
       await p.waitForSelector('text=SYNK 수집 · '+label,{timeout:18000});
       await p.click('text=SYNK 수집 · '+label);
@@ -50,8 +52,9 @@ async function collect(taskSpace, items, file) {
           if (Array.isArray(payload.cards) && typeof payload.report==='string') data.push([x.key.replace(':','-')+'.json',payload]);
         } catch { /* 잘린 응답은 넣지 않는다 */ }
       }
+      } catch { failed.push(label); }
     }
-    await fs.writeFile(file,JSON.stringify(data),{flag:'wx',mode:0o600});
+    await fs.writeFile(file,JSON.stringify({data,failed:failed.length}),{flag:'wx',mode:0o600});
   } finally { await task.finish({keep:[]}); }
 }
 
@@ -61,7 +64,9 @@ async function recover(c, now=Date.now()) {
   const slots=JSON.parse(fs.readFileSync(config,'utf8'));
   const waiting=missing(c,now).filter(x=>Number.isInteger(slots[x.section]) && slots[x.section]>=0 && slots[x.section]<=99);
   if (!waiting.length) return;
-  const labels=[...new Set(waiting.map(x=>x.label))].slice(0,2);
+  const queue=[...new Set(waiting.map(x=>x.label))];
+  const index=queue.length<=2 ? 0 : Math.floor(now/3600000)%queue.length;
+  const labels=queue.concat(queue).slice(index,index+2);
   const items=waiting.filter(x=>labels.includes(x.label)).map(x=>({...x,slot:slots[x.section]}));
   const folder=fs.mkdtempSync(path.join(os.homedir(),'ego','synk-receive-'));
   const script=path.join(folder,'read.mjs'), file=path.join(folder,'result.json');
@@ -69,8 +74,8 @@ async function recover(c, now=Date.now()) {
     fs.writeFileSync(script,'await ('+collect.toString()+')(taskSpace,'+JSON.stringify(items)+','+JSON.stringify(file)+');',{flag:'wx'});
     const r=spawnSync('ego-browser',['nodejs','-e','await import('+JSON.stringify(pathToFileURL(script).href)+')'],{windowsHide:true,timeout:240000});
     if (r.status!==0 || !fs.existsSync(file)) throw Error('browser');
-    const data=JSON.parse(fs.readFileSync(file,'utf8'));
-    if (!data.length) return {missing:items.length,accepted:0};
+    const {data,failed}=JSON.parse(fs.readFileSync(file,'utf8'));
+    if (!data.length) return {missing:items.length,accepted:0,failed};
     const {currentAddress,sshArgs}=await import('../자동화서버/노드.mjs');
     const address=await currentAddress();
     const input='const apply=true,data=JSON.parse('+JSON.stringify(JSON.stringify(data))+');\n'+fs.readFileSync(path.join(__dirname,'lib','대화복구.mjs'),'utf8');
@@ -78,10 +83,10 @@ async function recover(c, now=Date.now()) {
     const send=spawnSync('ssh',[...sshArgs(address),cmd],{input,encoding:'utf8',timeout:60000,windowsHide:true});
     if (send.status!==0) throw Error('send');
     const counts=JSON.parse(send.stdout);
-    return {missing:items.length,accepted:counts.accepted,duplicate:counts.duplicate,empty:counts.empty};
+    return {missing:items.length,accepted:counts.accepted,duplicate:counts.duplicate,empty:counts.empty,failed};
   } finally {
     for (const f of [script,file]) { try { fs.unlinkSync(f); } catch {} }
     try { fs.rmdirSync(folder); } catch {}
   }
 }
-module.exports={missing,recover};
+module.exports={missing,recover,collect};
