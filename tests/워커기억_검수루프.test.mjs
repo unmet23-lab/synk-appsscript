@@ -1781,7 +1781,8 @@ test('[GF5 · GF8 · GF10 · GF12 · GF13 · GF14 · GF22] WAL 정본 자리 · 
   const walDir = path.join(loopDir, 'wal-gf12');
   if (process.platform === 'win32') {
     const acl = aclOf(walDir);
-    const user = spawnSync('whoami.exe', ['/user', '/fo', 'csv', '/nh'], { encoding: 'utf8' });
+    // Git Bash와 git 훅의 PATH에는 Git의 GNU whoami.exe가 System32보다 앞에 있다. 코드(sys32)처럼 절대 경로로 부른다
+    const user = spawnSync(path.join(process.env.SystemRoot, 'System32', 'whoami.exe'), ['/user', '/fo', 'csv', '/nh'], { encoding: 'utf8' });
     assert.equal(user.status, 0, user.stderr);
     const sid = user.stdout.match(/S-1-[0-9-]+/)[0];
     assert.equal(acl.protected, true);

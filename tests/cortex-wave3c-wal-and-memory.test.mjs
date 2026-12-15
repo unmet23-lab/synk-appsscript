@@ -310,8 +310,34 @@ test('A partial group rolls back in reverse and preserves edits made after publi
   }
 });
 
+// The WAL targets hold for a standalone run. The design (v4, build and run checks 3) keeps standalone and
+// loaded results apart and never counts an unjudged run as a pass. Others' CPU is sampled while this process
+// sleeps, and a small fsync on the same temporary volume shows disk contention.
+function machineLoad(t) {
+  const total = () => os.cpus().reduce((sum, { times: x }) =>
+    ({ idle: sum.idle + x.idle, all: sum.all + x.user + x.nice + x.sys + x.idle + x.irq }), { idle: 0, all: 0 });
+  const a = total();
+  Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 1000);
+  const b = total();
+  const cpu = b.all > a.all ? Math.round(100 * (1 - (b.idle - a.idle) / (b.all - a.all))) : null;
+  const dir = temp(t);
+  const flushes = Array.from({ length: 5 }, (_, i) => {
+    const fd = fs.openSync(path.join(dir, 'probe-' + i), 'wx');
+    try {
+      fs.writeSync(fd, 'probe');
+      const start = performance.now();
+      fs.fsyncSync(fd);
+      return performance.now() - start;
+    } finally { fs.closeSync(fd); }
+  });
+  return { cpu, fsync: median(flushes) };
+}
+const loaded = load => load.cpu >= 50 || load.fsync >= 20;
+const loadText = load => 'cpu ' + (load.cpu ?? '?') + '%, fsync ' + load.fsync.toFixed(1) + ' ms';
+
 test('Native WAL with PowerShell unavailable measures real single-file and batch wall time', native, t => {
   mode('require');
+  const before = machineLoad(t);
   const measure = count => {
     const f = fixture(t, count);
     const oldPath = process.env.PATH;
@@ -333,10 +359,20 @@ test('Native WAL with PowerShell unavailable measures real single-file and batch
   const batches = Array.from({ length: 5 }, () => measure(96));
   const middle = [...batches].sort((a, b) => a - b).slice(1, -1);
   const avg = middle.reduce((sum, x) => sum + x, 0) / middle.length;
+  const met = single < 100 && avg < 5;
+  // A miss is judged only when the machine was quiet before and after the measurement.
+  // Every commit above was still checked byte for byte.
+  const after = met ? null : machineLoad(t);
+  const busy = loaded(before) || (after !== null && loaded(after));
+  const load = (busy ? 'loaded' : 'standalone') + ', before ' + loadText(before) + (after ? ', after ' + loadText(after) : '');
   t.diagnostic('single ' + single.toFixed(2) + ' ms median, 5 x 96 MODIFY ms/file ['
-    + batches.map(x => x.toFixed(2)).join(', ') + '], trimmed mean ' + avg.toFixed(2));
-  assert.ok(single < 100, String(single));
-  assert.ok(avg < 5, String(avg));
+    + batches.map(x => x.toFixed(2)).join(', ') + '], trimmed mean ' + avg.toFixed(2) + '; ' + load);
+  if (!met && busy) {
+    t.skip('standalone targets (single < 100 ms, batch < 5 ms/file) not judged in a loaded run: ' + load);
+    return;
+  }
+  assert.ok(single < 100, single + ' ms (' + load + ')');
+  assert.ok(avg < 5, avg + ' ms/file (' + load + ')');
 });
 
 function ledger(t) {
