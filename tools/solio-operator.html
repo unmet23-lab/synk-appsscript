@@ -1,0 +1,624 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="refresh" content="300">
+<title>솔리오 운영 현황판</title>
+<style>
+*,*::before,*::after{box-sizing:border-box}
+html,body{margin:0;padding:0;width:100%;background:#f4f6f8;color:#111827;font-family:-apple-system,BlinkMacSystemFont,"Malgun Gothic","Apple SD Gothic Neo","Noto Sans KR",sans-serif;font-size:14px;line-height:1.55;word-break:keep-all;overflow-wrap:anywhere}
+.top-header{position:sticky;top:0;z-index:20;background:#ffffff;border-bottom:2px solid #111827}
+.wrap{max-width:1380px;margin:0 auto;padding:12px}
+.head-row{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;padding-bottom:10px;border-bottom:1px solid #d1d5db}
+.title-group{display:flex;flex-wrap:wrap;align-items:baseline;gap:8px}
+h1{margin:0;font-size:20px;font-weight:800;letter-spacing:-0.02em;color:#111827}
+.mode-pill{display:inline-block;padding:2px 8px;font-size:12px;font-weight:700;border:1px solid #111827;background:#111827;color:#ffffff}
+.mode-pill.is-test{border-color:#1d4ed8;background:#eff6ff;color:#1e40af}
+.controls{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+.tablist{display:flex;border:1px solid #111827;background:#f9fafb}
+.tab{appearance:none;border:0;background:transparent;color:#374151;padding:7px 14px;font-family:inherit;font-size:13px;font-weight:700;cursor:pointer}
+.tab+.tab{border-left:1px solid #111827}
+.tab.is-active{background:#111827;color:#ffffff}
+.tab.is-test.is-active{background:#1e40af;color:#ffffff}
+.btn{appearance:none;border:1px solid #111827;background:#ffffff;color:#111827;padding:7px 12px;font-family:inherit;font-size:13px;font-weight:700;cursor:pointer}
+.btn:hover,.tab:hover{opacity:0.88}
+button:focus-visible,[role="tabpanel"]:focus-visible{outline:3px solid #111827;outline-offset:2px}
+.status-strip{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;padding-top:10px}
+.st-item{padding:6px 8px;background:#f8fafc;border-bottom:2px solid #cbd5e1;min-width:0}
+.st-item.st-ok{border-bottom-color:#059669;background:#ecfdf5}
+.st-item.st-warn{border-bottom-color:#d97706;background:#fffbeb}
+.st-item.st-bad{border-bottom-color:#dc2626;background:#fef2f2}
+.st-label{display:block;font-size:11px;font-weight:700;color:#4b5563}
+.st-val{display:block;font-size:13px;font-weight:800;color:#111827;font-variant-numeric:tabular-nums}
+.st-sub{display:block;font-size:11px;color:#374151;font-variant-numeric:tabular-nums}
+.main-wrap{max-width:1380px;margin:0 auto;padding:12px}
+.notice-bar{background:#ffffff;border:1px solid #d1d5db;border-bottom:2px solid #111827;padding:10px 12px;margin-bottom:12px;font-size:13px;color:#1f2937}
+.notice-sub{margin-top:4px;font-size:12px;color:#4b5563}
+.alerts{display:grid;gap:8px;margin-bottom:12px}
+.alert{padding:10px 12px;border:1px solid #d1d5db;border-left:4px solid #111827;background:#ffffff}
+.alert-bad{border-color:#fca5a5;border-left-color:#dc2626;background:#fef2f2;color:#7f1d1d}
+.alert-warn{border-color:#fcd34d;border-left-color:#d97706;background:#fffbeb;color:#78350f}
+.alert-info{border-color:#93c5fd;border-left-color:#1d4ed8;background:#eff6ff;color:#1e3a8a}
+.alert-title{display:block;font-size:14px;font-weight:800;margin-bottom:2px}
+.alert-body{margin:0;font-size:13px}
+.grid-board{display:grid;grid-template-columns:minmax(0,1fr);gap:14px}
+.panel{background:#ffffff;border:1px solid #d1d5db;border-top:2px solid #111827;padding:14px 12px;min-width:0}
+.sec-head{border-bottom:1px solid #111827;padding-bottom:8px;margin-bottom:10px}
+h2{margin:0;font-size:16px;font-weight:800;color:#111827}
+.sec-desc{margin:4px 0 0;font-size:12px;color:#374151}
+.kpi-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-bottom:12px}
+.kpi{padding:8px;background:#f8fafc;border-bottom:2px solid #111827;min-width:0}
+.kpi-k{display:block;font-size:12px;font-weight:700;color:#4b5563}
+.kpi-v{display:block;font-size:18px;font-weight:800;color:#111827;margin-top:2px;font-variant-numeric:tabular-nums}
+.kpi-s{display:block;font-size:11px;color:#374151;margin-top:2px;font-variant-numeric:tabular-nums}
+table{width:100%;border-collapse:collapse;table-layout:fixed;font-size:13px}
+caption{text-align:left;font-size:12px;font-weight:700;color:#374151;padding-bottom:6px}
+th,td{padding:8px 6px;border-bottom:1px solid #e5e7eb;vertical-align:top;text-align:left}
+thead th{border-bottom:2px solid #111827;font-size:12px;font-weight:800;color:#111827;background:#f9fafb}
+.num{text-align:right;font-variant-numeric:tabular-nums}
+.cell-main{display:block;font-weight:700;color:#111827}
+.cell-main.is-alert{color:#b91c1c}
+.cell-sub{display:block;font-size:11px;color:#4b5563;margin-top:1px}
+.guide-box{margin-top:12px;padding:10px;background:#f8fafc;border-top:1px solid #cbd5e1;font-size:12px;color:#1f2937}
+.guide-title{display:block;font-size:13px;font-weight:800;color:#111827;margin-bottom:4px}
+.guide-list{margin:0;padding-left:18px}
+.guide-list li+li{margin-top:4px}
+.empty-box{padding:16px 12px;margin-bottom:14px;border:2px solid #dc2626;background:#fef2f2;color:#7f1d1d}
+.empty-title{display:block;font-size:15px;font-weight:800;margin-bottom:4px}
+@media (min-width:980px){
+  .wrap,.main-wrap{padding:14px 24px}
+  h1{font-size:22px}
+  .status-strip{grid-template-columns:repeat(5,minmax(0,1fr));gap:10px}
+  .grid-board{grid-template-columns:repeat(2,minmax(0,1fr));gap:18px}
+  .panel{padding:18px}
+  .kpi-v{font-size:22px}
+  th,td{padding:9px 10px}
+}
+</style>
+</head>
+<body>
+<header class="top-header">
+  <div class="wrap">
+    <div class="head-row">
+      <div class="title-group">
+        <h1>솔리오 운영 현황판</h1>
+        <span id="modeBadge" class="mode-pill">실제 운영 LIVE</span>
+      </div>
+      <div class="controls">
+        <div class="tablist" role="tablist" aria-label="실제 운영과 시험 자료 선택">
+          <button type="button" role="tab" id="tab-live" class="tab is-active" aria-selected="true" aria-controls="panel-live" tabindex="0">실제 운영 LIVE</button>
+          <button type="button" role="tab" id="tab-test" class="tab is-test" aria-selected="false" aria-controls="panel-test" tabindex="-1">시험 자료 TEST</button>
+        </div>
+        <button type="button" id="refreshBtn" class="btn">새로고침</button>
+      </div>
+    </div>
+    <div id="statusStrip" class="status-strip" aria-label="핵심 운영 상태"></div>
+  </div>
+</header>
+
+<main class="main-wrap">
+  <div id="alerts" class="alerts" aria-live="polite"></div>
+  <section class="notice-bar" aria-label="소유자 전용 안내">
+    <div>이 화면은 소유자 전용 관리 PC에서만 여는 읽기 요약입니다. 시험 자료와 실제 자료를 분리해 표시하며 회원 개인정보와 접수번호 원본과 외부 발송은 다루지 않습니다.</div>
+    <div class="notice-sub">이 화면에서는 거래를 직접 취소하거나 변경할 수 없습니다. 요약 자료는 5분에서 10분마다 갱신되며 이 파일은 5분마다 자동으로 새로고침됩니다.</div>
+  </section>
+  <section id="panel-live" role="tabpanel" aria-labelledby="tab-live" tabindex="0"></section>
+  <section id="panel-test" role="tabpanel" aria-labelledby="tab-test" tabindex="0" hidden></section>
+</main>
+
+<script>
+const snapshot=__SOLIO_SNAPSHOT__;
+(function () {
+  'use strict';
+  const DASH = '\u2014';
+  const raw = snapshot && typeof snapshot === 'object' ? snapshot : {};
+  const ok = raw.ok === true;
+  const checkedAt = typeof raw.checkedAt === 'number' && Number.isFinite(raw.checkedAt) ? raw.checkedAt : 0;
+  const successAt = typeof raw.successAt === 'number' && Number.isFinite(raw.successAt) ? raw.successAt : 0;
+  const report = raw.report && typeof raw.report === 'object' ? raw.report : null;
+  const freeMB = report && typeof report.freeMB === 'number' && Number.isFinite(report.freeMB) ? report.freeMB : null;
+  let activeMode = 'LIVE';
+
+  function clear(node) {
+    while (node.firstChild) node.removeChild(node.firstChild);
+  }
+
+  function el(tag, cls, text) {
+    const node = document.createElement(tag);
+    if (cls) node.className = cls;
+    if (text !== undefined && text !== null) node.textContent = String(text);
+    return node;
+  }
+
+  function num(obj, key) {
+    if (!obj || typeof obj !== 'object') return null;
+    const v = obj[key];
+    return typeof v === 'number' && Number.isFinite(v) ? v : null;
+  }
+
+  function fmtInt(v, unit) {
+    if (v === null) return '불러올 수 없음';
+    const prefix = v < 0 ? '음수 ' : '';
+    const digits = String(Math.round(Math.abs(v))).replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+    return prefix + digits + (unit || '');
+  }
+
+  function fmtPct(part, whole) {
+    if (part === null || whole === null || whole <= 0) return DASH;
+    return ((part / whole) * 100).toFixed(1) + '%';
+  }
+
+  function pad2(n) {
+    return n < 10 ? '0' + n : String(n);
+  }
+
+  function fmtTime(ms, emptyLabel) {
+    if (!ms || ms <= 0) return emptyLabel;
+    const d = new Date(ms);
+    if (Number.isNaN(d.getTime())) return '시각 확인 불가';
+    return d.getFullYear() + '년 ' + (d.getMonth() + 1) + '월 ' + d.getDate() + '일 ' + pad2(d.getHours()) + '시 ' + pad2(d.getMinutes()) + '분';
+  }
+
+  function fmtElapsed(ms, now) {
+    if (!ms || ms <= 0) return '경과 시간 확인 불가';
+    const diff = now - ms;
+    if (diff < 60000) return '1분 미만 경과';
+    const mins = Math.floor(diff / 60000);
+    if (mins < 60) return fmtInt(mins, '분 경과');
+    const hrs = Math.floor(mins / 60);
+    const rem = mins % 60;
+    return fmtInt(hrs, '시간 ') + (rem > 0 ? fmtInt(rem, '분 경과') : '경과');
+  }
+
+  function getBucket(mode) {
+    if (!report) return null;
+    const b = report[mode];
+    return b && typeof b === 'object' ? b : null;
+  }
+
+  function renderTopAndAlerts() {
+    const now = Date.now();
+    const isStale = checkedAt <= 0 || (now - checkedAt >= 900000);
+    const isLowDisk = freeMB !== null && freeMB < 2048;
+    const liveB = getBucket('LIVE');
+    const curB = getBucket(activeMode);
+
+    const strip = document.getElementById('statusStrip');
+    clear(strip);
+
+    function addStatus(tone, label, val, sub) {
+      const box = el('div', 'st-item ' + tone);
+      box.appendChild(el('span', 'st-label', label));
+      box.appendChild(el('strong', 'st-val', val));
+      box.appendChild(el('span', 'st-sub', sub));
+      strip.appendChild(box);
+    }
+
+    if (ok && report) {
+      addStatus('st-ok', '조회 상태', '정상 조회 완료', '최신 요약 표시 중');
+    } else if (!ok && report) {
+      addStatus('st-bad', '조회 상태', '조회 실패 묵은 자료', '이전 성공 자료 표시 중');
+    } else {
+      addStatus('st-bad', '조회 상태', '조회 실패 자료 없음', '수치를 불러올 수 없음');
+    }
+
+    addStatus(
+      isStale ? 'st-warn' : 'st-ok',
+      '마지막 조회 시각',
+      fmtTime(checkedAt, '조회 기록 없음'),
+      isStale ? fmtElapsed(checkedAt, now) + ' 갱신 지연' : fmtElapsed(checkedAt, now)
+    );
+
+    addStatus(
+      successAt > 0 && ok ? 'st-ok' : (!ok && successAt > 0 ? 'st-warn' : 'st-bad'),
+      '마지막 성공 시각',
+      fmtTime(successAt, '성공 이력 없음'),
+      !ok && report ? '현재 화면의 묵은 자료 시점' : (successAt > 0 ? fmtElapsed(successAt, now) : '성공 기록 없음')
+    );
+
+    addStatus(
+      freeMB === null ? 'st-bad' : (isLowDisk ? 'st-warn' : 'st-ok'),
+      '서버 여유 공간',
+      freeMB === null ? '불러올 수 없음' : fmtInt(freeMB, 'MiB'),
+      freeMB === null ? '저장 공간 확인 불가' : (isLowDisk ? '2,048MiB 미만 용량 경고' : '기준 2,048MiB 이상 여유')
+    );
+
+    if (liveB) {
+      const lExc = num(liveB, 'exceptions') || 0;
+      const lDel = num(liveB, 'delayed') || 0;
+      const lRev = num(liveB, 'review') || 0;
+      const hasLiveIssue = lExc > 0 || lDel > 0 || lRev > 0;
+      addStatus(
+        hasLiveIssue ? 'st-bad' : 'st-ok',
+        '실제 운영 핵심 예외',
+        hasLiveIssue ? '즉시 확인 필요' : '즉시 예외 없음',
+        '예외 ' + fmtInt(lExc, '건') + ' 지연 ' + fmtInt(lDel, '건') + ' 환불확인 ' + fmtInt(lRev, '건')
+      );
+    } else {
+      addStatus('st-bad', '실제 운영 핵심 예외', '불러올 수 없음', '실제 운영 자료 미수신');
+    }
+
+    const alerts = document.getElementById('alerts');
+    clear(alerts);
+
+    function pushAlert(cls, title, lines) {
+      const box = el('div', 'alert ' + cls);
+      box.appendChild(el('strong', 'alert-title', title));
+      for (let i = 0; i < lines.length; i += 1) {
+        box.appendChild(el('p', 'alert-body', lines[i]));
+      }
+      alerts.appendChild(box);
+    }
+
+    if (!ok) {
+      const extra = report
+        ? '아래 수치는 ' + fmtTime(successAt, '성공 이력 없음') + '에 수신된 묵은 자료입니다. 최신 거래와 취소 변동이 반영되지 않았을 수 있으니 주의해 주세요.'
+        : '이전에 성공한 요약 자료가 없어 모든 수치를 불러올 수 없음으로 표시합니다.';
+      pushAlert('alert-bad', report ? '조회 실패 및 묵은 자료 표시 안내' : '조회 실패 및 자료 불러오기 불가', [
+        '요약 조회에 실패했습니다. 정상 0건으로 표시하지 않으며 마지막 성공 시각과 실패 상태를 그대로 확인해 주세요.',
+        extra
+      ]);
+    }
+
+    if (isStale) {
+      pushAlert('alert-warn', '갱신 지연 경고', [
+        '마지막 조회 후 15분 이상 지났습니다. 요약 자료는 5분에서 10분마다 갱신되므로 요약 수집 작업과 PC 파일 갱신 상태를 확인해 주세요.'
+      ]);
+    }
+
+    if (isLowDisk) {
+      pushAlert('alert-warn', '서버 저장 공간 부족 경고', [
+        '서버 여유 공간이 ' + fmtInt(freeMB, 'MiB') + '로 기준인 2,048MiB보다 적습니다. 보관 기한이 지난 로그와 임시 파일을 정리해 여유 공간을 확보해 주세요.'
+      ]);
+    }
+
+    const cExc = num(curB, 'exceptions') || 0;
+    const cDel = num(curB, 'delayed') || 0;
+    const cRev = num(curB, 'review') || 0;
+    if ((curB && (cExc > 0 || cDel > 0 || cRev > 0)) || isLowDisk) {
+      pushAlert('alert-bad', (activeMode === 'LIVE' ? '실제 운영 ' : '시험 자료 ') + '운영 예외 알림', [
+        '원거래 불일치, 수동 확인 필요, 처리 지연, 저장 공간 부족이 감지되었습니다. 같은 예외는 반복 알리지 않으며 회복 후 다시 발생한 경우에만 구분해 알립니다.'
+      ]);
+    }
+
+    if (activeMode === 'TEST') {
+      pushAlert('alert-info', '시험 자료 탭 열람 중', [
+        '현재 시험 자료를 보고 있습니다. 실제 고객 주문과 환불 판단은 실제 운영 LIVE 탭으로 전환해 확인해 주세요.'
+      ]);
+    }
+  }
+
+  function makeKpi(label, val, sub) {
+    const box = el('div', 'kpi');
+    box.appendChild(el('span', 'kpi-k', label));
+    box.appendChild(el('strong', 'kpi-v', val));
+    box.appendChild(el('span', 'kpi-s', sub));
+    return box;
+  }
+
+  function addMetricCell(tr, mainText, subText, isNum, isAlert) {
+    const td = el('td', isNum ? 'num' : '');
+    td.appendChild(el('span', 'cell-main' + (isAlert ? ' is-alert' : ''), mainText));
+    if (subText) td.appendChild(el('span', 'cell-sub', subText));
+    tr.appendChild(td);
+  }
+
+  function renderBucketPanel(container, bucket, modeLabel) {
+    clear(container);
+    if (!bucket) {
+      const empty = el('div', 'empty-box');
+      empty.appendChild(el('strong', 'empty-title', modeLabel + ' 요약 자료를 불러올 수 없습니다'));
+      empty.appendChild(el('div', '', '유효한 요약 자료가 없어 0건이나 0원으로 표시하지 않고 모든 항목을 불러올 수 없음으로 표시합니다.'));
+      container.appendChild(empty);
+    }
+
+    const board = el('div', 'grid-board');
+
+    const secOps = el('article', 'panel');
+    const hOps = el('div', 'sec-head');
+    hOps.appendChild(el('h2', '', modeLabel + ' 운영 확인과 예외 현황'));
+    hOps.appendChild(el('p', 'sec-desc', '확인 필요한 접수와 대기 건수입니다. 아래 항목들은 한 주문에 서로 겹칠 수 있으므로 합산하지 않습니다.'));
+    secOps.appendChild(hOps);
+
+    const tblOps = el('table');
+    tblOps.appendChild(el('caption', '', '우선 점검 대상과 진행 대기 현황'));
+    const thOps = el('thead');
+    const hrOps = el('tr');
+    hrOps.appendChild(el('th', '', '점검 항목'));
+    hrOps.appendChild(el('th', 'num', '현재 건수'));
+    hrOps.appendChild(el('th', '', '의미와 판단 기준'));
+    thOps.appendChild(hrOps);
+    tblOps.appendChild(thOps);
+
+    const tbOps = el('tbody');
+    const opsRows = [
+      ['수동 확인 예외', num(bucket, 'exceptions'), true, '원거래 불일치 등 직접 대조가 필요한 예외 건수'],
+      ['30분 이상 지연 취소', num(bucket, 'delayed'), true, '접수 후 30분 이상 완료되지 않은 취소 접수 건수'],
+      ['확인 필요 환불', num(bucket, 'review'), true, '환불 조건이나 금액 검토가 필요한 환불 건수'],
+      ['미완료 취소 접수', num(bucket, 'openReceipts'), false, '진행 중과 예외를 모두 포함한 미완료 취소 접수 수'],
+      ['부분 취소', num(bucket, 'partial'), false, '일부 금액만 취소된 주문 건수'],
+      ['미승인 진행 포함 대기', num(bucket, 'pending'), false, '결제 승인 전 진행 중을 포함한 미확정 대기 건수']
+    ];
+    for (let i = 0; i < opsRows.length; i += 1) {
+      const r = opsRows[i];
+      const tr = el('tr');
+      tr.appendChild(el('td', '', r[0]));
+      addMetricCell(tr, fmtInt(r[1], '건'), '', true, r[2] && r[1] !== null && r[1] > 0);
+      tr.appendChild(el('td', '', r[3]));
+      tbOps.appendChild(tr);
+    }
+    tblOps.appendChild(tbOps);
+    secOps.appendChild(tblOps);
+
+    const gOps = el('div', 'guide-box');
+    gOps.appendChild(el('strong', 'guide-title', '운영 판단과 확인 순서 안내'));
+    const ulOps = el('ol', 'guide-list');
+    ulOps.appendChild(el('li', '', '수동 확인 예외와 30분 이상 지연 취소를 가장 먼저 확인해 결제 원거래 상태와 대조합니다.'));
+    ulOps.appendChild(el('li', '', '확인 필요 환불과 부분 취소는 요청 내역을 검토하되 동의 없이 자동 재결제나 자동 복원을 진행하지 않습니다.'));
+    ulOps.appendChild(el('li', '', '미완료 취소 접수와 미승인 진행 건수가 누적되는지 살피고 실제 취소 처리는 이 화면이 아닌 정해진 관리 도구에서 수행합니다.'));
+    gOps.appendChild(ulOps);
+    secOps.appendChild(gOps);
+    board.appendChild(secOps);
+
+    const secFin = el('article', 'panel');
+    const hFin = el('div', 'sec-head');
+    hFin.appendChild(el('h2', '', modeLabel + ' 전체 기간 주문과 원금 요약'));
+    hFin.appendChild(el('p', 'sec-desc', '전체 기간 누적 수치이며 결제 수수료 차감 전 원금 기준이므로 실제 정산 입금액과 구별해 확인해 주세요.'));
+    secFin.appendChild(hFin);
+
+    const orders = num(bucket, 'orders');
+    const verified = num(bucket, 'verified');
+    const refunded = num(bucket, 'refunded');
+    const grossKRW = num(bucket, 'grossKRW');
+    const retainedKRW = num(bucket, 'retainedKRW');
+    const refundKRW = num(bucket, 'refundKRW');
+    const unconfirmedKRW = num(bucket, 'unconfirmedKRW');
+
+    const kpiFin = el('div', 'kpi-grid');
+    kpiFin.appendChild(makeKpi('총 주문', fmtInt(orders, '건'), '전체 기간 생성 주문'));
+    kpiFin.appendChild(makeKpi('결제 확인', fmtInt(verified, '건'), '총 주문 대비 ' + fmtPct(verified, orders)));
+    kpiFin.appendChild(makeKpi('전액 취소', fmtInt(refunded, '건'), '결제 확인 대비 ' + fmtPct(refunded, verified)));
+    secFin.appendChild(kpiFin);
+
+    const tblFin = el('table');
+    tblFin.appendChild(el('caption', '', '수수료 차감 전 승인 원금과 상태별 원금 구분'));
+    const thFin = el('thead');
+    const hrFin = el('tr');
+    hrFin.appendChild(el('th', '', '원금 항목'));
+    hrFin.appendChild(el('th', 'num', '원금 금액'));
+    hrFin.appendChild(el('th', 'num', '승인 원금 대비'));
+    thFin.appendChild(hrFin);
+    tblFin.appendChild(thFin);
+
+    const tbFin = el('tbody');
+    const finRows = [
+      ['승인 원금', grossKRW, '수수료 차감 전 총액', fmtPct(grossKRW, grossKRW)],
+      ['취소 신청 없는 유지 원금', retainedKRW, '취소 접수 없는 유지분', fmtPct(retainedKRW, grossKRW)],
+      ['전액 취소 원금', refundKRW, '전액 환불 해당 원금', fmtPct(refundKRW, grossKRW)],
+      ['미확정 원금', unconfirmedKRW, '부분 취소 잔액 아님', fmtPct(unconfirmedKRW, grossKRW)]
+    ];
+    for (let i = 0; i < finRows.length; i += 1) {
+      const f = finRows[i];
+      const tr = el('tr');
+      addMetricCell(tr, f[0], f[2], false, false);
+      addMetricCell(tr, fmtInt(f[1], '원'), '', true, false);
+      addMetricCell(tr, f[3], '', true, false);
+      tbFin.appendChild(tr);
+    }
+    tblFin.appendChild(tbFin);
+    secFin.appendChild(tblFin);
+
+    const gFin = el('div', 'guide-box');
+    gFin.appendChild(el('strong', 'guide-title', '원금 해석 주의'));
+    gFin.appendChild(el('div', '', '미확정 원금은 취소 접수 처리 중이거나 예외 확인 대기 중인 원금이며 부분 취소 후 남은 잔액이 아닙니다. 수수료와 정산 주기가 반영된 실제 정산 내역은 별도 정산서와 대조해 주세요.'));
+    secFin.appendChild(gFin);
+    board.appendChild(secFin);
+
+    const secWin = el('article', 'panel');
+    const hWin = el('div', 'sec-head');
+    hWin.appendChild(el('h2', '', modeLabel + ' 회차별 점검과 선택 설문 요약'));
+    hWin.appendChild(el('p', 'sec-desc', '7일과 30일에 도달한 유료 주문 수, 회차별 응답 수, 자가 신고 사용 수, 원인별 불편, 미확정 주문, 전액 환불을 분리해 표시합니다. 자가 신고 사용 수는 앱 방문 횟수나 전체 만족도와 다릅니다.'));
+    secWin.appendChild(hWin);
+
+    const winArr = bucket && Array.isArray(bucket.windows) ? bucket.windows : [];
+    function findWin(dayVal) {
+      for (let i = 0; i < winArr.length; i += 1) {
+        if (winArr[i] && winArr[i].day === dayVal) return winArr[i];
+      }
+      return null;
+    }
+
+    const tblWin = el('table');
+    tblWin.appendChild(el('caption', '', '결제 후 90일 미만 승인 주문 취소 포함 회차별 집계'));
+    const thWin = el('thead');
+    const hrWin = el('tr');
+    hrWin.appendChild(el('th', '', '회차'));
+    hrWin.appendChild(el('th', 'num', '대상 수'));
+    hrWin.appendChild(el('th', 'num', '직접 점검'));
+    hrWin.appendChild(el('th', 'num', '설문 응답'));
+    hrWin.appendChild(el('th', 'num', '업무 사용'));
+    thWin.appendChild(hrWin);
+    tblWin.appendChild(thWin);
+
+    const tbWin = el('tbody');
+    const winDefs = [
+      [0, '첫날', '도달 승인 주문'],
+      [7, '7일', '도달 승인 주문'],
+      [30, '30일', '도달 승인 주문'],
+      [-1, '환불 신청', '환불 신청 수']
+    ];
+    for (let i = 0; i < winDefs.length; i += 1) {
+      const def = winDefs[i];
+      const w = findWin(def[0]);
+      const elig = num(w, 'eligible');
+      const chk = num(w, 'checks');
+      const ans = num(w, 'answers');
+      const used = num(w, 'used');
+      const tr = el('tr');
+      addMetricCell(tr, def[1], def[2], false, false);
+      addMetricCell(tr, fmtInt(elig, '건'), '', true, false);
+      if (def[0] === -1) {
+        addMetricCell(tr, '해당 없음', DASH, true, false);
+      } else {
+        addMetricCell(tr, fmtInt(chk, '건'), '대상 대비 ' + fmtPct(chk, elig), true, false);
+      }
+      addMetricCell(tr, fmtInt(ans, '건'), '대상 대비 ' + fmtPct(ans, elig), true, false);
+      addMetricCell(tr, fmtInt(used, '건'), '응답 대비 ' + fmtPct(used, ans), true, false);
+      tbWin.appendChild(tr);
+    }
+    tblWin.appendChild(tbWin);
+    secWin.appendChild(tblWin);
+
+    const gWin = el('div', 'guide-box');
+    gWin.appendChild(el('strong', 'guide-title', '집계 범위와 오해 방지 안내'));
+    gWin.appendChild(el('div', '', '첫날과 7일과 30일 대상 수는 결제 후 해당 일수에 도달한 90일 미만 모든 승인 주문이며 취소 주문을 포함합니다. 환불 신청 행의 대상 수는 환불 신청 건수이며 직접 점검은 해당 없습니다. 설문은 건너뛸 수 있고 업무 사용은 응답자의 직접 답변이므로 방문율이나 고객 전체 만족으로 해석하지 마세요.'));
+    secWin.appendChild(gWin);
+    board.appendChild(secWin);
+
+    const secSat = el('article', 'panel');
+    const hSat = el('div', 'sec-head');
+    hSat.appendChild(el('h2', '', modeLabel + ' 만족도와 불편 원인 집계'));
+    hSat.appendChild(el('p', 'sec-desc', '결제 후 90일 미만 승인 주문 취소 포함 선택 설문 결과이며 전체 회차와 환불 설문 원인을 분리해 비교합니다.'));
+    secSat.appendChild(hSat);
+
+    const scores = num(bucket, 'scores');
+    const low = num(bucket, 'low');
+    const scoreSum = num(bucket, 'scoreSum');
+    const avgText = scores !== null && scoreSum !== null && scores > 0 ? (scoreSum / scores).toFixed(1) + '점' : DASH;
+
+    const kpiSat = el('div', 'kpi-grid');
+    kpiSat.appendChild(makeKpi('평점 응답 수', fmtInt(scores, '건'), '총점 ' + fmtInt(scoreSum, '점')));
+    kpiSat.appendChild(makeKpi('평균 만족도', avgText, '5점 만점 기준'));
+    kpiSat.appendChild(makeKpi('낮은 평점', fmtInt(low, '건'), '1점과 2점 ' + fmtPct(low, scores)));
+    secSat.appendChild(kpiSat);
+
+    const rAllObj = bucket && typeof bucket.reasons === 'object' ? bucket.reasons : null;
+    const rRefObj = bucket && typeof bucket.refundReasons === 'object' ? bucket.refundReasons : null;
+    const reasonKeys = [
+      ['none', '불편 없음'],
+      ['price', '가격'],
+      ['setup', '초기 설정'],
+      ['fit', '업무 적합성'],
+      ['error', '오류'],
+      ['support', '지원 안내'],
+      ['other', '기타']
+    ];
+
+    function sumReasons(obj) {
+      if (!obj) return null;
+      let total = 0;
+      let hasAny = false;
+      for (let i = 0; i < reasonKeys.length; i += 1) {
+        const v = num(obj, reasonKeys[i][0]);
+        if (v !== null) {
+          total += v;
+          hasAny = true;
+        }
+      }
+      return hasAny ? total : null;
+    }
+
+    const totalAll = sumReasons(rAllObj);
+    const totalRef = sumReasons(rRefObj);
+
+    const tblSat = el('table');
+    tblSat.appendChild(el('caption', '', '전체 회차 포함 원인과 환불 설문 단독 원인 비교'));
+    const thSat = el('thead');
+    const hrSat = el('tr');
+    hrSat.appendChild(el('th', '', '불편 원인'));
+    hrSat.appendChild(el('th', 'num', '전체 회차 포함'));
+    hrSat.appendChild(el('th', 'num', '환불 설문만'));
+    thSat.appendChild(hrSat);
+    tblSat.appendChild(thSat);
+
+    const tbSat = el('tbody');
+    for (let i = 0; i < reasonKeys.length; i += 1) {
+      const k = reasonKeys[i][0];
+      const label = reasonKeys[i][1];
+      const vAll = num(rAllObj, k);
+      const vRef = num(rRefObj, k);
+      const tr = el('tr');
+      tr.appendChild(el('td', '', label));
+      addMetricCell(tr, fmtInt(vAll, '건'), '비중 ' + fmtPct(vAll, totalAll), true, k === 'error' && vAll !== null && vAll > 0);
+      addMetricCell(tr, fmtInt(vRef, '건'), '비중 ' + fmtPct(vRef, totalRef), true, k === 'error' && vRef !== null && vRef > 0);
+      tbSat.appendChild(tr);
+    }
+    tblSat.appendChild(tbSat);
+    secSat.appendChild(tblSat);
+
+    const gSat = el('div', 'guide-box');
+    gSat.appendChild(el('strong', 'guide-title', '과대해석 주의와 원인별 조치 안내'));
+    const ulSat = el('ul', 'guide-list');
+    ulSat.appendChild(el('li', '', '선택 설문이므로 응답 수가 적을 때 비율만으로 고객 전체 의견이라 단정하지 말고 추이 참고용으로만 확인합니다.'));
+    ulSat.appendChild(el('li', '', '오류와 지원 안내가 늘어나면 임의로 단정하거나 동의 없이 외부 전송하지 말고 최근 오류 기록과 안내 문구를 먼저 점검합니다.'));
+    ulSat.appendChild(el('li', '', '초기 설정은 사업 정보 입력 미완료 단계를 살피고 가격과 업무 적합성은 49만원 일회성 설정 상품 안내와 초안 조합 기대치를 차분히 대조합니다.'));
+    gSat.appendChild(ulSat);
+    secSat.appendChild(gSat);
+    board.appendChild(secSat);
+
+    container.appendChild(board);
+  }
+
+  const tabLive = document.getElementById('tab-live');
+  const tabTest = document.getElementById('tab-test');
+  const panelLive = document.getElementById('panel-live');
+  const panelTest = document.getElementById('panel-test');
+  const modeBadge = document.getElementById('modeBadge');
+
+  function setMode(mode, moveFocus) {
+    activeMode = mode === 'TEST' ? 'TEST' : 'LIVE';
+    const isLive = activeMode === 'LIVE';
+
+    tabLive.classList.toggle('is-active', isLive);
+    tabLive.setAttribute('aria-selected', isLive ? 'true' : 'false');
+    tabLive.setAttribute('tabindex', isLive ? '0' : '-1');
+
+    tabTest.classList.toggle('is-active', !isLive);
+    tabTest.setAttribute('aria-selected', !isLive ? 'true' : 'false');
+    tabTest.setAttribute('tabindex', !isLive ? '0' : '-1');
+
+    panelLive.hidden = !isLive;
+    panelTest.hidden = isLive;
+
+    modeBadge.textContent = isLive ? '실제 운영 LIVE' : '시험 자료 TEST';
+    modeBadge.className = isLive ? 'mode-pill' : 'mode-pill is-test';
+
+    renderTopAndAlerts();
+    if (moveFocus) {
+      (isLive ? tabLive : tabTest).focus();
+    }
+  }
+
+  tabLive.addEventListener('click', function () { setMode('LIVE', false); });
+  tabTest.addEventListener('click', function () { setMode('TEST', false); });
+
+  function onTabKey(e) {
+    if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
+      e.preventDefault();
+      setMode(activeMode === 'LIVE' ? 'TEST' : 'LIVE', true);
+    } else if (e.key === 'Home') {
+      e.preventDefault();
+      setMode('LIVE', true);
+    } else if (e.key === 'End') {
+      e.preventDefault();
+      setMode('TEST', true);
+    }
+  }
+
+  tabLive.addEventListener('keydown', onTabKey);
+  tabTest.addEventListener('keydown', onTabKey);
+
+  document.getElementById('refreshBtn').addEventListener('click', function () {
+    window.location.reload();
+  });
+
+  renderBucketPanel(panelLive, getBucket('LIVE'), '실제 운영');
+  renderBucketPanel(panelTest, getBucket('TEST'), '시험 자료');
+  setMode('LIVE', false);
+  window.setInterval(renderTopAndAlerts, 60000);
+})();
+</script>
+</body>
+</html>
