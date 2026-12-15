@@ -1,6 +1,6 @@
 'use strict';
 // PULSE 캐스팅북 실제 Chrome 회귀 — 12-08 리디자인(승인 시안 docs/디자인/PULSE_캐스팅북_리디자인_20261208 이식) 판.
-// 10-18에 만든 공유 · 문의 회귀(11-06 지금 원고에 맞춤)를 이어받아, 3축 로스터(버추얼 아이돌 4팀 16명 · 오리지널 캐릭터 5종 · 브랜드 맞춤 제작),
+// 10-18에 만든 공유 · 문의 회귀(11-06 지금 원고에 맞춤)를 이어받아, 3축 로스터(버추얼 아이돌 2팀 8명 · 전속 솔로 2명 · 오리지널 캐릭터 5종 · 브랜드 맞춤 제작),
 // 4팀 스위처와 화보 전환, 광고 맞춤 찾기, 아티스트 상세 북(2장 펼침 · 탭 · 라이트박스), 구판 주소(#g- · #m-…-motion) 호환,
 // 받은 공유 조합의 문의 길, 휴대폰 첫 화면 가로 넘침을 원고 그대로 실제 브라우저에서 돌려 본다.
 // 리디자인에서 「넘기며 고르기」(#swipe)와 보드 질문 칸 · 영상으로 보기(#row)는 화면에서 빠졌다 — 그 주소는 로스터 · 전체 보기로 열린다.
@@ -84,7 +84,7 @@ const reshared = '#p-F08.1.0~F12.0.0';
 const sharedInq = reshared + '-inq';
 const TEAMS = ['RIVET', 'NOCTIN'];
 const SOLOS = (catalog.solos || []).map(s => s.code);
-const RETIRED = ['F09', 'F10', 'F11', 'M09', 'M10'];
+const RETIRED = ['F09', 'F10', 'F11', 'F15', 'M09', 'M10'];
 const membersOf = id => catalog.groups.find(g => g.id === id).members.map(x => x.code);
 const MEMBERS = [...catalog.groups.flatMap(g => g.members.map(x => x.code)), ...SOLOS];
 const nameOf = code => roster.find(m => m.code === code).name;
@@ -100,7 +100,7 @@ function buildTables() {
   return new Function(src.slice(a, b) + '; return { EN_NAME, CLEAN_GROUPS, CLEAN_SOLOS };')();
 }
 
-// 원고 그대로 실행한다. build-site.cjs가 만드는 자료 꼴(2팀 8명 + 솔로 3명 = 11명 + 정제 칸)을 따르되 사진은 무해한 SVG로 바꾸고, 실제 계정 · 바깥 주소는 쓰지 않는다.
+// 원고 그대로 실행한다. build-site.cjs가 만드는 자료 꼴(2팀 8명 + 솔로 2명 = 10명 + 정제 칸)을 따르되 사진은 무해한 SVG로 바꾸고, 실제 계정 · 바깥 주소는 쓰지 않는다.
 function fixture() {
   const wallBook = JSON.parse(read('wall.json'));
   const { EN_NAME, CLEAN_GROUPS, CLEAN_SOLOS } = buildTables();
@@ -340,7 +340,7 @@ test('PULSE: 리디자인 캐스팅북 실제 Chrome 회귀', { timeout: 180_000
       await page.locator('#sl-link').click();
       // hashchange는 클릭 뒤 따로 온다 — 받은 조합 표시(가져오기 단추)가 사라질 때까지
       await page.waitForFunction(() => location.hash === '#pkg' && !document.querySelector('[data-act="take-share"]'));
-      assert.deepEqual(await cards(page), ['F08'], '11명 밖 옛 코드(M01)는 내 목록에서 걸러진다');
+      assert.deepEqual(await cards(page), ['F08'], '10명 밖 옛 코드(M01)는 내 목록에서 걸러진다');
       assert.match(await page.locator('.pk-sub').innerText(), /종료된 코드\(M01\)는 담은 목록에서 제외했습니다/);
       assert.equal(await page.locator('.hd-cta').getAttribute('href'), '#pkg-inq');
       await page.locator('[data-act="share-link"]').click();
@@ -365,12 +365,12 @@ test('PULSE: 리디자인 캐스팅북 실제 Chrome 회귀', { timeout: 180_000
     });
   });
 
-  await check('2팀 스위처 · 화보 1/2 전환 · 솔로 3인 섹션 · 팀 4명 담기, 해체 팀 #g-OPALIN/#g-SWELL은 안전하게 로스터로 연다', async () => {
+  await check('2팀 스위처 · 화보 1/2 전환 · 솔로 2인 섹션 · 팀 4명 담기, 해체 팀 #g-OPALIN/#g-SWELL은 안전하게 로스터로 연다', async () => {
     await withPage([], async page => {
       await page.goto(url);
       await page.locator('#teams .team').first().waitFor();
       assert.deepEqual(await page.locator('#teams .team').allInnerTexts(), TEAMS);
-      assert.deepEqual(await page.locator('#solo-grid .pf').evaluateAll(els => els.map(el => el.dataset.code)), SOLOS, '솔로 모델 3인');
+      assert.deepEqual(await page.locator('#solo-grid .pf').evaluateAll(els => els.map(el => el.dataset.code)), SOLOS, '솔로 모델 2인');
       for (const r of RETIRED) assert.equal(await page.locator(`.pf[data-code="${r}"]`).count(), 0, `${r} 퇴역 모델 미노출`);
       assert.equal(await page.evaluate(() => document.body.dataset.view), 'roster');
       for (const id of TEAMS) {
@@ -405,12 +405,19 @@ test('PULSE: 리디자인 캐스팅북 실제 Chrome 회귀', { timeout: 180_000
       await page.goto(url + hash);
       await page.waitForFunction(() => document.body.dataset.view === 'roster' && !document.querySelector('#view-roster').hidden);
       await page.waitForFunction(() => document.querySelector('#toast')?.classList.contains('on'));
-      assert.match(await page.locator('#toast').innerText(), /전속 솔로 모델\(윤슬, 노아, 시우\)/, hash + ' 개편 안내 토스트');
+      assert.match(await page.locator('#toast').innerText(), /윤슬은 RIVET에 합류했고, 노아와 시우가 전속 솔로 모델로 활동합니다/, hash + ' 개편 안내 토스트');
       assert.equal(await page.locator('.rail [data-rail="idol"]').getAttribute('aria-current'), 'true', hash + ' 레일 강조');
     });
     for (const hash of ['#m-F09', '#m-F10']) await withPage([], async page => {
       await page.goto(url + hash);
       await page.waitForFunction(() => document.body.dataset.view === 'roster' && !document.querySelector('#view-roster').hidden);
+    });
+    // 12-15 퇴역한 F15 보니도 같은 안내로 걸러진다
+    await withPage(['F15', 'F08'], async page => {
+      await page.goto(url + '#pkg');
+      await page.locator('#view-pkg .cc').first().waitFor();
+      assert.deepEqual(await cards(page), ['F08']);
+      assert.match(await page.locator('.pk-sub').innerText(), /종료된 코드\(F15 보니\)는 담은 목록에서 제외했습니다/);
     });
     // 담은 목록에 퇴역 모델(F09 세린)이 있던 손님이 로스터에서 팀을 바꾼 뒤 새로고침해도 #pkg 방문 전까지 제외 안내가 유지된다
     await withPage(['F09', 'F12'], async page => {
@@ -487,10 +494,10 @@ test('PULSE: 리디자인 캐스팅북 실제 Chrome 회귀', { timeout: 180_000
       assert.equal(await page.locator('.voice p:not(.field-lab)').innerText(), VOICE_LINE);
       await page.locator('#mbt-height').click();
       assert.match(await page.locator('#mbt-height').innerText(), /키 비교/);
-      assert.equal(await page.locator('#mb-lu .lu-fig').count(), 3, '솔로 모델 3명');
+      assert.equal(await page.locator('#mb-lu .lu-fig').count(), 4, '같은 팀 4명(RIVET)');
       assert.equal(await page.locator('#mb-lu .lu-fig.on').count(), 1);
       await page.locator('[data-role="mb-lu"] button[data-v="all"]').click();
-      assert.deepEqual(await page.locator('#mb-lu .lu-fig').evaluateAll(els => els.map(el => el.getAttribute('href').slice(3)).sort()), [...MEMBERS].sort(), '전체 11명 코드 일치');
+      assert.deepEqual(await page.locator('#mb-lu .lu-fig').evaluateAll(els => els.map(el => el.getAttribute('href').slice(3)).sort()), [...MEMBERS].sort(), '전체 10명 코드 일치');
       await page.locator('#mbt-photo').click();
       await page.locator('.vw-frame').first().click();
       await page.waitForFunction(() => document.querySelector('#lightbox').open);
@@ -810,7 +817,7 @@ test('PULSE: 영문 캐스팅북(/en/pulse/casting/) 실제 Chrome 회귀', { ti
         assert.equal((await page.locator('#stage-cap .cap-line').innerText()).trim(), I.groups[g.id].line, g.id);
         assert.deepEqual(await page.locator('#team-grid .pf b').allInnerTexts(), membersOf(g.id).map(c => I.models[c].name), g.id + ' 영문 이름');
       }
-      assert.deepEqual(await page.locator('#solo-grid .pf b').allInnerTexts(), SOLOS.map(c => I.models[c].name), '솔로 3인 영문 이름');
+      assert.deepEqual(await page.locator('#solo-grid .pf b').allInnerTexts(), SOLOS.map(c => I.models[c].name), '솔로 2인 영문 이름');
       assert.equal((await page.locator('[data-act="team-add"]').innerText()).trim(), I.ui.teamAdd);
       // 끝까지 내려 지연 그림을 다 부른 뒤 깨진 그림이 없는지 (영상 Range 스트리밍이 있는 실빌드에서 networkidle이 5초를 넘길 수 있어 보이는 그림 완료로 잰다)
       const h = await page.evaluate(() => document.documentElement.scrollHeight);

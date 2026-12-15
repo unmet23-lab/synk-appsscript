@@ -1,5 +1,5 @@
 {
-  "버전": "v6-2028-Av3",
+  "버전": "v7-2028-luxury",
   "작성일": "2026-12-15",
   "코드": "M11",
   "키": "M11",
@@ -17,11 +17,11 @@
     "기준": "docs/마케팅/PULSE_AI모델_캐스팅_20260930/아이돌_그룹콘셉트_20261102.md"
   },
   "틀": "v5 보이그룹 개편 기본 명세서 + 「바뀌면_안되는_것」 + 「그룹」. 데이터셋 · LoRA 칸은 학습 전이라 없다(학습하면 spec_lora.py가 더한다).",
-  "콘셉트": "NOCTIN(녹틴) 리더 · 메인보컬 — 웨트 칠흑 장발과 블랙 롱코트의 베를린 테크노 리더 — 웨트 텍스처 칠흑 어깨선 레이어드 울프 장발",
+  "콘셉트": "NOCTIN(녹틴) 리더 · 메인보컬 — 칠흑 장발과 이중 캐시미어 옵시디언 롱코트의 베를린 테크노 리더",
   "기준파일": {
-    "대표사진": "C:/SYNK-LoRA/casting/pulse_2028_v3_20261215/hero_2k/M11_taehyuk_hero.png",
-    "전신": "C:/SYNK-LoRA/casting/pulse_2028_v3_20261215/세트_noctin_2028/M11_fullbody.jpg",
-    "세트_폴더": "C:/SYNK-LoRA/casting/pulse_2028_v3_20261215/세트_noctin_2028"
+    "대표사진": "C:/SYNK-LoRA/casting/pulse_2028_luxury_20261215/hero_2k/M11_taehyuk_lux_hero.png",
+    "전신": "C:/SYNK-LoRA/casting/pulse_2028_luxury_20261215/fullbody_white/M11_taehyuk_fullbody_white.png",
+    "세트_폴더": "C:/SYNK-LoRA/casting/pulse_2028_luxury_20261215/세트_noctin_lux"
   },
   "바뀌면_안되는_것": {
     "지킬_특징": [
@@ -45,7 +45,7 @@
     "측정_전신기준": {
       "도구": "C:/SYNK-LoRA/tools/measure/measure_body.py",
       "측정일": "2026-12-15",
-      "측정사진": "C:/SYNK-LoRA/casting/pulse_2028_v3_20261215/세트_noctin_2028/M11_fullbody.jpg (정수리 283 · 발바닥 2449)",
+      "측정사진": "C:/SYNK-LoRA/casting/pulse_2028_luxury_20261215/fullbody_white/M11_taehyuk_fullbody_white.png (정수리 249 · 발바닥 2416)",
       "등신_머리카락포함": 7.1,
       "어깨_얼굴폭_비": 2.51,
       "다리비율_골반관절에서바닥": 0.496,

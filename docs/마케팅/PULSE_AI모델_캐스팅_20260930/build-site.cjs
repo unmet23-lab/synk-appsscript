@@ -40,8 +40,8 @@ function pair(src, base) {
   return ok ? { s, l } : null;
 }
 
-// 12-09 메인 2팀(RIVET · NOCTIN 8명) + 전속 솔로 모델 3인(F08 윤슬 · M07 노아 · M08 시우) 확정(OPALIN · SWELL 해체, F09 · F10 · F11 · M09 · M10 퇴역):
-// 사진 굽기와 모델 벽 검사는 명단(roster-v2.json) 17명 전원(대표 기반 M03 유호 · 2팀 8명 · 솔로 3명 · 퇴역 5명)으로 하고(PULSE 고객 앱이 같은 site/img · site/video를 받는다), 화면 자료(data.models)만 마지막에 2팀 8명 + 솔로 3명 = 11명으로 줄인다.
+// 12-15 메인 2팀(RIVET F12 · F13 · F14 · F08, NOCTIN M11~M14 8명) + 전속 솔로 모델 2인(M07 노아 · M08 시우) = 10명 확정(F08 윤슬 RIVET 편입, F15 보니 퇴역. 12-09 OPALIN · SWELL 해체, F09 · F10 · F11 · M09 · M10 퇴역):
+// 사진 굽기와 모델 벽 검사는 명단(roster-v2.json) 17명 전원(대표 기반 M03 유호 · 2팀 8명 · 솔로 2명 · 퇴역 6명)으로 하고(PULSE 고객 앱이 같은 site/img · site/video를 받는다), 화면 자료(data.models)만 마지막에 2팀 8명 + 솔로 2명 = 10명으로 줄인다.
 // 공통 명조 서체(NotoSerifKR-300.woff2) 원본은 docs/디자인/synk.im_PULSE로스터개편_시안_20261208에 있다.
 const assetsDir = path.join(root, 'docs/디자인/synk.im_PULSE로스터개편_시안_20261208');
 const serifFile = path.join(assetsDir, 'fonts/NotoSerifKR-300.woff2');
@@ -62,16 +62,15 @@ const CLEAN_GROUPS = {
   RIVET: { kind: '걸그룹', kindEn: 'GIRL GROUP', stagePos: '50% 24%',
     teaserUrl: 'https://www.youtube.com/shorts/AQSesHhCqWU',
     line: '한낮 서울의 크롬과 코발트 빛으로 달리는 130 BPM 데이 레이브 4인조',
-    why: '아이스 백금발 냉미녀 카린, 칠흑 생머리 캣아이 센터 레아, 칠흑 숏 울프컷 래퍼 루이, 미드나잇 블루블랙 보브와 실버 헤드폰의 막내 보니로 구성한 걸그룹입니다. 크롬 실버와 코발트 블루, 선명한 서울 한낮 햇살 아래 네 멤버의 개성을 또렷하게 대비시킵니다.',
-    look: '크롬 실버와 코발트 블루, 화이트 유틸리티 스트리트와 130 BPM 서울 데이 레이브 무드' },
+    why: '아이스 백금발 냉미녀 리더 카린, 칠흑 생머리 캣아이 센터 레아, 칠흑 숏 울프컷 아키텍처 래퍼 루이, 칠흑 칼단발과 초크 화이트 테일러링의 비주얼 윤슬로 완성한 걸그룹입니다. 절제된 런웨이 실루엣과 크롬 실버, 코발트 블루, 선명한 서울 한낮 햇살 아래 네 멤버의 개성을 또렷하게 대비시킵니다.',
+    look: '리퀴드 실버 새틴 블루종, 딥 코발트 실크 포플린, 본디드 화이트 개버딘, 초크 화이트 울실크 테일러링' },
   NOCTIN: { kind: '보이그룹', kindEn: 'BOY GROUP', stagePos: '50% 20%',
     teaserUrl: 'https://www.youtube.com/shorts/nc0wngklxjw',
-    line: '새벽 빗속 콘크리트와 134 BPM 테크노를 입은 4인조 하이패션 보이그룹',
-    why: '웨트 칠흑 장발 리더 태혁, 애쉬 블론드 웨이브 비주얼 센터 카일, 아이스 플래티넘 크롭 퍼포머 제이든, 림리스 실버 안경 프로듀서 도하까지 베를린 언더그라운드 테크노와 절제된 하이패션 무드에 맞춰 네 멤버의 인상을 선명하게 설계했습니다.',
-    look: '매트 블랙 롱코트와 스틸 그레이, 오프화이트 테크니컬 블루종, 빗속 콘크리트 하이패션' },
+    line: '새벽 빗속 모노리스와 134 BPM 테크노를 입은 4인조 하이패션 보이그룹',
+    why: '칠흑 장발과 이중 캐시미어 롱코트의 리더 태혁, 아이스 플래티넘 숏 크롭과 초크 아이보리 카프스킨 블루종의 센터 카일, 칠흑 텍스처 컷과 슬레이트 스톰케이프 블레이저의 퍼포머 제이든, 림리스 티타늄 안경과 비대칭 드레이프 캐시미어 니트의 프로듀서 도하까지 절제된 하이엔드 테일러링으로 네 멤버의 인상을 선명하게 완성했습니다.',
+    look: '옵시디언 이중 캐시미어 롱코트, 초크 아이보리 카프스킨 블루종, 슬레이트 스톰케이프 블레이저, 비대칭 캐시미어 니트' },
 };
 const CLEAN_SOLOS = {
-  F08: { role: '전속 솔로 모델', tagline: '시크하고 맑은 칼단발 솔로 모델' },
   M07: { role: '전속 솔로 모델', tagline: '햇살처럼 밝은 혼혈 솔로 모델' },
   M08: { role: '전속 솔로 모델', tagline: '눈 밑 매력점이 돋보이는 감성 장발 솔로 모델' },
 };
@@ -232,8 +231,8 @@ for (const m of data.models) {
 }
 data.wallOrder = wallBook.order;
 data.wallFirst = wallBook.first;
-// 12-09 메인 2팀 8명 + 전속 솔로 모델 3명 = 11명 확정(OPALIN · SWELL 해체, 퇴역 5명 화면 제외):
-// (그룹 · 솔로 밖 모델의 사진 · 영상은 site/에 그대로 남아 PULSE 고객 앱 옛 방 호환을 지킨다 — 화면 자료와 공유 그림만 11명)
+// 12-15 메인 2팀 8명 + 전속 솔로 모델 2명 = 10명 확정(OPALIN · SWELL 해체, F15 보니 포함 퇴역 6명 화면 제외):
+// (그룹 · 솔로 밖 모델의 사진 · 영상은 site/에 그대로 남아 PULSE 고객 앱 옛 방 호환을 지킨다 — 화면 자료와 공유 그림만 10명)
 data.models = data.models.filter((m) => m.group || m.solo);
 const rosterOrder = [...data.groups.flatMap((g) => g.members.map((x) => x.code)), ...data.solos.map((s) => s.code)];
 const rosterRank = new Map(rosterOrder.map((code, i) => [code, i]));
@@ -412,7 +411,7 @@ const homeFiles = {
   ...Object.fromEntries(Object.entries(groupLogos).map(([rel, file]) => [rel, fs.readFileSync(file)])),
 };
 for (const [rel, buf] of Object.entries(homeFiles)) { fs.mkdirSync(path.dirname(path.join(out, rel)), { recursive: true }); fs.writeFileSync(path.join(out, rel), buf); }
-// 공유 미리보기 그림(1200×630): 대표 사진을 명단 순서로 두 줄 칸에(12-08부터 화면 명단 4팀 16명이라 8 + 8)
+// 공유 미리보기 그림(1200×630): 대표 사진을 명단 순서로 두 줄 칸에(12-15부터 화면 명단 10명이라 5 + 5)
 execFileSync('python', [path.join(here, 'make-og.py'), path.join(out, 'assets/og.jpg'), ...data.models.map((m) => path.join(out, m.hero.l || m.hero.s))], { stdio: 'inherit' });
 const ogToken = require('node:crypto').createHash('sha256').update(fs.readFileSync(path.join(out, 'assets/og.jpg'))).digest('hex').slice(0, 12);
 const desc = (template.match(/<meta name="description" content="([^"]*)">/) || [])[1] || '';

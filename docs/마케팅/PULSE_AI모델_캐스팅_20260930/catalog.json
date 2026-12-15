@@ -8,8 +8,8 @@
       "nameKo": "리벳",
       "hanja": "",
       "line": "한낮 서울의 크롬과 코발트 빛으로 달리는 130 BPM 데이 레이브 4인조",
-      "why": "아이스 백금발 냉미녀 카린, 칠흑 생머리 캣아이 센터 레아, 칠흑 숏 울프컷 래퍼 루이, 미드나잇 블루블랙 보브와 실버 헤드폰의 막내 보니로 짠 4인조 걸그룹이에요. 크롬 실버와 코발트 블루, 선명한 서울 한낮 햇살 아래 네 멤버의 결을 또렷하게 갈랐어요.",
-      "look": "크롬 실버와 코발트 블루, 화이트 유틸리티 스트리트와 130 BPM 서울 데이 레이브 무드",
+      "why": "아이스 백금발 냉미녀 리더 카린, 칠흑 생머리 캣아이 센터 레아, 칠흑 숏 울프컷 아키텍처 래퍼 루이, 칠흑 칼단발과 초크 화이트 테일러링의 비주얼 윤슬로 완성한 걸그룹이에요. 절제된 파리 런웨이 실루엣과 크롬 실버, 코발트 블루, 선명한 서울 한낮 햇살 아래 네 멤버의 개성을 또렷하게 대비시켰어요.",
+      "look": "리퀴드 실버 새틴 블루종, 딥 코발트 실크 포플린, 본디드 화이트 개버딘, 초크 화이트 울실크 테일러링",
       "members": [
         {
           "code": "F12",
@@ -30,22 +30,22 @@
           "hex": "#1E3A8A"
         },
         {
-          "code": "F15",
-          "position": "막내 · 크리에이터",
+          "code": "F08",
+          "position": "비주얼 · 리드보컬",
           "color": "코발트 리벳",
           "hex": "#2563EB"
         }
       ],
       "cuts": [
         {
-          "src": "C:/SYNK-LoRA/casting/pulse_2028_v3_20261215/group_2k/RIVET_group_169_1.png",
-          "place": "서울 화이트 스카이브리지",
-          "label": "한낮 푸른 하늘 아래 크롬과 코발트 4인 스트리트 워킹"
+          "src": "C:/SYNK-LoRA/casting/pulse_2028_luxury_20261215/group_2k/RIVET_group_169_1.png",
+          "place": "한강 백색 트래버틴 인피니티 플라자",
+          "label": "한낮 코발트 하늘과 부유 액체 크롬 조형물 앞 4인 럭셔리 에디토리얼"
         },
         {
-          "src": "C:/SYNK-LoRA/casting/pulse_2028_v3_20261215/group_2k/RIVET_group_169_2.png",
-          "place": "서울 루프탑 사운드 데크",
-          "label": "실버 스피커와 미니 DV 캠코더, 한낮 데이 레이브 크루 케미"
+          "src": "C:/SYNK-LoRA/casting/pulse_2028_luxury_20261215/group_2k/RIVET_group_169_2.png",
+          "place": "한강 부유 크롬 스카이브리지",
+          "label": "거대 크롬 구체와 알루미늄 아치 아래 4인 런웨이 워킹"
         }
       ]
     },
@@ -54,9 +54,9 @@
       "name": "NOCTIN",
       "nameKo": "녹틴",
       "hanja": "",
-      "line": "새벽 빗속 콘크리트와 134 BPM 테크노를 입은 4인조 하이패션 보이그룹",
-      "why": "웨트 칠흑 장발 리더 태혁, 애쉬 블론드 웨이브 비주얼 센터 카일, 아이스 플래티넘 크롭 퍼포머 제이든, 림리스 실버 안경 프로듀서 도하까지 베를린 언더그라운드 테크노와 절제된 하이패션 무드에 맞춰 네 얼굴과 실루엣을 선명하게 갈랐어요.",
-      "look": "매트 블랙 롱코트와 스틸 그레이, 오프화이트 테크니컬 블루종, 빗속 콘크리트 하이패션",
+      "line": "새벽 빗속 모노리스와 134 BPM 테크노를 입은 4인조 하이패션 보이그룹",
+      "why": "칠흑 장발과 이중 캐시미어 롱코트의 리더 태혁, 아이스 플래티넘 숏 크롭과 초크 아이보리 카프스킨 블루종의 센터 카일, 칠흑 텍스처 컷과 슬레이트 스톰케이프 블레이저의 퍼포머 제이든, 림리스 티타늄 안경과 비대칭 드레이프 캐시미어 니트의 프로듀서 도하까지 절제된 파리·밀라노 하이엔드 테일러링으로 네 얼굴과 실루엣을 선명하게 완성했어요.",
+      "look": "옵시디언 이중 캐시미어 롱코트, 초크 아이보리 카프스킨 블루종, 슬레이트 스톰케이프 블레이저, 비대칭 캐시미어 니트",
       "members": [
         {
           "code": "M11",
@@ -85,25 +85,19 @@
       ],
       "cuts": [
         {
-          "src": "C:/SYNK-LoRA/casting/pulse_2028_v3_20261215/group_2k/NOCTIN_group_169_1.png",
-          "place": "브루탈리스트 콘크리트 홀",
-          "label": "젖은 바닥과 모노리스 빛, 4인 하이패션 런웨이 화보"
+          "src": "C:/SYNK-LoRA/casting/pulse_2028_luxury_20261215/group_2k/NOCTIN_group_169_1.png",
+          "place": "지하 수력 댐 옵시디언 회랑",
+          "label": "공중 부양 페로플루이드 구체 앞 4인 하이엔드 런웨이 에디토리얼"
         },
         {
-          "src": "C:/SYNK-LoRA/casting/pulse_2028_v3_20261215/group_2k/NOCTIN_group_169_2.png",
-          "place": "지하 콘크리트 계단",
-          "label": "차가운 형광등 아래 네 멤버의 또렷한 실루엣 대비"
+          "src": "C:/SYNK-LoRA/casting/pulse_2028_luxury_20261215/group_2k/NOCTIN_group_169_2.png",
+          "place": "빗속 부유 모노리스 런웨이",
+          "label": "제논 빛기둥과 은빛 빗줄기 아래 4인 나이트 워킹"
         }
       ]
     }
   ],
   "solos": [
-    {
-      "code": "F08",
-      "role": "전속 솔로 모델",
-      "color": "오팔 펄 화이트",
-      "hex": "#E2E8F0"
-    },
     {
       "code": "M07",
       "role": "전속 솔로 모델",
@@ -1075,12 +1069,12 @@
     },
     "F08": {
       "set": {
-        "dir": "C:/SYNK-LoRA/casting/girlgroup_v5_20261207/세트_opalin"
+        "dir": "C:/SYNK-LoRA/casting/pulse_2028_luxury_20261215/세트_rivet_lux"
       },
       "stand": {
-        "src": "C:/SYNK-LoRA/casting/girlgroup_v5_20261207/세트_opalin/F08_fullbody.jpg",
-        "top": 160,
-        "feet": 2212
+        "src": "C:/SYNK-LoRA/casting/pulse_2028_luxury_20261215/fullbody_white/F08_yunseul_fullbody_white.png",
+        "top": 188,
+        "feet": 2395
       },
       "shotLabels": {
         "context": "햇살 카페 창가 · 라떼",
@@ -1555,12 +1549,12 @@
     },
     "F12": {
       "set": {
-        "dir": "C:/SYNK-LoRA/casting/pulse_2028_v3_20261215/세트_rivet_2028"
+        "dir": "C:/SYNK-LoRA/casting/pulse_2028_luxury_20261215/세트_rivet_lux"
       },
       "stand": {
-        "src": "C:/SYNK-LoRA/casting/pulse_2028_v3_20261215/세트_rivet_2028/F12_fullbody.jpg",
-        "top": 252,
-        "feet": 2364
+        "src": "C:/SYNK-LoRA/casting/pulse_2028_luxury_20261215/fullbody_white/F12_karin_fullbody_white.png",
+        "top": 160,
+        "feet": 2437
       },
       "shotLabels": {
         "context": "콘크리트 갤러리 · 실버 향수"
@@ -1610,12 +1604,12 @@
     },
     "F13": {
       "set": {
-        "dir": "C:/SYNK-LoRA/casting/pulse_2028_v3_20261215/세트_rivet_2028"
+        "dir": "C:/SYNK-LoRA/casting/pulse_2028_luxury_20261215/세트_rivet_lux"
       },
       "stand": {
-        "src": "C:/SYNK-LoRA/casting/pulse_2028_v3_20261215/세트_rivet_2028/F13_fullbody.jpg",
-        "top": 341,
-        "feet": 2414
+        "src": "C:/SYNK-LoRA/casting/pulse_2028_luxury_20261215/fullbody_white/F13_rea_fullbody_white.png",
+        "top": 175,
+        "feet": 2440
       },
       "shotLabels": {
         "context": "서울 루프탑 · 데이 레이브 무드"
@@ -1666,12 +1660,12 @@
     },
     "F14": {
       "set": {
-        "dir": "C:/SYNK-LoRA/casting/pulse_2028_v3_20261215/세트_rivet_2028"
+        "dir": "C:/SYNK-LoRA/casting/pulse_2028_luxury_20261215/세트_rivet_lux"
       },
       "stand": {
-        "src": "C:/SYNK-LoRA/casting/pulse_2028_v3_20261215/세트_rivet_2028/F14_fullbody.jpg",
-        "top": 221,
-        "feet": 2422
+        "src": "C:/SYNK-LoRA/casting/pulse_2028_luxury_20261215/fullbody_white/F14_rui_fullbody_white.png",
+        "top": 260,
+        "feet": 2381
       },
       "shotLabels": {
         "context": "서울 스케이트 플라자 · 실버 캔"
@@ -1778,12 +1772,12 @@
     },
     "M11": {
       "set": {
-        "dir": "C:/SYNK-LoRA/casting/pulse_2028_v3_20261215/세트_noctin_2028"
+        "dir": "C:/SYNK-LoRA/casting/pulse_2028_luxury_20261215/세트_noctin_lux"
       },
       "stand": {
-        "src": "C:/SYNK-LoRA/casting/pulse_2028_v3_20261215/세트_noctin_2028/M11_fullbody.jpg",
-        "top": 283,
-        "feet": 2449
+        "src": "C:/SYNK-LoRA/casting/pulse_2028_luxury_20261215/fullbody_white/M11_taehyuk_fullbody_white.png",
+        "top": 249,
+        "feet": 2416
       },
       "shotLabels": {
         "context": "블루아워 콘크리트 테라스 · 크리스탈 글라스"
@@ -1833,12 +1827,12 @@
     },
     "M12": {
       "set": {
-        "dir": "C:/SYNK-LoRA/casting/pulse_2028_v3_20261215/세트_noctin_2028"
+        "dir": "C:/SYNK-LoRA/casting/pulse_2028_luxury_20261215/세트_noctin_lux"
       },
       "stand": {
-        "src": "C:/SYNK-LoRA/casting/pulse_2028_v3_20261215/세트_noctin_2028/M12_fullbody.jpg",
-        "top": 344,
-        "feet": 2395
+        "src": "C:/SYNK-LoRA/casting/pulse_2028_luxury_20261215/fullbody_white/M12_kyle_fullbody_white.png",
+        "top": 131,
+        "feet": 2450
       },
       "shotLabels": {
         "context": "블루아워 석조 미술관 · 유리 향수병"
@@ -1860,19 +1854,19 @@
       "face": [
         {
           "label": "눈",
-          "text": "따뜻한 앰버 헤이즐 눈동자에 깊고 입체적인 눈매예요."
+          "text": "가로로 가늘고 날카롭게 올라간 무쌍 눈매에 정돈된 밝은 눈썹이 강렬해요."
         },
         {
           "label": "얼굴선",
-          "text": "조각처럼 선명한 콧대와 입체적인 골격, 작은 실버 귀걸이가 포인트예요."
+          "text": "조각처럼 날렵한 광대와 턱선, 작은 실버 이어커프가 포인트예요."
         },
         {
           "label": "피부",
-          "text": "맑고 매끈한 피부예요. 수염 없이 깔끔해요."
+          "text": "매끈하고 정돈된 맑은 피부예요. 수염 없이 깔끔해요."
         },
         {
           "label": "머리",
-          "text": "애쉬 베이지 샴페인 블론드 가르마 웨이브예요. 부드러운 결이 이마 양옆으로 흘러요."
+          "text": "짧게 다듬은 아이스 플래티넘 버즈 숏 크롭이에요. 단정한 두상과 날렵한 윤곽을 살려요."
         }
       ],
       "bodyNote": "183cm로 가늘고 길게 뻗은 런웨이 모델 체형이에요. 스틸 그레이 크롭 블레이저와 아이보리 실크 셔츠, 롱코트에서 선이 돋보여요.",
@@ -1889,12 +1883,12 @@
     },
     "M13": {
       "set": {
-        "dir": "C:/SYNK-LoRA/casting/pulse_2028_v3_20261215/세트_noctin_2028"
+        "dir": "C:/SYNK-LoRA/casting/pulse_2028_luxury_20261215/세트_noctin_lux"
       },
       "stand": {
-        "src": "C:/SYNK-LoRA/casting/pulse_2028_v3_20261215/세트_noctin_2028/M13_fullbody.jpg",
-        "top": 294,
-        "feet": 2392
+        "src": "C:/SYNK-LoRA/casting/pulse_2028_luxury_20261215/fullbody_white/M13_jayden_fullbody_white.png",
+        "top": 305,
+        "feet": 2338
       },
       "shotLabels": {
         "context": "블루아워 콘크리트 벽면 · 무선 오디오"
@@ -1915,19 +1909,19 @@
       "face": [
         {
           "label": "눈",
-          "text": "가로로 가늘고 날카롭게 올라간 무쌍 눈매예요."
+          "text": "깊고 선명한 눈매에 차분한 카리스마가 배어 있어요."
         },
         {
           "label": "얼굴선",
-          "text": "광대와 턱선이 조각처럼 날렵하고, 귀에 실버 이어커프가 있어요."
+          "text": "곧은 콧대와 각이 선명한 턱선, 입체적인 골격이 하이패션 테일러링과 잘 어울려요."
         },
         {
           "label": "피부",
-          "text": "매끈하고 정돈된 피부예요. 수염 없이 깔끔해요."
+          "text": "맑고 자연스러운 피부 결이에요. 수염 없이 깔끔해요."
         },
         {
           "label": "머리",
-          "text": "짧게 다듬은 아이스 플래티넘 텍스처 크롭이에요. 밝게 톤을 맞춘 눈썹이 개성을 살려요."
+          "text": "자연스럽게 층을 낸 칠흑 텍스처 숏컷이에요. 이마 라인이 은은하게 비쳐요."
         }
       ],
       "bodyNote": "179cm로 군살 없이 날렵한 퍼포머 체형이에요. 오프화이트 테크니컬 크롭 블루종과 블랙 카고, 차콜 트렌치에서 실루엣이 또렷하게 살아요.",
@@ -1944,12 +1938,12 @@
     },
     "M14": {
       "set": {
-        "dir": "C:/SYNK-LoRA/casting/pulse_2028_v3_20261215/세트_noctin_2028"
+        "dir": "C:/SYNK-LoRA/casting/pulse_2028_luxury_20261215/세트_noctin_lux"
       },
       "stand": {
-        "src": "C:/SYNK-LoRA/casting/pulse_2028_v3_20261215/세트_noctin_2028/M14_fullbody.jpg",
-        "top": 272,
-        "feet": 2429
+        "src": "C:/SYNK-LoRA/casting/pulse_2028_luxury_20261215/fullbody_white/M14_doha_fullbody_white.png",
+        "top": 162,
+        "feet": 2437
       },
       "shotLabels": {
         "context": "콘크리트 스튜디오 · 아날로그 모듈러 신스"

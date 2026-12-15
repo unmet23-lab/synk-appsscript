@@ -1,5 +1,5 @@
 {
-  "버전": "v6-2028-Av3",
+  "버전": "v7-2028-luxury",
   "작성일": "2026-12-15",
   "코드": "F12",
   "키": "F12",
@@ -10,18 +10,18 @@
     "함께": [
       "F13",
       "F14",
-      "F15"
+      "F08"
     ],
     "포지션": "리더 · 비주얼 · 퍼포머",
     "멤버_색": "아이스 플래티넘",
     "기준": "docs/마케팅/PULSE_AI모델_캐스팅_20260930/아이돌_그룹콘셉트_20261102.md"
   },
   "틀": "v5 걸그룹 개편 기본 명세서 + 「바뀌면_안되는_것」 + 「그룹」. 데이터셋 · LoRA 칸은 학습 전이라 없다(학습하면 spec_lora.py가 더한다).",
-  "콘셉트": "RIVET(리벳) 리더 · 비주얼 · 퍼포머 — 아이스 백금발과 크롬 실버의 데이 레이브 냉미녀 리더 — 5:5 가르마 아이스 플래티넘 백금발 긴 직모 · 림리스 틴티드 선글라스",
+  "콘셉트": "RIVET(리벳) 리더 · 비주얼 · 퍼포머 — 아이스 백금발과 리퀴드 실버 새틴 블루종의 데이 레이브 리더",
   "기준파일": {
-    "대표사진": "C:/SYNK-LoRA/casting/pulse_2028_v3_20261215/hero_2k/F12_karin_hero.png",
-    "전신": "C:/SYNK-LoRA/casting/pulse_2028_v3_20261215/세트_rivet_2028/F12_fullbody.jpg",
-    "세트_폴더": "C:/SYNK-LoRA/casting/pulse_2028_v3_20261215/세트_rivet_2028"
+    "대표사진": "C:/SYNK-LoRA/casting/pulse_2028_luxury_20261215/hero_2k/F12_karin_lux_hero.png",
+    "전신": "C:/SYNK-LoRA/casting/pulse_2028_luxury_20261215/fullbody_white/F12_karin_fullbody_white.png",
+    "세트_폴더": "C:/SYNK-LoRA/casting/pulse_2028_luxury_20261215/세트_rivet_lux"
   },
   "바뀌면_안되는_것": {
     "지킬_특징": [
@@ -44,7 +44,7 @@
     "측정_전신기준": {
       "도구": "C:/SYNK-LoRA/tools/measure/measure_body.py",
       "측정일": "2026-12-15",
-      "측정사진": "C:/SYNK-LoRA/casting/pulse_2028_v3_20261215/세트_rivet_2028/F12_fullbody.jpg (정수리 252 · 발바닥 2364)",
+      "측정사진": "C:/SYNK-LoRA/casting/pulse_2028_luxury_20261215/fullbody_white/F12_karin_fullbody_white.png (정수리 160 · 발바닥 2437)",
       "등신_머리카락포함": 7.36,
       "어깨_얼굴폭_비": 2.51,
       "다리비율_골반관절에서바닥": 0.521,

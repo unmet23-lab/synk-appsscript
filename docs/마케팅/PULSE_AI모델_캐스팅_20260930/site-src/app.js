@@ -160,12 +160,12 @@
   const soloModels = () => D.models.filter((m) => m.solo);
   const groupTagOf = (m) => { const g = groupOf(m.group); return g ? g.name : ''; };
   const RETIRED_NAMES = EN
-    ? { F09: 'Serin', F10: 'Mia', F11: 'Soi', M09: 'Jaeyoon', M10: 'Yuchan' }
-    : { F09: '세린', F10: '미아', F11: '소이', M09: '재윤', M10: '유찬' };
+    ? { F09: 'Serin', F10: 'Mia', F11: 'Soi', F15: 'Bonnie', M09: 'Jaeyoon', M10: 'Yuchan' }
+    : { F09: '세린', F10: '미아', F11: '소이', F15: '보니', M09: '재윤', M10: '유찬' };
   const formatMissing = (codes) => codes.map((c) => (RETIRED_NAMES[c] ? `${c} ${RETIRED_NAMES[c]}` : c)).join(', ');
   let shownDroppedPkg = [];
   function cleanState() {
-    // 화면 명단(2팀 8명 + 솔로 3명) 밖의 옛 코드는 담은 모델에서 거른다. 빠진 코드는 #pkg 안내 전까지 저장값에 유지한다.
+    // 화면 명단(2팀 8명 + 솔로 2명) 밖의 옛 코드는 담은 모델에서 거른다. 빠진 코드는 #pkg 안내 전까지 저장값에 유지한다.
     const rawPkg = (Array.isArray(state.pkg) ? state.pkg : []).filter((c, i, a) => a.indexOf(c) === i);
     const prevDropped = (Array.isArray(state.droppedPkg) ? state.droppedPkg : []).filter((c) => typeof c === 'string' && !byCode(c));
     const removed = rawPkg.filter((c) => !byCode(c));
@@ -613,7 +613,7 @@
       $('#memo', el).addEventListener('input', (e) => { selOf(m.code).memo = e.target.value; save(); });
     } else {
       const peers = g ? teamMembers(g) : soloModels();
-      const peerLabel = g ? E(tx('luTeam', '같은 팀 4명')) : E(tx('luSolo', '솔로 모델 3명'));
+      const peerLabel = g ? E(tx('luTeam', '같은 팀 4명')) : E(tx('luSolo', '솔로 모델 2명'));
       const drawMbLu = () => {
         const list = vw.lu === 'all' ? D.models : peers;
         const box = $('#mb-lu', el);
@@ -1708,7 +1708,7 @@
       if (groupOf(id)) return show('roster', { team: id });
       if (id === 'OPALIN' || id === 'SWELL') {
         show('roster', { anchor: 'solo' });
-        toast(tx('toastDisbandedSolo', 'OPALIN과 SWELL은 전속 솔로 모델(윤슬, 노아, 시우)로 개편되었습니다.'));
+        toast(tx('toastDisbandedSolo', 'OPALIN과 SWELL은 재편되어 윤슬은 RIVET에 합류했고, 노아와 시우가 전속 솔로 모델로 활동합니다.'));
         return;
       }
       return show('roster');

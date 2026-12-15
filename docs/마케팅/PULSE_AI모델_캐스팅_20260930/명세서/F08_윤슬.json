@@ -1,28 +1,28 @@
 {
-  "버전": "v5",
-  "작성일": "2026-12-08",
+  "버전": "v7-2028-luxury",
+  "작성일": "2026-12-15",
   "코드": "F08",
   "키": "F08",
   "이름": "윤슬",
   "그룹": {
-    "이름": "OPALIN(오팔린)",
-    "팀": "걸그룹(넷) · 1호",
+    "이름": "RIVET(리벳)",
+    "팀": "걸그룹(넷) · 2028 정본",
     "함께": [
-      "F09",
-      "F10",
-      "F11"
+      "F12",
+      "F13",
+      "F14"
     ],
-    "포지션": "리더 · 리드보컬",
-    "멤버_색": "오팔 펄 화이트",
-    "기준": "docs/마케팅/PULSE_AI모델_캐스팅_20260930/아이돌_그룹콘셉트_20261102.md"
+    "포지션": "비주얼 · 리드보컬",
+    "멤버_색": "코발트 리벳",
+    "기준": "docs/마케팅/PULSE_AI모델_캐스팅_20260930/아티스트11인_캐릭터바이블.md"
   },
   "틀": "v5 걸그룹 개편 기본 명세서 + 「바뀌면_안되는_것」 + 「그룹」. 데이터셋 · LoRA 칸은 학습 전이라 없다(학습하면 spec_lora.py가 더한다).",
-  "콘셉트": "OPALIN(오팔린) 리더 · 리드보컬 — 시크하고 맑은 칼단발 리더 — 칠흑 턱선 칼단발 + 성긴 시스루 앞머리, 왼쪽 귀 뒤로, 멤버 색 오팔 펄 화이트",
+  "콘셉트": "RIVET(리벳) 비주얼 · 리드보컬 — 칠흑 칼단발과 초크 화이트 울실크 테일러링의 리벳 비주얼",
   "기준파일": {
-    "대표사진": "C:/SYNK-LoRA/casting/girlgroup_v5_20261207/hero_2k/F08_yunseul_hero_1.png",
-    "전신": "C:/SYNK-LoRA/casting/girlgroup_v5_20261207/세트_opalin/F08_fullbody.jpg",
+    "대표사진": "C:/SYNK-LoRA/casting/pulse_2028_luxury_20261215/hero_2k/F08_yunseul_lux_hero.png",
+    "전신": "C:/SYNK-LoRA/casting/pulse_2028_luxury_20261215/fullbody_white/F08_yunseul_fullbody_white.png",
     "세트_한장표": "C:/SYNK-LoRA/casting/girlgroup_v5_20261207/세트_opalin/_F08_판.jpg",
-    "세트_폴더": "C:/SYNK-LoRA/casting/girlgroup_v5_20261207/세트_opalin"
+    "세트_폴더": "C:/SYNK-LoRA/casting/pulse_2028_luxury_20261215/세트_rivet_lux"
   },
   "바뀌면_안되는_것": {
     "지킬_특징": [
@@ -44,8 +44,8 @@
     },
     "측정_전신기준": {
       "도구": "C:/SYNK-LoRA/tools/measure/measure_body.py",
-      "측정일": "2026-12-08",
-      "측정사진": "C:/SYNK-LoRA/casting/girlgroup_v5_20261207/세트_opalin/F08_fullbody.jpg (정수리 160 · 발바닥 2212)",
+      "측정일": "2026-12-15",
+      "측정사진": "C:/SYNK-LoRA/casting/pulse_2028_luxury_20261215/fullbody_white/F08_yunseul_fullbody_white.png (정수리 188 · 발바닥 2395)",
       "등신_머리카락포함": 6.56,
       "어깨_얼굴폭_비": 2.21,
       "다리비율_골반관절에서바닥": 0.504,

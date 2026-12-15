@@ -1,5 +1,5 @@
 {
-  "버전": "v6-2028-Av3",
+  "버전": "v7-2028-luxury",
   "작성일": "2026-12-15",
   "코드": "F13",
   "키": "F13",
@@ -10,18 +10,18 @@
     "함께": [
       "F12",
       "F14",
-      "F15"
+      "F08"
     ],
     "포지션": "메인보컬 · 센터",
     "멤버_색": "옵시디언 블랙",
     "기준": "docs/마케팅/PULSE_AI모델_캐스팅_20260930/아이돌_그룹콘셉트_20261102.md"
   },
   "틀": "v5 걸그룹 개편 기본 명세서 + 「바뀌면_안되는_것」 + 「그룹」. 데이터셋 · LoRA 칸은 학습 전이라 없다(학습하면 spec_lora.py가 더한다).",
-  "콘셉트": "RIVET(리벳) 메인보컬 · 센터 — 칠흑 생머리와 캣아이의 130 BPM 데이 레이브 센터 — 5:5 칠흑 긴 생머리 · 왼쪽 눈 아래 작은 매력점",
+  "콘셉트": "RIVET(리벳) 메인보컬 · 센터 — 칠흑 생머리와 딥 코발트 실크 포플린 테일러링의 데이 레이브 센터",
   "기준파일": {
-    "대표사진": "C:/SYNK-LoRA/casting/pulse_2028_v3_20261215/hero_2k/F13_rea_hero.png",
-    "전신": "C:/SYNK-LoRA/casting/pulse_2028_v3_20261215/세트_rivet_2028/F13_fullbody.jpg",
-    "세트_폴더": "C:/SYNK-LoRA/casting/pulse_2028_v3_20261215/세트_rivet_2028"
+    "대표사진": "C:/SYNK-LoRA/casting/pulse_2028_luxury_20261215/hero_2k/F13_rea_lux_hero.png",
+    "전신": "C:/SYNK-LoRA/casting/pulse_2028_luxury_20261215/fullbody_white/F13_rea_fullbody_white.png",
+    "세트_폴더": "C:/SYNK-LoRA/casting/pulse_2028_luxury_20261215/세트_rivet_lux"
   },
   "바뀌면_안되는_것": {
     "지킬_특징": [
@@ -44,7 +44,7 @@
     "측정_전신기준": {
       "도구": "C:/SYNK-LoRA/tools/measure/measure_body.py",
       "측정일": "2026-12-15",
-      "측정사진": "C:/SYNK-LoRA/casting/pulse_2028_v3_20261215/세트_rivet_2028/F13_fullbody.jpg (정수리 341 · 발바닥 2414)",
+      "측정사진": "C:/SYNK-LoRA/casting/pulse_2028_luxury_20261215/fullbody_white/F13_rea_fullbody_white.png (정수리 175 · 발바닥 2440)",
       "등신_머리카락포함": 7.09,
       "어깨_얼굴폭_비": 2.41,
       "다리비율_골반관절에서바닥": 0.519,

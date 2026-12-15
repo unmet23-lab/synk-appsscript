@@ -51,7 +51,7 @@ test('거르기는 고른 조건만 보고, 업종·키 구간도 거른다', ()
   assert.deepEqual(L.filterModels(models, { industry: 'sports' }).map((m) => m.code), ['F11', 'M09', 'F14'], '재윤이 스포츠의 남자 자리');
   assert.deepEqual(L.filterModels(models, { industry: 'travel' }).map((m) => m.code), ['F08', 'F10', 'M07', 'F13', 'M12'], '「여행」 · 「항공」 · 「라이프스타일」 문구');
   assert.deepEqual(L.filterModels(models, { height: '180cm대' }).map((m) => m.code).sort(), ['M03', 'M07', 'M08', 'M11', 'M12'], '유호 180 · 노아 183 · 시우 181 · 태혁 185 · 카일 183');
-  assert.deepEqual(L.filterModels(models, { group: 'RIVET' }).map((m) => m.code), ['F12', 'F13', 'F14', 'F15'], '그룹 거르기(12-08 RIVET)');
+  assert.deepEqual(L.filterModels(models, { group: 'RIVET' }).map((m) => m.code), ['F08', 'F12', 'F13', 'F14'], '그룹 거르기(12-15 RIVET — 윤슬 편입, 보니 퇴역. 차례는 명단 순서)');
   assert.deepEqual(L.filterModels(models, { group: 'RIVET', height: '170cm대' }).map((m) => m.code), ['F12'], 'RIVET 카린 172cm');
   assert.deepEqual(L.filterModels(models, { group: 'NOCTIN' }).map((m) => m.code), ['M11', 'M12', 'M13', 'M14'], '그룹 거르기(12-08 NOCTIN)');
   assert.deepEqual(L.filterModels(models, { group: 'NOCTIN', height: '170cm대' }).map((m) => m.code), ['M13', 'M14'], 'NOCTIN 제이든 179 · 도하 178');
@@ -254,7 +254,7 @@ test('문의 글: 고른 모델·헤어·메모, 손댄 브리프만, 함께 비
 
 test('같은 성별 안에서의 위치와 조사', () => {
   const r = L.rankAmong(models, byCode('F10'), (m) => m.height);
-  // 12-09 현역 여자 여덟 명 F08~F11(164 · 169 · 167 · 161) + RIVET(172 · 169 · 166 · 161) — 가장 작은 키는 소이 · 보니 161, 가장 큰 키는 카린 172
+  // 명단의 여자 여덟 명(퇴역 포함) F08~F11(164 · 169 · 167 · 161) + F12~F15(172 · 169 · 166 · 161) — 가장 작은 키는 소이 · 보니 161, 가장 큰 키는 카린 172
   assert.deepEqual([r.min, r.max, r.count, r.lowest], [161, 172, 8, false], '여자 여덟 명 가운데 미아는 가장 작지 않다');
   const e = L.rankAmong(models, byCode('F11'), (m) => m.height);
   assert.deepEqual([e.min, e.count, e.lowest], [161, 8, true], '소이 161cm가 가장 작다');
@@ -300,11 +300,12 @@ test('명단의 모든 모델에 명세서(몸 비율·색)와 얼굴 기준·�
   }
 });
 
-// 12-09 메인 2팀(RIVET · NOCTIN 8명) + 전속 솔로 모델 3인(F08 윤슬 · M07 노아 · M08 시우) 확정(OPALIN · SWELL 해체, 퇴역 5명 제외)
-test('그룹과 솔로: 그룹은 RIVET · NOCTIN 2팀, 솔로는 F08 · M07 · M08 3인이며 겹치지 않는다', () => {
+// 12-15 메인 2팀(RIVET F12 · F13 · F14 · F08, NOCTIN M11~M14) + 전속 솔로 모델 2인(M07 노아 · M08 시우) = 10명 확정(F15 보니 포함 퇴역 6명 제외)
+test('그룹과 솔로: 그룹은 RIVET · NOCTIN 2팀, 솔로는 M07 · M08 2인이며 겹치지 않는다', () => {
   const fs = require('node:fs');
   const groups = catalog.groups || [];
   assert.deepEqual(groups.map((g) => g.id), ['RIVET', 'NOCTIN']);
+  assert.deepEqual(groups.map((g) => g.members.map((m) => m.code)), [['F12', 'F13', 'F14', 'F08'], ['M11', 'M12', 'M13', 'M14']]);
   const seen = new Set();
   for (const g of groups) {
     assert.match(g.id, /^[A-Z][A-Z0-9]{2,}$/, `${g.id}: 주소에 「-」가 들어가면 #g-… 를 나눌 때 깨진다`);
@@ -324,7 +325,7 @@ test('그룹과 솔로: 그룹은 RIVET · NOCTIN 2팀, 솔로는 F08 · M07 · 
     }
   }
   const solos = catalog.solos || [];
-  assert.deepEqual(solos.map((s) => s.code), ['F08', 'M07', 'M08']);
+  assert.deepEqual(solos.map((s) => s.code), ['M07', 'M08']);
   for (const s of solos) {
     assert.ok(byCode(s.code), `${s.code} 솔로는 명단에 있다`);
     assert.ok(!seen.has(s.code), `${s.code} 솔로는 그룹과 겹치지 않는다`); seen.add(s.code);
@@ -332,7 +333,8 @@ test('그룹과 솔로: 그룹은 RIVET · NOCTIN 2팀, 솔로는 F08 · M07 · 
     assert.ok(s.role && s.color, `${s.code} 역할 · 색 이름`);
     assert.equal(byCode(s.code).ageBand, '20대', `${s.code} 성인`);
   }
-  for (const retired of ['F09', 'F10', 'F11', 'M09', 'M10']) assert.ok(!seen.has(retired), `${retired} 퇴역 모델은 활성 그룹·솔로에 없다`);
+  assert.equal(seen.size, 10, '현역 10명');
+  for (const retired of ['F09', 'F10', 'F11', 'F15', 'M09', 'M10']) assert.ok(!seen.has(retired), `${retired} 퇴역 모델은 활성 그룹·솔로에 없다`);
   const app = fs.readFileSync(path.join(dir, 'site-src', 'app.js'), 'utf8'), build = fs.readFileSync(path.join(dir, 'build-site.cjs'), 'utf8');
   // 12-09 개편: 구판 주소 #g-<id>는 활성 팀이면 그 팀으로, 해체된 OPALIN · SWELL이면 솔로 모델 구역(#solo)으로 연다
   assert.match(app, /h\.match\(\/\^g-\(\.\+\)\$\/\)/, '#g-<id> 주소를 읽는다');

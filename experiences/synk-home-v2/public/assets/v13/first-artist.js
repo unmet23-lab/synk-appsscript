@@ -73,7 +73,7 @@
               { key: "Karin", name: "Karin", role: "Leader · Visual · Performer" },
               { key: "Rea", name: "Rea", role: "Main Vocal · Center" },
               { key: "Rui", name: "Rui", role: "Main Rapper · Main Dancer" },
-              { key: "Bonnie", name: "Bonnie", role: "Youngest · Creator" }
+              { key: "Yunseul", name: "Yunseul", role: "Visual · Lead Vocal" }
             ],
             episodes: [
               {
@@ -97,7 +97,7 @@
                     dialogue: "Leave it, I'll handle it. Hallway's clear, and my jacket stays right here."
                   },
                   {
-                    memberKey: "Bonnie",
+                    memberKey: "Yunseul",
                     action: "Waves a vinyl sleeve decorated with an old comedy meme sticker, eyes sparkling by the doorway.",
                     dialogue: "Wait a second! Opening the reel with this comedy face would be hilarious! Oh right—should we record the rain at the door too?"
                   }
@@ -110,7 +110,7 @@
                 lines: [
                   {
                     memberKey: "Karin",
-                    action: "Lets a faint smile slip at Bonnie's comedy sticker, then presses the hand warmers and throat drops from the amp into the wet staff member's hands.",
+                    action: "Lets a faint smile slip at Yunseul's comedy sticker, then presses the hand warmers and throat drops from the amp into the wet staff member's hands.",
                     dialogue: "Never mind the smile—warm your hands first. We'll eat something hot and wrap for tonight."
                   },
                   {
@@ -124,7 +124,7 @@
                     dialogue: "Oh, nice and clear. Keep the jacket on—let's head right in."
                   },
                   {
-                    memberKey: "Bonnie",
+                    memberKey: "Yunseul",
                     action: "Hugs the vinyl sleeve close while capturing the sound of the rain and Karin's fleeting smile on her phone.",
                     dialogue: "Oh right! Your smile just now plus the rain sound makes the warmest opening shot ever! That's totally our hook, isn't it?"
                   }
@@ -266,7 +266,7 @@
               { key: "Karin", name: "카린", role: "리더 · 비주얼 · 퍼포머" },
               { key: "Rea", name: "레아", role: "메인보컬 · 센터" },
               { key: "Rui", name: "루이", role: "메인래퍼 · 메인댄서" },
-              { key: "Bonnie", name: "보니", role: "막내 · 크리에이터" }
+              { key: "Yunseul", name: "윤슬", role: "비주얼 · 리드보컬" }
             ],
             episodes: [
               {
@@ -290,7 +290,7 @@
                     dialogue: "됐어, 내가 할게. 복도 길 터 뒀고 겉옷은 여기 둘게."
                   },
                   {
-                    memberKey: "Bonnie",
+                    memberKey: "Yunseul",
                     action: "옛날 코미디 짤 스티커가 붙은 바이닐 봉투를 흔들며 현관 문턱에서 눈을 반짝인다.",
                     dialogue: "잠깐만요! 이 코미디 짤 표정으로 릴스 시작하면 진짜 웃기겠다! 아 맞다, 현관에서 빗소리도 같이 넣을까요?"
                   }
@@ -303,7 +303,7 @@
                 lines: [
                   {
                     memberKey: "Karin",
-                    action: "보니가 들이민 코미디 짤 스티커에 입꼬리가 살짝 올라가더니, 아까 꺼내 둔 핫팩과 목캔디를 스태프 손에 꼭 쥐여 준다.",
+                    action: "윤슬이 들이민 코미디 짤 스티커에 입꼬리가 살짝 올라가더니, 아까 꺼내 둔 핫팩과 목캔디를 스태프 손에 꼭 쥐여 준다.",
                     dialogue: "웃는 건 됐고, 손부터 녹이죠. 따끈한 야식 먹고 오늘 일정 마무리합니다."
                   },
                   {
@@ -317,7 +317,7 @@
                     dialogue: "오, 길 안 막히네. 겉옷 걸치고 그냥 들어가자."
                   },
                   {
-                    memberKey: "Bonnie",
+                    memberKey: "Yunseul",
                     action: "바이닐 봉투를 품에 꼭 안은 채 빗소리와 카린의 짧은 미소를 휴대폰 카메라로 놓치지 않고 담는다.",
                     dialogue: "아 맞다! 방금 언니 웃은 거랑 빗소리를 합치면 릴스 첫 장면이 진짜 따뜻하겠어요! 이거 완전 킬링 훅 맞죠?"
                   }
