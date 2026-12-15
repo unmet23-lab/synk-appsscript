@@ -169,6 +169,28 @@ function readOriginals(rep) {
   return { read, total, missed: total - read };
 }
 
+function normPreference(it, inFollowup = false) {
+  if (inFollowup || !it || isTestMail(it) || isFollowupDone(it)) return '';
+  const v = it.preference;
+  return v === 'high' || v === 'low' || v === 'normal' ? v : '';
+}
+
+function readWeek(rep) {
+  const w = rep?.week;
+  if (!w || typeof w !== 'object' || Array.isArray(w)) return null;
+  const keys = ['inquiries', 'replies', 'quotes', 'overdue', 'chase'];
+  for (const k of keys) {
+    if (typeof w[k] !== 'number' || !Number.isSafeInteger(w[k]) || w[k] < 0) return null;
+  }
+  return {
+    inquiries: w.inquiries,
+    replies: w.replies,
+    quotes: w.quotes,
+    overdue: w.overdue,
+    chase: w.chase
+  };
+}
+
 function tallyItems(items) {
   let urgent = 0;
   let need = 0;
@@ -332,13 +354,13 @@ export function mailBriefParts(K, sc) {
     const leadSay = hasTargetConn
       ? `${pLabel}${connTarget.address ? ` (${connTarget.address})` : ''} 메일함을 다시 연결할까요?`
       : `${pLabel} 메일함을 새로 연결할까요?`;
-    const stateSay = hasSavedFollowups
+    const stateSay = hasSavedFollowups || (Boolean(rep) && !sc.briefUnreadable)
       ? ''
       : ' 현재 메일 보고를 불러올 수 없어 저장된 업무 기록을 확인할 수 없습니다.';
     const connText = el(
       'p',
       'ar-brief-cleartext',
-      `${leadSay}${stateSay} 메일함을 다시 연결하거나 새 메일함을 추가하면 저장된 보고서와 정기 보고 예약, 치프 할 일, 완료한 일이 모두 초기화됩니다. 기록은 같은 메일 연결을 유지하는 동안에만 남습니다.`
+      `${leadSay}${stateSay} 메일함을 다시 연결하거나 새 메일함을 추가하면 저장된 보고서와 정기 보고 예약, 치프 할 일, 완료한 일이 모두 초기화됩니다. 기록은 같은 메일 연결을 유지하는 동안에만 남습니다. 발신자 설정도 함께 지워집니다.`
     );
     connText.style.overflowWrap = 'anywhere';
     connText.style.wordBreak = 'break-all';
@@ -363,7 +385,7 @@ export function mailBriefParts(K, sc) {
     const discText = el(
       'p',
       'ar-brief-cleartext',
-      `${pLabel}${discTarget.address ? ` (${discTarget.address})` : ''} 연결을 해제할까요? 연결을 해제하면 저장된 보고서와 정기 보고 예약이 초기화됩니다. 치프 할 일과 완료 기록도 함께 지워집니다.`
+      `${pLabel}${discTarget.address ? ` (${discTarget.address})` : ''} 연결을 해제할까요? 연결을 해제하면 저장된 보고서와 정기 보고 예약이 초기화됩니다. 치프 할 일과 완료 기록도 함께 지워집니다. 발신자 설정도 함께 지워집니다.`
     );
     discText.style.overflowWrap = 'anywhere';
     discText.style.wordBreak = 'break-all';
@@ -381,7 +403,7 @@ export function mailBriefParts(K, sc) {
     const clearBox = el('div', 'ar-brief-clearbox');
     clearBox.setAttribute('role', 'region');
     clearBox.setAttribute('aria-label', '기록 지우기 확인');
-    clearBox.append(el('p', 'ar-brief-cleartext', '저장된 보고서와 정기 보고 설정을 모두 지울까요?'));
+    clearBox.append(el('p', 'ar-brief-cleartext', '저장된 보고서와 정기 보고 설정을 모두 지울까요? 발신자 설정도 함께 지워집니다.'));
     const clearActs = el('div', 'ar-brief-clearacts');
     clearActs.append(
       btn('지우기', 'ar-brief-clear', 'yes', 'oss-ghost ar-brief-danger', busy),
@@ -527,6 +549,75 @@ export function mailBriefParts(K, sc) {
   }
   metaBox.append(sumDl);
   sec.append(metaBox);
+
+  const week = readWeek(rep);
+  const weekHolder = sc && typeof sc.briefWeek === 'object' && sc.briefWeek ? sc.briefWeek : readWeek;
+  let weekMem = weekHolder._weekMem;
+  if (!weekMem) {
+    weekMem = { key: '', open: false, el: null };
+    try { Object.defineProperty(weekHolder, '_weekMem', { value: weekMem, configurable: true }); } catch {}
+  }
+  if (week) {
+    const isWeekOpen = d => Boolean(d && (typeof d.open === 'boolean' ? d.open : (typeof d.hasAttribute === 'function' && d.hasAttribute('open'))));
+    const stamp = [
+      rep.id, rep.reportId, rep.generatedAt, rep.createdAt,
+      rep.scannedAt, rep.checkedAt, rep.ranAt, rep.at, rep.when, rep.time, rep.timestamp
+    ].map(v => (v == null ? '' : String(v).trim())).filter(Boolean).join('|');
+    const ids = Array.isArray(rep.items)
+      ? rep.items.map(i => String(i?.id ?? '')).sort().join('\x1f')
+      : '';
+    const wk = !stamp && !ids ? [week.inquiries, week.replies, week.quotes, week.overdue, week.chase].join(',') : '';
+    const scope = String(sc?.briefWeekScope ?? sc?.departmentId ?? '');
+    const rKey = [scope, stamp, String(rep.query ?? ''), String(rep.summary ?? ''), ids, wk].join('\x1e');
+    if (weekMem.key === rKey) {
+      if (weekMem.el) weekMem.open = isWeekOpen(weekMem.el);
+    } else {
+      weekMem.key = rKey;
+      weekMem.open = false;
+    }
+    const weekBox = el('details', 'ar-brief-week');
+    if (weekMem.open) {
+      weekBox.setAttribute('open', '');
+      weekBox.open = true;
+    }
+    weekMem.el = weekBox;
+    if (typeof weekBox.addEventListener === 'function') {
+      weekBox.addEventListener('toggle', () => {
+        if (weekMem.el === weekBox && weekMem.key === rKey) weekMem.open = isWeekOpen(weekBox);
+      });
+    }
+    const weekSum = el('summary', 'ar-brief-weeksum', '주간 결산');
+    weekSum.style.cursor = 'pointer';
+    const weekDl = el('dl', 'ar-sumrow ar-brief-sumrow');
+    weekDl.style.marginTop = '8px';
+    const weekEntries = [
+      ['문의 대화', week.inquiries, ''],
+      ['답장 필요', week.replies, week.replies > 0 ? 'is-need' : ''],
+      ['진행 중인 견적', week.quotes, week.quotes > 0 ? 'is-need' : ''],
+      ['기한 지난 대화', week.overdue, week.overdue > 0 ? 'is-urgent' : ''],
+      ['후속 연락', week.chase, week.chase > 0 ? 'is-wait' : '']
+    ];
+    for (const [label, cnt, tone] of weekEntries) {
+      const cell = el('div', 'ar-brief-stat' + (tone ? ' ' + tone : ''));
+      cell.append(el('dt', '', label));
+      const dd = el('dd', '');
+      dd.append(num(cnt + '건'));
+      cell.append(dd);
+      weekDl.append(cell);
+    }
+    const weekNote = el(
+      'p',
+      'ar-brief-privacy',
+      '다섯 항목 모두 대화 단위입니다. 최근 7일 동안 받은 문의와 남은 일을 대화별로 세며, 한 대화에 같은 항목의 일이 두 건이어도 한 번만 셉니다. 대화 하나가 여러 항목에 들어갈 수 있습니다. 현재 보고에 나온 최근 7일의 대화만 세며 옛 보고에서 넘어온 치프 할 일은 제외합니다.'
+    );
+    weekNote.style.margin = '6px 0 0';
+    weekBox.append(weekSum, weekDl, weekNote);
+    sec.append(weekBox);
+  } else {
+    weekMem.key = '';
+    weekMem.open = false;
+    weekMem.el = null;
+  }
 
   /* 원문 확인 또는 구버전 미리보기 기반 요약 및 일부 조회 안내 */
   const issues = Array.isArray(rep.issues) ? rep.issues.map(s => String(s || '').trim()).filter(Boolean) : [];
@@ -692,6 +783,10 @@ export function mailBriefParts(K, sc) {
     for (const stText of rowBadges) {
       const tone = isFollowupFilter && isFollowupDone(it) ? '' : statusTone(stText);
       topLine.append(el('span', ('ar-brief-st ' + tone).trim(), stText));
+    }
+    const rowPref = normPreference(it, isFollowupFilter);
+    if (rowPref === 'high' || rowPref === 'low') {
+      topLine.append(el('span', 'ar-brief-cat ar-brief-prefbadge', rowPref === 'high' ? '중요' : '덜 중요'));
     }
     const clientText = !isTestMail(it) ? normClient(it?.client) : '';
     const partyText = String(it?.party || '').trim();
@@ -865,6 +960,66 @@ export function mailBriefParts(K, sc) {
         el('p', 'ar-brief-privacy', '이 PC에서 작성한 초안입니다. 원문을 확인한 뒤 직접 보내세요.')
       );
       detail.append(draftBox);
+    }
+
+    const activePref = normPreference(active, isFollowupFilter);
+    if (activePref) {
+      const prefBox = el('div', 'ar-brief-pref');
+      prefBox.setAttribute('role', 'group');
+      prefBox.setAttribute('aria-label', '이 발신자의 메일');
+      prefBox.style.marginTop = '12px';
+      prefBox.style.maxWidth = '100%';
+      prefBox.append(el('strong', 'ar-brief-kicker', '이 발신자의 메일'));
+      const prefLabel = activePref === 'high' ? '중요' : activePref === 'low' ? '덜 중요' : '기본값';
+      const prefState = el('p', 'ar-brief-prefstate', `현재 설정은 ${prefLabel}입니다.`);
+      prefState.setAttribute('role', 'status');
+      prefState.style.margin = '4px 0 0';
+      prefState.style.overflowWrap = 'break-word';
+      const prefActs = el('div', 'ar-brief-prefacts');
+      prefActs.style.display = 'flex';
+      prefActs.style.flexWrap = 'wrap';
+      prefActs.style.gap = '6px';
+      prefActs.style.marginTop = '6px';
+      prefActs.style.maxWidth = '100%';
+      const prefOpts = [
+        ['중요', 'ar-brief-high', 'high'],
+        ['덜 중요', 'ar-brief-low', 'low'],
+        ['기본값', 'ar-brief-normal', 'normal']
+      ];
+      for (const [label, actName, level] of prefOpts) {
+        const isOn = activePref === level;
+        const pBtn = btn(
+          label,
+          actName,
+          active.id ?? '',
+          'oss-ghost' + (isOn ? ' is-active' : ''),
+          false
+        );
+        if (!active.id || busy) pBtn.setAttribute('aria-disabled', 'true');
+        pBtn.setAttribute('aria-pressed', isOn ? 'true' : 'false');
+        pBtn.style.boxSizing = 'border-box';
+        pBtn.style.maxWidth = '100%';
+        if (isOn) {
+          pBtn.style.backgroundImage = 'none';
+          pBtn.style.backgroundColor = '#111827';
+          pBtn.style.backgroundColor = 'CanvasText';
+          pBtn.style.color = '#ffffff';
+          pBtn.style.color = 'Canvas';
+          pBtn.style.borderColor = '#111827';
+          pBtn.style.borderColor = 'CanvasText';
+          pBtn.style.fontWeight = '700';
+          pBtn.style.boxShadow = 'none';
+        }
+        prefActs.append(pBtn);
+      }
+      const prefNote = el(
+        'p',
+        'ar-brief-privacy',
+        '같은 발신자의 메일 순서에 반영합니다. 긴급한 일이나 답장할 일은 그대로 표시합니다.'
+      );
+      prefNote.style.margin = '6px 0 0';
+      prefBox.append(prefState, prefActs, prefNote);
+      detail.append(prefBox);
     }
 
     const canDraft = !only && !isFollowupFilter && !isTestMail(active) && !!active.canDraft;

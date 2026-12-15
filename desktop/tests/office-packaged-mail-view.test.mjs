@@ -269,3 +269,28 @@ test('보류 태그가 들어온 할 일은 검토 문안을 보여주지 않고
   host.replaceChildren(...mailBriefParts(kit,dev));
   assert.doesNotMatch(host.textContent,/긴급 메일을 확인/);
 });
+
+test('할 일이 없어도 보고서가 있는 회사 계정을 바꾸기 전에 발신자 설정 삭제를 확인한다',async t=>{
+  const {room,calls,brief}=await panel(t);
+  brief.report={at:1,items:[],followups:[]};
+  Object.assign(brief.providers[1],{connected:false,address:''});
+  await room.reload();
+  const connect=arg=>room.handle({act:'ar-brief-connect',arg});
+  await connect('gmail');assert.deepEqual(calls,[]);
+  await connect('no');await connect('yes:gmail');assert.deepEqual(calls,[]);
+  await connect('outlook');assert.deepEqual(calls,[]);
+  await connect('yes:outlook');
+  assert.deepEqual(calls,[['connect','outlook']]);
+});
+
+test('발신자 설정은 선택한 행의 id와 단계만 넘기고 저장 후 조회 실패를 구별한다',async t=>{
+  const {room,calls,brief,state}=await panel(t);
+  const id='11111111-2222-4333-8444-555555555555';
+  brief.report={at:1,items:[{id,status:'답장 필요',preference:'normal',subject:'납기 문의'}],followups:[]};
+  await room.reload();
+  state.fail=true;
+  await room.handle({act:'ar-brief-low',arg:id});
+  assert.deepEqual(calls,[['mail-brief-priority',{id,level:'low'}]]);
+  const sc=room.scene(null,{deptName:'운영부'});
+  assert.match(sc.briefNotice,/저장.*(갱신|다시 |불러|새로)/);
+});
