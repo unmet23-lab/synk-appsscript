@@ -3281,7 +3281,7 @@
     {
       "id": "S410",
       "file": "tests/cortex-wave4-lex-ledger-net.test.mjs",
-      "name": "Wave 4 Rust enforces refs, RPC whitelist, session hash and no replay after spawn",
+      "name": "Wave 4 Rust enforces refs, RPC whitelist, internal trace and no replay after spawn",
       "group": "CORTEX 구문 분석과 원장 전송",
       "route": "local",
       "profile": "default"

@@ -29,12 +29,79 @@ test('솔리오 미추적 파일과 강제 실행 경로는 로컬의 고정된 
     'runtime and development errors are retained once in order with and without an extra Git root',
   ]);
   assert.ok(rows.every(row => row.file === 'tests/cortex-wave3b-workspace-and-scan.test.mjs' && row.route === 'local' && row.profile === 'default'));
-  const file = rows[0].file;
-  const source = fs.readFileSync(path.join(root, file), 'utf8');
-  const names = [...source.matchAll(/^test\((['"])(.+?)\1,\s*native\s*,/gm)].map(m => m[2]);
-  const registered = new Set(selected.filter(row => row.file === file && row.profile === 'default').map(row => row.name));
+  const names = nativeTestNames(rows[0].file);
   assert.ok(rows.every(row => names.includes(row.name)), '솔리오 검사 이름은 실제 네이티브 시험과 일치해야 한다');
-  assert.deepEqual(names.filter(name => !registered.has(name)), [], '네이티브 검사가 추가되거나 이름이 바뀌면 로컬 실행 목록도 함께 갱신한다');
+});
+function nativeTestNames(file, source = fs.readFileSync(path.join(root, file), 'utf8')) {
+  const program = require('acorn').parse(source, { ecmaVersion: 'latest', sourceType: 'module' });
+  const names = [];
+  function usesNative(option) {
+    if (option?.type === 'Identifier') return ['native', 'gateNative', 'radioNative'].includes(option.name);
+    return option?.type === 'ObjectExpression' &&
+      option.properties.some(p => p.type === 'SpreadElement' && usesNative(p.argument));
+  }
+  // Read string expressions and constant for-of values without running the test module.
+  function titleOf(node, bindings) {
+    if (node?.type === 'Literal' && typeof node.value === 'string') return node.value;
+    if (node?.type === 'Identifier' && bindings.has(node.name)) return bindings.get(node.name);
+    if (node?.type === 'TemplateLiteral') {
+      return node.expressions.reduce((s, expr, i) => s + titleOf(expr, bindings) + node.quasis[i + 1].value.cooked, node.quasis[0].value.cooked);
+    }
+    if (node?.type === 'BinaryExpression' && node.operator === '+') return titleOf(node.left, bindings) + titleOf(node.right, bindings);
+    assert.fail(file + '에서 네이티브 시험 이름을 확인할 수 없다. ' + node?.start);
+  }
+  function visit(node, bindings) {
+    if (!node?.type) return;
+    if (node.type === 'CallExpression' && ['test', 'it'].includes(node.callee.name) && usesNative(node.arguments[1])) {
+      names.push(titleOf(node.arguments[0], bindings));
+    }
+    // WAL recovery has two pairs of engines and three crash points (S381–S386).
+    if (node.type === 'ForOfStatement' && node.left.kind === 'const' && node.right.type === 'ArrayExpression') {
+      const pattern = node.left.declarations[0].id;
+      const keys = pattern.type === 'ArrayPattern' ? pattern.elements : [pattern];
+      const tuples = node.right.elements.map(e => pattern.type === 'ArrayPattern' ? e?.elements : [e]);
+      if (keys.every(k => k?.type === 'Identifier') && tuples.length > 0 &&
+          tuples.every(t => t?.length === keys.length && t.every(e => typeof e?.value === 'string'))) {
+        for (const tuple of tuples) {
+          const next = new Map(bindings);
+          keys.forEach((key, i) => next.set(key.name, tuple[i].value));
+          visit(node.body, next);
+        }
+        return;
+      }
+    }
+    for (const child of Object.values(node)) {
+      if (Array.isArray(child)) child.forEach(item => visit(item, bindings));
+      else if (typeof child === 'object') visit(child, bindings);
+    }
+  }
+  visit(program, new Map());
+  return names;
+}
+test('네이티브 시험은 중첩된 선언과 옵션 펼치기도 읽고 알 수 없는 이름은 알린다', () => {
+  const source = [
+    "await test(\n `a'b`, native, fn);",
+    "test('left' + 'right', { ...gateNative, timeout: 100 }, fn);",
+    "describe('group', () => { test(\"radio\", radioNative, fn); });",
+    "for (const [a, b] of [['x', 'y']]) for (const n of ['1', '2']) test(a + b + n, native, fn);",
+    "// test('comment', native, fn);",
+  ].join('\n');
+  assert.deepEqual(nativeTestNames('fixture', source), ["a'b", 'leftright', 'radio', 'xy1', 'xy2']);
+  assert.throws(() => nativeTestNames('fixture', 'test(variable, native, fn);'), /fixture/);
+});
+test('코텍스 네이티브 시험이 추가되거나 이름이 바뀌면 로컬 실행 목록도 함께 갱신한다', () => {
+  // S365 only checks the Windows platform and has no native option.
+  const files = /^tests\/cortex-wave.*\.test\.mjs$/;
+  const expected = selected.filter(row => row.profile === 'default' && files.test(row.file) && row.id !== 'S365')
+    .map(row => row.file + ': ' + row.name);
+  const found = [];
+  for (const name of fs.readdirSync(path.join(root, 'tests'))) {
+    const file = 'tests/' + name;
+    if (!files.test(file)) continue;
+    for (const title of nativeTestNames(file)) found.push(file + ': ' + title);
+  }
+  assert.ok(expected.length > 0, '코텍스의 로컬 네이티브 시험이 있어야 한다');
+  assert.deepEqual(found.sort(), expected.sort(), '코텍스 시험 원문과 로컬 등록 목록의 파일 및 이름이 일치해야 한다');
 });
 test('한국어 주문 캡처는 실제 Windows 인식기가 있는 로컬에서 검사한다', () => {
   const ocr = manifest.cases.find(row => row.id === 'S451');
