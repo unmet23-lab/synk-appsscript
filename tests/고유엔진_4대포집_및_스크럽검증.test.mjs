@@ -12,7 +12,7 @@ import { createSyntheticPhase0Study, evaluatePhase0Study } from '../packages/mot
 import { L1문법선필터, 포집현지어판정 } from '../tools/lib/현지어선검사.js';
 import { 대조하기 } from '../tools/현지어대조.js';
 import { tier4Reader } from '../tools/lib/tier4-read.mjs';
-import { example, extractionSql } from '../tools/결정론리허설.mjs';
+import { example, extractionSql, multiEngineExtractionSql } from '../tools/결정론리허설.mjs';
 import { 적재 } from '../tools/SHIFT적재분류.js';
 import { main as autonomy } from '../tools/오리진자율엔진.mjs';
 import capture from '../tools/lib/고유학습포집.js';
@@ -27,6 +27,11 @@ import * as weekly from '../tools/고유엔진주간증류.mjs';
 import { inspectCanonicalPayload, inspectRawTextFragment, runScrubVerification, main as scrub } from '../tools/원장스크럽검증.mjs';
 
 const sha = text => createHash('sha256').update(text, 'utf8').digest('hex');
+function privateTraceId(seed, row) {
+  const payload = { t: row.taskSignature, l: row.executionLayer, p: row.provider,
+    s: row.stateSnapshot, c: row.candidateActions, a: row.chosenAction };
+  return capture.deterministicUuid('trace:' + seed + ':p=' + sha(JSON.stringify(payload)).slice(0, 16));
+}
 const day = '2026-12-12';
 const scoreTool = fileURLToPath(new URL('../tools/모티프선검증포집.mjs', import.meta.url));
 const segment = /^seg-\d+-\d+\.jsonl$/;
@@ -227,12 +232,12 @@ test('실전 판정 여섯 종류는 스풀에 원문 없이 남고 모두 내�
   const final = byTask['taste.final_check.verdict'];
   assert.deepEqual(final.stateSnapshot, { brand: 'synkbrief', bundleDigest: sha(mediaPath), videoCount: 1, mediaDigest: sha(sha('video')) });
   assert.deepEqual(final.chosenAction, { verdict: 'minor_defect', defectCount: 1, hasIndependentReview: true });
-  assert.equal(final.trace_id, capture.deterministicUuid('trace:final_check:' + mediaPath + ':' + sha('video') + ':작은 흠'));
+  assert.equal(final.trace_id, privateTraceId('final_check:' + mediaPath + ':' + sha('video') + ':작은 흠', final));
   const aesthetic = byTask['taste.blind_aesthetic.verdict'];
   assert.equal(aesthetic.provider, 'opus-blind-eye');
   assert.deepEqual(aesthetic.chosenAction, { verdict: 'reject', shipAsIsCount: 1, fixThenShipCount: 1, rejectCount: 1 });
   assert.deepEqual(aesthetic.stateSnapshot, { targetDigest: sha(mediaPath), eye: 'opus', itemCount: 3, pairCount: 1, repeatedWeaknessCount: 1 });
-  assert.equal(aesthetic.trace_id, capture.deterministicUuid('trace:blind_aesthetic:opus:' + mediaPath + ':' + sha('frame')));
+  assert.equal(aesthetic.trace_id, privateTraceId('blind_aesthetic:opus:' + mediaPath + ':' + sha('frame'), aesthetic));
   const preflight = byTask['guard.comprehension.preflight'];
   assert.deepEqual(preflight.stateSnapshot, { cardDigest: sha(cardId), structured: false, enforce: true,
     existenceMilli: 1000, verificationMilli: 500, clarityMilli: 0, forbiddenCount: 1 });
@@ -247,7 +252,7 @@ test('실전 판정 여섯 종류는 스풀에 원문 없이 남고 모두 내�
     const key = 'instagram:private-account:' + inbox[i].externalId;
     assert.deepEqual(row.stateSnapshot, { commentDigest: sha(key), platform: 'instagram', persona: 'yuhobuilds', isChildReply: false });
     assert.equal(row.provider, 'internal-comment-rule');
-    assert.equal(row.trace_id, capture.deterministicUuid('trace:sns_comment:' + key + (i ? ':escalated:3' : ':ignored:3')));
+    assert.equal(row.trace_id, privateTraceId('sns_comment:' + key + (i ? ':escalated:3' : ':ignored:3'), row));
   }
   for (const row of rows) {
     assert.match(row.seed, /^[0-9a-f]{64}$/);
@@ -273,6 +278,42 @@ test('실전 판정 여섯 종류는 스풀에 원문 없이 남고 모두 내�
     assert.deepEqual(e.taskSignatures, Object.fromEntries(tasks.map(s => [s, 1])));
     assert.deepEqual([e.eligibleSamples, e.wouldQuarantine, e.taskSignatures.unregistered ?? 0], [tasks.length, 0, 0]);
   }
+});
+
+test('같은 판정의 재전송과 상태나 결과가 바뀐 재평가를 구분한다', async t => {
+  const { spoolDir, records } = fixture(t);
+  const trace = { seed: 'private-case', taskSignature: 'guard.test_weakening.verdict',
+    stateSnapshot: { findingCount: 1 }, candidateActions: ['clean', 'weakened'], chosenAction: { verdict: 'clean' } };
+  for (const change of [{}, { candidateActions: ['clean', null, 'clean', 'weakened'] },
+    { stateSnapshot: { findingCount: 2 } }, { chosenAction: { verdict: 'weakened' } }, { strictIdentitySeed: true }]) {
+    await capture.capturePrivateDecision(() => ({ ...trace, ...change }), spoolDir);
+  }
+  const ids = records().map(r => r.trace_id);
+  assert.equal(ids[0], ids[1]);
+  assert.equal(new Set(ids).size, 4);
+  assert.equal(ids[4], capture.deterministicUuid('trace:private-case'));
+});
+
+test('미추적 시험의 경로 없이 약화 종류와 개수를 지문에 반영하고 댓글 자유 코드를 버린다', async t => {
+  const { dir, spoolDir, records, read } = fixture(t);
+  fs.mkdirSync(path.join(dir, 'tests'));
+  for (const [name, mark] of [['hiddenA', 'skip'], ['hiddenB', 'skip'], ['hiddenB', 'only']]) {
+    const file = 'tests/' + name + '.js';
+    fs.writeFileSync(path.join(dir, file), `test.${mark}('hiddenTest', () => {})`);
+    const r = inspectTestWeakening({ workDir: dir, spoolDir,
+      spawnSyncImpl: (_, args) => ({ status: 0, stdout: args.includes('ls-files') ? file + '\0' : '' }) });
+    assert.equal(r.findings.length, 1);
+    await capture.flushLearningCaptures();
+  }
+  const [a, b, c] = records().map(r => r.stateSnapshot.diffDigest);
+  assert.equal(a, b);
+  assert.notEqual(b, c);
+  for (const status of ['escalated', 'hold']) {
+    await comments.포집댓글판정('test', {}, {}, { status, category: 'hiddenCategory', reason: 'hiddenReason' }, {}, spoolDir);
+  }
+  assert.equal(records()[3].chosenAction.category, 'other');
+  assert.equal(records()[4].chosenAction.reasonCode, 'other');
+  assert.doesNotMatch(read(), /hidden/);
 });
 
 test('c22 내부 변환의 역할과 태그 한도, JS와 Rust가 보내는 RPC 경로와 본문 바이트가 일치한다', async t => {
@@ -342,17 +383,29 @@ test('c22 내부 변환의 역할과 태그 한도, JS와 Rust가 보내는 RPC 
   const repo = fileURLToPath(new URL('../', import.meta.url));
   const args = ['ledger-drain', '--stdio-json'];
   // 핀이 갱신되기 전에도 현재 작업본을 대조한다. require 모드만 봉인된 실행 파일을 고집한다.
-  const pinned = process.env.SYNK_CORTEX_NATIVE === 'require';
-  const pin = pinned && verifyPinnedBinary();
-  if (pinned) assert.ok(pin.available, pin.reason);
+  const required = process.env.SYNK_CORTEX_NATIVE === 'require';
+  const pin = verifyPinnedBinary();
+  if (required) assert.ok(pin.available, pin.reason);
+  const hasCargoWorkspace = fs.existsSync(path.join(repo, 'tools', 'Cargo.toml')) &&
+    fs.existsSync(path.join(repo, 'tools', 'cortex-native', 'crates', 'cortex-cli', 'Cargo.toml'));
+  const cargoMissing = !hasCargoWorkspace || spawnSync('cargo', ['--version'], { windowsHide: true }).error?.code === 'ENOENT';
+  const pinned = required || (pin.available && cargoMissing);
+  if (!pinned && cargoMissing) return t.skip('희소 사본 또는 cargo 미설치 환경에 봉인 실행 파일이 없음');
   const child = spawn(pinned ? pin.binPath : 'cargo', pinned ? args :
     ['run', '--locked', '--quiet', '--release', '--manifest-path', 'tools/Cargo.toml', '--bin', 'synk-cortex', '--', ...args],
     { cwd: repo, windowsHide: true, timeout: 300000 });
   let stdout = '', stderr = '';
   child.stdout.setEncoding('utf8').on('data', chunk => { stdout += chunk; });
   child.stderr.setEncoding('utf8').on('data', chunk => { stderr += chunk; });
+  let spawnError, inputError;
+  child.once('error', e => { spawnError = e; });
+  child.stdin.once('error', e => { inputError = e; });
+  const closed = new Promise(resolve => child.once('close', resolve));
   child.stdin.end(JSON.stringify(request) + '\n');
-  const [code] = await once(child, 'close');
+  const code = await closed;
+  if (!required && !pin.available && spawnError?.code === 'ENOENT') return t.skip('cargo와 설치된 실행 파일이 없음');
+  assert.ifError(spawnError);
+  assert.ifError(inputError);
   assert.equal(code, 0, stderr || stdout);
   const response = JSON.parse(stdout);
   assert.equal(response.ok, true, response.error);
@@ -807,10 +860,11 @@ test('실전 스크럽 뒤 같은 읽기 전용 API로 정본 시그니처와 �
   const { dir } = fixture(t);
   const env = { SUPABASE_URL: 'https://qiwxeddwwnzkwalpsuty.supabase.co',
     SUPABASE_SERVICE_ROLE_KEY: 'private-service', SUPABASE_ACCESS_TOKEN: 'private-access' };
-  for (const failure of [0, 2, 3]) {
+  for (const failure of [0, 2, 3, 4]) {
     const logs = [], queries = [];
     let applied = false;
-    const code = await scrub(['--json'], { root: dir, homeDir: dir, env, log: x => logs.push(x),
+    const manifestPath = path.join(dir, 'manifest-' + failure), packPath = path.join(dir, 'pack-' + failure);
+    const code = await scrub(['--json'], { root: dir, homeDir: dir, env, manifestPath, packPath, log: x => logs.push(x),
       fetchImpl: async (url, init) => {
         if (!url.startsWith('https://api.supabase.com/')) {
           await new Promise(resolve => setImmediate(resolve));
@@ -826,18 +880,24 @@ test('실전 스크럽 뒤 같은 읽기 전용 API로 정본 시그니처와 �
           ['motif.origin_autonomy.cycle', 2], ['guard.review.p0_resolved', 3],
           ['taste.unknown', 200], ['ops.weekly_refinery', 300], [sensitive[0], 400],
         ].map(([task_signature, verified_count]) => ({ task_signature, verified_count })));
+        if (queries.length === 4) return Response.json([{ observations: Array.from({ length: 100 }, (_, i) => ({ ...example()[0], epoch: i + 1 })) }]);
         return Response.json([{ observations: [...example(), { raw: sensitive[0] }], scrubbed: '123', human: 12 }]);
       } });
     assert.equal(code, 0);
-    assert.equal(queries.length, failure || 3);
+    assert.equal(queries.length, failure || 4);
     for (const [i, [, readonly, auth, after]] of queries.entries()) assert.deepEqual([readonly, auth, after], [true, 'Bearer private-access', i > 0]);
     assert.match(queries[1][0], /privacy_scrub_status = 'SCRUBBED_VERIFIED' AND actor_scope = 'SYSTEM_INTERNAL' AND synk_user_id IS NULL\s+GROUP BY task_signature/);
-    if (queries.length === 3) assert.equal(queries[2][0], extractionSql);
+    assert.match(queries[1][0], /model_provider_id is distinct from 'synk-sovereign'/i, 'NULL 공급자도 누적 집계에 포함');
+    if (queries.length >= 3) assert.equal(queries[2][0], extractionSql);
+    if (queries.length === 4) assert.equal(queries[3][0], multiEngineExtractionSql);
+    assert.equal(fs.existsSync(manifestPath), !failure);
+    if (!failure) assert.equal(JSON.parse(fs.readFileSync(packPath)).rules.length, 1);
     const result = JSON.parse(logs[0]);
     assert.equal(result.verified, 1);
-    assert.deepEqual(result.ledger, failure ? undefined : {
+    assert.deepEqual(result.ledger, failure === 2 || failure === 3 ? undefined : {
       verifiedByEngine: { 'SYNK-Taste-1': 101, 'SYNK-Fluency-1': 17, 'SYNK-Motif-Policy-1': 2, 'SYNK-Guard-1': 3 },
-      rehearsal: { status: 'REHEARSAL_ONLY', eligible: 12, skipped: 1, candidateRules: 1, canaryCount: 1, scrubbedTraces: 123, humanDiffs: 12 },
+      rehearsal: { status: 'REHEARSAL_ONLY', eligible: failure ? 12 : 100, skipped: failure ? 1 : 0, candidateRules: 1, canaryCount: 1, scrubbedTraces: 123, humanDiffs: 12,
+        ...(!failure ? { graduatedRules: 1, activeEngines: 1 } : {}) },
     });
     for (const text of [dir, sensitive[0], 'photo', 'private-access', 'private-service']) assert.ok(!logs[0].includes(text));
   }

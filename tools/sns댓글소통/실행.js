@@ -623,6 +623,15 @@ function 기본알림(env) {
 
 // ───────── 실행 ─────────
 
+const 포집범주 = new Set([...Object.keys(카테고리글), ...검증.SPAM_TYPES, 'general', 'spam_ad', 'none']);
+const 포집사유 = new Set([
+  ...포집상태, 'ok', 'self_comment', 'empty_or_spam', 'model_skip', 'spam_protected_not_spam',
+  'content_truncated', 'older_than_window', 'low_confidence', 'unverified_language', 'unverified_comment_language',
+  'invalid_output', 'invalid_decision', 'name_transliteration_mismatch', 'pii_in_comment', 'child_reply_quality',
+  'quality_failed_twice', 'multilingual_name_auto', 'mongolian_name_auto', 'mongolian_date_auto', 'korean_birthday_name_auto',
+]);
+const 포집코드 = (목록, 값) => 목록.has(값) ? 값 : 'other';
+
 function 포집댓글판정(key, row, persona, fields, pre, spoolDir) {
   return 고유학습포집.capturePrivateDecision(() => {
     const { safeAsciiToken } = 고유학습포집;
@@ -643,10 +652,10 @@ function 포집댓글판정(key, row, persona, fields, pre, spoolDir) {
         : ['auto_reply', 'deterministic_name_or_date', 'hold_review', 'ignore'],
       chosenAction: safety ? {
         verdict: status === 'escalated' ? 'escalated' : status === 'spam_deleted' ? 'spam_deleted' : 'spam_suspect',
-        category: safeAsciiToken(fields.category || fields.spamType || 'general'), urgent: fields.urgent === true,
+        category: 포집코드(포집범주, fields.category || fields.spamType || 'general'), urgent: fields.urgent === true,
       } : {
         verdict: deterministic ? 'deterministic_name_or_date' : status === 'sent' ? 'auto_reply' : status === 'hold' ? 'hold_review' : 'ignore',
-        reasonCode: safeAsciiToken(reason || status),
+        reasonCode: 포집코드(포집사유, reason || status),
       },
       seed: `sns_comment:${key}:${status}:${row.revision ?? 0}`,
     };
@@ -1498,4 +1507,4 @@ async function main(argv = process.argv.slice(2)) {
 
 if (require.main === module) main().then((code) => { process.exitCode = code; });
 
-module.exports = { parseArgs, run, main, 원장읽기, 원장쓰기, 카드글, keyOf, keyHashOf, authorKeyOf, 대댓글자격, 이름안내답글인가, 기본상태폴더, STATE_SCHEMA, NAME_EXPORT_SCHEMA, 몽골이름문구, 몽골이름답글시도, 몽골날짜답글시도, 이름답글시도, 이름후보내보내기, 이름후보목록, 이름게시물인가, 한국이름게시물인가, 날짜게시물인가 };
+module.exports = { parseArgs, run, main, 포집댓글판정, 원장읽기, 원장쓰기, 카드글, keyOf, keyHashOf, authorKeyOf, 대댓글자격, 이름안내답글인가, 기본상태폴더, STATE_SCHEMA, NAME_EXPORT_SCHEMA, 몽골이름문구, 몽골이름답글시도, 몽골날짜답글시도, 이름답글시도, 이름후보내보내기, 이름후보목록, 이름게시물인가, 한국이름게시물인가, 날짜게시물인가 };

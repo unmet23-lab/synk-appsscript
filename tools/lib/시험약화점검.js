@@ -280,7 +280,10 @@ function inspectTestWeakening({ workDir, baseRef = 'origin/master', env = proces
     }
     const findings = [...analyzeDiff(out), ...untracked.findings];
     capturePrivateDecision(() => {
-      const diffDigest = sha256Hex(out);
+      const counts = new Map();
+      for (const { kind } of untracked.findings) counts.set(kind, (counts.get(kind) ?? 0) + 1);
+      const summary = [...counts].sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0);
+      const diffDigest = sha256Hex(summary.length ? out + '\0' + JSON.stringify(summary) : out);
       return {
         source: 'test_weakening_guard', businessUnit: 'CORE_OPS', taskSignature: 'guard.test_weakening.verdict',
         executionLayer: 'L0_CODE', provider: 'internal-test-weakening-guard',
@@ -288,7 +291,7 @@ function inspectTestWeakening({ workDir, baseRef = 'origin/master', env = proces
         candidateActions: ['clean', 'weakened'],
         chosenAction: {
           verdict: findings.length ? 'weakened' : 'clean',
-          kinds: [...new Set(findings.map(f => f.kind).filter(k => /^[a-z_]{1,32}$/.test(k)))],
+          kinds: [...new Set(findings.map(f => f.kind).filter(k => /^[a-z_]{1,32}$/.test(k)))].sort(),
         },
         seed: `test_weakening:${diffDigest}:${findings.length}:${truncated ? '1' : '0'}`,
       };

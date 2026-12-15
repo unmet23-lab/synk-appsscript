@@ -291,6 +291,23 @@ test('A partial group rolls back in reverse and preserves edits made after publi
     else assert.equal(fs.readFileSync(file, 'utf8'), 'before');
   }
   assert.equal(wal.recoverOrRollbackWal(f).code, 5);
+
+  const f72 = fixture(t, 72);
+  const originals = f72.entries.map((entry, i) => {
+    const bytes = Buffer.from([0, i, 255, 13, 10]);
+    fs.writeFileSync(path.join(f72.repoRoot, entry.rel), bytes);
+    entry.baseStartHash = sha(bytes);
+    return bytes;
+  });
+  assert.throws(() => wal.commitWithWal({ ...f72, __testCrashAfter: 'STEP2_ISOLATED:40' }), { code: crashCode });
+  // All 72 targets must be isolated before publication, including the unlogged tail.
+  for (const { rel } of f72.entries) assert.equal(fs.existsSync(path.join(f72.repoRoot, rel)), false, rel);
+  const result = wal.recoverOrRollbackWal(f72);
+  assert.equal(result.code, 0, JSON.stringify(result));
+  assert.equal(result.items.length, f72.entries.length);
+  for (const [i, { rel }] of f72.entries.entries()) {
+    assert.deepEqual(fs.readFileSync(path.join(f72.repoRoot, rel)), originals[i], rel);
+  }
 });
 
 test('Native WAL with PowerShell unavailable measures real single-file and batch wall time', native, t => {

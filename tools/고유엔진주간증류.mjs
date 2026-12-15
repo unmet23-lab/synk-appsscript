@@ -305,11 +305,13 @@ export function purgeEnv(env, homeDir) {
 
 const SCRUB_ENV_NAMES = [
   'SYNK_SUPABASE_URL', 'SYNK_SUPABASE_SERVICE_ROLE_KEY', 'SUPABASE_URL', 'SUPABASE_SERVICE_ROLE_KEY',
+  'SYNK_SOVEREIGN_MANIFEST_PATH', 'SYNK_SOVEREIGN_PACK_PATH',
   'SUPABASE_ACCESS_TOKEN', 'SYNK_SUPABASE_ALLOWED_REFS', 'DRAMA_PILOT_PROJECT_REF', 'SUPABASE_PROJECT_REF',
 ];
 function scrubEnv(env, homeDir) {
   const src = env ?? process.env;
   const e = purgeEnv(src, homeDir);
+  if (process.env.NODE_TEST_CONTEXT) e.NODE_TEST_CONTEXT = process.env.NODE_TEST_CONTEXT;
   for (const k of SCRUB_ENV_NAMES) if (src[k] !== undefined) e[k] = src[k];
   return e;
 }
@@ -359,6 +361,12 @@ function sanitizeLedger(ledger) {
   if (object(rehearsal) && ['REHEARSAL_ONLY', 'NO_CANDIDATE'].includes(rehearsal.status) &&
       REHEARSAL_COUNTS.every(k => ledgerCount(rehearsal[k]))) {
     snapshot.rehearsal = { status: rehearsal.status, ...Object.fromEntries(REHEARSAL_COUNTS.map(k => [k, rehearsal[k]])) };
+    // 구판 자식의 집계도 유지한다. 두 새 칸은 함께 검증한 정수만 받는다.
+    if (ledgerCount(rehearsal.graduatedRules) && ledgerCount(rehearsal.activeEngines) &&
+        rehearsal.activeEngines <= Math.min(ENGINES.length, rehearsal.graduatedRules)) {
+      snapshot.rehearsal.graduatedRules = rehearsal.graduatedRules;
+      snapshot.rehearsal.activeEngines = rehearsal.activeEngines;
+    }
   }
   return snapshot;
 }
@@ -368,7 +376,7 @@ function scrubStep({ dryRun, env, homeDir, run = runNodeTool }) {
   const summary = { ran: false, ok: true, verified: 0, excluded: 0, skippedReason: null };
   if (dryRun) return { ...summary, skippedReason: 'dry_run' };
   try {
-    // RPC와 후속 원장 집계까지 같은 자식에서 마친다.
+    // 스크럽 자식이 같은 읽기 전용 연결로 네 엔진을 리허설하고 정책과 매니페스트를 한 번만 발행한다.
     const r = run(SCRUB_TOOL, ['--json'], { env: scrubEnv(env, homeDir), timeoutMs: 240_000 });
     const ok = r.code === 0 && !r.timedOut && !r.spawnError && r.json?.ok === true;
     if (ok && r.json.skipped === true) {

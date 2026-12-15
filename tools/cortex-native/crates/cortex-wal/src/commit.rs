@@ -270,7 +270,12 @@ fn publish(
 fn import(manifest: &Manifest, journal: &mut Journal<'_>) -> io::Result<Vec<Option<String>>> {
     let mut parents = Parents::default();
     let mut signatures = Vec::with_capacity(manifest.entries.len());
-    let width = if manifest.entries.len() < 8 { 1 } else { 16 };
+    // Amortize phase flushes over a full preparation batch.
+    let width = match manifest.entries.len() {
+        0..8 => 1,
+        64.. => 128,
+        _ => 16,
+    };
     for batch in manifest.entries.chunks(width) {
         journal.phase(batch.iter().map(|m| {
             if m.op == "CREATE" {

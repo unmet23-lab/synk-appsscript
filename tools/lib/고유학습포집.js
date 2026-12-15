@@ -163,7 +163,20 @@ function capturePrivateDecision(build, spoolDir) {
     if (target.skip) return Promise.resolve(target.skip);
     const trace = build();
     if (!trace) return Promise.resolve({ ok: true, skipped: true });
-    return captureDecisionTrace({ ...trace, privateSeed: true, spoolDir: target.spoolDir });
+    if (!trace.seed) return Promise.resolve({ ok: false, reason: 'MISSING_SEED' });
+    // 재평가는 별도 사건으로 남기되, 포집 시각이나 태그만 바뀐 재전송은 같은 UUID를 쓴다.
+    const payloadKey = JSON.stringify({
+      t: signatureSlug(trace.taskSignature),
+      l: String(trace.executionLayer || 'L2_LLM'),
+      p: String(trace.provider || 'internal-review-capture'),
+      s: asObject(trace.stateSnapshot),
+      c: candidateList(trace.candidateActions),
+      a: asObject(trace.chosenAction),
+    });
+    const effectiveSeed = trace.strictIdentitySeed === true
+      ? String(trace.seed)
+      : `${trace.seed}:p=${sha256Hex(payloadKey).slice(0, 16)}`;
+    return captureDecisionTrace({ ...trace, seed: effectiveSeed, privateSeed: true, spoolDir: target.spoolDir });
   } catch {
     return Promise.resolve({ ok: false, reason: 'CAPTURE_FAILED' });
   }

@@ -312,13 +312,15 @@ export async function runScrubVerification({ queryRows, callEdgeRpc, limit = 200
   return { ok: counts.failed === 0, dryRun, ...counts };
 }
 
-/** 읽기 전용 집계다. 시그니처와 리허설 입력, 규칙 본문은 반환하지 않는다. */
-export async function collectLedgerSnapshot(queryRows) {
+/** DB에서는 조회만 한다. 로컬 정책과 별개로 보고서에는 집계 값만 남긴다. */
+export async function collectLedgerSnapshot(queryRows, opts = {}) {
   const { ALLOWED_TASK_SIGNATURES, engineOf } = await import('./고유엔진주간증류.mjs');
   const { ENGINES } = await import('./고유엔진증류팩.mjs');
-  const { extractionSql, rehearse } = await import('./결정론리허설.mjs');
+  const { extractionSql, rehearse, runMultiEngineRehearsal, publishSovereignArtifacts } = await import('./결정론리허설.mjs');
   const verifiedByEngine = Object.fromEntries(ENGINES.map(id => [id, 0]));
-  const rows = await queryRows(`SELECT task_signature, count(*)::int AS verified_count
+  const rows = await queryRows(`SELECT task_signature, count(*) filter (
+      where sovereign_model_id is null and model_provider_id is distinct from 'synk-sovereign' and frontier_assimilation_id is null
+    )::int AS verified_count
     FROM engine.synk_decision_traces
     WHERE privacy_scrub_status = 'SCRUBBED_VERIFIED' AND actor_scope = 'SYSTEM_INTERNAL' AND synk_user_id IS NULL
     GROUP BY task_signature`);
@@ -331,11 +333,29 @@ export async function collectLedgerSnapshot(queryRows) {
     verifiedByEngine[engine] += count;
   }
   const [data] = await queryRows(extractionSql);
-  const reh = rehearse(data.observations, 'TIER4');
+  let legacy, multi;
+  try {
+    legacy = rehearse(data.observations, 'TIER4');
+  } catch (e) {
+    // 기존 단일 엔진의 5천 건 제한은 전체 원장을 읽는 네 엔진 발행에 적용하지 않는다.
+    if (e.message !== 'TIER4_TOO_MANY_OBSERVATIONS') throw e;
+  }
+  if (!opts.dryRun) {
+    try {
+      const result = await runMultiEngineRehearsal({ query: queryRows }, { nowMs: opts.nowMs });
+      publishSovereignArtifacts(result, opts);
+      multi = result;
+    } catch { /* 조회나 발행 실패를 0건 강등으로 해석하지 않는다. 기존 집계는 남긴다. */ }
+  }
+  const report = multi ?? legacy;
+  if (!report) return { verifiedByEngine };
+  const candidateRules = multi ? multi.canary.filter(r => r.promotable || r.outcome === 'CANDIDATE').length : legacy.pack.rules.length;
+  const count = n => Number.isSafeInteger(Number(n)) && Number(n) >= 0 ? Number(n) : 0;
   return { verifiedByEngine, rehearsal: {
-    status: reh.status === 'REHEARSAL_ONLY' ? 'REHEARSAL_ONLY' : 'NO_CANDIDATE',
-    eligible: reh.eligible, skipped: reh.skipped, candidateRules: reh.pack.rules.length, canaryCount: reh.canary.length,
-    scrubbedTraces: Number(data.scrubbed) || 0, humanDiffs: Number(data.human) || 0,
+    status: candidateRules ? 'REHEARSAL_ONLY' : 'NO_CANDIDATE',
+    eligible: report.eligible, skipped: report.skipped, candidateRules, canaryCount: report.canary.length,
+    scrubbedTraces: count(data.scrubbed), humanDiffs: count(data.human),
+    ...(multi ? { graduatedRules: multi.graduatedRules.length, activeEngines: multi.activeEngines.length } : {}),
   } };
 }
 
@@ -352,7 +372,7 @@ function managementToken(env, root) {
   return null;
 }
 
-async function runConfigured({ url, dryRun, limit }, { env, root, homeDir, fetchImpl }) {
+async function runConfigured({ url, dryRun, limit }, { env, root, homeDir, fetchImpl, manifestPath, packPath }) {
   const config = loadSupabaseConfig(env, { homeDir });
   if (config?.mismatch) throw new Error('MISMATCHED_CREDENTIALS');
   const allowedRefs = env.SYNK_SUPABASE_ALLOWED_REFS?.trim() ? resolveAllowedSupabaseRefs(env) : [LIVE_PROJECT_REF];
@@ -401,13 +421,13 @@ async function runConfigured({ url, dryRun, limit }, { env, root, homeDir, fetch
   // 검증이 실패한 회차는 기존 오류 응답과 호출 수를 유지한다.
   let ledger = null;
   if (!dryRun && result.ok) {
-    try { ledger = await collectLedgerSnapshot(queryRows); } catch { ledger = null; }
+    try { ledger = await collectLedgerSnapshot(queryRows, { env, homeDir, manifestPath, packPath }); } catch { ledger = null; }
   }
   return { ...result, ...(ledger ? { ledger } : {}) };
 }
 
 export async function main(argv = process.argv.slice(2), {
-  env = process.env, root = ROOT, homeDir, fetchImpl = globalThis.fetch, log = console.log,
+  env = process.env, root = ROOT, homeDir, fetchImpl = globalThis.fetch, log = console.log, manifestPath, packPath,
 } = {}) {
   let options;
   try {
@@ -422,7 +442,7 @@ export async function main(argv = process.argv.slice(2), {
 
   let result;
   try {
-    result = await runConfigured(options, { env, root, homeDir, fetchImpl });
+    result = await runConfigured(options, { env, root, homeDir, fetchImpl, manifestPath, packPath });
   } catch {
     // 에러 메시지나 응답 본문에 자격, 경로, 원문이 포함될 수 있다.
     result = { ok: false, scanned: 0, verified: 0, excluded: 0, failed: 1 };

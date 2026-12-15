@@ -239,9 +239,12 @@ test('주간증류 GA2: 청소 자식에는 비밀값을 넘기지 않고 스크
     seen[tool === m.DRAIN_TOOL ? 'drain' : tool === m.SCRUB_TOOL ? 'scrub' : 'purge'] = env;
     return { code: 0, timedOut: false, spawnError: null, stderrBytes: 0, json: tool === m.DISTILL_TOOL ? { removed: [] } : { ok: true } };
   };
-  const env = { PATH: process.env.PATH ?? '', SYNK_SUPABASE_URL: 'https://abcdefgh.supabase.co', SYNK_SUPABASE_SERVICE_ROLE_KEY: SECRET, SUPABASE_URL: 'https://abcdefgh.supabase.co', SUPABASE_SERVICE_ROLE_KEY: SECRET, SYNK_LEARNING_LOCAL_SALT: SECRET, TELEGRAM_BOT_TOKEN: SECRET, OPENAI_API_KEY: SECRET };
+  const env = { PATH: process.env.PATH ?? '', SYNK_SUPABASE_URL: 'https://abcdefgh.supabase.co', SYNK_SUPABASE_SERVICE_ROLE_KEY: SECRET, SUPABASE_URL: 'https://abcdefgh.supabase.co', SUPABASE_SERVICE_ROLE_KEY: SECRET, SYNK_LEARNING_LOCAL_SALT: SECRET, TELEGRAM_BOT_TOKEN: SECRET, OPENAI_API_KEY: SECRET,
+    SYNK_SOVEREIGN_MANIFEST_PATH: path.join(d, 'manifest.json'), SYNK_SOVEREIGN_PACK_PATH: path.join(d, 'pack.json') };
   assert.equal(await m.main(['--스풀', path.join(d, 'spool'), '--출력', path.join(d, 'out')], { env, homeDir: d, log: () => {}, err: () => {}, run }), 0);
   assert.equal(seen.drain.SYNK_SUPABASE_SERVICE_ROLE_KEY, SECRET, '드레인은 자격을 받는다');
+  assert.equal(seen.scrub.SYNK_SOVEREIGN_MANIFEST_PATH, path.join(d, 'manifest.json'));
+  assert.equal(seen.scrub.SYNK_SOVEREIGN_PACK_PATH, path.join(d, 'pack.json'));
   assert.equal(seen.scrub.SYNK_SUPABASE_SERVICE_ROLE_KEY, SECRET, '스크럽은 Supabase 자격을 받는다');
   for (const k of ['SYNK_LEARNING_LOCAL_SALT', 'TELEGRAM_BOT_TOKEN', 'OPENAI_API_KEY']) assert.equal(seen.scrub[k], undefined, k);
   for (const k of ['SYNK_SUPABASE_URL', 'SYNK_SUPABASE_SERVICE_ROLE_KEY', 'SUPABASE_URL', 'SUPABASE_SERVICE_ROLE_KEY', 'SYNK_LEARNING_LOCAL_SALT', 'TELEGRAM_BOT_TOKEN', 'OPENAI_API_KEY']) assert.equal(seen.purge[k], undefined, k);
@@ -524,6 +527,11 @@ test('빈 주간 스풀에서도 원장 검증 수와 리허설 요약을 반영
   const r = report({ verifiedByEngine: { ...verifiedByEngine, [SECRET]: 1000 }, raw: RAW, rehearsal: { ...rehearsal, rules: [SECRET], path: homeDir } });
   assert.deepEqual(r.readyEngines, ['SYNK-Fluency-1']);
   assert.deepEqual(r.ledgerRehearsal, rehearsal);
+  const counts = { ...rehearsal, graduatedRules: 7, activeEngines: 3 };
+  assert.deepEqual(report({ rehearsal: { ...counts, rules: [SECRET] } }).ledgerRehearsal, counts);
+  for (const invalid of [{ activeEngines: 5 }, { graduatedRules: 1.5 }, { activeEngines: SECRET }, { graduatedRules: -1 }]) {
+    assert.deepEqual(report({ rehearsal: { ...counts, ...invalid } }).ledgerRehearsal, rehearsal);
+  }
   assert.equal(r.snapshotBasis.eligibleSamples, 'max_pre_post_drain_and_ledger');
   for (const [id, n] of Object.entries(verifiedByEngine)) {
     const e = r.engines[id];
@@ -765,6 +773,21 @@ test('tools/자동화서버/ 아래 모든 파일은 LF이고(CRLF 0건), 예약
   for (const k of ['SupportsShouldProcess', '[switch]$Uninstall', "'SYNK 코텍스 원장드레인'", "'SYNK 코텍스 주간증류'", "tools\\원장드레인.mjs", "tools\\고유엔진주간증류.mjs", "tools\\숨김실행.py", "synk\\ops\\SYNK-appsscript", '-RepetitionInterval (New-TimeSpan -Hours 1)', "At = '00:55'", '-DaysOfWeek Sunday', "At = '04:00'", '--json', '$PSCmdlet.ShouldProcess', 'Unregister-ScheduledTask', '-MultipleInstances IgnoreNew']) assert.ok(ps.includes(k), k);
 });
 
+test('원장 예약 세 개의 대상, 시작 시각과 반복 간격을 확인한다', () => {
+  const ps = 읽(path.join(REPO, 'tools', '코텍스원장예약설치.ps1'));
+  const tasks = ps.split(/\r?\n/).filter(line => line.includes("Name = 'SYNK 코텍스"));
+  assert.equal(tasks.length, 3);
+  for (const [name, script, limit, minutes, kind, at] of [
+    ['원장드레인', '원장드레인', 280, 10, 'Hourly', '00:55'],
+    ['주간증류', '고유엔진주간증류', 600, 15, 'Weekly', '04:00'],
+    ['원장스크럽', '원장스크럽검증', 280, 10, 'TwiceDaily', '04:15'],
+  ]) {
+    const expected = `Name = 'SYNK 코텍스 ${name}'; Script = 'tools\\${script}.mjs'; Limit = ${limit}; Minutes = ${minutes}; Kind = '${kind}'; At = '${at}'`;
+    assert.ok(tasks.some(line => line.includes(expected)), expected);
+  }
+  assert.match(ps, /'TwiceDaily'\) \{\s+\$trigger = New-ScheduledTaskTrigger -Once -At \$at -RepetitionInterval \(New-TimeSpan -Hours 12\)/);
+});
+
 test('코텍스원장예약설치.ps1 A1 · GA8: WindowsApps 0바이트 pythonw 스텁을 건너뛰고, 첫 등록 전에 모든 대상 도구를 한꺼번에 확인한다', () => {
   const ps = 읽(path.join(REPO, 'tools', '코텍스원장예약설치.ps1'));
   for (const k of ["-like '*\\Microsoft\\WindowsApps\\*'", '$item.Length -gt 0', 'Get-Command pythonw.exe -All', 'if (Test-RealPythonw $found.Source)', 'if (Test-RealPythonw $candidate)']) assert.ok(ps.includes(k), k);
@@ -778,6 +801,7 @@ test('코텍스원장예약설치.ps1 A1 · GA8: WindowsApps 0바이트 pythonw 
 test('코텍스원장예약설치.ps1 GA8 실행: 도구가 하나라도 없는 저장소면 아무 예약도 등록하지 않고 오류로 끝난다', { skip: process.platform !== 'win32' && 'Windows 전용' }, (t) => {
   const d = tmp(t, 'ps-missing');
   write(path.join(d, 'tools', '원장드레인.mjs'), '// 있음\n');
+  write(path.join(d, 'tools', '고유엔진주간증류.mjs'), '// 있음\n');
   const r = spawnSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', path.join(REPO, 'tools', '코텍스원장예약설치.ps1'), '-RepoRoot', d, '-WhatIf'], { encoding: 'utf8', timeout: 120_000 });
   assert.notEqual(r.status, 0, r.stdout);
   // 콘솔 글은 코드 페이지에 따라 한글이 깨지므로 경로 꼴과 ShouldProcess(WhatIf) 출력 유무만 본다

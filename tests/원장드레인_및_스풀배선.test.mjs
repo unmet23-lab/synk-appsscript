@@ -175,10 +175,24 @@ test('게시성과: 72h 판정 줄을 장부에 쓰면 delayed_reward가 남고,
   assert.equal(r.rawOutcomeValue, 3.2);
   assert.equal(r.baseUnhintedScore, 1);
   assert.equal(r.penaltyScore, 0);
-  assert.equal(r.seed, 'post_perf:yt:abc:72h');
-  assert.equal(r.reward_id, 포집.deterministicUuid('reward:post_perf:yt:abc:72h'));
+  assert.equal(r.seed, 'post_perf:yt:abc:72h:3.20000:1.00000');
+  assert.equal(r.reward_id, 포집.deterministicUuid('reward:' + r.seed));
   assert.equal(게시성과.성과점수({ verdict: '보통', multiple: { value: 0.5 } }), 0.375);
   assert.equal(게시성과.성과점수({ verdict: '하위 25%', multiple: null }), 0.1);
+});
+
+test('72시간 성과는 서버 정밀도에서 같은 관측만 다시 쓰고 배수와 판정 갱신을 구분한다', async t => {
+  const spool = 임시(t);
+  for (const [value, verdict] of [[0.5, '보통'], [0.500001, '보통'], [0.52, '보통'], [0.52, '잘됨']]) {
+    await 게시성과.성과보상포집({ kind: '판정', post: 'yt:a', point: '72h', verdict, multiple: { value } }, { spoolDir: spool });
+  }
+  const rows = 레코드들(spool);
+  assert.equal(rows.length, 4);
+  assert.ok(rows.every(r => r.postKey === 'yt:a'));
+  for (const key of ['trace_id', 'reward_id']) {
+    assert.equal(rows[0][key], rows[1][key]);
+    assert.equal(new Set(rows.map(r => r[key])).size, 3);
+  }
 });
 
 // ── 5. 원장드레인 ─────────────────────────────────────────────────────────
@@ -713,6 +727,9 @@ test('GA1 · GA7(r4): 예전 review_patch_resolved taste_human_diff 줄은 결�
   assert.deepEqual(calls.map((c) => c.rpc), ['system_ingest_internal_trace']);
   assert.equal(calls.filter((c) => c.rpc === 'system_ingest_internal_human_diff').length, 0);
   assert.equal(calls[0].args.p_execution_layer, 'L2_SYSTEM2_LLM');
+  assert.equal(calls[0].args.p_model_provider_id, 'internal-review-capture');
+  const [external] = 드레인.recordToRpcCalls({ ...rec, provider: 'opus-blind-eye' }, { salt: SALT });
+  assert.equal(external.args.p_model_provider_id, 'opus-blind-eye');
   assert.deepEqual(calls[0].args.p_chosen_action, rec.humanFinalPayload);
 });
 

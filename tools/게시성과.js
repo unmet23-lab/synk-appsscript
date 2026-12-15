@@ -124,12 +124,13 @@ function 성과보상포집(line, opts = {}) {
     // c19는 p_raw_outcome_value IS NULL을 INVALID_DELAYED_REWARD_ARGS로 거절한다 — 배수를 못 잰 72h 줄은 7d처럼 조용히 건너뛴다
     if (m == null || !Number.isFinite(Number(m)) || Number(m) < 0) return null;
     const raw = Number(m);
+    const base = 성과점수(line);
     return require('./lib/고유학습포집.js').captureDelayedReward({
       source: 'post_perf', businessUnit: 'MARKETING', rewardHorizon: 'AD_WATCH_72H',
-      postKey: line.post, rawOutcomeValue: raw, baseUnhintedScore: 성과점수(line), penaltyScore: 0,
+      postKey: line.post, rawOutcomeValue: raw, baseUnhintedScore: base, penaltyScore: 0,
       meta: { channel: line.channel ?? null, platform: line.platform ?? null, format: line.format ?? null, brand: line.brand ?? null,
         folder: line.folder ?? null, hook: line.hook ?? null, verdict: line.verdict ?? null, multiple: line.multiple?.value ?? null },
-      seed: `post_perf:${line.post}:${line.point}`,
+      seed: `post_perf:${line.post}:${line.point}:${raw.toFixed(5)}:${Number(base).toFixed(5)}`,
       ...(opts.spoolDir ? { spoolDir: opts.spoolDir } : {}),
     });
   } catch { return null; }

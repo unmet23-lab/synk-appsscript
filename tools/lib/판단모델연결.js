@@ -176,7 +176,8 @@ function 날짜풀어쓰기(값) {
 }
 
 // 개인정보 이중 검사에서 빼는 칸: 부르는 방식 · 경로 설정일 뿐 판단모델로 가는 글이 아니다.
-const 검사밖칸 = new Set(['decisionFn', 'env', 'provider', 'apiKey', 'providerMeta', 'dataClass', 'consentVerified', 'allowPaid', 'nowMs']);
+const 검사밖칸 = new Set(['decisionFn', 'env', 'provider', 'apiKey', 'providerMeta', 'dataClass', 'consentVerified', 'allowPaid', 'nowMs',
+  'sovereignManifest', 'sovereignPack']);
 /** 판단모델로 실려 갈 수 있는 모든 글 입력(state · question · questions · choices · criteria · rubric · instructions 등)의 칸. */
 function 검사칸(input) {
   const 칸 = {};
@@ -211,15 +212,179 @@ function 입력민감한가(input) {
 const 안전코드 = (v) => (typeof v === 'string' && /^[A-Za-z0-9_:-]{1,80}$/.test(v) ? v : null);
 const 물러남 = (reason, 더 = {}) => ({ ok: false, fallback: true, reason, ...더 });
 
+// 증류와 실행에서 같은 칸, 구간, 선택지 순서를 쓴다. 이 모듈은 서버의 기존 판단 묶음에도 들어간다.
+const sovereignEngines = Object.freeze({
+  taste: 'SYNK-Taste-1', fluency: 'SYNK-Fluency-1', motif: 'SYNK-Motif-Policy-1', guard: 'SYNK-Guard-1',
+});
+const sovereignFamilies = Object.freeze({ taste: 'SYNK_TASTE', fluency: 'SYNK_FLUENCY', motif: 'SYNK_MOTIF_POLICY', guard: 'SYNK_GUARD' });
+const 고유토큰 = v => typeof v === 'string' && /^[A-Za-z0-9_.:-]{1,64}$/.test(v) &&
+  !/\d{7}|^[a-f\d]{16,}$|^(?:sk-|sb_secret_|sbp_|AIza|eyJ)/i.test(v) && !민감한가(v);
+const 범주 = {
+  lang: new Set('ko mn ru kk uk ja zh th ar my vi en es fr de id pt other unknown'.split(' ')),
+  platform: new Set('instagram youtube threads facebook tiktok x twitter naver blog linkedin unknown other'.split(' ')),
+  category: new Set(('refund_billing business_inquiry legal_copyright dispute_anger abuse_hate personal_sensitive ' +
+    'politics_religion self_harm minor_safety content_error content_request needs_video_visual uncertain general ' +
+    'spam_ad ad_promo scam_crypto gambling_adult bot_spam spam safe risk review policy quality safety test none other').split(' ')),
+  bucket: new Set('low medium mid high small large short long new active inactive cold warm hot unknown other'.split(' ')),
+  horizon: new Set(('immediate motif_zero_edit d1_retention d3_drama_transfer d7_unassisted_transfer d14_feature_outcome ' +
+    'level_audition offline_speech_success funnel_conversion ad_watch_72h automation_zero_fault 24h 72h 7d d1 d3 d7 d14').split(' ')),
+  eye: new Set(['opus', 'gpt', 'gemini', 'claude']),
+};
+const 여부칸 = ['urgent', 'isChildReply', 'enforce', 'structured', 'truncated', 'passed'];
+const 수량칸 = ['defectCount', 'findingCount', 'forbiddenCount', 'totalLines', 'l0FailedCount', 'failedGateCount',
+  'totalInputs', 'newSignals', 'newBottlenecks', 'newOpportunities', 'totalDecisions', 'droppedCount',
+  'videoCount', 'itemCount', 'pairCount', 'repeatedWeaknessCount'];
+const 밀리칸 = ['existenceMilli', 'verificationMilli', 'clarityMilli'];
+const sovereignFeatureKeys = Object.freeze([...Object.keys(범주), ...여부칸, ...수량칸, ...밀리칸]);
+const 고름메뉴 = [['dialogue', 'narration', 'silent'], ['illustration', 'photo'], ['caption', 'headline']];
+const 고유선택지 = new Set(('pass minor_defect needs_fix ship_as_is fix_then_ship reject all_pass needs_review mixed_verdict ' +
+  'all_confident mixed_route all_system2 safe_pass spam_deleted spam_suspect escalated auto_reply deterministic_name_or_date ' +
+  'hold_review ignore advisory hard_block clean weakened admit_active frozen_or_rejected policy_alert mixed_batch ' +
+  'admit_autonomous require_owner_approval idle_no_proposal pass_all_gates hold_failed_gate ' +
+  'yes no allow deny block review hold escalate approve fail safe unsafe resolved unresolved accept skip reply ' +
+  'low medium high bad good poor fair excellent').split(' '));
+const 수량구간 = n => n === 0 ? 0 : n === 1 ? 1 : n < 5 ? 2 : n < 10 ? 5 : n < 25 ? 10 : n < 100 ? 25 : 100;
+function 특징키(task, state) {
+  if (!state || typeof state !== 'object' || Array.isArray(state)) return null;
+  // 고르심은 원래 닫힌 메뉴만 대조한다. 편의 ID, 후보 원문, 진단 결과는 특징이 아니다.
+  if (task.startsWith('taste.goreusim.')) return '{}';
+  const features = {};
+  for (const k of sovereignFeatureKeys) {
+    if (!Object.hasOwn(state, k) || state[k] === undefined || state[k] === null) continue;
+    const v = state[k];
+    if (여부칸.includes(k)) {
+      if (typeof v !== 'boolean') return null;
+      features[k] = v;
+    } else if (밀리칸.includes(k)) {
+      if (!Number.isSafeInteger(v) || v < 0 || v > 1000) return null;
+      features[k] = Math.floor(v / 100) * 100;
+    } else if (수량칸.includes(k) || (k === 'bucket' && typeof v === 'number')) {
+      if (!Number.isSafeInteger(v) || v < 0 || v > (k === 'bucket' ? 99 : 999999)) return null;
+      features[k] = k === 'bucket' ? v : 수량구간(v);
+    } else {
+      if (!고유토큰(v) || !범주[k].has(v.toLowerCase())) return null;
+      features[k] = v.toLowerCase();
+    }
+  }
+  return Object.keys(features).length ? JSON.stringify(features) : null;
+}
+
+function sovereignInput(task, state, questionType, choices) {
+  if (!고유토큰(task)) return null;
+  const prefix = task.split('.')[0];
+  if (!Object.hasOwn(sovereignEngines, prefix)) return null;
+  const featureKey = 특징키(task, state);
+  if (!featureKey || !Array.isArray(choices) || !['choice', 'yes_no', 'score'].includes(questionType)) return null;
+  const menu = [...choices];
+  if (questionType === 'yes_no') {
+    // 판단모델의 noul 질문에는 별도 선택지가 없다. 원장에 명시된 같은 이진 메뉴도 한 형태로 맞춘다.
+    if (menu.length && !(menu.length === 2 && menu.includes('yes') && menu.includes('no'))) return null;
+    menu.length = 0;
+  } else {
+    if (menu.length < 2 || menu.length > 10 || new Set(menu).size !== menu.length || !menu.every(고유토큰)) return null;
+    if (questionType === 'choice') menu.sort();
+  }
+  if (task.startsWith('taste.goreusim.')) {
+    if (questionType !== 'choice' || !고름메뉴.some(m => m.length === menu.length && m.every((x, i) => x === menu[i]))) return null;
+  } else if (!menu.every(v => 고유선택지.has(v))) return null;
+  return { engine: sovereignEngines[prefix], task, featureKey, questionType, choices: menu };
+}
+
+function evaluateSovereignPack(pack, { state, questions } = {}) {
+  if (pack?.schema !== 'synk-sovereign-pack/v1' || pack.mode !== 'ACTIVE' || pack.promotable !== true ||
+      !Array.isArray(pack.rules) || !questions || Object.keys(questions).length !== 1) return null;
+  const [[id, q]] = Object.entries(questions);
+  const type = q?.type === 'noul' ? 'yes_no' : q?.type;
+  const choices = type === 'yes_no' ? [] : type === 'choice' ? Object.keys(q.criteria ?? {}) : q?.criteria;
+  const key = sovereignInput(state?.task, state, type, choices);
+  if (!key) return null;
+  let hit;
+  for (const r of pack.rules) {
+    if (r?.outcome !== 'GRADUATED' || r.promotable !== true || r.task !== key.task || r.engine !== key.engine ||
+        r.featureKey !== key.featureKey || r.questionType !== type || !Array.isArray(r.choices) ||
+        r.choices.length !== key.choices.length || !r.choices.every((c, i) => c === key.choices[i])) continue;
+    if (hit) return null;
+    hit = r;
+  }
+  if (!hit) return null;
+  const { label } = hit;
+  let answer;
+  if (type === 'choice' && key.choices.includes(label)) answer = { type, choice: label };
+  if (type === 'yes_no' && typeof label === 'boolean') answer = { type: 'noul', noul: Number(label) };
+  if (type === 'score' && Number.isInteger(label) && label >= 0 && label < choices.length) answer = { type, score: label };
+  return answer ? { answers: { [id]: answer } } : null;
+}
+
+// 한 프로세스가 읽은 마지막 두 파일만 보관한다. 같은 크기로 원자 교체해도 파일 ID가 바뀐다.
+const 고유캐시 = new Map();
+function 고유파일(kind, file) {
+  const { assertNoSymlinkChain, sha256Hex } = require('./cortex-common.cjs');
+  const target = path.resolve(file);
+  assertNoSymlinkChain(path.parse(target).root, target);
+  const st = fs.lstatSync(target);
+  if (st.isSymbolicLink() || !st.isFile()) throw Error('INVALID_SOVEREIGN_FILE');
+  const stamp = [st.mtimeMs, st.size, st.ctimeMs, st.dev, st.ino].join(':');
+  const cached = 고유캐시.get(kind);
+  if (cached?.target === target && cached.stamp === stamp) return cached;
+  const bytes = fs.readFileSync(target);
+  const entry = { target, stamp, value: JSON.parse(bytes), hash: sha256Hex(bytes) };
+  고유캐시.set(kind, entry);
+  return entry;
+}
+
+async function 고유판정(함수이름, input, params, env) {
+  const task = params.state?.task;
+  if (typeof task !== 'string') return null;
+  const prefix = task.split('.')[0];
+  if (!Object.hasOwn(sovereignEngines, prefix)) return null;
+  const role = sovereignEngines[prefix];
+  const family = sovereignFamilies[prefix];
+  if (params.role !== undefined && ![prefix, role, family].includes(params.role) &&
+      !(params.role === '안전게이트' && prefix === 'motif')) return null;
+  const testing = env.NODE_TEST_CONTEXT || process.env.NODE_TEST_CONTEXT;
+  if (testing && (!input.sovereignManifest || !input.sovereignPack)) return null;
+  const manifest = input.sovereignManifest ?? 고유파일('manifest', env.SYNK_SOVEREIGN_MANIFEST_PATH ||
+    path.join(os.homedir(), 'SYNK_보안', '고유엔진_매니페스트.json')).value;
+  if (manifest?.schema !== 'synk-sovereign-manifest/v1' || !Array.isArray(manifest.models)) return null;
+  const matches = manifest.models.filter(m => m?.role === role && m.engine_family === family && m.task_role === prefix);
+  if (matches.length !== 1) return null;
+  const [model] = matches;
+  if (params.modelId !== undefined && params.modelId !== model.model_id) return null;
+  // 주입 객체도 발행기가 쓰는 JSON 바이트로 대조한다. 파일은 다시 직렬화하지 않는다.
+  const injected = input.sovereignPack;
+  let artifact;
+  if (injected == null) {
+    artifact = 고유파일('pack', env.SYNK_SOVEREIGN_PACK_PATH || path.join(os.homedir(), 'SYNK_보안', '고유엔진_정책팩.json'));
+  } else {
+    const bytes = Buffer.isBuffer(injected) || typeof injected === 'string' ? injected : JSON.stringify(injected);
+    artifact = { value: JSON.parse(bytes), hash: require('./cortex-common.cjs').sha256Hex(bytes) };
+  }
+  if (artifact.hash !== model.artifact_sha256) return null;
+  return 판단모델()[함수이름]({ ...params, provider: 'synk-sovereign', role: params.role === '안전게이트' ? params.role : role,
+    modelId: model.model_id, manifest, nowMs: input.nowMs,
+    inProcessRunner: req => req.model.artifact_sha256 === artifact.hash && req.state?.task === task
+      ? evaluateSovereignPack(artifact.value, req) : null });
+}
+
 async function 시도(함수이름, input = {}) {
   try {
     if (!input || typeof input !== 'object') return 물러남('invalid_input');
-    const { decisionFn, env = process.env, allowPaid: _allowPaid, nowMs: _nowMs, ...나머지 } = input;
+    const { decisionFn, env = process.env, allowPaid: _allowPaid, nowMs: _nowMs,
+      sovereignManifest: _manifest, sovereignPack: _pack, ...나머지 } = input;
     // 주입한 판단기도 같은 민감도 검사와 만료 판정이 있어야 한다. 이전 판은 상위 판정으로 돌린다.
     if (typeof 판단모델()?.promotionActive !== 'function') return 물러남('decision_module_unavailable');
     let dataClass = input.dataClass === PUBLIC ? PUBLIC : SENSITIVE;
     // 이중 차단: 공개라고 들어와도 글에 개인정보 · 민감 꼴이 보이면 민감으로 올려 다시 고른다.
     if (dataClass === PUBLIC && 입력민감한가(input)) dataClass = SENSITIVE;
+    if (!스위치켜짐(env)) return 물러남('switch_off', { dataClass });
+    const 고유전용 = input.provider === 'synk-sovereign';
+    if (env?.SYNK_SOVEREIGN_ENGINE !== 'off' && (고유전용 || (input.provider == null && typeof decisionFn !== 'function'))) {
+      try {
+        const 답 = await 고유판정(함수이름, input, { ...나머지, dataClass }, env || {});
+        if (답?.ok === true) return { ...답, ok: true, fallback: false, dataClass, provider: 'synk-sovereign' };
+      } catch { /* 파일이나 판정 오류는 기존 공급자 선택과 분리한다. */ }
+    }
+    if (고유전용) return 물러남('SOVEREIGN_UNAVAILABLE_LOCAL_FALLBACK', { dataClass, provider: 'synk-sovereign' });
     const 경로 = resolveDecisionRoute({ dataClass, consentVerified: input.consentVerified === true, provider: input.provider, env,
       allowPaid: input.allowPaid, ...(Number.isFinite(input.nowMs) ? { nowMs: input.nowMs } : {}) });
     if (!경로.available) return 물러남(경로.reason, { dataClass });
@@ -240,6 +405,7 @@ async function 시도(함수이름, input = {}) {
 
 module.exports = {
   PUBLIC, SENSITIVE,
+  sovereignEngines, sovereignFeatureKeys, sovereignInput, evaluateSovereignPack, sovereignFamilies,
   loadGeminiFreeKey,
   resolveDecisionRoute,
   KST날짜,

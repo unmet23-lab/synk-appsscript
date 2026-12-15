@@ -623,6 +623,28 @@ test('모티프 안전게이트는 외부와 명시된 로컬 소켓을 물리 �
   assert.equal((await decision.decideYesNoBatch(local())).fallback, 'L0_RULE_ONLY');
 });
 
+test('이해도 규칙은 빈 특징을 생략하고 세 밀리 점수를 0부터 1000까지 100점 단위로 대조한다', () => {
+  const { sovereignInput, evaluateSovereignPack } = require('../tools/lib/판단모델연결.js');
+  const task = 'guard.comprehension.preflight';
+  const input = state => sovereignInput(task, { enforce: false, ...state }, 'yes_no', []);
+  const scores = { existenceMilli: 0, verificationMilli: 799, clarityMilli: 1000 };
+  const key = input(scores);
+  assert.deepEqual(JSON.parse(key.featureKey), { enforce: false, existenceMilli: 0, verificationMilli: 700, clarityMilli: 1000 });
+  const pack = { schema: 'synk-sovereign-pack/v1', mode: 'ACTIVE', promotable: true,
+    rules: [{ ...key, label: true, outcome: 'GRADUATED', promotable: true }] };
+  const evaluate = patch => evaluateSovereignPack(pack, {
+    state: { task, enforce: false, ...scores, ...patch }, questions: { check: { type: 'noul' } },
+  });
+  assert.equal(evaluate({ lang: undefined, defectCount: null, existenceMilli: 99, verificationMilli: 700 }).answers.check.noul, 1);
+  assert.equal(evaluate({ verificationMilli: 800 }), null);
+  assert.equal(evaluate({ clarityMilli: 999 }), null);
+  for (const field of Object.keys(scores)) {
+    for (let n = 0; n <= 1000; n += 100) assert.equal(JSON.parse(input({ [field]: n }).featureKey)[field], n);
+    for (const v of [-1, 1001, 3.5, '500', NaN]) assert.equal(input({ [field]: v }), null);
+    for (const v of [undefined, null]) assert.deepEqual(input({ [field]: v }), input({}));
+  }
+});
+
 test('검증된 모티프 모델만 인프로세스에서 불리고 명시 null은 만료되지 않는다', async () => {
   const r = await decision.decideYesNoBatch(local({ inProcessRunner: async ({ state, model, signal }) => {
     assert.equal(state, '실사용자 자료');
