@@ -45,6 +45,8 @@
 .team-more a{border-bottom:1px solid currentColor;padding-bottom:2px}
 .team-more a i{font-style:normal}
 .team-more a:hover{border-color:var(--solio)}
+.team-more.uses{margin-top:16px}
+.team-more .uses-h{flex-basis:100%;font-size:12px;font-weight:600;letter-spacing:-.01em;color:var(--mute)}
 
 /* 연구 예시: 같은 메일을 두 결로 */
 .mail-pair{display:flex;flex-direction:column;gap:10px}

@@ -201,8 +201,10 @@ for (const [r, s] of Object.entries(html)) {
 if (!tagBad) ok(`${ROUTES.length}쪽 필수 태그: 방문 측정 1회(counterInstallation installed), 전환, 컨시어지, Clarity, 파비콘, canonical, hreflang, OG, twitter, 바닥 기준일, 홈 인증 메타와 해시 넘김, 내려받기 쪽 client.js`);
 
 // 1-4. 홈 둘의 새 소식과 내려받기 쪽(/shift/solio/, /en/shift/) 계약
-const REL = 'https://github.com/unmet23-lab/synk-policy/releases/download/platform-preview-0.5.47/SYNK-Platform-Preview-0.5.47-Signal-';
-for (const [r, href, title] of [['/', '/shift/solio/#platform', '<b>PC 앱 Preview 0.5.47</b>'], ['/en/', '/en/shift/#platform', '<b>Desktop app (Preview 0.5.47)</b>']]) {
+// 판 번호는 배포 도구(publish-platform-release.cjs)가 판을 낼 때마다 라이브에서 바꾸므로 고정하지 않고 /en/shift/의 data-platform-version을 기준으로 삼는다
+const PV = ((html['/en/shift/'] || '').match(/id="platform" data-platform-version="(\d+\.\d+\.\d+)"/) || [, '?'])[1];
+const REL = `https://github.com/unmet23-lab/synk-policy/releases/download/platform-preview-${PV}/SYNK-Platform-Preview-${PV}-Signal-`;
+for (const [r, href, title] of [['/', '/shift/solio/#platform', `<b>PC 앱 Preview ${PV}</b>`], ['/en/', '/en/shift/#platform', `<b>Desktop app (Preview ${PV})</b>`]]) {
   const s = html[r] || '';
   let bad = 0;
   const chk = (c, m) => { if (!c) { bad++; fail(`${r}: ${m}`); } };
@@ -213,19 +215,20 @@ for (const [r, href, title] of [['/', '/shift/solio/#platform', '<b>PC 앱 Previ
   chk(lists.length === 2, `ol.news 둘(펼친 셋, 접힌 셋) 지금 ${lists.length}`);
   lists.forEach((m, i) => { const g = m[1].match(/<li>[\s\S]*?<\/li>/g) || []; chk(g.join('') === m[1] && g.length === 3, `ol.news ${i + 1}번째 안에 <li> 셋만 빈칸 없이`); });
   const first = lists[0] ? (lists[0][1].match(/<li>[\s\S]*?<\/li>/) || [''])[0] : '';
-  chk(first.startsWith(`<li><a href="${href}"><time datetime="2026-12-09">2026.12.09</time>`) && first.includes(title), `첫 소식이 ${href}, 2026.12.09, Preview 0.5.47`);
-  if (!bad) ok(`${r}: #platform 없음, #now 소식 3+3 구조, 첫 소식 ${href} Preview 0.5.47`);
+  const top = [...s.slice(start, end).matchAll(/<time datetime="(\d{4}-\d{2}-\d{2})">/g)].map((m) => m[1]).sort().pop() || '?';
+  chk(first.startsWith(`<li><a href="${href}"><time datetime="${top}">${top.replace(/-/g, '.')}</time>`) && first.includes(title), `첫 소식이 ${href}, 가장 새 날짜 ${top}, Preview ${PV}`);
+  if (!bad) ok(`${r}: #platform 없음, #now 소식 3+3 구조, 첫 소식 ${href} ${top} Preview ${PV}`);
 }
 for (const r of ['/shift/solio/', '/en/shift/']) {
   const s = html[r] || '';
   let bad = 0;
   const chk = (c, m) => { if (!c) { bad++; fail(`${r}: ${m}`); } };
-  chk(/<section [^>]*id="platform" data-platform-version="0\.5\.47"/.test(s), 'section#platform data-platform-version="0.5.47"');
+  chk(s.includes(`id="platform" data-platform-version="${PV}"`) && /<section [^>]*id="platform" data-platform-version=/.test(s), `section#platform data-platform-version="${PV}"`);
   chk(s.includes('<span id="platform-get" class="anchor" aria-hidden="true"></span>'), 'span#platform-get');
-  for (const f of ['win-x64.exe', 'mac-arm64.dmg', 'mac-x64.dmg']) chk(s.includes(REL + f), '0.5.47 ' + f);
-  chk(s.includes('https://github.com/unmet23-lab/synk-policy/releases/tag/platform-preview-0.5.47'), 'releases/tag/platform-preview-0.5.47');
+  for (const f of ['win-x64.exe', 'mac-arm64.dmg', 'mac-x64.dmg']) chk(s.includes(REL + f), `${PV} ${f}`);
+  chk(s.includes(`https://github.com/unmet23-lab/synk-policy/releases/tag/platform-preview-${PV}`), `releases/tag/platform-preview-${PV}`);
   chk(/<details class="pf-help"><summary>/.test(s), 'details.pf-help');
-  if (!bad) ok(`${r}: #platform 0.5.47 세 주소와 SHA-256, #platform-get, 설치 안내`);
+  if (!bad) ok(`${r}: #platform ${PV} 세 주소와 SHA-256, #platform-get, 설치 안내`);
 }
 
 // 1-5. planSite 실증(0.5.47 → 0.5.99)

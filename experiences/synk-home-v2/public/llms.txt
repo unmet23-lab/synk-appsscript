@@ -2,8 +2,6 @@
 
 > 즐거울 때 가장 빠르게 흡수됩니다. 지식을 경험으로, 경험을 체화로. SYNK는 하나의 법인 아래 아티스트와 콘텐츠, 기업 광고와 브랜딩, 외국인 한국 유학과 정착을 맡는 SYNK 엔터테인먼트(STUDIOS, PULSE, LIFE 세 부서)와 대표 제품 솔리오, 개인화 기술과 에이전트 연구, AI 실무 교육을 맡는 SYNK SHIFT(PRODUCTS, LABS, ACADEMY 세 부서)를 함께 운영합니다.
 
-사람마다 막히는 곳이 다릅니다. 그 한 곳부터 풀어 주는 AI를 만듭니다. SYNK는 하나의 회사 아래 두 사업부 여섯 부서로 움직입니다. SYNK 엔터테인먼트는 STUDIOS, PULSE, LIFE 세 부서로, SYNK SHIFT는 PRODUCTS, LABS, ACADEMY 세 부서로 운영합니다.
-
 지금 이용할 수 있는 서비스와 2027년 2월 정식 출시 예정 항목을 모든 페이지에 구분해 표시합니다. 측정하지 않은 효과나 입학, 비자, 취업, 매출 성과는 보장하지 않습니다. 홈페이지의 질문창은 공개한 안내 안에서 답을 찾아 보여 주며, 문의 접수나 결제, 계약 확정, 입학, 비자, 취업, 광고 성과 보장을 하지 않습니다.
 
 ## 60초 맞춤 진단
@@ -21,7 +19,7 @@
 
 - **01 STUDIOS** 아티스트와 콘텐츠의 기획, 자체 캐릭터와 작품 제작, 공식 채널 운영을 맡습니다.
   - 대표 버추얼 아이돌 2팀 8명(RIVET 카린, 레아, 루이, 윤슬 / NOCTIN 태혁, 카일, 제이든, 도하), 전속 솔로 모델 2인(노아, 시우), 오리지널 캐릭터 5종(몽글, 솔리오, 노야, 유주, 비토)을 운영합니다. 같은 인물을 다시 찾아오고 곁에 두고 싶은 캐릭터로 키우며, SYNK 자체 채널은 소속 아티스트와 오리지널 캐릭터만 쓰고 고객사 전용 마스코트는 별도 고객 자산으로 분리합니다.
-  - 다국어 한국어 이야기 숏폼(몽골어, 영어, 중국어, 미얀마어 자막), 버추얼 아이돌 데뷔 티저와 시리즈, 나의 서울 드라마 회화와 웹드라마, AI 브리핑 라디오와 실무 라이브를 제작합니다. 보는 재미가 다음 편 시청과 실제 배움으로 이어지는 이야기를 매일 만들며, 제3자 원본 음원이나 타인 영상을 쓰지 않고 자체 제작 음원과 영상으로 만들고 투명한 AI 표시를 지켜 발행합니다.
+  - 다국어 한국어 이야기 숏폼(몽골어, 영어, 중국어, 미얀마어 자막), 버추얼 아이돌 데뷔 티저와 시리즈, 나의 서울 드라마 회화와 웹드라마, 실무 라이브를 제작합니다. 보는 재미가 다음 편 시청과 실제 배움으로 이어지는 이야기를 매일 만들며, 제3자 원본 음원이나 타인 영상을 쓰지 않고 자체 제작 음원과 영상으로 만들고 투명한 AI 표시를 지켜 발행합니다.
   - 아티스트 허브 https://synk.im/entertainment/artist/ , English https://synk.im/en/entertainment/artist/
   - 콘텐츠 허브 https://synk.im/entertainment/contents/ , English https://synk.im/en/entertainment/contents/
 - **02 PULSE** 기업 광고와 브랜딩 캠페인, 버추얼 모델 섭외, 고객사 전용 마스코트 제작을 맡습니다.
@@ -60,6 +58,7 @@
   - 사용자의 판단 기준을 기록하고 업무와 개인 영역을 분리해 같은 요청에서도 배경을 다시 설명하거나 문장을 고쳐 쓰는 횟수를 줄이는 실험을 진행합니다. 학습 영역에서는 나의 서울 드라마에 적용된 아틀라스(Atlas) 학습 엔진이 틀린 낱말과 문형의 복습 간격을 개인별로 조절합니다. 모티프는 연구 중인 기술로 단독 판매나 완료 시점을 약속하지 않으며, 실제 효용이 검증된 구조만 솔리오에 단계적으로 반영합니다.
   - 모티프 및 아틀라스 안내 https://synk.im/shift/motif/ , https://synk.im/founder/#atlas
 - **03 ACADEMY** 1인 사업자와 창업자 대상 AI 실무 교육, 기업 출강과 도서를 맡습니다.
+  - AI 강사 양성 1기와 사장님 무료 실습 사전 모집 https://synk.im/ai/owners/first/
   - 손이 모자란 1인 사업자와 창업자, 작은 팀 실무자가 수업 뒤 실제 업무에 AI를 바로 적용할 수 있도록 구체적인 내 사업계획서를 완성하고, 완성한 계획서는 솔리오로 이어 항목마다 점검합니다.
   - 기업, 공공기관, 소상공인 대상 4가지 출강 형태(단일 특별강의 90분에서 2시간, 실무 집중 워크숍 4시간, 하루 마스터 7시간, 기관 맞춤 및 4주 과정)와 6개 대표 커리큘럼(2027년 2월 출강 시작), 1호 도서 『실전 AI & 바이브 코딩 매뉴얼』(https://synk.im/ai/book/), 로그인 없는 3분 업무 체험(https://synk.im/shift/ai-one-task/)을 제공합니다.
   - 아카데미 안내 https://synk.im/ai/ , English https://synk.im/en/ai/
@@ -68,12 +67,12 @@
 
 ## SYNK 플랫폼 내려받기
 
-Windows 64비트와 Mac(Apple Silicon, Intel, macOS 13 이상)용 Preview 0.5.47입니다. 아직 정식 코드 서명과 Apple 공증 전인 미리보기판이라 설치할 때 보안 알림이 나올 수 있습니다.
+Windows 64비트와 Mac(Apple Silicon, Intel, macOS 13 이상)용 Preview 0.5.87입니다. 아직 정식 코드 서명과 Apple 공증 전인 미리보기판이라 설치할 때 보안 알림이 나올 수 있습니다.
 
 - [SYNK 플랫폼 열기](https://synk.im/account/platform.html#home)
-- [Windows용 다운로드](https://github.com/unmet23-lab/synk-policy/releases/download/platform-preview-0.5.47/SYNK-Platform-Preview-0.5.47-Signal-win-x64.exe)
-- [Mac용 Apple Silicon](https://github.com/unmet23-lab/synk-policy/releases/download/platform-preview-0.5.47/SYNK-Platform-Preview-0.5.47-Signal-mac-arm64.dmg)
-- [Mac용 Intel](https://github.com/unmet23-lab/synk-policy/releases/download/platform-preview-0.5.47/SYNK-Platform-Preview-0.5.47-Signal-mac-x64.dmg)
+- [Windows용 다운로드](https://github.com/unmet23-lab/synk-policy/releases/download/platform-preview-0.5.87/SYNK-Platform-Preview-0.5.87-Signal-win-x64.exe)
+- [Mac용 Apple Silicon](https://github.com/unmet23-lab/synk-policy/releases/download/platform-preview-0.5.87/SYNK-Platform-Preview-0.5.87-Signal-mac-arm64.dmg)
+- [Mac용 Intel](https://github.com/unmet23-lab/synk-policy/releases/download/platform-preview-0.5.87/SYNK-Platform-Preview-0.5.87-Signal-mac-x64.dmg)
 
 ## 아틀라스와 일하는 방식
 
@@ -112,11 +111,9 @@ Windows 64비트와 Mac(Apple Silicon, Intel, macOS 13 이상)용 Preview 0.5.47
 ## 주요 수상 및 공식 선정 (2026)
 
 - 2026년 12월: 한국지속가능발전학회 제1회 유스업(Youth UP!) SDGs 공모전 숏츠 부문 대상 「잠깐」
-- 2026년 12월: CTS기독교TV 2026 CTS 국제 AI 단편영화 제작지원사업 최종 선정 「문 밖에 서서」
+- 2026년 12월: 2026 CTS 국제 AI 단편영화 제작지원사업 최종 선정 「문 밖에 서서」
 - 2026년 12월: 서울특별시 용산국제업무지구 AI 스마트도시 아이디어 공모 우수상 「첫 100일 동행」
 - 2026년 11월: 서울특별시 서울로미디어캔버스 단편 애니메이션 공모 당선 「다리가 기억하는 것」 (2026년 12월~2027년 2월 전시)
-- 2026년 11월: 의왕시 청년 e-Room 창업아이디어 공모전 본선 진출
-- 2026년 9월: 유원대 충남 앵커사업단 소셜벤처 프렙스쿨 14기 공식 선발
 
 ## 주요 페이지 색인
 
@@ -140,18 +137,19 @@ Windows 64비트와 Mac(Apple Silicon, Intel, macOS 13 이상)용 Preview 0.5.47
 
 ## In English (Summary)
 
-Everyone gets stuck somewhere different. SYNK builds AI that starts right there. SYNK operates two divisions with three departments each under one company. SYNK Entertainment runs STUDIOS, PULSE, and LIFE, and SYNK SHIFT runs PRODUCTS, LABS, and ACADEMY.
+SYNK operates two divisions with three departments each under one company. SYNK Entertainment runs STUDIOS, PULSE, and LIFE, and SYNK SHIFT runs PRODUCTS, LABS, and ACADEMY.
 
 - **60-Second Diagnosis** (https://synk.im/en/diagnosis/ , Korean https://synk.im/diagnosis/) Answer four questions without signing in to find whether to learn with ACADEMY, run work yourself with SOLIO, or delegate campaigns to PULSE, and receive a one-page action brief with a shareable result card.
 - **SYNK Entertainment** (https://synk.im/en/entertainment/)
-  - **STUDIOS** (https://synk.im/en/entertainment/artist/ , https://synk.im/en/entertainment/contents/) Artist and content planning, original characters and series, and official channel operations. Roster includes 2 virtual idol groups with 8 members (RIVET and NOCTIN), 2 exclusive solo models (Noah, Siwoo), and 5 original characters (Mongle, Solio, Noya, Yuzu, Bito). Produces daily multilingual Korean short-form stories, virtual idol debut teasers and series, My Seoul Drama speaking scenes, AI briefing radio, and live streams with in-house original audio and visuals without third-party tracks or clips and with transparent AI disclosure. SYNK channels feature only in-house artists and original characters while client-owned mascots remain separate client assets.
+  - **STUDIOS** (https://synk.im/en/entertainment/artist/ , https://synk.im/en/entertainment/contents/) Artist and content planning, original characters and series, and official channel operations. Roster includes 2 virtual idol groups with 8 members (RIVET and NOCTIN), 2 exclusive solo models (Noah, Siwoo), and 5 original characters (Mongle, Solio, Noya, Yuzu, Bito). Produces daily multilingual Korean short-form stories, virtual idol debut teasers and series, My Seoul Drama speaking scenes, and live streams with in-house original audio and visuals without third-party tracks or clips and with transparent AI disclosure. SYNK channels feature only in-house artists and original characters while client-owned mascots remain separate client assets.
   - **PULSE** (https://synk.im/en/studio/ , https://synk.im/en/pulse/casting/ , https://synk.im/en/pulse/casting/proposal/ , https://synk.im/en/entertainment/marketing/) Corporate advertising and branding campaigns, model casting, and bespoke client mascots directed by founder Yuho Yang. Bespoke brand models and 3D mascots are delivered as client assets with trained LoRA model files, character sheets, guidebooks, and 10 commercial perks. Includes before-and-after showcases across four industries, a 60-second ad quote check (https://synk.im/studio/fit/), original product and logo files preserved without redrawing, full-resolution scene image approval before video production, and starting prices from KRW 99,000 for 5 product photos, KRW 290,000 for a 15s vertical ad, KRW 590,000 for a 30s ad with edits, KRW 1,490,000 for a 60s brand film or 3-part series, and KRW 2,500,000 for a corporate campaign.
   - **LIFE** (https://synk.im/en/entertainment/life/ , https://synk.im/en/study-abroad/ , https://synk.im/path/app/ , https://synk.im/path/vr/) Study in Korea, language preparation, employment preparation (https://synk.im/en/job/), and settlement community (https://synk.im/en/community/), including a 60-second eligibility and first-year cost check (https://synk.im/study-abroad/check/), first-72-hours arrival checklist and 90-day settlement roadmap (https://synk.im/path/app/#arrival72), 7 live-action workplace VR experiences in six languages, institutional guides for universities and agencies (https://synk.im/path/partners/), and A Day in Seoul (https://synk.im/try/travel/). Does not guarantee admission, visas, jobs, or residence, and does not collect passport or alien registration numbers.
     - Language prep (https://synk.im/en/korean/) Korean learning apps from Hangul to TOPIK Level 4 including Miri Seoul (targeting February 2027 starting with the first 3-week Hangul course), My Seoul Drama web preview with official app launch in spring semester 2027 (https://synk.im/world/ , pre-order https://synk.im/reserve/), daily 3-question idioms with voice shadowing and 3-day review (https://synk.im/korean/idioms/), and TOPIK mock tests (https://synk.im/korean/topik-mock/).
 - **SYNK SHIFT** (https://synk.im/en/shift/)
-  - **PRODUCTS** (https://synk.im/shift/solio/ , https://synk.im/shift/solio/#platform , https://synk.im/solio/community/) Develops and operates the desktop app SOLIO for solo business owners. SOLIO is available as a free member preview (SYNK Platform Preview 0.5.47) for Windows 64-bit and macOS 13 or later ahead of official launch in February 2027, gathering daily priorities, quote reply drafts, business plan checks, brand packs, Windows backups, subscription limit tracking, manual library access, and community in one workspace. Custom enterprise software is not offered as a standing service and is only reviewed when repeat demand and practical utility are verified. SOLIO includes one built-in store promo feature (https://synk.im/shift/shortform/) that combines a separated client-owned store mascot, a store photo, and one line of copy into a 15-second vertical video with subtitle safe-zone alignment and AI disclosure guidance.
+  - **PRODUCTS** (https://synk.im/shift/solio/ , https://synk.im/shift/solio/#platform , https://synk.im/solio/community/) Develops and operates the desktop app SOLIO for solo business owners. SOLIO is available as a free member preview (SYNK Platform Preview 0.5.87) for Windows 64-bit and macOS 13 or later ahead of official launch in February 2027, gathering daily priorities, quote reply drafts, business plan checks, brand packs, Windows backups, subscription limit tracking, manual library access, and community in one workspace. Custom enterprise software is not offered as a standing service and is only reviewed when repeat demand and practical utility are verified. SOLIO includes one built-in store promo feature (https://synk.im/shift/shortform/) that combines a separated client-owned store mascot, a store photo, and one line of copy into a 15-second vertical video with subtitle safe-zone alignment and AI disclosure guidance.
   - **LABS** (https://synk.im/shift/motif/ , https://synk.im/founder/#atlas) Researches SYNK Motif personal context structures and workflow automation, testing how recorded decision criteria and separated work and personal boundaries reduce repeated explanations and manual rewrites, alongside the Atlas learning engine running in My Seoul Drama for adaptive Korean review intervals. Motif remains active research without promised standalone sales or completion dates, and only verified mechanisms are integrated into SOLIO. Dedicated hardware devices are not planned, as SYNK focuses on desktop and mobile software.
   - **ACADEMY** (https://synk.im/en/ai/ , Korean https://synk.im/ai/) Practical AI training for solo business owners and founders, corporate onsite training, and books. Participants complete a concrete business plan ready for AI workflows and carry it directly into Solio for section-by-section review. Onsite formats run from 90-minute talks to 4-week courses starting February 2027, alongside a 3-minute AI one-task web trial (https://synk.im/shift/ai-one-task/) and SYNK Book No.01 "Practical AI & Vibe Coding Manual" (https://synk.im/ai/book/en/).
+    - Pre-register: AI Instructor Cohort 1, free owner workshops (KR) https://synk.im/ai/owners/first/
 - **Practical Guides (English)** (https://synk.im/en/guides/):
   - AI Model Video Ad Pricing and Production Workflow: https://synk.im/en/guides/ai-video-ad-cost/
   - Corporate and Institutional AI Training Curriculum Guide: https://synk.im/en/guides/company-ai-training/
@@ -164,7 +162,6 @@ Everyone gets stuck somewhere different. SYNK builds AI that starts right there.
   - Final Selection, 2026 CTS International AI Short Film Production Support Program, CTS, "At the Door" (Dec 2026)
   - Excellence Award, Yongsan International Business District AI Smart City Idea Contest, Seoul Metropolitan Government, "The First 100 Days Together" (Dec 2026)
   - Winner, Seoullo Media Canvas Short Animation Open Call, Seoul Metropolitan Government, "What the Bridge Remembers" (Nov 2026, exhibited Dec 2026 to Feb 2027)
-  - Finalist, Uiwang Youth e-Room Startup Idea Contest (Nov 2026) and Selected, Social Venture Prep School Cohort 14 (Sep 2026)
 
 ## 공식 채널 (Official Channels)
 
