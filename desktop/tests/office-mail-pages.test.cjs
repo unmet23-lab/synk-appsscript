@@ -119,6 +119,33 @@ test('Gmail consumes a 204 on its advertised last page and settles a card with a
   }
 });
 
+test('Gmail brief receives explicit zero results in quiet periods and ignores estimates when paging', async () => {
+  for (const folder of ['inbox', 'sent']) {
+    const request = { provider:'gmail', address, access:'token', brief:true, plan:{
+      ...plan, folder, after:'2026-11-15', since:baseTime - 300_000
+    }, asOf:stamp(0) };
+    const quiet = await searchMailbox({ ...request, fetch:raw => {
+      const url = new URL(raw);
+      assert.equal(url.pathname, '/gmail/v1/users/me/messages');
+      assert.ok(url.searchParams.get('q').includes('in:' + folder));
+      const fields = url.searchParams.get('fields').split(',');
+      return fields.includes('resultSizeEstimate') ? json({ resultSizeEstimate:0 }) : new Response(null, { status:204 });
+    } });
+    assert.deepEqual(quiet, { items:[], more:false });
+    const result = await searchMailbox({ ...request, fetch:raw => {
+      const url = new URL(raw);
+      if (url.pathname.endsWith('/messages')) {
+        if (!url.searchParams.has('pageToken')) return json({ resultSizeEstimate:0, nextPageToken:'resume' });
+        assert.equal(url.searchParams.get('pageToken'), 'resume');
+        return json({ messages:[{ id:'1000' }], resultSizeEstimate:0 });
+      }
+      return json({ id:'1000', threadId:'1000', internalDate:String(baseTime), snippet:'hello', payload:{ headers:[] } });
+    } });
+    assert.deepEqual(result.items.map(item => item.sourceId), ['1000']);
+    assert.equal(result.more, false);
+  }
+});
+
 test('empty first lists, malformed 200 continuations and empty message projections stay errors', async () => {
   const empty = () => new Response(null, { status:204 });
   const malformed = () => new Response('not JSON', { status:200 });

@@ -704,7 +704,9 @@ function gmailQuery(p,asOf){
   if(p.after)q.push('after:'+Math.floor(Math.max(+day(p.after),p.since||0)/1000-1));
   const end=Math.min(p.before?+day(p.before):Infinity,asOf?1000*(Math.floor(Date.parse(asOf)/1000)+1):Infinity);
   if(Number.isFinite(end))q.push('before:'+Math.floor(end/1000));
-  const list=new URL(GMAIL);list.search=new URLSearchParams({q:q.filter(Boolean).join(' '),fields:'messages(id),nextPageToken',maxResults:String(LIMIT+1),includeSpamTrash:'false'});
+  // Without a projected count, Gmail may return HTTP 204 for an empty first page.
+  // Keep a JSON response even at zero. Pagination still uses only nextPageToken.
+  const list=new URL(GMAIL);list.search=new URLSearchParams({q:q.filter(Boolean).join(' '),fields:'messages(id),nextPageToken,resultSizeEstimate',maxResults:String(LIMIT+1),includeSpamTrash:'false'});
   return list;
 }
 async function gmailItem(id,p,asOf,get,replyTo=false,brief=false) {
