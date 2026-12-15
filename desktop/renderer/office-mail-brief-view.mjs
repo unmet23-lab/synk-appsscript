@@ -514,7 +514,7 @@ export function mailBriefParts(K, sc) {
         (only
           ? ' 정기 보고를 켜고 솔리오에 로그인한 상태로 실행해 두면 약 4분마다 긴급 메일을 확인해 건수만 알려드립니다. 답장과 영업 초안은 해당 부서에서만 보이며 자동으로 보내지 않습니다.'
           : '') +
-        ' 정기 보고와 최근 7일 원문 보고는 이 컴퓨터에 별도 등록된 Gmail만 본문과 함께 첨부 PDF, PNG, JPEG를 기기 안에서 확인하고, 다른 계정은 이 컴퓨터에서 본문만 확인합니다. 별도 등록은 회사의 전용 설정이므로 일반 Gmail 연결 시에는 첨부를 확인하지 않습니다. 용량이나 형식에 따라 직접 확인이 필요할 수 있으며, 지난 기간과 검색은 미리보기를 사용합니다. 특정 거래처명이나 자유 검색은 지원하지 않습니다.'
+        ' 이 컴퓨터에 별도 등록된 Gmail만 받은 첨부 PDF, PNG, JPEG를 기기 안에서 확인하며, 정기 보고와 최근 7일 원문 보고 및 새 메일 긴급 점검에서만 가능합니다. 일반 Gmail과 다른 계정은 이 컴퓨터에서 본문만 확인합니다. 검색과 지난 기간은 첨부 확인에서 제외되어 미리보기를 사용하며, 용량이나 형식에 따라 건너뛸 수 있습니다. 특정 거래처명이나 자유 검색은 지원하지 않습니다.'
     )
   );
   if (sc.briefClear) {
@@ -611,7 +611,7 @@ export function mailBriefParts(K, sc) {
       'p',
       'ar-brief-privacy',
       rep.fileCheck
-        ? '이번 보고에서 등록한 Gmail의 첨부 확인을 켰습니다.'
+        ? '이번 보고에서 이 컴퓨터에 별도 등록된 Gmail의 첨부 확인을 켰습니다.'
         : '이번 보고에서는 첨부를 확인하지 않았습니다.'
     );
     fcLine.style.margin = '4px 0 0';
@@ -620,6 +620,200 @@ export function mailBriefParts(K, sc) {
     metaBox.append(fcLine);
   }
   sec.append(metaBox);
+
+  const isIsoDayStr = v => {
+    if (typeof v !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(v)) return false;
+    const [y, m, d] = v.split('-').map(Number);
+    const dt = new Date(Date.UTC(y, m - 1, d));
+    return dt.getUTCFullYear() === y && dt.getUTCMonth() === m - 1 && dt.getUTCDate() === d;
+  };
+  const rawAgenda = rep.agenda;
+  const agendaDay = rawAgenda && typeof rawAgenda === 'object' && !Array.isArray(rawAgenda) && typeof rawAgenda.day === 'string'
+    ? rawAgenda.day.trim()
+    : '';
+  if (isIsoDayStr(agendaDay) && Array.isArray(rawAgenda.ids)) {
+    const todoById = new Map();
+    for (const it of todoItems) {
+      const tid = typeof it?.id === 'string' ? it.id.trim() : '';
+      if (tid && !todoById.has(tid)) todoById.set(tid, it);
+    }
+    const seenAgendaIds = new Set();
+    const agendaList = [];
+    for (const rawId of rawAgenda.ids) {
+      const aid = typeof rawId === 'string' ? rawId.trim() : '';
+      if (!aid || seenAgendaIds.has(aid)) continue;
+      const matchedTodo = todoById.get(aid);
+      if (!matchedTodo) continue;
+      seenAgendaIds.add(aid);
+      agendaList.push(matchedTodo);
+    }
+    const agendaBox = el('details', 'ar-brief-agenda');
+    agendaBox.setAttribute('open', '');
+    agendaBox.open = true;
+    agendaBox.style.boxSizing = 'border-box';
+    agendaBox.style.width = '100%';
+    agendaBox.style.maxWidth = '100%';
+    agendaBox.style.margin = '10px 0';
+    agendaBox.style.padding = '8px 12px';
+    agendaBox.style.border = '1px solid rgba(127, 127, 127, 0.28)';
+    const agendaSum = el('summary', 'ar-brief-agendasum');
+    agendaSum.style.cursor = 'pointer';
+    agendaSum.style.userSelect = 'none';
+    agendaSum.style.display = 'flex';
+    agendaSum.style.flexWrap = 'wrap';
+    agendaSum.style.alignItems = 'center';
+    agendaSum.style.gap = '4px 8px';
+    const agendaCountWrap = el('span', 'ar-brief-privacy');
+    agendaCountWrap.append(num(agendaList.length + '건'));
+    agendaSum.append(
+      el('strong', 'ar-brief-kicker', '오늘 할 일'),
+      el('span', 'ar-brief-privacy', agendaDay),
+      agendaCountWrap
+    );
+    if (typeof agendaSum.addEventListener === 'function') {
+      agendaSum.addEventListener('focus', () => {
+        agendaSum.style.outline = '2px solid CanvasText';
+        agendaSum.style.outlineOffset = '2px';
+      });
+      agendaSum.addEventListener('blur', () => {
+        agendaSum.style.outline = '';
+        agendaSum.style.outlineOffset = '';
+      });
+      agendaSum.addEventListener('keydown', e => {
+        if (!e || e.defaultPrevented || e.ctrlKey || e.altKey || e.metaKey) return;
+        if (e.key === 'Enter' || e.key === ' ' || e.key === 'Spacebar') {
+          if (typeof e.preventDefault === 'function') e.preventDefault();
+          if (e.repeat) return;
+          const isOpen = agendaBox.open === true || (typeof agendaBox.hasAttribute === 'function' && agendaBox.hasAttribute('open'));
+          if (!isOpen) {
+            agendaBox.setAttribute('open', '');
+            agendaBox.open = true;
+          } else {
+            if (typeof agendaBox.removeAttribute === 'function') agendaBox.removeAttribute('open');
+            agendaBox.open = false;
+          }
+        }
+      });
+    }
+    agendaBox.append(agendaSum);
+    const agendaNote = el('p', 'ar-brief-privacy ar-brief-agendanote', '내일 이후로 다시 알림을 예약한 일은 그날까지 오늘 목록에서 빠지고 마감 알림은 유지됩니다.');
+    agendaNote.style.margin = '4px 0 0';
+    agendaBox.append(agendaNote);
+    if (agendaList.length === 0) {
+      const emptyLine = el('p', 'ar-brief-privacy ar-brief-agendaempty', '오늘 할 일이 없습니다.');
+      emptyLine.style.margin = '6px 0 0';
+      agendaBox.append(emptyLine);
+    } else {
+      const agendaBody = el('div', 'ar-brief-agendabody');
+      agendaBody.style.marginTop = '6px';
+      agendaBody.style.maxWidth = '100%';
+      const topUl = el('ul', 'ar-brief-agendalist');
+      topUl.style.listStyle = 'none';
+      topUl.style.margin = '0';
+      topUl.style.padding = '0';
+      topUl.style.maxWidth = '100%';
+      const moreUl = agendaList.length > 3 ? el('ul', 'ar-brief-agendalist') : null;
+      if (moreUl) {
+        moreUl.style.listStyle = 'none';
+        moreUl.style.margin = '4px 0 0';
+        moreUl.style.padding = '0';
+        moreUl.style.maxWidth = '100%';
+      }
+      for (let idx = 0; idx < agendaList.length; idx += 1) {
+        const item = agendaList[idx];
+        const li = el('li', 'ar-brief-agendaitem');
+        li.style.display = 'flex';
+        li.style.flexWrap = 'wrap';
+        li.style.alignItems = 'center';
+        li.style.justifyContent = 'space-between';
+        li.style.gap = '4px 8px';
+        li.style.padding = '5px 0';
+        li.style.borderTop = '1px solid rgba(127, 127, 127, 0.18)';
+        li.style.boxSizing = 'border-box';
+        li.style.maxWidth = '100%';
+        const info = el('div', 'ar-brief-agendainfo');
+        info.style.minWidth = '0';
+        info.style.maxWidth = '100%';
+        info.style.flex = '1 1 200px';
+        info.style.overflowWrap = 'anywhere';
+        const lineEl = el('div', 'ar-brief-agendaline');
+        lineEl.style.overflowWrap = 'anywhere';
+        const partyText = String(item.party || '').trim();
+        const subjText = String(item.subject || '').trim() || '(제목 없음)';
+        if (partyText) lineEl.append(el('span', 'ar-brief-agendaparty', partyText + ' · '));
+        lineEl.append(el('strong', 'ar-brief-agendasubj', subjText));
+        info.append(lineEl);
+        const pObj = item.planning && typeof item.planning === 'object' && !Array.isArray(item.planning) ? item.planning : null;
+        const refDay = pObj && typeof pObj.today === 'string' && isIsoDayStr(pObj.today.trim()) ? pObj.today.trim() : agendaDay;
+        const pDue = pObj && typeof pObj.due === 'string' && isIsoDayStr(pObj.due.trim()) ? pObj.due.trim() : '';
+        const pWake = pObj && typeof pObj.wake === 'string' && isIsoDayStr(pObj.wake.trim()) ? pObj.wake.trim() : '';
+        const rawDead = String(item.deadline || '').trim();
+        const dueLabel = pDue
+          ? (pDue < refDay ? (pObj?.manual === true ? `기한 지남 ${pDue} (수동 마감)` : `기한 지남 ${pDue}`) : (pObj?.manual === true ? `수동 마감 ${pDue}` : `마감 ${pDue}`))
+          : rawDead
+            ? (isIsoDayStr(rawDead) ? (rawDead < refDay ? `기한 지남 ${rawDead}` : `마감 ${rawDead}`) : rawDead)
+            : '';
+        const wakeLabel = pWake ? `다시 알림 ${pWake}` : '';
+        const kindLabel = String(item.kind || '').trim();
+        const metaParts = [kindLabel, dueLabel, wakeLabel].filter(Boolean);
+        if (metaParts.length) {
+          const metaLine = el('span', 'ar-brief-privacy ar-brief-agendameta', metaParts.join(' · '));
+          metaLine.style.display = 'block';
+          metaLine.style.overflowWrap = 'anywhere';
+          info.append(metaLine);
+        }
+        const jumpBtn = btn('상세 보기', 'ar-brief-today', String(item.id || '').trim(), 'oss-ghost', false);
+        jumpBtn?.addEventListener?.('click', () => {
+          const oss = jumpBtn.closest?.('.oss');
+          if (oss) globalThis.setTimeout?.(() => {
+            const ok = n => n?.isConnected ?? n?.parentNode, d = oss.querySelector?.('.ar-brief-detail');
+            if (ok(d)) { d.setAttribute?.('tabindex', '-1'); d.focus?.({ preventScroll: true }); d.scrollIntoView?.({ block: 'start' }); }
+          }, 30);
+        });
+        li.append(info, jumpBtn);
+        if (idx < 3 || !moreUl) topUl.append(li);
+        else moreUl.append(li);
+      }
+      agendaBody.append(topUl);
+      if (moreUl) {
+        const moreCount = agendaList.length - 3;
+        const moreBox = el('details', 'ar-brief-agendamore');
+        moreBox.style.marginTop = '4px';
+        const moreSum = el('summary', 'ar-brief-privacy ar-brief-agendamoresum', `더 보기 (${moreCount}건)`);
+        moreSum.style.cursor = 'pointer';
+        moreSum.style.userSelect = 'none';
+        if (typeof moreSum.addEventListener === 'function') {
+          moreSum.addEventListener('focus', () => {
+            moreSum.style.outline = '2px solid CanvasText';
+            moreSum.style.outlineOffset = '2px';
+          });
+          moreSum.addEventListener('blur', () => {
+            moreSum.style.outline = '';
+            moreSum.style.outlineOffset = '';
+          });
+          moreSum.addEventListener('keydown', e => {
+            if (!e || e.defaultPrevented || e.ctrlKey || e.altKey || e.metaKey) return;
+            if (e.key === 'Enter' || e.key === ' ' || e.key === 'Spacebar') {
+              if (typeof e.preventDefault === 'function') e.preventDefault();
+              if (e.repeat) return;
+              const isOpen = moreBox.open === true || (typeof moreBox.hasAttribute === 'function' && moreBox.hasAttribute('open'));
+              if (!isOpen) {
+                moreBox.setAttribute('open', '');
+                moreBox.open = true;
+              } else {
+                if (typeof moreBox.removeAttribute === 'function') moreBox.removeAttribute('open');
+                moreBox.open = false;
+              }
+            }
+          });
+        }
+        moreBox.append(moreSum, moreUl);
+        agendaBody.append(moreBox);
+      }
+      agendaBox.append(agendaBody);
+    }
+    sec.append(agendaBox);
+  }
 
   const changes = (!rep.partial && !rep.grouped && !isStaleReport && !invalidOrig) ? readChanges(rep) : null;
   if (changes) {
@@ -777,7 +971,7 @@ export function mailBriefParts(K, sc) {
       const metaEl = el(
         'span',
         'ar-brief-privacy ar-brief-restoremeta',
-        (item.date ? `${item.date} · ` : '') + `분류: ${RESTORE_CORR_LABELS[item.correction]}`
+        (item.date ? `${fmtDateTime(item.date)} · ` : '') + `분류: ${RESTORE_CORR_LABELS[item.correction]}`
       );
       metaEl.style.display = 'block';
       metaEl.style.overflowWrap = 'anywhere';
@@ -1312,6 +1506,32 @@ export function mailBriefParts(K, sc) {
       corrBox.style.marginTop = '12px';
       corrBox.style.maxWidth = '100%';
       corrBox.append(el('strong', 'ar-brief-kicker', '이 메일 분류'));
+      const rawRec = activeCorr === 'auto' && active.recommendation && typeof active.recommendation === 'object' && !Array.isArray(active.recommendation)
+        ? active.recommendation
+        : null;
+      if (
+        rawRec &&
+        (rawRec.value === 'note' || rawRec.value === 'reply' || rawRec.value === 'direct') &&
+        typeof rawRec.count === 'number' &&
+        Number.isSafeInteger(rawRec.count) &&
+        rawRec.count > 0
+      ) {
+        const recLabel = { reply: '답장 필요', direct: '직접 처리', note: '참고' }[rawRec.value];
+        const recLine = el(
+          'p',
+          'ar-brief-privacy ar-brief-recommend',
+          `같은 발신자의 비슷한 메일을 ${rawRec.count}번 ${recLabel}로 분류하셨습니다. 아래에서 선택하면 이 메일에만 적용됩니다.`
+        );
+        recLine.style.margin = '4px 0 0';
+        recLine.style.maxWidth = '100%';
+        recLine.style.overflowWrap = 'anywhere';
+        corrBox.append(recLine);
+      }
+      const corrSwapNote = el('p', 'ar-brief-privacy', '분류가 바뀌는 순간 같은 대화의 대표 원문이 바뀔 수 있습니다.');
+      corrSwapNote.style.margin = '4px 0 0';
+      corrSwapNote.style.maxWidth = '100%';
+      corrSwapNote.style.overflowWrap = 'anywhere';
+      corrBox.append(corrSwapNote);
       if (classifyBlockReason) {
         const corrReason = el('p', 'ar-brief-privacy ar-brief-blockreason', classifyBlockReason);
         corrReason.style.margin = '4px 0 0';
@@ -1490,6 +1710,191 @@ export function mailBriefParts(K, sc) {
     if (!only && canDraft) {
       detail.append(el('p', 'ar-brief-privacy', '답장 초안을 만들면 선택한 메일 내용이 외부 AI에 전달될 수 있습니다. 초안은 자동으로 발송되지 않습니다.'));
     }
+    const activeFollowupId = typeof active?.id === 'string' ? active.id.trim() : '';
+    if (isFollowupFilter && activeFollowupId && !isFollowupDone(active)) {
+      const rawConnFalse = brief.connected === false;
+      const provDisconnected = providers.length > 0 && !providers.some(p => p.connected && !p.reconnect);
+      const isDisconnected = only ? !activeConnected : (rawConnFalse || provDisconnected);
+      const hasReconnect = needsReconnect || brief.reconnect === true || providers.some(p => p.reconnect);
+      const isOffline = sc.offline === true || brief.offline === true || globalThis.navigator?.onLine === false;
+      const connPending = Boolean(sc.briefDisconnect || sc.briefConnect);
+      const followupNonBusyBlocked = isDisconnected || hasReconnect || isOffline || connPending || Boolean(sc.briefFollowupUnreadable);
+      const followupBlocked = busy || followupNonBusyBlocked;
+
+      const rawComp = active.completion && typeof active.completion === 'object' && !Array.isArray(active.completion)
+        ? active.completion
+        : null;
+      const compReason = typeof rawComp?.reason === 'string' ? rawComp.reason.trim() : '';
+      const compAt = typeof rawComp?.at === 'string' ? rawComp.at.trim() : '';
+      const compToken = typeof rawComp?.token === 'string' ? rawComp.token.trim() : '';
+      if (
+        compReason &&
+        compAt &&
+        /^\d{4}-\d{2}-\d{2}(?:[T ]\d{2}:\d{2}|\b)/.test(compAt) &&
+        !Number.isNaN(new Date(compAt).getTime()) &&
+        /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(compToken)
+      ) {
+        const compBox = el('div', 'ar-brief-completion');
+        compBox.setAttribute('role', 'region');
+        compBox.setAttribute('aria-label', '완료 제안');
+        compBox.style.boxSizing = 'border-box';
+        compBox.style.width = '100%';
+        compBox.style.maxWidth = '100%';
+        compBox.style.marginTop = '10px';
+        compBox.style.padding = '8px 10px';
+        compBox.style.border = '1px solid rgba(127, 127, 127, 0.28)';
+        const compHead = el('div', 'ar-brief-comphead');
+        compHead.style.display = 'flex';
+        compHead.style.flexWrap = 'wrap';
+        compHead.style.alignItems = 'center';
+        compHead.style.justifyContent = 'space-between';
+        compHead.style.gap = '4px 8px';
+        compHead.append(
+          el('strong', 'ar-brief-kicker', '완료 제안'),
+          el('span', 'ar-brief-privacy', fmtDateTime(compAt))
+        );
+        const compReasonEl = el('p', 'ar-brief-compreason', compReason);
+        compReasonEl.style.margin = '4px 0 0';
+        compReasonEl.style.overflowWrap = 'anywhere';
+        const compFoot = el('div', 'ar-brief-compacts');
+        compFoot.style.display = 'flex';
+        compFoot.style.flexWrap = 'wrap';
+        compFoot.style.alignItems = 'center';
+        compFoot.style.justifyContent = 'space-between';
+        compFoot.style.gap = '6px 8px';
+        compFoot.style.marginTop = '6px';
+        compFoot.append(
+          el('span', 'ar-brief-privacy', '자동으로 완료되지 않습니다. 아래 완료로 표시를 누르거나 제안을 닫아 주세요.'),
+          btn('제안 닫기', 'ar-brief-skip', activeFollowupId, 'oss-ghost', followupBlocked)
+        );
+        compBox.append(compHead, compReasonEl, compFoot);
+        detail.append(compBox);
+      }
+
+      const rawPlan = active.planning && typeof active.planning === 'object' && !Array.isArray(active.planning)
+        ? active.planning
+        : null;
+      const planToday = typeof rawPlan?.today === 'string' ? rawPlan.today.trim() : '';
+      const planDueOk = rawPlan && (rawPlan.due === undefined || rawPlan.due === '' || (typeof rawPlan.due === 'string' && isIsoDayStr(rawPlan.due.trim())));
+      const planWakeOk = rawPlan && (rawPlan.wake === undefined || rawPlan.wake === '' || (typeof rawPlan.wake === 'string' && isIsoDayStr(rawPlan.wake.trim())));
+      const planManualOk = rawPlan && (rawPlan.manual === undefined || typeof rawPlan.manual === 'boolean');
+      const planOrigOk = rawPlan && (rawPlan.original === undefined || typeof rawPlan.original === 'string');
+      if (rawPlan && isIsoDayStr(planToday) && planDueOk && planWakeOk && planManualOk && planOrigOk) {
+        const planDue = typeof rawPlan.due === 'string' && rawPlan.due.trim() ? rawPlan.due.trim() : '';
+        const planWake = typeof rawPlan.wake === 'string' && rawPlan.wake.trim() ? rawPlan.wake.trim() : '';
+        const isManual = rawPlan.manual === true;
+        const planOrig = typeof rawPlan.original === 'string' ? rawPlan.original.replace(/[\r\n\t]+/g, ' ').trim() : '';
+        const planBox = el('div', 'ar-brief-planning');
+        planBox.setAttribute('role', 'group');
+        planBox.setAttribute('aria-label', '마감일 및 다시 알림');
+        planBox.style.boxSizing = 'border-box';
+        planBox.style.width = '100%';
+        planBox.style.maxWidth = '100%';
+        planBox.style.marginTop = '10px';
+        planBox.style.padding = '8px 10px';
+        planBox.style.border = '1px solid rgba(127, 127, 127, 0.28)';
+        const dueState = planDue
+          ? (isManual ? `수동 마감 ${planDue}` : `마감일 ${planDue}`)
+            + (planDue < planToday ? ' (기한 지남)' : '')
+            + (isManual && planOrig ? ` · 원래 기한 ${planOrig}` : '')
+          : isManual
+            ? '수동 마감 설정됨' + (planOrig ? ` · 원래 기한 ${planOrig}` : '')
+            : '설정된 마감일 없음';
+        const wakeState = planWake ? `다시 알림 ${planWake}` : '예약된 다시 알림 없음';
+        const planState = el('p', 'ar-brief-privacy ar-brief-planstate', `${dueState} · ${wakeState}`);
+        planState.style.margin = '0 0 6px';
+        planState.style.overflowWrap = 'anywhere';
+        const planRow = el('div', 'ar-brief-planrow');
+        planRow.style.display = 'flex';
+        planRow.style.flexWrap = 'wrap';
+        planRow.style.alignItems = 'center';
+        planRow.style.gap = '6px 8px';
+        const dateInputId = 'ar-brief-plandate-' + activeFollowupId.replace(/[^a-zA-Z0-9_-]/g, '_');
+        const dateLab = el('label', 'ar-brief-planlabel', '날짜 선택');
+        dateLab.htmlFor = dateInputId;
+        dateLab.setAttribute('for', dateInputId);
+        dateLab.style.fontSize = '12px';
+        const hold = typeof sc.briefHold === 'object' && sc.briefHold, hid = String(hold?.id ?? '').trim();
+        const hd = hid === activeFollowupId ? String(hold?.date || '').trim() : '';
+        const initPlanDate = (isIsoDayStr(hd) ? hd : '') || planDue || planWake || '';
+        const dateIn = el('input', 'fx-in ar-brief-datein');
+        dateIn.type = 'date';
+        dateIn.id = dateInputId;
+        dateIn.setAttribute('aria-label', '마감일 또는 다시 알림 날짜 선택');
+        dateIn.value = initPlanDate;
+        dateIn.disabled = followupBlocked;
+        dateIn.style.boxSizing = 'border-box';
+        dateIn.style.minWidth = '136px';
+        dateIn.style.maxWidth = '100%';
+        dateIn.style.padding = '4px 8px';
+        const initHasDate = isIsoDayStr(initPlanDate);
+        const initPairArg = `${activeFollowupId}|${initHasDate ? initPlanDate : ''}`;
+        const initDateBtnOff = followupBlocked || !initHasDate;
+        const deadlineBtn = btn('마감일 변경', 'ar-brief-deadline', initPairArg, 'oss-ghost', initDateBtnOff);
+        const remindBtn = btn('다시 알림', 'ar-brief-remind', initPairArg, 'oss-ghost', initDateBtnOff);
+        const syncPlanBtns = () => {
+          const curVal = typeof dateIn.value === 'string' ? dateIn.value.trim() : '';
+          const hasDate = isIsoDayStr(curVal);
+          const nextArg = `${activeFollowupId}|${hasDate ? curVal : ''}`;
+          if (deadlineBtn.dataset) deadlineBtn.dataset.fxArg = nextArg;
+          deadlineBtn.setAttribute('data-fx-arg', nextArg);
+          if (remindBtn.dataset) remindBtn.dataset.fxArg = nextArg;
+          remindBtn.setAttribute('data-fx-arg', nextArg);
+          const disableDateBtns = followupBlocked || !hasDate;
+          deadlineBtn.disabled = disableDateBtns;
+          remindBtn.disabled = disableDateBtns;
+        };
+        syncPlanBtns();
+        if (typeof dateIn.addEventListener === 'function') {
+          dateIn.addEventListener('input', syncPlanBtns);
+          dateIn.addEventListener('change', syncPlanBtns);
+          dateIn.addEventListener('keyup', syncPlanBtns);
+          dateIn.addEventListener('blur', syncPlanBtns);
+        }
+        for (const dBtn of [deadlineBtn, remindBtn]) {
+          if (typeof dBtn.addEventListener === 'function') {
+            dBtn.addEventListener('focus', syncPlanBtns);
+            dBtn.addEventListener('pointerdown', syncPlanBtns);
+            dBtn.addEventListener('click', e => {
+              syncPlanBtns();
+              if (dBtn.disabled) {
+                if (e && typeof e.preventDefault === 'function') e.preventDefault();
+                if (e && typeof e.stopPropagation === 'function') e.stopPropagation();
+              }
+            });
+          }
+        }
+        planRow.append(dateLab, dateIn, deadlineBtn, remindBtn);
+        if (isManual) {
+          planRow.append(btn('원래 마감으로', 'ar-brief-reset-deadline', activeFollowupId, 'oss-ghost', followupBlocked));
+        }
+        if (planWake) {
+          planRow.append(btn('다시 알림 해제', 'ar-brief-cancel-remind', activeFollowupId, 'oss-ghost', followupBlocked));
+        }
+        let planHelpText = '다시 알림은 내일부터 예약할 수 있습니다. 마감 알림은 유지됩니다.';
+        if (brief.on !== true) {
+          planHelpText += ' 정기 보고가 꺼져 있어 정기 보고를 켜야 알림이 표시됩니다.';
+        }
+        if (!busy && followupNonBusyBlocked) {
+          planHelpText += hasReconnect
+            ? ' 메일 계정을 다시 연결한 뒤 변경할 수 있습니다.'
+            : isOffline
+              ? ' 오프라인 상태에서는 일정을 변경할 수 없습니다.'
+              : isDisconnected || connPending
+                ? ' 메일함이 연결된 상태에서 변경할 수 있습니다.'
+                : ' 치프 할 일 조회에 실패해 다시 불러온 뒤 변경할 수 있습니다.';
+        }
+        const planHelp = el('p', 'ar-brief-privacy ar-brief-planhelp', planHelpText);
+        planHelp.style.margin = '6px 0 0';
+        planHelp.style.overflowWrap = 'anywhere';
+        planBox.append(planState, planRow, planHelp);
+        detail.append(planBox);
+        if (hold?.busy && (!hid || hid === activeFollowupId)) globalThis.setTimeout?.(() => {
+          const ok = n => n?.isConnected ?? n?.parentNode;
+          !dateIn.disabled ? ok(dateIn) && dateIn.focus?.() : ok(planBox) && planBox.scrollIntoView?.({ block: 'nearest' });
+        }, 0);
+      }
+    }
     const acts = el('div', 'ar-brief-detacts');
     if (isFollowupFilter) {
       const done = isFollowupDone(active);
@@ -1502,7 +1907,14 @@ export function mailBriefParts(K, sc) {
       acts.append(btn('답장 초안 만들기', 'ar-brief-draft', active.id ?? '', 'oss-ghost ar-brief-accent', !canDraft || busy));
     }
     acts.append(btn('원문 보기', 'ar-brief-open', active.id ?? '', 'oss-ghost', !canOpen || busy));
-    const notice = String(sc?.briefNotice || '');
+    const rawNotice = String(sc?.briefNotice || '');
+    const hideDetailTell =
+      rawNotice.startsWith('마감일을 변경했습니다.') ||
+      rawNotice.startsWith('다시 알림을 예약했습니다.') ||
+      rawNotice.startsWith('다시 알림을 해제했습니다.') ||
+      rawNotice.startsWith('원래 마감') ||
+      rawNotice.startsWith('완료 제안을 닫았습니다.');
+    const notice = hideDetailTell ? '' : rawNotice;
     const tell = el('p', 'oss-tell', notice);
     tell.setAttribute('aria-hidden', 'true');
     tell.hidden = !notice;

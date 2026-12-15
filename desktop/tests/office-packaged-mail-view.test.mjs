@@ -311,3 +311,44 @@ test('같은 제목이어도 선택한 원문만 재분류하고 사라진 행�
   await room.handle({act:'ar-brief-class-reply',arg:id});
   assert.deepEqual(calls[1],['mail-brief-classify',{id,value:'reply'}]);
 });
+
+test('오늘 할 일에서 한 건의 마감과 재알림, 완료 제안만 정리하며 분류 추천은 선택하기 전까지 적용하지 않는다',async t=>{
+  const {room,brief,calls}=await panel(t);
+  const id='11111111-2222-4333-8444-555555555555',token='a1111111-2222-4333-8444-555555555555';
+  const item={id:token,status:'답장 필요',correction:'auto',subject:'납기 문의',recommendation:{value:'direct',count:3}};
+  const job={id,kind:'답장 필요',subject:'일정 문의',party:'다온상사',done:false,
+    planning:{today:'2026-12-16',manual:true,due:'2026-12-20',original:'2026-12-19',wake:'2026-12-18'},
+    completion:{reason:'상대가 해결을 확인했습니다.',at:'2026-12-16T00:00:00.000Z',token}};
+  brief.report={at:1,agenda:{day:'2026-12-16',ids:[id]},items:[item],followups:[job],originals:{read:1,total:1}};
+  await room.reload();
+  const {document}=createMiniWindow(),host=document.createElement('div'),kit=createFeatureKit(host,()=>{},document);
+  const render=()=>{host.replaceChildren(...mailBriefParts(kit,room.scene(null,{deptName:'운영부'})));return host.textContent;};
+  assert.match(render(),/오늘 할 일/);
+  await room.handle({act:'ar-brief-filter',arg:'답장 필요'});
+  assert.match(render(),/같은 발신자의 비슷한 메일을 3번/);
+  await room.handle({act:'ar-brief-today',arg:id});
+  assert.match(render(),/완료 제안/);
+  await room.handle({act:'ar-brief-remind',arg:id+'|2026-12-16'});
+  await room.handle({act:'ar-brief-skip',arg:token});
+  assert.equal(calls.length,0);
+  await room.handle({act:'ar-brief-remind',arg:id+'|2026-12-19'});
+  await room.handle({act:'ar-brief-deadline',arg:id+'|2026-12-24'});
+  await room.handle({act:'ar-brief-skip',arg:id});
+  assert.deepEqual(calls,[['mail-brief-plan',{id,field:'wake',date:'2026-12-19'}],
+    ['mail-brief-plan',{id,field:'due',date:'2026-12-24'}],['mail-brief-skip',{id,token}]]);
+});
+
+test('조회 오류가 있어도 연결된 메일의 일정은 바꾸고 실제 연결 만료나 보고 읽기 실패에서는 막는다',async t=>{
+  const {room,brief,calls}=await panel(t);
+  const id='11001100-2222-4333-8444-555555555555';
+  brief.report={at:100,items:[],originals:{read:1,total:1},followups:[
+    {id,kind:'답장 필요',subject:'일정',planning:{today:'2026-12-16',manual:false,due:'',wake:''},done:false}]};
+  const save=async()=>{await room.reload();await room.handle({act:'ar-brief-today',arg:id});
+    await room.handle({act:'ar-brief-deadline',arg:id+'|2026-12-20'});};
+  brief.error='MAIL_NETWORK';await save();
+  assert.deepEqual(calls,[['mail-brief-plan',{id,field:'due',date:'2026-12-20'}]]);
+  brief.error='MAIL_RECONNECT';await save();
+  delete brief.error;brief.reportLoadFailed=true;await save();
+  delete brief.reportLoadFailed;brief.providers[0].reconnect=true;await save();
+  assert.equal(calls.length,1);
+});
