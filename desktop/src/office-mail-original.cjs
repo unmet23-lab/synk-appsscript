@@ -1,5 +1,5 @@
 'use strict';
-// 보고 전용. 원문은 한 번의 수집 동안만 메모리에 두고 첨부 파일과 외부 리소스를 요청하지 않는다.
+// Only paired Gmail reports can request supported attachments. No remote content or links.
 const {randomUUID}=require('node:crypto');
 const {jsonRequest,bearer,fail}=require('./office-mail-http.cjs');
 const {gmailId,graphId}=require('./office-mail-pages.cjs');
@@ -67,7 +67,7 @@ const sent=m=>(m.labelIds||[]).includes('SENT');
 const automatic=headers=>/^\s*auto-(?:replied|generated)\b/i.test(header({headers},'auto-submitted'));
 const field=s=>clean(s).replace(/\s+/g,' ').slice(0,256);
 
-async function bodyOf(row,get){
+async function bodyOf(row,get,attachments){
   if(row.provider==='gmail'){
     valid(gmailId(row.sourceId));
     const m=await get(gmail+'messages/'+row.sourceId+'?format=full&fields=id,threadId,labelIds,internalDate,payload');
@@ -78,7 +78,12 @@ async function bodyOf(row,get){
       row.from=field(header(m.payload,'from'));
       row.to=field(header(m.payload,'to'));
     }
-    return {text,autoReply:automatic(m.payload.headers)};
+    const autoReply=automatic(m.payload.headers);
+    if(attachments&&row.folder==='inbox'&&!autoReply&&!row.autoReply){
+      const parsed=await attachments(row,m.payload);
+      if(parsed)row.files=parsed;
+    }
+    return {text,autoReply};
   }
   valid(row.provider==='outlook'&&graphId(row.graphId)&&!/^\.{1,2}$/.test(row.graphId));
   const m=await get('https://graph.microsoft.com/v1.0/me/messages/'+encodeURIComponent(row.graphId)+
@@ -116,23 +121,41 @@ async function related(thread,rows,get,plan,room){
   return extra;
 }
 
-async function originals({groups,provider,access,fetch,signal,check,plan,recheck=check,
+async function originals({groups,provider,access,fetch,signal,check:active,plan,recheck:renew=active,files=false,extract,
   waitForQuota=require('node:timers/promises').setTimeout}){
+  let denied;
+  const check=()=>{if(denied)throw denied;active();};
+  const recheck=async()=>{
+    check();
+    try{await renew();}
+    catch(error){denied=error||fail('MAIL_CHANGED');throw denied;}
+    check();
+  };
   const headers=bearer(access);
   if(provider==='outlook')headers.Prefer='IdType="ImmutableId", outlook.body-content-type="text"';
+  const attachments=files&&provider==='gmail'?require('./office-mail-attachments.cjs').reader({
+    signal,check,recheck,extract,load:async(id,part)=>{
+      try{return await get(gmail+'messages/'+id+'/attachments/'+part,6*1024*1024);}
+      catch(e){
+        if(['MAIL_RECONNECT','MAIL_SCOPE','NOT_ALLOWED','AUTH_CHANGED','MAIL_CHANGED'].includes(e.code))denied=e;
+        if(e.code==='MAIL_LIMIT')limited=true;
+        throw e;
+      }
+    }
+  }):null;
   let limited=false;
   let cooldown=null;
-  const once=async url=>{
+  const once=async(url,max)=>{
     check();
     if(limited||signal?.aborted)throw fail('MAIL_LIMIT');
-    const m=await jsonRequest(fetch,new URL(url),{method:'GET',headers},signal);
+    const m=await jsonRequest(fetch,new URL(url),{method:'GET',headers},signal,max);
     check();return m;
   };
-  const get=async url=>{
+  const get=async(url,max)=>{
     // 먼저 실패한 요청이 만든 대기를 같은 편지함의 네 읽기 작업이 공유한다.
     // 대기 전에 출발한 요청에 한해서만 한 번 더 읽는다.
-    if(cooldown){await cooldown;return once(url);}
-    try{return await once(url);}
+    if(cooldown){await cooldown;return once(url,max);}
+    try{return await once(url,max);}
     catch(e){
       if(e.code!=='MAIL_LIMIT'||provider!=='gmail'||limited||signal?.aborted)throw e;
       if(!cooldown)cooldown=(async()=>{
@@ -140,7 +163,7 @@ async function originals({groups,provider,access,fetch,signal,check,plan,recheck
         check();await recheck();check();
       })();
       await cooldown;
-      return once(url);
+      return once(url,max);
     }
   };
   const run=async(entries,fn,miss)=>{
@@ -175,7 +198,7 @@ async function originals({groups,provider,access,fetch,signal,check,plan,recheck
     },([,members])=>{members[0].missingContext=true;});
   }
   await run(rows,async r=>{
-    const result=await bodyOf(r,get);
+    const result=await bodyOf(r,get,attachments);
     r.original=result.text;
     if(result.autoReply)r.autoReply=true;
   },r=>{r.original=null;});

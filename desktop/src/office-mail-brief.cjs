@@ -313,7 +313,8 @@ function describe(row, thread, at, incomplete) {
 }
 
 const {trial}=require('./solio-chief-mail.cjs');
-function buildReport(plan, groups, at, captured) {
+function buildReport(plan, groups, at, captured, classify) {
+  const attachments={total:0,read:0,review:0};
   const issues=[], incomplete=new Set(), conversations=new Map(), seen=new Set();
   const originals=groups.some(g=>g.originals)?{read:0,total:0}:null;
   let received=0, sent=0, missedThreads=0;
@@ -344,7 +345,8 @@ function buildReport(plan, groups, at, captured) {
       originals.read+=thread.filter(m=>typeof m.original==='string').length;
       if(thread.some(m=>m.missingContext||!m.thread))missedThreads++;
       if((plan.mode==='urgent'||plan.mode==='reply')&&trial(thread[0].subject))continue;
-      const {row,info,tasks,closed,incomingRequest,pendingQuote}=assessed(thread,at,{evidence,authoredText,awaitsResponse,categoryOf,incomplete:incomplete.has(thread[0].provider)});
+      const {row,info,tasks,closed,incomingRequest,pendingQuote}=assessed(thread,at,{evidence,authoredText,awaitsResponse,categoryOf,incomplete:incomplete.has(thread[0].provider),classify});
+      for(const m of thread)if(m.files)for(const k of ['read','review','total'])attachments[k]+=m.files[k];
       if(!trial(row.subject)){
         const senderKey=sender(row);
         if(senderKey)info.senderKey=senderKey;
@@ -401,7 +403,7 @@ function buildReport(plan, groups, at, captured) {
   items.sort((a,b)=>priority.indexOf(a.status)-priority.indexOf(b.status)||Date.parse(b.date)-Date.parse(a.date));
   if(originals&&originals.read<originals.total)issues.push('원문을 모두 읽지 못한 메일이 '+(originals.total-originals.read)+'건 있습니다.');
   if(missedThreads)issues.push('연결된 메일을 모두 대조하지 못한 대화가 '+missedThreads+'건 있습니다.');
-  return {at,...(originals?{originals}:{}),period:plan.period,title:plan.title+(plan.before?' (해당 기간 기준)':''),grouped:plan.grouped,partial:issues.length>0,issues,received,sent,items};
+  return {at,...(originals?{originals}:{}),...(attachments.total?{attachments}:{}),period:plan.period,title:plan.title+(plan.before?' (해당 기간 기준)':''),grouped:plan.grouped,partial:issues.length>0,issues,received,sent,items};
 }
 
 // PC 현지 시각을 기준으로 가장 최근 한 차례만 따라잡는다. 켜기 전의 차례는 돌리지 않는다.

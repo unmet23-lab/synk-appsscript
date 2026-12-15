@@ -15,7 +15,7 @@ def digest(value):
     return hashlib.sha256(value.encode()).hexdigest()
 
 def gate(mode, task):
-    check(mode in ('check', 'run', 'watch') and task in ('prepare', 'clean'))
+    check(mode in ('check', 'run', 'watch', 'urgent') and task in ('prepare', 'clean'))
     base = Path('/run/solio-mail-' + mode)
     gid = grp.getgrnam('solio-brief').gr_gid
     base.mkdir(mode=0o700, exist_ok=True)

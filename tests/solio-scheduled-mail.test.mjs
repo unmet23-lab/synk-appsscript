@@ -190,3 +190,41 @@ test('감시 또는 점검 정지는 실제 보고의 실패와 미확인 수신
   assert.equal(await check(118,async()=>true),'WARNED');
   assert.equal(await check(178,async()=>assert.fail()),'KNOWN');
 });
+test('긴급 신착은 시험 대화와 서명을 제외하고 원문별 키와 수신시각만 넘긴다',async()=>{
+  const snap={ref:key=>hash('urgent '+key),completed:()=>false};
+  const opts={...cfg,readSnapshot:()=>snap};
+  const fast=(since,broken)=>report(opts,at,{...provider({broken}),since});
+  const rows=await fast(at-600000);
+  assert.equal(rows.length,1);
+  assert.deepEqual(Object.keys(rows[0]).sort(),['at','key']);
+  assert.match(rows[0].key,/^[a-f0-9]{64}$/);
+  assert.equal(rows[0].at,at-3000);
+  assert.deepEqual(await fast(at-2000),[]);
+  await assert.rejects(fast(at-600000,'page'));
+  await assert.rejects(fast(at-600000,'thread'));
+  snap.completed=()=>true;
+  assert.deepEqual(await fast(at-600000),[]);
+});
+test('개인 서버 특수 상태에는 메시지와 원문이 섞이지 않는다',async()=>{
+  const data=await report(cfg,at,provider());
+  const text=message(slot(at),{...data,alertUnknown:true,attachments:{total:2,read:1,review:1},
+    changes:{since:at-86400000,added:1,reopened:1,completed:1,reclassified:0,open:4,carried:2,carriedReply:1,carriedDirect:1,overdue:0,due:1}});
+  assert.match(text,/이월 2건/);assert.match(text,/긴급 알림 접수/);assert.match(text,/완료 1건/);
+  assert.match(text,/첨부 2건/);assert.doesNotMatch(text,/Jane|private|example|Hello/);
+});
+test('긴급 원문의 분류 교정과 완료 여부를 반영하고 PC 없이도 독립 확인한다',async()=>{
+  const opts={...provider(),since:at-600000};
+  const fast=readSnapshot=>report({...cfg,readSnapshot},at,opts);
+  const fallback=()=>{throw Error('no pairing');};
+  const regular=await report({...cfg,readSnapshot:fallback},at,provider());
+  assert.equal(regular.synced,0);
+  assert.equal(regular.read,3);
+  const disabled=await report({...cfg,readSnapshot:()=>({registered:false,task:()=>assert.fail(),completed:()=>false})},at,provider());
+  assert.equal(disabled.history,undefined);
+  assert.equal(disabled.clearHistory,true);
+  const unpaired=await fast(fallback);
+  assert.equal(unpaired.length,1);
+  assert.deepEqual(await fast(()=>({completed:()=>false})),unpaired);
+  assert.deepEqual(await fast(()=>({correction:()=>2,completed:t=>t.kind==='직접 처리'})),[]);
+  assert.deepEqual(await fast(()=>({correction:()=>3,completed:()=>false})),[]);
+});

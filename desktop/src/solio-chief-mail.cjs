@@ -129,6 +129,8 @@ function project(state,at){
   const items=(state.report?.items||[]).map(item=>{
     const {id,provider,subject,date,party,canOpen,category,summary,reason,deadline}=item;
     const row={id,provider,subject,date,party,canOpen,category,summary,reason,deadline};
+    if(item.correction&&state.report.weekScope&&!state.report.partial)row.correction=item.correction;
+    if(item.attachmentReview)row.attachmentReview=true;
     if(trial(subject))return {...row,status:'시험 메일',tags:[],summary:'솔리오 시험 메일입니다.',reason:'실제 업무에서 제외했습니다.',deadline:''};
     const links=item.links||[];
     for(const l of links)seen.add(l.id);

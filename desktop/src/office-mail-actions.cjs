@@ -1,6 +1,7 @@
 'use strict';
 
-// 외부 모델·링크·첨부 파일을 사용하지 않는다. 보고서에는 분류와 정해진 설명만 돌려준다.
+// Only local classification results enter the report. Never quote extracted files.
+const progress=require('./office-mail-progress.cjs');
 const reply='답장 필요',direct='직접 처리',optional='회신 선택',urgent='긴급';
 function authored(text){
   // 줄에 표시된 인용과 과거 대화에 적힌 요청은 빼되 인용 사이에 쓴 말은 남긴다.
@@ -255,9 +256,35 @@ function outboundTopic(m,text){
     && /^(?:첨부드립니다|송부드립니다|please find (?:it )?attached)[.!]?\s*$/i.test(text.trim());
 }
 const has=(it,s)=>it.status===s||it.tags.includes(s);
-function assessed(thread,at,{evidence,authoredText,awaitsResponse,categoryOf,incomplete}){
+function withFiles(row,at){
+  const base=decide(row,at);
+  if(!row.files?.texts?.length)return base;
+  if(marketing.test(row.subject+' '+row.original)){
+    row.files.review=row.files.total;
+    return base;
+  }
+  const parts=row.files.texts.map(original=>decide({...row,subject:'',original},at));
+  const all=[base,...parts];
+  const due=[...new Set(all.map(p=>p.dueDay).filter(Boolean))];
+  const actions=[direct,reply].filter(k=>all.some(p=>has(p,k)));
+  const dates=[...new Set(all.map(p=>p.deadline).filter(Boolean))];
+  const conflict=due.length>1||dates.length>1&&(due.length!==1||all.some(p=>p.deadline&&!p.dueDay));
+  if(conflict)row.files.review=row.files.total;
+  const date=conflict?{deadline:dates.slice(0,2).join(' / '),dueDay:''}:
+    {deadline:dates[0]||'',dueDay:due[0]||''};
+  if(!actions.length)return {...base,...date};
+  const labels=[...(all.some(p=>has(p,urgent))?[urgent]:[]),...actions];
+  const fromFile=parts.some(p=>has(p,reply)||has(p,direct)||p.dueDay);
+  return {...base,...date,status:labels[0],tags:labels.slice(1),
+    ...(fromFile?{reason:conflict?'본문과 첨부의 기한을 대조하세요.':'첨부에서 요청이나 기한을 확인했습니다.',
+      summary:actions[0]===direct?'첨부와 함께 직접 처리할 일을 확인하세요.':'첨부 내용을 확인하고 답장하세요.'}:{})};
+}
+function assessed(thread,at,{evidence,authoredText,awaitsResponse,categoryOf,incomplete,classify}){
   const failed=thread.some(m=>typeof m.original!=='string'||m.missingContext||!m.thread);
-  const incoming=thread.filter(m=>m.folder==='inbox'&&typeof m.original==='string').map(row=>({row,...decide(row,at)}));
+  const incoming=thread.filter(m=>m.folder==='inbox'&&typeof m.original==='string').map(row=>{
+    const correction=classify?.(row)||'auto';
+    return {row,correction,...progress.adjust(withFiles(row,at),correction)};
+  });
   const out=thread.filter(m=>m.folder==='sent'&&m.original).map(m=>{
     const msg={...m,snippet:m.original};
     const text=authoredText({...msg,snippet:authored(m.original)})
@@ -356,11 +383,15 @@ function assessed(thread,at,{evidence,authoredText,awaitsResponse,categoryOf,inc
     if(row===s.m)help=hint;
     tasks.push({row:s.m,kind:'후속 연락',due:'',...hint});
   }
-  const incomingRequest=incoming.some(i=>!automated(i.row)&&!marketing.test(i.row.subject+' '+i.row.original)&&
+  const incomingRequest=incoming.some(i=>i.correction!=='note'&&!automated(i.row)&&!marketing.test(i.row.subject+' '+i.row.original)&&
     (has(i,reply)||!!assistance(i.row,thread,optional).sales));
   const pendingQuote=!!last&&!uncertain&&outboundTopic(last.m,last.text)&&
     /견적|\b(?:quotation|quote|estimate)\b/i.test(last.m.subject+' '+last.text)&&
     !incoming.some(i=>!automated(i.row)&&laterThan(i.row,last.m));
-  return {row,tasks,closed,incomingRequest,pendingQuote,info:{status,tags,summary,reason,deadline,category:categoryOf(row.subject+' '+(row.original||'')),...help}};
+  const correction=selected&&!uncertain&&progress.reference(row)?selected.correction:undefined;
+  const review=thread.some(m=>m.files?.review);
+  if(review)reason+=' 첨부 내용을 직접 확인해 주세요.';
+  return {row,tasks,closed,incomingRequest,pendingQuote,info:{status,tags,summary,reason,deadline,
+    ...(correction?{correction}:{}),...(review?{attachmentReview:true}:{}),category:categoryOf(row.subject+' '+(row.original||'')),...help}};
 }
 module.exports={assessed};

@@ -163,4 +163,4 @@ function createReader({platform = process.platform, root = process.env.SystemRoo
   };
 }
 
-module.exports = {readChatImage:createReader(), createReader};
+module.exports = {readChatImage:createReader(), createReader, singleJpeg, singlePng};

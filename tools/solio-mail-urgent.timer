@@ -1,0 +1,11 @@
+[Unit]
+Description=Check newly arrived urgent mail between regular reports
+
+[Timer]
+OnCalendar=*-*-* *:02/5:00 Asia/Seoul
+AccuracySec=10s
+Persistent=true
+Unit=solio-mail@urgent.service
+
+[Install]
+WantedBy=timers.target

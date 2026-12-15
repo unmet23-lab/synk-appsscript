@@ -4,7 +4,7 @@ const providers = Object.freeze(['gmail','outlook']);
 const grantText = value => typeof value==='string' && value.length>0 && value.length<=16384 && !/[\s\x00-\x1f\x7f]/.test(value);
 const addressValid = value => typeof value==='string' && /^[^\s@/?#\\<>]{1,128}@[^\s@/?#\\<>]{1,180}$/.test(value);
 function current(signal) { if (signal?.aborted) throw fail('CANCELLED'); }
-async function jsonRequest(fetch,url,options={},signal) {
+async function jsonRequest(fetch,url,options={},signal,maxBytes=2*1024*1024) {
   current(signal);
   const timeout=AbortSignal.timeout(20000);
   const cancel=signal?AbortSignal.any([signal,timeout]):timeout;
@@ -13,7 +13,7 @@ async function jsonRequest(fetch,url,options={},signal) {
     let size=0;const chunks=[];
     for await(const chunk of response.body||[]) {
       size+=chunk.length;
-      if(size>2*1024*1024)throw fail('MAIL_NETWORK');
+      if(size>maxBytes)throw fail('MAIL_NETWORK');
       chunks.push(chunk);
     }
     let body;

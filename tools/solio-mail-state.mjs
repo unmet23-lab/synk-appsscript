@@ -11,7 +11,7 @@ const valid=flag=>{if(!flag)throw Error('STATE_INVALID');};
 export function read(file){
   try{
     const stat=fs.lstatSync(file);
-    valid(stat.isFile()&&stat.size<=800000);
+    valid(stat.isFile()&&stat.size<=(path.basename(file)==='slot.json'?12000000:2400000));
     return JSON.parse(fs.readFileSync(file,'utf8'));
   }catch(e){if(e.code!=='ENOENT')throw e;}
 }
@@ -30,11 +30,40 @@ export function accept(dir,value,now=Date.now()){
   if(last){
     outbox.verify(secret,mail,last);
     if(last.signature===value.signature)return 'KNOWN';
-    valid(value.seq>last.seq);
+    valid(value.seq>last.seq&&!(last.v===2&&value.v!==2));
   }
   valid(value.at<=now+300000&&now-value.at<DAY);
   put(file,value);
   return 'UPDATED';
+}
+// Shipment keys are scoped to the one paired device. The signing secret never
+// enters the report, its history, or the notification transport.
+export function profile(dir,account,now=Date.now()){
+  const {secret,mail}=read(path.join(dir,'device.json'));
+  valid(mail===account&&insights.hex(mail)&&insights.hex(secret));
+  const raw=read(path.join(dir,'snapshot.json'));
+  const snap=raw&&outbox.verify(secret,mail,raw);
+  const current=snap?.enabled&&snap.at<=now+300000&&now-snap.at<7*DAY;
+  const data=current?snap:null;
+  // v2 holds durable per-original choices and explicit completions. Only
+  // sender preferences and the sync freshness indicator expire at day 7.
+  const stable=snap?.v===2&&snap.enabled&&snap.at<=now+300000?snap:data;
+  const rules=new Map(stable?.rules||[]),done=new Set(stable?.done||[]);
+  for(const [id,,,,closed] of stable?.jobs||[])if(closed)done.add(id);
+  const high=new Set(data?.high||[]),low=new Set(data?.low||[]);
+  return {
+    epoch:snap?.epoch||outbox.mac(secret,'epoch','legacy'),
+    seq:snap?.seq||0,at:data?.at||0,registered:!!snap?.enabled,
+    jobs:stable?.jobs||[],rules:stable?.rules||[],
+    task:t=>outbox.record(secret,t),
+    ref:key=>outbox.mac(secret,'source',key),
+    completed:t=>done.has(outbox.taskToken(secret,t)),
+    correction:key=>rules.get(outbox.mac(secret,'source',key))||0,
+    priority:key=>{
+      const token=outbox.mac(secret,'sender',key);
+      return high.has(token)?'high':low.has(token)?'low':'normal';
+    }
+  };
 }
 export function lookup(dir,account,now=Date.now()){
   try{
@@ -54,7 +83,7 @@ if(process.argv[1]&&import.meta.url===pathToFileURL(fs.realpathSync(process.argv
   try{
     valid(process.argv[2]==='--receive');
     const chunks=[];let total=0;
-    for await(const chunk of process.stdin){total+=chunk.length;valid(total<=800000);chunks.push(chunk);}
+    for await(const chunk of process.stdin){total+=chunk.length;valid(total<=2400000);chunks.push(chunk);}
     console.log(accept('/var/lib/solio-brief',JSON.parse(Buffer.concat(chunks).toString('utf8'))));
   }catch{console.error('SYNC_REJECTED');process.exitCode=1;}
 }

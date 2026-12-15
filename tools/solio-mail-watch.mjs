@@ -74,7 +74,7 @@ if(process.argv[1]&&import.meta.url===pathToFileURL(fs.realpathSync(process.argv
   try{
     if(process.argv[2]!=='--condition'||process.env.STATE_DIRECTORY!=='/var/lib/solio-brief')throw Error();
     const mode=process.argv[3];
-    if(!['run','watch','check'].includes(mode))throw Error();
+    if(!['run','watch','check','urgent'].includes(mode))throw Error();
     if(!permitted(process.env.STATE_DIRECTORY,Date.now(),off(),mode))process.exitCode=1;
   }catch{process.exitCode=255;}
 }

@@ -421,7 +421,7 @@ function createOfficeMail({userData,secrets,current,authorized,openExternal,chan
     const check=()=>{if(!current())throw fail('MAIL_CHANGED');};
     check();
     const key=JSON.stringify(selected.map(b=>[b.provider,b.id]));
-    async function collect({after,before,asOf,mode,since}){
+    async function collect({after,before,asOf,mode,since,files=false}){
       if(!selected.length)throw fail('MAIL_CONNECT');
       const conf=await clients();
       check();
@@ -477,7 +477,7 @@ function createOfficeMail({userData,secrets,current,authorized,openExternal,chan
           const bodyMs=provider==='gmail'?inboxMs+90_000:inboxMs;
           const bodyStop=AbortSignal.any([version.controller.signal,AbortSignal.timeout(bodyMs)]);
           const recheck=async()=>{await guard(a);check();await getGrant(a,b,conf[provider]);check();};
-          await readOriginals({groups:pair,provider,access:login.access,fetch,check,recheck,signal:bodyStop,plan:{after,before,asOf}});
+          await readOriginals({groups:pair,provider,access:login.access,fetch,check,recheck,signal:bodyStop,plan:{after,before,asOf},...(files&&provider==='gmail'&&mode==='all'?{files:true}:{})});
           await getGrant(a,b,conf[provider]);check();
         }
         return pair;
