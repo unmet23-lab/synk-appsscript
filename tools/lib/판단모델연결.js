@@ -177,7 +177,7 @@ function 날짜풀어쓰기(값) {
 
 // 개인정보 이중 검사에서 빼는 칸: 부르는 방식 · 경로 설정일 뿐 판단모델로 가는 글이 아니다.
 const 검사밖칸 = new Set(['decisionFn', 'env', 'provider', 'apiKey', 'providerMeta', 'dataClass', 'consentVerified', 'allowPaid', 'nowMs',
-  'sovereignManifest', 'sovereignPack']);
+  'sovereignManifest', 'sovereignPack', 'sovereignState', 'sovereignQuestions', 'sovereignChoices', 'sovereignChoiceMap']);
 /** 판단모델로 실려 갈 수 있는 모든 글 입력(state · question · questions · choices · criteria · rubric · instructions 등)의 칸. */
 function 검사칸(input) {
   const 칸 = {};
@@ -224,6 +224,7 @@ const 범주 = {
   platform: new Set('instagram youtube threads facebook tiktok x twitter naver blog linkedin unknown other'.split(' ')),
   category: new Set(('refund_billing business_inquiry legal_copyright dispute_anger abuse_hate personal_sensitive ' +
     'politics_religion self_harm minor_safety content_error content_request needs_video_visual uncertain general ' +
+    'design ai_tip tool frozen contest content info benchmark anyone student_only worker_only org_only paid_tool ' +
     'spam_ad ad_promo scam_crypto gambling_adult bot_spam spam safe risk review policy quality safety test none other').split(' ')),
   bucket: new Set('low medium mid high small large short long new active inactive cold warm hot unknown other'.split(' ')),
   horizon: new Set(('immediate motif_zero_edit d1_retention d3_drama_transfer d7_unassisted_transfer d14_feature_outcome ' +
@@ -242,7 +243,7 @@ const 고유선택지 = new Set(('pass minor_defect needs_fix ship_as_is fix_the
   'hold_review ignore advisory hard_block clean weakened admit_active frozen_or_rejected policy_alert mixed_batch ' +
   'admit_autonomous require_owner_approval idle_no_proposal pass_all_gates hold_failed_gate ' +
   'yes no allow deny block review hold escalate approve fail safe unsafe resolved unresolved accept skip reply ' +
-  'low medium high bad good poor fair excellent').split(' '));
+  'filtered draft record archive eligible ineligible low medium high bad good poor fair excellent').split(' '));
 const 수량구간 = n => n === 0 ? 0 : n === 1 ? 1 : n < 5 ? 2 : n < 10 ? 5 : n < 25 ? 10 : n < 100 ? 25 : 100;
 function 특징키(task, state) {
   if (!state || typeof state !== 'object' || Array.isArray(state)) return null;
@@ -290,39 +291,77 @@ function sovereignInput(task, state, questionType, choices) {
   return { engine: sovereignEngines[prefix], task, featureKey, questionType, choices: menu };
 }
 
-function evaluateSovereignPack(pack, { state, questions } = {}) {
-  if (pack?.schema !== 'synk-sovereign-pack/v1' || pack.mode !== 'ACTIVE' || pack.promotable !== true ||
-      !Array.isArray(pack.rules) || !questions || Object.keys(questions).length !== 1) return null;
-  const [[id, q]] = Object.entries(questions);
+const plainObject = v => v !== null && typeof v === 'object' &&
+  (Object.getPrototypeOf(v) === Object.prototype || Object.getPrototypeOf(v) === null);
+
+function sovereignAnswer(rules, task, state, q, choiceMap, scoreChoices) {
   const type = q?.type === 'noul' ? 'yes_no' : q?.type;
-  const choices = type === 'yes_no' ? [] : type === 'choice' ? Object.keys(q.criteria ?? {}) : q?.criteria;
-  const key = sovereignInput(state?.task, state, type, choices);
+  let choices = [];
+  let reverse;
+  if (type === 'choice') {
+    if (!plainObject(q.criteria)) return null;
+    choices = Object.keys(q.criteria);
+    if (choiceMap !== undefined) {
+      if (!plainObject(choiceMap) || Object.keys(choiceMap).length !== choices.length ||
+          !choices.every(k => Object.hasOwn(choiceMap, k))) return null;
+      reverse = new Map(choices.map(k => [choiceMap[k], k]));
+      if (reverse.size !== choices.length) return null;
+      choices = [...reverse.keys()];
+    }
+  } else if (type === 'score') {
+    choices = scoreChoices ?? q.criteria;
+    if (!Array.isArray(q.criteria) || !Array.isArray(choices) || choices.length !== q.criteria.length) return null;
+  }
+  const key = sovereignInput(task, state, type, choices);
   if (!key) return null;
   let hit;
-  for (const r of pack.rules) {
+  for (const r of rules) {
     if (r?.outcome !== 'GRADUATED' || r.promotable !== true || r.task !== key.task || r.engine !== key.engine ||
         r.featureKey !== key.featureKey || r.questionType !== type || !Array.isArray(r.choices) ||
-        r.choices.length !== key.choices.length || !r.choices.every((c, i) => c === key.choices[i])) continue;
+        r.choices.length !== key.choices.length || !key.choices.every((c, i) => c === r.choices[i])) continue;
     if (hit) return null;
     hit = r;
   }
   if (!hit) return null;
-  const { label } = hit;
-  let answer;
-  if (type === 'choice' && key.choices.includes(label)) answer = { type, choice: label };
-  if (type === 'yes_no' && typeof label === 'boolean') answer = { type: 'noul', noul: Number(label) };
-  if (type === 'score' && Number.isInteger(label) && label >= 0 && label < choices.length) answer = { type, score: label };
-  return answer ? { answers: { [id]: answer } } : null;
+  const { label, confidence: c } = hit;
+  const confidence = Number.isFinite(c) && c >= 0 && c <= 1 ? c : 1;
+  if (type === 'choice' && key.choices.includes(label)) return { type, choice: reverse?.get(label) ?? label, confidence };
+  if (type === 'yes_no' && typeof label === 'boolean') return { type: 'noul', noul: Number(label), confidence };
+  if (type === 'score' && Number.isInteger(label) && label >= 0 && label < choices.length) return { type, score: label, confidence };
+  return null;
+}
+
+function evaluateSovereignPack(pack, req = {}) {
+  if (pack?.schema !== 'synk-sovereign-pack/v1' || pack.mode !== 'ACTIVE' || pack.promotable !== true ||
+      !Array.isArray(pack.rules) || !plainObject(req.questions)) return null;
+  const { state, questions, sovereignQuestions } = req;
+  const entries = Object.entries(questions);
+  if (!entries.length || entries.length > 256 || (sovereignQuestions != null && !plainObject(sovereignQuestions))) return null;
+  if (entries.length > 1 && (!plainObject(sovereignQuestions) ||
+      !entries.every(([id]) => Object.hasOwn(sovereignQuestions, id) && plainObject(sovereignQuestions[id])))) return null;
+  const baseState = req.sovereignState && typeof req.sovereignState === 'object' && !Array.isArray(req.sovereignState)
+    ? req.sovereignState : state;
+  const task = baseState?.task;
+  const answers = [];
+  for (const [id, q] of entries) {
+    const local = sovereignQuestions && Object.hasOwn(sovereignQuestions, id) ? sovereignQuestions[id] : {};
+    if (!plainObject(local)) return null;
+    const { sovereignChoices, ...features } = local;
+    const answer = sovereignAnswer(pack.rules, task, { ...baseState, ...features, task }, q,
+      req.sovereignChoiceMap, sovereignChoices ?? req.sovereignChoices);
+    if (!answer) return null;
+    answers.push([id, answer]);
+  }
+  return { answers: Object.fromEntries(answers) };
 }
 
 // 한 프로세스가 읽은 마지막 두 파일만 보관한다. 같은 크기로 원자 교체해도 파일 ID가 바뀐다.
 const 고유캐시 = new Map();
-function 고유파일(kind, file) {
-  const { assertNoSymlinkChain, sha256Hex } = require('./cortex-common.cjs');
-  const target = path.resolve(file);
-  assertNoSymlinkChain(path.parse(target).root, target);
-  const st = fs.lstatSync(target);
-  if (st.isSymbolicLink() || !st.isFile()) throw Error('INVALID_SOVEREIGN_FILE');
+function 고유파일(kind, override, name) {
+  const { resolveSovereignFile, sha256Hex } = require('./cortex-common.cjs');
+  const file = resolveSovereignFile(override, os.homedir(), name);
+  if (!file) return null;
+  const { target, st } = file;
   const stamp = [st.mtimeMs, st.size, st.ctimeMs, st.dev, st.ino].join(':');
   const cached = 고유캐시.get(kind);
   if (cached?.target === target && cached.stamp === stamp) return cached;
@@ -333,7 +372,8 @@ function 고유파일(kind, file) {
 }
 
 async function 고유판정(함수이름, input, params, env) {
-  const task = params.state?.task;
+  const { sovereignState, sovereignQuestions, sovereignChoices, sovereignChoiceMap } = input;
+  const task = (sovereignState && typeof sovereignState === 'object' ? sovereignState.task : undefined) ?? params.state?.task;
   if (typeof task !== 'string') return null;
   const prefix = task.split('.')[0];
   if (!Object.hasOwn(sovereignEngines, prefix)) return null;
@@ -343,8 +383,7 @@ async function 고유판정(함수이름, input, params, env) {
       !(params.role === '안전게이트' && prefix === 'motif')) return null;
   const testing = env.NODE_TEST_CONTEXT || process.env.NODE_TEST_CONTEXT;
   if (testing && (!input.sovereignManifest || !input.sovereignPack)) return null;
-  const manifest = input.sovereignManifest ?? 고유파일('manifest', env.SYNK_SOVEREIGN_MANIFEST_PATH ||
-    path.join(os.homedir(), 'SYNK_보안', '고유엔진_매니페스트.json')).value;
+  const manifest = input.sovereignManifest ?? 고유파일('manifest', env.SYNK_SOVEREIGN_MANIFEST_PATH, '고유엔진_매니페스트.json')?.value;
   if (manifest?.schema !== 'synk-sovereign-manifest/v1' || !Array.isArray(manifest.models)) return null;
   const matches = manifest.models.filter(m => m?.role === role && m.engine_family === family && m.task_role === prefix);
   if (matches.length !== 1) return null;
@@ -354,23 +393,24 @@ async function 고유판정(함수이름, input, params, env) {
   const injected = input.sovereignPack;
   let artifact;
   if (injected == null) {
-    artifact = 고유파일('pack', env.SYNK_SOVEREIGN_PACK_PATH || path.join(os.homedir(), 'SYNK_보안', '고유엔진_정책팩.json'));
+    artifact = 고유파일('pack', env.SYNK_SOVEREIGN_PACK_PATH, '고유엔진_정책팩.json');
   } else {
     const bytes = Buffer.isBuffer(injected) || typeof injected === 'string' ? injected : JSON.stringify(injected);
     artifact = { value: JSON.parse(bytes), hash: require('./cortex-common.cjs').sha256Hex(bytes) };
   }
-  if (artifact.hash !== model.artifact_sha256) return null;
+  if (!artifact || artifact.hash !== model.artifact_sha256) return null;
   return 판단모델()[함수이름]({ ...params, provider: 'synk-sovereign', role: params.role === '안전게이트' ? params.role : role,
     modelId: model.model_id, manifest, nowMs: input.nowMs,
-    inProcessRunner: req => req.model.artifact_sha256 === artifact.hash && req.state?.task === task
-      ? evaluateSovereignPack(artifact.value, req) : null });
+    inProcessRunner: req => req.model.artifact_sha256 === artifact.hash && (sovereignState?.task ?? req.state?.task) === task
+      ? evaluateSovereignPack(artifact.value, { ...req, sovereignState, sovereignQuestions, sovereignChoices, sovereignChoiceMap }) : null });
 }
 
 async function 시도(함수이름, input = {}) {
   try {
     if (!input || typeof input !== 'object') return 물러남('invalid_input');
     const { decisionFn, env = process.env, allowPaid: _allowPaid, nowMs: _nowMs,
-      sovereignManifest: _manifest, sovereignPack: _pack, ...나머지 } = input;
+      sovereignManifest: _manifest, sovereignPack: _pack, sovereignState: _state, sovereignQuestions: _questions,
+      sovereignChoices: _choices, sovereignChoiceMap: _map, ...나머지 } = input;
     // 주입한 판단기도 같은 민감도 검사와 만료 판정이 있어야 한다. 이전 판은 상위 판정으로 돌린다.
     if (typeof 판단모델()?.promotionActive !== 'function') return 물러남('decision_module_unavailable');
     let dataClass = input.dataClass === PUBLIC ? PUBLIC : SENSITIVE;

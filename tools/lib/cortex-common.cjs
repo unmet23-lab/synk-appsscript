@@ -109,6 +109,21 @@ function assertNoSymlinkChain(rootDir, targetPath) {
   }
 }
 
+// 서버의 서비스 계정은 홈이 서로 다르다. 명시한 경로나 홈의 잘못된 파일을 공유본으로 덮어 해석하지 않는다.
+function resolveSovereignFile(override, home, name) {
+  function inspect(file) {
+    const target = path.resolve(file);
+    assertNoSymlinkChain(path.parse(target).root, target);
+    const st = fs.lstatSync(target, { throwIfNoEntry: false });
+    if (!st) return null;
+    if (st.isSymbolicLink() || !st.isFile()) throw Error('INVALID_SOVEREIGN_FILE');
+    return { target, st };
+  }
+  const local = inspect(override ?? path.join(home, 'SYNK_보안', name));
+  if (local || override != null || process.platform !== 'linux') return local;
+  return inspect(path.join('/srv/synk-auto/sovereign', name));
+}
+
 function readJsonSafeSync(filePath, fallback = undefined) {
   try {
     return JSON.parse(stripUtf8Bom(fs.readFileSync(filePath, 'utf8')));
@@ -173,5 +188,5 @@ function writeJsonAtomicSync(targetPath, value, opts) {
 module.exports = {
   nowMonotonicMs, createDeadline, KST_OFFSET_MS, formatKstDate, kstDayOfWeek, kstWindowStartDate,
   stripUtf8Bom, parseJsonlLines, createSha256, sha256Digest, sha256Hex, sha256FileSync,
-  assertNoSymlinkChain, readJsonSafeSync, writeFileAtomicSync, writeJsonAtomicSync,
+  assertNoSymlinkChain, resolveSovereignFile, readJsonSafeSync, writeFileAtomicSync, writeJsonAtomicSync,
 };

@@ -248,8 +248,6 @@ test('인프로세스는 민감도 승격을 유지하며 정확한 선택, 예/
   assert.equal((await decision.tryDecideScore(score)).score, 2);
   assert.ok((await decision.tryDecideScore({ ...score, state: { ...score.state, bucket: 'low' } })).fallback);
   assert.ok((await decision.tryDecideScore({ ...score, criteria: [...score.criteria].reverse() })).fallback);
-  assert.ok((await decision.tryDecideYesNoBatch({ ...base, state: { task: samples[2].task, ...samples[2].features },
-    questions: { a: 'first', b: 'second' } })).fallback);
   const typed = { state: base.state, questions: { decision: { type: 'choice', criteria: { photo: 'a', illustration: 'b' } } } };
   assert.equal(evaluateSovereignPack(pack, typed).answers.decision.choice, 'photo');
   for (const changed of [{ rules: [...pack.rules, ...pack.rules] }, { mode: 'REHEARSAL' }, { promotable: false },
@@ -257,6 +255,111 @@ test('인프로세스는 민감도 승격을 유지하며 정확한 선택, 예/
     assert.equal(evaluateSovereignPack({ ...pack, ...changed }, typed), null);
   }
   assert.deepEqual(calls, []);
+});
+
+test('예/아니요는 홀드아웃 49/50의 확신도를 유지하고 다중 문항은 각 ID에 특징이 있어야 답한다', async t => {
+  const sample = samples[2];
+  const rows = many(sample, 250);
+  rows[200].label = !sample.label;
+  const { pack, manifest } = publishSovereignArtifacts(rehearseMultiEngine(rows), paths(t));
+  assert.equal(pack.rules[0].confidence, 0.98);
+  const state = { task: sample.task, ...sample.features };
+  const base = { state, dataClass: 'public_non_pii', nowMs, sovereignPack: pack, sovereignManifest: manifest,
+    env: { SUBQ_API_KEY: 'test', SYNK_SNAP_PROMOTION_EXPIRES_KST: '2099-12-31' } };
+  const single = await decision.tryDecideYesNoBatch({ ...base, questions: { check: 'check' } });
+  assert.deepEqual([single.provider, single.answers.check.noul, single.answers.check.confidence], ['synk-sovereign', 0, 0.98]);
+
+  const questions = { a: 'first', b: 'second' };
+  const typed = { state, questions: { a: { type: 'noul' }, b: { type: 'noul' } } };
+  const sovereignQuestions = { a: { defectCount: 3 }, b: { defectCount: 4 } };
+  assert.ok(evaluateSovereignPack(pack, { ...typed, sovereignQuestions }));
+  for (const incomplete of [undefined, null, [], { a: {} }, { b: {} }, { a: {}, b: null }, { a: {}, b: [] },
+    Object.assign(Object.create({ b: {} }), { a: {} })]) {
+    assert.equal(evaluateSovereignPack(pack, { ...typed, sovereignQuestions: incomplete }), null);
+  }
+  const original = model.decideYesNoBatch;
+  const calls = [];
+  t.mock.method(model, 'decideYesNoBatch', input => {
+    if (input.provider === 'synk-sovereign') return original(input);
+    calls.push(input);
+    return { ok: true, answers: { a: { noul: 1 }, b: { noul: 0 } } };
+  });
+  const fallback = await decision.tryDecideYesNoBatch({ ...base, questions });
+  assert.equal(fallback.provider, 'snap');
+  assert.deepEqual(calls[0].questions, questions);
+  const batch = await decision.tryDecideYesNoBatch({ ...base, questions, sovereignQuestions });
+  assert.equal(batch.provider, 'synk-sovereign');
+  assert.deepEqual(Object.values(batch.answers).map(a => [a.noul, a.confidence]), [[0, 0.98], [0, 0.98]]);
+  assert.equal(calls.length, 1);
+});
+
+test('다중 선택은 홀드아웃 확신도와 별칭을 복원하며 한 문항의 미적중도 배치 전체를 원래 인자로 돌려보낸다', async t => {
+  const task = 'motif.tip_triage.verdict';
+  const choices = ['draft', 'record', 'reject'];
+  const rows = many({ task, choices, features: { category: 'design' }, label: 'record' }, 250);
+  rows[200].label = 'reject';
+  const { pack, manifest } = publishSovereignArtifacts(rehearseMultiEngine(rows), paths(t));
+  assert.equal(pack.rules[0].confidence, 0.98);
+  const q = { instructions: '원문을 읽고 고르기', criteria: { 시안: '쓰기', 기록: '저장', 기각: '제외' } };
+  const state = '외부 판단용 원래 글';
+  const questions = { a: q, b: { ...q, instructions: '두 번째 글' } };
+  const sovereignChoiceMap = { 시안: 'draft', 기록: 'record', 기각: 'reject' };
+  const sovereignQuestions = { a: { category: 'design' }, b: { category: 'design' } };
+  const base = { state, questions, dataClass: 'public_non_pii', nowMs, sovereignManifest: manifest, sovereignPack: pack,
+    env: { SUBQ_API_KEY: 'test', SYNK_SNAP_PROMOTION_EXPIRES_KST: '2099-12-31' },
+    sovereignState: { task }, sovereignQuestions, sovereignChoiceMap, sovereignChoices: ['bad', 'good'] };
+  const called = [];
+  const external = input => { called.push(input); return { ok: true, choice: 'external' }; };
+  const original = model.decideChoice;
+  t.mock.method(model, 'decideChoice', input => input.provider === 'synk-sovereign' ? original(input) : external(input));
+  const hit = await decision.tryDecideChoice(base);
+  assert.equal(hit.provider, 'synk-sovereign');
+  assert.deepEqual(Object.values(hit.answers).map(a => [a.choice, a.confidence]), [['기록', 0.98], ['기록', 0.98]]);
+  const partial = { ...base, sovereignQuestions: { ...sovereignQuestions, b: { category: 'tool' } } };
+  for (const patch of [{}, { decisionFn: external }, { env: { SYNK_ENABLE_GEMINI_DECISION: '1', SYNK_GEMINI_FREE_API_KEY: 'test',
+    SYNK_GEMINI_FREE_EXPIRES_KST: '2099-12-31' } }]) {
+    assert.equal((await decision.tryDecideChoice({ ...partial, ...patch })).choice, 'external');
+  }
+  assert.deepEqual(called.map(c => c.provider), ['snap', 'snap', 'gemini-decision']);
+  for (const input of called) {
+    assert.equal(input.state, state);
+    assert.deepEqual(input.questions, questions);
+    assert.deepEqual(Object.keys(input).filter(k => k.startsWith('sovereign')), []);
+  }
+  assert.ok((await decision.tryDecideChoice({ ...partial, state: 'private@example.org' })).fallback);
+  const sensitive = await decision.tryDecideChoice({ ...base, questions: { ...questions, b: { ...q, instructions: 'private@example.org' } } });
+  assert.deepEqual([sensitive.provider, sensitive.dataClass, called.length], ['synk-sovereign', 'user_or_sensitive', 3]);
+
+  const typed = { ...base, questions: { a: { ...q, type: 'choice' } } };
+  for (const map of [{ 시안: 'draft', 기록: 'record' }, { ...sovereignChoiceMap, 기타: 'other' },
+    { 시안: 'draft', 기록: 'record', 기타: 'reject' }, { ...sovereignChoiceMap, 기각: 'record' }, { ...sovereignChoiceMap, 기록: '원문' }]) {
+    assert.equal(evaluateSovereignPack(pack, { ...typed, sovereignChoiceMap: map }), null);
+  }
+  const manyQs = n => ({ ...typed, sovereignState: { task, category: 'design' },
+    questions: Object.fromEntries(Array.from({ length: n }, (_, i) => ['q' + i, typed.questions.a])),
+    sovereignQuestions: Object.fromEntries(Array.from({ length: n }, (_, i) => ['q' + i, {}])) });
+  assert.equal(evaluateSovereignPack(pack, manyQs(0)), null);
+  assert.equal(Object.keys(evaluateSovereignPack(pack, manyQs(256)).answers).length, 256);
+  assert.equal(evaluateSovereignPack(pack, manyQs(257)), null);
+});
+
+test('점수 문항은 각 루브릭과 같은 길이의 닫힌 메뉴만 순서대로 대조한다', t => {
+  const { pack } = publishSovereignArtifacts(all(), paths(t));
+  const { task, features, choices } = samples[3];
+  const q = { type: 'score', criteria: ['낮음', '보통', '높음'] };
+  const req = { state: '원문', sovereignState: { task, ...features }, questions: { a: q, b: q },
+    sovereignQuestions: { a: {}, b: {} }, sovereignChoices: choices };
+  for (const confidence of [0, 0.9912, 1, undefined, NaN, -1, 2, '0.99']) {
+    const rules = pack.rules.map(r => ({ ...r, confidence }));
+    const result = evaluateSovereignPack({ ...pack, rules }, req);
+    const expected = [0, 0.9912, 1].includes(confidence) ? confidence : 1;
+    assert.deepEqual(result.answers.b, { type: 'score', score: 2, confidence: expected });
+  }
+  for (const invalid of [choices.slice(1), choices.slice().reverse(), ['low', 'medium', 'medium'], ['low', 'medium', 'text']]) {
+    assert.equal(evaluateSovereignPack(pack, { ...req, sovereignQuestions: { a: {}, b: { sovereignChoices: invalid } } }), null);
+  }
+  assert.equal(evaluateSovereignPack(pack, { ...req, sovereignChoices: undefined,
+    sovereignQuestions: { a: { sovereignChoices: choices }, b: { sovereignChoices: choices } } }).answers.a.score, 2);
 });
 
 test('미적중, 만료, 변조, 명시 공급자와 주입 판단기의 기존 경로를 보존한다', async t => {
@@ -292,6 +395,50 @@ test('미적중, 만료, 변조, 명시 공급자와 주입 판단기의 기존 
   assert.ok((await decision.tryDecideChoice({ ...base, provider: 'synk-sovereign', sovereignPack: tampered })).fallback);
   assert.ok((await decision.tryDecideChoice({ ...base, env: { ...env, SYNK_AGENT_LOOP_V1: 'off' } })).fallback);
   assert.equal(external, before);
+});
+
+test('리눅스에서 홈에 없는 파일만 공유 폴더에서 읽고 명시 경로와 링크는 우회하지 않는다', t => {
+  const opts = paths(t);
+  const dir = path.join(opts.homeDir, 'srv', 'synk-auto', 'sovereign');
+  publishSovereignArtifacts(all(), { ...opts, manifestPath: path.join(dir, '고유엔진_매니페스트.json'),
+    packPath: path.join(dir, '고유엔진_정책팩.json') });
+  const env = { ...process.env, HOME: opts.homeDir, USERPROFILE: opts.homeDir };
+  for (const k of ['NODE_TEST_CONTEXT', 'SYNK_SOVEREIGN_MANIFEST_PATH', 'SYNK_SOVEREIGN_PACK_PATH']) delete env[k];
+  const child = spawnSync(process.execPath, ['--input-type=module', '-e', `
+    import fs from 'node:fs';
+    import path from 'node:path';
+    import model from './tools/lib/판단모델.js';
+    import decision from './tools/lib/판단모델연결.js';
+    const win = process.platform === 'win32';
+    Object.defineProperty(process, 'platform', { value: 'linux' });
+    // 공유 경로만 임시 서버로 연결한다. 실제 lstat과 파일 읽기는 그대로 수행한다.
+    const srv = path.resolve('/srv');
+    for (const k of ['lstatSync', 'readFileSync']) {
+      const real = fs[k];
+      fs[k] = (p, ...args) => real(p === srv || String(p).startsWith(srv + path.sep)
+        ? path.join(process.env.HOME, 'srv', path.relative(srv, p)) : p, ...args);
+    }
+    const req = { ...${JSON.stringify(request())}, provider: 'synk-sovereign', env: process.env };
+    const run = async () => [(await decision.tryDecideChoice(req)).ok,
+      (await model.decideChoice({ ...req, role: 'taste', inProcessRunner: () => ({ answers: { decision: { choice: 'photo' } } }) })).ok];
+    const results = [await run()];
+    process.env.SYNK_SOVEREIGN_MANIFEST_PATH = path.join(process.env.HOME, 'missing');
+    results.push(await run());
+    delete process.env.SYNK_SOVEREIGN_MANIFEST_PATH;
+    const homeDir = path.join(process.env.HOME, 'SYNK_보안');
+    fs.mkdirSync(homeDir);
+    const local = path.join(homeDir, '고유엔진_매니페스트.json');
+    fs.writeFileSync(local, '{}');
+    results.push(await run());
+    fs.unlinkSync(local);
+    const shared = path.join(process.env.HOME, 'srv', 'synk-auto', 'sovereign');
+    fs.renameSync(shared, shared + '-target');
+    fs.symlinkSync(shared + '-target', shared, win ? 'junction' : 'dir');
+    results.push(await run());
+    console.log(JSON.stringify(results));
+  `], { env, cwd: new URL('../', import.meta.url), encoding: 'utf8', windowsHide: true });
+  assert.equal(child.status, 0, child.stderr);
+  assert.deepEqual(JSON.parse(child.stdout), [[true, true], [false, false], [false, false], [false, false]]);
 });
 
 test('파일 로더는 캐시 뒤의 같은 크기 변조, 바이트만 달라진 팩과 정션을 거부한다', t => {

@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
+import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { createHash } from 'node:crypto';
 import { spawn, spawnSync } from 'node:child_process';
@@ -60,6 +61,122 @@ function score(dir, spoolDir, study, filename = 'study.json') {
   assert.equal(fs.readFileSync(files[0], 'utf8'), JSON.stringify(result, null, 2) + '\n');
   assert.equal(fs.readFileSync(files[1], 'utf8'), result.pass ? '6대 관문 모두 합격\n' : '불합격 관문: ' + result.failed.join(', ') + '\n');
 }
+
+test('팁 장부는 성공한 행만 포집하고 제목, 사유, 외부 ID와 메모는 스풀에 쓰지 않는다', async t => {
+  const { dir, spoolDir, read, records } = fixture(t);
+  const require = createRequire(import.meta.url);
+  const file = require.resolve('../tools/크레딧작업/팁적용안.js');
+  const old = process.env.SYNK_TIP_CACHE;
+  const cached = require.cache[file];
+  process.env.SYNK_TIP_CACHE = dir;
+  delete require.cache[file];
+  t.after(() => {
+    if (old === undefined) delete process.env.SYNK_TIP_CACHE;
+    else process.env.SYNK_TIP_CACHE = old;
+    if (cached) require.cache[file] = cached;
+    else delete require.cache[file];
+  });
+  const tip = require(file);
+  const 줄 = ['시안', '기록', '기각', '기각', '잘못된 값'].map((판단, i) => ({
+    row: i + 1, 게시물ID: 'privatePost' + i, 판단, 종류: ['디자인 참고', 'AI 작업 팁', '도구·서비스'][i] || '기타',
+    제목: i === 2 ? '비공개 로봇 자료' : '비공개 제목', 메모: '비공개 메모', 사유: '비공개 이유', 링크: 'https://private.invalid/',
+  }));
+  for (const item of 줄) fs.mkdirSync(path.join(dir, item.게시물ID));
+  // 답의 종류, 제목과 다른 원래 행으로 측정한다. 공백 정리와 구분자까지 합쳐 각각 39, 40, 160자다.
+  const 원본 = 줄.map(({ row, 게시물ID, 제목 }) => ({ row, 게시물ID, 제목 }));
+  원본[0].링크 = 'https://github.com/private';
+  원본[0].제목 = 원본[0].제목.padEnd(39, '글');
+  원본[1].링크 = 'https://figma.com/private';
+  const 재료 = [
+    { row: 3, 본문: '본문', 받아쓰기: '글'.repeat(160 - 원본[2].제목.length - 8) },
+    { row: '2', 본문: '글'.repeat(40 - 원본[1].제목.length - 3) },
+  ];
+  const { 힌트 } = await tip.L1팁트리아지(원본, 재료, { env: {} });
+  const result = await tip.사후({ 글: JSON.stringify({ 줄 }) }, { 줄: 원본, 재료, 트리아지힌트: 힌트 }, {
+    루트: dir, spoolDir, 알림() {},
+    실행: (_, args) => ({ code: args[1] === 'review' && args[2].includes('privatePost3') ? 1 : 0, stdout: '[]' }),
+  });
+  assert.equal(result.기록, 3);
+  const rows = records();
+  assert.deepEqual(rows.map(r => r.chosenAction.choice), ['draft', 'record', 'reject']);
+  assert.deepEqual(rows.map(r => r.stateSnapshot), [
+    { category: 'tool', enforce: false, bucket: 'short' },
+    { category: 'design', enforce: false, bucket: 'medium' },
+    { category: 'frozen', enforce: true, bucket: 'long' },
+  ]);
+  for (const [i, row] of rows.entries()) {
+    assert.deepEqual([row.source, row.businessUnit, row.taskSignature, row.executionLayer, row.provider],
+      ['tip_triage', 'SHIFT', 'motif.tip_triage.verdict', 'L2_SYSTEM2_LLM', 'claude-tip-judge']);
+    assert.deepEqual(row.candidateActions, ['draft', 'record', 'reject']);
+    assert.equal(row.trace_id, privateTraceId('tip_triage:' + 줄[i].게시물ID, row));
+    assert.equal(recordToRpcCalls(row).length, 1);
+  }
+  assert.doesNotMatch(read(), /private|비공개|로봇|사유|메모|링크/i);
+});
+
+test('공모 판정과 수동 제외는 닫힌 범주와 결과만 남기고 제목에서 만든 시드도 감춘다', async t => {
+  const { dir, spoolDir, records, read } = fixture(t);
+  const { 자격확인, 수동제외, 열쇠, 판정읽기 } = createRequire(import.meta.url)('../tools/lib/contest-eligibility.cjs');
+  fs.writeFileSync(path.join(dir, '신청자조건.json'), JSON.stringify({ schema: 'synk-applicant-v1',
+    만나이: 40, 사는곳: ['춘천'], 학생: false, 직장인: false, 사업자: false, 법인: false, 가지않는곳: [] }));
+  const 후보 = ['일반', '학생', '지역'].map((kind, i) => ({ 제목: '비공개' + kind, 주소: 'https://private.example.kr/' + i }));
+  const 글 = ['응모자격: 대한민국 국민 누구나 응모할 수 있습니다.', '참가대상: 재학생 한정', '응모자격: 만 14세 이상 제천시민'];
+  const result = await 자격확인(dir, 후보, { spoolDir, useDecisionLayer: true, env: {},
+    fetchPage: async url => ({ 됨: true, 글: '<p>' + 글[Number(url.at(-1))] + '</p>' }),
+    첨부읽기: async () => ({ 글: '', 본: [] }),
+    carbon: async () => ({ text: JSON.stringify({ cases: [{ id: 열쇠(후보[2].제목), quote: '만 14세 이상 제천시민',
+      누구나: false, 지역: ['제천'], 학생만: false, 직장인만: false, 단체만: false, 최소나이: 14, 최대나이: -1, 현장지역: [] }] }) }),
+  });
+  assert.deepEqual([result.checked, result.l0], [3, 2]);
+  const 추가 = ['읽기실패', '카본실패', '조기마감'].map((kind, i) => ({ 제목: '비공개' + kind, 주소: 'https://private.example.kr/' + i }));
+  const 조기마감quote = '신규 참가 신청은 조기 마감되었습니다';
+  await 자격확인(dir, 추가, { spoolDir, batchSize: 1, useDecisionLayer: false, env: {},
+    fetchPage: async url => url.endsWith('/0') ? { 됨: false }
+      : { 됨: true, 글: '<p>응모자격: 별도 문의. ' + (url.endsWith('/2') ? 조기마감quote : '') + '</p>' },
+    첨부읽기: async () => ({ 글: '', 본: [] }),
+    carbon: async ({ prompt }) => {
+      if (!prompt.includes(조기마감quote)) throw Error('카본 호출 실패');
+      return { text: JSON.stringify({ cases: [{ id: 열쇠(추가[2].제목), quote: '', 조기마감: true, 조기마감quote }] }) };
+    },
+  });
+  const 판정 = 추가.map(c => 판정읽기(dir).items[열쇠(c.제목)]);
+  assert.deepEqual(판정.map(p => p.status), ['확인 필요', '확인 필요', '안 됨']);
+  assert.match(판정[0].reason, /읽지 못했다/);
+  assert.match(판정[1].reason, /카본 확인 실패/);
+  assert.equal(판정[2].공고.조기마감, true);
+  const k = '비공개수동';
+  assert.equal(수동제외(dir, k, '개인 사정', new Date(), { spoolDir }).by, '수동');
+  await capture.flushLearningCaptures();
+  const rows = records();
+  assert.equal(rows.length, 5);
+  for (const row of rows) {
+    assert.deepEqual([row.businessUnit, row.taskSignature], ['CONTENTS', 'motif.contest_elig.verdict']);
+    assert.deepEqual(row.candidateActions, ['eligible', 'ineligible', 'needs_review']);
+    assert.match(row.seed, /^[a-f0-9]{64}$/);
+  }
+  const traces = rows.filter(r => r.source === 'contest_eligibility');
+  assert.equal(traces.length, 4);
+  const closed = traces.find(r => r.stateSnapshot.enforce);
+  assert.deepEqual(closed.stateSnapshot, { category: 'other', enforce: true });
+  assert.deepEqual(closed.chosenAction, { verdict: 'ineligible' });
+  assert.equal(closed.trace_id, privateTraceId('contest_elig:' + 열쇠(추가[2].제목), closed));
+  for (const [i, category] of ['anyone', 'student_only', 'other'].entries()) {
+    const row = traces.find(r => !r.stateSnapshot.enforce && r.stateSnapshot.category === category);
+    assert.deepEqual(row.stateSnapshot, { category, enforce: false });
+    assert.equal(row.trace_id, privateTraceId('contest_elig:' + 열쇠(후보[i].제목), row));
+    assert.deepEqual(row.chosenAction, { verdict: i === 0 ? 'eligible' : 'ineligible' });
+    assert.deepEqual([row.executionLayer, row.provider], i < 2 ? ['L0_CODE', 'l0-contest-rule'] : ['L2_SYSTEM2_LLM', 'carbon-contest-elig']);
+  }
+  const diff = rows.find(r => r.source === 'contest_manual_exclude');
+  assert.equal(diff.diff_id, capture.deterministicUuid('diff:contest_manual:' + k));
+  assert.deepEqual(diff.stateSnapshot, { category: 'other', enforce: true });
+  const [, { args }] = recordToRpcCalls(diff);
+  assert.deepEqual([args.p_actor_role, args.p_verified_by_test, args.p_ai_draft_payload, args.p_human_final_payload],
+    ['FOUNDER_DIRECTOR', true, { choice: 'needs_review' }, { choice: 'ineligible' }]);
+  assert.doesNotMatch(read(), /비공개|개인 사정|춘천|제천|private|재학생|국민|나이|신청자/);
+  t.mock.method(capture, 'captureTasteDiff', () => { throw Error('spool offline'); });
+  assert.equal(수동제외(dir, k, '새 사유').status, '안 됨');
+});
 
 test('네 포집기의 원문 비노출, 드레인 변환, 네 엔진의 정식 시그니처와 적격 건수', async t => {
   if (process.env.SYNK_CORTEX_NATIVE === 'require') {
@@ -854,6 +971,62 @@ test('스크럽 RPC는 동시 실행 상한을 지키며 실패한 행도 한 �
     assert.deepEqual(seen, batch.slice(0, 35).map(r => r.id));
     assert.deepEqual(result, { ok: false, dryRun: false, scanned: 35, verified: 33, excluded: 0, failed: 2 });
   }
+});
+
+test('서버 동기화는 실전 발행 뒤에만 실행하며 실패나 시간 초과로 스크럽 결과를 바꾸지 않는다', t => {
+  const { dir } = fixture(t);
+  const env = { ...process.env, TEST_LEDGER_DIR: dir };
+  delete env.NODE_TEST_CONTEXT;
+  const child = spawnSync(process.execPath, ['--input-type=module', '-e', `
+    import { syncBuiltinESMExports } from 'node:module';
+    import cp from 'node:child_process';
+    import fs from 'node:fs';
+    import path from 'node:path';
+    const root = process.env.TEST_LEDGER_DIR;
+    const manifestPath = path.join(root, 'manifest'), packPath = path.join(root, 'pack');
+    const calls = [], logs = [], codes = [];
+    cp.spawnSync = (cmd, args, opts) => {
+      calls.push([cmd === process.execPath, path.basename(args[0]), args[1], opts.timeout, opts.stdio, opts.windowsHide,
+        fs.existsSync(manifestPath) && fs.existsSync(packPath), opts.encoding, opts.maxBuffer]);
+      if (calls.length === 5) throw Error('unexpected failure /private/path secret-value');
+      return [
+        { status: 0, stderr: 'SOVEREIGN_SECRET /private/path' },
+        { status: 1, stderr: 'Error: SOVEREIGN_SECRET /private/path secret-value' },
+        { status: 1, stderr: 'UNEXPECTED SOVEREIGN_SECRET_SUFFIX /private/path secret-value' },
+        { status: null, error: { code: 'ETIMEDOUT' } },
+      ][calls.length - 1];
+    };
+    syncBuiltinESMExports();
+    const { main } = await import('./tools/원장스크럽검증.mjs');
+    for (const mode of ['flag', 'env', 'unknown', 'timeout', 'exception', 'unpublished', 'dry', 'testing', 'off']) {
+      const env = { SUPABASE_URL: 'https://qiwxeddwwnzkwalpsuty.supabase.co',
+        SUPABASE_SERVICE_ROLE_KEY: 'private-service', SUPABASE_ACCESS_TOKEN: 'private-access' };
+      if (mode === 'env') env.SYNK_AUTO_SOVEREIGN_SYNC = '1';
+      if (mode === 'testing') env.NODE_TEST_CONTEXT = 'test';
+      let n = 0;
+      const args = ['--json'];
+      if (mode !== 'env' && mode !== 'off') args.push('--서버동기화');
+      if (mode === 'dry') args.push('--드라이런');
+      codes.push(await main(args, { env, root, homeDir: root, manifestPath: mode === 'unpublished' ? packPath : manifestPath,
+        packPath, log: json => logs.push(JSON.parse(json)),
+        fetchImpl: async () => Response.json(++n <= 2 ? [] : [{ observations: [] }]) }));
+    }
+    console.log(JSON.stringify({ calls, codes, logs }));
+  `], { env, cwd: new URL('../', import.meta.url), encoding: 'utf8', windowsHide: true });
+  assert.equal(child.status, 0, child.stderr);
+  const { calls, codes, logs } = JSON.parse(child.stdout);
+  assert.deepEqual(calls, Array(5).fill([true, '설치.mjs', '--고유엔진동기화', 30000,
+    ['ignore', 'ignore', 'pipe'], true, true, 'utf8', 16 * 1024]));
+  assert.deepEqual(codes, Array(9).fill(0));
+  assert.ok(logs.every(r => r.ok));
+  assert.deepEqual(logs.map(r => r.ledger?.serverSynced), [true, false, false, false, false, false, undefined, undefined, undefined]);
+  assert.deepEqual(logs.map(r => r.ledger?.serverSyncError), [
+    undefined, 'SOVEREIGN_SECRET', 'SYNC_FAILED', 'SYNC_FAILED', 'SYNC_FAILED', undefined, undefined, undefined, undefined,
+  ]);
+  assert.doesNotMatch(child.stdout + child.stderr, /private|secret-value|SOVEREIGN_SECRET_SUFFIX|UNEXPECTED|ETIMEDOUT/);
+  const ps = fs.readFileSync(new URL('../tools/코텍스원장예약설치.ps1', import.meta.url), 'utf8');
+  assert.equal(ps.charCodeAt(0), 0xfeff);
+  assert.ok(ps.includes("if ($t.Name -eq 'SYNK 코텍스 원장스크럽') { $arguments += ' --서버동기화' }"));
 });
 
 test('실전 스크럽 뒤 같은 읽기 전용 API로 정본 시그니처와 리허설만 집계하고 읽기 실패를 격리한다', async t => {

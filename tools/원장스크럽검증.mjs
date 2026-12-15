@@ -4,9 +4,11 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { parseArgs, parseEnv } from 'node:util';
 import { readJsonSafeSync, sha256Hex } from './lib/cortex-common.mjs';
+import { sovereignSyncError } from './lib/고유엔진동기화오류.mjs';
 import { 공용작업본 } from './lib/공용작업본.js';
 import { assertSupabaseUrl, loadSupabaseConfig, resolveAllowedSupabaseRefs } from './원장드레인.mjs';
 
@@ -333,7 +335,11 @@ export async function collectLedgerSnapshot(queryRows, opts = {}) {
     verifiedByEngine[engine] += count;
   }
   const [data] = await queryRows(extractionSql);
-  let legacy, multi;
+  const env = opts.env ?? process.env;
+  const testing = process.env.NODE_TEST_CONTEXT || env.NODE_TEST_CONTEXT;
+  const sync = !opts.dryRun && !testing && (opts.serverSync || env.SYNK_AUTO_SOVEREIGN_SYNC === '1');
+  const summary = { verifiedByEngine, ...(sync ? { serverSynced: false } : {}) };
+  let legacy, multi, published = false;
   try {
     legacy = rehearse(data.observations, 'TIER4');
   } catch (e) {
@@ -343,15 +349,31 @@ export async function collectLedgerSnapshot(queryRows, opts = {}) {
   if (!opts.dryRun) {
     try {
       const result = await runMultiEngineRehearsal({ query: queryRows }, { nowMs: opts.nowMs });
-      publishSovereignArtifacts(result, opts);
+      published = publishSovereignArtifacts(result, opts).published;
       multi = result;
     } catch { /* 조회나 발행 실패를 0건 강등으로 해석하지 않는다. 기존 집계는 남긴다. */ }
   }
+  if (published && sync) {
+    // 경로를 주입한 회차도 방금 발행한 두 파일만 올린다. 실패해도 로컬 발행과 집계는 유효하다.
+    try {
+      const dir = path.join(opts.homeDir ?? os.homedir(), 'SYNK_보안');
+      const child = spawnSync(process.execPath, [path.join(ROOT, 'tools', '자동화서버', '설치.mjs'), '--고유엔진동기화'], {
+        timeout: 30_000, windowsHide: true, stdio: ['ignore', 'ignore', 'pipe'], encoding: 'utf8', maxBuffer: 16 * 1024,
+        env: { ...process.env,
+          SYNK_SOVEREIGN_MANIFEST_PATH: opts.manifestPath ?? env.SYNK_SOVEREIGN_MANIFEST_PATH ?? path.join(dir, '고유엔진_매니페스트.json'),
+          SYNK_SOVEREIGN_PACK_PATH: opts.packPath ?? env.SYNK_SOVEREIGN_PACK_PATH ?? path.join(dir, '고유엔진_정책팩.json') },
+      });
+      summary.serverSynced = !child.error && child.status === 0;
+      if (!summary.serverSynced) summary.serverSyncError = sovereignSyncError(child.stderr);
+    } catch (err) {
+      summary.serverSyncError = sovereignSyncError(err);
+    }
+  }
   const report = multi ?? legacy;
-  if (!report) return { verifiedByEngine };
+  if (!report) return summary;
   const candidateRules = multi ? multi.canary.filter(r => r.promotable || r.outcome === 'CANDIDATE').length : legacy.pack.rules.length;
   const count = n => Number.isSafeInteger(Number(n)) && Number(n) >= 0 ? Number(n) : 0;
-  return { verifiedByEngine, rehearsal: {
+  return { ...summary, rehearsal: {
     status: candidateRules ? 'REHEARSAL_ONLY' : 'NO_CANDIDATE',
     eligible: report.eligible, skipped: report.skipped, candidateRules, canaryCount: report.canary.length,
     scrubbedTraces: count(data.scrubbed), humanDiffs: count(data.human),
@@ -372,7 +394,7 @@ function managementToken(env, root) {
   return null;
 }
 
-async function runConfigured({ url, dryRun, limit }, { env, root, homeDir, fetchImpl, manifestPath, packPath }) {
+async function runConfigured({ url, dryRun, limit, serverSync }, { env, root, homeDir, fetchImpl, manifestPath, packPath }) {
   const config = loadSupabaseConfig(env, { homeDir });
   if (config?.mismatch) throw new Error('MISMATCHED_CREDENTIALS');
   const allowedRefs = env.SYNK_SUPABASE_ALLOWED_REFS?.trim() ? resolveAllowedSupabaseRefs(env) : [LIVE_PROJECT_REF];
@@ -421,7 +443,7 @@ async function runConfigured({ url, dryRun, limit }, { env, root, homeDir, fetch
   // 검증이 실패한 회차는 기존 오류 응답과 호출 수를 유지한다.
   let ledger = null;
   if (!dryRun && result.ok) {
-    try { ledger = await collectLedgerSnapshot(queryRows, { env, homeDir, manifestPath, packPath }); } catch { ledger = null; }
+    try { ledger = await collectLedgerSnapshot(queryRows, { env, homeDir, manifestPath, packPath, serverSync }); } catch { ledger = null; }
   }
   return { ...result, ...(ledger ? { ledger } : {}) };
 }
@@ -433,11 +455,11 @@ export async function main(argv = process.argv.slice(2), {
   try {
     const { values } = parseArgs({ args: argv, options: {
       한도: { type: 'string', default: '200' }, 드라이런: { type: 'boolean', default: false },
-      json: { type: 'boolean' }, url: { type: 'string' },
+      json: { type: 'boolean' }, url: { type: 'string' }, 서버동기화: { type: 'boolean', default: false },
     } });
     const limit = Number(values.한도);
     if (!/^\d+$/.test(values.한도) || !validLimit(limit)) return 2;
-    options = { limit, dryRun: values.드라이런, json: values.json, url: values.url };
+    options = { limit, dryRun: values.드라이런, serverSync: values.서버동기화, json: values.json, url: values.url };
   } catch { return 2; }
 
   let result;

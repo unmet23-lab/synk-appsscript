@@ -27,6 +27,8 @@ const 판정파일 = '자격판정.json';
 const 조건파일 = '신청자조건.json';
 const 다시확인일 = 7;
 const model = 'gemini-4-carbon';
+const 슬롯토큰 = Object.freeze({ 누구나: 'anyone', 학생만: 'student_only', 직장인만: 'worker_only', 단체만: 'org_only', 유료툴필수: 'paid_tool' });
+const 자격선택지 = Object.freeze(['eligible', 'ineligible', 'needs_review']);
 
 function 정규(t) { return String(t || '').normalize('NFKC').replace(/[^\p{L}\p{N}]/gu, '').toLowerCase(); }
 
@@ -395,7 +397,7 @@ function 한도또는로그인오류(msg) {
   return null;
 }
 
-async function 자격확인본(folder, 후보, { fetchPage, carbon, budgetMs = 600000, 지금 = new Date(), batchSize = 2, concurrency = 2, 글한도 = 7000, 확인필요다시 = false, 첨부읽기, useDecisionLayer, decide, env } = {}) {
+async function 자격확인본(folder, 후보, { fetchPage, carbon, budgetMs = 600000, 지금 = new Date(), batchSize = 2, concurrency = 2, 글한도 = 7000, 확인필요다시 = false, 첨부읽기, useDecisionLayer, decide, env, spoolDir } = {}) {
   // 웹 쪽은 최대 batchSize(기본 두 건)씩 함께 읽고, 묶음이 차는 대로 바로 카본에 묻는다. 카본에는 두 건 · 글 합 7,000자까지만 묶어 묻는다.
   // 크게 묶으면 구독 통로가 빈 답을 자주 냈다(11-20 여섯 건 묶음 23건 실패, 12-08 네 건 · 9,000자 묶음 셋 중 둘 실패).
   const 조건 = 조건읽기(folder);
@@ -436,7 +438,24 @@ async function 자격확인본(folder, 후보, { fetchPage, carbon, budgetMs = 6
     할것.push({ key: k, 제목: c.제목, url: 주소들[0] || '', 주소들, 차례, 날 });
   }
   할것.sort((a, b) => a.차례 - b.차례 || a.날 - b.날);
-  const 기록 = (key, 제목, value) => { 판정.items[key] = { title: 제목, ...value, by: value.by || '카본', checkedAt: new Date(지금).toISOString() }; };
+  const 기록 = (key, 제목, 값) => {
+    판정.items[key] = { title: 제목, ...값, by: 값.by || '카본', checkedAt: new Date(지금).toISOString() };
+    try {
+      require('./고유학습포집.js').capturePrivateDecision(() => {
+        if (!값.제한 && 값.공고?.조기마감 !== true) return null;
+        const l0 = 값.by === 'L0규칙';
+        const passed = 값.status === '됨' || 값.status === '가능';
+        const category = 값.제한?.학생만 ? 슬롯토큰.학생만 : 값.제한?.직장인만 ? 슬롯토큰.직장인만
+          : 값.제한?.단체만 ? 슬롯토큰.단체만 : 값.공고?.유료툴필수 ? 슬롯토큰.유료툴필수 : 값.제한?.누구나 ? 슬롯토큰.누구나 : 'other';
+        return {
+          source: 'contest_eligibility', businessUnit: 'CONTENTS', taskSignature: 'motif.contest_elig.verdict',
+          executionLayer: l0 ? 'L0_CODE' : 'L2_SYSTEM2_LLM', provider: l0 ? 'l0-contest-rule' : 'carbon-contest-elig',
+          seed: 'contest_elig:' + key, stateSnapshot: { category, enforce: Boolean(값.공고?.조기마감) },
+          candidateActions: 자격선택지, chosenAction: { verdict: passed ? 'eligible' : 값.status === '안 됨' ? 'ineligible' : 'needs_review' },
+        };
+      }, spoolDir);
+    } catch { /* 포집이 없어도 판정은 저장한다. */ }
+  };
   // 앞서 정한 「됨 · 안 됨」은 이번에 못 읽었다고 「확인 필요」로 내리지 않는다. 확인 시각을 그대로 두어 다음 회차에 다시 본다(11-20 채우기에서 됨 14건이 확인 필요로 덮였다).
   // 회차를 시작할 때의 확인 시각. 같은 회차 안에서 앞서 덮어쓴 시각(지금)과 섞이지 않게 따로 둔다.
   const 이전시각들 = new Map(Object.entries(판정.items).map(([k, v]) => [k, v?.checkedAt]));
@@ -726,13 +745,22 @@ async function L1자격보조판정(item, { decide, env = process.env, allowPaid
 }
 
 /** 사람이 직접 「안 됨」을 넣는다. 제목 조각(정규화한 4자 이상)으로 맞춘다. */
-function 수동제외(folder, 제목조각, 까닭, 지금 = new Date()) {
+function 수동제외(folder, 제목조각, 까닭, 지금 = new Date(), { spoolDir } = {}) {
   const k = 정규(제목조각);
   if (k.length < 4) throw Error('제목 조각을 네 글자 이상 적어 주세요.');
   if (!String(까닭 || '').trim()) throw Error('빼는 까닭을 적어 주세요.');
   const 판정 = 판정읽기(folder);
   판정.items[k] = { title: 제목조각, status: '안 됨', reason: String(까닭).trim(), by: '수동', checkedAt: new Date(지금).toISOString() };
   판정저장(folder, 판정);
+  try {
+    // k는 제목에서 왔다. 사건 ID를 계산한 뒤 스풀에는 시드의 해시만 남긴다.
+    require('./고유학습포집.js').captureTasteDiff({
+      source: 'contest_manual_exclude', businessUnit: 'CONTENTS', taskSignature: 'motif.contest_elig.verdict',
+      actorRole: 'FOUNDER_DIRECTOR', verifiedByTest: true, seed: 'contest_manual:' + k, privateSeed: true, spoolDir,
+      stateSnapshot: { category: 'other', enforce: true }, candidateActions: 자격선택지,
+      aiDraftPayload: { choice: 'needs_review' }, humanFinalPayload: { choice: 'ineligible' },
+    });
+  } catch { /* 수동 판정은 포집과 독립적이다. */ }
   return 판정.items[k];
 }
 

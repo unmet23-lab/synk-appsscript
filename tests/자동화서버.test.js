@@ -2594,6 +2594,167 @@ const 셸함수 = (n) => new RegExp(`^${n}\\(\\) \\{\\n[\\s\\S]*?^\\}`, 'm').exe
 const 셸 = (d, 글) => { const f = write(path.join(d, `t-${crypto.randomBytes(3).toString('hex')}.sh`), `set -euo pipefail\nsay() { printf '%s\\n' "$*"; }\ndie() { printf 'ERROR %s\\n' "$*" >&2; exit 1; }\n${글}\n`); return spawnSync(gitBash(), [f.replaceAll('\\', '/')], { encoding: 'utf8' }); };
 const 길 = (f) => f.replaceAll('\\', '/');
 
+function mismatchedSovereignFiles() {
+  const pack = JSON.stringify({ schema: 'synk-sovereign-pack/v1', mode: 'ACTIVE',
+    rules: [{ engine: 'SYNK-Guard-1' }, { engine: 'SYNK-Taste-1' }] });
+  // 해시가 맞아도 모델이 전부 또는 일부 누락되면 거부해야 한다.
+  return [[], ['SYNK-Guard-1']].map(roles => ({
+    pack, manifest: JSON.stringify({ schema: 'synk-sovereign-manifest/v1',
+      models: roles.map(role => ({ role, artifact_sha256: sha(pack) })) }),
+  }));
+}
+
+test('고유엔진 동기화는 원본 바이트의 해시와 두 파일의 비밀, 크기, 링크를 검사하고 미발행은 건너뛴다', async t => {
+  const { sovereignSyncPayload } = await imp('설치.mjs');
+  assert.equal(fs.readFileSync(path.join(AUTO, '설치.mjs')).includes(0x0d), false);
+  const home = tmp(t, 'sovereign');
+  const load = (env = {}) => sovereignSyncPayload({ home, env });
+  assert.equal(load(), null);
+  const manifest = path.join(home, 'SYNK_보안', '고유엔진_매니페스트.json');
+  const pack = path.join(home, 'SYNK_보안', '고유엔진_정책팩.json');
+  const sync = (file = pack) => spawnSync(process.execPath, [path.join(AUTO, '설치.mjs'), '--고유엔진동기화'], { encoding: 'utf8',
+    env: { ...process.env, SYNK_SOVEREIGN_MANIFEST_PATH: manifest, SYNK_SOVEREIGN_PACK_PATH: file } });
+  const skipped = sync();
+  assert.deepEqual([skipped.status, skipped.stdout, skipped.stderr], [0, '', '']);
+  const p = { schema: 'synk-sovereign-pack/v1', mode: 'ACTIVE', rules: [{ engine: 'SYNK-Guard-1' }, { engine: 'SYNK-Taste-1' }] };
+  const bytes = JSON.stringify(p, null, 2) + '\n';
+  const m = { schema: 'synk-sovereign-manifest/v1', models: p.rules.map(r => ({ role: r.engine, artifact_sha256: sha(bytes) })) };
+  write(pack, bytes);
+  assert.equal(load(), null);
+  write(manifest, JSON.stringify(m));
+  const { payload, models, rules } = load();
+  assert.deepEqual([Buffer.isBuffer(payload), models, rules], [true, 2, 2]);
+  assert.deepEqual(JSON.parse(payload), { schema: 'synk-sovereign-sync/v1', packB64: Buffer.from(bytes).toString('base64'),
+    manifestB64: fs.readFileSync(manifest).toString('base64') });
+  const link = path.join(home, 'linked');
+  fs.symlinkSync(path.dirname(pack), link, 'junction');
+  assert.throws(() => load({ SYNK_SOVEREIGN_PACK_PATH: path.join(link, path.basename(pack)) }), { code: 'SYMLINK_REJECTED' });
+  const linked = sync(path.join(link, path.basename(pack)));
+  assert.deepEqual([linked.status, linked.stdout, linked.stderr.trim()], [1, '', 'SYMLINK_REJECTED']);
+  write(manifest, JSON.stringify({ ...m, models: [m.models[0], { ...m.models[1], artifact_sha256: '0'.repeat(64) }] }));
+  assert.throws(() => load(), /HASH_MISMATCH/);
+  for (const extra of [m.models[0], { role: '' }, { role: 'SYNK-Fluency-1' }]) {
+    write(manifest, JSON.stringify({ ...m, models: [...m.models, { ...extra, artifact_sha256: sha(bytes) }] }));
+    assert.throws(load, /INVALID_SOVEREIGN_SCHEMA/);
+  }
+  write(manifest, JSON.stringify({ ...m, extra: 가짜키('test') }));
+  assert.throws(() => load(), /SOVEREIGN_SECRET/);
+  write(manifest, JSON.stringify(m));
+  write(pack, JSON.stringify({ ...p, extra: 가짜키('test') }));
+  assert.throws(() => load(), /SOVEREIGN_SECRET/);
+  const secret = sync();
+  assert.deepEqual([secret.status, secret.stdout, secret.stderr.trim()], [1, '', 'SOVEREIGN_SECRET']);
+  write(pack, JSON.stringify({ ...p, rules: [] }));
+  assert.throws(() => load(), /INVALID_SOVEREIGN_SCHEMA/);
+  write(pack, JSON.stringify({ ...p, mode: 'REHEARSAL' }));
+  assert.throws(() => load(), /INVALID_SOVEREIGN_SCHEMA/);
+  for (const bad of mismatchedSovereignFiles()) {
+    write(pack, bad.pack);
+    write(manifest, bad.manifest);
+    assert.throws(load, /INVALID_SOVEREIGN_SCHEMA/);
+  }
+  write(pack, Buffer.alloc(2 * 1024 * 1024 + 1));
+  assert.throws(() => load(), /TOO_LARGE/);
+});
+
+async function sovereignInstaller(t) {
+  const { scriptWithVars, sovereignSyncPayload } = await imp('설치.mjs');
+  const d = tmp(t, 'sovereign-install');
+  const root = path.join(d, 'server');
+  const dir = path.join(root, 'sovereign');
+  const pack = '고유엔진_정책팩.json', manifest = '고유엔진_매니페스트.json';
+  const src = path.join(d, 'SYNK_보안');
+  // 시험 폴더에는 root 권한 없이 디렉터리만 만든다. 실제 셸 함수와 Node 검증, 쓰기, 교체를 실행한다.
+  const run = payload => 셸(d, scriptWithVars(`
+ROOT='${길(root)}'
+OPT='${길(d)}'
+install() { mkdir -p "\${!#}"; }
+${셸함수('ensure_sovereign_dir')}
+${셸함수('install_sovereign')}
+install_sovereign`, { SYNK_SOVEREIGN_B64: payload }).toString());
+  return { dir, src, pack, manifest, run, load: () => sovereignSyncPayload({ home: d, env: {} }) };
+}
+
+test('install_sovereign은 네 엔진이 모두 강등되면 빈 ACTIVE 팩을 설치해 기존 규칙을 즉시 비활성화한다',
+  { skip: !gitBash() && 'bash 없음' }, async t => {
+    const { dir, src, pack, manifest, run, load } = await sovereignInstaller(t);
+    const { rehearseMultiEngine, publishSovereignArtifacts, evaluateSovereignPack } = await import('../tools/결정론리허설.mjs');
+    const paths = { packPath: path.join(src, pack), manifestPath: path.join(src, manifest) };
+    const samples = [
+      { task: 'taste.goreusim.image', choices: ['photo', 'illustration'] },
+      { task: 'fluency.locale_prefilter.verdict', features: { lang: 'mn' }, choices: ['all_pass', 'needs_review'] },
+      { task: 'guard.comprehension.preflight', features: { enforce: true }, choices: ['pass', 'filtered'] },
+      { task: 'motif.tip_triage.verdict', features: { category: 'design' }, choices: ['draft', 'record', 'reject'] },
+    ];
+    const install = demote => {
+      const rows = samples.flatMap(sample => Array.from({ length: 100 }, (_, i) =>
+        ({ ...sample, epoch: i + 1, label: sample.choices[demote && i === 99 ? 1 : 0] })));
+      const result = rehearseMultiEngine(rows);
+      assert.deepEqual(result.canary.map(r => r.outcome), Array(4).fill(demote ? 'DISAGREEMENT' : 'GRADUATED'));
+      const published = publishSovereignArtifacts(result, paths);
+      assert.equal(published.published, true);
+      const payload = load();
+      assert.deepEqual([payload.models, payload.rules], demote ? [0, 0] : [4, 4]);
+      const child = run(payload.payload);
+      assert.equal(child.status, 0, child.stderr);
+      const serverPack = JSON.parse(읽(path.join(dir, pack)));
+      assert.deepEqual(serverPack, published.pack);
+      assert.deepEqual(JSON.parse(읽(path.join(dir, manifest))), published.manifest);
+      return serverPack;
+    };
+    const requests = samples.map(({ task, features, choices }) => ({ state: { task, ...features },
+      questions: { q: { type: 'choice', criteria: Object.fromEntries(choices.map(c => [c, c])) } } }));
+    const active = install(false);
+    for (const req of requests) assert.ok(evaluateSovereignPack(active, req));
+    const disabled = install(true);
+    assert.deepEqual([disabled.mode, disabled.rules, JSON.parse(읽(path.join(dir, manifest))).models], ['ACTIVE', [], []]);
+    for (const req of requests) assert.equal(evaluateSovereignPack(disabled, req), null);
+  });
+
+test('install_sovereign은 Bash로 검증한 팩을 먼저 교체하고 잘못된 해시와 링크는 두 파일 모두 보존한다',
+  { skip: !gitBash() && 'bash 없음' }, async t => {
+    const { dir, src, pack, manifest, run, load } = await sovereignInstaller(t);
+    const make = n => {
+      const engine = 'SYNK-Guard-1';
+      const bytes = JSON.stringify({ schema: 'synk-sovereign-pack/v1', mode: 'ACTIVE', rules: [{ engine, label: n }] });
+      write(path.join(src, pack), bytes);
+      write(path.join(src, manifest), JSON.stringify({ schema: 'synk-sovereign-manifest/v1', models: [{ role: engine, artifact_sha256: sha(bytes) }] }));
+      return load().payload;
+    };
+    const first = make(1);
+    const ok = run(first);
+    assert.equal(ok.status, 0, ok.stderr);
+    const installed = () => [pack, manifest].map(name => 읽(path.join(dir, name)));
+    const before = installed();
+    assert.deepEqual(before, [pack, manifest].map(name => 읽(path.join(src, name))));
+    const second = make(2);
+    for (const bad of mismatchedSovereignFiles()) {
+      const payload = { schema: 'synk-sovereign-sync/v1', packB64: Buffer.from(bad.pack).toString('base64'),
+        manifestB64: Buffer.from(bad.manifest).toString('base64') };
+      const rejected = run(JSON.stringify(payload));
+      assert.notEqual(rejected.status, 0);
+      assert.match(rejected.stderr, /SOVEREIGN_INSTALL_FAILED/);
+      assert.deepEqual(installed(), before);
+    }
+    for (const bad of [{ ...JSON.parse(second), manifestB64: JSON.parse(first).manifestB64 },
+      { ...JSON.parse(second), schema: 'wrong' }, { ...JSON.parse(second), packB64: '%%%' }]) {
+      assert.notEqual(run(JSON.stringify(bad)).status, 0);
+      assert.deepEqual(installed(), before);
+    }
+    const dst = path.join(dir, manifest);
+    fs.renameSync(dst, dst + '.old');
+    fs.symlinkSync(src, dst, 'junction');
+    assert.notEqual(run(second).status, 0);
+    assert.equal(읽(path.join(dir, pack)), before[0]);
+    fs.unlinkSync(dst);
+    fs.renameSync(dst + '.old', dst);
+    const updated = run(second);
+    assert.equal(updated.status, 0, updated.stderr);
+    assert.deepEqual(installed(), [pack, manifest].map(name => 읽(path.join(src, name))));
+    assert.deepEqual(fs.readdirSync(dir).sort(), [pack, manifest].sort());
+    assert.match(셸함수('install_sovereign'), /publish\(packFile, packBytes\);\s+publish\(manifestFile, manifestBytes\);/);
+  });
+
 test('서버준비는 저장소 없이도 acorn을 고정 버전으로 복구하고 실제 파싱 실패를 막는다', { skip: !gitBash() && 'bash 없음' }, t => {
   const version = JSON.parse(읽(path.join(REPO, 'package.json'))).devDependencies.acorn;
   assert.equal(version, JSON.parse(읽(path.join(REPO, 'package-lock.json'))).packages['node_modules/acorn'].version);

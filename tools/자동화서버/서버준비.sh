@@ -90,6 +90,12 @@ ensure_native_bin() {
   install -d -o root -g root -m 0755 "$ROOT/bin"
 }
 
+ensure_sovereign_dir() {
+  [ -L "$ROOT" ] && die "SOVEREIGN_ROOT_LINK"
+  [ -L "$ROOT/sovereign" ] && die "SOVEREIGN_DIR_LINK"
+  install -d -o root -g root -m 0755 "$ROOT/sovereign"
+}
+
 # 폴더는 tmpfiles 한 장으로 정한다. 부모는 root 것으로 두어 한 서비스 사용자가 다른 사용자의 칸을 바꿔치지 못하게 한다.
 # mail-sweep은 0750에 setgid를 더한 2750이다: 새 파일이 synk-auto-export 그룹을 물려받아야 PC가 읽는다.
 ensure_dirs() {
@@ -98,10 +104,12 @@ ensure_dirs() {
     [ -L "$p" ] && die "고리가 끼어 있다: $p (손대지 않고 멈춤)"
   done
   ensure_native_bin
+  ensure_sovereign_dir
   cat > /etc/tmpfiles.d/synk-auto.conf.new <<EOF
 # SYNK 자동화 서버(tools/자동화서버/서버준비.sh가 쓴다). 고치지 말고 설치.mjs --실행으로 다시 쓴다.
 d $ROOT 0751 root $SHARED -
 d $ROOT/bin 0755 root root -
+d $ROOT/sovereign 0755 root root -
 d $ROOT/repo 2750 $BASE $SHARED -
 d $ROOT/state 2770 root $SHARED -
 d $ROOT/state/runs 2770 root $SHARED -
@@ -1306,6 +1314,70 @@ status_all() {
   free -m | tail -2
 }
 
+# 셸 변수를 환경이나 인자에 싣지 않는다. 팩 하나가 리눅스의 인자 길이 제한보다 클 수 있다.
+install_sovereign() {
+  local b64=${SYNK_SOVEREIGN_B64:-} node="$OPT/bin/node"
+  unset SYNK_SOVEREIGN_B64
+  [ -x "$node" ] || node=node
+  [ -n "$b64" ] && [ "${#b64}" -le 8388608 ] || die "INVALID_SOVEREIGN_PAYLOAD"
+  ensure_sovereign_dir
+  printf '%s' "$b64" | "$node" --input-type=commonjs -e '
+    const fs = require("node:fs"), path = require("node:path"), crypto = require("node:crypto");
+    const root = process.argv[1], dir = path.join(root, "sovereign");
+    const limit = 2 * 1024 * 1024;
+    function check(ok) { if (!ok) throw Error("invalid"); }
+    function decode(text, max) {
+      check(typeof text === "string" && text.length > 0 && text.length <= Math.ceil(max / 3) * 4);
+      const bytes = Buffer.from(text, "base64");
+      check(bytes.length <= max && bytes.toString("base64") === text);
+      return bytes;
+    }
+    function inspect(file, directory) {
+      const st = fs.lstatSync(file, { throwIfNoEntry: false });
+      if (!st && !directory) return;
+      check(st && !st.isSymbolicLink() && (directory ? st.isDirectory() : st.isFile()));
+    }
+    function publish(file, bytes) {
+      const tmp = path.join(dir, "." + crypto.randomUUID() + ".tmp");
+      const fd = fs.openSync(tmp, "wx", 0o644);
+      try {
+        try {
+          fs.writeFileSync(fd, bytes);
+          if (process.getuid?.() === 0) fs.fchownSync(fd, 0, 0);
+          if (process.platform !== "win32") fs.fchmodSync(fd, 0o644);
+          fs.fsyncSync(fd);
+        } finally { fs.closeSync(fd); }
+        fs.renameSync(tmp, file);
+        if (process.platform === "linux") {
+          const d = fs.openSync(dir, "r");
+          try { fs.fsyncSync(d); } finally { fs.closeSync(d); }
+        }
+      } finally { fs.rmSync(tmp, { force: true }); }
+    }
+    try {
+      const payload = JSON.parse(decode(fs.readFileSync(0, "ascii"), 6 * 1024 * 1024));
+      check(payload?.schema === "synk-sovereign-sync/v1");
+      const packBytes = decode(payload.packB64, limit), manifestBytes = decode(payload.manifestB64, limit);
+      const pack = JSON.parse(packBytes), manifest = JSON.parse(manifestBytes);
+      check(pack?.schema === "synk-sovereign-pack/v1" && pack.mode === "ACTIVE" && Array.isArray(pack.rules));
+      check(manifest?.schema === "synk-sovereign-manifest/v1" && Array.isArray(manifest.models));
+      check(Boolean(pack.rules.length) === Boolean(manifest.models.length));
+      const roles = new Set(manifest.models.map(m => typeof m?.role === "string" && m.role ? m.role : null));
+      check(!roles.has(null) && roles.size === manifest.models.length);
+      check(pack.rules.every(r => typeof r?.engine === "string" && roles.has(r.engine)));
+      const hash = crypto.createHash("sha256").update(packBytes).digest("hex");
+      check(manifest.models.every(m => pack.rules.some(r => r?.engine === m.role) && m.artifact_sha256 === hash));
+      const packFile = path.join(dir, "고유엔진_정책팩.json"), manifestFile = path.join(dir, "고유엔진_매니페스트.json");
+      inspect(root, true);
+      inspect(dir, true);
+      inspect(packFile, false);
+      inspect(manifestFile, false);
+      publish(packFile, packBytes);
+      publish(manifestFile, manifestBytes);
+    } catch { process.exitCode = 1; }
+  ' "$ROOT" || die "SOVEREIGN_INSTALL_FAILED"
+}
+
 install_lock() {
   exec 9>/run/synk-auto-install.lock
   flock -w 30 9 || die "INSTALL_LOCKED: 다른 설치 · 켜기 · 끄기가 돌고 있다(30초 기다림)"
@@ -1343,6 +1415,7 @@ deploy_all() {
 case "$cmd" in
   deploy)         install_lock; deploy_all "$@" ;;
   install-native) install_lock; install_native "$@" ;;
+  install-sovereign) exec 8>/run/synk-auto-sovereign.lock; flock -w 30 8 || die "SOVEREIGN_LOCKED"; install_sovereign ;;
   install-creds)  install_lock; install_creds ;;
   install-pull-key) install_lock; install_pull_key ;;
   host-key)       host_key ;;
@@ -1350,5 +1423,5 @@ case "$cmd" in
   enable)         install_lock; enable_all ;;
   disable)        install_lock; disable_all ;;
   status)         status_all ;;
-  *) die "명령: deploy <묶음> <sha256> <커밋|none> [enable] [ignore-remote] | install-native <파일> <sha256> <크기> | install-creds(SYNK_CREDS_B64) | install-pull-key(SYNK_PULL_PUBKEY_B64) | host-key | run-now <이름> [초] [단위] | enable | disable | status" ;;
+  *) die "명령: deploy <묶음> <sha256> <커밋|none> [enable] [ignore-remote] | install-native <파일> <sha256> <크기> | install-sovereign(SYNK_SOVEREIGN_B64) | install-creds(SYNK_CREDS_B64) | install-pull-key(SYNK_PULL_PUBKEY_B64) | host-key | run-now <이름> [초] [단위] | enable | disable | status" ;;
 esac

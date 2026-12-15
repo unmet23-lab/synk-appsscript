@@ -393,7 +393,7 @@ function publishableRules({ graduatedRules, verifiedByEngine }) {
         !Number.isSafeInteger(r.matches) || r.matches > r.holdout || (r.holdout - r.matches) / r.holdout > GOLDEN_MAX_FN_RATE) {
       throw Error('INVALID_GRADUATED_RULE');
     }
-    rules.push({ ...key, label: r.label, outcome: 'GRADUATED', promotable: true });
+    rules.push({ ...key, label: r.label, confidence: Number((r.matches / r.holdout).toFixed(4)), outcome: 'GRADUATED', promotable: true });
   }
   return rules;
 }

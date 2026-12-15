@@ -85,10 +85,34 @@ fn prepare(root: &Path, dir: &Path, id: &str, entries: &[Value]) -> io::Result<M
         }
         Ok((m, file))
     };
+    let finish = |(mut m, file): (Entry, Option<File>)| {
+        if let Some(file) = file {
+            file.sync_all()?;
+            // NTFS finalizes write timestamps on close. Bind both the hash
+            // and the signature to the same reopened, verified file.
+            drop(file);
+            let file = open_staged(&m)?;
+            let before = os::staged_signature(&file)?;
+            let frozen = sha256_reader(&file)?;
+            if !frozen.eq_ignore_ascii_case(entries[m.idx]["sourceHash"].as_str().unwrap()) {
+                return Err(io::Error::other("targets_modified_after_freeze"));
+            }
+            if before != os::staged_signature(&file)? {
+                return Err(io::Error::other("staging_changed"));
+            }
+            m.staged_new_hash = Some(frozen);
+            m.staged_signature = Some(before);
+        }
+        Ok(m)
+    };
     // Creating a sibling during FlushFileBuffers serializes the directory
     // on NTFS. Keep a bounded group of handles open and sync it together.
     for chunk in entries.chunks(128) {
         let offset = manifest.entries.len();
+        if let [entry] = chunk {
+            manifest.entries.push(finish(stage(offset, entry)?)?);
+            continue;
+        }
         let staged = chunk
             .par_iter()
             .enumerate()
@@ -96,27 +120,7 @@ fn prepare(root: &Path, dir: &Path, id: &str, entries: &[Value]) -> io::Result<M
             .collect::<io::Result<Vec<_>>>()?;
         let ready = staged
             .into_par_iter()
-            .map(|(mut m, file)| {
-                if let Some(file) = file {
-                    file.sync_all()?;
-                    // NTFS finalizes write timestamps on close. Bind both the hash
-                    // and the signature to the same reopened, verified file.
-                    drop(file);
-                    let file = open_staged(&m)?;
-                    let before = os::staged_signature(&file)?;
-                    let frozen = sha256_reader(&file)?;
-                    if !frozen.eq_ignore_ascii_case(entries[m.idx]["sourceHash"].as_str().unwrap())
-                    {
-                        return Err(io::Error::other("targets_modified_after_freeze"));
-                    }
-                    if before != os::staged_signature(&file)? {
-                        return Err(io::Error::other("staging_changed"));
-                    }
-                    m.staged_new_hash = Some(frozen);
-                    m.staged_signature = Some(before);
-                }
-                Ok(m)
-            })
+            .map(finish)
             .collect::<io::Result<Vec<_>>>()?;
         manifest.entries.extend(ready);
     }
@@ -291,11 +295,19 @@ fn import(manifest: &Manifest, journal: &mut Journal<'_>) -> io::Result<Vec<Opti
         // Pin before ACL preapplication changes the NTFS change time.
         // Exclude writes continuously through isolation, ACL changes and link.
         #[cfg(windows)]
-        let _pins = batch
-            .par_iter()
-            .filter(|m| m.staged_new_path.is_some())
-            .map(pin)
-            .collect::<io::Result<Vec<_>>>()?;
+        let _pins = if let [m] = batch {
+            if m.staged_new_path.is_some() {
+                vec![pin(m)?]
+            } else {
+                Vec::new()
+            }
+        } else {
+            batch
+                .par_iter()
+                .filter(|m| m.staged_new_path.is_some())
+                .map(pin)
+                .collect::<io::Result<Vec<_>>>()?
+        };
         let mut prepared = Vec::with_capacity(batch.len());
         let mut isolated = Vec::with_capacity(batch.len());
         for m in batch {
@@ -330,39 +342,59 @@ pub fn late_edits<'a>(
     manifest: &'a Manifest,
     signatures: Option<&[Option<String>]>,
 ) -> Vec<&'a str> {
-    manifest
-        .entries
-        .par_iter()
-        .filter(|m| {
-            if m.op == "CREATE" {
-                return false;
-            }
-            let file = match os::read(&m.stage_old_path) {
-                Ok(file) => file,
-                Err(e) if e.kind() == io::ErrorKind::NotFound => return signatures.is_some(),
-                Err(_) => return true,
-            };
-            sha256_reader(&file).ok() != m.base_start_hash
-                || signatures.is_some_and(|s| os::signature(&file).ok() != s[m.idx])
-        })
-        .map(|m| m.rel.as_str())
-        .collect()
+    if manifest.entries.iter().all(|m| m.op == "CREATE") {
+        return Vec::new();
+    }
+    let changed = |m: &&Entry| {
+        if m.op == "CREATE" {
+            return false;
+        }
+        let file = match os::read(&m.stage_old_path) {
+            Ok(file) => file,
+            Err(e) if e.kind() == io::ErrorKind::NotFound => return signatures.is_some(),
+            Err(_) => return true,
+        };
+        sha256_reader(&file).ok() != m.base_start_hash
+            || signatures.is_some_and(|s| os::signature(&file).ok() != s[m.idx])
+    };
+    if manifest.entries.len() <= 1 {
+        manifest
+            .entries
+            .iter()
+            .filter(changed)
+            .map(|m| m.rel.as_str())
+            .collect()
+    } else {
+        manifest
+            .entries
+            .par_iter()
+            .filter(changed)
+            .map(|m| m.rel.as_str())
+            .collect()
+    }
 }
 
 // Remove the directory name and its lock in one move. Never remove a new
 // run's lock or clear read-only attributes on a surviving worktree link.
 pub fn discard(dir: &Path) -> io::Result<()> {
     let moved = dir.with_file_name(format!(".wal-clean-{}", token()?));
-    os::move_new(dir, &moved)?;
+    os::move_cleanup(dir, &moved)?;
+    #[cfg(unix)]
     os::sync_dir(dir.parent().unwrap())?;
     let files = fs::read_dir(&moved)?.collect::<io::Result<Vec<_>>>()?;
-    files.par_iter().try_for_each(|row| -> io::Result<()> {
+    let unlink = |row: &fs::DirEntry| -> io::Result<()> {
         let p = row.path();
         if exists(&p)? {
             os::unlink(&p)?;
         }
         Ok(())
-    })?;
+    };
+    // A single transaction leaves only a handful of files. Avoid starting Rayon for cleanup.
+    if files.len() <= 8 {
+        files.iter().try_for_each(unlink)?;
+    } else {
+        files.par_iter().try_for_each(unlink)?;
+    }
     fs::remove_dir(&moved)
 }
 
@@ -373,6 +405,27 @@ fn valid(e: &Value) -> bool {
         && (op == "DELETE"
             || (e["sourceHash"].as_str().is_some_and(valid_hash)
                 && e["sourcePath"].as_str().is_some_and(|s| !s.is_empty())))
+}
+
+#[test]
+fn late_in_place_edit_preserved_even_with_matching_signature() {
+    let repo = tempfile::tempdir().unwrap();
+    let root = repo.path();
+    let dir = root.join("wal");
+    fs::create_dir(&dir).unwrap();
+    let original = root.join("note.txt");
+    fs::write(&original, b"before").unwrap();
+    let entry = json!({"rel":"note.txt", "op":"DELETE", "baseStartHash":hash(&original).unwrap()});
+    let manifest = prepare(root, &dir, "late", &[entry]).unwrap();
+    let old = &manifest.entries[0].stage_old_path;
+    fs::rename(original, old).unwrap();
+    let signature = || Some(os::signature(&os::read(old).unwrap()).unwrap());
+    let before = [signature()];
+    assert!(late_edits(&manifest, Some(&before)).is_empty());
+    fs::write(old, b"change").unwrap();
+    // The second pass must catch a same-size edit even if metadata looks unchanged.
+    assert_eq!(late_edits(&manifest, Some(&[signature()])), ["note.txt"]);
+    assert_eq!(late_edits(&manifest, None), ["note.txt"]);
 }
 
 #[test]
@@ -418,6 +471,9 @@ pub fn commit(root: &Path, dir: &Path, id: &str, input: &Value) -> io::Result<Va
     let width = input["entries"]
         .as_array()
         .map_or(1, |v| v.len().clamp(1, if cfg!(windows) { 32 } else { 8 }));
+    if width <= 1 {
+        return transaction(root, dir, id, input);
+    }
     let workers = rayon::ThreadPoolBuilder::new()
         .num_threads(width)
         .build()

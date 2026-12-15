@@ -37,7 +37,8 @@ pub fn acquire(dir: &Path) -> io::Result<Option<Lock>> {
         .as_millis();
     let data = json!({"pid":std::process::id(), "at":at, "token":token}).to_string();
     for _ in 0..3 {
-        match write_synced(&path, data.as_bytes()) {
+        // Live-process exclusion only. Recovery reads the durable manifest and journal.
+        match new_file(&path).and_then(|mut file| file.write_all(data.as_bytes())) {
             Ok(()) => return Ok(Some(Lock { path, token })),
             Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(None),
             Err(e) if e.kind() == io::ErrorKind::AlreadyExists => {}

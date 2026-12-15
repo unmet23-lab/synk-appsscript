@@ -8,6 +8,7 @@
 //   node tools/자동화서버/설치.mjs --자격올리기           PC 자격을 디스크 임시 파일 없이 SSH 표준 입력으로 넣는다
 //   node tools/자동화서버/설치.mjs --지금실행 <이름>      synk-auto-<이름>.service를 지금 돌리고 최근 기록 20줄을 본다
 //   node tools/자동화서버/설치.mjs --켜기 | --끄기        타이머를 켜고 끈다(끄기는 /etc/synk-auto/off도 만든다)
+//   node tools/자동화서버/설치.mjs --고유엔진동기화       발행된 정책팩과 매니페스트만 갱신
 //   node tools/자동화서버/설치.mjs --묶음목록             서버에 올릴 파일 목록만 보인다
 //   node tools/자동화서버/설치.mjs --네이티브올리기 <ELF>   Linux 핀과 일치하는 실행 파일만 설치한다
 //   node tools/자동화서버/설치.mjs --실행 --네이티브 <ELF>  실행 파일을 먼저 설치한 뒤 앱을 바꾼다
@@ -17,6 +18,8 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { assertNoSymlinkChain } from '../lib/cortex-common.mjs';
+import { sovereignSyncError } from '../lib/고유엔진동기화오류.mjs';
 import { readArtifact } from '../cortex-native/install.cjs';
 import { 판단추가경로, 판단묶음확인 } from '../lib/판단모델묶음.mjs';
 import { currentAddress, sshArgs, PULL_KEY } from './노드.mjs';
@@ -134,6 +137,7 @@ function prepOn(host, args, vars = null, timeout = 1_800_000, prep = null) {
   for (const a of args) if (!/^[A-Za-z0-9@._:/=+-]+$/.test(a)) throw Error('서버 명령 인자 꼴이 틀리다: ' + a);
   const script = prep || Buffer.from(fs.readFileSync(PREP, 'utf8').replace(/\r\n/g, '\n'));
   const r = ssh(host, 'sudo -n bash -s -- ' + args.join(' '), vars ? scriptWithVars(script, vars) : script, timeout);
+  if (args[0] === 'install-sovereign' && r.code !== 0) throw Error(sovereignSyncError(r.err));
   process.stdout.write(r.out);
   if (r.code !== 0) { process.stderr.write(r.err.slice(-2000)); throw Error(`서버 명령 실패(${args[0]}, 끝 코드 ${r.code})`); }
   return r.out;
@@ -410,6 +414,51 @@ export function tier4DrainMinimal(buf) {
   return Buffer.from(JSON.stringify({ url: u.origin, serviceRoleKey: key }));
 }
 
+const MAX_SOVEREIGN_FILE = 2 * 1024 * 1024;
+export function sovereignSyncPayload({ home = os.homedir(), env = process.env } = {}) {
+  const read = (override, name) => {
+    const file = path.resolve(override ?? path.join(home, 'SYNK_보안', name));
+    assertNoSymlinkChain(path.parse(file).root, file);
+    const st = fs.lstatSync(file, { throwIfNoEntry: false });
+    if (!st) return null;
+    if (st.isSymbolicLink() || !st.isFile()) throw Error('INVALID_SOVEREIGN_FILE');
+    if (st.size > MAX_SOVEREIGN_FILE) throw Error('SOVEREIGN_TOO_LARGE');
+    const bytes = fs.readFileSync(file);
+    if (bytes.length > MAX_SOVEREIGN_FILE) throw Error('SOVEREIGN_TOO_LARGE');
+    const text = bytes.toString('utf8');
+    if (비밀있나(text)) throw Error('SOVEREIGN_SECRET');
+    let value;
+    try { value = JSON.parse(text); } catch { throw Error('INVALID_SOVEREIGN_JSON'); }
+    if (비밀있나(JSON.stringify(value))) throw Error('SOVEREIGN_SECRET');
+    return { bytes, value };
+  };
+  const manifest = read(env.SYNK_SOVEREIGN_MANIFEST_PATH, '고유엔진_매니페스트.json');
+  const pack = read(env.SYNK_SOVEREIGN_PACK_PATH, '고유엔진_정책팩.json');
+  if (!manifest || !pack) return null;
+  const models = manifest.value?.models, rules = pack.value?.rules;
+  if (manifest.value?.schema !== 'synk-sovereign-manifest/v1' || !Array.isArray(models) ||
+      pack.value?.schema !== 'synk-sovereign-pack/v1' || pack.value.mode !== 'ACTIVE' || !Array.isArray(rules) ||
+      Boolean(rules.length) !== Boolean(models.length)) {
+    throw Error('INVALID_SOVEREIGN_SCHEMA');
+  }
+  const roles = new Set(models.map(m => typeof m?.role === 'string' && m.role ? m.role : null));
+  if (roles.has(null) || roles.size !== models.length ||
+      !rules.every(r => typeof r?.engine === 'string' && roles.has(r.engine)) ||
+      !models.every(m => rules.some(r => r?.engine === m.role))) {
+    throw Error('INVALID_SOVEREIGN_SCHEMA');
+  }
+  const digest = crypto.createHash('sha256').update(pack.bytes).digest('hex');
+  if (models.some(m => m?.artifact_sha256 !== digest)) throw Error('SOVEREIGN_HASH_MISMATCH');
+  const payload = Buffer.from(JSON.stringify({ schema: 'synk-sovereign-sync/v1',
+    manifestB64: manifest.bytes.toString('base64'), packB64: pack.bytes.toString('base64') }));
+  return { payload, models: models.length, rules: rules.length };
+}
+
+function syncSovereign(host, s, prep) {
+  prepOn(host, ['install-sovereign'], { SYNK_SOVEREIGN_B64: s.payload }, undefined, prep);
+  console.log(`고유엔진 동기화: 모델 ${s.models}개, 규칙 ${s.rules}개`);
+}
+
 /** --지금실행 시한: 그 단위 timeoutMin + 3분. */
 export function runNowTimeout(name, units = JSON.parse(fs.readFileSync(path.join(HERE, '목록.json'), 'utf8')).units) {
   const u = units.find((x) => x.id === name || x.unit === name);
@@ -434,7 +483,17 @@ async function main(argv) {
     native = verifyNativeUpload(file);
   }
   if (has('--묶음목록')) { const files = collectFiles(); for (const f of files) console.log(f); console.log(`${files.length}개`); return 0; }
-  if (!nativeOnly && !['--확인', '--실행', '--자격올리기', '--받기열쇠', '--지금실행', '--켜기', '--끄기'].some(has)) { console.error(fs.readFileSync(fileURLToPath(import.meta.url), 'utf8').split('\n').slice(1, 14).join('\n')); return 2; }
+  if (has('--고유엔진동기화') && !has('--실행')) {
+    try {
+      const s = sovereignSyncPayload();
+      if (s) syncSovereign(await currentAddress(), s);
+      return 0;
+    } catch (err) {
+      console.error(sovereignSyncError(err));
+      return 1;
+    }
+  }
+  if (!nativeOnly && !['--확인', '--실행', '--자격올리기', '--받기열쇠', '--지금실행', '--켜기', '--끄기'].some(has)) { console.error(fs.readFileSync(fileURLToPath(import.meta.url), 'utf8').split('\n').slice(1, 15).join('\n')); return 2; }
   const host = await currentAddress();
   if (nativeOnly) {
     installNative({ prep: args => prepOn(host, args), upload: (buf, remote) => upload(host, buf, remote) }, native);
@@ -466,6 +525,12 @@ async function main(argv) {
     const { bundle, prep } = 검증한묶음(files, commit);
     const sha = installSteps({ prep: (args, vars) => prepOn(host, args, vars, undefined, prep), upload: (buf, remote) => upload(host, buf, remote) }, { bundle, native, enable: has('--켜기'), commit, ignoreRemote: has('--원격무시'), pullKey: 받기공개키() });
     console.log(`올린 파일 ${files.length}개, 묶음 ${sha.slice(0, 16)}, 커밋 ${commit.slice(0, 12)}`);
+    try {
+      const s = sovereignSyncPayload();
+      if (s) syncSovereign(host, s, prep);
+    } catch (err) {
+      console.warn(`고유엔진 동기화 실패(${sovereignSyncError(err)}). 다음 원장 스크럽에서 다시 시도합니다.`);
+    }
     return 0;
   }
   if (has('--켜기')) { prepOn(host, ['enable']); return 0; }

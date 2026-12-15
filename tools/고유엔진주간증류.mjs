@@ -65,6 +65,7 @@ export const ALLOWED_TASK_SIGNATURES = new Set([
   'guard.review.p0_resolved', 'guard.review.p1_resolved',
   'guard.sns_comment.safety', 'guard.comprehension.preflight', 'guard.test_weakening.verdict',
   'fluency.locale_prefilter.verdict', 'fluency.sns_comment.triage',
+  'motif.tip_triage.verdict', 'motif.contest_elig.verdict',
   'motif.shift_triage.verdict', 'motif.phase0_eval.verdict', 'motif.origin_autonomy.cycle',
   ...['immediate', 'motif_zero_edit', 'd1_retention', 'd3_drama_transfer', 'd7_unassisted_transfer', 'd14_feature_outcome', 'level_audition',
     'offline_speech_success', 'funnel_conversion', 'ad_watch_72h', 'automation_zero_fault'].map((s) => `marketing.post_perf.${s}`),

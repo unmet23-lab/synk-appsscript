@@ -160,7 +160,8 @@ async function L1문법선필터(줄들, { 언어코드, decide, env = process.e
       const route = confidentCount === 목록.length ? 'all_confident' : confidentCount ? 'mixed_route' : 'all_system2';
       await require('./고유학습포집.js').captureDecisionTrace({
         spoolDir, source: 'locale_grammar_prefilter', businessUnit: 'ACADEMY', taskSignature: 'fluency.locale_prefilter.verdict',
-        executionLayer: !지남.length ? 'L0_CODE' : result.ok ? 'L1_EXTERNAL_DECISION' : 'L2_SYSTEM2_LLM',
+        executionLayer: !지남.length ? 'L0_CODE' : !result.ok ? 'L2_SYSTEM2_LLM'
+          : result.provider === 'synk-sovereign' ? 'L1_SOVEREIGN_MODEL' : 'L1_EXTERNAL_DECISION',
         provider: !지남.length ? 'l0-locale-rule' : result.provider || 'system2-fallback',
         stateSnapshot: { lang: 언어코드정리(언어코드) || 'unknown', totalLines: 목록.length, l0FailedCount: L0불합격.length },
         candidateActions: ['all_confident', 'mixed_route', 'all_system2'],

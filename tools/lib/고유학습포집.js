@@ -102,14 +102,15 @@ function candidateList(list) {
 
 /** 사람 최종 판정과 AI 초안의 차이 한 건 → 스풀(Fail-Open, 던지지 않는다) */
 function captureTasteDiff({ source, businessUnit = 'CONTENTS', taskSignature, stateSnapshot = {}, aiDraftPayload, humanFinalPayload,
-  rejectedAlternatives = [], candidateActions, tags = [], actorRole, verifiedByTest, seed, spoolDir } = {}) {
+  rejectedAlternatives = [], candidateActions, tags = [], actorRole, verifiedByTest, seed, privateSeed = false, spoolDir } = {}) {
   try {
     const target = resolveTarget({ spoolDir });
     if (target.skip) return Promise.resolve(target.skip);
     if (!seed) return Promise.resolve({ ok: false, reason: 'MISSING_SEED' });
     const record = {
       schema: SCHEMA, recordKind: 'taste_human_diff', capturedAt: new Date().toISOString(),
-      source: String(source || 'unknown'), businessUnit, taskSignature: signatureSlug(taskSignature), seed: String(seed),
+      source: String(source || 'unknown'), businessUnit, taskSignature: signatureSlug(taskSignature),
+      seed: privateSeed ? sha256Hex(String(seed)) : String(seed),
       trace_id: deterministicUuid(`trace:${seed}`), diff_id: deterministicUuid(`diff:${seed}`),
       stateSnapshot: asObject(stateSnapshot), aiDraftPayload: asObject(aiDraftPayload), humanFinalPayload: asObject(humanFinalPayload),
       rejectedAlternatives: plain(Array.isArray(rejectedAlternatives) ? rejectedAlternatives : [rejectedAlternatives], []).filter((x) => x != null),

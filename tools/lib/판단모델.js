@@ -1,8 +1,7 @@
 'use strict';
 
-const { createDeadline, readJsonSafeSync } = require('./cortex-common.cjs');
+const { createDeadline, readJsonSafeSync, resolveSovereignFile } = require('./cortex-common.cjs');
 const os = require('node:os');
-const path = require('node:path');
 const { createHmac, randomUUID } = require('node:crypto');
 const {
   SECRET_OR_PII_RE, FAMILY_PRIVATE_SENSITIVE_RE, HEALTH_SENSITIVE_RAW_RE,
@@ -337,8 +336,9 @@ function manifestModel(input, nowMs) {
   let manifest = input.manifest;
   if (manifest === undefined && !process.env.NODE_TEST_CONTEXT) {
     try {
-      const file = process.env.SYNK_SOVEREIGN_MANIFEST_PATH ?? path.join(os.homedir(), 'SYNK_보안', '고유엔진_매니페스트.json');
-      manifest = readJsonSafeSync(file);
+      const file = resolveSovereignFile(process.env.SYNK_SOVEREIGN_MANIFEST_PATH, os.homedir(), '고유엔진_매니페스트.json');
+      if (!file) return null;
+      manifest = readJsonSafeSync(file.target);
     } catch { return null; }
   }
   const syncedMs = manifest?.syncedAt;

@@ -290,6 +290,7 @@ test('주간증류 GA1 · GA4: 정본 목록은 포집기의 실제 시그니처
   assert.ok(읽(path.join(REPO, 'tools', '맞대결심사.mjs')).includes("taskSignature: 'taste.pairwise.vote'"));
   assert.ok(읽(path.join(REPO, 'tools', '검수묶음.mjs')).includes("'guard.review.p0_resolved' : 'guard.review.p1_resolved'"));
   const captures = { 'lib/현지어선검사.js': 'fluency.locale_prefilter.verdict', 'SHIFT적재분류.js': 'motif.shift_triage.verdict',
+    '크레딧작업/팁적용안.js': 'motif.tip_triage.verdict', 'lib/contest-eligibility.cjs': 'motif.contest_elig.verdict',
     '모티프선검증포집.mjs': 'motif.phase0_eval.verdict', '오리진자율엔진.mjs': 'motif.origin_autonomy.cycle',
     '최종확인.js': 'taste.final_check.verdict', '미학맹검.js': 'taste.blind_aesthetic.verdict',
     'sns댓글소통/실행.js': ['fluency.sns_comment.triage', 'guard.sns_comment.safety'],

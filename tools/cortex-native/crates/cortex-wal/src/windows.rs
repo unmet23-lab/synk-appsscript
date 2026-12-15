@@ -233,6 +233,11 @@ pub fn move_new(src: &Path, dest: &Path) -> io::Result<()> {
     }
 }
 
+// Cleanup never replaces another directory and is not a recovery move.
+pub fn move_cleanup(src: &Path, dest: &Path) -> io::Result<()> {
+    unsafe { check(MoveFileExW(wide(src).as_ptr(), wide(dest).as_ptr(), 0)) }
+}
+
 // Remove only this link, even when the imported file is read-only.
 pub fn unlink(path: &Path) -> io::Result<()> {
     match fs::remove_file(path) {

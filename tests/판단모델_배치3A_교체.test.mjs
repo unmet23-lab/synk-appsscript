@@ -146,6 +146,96 @@ const 지금 = Date.parse('2026-12-12T03:00:00Z'); // 12:00 KST
 const 마감카드 = (id, deadline, 더 = {}) => ({ id, title: `카드 ${id} 공모`, url: `https://ex.kr/${id}`, deadline,
   facts: [{ name: '마감', value: deadline, confirmed: true, official: true, quote: `접수 마감: ${deadline}` }], ...더 });
 
+test('팁 장부 실포집에서 리허설과 발행을 거쳐 같은 프로세스에서 판정하고 홀드아웃 확신도를 돌려준다', async t => {
+  const { rehearseMultiEngine, publishSovereignArtifacts } = await import('../tools/결정론리허설.mjs');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'synk-l1-tip-'));
+  const spoolDir = path.join(dir, 'spool');
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  환경바꿔(t, { LOCALAPPDATA: dir, SYNK_TIP_CACHE: dir, SYNK_TIP_NO_COMMIT: '1', SYNK_TIP_EXPORT_BEFORE_REVIEW: undefined });
+  const file = require.resolve('../tools/크레딧작업/팁적용안.js');
+  const cached = require.cache[file];
+  delete require.cache[file];
+  t.after(() => { require.cache[file] = cached; });
+  const tip = require(file);
+
+  const 줄 = Array.from({ length: 275 }, (_, i) => ({
+    row: i + 1, 게시물ID: 'testTip' + i, 제목: i < 250 ? '디자인 포스터 레이아웃 사례 모음' : '휴머노이드 로봇의 새로운 활용 방법',
+  }));
+  const 재료 = 줄.slice(250).map(({ row }) => ({ row, 받아쓰기: '공개된 활용 사례입니다. '.repeat(14) }));
+  fs.writeFileSync(path.join(dir, 'sample.md'), '참고 카드');
+  const 결과 = 줄.map(({ row, 게시물ID }, i) => ({ row, 게시물ID, 종류: '기타',
+    ...(i === 200 || i >= 250 ? { 판단: '기각' } : { 판단: '기록', 카드: 'sample.md' }) }));
+  const saved = await tip.사후({ 글: JSON.stringify({ 줄: 결과 }) }, { 줄, 재료 }, {
+    루트: dir, spoolDir, 알림() {}, 실행: () => ({ code: 0, stdout: '[]' }),
+  });
+  assert.equal(saved.기록, 줄.length);
+  assert.deepEqual(saved.문제, []);
+  const traces = fs.readdirSync(spoolDir).filter(f => f.endsWith('.jsonl')).sort()
+    .flatMap(f => fs.readFileSync(path.join(spoolDir, f), 'utf8').trim().split('\n').map(line => JSON.parse(line)));
+  assert.equal(new Set(traces.map(row => row.trace_id)).size, 줄.length);
+  // 원장 조회에서만 얻는 시간 순서와 사람 검증 여부를 모사한다. 외부 모델의 단독 판단은 승격하지 않는다.
+  const rows = traces.map((row, i) => ({ task: row.taskSignature, stateSnapshot: row.stateSnapshot,
+    candidateActions: row.candidateActions, chosenAction: row.chosenAction, provider: row.provider, epoch: i + 1 }));
+  assert.equal(rehearseMultiEngine(rows).eligible, 0);
+  const rehearsal = rehearseMultiEngine(rows.map(row => ({ ...row, has_human_diff: true })));
+  const { pack, manifest } = publishSovereignArtifacts(rehearsal, {
+    manifestPath: path.join(dir, 'manifest'), packPath: path.join(dir, 'pack'),
+  });
+  assert.equal(pack.rules.length, 2);
+  const run = 연결.tryDecideChoice;
+  let provider;
+  t.mock.method(연결, 'tryDecideChoice', async input => {
+    const result = await run({ ...input, sovereignManifest: manifest, sovereignPack: pack });
+    provider = result.provider;
+    return result;
+  });
+  const result = await tip.L1팁트리아지([줄[0], 줄[250]], 재료, { env: 빈환경 });
+  assert.equal(provider, 'synk-sovereign');
+  assert.deepEqual([result.기록, result.기각], [[1], [251]]);
+  assert.deepEqual(result.힌트[1].L1, { 판단: '기록', 확신: 0.98 });
+  assert.deepEqual(result.힌트[251].L1, { 판단: '기각', 확신: 1 });
+});
+
+test('공모, 문법, 수집, 메일, 댓글은 원문을 판단기에 보내고 구조 신호만으로 판정하지 않는다', async t => {
+  const { L1문법선필터 } = require('../tools/lib/현지어선검사.js');
+  const { generateReply } = require('../tools/sns댓글소통/lib/생성.js');
+  const inputs = [];
+  for (const method of ['tryDecideChoice', 'tryDecideScore', 'tryDecideYesNoBatch']) {
+    const run = 연결[method];
+    t.mock.method(연결, method, input => { inputs.push(input); return run(input); });
+  }
+  const env = 제미나이만;
+  const text = '전국 대학 재학생 한정';
+  const slots = await 자격.L1자격보조판정({ text }, { env,
+    decide: 기록하는판단({ slot_0: { noul: 0 }, slot_1: { noul: 1 } }).fn });
+  assert.deepEqual(slots.확정, { 누구나: false, 학생만: true });
+  assert.equal(inputs[0].state, text);
+  const sentence = 'He go school yesterday';
+  const locale = await L1문법선필터([sentence], { 언어코드: 'en', env,
+    decide: 기록하는판단({ l0: { score: 1 } }).fn });
+  assert.deepEqual([locale.확신, locale.System2], [[], [sentence]]);
+  assert.ok(inputs[1].questions.l0.instructions.includes(sentence));
+  const batch = await 판정.판정모델로판정({ section: 'contest', criteria: '영상만 허용', cards: [
+    { id: 'a', title: '도시 건축', url: 'https://one.example/a', facts: ['인쇄 포스터만 접수'] },
+  ] }, { env, 지금, decide: 기록하는판단({ c0: { choice: 'filtered', confidence: 1 } }).fn });
+  assert.deepEqual(batch.results.map(r => [r.verdict, r.by]), [['filtered', 'L1']]);
+  assert.equal(inputs[2].state.조건표, '영상만 허용');
+  assert.match(inputs[2].questions.c0.instructions, /도시 건축.*인쇄 포스터만 접수/);
+  await 메일.L1메일선분류([{ 제목: '겨울 행사', 앞글: '참가 확인', consentVerified: true }],
+    { env: 유료비학습, decide: 기록하는판단({ m0: { choice: '일상', confidence: 1 } }).fn });
+  assert.match(inputs[3].questions.m0.instructions, /겨울 행사.*참가 확인/);
+  const comment = await generateReply({ comment: { text: '협업 소개 자료 부탁드려요' }, config: { 국외처리동의: ['snap'] },
+    system1TriageImpl: input => { inputs.push(input); return { ok: true, answers: { business_inquiry: { noul: 1 } } }; },
+    callClaudeImpl: () => { throw Error('unexpected'); } });
+  assert.equal(comment.category, 'business_inquiry');
+  assert.equal(inputs[4].state.text, '협업 소개 자료 부탁드려요');
+  assert.deepEqual(inputs.slice(3).map(i => [i.dataClass, i.consentVerified]), Array(2).fill(['user_or_sensitive', true]));
+  for (const input of inputs) {
+    assert.deepEqual(Object.keys(input).filter(k => k.startsWith('sovereign')), []);
+    assert.equal(input.state?.task, undefined);
+  }
+});
+
 test('수집 L0: 공식 원문에서 확인한 마감이 지난 카드만 거르고, 비공식 · 모호한 마감은 남긴다', () => {
   const batch = { live: [], cards: [
     마감카드('a', '2026-11-01'),

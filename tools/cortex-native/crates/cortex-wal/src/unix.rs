@@ -102,6 +102,10 @@ pub fn signature(file: &File) -> io::Result<String> {
 pub fn protect(dir: &Path) -> io::Result<()> {
     fs::set_permissions(dir, fs::Permissions::from_mode(0o700))
 }
+pub fn move_cleanup(src: &Path, dest: &Path) -> io::Result<()> {
+    move_new(src, dest)
+}
+
 pub fn sync_dir(dir: &Path) -> io::Result<()> {
     OpenOptions::new()
         .read(true)
