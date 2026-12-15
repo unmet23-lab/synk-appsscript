@@ -117,7 +117,11 @@ test('an imported brief carries the picks to the staff box as short people lines
   const text=intakeCastingText({reportText:`[표현·장면]\n장면·모델 메모:\n${KMONG}`});
   assert.equal(text,'[진행하고 싶은 모델]\n1. F15 보니\n   헤어 1번 기본 · 미드나잇 블루블랙 보브\n\n[함께 고민 중인 모델]\n2. F12 카린\n   헤어 2번 슬릭 하이 포니테일');
   assert.deepEqual(picks(text),picks(KMONG),'and the box reads them back the same');
-  assert.equal(intakeCastingText({reportText:ORDER}),'[진행하고 싶은 모델]\n1. M12 카일\n   헤어 3번 내추럴 에어리 웨이브 펌\n\n[함께 고민 중인 모델]\n2. F99');
+  // 모델과 번호는 주문서가 정한다. 표기는 사진 교체 때 함께 갱신되는 명단과 대조한다.
+  const kyleHair=CASTING_MODELS.find(model=>model.id==='M12').hairLabels;
+  assert.equal(new Set(kyleHair).size,3);
+  assert.ok(kyleHair[2]?.trim());
+  assert.equal(intakeCastingText({reportText:ORDER}),'[진행하고 싶은 모델]\n1. M12 카일\n   헤어 3번 ' + kyleHair[2] + '\n\n[함께 고민 중인 모델]\n2. F99');
   assert.deepEqual(readCastingCode(intakeCastingText({reportText:ORDER})).unknown,['F99'],'a model the app does not have yet still shows as not available');
   assert.equal(intakeCastingText({reportText:'장면·모델 메모: 캐스팅북 코드: F12.1.0',notes:''}),'[고른 모델]\n1. F12 카린\n   헤어 2번 슬릭 하이 포니테일');
   assert.equal(intakeCastingText({reportText:'1. F12 카린\n   헤어 9번 / 목소리 1번'}),'[고른 모델]\n1. F12 카린','no hair, no voice: just the model line');
