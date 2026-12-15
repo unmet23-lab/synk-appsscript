@@ -80,6 +80,17 @@ test('시작 · 끝 그림이 없거나 9:16이 아니면 걸린다', () => {
   } finally { fs.rmSync(base, { recursive: true, force: true }); }
 });
 
+test('칸에 ratio "16:9"를 적으면 가로 시작 그림을 받고 세로 그림을 걸며, 정하지 않은 비율 값은 걸린다(12-15 가면 토론 장면판)', () => {
+  const { base, 편폴더 } = 편({ S1: 칸({ start: 'wide', ratio: '16:9' }), S2: 칸({ start: 's1', ratio: '16:9', key: 'tall shot' }), S3: 칸({ start: 'wide', ratio: '4:3', key: 'odd shot' }) },
+    { 공통, 클립: [{ id: 'S1', prompt: 'Mongle jumps up in shock.' }, { id: 'S2', prompt: 'A tall shot.' }, { id: 'S3', prompt: 'An odd shot.' }] }, { s1: [1080, 1920], wide: [1920, 1080] });
+  try {
+    const r = 점검(편폴더).문제.join('\n');
+    assert.doesNotMatch(r, /S1: 시작 그림이/);
+    assert.match(r, /S2: 시작 그림이 16:9이 아님\(1080x1920\)/);
+    assert.match(r, /S3: ratio는 "9:16"이나 "16:9"\(지금 4:3\)/);
+  } finally { fs.rmSync(base, { recursive: true, force: true }); }
+});
+
 test('key는 제 글에 한 번만, 다른 칸 글에는 없어야 하고, 몽글 기본 얼굴(코 · 입 없음) 글이 있어야 한다', () => {
   const { base, 편폴더 } = 편({ S1: 칸({ key: 'shock' }), S2: 칸({ key: 'missing phrase' }) },
     { 공통: 'No text.', 클립: [{ id: 'S1', prompt: 'Mongle jumps up in shock.' }, { id: 'S2', prompt: 'Friends laugh in shock.' }] });

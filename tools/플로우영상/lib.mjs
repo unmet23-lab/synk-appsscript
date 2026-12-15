@@ -89,6 +89,8 @@ export const projKey = (p) => (ACCOUNT === "77yuhbs" ? p : `${p}@${ACCOUNT}`);
 
 // 모델 · 판 · 「생성 시」 크레딧 · 줄 찾기 KEY · 프로젝트 · 시작 그림
 export const PLAN = {};
+// 칸의 화면 비율 — 매일 편 기본은 세로 9:16, 롱폼(가면 토론 장면판 12-15)은 칸에 "ratio": "16:9"를 적는다
+export const RATIO = (plan) => (plan && plan.ratio === "16:9" ? "16:9" : "9:16");
 let 예산 = Infinity;
 try {
   const J = JSON.parse(fs.readFileSync(V + "계획.json", "utf8"));
@@ -786,11 +788,11 @@ export async function chooseModel(page, round, model) {
   throw new Error("멈춤 — 모델이 " + model + "로 안 바뀜(지금 " + s.model + ")");
 }
 
-// 클립 계획대로 설정: 동영상 · 프레임 · 9:16 → 모델 → (Omni 720p · 그 밖은 720p 칸이 있으면 720p) → 길이(Omni 슬라이더 · 그 밖은 4초/8초) → x1/x2.
+// 클립 계획대로 설정: 동영상 · 프레임 · 비율(칸의 ratio, 기본 9:16) → 모델 → (Omni 720p · 그 밖은 720p 칸이 있으면 720p) → 길이(Omni 슬라이더 · 그 밖은 4초/8초) → x1/x2.
 // 그림을 걸기 전에 부른다(비율 · 모델을 바꾸면 칸이 다시 짜일 수 있다). 끝에 창을 닫고 칩을 읽는다.
 export async function ensureSettings(page, round, plan) {
   await openSettings(page);
-  for (const lab of ["동영상", "프레임", "9:16"]) await clickInPanel(page, round, lab);
+  for (const lab of ["동영상", "프레임", RATIO(plan)]) await clickInPanel(page, round, lab);
   await page.waitForTimeout(1500);
   await chooseModel(page, round, plan.model);
   let info = await panelInfo(page);

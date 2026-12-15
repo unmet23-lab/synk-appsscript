@@ -15,6 +15,10 @@ const { pathToFileURL } = await import("node:url");
 const L = await import(new URL("./lib.mjs", import.meta.url).href);
 const { round: R, id, run = id, prompt: promptOverride = null, key: keyOverride = null, finish = false } = globalThis.V4;
 const plan = L.PLAN[id];
+// 칸 비율(기본 9:16, 롱폼 칸은 "ratio": "16:9") — 설정 창 단추 · 칩 · 그림 칸을 이 비율로 본다
+const RATIO = L.RATIO(plan);
+const [RW, RH] = RATIO === "16:9" ? [16, 9] : [9, 16];
+const RATIO_CHIP = RATIO === "16:9" ? /crop_16_9|16:9/ : /crop_9_16|9:16/;
 
 // 창 단추가 골라져 있는지(aria-checked/selected "true")
 const selected = (pi, label) => (pi.items || []).some((i) => (i.text === label || i.text.replace(/\b[a-z][a-z0-9_]*\b/g, "").replace(/\s+/g, " ").trim() === label) && i.state === "true");
@@ -49,7 +53,7 @@ if (!plan) {
 
     task = await L.openSpace();
     const pages = await task.pages();
-    const page = pages.length ? pages[pages.length - 1] : task.page("p1");
+    const page = pages.length ? pages[pages.length - 1] : await task.newPage();
     await L.unmin(page, R);
     await L.fixInput(page, R);
     const PROJ = (res._projects || {})[L.projKey(plan.proj)];
@@ -59,7 +63,7 @@ if (!plan) {
     // 10-28 E08x: 올리기 라운드 바로 뒤 같은 주소에서 「시작」을 누르면 검색칸 없는 그림 목록 창이 떴다 — 주소가 같아도 늘 새로 읽는다
     {
       // 10-27 C04v: 「load」를 15초 안에 못 기다려 goto가 던졌다(문서는 interactive까지 옴) — 이어서 아래 준비 확인으로 기다린다
-      try { await page.goto(PROJ); } catch (e) { L.step(R, "goto 느림 — 이어감", { e: String(e).slice(0, 120) }); }
+      try { await page.goto(PROJ, { timeout: 60000 }); } catch (e) { L.step(R, "goto 느림 — 이어감", { e: String(e).slice(0, 120) }); }
       try { await page.waitForLoadState(); } catch {}
     }
     for (let i = 0; i < 20; i++) {
@@ -74,7 +78,7 @@ if (!plan) {
       // 10-28 R14: 제목 없는 고르기 창이 닫기 단추로 안 닫혀 다음 라운드를 막았다 — 프로젝트를 새로 읽으면 사라진다(접수 전이라 잃는 것 없음)
       const names = await page.evaluate(() => [...document.querySelectorAll("[role=dialog]")].map((d) => (d.innerText || "").replace(/\s+/g, " ").slice(0, 60)));
       L.step(R, "열린 창 — 새로 읽음", { dialogs: f.dialogs, names });
-      try { await page.goto(PROJ); } catch (e) { L.step(R, "goto 느림 — 이어감", { e: String(e).slice(0, 120) }); }
+      try { await page.goto(PROJ, { timeout: 60000 }); } catch (e) { L.step(R, "goto 느림 — 이어감", { e: String(e).slice(0, 120) }); }
       for (let i = 0; i < 20; i++) {
         const ready = await page.evaluate(() => !!document.querySelector("[role=textbox], [contenteditable=true]") && !!document.querySelector('button[aria-label="설정 트리거"]'));
         if (ready) break;
@@ -165,9 +169,9 @@ if (!plan) {
         const checks = {
           cost: v.cost === plan.cost,
           model: v.model === plan.model,
-          panelSel: selected(pi, "동영상") && selected(pi, "프레임") && selected(pi, "9:16") && (plan.model === L.OMNI ? (pi.text || "").includes("길이 " + dur) : selected(pi, dur)) && selected(pi, plan.n === 1 ? "x1" : "x2") && (plan.model !== L.OMNI || selected(pi, "720p")),
-          chip: /동영상|videocam|Omni|Veo/.test(chip) && /crop_9_16|9:16/.test(chip) && (plan.model === L.OMNI || chip.includes(dur)) && (plan.n === 1 ? !/x[2-4]\b/.test(chip) : /x2\b/.test(chip)) && (plan.model === L.OMNI ? /720p/.test(chip) : !/1080p|4K/i.test(chip)),
-          frames: imgs.length === (plan.end ? 2 : 1) && imgs.every((i) => { const [w, h] = i.size.split("x").map(Number); return h > 0 && Math.abs(w / h - 9 / 16) < 0.01; }),   // 11-25 LAB 세로 판: 칸 그림 288x512 축소판이라 비율로 본다
+          panelSel: selected(pi, "동영상") && selected(pi, "프레임") && selected(pi, RATIO) && (plan.model === L.OMNI ? (pi.text || "").includes("길이 " + dur) : selected(pi, dur)) && selected(pi, plan.n === 1 ? "x1" : "x2") && (plan.model !== L.OMNI || selected(pi, "720p")),
+          chip: /동영상|videocam|Omni|Veo/.test(chip) && RATIO_CHIP.test(chip) && (plan.model === L.OMNI || chip.includes(dur)) && (plan.n === 1 ? !/x[2-4]\b/.test(chip) : /x2\b/.test(chip)) && (plan.model === L.OMNI ? /720p/.test(chip) : !/1080p|4K/i.test(chip)),
+          frames: imgs.length === (plan.end ? 2 : 1) && imgs.every((i) => { const [w, h] = i.size.split("x").map(Number); return h > 0 && Math.abs(w / h - RW / RH) < 0.01; }),   // 11-25 LAB 세로 판: 칸 그림 288x512 축소판이라 비율로 본다
           // 검색 썸네일 주소가 늦게 떠 su가 비면(10-23 23:34 S07) 올릴 때(v4_round-01) 이름 검색으로 적어 둔 그 그림의 애셋 id와 대조한다
           frameId: su === "n1" || !!slotIds[0] && (slotIds[0] === su || !su || (!su && ((res._assets || {})[L.projKey(plan.proj) + ":" + plan.start] || {}).uuids?.includes(slotIds[0]) === true)),
           endSlotEmpty: plan.end ? !a.slots.includes("종료") && !a.slots.includes("시작") : a.slots.includes("종료") && !a.slots.includes("시작"),
