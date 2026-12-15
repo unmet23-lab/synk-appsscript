@@ -1671,6 +1671,36 @@ function 자료PDF안전(bundle, opts = {}, impl = resourcePdfFindings) {
   }
 }
 
+function 포집올리기전검사판정(bundle, record, findings, opts = {}) {
+  if (opts?.noSave === true) return { ok: true, skipped: true, reason: 'no_save' };
+  const { capturePrivateDecision } = require('./lib/고유학습포집.js');
+  return capturePrivateDecision(() => {
+    const { sha256Hex } = require('./lib/cortex-common.cjs');
+    const detFindings = (Array.isArray(findings) ? findings : [])
+      .filter(f => f && !/^(?:audio-audit|aesthetic)(?:$|-)/.test(String(f.code || '')));
+    const detFixes = detFindings.filter(f => f.level === FIX);
+    // 일부 관문이 빠진 검사에서는 실제로 발견한 결함만 확정할 수 있다.
+    if (!detFixes.length && 건너뜀목록(opts).some(k => k !== '오디오 청취')) return null;
+    const detLooks = detFindings.filter(f => f.level === LOOK);
+    const verdict = detFixes.length ? 'needs_fix' : detLooks.length ? 'minor_defect' : 'pass';
+    const files = Array.isArray(record?.파일) ? record.파일 : [];
+    const mediaRaw = files.map(f => f?.sha256 || f?.해시 || '').join(':');
+    return {
+      source: 'pre_publish_gate', businessUnit: 'CONTENTS', taskSignature: 'taste.final_check.verdict',
+      executionLayer: 'L0_CODE', provider: 'internal-publish-gate',
+      stateSnapshot: {
+        category: 'quality', videoCount: Math.min(99, files.length),
+        defectCount: Math.min(999, detFixes.length), findingCount: Math.min(999, detLooks.length),
+        passed: detFixes.length === 0 && detLooks.length === 0,
+        bundleDigest: sha256Hex(String(bundle?.name || bundle?.dir || '')), mediaDigest: sha256Hex(mediaRaw),
+      },
+      candidateActions: ['pass', 'minor_defect', 'needs_fix'],
+      chosenAction: { verdict, defectCount: Math.min(99, detFixes.length), findingCount: Math.min(99, detLooks.length) },
+      seed: 'pre_publish_gate:' + String(bundle?.name || '') + ':' + mediaRaw + ':' + verdict + ':' + detFixes.length + ':' + detLooks.length,
+    };
+  }, opts.spoolDir);
+}
+
 async function run(dir, opts = {}) {
   const bundle = 묶음.load(dir);
   const prep = bundle.prep;
@@ -1886,6 +1916,10 @@ async function run(dir, opts = {}) {
   let prevLooks = null;
   try { prevLooks = 경고정리.이전경고읽기(bundle.dir, require('./lib/검사이력.js').지문(이력판조각(fileSummaries))); } catch { /* 접지 않는다 */ }
   try { 이력남기기(bundle, result, findings, fileSummaries); } catch { /* 이력은 검사 결과를 바꾸지 않는다 */ }
+  try {
+    await 포집올리기전검사판정(bundle, record, findings, opts);
+    await require('./lib/고유학습포집.js').flushLearningCaptures();
+  } catch { /* 포집 실패가 게시 판정을 바꾸지 않는다 */ }
   return { bundle, record, findings, prevLooks, musicAuto };
 }
 
@@ -1966,7 +2000,7 @@ async function main() {
 if (require.main === module) main().catch((error) => { console.error(error.stack || error.message); process.exitCode = 2; });
 
 module.exports = { run, checkVideo, parseArgs, videoGroups, videoChecks, 영상판지문, 판지문계산, 확인할것찍기,landscapeReason, stutterReason, stutterFinding, stutterSummary, compositionRanges, inComposition, isLandscape, linesOf, problemsOf, promptFindings, tiktokFindings, dailyFindings, tiktokDayFindings, samePlatformFindings, sameLanguageFindings, slotTimeFindings, slotDayProblem, rotationFindings, closedFindings, labelOf, plainWhite, shotRanges, inShot, voiceFiles, voiceFindings, parseTangle, tangledVoices, measureTangle, measureTangleRust, measureTanglePython, pyFixed, 엉킴행맞음,
-  scanVoiceScriptSlowdown, stripPythonComments, planSlowdown, audioAuditFindings, soundRhythmFindings, 소리박자안전, 소리박자끔, 건너뜀목록,
+  scanVoiceScriptSlowdown, stripPythonComments, planSlowdown, audioAuditFindings, soundRhythmFindings, 소리박자안전, 소리박자끔, 건너뜀목록, 포집올리기전검사판정,
   visualDiversityFindings, resourcePdfFindings, 시각다양성안전, 자료PDF안전, 시각다양성끔, 자료PDF끔,
   parodyRightsFindings, artistRightsFindings, 패러디권리안전, 인물권리안전, 패러디권리끔, 인물권리끔,
   AI_LABEL_PLATFORMS, AI_POLICY_FIX_FROM, bundleDateInfo, bundleDateYmd, aiEvidenceItems, aiEvidenceOf, aiLabelReason, reasonCoversEvidence, aiLabelFindings, aiLabelBlock,

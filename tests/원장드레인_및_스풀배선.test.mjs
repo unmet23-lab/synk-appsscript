@@ -12,6 +12,7 @@ import * as 맞대결 from '../tools/맞대결심사.mjs';
 
 const require = createRequire(import.meta.url);
 const 포집 = require('../tools/lib/고유학습포집.js');
+const { sha256Hex } = require('../tools/lib/cortex-common.cjs');
 const 고르심장부 = require('../tools/고르심장부.js');
 const 탈락컷 = require('../tools/탈락컷보관.js');
 const 게시성과 = require('../tools/게시성과.js');
@@ -169,7 +170,8 @@ test('게시성과: 장부는 재판정을 모두 보존하고 한 묶음의 같
   assert.deepEqual(게시성과.readLedger(ledger), lines);
   const sent = 레코드들(spool);
   assert.deepEqual(sent.map(r => r.seed).sort(), ['0.52000:0.18000', '0.52000:0.63000', '0.00000:0.25000',
-    '0.10000:0.27500', '0.10001:0.27500', '1000000.00000:0.75000'].map(k => 'post_perf:yt:a:72h:' + k).sort());
+    '0.10000:0.27500', '0.10001:0.27500', '1000000.00000:0.75000'].map(k => sha256Hex('post_perf:yt:a:72h:' + k)).sort());
+  assert.ok(sent.every(r => r.postKey === sha256Hex('yt:a') && r.traceSeed === r.seed));
   assert.equal(new Set(sent.map(r => r.reward_id)).size, 6);
   assert.equal(new Set(sent.map(r => r.trace_id)).size, 6);
   게시성과.appendLines(ledger, [a]);
@@ -195,8 +197,14 @@ test('게시성과: 72h 판정 줄을 장부에 쓰면 delayed_reward가 남고,
   assert.equal(r.rawOutcomeValue, 3.2);
   assert.equal(r.baseUnhintedScore, 1);
   assert.equal(r.penaltyScore, 0);
-  assert.equal(r.seed, 'post_perf:yt:abc:72h:3.20000:1.00000');
-  assert.equal(r.reward_id, 포집.deterministicUuid('reward:' + r.seed));
+  const seed = 'post_perf:yt:abc:72h:3.20000:1.00000';
+  assert.equal(r.postKey, sha256Hex('yt:abc'));
+  assert.equal(r.seed, sha256Hex(seed));
+  assert.equal(r.traceSeed, r.seed);
+  assert.equal(r.reward_id, 포집.deterministicUuid('reward:' + seed));
+  assert.equal(r.trace_id, 포집.deterministicUuid('trace:' + seed));
+  assert.deepEqual(r.meta, { platform: 'youtube' });
+  for (const file of 세그먼트(spool)) assert.doesNotMatch(fs.readFileSync(file, 'utf8'), /yt:abc|유튜브/);
   assert.equal(게시성과.성과점수({ verdict: '보통', multiple: { value: 0.5 } }), 0.375);
   assert.equal(게시성과.성과점수({ verdict: '하위 25%', multiple: null }), 0.1);
 });
@@ -208,7 +216,7 @@ test('72시간 성과는 서버 정밀도에서 같은 관측만 다시 쓰고 �
   }
   const rows = 레코드들(spool);
   assert.equal(rows.length, 4);
-  assert.ok(rows.every(r => r.postKey === 'yt:a'));
+  assert.ok(rows.every(r => r.postKey === sha256Hex('yt:a')));
   for (const key of ['trace_id', 'reward_id']) {
     assert.equal(rows[0][key], rows[1][key]);
     assert.equal(new Set(rows.map(r => r[key])).size, 3);
@@ -575,8 +583,8 @@ test('GA8 · A3 · GA11 · A2 · GA12: 게시성과 7d · 배수 없는 72h 건�
   assert.equal(rs.length, 1, '7d와 배수 없는 72h는 격리 오염 없이 건너뛴다');
   assert.ok(rs.every((r) => r.rewardHorizon === 'AD_WATCH_72H'));
   const byPost = Object.fromEntries(rs.map((r) => [r.postKey, r]));
-  assert.equal(byPost['yt:n'], undefined, '배수가 없으면 조회수로 대신하지 않고 남기지 않는다');
-  assert.equal(byPost['yt:z'].rawOutcomeValue, 0, '배수 0은 0');
+  assert.equal(byPost[sha256Hex('yt:n')], undefined, '배수가 없으면 조회수로 대신하지 않고 남기지 않는다');
+  assert.equal(byPost[sha256Hex('yt:z')].rawOutcomeValue, 0, '배수 0은 0');
   for (const multiple of [null, { value: null }, { value: 'x' }, { value: -1 }, { value: Infinity }]) {
     assert.equal(게시성과.성과보상포집({ kind: '판정', post: 'yt:m', point: '72h', verdict: '보통', multiple }), null, JSON.stringify(multiple));
   }

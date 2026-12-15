@@ -325,7 +325,9 @@ test('예약 판정은 장부를 한 번만 읽고 72시간 재판정은 바뀐 
   assert.notEqual(next.trace_id, first.trace_id);
   await run(1200, 2);
   assert.deepEqual(sent(), after);
-  const rows = 도구.readLedger(ledger).filter(l => l.post === first.postKey && l.point === '72h');
+  const { sha256Hex } = require('../tools/lib/cortex-common.cjs');
+  const rows = 도구.readLedger(ledger).filter(l => l.point === '72h' && sha256Hex(l.post) === first.postKey);
+  assert.ok(rows.every(l => !JSON.stringify(initial).includes(l.post)));
   assert.deepEqual(rows.map(l => l.multiple.value), [0.52, 1.2]);
 });
 

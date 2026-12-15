@@ -4,7 +4,8 @@ const fs = require('node:fs'), path = require('node:path'), os = require('node:o
 const { pathToFileURL } = require('node:url');
 const root = path.resolve(__dirname, '..'), c = require('../tools/conditional-qa/contract.cjs');
 const { check } = require('../tools/conditional-qa/guard.cjs');
-const { childRun, temporaryEnvironment, profileBudget, fileConcurrency, failureLines } = require('../tools/conditional-qa/run.cjs');
+const { childRun, temporaryEnvironment, profileBudget, fileConcurrency, failureLines,
+  SOLO_LOCAL_FILES, planProfileBatches, runProfileBatches } = require('../tools/conditional-qa/run.cjs');
 const { materialize, write, release, prepare, slotConfigs, slotState, repairCheckout, loadConfig, git: runGit } = require('../tools/conditional-qa/inputs.cjs');
 const { extendQueue, nextItem, advanceTurn, acquire, sleptDuring, failureDisposition, due, resumeFinished, markCancelledRuns, republishFailures, diskWaitFor, browserProfileDiskFull, runPool, cpuMeter, roomForFirst, roomForAnother, calmGate, trimPassedRun, tick } = require('../tools/conditional-qa/worker.cjs');
 const { plan } = require('../tools/conditional-qa/install.cjs');
@@ -371,6 +372,85 @@ test('the local default profile reserves time for homework, client and the final
   assert.equal(profileBudget('local', 'default', 12 * minute), 0);
   for (const route of ['windows', 'linux', 'all']) assert.equal(profileBudget(route, 'default', 48 * minute), 20 * minute);
 });
+test('local default isolates timing files once and keeps serial retries and other profiles intact', () => {
+  assert.ok(Object.isFrozen(SOLO_LOCAL_FILES));
+  assert.deepEqual(SOLO_LOCAL_FILES, [
+    'tests/cortex-wave3c-wal-and-memory.test.mjs', 'tests/cortex-wave5-transcript.test.mjs',
+    'tests/cortex-wave8b-warmpool.test.mjs', 'desktop/tests/estimate-chat-ocr.test.cjs',
+  ]);
+  const rows = selected.filter(row => row.profile === 'default');
+  const [solo, parallel] = planProfileBatches('local', 'default', rows, 2);
+  assert.deepEqual(solo, { concurrency: 1, rows: rows.filter(row => SOLO_LOCAL_FILES.includes(row.file)) });
+  assert.deepEqual(parallel, { concurrency: 2, rows: rows.filter(row => !SOLO_LOCAL_FILES.includes(row.file)) });
+  for (const id of ['S390', 'S392', 'S412', 'S451']) assert.ok(solo.rows.some(row => row.id === id));
+  assert.deepEqual(planProfileBatches('local', 'default', solo.rows, 2), [{ concurrency: 1, rows: solo.rows }]);
+  for (const [route, profile, concurrency, selection = rows] of [
+    ['local', 'default', fileConcurrency('local', 'default', true)], ['local', 'client', 2], ['local', 'homework', 2],
+    ['windows', 'default', 2], ['linux', 'default', 2], ['all', 'default', 2],
+    ['local', 'default', 2, parallel.rows], ['local', 'default', 2, []],
+  ]) assert.deepEqual(planProfileBatches(route, profile, selection, concurrency), [{ concurrency, rows: selection }]);
+});
+
+function batchFixture(t) {
+  const dir = scratch(t), folder = path.join(dir, 'out');
+  fs.mkdirSync(folder);
+  const env = { ...process.env };
+  delete env.NODE_TEST_CONTEXT;
+  return { route: 'local', profile: 'default', root: dir, folder, env, concurrency: 2, localDeadline: Date.now() + 48 * 60_000,
+    selected: [{ id: 'S001', name: 'other (pass)', file: 'other.test.cjs' },
+      { id: 'S002', name: 'timing [fail]', file: SOLO_LOCAL_FILES[0] }] };
+}
+
+test('a failed timing file still runs the next batch and merges real TAP and JSONL in execution order', async t => {
+  const input = batchFixture(t);
+  const reporter = 'tools/conditional-qa/reporter.cjs';
+  fs.mkdirSync(path.dirname(path.join(input.root, reporter)), { recursive: true });
+  fs.copyFileSync(path.join(root, reporter), path.join(input.root, reporter));
+  fs.mkdirSync(path.join(input.root, 'tests'));
+  fs.writeFileSync(path.join(input.root, input.selected[1].file),
+    "import test from 'node:test'; test('timing [fail]', () => { throw Error('intentional'); });");
+  fs.writeFileSync(path.join(input.root, input.selected[0].file), "require('node:test')('other (pass)', () => {});");
+  const calls = [];
+  const { events, combinedExecution } = await runProfileBatches(input, (args, options) => {
+    calls.push([args[1], path.basename(options.progressFile), path.basename(options.log)]);
+    return childRun(args, options);
+  });
+  assert.deepEqual(calls, [['--test-concurrency=1', 'events.part-0.jsonl', 'process.log'],
+    ['--test-concurrency=2', 'events.part-1.jsonl', 'process.log']]);
+  assert.deepEqual(combinedExecution, { exitCode: 1, signal: null, timedOut: false });
+  const result = c.judge(input.selected, events, { root: input.root, ...combinedExecution });
+  assert.deepEqual(result.rows.map(row => row.status), ['pass', 'fail']);
+  assert.deepEqual(events.filter(e => e.event !== 'test:summary').map(e => e.name), ['timing [fail]', 'other (pass)']);
+  const read = name => fs.readFileSync(path.join(input.folder, name), 'utf8');
+  assert.deepEqual(read('events.jsonl').trim().split(/\r?\n/).map(JSON.parse), events);
+  assert.match(read('tests.tap'), /timing \[fail\][\s\S]*other \(pass\)/);
+  assert.deepEqual(fs.readdirSync(input.folder).sort(), ['events.jsonl', 'process.log', 'tests.tap']);
+});
+
+test('a timeout stops immediately and an exhausted deadline between batches keeps the first reports', async t => {
+  t.mock.timers.enable({ apis: ['Date'], now: Date.now() });
+  for (const reason of ['no-test-events', 'deadline']) {
+    const input = batchFixture(t);
+    let launches = 0;
+    const event = { event: 'test:fail', name: input.selected[1].name, file: input.selected[1].file };
+    const { events, combinedExecution } = await runProfileBatches(input, (_, options) => {
+      launches++;
+      assert.equal(options.timeoutMs, 36 * 60_000);
+      fs.writeFileSync(options.progressFile, JSON.stringify(event) + '\n');
+      if (reason === 'no-test-events') return { exitCode: null, signal: 'SIGKILL', timedOut: true, timeoutReason: reason };
+      t.mock.timers.tick(36 * 60_000);
+      return { exitCode: 7, signal: null, timedOut: false };
+    });
+    assert.equal(launches, 1);
+    assert.deepEqual(events, [event]);
+    assert.deepEqual(combinedExecution, { timedOut: true, timeoutReason: reason,
+      exitCode: reason === 'deadline' ? 7 : 1, signal: reason === 'deadline' ? null : 'SIGKILL' });
+    assert.deepEqual(fs.readdirSync(input.folder).sort(), ['events.jsonl', 'tests.tap']);
+  }
+  await assert.rejects(runProfileBatches({ ...batchFixture(t), localDeadline: Date.now() }, assert.fail),
+    /Local verification budget exhausted before default/);
+});
+
 test('completed test events can extend a progressing child, but silence and the absolute deadline stop it', async t => {
   const dir = scratch(t), events = path.join(dir, 'events.jsonl'), release = path.join(dir, 'finished');
   t.mock.timers.enable({ apis: ['Date', 'setTimeout'], now: Date.now() });

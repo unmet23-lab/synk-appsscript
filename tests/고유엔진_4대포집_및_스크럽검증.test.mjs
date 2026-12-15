@@ -17,6 +17,9 @@ import { example, extractionSql, multiEngineExtractionSql } from '../tools/결�
 import { 적재 } from '../tools/SHIFT적재분류.js';
 import { main as autonomy } from '../tools/오리진자율엔진.mjs';
 import capture from '../tools/lib/고유학습포집.js';
+import { sovereignInput } from '../tools/lib/판단모델연결.js';
+import { 포집올리기전검사판정 } from '../tools/올리기전검사.js';
+import { FIX, LOOK } from '../tools/lib/게시글규칙.js';
 import { 포집최종확인판정 } from '../tools/최종확인.js';
 import { 포집미학맹검판정 } from '../tools/미학맹검.js';
 import comments from '../tools/sns댓글소통/실행.js';
@@ -433,6 +436,97 @@ test('미추적 시험의 경로 없이 약화 종류와 개수를 지문에 반
   assert.doesNotMatch(read(), /hidden/);
 });
 
+test('게시 전 검사는 결정론 항목만 집계하고 불완전한 통과와 저장 안 함은 포집하지 않는다', async t => {
+  const bundle = { name: '비공개편이름', dir: '/private/숨긴경로' };
+  const record = { 파일: [{ 경로: bundle.dir + '/원본영상.mp4', sha256: sha('video') }] };
+  const finding = (code, level) => ({ code, level, where: bundle.dir, message: '내부검사메시지' });
+  const fix = finding('white', FIX), look = finding('layout', LOOK);
+  const external = ['audio-audit', 'aesthetic'].flatMap(prefix =>
+    [finding(prefix + '-error', FIX), finding(prefix + '-warning', LOOK)]);
+  const keys = new Map();
+  for (const [findings, opts, verdict, defectCount, findingCount] of [
+    [[], {}, 'pass', 0, 0],
+    [[look], {}, 'minor_defect', 0, 1],
+    [[fix, look], {}, 'needs_fix', 1, 1],
+    [external, {}, 'pass', 0, 0],
+    [[look, ...external], {}, 'minor_defect', 0, 1],
+    [[fix, ...external], {}, 'needs_fix', 1, 0],
+    [[...Array(1001).fill(fix), ...Array(1002).fill(look)], {}, 'needs_fix', 1001, 1002],
+    [[fix], { noSave: true }, null],
+    [[], { skipOcr: true }, null],
+    [[look, ...external], { skipOcr: true }, null],
+    [[fix, ...external], { skipOcr: true }, 'needs_fix', 1, 0],
+    [[], { skipAudioAudit: true }, 'pass', 0, 0],
+  ]) {
+    const { spoolDir, read, records } = fixture(t);
+    const result = await 포집올리기전검사판정(bundle, record, findings, { ...opts, spoolDir });
+    await capture.flushLearningCaptures();
+    const rows = fs.existsSync(spoolDir) ? records() : [];
+    if (verdict === null) {
+      assert.ok(result.ok && result.skipped);
+      assert.deepEqual(rows, []);
+      continue;
+    }
+    assert.equal(rows.length, 1);
+    const [row] = rows;
+    assert.equal(row.source, 'pre_publish_gate');
+    assert.equal(row.executionLayer, 'L0_CODE');
+    assert.deepEqual(row.stateSnapshot, { category: 'quality', videoCount: 1, passed: verdict === 'pass',
+      defectCount: Math.min(999, defectCount), findingCount: Math.min(999, findingCount),
+      bundleDigest: sha(bundle.name), mediaDigest: sha(record.파일[0].sha256) });
+    assert.deepEqual(row.candidateActions, ['pass', 'minor_defect', 'needs_fix']);
+    assert.deepEqual(row.chosenAction, { verdict, defectCount: Math.min(99, defectCount), findingCount: Math.min(99, findingCount) });
+    const seed = ['pre_publish_gate', bundle.name, record.파일[0].sha256, verdict, defectCount, findingCount].join(':');
+    assert.equal(row.trace_id, privateTraceId(seed, row));
+    const { featureKey } = sovereignInput(row.taskSignature, row.stateSnapshot, 'choice', row.candidateActions);
+    if (keys.has(featureKey)) assert.equal(keys.get(featureKey), verdict);
+    keys.set(featureKey, verdict);
+    assert.doesNotMatch(read(), /[가-힣]|private|\.mp4|audio-audit|aesthetic/);
+    const calls = recordToRpcCalls(row);
+    assert.deepEqual(calls.map(c => c.rpc), ['system_ingest_internal_trace']);
+    const [{ args }] = calls;
+    assert.equal(args.p_execution_layer, 'L0_CODE');
+    const canonical = [args.p_state_snapshot, args.p_candidate_actions, args.p_chosen_action].map(v => JSON.stringify(v)).join(':') + ':';
+    assert.equal(inspectCanonicalPayload(canonical, 'TRACE'), 'SCRUBBED_VERIFIED');
+  }
+  assert.deepEqual(new Set(keys.values()), new Set(['pass', 'minor_defect', 'needs_fix']));
+});
+
+test('게시 보상은 원래 시드로 원장 ID를 유지하고 지문과 허용된 특징만 스풀에 남긴다', async t => {
+  const { spoolDir, records, read } = fixture(t);
+  const postKey = 'yt:abc', seed = 'private-reward', traceSeed = 'private-parent';
+  const reward = { postKey, seed, rewardHorizon: 'AD_WATCH_72H', rawOutcomeValue: 1, baseUnhintedScore: 0.4,
+    meta: { platform: ' Instagram ', format: ' 쇼츠 ', hook: 'private-hook', brand: 'private-brand',
+      channel: 'private-channel', folder: 'private-folder' }, spoolDir };
+  await capture.captureDelayedReward(reward);
+  await capture.captureDelayedReward({ ...reward, traceSeed, postKey: null, meta: { format: 'private-format' } });
+  const rows = records();
+  assert.equal(rows.length, 2);
+  assert.doesNotMatch(read(), /yt:abc|private|쇼츠/);
+  const own = rows.find(r => r.traceSeed === r.seed);
+  const linked = rows.find(r => r.traceSeed !== r.seed);
+  for (const row of rows) {
+    assert.equal(row.seed, sha(seed));
+    assert.equal(row.reward_id, capture.deterministicUuid('reward:' + seed));
+  }
+  assert.equal(own.postKey, sha(postKey));
+  assert.equal(own.trace_id, capture.deterministicUuid('trace:' + seed));
+  assert.deepEqual(own.meta, { platform: 'instagram', format: 'content' });
+  const [trace, outcome] = recordToRpcCalls(own);
+  const identity = { postKey: sha(postKey), horizon: reward.rewardHorizon };
+  assert.deepEqual(trace.args.p_state_snapshot, { source: 'post_perf', ...identity, platform: 'instagram', category: 'content' });
+  assert.deepEqual(trace.args.p_candidate_actions, ['poor', 'fair', 'good']);
+  assert.deepEqual(trace.args.p_chosen_action, { ...identity, verdict: 'fair' });
+  assert.equal(outcome.args.p_trace_id, own.trace_id);
+  assert.equal(linked.postKey, null);
+  assert.deepEqual(linked.meta, {});
+  assert.equal(linked.traceSeed, sha(traceSeed));
+  assert.equal(linked.trace_id, capture.deterministicUuid('trace:' + traceSeed));
+  const calls = recordToRpcCalls(linked);
+  assert.deepEqual(calls.map(c => c.rpc), ['system_ingest_delayed_reward']);
+  assert.equal(calls[0].args.p_trace_id, linked.trace_id);
+});
+
 test('c22 내부 변환의 역할과 태그 한도, JS와 Rust가 보내는 RPC 경로와 본문 바이트가 일치한다', async t => {
   const { spoolDir } = fixture(t);
   const uuid = capture.deterministicUuid;
@@ -446,6 +540,9 @@ test('c22 내부 변환의 역할과 태그 한도, JS와 Rust가 보내는 RPC 
     rewardHorizon: 'AD_WATCH_72H', postKey: 'mock', rawOutcomeValue: 3.2, baseUnhintedScore: 1 };
   const good = [trace, reward, { ...reward, traceSeed: 'a', trace_id: trace.trace_id },
     { ...diff, source: 'review_patch_resolved' },
+    { ...reward, source: 'custom', postKey: sha('ig:abc'), traceSeed: reward.seed, baseUnhintedScore: 0.4,
+      meta: { platform: 'instagram', format: 'content' } },
+    { ...reward, postKey: 'yt:abc', baseUnhintedScore: 0.75, meta: { format: ' 팁 ', hook: 'private' } },
     { ...reward, rawOutcomeValue: 0.000001, baseUnhintedScore: 0.20537862668430762, penaltyScore: 1e-7 }];
   assert.deepEqual(recordToRpcCalls(reward).map(c => c.rpc), ['system_ingest_internal_trace', 'system_ingest_delayed_reward']);
   assert.deepEqual(recordToRpcCalls(good[2]).map(c => c.rpc), ['system_ingest_delayed_reward']);

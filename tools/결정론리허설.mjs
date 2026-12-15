@@ -7,6 +7,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import bridge from './lib/판단모델연결.js';
+import { delayedRewardVerdict } from './lib/고유학습포집.js';
 import { assertNoSymlinkChain, sha256Hex, writeFileAtomicSync, writeJsonAtomicSync } from './lib/cortex-common.mjs';
 import { tier4Reader, failRead } from './lib/tier4-read.mjs';
 
@@ -183,34 +184,72 @@ export function example() {
 
 // 네 엔진의 공통 투영. 원문 객체나 개별 사건의 지문 대신 허용 칸과 시간 순위만 반환한다.
 // 사람 수정이 있으면 그 행의 검증을 요구한다. 검증 전 수정이 붙은 AI 초안으로 되돌아가지 않는다.
-const multiTasks = [...ALLOWED_TASK_SIGNATURES].filter(task => /^(taste|fluency|guard|motif)\./.test(task));
-const { sovereignInput, sovereignFamilies, sovereignEngines, sovereignFeatureKeys } = bridge;
+const multiTasks = [...ALLOWED_TASK_SIGNATURES].filter(task => /^(?:taste|fluency|guard|motif)\.|^marketing\.post_perf\./.test(task));
+const { sovereignInput, sovereignFamilies, sovereignEngines, sovereignFeatureKeys, sovereignChoiceTokens, sovereignFeatureTokens } = bridge;
 export const { evaluateSovereignPack } = bridge;
 export const INTERNAL_L2_RULE_PROVIDERS = Object.freeze(['internal-review-capture', 'internal-final-check']);
+// 원문 선필터는 특징이 같은 L2 행 중 일부만 골라내므로 내부 정답으로 섞지 않는다.
+export const INTERNAL_L0_RULE_PROVIDERS = Object.freeze(['internal-publish-gate', 'internal-final-check', 'l0-locale-rule',
+  'shift-deterministic-triage', 'motif-phase0-gate', 'origin-v3-kernel', 'internal-test-weakening-guard', 'internal-comprehension-gate']);
+export const INTERNAL_DELAYED_REWARD_PROVIDERS = Object.freeze(['internal-post-perf']);
 const internalProviderSql = literals(INTERNAL_L2_RULE_PROVIDERS);
+const internalL0ProviderSql = literals(INTERNAL_L0_RULE_PROVIDERS);
+const internalRewardProviderSql = literals(INTERNAL_DELAYED_REWARD_PROVIDERS);
+const ruleSql = `((t.execution_layer = 'L2_SYSTEM2_LLM' and t.model_provider_id in (${internalProviderSql}))
+           or (t.execution_layer = 'L0_CODE' and t.model_provider_id in (${internalL0ProviderSql})))`;
+const rewardSql = `t.execution_layer = 'L0_CODE' and t.model_provider_id in (${internalRewardProviderSql})`;
+// 배열이 아닌 jsonb에 jsonb_array_length를 호출하지 않는다.
+const legacyPostSql = `t.task_signature like 'marketing.post_perf.%' and r.trace_id is not null
+      and case when jsonb_typeof(t.candidate_actions)='array' then jsonb_array_length(t.candidate_actions)=0 else true end`;
 const featureSql = sovereignFeatureKeys.map(k => `'${k}', t.state_snapshot->'${k}'`).join(',\n      ');
+// 형식만 맞는 외부 식별자도 SQL 결과로 내보내지 않는다. 실행기와 같은 어휘로 제한한다.
+const featureTokenSql = Object.entries(sovereignFeatureTokens)
+  .map(([k, values]) => `when '${k}' then lower(v#>>'{}') in (${literals(values)})`).join('\n          ');
+const choiceTokenSql = literals(sovereignChoiceTokens);
 export const multiEngineExtractionSql = `with eligible as (
-  select t.task_signature as task, t.trace_id, coalesce(h.created_at,t.created_at) as observed_at,
+  select t.task_signature as task, t.trace_id,
+    coalesce(h.created_at, case when t.model_provider_id in (${internalRewardProviderSql}) then r.observed_at end, t.created_at) as observed_at,
     case when h.trace_id is not null or t.execution_layer='L3_HUMAN' then 'human_verified'
          when t.sovereign_model_id is not null or t.model_provider_id='synk-sovereign' then 'self_prediction'
-         when t.frontier_assimilation_id is null and t.model_provider_id in (${internalProviderSql}) then 'internal_rule'
+         when t.frontier_assimilation_id is null and r.trace_id is not null and ${rewardSql} then 'delayed_reward'
+         when t.frontier_assimilation_id is null and ${ruleSql} then 'internal_rule'
          else 'external_model' end as source,
     jsonb_strip_nulls(jsonb_build_object(${featureSql})) as features,
-    case when jsonb_typeof(t.candidate_actions)='array' then t.candidate_actions else '[]'::jsonb end as choices,
-    coalesce(h.human_final_payload, t.chosen_action) as action
+    case when ${legacyPostSql} then '["poor","fair","good"]'::jsonb
+         when jsonb_typeof(t.candidate_actions)='array' then t.candidate_actions else '[]'::jsonb end as choices,
+    case when h.trace_id is not null then h.human_final_payload
+         when t.task_signature like 'marketing.post_perf.%' and r.trace_id is not null and ${rewardSql}
+           then jsonb_build_object('verdict',
+           case when r.penalty_score = 0 and r.reward_score >= 0.75 then 'good'
+                when r.penalty_score = 0 and r.reward_score >= 0.4 then 'fair' else 'poor' end)
+         else t.chosen_action end as action
   from engine.synk_decision_traces t left join engine.synk_human_diffs h using (trace_id)
+  left join (
+    select trace_id, count(*) as reward_count,
+      min(case when synk_user_id is null then 1 else 0 end) as reward_no_user,
+      max(observed_at) as observed_at,
+      min(coalesce(clean_reward_score, base_unhinted_score)) as reward_score,
+      max(penalty_score) as penalty_score
+    from engine.synk_delayed_rewards
+    group by trace_id
+  ) r using (trace_id)
   where t.actor_scope = 'SYSTEM_INTERNAL' and t.synk_user_id is null
     and t.privacy_scrub_status = 'SCRUBBED_VERIFIED'
     and t.training_eligible_after is not null and t.training_eligible_after <= now()
-    and t.execution_layer in ('L2_SYSTEM2_LLM', 'L3_HUMAN') and t.created_at <= now()
+    and t.execution_layer in ('L0_CODE', 'L2_SYSTEM2_LLM', 'L3_HUMAN') and t.created_at <= now()
+    and (r.trace_id is null or r.reward_no_user = 1)
     and (h.trace_id is not null or t.execution_layer = 'L3_HUMAN'
       or (t.sovereign_model_id is null and t.frontier_assimilation_id is null
-        and t.model_provider_id in (${internalProviderSql})))
+        and (${ruleSql}
+          or (${rewardSql} and r.trace_id is not null and r.reward_count = 1 and r.reward_no_user = 1
+            and t.created_at <= r.observed_at and r.observed_at <= now()
+            and r.reward_score >= 0 and r.reward_score <= 10 and r.penalty_score >= 0 and r.penalty_score <= 10))))
     and t.task_signature in (${literals(multiTasks)})
     and (h.trace_id is null or (
       h.synk_user_id is null and h.privacy_scrub_status = 'SCRUBBED_VERIFIED'
       and h.training_eligible_after is not null and h.training_eligible_after <= now()
       and h.verified_by_test is true and h.actor_role = 'FOUNDER_DIRECTOR'
+      and jsonb_typeof(h.human_final_payload) = 'object'
       and t.created_at <= h.created_at and h.created_at <= now()
       and (select count(*) from engine.synk_human_diffs d where d.trace_id=t.trace_id)=1))
     and (t.task_signature not like 'taste.goreusim.%' or (h.trace_id is not null and
@@ -227,10 +266,12 @@ export const multiEngineExtractionSql = `with eligible as (
   from decisions
   where jsonb_array_length(choices) <= 10
     and not exists (select 1 from jsonb_array_elements(choices) c(v)
-      where jsonb_typeof(v)<>'string' or v#>>'{}' !~ '^[A-Za-z0-9_.:-]{1,64}$' or v#>>'{}' ~ '[0-9]{7}')
+      where jsonb_typeof(v)<>'string' or v#>>'{}' not in (${choiceTokenSql}))
     and not exists (select 1 from jsonb_each(features) f(k,v)
-      where jsonb_typeof(v) not in ('boolean','number','string') or v#>>'{}' !~ '^[A-Za-z0-9_.:-]{1,64}$' or v#>>'{}' ~ '[0-9]{7}')
+      where jsonb_typeof(v) not in ('boolean','number','string') or v#>>'{}' !~ '^[A-Za-z0-9_.:-]{1,64}$' or v#>>'{}' ~ '[0-9]{7}'
+        or (jsonb_typeof(v)='string' and not case k ${featureTokenSql} else false end))
     and jsonb_typeof(label) in ('boolean','number','string') and label#>>'{}' ~ '^[A-Za-z0-9_.:-]{1,64}$'
+    and (jsonb_typeof(label)<>'string' or label#>>'{}' in (${choiceTokenSql}))
     and label#>>'{}' !~ '[0-9]{7}'
 ) select coalesce(jsonb_agg(jsonb_build_object('task',task,'features',features,'choices',choices,
    'questionType',kind,'label',label,'epoch',epoch,'source',source) order by epoch, trace_id),'[]'::jsonb) as observations
@@ -240,7 +281,7 @@ export const multiEngineExtractionSql = `with eligible as (
 // 같은 SELECT에서 지연 원인만 센다. 본문과 키는 꺼내지 않으며 예약의 후보 판정에는 관여하지 않는다.
 const allEnginesSql = `with taste as (${extractionSql}), multi as (${multiEngineExtractionSql}),
   inventory as (
-    select split_part(task_signature,'.',1) as family, count(*) as total,
+    select case when split_part(task_signature,'.',1)='marketing' then 'taste' else split_part(task_signature,'.',1) end as family, count(*) as total,
       count(*) filter(where privacy_scrub_status is distinct from 'SCRUBBED_VERIFIED') as unverified,
       count(*) filter(where privacy_scrub_status='SCRUBBED_VERIFIED' and training_eligible_after is null) as unscheduled,
       count(*) filter(where privacy_scrub_status='SCRUBBED_VERIFIED' and training_eligible_after > now()) as waiting,
@@ -248,7 +289,7 @@ const allEnginesSql = `with taste as (${extractionSql}), multi as (${multiEngine
       floor(extract(epoch from min(training_eligible_after) filter(where privacy_scrub_status='SCRUBBED_VERIFIED'
         and training_eligible_after > now())) * 1000)::bigint as next_ms
     from engine.synk_decision_traces where actor_scope='SYSTEM_INTERNAL' and synk_user_id is null
-      and task_signature in (${literals(multiTasks)}) and execution_layer in ('L2_SYSTEM2_LLM','L3_HUMAN') and created_at <= now()
+      and task_signature in (${literals(multiTasks)}) and execution_layer in ('L0_CODE','L2_SYSTEM2_LLM','L3_HUMAN') and created_at <= now()
     group by 1)
   select taste.*, multi.observations as engine_observations,
     coalesce((select jsonb_agg(to_jsonb(i)) from inventory i),'[]'::jsonb) as inventory
@@ -281,34 +322,65 @@ function validLabel({ questionType, choices }, label) {
   return Number.isInteger(label) && label >= 0 && label < choices.length;
 }
 
+const hasProvider = row => Object.hasOwn(row, 'provider') || Object.hasOwn(row, 'model_provider_id');
+
 function inferredSource(row, task) {
   const provider = row.provider ?? row.model_provider_id;
   if (row.has_human_diff === true || row.execution_layer === 'L3_HUMAN') return 'human_verified';
   if (row.sovereign_model_id != null || provider === 'synk-sovereign') return 'self_prediction';
   if (row.frontier_assimilation_id != null) return 'external_model';
-  if (provider !== undefined) return INTERNAL_L2_RULE_PROVIDERS.includes(provider) ? 'internal_rule' : 'external_model';
-  return task.startsWith('taste.goreusim.') ? 'human_verified' : 'internal_rule';
+  if (hasProvider(row) || row.execution_layer !== undefined) {
+    const layer = row.execution_layer ?? 'L2_SYSTEM2_LLM';
+    if (layer === 'L0_CODE' && row.has_delayed_reward === true && INTERNAL_DELAYED_REWARD_PROVIDERS.includes(provider)) return 'delayed_reward';
+    if (layer === 'L2_SYSTEM2_LLM' && INTERNAL_L2_RULE_PROVIDERS.includes(provider)) return 'internal_rule';
+    if (layer === 'L0_CODE' && INTERNAL_L0_RULE_PROVIDERS.includes(provider)) return 'internal_rule';
+    return 'external_model';
+  }
+  return task.startsWith('taste.goreusim.') ? 'human_verified' : task.startsWith('marketing.post_perf.') ? 'delayed_reward' : 'internal_rule';
 }
 
 function observationOf(row) {
   const task = row?.task ?? row?.task_signature;
   if (!multiTasks.includes(task)) return null;
-  const epoch = row.epoch ?? Date.parse(row.created_at);
+  const epoch = row.epoch ?? Date.parse(row.observed_at ?? row.created_at);
   if (!Number.isSafeInteger(epoch) || epoch < 1) return null;
-  const action = row.chosen_action ?? row.chosenAction ?? {};
-  let label = row.label ?? row.choice ?? row.verdict ?? row.yes_no ?? row.score ??
-    action.choice ?? action.verdict ?? action.route ?? action.yes_no ?? action.score;
-  let type = row.questionType ?? (row.yes_no !== undefined || action.yes_no !== undefined || typeof label === 'boolean'
-    ? 'yes_no' : typeof label === 'number' ? 'score' : 'choice');
+  // SQL 투영은 source만 보낸다. 원시 행은 공급자와 계층을 명시된 출처로 덮어쓸 수 없다.
+  const inferred = inferredSource(row, task);
+  const raw = hasProvider(row) || row.execution_layer !== undefined || row.sovereign_model_id != null ||
+    row.frontier_assimilation_id != null || row.has_human_diff === true;
+  if (raw && (inferred === 'self_prediction' || inferred === 'external_model' || (row.source != null && row.source !== inferred))) return null;
+  const source = row.source ?? inferred;
+  if (row.reward_no_user === 0 || row.synk_user_id != null) return null;
+  const human = row.has_human_diff === true ? row.human_final_payload : null;
+  if (row.has_human_diff === true) {
+    if (row.verified_by_test !== true || (row.actor_role !== undefined && row.actor_role !== 'FOUNDER_DIRECTOR') ||
+        !human || typeof human !== 'object' || Array.isArray(human)) return null;
+    if (task.startsWith('taste.goreusim.') && (!Array.isArray(human.고름) || human.고름.length !== 1)) return null;
+  } else if (row.human_final_payload != null) return null;
+  // 원시 보상에는 보정 전후 점수가 함께 올 수 있다. SQL 투영 뒤에는 이미 label만 남는다.
+  const rewardScore = row.clean_reward_score ?? row.reward_score;
+  if (source === 'delayed_reward' && ((row.reward_count !== undefined && row.reward_count !== 1) ||
+      [rewardScore, row.penalty_score].some(v => v !== undefined && (!Number.isFinite(v) || v < 0 || v > 10)))) return null;
+  const action = human ?? row.chosen_action ?? row.chosenAction ?? {};
+  let choices = row.choices ?? row.candidate_actions ?? row.candidateActions ?? [];
+  const postReward = task.startsWith('marketing.post_perf.') && rewardScore !== undefined;
+  if (postReward && (!Array.isArray(choices) || !choices.length)) choices = ['poor', 'fair', 'good'];
+  let label;
+  if (!human && postReward) {
+    label = delayedRewardVerdict(rewardScore, row.penalty_score ?? 0);
+  } else {
+    if (!human) label = row.label ?? row.choice ?? row.verdict ?? row.yes_no ?? row.score;
+    label ??= action.고름?.[0] ?? action.choice ?? action.verdict ?? action.route ?? action.yes_no ?? action.score;
+    if (human && label == null) return null;
+  }
+  let type = human ? undefined : row.questionType;
+  type ??= (!human && row.yes_no !== undefined) || action.yes_no !== undefined || typeof label === 'boolean'
+    ? 'yes_no' : typeof label === 'number' ? 'score' : 'choice';
   if (type === 'verdict') type = 'choice';
   if (type === 'yes_no' && (label === 'yes' || label === 'no')) label = label === 'yes';
   const state = row.features ?? row.state ?? row.state_snapshot ?? row.stateSnapshot ?? {};
-  const choices = row.choices ?? row.candidate_actions ?? row.candidateActions ?? [];
   const key = sovereignInput(task, state, type, choices);
   if (!key || (row.engine !== undefined && row.engine !== key.engine)) return null;
-  // 원시 행은 SQL과 같이 묶기 전에 거른다. 명시된 출처와 부모/자식은 기존 결격 검사를 거친다.
-  const source = row.source ?? inferredSource(row, task);
-  if (row.source == null && (source === 'self_prediction' || source === 'external_model')) return null;
   const verified = { scope: 'SYSTEM_INTERNAL', privacyScrubStatus: 'SCRUBBED_VERIFIED', source };
   const sample = { parent: row.parent ?? verified, child: row.child ?? verified, label: validLabel(key, label) ? label : null };
   return { key, epoch, sample };

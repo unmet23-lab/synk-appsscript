@@ -9,7 +9,8 @@ import model from '../tools/lib/판단모델.js';
 import decision from '../tools/lib/판단모델연결.js';
 import { collectLedgerSnapshot } from '../tools/원장스크럽검증.mjs';
 import { DatabaseSync } from 'node:sqlite';
-import { example, INTERNAL_L2_RULE_PROVIDERS, multiEngineExtractionSql, rehearseMultiEngine, runMultiEngineRehearsal,
+import { example, INTERNAL_L2_RULE_PROVIDERS, INTERNAL_L0_RULE_PROVIDERS, INTERNAL_DELAYED_REWARD_PROVIDERS,
+  multiEngineExtractionSql, rehearseMultiEngine, runMultiEngineRehearsal,
   publishSovereignArtifacts, evaluateSovereignPack } from '../tools/결정론리허설.mjs';
 import bridge from '../tools/lib/cortex-native-bridge.cjs';
 import { fallbackStatus, sources } from '../tools/은퇴판정.mjs';
@@ -61,7 +62,7 @@ test('4대 엔진은 검증된 내부 결정만 읽고 개별 지문과 원문 �
     assert.equal(sql, multiEngineExtractionSql);
     for (const token of ['left join engine.synk_human_diffs', "t.actor_scope = 'SYSTEM_INTERNAL'", 't.synk_user_id is null',
       "t.privacy_scrub_status = 'SCRUBBED_VERIFIED'", 't.training_eligible_after <= now()', 'h.training_eligible_after <= now()',
-      "t.execution_layer in ('L2_SYSTEM2_LLM', 'L3_HUMAN')", ...samples.map(s => s.task)]) assert.ok(sql.includes(token), token);
+      "t.execution_layer in ('L0_CODE', 'L2_SYSTEM2_LLM', 'L3_HUMAN')", ...samples.map(s => s.task)]) assert.ok(sql.includes(token), token);
     assert.doesNotMatch(sql, /Digest|postKey|escalated_reason|ai_draft_payload|ops.weekly_refinery/i);
     return [{ observations: [...rows, ...invalid.map(r => ({ ...r, epoch: 101 }))] }];
   } });
@@ -77,20 +78,153 @@ test('4대 엔진은 검증된 내부 결정만 읽고 개별 지문과 원문 �
   assert.deepEqual(binary.graduatedRules[0].choices, []);
 });
 
+test('판단모델 연결의 함수와 닫힌 어휘를 ESM 이름으로 가져올 수 있다', async () => {
+  const named = await import('../tools/lib/판단모델연결.js');
+  for (const key of ['loadGeminiFreeKey', 'tryDecideChoice', 'sovereignChoiceTokens', 'sovereignFeatureTokens']) {
+    assert.ok(named[key], key);
+    assert.equal(named[key], decision[key]);
+  }
+});
+
+// 판정과 어휘 조건은 원래 SQL을 실행한다. SQLite의 ->는 JSON을 유지하므로
+// json_each에서 풀린 값도 fullkey로 다시 읽어 문자열, 숫자, 불리언을 구별한다.
+function sqliteExtractionSql(db) {
+  db.function('now', () => 100);
+  db.function('jsonb_strip_nulls', text => JSON.stringify(JSON.parse(text), (_, v) => v === null ? undefined : v));
+  db.function('jsonb_typeof', text => {
+    if (text == null) return null;
+    const v = JSON.parse(text);
+    return v === null ? 'null' : Array.isArray(v) ? 'array' : typeof v;
+  });
+  db.function('scalar_text', text => {
+    if (text == null) return null;
+    const v = JSON.parse(text);
+    return v === null ? null : typeof v === 'object' ? text : String(v);
+  });
+  db.function('has_any', { varargs: true }, (text, ...keys) => {
+    if (text == null) return null;
+    const obj = JSON.parse(text);
+    return Number(keys.some(k => Array.isArray(obj) ? obj.includes(k) : obj !== null && Object.hasOwn(obj, k)));
+  });
+  db.function('regexp', (pattern, value) => value == null ? null : Number(new RegExp(pattern).test(value)));
+  return multiEngineExtractionSql.replaceAll('::jsonb', '')
+    .replaceAll('jsonb_array_length', 'json_array_length').replaceAll('jsonb_build_object', 'json_object')
+    .replace(/action \?\| array\[([^\]]+)\]/g, 'has_any(action,$1)')
+    .replace(/action \? ('[^']+')/g, 'has_any(action,$1)')
+    .replace('jsonb_array_elements(choices) c(v)', 'json_each(choices)')
+    .replace('jsonb_each(features) f(k,v)', 'json_each(features)').replace('case k ', 'case key ')
+    .replaceAll('jsonb_typeof(v)', 'jsonb_typeof(json -> fullkey)')
+    .replaceAll("v#>>'{}'", 'scalar_text(json -> fullkey)').replaceAll("label#>>'{}'", 'scalar_text(label)')
+    .replaceAll(' !~ ', ' not regexp ').replaceAll(' ~ ', ' regexp ')
+    .replace('jsonb_agg', 'json_group_array')
+    .replace(/'(features|choices|label)',\1/g, "'$1',json($1)");
+}
+
+function extractionFixture(t) {
+  const db = new DatabaseSync(':memory:');
+  t.after(() => db.close());
+  db.exec(`attach ':memory:' as engine;
+    create table engine.synk_decision_traces (
+      trace_id integer default 1, task_signature text, model_provider_id text, execution_layer text,
+      sovereign_model_id text, frontier_assimilation_id text, actor_scope text default 'SYSTEM_INTERNAL',
+      synk_user_id text, privacy_scrub_status text default 'SCRUBBED_VERIFIED', training_eligible_after int default 5,
+      created_at int default 10, state_snapshot text default '{}', candidate_actions text default '[]', chosen_action text default '{}');
+    create table engine.synk_human_diffs (
+      trace_id int default 1, actor_role text, verified_by_test int, synk_user_id text, human_final_payload text,
+      created_at int default 30, training_eligible_after int default 40, privacy_scrub_status text default 'SCRUBBED_VERIFIED');
+    create table engine.synk_delayed_rewards (
+      trace_id int default 1, synk_user_id text, observed_at int, clean_reward_score real, base_unhinted_score real, penalty_score real);`);
+  const sql = sqliteExtractionSql(db);
+  const eligible = db.prepare(sql.slice(0, sql.indexOf('), decisions as (')) + ') select * from eligible');
+  const projected = db.prepare(sql);
+  const trace = db.prepare(`insert into engine.synk_decision_traces
+    (task_signature, model_provider_id, execution_layer, sovereign_model_id, frontier_assimilation_id, candidate_actions, chosen_action, state_snapshot)
+    values (?, ?, ?, ?, ?, ?, ?, ?)`);
+  const diff = db.prepare('insert into engine.synk_human_diffs (actor_role,verified_by_test,human_final_payload) values (?,?,?)');
+  const reward = db.prepare('insert into engine.synk_delayed_rewards (synk_user_id,observed_at,clean_reward_score,base_unhinted_score,penalty_score) values (?,?,?,?,?)');
+  function load(row) {
+    db.exec('delete from engine.synk_decision_traces; delete from engine.synk_human_diffs; delete from engine.synk_delayed_rewards;');
+    trace.run(row.task ?? samples[1].task, row.provider ?? row.model_provider_id ?? null, row.execution_layer ?? 'L2_SYSTEM2_LLM',
+      row.sovereign_model_id ?? null, row.frontier_assimilation_id ?? null, JSON.stringify(row.choices ?? []),
+      JSON.stringify(row.chosen_action ?? {}), JSON.stringify(row.features ?? {}));
+    for (let i = 0; i < (row.diff_count ?? Number(!!row.has_human_diff || row.human_final_payload != null)); i++) {
+      diff.run(row.actor_role === undefined ? 'FOUNDER_DIRECTOR' : row.actor_role,
+        row.verified_by_test == null ? null : Number(row.verified_by_test), JSON.stringify(row.human_final_payload) ?? null);
+    }
+    for (let i = 0; i < (row.reward_count ?? Number(!!row.has_delayed_reward)); i++) {
+      reward.run(i === 0 && row.reward_no_user === 0 ? 'user' : null, row.observed_at ?? 20, row.clean_reward_score ?? null,
+        row.reward_score ?? 0.75, row.penalty_score ?? 0);
+    }
+  }
+  function query(row) {
+    load(row);
+    const rows = eligible.all();
+    assert.ok(rows.length <= 1, '한 TRACE에서 표본이 증폭됨');
+    return rows[0];
+  }
+  query.observations = row => {
+    load(row);
+    return JSON.parse(projected.get().observations);
+  };
+  return query;
+}
+
+test('SQL 투영은 허용 어휘와 형식, 선택지 길이, 일곱 자리 숫자 제한을 최종 관측값에 적용한다', t => {
+  const query = extractionFixture(t);
+  const { task, choices, label } = samples[1];
+  const features = { lang: 'mn', platform: 'youtube', totalLines: 999999, passed: false };
+  const row = { task, choices, features, provider: 'internal-final-check', chosen_action: { verdict: label } };
+  assert.deepEqual(query.observations(row), [{ task, features, choices, label, questionType: 'choice', epoch: 1, source: 'internal_rule' }]);
+  const menu = decision.sovereignChoiceTokens.slice(0, 11);
+  assert.equal(query.observations({ ...row, choices: menu.slice(0, 10), chosen_action: { choice: menu[0] } }).length, 1);
+  for (const change of [
+    { features: { lang: 'custom_lang' } }, { features: { platform: 'custom_site' } },
+    { choices: ['all_pass', 'custom_choice'] }, { chosen_action: { verdict: 'custom_choice' } },
+    { choices: menu, chosen_action: { choice: menu[0] } }, { choices: ['all_pass', 1] },
+    { features: { totalLines: 1000000 } }, { features: { totalLines: [] } },
+    { chosen_action: { score: 1234567 } }, { chosen_action: { verdict: ['all_pass'] } },
+  ]) {
+    const invalid = { ...row, ...change };
+    assert.equal(query(invalid).source, 'internal_rule');
+    assert.deepEqual(query.observations(invalid), [], JSON.stringify(change));
+  }
+});
+
+const humanDiff = human_final_payload => ({ has_human_diff: true, verified_by_test: true, human_final_payload });
+
+test('사람 수정은 검증된 최종 답만 SQL과 리허설 양쪽에 남기고 원래 답이나 보상으로 복구하지 않는다', t => {
+  const query = extractionFixture(t);
+  const row = { task: 'marketing.post_perf.ad_watch_72h', features: { platform: 'youtube' },
+    execution_layer: 'L0_CODE', provider: 'internal-post-perf', has_delayed_reward: true, reward_score: 0.2,
+    choices: ['poor', 'fair', 'good'], chosen_action: { verdict: 'good' }, label: 'good', ...humanDiff({ verdict: 'fair' }) };
+  for (const change of [{ verified_by_test: undefined }, { verified_by_test: null }, { verified_by_test: false },
+    { actor_role: 'REDTEAM_CRITIC' }, { human_final_payload: undefined }, { human_final_payload: null },
+    { human_final_payload: [] }, { human_final_payload: 'fair' }, { human_final_payload: {} },
+    { has_human_diff: false, verified_by_test: false }]) {
+    const invalid = { ...row, ...change };
+    assert.deepEqual(query.observations(invalid), []);
+    assert.equal(rehearseMultiEngine(many(invalid)).skipped, 100);
+  }
+  for (const [input, expected] of [
+    [row, 'fair'], [{ ...row, questionType: 'yes_no', yes_no: true, ...humanDiff({ route: 'fair' }) }, 'fair'],
+    [{ ...samples[0], label: 'illustration', ...humanDiff({ 고름: ['photo'] }) }, 'photo'],
+    [{ ...samples[1], ...humanDiff({ choice: 'needs_review' }) }, 'needs_review'],
+    [{ ...samples[2], label: true, ...humanDiff({ yes_no: false }) }, false],
+    [{ ...samples[3], ...humanDiff({ score: 0 }) }, 0],
+  ]) {
+    const [observed] = query.observations(input);
+    assert.equal(observed.source, 'human_verified');
+    assert.equal(observed.label, expected);
+    assert.equal(rehearseMultiEngine(many(input)).graduatedRules[0].label, observed.label);
+  }
+});
+
 test('사람 검증이 없는 L2는 내부 공급자 두 곳만 허용하고 외부 판정 한 건이 졸업 규칙을 강등하지 않는다', t => {
   assert.ok(Object.isFrozen(INTERNAL_L2_RULE_PROVIDERS));
   assert.deepEqual(INTERNAL_L2_RULE_PROVIDERS, ['internal-review-capture', 'internal-final-check']);
-  // PostgreSQL과 SQLite가 공통으로 지원하는 출처 판정과 필터를 실제 추출문에서 가져온다.
-  const source = multiEngineExtractionSql.match(/case when h[\s\S]*?end as source/)[0];
-  const filter = multiEngineExtractionSql.split('and t.created_at <= now()')[1].split('and t.task_signature in')[0];
-  const db = new DatabaseSync(':memory:');
-  t.after(() => db.close());
-  const query = db.prepare(`select ${source} from
-    (select ? as model_provider_id, ? as execution_layer, ? as sovereign_model_id, ? as frontier_assimilation_id) t
-    cross join (select ? as trace_id) h where 1 ${filter}`);
+  const query = extractionFixture(t);
   const check = (row, expected) => {
-    const actual = query.get(row.provider ?? row.model_provider_id ?? null, row.execution_layer ?? 'L2_SYSTEM2_LLM',
-      row.sovereign_model_id ?? null, row.frontier_assimilation_id ?? null, row.has_human_diff ? 1 : null);
+    const actual = query(row);
     assert.equal(actual?.source, expected);
     const result = rehearseMultiEngine(many({ ...samples[1], ...row }));
     assert.equal(result.verifiedByEngine['SYNK-Fluency-1'], expected ? 100 : 0);
@@ -103,11 +237,113 @@ test('사람 검증이 없는 L2는 내부 공급자 두 곳만 허용하고 외
     { provider: 'synk-sovereign' }, { provider: 'internal-final-check', sovereign_model_id: 'self' },
     { provider: 'internal-review-capture', frontier_assimilation_id: 'external' }]) {
     check(row, undefined);
-    check({ ...row, has_human_diff: true }, 'human_verified');
+    check({ ...row, ...humanDiff({ verdict: 'needs_review' }) }, 'human_verified');
     check({ ...row, execution_layer: 'L3_HUMAN' }, 'human_verified');
     const mixed = rehearseMultiEngine([...internal, { ...samples[1], ...row, label: 'needs_review', epoch: 101 }]);
     assert.equal(mixed.canary[0].outcome, 'GRADUATED');
     assert.equal(mixed.eligible, 100);
+  }
+});
+
+test('L0는 전체 관문 8종과 단일 실전 보상만 허용하고 사람 수정과 사용자 연결 보상을 먼저 검사한다', t => {
+  assert.ok(Object.isFrozen(INTERNAL_L0_RULE_PROVIDERS) && Object.isFrozen(INTERNAL_DELAYED_REWARD_PROVIDERS));
+  assert.deepEqual(INTERNAL_L0_RULE_PROVIDERS, ['internal-publish-gate', 'internal-final-check', 'l0-locale-rule',
+    'shift-deterministic-triage', 'motif-phase0-gate', 'origin-v3-kernel', 'internal-test-weakening-guard', 'internal-comprehension-gate']);
+  assert.deepEqual(INTERNAL_DELAYED_REWARD_PROVIDERS, ['internal-post-perf']);
+  const query = extractionFixture(t);
+  const rule = { ...samples[1], execution_layer: 'L0_CODE', provider: 'internal-publish-gate' };
+  const delayed = { task: 'marketing.post_perf.ad_watch_72h', execution_layer: 'L0_CODE', provider: 'internal-post-perf',
+    features: { horizon: 'AD_WATCH_72H' }, choices: [], has_delayed_reward: true, reward_count: 1, reward_no_user: 1,
+    reward_score: 0.75, penalty_score: 0 };
+  const check = (row, source) => {
+    assert.equal(query(row)?.source, source, row.provider);
+    assert.equal(rehearseMultiEngine([{ ...row, epoch: 1 }]).eligible, Number(!!source), row.provider);
+  };
+  for (const provider of INTERNAL_L0_RULE_PROVIDERS) check({ ...rule, provider }, 'internal_rule');
+  check({ ...rule, reward_count: 2 }, 'internal_rule');
+  check({ ...rule, reward_count: 2, reward_no_user: 0 }, undefined);
+  for (const provider of ['internal-comment-rule', 'l0-contest-rule', 'claude-comment-triage', 'gemini-4-carbon',
+    'carbon-blind-eye', 'claude-tip-judge', 'gpt-review', 'opus-blind-eye', 'system2-locale-check', 'synk-sovereign', null]) {
+    for (const execution_layer of ['L0_CODE', 'L2_SYSTEM2_LLM']) {
+      check({ ...delayed, provider, execution_layer }, undefined);
+      check({ ...delayed, provider, execution_layer, ...humanDiff({ verdict: 'fair' }) }, 'human_verified');
+    }
+    check({ ...rule, provider, source: 'internal_rule' }, undefined);
+  }
+  check({ ...rule, provider: 'internal-review-capture' }, undefined);
+  check(delayed, 'delayed_reward');
+  for (const change of [{ execution_layer: 'L2_SYSTEM2_LLM' }, { sovereign_model_id: 'self' }, { frontier_assimilation_id: 'external' },
+    { reward_count: 2 }, { reward_no_user: 0 }, { reward_count: 0, has_delayed_reward: false },
+    { reward_score: -0.1 }, { reward_score: 10.1 }, { penalty_score: -1 }, { penalty_score: 11 },
+    { ...humanDiff({ verdict: 'fair' }), verified_by_test: false }, { ...humanDiff({ verdict: 'fair' }), actor_role: 'REDTEAM_CRITIC' },
+    { ...humanDiff({ verdict: 'fair' }), reward_no_user: 0 }]) check({ ...delayed, ...change }, undefined);
+  for (const change of [{ observed_at: 9 }, { observed_at: 101 }, { ...humanDiff({ verdict: 'fair' }), diff_count: 2 }]) {
+    assert.equal(query({ ...delayed, ...change }), undefined);
+  }
+  assert.equal(query({ ...rule, ...humanDiff({ verdict: 'all_pass' }), verified_by_test: false }), undefined);
+  const human = query({ ...delayed, ...humanDiff({ verdict: 'fair' }), reward_count: 2 });
+  assert.deepEqual([human.source, human.observed_at, JSON.parse(human.action).verdict], ['human_verified', 30, 'fair']);
+  for (const [reward_score, penalty_score, expected] of [[0.75, 0, 'good'], [0.749, 0, 'fair'], [0.4, 0, 'fair'],
+    [0.399, 0, 'poor'], [10, 0.01, 'poor']]) {
+    const row = { ...delayed, reward_score, penalty_score };
+    const result = query(row);
+    assert.equal(result.observed_at, 20);
+    assert.deepEqual(JSON.parse(result.choices), ['poor', 'fair', 'good']);
+    assert.deepEqual(JSON.parse(result.action), { verdict: expected });
+    assert.equal(rehearseMultiEngine(many(row)).graduatedRules[0].label, expected);
+  }
+  assert.equal(JSON.parse(query({ ...delayed, clean_reward_score: 0.2, choices: {} }).action).verdict, 'poor');
+  for (const correction of [{ clean_reward_score: 0.2 }, { penalty_score: 0.5 }]) {
+    const modern = { ...delayed, choices: ['poor', 'fair', 'good'], chosen_action: { verdict: 'good' }, label: 'good', ...correction };
+    const [observed] = query.observations(modern);
+    assert.equal(observed.label, 'poor');
+    assert.equal(rehearseMultiEngine(many(modern)).graduatedRules[0].label, 'poor');
+    assert.equal(rehearseMultiEngine(many(observed)).graduatedRules[0].label, 'poor');
+  }
+});
+
+test('게시 전 검사 세 판정은 같은 영상 수에서도 서로 다른 특징으로 충돌 없이 졸업한다', t => {
+  const query = extractionFixture(t);
+  const task = 'taste.final_check.verdict', choices = ['pass', 'minor_defect', 'needs_fix'];
+  const rows = choices.flatMap(verdict => query.observations({ task, choices, chosen_action: { verdict },
+    execution_layer: 'L0_CODE', provider: 'internal-publish-gate',
+    features: { category: 'quality', videoCount: 1, defectCount: Number(verdict === 'needs_fix'),
+      findingCount: Number(verdict === 'minor_defect'), passed: verdict === 'pass' } }));
+  const keys = rows.map(row => decision.sovereignInput(task, row.features, 'choice', choices).featureKey);
+  assert.equal(new Set(keys).size, 3);
+  for (const [n, outcome] of [[25, 'CANDIDATE'], [40, 'GRADUATED']]) {
+    const result = rehearseMultiEngine(rows.flatMap(row => many(row, n)));
+    assert.deepEqual(result.canary.map(rule => rule.outcome), Array(3).fill(outcome));
+    assert.deepEqual(result.canary.map(rule => rule.label).sort(), [...choices].sort());
+    assert.equal(result.graduatedRules.length, n === 40 ? 3 : 0);
+  }
+});
+
+test('구형 성과와 플랫폼별 성과가 같은 Taste 매니페스트 한 건으로 졸업해 인프로세스에서 실행된다', async t => {
+  const task = 'marketing.post_perf.ad_watch_72h', choices = ['poor', 'fair', 'good'];
+  const basic = { horizon: 'AD_WATCH_72H' };
+  const detailed = { platform: 'youtube', category: 'content', horizon: 'ad_watch_72h' };
+  const legacy = { task, features: { ...basic, postKey: 'private-post' }, choices: [], reward_score: 0.75, penalty_score: 0 };
+  const modern = { task, state_snapshot: detailed, candidate_actions: choices, chosen_action: { verdict: 'fair' },
+    execution_layer: 'L0_CODE', model_provider_id: 'internal-post-perf', has_delayed_reward: true };
+  assert.equal(decision.sovereignPrefixOf(task), 'taste');
+  assert.equal(decision.sovereignPrefixOf('marketing.other'), 'marketing');
+  assert.equal(decision.sovereignInput('marketing.other', basic, 'choice', choices), null);
+  assert.equal(Object.keys(decision.sovereignEngines).length, 4);
+  assert.equal(Object.keys(decision.sovereignFamilies).length, 4);
+  const result = rehearseMultiEngine([...many(legacy, 50), ...many(modern, 50)]);
+  assert.equal(result.verifiedByEngine['SYNK-Taste-1'], 100);
+  assert.equal(result.graduatedRules.length, 2);
+  const { manifest, pack } = publishSovereignArtifacts(result, paths(t));
+  assert.deepEqual(manifest.models.map(m => [m.role, m.task_role]), [['SYNK-Taste-1', 'taste']]);
+  assert.doesNotMatch(JSON.stringify({ pack, manifest }), /private-post|postKey|reward_score/);
+  for (const [features, expected] of [[basic, 'good'], [detailed, 'fair']]) {
+    const state = { task, ...features };
+    const questions = { decision: { type: 'choice', criteria: { poor: 'p', fair: 'f', good: 'g' } } };
+    assert.equal(evaluateSovereignPack(pack, { state, questions }).answers.decision.choice, expected);
+    const hit = await decision.tryDecideChoice({ ...request(), state, choices, role: 'taste',
+      provider: 'synk-sovereign', sovereignManifest: manifest, sovereignPack: pack });
+    assert.deepEqual([hit.ok, hit.provider, hit.choice], [true, 'synk-sovereign', expected]);
   }
 });
 

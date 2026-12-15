@@ -183,6 +183,32 @@ function capturePrivateDecision(build, spoolDir) {
   }
 }
 
+const postPlatforms = new Set(['instagram', 'youtube', 'threads', 'facebook', 'tiktok', 'x', 'twitter', 'naver', 'blog', 'linkedin']);
+const postPrefixes = Object.freeze({ __proto__: null, yt: 'youtube', ig: 'instagram', tt: 'tiktok', th: 'threads',
+  fb: 'facebook', x: 'x', nv: 'blog', blog: 'blog', in: 'linkedin' });
+const postFormats = Object.freeze({ __proto__: null,
+  퀴즈: 'content', quiz: 'content', 이야기: 'content', story: 'content', 노래: 'content', song: 'content',
+  릴스: 'content', 쇼츠: 'content', content: 'content', 벤치마크: 'benchmark', benchmark: 'benchmark',
+  공모: 'contest', contest: 'contest', 디자인: 'design', design: 'design', 팁: 'ai_tip', ai_tip: 'ai_tip',
+});
+const postToken = value => typeof value === 'string' ? value.trim().toLowerCase() : '';
+
+// 새 스풀을 쓸 때와 옛 스풀을 읽을 때 같은 닫힌 값만 채택한다.
+function postRewardFeatures(meta, postKey) {
+  const fields = meta && typeof meta === 'object' && !Array.isArray(meta) ? meta : {};
+  const token = postToken(fields.platform);
+  const prefix = typeof postKey === 'string' && postKey.includes(':') ? postKey.split(':', 1)[0].toLowerCase() : '';
+  const platform = postPlatforms.has(token) ? token : postPrefixes[prefix];
+  const category = postFormats[postToken(fields.format)];
+  return { ...(platform && { platform }), ...(category && { category }) };
+}
+
+function delayedRewardVerdict(base, penalty) {
+  if (penalty === 0 && base >= 0.75) return 'good';
+  if (penalty === 0 && base >= 0.4) return 'fair';
+  return 'poor';
+}
+
 /** 늦게 오는 성과(게시 72시간 · 7일 등) 한 건 → 스풀(Fail-Open, 던지지 않는다) */
 function captureDelayedReward({ source = 'post_perf', businessUnit = 'MARKETING', rewardHorizon, postKey, seed, traceSeed,
   rawOutcomeValue, baseUnhintedScore, penaltyScore = 0, meta = {}, spoolDir } = {}) {
@@ -192,14 +218,19 @@ function captureDelayedReward({ source = 'post_perf', businessUnit = 'MARKETING'
     const rewardSeed = seed || traceSeed;
     if (!rewardSeed || !rewardHorizon) return Promise.resolve({ ok: false, reason: 'MISSING_SEED' });
     const finite = (v, d) => (Number.isFinite(Number(v)) ? Number(v) : d);
+    const { platform, category } = postRewardFeatures(meta, postKey);
+    // 게시 키와 시드에는 외부 ID가 들어갈 수 있어 스풀에는 지문만 남긴다.
+    // 원장 UUID는 이전과 같이 원래 시드로 계산해 재전송해도 사건이 늘지 않는다.
     const record = {
       schema: SCHEMA, recordKind: 'delayed_reward', capturedAt: new Date().toISOString(),
-      source: String(source), businessUnit, rewardHorizon: String(rewardHorizon), postKey: postKey == null ? null : String(postKey),
-      seed: String(rewardSeed), traceSeed: String(traceSeed || rewardSeed),
+      source: String(source), businessUnit, rewardHorizon: String(rewardHorizon),
+      postKey: postKey == null ? null : sha256Hex(String(postKey)),
+      seed: sha256Hex(String(rewardSeed)), traceSeed: sha256Hex(String(traceSeed || rewardSeed)),
       trace_id: deterministicUuid(`trace:${traceSeed || rewardSeed}`), reward_id: deterministicUuid(`reward:${rewardSeed}`),
       // 비교 기준이 없으면 null — 0으로 채우면 「성과 0」과 「모름」이 섞인다
       rawOutcomeValue: rawOutcomeValue == null ? null : finite(rawOutcomeValue, null), baseUnhintedScore: Math.max(0, Math.min(10, finite(baseUnhintedScore, 0))),
-      penaltyScore: Math.max(0, Math.min(10, finite(penaltyScore, 0))), meta: asObject(meta),
+      penaltyScore: Math.max(0, Math.min(10, finite(penaltyScore, 0))),
+      meta: { ...(platform && { platform }), ...(category && { format: category }) },
     };
     return track(append(record, target.spoolDir));
   } catch (error) {
@@ -212,4 +243,5 @@ async function flushLearningCaptures() {
   while (pending.size) await Promise.allSettled([...pending]);
 }
 
-module.exports = { capturePrivateDecision, safeAsciiToken, captureTasteDiff, captureDecisionTrace, captureDelayedReward, deterministicUuid, signatureSlug, flushLearningCaptures, SCHEMA, NAMESPACE };
+module.exports = { capturePrivateDecision, safeAsciiToken, captureTasteDiff, captureDecisionTrace, captureDelayedReward,
+  postRewardFeatures, delayedRewardVerdict, deterministicUuid, signatureSlug, flushLearningCaptures, SCHEMA, NAMESPACE };

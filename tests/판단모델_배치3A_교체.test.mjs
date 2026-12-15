@@ -177,7 +177,8 @@ test('팁 장부 실포집에서 리허설과 발행을 거쳐 같은 프로세�
   const rows = traces.map((row, i) => ({ task: row.taskSignature, stateSnapshot: row.stateSnapshot,
     candidateActions: row.candidateActions, chosenAction: row.chosenAction, provider: row.provider, epoch: i + 1 }));
   assert.equal(rehearseMultiEngine(rows).eligible, 0);
-  const rehearsal = rehearseMultiEngine(rows.map(row => ({ ...row, has_human_diff: true })));
+  assert.equal(rehearseMultiEngine(rows.map(row => ({ ...row, has_human_diff: true }))).eligible, 0);
+  const rehearsal = rehearseMultiEngine(rows.map(row => ({ ...row, has_human_diff: true, verified_by_test: true, human_final_payload: row.chosenAction })));
   const { pack, manifest } = publishSovereignArtifacts(rehearsal, {
     manifestPath: path.join(dir, 'manifest'), packPath: path.join(dir, 'pack'),
   });

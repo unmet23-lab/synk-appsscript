@@ -270,9 +270,14 @@ function 특징키(task, state) {
   return Object.keys(features).length ? JSON.stringify(features) : null;
 }
 
+function sovereignPrefixOf(task) {
+  const prefix = task.split('.')[0];
+  return prefix === 'marketing' && task.startsWith('marketing.post_perf.') ? 'taste' : prefix;
+}
+
 function sovereignInput(task, state, questionType, choices) {
   if (!고유토큰(task)) return null;
-  const prefix = task.split('.')[0];
+  const prefix = sovereignPrefixOf(task);
   if (!Object.hasOwn(sovereignEngines, prefix)) return null;
   const featureKey = 특징키(task, state);
   if (!featureKey || !Array.isArray(choices) || !['choice', 'yes_no', 'score'].includes(questionType)) return null;
@@ -375,7 +380,7 @@ async function 고유판정(함수이름, input, params, env) {
   const { sovereignState, sovereignQuestions, sovereignChoices, sovereignChoiceMap } = input;
   const task = (sovereignState && typeof sovereignState === 'object' ? sovereignState.task : undefined) ?? params.state?.task;
   if (typeof task !== 'string') return null;
-  const prefix = task.split('.')[0];
+  const prefix = sovereignPrefixOf(task);
   if (!Object.hasOwn(sovereignEngines, prefix)) return null;
   const role = sovereignEngines[prefix];
   const family = sovereignFamilies[prefix];
@@ -443,9 +448,16 @@ async function 시도(함수이름, input = {}) {
   }
 }
 
+const sovereignChoiceTokens = Object.freeze([...고유선택지, ...고름메뉴.flat()]);
+const sovereignFeatureTokens = Object.freeze(Object.fromEntries(Object.entries(범주).map(([k, values]) => [k, Object.freeze([...values])])));
+const tryDecideChoice = (input = {}) => 시도('decideChoice', input);
+const tryDecideYesNoBatch = (input = {}) => 시도('decideYesNoBatch', input);
+const tryDecideScore = (input = {}) => 시도('decideScore', input);
+
 module.exports = {
   PUBLIC, SENSITIVE,
-  sovereignEngines, sovereignFeatureKeys, sovereignInput, evaluateSovereignPack, sovereignFamilies,
+  sovereignEngines, sovereignFeatureKeys, sovereignPrefixOf, sovereignInput, evaluateSovereignPack, sovereignFamilies,
+  sovereignChoiceTokens, sovereignFeatureTokens,
   loadGeminiFreeKey,
   resolveDecisionRoute,
   KST날짜,
@@ -453,7 +465,5 @@ module.exports = {
   검사글,
   입력민감한가,
   날짜풀어쓰기,
-  tryDecideChoice: (input = {}) => 시도('decideChoice', input),
-  tryDecideYesNoBatch: (input = {}) => 시도('decideYesNoBatch', input),
-  tryDecideScore: (input = {}) => 시도('decideScore', input),
+  tryDecideChoice, tryDecideYesNoBatch, tryDecideScore,
 };

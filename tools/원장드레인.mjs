@@ -30,7 +30,8 @@ import { fileURLToPath } from 'node:url';
 
 const require = createRequire(import.meta.url);
 const spooler = require('./lib/원장스풀러.js');
-const { deterministicUuid } = require('./lib/고유학습포집.js');
+const { deterministicUuid, postRewardFeatures, delayedRewardVerdict } = require('./lib/고유학습포집.js');
+export { delayedRewardVerdict };
 const { runNativeCommand, nativeResult } = require('./lib/cortex-native-bridge.cjs');
 
 export const ALLOWED_RPCS = new Set([
@@ -311,11 +312,13 @@ export function recordToRpcCalls(record) {
     if (typeof record.traceSeed === 'string' && record.traceSeed && record.traceSeed !== record.seed) {
       return [reward(uuid(record.trace_id, 'trace_id'))];
     }
-    // 독립 게시물 보상 — 부모 trace는 보상과 같은 시드로 멱등 등록한다. 값이 아닌 정체(게시물 · 시점)만 담아 다시 보내도 같은 행이 된다
+    // 기존 게시물과 시점은 유지하고 특징과 정답을 분리한다. 원시 점수는 보상 RPC로만 보낸다.
     const identity = { postKey: record.postKey ?? null, horizon };
     const trace = traceCall({ ...record, businessUnit: record.businessUnit ?? 'MARKETING' }, {
       engineSourceTag: record.source ?? 'post_perf', taskSignature: `marketing.post_perf.${horizon.toLowerCase()}`,
-      stateSnapshot: identity, candidateActions: [], chosenAction: identity, executionLayer: 'L0_CODE', provider: 'internal-post-perf',
+      stateSnapshot: { ...identity, ...postRewardFeatures(record.meta, record.postKey) },
+      candidateActions: ['poor', 'fair', 'good'], chosenAction: { ...identity, verdict: delayedRewardVerdict(base, penalty) },
+      executionLayer: 'L0_CODE', provider: 'internal-post-perf',
     });
     return [trace, reward(trace.args.p_trace_id)];
   }

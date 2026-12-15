@@ -82,6 +82,72 @@ fn js_string(v: &Value) -> String {
 fn array(v: &Value) -> Value {
     if v.is_array() { v.clone() } else { json!([]) }
 }
+
+// Keep the closed vocabulary in sync with postRewardFeatures in 고유학습포집.js.
+fn post_reward_features(
+    meta: &Value,
+    post_key: &Value,
+) -> (Option<&'static str>, Option<&'static str>) {
+    let token = |key: &str| {
+        meta.get(key)
+            .and_then(Value::as_str)
+            .unwrap_or_default()
+            // JS trim includes BOM and excludes NEXT LINE.
+            .trim_matches(|c: char| c == '\u{feff}' || (c.is_whitespace() && c != '\u{85}'))
+            .to_lowercase()
+    };
+    let name = token("platform");
+    let platform = [
+        "instagram",
+        "youtube",
+        "threads",
+        "facebook",
+        "tiktok",
+        "x",
+        "twitter",
+        "naver",
+        "blog",
+        "linkedin",
+    ]
+    .into_iter()
+    .find(|&p| p == name)
+    .or_else(|| {
+        let (prefix, _) = post_key.as_str()?.split_once(':')?;
+        match prefix.to_lowercase().as_str() {
+            "yt" => Some("youtube"),
+            "ig" => Some("instagram"),
+            "tt" => Some("tiktok"),
+            "th" => Some("threads"),
+            "fb" => Some("facebook"),
+            "x" => Some("x"),
+            "nv" | "blog" => Some("blog"),
+            "in" => Some("linkedin"),
+            _ => None,
+        }
+    });
+    let category = match token("format").as_str() {
+        "퀴즈" | "quiz" | "이야기" | "story" | "노래" | "song" | "릴스" | "쇼츠" | "content" => {
+            Some("content")
+        }
+        "벤치마크" | "benchmark" => Some("benchmark"),
+        "공모" | "contest" => Some("contest"),
+        "디자인" | "design" => Some("design"),
+        "팁" | "ai_tip" => Some("ai_tip"),
+        _ => None,
+    };
+    (platform, category)
+}
+
+fn delayed_reward_verdict(base: f64, penalty: f64) -> &'static str {
+    if penalty == 0.0 && base >= 0.75 {
+        "good"
+    } else if penalty == 0.0 && base >= 0.4 {
+        "fair"
+    } else {
+        "poor"
+    }
+}
+
 // JSON.stringify uses fixed notation from 1e-6 up to (but excluding) 1e21.
 // Apply this only to generated arguments. Direct RPCs keep their original bytes.
 struct JsFormatter;
@@ -268,16 +334,24 @@ pub fn calls(raw: &RawValue, _salt: &str) -> Option<Vec<Call>> {
                 unit = "MARKETING"
             }
             task = format!("marketing.post_perf.{}", horizon.to_ascii_lowercase());
-            chosen = json!({"postKey":r["postKey"],"horizon":horizon});
+            let (platform, category) = post_reward_features(&r["meta"], &r["postKey"]);
+            let verdict = delayed_reward_verdict(base, penalty);
+            chosen = json!({"postKey":r["postKey"],"horizon":horizon,"verdict":verdict});
             let source = if r["source"].is_null() {
                 json!("post_perf")
             } else {
                 r["source"].clone()
             };
             state = json!({"source":source, "postKey":r["postKey"], "horizon":horizon});
+            if let Some(platform) = platform {
+                state["platform"] = json!(platform);
+            }
+            if let Some(category) = category {
+                state["category"] = json!(category);
+            }
             layer = "L0_CODE";
             provider = "internal-post-perf";
-            candidates = json!([]);
+            candidates = json!(["poor", "fair", "good"]);
         }
         _ => return None,
     }
@@ -310,6 +384,52 @@ pub fn calls(raw: &RawValue, _salt: &str) -> Option<Vec<Call>> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn delayed_reward_uses_only_known_features_and_preserves_key_order() {
+        let mut row = json!({
+            "recordKind":"delayed_reward","seed":"a","postKey":"yt:abc",
+            "trace_id":"12345678-1234-5678-9234-123456789abc",
+            "reward_id":"12345678-1234-5678-9234-123456789abd",
+            "rewardHorizon":"AD_WATCH_72H","rawOutcomeValue":2,"baseUnhintedScore":0.4
+        });
+        let convert = |row: &Value| {
+            let pair = calls(&serde_json::value::to_raw_value(row).unwrap(), "").unwrap();
+            assert_eq!(pair.len(), 2);
+            serde_json::from_str::<Value>(&pair[0].body).unwrap()
+        };
+        let args = convert(&row);
+        assert_eq!(
+            js_json(&args["p_state_snapshot"]),
+            r#"{"source":"post_perf","postKey":"yt:abc","horizon":"AD_WATCH_72H","platform":"youtube"}"#
+        );
+        assert_eq!(args["p_candidate_actions"], json!(["poor", "fair", "good"]));
+        assert_eq!(
+            js_json(&args["p_chosen_action"]),
+            r#"{"postKey":"yt:abc","horizon":"AD_WATCH_72H","verdict":"fair"}"#
+        );
+        row["source"] = json!("custom");
+        row["meta"] = json!({"platform":" Instagram ", "format":" 쇼츠 ", "hook":"private text"});
+        assert_eq!(
+            js_json(&convert(&row)["p_state_snapshot"]),
+            r#"{"source":"custom","postKey":"yt:abc","horizon":"AD_WATCH_72H","platform":"instagram","category":"content"}"#
+        );
+        let free = json!({"platform":"private text","format":"private text"});
+        assert_eq!(post_reward_features(&free, &json!("yt")), (None, None));
+        assert_eq!(
+            post_reward_features(&free, &json!("NV:abc")),
+            (Some("blog"), None)
+        );
+    }
+
+    #[test]
+    fn delayed_reward_verdict_boundaries() {
+        assert_eq!(delayed_reward_verdict(0.39999, 0.0), "poor");
+        assert_eq!(delayed_reward_verdict(0.4, 0.0), "fair");
+        assert_eq!(delayed_reward_verdict(0.74999, 0.0), "fair");
+        assert_eq!(delayed_reward_verdict(0.75, 0.0), "good");
+        assert_eq!(delayed_reward_verdict(1.0, 1e-7), "poor");
+    }
 
     #[test]
     fn generated_numbers_match_json_stringify() {

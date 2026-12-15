@@ -25,6 +25,24 @@ function fileConcurrency(route, profile, serialRetry) {
   // The student capture and the teacher review share the local renderer's time.
   return route === 'local' && (profile === 'homework' || serialRetry) ? 1 : 2;
 }
+const SOLO_LOCAL_FILES = Object.freeze([
+  'tests/cortex-wave3c-wal-and-memory.test.mjs',
+  'tests/cortex-wave5-transcript.test.mjs',
+  'tests/cortex-wave8b-warmpool.test.mjs',
+  'desktop/tests/estimate-chat-ocr.test.cjs',
+]);
+function planProfileBatches(route, profile, selected, concurrency) {
+  if (route === 'local' && profile === 'default' && concurrency > 1) {
+    const solo = selected.filter(row => SOLO_LOCAL_FILES.includes(row.file));
+    const parallel = selected.filter(row => !SOLO_LOCAL_FILES.includes(row.file));
+    if (solo.length) {
+      const batches = [{ concurrency: 1, rows: solo }];
+      if (parallel.length) batches.push({ concurrency, rows: parallel });
+      return batches;
+    }
+  }
+  return [{ concurrency, rows: selected }];
+}
 function childRun(args, { cwd, env, log, timeoutMs = PROFILE_MS, progressFile, idleTimeoutMs = PROFILE_MS }) {
   return new Promise((resolve, reject) => {
     const fd = fs.openSync(log, 'a');
@@ -58,6 +76,57 @@ function childRun(args, { cwd, env, log, timeoutMs = PROFILE_MS, progressFile, i
     child.once('close', (exitCode, signal) => { close(); resolve({ exitCode, signal, timedOut, ...(timedOut && { timeoutReason }) }); });
   });
 }
+function mergeReports(destination, parts) {
+  fs.writeFileSync(destination, '');
+  for (const file of parts) {
+    if (!fs.existsSync(file)) continue;
+    const data = fs.readFileSync(file);
+    fs.appendFileSync(destination, data);
+    if (data.length && data.at(-1) !== 10) fs.appendFileSync(destination, '\n');
+    fs.unlinkSync(file);
+  }
+}
+
+async function runProfileBatches({ route, profile, selected, concurrency, root, env, folder, localDeadline }, launch = childRun) {
+  const batches = planProfileBatches(route, profile, selected, concurrency);
+  const tap = path.join(folder, 'tests.tap'), jsonl = path.join(folder, 'events.jsonl');
+  const taps = [], logs = [], combinedExecution = { exitCode: 0, signal: null, timedOut: false };
+  for (const [i, batch] of batches.entries()) {
+    const escaped = batch.rows.map(row => row.name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
+    const testsFile = batches.length === 1 ? tap : path.join(folder, `tests.part-${i}.tap`);
+    const eventsFile = batches.length === 1 ? jsonl : path.join(folder, `events.part-${i}.jsonl`);
+    const args = ['--test', '--test-concurrency=' + batch.concurrency, '--test-timeout=180000', `--test-name-pattern=^(?:${escaped.join('|')})$`,
+      '--test-reporter=tap', `--test-reporter-destination=${testsFile}`,
+      `--test-reporter=${pathToFileURL(path.join(root, 'tools/conditional-qa/reporter.cjs')).href}`, `--test-reporter-destination=${eventsFile}`,
+      ...new Set(batch.rows.map(row => row.file))];
+    const progressFile = route === 'local' && profile === 'default' ? eventsFile : undefined;
+    const timeoutMs = profileBudget(route, profile, localDeadline - Date.now());
+    if (timeoutMs <= 0 && i === 0) throw Error('Local verification budget exhausted before ' + profile);
+    let execution;
+    if (timeoutMs <= 0) {
+      execution = { exitCode: 1, signal: null, timedOut: true, timeoutReason: 'deadline' };
+    } else {
+      taps.push(testsFile);
+      logs.push(eventsFile);
+      execution = await launch(args, { cwd: root, env, log: path.join(folder, 'process.log'), timeoutMs, progressFile });
+    }
+    combinedExecution.exitCode ||= execution.exitCode ?? 1;
+    combinedExecution.signal ??= execution.signal;
+    // An ordinary failure must still collect the remaining cases. Only a timeout ends the profile early.
+    if (execution.timedOut) {
+      combinedExecution.timedOut = true;
+      combinedExecution.timeoutReason = execution.timeoutReason;
+      break;
+    }
+  }
+  if (batches.length > 1) {
+    mergeReports(tap, taps);
+    mergeReports(jsonl, logs);
+  }
+  const events = fs.readFileSync(jsonl, 'utf8').split(/\r?\n/).filter(Boolean).map(JSON.parse);
+  return { events, combinedExecution };
+}
+
 async function rehearsal(root, env, output) {
   const reservation = net.createServer();
   await new Promise((resolve, reject) => { reservation.once('error', reject); reservation.listen(0, '127.0.0.1', resolve); });
@@ -139,19 +208,11 @@ async function run({ route, output, context, root = ROOT }) {
       let server;
       try {
         if (profile === 'client') { server = await rehearsal(root, env, folder); env.SYNK_WORLD_QA_URL = server.url; }
-        const escaped = selected.map(row => row.name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
         const concurrency = fileConcurrency(route, profile, process.env.SYNK_QA_SERIAL_RETRY === '1');
-        const args = ['--test', '--test-concurrency=' + concurrency, '--test-timeout=180000', `--test-name-pattern=^(?:${escaped.join('|')})$`,
-          '--test-reporter=tap', `--test-reporter-destination=${path.join(folder, 'tests.tap')}`,
-          `--test-reporter=${pathToFileURL(path.join(root, 'tools/conditional-qa/reporter.cjs')).href}`, `--test-reporter-destination=${path.join(folder, 'events.jsonl')}`,
-          ...new Set(selected.map(row => row.file))];
-        const timeoutMs = profileBudget(route, profile, localDeadline - Date.now());
-        if (timeoutMs <= 0) throw Error('Local verification budget exhausted before ' + profile);
-        const progressFile = route === 'local' && profile === 'default' ? path.join(folder, 'events.jsonl') : undefined;
-        const execution = await childRun(args, { cwd: root, env, log: path.join(folder, 'process.log'), timeoutMs, progressFile });
-        const events = fs.readFileSync(path.join(folder, 'events.jsonl'), 'utf8').split(/\r?\n/).filter(Boolean).map(JSON.parse);
-        const result = judge(selected, events, { root, ...execution });
-        receipt.phases.push({ profile, fileConcurrency: concurrency, ...result, ...(execution.timedOut && { timeoutReason: execution.timeoutReason }) }); receipt.rows.push(...result.rows);
+        const { events, combinedExecution } = await runProfileBatches({ route, profile, selected, concurrency, root, env, folder, localDeadline });
+        const result = judge(selected, events, { root, ...combinedExecution });
+        receipt.phases.push({ profile, fileConcurrency: concurrency, ...result, ...(combinedExecution.timedOut && { timeoutReason: combinedExecution.timeoutReason }) });
+        receipt.rows.push(...result.rows);
         console.log(`${profile}: ${result.passed}/${result.expected}; ${result.ok ? 'PASS' : 'INCOMPLETE OR FAILED'}`);
         for (const line of failureLines(result)) console.log(line);
       } catch (error) { receipt.phases.push({ profile, ok: false, error: error.message }); console.log(`${profile}: ${error.message}`); }
@@ -173,4 +234,5 @@ if (require.main === module) {
     .then(result => { console.log(JSON.stringify({ commit: result.commit, route: result.route, passed: result.passed, expected: result.expected, ok: result.ok })); process.exitCode = result.ok ? 0 : 1; })
     .catch(error => { console.error(error); process.exitCode = 1; });
 }
-module.exports = { sourceState, childRun, run, temporaryEnvironment, profileBudget, fileConcurrency, failureLines };
+module.exports = { sourceState, childRun, run, temporaryEnvironment, profileBudget, fileConcurrency, failureLines,
+  SOLO_LOCAL_FILES, planProfileBatches, runProfileBatches };
