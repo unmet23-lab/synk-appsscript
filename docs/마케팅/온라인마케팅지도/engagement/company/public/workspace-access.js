@@ -46,8 +46,8 @@ function waApplyWorkLocation(info){
   if(!waNavigationAllowed(info.tab)){
     wa.workTarget=null;
     wa.workTargetNotice=info.company==='PATH'
-      ?'PATH 상담·정착 업무 열람 권한이 없거나 다른 회사의 업무예요.'
-      :'SHIFT 강의 일정 열람 권한이 없거나 다른 회사의 업무예요.';
+      ?'LIFE 유학 상담 열람 권한이 없거나 다른 회사의 업무예요.'
+      :'ACADEMY AI 강의 일정 열람 권한이 없거나 다른 회사의 업무예요.';
     state.tab='home';
     waReplaceHref('/?tab=home');
     return true;
@@ -86,7 +86,8 @@ function waWorkroomViewAllowed(section=''){
   if(['desk','trends','tools','pages','clients','stories'].includes(target))return waWorkroomViews().includes(target);
   return waWorkroomViews().length>0;
 }
-const WA_ORG_LABELS={LAB:'아카데미 (한국어 수업)',PATH:'라이프 (유학 상담)',SHIFT:'SHIFT (AI 강의)',PULSE:'엔터 마케팅 (광고 제작)'};
+// 회사 코드는 지난 기록과 권한을 잇는 키라 그대로 두고, 보이는 이름은 그 권한이 여는 일을 지금 부서로 적는다(2026-12-15, 서버 workspace-access.mjs와 같은 글)
+const WA_ORG_LABELS={LAB:'한국어 수업 (보관)',PATH:'LIFE (유학 상담)',SHIFT:'ACADEMY (AI 강의)',PULSE:'PULSE (광고 제작)'};
 function waCompanyLabel(id,fallback=''){return WA_ORG_LABELS[id]||fallback||id||'';}
 function waViewAllowed(view,section=''){
   if(!state.user)return true;
@@ -176,7 +177,7 @@ function waMembershipText(access){
 }
 function waScopeBar(){
   const access=waAccess(),companies=waCatalog().companies.filter(row=>access.companies.includes(row.id));
-  const legacyBanner=!access.configured&&!access.admin?`<aside class="wa-unassigned-banner" role="note"><strong>기존 계정의 업무 권한을 유지하고 있어요</strong><span>신규 회사별 업무(PATH 상담·정착, SHIFT 강의)가 필요하면 관리자에게 소속 회사·직무 지정을 요청해 주세요.</span></aside>`:'';
+  const legacyBanner=!access.configured&&!access.admin?`<aside class="wa-unassigned-banner" role="note"><strong>기존 계정의 업무 권한을 유지하고 있어요</strong><span>신규 회사별 업무(LIFE 유학 상담, ACADEMY AI 강의)가 필요하면 관리자에게 소속 회사·직무 지정을 요청해 주세요.</span></aside>`:'';
   return `<section class="wa-scope-bar" aria-label="내 소속과 보기 범위"><div class="wa-scope-identity"><span class="wa-scope-label">내 소속</span><strong class="wa-scope-summary">${escape(waMembershipText(access))}</strong></div>${companies.length>1?`<label class="wa-company-switch"><span>화면 범위</span><select data-wa-company aria-label="화면에 표시할 회사 범위"><option value="all">겸임 업무 모두</option>${companies.map(row=>`<option value="${escape(row.id)}" ${wa.company===row.id?'selected':''}>${escape(row.name)}</option>`).join('')}</select></label>`:''}</section>${legacyBanner}`;
 }
 function waHomeTools(){
@@ -187,9 +188,9 @@ function waHomeTools(){
   const pulse=(access.admin||access.companies.includes('PULSE'))&&['all','PULSE'].includes(wa.company);
   const explicitFeedback=!access.admin&&!access.legacy&&waFeature('feedback');
   const domains=[
-    waFeature('teaching')?entry('LAB 내 수업','teaching'):'',
-    waFeature('path')?entry('PATH 상담·정착','path'):'',
-    waFeature('lectures')?entry('SHIFT 강의 일정','lectures'):'',
+    waFeature('teaching')?entry('한국어 수업','teaching'):'',
+    waFeature('path')?entry('LIFE 유학 상담','path'):'',
+    waFeature('lectures')?entry('ACADEMY AI 강의 일정','lectures'):'',
     pulse&&waFeature('clients')?entry('PULSE 고객 관리','workroom','clients'):'',
     pulse&&waFeature('production')?entry('PULSE 제작 데스크','workroom','desk'):'',
     waFeature('social')?entry('SNS·마케팅','social'):'',
@@ -239,7 +240,7 @@ async function waInvites(){
     const recoveredRaw=typeof takePendingInviteRecovery==='function'?takePendingInviteRecovery(stamp):null;
     const recovered=recoveredRaw&&(!recoveredRaw.id||!result.invites.some(row=>row.id===recoveredRaw.id&&row.status!=='pending'))?recoveredRaw:null;
     const recoveredHtml=recovered&&typeof inviteResultMarkup==='function'?inviteResultMarkup(recovered):'';
-    const listHtml=result.invites.length?`<div class="wa-invites-list">${result.invites.map(row=>{const statusText=({pending:'대기 중',accepted:'수락 완료',expired:'만료됨',revoked:'취소됨'})[row.status]||row.status;return `<article class="wa-invite-row"><div><strong>${escape(row.name)}</strong><span>${escape(row.email)}</span><p>${escape(row.memberships.map(item=>item.company).join(' · ')||'전사 공통')} · ${escape(statusText)}</p><small>만료 시각: ${escape(new Date(row.expiresAt).toLocaleString('ko-KR'))}</small></div>${row.status==='pending'?button('초대 취소','wa-revoke','','small danger',`data-id="${escape(row.id)}"`):''}</article>`;}).join('')}</div>`:empty('아직 발급한 초대가 없어요','설정이나 사람·조직에서 직원을 초대하면 대기 중인 초대를 여기서 관리할 수 있어요.','',true,'users');
+    const listHtml=result.invites.length?`<div class="wa-invites-list">${result.invites.map(row=>{const statusText=({pending:'대기 중',accepted:'수락 완료',expired:'만료됨',revoked:'취소됨'})[row.status]||row.status;return `<article class="wa-invite-row"><div><strong>${escape(row.name)}</strong><span>${escape(row.email)}</span><p>${escape(row.memberships.map(item=>waCompanyLabel(item.company,item.company)).join(', ')||'전사 공통')} · ${escape(statusText)}</p><small>만료 시각: ${escape(new Date(row.expiresAt).toLocaleString('ko-KR'))}</small></div>${row.status==='pending'?button('초대 취소','wa-revoke','','small danger',`data-id="${escape(row.id)}"`):''}</article>`;}).join('')}</div>`:empty('아직 발급한 초대가 없어요','설정이나 사람·조직에서 직원을 초대하면 대기 중인 초대를 여기서 관리할 수 있어요.','',true,'users');
     body.innerHTML=recoveredHtml+listHtml;
   }catch(error){
     if(error?.code==='SESSION_CHANGED')return;
@@ -286,7 +287,7 @@ function waPaintInvite(){
   if(!wa.invite)return;
   host.className='wa-invite-summary';
   host.setAttribute('role','status');
-  const companySummary=wa.invite.memberships.map(row=>row.company).join(' · ')||'전사 공통 초대';
+  const companySummary=wa.invite.memberships.map(row=>waCompanyLabel(row.company,row.company)).join(', ')||'전사 공통 초대';
   host.textContent=`${wa.invite.name} 님 · ${companySummary}`;
   host.innerHTML=`<strong>확인된 초대</strong><p>${escape(wa.invite.name)} 님 · ${escape(companySummary)}</p>`;
   const name=form?.querySelector?.('[name="name"]');if(name&&!name.value)name.value=wa.invite.name;
@@ -367,7 +368,7 @@ function waMineDateInfo(date,today){
 }
 function waMineItemHtml(row,today){
   const info=waMineDateInfo(row.date,today);
-  const kind=row.company==='PATH'?'PATH 상담·정착 지원':'SHIFT 강의';
+  const kind=row.company==='PATH'?'LIFE 유학 상담':'ACADEMY AI 강의';
   const parsed=waParseWorkHref(row.href);
   const validTarget=parsed&&parsed.company===row.company&&parsed.workId===row.id?parsed:null;
   const arrow=typeof icon==='function'?icon('arrow'):'';
@@ -522,7 +523,7 @@ function waOpenMineWork(company,workId){
   if(!state.user||!['SHIFT','PATH'].includes(company)||!WA_WORK_ID_RE.test(workId||''))return false;
   const tab=company==='PATH'?'path':'lectures',href=`/?tab=${tab}&workId=${workId}`;
   if(!waNavigationAllowed(tab)){
-    const msg=company==='PATH'?'PATH 상담·정착 업무 열람 권한이 없어요.':'SHIFT 강의 일정 열람 권한이 없어요.';
+    const msg=company==='PATH'?'LIFE 유학 상담 열람 권한이 없어요.':'ACADEMY AI 강의 일정 열람 권한이 없어요.';
     wa.workTargetNotice=msg;if(typeof notify==='function')notify(msg);if(state.tab==='home')render();
     return false;
   }
@@ -553,8 +554,8 @@ function waWorkPage(){
   const company=waWorkCompany(),isPath=company==='PATH';
   const title=isPath?'상담·정착 업무':'강의 일정';
   const subtitle=isPath
-    ?'유학·정착 상담 일정과 지원할 내용을 기록하고 PATH 책임자와 공유해요.'
-    :'SHIFT 강의 일정과 준비 내용을 관리해요.';
+    ?'유학·정착 상담 일정과 지원할 내용을 기록하고 LIFE 책임자와 공유해요.'
+    :'ACADEMY AI 강의 일정과 준비 내용을 관리해요.';
   const key=state.user.id+':'+company;
   if(wa.workKey!==key||wa.workConflictKey===key){wa.workConflictKey='';wa.workKey=key;wa.work=null;wa.workError='';wa.workLoading=false;wa.request++;}
   const activeTarget=wa.workTarget&&wa.workTarget.userId===state.user.id&&wa.workTarget.company===company&&wa.workTarget.tab===state.tab?wa.workTarget:null;
@@ -571,7 +572,7 @@ function waWorkPage(){
   else if(activeTarget&&data&&!matched)targetBanner='<div class="note-box warn wa-work-target-banner" role="status">찾으시는 일정이 없거나 삭제·권한 변경으로 열람할 수 없어요. 다른 회사의 업무이거나 담당이 바뀌었는지 확인해 주세요.</div>';
   else if(matched&&matched.status==='done')targetBanner='<div class="note-box wa-work-target-banner" role="status">선택한 일정은 이미 완료된 기록이에요. 아래 카드에서 내용을 확인할 수 있어요.</div>';
   if(matched&&!activeTarget.focused)waQueueTargetWorkFocus(activeTarget);
-  return `<section class="wa-work">${pageHeading(company==='PATH'?'SYNK PATH':'SYNK SHIFT',title,subtitle,!isViewer()?button(isPath?'업무 추가':'강의 추가','wa-work-edit','plus','primary'):'')}<div class="wa-work-meta-bar"><span>내 기록과 ${company} 책임자·관리자만 열람할 수 있어요.</span>${data?`<div class="wa-work-counts"><span>진행 중 <strong>${openCount}</strong></span><span>완료 <strong>${doneCount}</strong></span></div>`:''}</div>${targetBanner}${wa.workError?`<div class="form-error" role="alert">${escape(wa.workError)}</div><div class="mt-10">${button('다시 불러오기','wa-work-refresh','refresh','small')}</div>`:''}${!data?(wa.workError&&!wa.workLoading?'':`<p class="muted" role="status">${wa.workLoading?'목록을 불러오고 있어요.':'목록을 준비하고 있어요.'}</p>`):items.length?`<div class="wa-work-list">${items.map(row=>{const isTarget=Boolean(matched&&row.id===matched.id);return `<article class="wa-work-item${isTarget?' is-target':''}"${isTarget?` id="wa-work-item-${escape(row.id)}"`:''}><div class="wa-work-item-body"><div class="wa-work-meta">${isTarget?'<span class="wa-work-target-chip">선택한 일정</span>':''}<span class="status-badge ${row.status==='done'?'good':'running'}"><i class="dot"></i>${row.status==='done'?'완료':'진행 중'}</span><span>${isPath?'PATH 상담·정착 지원':'SHIFT 강의'}</span><span>${escape(row.date||'일정 미정')}</span><span>담당: ${escape(row.ownerName||'담당자')}</span></div><h2${isTarget?` id="wa-work-heading-${escape(row.id)}" tabindex="-1"`:''}>${escape(row.title)}</h2>${row.note?`<p>${escape(row.note)}</p>`:''}</div>${data.canWrite?button('수정','wa-work-edit','','small',`data-id="${escape(row.id)}"`):''}</article>`;}).join('')}</div>`:empty(`아직 등록한 ${isPath?'업무가':'강의가'} 없어요`,isViewer()?'등록된 기록이 생기면 여기에 차례로 표시돼요.':'제목과 일정을 적어 첫 기록을 남겨 보세요.',!isViewer()?button(isPath?'첫 업무 추가':'첫 강의 추가','wa-work-edit','plus','primary'):'',false,isPath?'compass':'presentation')}</section>`;
+  return `<section class="wa-work">${pageHeading(isPath?'LIFE':'ACADEMY',title,subtitle,!isViewer()?button(isPath?'업무 추가':'강의 추가','wa-work-edit','plus','primary'):'')}<div class="wa-work-meta-bar"><span>내 기록과 ${isPath?'LIFE':'ACADEMY'} 책임자·관리자만 열람할 수 있어요.</span>${data?`<div class="wa-work-counts"><span>진행 중 <strong>${openCount}</strong></span><span>완료 <strong>${doneCount}</strong></span></div>`:''}</div>${targetBanner}${wa.workError?`<div class="form-error" role="alert"><p>${escape(wa.workError)}</p>${button('다시 불러오기','wa-work-refresh','refresh','small')}</div>`:''}${!data?(wa.workError&&!wa.workLoading?'':`<p class="muted" role="status">${wa.workLoading?'목록을 불러오고 있어요.':'목록을 준비하고 있어요.'}</p>`):items.length?`<div class="wa-work-list">${items.map(row=>{const isTarget=Boolean(matched&&row.id===matched.id);return `<article class="wa-work-item${isTarget?' is-target':''}"${isTarget?` id="wa-work-item-${escape(row.id)}"`:''}><div class="wa-work-item-body"><div class="wa-work-meta">${isTarget?'<span class="wa-work-target-chip">선택한 일정</span>':''}<span class="status-badge ${row.status==='done'?'good':'running'}"><i class="dot"></i>${row.status==='done'?'완료':'진행 중'}</span><span>${isPath?'LIFE 상담·정착 지원':'ACADEMY 강의'}</span><span>${escape(row.date||'일정 미정')}</span><span>담당: ${escape(row.ownerName||'담당자')}</span></div><h2${isTarget?` id="wa-work-heading-${escape(row.id)}" tabindex="-1"`:''}>${escape(row.title)}</h2>${row.note?`<p>${escape(row.note)}</p>`:''}</div>${data.canWrite?button('수정','wa-work-edit','','small',`data-id="${escape(row.id)}"`):''}</article>`;}).join('')}</div>`:empty(`아직 등록한 ${isPath?'업무가':'강의가'} 없어요`,isViewer()?'등록된 기록이 생기면 여기에 차례로 표시돼요.':'제목과 일정을 적어 첫 기록을 남겨 보세요.',!isViewer()?button(isPath?'첫 업무 추가':'첫 강의 추가','wa-work-edit','plus','primary'):'',false,isPath?'compass':'presentation')}</section>`;
 }
 async function waLoadWork({force=false,company}={}){
   if(!state.user||(!force&&!waInWorkTab())){if(!wa.work&&!wa.workLoading)wa.workKey='';return;}

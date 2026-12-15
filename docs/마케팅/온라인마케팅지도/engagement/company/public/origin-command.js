@@ -12,7 +12,7 @@ const OB_PRIORITIES = ['보통', '높음', '긴급'];
 const OB_TITLE_MAX = 140;
 const OB_BODY_MAX = 2000;
 const OB_NOTE_MAX = 600;
-const OB_TITLE_PLACEHOLDER = '예: SHIFT 강의 페이지에 1분 견적 계산기 추가 검토해 줘';
+const OB_TITLE_PLACEHOLDER = '예: ACADEMY 강의 페이지에 1분 견적 계산기 추가 검토해 줘';
 const OB_LANES = [
   ['mine', '내 지시'],
   ['review', '확인 대기'],
@@ -515,7 +515,10 @@ function obPaint() {
   if (!body) return;
   const active = document.activeElement;
   const activeKey = body.contains?.(active) ? active?.dataset?.obFocus || '' : '';
+  // 판은 화면 틀을 거치지 않고 제 칸만 다시 그린다. 좁은 화면에서 밀어 둔 단계 줄과 방금 고른 단계를 화면 틀과 같은 규칙으로 지킨다
+  const tabRows = typeof workspaceTabRowsKeep === 'function' ? workspaceTabRowsKeep(body) : [];
   body.innerHTML = obBody();
+  if (typeof workspaceTabRowsShow === 'function') workspaceTabRowsShow(body, tabRows);
   const asked = obState.focus;
   const want = asked || activeKey;
   obState.focus = '';

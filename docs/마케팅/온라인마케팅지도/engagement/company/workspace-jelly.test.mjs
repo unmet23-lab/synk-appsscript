@@ -127,8 +127,8 @@ test('the screens no longer paint the 3D jelly toys, and the organisation tags k
   }
   assert.doesNotMatch(plain, /\.wj-obj\b|\.ws-obj-ic\b|data-play/, 'no toy styles remain');
   const org = read('./public/member-organization.js');
-  assert.ok(org.includes('<span class="org-tag-charm" data-brand="${brand}" aria-hidden="true">${escape(brand)}</span>'));
-  assert.ok(org.includes('<i class="org-dot ${css}" data-brand="${brand}" aria-hidden="true"></i>'));
+  assert.ok(org.includes('<span class="org-tag-charm" data-dept="${department}" aria-hidden="true">${escape(department)}</span>'));
+  assert.ok(org.includes('<i class="org-dot ${css}" data-dept="${department}" aria-hidden="true"></i>'));
   assert.doesNotMatch(jelly, /wjPlay|wjPlayBlob|wjPlayCache/, 'the toy player is gone');
 });
 
@@ -694,7 +694,7 @@ test('FA1: a parent state box only looks at its own direct stage, so it never st
   const ctx = jellyContext();
   // 부모(빈 카드)와 그 안 자식(기다림 줄)이 각각 규칙에 맞는다. 자식에는 이미 무대가 있다
   const child = new FakeEl('.crm-empty[role="status"]', '고객 상세를 불러오고 있어요…');
-  const parent = new FakeEl('[data-ws-state="empty"]', '왼쪽에서 고객을 골라 주세요 고객 상세를 불러오고 있어요…');
+  const parent = new FakeEl('[data-ws-state="empty"]', '목록에서 고객을 골라 주세요 고객 상세를 불러오고 있어요…');
   ctx.root = fakeRoot([parent, child]);
   assert.equal(vm.runInContext('wjEnhanceWaitStates(root)', ctx), 2, 'both get their own stage');
   assert.ok(parent.asked.includes(':scope>.ws-motion-stage') && !parent.asked.includes('.ws-motion-stage'), 'the parent asks only for its direct stage');
@@ -760,7 +760,7 @@ test('empty, done, search-0 and error states get Mongle or the duo, the first ma
   const crm = read('./public/crm-hub.js'), cmd = read('./public/workspace-command.js'), ops = read('./public/ops-approvals.js');
   for (const words of ['<p class="crm-empty" role="status">고객 목록을 불러오고 있어요.</p>', '<p class="crm-empty" role="status">방치 및 마감 임박 건을 확인하고 있어요.</p>', '<p class="crm-empty" role="status">문의 접수 모듈을 준비하고 있어요.</p>',
     '<div class="crm-empty" data-ws-state="error"><strong>고객 목록을 불러오지 못했어요</strong>', '<div class="crm-empty" role="alert" data-ws-state="error"><strong>고객 정보를 불러오지 못했어요</strong>', '<div class="crm-empty" data-ws-state="error"><strong>리마인더를 불러오지 못했어요</strong>',
-    '<div class="crm-empty" data-ws-state="empty"><strong>조건에 맞는 고객이 없어요</strong>', '<div class="crm-empty" data-ws-state="empty"><strong>왼쪽에서 고객을 골라 주세요</strong>', '<p class="crm-empty" data-ws-state="empty">아직 연결된 활동 기록이 없어요.</p>',
+    '<div class="crm-empty" data-ws-state="empty"><strong>조건에 맞는 고객이 없어요</strong>', '<div class="crm-empty" data-ws-state="empty"><strong>목록에서 고객을 골라 주세요</strong>', '<p class="crm-empty" data-ws-state="empty">아직 연결된 활동 기록이 없어요.</p>',
     '<div class="crm-empty" data-ws-state="clear"><strong>지금 챙겨야 할 방치 건이나 마감 임박 건이 없어요</strong>']) assert.ok(crm.includes(words), words);
   assert.ok(cmd.includes('<p class="wscmd-empty" role="alert" data-ws-state="error">${escape(wscmdState.error)}</p>'));
   assert.ok(cmd.includes('<p class="wscmd-empty" data-ws-state="empty">일치하는 고객, 프로젝트, 문의, 동료 기록이 없어요.</p>'));

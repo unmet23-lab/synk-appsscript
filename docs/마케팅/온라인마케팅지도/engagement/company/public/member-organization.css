@@ -85,11 +85,16 @@ body:has(#overlay .org-sheet) .synk-workspace .organization-page .org-heading .b
 .synk-workspace .org-seg-item[aria-pressed="true"] .org-seg-n{color:var(--org-ink2)}
 /* 회사 표식은 7px 방 색 점이다(12-06 안 C). 사원증 창 · 사무실 방 바의 점과 같은 색이라 어느 회사인지 이어 보인다 */
 .synk-workspace .org-dot,body:has(.synk-workspace) #overlay .org-dot{display:inline-block;flex:none;width:7px;height:7px;border-radius:50%;background:#8E8A80}
-.synk-workspace .org-dot[data-brand="LAB"],body:has(.synk-workspace) #overlay .org-dot[data-brand="LAB"]{background:#F96859}
-.synk-workspace .org-dot[data-brand="SHIFT"],body:has(.synk-workspace) #overlay .org-dot[data-brand="SHIFT"]{background:#3D6BC9}
-.synk-workspace .org-dot[data-brand="PULSE"],body:has(.synk-workspace) #overlay .org-dot[data-brand="PULSE"]{background:#99295D}
-.synk-workspace .org-dot[data-brand="PATH"],body:has(.synk-workspace) #overlay .org-dot[data-brand="PATH"]{background:#526956}
+/* 12-15부터 점은 부서 색이다. 옛 사업 색을 잇고 SYNK SHIFT의 세 부서는 SHIFT 파랑을 함께 쓴다. EXPERIENCE는 첫 상품 전이라 기본 회색 */
+.synk-workspace .org-dot[data-dept="STUDIOS"],body:has(.synk-workspace) #overlay .org-dot[data-dept="STUDIOS"]{background:#F96859}
+.synk-workspace .org-dot:is([data-dept="PRODUCTS"],[data-dept="LABS"],[data-dept="ACADEMY"]),body:has(.synk-workspace) #overlay .org-dot:is([data-dept="PRODUCTS"],[data-dept="LABS"],[data-dept="ACADEMY"]){background:#3D6BC9}
+.synk-workspace .org-dot[data-dept="PULSE"],body:has(.synk-workspace) #overlay .org-dot[data-dept="PULSE"]{background:#99295D}
+.synk-workspace .org-dot[data-dept="LIFE"],body:has(.synk-workspace) #overlay .org-dot[data-dept="LIFE"]{background:#526956}
 .synk-workspace .org-seg-ic{margin:0 7px 0 -2px}
+/* 두 사업부와 「부서 없음」을 나누는 가는 선 */
+.synk-workspace .org-seg-sep{flex:none;align-self:center;width:1px;height:16px;margin:0 6px;background:rgba(60,60,67,.18)}
+/* 부서 칩은 사업부 묶음이다 */
+.synk-workspace .org-seg-group{display:flex;align-items:center;gap:inherit;flex:none}
 .synk-workspace .org-search{display:flex;align-items:center;gap:10px;flex:0 1 260px;min-width:0;height:40px;margin:0 0 0 auto;padding:0 16px;border-radius:999px;color:var(--lobby-fg2);background:var(--org-glass);box-shadow:var(--org-glass-edge);cursor:text;transition:background-color .2s var(--org-ui),box-shadow .2s var(--org-ui)}
 .synk-workspace .org-search:hover{background:var(--org-glass-hover)}
 .synk-workspace .org-search:focus-within{background:var(--org-glass-hover);box-shadow:var(--org-glass-edge),0 0 0 2px var(--lobby-fg)}
@@ -101,6 +106,7 @@ body:has(#overlay .org-sheet) .synk-workspace .organization-page .org-heading .b
 .synk-workspace .organization-page .org-search input[type="search"]::-webkit-search-cancel-button{cursor:pointer}
 
 /* ── 팀, 이용 상태, 업무 정보 미완성: 작은 맑은 유리 알약 ── */
+/* 부서 줄이 한 줄을 다 쓰고, 찾기 칸과 보기 고르기는 거르기 줄 오른쪽에 선다(2026-12-15 부서 칩 아홉 칸) */
 .synk-workspace .org-filters{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:12px}
 .synk-workspace .org-select{position:relative;display:block;flex:0 1 auto;min-width:0;color:var(--lobby-fg2)}
 .synk-workspace .org-select::after{content:'';position:absolute;right:15px;top:50%;width:6px;height:6px;margin-top:-5px;border-right:1.5px solid currentColor;border-bottom:1.5px solid currentColor;transform:rotate(45deg);pointer-events:none}
@@ -122,10 +128,10 @@ body:has(#overlay .org-sheet) .synk-workspace .organization-page .org-heading .b
 }
 /* 사원증 한 장. 회사 색 창의 높이(--org-ph)는 사원증 폭의 65%다 */
 .synk-workspace .org-tag{--org-c:#8E8A80;--org-ph:min(65cqw,170px);position:relative;display:flex;flex-direction:column;min-width:0;margin:0;padding:0;container-type:inline-size;transition:filter .3s var(--org-ui),opacity .3s var(--org-ui)}
-.synk-workspace .org-tag[data-co="LAB"]{--org-c:#F96859}
-.synk-workspace .org-tag[data-co="SHIFT"]{--org-c:#3D6BC9}
+.synk-workspace .org-tag[data-co="STUDIOS"]{--org-c:#F96859}
+.synk-workspace .org-tag:is([data-co="PRODUCTS"],[data-co="LABS"],[data-co="ACADEMY"]){--org-c:#3D6BC9}
 .synk-workspace .org-tag[data-co="PULSE"]{--org-c:#99295D}
-.synk-workspace .org-tag[data-co="PATH"]{--org-c:#526956}
+.synk-workspace .org-tag[data-co="LIFE"]{--org-c:#526956}
 .synk-workspace .org-tag-card{position:relative;flex:1 1 auto;display:flex;flex-direction:column;min-height:230px;border-radius:24px;overflow:hidden;isolation:isolate;transform-origin:50% 60%;
   box-shadow:0 0 0 .5px rgba(var(--lobby-shade),.16),0 1px 2px rgba(var(--lobby-shade),.12),0 14px 26px -16px rgba(var(--lobby-shade),.6);transition:box-shadow .25s var(--org-ui)}
 /* 창을 두른 젤리 테: 위는 한 줄 빛, 아래는 안쪽에서 번지는 빛 */
@@ -280,7 +286,7 @@ html[data-lobby-theme="night"] .synk-workspace .org-wall[data-layout="list"] .or
 .synk-workspace .org-footer>span{margin-right:6px;font:500 13px/1.4 var(--ws-sans);color:var(--lobby-mute)}
 .synk-workspace .org-sr{position:absolute;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
 
-/* ── 좁아진 판(창을 연 PC, 태블릿): 찾기 칸과 보기 고르기가 윗줄, 회사 고르기가 아랫줄 ── */
+/* ── 좁아진 판(창을 연 PC, 태블릿): 부서 줄은 두 줄로 감기고, 찾기 칸은 거르기 줄의 남은 폭을 채운다 ── */
 @container org-page (max-width:1000px){
   .synk-workspace .org-tools{flex-wrap:wrap;row-gap:10px}
   .synk-workspace .org-search{order:1;flex:1 1 220px;margin-left:0}
@@ -310,9 +316,10 @@ html[data-lobby-theme="night"] .synk-workspace .org-wall[data-layout="list"] .or
   .synk-workspace .org-heading p{margin-top:8px;font-size:14px}
   .synk-workspace .organization-page .org-heading .btn{height:40px;padding:0 14px;font-size:13.5px}
   .synk-workspace .org-tools{flex-wrap:wrap;gap:8px;margin-top:18px}
-  .synk-workspace .org-search{order:1;flex:1 1 0;margin-left:0}
+  /* 찾기 칸은 거르기 줄 맨 위 한 줄, 보기 고르기는 사원증 바로 위 */
+  .synk-workspace .org-search{order:-1;flex:1 1 100%;margin-left:0}
   .synk-workspace .org-layouts{order:2}
-  /* 회사 고르는 줄은 홈 없이 화면 끝까지 밀리는 한 줄이다 */
+  /* 부서 고르는 줄은 홈 없이 화면 끝까지 밀리는 한 줄이다 */
   .synk-workspace .org-brands{order:3;flex:none;flex-wrap:nowrap;width:calc(100% + 32px);max-width:none;height:auto;margin:0 -16px;padding:4px 16px;overflow-x:auto;overflow-y:hidden;scrollbar-width:none;overscroll-behavior-x:contain}
   .synk-workspace .org-brands::-webkit-scrollbar{display:none}
   .synk-workspace .org-brands .org-seg-item{padding:0 9px;font-size:13px}
@@ -353,10 +360,10 @@ body:has(.synk-workspace) #overlay .org-sheet{
 }
 html[data-lobby-theme="paper"] body:has(.synk-workspace) #overlay .org-sheet{--org-shade:70,56,30}
 html[data-lobby-theme="night"] body:has(.synk-workspace) #overlay .org-sheet{--org-shade:0,0,0;--org-solid-b:#FED027;--org-solid-c:#EDB900;--org-solid-fg:#141414;--org-glow:255,255,255}
-body:has(.synk-workspace) #overlay .org-sheet[data-co="LAB"]{--org-c:#F96859}
-body:has(.synk-workspace) #overlay .org-sheet[data-co="SHIFT"]{--org-c:#3D6BC9}
+body:has(.synk-workspace) #overlay .org-sheet[data-co="STUDIOS"]{--org-c:#F96859}
+body:has(.synk-workspace) #overlay .org-sheet:is([data-co="PRODUCTS"],[data-co="LABS"],[data-co="ACADEMY"]){--org-c:#3D6BC9}
 body:has(.synk-workspace) #overlay .org-sheet[data-co="PULSE"]{--org-c:#99295D}
-body:has(.synk-workspace) #overlay .org-sheet[data-co="PATH"]{--org-c:#526956}
+body:has(.synk-workspace) #overlay .org-sheet[data-co="LIFE"]{--org-c:#526956}
 /* 우윳빛 종이 유리 창. 그림자는 짧은 무채색이다(넓은 황갈색 그림자는 오려 붙인 것 같았다) */
 body:has(.synk-workspace) #overlay .modal.org-sheet{display:flex;flex-direction:column;border:0;border-radius:32px;overflow:hidden;color:var(--org-ink);
   background:linear-gradient(180deg,rgba(255,255,254,.96),rgba(255,252,244,.93));-webkit-backdrop-filter:blur(30px) saturate(170%);backdrop-filter:blur(30px) saturate(170%);

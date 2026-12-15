@@ -29,7 +29,7 @@ test('existing team names do not infer brand assignments or work roles', async t
   team('PULSE'); const member = employee('staff', 'member', 'PULSE');
   const response = await a('/api/state');
   assert.equal(response.status, 200);
-  assert.deepEqual(response.data.members.find(row => row.id === member.id).organization, { brands: [], jobTitle: '', responsibilities: '', revision: null, updatedAt: null });
+  assert.deepEqual(response.data.members.find(row => row.id === member.id).organization, { brands: [], department: '', departmentChosen: false, jobTitle: '', responsibilities: '', revision: null, updatedAt: null });
 });
 
 test('a malformed stored brand list cannot break the entire member directory', async t => {
@@ -104,6 +104,7 @@ test('strict fields reject access changes, invalid brands, malformed revisions a
   const { app, a, employee } = await fixture(t), member = employee('staff');
   for (const input of [
     { ...initial, role: 'admin' }, { ...initial, teamId: 'alpha' }, { ...initial, brands: ['UNKNOWN'] },
+    { ...initial, department: 'UNKNOWN' }, { ...initial, department: 'PATH' }, { ...initial, department: null }, { ...initial, department: ['LIFE'] },
     { ...initial, brands: 'LAB' }, { ...initial, brands: [null] }, { ...initial, brands: Array(5).fill('LAB') },
     { ...initial, jobTitle: {} }, { ...initial, jobTitle: 'a'.repeat(81) }, { ...initial, responsibilities: 'a'.repeat(601) },
     { ...initial, responsibilities: 'bad\u0000value' }, { ...initial, expectedRevision: 'old' }, { ...initial, expectedRevision: 'a'.repeat(36) },
@@ -128,6 +129,40 @@ test('stale edits and old blank forms cannot overwrite current or cleared work i
   assert.equal((await a(route(member), { ...initial, jobTitle: '덮기' })).status, 409);
   const state = await a('/api/state');
   assert.deepEqual(state.data.members.find(row => row.id === member.id).organization, cleared.data.organization);
+});
+
+test('departments start from company access, an administrator pick sticks, and saves without the field keep it (2026-12-15)', async t => {
+  const { app, a, employee } = await fixture(t), member = employee('staff');
+  const assign = memberships => app.store.put('users', member.id, { ...app.store.get('users', member.id), workspaceProfile: { version: 1, memberships, duties: [] } });
+  const org = async () => (await a('/api/state')).data.members.find(row => row.id === member.id).organization;
+  assign([{ company: 'SHIFT', role: 'instructor' }, { company: 'PULSE', role: 'producer' }]);
+  let current = await org();
+  assert.deepEqual([current.department, current.departmentChosen], ['PULSE', false]);
+  assign([{ company: 'PATH', role: 'counselor' }]);
+  assert.equal((await org()).department, 'LIFE');
+  assign([{ company: 'LAB', role: 'teacher' }]);
+  assert.equal((await org()).department, 'ACADEMY');
+  // 부서 칸을 보내지 않은 저장은 고르지 않은 채로 남아, 나중에 회사 권한을 주면 처음 값이 채워진다
+  const other = employee('later');
+  const jobOnly = await a(route(other), { ...initial, jobTitle: '유학 상담' });
+  assert.deepEqual([jobOnly.data.organization.department, jobOnly.data.organization.departmentChosen], ['', false]);
+  app.store.put('users', other.id, { ...app.store.get('users', other.id), workspaceProfile: { version: 1, memberships: [{ company: 'PATH', role: 'counselor' }], duties: [] } });
+  const later = (await a('/api/state')).data.members.find(row => row.id === other.id).organization;
+  assert.deepEqual([later.department, later.departmentChosen, later.jobTitle], ['LIFE', false, '유학 상담']);
+  const before = app.store.get('users', member.id);
+  const picked = await a(route(member), { ...initial, department: 'PRODUCTS', jobTitle: '솔리오 운영' });
+  assert.equal(picked.status, 200);
+  assert.deepEqual([picked.data.organization.department, picked.data.organization.departmentChosen], ['PRODUCTS', true]);
+  assert.deepEqual(app.store.get('users', member.id), before, 'a department never changes access');
+  assign([{ company: 'PATH', role: 'counselor' }]);
+  assert.equal((await org()).department, 'PRODUCTS', 'a chosen department does not follow later access changes');
+  const kept = await a(route(member), { ...initial, expectedRevision: picked.data.organization.revision, jobTitle: '솔리오 운영과 출강' });
+  assert.equal(kept.status, 200);
+  assert.equal(kept.data.organization.department, 'PRODUCTS', 'a save from an older screen without the field keeps the chosen department');
+  const none = await a(route(member), { ...initial, expectedRevision: kept.data.organization.revision, department: '' });
+  assert.deepEqual([none.data.organization.department, none.data.organization.departmentChosen], ['', true], 'an explicit none is not refilled from access');
+  current = await org();
+  assert.deepEqual(current, none.data.organization);
 });
 
 test('organization writes keep the normal origin and CSRF checks', async t => {

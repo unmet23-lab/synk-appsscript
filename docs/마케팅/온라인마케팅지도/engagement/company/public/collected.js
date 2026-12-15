@@ -13,7 +13,7 @@ const COLLECTED_STATUSES=['써 볼 것','써 봄','보류','안 씀'];
 const COLLECTED_VIEWS=[['new','새로 들어옴'],['decided','판단함'],['filtered','걸러짐'],['expired','지남']];
 // 공모전 칸에만 있는 다섯째 보기(2026-12-07): 자동화 서버가 올린 공모 지도. 기본 보기는 그대로 새로 들어옴이다.
 const COLLECTED_MAP_VIEW=['map','공모 지도'];
-const COLLECTED_MAP_FILTERS=[['rec','추천과 임박'],['ai','AI 영상'],['shift','SHIFT · AI'],['all','전체']];
+const COLLECTED_MAP_FILTERS=[['rec','추천과 임박'],['ai','AI 영상'],['shift','SYNK SHIFT'],['all','전체']];
 // 진행 현황 요약 다섯(지도 summary의 열쇠 → 화면 이름)
 const COLLECTED_MAP_PROGRESS=[['prep','준비 중'],['wait','결과 기다림'],['win','선정'],['end','끝남'],['overdue','결과 확인 필요']];
 const COLLECTED_EMPTY={new:'새로 들어온 카드가 없어요.',decided:'아직 판단한 카드가 없어요.',filtered:'걸러진 카드가 없어요.',expired:'마감이 지난 카드가 없어요.'};
@@ -426,8 +426,8 @@ function collectedBody(){
     const when=pc?'PC가 사흘마다 모아 이 칸에 올려요. 첫 판이 오면 여기에 보여요.':'수집 서버가 정해진 때에 모아 이 칸에 올려요. 첫 판이 오면 여기에 보여요.';
     const error=collected.error?`<div class="cl-inline-error" role="alert">${escape(collected.error)}</div>`:'';
     const mapSwitch=collected.section==='contest'||collected.section==='design'?`<div class="cl-toolbar">${collectedViewsBar(null)}</div>`:'';
-    // 칸 판이 아직 없어도 공모 지도는 따로 올라오므로 빈 안내 아래에 지도 단추를 둔다(디자인 참고 칸은 큐레이션 보기 넷)
-    return `${error}${runs}${design}<div class="cl-state"><p><b>아직 받은 판이 없어요.</b></p><p>${when}</p></div>${mapSwitch}`;
+    // 칸 판이 아직 없어도 공모 지도는 따로 올라오므로 지도 단추를 둔다(디자인 참고 칸은 큐레이션 보기 넷). 자리는 판이 있을 때와 같은 안내 위
+    return `${error}${runs}${design}${mapSwitch}<div class="cl-state"><p><b>아직 받은 판이 없어요.</b></p><p>${when}</p></div>`;
   }
   const rows=collectedBoardRows(view.rows||[]);
   const counts=Object.fromEntries(COLLECTED_VIEWS.map(([id])=>[id,rows.filter(row=>collectedViewOf(row)===id).length]));
@@ -457,7 +457,7 @@ function collectedMapNumber(value){const n=Number(value);return Number.isFinite(
 function collectedMapBadge(label,tone='',title=''){return `<span class="cl-map-badge${tone?' '+tone:''}"${title?` title="${escape(title)}"`:''}>${escape(label)}</span>`;}
 function collectedMapTrack(track){
   if(track==='AI 영상')return collectedMapBadge('AI 영상','is-accent');
-  if(track==='SHIFT · AI')return collectedMapBadge('SHIFT · AI','is-accent');
+  if(track==='SHIFT · AI')return collectedMapBadge('SYNK SHIFT','is-accent');
   if(track==='영상')return collectedMapBadge('AI 확인 필요','is-warn');
   return collectedMapBadge('기타 공모');
 }
@@ -473,8 +473,17 @@ function collectedMapDeadline(item){
   const text=String(item.deadlineText||'').trim()||(item.deadline?collectedDay(item.deadline)+' 마감':'');
   return text?`<span class="cl-map-due${item.urgent?' is-soon':''}">${escape(text)}</span>`:'';
 }
+// 공모 지도 판의 요약은 첫머리에 트랙 값(AI 영상, SHIFT · AI)을 넣어 온다. 바로 위 배지가 트랙을 보이니 겹치는 첫머리는 떼고,
+// 점수 까닭의 옛 이름(SHIFT 커리어)은 배지와 같은 SYNK SHIFT로 보인다. 자료 값은 그대로 둔다(2026-12-15)
+function collectedMapSummary(item){
+  const summary=String(item.summary||'').trim(),track=String(item.track||'').trim();
+  if(!track||!summary.startsWith(track))return summary;
+  const rest=summary.slice(track.length);
+  return rest===''?'':rest.startsWith(' · ')?rest.slice(3).trim():summary;
+}
+function collectedMapReasonText(reason){return reason.replace(/^SHIFT 커리어(?=\s|$)/,'SYNK SHIFT 커리어');}
 function collectedMapReasons(reasons){
-  const list=(reasons||[]).map(reason=>String(reason||'').trim()).filter(Boolean);
+  const list=(reasons||[]).map(reason=>collectedMapReasonText(String(reason||'').trim())).filter(Boolean);
   return list.length?`<ul class="cl-map-reasons">${list.map(reason=>`<li>${escape(reason)}</li>`).join('')}</ul>`:'';
 }
 function collectedMapTitle(item){
@@ -486,7 +495,7 @@ function collectedMapPick(item,rank){
   const eligBadge=!elig||elig==='됨'?'':elig==='확인 필요'||elig==='확인 전'?collectedMapBadge('자격 확인 필요','is-warn'):collectedMapBadge(elig,'is-muted');
   const badges=[collectedMapBadge(`추천 ${Number(item.score)||0}`,'is-strong'),item.urgent?collectedMapBadge('마감 임박','is-warn'):'',collectedMapTrack(item.track),
     eligBadge,collectedMapRewards(item)].join('');
-  const summary=String(item.summary||'').trim();
+  const summary=collectedMapSummary(item);
   return `<li class="cl-map-pick"><span class="cl-map-rank" aria-hidden="true">${rank}</span><div class="cl-map-main">
     <p class="cl-map-line">${collectedMapTitle(item)}${collectedMapDeadline(item)}</p>
     <p class="cl-map-badges">${badges}</p>
@@ -1220,11 +1229,14 @@ function collectedPaint(){
   if(!root||!collectedViewActive()){collected.painted='';return;}
   const active=document.activeElement,activeKey=root.contains(active)?active?.dataset?.clKey:'';
   const body=root.querySelector('[data-cl-body]'),tabs=root.querySelector('[data-cl-tabs]'),fresh=root.querySelector('[data-cl-fresh]'),refresh=root.querySelector('.cl-head-actions [data-cl-action="refresh"]');
+  // 이 화면은 틀을 거치지 않고 제 칸만 다시 그린다. 좁은 화면에서 밀어 둔 칸 줄과 방금 고른 칸을 화면 틀과 같은 규칙으로 지킨다
+  const tabRows=typeof workspaceTabRowsKeep==='function'?workspaceTabRowsKeep(root):[];
   const html=collectedBody();
   if(body&&(html!==collected.painted||!body.innerHTML)){body.innerHTML=html;collected.painted=html;}
   const modal=root.querySelector('[data-cl-modal]'),modalKey=collectedDesignModalKey();
   if(modal&&modalKey!==collected.modalPainted){modal.innerHTML=collectedDesignModal();collected.modalPainted=modalKey;}
   if(tabs)tabs.innerHTML=collectedTabs();
+  if(typeof workspaceTabRowsShow==='function')workspaceTabRowsShow(root,tabRows);
   if(fresh)fresh.innerHTML=collectedFresh();
   if(refresh)refresh.disabled=collected.loading;
   const want=collected.focus||activeKey;collected.focus='';

@@ -705,7 +705,7 @@ test('화면: 새 화면 코드는 인라인 style과 onclick을 쓰지 않고, 
     'quick-decisions.js':['오늘 1분 결재판','결재가 필요한 안건만 모았습니다.','오늘 결재할 안건을 모두 마쳤습니다.','data-v6key="S" aria-keyshortcuts="S" data-kbd="S"','원본 화면 열기'],
     // 명령창 줄 그림은 제목 글자가 아니라 탭, 종류, 할 일 이름으로 고른다(카본 C1): 메뉴는 사이드바와 같은 그림
     'workspace-command.js':['wscmdGlyph(WSCMD_TAB_GLYPHS[m.id])','wscmdGlyph(WSCMD_KIND_GLYPHS[k])','wscmdGlyph(a.glyph || WSCMD_ACTION_GLYPHS[a.id])',"'ops-health': 'health'","lectures: 'lecture'"],
-    'origin-command.js':['오리진에 바로 지시하기','예: SHIFT 강의 페이지에 1분 견적 계산기 추가 검토해 줘','오리진에 등록','모바일과 웹에서 보낸 지시와 오리진 기획, 구현, 검수 진행 상황을 한눈에 봐요.','설계 승인, 구현 진행','수정 의견 남기기'],
+    'origin-command.js':['오리진에 바로 지시하기','예: ACADEMY 강의 페이지에 1분 견적 계산기 추가 검토해 줘','오리진에 등록','모바일과 웹에서 보낸 지시와 오리진 기획, 구현, 검수 진행 상황을 한눈에 봐요.','설계 승인, 구현 진행','수정 의견 남기기'],
     'ops-cockpit.js':['AI 연료통과 서버 조종석','구독 한도와 만료 임박 크레딧, 24시간 자동화 서버와 32코어 작업 서버를 한곳에서 제어해요.','만료 임박 무료 크레딧','24시간 자동화 서버 (synk-auto-1)','32코어 작업 서버 (synk-worker-1)','최근 원격 제어 기록','연료통 새로고침','유휴 서버 끄기'],
   };
   for(const [name,list] of Object.entries(phrases))for(const phrase of list)assert.ok(code[name].includes(phrase),`${name}: ${phrase}`);

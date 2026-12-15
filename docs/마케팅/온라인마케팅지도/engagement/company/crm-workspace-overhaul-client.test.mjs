@@ -101,7 +101,7 @@ test('crm-hub renders 360 customer card, multilingual reminders, AI assist bar a
     waitingHours: 5,
     counts: { inquiries: 1, projects: 1, pathCases: 0, notes: 0 },
     tags: ['단골'],
-    journey: { track: 'business', stages: [{ id: 'inquiry', label: '문의 접수', done: true }, { id: 'marketing', label: '엔터 마케팅 광고', done: false }] },
+    journey: { track: 'business', stages: [{ id: 'inquiry', label: '문의 접수', done: true }, { id: 'marketing', label: 'PULSE 광고', done: false }] },
     brandKit: { consented: true, brandName: '성수카페', toneNote: '친근하고 깔끔한 톤', colors: ['#1C1B18', '#FED027'] },
     timeline: [{ id: 'inq:1', source: '홈페이지 문의', kind: 'inquiry', title: '홍보 영상 문의', summary: '숏폼 3편 문의드립니다', at: '2026-12-06T03:00:00Z' }]
   };
@@ -118,7 +118,7 @@ test('crm-hub renders 360 customer card, multilingual reminders, AI assist bar a
   assert.match(html, /성수카페 &lt;사장님&gt;/);
   assert.doesNotMatch(html, /성수카페 <사장님>/);
   assert.match(html, /crm-stage is-done">문의 접수/);
-  assert.match(html, /crm-stage is-todo">엔터 마케팅 광고/);
+  assert.match(html, /crm-stage is-todo">PULSE 광고/);
   assert.match(html, /aria-pressed="true"/);
   assert.doesNotMatch(html, /data-crm-assist="polish" data-crm-target="customer-summary"/);
   assert.match(html, /5시간 대기/);
@@ -175,14 +175,17 @@ test('ops-research unifies admin ops health and research hub while blocking non-
   assert.match(researchHtml, /data-hosted="trends"/);
 });
 
-test('member-organization renders 2026-12-07 brand names, absence badge, and 4-tab admin side sheet with handoff/restore', () => {
+test('member-organization renders the seven departments (2026-12-15), absence badge, and 4-tab admin side sheet with handoff/restore', () => {
   const { context, modals } = makeBaseContext();
   context.state.tab = 'members';
   vm.runInContext(readPublic('member-organization.js'), context);
   const pageHtml = vm.runInContext('organizationPage()', context);
-  assert.match(pageHtml, /아카데미/);
-  assert.match(pageHtml, /엔터 마케팅/);
-  assert.match(pageHtml, /라이프/);
+  for (const department of ['STUDIOS', 'PULSE', 'LIFE', 'EXPERIENCE', 'PRODUCTS', 'LABS', 'ACADEMY']) assert.match(pageHtml, new RegExp(`data-department="${department}"`));
+  assert.match(pageHtml, /title="SYNK SHIFT ACADEMY"/);
+  // 부서 칸이 없는 옛 응답도 회사 권한에서 처음 값을 채운다(PATH는 LIFE, PULSE와 SHIFT를 겸하면 PULSE)
+  assert.match(pageHtml, /data-id="staff-2" data-co="LIFE"/);
+  assert.match(pageHtml, /data-id="admin-1" data-co="PULSE"/);
+  assert.doesNotMatch(pageHtml, /아카데미|엔터 마케팅|라이프|>SHIFT<|>PATH</);
   assert.match(pageHtml, /부재 중 \(대리 대표\)/);
 
   // Open side sheet on absent member -> 4 tabs + active handoff tab
@@ -198,6 +201,124 @@ test('member-organization renders 2026-12-07 brand names, absence badge, and 4-t
   const activeSheet = modals.at(-1);
   assert.match(activeSheet.body, /data-org-handoff-form/);
   assert.match(activeSheet.body, /부재 설정 및 담당 일괄 인계/);
+});
+
+// 회사 권한이 없어 부서가 빈 직원의 업무 역할만 적어도 빈 부서가 함께 가면 「부서 없음」을 고른 것이 되어, 나중에 권한을 줘도 처음 값이 채워지지 않았다
+test('saving only the job of a person whose department nobody has picked leaves the department unpicked (2026-12-15)', async () => {
+  const save = async (value, base) => {
+    const { context, listeners, apiCalls } = makeBaseContext({ FormData: class { constructor(form) { this.form = form; } get(key) { return this.form.values[key]; } }, onApi: () => ({ organization: { department: value, departmentChosen: true, revision: 'r2' } }) });
+    vm.runInContext(readPublic('member-organization.js'), context);
+    const parts = { '[type="submit"]': { disabled: false }, '.form-error': { textContent: '' } };
+    const form = { values: { department: value, jobTitle: '유학 상담', responsibilities: '' }, dataset: { id: 'staff-2' }, isConnected: true, elements: Object.assign([], { namedItem: name => (name === 'department' ? {} : null) }), querySelector: selector => parts[selector] || null, _organizationBase: { ...base, jobTitle: '', responsibilities: '', revision: null }, _organizationRevision: null, _organizationAuth: context.companyAuthSnapshot() };
+    for (const listener of listeners.submit) await listener({ target: { closest: selector => (selector === '[data-org-form]' ? form : null) }, preventDefault() {} });
+    const call = apiCalls.find(entry => entry.path === '/api/members/staff-2/organization');
+    assert.ok(call, parts['.form-error'].textContent || '저장 요청이 나간다');
+    assert.equal(call.body.jobTitle, '유학 상담');
+    return Object.hasOwn(call.body, 'department') ? call.body.department : undefined;
+  };
+  assert.equal(await save('', { department: '', departmentChosen: false }), undefined, '고르지 않은 빈 부서는 보내지 않는다');
+  assert.equal(await save('LIFE', { department: '', departmentChosen: false }), 'LIFE', '고르면 보낸다');
+  assert.equal(await save('LIFE', { department: 'LIFE', departmentChosen: false }), 'LIFE', '채워진 값은 안내대로 저장하면 정해진다');
+  assert.equal(await save('', { department: 'LIFE', departmentChosen: false }), '', '채워진 값을 「부서 없음」으로 바꾸면 그것도 고른 것이다');
+  assert.equal(await save('', { department: '', departmentChosen: true }), '', '이미 고른 「부서 없음」은 그대로');
+
+  const { context, modals } = makeBaseContext();
+  vm.runInContext(readPublic('member-organization.js'), context);
+  const sheet = organization => { context.state.data.members[1].organization = organization; vm.runInContext('organizationDetail("staff-2", { tab: "work" })', context); return modals.at(-1).body; };
+  assert.match(sheet({ brands: [] }), /id="org-dept-note">아직 부서를 고르지 않았어요\. 회사 권한을 주면 그에 맞는 부서로 채워져요\.</);
+  assert.match(sheet({ brands: ['PATH'] }), /id="org-dept-note">아직 부서를 고르지 않아 회사 권한에서 채운 값이에요\. 저장하면 이 부서로 정해져요\.</);
+  assert.doesNotMatch(sheet({ brands: ['PATH'], department: '', departmentChosen: true }), /org-dept-note/);
+  context.state.tab = 'members';
+  vm.runInContext('organizationPage(); organizationView.query = "없는 사람"', context);
+  assert.match(vm.runInContext('organizationPage()', context), /이 조건에 맞는 직원이 없어요<\/h3><p>검색어나 부서, 이용 상태를 바꿔 보세요\.</);
+});
+
+// 업무 정보 창을 연 동안 벽은 잠겨 있어(inert) 바퀴를 투명한 바탕이 받는다. 새 틀에서는 본문 칸이 구르는데 창 전체를 굴리려 해서 벽이 멈춰 있고 고른 사원증도 화면 밖에 남았다
+test('while the work-information sheet is open the wheel and a finger still roll the wall, and the picked badge comes into view (2026-12-15)', () => {
+  const main = { id: 'main', scrollTop: 300, scrollHeight: 3000, clientHeight: 800, calls: [], scrollTo(to) { this.calls.push(to); }, scrollBy(by) { this.calls.push(by); }, getBoundingClientRect: () => ({ top: 41, bottom: 841 }) };
+  const heading = { getBoundingClientRect: () => ({ bottom: 89 }) }, picked = { getBoundingClientRect: () => picked.box };
+  const wide = { value: true }, calm = { value: false }, clock = { now: 1000 };
+  const base = makeBaseContext({
+    matchMedia: query => ({ matches: query.includes('min-width') ? wide.value : query.includes('reduced-motion') ? calm.value : false }),
+    getComputedStyle: () => ({ overflowY: 'auto' }), performance: { now: () => clock.now }
+  });
+  const { context, listeners } = base;
+  context.document.getElementById = id => (id === 'main' ? main : null);
+  context.document.querySelector = selector => (selector.includes('.org-tag[data-picked]') ? picked : selector.includes('.org-heading') ? heading : null);
+  Object.assign(context.window, { innerHeight: 900, matchMedia: context.matchMedia, scrollBy: () => assert.fail('창 전체가 아니라 본문 칸을 굴린다') });
+  vm.runInContext(readPublic('member-organization.js'), context);
+  const under = { classList: { contains: name => name === 'org-sheet-backdrop' } }, inside = { classList: { contains: () => false } };
+  const fire = (type, event) => { for (const listener of listeners[type]) listener({ target: under, ...event }); };
+
+  fire('wheel', { deltaY: 12 }); assert.equal(main.scrollTop, 312, '트랙패드의 잔걸음은 그대로 따라간다');
+  fire('wheel', { deltaY: 100 }); assert.equal(main.calls.at(-1).top, 412); assert.equal(main.calls.at(-1).behavior, 'smooth');
+  clock.now += 100; fire('wheel', { deltaY: 100 }); assert.equal(main.calls.at(-1).top, 512, '이어 굴리면 앞 칸이 가려던 자리에서 잇는다');
+  clock.now += 100; fire('wheel', { deltaY: 9000 }); assert.equal(main.calls.at(-1).top, 2200, '벽 끝을 넘지 않는다');
+  clock.now += 1000; fire('wheel', { deltaY: 3, deltaMode: 1 }); assert.equal(main.calls.at(-1).top, 360, '줄 단위 바퀴는 한 줄 16px');
+  const count = main.calls.length;
+  fire('wheel', { deltaY: 100, ctrlKey: true }); fire('wheel', { deltaY: 0, deltaX: 80 }); fire('wheel', { deltaY: 100, target: inside });
+  assert.equal(main.calls.length, count, '확대와 가로 굴림, 창 안의 바퀴는 벽을 움직이지 않는다');
+  calm.value = true; fire('wheel', { deltaY: 100 }); assert.equal(main.calls.length, count); assert.equal(main.scrollTop, 412, '움직임 줄이기에서는 바로 옮긴다'); calm.value = false;
+  fire('touchstart', { touches: [{ clientY: 500 }] }); fire('touchmove', { touches: [{ clientY: 460 }] }); assert.equal(main.scrollTop, 452, '손가락으로 끈 만큼 구른다');
+  fire('touchstart', { touches: [{ clientY: 500 }, { clientY: 520 }] }); fire('touchmove', { touches: [{ clientY: 400 }, { clientY: 620 }] }); assert.equal(main.scrollTop, 452, '두 손가락 확대는 건드리지 않는다');
+  wide.value = false; fire('wheel', { deltaY: 100 }); assert.equal(main.calls.length, count, '휴대폰에서는 바탕이 벽을 굴리지 않는다'); wide.value = true;
+
+  const reveal = box => { picked.box = box; main.calls.length = 0; vm.runInContext('organizationRevealPicked()', context); return main.calls.at(-1)?.top ?? 0; };
+  assert.equal(reveal({ top: 200, bottom: 500 }), 0, '이미 보이면 그대로 둔다');
+  assert.equal(reveal({ top: 700, bottom: 1000 }), 183, '아래로 밀렸으면 그 줄까지만 내린다');
+  assert.equal(reveal({ top: 60, bottom: 360 }), -45, '붙박이 제목줄에 가렸으면 그 아래로 내린다');
+});
+
+test('screens print the department name, not the saved company code, wherever a code reaches the page (2026-12-15)', () => {
+  // 값(data-*, value)과 거르기 키는 코드 그대로 두고, 사람이 읽는 글 자리에 코드가 그대로 나가면 걸린다
+  const rawText = /(?:[>`]|<\/i>)\$\{(?:escape\(|ssEsc\(|mmEsc\()?(?:item|row|m|mb|g|a|company)(?:\.(?:company|brand))(?: \|\| '')?\)?\}/;
+  const rawList = /\.map\((\w+)=>\1\.company\)\.join\(|companies \|\| \[\]\)\.join\(/;
+  const gluedText = /['"`]\s*\+\s*\(?\s*(?!form\b)\w+\??\.(?:company|brand)\b/;
+  const oldWord = /(?<!===)[>'"`](?:LAB|SHIFT|PATH) [가-힣]/;
+  for (const name of ['admin-hub.js', 'admin-workspace.js', 'client-projects.js', 'creative-research.js', 'crm-hub.js', 'marin-home.js', 'marketing-map.js', 'member-organization.js', 'social-simple.js', 'workspace-access.js', 'workspace.js']) {
+    const source = readPublic(name).split('\n').filter(line => !line.trimStart().startsWith('//')).join('\n');
+    assert.doesNotMatch(source, rawText, `${name}: 글 자리에 회사 코드`);
+    assert.doesNotMatch(source, rawList, `${name}: 이어 붙인 회사 코드`);
+    assert.doesNotMatch(source, gluedText, `${name}: 글에 더해 붙인 회사 코드`);
+    assert.doesNotMatch(source, /SHIFT와 PATH|\$\{company\} 책임자/, `${name}: 옛 부서 이름`);
+    // PATH 상담함과 그 할 일 이름은 LIFE 부서의 앱 이름이라 그대로 둔다(서버 path-cases.mjs와 같은 글)
+    assert.doesNotMatch(source.replace(/PATH (?:상담 할 일|상담 끝내기 확인|상담 답하기|급함 상담|상담함)/g, ''), oldWord, `${name}: 글 첫머리의 옛 부서 이름`);
+  }
+  assert.match(`<b>${'${'}escape(row.company)}</b>`, rawText, '이 잣대가 고치기 전 꼴을 잡는지');
+  assert.match('row.memberships.map(item=>item.company).join(", ")', rawList);
+  assert.match("'아직 해 보지 않은 제안 · '+(application.brand||'SYNK')+': '", gluedText);
+  assert.match("isPath?'PATH 상담·정착 지원':'SHIFT 강의'", oldWord);
+  // 문장 한가운데의 옛 이름: 한글에 붙은 LAB, SHIFT, PATH. 온전한 서비스 이름(SYNK LAB), 앱 이름(PATH 상담함), 서재 이름, 이름표의 코드 열쇠, 자료 비교값은 뺀다
+  const oldNames = source => {
+    const body = source.split('\n').filter(line => !/^\s*(?:\/\/|\*|\/\*)/.test(line)).join('\n')
+      .replace(/\/\*.*?\*\//g, '').replace(/(?<![:"'`])\/\/\s.*$/gm, '')
+      .replace(/SYNK (?:SHIFT|LAB|PATH)|서재 PATH|===\s*'PATH 상담'|PATH (?:상담 할 일|상담 끝내기 확인|상담 답하기|급함 상담|상담함)/g, '')
+      .replace(/\b(?:LAB|SHIFT|PATH):/g, '');
+    return [...body.matchAll(/(?<![A-Za-z_@./-])(?:LAB|SHIFT|PATH)(?![A-Za-z_/-])/g)]
+      .filter(m => /[가-힣]/.test(body.slice(Math.max(0, m.index - 2), m.index) + body.slice(m.index + m[0].length, m.index + m[0].length + 3)))
+      .map(m => body.slice(Math.max(0, m.index - 30), m.index + 30));
+  };
+  for (const name of ['admin-hub.js', 'admin-workspace.js', 'client-projects.js', 'creative-research.js', 'crm-hub.js', 'marin-home.js', 'marketing-map.js', 'member-organization.js', 'social-simple.js', 'staff-stories.js', 'students-view.js', 'workspace-access.js', 'workspace.js']) assert.deepEqual(oldNames(readPublic(name)), [], `${name}: 문장 속 옛 부서 이름`);
+  for (const name of ['admin-workspace.mjs', 'member-organization.mjs', 'workspace-access.mjs', 'workspace-ops.mjs']) assert.deepEqual(oldNames(readFileSync(new URL(`./${name}`, import.meta.url), 'utf8')), [], `${name}: 문장 속 옛 부서 이름`);
+  assert.equal(oldNames("note:'본 LAB 계정은 아래 LAB 목록에 따로 있고'").length, 2, '이 잣대가 고치기 전 꼴을 잡는지');
+  assert.equal(oldNames("const A={LAB:'한국어 수업',PATH:'LIFE'};// LAB 교육\nt('SYNK LAB 반')").length, 0);
+  const catalog = JSON.parse(readFileSync(new URL('./content-catalog.json', import.meta.url), 'utf8'));
+  for (const series of catalog.series) assert.doesNotMatch(series.name, /^(LAB|SHIFT|PATH)\b/, `시리즈 이름: ${series.id}`);
+});
+
+// 메뉴 이름만 ACADEMY, LIFE로 바꾸면 shift, 라이프, 아카데미를 치던 사람은 빈 결과를 본다(2026-12-15 부서 이름)
+test('the command window still opens the renamed menus by their old names and Korean readings', () => {
+  const { context } = makeBaseContext({ workspaceAvailableTabs: () => [['path', 'LIFE 유학 상담'], ['lectures', 'ACADEMY AI 강의'], ['social', 'SNS']], workspaceNavDisplayLabel: (id, label) => label, workspaceUtilityTabs: () => [] });
+  const source = readPublic('workspace-command.js');
+  vm.runInContext(source, context);
+  const ids = query => [...vm.runInContext(`wscmdLocalMenus(${JSON.stringify(query)})`, context)].map(menu => menu.id);
+  for (const [query, id] of [['shift', 'lectures'], ['시프트', 'lectures'], ['아카데미', 'lectures'], ['academy', 'lectures'], ['path', 'path'], ['패스', 'path'], ['라이프', 'path'], ['life', 'path'], ['유학', 'path']]) assert.deepEqual(ids(query), [id], query);
+  // 예비로 남은 app.js의 빠른 검색도 같은 말로 찾는다
+  const app = readPublic('app.js');
+  for (const id of ['path', 'lectures']) {
+    const words = text => text.match(new RegExp(`\\b${id}: ?'([^']*)'`))[1].split(' ');
+    for (const word of words(source.slice(source.indexOf('const aliases =')))) assert.ok(words(app.slice(app.indexOf('const menuAliases='))).includes(word), `${id}: ${word}`);
+  }
 });
 
 test('maker-tools slims primary switch to core tools with collapsible auxiliary checks and moved-tool banner', () => {
@@ -654,4 +775,44 @@ test('GB3/GB4: 늦게 온 상세 응답은 바뀐 주소를 덮지 않고, 주�
   assert.deepEqual(replaced[0].s, { crmScroll: 42 }, 'history.state 보존');
   assert.equal(replaced[0].url.endsWith('#crm-notes'), true, '#해시 보존');
   assert.equal(new URLSearchParams(replaced[0].url.split('?')[1].split('#')[0]).get('customer'), canonicalKey);
+});
+test('못 불러온 고객 목록, 상세, 리마인더, 문의 표시는 다시 그려도 30초 동안 되묻지 않고 「다시 불러오기」는 바로 다시 받는다 (2026-12-15)', async () => {
+  let now = Date.parse('2026-12-15T12:00:00Z'), listFails = true;
+  class FakeDate extends Date { static now() { return now; } }
+  const { context, apiCalls, listeners } = makeBaseContext({
+    Date: FakeDate,
+    onApi: async path => {
+      if (path === '/api/crm/customers' && !listFails) return { items: [{ key: 'crm:a', displayName: '합성 고객' }] };
+      throw new Error('합성 연결 실패');
+    },
+  });
+  vm.runInContext(readPublic('crm-hub.js'), context);
+  // 앱처럼 그릴 때마다 crmHubEnsure를 부른다(app.js shell). 되풀이가 생겨도 시험이 멈추지 않게 200번에서 끊는다
+  context.render = () => { context.renders = (context.renders || 0) + 1; if (context.renders < 200) context.crmHubEnsure(); };
+  const settle = async () => { for (let i = 0; i < 20; i++) await new Promise(resolve => setImmediate(resolve)); };
+  const count = path => apiCalls.filter(call => call.path === path).length;
+  context.crmHubEnsure();
+  await settle();
+  assert.equal(count('/api/crm/customers'), 1, 'a failed list is asked once, not on every render');
+  assert.equal(count('/api/crm/reminders'), 1, 'failed reminders are asked once');
+  context.render(); context.render(); await settle();
+  assert.equal(count('/api/crm/customers'), 1);
+  assert.equal(count('/api/crm/reminders'), 1);
+  now += 31000; context.render(); await settle();
+  assert.equal(count('/api/crm/customers'), 2, 'after the rest it asks again by itself');
+  assert.equal(count('/api/crm/reminders'), 2);
+  // 쉬는 중이어도 단추는 바로 다시 받는다. 목록이 오면 고른 고객의 상세를 묻고, 상세가 실패해도 그리기마다 되묻지 않는다
+  listFails = false;
+  const button = { hasAttribute: name => name === 'data-crm-action', dataset: { crmAction: 'reload-customers' }, matches: () => false, closest: () => null };
+  for (const listener of listeners.click) await listener({ target: { closest: () => button }, preventDefault() {} });
+  await settle();
+  assert.equal(count('/api/crm/customers'), 3, 'the reload button does not wait for the rest');
+  assert.equal(count('/api/crm/customers/crm%3Aa'), 1, 'the picked customer is asked once');
+  context.render(); context.render(); await settle();
+  assert.equal(count('/api/crm/customers/crm%3Aa'), 1, 'a failed detail is not asked again on every render');
+  // 문의 표시는 받는 중에도, 실패한 뒤에도 그리기마다 묻지 않는다
+  context.location = new URL('http://localhost:4191/?tab=crm&section=inquiries');
+  context.render(); await settle(); context.render(); context.render(); await settle();
+  assert.equal(count('/api/crm/inquiry-meta'), 1, 'inquiry marks are asked once while failing');
+  assert.ok(context.renders < 200, 'renders settle instead of looping');
 });

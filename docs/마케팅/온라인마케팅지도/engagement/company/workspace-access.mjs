@@ -1,9 +1,11 @@
 // Company membership selects tools; existing record-level ACLs still apply.
+// 회사 id는 지난 기록과 접근 권한을 잇는 키라 그대로 두고, name은 그 권한이 여는 일을 두 사업부 일곱 부서 이름으로 적는다
+// (2026-12-15 유호님 「응, 바꿔줘」, docs/오리진/조직과_홈페이지_20261213.md). 화면 public/workspace-access.js의 WA_ORG_LABELS와 같은 글이다.
 export const WORKSPACE_COMPANIES = Object.freeze([
-  {id:'LAB',name:'SYNK LAB',roles:[['teacher','교사'],['operations','운영 담당'],['principal','원장']],features:['teaching']},
-  {id:'PATH',name:'SYNK PATH',roles:[['counselor','상담 담당'],['operations','운영 담당'],['manager','정착·상담 책임자']],features:['path']},
-  {id:'SHIFT',name:'SYNK SHIFT',roles:[['instructor','강사'],['automation','자동화 담당'],['manager','강의·사업 책임자']],features:['lectures']},
-  {id:'PULSE',name:'SYNK PULSE',roles:[['producer','제작 담당'],['casting','캐스팅 담당'],['manager','제작 책임자']],features:['production','clients']}
+  {id:'LAB',name:'한국어 수업 (보관)',roles:[['teacher','교사'],['operations','운영 담당'],['principal','원장']],features:['teaching']},
+  {id:'PATH',name:'LIFE (유학 상담)',roles:[['counselor','상담 담당'],['operations','운영 담당'],['manager','정착·상담 책임자']],features:['path']},
+  {id:'SHIFT',name:'ACADEMY (AI 강의)',roles:[['instructor','강사'],['automation','자동화 담당'],['manager','강의·사업 책임자']],features:['lectures']},
+  {id:'PULSE',name:'PULSE (광고 제작)',roles:[['producer','제작 담당'],['casting','캐스팅 담당'],['manager','제작 책임자']],features:['production','clients']}
 ]);
 export const WORKSPACE_DUTIES = Object.freeze([
   {id:'social',label:'SNS·마케팅',features:['social','production','pages']},
@@ -75,6 +77,6 @@ export function workspaceRouteFeature(path){
 }
 export const WORKSPACE_MENU_CLASSIFICATION=Object.freeze([
   {group:'common',label:'전사 공통',menus:['오늘 할 일','메신저·통화·공유 파일','내 업무 카드','회사 안내']},
-  {group:'company',label:'회사별',menus:['LAB 수업 — 원장·교사','PATH 상담·정착 업무','SHIFT 강의 — 책임자·강사','PULSE 제작실·고객 관리']},
+  {group:'company',label:'회사별',menus:['한국어 수업 (보관), 원장과 교사','LIFE 유학 상담과 정착 업무','ACADEMY AI 강의, 책임자와 강사','PULSE 제작실과 고객 관리']},
   {group:'duty',label:'담당자 전용',menus:['SNS·마케팅','콘텐츠 제작','제작 고객 관리','페이지 관리','체험 의견 확인','팀·크루 관리 — 관리자·팀장','회사 설정·문의 접수 — 관리자']}
 ]);

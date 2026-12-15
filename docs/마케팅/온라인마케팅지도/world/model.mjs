@@ -22,11 +22,12 @@ export function byRegion(a, b) {
   return (ra.order - rb.order) || (ra.rank - rb.rank) || String(a.name).localeCompare(String(b.name), 'ko');
 }
 
+// 화면 이름은 2026-12-15 두 사업부 일곱 부서를 따른다(한국어 숏폼 LAB은 STUDIOS, SHIFT는 SYNK SHIFT, 유학 PATH는 LIFE). brand 코드와 원장 키는 그대로다
 const BRAND_LABEL = {
-  LAB: { name: 'LAB', what: '한국어 학습', color: 'lab' },
+  LAB: { name: 'STUDIOS', what: '한국어 학습', color: 'lab' },
   PULSE: { name: 'PULSE', what: 'AI 광고 · 영상 제작 · 콘텐츠 IP', color: 'pulse' },
-  SHIFT: { name: 'SHIFT', what: 'AI 교육 · 업무 자동화', color: 'shift' },
-  PATH: { name: 'PATH', what: '한국 유학 · 취업 · 정착', color: 'path' }
+  SHIFT: { name: 'SYNK SHIFT', what: 'AI 교육 · 업무 자동화', color: 'shift' },
+  PATH: { name: 'LIFE', what: '한국 유학 · 취업 · 정착', color: 'path' }
 };
 
 function accountOf(row, fallbackState) {
@@ -175,7 +176,7 @@ function buildBusiness(data, business, names) {
   const assigned = new Set(countries.flatMap(c => c.accounts.map(a => a.id)));
   const shared = rows.filter(row => !assigned.has(row.id)).map(row => accountOf(row));
   if (business === 'PATH') shared.push(...(data.queries?.channels?.rows || []).filter(row => row.secondaryBusinesses?.includes('PATH') && SECURED.has(row.accountStatus)).map(row => ({ ...accountOf(row), shared: true })));
-  return finish(business, countries.sort(byRegion), shared, business === 'PATH' ? '독립 SNS 계정은 만들지 않는 기존 방침. LAB·회사 공통 계정의 유학·취업·정착 연계 계획이며 별도 개설·게시 실적이 아닙니다.' : '국가를 특정하지 않은 계정은 공통 계정으로 표시합니다.');
+  return finish(business, countries.sort(byRegion), shared, business === 'PATH' ? '독립 SNS 계정은 만들지 않는 기존 방침. STUDIOS와 회사 공통 계정의 유학·취업·정착 연계 계획이며 별도 개설·게시 실적이 아닙니다.' : '국가를 특정하지 않은 계정은 공통 계정으로 표시합니다.');
 }
 
 function buildAll(data) {
@@ -190,15 +191,15 @@ function buildAll(data) {
 // 머리 문장 — 지도 색(active)은 그 나라에 계정을 확보했다는 뜻이지, 매일 게시하고 있다는 증거가 아니다(11-13). 게시 여부는 계정의 게시 기록에서 본다.
 export function headline(view) {
   const { active, target } = view.summary;
-  const josa = view.brand === 'LAB' ? '은' : '는';
+  const josa = '는'; // STUDIOS, PULSE 모두 받침 없이 읽는다
   if (view.brand === 'LAB') {
     return {
-      first: `LAB${josa} ${active}개국에`,
+      first: `STUDIOS${josa} ${active}개국에`,
       second: target ? `한국어 학습 계정이 있고, ${target}개국을 준비해요.` : '한국어 학습 계정을 확보했어요.'
     };
   }
-  if (view.brand === 'PATH') return { first: 'PATH는 LAB·공통 계정과 연계해요.', second: '독립 SNS 계정은 아직 없어요.' };
-  if (view.brand === 'SHIFT') return { first: 'SHIFT는 AI 교육과 업무 자동화를 다뤄요.', second: `확보 계정 ${view.summary.secured}개 · 국가 공통 계정 포함` };
+  if (view.brand === 'PATH') return { first: 'LIFE는 STUDIOS 계정과 회사 공통 계정을 함께 쓸 계획이에요.', second: '독립 SNS 계정은 아직 없어요.' };
+  if (view.brand === 'SHIFT') return { first: 'SYNK SHIFT는 AI 교육과 업무 자동화를 다뤄요.', second: `확보 계정 ${view.summary.secured}개, 국가 공통 계정 포함` };
   const home = view.countries.filter(c => c.status === 'active').map(c => c.name);
   return {
     first: active === 1 ? `PULSE${josa} ${home[0]}에 계정이 있고` : `PULSE${josa} ${active}개국에 계정이 있고`,

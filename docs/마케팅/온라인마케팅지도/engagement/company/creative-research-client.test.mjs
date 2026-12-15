@@ -270,7 +270,7 @@ const research=(overrides={})=>({summary:'듣고 행동하는 짧은 사례의 �
 
 test('research cards and details separate observed records from proposals and keep the older analysis timestamp visible',()=>{
   const f=fixture();f.context.entry=row({source:'instagram',kind:'reel',checkedAt:'2026-10-09T09:00:00.000Z',researchCheckedAt:'2026-10-08T09:00:00.000Z',research:research(),provenance:'research-report',provenanceDetails:{provider:'gemini-spark'}});f.cr.data={entries:[f.context.entry]};
-  const card=f.evaluate('crCard(entry)');assert.match(card,/브랜드 · LAB/);assert.match(card,/먼저 검토 · 보고서 제안/);assert.match(card,/볼 이유/);assert.match(card,/왜 지금/);assert.ok(card.includes('조사 확인 · '+f.evaluate('crTime(entry.researchCheckedAt)')));assert.ok(card.includes(' · 확인 '+f.evaluate('crTime(entry.checkedAt)')));assert.match(card,/>원문<\/a>/);
+  const card=f.evaluate('crCard(entry)');assert.match(card,/브랜드 · STUDIOS/,'자료 값 LAB은 새 부서 이름으로 보인다(2026-12-15 부서 이름)');assert.match(card,/먼저 검토 · 보고서 제안/);assert.match(card,/볼 이유/);assert.match(card,/왜 지금/);assert.ok(card.includes('조사 확인 · '+f.evaluate('crTime(entry.researchCheckedAt)')));assert.ok(card.includes(' · 확인 '+f.evaluate('crTime(entry.checkedAt)')));assert.match(card,/>원문<\/a>/);
   f.evaluate('crDetail("one")');const html=f.modals.at(-1).html;assert.match(html,/조사에서 본 것/);assert.match(html,/원문을 읽음/);assert.match(html,/아직 해 보지 않은 제안이에요/);assert.match(html,/0초 훅/);assert.match(html,/시청자가 할 일/);assert.match(html,/바로 얻는 것/);assert.match(html,/맞춤 도구/);assert.match(html,/72시간 판정/);assert.match(html,/data-application="0"/);assert.ok(html.includes(f.evaluate('crTime(entry.researchCheckedAt)')));
 });
 
@@ -278,6 +278,14 @@ test('all research text is escaped and unsafe evidence links cannot execute',()=
   const f=fixture();f.context.entry=row({research:research({summary:'<img src=x onerror=boom>',whyNow:'</p><script>boom</script>',viewerReason:'<svg onload=boom>',brands:['<img src=x>'],observedFacts:[{text:'<script>boom</script>',sourceUrl:'javascript:boom'}],limitations:'<iframe src=boom>',applications:[{brand:'<svg>',idea:'<img src=x onerror=boom>',zeroSecondHook:'<script>',action:'<svg>',reward:'<img>',personalizationTool:'<iframe>',validation72h:'<script>'}]})});
   const card=f.evaluate('crCard(entry)'),detail=f.evaluate('crResearchDetail(entry)');for(const html of [card,detail]){assert.ok(!html.includes('<img'));assert.ok(!html.includes('<script>'));assert.ok(!html.includes('<svg>'));assert.ok(!html.includes('href="javascript:'));assert.match(html,/&lt;/);}
   f.cr.data={entries:[f.context.entry]};assert.ok(!f.evaluate('crPanel()').includes('<option value="<img'));
+});
+
+// 카드에는 STUDIOS로 보이는데 코드 LAB으로만 찾아지면 「조건에 맞는 자료가 없어요」가 뜬다(2026-12-15 부서 이름, 검수 A1과 A2)
+test('a brand is found by the name on its card as well as by its saved code, and the plan keeps the shown name',()=>{
+  const f=fixture();f.cr.data={entries:[['lab','LAB','STUDIOS'],['shift','SHIFT','SYNK SHIFT'],['path','PATH','LIFE']].map(([id,brand])=>row({id,source:'instagram',kind:'reel',title:'자료 '+id,region:'KR',actualRegions:[],research:research({brands:[brand],applications:[{...research().applications[0],brand}]})}))};f.cr.source='instagram';
+  for(const [query,id] of [['studios','lab'],['SYNK SHIFT','shift'],['life','path'],['lab','lab'],['PATH','path']]){f.cr.query=query;const html=f.evaluate('crPanel()');for(const other of ['lab','shift','path'])assert.equal(html.includes('<h3>자료 '+other+'</h3>'),other===id,`${query} → ${other}`);}
+  f.context.entry=f.cr.data.entries[0];assert.ok(f.evaluate('crResearchProof(entry)').some(line=>line.startsWith('아직 해 보지 않은 제안 · STUDIOS: ')));
+  f.context.entry={...f.context.entry,research:research({applications:[{...research().applications[0],brand:''}]})};assert.ok(f.evaluate('crResearchProof(entry)').some(line=>line.startsWith('아직 해 보지 않은 제안 · SYNK: ')),'이름이 없으면 회사 이름');
 });
 
 test('brand and review priority filters intersect with platform, country and searches in the deep report',()=>{
@@ -288,7 +296,7 @@ test('brand and review priority filters intersect with platform, country and sea
     row({id:'us',source:'instagram',kind:'reel',title:'다른 국가',region:'US',actualRegions:[],research:research()})
   ]};f.cr.source='instagram';f.cr.region='KR';f.cr.brand='LAB';f.cr.priority='high';f.cr.query='특별한 질문';let html=f.evaluate('crPanel()');assert.match(html,/<h3>LAB 일치<\/h3>/);for(const title of ['다른 브랜드','지켜볼 자료','다른 국가'])assert.ok(!html.includes('<h3>'+title+'</h3>'));
   assert.match(html,/data-cr-brand/);assert.match(html,/<label>검토 순서<select data-cr-priority/);f.cr.priority='watch';f.cr.query='';html=f.evaluate('crPanel()');assert.match(html,/<h3>지켜볼 자료<\/h3>/);assert.ok(!html.includes('<h3>LAB 일치</h3>'));
-  f.cr.data.entries=[];html=f.evaluate('crPanel()');assert.equal(f.cr.brand,'LAB');assert.equal(f.cr.priority,'watch');assert.equal(f.cr.region,'KR');assert.match(html,/<option value="LAB" selected>/);assert.match(html,/<option value="watch" selected>/);assert.match(html,/<option value="KR" selected>/);
+  f.cr.data.entries=[];html=f.evaluate('crPanel()');assert.equal(f.cr.brand,'LAB');assert.equal(f.cr.priority,'watch');assert.equal(f.cr.region,'KR');assert.match(html,/<option value="LAB" selected>STUDIOS<\/option>/,'고르기 값은 그대로, 글만 새 이름');assert.match(html,/<option value="watch" selected>/);assert.match(html,/<option value="KR" selected>/);
 });
 
 test('a chosen application prepares a bounded usable plan and keeps proposals and observation limits explicit',async()=>{

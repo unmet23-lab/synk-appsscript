@@ -87,7 +87,9 @@ function wscmdQuickActions() {
 function wscmdLocalMenus(q) {
   const lower = q.trim().toLowerCase();
   const aliases = {
-    path: 'path 상담 정착 유학',
+    // 메뉴 이름이 부서 이름으로 바뀐 뒤에도 손에 익은 옛 이름과 한글 발음으로 찾아지게 한다(2026-12-15 부서 이름)
+    path: 'path 패스 라이프 상담 정착 유학',
+    lectures: 'shift 시프트 아카데미 강의 특강',
     members: '사람 조직 직원',
     crm: '고객 고객관리 통합함 문의 유학 상담 프로젝트 학생',
     research: '수집함 공유한 게시물 수집 자료 오늘 트렌드 팁 공모전',

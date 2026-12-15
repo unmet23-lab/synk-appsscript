@@ -260,16 +260,17 @@ function staffStoriesHomeHtml(){
 // 수는 받은편지함과 같은 자료 한 벌로 센다. 모든 「내 차례」 항목은 방 하나에 들어가므로 방 수의 합 = 받은편지함 전체 수다.
 // 무리마다 권한(waFeature · isAdmin · 모듈 유무)을 먼저 보고, 권한 없는 API는 부르지 않는다. 403은 무리를 숨기고, 5xx · 통신 실패는 「못 불러왔어요 · 다시」.
 // SNS 게시물 검토는 AI가 검토 링크로 확인하는 일이라 「알아 둘 것 · AI가 확인 중」에 두고 내 차례 수에서 뺀다(설계 12절).
-const WS_COMPANY_NAMES={LAB:'아카데미',SHIFT:'SHIFT',PULSE:'엔터 마케팅',PATH:'라이프'};
+// 방과 묶음 이름은 2026-12-15부터 두 사업부 일곱 부서를 따른다(회사 코드 co는 그대로)
+const WS_COMPANY_NAMES={LAB:'한국어 수업',SHIFT:'ACADEMY',PULSE:'PULSE',PATH:'LIFE'};
 const WS_ROOMS=[
-  {id:'lab',name:'아카데미 한국어 교육',short:'아카데미',job:'아카데미',co:'LAB',alt:'아카데미 교육 공간'},
-  {id:'shift',name:'SHIFT AI 강의',short:'SHIFT',job:'SHIFT',co:'SHIFT',alt:'SHIFT 강의 및 솔리오 공간'},
-  {id:'pulse',name:'엔터 마케팅 광고 제작',short:'엔터 마케팅',job:'엔터 마케팅',co:'PULSE',alt:'엔터 마케팅 광고 제작 스튜디오'},
-  {id:'path',name:'라이프 유학 상담',short:'라이프 유학',job:'라이프 유학',co:'PATH',alt:'라이프 유학 정착 상담실'},
+  {id:'lab',name:'한국어 교육',short:'한국어',job:'한국어 교육',co:'LAB',alt:'한국어 교육 공간'},
+  {id:'shift',name:'ACADEMY AI 강의',short:'ACADEMY',job:'ACADEMY',co:'SHIFT',alt:'SYNK SHIFT의 AI 강의와 솔리오 공간'},
+  {id:'pulse',name:'PULSE 광고 제작',short:'PULSE',job:'PULSE',co:'PULSE',alt:'PULSE 광고 제작 스튜디오'},
+  {id:'path',name:'LIFE 유학 상담',short:'LIFE 유학',job:'LIFE 유학',co:'PATH',alt:'LIFE 유학 정착 상담실'},
   {id:'lounge',name:'라운지 메신저',short:'라운지',job:'메신저 라운지',co:'',alt:'라운지 메신저 대화 공간'},
   {id:'desk',name:'제작 책상 만들기',short:'제작 책상',job:'제작 책상',co:'',alt:'제작 책상 편집 공간'},
 ];
-const WS_GROUPS={crm:'고객 긴급 대기',tips:'공유한 게시물 시안',clients:'엔터 마케팅 고객 일',messenger:'메신저 내 할 일',schedule:'SHIFT 및 라이프 일정',sns:'SNS 게시물 검토'};
+const WS_GROUPS={crm:'고객 긴급 대기',tips:'공유한 게시물 시안',clients:'PULSE 고객 일',messenger:'메신저 내 할 일',schedule:'ACADEMY와 LIFE 일정',sns:'SNS 게시물 검토'};
 // 11-25 유호님 「흩어져서 보여주지말고 … 순위를 파악해서 원클릭으로 중요순서대로」(설계 13절): 무리 · 때 · 방으로 나누지 않고 한 줄로 세운다.
 const WS_TURN_GROUPS=['crm','tips','clients','messenger','schedule'];
 const WS_ROOM_GROUPS={lab:['crm','sns'],shift:['crm','schedule'],pulse:['crm','clients'],path:['crm','schedule'],lounge:['messenger'],desk:['crm','tips','sns']};
@@ -523,7 +524,7 @@ function wsRoomEnabled(room){
 // 선택 규칙: workspaceInbox.sel은 사용자 사건 처리기와 그 요청의 응답 안에서만 바뀐다(처음 고름 한 번만 예외). 그리기는 읽기만 한다.
 // 층 규칙: 위에 무언가 열려 있는지는 workspace.js의 wsLayerOpen() 하나로 본다.
 const WS_BANDS=['급한 일','답을 기다리는 사람','오늘 챙길 일','나머지'];
-const WS_NOTE_BANDS=[['tips','방금 고른 시안','공유 게시물 화면'],['schedule','다가오는 일정','SHIFT와 PATH 화면'],['sns','AI가 확인 중인 SNS','SNS 화면']];
+const WS_NOTE_BANDS=[['tips','방금 고른 시안','공유 게시물 화면'],['schedule','다가오는 일정','ACADEMY와 LIFE 화면'],['sns','AI가 확인 중인 SNS','SNS 화면']];
 const WS_NOTE_LIMIT=40;
 const WS_KEY_GROUP={crm:'crm',tip:'tips',client:'clients',chat:'messenger',work:'schedule',sns:'sns'};
 // 글쇠가 누르는 단추(과녁 규칙). 「다음 일」은 일의 동작이 아니라 Ctrl Enter가 누르지 않는다.
@@ -532,17 +533,17 @@ const WS_KEY_SKIP='#ws-inbox-dbar [data-action="ws-queue-skip"]';
 const WS_KEY_REPLY='#ws-inbox-detail-body .ws-dpad :is([data-action="ws-crm-copy"],[data-action="ws-chat-open"])';
 
 function wsSourceText(item){
-  if(item.kind==='crm')return item.crm?.kind==='inquiry'?'홈페이지 문의':item.crm?.kind==='path_case'?'라이프 유학 상담':'고객 리마인더';
+  if(item.kind==='crm')return item.crm?.kind==='inquiry'?'홈페이지 문의':item.crm?.kind==='path_case'?'LIFE 유학 상담':'고객 리마인더';
   if(item.kind==='tip')return '공유하신 게시물 시안';
   if(item.kind==='client')return '마케팅 고객 일';
   if(item.kind==='chat')return '메신저 할 일';
-  if(item.kind==='schedule')return item.row?.company==='PATH'?'라이프 정착 일정':'SHIFT 강의 일정';
+  if(item.kind==='schedule')return item.row?.company==='PATH'?'LIFE 정착 일정':'ACADEMY AI 강의 일정';
   return 'SNS 검토';
 }
 function wsSourceMark(item){return item.kind==='client'?workspaceCompanyMark('PULSE'):item.kind==='schedule'?workspaceCompanyMark(item.row?.company):item.kind==='sns'&&item.room==='lab'?workspaceCompanyMark('LAB'):'';}
 // 일의 종류 그림(여섯째 판): 홈페이지 문의는 창, 학생 상담은 학생, 다시 챙길 일과 일정은 달력, 영상 일은 화면과 재생 삼각
 function wsKindGlyph(item){if(item?.kind==='crm')return item.crm?.kind==='path_case'?'student':item.crm?.kind==='reminder'?'calendar':'web';return {tip:'tip',client:'film',chat:'chat',schedule:'calendar',sns:'sns'}[item?.kind]||'inbox';}
-// 사무실의 「아카데미」 방은 오프라인 한국어 교육 보관(12-12)으로 숨긴다. 그 방에 모이던 LAB 문의와 SNS 일은 전체 목록에 그대로 남는다.
+// 사무실의 「한국어 교육」 방은 오프라인 한국어 교육 보관(12-12)으로 숨긴다. 그 방에 모이던 LAB 문의와 SNS 일은 전체 목록에 그대로 남는다.
 function wsOfficeRooms(){return WS_ROOMS.filter(room=>!(room.id==='lab'&&typeof waEntryArchived==='function'&&waEntryArchived('teaching')));}
 function wsOfficeRoomKnown(room){return wsOfficeRooms().some(entry=>entry.id===room);}
 function wsOfficeRoom(){return wsOfficeRooms().some(room=>room.id===wsOffice.room)?wsOffice.room:'';}
@@ -619,7 +620,7 @@ function wsRowHover(item,{note=false,time='',late=false}={}){
   let second;
   if(item.kind==='crm'&&item.crm?.draftReply)second=button('reply','copy','답장 복사','R');
   else if(item.kind==='chat'&&item.task?.channelId)second=button('reply','chat','대화 열기','R');
-  else if(item.kind==='client'&&wsClientFirstAction(item)){const first=wsClientFirstAction(item);second=button('act','check',first.label||'처리','Ctrl Enter');}
+  else if(item.kind==='client'&&wsClientFirstAction(item)){const first=wsClientFirstAction(item);second=button('act','check',`${first.label||'처리'} 단추로 이동`);}
   else second=button('open','open','열기');
   // 끝의 보이지 않는 시간 글은 실제 시간 열과 같은 폭을 차지해 바로가기를 시간 바로 왼쪽에 세운다(workspace-client.css 「줄 바로가기의 짜임」)
   return `<span class="ws-rhov">${note?'':button('later','clock','나중에','H')}${second}<span class="ws-rh-ghost${late?' is-late':''}" aria-hidden="true">${escape(time)}</span></span>`;
@@ -902,7 +903,7 @@ function wsPropRows(item,model=null){
   if(item.kind==='tip'){const row=item.row||{};return [...head,['받은 곳','텔레그램'],['공유한 때',escape(item.time||'')],['대상',escape(row.target||'')]];}
   if(item.kind==='client'){const data=item.data||{};return [...head,['프로젝트',escape(data.projectTitle||'')],['고객',escape(data.customerName||'')],['단계',escape(data.statusLabel||'')],['기한',due(data.dueDate)],['내 몫',data.group==='review'?'검토':'담당']];}
   if(item.kind==='chat'){const task=item.task||{};return [...head,['맡긴 사람',wsPersonHtml(task.createdBy)],['담당',wsPersonHtml(task.assignee)],['검토',wsPersonHtml(task.reviewer)],['단계',escape(WS_STAGE[task.stage]||'')],['기한',due(task.dueDate)]];}
-  if(item.kind==='schedule'){const row=item.row||{};return [...head,['회사',row.company?`${workspaceCompanyMark(row.company)}<span>${escape(row.company)}</span>`:''],['날짜',row.date?due(row.date):'일정 미정']];}
+  if(item.kind==='schedule'){const row=item.row||{};return [...head,['부서',row.company?`${workspaceCompanyMark(row.company)}<span>${escape(WS_COMPANY_NAMES[row.company]||row.company)}</span>`:''],['날짜',row.date?due(row.date):'일정 미정']];}
   if(item.kind==='sns'){const review=item.review||{},plates=(review.plates||[]).map(plate=>`<span class="ws-plate"><span>${escape(typeof ssPfName==='function'?ssPfName(plate.platform):plate.platform)}</span> <span class="ws-mono">${escape(plate.handle||'')}</span></span>`).join('');return [...head,['나가는 때',`<span class="ws-mono">${escape(review.at||'')}</span>${item.late?' <span class="ws-tag is-warn">시각 지남</span>':''}`],['계정',plates]];}
   return head;
 }
@@ -964,6 +965,8 @@ function wsPropsHtml(item,{model=null,inline=false}={}){
 }
 // 관리자가 고객 문의에 사무실에서 바로 답장 메일을 보낼 수 있는지(솔리오 앱 의견과 시연 화면은 메일 주소가 없거나 보내지 않는다)
 function wsCrmInquiryId(c){const id=String(c?.id||'');return id.startsWith('crm-inq:')?id.slice(8):id;}
+// 답장 칸 머리와 보내기 확인 창이 같은 제목을 쓴다(Fable F5). 확인 창의 기본 제목 함수가 있으면 그것을 쓴다
+function wsCrmSubject(c){const label=String(c?.inquiryType||'').trim();return typeof crmInquiryReplySubject==='function'?crmInquiryReplySubject(label):`[SYNK] ${label||'문의'} 답변드립니다`;}
 function wsCrmCanSend(item){
   const c=item?.crm;
   return Boolean(c)&&c.kind==='inquiry'&&!String(item.title||'').startsWith('[솔리오]')&&!wsDemo()&&typeof state!=='undefined'&&state.user?.role==='admin'&&Boolean(wsCrmInquiryId(c));
@@ -988,14 +991,17 @@ function wsDetailBarHtml(item,model,key,rows){
 function wsDetailEmptyHtml(model,qd,rows){
   const notes=wsOfficeView()==='notes',room=wsOfficeRoom(),st=wsGroupsState(model,notes?wsOfficeNoteGroups(room):wsOfficeTurnGroups(room));
   const waiting=!notes&&workspaceInbox.firstPick&&wsO.armed&&(st.loading.length>0||qd.allowed&&qd.free&&!qd.got);
-  let title,lead='';
+  let title,lead='',quiet=false;
   if(waiting){title=st.loading.length?wsLoadingTitle(st.loading):'불러오는 중';lead=st.loading.length?wsWaitText(st.loading):'잠시만 기다려 주세요.';}
-  else if(rows.length){title='왼쪽에서 일을 고르세요';lead=st.loading.length?'아직 확인하는 묶음이 있습니다.':st.failed.length?'일부를 불러오지 못했습니다.':'';}
+  else if(rows.length){title='목록에서 일을 고르세요';lead=st.loading.length?'아직 확인하는 묶음이 있습니다.':st.failed.length?'일부를 불러오지 못했습니다.':'';}
   else{
     title=st.loading.length?wsLoadingTitle(st.loading):st.failed.length?'일부를 불러오지 못했습니다':notes?'알아 둘 것이 없습니다':room?'이 업무에는 지금 내 차례인 일이 없습니다':'지금 내 차례인 일이 없습니다';
     lead=st.loading.length?wsWaitText(st.loading):st.failed.length?'0개라는 뜻이 아닙니다. 목록 위에서 다시 읽기를 눌러 주세요.':'새 일이 오면 목록에 바로 올라옵니다.';
+    // 목록 칸이 같은 말을 하므로 자세히 칸에는 되풀이하지 않고, 칸 가운데에 조용한 한 줄만 둔다(메일 앱의 「고른 메시지 없음」 자리, 일곱째 다듬기)
+    quiet=!st.loading.length&&!st.failed.length;
+    if(quiet){title='고른 일이 없습니다';lead='';}
   }
-  return `<div class="ws-dempty"><h2 id="ws-detail-title" tabindex="-1">${escape(title)}</h2>${lead?`<span>${escape(lead)}</span>`:''}</div>`;
+  return `<div class="ws-dempty${quiet?' is-quiet':''}"><h2 id="ws-detail-title" tabindex="-1">${escape(title)}</h2>${lead?`<span>${escape(lead)}</span>`:''}</div>`;
 }
 // 고른 키가 모델에 없을 때: 그 키의 묶음 상태로 가른 글만 보인다. 어느 글에도 일의 동작 단추가 없어 Ctrl Enter, R, H가 아무것도 하지 않는다.
 function wsDetailGoneHtml(model,key,rows){
@@ -1036,7 +1042,8 @@ function wsDetailBodyHtml(item,model,{meta=true,props=''}={}){
     const c=item.crm||{},name=String(c.customerName||'').trim(),send=wsCrmCanSend(item),draft=String(c.draftReply||'');
     // 답장 칸(여섯째 판): 메일 작성기처럼 받는 사람과 제목을 한 줄 머리에 두고, AI가 준비한 초안을 그 자리에서 고쳐 쓴다. 고치면 「고친 초안」과 되돌리기가 보인다.
     // 관리자는 고객 문의에 바로 메일로 보내고(확인 창을 한 번 더 거친다), 그 밖에는 복사해 쓴다
-    const to=`<div class="v6-to"><span class="v6-to-r"><span class="v6-to-k">받는 사람</span><b>${escape(name)}</b>${c.email?`<span class="v6-to-a">${escape(c.email)}</span>`:''}</span><span class="v6-to-r"><span class="v6-to-k">제목</span><span class="v6-to-s">Re: ${escape(item.title)}</span></span>${draft?'<span class="v6-to-ai">AI 초안</span>':''}</div>`;
+    // 받는 사람과 제목 머리는 메일로 바로 보낼 수 있는 고객 문의에만 두고, 제목은 보내기 확인 창과 같은 글을 쓴다(Fable F5)
+    const to=send?`<div class="v6-to"><span class="v6-to-r"><span class="v6-to-k">받는 사람</span><b>${escape(name)}</b>${c.email?`<span class="v6-to-a">${escape(c.email)}</span>`:''}</span><span class="v6-to-r"><span class="v6-to-k">제목</span><span class="v6-to-s">${escape(wsCrmSubject(c))}</span></span>${draft?'<span class="v6-to-ai">AI 초안</span>':''}</div>`:'';
     const reply=send||draft?`<div class="ws-reply">${to}<label class="ws-reply-h" for="ws-reply">${workspaceShellGlyph('reply')}<span>${draft?'AI가 준비한 답장 초안':'답장'}</span><span class="ws-reply-sub">${send?'고쳐서 바로 보낼 수 있습니다':'고쳐서 복사할 수 있습니다'}</span></label><textarea id="ws-reply" class="ws-ta ws-reply-t" rows="5" maxlength="6000" data-key="${key}" placeholder="고객에게 보낼 답장을 적어 주세요.">${escape(draft)}</textarea>${draft?`<div class="v6-draft"><span class="v6-draft-k">AI 초안</span><button type="button" class="v6-draft-reset" data-v6-reset="${key}">${workspaceShellGlyph('undo')}<span>초안으로 되돌리기</span></button></div>`:''}</div>`:'';
     const reset=draft?`<button type="button" class="ws-btn ws-btn-text v6-reset" data-v6-reset="${key}">초안으로 되돌리기</button>`:'';
     const snooze=c.kind==='reminder'?`<button type="button" class="ws-btn ws-btn-text" data-action="ws-crm-snooze" data-key="${key}"${off}>3일 뒤 알림</button>`:'';
@@ -1314,15 +1321,19 @@ if(typeof window!=='undefined'&&typeof window.addEventListener==='function'&&typ
   window.addEventListener('resize',()=>{if(wsV6FitQueued)return;wsV6FitQueued=true;requestAnimationFrame(()=>{wsV6FitQueued=false;wsV6Fit();});});
 }
 function wsV6DimText(node){const dims=wsV6.dims.get(node.dataset?.v6Dim||''),text=dims?`${dims.w}×${dims.h}`:'';if(node.textContent!==text)node.textContent=text;}
+// 그림마다 load 리스너를 하나만 두고, 뜰 때마다 그때의 주소와 크기를 적는다. 후보를 오가며 아직 안 뜬 그림으로 돌아와도 리스너가 남는다(Fable F3, 카본 A6)
 function wsV6Measure(img){
+  if(!img._v6on){img._v6on=true;img.addEventListener('load',()=>wsV6MeasureNow(img));}
+  if(img.complete)wsV6MeasureNow(img);
+}
+function wsV6MeasureNow(img){
   const url=img.getAttribute('src')||'';
-  const done=()=>{
-    if(!(img.naturalWidth>1&&img.naturalHeight>1))return;
-    wsV6.dims.set(url,{w:img.naturalWidth,h:img.naturalHeight});
-    const ratio=`${img.naturalWidth}/${img.naturalHeight}`;if(img.style.getPropertyValue('--ar')!==ratio)img.style.setProperty('--ar',ratio);
-    for(const node of document.querySelectorAll('[data-v6-dim]'))wsV6DimText(node);
-  };
-  if(img.complete)done();else if(img._v6m!==url){img._v6m=url;img.addEventListener('load',done,{once:true});}
+  if(!url||!(img.naturalWidth>1&&img.naturalHeight>1))return;
+  wsV6.dims.set(url,{w:img.naturalWidth,h:img.naturalHeight});
+  const ratio=`${img.naturalWidth}/${img.naturalHeight}`;if(img.style.getPropertyValue('--ar')!==ratio)img.style.setProperty('--ar',ratio);
+  // 무대 높이도 그림 비율을 따른다(최대 300px은 CSS가 막는다, 일곱째 다듬기)
+  const stage=img.closest?.('.v6-stage');if(stage&&stage.style.getPropertyValue('--ar')!==ratio)stage.style.setProperty('--ar',ratio);
+  for(const node of document.querySelectorAll('[data-v6-dim]'))wsV6DimText(node);
 }
 function wsV6ShowPick(button){
   const pick=button?.closest?.('.v6-pick');if(!pick)return;
@@ -1659,6 +1670,8 @@ function wsRowKey(key,rk){
   wsOfficeSelect(key,{focus:'row'});
   if(rk==='open'){wsOfficeFocusDetail();return;}
   const button=wsOfficeKeyTarget(rk==='reply'?WS_KEY_REPLY:WS_KEY_ACT);
+  // 고객 일의 수락과 완료는 서버 단계를 바꾸고 되돌릴 수 없다. 줄에서는 고르고 주 단추에 초점만 두고, 처리는 자세히의 주 단추나 Ctrl Enter로 한다(Fable F2)
+  if(rk==='act'){if(button)button.focus();else wsOfficeFocusDetail();return;}
   if(button)button.click();else wsOfficeFocusDetail();
 }
 function wsQueueNext(){
@@ -1938,7 +1951,7 @@ async function wsCrmSend(item){
   if(row.source==='solio-app'||!String(row.email||'').trim()){notify('이 문의에는 받는 메일 주소가 없습니다. 고객 기록에서 확인해 주세요.');return;}
   if(typeof crmOpenInquirySendModal!=='function')return;
   wsO.sendFor={key:item.key,id:String(row.id||id)};
-  crmOpenInquirySendModal(row.id||id,{row,body});
+  crmOpenInquirySendModal(row.id||id,{row,body,subject:wsCrmSubject(item.crm)});
 }
 // 사무실에서 연 확인 창으로 메일이 나가면(crm-hub.js 보내기 성공) 그 일의 고쳐 쓴 답장과 메모를 지우고, 목록에서 빠진 뒤 자세히에 「메일을 보냈습니다」를 보인다(Fable F4)
 function wsOfficeReplySent(id){

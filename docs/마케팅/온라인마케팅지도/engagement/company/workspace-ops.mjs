@@ -939,7 +939,7 @@ export function createWorkspaceOpsService({
       warnings.push(`열람 권한 밖 타 팀 광고 프로젝트 ${hiddenProjectCount}건은 건너뛰었어요.`);
     }
     if (scopes.includes('pathCases') && !canMovePath) {
-      denyOrSkip('pathCases', '유학 정착 상담을 인계하려면 PATH 상담 권한이 필요해요.', '열람 권한이 없는 유학 정착 상담 범위는 건너뛰었어요. PATH 상담 권한이 있는 담당자나 관리자가 별도로 확인해 주세요.');
+      denyOrSkip('pathCases', '유학 정착 상담을 인계하려면 LIFE 유학 상담 권한이 필요해요.', '열람 권한이 없는 유학 정착 상담 범위는 건너뛰었어요. LIFE 유학 상담 권한이 있는 담당자나 관리자가 별도로 확인해 주세요.');
     } else if (scopes.includes('pathCases') && hiddenPathCaseCount > 0) {
       warnings.push(`열람 권한 밖 유학 정착 상담 ${hiddenPathCaseCount}건은 건너뛰었어요.`);
     }
@@ -956,13 +956,13 @@ export function createWorkspaceOpsService({
       throw fail(`${backup.name}님에게 고객 프로젝트 관리 권한이 없어 광고 프로젝트를 넘길 수 없어요.`);
     }
     if (scopes.includes('pathCases') && allowedPathCases.length > 0 && !(pathCases?.roleOf?.(backup))) {
-      throw fail(`${backup.name}님에게 PATH 상담 권한이 없어 유학 상담을 넘길 수 없어요.`);
+      throw fail(`${backup.name}님에게 LIFE 유학 상담 권한이 없어 유학 상담을 넘길 수 없어요.`);
     }
     if (scopes.includes('companyWork') && allowedCompanyWork.length > 0) {
       const needsPath = allowedCompanyWork.some(w => w.company === 'PATH');
       const needsShift = allowedCompanyWork.some(w => w.company === 'SHIFT');
-      if (needsPath && !hasWorkspaceFeature(backup, 'path')) throw fail(`${backup.name}님에게 PATH 일정 권한이 없어요.`);
-      if (needsShift && !hasWorkspaceFeature(backup, 'lectures')) throw fail(`${backup.name}님에게 강의 일정 권한이 없어요.`);
+      if (needsPath && !hasWorkspaceFeature(backup, 'path')) throw fail(`${backup.name}님에게 LIFE 유학 상담 일정 권한이 없어요.`);
+      if (needsShift && !hasWorkspaceFeature(backup, 'lectures')) throw fail(`${backup.name}님에게 ACADEMY AI 강의 일정 권한이 없어요.`);
     }
     if (scopes.includes('channels') && allowedChannels.length > 0 && !hasWorkspaceFeature(backup, 'pages')) {
       throw fail(`${backup.name}님에게 페이지 및 채널 관리 권한이 없어 SNS 채널을 넘길 수 없어요.`);
@@ -1225,13 +1225,13 @@ export function createWorkspaceOpsService({
         targetBlockedReasons.push('광고 프로젝트 관리 권한이 없어요.');
       }
       if (remainingPathCases.length > 0 && !pathCases?.roleOf?.(target)) {
-        targetBlockedReasons.push('PATH 상담 권한이 없어요.');
+        targetBlockedReasons.push('LIFE 유학 상담 권한이 없어요.');
       }
       if (remainingWorkRows.some(w => w.company === 'PATH') && !hasWorkspaceFeature(target, 'path')) {
-        targetBlockedReasons.push('PATH 일정 권한이 없어요.');
+        targetBlockedReasons.push('LIFE 유학 상담 일정 권한이 없어요.');
       }
       if (remainingWorkRows.some(w => w.company === 'SHIFT') && !hasWorkspaceFeature(target, 'lectures')) {
-        targetBlockedReasons.push('SHIFT 강의 일정 권한이 없어요.');
+        targetBlockedReasons.push('ACADEMY AI 강의 일정 권한이 없어요.');
       }
       if (remainingChannels.length > 0 && !hasWorkspaceFeature(target, 'pages')) {
         targetBlockedReasons.push('SNS 채널 관리 권한이 없어요.');

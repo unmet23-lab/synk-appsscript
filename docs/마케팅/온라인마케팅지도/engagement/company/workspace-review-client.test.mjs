@@ -167,7 +167,7 @@ test('menu search finds the visible Korean PATH and organization labels without 
 });
 for(const [feature,tab,company]of [['path','path','PATH'],['lectures','lectures','SHIFT']])test(company+' load failure offers retry without stale loading text',()=>{
   const h=fixture([feature]);h.state.tab=tab;h.context.company=company;h.run("waNormalizeView();wa.workKey=state.user.id+':'+company;wa.workError='합성 조회 오류';");
-  const html=h.run('waWorkPage()');assert.match(html,/합성 조회 오류/);assert.match(html,/data-action="wa-work-refresh"/);assert.doesNotMatch(html,/업무를 준비하고 있어요/);
+  const html=h.run('waWorkPage()');assert.match(html,/합성 조회 오류/);assert.match(html,/data-action="wa-work-refresh"/);assert.match(html,/<div class="form-error" role="alert"><p>합성 조회 오류[^<]*<\/p><button[^>]*data-action="wa-work-refresh"/,'the reload button sits at the end of the notice line');assert.doesNotMatch(html,/업무를 준비하고 있어요/);
 });
 }
 
@@ -201,13 +201,13 @@ function fixture(access,{signedIn=false,delay=false}={}){
 
 for(const signedIn of [false,true])test('invite link is inspectable with '+(signedIn?'an existing session':'a guest session'),async()=>{
   const h=fixture(sources.access,{signedIn});await h.initialize();await flush();const value=h.summary();assert.equal(value.authMode,'join');assert.equal(value.calls.filter(x=>x.endsWith('/inspect')).length,1);assert.equal(value.disabled,false);assert.equal(value.name,'Invited Synthetic Person');assert.equal(value.inviteError,'');
-  const summaryText=value.summary.replace(/<[^>]*>/g,' ').replace(/\s+/g,' ');assert.match(summaryText,/Invited Synthetic Person/);assert.match(summaryText,/PATH/);assert.doesNotMatch(value.summary,/초대를 확인하고 있어요/);
+  const summaryText=value.summary.replace(/<[^>]*>/g,' ').replace(/\s+/g,' ');assert.match(summaryText,/Invited Synthetic Person/);assert.match(summaryText,/LIFE \(유학 상담\)/);assert.doesNotMatch(summaryText,/PATH/);assert.doesNotMatch(value.summary,/초대를 확인하고 있어요/);
 });
 for(const signedIn of [false,true])test('late invite response cannot overwrite '+(signedIn?'an existing':'a guest')+' session after account change',async()=>{
   const h=fixture(sources.access,{signedIn,delay:true});await h.initialize();await flush();assert.equal(h.calls.filter(x=>x.url.endsWith('/inspect')).length,1);
   const waitingSummary=h.summary().summary;assert.match(waitingSummary,/초대를 확인하고 있어요/);
   h.state.user={id:'other-synthetic-account',role:'member'};h.state.csrf='other-synthetic-csrf';h.resolveInspect(response({name:'Stale Synthetic Person',memberships:[{company:'SHIFT'}]}));await flush();const value=h.summary();assert.equal(value.invite,null);assert.notEqual(value.name,'Stale Synthetic Person');
-  assert.equal(value.summary,waitingSummary);assert.doesNotMatch(value.summary,/Stale Synthetic Person|SHIFT/);
+  assert.equal(value.summary,waitingSummary);assert.doesNotMatch(value.summary,/Stale Synthetic Person|SHIFT|ACADEMY/);
 });
 }
 

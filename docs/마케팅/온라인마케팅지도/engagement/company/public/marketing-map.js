@@ -11,6 +11,13 @@ const mmEsc=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&l
 // 사업 고르기 순서. 자료에 그 보기가 없으면(생성기가 아직 SHIFT · PATH를 안 낸 옛 자료) 단추를 빼고, 「전체」는 계정 목록이 있을 때만 둔다.
 const MM_BRANDS=[['lab','LAB'],['shift','SHIFT'],['pulse','PULSE'],['path','PATH']];
 const MM_BUSINESS=['LAB','SHIFT','PULSE','PATH','SYNK'];
+// 화면에 적는 이름(2026-12-15 두 사업부 일곱 부서). 한국어 숏폼(LAB)은 STUDIOS, 유학(PATH)은 LIFE가 맡는다. 자료의 코드와 고르기 값은 그대로다
+const MM_BUSINESS_NAMES={LAB:'STUDIOS',SHIFT:'SYNK SHIFT',PULSE:'PULSE',PATH:'LIFE',SYNK:'SYNK 공통'};
+const mmBizName=code=>MM_BUSINESS_NAMES[code]||code;
+// 계정 장부의 쓰임새와 메모 글에 남은 옛 사업 이름(LAB, SHIFT)은 뜻대로 읽히게 보인다. 장부 글은 그대로 둔다
+const mmLedgerText=text=>String(text||'').replace(/\bLAB (?=교육|자료)/g,'한국어 ').replace(/\bLAB(?= )/g,'STUDIOS').replace(/(SYNK )?\bSHIFT\b/g,'SYNK SHIFT');
+// 계정 묶음(contentTrack)은 사업 코드이거나 「LAB 일본」처럼 코드가 섞인 이름이다
+const mmTrackName=track=>MM_BUSINESS_NAMES[track]||mmLedgerText(track);
 // 나라가 열 곳 이하인 보기(PULSE 등)는 이름을 지도에 적는다. 이름표를 점 옆으로 비키는 나라만 적는다.
 const MM_NUDGE={KR:[-1,0,'end'],JP:[1,0,'start'],PH:[1,0,'start'],MY:[0,1,'middle'],TW:[1,0,'start'],SG:[0,1,'middle']};
 const MM_LABEL_LIMIT=10;
@@ -163,16 +170,16 @@ function mmSvg(D,v,code){
 // 계정 한 줄. withOps면(관리자 화면에서 운영 자료가 왔을 때) 확보한 계정마다 로그인 · 게시 · 수집을 따로 적는다.
 // 다른 사업의 계정이 이 보기에 연계로 들어오면(PATH 보기의 LAB 계정 등) 사업 표지를 단다 — 이 사업의 실적으로 읽히지 않게.
 function mmAccount(a,{ops=null,withOps=false,showBusiness=false,brand='',showCountry=false}={}){
-  const baseSub=a.secured?(a.url?`<a href="${mmEsc(a.url)}" target="_blank" rel="noopener noreferrer">${mmEsc(a.handle||a.url)}</a>`:mmEsc(a.handle||'확보')):mmEsc([a.state,a.note].filter(Boolean).join(' · '));
-  const purpose=a.purpose&&a.purpose!==a.note?mmEsc(a.purpose):'';
+  const baseSub=a.secured?(a.url?`<a href="${mmEsc(a.url)}" target="_blank" rel="noopener noreferrer">${mmEsc(a.handle||a.url)}</a>`:mmEsc(a.handle||'확보')):mmEsc(mmLedgerText([a.state,a.note].filter(Boolean).join(' · ')));
+  const purpose=a.purpose&&a.purpose!==a.note?mmEsc(mmLedgerText(a.purpose)):'';
   const sub=purpose?(baseSub?`${baseSub} · ${purpose}`:purpose):baseSub;
   const linked=mmArr(a.secondaryBusinesses).filter(b=>b&&b!==a.business);
-  const bizLabel=brand&&a.business!==brand?`${a.business} 계정`:a.business==='SYNK'?'SYNK 공통':a.business;
+  const bizLabel=brand&&a.business!==brand?`${mmBizName(a.business)} 계정`:mmBizName(a.business);
   const tags=[
     a.business&&(showBusiness||a.business==='SYNK'||brand&&a.business!==brand)?`<span class="mm-tag" data-business="${mmEsc(a.business)}">${mmEsc(bizLabel)}</span>`:'',
-    linked.length?`<span class="mm-tag is-track">연계 ${mmEsc(linked.join('·'))}</span>`:'',
+    linked.length?`<span class="mm-tag is-track">연계 ${mmEsc(linked.map(mmBizName).join(', '))}</span>`:'',
     showCountry?`<span class="mm-tag is-track">${mmEsc(a.country||'나라 미정')}</span>`:'',
-    a.contentTrack&&a.contentTrack!==a.business?`<span class="mm-tag is-track">${mmEsc(a.contentTrack)}</span>`:'',
+    a.contentTrack&&a.contentTrack!==a.business?`<span class="mm-tag is-track">${mmEsc(mmTrackName(a.contentTrack))}</span>`:'',
     a.shared?'<span class="mm-tag is-track">공통</span>':''
   ].join('');
   return `<div class="mm-acc"><span class="mm-led${a.secured?'':' off'}" aria-hidden="true"></span><span class="mm-acc-name">${mmEsc(a.platform)}${tags}</span><span class="mm-acc-sub">${sub}</span>${withOps&&a.secured?mmOpsHtml(mmOps(a,ops)):''}</div>`;
@@ -219,7 +226,7 @@ function mmDetail(v,c,opts){
   // 옛 자료(공통 계정이 나라 계정 목록에 안 들어 있음)는 계정이 있는 나라에 공통 계정을 따로 보여 준다.
   if(c.status==='active'&&shared.length&&!accounts.some(a=>a.shared)&&(pulse||c.sharedHere))html+=`<section class="mm-sec"><h3 class="mm-sec-title">이 나라에 닿는 공통 계정</h3><div class="mm-rows">${mmAccounts(shared,'',opts)}</div></section>`;
   if(mmArr(c.lines).length)html+=`<section class="mm-sec"><h3 class="mm-sec-title">게시</h3><dl class="mm-facts">${c.lines.map(l=>`<div><dt>${mmEsc(l.label)}</dt><dd>${mmEsc(l.text)}</dd></div>`).join('')}</dl></section>`;
-  if(pulse&&c.labHere)html+=`<section class="mm-sec"><p class="mm-note">이 나라에는 LAB 계정 ${c.labHere}곳이 이미 있어요. 보는 사람이 달라(한국어 학습) 계정을 함께 쓰지는 않아요.</p></section>`;
+  if(pulse&&c.labHere)html+=`<section class="mm-sec"><p class="mm-note">이 나라에는 STUDIOS 계정 ${c.labHere}곳이 이미 있어요. 보는 사람이 달라(한국어 학습) 계정을 함께 쓰지는 않아요.</p></section>`;
   return html;
 }
 
@@ -239,13 +246,13 @@ function mmAllView(D){
       by.set(c.code,row);
     }
   }
-  const countries=[...by.values()].map(({keys,...c})=>({...c,role:c.businesses.join(' · '),secured:c.accounts.filter(a=>a.secured).length,planned:c.accounts.length}));
+  const countries=[...by.values()].map(({keys,...c})=>({...c,role:c.businesses.map(mmBizName).join(', '),secured:c.accounts.filter(a=>a.secured).length,planned:c.accounts.length}));
   return {brand:'ALL',name:'전체 계정',countries,shared:[],sharedNote:null};
 }
 const mmBusinessOf=a=>MM_BUSINESS.includes(a?.business)?a.business:'미분류';
 function mmPlanText(p){
   const name=p.title||p.name||p.label||p.handle||p.platform||'이름 없는 계획';
-  return {name,sub:[p.business,p.contentTrack&&p.contentTrack!==p.business?p.contentTrack:'',p.platform&&p.platform!==name?p.platform:'',p.market||p.country||p.region,p.when||p.timing||p.phase,p.state||p.status,p.note].filter(Boolean).join(' · ')};
+  return {name,sub:[mmBizName(p.business),p.contentTrack&&p.contentTrack!==p.business?mmTrackName(p.contentTrack):'',p.platform&&p.platform!==name?p.platform:'',p.market||p.country||p.region,p.when||p.timing||p.phase,mmLedgerText(p.state||p.status),mmLedgerText(p.note)].filter(Boolean).join(' · ')};
 }
 // 전체 보기 오른쪽 칸: 사업별 확보 계정 목록(나라 불명 포함) + 미확보 계획/보류(확보 수에서 제외) + 장기 계획.
 function mmAllList(all,business,opts){
@@ -253,10 +260,10 @@ function mmAllList(all,business,opts){
   const groups=[...MM_BUSINESS,'미분류'].filter(b=>accounts.some(a=>mmBusinessOf(a)===b));
   const picked=groups.includes(business)?business:'';
   const chip=(value,label,count)=>`<button type="button" data-mm-action="business" data-value="${mmEsc(value)}" aria-pressed="${picked===value}">${value?`<i class="mm-dot" data-business="${mmEsc(value)}" aria-hidden="true"></i>`:''}${mmEsc(label)} <span class="mm-tnum">${count}</span></button>`;
-  let html=`<section class="mm-sec"><h2 class="mm-sec-title">확보한 계정 <span class="mm-num">${securedAll.length}</span></h2><p class="mm-note">주 사업으로 나누고 연계 사업 · 홍보 목적을 함께 적어요. 콘텐츠 트랙(YUHO · yuhokorean · 몽글몽글)은 이름 옆 표지예요.${unsecuredAll.length?` 미개설 계획 · 보류 ${unsecuredAll.length}개는 확보 계정 수에 넣지 않고 사업 아래에 따로 적어요.`:''}</p><div class="mm-chips" role="group" aria-label="사업으로 거르기">${chip('','전체',securedAll.length)}${groups.map(b=>chip(b,b,securedAll.filter(a=>mmBusinessOf(a)===b).length)).join('')}</div></section>`;
+  let html=`<section class="mm-sec"><h2 class="mm-sec-title">확보한 계정 <span class="mm-num">${securedAll.length}</span></h2><p class="mm-note">주 사업으로 나누고 연계 사업 · 홍보 목적을 함께 적어요. 콘텐츠 트랙(YUHO · yuhokorean · 몽글몽글)은 이름 옆 표지예요.${unsecuredAll.length?` 미개설 계획 · 보류 ${unsecuredAll.length}개는 확보 계정 수에 넣지 않고 사업 아래에 따로 적어요.`:''}</p><div class="mm-chips" role="group" aria-label="사업으로 거르기">${chip('','전체',securedAll.length)}${groups.map(b=>chip(b,mmBizName(b),securedAll.filter(a=>mmBusinessOf(a)===b).length)).join('')}</div></section>`;
   for(const b of picked?[picked]:groups){
     const list=accounts.filter(a=>mmBusinessOf(a)===b),held=list.filter(a=>a.secured),todo=list.filter(a=>!a.secured);
-    html+=`<section class="mm-sec"><h3 class="mm-sec-title"><i class="mm-dot" data-business="${mmEsc(b)}" aria-hidden="true"></i>${mmEsc(b)} <span class="mm-num">${held.length}</span></h3><div class="mm-rows">${mmAccounts(held,'확보한 계정이 없어요.',{...opts,showBusiness:false,showCountry:true})}</div>${todo.length?`<p class="mm-region">계획 · 보류(확보 수 제외) ${todo.length}</p><div class="mm-rows">${mmAccounts(todo,'',{...opts,showBusiness:false,showCountry:true})}</div>`:''}</section>`;
+    html+=`<section class="mm-sec"><h3 class="mm-sec-title"><i class="mm-dot" data-business="${mmEsc(b)}" aria-hidden="true"></i>${mmEsc(mmBizName(b))} <span class="mm-num">${held.length}</span></h3><div class="mm-rows">${mmAccounts(held,'확보한 계정이 없어요.',{...opts,showBusiness:false,showCountry:true})}</div>${todo.length?`<p class="mm-region">계획 · 보류(확보 수 제외) ${todo.length}</p><div class="mm-rows">${mmAccounts(todo,'',{...opts,showBusiness:false,showCountry:true})}</div>`:''}</section>`;
   }
   const plans=mmArr(all.plans);
   if(plans.length)html+=`<section class="mm-sec"><details class="mm-plans"><summary><span class="mm-sec-title">장기 계획 <span class="mm-num">${plans.length}</span></span><span class="mm-note">아직 만들지 않은 계정 계획이에요. 위 계정 수에 더하지 않아요.</span></summary><div class="mm-rows">${plans.map(p=>{const t=mmPlanText(p);return `<div class="mm-acc"><span class="mm-led off" aria-hidden="true"></span><span class="mm-acc-name">${mmEsc(t.name)}</span><span class="mm-acc-sub">${mmEsc(t.sub)}</span></div>`;}).join('')}</div></details></section>`;
@@ -286,12 +293,12 @@ function mmPage(D,view,code,options={}){
     lede=[h.first,h.second].filter(Boolean).join(' ')||[v.name,v.what].filter(Boolean).join(' · ');
   }
   const meterHtml=typeof ssMeter==='function'?ssMeter(meter):`<div class="ss-meter">${meter.map(([l,val])=>`<div><span>${mmEsc(l)}</span><strong>${val}</strong></div>`).join('')}</div>`;
-  const brandBtn=([id,label])=>{const n=D.views[id].summary||{};return `<button type="button" data-mm-action="view" data-value="${id}" aria-pressed="${id===view}"><i class="mm-dot mm-dot-${id}" aria-hidden="true"></i>${label}<span class="mm-tnum">${n.target?`${n.active} · ${n.target}`:n.active??''}</span></button>`;};
+  const brandBtn=([id,label])=>{const n=D.views[id].summary||{};return `<button type="button" data-mm-action="view" data-value="${id}" aria-pressed="${id===view}"><i class="mm-dot mm-dot-${id}" aria-hidden="true"></i>${mmEsc(mmBizName(label))}<span class="mm-tnum">${n.target?`${n.active} · ${n.target}`:n.active??''}</span></button>`;};
   const switcher=`<div class="mm-switch" role="group" aria-label="사업 고르기">${mmBrands(D).map(brandBtn).join('')}${mmAllOf(D)?`<button type="button" data-mm-action="view" data-value="all" aria-pressed="${view==='all'}">전체</button>`:''}</div>`;
   const pane=c?mmDetail(v,c,opts):all?mmAllList(all,options.business||'',opts):mmList(v,opts);
   const am=options.accountMap,opsNote=am?`운영 상태 ${mmEsc(mmWhen(am.generatedAt)||mmWhen(am.sourceAt)||'시각 미상')} 기준`:'로그인 · 게시 · 수집 상태는 관리자 운영 자료가 오면 계정마다 보여요';
   return `<div class="mm-page" data-mm-view="${mmEsc(view)}">`
-    +`<header class="ss-head mm-head"><div class="ss-head-copy"><div class="ss-eyebrow">SNS · 마케팅</div><h1>나라 지도</h1><p class="ss-lede">${mmEsc(lede)}</p></div>${switcher}</header>`
+    +mmHead(mmEsc(lede),switcher)
     +meterHtml
     +`<div class="mm-stage"><div class="mm-box"><div class="mm-scroll">${mmSvg(D,v,c?.code)}</div>`
     +`<ul class="mm-legend" aria-label="색 안내"><li><span class="mm-sw mm-sw-active"></span>계정 있음</li><li><span class="mm-sw mm-sw-target"></span>${v.brand==='PULSE'?'타깃 시장':'준비 중'}</li><li><span class="mm-sw"></span>그 밖</li></ul>`
@@ -301,6 +308,8 @@ function mmPage(D,view,code,options={}){
     +`</div>`;
 }
 
+// 쪽 머리: 지도를 부르는 중이거나 못 불러왔을 때도 같은 머리를 둔다(lede는 이미 고친 글)
+function mmHead(lede='',right=''){return `<header class="ss-head mm-head"><div class="ss-head-copy"><div class="ss-eyebrow">SNS · 마케팅</div><h1>나라 지도</h1><p class="ss-lede">${lede}</p></div>${right}</header>`;}
 // ── 상태와 불러오기 ── (시험은 이 줄 앞까지만 잘라 읽는다)
 const MM_VIEW_KEY='synk.workspace.map.view';
 const marketingMap={data:null,loading:false,attempted:false,error:'',view:mmStoredView(),code:null,business:'',request:0};
@@ -324,7 +333,7 @@ function marketingMapEnsure(){if(!marketingMap.attempted&&!marketingMap.loading)
 function marketingMapRender(){
   marketingMapEnsure();
   const D=marketingMap.data;
-  if(!D)return `<div class="ss-empty" role="status"><h2>${marketingMap.error?'지도를 불러오지 못했어요':'지도를 불러오고 있어요'}</h2><p>${mmEsc(marketingMap.error||'나라 경계와 계정 원장을 읽는 중이에요.')}</p>${marketingMap.error?'<button class="ss-link" type="button" data-mm-action="reload">다시 불러오기</button>':''}</div>`;
+  if(!D)return mmHead()+(marketingMap.error?`<div class="ss-alert" role="alert">${mmEsc(marketingMap.error)}<button class="btn small" type="button" data-mm-action="reload">다시 불러오기</button></div>`:'<div class="ss-empty" role="status"><p>지도를 불러오고 있어요.</p></div>');
   marketingMap.view=mmPickView(D,marketingMap.view);
   const v=marketingMap.view==='all'?mmAllView(D):D.views[marketingMap.view];
   if(marketingMap.code&&!v.countries.some(c=>c.code===marketingMap.code))marketingMap.code=null;

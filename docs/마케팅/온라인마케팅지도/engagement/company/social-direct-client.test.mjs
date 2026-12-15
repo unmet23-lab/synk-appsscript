@@ -290,3 +290,13 @@ test('HTTP: a consented Instagram account reads ready in the simple view, and th
   uz=await row();
   assert.deepEqual([uz.publish,uz.direct.enabled,uz.direct.connected],['자동 게시',true,true]);
 });
+test('SNS without its data keeps the page head: a quiet line while it loads, one red line with a reload button when it fails (2026-12-15)',()=>{
+  const {run}=simpleFixture();
+  run("snsSimple.data=null;snsSimple.loading=true;snsSimple.error='';");
+  const loading=run("snsSimpleRender('results')");
+  assert.match(loading,/<header class="ss-head">[\s\S]*<h1>성과<\/h1>[\s\S]*<\/header><div class="ss-empty" role="status"><p>예약, 수집, 성과를 모으고 있어요\.<\/p><\/div>/);
+  run("snsSimple.loading=false;snsSimple.error='합성 연결 실패';");
+  const failed=run("snsSimpleRender('accounts')");
+  assert.match(failed,/<h1>계정<\/h1>[\s\S]*<\/header><div class="ss-alert" role="alert">합성 연결 실패<button class="btn small" type="button" data-ss-action="reload">다시 불러오기<\/button><\/div><\/section>$/);
+  assert.doesNotMatch(failed,/ss-empty|<h2>/);
+});

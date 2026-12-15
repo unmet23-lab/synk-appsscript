@@ -1179,7 +1179,7 @@
           <p class="ss-zone-desc">방문자에게 보여 줄 제목·표시 이름·본문만 골라 적으세요. 본문을 비우고 공개하면 개인 채널 글에 먼저 붙일 수 있는 <strong>문의 전용 화면</strong>이 열려요.</p>
           <div class="field-row">
             <label class="field">공개 표시 이름 (공개 시 필수, 최대 ${limits.displayName}자)
-              <input name="displayName" type="text" maxlength="${limits.displayName}" value="${ssEsc(baseDraft.displayName)}" placeholder="예: ${ssEsc(defaultNameHint || '홍길동')} · SHIFT 직무 강의">
+              <input name="displayName" type="text" maxlength="${limits.displayName}" value="${ssEsc(baseDraft.displayName)}" placeholder="예: ${ssEsc(defaultNameHint || '홍길동')}, ACADEMY 직무 강의">
             </label>
             ${defaultNameHint ? `<div class="field"><span class="ss-stat-label">빠른 입력</span><button type="button" class="ss-btn is-quiet" data-action="ss-fill-my-name" data-name="${ssEsc(defaultNameHint)}">내 이름(${ssEsc(defaultNameHint)}) 넣기</button></div>` : ''}
           </div>
@@ -1271,7 +1271,7 @@
               <input name="title" type="text" required maxlength="${limits.title}" value="${ssEsc(draft.title)}" data-ss-publish-preview="title" placeholder="방문자에게 보여 줄 공개 제목">
             </label>
             <label class="field">공개 표시 이름 (필수, 1~${limits.displayName}자)
-              <input name="displayName" type="text" required maxlength="${limits.displayName}" value="${ssEsc(draft.displayName)}" data-ss-publish-preview="displayName" placeholder="예: 김하늘 · PATH 상담">
+              <input name="displayName" type="text" required maxlength="${limits.displayName}" value="${ssEsc(draft.displayName)}" data-ss-publish-preview="displayName" placeholder="예: 김하늘, LIFE 유학 상담">
             </label>
           </div>
           <div class="ss-preview-card" aria-label="방문자 공개 화면 미리보기">

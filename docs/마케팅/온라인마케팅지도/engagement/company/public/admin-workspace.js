@@ -2,10 +2,10 @@
 
 const ADMIN_COMPANY_FILTERS = [
   ['all', '전체 회사'],
-  ['LAB', 'SYNK LAB'],
-  ['PATH', 'SYNK PATH'],
-  ['SHIFT', 'SYNK SHIFT'],
-  ['PULSE', 'SYNK PULSE'],
+  ['LAB', '한국어 수업 (보관)'],
+  ['PATH', 'LIFE (유학 상담)'],
+  ['SHIFT', 'ACADEMY (AI 강의)'],
+  ['PULSE', 'PULSE (광고 제작)'],
   ['legacy', '회사 미지정 기존 권한 계정'],
   ['admin', '전체 접근 관리자'],
   ['common', '소속 해제 전사 공통 계정']
@@ -143,7 +143,7 @@ function directoryRow(row,local) {
   const roles=[];
   if(local && row.staffId)roles.push(`직원 · ${roleLabel(row.role)||'직원'}${!row.staffActive?' (중지)':''}`);
   if(local && row.brands.length)roles.push('PULSE 고객');
-  const affiliations=local?[...(row.staffId && row.role==='admin'?['전체 접근 관리자']:[]),...row.memberships.map(m=>`${m.company} · ${adminCompanyRoleLabel(m.company,m.role)}`),...row.brands.map(b=>`${b.name} · ${b.role==='admin'?'브랜드 관리자':'브랜드 회원'}${b.status==='active'?'':' (종료)'}`)]:[];
+  const affiliations=local?[...(row.staffId && row.role==='admin'?['전체 접근 관리자']:[]),...row.memberships.map(m=>`${adminCompanyName(m.company)} · ${adminCompanyRoleLabel(m.company,m.role)}`),...row.brands.map(b=>`${b.name} · ${b.role==='admin'?'브랜드 관리자':'브랜드 회원'}${b.status==='active'?'':' (종료)'}`)]:[];
   return `<tr><td data-label="회원" class="directory-identity">${identity}</td>
     ${local?`<td data-label="구분">${roles.map(r=>`<span>${escape(r)}</span>`).join('')}</td>
     <td data-label="소속과 역할">${affiliations.length?affiliations.map(a=>`<span>${escape(a)}</span>`).join(''):'소속 회사 없음'}</td>`:
@@ -603,6 +603,11 @@ function adminInt(value) {
   return typeof value === 'number' && Number.isFinite(value) ? number(value) : '0';
 }
 
+// 회사 권한 코드 대신 거르기 칸과 같은 이름을 보인다(2026-12-15 부서 이름). 값과 거르기 키는 코드 그대로다
+function adminCompanyName(companyId) {
+  return ADMIN_COMPANY_FILTERS.find(([id]) => id === companyId)?.[1] || companyId || '';
+}
+
 function adminCompanyRoleLabel(companyId, roleId) {
   const catalog = typeof waCatalog === 'function' ? waCatalog() : { companies: [] };
   const company = (catalog.companies || []).find(item => item.id === companyId);
@@ -708,7 +713,7 @@ function adminStoredChipsMarkup(member) {
   }
   for (const item of memberships) {
     const roleName = adminCompanyRoleLabel(item.company, item.role);
-    chips.push(`<span class="admin-chip company">${escape(item.company)}${roleName ? ` (${escape(roleName)})` : ''}</span>`);
+    chips.push(`<span class="admin-chip company">${escape(adminCompanyName(item.company))}${roleName ? ` ${escape(roleName)}` : ''}</span>`);
   }
   if (adminIsLegacyAccount(member)) {
     chips.push('<span class="admin-chip legacy">회사 미지정 기존 권한 계정</span>');
@@ -724,7 +729,7 @@ function adminStoredChipsMarkup(member) {
 function adminStoredSummaryLine(member) {
   const memberships = adminStoredMemberships(member);
   if (memberships.length) {
-    return memberships.map(item => `${item.company} ${adminCompanyRoleLabel(item.company, item.role)}`.trim()).join(', ');
+    return memberships.map(item => `${adminCompanyName(item.company)} ${adminCompanyRoleLabel(item.company, item.role)}`.trim()).join(', ');
   }
   if (member.role === 'admin') return '전체 회사 접근 관리자';
   if (adminIsLegacyAccount(member)) return '회사 미지정 기존 권한 계정';
@@ -997,7 +1002,7 @@ function adminInviteMembershipSummary(invite) {
   if (memberships.length) {
     for (const row of memberships) {
       const roleName = adminCompanyRoleLabel(row.company, row.role);
-      chips.push(`<span class="admin-chip company">${escape(row.company)}${roleName ? ` (${escape(roleName)})` : ''}</span>`);
+      chips.push(`<span class="admin-chip company">${escape(adminCompanyName(row.company))}${roleName ? ` ${escape(roleName)}` : ''}</span>`);
     }
   } else {
     chips.push('<span class="admin-chip">전사 공통 초대</span>');
@@ -1344,14 +1349,14 @@ function adminWorkCardMarkup(extra) {
       </div>
       <div class="admin-work-grid">
         <div class="admin-work-box">
-          <h4>SYNK PATH 상담과 정착 업무</h4>
+          <h4>LIFE 유학 상담과 정착 업무</h4>
           <div class="admin-work-stats">
             <span>진행 중 <strong>${number(pathOpen)}건</strong></span>
             <span>누적 완료 <strong>${number(pathDone)}건</strong></span>
           </div>
         </div>
         <div class="admin-work-box">
-          <h4>SYNK SHIFT 강의 일정</h4>
+          <h4>ACADEMY AI 강의 일정</h4>
           <div class="admin-work-stats">
             <span>진행 중 <strong>${number(shiftOpen)}건</strong></span>
             <span>누적 완료 <strong>${number(shiftDone)}건</strong></span>
@@ -1382,8 +1387,8 @@ function adminWorkCardMarkup(extra) {
           </div>
         </div>
         ${typeof waEntryArchived==='function'&&waEntryArchived('teaching')?'':`<div class="admin-work-box is-wide">
-          <h4>SYNK LAB 수업</h4>
-          <p class="admin-cell-sub">LAB 수업과 학급 수치는 아직 이 화면에 연결되지 않았습니다. 학급과 수업 진행 현황은 기존 수업 화면에서 확인해 주세요.</p>
+          <h4>한국어 수업 (보관)</h4>
+          <p class="admin-cell-sub">한국어 수업과 학급 수치는 아직 이 화면에 연결되지 않았습니다. 학급과 수업 진행 현황은 기존 수업 화면에서 확인해 주세요.</p>
           <div class="admin-row-actions">
             <button type="button" class="btn small" data-action="tab" data-tab="teaching">수업 화면으로 이동</button>
           </div>

@@ -11,7 +11,7 @@ function screen() {
   assert.ok(cut > 0);
   const context = { URLSearchParams };
   vm.createContext(context);
-  vm.runInContext(source.slice(0, cut) + '\n;Object.assign(globalThis,{ssPerfRange,ssPerfQuery,ssPerfSeries,ssPerfSummary,ssPerfChart,ssPerfBlock,ssCollectLine,ssResults,ssAccounts,SNS_SIMPLE_VIEWS});', context);
+  vm.runInContext(source.slice(0, cut) + '\n;Object.assign(globalThis,{ssPerfRange,ssPerfQuery,ssPerfSeries,ssPerfSummary,ssPerfChart,ssPerfBlock,ssCollectLine,ssResults,ssAccounts,ssPage,ssUnderHead,SNS_SIMPLE_VIEWS});', context);
   // 화면 글은 「 · 」 앞 칸을 NBSP로 바꾼다(ssEsc) — 시험은 보통 칸으로 맞춰 읽는다.
   const plain = fn => (...args) => String(fn(...args)).replace(/ /g, ' ');
   for (const name of ['ssPerfChart', 'ssPerfBlock', 'ssCollectLine', 'ssAccounts']) context[name] = plain(context[name]);
@@ -105,7 +105,7 @@ test('분류 안 된 채널: 사업으로 거르면 빠진 수를, 모든 계정
   const { ssPerfBlock } = screen();
   const D = { today: '2026-11-13', accounts: [], health: {} };
   const cur = report({ scope: { business: 'LAB' }, unassignedChannelCount: 3 });
-  assert.match(ssPerfBlock({ days: 7, metric: 'views', target: 'business:LAB', status: 'ready', current: cur, previous: report() }, D), /사업 분류가 안 된 채널 3개는 LAB 숫자에서 빠졌어요/);
+  assert.match(ssPerfBlock({ days: 7, metric: 'views', target: 'business:LAB', status: 'ready', current: cur, previous: report() }, D), /사업 분류가 안 된 채널 3개는 STUDIOS 숫자에서 빠졌어요/);
   assert.match(ssPerfBlock({ days: 7, metric: 'views', target: '', status: 'ready', current: report({ unassignedChannelCount: 3 }), previous: report() }, D), /사업 분류가 필요한 채널이 3개 있어요/);
   assert.doesNotMatch(ssPerfBlock({ days: 7, metric: 'views', target: 'platform:youtube', status: 'ready', current: report({ unassignedChannelCount: 3 }), previous: report() }, D), /사업 분류/);
   assert.doesNotMatch(ssPerfBlock({ days: 7, metric: 'views', target: '', status: 'ready', current: report({ unassignedChannelCount: 0 }), previous: report() }, D), /사업 분류/);
@@ -115,7 +115,7 @@ test('사업 거르기를 서버가 돌려주지 않으면 그 사업 숫자라�
   const { ssPerfBlock } = screen();
   const D = { today: '2026-11-13', accounts: [{ channelId: 'c1', platform: 'youtube', handle: '@a' }], health: {} };
   const html = ssPerfBlock({ days: 7, metric: 'views', target: 'business:SHIFT', status: 'ready', current: report(), previous: report() }, D);
-  assert.match(html, /SHIFT 사업으로 거르는 기능이 서버에 아직 없어/);
+  assert.match(html, /SYNK SHIFT 사업으로 거르는 기능이 서버에 아직 없어/);
   assert.doesNotMatch(html, /ss-perf-num/);
   const scoped = report({ scope: { business: 'SHIFT' } });
   assert.match(ssPerfBlock({ days: 7, metric: 'views', target: 'business:SHIFT', status: 'ready', current: scoped, previous: report() }, D), /ss-perf-num/);
@@ -151,15 +151,40 @@ test('휴대폰 탭도 지도가 맨 앞 · 계정 장의 30일 숫자는 「게
   const html = ssAccounts({ accounts: [{ brand: 'LAB', country: true, platform: 'youtube', handle: '@vn', posts30: 2, views30: 1234 }, { brand: 'SHIFT', country: false, platform: 'instagram', handle: '@shift', posts30: 4, views30: 560 }] });
   assert.match(html, /최근 30일 게시물의 누적 조회 1,234회/);
   assert.match(html, /@shift/, '새 사업 분류(SHIFT · PULSE · PATH · SYNK) 계정을 누락하지 않는다');
-  assert.match(html, /아래 LAB 목록에 따로 있고/);
+  assert.match(html, /본 STUDIOS 계정은 아래 STUDIOS 목록에 따로 있고/);
+  assert.match(html, /<h2>STUDIOS<\/h2>/);
+  assert.doesNotMatch(html.replace(/<[^>]*>/g, ' '), /\bLAB\b|[가-힣)] — [가-힣(]/, '사람이 읽는 글에는 옛 사업 이름과 문장을 잇는 줄표가 없다');
   assert.doesNotMatch(html, /30일 조회가 다 합쳐|30일 동안 얼마나 봤는지/);
   // 서버가 조회를 못 받은 계정(views30: null)은 0으로 더하지 않고 빠진 수를 밝힌다.
   const partial = ssAccounts({ accounts: [{ brand: 'LAB', country: true, platform: 'youtube', handle: '@vn', posts30: 2, views30: 1234 }, { brand: 'LAB', country: true, platform: 'tiktok', handle: '@vn2', posts30: 1, views30: null }] });
   assert.match(partial, /누적 조회 1,234회\(1곳은 조회 수 미측정이라 뺌\)/);
   assert.match(partial, /1편 · 조회 미측정/);
   const none = ssAccounts({ accounts: [{ brand: 'LAB', country: true, platform: 'tiktok', handle: '@vn2', posts30: 1, views30: null }] });
-  assert.match(none, /누적 조회 — \(조회 수를 아직 못 받았어요\)/);
+  assert.match(none, /누적 조회 숫자를 아직 못 받았어요/);
   assert.doesNotMatch(none, /누적 조회 0회/);
+});
+
+// 휴대폰은 긴 이름 대신 짧은 이름만 보인다. 「정기 API 2개」로 줄이면 수집이 도는 계정 수로 읽힌다(2026-12-15)
+test('휴대폰 숫자 칸의 짧은 이름도 멈춘 수와 안 하는 수를 밝힌다', () => {
+  const { ssAccounts } = screen();
+  const account = collect => ({ brand: 'PULSE', country: false, platform: 'youtube', handle: '@a', posts30: 1, views30: 1, collect });
+  const short = html => [...html.matchAll(/<em class="ss-l-short">([^<]*)<\/em><\/span><strong>(\d+)/g)].map(m => [m[1], Number(m[2])]);
+  assert.deepEqual(short(ssAccounts({ accounts: [account('수집 안 함'), account('수집 안 함'), account('수집 중')] })).at(-1), ['수집 안 함', 2]);
+  assert.deepEqual(short(ssAccounts({ accounts: [account('수집 멈춤'), account('수집 안 함'), account('수집 중')] })).at(-1), ['수집 멈춤', 1]);
+});
+
+test('안내와 실패 글은 제자리 머리줄 아래에 놓여 머리줄을 밀어 내리지 않는다(2026-12-15)', () => {
+  const { ssPage, ssUnderHead } = screen();
+  const D = { today: '2026-12-15', digest: { ageMinutes: 260 }, accounts: [], episodes: [], health: {} };
+  const results = ssPage('results', D, {});
+  assert.match(results, /저장소 편 기록이 4시간 전 것이에요/);
+  assert.ok(results.startsWith('<header class="ss-head">'), '머리줄이 맨 앞이다');
+  assert.match(results, /<\/header><p class="ss-stale">/);
+  assert.equal(results.match(/ss-stale/g).length, 1);
+  assert.doesNotMatch(ssPage('results', { ...D, digest: { ageMinutes: 5 } }, {}), /ss-stale/);
+  const failed = ssUnderHead(results, '<div class="ss-alert">$& 실패</div>');
+  assert.match(failed, /<\/header><div class="ss-alert">\$& 실패<\/div><p class="ss-stale">/, '실패 글이 안내보다 먼저, 글 속 기호도 그대로');
+  assert.equal(ssUnderHead(results, ''), results);
 });
 
 test('공개 통계만 연결한 YouTube 안내는 60·90일에 YouTube가 대상일 때만 한 번', () => {

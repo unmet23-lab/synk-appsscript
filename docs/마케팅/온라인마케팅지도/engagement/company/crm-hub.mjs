@@ -4,6 +4,7 @@ import { checkBaseReply, checkQuoteText, quoteBinding, quoteGrants, quoteClaims,
 import { openInvitation, confirmInvitation } from './inquiry-acceptance.mjs';
 import { quoteOutput } from './inquiry-quote-pdf.mjs';
 import { hasWorkspaceFeature } from './workspace-access.mjs';
+import { CLIENT_STAGES } from './client-projects.mjs';
 
 // 통합 고객관리(CRM Hub · 2026-12-07):
 // - 이메일 · SYNK ID · 프로젝트 기준으로 한 사람 360도 고객 카드(사장님 사다리 / 학생 여정)와 타임라인을 묶는다.
@@ -1816,7 +1817,8 @@ export function createCrmHubService({
         kind: 'project',
         at: proj.updatedAt || proj.createdAt || '',
         title: proj.title,
-        summary: `${proj.stage} 단계 · 담당 ${proj.ownerName || '미지정'}${proj.dueDate ? ' · 전달일 ' + proj.dueDate : ''}`,
+        // 저장 코드(producing) 대신 프로젝트 화면과 같은 단계 이름(제작)을 적는다. 모르는 값은 확인할 것으로 보인다(2026-12-15)
+        summary: `${Object.hasOwn(CLIENT_STAGES, proj.stage) ? CLIENT_STAGES[proj.stage] + ' 단계' : '단계 확인 필요'} · 담당 ${proj.ownerName || '미지정'}${proj.dueDate ? ' · 전달일 ' + proj.dueDate : ''}`,
         status: proj.stage,
         href,
       });
@@ -1856,7 +1858,7 @@ export function createCrmHubService({
       });
       entry.timeline.push({
         id: 'path:' + c.id,
-        source: '라이프 유학 상담',
+        source: 'LIFE 유학 상담',
         kind: 'path_case',
         at: c.updatedAt || c.createdAt || '',
         title: c.wants || '유학 정착 상담',
@@ -1917,15 +1919,15 @@ export function createCrmHubService({
         track = 'business';
         stages = [
           { id: 'inquiry', label: '문의 접수', done: entry.inquiries.length > 0 },
-          { id: 'academy', label: 'SHIFT AI 교육', done: entry.inquiries.some(i => ['shift-lecture', 'shift-agency'].includes(i.category)) },
-          { id: 'solio', label: 'SHIFT 솔리오', done: entry.inquiries.some(i => i.source === 'solio' || i.category === 'shift-automation') },
-          { id: 'marketing', label: '엔터 마케팅 광고', done: entry.projects.length > 0 },
+          { id: 'academy', label: 'ACADEMY AI 교육', done: entry.inquiries.some(i => ['shift-lecture', 'shift-agency'].includes(i.category)) },
+          { id: 'solio', label: 'PRODUCTS 솔리오', done: entry.inquiries.some(i => i.source === 'solio' || i.category === 'shift-automation') },
+          { id: 'marketing', label: 'PULSE 광고', done: entry.projects.length > 0 },
         ];
       } else if (hasStudentSignal) {
         track = 'student';
         stages = [
           { id: 'korean', label: '한국어 교육', done: entry.inquiries.some(i => i.category === 'lab') },
-          { id: 'path', label: '라이프 유학 상담', done: entry.pathCases.length > 0 || entry.inquiries.some(i => i.category === 'path-career') },
+          { id: 'path', label: 'LIFE 유학 상담', done: entry.pathCases.length > 0 || entry.inquiries.some(i => i.category === 'path-career') },
           { id: 'settle', label: '상담 답변 완료', done: entry.pathCases.some(c => c.status === 'answered' || c.status === 'closed') },
         ];
       } else {

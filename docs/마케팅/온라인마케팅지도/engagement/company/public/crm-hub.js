@@ -12,6 +12,7 @@ const crmHubState = {
   customersLoaded: false,
   customersLoading: false,
   customersError: '',
+  customersFailedAt: 0,
   query: '',
   track: 'all',
   waitingOnly: false,
@@ -20,16 +21,21 @@ const crmHubState = {
   detailLoading: false,
   detailLoadingKey: '',
   detailError: '',
+  detailFailedKey: '',
+  detailFailedAt: 0,
   detailRequest: 0,
   reminders: [],
   remindersLoaded: false,
   remindersLoading: false,
   remindersError: '',
+  remindersFailedAt: 0,
   remindersRequest: 0,
   reminderLangs: {},
   reminderDraftEdits: {},
   inquiryMeta: {},
   inquiryMetaLoaded: false,
+  inquiryMetaLoading: false,
+  inquiryMetaFailedAt: 0,
   assistBusy: false,
   assistBusyKey: '',
   assistRequest: 0,
@@ -39,6 +45,11 @@ const crmHubState = {
   clipTargetReq: 0,
   request: 0,
 };
+
+// 못 불러온 뒤에는 화면을 다시 그려도 30초 동안 다시 묻지 않는다. 그리기마다 묻던 탓에 서버가 실패하면 3초에 수십 번씩 되물었다(12-15).
+// 「다시 불러오기」를 누르거나 캐시를 비우면 바로 다시 받는다
+const CRM_RETRY_MS = 30000;
+const crmRestAfterFail = at => Boolean(at) && Date.now() - at < CRM_RETRY_MS;
 
 function crmIdentity() {
   return typeof state !== 'undefined' && state.user ? `${state.user.id}:${state.user.role || ''}` : '';
@@ -54,6 +65,7 @@ function crmHubReset() {
     customersLoaded: false,
     customersLoading: false,
     customersError: '',
+    customersFailedAt: 0,
     query: '',
     track: 'all',
     waitingOnly: false,
@@ -62,16 +74,21 @@ function crmHubReset() {
     detailLoading: false,
     detailLoadingKey: '',
     detailError: '',
+    detailFailedKey: '',
+    detailFailedAt: 0,
     detailRequest: crmHubState.detailRequest + 1,
     reminders: [],
     remindersLoaded: false,
     remindersLoading: false,
     remindersError: '',
+    remindersFailedAt: 0,
     remindersRequest: crmHubState.remindersRequest + 1,
     reminderLangs: {},
     reminderDraftEdits: {},
     inquiryMeta: {},
     inquiryMetaLoaded: false,
+    inquiryMetaLoading: false,
+    inquiryMetaFailedAt: 0,
     assistBusy: false,
     assistBusyKey: '',
     assistRequest: crmHubState.assistRequest + 1,
@@ -192,9 +209,12 @@ function crmInvalidateCache({ urgent = true, customers = true, reminders = true 
   if (customers) {
     crmHubState.customersLoaded = false;
     crmHubState.detail = null;
+    crmHubState.customersFailedAt = 0;
+    crmHubState.detailFailedAt = 0;
   }
   if (reminders) {
     crmHubState.remindersLoaded = false;
+    crmHubState.remindersFailedAt = 0;
   }
   if (urgent && typeof wsLoadCrmUrgent === 'function') {
     if (typeof workspaceTurn !== 'undefined' && workspaceTurn.crm) workspaceTurn.crm.at = 0;
@@ -209,6 +229,7 @@ async function crmLoadCustomers({ quiet = false } = {}) {
   const id = crmHubState.identity;
   crmHubState.customersLoading = true;
   crmHubState.customersError = '';
+  crmHubState.customersFailedAt = 0;
   if (!quiet && state.tab === 'crm') crmRenderPreservingSearch();
   try {
     const qs = new URLSearchParams();
@@ -235,7 +256,10 @@ async function crmLoadCustomers({ quiet = false } = {}) {
     else crmHubState.detail = null;
   } catch (error) {
     if (error?.code === 'SESSION_CHANGED') return;
-    if (req === crmHubState.request && crmHubState.identity === id) crmHubState.customersError = error.message || '고객 목록을 불러오지 못했어요.';
+    if (req === crmHubState.request && crmHubState.identity === id) {
+      crmHubState.customersError = error.message || '고객 목록을 불러오지 못했어요.';
+      crmHubState.customersFailedAt = Date.now();
+    }
   } finally {
     if (req === crmHubState.request && crmHubState.identity === id) {
       crmHubState.customersLoading = false;
@@ -251,6 +275,8 @@ async function crmLoadCustomerDetail(key, { quiet = false } = {}) {
   crmHubState.detailLoading = true;
   crmHubState.detailLoadingKey = key;
   crmHubState.detailError = '';
+  crmHubState.detailFailedKey = '';
+  crmHubState.detailFailedAt = 0;
   if (crmHubState.detail && crmHubState.detail.key !== key) crmHubState.detail = null;
   if (!quiet && state.tab === 'crm') crmRenderPreservingSearch();
   try {
@@ -287,6 +313,8 @@ async function crmLoadCustomerDetail(key, { quiet = false } = {}) {
     if (req === crmHubState.detailRequest && crmHubState.identity === id && crmHubState.selectedKey === key) {
       crmHubState.detail = null;
       crmHubState.detailError = error.message || '고객 정보를 불러오지 못했어요.';
+      crmHubState.detailFailedKey = key;
+      crmHubState.detailFailedAt = Date.now();
     }
   } finally {
     if (req === crmHubState.detailRequest && crmHubState.identity === id) {
@@ -304,6 +332,7 @@ async function crmLoadReminders({ quiet = false, force = false } = {}) {
   const req = ++crmHubState.remindersRequest;
   crmHubState.remindersLoading = true;
   crmHubState.remindersError = '';
+  crmHubState.remindersFailedAt = 0;
   if (!quiet && state.tab === 'crm') crmRenderPreservingSearch();
   try {
     const data = await api('/api/crm/reminders');
@@ -314,6 +343,7 @@ async function crmLoadReminders({ quiet = false, force = false } = {}) {
     if (error?.code === 'SESSION_CHANGED') return;
     if (req === crmHubState.remindersRequest && crmHubState.identity === id) {
       crmHubState.remindersError = error.message || '리마인더를 불러오지 못했어요.';
+      crmHubState.remindersFailedAt = Date.now();
     }
   } finally {
     if (req === crmHubState.remindersRequest && crmHubState.identity === id) {
@@ -324,15 +354,22 @@ async function crmLoadReminders({ quiet = false, force = false } = {}) {
 }
 
 async function crmLoadInquiryMeta() {
-  if (!isAdmin() || crmHubState.inquiryMetaLoaded) return;
+  // 받는 중에는 다시 묻지 않는다(그리기마다 새 요청이 겹쳐 나갔다). 못 받으면 문의 목록은 표시 없이 그대로 보이고 30초 뒤에 다시 묻는다
+  if (!isAdmin() || crmHubState.inquiryMetaLoaded || crmHubState.inquiryMetaLoading || crmRestAfterFail(crmHubState.inquiryMetaFailedAt)) return;
   const id = crmHubState.identity;
+  crmHubState.inquiryMetaLoading = true;
   try {
     const data = await api('/api/crm/inquiry-meta');
     if (crmHubState.identity !== id) return;
     crmHubState.inquiryMeta = data.byId || {};
     crmHubState.inquiryMetaLoaded = true;
+    crmHubState.inquiryMetaFailedAt = 0;
     if (state.tab === 'crm' && crmHubState.section === 'inquiries') render();
-  } catch { /* 무시 */ }
+  } catch {
+    if (crmHubState.identity === id) crmHubState.inquiryMetaFailedAt = Date.now();
+  } finally {
+    if (crmHubState.identity === id) crmHubState.inquiryMetaLoading = false;
+  }
 }
 
 function crmSyncUrlParams() {
@@ -386,12 +423,12 @@ function crmHubEnsure() {
   if (urlChanged) render();
   if (sec === 'customers') {
     if (!crmHubState.customersLoaded && !crmHubState.customersLoading) {
-      void crmLoadCustomers();
-    } else if (crmHubState.selectedKey && crmHubState.detail?.key !== crmHubState.selectedKey && (!crmHubState.detailLoading || crmHubState.detailLoadingKey !== crmHubState.selectedKey)) {
+      if (!crmRestAfterFail(crmHubState.customersFailedAt)) void crmLoadCustomers();
+    } else if (crmHubState.selectedKey && crmHubState.detail?.key !== crmHubState.selectedKey && (!crmHubState.detailLoading || crmHubState.detailLoadingKey !== crmHubState.selectedKey) && !(crmHubState.detailFailedKey === crmHubState.selectedKey && crmRestAfterFail(crmHubState.detailFailedAt))) {
       void crmLoadCustomerDetail(crmHubState.selectedKey);
     }
   }
-  if (sec === 'reminders' && !crmHubState.remindersLoaded && !crmHubState.remindersLoading) {
+  if (sec === 'reminders' && !crmHubState.remindersLoaded && !crmHubState.remindersLoading && !crmRestAfterFail(crmHubState.remindersFailedAt)) {
     void crmLoadReminders();
   }
   if (sec === 'inquiries') {
@@ -409,7 +446,7 @@ function crmHubEnsure() {
   if (sec === 'students' && typeof ensureStudents === 'function') {
     ensureStudents();
   }
-  if (!crmHubState.remindersLoaded && !crmHubState.remindersLoading && sec !== 'reminders') {
+  if (!crmHubState.remindersLoaded && !crmHubState.remindersLoading && sec !== 'reminders' && !crmRestAfterFail(crmHubState.remindersFailedAt)) {
     void crmLoadReminders({ quiet: true });
   }
 }
@@ -488,7 +525,7 @@ function crmCustomersTabHtml() {
         }).join('')}</div>`;
 
   const hasFullDetail = Boolean(s.detail && s.detail.key === s.selectedKey);
-  let detailHtml = '<div class="crm-empty" data-ws-state="empty"><strong>왼쪽에서 고객을 골라 주세요</strong><p>문의, 광고 프로젝트, 유학 상담, 메모, 브랜드 킷을 한 화면에서 볼 수 있어요.</p></div>';
+  let detailHtml = '<div class="crm-empty" data-ws-state="empty"><strong>목록에서 고객을 골라 주세요</strong><p>문의, 광고 프로젝트, 유학 상담, 메모, 브랜드 킷을 한 화면에서 볼 수 있어요.</p></div>';
   if (s.detailLoading && !selected) {
     detailHtml = '<p class="crm-empty" role="status">고객 상세를 불러오고 있어요…</p>';
   } else if (s.detailError && !hasFullDetail) {
@@ -542,7 +579,7 @@ function crmCustomersTabHtml() {
         <div class="crm-section-head"><h3>직원 메모와 태그 추가</h3><small>내부 동료만 볼 수 있는 고객 맥락 메모예요.</small></div>
         <form data-crm-form="note" data-key="${escape(selected.key)}"${crmRevisionAttr(selected)}>
           <div class="crm-form-grid">
-            <label class="crm-field">메모 내용<textarea name="text" required maxlength="2000" placeholder="고객 성향, 선호 톤, 다음 제안 포인트를 남겨 주세요."></textarea></label>
+            <label class="crm-field">메모 내용<textarea name="text" rows="3" required maxlength="2000" placeholder="고객 성향, 선호 톤, 다음 제안 포인트를 남겨 주세요."></textarea></label>
             ${(() => {
               const tagsField = `<input type="text" name="tags" value="${escape(plainTags.join(', '))}" data-initial-tags="${escape(plainTags.join(', '))}" data-initial-keep-tags="${escape(JSON.stringify(commaTags))}" placeholder="단골후보, 카페, 숏폼관심"${commaTags.length ? ' aria-label="태그 (쉼표로 구분)"' : ''}>`;
               if (!commaTags.length) return `<label class="crm-field">태그 (쉼표로 구분)${tagsField}</label>`;
@@ -703,13 +740,19 @@ function crmHubPage() {
   </section>`;
 }
 
+// 고객 문의 답장 메일의 기본 제목. 사무실 답장 칸 머리도 같은 함수를 쓴다
+function crmInquiryReplySubject(label) {
+  return `[SYNK] ${String(label || '').trim() || '문의'} 답변드립니다`;
+}
+
 // 직접 메일 발송 2단계 확인 모달
 // 사무실 답장 칸에서 열 때는 방금 새로 읽은 문의(given.row)와 답장 칸에서 고쳐 쓴 본문(given.body)을 넘긴다. 확인 창과 보내기는 같다
 function crmOpenInquirySendModal(inquiryId, given = null) {
   const row = given?.row || (typeof websiteInquiryState !== 'undefined' ? websiteInquiryState.data?.items?.find(i => i.id === inquiryId) : null);
   if (!row) return;
   const draft = typeof given?.body === 'string' ? given.body : (websiteInquiryState.draft?.replyDraft || row.replyDraft || '');
-  const defaultSubject = `[SYNK] ${row.classification?.label || '문의'} 답변드립니다`;
+  // 사무실 답장 칸에서 열면 그 칸 머리에 보인 제목을 그대로 쓴다
+  const defaultSubject = String(given?.subject || '').trim() || crmInquiryReplySubject(row.classification?.label);
   modal('고객에게 메일 직접 보내기', `${escape(row.email || '')} 주소로 발송해요.`, `<form class="form-stack" data-crm-form="send-inquiry-reply" data-id="${escape(row.id)}" data-revision="${escape(String(row.revision))}">
     <div class="form-error" role="alert"></div>
     <label class="field">받는 이메일<input readonly value="${escape(row.email || '')}"></label>
@@ -1080,6 +1123,7 @@ document.addEventListener('click', async event => {
     crmHubState.customersLoaded = false;
     crmHubState.remindersLoaded = false;
     crmHubState.inquiryMetaLoaded = false;
+    Object.assign(crmHubState, { customersFailedAt: 0, detailFailedAt: 0, remindersFailedAt: 0, inquiryMetaFailedAt: 0 });
     if (action === 'refresh-all' && crmHubState.section === 'reminders') void crmLoadReminders({ force: true });
     else crmHubEnsure();
     return;

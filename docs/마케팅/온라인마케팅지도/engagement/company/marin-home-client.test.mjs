@@ -303,8 +303,8 @@ test('SHIFT and PATH staff load personal open schedules immediately on home with
   const slot=f.element('section');slot.id='wa-mine-work';f.nodes.set('wa-mine-work',slot);
   const initialHtml=f.run('marinHomePage()');
   // 12-13 클라이언트 사무실: 받기 전에는 방 고르기와 목록 갈래 수가 「확인 중」이고, 0이라거나 일이 없다고 말하지 않는다. 3D 그림은 그리지 않는다.
-  assert.match(initialHtml,/<option value="shift">SHIFT \(확인 중\)<\/option>/);
-  assert.match(initialHtml,/<option value="path">라이프 유학 \(확인 중\)<\/option>/);
+  assert.match(initialHtml,/<option value="shift">ACADEMY \(확인 중\)<\/option>/);
+  assert.match(initialHtml,/<option value="path">LIFE 유학 \(확인 중\)<\/option>/);
   assert.match(initialHtml,/data-view="turn" aria-pressed="true">내 차례 <span class="ws-n">확인 중<\/span>/);
   assert.doesNotMatch(initialHtml,/data-play=|\/ws-jelly\//);
   assert.match(initialHtml,/내 차례를 확인하는 중입니다/);
@@ -341,11 +341,12 @@ test('SHIFT and PATH staff load personal open schedules immediately on home with
   // 11-24 사무실: 범위를 고르면 방 수도 그 회사 일정만 센다(지난 6 + 오늘 1 = SHIFT 7, PATH는 다음 주 · 날짜 미정뿐이라 0).
   // 12-13: 일정 묶음은 받았으니 SHIFT 방은 수를 말하고, 메신저는 아직 읽는 중이라 목록은 일이 없다고 하지 않는다. 다가오는 일정은 알아 둘 것에 고른 회사 것만 선다.
   f.run("wa.company='SHIFT'");assert.equal(f.run("wsRoomCount(workspaceTurnModel(),'shift')"),7);
-  let page=f.run('marinHomePage()');assert.match(page,/<option value="shift">SHIFT \(7\)<\/option>/);assert.match(page,/data-key="work:00000000-0000-4000-8000-000000000001"/);assert.doesNotMatch(page,/다음 주 정착 상담/);
+  let page=f.run('marinHomePage()');assert.match(page,/<option value="shift">ACADEMY \(7\)<\/option>/);assert.match(page,/data-key="work:00000000-0000-4000-8000-000000000001"/);assert.doesNotMatch(page,/다음 주 정착 상담/);
   f.run("workspaceInbox.view='notes'");assert.doesNotMatch(f.run('marinHomePage()'),/다음 주 정착 상담/,'SHIFT를 고르면 PATH 일정은 알아 둘 것에도 없다');f.run("workspaceInbox.view='turn'");
   f.run("wa.company='PATH'");assert.equal(f.run("wsRoomCount(workspaceTurnModel(),'path')"),0);
   page=f.run('marinHomePage()');assert.match(page,/내 차례를 확인하는 중입니다/,'메신저를 아직 읽는 중이라 일이 없다고 하지 않는다');assert.doesNotMatch(page,/오늘 자동화 실습 강의/);
   f.run("workspaceInbox.view='notes'");assert.match(f.run('marinHomePage()'),/다음 주 정착 상담/,'PATH를 고르면 그 회사의 다가오는 일정이 알아 둘 것에 선다');f.run("workspaceInbox.view='turn'");
+  assert.match(f.run("wsPropRows({kind:'schedule',row:{company:'PATH',date:''}},workspaceTurnModel()).find(([name])=>name==='부서')[1]"),/<span>LIFE<\/span>/,'일정 자세히는 회사 코드 대신 부서 이름을 적는다(2026-12-15)');
   assert.equal(f.requests.length,1,'switching scope reuses stamped personal schedule without extra GETs');
 });
 
@@ -559,7 +560,7 @@ test('direct workId routes, home clicks and popstate verify fresh company record
     const f=nextFixture({url,withAccessEvents:true});
     let markup='';
     f.state.data.workspaceCatalog=companyWorkCatalog;
-    f.context.pageHeading=(_e,title,_s,action='')=>`<header><h1>${title}</h1>${action}</header>`;
+    f.context.pageHeading=(eyebrow,title,_s,action='')=>`<header data-eyebrow="${eyebrow}"><h1>${title}</h1>${action}</header>`;
     f.context.empty=(title,copy,action='')=>`<div class="empty"><h2>${title}</h2><p>${copy}</p>${action}</div>`;
     f.context.render=()=>{if(['lectures','path'].includes(f.state.tab))markup=f.run('waWorkPage()');else if(f.state.tab==='home')markup=f.run('marinHomePage()');f.renders.push({tab:f.state.tab});};
     f.context.renderBackground=()=>f.context.render();
@@ -577,6 +578,7 @@ test('direct workId routes, home clicks and popstate verify fresh company record
   openCase.f.requests[0].resolve({company:'SHIFT',canWrite:true,items:[{id:WORK_UUID_1,title:'직무 자동화 실습',date:'2026-11-20',status:'open',ownerName:'강사',note:'자료 점검',revision:3}]});
   await tick();
   assert.match(openCase.getMarkup(),/wa-work-item is-target/);
+  assert.match(openCase.getMarkup(),/data-eyebrow="ACADEMY"[\s\S]*내 기록과 ACADEMY 책임자·관리자만[\s\S]*<span>ACADEMY 강의<\/span>/);
   assert.match(openCase.getMarkup(),/선택한 일정/);
   assert.equal(focusCount,1);assert.equal(openCase.f.document.activeElement,heading);
   const otherControl=openCase.f.element('button');otherControl.focus();
@@ -600,6 +602,7 @@ test('direct workId routes, home clicks and popstate verify fresh company record
   pathReq.resolve({company:'PATH',canWrite:true,items:[{id:WORK_UUID_2,title:'완료된 체류 상담',date:'2026-11-18',status:'done',ownerName:'상담사',note:'',revision:4}]});
   await tick();
   assert.match(pathCase.getMarkup(),/이미 완료된 기록이에요/);
+  assert.match(pathCase.getMarkup(),/data-eyebrow="LIFE"[\s\S]*내 기록과 LIFE 책임자·관리자만[\s\S]*<span>LIFE 상담·정착 지원<\/span>/);
   assert.match(pathCase.getMarkup(),/status-badge good[\s\S]*완료/);
   assert.equal(pathCase.f.document.activeElement,pathHeading);
 
@@ -624,7 +627,7 @@ test('direct workId routes, home clicks and popstate verify fresh company record
   denied.f.run('waNormalizeView()');
   assert.equal(denied.f.state.tab,'home');
   denied.f.context.render();
-  assert.match(denied.getMarkup(),/SHIFT 강의 일정 열람 권한이 없거나 다른 회사의 업무예요/);
+  assert.match(denied.getMarkup(),/ACADEMY AI 강의 일정 열람 권한이 없거나 다른 회사의 업무예요/);
 });
 
 test('an owned schedule opens from home, header exits it, and browser history restores the displayed tab',()=>{
@@ -794,6 +797,10 @@ test('every membership reaches exactly the frozen drawer destinations: 1440 thro
   assert.match(admin.dialog(),/data-action="invite"[\s\S]*data-action="wa-invites"/);assert.doesNotMatch(member.dialog(),/data-action="invite"|data-action="wa-invites"/);
   // 회사 안내(LAB 학원 문서)는 오프라인 한국어 교육 보관(12-12)으로 사이드바에서 빠지고 주소로만 열린다.
   assert.doesNotMatch(member.run('workspaceSideNav(false)'),/data-tab="handbook"/);assert.doesNotMatch(admin.run('workspaceSideNav(false)'),/data-tab="handbook"|data-tab="teaching"/);
+  // 콘텐츠 기획은 SNS 안에서 열리지만 하위 네 보기 어느 것도 아니다. 휴대폰 위쪽 줄처럼 왼쪽 메뉴도 아무 보기나 고른 것으로 그리지 않는다
+  admin.context.socialWorkspaceSection=()=>'map';
+  const subCurrent=tab=>{admin.state.tab=tab;return [...admin.run('workspaceSideNav(false)').matchAll(/<button type="button" class="ws-side-sublink"[^>]*data-view="([a-z]+)"[^>]*aria-current="page"/g)].map(m=>m[1]);};
+  assert.deepEqual(subCurrent('social'),['map']);assert.deepEqual(subCurrent('content'),[]);admin.state.tab='home';
 });
 
 test('account menu 내 할 일 and 저장한 메시지 close the dialog and operate the messenger',()=>{
@@ -1210,7 +1217,7 @@ test('11-25 못 불러온 무리가 있으면 목록 머리 · 방 고르기 · 
   const done=f.run('wsOfficeListParts(workspaceTurnModel())');
   assert.match(done.body,/지금 내 차례인 일이 없습니다/);
   assert.match(done.head,/data-view="turn" aria-pressed="true">내 차례 <span class="ws-n">0<\/span>/);
-  assert.match(f.run('wsDetailEmptyHtml(workspaceTurnModel(),wsQdInfo(),[])'),/<h2[^>]*>지금 내 차례인 일이 없습니다<\/h2>/);
+  assert.match(f.run('wsDetailEmptyHtml(workspaceTurnModel(),wsQdInfo(),[])'),/<div class="ws-dempty is-quiet"><h2[^>]*>고른 일이 없습니다<\/h2><\/div>/,'12-15 일곱째 다듬기: 목록 칸이 그 말을 하므로 자세히 칸은 가운데 조용한 한 줄만 둔다');
 });
 
 test('11-25 계정이 바뀌면 첫 그리기부터 앞 사람의 메신저 할 일 · 건너뛴 일을 보이지 않는다(Fable F1)',async()=>{

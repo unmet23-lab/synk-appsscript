@@ -89,7 +89,7 @@ export function createAdminWorkspace({store,clock=()=>new Date().toISOString(),r
         work:'업무 건수는 조회 시점에 등록된 상태입니다. 완료 건수는 선택 기간의 실적이 아닌 누적 건수입니다.',
         missing:'확인되지 않은 값은 0이 아닌 미확인으로 표시합니다.',
         history:'담당 당시의 관측을 기준으로 집계합니다. 공동 담당자의 수치를 더하면 중복될 수 있습니다.',
-        lab:'LAB 수업 지표는 아직 이 화면에 연결되지 않았습니다.'
+        lab:'SYNK LAB 수업 지표는 아직 이 화면에 연결되지 않았습니다.'
       }};
   };
 }

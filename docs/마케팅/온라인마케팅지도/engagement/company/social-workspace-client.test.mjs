@@ -206,6 +206,10 @@ test('the results poster puts the best account and its views on their own lines 
   assert.doesNotMatch(rule('ss-poster-stats'),/position:absolute/);assert.doesNotMatch(rule('ss-poster-word'),/position:absolute/);
   f.context.D.results.list[0].plates[0].handle='@synklab.mongolia_official';
   assert.match(f.run('ssResults(D)'),/인스타 @synklab\.<wbr>mongolia_<wbr>official<br>72시간/,'긴 핸들은 점·밑줄 뒤에서 끊는다(Fable 10-26 F1)');
+  // 새 겉은 요약 그림을 걷으므로 최고 반응 편의 줄이 그 말을 들고 있고, 자료 값 LAB은 새 부서 이름으로 보인다(2026-12-15)
+  f.context.D.results.list[0].brand='LAB';
+  assert.match(f.run('ssResults(D)'),/<div class="ss-res is-best">[\s\S]*?<span class="ss-brand">STUDIOS<\/span><span>[^<]*<\/span><span class="ss-best">이번 주 최고 반응<\/span>/);
+  assert.doesNotMatch(f.run("ssResults(D,{sort:'best'})"),/ss-best/,'반응 큰 순서에서는 첫 줄이 곧 최고라 말을 덧붙이지 않는다');
 });
 test('review-waiting plates whose time has passed count as schedule problems and say approval posts right away; the collection line waits for the daily slot (10-26 ops)',()=>{
   const f=fixture();vm.runInContext(simpleSource,f.context);

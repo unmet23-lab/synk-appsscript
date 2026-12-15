@@ -99,14 +99,15 @@ try {
   check('direct URL opens the organization screen', await page.locator('.org-heading h1').textContent() === '사람·조직');
   check('Side menu exposes the People destination', await page.locator('.ws-side [data-tab="members"]').count() === 1);
   check('active people are counted once despite multiple brands', await page.locator('.org-heading p strong').textContent() === '6명');
-  check('brand count includes shared responsibilities', (await page.locator('[data-org-action="brand"][data-brand="LAB"] .org-seg-n').textContent()) === '2');
+  // 2026-12-15 부서 거르기: 부서를 고르지 않은 직원은 회사 권한에서 처음 값을 채운다(LAB과 SHIFT는 ACADEMY, PULSE는 PULSE, PATH는 LIFE)
+  check('department count fills from company access for people who have not picked one', (await page.locator('[data-org-action="department"][data-department="ACADEMY"] .org-seg-n').textContent()) === '2');
   check('inactive people are excluded by default', await page.locator('.org-results .org-tag').count() === 6);
   check('employee names cannot inject markup', await page.locator('.org-results img').count() === 0 && await page.locator(`.org-results .org-tag[data-id="${escaped.id}"] img`).count() === 0 && (await page.locator(`.org-results .org-tag[data-id="${escaped.id}"] .org-tag-person`).textContent()).includes('<img'));
-  check('company cards expose a named accessibility group',await page.getByRole('group',{name:'소속 회사로 직원 찾기',exact:true}).count()===1);
+  check('department filters expose a named accessibility group',await page.getByRole('group',{name:'부서로 직원 찾기',exact:true}).count()===1);
   assert.equal(await page.evaluate(()=>organizationNormalizeText('첫째\r\n둘째\r셋째')),'첫째\n둘째\n셋째');
   check('line endings normalize without literal backslash corruption');
-  await page.locator('[data-org-action="brand"][data-brand="LAB"]').click();
-  check('brand filter finds both LAB staff', await page.locator('.org-results .org-tag').count() === 2);
+  await page.locator('[data-org-action="department"][data-department="ACADEMY"]').click();
+  check('department filter finds both ACADEMY staff', await page.locator('.org-results .org-tag').count() === 2);
   const search = page.locator('[data-org-filter="query"]');
   await search.fill('강의');
   check('search matches responsibilities', await page.locator('.org-results .org-tag').count() === 1);
@@ -117,7 +118,7 @@ try {
   check('reset includes inactive accounts as promised', await page.locator('.org-results .org-tag').count() === 7);
   await page.locator('[data-org-filter="status"]').selectOption('active');
   await page.locator('[data-org-filter="team"]').selectOption('learning');
-  check('team filter is independent from brands', await page.locator('.org-results .org-tag').count() === 2);
+  check('team filter is independent from departments', await page.locator('.org-results .org-tag').count() === 2);
   await page.locator('[data-org-filter="team"]').selectOption('all');
   await page.locator('[data-org-filter="status"]').selectOption('inactive');
   check('inactive filter retains historical assignments', await page.locator('.org-results .org-tag').count() === 1 && (await page.locator('.org-results').textContent()).includes('검증 이전 직원'));
@@ -125,8 +126,8 @@ try {
   await page.locator('[data-org-action="incomplete"]').click();await incompleteIs(1,true,[inactive]);
   check('inactive incomplete count agrees with the selected rows');
   await page.locator('[data-org-filter="status"]').selectOption('all');await incompleteIs(3,true,[admin,inactive,escaped]);
-  await page.locator('[data-org-action="brand"][data-brand="PULSE"]').click();await incompleteIs(1,true,[inactive]);
-  check('incomplete count respects company filters without counting the toggle itself');
+  await page.locator('[data-org-action="department"][data-department="PULSE"]').click();await incompleteIs(1,true,[inactive]);
+  check('incomplete count respects department filters without counting the toggle itself');
   await page.locator('[data-org-filter="team"]').selectOption('learning');await incompleteIs(0,true,[]);
   await page.locator('[data-org-filter="team"]').selectOption('production');await incompleteIs(1,true,[inactive]);
   await search.fill('영상');await incompleteIs(0,true,[]);
@@ -134,7 +135,7 @@ try {
   check('team and search filters update count, rows and incomplete toggle together');
   await search.fill('이전');await incompleteIs(1,false,[inactive]);
   await page.locator(`[data-org-action="detail"][data-id="${inactive.id}"]`).click();
-  check('inactive detail displays its saved company role',(await page.locator('.org-profile-summary').textContent()).includes('PULSE · 제작 담당'));
+  check('inactive detail displays its saved company role',(await page.locator('.org-profile-summary').textContent()).includes('PULSE (광고 제작) 제작 담당'));
   await page.locator('.org-account-management summary').click();await page.locator('[data-action="wa-member"]').click();
   assert.equal(await page.locator('[data-form="wa-member"]').getAttribute('data-revision'),'7');
   assert.equal(await page.locator('[name="waCompany"][value="PULSE"]').isChecked(),true);
@@ -142,7 +143,7 @@ try {
   check('inactive company editor retains saved assignments and revision seven');
   await page.locator('[data-action="close-modal"]').first().click();
   await search.fill('');await page.locator('[data-org-filter="team"]').selectOption('all');
-  await page.locator('[data-org-action="brand"][data-brand="all"]').click();
+  await page.locator('[data-org-action="department"][data-department="all"]').click();
   await page.locator('[data-org-filter="status"]').selectOption('active');
   await page.locator('[data-org-action="incomplete"]').click();
   check('missing information is actionable', await page.locator('.org-results .org-tag').count() === 2);
@@ -299,9 +300,10 @@ try {
   await page.locator('[data-form="wa-member"] [type="submit"]').click();
   assert.equal((await assigned).status(),200);
   await page.locator('[data-form="wa-member"]').waitFor({state:'hidden'});
-  await page.waitForFunction(id=>document.querySelector(`[data-org-action="detail"][data-id="${id}"]`)?.closest('.org-tag')?.textContent.includes('SHIFT'),pulse.id);
-  const directoryCompanies=await page.locator(`[data-org-action="detail"][data-id="${pulse.id}"]`).evaluate(element=>Array.from(element.closest('.org-tag').querySelectorAll('.org-badge[data-brand]'),badge=>badge.dataset.brand).sort());
-  assert.deepEqual(directoryCompanies,['SHIFT']);
+  // 부서를 고르지 않은 직원의 사원증은 새 회사 권한을 따라 부서가 바뀐다(SHIFT는 ACADEMY)
+  await page.waitForFunction(id=>document.querySelector(`[data-org-action="detail"][data-id="${id}"]`)?.closest('.org-tag')?.dataset.co==='ACADEMY',pulse.id);
+  const directoryDepartment=await page.locator(`[data-org-action="detail"][data-id="${pulse.id}"]`).evaluate(element=>element.closest('.org-tag').dataset.co);
+  assert.equal(directoryDepartment,'ACADEMY');
   assert.deepEqual(app.store.get('users',pulse.id).workspaceProfile.memberships,[{company:'SHIFT',role:'instructor'}]);
   check('company editor and directory use exactly the same membership without the previous company',!Object.hasOwn(app.store.get('memberOrganization',pulse.id),'brands'));
   await page.waitForFunction(()=>{const toast=document.querySelector('#toast');return !toast||getComputedStyle(toast).opacity==='0';});
@@ -352,7 +354,8 @@ try {
     const lastDetail=page.locator('.org-results .org-tag [data-org-action="detail"]').last();
     await lastDetail.scrollIntoViewIfNeeded();
     check(`the last employee remains reachable at ${width}x${height}`,await lastDetail.evaluate(element=>{const box=element.getBoundingClientRect();return element.contains(document.elementFromPoint(box.x+box.width/2,box.y+box.height/2));}));
-    const go=async tab=>{if(await page.locator('.ws-side').isVisible()){await page.locator(`.ws-side .ws-side-link[data-tab="${tab}"]`).first().click();return;}await page.locator('#ws-tools-toggle').click();await page.locator(`#ws-tools-drawer [data-tab="${tab}"]`).click();};
+    // 761~1023px 창(844x390 가로 휴대폰 포함)은 메뉴가 접혀 있어서 제목줄의 메뉴 단추로 덮개 메뉴를 열고 고른다(2026-12-14부터)
+    const go=async tab=>{if(await page.locator('.ws-side').isVisible()){await page.locator(`.ws-side .ws-side-link[data-tab="${tab}"]`).first().click();return;}if(await page.locator('#ws-tools-toggle').isVisible()){await page.locator('#ws-tools-toggle').click();await page.locator(`#ws-tools-drawer [data-tab="${tab}"]`).click();return;}await page.locator('.ws-titlebar [data-action="ws-side-toggle"]').click();await page.locator(`#ws-side .ws-side-link[data-tab="${tab}"]`).first().click();};
     await go('home');
     await page.locator('.organization-page').waitFor({state:'hidden'});
     await go('members');
@@ -379,9 +382,9 @@ try {
   assert.equal(await turkishSession.page.evaluate(()=>navigator.language),'tr-TR');
   for(const query of ['shift','SHIFT']){
     await turkishSession.page.locator('[data-org-filter="query"]').fill(query);
-    assert.deepEqual(await visibleIds(turkishSession.page),[manager.id,pulse.id].sort());
+    assert.deepEqual(await visibleIds(turkishSession.page),[lab.id,manager.id,pulse.id].sort());
   }
-  check('Turkish locale finds the same SHIFT employees with either search case');
+  check('Turkish locale finds the same SHIFT access and SYNK SHIFT department employees with either search case');
   await turkishSession.context.close();
   const signedOut=await session(admin);
   await signedOut.page.locator(`[data-org-action="detail"][data-id="${lab.id}"]`).click();

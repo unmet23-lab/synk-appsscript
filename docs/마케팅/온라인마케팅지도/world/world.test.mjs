@@ -79,13 +79,15 @@ test('PULSE는 타깃 파일의 나라를 그대로 칠하고 한국에 공통 �
 
 test('머리 문장은 받침에 맞는 조사와 원장 숫자를 쓴다 · 계정 확보를 게시 운영처럼 쓰지 않는다', () => {
   const lab = headline(world.lab);
-  assert.match(lab.first, /^LAB은 \d+개국에$/);
+  assert.match(lab.first, /^STUDIOS는 \d+개국에$/);
   assert.match(lab.second, /계정/);
   for (const view of [world.lab, world.pulse, world.shift, world.path].filter(Boolean)) {
     const h = headline(view);
     assert.doesNotMatch(h.first + h.second, /운영/, view.brand + ': 계정 확보를 「운영」으로 쓰지 않는다');
   }
   assert.match(headline(world.pulse).second, /타깃 시장/);
+  // LIFE는 게시 실적이 없는 연계 계획이다(buildBusiness의 안내문과 같은 뜻). 지금 함께 쓰는 것처럼 적지 않는다
+  assert.equal(headline({ brand: 'PATH', summary: { active: 0, target: 0 } }).first, 'LIFE는 STUDIOS 계정과 회사 공통 계정을 함께 쓸 계획이에요.');
   const pulse = headline(world.pulse);
   assert.match(pulse.first, /^PULSE는 /);
   assert.match(pulse.second, new RegExp(world.pulse.summary.target + '개국'));

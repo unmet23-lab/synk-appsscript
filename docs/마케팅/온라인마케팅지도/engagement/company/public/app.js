@@ -468,6 +468,7 @@ function shell(content) {
   const mainTop=!entering&&!kept&&typeof workspaceRepaint!=='undefined'&&typeof workspaceViewKey==='function'&&workspaceRepaint.key===workspaceViewKey()?document.getElementById('main')?.scrollTop:null;
   if(state.workspaceSidebarView&&state.workspaceSidebarView!==primaryView&&['marketing','messenger'].includes(primaryView))state.workspaceSidebarOpen=false;state.workspaceSidebarView=primaryView;
   app.classList?.remove('boot-shell');
+  const tabRows=!entering&&typeof workspaceTabRowsKeep==='function'?workspaceTabRowsKeep(app):[];
   app.innerHTML=workspaceAppShell(content,{entering,title:active?.[1]});
   if(mainTop){const main=document.getElementById('main');if(main)main.scrollTop=mainTop;}
   syncWorkspaceToolsDrawer();
@@ -475,6 +476,7 @@ function shell(content) {
   if(focusSelector&&!kept?.focus){const target=app.querySelector(focusSelector);if(target&&!target.closest('[inert],[hidden]')){target.focus({preventScroll:true});if(focusedSelection&&target.matches?.('[data-admin-search]'))try{target.setSelectionRange(...focusedSelection);}catch{}}else if(target)document.getElementById('ws-tools-toggle')?.focus({preventScroll:true});}
   for(const id of openDetails){const element=document.getElementById(id);if(element?.tagName==='DETAILS')element.open=true;}
   if(typeof workspaceRepaintRestore==='function')workspaceRepaintRestore(app,kept);
+  if(typeof workspaceTabRowsShow==='function')workspaceTabRowsShow(app,tabRows);
   syncWorkspaceLocation();
   if(typeof workspaceRepaintDone==='function')workspaceRepaintDone();
   mountWorkspaceModule();
@@ -620,7 +622,8 @@ function commandModal(){
 }
 function renderCommandResults(value){
   const menuAliases={
-    path:'path 상담·정착 상담 정착 유학',
+    path:'path 패스 라이프 상담·정착 상담 정착 유학',
+    lectures:'shift 시프트 아카데미 강의 특강',
     members:'사람·조직 사람 조직 직원',
     'ops-approvals':'운영 승인함 승인 릴스 댓글 dm 패치 영업 팔로업 시안 헤르메스 텔레그램',
     'origin-board':'오리진 현황판 판 기획 설계 구현 검수 지시 요청 대표 지시 origin board directive',
@@ -861,7 +864,7 @@ function assignmentModal(id) {
   if(!member||!isAdmin()||(member.role==='admin'&&!own))return;
   modal(own?'내 팀 정하기':'크루의 팀과 역할',escape(member.name),`<form class="form-stack" data-form="assignment" data-id="${escape(id)}"><div class="form-error" role="alert"></div><label class="field">소속 팀<select name="teamId">${teamOptions(member.teamId)}</select></label>${own?'<p class="muted">팀을 고르면 그 팀 대화방에 들어가요. 관리자 역할은 그대로예요.</p>':`<label class="field">역할<select name="role">${roleOptions(member.role)}</select></label><div class="note-box">${icon('lock')}<div>팀장은 자기 팀을, 실무자는 맡은 채널을 관리해요. 역할을 바꾸면 볼 수 있는 범위도 바뀌어요.</div></div>`}<div class="modal-actions">${button('취소','close-modal')}<button class="btn primary" type="submit">저장</button></div></form>`);
 }
-function channelSettingsModal(id) { const channel=state.data.channels.find(row=>row.id===id);if(!channel)return;modal('채널 정보',escape(channelName(channel)),`<form class="form-stack" data-form="channel-details" data-id="${escape(id)}"><div class="form-error" role="alert"></div><label class="field">보일 이름<input name="displayName" required maxlength="150" value="${escape(channel.displayName)}"></label><div class="field-row"><label class="field">브랜드<input name="brand" maxlength="80" value="${escape(channel.brand || '')}" placeholder="예: LAB"></label><label class="field">국가<input name="country" maxlength="80" value="${escape(channel.country || '')}" placeholder="예: 몽골"></label></div><label class="field">콘텐츠 언어<input name="language" maxlength="80" value="${escape(channel.language || '')}" placeholder="예: 몽골어"></label><div class="modal-actions">${button(channel.active===false?'다시 관리하기':'보관하기','archive','','quiet',`data-id="${escape(id)}"`)}<button type="submit" class="btn primary">저장</button></div></form>`); }
+function channelSettingsModal(id) { const channel=state.data.channels.find(row=>row.id===id);if(!channel)return;modal('채널 정보',escape(channelName(channel)),`<form class="form-stack" data-form="channel-details" data-id="${escape(id)}"><div class="form-error" role="alert"></div><label class="field">보일 이름<input name="displayName" required maxlength="150" value="${escape(channel.displayName)}"></label><div class="field-row"><label class="field">브랜드 코드<input name="brand" maxlength="80" value="${escape(channel.brand || '')}" placeholder="예: PULSE"></label><label class="field">국가<input name="country" maxlength="80" value="${escape(channel.country || '')}" placeholder="예: 몽골"></label></div><label class="field">콘텐츠 언어<input name="language" maxlength="80" value="${escape(channel.language || '')}" placeholder="예: 몽골어"></label><div class="modal-actions">${button(channel.active===false?'다시 관리하기':'보관하기','archive','','quiet',`data-id="${escape(id)}"`)}<button type="submit" class="btn primary">저장</button></div></form>`); }
 function postDrawer(id) {
   const post = (state.report?.byPost || []).find(row => row.id === id); if(!post)return; const channel=state.data.channels.find(row=>row.id===post.channelId);
   modal('콘텐츠 성과',`${escape(channelName(channel))} · ${escape(post.publishedDate || '')}`,`<div class="post-drawer-hero">${post.thumbnailUrl ? `<img src="${escape(safeUrl(post.thumbnailUrl))}" alt="">` : `<span class="content-placeholder">${icon('play')}</span>`}</div><h2 class="post-drawer-title">${escape(post.title || '제목 없는 콘텐츠')}</h2><a class="btn small" href="${escape(safeUrl(post.url))}" target="_blank" rel="noopener noreferrer">원본 열기 ${icon('external')}</a><div class="drawer-period"><strong>${state.start.replaceAll('-','.')} — ${state.end.replaceAll('-','.')}</strong><span>이 기간 · ${escape(scopeLabel())}</span></div><div class="post-metric-grid">${METRICS.filter(row=>row[0]!=='followers').map(([key,label])=>{const metric=post.metrics?.[key];return `<article><span>${label}</span><strong>${number(metric?.latest)}</strong><div>${delta(metric?.period?.delta)} <span>이 기간 증감</span></div><small>전날 대비 ${deltaText(metric?.day?.delta)}</small></article>`;}).join('')}</div><div class="note-box section">${icon('info')}<div>플랫폼이 주지 않거나 수집하지 못한 값은 —예요. 오래된 콘텐츠를 처음 수집한 수치는 오늘 늘어난 것으로 세지 않아요.</div></div>`,false,true);

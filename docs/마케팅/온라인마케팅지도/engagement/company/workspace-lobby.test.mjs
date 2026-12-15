@@ -41,7 +41,7 @@ test('the panel never sets its own height, so the messenger keeps its own (Fable
   const frame = read('./public/workspace-client.css');
   assert.match(frame, /\.synk-workspace \.ws-side-link :is\(\.ws-turn-count,\.messenger-unread,\.nav-badge,[^)]*\)\{[^}]*color:var\(--cl-mute\)/);
   assert.ok(frame.includes('.synk-workspace[data-view="messenger"] .workspace-main.main{overflow:hidden;display:flex;flex-direction:column}'));
-  for (const m of frame.replace(/\/\*[\s\S]*?\*\//g, '').matchAll(/([^{}]*\.workspace-main[^{}]*)\{([^{}]*)\}/g)) assert.ok(!/min-height:(?!0(?:;|$))/.test(m[2]), 'no fixed min-height on ' + m[1].trim());
+  for (const m of frame.replace(/\/\*[\s\S]*?\*\//g, '').matchAll(/([^{}]*\.workspace-main[^{}]*)\{([^{}]*)\}/g)) assert.ok(!/min-height:(?!0(?:!important)?(?:;|$))/.test(m[2]), 'no fixed min-height on ' + m[1].trim());
   assert.ok(!read('./public/workspace.js').includes('싱ㅋ'));
 });
 

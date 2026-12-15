@@ -168,7 +168,7 @@
 - `board` 300개까지: `id, name, fullName, stage(준비 중 | 결과 기다림 | 선정 | 안 됨 | 접음), kind, aiVideo, deadline('' | 날짜 | 날짜와 시:분), owner, result, next`(`result`와 `next`는 `null` 또는 `{date, text}`). 같은 `id` 두 번 금지.
 - `open` 500개까지: `id, name, fullName, track(AI 영상 | SHIFT · AI | 영상 | 기타 공모), deadline, deadlineText, url, unverified, eligibility(됨 | 확인 필요 | 확인 전), foundBy(6개), score, recommended, urgent, reasons, basis(600자), paidToolRequired, onsiteRequired, prizeManwon, awardCount, participationReward, entryLimit`와 선택 `deadlineChanged, paidToolQuote`. 같은 `id` 두 번 금지.
 
-화면은 공모전 칸의 다섯째 보기 「공모 지도」에서 「지금 할 만한 공모 추천」(위 다섯), 「진행 현황」(준비 중, 결과 기다림, 선정, 끝남, 결과 확인 필요. 결과 기다림 목록은 접어 둠), 「낼 수 있는 공모」(추천과 임박, AI 영상, SHIFT · AI, 전체)를 보입니다. 이 보기를 열 때와 새로고침 · 1분 주기 읽기 때 지도를 함께 읽습니다.
+화면은 공모전 칸의 다섯째 보기 「공모 지도」에서 「지금 할 만한 공모 추천」(위 다섯), 「진행 현황」(준비 중, 결과 기다림, 선정, 끝남, 결과 확인 필요. 결과 기다림 목록은 접어 둠), 「낼 수 있는 공모」(추천과 임박, AI 영상, SYNK SHIFT, 전체)를 보입니다. 추천 카드는 요약 첫머리의 트랙 값이 바로 위 배지와 겹쳐서 떼고, 점수 까닭의 「SHIFT 커리어」는 「SYNK SHIFT 커리어」로 보입니다(자료 값은 그대로). 이 보기를 열 때와 새로고침 · 1분 주기 읽기 때 지도를 함께 읽습니다.
 
 ## 수집 서버 토큰 길(2판)
 

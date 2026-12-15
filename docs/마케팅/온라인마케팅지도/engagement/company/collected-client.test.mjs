@@ -443,7 +443,7 @@ test('a failed refresh on a section without a board shows the error there, and s
   const f=fixture({api:async path=>{if(fail)throw Object.assign(new Error('서버가 답하지 않아요'),{status:500});return path==='/api/collected'?summary():contestView([],{ready:false});}});
   await f.run('collectedLoad()');
   fail=true;await f.run('collectedLoad()');
-  assert.match(f.run('collectedBody()'),/<div class="cl-inline-error" role="alert">서버가 답하지 않아요<\/div><div class="cl-state"><p><b>아직 받은 판이 없어요/);
+  assert.match(f.run('collectedBody()'),/<div class="cl-inline-error" role="alert">서버가 답하지 않아요<\/div><div class="cl-toolbar">[\s\S]*<div class="cl-state"><p><b>아직 받은 판이 없어요/);
   fail=false;f.click({clAction:'section',clSection:'opensource'});
   assert.equal(f.run('collected.error'),'');
 });
@@ -575,9 +575,9 @@ test('the 「공모 지도」 view shows only in the contest section, and the de
     assert.equal(other.run('collectedBody()').includes('공모 지도'),false,section);
     other.click({clAction:'view',clView:'map'});assert.equal(other.run('collected.view'),'new','the map view cannot be opened outside the contest section');
   }
-  // 칸 판이 아직 없어도 지도 단추는 있다
+  // 칸 판이 아직 없어도 지도 단추는 있고, 판이 있을 때와 같은 자리(안내 위)에 선다
   const empty=fixture({api:async path=>path==='/api/collected'?summary():contestView([],{ready:false})});await empty.run('collectedLoad()');
-  assert.match(empty.run('collectedBody()'),/아직 받은 판이 없어요[\s\S]*data-cl-view="map"/);
+  assert.match(empty.run('collectedBody()'),/data-cl-view="map"[\s\S]*아직 받은 판이 없어요/);
 });
 
 test('opening 「공모 지도」 reads the map and draws picks, progress and open contests; refresh reads the map again',async()=>{
@@ -627,12 +627,12 @@ test('the map says when nothing has been uploaded yet, when there is nothing to 
   assert.equal(failed.run('collected.error'),'','a failed map read does not break the section');
 });
 
-test('the open list filters by 추천과 임박, AI 영상, SHIFT · AI and 전체, and shows paid, onsite, eligibility, award and reward badges',async()=>{
+test('the open list filters by 추천과 임박, AI 영상, SYNK SHIFT and 전체, and shows paid, onsite, eligibility, award and reward badges',async()=>{
   const f=fixture({api:mapApi()});
   await f.run('collectedLoad()');f.click({clAction:'view',clView:'map'});await settle();
   assert.equal(f.run('collected.mapFilter'),'rec');
   let body=f.run('collectedBody()');
-  for(const [id,label,count] of [['rec','추천과 임박',3],['ai','AI 영상',2],['shift','SHIFT · AI',1],['all','전체',5]])
+  for(const [id,label,count] of [['rec','추천과 임박',3],['ai','AI 영상',2],['shift','SYNK SHIFT',1],['all','전체',5]])
     assert.match(body,new RegExp(`data-cl-action="map-filter" data-cl-filter="${id}"[^>]*aria-pressed="${id==='rec'}">${label}<span class="cl-filter-count">${count}</span>`),id);
   assert.deepEqual(mapNames(body),['열린 AI 영상','SHIFT 기획','마감 임박 영상']);
   assert.match(body,/수상 5편/);assert.match(body,/참가 전원 보상/);
@@ -640,12 +640,26 @@ test('the open list filters by 추천과 임박, AI 영상, SHIFT · AI and 전�
   assert.deepEqual(mapNames(body),['열린 AI 영상','마감 임박 영상']);assert.equal(f.run('collected.focus'),'map-filter:ai');
   f.click({clAction:'map-filter',clFilter:'shift'});body=f.run('collectedBody()');
   assert.deepEqual(mapNames(body),['SHIFT 기획']);
-  assert.match(body,/<span class="cl-map-badge is-accent">SHIFT · AI<\/span>/);
+  assert.match(body,/<span class="cl-map-badge is-accent">SYNK SHIFT<\/span>/);
   f.click({clAction:'map-filter',clFilter:'all'});body=f.run('collectedBody()');
   assert.deepEqual(mapNames(body),['열린 AI 영상','SHIFT 기획','마감 임박 영상','유료 도구 공모','기타 공모전']);
   assert.match(body,/<span class="cl-map-badge is-danger" title="유료 요금제 필수">유료 결제 필수<\/span>/);
   for(const badge of ['현장 참석','자격 확인 필요','AI 확인 필요','원문 확인 전','총상금 300만 원','기타 공모'])assert.ok(body.includes(`>${badge}</span>`),badge);
   f.click({clAction:'map-filter',clFilter:'nope'});assert.equal(f.run('collected.mapFilter'),'rec');
+});
+
+test('contest cards do not repeat the track in the summary and show SYNK SHIFT in score reasons (2026-12-15)',async()=>{
+  const shift=mapPick({id:'pick:s',name:'SHIFT 기획 공모',track:'SHIFT · AI',summary:'SHIFT · AI · 총상금 300만 원 · 수상 5편 · D-9',reasons:['SHIFT 커리어 +20','자격 됨 +15']});
+  const video=mapPick({summary:'AI 영상 · 총상금 750만 원 · D-5'}),bare=mapPick({id:'pick:b',name:'트랙만 있는 요약',summary:'AI 영상'}),other=mapPick({id:'pick:o',name:'다른 요약',summary:'AI 영상 공모 안내'});
+  const f=fixture({api:mapApi(()=>contestMapReply({topPicks:[shift,video,bare,other]}))});
+  await f.run('collectedLoad()');f.click({clAction:'view',clView:'map'});await settle();
+  const body=f.run('collectedBody()');
+  assert.ok(body.includes('<p class="cl-map-summary">총상금 300만 원 · 수상 5편 · D-9</p>'),'the SHIFT summary drops the track that the badge already shows');
+  assert.ok(body.includes('<p class="cl-map-summary">총상금 750만 원 · D-5</p>'),'the AI video summary drops it the same way');
+  assert.ok(body.includes('<p class="cl-map-summary">AI 영상 공모 안내</p>'),'a summary that only starts with the same letters is kept whole');
+  assert.equal((body.match(/<p class="cl-map-summary">/g)||[]).length,3,'a summary that is only the track is not drawn');
+  assert.ok(body.includes('<li>SYNK SHIFT 커리어 +20</li>')&&body.includes('<li>자격 됨 +15</li>'));
+  assert.ok(!body.includes('SHIFT · AI')&&!body.includes('<li>SHIFT 커리어'),'the old track name is not shown on the map');
 });
 
 test('map text is escaped and unsafe links are not drawn',async()=>{
@@ -1085,6 +1099,17 @@ function focusRoot(f){
   f.context.document.querySelector=sel=>sel==='[data-cl-root]'?root:null;
   return focused;
 }
+
+// 휴대폰에서는 칸 줄이 가로로 밀린다. 이 화면은 화면 틀을 거치지 않고 제 칸만 다시 그려서, 오른쪽 끝의 칸을 고르면 줄이 처음 자리로 돌아가 고른 칸이 화면 밖에 남았다(2026-12-15)
+test('the section row keeps its sideways place over this page\'s own repaint, like every row the frame draws',()=>{
+  const f=fixture({}),calls=[];let drawn='';
+  const slot={get innerHTML(){return drawn;},set innerHTML(value){drawn=value;calls.push('draw');}},root={contains:()=>false,querySelector:sel=>sel==='[data-cl-tabs]'?slot:null};
+  f.context.document.querySelector=sel=>sel==='[data-cl-root]'?root:null;
+  f.context.workspaceTabRowsKeep=at=>{assert.equal(at,root);calls.push('keep');return 'place';};
+  f.context.workspaceTabRowsShow=(at,place)=>{assert.equal(at,root);assert.equal(place,'place');calls.push('show');};
+  f.click({clAction:'section',clSection:'opensource'});
+  assert.deepEqual(calls.slice(0,3),['keep','draw','show']);assert.match(drawn,/data-cl-section="opensource"[^>]*aria-pressed="true"/);
+});
 
 test('design: a design read pushed aside by a newer non-design read never leaves the loading flag on (카본 B1 · Fable CB1)',async()=>{
   const s=designServer();let release;

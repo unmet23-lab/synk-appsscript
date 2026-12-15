@@ -15,7 +15,7 @@ const HUB_INVITE_TABS = [
   ['staff', 'Workspace 직원 초대'],
   ['pulse', 'PULSE 고객 초대'],
   ['books', '도서 주문 · 코드'],
-  ['classroom', 'LAB 반 초대'],
+  ['classroom', 'SYNK LAB 반 초대'],
 ];
 
 const HUB_SERVICES = {
@@ -420,7 +420,7 @@ async function hubLoadClassroomInvites() {
   } catch (err) {
     if (seq !== cl.seq || !hubCurrent(stamp) || err?.code === 'SESSION_CHANGED') return;
     cl.data = null;
-    cl.error = err?.message || 'LAB 반 초대 현황을 불러오지 못했습니다.';
+    cl.error = err?.message || 'SYNK LAB 반 초대 현황을 불러오지 못했습니다.';
   } finally {
     if (seq === cl.seq) { cl.loading = false; hubPaint(); }
   }
@@ -655,7 +655,7 @@ function hubOverviewMarkup() {
       action: 'drill-invite', param: 'pulse',
     },
     {
-      key: 'workspace', title: 'SYNK Workspace · LAB',
+      key: 'workspace', title: 'SYNK Workspace와 SYNK LAB',
       primary: `${number(local?.staff?.active ?? 0)}명`,
       sub: central ? `운영 반 ${number(central.services.lab.classesActive)}개 · 재학생 ${number(central.services.lab.learnersActive)}명` : `활성 직원 ${number(local?.staff?.active ?? 0)}명 · SYNK 연결 ${number(local?.staff?.synkLinked ?? 0)}명`,
       action: 'drill-org', param: 'staff',
@@ -813,7 +813,7 @@ function hubMembersBodyMarkup() {
               if (Array.isArray(row.brands) && row.brands.length) roles.push('PULSE 고객');
               const affs = [
                 ...(row.staffId && row.role === 'admin' ? ['전체 접근 관리자'] : []),
-                ...(Array.isArray(row.memberships) ? row.memberships.map(mb => `${mb.company} · ${typeof adminCompanyRoleLabel === 'function' ? adminCompanyRoleLabel(mb.company, mb.role) : mb.role}`) : []),
+                ...(Array.isArray(row.memberships) ? row.memberships.map(mb => `${typeof adminCompanyName === 'function' ? adminCompanyName(mb.company) : mb.company} · ${typeof adminCompanyRoleLabel === 'function' ? adminCompanyRoleLabel(mb.company, mb.role) : mb.role}`) : []),
                 ...(Array.isArray(row.brands) ? row.brands.map(b => `${b.name} · ${b.role === 'admin' ? '브랜드 관리자' : '브랜드 회원'}${b.status === 'active' ? '' : ' (종료)'}`) : []),
               ];
               return `<tr>
@@ -919,7 +919,7 @@ function hubMemberDrawerMarkup() {
           <div><dt>SYNK ID</dt><dd class="hub-mono-sub">${escape(acct.id)}</dd></div>
           <div><dt>가입일</dt><dd class="hub-num">${escape(adminFormatDateTime(acct.createdAt))}</dd></div>
           <div><dt>상태</dt><dd>${escape(directoryStatuses[acct.status] || acct.status)}</dd></div>
-          ${local.workspace ? `<div><dt>Workspace</dt><dd>${escape(roleLabel(local.workspace.role))} · ${escape((local.workspace.companies || []).join(', ') || '공통')}</dd></div>` : ''}
+          ${local.workspace ? `<div><dt>Workspace</dt><dd>${escape(roleLabel(local.workspace.role))} · ${escape((local.workspace.companies || []).map(id => typeof adminCompanyName === 'function' ? adminCompanyName(id) : id).join(', ') || '공통')}</dd></div>` : ''}
           ${local.bookOrdersUnavailable ? '<div><dt>도서 주문</dt><dd class="hub-muted">조회 실패</dd></div>' : local.bookOrdersCount ? `<div><dt>도서 주문</dt><dd>${number(local.bookOrdersCount)}건</dd></div>` : ''}
         </dl>
         <div class="hub-drawer-actions">
@@ -1211,12 +1211,12 @@ function hubClassroomInvitesTabMarkup() {
         <button type="button" class="hub-chip ${cl.status === k ? 'is-active' : ''}" data-hub-classroom-status="${k}">${lbl}</button>
       `).join('')}
     </div>
-    <button type="button" class="btn small quiet" data-hub-action="drill-org" data-param="classes">LAB 반 관리 열기</button>
+    <button type="button" class="btn small quiet" data-hub-action="drill-org" data-param="classes">SYNK LAB 반 관리 열기</button>
   </div>`;
 
-  if (cl.loading && !cl.data) return `${bar}<div class="hub-loading" role="status">LAB 반 초대 현황을 불러오고 있습니다.</div>`;
+  if (cl.loading && !cl.data) return `${bar}<div class="hub-loading" role="status">SYNK LAB 반 초대 현황을 불러오고 있습니다.</div>`;
   if (cl.error) return `${bar}<div class="hub-alert is-error" role="alert"><p>${escape(cl.error)}</p><button type="button" class="btn small quiet" data-hub-action="reload-classroom">다시 시도</button></div>`;
-  if (!rows.length) return `${bar}<div class="hub-empty">표시할 LAB 반 초대가 없습니다.</div>`;
+  if (!rows.length) return `${bar}<div class="hub-empty">표시할 SYNK LAB 반 초대가 없습니다.</div>`;
 
   return `${bar}
     <div class="hub-table-wrap">
@@ -1587,6 +1587,8 @@ function hubPaint() {
   const root = document.querySelector('.admin-workspace.admin-hub');
   if (!root) return;
   const sec = adminHub.section;
+  // 이 화면은 틀을 거치지 않고 제 칸만 다시 그린다. 좁은 화면에서 밀어 둔 줄과 방금 고른 칸을 화면 틀과 같은 규칙으로 지킨다
+  const tabRows = typeof workspaceTabRowsKeep === 'function' ? workspaceTabRowsKeep(root) : [];
   root.querySelectorAll('[data-hub-section]').forEach(btn => {
     const active = btn.dataset.hubSection === sec;
     btn.classList.toggle('is-active', active);
@@ -1619,6 +1621,7 @@ function hubPaint() {
       }
     }
   }
+  if (typeof workspaceTabRowsShow === 'function') workspaceTabRowsShow(root, tabRows);
 }
 
 /* ── 이벤트 리스너 ── */

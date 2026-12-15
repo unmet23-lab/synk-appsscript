@@ -293,3 +293,16 @@ test('settings responses cannot close or populate another user session',async()=
   const f=fixture();f.context.state.user.role='admin';f.context.form=settingsForm();f.context.closeModal=()=>{throw new Error('stale close');};const pending=f.evaluate('wrSaveDailySettings(form)');
   f.context.state.user={id:'B',role:'admin'};f.evaluate('wrIdentity()');f.requests[0].resolve({ok:true});await pending;assert.equal(f.requests.length,1);assert.equal(f.wr.daily,null);assert.equal(f.wr.dailySaving,false);assert.equal(f.notifications.length,0);
 });
+test('a failed load says each reason once, the desk adds no second "not loaded" panel and the client desk keeps only its own notice (2026-12-15)',async()=>{
+  const f=fixture(),pending=f.evaluate('loadWorkroom()');
+  f.requests[0].reject(new Error('회사 자료를 불러오지 못했어요'));f.requests[1].reject(new Error('회사 자료를 불러오지 못했어요'));await pending;
+  assert.equal(f.wr.error,'회사 자료를 불러오지 못했어요','the same reason from both requests is said once');
+  const desk=f.evaluate('contentWorkroomPage()');
+  assert.equal(desk.split('회사 자료를 불러오지 못했어요').length-1,1);
+  assert.ok(!desk.includes('제작 자료를 아직 불러오지 못했어요'),'no second panel under the notice');
+  f.context.waWorkroomViewAllowed=()=>true;f.context.clientDeskPanel=()=>'<section class="client-desk">고객 데스크</section>';
+  f.evaluate("wr.view='clients'");
+  const clients=f.evaluate('contentWorkroomPage()');
+  assert.match(clients,/고객 데스크/);
+  assert.ok(!clients.includes('wr-error'),'the client desk shows its own notice, not one stacked above it');
+});

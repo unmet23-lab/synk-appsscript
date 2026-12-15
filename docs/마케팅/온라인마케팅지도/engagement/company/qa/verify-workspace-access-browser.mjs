@@ -8,6 +8,7 @@ import {join,resolve,sep} from 'node:path';
 import {createServer} from 'node:net';
 import {createCompanyApp} from '../server.mjs';
 import {createStaffStories} from '../staff-stories.mjs';
+import {canonicalWorkspaceEntry} from '../workspace-bundle.mjs';
 import {크롬환경} from '../../../../../../tools/lib/크롬조종.js';
 import {launchOwnedBrowser,closeOwnedBrowser} from './owned-browser.mjs';
 
@@ -22,17 +23,18 @@ const port=probe.address().port;await new Promise(done=>probe.close(done));
 const app=createCompanyApp({dataDir:directory,port,allowTestHost:true,schedule:false,webPushEnabled:false});
 const report={synthetic:true,production:false,checks:[],errors:[],consoleErrors:[],assets:[],shots:[]};
 const password='workspace-access-browser-only';
-const common=['home','messenger','members'],primary=['home','messenger','workroom','social','members','teaching','path','lectures'];
+// 12-07부터 「내 글감」이 작업실 안으로 옮겨 가 로그인한 직원은 모두 작업실 탭을 본다. 12-13부터 한국어 수업(teaching) 입구는 보관해서 메뉴에 없다.
+const common=['home','messenger','members','workroom'],primary=['home','messenger','workroom','social','members','teaching','path','lectures'];
 const cases=[
-  ['lab',[['LAB','teacher']],[],[...common,'teaching']],
+  ['lab',[['LAB','teacher']],[],common],
   ['labops',[['LAB','operations']],[],common],
   ['path',[['PATH','counselor']],[],[...common,'path']],
   ['shift',[['SHIFT','instructor']],[],[...common,'lectures']],
   ['shiftauto',[['SHIFT','automation']],[],common],
-  ['pulse',[['PULSE','producer']],[],[...common,'workroom']],
-  ['pages',[['PATH','counselor']],['pages'],[...common,'workroom','path']],
-  ['dual',[['SHIFT','instructor'],['PULSE','producer']],['pages'],[...common,'workroom','lectures']],
-  ['social',[],['social'],[...common,'workroom','social']],
+  ['pulse',[['PULSE','producer']],[],common],
+  ['pages',[['PATH','counselor']],['pages'],[...common,'path']],
+  ['dual',[['SHIFT','instructor'],['PULSE','producer']],['pages'],[...common,'lectures']],
+  ['social',[],['social'],[...common,'social']],
   ['common',[],[],common],
   ['viewer',[['SHIFT','instructor']],[],[...common,'lectures']],
 ];
@@ -61,14 +63,14 @@ async function session(user,viewport={width:1440,height:900}){
 async function openTools(page){await page.locator('#ws-tools-toggle').click();await page.locator('#ws-tools-drawer').waitFor({state:'visible'});await page.waitForFunction(()=>document.getElementById('ws-tools-drawer')?.contains(document.activeElement),null,{timeout:5000});}
 // 넓은 화면(761px 이상)은 왼쪽 메뉴(.ws-side)가, 휴대폰은 아래 탭 「더보기」 시트가 같은 탭 집합을 연다.
 async function sideVisible(page){return page.locator('.ws-side').isVisible();}
-// 12-05 젤리 유리 독: 회사 안내 · 관리 묶음 · 범위 · 바탕은 독 아래 「관리(더보기)」 창 안에 있다.
-async function openSideFoot(page){const more=page.locator('.ws-side .ws-side-more');if(!await more.isVisible()||await more.getAttribute('aria-expanded')==='true')return;await more.click();await page.locator('.ws-side-foot').waitFor({state:'visible'});}
-async function closeSideFoot(page){const more=page.locator('.ws-side .ws-side-more');if(await more.getAttribute('aria-expanded')!=='true')return;await page.keyboard.press('Escape');await page.locator('.ws-side-foot').waitFor({state:'hidden'});}
+// 12-14 클라이언트 메뉴: 관리 묶음은 왼쪽 메뉴의 「관리」 접기(#ws-side-admin) 안에 있다. 접혀 있으면 펴서 재고, 대본이 편 것만 다시 접는다.
+async function openSideFoot(page){const fold=page.locator('.ws-side [data-action="ws-side-fold"][aria-controls="ws-side-admin"]');if(!await fold.count()||!await fold.isVisible()||await fold.getAttribute('aria-expanded')==='true')return false;await fold.click();await page.locator('#ws-side-admin').waitFor({state:'visible'});return true;}
+async function closeSideFoot(page,opened){if(!opened)return;const fold=page.locator('.ws-side [data-action="ws-side-fold"][aria-controls="ws-side-admin"]');if(await fold.getAttribute('aria-expanded')!=='true')return;await fold.click();}
 async function visibleTabs(page){
   if(await sideVisible(page)){
-    await openSideFoot(page);
+    const opened=await openSideFoot(page);
     const tabs=await page.locator('.ws-side [data-tab]').evaluateAll((nodes,primary)=>[...new Set(nodes.filter(node=>node.getClientRects().length).map(node=>node.dataset.tab).filter(tab=>primary.includes(tab)))].sort(),primary);
-    await closeSideFoot(page);return tabs;
+    await closeSideFoot(page,opened);return tabs;
   }
   await openTools(page);
   const tabs=await page.locator('#ws-tools-drawer [data-tab]').evaluateAll((nodes,primary)=>[...new Set(nodes.filter(node=>node.getClientRects().length).map(node=>node.dataset.tab).filter(tab=>primary.includes(tab)))].sort(),primary);
@@ -101,7 +103,7 @@ async function openInvites(page){await page.locator('#main [data-action="wa-invi
 async function logout(page){await page.locator('[data-action="marin-account"]:visible').click();await page.locator('#overlay [data-action="logout"]').click();await page.locator('#auth-form').waitFor();}
 async function login(page,user){
   await page.locator('#auth-form [name="email"]').fill(user.email);await page.locator('#auth-form [name="password"]').fill(password);
-  await page.locator('#auth-form [type="submit"]').click();await page.locator('#ws-office').waitFor();
+  await page.locator('#auth-form [type="submit"]').click();await page.locator('#ws-inbox').waitFor();
   await navigate(page,'members');await page.locator('.organization-page').waitFor();
 }
 try{
@@ -118,7 +120,10 @@ try{
   const homeSource=await readFile(new URL('../public/index.html',import.meta.url));
   // Strip one version immediately before the closing quote. A second suffix or an added BOM must remain detectable.
   const decodedHome=Buffer.from(homeBytes.toString('utf8').replace(/\?v=[A-Za-z0-9_-]{43}(?=["'])/g,''));
-  check('public home preserves the source bytes with one version per asset',decodedHome.equals(homeSource));
+  // 2026-12-09부터 서버는 첫 화면의 스타일과 스크립트를 /ws-bundle.css와 /ws-bundle.js로 묶어 보낸다.
+  // 묶인 태그만 양쪽 모두 공개 대조용 표준형으로 접고, 나머지 바이트와 두 번째 판 꼬리, 덧붙은 BOM은 그대로 걸린다.
+  const folded=bytes=>Buffer.from(canonicalWorkspaceEntry(bytes),'utf8');
+  check('public home preserves the source bytes with one version per asset',(homeBytes[0]===0xEF)===(homeSource[0]===0xEF)&&!/\?v=[A-Za-z0-9_-]{43}/.test(decodedHome.toString('utf8'))&&folded(decodedHome).equals(folded(homeSource)));
   browser=await launchOwnedBrowser(chromium,{headless:true,executablePath:process.env.MESSENGER_CHROME||'C:/Program Files/Google/Chrome/Application/chrome.exe',env:크롬환경()});
   {
     const {context,page}=await session(null);
@@ -133,11 +138,13 @@ try{
     const {context,page}=await session(people.find(row=>row.key===key).user);
     await page.goto(base+'/');await page.locator('.synk-workspace[data-view="'+expectedTab+'"]').waitFor();
     check(key+' bare entry opens the assigned workspace',await page.locator('.synk-workspace').getAttribute('data-view')===expectedTab);
-    if(expectedTab!=='home')check(key+' only loads writing assets on the employee home',(await staffStoryFiles(page)).length===0);
+    if(expectedTab!=='home')check(key+' does not load writing assets outside the writing screen',(await staffStoryFiles(page)).length===0);
     if(expectedSection)check(key+' starts with customer assignments',await page.evaluate(()=>wr.view)===expectedSection);
-    await page.locator('.ws-side-link[data-tab="home"]').click();await page.locator('#ws-office').waitFor();
+    await page.locator('.ws-side-link[data-tab="home"]').click();await page.locator('#ws-inbox').waitFor();
     check(key+' explicit return stays on the assignment board',await page.locator('.synk-workspace').getAttribute('data-view')==='home');
     if(key==='shift'){
+      // 12-07부터 「내 글감」은 사무실이 아니라 작업실 안에 있다. 글 쓰는 화면을 열 때만 글감 파일을 읽는지 본다
+      await page.goto(base+'/?tab=workroom&section=stories');
       const create=page.locator('#staff-stories-root [data-action="ss-new"]:enabled');
       await create.waitFor();
       assert.deepEqual((await staffStoryFiles(page)).sort(),['/staff-stories.css','/staff-stories.js']);
@@ -163,13 +170,13 @@ try{
   {
     const {context,page}=await session(people.find(row=>row.key==='shift').user);
     for(const suffix of ['?tab=home','?connected=1','?connectionError=qa','?teachingConnected=1','?teachingError=qa','?panel=tasks','#view=home','#unknown=qa']){
-      await page.goto(base+'/'+suffix);await page.locator('#ws-office').waitFor();
+      await page.goto(base+'/'+suffix);await page.locator('#ws-inbox').waitFor();
       check('explicit entry is preserved: '+suffix,await page.locator('.synk-workspace').getAttribute('data-view')==='home');
     }
     await context.close();
   }
   for(const {key,user,tabs} of people){
-    const {context,page}=await session(user);await page.goto(base+'/?tab=home');await page.locator('#ws-office').waitFor();
+    const {context,page}=await session(user);await page.goto(base+'/?tab=home');await page.locator('#ws-inbox').waitFor();
     assert.deepEqual(await visibleTabs(page),[...tabs].sort());check(key+' exact company and duty navigation');
     for(const [company,tab] of [['PATH','path'],['SHIFT','lectures']]){
       const response=await context.request.get(base+'/api/company-work/'+company);
@@ -200,8 +207,9 @@ try{
   const adminSession=await session(admin),adminPage=adminSession.page;
   await adminPage.goto(base+'/?tab=members');await adminPage.locator('.organization-page').waitFor();
   await adminPage.locator('[data-org-filter="query"]').fill('shift');
-  check('Turkish locale still finds ASCII SHIFT memberships',await adminPage.locator('.org-results .org-tag').count()===4);
-  const group=adminPage.getByRole('group',{name:'소속 회사로 직원 찾기'});check('company card group has an accessible name',await group.count()===1);
+  // SHIFT 권한 넷(shift, shiftauto, dual, viewer)에 부서가 SYNK SHIFT의 ACADEMY로 채워진 LAB 둘(lab, labops)이 더해진다(2026-12-15)
+  check('Turkish locale still finds ASCII SHIFT memberships and the SYNK SHIFT department',await adminPage.locator('.org-results .org-tag').count()===6);
+  const group=adminPage.getByRole('group',{name:'부서로 직원 찾기'});check('department filter group has an accessible name',await group.count()===1);
   await adminPage.locator('[data-org-filter="query"]').fill('');
   const invite=await fillInvite(adminPage,'합성 새 겸임 직원','invited@example.test');
   const inviteReply=adminPage.waitForResponse(response=>response.url().endsWith('/api/members/invite')&&response.request().method()==='POST');
@@ -214,10 +222,11 @@ try{
   const joined=await session(null,{width:390,height:844});await joined.page.goto(base+'/');
   await joined.page.locator('.wa-code-entry summary').click();await joined.page.locator('[data-form="wa-code"] [name="code"]').fill(invitation.code);
   await joined.page.locator('[data-form="wa-code"] [type="submit"]').click();await joined.page.locator('#wa-invite-summary').waitFor();
-  check('code acceptance shows assigned companies',/SHIFT/.test(await joined.page.locator('#wa-invite-summary').textContent())&&/PULSE/.test(await joined.page.locator('#wa-invite-summary').textContent()));
+  // 받은 사람에게는 부서 이름으로 보인다(2026-12-15): SHIFT 권한은 ACADEMY (AI 강의), PULSE 권한은 PULSE (광고 제작)
+  check('code acceptance shows assigned departments',/ACADEMY \(AI 강의\)/.test(await joined.page.locator('#wa-invite-summary').textContent())&&/PULSE \(광고 제작\)/.test(await joined.page.locator('#wa-invite-summary').textContent()));
   check('invite recipient has no role or company editor',await joined.page.locator('[name="waCompany"],[name="role"]').count()===0);
   await joined.page.locator('#auth-form [name="name"]').fill('합성 새 겸임 직원');await joined.page.locator('#auth-form [name="password"]').fill(password);
-  await shot(joined.page,'invitation-accept-390.png');await joined.page.locator('#auth-form [type="submit"]').click();await joined.page.locator('#ws-office').waitFor();
+  await shot(joined.page,'invitation-accept-390.png');await joined.page.locator('#auth-form [type="submit"]').click();await joined.page.locator('#ws-inbox').waitFor();
   assert.deepEqual(await visibleTabs(joined.page),['home','lectures','members','messenger','workroom']);
   const me=await (await joined.context.request.get(base+'/api/me')).json();
   assert.deepEqual(me.user.workspaceAccess.memberships,[{company:'SHIFT',role:'instructor'},{company:'PULSE',role:'producer'}]);assert.deepEqual(me.user.workspaceAccess.duties,['pages']);
@@ -290,7 +299,8 @@ try{
     const setActive=(user,active)=>app.store.put('users',user.id,{...app.store.get('users',user.id),active});
     setActive(employees[0],false);
     const {context,page}=await session(admin);
-    await page.goto(base+'/?tab=home');
+    // 넘겨받을 글 목록도 작업실의 「내 글감」 안에 있다(12-07부터)
+    await page.goto(base+'/?tab=workroom&section=stories');
     const held=page.locator('[data-ss-held]');
     await held.locator('summary').click();
     await held.getByText(titles[0],{exact:false}).first().waitFor();

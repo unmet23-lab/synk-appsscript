@@ -527,6 +527,10 @@ test('admin-hub screen renders all 5 tabs, 30-day SVG chart, XSS-safe drawer, in
   vm.runInContext(readFileSync(new URL('./public/admin-workspace.js', here), 'utf8'), ctx);
   vm.runInContext(readFileSync(new URL('./public/admin-hub.js', here), 'utf8'), ctx);
 
+  // 회사 권한 코드는 거르기 칸과 같은 이름으로 보인다(2026-12-15 부서 이름). 이름표에 없는 값은 그대로 둔다
+  assert.equal(vm.runInContext("['LAB','SHIFT','PULSE','PATH','모르는 값'].map(adminCompanyName).join(' / ')", ctx), '한국어 수업 (보관) / ACADEMY (AI 강의) / PULSE (광고 제작) / LIFE (유학 상담) / 모르는 값');
+  assert.match(vm.runInContext('adminInviteMembershipSummary(state.data.workspaceInvites[0])', ctx), /<span class="admin-chip company">PULSE \(광고 제작\) producer<\/span>/);
+
   // Seed overview + members + detail (with XSS payload)
   const summary = sampleCentralSummary();
   const local = {

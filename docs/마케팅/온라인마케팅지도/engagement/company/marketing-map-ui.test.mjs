@@ -57,7 +57,7 @@ test('나라를 나누지 않은 계정은 목록으로 두고 나라를 지어�
   assert.match(lab, /나라를 나누지 않은 계정 <span class="mm-num">1<\/span>/, '본 LAB 계정은 공통 목록');
   const path = mmPage(fixture(), 'path', null);
   assert.equal((path.match(/mm-c hot/g) || []).length, 0, 'PATH는 나라를 칠하지 않는다');
-  assert.match(path, /LAB 계정<\/span>/, 'PATH 보기의 LAB 계정은 연계로 표시');
+  assert.match(path, /STUDIOS 계정<\/span>/, 'LIFE 보기의 STUDIOS 계정은 연계로 표시(2026-12-15 부서 이름)');
   assert.match(path, /독립 계정 없음/);
   // 연계만 있는 보기는 「이 사업 계정 0」과 「연계 n 포함」을 밝힌다(다른 사업 계정을 이 사업 실적처럼 세지 않음).
   const linked = fixture(); Object.assign(linked.views.path.summary, { secured: 1, planned: 1, primary: 0, shared: 1 });
@@ -87,17 +87,44 @@ test('전체 보기: 사업별로 묶고 미개설 계획·장기 계획은 확�
   const rich = fixture();
   rich.all.accounts.push(acc('yuhokorean-ig', 'LAB', 'Instagram', true, { contentTrack: 'yuhokorean', purpose: '한국어 학습 표현·숏폼' }));
   rich.all.accounts.push(acc('synk-linkedin-company', 'SYNK', 'LinkedIn', true, { secondaryBusinesses: ['LAB', 'SHIFT', 'PULSE', 'PATH'] }));
+  // 계정 장부 글에 남은 옛 사업 이름은 화면에서 뜻대로 읽힌다(2026-12-15 부서 이름). 장부 글은 그대로다
+  rich.all.accounts.push(acc('yuhokorean-threads', 'LAB', 'Threads', true, { contentTrack: 'yuhokorean', purpose: '한국어 학습 콘텐츠를 통한 LAB 교육 유입' }));
+  rich.all.accounts.push(acc('lab-shorts', 'LAB', 'YouTube', true, { purpose: '한국어 학습 Shorts(LAB 몽골 줄)' }));
+  rich.all.accounts.push(acc('shift-blog', 'SHIFT', 'Naver Blog', true, { purpose: 'SHIFT 수업 블로그, SYNK SHIFT 소식' }));
   const richHtml = mmPage(rich, 'all', null);
+  assert.match(richHtml, /콘텐츠를 통한 한국어 교육 유입/);
+  assert.match(richHtml, /Shorts\(STUDIOS 몽골 줄\)/);
+  assert.match(richHtml, /SYNK SHIFT 수업 블로그, SYNK SHIFT 소식/, '이미 사업부 이름이면 두 번 붙이지 않는다');
+  rich.all.accounts.push(acc('synk-shared-yt', 'SYNK', 'YouTube', true, { contentTrack: 'LAB' }));
+  rich.all.plans.push({ id: 'plan-2', business: 'LAB', contentTrack: 'LAB 일본', platform: 'LINE', state: '장기 계획', note: '현재 LAB 잔여 15곳과 구분' });
+  const planned = mmPage(rich, 'all', null);
+  assert.match(planned, /<span class="mm-tag is-track">STUDIOS<\/span>/, '묶음 이름이 사업 코드이면 새 이름으로');
+  assert.match(planned, /STUDIOS · STUDIOS 일본 · 장기 계획 · 현재 STUDIOS 잔여 15곳과 구분/);
   assert.match(richHtml, /SYNK 공통/);
-  assert.match(richHtml, /연계 LAB·SHIFT·PULSE·PATH/);
+  assert.match(richHtml, /연계 STUDIOS, SYNK SHIFT, PULSE, LIFE/);
   assert.match(richHtml, /yuhokorean/);
   assert.match(richHtml, /한국어 학습 표현·숏폼/);
   const lab = mmPage(D, 'all', null, { business: 'SHIFT' });
   const filtered=lab.match(/<div class="mm-pane" aria-live="polite">([\s\S]*)/);assert.ok(filtered,'사업별 계정 목록이 있다');
   assert.doesNotMatch(filtered[1], /@lab-vn-yt/, '선택한 SHIFT의 계정 목록에 LAB 전용 계정이 섞이지 않는다');
   const kr = mmAllView(D).countries.find(c => c.code === 'KR');
-  assert.equal(kr.role, 'SHIFT · PULSE');
+  assert.equal(kr.role, 'SYNK SHIFT, PULSE');
   assert.equal(new Set(kr.accounts.map(a => a.id)).size, kr.accounts.length, '같은 계정은 한 번만');
+});
+
+// 꾸민 자료로는 장부 글에 새로 들어온 옛 이름을 못 잡는다. 실제 생성 자료로 보기, 나라, 사업을 모두 열어 사람이 읽는 글만 본다(2026-12-15)
+test('실제 지도 자료의 모든 보기와 나라, 장기 계획에 옛 사업 이름이 남지 않는다', () => {
+  const { mmPage, mmAllView } = screen();
+  const D = JSON.parse(readFileSync(new URL('./public/marketing-map.json', import.meta.url), 'utf8'));
+  const old = html => [...html.replace(/<svg[\s\S]*?<\/svg>/g, ' ').replace(/<[^>]*>/g, ' ').replace(/SYNK SHIFT/g, '').matchAll(/.{0,24}(?<![A-Za-z@./_-])(?:LAB|SHIFT|PATH)(?![A-Za-z_/-]).{0,24}/g)].map(m => m[0].trim());
+  assert.equal(old('<b>LAB 일본</b> SYNK SHIFT 소식 <i title="LAB">SHIFT 수업</i>').length, 1, '이 잣대가 옛 이름만 잡는지');
+  let pages = 0;
+  for (const view of ['lab', 'shift', 'pulse', 'path', 'all']) {
+    const countries = (view === 'all' ? mmAllView(D) : D.views[view]).countries;
+    for (const code of [null, ...countries.map(c => c.code)]) { assert.deepEqual(old(mmPage(D, view, code)), [], `${view} ${code || '목록'}`); pages += 1; }
+  }
+  for (const business of ['LAB', 'SHIFT', 'PULSE', 'PATH', 'SYNK']) { assert.deepEqual(old(mmPage(D, 'all', null, { business })), [], `전체에서 ${business}`); pages += 1; }
+  assert.ok(pages > 40, `본 화면 ${pages}`);
 });
 
 test('운영 상태는 같은 id일 때만 붙이고, 로그인 · 게시 · 수집을 따로 쓰며 없는 칸은 「기록 미확인」', () => {
@@ -152,4 +179,17 @@ test('수집 상태 · 방법은 서버 토큰을 모두 한국어로 옮기고 
     if (state !== 'unknown') assert.doesNotMatch(text, /미확인/, `${state}: 아는 토큰은 미확인으로 뭉개지 않는다`);
   }
   assert.equal(mmCollectionText({ state: 'brand-new-state', method: 'mystery' }), '수집 상태 미확인', '모르는 토큰도 영어를 내보이지 않는다');
+});
+test('부르는 중이거나 못 불러왔을 때도 나라 지도 쪽 머리는 그대로 두고, 상자 대신 흐린 글 한 줄이나 빨간 안내 한 줄만 보인다 (2026-12-15)', () => {
+  const source = readFileSync(new URL('./public/marketing-map.js', import.meta.url), 'utf8');
+  const context = vm.createContext({ document: { addEventListener() {}, querySelector() { return null; }, querySelectorAll() { return []; } }, requestAnimationFrame() {}, fetch: () => new Promise(() => {}) });
+  vm.runInContext(source, context);
+  const run = code => vm.runInContext(code, context);
+  const loading = run('marketingMapRender()');
+  assert.match(loading, /^<header class="ss-head mm-head">[\s\S]*<h1>나라 지도<\/h1>[\s\S]*<\/header><div class="ss-empty" role="status"><p>지도를 불러오고 있어요\.<\/p><\/div>$/);
+  run("marketingMap.loading=false;marketingMap.error='합성 연결 실패';");
+  const failed = run('marketingMapRender()');
+  assert.match(failed, /<h1>나라 지도<\/h1>[\s\S]*<\/header><div class="ss-alert" role="alert">합성 연결 실패<button class="btn small" type="button" data-mm-action="reload">다시 불러오기<\/button><\/div>$/);
+  assert.equal(failed.split('합성 연결 실패').length - 1, 1, 'the reason is said once');
+  assert.doesNotMatch(failed, /<h2>|ss-empty/);
 });

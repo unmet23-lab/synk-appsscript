@@ -140,6 +140,7 @@
 :root .synk-workspace .sw-simple .ss-res.is-best{margin:0 -12px;padding-inline:14px;border:1px solid var(--ss-lapis-line);border-radius:10px;background:var(--ss-lapis-wash)}
 :root .synk-workspace .sw-simple .ss-res-title{font-size:14.5px;font-weight:var(--w-strong);line-height:1.4;letter-spacing:-.012em}
 :root .synk-workspace .sw-simple .ss-res-meta{display:flex;flex-wrap:wrap;gap:4px 10px;margin-top:5px;font-size:13px;color:var(--ss-ink-4)}
+:root .synk-workspace .sw-simple .ss-res-meta .ss-best{font-weight:650;color:var(--ss-ink)}
 :root .synk-workspace .sw-simple .ss-brand{display:inline-flex;align-items:center;height:22px;padding:0 8px;border-radius:5px;background:var(--ss-surface-2);border:1px solid var(--ss-line);font-size:13px;font-weight:var(--w-label);color:var(--ss-ink-2)}
 :root .synk-workspace .sw-simple .ss-pl-list{display:grid;gap:6px}
 :root .synk-workspace .sw-simple .ss-pl{display:grid;grid-template-columns:28px minmax(0,1fr) auto auto;gap:8px;align-items:center;min-height:28px;font-size:13px}

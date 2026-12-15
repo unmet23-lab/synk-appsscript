@@ -15,7 +15,7 @@ const StudentsView=(()=>{
   // 「만료」를 한 번만 쓴다: 만료 D-30 · 오늘 만료 · 만료 3일 지남(카본 A9).
   const until=n=>n<0?`만료 ${-n}일 지남`:n===0?'오늘 만료':`만료 D-${n}`;
   const notice=n=>n?`<p class="st-notice${n.error?' st-error':''}" role="${n.error?'alert':'status'}">${esc(n.text)}</p>`:'';
-  const head=(title,lede='')=>`<header class="st-head"><p class="st-kicker">학생 관리</p><h1 id="st-title">${esc(title)}</h1>${lede?`<p class="st-lede">${esc(lede)}</p>`:''}</header>`;
+  const head=(title,lede='')=>`<header class="st-head">${title==='학생 관리'?'':'<p class="st-kicker">학생 관리</p>'}<h1 id="st-title">${esc(title)}</h1>${lede?`<p class="st-lede">${esc(lede)}</p>`:''}</header>`;
   const n=(value,tone='')=>`<b class="st-n${tone?' st-'+tone:''}">${esc(value)}</b>`;
 
   // 왼쪽 문장 요약: 알약은 이름 하나에만 둔다. 수는 글 속 굵은 숫자다.
@@ -71,7 +71,7 @@ const StudentsView=(()=>{
       <div class="st-day"><p class="st-date">${esc(r.dateLabel)}</p><p class="st-basis">배정된 반 ${r.assignedClassCount}개 기준 · 반마다 그 지점의 날짜로 봐요${r.loading?' · 새로 읽는 중':''} <button type="button" class="st-link" data-st-action="reload" data-st-focus="reload">새로 고침</button></p></div>
       ${say(r.say)}
       <h2 class="st-h2">오늘 반<em><b>${r.classes.length}</b>개 반</em></h2><ul class="st-cls">${rows}</ul>
-      <p class="st-foot">출결과 TOPIK 성적은 LAB 수업의 반 화면에서 넣어요. 이 화면에서는 반의 지점과 학생의 재학 기록을 고쳐요.</p></section>`;
+      <p class="st-foot">출결과 TOPIK 성적은 한국어 수업의 반 화면에서 넣어요. 이 화면에서는 반의 지점과 학생의 재학 기록을 고쳐요.</p></section>`;
     const stages=jellyGroup('stage','학생 한 명의 길',`<button type="button" data-st-action="stage" data-stage="" data-st-focus="stage:" aria-pressed="${!r.stageFilter}">모두<em>${r.sharedCount}</em></button>`
       +r.stages.map(s=>`<button type="button" data-st-action="stage" data-stage="${esc(s.id)}" data-st-focus="stage:${esc(s.id)}" aria-pressed="${s.pressed}">${esc(s.label)}<em>${s.count}</em></button>`).join(''));
     const cardHtml=r.card?card(r.card):'';

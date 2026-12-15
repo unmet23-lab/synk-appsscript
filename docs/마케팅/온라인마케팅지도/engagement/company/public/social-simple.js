@@ -45,7 +45,7 @@ function ssMeter(cells){return `<div class="ss-meter">${cells.map(([label,value,
 const ssUnit=(n,unit)=>`${ssN(n)}<small>${unit}</small>`;
 const ssBlockHead=(title,{count,hint,tools}={})=>`<div class="ss-block-head"><h2>${ssEsc(title)}</h2>${count!==undefined?`<span class="ss-count">${ssN(count)}</span>`:''}${hint?`<span class="ss-hint">${hint}</span>`:''}${tools?`<div class="ss-block-tools">${tools}</div>`:''}</div>`;
 const ssRow=({time,small,thumb,title,meta,chip})=>`<div class="ss-row"><div class="ss-time">${ssEsc(time)}<small>${ssEsc(small||'')}</small></div>${ssThumb(thumb)}<div class="ss-row-body"><div class="ss-row-title">${ssEsc(title)}</div><div class="ss-row-meta">${meta}</div></div>${chip||'<span class="ss-st"></span>'}</div>`;
-const ssEpisodeMeta=g=>`${g.brand?`<span class="ss-brand">${ssEsc(g.brand)}</span>`:''}<span class="ss-plates">${(g.plates||[]).map(ssPlate).join('')}</span>`;
+const ssEpisodeMeta=g=>`${g.brand?`<span class="ss-brand">${ssEsc(ssBrandName(g.brand))}</span>`:''}<span class="ss-plates">${(g.plates||[]).map(ssPlate).join('')}</span>`;
 
 // ── 오늘 ──
 // 검토 대기 가운데 예약 시각이 이미 지난 것(서버 시각 generatedAt 기준)은 「예약 문제」로 센다. 게시 서버는 검토를 기다리느라
@@ -91,7 +91,7 @@ function ssToday(D){
   }).join('');
   const yRows=yesterday.map(g=>{
     const due=(g.plates||[]).map(p=>p.due24).filter(Boolean).sort()[0];
-    return ssRow({time:g.time||'—',small:'어제',thumb:g.thumb,title:g.title,meta:`${g.brand?`<span class="ss-brand">${ssEsc(g.brand)}</span>`:''}${(g.plates||[]).map(p=>`<span class="ss-plate">${ssPf(p.platform)}<span class="ss-num">${ssN(p.views)}</span><span class="ss-handle">회</span></span>`).join('')}`,chip:`<span class="ss-st">${due?ssEsc(`24시간 숫자 ${ssRel(due,today)}에 와요`):''}</span>`});
+    return ssRow({time:g.time||'—',small:'어제',thumb:g.thumb,title:g.title,meta:`${g.brand?`<span class="ss-brand">${ssEsc(ssBrandName(g.brand))}</span>`:''}${(g.plates||[]).map(p=>`<span class="ss-plate">${ssPf(p.platform)}<span class="ss-num">${ssN(p.views)}</span><span class="ss-handle">회</span></span>`).join('')}`,chip:`<span class="ss-st">${due?ssEsc(`24시간 숫자 ${ssRel(due,today)}에 와요`):''}</span>`});
   }).join('');
   const bad=(H.failed||0)+(H.needsReconnect||0)+(H.overdue||0);
   const off=[...new Set((H.offPlatforms||[]).map(ssPfName))].join('·');
@@ -156,7 +156,7 @@ function ssResults(D,{brand='전체',sort='recent',open=new Set(),perf=null}={})
   const bestKey=S.best?.g.key;
   const rows=list.map(g=>{
     const isOpen=open.has(g.key),hasPoints=(g.plates||[]).some(p=>Object.keys(p.points||{}).length);
-    return `<div class="ss-res${g.key===bestKey&&sort==='recent'&&brand==='전체'?' is-best':''}">${ssThumb(g.thumb)}<div><div class="ss-res-title">${ssEsc(g.title)}</div><div class="ss-res-meta">${g.brand?`<span class="ss-brand">${ssEsc(g.brand)}</span>`:''}<span>${ssEsc(ssRel(g.firstAt,'').replace(/^오늘 /,''))}</span></div></div><div class="ss-pl-list">${(g.plates||[]).map(p=>ssPlRow(p,today)).join('')}</div>${hasPoints?`<button class="ss-link ss-more" type="button" data-ss-action="detail" data-value="${ssEsc(g.key)}" aria-expanded="${isOpen}">${isOpen?'숫자 접기':'숫자 모두 보기'}</button>${isOpen?ssDetailTable(g,today):''}`:''}</div>`;
+    return `<div class="ss-res${g.key===bestKey&&sort==='recent'&&brand==='전체'?' is-best':''}">${ssThumb(g.thumb)}<div><div class="ss-res-title">${ssEsc(g.title)}</div><div class="ss-res-meta">${g.brand?`<span class="ss-brand">${ssEsc(ssBrandName(g.brand))}</span>`:''}<span>${ssEsc(ssRel(g.firstAt,'').replace(/^오늘 /,''))}</span>${g.key===bestKey&&sort==='recent'&&brand==='전체'?'<span class="ss-best">이번 주 최고 반응</span>':''}</div></div><div class="ss-pl-list">${(g.plates||[]).map(p=>ssPlRow(p,today)).join('')}</div>${hasPoints?`<button class="ss-link ss-more" type="button" data-ss-action="detail" data-value="${ssEsc(g.key)}" aria-expanded="${isOpen}">${isOpen?'숫자 접기':'숫자 모두 보기'}</button>${isOpen?ssDetailTable(g,today):''}`:''}</div>`;
   }).join('');
   const bl=S.best?.lp[1];
   // 계정과 「72시간 N회」를 두 줄로 나눠, 핸들 길이에 따라 숫자가 중간에서 끊기지 않게 한다. 긴 핸들은 점·밑줄 뒤에서 끊는다.
@@ -165,7 +165,7 @@ function ssResults(D,{brand='전체',sort='recent',open=new Set(),perf=null}={})
     +ssMeter([['올린 편',ssUnit(R.length,'편'),undefined,'올린 편'],['평소 2배 이상',ssUnit(S.passN,'판'),'green','2배 이상'],['숫자 기다림',ssUnit(S.waitingN,'판'),'butter','기다림'],['판정 자료 부족',ssUnit(S.lackN,'판'),'','자료 부족']])
     +(perf?ssPerfBlock(perf,D):'')
     +(S.judgedN||!S.all.length?'':`<p class="ss-note">판정(3초 유지율·평균 시청·저장·도구 유입 네 숫자)은 아직 모두 「자료 부족」이에요. 같은 계정에서 비교할 편이 4편은 쌓여야 나와요.</p>`)
-    +`<section class="ss-block">${ssBlockHead('편별',{hint:res.since?ssEsc(`${ssMd(res.since)} 뒤 올린 편`):'',tools:`${brands.length>2?`<div class="ss-seg" role="group" aria-label="브랜드">${brands.map(b=>`<button type="button" data-ss-action="brand" data-value="${ssEsc(b)}" aria-pressed="${brand===b}">${ssEsc(b)}</button>`).join('')}</div>`:''}<div class="ss-seg" role="group" aria-label="순서"><button type="button" data-ss-action="sort" data-value="recent" aria-pressed="${sort==='recent'}">최근 순</button><button type="button" data-ss-action="sort" data-value="best" aria-pressed="${sort==='best'}">잘된 순</button></div>`})}<div class="ss-rows">${rows||'<div class="ss-empty-day">이 기간에 올린 편이 아직 없어요</div>'}</div>`
+    +`<section class="ss-block">${ssBlockHead('편별',{hint:res.since?ssEsc(`${ssMd(res.since)} 뒤 올린 편`):'',tools:`${brands.length>2?`<div class="ss-seg" role="group" aria-label="브랜드">${brands.map(b=>`<button type="button" data-ss-action="brand" data-value="${ssEsc(b)}" aria-pressed="${brand===b}">${ssEsc(ssBrandName(b))}</button>`).join('')}</div>`:''}<div class="ss-seg" role="group" aria-label="순서"><button type="button" data-ss-action="sort" data-value="recent" aria-pressed="${sort==='recent'}">최근 순</button><button type="button" data-ss-action="sort" data-value="best" aria-pressed="${sort==='best'}">잘된 순</button></div>`})}<div class="ss-rows">${rows||'<div class="ss-empty-day">이 기간에 올린 편이 아직 없어요</div>'}</div>`
     +`<p class="ss-foot">${ssEsc(`배수 = 이 판 조회 ÷ 같은 계정·형식에서 앞서 올린 최근 12편이 같은 시점(24·72시간)에 낸 조회의 가운데 값이에요. 견줄 편이 4개는 돼야 보이고, 72시간 조회가 2배 이상이면 초록이에요.${excluded.운영시험||excluded.작품?` 시험 게시 ${excluded.운영시험||0}편과 공모전 출품작 ${excluded.작품||0}편은 뺐어요.`:''}`)}</p></section>`;
 }
 
@@ -179,6 +179,8 @@ function ssResults(D,{brand='전체',sort='recent',open=new Set(),perf=null}={})
 const SS_PERF_DAYS=[7,30,60,90];
 const SS_PERF_METRICS=[['views','조회'],['likes','좋아요'],['shares','공유'],['comments','댓글'],['saves','저장'],['reach','도달'],['followers','팔로워']];
 const SS_PERF_BUSINESS=['LAB','SHIFT','PULSE','PATH'];
+// 화면에 적는 사업 이름(2026-12-15 두 사업부 일곱 부서). 자료의 brand 코드와 고르기 값은 그대로다
+const ssBrandName=b=>({LAB:'STUDIOS',SHIFT:'SYNK SHIFT',PATH:'LIFE'})[b]||b;
 const ssPerfLabel=key=>(SS_PERF_METRICS.find(([k])=>k===key)||[key,key])[1];
 const ssNum=v=>v!==null&&v!==undefined&&v!==''&&Number.isFinite(Number(v))?Number(v):null;
 const ssAddDays=(date,n)=>new Date(Date.parse(date+'T00:00:00Z')+n*86400e3).toISOString().slice(0,10);
@@ -229,7 +231,7 @@ function ssPerfChart(cur,prev,{w=720,h=220,label='조회',signed=true,ariaLabel=
   let lo=Math.min(0,...vals),hi=Math.max(0,...vals);if(hi===lo)hi=lo+1;
   const x=i=>padL+(n===1?0:(w-padL-padR)*i/(n-1)),y=v=>padT+(h-padT-padB)*(1-(v-lo)/(hi-lo));
   const line=list=>{let d='',open=false;list.forEach((p,i)=>{if(p.value===null){open=false;return;}d+=`${open?'L':'M'}${x(i).toFixed(1)} ${y(p.value).toFixed(1)}`;open=true;});return d;};
-  // 앞뒤가 비어 혼자 있는 날은 선이 안 그려지므로 점으로 보인다. 일부 대상만 비교된 날은 속이 빈 점.
+  // 앞뒤가 비어 혼자 있는 날은 선이 안 그려지므로 점으로 보인다. 일부 대상만 비교된 날은 옅은 점.
   const dots=(list,cls)=>list.map((p,i)=>{if(p.value===null)return '';const alone=(i===0||list[i-1].value===null)&&(i===list.length-1||list[i+1]?.value===null);return alone||!p.complete?`<circle class="${cls}${p.complete?'':' is-part'}" cx="${x(i).toFixed(1)}" cy="${y(p.value).toFixed(1)}" r="3.5"/>`:'';}).join('');
   const grid=[hi,(hi+lo)/2,lo].map(v=>`<line class="ss-perf-grid" x1="${padL}" x2="${w-padR}" y1="${y(v).toFixed(1)}" y2="${y(v).toFixed(1)}"/><text class="ss-perf-axis" x="${padL-8}" y="${(y(v)+4).toFixed(1)}" text-anchor="end">${ssEsc(ssCompact(Math.round(v)))}</text>`).join('')+(lo<0?`<line class="ss-perf-zero" x1="${padL}" x2="${w-padR}" y1="${y(0).toFixed(1)}" y2="${y(0).toFixed(1)}"/>`:'');
   const ticks=[0,Math.floor((n-1)/2),n-1].filter((v,i,a)=>a.indexOf(v)===i).map(i=>`<text class="ss-perf-axis" x="${x(i).toFixed(1)}" y="${h-8}" text-anchor="${i===0?'start':i===n-1?'end':'middle'}">${ssEsc((cur[i]?.date||prev[i]?.date)?ssMdShort(cur[i]?.date||prev[i]?.date):`${i+1}일째`)}</text>`).join('');
@@ -259,31 +261,31 @@ function ssCollectLine(D){
     times?`하루 ${times.split(' · ').length}번(${times}) 모아요`:'',
     nextAt?`다음 ${ssRel(nextAt,today)}`:D.collectionSchedule?.enabled===false?'자동 수집 꺼짐':''
   ].filter(Boolean);
-  return `<p class="ss-perf-collect">${ssDot(bad?'coral':H.collectedAt?'green':'')}${ssEsc(parts.join(' · '))}<span class="ss-perf-sep">${ssEsc('브라우저 로그인과 수집 API 연결은 따로 봐요 — 로그인 상태는 나라 지도의 계정에서 확인해요.')}</span></p>`;
+  return `<p class="ss-perf-collect">${ssDot(bad?'coral':H.collectedAt?'green':'')}${ssEsc(parts.join(' · '))}<span class="ss-perf-sep">${ssEsc('브라우저 로그인과 수집 API 연결은 따로 봐요. 로그인 상태는 나라 지도의 계정에서 확인해요.')}</span></p>`;
 }
 // perf = {days,metric,target,status:'idle'|'loading'|'ready'|'error',error,current,previous,range}
 function ssPerfBlock(perf,D){
   const days=SS_PERF_DAYS.includes(perf.days)?perf.days:30,metric=SS_PERF_METRICS.some(([k])=>k===perf.metric)?perf.metric:'views',label=ssPerfLabel(metric);
   const accounts=(D.accounts||[]).filter(a=>a.channelId),platforms=[...new Set(accounts.map(a=>a.platform).filter(Boolean))];
   const opt=(value,text)=>`<option value="${ssEsc(value)}"${perf.target===value?' selected':''}>${ssEsc(text)}</option>`;
-  const targetSelect=`<label class="ss-perf-target"><span>대상</span><select data-ss-perf="target">${opt('','모든 계정')}<optgroup label="사업">${SS_PERF_BUSINESS.map(b=>opt('business:'+b,b)).join('')}</optgroup>${platforms.length?`<optgroup label="플랫폼">${platforms.map(p=>opt('platform:'+p,ssPfName(p)||p)).join('')}</optgroup>`:''}${accounts.length?`<optgroup label="계정">${accounts.map(a=>opt('channel:'+a.channelId,`${ssPfName(a.platform)} ${a.handle||a.name||''}`.trim())).join('')}</optgroup>`:''}</select></label>`;
+  const targetSelect=`<label class="ss-perf-target"><span>대상</span><select data-ss-perf="target">${opt('','모든 계정')}<optgroup label="사업">${SS_PERF_BUSINESS.map(b=>opt('business:'+b,ssBrandName(b))).join('')}</optgroup>${platforms.length?`<optgroup label="플랫폼">${platforms.map(p=>opt('platform:'+p,ssPfName(p)||p)).join('')}</optgroup>`:''}${accounts.length?`<optgroup label="계정">${accounts.map(a=>opt('channel:'+a.channelId,`${ssPfName(a.platform)} ${a.handle||a.name||''}`.trim())).join('')}</optgroup>`:''}</select></label>`;
   const tools=`<div class="ss-seg" role="group" aria-label="기간">${SS_PERF_DAYS.map(d=>`<button type="button" data-ss-action="perf-days" data-value="${d}" aria-pressed="${d===days}">${d}일</button>`).join('')}</div>`;
   const metrics=`<div class="ss-perf-metrics" role="group" aria-label="지표">${SS_PERF_METRICS.map(([k,l])=>`<button type="button" data-ss-action="perf-metric" data-value="${k}" aria-pressed="${k===metric}">${ssEsc(l)}</button>`).join('')}</div>`;
   const range=perf.range||(D.today?ssPerfRange(D.today,days):null);
   const rangeText=range?`${ssMdShort(range.start)}~${ssMdShort(range.end)} · 이전 ${ssMdShort(range.prevStart)}~${ssMdShort(range.prevEnd)}`:'';
   let body;
-  if(perf.status==='error')body=`<div class="ss-perf-empty" role="alert">${ssEsc(perf.error||'성과 숫자를 불러오지 못했어요.')} <button class="ss-link" type="button" data-ss-action="perf-reload">다시 불러오기</button></div>`;
+  if(perf.status==='error')body=`<div class="ss-alert" role="alert">${ssEsc(perf.error||'성과 숫자를 불러오지 못했어요.')}<button class="btn small" type="button" data-ss-action="perf-reload">다시 불러오기</button></div>`;
   else if(perf.status!=='ready'||!perf.current)body=`<div class="ss-perf-empty" role="status">${ssEsc(`${days}일 숫자를 불러오고 있어요`)}</div>`;
   else{
     const S=ssPerfSummary(perf.current,metric);
     // 사업 거르기를 서버가 아직 모르면(scope.business가 안 돌아오면) 전체 숫자이므로 그 사업 숫자라고 쓰지 않는다.
     const [kind,value]=String(perf.target||'').split(/:(.*)/s),unscoped=kind==='business'&&perf.current?.scope?.business!==value;
-    if(!S||unscoped)body=`<div class="ss-perf-empty" role="status">${ssEsc(unscoped?`${value} 사업으로 거르는 기능이 서버에 아직 없어 이 숫자는 보이지 않아요. 「모든 계정」이나 계정을 골라 주세요.`:'이 지표는 아직 받은 기록이 없어요.')}</div>`;
+    if(!S||unscoped)body=`<div class="ss-perf-empty" role="status">${ssEsc(unscoped?`${ssBrandName(value)} 사업으로 거르는 기능이 서버에 아직 없어 이 숫자는 보이지 않아요. 「모든 계정」이나 계정을 골라 주세요.`:'이 지표는 아직 받은 기록이 없어요.')}</div>`;
     else{
       const C=S.comparison,cur=ssPerfSeries(perf.current,metric),prev=ssPerfSeries(perf.previous,metric);
       // 사업 분류가 안 된 서버 채널(unassignedChannelCount): 사업으로 거르면 그만큼 빠졌다고, 모든 계정이면 분류가 필요하다고 알린다.
       const unassigned=ssNum(perf.current?.unassignedChannelCount)||0;
-      const unassignedNote=!unassigned||kind&&kind!=='business'?'':`<p class="ss-perf-warn" role="note">${ssDot('butter')}${ssEsc(kind==='business'?`사업 분류가 안 된 채널 ${unassigned}개는 ${value} 숫자에서 빠졌어요.`:`사업 분류가 필요한 채널이 ${unassigned}개 있어요. 모든 계정 숫자에는 들어 있어요.`)}</p>`;
+      const unassignedNote=!unassigned||kind&&kind!=='business'?'':`<p class="ss-perf-warn" role="note">${ssDot('butter')}${ssEsc(kind==='business'?`사업 분류가 안 된 채널 ${unassigned}개는 ${ssBrandName(value)} 숫자에서 빠졌어요.`:`사업 분류가 필요한 채널이 ${unassigned}개 있어요. 모든 계정 숫자에는 들어 있어요.`)}</p>`;
       const pct=r=>`${r>0?'▲':r<0?'▼':''} ${Math.abs(r).toFixed(Math.abs(r)>=10?0:1)}%`;
       const full=C&&C.rate!==null&&C.rate!==undefined,part=!full&&C&&C.matchedRate!==null&&C.matchedRate!==undefined;
       const rateText=full?pct(C.rate):part?pct(C.matchedRate):'—';
@@ -623,7 +625,7 @@ function ssAccounts(D,options={}){
   const A=D.accounts||[],country=A.filter(a=>a.country),known=v=>typeof v==='number'&&Number.isFinite(v),order=(a,b)=>(known(b.views30)?b.views30:-1)-(known(a.views30)?a.views30:-1);
   const measured=country.filter(a=>known(a.views30)),missing=country.length-measured.length;
   const countryViews=measured.length?measured.reduce((s,a)=>s+a.views30,0):null;
-  const viewsText=countryViews===null?'— (조회 수를 아직 못 받았어요)':`${ssN(countryViews)}회${missing?`(${missing}곳은 조회 수 미측정이라 뺌)`:''}`;
+  const viewsText=countryViews===null?'숫자를 아직 못 받았어요':`${ssN(countryViews)}회${missing?`(${missing}곳은 조회 수 미측정이라 뺌)`:''}`;
   const head='<div class="ss-acc-head"><span>계정</span><span>게시</span><span>수집</span><span title="최근 30일에 올린 게시물 수 · 그 게시물들의 지금까지 누적 조회(기간 동안 늘어난 조회가 아님)">30일 게시 · 누적 조회</span><span class="is-r">마지막</span></div>';
   const brandOrder=[...new Set(['유호','브리핑','LAB','SHIFT','PULSE','PATH','SYNK','회사',...A.filter(a=>!a.country).map(a=>a.brand||'회사')])];
   const renderRow=a=>ssAccRow(a,D.today,options.progress?.get(a.channelId)??(options.collectionSnapshot?null:a.collectionProgress),options.direct||{});
@@ -631,14 +633,14 @@ function ssAccounts(D,options={}){
     const list=A.filter(a=>(a.brand||'회사')===b&&!a.country).sort(order),extra=b==='LAB'?country:[];
     if(!list.length&&!extra.length)return '';
     const fold=extra.length?`<details class="ss-fold" id="ss-country"><summary><span class="ss-what">나라별 계정 ${ssN(extra.length)}개</span><span class="ss-hint">${ssEsc(`최근 30일 게시물 누적 조회 ${viewsText}`)}</span></summary><div class="ss-country-list">${extra.slice().sort(order).map(renderRow).join('')}</div></details>`:'';
-    return `<section class="ss-block">${ssBlockHead(b,{count:list.length+extra.length})}${list.length?head+list.map(renderRow).join(''):''}${fold}</section>`;
+    return `<section class="ss-block">${ssBlockHead(ssBrandName(b),{count:list.length+extra.length})}${list.length?head+list.map(renderRow).join(''):''}${fold}</section>`;
   }).join('');
   const auto=A.filter(a=>a.publish==='자동 게시').length,app=A.filter(a=>a.publish==='앱에서 직접').length,off=A.filter(a=>a.collect==='수집 안 함').length,stopped=A.filter(a=>a.collect==='수집 멈춤').length;
   const cPosts=country.reduce((s,a)=>s+(a.posts30||0),0),cLast=country.map(a=>a.lastPost).filter(Boolean).sort();
   const cRange=cLast.length?(cLast[0]===cLast.at(-1)?ssMdShort(cLast[0]):`${ssMdShort(cLast[0])}~${ssMdShort(cLast.at(-1))}`):'';
-  const decide=country.length?`<div class="ss-task is-first"><div><div class="ss-task-label">${ssDot()}정할 것</div><b>${ssEsc(`나라별 LAB 계정 ${country.length}개 · 최근 30일 게시물의 누적 조회 ${viewsText}`)}</b><p>${ssEsc(`${cPosts?`30일 동안 ${cPosts}편 올렸어요${cRange?`(마지막 게시 ${cRange})`:''}`:'30일 동안 올린 게시가 없어요'}. 이 숫자는 나라별 계정만이에요 — 본 LAB 계정은 아래 LAB 목록에 따로 있고, 기간 동안 늘어난 조회는 성과 장의 「기간 성과」에서 봐요. 계속 둘지 정해 주세요.`)}</p></div><button class="ss-btn" type="button" data-ss-action="country">계정 보기</button></div>`:'';
+  const decide=country.length?`<div class="ss-task is-first"><div><div class="ss-task-label">${ssDot()}정할 것</div><b>${ssEsc(`나라별 STUDIOS 계정 ${country.length}개 · 최근 30일 게시물의 누적 조회 ${viewsText}`)}</b><p>${ssEsc(`${cPosts?`30일 동안 ${cPosts}편 올렸어요${cRange?`(마지막 게시 ${cRange})`:''}`:'30일 동안 올린 게시가 없어요'}. 이 숫자는 나라별 계정만 더한 값이에요. 본 STUDIOS 계정은 아래 STUDIOS 목록에 따로 있고, 기간 동안 늘어난 조회는 성과 장의 「기간 성과」에서 봐요. 계속 둘지 정해 주세요.`)}</p></div><button class="ss-btn" type="button" data-ss-action="country">계정 보기</button></div>`:'';
   return ssHead({title:'계정',lede:'계정마다 자동 게시·수집 상태와 최근 30일 게시물의 누적 조회를 보여 줘요.',poster:ssPoster({label:'SNS · 계정',stats:[[ssN(A.length),'계정'],[ssN(auto),'자동 게시']],word:'계정',art:'accounts'})})
-    +ssMeter([['자동 게시',ssUnit(auto,'개'),'green','자동'],['앱에서 직접',ssUnit(app,'개'),'butter','앱 직접'],['나라별',ssUnit(country.length,'개'),undefined,'나라별'],stopped?['정기 API 수집 멈춤',ssUnit(stopped,'개'),undefined,'정기 API']:['정기 API 수집 안 함',ssUnit(off,'개'),undefined,'정기 API']])
+    +ssMeter([['자동 게시',ssUnit(auto,'개'),'green','자동'],['앱에서 직접',ssUnit(app,'개'),'butter','앱 직접'],['나라별',ssUnit(country.length,'개'),undefined,'나라별'],stopped?['정기 API 수집 멈춤',ssUnit(stopped,'개'),undefined,'수집 멈춤']:['정기 API 수집 안 함',ssUnit(off,'개'),undefined,'수집 안 함']])
     +`<div class="ss-collection-controls">${options.canCollect?`<button type="button" class="ss-btn" data-ss-action="collect-all"${options.posting?' disabled':''}>모두 수집</button>`:''}<span role="status" data-ss-progress-summary></span></div>`+decide+blocks;
 }
 
@@ -646,9 +648,11 @@ function ssAccounts(D,options={}){
 function ssTabs(view,D){return `<nav class="ss-tabs" aria-label="SNS·마케팅 메뉴">${SNS_SIMPLE_VIEWS.map(([id,label])=>{const badge=id==='today'&&D?ssMyTurn(D):0;return `<button type="button" data-sw-action="view" data-value="${id}"${view===id?' aria-current="page"':''}>${ssEsc(label)}${badge?`<span class="ss-badge">${badge}</span>`:''}</button>`;}).join('')}</nav>`;}
 // 편 요약(저장소 → 서버)이 늦거나 없으면 숨기지 않고 한 줄로 알린다.
 function ssDigestNote(D){const d=D.digest;if(!d)return '<p class="ss-stale">저장소 편 기록이 아직 오지 않았어요. 작업실 예약만 보여요(Meta·직접 예약과 멈춘 편은 빠져요).</p>';return d.ageMinutes>120?`<p class="ss-stale">${ssEsc(`저장소 편 기록이 ${Math.floor(d.ageMinutes/60)}시간 전 것이에요. Meta·직접 예약은 그 뒤 바뀐 것이 빠졌을 수 있어요.`)}</p>`:'';}
+// 안내는 머리줄 아래에 놓는다. 위에 놓으면 제자리 머리줄이 밀려 내려가고, 안내가 사라질 때 화면이 튄다.
+function ssUnderHead(page,note){return note?page.replace('</header>',end=>end+note):page;}
 function ssPage(view,D,options={}){
   const body=view==='results'?ssResults(D,options):view==='accounts'?ssAccounts(D,options):ssToday(D);
-  return `${view==='accounts'?'':ssDigestNote(D)}${body}`;
+  return view==='accounts'?body:ssUnderHead(body,ssDigestNote(D));
 }
 
 // ── 상태와 불러오기 ── (시험은 이 줄 앞까지만 잘라 읽는다)
@@ -794,13 +798,15 @@ function snsSimpleRender(view){
   if(view!=='accounts'&&(snsSimple.direct.highlight&&!snsSimple.direct.focus||snsSimple.direct.confirm||snsSimple.direct.note))snsSimple.direct={...snsSimple.direct,highlight:snsSimple.direct.focus?snsSimple.direct.highlight:'',confirm:'',note:null};
   // 나라 지도(11-11)는 자기 자료(/marketing-map.json)로 그린다 — 간편판 자료가 없거나 늦어도 지도는 그대로 연다.
   if(view==='map')return `<section class="sw-simple" data-sw-view="map" aria-label="SNS·마케팅 · 나라 지도">${ssTabs(view,D)}${typeof marketingMapRender==='function'?marketingMapRender():''}</section>`;
-  const error=snsSimple.error?`<div class="ss-alert" role="alert">${ssEsc(snsSimple.error)}<button class="ss-link" type="button" data-ss-action="reload"${snsSimple.loading?' disabled':''}>다시 불러오기</button></div>`:'';
+  const error=snsSimple.error?`<div class="ss-alert" role="alert">${ssEsc(snsSimple.error)}<button class="btn small" type="button" data-ss-action="reload"${snsSimple.loading?' disabled':''}>다시 불러오기</button></div>`:'';
   if(view==='results'&&D&&state.user)ssPerfEnsure();
   if(view==='accounts'&&D&&state.user)ssShowProgress(D);
   if(view==='accounts'&&D&&snsSimple.direct.focus&&typeof requestAnimationFrame==='function')requestAnimationFrame(ssFocusRow);
-  const body=D?ssPage(view,D,{canCollect:view==='accounts'&&ssCanCollect(),posting:ssProgress.posting,progress:ssProgress.items,collectionSnapshot:ssProgress.snapshot,direct:{...snsSimple.direct,can:view==='accounts'&&ssCanDirect()},brand:snsSimple.brand,sort:snsSimple.sort,open:snsSimple.open,perf:view==='results'?snsSimple.perf:null}):`<div class="ss-empty" role="status"><h2>${snsSimple.error?'불러오지 못했어요':'불러오고 있어요'}</h2><p>${snsSimple.error?'잠시 뒤 다시 불러와 주세요.':'예약·수집·성과를 모으고 있어요.'}</p></div>`;
+  const page=D?ssPage(view,D,{canCollect:view==='accounts'&&ssCanCollect(),posting:ssProgress.posting,progress:ssProgress.items,collectionSnapshot:ssProgress.snapshot,direct:{...snsSimple.direct,can:view==='accounts'&&ssCanDirect()},brand:snsSimple.brand,sort:snsSimple.sort,open:snsSimple.open,perf:view==='results'?snsSimple.perf:null}):ssHead({title:(SNS_SIMPLE_VIEWS.find(([id])=>id===view)||[])[1]||'',lede:'',poster:''})+(snsSimple.error?'':'<div class="ss-empty" role="status"><p>예약, 수집, 성과를 모으고 있어요.</p></div>');
+  // 자료가 없어도 쪽 머리는 그대로 둔다. 못 불러왔으면 머리 아래 안내 한 줄만, 부르는 중이면 흐린 글 한 줄만 보인다
+  const body=ssUnderHead(page,error);
   ssWideSoon();
-  return `<section class="sw-simple" data-sw-view="${ssEsc(view)}" aria-label="SNS·마케팅" aria-busy="${snsSimple.loading}">${ssTabs(view,D)}${error}${body}</section>`;
+  return `<section class="sw-simple" data-sw-view="${ssEsc(view)}" aria-label="SNS·마케팅" aria-busy="${snsSimple.loading}">${ssTabs(view,D)}${body}</section>`;
 }
 // 「옆으로 밀면」 안내는 표가 그려진 폭에서 실제로 넘칠 때만 켠다(칸 글 길이에 따라 넘치는 폭이 달라 CSS 폭으로는 못 맞춘다).
 // 그린 뒤 · 창 크기가 바뀐 뒤 · 숫자 글꼴이 늦게 와 표 폭이 바뀐 뒤 다시 잰다.
