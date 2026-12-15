@@ -1,0 +1,3 @@
+file 'D3_0.png'
+duration 4
+file 'D3_0.png'

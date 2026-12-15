@@ -1,0 +1,9 @@
+file 'D15_0.png'
+duration 0.3
+file 'D15_1.png'
+duration 0.3
+file 'D15_2.png'
+duration 0.3
+file 'D15_3.png'
+duration 5
+file 'D15_3.png'

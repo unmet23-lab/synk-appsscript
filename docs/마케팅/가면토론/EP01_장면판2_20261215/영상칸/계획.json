@@ -1,0 +1,103 @@
+{
+ "_예산": 260,
+ "D4": {
+  "model": "Omni 1.2 Flash",
+  "n": 1,
+  "cost": "12",
+  "dur": "4초",
+  "proj": "omni",
+  "start": "D4",
+  "key": "taps the board once just under the last zero",
+  "ratio": "16:9"
+ },
+ "D5": {
+  "model": "Omni 1.2 Flash",
+  "n": 1,
+  "cost": "12",
+  "dur": "4초",
+  "proj": "omni",
+  "start": "D5",
+  "key": "gives two small satisfied nods",
+  "ratio": "16:9"
+ },
+ "D6": {
+  "model": "Omni 1.2 Flash",
+  "n": 1,
+  "cost": "18",
+  "dur": "6초",
+  "proj": "omni",
+  "start": "D6",
+  "key": "nothing slides in and nothing appears at the sides",
+  "ratio": "16:9"
+ },
+ "D7": {
+  "model": "Omni 1.2 Flash",
+  "n": 1,
+  "cost": "15",
+  "dur": "5초",
+  "proj": "omni",
+  "start": "D7",
+  "key": "stretches both arms a little further",
+  "ratio": "16:9"
+ },
+ "D9": {
+  "model": "Omni 1.2 Flash",
+  "n": 1,
+  "cost": "12",
+  "dur": "4초",
+  "proj": "omni",
+  "start": "D9",
+  "key": "the focus glides from the card to the chalkboard",
+  "ratio": "16:9"
+ },
+ "D11": {
+  "model": "Omni 1.2 Flash",
+  "n": 1,
+  "cost": "15",
+  "dur": "5초",
+  "proj": "omni",
+  "start": "D11",
+  "key": "runs slowly down the lines of the open page",
+  "ratio": "16:9"
+ },
+ "D12": {
+  "model": "Omni 1.2 Flash",
+  "n": 1,
+  "cost": "18",
+  "dur": "6초",
+  "proj": "omni",
+  "start": "D12",
+  "key": "waits while the call is ringing",
+  "ratio": "16:9"
+ },
+ "D13": {
+  "model": "Omni 1.2 Flash",
+  "n": 1,
+  "cost": "12",
+  "dur": "4초",
+  "proj": "omni",
+  "start": "D13",
+  "key": "looks away toward the right of the frame",
+  "ratio": "16:9"
+ },
+ "D14": {
+  "model": "Omni 1.2 Flash",
+  "n": 1,
+  "cost": "12",
+  "dur": "4초",
+  "proj": "omni",
+  "start": "D14",
+  "key": "turns the phone over and lays it face down",
+  "ratio": "16:9"
+ },
+ "D20": {
+  "model": "Omni 1.2 Flash",
+  "n": 1,
+  "cost": "15",
+  "dur": "5초",
+  "proj": "omni",
+  "start": "D20",
+  "key": "lets out a small breath of relief",
+  "ratio": "16:9"
+ }
+}
