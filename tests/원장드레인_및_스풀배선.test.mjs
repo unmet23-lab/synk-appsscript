@@ -157,6 +157,26 @@ test('탈락컷보관: 추가 저장 뒤 taste_human_diff를 남긴다', async (
 });
 
 // ── 4. 게시성과 ───────────────────────────────────────────────────────────
+test('게시성과: 장부는 재판정을 모두 보존하고 한 묶음의 같은 보상만 합친다', async (t) => {
+  const spool = 임시(t); 스풀켜기(t, spool);
+  const ledger = path.join(임시(t, 'perf'), '장부.jsonl');
+  const row = (value, verdict = '보통') => ({ kind: '판정', point: '72h', post: 'yt:a', verdict, multiple: { value } });
+  const a = row(0.52, '하위 25%'), changed = row(0.52, '상위 25%');
+  const before = [row(null), row(' '), row(false), row(-1), { ...a, point: '24h' }];
+  const lines = [...before, a, changed, a, row(0), row('0'), row(0.1), row(0.100005), row(1_000_000), row(1_000_001)];
+  게시성과.appendLines(ledger, lines);
+  await 포집.flushLearningCaptures();
+  assert.deepEqual(게시성과.readLedger(ledger), lines);
+  const sent = 레코드들(spool);
+  assert.deepEqual(sent.map(r => r.seed).sort(), ['0.52000:0.18000', '0.52000:0.63000', '0.00000:0.25000',
+    '0.10000:0.27500', '0.10001:0.27500', '1000000.00000:0.75000'].map(k => 'post_perf:yt:a:72h:' + k).sort());
+  assert.equal(new Set(sent.map(r => r.reward_id)).size, 6);
+  assert.equal(new Set(sent.map(r => r.trace_id)).size, 6);
+  게시성과.appendLines(ledger, [a]);
+  await 포집.flushLearningCaptures();
+  assert.equal(레코드들(spool).filter(r => r.baseUnhintedScore === 0.18).length, 2, '다음 호출은 같은 번호로 재전송할 수 있다');
+});
+
 test('게시성과: 72h 판정 줄을 장부에 쓰면 delayed_reward가 남고, 화면 · 24h 줄은 남기지 않는다', async (t) => {
   const spool = 임시(t); 스풀켜기(t, spool);
   const ledger = path.join(임시(t, 'perf'), '장부.jsonl');

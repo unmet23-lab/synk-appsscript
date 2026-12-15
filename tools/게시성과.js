@@ -83,11 +83,16 @@ const 채널이름 = (platform, channel) => `${판정.PLATFORM_LABEL[platform] |
 
 // ── 장부 ──────────────────────────────────────────────────────────────────
 
-function readLedger(file) {
-  if (!fs.existsSync(file)) return [];
-  return fs.readFileSync(file, 'utf8').split(/\r?\n/).filter(l => l.trim()).map((l, i) => {
+function readLedgerFile(file) {
+  const text = fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : '';
+  const ledger = text.split(/\r?\n/).filter(l => l.trim()).map((l, i) => {
     try { return JSON.parse(l); } catch { throw new Error(`장부 ${i + 1}번째 줄이 JSON이 아니다`); }
   });
+  return { ledger, eol: eolOf(text) };
+}
+
+function readLedger(file) {
+  return readLedgerFile(file).ledger;
 }
 
 /*
@@ -98,11 +103,13 @@ function readLedger(file) {
 const eolOf = text => (/\r\n/.test(text || '') ? '\r\n' : '\n');
 const withEol = (text, eol) => text.replace(/\r?\n/g, eol);
 
-function appendLines(file, lines) {
+// 판정 실행은 게시성과 잠금 안에서 읽은 줄끝을 재사용한다.
+function appendLines(file, lines, eol = fs.existsSync(file) ? eolOf(fs.readFileSync(file, 'utf8')) : '\n') {
   fs.mkdirSync(path.dirname(file), { recursive: true });
-  const eol = fs.existsSync(file) ? eolOf(fs.readFileSync(file, 'utf8').slice(0, 4096)) : '\n';
   fs.appendFileSync(file, lines.map(l => JSON.stringify(l)).join(eol) + eol, 'utf8');
-  for (const line of lines) 성과보상포집(line);
+  // 장부에는 모든 판정을 남긴다. 한 번에 쓰는 같은 보상만 합치고 다음 호출의 재전송은 허용한다.
+  const seen = new Set();
+  for (const line of lines) 성과보상포집(line, {}, seen);
 }
 
 /** 72시간 · 7일 판정 줄 → 0..1 기본 점수(판정 이름과 평소 대비 배수를 섞는다) */
@@ -117,20 +124,31 @@ function 성과점수(line) {
 
 /** 고유 엔진 학습 스풀(2026-12-12 트랙 4) — 새 72h 판정 줄을 지연 보상으로 남긴다. 실패해도 장부 기록에는 영향이 없다(Fail-Open).
  *  c19 DDL은 AD_WATCH_72H만 받으므로 7d 줄은 격리를 만들지 않게 건너뛴다. rawOutcomeValue는 평소 대비 배수 한 단위만 쓰고, 배수가 없으면 남기지 않는다 */
-function 성과보상포집(line, opts = {}) {
+function 보상배수(line) {
+  if (line?.kind !== '판정' || line.point !== '72h' || typeof line.post !== 'string' || !line.post.trim()) return null;
+  const m = line.multiple?.value;
+  if (typeof m !== 'number' && !(typeof m === 'string' && m.trim())) return null;
+  const raw = Number(m);
+  return Number.isFinite(raw) && raw >= 0 ? raw : null;
+}
+
+// PostgreSQL round(numeric,5)는 전송된 십진 문자열 기준이다. (0.100005).toFixed(5)는 0.10000으로 내려간다.
+const 보상소수 = new Intl.NumberFormat('en-US', { useGrouping: false, minimumFractionDigits: 5, maximumFractionDigits: 5 });
+function 성과보상포집(line, opts = {}, seen) {
   try {
-    if (!line || line.kind !== '판정' || line.point !== '72h') return null;
-    const m = line.multiple?.value;
-    // c19는 p_raw_outcome_value IS NULL을 INVALID_DELAYED_REWARD_ARGS로 거절한다 — 배수를 못 잰 72h 줄은 7d처럼 조용히 건너뛴다
-    if (m == null || !Number.isFinite(Number(m)) || Number(m) < 0) return null;
-    const raw = Number(m);
+    const raw = 보상배수(line);
+    if (raw === null) return null;
     const base = 성과점수(line);
+    // 원장드레인의 RPC 상한도 같은 번호에 반영한다.
+    const seed = `post_perf:${line.post}:${line.point}:${보상소수.format(String(Math.min(1_000_000, raw)))}:${보상소수.format(String(base))}`;
+    if (seen?.has(seed)) return null;
+    seen?.add(seed);
     return require('./lib/고유학습포집.js').captureDelayedReward({
       source: 'post_perf', businessUnit: 'MARKETING', rewardHorizon: 'AD_WATCH_72H',
       postKey: line.post, rawOutcomeValue: raw, baseUnhintedScore: base, penaltyScore: 0,
       meta: { channel: line.channel ?? null, platform: line.platform ?? null, format: line.format ?? null, brand: line.brand ?? null,
         folder: line.folder ?? null, hook: line.hook ?? null, verdict: line.verdict ?? null, multiple: line.multiple?.value ?? null },
-      seed: `post_perf:${line.post}:${line.point}:${raw.toFixed(5)}:${Number(base).toFixed(5)}`,
+      seed,
       ...(opts.spoolDir ? { spoolDir: opts.spoolDir } : {}),
     });
   } catch { return null; }
@@ -696,7 +714,7 @@ async function run(o, { now = Date.now(), shorts = null, data = null, 실사학�
   const repo = path.resolve(o.저장소 || REPO_DEFAULT);
   const ledgerFile = path.join(repo, LEDGER);
   const summaryFile = path.join(repo, SUMMARY);
-  const ledger = readLedger(ledgerFile);
+  const { ledger, eol } = readLedgerFile(ledgerFile);
   const report = { 결과: '미리 보기', 새판정: [], 편쓰기: [], 건너뜀: [], 올리기: null };
 
   if (o.요약) {
@@ -751,7 +769,7 @@ async function run(o, { now = Date.now(), shorts = null, data = null, 실사학�
   if (o.적기) {
     const line = 화면줄만들기(o.적기, o.값들);
     report.화면줄 = line;
-    if (o.실행) appendLines(ledgerFile, [line]);
+    if (o.실행) appendLines(ledgerFile, [line], eol);
     // 미리 보기에서도 이 값이 들어간 판정을 보인다(장부 파일에는 --실행일 때만 쓴다)
     ledger.push(line);
     screens = screensOf(ledger);
@@ -769,7 +787,7 @@ async function run(o, { now = Date.now(), shorts = null, data = null, 실사학�
     });
     if (!lines.length) throw new Error('--적기목록에 적을 줄이 없다');
     report.화면줄들 = lines;
-    if (o.실행) appendLines(ledgerFile, lines);
+    if (o.실행) appendLines(ledgerFile, lines, eol);
     ledger.push(...lines);
     screens = screensOf(ledger);
   }
@@ -821,12 +839,12 @@ async function run(o, { now = Date.now(), shorts = null, data = null, 실사학�
   const written = new Set();
   for (const rel of 연결.writeResults(repo, linkPlans)) written.add(rel);
   if (linkLines.length || autoLines.length) {
-    appendLines(ledgerFile, [...linkLines, ...autoLines]);
+    appendLines(ledgerFile, [...linkLines, ...autoLines], eol);
     ledger.push(...linkLines, ...autoLines);
     written.add(LEDGER);
   }
   if (newLines.length) {
-    appendLines(ledgerFile, newLines);
+    appendLines(ledgerFile, newLines, eol);
     ledger.push(...newLines);
     written.add(LEDGER);
   }

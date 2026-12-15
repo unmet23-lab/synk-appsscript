@@ -11,6 +11,53 @@ const zlib = require('node:zlib');
 
 const 일꾼 = require('../tools/일꾼시험.js');
 
+test('커밋과 작업본 원격 시험은 설치된 일꾼 Rust를 먼저 쓰고 Cargo 쓰기 위치는 유지한다', t => {
+  let 커밋;
+  const 작업 = '1700000000000-1-abcdef', 기준 = 'a'.repeat(40);
+  일꾼.실행({ 작업, 머리: 기준, 시험: [], 한도ms: 60000, 주소:'worker', ssh인자: () => [],
+    돌림: (_, args, opts) => { 커밋 = opts.input; return { status:255 }; } });
+  const 작업본 = 일꾼.작업본원격명령({ 작업, 기준 });
+  assert.ok(Buffer.byteLength(작업본) < 8000);
+  for (const 글 of [커밋, 작업본]) {
+    const 임시 = fs.mkdtempSync(path.join(os.tmpdir(), 'synk test rust-'));
+    t.after(() => fs.rmSync(임시, { recursive:true, force:true }));
+    const 설정 = 글.match(/^if \[ -x "\/opt\/synk-worker\/rust\/cargo\/bin\/cargo" [^\n]*\n[\s\S]*?^fi$/m)?.[0];
+    assert.ok(설정);
+    const 가짜 = 설정.replaceAll('/opt/synk-worker/rust', '$PWD/toolchain');
+    const 명령 = `set -eu
+cd -- "$WORKER_TEST_DIR"
+export CARGO_HOME="$PWD/cache"
+unset RUSTUP_HOME RUSTUP_AUTO_INSTALL
+old="$PATH"
+(
+${가짜}
+test "$PATH" = "$old"
+)
+mkdir -p toolchain/cargo/bin toolchain/rustup
+touch toolchain/rustup/settings.toml
+for program in cargo rustc; do
+  printf '#!/bin/sh\\nif [ "$1" = --version ]; then [ "$RUSTUP_AUTO_INSTALL" = 0 ] && test -f "$RUSTUP_HOME/ready" || exit 1; fi\\necho ready\\n' > "toolchain/cargo/bin/$program"
+  chmod +x "toolchain/cargo/bin/$program"
+done
+(
+${가짜}
+test "$PATH" = "$old"
+test -z "\${RUSTUP_HOME+x}"
+)
+touch toolchain/rustup/ready
+${가짜}
+test -z "\${RUSTUP_AUTO_INSTALL+x}"
+test "$CARGO_HOME" = "$PWD/cache" && test "$RUSTUP_HOME" = "$PWD/toolchain/rustup" || exit 1
+test "$PATH" = "$PWD/toolchain/cargo/bin:$old"
+test "$(cargo)" = ready
+test "$(rustc)" = ready`;
+    const 확인 = spawnSync('git', ['-c','alias.test-worker-rust=!bash -s','test-worker-rust'],
+      { cwd:임시, input:명령, encoding:'utf8', windowsHide:true,
+        env:{ ...깨끗한시험git환경(), GIT_CEILING_DIRECTORIES:path.dirname(임시), WORKER_TEST_DIR:임시.replaceAll('\\','/') } });
+    assert.equal(확인.status, 0, 확인.stderr);
+  }
+});
+
 /** 시험 저장소를 다루는 git — 대소문자 무관하게 모든 GIT_* 변수(Git_Index_File · GIT_COMMON_DIR 등)를 제거한다(r2 GA1 · GA14). */
 function 깨끗한시험git환경(base = process.env) {
   const e = { ...base };

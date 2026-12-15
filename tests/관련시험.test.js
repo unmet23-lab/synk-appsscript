@@ -699,6 +699,48 @@ test('Windows에서만 묶음당 최대 네 파일을 돌리고 작은 PC와 Lin
   }
 });
 
+test('Windows 묶음의 WAL과 기억 시간 측정은 먼저 혼자 돌고 실패와 TAP 번호를 보존한다', async t => {
+  const { 몰기 } = require('../tools/lib/관련시험몰이.cjs');
+  const { EventEmitter } = require('node:events');
+  const 대상 = 'tests/cortex-wave3c-wal-and-memory.test.mjs';
+  const 시험 = ['tests/a.test.js', 'tests/b.test.js', 대상, 'tests/c.test.js'];
+  const 이전 = process.env.SYNK_LOCAL_TEST_CONCURRENCY;
+  process.env.SYNK_LOCAL_TEST_CONCURRENCY = '4';
+  t.after(() => {
+    if (이전 === undefined) delete process.env.SYNK_LOCAL_TEST_CONCURRENCY;
+    else process.env.SYNK_LOCAL_TEST_CONCURRENCY = 이전;
+  });
+  async function 재기(platform, 동시, 경로 = 대상, 오류 = false, 사본 = false) {
+    const 폴더 = fs.mkdtempSync(path.join(os.tmpdir(), 'synk-timed-'));
+    t.after(() => 지우기(폴더));
+    const 파일 = 시험.map(x => x === 대상 ? 경로 : x);
+    if (사본) 파일[1] = path.resolve('tests/cortex-wave8b-warmpool.test.mjs');
+    const 시작 = [], 실행중 = new Set();
+    const 고정 = ['--test', '--test-reporter=tap'];
+    const 띄우기 = (_, args) => {
+      const i = 파일.indexOf(args.at(-1));
+      시작.push([i, 실행중.size]);
+      assert.deepEqual(args, [...고정, '--test-reporter-destination=' + path.join(폴더, i + '.tap'), 파일[i]]);
+      if (오류 && i === 2) throw Object.assign(Error('spawn'), { code:'EACCES' });
+      const child = new EventEmitter();
+      실행중.add(i);
+      setImmediate(() => { 실행중.delete(i); child.emit('close', i === 2 ? 1 : 0, null); });
+      return child;
+    };
+    await 몰기({ 시험: 파일, 동시, 한도ms: 0, 폴더, 고정 }, { 띄우기, platform });
+    const 기록 = fs.readFileSync(path.join(폴더, '장부.jsonl'), 'utf8').trim().split('\n').map(l => JSON.parse(l));
+    assert.deepEqual(기록.filter(x => x.종료 === 0).map(x => x.번호).sort(), [0,1,3]);
+    assert.deepEqual(기록.filter(x => x.번호 === 2 && !x.시작), [오류 ? { 번호:2, 오류:'EACCES' } : { 번호:2, 종료:1, 신호:null }]);
+    assert.deepEqual(기록.at(-1), { 끝:true });
+    return 시작;
+  }
+  assert.deepEqual(await 재기('win32', 4), [[2,0],[0,0],[1,1],[3,2]]);
+  assert.deepEqual(await 재기('win32', 4, 대상, false, true), [[1,0],[2,0],[0,0],[3,1]]);
+  assert.deepEqual(await 재기('win32', 4, 대상.replace('/', '\\'), true), [[2,0],[0,0],[1,1],[3,2]]);
+  assert.deepEqual(await 재기('linux', 4), [[0,0],[1,1],[2,2],[3,3]]);
+  assert.deepEqual(await 재기('win32', 1), [[0,0],[1,0],[2,0],[3,0]]);
+});
+
 test('몰이 — 동시 수만큼 띄우고, 한도에 끊김을 먼저 적은 뒤 SIGKILL하며 그 뒤에 끝난 것은 적지 않는다 · 한도 0은 끊지 않는다 · 띄우기 오류를 적는다', async (t) => {
   const { 몰기, 자식명령 } = require('../tools/lib/관련시험몰이.cjs');
   const { EventEmitter } = require('node:events');

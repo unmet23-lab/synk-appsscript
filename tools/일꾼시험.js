@@ -27,6 +27,16 @@ const 꾸러미한도 = 300 << 20;
 const 동시 = 10;         // 32 vCPU(c2d-highcpu-32)에 자리 셋 — 이 PC(CPU의 3분의 1)보다 넉넉하다
 const 자리기다림초 = 120;  // 서버 자리 셋이 다 차 있으면 이만큼만 기다리고 이 PC로 돌린다
 const 서버한도초 = 300;    // 이 PC에서 15분 걸리던 시험이 서버에서 수십 초다 — 5분을 넘기면 걸린 것으로 보고 이 PC로 돌린다
+// 비로그인 SSH 셸은 배포판의 cargo를 먼저 찾는다. 일꾼서버.js가 준비한 툴체인만
+// 두 시험 셸에서 우선하고 패키지를 내려받는 CARGO_HOME은 실행 계정의 것을 유지한다.
+// 설치 도중에는 프록시만 있을 수 있다. 자동 설치 없이 두 실행 파일이 모두 동작할 때만 전환한다.
+const 원격러스트 = `if [ -x "/opt/synk-worker/rust/cargo/bin/cargo" ] && [ -x "/opt/synk-worker/rust/cargo/bin/rustc" ] && [ -r "/opt/synk-worker/rust/rustup/settings.toml" ] && (
+  export RUSTUP_HOME="/opt/synk-worker/rust/rustup" RUSTUP_AUTO_INSTALL=0
+  "/opt/synk-worker/rust/cargo/bin/cargo" --version && "/opt/synk-worker/rust/cargo/bin/rustc" --version
+) >/dev/null 2>&1; then
+  export RUSTUP_HOME="/opt/synk-worker/rust/rustup"
+  export PATH="/opt/synk-worker/rust/cargo/bin:$PATH"
+fi`;
 const 환경셈초 = 150;      // 시험.sh가 몰이 뒤 이 PC가 봐야 할 파일을 셈하는 한도(120초)에 여유를 더한 것
 const 읽기셈초 = 30;       // 시험.sh가 그 뒤 시험별 읽음(CI 희소 체크아웃 대조용, 12-07)을 묶는 한도(25초)에 여유를 더한 것
 const 설치초 = 300;        // 자리의 npm ci(꾸러미 잠금이 바뀌었을 때) 몫
@@ -177,7 +187,7 @@ function 실행({ 주소, 작업, 머리, ssh인자, 시험, 이PC전용 = [], �
     `NEW_JSON=${홑따옴(JSON.stringify(새파일))}`, `CONC=${동시}`, `LIMIT=${한도초}`, `SLOT_WAIT=${자리기다림초}`, `DEADLINE=${ssh한도초 - 마감여유초}`, `SPARSE_TRACE=${희소읽기 ? 1 : 0}`].join('\n');
   const 규칙 = fs.readFileSync(path.join(__dirname, 'lib', '일꾼자리희소.txt'), 'utf8').replace(/\r\n/g, '\n');
   const 셸글 = (이름) => fs.readFileSync(path.join(__dirname, '일꾼', 이름), 'utf8').replace(/\r\n/g, '\n');
-  const 글 = [`LEGACY_SPARSE_B64=${홑따옴(b64([규칙]))}`, 셸글('자리.sh'), 셸글('시험.sh')].join('\n');
+  const 글 = [`LEGACY_SPARSE_B64=${홑따옴(b64([규칙]))}`, 원격러스트, 셸글('자리.sh'), 셸글('시험.sh')].join('\n');
   const 시작 = Date.now();
   const p = 돌림('ssh', [...ssh인자(주소), 'bash -s'], { input: `${머리말}\n${글}`, encoding: 'utf8', windowsHide: true, timeout: ssh한도초 * 1000, maxBuffer: 256 << 20 });
   return 응답읽기(p, Math.round((Date.now() - 시작) / 1000));
@@ -1022,6 +1032,7 @@ function 작업본원격명령({ 작업, 기준, 한도초 = 900, 동등 = false
   const 적용 = zlib.deflateSync(Buffer.from(작업본적용글(), 'utf8'), { level: 9 }).toString('base64');
   const 부트 = 'eval(require("zlib").inflateSync(Buffer.from(process.argv[1],"base64")).toString())';
   return `set -o pipefail
+${원격러스트}
 JOB=${홑따옴(작업)}; BASE=${홑따옴(기준)}; A=${홑따옴(적용)}; BOOT=${홑따옴(부트)}
 say() { printf '[일꾼 작업본] %s\\n' "$*" >&2; }
 mkdir -p ~/dev-test/slots ~/dev-test/jobs || exit 201

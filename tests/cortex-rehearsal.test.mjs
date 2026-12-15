@@ -104,11 +104,70 @@ test('System 2 사람 확정과 양쪽 스크럽, 유예가 끝난 내부 관측
     /t\.privacy_scrub_status='SCRUBBED_VERIFIED'/,/h\.privacy_scrub_status='SCRUBBED_VERIFIED'/,
     /t\.training_eligible_after <= now\(\)/,/h\.training_eligible_after <= now\(\)/,/copies=1/,/all_diffs.trace_id=t.trace_id/,/h.training_eligible_after is not null/,/t.training_eligible_after is not null/]) assert.match(extractionSql, pattern);
   assert.doesNotMatch(extractionSql, /select \*|\b(?:insert|update|delete|drop)\b/i);
-  const empty = await runRehearsal({ query: async () => [{traces:33, system2:17, scrubbed:0, human:0, signals:0, rewards:16, observations:[]}] });
+  const empty = await runRehearsal({ query: async () => [{traces:33, system2:17, scrubbed:0, human:0, signals:0, rewards:16,
+    unique_pairs:0, clean_pairs:0, scheduled_pairs:0, mature_pairs:0, supported_pairs:0, observations:[]}] });
   assert.equal(empty.status, 'NO_CANDIDATE');
   assert.equal(empty.pack.promotable, false);
   assert.deepEqual(empty.golden, []);
   await assert.rejects(runRehearsal({query:async () => [{}]}), /TOTALS_INVALID/);
+});
+
+test('검증을 마친 선택지의 일치 여부와 유예 기간은 한 조회에서 독립적으로 센다', async () => {
+  const row = { traces:33, system2:17, scrubbed:12, human:4, signals:0, rewards:16,
+    unique_pairs:3, clean_pairs:2, scheduled_pairs:1, mature_pairs:0, supported_pairs:1, observations:[], hidden:'PRIVATE' };
+  let queries = 0;
+  const run = fields => runRehearsal({ query: async sql => {
+    assert.equal(sql, extractionSql);
+    queries++;
+    return [{ ...row, ...fields }];
+  } });
+  const waiting = await run({});
+  assert.equal(queries, 1);
+  assert.equal(waiting.status, 'NO_CANDIDATE');
+  assert.deepEqual(waiting.stages, { uniquePairs:3, cleanPairs:2, scheduledPairs:1, maturePairs:0, supportedPairs:1 });
+  assert.doesNotMatch(JSON.stringify(waiting), /PRIVATE/);
+  assert.match(extractionSql, /from checked where clean and scheduled and mature and menu is not null/);
+  assert.match(extractionSql, /filter\(where clean and menu is not null\) as supported_pairs/);
+  const unsupported = await run({ mature_pairs:1, supported_pairs:0 });
+  assert.equal(unsupported.eligible, 0);
+  const ready = await run({ mature_pairs:1, observations:[example()[0]] });
+  assert.equal(ready.eligible, 1);
+  assert.equal(ready.canary[0].outcome, 'INSUFFICIENT');
+  await assert.rejects(run({ observations:[example()[0]] }), /STAGES_INVALID/);
+  await assert.rejects(run({ mature_pairs:1, supported_pairs:2 }), /STAGES_INVALID/);
+  for (const invalid of [{unique_pairs:null}, {unique_pairs:5}, {clean_pairs:-1}, {scheduled_pairs:3},
+    {mature_pairs:2}, {supported_pairs:'0'}, {observations:[{raw:'PRIVATE'}]}]) {
+    await assert.rejects(run(invalid), /STAGES_INVALID/);
+  }
+});
+
+test('전체 점검은 네 엔진의 비교 건수만 같은 시점에 읽고 적격 규칙이 있어도 발행하지 않는다', async () => {
+  const row = { traces:100, system2:100, scrubbed:100, human:0, signals:0, rewards:0,
+    unique_pairs:0, clean_pairs:0, scheduled_pairs:0, mature_pairs:0, supported_pairs:0, observations:[],
+    engine_observations:Array.from({ length:100 }, (_, i) => ({ task:'fluency.locale_prefilter.verdict',
+      features:{ lang:'mn', totalLines:12 }, choices:['all_pass','needs_review'], label:'all_pass',
+      questionType:'choice', source:'internal_rule', epoch:i + 1 })) };
+  let count = 0;
+  const reader = { query: async sql => {
+    count++;
+    assert.match(sql, /taste cross join multi/);
+    assert.doesNotMatch(sql, /\b(?:insert|update|delete|drop)\b/i);
+    return [row];
+  } };
+  const { status, multiEngine, taste } = await runRehearsal(reader, { allEngines:true });
+  assert.equal(count, 1);
+  assert.equal(status, 'REHEARSAL_ONLY');
+  assert.equal(taste.status, 'NO_CANDIDATE');
+  assert.equal(multiEngine.engines.length, 4);
+  assert.equal(multiEngine.published, false);
+  assert.equal(taste.pack.promotable, false);
+  const fluency = multiEngine.engines.find(g => g.engine === 'SYNK-Fluency-1');
+  assert.equal(fluency.effectiveSamples, 100);
+  assert.equal(fluency.qualifyingRules, 1);
+  assert.deepEqual(fluency.comparisons, [{ training:80, holdout:20, matches:20, outcome:'QUALIFIED' }]);
+  assert.doesNotMatch(JSON.stringify(multiEngine), /lang|all_pass|needs_review|totalLines|featureKey|graduatedRules/);
+  delete row.engine_observations;
+  await assert.rejects(runRehearsal(reader, { allEngines:true }), /INVALID_INPUT/);
 });
 
 test('후반 표본을 분리해 후보를 검증하고 같은 규칙 팩으로 골든 케이스를 재생한다', () => {
@@ -124,6 +183,13 @@ test('후반 표본을 분리해 후보를 검증하고 같은 규칙 팩으로 
   assert.equal(replay(a.pack, { ...input, state:{task:'guard.review.p0_resolved'} }), null);
   assert.equal(replay(a.pack, { ...input, questions:{} }), null);
   assert.equal(replay({ ...a.pack, mode:'ACTIVE_PRIMARY' }, input), null);
+  const [rule] = a.pack.rules;
+  for (const bad of [{schema:'v2'}, {source:'OTHER'}, {promotable:true}, {rules:null}, {rules:{}},
+    {rules:[rule, null]}, {rules:[rule, {...rule, choices:[...rule.choices].reverse()}]},
+    {rules:[rule, {...rule, choice:'silent'}]}, {rules:[{...rule, raw:'PRIVATE'}]}]) {
+    assert.equal(replay({ ...a.pack, ...bad }, input), null);
+  }
+  assert.equal(replay(a.pack, null), null);
 });
 
 test('원문, 낯선 후보, 표본 부족, 동시각, 훈련 모순과 보류 집합 불일치는 규칙으로 내보내지 않는다', () => {

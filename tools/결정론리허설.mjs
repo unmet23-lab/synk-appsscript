@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // 운영 원장에는 SELECT 한 번만 보낸다. 표준 출력은 비개인 규칙 후보와 검증 결과뿐이다.
-// node tools/결정론리허설.mjs [--예제]
+// node tools/결정론리허설.mjs [--예제 | --전체]
 import { ALLOWED_TASK_SIGNATURES } from './고유엔진주간증류.mjs';
 import { ENGINES, GOLDEN_MAX_FN_RATE, MIN_EFFECTIVE_SAMPLES, stageExtractionBatch } from './고유엔진증류팩.mjs';
 import fs from 'node:fs';
@@ -14,30 +14,43 @@ const ENGINE = 'SYNK-Taste-1';
 const tasks = [...ALLOWED_TASK_SIGNATURES].filter(s => /^taste\.goreusim\.[a-z]+$/.test(s));
 // 후보 순서, 인명, 편 이름, 원문, 모델의 답을 학습하지 않는다. 의미가 정해진 선택지만 비교한다.
 const menus = [['dialogue', 'narration', 'silent'], ['illustration', 'photo'], ['caption', 'headline']];
-const options = menus.flat();
 const literals = values => values.map(x => "'" + x.replaceAll("'", "''") + "'").join(',');
 const LIMIT = 5000;
-export const extractionSql = `with eligible as (
-  select t.trace_id, t.task_signature as task, h.created_at, case when jsonb_typeof(t.candidate_actions)='array' then t.candidate_actions else '[]'::jsonb end as choices,
-         h.human_final_payload->'고름'->>0 as label,
-         (select count(*) from engine.synk_human_diffs all_diffs where all_diffs.trace_id=t.trace_id) as copies
+const SCHEMA = 'synk-refinery-choice/v1';
+// 순서와 무관하게 정확히 같은 집합만 인정한다. 반환값은 원장에 있는 이름이 아닌 고정 상수다.
+const knownMenu = menus.map(menu => {
+  const json = `'${JSON.stringify(menu)}'::jsonb`;
+  return `when jsonb_array_length(choices)=${menu.length} and choices @> ${json} and label in (${literals(menu)}) then ${json}`;
+}).join('\n      ');
+export const extractionSql = `with pairs as (
+  select t.trace_id, t.task_signature as task, h.created_at,
+         t.privacy_scrub_status='SCRUBBED_VERIFIED' and h.privacy_scrub_status='SCRUBBED_VERIFIED' as clean,
+         t.training_eligible_after is not null and h.training_eligible_after is not null as scheduled,
+         t.training_eligible_after <= now() and h.training_eligible_after <= now() as mature,
+         case when jsonb_typeof(t.candidate_actions)='array' then t.candidate_actions else '[]'::jsonb end as choices,
+         case when jsonb_typeof(h.human_final_payload->'고름')='array' then
+           case when jsonb_array_length(h.human_final_payload->'고름')=1 then h.human_final_payload->'고름'->>0 end end as label,
+         (select count(*) from (select 1 from engine.synk_human_diffs all_diffs where all_diffs.trace_id=t.trace_id limit 2) d) as copies
   from engine.synk_decision_traces t join engine.synk_human_diffs h using(trace_id)
   where t.execution_layer in ('L2_SYSTEM2_LLM', 'L3_HUMAN') and t.actor_scope='SYSTEM_INTERNAL'
     and t.synk_user_id is null and h.synk_user_id is null
     and t.task_signature in (${literals(tasks)})
-    and t.privacy_scrub_status='SCRUBBED_VERIFIED' and h.privacy_scrub_status='SCRUBBED_VERIFIED'
-    and t.training_eligible_after is not null and t.training_eligible_after <= now()
-    and h.training_eligible_after is not null and h.training_eligible_after <= now()
     and h.verified_by_test is true and h.actor_role='FOUNDER_DIRECTOR'
     and t.created_at <= h.created_at and h.created_at <= now()
-    and case when jsonb_typeof(h.human_final_payload->'고름')='array'
-      then jsonb_array_length(h.human_final_payload->'고름')=1 else false end
+), checked as (
+  select task, trace_id, created_at, clean, scheduled, mature,
+    case when clean then case ${knownMenu} end end as menu,
+    case when clean and scheduled and mature then label end as label
+  from pairs where copies=1
+), stages as (
+  select count(*) as unique_pairs, count(*) filter(where clean) as clean_pairs,
+    count(*) filter(where clean and scheduled) as scheduled_pairs,
+    count(*) filter(where clean and scheduled and mature) as mature_pairs,
+    count(*) filter(where clean and menu is not null) as supported_pairs
+  from checked
 ), projected as (
-  select task, label, (select jsonb_agg(v order by v) from jsonb_array_elements_text(choices) as c(v)) as menu,
-         dense_rank() over(order by created_at) as epoch, trace_id
-    from eligible where copies=1 and label in (${literals(options)})
-    and choices <@ '[${options.map(x => JSON.stringify(x)).join(',')}]'::jsonb
-    and jsonb_array_length(choices) between 2 and 3
+  select task, label, menu, dense_rank() over(order by created_at) as epoch, trace_id
+    from checked where clean and scheduled and mature and menu is not null
     order by created_at,trace_id limit ${LIMIT + 1}
 ), totals as (
   select count(*) as traces,
@@ -47,24 +60,34 @@ export const extractionSql = `with eligible as (
     (select count(*) from engine.synk_delayed_rewards) as rewards,
     (select count(*) from engine.synk_micro_signals) as signals
   from engine.synk_decision_traces
-) select totals.*,coalesce((select jsonb_agg(jsonb_build_object('task',task,'label',label,'choices',menu,'epoch',epoch)
-       order by epoch,trace_id) from projected),'[]'::jsonb) as observations from totals`;
+) select totals.*,stages.*,coalesce((select jsonb_agg(jsonb_build_object('task',task,'label',label,'choices',menu,'epoch',epoch)
+       order by epoch,trace_id) from projected),'[]'::jsonb) as observations from totals cross join stages`;
 
 function menuOf(choices) {
-  if (!Array.isArray(choices) || !choices.every(c => options.includes(c))) return null;
+  if (!Array.isArray(choices)) return null;
   return menus.find(m => m.length === choices.length && m.every(c => choices.includes(c))) ?? null;
 }
 
 // 판단모델.js의 inProcessRunner 계약으로 같은 정책 팩을 재생한다. 일치하지 않으면 상위 판정으로 남긴다.
-export function replay(pack, { state, questions }) {
+export function replay(pack, input) {
+  const { state, questions } = input ?? {};
   const q = questions?.decision;
-  if (pack?.slot !== 'synk-sovereign' || pack.engine !== ENGINE || pack.mode !== 'REHEARSAL' ||
+  if (pack?.schema !== SCHEMA || pack.slot !== 'synk-sovereign' || pack.engine !== ENGINE || pack.mode !== 'REHEARSAL' ||
+      pack.promotable !== false || !['EXAMPLE','TIER4'].includes(pack.source) || !Array.isArray(pack.rules) ||
       q?.type !== 'choice' || Object.keys(questions).length !== 1 || !tasks.includes(state?.task)) return null;
   const menu = menuOf(Object.keys(q.criteria ?? {}));
   if (!menu) return null;
-  const matches = pack.rules.filter(r => r.task === state.task && menuOf(r.choices) === menu);
-  if (matches.length !== 1 || !menu.includes(matches[0].choice)) return null;
-  return { answers: { decision: { type: 'choice', choice: matches[0].choice } } };
+  const seen = new Set();
+  let choice;
+  for (const rule of pack.rules) {
+    const choices = menuOf(rule?.choices);
+    if (!choices || !choices.includes(rule.choice) || !tasks.includes(rule.task) || Object.keys(rule).length !== 3) return null;
+    const key = rule.task + '/' + choices.join(',');
+    if (seen.has(key)) return null;
+    seen.add(key);
+    if (rule.task === state.task && choices === menu) choice = rule.choice;
+  }
+  return choice ? { answers: { decision: { type: 'choice', choice } } } : null;
 }
 
 export function rehearse(observations, source) {
@@ -85,7 +108,7 @@ export function rehearse(observations, source) {
     if (!groups.has(key)) groups.set(key, { task: row.task, choices, rows: [] });
     groups.get(key).rows.push({ epoch: row.epoch, label: row.label });
   }
-  const pack = { schema: 'synk-refinery-choice/v1', slot: 'synk-sovereign', engine: ENGINE,
+  const pack = { schema: SCHEMA, slot: 'synk-sovereign', engine: ENGINE,
     source, mode: 'REHEARSAL', promotable: false, rules: [] };
   const golden = [], canary = [];
   const verified = { scope: 'SYSTEM_INTERNAL', privacyScrubStatus: 'SCRUBBED_VERIFIED', source: 'human_verified' };
@@ -117,14 +140,37 @@ export function rehearse(observations, source) {
     status: pack.rules.length ? 'REHEARSAL_ONLY' : 'NO_CANDIDATE' };
 }
 
-export async function runRehearsal(reader) {
-  const [data] = await reader.query(extractionSql);
+export async function runRehearsal(reader, { allEngines = false } = {}) {
+  const [data] = await reader.query(allEngines ? allEnginesSql : extractionSql);
   const totals = {};
   for (const key of ['traces','system2','scrubbed','human','rewards','signals']) {
     if (!Number.isSafeInteger(data?.[key]) || data[key] < 0) throw Error('TIER4_TOTALS_INVALID');
     totals[key] = data[key];
   }
-  return { totals, ...rehearse(data.observations, 'TIER4') };
+  // 선택지 일치는 유예 기간과 독립적으로 센다. 시간이 지나도 풀리지 않는 부족분을 구별한다.
+  const stages = { uniquePairs: data.unique_pairs, cleanPairs: data.clean_pairs,
+    scheduledPairs: data.scheduled_pairs, maturePairs: data.mature_pairs, supportedPairs: data.supported_pairs };
+  const { uniquePairs, cleanPairs, scheduledPairs, maturePairs, supportedPairs } = stages;
+  if (Object.values(stages).some(n => !Number.isSafeInteger(n) || n < 0) ||
+      uniquePairs > totals.human || cleanPairs > uniquePairs || scheduledPairs > cleanPairs ||
+      maturePairs > scheduledPairs || supportedPairs > cleanPairs) throw Error('TIER4_STAGES_INVALID');
+  const result = rehearse(data.observations, 'TIER4');
+  if (result.skipped || result.eligible > Math.min(maturePairs, supportedPairs) ||
+      result.eligible < maturePairs + supportedPairs - cleanPairs) throw Error('TIER4_STAGES_INVALID');
+  if (!allEngines) return { totals, stages, ...result };
+  // 예약의 적격 판정만 재사용한다. 특징값, 선택지, 답과 발행용 규칙은 출력하지 않는다.
+  const multi = rehearseMultiEngine(data.engine_observations);
+  const engines = ENGINES.map(engine => {
+    const groups = multi.canary.filter(g => g.engine === engine);
+    return { engine, effectiveSamples: multi.verifiedByEngine[engine],
+      qualifyingRules: groups.filter(g => g.promotable).length,
+      comparisons: groups.map(({ training, holdout, matches, outcome }) =>
+        ({ training, holdout, matches, outcome: outcome === 'GRADUATED' ? 'QUALIFIED' : outcome })) };
+  });
+  const hasCandidate = result.pack.rules.length || multi.canary.some(g => g.promotable || g.outcome === 'CANDIDATE');
+  return { totals, status: hasCandidate ? 'REHEARSAL_ONLY' : 'NO_CANDIDATE',
+    taste: { stages, ...result }, multiEngine: { mode: 'REHEARSAL', published: false,
+    eligible: multi.eligible, skipped: multi.skipped, engines } };
 }
 
 export function example() {
@@ -186,6 +232,10 @@ export const multiEngineExtractionSql = `with eligible as (
 ) select coalesce(jsonb_agg(jsonb_build_object('task',task,'features',features,'choices',choices,
    'questionType',kind,'label',label,'epoch',epoch,'source',source) order by epoch, trace_id),'[]'::jsonb) as observations
   from projected`;
+
+// 두 판정이 같은 시점의 원장을 보도록 하나의 읽기 전용 문장으로 묶는다.
+const allEnginesSql = `with taste as (${extractionSql}), multi as (${multiEngineExtractionSql})
+  select taste.*, multi.observations as engine_observations from taste cross join multi`;
 
 function validLabel({ questionType, choices }, label) {
   if (questionType === 'choice') return choices.includes(label);
@@ -347,7 +397,9 @@ if (typeof import.meta.main !== 'boolean') throw Error('TIER4_NODE_RUNTIME_UNSUP
 if (import.meta.main) {
   try {
     const args = process.argv.slice(2);
-    if (args.length && (args.length !== 1 || args[0] !== '--예제')) throw Error('TIER4_BAD_ARGS');
-    console.log(JSON.stringify(args.length ? rehearse(example(), 'EXAMPLE') : await runRehearsal(tier4Reader()), null, 2));
+    if (args.length && (args.length !== 1 || !['--예제','--전체'].includes(args[0]))) throw Error('TIER4_BAD_ARGS');
+    const report = args[0] === '--예제' ? rehearse(example(), 'EXAMPLE')
+      : await runRehearsal(tier4Reader(), { allEngines: args[0] === '--전체' });
+    console.log(JSON.stringify(report, null, 2));
   } catch (e) { failRead(e); }
 }

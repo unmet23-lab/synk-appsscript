@@ -282,6 +282,53 @@ test('--실행은 편 폴더(성과.json 자동판정 칸·기획.md 끝 묶음)
   assert.equal(도구.readLedger(path.join(dir, 'docs', '_ops', '게시성과.jsonl')).length, ledger.length);
 });
 
+test('예약 판정은 장부를 한 번만 읽고 72시간 재판정은 바뀐 보상 번호로 보낸다', async t => {
+  const { dir } = tempRepo(t);
+  const ledger = path.join(dir, 'docs', '_ops', '게시성과.jsonl');
+  const spool = path.join(dir, 'spool');
+  const { flushLearningCaptures } = require('../tools/lib/고유학습포집.js');
+  // 서버 예약과 같이 별도 실사 학습 수집과 원격 올리기를 끄고 판정 단계의 읽기만 센다.
+  const settings = { SYNK_POST_PERF_NO_PUSH: '1', SYNK_SPOOL_IN_TEST: '1', SYNK_LEARNING_SPOOL_DIR: spool,
+    SYNK_AGENT_LOOP_V1: '1', SYNK_TIER4_TRACE_V1: '1' };
+  for (const [key, value] of Object.entries(settings)) {
+    const old = process.env[key];
+    t.after(() => { if (old === undefined) delete process.env[key]; else process.env[key] = old; });
+    process.env[key] = value;
+  }
+  const run = async (views, hour) => {
+    const entries = [1, 2, 3, 4, 5].map(n => igEntry(n, n * 10, { views: n === 5 ? views : 1000 }));
+    const result = await 도구.run({ 실행: true, 저장소: dir, 값들: [] },
+      { now: T0 + (9 * 24 + hour) * H, data: data({ entries }), shorts: new Map() });
+    await flushLearningCaptures();
+    return result;
+  };
+  const sent = () => fs.readdirSync(spool).filter(n => /^seg-\d+-\d+\.jsonl$/.test(n))
+    .flatMap(n => fs.readFileSync(path.join(spool, n), 'utf8').trim().split('\n').map(line => JSON.parse(line)));
+  await run(520, 0);
+  const initial = sent();
+  const first = initial.find(row => row.rawOutcomeValue === 0.52);
+  assert.ok(first);
+  let reads = 0;
+  const read = fs.readFileSync;
+  const spy = t.mock.method(fs, 'readFileSync', function (file, ...args) {
+    if (file === ledger) reads++;
+    return read.call(this, file, ...args);
+  });
+  await run(1200, 1);
+  spy.mock.restore();
+  assert.equal(reads, 1);
+  const after = sent();
+  assert.equal(after.length, initial.length + 1);
+  const next = after.find(row => row.rawOutcomeValue === 1.2);
+  assert.equal(next.postKey, first.postKey);
+  assert.notEqual(next.reward_id, first.reward_id);
+  assert.notEqual(next.trace_id, first.trace_id);
+  await run(1200, 2);
+  assert.deepEqual(sent(), after);
+  const rows = 도구.readLedger(ledger).filter(l => l.post === first.postKey && l.point === '72h');
+  assert.deepEqual(rows.map(l => l.multiple.value), [0.52, 1.2]);
+});
+
 test('줄끝만 다른 요약·장부는 다시 쓰지 않고, 덧붙일 때는 그 파일의 줄끝을 따른다(공용 작업본은 CRLF로 꺼낸다)', async t => {
   const { dir } = tempRepo(t);
   const server = data({ entries: [1, 2, 3, 4, 5].map(n => igEntry(n, n * 10)) });

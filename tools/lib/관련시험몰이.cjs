@@ -33,10 +33,22 @@ function 자식명령(일, 번호) {
 }
 
 /** 일을 끝까지(또는 한도까지) 몬다. 장부를 다 쓰면 풀린다. */
-function 몰기(일, { 띄우기 = spawn, 끝기다림ms = 3000 } = {}) {
+function 몰기(일, { 띄우기 = spawn, 끝기다림ms = 3000, platform = process.platform } = {}) {
   const 장부 = path.join(일.폴더, '장부.jsonl');
   const 적기 = (값) => fs.appendFileSync(장부, `${JSON.stringify(값)}\n`);
-  const 수 = 일.시험.length, 동시 = Math.min(로컬상한(), Math.max(1, Math.floor(일.동시) || 1));
+  const 수 = 일.시험.length, 동시 = Math.min(로컬상한(process.env, platform), Math.max(1, Math.floor(일.동시) || 1));
+  // Windows의 저장·프로세스 기동·사본 전환 시간 측정은 같은 묶음의 다른 시험과 디스크를 다투지 않게 한다.
+  // 순서만 바꾼다. TAP 경로와 장부, 한도와 종료 판정은 원래 번호를 그대로 쓴다.
+  const 선행 = [], 일반 = [];
+  const 단독 = platform === 'win32' && 동시 > 1 ? new Set([
+    'tests/cortex-wave3c-wal-and-memory.test.mjs',
+    'tests/cortex-wave8b-warmpool.test.mjs',
+  ].map(file => path.win32.resolve(file).toLowerCase())) : null;
+  for (let i = 0; i < 수; i++) {
+    if (단독?.has(path.win32.resolve(일.시험[i]).toLowerCase())) 선행.push(i);
+    else 일반.push(i);
+  }
+  const 순서 = 선행.concat(일반);
   const 도는 = new Map();
   let 다음 = 0, 끊김 = false, 마침 = false, 한도시계 = null, 끝시계 = null;
   적기({ 몰이판: 1, 수 });
@@ -51,7 +63,8 @@ function 몰기(일, { 띄우기 = spawn, 끝기다림ms = 3000 } = {}) {
     const 끝보기 = () => { if (!도는.size && (끊김 || 다음 >= 수)) 마치기(); };
     const 채우기 = () => {
       while (!끊김 && 도는.size < 동시 && 다음 < 수) {
-        const 번호 = 다음++;
+        if (도는.size && 다음 <= 선행.length) return; // 마지막 선행 시험이 닫혀야 일반 시험을 채운다.
+        const 번호 = 순서[다음++];
         적기({ 번호, 시작: true });
         let 자식;
         try { 자식 = 띄우기(process.execPath, 자식명령(일, 번호), { stdio: 'ignore', windowsHide: true }); }
