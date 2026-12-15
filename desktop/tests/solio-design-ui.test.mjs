@@ -66,13 +66,13 @@ test('copy table: the design doc 3절 strings stand word for word in the rendere
   // 값이 들어가는 줄
   assert.equal(STUDIO_TEXT.canonPct(62), '완성도 62%');
   assert.equal(STUDIO_TEXT.score(86), '품질 점수 86점');
-  assert.equal(CANON_TEXT.pct(46), '정본 완성도 46%');
+  assert.equal(CANON_TEXT.pct(46), '정보 완성도 46%');
   assert.equal(CANON_TEXT.missing(6), '채우면 좋아지는 항목 6개');
   assert.equal(REFS_TEXT.count(2, 4), '2 / 4');
   // 핵심 줄은 글자 그대로
   assert.equal(STUDIO_TEXT.runByok, '로컬 구독 도구가 없어 등록된 본인 API 키로 실행합니다. 설정한 예산 한도 안에서 사용됩니다.');
   assert.equal(STUDIO_TEXT.runNone, '시안을 만들 AI 도구가 연결되어 있지 않습니다. 구독 방에서 도구를 로그인하거나 본인 API 키를 등록해 주세요.');
-  assert.equal(CANON_TEXT.conflict, '다른 화면에서 정본이 먼저 수정되었습니다. 최신 내용을 불러온 뒤 다시 저장해 주세요.');
+  assert.equal(CANON_TEXT.conflict, '다른 화면에서 내 가게 정보를 먼저 고쳤습니다. 최신 내용을 불러온 뒤 다시 저장해 주세요.');
   assert.equal(MCP_TEXT.nodeNote, '이 PC에서 Node 실행 파일을 찾지 못했습니다. Node를 설치하거나 아래 디자인 스킬 파일을 저장해 활용해 주세요.');
   assert.deepEqual(STUDIO_FORMATS.map(x => [x.key, x.label]), [['landing', '랜딩 페이지'], ['webapp', '웹 앱과 대시보드'], ['mobile', '모바일 화면'], ['slides', '슬라이드']]);
   assert.deepEqual(CANON_STAGES.map(x => x.label), ['아이디어', '초기 준비', '운영 중', '확장 단계']);
@@ -84,9 +84,15 @@ test('copy table: the design doc 3절 strings stand word for word in the rendere
     ['원하는 분위기', '말투', '핵심 시각 낱말', '피하고 싶은 느낌', '피할 색', '참고 메모']]);
   assert.deepEqual(MCP_HOSTS.map(x => [x.id, x.label]), [['claude_cli', 'Claude 터미널'], ['claude_desktop', 'Claude 데스크톱'], ['codex', 'Codex'], ['cursor', 'Cursor'], ['gemini_cli', 'Gemini 터미널']]);
   assert.deepEqual(Object.keys(IMAGE_FALLBACK), ['no_key', 'budget', 'timeout', 'error', 'partial']);
-  assert.deepEqual([BIZPLAN_LINK_TEXT.canon, BIZPLAN_LINK_TEXT.review], ['사업계획서 정본 편집', '파일 심사']);
+  assert.deepEqual([BIZPLAN_LINK_TEXT.canon, BIZPLAN_LINK_TEXT.review], ['내 가게 정보 고치기', '파일 심사']);
   assert.deepEqual(DESIGN_ROOMS.map(k => DESIGN_ROOM_LABEL[k]), DESIGN_AXIS_PROGS.map(k => SUBNAV_LABEL[k]), '모델과 허브가 같은 방 이름을 쓴다');
-  assert.equal(DESIGN_FAN_DESC, '사업계획서 정본과 화면 시안');
+  assert.equal(DESIGN_FAN_DESC, '내 가게 정보와 브랜드');
+  // 열리는 방의 글에는 옛 이름이 남지 않는다(2026-12-15 한 목록 설계 4-2절). 디자인 스튜디오와 브랜드 팩은 화면에서 열리지 않아 그대로 둔다
+  const shown = [];
+  const walk = v => { if (typeof v === 'string') shown.push(v); else if (typeof v === 'function') shown.push(v(1, 1)); else if (v && typeof v === 'object') Object.values(v).forEach(walk); };
+  [CANON_TEXT, CANON_SECTIONS, BRAND_TEXT, REFS_TEXT, MCP_TEXT, BIZPLAN_LINK_TEXT, MICRO, FAIL_TEXT, STUDIO_TEXT.canonOn, STUDIO_TEXT.canonTune, STUDIO_TEXT.canonEmpty, STUDIO_TEXT.canonWrite].forEach(walk);
+  assert.ok(shown.length > 60, `글 ${shown.length}개`);
+  assert.deepEqual(shown.filter(s => /정본|내 AI 세팅|디자인실|사업계획서 방/.test(s)), [], '열리는 방에 옛 이름이 남아 있다');
 });
 
 test('banned marks: no middle dot, em dash or the old tool name in any design string, the hub and custom entries, or the new sources', () => {
@@ -105,8 +111,8 @@ test('model: studio band, honest run routes, slop badges and the five image fall
   assert.deepEqual(runtimeNote({ available: true, mode: 'cli' }), { mode: 'cli', text: '연결된 구독 도구로 실행합니다.', ready: true });
   assert.equal(runtimeNote({ available: true, mode: 'byok' }).text, STUDIO_TEXT.runByok);
   assert.deepEqual([runtimeNote({ mode: 'none' }).mode, runtimeNote(null).mode, runtimeNote({ available: false, mode: 'cli' }).mode], ['none', 'none', 'none'], '판이 없거나 못 쓰면 미연결로 정직하게 말한다');
-  assert.deepEqual(canonBand({ ready: true, completeness: 62, brandName: '달빛 · 공방' }), { ready: true, label: '사업계획서 정본 적용 중', pct: 62, pctText: '완성도 62%', action: '정본 다듬기', brandName: '달빛 공방' });
-  assert.deepEqual([canonBand(null).ready, canonBand(null).label, canonBand(null).action], [false, STUDIO_TEXT.canonEmpty, '정본 작성하기']);
+  assert.deepEqual(canonBand({ ready: true, completeness: 62, brandName: '달빛 · 공방' }), { ready: true, label: '내 가게 정보 적용 중', pct: 62, pctText: '완성도 62%', action: '내 가게 정보 고치기', brandName: '달빛 공방' });
+  assert.deepEqual([canonBand(null).ready, canonBand(null).label, canonBand(null).action], [false, STUDIO_TEXT.canonEmpty, '내 가게 정보 채우기']);
   assert.equal(canonBand({ ready: true, completeness: 0.5 }).pct, 50, '0~1 비율도 받는다');
   assert.deepEqual(slopBadge({ slop: { score: 86.4, mode: 'cross' } }), { score: 86, text: '품질 점수 86점', cross: true, mode: '교차 점검 완료' });
   assert.equal(slopBadge({ slopScore: 70 }).mode, '규칙과 단일 모델 점검');
@@ -178,7 +184,7 @@ test('model: the canon draft is pure, bounded and keyword-aware, and dirty compa
   assert.equal(canonDirty(base, { ...next, version: 99 }), true);
   assert.equal(canonDirty(base, { ...base, version: 99, updatedAt: 5 }), false, '판 번호만 다르면 고친 것이 아니다');
   assert.deepEqual(missingKeys(canonSnap().readiness), ['problem', 'customerPain']);
-  assert.deepEqual(readinessView(canonSnap().readiness), { score: 46, pctText: '정본 완성도 46%', missing: ['problem', 'customerPain'], missingCount: 3, missingText: '채우면 좋아지는 항목 3개' });
+  assert.deepEqual(readinessView(canonSnap().readiness), { score: 46, pctText: '정보 완성도 46%', missing: ['problem', 'customerPain'], missingCount: 3, missingText: '채우면 좋아지는 항목 3개' });
   assert.equal(readinessView({ score: 100, missingFields: [] }).missingText, '');
   assert.deepEqual(weakList(canonSnap().weakCriteria), [{ label: '시장 근거', mark: 't', why: '숫자가 없습니다' }]);
   assert.deepEqual(historyRows([{ id: 'h1', version: 1, at: 5, sourceKind: 'imported' }, { nope: 1 }]), [{ id: 'h1', version: 1, at: 5, kind: 'imported' }]);
@@ -200,10 +206,10 @@ test('model: the canon scene has the gauge, the weak list, seven fixed actions w
   const snap = canonSnap();
   const clean = canonScene(snap, snap.canon);
   assert.deepEqual([clean.title, clean.sub], [CANON_TEXT.title, CANON_TEXT.sub]);
-  assert.deepEqual([clean.readiness.pctText, clean.readiness.missingText], ['정본 완성도 46%', '채우면 좋아지는 항목 3개']);
+  assert.deepEqual([clean.readiness.pctText, clean.readiness.missingText], ['정보 완성도 46%', '채우면 좋아지는 항목 3개']);
   const a = clean.actions;
   assert.deepEqual([a.importPlan.label, a.guide.label, a.strengthen.label, a.rejudge.label, a.revert.label, a.markdown.label, a.save.label],
-    ['심사한 계획서에서 가져오기', '빈 항목 초안 채우기', '부족한 항목 AI로 보강하기', '이 정본으로 다시 심사하기', '이전 판으로 되돌리기', '마크다운으로 저장', '정본 저장']);
+    ['심사한 계획서에서 가져오기', '빈 항목 초안 채우기', '부족한 항목 AI로 보강하기', '이 내용으로 AI 심사 다시 받기', '이전 판으로 되돌리기', '마크다운으로 저장', '저장하기']);
   assert.deepEqual(a.modes.map(m => [m.key, m.label, m.on]), [['fill-empty', '기존 입력은 유지하고 빈 칸만 채우기', true], ['overwrite', '모든 칸 덮어쓰기', false]]);
   assert.deepEqual(a.strengthen.sections.map(s => s.key), ['all', 'identity', 'essence', 'audience', 'taste']);
   assert.equal(a.save.disabled, true, '고친 것이 없으면 저장할 것도 없다');
@@ -248,8 +254,8 @@ test('model: brand kit options with WCAG grades, live edits, confirm request; re
   assert.equal(kit.kit.note, '확정한 브랜드 키트가 외부 도구 연결에 자동으로 반영됩니다.');
 
   const refs = refsScene(designSnap());
-  assert.deepEqual([refs.title, refs.count.text, refs.autoPick.label, refs.autoPick.main], [REFS_TEXT.title, '1 / 4', '정본 맞춤 참고 자동 고르기', true]);
-  assert.deepEqual(refs.sections.map(s => [s.title, s.items.length]), [['정본 맞춤 추천', 1], ['기본 디자인 꾸러미', 1], ['수집한 최신 트렌드', 0]]);
+  assert.deepEqual([refs.title, refs.count.text, refs.autoPick.label, refs.autoPick.main], [REFS_TEXT.title, '1 / 4', '내 가게에 맞는 참고 자동으로 고르기', true]);
+  assert.deepEqual(refs.sections.map(s => [s.title, s.items.length]), [['내 가게에 맞는 추천', 1], ['기본 디자인 꾸러미', 1], ['수집한 최신 트렌드', 0]]);
   assert.equal(refs.sections[2].empty, REFS_TEXT.trendsEmpty);
   assert.deepEqual([refs.sections[0].items[0].on, refs.sections[0].items[0].note, refs.own.title, refs.own.add, refs.own.remove], [true, '생활 도자기와 맞습니다', '직접 넣은 참고 주소', '참고 주소 넣기', '빼기']);
   assert.deepEqual(toggleRef(['a', 'b'], 'a'), ['b']);
@@ -299,44 +305,49 @@ async function enter(t, options = {}) {
 }
 const subKeys = r => r.subnav?.items.map(i => i.key) || [];
 
-test('내 AI 세팅 (2026-12-13 메뉴 정리 3-5절): no head tabs; the fan and the old 디자인실 tab open 사업계획서 정본 first, under 「‹ 오늘」 with four room tabs', async t => {
+test('내 가게(한 목록 설계 4-2절): the head tab, the fan and the old 디자인실 tab open 내 가게 정보 first, with five room tabs and no back button', async t => {
   const h = await enter(t);
   let r = h.room();
-  assert.deepEqual([r.seg, r.prog, r.place, r.subnav], [null, 'oneclick', { place: 'oneclick', room: null }, null], '오늘에는 머리 탭도 그 아래 줄도 없다');
-  assert.deepEqual(r.design, { open: false, room: 'design-canon', account: ACCOUNT }, '내 AI 세팅 장면은 늘 있고 닫혀 있다');
-  // 옛 머리 탭(seg design)으로 와도 내 AI 세팅이다
+  assert.deepEqual([r.seg, r.prog, r.place, r.subnav], [null, 'oneclick', { place: 'oneclick', room: null }, null], '오늘에는 옛 축 탭도 머리 아래 줄도 없다');
+  assert.deepEqual(r.places.map(p => [p.key, p.label, p.current]), [['oneclick', '오늘', true], ['setup', '내 가게', false], ['more', '더 보기', false]], '머리의 탭은 셋이다');
+  assert.deepEqual(r.design, { open: false, room: 'design-canon', account: ACCOUNT }, '내 가게 방의 장면은 늘 있고 닫혀 있다');
+  // 옛 머리 탭(seg design)으로 와도 내 가게다
   assert.equal(h.face.handle('seg', 'design'), true);
   await settle();
   r = h.room();
-  assert.deepEqual([r.prog, r.place, r.subnav.axis, r.subnav.on, r.subnav.back, r.subnav.here], ['design-canon', { place: 'setup', room: 'design-canon' }, 'setup', 'design-canon', { label: '오늘' }, '내 AI 세팅']);
-  assert.deepEqual(r.subnav.items.filter(i => i.kind === 'room').map(i => [i.key, i.label]), [['design-canon', '사업계획서 정본'], ['design-brand', '브랜드 키트'], ['design-refs', '참고 디자인'], ['design-mcp', '외부 도구 연결']]);
+  assert.deepEqual([r.prog, r.place, r.subnav.axis, r.subnav.on, r.subnav.back, r.subnav.here], ['design-canon', { place: 'setup', room: 'design-canon' }, 'setup', 'design-canon', null, '내 가게']);
+  assert.deepEqual(r.places.filter(p => p.current).map(p => p.key), ['setup']);
+  assert.deepEqual(r.subnav.items.filter(i => i.kind === 'room').map(i => [i.key, i.label]), [['design-canon', '내 가게 정보'], ['design-brand', '브랜드 키트'], ['bizplan', 'AI 심사'], ['design-refs', '참고 디자인'], ['design-mcp', '외부 도구 연결']]);
   assert.deepEqual(r.subnav.items.filter(i => i.kind === 'window'), [], '모티프와 내보내기 다리가 없는 PC에는 창 탭이 없다');
   assert.deepEqual(r.design, { open: true, room: 'design-canon', account: ACCOUNT });
-  // 펼침에 내 AI 세팅이 서고 지금 자리를 표시한다
+  // 펼침에도 같은 세 자리가 서고 지금 자리를 표시한다
   h.face.handle('open-switch');
   await settle();
-  assert.deepEqual(h.view.last().fan.rooms.map(x => [x.key, x.go, x.label, x.current]), [['oneclick', 'oneclick', '오늘', false], ['setup', 'design', '내 AI 세팅', true], ['bizplan', 'bizplan', '사업계획서', false]]);
+  assert.deepEqual(h.view.last().fan.rooms.map(x => [x.key, x.go, x.label, x.current]), [['oneclick', 'oneclick', '오늘', false], ['setup', 'setup', '내 가게', true], ['more', 'more', '더 보기', false]]);
   h.face.handle('close-switch');
   await settle();
-  // 「‹ 오늘」은 오늘로 돌아간다
-  assert.equal(h.face.handle('subnav', 'oneclick'), true);
+  // 머리의 「오늘」은 오늘로 돌아간다
+  assert.equal(h.face.handle('place', 'oneclick'), true);
   await settle();
   r = h.room();
   assert.deepEqual([r.prog, r.design.open, r.subnav, r.place.place], ['oneclick', false, null, 'oneclick']);
 });
 
-test('내 AI 세팅 remembers the last room (designLast) across 오늘, the fan and Ctrl K, and the rooms dropped from the menu land on 사업계획서 정본', async t => {
+test('내 가게 remembers the last room (setupLast, AI 심사 included) across 오늘, the head tab, the fan and Ctrl K, and the rooms dropped from the menu land on 내 가게 정보', async t => {
   const h = await enter(t);
-  assert.equal(h.face.handle('subnav', 'design-brand'), true, '하위 탭 줄은 내 AI 세팅 방도 연다');
+  assert.equal(h.face.handle('subnav', 'design-brand'), true, '작은 탭은 내 가게의 방을 연다');
   await settle();
   assert.deepEqual([h.room().prog, h.room().subnav.on], ['design-brand', 'design-brand']);
   assert.equal(h.face.handle('subnav', 'oneclick'), true);
   await settle();
   assert.deepEqual([h.room().prog, h.room().design.open, h.room().design.room], ['oneclick', false, 'design-brand'], '닫혀도 마지막 방을 기억한다');
-  // 펼침의 내 AI 세팅(room-go design)도 마지막 방으로 간다
-  assert.equal(h.face.handle('room-go', 'design'), true);
-  await settle();
-  assert.equal(h.room().prog, 'design-brand');
+  // 펼침과 옛 열쇠(room-go setup, design)도, 머리의 탭도 마지막 방으로 간다
+  for (const go of [['room-go', 'design'], ['room-go', 'setup'], ['place', 'setup']]) {
+    h.face.handle('place', 'oneclick'); await settle();
+    assert.equal(h.face.handle(...go), true, go.join(' '));
+    await settle();
+    assert.equal(h.room().prog, 'design-brand', go.join(' '));
+  }
   // 찾기의 실행: 자리 이동, 방 바로 열기
   h.face.handle('room-go', 'oneclick'); await settle();
   assert.equal(h.face.handle('oneclick-run', { kind: 'nav', target: 'design' }), true);
@@ -346,21 +357,25 @@ test('내 AI 세팅 remembers the last room (designLast) across 오늘, the fan 
   await settle();
   assert.deepEqual([h.room().prog, h.room().subnav.on], ['design-canon', 'design-canon']);
   for (const key of ['design-canon', 'design-brand', 'design-refs', 'design-mcp']) { assert.equal(h.face.handle('room-go', key), true, key); await settle(); assert.equal(h.room().prog, key); }
-  // 메뉴에서 뺀 디자인 스튜디오와 브랜드 팩의 열쇠로 오면 사업계획서 정본이다(설계 4-2절)
+  // 메뉴에서 뺀 디자인 스튜디오와 브랜드 팩의 열쇠로 오면 내 가게 정보다
   for (const key of ['design-studio', 'design-pack']) {
     assert.equal(h.face.handle('room-go', key), true, key); await settle();
     assert.deepEqual([h.room().prog, h.room().subnav.on, h.room().design.room], ['design-canon', 'design-canon', 'design-canon'], key);
   }
-  // 사업계획서 방의 「사업계획서 정본 편집」은 room-go design-canon으로 온다
+  // AI 심사는 내 가게의 방이다. 그 방의 「내 가게 정보 고치기」는 room-go design-canon으로 온다
   assert.equal(h.face.handle('room-go', 'bizplan'), true); await settle();
-  assert.deepEqual([h.room().prog, h.room().place.place], ['bizplan', 'bizplan']);
+  assert.deepEqual([h.room().prog, h.room().place, h.room().subnav.on, h.room().subnav.back], ['bizplan', { place: 'setup', room: 'bizplan' }, 'bizplan', null]);
+  // 마지막으로 본 방이 AI 심사면 머리의 탭이 AI 심사로 돌아온다
+  h.face.handle('place', 'oneclick'); await settle();
+  h.face.handle('place', 'setup'); await settle();
+  assert.deepEqual([h.room().prog, h.room().bizplan.open, h.room().design.open], ['bizplan', true, false]);
   assert.equal(h.face.handle('room-go', 'design-canon'), true); await settle();
   assert.deepEqual([h.room().prog, h.room().place.place], ['design-canon', 'setup']);
   // 알 수 없는 방 이름은 열지 않는다
   assert.equal(h.face.handle('subnav', 'design-nope'), false);
 });
 
-test('내 AI 세팅: switching accounts or signing out resets designLast to 사업계획서 정본, and the old account’s room never carries over', async t => {
+test('내 가게: switching accounts or signing out resets the last room to 내 가게 정보, and the old account’s room never carries over', async t => {
   const h = await enter(t);
   h.face.handle('room-go', 'design-mcp'); await settle();
   assert.deepEqual([h.room().prog, h.room().design.account], ['design-mcp', ACCOUNT]);
@@ -368,8 +383,8 @@ test('내 AI 세팅: switching accounts or signing out resets designLast to 사�
   h.face.setState({ status: 'signed-in', accountKey: OTHER, generation: 2 });
   await settle(24);
   let r = h.room();
-  assert.equal(r.design.account, OTHER, '새 계정의 내 AI 세팅 장면이다');
-  assert.equal(r.design.room, 'design-canon', '계정이 바뀌면 사업계획서 정본에서 시작한다');
+  assert.equal(r.design.account, OTHER, '새 계정의 내 가게 장면이다');
+  assert.equal(r.design.room, 'design-canon', '계정이 바뀌면 내 가게 정보에서 시작한다');
   h.face.handle('room-go', 'oneclick'); await settle();
   h.face.handle('room-go', 'design'); await settle();
   assert.equal(h.room().prog, 'design-canon');
@@ -388,20 +403,20 @@ test('내 AI 세팅: switching accounts or signing out resets designLast to 사�
   assert.equal(h.room().prog, 'design-canon');
 });
 
-test('내 AI 세팅: the 일감 확인 card opens over 오늘, not over the setup room, and 「‹ 오늘」 folds the card while the last setup room is kept', async t => {
+test('내 가게: the first-time guide opens over 오늘, not over the setup room, and 「‹ 오늘」 folds it while the last setup room is kept', async t => {
   const h = await enter(t);
   h.face.handle('room-go', 'design-brand'); await settle();
   h.face.handle('todo-start'); await settle();
   let r = h.room();
-  assert.equal(r.design.open, false, '카드가 서면 내 AI 세팅 방은 닫힌다');
-  assert.deepEqual([r.prog, r.place], ['oneclick', { place: 'oneclick', room: 'todo' }], '카드 뒤에는 오늘이 있다');
-  assert.deepEqual([r.subnav.axis, r.subnav.back, r.subnav.here], ['detail', { label: '오늘' }, '일감 확인']);
+  assert.equal(r.design.open, false, '안내가 서면 내 가게 방은 닫힌다');
+  assert.deepEqual([r.prog, r.place], ['oneclick', { place: 'oneclick', room: 'todo' }], '안내 뒤에는 오늘이 있다');
+  assert.deepEqual([r.subnav.axis, r.subnav.back, r.subnav.here], ['detail', { key: 'oneclick', label: '오늘' }, '처음 안내']);
   assert.equal(h.face.handle('subnav', 'oneclick'), true);
   await settle();
   r = h.room();
-  assert.deepEqual([r.prog, r.place, r.subnav], ['oneclick', { place: 'oneclick', room: null }, null], '「‹ 오늘」이 카드를 접는다');
+  assert.deepEqual([r.prog, r.place, r.subnav], ['oneclick', { place: 'oneclick', room: null }, null], '「‹ 오늘」이 안내를 접는다');
   h.face.handle('room-go', 'design'); await settle();
-  assert.equal(h.room().prog, 'design-brand', '카드에 다녀와도 마지막 방을 기억한다');
+  assert.equal(h.room().prog, 'design-brand', '안내에 다녀와도 마지막 방을 기억한다');
 });
 
 /* ── 4. 다섯 방 화면(시험용 작은 DOM) ── */
@@ -461,9 +476,9 @@ test('view 디자인 스튜디오: the band, four format tabs, two switches, one
   await settle();
   assert.equal(text(m.q('.sdz-title')), '사업계획서를 바탕으로 화면 시안을 만듭니다.');
   assert.equal(m.view.title(), m.q('.sdz-title'));
-  assert.ok(text(m.q('.sdz-band')).includes('사업계획서 정본 적용 중') && text(m.q('.sdz-band')).includes('완성도 62%'));
+  assert.ok(text(m.q('.sdz-band')).includes('내 가게 정보 적용 중') && text(m.q('.sdz-band')).includes('완성도 62%'));
   m.click(m.q('[data-act="nav"][data-arg="design-canon"]'));
-  assert.deepEqual(m.navs, ['design-canon'], '「정본 다듬기」는 정본 방으로 간다');
+  assert.deepEqual(m.navs, ['design-canon'], '「내 가게 정보 고치기」는 그 방으로 간다');
   assert.deepEqual(m.qa('[data-act="studio-format"]').map(b => [text(b), b.getAttribute('aria-checked')]), [['랜딩 페이지', 'true'], ['웹 앱과 대시보드', 'false'], ['모바일 화면', 'false'], ['슬라이드', 'false']]);
   assert.deepEqual(m.qa('.sdz-switch').map(b => [b.dataset.arg, b.getAttribute('aria-checked')]), [['slopCheck', 'true'], ['includeImages', 'false']]);
   assert.equal(m.qa('.sdz-main').length, 1, '채운 주 단추는 하나다');
@@ -538,14 +553,14 @@ test('view 디자인 스튜디오: no AI tool means a locked main button and the
   await settle();
   assert.equal(none.q('.sdz-main').disabled, true);
   assert.equal(text(none.q('.sdz-route')), STUDIO_TEXT.runNone);
-  assert.ok(text(none.q('.sdz-band')).includes(STUDIO_TEXT.canonEmpty) && text(none.q('.sdz-band')).includes('정본 작성하기'));
+  assert.ok(text(none.q('.sdz-band')).includes(STUDIO_TEXT.canonEmpty) && text(none.q('.sdz-band')).includes('내 가게 정보 채우기'));
   const byok = await mounted(t, { design: designSnap({ runtime: { available: true, mode: 'byok' } }) });
   byok.view.show('design-studio');
   await settle();
   assert.equal(text(byok.q('.sdz-route')), STUDIO_TEXT.runByok);
 });
 
-test('view 사업계획서 정본: the form saves with expectedVersion, AI proposals are previewed then applied, conflicts show the recovery banner, and text stays text', async t => {
+test('view 내 가게 정보: the form saves with expectedVersion, AI proposals are previewed then applied, conflicts show the recovery banner, and text stays text', async t => {
   const evil = '<img src=x onerror=alert(1)>';
   const snap = canonSnap({ weakCriteria: [{ label: evil, mark: '✕', why: '<script>x</script>' }] });
   snap.canon.identity.brandName = evil;
@@ -553,9 +568,9 @@ test('view 사업계획서 정본: the form saves with expectedVersion, AI propo
   m.view.show('design-canon');
   await settle();
   assert.equal(text(m.q('.sdz-title')), CANON_TEXT.title);
-  assert.ok(text(m.q('.sdz-gauge')).includes('정본 완성도 46%') && text(m.q('.sdz-gauge')).includes('채우면 좋아지는 항목 3개'));
+  assert.ok(text(m.q('.sdz-gauge')).includes('정보 완성도 46%') && text(m.q('.sdz-gauge')).includes('채우면 좋아지는 항목 3개'));
   assert.deepEqual(m.qa('.sdz-tools button').map(text), ['심사한 계획서에서 가져오기', '기존 입력은 유지하고 빈 칸만 채우기', '모든 칸 덮어쓰기', '빈 항목 초안 채우기', '부족한 항목 AI로 보강하기',
-    '이 정본으로 다시 심사하기', '이전 판으로 되돌리기', '마크다운으로 저장', '정본 저장']);
+    '이 내용으로 AI 심사 다시 받기', '이전 판으로 되돌리기', '마크다운으로 저장', '저장하기']);
   assert.equal(m.qa('.sdz-main').length, 1);
   assert.equal(m.q('.sdz-main').disabled, true, '고친 것이 없으면 저장이 잠겨 있다');
   assert.deepEqual(m.qa('.sdz-sec .sdz-h2').map(text), ['사업 정체성', '사업 본질과 경쟁력', '목표 고객과 전환', '디자인과 브랜드 취향']);
@@ -573,7 +588,7 @@ test('view 사업계획서 정본: the form saves with expectedVersion, AI propo
   const save = m.calls.find(c => c[0] === 'canon.save')[1];
   assert.deepEqual([save.expectedVersion, save.canon.essence.problem, save.canon.identity.stage], [3, '그릇 고르기가 어렵습니다', 'growth']);
   assert.ok(m.qa('.sdz-note').map(text).includes(CANON_TEXT.saved));
-  // 빈 항목 초안: 미리 보고 고른 것만 초안에 넣는다(정본 저장 전까지 저장하지 않는다)
+  // 빈 항목 초안: 미리 보고 고른 것만 초안에 넣는다(저장하기 전까지 저장하지 않는다)
   m.click(m.q('[data-act="canon-guide"]'));
   await settle();
   const guideCall = m.calls.find(c => c[0] === 'canon.guide')[1];
@@ -657,7 +672,7 @@ test('view 브랜드 키트, 참고 디자인, 외부 도구 연결: fixed title
   await settle();
   assert.equal(text(m.q('.sdz-title')), REFS_TEXT.title);
   assert.equal(text(m.q('.sdz-count')), '1 / 4');
-  assert.deepEqual(m.qa('.sdz-sec .sdz-h2').map(text), ['정본 맞춤 추천', '기본 디자인 꾸러미', '수집한 최신 트렌드', '직접 넣은 참고 주소']);
+  assert.deepEqual(m.qa('.sdz-sec .sdz-h2').map(text), ['내 가게에 맞는 추천', '기본 디자인 꾸러미', '수집한 최신 트렌드', '직접 넣은 참고 주소']);
   assert.ok(text(m.host).includes(REFS_TEXT.trendsEmpty));
   assert.equal(m.qa('.sdz-main').length, 1);
   m.click(m.q('[data-act="refs-auto"]'));
@@ -729,14 +744,15 @@ test('view: no bridge means an honest notice, dispose stops late answers, and No
   assert.ok(text(m.host).includes('Node 설치 필요'));
 });
 
-/* ── 5. 사업계획서 방의 연결 단추와 화면 배선 ── */
-test('the 사업계획서 room shows 파일 심사 and 사업계획서 정본 편집, and the editor button calls onOpenCanon', async () => {
+/* ── 5. AI 심사 방의 연결 단추와 화면 배선 ── */
+test('the AI 심사 room shows 파일 심사 and 내 가게 정보 고치기, and the editor button calls onOpenCanon', async () => {
   const { createMiniWindow } = await import('./fixtures/mini-dom.mjs');
   const { window, document } = createMiniWindow();
   const { renderSolioBizplan, mountSolioBizplan } = await import('../renderer/solio-bizplan-view.mjs');
   const parts = renderSolioBizplan(document, { kind: 'loading' }, { canon: true });
   const top = parts[0];
-  assert.deepEqual([...top.querySelectorAll('.sbz-way')].map(n => n.textContent), ['파일 심사', '사업계획서 정본 편집']);
+  assert.deepEqual([...top.querySelectorAll('.sbz-way')].map(n => n.textContent), ['파일 심사', '내 가게 정보 고치기']);
+  assert.equal(top.querySelector('.sbz-brand-t').textContent, 'AI 심사');
   assert.equal(top.querySelector('.sbz-way.on').getAttribute('aria-current'), 'page');
   assert.equal(renderSolioBizplan(document, { kind: 'loading' }, {})[0].querySelector('.sbz-ways'), null, '정본 길이 없는 화면에는 서지 않는다');
   const host = document.createElement('div');
@@ -751,18 +767,21 @@ test('the 사업계획서 room shows 파일 심사 and 사업계획서 정본 �
   biz.dispose();
 });
 
-test('wiring: the head shows 「더 보기」 alone, the room mounts the design view as 내 AI 세팅, the sheet is linked, and the lobby covers the setup rooms in light only', () => {
+test('wiring: the head shows the three places, the room mounts the design view as 내 가게, the sheets are linked in order, and the lobby covers the setup rooms in light only', () => {
   const view = read('../renderer/orb-face-view.mjs');
-  assert.match(view, /<button class="more-btn" type="button" data-orb-act="more" data-orb-arg="toggle" data-more-btn aria-expanded="false" aria-controls="orb-more"/);
-  assert.match(view, /<section class="room room-design" data-room="solio-design" aria-label="내 AI 세팅" hidden><\/section>/);
+  assert.match(view, /<nav class="places" aria-label="솔리오의 자리" data-places-nav hidden><\/nav>/);
+  assert.doesNotMatch(view, /data-more-btn|class="more-btn"|id="orb-more"/, '옛 더 보기 단추와 시트는 없다. 더 보기는 머리의 탭이 여는 자리다');
+  assert.match(view, /<section class="room room-more" data-room="solio-more"/);
+  assert.match(view, /<section class="room room-design" data-room="solio-design" aria-label="내 가게" hidden><\/section>/);
   assert.match(view, /mountSolioDesign\(dsEl, \{ doc, canonApi: desktopBridge\('solioCanon'\), designApi: desktopBridge\('solioDesign'\)/);
   assert.match(view, /onOpenCanon: \(\) => onAction\('room-go', 'design-canon'\)/);
-  assert.ok(view.includes("button('subnav-back', '', { 'data-orb-act': 'subnav', 'data-orb-arg': 'oneclick' })"), '오늘이 아닌 곳의 줄은 「‹ 오늘」부터 선다');
+  assert.ok(view.includes("button('subnav-back', '', { 'data-orb-act': 'subnav', 'data-orb-arg': nav.back.key })"), '안쪽 방의 줄은 연 곳(오늘이나 더 보기)으로 돌아가는 단추부터 선다');
   const today = read('../renderer/solio-today-oneclick.css');
-  assert.match(today, /\.orb-stage\[data-places\] \.palette-btn,[^{]*\.orb-stage\[data-places\] \.here \.seg,[^{]*\.todo-bar\{display:none!important\}/, '옛 찾기, 축 넷, 다음 일 줄은 다섯 자리에서 서지 않는다');
+  assert.match(today, /\.orb-stage\[data-places\] \.palette-btn,[^{]*\.orb-stage\[data-places\] \.here \.seg,[^{]*\.todo-bar\{display:none!important\}/, '옛 찾기, 축 넷, 다음 일 줄은 자리 셋에서 서지 않는다');
   const html = read('../renderer/index.html');
   assert.ok(html.indexOf('./solio-design.css') > html.indexOf('./solio-custom-menu.css'), '디자인 시트는 커스텀 시트 뒤에 싣는다');
   assert.ok(html.indexOf('./solio-today-oneclick.css') > html.indexOf('./solio-oneclick-hub.css'), '오늘 시트는 원클릭 시트 뒤에 싣는다');
+  assert.ok(html.indexOf('./solio-today-list.css') > html.indexOf('./solio-today-oneclick.css') && html.indexOf('./solio-places.css') > html.indexOf('./solio-today-list.css'), '한 목록과 자리 셋의 시트는 옛 오늘 시트 뒤에 차례로 싣는다');
   const css = read('../renderer/solio-design.css');
   for (const rule of css.split('}').map(r => r.trim()).filter(r => r && !r.startsWith('@') && !r.startsWith('/*') && r.includes('{'))) {
     const sel = rule.slice(0, rule.indexOf('{')).replace(/\/\*[^]*?\*\//g, '').trim();
@@ -839,7 +858,7 @@ test('model regressions (B1~B7): visualKeywords full list, nested suggestions, f
     { at: 6, hostId: 'codex', tool: 'custom · tool', ok: true, ms: 10 },
   ] } }));
   assert.deepEqual(b7.logs.rows.map(r => r.tool), [
-    '사업 정본과 브랜드 읽기', '화면 시안 생성', '시안 수정', 'AI 티 점검', '최근 시안 목록 조회', 'custom tool',
+    '내 가게 정보와 브랜드 읽기', '화면 시안 생성', '시안 수정', 'AI 티 점검', '최근 시안 목록 조회', 'custom tool',
   ]);
   for (const row of b7.logs.rows) assert.ok(!BANNED.test(row.tool), row.tool);
 });
@@ -1076,8 +1095,8 @@ test('Fable final regressions (F1~F8): real backend slop judge shape, studio bus
   const otherSc = studioScene(withRun(designSnap(), { run: { selectedDraftId: 'a' } }), { busy: true, busyKind: 'other' });
   assert.deepEqual([otherSc.main.label, otherSc.revise.label], ['시안 2개 만들기', '이대로 고치기']);
 
-  // F3: ABOUT_EMPTY 안내 문구 + 정본이 비어 있으면 브랜드 키트 방에 정본 띠와 '정본 작성하기' 단추가 선다
-  assert.ok(failText({ ok: false, code: 'ABOUT_EMPTY' }).includes('사업계획서 정본'));
+  // F3: ABOUT_EMPTY 안내 문구 + 정보가 비어 있으면 브랜드 키트 방에 그 띠와 '내 가게 정보 채우기' 단추가 선다
+  assert.ok(failText({ ok: false, code: 'ABOUT_EMPTY' }).includes('내 가게 정보'));
   const mEmpty = await mounted(t, { design: designSnap({ canonSummary: { ready: false, completeness: 0 }, brand: { kit: null, latestRun: null, suggested: { work: '', target: '' }, hasOfficeBrand: false } }) });
   mEmpty.view.show('design-brand');
   await settle();
@@ -1193,7 +1212,7 @@ test('model 브랜드 팩: packScene keeps one main button, ten module tabs, hon
   assert.deepEqual([empty.ready, empty.main.act, empty.main.label, empty.main.disabled, empty.buildAll, empty.polish], [false, 'pack-build-all', '정본으로 전체 채우기', false, null, null]);
   assert.deepEqual(empty.tabs.map(t => [t.key, t.on]), [['presets', true], ['hooks', false], ['certificate', false], ['sound', false], ['ambassador', false],
     ['goods', false], ['stickers', false], ['compliance', false], ['localization', false], ['rulebook', false]]);
-  assert.equal(empty.band.label, '사업계획서 정본 적용 중');
+  assert.equal(empty.band.label, '내 가게 정보 적용 중');
   assert.equal(packScene(designSnap(), { busy: true, busyKind: 'build' }).main.label, '브랜드 팩 채우는 중');
   // 저장된 판: 주 단추는 변경 내용 저장(바뀐 것이 없으면 잠김), 전체 채우기와 다시 채우기는 보조
   const snap = designSnap({ pack: packFixture() });
@@ -1239,7 +1258,7 @@ test('view 브랜드 팩: ten jelly tabs, one main button, sandboxed previews, e
   m.view.show('design-pack');
   await settle();
   assert.deepEqual([text(m.q('.sdz-title')), text(m.q('.sdz-sub'))], [PACK_TEXT.title, PACK_TEXT.sub]);
-  assert.ok(text(m.q('.sdz-band')).includes('사업계획서 정본 적용 중'));
+  assert.ok(text(m.q('.sdz-band')).includes('내 가게 정보 적용 중'));
   assert.deepEqual(m.qa('[data-act="pack-tab"]').map(b => [text(b), b.getAttribute('aria-checked')]), [['원클릭 프리셋', 'true'], ['첫 3초 훅 팩', 'false'], ['전속 IP 보증서', 'false'], ['시그니처 사운드', 'false'], ['QR 앰배서더', 'false'],
     ['실물 굿즈 키트', 'false'], ['CS 스티커 12종', 'false'], ['광고 안심 키트', 'false'], ['다국어 해외몰', 'false'], ['운영 룰북', 'false']]);
   assert.equal(m.q('[data-act="pack-tab"]').closest('.sdz-seg').getAttribute('aria-label'), PACK_TEXT.ariaModule);

@@ -1,5 +1,5 @@
 // 솔리오 셋째 축 「커스텀」(2026-12-07, 3축: 점검실 | 사무실 | 커스텀)의 순수 모델, 컨트롤러 흐름, 화면, 저장 · 복원 · 계정 전환 격리.
-// 2026-12-13 메뉴 정리 1단계부터 커스텀 목록은 화면에 서지 않는다. 옛 길은 오늘로 오고, 두 기록(이 PC, 회원 설정)은 그대로 남는다.
+// 2026-12-13 메뉴 정리 1단계부터 커스텀 목록은 화면에 서지 않는다(12-15부터 자리는 오늘, 내 가게, 더 보기 셋이다). 옛 길은 오늘로 오고, 두 기록(이 PC, 회원 설정)은 그대로 남는다.
 // 목록이 다시 서는 판에서는 그 앞의 축과 저장 흐름 시험(git 기록)을 되살린다. 순수 모델과 목록 화면(view) 시험은 그대로 돈다.
 // 컨트롤러는 기록용 가짜 화면으로, 화면은 시험용 작은 DOM(fixtures/mini-dom.mjs)으로 돌린다. 자료는 모두 합성이다.
 import test from 'node:test';
@@ -256,8 +256,9 @@ test('controller: in stage 1 the 커스텀 list stands nowhere: no tab, no fan r
   assert.deepEqual([r.seg, r.prog, r.place], [null, 'oneclick', { place: 'oneclick', room: null }]);
   const ways = [['seg custom', () => h.face.handle('seg', 'custom')], ['room-go custom', () => h.face.handle('room-go', 'custom')], ['nav custom', () => h.face.handle('oneclick-run', { kind: 'nav', target: 'custom' })], ['room custom', () => h.face.handle('oneclick-run', { kind: 'room', key: 'custom' })]];
   for (const [name, go] of ways) {
-    h.face.handle('room-go', 'todo');
+    h.face.handle('todo-start');
     await settle();
+    assert.equal(h.room().todo.open, true, name + ': 처음 안내 위에서 온다');
     assert.equal(go(), true, name);
     await settle();
     r = h.room();
@@ -274,38 +275,38 @@ test('controller: in stage 1 the 커스텀 list stands nowhere: no tab, no fan r
   assert.deepEqual([h.room().prog, prefs.calls, h.storage.getItem(SOLIO_CUSTOM_MENU_KEY + ACCOUNT)], ['oneclick', [], null]);
 });
 
-test('controller: every room a member kept in the 커스텀 list is still reachable from the five places, so hiding the list leaves no dead end (설계 1절 1항)', async t => {
+test('controller: every room a member kept in the 커스텀 list is still reachable from the three places, so hiding the list leaves no dead end (메뉴 정리 설계 1절 1항, 한 목록 설계 4절)', async t => {
   const kept = ['todo', 'office', 'contests', 'pc', 'settings', 'motif', 'bizplan'];
   const storage = memoryStorage({ [SOLIO_CUSTOM_MENU_KEY + ACCOUNT]: JSON.stringify(kept) });
   const prefs = prefsBridge({ customMenu: kept, updatedAt: 6 });
   const h = await enter(t, rich(prefs), storage);
   assert.deepEqual(h.room().custom.saved, kept, '저장값은 그대로 읽힌다');
-  // 일감 확인과 AI 직원: 오늘의 자세히
+  // 일감 확인: 오늘의 목록이다. 옛 열쇠로 오면 카드 대신 오늘이 선다
   assert.equal(h.face.handle('room-go', 'todo'), true); await settle();
-  assert.deepEqual([h.room().todo.open, h.room().place.room], [true, 'todo']);
-  assert.equal(h.face.handle('room-go', 'office'), true); await settle();
-  assert.deepEqual([h.room().prog, h.room().place.room], ['office', 'office']);
+  assert.deepEqual([h.room().prog, h.room().todo.open, h.room().place], ['oneclick', false, { place: 'oneclick', room: null }]);
+  // AI 직원: 더 보기의 줄
+  assert.equal(h.face.handle('place', 'more'), true); await settle();
+  assert.equal(h.face.handle('more', 'office'), true); await settle();
+  assert.deepEqual([h.room().prog, h.room().place, h.room().subnav.back], ['office', { place: 'more', room: 'office' }, { key: 'more', label: '더 보기' }]);
   // 공모전 조사관: AI 직원 안의 부서 기능
   assert.equal(h.face.handle('oneclick-run', { kind: 'office-feature', feature: 'contests', deptId: 'ddev' }), true); await settle();
   assert.deepEqual([h.room().prog, h.room().office.feature?.kind], ['office', 'contests']);
-  // 내 PC 진단: 오늘의 PC 줄이 여는 곁방
+  // 내 PC 진단: 오늘의 PC 줄과 찾기가 여는 곁방
   assert.equal(h.face.handle('oneclick-run', { kind: 'aside', key: 'pc' }), true); await settle();
   assert.deepEqual([h.view.last().aside, h.room().place.room], ['pc', 'pc']);
-  // 설정: 더 보기
-  assert.equal(h.face.handle('more', 'toggle'), true); await settle();
+  // 설정: 더 보기의 줄
+  assert.equal(h.face.handle('place', 'more'), true); await settle();
   assert.equal(h.face.handle('more', 'settings'), true); await settle();
   assert.deepEqual([h.view.last().aside, h.room().place.place], ['settings', 'more']);
-  // 내 모티프: 내 AI 세팅의 창
+  // 내 모티프: 내 가게의 창
   assert.equal(h.face.handle('room-go', 'design'), true); await settle();
   assert.ok(h.room().subnav.items.some(i => i.key === 'motif' && i.kind === 'window'));
   assert.equal(h.face.handle('subnav', 'motif'), true); await settle();
   assert.ok(h.view.log.includes('motif'));
-  // 사업계획서: 펼침의 자리
-  h.face.handle('open-switch'); await settle();
-  const biz = h.view.last().fan.rooms.find(x => x.key === 'bizplan');
-  assert.ok(biz);
-  assert.equal(h.face.handle('room-go', biz.go), true); await settle();
-  assert.equal(h.room().prog, 'bizplan');
+  // 사업계획서: 내 가게의 「AI 심사」
+  assert.deepEqual(h.room().subnav.items.filter(i => i.key === 'bizplan').map(i => [i.label, i.kind]), [['AI 심사', 'room']]);
+  assert.equal(h.face.handle('subnav', 'bizplan'), true); await settle();
+  assert.deepEqual([h.room().prog, h.room().place], ['bizplan', { place: 'setup', room: 'bizplan' }]);
   // 그사이 두 기록은 그대로다
   assert.deepEqual([JSON.parse(storage.getItem(SOLIO_CUSTOM_MENU_KEY + ACCOUNT)), prefs.calls], [kept, []]);
 });
@@ -317,15 +318,15 @@ test('controller: SYNK Calm opens its own window from 더 보기 and from Ctrl K
   let r = h.room();
   assert.equal(r.calmOn, true);
   assert.deepEqual(r.more.items.find(i => i.key === 'calm'), { key: 'calm', label: 'SYNK Calm', line: '호흡과 소리로 머리를 식힙니다', count: 0 }, '더 보기에 Calm 줄이 선다');
-  assert.equal(h.face.handle('more', 'toggle'), true);
+  assert.equal(h.face.handle('more', 'calm'), false, '더 보기가 서 있지 않으면 그 줄도 없다');
+  assert.equal(h.face.handle('place', 'more'), true);
   await settle();
   assert.equal(h.face.handle('more', 'calm'), true);
-  assert.deepEqual([h.room().more.open, h.view.last().focus], [false, 'more-btn'], '시트는 곧바로 닫히고 초점은 더 보기 단추로 돌아온다');
   await settle();
   r = h.room();
-  assert.deepEqual([opened, r.prog, r.place, r.more.open], [1, 'oneclick', { place: 'oneclick', room: null }, false], '따로 뜨는 창이라 자리는 오늘 그대로이고 시트는 닫힌다');
-  // 일감 카드 위에서 Ctrl K로 열어도 카드 그대로다
-  h.face.handle('room-go', 'todo');
+  assert.deepEqual([opened, r.prog, r.place, r.more.open], [1, 'more', { place: 'more', room: null }, true], '따로 뜨는 창이라 더 보기 그대로다');
+  // 처음 안내 위에서 Ctrl K로 열어도 안내 그대로다
+  h.face.handle('todo-start');
   await settle();
   assert.equal(h.face.handle('oneclick-run', { kind: 'calm' }), true);
   await settle();
@@ -343,7 +344,7 @@ test('controller: a late Calm failure stays quiet when a side room opened, close
   let answer = null;
   const h = await enter(t, rich(prefs, { onOpenCalm: () => { answer = Promise.withResolvers(); return answer.promise; } }));
   const failed = { ok: false, code: 'CALM_OPEN_FAILED', message: 'Calm을 열지 못했습니다. 인터넷 연결을 확인한 뒤 다시 열어 주세요.' };
-  const fromMore = () => { h.face.handle('more', 'toggle'); return h.face.handle('more', 'calm'); };
+  const fromMore = () => { h.face.handle('place', 'more'); return h.face.handle('more', 'calm'); };
   // 인터넷이 끊긴 채 더 보기에서 누르고, 답이 오기 전에 설정을 열면 설정 위에 펼침이 서지 않는다
   assert.equal(fromMore(), true);
   await settle();
@@ -384,7 +385,8 @@ test('controller: without the Calm bridge a saved Calm key stays in the record, 
   const r = h.room();
   assert.deepEqual([r.calmOn, r.custom.items.map(i => i.key), r.custom.hidden, r.custom.saved], [false, ['todo'], 1, ['calm', 'todo']], '저장한 Calm 열쇠는 기록에 그대로 남는다');
   assert.ok(!r.more.items.some(i => i.key === 'calm'), '더 보기에 Calm 줄이 없다');
-  assert.equal(h.face.handle('more', 'toggle'), true);
+  assert.equal(h.face.handle('place', 'more'), true);
+  await settle();
   assert.equal(h.face.handle('more', 'calm'), false);
   assert.equal(h.face.handle('oneclick-run', { kind: 'calm' }), false);
 });
@@ -411,20 +413,20 @@ test('controller: while the 커스텀 list is hidden neither record overwrites t
   assert.deepEqual([h.room().custom.edit, h.room().custom.error, h.room().prog], [false, '', 'oneclick']);
 });
 
-test('controller: switching accounts or signing out never shows the previous member list, place or sheet, and each account keeps its own record', async t => {
+test('controller: switching accounts or signing out never shows the previous member list or place, and each account keeps its own record', async t => {
   const storage = memoryStorage({ [SOLIO_CUSTOM_MENU_KEY + ACCOUNT]: JSON.stringify(['todo', 'pc']), [SOLIO_CUSTOM_MENU_KEY + OTHER]: JSON.stringify(['subs']) });
   const prefs = prefsBridge({ customMenu: ['todo', 'pc'], updatedAt: 7 });
   const h = await enter(t, rich(prefs), storage);
   h.face.handle('room-go', 'bizplan');
-  h.face.handle('more', 'toggle');
+  h.face.handle('place', 'more');
   await settle();
-  assert.deepEqual([h.room().prog, h.room().more.open, h.room().custom.saved], ['bizplan', true, ['todo', 'pc']]);
+  assert.deepEqual([h.room().prog, h.room().more.open, h.room().custom.saved], ['more', true, ['todo', 'pc']]);
   // 다른 계정: 회원 설정 다리가 그 계정의 값을 준다(여기서는 null → 이 PC 기록)
   prefs.set({ customMenu: null, updatedAt: 1 });
   h.face.setState({ status: 'signed-in', accountKey: OTHER, generation: 2 });
   await settle(24);
   const r = h.room();
-  assert.deepEqual([r.prog, r.seg, r.more.open, r.custom.saved, r.custom.edit, r.custom.error], ['oneclick', null, false, ['subs'], false, ''], '이 계정의 기록이고 앞 계정의 자리와 시트는 남지 않는다');
+  assert.deepEqual([r.prog, r.seg, r.more.open, r.custom.saved, r.custom.edit, r.custom.error], ['oneclick', null, false, ['subs'], false, ''], '이 계정의 기록이고 앞 계정의 자리는 남지 않는다');
   assert.deepEqual(JSON.parse(storage.getItem(SOLIO_CUSTOM_MENU_KEY + ACCOUNT)), ['todo', 'pc'], '앞 계정의 기록은 그 계정 자리에 그대로');
   // 로그아웃하면 장면에 커스텀이 없다
   h.face.setState({ status: 'signed-out', accountKey: null, generation: 3 });
@@ -581,7 +583,7 @@ test('view: drag and drop by mouse and by finger on the grip sends one reorder',
   assert.deepEqual(window.__errors || [], []);
 });
 
-test('the real view: no 커스텀 tab or list room stands on the five places, and the stylesheet still keeps the obsidian rules for when the list comes back', async t => {
+test('the real view: no 커스텀 tab or list room stands on the three places, and the stylesheet still keeps the obsidian rules for when the list comes back', async t => {
   const { createMiniWindow } = await import('./fixtures/mini-dom.mjs');
   const { window, document } = createMiniWindow();
   globalThis.document = document;
@@ -600,8 +602,9 @@ test('the real view: no 커스텀 tab or list room stands on the five places, an
   const shown = el => { if (!el?.isConnected) return false; for (let n = el; n?.nodeType === 1; n = n.parentNode) if (n.hidden || n.inert) return false; return true; };
   const until = async (check, what) => { for (let i = 0; i < 600; i++) { const got = check(); if (got) return got; await tick(); await pause(); } assert.fail(what); };
   const stage = root.querySelector('.orb-stage');
-  await until(() => shown(root.querySelector('[data-room="solio-oneclick"]')) && shown(root.querySelector('[data-more-btn]')), '오늘');
-  assert.ok('places' in stage.dataset, '다섯 자리 무대');
+  await until(() => shown(root.querySelector('[data-room="solio-oneclick"]')) && shown(root.querySelector('.places')), '오늘');
+  assert.ok('places' in stage.dataset, '자리 셋 무대');
+  assert.deepEqual([...root.querySelectorAll('.places .place')].map(b => [b.dataset.orbArg, b.children[0].textContent]), [['oneclick', '오늘'], ['setup', '내 가게'], ['more', '더 보기']]);
   assert.ok(!shown(root.querySelector('[data-orb-seg]')), '머리 탭 줄이 서지 않는다');
   assert.ok(!shown(root.querySelector('[data-room="solio-custom"]')), '커스텀 목록 방이 서지 않는다');
   assert.ok(!('custom' in stage.dataset));
@@ -637,8 +640,8 @@ test('controller: 솔리오 치프(chief) opens its window from Ctrl K over the 
   r = h.room();
   assert.deepEqual([r.prog, r.place], ['oneclick', { place: 'oneclick', room: null }]);
   assert.equal(h.face.handle('feedback-closed'), true, '닫으면 창 자리를 비운다');
-  // 일감 카드 위에서도 같은 창을 연다
-  h.face.handle('room-go', 'todo');
+  // 처음 안내 위에서도 같은 창을 연다
+  h.face.handle('todo-start');
   await settle();
   assert.equal(h.face.handle('oneclick-run', it.run), true);
   await settle();

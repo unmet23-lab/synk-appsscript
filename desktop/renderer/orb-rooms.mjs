@@ -1169,7 +1169,7 @@ export function createOrbRooms({ subs = null, account = null, dataWipe = null, p
       // 보고 스타일 · 실행 권한은 누르면 바로 저장한다. 「기능별 처음 안내 다시 보기」는 처음 안내와 기능 안내를 모두 다시 세운다
       case 'prefs-style': if (['detailed', 'brief', 'ultrabrief'].includes(arg)) await prefsAct(key, act, { name: 'update', args: [{ reportStyle: arg }] }, '보고 스타일을 바꿨습니다. 다음 일부터 이렇게 보고합니다.'); return true;
       case 'prefs-perm': if (['readonly', 'confirm', 'auto_scoped'].includes(arg)) await prefsAct(key, act, { name: 'update', args: [{ permissionMode: arg }] }, '실행 권한을 바꿨습니다. 다음 일부터 적용합니다.'); return true;
-      case 'prefs-tours-reset': await prefsAct(key, act, { name: 'resetTutorials', args: [] }, '기능을 처음 열 때 안내가 다시 섭니다. 첫 화면에 처음 안내 카드도 다시 섭니다.'); return true;
+      case 'prefs-tours-reset': await prefsAct(key, act, { name: 'resetTutorials', args: [] }, '기능을 처음 열 때 안내가 다시 섭니다. 오늘 할 일에 처음 안내도 다시 섭니다.'); return true;
       case 'update-check': case 'update-download': case 'update-install': await updateRun(act); return true;
       // 한 번에 업데이트(2026-12-07): 누른 때의 판으로 PC 앱 · 자동 백업 · 둘 다를 고른다
       case 'update-all': updateAll(); return true;

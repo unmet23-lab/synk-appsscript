@@ -50,6 +50,7 @@ test('AI work stays out of the line, later holds an item for three hours, done i
   assert.deepEqual(keys(r), ['a']);
   assert.deepEqual(r.ai.map(i => i.key), ['ai']);
   assert.deepEqual(r.later.map(i => [i.key, i.back]), [['b', NOW - H + QUEUE_LATER_MS]]);
+  assert.deepEqual(r.past, ['c'], '끝냈다고 적었지만 자료에는 남은 일은 열쇠로 알려 준다');
   assert.deepEqual(keys(solioQueue(items, NOW + 2 * H + 1, { later: { b: NOW - H } })), ['a', 'b', 'c'], '세 시간이 지나면 미룬 일이 다시 선다');
   assert.equal(r.queue[0].since, NOW - H, '같은 열쇠는 처음 것만 센다');
 });
@@ -58,9 +59,9 @@ test('the memo keeps only live later marks and done marks younger than thirty da
   const m = solioQueueMemoPrune({ later: { a: NOW - H, b: NOW - 4 * H, c: NOW + H, d: 'x' }, done: { e: NOW - 29 * D, f: NOW - 31 * D } }, NOW);
   assert.deepEqual(m, { later: { a: NOW - H }, done: { e: NOW - 29 * D }, fin: [] });
   assert.deepEqual(solioQueueMemoPrune(null, NOW), { later: {}, done: {}, fin: [] });
-  // 「한 번에 처리」에서 끝낸 일(첫 화면의 「오늘 솔리오가 끝낸 일」)은 이틀 안의 것만, 많아야 마흔 줄 남긴다(솔리오_첫화면_20261201)
-  const fin = solioQueueMemoPrune({ fin: [{ key: 'a', at: NOW - H, where: '구독', say: '다시 로그인했습니다.' }, { key: 'old', at: NOW - 3 * D, say: '오래된 일' }, { key: 'b', at: NOW + H, say: '앞선 시각' }, { key: 'c', at: NOW - 60e3, say: ' ' }, 'x'] }, NOW).fin;
-  assert.deepEqual(fin, [{ key: 'a', at: NOW - H, where: '구독', say: '다시 로그인했습니다.' }]);
+  // 오늘에서 사람이 끝낸 일은 알림이 보이는 이레 안의 것만, 많아야 마흔 줄 남긴다(한 목록 설계 3-7)
+  const fin = solioQueueMemoPrune({ fin: [{ key: 'a', at: NOW - H, where: '구독', say: '다시 로그인했습니다.' }, { key: 'old', at: NOW - 7 * D, say: '오래된 일' }, { key: 'week', at: NOW - 6 * D, say: '엿새 전 일' }, { key: 'b', at: NOW + H, say: '앞선 시각' }, { key: 'c', at: NOW - 60e3, say: ' ' }, 'x'] }, NOW).fin;
+  assert.deepEqual(fin, [{ key: 'a', at: NOW - H, where: '구독', say: '다시 로그인했습니다.' }, { key: 'week', at: NOW - 6 * D, where: '', say: '엿새 전 일' }]);
   const many = Array.from({ length: 50 }, (_, i) => ({ key: 'k' + i, at: NOW - (50 - i) * 60e3, say: i + '번째' }));
   assert.deepEqual(solioQueueMemoPrune({ fin: many }, NOW).fin.map(f => f.key), many.slice(-40).map(f => f.key), '늦은 마흔 줄만 남는다');
 });
@@ -155,9 +156,31 @@ test('office sessions with hook news: an approval question waits on me, a finish
   const r = solioQueue(solioTodoItems({ office: snap }, NOW), NOW);
   assert.deepEqual(keys(r), ['ask:s-ask', 'done:s-done']);
   assert.deepEqual(r.ai.map(i => i.key), ['staff:s-work']);
-  assert.equal(r.queue[0].say, 'shop 폴더의 Claude Code 직원이 승인을 기다립니다.');
+  // 승인을 기다리는 직원의 글은 모두 짧은 이름으로 말한다. 끝낸 뒤 알림에 남는 글에도 제품 이름이 서지 않는다(카본 화면 검수 D1)
+  assert.deepEqual([r.queue[0].say, r.queue[0].done, r.queue[0].wait], ['shop 폴더의 Claude 직원이 승인을 기다립니다.', 'shop 폴더의 Claude 직원 승인을 마쳤습니다.', 'Claude 창에서 승인하면 이 일은 목록에서 빠집니다.']);
   assert.equal(r.queue[0].since, NOW - 4 * M);
   assert.deepEqual(r.queue[1].acts, [{ id: 'seen', label: '확인했어요', kind: 'do', run: { office: { room: 'solio-office', act: 'row-fold', key: 'lobby' } } }]);
+});
+
+test('every card the person has to handle carries the name of the thing to do for the 오늘 list (todo, todoLine), and no product name of the tool in it', () => {
+  const q = { parentId: 'p', subject: '액자 견적', from: '한지민 <jimin@example.com>', date: new Date(NOW - H).toISOString() };
+  const tasks = [
+    task({ id: 'held', quoteSource: q, quoteOutcome: 'held' }), task({ id: 'retry', quoteSource: q, status: 'failed', canRetry: true }), task({ id: 'paused-q', quoteSource: q, status: 'paused' }), task({ id: 'stop-q', quoteSource: q, status: 'interrupted' }),
+    ...[['term', 'terminal', ''], ['pause', 'paused', ''], ['choose', 'failed', 'MAIL_CHOOSE'], ['review', 'failed', 'MAIL_REVIEW'], ['fail', 'failed', '']].map(([id, status, reason]) => task({ id, status, reason, prompt: '주간 보고 쓰기' })),
+  ];
+  const subs = { rows: [{ id: 's1', source: 'auto', service: 'claude', state: 'needs-login' }, { id: 's2', source: 'auto', service: 'gpt', state: 'error' }, { id: 's3', source: 'auto', service: 'claude', state: 'ok', loginUntil: NOW + 20 * H }, { id: 's4', source: 'auto', service: 'claude', state: 'ok', loginUntil: NOW - H }] };
+  const cards = solioTodoItems({ office: office(tasks), subs }, NOW).filter(c => !c.ai && !c.key.startsWith('quote:'));
+  assert.deepEqual(cards.map(c => c.key).sort(), ['login:s1', 'quote-held:held', 'quote-paused:paused-q', 'quote-retry:retry', 'quote-stopped:stop-q', 'read:s2', 'task:choose:choose', 'task:fail:failed', 'task:pause:paused', 'task:review:review', 'task:term:terminal', 'until:s3', 'until:s4']);
+  for (const c of cards) {
+    assert.match(c.todo || '', /기$/, c.key);
+    assert.ok(c.todo.length <= 60, c.todo);
+    assert.doesNotMatch(`${c.todo} ${c.todoLine || ''}`, /Claude Code|[·—]/, c.key);
+  }
+  const by = Object.fromEntries(cards.map(c => [c.key, c]));
+  assert.equal(by['task:fail:failed'].todo, '「주간 보고 쓰기」 다시 맡기기');
+  assert.match(by['task:fail:failed'].todoLine, /^일을 끝내지 못했습니다\./, '제목에서 빠진 까닭은 둘째 줄이 말한다');
+  assert.match(by['until:s3'].todoLine, /에 끝납니다\. 그 전에 다시 로그인하면 끊기지 않습니다\.$/);
+  assert.match(by['until:s4'].todoLine, /^로그인 기한이 지났습니다\./);
 });
 
 test('subscriptions: sign in again, unreadable accounts and a login deadline soon, Gemini included (11-26); other-PC rows never', () => {
@@ -184,6 +207,40 @@ test('subscriptions: sign in again, unreadable accounts and a login deadline soo
   assert.equal(r.queue[4].say, 'Claude relog 계정에 다시 로그인해야 합니다.');
   assert.deepEqual(r.queue.map(i => i.obj), ['acct:past', 'acct:today', 'acct:soon', 'acct:gem', 'acct:relog', 'acct:broken'], '상태가 바뀌어도 대상은 계정 하나다');
   assert.deepEqual(r.queue[4].acts, [{ id: 'go', label: '계정 관리 열기', kind: 'go', run: { aside: 'manage' } }]);
+});
+
+test('subscriptions: login, read and until cards carry svc, the key of that one subscription row, and the ai check row puts the same key on its relogin and error cells (오늘 한 목록 3-3 ①)', async () => {
+  const { buildOneclickCockpit, whyLine, whyWord } = await import('../renderer/solio-oneclick-hub.mjs');
+  const row = (id, extra) => ({ id, service: 'claude', source: 'auto', label: 'Claude', kind: 'weekly', state: 'ok', email: id + '@example.com', live: { readAt: NOW - 10 * 60e3 }, ...extra });
+  const weekly = left => ({ readAt: NOW - 10 * 60e3, weekly: { usedPercent: 100 - left, resetsAt: NOW + D } });
+  const subs = { rows: [
+    row('c1', { state: 'needs-login' }), row('c2', { state: 'needs-login' }),
+    row('g1', { service: 'gpt', label: 'GPT', state: 'error' }),
+    // 다른 판보다 오래 묵은 계정은 03 줄이 못 읽음으로 세지만 일감(read:)은 서지 않는다
+    row('g2', { service: 'gpt', label: 'GPT', live: { readAt: NOW - 2 * D } }),
+    // 같은 서비스에 쓸 수 있는 계정이 있으면 03 줄은 재로그인을 말하지 않는다. 일감은 그대로 선다
+    row('m1', { service: 'gemini', state: 'needs-login' }), row('m2', { service: 'gemini', live: weekly(70) }),
+    row('u1', { service: 'gemini', loginUntil: NOW + 3 * H, live: weekly(60) }),
+  ], check: { at: NOW - 5 * 60e3 } };
+  const cards = solioTodoItems({ subs }, NOW);
+  assert.deepEqual(cards.map(c => [c.key, c.svc]), [['login:c1', 'c1'], ['login:c2', 'c2'], ['read:g1', 'g1'], ['login:m1', 'm1'], ['until:u1', 'u1']]);
+  const q = solioQueue(cards, NOW);
+  assert.deepEqual(q.queue.map(c => [c.key, c.svc]).sort(), [['login:c1', 'c1'], ['login:c2', 'c2'], ['login:m1', 'm1'], ['read:g1', 'g1'], ['until:u1', 'u1']], '대기열에 올라도 svc가 남는다');
+  const ai = buildOneclickCockpit({ now: NOW, subs }).rows.find(r => r.key === 'ai');
+  assert.deepEqual([ai.tone, ai.word, ai.line], ['warn', '재로그인', 'Claude, Codex, Gemini 연결, Claude 다시 로그인 필요, 확인 5분 전']);
+  assert.deepEqual(ai.why.filter(w => w.svc !== undefined).map(w => [w.c, w.svc]), [['relogin', 'c1'], ['relogin', 'c2'], ['error', 'g1'], ['error', 'g2']]);
+  // 일감의 svc와 점검 줄 칸의 svc가 같아서, 일감이 선 계정의 칸만 정확히 빠진다(solio-today-list.mjs keptWhy와 같은 거름)
+  const held = (prefix, svc) => q.queue.some(c => c.key.startsWith(prefix) && c.svc === svc);
+  for (const w of ai.why.filter(x => x.c === 'relogin')) assert.ok(held('login:', w.svc), w.svc);
+  const kept = ai.why.filter(w => !((w.c === 'relogin' && held('login:', w.svc)) || (w.c === 'error' && held('read:', w.svc))));
+  assert.deepEqual(kept.filter(w => w.svc !== undefined).map(w => w.svc), ['g2'], '일감이 없는 계정의 못 읽음만 남는다');
+  assert.deepEqual([whyLine('ai', kept), whyWord('ai', kept)], ['Claude, Codex, Gemini 연결, 확인 5분 전', '확인 필요']);
+  // 그 계정도 새로 읽히면 남은 경고가 없어 점검 줄을 세우지 않는다
+  const fresh = { ...subs, rows: subs.rows.map(r => (r.id === 'g2' ? { ...r, live: weekly(50) } : r)) };
+  const ai2 = buildOneclickCockpit({ now: NOW, subs: fresh }).rows.find(r => r.key === 'ai');
+  const q2 = solioQueue(solioTodoItems({ subs: fresh }, NOW), NOW);
+  const held2 = (prefix, svc) => q2.queue.some(c => c.key.startsWith(prefix) && c.svc === svc);
+  assert.equal(whyLine('ai', ai2.why.filter(w => !((w.c === 'relogin' && held2('login:', w.svc)) || (w.c === 'error' && held2('read:', w.svc))))), '');
 });
 
 test('backup: setup and attention are one-click items that open their screen; protected and installing are not', () => {

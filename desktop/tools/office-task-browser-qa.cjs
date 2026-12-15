@@ -63,7 +63,7 @@ module.exports = async function checkOfficeTasks({ open, boot, signedIn, signedO
     const app = await until(w, s => s.mode === 'app' && s.ui === 'app', { timeout: 12000 });
     check('office assignment uses the signed-in Solio launcher', app.ok);
     // 2026-12-13 메뉴 정리 1단계: 첫 화면은 오늘이고 머리에 축 탭이 없다. 오늘이 선 뒤 Ctrl K로 AI 직원을 연다
-    await eventually(sel => !!document.querySelector(sel)?.getClientRects().length, '#portal-entry [data-room=solio-oneclick] [data-td]');
+    await eventually(sel => !!document.querySelector(sel)?.getClientRects().length, '#portal-entry [data-room=solio-oneclick] [data-tl]');
     await goRoom(w,'office','office-task');
     const ready = await eventually(sel => !!document.querySelector(sel)?.getClientRects().length, prompt);
     check('a member with no department can type a native multiline assignment', ready);
@@ -424,7 +424,7 @@ const deptRow = room + ' [data-chat="d:design"]';
     await mutate(b => Object.assign(b.tasking.tasks.find(t => t.id === claude.id), {status: 'failed', reason: 'HOOKS_OFF', answer: '', canOpenTerminal: false}));
     check('Claude explains a connection blocked before the prompt was sent and keeps the explicit retry', await eventually(sel => {
       const row = document.querySelector(sel);
-      return row?.innerText.includes('사무실 연결을 확인할 수 없어 요청을 보류했습니다.') &&
+      return row?.innerText.includes('AI 직원 연결을 확인할 수 없어 요청을 보류했습니다.') &&
         !!row.querySelector('[data-task-act="task-retry"]')?.getClientRects().length &&
         !row.querySelector('[data-task-act="task-follow"]')?.getClientRects().length &&
         !row.querySelector('[data-task-act="copy-answer"]')?.getClientRects().length &&

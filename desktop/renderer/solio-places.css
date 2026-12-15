@@ -1,0 +1,127 @@
+/* 솔리오 머리의 자리 셋(오늘, 내 가게, 더 보기)과 더 보기 방(2026-12-15, docs/SHIFT/솔리오_오늘_한목록_구현설계_20261215.md 4절).
+   시안(docs/디자인/솔리오_한목록_20261214/_원고.html)의 머리 탭과 줄 목록 값을 옮긴다. 머리는 제자리이고, 그 아래 1px 선에 지금 탭의 2px 선이 앉는다.
+   머리를 12px 올려 선을 두고, 선 아래 방들의 높이는 그대로 쓴다. 이 파일의 규칙은 자리 셋이 선 동안([data-places])만 걸린다.
+   카드 상자, 알약, 글로우는 쓰지 않는다. 모든 선택자를 #portal-entry 아래에 둔다 */
+
+/* ── 색 역할: 어두운 판이 기본, 밝은 로비에서는 먹색 글. --pl-b는 머리 선의 아래끝이고 모든 방이 여기서 시작한다 ── */
+#portal-entry .orb-stage[data-places]{--pl-t:clamp(12px,3.4vh,38px);--pl-b:calc(var(--pl-t) + 43px);--pl-pad:clamp(20px,9.5vw,168px);--pl-gap:24px;
+  --pl-ink:#ffffff;--pl-mute:#9a9a9a;--pl-line:rgba(255,255,255,.12);--pl-row:rgba(255,255,255,.16);--pl-hov:rgba(255,255,255,.035);--pl-on:#0b0b0b;--pl-go:#fed027;--pl-on-go:#0b0b0b}
+#portal-entry .orb-stage[data-places][data-lobby]:not([data-lobby-theme="dark"]){--pl-ink:#0a0a0a;--pl-mute:#6b6b6b;--pl-line:rgba(10,10,10,.12);--pl-row:rgba(10,10,10,.14);--pl-hov:rgba(10,10,10,.03);--pl-on:#ffffff}
+
+/* ── 머리: 구와 이름, 탭 셋, 아래 선 ── */
+#portal-entry .orb-stage[data-places] .here{top:calc(var(--pl-t) - 12px);height:54px}
+#portal-entry .place-line{display:none}
+#portal-entry .orb-stage[data-places] .place-line{display:block;position:absolute;z-index:5;left:0;right:0;top:calc(var(--pl-t) + 42px);height:1px;background:var(--pl-line);pointer-events:none}
+#portal-entry .places{display:flex;align-self:stretch;align-items:stretch;gap:28px;margin-left:34px}
+#portal-entry .places[hidden]{display:none}
+#portal-entry .place{appearance:none;position:relative;display:flex;align-items:center;margin:0;padding:0;border:0;background:none;font:600 15px/1 var(--orb-sans);letter-spacing:-.02em;color:var(--pl-mute);cursor:pointer;white-space:nowrap;
+  -webkit-app-region:no-drag;app-region:no-drag;transition:color .2s}
+/* 글자 사이의 빈 곳을 눌러도 가까운 탭이 눌리게 좌우로 넓힌다 */
+#portal-entry .place::before{content:'';position:absolute;inset:0 -14px}
+#portal-entry .place:hover,#portal-entry .place[aria-current="page"]{color:var(--pl-ink)}
+#portal-entry .place[aria-current="page"]{font-weight:700}
+#portal-entry .place[aria-current="page"]::after{content:'';position:absolute;left:0;right:0;bottom:-1px;height:2px;background:var(--pl-ink)}
+#portal-entry .place b{margin-left:6px;padding:0 5px;border-radius:4px;background:var(--pl-ink);font:700 12px/18px 'Inter Tight',var(--orb-sans);font-variant-numeric:tabular-nums;letter-spacing:0;color:var(--pl-on)}
+#portal-entry .place b[hidden]{display:none}
+#portal-entry .place:focus-visible{outline:2px solid var(--pl-ink);outline-offset:6px;border-radius:2px}
+#portal-entry .orb-stage[data-fan] .places,#portal-entry .orb-stage[data-fan] .place-line{opacity:0;pointer-events:none;visibility:hidden}
+
+/* ── 머리 아래 한 줄: 선 바로 밑에 선다. 지금 방은 굵기와 밝기로만 안다(선은 머리의 탭 하나에만) ── */
+#portal-entry .orb-stage[data-places] .office-subnav{top:calc(var(--pl-t) + 50px)}
+#portal-entry .orb-stage[data-places] .subnav-tab::after{display:none}
+#portal-entry .orb-stage[data-places] .subnav-tab[aria-current="page"]{font-weight:700}
+
+/* ── 더 보기: 줄 목록 한 장 ── */
+#portal-entry .orb-stage .room-more:not([hidden]){top:var(--pl-b);bottom:0;left:0;right:0;transform:none;max-height:none;padding:40px var(--pl-pad) 48px;overflow-x:hidden;overflow-y:auto;overscroll-behavior:contain;
+  color:var(--pl-ink);font-family:var(--orb-sans);word-break:keep-all;scrollbar-width:auto;scrollbar-color:auto}
+#portal-entry .room-more[hidden]{display:none}
+/* 스크롤 막대는 오늘 목록과 같은 4px 줄 하나. 방이 물려받는 thin이 남으면 Windows 기본 막대가 서므로 위에서 auto로 되돌렸다 */
+#portal-entry .room-more::-webkit-scrollbar{width:10px;background:transparent}
+#portal-entry .room-more::-webkit-scrollbar-track{background:transparent}
+#portal-entry .room-more::-webkit-scrollbar-thumb{border:3px solid transparent;border-radius:999px;background:var(--pl-row) content-box}
+#portal-entry .room-more::-webkit-scrollbar-button{display:none}
+#portal-entry .orb-stage .room-more.scrolled{-webkit-mask-image:none;mask-image:none}
+#portal-entry .room-more .mo-list{list-style:none;max-width:720px;margin:0;padding:0;border-top:1px solid var(--pl-row)}
+#portal-entry .room-more .mo-list li{border-bottom:1px solid var(--pl-row)}
+#portal-entry .room-more .mo-row{appearance:none;display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:16px;width:calc(100% + 28px);margin:0 -14px;padding:17px 14px 18px;border:0;border-radius:8px;background:none;font:inherit;color:inherit;text-align:left;cursor:pointer;transition:background .15s}
+#portal-entry .room-more .mo-row:hover{background:var(--pl-hov)}
+#portal-entry .room-more .mo-row:focus-visible{outline:2px solid var(--pl-ink);outline-offset:-2px}
+#portal-entry .room-more .mo-row b{display:block;font-size:19px;font-weight:700;line-height:1.35;letter-spacing:-.03em}
+#portal-entry .room-more .mo-row small{display:block;margin-top:3px;font-size:14px;line-height:1.5;color:var(--pl-mute)}
+#portal-entry .room-more .mo-row.new small{font-weight:600;color:var(--pl-ink)}
+#portal-entry .room-more .mo-row kbd{font:600 12px/1 'Inter Tight',var(--orb-sans);letter-spacing:.02em;color:var(--pl-mute)}
+#portal-entry .room-more .mo-chev{width:6px;height:10px;fill:none;stroke:currentColor;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round;color:var(--pl-mute)}
+#portal-entry .room-more .mo-row:hover .mo-chev{color:var(--pl-ink)}
+#portal-entry .orb-stage[data-fan] .room-more{visibility:hidden}
+
+/* ── 내 가게의 방(정보, 브랜드, 참고 디자인, 외부 도구): 글의 왼쪽 끝이 머리와 작은 탭에 맞고, 작은 탭 아래에서만 스크롤한다 ── */
+#portal-entry .orb-stage[data-places][data-subnav] .room-design:not([hidden]){top:calc(var(--pl-b) + 41px);padding:12px var(--pl-pad) 56px;scrollbar-width:auto;scrollbar-color:auto}
+#portal-entry .orb-stage[data-places][data-subnav] .room-design.scrolled{-webkit-mask-image:linear-gradient(transparent,#000 20px);mask-image:linear-gradient(transparent,#000 20px)}
+#portal-entry .orb-stage[data-places] .room-design .sdz{max-width:1166px;margin:0}
+
+/* ── AI 심사: 옆 탭의 방과 같은 왼쪽 끝에서 시작한다. 밝은 화면에서는 이 방도 밝은 바탕에 먹색 글이다(탭을 옮길 때 검정으로 뒤집히지 않는다) ── */
+#portal-entry .orb-stage[data-places][data-subnav] .room-bizplan .sbz .sbz-col{margin:0 var(--pl-pad);width:min(720px,calc(100% - var(--pl-pad) * 2))}
+#portal-entry .orb-stage[data-lobby="oneclick"]:not([data-lobby-theme="dark"]) .sbz{--paper:#111113;--soft:rgba(17,17,19,.76);--dim:rgba(17,17,19,.62);--off:rgba(17,17,19,.6);--hair:rgba(17,17,19,.10);--hair2:rgba(17,17,19,.18);--fill:rgba(17,17,19,.05);--fill2:rgba(17,17,19,.10);
+  --pit:#FFFFFF;--box:#FFFFFF;--lapis:#2B55A0;--meadow:#2F7D55;--meadow-soft:#1F6B45;--butter:#8A5E00;--ring:rgba(17,17,19,.55);background:none;color-scheme:light}
+#portal-entry .orb-stage[data-lobby="oneclick"]:not([data-lobby-theme="dark"]) .sbz :is(.sbz-pill,.sbz-jel.on){color:#FFFFFF}
+#portal-entry .orb-stage[data-lobby="oneclick"]:not([data-lobby-theme="dark"]) .sbz .sbz-pill:hover{background:#000000}
+#portal-entry .orb-stage[data-lobby="oneclick"]:not([data-lobby-theme="dark"]) .sbz .sbz-notice{background:rgba(43,85,160,.08)}
+#portal-entry .orb-stage[data-lobby="oneclick"]:not([data-lobby-theme="dark"]) .sbz.dragging .sbz-drop{box-shadow:inset 0 0 0 1px rgba(17,17,19,.6)}
+#portal-entry .orb-stage[data-lobby="oneclick"]:not([data-lobby-theme="dark"]) .sbz .sbz-orb i{background:#F3F1EC}
+#portal-entry .orb-stage[data-lobby="oneclick"]:not([data-lobby-theme="dark"]) .sbz .sbz-veil{background:rgba(10,10,10,.34)}
+#portal-entry .orb-stage[data-lobby="oneclick"]:not([data-lobby-theme="dark"]) .sbz .sbz-dialog{box-shadow:inset 0 0 0 1px var(--hair2),0 24px 60px rgba(10,10,10,.18)}
+#portal-entry .orb-stage[data-lobby="oneclick"]:not([data-lobby-theme="dark"]) .sbz .sbz-drawer{box-shadow:inset 1px 0 0 var(--hair2),-24px 0 48px rgba(10,10,10,.12)}
+#portal-entry .orb-stage[data-lobby="oneclick"]:not([data-lobby-theme="dark"]) .room-bizplan::before{background:linear-gradient(var(--lobby-y),transparent)}
+#portal-entry .orb-stage[data-lobby="oneclick"]:not([data-lobby-theme="dark"]) .room-bizplan > [data-bizplan-host]::-webkit-scrollbar-thumb{background:rgba(17,17,19,.18)}
+
+/* ── 처음 안내: 지금 누를 단추 하나만 노랑이다. 옆의 옛 요약(끝낸 일, 팀, 자주 쓰는 원클릭)은 자리 셋에서는 서지 않는다(orb-face-view.mjs) ── */
+#portal-entry .orb-stage[data-places][data-lobby="todo"] .fr .todo-main:not([aria-disabled="true"]){border-color:var(--pl-go);background:var(--pl-go);color:var(--pl-on-go)}
+#portal-entry .orb-stage[data-places][data-lobby="todo"] .fr .todo-main:not([aria-disabled="true"]):hover{opacity:.88}
+
+/* ── 방의 시작 자리: 어느 방이든 머리(또는 그 아래 한 줄) 바로 밑에서 시작하고 그 아래에서만 스크롤하며, 글의 왼쪽 끝이 머리와 맞는다.
+   방마다 달라 75~121px씩 비던 위쪽을 없앴다. 엔진 화면이 들어선 업무 백업(bak-in-door), 협업 흐름, AI 직원은 제 자리가 따로 있다. 양옆 6px은 초점 테가 잘리지 않을 자리다 ── */
+#portal-entry .orb-stage[data-places][data-subnav] .room.room-top:is([data-room="solio-backup"]:not(.bak-in-door),[data-room="solio-visits"],[data-room="solio-health"],[data-room="solio-rsi"],[data-room="solio"],[data-room="pc"]){top:calc(var(--pl-b) + 41px);bottom:0;left:calc(var(--pl-pad) - 6px);right:calc(var(--pl-pad) - 6px);max-height:none;padding:var(--pl-gap) 6px 56px}
+#portal-entry .orb-stage[data-places][data-subnav] .room.room-bizplan{top:calc(var(--pl-b) + 41px)}
+/* 설정, 내 계정, 연결한 계정 */
+#portal-entry .orb-stage[data-places]:not([data-subnav]) .room.room-aside{top:var(--pl-b);bottom:0;left:calc(var(--pl-pad) - 6px);right:calc(var(--pl-pad) - 6px);max-height:none;padding:calc(var(--pl-gap) + 6px) 6px 64px}
+/* 내 PC 진단은 머리 아래 한 줄이 돌아갈 길을 말한다. 방 안의 「돌아가기」를 또 세우지 않는다 */
+#portal-entry .orb-stage[data-places][data-subnav] .room-aside[data-room="pc"] .aside-top{display:none}
+/* 구독과 정산은 「AI 도구 연결 상태」 줄 바로 아래에서 시작한다. 줄의 실제 높이는 화면이 --rt-h로 넘긴다 */
+#portal-entry .orb-stage[data-places] [data-runtime-bar="subs"]{left:var(--pl-pad);right:var(--pl-pad);top:calc(var(--pl-b) + 40px)}
+#portal-entry .orb-stage[data-places][data-rtbar][data-subnav] .room.room-top[data-room="solio"]:not(.room-office):not(.room-todo){top:calc(var(--pl-b) + 40px + var(--rt-h,38px));max-height:none}
+/* 낮은 창(앱 최소 창 960×680 등)에서는 위아래 여백을 줄인다. 보고 셋과 「보고 n개가 더」 줄이 서도 「다시 읽기」까지 한 화면에 든다(orb-face.css의 낮은 창 규칙과 짝) */
+@media (max-height:760px){
+  #portal-entry .orb-stage[data-places][data-rtbar][data-subnav] .room.room-top.boarded[data-room="solio"]{padding-top:8px;padding-bottom:22px}
+}
+
+/* ── 알림과 커뮤니티: 이 둘도 머리 아래에서 시작한다. 커뮤니티의 검은 판이 머리의 구까지 덮지 않고, 내린 글이 머리 글 뒤로 지나지 않는다 ── */
+#portal-entry .orb-stage[data-places] .room-inbox:not([hidden]){top:var(--pl-b);padding:calc(var(--pl-gap) + 6px) var(--pl-pad) 64px}
+#portal-entry .orb-stage[data-places] .room-inbox.scrolled{-webkit-mask-image:linear-gradient(transparent,#000 24px,#000 calc(100% - 30px),transparent);mask-image:linear-gradient(transparent,#000 24px,#000 calc(100% - 30px),transparent)}
+#portal-entry .orb-stage[data-places] .room-community:not([hidden]){top:var(--pl-b);padding:var(--pl-gap) var(--pl-pad) 64px;background:none}
+#portal-entry .orb-stage[data-places] .room-community .cm{margin:0;padding:0}
+/* 이 둘이 선 동안 뒤 방의 줄(작은 탭, AI 도구 연결 상태)도 함께 쉰다. 자리는 남겨 두어 닫으면 그대로다 */
+#portal-entry .orb-stage:is([data-inbox],[data-community]) :is(.office-subnav,[data-runtime-bar="subs"]){visibility:hidden}
+
+/* ── 좁은 판(700px 이하): 탭은 머리 아래 한 줄로 내려가고, 그만큼(44px) 아래 것들도 내려간다 ── */
+@media (max-width:700px){
+  #portal-entry .orb-stage[data-places]{--pl-pad:16px;--pl-b:calc(var(--pl-t) + 87px);--pl-gap:14px}
+  #portal-entry .orb-stage[data-places] .here{left:7px}
+  #portal-entry .places{position:absolute;left:9px;top:54px;height:44px;gap:24px;margin-left:0}
+  #portal-entry .place::before{inset:0 -12px}
+  #portal-entry .orb-stage[data-places] .place-line{top:calc(var(--pl-t) + 86px)}
+  #portal-entry .orb-stage[data-places] .office-subnav{left:5px;right:5px;top:calc(var(--pl-t) + 94px)}
+  #portal-entry .orb-stage .room-more:not([hidden]){padding:28px var(--pl-pad) 48px}
+  #portal-entry .room-more .mo-row b{font-size:18px}
+  #portal-entry .orb-stage[data-places] .room-oneclick.room-today.room-list:not([hidden]){top:calc(var(--pl-t) + 87px)}
+  /* 제 자리가 따로 있는 방들 */
+  #portal-entry .orb-stage[data-places] .room-top:not(.room-office):not(.room-todo){top:calc(var(--pl-t) + 100px)}
+  #portal-entry .orb-stage[data-places] .room-office{top:calc(var(--pl-t) + 100px)}
+  #portal-entry .orb-stage[data-places][data-subnav] .room-top:not(.room-office):not(.room-todo),#portal-entry .orb-stage[data-places][data-subnav] .room-office{top:calc(var(--pl-t) + 132px)}
+  #portal-entry .orb-stage[data-places][data-subnav] [data-room="solio-backup"].bak-in-door:not(.room-office):not(.room-todo){top:calc(var(--pl-t) + 126px);max-height:calc(100% - var(--pl-t) - 150px)}
+  #portal-entry .orb-stage[data-places][data-lobby="todo"]{--tc-top:calc(var(--pl-t) + 104px)}
+  #portal-entry .orb-stage[data-places][data-lobby="todo"][data-subnav]{--tc-top:calc(var(--pl-t) + 136px)}
+}
+
+/* ── 움직임을 줄인 설정 ── */
+@media (prefers-reduced-motion:reduce){#portal-entry .place,#portal-entry .room-more .mo-row{transition:none}}
+html[data-motion="reduced"] #portal-entry .place,html[data-motion="reduced"] #portal-entry .room-more .mo-row{transition:none}

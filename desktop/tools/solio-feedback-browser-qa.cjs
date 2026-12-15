@@ -4,7 +4,7 @@
 // 12-06 최종(92b9cb56ef): 기본 테마는 다크(솔리오 순흑)다. 라이트는 설정의 화면 테마나 Ctrl+K 팔레트로 고른다.
 // 12-13 메뉴 정리 1단계: 첫 화면은 오늘이고 머리 오른쪽에는 「더 보기」 하나만 선다. 알림함은 더 보기 시트의 「알림」 줄에서 열고, 방은 Ctrl K로 간다. 펼침의 줄 이름은 「피드백과 문의」다.
 // 자료는 모두 지어낸 것이다(공개 저장소). 창은 body에 붙으므로 넘침과 잘린 글을 여기서 따로 잰다. 콘솔 오류와 막힌 요청은 부르는 쪽의 끝 집계가 본다.
-module.exports = async function checkSolioFeedback({ open, boot, signedIn, until, wait, key, capture, check, calls, goRoom }) {
+module.exports = async function checkSolioFeedback({ open, boot, signedIn, until, wait, key, capture, check, calls, goRoom, pressReachable }) {
   const ACCOUNT = '20000000-0000-4000-8000-000000000002', KEY = 'synk.solio.feedback.' + ACCOUNT;
   const SAMPLE = '원클릭 방에서 「지금 백업」을 누르면 글 두 줄이 겹쳐 보입니다.\n창을 좁혔을 때만 그렇습니다.';
   const read = w => w.js(`(()=>{const d=document.querySelector('dialog.sf'),$=s=>d?.querySelector(s),t=s=>($(s)?.textContent||'').replace(/\\s+/g,' ').trim(),a=document.activeElement;
@@ -146,15 +146,15 @@ module.exports = async function checkSolioFeedback({ open, boot, signedIn, until
     let at = await stageOf();
     check('feedback 7b closing hands the focus back to the orb beside the name', !s.open && at.orb, at);
 
-    // 7c. 알림함이 서 있을 때: 목록에서 열면 알림함이 먼저 닫히고, Esc는 이 창만 닫는다. 겹쳐 서지 않는다. 알림함은 「더 보기」 시트의 「알림」 줄에서 연다
+    // 7c. 알림함이 서 있을 때: 목록에서 열면 알림함이 먼저 닫히고, Esc는 이 창만 닫는다. 겹쳐 서지 않는다. 알림함은 더 보기의 「알림」 줄에서 연다
+    const MORE_TAB = '#portal-entry [data-places-nav] .place[data-orb-arg="more"]';
     const openInbox = async () => {
-      if (!(await w.js("!!document.querySelector('#orb-more:not([hidden])')"))) await w.js("document.querySelector('#portal-entry [data-more-btn]').click();true");
-      for (let i = 0; i < 40 && !(await w.js("!!document.querySelector('#orb-more:not([hidden]) .ms-item[data-orb-arg=\"inbox\"]')")); i++) await wait(60);
-      await w.js("(()=>{const b=document.querySelector('#orb-more .ms-item[data-orb-arg=\"inbox\"]');if(!b)return false;b.click();return true;})()");
+      await pressReachable(w, MORE_TAB);
+      await pressReachable(w, '#portal-entry [data-room=solio-more] .mo-row[data-orb-arg="inbox"]');
       for (let i = 0; i < 40 && !(await stageOf()).inbox; i++) await wait(60);
     };
-    const inboxThere = await w.js("(()=>{const b=document.querySelector('#portal-entry [data-more-btn]');return !!b&&!b.hidden&&b.offsetWidth>0;})()");
-    check('feedback 7c 더 보기 단추가 서 있다(알림함은 그 시트에서 연다)', inboxThere, { inboxThere });
+    const inboxThere = await w.js(`(()=>{const b=document.querySelector(${JSON.stringify(MORE_TAB)});return !!b&&!b.closest('[hidden]')&&b.offsetWidth>0;})()`);
+    check('feedback 7c 더 보기 탭이 서 있다(알림함은 거기서 연다)', inboxThere, { inboxThere });
     await openInbox();
     at = await stageOf();
     check('feedback 7d 알림함 is up', at.inbox, at);
@@ -162,8 +162,8 @@ module.exports = async function checkSolioFeedback({ open, boot, signedIn, until
     s = await settle(w, x => x.open && x.rows[3]?.includes(ACCOUNT));
     at = await stageOf();
     check('feedback 7e opening from the list closes 알림함 and the list first', s.open && s.focus === 'text' && !at.inbox && !at.fan && at.dialogs === 1, { s, at });
-    const hit = await w.js("(()=>{const b=document.querySelector('#portal-entry [data-more-btn]').getBoundingClientRect(),e=document.elementFromPoint(b.left+b.width/2,b.top+b.height/2);return !!e&&!!e.closest('dialog.sf');})()");
-    check('feedback 7f the 더 보기 button cannot be pressed under the window', hit, { hit });
+    const hit = await w.js(`(()=>{const b=document.querySelector(${JSON.stringify(MORE_TAB)}).getBoundingClientRect(),e=document.elementFromPoint(b.left+b.width/2,b.top+b.height/2);return !!e&&!!e.closest('dialog.sf');})()`);
+    check('feedback 7f the 더 보기 tab cannot be pressed under the window', hit, { hit });
     await key(w, 'Tab'); await key(w, 'Tab'); await key(w, 'Tab'); await key(w, 'Tab'); await key(w, 'Tab'); await key(w, 'Tab');
     check('feedback 7g Tab stays inside the window', await w.js("!!document.activeElement.closest('dialog.sf')||document.activeElement===document.body"), await stageOf());
     await w.js("document.querySelector('dialog.sf textarea').focus();true");

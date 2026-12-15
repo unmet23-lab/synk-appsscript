@@ -2,12 +2,14 @@
 // 솔리오 「처음 안내」의 실제 Chromium 흐름. orb-face-browser-qa.cjs가 합성 다리로 부른다(ORB_QA_ONLY=firstrun).
 // 설계: docs/디자인/솔리오_12월_20261201/README.md 원클릭 기준 3, 장면 renderer/solio-firstrun.mjs, 그리기 renderer/solio-firstrun-view.mjs.
 // 합성 다리는 회원을 「이미 마친 회원」으로 두므로(orb-face-fixture.cjs) 들어오기 전에 그 값을 지워 처음 들어온 회원으로 본다.
-//   가. 손님 판의 회원: 계획서와 이 PC 두 단계, 「이대로 시작」 뒤 넘긴 계획서가 앞 카드로 서고 끝낸 일 칸에 한 줄이 남는다. 설정에서 다시 연다
+//   가. 손님 판의 회원: 계획서와 이 PC 두 단계, 「이대로 시작」 뒤 오늘로 돌아와 넘긴 계획서가 줄로 서고 알림에 한 줄이 남는다. 설정에서 다시 연다
 //   나. 개발판의 유호님 계정: AI 팀(장면 포함) · 이 PC · 켤 기능까지 네 단계, 「바꾸기」의 젤리 알약, 고른 대로 마친다
-//   다. 계획서를 카드에 끌어 놓으면 원클릭 방으로 이어지고, 처음 안내는 「이대로 시작」 전까지 마치지 않는다
-// 12-13 메뉴 정리 1단계: 첫 화면은 오늘이다. 처음 안내를 마치지 않은 회원에게는 오늘의 큰 단추 아래 「처음 안내 시작하기」가 서고([data-td-firstrun]),
-// 그것을 누르면 일감 확인의 카드 더미 맨 앞에 처음 안내 카드가 선다. 카드 위에는 「‹ 오늘」 줄(지금 자리 「일감 확인」)이 선다(solio-today-oneclick.mjs firstrun)
+//   다. 계획서를 카드에 끌어 놓으면 AI 심사로 이어지고, 처음 안내는 「이대로 시작」 전까지 마치지 않는다
+// 2026-12-15 한 목록(docs/SHIFT/솔리오_오늘_한목록_구현설계_20261215.md 3-7절): 첫 화면은 오늘이고, 안내를 마치지 않은 회원에게는 「처음 안내 시작하기」 줄이 선다.
+// 그 줄의 단추가 안내를 오늘 위에 연다. 뒤에 겹친 카드는 없고 위에는 「‹ 오늘」 줄(지금 자리 「처음 안내」)이 선다. 마치면 오늘로 돌아온다
 // 자료는 모두 지어낸 것이다(공개 저장소). 넘침 · 콘솔 오류 · 막힌 요청은 부르는 쪽의 capture와 끝 집계가 본다.
+const { C, look, settle: still } = require('./solio-today-browser-check.cjs').kit;
+
 module.exports = async function checkSolioFirstrun({ open, boot, signedIn, until, wait, click, key, capture, check, calls, goRoom, pressReachable }) {
   const ACCOUNT = '20000000-0000-4000-8000-000000000002', KEY = 'synk.solio.firstrun.' + ACCOUNT;
   const now = Date.now(), H = 3600e3, D = 864e5;
@@ -17,7 +19,7 @@ module.exports = async function checkSolioFirstrun({ open, boot, signedIn, until
   const backup = { ok: true, available: true, view: 'no-engine', now: new Date().toISOString(), engine: { installed: false, version: null }, status: null, feed: { state: 'available', version: '0.7.0' }, install: { phase: 'idle', progress: 0, code: null, mode: null }, oneclick: null, space: null, app: null };
   const q = sel => '#portal-entry ' + sel;
   const read = w => w.js(`(()=>{const $=s=>document.querySelector('#portal-entry '+s),vis=el=>!!el&&!el.closest('[hidden]')&&el.getClientRects().length>0&&getComputedStyle(el).visibility!=='hidden';
-    const fr=$('[data-firstrun]'),card=$('[data-room="solio-todo"]'),a=document.activeElement;
+    const fr=$('[data-firstrun]'),a=document.activeElement;
     const box=el=>{const b=el?.getBoundingClientRect();return b&&b.width?{l:Math.round(b.left),t:Math.round(b.top),r:Math.round(b.right),b:Math.round(b.bottom)}:null;};
     const steps=vis(fr)?[...fr.querySelectorAll('.fr-step')].map(li=>({id:li.dataset.step,no:li.querySelector('.fr-no')?.textContent||'',name:li.querySelector('.fr-name')?.textContent||'',value:li.querySelector('.fr-value')?.textContent||'',note:li.querySelector('.fr-note')?.textContent||'',
       act:li.querySelector('.fr-link')?.textContent||'',img:li.querySelector('.fr-img')?{src:li.querySelector('.fr-img').getAttribute('src'),loaded:li.querySelector('.fr-img').naturalWidth>0}:null,
@@ -25,15 +27,16 @@ module.exports = async function checkSolioFirstrun({ open, boot, signedIn, until
       jelly:(()=>{const g=li.querySelector('[role=radiogroup]');if(!g)return null;const j=g.querySelector('.fr-jelly').getBoundingClientRect(),b=g.querySelector('[aria-checked=true]').getBoundingClientRect();return Math.abs(j.left-b.left)<2&&Math.abs(j.width-b.width)<2;})()})):[];
     return {fr:vis(fr),dragging:fr.classList.contains('dragging'),steps,say:vis(fr)?fr.querySelector('.fr-say')?.textContent||'':'',main:vis(fr)?fr.querySelector('[data-fr-main]')?.textContent||'':'',
       change:vis(fr)&&fr.querySelector('.fr-change')?{label:fr.querySelector('.fr-change').textContent,open:fr.querySelector('.fr-change').getAttribute('aria-expanded')}:null,fine:vis(fr)?fr.querySelector('.fr-fine')?.textContent||'':'',close:vis(fr)?fr.querySelector('.fr-close')?.textContent||'':'',tag:vis(fr)?fr.querySelector('.fr-meta span')?.textContent||'':'',text:vis(fr)?fr.innerText:'',
-      card:vis(card),cardSay:$('[data-todo-say]').textContent,acts:[...$('[data-todo-acts]').children].map(b=>(b.className==='todo-main'?'*':'')+b.textContent),
       backs:[...document.querySelectorAll('#portal-entry .todo-back')].filter(vis).map(b=>b.querySelector('span').textContent),lobby:$('.orb-stage').dataset.lobby||'',
-      doneRows:[...document.querySelectorAll('#portal-entry [data-done-list] li')].map(li=>li.textContent.replace(/\\s+/g,' ').trim()),
       biz:vis($('[data-room="solio-bizplan"]')),aside:[...document.querySelectorAll('#portal-entry .room-aside')].filter(vis).map(r=>r.dataset.room)[0]||null,
-      focus:a?.dataset?.orbArg?'arg:'+a.dataset.orbArg:a?.hasAttribute?.('data-fr-head')?'fr-head':a?.matches?.('[data-todo-head]')?'todo-head':a?.tagName||null,
+      focus:a?.dataset?.orbArg?'arg:'+a.dataset.orbArg:a?.hasAttribute?.('data-fr-head')?'fr-head':a?.tagName||null,
       frBox:box(fr),nameBox:box($('.here-name')),subBox:vis($('[data-office-subnav]'))?box($('[data-office-subnav]')):null,
       bar:vis($('[data-office-subnav]'))?{back:($('[data-office-subnav] .subnav-back')?.textContent||'').trim(),here:$('[data-office-subnav] .subnav-here')?.textContent||''}:null,
       seg:[...document.querySelectorAll('#portal-entry [data-orb-seg] [role=tab]')].filter(vis).map(b=>(b.getAttribute('aria-selected')==='true'?'*':'')+b.dataset.orbArg),heading:document.querySelector('#portal-entry [data-orb-heading]').textContent};})()`);
   const settle = async (w, ok, tries = 60, ms = 80) => { let s = await read(w); for (let i = 0; i < tries && !ok(s); i++) { await wait(ms); s = await read(w); } return s; };
+  // 안내가 닫히고 오늘이 앞에 섰을 때의 목록
+  const seeToday = async (w, ok = () => true, tries = 70, ms = 90) => { let t = await look(w); for (let i = 0; i < tries && !(t.today && ok(t)); i++) { await wait(ms); t = await look(w); } await still(w); return t; };
+  const titles = t => t.rows.map(r => r.title);
   const sizeTo = async (w, W, Hh) => { w.win.setContentSize(W, Hh); for (let i = 0; i < 40 && (await w.js("innerWidth+'x'+innerHeight")) !== W + 'x' + Hh; i++) await wait(50); await wait(420); };
   const deckClear = w => w.js("(()=>{const n=document.querySelector('#portal-entry .here-name').getBoundingClientRect();return [...document.querySelectorAll('#portal-entry .todo-back')].filter(b=>getComputedStyle(b).display!=='none'&&b.getClientRects().length).every(b=>{const r=b.getBoundingClientRect();return r.top>=n.bottom+4||r.left>=n.right+4;})&&(()=>{const u=document.querySelector('#portal-entry [data-office-subnav]');if(!u||u.hidden||!u.getClientRects().length)return true;const ub=u.getBoundingClientRect().bottom;return [...document.querySelectorAll('#portal-entry .todo-back,#portal-entry [data-firstrun]')].filter(b=>getComputedStyle(b).display!=='none'&&b.getClientRects().length).every(b=>b.getBoundingClientRect().top>=ub);})();})()");
   // 처음 들어온 회원: 다리를 차리고, 「이미 마친 회원」 값을 지운 뒤에 로그인을 되살린다
@@ -43,15 +46,16 @@ module.exports = async function checkSolioFirstrun({ open, boot, signedIn, until
     await w.js(`localStorage.removeItem(${JSON.stringify(KEY)});true`);
     await w.js('window.__orbFixture.restore(' + JSON.stringify(signedIn('none')) + ')');
     await until(w, s => s.mode === 'app' && s.ui === 'app', { timeout: 12000 });
-    // 첫 화면은 오늘이고, 큰 단추 아래에 「처음 안내 시작하기」가 선다. 사람이 누르듯 손 밑에 있는 그 단추를 눌러 카드 더미로 간다
-    const LINK = '#portal-entry [data-room=solio-oneclick] [data-td-firstrun]';
-    let ck = null;
-    for (let i = 0; i < 60; i++) { ck = await w.js(`(()=>{const r=document.querySelector('#portal-entry [data-room=solio-oneclick]'),b=r?.querySelector('[data-td-firstrun]');return {today:!!r&&!r.closest('[hidden]')&&r.getClientRects().length>0&&!!r.querySelector('[data-td]'),first:!!b&&!b.hidden&&b.getClientRects().length>0,label:(b?.textContent||'').trim(),fr:!!document.querySelector('#portal-entry [data-firstrun]')?.getClientRects().length};})()`); if (ck.today && ck.first) break; await wait(80); }
-    // 오늘의 「PC와 파일」 묶음도 같은 진단을 읽는다. 처음 안내 카드가 더 읽는 횟수를 따로 세게 누르기 전의 수를 둔다
+    // 첫 화면은 오늘이고 「처음 안내 시작하기」 줄이 선다. 사람이 누르듯 그 줄을 고르고 자세히의 단추를 눌러 안내를 연다
+    const ROW = 'setup:firstrun', NAME = '처음 안내 시작하기';
+    const t0 = await seeToday(w, x => x.rows.some(r => r.id === ROW)), frBefore = (await read(w)).fr;
+    // 오늘의 「보안과 저장 공간」도 같은 진단을 읽는다. 처음 안내 카드가 더 읽는 횟수를 따로 세게 누르기 전의 수를 둔다
     w.pcBefore = (await calls(w)).filter(c => c === 'pc-snapshot').length;
-    const pressed = await pressReachable(w, LINK);
-    check('firstrun 0 ' + label + ': Solio opens on 오늘 with 「처음 안내 시작하기」 under its big button, and pressing it stands the first-run card at the front of 일감 확인',
-      ck.today && !ck.fr && ck.first && ck.label.startsWith('처음 안내 시작하기') && pressed, { ck, pressed });
+    const picked = await pressReachable(w, C('row:' + ROW));
+    const t1 = await seeToday(w, x => x.detail?.h === NAME), go = t1.detail?.btns.find(b => b.text === NAME);
+    const pressed = !!go && await pressReachable(w, C(go.id));
+    check('firstrun 0 ' + label + ': Solio opens on 오늘 with the 처음 안내 row, and its button opens the guide over 오늘',
+      t0.today && !frBefore && t0.rows.find(r => r.id === ROW)?.title === NAME && picked && go?.go === true && pressed, { rows: t0.rows, detail: t1.detail, picked, pressed });
     return w;
   }
   const plainText = s => !/[·—]/.test(s.text) && !s.text.includes('Claude Code');
@@ -60,23 +64,23 @@ module.exports = async function checkSolioFirstrun({ open, boot, signedIn, until
   let w = await fresh({}, '가');
   try {
     let s = await settle(w, x => x.fr && x.steps.length === 2 && !x.steps[1].value.includes('읽고'));
-    check('firstrun 1 a first-time member sees the card in front of the stack under the 「‹ 오늘」 bar, with two steps, one filled button and no 바꾸기',
-      s.fr && !s.card && s.lobby === 'todo' && s.steps.map(x => x.no + x.id).join('|') === '01plan|02pc' && s.say.startsWith('처음 한 번만 맞춰 두면 다음부터 묻지 않습니다.')
+    check('firstrun 1 a first-time member sees the guide alone under the 「‹ 오늘」 bar (no cards behind it), with two steps, one filled button and no 바꾸기',
+      s.fr && !(await look(w)).today && s.lobby === 'todo' && s.steps.map(x => x.no + x.id).join('|') === '01plan|02pc' && s.say.startsWith('처음 한 번만 맞춰 두면 다음부터 묻지 않습니다.')
       && s.steps[0].value === '계획서를 이 카드에 놓으면 심사위원 둘이 읽고 고칠 곳을 짚어 줍니다.' && s.steps[0].act === '파일 고르기'
       && s.steps[1].value === '논리 코어 16개, 메모리 32GB 노트북입니다.' && s.steps[1].note === '드라이브 둘(C: 953GB, D: 1.9TB)을 씁니다.' && s.fine.startsWith('이 PC의 값은 밖으로 보내지 않습니다.') && !s.close && s.steps[1].act === '자세히'
-      && s.main === '이대로 시작' && !s.change && s.backs.length === 1 && s.backs[0] === 'Claude home 계정에 다시 로그인해야 합니다.' && plainText(s)
-      && s.seg.length === 0 && s.bar?.back === '오늘' && s.bar.here === '일감 확인' && s.subBox && s.frBox && s.frBox.t >= s.subBox.b, s);
+      && s.main === '이대로 시작' && !s.change && s.backs.length === 0 && plainText(s)
+      && s.seg.length === 0 && s.bar?.back === '오늘' && s.bar.here === '처음 안내' && s.subBox && s.frBox && s.frBox.t >= s.subBox.b, s);
     const c1 = await calls(w);
     check('firstrun 1b the PC values come from the presence-only diagnosis, read once by the card (오늘’s own read aside)', w.pcBefore <= 1 && c1.filter(c => c === 'pc-snapshot').length - w.pcBefore === 1, { before: w.pcBefore, pc: c1.filter(c => c.startsWith('pc-')) });
     await capture(w, 'firstrun-member-1440');
     await sizeTo(w, 390, 844);
     s = await read(w);
-    check('firstrun 2 at 390 the card stands under the SOLIO name and the 「‹ 오늘」 bar, and the stacked card clears them', s.fr && s.frBox && s.nameBox && s.frBox.t >= s.nameBox.b && s.subBox && s.frBox.t >= s.subBox.b && (await deckClear(w)), s);
+    check('firstrun 2 at 390 the card stands under the SOLIO name and the 「‹ 오늘」 bar', s.fr && s.frBox && s.nameBox && s.frBox.t >= s.nameBox.b && s.subBox && s.frBox.t >= s.subBox.b && (await deckClear(w)), s);
     await capture(w, 'firstrun-member-390');
     await w.js("(()=>{const r=document.querySelector('#portal-entry [data-todo-wrap]');r.scrollTop=r.scrollHeight;return true;})()");
     await capture(w, 'firstrun-member-390-down');
     await w.js("document.querySelector('#portal-entry [data-todo-wrap]').scrollTop=0;true");
-    for (const [W, Hh] of [[1180, 820], [960, 680], [640, 453]]) { await sizeTo(w, W, Hh); check('firstrun 2b the stacked card clears the SOLIO name and the 「‹ 오늘」 bar at ' + W, await deckClear(w), { W }); await capture(w, 'firstrun-member-' + W); }
+    for (const [W, Hh] of [[1180, 820], [960, 680], [640, 453]]) { await sizeTo(w, W, Hh); check('firstrun 2b the card clears the SOLIO name and the 「‹ 오늘」 bar at ' + W, await deckClear(w), { W }); await capture(w, 'firstrun-member-' + W); }
     await sizeTo(w, 1440, 900);
 
     // 3. 계획서를 끌어 올리면 계획서 단계가 놓을 자리로 밝아지고, 떠나면 돌아온다
@@ -87,21 +91,28 @@ module.exports = async function checkSolioFirstrun({ open, boot, signedIn, until
     await w.js("(()=>{const fr=document.querySelector('#portal-entry [data-firstrun]'),dt=new DataTransfer();dt.items.add(new File(['x'],'plan.md'));fr.dispatchEvent(new DragEvent('dragleave',{dataTransfer:dt,bubbles:true}));return true;})()");
     check('firstrun 3b leaving puts it back', !(await read(w)).dragging);
 
-    // 4. 「이대로 시작」(자판 Enter): 처음 안내가 걷히고, 넘긴 계획서가 앞 카드로, 끝낸 일 칸에 한 줄. 초점은 앞 카드 문장
+    // 4. 「이대로 시작」(자판 Enter): 처음 안내가 걷히고 오늘로 돌아온다. 넘긴 계획서가 줄로 서고 초점은 오늘의 머리 글이다
     await w.js("document.querySelector('#portal-entry [data-fr-main]').focus();true");
     await key(w, 'Return');
-    s = await settle(w, x => !x.fr && x.card);
-    check('firstrun 4 이대로 시작 takes the card away; the queue’s first card stands with the skipped plan lined up behind it, the done list keeps one line and the focus is on the card sentence',
-      !s.fr && s.card && s.cardSay === 'Claude home 계정에 다시 로그인해야 합니다.' && s.backs.join('|') === '사업계획서를 아직 넣지 않았습니다.'
-      && s.doneRows.some(r => r.includes('처음 안내') && r.includes('솔리오를 이 PC에 맞춰 두었습니다.')) && s.focus === 'todo-head', s);
+    let t = await seeToday(w, x => !x.rows.some(r => r.id === 'setup:firstrun'));
+    s = await read(w);
+    check('firstrun 4 이대로 시작 takes the guide away and comes back to 오늘: its row is gone, the skipped plan and the login stand as rows with the first one chosen, and the focus is on the head of 오늘',
+      !s.fr && t.today && t.prog === 'oneclick' && !t.rows.some(r => r.id === 'setup:firstrun') && titles(t).includes('사업계획서 심사받기') && titles(t).some(x => /다시 로그인하기$/.test(x)) && t.sel === t.rows[0]?.id && t.subnav === null && t.focus?.tag === 'H1', { rows: t.rows, sel: t.sel, head: t.head, focus: t.focus, subnav: t.subnav });
     const memo = JSON.parse(await w.js(`localStorage.getItem(${JSON.stringify(KEY)})`) || 'null');
     check('firstrun 4b it is remembered on this PC for this account (and nothing reached the plan or backup)', memo?.v === 1 && memo.plan === 'skip' && !(await calls(w)).some(c => c.startsWith('bizplan-act') || c === 'bizplan-drop' || c.startsWith('backup-start')), { memo });
     await capture(w, 'firstrun-after-1440');
     await sizeTo(w, 390, 844);
     await capture(w, 'firstrun-after-390');
     await sizeTo(w, 1440, 900);
+    // 4c. 마친 일은 그날 알림에 한 줄로 남는다
+    const p4 = await pressReachable(w, '#portal-entry [data-places-nav] .place[data-orb-arg="more"]') && await pressReachable(w, '#portal-entry [data-room=solio-more] .mo-row[data-orb-arg="inbox"]');
+    const said = await w.js("[...document.querySelectorAll('#portal-entry [data-room=\"solio-inbox\"] .ib-row')].filter(r=>r.getClientRects().length).map(r=>r.textContent)");
+    check('firstrun 4c 알림 keeps one line that Solio was set up on this PC', p4 && said.some(x => x.includes('처음 안내') && x.includes('솔리오를 이 PC에 맞춰 두었습니다.')), { said });
+    await key(w, 'Escape'); await wait(300);
+    await pressReachable(w, '#portal-entry [data-places-nav] .place[data-orb-arg="oneclick"]');
+    await seeToday(w);
 
-    // 5. 설정의 「처음 안내」 줄에서 다시 열면 맨 앞에 다시 서고, 초점은 맨 위 문장이다
+    // 5. 설정의 「처음 안내」 줄에서 다시 열면 오늘 위에 다시 서고, 초점은 맨 위 문장이다
     await click(w, q('.here-orb')); await until(w, x => x.fan); await wait(500);
     await click(w, q('.fan [data-foot="settings"]')); await wait(900);
     const SR = '#portal-entry [data-room=settings] ';
@@ -111,13 +122,16 @@ module.exports = async function checkSolioFirstrun({ open, boot, signedIn, until
     await capture(w, 'firstrun-settings-row');
     await w.js(`(()=>{const b=[...document.querySelector(${JSON.stringify(SR + 'button.row[data-key="firstrun"]')}).nextElementSibling.querySelectorAll('[data-room-act]')].find(x=>x.dataset.roomAct==='firstrun-open');b.focus();b.click();return true;})()`);
     s = await settle(w, x => x.fr && !x.aside);
-    check('firstrun 5b 처음 안내 다시 열기 closes settings and stands the card again with the focus on its sentence, saying it was reopened, with 닫기', s.fr && !s.aside && s.focus === 'fr-head' && s.heading === '솔리오' && s.tag === '설정에서 다시 열었습니다' && s.say.startsWith('맞춰 둔 값을 다시 봅니다.') && s.close === '닫기', s);
+    check('firstrun 5b 처음 안내 다시 열기 closes settings and stands the card again with the focus on its sentence, saying it was reopened, with 닫기', s.fr && !s.aside && s.focus === 'fr-head' && s.bar?.back === '오늘' && s.bar.here === '처음 안내' && s.tag === '설정에서 다시 열었습니다' && s.say.startsWith('맞춰 둔 값을 다시 봅니다.') && s.close === '닫기', s);
     await capture(w, 'firstrun-reopen-1440');
     const at1 = await w.js(`localStorage.getItem(${JSON.stringify(KEY)})`);
     await key(w, 'Escape');
-    s = await settle(w, x => !x.fr && x.card);
-    check('firstrun 5c Esc lays the reopened card down without writing anything, and the stack is back', !s.fr && s.card && s.focus === 'todo-head' && (await w.js(`localStorage.getItem(${JSON.stringify(KEY)})`)) === at1, s);
-    check('firstrun 6 Esc does not fold the first screen', await (async () => { await key(w, 'Escape'); const x = await read(w); return x.card && x.lobby === 'todo'; })());
+    t = await seeToday(w);
+    s = await read(w);
+    check('firstrun 5c Esc lays the reopened guide down without writing anything and 오늘 is back', !s.fr && t.today && (await w.js(`localStorage.getItem(${JSON.stringify(KEY)})`)) === at1, { fr: s.fr, today: t.today, focus: t.focus });
+    await key(w, 'Escape'); await wait(300);
+    t = await look(w);
+    check('firstrun 6 Esc on 오늘 leaves it as it is', t.today && t.prog === 'oneclick', { today: t.today, prog: t.prog });
   } finally { w.win.destroy(); }
 
   // 나. 개발판의 유호님 계정: 사무실 일 맡기기가 돌고(tasking) 원클릭이 열린 계정
@@ -127,7 +141,7 @@ module.exports = async function checkSolioFirstrun({ open, boot, signedIn, until
     const team = s.steps[1], turn = s.steps[3];
     check('firstrun 7 the dev build adds the AI team with its approved scene and the one feature this account can turn on',
       s.steps.map(x => x.id).join('|') === 'plan|team|pc|turn' && team.value === '팀장 Claude, 함께 일하는 GPT' && team.note === '이 PC에 Claude와 GPT(Codex)가 모두 로그인되어 있어 둘 다 직원으로 씁니다.' && s.fine === '업무 폴더 보호도 함께 시작합니다. Windows가 한 번 물으면 「예」를 눌러 주세요. 이 PC의 값은 밖으로 보내지 않습니다.'
-      && team.img?.src === '/assets/solio/team-claude.jpg' && team.img.loaded && /그래서 사무실에서는 여덟까지 함께 일합니다\./.test(s.steps[2].note)
+      && team.img?.src === '/assets/solio/team-claude.jpg' && team.img.loaded && /그래서 AI 직원은 여덟까지 함께 일합니다\./.test(s.steps[2].note)
       && turn.value === '업무 폴더 보호를 시작합니다.' && s.change?.label === '바꾸기' && s.change.open === 'false' && plainText(s), s);
     await capture(w, 'firstrun-dev-1440');
     await sizeTo(w, 390, 844);
@@ -148,7 +162,7 @@ module.exports = async function checkSolioFirstrun({ open, boot, signedIn, until
     check('firstrun 9b the arrow keys move the choice', s.steps[1].pick[0] === '*팀장 Claude 추천' && s.focus === 'arg:team:claude', s);
     await w.js("document.querySelector('#portal-entry [data-orb-arg=\"backup:later\"]').click();true");
     s = await settle(w, x => x.steps[3]?.value === '업무 폴더 보호는 나중에 시작합니다.');
-    check('firstrun 10 나중에 for the backup says it stays as a start card', s.steps[3].note === '첫 화면 할 일 카드로 남겨 둡니다.', s);
+    check('firstrun 10 나중에 for the backup says it stays in the things to do', s.steps[3].note === '오늘 할 일에 남겨 둡니다.', s);
     await capture(w, 'firstrun-change-1440-picked');
     await sizeTo(w, 390, 844);
     await capture(w, 'firstrun-change-390');
@@ -157,9 +171,9 @@ module.exports = async function checkSolioFirstrun({ open, boot, signedIn, until
     await w.js("document.querySelector('#portal-entry [data-todo-wrap]').scrollTop=0;true");
     await sizeTo(w, 1440, 900);
     await click(w, q('[data-fr-main]'));
-    s = await settle(w, x => !x.fr && x.card);
+    const t = await seeToday(w, x => !x.rows.some(r => r.id === 'setup:firstrun'));
     const memo = JSON.parse(await w.js(`localStorage.getItem(${JSON.stringify(KEY)})`) || 'null');
-    check('firstrun 11 start keeps what was chosen; with 나중에 the backup is not started and its card stands in the line', memo?.team === 'claude' && memo.backup === 'later' && !(await calls(w)).some(c => c.startsWith('backup-start')) && s.card, { memo, s });
+    check('firstrun 11 start keeps what was chosen; with 나중에 the backup is not started and stands as a row on 오늘', memo?.team === 'claude' && memo.backup === 'later' && !(await calls(w)).some(c => c.startsWith('backup-start')) && t.today && titles(t).includes('업무 파일 백업 시작하기') && t.sel === t.rows[0]?.id, { memo, rows: t.rows, sel: t.sel });
     await capture(w, 'firstrun-dev-after-1440');
   } finally { w.win.destroy(); }
 
@@ -181,11 +195,11 @@ module.exports = async function checkSolioFirstrun({ open, boot, signedIn, until
     await w.js("(()=>{const fr=document.querySelector('#portal-entry [data-firstrun]'),dt=new DataTransfer();dt.items.add(new File(['# 계획'],'plan.md',{type:'text/markdown'}));fr.dispatchEvent(new DragEvent('dragenter',{dataTransfer:dt,bubbles:true,cancelable:true}));fr.dispatchEvent(new DragEvent('dragover',{dataTransfer:dt,bubbles:true,cancelable:true}));fr.dispatchEvent(new DragEvent('drop',{dataTransfer:dt,bubbles:true,cancelable:true}));return true;})()");
     let s = await settle(w, x => x.biz && !x.fr);
     const memo = await w.js(`localStorage.getItem(${JSON.stringify(KEY)})`);
-    check('firstrun 13 dropping a plan on the card opens the one-click plan room and hands it the file, without finishing the card', s.biz && !s.fr && s.heading === '사업계획서' && (await calls(w)).includes('bizplan-drop') && memo === null, { s, memo });
-    // 사업계획서 방은 「‹ 오늘」 줄 아래에 서고(지금 자리 「사업계획서」), 카드에서 왔으므로 「‹ 오늘」이 그 카드로 돌아간다(bizplanBack, 설계 3-3절)
+    check('firstrun 13 dropping a plan on the card opens the one-click plan room and hands it the file, without finishing the card', s.biz && !s.fr && s.heading === 'AI 심사' && (await calls(w)).includes('bizplan-drop') && memo === null, { s, memo });
+    // AI 심사는 내 가게의 작은 탭 아래에 서고, 안내에서 왔으므로 돌아가기가 「처음 안내」다(bizplanBack). 고르던 값은 그대로다
     const bar13 = (await read(w)).bar;
     const back = await pressReachable(w, '#portal-entry [data-office-subnav] .subnav-back');
     s = await settle(w, x => x.fr && !x.biz);
-    check('firstrun 13b the plan room stands under the 「‹ 오늘」 bar, and 「‹ 오늘」 brings the card back with the plan step ready for another file', bar13?.back === '오늘' && bar13.here === '사업계획서' && back && s.fr && s.steps[0].id === 'plan' && s.steps[0].act === '파일 고르기' && s.main === '이대로 시작', { bar13, back, s });
+    check('firstrun 13b AI 심사 stands under a 「‹ 처음 안내」 button, and it brings the guide back with the plan step ready for another file', bar13?.back === '처음 안내' && back && s.fr && s.steps[0].id === 'plan' && s.steps[0].act === '파일 고르기' && s.main === '이대로 시작', { bar13, back, s });
   } finally { w.win.destroy(); }
 };

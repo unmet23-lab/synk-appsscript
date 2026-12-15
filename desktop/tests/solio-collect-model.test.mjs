@@ -92,7 +92,7 @@ test('켜져 있으면 네 줄이 설계 차례로 서고, 줄마다 상태 한 
   } }), feeds: {}, now: NOW });
   assert.deepEqual(sc.rows.map(r => r.name), ['지원사업과 공모전', '경쟁사 소식', '시장 수요', '쓸 만한 오픈소스']);
   assert.deepEqual(sc.rows.map(r => r.word), [
-    '3일마다 모읍니다. 마지막 오늘 오전 9:10', '정본에 경쟁사 주소가 없어 쉽니다.', '살펴볼 나라를 고르면 모읍니다.', '구독 남은 양이 적어 오후 3시에 다시 봅니다.']);
+    '3일마다 모읍니다. 마지막 오늘 오전 9:10', '내 가게 정보에 경쟁사 주소가 없어 쉽니다.', '살펴볼 나라를 고르면 모읍니다.', '구독 남은 양이 적어 오후 3시에 다시 봅니다.']);
   assert.deepEqual(sc.toggle, { label: '끄기', act: 'collect-off' });
   assert.equal(sc.line, COLLECT_TEXT.onLine);
   const country = sc.rows[2].country;
@@ -107,14 +107,14 @@ test('상태 한 마디: 기다림, 실패 뒤 다음 때, 멈춤 까닭, 세 �
   assert.equal(w({ state: 'running' }), '모으는 중입니다.');
   assert.equal(w({ state: 'queued' }), '곧 모읍니다.');
   assert.equal(w({ state: 'idle' }), '3일마다 모읍니다.');
-  assert.equal(w({ state: 'waiting', reason: 'SETTLING', nextAt: at(10, 10) }), '정본을 고친 내용으로 오전 10:10에 모읍니다.');
+  assert.equal(w({ state: 'waiting', reason: 'SETTLING', nextAt: at(10, 10) }), '고친 내 가게 정보로 오전 10:10에 모읍니다.');
   assert.equal(w({ state: 'waiting', reason: 'UNKNOWN' }), '구독 남은 양을 확인하면 모읍니다.');
   assert.equal(w({ state: 'waiting', reason: 'LOGIN' }), 'AI 구독 도구에 로그인하면 모읍니다.');
   assert.equal(w({ state: 'waiting', reason: 'BUSY' }), '차례가 오면 모읍니다.');
   assert.equal(w({ state: 'waiting', reason: 'BUSY', nextAt: at(10, 10) }), '오전 10:10에 다시 봅니다.', '다시 볼 때를 알면 그때를 말한다(GPT 화면 검수 GC4)');
-  assert.equal(w({ state: 'waiting', reason: 'SETTLING', nextAt: at(0, 0, 1) }), '정본을 고친 내용으로 내일 모읍니다.', '자정은 시각 없이 그날로 말한다(GPT 화면 검수 GC2)');
+  assert.equal(w({ state: 'waiting', reason: 'SETTLING', nextAt: at(0, 0, 1) }), '고친 내 가게 정보로 내일 모읍니다.', '자정은 시각 없이 그날로 말한다(GPT 화면 검수 GC2)');
   const d2 = new Date(at(0, 0, 2));
-  assert.equal(w({ state: 'waiting', reason: 'SETTLING', nextAt: d2.getTime() }), `정본을 고친 내용으로 ${d2.getMonth() + 1}월 ${d2.getDate()}일에 모읍니다.`);
+  assert.equal(w({ state: 'waiting', reason: 'SETTLING', nextAt: d2.getTime() }), `고친 내 가게 정보로 ${d2.getMonth() + 1}월 ${d2.getDate()}일에 모읍니다.`);
   assert.equal(w({ state: 'failed', reason: 'PROVIDER', nextAt: at(11) }), '모으지 못해 오전 11시에 다시 해 봅니다.');
   assert.equal(w({ state: 'failed', reason: 'LIMIT', nextAt: at(9, 0, 1) }), '구독 사용량이 다 차서 내일 오전 9시에 다시 해 봅니다.');
   assert.equal(w({ state: 'failed', reason: 'LOGIN', nextAt: at(16, 30) }), 'AI 구독 도구에 로그인되어 있지 않아 오후 4:30에 다시 해 봅니다.');

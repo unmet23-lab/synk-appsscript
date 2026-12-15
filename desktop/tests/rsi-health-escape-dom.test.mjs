@@ -87,12 +87,11 @@ async function openRsiRoom(t) {
   // 들어온 뒤의 층(app)이 서야 사람이 누를 수 있다. 그 전에는 층이 inert다
   const appLayer = root.querySelector('[data-layer="app"]');
   await until(() => face.clientMode() === 'app' && root.querySelector('.orb-stage').dataset.ui === 'app' && !appLayer.inert, 'the signed-in app layer');
-  // 사람이 누르는 길(12-13 메뉴 정리 1단계부터): 첫 화면 「오늘」의 「AI 도구」 묶음을 눌러 옆 시트를 열고, 그 시트의 시스템 건강 줄 단추를 누른다.
-  // 펼침의 사무실 축과 사무실 하위 탭 줄은 없어졌다(docs/SHIFT/솔리오_메뉴정리_구현설계_20261213.md 3-6절)
-  const group = await until(() => { const b = root.querySelector('[data-td-group="ai"]'); return b && !blocked(b) ? b : null; }, 'the AI 도구 group on 오늘');
-  userClick(group);
-  const open = await until(() => { const b = root.querySelector('#orb-td-sheet [data-td-row="rsi"]'); return b && !blocked(b) ? b : null; }, 'the 시스템 건강 row in the AI 도구 sheet');
-  userClick(open);
+  // 사람이 누르는 길(12-15 한 목록부터): 첫 화면 「오늘」의 왼쪽 아래 「괜찮은 것」을 눌러 오른쪽에 판을 펴고, 그 판의 시스템 건강 줄 「열기」를 누른다
+  // (docs/SHIFT/솔리오_오늘_한목록_구현설계_20261215.md 3-1절)
+  const ctl = id => { const b = root.querySelector(`[data-room="solio-oneclick"] [data-c="${id}"]`); return b && !blocked(b) ? b : null; };
+  userClick(await until(() => ctl('fine'), 'the 괜찮은 것 line on 오늘'));
+  userClick(await until(() => ctl('open:rsi'), 'the 시스템 건강 row in the 괜찮은 것 pane'));
   const room = await until(() => { const r = root.querySelector('[data-room="solio-rsi"]'); const row = r?.querySelector('button.row[data-vis="runs"]'); return row && !blocked(row) ? r : null; }, 'the open 시스템 건강 room with its runs row');
   // 방에 들어오면 화면이 초점을 방의 제목으로 옮긴다. 그 뒤에 누르기 시작한다(사람도 방이 선 뒤에 누른다)
   await until(() => document.activeElement?.matches?.('[data-orb-heading]'), 'the focus moved to the room heading');

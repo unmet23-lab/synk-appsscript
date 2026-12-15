@@ -198,7 +198,7 @@ export function createCommandPaletteView(host, { doc, model = () => ({}), run = 
   input.dataset.cmdkInput = '';
   input.autocomplete = 'off';
   input.spellcheck = false;
-  input.placeholder = '어디든 찾기: 백업, 사업계획서, 설정';
+  input.placeholder = '어디든 찾기: 백업, 내 가게 정보, 설정';
   input.setAttribute('role', 'combobox');
   input.setAttribute('aria-expanded', 'true');
   input.setAttribute('aria-controls', 'orb-cmdk-list');

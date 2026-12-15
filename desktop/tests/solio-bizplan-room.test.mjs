@@ -38,7 +38,7 @@ test('bizplanTodoItems: 추천대로 바꾸지 않은 칸만 「한 번에 처�
     assert.equal(it.where, '사업계획서');
     assert.equal(it.since, Date.parse('2026-12-02T03:40:00Z'));
     assert.ok(it.say && it.then);
-    // 「사업계획서에서 보기」와, 계획서에서 직접 고치거나 보탠 뒤 누르는 끝내기 단추(검수 F5)
+    // 「AI 심사에서 보기」와, 계획서에서 직접 고치거나 보탠 뒤 누르는 끝내기 단추(검수 F5)
     assert.equal(it.acts.length, 2);
     assert.deepEqual(Object.keys(it.acts[0]).sort(), ['id', 'kind', 'label', 'run']);
     assert.equal(it.acts[1].kind, 'mark');
@@ -50,6 +50,10 @@ test('bizplanTodoItems: 추천대로 바꾸지 않은 칸만 「한 번에 처�
   assert.equal(items[0].say, '사업계획서의 「성장 전략」 문장은 근거를 직접 확인해 주세요.');
   assert.equal(items[1].say, '사업계획서의 「팀」 문장은 Word에서 직접 고쳐야 합니다.');
   assert.equal(items[2].say, '사업계획서의 「성장 전략」 항목이 빈약합니다.');
+  // 오늘 한 목록의 제목은 할 일의 이름이고 까닭은 둘째 줄이 말한다. 이 두 글에는 줄표가 없다
+  assert.deepEqual(items.map(i => i.todo), ['사업계획서 「성장 전략」 문장 근거 확인하기', '사업계획서 「팀」 문장 고치기', '사업계획서 「성장 전략」 항목 보태기']);
+  assert.match(items[1].todoLine, /^Word에서 직접 고쳐야 합니다\. 고친 문장: /);
+  for (const it of items) assert.doesNotMatch(it.todo + it.todoLine, /[·—]/);
   assert.deepEqual(items[0].acts[0].run, { bizplan: { open: 'n1' } });
   // view만 줘도 같다. 읽지 못한 기록이면 할 일이 없다
   assert.equal(bizplanTodoItems(view()).length, 3);
@@ -68,7 +72,7 @@ test('결과 한 장: 맨 위 한 문장, 표시 수, 받기 단추 아래 글, 
   assert.equal(r.lab, '심사위원 둘이 일곱 항목에 단 표시 14개');
   assert.equal(r.give.line, '고친 문장 1곳을 넣어 새 Word 파일을 원본 옆에 만듭니다. 원본은 그대로 둡니다.');
   assert.equal(r.give.detail, '회사 자료와 다른 숫자 1곳은 자료대로 바꿉니다.');
-  assert.equal(r.todo.line, '직접 정할 것 셋은 솔리오 첫 화면의 할 일 카드에 올렸습니다.');
+  assert.equal(r.todo.line, '직접 정할 것 셋은 오늘 할 일에 올렸습니다.');
   assert.equal(r.todo.names, '성장 전략 장의 문장, 팀 장의 문장, 성장 전략 항목. 사람이 정해야 해서 추천대로 바꾸지 않았습니다.');
   assert.equal(r.fine, '연습 심사입니다. 실제 지원사업의 결과를 미리 알려 주지 않습니다. 솔리오의 무료 심사로 읽었고, 계획서는 SYNK 서버를 거쳐 Claude를 만든 회사로 갔습니다. 무료 심사 3번 가운데 1번을 썼습니다.');
   assert.doesNotMatch(r.fine, /구독 사용량을 씁니다/);

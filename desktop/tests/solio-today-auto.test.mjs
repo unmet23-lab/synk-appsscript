@@ -1,6 +1,8 @@
-// 솔리오 「오늘」 매일 정한 시각 점검의 조정기 흐름(docs/SHIFT/솔리오_메뉴정리_2단계_구현설계_20261214.md 2절).
-// 정한 시각 뒤 첫 읽기가 답하면 저절로 돌고 읽기만 하는지, 끝나면 장부와 「오늘 솔리오가 끝낸 일」을 한 번 적는지,
-// 읽지 못한 줄이 한 시간 뒤 다시 돌아 닫히는지, 처음 본 날과 꺼짐은 돌지 않는지, 「시각 바꾸기」가 설정의 그 줄을 여는지 본다.
+// 솔리오 「오늘」 매일 정한 시각 점검의 조정기 흐름(docs/SHIFT/솔리오_메뉴정리_2단계_구현설계_20261214.md 2절, 솔리오_오늘_한목록_구현설계_20261215.md 5절).
+// 지난 몫이 남았으면 첫 읽기가 답한 뒤 저절로 돌고 읽기만 하는지, 끝나면 장부와 「오늘 솔리오가 끝낸 일」을 한 번 적는지,
+// 읽지 못한 줄이 한 시간 뒤 다시 돌아 닫히는지, 처음 본 날과 꺼짐과 처음 본 때 앞의 몫은 돌지 않는지,
+// 오늘 목록의 아래 줄과 점검 단추가 그 결과를 말하는지,
+// 설정의 시각 저장이 고른 것과 바꾼 때를 적는지, 「시각 바꾸기」가 설정의 그 줄을 여는지 본다.
 // 화면은 기록용 가짜 화면이고 자료는 모두 합성이다. 시계는 env.now로 쥐고, 1분 시계는 setInterval로 받은 것을 손으로 부른다.
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -15,7 +17,7 @@ const D = 864e5;
 const tick = () => new Promise(resolve => setImmediate(resolve));
 const pause = () => new Promise(resolve => setTimeout(resolve, 2));
 async function settle(n = 12) { for (let i = 0; i < n; i++) { await tick(); if (i % 3 === 2) await pause(); } }
-async function until(check, what, tries = 800) { for (let i = 0; i < tries; i++) { const got = check(); if (got) return got; await tick(); await pause(); } assert.fail(what); }
+async function until(check, what, tries = 800) { for (let i = 0; i < tries; i++) { const got = check(); if (got) return got; await tick(); await pause(); } assert.fail(typeof what === 'function' ? what() : what); }
 
 function fakeView() {
   const view = {
@@ -102,20 +104,30 @@ function harness(t, { options = {}, seed = {}, clock = { t: at(10) } } = {}) {
   return { face, view, storage, clock, fireMinute, sched, fins, room: () => view.last()?.room };
 }
 const doneFirstrun = { [FIRSTRUN_KEY + ACCOUNT]: JSON.stringify({ v: 1, at: NOW - 3 * D, plan: 'skip' }) };
+/* 사흘 전부터 이 PC에서 본 계정의 매일 점검(기본값 밤 11시). 오늘 10시에는 어젯밤 11시 몫이 남아 있다 */
+const seenSched = (over = {}) => ({ [TODAY_SCHEDULE_KEY + ACCOUNT]: JSON.stringify({ v: 2, on: true, time: '23:00', picked: false, since: NOW - 3 * D, ...over }) });
 async function enter(h) {
   await settle();
   h.face.setState({ status: 'signed-in', accountKey: ACCOUNT, generation: 1 });
   await settle(24);
 }
+/* 끝난 오늘 회차의 수: 장면이 「점검하는 중」에서 돌아온 횟수다(한 목록 설계 3-1, 끝난 뒤 머무는 단계가 없다) */
+function runsDone(h) { let n = 0, on = false; for (const s of h.view.scenes) { const p = s.room?.today?.phase; if (p === 'running') on = true; else if (p === 'idle' && on) { on = false; n++; } } return n; }
+/* 아직 기다리지 않은 회차 하나가 끝날 때까지 기다려 오늘 장면을 준다 */
 async function todayDone(h) {
-  return until(() => { const r = h.room(); return r?.today?.phase === 'done' && r.cockpit?.phase !== 'running' && r.officeCockpit?.phase !== 'running' ? r.today : null; },
-    '오늘 회차가 끝나지 않았습니다: ' + JSON.stringify([h.room()?.today?.phase, h.room()?.cockpit?.phase]));
+  const want = (h.ran || 0) + 1;
+  await until(() => { const r = h.room(); return runsDone(h) >= want && r.today.phase === 'idle' && r.cockpit?.phase !== 'running' && r.officeCockpit?.phase !== 'running'; },
+    () => '오늘 회차가 끝나지 않았습니다: ' + JSON.stringify([runsDone(h), h.room()?.today?.phase, h.room()?.cockpit?.phase]));
+  h.ran = want;
+  return h.room().today;
 }
+/* 아래 상태줄의 단추 글(점검 단추, 「시각 바꾸기」) */
+const fixed = (today, id) => today.controls.find(c => c.slot === 'fixed' && c.id === id)?.label ?? null;
 
-test('정한 시각 뒤 첫 읽기가 답하면 저절로 돌고, 읽기만 하며, 끝나면 장부와 끝낸 일 한 줄을 한 번 남긴다(설계 2절)', async t => {
+test('어젯밤 몫이 남았으면 첫 읽기가 답한 뒤 저절로 돌고, 읽기만 하며, 끝나면 장부와 끝낸 일 한 줄을 한 번 남긴다(설계 2절, 한 목록 5-2)', async t => {
   const clock = { t: at(10) };
   const b = bridges(clock);
-  const h = harness(t, { options: b.options, seed: doneFirstrun, clock });
+  const h = harness(t, { options: b.options, seed: { ...doneFirstrun, ...seenSched() }, clock });
   await enter(h);
   const d = await todayDone(h);
   assert.ok(!b.calls.includes('backup.oneClick'), '저절로 도는 회차는 지금 백업을 부탁하지 않는다');
@@ -124,10 +136,9 @@ test('정한 시각 뒤 첫 읽기가 답하면 저절로 돌고, 읽기만 하�
   assert.equal(s.last.startedAt, at(10));
   assert.equal(s.book.said, true);
   assert.deepEqual(h.fins().map(f => f.say), ['매일 점검을 마쳤습니다.']);
-  assert.equal(d.sched.line, '오늘 오전 10:00에 저절로 점검했습니다.');
-  assert.deepEqual(d.sched.run, { kind: 'aside', key: 'settings', focus: 'today' });
-  assert.equal(d.chief, '', '왼쪽 한 줄이 마지막 점검을 말하면 오른쪽에서 되풀이하지 않는다');
-  assert.equal(d.cta.label, '점검하고 백업하기', '저절로 돈 뒤에는 「다시」를 붙이지 않는다');
+  assert.equal(d.foot.line, '오늘 오전 10:00에 저절로 점검했습니다.');
+  assert.equal(fixed(d, 'time'), '시각 바꾸기', '그 줄 옆에서 바로 시각을 바꾼다');
+  assert.equal(fixed(d, 'sweep'), '점검하고 백업하기', '저절로 돈 뒤에는 「다시」를 붙이지 않는다');
   // 한 시간 뒤 시계가 돌아도 오늘 몫은 끝났다
   const scenes = h.view.scenes.length;
   h.clock.t = at(11, 30);
@@ -139,8 +150,8 @@ test('정한 시각 뒤 첫 읽기가 답하면 저절로 돌고, 읽기만 하�
   assert.equal(h.face.handle('oneclick-sweep'), true);
   const e = await todayDone(h);
   assert.ok(b.calls.includes('backup.oneClick'));
-  assert.equal(e.cta.label, '다시 점검하고 백업하기');
-  assert.equal(e.sched.line, '마지막 점검 오늘 오전 11:30');
+  assert.equal(fixed(e, 'sweep'), '다시 점검하고 백업하기');
+  assert.equal(e.foot.line, '마지막 점검 오늘 오전 11:30');
   assert.equal(h.fins().length, 1, '사람이 누른 회차는 「마쳤습니다」를 더하지 않는다');
 });
 
@@ -161,7 +172,7 @@ function withOffice(b) {
 test('수집 다리가 있어도 저절로 돈 회차는 다시 모으기를 부르지 않고, 사람이 누른 회차만 부른다(GPT 화면 검수 GH1, 설계 7절)', async t => {
   const clock = { t: at(10) };
   const b = withOffice(bridges(clock));
-  const h = harness(t, { options: b.options, seed: doneFirstrun, clock });
+  const h = harness(t, { options: b.options, seed: { ...doneFirstrun, ...seenSched() }, clock });
   await enter(h);
   await todayDone(h);
   assert.equal(h.sched().last.auto, true);
@@ -180,7 +191,7 @@ test('읽지 못한 줄은 장부에 남아 한 시간 뒤 저절로 다시 돌�
   // 정한 시각을 10:30으로 두어, 첫 읽기가 끝난 뒤에 백업 판이 오류로 답하게 해 둔다
   const h = harness(t, { options: b.options, seed: { ...doneFirstrun, [TODAY_SCHEDULE_KEY + ACCOUNT]: JSON.stringify({ v: 1, on: true, time: '10:30', since: NOW - 3 * D }) }, clock });
   await enter(h);
-  assert.equal(h.room().today.phase, 'idle', '정한 시각 전에는 돌지 않는다');
+  assert.equal(h.room().today.phase, 'idle', '정한 시각이 한 시간 안이면 어제 몫을 돌지 않고 그 시각을 기다린다');
   b.box.backupFail = true;
   h.clock.t = at(10, 30);
   h.fireMinute();
@@ -190,12 +201,12 @@ test('읽지 못한 줄은 장부에 남아 한 시간 뒤 저절로 다시 돌�
   assert.deepEqual(s.book.rows.backup, { n: 1, at: at(10, 30), why: 'error' });
   assert.equal(s.book.said, false);
   assert.equal(h.fins().length, 0, '읽지 못한 줄이 있으면 「마쳤습니다」를 남기지 않는다');
-  assert.equal(first.sched.line, '업무 파일 백업을 읽지 못해 오전 11:30에 다시 봅니다.');
+  assert.equal(first.foot.line, '업무 파일 백업을 읽지 못해 오전 11:30에 다시 봅니다.');
   // 한 시간이 차기 전에는 돌지 않는다
   h.clock.t = at(11, 29);
   h.fireMinute();
   await settle(24);
-  assert.equal(h.room().today.phase, 'done');
+  assert.deepEqual([h.room().today.phase, runsDone(h)], ['idle', 1]);
   // 한 시간 뒤: 백업이 살아났고 저절로 다시 돌아 그 줄을 닫는다
   b.box.backupFail = false;
   const before = b.calls.filter(x => x === 'backup.snapshot').length;
@@ -206,12 +217,12 @@ test('읽지 못한 줄은 장부에 남아 한 시간 뒤 저절로 다시 돌�
   s = h.sched();
   assert.deepEqual(s.book.rows.backup, { n: 1, at: null, why: 'error' }, '읽은 줄은 시도 수를 지킨 채 닫는다');
   assert.equal(s.book.said, true);
-  assert.equal(again.sched.line, '오늘 오전 11:30에 저절로 점검했습니다.');
+  assert.equal(again.foot.line, '오늘 오전 11:30에 저절로 점검했습니다.');
   assert.deepEqual(h.fins().map(f => f.say), ['매일 점검을 마쳤습니다.']);
   assert.ok(!b.calls.includes('backup.oneClick'), '다시 도는 회차도 읽기만 한다');
 });
 
-test('처음 안내가 남은 계정은 이 PC에서 처음 본 날 저절로 돌지 않고, 오늘 한 줄이 내일부터라고 말한다', async t => {
+test('처음 안내가 남은 계정은 이 PC에서 처음 본 날 저절로 돌지 않고, 오늘 한 줄이 처음 안내를 마치면 돈다고 말한다(한 목록 5-3)', async t => {
   const clock = { t: at(10) };
   const b = bridges(clock);
   const h = harness(t, { options: b.options, clock });
@@ -220,11 +231,11 @@ test('처음 안내가 남은 계정은 이 PC에서 처음 본 날 저절로 �
   await settle(24);
   const r = h.room().today;
   assert.equal(r.phase, 'idle');
-  assert.equal(r.sched.line, '내일부터 매일 오전 9시에 저절로 점검합니다.');
+  assert.equal(r.foot.line, '처음 안내를 마치면 매일 밤 11시에 저절로 점검합니다.');
   assert.ok(!b.calls.includes('audit.run:all'), '점검이 돌지 않았다');
 });
 
-test('꺼 두면 저절로 돌지 않고 오늘에 한 줄이 서지 않는다. 정한 시각 전에도 돌지 않는다', async t => {
+test('꺼 두면 저절로 돌지 않고 오늘에 한 줄이 서지 않는다. 처음 본 때 앞의 몫과 한 시간 안에 정한 시각이 오는 몫도 돌지 않는다', async t => {
   const clock = { t: at(10) };
   const b = bridges(clock);
   const off = harness(t, { options: b.options, seed: { ...doneFirstrun, [TODAY_SCHEDULE_KEY + ACCOUNT]: JSON.stringify({ v: 1, on: false, time: '09:00', since: NOW - 3 * D }) }, clock });
@@ -232,7 +243,8 @@ test('꺼 두면 저절로 돌지 않고 오늘에 한 줄이 서지 않는다. 
   off.fireMinute();
   await settle(24);
   assert.equal(off.room().today.phase, 'idle');
-  assert.equal(off.room().today.sched, null);
+  assert.deepEqual([off.room().today.foot.line, fixed(off.room().today, 'time')], ['', '시각 바꾸기'], '글은 없고, 다시 켤 수 있는 설정으로 가는 단추는 남는다');
+  // 이 PC에서 처음 본 계정: 어젯밤 11시 몫은 처음 본 때보다 앞서 몫이 아니다
   const clock8 = { t: at(8, 30) };
   const c = bridges(clock8);
   const early = harness(t, { options: c.options, seed: doneFirstrun, clock: clock8 });
@@ -240,7 +252,17 @@ test('꺼 두면 저절로 돌지 않고 오늘에 한 줄이 서지 않는다. 
   early.fireMinute();
   await settle(24);
   assert.equal(early.room().today.phase, 'idle');
-  assert.equal(early.room().today.sched.line, '매일 오전 9시에 저절로 점검합니다.');
+  assert.equal(early.room().today.foot.line, '매일 밤 11시에 저절로 점검합니다.');
+  assert.deepEqual([early.sched().v, early.sched().time, early.sched().picked], [2, '23:00', false], '처음 본 계정은 기본값을 고르지 않은 것으로 남긴다');
+  // 9시를 고른 계정을 8시 30분에 열면 어제 9시 몫을 돌지 않고 9시를 기다린다
+  const clockNear = { t: at(8, 30) };
+  const n = bridges(clockNear);
+  const near = harness(t, { options: n.options, seed: { ...doneFirstrun, ...seenSched({ time: '09:00', picked: true }) }, clock: clockNear });
+  await enter(near);
+  near.fireMinute();
+  await settle(24);
+  assert.equal(near.room().today.phase, 'idle');
+  assert.equal(near.room().today.foot.line, '매일 오전 9시에 저절로 점검합니다.');
 });
 
 test('백업 방이 빠진 채 누른 점검도 백업 판을 읽어 판정만 한다. 장부에 남은 읽지 못한 줄을 읽지도 않고 지우지 않는다(카본 화면 검수 B1)', async t => {
@@ -257,7 +279,7 @@ test('백업 방이 빠진 채 누른 점검도 백업 판을 읽어 판정만 �
   const reads = () => b.calls.filter(x => x === 'backup.snapshot').length;
   const press = async () => {
     const before = reads();
-    assert.equal(h.face.handle('today-run', { kind: 'sweep' }), true);
+    assert.equal(h.face.handle('today-list', { act: 'c', id: 'sweep' }), true);
     await until(() => reads() > before, '누른 점검이 백업 판을 읽지 않았습니다');
     return todayDone(h);
   };
@@ -265,7 +287,7 @@ test('백업 방이 빠진 채 누른 점검도 백업 판을 읽어 판정만 �
   h.clock.t = at(10, 40);
   let done = await press();
   assert.deepEqual(h.sched().book.rows.backup, { n: 1, at: at(10, 40), why: 'error' }, '사람이 누른 회차는 세 번을 쓰지 않는다');
-  assert.equal(done.sched.line, '업무 파일 백업을 읽지 못해 오전 11:40에 다시 봅니다.');
+  assert.equal(done.foot.line, '업무 파일 백업을 읽지 못해 오전 11:40에 다시 봅니다.');
   // 백업이 살아난 뒤 누르면 읽어서 그 줄을 닫는다. 누를 때 약속하지 않은 백업은 부탁하지 않는다
   b.box.backupFail = false;
   h.clock.t = at(10, 50);
@@ -288,7 +310,7 @@ test('판만 다시 읽는 시스템 건강이 오류로 답하면 확인 필요
   h.fireMinute();
   const done = await todayDone(h);
   assert.deepEqual(h.sched().book.rows.rsi, { n: 1, at: at(10, 30), why: 'error' });
-  assert.match(done.sched.line, /읽지 못해 오전 11:30에 다시 봅니다\.$/);
+  assert.match(done.foot.line, /읽지 못해 오전 11:30에 다시 봅니다\.$/);
 });
 
 test('회원이 나가지 않고 바로 다른 계정으로 바뀌면 첫 읽기 기다림을 그 계정으로 처음부터 센다(카본 화면 검수 B3)', async t => {
@@ -344,13 +366,56 @@ test('시각을 바꾸면 앞 시각 몫의 다시 보기 장부를 버리고, �
   assert.deepEqual([h.sched().time, h.sched().book], ['10:30', null], '앞 시각으로 되돌려도 옛 장부가 되살아나지 않는다');
 });
 
+/* 설정 곁방의 오늘 점검 줄에서 켬과 시각을 저장한다(조정기의 todaySchedule.set이 saveSettings를 거친다) */
+const saveTime = (h, time) => h.face.handle('room', { room: 'settings', key: 'today', act: 'today-save', arg: '', fields: { todayTime: time } });
+const toggleToday = h => h.face.handle('room', { room: 'settings', key: 'today', act: 'today', arg: '' });
+const picks = h => { const s = h.sched(); return [s.v, s.on, s.time, s.picked, s.ask, s.timeAt]; };
+
+test('설정에서 시각을 저장하면 고른 것으로 적고 묻기를 지우며, 시각이 바뀐 때만 바꾼 때를 적어 지난 몫을 곧바로 돌지 않는다(한 목록 5-1, 5-2)', async t => {
+  const clock = { t: at(8, 30) };
+  const b = bridges(clock);
+  // 첫 판에서 9시로 저장된 계정: 옮길지 묻는 중이고, 9시가 한 시간 안이라 어제 9시 몫을 돌지 않는다
+  const h = harness(t, { options: b.options, seed: { ...doneFirstrun, [TODAY_SCHEDULE_KEY + ACCOUNT]: JSON.stringify({ v: 1, on: true, time: '09:00', since: NOW - 3 * D }) }, clock });
+  await enter(h);
+  assert.equal(h.room().today.phase, 'idle');
+  assert.equal(h.face.handle('settings-toggle'), true);
+  await settle();
+  assert.equal(saveTime(h, '09:00'), true);
+  await settle(6);
+  assert.deepEqual(picks(h), [2, true, '09:00', true, false, null], '같은 시각을 저장하면 고른 것으로만 적는다');
+  // 10시에 이미 지난 9시 30분으로 바꾼다. 바꾼 때를 적어 오늘 9시 30분 몫을 곧바로 돌지 않는다
+  h.clock.t = at(10);
+  assert.equal(saveTime(h, '09:30'), true);
+  await settle(6);
+  assert.deepEqual(picks(h), [2, true, '09:30', true, false, at(10)]);
+  h.fireMinute();
+  await settle(24);
+  assert.equal(h.room().today.phase, 'idle', '바꾸자마자 지난 몫을 돌지 않는다');
+  assert.ok(!b.calls.includes('audit.run:all'));
+});
+
+test('꺼 둔 매일 점검을 낮에 다시 켜면 켠 때를 적어 어젯밤 몫을 곧바로 돌지 않는다(한 목록 5-2, Fable 설계 검토)', async t => {
+  const clock = { t: at(10) };
+  const b = bridges(clock);
+  const h = harness(t, { options: b.options, seed: { ...doneFirstrun, ...seenSched({ on: false, picked: true }) }, clock });
+  await enter(h);
+  assert.equal(h.face.handle('settings-toggle'), true);
+  await settle();
+  assert.equal(toggleToday(h), true);
+  await settle(6);
+  assert.deepEqual(picks(h), [2, true, '23:00', true, false, at(10)]);
+  h.fireMinute();
+  await settle(24);
+  assert.equal(h.room().today.phase, 'idle', '어젯밤 11시 몫은 켜기 전의 몫이다');
+  assert.equal(h.room().today.foot.line, '매일 밤 11시에 저절로 점검합니다.');
+});
+
 test('「시각 바꾸기」는 설정 곁방을 열고 오늘 점검 줄을 펼친다', async t => {
   const clock = { t: at(8, 30) };
   const b = bridges(clock);
   const h = harness(t, { options: b.options, clock });
   await enter(h);
-  const run = h.room().today.sched.run;
-  assert.equal(h.face.handle('today-run', run), true);
+  assert.equal(h.face.handle('today-list', { act: 'c', id: 'time' }), true);
   await settle();
   const last = h.view.last();
   assert.equal(last.aside, 'settings');

@@ -52,8 +52,10 @@ test('ink reads on the yellow, the dim ink reads on the glass card and the yello
 });
 
 test('the space fan turns the lobby off, so its light-on-dark list never sits on the yellow', () => {
-  assert.ok(view.includes("ui !== 'app' || stageEl.dataset.fan === '1' ? '' : 'todo' in stageEl.dataset ? 'todo' : ('oneclick' in stageEl.dataset || 'custom' in stageEl.dataset || 'design' in stageEl.dataset) && theme === 'light' ? 'oneclick' : ''"), 'the one-click cockpit, the 커스텀 list (12-07) and the 디자인실 rooms (12-08) take the lobby ground only in the light theme (dark sits right on the Solio black, 12-06 최종), and the fan still turns it off');
+  assert.ok(view.includes("ui !== 'app' || stageEl.dataset.fan === '1' || 'community' in stageEl.dataset ? '' : 'todo' in stageEl.dataset ? 'todo' : ('oneclick' in stageEl.dataset || 'more' in stageEl.dataset || 'custom' in stageEl.dataset || 'design' in stageEl.dataset || 'bizplan' in stageEl.dataset) && theme === 'light' ? 'oneclick' : ''"), '오늘, 더 보기(12-15 한 목록), the 커스텀 list (12-07) and the 내 가게 rooms (12-08) take the lobby ground only in the light theme (dark sits right on the Solio black, 12-06 최종), and the fan and the always-black 커뮤니티 room still turn it off');
   assert.match(view, /else if \('fan' in stageEl\.dataset\) delete stageEl\.dataset\.fan;\r?\n\s*syncLobby\(\);/);
+  // 커뮤니티 방은 어느 테마에서나 검정이다. 열고 닫을 때마다 로비를 다시 맞춰야 머리의 글과 구가 검정 위의 밝은 글로 바뀐다
+  assert.ok(view.includes("if (open !== ('community' in stageEl.dataset)) { if (open) stageEl.dataset.community = '1'; else delete stageEl.dataset.community; syncLobby(); }"));
 });
 
 test('the lobby is only the sign-in ask and an open queue card, and the canvas paints the same light or dark ground as the CSS (12-06)', () => {

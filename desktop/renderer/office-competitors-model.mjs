@@ -306,12 +306,14 @@ export function competitorsTodoItems(snap, now = Date.now()) {
   if (!snap || snap.ok === false || typeof snap.departmentId !== 'string' || !snap.departmentId) return [];
   const dept = snap.departmentId, base = COMPETITORS_FEATURE + ':' + dept + ':';
   const open = label => ({ id: 'open', label, kind: 'go', run: { prog: 'office', office: { act: 'feature-open', key: 'd:' + dept, arg: COMPETITORS_FEATURE } } });
-  if (snap.broken) return [{ key: base + 'broken', src: COMPETITORS_FEATURE, where: '경쟁사', since: null, say: '경쟁사 목록 파일을 읽지 못했습니다.', then: '경쟁사 화면에서 확인해 주세요.', acts: [open('경쟁사에서 보기')] }];
+  if (snap.broken) return [{ key: base + 'broken', src: COMPETITORS_FEATURE, where: '경쟁사', since: null, say: '경쟁사 목록 파일을 읽지 못했습니다.', then: '경쟁사 화면에서 확인해 주세요.',
+    todo: '경쟁사 목록 파일 확인하기', todoLine: '목록 파일을 읽지 못했습니다. 경쟁사 화면에서 확인해 주세요.', acts: [open('경쟁사에서 보기')] }];
   const r = snap.read, ref = Array.isArray(snap.reads) ? snap.reads[0] : null;
   const unseen = Array.isArray(snap.state?.unseen) && snap.state.unseen.length > 0;
   if (!r || !ref || !unseen || !Array.isArray(r.changes) || !r.changes.length) return [];
   const at = Date.parse(r.readAt), n = r.changes.length;
   return [{ key: base + 'read:' + ref, src: COMPETITORS_FEATURE, where: '경쟁사', since: Number.isFinite(at) && at <= now ? at : null,
     say: n === 1 ? changeSentence(r.changes[0], snap.list, false) : '경쟁 가게에서 바뀐 것이 ' + count(n) + ' 있습니다.',
-    then: '바뀐 값을 보고 대응을 마케팅부에 맡길 수 있습니다.', acts: [open('경쟁사에서 보기'), { id: 'done', label: '봤어요', kind: 'mark' }] }];
+    then: '바뀐 값을 보고 대응을 마케팅부에 맡길 수 있습니다.',
+    todo: '경쟁 가게에서 바뀐 것 확인하기', todoLine: (n === 1 ? changeSentence(r.changes[0], snap.list, false) : '지난번에 읽은 뒤로 바뀐 것이 ' + (counts[n] ?? n + '개') + ' 있습니다.') + ' 대응은 마케팅부에 맡길 수 있습니다.', acts: [open('경쟁사에서 보기'), { id: 'done', label: '봤어요', kind: 'mark' }] }];
 }

@@ -297,24 +297,24 @@ test('both sheets keep a 1px left line instead of a shadow, and their rows settl
   assert.equal(bareRules(todayCss).filter(r => /td-sheet-row/.test(r.body) && !r.sel.includes('[data-sheet-enter="1"]')).length, 0);
 });
 
-test('the face view answers a finished sweep once with the done sound and a cancellable gaze, and opens the sub bar and 더 보기 sheet with the same quiet entry', () => {
+test('the face view answers a finished sweep once with the done sound and a cancellable gaze, and opens the sub bar and 더 보기 with the same quiet entry', () => {
   const src = fs.readFileSync(new URL('../renderer/orb-face-view.mjs', import.meta.url), 'utf8').replace(/\r\n/g, '\n');
-  assert.ok(src.includes('ocView.setSweepDone(({ warnCount }) => handleTodaySweepDone(warnCount));'));
+  // 한 목록(2026-12-15): 오늘이 앞에 있는 동안 돌던 장면이 멎은 장면으로 바뀌는 한 번만 답한다. 오늘을 떠났다 오면 다시 센다
+  assert.ok(src.includes("if (sc && listPhase === 'running' && sc.phase === 'idle') handleTodaySweepDone(sc.count);\n    listPhase = sc ? sc.phase : '';"));
   const fn = /function handleTodaySweepDone\(warnCount\) \{([\s\S]*?)\n  \}\n/.exec(src)?.[1] || '';
   assert.ok(fn.includes("if (disposed || scene?.layer !== 'app' || scene?.mode !== 'app' || lastAside || fanShown()) return;"));
   assert.ok(fn.indexOf('sound.done?.()') < fn.indexOf('if (reduced()) return;'), 'the sound follows its own setting; only the gaze follows reduced motion');
-  assert.ok(fn.includes("root.querySelector?.('.room-today .p-item.first .p-btns button')"));
+  assert.ok(fn.includes('root.querySelector?.(LIST_GO)') && src.includes("const LIST_GO = '.room-list .btn.go, .room-list .f-go.go';"), 'the gaze goes to the one yellow button');
   assert.ok(fn.includes('gen === motionGen') && fn.includes('gazeTimers'), 'timers live with the arrival gaze so pointer, move, dive, settle and dispose clear them');
   // 방을 옮기면 바로 거둔다
   assert.match(src, /if \(prog !== lastProg\) \{\s*\/\/[^\n]*\n\s*cancelSweepGaze\(\);/);
   // 하위 탭 줄은 숨었다가 설 때만, 움직임을 줄이지 않았을 때만 enter를 단다
   assert.ok(src.includes("if (wasHidden) {\n      subnavEl.classList.remove('enter');\n      if (!reduced()) { void subnavEl.offsetWidth; subnavEl.classList.add('enter'); }"));
-  // 더 보기 시트도 같은 원근과 줄 차례를 쓰고, 닫으면 표시를 지운다
-  assert.ok(src.includes("moreEl.animate?.([{ opacity: 0, transform: 'translateX(14px) scale(.992)' }, { opacity: 1, transform: 'none' }], { duration: 260, easing: 'cubic-bezier(.22,1,.36,1)' })"));
-  assert.ok(src.includes("moreEl.dataset.sheetEnter = '1';") && src.includes('if (!open) clearMoreEnter();'));
-  // 거둘 때도 0.36초 타이머와 표시를 바로 지운다(카본 검수 A1)
+  // 더 보기는 시트가 아니라 제 방이다(한 목록 4-3). 다른 방과 같은 들어오는 움직임(.room.enter)을 쓴다
+  assert.ok(src.includes("prog === 'more' ? moreRoom"));
+  assert.doesNotMatch(src, /moreEl\b|sheetEnter/);
   const disposeFn = /\n    dispose\(\) \{([\s\S]*?)\n    \},?\n/.exec(src)?.[1] || '';
-  assert.match(disposeFn, /clearArriveFx\(\);\s*clearMoreEnter\(\);/, 'dispose clears the more-sheet entry timer and data-sheet-enter');
+  assert.match(disposeFn, /clearArriveFx\(\);/, 'dispose clears the gaze timers');
 });
 
 test('Ctrl K palette opens on the same 1px grain: per-property translate and scale with opacity, only under data-cmdk-enter, off when motion is reduced, and the face passes reduced (2026-12-15)', () => {

@@ -1,13 +1,10 @@
-// 솔리오 「오늘」 첫 화면의 순수 장면(renderer/solio-today-oneclick.mjs)과 다섯 자리 표(renderer/solio-places.mjs).
-// docs/SHIFT/솔리오_메뉴정리_구현설계_20261213.md 3절 · 4절. 자료는 모두 합성이다.
+// 솔리오 「오늘」의 옛 첫 화면 장면(renderer/solio-today-oneclick.mjs). docs/SHIFT/솔리오_메뉴정리_구현설계_20261213.md 3절. 자료는 모두 합성이다.
+// 화면에는 한 목록(solio-today-list.mjs)이 선다. 묶음, 도는 차례, 단추 글은 한 목록도 쓰고, 장면 짓기는 한 목록 판 2에서 걷는다. 자리 시험은 solio-places.test.mjs에 있다.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   TODAY_GROUPS, TODAY_CHECKUP_STEPS, TODAY_PICK_ORDER, TODAY_CTA, buildTodayOneclick, countWords, dateWords, openLabel, todayOfficeSteps, valueWords, nameWord,
 } from '../renderer/solio-today-oneclick.mjs';
-import {
-  PLACE_LABEL, SETUP_ROOMS, SETUP_DROPPED, placeKey, placeOf, placeBar, moreItems, moreLabel, fanPlaces, AXIS_ALIAS,
-} from '../renderer/solio-places.mjs';
 import { buildOneclickCockpit, buildOfficeCockpit } from '../renderer/solio-oneclick-hub.mjs';
 
 const NOW = Date.UTC(2026, 11, 13, 3, 0, 0);
@@ -172,18 +169,18 @@ test('직접 챙길 것: 손님이 기다리는 차례로 셋까지, 단추 글�
 test('수와 단위는 한국어로 읽히게 붙이고, 이름과 판정의 겹친 낱말은 한 번만 쓴다', () => {
   assert.deepEqual([valueWords('3', '건'), valueWords('12', '% Codex 남음'), valueWords('6', 'GB 여유'), valueWords('2', '개 폴더'), valueWords('5/6', '곳 정상'), valueWords('0.4.97', '현재 판'), valueWords('12', 'Claude 크레딧'), valueWords('7', ''), valueWords('', '건')],
     ['3건', '12% Codex 남음', '6GB 여유', '2개 폴더', '5/6곳 정상', '0.4.97 현재 판', '12 Claude 크레딧', '7', '']);
-  assert.deepEqual([nameWord('사업계획서와 조사', '조사 전'), nameWord('AI 도구 연결', '재로그인'), nameWord('앱 새 판', '최신'), nameWord('일감과 문의', ''), nameWord('내 사이트', '사이트')],
-    ['사업계획서와 조사 전', 'AI 도구 연결 재로그인', '앱 새 판 최신', '일감과 문의', '내 사이트']);
+  assert.deepEqual([nameWord('내 가게 정보와 조사', '조사 전'), nameWord('AI 도구 연결', '재로그인'), nameWord('앱 새 판', '최신'), nameWord('일감과 문의', ''), nameWord('내 사이트', '사이트')],
+    ['내 가게 정보와 조사 전', 'AI 도구 연결 재로그인', '앱 새 판 최신', '일감과 문의', '내 사이트']);
   // 끝난 뒤 묶음 한 줄에서도 겹치지 않는다
   const sc = buildTodayOneclick({ checkup: checkup(allOk(CK, r => ran(r))), office: office([ran(row('todo', 'ok')), ran(row('site', 'ok')), { ...ran(row('biz', 'idle')), word: '조사 전' }]), run: { stage: 'done', officeStarted: true, doneAt: NOW }, now: NOW });
-  assert.match(sc.groups.find(g => g.key === 'biz').line, /사업계획서와 조사 전$/);
+  assert.match(sc.groups.find(g => g.key === 'biz').line, /내 가게 정보와 조사 전$/);
 });
 
 test('단추 글 표(설계 3-2절)', () => {
   const cases = [
     [{ kind: 'aside', key: 'pc' }, 'PC 진단 보기'], [{ kind: 'room', key: 'backup' }, '백업 열기'], [{ kind: 'room', key: 'subs' }, '구독 보기'],
     [{ kind: 'room', key: 'workflows', tab: 'map' }, '협업 흐름 보기'], [{ kind: 'room', key: 'todo' }, '일감 보기'], [{ kind: 'room', key: 'health' }, 'SNS 상태 보기'],
-    [{ kind: 'room', key: 'visits' }, '사이트 보기'], [{ kind: 'room', key: 'rsi' }, '시스템 건강 보기'], [{ kind: 'room', key: 'bizplan' }, '사업계획서 열기'],
+    [{ kind: 'room', key: 'visits' }, '사이트 보기'], [{ kind: 'room', key: 'rsi' }, '시스템 건강 보기'], [{ kind: 'room', key: 'bizplan' }, 'AI 심사 열기'],
     [{ kind: 'office-feature', feature: 'contests', deptId: 'd' }, '조사 결과 보기'], [{ kind: 'office-feature', feature: 'auto-reply', deptId: 'd' }, '답장 초안 보기'],
     [{ kind: 'aside', key: 'settings', focus: 'update' }, '새 판 보기'], [{ kind: 'room', key: 'unknown' }, '자세히 보기'], [null, ''],
   ];
@@ -248,54 +245,6 @@ test('일감 없이 답장 초안만 남았으면 오늘의 일감 줄은 초안
   assert.equal(sc.picks[0].open.strict, true);
 });
 
-test('다섯 자리: 옛 열쇠 별칭과 지금 자리', () => {
-  assert.deepEqual(['office-oneclick', 'office-axis', 'custom', 'design-studio', 'design-pack', 'oneclick', 'pc', 'bizplan'].map(placeKey),
-    ['oneclick', 'oneclick', 'oneclick', 'design-canon', 'design-canon', 'oneclick', 'pc', 'bizplan']);
-  assert.deepEqual([...SETUP_DROPPED], ['design-studio', 'design-pack']);
-  assert.deepEqual(AXIS_ALIAS, { oneclick: 'oneclick', office: 'oneclick', custom: 'oneclick', design: 'design', work: 'todo', todo: 'todo' });
-  assert.deepEqual(placeOf({ prog: 'oneclick' }), { place: 'oneclick', room: null });
-  assert.deepEqual(placeOf({ prog: 'office-oneclick' }), { place: 'oneclick', room: null });
-  assert.deepEqual(placeOf({ prog: 'subs', todoOpen: true }), { place: 'oneclick', room: 'todo' });
-  assert.deepEqual(placeOf({ prog: 'oneclick', aside: 'pc' }), { place: 'oneclick', room: 'pc' });
-  assert.deepEqual(placeOf({ prog: 'oneclick', aside: 'manage' }), { place: 'oneclick', room: 'subs' });
-  assert.deepEqual(placeOf({ prog: 'design-brand', aside: 'settings' }), { place: 'more', room: 'settings' });
-  assert.deepEqual(placeOf({ prog: 'design-brand' }), { place: 'setup', room: 'design-brand' });
-  assert.deepEqual(placeOf({ prog: 'design-studio' }), { place: 'setup', room: 'design-canon' });
-  assert.deepEqual(placeOf({ prog: 'bizplan' }), { place: 'bizplan', room: null });
-  assert.deepEqual(placeOf({ prog: 'health' }), { place: 'oneclick', room: 'health' });
-});
-
-test('머리 아래 한 줄: 오늘에서는 없고, 다른 곳에서는 「‹ 오늘」이 맨 앞에 선다', () => {
-  assert.equal(placeBar({ place: 'oneclick', room: null }), null);
-  const setup = placeBar({ place: 'setup', room: 'design-refs', can: { motif: true, export: false } });
-  assert.equal(setup.back.label, '오늘');
-  assert.deepEqual(setup.items.map(i => [i.key, i.label, i.kind]), [
-    ['design-canon', '사업계획서 정본', 'room'], ['design-brand', '브랜드 키트', 'room'], ['design-refs', '참고 디자인', 'room'], ['design-mcp', '외부 도구 연결', 'room'], ['motif', '내 모티프', 'window']]);
-  assert.equal(setup.on, 'design-refs');
-  assert.equal(placeBar({ place: 'setup', room: 'design-canon', can: { motif: true, export: true } }).items.length, 6);
-  assert.equal(placeBar({ place: 'setup', room: 'design-canon' }).items.length, SETUP_ROOMS.length);
-  assert.deepEqual(placeBar({ place: 'bizplan' }), { axis: 'bizplan', back: { label: '오늘' }, here: '사업계획서', items: [], on: null });
-  assert.deepEqual(placeBar({ place: 'oneclick', room: 'todo' }), { axis: 'detail', back: { label: '오늘' }, here: '일감 확인', items: [], on: null });
-  assert.equal(placeBar({ place: 'oneclick', room: 'visits' }).here, '방문자와 사이트');
-});
-
-test('더 보기 시트의 줄과 새 알림 수', () => {
-  assert.deepEqual(moreItems().map(i => i.key), ['inbox', 'settings']);
-  const all = moreItems({ books: true, community: true, calm: true, account: true, inboxCount: 2 });
-  assert.deepEqual(all.map(i => [i.key, i.label]), [['inbox', '알림'], ['books', 'SYNK 서재'], ['community', '커뮤니티'], ['calm', 'SYNK Calm'], ['settings', '설정'], ['account', '내 계정']]);
-  assert.equal(all[0].line, '새 알림 2건');
-  assert.equal(all[0].count, 2);
-  assert.equal(moreLabel(2), '더 보기, 새 알림 2건');
-  assert.equal(moreLabel(0), '더 보기');
-  for (const s of strings(all)) { assert.doesNotMatch(s, BANNED, s); }
-});
-
-test('「SOLIO ⌄」 펼침의 방 목록과 지금 자리', () => {
-  assert.deepEqual(fanPlaces({ place: 'oneclick', warns: 2 }).map(f => [f.key, f.label, f.desc, f.current]), [
-    ['oneclick', '오늘', '챙길 일 2건', true], ['setup', '내 AI 세팅', '사업계획서 정본과 브랜드', false], ['bizplan', '사업계획서', 'AI 심사와 고칠 곳', false]]);
-  assert.deepEqual(fanPlaces({ place: 'setup', shortform: true }).map(f => [f.key, f.current]), [['oneclick', false], ['setup', true], ['shortform', false], ['bizplan', false]]);
-  assert.equal(PLACE_LABEL.more, '더 보기');
-});
 test('매일 점검 한 줄: 넘겨받은 줄만 서고 도는 동안 숨으며, 그 줄이 마지막 점검을 말할 때만 오른쪽 줄을 비운다(2단계 2절)', () => {
   const rows = allOk(CK, r => ran(r));
   const run = { stage: 'done', officeStarted: true, doneAt: NOW - 60_000 };

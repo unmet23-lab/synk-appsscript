@@ -746,18 +746,24 @@ export function bizplanHumanItems(view) {
     const say = n.fix && !n.canReplace ? `사업계획서의 「${name}」 문장은 ${editIn} 직접 고쳐야 합니다.`
       : n.kind === 'mismatch' ? `사업계획서의 「${name}」 숫자가 회사 자료와 다릅니다.` : `사업계획서의 「${name}」 문장은 근거를 직접 확인해 주세요.`;
     const then = n.fix && !n.canReplace ? `고친 문장: ${clipText(n.fix, 80)}`
-      : n.kind === 'mismatch' ? (n.evidence ? `「${clipText(n.quote, 40)}」 — 자료에는 ${clipText(n.evidence, 50)}` : clipText(n.why, 90))
-      : `「${clipText(n.quote, 40)}」 — 근거가 있으면 그대로 두고, 없으면 고쳐 주세요.`;
-    out.push({ k: n.key, kind: n.kind, name, label: where ? `${where} 장의 문장` : `「${name}」 문장`, say, then, quote: n.quote || '', why: n.why || '', edit: !!(n.fix && !n.canReplace), fix: n.fix || '' });
+      : n.kind === 'mismatch' ? (n.evidence ? `계획서에는 「${clipText(n.quote, 40)}」, 자료에는 「${clipText(n.evidence, 50)}」라고 되어 있습니다.` : clipText(n.why, 90))
+      : `「${clipText(n.quote, 40)}」라고 적혀 있습니다. 근거가 있으면 그대로 두고, 없으면 고쳐 주세요.`;
+    // 오늘 한 목록의 제목과 둘째 줄(solio-queue.mjs의 todo, todoLine과 같은 약속)
+    const [todo, todoLine] = n.fix && !n.canReplace ? [`사업계획서 「${name}」 문장 고치기`, `${editIn} 직접 고쳐야 합니다. 고친 문장: ${clipText(n.fix, 80)}`]
+      : n.kind === 'mismatch' ? [`사업계획서 「${name}」 숫자 확인하기`, '회사 자료와 다릅니다. ' + (n.evidence ? `자료에는 「${clipText(n.evidence, 50)}」라고 되어 있습니다.` : clipText(n.why, 90))]
+      : [`사업계획서 「${name}」 문장 근거 확인하기`, `근거가 있으면 그대로 두고, 없으면 고쳐 주세요. 「${clipText(n.quote, 40)}」`];
+    out.push({ k: n.key, kind: n.kind, name, todo, todoLine, label: where ? `${where} 장의 문장` : `「${name}」 문장`, say, then, quote: n.quote || '', why: n.why || '', edit: !!(n.fix && !n.canReplace), fix: n.fix || '' });
   }
   for (const it of read.items || []) {
     if (!it.thin || drafts[it.item]) continue;
     const asks = Array.isArray(it.asks) ? it.asks.length : 0;
+    const then = `${clipText(it.why, 80)} 계획서에 직접 보태 주세요.`.trim();
     out.push({ k: 'i:' + it.item, kind: 'thin', name: it.item, label: `${it.item} 항목`, say: `사업계획서의 「${it.item}」 항목이 빈약합니다.`,
-      then: `${clipText(it.why, 80)} 계획서에 직접 보태 주세요.`.trim(), quote: '', why: it.why || '', asks });
+      then, todo: `사업계획서 「${it.item}」 항목 보태기`, todoLine: then, quote: '', why: it.why || '', asks });
   }
   for (const e of Array.isArray(read.empty) ? read.empty : []) {
-    out.push({ k: 'e:' + e.chapter, kind: 'empty', name: e.name, label: `${e.name} 장`, say: `사업계획서의 「${e.name}」 장이 비어 있습니다.`, then: '직접 써 넣어야 심사위원이 이 장을 읽습니다.', quote: '', why: '' });
+    out.push({ k: 'e:' + e.chapter, kind: 'empty', name: e.name, label: `${e.name} 장`, say: `사업계획서의 「${e.name}」 장이 비어 있습니다.`, then: '직접 써 넣어야 심사위원이 이 장을 읽습니다.',
+      todo: `사업계획서 「${e.name}」 장 쓰기`, todoLine: '이 장이 비어 있습니다. 직접 써 넣어야 심사위원이 읽습니다.', quote: '', why: '' });
   }
   return out;
 }
@@ -797,7 +803,7 @@ export function bizplanOneClick(view, { free = null, marks = 3 } = {}) {
       line: `고친 문장 ${live.length}곳을 넣어 새 ${kindWord}파일을 원본 옆에 만듭니다. 원본은 그대로 둡니다.`,
       detail: parts.length ? `${parts.join(', ')} 바꿉니다.${uns ? ' 사실이면 미리 보기에서 그대로 둘 수 있습니다.' : ''}` : '',
     } : null,
-    human, todo: human.length ? { line: `직접 정할 것 ${eunneun(countWord(human.length))} 솔리오 첫 화면의 할 일 카드에 올렸습니다.`,
+    human, todo: human.length ? { line: `직접 정할 것 ${eunneun(countWord(human.length))} 오늘 할 일에 올렸습니다.`,
       names: names.slice(0, 4).join(', ') + (names.length > 4 ? ` 외 ${names.length - 4}곳` : '') + '. 사람이 정해야 해서 추천대로 바꾸지 않았습니다.' } : null,
     rows: board.rows.map(r => ({ crit: r.crit, weak: r.crit === board.weak, cells: r.cells.map(c => c.mark || ''), why: worstWhy(r) })),
     cols: board.ok.map(j => judgeOf(j.id)?.eye || j.name || j.id),
@@ -814,9 +820,9 @@ export function bizplanTodoItems(snap, now = Date.now()) {
   const since = Number.isFinite(read.at) && read.at <= now ? read.at : null;
   return bizplanHumanItems(view).map(h => ({
     key: 'bizplan:' + read.id + ':' + h.k, src: 'bizplan', where: '사업계획서', since,
-    say: h.say, then: h.then,
+    say: h.say, then: h.then, todo: h.todo, todoLine: h.todoLine,
     // 끝내는 길: 계획서에서 직접 고치거나 보탠 뒤, 또는 근거를 확인한 뒤 손님이 누른다. 누른 줄은 이 PC에 적혀 줄에서 빠진다(검수 F5)
-    acts: [{ id: 'open', label: '사업계획서에서 보기', kind: 'go', run: { bizplan: { open: h.k } } },
+    acts: [{ id: 'open', label: 'AI 심사에서 보기', kind: 'go', run: { bizplan: { open: h.k } } },
       { id: 'done', label: h.kind === 'thin' || h.kind === 'empty' ? '채웠어요' : h.edit ? '고쳤어요' : '확인했어요', kind: 'mark' }],
   }));
 }

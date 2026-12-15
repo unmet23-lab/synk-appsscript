@@ -40,6 +40,15 @@ const inspectFull=()=>inspectClean?({
 });
 const inspectView=()=>{const f=inspectFull(),c=inspectChecked||{aiRuntime:null,pcHygiene:null};
   return {ok:true,aiRuntime:c.aiRuntime?f.aiRuntime:{status:'idle',tools:[]},pcHygiene:c.pcHygiene?f.pcHygiene:{secrets:{status:'idle',reposChecked:0,failedRepos:0,riskCount:0,items:[]},aiCaches:null},running:[],checkedAt:{aiRuntime:c.aiRuntime,pcHygiene:c.pcHygiene}};};
+// PC 보안과 시작 앱 진단(pc-audit-desktop.cjs)의 합성 판. 본체처럼 결과를 메모리에만 두어 새로 뜬 창에서는 비어 있고, run을 불러야 찬다.
+// 보안 여섯 항목과 시작 앱이 모두 괜찮은 PC다. configure({audit:'warn'})이면 방화벽이 꺼진 PC다
+const auditListeners=new Set();let auditAt=null,auditWarn=false;
+const auditView=()=>({ok:true,platform:'win32',security:auditAt?{checks:[['firewall','방화벽','자주 쓰는 네트워크에서 켜져 있습니다.'],['encryption','디스크 암호화','이 PC의 드라이브를 암호화합니다.'],['updates','보안 업데이트','기다리는 업데이트가 없습니다.'],
+    ['ports','연결을 기다리는 프로그램','다른 기기에 열린 프로그램이 없습니다.'],['screenLock','화면 잠금','자리를 비우면 잠깁니다.'],['sleep','자동 절전','쓰지 않으면 절전으로 바뀝니다.']]
+    .map(([id,title,message])=>auditWarn&&id==='firewall'?{id,title,status:'risk',message:'방화벽이 꺼져 있습니다.'}:{id,title,status:'ok',message})}:null,
+  startup:auditAt?{sources:[{id:'run-user',status:'ok'},{id:'folder-user',status:'ok'},{id:'logon-tasks',status:'ok'}],
+    items:[{id:'s1',name:'Microsoft OneDrive',publisher:'Microsoft Corporation',location:'Windows 시작 앱',status:'ok',signature:'verified',impact:'medium',enabled:true,protected:false,pathState:'present',reason:null}]}:null,
+  report:null,checkedAt:{security:auditAt,startup:auditAt},running:[]});
 const siteSeed=()=>[{id:'u-shop0001',url:'https://shop.example.com/',label:'쇼핑몰',result:null,ok:{status:'ok',reason:null,http:200,ms:180,sslDaysLeft:80}},
   {id:'u-old00002',url:'https://old.example.com/',label:'예전 소개 페이지',result:null,ok:{status:'error',reason:'SSL_EXPIRED',reasonText:'인증서 만료',http:null,ms:null,sslDaysLeft:null}}];
 let siteItems=siteSeed(),siteChecked=null,siteSeq=1;
@@ -90,6 +99,11 @@ let officeMailTestWait=null;
 let office=null;const officeListeners=new Set(),officeSeen={};let officeSeq=0;
 // 솔리오 정본 자동 수집기 판(main.cjs synk:solio-collect-*, 메뉴 정리 2단계 3-7절). configure({collect})로 주지 않으면 이 판에는 수집기가 없다(NOT_AVAILABLE, 부름도 적지 않는다)
 let collect=null;
+// 솔리오 「사업 점검」 판(main.cjs synk:solio-ops-*). configure({ops})로 주지 않으면 이 판에는 없다(NOT_AVAILABLE, 부름도 적지 않는다).
+// 오늘 목록의 원천이다(오늘 한 목록 설계 3-3 ③). 고르기는 본체처럼 처리한 카드를 빼고 판 번호(revision)를 올린다. opsFail이 켜져 있으면 읽기가 실패한다
+let opsFail=false;
+let ops=null;const opsView=message=>({ok:true,data:{...JSON.parse(JSON.stringify(ops)),message:message||''}});
+const opsNext=()=>{ops.revision=(parseInt(ops.revision.slice(-6),16)+1).toString(16).padStart(24,'0');};
 // configure({canonEmpty:true})이면 사업계획서 정본에 채운 칸이 없고 읽어 둔 사업계획서도 없는 판이다(오늘의 처음 한 번 「정본 채우기」)
 let canonEmptyMode=false;
 const officeEmit=()=>setTimeout(()=>{for(const fn of officeListeners){try{fn();}catch{}}},0);
@@ -185,6 +199,13 @@ contextBridge.exposeInMainWorld('synkDesktop',Object.freeze({
   openEstimate:async()=>{calls.push('openEstimate');return {ok:true};},
   // SYNK Calm 창 다리(main.cjs openCalm)는 --orb-qa-calm으로 연 창에만 둔다. 커스텀 목록 「휴식」과 Ctrl+K가 이 다리를 부르는지 본다
   ...(process.argv.includes('--orb-qa-calm') ? {openCalm:async()=>{calls.push('openCalm');return {ok:true};}} : {}),
+  // PC 보안과 시작 앱 진단 다리(preload.cjs pcAudit)는 --orb-qa-audit로 연 창에만 둔다. 다른 흐름은 다리가 없는 PC를 본다
+  ...(process.argv.includes('--orb-qa-audit') ? {pcAudit:Object.freeze({
+    snapshot:async()=>{calls.push('pc-audit-snapshot');return auth.signedIn===true?auditView():{ok:false,code:'SIGN_IN_REQUIRED'};},
+    run:async input=>{calls.push('pc-audit-run:'+(input?.scope||'all'));if(auth.signedIn!==true)return {ok:false,code:'SIGN_IN_REQUIRED'};await new Promise(r=>setTimeout(r,150));auditAt=Date.now();setTimeout(()=>tell(auditListeners,{type:'changed'}),0);return auditView();},
+    openSetting:async key=>{calls.push('pc-audit-setting:'+key);return {ok:true};},
+    onChanged:fn=>{auditListeners.add(fn);return ()=>auditListeners.delete(fn);},
+  })} : {}),
   // 가게 숏폼 다리(main.cjs solioShortform)는 --orb-qa-shortform으로 연 창에만 둔다. 오늘 아래의 「가게 숏폼」 자리가 서고 그 창을 다녀오는지만 본다(메뉴 정리 1단계).
   // 자료가 없는 첫 등록 판이고, 만들기와 저장은 부르면 적고 거절한다. 실제 방의 흐름은 solio-shortform-browser-qa.cjs가 본다
   ...(process.argv.includes('--orb-qa-shortform') ? {solioShortform:Object.freeze({
@@ -491,6 +512,15 @@ contextBridge.exposeInMainWorld('synkDesktop',Object.freeze({
     refreshOffice:async input=>{calls.push('inspect-refresh:'+input?.target);return {ok:true,skipped:true,reason:'NOT_ALLOWED'};},
     onChanged:fn=>{inspectListeners.add(fn);return ()=>inspectListeners.delete(fn);},
   }),
+  solioOps:Object.freeze({
+    snapshot:async()=>{if(!ops)return {ok:false,code:'NOT_AVAILABLE'};calls.push('ops-snapshot');if(opsFail)return {ok:false,code:'READ_FAILED'};return auth.signedIn===true?opsView():{ok:false,code:'SIGN_IN_REQUIRED'};},
+    run:async input=>{if(!ops)return {ok:false,code:'NOT_AVAILABLE'};calls.push('ops-run:'+JSON.stringify({...input,revision:undefined}));if(auth.signedIn!==true)return {ok:false,code:'SIGN_IN_REQUIRED'};
+      if(input?.revision!==ops.revision)return {ok:false,code:'STALE'};
+      if(input.action==='choose'){const at=ops.cards.findIndex(c=>c.id===input.id&&(c.choices||[]).some(x=>x.id===input.choice));if(at<0)return {ok:false,code:'VALUE'};ops.cards.splice(at,1);opsNext();return opsView('처리 상태를 반영했습니다.');}
+      if(input.action==='export'){const c=ops.cards.find(x=>x.id===input.id&&x.canExport);if(!c)return {ok:false,code:'VALUE'};opsNext();return opsView('1건을 2026-12-15_가게_자료 폴더에 저장했습니다. 외부로 전송하지 않았습니다.');}
+      if(input.action==='connect'||input.action==='setup'){ops.source='솔리오 사업 자료';opsNext();return opsView('업무 폴더를 연결했습니다.');}
+      return opsView();},
+  }),
   siteProbe:Object.freeze({
     snapshot:async()=>{calls.push('site-snapshot');return auth.signedIn===true?siteView():{ok:false,code:'SIGN_IN_REQUIRED'};},
     add:async input=>{calls.push('site-add:'+input?.url);let u;try{u=new URL(input.url);}catch{return {ok:false,code:'VALUE'};}
@@ -503,7 +533,7 @@ contextBridge.exposeInMainWorld('synkDesktop',Object.freeze({
   solioCanon:Object.freeze({
     snapshot:async()=>{calls.push('canon-snapshot');return auth.signedIn===true?canonView():{ok:false,code:'SIGN_IN_REQUIRED'};},
     save:async input=>{calls.push('canon-save');if(auth.signedIn!==true)return {ok:false,code:'SIGN_IN_REQUIRED'};if(input?.expectedVersion!==canonDoc.version)return {ok:false,code:'VERSION_CONFLICT',...canonView()};
-      canonHistory=[{id:'h-qa-'+(canonDoc.version+1),version:canonDoc.version,at:Date.now(),sourceKind:'manual'},...canonHistory].slice(0,20);canonDoc={...JSON.parse(JSON.stringify(input.canon)),version:canonDoc.version+1};setTimeout(()=>tell(canonListeners,{type:'changed'}),0);return canonView();},
+      canonHistory=[{id:'h-qa-'+(canonDoc.version+1),version:canonDoc.version,at:Date.now(),sourceKind:'manual'},...canonHistory].slice(0,20);const given=JSON.parse(JSON.stringify(input.canon||{}));canonDoc={...canonDoc,...given,...Object.fromEntries(['identity','essence','audience','taste'].map(k=>[k,{...canonDoc[k],...(given[k]||{})}])),version:canonDoc.version+1};canonEmptyMode=false;setTimeout(()=>tell(canonListeners,{type:'changed'}),0);return canonView();},
     importBizplan:async input=>{calls.push('canon-import:'+input?.mode);return auth.signedIn===true?{...canonView(),importedFields:[]}:{ok:false,code:'SIGN_IN_REQUIRED'};},
     guideDraft:async()=>{calls.push('canon-guide');return {ok:true,suggestions:[{field:'essence.problem',value:'매일 쓰는 그릇을 고르기 어렵고 [확인 필요]'}],questions:['정기 구독 가격은 얼마인가요?'],providerUsed:'claude',usedByok:false};},
     strengthen:async input=>{calls.push('canon-strengthen:'+input?.section);return {ok:true,suggestions:[{field:'audience.customerPain',value:'작은 집에 어울리는 그릇을 찾기 어렵습니다'}],questions:[],summary:'',providerUsed:'claude',usedByok:false};},
@@ -546,9 +576,10 @@ contextBridge.exposeInMainWorld('__orbFixture',Object.freeze({
   wipes:()=>JSON.parse(JSON.stringify(wipes)),
   configure:value=>{
     if(value?.collect!==undefined)collect=value.collect?JSON.parse(JSON.stringify(value.collect)):null;
+    if(value?.opsFail!==undefined)opsFail=value.opsFail===true;if(value?.ops!==undefined)ops=value.ops?JSON.parse(JSON.stringify(value.ops)):null;
     if(value?.canonEmpty===true){canonEmptyMode=true;canonDoc={...canonBlank(),version:1};canonHistory=[];}
     if(value?.holdSubscriptionRead) heldSubscriptionRead=new Promise(resolve=>{releaseSubscriptionRead=resolve;});
-    if(value?.env)env={...env,...value.env};if(value?.assignment)assignment=value.assignment;if(value?.invite)inviteMode=value.invite;if(value?.subs!==undefined)subs=value.subs;if(value?.subsFail)subsFail=value.subsFail;if(value?.visits!==undefined)visits=value.visits;if(value?.backup!==undefined)backup=value.backup;if(value?.health!==undefined)health=value.health;if(value?.rsi!==undefined)rsi=value.rsi;if(value?.office!==undefined)office=value.office;if(value?.bizplan!==undefined)bizplan=value.bizplan;if(value?.tokens)tokens=value.tokens;if(value?.inspect==='clean')inspectClean=true;if(value?.site==='ok')siteItems=siteSeed().filter(i=>i.ok.status==='ok');configured();},
+    if(value?.env)env={...env,...value.env};if(value?.assignment)assignment=value.assignment;if(value?.invite)inviteMode=value.invite;if(value?.subs!==undefined)subs=value.subs;if(value?.subsFail)subsFail=value.subsFail;if(value?.visits!==undefined)visits=value.visits;if(value?.backup!==undefined)backup=value.backup;if(value?.health!==undefined)health=value.health;if(value?.rsi!==undefined)rsi=value.rsi;if(value?.office!==undefined)office=value.office;if(value?.bizplan!==undefined)bizplan=value.bizplan;if(value?.tokens)tokens=value.tokens;if(value?.inspect==='clean')inspectClean=true;if(value?.audit)auditWarn=value.audit==='warn';if(value?.site==='ok')siteItems=siteSeed().filter(i=>i.ok.status==='ok');configured();},
   // 피드백 · 문의의 다음 답들과 붙잡기. sends()는 보낸 값이다
   setFeedback:value=>{feedbackAnswers=Array.isArray(value?.answers)?value.answers:[];if(value?.hold){let release;const gate=new Promise(r=>{release=r;});feedbackHold={gate,release};}else{feedbackHold?.release();feedbackHold=null;}},
   feedbackSends:()=>JSON.parse(JSON.stringify(feedbackSends)),
@@ -596,7 +627,7 @@ contextBridge.exposeInMainWorld('__orbFixture',Object.freeze({
   setLogin:login=>{nextSubs(b=>{b.login=login||null;});emitSubs();},
   subs:()=>JSON.parse(JSON.stringify(subs)),
   // 점검실 · 사무실 원클릭: 사이트 목록과 본체 점검을 처음 판으로 되돌린다. siteItems()는 지금 등록한 주소다
-  resetOneclick:()=>{siteItems=siteSeed();siteChecked=null;inspectChecked=null;},
+  resetOneclick:()=>{siteItems=siteSeed();siteChecked=null;inspectChecked=null;auditAt=null;},
   siteItems:()=>siteItems.map(i=>({id:i.id,url:i.url,label:i.label,status:i.result?.status||null})),
   // 방문자 분석 요약의 답을 바꾼다(다음 읽기부터)
   setVisits:value=>{visits=value||null;},

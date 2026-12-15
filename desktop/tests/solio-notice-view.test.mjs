@@ -319,7 +319,7 @@ test('새로 읽기가 실패하면 공고를 지우고 방을 다시 열어도 
   assert.ok(m.result());
 });
 
-test('빈 서류 표제와 상품이 없는 저장 정본을 안내한다', async t => {
+test('빈 서류 표제와, 업종이나 상품이 없는 내 가게 정보를 안내한다', async t => {
   const m = await opened(t);
   m.enter('업종: 교육\n제출서류:\n사업자등록증');
   await m.press('compare');
@@ -330,7 +330,7 @@ test('빈 서류 표제와 상품이 없는 저장 정본을 안내한다', asyn
   m.state.changed();
   await settle();
   m.enter('업태: 교육');
-  assert.match(m.status(), /업종과 상품/);
+  assert.match(m.status(), /내 가게 정보에 업종이나 상품이 없어/);
   assert.ok(m.action('compare').disabled);
 });
 

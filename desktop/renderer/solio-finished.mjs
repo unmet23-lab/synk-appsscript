@@ -89,9 +89,9 @@ function subsDone(snap, now) {
   return [{ key: 'subs:read', at, where: '구독', say: `구독 계정 ${rows.length}개의 남은 양을 읽었습니다.`, more: next ? `${acct}이 가장 먼저 ${whenWords(next.at, now, { withTime: true })}에 초기화됩니다.` : '' }];
 }
 
-/* 「한 번에 처리」에서 사람이 끝낸 일(컨트롤러가 이 PC에 적은 기록) */
-function humanDone(fin, now) {
-  return (Array.isArray(fin) ? fin : []).filter(f => f && typeof f.say === 'string' && f.say.trim() && today(timeOf(f.at), now))
+/* 오늘에서 사람이 끝낸 일과 저절로 마친 매일 점검(컨트롤러가 이 PC에 적은 기록). 「알림함」은 officeDone처럼 지난 이레를 쓰려고 when을 준다 */
+export function humanDone(fin, now, when = today) {
+  return (Array.isArray(fin) ? fin : []).filter(f => f && typeof f.say === 'string' && f.say.trim() && when(timeOf(f.at), now))
     .map(f => ({ key: 'fin:' + f.key + ':' + f.at, at: timeOf(f.at), where: typeof f.where === 'string' ? (f.where === '사무실' ? 'AI 직원' : f.where) : '', say: f.say }));
 }
 

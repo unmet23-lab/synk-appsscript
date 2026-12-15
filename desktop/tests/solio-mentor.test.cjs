@@ -1502,7 +1502,7 @@ test('r2 GA8: 익명화 전에 60,000자로 자르지 않고 원문 전체를 �
 test('r2 GA9 · GA10 · CD5: 보내지 않는 것 문구와 사전 점검 안내(저장 결과 읽기 · 새 실행)', async () => {
   assert.equal(A.CONSENT_TEXT.notSent, '보내지 않는 것: 계획서 원본 파일, 별도로 놓은 회사 자료(매출 장부 등), 가림을 풀지 않은 회사 이름 · 대표 이름 · 연락처입니다. 본문에 직접 붙여 넣은 민감한 수치는 3단계 「더 가릴 말」에서 가려 주세요.');
   assert.equal(A.PRECHECK_READ_NOTICE, '이 PC에 이미 저장된 AI 심사 결과를 외부 전송 없이 다시 봅니다.');
-  assert.equal(A.PRECHECK_AI_NOTICE, '새 멘토 사전 점검은 계획서 본문만 SYNK 서버를 거쳐 Anthropic(Claude)으로 보내고, 함께 놓은 회사 자료는 보내지 않습니다(SYNK 서버는 저장하지 않습니다). 기존 사업계획서 방에서 회사 자료를 붙여 심사할 때는 별도로 목록 전체를 확인하고 동의받습니다.');
+  assert.equal(A.PRECHECK_AI_NOTICE, '새 멘토 사전 점검은 계획서 본문만 SYNK 서버를 거쳐 Anthropic(Claude)으로 보내고, 함께 놓은 회사 자료는 보내지 않습니다(SYNK 서버는 저장하지 않습니다). AI 심사에서 회사 자료를 붙여 심사할 때는 별도로 목록 전체를 확인하고 동의받습니다.');
   assert.equal(A.mentorPrecheck(VIEW).readNotice, A.PRECHECK_READ_NOTICE);
   const {createSolioMentorRoom} = await import('../renderer/solio-mentor-room.mjs');
   const room = createSolioMentorRoom({api: roomWith().api});

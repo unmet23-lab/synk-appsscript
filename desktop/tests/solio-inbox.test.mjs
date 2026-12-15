@@ -1,5 +1,5 @@
 // 솔리오 「알림함」(docs/디자인/솔리오_알림함_20261202/README.md, renderer/solio-inbox.mjs). 자료는 모두 합성이다.
-// 실제로 일어나는 일만 고르는지, 할 일과 오늘 끝난 일과 겹치지 않는지, 읽음과 기록(계정마다 이 PC), 컨트롤러가 여닫는 흐름을 본다.
+// 실제로 일어나는 일만 고르는지, 할 일과 겹치지 않는지, 읽음과 기록(계정마다 이 PC), 컨트롤러가 여닫는 흐름을 본다.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -109,7 +109,7 @@ test('「8% 남았습니다」 turns into 「다 썼습니다」 in the same wee
 
 test('the one-click plan: a finished review with its first sentence, a failed review kept after the notice is gone, and no line for refused files or a stopped review', () => {
   let r = run({ bizplan: biz({ view: { read: read(), scores, drafts: {} } }) });
-  assert.deepEqual(r.rows.map(x => [x.key, x.time, x.where, x.say, x.act.label]), [['biz:read-1', '09:34', '사업계획서', '「창업계획서.docx」 심사가 끝났습니다.', '사업계획서 보기']]);
+  assert.deepEqual(r.rows.map(x => [x.key, x.time, x.where, x.say, x.act.label]), [['biz:read-1', '09:34', '사업계획서', '「창업계획서.docx」 심사가 끝났습니다.', 'AI 심사 보기']]);
   assert.match(r.rows[0].more, /^✕가 나온 항목이 하나이고, 가장 약한 항목은 시장입니다\.$/);
   clean(r.rows);
   assert.deepEqual(run({ bizplan: biz({ busy: { at: NOW }, view: { read: read(), scores, drafts: {} } }) }).rows, [], '심사 중에는 아직 끝난 것이 아니다');
@@ -154,7 +154,7 @@ test('backup: a failed restore check, a silent schedule, a removed part and a ne
   assert.deepEqual([rows[0].time, rows[0].fresh, rows[0].act], ['08:12', false, { label: '할 일 보기', todo: 'backup:확인 필요' }], '카드가 서 있으면 그 카드로 가고 새 알림으로 세지 않는다');
 });
 
-test('office: failures with their own time, yesterday’s finished work, and never today’s finished work or a cancelled one', () => {
+test('office: failures with their own time and finished work from the day it ends, never a cancelled one', () => {
   const r = run({ office: office([
     task({ id: 'f1', status: 'failed', reason: 'PROVIDER', prompt: '주간 보고 쓰기', updatedAt: iso(2 * H) }),
     task({ id: 'q1', status: 'failed', reason: 'PROVIDER', canRetry: true, quoteSource: { subject: '촬영 견적', from: '한가람 <gaeram@example.com>' }, updatedAt: iso(3 * H) }),
@@ -163,16 +163,35 @@ test('office: failures with their own time, yesterday’s finished work, and nev
     task({ id: 'd2', prompt: '가격표 오타 찾기', provider: 'claude', departmentName: '개발부', answer: '두 곳을 고쳤습니다.', updatedAt: iso(20 * H) }),
     task({ id: 'old', prompt: '옛일', updatedAt: iso(9 * D) }),
   ]) }, { queue: ['task:f1:failed'] });
+  // 첫 화면 오른쪽의 「오늘 솔리오가 끝낸 일」이 빠진 뒤로(한 목록) 오늘 끝난 일을 볼 곳이 여기뿐이다
   assert.deepEqual(r.rows.map(x => [x.day, x.time, x.where, x.say, x.more, x.act.label]), [
+    ['오늘', '09:12', '개발부', '「랜딩 페이지 고치기」 일을 끝냈습니다.', '버튼 색을 고쳤습니다.', 'AI 직원 보기'],
     ['오늘', '08:12', '견적부', '「주간 보고 쓰기」 일을 끝내지 못했습니다.', '', '할 일 보기'],
     ['오늘', '07:12', '견적부', '한가람님의 견적 답장 초안을 쓰지 못했습니다.', '', 'AI 직원 보기'],
     ['오늘', '06:12', '조사관', '구독을 다 써서 다시 찰 때 조사합니다.', '', 'AI 직원 보기'],
     ['어제', '14:12', '개발부', '「가격표 오타 찾기」 일을 끝냈습니다.', '두 곳을 고쳤습니다.', 'AI 직원 보기'],
   ]);
-  assert.equal(r.rows[3].act.task, 'd2');
+  assert.deepEqual([r.rows[0].act.task, r.rows[4].act.task], ['d1', 'd2']);
   clean(r.rows);
   // 사무실을 볼 수 없는 계정이면 갈 곳이 없는 줄이다
   assert.equal(run({ office: office([task({ id: 'f1', status: 'failed' })]) }, { rooms: ['subs'] }).rows[0].act, null);
+});
+
+test('what the person finished on 오늘 and the daily check stand here from that day for a week, already read and leading nowhere', () => {
+  const fin = [
+    { key: 'quote:q1', at: NOW - 30 * MIN, where: '견적부', say: '한가람님께 견적 답장을 보냈습니다.' },
+    { key: 'today:2026-12-01', at: NOW - 11 * H, where: '오늘 점검', say: '매일 점검을 마쳤습니다.' },
+    { key: 'old', at: NOW - 8 * D, where: '구독', say: '여드레 전 일' }, { key: 'x', at: NOW - H, say: ' ' }, { key: 'y', say: '때가 없는 일' }, null,
+  ];
+  const r = run({ fin, office: office([task({ id: 'd1', prompt: '랜딩 페이지 고치기', provider: 'claude', departmentName: '개발부', updatedAt: iso(MIN) })]) });
+  assert.deepEqual(r.rows.map(x => [x.day, x.time, x.where, x.say, x.fresh, x.act?.label ?? null]), [
+    ['오늘', '10:11', '개발부', '「랜딩 페이지 고치기」 일을 끝냈습니다.', true, 'AI 직원 보기'],
+    ['오늘', '09:42', '견적부', '한가람님께 견적 답장을 보냈습니다.', false, null],
+    ['어제', '23:12', '오늘 점검', '매일 점검을 마쳤습니다.', false, null],
+  ]);
+  assert.equal(inboxScene({ rows: r.rows }).count, 1, '사람이 한 일은 새 알림으로 세지 않는다');
+  clean(r.rows);
+  assert.deepEqual(run({ fin: 'x' }).rows, []);
 });
 
 test('first day: what happened before is not new; only what comes after is, and reading it is remembered for this account only', () => {
@@ -207,11 +226,11 @@ test('a new app version leaves one line; the first version seen and an unknown o
   assert.equal(run({ version: '' }, { memo: r.memo, now: NOW + 2 * H }).rows.length, 1);
 });
 
-test('the scene says how many are new, where the to-dos and today’s finished work are, and covers empty, reading, failed and many', () => {
-  const names = { office: '사무실', subs: '구독', backup: '원클릭', bizplan: '사업계획서' };
+test('the scene says how many are new and where the to-dos are, and covers empty, reading, failed and many', () => {
+  const names = { office: '사무실', subs: '구독', backup: '업무 백업', bizplan: '사업계획서' };
   const r = run({ subs: subs([row('a', { state: 'needs-login' }), row('b', weekly(100))]) }).rows;
-  let sc = inboxScene({ rows: r, open: true, todo: 2, done: 8, load: { subs: 'ok' }, names });
-  assert.deepEqual([sc.say, sc.then, sc.count, sc.groups.map(g => g.day), sc.fail, sc.busy, sc.hidden], ['새 알림이 2개 있습니다.', '할 일 2개와 오늘 끝낸 일 8개는 첫 화면에 있습니다.', 2, ['오늘'], null, '', 0]);
+  let sc = inboxScene({ rows: r, open: true, todo: 2, load: { subs: 'ok' }, names });
+  assert.deepEqual([sc.say, sc.then, sc.count, sc.groups.map(g => g.day), sc.fail, sc.busy, sc.hidden], ['새 알림이 2개 있습니다.', '할 일 2개는 오늘에 있습니다.', 2, ['오늘'], null, '', 0]);
   assert.deepEqual(inboxScene({ rows: r, open: false }), { open: false, count: 2 });
   assert.deepEqual(['새 알림은 없습니다.', '지난 7일의 알림을 모았습니다.'], (({ say, then }) => [say, then])(inboxScene({ rows: r.map(x => ({ ...x, fresh: false })), open: true, load: { subs: 'ok' }, names })));
   sc = inboxScene({ rows: [], open: true, load: { subs: 'ok', bizplan: 'ok' }, names });
@@ -255,15 +274,15 @@ function fakeView() {
 }
 const done = JSON.stringify({ v: 1, at: 1, plan: 'none', team: null, backup: null });
 const store = (extra = {}) => memoryStorage({ [FIRSTRUN_KEY + ACCOUNT]: done, [FIRSTRUN_KEY + OTHER]: done, ...extra });
-async function enter(t, { storage = store(), subsSnap = null, officeSnap = null, backup = null, plan = biz(), workflows = null, version = '0.5.22' } = {}) {
+async function enter(t, { storage = store(), subsSnap = null, officeSnap = null, backup = null, plan = biz(), collect = null, version = '0.5.22' } = {}) {
   const view = fakeView(), places = [], chats = [], boards = [];
-  const live = { plan, subs: subsSnap, office: officeSnap };
+  const live = { plan, subs: subsSnap, office: officeSnap, collect };
   const listeners = new Set();
   const opts = {
     initialState: { status: 'restoring' }, onEnter: () => ({ ok: true, action: 'purpose', purposeMode: 'existing' }), onEnterDefault: () => ({ ok: true }), onContinuePersonal: () => ({ ok: true, action: 'purpose', purposeMode: 'existing' }), onOpenLegacy() {}, onCloseLegacy() {},
     subscriptions: { list: async () => live.subs || { ok: true, rows: [], check: { at: null } }, check: async () => live.subs || { ok: true, rows: [] }, snapshot: async () => live.subs, onChanged: () => () => {} },
     solioBizplan: { snapshot: async () => live.plan, act: async () => ({ ok: true }), dropFiles: async () => ({ ok: true }), onChanged: fn => { listeners.add(fn); return () => listeners.delete(fn); } },
-    office: live.office ? { snapshot: async () => live.office, watch: async () => ({ ok: true }), seen: async () => ({ ok: true }), onChanged: () => () => {} } : undefined,
+    office: live.office ? { snapshot: async () => live.office, watch: async () => ({ ok: true }), seen: async () => ({ ok: true }), ...(live.collect ? { collectSnapshot: async () => live.collect } : {}), onChanged: () => () => {} } : undefined,
     solioBackup: backup ? { snapshot: async () => backup, start: async () => ({ ok: true }), open: async () => ({ ok: true }), place: async p => { places.push(p); return { ok: true }; }, onChanged: () => () => {} } : undefined,
     rooms: { environment: () => ({ version }), notices: { get: () => ({ banners: true, schedule: false, mutedUntil: 0, start: '22:00', end: '08:00', weekdays: false }), set: p => p }, updates: null },
   };
@@ -272,9 +291,6 @@ async function enter(t, { storage = store(), subsSnap = null, officeSnap = null,
   await settle();
   face.setState({ status: 'signed-in', accountKey: ACCOUNT, generation: 1 });
   await settle(30);
-  // 2축 재편(원클릭 | 사무실)에서 일감 확인(끝낸 일 · 카드 자리)은 사무실 탭의 첫 방이다
-  face.handle('subnav', 'todo');
-  await settle(20);
   return { face, view, storage, places, chats, boards, live, changed: () => { for (const fn of listeners) fn({}); }, inbox: () => view.last().room?.inbox, memo: (a = ACCOUNT) => JSON.parse(storage.getItem(INBOX_KEY + a)) };
 }
 const t0 = Date.now();
@@ -284,22 +300,27 @@ const oldMemo = (extra = {}) => JSON.stringify({ v: 1, base: t0 - 3 * D, log: []
 test('a member sees 「알림」 with the number of new lines; guests see none; opening covers the room, closing marks them read on this PC and puts the focus back', async t => {
   const h = await enter(t, { storage: store({ [INBOX_KEY + ACCOUNT]: oldMemo() }), plan: planDone() });
   assert.deepEqual(h.inbox(), { open: false, count: 1 });
-  assert.equal(h.view.last().room.todo.open, true);
-  assert.equal(h.face.handle('inbox', 'toggle'), true);
+  // 알림은 더 보기의 줄에서 연다. 새 알림 수는 그 줄의 글이 말한다(한 목록 설계 4-3)
+  assert.equal(h.face.handle('place', 'more'), true); await settle();
+  assert.equal(h.view.last().room.more.items.find(i => i.key === 'inbox').line, '새 알림 1건');
+  assert.equal(h.face.handle('more', 'inbox'), true);
   await settle();
   let s = h.view.last();
-  assert.deepEqual([s.focus, s.room.inbox.open, s.room.inbox.say, s.room.inbox.groups[0].rows[0].say, s.room.todo.open], ['inbox', true, '새 알림이 1개 있습니다.', '「창업계획서.docx」 심사가 끝났습니다.', true]);
+  assert.deepEqual([s.focus, s.room.inbox.open, s.room.inbox.say, s.room.inbox.groups[0].rows[0].say, s.room.prog], ['inbox', true, '새 알림이 1개 있습니다.', '「창업계획서.docx」 심사가 끝났습니다.', 'more']);
   assert.deepEqual(h.memo().read, {}, '열려 있는 동안에는 새 알림 표시를 지우지 않는다');
   assert.equal(h.face.handle('escape'), true);
   await settle();
   s = h.view.last();
-  // 2026-12-13 메뉴 정리부터 알림은 「더 보기」 안에 있어 닫으면 그 단추로 돌아간다
-  assert.deepEqual([s.focus, s.room.inbox], ['more-btn', { open: false, count: 0 }]);
+  assert.deepEqual([s.focus, s.room.inbox], ['more-row:inbox', { open: false, count: 0 }], '닫으면 연 줄로 돌아간다');
   assert.ok(h.memo().read['biz:read-1'] > 0);
   h.face.handle('inbox', 'toggle'); await settle();
   assert.equal(h.inbox().say, '새 알림은 없습니다.');
   h.face.handle('inbox', 'toggle'); await settle();
   assert.equal(h.inbox().open, false, '다시 누르면 닫힌다');
+  // 다른 자리에서 찾기로 열었으면 닫을 때 머리의 지금 탭으로 간다
+  h.face.handle('place', 'oneclick'); await settle();
+  h.face.handle('inbox', 'toggle'); await settle(); h.face.handle('escape'); await settle();
+  assert.equal(h.view.last().focus, 'place');
   // 연 채로 로그아웃하면 단추가 없고, 보고 있던 줄은 그 계정의 기록에 읽은 것으로 남는다
   h.live.plan = planDone({ id: 'read-9' }); h.changed(); await settle(30);
   assert.equal(h.inbox().count, 1);
@@ -316,19 +337,18 @@ test('a member sees 「알림」 with the number of new lines; guests see none; 
   assert.deepEqual([h.memo(OTHER).read, h.memo(OTHER).log], [{}, []], '앞 계정의 줄과 읽음 표시가 넘어오지 않는다');
 });
 
-test('every way to another room closes it: the tabs, the same room again, settings, the plan room; opening the fan only hides it', async t => {
+test('every way to another room closes it: the three places, an old key, the same room again, settings, the plan room; opening the fan only hides it', async t => {
   const h = await enter(t, { storage: store({ [INBOX_KEY + ACCOUNT]: oldMemo() }), plan: planDone(), officeSnap: office([]) });
   const open = async () => { if (!h.inbox().open) h.face.handle('inbox', 'toggle'); await settle(); assert.equal(h.inbox().open, true); };
-  await open(); h.face.handle('seg', 'work'); await settle();
-  assert.equal(h.inbox().open, false, '일감 확인에서 「일감」을 다시 골라도 닫힌다');
-  // 화면의 새 길: 사무실 하위 탭 「일감 확인」(room-go todo)을 다시 눌러도 닫힌다(GPT 검수 GC8)
-  assert.equal(h.view.last().room.todo.open, true);
+  await open(); h.face.handle('place', 'oneclick'); await settle();
+  assert.deepEqual([h.inbox().open, h.view.last().room.prog], [false, 'oneclick'], '오늘에서 오늘 탭을 다시 골라도 닫힌다(GPT 검수 GC8)');
+  for (const key of ['more', 'setup', 'oneclick']) {
+    await open(); assert.equal(h.face.handle('place', key), true); await settle();
+    assert.deepEqual([h.inbox().open, h.view.last().room.place.place], [false, key]);
+  }
+  // 옛 일감 열쇠로 와도 오늘이고, 일감 겹창은 서지 않는다
   await open(); assert.equal(h.face.handle('room-go', 'todo'), true); await settle();
-  assert.deepEqual([h.inbox().open, h.view.last().room.todo.open], [false, true], '하위 탭의 일감 확인을 다시 골라도 닫힌다');
-  await open(); h.face.handle('seg', 'oneclick'); await settle();
-  assert.deepEqual([h.inbox().open, h.view.last().room.prog], [false, 'oneclick']);
-  await open(); h.face.handle('subnav', 'todo'); await settle();
-  assert.deepEqual([h.inbox().open, h.view.last().room.todo.open], [false, true]);
+  assert.deepEqual([h.inbox().open, h.view.last().room.prog, h.view.last().room.todo.open], [false, 'oneclick', false]);
   await open(); h.face.handle('room-go', 'office'); await settle();
   assert.deepEqual([h.inbox().open, h.view.last().room.prog], [false, 'office']);
   await open(); h.face.handle('room-go', 'office'); await settle();
@@ -349,37 +369,66 @@ test('every way to another room closes it: the tabs, the same room again, settin
   assert.deepEqual([h.inbox().open, h.view.last().room.todo.open], [false, true]);
 });
 
-test('a line with its card up goes to that card and is not counted again; with the first-time guide up it goes to the room instead', async t => {
+test('a line that stands in 오늘 goes to that row and is not counted again, also before the first-time guide is done', async t => {
   const snap = () => office([
     task({ id: 'p1', provider: 'claude', status: 'paused', updatedAt: iso(H, t0) }),
     task({ id: 'f1', provider: 'claude', status: 'failed', reason: 'PROVIDER', prompt: '주간 보고 쓰기', updatedAt: iso(MIN, t0) }),
   ]);
   const h = await enter(t, { storage: store({ [INBOX_KEY + ACCOUNT]: oldMemo() }), officeSnap: snap() });
-  assert.deepEqual([h.inbox().count, h.view.last().room.todo.count], [0, 2], '카드가 서 있는 실패는 할 일 수에만 있다');
-  assert.equal(h.view.last().room.todo.card.key, 'task:p1:paused');
+  const rows = Object.values(h.view.last().room.today.bands).flatMap(b => b.rows.map(r => r.id));
+  assert.deepEqual([h.inbox().count, rows.filter(id => id.startsWith('queue:'))], [0, ['queue:task:p1:paused', 'queue:task:f1:failed']], '오늘에 서 있는 실패는 할 일 수에만 있다');
+  assert.equal(h.view.last().room.today.sel, 'queue:task:p1:paused');
   h.face.handle('inbox', 'toggle'); await settle();
   const r = h.inbox().groups[0].rows[0];
   assert.deepEqual([r.card, r.fresh, r.act.label], [true, false, '할 일 보기']);
-  assert.equal(h.inbox().then, '할 일 2개는 첫 화면에 있습니다.');
+  assert.equal(h.inbox().then, `할 일 ${h.view.last().room.today.count}개는 오늘에 있습니다.`);
+  assert.equal(h.view.last().room.today.count, rows.length);
   h.face.handle('inbox', 'row:' + r.key); await settle();
   const s = h.view.last();
-  assert.deepEqual([s.room.inbox.open, s.room.todo.card.key, s.focus], [false, 'task:f1:failed', 'todo-head']);
-  // 처음 안내가 아직 서 있으면 카드 대신 그 방으로 간다
+  assert.deepEqual([s.room.inbox.open, s.room.prog, s.room.today.sel], [false, 'oneclick', 'queue:task:f1:failed']);
+  // 처음 안내가 아직 남았어도 그 줄은 오늘에 함께 서 있다
   const g = await enter(t, { storage: memoryStorage({ [INBOX_KEY + ACCOUNT]: oldMemo() }), officeSnap: snap() });
-  g.face.handle('inbox', 'toggle'); await settle();
+  g.face.handle('place', 'more'); await settle(); g.face.handle('more', 'inbox'); await settle();
   const r2 = g.inbox().groups[0].rows[0];
-  assert.deepEqual([r2.fresh, r2.act.label], [false, 'AI 직원 보기']);
+  assert.deepEqual([r2.fresh, r2.act.label], [false, '할 일 보기']);
   g.face.handle('inbox', 'row:' + r2.key); await settle();
-  assert.equal(g.view.last().room.prog, 'office');
+  const n = g.view.last();
+  assert.deepEqual([n.room.prog, n.room.today.sel, n.room.todo.open], ['oneclick', 'queue:task:f1:failed', false]);
   // 없는 줄이나 닫힌 알림함의 누름은 아무 일도 하지 않는다
   assert.equal(g.face.handle('inbox', 'row:' + r2.key), false);
   assert.equal(g.face.handle('inbox', 'more'), false);
 });
 
-test('what was already in front of the person is not new: the finished list on the first screen and the open plan room', async t => {
-  const h = await enter(t, { storage: store({ [INBOX_KEY + ACCOUNT]: oldMemo() }), officeSnap: office([task({ id: 'd1', updatedAt: new Date().toISOString() })]) });
-  assert.ok(h.view.last().room.todo.done.some(d => d.key === 'task:d1'), '끝낸 일이 첫 화면에 섰다');
-  assert.ok(h.memo().read['task:d1'] > 0, '첫 화면에 선 끝낸 일은 읽은 것이라, 날이 바뀌어 알림함으로 와도 새 알림이 아니다');
+test('a reply finished on 오늘 is kept in 알림 without counting as new, and undoing it takes the line back', async t => {
+  const quote = task({ id: 'q1', provider: 'codex', quoteSource: { parentId: 'm1', subject: '행사 촬영 견적', from: '한가람 <gaeram@example.com>', date: iso(3 * H, t0) }, quoteOutcome: 'draft', answer: '안녕하세요. 견적을 보내 드립니다.', updatedAt: iso(H, t0) });
+  const h = await enter(t, { storage: store({ [INBOX_KEY + ACCOUNT]: oldMemo({ read: { 'task:q1': t0 - MIN } }) }), officeSnap: office([quote]) });
+  const says = () => { h.face.handle('inbox', 'toggle'); const s = h.inbox(), rows = s.groups.flatMap(g => g.rows); h.face.handle('inbox', 'toggle'); return rows.map(r => [r.where, r.say, r.fresh, r.act?.label ?? null]); };
+  const DRAFT = ['견적부', '한가람님의 견적 문의에 보낼 답장 초안을 썼습니다.', false];
+  assert.deepEqual(says().map(r => r.slice(0, 3)), [DRAFT]);
+  const press = () => h.face.handle('today-list', { act: 'c', id: h.view.last().room.today.controls.find(c => c.label === '보냈어요').id });
+  const fin = () => JSON.parse(h.storage.getItem(SOLIO_TODO_KEY + ACCOUNT)).fin.length;
+  // 잘못 눌러 되돌리면 알림의 그 줄도 빠진다
+  assert.equal(press(), true);
+  assert.equal(fin(), 1);
+  assert.equal(h.face.handle('today-list', { act: 'c', id: 'undo' }), true); await settle();
+  assert.deepEqual([fin(), says().map(r => r.slice(0, 3))], [0, [DRAFT]]);
+  assert.equal(press(), true); await settle();
+  assert.deepEqual([h.inbox().count, says().map(r => r.slice(0, 3))], [0, [['견적부', '한가람님께 견적 답장을 보냈습니다.', false], DRAFT]]);
+  assert.equal(says()[0][3], null, '끝낸 일은 갈 곳이 없는 줄이다');
+  assert.equal(fin(), 1);
+});
+
+test('what was already in front of the person is not new: what Solio gathered while 오늘 is up, and the open staff and plan rooms', async t => {
+  const gathered = task({ id: 's1', provider: 'claude', departmentId: 'solio', feature: 'contests', featureCounted: true, updatedAt: new Date().toISOString() });
+  const h = await enter(t, { storage: store({ [INBOX_KEY + ACCOUNT]: oldMemo() }), officeSnap: office([task({ id: 'd1', provider: 'claude', updatedAt: new Date().toISOString() }), gathered]), collect: { ok: true } });
+  assert.deepEqual([h.inbox().count, h.memo().read['task:d1'], h.memo().read['task:s1'] > 0], [1, undefined, true], '오늘 끝난 맡긴 일은 그날 새 알림이고, 솔리오가 모은 것은 오늘에 줄로 서서 알림으로 세지 않는다');
+  // 처음 안내 창이 서 있는 동안에는 뒤의 방이 보이지 않으니 읽은 것이 아니다
+  h.face.handle('todo-start'); await settle();
+  assert.deepEqual([h.view.last().room.todo.open, h.memo().read['task:d1']], [true, undefined]);
+  h.face.handle('escape'); await settle();
+  h.face.handle('room-go', 'office'); await settle();
+  assert.ok(h.memo().read['task:d1'] > 0, 'AI 직원 방이 새 결과를 제 표시로 보이므로 읽은 것이다');
+  assert.equal(h.inbox().count, 0);
   h.face.handle('room-go', 'bizplan'); await settle();
   h.live.plan = planDone({ id: 'read-2' });
   h.changed(); await settle(30);
@@ -403,7 +452,7 @@ test('「배너와 조용한 시간 설정」 opens the settings room at its 알
   assert.deepEqual([s.aside, s.room.inbox.open, s.rooms.settings.focus?.key], ['settings', false, 'notice']);
   h.face.handle('aside-back'); await settle();
   s = h.view.last();
-  assert.deepEqual([s.aside, s.room.inbox.open, s.room.todo.open, s.focus], [null, true, true, 'inbox']);
+  assert.deepEqual([s.aside, s.room.inbox.open, s.room.prog, s.focus], [null, true, 'oneclick', 'inbox']);
   h.face.handle('escape'); await settle();
   // 설정 안에서 다른 곁방에 다녀와도 알림함으로 돌아온다
   h.face.handle('inbox', 'toggle'); await settle(); h.face.handle('inbox', 'settings'); await settle();

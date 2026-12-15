@@ -3,7 +3,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { FIRSTRUN_KEY, FIRSTRUN_PLAN_KEY, firstrunMemoRead, firstrunMemoAfter, firstrunPlanOf, firstrunTeamPick, firstrunBackupOf, firstrunPcStep, firstrunScene, firstrunTodoItems, firstrunSettingsRow } from '../renderer/solio-firstrun.mjs';
+import { FIRSTRUN_KEY, FIRSTRUN_PLAN_KEY, FIRSTRUN_ASK_KEY, firstrunMemoRead, firstrunMemoAfter, firstrunPlanOf, firstrunTeamPick, firstrunBackupOf, firstrunPcStep, firstrunScene, firstrunTodoItems, firstrunSettingsRow } from '../renderer/solio-firstrun.mjs';
 import { createOrbFaceController, SOLIO_TODO_KEY } from '../renderer/orb-face.mjs';
 import { solioBackupView } from '../renderer/solio-backup-model.mjs';
 
@@ -69,7 +69,7 @@ test('a plain member sees two steps (the plan and this PC); no 바꾸기 when th
   const sc = firstrunScene({ plan: bizEmpty(), pc: pcOf(), features: {} });
   assert.deepEqual(sc.steps.map(s => [s.no, s.id]), [['01', 'plan'], ['02', 'pc']]);
   assert.equal(sc.steps[0].value, '계획서를 이 카드에 놓으면 심사위원 둘이 읽고 고칠 곳을 짚어 줍니다.');
-  assert.equal(sc.steps[0].note, '무료 심사가 3번 남았습니다. 지금 없으면 넘어가도 됩니다. 첫 화면 할 일 카드로 남겨 둡니다.');
+  assert.equal(sc.steps[0].note, '무료 심사가 3번 남았습니다. 지금 없으면 넘어가도 됩니다. 오늘 할 일에 남겨 둡니다.');
   assert.deepEqual(sc.steps[0].act, { id: 'plan-pick', label: '파일 고르기' });
   assert.deepEqual([sc.main.label, sc.change, sc.drop], ['이대로 시작', null, true]);
   assert.deepEqual(firstrunScene({ plan: bizEmpty(), pc: null, pcOn: false, features: {} }).steps.map(s => s.id), ['plan'], '진단 다리가 없는 판에는 이 PC 단계가 없다');
@@ -78,7 +78,7 @@ test('a plain member sees two steps (the plan and this PC); no 바꾸기 when th
   clean(sc);
   // 놓거나 고른 파일을 본체가 읽는 동안: 단추는 자리를 지키되 누를 수 없고, 더 놓지 않는다
   const reading = firstrunScene({ plan: bizEmpty(), planReading: true, pc: pcOf(), features: {} });
-  assert.deepEqual(pickOf(reading.steps[0], ['value', 'note', 'act', 'busy']), { value: '계획서를 읽고 있습니다.', note: '다 읽으면 사업계획서 방으로 넘어갑니다.', act: { id: 'plan-pick', label: '파일 고르기', off: true }, busy: true });
+  assert.deepEqual(pickOf(reading.steps[0], ['value', 'note', 'act', 'busy']), { value: '계획서를 읽고 있습니다.', note: '다 읽으면 AI 심사로 넘어갑니다.', act: { id: 'plan-pick', label: '파일 고르기', off: true }, busy: true });
   assert.equal(reading.drop, false);
   clean(reading);
 });
@@ -190,7 +190,8 @@ function bizFake(answer, { take = 'ok', hold = null } = {}) {
   return { calls, set: v => { current = v; for (const fn of listeners) fn({ type: 'changed' }); },
     api: { snapshot: async () => { calls.push('snapshot'); return current; }, act: async a => { calls.push('act:' + a); return a === 'pick' ? reply('고른 계획.docx') : { ok: true }; }, dropFiles: async files => { calls.push('drop:' + files.length); return reply(files[0].name); }, onChanged: fn => { listeners.add(fn); return () => listeners.delete(fn); } } };
 }
-async function enter(t, { storage = memoryStorage(), office = null, backup = null, biz = bizFake(bizEmpty()), pc = pcOf(), rooms = {}, prefs = null, extra = {} } = {}) {
+/* open: 들어온 뒤 오늘의 「처음 안내 시작하기」를 눌러 안내를 연다. 이미 마친 회원의 시험은 열지 않는다 */
+async function enter(t, { storage = memoryStorage(), office = null, backup = null, biz = bizFake(bizEmpty()), pc = pcOf(), rooms = {}, prefs = null, extra = {}, open = true } = {}) {
   const view = fakeView(), pcCalls = [];
   const opts = {
     ...(prefs ? { solioPrefs: prefs } : {}), ...extra,
@@ -204,44 +205,66 @@ async function enter(t, { storage = memoryStorage(), office = null, backup = nul
   await settle();
   face.setState({ status: 'signed-in', accountKey: ACCOUNT, generation: 1 });
   await settle(30);
-  // 2축 재편(원클릭 | 사무실)에서 일감 확인(처음 안내 카드 자리)은 사무실 탭의 첫 방이다. 원클릭 콕핏이 미리 읽은 PC 사양 호출은 비우고 일감 확인 진입만 잰다
+  // 오늘의 점검이 미리 읽은 PC 사양 호출은 비우고, 처음 안내를 연 뒤만 잰다
   pcCalls.length = 0;
-  face.handle('subnav', 'todo');
-  await settle(20);
-  return { face, view, storage, biz, pcCalls, todo: () => view.last().room?.todo };
+  const h = { face, view, storage, biz, pcCalls, todo: () => view.last().room?.todo, list: () => view.last().room?.today, rows: () => Object.values(view.last().room?.today?.bands || {}).flatMap(b => b.rows) };
+  if (open) await begin(h);
+  return h;
 }
+/* 오늘의 처음 할 일 줄에서 처음 안내를 연다(한 목록 설계 3-7) */
+async function begin(h) {
+  assert.equal(h.face.handle('today-list', { act: 'c', id: 'act:setup:firstrun:start' }), true);
+  await settle(20);
+}
+const PLAN_ROW = 'queue:' + FIRSTRUN_PLAN_KEY, ASK_ROW = 'queue:' + FIRSTRUN_ASK_KEY;
+const has = (h, id) => h.rows().some(r => r.id === id);
 
-test('a first-time member: the card stands in front of the stack; 이대로 시작 remembers it, the skipped plan becomes a line, the orb smiles and the done list keeps a line', async t => {
+test('a first-time member: the guide opens from 오늘; 이대로 시작 remembers it and goes back to 오늘, where the skipped plan is the next thing to do', async t => {
   const h = await enter(t);
-  let fr = h.todo().firstrun;
-  assert.ok(fr, '처음 들어오면 처음 안내가 선다');
+  const fr = h.todo().firstrun;
+  assert.ok(fr, '오늘의 「처음 안내 시작하기」가 처음 안내를 연다');
+  assert.deepEqual(fr.next, [], '뒤에 겹치는 다음 카드는 없다. 남은 일은 오늘에 서 있다');
   assert.deepEqual(fr.steps.map(s => s.id), ['plan', 'pc']);
   assert.equal(fr.steps[1].value, '논리 코어 16개, 메모리 32GB 노트북입니다.');
   assert.deepEqual(h.pcCalls, ['snapshot'], '내 PC 진단 값은 한 번 읽는다');
   const flash = h.todo().flash;
   assert.equal(h.face.handle('firstrun', 'start'), true);
   await settle();
-  assert.equal(h.todo().firstrun, null);
+  const s = h.view.last();
+  assert.deepEqual([h.todo().firstrun, h.todo().open, s.room.prog, s.focus], [null, false, 'oneclick', 'oneclick'], '마치면 겹창을 닫고 오늘의 머리 글로 돌아온다(Enter가 다음 일까지 하지 않게)');
   const memo = JSON.parse(h.storage.getItem(FIRSTRUN_KEY + ACCOUNT));
   assert.deepEqual([memo.v, memo.plan, memo.team, memo.backup], [1, 'skip', null, null]);
-  assert.equal(h.todo().card.key, FIRSTRUN_PLAN_KEY, '넘긴 계획서가 「한 번에 처리」의 앞 카드로 선다');
-  assert.deepEqual(h.todo().card.acts.map(a => [a.label, a.primary]), [['사업계획서 넣기', true], ['계획서가 없어요', false]]);
+  assert.deepEqual([h.rows().map(r => [r.id, r.title]), h.list().detail.id], [[[PLAN_ROW, '사업계획서 심사받기']], PLAN_ROW], '넘긴 계획서가 오늘의 처음 할 일로 서고 골라져 있다');
+  assert.deepEqual(h.list().detail.acts.map(a => [a.label, a.go]), [['사업계획서 넣기', true], ['계획서가 없어요', false]]);
   assert.ok(h.todo().flash > flash, '구가 한 번 웃는다');
-  assert.ok(h.todo().done.some(d => d.where === '처음 안내' && d.say === '솔리오를 이 PC에 맞춰 두었습니다.'));
-  assert.equal(h.view.last().focus, 'todo-head', '초점은 앞 카드의 문장(Enter가 다음 일까지 하지 않게)');
   // 「계획서가 없어요」: 다시 세우지 않고, 넣은 것으로 세지 않는다
-  const doneN = h.todo().done.length;
-  h.face.handle('todo-act', 'none');
+  const from = h.view.scenes.length;
+  assert.equal(h.face.handle('today-list', { act: 'c', id: `act:${PLAN_ROW}:none` }), true);
   await settle();
   assert.equal(JSON.parse(h.storage.getItem(FIRSTRUN_KEY + ACCOUNT)).plan, 'none');
-  assert.equal(h.todo().card.clear, true);
-  assert.equal(h.todo().done.length, doneN, '끝낸 일로 세지 않는다');
+  assert.deepEqual(h.rows(), []);
+  assert.ok(h.view.scenes.slice(from).some(x => x.room.today.toast?.text === '계획서 없이 시작합니다. 나중에 내 가게의 AI 심사에서 넣을 수 있습니다.'), '어디서 다시 넣는지 알림이 말한다');
 });
 
-test('a member who finished it never sees it again on this PC; the settings row reopens it in front of the stack', async t => {
+test('after the guide the list starts from its first row, not from the row next to the guide, and 알림 keeps one read line that Solio was set up', async t => {
+  const snap = { ok: true, seq: 1, checking: false, check: { at: Date.now() }, rows: [{ id: 'relog', service: 'claude', source: 'auto', kind: 'weekly', state: 'needs-login', email: 'home@example.com', label: 'Claude' }] };
+  const h = await enter(t, { extra: { subscriptions: { snapshot: async () => snap, list: async () => snap, check: async () => snap, onChanged: () => () => {} } }, open: false });
+  assert.deepEqual(h.rows().map(r => r.id), ['setup:firstrun', 'queue:login:relog']);
+  await begin(h);
+  assert.equal(h.face.handle('firstrun', 'start'), true);
+  await settle();
+  assert.deepEqual([h.rows().map(r => r.id), h.list().sel, h.list().detail.id], [[PLAN_ROW, 'queue:login:relog'], PLAN_ROW, PLAN_ROW], '새로 선 목록의 맨 위 일부터 본다');
+  assert.equal(h.view.last().room.inbox.count, 0, '마친 일은 새 알림으로 세지 않는다');
+  h.face.handle('inbox', 'toggle');
+  await settle();
+  const line = h.view.last().room.inbox.groups.flatMap(g => g.rows).find(r => r.where === '처음 안내');
+  assert.deepEqual([line?.say, line?.fresh, line?.act], ['솔리오를 이 PC에 맞춰 두었습니다.', false, null]);
+});
+
+test('a member who finished it never sees it again on this PC; the settings row reopens it over 오늘', async t => {
   const storage = memoryStorage({ [FIRSTRUN_KEY + ACCOUNT]: JSON.stringify({ v: 1, at: Date.now() - 864e5, plan: 'none', team: null, backup: null }) });
-  const h = await enter(t, { storage });
-  assert.equal(h.todo().firstrun, null);
+  const h = await enter(t, { storage, open: false });
+  assert.deepEqual([h.todo().firstrun, has(h, 'setup:firstrun')], [null, false]);
   assert.deepEqual(h.pcCalls, [], '마친 회원에게는 PC 값을 따로 읽지 않는다');
   h.face.handle('foot', 'settings');
   await settle();
@@ -264,8 +287,8 @@ for (const mark of ['skip', 'given']) test(`a reopened card (plan ${mark}) close
   let release;
   const hold = new Promise(resolve => { release = resolve; });
   const storage = memoryStorage({ [FIRSTRUN_KEY + ACCOUNT]: JSON.stringify({ v: 1, at, plan: mark, team: null, backup: null }) });
-  const h = await enter(t, { storage, biz: bizFake(bizEmpty(), { take: 'cancel', hold }) });
-  assert.equal(h.todo().card.key, FIRSTRUN_PLAN_KEY, '넘긴 계획서 줄이 앞 카드다');
+  const h = await enter(t, { storage, biz: bizFake(bizEmpty(), { take: 'cancel', hold }), open: false });
+  assert.ok(has(h, PLAN_ROW), '넘긴 계획서가 오늘에 서 있다');
   const reopen = async () => {
     h.face.handle('foot', 'settings');
     await settle();
@@ -276,7 +299,7 @@ for (const mark of ['skip', 'given']) test(`a reopened card (plan ${mark}) close
   assert.deepEqual([h.todo().firstrun.tag, h.todo().firstrun.close.label], ['설정에서 다시 열었습니다', '닫기']);
   assert.equal(h.face.handle('firstrun', 'close'), true);
   await settle();
-  assert.deepEqual([h.todo().firstrun, h.todo().card.key, h.view.last().focus], [null, FIRSTRUN_PLAN_KEY, 'todo-head']);
+  assert.deepEqual([h.todo().firstrun, h.todo().open, has(h, PLAN_ROW), h.view.last().focus], [null, false, true, 'oneclick'], '닫으면 오늘이다');
   assert.equal(JSON.parse(storage.getItem(FIRSTRUN_KEY + ACCOUNT)).at, at, '닫기는 적지 않는다');
   await reopen();
   assert.equal(h.face.handle('escape'), true, 'Esc도 다시 연 카드를 내린다');
@@ -291,12 +314,14 @@ for (const mark of ['skip', 'given']) test(`a reopened card (plan ${mark}) close
   release();
   await settle();
   assert.deepEqual([h.todo().done.length, h.todo().flash, !!h.todo().firstrun], [done, flash, true], '창을 닫으면 아무것도 세지 않고 카드에 남는다');
-  assert.ok(h.todo().firstrun.next.some(n => n.key === FIRSTRUN_PLAN_KEY), '넘긴 계획서 줄은 그대로 뒤에 있다');
+  assert.equal(h.face.handle('escape'), true);
+  await settle();
+  assert.ok(has(h, PLAN_ROW), '넘긴 계획서 줄은 오늘에 그대로 있다');
 });
 
 for (const mark of ['skip', 'given']) test(`a reopened card (plan ${mark}) whose file is refused goes to the plan room and still counts nothing as done (Fable FA2)`, async t => {
   const storage = memoryStorage({ [FIRSTRUN_KEY + ACCOUNT]: JSON.stringify({ v: 1, at: Date.now() - 864e5, plan: mark, team: null, backup: null }) });
-  const h = await enter(t, { storage, biz: bizFake(bizEmpty(), { take: 'refuse' }) });
+  const h = await enter(t, { storage, biz: bizFake(bizEmpty(), { take: 'refuse' }), open: false });
   h.face.handle('foot', 'settings');
   await settle();
   h.face.handle('room', { room: 'settings', key: 'firstrun', act: 'firstrun-open', arg: '', fields: {} });
@@ -308,10 +333,13 @@ for (const mark of ['skip', 'given']) test(`a reopened card (plan ${mark}) whose
   assert.deepEqual([h.todo().done.length, h.todo().flash], [done, flash]);
   h.face.handle('bizplan-back');
   await settle();
-  assert.deepEqual([h.todo().done.length, !!h.todo().firstrun, h.todo().firstrun.next.some(n => n.key === FIRSTRUN_PLAN_KEY)], [done, true, true], '돌아오면 카드와 넘긴 줄이 그대로다');
+  assert.deepEqual([h.todo().done.length, !!h.todo().firstrun], [done, true], '돌아오면 카드가 그대로다');
+  assert.equal(h.face.handle('escape'), true);
+  await settle();
+  assert.ok(has(h, PLAN_ROW), '넘긴 줄도 그대로다');
 });
 
-test('a first-time member who drops a plan and presses 이대로 시작 while it is read: the line counts as done only when the plan really arrives', async t => {
+test('a first-time member who drops a plan and presses 이대로 시작 while it is read: the plan room opens when the answer comes, and 오늘 then asks for the next step only', async t => {
   for (const take of ['ok', 'refuse']) {
     let release;
     const hold = new Promise(resolve => { release = resolve; });
@@ -321,16 +349,30 @@ test('a first-time member who drops a plan and presses 이대로 시작 while it
     h.face.handle('firstrun', 'start');
     await settle();
     assert.equal(JSON.parse(h.storage.getItem(FIRSTRUN_KEY + ACCOUNT)).plan, 'given');
-    const done = h.todo().done.length;
+    assert.deepEqual([h.view.last().room.prog, h.todo().open, has(h, PLAN_ROW)], ['oneclick', false, true], '받기 전에는 넣은 것으로 보지 않는다');
     release();
     await settle();
-    assert.equal(h.view.last().room.prog, 'bizplan', take + ': 답이 오면 사업계획서 방으로 간다');
-    h.face.handle('bizplan-back');
+    assert.equal(h.view.last().room.prog, 'bizplan', take + ': 답이 오면 AI 심사로 간다');
+    h.face.handle('place', 'oneclick');
     await settle();
-    const said = h.todo().done.filter(d => d.say === '사업계획서를 넣었습니다.').length;
-    if (take === 'ok') assert.deepEqual([said, h.todo().card?.key === FIRSTRUN_PLAN_KEY], [1, false], '받았으면 넣은 것으로 한 번 센다');
-    else assert.deepEqual([said, h.todo().done.length, h.todo().card.key], [0, done, FIRSTRUN_PLAN_KEY], '거절되면 세지 않고 넘긴 줄이 앞에 남는다');
+    if (take === 'ok') {
+      assert.deepEqual(h.rows().map(r => [r.id, r.title, r.line]), [[ASK_ROW, '사업계획서 심사 시작하기', '「plan.docx」 파일을 받았습니다.']], '받은 계획서를 다시 넣으라고 하지 않는다');
+      assert.deepEqual(h.list().detail.acts.map(a => [a.label, a.go]), [['AI 심사 열기', true]]);
+      // 심사가 도는 동안에는 할 일이 아니다
+      h.biz.set({ ...bizEmpty(), busy: { at: Date.now(), stage: 'read', plan: { name: 'plan.docx' } } });
+      await settle(30);
+      assert.deepEqual(h.rows(), []);
+    } else assert.deepEqual(h.rows().map(r => r.id), [PLAN_ROW], '거절되면 넘긴 줄이 그대로 남는다');
   }
+  // 그사이 다른 방으로 갔으면 끌고 가지 않는다
+  let release;
+  const hold = new Promise(resolve => { release = resolve; });
+  const h = await enter(t, { biz: bizFake(bizEmpty(), { hold }) });
+  h.face.handle('firstrun-drop', [{ name: 'plan.docx' }]); await settle();
+  h.face.handle('firstrun', 'start'); await settle();
+  h.face.handle('place', 'more'); await settle();
+  release(); await settle();
+  assert.equal(h.view.last().room.prog, 'more');
 });
 
 test('the owner in the dev build: AI team and backup protection; 바꾸기 picks change what start does, and the default starts protection like the card', async t => {
@@ -409,7 +451,7 @@ test('dropping a plan: the step reads it, then the one-click plan room opens; th
   h.face.handle('firstrun', 'start');
   await settle();
   assert.equal(JSON.parse(h.storage.getItem(FIRSTRUN_KEY + ACCOUNT)).plan, 'given');
-  assert.notEqual(h.todo().card?.key, FIRSTRUN_PLAN_KEY, '받은 계획서는 넘긴 줄로 서지 않는다');
+  assert.deepEqual([has(h, PLAN_ROW), has(h, ASK_ROW)], [false, true], '받은 계획서는 넘긴 줄로 서지 않고 확인을 기다리는 줄로 선다');
 });
 
 test('a refused file still opens the plan room (it says why there), and coming back the card is unchanged', async t => {
@@ -450,14 +492,14 @@ test('「자세히」 opens 내 PC 진단 and coming back stands the card again'
   assert.equal(h.pcCalls.length, read + 1, '돌아오면 다시 잰 값을 읽는다(검수 A3)');
 });
 
-test('behind the card stands the front item first, then the rest (the card takes the front item place)', async t => {
+test('what waits while the guide is up stands in 오늘 once it is done', async t => {
   const office = { ok: true, available: true, state: { sessions: {} }, departments: [], assignments: {}, settings: { manualCap: null }, roots: { claude: [], codex: [], added: [] }, hooks: { on: false, available: false }, tasking: { tasks: [] } };
   const h = await enter(t, { office, backup: { snap: backupStart, started: [] } });
-  const next = h.todo().firstrun.next.map(n => n.key);
-  assert.ok(next.length >= 1, '줄에 일이 있다');
+  assert.deepEqual([h.todo().firstrun.next, h.todo().count > 0], [[], true], '줄에 일이 있어도 안내 뒤에 겹치지 않는다');
   h.face.handle('firstrun', 'start');
   await settle();
-  assert.equal(h.todo().card.key, next[0], '마치면 뒤에 있던 맨 앞 일이 앞 카드로 선다(검수 A4)');
+  const queued = h.rows().filter(r => r.id.startsWith('queue:'));
+  assert.deepEqual([queued[0].id, queued.length, h.todo().count], [PLAN_ROW, 2, 2], queued.map(r => r.title).join(', '));
 });
 
 test('another account on the same PC gets its own card', async t => {
@@ -541,7 +583,7 @@ test('N2-P0-1: 「이대로 시작」을 누른 뒤 계정이 바뀌면 앞 회�
   h.face.handle('firstrun', 'style:detailed');
   h.face.handle('firstrun', 'start'); await settle(3);
   h.face.setState({ status: 'signed-in', accountKey: OTHER, generation: 2 }); await settle(40);
-  h.face.handle('subnav', 'todo'); await settle(20);
+  await begin(h);
   d.give({ ok: true, preferences: PREFS({ reportStyle: 'detailed', tutorialCompletedAt: 9 }) }); await settle();
   assert.equal(h.storage.getItem(FIRSTRUN_KEY + ACCOUNT), null);
   assert.equal(h.storage.getItem(FIRSTRUN_KEY + OTHER), null);
@@ -564,8 +606,8 @@ test('R2-N2-P2-1: 마친 때를 적는 길이 없는 본체에서도 마친 카�
   h.face.handle('firstrun', 'start'); await settle();
   assert.ok(h.storage.getItem(FIRSTRUN_KEY + ACCOUNT));
   assert.equal(h.todo()?.firstrun ?? null, null);
-  const again = await enter(t, { prefs, storage: h.storage });
-  assert.equal(again.todo()?.firstrun ?? null, null, '앱을 다시 켜도 서지 않는다');
+  const again = await enter(t, { prefs, storage: h.storage, open: false });
+  assert.deepEqual([again.todo()?.firstrun ?? null, has(again, 'setup:firstrun')], [null, false], '앱을 다시 켜도 서지 않는다');
 });
 
 test('R2-N2-P2-2: 저장하는 동안 고르는 칸과 「바꾸기」를 잠근다', async () => {
@@ -628,7 +670,7 @@ test('12-06: 마치는 줄은 1px 선과 16px 여백으로 단계와 나뉘고, 
 });
 
 /* ── Fable 최종 검수 F1: 원클릭 첫 화면에서도 처음 안내를 찾을 수 있다 ── */
-test('Fable F1 (2026-12-13 오늘): a new member landing on 오늘 sees 「처음 안내 시작하기」 under the main button; it opens the card and goes once the guide is done', async t => {
+test('Fable F1 (2026-12-13 오늘): a new member landing on 오늘 sees 「처음 안내 시작하기」 as the thing to do now; it opens the guide and goes once the guide is done', async t => {
   const view = fakeView(), storage = memoryStorage();
   const face = createOrbFaceController({ view, options: {
     initialState: { status: 'restoring' }, onEnter: () => ({ ok: true, action: 'purpose', purposeMode: 'existing' }), onEnterDefault: () => ({ ok: true }), onContinuePersonal: () => ({ ok: true, action: 'purpose', purposeMode: 'existing' }),
@@ -638,21 +680,19 @@ test('Fable F1 (2026-12-13 오늘): a new member landing on 오늘 sees 「처�
   await settle();
   face.setState({ status: 'signed-in', accountKey: ACCOUNT, generation: 1 });
   await settle(30);
-  // 처음 들어온 회원의 첫 화면은 오늘이다(2026-12-13 메뉴 정리). 처음 안내는 주 단추 아래 한 줄로 선다
+  // 처음 들어온 회원의 첫 화면은 오늘이고, 처음 안내가 처음 할 일의 골라진 줄이다(한 목록 설계 3-3 ⑤)
   let room = view.last().room;
   assert.deepEqual([room.prog, room.seg], ['oneclick', null], '첫 화면은 오늘');
-  assert.deepEqual(room.today.firstrun, { label: '처음 안내 시작하기', run: { kind: 'room', key: 'todo' } });
-  assert.equal(face.handle('today-run', room.today.firstrun.run), true);
+  const go = room.today.controls.filter(c => c.go);
+  assert.deepEqual([room.today.detail.id, go.map(c => [c.id, c.label])], ['setup:firstrun', [['act:setup:firstrun:start', '처음 안내 시작하기']]], '노란 단추는 처음 안내 하나뿐이다');
+  assert.equal(face.handle('today-list', { act: 'c', id: go[0].id }), true);
   await settle(20);
   room = view.last().room;
   assert.ok(room.todo.firstrun, '누르면 곧바로 처음 안내가 열린다');
   assert.deepEqual(room.place, { place: 'oneclick', room: 'todo' }, '카드는 오늘의 자세히다');
   assert.equal(face.handle('firstrun', 'start'), true);
-  await settle();
-  face.handle('subnav', 'oneclick');
   await settle(20);
   room = view.last().room;
-  assert.equal(room.prog, 'oneclick');
-  assert.equal(room.today.firstrun, null, '마친 뒤에는 그 줄이 없다');
-  assert.equal(room.officeSubnav.items.find(i => i.key === 'todo').alert, (room.todo?.count || 0) > 0, '일감 확인 점은 남은 일감 수만 따른다');
+  assert.deepEqual([room.prog, room.todo.open, room.place], ['oneclick', false, { place: 'oneclick', room: null }], '마치면 오늘이다');
+  assert.ok(!Object.values(room.today.bands).flatMap(b => b.rows).some(r => r.id === 'setup:firstrun'), '마친 뒤에는 그 줄이 없다');
 });

@@ -39,8 +39,8 @@ test('office tasks finished today: quote drafts, plain tasks with their first an
 test('the one-click backup line uses only the status file: last backup check today, folder count, size, and a passed restore check', () => {
   const backup = { ok: true, available: true, status: { state: 'safe', lastBackupAt: iso(7 * H), folders: 3, bytes: 13314398618, proof: { at: iso(8 * H), result: 'passed' } } };
   assert.deepEqual(solioFinished({ backup }, NOW).map(x => [x.time, x.where, x.say, x.more]), [
-    ['03:12', '원클릭', '업무 폴더 3개의 백업을 확인했습니다.', '마지막 백업의 원본은 모두 12.4GB입니다.'],
-    ['02:12', '원클릭', '되살리기 확인을 통과했습니다.', '백업에서 파일을 되살려 원본과 맞춰 봤습니다.'],
+    ['03:12', '업무 백업', '업무 폴더 3개의 백업을 확인했습니다.', '마지막 백업의 원본은 모두 12.4GB입니다.'],
+    ['02:12', '업무 백업', '되살리기 확인을 통과했습니다.', '백업에서 파일을 되살려 원본과 맞춰 봤습니다.'],
   ]);
   // 폴더 수와 크기를 모르면 넣지 않고, 실패한 되살리기 확인과 어제 확인은 끝낸 일로 쓰지 않는다
   const bare = { available: true, status: { lastBackupAt: iso(H), folders: null, bytes: null, proof: { at: iso(H), result: 'failed' } } };

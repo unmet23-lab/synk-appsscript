@@ -514,13 +514,14 @@ test('a viewer gets 시스템 건강 in the program list and the 「SOLIO ⌄」
   assert.equal(h.room().rsi.visible, true);
   h.face.handle('open-switch');
   await settle(4);
-  // 12-10부터 시스템 건강은 「현황」 안의 칸이다(솔리오 통합 합류 설계 2-5절). 12-13 메뉴 정리 1단계부터 펼침은 자리 목록(오늘, 내 AI 세팅, 사업계획서)이고
-  // 시스템 건강은 오늘의 「AI 도구」 묶음 줄과 Ctrl K 「안쪽 방」에서 연다(docs/SHIFT/솔리오_메뉴정리_구현설계_20261213.md 3-6절)
+  // 12-10부터 시스템 건강은 「현황」 안의 칸이다(솔리오 통합 합류 설계 2-5절). 12-15 한 목록부터 펼침은 자리 셋(오늘, 내 가게, 더 보기)이고
+  // 시스템 건강은 오늘의 「괜찮은 것」 판 「AI 도구」 줄과 Ctrl K 「안쪽 방」에서 연다(docs/SHIFT/솔리오_오늘_한목록_구현설계_20261215.md 3-1절)
   assert.ok(h.view.last().fan.rooms.some(r => r.key === 'oneclick' && r.label === '오늘'));
   assert.ok(!h.view.last().fan.rooms.some(r => r.key === 'office'), '사무실 축은 펼침에 없다');
   assert.deepEqual(h.view.last().room.officeSubnav.items.filter(i => i.cells).map(i => [i.key, i.label, i.cells]), [['status', '현황', ['rsi']]]);
-  assert.ok(h.view.last().room.today.groups.some(g => g.key === 'ai' && g.rows.some(r => r.key === 'rsi')), '오늘의 AI 도구 묶음에 시스템 건강 줄이 있다');
   h.face.handle('close-switch');
+  h.face.handle('today-list', { act: 'c', id: 'fine' });
+  assert.deepEqual(h.room().today.detail.groups.find(g => g.key === 'ai').rows.filter(r => r.key === 'rsi').map(r => [r.name, r.open]), [['시스템 건강', true]], '괜찮은 것 판의 AI 도구 묶음에 시스템 건강 줄이 있다');
   const reads = rsi.calls.length;
   assert.equal(h.face.handle('prog', 'rsi'), true);
   await settle(10);

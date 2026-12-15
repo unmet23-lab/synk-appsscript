@@ -1,10 +1,11 @@
 // 솔리오 「알림함」의 장면과 기록(docs/디자인/솔리오_알림함_20261202/README.md). DOM이 없다.
 // 정의: 「오른쪽 위에 조용히 두고 누르면 크게 본다」(docs/디자인/솔리오_추가기능_20261130/README.md 기본 기능 1).
 // 앱이 이미 읽는 자료(구독 스냅숏, 사업계획서 원클릭 판, 원클릭 장면, 사무실 판, 앱 판)에서 일어난 일만 고른다. 새로 묻거나 보내지 않는다.
-//   할 일(사람이 해야 하는 것)은 첫 화면의 카드가 맡고, 여기에는 일어난 것을 지난 말로 적는다. 카드가 서 있는 알림은 그 카드로 가고 새 알림으로 세지 않는다.
-//   오늘 잘 끝난 일은 첫 화면의 「오늘 솔리오가 끝낸 일」이 맡는다. 날이 바뀌면 여기의 지난 날로 온다.
+//   할 일(사람이 해야 하는 것)은 오늘의 목록이 맡고, 여기에는 일어난 것을 지난 말로 적는다. 그 줄이 서 있는 알림은 그 줄로 가고 새 알림으로 세지 않는다.
+//   잘 끝난 일도 끝난 그날 바로 여기에 선다(2026-12-15 한 목록. 첫 화면 오른쪽의 「오늘 솔리오가 끝낸 일」이 빠져 그날 볼 곳이 여기뿐이다).
+//   맡긴 일은 새 알림이고, 사람이 오늘에서 직접 끝낸 일과 매일 점검은 이미 아는 일이라 처음부터 읽은 줄이다(mine).
 // 때가 자료에 있는 일(맡긴 일, 심사, 되살리기 확인)은 저장하지 않고 매번 다시 센다. 때가 없는 상태(한도, 로그인, 심사 실패)는 처음 본 때를 이 PC에 계정마다 한 줄 적는다.
-import { officeDone, today } from './solio-finished.mjs';
+import { officeDone, humanDone } from './solio-finished.mjs';
 import { isSolioTask } from './solio-places.mjs';
 import { solioTaskItem, solioTaskWords } from './solio-queue.mjs';
 import { classifyCodexTask } from './office-task-room.mjs';
@@ -43,6 +44,8 @@ const eul = w => josa(w, ['을', '를']), ga = w => josa(w, ['이', '가']);
 const euro = v => v + (/[036]$/.test(String(v)) ? '으로' : '로');
 const pad = n => String(n).padStart(2, '0');
 const dayStart = t => { const d = new Date(t); return new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime(); };
+/* 알림을 보이는 기간에 든 때인가 */
+const keep = (at, now) => at != null && at <= now + SKEW && now - at < INBOX_KEEP_MS;
 
 /* ── 자료에서 일어난 일 고르기 ──
    timed: 때가 자료에 있는 일 { key, at, where, say, more, go, todo }
@@ -148,14 +151,13 @@ function officeFacts(snap, now) {
     const who = v.departmentName || (v.folder ? v.folder + ' 폴더' : '부서 없는 일');
     states.push({ key: 'news:' + v.id, src: 'office', where: 'AI 직원', say: `${ga(who)} 일을 하나 끝냈습니다.`, go: { room: 'office' }, todo: 'done:' + v.id, endSay: '' });
   }
-  const keep = at => at != null && at <= now + SKEW && now - at < INBOX_KEEP_MS;
   for (const t of Array.isArray(snap.tasking?.tasks) ? snap.tasking.tasks : []) {
     if (!t || typeof t !== 'object' || t.id == null || !['failed', 'interrupted'].includes(t.status)) continue;
     // 솔리오 자리의 실패는 수집기가 정한 때에 스스로 다시 하고 모은 자료의 줄이 말한다. 알림함에 시도마다 쌓지 않는다(메뉴 정리 2단계 3-8절)
     if (isSolioTask(t)) continue;
     const reason = str(t.reason).trim(), at = timeOf(t.updatedAt);
     // 손님이 취소한 일과 고르기를 기다리는 일(할 일이다)은 실패가 아니다
-    if (['CANCELLED', 'MAIL_CHOOSE', 'MAIL_REVIEW'].includes(reason) || !keep(at)) continue;
+    if (['CANCELLED', 'MAIL_CHOOSE', 'MAIL_REVIEW'].includes(reason) || !keep(at, now)) continue;
     const go = { room: 'office', task: String(t.id) }, key = 'fail:' + t.id + ':' + at;
     if (t.feature === 'bizplan' || t.feature === 'oss') {
       // 기능 일이 멈춘 것은 손님이 멈춘 것이다. 실패한 것만 그 방의 줄과 같은 문장으로 적는다
@@ -171,15 +173,16 @@ function officeFacts(snap, now) {
     const w = solioTaskWords(t);
     timed.push({ key, at, where: w.where, say: w.who ? `${w.who}의 견적 답장 초안을 쓰지 못했습니다.` : `${eul(w.job)} 끝내지 못했습니다.`, more: '', go, todo: solioTaskItem(t, now)?.key || '' });
   }
-  // 어제까지 끝난 맡긴 일. 오늘 것은 첫 화면의 「오늘 솔리오가 끝낸 일」에 있다
-  for (const x of officeDone(snap, now, (at, n) => keep(at) && !today(at, n))) timed.push({ key: x.key, at: x.at, where: x.where || 'AI 직원', say: x.say, more: x.more || '', go: x.go || { room: 'office', task: x.key.startsWith('task:') ? x.key.slice(5) : '' } });
+  // 끝난 맡긴 일. 오늘 것도 여기에 선다
+  for (const x of officeDone(snap, now, keep)) timed.push({ key: x.key, at: x.at, where: x.where || 'AI 직원', say: x.say, more: x.more || '', go: x.go || { room: 'office', task: x.key.startsWith('task:') ? x.key.slice(5) : '' } });
   return { timed, states, loaded: true };
 }
 
-/* 자료 모두에서 일어난 일. version은 지금 앱의 판(모르면 빈 글) */
-export function inboxFacts({ subs = null, bizplan = null, backup = null, backupRaw = null, office = null, version = '' } = {}, now = Date.now()) {
+/* 자료 모두에서 일어난 일. fin은 이 PC에 적은 사람이 끝낸 일의 기록(solio-queue.mjs), version은 지금 앱의 판(모르면 빈 글) */
+export function inboxFacts({ subs = null, bizplan = null, backup = null, backupRaw = null, office = null, fin = [], version = '' } = {}, now = Date.now()) {
   const a = subsFacts(subs, now), b = bizplanFacts(bizplan), c = backupFacts(backup, backupRaw, now), d = officeFacts(office, now);
-  return { timed: [...b.timed, ...c.timed, ...d.timed].map(e => ({ ...e, at: Math.min(e.at, now) })), states: [...a.states, ...b.states, ...c.states, ...d.states],
+  const own = humanDone(fin, now, keep).map(x => ({ ...x, more: '', go: null, mine: true }));
+  return { timed: [...b.timed, ...c.timed, ...d.timed, ...own].map(e => ({ ...e, at: Math.min(e.at, now) })), states: [...a.states, ...b.states, ...c.states, ...d.states],
     loaded: { subs: a.loaded, bizplan: b.loaded, backup: c.loaded, office: d.loaded }, unsure: a.unsure, names: a.names, version: VERSION.test(str(version)) ? version : '' };
 }
 
@@ -261,7 +264,7 @@ export function inboxRead(memo, keys, now = Date.now()) {
 
 /* ── 장면 ──
    queue: 지금 줄에 선 할 일 카드의 열쇠들, cards: 그 카드로 갈 수 있는가(처음 안내가 앞을 막고 서 있으면 거짓이고, 그 방으로 간다), rooms: 갈 수 있는 방들(subs · bizplan · backup · office · settings) */
-const ROOM_LABEL = Object.freeze({ subs: '구독 보기', bizplan: '사업계획서 보기', backup: SOLIO_BACKUP_NAME + ' 보기', office: 'AI 직원 보기', settings: '업데이트 보기', collect: '모은 자료 보기' });
+const ROOM_LABEL = Object.freeze({ subs: '구독 보기', bizplan: 'AI 심사 보기', backup: SOLIO_BACKUP_NAME + ' 보기', office: 'AI 직원 보기', settings: '업데이트 보기', collect: '모은 자료 보기' });
 const WEEK = ['일', '월', '화', '수', '목', '금', '토'];
 function dayName(t, now) {
   const days = Math.round((dayStart(now) - dayStart(t)) / DAY), d = new Date(t);
@@ -280,22 +283,21 @@ export function inboxRows({ memo, facts, queue = [], cards = true, rooms = [] },
     .sort((a, b) => b.at - a.at || (a.key < b.key ? -1 : a.key > b.key ? 1 : 0)).slice(0, INBOX_MAX).map(e => {
       const card = !!e.todo && line.has(e.todo), room = e.go && can.has(e.go.room) ? e.go.room : '', d = new Date(e.at);
       // 카드가 서 있는 일은 머리의 할 일 수가 이미 센다. 새 알림으로 또 세지 않는다(설계 검토 6)
-      const fresh = !card && e.at >= memo.base && !memo.read[e.key];
+      const fresh = !card && e.mine !== true && e.at >= memo.base && !memo.read[e.key];
       return { key: e.key, at: e.at, time: pad(d.getHours()) + ':' + pad(d.getMinutes()), day: dayName(e.at, now), where: e.where, say: e.say, more: e.more || '', fresh, card,
         act: card && cards ? { label: '할 일 보기', todo: e.todo } : room ? { label: ROOM_LABEL[room], room, task: e.go.task || '' } : null };
     });
 }
 /* 알림함 장면. load: 자료마다 'ok' · 'checking' · 'failed' · 'none'(컨트롤러 todoLive와 같은 말), names: 자료의 이름 */
-export function inboxScene({ rows, open = false, all = false, todo = 0, done = 0, load = {}, names = {} }) {
+export function inboxScene({ rows, open = false, all = false, todo = 0, load = {}, names = {} }) {
   const fresh = rows.filter(r => r.fresh).length;
   if (!open) return { open: false, count: fresh };
   const failed = joinNames(Object.keys(names).filter(k => load[k] === 'failed').map(k => names[k])), checking = !failed && Object.values(load).includes('checking');
   // 새 알림은 접지 않는다. 닫을 때 보인 줄을 읽은 것으로 적으므로, 접힌 채 읽은 것이 되는 새 알림이 없어야 한다(최종 검수 F2)
   const shown = all ? rows : rows.slice(0, Math.max(INBOX_SHOWN, rows.findLastIndex(r => r.fresh) + 1)), groups = [];
   for (const r of shown) { const g = groups.at(-1); if (g && g.day === r.day) g.rows.push(r); else groups.push({ day: r.day, rows: [r] }); }
-  // 할 일과 오늘 끝난 일은 여기에 없다. 어디에 있는지 한 줄로 말한다
-  const home = joinNames([todo ? `할 일 ${todo}개` : '', done ? `오늘 끝낸 일 ${done}개` : '']);
-  const homeSay = home ? `${josa(home, ['은', '는'])} 첫 화면에 있습니다.` : '';
+  // 할 일은 여기에 없다. 어디에 있는지 한 줄로 말한다. 수는 오늘 목록이 세는 그 수다
+  const homeSay = todo ? `할 일 ${todo}개는 오늘에 있습니다.` : '';
   const say = fresh ? `새 알림이 ${fresh}개 있습니다.` : rows.length ? '새 알림은 없습니다.' : failed ? `${failed} 소식을 불러오지 못했습니다.` : checking ? '알림을 확인하고 있습니다.' : '아직 알림이 없습니다.';
   const then = rows.length ? homeSay || '지난 7일의 알림을 모았습니다.' : failed ? '다시 불러오면 알림을 이어서 보여 드립니다.' : checking ? ''
     : ['구독 한도나 사업계획서 심사처럼 알려 드릴 일이 생기면 여기에 남깁니다.', homeSay].filter(Boolean).join(' ');

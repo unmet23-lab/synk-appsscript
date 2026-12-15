@@ -1,4 +1,5 @@
-// 솔리오 다섯 자리(오늘, 내 AI 세팅, 가게 숏폼, 사업계획서, 더 보기)와 오늘의 한 번에 점검, Ctrl+K 찾기의 컨트롤러 흐름.
+// 솔리오 세 자리(오늘, 내 가게, 더 보기)와 오늘의 한 번에 점검, Ctrl+K 찾기의 컨트롤러 흐름.
+// 2026-12-15 한 목록(docs/SHIFT/솔리오_오늘_한목록_구현설계_20261215.md)으로 오늘은 한 목록과 자세히가 되고 자리는 셋이 됐다.
 // 2026-12-13 메뉴 정리 1단계(docs/SHIFT/솔리오_메뉴정리_구현설계_20261213.md)로 머리 탭을 걷고 두 콕핏을 오늘 한 장으로 합쳤다.
 // 2026-12-06 유호님 최종 지시(시안 A 2축 통합 구조 + 기존 솔리오 순흑 톤), 2026-12-07 점검실 | 사무실 재편(docs/디자인/솔리오_점검실사무실원클릭_20261207/설계.md).
 // 파일 이름은 앞 4축 판의 것을 그대로 쓴다. 두 콕핏의 줄 판정(cockpit, officeCockpit)은 오늘이 그대로 쓰므로 그 시험은 남긴다.
@@ -78,43 +79,48 @@ async function enter(t, options = {}, envOver = {}) {
 }
 const keysOf = hub => hub.groups.flatMap(g => g.items.map(i => i.key));
 const SUB_KEYS = r => r.officeSubnav?.items.map(i => i.key) || [];
+/* 오늘 목록(한 목록 설계 3-5). 누름은 지금 장면의 단추 열쇠 하나로 간다 */
+const tapList = (h, id) => h.face.handle('today-list', { act: 'c', id });
+const labelOf = (h, id) => h.room().today.controls.find(c => c.id === id)?.label ?? null;
+const rowTitles = h => Object.values(h.room().today.bands).flatMap(b => b.rows).map(r => r.title);
+/* 괜찮은 것 판의 묶음마다 [줄, 판정 글] */
+const fineOf = h => { tapList(h, 'fine'); return h.room().today.detail.groups.map(g => [g.key, g.rows.map(r => [r.key, r.say])]); };
+const PLACES = on => [['oneclick', '오늘', on === 'oneclick'], ['setup', '내 가게', on === 'setup'], ['more', '더 보기', on === 'more']];
+const placesOf = list => list.map(x => [x.key, x.label, x.current]);
 
-test('오늘: every member opens on 오늘 with no head tabs, the fan lists the places, and the old office rooms open as details of 오늘 with the way back', async t => {
+test('오늘: 회원은 오늘에서 시작하고 머리 탭과 펼침은 세 자리다. 옛 사무실 방은 오늘의 자세히로 열려 「‹ 오늘」로 돌아온다(한 목록 4절)', async t => {
   const h = await enter(t, { office: officeApi(board()).api });
   let r = h.room();
-  assert.deepEqual([r.seg, r.prog, r.todo.open, r.place], [null, 'oneclick', false, { place: 'oneclick', room: null }], '오늘이 첫 화면이고 머리 탭은 없다');
+  assert.deepEqual([r.seg, r.prog, r.todo.open, r.place], [null, 'oneclick', false, { place: 'oneclick', room: null }], '오늘이 첫 화면이다');
   assert.ok(r.today?.visible, '오늘 장면');
-  assert.deepEqual(r.today.groups.map(g => [g.key, g.rows.map(x => x.key)]), [['pc', ['pc', 'update']], ['ai', ['ai', 'runtime']], ['work', ['todo']], ['biz', ['site', 'biz']]], '두 콕핏의 줄을 네 묶음으로 합친다');
+  assert.deepEqual(placesOf(r.places), PLACES('oneclick'));
+  assert.deepEqual(fineOf(h).map(([g, rows]) => [g, rows.map(x => x[0])]), [['pc', ['pc', 'update']], ['ai', ['ai', 'runtime']], ['work', ['todo']], ['biz', ['site', 'biz']]], '두 콕핏의 줄을 네 묶음으로 합친다');
   assert.equal(r.subnav, null, '오늘에는 머리 아래 줄이 없다');
   h.face.handle('open-switch');
   await settle();
-  assert.deepEqual(h.view.last().fan.rooms.map(x => [x.key, x.label, x.current]), [['oneclick', '오늘', true], ['setup', '내 AI 세팅', false], ['bizplan', '사업계획서', false]]);
+  assert.deepEqual(placesOf(h.view.last().fan.rooms), PLACES('oneclick'), '펼침도 같은 셋이다');
   h.face.handle('close-switch');
-  // 옛 사무실 칸은 오늘이다. 그 하위 방은 오늘의 자세히(일감 확인, AI 직원)와 사업계획서 자리로 열리고 머리 아래에 「‹ 오늘」이 선다
-  assert.equal(h.face.handle('seg', 'office'), true);
-  await settle();
-  r = h.room();
-  assert.deepEqual([r.prog, r.todo.open, r.place], ['oneclick', false, { place: 'oneclick', room: null }]);
-  assert.equal(h.face.handle('room-go', 'todo'), true);
-  await settle();
-  r = h.room();
-  assert.deepEqual([r.todo.open, r.place, r.subnav?.axis, r.subnav?.back?.label, r.subnav?.here], [true, { place: 'oneclick', room: 'todo' }, 'detail', '오늘', '일감 확인']);
+  const at = () => [h.room().prog, h.room().todo.open, h.room().place, h.room().subnav];
+  const TODAY = ['oneclick', false, { place: 'oneclick', room: null }, null];
+  // 옛 사무실 칸, 옛 「오늘」(work), 일감 확인은 모두 오늘이다
+  for (const [act, arg] of [['seg', 'office'], ['seg', 'work'], ['room-go', 'todo']]) {
+    h.face.handle('room-go', 'subs'); await settle();
+    assert.equal(h.face.handle(act, arg), true, arg); await settle();
+    assert.deepEqual(at(), TODAY, arg);
+  }
+  // AI 심사는 내 가게의 작은 탭이고, AI 직원은 오늘의 자세히라 머리 아래에 「‹ 오늘」이 선다
   assert.equal(h.face.handle('room-go', 'bizplan'), true);
   await settle();
   r = h.room();
-  assert.deepEqual([r.prog, r.todo.open, r.place.place, r.subnav?.axis, r.subnav?.here], ['bizplan', false, 'bizplan', 'bizplan', '사업계획서']);
+  assert.deepEqual([r.prog, r.todo.open, r.place, r.subnav?.axis, r.subnav?.here, r.subnav?.back, r.subnav?.on], ['bizplan', false, { place: 'setup', room: 'bizplan' }, 'setup', '내 가게', null, 'bizplan']);
+  assert.deepEqual(placesOf(r.places), PLACES('setup'));
   assert.equal(h.face.handle('room-go', 'office'), true);
   await settle();
   r = h.room();
-  assert.deepEqual([r.prog, r.place, r.subnav?.here], ['office', { place: 'oneclick', room: 'office' }, 'AI 직원']);
-  // 「‹ 오늘」은 자세히에서 오늘로 돌아온다
-  assert.equal(h.face.handle('subnav', 'oneclick'), true);
+  assert.deepEqual([r.prog, r.place, r.subnav?.axis, r.subnav?.here, r.subnav?.back], ['office', { place: 'oneclick', room: 'office' }, 'detail', 'AI 직원', { key: 'oneclick', label: '오늘' }]);
+  assert.equal(h.face.handle('subnav', 'oneclick'), true, '「‹ 오늘」');
   await settle();
-  assert.deepEqual([h.room().prog, h.room().place, h.room().subnav], ['oneclick', { place: 'oneclick', room: null }, null]);
-  // 옛 「오늘」(work)은 일감 카드다
-  assert.equal(h.face.handle('seg', 'work'), true);
-  await settle();
-  assert.deepEqual([h.room().todo.open, h.room().place.room], [true, 'todo']);
+  assert.deepEqual(at(), TODAY);
 });
 
 test('오늘: a plain member gets the same places, and every old room-go key still answers (the old office keys fold into 오늘)', async t => {
@@ -123,12 +129,12 @@ test('오늘: a plain member gets the same places, and every old room-go key sti
   assert.equal(h.face.handle('seg', 'office'), true, '옛 사무실 칸도 모든 회원에게 열린다(오늘로 온다)');
   await settle();
   assert.deepEqual([h.room().prog, h.room().todo.open, h.room().place], ['oneclick', false, { place: 'oneclick', room: null }]);
-  for (const [key, ok, prog] of [['oneclick', true, 'oneclick'], ['office-oneclick', true, 'oneclick'], ['subs', true, 'subs'], ['bizplan', true, 'bizplan'], ['office', true, null], ['backup', false, null], ['workflows', false, null], ['visits', false, null], ['health', false, null], ['rsi', false, null], ['pc', false, null], ['community', false, null], ['todo', true, null]]) {
+  for (const [key, ok, prog] of [['oneclick', true, 'oneclick'], ['office-oneclick', true, 'oneclick'], ['subs', true, 'subs'], ['bizplan', true, 'bizplan'], ['office', true, 'oneclick'], ['backup', false, null], ['workflows', false, null], ['visits', false, null], ['health', false, null], ['rsi', false, null], ['pc', false, null], ['community', false, null], ['bizplan', true, 'bizplan'], ['todo', true, 'oneclick']]) {
     assert.equal(h.face.handle('room-go', key), ok, key);
     await settle();
     if (prog) assert.equal(h.room().prog, prog, key);
   }
-  assert.equal(h.room().todo.open, true, 'AI 직원 방이 없는 회원의 옛 「AI 직원」과 「일감 확인」은 일감 카드다');
+  assert.deepEqual([h.room().todo.open, h.room().place], [false, { place: 'oneclick', room: null }], 'AI 직원 방이 없는 회원의 옛 「AI 직원」과 「일감 확인」은 오늘이다');
   assert.equal(h.face.handle('room-go', 'settings'), true);
   await settle();
   assert.deepEqual([h.view.last().aside, h.room().place], ['settings', { place: 'more', room: 'settings' }], '설정은 더 보기 자리다');
@@ -251,7 +257,7 @@ test('Ctrl+K and command-menu: the main process opens the palette, and palette r
   assert.equal(h.room().communityOn, true);
   h.face.handle('open-switch');
   await settle();
-  assert.deepEqual(h.view.last().fan.rooms.map(x => x.key), ['oneclick', 'setup', 'bizplan'], '커뮤니티는 펼침이 아니라 더 보기에 선다');
+  assert.deepEqual(h.view.last().fan.rooms.map(x => x.key), ['oneclick', 'setup', 'more'], '커뮤니티는 펼침이 아니라 더 보기에 선다');
   assert.ok(h.room().more.items.some(i => i.key === 'community'));
   h.face.handle('close-switch');
   await settle();
@@ -264,46 +270,46 @@ test('Ctrl+K and command-menu: the main process opens the palette, and palette r
   assert.deepEqual([h.room().prog, h.room().todo.open, h.room().place], ['oneclick', false, { place: 'oneclick', room: null }]);
   assert.equal(h.face.handle('oneclick-run', { kind: 'room', key: 'office-oneclick' }), true, '옛 「사무실 원클릭」 열쇠도 오늘이다');
   assert.equal(h.face.handle('oneclick-run', { kind: 'room', key: 'workflows' }), false, '없는 방은 열지 않는다');
-  assert.equal(h.face.handle('oneclick-run', { kind: 'room', key: 'todo' }), true, '찾기의 「일감 확인」');
+  h.face.handle('room-go', 'subs');
   await settle();
-  assert.equal(h.room().todo.open, true);
+  assert.equal(h.face.handle('oneclick-run', { kind: 'room', key: 'todo' }), true, '옛 「일감 확인」 열쇠도 오늘이다');
+  await settle();
+  assert.deepEqual([h.room().prog, h.room().todo.open], ['oneclick', false]);
   assert.equal(h.face.handle('oneclick-run', { kind: 'aside', key: 'settings' }), true);
   await settle();
   assert.equal(h.view.last().aside, 'settings');
-  assert.equal(h.face.handle('oneclick-run', { kind: 'nav', target: 'work' }), true, '옛 nav work도 일감 확인으로 간다');
+  assert.equal(h.face.handle('oneclick-run', { kind: 'nav', target: 'work' }), true, '옛 nav work도 곁방을 닫고 오늘로 간다');
   await settle();
-  assert.equal(h.room().todo.open, true);
-  assert.equal(h.face.handle('oneclick-run', { kind: 'nav', target: 'design' }), true, '내 AI 세팅');
+  assert.deepEqual([h.view.last().aside, h.room().prog, h.room().todo.open], [null, 'oneclick', false]);
+  assert.equal(h.face.handle('oneclick-run', { kind: 'nav', target: 'design' }), true, '내 가게');
   await settle();
   assert.deepEqual([h.room().place.place, h.room().prog], ['setup', 'design-canon']);
   assert.equal(h.face.handle('oneclick-run', { kind: 'unknown' }), false);
   assert.equal(h.face.handle('oneclick-run', null), false);
 });
 
-test('the view wires the five places: the 더 보기 button and sheet, the 오늘 room, the 「‹ 오늘」 bar, the 설정 that 더 보기 opens, and Ctrl+K', () => {
+test('화면이 자리 셋을 잇는다: 머리 탭, 오늘 한 목록, 더 보기 방, 「‹ 오늘」 줄, 더 보기가 여는 설정과 Ctrl+K', () => {
   const src = fs.readFileSync(new URL('../renderer/orb-face-view.mjs', import.meta.url), 'utf8');
-  assert.ok(src.includes('<button class="more-btn" type="button" data-orb-act="more" data-orb-arg="toggle" data-more-btn aria-expanded="false" aria-controls="orb-more" aria-haspopup="dialog" aria-label="더 보기" hidden>'));
-  assert.ok(src.includes('<aside class="td-sheet more-sheet" id="orb-more" role="dialog" aria-modal="false" aria-labelledby="orb-more-h" data-more-sheet hidden>'));
-  assert.ok(src.includes('<button class="ms-find" type="button" data-orb-act="more" data-orb-arg="palette"><span>모든 곳 찾기</span><kbd>Ctrl K</kbd></button>'));
+  assert.ok(src.includes('<nav class="places" aria-label="솔리오의 자리" data-places-nav hidden></nav>'));
   assert.ok(src.includes('<section class="room room-oneclick room-today" data-room="solio-oneclick" aria-label="오늘" hidden></section>'));
-  assert.ok(src.includes('app.seg.hidden = !g;'), '장면에 축이 없으면(다섯 자리) 머리의 옛 탭 줄이 숨는다');
+  assert.ok(src.includes('<section class="room room-more" data-room="solio-more" aria-labelledby="orb-more-h" hidden><h1 class="sr" id="orb-more-h" tabindex="-1">더 보기</h1><ul class="mo-list" data-more-list></ul></section>'));
+  assert.ok(src.includes('app.seg.hidden = !g;'), '장면에 축이 없으면(자리 셋) 머리의 옛 탭 줄이 숨는다');
   assert.match(src, /data-orb-act="settings-toggle" data-settings-btn aria-expanded="false"/, '설정 곁방은 그대로 쓴다(머리에서는 숨고 더 보기가 연다)');
   assert.match(src, /data-orb-act="palette-open" data-palette-btn/);
-  assert.match(src, /createTodayOneclickView\(ocEl, p => \{/);
-  assert.ok(src.includes("if (p?.act === 'sweep') onAction('oneclick-sweep');"), '오늘의 주 단추는 오늘 회차 하나를 돌린다');
-  assert.ok(src.includes("}, doc, { reduced: () => reduced(), sheetHost: layers.app });"), '묶음 시트는 방 밖 앱 층에 서서 방과 함께 밀리지 않는다');
-  assert.ok(src.includes("const back = button('subnav-back', '', { 'data-orb-act': 'subnav', 'data-orb-arg': 'oneclick' });"));
+  assert.ok(src.includes("createTodayListView(ocEl, msg => { onAction('today-list', msg); }, doc, { reduced: () => reduced() });"), '오늘의 모든 누름은 조정기 하나로 간다');
+  assert.ok(src.includes("const back = button('subnav-back', '', { 'data-orb-act': 'subnav', 'data-orb-arg': nav.back.key });"), '돌아가는 곳은 장면이 정한다');
   assert.match(src, /data-office-subnav/);
   assert.match(src, /data-command-palette/);
   assert.match(src, /\(event\.ctrlKey \|\| event\.metaKey\) && !event\.altKey && !event\.shiftKey && String\(event\.key \|\| ''\)\.toLowerCase\(\) === 'k'/);
   assert.match(src, /band: \[app\.here, app\.seg, app\.rail, subnavEl\]/, '계기판 자리는 머리 아래 줄 아래다(GPT 검수 GB2)');
-  // 일감 확인(카드)이 서 있어도 머리 아래 줄은 그대로 선다
   assert.ok(src.includes("renderSubnav(solio && s.layer === 'app' && s.mode === 'app' && (!asideName || asideName === 'pc') ? room.subnav || null : null);"));
   assert.ok(src.includes("renderOneclick(solio ? room : null, solio && s.layer === 'app' && s.mode === 'app' && prog === 'oneclick' && !!room.today?.visible && !asideName && !todoOpen);"));
   // 머리의 테마 아이콘은 늘 숨는다
   assert.ok(src.includes('if (!app.themeBtn.hidden) app.themeBtn.hidden = true;'));
   assert.match(src, /openPalette,/);
-  // 다섯 자리 무대에서는 머리의 옛 탭과 오른쪽 단추 넷이 숨고 더 보기 하나가 선다
+  // 자리 셋의 무대에서는 머리의 옛 탭과 오른쪽 단추 넷이 숨는다. 새 화면의 꼴 두 장은 시작 HTML이 싣는다
+  const html = fs.readFileSync(new URL('../renderer/index.html', import.meta.url), 'utf8');
+  for (const file of ['solio-today-list.css', 'solio-places.css']) assert.ok(html.includes(file), file);
   const css = fs.readFileSync(new URL('../renderer/solio-today-oneclick.css', import.meta.url), 'utf8');
   assert.ok(css.includes('#portal-entry .orb-stage[data-places] .palette-btn,#portal-entry .orb-stage[data-places] .community-btn,#portal-entry .orb-stage[data-places] .inbox-btn,'));
   assert.ok(css.includes('#portal-entry .orb-stage[data-places] .settings-btn,#portal-entry .orb-stage[data-places] .here .seg,#portal-entry .orb-stage[data-places] .todo-bar{display:none!important}'));
@@ -316,7 +322,31 @@ async function until(check, what, tries = 600) {
 }
 const shown = el => { if (!el?.isConnected) return false; for (let n = el; n?.nodeType === 1; n = n.parentNode) if (n.hidden || n.inert) return false; return true; };
 
-test('the real view: 오늘 on the Solio black with no head tabs, the 더 보기 sheet, the group sheet, the 「‹ 오늘」 bar and Ctrl+K', async t => {
+// 옛 「할 일 N」 줄은 CSS로만 감추면 그 줄이 있을 때의 규칙(아래 76px을 비우고 검은 흐림을 까는 규칙)이 그대로 살아, 좁은 창의 AI 심사와 알림 아래에 빈 띠가 생겼다
+test('실제 화면: 할 일이 있어도 옛 「할 일 N」 줄은 자리 셋에서 아예 접혀 있고, 그 일은 오늘의 줄로 선다', async t => {
+  const { createMiniWindow } = await import('./fixtures/mini-dom.mjs');
+  const { window, document } = createMiniWindow();
+  globalThis.document = document; globalThis.window = window;
+  const { mountOrbFace } = await import('../renderer/orb-face.mjs');
+  const root = document.createElement('div'); root.id = 'portal-entry'; document.body.append(root);
+  const paused = { id: 'q3', kind: 'task', departmentId: 'ddev', provider: 'claude', status: 'paused', phase: 'paused', prompt: '주간 보고 쓰기', createdAt: new Date(Date.now() - 3 * 3600e3).toISOString(), updatedAt: new Date(Date.now() - 2 * 3600e3).toISOString() };
+  const face = mountOrbFace(root, {
+    initialState: { status: 'restoring' },
+    onEnter: () => ({ ok: true, action: 'purpose', purposeMode: 'existing' }), onContinuePersonal: () => ({ ok: true, action: 'purpose', purposeMode: 'existing' }),
+    onOpenSpace: dest => ({ ok: true, destination: dest }), getReducedMotion: () => true,
+    office: officeApi({ ...board(), tasking: { tasks: [paused] } }).api,
+  });
+  t.after(() => { face.dispose(); delete globalThis.document; delete globalThis.window; });
+  await settle();
+  face.setState(signedIn());
+  const bar = root.querySelector('[data-todo-bar]');
+  await until(() => face.scene().room?.todo?.count > 0, '처리할 일이 있는 장면');
+  await until(() => [...root.querySelectorAll('[data-room="solio-oneclick"] .t-t')].some(x => x.textContent.includes('주간 보고 쓰기')), '오늘의 줄로 선 그 일');
+  assert.ok(face.scene().room.places, '자리 셋');
+  assert.equal(bar.hidden, true);
+});
+
+test('실제 화면: 순흑 무대 위의 오늘 목록과 자세히, 머리 탭 셋, 더 보기에서 여는 설정과 알림, 내 가게의 작은 탭, Ctrl+K', async t => {
   const { createMiniWindow, MiniKeyboardEvent } = await import('./fixtures/mini-dom.mjs');
   const { window, document } = createMiniWindow();
   globalThis.document = document;
@@ -345,58 +375,62 @@ test('the real view: 오늘 on the Solio black with no head tabs, the 더 보기
   const appLayer = root.querySelector('[data-layer="app"]');
   await until(() => face.clientMode() === 'app' && stage.dataset.ui === 'app' && !appLayer.inert, 'the signed-in app layer');
   const key = (name, extra = {}) => (document.activeElement || root).dispatchEvent(new MiniKeyboardEvent('keydown', { key: name, bubbles: true, cancelable: true, ...extra }));
-  // 첫 화면: 오늘. 다섯 자리 무대(data-places)에서는 머리의 옛 탭과 오른쪽 단추 넷이 숨고 더 보기 하나가 선다
-  const td = await until(() => { const r = root.querySelector('[data-room="solio-oneclick"]'); return shown(r) && r.querySelector('[data-td-go]') ? r : null; }, '오늘');
+  // 첫 화면: 오늘. 왼쪽 목록과 오른쪽 자세히이고, 지금 누를 노란 단추는 하나다
+  const room = name => root.querySelector(`[data-room="${name}"]`);
+  const td = await until(() => { const r = room('solio-oneclick'); return shown(r) && r.querySelector('[data-c="sweep"]') ? r : null; }, '오늘');
+  const btn = id => td.querySelector(`[data-c="${id}"]`);
   assert.equal(td.getAttribute('aria-label'), '오늘');
-  assert.ok('places' in stage.dataset, '다섯 자리 무대');
+  assert.ok('places' in stage.dataset, '자리 셋의 무대');
   assert.ok(!('lobby' in stage.dataset), '순흑 솔리오 무대 위에 바로 선다');
   assert.equal(stage.dataset.lobbyTheme, 'dark', '기본 테마는 다크다');
-  assert.deepEqual([...td.querySelectorAll('[data-td-group]')].map(b => b.dataset.tdGroup), ['pc', 'ai', 'work', 'biz']);
-  assert.equal(td.querySelector('[data-td-go] .td-go-t').textContent, '지금 점검하기', '백업이 준비되지 않은 계정은 점검만 약속한다(GPT 검수 GB8 · GC1)');
-  assert.deepEqual([...td.querySelectorAll('[data-td-spot]')].map(b => b.dataset.tdSpot), ['setup', 'bizplan']);
-  for (const b of td.querySelectorAll('button')) assert.ok(!/[·—]|Claude Code|점검실|디자인실|커스텀|사무실 원클릭/.test(b.textContent + (b.getAttribute('aria-label') || '')), b.textContent);
-  assert.ok(!shown(root.querySelector('[data-office-subnav]')), '오늘에는 머리 아래 줄이 없다');
-  // 더 보기: Tab으로 닿고(tabindex -1도, disabled도 아니다), 누르면 시트가 열린다. 초점이 가는 곳은 조정기 시험과 Electron 화면 점검이 본다
-  const moreBtn = root.querySelector('[data-more-btn]');
-  assert.ok(shown(moreBtn));
-  assert.notEqual(moreBtn.getAttribute('tabindex'), '-1');
-  assert.ok(moreBtn.disabled !== true && !moreBtn.hasAttribute('disabled'));
-  moreBtn.click();
-  const sheet = await until(() => { const n = root.querySelector('[data-more-sheet]'); return shown(n) ? n : null; }, 'the 더 보기 sheet');
-  assert.equal(moreBtn.getAttribute('aria-expanded'), 'true');
-  assert.deepEqual([...sheet.querySelectorAll('.ms-item')].map(b => b.dataset.orbArg), ['inbox', 'settings']);
-  // 설정 줄: 시트가 닫히고 설정이 선다. Esc로 닫으면 오늘로 돌아온다
-  sheet.querySelector('.ms-item[data-orb-arg="settings"]').click();
-  await until(() => shown(root.querySelector('[data-room="settings"]')) && !shown(sheet), 'settings from 더 보기');
-  key('Escape');
-  await until(() => !shown(root.querySelector('[data-room="settings"]')) && shown(td), 'back to 오늘 from settings');
-  // 알림: 더 보기의 알림 줄로 연다. 밑의 오늘은 잠기고 더 보기는 잠기지 않는다
-  moreBtn.click();
-  await until(() => shown(sheet), 'the 더 보기 sheet again');
-  sheet.querySelector('.ms-item[data-orb-arg="inbox"]').click();
-  await until(() => 'inbox' in stage.dataset, 'the inbox open');
-  assert.ok(td.inert, '알림함 밑의 오늘은 잠긴다');
-  assert.ok(shown(moreBtn) && !moreBtn.inert, '더 보기는 잠기지 않는다');
-  key('Escape');
-  await until(() => !('inbox' in stage.dataset) && shown(td) && !td.inert, 'the inbox closed back to 오늘');
-  // 묶음 시트: 묶음 줄을 누르면 오른쪽에 시트가 서고, Esc면 닫힌다
-  const pcBtn = td.querySelector('[data-td-group="pc"]');
-  pcBtn.click();
-  const gs = await until(() => { const n = root.querySelector('#orb-td-sheet'); return shown(n) ? n : null; }, 'the group sheet');
-  assert.equal(pcBtn.getAttribute('aria-expanded'), 'true');
-  assert.equal(gs.querySelector('h3').textContent, 'PC와 파일');
-  assert.ok(!td.contains(gs), '시트는 방 밖(앱 층)에 서서 방과 함께 밀리지 않는다');
-  key('Escape');
-  await until(() => !shown(root.querySelector('#orb-td-sheet')) && pcBtn.getAttribute('aria-expanded') === 'false', 'the group sheet closed');
-  // 「‹ 오늘」: 사업계획서 자리에서 머리 아래 줄이 서고, 누르면 오늘로 돌아온다
-  td.querySelector('[data-td-spot="bizplan"]').click();
-  const bar = await until(() => { const n = root.querySelector('[data-office-subnav]'); return shown(n) && n.querySelector('.subnav-back') && shown(root.querySelector('[data-room="solio-bizplan"]')) ? n : null; }, 'the 「‹ 오늘」 bar over 사업계획서');
-  const back = bar.querySelector('.subnav-back');
-  assert.deepEqual([back.textContent, back.getAttribute('aria-label'), bar.querySelector('.subnav-here')?.textContent], ['오늘', '오늘로 돌아가기', '사업계획서']);
+  const tabs = [...root.querySelectorAll('[data-places-nav] .place')];
+  const tabState = () => tabs.map(x => [x.dataset.orbArg, x.children[0].textContent, x.getAttribute('aria-current')]);
+  assert.deepEqual(tabState(), [['oneclick', '오늘', 'page'], ['setup', '내 가게', null], ['more', '더 보기', null]]);
+  assert.equal(btn('sweep').textContent.trim(), '지금 점검하기', '백업이 준비되지 않은 계정은 점검만 약속한다(GPT 검수 GB8 · GC1)');
+  assert.ok(shown(btn('row:setup:firstrun')), '처음 들어온 계정의 첫 줄은 처음 안내다');
+  assert.deepEqual([...td.querySelectorAll('button')].filter(x => x.classList.contains('go')).map(x => x.dataset.c), ['act:setup:firstrun:start'], '노란 단추는 하나다');
+  for (const x of td.querySelectorAll('button')) assert.ok(!/[·—]|Claude Code|점검실|디자인실|커스텀|사무실 원클릭|내 AI 세팅/.test(x.textContent + (x.getAttribute('aria-label') || '')), x.textContent);
+  const subnav = root.querySelector('[data-office-subnav]');
+  assert.ok(!shown(subnav), '오늘에는 머리 아래 줄이 없다');
+  // 괜찮은 것을 누르면 오른쪽에 네 묶음이 서고, 줄의 「열기」가 그 방을 연다. 머리 아래 「‹ 오늘」이 데려온다
+  btn('fine').click();
+  await until(() => shown(btn('open:ai')), '괜찮은 것 판');
+  btn('open:ai').click();
+  await until(() => shown(subnav) && subnav.querySelector('.subnav-back') && !shown(td), '구독과 정산 위의 「‹ 오늘」 줄');
+  const back = subnav.querySelector('.subnav-back');
+  assert.deepEqual([back.textContent, back.getAttribute('aria-label'), subnav.querySelector('.subnav-here')?.textContent], ['오늘', '오늘로 돌아가기', '구독과 정산']);
   back.click();
-  await until(() => shown(td) && !shown(root.querySelector('[data-office-subnav]')), 'back to 오늘 from the bar');
+  await until(() => shown(td) && !shown(subnav), '「‹ 오늘」로 돌아온 오늘');
+  // 더 보기: 머리의 셋째 탭이 여는 방이다. 줄마다 이름과 설명이 있고 맨 아래가 모든 곳 찾기다
+  tabs[2].click();
+  const more = await until(() => (shown(room('solio-more')) ? room('solio-more') : null), '더 보기');
+  assert.ok(!shown(td));
+  assert.deepEqual(tabState().map(x => x[2]), [null, null, 'page']);
+  assert.deepEqual([...more.querySelectorAll('.mo-row')].map(x => x.dataset.orbArg), ['office', 'inbox', 'settings', 'palette'], 'AI 직원 방이 있는 계정은 그 줄이 맨 위다');
+  const moreRow = k => more.querySelector(`.mo-row[data-orb-arg="${k}"]`);
+  // 설정 줄: 설정이 서고 Esc로 닫으면 더 보기로 돌아온다
+  moreRow('settings').click();
+  await until(() => shown(room('settings')), '더 보기에서 연 설정');
+  key('Escape');
+  await until(() => !shown(room('settings')) && shown(more), '설정을 닫은 더 보기');
+  // 알림 줄: 알림함이 서고 Esc로 닫으면 더 보기로 돌아온다. 머리 탭은 잠기지 않는다
+  moreRow('inbox').click();
+  await until(() => 'inbox' in stage.dataset, '더 보기에서 연 알림');
+  assert.ok(shown(tabs[0]) && !tabs[0].inert, '머리 탭은 알림 위에서도 눌린다');
+  key('Escape');
+  await until(() => !('inbox' in stage.dataset) && shown(more), '알림을 닫은 더 보기');
+  // 내 가게: 작은 탭 다섯. AI 심사를 누르면 그 방이 선다
+  tabs[1].click();
+  await until(() => shown(subnav) && subnav.querySelectorAll('.subnav-tab').length > 0, '내 가게의 작은 탭');
+  assert.deepEqual([...subnav.querySelectorAll('.subnav-tab')].map(x => x.textContent), ['내 가게 정보', '브랜드 키트', 'AI 심사', '참고 디자인', '외부 도구 연결']);
+  assert.equal(subnav.querySelector('.subnav-back'), null, '자리의 첫 방에는 돌아가는 단추가 없다');
+  [...subnav.querySelectorAll('.subnav-tab')].find(x => x.textContent === 'AI 심사').click();
+  await until(() => shown(room('solio-bizplan')), 'AI 심사');
+  assert.deepEqual(tabState().map(x => x[2]), [null, 'page', null]);
+  tabs[0].click();
+  await until(() => shown(td) && !shown(subnav), '오늘 탭으로 돌아온 오늘');
   // Ctrl+K: 찾기가 열리고 입력칸에 초점, 화살표로 고르고 Esc로 닫으면 연 자리로 돌아간다
-  const from = moreBtn;
+  const from = tabs[0];
   from.focus();
   from.dispatchEvent(new MiniKeyboardEvent('keydown', { key: 'k', ctrlKey: true, bubbles: true, cancelable: true }));
   const pal = root.querySelector('[data-command-palette]');
@@ -405,7 +439,7 @@ test('the real view: 오늘 on the Solio black with no head tabs, the 더 보기
   assert.equal(document.activeElement, input);
   const opts = [...pal.querySelectorAll('[role="option"]')];
   assert.ok(opts.length > 6);
-  assert.ok(opts.some(o => o.textContent.startsWith('일감 확인')), '찾기에서 일감 확인을 찾는다');
+  for (const name of ['오늘', '내 가게', 'AI 심사', '알림']) assert.ok(opts.some(o => o.textContent.startsWith(name)), `찾기에서 ${name}을 찾는다`);
   // 연 직후에는 첫 항목이 골라져 있다(GPT 3차 검수 GC3)
   assert.equal(opts[0].getAttribute('aria-selected'), 'true', '첫 항목이 골라져 있다');
   assert.ok(opts.slice(1).every(o => o.getAttribute('aria-selected') !== 'true'), '다른 항목은 골라져 있지 않다');
@@ -417,22 +451,22 @@ test('the real view: 오늘 on the Solio black with no head tabs, the 더 보기
   assert.deepEqual(window.__errors || [], [], '화면 오류 0');
 });
 
-test('오늘: a plain member finds 「구독과 정산」 as a detail of 오늘 (the AI 도구 rows and Ctrl+K), and an empty-subscription link in the card rail (GPT 검수 GA4 · GC1)', async t => {
+test('오늘: 회원은 괜찮은 것 판의 AI 줄과 찾기에서 「구독과 정산」을 오늘의 자세히로 열고, 빈 구독은 연결을 권한다(GPT 검수 GA4 · GC1)', async t => {
   const h = await enter(t);
   h.face.handle('open-switch');
   await settle();
   const rooms = h.view.last().fan.rooms;
-  assert.deepEqual(rooms.map(x => [x.key, x.label]), [['oneclick', '오늘'], ['setup', '내 AI 세팅'], ['bizplan', '사업계획서']]);
+  assert.deepEqual(rooms.map(x => [x.key, x.label]), [['oneclick', '오늘'], ['setup', '내 가게'], ['more', '더 보기']]);
   assert.ok(rooms.every(x => !/[·—]/.test(x.label + x.desc)));
   h.face.handle('close-switch');
   await settle();
-  const ai = h.room().today.groups.find(g => g.key === 'ai');
-  assert.deepEqual(ai.rows.map(x => [x.key, x.open]), [['ai', { kind: 'room', key: 'subs' }], ['runtime', { kind: 'room', key: 'subs' }]], 'AI 도구 묶음의 두 줄이 구독과 정산을 연다');
+  assert.deepEqual(h.room().cockpit.rows.filter(x => ['ai', 'runtime'].includes(x.key)).map(x => [x.key, x.open]), [['ai', { kind: 'room', key: 'subs' }], ['runtime', { kind: 'room', key: 'subs' }]], 'AI 도구 묶음의 두 줄이 구독과 정산을 연다');
   assert.ok(h.room().checkupSubnav.items.some(i => i.key === 'subs' && i.label === '구독과 정산'), '찾기의 안쪽 방에도 구독과 정산이 선다');
   const side = h.room().side;
   assert.deepEqual(side.team.go, { key: 'subs', label: '구독 연결' });
   assert.equal(side.team.lines[0].text, '연결한 AI 구독이 아직 없습니다');
-  assert.equal(h.face.handle('today-run', ai.rows[0].open), true);
+  fineOf(h);
+  assert.equal(tapList(h, 'open:ai'), true, '괜찮은 것 판의 「열기」');
   await settle();
   assert.deepEqual([h.room().prog, h.room().place, h.room().subnav?.here], ['subs', { place: 'oneclick', room: 'subs' }, '구독과 정산']);
   h.face.handle('open-switch');
@@ -504,7 +538,7 @@ function sweepBridges({ audit = { ok: true, platform: 'win32', security: { check
 /* 오늘 회차(점검실 단계 다음 사무실 단계)가 모두 끝날 때까지 기다리고 점검실 콕핏 판을 돌려준다.
    점검실 단계만 끝난 때 돌려주면 사무실 단계가 도는 중이라 다음 누르기를 받지 않는다 */
 async function sweepDone(h, tries = 400) {
-  for (let i = 0; i < tries; i++) { const r = h.room(); if (r?.cockpit?.phase === 'done' && r?.today?.phase === 'done') return r.cockpit; await tick(); await new Promise(r => setTimeout(r, 2)); }
+  for (let i = 0; i < tries; i++) { const r = h.room(); if (r?.cockpit?.phase === 'done' && r?.today?.phase === 'idle') return r.cockpit; await tick(); await new Promise(r => setTimeout(r, 2)); }
   assert.fail('한 번에 점검이 끝나지 않았습니다: ' + JSON.stringify([h.room()?.cockpit?.phase, h.room()?.today?.phase]));
 }
 
@@ -512,7 +546,7 @@ test('한 번에 점검: the checkup runs in the 오늘 group order (PC와 파�
   const b = sweepBridges();
   const h = await enter(t, b.options);
   let c = h.room().cockpit;
-  assert.deepEqual([h.room().today.phase, h.room().today.percent, h.room().today.cta.label, c.phase, c.percent, c.foot], ['idle', 0, '점검하고 백업하기', 'idle', 0, '아직 한 번도 점검하지 않았습니다']);
+  assert.deepEqual([h.room().today.phase, h.room().today.run, labelOf(h, 'sweep'), c.phase, c.percent, c.foot], ['idle', null, '점검하고 백업하기', 'idle', 0, '아직 한 번도 점검하지 않았습니다']);
   // 들어오자마자 읽어 둔 판으로 줄이 실제 상태를 말한다
   assert.deepEqual(c.rows.map(r => [r.key, r.tone, r.word]), [['pc', 'ok', '양호'], ['backup', 'ok', '지키는 중'], ['ai', 'ok', '양호'], ['runtime', 'idle', '점검 전'], ['update', 'ok', '최신']], 'AI 도구는 누르기 전에 재지 않아 점검 전이다');
   assert.deepEqual([c.rows[0].value, c.rows[0].unit, c.rows[1].value, c.rows[2].value, c.rows[4].value], ['128', 'GB 여유', '3', '72', '0.6.2']);
@@ -526,8 +560,11 @@ test('한 번에 점검: the checkup runs in the 오늘 group order (PC와 파�
   const keys = [...new Set(h.view.scenes.slice(before).map(s => s.room?.cockpit?.stepKey).filter(Boolean))];
   assert.deepEqual(keys, ['pc', 'backup', 'update', 'ai', 'runtime']);
   assert.deepEqual([c.phase, c.percent, c.headline, c.foot], ['done', 100, '모든 영역을 최신으로 확인했습니다', '마지막 확인 방금']);
+  const steps = [...new Set(h.view.scenes.slice(before).map(s => s.room?.today?.foot.progress?.label).filter(Boolean))];
+  assert.deepEqual(steps, Array.from({ length: 8 }, (_, i) => `점검 중 ${i + 1} / 8`), '아래 상태줄이 점검실 다섯과 사무실 셋을 한 차례로 센다');
   const d = h.room().today;
-  assert.deepEqual([d.phase, d.warn, d.cta.label, d.chief], ['done', 0, '다시 점검하고 백업하기', '마지막 점검 방금'], '다시 누르면 백업도 다시 부탁한다고 말한다');
+  assert.deepEqual([d.phase, d.run, rowTitles(h), labelOf(h, 'sweep')], ['idle', null, ['처음 안내 시작하기'], '다시 점검하고 백업하기'], '건강한 PC에서는 점검 줄이 서지 않고, 다시 누르면 백업도 다시 부탁한다고 말한다');
+  assert.deepEqual(fineOf(h).slice(0, 2), [['pc', [['pc', '양호'], ['backup', '지키는 중'], ['update', '최신']]], ['ai', [['ai', '양호'], ['runtime', '정상']]]]);
   assert.ok(c.rows.every(r => r.checked && r.tone === 'ok'));
   assert.deepEqual(b.calls.filter(x => x !== 'backup.snapshot' && !x.startsWith('inspect.')), ['audit.run:all', 'pc.again', 'backup.oneClick', 'updates.check', 'subs.check'], '지키는 중인 백업만 지금 백업을 부탁한다');
   assert.deepEqual(b.calls.filter(x => x.startsWith('inspect.')), ['inspect.run:pc-hygiene', 'inspect.run:ai-runtime'], '01은 비밀키 위생과 캐시를, 04는 AI 도구를 잰다');
@@ -555,6 +592,10 @@ test('한 번에 점검: warnings end on 점검 완료 with each row in 확인 �
   assert.deepEqual(c.rows[2].gauge.items.map(i => [i.name, i.pct, i.relogin, i.low]), [['Claude', 5, false, true], ['Codex', null, true, false]]);
   assert.equal(c.rows[4].line, '새 업데이트가 있습니다 (솔리오 0.6.3, 설정에서 업데이트)', 'PC 앱과 자동 백업을 한 업데이트로 말한다');
   for (const r of c.rows) assert.ok(!/[·—]|Claude Code/.test(r.line + r.word + r.title + r.aria), r.aria);
+  // 경고마다 오늘 목록에 할 일의 이름으로 한 줄이 선다
+  const now = h.room().today.bands.now.rows;
+  assert.deepEqual(now.map(r => r.title), ['내 PC 보안 확인하기', '얼마 남지 않은 AI 사용량 확인하기', '솔리오 새 판 설치하기', 'Codex 계정에 다시 로그인하기'], JSON.stringify(now));
+  for (const r of now) assert.ok(!/[·—]|Claude Code/.test(r.title + r.line + r.meta), r.title);
 });
 
 test('한 번에 점검: a backup engine that is not installed or paused is never asked to back up (no admin prompt), and the step honestly asks for a look', async t => {
@@ -606,7 +647,8 @@ test('한 번에 점검: steps keep at least 550ms apart when motion is on, and 
   // 단계 사이 간격은 단계마다 하나, 모두 500ms 이상이다(GPT 검수 GC6: [1]을 넣어도 통과하던 것을 막는다)
   const gaps = waits.filter(ms => !STEP_TIMEOUTS.includes(ms));
   // 오늘 회차의 단계마다 하나: 점검실 다섯과 사무실 셋(일감, 사이트, 조사). 이 다리 모음에서는 줄 수와 단계 수가 같다
-  assert.deepEqual([gaps.length, m.room().today.total], [8, 8], '움직임이 켜져 있으면 단계마다 간격을 둔다: ' + waits.join(','));
+  const total = Math.max(...m.view.scenes.map(x => x.room?.today?.run?.total || 0));
+  assert.deepEqual([gaps.length, total], [8, 8], '움직임이 켜져 있으면 단계마다 간격을 둔다: ' + waits.join(','));
   assert.ok(gaps.every(ms => ms >= 500 && ms <= SWEEP_TIMING.gap), '간격은 500ms 이상이다: ' + waits.join(','));
   const r = await enter(t, { ...sweepBridges().options, initialState: { status: 'restoring', reducedMotion: true } }, spy);
   waits.length = 0;
@@ -803,12 +845,13 @@ test('GA9: the SOLIO fan sends each place by its go key, and the old 「사무�
   h.face.handle('open-switch');
   await settle();
   const fan = h.view.last().fan.rooms;
-  assert.deepEqual(fan.map(r => [r.key, r.go, r.current]), [['oneclick', 'oneclick', false], ['setup', 'design', false], ['bizplan', 'bizplan', true]], '펼침의 자리는 go 열쇠로 보낸다');
+  assert.deepEqual(fan.map(r => [r.key, r.go, r.current]), [['oneclick', 'oneclick', false], ['setup', 'setup', true], ['more', 'more', false]], '펼침의 자리는 go 열쇠로 보낸다');
+  for (const [i, place] of [[2, 'more'], [1, 'setup']]) { assert.equal(h.face.handle('room-go', fan[i].go), true, place); await settle(); assert.equal(h.room().place.place, place); }
   assert.equal(h.face.handle('room-go', fan[0].go), true);
   await settle();
   assert.deepEqual([h.room().prog, h.room().place], ['oneclick', { place: 'oneclick', room: null }]);
-  // 일감 카드나 사업계획서에 있어도 옛 사무실 열쇠는 오늘로 온다
-  for (const [from, old] of [['todo', 'office-axis'], ['bizplan', 'office-oneclick'], ['todo', 'office-oneclick']]) {
+  // 구독과 정산이나 AI 심사에 있어도 옛 사무실 열쇠는 오늘로 온다
+  for (const [from, old] of [['subs', 'office-axis'], ['bizplan', 'office-oneclick'], ['more', 'office-oneclick']]) {
     h.face.handle('room-go', from);
     await settle();
     assert.equal(h.face.handle('room-go', old), true, old);
@@ -819,44 +862,30 @@ test('GA9: the SOLIO fan sends each place by its go key, and the old 「사무�
   assert.ok(view.includes("'data-orb-act': 'room-go', 'data-orb-arg': r.go || r.key"), '화면의 펼침 단추가 go를 보낸다');
 });
 
-test('GA7: where Solio was belongs to the account, so another account or a sign-in after sign-out starts on 오늘 with no sheet, and 「‹ 오늘」 never brings back the previous card', async t => {
+test('GA7: 솔리오 안의 자리와 목록에서 고른 줄은 계정의 것이라, 다른 계정이나 로그아웃 뒤의 첫 화면은 오늘의 첫 줄이다', async t => {
+  const OTHER = '70000000-0000-4000-8000-000000000007';
   const h = await enter(t);
-  h.face.handle('room-go', 'todo');
+  const at = () => [h.room().prog, h.room().todo.open, h.room().place, h.room().more.open, h.room().today?.sel];
+  const FIRST = ['oneclick', false, { place: 'oneclick', room: null }, false, 'setup:firstrun'];
+  const back = async () => { await settle(30); if (h.room()?.space !== 'solio') { h.face.handle('go', 'solio'); await settle(24); } };
+  assert.deepEqual(at(), FIRST);
+  fineOf(h);
+  assert.equal(h.room().today.sel, 'fine');
+  assert.equal(h.face.handle('place', 'more'), true);
   await settle();
-  h.face.handle('room-go', 'bizplan');
-  await settle();
-  h.face.handle('more', 'toggle');
-  await settle();
-  assert.deepEqual([h.room().prog, h.room().more.open], ['bizplan', true]);
+  assert.deepEqual([h.room().prog, h.room().more.open], ['more', true]);
   // 다른 계정으로 바로 바뀜
-  h.face.setState({ status: 'signed-in', accountKey: '70000000-0000-4000-8000-000000000007', generation: 2 });
-  await settle(30);
-  if (h.room()?.space !== 'solio') { h.face.handle('go', 'solio'); await settle(24); }
-  let r = h.room();
-  assert.deepEqual([r.prog, r.todo.open, r.place, r.more.open, r.todaySheet], ['oneclick', false, { place: 'oneclick', room: null }, false, null], '다른 계정은 오늘에서 시작하고 앞 계정의 시트가 없다');
-  // 이 계정에서 연 사업계획서의 「‹ 오늘」은 앞 계정의 카드가 아니라 오늘로 간다
-  h.face.handle('room-go', 'bizplan');
-  await settle();
-  assert.equal(h.face.handle('subnav', 'oneclick'), true);
-  await settle();
-  assert.deepEqual([h.room().prog, h.room().todo.open], ['oneclick', false]);
+  h.face.setState({ status: 'signed-in', accountKey: OTHER, generation: 2 });
+  await back();
+  assert.deepEqual(at(), FIRST, '다른 계정은 오늘에서 시작하고 앞 계정이 고른 줄이 없다');
   // 로그아웃 뒤 다시 들어온 계정도 같다
-  h.face.handle('room-go', 'todo');
-  await settle();
   h.face.handle('room-go', 'bizplan');
   await settle();
   h.face.setState({ status: 'signed-out', accountKey: null, generation: 3 });
   await settle(30);
   h.face.setState({ status: 'signed-in', accountKey: ACCOUNT, generation: 4 });
-  await settle(30);
-  if (h.room()?.space !== 'solio') { h.face.handle('go', 'solio'); await settle(24); }
-  r = h.room();
-  assert.deepEqual([r.prog, r.todo.open, r.place, r.more.open], ['oneclick', false, { place: 'oneclick', room: null }, false], '로그아웃 뒤 첫 화면도 오늘');
-  h.face.handle('room-go', 'bizplan');
-  await settle();
-  assert.equal(h.face.handle('subnav', 'oneclick'), true);
-  await settle();
-  assert.deepEqual([h.room().prog, h.room().todo.open], ['oneclick', false], '로그아웃 앞의 카드로 돌아가지 않는다');
+  await back();
+  assert.deepEqual(at(), FIRST, '로그아웃 뒤 첫 화면도 오늘이다');
 });
 
 test('GA8: the head right-hand buttons are written in the order they are seen, so Tab moves 찾기 → 커뮤니티 → 알림 → 설정', () => {
@@ -981,8 +1010,8 @@ test('r3 GA7: choosing 오늘 from the SOLIO fan by keyboard hands focus to the 
   assert.equal(h.face.handle('room-go', 'office-axis'), true);
   await settle();
   assert.deepEqual([h.room().prog, h.view.last().focus], ['oneclick', 'oneclick'], '옛 사무실 열쇠는 오늘 머리로 초점을 넘긴다');
-  // 일감 카드가 서 있어도 펼침의 오늘은 카드를 접고 오늘 머리로 간다
-  h.face.handle('room-go', 'todo');
+  // 처음 안내가 서 있어도 펼침의 오늘은 안내를 접고 오늘 머리로 간다
+  h.face.handle('todo-start');
   await settle();
   h.face.handle('open-switch');
   await settle();
@@ -998,14 +1027,14 @@ test('r3 GA7: choosing 오늘 from the SOLIO fan by keyboard hands focus to the 
   assert.deepEqual([h.room().prog, h.view.last().focusSeq], ['oneclick', seq]);
 });
 
-test('머리 아래 줄(subnav): 내 AI 세팅의 작은 탭을 오가도 초점을 옮기지 않고, 「‹ 오늘」은 오늘 머리로 초점을 넘기며, 모르는 열쇠는 받지 않는다', async t => {
+test('머리 아래 줄(subnav): 내 가게의 작은 탭을 오가도 초점을 옮기지 않고, 「‹ 오늘」은 오늘 머리로 초점을 넘기며, 모르는 열쇠는 받지 않는다', async t => {
   const h = await enter(t, { office: officeApi(board()).api });
   assert.equal(h.face.handle('room-go', 'design'), true);
   await settle();
-  assert.deepEqual(h.room().subnav.items.map(i => i.key), ['design-canon', 'design-brand', 'design-refs', 'design-mcp'], '창 다리가 없는 PC는 방 넷');
+  assert.deepEqual(h.room().subnav.items.map(i => i.key), ['design-canon', 'design-brand', 'bizplan', 'design-refs', 'design-mcp'], '창 다리가 없는 PC는 방 다섯');
   const focusNow = () => [h.view.last().focus, h.view.last().focusSeq];
   const before = focusNow();
-  for (const key of ['design-brand', 'design-refs', 'design-mcp', 'design-canon']) {
+  for (const key of ['design-brand', 'bizplan', 'design-refs', 'design-mcp', 'design-canon']) {
     assert.equal(h.face.handle('subnav', key), true, key);
     await settle();
     assert.deepEqual([h.room().prog, h.room().subnav.on], [key, key], key + ' 탭이 지금 탭이다');
@@ -1013,7 +1042,7 @@ test('머리 아래 줄(subnav): 내 AI 세팅의 작은 탭을 오가도 초점
   }
   // 설정, 내 계정, 다리가 없는 창, 모르는 열쇠는 이 길로 열리지 않는다
   for (const key of ['settings', 'account', 'export', 'motif', '', null, 'nope']) assert.equal(h.face.handle('subnav', key), false, String(key));
-  // 옛 하위 탭 열쇠(구독과 정산, 사업계획서, AI 직원)는 그 자리를 연다
+  // 옛 하위 탭 열쇠(구독과 정산, AI 직원)는 그 자리를 연다
   assert.equal(h.face.handle('subnav', 'subs'), true); await settle();
   assert.deepEqual([h.room().prog, h.room().place], ['subs', { place: 'oneclick', room: 'subs' }]);
   assert.equal(h.face.handle('subnav', 'office'), true); await settle();
@@ -1123,14 +1152,14 @@ test('Fable P1-3 (가): freeing switched on in the engine window after the butto
   let snap = big;
   b.options.solioBackup.snapshot = async () => { b.calls.push('backup.snapshot'); return snap; };
   const h = await enter(t, b.options);
-  assert.equal(h.room().today.cta.label, '점검하고 백업하기', '세기만 하는 PC');
+  assert.equal(labelOf(h, 'sweep'), '점검하고 백업하기', '세기만 하는 PC');
   // 화면을 켜 둔 채 엔진 창에서 비우기를 켰다(콕핏 판은 아직 옛 판)
   snap = { ...big, status: { ...big.status, spaceFree: 'on' } };
   h.face.handle('oneclick-sweep');
   const c = await sweepDone(h);
   assert.ok(!b.calls.includes('backup.oneClick'), '약속하지 않은 비우기를 부탁하지 않는다');
   assert.deepEqual([c.rows[1].tone, c.rows[1].word], ['warn', '확인 필요']);
-  assert.equal(h.room().today.cta.label, '다시 비우고 백업하기', '새 판에 맞춰 단추가 실제로 할 일을 말한다');
+  assert.equal(labelOf(h, 'sweep'), '다시 비우고 백업하기', '새 판에 맞춰 단추가 실제로 할 일을 말한다');
   // 사람이 보고 다시 누르면 그때 부탁한다
   h.face.handle('oneclick-sweep');
   await sweepDone(h);
@@ -1143,12 +1172,12 @@ test('Fable P1-3 (나): a press before the first backup read (button 「지금 �
   let first = true;
   b.options.solioBackup.snapshot = () => { b.calls.push('backup.snapshot'); if (first) { first = false; return new Promise(() => {}); } return Promise.resolve(snap); };
   const h = await enter(t, b.options, { setTimeout: slowTimeout(t) });
-  assert.equal(h.room().today.cta.label, '지금 점검하기', '첫 읽기 전이라 백업을 약속하지 않는다');
+  assert.equal(labelOf(h, 'sweep'), '지금 점검하기', '첫 읽기 전이라 백업을 약속하지 않는다');
   h.face.handle('oneclick-sweep');
   const c = await sweepDone(h);
   assert.ok(b.calls.filter(x => x === 'backup.snapshot').length >= 2, '02는 새 판을 읽었다');
   assert.ok(!b.calls.includes('backup.oneClick'), '「한 번에 점검하기」로 누른 회차는 백업을 부탁하지 않는다');
-  assert.equal(h.room().today.cta.label, '다시 점검하고 백업하기', '새 판을 읽은 뒤에는 단추가 백업까지 한다고 정직하게 말한다');
+  assert.equal(labelOf(h, 'sweep'), '다시 점검하고 백업하기', '새 판을 읽은 뒤에는 단추가 백업까지 한다고 정직하게 말한다');
 });
 
 test('Fable P2-1: after a failed check, opening and closing settings neither heals 04 with the old status nor flips it back', async t => {
@@ -1254,7 +1283,7 @@ test('r4 CA1: the subscription manage room is a detail of 오늘 like the PC aud
   assert.deepEqual(h.view.last().fan.rooms.filter(x => x.current).map(x => x.key), ['oneclick'], '펼침의 지금 자리는 오늘이다');
 });
 
-test('the real view: the 「앱 새 판」 row in the PC와 파일 sheet opens settings → 업데이트 with the backup engine button, and pressing it calls solioBackup.update()', async t => {
+test('실제 화면: 자동 백업의 새 판이 나오면 오늘 목록에 한 줄이 서고, 「새 판 보기」가 설정의 업데이트 줄을 열며, 그 단추가 solioBackup.update()를 부른다', async t => {
   const { createMiniWindow } = await import('./fixtures/mini-dom.mjs');
   const { window, document } = createMiniWindow();
   globalThis.document = document;
@@ -1280,9 +1309,12 @@ test('the real view: the 「앱 새 판」 row in the PC와 파일 sheet opens s
   face.setState(signedIn());
   const stage = root.querySelector('.orb-stage');
   await until(() => face.clientMode() === 'app' && stage.dataset.ui === 'app', 'the signed-in app layer');
-  const group = await until(() => { const b = root.querySelector('[data-room="solio-oneclick"] [data-td-group="pc"]'); return shown(b) ? b : null; }, 'the PC와 파일 group');
-  group.click();
-  const open = await until(() => { const b = root.querySelector('#orb-td-sheet [data-td-row="update"]'); return shown(b) ? b : null; }, 'the 앱 새 판 row in the group sheet');
+  const ctl = id => { const b = root.querySelector(`[data-room="solio-oneclick"] [data-c="${id}"]`); return shown(b) ? b : null; };
+  const row = await until(() => ctl('row:check:update'), '새 판 줄');
+  assert.match(row.textContent, /자동 백업 새 판 설치하기/, '솔리오가 아니라 자동 백업의 새 판이다');
+  row.click();
+  const open = await until(() => ctl('act:check:update:open'), '자세히의 「새 판 보기」');
+  assert.match(root.querySelector('[data-room="solio-oneclick"] .d-wrap').textContent, /지금 0\.9\.0, 새 판 0\.9\.1/, '지금 판과 새 판을 나란히 보인다');
   open.click();
   const set = await until(() => { const r = root.querySelector('[data-room="settings"]'); return shown(r) ? r : null; }, 'the settings room');
   const btn = await until(() => { const b = set.querySelector('[data-room-act="update-all"]'); return shown(b) ? b : null; }, 'the single update button inside the open update row');
@@ -1317,24 +1349,37 @@ function siteProbeFake(calls = []) {
 /* 오늘 회차가 끝날 때까지 기다리고 사무실 콕핏 판을 돌려준다. 다시 누른 회차는 점검실 단계부터 돌므로,
    사무실 판의 phase만 보면 앞 회차의 done을 그대로 돌려준다 */
 async function officeSweepDone(h, tries = 600) {
-  for (let i = 0; i < tries; i++) { const r = h.room(); if (r?.officeCockpit?.phase === 'done' && r?.today?.phase === 'done') return r.officeCockpit; await tick(); await new Promise(r => setTimeout(r, 2)); }
+  for (let i = 0; i < tries; i++) { const r = h.room(); if (r?.officeCockpit?.phase === 'done' && r?.today?.phase === 'idle') return r.officeCockpit; await tick(); await new Promise(r => setTimeout(r, 2)); }
   assert.fail('사무실 최신화가 끝나지 않았습니다: ' + JSON.stringify([h.room()?.officeCockpit?.phase, h.room()?.today?.phase]));
 }
 
-test('내 PC 진단: 오늘의 묶음 시트나 찾기에서 연 곁방은 「‹ 오늘」 줄을 세우고, 닫거나 Esc나 「‹ 오늘」이면 오늘로 돌아온다(설계 0절 P1-3)', async t => {
+test('설정에서 연 내 PC 진단은 「‹ 설정」 줄을 세우고, 누르면 설정의 그 줄로 돌아온다', async t => {
+  const h = await enter(t, sweepBridges().options);
+  assert.equal(h.face.handle('room-go', 'settings'), true); await settle();
+  assert.equal(h.face.handle('room', { room: 'settings', act: 'pc-open', key: 'pc' }), true); await settle();
+  let last = h.view.last();
+  assert.deepEqual([last.aside, last.room.place, last.room.subnav?.back, last.room.subnav?.here], ['pc', { place: 'more', room: 'pc' }, { key: 'aside-back', label: '설정' }, '내 PC 진단']);
+  assert.equal(h.face.handle('subnav', 'aside-back'), true); await settle();
+  last = h.view.last();
+  assert.deepEqual([last.aside, last.room.place], ['settings', { place: 'more', room: 'settings' }], '오늘로 건너뛰지 않는다');
+  // 설정을 닫은 뒤 오늘에서 다시 연 진단은 오늘로 돌아간다(앞의 부모가 남지 않는다)
+  assert.equal(h.face.handle('aside-back'), true); await settle();
+  fineOf(h);
+  assert.equal(tapList(h, 'open:pc'), true); await settle();
+  assert.deepEqual(h.room().subnav?.back, { key: 'oneclick', label: '오늘' });
+});
+
+test('내 PC 진단: 괜찮은 것 판이나 찾기에서 연 곁방은 「‹ 오늘」 줄을 세우고, 닫거나 Esc나 「‹ 오늘」이면 오늘로 돌아온다(설계 0절 P1-3)', async t => {
   const h = await enter(t, sweepBridges().options);
   assert.equal(h.room().subnav, null, '오늘에는 머리 아래 줄이 없다');
-  // PC와 파일 묶음 시트의 PC 줄에서 연다. 곁방이 서면 시트는 닫힌다
-  const row = h.room().today.groups.find(g => g.key === 'pc').rows.find(r => r.key === 'pc');
-  assert.deepEqual(row.open, { kind: 'aside', key: 'pc' });
-  assert.equal(h.face.handle('today-sheet', 'pc'), true); await settle();
-  assert.equal(h.room().todaySheet, 'pc');
-  assert.equal(h.face.handle('today-run', row.open), true); await settle();
+  // 괜찮은 것 판의 보안 줄에서 연다
+  fineOf(h);
+  assert.equal(tapList(h, 'open:pc'), true); await settle();
   let last = h.view.last();
-  assert.deepEqual([last.aside, last.room.place, last.room.subnav?.axis, last.room.subnav?.here, last.room.todaySheet], ['pc', { place: 'oneclick', room: 'pc' }, 'detail', '내 PC 진단', null], '곁방에도 「‹ 오늘」 줄이 선다');
+  assert.deepEqual([last.aside, last.room.place, last.room.subnav?.axis, last.room.subnav?.here], ['pc', { place: 'oneclick', room: 'pc' }, 'detail', '내 PC 진단'], '곁방에도 「‹ 오늘」 줄이 선다');
   assert.equal(h.face.handle('aside-back'), true); await settle();
   last = h.view.last();
-  assert.deepEqual([last.aside, last.room.prog, last.room.subnav], [null, 'oneclick', null], '닫으면 오늘로 돌아온다');
+  assert.deepEqual([last.aside, last.room.prog, last.room.subnav, last.room.today.sel], [null, 'oneclick', null, 'fine'], '닫으면 오늘의 보던 자리로 돌아온다');
   // 업무 백업(오늘의 자세히)에서 찾기로 연 진단도 Esc면 오늘이다
   assert.equal(h.face.handle('oneclick-run', { kind: 'room', key: 'backup' }), true); await settle();
   assert.deepEqual([h.room().prog, h.room().subnav?.here], ['backup', '업무 백업']);
@@ -1365,8 +1410,9 @@ test('방문자와 사이트: 사이트 생존 점검 다리가 있으면 방문
   assert.equal(h.face.handle('subnav', 'oneclick'), true, '「‹ 오늘」'); await settle();
   r = h.room();
   assert.equal(r.prog, 'oneclick');
-  const siteRow = r.today.groups.find(g => g.key === 'biz').rows.find(x => x.key === 'site');
+  const siteRow = r.officeCockpit.rows.find(x => x.key === 'site');
   assert.deepEqual([siteRow.title, siteRow.tone, siteRow.word, siteRow.value], ['내 사이트와 공개 링크', 'idle', '확인 전', '0/1'], '등록만 하고 아직 확인하지 않은 주소는 확인 전이다');
+  assert.deepEqual(fineOf(h).find(g => g[0] === 'biz')[1][0], ['site', '점검 전'], '끝까지 돈 점검이 아직 없는 계정에서는 못 읽은 것이 아니라 아직 점검하지 않은 것이다');
   assert.deepEqual(siteRow.open, { kind: 'room', key: 'visits' });
   // 다리가 없으면 예전처럼 열리지 않는다
   const plain = await enter(t);
@@ -1395,7 +1441,7 @@ test('오늘 회차의 차례: 점검실 단계가 도는 동안 다시 누르�
   for (let i = 0; i < 400 && !let_go; i++) { await tick(); await new Promise(r => setTimeout(r, 2)); }
   assert.equal(h.room().cockpit.phase, 'done', '점검실 단계가 끝난 뒤에야');
   assert.equal(h.room().officeCockpit.stepKey, 'site', '사무실 단계가 이어 돈다');
-  assert.deepEqual(h.room().today.groups.map(g => [g.key, g.state]), [['pc', 'done'], ['ai', 'done'], ['work', 'done'], ['biz', 'run']], '묶음이 위에서 아래로 한 번씩 돈다');
+  assert.deepEqual(h.room().today.run.steps.map(x => [x.key, x.state]), [...['pc', 'backup', 'update', 'ai', 'runtime', 'todo'].map(k => [k, 'on']), ['site', 'now'], ['biz', '']], '차례가 위에서 아래로 한 번씩 돈다');
   assert.equal(h.face.handle('oneclick-sweep'), false, '사무실 단계가 도는 동안에도 받지 않는다');
   let_go();
   const c = await officeSweepDone(h);
@@ -1407,7 +1453,7 @@ test('오늘 회차의 차례: 점검실 단계가 도는 동안 다시 누르�
   assert.ok(b.calls.includes('site.run'), '내 사이트 줄은 등록 주소를 실제로 확인한다');
   assert.deepEqual([c.rows[1].key, c.rows[1].tone, c.rows[1].word, c.rows[1].value], ['site', 'ok', '정상', '1/1']);
   await settle();
-  assert.deepEqual([h.room().today.phase, h.room().today.cta.label], ['done', '다시 점검하고 백업하기']);
+  assert.deepEqual([h.room().today.phase, labelOf(h, 'sweep')], ['idle', '다시 점검하고 백업하기']);
   assert.equal(h.room().cockpit.phase, 'done', '점검실 단계의 결과는 그대로 남는다');
 });
 
@@ -1496,15 +1542,15 @@ test('점검실 04와 AI 도구 연결 상태: 구독과 정산에 처음 들어
   assert.deepEqual(calls, ['inspect.run:ai-runtime', 'inspect.run:ai-runtime']);
 });
 
-test('「SOLIO ⌄」 펼침의 오늘 설명은 숫자 하나: 직접 챙길 일이 있으면 그 수만 쓴다(설계 3-1절, 0절 P2-2)', async t => {
+test('펼침의 오늘 설명은 숫자 하나: 목록에 선 줄의 수만 쓴다(한 목록 4-1)', async t => {
   const site = siteProbeFake();
   site.api.snapshot = async () => ({ ok: true, limit: 10, checkedAt: Date.now(), running: false, items: [{ id: 'udown0001', url: 'https://down.example.com/', label: '옛 페이지', result: { id: 'udown0001', status: 'error', reason: 'SSL_EXPIRED', reasonText: '인증서 만료' } }] });
   const h = await enter(t, { siteProbe: site.api });
   await settle(20);
   h.face.handle('open-switch'); await settle();
   const today = h.view.last().fan.rooms.find(r => r.key === 'oneclick');
-  assert.deepEqual([today.label, today.desc], ['오늘', '챙길 일 1건']);
-  assert.ok(!/할 일|영역/.test(today.desc), '두 숫자를 함께 쓰지 않는다');
+  assert.deepEqual(rowTitles(h), ['처음 안내 시작하기', '만료된 사이트 인증서 바꾸기']);
+  assert.deepEqual([today.label, today.desc], ['오늘', '할 일 2건'], '목록의 수와 같다');
   assert.ok(h.view.last().fan.rooms.filter(r => r.key !== 'oneclick').every(r => !/건/.test(r.desc)), '숫자는 오늘에만 붙는다');
 });
 

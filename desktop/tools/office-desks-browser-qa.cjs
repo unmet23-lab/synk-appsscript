@@ -76,7 +76,7 @@ module.exports = async function checkOfficeDesks({ open, boot, signedIn, subsNon
   // 「책상」 줄: 크기 · 수 · 재질
   await press(w, '#portal-entry [data-off-rows] [data-room-act="grp"][data-room-arg="desk"]'); await wait(600);
   const r3 = await row(w);
-  check('desks: the row opens with size, count and finish, the present ones pressed', r3.open === 'true' && r3.shown && JSON.stringify(r3.picks) === JSON.stringify(['책상 크기:3인', '책상 수:1', '재질:사무실과 같게']), r3);
+  check('desks: the row opens with size, count and finish, the present ones pressed', r3.open === 'true' && r3.shown && JSON.stringify(r3.picks) === JSON.stringify(['책상 크기:3인', '책상 수:1', '재질:AI 직원 방과 같게']), r3);
   await capture(w, 'desks-row-open-1440');
   await press(w, '#portal-entry [data-off-rows] [data-pv="qmkt|1"][data-room-act="desk-size"]'); await wait(900);
   const r4 = await row(w);

@@ -72,6 +72,7 @@ test('첫 화면 할 일: 보지 않은 바뀜이 있을 때만, 깨졌을 때�
   assert.equal(card.key, 'competitors:dmkt:read:' + REF);
   assert.equal(card.src, 'competitors');
   assert.equal(card.say, '경쟁 가게에서 바뀐 것이 둘 있습니다.');
+  assert.deepEqual([card.todo, card.todoLine], ['경쟁 가게에서 바뀐 것 확인하기', '지난번에 읽은 뒤로 바뀐 것이 둘 있습니다. 대응은 마케팅부에 맡길 수 있습니다.']);
   assert.deepEqual(card.acts[0].run, { prog: 'office', office: { act: 'feature-open', key: 'd:dmkt', arg: 'competitors' } });
   assert.deepEqual(R.competitorsTodoItems(SNAP({ state: { unseen: [] } })), []);
   assert.equal(R.competitorsTodoItems({ ok: true, departmentId: 'dmkt', broken: true })[0].key, 'competitors:dmkt:broken');

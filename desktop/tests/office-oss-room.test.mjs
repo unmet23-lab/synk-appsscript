@@ -419,6 +419,7 @@ test('둘째 판 할 일: 깨짐 · 우리 일 비었음 · 조사 실패 · 맡
   assert.equal(items.length, 1);
   assert.deepEqual(items[0], { key: 'oss:dev01:read:' + READ_ID, src: 'oss', where: '오픈소스', since: Date.parse('2026-12-01T02:20:00Z'),
     say: '조사관이 고른 오픈소스 가운데 둘이 계획 맡기기를 기다립니다.', then: '모두 셋을 골랐습니다. 맨 위 것부터 읽고 쓸 만하면 계획을 맡기세요.',
+    todo: '쓸 만한 오픈소스 읽어 보기', todoLine: '조사관이 고른 오픈소스 가운데 둘이 계획 맡기기를 기다립니다. 모두 셋을 골랐습니다. 맨 위 것부터 읽고 쓸 만하면 계획을 맡기세요.',
     acts: [{ ...go, label: '오픈소스에서 보기' }, { id: 'done', label: '봤어요', kind: 'mark' }] });
   // 관심 없음으로 접은 것은 세지 않는다. 맡길 것이 없으면 고른 수만 말한다
   const s1 = base(); s1.list.hidden = ['gh:a/one', 'gh:c/three'];

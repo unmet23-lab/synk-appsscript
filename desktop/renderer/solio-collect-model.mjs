@@ -32,11 +32,11 @@ export const COLLECT_MAX = 10;
 
 export const COLLECT_TEXT = Object.freeze({
   title: '모은 자료',
-  sub: '사업계획서 정본을 바탕으로 솔리오가 지원사업과 공모전, 경쟁사 소식, 시장 수요, 쓸 만한 오픈소스를 알아서 모읍니다.',
-  onLine: '켜져 있습니다. 정본이 바뀔 때와 정해진 간격마다 모읍니다.',
-  offLine: '꺼져 있습니다. 켜면 정본이 바뀔 때와 정해진 간격마다 알아서 모읍니다.',
+  sub: '내 가게 정보를 바탕으로 솔리오가 지원사업과 공모전, 경쟁사 소식, 시장 수요, 쓸 만한 오픈소스를 알아서 모읍니다.',
+  onLine: '켜져 있습니다. 내 가게 정보가 바뀔 때와 정해진 간격마다 모읍니다.',
+  offLine: '꺼져 있습니다. 켜면 내 가게 정보가 바뀔 때와 정해진 간격마다 알아서 모읍니다.',
   turnOn: '켜기', turnOff: '끄기', confirm: '이대로 켜기', cancel: '닫기',
-  consentHead: '켜면 솔리오가 사업계획서 정본과 읽어 둔 사업계획서에서 아래 내용을 이 PC에 로그인된 Claude나 ChatGPT 구독으로 보내 지원사업과 공모전, 경쟁사 소식, 쓸 만한 오픈소스를 찾습니다. 사용량도 그 구독에서 나갑니다.',
+  consentHead: '켜면 솔리오가 내 가게 정보와 읽어 둔 사업계획서에서 아래 내용을 이 PC에 로그인된 Claude나 ChatGPT 구독으로 보내 지원사업과 공모전, 경쟁사 소식, 쓸 만한 오픈소스를 찾습니다. 사용량도 그 구독에서 나갑니다.',
   consentList: '보내는 내용',
   consentMarket: '시장 수요는 나라 이름만 세계은행 공개 통계에 묻습니다.',
   consentAgain: '보내는 내용이 바뀌어 다시 켜야 합니다.',
@@ -86,12 +86,12 @@ export function aheadWords(at, now = Date.now()) {
 
 /* 엔진이 쉬는 까닭(blocked)의 한 마디 */
 const BLOCKED_SAY = Object.freeze({
-  NO_CANON: '사업계획서 정본이 비어 있어 쉽니다.',
-  NO_INDUSTRY: '정본에 업종이 없어 쉽니다.',
-  NO_TARGET: '정본에 핵심 고객이 없어 쉽니다.',
-  NO_COMPETITOR_URL: '정본에 경쟁사 주소가 없어 쉽니다.',
+  NO_CANON: '내 가게 정보가 비어 있어 쉽니다.',
+  NO_INDUSTRY: '내 가게 정보에 업종이 없어 쉽니다.',
+  NO_TARGET: '내 가게 정보에 핵심 고객이 없어 쉽니다.',
+  NO_COMPETITOR_URL: '내 가게 정보에 경쟁사 주소가 없어 쉽니다.',
   NO_COUNTRY: '살펴볼 나라를 고르면 모읍니다.',
-  NO_ABOUT: '정본에 한 줄 소개나 상품이 없어 쉽니다.',
+  NO_ABOUT: '내 가게 정보에 한 줄 소개나 상품이 없어 쉽니다.',
   NOT_CONFIGURED: '아직 준비하지 못해 쉽니다.',
 });
 /* 실패해 멈춘 까닭(다음 몫까지 다시 하지 않는 줄, 설계 3-5 실패 뒤 표 첫 줄) */
@@ -108,12 +108,12 @@ export function collectWord(engine, row, now = Date.now()) {
   const next = num(e.nextAt), last = num(e.lastDoneAt), reason = str(e.reason);
   switch (e.state) {
     case 'off': return reason === 'CONSENT_CHANGED' ? COLLECT_TEXT.consentAgain : '꺼져 있습니다.';
-    case 'blocked': return BLOCKED_SAY[reason] || '정본에 모을 내용이 모자라 쉽니다.';
+    case 'blocked': return BLOCKED_SAY[reason] || '내 가게 정보에 모을 내용이 모자라 쉽니다.';
     case 'idle': return `${r.every}일마다 모읍니다.` + (last ? ` 마지막 ${clockWords(last, now)}` : '');
     case 'queued': return '곧 모읍니다.';
     case 'running': return '모으는 중입니다.';
     case 'waiting':
-      if (reason === 'SETTLING') return `정본을 고친 내용으로 ${aheadWords(next, now)} 모읍니다.`;
+      if (reason === 'SETTLING') return `고친 내 가게 정보로 ${aheadWords(next, now)} 모읍니다.`;
       if (reason === 'LOW_QUOTA') return `구독 남은 양이 적어 ${aheadWords(next, now)} 다시 봅니다.`;
       if (reason === 'UNKNOWN') return '구독 남은 양을 확인하면 모읍니다.';
       if (reason === 'LOGIN') return 'AI 구독 도구에 로그인하면 모읍니다.';
@@ -204,7 +204,8 @@ export function collectTodoItems(feature, snap, now = Date.now()) {
     if (!n) return [];
     return [{ key: `oss:${SOLIO_SEAT}:read:${r.id}`, src: 'oss', where: '솔리오', since: since(r.at),
       say: n === 1 ? '솔리오가 우리 일에 쓸 만한 오픈소스를 하나 모았습니다.' : `솔리오가 우리 일에 쓸 만한 오픈소스를 ${howMany(n)} 모았습니다.`,
-      then: n === 1 ? '모은 자료에서 읽어 보세요.' : '모은 자료에서 맨 위 것부터 읽어 보세요.', acts: [open, seen] }];
+      then: n === 1 ? '모은 자료에서 읽어 보세요.' : '모은 자료에서 맨 위 것부터 읽어 보세요.',
+      todo: '쓸 만한 오픈소스 읽어 보기', todoLine: `우리 일에 쓸 만한 것을 솔리오가 ${howMany(n)} 모았습니다.`, acts: [open, seen] }];
   }
   if (feature === 'competitors') {
     const r = snap.read, ref = Array.isArray(snap.reads) ? snap.reads[0] : null;
@@ -213,7 +214,8 @@ export function collectTodoItems(feature, snap, now = Date.now()) {
     const n = r.changes.length;
     return [{ key: `competitors:${SOLIO_SEAT}:read:${ref}`, src: 'competitors', where: '솔리오', since: since(r.readAt),
       say: n === 1 ? '경쟁 가게에서 바뀐 것이 하나 있습니다.' : `경쟁 가게에서 바뀐 것이 ${howMany(n)} 있습니다.`,
-      then: '모은 자료에서 바뀐 값을 확인하세요.', acts: [open, seen] }];
+      then: '모은 자료에서 바뀐 값을 확인하세요.',
+      todo: '경쟁 가게에서 바뀐 것 확인하기', todoLine: `지난번에 읽은 뒤로 바뀐 것이 ${howMany(n)} 있습니다.`, acts: [open, seen] }];
   }
   return [];
 }

@@ -917,6 +917,10 @@ test('오늘 점검 줄: 회원에게 켬과 시각을 보이고, 끄고 켜기�
   assert.equal(h.line('today').more.find(x => x[0] === 'grp')[3], true, 'saving folds the field');
   await h.press('today', 'today');
   assert.deepEqual([sets.at(-1), h.line('today').mid, h.live('today')], [{ on: true }, '매일 오전 7시 30분', '매일 오전 7시 30분에 저절로 점검합니다.']);
+  // 밤 11시는 「밤 11시」로 말하고, 입력 칸의 보기는 24시간으로 23:00이다(오늘 한 목록 설계 5-3)
+  await h.press('today', 'today-save', '', { todayTime: '23:00' });
+  assert.deepEqual([sets.at(-1), h.line('today').mid, h.live('today')], [{ time: '23:00' }, '매일 밤 11시', '매일 밤 11시에 저절로 점검합니다.']);
+  assert.equal(h.line('today').more.find(x => x[0] === 'grp')[2].find(x => x[0] === 'fld')[3], '24시간으로 적습니다. 예: 23:00');
   // 손님이거나 조정기가 다리를 주지 않으면 줄이 없다
   assert.ok(!setHarness({ today, member: false }).room().rows.some(r => r.key === 'today'));
   const none = setHarness();

@@ -12,7 +12,7 @@
    화면 글에는 가운뎃점, 줄표, 「Claude Code」를 쓰지 않는다 */
 
 export const ONECLICK_TITLE = '한 번 누르면 솔리오가 끝까지 해 둡니다.';
-export const ONECLICK_EMPTY = '맞는 원클릭이 없습니다. 다른 낱말로 찾아 보세요.';
+export const ONECLICK_EMPTY = '맞는 곳이 없습니다. 다른 낱말로 찾아 보세요.';
 export const ONECLICK_NEED_DEPT = '부서를 먼저 만듭니다';
 
 /* 2축(머리의 젤리 탭 둘)과 오른쪽 위 커뮤니티(2026-12-07 유호님 확정: 점검실 | 사무실, docs/디자인/솔리오_점검실사무실원클릭_20261207/설계.md 1절).
@@ -44,10 +44,10 @@ export const OFFICE_AXIS_PROGS = Object.freeze(['office-oneclick', 'todo', 'offi
 export const DESIGN_AXIS_PROGS = Object.freeze(['design-studio', 'design-canon', 'design-brand', 'design-refs', 'design-pack', 'design-mcp']);
 export const SUBNAV_LABEL = Object.freeze({
   oneclick: '점검실 원클릭', pc: '내 PC 진단', backup: '업무 백업', subs: '구독과 정산', workflows: '협업 흐름',
-  'office-oneclick': 'AI 직원 원클릭', todo: '일감 확인', office: 'AI 직원', bizplan: '사업계획서', health: 'SNS 상태', visits: '방문자와 사이트', rsi: '시스템 건강', status: '현황', chief: '솔리오 치프', shortform: '가게 숏폼 제작',
-  'design-studio': '디자인 스튜디오', 'design-canon': '사업계획서 정본', 'design-brand': '브랜드 키트', 'design-refs': '참고 디자인', 'design-pack': '브랜드 팩', 'design-mcp': '외부 도구 연결',
+  'office-oneclick': 'AI 직원 원클릭', todo: '일감 확인', office: 'AI 직원', bizplan: SETUP_LABEL.bizplan, health: 'SNS 상태', visits: '방문자와 사이트', rsi: '시스템 건강', status: '현황', chief: '솔리오 치프', shortform: '가게 숏폼 제작',
+  'design-studio': '디자인 스튜디오', 'design-canon': SETUP_LABEL['design-canon'], 'design-brand': '브랜드 키트', 'design-refs': '참고 디자인', 'design-pack': '브랜드 팩', 'design-mcp': '외부 도구 연결',
   custom: '커스텀 목록',
-  // 내 AI 세팅의 창 둘(2026-12-13 메뉴 정리 1단계 3-5절). 지금 방 위에 뜨는 덮개라 하위 탭 줄에서 고른 표시가 없다
+  // 내 가게의 창 둘(2026-12-13 메뉴 정리 1단계 3-5절). 지금 방 위에 뜨는 덮개라 하위 탭 줄에서 고른 표시가 없다
   motif: '내 모티프', export: '설정 내보내기',
 });
 // 예전 이름. 하위 호환으로 같은 표를 내보낸다
@@ -59,8 +59,7 @@ const SUBNAV_KEYWORDS = Object.freeze({
   subs: ['구독과정산', '구독', '정산', '결제', '영수증', 'subscription', 'subs', '한도', '남은양'],
   workflows: ['협업흐름', '워크플로우', 'workflow', '흐름', '예약', 'ai도구'],
   'office-oneclick': ['사무실원클릭', '사무실최신화', '한번에최신화', 'officeoneclick'],
-  todo: ['일감확인', '일감', '할일', '오늘', 'todo', 'today', '처리', '견적', '문의'],
-  bizplan: ['사업계획서', '계획서', 'bizplan', 'plan'],
+  bizplan: ['ai심사', '사업계획서', '계획서', '심사', 'bizplan', 'plan'],
   office: ['ai직원', '직원', '사무실', 'office', 'staff', 'agent'],
   visits: ['방문자와사이트', '방문자', '사이트', '링크', '생존', 'visits', 'site', 'analytics'],
   health: ['sns', 'sns상태', '계정건강', 'health'],
@@ -69,7 +68,7 @@ const SUBNAV_KEYWORDS = Object.freeze({
   chief: ['솔리오치프', '치프', 'chief', '목표', '요약', '실행'],
   shortform: ['가게숏폼제작', '숏폼', '영상', '마스코트', '가게', '홍보', 'shortform'],
   'design-studio': ['디자인스튜디오', '스튜디오', '시안', '화면시안', '랜딩페이지', '웹앱', '슬라이드', 'design', 'studio'],
-  'design-canon': ['사업계획서정본', '정본', '기준문서', '사업본질', 'canon'],
+  'design-canon': ['내가게정보', '가게정보', '사업계획서정본', '정본', '기준문서', '사업본질', '모은자료', '지원사업', '공모전', '경쟁사', '시장수요', '오픈소스', 'canon'],
   'design-brand': ['브랜드키트', '브랜드', '색', '글꼴', '말투', 'brand', 'kit'],
   'design-refs': ['참고디자인', '참고', '레퍼런스', '트렌드', 'reference', 'refs'],
   'design-pack': ['브랜드팩', '전속팩', '프리셋', '촬영프리셋', '훅', '보증서', '사운드', '징글', '앰배서더', 'qr', 'lora', 'pack'],
@@ -249,50 +248,41 @@ function toolScore(item, q) {
   return 0;
 }
 
-/* 전역 명령 팔레트(Ctrl+K)의 장면(2026-12-13 메뉴 정리 1단계, docs/SHIFT/솔리오_메뉴정리_구현설계_20261213.md 3-7절).
-   구역은 넷이다. 「자리」(오늘, 내 AI 세팅과 그 작은 탭, 가게 숏폼, 사업계획서), 「안쪽 방」(이 계정에 열린 방), 「더 보기」(알림, 서재, 커뮤니티, Calm, 설정, 내 계정),
-   「화면과 계정」(테마). 축 이동(점검실, 사무실, 디자인실, 커스텀)과 원클릭 허브의 도구 줄은 서지 않는다. 옛 낱말로 찾으면 오늘이나 내 AI 세팅이 나온다.
+/* 전역 명령 팔레트(Ctrl+K)의 장면(2026-12-15 한 목록 판 1, docs/SHIFT/솔리오_오늘_한목록_구현설계_20261215.md 4-4절).
+   구역은 넷이다. 「자리」(머리의 탭 셋과 내 가게 안의 방), 「안쪽 방」(이 계정에 열린 방), 「더 보기」(더 보기의 줄), 「화면과 계정」(테마).
+   자리와 방, 더 보기 줄의 이름은 solio-places.mjs 한 곳에서 온다. 옛 낱말(점검실, 사무실, 일감, 커스텀, 디자인실, 내 AI 세팅, 사업계획서)로 찾아도 새 자리가 나온다.
    hub: 화면이 끼워 넣은 Solio Pick(pick)과 붙은 제품(products) 묶음만 「도구」로 읽는다.
    checkupSubnav · officeSubnav: 조정기가 지은 두 갈래의 하위 방 목록({ items }). 현황은 세 칸의 이름으로 찾힌다.
    place: 지금 자리({ place, room }). 「지금 여기」 표시에 쓴다. subsOn: 하위 방 판이 아직 없어도 「구독과 정산」으로 가는 길을 둔다(GPT 검수 GA4) */
-const PALETTE_INNER = Object.freeze(['pc', 'backup', 'subs', 'workflows', 'todo', 'health', 'visits', 'rsi', 'office', 'chief']);
+const PALETTE_INNER = Object.freeze(['pc', 'backup', 'subs', 'workflows', 'health', 'visits', 'rsi', 'office', 'chief']);
 const PALETTE_PLACE_WORDS = Object.freeze({
-  oneclick: ['오늘', '첫화면', '홈', '점검', '지금점검', '한번에점검', '원클릭', '점검실', '점검실원클릭', '사무실', '사무실원클릭', '커스텀', '커스텀목록', 'today', 'home', 'oneclick'],
-  setup: ['내ai세팅', 'ai세팅', '세팅', '디자인실', '디자인스튜디오', '브랜드팩', '정본', '브랜드', 'setup', 'design'],
-  shortform: ['가게숏폼', '숏폼', '영상', '릴스', '쇼츠', '홍보', 'shortform'],
-  bizplan: ['사업계획서', '계획서', '심사', '지원사업', 'bizplan', 'plan'],
+  oneclick: ['오늘', '첫화면', '홈', '점검', '지금점검', '한번에점검', '원클릭', '점검실', '점검실원클릭', '사무실', '사무실원클릭', '커스텀', '커스텀목록', '일감', '일감확인', '할일', '처리', '견적', '문의', 'todo', 'today', 'home', 'oneclick'],
+  setup: ['내가게', '가게', '내ai세팅', 'ai세팅', '세팅', '디자인실', '디자인스튜디오', '브랜드팩', '브랜드', 'setup', 'design', 'shop'],
+  more: ['더보기', '메뉴', '전체메뉴', 'more', 'menu'],
 });
+const PALETTE_PLACE_HINT = Object.freeze({ oneclick: '직접 하실 일과 점검', setup: '내 가게 정보와 브랜드, AI 심사', more: '알림과 설정, 그 밖의 기능' });
+const PALETTE_PLACE_NAV = Object.freeze({ oneclick: 'oneclick', setup: 'design', more: 'more' });
 const PALETTE_MORE_WORDS = Object.freeze({
+  shortform: ['가게숏폼', '숏폼', '영상', '릴스', '쇼츠', '홍보', 'shortform'],
+  ops: ['사업점검', '거래', '잔금', '납품', '증빙', '주문자료', '정산자료', '업무폴더', 'ops'],
   inbox: ['알림', '알림함', '소식', '새소식', 'inbox', 'notification'],
   books: ['synk서재', '서재', '책', '매뉴얼', 'books'],
   community: ['커뮤니티', '질문', '사장님', 'community'],
   calm: ['calm', '캄', '명상', '호흡', '휴식', '쉼', '두통', '수면', '머리식히기'],
-  settings: ['설정', '환경설정', '알림설정', '업데이트', 'settings', 'preferences', 'config'],
+  settings: ['설정', '환경설정', '알림설정', '업데이트', '점검시각', '테마설정', 'settings', 'preferences', 'config'],
   account: ['내계정', '계정', '프로필', '로그인', 'account', 'profile'],
 });
-const PALETTE_MORE = Object.freeze([
-  { key: 'inbox', label: '알림', hint: '지난 7일 동안 일어난 일' },
-  { key: 'books', label: 'SYNK 서재', hint: '실전 AI 매뉴얼과 작업 폴더' },
-  { key: 'community', label: '커뮤니티', hint: '다른 사장님들의 질문과 답' },
-  { key: 'calm', label: 'SYNK Calm', hint: '호흡과 소리로 머리를 식힙니다' },
-  { key: 'settings', label: '설정', hint: '알림, 테마, 업데이트' },
-  { key: 'account', label: '내 계정', hint: '로그인과 계정 정보' },
-]);
-const PALETTE_SETUP = Object.freeze(['design-canon', 'design-brand', 'design-refs', 'design-mcp']);
 export function buildCommandPalette({ query = '', hub = null, checkupSubnav = null, officeSubnav = null, place = null, theme = 'light', communityOn = false, subsOn = false,
-  motifable = false, exportable = false, shortformOn = false, calmOn = false, booksOn = false, accountOn = true, inboxCount = 0 } = {}) {
+  motifable = false, exportable = false, shortformOn = false, opsOn = false, calmOn = false, booksOn = false, accountOn = true, inboxCount = 0 } = {}) {
   const items = [];
   const add = (it, order) => items.push({ ...it, label: cleanText(it.label), hint: cleanText(it.hint || ''), order });
   let order = 0;
   const here = (p, room = null) => !!place && place.place === p && (place.room || null) === room;
-  // 자리
-  add({ id: 'place:oneclick', section: '자리', label: '오늘', hint: here('oneclick') ? '지금 여기' : '한 번에 점검하고 챙길 것만 봅니다', run: { kind: 'nav', target: 'oneclick' }, keywords: PALETTE_PLACE_WORDS.oneclick }, order++);
-  add({ id: 'place:setup', section: '자리', label: '내 AI 세팅', hint: place?.place === 'setup' ? '지금 여기' : '사업계획서 정본과 브랜드', run: { kind: 'nav', target: 'design' }, keywords: PALETTE_PLACE_WORDS.setup }, order++);
-  for (const key of PALETTE_SETUP) add({ id: 'sub:' + key, section: '자리', label: SUBNAV_LABEL[key], hint: here('setup', key) ? '지금 여기' : '내 AI 세팅', run: { kind: 'room', key }, keywords: SUBNAV_KEYWORDS[key] || [] }, order++);
-  if (motifable) add({ id: 'sub:motif', section: '자리', label: SUBNAV_LABEL.motif, hint: '내 AI 세팅', run: { kind: 'room', key: 'motif' }, keywords: SUBNAV_KEYWORDS.motif }, order++);
-  if (exportable) add({ id: 'sub:export', section: '자리', label: SUBNAV_LABEL.export, hint: '내 AI 세팅', run: { kind: 'room', key: 'export' }, keywords: SUBNAV_KEYWORDS.export }, order++);
-  if (shortformOn) add({ id: 'place:shortform', section: '자리', label: '가게 숏폼', hint: '매장 사진으로 세로 홍보 영상', run: { kind: 'room', key: 'shortform' }, keywords: PALETTE_PLACE_WORDS.shortform }, order++);
-  add({ id: 'place:bizplan', section: '자리', label: '사업계획서', hint: here('bizplan') ? '지금 여기' : 'AI 심사위원 둘이 읽고 짚어 줍니다', run: { kind: 'room', key: 'bizplan' }, keywords: PALETTE_PLACE_WORDS.bizplan }, order++);
+  // 자리: 머리의 탭 셋, 그리고 내 가게 안의 방
+  const shopRooms = [...SETUP_ROOMS, ...(motifable ? ['motif'] : []), ...(exportable ? ['export'] : [])];
+  for (const { key, label } of PLACES) add({ id: 'place:' + key, section: '자리', label, hint: (key === 'setup' ? place?.place === 'setup' : here(key)) ? '지금 여기' : PALETTE_PLACE_HINT[key],
+    run: { kind: 'nav', target: PALETTE_PLACE_NAV[key] }, keywords: PALETTE_PLACE_WORDS[key] }, order++);
+  for (const key of shopRooms) add({ id: 'sub:' + key, section: '자리', label: SETUP_LABEL[key], hint: here('setup', key) ? '지금 여기' : PLACE_LABEL.setup, run: { kind: 'room', key }, keywords: SUBNAV_KEYWORDS[key] || [] }, order++);
   // 안쪽 방: 두 갈래의 하위 방 가운데 이 계정에 열린 것만. 현황은 세 칸으로 풀어 세운다
   const inner = [];
   for (const nav of [checkupSubnav, officeSubnav]) {
@@ -303,19 +293,16 @@ export function buildCommandPalette({ query = '', hub = null, checkupSubnav = nu
   }
   if (subsOn && !inner.includes('subs')) inner.push('subs');
   inner.sort((a, b) => PALETTE_INNER.indexOf(a) - PALETTE_INNER.indexOf(b));
-  for (const key of inner) add({ id: 'sub:' + key, section: '안쪽 방', label: SUBNAV_LABEL[key], hint: here('oneclick', key) ? '지금 여기' : '', run: subnavRun(key), keywords: SUBNAV_KEYWORDS[key] || [] }, order++);
+  for (const key of inner) add({ id: 'sub:' + key, section: '안쪽 방', label: SUBNAV_LABEL[key], hint: place?.room === key && place.place !== 'setup' ? '지금 여기' : '', run: subnavRun(key), keywords: SUBNAV_KEYWORDS[key] || [] }, order++);
   // 도구: 화면이 끼워 넣은 Solio Pick과 붙은 제품만
   for (const g of Array.isArray(hub?.groups) ? hub.groups : []) {
     if (g?.key !== 'pick' && g?.key !== 'products') continue;
     for (const it of Array.isArray(g.items) ? g.items : []) add({ id: 'tool:' + it.key, section: '도구', label: it.name, hint: it.status || it.desc, desc: it.desc, run: { ...it.run }, keywords: it.keywords }, order++);
   }
-  // 더 보기
-  const n = Number.isSafeInteger(inboxCount) && inboxCount > 0 ? inboxCount : 0;
-  const moreOn = { inbox: true, books: !!booksOn, community: !!communityOn, calm: !!calmOn, settings: true, account: accountOn !== false };
-  for (const m of PALETTE_MORE) {
-    if (!moreOn[m.key]) continue;
+  // 더 보기: 더 보기 자리의 줄과 같은 이름, 같은 설명이다. AI 직원은 안쪽 방에 이미 있다
+  for (const m of moreItems({ shortform: shortformOn, ops: opsOn, books: booksOn, community: communityOn, calm: calmOn, account: accountOn !== false, inboxCount })) {
     const run = m.key === 'settings' || m.key === 'account' ? { kind: 'aside', key: m.key } : m.key === 'calm' ? { kind: 'calm' } : { kind: 'more', key: m.key };
-    add({ id: m.key === 'settings' || m.key === 'account' || m.key === 'calm' ? m.key : 'more:' + m.key, section: '더 보기', label: m.label, hint: m.key === 'inbox' && n ? `새 알림 ${n}건` : m.hint, run, keywords: PALETTE_MORE_WORDS[m.key] }, order++);
+    add({ id: m.key === 'settings' || m.key === 'account' || m.key === 'calm' ? m.key : 'more:' + m.key, section: PLACE_LABEL.more, label: m.label, hint: here('more', m.key) ? '지금 여기' : m.line, run, keywords: PALETTE_MORE_WORDS[m.key] }, order++);
   }
   // 화면과 계정
   add({ id: 'theme', section: '화면과 계정', label: '화면 테마 바꾸기 (라이트/다크)', hint: theme === 'dark' ? '라이트로 바꿉니다' : '다크로 바꿉니다', run: { kind: 'theme-toggle' }, keywords: ['테마', '다크', '라이트', '어둡게', '밝게', 'theme', 'dark', 'light'] }, order++);
@@ -330,7 +317,7 @@ export function buildCommandPalette({ query = '', hub = null, checkupSubnav = nu
    왼쪽은 원형 계기판과 단 하나의 주 실행 단추, 오른쪽은 함께 점검하는 다섯 영역(01 PC, 02 백업, 03 구독과 정산, 04 AI 도구, 05 최신 유지)이다.
    이 함수는 DOM 없이 지금 판(PC 진단 · PC 사양 · 백업 · 구독 · 업데이트)과 한 번에 점검(sweep)의 상태로 장면 하나를 짓는다.
    읽지 못한 판은 「점검 전」으로 두고 양호로 세지 않는다. 화면 글에는 가운뎃점, 줄표, 「Claude Code」를 쓰지 않는다 */
-import { SOLIO_SEAT } from './solio-places.mjs';
+import { SOLIO_SEAT, PLACES, PLACE_LABEL, SETUP_ROOMS, SETUP_LABEL, moreItems } from './solio-places.mjs';
 import { startupGroup } from './pc-audit-model.mjs';
 import { ORDER as SUB_ORDER, DAY_MS, accountState, balance, apiCredits, flowCredits, costOf, nextMonthlyBill, serviceGroups as groupServices, poolRunout } from './subscriptions-model.mjs';
 import { SOLIO_TODAY_NAMES, josa } from './solio-today.mjs';
@@ -461,7 +448,8 @@ export function cockpitAudit(pcAudit) {
    막대는 지금 쓸 수 있는 계정 가운데 가장 넉넉한 것을 보인다. 다른 기기에 로그인한 계정(away), 본체가 쓸 수 없다고 한 계정,
    초기화가 지나 어림만 남은 값(projected · guess)은 고르지 않는다(GPT 검수 GB4).
    쓸 수 있는 계정 가운데 하나라도 한도가 적으면 low와 그 남은 %(lowPct)를 남긴다(GPT 검수 GC4).
-   크레딧 구독은 구독 모델의 잔액 부족(state low)을 따르고 남은 크레딧(credits)을 남긴다(GPT 검수 GB5) */
+   크레딧 구독은 구독 모델의 잔액 부족(state low)을 따르고 남은 크레딧(credits)을 남긴다(GPT 검수 GB5).
+   loginIds와 errorIds: 다시 로그인할 계정과 읽지 못한 계정의 구독 줄 열쇠(r.id). 03 줄의 조건 표(why)가 계정마다 한 칸씩 세운다 */
 export function cockpitSubs(snapshot, now = Date.now()) {
   const rows = Array.isArray(snapshot?.rows) ? snapshot.rows.filter(isObj) : [];
   const checkAt = num0(snapshot?.check?.at);
@@ -482,12 +470,13 @@ export function cockpitSubs(snapshot, now = Date.now()) {
     const mine = rows.filter(r => r.service === svc);
     if (!mine.length) continue;
     let best = null, lowPct = null, relogin = false, error = false, credit = false, credits = null, lowCredit = false, pctAccounts = 0;
+    const loginIds = [], errorIds = [];
     for (const r of mine) {
       let a = null;
       try { a = accountState(r, now, checkAt); } catch { a = null; }
       if (!a) continue;
-      if (a.state === 'login') relogin = true;
-      if (a.state === 'error') error = true;
+      if (a.state === 'login') { relogin = true; loginIds.push(String(r.id)); }
+      if (a.state === 'error') { error = true; errorIds.push(String(r.id)); }
       if ((typeof r.state === 'string' && r.state && r.state !== 'ok') || a.away || a.state === 'login' || a.state === 'error') continue;
       if (r.kind === 'credit') {
         if (a.state !== 'low' && a.state !== 'ok') continue;
@@ -515,7 +504,7 @@ export function cockpitSubs(snapshot, now = Date.now()) {
     const multiLow = lowPct !== null && pctAccounts > 1 && best !== null && lowPct < best;
     out.push({ key: svc, name: SOLIO_TODAY_NAMES[svc] || svc, pct: best, relogin: relogin && (!usable || spent), error: error && !usable,
       low: lowPct !== null || lowCredit, lowPct, credit: credit && best === null, credits: credit ? credits : null, lowCredit,
-      barPct: lowPct !== null ? lowPct : best, accounts: pctAccounts, multiLow, ...(depleting.has(svc) ? { depleting: true } : {}) });
+      barPct: lowPct !== null ? lowPct : best, accounts: pctAccounts, multiLow, loginIds, errorIds, ...(depleting.has(svc) ? { depleting: true } : {}) });
   }
   return out;
 }
@@ -564,10 +553,12 @@ export function cockpitHygiene(inspect) {
 const dayOf = t => { const d = new Date(t); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
 const countOf = v => (Number.isSafeInteger(v) && v > 0 ? v : 0);
 /* 03 줄의 결제와 정산(설계 2.1절 3). 구독 판(subs)의 7일 안 결제와 7일 안에 사라지는 크레딧, 결제 비서(billing)의 결제 실패와 체험 종료,
-   명세와 영수증 대조(card)의 아직 맞추지 못한 영수증 줄. warn이면 03을 확인 필요로 올린다. 결제 예정과 사라질 크레딧은 알림이지 경고가 아니다 */
+   명세와 영수증 대조(card)의 아직 맞추지 못한 영수증 줄. warn이면 03을 확인 필요로 올린다. 결제 예정과 사라질 크레딧은 알림이지 경고가 아니다.
+   cells: parts와 같은 차례의 조건 칸. 경고 조각은 money(word는 그 조각이 줄의 낱말이 될 때), 알림 조각은 bill(info)이다 */
 export function cockpitMoney({ subs = null, billing = null, card = null, now = Date.now() } = {}) {
   const rows = Array.isArray(subs?.rows) ? subs.rows.filter(isObj) : [];
-  const parts = [];
+  const cells = [];
+  const put = (text, word = '') => cells.push(word ? { c: 'money', text, word } : { c: 'bill', text, info: true });
   let soon = 0, nearest = null;
   const fading = [];
   if (rows.length) {
@@ -597,21 +588,21 @@ export function cockpitMoney({ subs = null, billing = null, card = null, now = D
   const BILL_SKIP = ['trial', 'trial_expired', 'past_due', 'canceled', 'cancelled', 'expired', 'paused'];
   const billSoon = list.filter(s => (s.status === 'active' || (typeof s.status === 'string' && !BILL_SKIP.includes(s.status))) && dated(s)).length;
   soon = Math.max(soon, billSoon);
-  if (soon) parts.push(`7일 안 결제 ${soon}건${nearest && nearest.days === 0 ? ', 오늘 결제 있음' : ''}`);
-  if (fading.length) parts.push(`7일 안에 사라지는 크레딧 ${fading.join(', ')}`);
-  if (pastDue) parts.push(`결제 실패 ${pastDue}건`);
-  if (trialEnded) parts.push(`체험이 끝난 구독 ${trialEnded}건`);
-  if (trialSoon) parts.push(`7일 안에 끝나는 체험 ${trialSoon}건`);
+  if (soon) put(`7일 안 결제 ${soon}건${nearest && nearest.days === 0 ? ', 오늘 결제 있음' : ''}`);
+  if (fading.length) put(`7일 안에 사라지는 크레딧 ${fading.join(', ')}`);
+  if (pastDue) put(`결제 실패 ${pastDue}건`, '결제 실패');
+  if (trialEnded) put(`체험이 끝난 구독 ${trialEnded}건`, '체험 종료');
+  if (trialSoon) put(`7일 안에 끝나는 체험 ${trialSoon}건`, '체험 종료');
   const c = isObj(card) && card.ok !== false ? card : null;
   // 대조 결과를 갈래마다 따로 센다(GPT 검수 GB1)
   const unReceipts = countOf(c?.report?.unmatchedReceipts), unStatements = countOf(c?.report?.unmatchedStatements);
   const pending = countOf(c?.pending), invalid = countOf(c?.invalid);
-  if (unReceipts) parts.push(`미대조 영수증 ${unReceipts}건`);
-  if (unStatements) parts.push(`미대조 명세 ${unStatements}건`);
-  if (pending) parts.push(`보류 거래 ${pending}건`);
-  if (invalid) parts.push(`명세와 영수증 오류 ${invalid}건`);
+  if (unReceipts) put(`카드 명세에 없는 영수증 ${unReceipts}건`);
+  if (unStatements) put(`영수증이 없는 카드 결제 ${unStatements}건`);
+  if (pending) put(`보류 거래 ${pending}건`);
+  if (invalid) put(`명세와 영수증 오류 ${invalid}건`, '영수증 확인');
   const warn = pastDue > 0 || trialEnded > 0 || trialSoon > 0 || invalid > 0;
-  return { parts, soon, fading, pastDue, trialEnded, trialSoon, receipts: unReceipts + unStatements + pending + invalid, invalid, warn,
+  return { parts: cells.map(x => x.text), cells, soon, fading, pastDue, trialEnded, trialSoon, receipts: unReceipts + unStatements + pending + invalid, invalid, warn,
     word: pastDue ? '결제 실패' : trialEnded || trialSoon ? '체험 종료' : invalid ? '영수증 확인' : '' };
 }
 
@@ -645,18 +636,18 @@ export function cockpitRuntime({ inspect = null, workflowMap = null, workflowBoa
   const total = Number.isSafeInteger(board?.totalWorkflows) && board.totalWorkflows >= 0 ? board.totalWorkflows : null;
   const active = Number.isSafeInteger(board?.activeWorkflows) && board.activeWorkflows >= 0 ? board.activeWorkflows : 0;
   const names = list => list.map(t => t.label).join(', ');
-  const parts = [];
-  if (!tools.length) parts.push(bar.checked ? 'AI 도구를 확인하지 못했습니다' : 'AI 도구의 설치와 로그인 확인 전');
-  else if (ok.length === tools.length) parts.push(`${names(ok)} 정상`);
+  const bits = [], put = (text, bad = false) => bits.push({ text, bad });
+  if (!tools.length) put(bar.checked ? 'AI 도구를 확인하지 못했습니다' : 'AI 도구의 설치와 로그인 확인 전');
+  else if (ok.length === tools.length) put(`${names(ok)} 정상`);
   else {
-    if (missing.length) parts.push(`${names(missing)} 미설치`);
-    if (relogin.length) parts.push(`${names(relogin)} 재로그인 필요`);
-    if (unknown.length) parts.push(`${names(unknown)} 확인 못함`);
-    if (ok.length) parts.push(`나머지 ${ok.length}개 정상`);
+    if (missing.length) put(`${names(missing)} 미설치`, true);
+    if (relogin.length) put(`${names(relogin)} 재로그인 필요`, true);
+    if (unknown.length) put(`${names(unknown)} 확인 못함`, true);
+    if (ok.length) put(`나머지 ${ok.length}개 정상`);
   }
-  if (same) parts.push('작성과 1차 검수가 같은 회사 모델');
-  if (off) parts.push(`구독을 연결하지 않은 단계 ${off}곳`);
-  if (total !== null) parts.push(`예약 작업 ${total}개 가운데 ${active}개 가동`);
+  if (same) put('작성과 1차 검수가 같은 회사 모델', true);
+  if (off) put(`구독을 연결하지 않은 단계 ${off}곳`, true);
+  if (total !== null) put(`예약 작업 ${total}개 가운데 ${active}개 가동`);
   const flowWarn = same + off;
   const warn = missing.length + relogin.length + unknown.length + flowWarn;
   const tone = warn ? 'warn' : tools.length ? 'ok' : 'idle';
@@ -664,8 +655,79 @@ export function cockpitRuntime({ inspect = null, workflowMap = null, workflowBoa
   const [value, unit] = missing.length ? [String(missing.length), '개 미설치'] : warn ? [String(warn), '건 경고']
     : tools.length ? [`${ok.length}/${tools.length}`, '정상'] : ['', ''];
   const spoken = tools.map(t => `${t.label}${t.version ? ' ' + t.version : ''} ${t.word}`).join(', ');
-  return { tone, word, value, unit, line: cleanText(parts.join(', ')), spoken, tools, flowWarn };
+  return { tone, word, value, unit, line: cleanText(bits.map(b => b.text).join(', ')), bits, spoken, tools, flowWarn, unread: !bar.checked };
 }
+
+/* ── 점검 줄의 조건 표(why, docs/SHIFT/솔리오_오늘_한목록_구현설계_20261215.md 3-3절 ①과 2절 14번) ──
+   점검실 03(ai)과 사무실 04(biz) 줄은 여러 조건을 한 줄 글로 말한다. 두 줄은 그 글을 이루는 조각을 조건 칸의 배열 why로 함께 싣고,
+   줄 글(line)과 경고의 낱말(word)을 이 칸에서 짓는다. 오늘 목록은 다른 원천이 이미 줄로 세운 조건 칸만 빼고 남은 칸으로 whyLine, whyWord를 다시 부른다.
+   칸 { c, text, svc?, from?, n?, word?, info?, name?, left? }
+     c: 조건 이름. text: 그 조건이 줄 글에서 차지하는 조각이다. 줄 글에 따로 말하지 않는 조건은 빈 글이다.
+     svc: 구독 줄 하나의 열쇠(r.id). 재로그인과 못 읽음은 계정마다 한 칸이고, 그 계정의 일감(solio-queue.mjs의 login:, read:)이 같은 svc를 단다.
+     from: 조사 소식의 자리. solio는 솔리오가 정본으로 모은 자리, dept는 실제 부서다. 한 조건에 두 자리가 섞이면 자리마다 칸을 나누고, 실제 부서는 조사관마다 한 칸이다. n: 그 칸의 수.
+     card: 같은 소식을 말하는 일감 카드의 열쇠 앞머리(researchCard). 오늘 목록이 그 카드가 서 있는 칸만 뺀다.
+     name, left: 사용량이 적거나 곧 바닥나는 서비스의 이름과 남은 양(「12%」, 「40 크레딧」). 오늘 목록이 줄 오른쪽에 세운다.
+     word: 이 조건이 줄의 낱말이 될 때의 낱말. info: 그 자체로는 경고가 아닌 조각(연결한 서비스, 결제 알림, 확인 시각, 심사 결과, 새 오픈소스 후보, 돌리지 않은 조사관, 처음 설정).
+   경고가 아닌 줄의 why는 빈 배열이다. 같은 이름의 칸이 여럿이면 한 조각으로 합쳐 말한다(「Claude, Codex 다시 로그인 필요」, 「경쟁사 변동 3건」) */
+const WHY_GROUP = Object.freeze({
+  relogin: Object.freeze({ tail: ' 다시 로그인 필요' }),
+  depleting: Object.freeze({ tail: ' 곧 바닥남' }),
+  competitors: Object.freeze({ say: n => `경쟁사 변동 ${n}건` }),
+  contests: Object.freeze({ say: n => `마감 7일 안 공모전 ${n}건` }),
+  oss: Object.freeze({ say: n => `새 오픈소스 후보 ${n}개` }),
+  failed: Object.freeze({ say: n => `멈춘 조사 ${n}곳` }),
+  notRan: Object.freeze({ say: n => `아직 돌리지 않은 조사관 ${n}곳` }),
+});
+/* 경고의 낱말을 고르는 차례. 앞선 조건의 낱말이 줄의 낱말이다(03과 04 줄이 낱말을 고르던 차례 그대로다) */
+const WHY_RANK = Object.freeze({
+  ai: Object.freeze(['subs', 'relogin', 'low', 'error', 'depleting', 'money', 'unread', 'sweep']),
+  biz: Object.freeze(['contests', 'competitors', 'judges', 'failed', 'sweep']),
+});
+/* 회차가 확인하지 못해 경고로 올린 줄의 칸. 줄 글에는 따로 말하지 않는다 */
+const WHY_SWEPT = Object.freeze({ c: 'sweep', text: '', word: '확인 필요' });
+/* 사무실 04 줄에 말할 조각이 하나도 없을 때의 글 */
+const BIZ_QUIET_LINE = '사업계획서를 심사받거나 AI 직원에서 조사관을 돌리면 여기에 새 소식이 모입니다';
+/* 오늘의 「다시 읽기」가 서는 사용량의 묵은 정도(orb-face.mjs SIX_HOURS와 같다) */
+const SUBS_REREAD_MS = 6 * 3600e3;
+const whyCells = why => (Array.isArray(why) ? why.filter(w => isObj(w) && typeof w.c === 'string' && w.c) : []);
+/* 칸을 차례로 줄 글의 조각으로. bad는 그 조각이 경고의 까닭일 때다(알림 조각은 false) */
+export function whyBits(why) {
+  const list = whyCells(why), parts = [], done = new Set();
+  for (const w of list) {
+    const g = WHY_GROUP[w.c], put = text => parts.push({ text: cleanText(text), bad: w.info !== true });
+    if (!g) { if (typeof w.text === 'string' && w.text) put(w.text); continue; }
+    if (done.has(w.c)) continue;
+    done.add(w.c);
+    const same = list.filter(x => x.c === w.c);
+    if (g.tail) {
+      // 서비스 이름만 모아 한 번씩 말한다. 같은 서비스의 두 계정은 이름 하나다
+      const names = [...new Set(same.map(x => { const t = typeof x.text === 'string' ? x.text : ''; return t.endsWith(g.tail) ? t.slice(0, -g.tail.length) : t; }).filter(Boolean))];
+      if (names.length) put(names.join(', ') + g.tail);
+    } else {
+      const n = same.reduce((t, x) => t + countOf(x.n), 0);
+      if (n) put(g.say(n));
+    }
+  }
+  return parts;
+}
+/* 조각을 이어 줄 글로. 경고 조건이 없어도 잇는다(콕핏 줄이 이것으로 줄 글을 짓는다) */
+const whyText = (key, why) => cleanText(whyBits(why).map(b => b.text).join(', ') || (key === 'biz' ? BIZ_QUIET_LINE : ''));
+/* 남은 칸으로 다시 지은 줄 글. 허브가 같은 조건만 있을 때 내는 글과 같다. 경고 조건(info가 아닌 칸)이 하나도 남지 않으면 빈 글이다 */
+export function whyLine(key, why) {
+  const list = whyCells(why);
+  return list.some(w => w.info !== true) ? whyText(key, list) : '';
+}
+/* 남은 칸으로 다시 고른 경고의 낱말. 경고 조건이 하나도 남지 않으면 빈 글이다 */
+export function whyWord(key, why) {
+  const list = whyCells(why).filter(w => w.info !== true);
+  if (!list.length) return '';
+  const rank = WHY_RANK[key] || [];
+  const at = w => { const i = rank.indexOf(w.c); return i < 0 ? rank.length : i; };
+  const top = list.reduce((a, w) => (at(w) < at(a) ? w : a));
+  return cleanText(typeof top.word === 'string' && top.word ? top.word : '확인 필요');
+}
+/* 콕핏 줄의 마지막 조건 표: 경고가 아닌 줄은 빈 배열, 회차가 확인하지 못해 경고로 올린 줄(swept)은 그 칸을 끝에 더한다 */
+const whyFinal = (r, swept) => (r.tone !== 'warn' ? [] : swept ? [...r.why, { ...WHY_SWEPT }] : r.why);
 
 /* 원클릭 콕핏의 장면.
    pcAudit: PC 보안과 시작 앱 진단 판. pcProfile: 이 PC 사양 판(rooms.pcSnapshot). pcOn: 진단 곁방을 열 수 있다. backupOn: 백업 방을 열 수 있다.
@@ -677,7 +739,8 @@ export function cockpitRuntime({ inspect = null, workflowMap = null, workflowBoa
    sweep: 한 번에 점검의 상태. reduced: 움직임 줄이기 */
 export function buildOneclickCockpit({ pcAudit = null, pcProfile = null, pcOn = false, backupOn = false, backup = null, backupRaw = null, subs = null, subsOn = false,
   update = null, version = '', exportable = false, motifable = false, sweep = null, paletteOn = true, subsError = false, subsLive = true, firstrunDue = false,
-  inspect = null, billing = null, card = null, workflowMap = null, workflowBoard = null, workflowsOn = false, workflowsMapOn = false, otherRunning = null, unifiedUpdating = false, unifiedMode = null, now = Date.now() } = {}) {
+  inspect = null, billing = null, card = null, workflowMap = null, workflowBoard = null, workflowsOn = false, workflowsMapOn = false, otherRunning = null, unifiedUpdating = false, unifiedMode = null,
+  rereadFailed = false, now = Date.now() } = {}) {
   const sw = isObj(sweep) ? sweep : { phase: 'idle' };
   const phase = ['running', 'done'].includes(sw.phase) ? sw.phase : 'idle';
   const results = isObj(sw.results) ? sw.results : {};
@@ -716,24 +779,25 @@ export function buildOneclickCockpit({ pcAudit = null, pcProfile = null, pcOn = 
     // 확인하지 못한 항목이 있으면 양호라 하지 않는다(GPT 검수 GB1). 보안과 시작 앱 가운데 한쪽만 왔으면 「일부 확인」이다(GPT 2차 검수 GB7)
     const blind = !!audit && audit.blind > 0;
     const partial = !!audit && !audit.complete;
-    const parts = [];
+    // bits: 줄 글의 조각. bad는 경고의 까닭이다. 오늘 목록이 까닭만 줄에 말하고 나머지는 자세히의 「확인한 내용」에 둔다(solio-today-list.mjs)
+    const bits = [], say = (text, bad = false) => { if (text) bits.push({ text, bad }); };
     if (audit?.security) {
-      parts.push(audit.bad ? `보안 항목 ${audit.bad}건 확인 필요` : audit.secBlind ? '일부 보안 항목 미확인' : '보안 항목 양호');
-      if (audit.bad && audit.secBlind) parts.push('일부 보안 항목 미확인');
+      say(audit.bad ? `보안 항목 ${audit.bad}건 확인 필요` : audit.secBlind ? '일부 보안 항목 미확인' : '보안 항목 양호', !!(audit.bad || audit.secBlind));
+      if (audit.bad && audit.secBlind) say('일부 보안 항목 미확인', true);
     }
     if (audit?.startup) {
-      parts.push(audit.caution ? `주의할 시작 앱 ${audit.caution}개` : audit.heavy ? `무거운 시작 앱 ${audit.heavy}개` : audit.stBlind ? '시작 앱 일부 미확인' : '시작 앱 정상');
-      if ((audit.caution || audit.heavy) && audit.stBlind) parts.push('시작 앱 일부 미확인');
+      say(audit.caution ? `주의할 시작 앱 ${audit.caution}개` : audit.heavy ? `무거운 시작 앱 ${audit.heavy}개` : audit.stBlind ? '시작 앱 일부 미확인' : '시작 앱 정상', !!(audit.caution || (!audit.heavy && audit.stBlind)));
+      if ((audit.caution || audit.heavy) && audit.stBlind) say('시작 앱 일부 미확인', true);
     }
     // 등록 폴더가 없으면 「점검할 폴더 없음」이라 그대로 말하고 양호로 세지 않는다(설계 0절 P1-12)
-    if (hy.status === 'risk') parts.push(`비밀키 노출 위험 ${hy.risk}건`);
-    else if (hy.status === 'unknown') parts.push('비밀키 위생 확인 못함');
-    else if (hy.status === 'none') parts.push('비밀키 점검할 폴더 없음');
-    else if (hy.status === 'ok') parts.push(`비밀키 위생 양호, 저장소 ${hy.repos}곳`);
-    if (hy.cacheBytes !== null && hy.cacheBytes >= GBYTE / 10) parts.push(`AI 캐시 ${gbAtLeast(hy.cacheBytes, hy.cacheCapped)} 확인`);
+    if (hy.status === 'risk') say(`비밀키 노출 위험 ${hy.risk}건`, true);
+    else if (hy.status === 'unknown') say('비밀키 위생 확인 못함', true);
+    else if (hy.status === 'none') say('비밀키 점검할 폴더 없음');
+    else if (hy.status === 'ok') say(`비밀키 위생 양호, 저장소 ${hy.repos}곳`);
+    if (hy.cacheBytes !== null && hy.cacheBytes >= GBYTE / 10) say(`AI 캐시 ${gbAtLeast(hy.cacheBytes, hy.cacheCapped)} 확인`);
     // 「비울 수 있음」은 누르면 실제로 비우는 PC에서만 쓴다. 세기만 하는 PC(off)나 아직 백업을 부탁할 수 없는 PC는 후보만 알린다(GPT 2차 검수 GB1)
-    if (reclaim >= GBYTE / 10) parts.push(freesOnPress ? (capped ? `정리 후보 ${freeInfo.count}곳, 한 번에 100곳까지 정리 가능` : `${gbWords(reclaim)} 비울 수 있음`) : `정리 후보 ${gbWords(reclaim)} 확인`);
-    const line = parts.length ? parts.join(', ') : pcOn || backupOn ? '보안 설정과 시작 앱, 저장 공간을 살핍니다' : '이 PC에서는 아직 진단을 열 수 없습니다';
+    if (reclaim >= GBYTE / 10) say(freesOnPress ? (capped ? `정리 후보 ${freeInfo.count}곳, 한 번에 100곳까지 정리 가능` : `${gbWords(reclaim)} 비울 수 있음`) : `정리 후보 ${gbWords(reclaim)} 확인`);
+    const line = bits.length ? bits.map(b => b.text).join(', ') : pcOn || backupOn ? '보안 설정과 시작 앱, 저장 공간을 살핍니다' : '이 PC에서는 아직 진단을 열 수 없습니다';
     // 비운 뒤 눈금은 드라이브가 하나뿐이고 지금 비울 수 있을 때만 그린다. 후보 합계는 PC 전체라 드라이브별로 나눌 수 없다(GPT 2차 검수 GB5)
     const gauge = drive ? { kind: 'line', pct: Math.round((drive.free / drive.size) * 1000) / 10,
       mark: canFreeNow && !capped && drive.count === 1 ? Math.round((Math.min(drive.size, drive.free + reclaim) / drive.size) * 1000) / 10 : null,
@@ -741,7 +805,9 @@ export function buildOneclickCockpit({ pcAudit = null, pcProfile = null, pcOn = 
     // 비밀키를 점검할 등록 폴더가 없으면(위생 idle) OS 진단이 양호여도 양호로 세지 않는다. 「모두 최신」에도 넣지 않는다(설계 P1-12, GPT 검수 GB5)
     const noFolder = !!audit && !warn && !blind && !partial && hy.checked && hy.status === 'none';
     rows.push({ key: 'pc', tone: warn || blind ? 'warn' : partial || noFolder ? 'idle' : audit ? 'ok' : 'idle', word: warn ? '확인 필요' : blind ? '일부 미확인' : partial ? '일부 확인' : noFolder ? '폴더 없음' : audit ? '양호' : '점검 전',
-      value: drive ? String(Math.round(drive.free / GBYTE)) : '', unit: drive ? 'GB 여유' : '', line, gauge, partial, noFolder,
+      value: drive ? String(Math.round(drive.free / GBYTE)) : '', unit: drive ? 'GB 여유' : '', line, bits, gauge, partial, noFolder,
+      // unread: 본체는 이 줄의 결과를 메모리에만 둔다. 앱을 막 켜서 결과가 비었거나 일부만 왔다(오늘 목록이 저장해 둔 판정을 쓸지 이것으로 정한다)
+      unread: !audit?.complete || (isObj(inspect) && !hy.checked),
       // 계기는 낭독기에서 숨으므로 어느 드라이브의 여유인지 이름에 싣는다(GPT 2차 검수 GB8)
       spoken: gauge?.label || '',
       open: pcOn ? { kind: 'aside', key: 'pc' } : backupOn ? { kind: 'room', key: 'backup' } : null, reclaim });
@@ -791,7 +857,8 @@ export function buildOneclickCockpit({ pcAudit = null, pcProfile = null, pcOn = 
     const last = agoWords(st.lastBackupAt, now);
     const bytes = num0(st.bytes) ?? num0(st.protectedBytes) ?? num0(st.totalBytes);
     const parts = !backupOn ? ['이 계정에는 업무 백업이 아직 열리지 않았습니다'] : [freeFailed && backupStatus(backup, raw) === '끝남' ? '공간 비우기 확인 필요' : backupStatus(backup, raw), bytes ? `${gbWords(bytes)} 보관` : '', last ? `마지막 백업 ${last}` : ''].filter(Boolean);
-    rows.push({ key: 'backup', tone, word, value: backupOn && folders ? String(folders) : '', unit: backupOn && folders ? '개 폴더' : '', line: cleanText(parts.join(', ')), gauge: null,
+    const bits = parts.map((text, i) => ({ text, bad: i === 0 }));
+    rows.push({ key: 'backup', tone, word, value: backupOn && folders ? String(folders) : '', unit: backupOn && folders ? '개 폴더' : '', line: cleanText(parts.join(', ')), bits, gauge: null,
       open: backupOn ? { kind: 'room', key: 'backup' } : null, installed, ready, waiting, lastFailed,
       ...(backupOn && tone === 'warn' && (state === 'paused' || state === 'off') && installed ? { openLabel: '백업 상태 보기' } : {}) });
   }
@@ -824,28 +891,39 @@ export function buildOneclickCockpit({ pcAudit = null, pcProfile = null, pcOn = 
     else if (lowestItem) { value = String(Math.round(lowestItem.pct)); unit = `% ${lowestItem.name} 남음`; }
     else if (list.length) { value = String(list.length); unit = '개 연결'; }
     const checked = agoWords(subs?.check?.at, now);
-    const multi = list.filter(s => s.multiLow);
     // 결제와 정산: 7일 안 결제, 7일 안 사라지는 크레딧, 결제 비서의 결제 실패와 체험 종료, 명세와 영수증 대조
     const money = cockpitMoney({ subs, billing, card, now });
-    const head = empty === 'none' ? (subsOn ? '연결한 AI 구독이 없습니다. 눌러서 연결합니다' : '구독 자료를 아직 읽지 못했습니다')
-      : empty === 'loading' ? '연결한 AI 구독을 불러오고 있습니다'
-        : empty === 'error' ? '구독 자료를 읽지 못했습니다. 눌러서 다시 확인합니다'
-          : empty ? '구독 자료를 아직 읽지 못했습니다'
-            : [`${list.map(s => s.name).join(', ')} 연결`, relogin.length ? `${relogin.map(s => s.name).join(', ')} 다시 로그인 필요` : '',
-              ...multi.map(s => `${s.name} 계정 ${s.accounts}개 중 최저 ${Math.round(s.lowPct)}%`),
-              depleting.length ? `${depleting.map(s => s.name).join(', ')} 곧 바닥남` : ''].filter(Boolean).join(', ');
-    const line = [head, ...money.parts, checked && !empty ? `확인 ${checked}` : ''].filter(Boolean).join(', ');
+    // 오늘의 「다시 읽기」(orb-face.mjs todayFixesOf)가 서는 조건: 구독 다리가 있고, 다시 읽기가 실패했거나 사용량을 읽은 적이 없거나 6시간 넘게 지났다
+    const checkAt = subs?.check?.at;
+    const stale = subsLive !== false && (rereadFailed === true || typeof checkAt !== 'number' || now - checkAt > SUBS_REREAD_MS);
+    // 줄 글은 조건 칸(why)에서 짓는다. 칸의 차례가 글의 차례다(점검 줄의 조건 표). 재로그인과 못 읽음은 계정(구독 줄)마다 한 칸이다
+    const cells = [];
+    const cell = (c, text, more = {}) => cells.push({ c, text: cleanText(text), ...more });
+    if (empty === 'error') cell('subs', '구독 자료를 읽지 못했습니다', { word: EMPTY_WORD.error });
+    else if (empty) cell('empty', empty === 'none' && subsOn ? '연결한 AI 구독이 없습니다. 눌러서 연결합니다' : empty === 'loading' ? '연결한 AI 구독을 불러오고 있습니다' : '구독 자료를 아직 읽지 못했습니다', { info: true });
+    else {
+      cell('linked', `${list.map(s => s.name).join(', ')} 연결`, { info: true });
+      for (const s of relogin) for (const id of s.loginIds) cell('relogin', `${s.name} 다시 로그인 필요`, { svc: id, word: '재로그인' });
+      // 계정이 둘 이상인 서비스의 최저 %만 줄에 말한다. 다른 한도 부족은 수치와 막대가 말한다
+      for (const s of low) cell('low', s.multiLow ? `${s.name} 계정 ${s.accounts}개 중 최저 ${Math.round(s.lowPct)}%` : '', { word: '한도 적음', name: s.name, left: s.lowPct !== null ? `${Math.round(s.lowPct)}%` : s.lowCredit ? `${Math.max(0, Math.round(s.credits ?? 0))} 크레딧` : '' });
+      for (const s of err) for (const id of s.errorIds) cell('error', '', { svc: id, word: '확인 필요' });
+      for (const s of depleting) cell('depleting', `${s.name} 곧 바닥남`, { word: '곧 소진', name: s.name, left: s.pct !== null ? `${Math.round(s.pct)}%` : '' });
+    }
+    for (const m of money.cells) cell(m.c, m.text, m.info ? { info: true } : { word: m.word });
+    if (checked && !empty) cell(stale ? 'unread' : 'checked', `확인 ${checked}`, stale ? { word: '확인 필요' } : { info: true });
+    else if (stale) cell('unread', '', { word: '확인 필요' });
+    const line = whyText('ai', cells);
     // 결제 실패, 끝났거나 7일 안에 끝나는 체험, 읽지 못한 영수증 줄은 한도가 넉넉해도 확인 필요다
     if (money.warn && tone !== 'warn') { tone = 'warn'; word = money.word; }
     rows.push({ key: 'ai', tone, word, value, unit,
-      line: cleanText(line), gauge: list.length ? { kind: 'bars', items: shown.map(s => ({ key: s.key, name: s.name, pct: s.barPct ?? s.pct, relogin: s.relogin, low: s.low, credit: s.credit, credits: s.credits, ...(s.multiLow ? { multiLow: true, accounts: s.accounts } : {}) })) } : null,
+      line, why: cells, gauge: list.length ? { kind: 'bars', items: shown.map(s => ({ key: s.key, name: s.name, pct: s.barPct ?? s.pct, relogin: s.relogin, low: s.low, credit: s.credit, credits: s.credits, ...(s.multiLow ? { multiLow: true, accounts: s.accounts } : {}) })) } : null,
       spoken: list.map(subWords).join(', '),
       open: subsOn ? { kind: 'room', key: 'subs' } : null, unchecked: unchecked.length });
   }
   // 04 AI 도구와 협업 흐름: Claude, Codex, Gemini, Node.js, Git의 설치와 판, 로그인 + 협업 흐름 경고 + 예약 작업 가동 수
   {
     const rt = cockpitRuntime({ inspect, workflowMap, workflowBoard });
-    rows.push({ key: 'runtime', tone: rt.tone, word: rt.word, value: rt.value, unit: rt.unit, line: rt.line, gauge: null, spoken: rt.spoken,
+    rows.push({ key: 'runtime', tone: rt.tone, word: rt.word, value: rt.value, unit: rt.unit, line: rt.line, bits: rt.bits, gauge: null, spoken: rt.spoken, unread: rt.unread,
       // 누르면 늘 「AI 도구 연결 상태」 줄이 바로 보이는 곳으로 간다. 협업 흐름 지도가 서는 계정은 그 지도 탭, 계기판만 있는 계정과
       // 일반 회원은 구독과 정산 방 맨 위의 같은 줄이다(설계 0절 P1-11, GPT 검수 GA8 · GB13)
       open: workflowsOn && workflowsMapOn ? { kind: 'room', key: 'workflows', tab: 'map' } : subsOn ? { kind: 'room', key: 'subs' } : null });
@@ -886,7 +964,13 @@ export function buildOneclickCockpit({ pcAudit = null, pcProfile = null, pcOn = 
           : partNew ? '새 업데이트가 있습니다 (자동 백업 ' + feedVer + ', 설정에서 업데이트)'
             : ust === 'current' && !feedUnknown && !failed ? (engineWatch ? '솔리오 ' + cur + ' 최신 (자동 백업 ' + engineVer + ' 포함)' : cur ? '솔리오 ' + cur + ' 최신' : '솔리오와 자동 백업의 새 판을 확인합니다')
               : parts.join(', ') || '솔리오와 자동 백업의 새 판을 확인합니다';
-    rows.push({ key: 'update', tone, word, value: cur, unit: cur ? '현재 판' : '', line: cleanText(line), gauge: null,
+    const bits = appNew && partNew ? [{ text: `솔리오${latest ? `(${latest})` : ''}와 자동 백업(${feedVer})의 새 판이 나왔습니다`, bad: true }]
+      : appNew ? [{ text: `솔리오 새 판${latest ? `(${latest})` : ''}이 나왔습니다`, bad: true }]
+        : partNew ? [{ text: `자동 백업 새 판(${feedVer})이 나왔습니다`, bad: true }]
+          : failed ? [{ text: '새 판이 있는지 확인하지 못했습니다', bad: true }] : [];
+    // 오늘 목록의 제목과 표. 자동 백업만 새 판이면 그 이름으로 부르고, 지금 판과 새 판을 나란히 보인다
+    const fresh = [appNew ? ['솔리오', cur, latest] : null, partNew ? ['자동 백업', engineVer, feedVer] : null].filter(Boolean);
+    rows.push({ key: 'update', tone, word, value: cur, unit: cur ? '현재 판' : '', line: cleanText(line), bits, gauge: null, ...(fresh.length ? { fresh } : {}), ...(partNew && !appNew ? { todo: '자동 백업 새 판 설치하기' } : {}),
       open: { kind: 'aside', key: 'settings', focus: 'update' } });
   }
 
@@ -896,16 +980,18 @@ export function buildOneclickCockpit({ pcAudit = null, pcProfile = null, pcOn = 
     r.no = String(i + 1).padStart(2, '0');
     r.title = COCKPIT_TITLE[r.key];
     const res = results[r.key];
+    let swept = false;
     if (stepKey === r.key) { r.tone = 'run'; r.word = '점검 중'; }
     // 점검이 확인하지 못한 칸은 예전 판이 양호여도 확인 필요로 둔다(GPT 2차 검수 GA2 · GA5 · GA6).
     // 점검 뒤에 그 칸의 자료가 새로 와서 정상이 되면 컨트롤러(orb-face.mjs sweepShown)가 그 경고를 걷어 이 판에 넘기지 않는다(GPT 3차 검수 GB8)
-    else if (res === 'warn' && r.tone !== 'warn' && r.tone !== 'off') { r.tone = 'warn'; r.word = '확인 필요'; }
+    else if (res === 'warn' && r.tone !== 'warn' && r.tone !== 'off') { r.tone = 'warn'; r.word = '확인 필요'; swept = true; }
     // 01도 보안과 시작 앱이 다 오지 않았으면(일부 확인) 완료로 올리지 않는다(GPT 2차 검수 GB7)
     else if (res === 'done' && r.tone === 'idle' && r.key === 'pc' && !r.partial && !r.noFolder) { r.tone = 'ok'; r.word = '완료'; }
     r.checked = typeof res === 'string';
     // 회차가 그 줄에 남긴 답(done · warn · skip). 오늘 화면(solio-today-oneclick.mjs)이 건너뛴 줄을 점검한 것으로 세지 않게 넘긴다
     r.result = typeof res === 'string' ? res : null;
     r.line = cleanText(r.line);
+    if (Array.isArray(r.why)) r.why = whyFinal(r, swept);
     r.aria = cleanText([`${r.no} ${r.title}`, r.word, r.value ? `${r.value}${r.unit ? ' ' + r.unit : ''}` : '', r.spoken || '', r.line, r.open ? '눌러서 자세히 보기' : ''].filter(Boolean).join(', '));
     delete r.spoken; delete r.partial; delete r.noFolder;
   }
@@ -1001,9 +1087,18 @@ export function officeResearch(research, now = Date.now()) {
       const n = s.unseen && Array.isArray(s.read?.fit) ? s.read.fit.filter(c => isObj(c) && !hidden.has(c.id)).length : 0;
       if (n > 0) { out.oss += n; out.ossDept ||= r.deptId; }
     }
-    if (!seat && s.last?.status === 'failed') out.failed += 1;
+    // 다시 조사하는 동안은 앞 실패를 멈춘 조사로 세지 않는다
+    if (!seat && s.last?.status === 'failed' && !s.progress) out.failed += 1;
   }
   return out;
+}
+/* 실제 부서의 조사 소식 가운데 일감 카드가 같은 일을 말하는 것의 열쇠 앞머리(office-competitors-model.mjs, office-oss-model.mjs의 카드 열쇠). 카드가 없는 소식은 빈 글이다 */
+function researchCard(c, x) {
+  const base = `${x.feature}:${x.deptId}:`;
+  if (c === 'competitors') return base + 'read:';
+  if (c !== 'failed' || (x.feature !== 'oss' && x.feature !== 'competitors')) return '';
+  if (x.snap.broken) return base + 'broken';
+  return x.feature === 'oss' ? base + (x.snap.last?.reason === 'ABOUT_EMPTY' ? 'about' : 'fail:') : '';
 }
 
 /* 사무실 원클릭의 장면.
@@ -1044,19 +1139,21 @@ export function buildOfficeCockpit({ todo = null, autoReply = [], replyDept = nu
     // 일감은 없고 보내기 전 답장 초안만 남았으면 일감 카드(답장 초안을 싣지 않는다)가 아니라 초안이 있는 부서의 자동 답장 화면을 연다(아스트라 설계 검토)
     const replyOnly = !queue.length && drafts > 0 && typeof replyDept === 'string' && !!replyDept;
     rows.push({ key: 'todo', tone, word, value: total ? String(total) : '', unit: total ? '건' : '', line,
-      open: replyOnly ? { kind: 'office-feature', feature: 'auto-reply', deptId: replyDept } : { kind: 'room', key: 'todo' } });
+      open: replyOnly ? { kind: 'office-feature', feature: 'auto-reply', deptId: replyDept } : { kind: 'room', key: 'todo' },
+      // 자동 답장 비서가 써 둔 초안은 일감 대기열에 없다. 오늘 목록이 제 줄로 세우게 수와 부서를 함께 준다(한 목록 설계 3-3 ①)
+      ...(drafts > 0 && typeof replyDept === 'string' && replyDept ? { replies: { n: drafts, deptId: replyDept } } : {}) });
   }
   // 02 SNS 상태(열린 운영 계정만)
   if (healthOn === true) {
     const h = isObj(health) && health.visible ? health : null;
     const list = Array.isArray(h?.rows) ? h.rows.filter(isObj) : [];
     const judged = list.filter(r => !r.unread), bad = judged.filter(r => r.val === SNS_BAD).length, watch = judged.filter(r => r.val === SNS_WATCH).length;
-    let tone = 'idle', word = '확인 전', line = 'SNS 계정 진단을 아직 읽지 못했습니다';
-    if (h?.problem) { tone = 'warn'; word = '읽지 못함'; line = cleanText(h.say || '진단을 읽지 못했습니다'); }
+    let tone = 'idle', word = '확인 전', line = 'SNS 계정 진단을 아직 읽지 못했습니다', bits = [];
+    if (h?.problem) { tone = 'warn'; word = '읽지 못함'; line = cleanText(h.say || '진단을 읽지 못했습니다'); bits = [{ text: line, bad: true }]; }
     else if (h) {
-      const parts = [judged.length ? `진단한 계정 ${judged.length}개` : '아직 진단할 만큼 숫자가 쌓인 계정이 없습니다', bad ? `건강하지 않은 계정 ${bad}개` : '', watch ? `지켜볼 계정 ${watch}개` : '',
-        h.stale ? '2일 넘게 새로 진단하지 못했습니다' : ''];
-      line = parts.filter(Boolean).join(', ');
+      bits = [{ text: judged.length ? `진단한 계정 ${judged.length}개` : '아직 진단할 만큼 숫자가 쌓인 계정이 없습니다', bad: false }, { text: bad ? `건강하지 않은 계정 ${bad}개` : '', bad: true },
+        { text: watch ? `지켜볼 계정 ${watch}개` : '', bad: true }, { text: h.stale ? '2일 넘게 새로 진단하지 못했습니다' : '', bad: true }].filter(b => b.text);
+      line = bits.map(b => b.text).join(', ');
       if (h.stale) { tone = 'warn'; word = '오래됨'; }
       else if (bad) { tone = 'warn'; word = '확인 필요'; }
       // 지켜볼 계정이 있으면 건강이라 하지 않는다(GPT 검수 GB6)
@@ -1065,7 +1162,7 @@ export function buildOfficeCockpit({ todo = null, autoReply = [], replyDept = nu
       else { tone = 'idle'; word = '진단 전'; }
     }
     if (busy.sns) { tone = 'run'; word = '최신화 중'; }
-    rows.push({ key: 'sns', tone, word, value: judged.length ? String(judged.length) : '', unit: judged.length ? '개 계정' : '', line, open: { kind: 'room', key: 'health' } });
+    rows.push({ key: 'sns', tone, word, value: judged.length ? String(judged.length) : '', unit: judged.length ? '개 계정' : '', line, bits, open: { kind: 'room', key: 'health' } });
   }
   // 03 방문자와 내 사이트 생존(모든 회원)
   {
@@ -1085,17 +1182,18 @@ export function buildOfficeCockpit({ todo = null, autoReply = [], replyDept = nu
     const avg = times.length ? Math.round(times.reduce((a, b) => a + b, 0) / times.length) : null;
     const v = visitsOn === true && isObj(visits) && visits.visible ? visits : null;
     const vBad = !!v && (!!v.problem || !!v.stale);
-    const parts = [];
-    if (items.length) parts.push(`등록 주소 ${items.length}곳`);
-    if (connErr.length) parts.push(`접속 오류 ${connErr.length}곳`);
-    if (secretErr.length) parts.push(`비밀 포함 주소 ${secretErr.length}곳`);
-    if (tls) parts.push(`인증서 문제 ${tls}곳`);
-    if (otherSoon) parts.push(`확인할 곳 ${otherSoon}곳`);
-    if (unk.length) parts.push(`확인 못함 ${unk.length}곳`);
-    if (avg !== null) parts.push(`평균 응답 ${avg.toLocaleString('ko-KR')}ms`);
-    if (v) parts.push(v.problem ? '방문자 숫자를 읽지 못했습니다' : v.stale ? '방문자 숫자를 새로 모으지 못했습니다' : '방문자 숫자 최신');
+    const bits = [], put = (text, bad = false) => bits.push({ text, bad });
+    if (siteBroken) put('저장한 주소 목록이 손상되어 불러오지 못했습니다', true);
+    if (items.length) put(`등록 주소 ${items.length}곳`);
+    if (connErr.length) put(`접속 오류 ${connErr.length}곳`, true);
+    if (secretErr.length) put(`비밀 포함 주소 ${secretErr.length}곳`, true);
+    if (tls) put(`인증서 문제 ${tls}곳`, true);
+    if (otherSoon) put(`확인할 곳 ${otherSoon}곳`, true);
+    if (unk.length) put(`확인 못함 ${unk.length}곳`);
+    if (avg !== null) put(`평균 응답 ${avg.toLocaleString('ko-KR')}ms`);
+    if (v) put(v.problem ? '방문자 숫자를 읽지 못했습니다' : v.stale ? '방문자 숫자를 새로 모으지 못했습니다' : '방문자 숫자 최신', vBad);
     const checkedAgo = items.length && Number.isFinite(p?.checkedAt) ? agoWords(p.checkedAt, now) : '';
-    if (checkedAgo) parts.push(`확인 ${checkedAgo}`);
+    if (checkedAgo) put(`확인 ${checkedAgo}`);
     let tone, word;
     if (siteBroken) { tone = 'warn'; word = '목록 손상'; }
     else if (p?.running) { tone = 'run'; word = '확인 중'; }
@@ -1104,13 +1202,12 @@ export function buildOfficeCockpit({ todo = null, autoReply = [], replyDept = nu
     else if (unk.length) { tone = 'idle'; word = '일부 확인 못함'; }
     else if (unchecked || !items.length) { tone = 'idle'; word = items.length ? '확인 전' : '사이트 등록 전'; }
     else { tone = 'ok'; word = '정상'; }
-    const line = siteBroken ? ['저장한 주소 목록이 손상되어 불러오지 못했습니다', ...parts].join(', ')
-      : parts.length ? parts.join(', ') : '자주 확인할 내 사이트 주소를 등록하면 살아 있는지 늘 확인합니다';
+    const line = bits.length ? bits.map(b => b.text).join(', ') : '자주 확인할 내 사이트 주소를 등록하면 살아 있는지 늘 확인합니다';
     // 처음 한 번 해 두면 되는 일(메뉴 정리 2단계 4-2절): 생존 점검 판을 읽었는데 등록한 주소가 없을 때. 읽지 못한 판은 처음 설정이라 하지 않는다
     const setup = p && !p.running && !items.length
-      ? { word: '등록 전', title: '내 사이트 주소 등록', line: '자주 확인할 내 사이트 주소를 등록하면 살아 있는지 늘 확인합니다', open: { kind: 'room', key: 'visits' }, label: '주소 등록하기' } : null;
+      ? { word: '등록 전', title: '내 사이트 주소 등록하기', short: '잘 열리는지 점검할 때마다 봅니다', line: '주소를 적어 두면 사이트가 잘 열리는지 점검할 때마다 확인합니다', open: { kind: 'room', key: 'visits' }, label: '주소 등록하기' } : null;
     rows.push({ key: 'site', title: v || visitsOn === true ? OFFICE_COCKPIT_TITLE.site : OFFICE_SITE_TITLE_PLAIN, tone, word,
-      value: items.length ? `${good.length}/${items.length}` : '', unit: items.length ? '곳 정상' : '', line, open: { kind: 'room', key: 'visits' },
+      value: items.length ? `${good.length}/${items.length}` : '', unit: items.length ? '곳 정상' : '', line, bits, unread: !siteBroken && (!p || (items.length > 0 && !Number.isFinite(p.checkedAt))), open: { kind: 'room', key: 'visits' },
       // 응답 없는 주소가 있으면 그 자리에서 다시 확인할 수 있다(4-1절). 단추를 세울지는 생존 점검 다리가 있는 컨트롤러가 정한다
       ...(setup ? { setup } : {}), ...(connErr.length && !p?.running ? { fixable: 'recheck' } : {}) });
   }
@@ -1123,41 +1220,52 @@ export function buildOfficeCockpit({ todo = null, autoReply = [], replyDept = nu
     let weak = 0;
     try { weak = b ? bizplanTodoItems(b, now).length : 0; } catch { weak = 0; }
     const ran = r.ran || judged || judgesFailed;
-    const parts = [];
-    if (b?.busy) parts.push('사업계획서 심사하는 중');
-    else if (judged) parts.push(weak ? `사업계획서 남은 약점 ${weak}곳` : '사업계획서 심사 완료');
-    else if (judgesFailed) parts.push('사업계획서 심사 결과를 내지 못했습니다');
-    if (r.competitors) parts.push(`경쟁사 변동 ${r.competitors}건`);
-    if (r.contests) parts.push(`마감 7일 안 공모전 ${r.contests}건`);
-    if (r.oss) parts.push(`새 오픈소스 후보 ${r.oss}개`);
-    if (r.failed) parts.push(`멈춘 조사 ${r.failed}곳`);
-    if (r.notRan) parts.push(`아직 돌리지 않은 조사관 ${r.notRan}곳`);
+    // 줄 글은 조건 칸(why)에서 짓는다(점검 줄의 조건 표). 조사 소식은 자리마다 칸을 나눈다:
+    // 솔리오가 정본으로 모은 자리(solio)와 실제 부서(dept, 조사관마다 한 칸). 칸의 수를 더하면 위 셈(r)과 같다
+    const all = Array.isArray(research) ? research : [];
+    const atSeat = x => isObj(x) && x.deptId === SOLIO_SEAT;
+    const places = [{ from: 'solio', sum: officeResearch(all.filter(atSeat), now) }, ...all.filter(x => isObj(x) && !atSeat(x)).map(x => ({ from: 'dept', x, sum: officeResearch([x], now) }))];
+    const cells = [];
+    const cell = (c, text, more = {}) => cells.push({ c, text: cleanText(text), ...more });
+    if (b?.busy) cell('plan', '사업계획서 심사하는 중', { info: true });
+    else if (judged) cell('plan', weak ? `사업계획서 남은 약점 ${weak}곳` : '사업계획서 심사 완료', { info: true });
+    else if (judgesFailed) cell('judges', '사업계획서 심사 결과를 내지 못했습니다', { word: '확인 필요' });
+    const placed = (c, more) => { for (const p of places) { const n = p.sum[c], card = n && p.x ? researchCard(c, p.x) : ''; if (n) cell(c, WHY_GROUP[c].say(n), { from: p.from, n, ...(card ? { card } : {}), ...more }); } };
+    placed('competitors', { word: '변동 있음' });
+    placed('contests', { word: '마감 임박' });
+    placed('oss', { info: true });
+    placed('failed', { word: '확인 필요' });
+    placed('notRan', { info: true });
     const news = r.competitors + r.contests + r.oss;
     // 처음 한 번 해 두면 되는 일(메뉴 정리 2단계 4-2절). 한 줄에 여럿이면 이 차례로 하나만 고른다. 자료 모으기와 나라는 수집기 판이 있을 때만 붙는다
     const c = isObj(collect) ? collect : null;
     const first = [
-      canonEmpty === true ? { word: '정본 비어 있음', title: '사업계획서 정본 채우기', line: '정본을 채우면 솔리오와 내 AI가 같은 사업 설명을 읽습니다', open: { kind: 'nav', target: 'design' }, label: '정본 채우기' } : null,
-      c && c.off ? { word: c.needed ? '다시 켜야 함' : '자료 모으기 꺼짐', title: '정본으로 자료 모으기',
-        line: c.needed ? '보내는 내용이 바뀌어 다시 켜야 합니다' : '켜면 솔리오가 정본으로 지원사업과 공모전, 경쟁사 소식, 쓸 만한 오픈소스를 저절로 모읍니다',
+      canonEmpty === true ? { word: '내 가게 정보 비어 있음', title: '내 가게 정보 채우기', short: '네 칸만 적으면 됩니다', line: '내 가게 정보를 채우면 솔리오와 내 AI가 같은 가게 설명을 읽습니다', open: { kind: 'nav', target: 'design' }, label: '내 가게 정보 채우기' } : null,
+      c && c.off ? { word: c.needed ? '다시 켜야 함' : '자료 모으기 꺼짐', title: c.needed ? '자료 모으기 다시 켜기' : '자료 모으기 켜기', short: c.needed ? '보내는 내용이 바뀌었습니다' : '지원사업과 경쟁사 소식을 모읍니다',
+        line: c.needed ? '보내는 내용이 바뀌어 다시 켜야 합니다' : '켜면 솔리오가 내 가게에 맞는 지원사업과 공모전, 경쟁사 소식, 쓸 만한 오픈소스를 저절로 모읍니다',
         open: { kind: 'collect' }, label: '모은 자료 보기', fixable: 'collect-on' } : null,
-      c && c.noCountry ? { word: '나라 고르기 전', title: '시장 수요를 볼 나라 고르기', line: '나라를 고르면 세계은행 공개 통계로 그 나라의 시장 수요를 모읍니다', open: { kind: 'collect' }, label: '나라 고르기' } : null,
+      c && c.noCountry ? { word: '나라 고르기 전', title: '시장 수요를 볼 나라 고르기', short: '그 나라의 공개 통계를 모읍니다', line: '나라를 고르면 세계은행 공개 통계로 그 나라의 시장 수요를 모읍니다', open: { kind: 'collect' }, label: '나라 고르기' } : null,
     ].find(Boolean) || null;
+    // 처음 한 번 해 둘 일은 줄 글에 따로 말하지 않는다(오늘 목록은 처음 설정 칸에서 줄마다 세운다)
+    if (first) cell('first', '', { info: true });
     let tone, word;
-    if (!ran && !r.failed) { tone = 'idle'; word = '조사 전'; }
+    if (!ran && !r.failed) { tone = 'idle'; word = b?.busy ? '심사 중' : '조사 전'; }
     else if (r.competitors || r.contests || judgesFailed || r.failed) { tone = 'warn'; word = r.contests ? '마감 임박' : r.competitors ? '변동 있음' : '확인 필요'; }
     // 열린 조사관 가운데 한 번도 돌리지 않은 곳이 남았으면 사업계획서 심사가 끝났어도 최신이라 하지 않는다(GPT 검수 GB7)
     else if (r.notRan) { tone = 'idle'; word = '조사 전'; }
     // 조사가 한 번 돌았어도 처음 한 번이 남았으면(정본이 비었거나, 자료 모으기가 꺼졌거나 다시 켜야 하거나, 나라를 고르지 않았으면) 최신이라 하지 않고 그 일을 말한다(카본 화면 검수 E1)
     else if (first) { tone = 'idle'; word = first.word; }
     else { tone = 'ok'; word = '최신'; }
-    const line = parts.length ? parts.join(', ') : '사업계획서를 심사받거나 AI 직원에서 조사관을 돌리면 여기에 새 소식이 모입니다';
+    const line = whyText('biz', cells);
     // 솔리오 자리의 소식이면 정본 방의 「모은 자료」를 연다. 실제 부서의 소식은 지금처럼 그 부서를 연다(메뉴 정리 2단계 3-8절)
     const go = (feature, deptId) => (deptId === SOLIO_SEAT ? { kind: 'collect' } : { kind: 'office-feature', feature, deptId });
     const open = r.competitors ? go('competitors', r.competitorsDept)
       : r.contests ? go('contests', r.contestsDept)
         : r.oss ? go('oss', r.ossDept) : { kind: 'room', key: 'bizplan' };
-    const setup = first || (word === '조사 전' ? { word: '조사 전', title: '사업 조사 시작하기', line, open, label: '' } : null);
-    rows.push({ key: 'biz', tone, word, value: news ? String(news) : '', unit: news ? '건 새 소식' : '', line, open, ...(setup ? { setup } : {}) });
+    // 사업계획서를 심사받은 적도 조사한 적도 없을 때만 그 일을 권한다. 안 돌린 조사관이 남은 것은 처음 할 일이 아니다.
+    // 심사하는 중이거나 받은 계획서가 확인을 기다리면 다시 올리라고 하지 않는다(확인은 처음 안내의 일감이 말한다, solio-firstrun.mjs)
+    const setup = first || (!ran && !r.failed && !b?.busy && !b?.pending ? { word: '조사 전', title: '사업계획서 심사받기', short: 'AI가 읽고 고칠 곳을 짚어 줍니다', line: '계획서를 올리면 AI 심사위원이 읽고 고칠 곳을 짚어 줍니다', open: { kind: 'room', key: 'bizplan' }, label: '' } : null);
+    rows.push({ key: 'biz', tone, word, value: news ? String(news) : '', unit: news ? '건 새 소식' : '', line, why: cells, open, ...(setup ? { setup } : {}) });
   }
   // 05 시스템 건강(열린 운영 계정만)
   if (rsiOn === true) {
@@ -1187,7 +1295,7 @@ export function buildOfficeCockpit({ todo = null, autoReply = [], replyDept = nu
       else { tone = 'idle'; word = '잰 적 없음'; }
     }
     if (busy.rsi) { tone = 'run'; word = '최신화 중'; }
-    rows.push({ key: 'rsi', tone, word, value: waiting ? String(waiting) : '', unit: waiting ? '건 결정 대기' : '', line: parts.join(', '), open: { kind: 'room', key: 'rsi' } });
+    rows.push({ key: 'rsi', tone, word, value: waiting ? String(waiting) : '', unit: waiting ? '건 결정 대기' : '', line: parts.join(', '), bits: parts.map(text => ({ text, bad: tone === 'warn' })), open: { kind: 'room', key: 'rsi' } });
   }
 
   const steps = rows.map(r => r.key);
@@ -1197,12 +1305,14 @@ export function buildOfficeCockpit({ todo = null, autoReply = [], replyDept = nu
     r.title = r.title || OFFICE_COCKPIT_TITLE[r.key];
     r.gauge = null;
     const res = results[r.key];
+    let swept = false;
     if (stepKey === r.key) { r.tone = 'run'; r.word = '최신화 중'; }
     // 최신화하지 못한 칸은 예전 판이 양호여도 확인 필요다. 시간 안에 끝나지 않아 아직 도는 칸(refreshing)은 「최신화 중」으로 남는다
-    else if (res === 'warn' && r.tone !== 'warn' && r.tone !== 'run') { r.tone = 'warn'; r.word = '확인 필요'; }
+    else if (res === 'warn' && r.tone !== 'warn' && r.tone !== 'run') { r.tone = 'warn'; r.word = '확인 필요'; swept = true; }
     r.checked = typeof res === 'string';
     r.result = typeof res === 'string' ? res : null;
     r.line = cleanText(r.line);
+    if (Array.isArray(r.why)) r.why = whyFinal(r, swept);
     r.aria = cleanText([`${r.no} ${r.title}`, r.word, r.value ? `${r.value}${r.unit ? ' ' + r.unit : ''}` : '', r.line, r.open ? '눌러서 자세히 보기' : ''].filter(Boolean).join(', '));
   }
 

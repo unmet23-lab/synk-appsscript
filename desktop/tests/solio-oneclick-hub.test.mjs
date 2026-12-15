@@ -190,7 +190,7 @@ test('search filters by name, Korean and English synonyms, and hides empty group
   assert.equal(normalizeQuery(' Auto Reply '), 'autoreply');
 });
 
-test('command palette (2026-12-13 메뉴 정리 1단계): 자리, 안쪽 방, 더 보기, 화면과 계정 in order, with no axis rows and no hub tool rows', () => {
+test('command palette(한 목록 설계 4-4절): 자리 셋과 내 가게의 방, 안쪽 방, 더 보기, 화면과 계정 in order, with no axis rows and no hub tool rows', () => {
   const hub = buildOneclickHub(FULL);
   const checkupSubnav = { axis: 'oneclick', items: ['oneclick', 'pc', 'backup', 'subs', 'workflows'].map(key => ({ key, label: SUBNAV_LABEL[key] })), on: 'oneclick' };
   const officeSubnav = { axis: 'office', items: ['office-oneclick', 'todo', 'office', 'bizplan'].map(key => ({ key, label: SUBNAV_LABEL[key] })), on: null };
@@ -198,8 +198,8 @@ test('command palette (2026-12-13 메뉴 정리 1단계): 자리, 안쪽 방, �
   const all = buildCommandPalette({ ...base, theme: 'light' });
   const ids = all.items.map(i => i.id);
   assert.deepEqual(ids, [
-    'place:oneclick', 'place:setup', 'sub:design-canon', 'sub:design-brand', 'sub:design-refs', 'sub:design-mcp', 'place:bizplan',
-    'sub:pc', 'sub:backup', 'sub:subs', 'sub:workflows', 'sub:todo', 'sub:office',
+    'place:oneclick', 'place:setup', 'place:more', 'sub:design-canon', 'sub:design-brand', 'sub:bizplan', 'sub:design-refs', 'sub:design-mcp',
+    'sub:pc', 'sub:backup', 'sub:subs', 'sub:workflows', 'sub:office',
     'more:inbox', 'more:books', 'more:community', 'calm', 'settings', 'account',
     'theme',
   ]);
@@ -207,13 +207,13 @@ test('command palette (2026-12-13 메뉴 정리 1단계): 자리, 안쪽 방, �
   // 옛 축 이동(점검실, 사무실, 디자인실, 커스텀)과 원클릭 허브의 15개 도구 줄은 서지 않는다
   assert.equal(ids.some(i => i.startsWith('nav:') || i.startsWith('tool:')), false);
   const at = id => all.items.find(i => i.id === id);
-  assert.deepEqual(['place:oneclick', 'place:setup', 'place:bizplan'].map(id => [at(id).label, at(id).run]), [
-    ['오늘', { kind: 'nav', target: 'oneclick' }], ['내 AI 세팅', { kind: 'nav', target: 'design' }], ['사업계획서', { kind: 'room', key: 'bizplan' }]]);
-  assert.deepEqual(['sub:design-canon', 'sub:design-brand', 'sub:design-refs', 'sub:design-mcp'].map(id => [at(id).label, at(id).hint]),
-    [['사업계획서 정본', '내 AI 세팅'], ['브랜드 키트', '내 AI 세팅'], ['참고 디자인', '내 AI 세팅'], ['외부 도구 연결', '내 AI 세팅']]);
-  assert.deepEqual(['sub:pc', 'sub:backup', 'sub:subs', 'sub:workflows', 'sub:todo', 'sub:office'].map(id => at(id).label), ['내 PC 진단', '업무 백업', '구독과 정산', '협업 흐름', '일감 확인', 'AI 직원']);
+  assert.deepEqual(['place:oneclick', 'place:setup', 'place:more'].map(id => [at(id).label, at(id).run]), [
+    ['오늘', { kind: 'nav', target: 'oneclick' }], ['내 가게', { kind: 'nav', target: 'design' }], ['더 보기', { kind: 'nav', target: 'more' }]]);
+  assert.deepEqual(['sub:design-canon', 'sub:design-brand', 'sub:bizplan', 'sub:design-refs', 'sub:design-mcp'].map(id => [at(id).label, at(id).hint]),
+    [['내 가게 정보', '내 가게'], ['브랜드 키트', '내 가게'], ['AI 심사', '내 가게'], ['참고 디자인', '내 가게'], ['외부 도구 연결', '내 가게']]);
+  assert.deepEqual(at('sub:bizplan').run, { kind: 'room', key: 'bizplan' });
+  assert.deepEqual(['sub:pc', 'sub:backup', 'sub:subs', 'sub:workflows', 'sub:office'].map(id => at(id).label), ['내 PC 진단', '업무 백업', '구독과 정산', '협업 흐름', 'AI 직원']);
   assert.deepEqual(at('sub:pc').run, { kind: 'aside', key: 'pc' });
-  assert.deepEqual(at('sub:todo').run, { kind: 'room', key: 'todo' });
   assert.deepEqual([at('more:inbox').label, at('more:inbox').hint, at('more:inbox').run], ['알림', '새 알림 3건', { kind: 'more', key: 'inbox' }]);
   assert.equal(buildCommandPalette({ ...base, inboxCount: 0 }).items.find(i => i.id === 'more:inbox').hint, '지난 7일 동안 일어난 일');
   assert.deepEqual([at('more:books').run, at('more:community').run, at('calm').run], [{ kind: 'more', key: 'books' }, { kind: 'more', key: 'community' }, { kind: 'calm' }]);
@@ -223,12 +223,13 @@ test('command palette (2026-12-13 메뉴 정리 1단계): 자리, 안쪽 방, �
   // 열리지 않은 것은 줄이 없다: 서재, 커뮤니티, Calm, 내 계정, 구독(하위 방 판도 없을 때)
   const bare = buildCommandPalette({ accountOn: false }).items.map(i => i.id);
   assert.deepEqual(bare.filter(i => i.startsWith('more:') || ['calm', 'settings', 'account'].includes(i)), ['more:inbox', 'settings']);
-  // 옛 낱말로 찾으면 오늘이나 내 AI 세팅이 나온다(설계 3-7절)
+  // 옛 낱말로 찾아도 새 자리가 나온다(설계 4-4절)
   const first = (query, extra = {}) => buildCommandPalette({ query, ...base, ...extra }).items[0]?.id;
-  for (const word of ['오늘', '점검실', '점검실 원클릭', '사무실', '사무실 원클릭', '원클릭', '커스텀', 'today']) assert.equal(first(word), 'place:oneclick', word);
-  for (const word of ['내 AI 세팅', '디자인실', '디자인 스튜디오', '브랜드 팩']) assert.equal(first(word), 'place:setup', word);
-  assert.equal(first('사업계획서'), 'place:bizplan');
-  assert.equal(first('사업계획서 정본'), 'sub:design-canon');
+  for (const word of ['오늘', '점검실', '점검실 원클릭', '사무실', '사무실 원클릭', '원클릭', '커스텀', '일감', '일감 확인', '할 일', '견적', 'today']) assert.equal(first(word), 'place:oneclick', word);
+  for (const word of ['내 가게', '내 AI 세팅', '디자인실', '디자인 스튜디오', '브랜드 팩']) assert.equal(first(word), 'place:setup', word);
+  assert.equal(first('더 보기'), 'place:more');
+  for (const word of ['AI 심사', '사업계획서', '계획서']) assert.equal(first(word), 'sub:bizplan', word);
+  for (const word of ['내 가게 정보', '사업계획서 정본', '정본']) assert.equal(first(word), 'sub:design-canon', word);
   assert.equal(first('브랜드 키트'), 'sub:design-brand');
   assert.equal(first('외부 도구 연결'), 'sub:design-mcp');
   assert.equal(first('백업'), 'sub:backup');
@@ -238,7 +239,6 @@ test('command palette (2026-12-13 메뉴 정리 1단계): 자리, 안쪽 방, �
   assert.equal(first('구독'), 'sub:subs');
   assert.equal(first('워크플로우'), 'sub:workflows');
   assert.equal(first('협업흐름'), 'sub:workflows');
-  assert.equal(first('일감'), 'sub:todo');
   assert.equal(first('AI 직원'), 'sub:office');
   assert.equal(first('알림'), 'more:inbox');
   assert.equal(first('서재'), 'more:books');
@@ -249,8 +249,11 @@ test('command palette (2026-12-13 메뉴 정리 1단계): 자리, 안쪽 방, �
   assert.equal(first('다크'), 'theme');
   assert.equal(first('light'), 'theme');
   assert.equal(first('숏폼'), undefined, '가게 숏폼이 열리지 않은 계정에는 숏폼 줄이 없다');
-  assert.equal(first('숏폼', { shortformOn: true }), 'place:shortform');
-  assert.deepEqual(buildCommandPalette({ query: '숏폼', shortformOn: true }).items[0].run, { kind: 'room', key: 'shortform' });
+  assert.equal(first('숏폼', { shortformOn: true }), 'more:shortform');
+  assert.deepEqual(buildCommandPalette({ query: '숏폼', shortformOn: true }).items[0].run, { kind: 'more', key: 'shortform' });
+  // 사업 점검도 그 다리가 있는 PC에서만 선다
+  assert.equal(buildCommandPalette(base).items.some(i => i.id === 'more:ops'), false);
+  assert.deepEqual(buildCommandPalette({ ...base, query: '사업 점검', opsOn: true }).items.slice(0, 1).map(i => [i.id, i.label, i.run]), [['more:ops', '사업 점검', { kind: 'more', key: 'ops' }]]);
   const none = buildCommandPalette({ query: '아무것도없음', ...base });
   assert.equal(none.empty, true);
 });
@@ -258,13 +261,16 @@ test('command palette (2026-12-13 메뉴 정리 1단계): 자리, 안쪽 방, �
 test('command palette: 「지금 여기」 follows the place the person is in, and Solio Pick and attached products stand under 도구 after the inner rooms (2026-12-13)', () => {
   const hint = (place, id, extra = {}) => buildCommandPalette({ place, subsOn: true, ...extra }).items.find(i => i.id === id)?.hint;
   assert.equal(hint({ place: 'oneclick', room: null }, 'place:oneclick'), '지금 여기');
-  assert.equal(hint({ place: 'oneclick', room: 'subs' }, 'place:oneclick'), '한 번에 점검하고 챙길 것만 봅니다', '오늘 뒤 안쪽 방에 있으면 오늘이 아니다');
+  assert.equal(hint({ place: 'oneclick', room: 'subs' }, 'place:oneclick'), '직접 하실 일과 점검', '오늘 뒤 안쪽 방에 있으면 오늘이 아니다');
   assert.equal(hint({ place: 'oneclick', room: 'subs' }, 'sub:subs'), '지금 여기');
+  assert.equal(hint({ place: 'more', room: 'subs' }, 'sub:subs'), '지금 여기', '더 보기에서 연 방도 지금 여기다');
+  assert.equal(hint({ place: 'more', room: null }, 'place:more'), '지금 여기');
+  assert.equal(hint({ place: 'more', room: 'settings' }, 'settings'), '지금 여기');
   assert.equal(hint({ place: 'setup', room: 'design-brand' }, 'place:setup'), '지금 여기');
   assert.equal(hint({ place: 'setup', room: 'design-brand' }, 'sub:design-brand'), '지금 여기');
-  assert.equal(hint({ place: 'setup', room: 'design-brand' }, 'sub:design-canon'), '내 AI 세팅');
-  assert.equal(hint({ place: 'bizplan', room: null }, 'place:bizplan'), '지금 여기');
-  assert.equal(hint(null, 'place:oneclick'), '한 번에 점검하고 챙길 것만 봅니다');
+  assert.equal(hint({ place: 'setup', room: 'design-brand' }, 'sub:design-canon'), '내 가게');
+  assert.equal(hint({ place: 'setup', room: 'bizplan' }, 'sub:bizplan'), '지금 여기');
+  assert.equal(hint(null, 'place:oneclick'), '직접 하실 일과 점검');
   const pickHub = { groups: [
     { key: 'plan', items: [{ key: 'contests', name: '공모전 조사', desc: '없는 줄', run: { kind: 'office-feature', feature: 'contests' } }] },
     { key: 'pick', items: [{ key: 'pick', name: 'Solio Pick', desc: '고르기를 돕습니다', status: '', run: { kind: 'pick' }, keywords: ['pick'] }] },
@@ -276,16 +282,16 @@ test('command palette: 「지금 여기」 follows the place the person is in, a
   assert.equal(buildCommandPalette({ hub: pickHub }).items.find(i => i.id === 'tool:pick').section, '도구');
 });
 
-test('command palette: 내 AI 세팅 lists its four rooms and, only when they can open, its two windows (2026-12-13 메뉴 정리 3-5절)', () => {
+test('command palette: 내 가게 lists its five rooms and, only when they can open, its two windows (한 목록 설계 4-2절)', () => {
   const sub = extra => buildCommandPalette(extra).items.filter(i => i.id.startsWith('sub:')).map(i => i.id);
-  assert.deepEqual(sub({}), ['sub:design-canon', 'sub:design-brand', 'sub:design-refs', 'sub:design-mcp']);
-  assert.deepEqual(sub({ motifable: true, exportable: true }), ['sub:design-canon', 'sub:design-brand', 'sub:design-refs', 'sub:design-mcp', 'sub:motif', 'sub:export']);
+  assert.deepEqual(sub({}), ['sub:design-canon', 'sub:design-brand', 'sub:bizplan', 'sub:design-refs', 'sub:design-mcp']);
+  assert.deepEqual(sub({ motifable: true, exportable: true }), ['sub:design-canon', 'sub:design-brand', 'sub:bizplan', 'sub:design-refs', 'sub:design-mcp', 'sub:motif', 'sub:export']);
   assert.deepEqual(sub({ exportable: true }).slice(-1), ['sub:export']);
   const pal = buildCommandPalette({ motifable: true, exportable: true });
   const at = id => pal.items.find(i => i.id === id);
-  assert.deepEqual([at('sub:motif').label, at('sub:motif').section, at('sub:motif').hint, at('sub:motif').run], ['내 모티프', '자리', '내 AI 세팅', { kind: 'room', key: 'motif' }]);
+  assert.deepEqual([at('sub:motif').label, at('sub:motif').section, at('sub:motif').hint, at('sub:motif').run], ['내 모티프', '자리', '내 가게', { kind: 'room', key: 'motif' }]);
   assert.deepEqual([at('sub:export').label, at('sub:export').run], ['설정 내보내기', { kind: 'room', key: 'export' }]);
-  // 메뉴에서 뺀 디자인 스튜디오와 브랜드 팩은 방 줄이 없다. 그 이름으로 찾으면 내 AI 세팅이 나온다
+  // 메뉴에서 뺀 디자인 스튜디오와 브랜드 팩은 방 줄이 없다. 그 이름으로 찾으면 내 가게가 나온다
   assert.equal(pal.items.some(i => i.id === 'sub:design-studio' || i.id === 'sub:design-pack'), false);
   const first = q => buildCommandPalette({ query: q, motifable: true, exportable: true }).items[0]?.id;
   assert.equal(first('모티프'), 'sub:motif');
@@ -580,8 +586,8 @@ test('command palette view: the chosen row is kept by its id when late tools reb
   const pk = createCommandPaletteView(host, { doc, model: () => ({ theme: 'light', hub }), run: r => { ran.push(r); return true; } });
   pk.open();
   const input = host.children[0].children[0].children.find(c => c.dataset.cmdkInput !== undefined);
-  // 「설정」(자리 일곱 줄과 알림 다음, 아홉째 줄)을 고른다
-  for (let i = 0; i < 8; i++) dispatch(input, 'keydown', { key: 'ArrowDown' });
+  // 「설정」(자리 셋과 내 가게의 방 다섯, 알림 다음의 열째 줄)을 고른다
+  for (let i = 0; i < 9; i++) dispatch(input, 'keydown', { key: 'ArrowDown' });
   const list = host.children[0].children.find(c => c.dataset.cmdkList !== undefined);
   assert.equal(list.children.find(li => li.attrs['aria-selected'] === 'true').children[0].textContent, '설정');
   // Solio Pick이 늦게 와 안쪽 방 뒤에 한 줄이 생겨도 고른 줄은 「설정」이다
@@ -589,7 +595,7 @@ test('command palette view: the chosen row is kept by its id when late tools reb
   pk.refresh();
   const picked = list.children.find(li => li.attrs['aria-selected'] === 'true');
   assert.equal(picked.children[0].textContent, '설정');
-  assert.equal(list.children.indexOf(picked), 9, '설정이 한 줄 아래로 밀렸다');
+  assert.equal(list.children.indexOf(picked), 10, '설정이 한 줄 아래로 밀렸다');
   assert.equal(input.attrs['aria-activedescendant'], picked.id);
   dispatch(input, 'keydown', { key: 'Enter' });
   assert.deepEqual(ran, [{ kind: 'aside', key: 'settings' }]);
@@ -1325,6 +1331,12 @@ test('cockpit 05 (통합 업데이트): one update line for the PC app and the b
   assert.deepEqual(row({ update: CUR, backupRaw: raw('1.5.0') }), ['warn', '업데이트 필요', '새 업데이트가 있습니다 (자동 백업 1.5.0, 설정에서 업데이트)']);
   assert.deepEqual(row({ update: CUR, backupRaw: raw() }), ['ok', '최신', '솔리오 0.6.2 최신 (자동 백업 1.4.0 포함)']);
   assert.deepEqual(row({ update: CUR, backupOn: false }), ['ok', '최신', '솔리오 0.6.2 최신']);
+  // 오늘 목록의 제목과 표(한 목록 3-3 ①): 자동 백업만 새 판이면 그 이름으로 부르고, 지금 판과 새 판을 함께 싣는다
+  const said = args => { const r = buildOneclickCockpit({ now: CK_NOW, backupOn: true, ...args }).rows.find(x => x.key === 'update'); return [r.todo ?? null, r.fresh ?? null]; };
+  assert.deepEqual(said({ update: CUR, backupRaw: raw('1.5.0') }), ['자동 백업 새 판 설치하기', [['자동 백업', '1.4.0', '1.5.0']]]);
+  assert.deepEqual(said({ update: APP, backupRaw: raw('1.5.0') }), [null, [['솔리오', '0.6.2', '0.6.3'], ['자동 백업', '1.4.0', '1.5.0']]]);
+  assert.deepEqual(said({ update: APP, backupRaw: raw() }), [null, [['솔리오', '0.6.2', '0.6.3']]]);
+  assert.deepEqual(said({ update: CUR, backupRaw: raw() }), [null, null]);
   // 한 번에 업데이트가 돌거나 둘 중 하나가 올라가는 중이면 「업데이트 중」이다
   assert.deepEqual(row({ update: APP, backupRaw: raw('1.5.0'), unifiedUpdating: true, unifiedMode: 'both' }), ['run', '업데이트 중', '솔리오와 자동 백업을 업데이트하고 있습니다']);
   assert.deepEqual(row({ update: APP, backupRaw: raw(), unifiedUpdating: true, unifiedMode: 'app' }), ['run', '업데이트 중', '솔리오를 업데이트하고 있습니다']);
@@ -1487,7 +1499,7 @@ test('4축 상수: 점검실, 사무실, 디자인실의 하위 방이 섞이지
   assert.deepEqual(AXIS.map(a => [a.key, a.label]), [['oneclick', '점검실'], ['office', 'AI 직원'], ['design', '디자인실'], ['custom', '커스텀'], ['community', '커뮤니티']]);
   assert.deepEqual(AXIS_TABS, ['oneclick', 'office', 'design', 'custom'], '머리 젤리 탭은 4축이다(2026-12-08)');
   assert.deepEqual(DESIGN_AXIS_PROGS, ['design-studio', 'design-canon', 'design-brand', 'design-refs', 'design-pack', 'design-mcp']);
-  assert.deepEqual(DESIGN_AXIS_PROGS.map(k => SUBNAV_LABEL[k]), ['디자인 스튜디오', '사업계획서 정본', '브랜드 키트', '참고 디자인', '브랜드 팩', '외부 도구 연결']);
+  assert.deepEqual(DESIGN_AXIS_PROGS.map(k => SUBNAV_LABEL[k]), ['디자인 스튜디오', '내 가게 정보', '브랜드 키트', '참고 디자인', '브랜드 팩', '외부 도구 연결']);
   for (const w of ['디자인실', '디자인', '스튜디오', '브랜드', '시안', '정본', 'design', 'studio', 'brand', 'mcp']) assert.ok(AXIS[2].keywords.includes(w), w);
   assert.ok(!DESIGN_AXIS_PROGS.some(k => CHECKUP_AXIS_PROGS.includes(k) || OFFICE_AXIS_PROGS.includes(k)), '디자인실 방은 다른 축과 섞이지 않는다');
   assert.equal(SUBNAV_LABEL.custom, '커스텀 목록');
@@ -1497,7 +1509,7 @@ test('4축 상수: 점검실, 사무실, 디자인실의 하위 방이 섞이지
   assert.deepEqual(OFFICE_AXIS_PROGS, ['office-oneclick', 'todo', 'office', 'chief', 'shortform', 'bizplan', 'status'], '12-10부터 SNS 상태 · 방문자와 사이트 · 시스템 건강이 현황 하나로 묶여 아홉 칸이 일곱 칸이 된다(솔리오 통합 합류 설계 2-5절)');
   assert.ok(!OFFICE_AXIS_PROGS.includes('workflows') && !OFFICE_ROOM_PROGS.includes('workflows'), '협업 흐름은 사무실 길에 섞이지 않는다');
   assert.deepEqual(CHECKUP_AXIS_PROGS.map(k => SUBNAV_LABEL[k]), ['점검실 원클릭', '내 PC 진단', '업무 백업', '구독과 정산', '협업 흐름']);
-  assert.deepEqual(OFFICE_AXIS_PROGS.map(k => SUBNAV_LABEL[k]), ['AI 직원 원클릭', '일감 확인', 'AI 직원', '솔리오 치프', '가게 숏폼 제작', '사업계획서', '현황']);
+  assert.deepEqual(OFFICE_AXIS_PROGS.map(k => SUBNAV_LABEL[k]), ['AI 직원 원클릭', '일감 확인', 'AI 직원', '솔리오 치프', '가게 숏폼 제작', 'AI 심사', '현황']);
   assert.deepEqual(STATUS_CELLS.map(k => [axisRoomOf(k), SUBNAV_LABEL[k]]), [['status', 'SNS 상태'], ['status', '방문자와 사이트'], ['status', '시스템 건강']], '세 칸의 예전 열쇠와 이름은 그대로 남는다');
   assert.equal(OFFICE_SUBNAV_LABEL, SUBNAV_LABEL, '예전 이름도 같은 표를 내보낸다');
   for (const s of Object.values(SUBNAV_LABEL)) assert.ok(!BANNED.test(s), s);
@@ -1547,9 +1559,9 @@ test('점검실 03: 결제 실패, 끝나는 체험, 읽지 못한 영수증 줄
   assert.deepEqual([pending.tone, pending.line.includes('보류 거래 2건')], ['ok', true], '보류 거래는 알리되 경고는 아니다');
   const invalid = ai({ card: { ok: true, pending: 1, invalid: 1 } });
   assert.deepEqual([invalid.tone, invalid.word, invalid.line.includes('보류 거래 1건'), invalid.line.includes('명세와 영수증 오류 1건')], ['warn', '영수증 확인', true, true]);
-  // 대조 보고서의 미대조 영수증과 미대조 명세를 따로 센다(GPT 검수 GB1)
+  // 대조 보고서의 짝이 없는 영수증과 짝이 없는 카드 결제를 따로 센다(GPT 검수 GB1)
   const unmatched = ai({ card: { ok: true, pending: 0, invalid: 0, report: { unmatchedReceipts: 2, unmatchedStatements: 3 } } });
-  assert.deepEqual([unmatched.tone, unmatched.line.includes('미대조 영수증 2건'), unmatched.line.includes('미대조 명세 3건')], ['ok', true, true]);
+  assert.deepEqual([unmatched.tone, unmatched.line.includes('카드 명세에 없는 영수증 2건'), unmatched.line.includes('영수증이 없는 카드 결제 3건')], ['ok', true, true]);
   // 결제 비서의 이용 중 구독도 7일 안 결제로 세고, 구독 판과 겹치는 결제는 두 번 세지 않는다(GPT 검수 GB2)
   const active = cockpitMoney({ billing: { ok: true, subscriptions: [{ service: 'Figma', status: 'active', nextBillingDate: day(CK_NOW + 2 * 864e5) }, { service: 'Canva', status: 'active', nextBillingDate: day(CK_NOW + 30 * 864e5) }, { service: 'Old', status: 'canceled', nextBillingDate: day(CK_NOW + 1 * 864e5) }] }, now: CK_NOW });
   assert.deepEqual([active.soon, active.warn], [1, false]);
@@ -1657,6 +1669,9 @@ test('사무실 01 · 03: 일감과 고객 문의, 승인 대기, 답장 초안�
   const [todo, site] = c.rows;
   assert.deepEqual([todo.tone, todo.word, todo.value, todo.unit], ['warn', '확인 필요', '4', '건']);
   assert.equal(todo.line, '대기 일감 3건, 고객 견적 문의 1건, 승인 대기 1건, 보내기 전 답장 초안 1건');
+  // 답장 초안은 일감 대기열에 없어 수와 부서를 따로 준다. 오늘 목록이 이것으로 제 줄을 세운다. 부서를 모르거나 남은 초안이 없으면 주지 않는다(한 목록 설계 3-3 ①)
+  const replies = over => buildOfficeCockpit({ now: OFC_NOW, todo: { queue, load }, autoReply, ...over }).rows[0].replies;
+  assert.deepEqual([replies({ replyDept: 'd1' }), replies({}), replies({ replyDept: '' }), replies({ replyDept: 'd1', autoReply: [{ ok: true, drafts: [{ status: 'sent' }] }] })], [{ n: 1, deptId: 'd1' }, undefined, undefined, undefined]);
   // SSL 오류 주소는 접속 오류와 인증서 문제에 함께 세지 않고 인증서 만료로 말한다(F1)
   assert.deepEqual([site.tone, site.word, site.value, site.unit], ['warn', '인증서 만료', '2/3', '곳 정상']);
   assert.equal(site.line, '등록 주소 3곳, 인증서 문제 1곳, 평균 응답 250ms, 확인 2분 전');
@@ -1955,4 +1970,154 @@ test('command palette view: a fresh open sets data-cmdk-enter for 300ms only, ne
   assert.equal(host3.dataset.cmdkEnter, '1');
   pk3.dispose();
   assert.equal(host3.dataset.cmdkEnter, undefined);
+});
+
+/* ── 점검 줄의 조건 표(docs/SHIFT/솔리오_오늘_한목록_구현설계_20261215.md 3-3절 ①): why 칸으로 지은 글이 지금 줄과 같고, 남은 칸으로 줄을 다시 짓는다 ── */
+const whyPlain = why => why.map(w => w.text).filter(Boolean).join(', ');
+const whyDrop = (why, out) => why.filter(w => !out(w));
+
+test('조건 표 03: 재로그인과 못 읽음은 계정마다 한 칸이고, 칸으로 지은 글이 지금 줄이며, 일감이 선 계정의 칸을 빼면 남은 조건으로 줄을 다시 짓는다', async () => {
+  const { buildOneclickCockpit, whyLine, whyWord } = await import('../renderer/solio-oneclick-hub.mjs');
+  const login = (id, service) => ({ id, service, source: 'auto', kind: 'weekly', state: 'needs-login' });
+  const rows = [ckWeekly('c1', 'claude', 5), ckWeekly('c2', 'claude', 80), login('g1', 'gpt'), login('m1', 'gemini'), login('m2', 'gemini'),
+    { id: 'h1', service: 'higgsfield', source: 'auto', kind: 'credit', state: 'error' }];
+  const ai = (over = {}) => buildOneclickCockpit({ now: CK_NOW, subsOn: true, subs: { rows, check: { at: CK_NOW - 5 * 60000 } }, ...over }).rows.find(r => r.key === 'ai');
+  const r = ai();
+  assert.deepEqual([r.tone, r.word, r.line], ['warn', '재로그인', 'Claude, Codex, Gemini, Higgsfield 연결, Codex, Gemini 다시 로그인 필요, Claude 계정 2개 중 최저 5%, 확인 5분 전']);
+  assert.deepEqual(r.why.map(w => [w.c, w.svc ?? '', w.text, w.info === true]), [
+    ['linked', '', 'Claude, Codex, Gemini, Higgsfield 연결', true],
+    ['relogin', 'g1', 'Codex 다시 로그인 필요', false], ['relogin', 'm1', 'Gemini 다시 로그인 필요', false], ['relogin', 'm2', 'Gemini 다시 로그인 필요', false],
+    ['low', '', 'Claude 계정 2개 중 최저 5%', false], ['error', 'h1', '', false], ['checked', '', '확인 5분 전', true]]);
+  assert.deepEqual([whyLine('ai', r.why), whyWord('ai', r.why)], [r.line, r.word]);
+  // 같은 서비스의 두 계정 가운데 한 계정만 일감이 서 있으면 그 서비스는 줄에 남는다
+  assert.equal(whyLine('ai', whyDrop(r.why, w => w.svc === 'm1')), r.line);
+  assert.equal(whyLine('ai', whyDrop(r.why, w => w.svc === 'g1' || w.svc === 'm1')), 'Claude, Codex, Gemini, Higgsfield 연결, Gemini 다시 로그인 필요, Claude 계정 2개 중 최저 5%, 확인 5분 전');
+  const noLogin = whyDrop(r.why, w => w.c === 'relogin');
+  assert.deepEqual([whyLine('ai', noLogin), whyWord('ai', noLogin)], ['Claude, Codex, Gemini, Higgsfield 연결, Claude 계정 2개 중 최저 5%, 확인 5분 전', '한도 적음']);
+  const onlyErr = whyDrop(noLogin, w => w.c === 'low');
+  assert.deepEqual([whyLine('ai', onlyErr), whyWord('ai', onlyErr)], ['Claude, Codex, Gemini, Higgsfield 연결, 확인 5분 전', '확인 필요']);
+  // 경고 조건이 모두 빠지고 알림 조각만 남으면 줄을 세우지 않는다
+  assert.deepEqual([whyLine('ai', whyDrop(r.why, w => !w.info)), whyWord('ai', whyDrop(r.why, w => !w.info)), whyLine('ai', []), whyLine('ai', null)], ['', '', '', '']);
+  // 사용량을 6시간 넘게 못 읽었으면 확인 시각이 「다시 읽기」 조건(unread)이 되어 다른 조건이 다 빠져도 남는다
+  const stale = ai({ subs: { rows, check: { at: CK_NOW - 7 * 3600e3 } } });
+  assert.deepEqual(stale.why.at(-1), { c: 'unread', text: '확인 7시간 전', word: '확인 필요' });
+  const staleLeft = whyDrop(stale.why, w => ['relogin', 'low', 'error'].includes(w.c));
+  assert.deepEqual([whyLine('ai', staleLeft), whyWord('ai', staleLeft)], ['Claude, Codex, Gemini, Higgsfield 연결, 확인 7시간 전', '확인 필요']);
+  // 다시 읽기가 실패했으면 방금 읽었어도 같다. 구독 다리가 없는 판(subsLive false)에는 다시 읽기가 없으니 알림 조각이다
+  assert.deepEqual(ai({ rereadFailed: true }).why.at(-1), { c: 'unread', text: '확인 5분 전', word: '확인 필요' });
+  assert.equal(ai({ subsLive: false, subs: { rows, check: { at: CK_NOW - 7 * 3600e3 } } }).why.at(-1).c, 'checked');
+  for (const w of [...r.why, ...stale.why]) assert.ok(!BANNED.test(w.text + (w.word || '')), w.text);
+});
+
+test('조건 표 03: 곧 바닥남, 결제와 정산, 구독 자료 못 읽음, 회차 경고도 칸으로 지은 글이 지금 줄과 같고, 경고가 아닌 줄은 빈 배열이다', async () => {
+  const { buildOneclickCockpit, whyLine, whyWord } = await import('../renderer/solio-oneclick-hub.mjs');
+  const ai = over => buildOneclickCockpit({ now: CK_NOW, subsOn: true, ...over }).rows.find(r => r.key === 'ai');
+  const fast = ai({ subs: { rows: [{ ...ckWeekly('a', 'claude', 12), plan: 'pro', live: { readAt: CK_NOW - 60000, weekly: { usedPercent: 88, resetsAt: CK_NOW + 3 * 86400e3 } } },
+    { id: 'g1', service: 'gpt', source: 'auto', kind: 'weekly', state: 'needs-login' }], check: { at: CK_NOW }, usage: { accounts: { a: { rate3: 20 } } } } });
+  assert.equal(fast.line, 'Claude, Codex 연결, Codex 다시 로그인 필요, Claude 곧 바닥남, 확인 방금');
+  assert.deepEqual(fast.why.map(w => w.c), ['linked', 'relogin', 'depleting', 'checked']);
+  const fastLeft = whyDrop(fast.why, w => w.c === 'relogin');
+  assert.deepEqual([whyLine('ai', fastLeft), whyWord('ai', fastLeft)], ['Claude, Codex 연결, Claude 곧 바닥남, 확인 방금', '곧 소진']);
+  const subs = { rows: [ckWeekly('a', 'claude', 70)], check: { at: CK_NOW - 60000 } };
+  const money = ai({ subs, billing: { ok: true, subscriptions: [{ service: 'Figma', status: 'past_due' }] }, card: { ok: true, pending: 1, invalid: 1 } });
+  assert.deepEqual([money.word, money.line], ['결제 실패', 'Claude 연결, 결제 실패 1건, 보류 거래 1건, 명세와 영수증 오류 1건, 확인 1분 전']);
+  assert.deepEqual(money.why.map(w => [w.c, w.info === true]), [['linked', true], ['money', false], ['bill', true], ['money', false], ['checked', true]]);
+  assert.equal(whyWord('ai', whyDrop(money.why, w => w.text === '결제 실패 1건')), '영수증 확인');
+  const failed = ai({ subsError: true });
+  assert.deepEqual(failed.why.map(w => w.c), ['subs', 'unread']);
+  const swept = ai({ subs, sweep: { phase: 'done', results: { ai: 'warn' }, lastRunAt: CK_NOW } });
+  assert.deepEqual([swept.tone, swept.why.map(w => w.c)], ['warn', ['linked', 'checked', 'sweep']]);
+  // 같은 이름의 칸이 하나뿐이면 글 조각을 그대로 이은 것도 줄이다
+  for (const x of [fast, money, failed, swept]) {
+    assert.equal(x.tone, 'warn');
+    assert.deepEqual([whyLine('ai', x.why), whyPlain(x.why), whyWord('ai', x.why)], [x.line, x.line, x.word], x.line);
+  }
+  // 경고가 아닌 03 줄은 빈 배열이고, 조건 표는 03 줄에만 있다
+  const calm = buildOneclickCockpit({ now: CK_NOW, subsOn: true, subs: { rows: [ckWeekly('a', 'claude', 70)], check: { at: CK_NOW } } });
+  assert.deepEqual(calm.rows.map(x => [x.key, x.tone === 'warn' ? 'warn' : '', x.why]), [['pc', '', undefined], ['backup', '', undefined], ['ai', '', []], ['runtime', '', undefined], ['update', '', undefined]]);
+  assert.deepEqual(ai({ subs, rereadFailed: true }).why, [], '경고가 아닌 줄은 다시 읽기 조건이 있어도 빈 배열이다');
+  assert.deepEqual(ai({ subs, sweep: { phase: 'running', step: 2, stepKey: 'ai', results: {} } }).why, [], '점검 중인 줄도 빈 배열이다');
+});
+
+test('조건 표 04: 실제 부서의 소식은 조사관마다 한 칸이고, 같은 일을 말하는 일감 카드의 열쇠 앞머리를 단다. 다시 조사하는 동안은 멈춘 조사가 아니다', async () => {
+  const { buildOfficeCockpit } = await import('../renderer/solio-oneclick-hub.mjs');
+  const { ossTodoItems } = await import('../renderer/office-oss-model.mjs');
+  const { competitorsTodoItems } = await import('../renderer/office-competitors-model.mjs');
+  const at = OFC_NOW - 3600e3, about = { work: '반찬 가게', make: '', tools: '' };
+  const oss = (departmentId, more) => ({ ok: true, feature: 'oss', departmentId, progress: null, list: { about, hidden: [] }, read: null, last: null, ...more });
+  const shop = (departmentId, more) => ({ ok: true, departmentId, list: { pages: [] }, reads: ['r1'], read: { readAt: new Date(at).toISOString(), changes: [{}, {}] }, state: { unseen: ['x'] }, ...more });
+  const research = [
+    { feature: 'competitors', deptId: 'dm1', snap: shop('dm1') }, { feature: 'competitors', deptId: 'dm2', snap: shop('dm2', { broken: true }) },
+    { feature: 'oss', deptId: 'd1', snap: oss('d1', { last: { id: 'l1', status: 'failed', reason: 'TIMEOUT', at } }) },
+    { feature: 'oss', deptId: 'd2', snap: oss('d2', { list: { about: {}, hidden: [] }, last: { id: 'l2', status: 'failed', reason: 'ABOUT_EMPTY', at } }) },
+    { feature: 'oss', deptId: 'd3', snap: oss('d3', { broken: true }) },
+    { feature: 'oss', deptId: 'd4', snap: oss('d4', { progress: { part: 1, total: 5 }, last: { id: 'l4', status: 'failed', reason: 'TIMEOUT', at } }) },
+    { feature: 'contests', deptId: 'dpl', snap: { ok: true, departmentId: 'dpl', last: { status: 'failed' } } },
+  ];
+  const b = buildOfficeCockpit({ now: OFC_NOW, research }).rows.find(r => r.key === 'biz');
+  assert.deepEqual(b.why.filter(w => !w.info).map(w => [w.c, w.from, w.n, w.card]), [['competitors', 'dept', 2, 'competitors:dm1:read:'], ['failed', 'dept', 1, 'competitors:dm2:broken'], ['failed', 'dept', 1, 'oss:d1:fail:'],
+    ['failed', 'dept', 1, 'oss:d2:about'], ['failed', 'dept', 1, 'oss:d3:broken'], ['failed', 'dept', 1, undefined]]);
+  assert.match(b.line, /^경쟁사 변동 2건, 멈춘 조사 5곳/, '같은 조건의 칸은 한 조각으로 합쳐 말한다');
+  // 앞머리마다 실제 카드가 하나씩 있다
+  const cards = research.flatMap(r => (r.feature === 'oss' ? ossTodoItems(r.snap, OFC_NOW) : r.feature === 'competitors' ? competitorsTodoItems(r.snap, OFC_NOW) : [])).map(c => c.key);
+  for (const w of b.why.filter(x => x.card)) assert.equal(cards.filter(k => k.startsWith(w.card)).length, 1, `${w.card} ${cards}`);
+});
+
+test('조건 표 04: 조사 소식은 솔리오 자리와 부서로 칸을 나누고, 솔리오 자리의 공모전과 경쟁사, 처음 설정을 빼면 부서 소식만으로 줄을 다시 짓는다', async () => {
+  const { buildOfficeCockpit, officeResearch, whyLine, whyWord } = await import('../renderer/solio-oneclick-hub.mjs');
+  const { SOLIO_SEAT } = await import('../renderer/solio-places.mjs');
+  const day = n => new Date(OFC_NOW + n * 864e5 + 9 * 3600e3).toISOString().slice(0, 10);
+  const research = [
+    { feature: 'competitors', deptId: SOLIO_SEAT, snap: { ok: true, departmentId: SOLIO_SEAT, read: { changes: [{}, {}] }, state: { unseen: ['x'] } } },
+    { feature: 'competitors', deptId: 'dmk', snap: { ok: true, departmentId: 'dmk', read: { changes: [{}] }, state: { unseen: ['y'] } } },
+    { feature: 'contests', deptId: SOLIO_SEAT, snap: { ok: true, departmentId: SOLIO_SEAT, read: { picks: [{ id: 'p1', title: 'A', fit: 80, deadline: day(3) }] } } },
+    { feature: 'oss', deptId: 'ddev', snap: { ok: true, departmentId: 'ddev' } },
+    { feature: 'contests', deptId: 'dpl', snap: { ok: true, departmentId: 'dpl', broken: true } },
+  ];
+  const office = buildOfficeCockpit({ now: OFC_NOW, research });
+  const b = office.rows.find(r => r.key === 'biz');
+  assert.deepEqual([b.tone, b.word, b.value, b.line], ['warn', '마감 임박', '4', '경쟁사 변동 3건, 마감 7일 안 공모전 1건, 멈춘 조사 1곳, 아직 돌리지 않은 조사관 1곳']);
+  assert.deepEqual(b.why.map(w => [w.c, w.from, w.n, w.text, w.info === true]), [
+    ['competitors', 'solio', 2, '경쟁사 변동 2건', false], ['competitors', 'dept', 1, '경쟁사 변동 1건', false], ['contests', 'solio', 1, '마감 7일 안 공모전 1건', false],
+    ['failed', 'dept', 1, '멈춘 조사 1곳', false], ['notRan', 'dept', 1, '아직 돌리지 않은 조사관 1곳', true]]);
+  assert.deepEqual([whyLine('biz', b.why), whyWord('biz', b.why)], [b.line, b.word]);
+  // 자리마다 나눈 수를 더하면 모은 셈(officeResearch)과 큰 수치다
+  const r = officeResearch(research, OFC_NOW);
+  const sum = c => b.why.filter(w => w.c === c).reduce((t, w) => t + w.n, 0);
+  assert.deepEqual([sum('competitors'), sum('contests'), sum('oss'), sum('failed'), sum('notRan')], [r.competitors, r.contests, r.oss, r.failed, r.notRan]);
+  assert.equal(String(sum('competitors') + sum('contests') + sum('oss')), b.value);
+  // 오늘 목록처럼 솔리오 자리의 공모전과 경쟁사, 처음 설정을 빼면 부서의 소식만 남는다
+  const kept = whyDrop(b.why, w => w.c === 'first' || ((w.c === 'contests' || w.c === 'competitors') && w.from === 'solio'));
+  assert.deepEqual([whyLine('biz', kept), whyWord('biz', kept)], ['경쟁사 변동 1건, 멈춘 조사 1곳, 아직 돌리지 않은 조사관 1곳', '변동 있음']);
+  const noNews = whyDrop(kept, w => w.c === 'competitors');
+  assert.deepEqual([whyLine('biz', noNews), whyWord('biz', noNews)], ['멈춘 조사 1곳, 아직 돌리지 않은 조사관 1곳', '확인 필요']);
+  assert.deepEqual([whyLine('biz', whyDrop(noNews, w => w.c === 'failed')), whyLine('biz', [])], ['', ''], '알림 조각만 남거나 아무 칸도 없으면 줄을 세우지 않는다');
+  // 사업계획서: 심사 결과를 내지 못함은 경고 칸(judges), 심사 완료와 처음 설정은 알림 칸이다. 회차가 확인하지 못해 올린 경고는 sweep 칸이 남긴다
+  const judged = { ok: true, view: { read: { status: 'ok' }, scores: { judges: [{ status: 'ok' }] } } };
+  const calm = buildOfficeCockpit({ now: OFC_NOW, bizplan: judged, canonEmpty: true }).rows.find(x => x.key === 'biz');
+  assert.deepEqual([calm.tone, calm.why], ['idle', []], '경고가 아닌 줄의 조건 표는 빈 배열이다');
+  const swept = buildOfficeCockpit({ now: OFC_NOW, bizplan: judged, canonEmpty: true, sweep: { phase: 'done', results: { biz: 'warn' } } }).rows.find(x => x.key === 'biz');
+  assert.deepEqual(swept.why.map(w => [w.c, w.info === true]), [['plan', true], ['first', true], ['sweep', false]]);
+  assert.deepEqual([whyLine('biz', swept.why), whyWord('biz', swept.why), whyLine('biz', whyDrop(swept.why, w => w.c === 'first'))], [swept.line, swept.word, '사업계획서 심사 완료']);
+  const failed = buildOfficeCockpit({ now: OFC_NOW, bizplan: { ok: true, notice: { code: 'JUDGES_FAILED' } } }).rows.find(x => x.key === 'biz');
+  assert.deepEqual(failed.why, [{ c: 'judges', text: '사업계획서 심사 결과를 내지 못했습니다', word: '확인 필요' }]);
+  assert.deepEqual([whyLine('biz', failed.why), whyWord('biz', failed.why)], [failed.line, failed.word]);
+  // 같은 이름의 칸이 하나뿐이면 글 조각을 그대로 이은 것도 줄이다. 사무실 줄 가운데 조건 표는 04 줄에만 있다
+  for (const x of [swept, failed]) assert.equal(whyPlain(x.why), x.line);
+  assert.deepEqual(office.rows.filter(x => x.key !== 'biz' && x.why !== undefined), []);
+  for (const w of [...b.why, ...swept.why, ...failed.why]) assert.ok(!BANNED.test(w.text + (w.word || '')), w.text);
+});
+
+test('본체의 결과가 비었거나 일부만 온 PC, AI 도구, 내 사이트 줄에는 unread가 선다(오늘 목록이 저장해 둔 판정을 쓸지 이것으로 정한다)', async () => {
+  const { buildOneclickCockpit, buildOfficeCockpit } = await import('../renderer/solio-oneclick-hub.mjs');
+  const audit = { ok: true, security: { checks: [{ status: 'ok' }] }, startup: { sources: [{ status: 'ok' }], items: [] } };
+  const of = (key, o) => buildOneclickCockpit({ now: CK_NOW, pcOn: true, ...o }).rows.find(r => r.key === key).unread;
+  const full = inspectOk(CK_NOW), part = { ...full, checkedAt: { ...full.checkedAt, pcHygiene: null } };
+  assert.deepEqual([of('pc', {}), of('pc', { pcAudit: audit }), of('pc', { pcAudit: audit, inspect: part }), of('pc', { pcAudit: { ...audit, startup: null }, inspect: full }), of('pc', { pcAudit: audit, inspect: full })],
+    [true, false, true, true, false], '진단, 위생 가운데 하나라도 비면 온전하지 않다. 위생을 읽지 않는 PC는 진단만 본다');
+  assert.deepEqual([of('runtime', {}), of('runtime', { inspect: full }), of('runtime', { inspect: { ...full, checkedAt: { ...full.checkedAt, aiRuntime: null } } })], [true, false, true]);
+  const site = siteProbe => buildOfficeCockpit({ now: OFC_NOW, siteProbe }).rows.find(r => r.key === 'site').unread;
+  const item = probeItem('a', null);
+  assert.deepEqual([site(null), site({ ...probeSnap([item]), checkedAt: null }), site(probeSnap([item])), site(probeSnap([])), site({ ok: false, code: 'BROKEN', broken: true, items: [] })], [true, true, false, false, false],
+    '한 번 확인한 뒤 바꾼 목록과 빈 목록, 손상된 목록은 읽은 것이다');
 });

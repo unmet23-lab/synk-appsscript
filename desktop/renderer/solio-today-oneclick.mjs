@@ -21,7 +21,7 @@ export const TODAY_ROW_NAME = Object.freeze({
   pc: '보안과 저장 공간', backup: '업무 파일 백업', update: '앱 새 판',
   ai: 'AI 구독과 비용', runtime: 'AI 도구 연결', rsi: '시스템 건강',
   todo: '일감과 문의', sns: 'SNS 계정',
-  site: '내 사이트', biz: '사업계획서와 조사',
+  site: '내 사이트', biz: '내 가게 정보와 조사',
 });
 /* 직접 챙길 것의 차례: 손님이 기다리는 것부터 */
 export const TODAY_PICK_ORDER = Object.freeze(['todo', 'backup', 'pc', 'ai', 'runtime', 'sns', 'site', 'biz', 'update', 'rsi']);
@@ -44,12 +44,12 @@ export const countWords = n => (Number.isInteger(n) && n > 0 && n < KOR.length ?
 const DAYS = ['일', '월', '화', '수', '목', '금', '토'];
 // 수와 단위: 개, 건, 곳, %, GB처럼 수에 붙여 읽는 단위는 붙이고(3건, 12%, 6GB) 「현재 판」 같은 말은 띄운다
 export const valueWords = (value, unit) => { const v = String(value ?? '').trim(), u = String(unit ?? '').trim(); return !v ? '' : !u ? v : /^(개|건|곳|%|[KMGT]B\b)/.test(u) ? v + u : `${v} ${u}`; };
-// 이름과 판정을 잇는다. 판정의 첫 낱말이 이름의 끝 낱말과 같으면 한 번만 쓴다(「사업계획서와 조사」와 「조사 전」은 「사업계획서와 조사 전」)
+// 이름과 판정을 잇는다. 판정의 첫 낱말이 이름의 끝 낱말과 같으면 한 번만 쓴다(「내 가게 정보와 조사」와 「조사 전」은 「내 가게 정보와 조사 전」)
 export const nameWord = (name, word) => { const n = String(name || '').trim(), w = String(word || '').trim(); if (!w) return n; const last = n.split(' ').pop(); return last && (w === last || w.startsWith(last + ' ')) ? n + w.slice(last.length) : `${n} ${w}`.trim(); };
 export const dateWords = now => { const d = new Date(now); return Number.isFinite(d.getTime()) ? `${d.getMonth() + 1}월 ${d.getDate()}일 ${DAYS[d.getDay()]}요일` : ''; };
 
 /* 단추 글은 줄 열쇠가 아니라 실제로 여는 곳으로 정한다(설계 3-2절 표). 같은 pc 줄도 진단 다리가 없으면 백업 방을 연다 */
-const ROOM_VERB = Object.freeze({ backup: '백업 열기', subs: '구독 보기', workflows: '협업 흐름 보기', todo: '일감 보기', health: 'SNS 상태 보기', visits: '사이트 보기', rsi: '시스템 건강 보기', bizplan: '사업계획서 열기' });
+const ROOM_VERB = Object.freeze({ backup: '백업 열기', subs: '구독 보기', workflows: '협업 흐름 보기', todo: '일감 보기', health: 'SNS 상태 보기', visits: '사이트 보기', rsi: '시스템 건강 보기', bizplan: 'AI 심사 열기' });
 export function openLabel(open) {
   if (!isObj(open)) return '';
   if (open.kind === 'aside') return open.key === 'pc' ? 'PC 진단 보기' : open.key === 'settings' && open.focus === 'update' ? '새 판 보기' : '자세히 보기';

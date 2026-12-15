@@ -200,19 +200,21 @@ export function ossTodoItems(snap, now = Date.now()) {
   const since = t => (Number.isFinite(t) && t <= now ? t : null);
   const open = label => ({ id: 'open', label, kind: 'go', run: { prog: 'office', office: { act: 'feature-open', key: 'd:' + dept, arg: OSS_FEATURE } } });
   const seen = label => ({ id: 'done', label, kind: 'mark' });
-  if (snap.broken) return [{ key: base + 'broken', src: 'oss', where: '오픈소스', since: null, say: '오픈소스 설정 파일을 읽지 못했습니다.', then: '오픈소스에서 지우고 처음부터 하면 다시 고를 수 있습니다.', acts: [open('오픈소스에서 보기')] }];
+  if (snap.broken) return [{ key: base + 'broken', src: 'oss', where: '오픈소스', since: null, say: '오픈소스 설정 파일을 읽지 못했습니다.', then: '오픈소스에서 지우고 처음부터 하면 다시 고를 수 있습니다.',
+    todo: '오픈소스 설정 다시 고르기', todoLine: '설정 파일을 읽지 못했습니다. 오픈소스에서 지우고 처음부터 하면 다시 고를 수 있습니다.', acts: [open('오픈소스에서 보기')] }];
   const out = [];
   const about = snap.list?.about || {}, empty = !['work', 'make', 'tools'].some(k => norm(about[k]));
   const l = snap.last;
   if (empty && (l?.reason === 'ABOUT_EMPTY' || snap.read || snap.list?.noticed)) {
-    const none = !snap.plan || snap.plan.state === 'none';
+    const none = !snap.plan || snap.plan.state === 'none', then = none ? '사업계획서를 넣으면 세 칸을 채워 드립니다. 직접 적어도 됩니다.' : '무슨 일을 하는지 세 칸 가운데 한 칸 이상 적어 주세요.';
     out.push({ key: base + 'about', src: 'oss', where: '오픈소스', since: l?.reason === 'ABOUT_EMPTY' ? since(l.at) : null,
-      say: '오픈소스 조사관이 우리 일을 몰라 고르지 못합니다.', then: none ? '사업계획서를 넣으면 세 칸을 채워 드립니다. 직접 적어도 됩니다.' : '무슨 일을 하는지 세 칸 가운데 한 칸 이상 적어 주세요.',
+      say: '오픈소스 조사관이 우리 일을 몰라 고르지 못합니다.', then, todo: '오픈소스 조사관에게 우리 일 알려 주기', todoLine: '우리 일을 몰라 쓸 만한 것을 고르지 못합니다. ' + then,
       acts: [open('우리 일 적기'), ...(none ? [{ id: 'plan', label: '사업계획서 넣기', kind: 'go', run: { bizplan: {} } }] : [])] });
   }
   if (l && l.status === 'failed' && ['COLLECT', 'TIMEOUT', 'AI'].includes(l.reason) && typeof l.id === 'string') {
     const why = OSS_FAIL_SAY[l.reason === 'COLLECT' && l.proxy ? 'COLLECT_PROXY' : l.reason];
     out.push({ key: base + 'fail:' + l.id, src: 'oss', where: '오픈소스', since: since(l.at), say: '오픈소스 조사가 멈췄습니다.', then: why + ' 「지금 조사」를 다시 눌러 주세요.',
+      todo: '오픈소스 조사 다시 하기', todoLine: '조사가 멈췄습니다. ' + why + ' 「지금 조사」를 다시 눌러 주세요.',
       acts: [open('오픈소스에서 다시 조사'), seen('봤어요')] });
   }
   const r = snap.read;
@@ -223,11 +225,11 @@ export function ossTodoItems(snap, now = Date.now()) {
       // 하나만 골랐으면 「가운데 · 모두 · 맨 위 것부터」를 쓰지 않는다(카본 A3).
       // 고른 것이 모두 맡길 수 있으면 「가운데 둘이 … 모두 둘을 골랐습니다」처럼 같은 수를 두 번 말하지 않는다(12-03 첫 화면 카드)
       const n = countWord(fit.length), m = countWord(can), one = fit.length === 1, all = can === fit.length;
-      out.push({ key: base + 'read:' + r.id, src: 'oss', where: '오픈소스', since: since(r.at),
-        say: can ? (one ? '조사관이 고른 오픈소스 하나가 계획 맡기기를 기다립니다.' : all ? `조사관이 고른 오픈소스 ${m}${batchim(m) ? '이' : '가'} 계획 맡기기를 기다립니다.` : `조사관이 고른 오픈소스 가운데 ${m}${batchim(m) ? '이' : '가'} 계획 맡기기를 기다립니다.`)
-          : `조사관이 우리 일에 쓸 만한 오픈소스를 ${n} 골랐습니다.`,
-        then: can ? (one ? '읽어 보고 쓸 만하면 계획을 맡기세요.' : all ? '맨 위 것부터 읽고 쓸 만하면 계획을 맡기세요.' : `모두 ${n}${batchim(n) ? '을' : '를'} 골랐습니다. 맨 위 것부터 읽고 쓸 만하면 계획을 맡기세요.`)
-          : one ? '읽어 보세요. 이번에는 바로 맡길 수 없습니다.' : '맨 위 것부터 읽어 보세요. 이번에는 바로 맡길 수 있는 것이 없습니다.',
+      const say = can ? (one ? '조사관이 고른 오픈소스 하나가 계획 맡기기를 기다립니다.' : all ? `조사관이 고른 오픈소스 ${m}${batchim(m) ? '이' : '가'} 계획 맡기기를 기다립니다.` : `조사관이 고른 오픈소스 가운데 ${m}${batchim(m) ? '이' : '가'} 계획 맡기기를 기다립니다.`)
+          : `조사관이 우리 일에 쓸 만한 오픈소스를 ${n} 골랐습니다.`;
+      const then = can ? (one ? '읽어 보고 쓸 만하면 계획을 맡기세요.' : all ? '맨 위 것부터 읽고 쓸 만하면 계획을 맡기세요.' : `모두 ${n}${batchim(n) ? '을' : '를'} 골랐습니다. 맨 위 것부터 읽고 쓸 만하면 계획을 맡기세요.`)
+          : one ? '읽어 보세요. 이번에는 바로 맡길 수 없습니다.' : '맨 위 것부터 읽어 보세요. 이번에는 바로 맡길 수 있는 것이 없습니다.';
+      out.push({ key: base + 'read:' + r.id, src: 'oss', where: '오픈소스', since: since(r.at), say, then, todo: '쓸 만한 오픈소스 읽어 보기', todoLine: say + ' ' + then,
         acts: [open('오픈소스에서 보기'), seen('봤어요')] });
     }
   }

@@ -20,7 +20,8 @@ const tick = () => new Promise(resolve => setImmediate(resolve));
 const pause = () => new Promise(resolve => setTimeout(resolve, 2));
 async function settle(n = 12) { for (let i = 0; i < n; i++) { await tick(); if (i % 3 === 2) await pause(); } }
 async function until(check, what, tries = 600) { for (let i = 0; i < tries; i++) { const got = check(); if (got) return got; await tick(); await pause(); } assert.fail(what); }
-const ymd = t => { const d = new Date(t); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
+/* 마감일은 서울 날짜로 적는다. 모델이 서울 날짜로 남은 날을 세므로, 시험이 도는 곳의 시간대와 상관없이 같은 날이 나온다 */
+const ymd = t => new Date(t + 9 * 3600e3).toISOString().slice(0, 10);
 
 function fakeView() {
   const view = {
@@ -109,12 +110,21 @@ async function enter(t, answer, { seed = {}, clock = null, snaps = SEAT_SNAPS } 
   await settle(30);
   return { face, view, calls, storage, room: () => view.last().room };
 }
-const bizRow = h => (h.room()?.today?.groups || []).flatMap(g => g.rows || []).find(r => r.key === 'biz');
+/* 오늘 점검의 사업 줄(원클릭 판)과, 오늘 목록의 줄(한 목록 설계 3-3) */
+const bizRow = h => (h.room()?.officeCockpit?.rows || []).find(r => r.key === 'biz');
+const tap = (h, id) => h.face.handle('today-list', { act: 'c', id });
+const rowsOf = h => Object.values(h.room()?.today?.bands || {}).flatMap(b => b.rows);
+/* 끝난 오늘 회차의 수: 장면이 「점검하는 중」에서 돌아온 횟수다(끝난 뒤 머무는 단계가 없다) */
+function runsDone(h) { let n = 0, on = false; for (const x of h.view.scenes) { const p = x.room?.today?.phase; if (p === 'running') on = true; else if (p === 'idle' && on) { on = false; n++; } } return n; }
+/* 아직 기다리지 않은 오늘 회차 하나가 모두 끝날 때까지 기다린다 */
 async function todayDone(h) {
-  return until(() => { const r = h.room(); return r?.today?.phase === 'done' && r.cockpit?.phase !== 'running' && r.officeCockpit?.phase !== 'running' ? r.today : null; }, '오늘 회차가 끝나지 않았습니다', 900);
+  const want = (h.ran || 0) + 1;
+  await until(() => { const r = h.room(); return runsDone(h) >= want && r.today.phase === 'idle' && r.cockpit?.phase !== 'running' && r.officeCockpit?.phase !== 'running'; }, '오늘 회차가 끝나지 않았습니다', 900);
+  h.ran = want;
+  return h.room().today;
 }
 
-test('부서가 0개인 계정: 오늘의 사업 줄이 솔리오 자리의 판을 지금 규칙으로 세고, 그 줄은 실제 부서 대신 정본 방의 「모은 자료」를 연다', async t => {
+test('부서가 0개인 계정: 사업 줄이 솔리오 자리의 판을 지금 규칙으로 세고, 오늘 목록의 새 소식과 공고 줄은 실제 부서 대신 「모은 자료」를 연다', async t => {
   const h = await enter(t, () => board());
   const row = await until(() => { const r = bizRow(h); return r && r.value === '4' ? r : null; }, '사업 줄이 솔리오 자리의 판을 세지 않았습니다: ' + JSON.stringify(bizRow(h)));
   assert.equal(row.tone, 'warn');
@@ -124,12 +134,19 @@ test('부서가 0개인 계정: 오늘의 사업 줄이 솔리오 자리의 판�
   assert.doesNotMatch(row.line, /돌리지 않은 조사관|멈춘 조사/, '돌리지 않음과 실패는 솔리오 자리에서 세지 않는다');
   assert.deepEqual(row.open, { kind: 'collect' });
   assert.ok(h.calls.filter(c => c.startsWith('feature:')).every(c => c.endsWith('/solio')), '실제 부서는 없으니 솔리오 자리만 읽는다');
-  assert.equal(h.face.handle('today-run', row.open), true);
+  // 오늘 목록: 새 소식 둘은 직접 하실 일에, 마감이 가까운 공고는 「이번 주 안에」에 접혀 선다. 사업 줄의 경고를 따로 한 줄 더 세우지 않는다
+  assert.deepEqual(rowsOf(h).filter(x => x.id.startsWith('queue:')).map(x => x.title), ['경쟁 가게에서 바뀐 것 확인하기', '쓸 만한 오픈소스 읽어 보기']);
+  assert.deepEqual([h.room().today.bands.week.n, h.room().today.bands.week.rows.length, rowsOf(h).some(x => x.id === 'check:biz')], [2, 0, false]);
+  assert.equal(tap(h, 'week'), true);
+  assert.deepEqual(h.room().today.bands.week.rows.map(x => [x.id, x.title, x.line, x.meta]), [0, 1].map(i => ['collect:p' + i, `예비창업 지원 ${i + 1}`, '창업진흥원', '3일 남음']));
+  assert.equal(tap(h, 'row:collect:p0'), true);
+  assert.deepEqual(h.room().today.detail.acts.map(a => [a.id, a.label, a.go]), [['collect:p0:look', '모은 자료에서 보기', true], ['collect:p0:skip', '이번 공고는 넘기기', false]]);
+  assert.equal(tap(h, 'act:collect:p0:look'), true);
   await settle(10);
   const r = h.room();
-  assert.equal(r.prog, 'design-canon', '정본 방이 열린다');
+  assert.equal(r.prog, 'design-canon', '내 가게 정보 방이 열린다');
   assert.equal(r.design?.open, true);
-  assert.match(String(r.design?.focus), /^collect:\d+$/, '정본 방에 모은 자료로 옮겨 달라는 새 표가 간다');
+  assert.match(String(r.design?.focus), /^collect:\d+$/, '그 방에 모은 자료로 옮겨 달라는 새 표가 간다');
   assert.equal(r.office?.feature ?? null, null, 'AI 직원의 기능 화면은 열리지 않는다');
 });
 
@@ -146,17 +163,15 @@ test('실제 부서의 소식이 있으면 사업 줄은 지금처럼 그 부서
   assert.deepEqual([only.competitors, only.competitorsDept], [1, 'solio']);
 });
 
-test('할 일: 솔리오 자리의 새 결과는 「솔리오」 카드로 서고 「모은 자료에서 보기」가 정본 방을 연다. 솔리오 자리의 업무는 카드나 일하는 중으로 서지 않는다', async t => {
+test('오늘 목록: 솔리오 자리의 새 결과는 한 줄로 서고 「모은 자료에서 보기」가 내 가게 정보 방을 연다. 솔리오 자리의 업무는 줄이나 일하는 중으로 서지 않는다', async t => {
   const h = await enter(t, () => board({ tasking: { tasks: [seatTask(), seatTask({ id: 'tseat002', status: 'failed', reason: 'PROVIDER' })], used: ['oss/solio'] } }));
-  h.face.handle('subnav', 'todo');
-  await settle(20);
-  const todo = await until(() => { const x = h.room()?.todo; return x?.card ? x : null; }, '할 일 카드가 서지 않았습니다: ' + JSON.stringify(h.room()?.todo));
-  assert.equal(todo.count, 1, '솔리오 자리의 실패한 업무는 카드로 서지 않는다');
-  assert.ok(!todo.ai, '솔리오 자리의 도는 업무는 AI 직원이 일하는 중으로 세지 않는다');
-  const c = todo.card;
-  assert.deepEqual([c.key, c.where, c.say], ['oss:solio:read:r-oss', '솔리오', '솔리오가 우리 일에 쓸 만한 오픈소스를 하나 모았습니다.']);
-  assert.deepEqual(c.acts.map(a => a.id), ['open', 'done']);
-  h.face.handle('todo-act', 'open');
+  await until(() => rowsOf(h).some(x => x.id.startsWith('queue:')), '오늘 목록에 줄이 서지 않았습니다: ' + JSON.stringify(rowsOf(h)));
+  const id = 'queue:oss:solio:read:r-oss';
+  assert.deepEqual(rowsOf(h).filter(x => x.id.startsWith('queue:')).map(x => [x.id, x.title, x.line]), [[id, '쓸 만한 오픈소스 읽어 보기', '우리 일에 쓸 만한 것을 솔리오가 하나 모았습니다.']], '솔리오 자리의 실패한 업무는 줄로 서지 않는다');
+  assert.ok(!h.room().todo.ai, '솔리오 자리의 도는 업무는 AI 직원이 일하는 중으로 세지 않는다');
+  assert.equal(tap(h, 'row:' + id), true);
+  assert.deepEqual(h.room().today.detail.acts.map(a => [a.id, a.label]), [[id + ':open', '모은 자료에서 보기'], [id + ':done', '봤어요']]);
+  assert.equal(tap(h, `act:${id}:open`), true);
   await settle(10);
   assert.equal(h.room().prog, 'design-canon');
   assert.match(String(h.room().design?.focus), /^collect:\d+$/);
@@ -234,11 +249,13 @@ test('사업 줄은 깨진 판을 만나도 뒤의 판까지 보고, 뒤에서 �
 test('매일 정한 시각에 저절로 도는 점검은 「한 번 더 모으기」를 부르지 않는다. 그 뒤 사람이 누르면 한 번 부른다(설계 3-5절)', async t => {
   const at10 = (() => { const d = new Date(NOW); d.setHours(10, 0, 0, 0); return d.getTime(); })();
   const clock = { t: at10 };
-  const seed = { [FIRSTRUN_KEY + ACCOUNT]: JSON.stringify({ v: 1, at: NOW - 3 * D, plan: 'skip' }) };
+  // 사흘 전부터 이 PC에서 본 계정이라 어젯밤 11시 몫이 남아 있다(솔리오_오늘_한목록_구현설계_20261215.md 5-2)
+  const seed = { [FIRSTRUN_KEY + ACCOUNT]: JSON.stringify({ v: 1, at: NOW - 3 * D, plan: 'skip' }),
+    [TODAY_SCHEDULE_KEY + ACCOUNT]: JSON.stringify({ v: 2, on: true, time: '23:00', picked: false, since: NOW - 3 * D }) };
   const h = await enter(t, () => board(), { seed, clock });
   await todayDone(h);
   const sched = JSON.parse(h.storage.getItem(TODAY_SCHEDULE_KEY + ACCOUNT) || 'null');
-  assert.equal(sched?.last?.auto, true, '들어오자마자 오늘 몫이 저절로 돌았다');
+  assert.equal(sched?.last?.auto, true, '들어오자마자 어젯밤 몫이 저절로 돌았다');
   assert.deepEqual(h.calls.filter(c => c.startsWith('collect.nudge')), [], '저절로 도는 회차는 모으기를 앞당기지 않는다');
   assert.ok(!h.calls.includes('backup.oneClick'));
   clock.t = at10 + 30 * 60e3;

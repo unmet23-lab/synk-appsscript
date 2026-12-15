@@ -1,444 +1,621 @@
 'use strict';
-// 솔리오 「오늘」 첫 화면과 다섯 자리의 실제 Chromium 흐름(2026-12-13 메뉴 정리 1단계).
-// orb-face-browser-qa.cjs가 ORB_QA_ONLY=today(비우면 모두)일 때 main 판에서 부른다. 설계: docs/SHIFT/솔리오_메뉴정리_구현설계_20261213.md 6절 「화면」.
-// 1440×940과 960×680(창의 가장 작은 크기), 다크(기본)와 라이트에서 누르기 전, 도는 중, 끝난 뒤(챙길 것 0, 1, 넷 이상), 묶음 시트, 더 보기,
-// 내 AI 세팅, 가게 숏폼과 사업계획서 다녀오기, 펼침, 찾기를 사람처럼 누르고(손 밑에 있는지 본 뒤 초점을 두고 Enter, Esc) 찍는다.
+// 솔리오 「오늘」 한 목록과 머리의 자리 셋(오늘, 내 가게, 더 보기)의 실제 Chromium 흐름(2026-12-15 한 목록 판 1).
+// orb-face-browser-qa.cjs가 ORB_QA_ONLY=today(비우면 모두)일 때 main 판에서 부른다. 설계: docs/SHIFT/솔리오_오늘_한목록_구현설계_20261215.md 8절 「브라우저」.
+// 1440×940과 960×680(창의 가장 작은 크기), 오늘 자리가 좁은 390×844에서 다크(기본)와 라이트를 찍는다.
+// 누름은 모두 사람처럼 한다: 손 밑에 있는지 본 뒤 초점을 두고 Enter, J와 K, Ctrl Enter, 오른쪽 클릭, Esc.
 // 캡처마다 capture가 가로 넘침과 창 밖 글을 재고, 흐름이 끝나면 이 흐름의 콘솔 오류와 바깥 요청이 0인지 본다.
-// ORB_QA_TODAY_PROBE=1이면 계정마다 끝난 뒤 줄의 판정만 적고 찍지 않는다(합성 자료를 고를 때).
+// ORB_QA_TODAY_PART=usual,full,done,first,places,rooms,collect,auto,fail,restart 처럼 주면 그 흐름만 돈다.
 
-module.exports = async ({ open, boot, until, wait, capture, check, key, signedIn, subsReady, subsRich, subsNone, reachable, poll, consoleErrors, blockedRequests }) => {
-  const PROBE = process.env.ORB_QA_TODAY_PROBE === '1';
+// 오늘과 자리 셋을 읽는 도우미. 일감, 처음 안내, 알림 흐름(solio-todo, solio-firstrun, solio-inbox의 browser-qa)도 이것으로 읽는다
+const ROOT = '#portal-entry [data-room=solio-oneclick] [data-tl]';
+const C = id => `${ROOT} [data-c="${id}"]`;
+// 숨은 창은 1초에 한 번만 그려서 여닫는 움직임이 늦게 끝난다. 찍거나 누르기 전에 끝이 있는 움직임이 모두 끝나기를 3초까지 기다린다
+const settle = w => w.js(`Promise.race([Promise.all(document.getAnimations().filter(a=>a.playState==='running'&&Number.isFinite(a.effect?.getComputedTiming?.().endTime)).map(a=>a.finished.catch(()=>null))),new Promise(r=>setTimeout(r,3000))]).then(()=>true)`);
+const look = w => w.js(`(()=>{
+  const vis=b=>!!b&&!b.hidden&&!b.closest('[hidden],[inert]')&&b.getClientRects().length>0&&getComputedStyle(b).visibility!=='hidden';
+  const q=s=>document.querySelector(s),txt=n=>(n?.textContent||'').replace(/\\s+/g,' ').trim();
+  const st=q('#portal-entry .orb-stage'),tl=q(${JSON.stringify(ROOT)}),on=vis(tl),pane=tl?.querySelector('.tl-detail'),wrap=pane?.querySelector('.d-wrap'),sn=q('#portal-entry [data-office-subnav]'),mo=q('#portal-entry [data-room="solio-more"]');
+  const row=li=>{const b=li.querySelector('[data-c]');return {id:(b?.dataset.c||'').slice(4),title:txt(li.querySelector('.t-t')),line:txt(li.querySelector('.t-d')),meta:txt(li.querySelector('.t-meta')),sel:b?.getAttribute('aria-current')==='true'};};
+  const btn=b=>({id:b.dataset.c,text:txt(b),go:b.classList.contains('go'),off:b.disabled});
+  const list=on?[...tl.querySelectorAll('.t-item:not(.leave)')].filter(vis).map(row):[];
+  const a=document.activeElement;
+  return {
+    today:on,phase:tl?.dataset.phase||'',count:Number(tl?.dataset.count||0),date:txt(tl?.querySelector('.t-date')),head:[txt(tl?.querySelector('.l1')),txt(tl?.querySelector('.l2'))],sub:vis(tl?.querySelector('.t-sub'))?txt(tl.querySelector('.t-sub')):'',note:vis(tl?.querySelector('.t-note'))?txt(tl.querySelector('.t-note')):'',
+    rows:list,bands:on?[...tl.querySelectorAll('.t-band')].map(b=>b.dataset.band):[],sel:list.find(r=>r.sel)?.id||(tl?.querySelector('.t-more.ok.sel')?'fine':''),
+    week:vis(tl?.querySelector('[data-c="week"]'))?{text:txt(tl.querySelector('[data-c="week"]')),open:tl.querySelector('[data-c="week"]').getAttribute('aria-expanded')==='true'}:null,
+    fine:vis(tl?.querySelector('[data-c="fine"]'))?txt(tl.querySelector('[data-c="fine"]')):'',
+    detail:vis(wrap)?{kind:wrap.dataset.kind,k:txt(wrap.querySelector('.d-k')),h:txt(wrap.querySelector('.d-h')),lead:txt(wrap.querySelector('.d-lead')),who:txt(wrap.querySelector('.d-sec.plain .d-s b')),draft:txt(wrap.querySelector('.d-txt')).slice(0,80),table:[...wrap.querySelectorAll('.d-tab dt')].map(txt),values:[...wrap.querySelectorAll('.d-tab dd')].map(txt),facts:[...wrap.querySelectorAll('.d-facts li')].map(txt),boxes:[...wrap.querySelectorAll('.d-lb')].filter(vis).map(txt),
+      btns:[...wrap.querySelectorAll('.d-btns [data-c]')].filter(vis).map(btn),asks:[...wrap.querySelectorAll('.d-qi')].filter(vis).map(b=>b.dataset.c),groups:[...wrap.querySelectorAll('.d-sec .d-s b')].map(txt),opens:[...wrap.querySelectorAll('.f-open')].filter(vis).map(b=>b.dataset.c),
+      note:txt(wrap.querySelector('.d-note')),fail:!!wrap.querySelector('.d-note.fail'),consent:vis(wrap.querySelector('.d-consent'))?txt(wrap.querySelector('.d-consent')):'',pre:[...wrap.querySelectorAll('.d-pre .out b')].map(txt),steps:[...wrap.querySelectorAll('.d-run li')].length}:null,
+    foot:vis(tl?.querySelector('.tl-foot'))?{text:txt(tl.querySelector('.f-l')),btns:[...tl.querySelectorAll('.tl-foot [data-c]')].filter(vis).map(btn),bar:!!tl.querySelector('.f-run .bar')}:null,
+    toast:vis(tl?.querySelector('.tl-toast'))?txt(tl.querySelector('.tl-toast')):'',menu:vis(tl?.querySelector('.tl-menu'))?[...tl.querySelectorAll('.tl-mi')].map(txt):null,open:tl?.hasAttribute('data-open')||false,narrow:tl?.hasAttribute('data-narrow')||false,
+    yellow:[...document.querySelectorAll('#portal-entry .orb-stage button')].filter(vis).filter(b=>getComputedStyle(b).backgroundColor==='rgb(254, 208, 39)').map(b=>b.dataset.c||txt(b)),
+    places:[...document.querySelectorAll('#portal-entry .places .place')].filter(vis).map(b=>b.dataset.orbArg+(b.getAttribute('aria-current')==='page'?'*':'')+(vis(b.querySelector('b'))?':'+txt(b.querySelector('b')):'')),
+    names:[...document.querySelectorAll('#portal-entry .places .place')].map(b=>b.getAttribute('aria-label')||txt(b)),oldMore:!!q('#portal-entry [data-more-btn]'),seg:[...document.querySelectorAll('#portal-entry [data-orb-seg] [role=tab]')].filter(vis).length,
+    more:vis(mo)?[...mo.querySelectorAll('[data-orb-act="more"]')].filter(vis).map(b=>b.dataset.orbArg):null,
+    subnav:vis(sn)?{back:txt(sn.querySelector('.subnav-back')),here:txt(sn.querySelector('.subnav-here')),tabs:[...sn.querySelectorAll('.subnav-tab')].filter(vis).map(txt),on:txt(sn.querySelector('.subnav-tab[aria-current="page"]'))}:null,
+    fan:vis(q('#portal-entry .fan')),fanRooms:[...document.querySelectorAll('#portal-entry .fan-room')].filter(vis).map(b=>b.dataset.orbArg+':'+txt(b.querySelector('.fan-rn'))+(b.getAttribute('aria-current')==='page'?'*':'')),
+    palette:vis(q('#portal-entry [data-command-palette]')),prog:st?.dataset.prog||null,heading:txt(q('#portal-entry [data-orb-heading]')),
+    focus:a&&a!==document.body?{tag:a.tagName,c:a.dataset?.c||'',field:a.dataset?.field||'',act:a.dataset?.orbAct||'',arg:a.dataset?.orbArg||'',id:a.id||''}:null,
+  };
+})()`);
+
+module.exports = async ({ open, boot, until, wait, capture, check, key, signedIn, subsReady, subsRich, reachable, poll, consoleErrors, blockedRequests }) => {
+  const PART = String(process.env.ORB_QA_TODAY_PART || '').split(',').map(s => s.trim()).filter(Boolean);
+  const part = id => !PART.length || PART.includes(id);
   const errs0 = consoleErrors.length, blocked0 = blockedRequests.length;
-  // 앱의 가장 작은 창 960×680과 좁게 줄인 창 390×844까지 찍는다(390에서 두 단이 무너진 것을 12-13 실화면 점검 inbox 30이 찾았다)
   const SIZES = [[1440, 940], [960, 680], [390, 844]];
-  const G = 1024 ** 3, now = Date.now();
-  const TD = '#portal-entry [data-room=solio-oneclick] [data-td]';
-  const GO = TD + ' [data-td-go]', AGAIN = TD + ' [data-td-again]';
-  const MORE_BTN = '#portal-entry [data-more-btn]';
+  // 글이 온전한지 재는 폭. 860과 861은 한 칸과 두 칸이 갈리는 곳이다
+  const WIDTHS = [[1440, 940], [1100, 760], [960, 680], [861, 700], [860, 700], [720, 800], [390, 844]];
+  const G = 1024 ** 3, now = Date.now(), MIN = 60e3, H = 3600e3, D = 864e5;
+  const iso = ms => new Date(now - ms).toISOString();
+  const pad2 = n => String(n).padStart(2, '0');
+  const ymd = days => { const d = new Date(now + days * D); return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`; };
+  const ROWS = ROOT + ' .t-item:not(.leave) [data-c^="row:"]';
+  const PLACE = k => `#portal-entry .places [data-orb-arg="${k}"]`;
+  const MORE = k => `#portal-entry [data-room="solio-more"] [data-orb-arg="${k}"]`;
+  const BACK = '#portal-entry [data-office-subnav] .subnav-back';
+  const ACCOUNT = signedIn('none').account.synk_user_id;
 
-  /* ── 합성 자료 ── */
-  // PC 진단: 메모리와 드라이브 둘. low면 C 드라이브가 거의 찼다
+  /* ── 합성 자료(모두 지어낸 것) ── */
   const pc = low => {
-    const t = new Date(now - 60e3).toISOString();
+    const t = iso(MIN);
     return { ok: true, available: true, reading: false, changed: [], profile: { readAt: t, slowAt: t, cpu: { cores: 8 }, mem: { totalGb: 15.7, freeGb: 6.1 }, gpu: { adapters: 1, memMb: 6144 },
       drives: { shown: [{ letter: 'C', size: 256 * G, free: (low ? 6 : 140) * G }, { letter: 'D', size: 1000 * G, free: 640 * G }], hidden: [] } } };
   };
-  // 업무 백업: 엔진을 아직 깔지 않은 판(경고)
-  const noEngine = { ok: true, available: true, view: 'no-engine', now: new Date(now).toISOString(), engine: { installed: false, version: null }, status: null,
-    feed: { state: 'available', version: '0.7.0' }, install: { phase: 'idle', progress: 0, code: null, mode: null }, oneclick: null, space: null, app: null };
-  const office = { available: true, departments: [], sessions: [], settings: { view: 'tilted', manualCap: 6 } };
+  const subsOk = { ...subsReady, rows: subsReady.rows.filter(r => r.service !== 'higgsfield').map(r => (r.live?.weekly ? { ...r, live: { ...r.live, weekly: { ...r.live.weekly, usedPercent: 34 } } } : r)) };
+  const backupSafe = { ok: true, available: true, view: 'status', now: iso(0), engine: { installed: true, version: '0.8.1', host: true }, feed: { state: 'available', version: '0.8.1' }, oneclick: null, space: null, app: null,
+    status: { state: 'safe', lastBackupAt: iso(96 * MIN), nextRunAt: iso(-30 * MIN), folders: 3, bytes: 13314398618, proof: { at: iso(50 * H), result: 'passed' }, writtenAt: iso(MIN), attention: [] }, update: { available: null, phase: 'idle' }, install: { phase: 'idle' } };
+  const noEngine = { ok: true, available: true, view: 'no-engine', now: iso(0), engine: { installed: false, version: null }, status: null, feed: { state: 'available', version: '0.7.0' }, install: { phase: 'idle', progress: 0, code: null, mode: null }, oneclick: null, space: null, app: null };
+  const task = extra => ({ provider: 'codex', status: 'completed', reason: null, answer: '', canOpenTerminal: false, prompt: '일', departmentName: '견적부', createdAt: iso(40 * H), updatedAt: iso(H), ...extra });
+  const QUOTE = task({ id: 'qa-quote', prompt: '견적 답장 쓰기', quoteOutcome: 'draft', quoteSource: { parentId: 'm', subject: '1월 워크숍 접시 30장 견적', from: '최민아 <mina@example.com>', date: iso(5 * H) },
+    answer: '최민아님, 안녕하세요. 달빛 공방입니다.\n1월 워크숍에 쓰실 접시 30장은 1월 10일까지 준비할 수 있습니다. 한 장에 18,000원이고, 30장이면 배송비를 포함해 540,000원입니다.\n색은 흰색과 연한 흙색 가운데 골라 주세요.' });
+  const FAILED = task({ id: 'qa-failed', status: 'failed', reason: 'PROVIDER', prompt: '주간 보고 쓰기', updatedAt: iso(25 * MIN) });
+  const contests = { unseen: true, sourcesReady: true, list: { effective: { work: '생활 도자기 정기 구독' } }, read: { id: 'r-qa', picks: [
+    { id: 'c-qa-1', title: '2027 소상공인 온라인 판로 지원사업', url: 'https://www.k-startup.go.kr/qa1', fit: 88, deadline: ymd(3), organizer: '소상공인시장진흥공단', scale: '최대 500만 원', why: '온라인 판매를 시작한 1인 공방이 대상입니다' }] } };
+  const officeOf = (tasks, { seat = true } = {}) => ({ available: true, departments: [{ id: 'qd-quote', name: '견적부', folder: 'C:\\qa\\견적' }], assignments: {}, sessions: [], settings: { view: 'tilted', manualCap: 6 },
+    tasking: { tasks, used: seat ? ['contests/solio'] : [] }, features: seat ? { contests: { solio: contests } } : {} });
+  // 사업 점검 카드의 글은 실제 엔진(src/solio-ops-*.cjs)이 내는 꼴 그대로다(시험: tests/solio-today-ops.test.mjs). 할 일이 아닌 결과 카드도 함께 내어 목록에 서지 않는지 본다
+  const PARK = `확정 견적 2판 (${ymd(-10)})\n그릇 세트 6벌과 이름 각인 600,000원\n확정 합계 600,000원`;
+  const LEAD = { id: 'sales-lead-qa-kim', kind: 'lead', title: '김서연님 문의에 답변이 필요합니다', detail: `건번호 A01\n마지막 문의에 답한 기록이 없습니다.\n${ymd(-1)} 수신 기록을 확인했습니다.`, blocked: false,
+    draft: '김서연님, 안녕하세요. 달빛 공방입니다. ‘집들이 선물로 머그 네 개를 보내고 싶은데 포장이 되나요?’ 관련 답변입니다.\n문의해 주셔서 감사합니다. 자세한 내용을 확인해 안내드리겠습니다.', choices: [{ id: 'handled', label: '이 연락은 처리했어요' }], canExport: true, label: '연락문 저장' };
+  const BALANCE = { id: 'sales-balance-qa-park', kind: 'balance', title: '박지훈님 잔금 안내', detail: `건번호 A03\n${PARK}\n환불과 취소를 뺀 입금액 150,000원 (1건 대조)\n잔금 450,000원`, blocked: false,
+    draft: `박지훈님, 안녕하세요.\n${PARK}\n실입금액 150,000원\n남은 금액 450,000원을 확인해 주세요.`, choices: [], canExport: true, label: '견적과 정산 자료 저장' };
+  const PAID = { id: 'sales-balance-qa-jung', kind: 'balance', title: '정유나님 정산 확인', detail: '건번호 A05\n확정 견적 1판\n접시 열 장 200,000원\n확정 합계 200,000원\n환불과 취소를 뺀 입금액 200,000원 (1건 대조)\n잔금 0원', blocked: true, draft: '', choices: [], canExport: false, label: '' };
+  const WAIT = { id: 'sales-wait-qa-yoon', kind: 'wait', title: '윤하늘님에게 빈자리 안내', detail: `자리번호 S1\n${ymd(1)} 14:00~16:00\n대기 1번 윤하늘님\n직접 보낸 뒤 연락을 기록하세요.`, blocked: false,
+    draft: `윤하늘님, 안녕하세요. 대기하신 ${ymd(1)} 14:00~16:00에 자리가 생겼습니다. 원하시면 답장해 주세요. 예약이 확정되면 다시 안내드리겠습니다.`, choices: [{ id: 'contacted', label: '직접 연락했어요' }, { id: 'pass', label: '이번 순서 넘기기' }], canExport: false, label: '' };
+  const DELIVERY = { id: 'pack-delivery-qa-lee', kind: 'delivery', title: '이도윤 납품 파일 3개', blocked: false, draft: '', choices: [{ id: 'approve', label: '고객과 최종본 확인' }], canExport: false, label: '',
+    detail: '납품 A04  이도윤\n안내문_최종.txt → 안내문.txt (2,048바이트, 0a1b2c3d4e)\n상세 사진.jpg → 상세 사진.jpg (3,411,724바이트, 1b2c3d4e5f)\n포장 사진.jpg → 포장 사진.jpg (2,911,310바이트, 2c3d4e5f60)\n개인 보관용 백업  납품/표지 원본.psd\n목록에 없는 파일은 제외합니다. 사진, PDF, 영상의 내용은 직접 확인해 주세요.\n고객과 파일을 확인하면 ZIP을 만들 수 있습니다.\n\n문안 미리보기\n제목  이도윤님께 최종 파일을 보내드립니다\n이도윤님, 안녕하세요.\n요청하신 파일 3개를 보내드립니다. 받아 보시고 빠진 것이 있으면 알려 주세요.' };
+  const TAX = { id: 'pack-tax-qa', kind: 'tax', title: `${ymd(0).slice(0, 7)} 증빙 8건 대조`, blocked: false, draft: '', choices: [], canExport: true, label: '확인할 엑셀 만들기',
+    detail: `${ymd(0).slice(0, 7)} 카드거래와 영수증 목록을 대조했습니다.\n미확인 3행, 중복 의심 1행\n카드거래 2행  파일 경로를 확인해 주세요.\n카드거래 5행  대응 기록 없음\n영수증 2행  파일 경로를 확인해 주세요.\n영수증 원문과 입력값은 직접 확인하세요. 세금 처리 여부는 세무사와 상의하세요.` };
+  const SHOP = { id: 'shop-audit', kind: 'shop', title: '가게 안내에서 1개 항목을 고칠 수 있습니다', blocked: false, draft: '네이버 (교정본 1.txt)\n영업시간  10:00~19:00\n휴무일  월요일', choices: [], canExport: true, label: '교정 사본과 점검 결과 저장',
+    detail: `${ymd(0)} 기준. 원본과 공개 화면은 변경하지 않습니다.\n네이버 (${ymd(-5)}, 2번째 기록)의 영업시간  10:00~18:00 → 10:00~19:00\n확인한 자료  기준 (${ymd(-5)}, 1번째 기록)\n수정 위치  네이버 스마트플레이스의 업체 정보와 예약 관리\n예약링크 주소를 확인할 자료가 없습니다.` };
+  const FAQ = { id: 'shop-faq', kind: 'faq', title: '두 번 이상 나온 질문을 찾지 못했습니다', detail: `${ymd(-29)}부터 ${ymd(0)}까지 수신한 고객 메시지 3건을 살폈습니다.`, blocked: true, draft: '', choices: [], canExport: false, label: '' };
+  const WORK = { id: 'work-0', kind: 'work', title: '거래처별 발주서', detail: '주문 표 2행에서 파일 1개를 준비했습니다.\n발주 요청서\n흙나라\n\n백자토  10 kg\n유약  2 통', blocked: false, draft: '', choices: [], canExport: true, label: '자료 저장' };
+  const opsOf = (cards, folder = true) => ({ revision: '0'.repeat(23) + '1', asOf: ymd(0), month: ymd(0).slice(0, 7), source: folder ? '솔리오 사업 자료' : '', cards, notices: [], recipes: [], suggestion: null, message: '' });
+  const CLEAN = { subs: subsOk, backup: backupSafe, inspect: 'clean', site: 'ok' };
+  // 어젯밤 점검이 남긴 판정(앱을 다시 켜도 남는 세 줄). 본체는 이 줄의 결과를 메모리에만 두므로, 아침에 켠 앱은 이것으로 선다
+  const said = (tone, word, good, bad = [], more = {}) => ({ tone, word, bits: [...bad.map(text => ({ text, bad: true })), ...good.map(text => ({ text, bad: false }))], ...more });
+  const SEEN_OK = { pc: said('ok', '양호', ['보안 항목 양호', '시작 앱 정상', '비밀키 위생 양호, 저장소 2곳']), runtime: said('ok', '정상', ['Claude, Codex, Node.js, Git 정상']), site: said('ok', '정상', ['등록 주소 1곳', '평균 응답 180ms'], [], { value: '1/1' }) };
+  const SEEN_BUSY = { pc: said('warn', '확인 필요', ['시작 앱 정상'], ['보안 항목 1건 확인 필요']), runtime: said('warn', '재로그인', ['나머지 4개 정상'], ['Codex 재로그인 필요']), site: said('warn', '인증서 만료', ['등록 주소 2곳'], ['인증서 문제 1곳'], { value: '1/2' }) };
+  const DAYS = {
+    // 보통 날: 문의 둘, 잔금 안내, 납품과 이번 주 넷(증빙, 가게 안내, 발주서, 마감 사흘 남은 공고). 점검은 괜찮다
+    usual: { config: { ...CLEAN, office: officeOf([QUOTE]), ops: opsOf([BALANCE, PAID, LEAD, DELIVERY, TAX, SHOP, FAQ, WORK]) }, pc: pc(false) },
+    // 일이 많은 날: 위의 것에 끝내지 못한 일, 다시 로그인, 백업과 PC 경고가 겹친다
+    full: { config: { subs: subsRich, backup: noEngine, office: officeOf([QUOTE, FAILED]), ops: opsOf([BALANCE, PAID, LEAD, WAIT, DELIVERY, TAX, SHOP, FAQ, WORK]) }, pc: pc(true), seen: SEEN_BUSY },
+    // 다 끝난 날
+    done: { config: { ...CLEAN, office: officeOf([], { seat: false }), ops: opsOf([]) }, pc: pc(false) },
+    // 첫날: 내 가게 정보가 비었고 업무 폴더가 없으며 처음 안내를 아직 마치지 않았다
+    first: { config: { ...CLEAN, office: officeOf([], { seat: false }), ops: opsOf([], false), canonEmpty: true }, pc: pc(false) },
+  };
 
   /* ── 돕는 것 ── */
-  const resize = async (w, W, H) => {
-    w.win.setContentSize(W, H);
-    for (let i = 0; i < 40 && (await w.js('innerWidth+"x"+innerHeight')) !== W + 'x' + H; i++) await wait(50);
-    await wait(260);
+  const resize = async (w, W, Hh) => {
+    w.win.setContentSize(W, Hh);
+    for (let i = 0; i < 40 && (await w.js('innerWidth+"x"+innerHeight')) !== W + 'x' + Hh; i++) await wait(50);
+    // 숨은 창은 새로 그리기 전까지 폭이 바뀐 것을 화면에 알리지 않는다. 보이는 창처럼 한 번 그린 뒤에 잇는다
+    w.win.webContents.invalidate();
+    await w.win.webContents.capturePage(undefined, { stayHidden: true, stayAwake: true }).catch(() => {});
+    await wait(300);
   };
   const themeOf = w => w.js('document.documentElement.dataset.theme??null');
   const theme = (w, t) => w.js(`(()=>{const t=${JSON.stringify(t)};if(t)document.documentElement.dataset.theme=t;else delete document.documentElement.dataset.theme;document.dispatchEvent(new CustomEvent('synk:theme-change',{detail:{theme:t}}));return true;})()`);
-  // 숨은 창은 1초에 한 번만 그려서 여닫는 움직임이 늦게 끝난다(시트가 반쯤 투명하게 찍혔다). 찍거나 누르기 전에 끝이 있는 움직임이 모두 끝나기를 3초까지 기다린다
-  const settle = w => w.js(`Promise.race([Promise.all(document.getAnimations().filter(a=>a.playState==='running'&&Number.isFinite(a.effect?.getComputedTiming?.().endTime)).map(a=>a.finished.catch(()=>null))),new Promise(r=>setTimeout(r,3000))]).then(()=>true)`);
-  // 그 요소를 품은 가장 가까운 스크롤 칸(overflow auto · scroll)만 내려 요소의 위끝을 칸 위에서 gap만큼 아래에 둔다.
-  // scrollIntoView는 overflow hidden인 문서까지 움직여 머리를 화면 밖으로 민다(사람의 휠로는 생기지 않는 화면이다)
   const scrollTo = (w, sel, gap) => w.js(`(()=>{const el=document.querySelector(${JSON.stringify(sel)});if(!el)return false;let r=el.parentElement;
     while(r&&!(r.scrollHeight>r.clientHeight+1&&/(auto|scroll)/.test(getComputedStyle(r).overflowY)))r=r.parentElement;if(!r)return false;
     r.scrollTop+=el.getBoundingClientRect().top-r.getBoundingClientRect().top-${Number(gap) || 0};return true;})()`);
-  // 두 크기에서 다크와 라이트를 찍는다. 찍은 뒤 1440×940과 처음 테마로 돌린다
-  async function shots(w, name, { light = true } = {}) {
-    if (PROBE) return;
+  // 세 크기에서 다크와 라이트를 찍고 1440×940과 처음 테마로 돌린다
+  async function shots(w, name, { light = true, sizes = SIZES } = {}) {
     const was = await themeOf(w);
-    for (const [W, H] of SIZES) {
-      await resize(w, W, H);
-      await settle(w);
+    for (const [W, Hh] of sizes) {
+      await resize(w, W, Hh); await settle(w);
       await capture(w, `today-${name}-${W}`);
       if (light) { await theme(w, 'day'); await wait(260); await settle(w); await capture(w, `today-${name}-${W}-light`); await theme(w, was); await wait(200); await settle(w); }
     }
-    await resize(w, 1440, 940);
-    await settle(w);
+    await resize(w, 1440, 940); await settle(w);
   }
   // 손 밑에 있는 단추만 사람처럼 누른다: 움직임이 멎은 뒤 초점을 두고 Enter(글자 사건까지)
-  async function press(w, sel) {
+  async function press(w, sel, pause = 380) {
     await settle(w);
     if (!(await reachable(w, sel))) return false;
     const on = await w.js(`(()=>{const b=document.querySelector(${JSON.stringify(sel)});b.focus({preventScroll:true});return document.activeElement===b;})()`);
     if (!on) return false;
     await key(w, 'Return');
-    await wait(380);
+    await wait(pause);
     return true;
   }
-  const look = w => w.js(`(()=>{
-    const vis=b=>!!b&&!b.hidden&&!b.closest('[hidden],[inert]')&&b.getClientRects().length>0&&getComputedStyle(b).visibility!=='hidden';
-    const q=s=>document.querySelector(s),qa=s=>[...document.querySelectorAll(s)];
-    const td=q(${JSON.stringify(TD)}),go=td?.querySelector('[data-td-go]'),sheet=q('#orb-td-sheet'),more=q('#orb-more'),st=q('#portal-entry .orb-stage'),sn=q('#portal-entry [data-office-subnav]');
-    const fa=document.activeElement;
-    return {
-      today:vis(td),phase:td?.dataset.phase||null,
-      say:td?[...td.querySelectorAll('.td-say span')].map(s=>s.textContent):[],
-      go:vis(go)?{text:go.textContent.replace('→','').trim(),disabled:go.getAttribute('aria-disabled')==='true'}:null,
-      again:vis(td?.querySelector('[data-td-again]'))?td.querySelector('[data-td-again]').textContent:null,
-      bar:vis(td?.querySelector('.td-bar'))?parseFloat(td.querySelector('.td-bar i').style.width)||0:null,
-      groups:td?[...td.querySelectorAll('[data-td-group]')].map(b=>({key:b.dataset.tdGroup,state:b.dataset.state||'',st:b.querySelector('.g-st')?.textContent.trim()||'',line:b.querySelector('.g-line')?.textContent||'',expanded:b.getAttribute('aria-expanded')})):[],
-      picks:td?[...td.querySelectorAll('[data-td-pick]')].filter(vis).map(b=>b.dataset.tdPick):[],
-      setups:td?[...td.querySelectorAll('.p-item.setup [data-td-pick]')].filter(vis).map(b=>b.dataset.tdPick):[],
-      fixes:td?[...td.querySelectorAll('[data-td-fix]')].filter(vis).map(b=>b.dataset.tdFix+':'+b.textContent+(b.getAttribute('aria-busy')==='true'?':busy':'')):[],
-      fixNotes:td?[...td.querySelectorAll('.td-fix-note')].filter(vis).map(n=>n.textContent):[],
-      consent:vis(td?.querySelector('.td-consent'))?{items:[...td.querySelectorAll('.td-consent .c-list li')].map(li=>li.textContent),again:td.querySelector('.td-consent .c-again')?.textContent||'',ok:td.querySelector('.td-consent .c-ok')?.textContent||''}:null,
-      sub:td?.querySelector('.td-sub')?.textContent||'',
-      sched:vis(td?.querySelector('.td-sched'))?td.querySelector('.td-sched-t')?.textContent||'':'',
-      pickMore:vis(td?.querySelector('.td-pick-more'))?td.querySelector('.td-pick-more').textContent:'',
-      chief:td?.querySelector('.td-chief')?.textContent||'',
-      chiefShown:vis(td?.querySelector('.td-chief')),rheadLine:td?.querySelector('.td-rhead')?getComputedStyle(td.querySelector('.td-rhead')).borderBottomWidth:'',
-      note:vis(td?.querySelector('.td-note'))?td.querySelector('.td-note').textContent:'',
-      spots:td?[...td.querySelectorAll('[data-td-spot]')].filter(vis).map(b=>b.dataset.tdSpot):[],
-      sheet:vis(sheet)?{head:sheet.querySelector('#orb-td-sheet-h')?.textContent||'',rows:[...sheet.querySelectorAll('.s-row')].map(r=>r.querySelector('b')?.textContent+':'+(r.dataset.tone||'')+':'+(r.querySelector('.s-word')?.textContent||'')),open:[...sheet.querySelectorAll('[data-td-row]')].filter(vis).map(b=>b.dataset.tdRow)}:null,
-      more:vis(more)?[...more.querySelectorAll('.ms-item')].filter(vis).map(b=>b.dataset.orbArg):null,
-      moreBtn:vis(q(${JSON.stringify(MORE_BTN)}))?q(${JSON.stringify(MORE_BTN)}).getAttribute('aria-label'):null,
-      seg:qa('#portal-entry [data-orb-seg] [role=tab]').filter(vis).length,
-      subnav:vis(sn)?{back:sn.querySelector('.subnav-back')?.textContent.trim()||'',here:sn.querySelector('.subnav-here')?.textContent||'',tabs:[...sn.querySelectorAll('.subnav-tab')].filter(vis).map(b=>b.textContent.trim())}:null,
-      fan:vis(q('#portal-entry .fan')),fanRooms:qa('#portal-entry .fan-room').filter(vis).map(b=>b.dataset.orbArg+':'+(b.querySelector('.fan-rn')?.textContent||'')+(b.getAttribute('aria-current')==='page'?'*':'')),fanNow:qa('#portal-entry .fan .fan-now,#portal-entry .fan .fan-rd').filter(vis).filter(e=>e.textContent==='지금 여기').length,
-      palette:vis(q('#portal-entry [data-command-palette]')),
-      prog:st?.dataset.prog||null,heading:q('#portal-entry [data-orb-heading]')?.textContent||'',
-      focus:fa?{tag:fa.tagName,act:fa.dataset?.orbAct||'',arg:fa.dataset?.orbArg||'',group:fa.dataset?.tdGroup||'',go:fa.dataset?.tdGo!==undefined,inSheet:!!sheet&&sheet.contains(fa),inMore:!!more&&more.contains(fa),title:fa.id==='orb-td-say',cls:String(fa.className||'').slice(0,40)}:null,
-    };
-  })()`);
-  // 오늘 회차가 끝날 때까지 기다린다(묶음 다섯 줄과 사무실 줄, 걸음마다 0.55초)
-  const doneLook = w => poll(() => look(w), v => v.phase === 'done' && v.again, { timeout: 30000, every: 150, hold: 300 });
-  // 끝난 뒤 묶음마다 시트를 열어 줄의 판정을 모은다(합성 자료 고르기와 결과 확인)
-  async function verdicts(w) {
-    const out = {};
-    for (const g of (await look(w)).groups) {
-      await w.js(`document.querySelector('${TD} [data-td-group="${g.key}"]').click()`);
-      await wait(250);
-      out[g.key] = (await look(w)).sheet?.rows || [];
-      await w.js(`document.querySelector('#orb-td-sheet [data-td-sheet-close]').click()`);
-      await wait(200);
-    }
-    return out;
+  const combo = async (w, keyCode, modifiers) => { w.win.webContents.sendInputEvent({ type: 'keyDown', keyCode, modifiers }); w.win.webContents.sendInputEvent({ type: 'keyUp', keyCode, modifiers }); await wait(260); };
+  // 오른쪽 클릭: 그 줄의 가운데에 실제 마우스 사건을 보낸다
+  async function rightClick(w, sel, { far = false } = {}) {
+    await settle(w);
+    const at = await w.js(`(()=>{const b=document.querySelector(${JSON.stringify(sel)});if(!b)return null;b.scrollIntoView({block:'nearest'});const r=b.getBoundingClientRect();return {x:Math.round(${far ? 'r.right-8' : 'r.left+r.width/2'}),y:Math.round(${far ? 'r.bottom-6' : 'r.top+r.height/2'})};})()`);
+    if (!at) return null;
+    for (const type of ['mouseMove', 'mouseDown', 'mouseUp']) w.win.webContents.sendInputEvent({ type, x: at.x, y: at.y, button: 'right', clickCount: 1 });
+    await wait(320);
+    return at;
   }
-  // 매일 점검(메뉴 정리 2단계 2절)은 정한 시각이 지났고 오늘 몫이 아직이면 들어오자마자 저절로 돈다. 그래서 창마다 그 값을 넣어 둔다.
-  // later: 사람이 누르는 흐름. 오늘 몫이 아직 오지 않은 시각(세 시간 뒤의 정각)이고, 세 시간 뒤가 내일이면 오늘 이미 점검한 것으로 적는다.
-  // due: 저절로 흐름. 오늘 0시가 정한 시각이고 이 PC에서 처음 본 날이 아니다
-  const TODAY_KEY = 'synk.solio.today.' + signedIn('none').account.synk_user_id;
+  // 머리와 두 칸의 자리: 탭의 밑선이 머리 선에 앉고, 목록은 그 선 아래에서 시작하며, 상태줄이 창 아래에 붙고, 어디도 가로로 넘치지 않는다
+  const geo = w => w.js(`(()=>{const q=s=>document.querySelector(s),box=e=>{if(!e||!e.getClientRects().length)return null;const r=e.getBoundingClientRect();return {l:Math.round(r.left*10)/10,t:Math.round(r.top*10)/10,r:Math.round(r.right*10)/10,b:Math.round(r.bottom*10)/10};};
+    const touch=(a,b)=>!!a&&!!b&&a.l<b.r&&b.l<a.r&&a.t<b.b&&b.t<a.b;const tl=q(${JSON.stringify(ROOT)});
+    const cur=q('#portal-entry .places .place[aria-current="page"]'),tabs=[...document.querySelectorAll('#portal-entry .places .place')].map(box),win=box(q('#portal-entry .portal-window-actions')),name=box(q('#portal-entry .here-name')),line=box(q('#portal-entry .place-line'));
+    const list=tl?.querySelector('.tl-list'),pane=tl?.querySelector('.tl-detail'),say=box(tl?.querySelector('.t-say')),orb=box(q('#portal-entry .here-orb'));
+    return {line,cur:box(cur),tabs,win,name,orb,say,tl:box(tl),list:box(list),pane:box(pane),foot:box(tl?.querySelector('.tl-foot')),W:innerWidth,H:innerHeight,vw:Math.round(visualViewport.width),doc:document.documentElement.scrollWidth,
+      hitWin:tabs.some(t=>touch(t,win)),hitName:tabs.some(t=>touch(t,name)),listOver:list?list.scrollWidth-list.clientWidth:0,paneOver:pane?pane.scrollWidth-pane.clientWidth:0,listScroll:list?list.scrollHeight>list.clientHeight+1:false,paneScroll:pane?pane.scrollHeight>pane.clientHeight+1:false,
+      tight:[...document.querySelectorAll('#portal-entry .places .place')].some(b=>{const r=document.createRange();r.selectNodeContents(b);return r.getBoundingClientRect().width>b.getBoundingClientRect().width+1;})};})()`);
+  const headOk = g => !!g.line && !!g.cur && Math.abs(g.cur.b - g.line.t) <= 1.5 && !g.hitWin && !g.hitName && g.doc <= g.W;
+  // 상태줄에서 잘린 글과 단추. 없으면 빈 목록이다
+  const footCut = w => w.js(`(()=>{const f=document.querySelector(${JSON.stringify(ROOT + ' .tl-foot')});if(!f||f.hidden)return ['상태줄 없음'];
+    const out=[...f.querySelectorAll('.f-l,.f-l>span,button')].filter(e=>e.getClientRects().length&&e.clientWidth>0&&(e.scrollWidth>e.clientWidth+1||e.scrollHeight>e.clientHeight+1)).map(e=>e.className+' '+e.textContent);
+    if(f.scrollWidth>f.clientWidth+1||f.scrollHeight>f.clientHeight+1)out.push('상태줄');return out;})()`);
+  const footCuts = async w => { const out = {}; for (const [W, Hh] of WIDTHS) { await resize(w, W, Hh); await settle(w); out[W] = await footCut(w); } await resize(w, 1440, 940); await settle(w); return out; };
+  const whole = cuts => Object.values(cuts).every(v => Array.isArray(v) && !v.length);
+  // 회차가 끝날 때까지 기다린다(줄마다 0.55초)
+  const idle = w => poll(() => look(w), v => v.phase === 'idle', { timeout: 40000, every: 150, hold: 300 });
+  const callsOf = async (w, re) => (await w.js('window.__orbFixture.calls()')).filter(c => re.test(c));
+
+  // 매일 점검은 정한 시각이 지났고 오늘 몫이 아직이면 들어오자마자 저절로 돈다. 그래서 창마다 그 값을 넣어 둔다.
+  // later: 사람이 누르는 흐름(세 시간 뒤의 정각, 어제 밤에 이미 돌았다). due: 저절로 도는 흐름(오늘 0시, 그제 처음 본 PC). fresh: 한 번도 돌지 않은 첫날
+  const TODAY_KEY = 'synk.solio.today.' + ACCOUNT, SEEN_KEY = 'synk.solio.today.seen.' + ACCOUNT, FIRST_KEY = 'synk.solio.firstrun.' + ACCOUNT;
   function schedSeed(kind) {
-    const t = Date.now(), since = t - 2 * 86400e3;
-    if (kind === 'due') return { v: 1, on: true, time: '00:00', since };
-    const later = new Date(t + 3 * 3600e3);
-    if (later.getDate() !== new Date(t).getDate()) return { v: 1, on: true, time: '09:00', since, last: { startedAt: t - 60e3, doneAt: t - 30e3, auto: false } };
-    return { v: 1, on: true, time: String(later.getHours()).padStart(2, '0') + ':00', since };
+    const t = Date.now(), since = t - 2 * D;
+    if (kind === 'due') return { v: 2, on: true, time: '00:00', since, picked: true };
+    // 예전 판에서 9시로 쓰던 계정: 밤 11시로 옮길지 상태줄이 한 번 묻는다. 오늘 몫은 이미 돌았다
+    if (kind === 'ask') return { v: 1, on: true, time: '09:00', since, last: { startedAt: t - 20e3, doneAt: t - 10e3, auto: false } };
+    const later = new Date(t + 3 * H), hhmm = pad2(later.getHours()) + ':00';
+    if (kind === 'fresh') return { v: 2, on: true, time: hhmm, since: t - MIN, picked: true };
+    return { v: 2, on: true, time: hhmm, since, picked: true, last: { startedAt: t - 2 * H, doneAt: t - 2 * H + 20e3, auto: true } };
   }
-  async function enter(config, { shortform = false, community = false, sched = 'later' } = {}) {
-    const w = await open({ width: 1440, height: 940, shortform, community });
+  async function enter(config, { shortform = false, community = false, calm = false, sched = 'later', firstrun = false, seen = SEEN_OK } = {}) {
+    const w = await open({ width: 1440, height: 940, shortform, community, calm, audit: true });
     // 창마다 새 저장소다. 한 번 불러와 그 자리의 저장소에 넣고, boot가 다시 불러온다
     await w.win.loadURL('synk-desktop://platform/index.html').catch(() => null);
     await w.js(`(()=>{localStorage.setItem(${JSON.stringify(TODAY_KEY)},${JSON.stringify(JSON.stringify(schedSeed(sched)))});return true;})()`);
-    await boot(w, config, { restore: signedIn('none'), fold: true });
+    if (sched === 'later') await w.js(`(()=>{localStorage.setItem(${JSON.stringify(SEEN_KEY)},${JSON.stringify(JSON.stringify({ v: 1, rows: seen }))});return true;})()`);
+    await boot(w, config, { fold: true });
+    if (firstrun) await w.js(`(()=>{localStorage.removeItem(${JSON.stringify(FIRST_KEY)});return true;})()`);
+    await w.js('window.__orbFixture.restore(' + JSON.stringify(signedIn('none')) + ')');
     const a = await until(w, s => s.mode === 'app' && s.ui === 'app', { timeout: 12000 });
-    let ready = false;
-    for (let i = 0; i < 80 && !ready; i++) { ready = await reachable(w, GO); if (!ready) await wait(100); }
-    return { w, ok: a.ok && ready, entered: a.ok, state: a.state };
+    return { w, ok: a.ok, state: a.state };
   }
-  async function sweep(w) {
-    const pressed = await press(w, GO);
-    const d = await doneLook(w);
-    return { pressed, d };
+  async function day(name, opts = {}) {
+    const d = DAYS[name], r = await enter(d.config, { ...(d.seen ? { seen: d.seen } : {}), ...opts });
+    await r.w.js('window.__orbFixture.setPc(' + JSON.stringify(d.pc) + ')');
+    const v = await poll(() => look(r.w), x => x.today && !/모으는 중/.test(x.head[1]) && !/지금까지/.test(x.head[1]), { timeout: 15000, every: 120, hold: 500 });
+    return { ...r, v };
   }
 
-  /* ── 계정 셋: 챙길 것이 넷 이상, 하나, 없음 ── */
-  const ACCOUNTS = {
-    many: { config: { subs: subsRich, backup: noEngine, office }, pc: pc(true) },
-    // 챙길 것 하나: AI 도구 연결, PC 보안, 사이트가 모두 양호이고 구독 하나만 곧 소진이다
-    one: { config: { subs: subsReady, office, inspect: 'clean', site: 'ok' }, pc: pc(false) },
-    // 챙길 것 없음: 구독을 아직 잇지 않아(확인 전) 경고가 하나도 없다
-    zero: { config: { subs: subsNone, inspect: 'clean', site: 'ok' }, pc: pc(false) },
-  };
-
-  if (PROBE) {
-    for (const [name, a] of Object.entries(ACCOUNTS)) {
-      const { w, ok } = await enter(a.config);
-      await w.js('window.__orbFixture.setPc(' + JSON.stringify(a.pc) + ')');
-      const before = await look(w);
-      const { d } = await sweep(w);
-      check('today probe ' + name, true, { entered: ok, before: { groups: before.groups, go: before.go }, after: { phase: d.phase, say: d.say, picks: d.picks, pickMore: d.pickMore, groups: d.groups }, verdicts: await verdicts(w) });
-      w.win.destroy();
+  /* ── 1. 보통 날: 목록과 자세히, J와 K, 문의 두 건 끝내기와 되돌리기, 이번 주, 괜찮은 것, 오른쪽 클릭, 점검 ── */
+  if (part('usual')) {
+    const { w, ok, v: b0, state } = await day('usual');
+    check('today the signed-in member lands on 오늘: three places in the head with 오늘 current, the list beside the detail, one yellow button', ok && b0.today && b0.prog === 'oneclick'
+      && JSON.stringify(b0.places) === JSON.stringify(['oneclick*', 'setup', 'more']) && b0.seg === 0 && !b0.oldMore && b0.head[0] === '오늘 직접 하실 일은' && /가지입니다\.$/.test(b0.head[1]) && b0.rows.length >= 3 && !!b0.detail && b0.yellow.length === 1, { state, b0 });
+    const g0 = await geo(w);
+    check('today at 1440 the current tab sits on the head line, the list starts under it, the status bar stands at the bottom and nothing runs sideways',
+      headOk(g0) && Math.abs(g0.tl.t - g0.line.b) <= 1.5 && Math.abs(g0.foot.b - g0.H) <= 1 && g0.listOver <= 0 && g0.paneOver <= 0 && g0.list.r <= g0.pane.l + 1, g0);
+    await shots(w, 'usual');
+    // 창을 줄여 가도 제목이 잘리지 않는다. 860px까지는 한 칸이고 그 위는 두 칸이며, 한 칸에서는 목록의 오른쪽 끝이 점검 단추와 같은 세로줄이다
+    const fold = {};
+    for (const [W, Hh] of WIDTHS) {
+      await resize(w, W, Hh); await settle(w);
+      fold[W] = await w.js(`(()=>{const tl=document.querySelector(${JSON.stringify(ROOT)}),vis=e=>!!e&&!!e.getClientRects().length,list=tl.querySelector('.tl-list'),go=tl.querySelector('.f-go');
+        const end=list.getBoundingClientRect().left+list.clientLeft+list.clientWidth-parseFloat(getComputedStyle(list).paddingRight);
+        return {cols:vis(tl.querySelector('.tl-detail'))?2:1,cut:[...tl.querySelectorAll('.t-t')].filter(e=>vis(e)&&e.scrollHeight>e.clientHeight+1).map(e=>e.textContent),side:list.scrollWidth-list.clientWidth,off:Math.round(Math.abs(go.getBoundingClientRect().right-end))};})()`);
     }
-    return;
+    await resize(w, 1440, 940); await settle(w);
+    check('today from 1440 down to 390 no title is cut and the list never runs sideways: one column up to 860 with the list ending where the check button ends, two columns above it',
+      WIDTHS.every(([W]) => fold[W].cols === (W > 860 ? 2 : 1) && !fold[W].cut.length && fold[W].side <= 0 && (W > 860 || fold[W].off <= 1)), fold);
+
+    // J와 K, 위아래 화살표로 고른 줄을 옮기면 자세히가 함께 바뀐다
+    await w.js('(()=>{document.activeElement?.blur?.();return true;})()');
+    // 바쁜 PC에서는 누른 글자가 조금 늦게 닿는다. 다음 글자를 보내기 전에 고른 줄이 옮겨 갔는지 본다(글자가 사라졌다면 2초 뒤에 걸린다)
+    const step = async (k, at) => { await key(w, k); return poll(() => look(w), v => v.sel === b0.rows[at]?.id, { timeout: 2000, every: 60, hold: 0 }); };
+    const j1 = await step('J', 1), j2 = await step('Down', 2);
+    await step('K', 1);
+    const j3 = await step('Up', 0);
+    check('today J, K and the arrows move the chosen row and the detail follows', b0.rows[0].sel && j1.sel === b0.rows[1].id && j2.sel === b0.rows[2].id && j3.sel === b0.rows[0].id && j1.detail?.h !== b0.detail.h && j3.detail?.h === b0.detail.h,
+      { first: b0.sel, j1: j1.sel, j2: j2.sel, j3: j3.sel, heads: [b0.detail?.h, j1.detail?.h, j2.detail?.h] });
+
+    // 문의 묶음: Ctrl Enter가 노란 단추를 누른다. 초안을 쓴 뒤 「보냈어요」로 끝내면 다음 문의가 펼쳐지고 되돌리기가 선다
+    await combo(w, 'Return', ['control']);
+    const m1 = await poll(() => look(w), v => !!v.detail?.note && v.detail.note !== b0.detail.note, { timeout: 4000 });
+    await wait(900);
+    const askBefore = m1.detail?.who, asksBefore = m1.detail?.asks?.length;
+    const sentId = m1.detail?.btns.find(b => b.text === '보냈어요')?.id;
+    const sp = !!sentId && await press(w, C(sentId));
+    const m2 = await poll(() => look(w), v => !!v.toast && v.detail?.who !== askBefore, { timeout: 4000 });
+    check('today Ctrl Enter presses the yellow button of the reply card, and 보냈어요 ends that 문의, opens the next one and offers 되돌리기',
+      m1.detail?.kind === 'reply' && asksBefore === 1 && sp && m2.detail?.who !== askBefore && /되돌리기/.test(m2.toast), { before: b0.detail, m1: m1.detail, m2: m2.detail, toast: m2.toast });
+    await capture(w, 'today-toast-1440');
+    const up = await press(w, C('undo'));
+    const m3 = await poll(() => look(w), v => !v.toast && (v.detail?.asks?.length || 0) === asksBefore, { timeout: 4000 });
+    check('today 되돌리기 brings the 문의 back', up && m3.rows.some(r => r.id === 'queue:replies' && /2건/.test(r.title)), { rows: m3.rows, detail: m3.detail });
+
+    // 초안과 확인할 줄이 함께 선 카드
+    await press(w, C('row:ops:sales-balance-qa-park'));
+    const bl = await look(w), blRow = bl.rows.find(r => r.id === 'ops:sales-balance-qa-park');
+    check('today the 잔금 row says what to do and how much, and the detail shows the sums as a table with what was checked below the buttons', blRow?.title === '박지훈님께 잔금 안내하기' && blRow.meta === '450,000원' && !/건번호/.test(blRow.line)
+      && JSON.stringify(bl.detail?.table) === JSON.stringify(['확정한 견적', '받은 돈', '받을 돈']) && JSON.stringify(bl.detail.values) === JSON.stringify(['600,000원', '150,000원', '450,000원']) && bl.detail.facts.includes('건번호 A03'), { blRow, detail: bl.detail });
+    check('today results that ask for nothing never stand as rows, and every row is named as a thing to do', !bl.rows.some(r => /sales-balance-qa-jung|shop-faq/.test(r.id)) && bl.rows.every(r => /기$/.test(r.title)), bl.rows.map(r => r.title));
+    await shots(w, 'card', { sizes: [[1440, 940], [960, 680], [390, 844]] });
+    // 사업 점검의 고르기는 본체에 적히고 그 줄이 빠진다
+    const DEL = 'ops:pack-delivery-qa-lee';
+    await press(w, C('row:' + DEL));
+    const d1 = await look(w);
+    check('today the 납품 detail lists the files with their sizes and shows the message that will go with them', d1.detail?.table.length === 3 && d1.detail.values[1] === '3.3MB' && d1.detail.boxes.includes('문안 미리보기') && !/0a1b2c/.test(JSON.stringify(d1.detail)), d1.detail);
+    await shots(w, 'delivery', { light: false, sizes: [[1440, 940]] });
+    const chId = d1.detail?.btns.find(b => b.text === '고객과 최종본 확인')?.id;
+    const dp = !!chId && await press(w, C(chId));
+    const d2 = await poll(() => look(w), v => !v.rows.some(r => r.id === DEL), { timeout: 4000 });
+    check('today a 사업 점검 choice is written once and the row leaves the list with the next one chosen', d1.sel === DEL && dp && !d2.rows.some(r => r.id === DEL) && !!d2.sel && (await callsOf(w, /^ops-run:.*choose/)).length === 1,
+      { d1: d1.detail, d2: d2.rows.map(r => r.id), sel: d2.sel, calls: await callsOf(w, /^ops-run/) });
+
+    // 이번 주 안에 할 일은 접혀 있고 누르면 펼친다
+    const w0 = await look(w), wp = await press(w, C('week')), w1 = await look(w);
+    check('today 「이번 주 안에 할 일」 is folded at first and unfolds in place', w0.week?.open === false && wp && w1.week?.open === true && w1.rows.length > w0.rows.length, { w0: w0.week, w1: w1.week, rows: w1.rows.map(r => r.id) });
+    // 맨 아래의 단추가 연 줄은 칸 밖에 숨지 않는다. 다 보이거나, 누른 단추가 맨 위에 와 있다(2026-12-15 마감 검사가 짚었다)
+    // 숨은 창은 그림을 한 장 뜰 때만 부드러운 스크롤이 나아간다
+    const seen = await poll(async () => { w.win.webContents.invalidate(); await w.win.webContents.capturePage(undefined, { stayHidden: true, stayAwake: true }).catch(() => {}); return w.js(`(()=>{const l=document.querySelector('.tl-list')?.getBoundingClientRect(),u=document.querySelector('.tl-list [data-band="week"]')?.getBoundingClientRect(),b=document.querySelector('.tl-list [data-c="week"]')?.getBoundingClientRect();return l&&u&&b?{end:Math.round(u.bottom-l.bottom),top:Math.round(b.top-l.top)}:null})()`); },
+      v => !!v && (v.end <= 0 || v.top <= 20), { timeout: 6000 });
+    check('today the rows that unfold at the bottom of the list scroll into view', !!seen && seen.top >= 0 && (seen.end <= 0 || seen.top <= 20), seen);
+    const ctRow = w1.rows.find(r => r.id.startsWith('collect:'));
+    if (ctRow) await press(w, C('row:' + ctRow.id));
+    const w2 = await look(w);
+    check('today a contest that closes in three days stands there with its deadline, and its yellow button opens 모은 자료', !!ctRow && ctRow.meta === '3일 남음' && w2.detail?.table.includes('마감') && w2.yellow.length === 1 && w2.detail.btns[0]?.text === '모은 자료에서 보기', { ctRow, detail: w2.detail });
+    await shots(w, 'week', { sizes: [[1440, 940], [960, 680]] });
+    // 만들어 둔 파일은 그 자리에서 업무 폴더에 저장하고, 저장한 폴더 이름을 그 줄이 말한다
+    const work = w1.rows.find(r => r.id === 'ops:work-0');
+    if (work) await press(w, C('row:ops:work-0'));
+    const k0 = await look(w), makeId = k0.detail?.btns.find(b => b.text === '자료 저장')?.id;
+    await shots(w, 'work', { light: false, sizes: [[1440, 940]] });
+    const kp = !!makeId && await press(w, C(makeId));
+    const k1 = await poll(() => look(w), v => /저장했습니다/.test(v.detail?.note || ''), { timeout: 4000 });
+    check('today 자료 저장 writes the prepared files once and the row says the folder', work?.title === '거래처별 발주서 저장하기' && k0.detail?.boxes.includes('저장할 내용') && kp && /폴더에 저장했습니다/.test(k1.detail?.note || '') && k1.rows.some(r => r.id === 'ops:work-0') && (await callsOf(w, /^ops-run:.*export/)).length === 1,
+      { row: work, k0: k0.detail, note: k1.detail?.note, calls: await callsOf(w, /^ops-run/) });
+
+    // 괜찮은 것: 세기만 하던 줄을 누르면 네 묶음과 줄마다 판정 하나가 서고, 「열기」로 그 방에 갔다가 「오늘」로 돌아온다
+    const fp = await press(w, C('fine'));
+    const f1 = await look(w);
+    check('today 「괜찮은 것」 opens the list of checks with one verdict each and an 열기 for the rooms', fp && f1.detail?.kind === 'fine' && f1.sel === 'fine' && f1.detail.groups.length >= 3 && f1.detail.opens.length >= 3, f1.detail);
+    await shots(w, 'fine');
+    const opened = f1.detail?.opens[0];
+    const op = !!opened && await press(w, C(opened));
+    const f2 = await poll(() => look(w), v => !v.today && !!v.subnav, { timeout: 4000 });
+    const bp = await press(w, BACK);
+    const f3 = await poll(() => look(w), v => v.today, { timeout: 4000 });
+    check('today 열기 goes to that room under the 「오늘」 back button and comes back to the same place on 오늘', op && f2.subnav?.back === '오늘' && f2.places[0] === 'oneclick*' && bp && f3.today && f3.sel === 'fine', { opened, subnav: f2.subnav, places: f2.places, back: { sel: f3.sel, focus: f3.focus } });
+
+    // 오른쪽 클릭 메뉴: 누른 자리에 서고 첫 줄에 초점이 가며, Esc로 닫으면 그 줄로 돌아온다. Shift F10도 같은 메뉴다
+    const rowId = f3.rows[0]?.id, at = await rightClick(w, C('row:' + rowId));
+    const c1 = await look(w);
+    const place = await w.js(`(()=>{const m=document.querySelector(${JSON.stringify(ROOT + ' .tl-menu')}).getBoundingClientRect();return {l:Math.round(m.left),t:Math.round(m.top),r:Math.round(m.right),b:Math.round(m.bottom),W:innerWidth,H:innerHeight};})()`);
+    check('today a right click on a row opens its menu at the pointer with the focus inside', !!at && Array.isArray(c1.menu) && c1.menu[0] === '자세히 열기' && /^menu-/.test(c1.focus?.c || '') && Math.abs(place.l - at.x) <= 4 && Math.abs(place.t - at.y) <= 4, { at, menu: c1.menu, focus: c1.focus, place });
+    await capture(w, 'today-menu-1440');
+    await key(w, 'Escape'); await wait(260);
+    const c2 = await look(w);
+    await combo(w, 'F10', ['shift']);
+    const c3 = await look(w);
+    await key(w, 'Escape'); await wait(200);
+    check('today Esc closes the menu and returns the focus to the row, and Shift F10 opens the same menu', c2.menu === null && c2.focus?.c === 'row:' + rowId && JSON.stringify(c3.menu) === JSON.stringify(c1.menu), { c2: c2.focus, c3: c3.menu });
+
+    // 점검: 상태줄의 단추로 돌고, 도는 동안 막대와 걸음 수가 서며, 목록은 그대로 쓴다
+    // 끝나는 순간의 한 번짜리 움직임(data-just-done)이 언제 서고 언제 걷혔는지 적어 둔다
+    await w.js(`(()=>{document.getElementById('orb-qa-still')?.remove();const tl=document.querySelector('#portal-entry [data-tl]'),log=window.__qaDone=[];new MutationObserver(()=>{const on=tl.dataset.justDone==='1';if((log.at(-1)?.on??false)===on)return;
+      log.push({on,at:Math.round(performance.now()),names:on?[...new Set(tl.getAnimations({subtree:true}).map(a=>a.animationName).filter(Boolean))].sort():[]});}).observe(tl,{attributes:true,attributeFilter:['data-just-done']});return true;})()`);
+    const s0 = await look(w), rp = await press(w, C('sweep'), 60);
+    const r1 = await poll(() => look(w), v => v.phase === 'running' && v.foot?.bar, { timeout: 6000, every: 60, hold: 0 });
+    await capture(w, 'today-running-1440', { moving: true });
+    const r2 = await idle(w);
+    check('today the status bar button runs the checks with a bar and the step count, the list stays usable, and the list comes back when it ends',
+      rp && r1.phase === 'running' && /^점검 중 \d+ \/ \d+$/.test(r1.foot?.text || '') && r1.rows.length === s0.rows.length && r2.phase === 'idle' && /점검/.test(r2.foot?.btns.find(b => b.id === 'sweep')?.text || ''), { before: s0.foot, during: { foot: r1.foot, head: r1.head }, after: { foot: r2.foot, head: r2.head } });
+    const dn = await poll(() => w.js('window.__qaDone.slice()'), v => v.length >= 2, { timeout: 3000, hold: 0 });
+    // 0.72초 뒤에 걷히지만, 그사이 새로 온 자료로 목록을 다시 지으면 더 일찍 걷힌다(줄이 두 번 떠오르지 않게)
+    check('today the moment the checks end the head unfolds and the rows rise once, and nothing is left of it afterwards',
+      dn.length === 2 && dn[0].on && !dn[1].on && dn[0].names.includes('tlSay') && dn[0].names.includes('tlRow') && dn[1].at - dn[0].at <= 1500, { dn });
+
+    // 좁은 창 390×844: 탭은 머리 아래 한 줄로 내려가고, 고른 일은 자리 전체를 덮는 판으로 열리며 「목록」으로 돌아온다
+    await resize(w, 390, 844); await settle(w);
+    const n0 = await look(w), ng = await geo(w);
+    check('today at 390 the tabs stand in their own line under the name, the list fills the width and the detail waits', headOk(ng) && n0.narrow && !n0.open && !n0.detail && ng.list.r - ng.list.l >= 380 && ng.listOver <= 0 && !ng.tight, { g: ng, n0: { narrow: n0.narrow, open: n0.open } });
+    const np = await press(w, C('row:' + n0.rows[0]?.id));
+    const n1 = await look(w);
+    check('today at 390 pressing a row opens it over the whole place with 목록 and the arrows', np && n1.open && !!n1.detail && n1.focus?.c === 'back', { open: n1.open, detail: n1.detail, focus: n1.focus });
+    await capture(w, 'today-open-390');
+    await key(w, 'Escape'); await wait(260);
+    const n2 = await look(w);
+    check('today at 390 Esc closes it and the focus returns to the row', !n2.open && n2.focus?.c === 'row:' + n0.rows[0]?.id, { focus: n2.focus });
+    await resize(w, 1440, 940);
+    w.win.destroy();
   }
 
-  /* ── 1. 챙길 것 넷 이상: 누르기 전, 도는 중, 끝난 뒤, 묶음 시트, 더 보기, 다섯 자리 ── */
-  {
-    const { w, ok, state } = await enter(ACCOUNTS.many.config, { shortform: true });
-    check('today the signed-in member lands on 오늘 with the main button under the hand', ok, state);
-    await w.js('window.__orbFixture.setPc(' + JSON.stringify(ACCOUNTS.many.pc) + ')');
-    await wait(400);
-    const b0 = await look(w);
-    check('today before the press: 오늘 shows the date, two-line sentence, the yellow button, four groups and the three spots; no axis tabs; 더 보기 stands in the head',
-      b0.today && b0.prog === 'oneclick' && b0.seg === 0 && b0.say.length === 2 && /^오늘 챙길/.test(b0.say[0]) && !!b0.go && !b0.go.disabled && b0.groups.length === 4 && b0.groups.every(g => g.state === '')
-      && JSON.stringify(b0.spots) === JSON.stringify(['setup', 'shortform', 'bizplan']) && !!b0.moreBtn && b0.chief === '이 PC와 계정에서 쓰는 것만 골라 점검합니다.', b0);
-    await shots(w, 'before');
-
-    // 도는 중: 사람처럼 주 단추에 초점을 두고 Enter. 첫 걸음이 서면 바로 찍는다
-    const pressed = await press(w, GO);
-    const r1 = await poll(() => look(w), v => v.phase === 'running' && v.groups.some(g => g.state === 'run'), { timeout: 6000, every: 60, hold: 0 });
-    check('today pressing the main button with Enter starts the sweep: the button says 점검 중 n/m and is dimmed, the 2px bar shows, one group runs and the rest wait',
-      pressed && r1.phase === 'running' && /^점검 중 \d+\/\d+$/.test(r1.go?.text || '') && r1.go?.disabled === true && r1.bar !== null && r1.groups.filter(g => g.state === 'run').length === 1
-      && r1.groups.some(g => g.state === 'wait' && g.st === '대기') && r1.say[1] === '다른 일을 하셔도 됩니다.', r1);
-    if (!PROBE) { await capture(w, 'today-running-1440', { moving: true }); }
-    // 도는 동안 다시 눌러도 겹치지 않는다
-    await w.js(`document.querySelector(${JSON.stringify(GO)}).click()`);
-    const d = await doneLook(w);
-    // 매일 점검이 켜져 있으면 마지막 점검 시각은 왼쪽 한 줄이 말하고 오른쪽 머리 아래 줄은 되풀이하지 않는다(메뉴 정리 2단계 2절 화면)
-    check('today after the sweep: 끝난 뒤 문장, 1순위부터 셋까지의 챙길 것과 「그 밖에 n건」, 오른쪽 머리의 다시 점검, 왼쪽 한 줄의 마지막 점검(머리 아래 줄은 되풀이하지 않고 빈 띠로 남지 않으며 머리 선이 겹치지 않음)',
-      d.phase === 'done' && d.picks.length === 3 && /^그 밖에 \d+건은 오른쪽 묶음에 있습니다\.$/.test(d.pickMore) && !!d.again && /마지막 점검(은)? 오늘/.test(d.sched) && !/^마지막 점검/.test(d.chief)
-        && d.chiefShown === false && d.rheadLine === '0px' && d.go === null, d);
-    await shots(w, 'done-many');
-    // 끝난 뒤 방이 길어 스크롤해도 글이 머리줄 밑으로 지나가지 않는다: 스크롤 칸의 위끝이 「더 보기」 단추보다 아래다
-    const sc = await w.js(`(()=>{const room=document.querySelector(${JSON.stringify(TD)}).closest('.room'),mb=document.querySelector(${JSON.stringify(MORE_BTN)}).getBoundingClientRect();const r={scrollable:room.scrollHeight>room.clientHeight,roomTop:Math.round(room.getBoundingClientRect().top),headBottom:Math.round(mb.bottom)};return r;})()`);
-    check('today a long 오늘 scrolls under the head, not behind it: the scroll area starts below 「더 보기」', sc.roomTop >= sc.headBottom, sc);
-    // 좁은 창 390×844: 두 단이 한 단으로 접히고(왼쪽 단이 한 글자 폭으로 무너지지 않는다), 「더 보기」는 「SOLIO ⌄」와 창 조절 단추에 닿지 않으며, 가로로 넘치지 않는다
+  /* ── 2. 일이 많은 날: 목록이 길어도 칸마다 따로 스크롤하고 상태줄은 제자리다 ── */
+  if (part('full')) {
+    const { w, ok, v } = await day('full');
+    check('today a busy day lists everything once with no repeated row', ok && v.rows.length >= 6 && new Set(v.rows.map(r => r.id)).size === v.rows.length, { head: v.head, rows: v.rows });
+    await shots(w, 'full');
+    await resize(w, 960, 680); await settle(w);
+    const g = await geo(w);
+    await w.js(`(()=>{const l=document.querySelector(${JSON.stringify(ROOT + ' .tl-list')});l.scrollTop=l.scrollHeight;return true;})()`); await wait(300);
+    const g2 = await geo(w);
+    check('today at 960 a long list scrolls inside its own column while the head, the detail and the status bar stay put', headOk(g) && g.listScroll && g2.foot.t === g.foot.t && g2.pane.t === g.pane.t && g.listOver <= 0 && g.paneOver <= 0, { g, g2: { foot: g2.foot, pane: g2.pane } });
+    await capture(w, 'today-full-960-bottom');
+    // 맨 아래 줄의 아래 끝이나 좁은 창의 오른쪽 끝에서 열어도 메뉴가 방 안에 다 들어온다
+    const menuBox = () => w.js(`(()=>{const r=e=>{const b=e.getBoundingClientRect();return {l:Math.round(b.left),t:Math.round(b.top),r:Math.round(b.right),b:Math.round(b.bottom)};};const m=document.querySelector(${JSON.stringify(ROOT + ' .tl-menu')});
+      return m&&!m.hidden?{menu:r(m),room:r(document.querySelector(${JSON.stringify(ROOT)})),n:m.querySelectorAll('button').length,W:innerWidth,H:innerHeight}:null;})()`);
+    const held = v => !!v && v.n >= 1 && v.menu.l >= v.room.l && v.menu.t >= v.room.t && v.menu.r <= Math.min(v.room.r, v.W) && v.menu.b <= Math.min(v.room.b, v.H);
+    const lastRow = (await look(w)).rows.at(-1)?.id;
+    const a1 = await rightClick(w, C('row:' + lastRow), { far: true }), m1 = await menuBox();
+    await capture(w, 'today-menu-bottom-960');
+    await key(w, 'Escape'); await wait(240);
     await resize(w, 390, 844); await settle(w);
-    const nw = await w.js(`(()=>{const q=s=>document.querySelector(s),box=e=>{if(!e)return null;const r=e.getBoundingClientRect();return r.width?{l:r.left,r:r.right,t:r.top,b:r.bottom,w:r.width}:null;},touch=(a,b)=>!!a&&!!b&&a.l<b.r&&b.l<a.r&&a.t<b.b&&b.t<a.b;
-      const td=q(${JSON.stringify(TD)}),room=td.closest('.room'),mb=box(q(${JSON.stringify(MORE_BTN)})),nm=box(q('#portal-entry .here-name')),wa=box(q('#portal-entry .portal-window-actions')),l=box(td.querySelector('.td-left')),r=box(td.querySelector('.td-right'));
-      return {more:mb,name:touch(mb,nm),win:touch(mb,wa),left:l?Math.round(l.w):0,stacked:!!l&&!!r&&r.t>=l.b-1,wide:document.documentElement.scrollWidth>innerWidth+1||room.scrollWidth>room.clientWidth+1};})()`);
-    check('today at 390×844 the two columns fold into one, 더 보기 clears 「SOLIO ⌄」 and the window buttons, and nothing runs sideways',
-      !!nw.more && !nw.name && !nw.win && nw.left >= 280 && nw.stacked && !nw.wide, nw);
-    await resize(w, 1440, 940); await settle(w);
+    const a2 = await rightClick(w, C('row:' + lastRow), { far: true }), m2 = await menuBox();
+    await capture(w, 'today-menu-edge-390');
+    await key(w, 'Escape'); await wait(240);
+    check('today the right click menu stays whole inside the place at the bottom row and at the right edge of a narrow window', held(m1) && held(m2), { row: lastRow, at: [a1, a2], m1, m2 });
+    // 저장소가 막힌 PC: 끝낸 일은 빠지고, 그 사실을 말하는 글이 어느 폭에서도 잘리지 않는다
+    await resize(w, 1440, 940); await press(w, C('row:queue:replies'));
+    await w.js("(()=>{Storage.prototype.setItem=function(){throw new Error('full');};return true;})()");
+    const b1 = await look(w), sent = b1.detail?.btns.find(b => b.text === '보냈어요')?.id, sp = sent ? await press(w, C(sent)) : false;
+    const b2 = await poll(() => look(w), x => /남기지 못했습니다/.test(x.foot?.text || ''), { timeout: 3000, hold: 0 }), sc = await footCuts(w);
+    check('today when the PC cannot store the end mark the row still leaves and the status bar says so, whole at every width', sp && /이 PC에 남기지 못했습니다/.test(b2.foot?.text || '') && whole(sc), { sent, foot: b2.foot, sc });
+    w.win.destroy();
+  }
 
-    // 묶음 시트:사람처럼 묶음 줄에 초점을 두고 Enter. 시트의 제목으로 초점이 가고, Esc로 닫으면 그 묶음 줄로 돌아온다
-    const gkey = d.groups.find(g => g.state === 'done' && /챙길 일/.test(g.st))?.key || d.groups[0]?.key;
-    const sp = await press(w, `${TD} [data-td-group="${gkey}"]`);
-    const s1 = await poll(() => look(w), v => !!v.sheet, { timeout: 3000 });
-    check('today a group opens its side sheet with Enter, the focus moves into the sheet and the group says it is expanded',
-      sp && !!s1.sheet && s1.sheet.rows.length > 0 && s1.focus?.inSheet === true && s1.groups.find(g => g.key === gkey)?.expanded === 'true', { gkey, sheet: s1.sheet, focus: s1.focus });
-    await shots(w, 'sheet');
-    await key(w, 'Escape'); await wait(300);
-    const s2 = await look(w);
-    check('today Esc closes the sheet and the focus comes back to the same group', !s2.sheet && s2.focus?.group === gkey && s2.today, { focus: s2.focus });
+  /* ── 3. 다 끝난 날 ── */
+  if (part('done')) {
+    const { w, ok, v } = await day('done');
+    check('today a finished day says so, names the next check and shows the checks that are fine', ok && v.head.join(' ') === '오늘 할 일은 다 끝났습니다.' && /다시 점검하고/.test(v.sub) && v.rows.length === 0 && v.sel === 'fine' && v.detail?.kind === 'fine' && v.yellow.length === 1 && v.yellow[0] === 'sweep', v);
+    await shots(w, 'done');
+    // 좁은 창에서 괜찮은 것을 열면 앞뒤로 갈 일이 없으니 그 단추 둘은 쉰다
+    await resize(w, 390, 844); await settle(w);
+    await press(w, C('fine'));
+    const s1 = await look(w), arrows = await w.js(`['prev','next'].map(id=>document.querySelector(${JSON.stringify(ROOT)}+' [data-c="'+id+'"]')?.disabled)`);
+    check('today at 390 the list of fine checks on a finished day opens with both arrows resting', s1.open && s1.detail?.kind === 'fine' && JSON.stringify(arrows) === '[true,true]', { open: s1.open, kind: s1.detail?.kind, arrows });
+    await capture(w, 'today-done-fine-390');
+    w.win.destroy();
+  }
 
-    // 더 보기: 머리의 단추로 열고, 여섯까지의 줄이 서며, Esc로 닫으면 초점이 단추로 돌아온다
-    const mp = await press(w, MORE_BTN);
-    const m1 = await poll(() => look(w), v => Array.isArray(v.more), { timeout: 3000 });
-    check('today 더 보기 opens its sheet from the head with the rows this PC has (알림 first, 설정 always) and the focus inside it',
-      mp && Array.isArray(m1.more) && m1.more[0] === 'inbox' && m1.more.includes('settings') && m1.focus?.inMore === true, { more: m1.more, focus: m1.focus });
-    await shots(w, 'more');
-    await key(w, 'Escape'); await wait(300);
-    const m2 = await look(w);
-    check('today Esc closes 더 보기 and the focus returns to its button', m2.more === null && m2.focus?.arg === 'toggle' && m2.focus?.act === 'more', { focus: m2.focus });
+  /* ── 4. 첫날: 내 가게 정보 네 칸을 그 자리에서 적고, 적는 대로 미리 보기가 바뀌며, 저장하면 다음 일이 열린다 ── */
+  if (part('first')) {
+    const { w, ok, v } = await day('first', { sched: 'fresh', firstrun: true });
+    check('today the first day greets with a few things to set up and opens the four fields in place', ok && v.head[0] === '반갑습니다.' && /만 해 두세요\.$/.test(v.head[1]) && v.bands.includes('setup') && v.detail?.kind === 'form' && v.rows[0]?.id === 'setup:canon', v);
+    await shots(w, 'first');
+    const type = async (field, text) => { await w.js(`(()=>{const i=document.querySelector(${JSON.stringify(ROOT)}+' [data-field="${field}"]');i.focus();return document.activeElement===i;})()`); w.win.webContents.insertText(text); await wait(220); };
+    await type('oneLiner', '망원동 1인 도자기 공방');
+    await type('products', '머그, 접시');
+    const t1 = await look(w);
+    check('today what is typed shows at once in the reply preview and the focus stays in the field', t1.detail?.pre.includes('망원동 1인 도자기 공방') && t1.detail.pre.includes('머그, 접시') && t1.focus?.field === 'products', { pre: t1.detail?.pre, focus: t1.focus });
+    await shots(w, 'first-typed', { light: false });
+    await w.js(`(()=>{document.querySelector(${JSON.stringify(ROOT)}+' [data-field="products"]').focus();return true;})()`);
+    await combo(w, 'Return', ['control']);
+    const t2 = await poll(() => look(w), x => x.today && !x.rows.some(r => r.id === 'setup:canon'), { timeout: 5000 });
+    check('today Ctrl Enter saves the four fields, the row leaves and the next thing opens', !t2.rows.some(r => r.id === 'setup:canon') && !!t2.sel && (await callsOf(w, /^canon-save$/)).length === 1, { rows: t2.rows.map(r => r.id), sel: t2.sel, toast: t2.toast, head: t2.head });
+    // 업무 폴더 고르기는 그 자리에서 잇는다
+    const fRow = t2.rows.find(r => r.id === 'setup:ops-folder');
+    if (fRow) await press(w, C('row:' + fRow.id));
+    const t3 = await look(w), cn = t3.detail?.btns.find(b => b.text === '폴더 고르기')?.id;
+    const cp = !!cn && await press(w, C(cn));
+    const t4 = await poll(() => look(w), x => !x.rows.some(r => r.id === 'setup:ops-folder'), { timeout: 5000 });
+    check('today 폴더 고르기 connects the folder in place and the row leaves', !!fRow && cp && !t4.rows.some(r => r.id === 'setup:ops-folder') && (await callsOf(w, /^ops-run:.*connect/)).length === 1, { t3: t3.detail, rows: t4.rows.map(r => r.id) });
+    // 처음 안내를 열었다가 Esc로 돌아온다
+    const gRow = t4.rows.find(r => r.id === 'setup:firstrun');
+    if (gRow) await press(w, C('row:' + gRow.id));
+    const t5 = await look(w), sn = t5.detail?.btns.find(b => b.text === '처음 안내 시작하기')?.id;
+    const gp = !!sn && await press(w, C(sn));
+    const t6 = await poll(() => look(w), x => !x.today && !!x.subnav, { timeout: 4000 });
+    await shots(w, 'firstrun', { sizes: [[1440, 940], [390, 844]] });
+    await key(w, 'Escape'); await wait(400);
+    const t7 = await poll(() => look(w), x => x.today, { timeout: 4000 });
+    check('today 처음 안내 opens over 오늘 with its own back button and Esc returns to 오늘', !!gRow && gp && t6.subnav?.back === '오늘' && t6.subnav?.here === '처음 안내' && t7.today, { t6: t6.subnav, places: t6.places, focus: t7.focus });
+    w.win.destroy();
+  }
 
-    // 찾기는 열린 시트를 대신한다: 더 보기나 묶음 시트를 연 채 Ctrl K를 누르거나 더 보기의 「모든 곳 찾기」를 누르면 시트가 닫히고 찾기가 열리며,
-    // 찾기를 Esc로 닫으면 초점이 그 시트를 연 단추(더 보기, 그 묶음 줄)로 돌아온다(카본 검수 A1 · A6)
-    const ctrlK = () => { w.win.webContents.sendInputEvent({ type: 'keyDown', keyCode: 'K', modifiers: ['control'] }); w.win.webContents.sendInputEvent({ type: 'keyUp', keyCode: 'K', modifiers: ['control'] }); };
-    const paletteShut = async () => { await key(w, 'Escape'); const v = await poll(() => look(w), x => !x.palette, { timeout: 3000 }); await settle(w); return look(w); };
-    const seen = v => ({ palette: v.palette, more: v.more, sheet: !!v.sheet, focus: v.focus });
-    const km = await press(w, MORE_BTN);
-    const km1 = await poll(() => look(w), v => Array.isArray(v.more), { timeout: 3000 });
-    ctrlK();
-    const km2 = await poll(() => look(w), v => v.palette, { timeout: 3000 });
-    const km3 = await paletteShut();
-    check('today Ctrl K with 더 보기 open closes the sheet and opens 찾기, and Esc brings the focus back to 더 보기',
-      km && Array.isArray(km1.more) && km2.palette && km2.more === null && !km3.palette && km3.more === null && km3.focus?.act === 'more' && km3.focus?.arg === 'toggle',
-      { open: km1.more, during: seen(km2), after: seen(km3) });
-    const kf = await press(w, MORE_BTN);
-    await poll(() => look(w), v => Array.isArray(v.more), { timeout: 3000 });
-    const kf1 = await press(w, '#orb-more .ms-find');
-    const kf2 = await poll(() => look(w), v => v.palette, { timeout: 3000 });
-    const kf3 = await paletteShut();
-    check('today 「모든 곳 찾기」 in 더 보기 hides the sheet and opens 찾기, and Esc brings the focus back to 더 보기',
-      kf && kf1 && kf2.palette && kf2.more === null && !kf3.palette && kf3.more === null && kf3.focus?.act === 'more' && kf3.focus?.arg === 'toggle',
-      { pressed: { more: kf, find: kf1 }, during: seen(kf2), after: seen(kf3) });
-    const kg = await press(w, `${TD} [data-td-group="${gkey}"]`);
-    const kg1 = await poll(() => look(w), v => !!v.sheet, { timeout: 3000 });
-    ctrlK();
-    const kg2 = await poll(() => look(w), v => v.palette, { timeout: 3000 });
-    const kg3 = await paletteShut();
-    check('today Ctrl K with a group sheet open closes the sheet and opens 찾기, and Esc brings the focus back to that group',
-      kg && !!kg1.sheet && kg2.palette && !kg2.sheet && !kg3.palette && !kg3.sheet && kg3.focus?.group === gkey,
-      { gkey, during: seen(kg2), after: seen(kg3) });
-
-    // 내 AI 세팅: 아래 자리로 가면 「‹ 오늘」 줄과 작은 탭이 서고, 그 줄의 「‹ 오늘」로 돌아온다
-    const up = await press(w, `${TD} [data-td-spot="setup"]`);
-    const u1 = await poll(() => look(w), v => !!v.subnav && v.prog !== 'oneclick', { timeout: 4000 });
-    check('today 내 AI 세팅 opens from its spot with the 「‹ 오늘」 bar and four to six small tabs',
-      up && !!u1.subnav && u1.subnav.back === '오늘' && u1.subnav.tabs.length >= 4 && u1.subnav.tabs.length <= 6 && !u1.today, { prog: u1.prog, subnav: u1.subnav });
+  /* ── 5. 자리 셋과 옛 길: 탭, Ctrl 1 2 3, 작은 탭, 더 보기의 줄, 펼침, 찾기 ── */
+  if (part('places')) {
+    const { w, ok, v: p0 } = await day('usual', { shortform: true, community: true, calm: true });
+    const n = p0.count;
+    const tp = await press(w, PLACE('setup'));
+    const s1 = await poll(() => look(w), v => !v.today && !!v.subnav, { timeout: 4000 });
+    check('places 내 가게 opens with its small tabs, no back button, and 오늘 keeps the count of things left', ok && tp && s1.places[1] === 'setup*' && s1.places[0] === 'oneclick:' + n && s1.names[0] === `오늘, 할 일 ${n}건` && s1.subnav.back === '' && s1.subnav.on === '내 가게 정보' && s1.subnav.tabs.includes('AI 심사') && s1.prog === 'design-canon', { places: s1.places, names: s1.names, subnav: s1.subnav, prog: s1.prog });
+    check('places at 내 가게 the head line and the small tabs do not touch', headOk(await geo(w)), await geo(w));
+    // 글의 왼쪽 끝은 머리의 구와 같고, 방은 작은 탭 아래에서만 스크롤하며 막대는 얇은 줄이다(Windows 기본 막대가 창 단추 옆까지 올라가지 않는다)
+    await wait(700); await settle(w);
+    const edges = await w.js(`(()=>{const q=s=>document.querySelector('#portal-entry '+s),b=e=>e.getBoundingClientRect(),r=q('[data-room="solio-design"]');return {title:Math.round(b(r.querySelector('.sdz-title')).left),orb:Math.round(b(q('.here-orb')).left+b(q('.here-orb')).width/2-13.5),
+      roomTop:Math.round(b(r).top),tabs:Math.round(b(q('[data-office-subnav]')).bottom),bar:r.offsetWidth-r.clientWidth,scrolls:r.scrollHeight>r.clientHeight+1};})()`);
+    check('places the rooms of 내 가게 start at the same left edge as the head and scroll only under the small tabs with a thin bar', Math.abs(edges.title - edges.orb) <= 3 && edges.roomTop >= edges.tabs - 1 && edges.bar <= 6, edges);
     await shots(w, 'setup');
-    const ub = await press(w, '#portal-entry [data-office-subnav] .subnav-back');
-    const u2 = await poll(() => look(w), v => v.today && v.prog === 'oneclick', { timeout: 4000 });
-    check('today the 「‹ 오늘」 bar brings 내 AI 세팅 back to 오늘 with the finished result still there', ub && u2.today && u2.phase === 'done' && u2.picks.length === 3, { prog: u2.prog, phase: u2.phase, focus: u2.focus });
+    const bz = await press(w, '#portal-entry [data-office-subnav] [data-orb-arg="bizplan"]');
+    const s2 = await poll(() => look(w), v => v.prog === 'bizplan', { timeout: 4000 });
+    check('places AI 심사 is a small tab of 내 가게', bz && s2.subnav?.on === 'AI 심사' && s2.places[1] === 'setup*', { subnav: s2.subnav, places: s2.places });
+    await shots(w, 'setup-bizplan');
+    // 밝은 화면에서 옆 탭과 같은 밝은 바탕에 먹색 글이다. 테마를 되돌리면 검정으로 돌아온다
+    const was = await themeOf(w), ground = () => w.js(`(()=>{const s=document.querySelector('#portal-entry .orb-stage'),h=document.querySelector('#portal-entry .room-bizplan .sbz-h');return {lobby:s.dataset.lobby||'',bg:getComputedStyle(s).backgroundColor,ink:h?getComputedStyle(h).color:''};})()`);
+    await theme(w, 'day'); await wait(260);
+    const g1 = await ground();
+    await theme(w, was); await wait(260);
+    const g2 = await ground();
+    check('places in the light theme AI 심사 stands on the same light ground as its sibling tabs, and the dark theme brings it back', g1.lobby === 'oneclick' && g1.bg === 'rgb(244, 245, 247)' && g1.ink === 'rgb(17, 17, 19)' && g2.lobby === '' && g2.ink === 'rgb(243, 241, 236)', { g1, g2 });
+    // Ctrl 3, Ctrl 1, Ctrl 2: 2는 마지막으로 본 방(AI 심사)으로 간다
+    await combo(w, '3', ['control']); const k3 = await poll(() => look(w), v => Array.isArray(v.more), { timeout: 3000 });
+    await combo(w, '1', ['control']); const k1 = await poll(() => look(w), v => v.today, { timeout: 3000 });
+    await combo(w, '2', ['control']); const k2 = await poll(() => look(w), v => v.prog === 'bizplan', { timeout: 3000 });
+    check('places Ctrl 1, 2, 3 go to the three places and 내 가게 remembers its last room', k3.places[2] === 'more*' && k1.today && k1.places[0] === 'oneclick*' && k2.prog === 'bizplan', { k3: k3.places, k1: k1.places, k2: k2.prog });
 
-    // 사업계획서: 아래 오른쪽 자리로 가고 「‹ 오늘」로 돌아온다
-    const bp = await press(w, `${TD} [data-td-spot="bizplan"]`);
-    const p1 = await poll(() => look(w), v => v.prog === 'bizplan' && !!v.subnav, { timeout: 4000 });
-    check('today 사업계획서 opens from its spot with the 「‹ 오늘」 bar', bp && p1.prog === 'bizplan' && p1.subnav?.back === '오늘' && !p1.today, { prog: p1.prog, subnav: p1.subnav });
-    await shots(w, 'bizplan', { light: false });
-    await press(w, '#portal-entry [data-office-subnav] .subnav-back');
-    const p2 = await poll(() => look(w), v => v.today && v.prog === 'oneclick', { timeout: 4000 });
-    check('today the 「‹ 오늘」 bar brings 사업계획서 back to 오늘', p2.today && p2.phase === 'done', { prog: p2.prog });
+    // 더 보기: 줄마다 이름과 설명. 열고 돌아오면 초점이 그 줄로 온다
+    const mp = await press(w, PLACE('more'));
+    const m1 = await poll(() => look(w), v => Array.isArray(v.more), { timeout: 4000 });
+    check('places 더 보기 is one plain list with every row under the hand', mp && JSON.stringify(m1.more) === JSON.stringify(['shortform', 'ops', 'office', 'inbox', 'community', 'calm', 'settings', 'account', 'palette'].filter(k => m1.more.includes(k))) && ['shortform', 'ops', 'office', 'inbox', 'community', 'calm', 'settings', 'palette'].every(k => m1.more.includes(k)) && m1.yellow.length === 0, { more: m1.more, yellow: m1.yellow });
+    await shots(w, 'more');
+    const round = async (k, isOpen, how) => {
+      const p = await press(w, MORE(k));
+      let o = false; for (let i = 0; i < 40 && !o; i++) { o = await isOpen(); if (!o) await wait(100); }
+      const during = await look(w);
+      if (how === 'back') await press(w, BACK); else { await key(w, 'Escape'); await wait(350); }
+      const r = await poll(() => look(w), v => Array.isArray(v.more), { timeout: 4000 });
+      check(`places 더 보기 › ${k} opens and comes back to its row`, p && o && Array.isArray(r.more) && r.focus?.act === 'more' && r.focus?.arg === k, { p, o, during: { prog: during.prog, places: during.places, subnav: during.subnav }, more: !!r.more, focus: r.focus });
+    };
+    const vis = sel => w.js(`(()=>{const b=document.querySelector(${JSON.stringify(sel)});return !!b&&!b.closest('[hidden],[inert]')&&b.getClientRects().length>0&&getComputedStyle(b).visibility!=='hidden';})()`);
+    const dlg = re => w.js(`(()=>{const d=[...document.querySelectorAll('dialog')].find(x=>x.open&&${re}.test(x.getAttribute('aria-label')||x.textContent||''));return !!d;})()`);
+    await round('shortform', () => dlg('/숏폼/'), 'esc');
+    await round('office', () => vis('#portal-entry [data-room="solio-office"]'), 'back');
+    await round('inbox', () => vis('#portal-entry [data-room="solio-inbox"]'), 'esc');
+    await round('community', () => w.js("(()=>'community' in document.querySelector('#portal-entry .orb-stage').dataset)()"), 'esc');
+    await round('settings', () => vis('#portal-entry [data-room="settings"]'), 'esc');
+    await round('palette', async () => (await look(w)).palette, 'esc');
+    const cp = await press(w, MORE('calm'));
+    check('places 더 보기 › SYNK Calm opens its own window', cp && (await callsOf(w, /^openCalm$/)).length === 1, { cp });
 
-    // 가게 숏폼: 창으로 열리고, Esc로 닫으면 오늘의 그 자리로 초점이 돌아온다
-    const fp = await press(w, `${TD} [data-td-spot="shortform"]`);
-    const shortOpen = () => w.js("(()=>{const d=[...document.querySelectorAll('dialog')].find(x=>x.open&&/숏폼/.test(x.getAttribute('aria-label')||x.textContent||''));return !!d;})()");
-    let f1 = false; for (let i = 0; i < 40 && !f1; i++) { f1 = await shortOpen(); if (!f1) await wait(100); }
-    check('today 가게 숏폼 opens its window from the spot', fp && f1, { calls: (await w.js('window.__orbFixture.calls()')).filter(c => /^shortform/.test(c)) });
-    if (f1) await shots(w, 'shortform', { light: false });
-    await key(w, 'Escape'); await wait(500);
-    const f2 = await look(w);
-    check('today Esc closes 가게 숏폼 and 오늘 stands again', !(await shortOpen()) && f2.today && f2.prog === 'oneclick', { focus: f2.focus, prog: f2.prog });
-
-    // 펼침: 「SOLIO ⌄」 이름을 누르면 자리 목록(오늘이 지금 자리, 내 AI 세팅, 가게 숏폼, 사업계획서)이 선다
+    // 펼침: 「SOLIO」 이름을 누르면 같은 자리 셋이 서고 지금 자리를 말한다. 펼침이 선 동안 머리 탭은 쉰다
     await press(w, '#portal-entry .here-name');
-    const n1 = await poll(() => look(w), v => v.fan && v.fanRooms.length > 0, { timeout: 3000 });
-    check('today the 「SOLIO ⌄」 fan lists the places with 오늘 as the current one',
-      n1.fan && JSON.stringify(n1.fanRooms.map(r => r.split(':')[0])) === JSON.stringify(['oneclick', 'design', 'shortform', 'bizplan']) && n1.fanRooms[0].endsWith('*'), n1.fanRooms);
-    check('today the 「SOLIO ⌄」 fan says 「지금 여기」 once, on 오늘, and not again on the SOLIO line',
-      n1.fanNow === 1, { fanNow: n1.fanNow });
+    const f1 = await poll(() => look(w), v => v.fan && v.fanRooms.length > 0, { timeout: 3000 });
+    check('places the 「SOLIO」 fan lists the same three places with the current one marked, and the head tabs step back', f1.fan && JSON.stringify(f1.fanRooms.map(r => r.split(':')[0])) === JSON.stringify(['oneclick', 'setup', 'more']) && f1.fanRooms[2].endsWith('*') && f1.places.length === 0, { rooms: f1.fanRooms, places: f1.places });
     await shots(w, 'fan', { light: false });
     await key(w, 'Escape'); await wait(300);
 
-    // 찾기: Ctrl K에 옛 낱말을 치면 오늘이 나온다
-    w.win.webContents.sendInputEvent({ type: 'keyDown', keyCode: 'K', modifiers: ['control'] }); w.win.webContents.sendInputEvent({ type: 'keyUp', keyCode: 'K', modifiers: ['control'] });
-    await wait(250);
-    w.win.webContents.insertText('점검실'); await wait(300);
-    const k1 = await w.js("(()=>{const h=document.querySelector('#portal-entry [data-command-palette]'),opts=[...h.querySelectorAll('[role=option]')];return {open:!h.hidden,labels:opts.map(o=>(o.querySelector('.cmdk-l')||{}).textContent||''),sections:[...new Set(opts.map(o=>(o.querySelector('.cmdk-s')||{}).textContent||''))]};})()");
-    check('today Ctrl K finds 오늘 under its old name 점검실', k1.open && k1.labels[0] === '오늘', k1);
-    if (!PROBE) await capture(w, 'today-palette-1440');
-    await key(w, 'Escape'); await wait(300); await settle(w);
+    // 찾기: 옛 이름으로 쳐도 새 자리가 맨 위에 나온다
+    const find = async text => {
+      await combo(w, 'K', ['control']); await wait(150);
+      w.win.webContents.insertText(text); await wait(320);
+      const r = await w.js("(()=>{const h=document.querySelector('#portal-entry [data-command-palette]'),opts=[...h.querySelectorAll('[role=option]')];return {open:!h.hidden,labels:opts.map(o=>(o.querySelector('.cmdk-l')||{}).textContent||''),sections:[...new Set(opts.map(o=>(o.querySelector('.cmdk-s')||{}).textContent||''))]};})()");
+      await key(w, 'Escape'); await wait(260); await settle(w);
+      return r;
+    };
+    const FIND = [['점검실', '오늘'], ['일감', '오늘'], ['사무실', '오늘'], ['내 AI 세팅', '내 가게'], ['디자인실', '내 가게'], ['정본', '내 가게 정보'], ['사업계획서', 'AI 심사'], ['가게 숏폼', '가게 숏폼'], ['사업 점검', '사업 점검']];
+    const found = []; for (const [text, want] of FIND) { const r = await find(text); found.push([text, want, r.labels[0] || '', r.open]); }
+    check('places the palette finds the new places under the old names', found.every(([, want, got, o]) => o && got === want), { found });
+    await combo(w, 'K', ['control']); await wait(250); await capture(w, 'today-palette-1440'); await key(w, 'Escape'); await wait(200);
+    w.win.destroy();
+  }
 
-    // 다시 점검: 오른쪽 머리의 작은 단추로 다시 돌고 끝난다
-    const a0 = await look(w);
-    const ap = await press(w, AGAIN);
-    const a1 = await poll(() => look(w), v => v.phase === 'running', { timeout: 4000, every: 60, hold: 0 });
-    const a2 = await doneLook(w);
-    check('today 다시 점검 in the right head runs again and finishes', ap && a1.phase === 'running' && a2.phase === 'done',
-      { ap, before: { palette: a0.palette, again: a0.again, focus: a0.focus }, a1: a1.phase, a2: a2.phase });
-
-    // 길어진 오늘을 내려도 위끝이 가려지지 않는다: 옛 콕핏의 위끝 가림(투명 76px)을 걸지 않는다(Fable 최종 검수 F1).
-    // 960×680에서 내리고, 그 크기에서 넘치지 않으면 한 단으로 접히는 390×844에서 내린다
-    const ROOM_JS = `document.querySelector(${JSON.stringify(TD)}).closest('.room')`;
-    let smW = 960;
-    await resize(w, 960, 680); await settle(w);
-    if (!(await w.js(`(()=>{const r=${ROOM_JS};return r.scrollHeight-r.clientHeight>40;})()`))) { smW = 390; await resize(w, 390, 844); await settle(w); }
-    await w.js(`(()=>{const r=${ROOM_JS};r.scrollTop=Math.min(120,r.scrollHeight-r.clientHeight);return true;})()`);
-    // 숨은 창은 1초에 한 번만 그려 스크롤 사건이 늦게 온다. 방에 「scrolled」 표시가 붙기를 기다린 뒤 가림을 잰다
-    const sm = await poll(() => w.js(`(()=>{const room=${ROOM_JS},cs=getComputedStyle(room),none=v=>!v||v==='none';
-      return {size:${JSON.stringify(String(smW))},scrollTop:Math.round(room.scrollTop),scrolled:room.classList.contains('scrolled'),mask:cs.maskImage||'',webkit:cs.webkitMaskImage||'',clear:none(cs.maskImage)&&none(cs.webkitMaskImage)};})()`),
-      v => v.scrolled, { timeout: 4000, every: 100, hold: 0 });
-    await settle(w);
-    check('today scrolling a long 오늘 keeps its top lines in full view (no old cockpit fade over them)', sm.scrollTop > 4 && sm.scrolled && sm.clear, sm);
-    if (!PROBE) await capture(w, `today-done-many-scrolled-${smW}`);
-    await w.js(`(()=>{document.querySelector(${JSON.stringify(TD)}).closest('.room').scrollTop=0;return true;})()`);
-    await resize(w, 1440, 940); await settle(w);
-
-    // 라이트 테마에서 1순위 「일감 보기」로 일감 카드(로비 todo)를 열어도 「더 보기」 테두리가 밝은 바탕 위에 어둡게 선다(Fable 최종 검수 F4)
+  /* ── 5-2. 안쪽 방의 시작 자리: 머리(또는 작은 탭 줄) 바로 아래에서 시작하고 그 아래에서만 스크롤한다. 알림과 커뮤니티가 서면 뒤 방의 것은 아무것도 보이지 않는다 ── */
+  if (part('rooms')) {
+    const sample = JSON.parse(require('node:fs').readFileSync(require('node:path').join(__dirname, '..', 'tests', 'fixtures', 'sns-health-summary-v1.json'), 'utf8'));
+    sample['만든때'] = iso(H); sample['숫자'] = { 게시: iso(2 * H), 팔로워: ymd(-1) };
+    const { w, ok } = await enter({ ...DAYS.usual.config, health: { ok: true, available: true, summary: sample } }, { shortform: true, community: true, calm: true });
+    await w.js('window.__orbFixture.setPc(' + JSON.stringify(pc(false)) + ')');
+    await poll(() => look(w), x => x.today && x.rows.length > 0, { timeout: 15000, every: 120, hold: 500 });
     const was = await themeOf(w);
-    await theme(w, 'day'); await wait(300); await settle(w);
-    const tp = await press(w, `${TD} [data-td-pick]`);
-    const lobbyOf = () => w.js(`(()=>{const st=document.querySelector('#portal-entry .orb-stage'),b=document.querySelector(${JSON.stringify(MORE_BTN)});
-      return {lobby:st.dataset.lobby||'',theme:st.dataset.lobbyTheme||'',shadow:b?getComputedStyle(b).boxShadow:'',shown:!!b&&b.getClientRects().length>0&&getComputedStyle(b).visibility!=='hidden'};})()`);
-    const tl = await poll(lobbyOf, v => v.lobby === 'todo', { timeout: 4000 });
-    await settle(w);
-    check('today in the light theme the 일감 card (todo lobby) keeps a dark 더 보기 outline on its light ground',
-      tp && tl.lobby === 'todo' && tl.theme !== 'dark' && tl.shown && /rgba\(10, 10, 10, 0\.3\)/.test(tl.shadow), tl);
-    if (!PROBE) await capture(w, 'today-todo-card-light-1440');
-    await theme(w, was); await wait(200);
+    // 위끝은 작은 탭 줄(없으면 머리 선)의 아래끝, 첫 글은 그 아래 처음 보이는 글의 위끝이다. 스크롤하는 칸이 그 위로 올라가 있으면 글이 머리 글과 겹친다
+    const START = `(()=>{const q=s=>document.querySelector('#portal-entry '+s),shown=e=>{if(!e||e.closest('[hidden],[inert]')||!e.getClientRects().length)return false;const s=getComputedStyle(e);if(s.visibility==='hidden')return false;for(let a=e;a&&a.id!=='portal-entry';a=a.parentElement)if(Number(getComputedStyle(a).opacity)===0)return false;return true;};
+      const bar=q('[data-office-subnav]'),line=q('.place-line'),edge=Math.round((shown(bar)?bar:line).getBoundingClientRect().bottom),head=q('.here'),app=q('[data-layer="app"]');
+      const mine=e=>!head.contains(e)&&!bar.contains(e)&&e!==line,text=e=>[...e.childNodes].some(n=>n.nodeType===3&&n.textContent.trim());
+      const els=[...app.querySelectorAll('*')].filter(e=>mine(e)&&shown(e)),words=els.filter(text).map(e=>({t:Math.round(e.getBoundingClientRect().top),h:e.getBoundingClientRect().height,w:e.getBoundingClientRect().width,say:e.textContent.trim().slice(0,24)})).filter(r=>r.h>4&&r.w>4).sort((a,b)=>a.t-b.t);
+      const scrollers=els.filter(e=>/(auto|scroll)/.test(getComputedStyle(e).overflowY)&&e.scrollHeight>e.clientHeight+1).map(e=>({who:e.dataset.room||e.className.toString().slice(0,30),top:Math.round(e.getBoundingClientRect().top)}));
+      const rooms=[...app.querySelectorAll(':scope > .room')].filter(shown).map(e=>e.dataset.room);
+      return {edge,bar:shown(bar),first:words[0]||null,gap:words[0]?words[0].t-edge:null,scrollers,rooms,W:innerWidth,H:innerHeight};})()`;
+    const starts = [];
+    const stand = async (name, { light = false } = {}) => {
+      for (const [W, Hh, quiet] of [...SIZES, [760, 680, true]]) {
+        await resize(w, W, Hh); await settle(w);
+        const s = await w.js(START);
+        starts.push([name, W, s.gap, s.first?.say || '', s.scrollers.filter(x => x.top < s.edge - 1).map(x => x.who)]);
+        if (quiet) continue;
+        await capture(w, `today-room-${name}-${W}`);
+        if (light && W === 1440) { await theme(w, 'day'); await wait(260); await settle(w); await capture(w, `today-room-${name}-${W}-light`); await theme(w, was); await wait(260); await settle(w); }
+      }
+      await resize(w, 1440, 940); await settle(w);
+    };
+    // 협업 흐름은 이 모형 화면에 자료가 없어 열리지 않는다. 그 방의 자리는 업무 흐름 판의 제 시험(workflow-board)이 본다
+    const INNER = [['pc', '내 PC 진단'], ['backup', '업무 백업'], ['subs', '구독과 정산'], ['health', 'SNS 상태'], ['office', 'AI 직원']], went = [];
+    const viaPalette = async label => {
+      await combo(w, 'K', ['control']); await wait(150);
+      w.win.webContents.insertText(label); await wait(320);
+      const top = await w.js("(document.querySelector('#portal-entry [data-command-palette] [role=option] .cmdk-l')||{}).textContent||''");
+      await key(w, top === label ? 'Return' : 'Escape'); await wait(700);
+      return top === label;
+    };
+    for (const [key_, label] of INNER) { const g = await viaPalette(label); went.push([key_, g, (await look(w)).prog]); if (g) await stand(key_, { light: key_ === 'subs' }); }
+    check('places every inner room opens from the palette', ok && went.every(([k, g, p]) => g && (p === k || k === 'pc')), { went });
+    // 곁방과 알림, 커뮤니티는 더 보기에서 연다
+    for (const k of ['settings', 'account', 'inbox', 'community']) {
+      await press(w, PLACE('more'));
+      const list = (await poll(() => look(w), v => Array.isArray(v.more), { timeout: 4000 })).more || [];
+      if (!list.includes(k)) continue;
+      await press(w, MORE(k)); await wait(500);
+      await stand(k, { light: true });
+      await key(w, 'Escape'); await wait(400);
+    }
+    check('places every inner room starts right under the head, without an empty band and without touching it', starts.length >= 24 && starts.every(([, , gap]) => gap !== null && gap >= 6 && gap <= 64), { off: starts.filter(([, , gap]) => gap === null || gap < 6 || gap > 64), all: starts.map(([n, W, gap]) => `${n} ${W} ${gap}`) });
+    check('places no inner room scrolls up behind the head', starts.every(s => s[4].length === 0), { off: starts.filter(s => s[4].length) });
+    // 방을 연 채 알림이나 커뮤니티를 열면 뒤 방의 줄(작은 탭, AI 도구 연결 상태)도 함께 숨는다
+    const behind = [];
+    for (const [k, label] of [['inbox', '알림'], ['community', '커뮤니티']]) {
+      await viaPalette('구독과 정산');
+      const g = await viaPalette(label);
+      for (const [W, Hh] of SIZES) {
+        await resize(w, W, Hh); await settle(w);
+        behind.push([k, W, g, await w.js(`(()=>{const own=document.querySelector('#portal-entry [data-room="solio-${k}"]'),head=document.querySelector('#portal-entry .here'),app=document.querySelector('#portal-entry [data-layer="app"]');
+          return [...app.querySelectorAll('*')].filter(e=>!own.contains(e)&&!head.contains(e)&&[...e.childNodes].some(n=>n.nodeType===3&&n.textContent.trim())&&e.getClientRects().length&&getComputedStyle(e).visibility!=='hidden'&&e.getBoundingClientRect().width>4&&e.getBoundingClientRect().height>4).map(e=>e.textContent.trim().slice(0,30));})()`)]);
+      }
+      await resize(w, 1440, 940); await settle(w);
+      await capture(w, `today-room-${k}-over-subs-1440`);
+      await key(w, 'Escape'); await wait(400);
+    }
+    check('places nothing of the room behind shows while 알림 or 커뮤니티 stands over it', behind.every(([, , g, left]) => g && left.length === 0), { off: behind.filter(([, , g, left]) => !g || left.length) });
     w.win.destroy();
   }
 
-  /* ── 2. 챙길 것 하나 ── */
-  {
-    const { w, ok, state } = await enter(ACCOUNTS.one.config);
-    await w.js('window.__orbFixture.setPc(' + JSON.stringify(ACCOUNTS.one.pc) + ')');
-    await wait(300);
-    const { pressed, d } = await sweep(w);
-    // 처음 한 번 카드(메뉴 정리 2단계 4-2절)는 경고 뒤에 따로 선다. 경고 카드만 센다
-    check('today an account with one thing to look after gets one 1순위 item and no 「그 밖에」 line', ok && pressed && d.phase === 'done' && d.picks.filter(k => !d.setups.includes(k)).length === 1 && !d.pickMore, { state, d });
-    await shots(w, 'done-one');
-    w.win.destroy();
-  }
-
-  /* ── 3. 챙길 것 없음 ── */
-  {
-    const { w, ok, state } = await enter(ACCOUNTS.zero.config);
-    await w.js('window.__orbFixture.setPc(' + JSON.stringify(ACCOUNTS.zero.pc) + ')');
-    await wait(300);
-    const { pressed, d } = await sweep(w);
-    check('today an account with nothing to look after says so and shows no 직접 챙길 것 (처음 한 번 카드만 그 아래 한 줄과 함께 설 수 있다)',
-      ok && pressed && d.phase === 'done' && d.picks.filter(k => !d.setups.includes(k)).length === 0 && /챙길 것(이|은) 없습니다\.$/.test(d.say[1] || '')
-      && (!d.setups.length || d.sub.startsWith('처음 한 번 해 두면 되는 것이 있습니다.')), { state, d });
-    await shots(w, 'done-zero');
-    w.win.destroy();
-  }
-
-  /* ── 4. 커뮤니티: 더 보기에서 열고, Esc로 닫으면 초점이 문서 몸통으로 빠지지 않고 「더 보기」로 돌아온다(Fable 최종 검수 F3) ── */
-  {
-    const { w, ok, state } = await enter(ACCOUNTS.zero.config, { community: true });
-    const cOpen = () => w.js("(()=>'community' in document.querySelector('#portal-entry .orb-stage').dataset)()");
-    const mp = await press(w, MORE_BTN);
-    const m1 = await poll(() => look(w), v => Array.isArray(v.more), { timeout: 3000 });
-    const cp = Array.isArray(m1.more) && m1.more.includes('community') ? await press(w, '#orb-more [data-orb-arg="community"]') : false;
-    let c1 = false; for (let i = 0; i < 40 && !c1; i++) { c1 = await cOpen(); if (!c1) await wait(100); }
-    await settle(w);
-    await key(w, 'Escape'); await wait(400); await settle(w);
-    const c2 = await look(w);
-    check('today 커뮤니티 opens from 더 보기, and Esc closes it with the focus back on 더 보기 instead of the page',
-      ok && mp && cp && c1 && !(await cOpen()) && c2.today && c2.focus?.act === 'more' && c2.focus?.arg === 'toggle', { more: m1.more, cp, c1, today: c2.today, focus: c2.focus, state });
-    w.win.destroy();
-  }
-
-  /* ── 5. 처음 한 번과 그 자리 단추(메뉴 정리 2단계 4-1절, 4-2절): 자료 모으기가 꺼진 계정에서 「켜기」를 누르면 보내는 내용을 그 자리에 펼치고,
-        「이대로 켜기」로 켠 뒤 결과 한 줄을 남긴다. 정본이 빈 계정은 「정본 채우기」로 내 AI 세팅을 연다 ── */
-  {
+  /* ── 6. 자료 모으기 켜기와 「모은 자료」 구역: 보내는 내용을 그 자리에 펼친 뒤의 확인으로만 켠다 ── */
+  if (part('collect')) {
     const offEngines = ['contests', 'market-demand', 'competitors', 'oss'].map(feature => ({ feature, state: 'off', reason: 'OFF', lastDoneAt: null, nextAt: null, note: null }));
     const SENT = ['한 줄 소개', '업종', '핵심 고객', '상품', '차별점', '하는 일과 쓰는 도구', '경쟁사 이름과 주소'];
     const collectOff = { ok: true, on: false, consent: { needed: true, fields: SENT }, provider: { last: null, reason: null }, engines: offEngines };
-    const { w, ok, state } = await enter({ ...ACCOUNTS.zero.config, collect: collectOff });
-    await w.js('window.__orbFixture.setPc(' + JSON.stringify(ACCOUNTS.zero.pc) + ')');
-    await wait(300);
-    const { pressed, d } = await sweep(w);
-    check('today a collector that is off stands as a 처음 한 번 card on 사업 with 켜기 in place and the open button second',
-      ok && pressed && d.phase === 'done' && d.setups.includes('biz') && d.fixes.includes('biz:켜기') && /챙길 것(이|은) 없습니다\.$/.test(d.say[1] || ''), { state, d });
-    await shots(w, 'setup-collect');
-    // 켜기를 누르기 전부터 센다. 안내를 펼치기만 해서는 켜지 않는다(GPT 화면 검수 GI2)
-    const before = (await w.js('window.__orbFixture.calls()')).filter(c => c === 'collect-act:on').length;
-    const fp = await press(w, `${TD} [data-td-fix="biz"]`);
-    const c1 = await poll(() => look(w), v => !!v.consent, { timeout: 4000, every: 80, hold: 0 });
-    const confirmFocus = await w.js(`document.activeElement?.dataset?.tdFixConfirm||''`);
-    check('today pressing 켜기 opens what will be sent in place (all seven items, first time is not 「다시」) and puts the focus on 이대로 켜기',
-      fp && JSON.stringify(c1.consent?.items) === JSON.stringify(SENT) && c1.consent?.again === '' && c1.consent?.ok === '이대로 켜기' && confirmFocus === 'biz', { fp, consent: c1.consent, confirmFocus });
-    await shots(w, 'setup-consent');
-    const mid = (await w.js('window.__orbFixture.calls()')).filter(c => c === 'collect-act:on').length;
-    const cp = await press(w, `${TD} [data-td-fix-confirm="biz"]`);
-    const ON_NOTE = '자료 모으기를 켰습니다.';
-    const c2 = await poll(() => look(w), v => v.fixNotes.includes(ON_NOTE), { timeout: 5000, every: 80, hold: 0 });
-    const after = (await w.js('window.__orbFixture.calls()')).filter(c => c === 'collect-act:on').length;
-    check('today 이대로 켜기 turns the collector on once, folds the notice and leaves one result line',
-      cp && mid === before && after - before === 1 && !c2.consent && c2.fixNotes.includes(ON_NOTE) && !c2.fixes.includes('biz:켜기'), { cp, calls: after - before, beforeConfirm: mid - before, c2: { consent: c2.consent, fixes: c2.fixes, notes: c2.fixNotes, setups: c2.setups } });
-    await shots(w, 'setup-collect-on', { light: false });
-    // 모은 자료 구역(설계 3-8절)은 내 AI 세팅의 정본 방 아래에 선다. 켠 뒤에는 네 엔진 줄과 「끄기」가 선다
-    const sp = await press(w, `${TD} [data-td-spot="setup"]`);
-    // 앱 문서는 넘치지 않게 막혀 있고 구역은 안쪽 스크롤 칸에 들어 있어, 문서 너비만으로는 구역 안의 가로 넘침이 보이지 않는다.
-    // 구역 자신과 그 스크롤 칸의 넘침, 칸의 내용 오른쪽 끝을 넘는 하위 요소 수를 함께 잰다(카본 화면 검수 I1)
+    const { w, ok } = await enter({ ...DAYS.done.config, collect: collectOff });
+    await w.js('window.__orbFixture.setPc(' + JSON.stringify(pc(false)) + ')');
+    const c0 = await poll(() => look(w), v => v.rows.some(r => r.id === 'setup:collect'), { timeout: 12000 });
+    const before = (await callsOf(w, /^collect-act:on$/)).length;
+    const fixId = c0.detail?.btns.find(b => b.go)?.id;
+    const p1 = !!fixId && await press(w, C(fixId));
+    const c1 = await poll(() => look(w), v => !!v.detail?.consent, { timeout: 4000, every: 80, hold: 0 });
+    const okId = c1.detail?.btns.find(b => b.text === '이대로 켜기')?.id;
+    check('today 켜기 first opens what will be sent in place and does not turn anything on', ok && c0.sel === 'setup:collect' && p1 && SENT.every(s => c1.detail?.consent.includes(s)) && !!okId && c1.yellow.length === 1 && (await callsOf(w, /^collect-act:on$/)).length === before, { c0: c0.detail, c1: c1.detail });
+    await shots(w, 'collect-consent');
+    const p2 = !!okId && await press(w, C(okId));
+    const c2 = await poll(() => look(w), v => !v.rows.some(r => r.id === 'setup:collect'), { timeout: 5000 });
+    check('today 이대로 켜기 turns the collectors on once and the row leaves', p2 && (await callsOf(w, /^collect-act:on$/)).length === before + 1 && !c2.rows.some(r => r.id === 'setup:collect'), { rows: c2.rows, toast: c2.toast, calls: await callsOf(w, /^collect-act/) });
+
+    // 모은 자료 구역은 내 가게 정보 방 아래에 선다. 앱 문서는 넘치지 않게 막혀 있어, 구역 자신과 그 스크롤 칸의 넘침, 칸의 내용 오른쪽 끝을 넘는 하위 요소 수를 함께 잰다
+    const tp = await press(w, PLACE('setup'));
+    const SEC = '#portal-entry [data-collect]';
     const SPILL = `const spill=s=>{if(!s)return {selfOver:0,boxOver:0,out:0};let b=s.parentElement;
       while(b&&b!==document.body){const cs=getComputedStyle(b);if(/(auto|scroll|hidden)/.test(cs.overflowX+' '+cs.overflowY))break;b=b.parentElement;}
       b=b&&b!==document.body?b:document.documentElement;const r=b.getBoundingClientRect(),edge=r.left+b.clientLeft+b.clientWidth;
       const out=[...s.querySelectorAll('*')].filter(e=>e.getClientRects().length>0&&e.getBoundingClientRect().right>edge+1).length;
       return {selfOver:s.scrollWidth-s.clientWidth,boxOver:b.scrollWidth-b.clientWidth,out};};`;
-    const COL = () => w.js(`(()=>{${SPILL}const s=document.querySelector('#portal-entry [data-collect]'),vis=n=>!!n&&!n.hidden&&!n.closest('[hidden]')&&n.getClientRects().length>0;
+    const COL = () => w.js(`(()=>{${SPILL}const s=document.querySelector(${JSON.stringify(SEC)}),vis=n=>!!n&&!n.hidden&&!n.closest('[hidden]')&&n.getClientRects().length>0;
       return {shown:vis(s),on:s?.querySelector('.sdz-col-line')?.dataset.on||'',line:s?.querySelector('.sdz-col-line')?.textContent||'',rows:s?[...s.querySelectorAll('.sdz-col-row')].map(r=>r.dataset.feature):[],
         toggle:s?.querySelector('.sdz-col-top button')?.textContent||'',bad:/[·—]|Claude\\s*Code/.test(s?.textContent||''),scrollW:document.documentElement.scrollWidth,innerW:innerWidth,...spill(s)};})()`);
     const k1 = await poll(COL, v => v.shown && v.rows.length === 4, { timeout: 5000, every: 100, hold: 0 });
-    check('today after 켜기 the 모은 자료 section under 정본 shows the four collectors as on with 끄기 and no banned characters',
-      sp && k1.shown && k1.on === 'true' && JSON.stringify([...k1.rows].sort()) === JSON.stringify(['competitors', 'contests', 'market-demand', 'oss']) && k1.toggle === '끄기' && !k1.bad, { sp, k1 });
-    // 구역의 끄기, 다시 켜기, 나라 넣기를 실제로 누른다. 모형 본체는 계정 열쇠가 로그인한 계정과 다르면 거절하므로,
-    // 화면이 계정 열쇠 없이 보내면 여기서 「하지 못했습니다」나 「계정이 바뀌어」로 걸린다(Fable 화면 검수 F1, F5)
-    const SEC = '#portal-entry [data-collect]';
+    check('collect the 모은 자료 section under 내 가게 정보 shows the four collectors as on with 끄기 and no banned characters',
+      tp && k1.shown && k1.on === 'true' && JSON.stringify([...k1.rows].sort()) === JSON.stringify(['competitors', 'contests', 'market-demand', 'oss']) && k1.toggle === '끄기' && !k1.bad, { tp, k1 });
+    // 구역의 끄기, 다시 켜기, 나라 넣기를 실제로 누른다. 모형 본체는 계정 열쇠가 로그인한 계정과 다르면 거절하므로, 화면이 열쇠 없이 보내면 여기서 걸린다
     const SECV = () => w.js(`(()=>{const s=document.querySelector(${JSON.stringify(SEC)});return {note:s?.querySelector('.sdz-note')?.textContent||'',toggle:s?.querySelector('.sdz-col-top button')?.textContent||'',
       on:s?.querySelector('.sdz-col-line')?.dataset.on||'',consent:!!s?.querySelector('.sdz-col-consent'),picker:!!s?.querySelector('[data-field="collect-country"]')};})()`);
-    const actsNow = async () => (await w.js('window.__orbFixture.calls()')).filter(c => /^collect-act:/.test(c));
+    const actsNow = () => callsOf(w, /^collect-act:/);
     const NO_GOOD = /하지 못했습니다|계정이 바뀌어/;
     let n0 = (await actsNow()).length;
     const offP = await press(w, `${SEC} [data-act="collect-off"]`);
     const s1 = await poll(SECV, v => v.toggle === '켜기' && v.note.startsWith('껐습니다.'), { timeout: 5000, every: 80, hold: 0 });
     const a1 = (await actsNow()).slice(n0);
-    check('today the 모은 자료 section 끄기 sends the signed-in account key, turns the four collectors off and says so in one line',
+    check('collect 끄기 sends the signed-in account key, turns the four collectors off and says so in one line',
       offP && s1.toggle === '켜기' && s1.on === 'false' && JSON.stringify(a1) === JSON.stringify(['collect-act:off']) && !NO_GOOD.test(s1.note), { offP, s1, a1 });
     n0 = (await actsNow()).length;
     const onP = await press(w, `${SEC} [data-act="collect-on"]`);
@@ -446,9 +623,9 @@ module.exports = async ({ open, boot, until, wait, capture, check, key, signedIn
     const okP = s2.consent && await press(w, `${SEC} [data-act="collect-confirm"]`);
     const s3 = await poll(SECV, v => v.toggle === '끄기' && v.note.startsWith('켰습니다.'), { timeout: 5000, every: 80, hold: 0 });
     const a2 = (await actsNow()).slice(n0);
-    check('today the 모은 자료 section 켜기 opens what will be sent and 이대로 켜기 turns it back on with the same account key',
+    check('collect 켜기 opens what will be sent and 이대로 켜기 turns it back on with the same account key',
       onP && s2.consent && okP && s3.toggle === '끄기' && s3.on === 'true' && !s3.consent && JSON.stringify(a2) === JSON.stringify(['collect-act:on']) && !NO_GOOD.test(s3.note), { onP, s2, okP, s3, a2 });
-    // 시장 수요가 나라를 기다리는 판을 세우고 나라를 넣는다. 고르기만으로는 넣지 않는다(GPT 화면 검수 GD2)
+    // 시장 수요가 나라를 기다리는 판을 세우고 나라를 넣는다. 고르기만으로는 넣지 않는다
     await w.js(`(()=>{const c=window.__orbFixture.collect();window.__orbFixture.setCollect({...c,country:null,engines:c.engines.map(e=>e.feature==='market-demand'?{...e,state:'blocked',reason:'NO_COUNTRY'}:e)});})()`);
     const s4 = await poll(SECV, v => v.picker, { timeout: 5000, every: 80, hold: 0 });
     n0 = (await actsNow()).length;
@@ -458,72 +635,105 @@ module.exports = async ({ open, boot, until, wait, capture, check, key, signedIn
     const saveP = await press(w, `${SEC} [data-act="collect-country-save"]`);
     const s5 = await poll(SECV, v => !v.picker && v.note.startsWith('나라를 넣었습니다.'), { timeout: 5000, every: 80, hold: 0 });
     const a3 = (await actsNow()).slice(n0);
-    check('today the 모은 자료 section puts the picked country in only on 넣기, with the account key, and the market row stops waiting for a country',
+    check('collect the picked country goes in only on 넣기, with the account key, and the market row stops waiting for a country',
       s4.picker && pickOnly.length === 0 && saveP && !s5.picker && JSON.stringify(a3) === JSON.stringify(['collect-act:country']) && !NO_GOOD.test(s5.note), { s4, pickOnly, saveP, s5, a3 });
     const wide = [];
-    for (const [W, H] of SIZES) {
-      await resize(w, W, H); await settle(w);
-      await scrollTo(w, '#portal-entry [data-collect]', 24); await wait(250);
+    for (const [W, Hh] of SIZES) {
+      await resize(w, W, Hh); await settle(w);
+      await scrollTo(w, SEC, 24); await wait(250);
       const k = await COL(); wide.push([W, k.scrollW, k.innerW, k.selfOver, k.boxOver, k.out]);
-      if (!PROBE) await capture(w, `today-collect-section-${W}`);
+      await capture(w, `today-collect-section-${W}`);
     }
-    check('today the 모은 자료 section has no sideways overflow at 1440, 960 and 390 (page, section, its scroll box and no child past the box edge)',
+    check('collect the 모은 자료 section has no sideways overflow at 1440, 960 and 390 (page, section, its scroll box and no child past the box edge)',
       wide.every(([, s, i, self, box, out]) => s <= i && self <= 0 && box <= 0 && out === 0), { wide });
-    await resize(w, 1440, 940); await settle(w);
-    w.win.destroy();
-  }
-  {
-    const { w, ok, state } = await enter({ ...ACCOUNTS.zero.config, canonEmpty: true });
-    await w.js('window.__orbFixture.setPc(' + JSON.stringify(ACCOUNTS.zero.pc) + ')');
-    await wait(300);
-    const { pressed, d } = await sweep(w);
-    const label = await w.js(`document.querySelector(${JSON.stringify(TD)}+' [data-td-pick="biz"]')?.textContent||''`);
-    check('today an empty 정본 stands as a 처음 한 번 card with 정본 채우기', ok && pressed && d.setups.includes('biz') && label === '정본 채우기', { state, d, label });
-    await shots(w, 'setup-canon', { light: false });
-    const gp = await press(w, `${TD} [data-td-pick="biz"]`);
-    const g1 = await poll(() => look(w), v => v.prog === 'design-canon', { timeout: 4000 });
-    check('today 정본 채우기 opens 내 AI 세팅 on the 정본 room', gp && g1.prog === 'design-canon', { gp, prog: g1.prog, heading: g1.heading });
     w.win.destroy();
   }
 
-  /* ── 6. 매일 점검(메뉴 정리 2단계 2절): 정한 시각이 지났고 오늘 몫이 아직이면 누르지 않아도 첫 읽기가 답한 뒤 저절로 돌고 읽기만 한다.
-        끝나면 왼쪽 한 줄이 저절로 점검한 시각을 말하고, 오른쪽 머리 아래 줄은 마지막 점검을 되풀이하지 않는다 ── */
-  {
-    const { w, entered, state } = await enter(ACCOUNTS.one.config, { sched: 'due' });
-    const s1 = await poll(() => look(w), v => v.phase === 'running' || v.phase === 'done', { timeout: 20000, every: 100, hold: 0 });
-    const d = await doneLook(w);
-    const line = await w.js(`document.querySelector(${JSON.stringify(TD + ' .td-sched-t')})?.textContent||''`);
+  /* ── 7. 매일 점검: 정한 시각이 지났고 오늘 몫이 아직이면 누르지 않아도 첫 읽기가 답한 뒤 저절로 돌고 읽기만 한다 ── */
+  if (part('auto')) {
+    const { w, ok, state } = await enter(DAYS.done.config, { sched: 'due' });
+    const s1 = await poll(() => look(w), v => v.phase === 'running', { timeout: 20000, every: 100, hold: 0 });
+    const d = await idle(w);
     const saved = await w.js(`(()=>{try{return JSON.parse(localStorage.getItem(${JSON.stringify(TODAY_KEY)}));}catch{return null;}})()`);
     const calls = await w.js('window.__orbFixture.calls()');
-    check('today the daily check runs by itself after the set time without a press, reads only, and says when it ran (the head line does not repeat it)',
-      entered && (s1.phase === 'running' || s1.phase === 'done') && d.phase === 'done' && /^오늘 (오전|오후) \d{1,2}:\d{2}에 저절로 점검했습니다\.$/.test(line)
-      && !/^마지막 점검/.test(d.chief) && saved?.last?.auto === true && !calls.includes('backup-oneclick') && !calls.includes('collect-act:nudge'),
-      { state, s1: s1.phase, d: { phase: d.phase, say: d.say, chief: d.chief, picks: d.picks }, line, last: saved?.last || null, backup: calls.filter(c => c.startsWith('backup')), nudge: calls.filter(c => c === 'collect-act:nudge').length });
-    await shots(w, 'done-auto');
-    // 설정 곁방의 「오늘 점검」 줄(설계 2절 화면): 더 보기 › 설정에서 펼치면 시각과 마지막 점검을 말하고, 안에 「매일 저절로 점검」과 「시각 바꾸기」가 있다
+    check('today the daily check runs by itself after the set time without a press, reads only, and the status bar says when it ran',
+      ok && s1.phase === 'running' && d.phase === 'idle' && /저절로 점검했습니다/.test(d.foot?.text || '') && saved?.last?.auto === true && !calls.includes('backup-oneclick') && !calls.includes('collect-act:nudge'),
+      { state, during: s1.foot, foot: d.foot, head: d.head, sub: d.sub, last: saved?.last || null, backup: calls.filter(c => c.startsWith('backup')) });
+    await shots(w, 'auto', { sizes: [[1440, 940]] });
+    // 상태줄의 「시각 바꾸기」는 설정의 「오늘 점검」 줄을 펼친 채 연다
     const ROW = '#portal-entry [data-room=settings] button.row[data-key="today"]';
-    const mp = await press(w, MORE_BTN);
-    await poll(() => look(w), v => Array.isArray(v.more), { timeout: 3000 });
-    const sp = await press(w, '#orb-more .ms-item[data-orb-arg="settings"]');
-    const r0 = await poll(() => w.js(`!!document.querySelector(${JSON.stringify(ROW)})`), v => v, { timeout: 4000 });
-    if (r0 && await w.js(`document.querySelector(${JSON.stringify(ROW)}).getAttribute('aria-expanded')!=='true'`)) await press(w, ROW);
-    // 이 줄과 펼친 내용(다음 줄 단추 앞까지의 형제)만 읽는다. 곁방의 다른 줄(구독, 토큰)은 이번 변경이 아니다
+    const tp = await press(w, C('time'));
     const row = await poll(() => w.js(`(()=>{const b=document.querySelector(${JSON.stringify(ROW)});let own='';
       for(let n=b?.nextElementSibling;n&&!n.matches('button.row');n=n.nextElementSibling)own+=' '+n.textContent;
       const all=(b?.textContent||'')+own;
-      return {text:b?.textContent||'',expanded:b?.getAttribute('aria-expanded')||'',room:own,bad:/[·—]|Claude\\s*Code/.test(all)};})()`), v => v.expanded === 'true', { timeout: 3000 });
-    check('today the settings side room has a 오늘 점검 row naming the time and the last automatic check, with 매일 저절로 점검 and 시각 바꾸기 inside',
-      mp && sp && r0 && /오늘 점검/.test(row.text) && /매일 오전 12시/.test(row.text) && /마지막 점검 오늘/.test(row.text) && /매일 저절로 점검/.test(row.room) && /시각 바꾸기/.test(row.room) && !row.bad,
-      { mp, sp, r0, text: row.text, expanded: row.expanded, bad: row.bad });
-    if (!PROBE) for (const [W, H] of [[1440, 940], [390, 844]]) {
-      await resize(w, W, H); await settle(w);
-      await scrollTo(w, ROW, 120); await wait(250);
-      await capture(w, `today-settings-row-${W}`);
-    }
-    await resize(w, 1440, 940); await settle(w);
+      return {text:b?.textContent||'',expanded:b?.getAttribute('aria-expanded')||'',room:own,bad:/[·—]|Claude\\s*Code/.test(all)};})()`), v => v.expanded === 'true', { timeout: 4000 });
+    const v1 = await look(w);
+    check('today 「시각 바꾸기」 opens the 오늘 점검 row of 설정 with the time, the last check, 매일 저절로 점검 and 시각 바꾸기 inside, and 더 보기 is the current place',
+      tp && row.expanded === 'true' && /매일 새벽 12시/.test(row.text) && /마지막 점검 오늘/.test(row.text) && /매일 저절로 점검/.test(row.room) && /시각 바꾸기/.test(row.room) && !row.bad && v1.places[2] === 'more*', { tp, row, places: v1.places });
+    for (const [W, Hh] of [[1440, 940], [390, 844]]) { await resize(w, W, Hh); await settle(w); await scrollTo(w, ROW, 120); await wait(250); await capture(w, `today-settings-row-${W}`); }
+    w.win.destroy();
+    // 예전 판의 9시 계정: 상태줄이 옮길지 한 번 묻고, 어느 폭에서도 글과 단추 둘이 잘리지 않는다. 옮기면 밤 11시로 적고 묻기가 사라진다
+    const q = await enter(DAYS.done.config, { sched: 'ask' });
+    await q.w.js('window.__orbFixture.setPc(' + JSON.stringify(pc(false)) + ')');
+    const q1 = await poll(() => look(q.w), v => v.today && v.foot?.btns.some(b => b.id === 'ask-move'), { timeout: 15000 });
+    await shots(q.w, 'ask', { light: false });
+    const qc = await footCuts(q.w), qp = await press(q.w, C('ask-move'));
+    const q2 = await poll(() => look(q.w), v => !v.foot?.btns.some(b => b.id === 'ask-move'), { timeout: 4000 });
+    const qs = await q.w.js(`(()=>{try{const s=JSON.parse(localStorage.getItem(${JSON.stringify(TODAY_KEY)}));return {v:s.v,time:s.time,picked:s.picked,ask:s.ask};}catch{return null;}})()`);
+    check('today a member who kept the old 9시 is asked once in the status bar, whole at every width, and 밤 11시로 옮기기 stores it',
+      q.ok && /밤 11시로 옮길까요/.test(q1.foot?.text || '') && q1.foot.btns.some(b => b.id === 'ask-keep') && whole(qc) && qp && /밤 11시/.test(q2.foot?.text || '') && qs?.time === '23:00' && qs.picked === true && qs.ask === false, { foot: q1.foot, qc, qp, after: q2.foot, qs });
+    q.w.win.destroy();
+  }
+
+  /* ── 8. 읽지 못한 곳이 있으면 다 끝났다고 말하지 않고 「다시 읽기」가 선다 ── */
+  if (part('fail')) {
+    const { w, ok } = await enter({ ...DAYS.done.config, opsFail: true });
+    await w.js('window.__orbFixture.setPc(' + JSON.stringify(pc(false)) + ')');
+    const f = await poll(() => look(w), v => v.today && /없습니다/.test(v.head[1]), { timeout: 20000 });
+    check('today a source that could not be read is named and 다시 읽기 stands in the status bar', ok && f.head.join(' ') === '오늘 보이는 일은 없습니다.' && /한 곳을 읽지 못해/.test(f.sub) && f.foot?.btns.some(b => b.id === 'reread'), { head: f.head, sub: f.sub, foot: f.foot, rows: f.rows });
+    await shots(w, 'fail', { sizes: [[1440, 940], [390, 844]], light: false });
+    const fc = await footCuts(w);
+    check('today the failed line and 다시 읽기 stay whole in the status bar at every width', whole(fc), fc);
+    await w.js('window.__orbFixture.configure({opsFail:false})');
+    const rp = await press(w, C('reread'));
+    const f2 = await poll(() => look(w), v => /다 끝났습니다/.test(v.head[1]), { timeout: 8000 });
+    check('today 다시 읽기 reads the failed place again and the day is done', rp && f2.head.join(' ') === '오늘 할 일은 다 끝났습니다.' && !f2.foot?.btns.some(b => b.id === 'reread'), { head: f2.head, sub: f2.sub, foot: f2.foot });
+    w.win.destroy();
+    // 구독을 읽지 못한 날은 그 구독을 다시 읽는 일이 한 줄로 선다(같은 말을 머리에서 되풀이하지 않는다)
+    const s = await enter({ ...DAYS.done.config, subsFail: 99 });
+    await s.w.js('window.__orbFixture.setPc(' + JSON.stringify(pc(false)) + ')');
+    const s1 = await poll(() => look(s.w), v => v.today && v.rows.some(r => r.id === 'check:ai'), { timeout: 20000 });
+    check('today subscriptions that could not be read become one row that reads them again', s.ok && s1.rows.length === 1 && s1.rows[0].title === 'AI 구독 사용량 다시 읽기' && s1.detail?.btns[0]?.go, { head: s1.head, sub: s1.sub, rows: s1.rows, detail: s1.detail });
+    await shots(s.w, 'fail-subs', { sizes: [[1440, 940]], light: false });
+    s.w.win.destroy();
+  }
+
+  /* ── 9. 앱을 다시 켠 아침: 본체는 점검 결과를 잊어도, 지난밤 점검이 찾은 경고는 목록에 남고 다 끝났다고 말하지 않는다 ── */
+  if (part('restart')) {
+    const config = { ...DAYS.done.config, inspect: 'warn' };
+    const { w, ok } = await enter(config);
+    const pcNow = 'window.__orbFixture.setPc(' + JSON.stringify(pc(false)) + ')';
+    await w.js(pcNow);
+    const v0 = await poll(() => look(w), x => x.today && !/모으는 중/.test(x.head[1]), { timeout: 15000, every: 120, hold: 500 });
+    const p = await press(w, C('sweep'));
+    const ran = await poll(() => look(w), v => v.phase === 'running', { timeout: 5000, every: 60, hold: 0 });
+    const d = await idle(w);
+    // 같은 저장소를 쓰는 새 화면을 연다. 모형 본체도 처음부터 다시 떠서 점검 결과가 비어 있다
+    await boot(w, config, { fold: true });
+    await w.js('window.__orbFixture.restore(' + JSON.stringify(signedIn('none')) + ')');
+    const again = await until(w, s => s.mode === 'app' && s.ui === 'app', { timeout: 12000 });
+    await w.js(pcNow);
+    const a = await poll(() => look(w), x => x.today && x.rows.length > 0 && !/모으는 중|지금까지/.test(x.head[1]), { timeout: 15000, every: 120, hold: 800 });
+    const key_ = v => v.rows.map(r => r.id + ' ' + r.title + ' ' + r.line);
+    const asked = (await w.js('window.__orbFixture.calls()')).filter(c => /^(pc-audit-run|inspect-run|site-run|backup-oneclick)/.test(c));
+    check('today after the app restarts the warnings the last check found still stand on the list and the day is not called done',
+      ok && p && ran.phase === 'running' && v0.rows.length === 0 && d.rows.length > 0 && again.ok && JSON.stringify(key_(a)) === JSON.stringify(key_(d)) && a.fine === d.fine && !/확인하지 못한/.test(a.fine) && a.head.join(' ') === d.head.join(' ') && asked.length === 0,
+      { before: v0.rows, ran: { head: d.head, rows: key_(d), fine: d.fine }, after: { head: a.head, rows: key_(a), fine: a.fine, foot: a.foot }, asked });
+    await shots(w, 'restart', { sizes: [[1440, 940]], light: false });
     w.win.destroy();
   }
 
   check('today no console error and no outside request during the 오늘 flow', consoleErrors.length === errs0 && blockedRequests.length === blocked0,
     { consoleErrors: consoleErrors.slice(errs0), blocked: blockedRequests.slice(blocked0) });
 };
+module.exports.kit = { ROOT, C, settle, look };

@@ -1,6 +1,6 @@
-// 솔리오 「오늘」의 그 자리에서 끝내는 단추와 처음 한 번 설정(docs/SHIFT/솔리오_메뉴정리_2단계_구현설계_20261214.md 4-1절, 4-2절, 7절).
-// 허브가 처음 설정과 다시 할 수 있음을 줄에 붙이는지, 오늘 장면이 경고 뒤에 처음 설정을 세고 한 줄을 두 번 세지 않는지,
-// 화면이 단추와 켜기 안내를 그리고 누름을 넘기는지, 컨트롤러가 다리가 있을 때만 단추를 세우고 누르면 그 일을 하는지 본다. 자료는 모두 합성이다.
+// 솔리오 「오늘」의 그 자리에서 끝내는 단추와 처음 할 일(docs/SHIFT/솔리오_메뉴정리_2단계_구현설계_20261214.md 4-1절, 4-2절, 7절).
+// 허브가 처음 설정과 다시 할 수 있음을 줄에 붙이는지, 옛 오늘 장면과 화면(한 목록 판 2에서 걷는다)이 그 단추를 그리는지,
+// 컨트롤러가 다리가 있을 때만 오늘 목록(docs/SHIFT/솔리오_오늘_한목록_구현설계_20261215.md)에 줄을 세우고 그 자리에서 끝내는지 본다. 자료는 모두 합성이다.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { buildTodayOneclick, TODAY_SETUP_RANK, TODAY_SETUP_LINE } from '../renderer/solio-today-oneclick.mjs';
@@ -21,7 +21,7 @@ const rowOf = (cockpit, key) => cockpit.rows.find(r => r.key === key);
 
 /* ── 허브: 줄에 붙는 처음 설정과 다시 할 수 있음 ── */
 
-test('허브: 사업 줄의 처음 설정은 정본 비어 있음, 자료 모으기 꺼짐, 나라 없음, 조사 전 차례로 하나만 붙는다(4-2절)', () => {
+test('허브: 사업 줄의 처음 설정은 내 가게 정보 비어 있음, 자료 모으기 꺼짐, 나라 없음, 조사 전 차례로 하나만 붙는다(4-2절)', () => {
   const setup = extra => { const s = rowOf(officeOf(extra), 'biz').setup; return s ? [s.word, s.title, s.label, s.open, s.fixable ?? null] : null; };
   const off = collectSetup(collectSnap({ on: false }));
   // 본체 실제 꼴: 처음 켜는 계정도 consent.needed가 참이고 까닭은 OFF다. 「다시」는 CONSENT_CHANGED일 때만
@@ -30,21 +30,28 @@ test('허브: 사업 줄의 처음 설정은 정본 비어 있음, 자료 모으
   const again = collectSetup(collectSnap({ on: false, consent: { needed: true, fields: ['한 줄 소개'] }, engines: offRows('CONSENT_CHANGED') }));
   assert.deepEqual([fresh.off, fresh.needed, again.off, again.needed], [true, false, true, true]);
   const noCountry = collectSetup(collectSnap({ engines: [{ feature: 'market-demand', state: 'blocked', reason: 'NO_COUNTRY' }] }));
-  assert.deepEqual(setup({}), ['조사 전', '사업 조사 시작하기', '', { kind: 'room', key: 'bizplan' }, null]);
-  assert.deepEqual(setup({ canonEmpty: true }), ['정본 비어 있음', '사업계획서 정본 채우기', '정본 채우기', { kind: 'nav', target: 'design' }, null]);
-  assert.deepEqual(setup({ collect: off }), ['자료 모으기 꺼짐', '정본으로 자료 모으기', '모은 자료 보기', { kind: 'collect' }, 'collect-on']);
-  assert.deepEqual(setup({ collect: fresh }), ['자료 모으기 꺼짐', '정본으로 자료 모으기', '모은 자료 보기', { kind: 'collect' }, 'collect-on']);
-  assert.deepEqual(setup({ collect: again }), ['다시 켜야 함', '정본으로 자료 모으기', '모은 자료 보기', { kind: 'collect' }, 'collect-on']);
+  assert.deepEqual(setup({}), ['조사 전', '사업계획서 심사받기', '', { kind: 'room', key: 'bizplan' }, null]);
+  assert.deepEqual(setup({ canonEmpty: true }), ['내 가게 정보 비어 있음', '내 가게 정보 채우기', '내 가게 정보 채우기', { kind: 'nav', target: 'design' }, null]);
+  assert.deepEqual(setup({ collect: off }), ['자료 모으기 꺼짐', '자료 모으기 켜기', '모은 자료 보기', { kind: 'collect' }, 'collect-on']);
+  assert.deepEqual(setup({ collect: fresh }), ['자료 모으기 꺼짐', '자료 모으기 켜기', '모은 자료 보기', { kind: 'collect' }, 'collect-on']);
+  assert.deepEqual(setup({ collect: again }), ['다시 켜야 함', '자료 모으기 다시 켜기', '모은 자료 보기', { kind: 'collect' }, 'collect-on']);
   assert.deepEqual(setup({ collect: noCountry }), ['나라 고르기 전', '시장 수요를 볼 나라 고르기', '나라 고르기', { kind: 'collect' }, null]);
   // 한 줄에 여럿이 붙으면 위에 적은 차례로 하나만
-  assert.equal(setup({ canonEmpty: true, collect: off })[0], '정본 비어 있음');
+  assert.equal(setup({ canonEmpty: true, collect: off })[0], '내 가게 정보 비어 있음');
   assert.equal(setup({ collect: { ...off, noCountry: true } })[0], '자료 모으기 꺼짐');
+  // 심사하는 중이거나 받은 계획서가 확인을 기다리면 다시 올리라고 하지 않는다(그 확인은 처음 안내의 일감이 말한다)
+  const plan = over => ({ ok: true, consent: null, busy: null, pending: null, notice: null, view: null, ...over });
+  assert.equal(setup({ bizplan: plan() })[1], '사업계획서 심사받기');
+  assert.deepEqual([setup({ bizplan: plan({ pending: { plan: { name: 'plan.docx' } } }) }), setup({ bizplan: plan({ busy: { at: NOW } }) })], [null, null]);
+  assert.equal(rowOf(officeOf({ bizplan: plan({ busy: { at: NOW } }) }), 'biz').word, '심사 중');
   // 수집 판을 읽지 못했으면 수집의 처음 설정은 붙지 않는다
   assert.equal(collectSetup(null), null);
   assert.equal(collectSetup({ ok: false }), null);
   assert.equal(setup({ collect: null })[0], '조사 전');
   for (const extra of [{}, { canonEmpty: true }, { collect: off }, { collect: again }, { collect: noCountry }]) {
-    for (const s of strings(rowOf(officeOf(extra), 'biz').setup)) assert.doesNotMatch(s, BANNED, s);
+    const s = rowOf(officeOf(extra), 'biz').setup;
+    for (const x of strings(s)) assert.doesNotMatch(x, BANNED, x);
+    assert.ok(s.short && s.short.length <= 24, '목록의 둘째 줄에 설 짧은 글이 따로 있다: ' + s.short);
   }
 });
 
@@ -52,7 +59,7 @@ test('허브: 사이트 줄은 읽은 판에 주소가 없을 때만 「등록 �
   const site = probe => rowOf(officeOf({ siteProbe: probe }), 'site');
   const err = { id: 'a', url: 'https://a.example', result: { status: 'error', reason: 'TIMEOUT' } };
   assert.deepEqual(site({ ok: true, items: [] }).setup,
-    { word: '등록 전', title: '내 사이트 주소 등록', line: '자주 확인할 내 사이트 주소를 등록하면 살아 있는지 늘 확인합니다', open: { kind: 'room', key: 'visits' }, label: '주소 등록하기' });
+    { word: '등록 전', title: '내 사이트 주소 등록하기', short: '잘 열리는지 점검할 때마다 봅니다', line: '주소를 적어 두면 사이트가 잘 열리는지 점검할 때마다 확인합니다', open: { kind: 'room', key: 'visits' }, label: '주소 등록하기' });
   assert.equal(site(null).setup, undefined, '읽지 못한 판은 처음 설정이라 하지 않는다');
   assert.equal(site({ ok: true, running: true, items: [] }).setup, undefined);
   assert.equal(site({ ok: true, items: [err] }).fixable, 'recheck');
@@ -111,7 +118,7 @@ test('오늘: 경고 없이 처음 설정만 있으면 머리는 챙길 것이 �
   assert.deepEqual([sc.ok, sc.warn, sc.setup, sc.unsettled, sc.total], [7, 0, 1, 0, 8]);
   // 단추 글이 빈 처음 설정(조사 전)은 여는 곳의 이름이 단추 글이다
   const plain = scene(okRows(CK), [line('biz', 'idle', { setup: { word: '조사 전', title: '사업 조사 시작하기', line: '조사하면 모입니다', open: { kind: 'room', key: 'bizplan' }, label: '' } })]);
-  assert.equal(plain.picks[0].label, '사업계획서 열기');
+  assert.equal(plain.picks[0].label, 'AI 심사 열기');
 });
 
 test('허브와 오늘: 조사가 한 번 돌았어도 처음 한 번이 남았으면 사업 줄은 「최신」이 아니고 그 일을 말하며, 끝난 회차의 챙길 것에 처음 한 번으로 선다(카본 화면 검수 E1)', () => {
@@ -127,7 +134,7 @@ test('허브와 오늘: 조사가 한 번 돌았어도 처음 한 번이 남았�
   assert.deepEqual(biz({ collect: again }), ['idle', '다시 켜야 함', '다시 켜야 함']);
   assert.deepEqual(biz({ collect: noCountry }), ['idle', '나라 고르기 전', '나라 고르기 전']);
   assert.deepEqual(biz({ collect: collectSetup(collectSnap({ on: false })) }), ['idle', '자료 모으기 꺼짐', '자료 모으기 꺼짐']);
-  assert.deepEqual(biz({ canonEmpty: true, collect: again }), ['idle', '정본 비어 있음', '정본 비어 있음'], '여럿이면 정본부터');
+  assert.deepEqual(biz({ canonEmpty: true, collect: again }), ['idle', '내 가게 정보 비어 있음', '내 가게 정보 비어 있음'], '여럿이면 내 가게 정보부터');
   // 경고가 있으면 경고로만 선다(멈춘 부서 조사관 하나)
   const broken = [...ranSeat, { feature: 'oss', deptId: 'd1', snap: { ok: true, broken: true } }];
   assert.deepEqual(biz({ research: broken, collect: again }).slice(0, 2), ['warn', '확인 필요']);
@@ -306,7 +313,7 @@ const board = box => ({
 const BACKUP_SAFE = { ok: true, available: true, view: 'status', status: { state: 'safe', writer: true, folders: 3, spaceFree: 'on', lastBackupAt: new Date(T0 - 3600e3).toISOString() },
   space: { createdAt: new Date(T0 - 3600e3).toISOString(), drives: [{ letter: 'C', size: 512 * GB, free: 128 * GB }], groups: [] }, engine: { version: '1.4.0' }, feed: { version: '1.4.0' } };
 const WEEKLY = { id: 'c1', service: 'claude', source: 'auto', kind: 'weekly', email: 'qa@example.com', live: { readAt: T0 - 60000, weekly: { usedPercent: 28, resetsAt: T0 + 3 * D } } };
-/* box: 시험이 바꾸는 판. collect가 undefined면 수집 다리가 없는 판, canon이 undefined면 정본 다리가 없는 판이다 */
+/* box: 시험이 바꾸는 판. collect가 undefined면 수집 다리가 없는 판, canon이 undefined면 정본 다리가 없는 판이다. greeted면 처음 안내를 마친 계정이다 */
 async function enter(t, box) {
   const calls = [];
   const view = fakeView();
@@ -330,16 +337,18 @@ async function enter(t, box) {
     onInvite() {}, onCancelInvite() {}, onOpenSpace: dest => ({ ok: true, destination: dest }), onOpenLegacy() {}, onSignOut() {},
     pcAudit: { snapshot: async () => audit, run: async () => audit, onChanged: () => () => {} },
     solioBackup: { snapshot: async () => BACKUP_SAFE, oneClick: async () => ({ ok: true }), onChanged: () => () => {} },
-    subscriptions: { snapshot: async () => ({ ok: true, rows: [WEEKLY], check: { at: Date.now() } }), check: async () => ({ ok: true, rows: [WEEKLY], check: { at: Date.now() } }), onChanged: () => () => {} },
+    subscriptions: { snapshot: async () => ({ ok: true, rows: [WEEKLY], check: { at: Date.now() } }), check: async () => { if (box.subsDown) throw new Error('offline'); return { ok: true, rows: [WEEKLY], check: { at: Date.now() } }; }, onChanged: () => () => {} },
     oneclickInspect: { snapshot: async () => structuredClone(inspect), run: async () => ({ ok: true }), refreshOffice: async () => ({ ok: true, skipped: true, reason: 'NOT_ALLOWED' }), onChanged: () => () => {} },
     rooms: {
       updates: { status: async () => ({ state: 'current', currentVersion: '0.6.2' }), check: async () => ({ state: 'current', currentVersion: '0.6.2' }), download: async () => ({ ok: true }), install: async () => ({ ok: true }) },
       pcProfile: { snapshot: async () => ({ ok: true, profile: null }), again: async () => ({ ok: true, profile: null }), seen: async () => ({ ok: true }), openStorage: async () => ({ ok: true }) },
     },
     office,
-    ...(box.canon !== undefined ? { solioCanon: { snapshot: async () => structuredClone(box.canon), onChanged: () => () => {} } } : {}),
+    ...(box.canon !== undefined ? { solioCanon: { snapshot: async () => structuredClone(box.canon), save: async p => { (box.saved ||= []).push(structuredClone(p)); return box.save ? box.save(p) : { ok: true }; }, onChanged: () => () => {} } } : {}),
   };
-  const env = { storage: memoryStorage(), setTimeout: (fn, ms) => { const id = setTimeout(fn, ms > 5000 ? 60000 : 0); ids.push(id); return id; }, clearTimeout: id => clearTimeout(id), setInterval: () => 0, clearInterval: () => {} };
+  const storage = memoryStorage();
+  if (box.greeted) storage.setItem('synk.solio.firstrun.' + ACCOUNT, JSON.stringify({ v: 1, at: T0 - 10 * D, plan: 'skip', team: null, backup: null }));
+  const env = { storage, setTimeout: (fn, ms) => { const id = setTimeout(fn, ms > 5000 ? 60000 : 0); ids.push(id); return id; }, clearTimeout: id => clearTimeout(id), setInterval: () => 0, clearInterval: () => {} };
   const face = createOrbFaceController({ view, options: opts, env });
   t.after(() => face.dispose());
   await settle();
@@ -347,100 +356,143 @@ async function enter(t, box) {
   await settle(30);
   return { face, view, calls, box, room: () => view.last().room };
 }
-async function swept(h) {
-  assert.equal(h.face.handle('oneclick-sweep'), true);
-  return until(() => { const r = h.room(); return r?.today?.phase === 'done' && r.cockpit?.phase !== 'running' && r.officeCockpit?.phase !== 'running' ? r.today : null; }, '오늘 회차가 끝나지 않았습니다', 900);
+/* 오늘 목록(한 목록 설계 3절). 누름은 모두 지금 장면의 단추 열쇠 하나로 간다 */
+const list = h => h.room().today;
+const press = (h, id) => h.face.handle('today-list', { act: 'c', id });
+const rowsOf = h => Object.values(list(h).bands).flatMap(b => b.rows);
+const rowIn = (h, id) => rowsOf(h).find(r => r.id === id) || null;
+const actsOf = h => list(h).detail.acts.map(a => [a.label, a.kind, a.go]);
+const pass = ms => new Promise(resolve => setTimeout(resolve, ms));
+/* 그 줄이 설 때까지 기다려 고르고 자세히를 준다 */
+async function choose(h, id) {
+  await until(() => rowIn(h, id), `${id} 줄이 서지 않았습니다`);
+  assert.equal(press(h, 'row:' + id), true);
+  assert.equal(list(h).detail.id, id);
+  return list(h).detail;
 }
-const pickOf = (h, key) => (h.room()?.today?.picks || []).find(p => p.key === key) || null;
+/* 점검을 누르고 두 회차가 모두 끝날 때까지 기다린다 */
+async function swept(h) {
+  const from = h.view.scenes.length;
+  assert.equal(h.face.handle('oneclick-sweep'), true);
+  await until(() => h.view.scenes.slice(from).some(s => s.room?.today?.phase === 'running'), '점검이 시작되지 않았습니다');
+  return until(() => { const r = h.room(); return r?.today?.phase === 'idle' && r.cockpit?.phase !== 'running' && r.officeCockpit?.phase !== 'running' ? r.today : null; }, '오늘 회차가 끝나지 않았습니다', 900);
+}
 
-test('컨트롤러: 자료 모으기가 꺼져 있으면 사업 카드에 「켜기」가 서고, 누르면 보내는 내용을 펼치며 「이대로 켜기」로만 켠다', async t => {
+test('컨트롤러: 자료 모으기가 꺼져 있으면 처음 할 일에 그 줄이 서고, 「켜기」는 보내는 내용을 펼치며 「이대로 켜기」로만 켠다. 켜면 줄이 빠지고 알림이 말한다', async t => {
   const h = await enter(t, { collect: collectSnap({ on: false }) });
-  await swept(h);
-  const p = await until(() => pickOf(h, 'biz'), '사업 카드가 서지 않았습니다');
-  assert.deepEqual([p.rank, p.word, p.fix?.id, p.fix?.label, p.fix?.consent], ['처음 한 번', '자료 모으기 꺼짐', 'collect-on', '켜기', null]);
-  // 안내를 펼치지 않은 확인과 닫기는 받지 않는다
+  const d = await choose(h, 'setup:collect');
+  assert.deepEqual([d.k, d.head, actsOf(h)], ['처음 할 일', '자료 모으기 켜기', [['켜기', 'do', true], ['모은 자료 보기', 'open', false], ['나중에 하기', 'skip', false]]]);
+  const consent = () => list(h).detail.acts.find(a => a.id === 'setup:collect:fix').consent;
+  // 안내를 펼치지 않은 확인과 닫기는 목록도 본체도 받지 않는다
+  assert.deepEqual([press(h, 'ok:setup:collect:fix'), press(h, 'no:setup:collect:fix')], [false, false]);
   assert.equal(h.face.handle('today-fix', { key: 'biz', id: 'collect-on', step: 'confirm' }), false);
-  assert.equal(h.face.handle('today-fix', { key: 'biz', id: 'collect-on', step: 'cancel' }), false);
-  assert.ok(!h.calls.includes(`collect.on:${ACCOUNT}`), '안내 없이 켜지 않는다');
-  assert.equal(h.face.handle('today-fix', { key: 'biz', id: 'collect-on' }), true);
+  assert.ok(!h.calls.some(c => c.startsWith('collect.on')), '안내 없이 켜지 않는다');
+  assert.equal(press(h, 'act:setup:collect:fix'), true);
   await settle(4);
-  assert.deepEqual(pickOf(h, 'biz').fix.consent?.list, ['한 줄 소개', '업종'], '보내는 내용을 모두 보인다');
-  assert.equal(h.face.handle('today-fix', { key: 'biz', id: 'collect-on', step: 'cancel' }), true);
+  assert.deepEqual([consent().points[0], consent().confirm, consent().cancel], ['보내는 내용: 한 줄 소개, 업종', '이대로 켜기', '닫기'], '보내는 내용을 모두 보인다');
+  assert.equal(press(h, 'act:setup:collect:fix'), false, '안내가 펼쳐진 동안 켜기 단추는 없다');
+  assert.equal(press(h, 'no:setup:collect:fix'), true);
   await settle(4);
-  assert.equal(pickOf(h, 'biz').fix.consent, null, '닫으면 접힌다');
-  assert.equal(h.face.handle('today-fix', { key: 'biz', id: 'collect-on' }), true);
+  assert.equal(consent(), null, '닫으면 접힌다');
+  assert.equal(press(h, 'act:setup:collect:fix'), true);
   await settle(4);
   assert.ok(!h.calls.some(c => c.startsWith('collect.on')), '펼치고 닫고 다시 펼치는 동안에는 켜기를 보내지 않는다(GPT 화면 검수 GH3)');
   // 가짜 수집 상태는 켜기 요청을 받았을 때만 켜진다. 시험이 미리 켜 두면 요청이 언제 나갔는지 가리지 못한다
   h.box.act = action => { if (action === 'on') h.box.collect = collectSnap({ on: true }); return { ok: true }; };
-  assert.equal(h.face.handle('today-fix', { key: 'biz', id: 'collect-on', step: 'confirm' }), true);
-  const done = await until(() => { const f = pickOf(h, 'biz')?.fix; return f?.note ? f : null; }, '켠 결과가 오지 않았습니다');
-  assert.deepEqual([done.note, done.fail, done.label], [COLLECT_TEXT.turnedOnToday, false, ''], '켠 뒤에는 단추 없이 무엇을 켰는지 말하는 결과 한 줄만 남는다');
+  assert.equal(press(h, 'ok:setup:collect:fix'), true);
+  assert.equal(rowIn(h, 'setup:collect').meta, '하는 중');
+  await until(() => list(h).toast, '켠 결과가 오지 않았습니다');
+  assert.deepEqual([list(h).toast, rowIn(h, 'setup:collect')], [{ text: COLLECT_TEXT.turnedOnToday, undo: false }, null], '줄은 빠지고 무엇을 켰는지 알림이 말한다');
   assert.equal(h.calls.filter(c => c === `collect.on:${ACCOUNT}`).length, 1);
-  assert.equal(pickOf(h, 'biz').word, '조사 전', '수집이 켜지면 처음 설정은 다음 것으로 넘어간다');
+  // 다른 곳에서 다시 껐으면 줄이 다시 서고, 지난 결과는 붙어 있지 않다
+  h.box.collect = collectSnap({ on: false });
+  assert.equal(h.face.handle('place', 'more'), true); await settle(4);
+  assert.equal(h.face.handle('place', 'oneclick'), true);
+  assert.equal(h.face.handle('today-list', { act: 'c', id: 'sweep' }), true);
+  await until(() => list(h).phase === 'idle' && rowIn(h, 'setup:collect'), '끈 뒤 줄이 다시 서지 않았습니다', 900);
+  press(h, 'row:setup:collect');
+  assert.equal(list(h).detail.note, '');
 });
 
-test('컨트롤러: 켜기가 계정이 바뀌어 거절되면 그 까닭과 「모은 자료 보기」가 남고, 엉뚱한 단추 누름은 받지 않는다', async t => {
+test('컨트롤러: 켜기가 계정이 바뀌어 거절되면 그 까닭이 자세히에 남고 다시 누를 수 있다. 엉뚱한 단추 누름은 받지 않는다', async t => {
   const h = await enter(t, { collect: collectSnap({ on: false }), act: () => ({ ok: false, code: 'AUTH_CHANGED' }) });
-  await swept(h);
-  await until(() => pickOf(h, 'biz')?.fix, '켜기 단추가 서지 않았습니다');
+  await choose(h, 'setup:collect');
   assert.equal(h.face.handle('today-fix', { key: 'biz', id: 'reread' }), false, '세우지 않은 단추는 받지 않는다');
   assert.equal(h.face.handle('today-fix', { key: 'todo', id: 'copy' }), false);
-  assert.equal(h.face.handle('today-fix', { key: 'biz', id: 'collect-on' }), true);
+  assert.equal(press(h, 'act:setup:collect:fix'), true);
   await settle(4);
-  assert.equal(h.face.handle('today-fix', { key: 'biz', id: 'collect-on', step: 'confirm' }), true);
-  const f = await until(() => { const x = pickOf(h, 'biz')?.fix; return x?.note ? x : null; }, '실패 결과가 오지 않았습니다');
-  assert.deepEqual([f.note, f.fail, f.failOpen, f.failLabel], [COLLECT_TEXT.accountChanged, true, { kind: 'collect' }, '모은 자료 보기']);
-  // 실패해도 켜기 단추는 다시 누를 수 있다
-  assert.equal(f.label, '켜기');
+  assert.equal(press(h, 'ok:setup:collect:fix'), true);
+  const d = await until(() => (list(h).detail?.note ? list(h).detail : null), '실패 결과가 오지 않았습니다');
+  assert.deepEqual([d.id, d.note, d.fail, list(h).toast], ['setup:collect', COLLECT_TEXT.accountChanged, true, null]);
+  assert.deepEqual(actsOf(h), [['켜기', 'do', true], ['모은 자료 보기', 'open', false], ['나중에 하기', 'skip', false]], '다시 켤 수 있고, 모은 자료로 가는 단추가 곁에 있다');
 });
 
-test('컨트롤러: 수집 다리가 없는 판에서는 수집의 처음 설정도 켜기 단추도 서지 않는다(7절)', async t => {
+test('컨트롤러: 수집 다리가 없는 판에서는 자료 모으기 줄이 서지 않고(7절), 사업계획서 심사는 처음 안내를 마친 뒤에만 선다', async t => {
+  const titles = h => rowsOf(h).map(r => r.title);
   const h = await enter(t, {});
-  await swept(h);
-  const p = await until(() => pickOf(h, 'biz'), '사업 카드가 서지 않았습니다');
-  assert.deepEqual([p.word, p.fix], ['조사 전', null]);
+  assert.deepEqual(titles(h), ['처음 안내 시작하기'], '처음 안내가 물을 일을 두 줄로 세우지 않는다');
   assert.equal(h.face.handle('today-fix', { key: 'biz', id: 'collect-on' }), false);
   assert.ok(!h.calls.some(c => c.startsWith('collect.')));
-  // 수집 판은 읽히는데 켜는 다리가 없는 판도 같다(켤 수 없는 「꺼짐」을 처음 설정으로 세우지 않는다)
-  const half = await enter(t, { collect: collectSnap({ on: false }), noAct: true });
-  await swept(half);
-  const q = await until(() => pickOf(half, 'biz'), '사업 카드가 서지 않았습니다');
-  assert.deepEqual([q.word, q.fix], ['조사 전', null]);
-});
-
-test('컨트롤러: 정본이 비어 있으면 사업 카드는 「정본 채우기」이고 누르면 내 AI 세팅을 연다. 채운 칸이 있으면 서지 않는다', async t => {
-  const h = await enter(t, { collect: collectSnap({ on: false }), canon: { ok: true, canon: {}, readiness: { percent: 0 }, bizplanAvailable: false } });
-  await swept(h);
-  const p = await until(() => { const x = pickOf(h, 'biz'); return x?.word === '정본 비어 있음' ? x : null; }, '정본 비어 있음이 서지 않았습니다: ' + JSON.stringify(pickOf(h, 'biz')));
-  assert.deepEqual([p.title, p.label, p.open, p.fix], ['사업계획서 정본 채우기', '정본 채우기', { kind: 'nav', target: 'design' }, null]);
-  assert.equal(h.room().prog, 'oneclick');
-  assert.equal(h.face.handle('today-run', p.open), true);
+  // 수집 판은 읽히는데 켜는 다리가 없는 판도 같다(켤 수 없는 「꺼짐」을 할 일로 세우지 않는다)
+  assert.deepEqual(titles(await enter(t, { collect: collectSnap({ on: false }), noAct: true })), ['처음 안내 시작하기']);
+  const done = await enter(t, { greeted: true });
+  assert.deepEqual(titles(done), ['사업계획서 심사받기']);
+  assert.deepEqual(actsOf(done), [['AI 심사 열기', 'open', true], ['나중에 하기', 'skip', false]]);
+  assert.equal(press(done, list(done).controls.find(c => c.go).id), true);
   await settle(8);
-  const r = h.room();
-  assert.deepEqual([r.prog, r.place?.place, r.design?.open], ['design-canon', 'setup', true], '내 AI 세팅의 정본 방이 열린다');
-  assert.equal(r.design?.focus, undefined, '모은 자료로 옮겨 달라는 표는 싣지 않는다');
-  const filled = await enter(t, { collect: collectSnap({ on: false }), canon: { ok: true, canon: { oneLiner: '도자기 구독' }, readiness: { percent: 20 }, bizplanAvailable: false } });
-  await swept(filled);
-  assert.equal((await until(() => pickOf(filled, 'biz'), '사업 카드가 서지 않았습니다')).word, '자료 모으기 꺼짐');
+  assert.deepEqual([done.room().prog, done.room().place], ['bizplan', { place: 'setup', room: 'bizplan' }]);
 });
 
-test('컨트롤러: 보낼 답장 초안이 있으면 일감 카드에 「초안 복사」가 서고, 누르면 그 초안을 복사해 결과 한 줄을 남긴다', async t => {
+test('컨트롤러: 내 가게 정보가 비어 있으면 네 칸을 그 자리에서 적어 저장하고, 본체가 받으면 줄이 빠진다. 채운 칸이 있으면 서지 않는다', async t => {
+  const empty = { ok: true, canon: { version: 2 }, expectedVersion: 2, sessionStamp: 's1', readiness: { percent: 0 }, bizplanAvailable: false };
+  const h = await enter(t, { collect: collectSnap({ on: false }), canon: empty });
+  const d = await choose(h, 'setup:canon');
+  assert.deepEqual([d.kind, d.head, d.fields.map(f => f.label)], ['form', '내 가게 정보 채우기', ['하는 일', '손님', '상품', '가격']]);
+  assert.equal(rowIn(h, 'setup:collect'), null, '자료 모으기는 내 가게 정보를 채운 다음 차례다');
+  assert.equal(press(h, 'act:setup:canon:save'), false, '한 칸도 적지 않았으면 저장하지 않는다');
+  assert.equal(h.face.handle('today-list', { act: 'field', key: 'oneLiner', value: '도자기 구독' }), true);
+  h.box.save = () => { h.box.canon = { ...empty, canon: { version: 3, identity: { oneLiner: '도자기 구독' } }, expectedVersion: 3, readiness: { percent: 20 } }; return { ok: true, canon: h.box.canon.canon }; };
+  assert.equal(press(h, 'act:setup:canon:save'), true);
+  assert.equal(rowIn(h, 'setup:canon').meta, '하는 중');
+  await until(() => list(h).toast, '저장한 결과가 오지 않았습니다');
+  assert.deepEqual(h.box.saved, [{ canon: { identity: { oneLiner: '도자기 구독' } }, expectedVersion: 2, sessionStamp: 's1' }], '고친 칸만, 읽을 때의 판과 도장으로 보낸다');
+  assert.deepEqual([list(h).toast.text, rowIn(h, 'setup:canon'), !!rowIn(h, 'setup:collect')], ['내 가게 정보를 저장했습니다.', null, true], '저장하면 빠지고 다음 할 일이 선다');
+  const filled = await enter(t, { collect: collectSnap({ on: false }), canon: { ...empty, canon: { version: 2, identity: { oneLiner: '도자기 구독' } }, readiness: { percent: 20 } } });
+  await until(() => rowIn(filled, 'setup:collect'), '자료 모으기 줄이 서지 않았습니다');
+  assert.equal(rowIn(filled, 'setup:canon'), null);
+});
+
+test('컨트롤러: 보낼 답장 초안은 문의 줄에서 복사하고 결과 한 줄이 남으며, 보냈어요로 끝내고 되돌릴 수 있다', async t => {
   const h = await enter(t, { tasks: [draftTask()] });
-  await swept(h);
-  const p = await until(() => pickOf(h, 'todo'), '일감 카드가 서지 않았습니다: ' + JSON.stringify(h.room()?.today?.picks));
-  assert.deepEqual([p.fix?.id, p.fix?.label], ['copy', '초안 복사']);
-  assert.equal(h.face.handle('today-fix', { key: 'todo', id: 'copy' }), true);
-  const f = await until(() => { const x = pickOf(h, 'todo')?.fix; return x?.note ? x : null; }, '복사 결과가 오지 않았습니다');
-  assert.deepEqual(h.view.copied, ['견적을 보내 드립니다.']);
-  assert.deepEqual([f.note, f.fail], ['복사했습니다. 메일에 붙여 넣어 보내 주세요.', false]);
-  // 복사하지 못하면 까닭 한 줄과 일감을 여는 단추가 남는다
+  const d = await choose(h, 'queue:replies');
+  assert.deepEqual([d.kind, d.asks.map(a => a.who), d.draft.text], ['reply', ['한가람님 견적 문의'], '견적을 보내 드립니다.']);
+  assert.deepEqual(actsOf(h), [['메일에 넣어 열기', 'open', true], ['초안 복사', 'copy', false], ['보냈어요', 'mark', false], ['AI 직원에서 보기', 'open', false]]);
+  const note = () => [list(h).detail.note, list(h).detail.fail];
+  assert.equal(press(h, 'act:queue:quote:q1:copy'), true);
+  await until(() => h.view.copied.length && !list(h).detail.acts.some(a => a.busy), '복사 결과가 오지 않았습니다');
+  assert.deepEqual([h.view.copied, ...note()], [['견적을 보내 드립니다.'], '복사했습니다. 메일에서 보낸 뒤 「보냈어요」를 눌러 주세요.', false]);
+  // 복사하지 못하면 까닭 한 줄이 남고, 그 초안이 있는 방을 여는 단추가 곁에 있다
   h.view.copyOk = false;
-  assert.equal(h.face.handle('today-fix', { key: 'todo', id: 'copy' }), true);
-  const g = await until(() => { const x = pickOf(h, 'todo')?.fix; return x?.fail ? x : null; }, '실패 결과가 오지 않았습니다');
-  assert.equal(g.note, '복사하지 못했습니다. 일감에서 초안을 열어 복사해 주세요.');
-  assert.deepEqual(g.failOpen, p.open, '실패하면 그 카드가 여는 곳을 연다');
-  // 새 오늘 회차를 시작하면 지난 결과는 지운다
+  assert.equal(press(h, 'act:queue:quote:q1:copy'), true);
+  await until(() => list(h).detail.fail, '실패 결과가 오지 않았습니다');
+  assert.deepEqual(note(), ['복사하지 못했습니다. AI 직원에서 답을 열어 복사해 주세요.', true]);
+  // 복사한 지 0.6초 안의 보냈어요는 받지 않는다. 이 시험의 타이머는 곧바로 불려 화면이 저절로 풀리지 않으니 줄을 다시 눌러 새로 그린다
+  assert.equal(press(h, 'act:queue:quote:q1:sent'), false);
+  await pass(700);
+  press(h, 'row:queue:replies');
+  assert.equal(press(h, 'act:queue:quote:q1:sent'), true);
+  assert.deepEqual([rowIn(h, 'queue:replies'), list(h).toast], [null, { text: '한가람님께 견적 답장을 보냈습니다.', undo: true }]);
+  assert.equal(press(h, 'undo'), true);
+  assert.deepEqual([!!rowIn(h, 'queue:replies'), list(h).sel, list(h).toast], [true, 'queue:replies', null]);
+});
+
+test('컨트롤러: 구독 사용량을 읽지 못한 점검 뒤에는 「다시 읽기」가 서고, 읽으면 줄이 빠지며 알림이 말한다', async t => {
+  const h = await enter(t, { greeted: true, subsDown: true });
   await swept(h);
-  assert.equal(pickOf(h, 'todo')?.fix?.note ?? '', '');
+  const d = await choose(h, 'check:ai');
+  assert.deepEqual([d.head, actsOf(h)[0]], ['AI 구독 사용량 다시 읽기', ['다시 읽기', 'do', true]]);
+  h.box.subsDown = false;
+  assert.equal(press(h, 'act:check:ai:fix'), true);
+  await until(() => list(h).toast, '다시 읽은 결과가 오지 않았습니다');
+  assert.deepEqual([list(h).toast.text, rowIn(h, 'check:ai')], ['다시 읽었습니다.', null]);
 });

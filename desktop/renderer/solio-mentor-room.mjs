@@ -26,7 +26,7 @@ export function mentorCodeText(code, action = '') {
   switch (code) {
     case 'CONSENT_CHANGED': return '보낼 내용이 동의한 때와 달라졌습니다. 바뀐 익명화 미리보기부터 다시 보고 동의해 주세요.';
     case 'CONSENT_REQUIRED': return '동의 칸에 체크해야 보낼 수 있습니다.';
-    case 'PLAN_MISSING': return '이 PC에 저장된 사업계획서 심사 결과가 없습니다. 사업계획서 방에서 계획서를 먼저 놓아 주세요.';
+    case 'PLAN_MISSING': return '이 PC에 저장된 사업계획서 심사 결과가 없습니다. AI 심사에 계획서를 먼저 놓아 주세요.';
     case 'SIGN_IN_REQUIRED': case 'AUTH_CHANGED': return 'SYNK 로그인이 바뀌었습니다. 다시 로그인한 뒤 열어 주세요.';
     case 'NOT_CONFIGURED': return '사람 멘토 의뢰를 아직 열지 못했습니다. 준비되면 이 자리에서 바로 됩니다. 보낸 것은 없습니다.';
     case 'PAYMENT_FAILED': return '결제가 완료되지 않아 의뢰가 접수되지 않았습니다. 다시 시도해 주세요.';
@@ -102,7 +102,7 @@ export function createSolioMentorRoom({ api = null, changed = () => {}, now = ()
         sub: PRECHECK_READ_NOTICE + ' 이 걸음에서는 아무것도 밖으로 보내지 않습니다.',
         lines: !draft.loaded || ui.preparing ? ['불러오는 중입니다.'] : p?.hasResult ? p.lines : ['저장된 AI 심사 결과가 없습니다.'],
         warn: p?.warn || '', notice: PRECHECK_AI_NOTICE,
-        fine: '새 AI 심사가 필요하면 사업계획서 방에서 따로 동의받고 돌립니다. 사람 멘토 전송 동의와는 별개입니다.',
+        fine: '새 AI 심사는 내 가게의 AI 심사에서 따로 동의받고 돌립니다. 사람 멘토 전송 동의와는 별개입니다.',
         blocked: draft.code ? mentorCodeText(draft.code) : '',
         next: precheckReady() ? { label: p?.warn ? '빈칸은 두고 의뢰서 쓰기' : '의뢰서 쓰기', act: 'next' } : null };
     }

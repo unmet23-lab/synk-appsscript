@@ -9,24 +9,24 @@ export const NOTICE_BOARD_TEXT = Object.freeze({
   deadlineImminent: '마감이 가까운 공고가 {imminent}건 있습니다. 정확한 마감 시각은 공식 원문에서 확인하세요.',
   deadlineOverdue: '마감일이 지난 공고가 {overdue}건 있습니다. 필요 없는 공고는 삭제할 수 있습니다.',
   deadlineNone: '마감일 미입력',
-  deadlineToday: '{date} · 오늘 마감 (D-Day)',
-  deadlineNear: '{date} · 마감 {days}일 전 (D-{days})',
-  deadlineLeft: '{date} · 마감 {days}일 전 (D-{days})',
-  deadlinePast: '{date} · 마감 지남 ({days}일 경과)',
+  deadlineToday: '{date}, 오늘 마감',
+  deadlineNear: '{date}, 마감 {days}일 전',
+  deadlineLeft: '{date}, 마감 {days}일 전',
+  deadlinePast: '{date}, 마감하고 {days}일 지남',
   badgeToday: '오늘 마감',
-  badgeNear: 'D-{days} 마감 임박',
-  badgeLeft: 'D-{days}',
+  badgeNear: '마감 {days}일 전',
+  badgeLeft: '{days}일 남음',
   badgePast: '마감 지남',
   badgeOpen: '열림',
-  badgeVersionStale: '정본 변경 · 재검토 필요',
+  badgeVersionStale: '내 가게 정보가 바뀌어 다시 확인 필요',
   remindOn: '마감 알림 켜짐',
   remindOff: '마감 알림 꺼짐',
   savedProgress: '체크 {done}개 보관',
   savedProgressActive: '{total}개 중 {done}개 준비 완료',
-  savedProgressStale: '체크 {done}개 보관 (현재 정본으로 재검토 필요)',
+  savedProgressStale: '체크 {done}개 보관 (지금 내 가게 정보로 다시 확인 필요)',
   sourceBizinfo: '기업마당',
   openSaved: '이어 쓰기',
-  recheckSaved: '현재 정본으로 재검토',
+  recheckSaved: '지금 내 가게 정보로 다시 확인',
   openOfficial: '공식 원문 보기',
   openingOfficial: '원문 여는 중',
   removeSaved: '삭제',
@@ -59,9 +59,9 @@ export const NOTICE_BOARD_TEXT = Object.freeze({
   saveSecTitle: '이 PC에 준비 목록 보관',
   modeUnsaved: '미저장 임시 상태',
   modeSaved: '준비 목록에 보관됨',
-  modeReview: '정본 변경됨 · 재검토 필요',
-  modeUnlinkedEdit: '원문 수정됨 · 새 항목으로 저장',
-  reviewRequiredNotice: '보관한 뒤 사업계획서가 바뀌어 최신 내용으로 다시 비교했습니다. 준비 항목을 확인하고 저장하면 새 기준으로 반영됩니다.',
+  modeReview: '내 가게 정보가 바뀌어 다시 확인 필요',
+  modeUnlinkedEdit: '원문을 고쳐 새 항목으로 저장',
+  reviewRequiredNotice: '보관한 뒤 내 가게 정보가 바뀌어 최신 내용으로 다시 비교했습니다. 준비 항목을 확인하고 저장하면 새 기준으로 반영됩니다.',
   titleLabel: '공고 제목',
   titlePlaceholder: '보관할 공고 제목 (1~100자)',
   deadlineLabel: '신청 마감일 (한국 날짜)',
@@ -92,11 +92,11 @@ export const NOTICE_BOARD_TEXT = Object.freeze({
   invalidDeadline: '신청 마감일은 YYYY-MM-DD 형식의 유효한 한국 날짜로 입력하거나 비워 두세요.',
   capacityError: '준비 목록은 회원당 최대 30건까지 보관할 수 있습니다. 필요 없는 공고를 삭제한 뒤 다시 저장해 주세요.',
   boardConflict: '다른 창에서 준비 목록이 먼저 변경되어 최신 목록을 다시 불러왔습니다. 내용을 확인한 뒤 다시 시도해 주세요.',
-  versionConflict: '저장한 사업계획서 정본 버전이 바뀌었습니다. 최신 정본으로 다시 대조한 뒤 저장해 주세요.',
+  versionConflict: '저장한 내 가게 정보가 바뀌었습니다. 최신 내용으로 다시 대조한 뒤 저장해 주세요.',
   corruptError: '이 PC의 준비 목록 파일이 손상되어 기존 기록을 보호하기 위해 빈 목록으로 덮어쓰지 않고 수정을 멈췄습니다.',
   secretError: '인증키나 민감한 비밀 정보로 보이는 문자열이 포함되어 저장할 수 없습니다. 해당 내용을 제거한 뒤 다시 시도해 주세요.',
   storageError: '이 PC의 준비 목록 파일을 읽거나 저장하지 못했습니다. 저장 공간을 확인한 뒤 다시 시도해 주세요.',
-  noPlanSave: '저장된 사업계획서 정본의 업종이나 상품을 확인할 수 없습니다. 정본을 먼저 저장한 뒤 다시 대조해 주세요.',
+  noPlanSave: '내 가게 정보에서 업종이나 상품을 확인할 수 없습니다. 내 가게 정보를 먼저 저장한 뒤 다시 대조해 주세요.',
   valueError: '입력한 제목, 마감일 또는 공고 원문 형식을 확인한 뒤 다시 시도해 주세요.',
   saveFailed: '준비 목록에 반영하지 못했습니다. 잠시 후 다시 시도해 주세요.',
   checkSaveFailed: '체크 상태를 저장하지 못해 직전 진도로 되돌렸습니다. 다시 시도해 주세요.',
@@ -1907,7 +1907,7 @@ export function createSolioNoticeBoard({
         el(doc, 'div', { class: 'sdz-nboard-item-top' },
           el(doc, 'strong', { class: 'sdz-nboard-item-title', 'data-board': 'item-title', text: item.title }),
           badges.length ? el(doc, 'span', { class: 'sdz-nboard-tags' }, badges) : null),
-        el(doc, 'p', { class: 'sdz-nboard-meta', 'data-board': 'item-meta', text: metaParts.join(' · ') })),
+        el(doc, 'p', { class: 'sdz-nboard-meta', 'data-board': 'item-meta', text: metaParts.join(', ') })),
       el(doc, 'div', { class: 'sdz-nboard-item-acts' }, openBtn, officialBtn, askRemoveBtn),
       confirmNode);
       savedBtnRefs.set(item.id, { rowEl, openBtn, officialBtn, askRemoveBtn, doRemoveBtn });
@@ -1987,7 +1987,7 @@ export function createSolioNoticeBoard({
       const matchedSaved = isSaved ? findMatchedSaved(cand) : null;
       const dl = cand.deadline ? deadlineInfo(cand.deadline, today) : null;
       const agencyPart = cand.agency
-        ? `${NOTICE_BOARD_TEXT.sourceBizinfo} · ${cand.agency}`
+        ? `${NOTICE_BOARD_TEXT.sourceBizinfo}, ${cand.agency}`
         : NOTICE_BOARD_TEXT.sourceBizinfo;
       const periodPart = cand.period || (dl ? dl.label : NOTICE_BOARD_TEXT.candPeriodFallback);
       const hasDeadlineInPeriod = Boolean(
@@ -1998,12 +1998,12 @@ export function createSolioNoticeBoard({
         )
       );
       const dlLabel = dl
-        ? (hasDeadlineInPeriod && dl.label.startsWith(`${cand.deadline} · `)
-          ? dl.label.slice(cand.deadline.length + 3)
+        ? (hasDeadlineInPeriod && dl.label.startsWith(`${cand.deadline}, `)
+          ? dl.label.slice(cand.deadline.length + 2)
           : dl.label)
         : NOTICE_BOARD_TEXT.candNoDeadline;
       const deadlinePart = cand.period ? dlLabel : '';
-      const metaText = [agencyPart, periodPart, deadlinePart].filter(Boolean).join(' · ');
+      const metaText = [agencyPart, periodPart, deadlinePart].filter(Boolean).join(', ');
 
       const badges = [];
       if (isSaved) {

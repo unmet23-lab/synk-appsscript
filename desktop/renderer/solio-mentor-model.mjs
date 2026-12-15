@@ -27,7 +27,7 @@ export const CONSENT_TEXT = Object.freeze({
 });
 /* 사전 점검 안내(설계 2.2 1번). 1단계는 저장된 결과만 외부 전송 없이 다시 읽고(READ), 새 심사는 사업계획서 방에서 따로 동의받아 돈다(AI) */
 export const PRECHECK_READ_NOTICE = '이 PC에 이미 저장된 AI 심사 결과를 외부 전송 없이 다시 봅니다.';
-export const PRECHECK_AI_NOTICE = '새 멘토 사전 점검은 계획서 본문만 SYNK 서버를 거쳐 Anthropic(Claude)으로 보내고, 함께 놓은 회사 자료는 보내지 않습니다(SYNK 서버는 저장하지 않습니다). 기존 사업계획서 방에서 회사 자료를 붙여 심사할 때는 별도로 목록 전체를 확인하고 동의받습니다.';
+export const PRECHECK_AI_NOTICE = '새 멘토 사전 점검은 계획서 본문만 SYNK 서버를 거쳐 Anthropic(Claude)으로 보내고, 함께 놓은 회사 자료는 보내지 않습니다(SYNK 서버는 저장하지 않습니다). AI 심사에서 회사 자료를 붙여 심사할 때는 별도로 목록 전체를 확인하고 동의받습니다.';
 
 // ───────────── SHA-256 (동기, 순수 JS) ─────────────
 const K = new Uint32Array([

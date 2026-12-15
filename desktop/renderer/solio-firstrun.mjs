@@ -16,6 +16,8 @@ import { REPORT_STYLES, PERMISSION_MODES, REPORT_EXAMPLES, PERMISSION_NOTES, PRE
 export const FIRSTRUN_KEY = 'synk.solio.firstrun.';
 /* 계획서를 넣지 않고 넘어갔을 때 「한 번에 처리」에 서는 줄의 열쇠 */
 export const FIRSTRUN_PLAN_KEY = 'firstrun:bizplan';
+/* 받은 계획서가 보내기 전 확인을 기다리는 줄 */
+export const FIRSTRUN_ASK_KEY = 'firstrun:consent';
 /* 계획서를 놓거나 고른 뒤 본체가 답하기까지 「읽고 있습니다」로 두는 한도(ms). 고르기 창을 닫거나 본체가 답하면 바로 푼다 */
 export const FIRSTRUN_PLAN_WAIT = 2 * 60000;
 
@@ -136,12 +138,12 @@ export function firstrunPcStep(pc, features = {}, reading = false) {
 /* reading: 놓거나 고른 파일을 본체가 읽는 동안. 다 읽으면 컨트롤러가 사업계획서 방을 연다. 단추는 자리를 지키되 누를 수 없다(초점이 그 자리에 남는다) */
 function planStep(plan, reading = false) {
   const base = { id: 'plan', name: '사업계획서' };
-  if (plan.state === 'busy') return { ...base, value: plan.name ? `「${plan.name}」 파일을 심사하고 있습니다.` : '계획서를 심사하고 있습니다.', note: '다른 일을 하셔도 심사는 이어집니다. 끝나면 직접 고칠 곳을 첫 화면 할 일 카드로 보여 드립니다.', act: { id: 'plan-open', label: '사업계획서 열기' } };
-  if (plan.state === 'pending') return { ...base, value: plan.name ? `「${plan.name}」 파일을 받았습니다.` : '계획서를 받았습니다.', note: '보내기 전에 사업계획서 방에서 한 번 확인해 주세요.', act: { id: 'plan-open', label: '사업계획서 열기' } };
-  if (plan.state === 'read') return { ...base, value: plan.name ? `「${plan.name}」 파일을 심사했습니다.` : '계획서를 심사했습니다.', note: '결과는 사업계획서 방에 있고, 직접 정할 곳은 첫 화면 할 일 카드에 있습니다.', act: { id: 'plan-open', label: '사업계획서 열기' } };
-  if (reading) return { ...base, value: '계획서를 읽고 있습니다.', note: '다 읽으면 사업계획서 방으로 넘어갑니다.', act: { id: 'plan-pick', label: '파일 고르기', off: true }, busy: true };
+  if (plan.state === 'busy') return { ...base, value: plan.name ? `「${plan.name}」 파일을 심사하고 있습니다.` : '계획서를 심사하고 있습니다.', note: '다른 일을 하셔도 심사는 이어집니다. 끝나면 직접 고칠 곳을 오늘 할 일로 보여 드립니다.', act: { id: 'plan-open', label: 'AI 심사 열기' } };
+  if (plan.state === 'pending') return { ...base, value: plan.name ? `「${plan.name}」 파일을 받았습니다.` : '계획서를 받았습니다.', note: '보내기 전에 AI 심사에서 한 번 확인해 주세요.', act: { id: 'plan-open', label: 'AI 심사 열기' } };
+  if (plan.state === 'read') return { ...base, value: plan.name ? `「${plan.name}」 파일을 심사했습니다.` : '계획서를 심사했습니다.', note: '결과는 내 가게의 AI 심사에 있고, 직접 정할 곳은 오늘 할 일에 있습니다.', act: { id: 'plan-open', label: 'AI 심사 열기' } };
+  if (reading) return { ...base, value: '계획서를 읽고 있습니다.', note: '다 읽으면 AI 심사로 넘어갑니다.', act: { id: 'plan-pick', label: '파일 고르기', off: true }, busy: true };
   const free = plan.free > 0 ? `무료 심사가 ${plan.free}번 남았습니다. ` : '';
-  return { ...base, value: '계획서를 이 카드에 놓으면 심사위원 둘이 읽고 고칠 곳을 짚어 줍니다.', note: `${free}지금 없으면 넘어가도 됩니다. 첫 화면 할 일 카드로 남겨 둡니다.`, act: { id: 'plan-pick', label: '파일 고르기' }, drop: true };
+  return { ...base, value: '계획서를 이 카드에 놓으면 심사위원 둘이 읽고 고칠 곳을 짚어 줍니다.', note: `${free}지금 없으면 넘어가도 됩니다. 오늘 할 일에 남겨 둡니다.`, act: { id: 'plan-pick', label: '파일 고르기' }, drop: true };
 }
 
 /* ── 보고 스타일 · 실행 권한(솔리오 기본 6, 12-04) ──
@@ -199,7 +201,7 @@ export function firstrunScene(input = {}) {
     // 설정에서 다시 열었으면 앞서 고른 값에서 시작한다(「나중에」를 골랐던 회원에게 「이대로 시작」이 보호를 켜지 않게, 검수 A2)
     backup = BACKUP_MARKS.includes(choice.backup) ? choice.backup : BACKUP_MARKS.includes(memo?.backup) ? memo.backup : 'on';
     steps.push({ id: 'turn', name: '켤 기능', value: backup === 'on' ? '업무 폴더 보호를 시작합니다.' : '업무 폴더 보호는 나중에 시작합니다.',
-      note: backup === 'on' ? can.how : '첫 화면 할 일 카드로 남겨 둡니다.',
+      note: backup === 'on' ? can.how : '오늘 할 일에 남겨 둡니다.',
       pick: change ? { label: '업무 폴더 보호', options: [{ id: 'backup:on', label: '지금 시작', on: backup === 'on', rec: true }, { id: 'backup:later', label: '나중에', on: backup === 'later', rec: false }] } : null });
   }
   steps.forEach((s, i) => { s.no = String(i + 1).padStart(2, '0'); });
@@ -241,13 +243,19 @@ export function firstrunMemoAfter(apply = {}, prev = null, at = Date.now(), { gi
 /* 계획서를 넣지 않고 넘어간 뒤 「한 번에 처리」에 서는 줄. 계획서가 들어오면(받음 · 심사 중 · 심사함) 빠지고 「사업계획서를 넣었습니다」로 남는다.
    이 줄은 판에 계획서가 실제로 들어왔을 때만 빠진다. 놓거나 고른 파일을 본체가 읽는 동안에도, 적어 둔 값(skip · given)과 상관없이 그대로 둔다.
    빼면 그 줄이 앞 카드였을 때 받기도 전에 끝낸 일로 세어진다(Fable F1 · 다시 검수 c). 읽는 사이 「이대로 시작」을 누르면 답이 올 때까지 이 줄이 앞에 잠깐 설 수 있지만,
-   받으면 「사업계획서를 넣었습니다」로 바르게 끝난다. 「계획서가 없어요」는 이 PC에 계정마다 적어 다시 세우지 않는다 */
+   받으면 「사업계획서를 넣었습니다」로 바르게 끝난다. 「계획서가 없어요」는 이 PC에 계정마다 적어 다시 세우지 않는다.
+   받은 계획서는 보내기 전에 사람이 한 번 확인해야 심사가 돈다. 처음 받은 것이면 그 확인이 다음 줄로 선다(심사 중이거나 심사했으면 서지 않는다) */
 export function firstrunTodoItems({ memo = null, plan: snap = null } = {}) {
   const plan = firstrunPlanOf(snap);
+  if (memo && plan?.state === 'pending' && !snap.view?.read) return [{ key: FIRSTRUN_ASK_KEY, src: 'bizplan', where: '사업계획서', since: memo.at,
+    say: '받은 계획서가 확인을 기다립니다.', todo: '사업계획서 심사 시작하기', todoLine: `${plan.name ? `「${plan.name}」 파일을` : '계획서를'} 받았습니다. 보내는 내용을 확인하고 시작하면 심사위원 둘이 읽고 고칠 곳을 짚어 줍니다.`,
+    then: '보내는 내용을 확인하고 시작하면 심사위원 둘이 읽고 고칠 곳을 짚어 줍니다.',
+    acts: [{ id: 'go', label: 'AI 심사 열기', kind: 'go', run: { bizplan: {} } }] }];
   if (!memo || memo.plan === 'none' || !plan || plan.state !== 'none') return [];
   const free = plan.free > 0 ? ` 무료 심사가 ${plan.free}번 남았습니다.` : '';
   return [{ key: FIRSTRUN_PLAN_KEY, src: 'bizplan', where: '사업계획서', since: memo.at,
-    say: '사업계획서를 아직 넣지 않았습니다.', then: `계획서를 놓으면 심사위원 둘이 읽고 고칠 곳을 짚어 줍니다.${free}`, done: '사업계획서를 넣었습니다.',
+    // todo: 오늘 한 목록의 제목(solio-queue.mjs와 같은 칸)
+    say: '사업계획서를 아직 넣지 않았습니다.', todo: '사업계획서 심사받기', then: `계획서를 놓으면 심사위원 둘이 읽고 고칠 곳을 짚어 줍니다.${free}`, done: '사업계획서를 넣었습니다.',
     acts: [{ id: 'go', label: '사업계획서 넣기', kind: 'go', run: { bizplan: {} } }, { id: 'none', label: '계획서가 없어요', kind: 'do', run: { firstrun: 'plan-none' } }] }];
 }
 

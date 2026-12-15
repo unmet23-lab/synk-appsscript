@@ -1668,7 +1668,7 @@ export function solioPrefsRows(prefs, st = {}) {
       ['live', st.notes?.get?.('prefs') || ''],
     ] },
     { key: 'tours', nm: '기능별 처음 안내', mid: tourMid, val: '', when: '', label: rowLabel(['기능별 처음 안내', tourMid]), more: [
-      ['note', '기능을 처음 열 때 무엇을 하는지 한 장으로 먼저 보여 드립니다. 다시 보면 모든 기능의 안내와 첫 화면의 처음 안내 카드가 다시 섭니다.'],
+      ['note', '기능을 처음 열 때 무엇을 하는지 한 장으로 먼저 보여 드립니다. 다시 보면 모든 기능의 안내가 다시 서고, 오늘 할 일에 처음 안내도 다시 섭니다.'],
       ['acts', [['기능별 처음 안내 다시 보기', 'prefs-tours-reset', '', busy]]],
       ['live', st.notes?.get?.('tours') || ''],
     ] },
@@ -1689,10 +1689,11 @@ function viewRow(desk, st) {
     ['pick', '화면 테마', THEME_PICK.map(([w, v]) => [w, v]), theme, '', 'theme'], ['note', '기본은 다크입니다. 시스템을 고르면 이 PC의 밝은 화면, 어두운 화면 설정을 따릅니다.'], ...tog, ['live', st.notes?.get?.('view') || '']] };
 }
 /* 알림. 배너는 앱 설치 파일이 준비됐거나 실패했을 때만 뜬다(편의 31행, 설계 검토 D10). 구독 팁 켜고 끄기도 이 줄 안쪽이다(설계 검토 16절 D7) */
-/* 오늘 점검(2026-12-14 메뉴 정리 2단계 2절). 이 PC에 계정마다 둔 매일 점검의 켬과 시각이다.
-   s.today: { on, time('HH:MM'), last(마지막 점검 글) }. 회원이고 조정기가 넘길 때만 선다. 손님이 고르는 제품 동작이고 기본은 켬과 오전 9시다 */
-// 정한 시각 전에는 돌지 않는다(solio-today-schedule.mjs isDue). 그 시각에 꺼져 있었으면 같은 날 다시 열 때 돈다(Fable 화면 검수 F3)
-export const TODAY_ROW_SAY = '솔리오가 켜져 있으면 이 시각에 저절로 점검합니다. 그 시각에 꺼져 있었다면 그날 솔리오를 다시 열 때 점검합니다';
+/* 오늘 점검(2026-12-14 메뉴 정리 2단계 2절, 12-15 오늘 한 목록 설계 5절). 이 PC에 계정마다 둔 매일 점검의 켬과 시각이다.
+   s.today: { on, time('HH:MM'), last(마지막 점검 글) }. 회원이고 조정기가 넘길 때만 선다. 손님이 고르는 제품 동작이고 기본은 켬과 밤 11시다.
+   글의 시각은 저장된 시각으로 말한다(23:00이면 「매일 밤 11시」) */
+// 그 시각에 꺼져 있었으면 다음에 열 때 지난 몫을 한 번 돈다. 다음 시각이 한 시간 안이면 그 시각을 기다린다(solio-today-schedule.mjs isDue)
+export const TODAY_ROW_SAY = '솔리오가 켜져 있으면 이 시각에 저절로 점검합니다. 그 시각에 꺼져 있었다면 다음에 솔리오를 열 때 점검합니다';
 function todayRow(s, st) {
   const t = s.today;
   if (!t || typeof t !== 'object' || s.member !== true || typeof t.time !== 'string') return null;
@@ -1701,7 +1702,7 @@ function todayRow(s, st) {
     ['tog', '매일 저절로 점검', TODAY_ROW_SAY, on, 'today', st.busy === 'today:today' ? 'off' : ''],
     ['acts', [['시각 바꾸기', 'grp', 'time', open ? 'on' : '']]],
     ['grp', 'time', [
-      ['fld', '시각', t.time, '24시간으로 적습니다. 예: 09:00', 'todayTime', 'time'],
+      ['fld', '시각', t.time, '24시간으로 적습니다. 예: 23:00', 'todayTime', 'time'],
       ['acts', [['저장', 'today-save', '', 'enter'], ['닫기', 'grp', 'time']]],
     ], !open],
     ['live', st.notes?.get?.('today') || ''],

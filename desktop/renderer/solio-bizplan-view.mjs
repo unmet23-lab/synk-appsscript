@@ -141,12 +141,12 @@ function mentorEntry(doc) {
 export function renderSolioBizplan(doc, sc, { onBack = null, mentor = false, canon = false } = {}) {
   // 동의 칸이나 설정 칸이 서 있는 동안 뒤의 머리와 본문은 누를 수도, Tab으로 닿을 수도 없다(검수 B6)
   const under = sc.consent || sc.settings ? true : null;
-  // 디자인실의 사업계획서 정본과 이어진다(2026-12-08, docs/디자인/솔리오_디자인실_사업계획서정본_20261208/설계.md 3.1절).
-  // 지금 방(파일 심사)과 정본 편집을 고르는 젤리 한 줄이다. 정본 편집을 누르면 디자인실의 사업계획서 정본 방으로 간다
-  const ways = canon ? h(doc, 'div', { class: 'sbz-ways', role: 'group', 'aria-label': '사업계획서' },
+  // 디자인실의 내 가게 정보(옛 사업계획서 정본)와 이어진다(2026-12-08, docs/디자인/솔리오_디자인실_사업계획서정본_20261208/설계.md 3.1절).
+  // 지금 방(파일 심사)과 내 가게 정보 고치기를 고르는 젤리 한 줄이다. 고치기를 누르면 디자인실의 내 가게 정보 방으로 간다
+  const ways = canon ? h(doc, 'div', { class: 'sbz-ways', role: 'group', 'aria-label': 'AI 심사' },
     h(doc, 'span', { class: 'sbz-way on', 'aria-current': 'page' }, '파일 심사'),
-    h(doc, 'button', { type: 'button', class: 'sbz-way', 'data-act': 'open-canon' }, '사업계획서 정본 편집')) : null;
-  const top = h(doc, 'header', { class: 'sbz-top', inert: under }, h(doc, 'span', { class: 'sbz-brand' }, orb(doc), h(doc, 'span', { class: 'sbz-brand-t' }, '사업계획서')),
+    h(doc, 'button', { type: 'button', class: 'sbz-way', 'data-act': 'open-canon' }, '내 가게 정보 고치기')) : null;
+  const top = h(doc, 'header', { class: 'sbz-top', inert: under }, h(doc, 'span', { class: 'sbz-brand' }, orb(doc), h(doc, 'span', { class: 'sbz-brand-t' }, 'AI 심사')),
     ways, sc.kind === 'closed' || sc.kind === 'loading' ? null : link(doc, '심사 설정', 'settings'));
   const col = h(doc, 'main', { class: 'sbz-col', 'data-kind': sc.kind, inert: under });
   if (sc.kind === 'loading') col.append(h(doc, 'p', { class: 'sbz-sub' }, '불러오는 중입니다.'));

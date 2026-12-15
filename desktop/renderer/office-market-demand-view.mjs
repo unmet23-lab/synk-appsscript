@@ -23,8 +23,8 @@ export function createMarketDemandView(host, send, doc = host.ownerDocument) {
       box.append(el('p', 'oss-note', '사업계획서에서 읽은 조사 범위입니다.'), dl);
     } else {
       box.append(el('p', 'oss-note', '사업계획서에서 업종이나 목표 고객을 찾지 못했습니다. 계획서에 두 가지를 적어 넣으면 그 범위로 조사합니다.'));
-      // 사업계획서 방은 솔리오가 연다(data-orb-act)
-      const go = link('사업계획서 열기', 'mkt-plan-go'); go.dataset.orbAct = 'room-go'; go.dataset.orbArg = 'bizplan';
+      // 내 가게의 AI 심사(사업계획서 방)는 솔리오가 연다(data-orb-act)
+      const go = link('AI 심사 열기', 'mkt-plan-go'); go.dataset.orbAct = 'room-go'; go.dataset.orbArg = 'bizplan';
       box.append(go);
     }
     return box;

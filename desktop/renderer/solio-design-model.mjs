@@ -8,20 +8,20 @@
 /* ── 확정 문구표(설계 3절) ── */
 export const DESIGN_ROOMS = Object.freeze(['design-studio', 'design-canon', 'design-brand', 'design-refs', 'design-pack', 'design-mcp']);
 export const DESIGN_ROOM_LABEL = Object.freeze({
-  'design-studio': '디자인 스튜디오', 'design-canon': '사업계획서 정본', 'design-brand': '브랜드 키트', 'design-refs': '참고 디자인', 'design-pack': '브랜드 팩', 'design-mcp': '외부 도구 연결',
+  'design-studio': '디자인 스튜디오', 'design-canon': '내 가게 정보', 'design-brand': '브랜드 키트', 'design-refs': '참고 디자인', 'design-pack': '브랜드 팩', 'design-mcp': '외부 도구 연결',
 });
-export const DESIGN_AXIS_LABEL = '내 AI 세팅';
-export const DESIGN_FAN_DESC = '사업계획서 정본과 화면 시안';
+export const DESIGN_AXIS_LABEL = '내 가게';
+export const DESIGN_FAN_DESC = '내 가게 정보와 브랜드';
 
 export const STUDIO_TEXT = Object.freeze({
   title: '사업계획서를 바탕으로 화면 시안을 만듭니다.',
-  canonOn: '사업계획서 정본 적용 중',
+  canonOn: '내 가게 정보 적용 중',
   canonPct: n => `완성도 ${n}%`,
-  canonTune: '정본 다듬기',
-  canonEmpty: '아직 사업계획서 정본이 비어 있습니다. 정본을 채우면 내 사업에 딱 맞는 시안이 나옵니다.',
-  canonWrite: '정본 작성하기',
+  canonTune: '내 가게 정보 고치기',
+  canonEmpty: '내 가게 정보가 아직 비어 있습니다. 채우면 내 사업에 맞는 시안이 나옵니다.',
+  canonWrite: '내 가게 정보 채우기',
   briefLabel: '만들고 싶은 화면',
-  briefHint: '예: 사전예약 전환을 높이는 첫 화면을 만들어 주세요. 비워 두면 사업계획서 정본으로 기본 시안을 짓습니다.',
+  briefHint: '예: 사전예약 전환을 높이는 첫 화면을 만들어 주세요. 비워 두면 내 가게 정보로 기본 시안을 짓습니다.',
   slopName: 'AI 티 자동 점검',
   slopDesc: '만든 뒤 다른 AI가 뻔한 배치와 색 대비, 잘린 글을 한 번 걸러 다듬습니다.',
   imageName: '시안에 맞춤 이미지 함께 생성',
@@ -54,22 +54,22 @@ export const IMAGE_FALLBACK = Object.freeze({
 });
 
 export const CANON_TEXT = Object.freeze({
-  title: '모든 솔리오 기능의 기준이 되는 사업계획서 정본입니다.',
-  sub: '여기서 정리한 사업 내용과 브랜드 취향이 브랜드 키트, 참고 디자인과 AI 직원의 조사에 모두 자동으로 반영됩니다.',
+  title: '솔리오는 이 정보를 보고 점검하고 모읍니다.',
+  sub: '여기에 적은 사업 내용과 취향이 브랜드 키트, 참고 디자인, 모은 자료와 AI 직원의 조사에 모두 반영됩니다.',
   importPlan: '심사한 계획서에서 가져오기',
   guide: '빈 항목 초안 채우기',
   strengthen: '부족한 항목 AI로 보강하기',
-  rejudge: '이 정본으로 다시 심사하기',
+  rejudge: '이 내용으로 AI 심사 다시 받기',
   revert: '이전 판으로 되돌리기',
   markdown: '마크다운으로 저장',
-  save: '정본 저장',
+  save: '저장하기',
   fillEmpty: '기존 입력은 유지하고 빈 칸만 채우기',
   overwrite: '모든 칸 덮어쓰기',
-  pct: n => `정본 완성도 ${n}%`,
+  pct: n => `정보 완성도 ${n}%`,
   missing: n => `채우면 좋아지는 항목 ${n}개`,
-  saved: '정본이 저장되었습니다. 내 AI 세팅과 AI 직원 기능에 바로 반영됩니다.',
+  saved: '저장했습니다. 오늘 점검과 모은 자료, AI 직원에 바로 반영됩니다.',
   noInvent: '확인되지 않은 실적이나 숫자는 지어내지 않고 확인 칸으로 비워 둡니다.',
-  conflict: '다른 화면에서 정본이 먼저 수정되었습니다. 최신 내용을 불러온 뒤 다시 저장해 주세요.',
+  conflict: '다른 화면에서 내 가게 정보를 먼저 고쳤습니다. 최신 내용을 불러온 뒤 다시 저장해 주세요.',
 });
 export const CANON_STAGES = Object.freeze([
   Object.freeze({ key: 'idea', label: '아이디어' }),
@@ -94,7 +94,7 @@ export const CANON_SECTIONS = Object.freeze([
 export const VISUAL_KEYWORDS_MAX = 10;
 
 export const BRAND_TEXT = Object.freeze({
-  title: '사업계획서 정본으로 브랜드 색과 글꼴, 말투를 정합니다.',
+  title: '내 가게 정보로 브랜드 색과 글꼴, 말투를 정합니다.',
   generate: '브랜드 시안 3개 만들기',
   confirm: '이 브랜드로 확정하기',
   importOffice: 'AI 직원의 브랜드 가져오기',
@@ -102,10 +102,10 @@ export const BRAND_TEXT = Object.freeze({
 });
 export const REFS_TEXT = Object.freeze({
   title: '내 사업에 어울리는 참고 디자인을 고릅니다.',
-  autoPick: '정본 맞춤 참고 자동 고르기',
+  autoPick: '내 가게에 맞는 참고 자동으로 고르기',
   add: '참고 주소 넣기',
   remove: '빼기',
-  recommended: '정본 맞춤 추천',
+  recommended: '내 가게에 맞는 추천',
   presets: '기본 디자인 꾸러미',
   trends: '수집한 최신 트렌드',
   own: '직접 넣은 참고 주소',
@@ -113,8 +113,8 @@ export const REFS_TEXT = Object.freeze({
   count: (n, max) => `${n} / ${max}`,
 });
 export const MCP_TEXT = Object.freeze({
-  title: '외부 코딩 도구에서 솔리오 내 AI 세팅을 바로 불러 씁니다.',
-  sub: '연결해 두면 터미널이나 편집기에서 작업할 때 사업계획서 정본과 브랜드 키트가 담긴 디자인 시안을 바로 받아 볼 수 있습니다.',
+  title: '쓰던 AI 도구에서 내 가게 정보를 바로 불러 씁니다.',
+  sub: '연결해 두면 터미널이나 편집기에서 작업할 때 내 가게 정보와 브랜드 키트가 담긴 디자인 시안을 바로 받아 볼 수 있습니다.',
   connected: '연결됨', disconnected: '연결 안 됨', nodeMissing: 'Node 설치 필요',
   connect: '연결하기', disconnect: '연결 해제', rotate: '토큰 재발급',
   allowImages: '외부 요청에서도 맞춤 이미지 생성 허용',
@@ -132,7 +132,7 @@ export const MCP_HOSTS = Object.freeze([
   Object.freeze({ id: 'gemini_cli', label: 'Gemini 터미널' }),
 ]);
 export const MCP_TOOL_LABEL = Object.freeze({
-  get_design_context: '사업 정본과 브랜드 읽기',
+  get_design_context: '내 가게 정보와 브랜드 읽기',
   generate_design: '화면 시안 생성',
   revise_design: '시안 수정',
   check_design_slop: 'AI 티 점검',
@@ -348,12 +348,12 @@ export const PACK_MICRO = Object.freeze({
   detailNotice: '상세페이지 고지',
 });
 
-export const BIZPLAN_LINK_TEXT = Object.freeze({ canon: '사업계획서 정본 편집', review: '파일 심사' });
+export const BIZPLAN_LINK_TEXT = Object.freeze({ canon: '내 가게 정보 고치기', review: '파일 심사' });
 
 /* ── 문구표에 없는 짧은 글(미지정 마이크로카피). 최종 보고에 그대로 올린다 ── */
 export const MICRO = Object.freeze({
   loading: '불러오는 중입니다.',
-  unavailable: '이 PC에서는 내 AI 세팅을 아직 열 수 없습니다. 앱을 최신으로 바꾼 뒤 다시 열어 주세요.',
+  unavailable: '이 PC에서는 내 가게를 아직 열 수 없습니다. 앱을 최신으로 바꾼 뒤 다시 열어 주세요.',
   failed: '요청을 처리하지 못했습니다. 잠시 뒤 다시 시도해 주세요.',
   copied: '복사했습니다.',
   savedFile: '파일을 저장했습니다.',
@@ -377,7 +377,7 @@ export const MICRO = Object.freeze({
 
 /* 본체 오류 코드별 사용자 안내(재시도해도 풀리지 않는 원인은 정직하게 알린다) */
 export const FAIL_TEXT = Object.freeze({
-  ABOUT_EMPTY: '아직 사업계획서 정본이 비어 있어 브랜드 시안을 만들 수 없습니다. 먼저 사업계획서 정본에 업종이나 상품, 핵심 고객을 적어 주세요.',
+  ABOUT_EMPTY: '아직 내 가게 정보가 비어 있어 브랜드 시안을 만들 수 없습니다. 먼저 내 가게 정보에 업종이나 상품, 핵심 고객을 적어 주세요.',
   SECRET_DETECTED: '비밀번호나 API 키, 민감한 정보가 들어 있어 저장하거나 보낼 수 없습니다. 해당 내용을 지운 뒤 다시 시도해 주세요.',
   BUSY: '다른 화면이나 외부 도구에서 이미 시안을 만들고 있습니다. 끝난 뒤 다시 시도해 주세요.',
   WINDOW_LIMIT: '30분 생성 한도(10건)에 닿았습니다. 잠시 뒤 다시 시도해 주세요.',
@@ -388,9 +388,9 @@ export const FAIL_TEXT = Object.freeze({
   monthly_budget: '설정한 API 예산 한도에 닿았습니다. 예산 설정을 확인해 주세요.',
   BUDGET_EXCEEDED: '설정한 API 예산 한도에 닿았습니다. 예산 설정을 확인해 주세요.',
   NO_AI: '시안을 만들 AI 도구가 연결되어 있지 않습니다. 구독 방에서 도구를 로그인하거나 본인 API 키를 등록해 주세요.',
-  STORAGE_LIMIT: '내 AI 세팅 저장 용량 한도(40MB)에 닿았습니다. 오래된 시안을 정리한 뒤 다시 시도해 주세요.',
+  STORAGE_LIMIT: '내 가게 저장 용량 한도(40MB)에 닿았습니다. 오래된 시안을 정리한 뒤 다시 시도해 주세요.',
   TOO_LARGE: '내용이 허용 크기를 넘었습니다. 글이나 항목을 줄인 뒤 다시 시도해 주세요.',
-  EMPTY: '비어 있는 정본은 진행할 수 없습니다. 항목을 하나 이상 채워 주세요.',
+  EMPTY: '내 가게 정보가 비어 있어 진행할 수 없습니다. 항목을 하나 이상 채워 주세요.',
   NO_PLAN: '가져올 사업계획서 심사 기록이 아직 없습니다.',
   NO_OFFICE_KIT: 'AI 직원에 확정된 브랜드 키트가 아직 없습니다.',
   NOT_FOUND: '대상을 찾지 못했습니다. 최신 내용을 불러온 뒤 다시 시도해 주세요.',
@@ -406,7 +406,7 @@ export const FAIL_TEXT = Object.freeze({
   INVALID_CONFIG: '외부 도구 설정 파일 형식이 올바르지 않아 변경하지 못했습니다.',
   INVALID_ENCODING: '외부 도구 설정 파일의 글자 인코딩을 읽지 못했습니다.',
   ACL_FAILED: '설정 파일 권한을 안전하게 잠그지 못해 연결을 중단했습니다.',
-  NOT_AVAILABLE: '이 PC에서는 내 AI 세팅을 아직 열 수 없습니다. 앱을 최신으로 바꾼 뒤 다시 열어 주세요.',
+  NOT_AVAILABLE: '이 PC에서는 내 가게를 아직 열 수 없습니다. 앱을 최신으로 바꾼 뒤 다시 열어 주세요.',
   STUDIO_CONFLICT: '다른 화면에서 이 시안이 먼저 수정되었습니다. 최신 내용을 불러온 뒤 다시 시도해 주세요.',
 });
 const isObj = v => !!v && typeof v === 'object' && !Array.isArray(v);
