@@ -45,6 +45,9 @@
   .ls-hero .ls-doc{max-width:640px}
 }
 @media (max-width:860px){
+  /* 모집 바로가기가 여섯 개라 세로로 쌓으면 첫 화면이 단추로 찬다. 두 칸씩 세 줄로 놓는다 */
+  .ls-go{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+  .ls-go .btn{min-height:46px;padding:10px 8px;gap:7px;font-size:14px}
   .sec-bar{grid-template-columns:1fr}
   .ls-doc-top,.ls-doc-foot{padding-left:18px;padding-right:18px}
   .ls-doc-title{padding:22px 18px 0;font-size:21px}
