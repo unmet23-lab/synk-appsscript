@@ -356,6 +356,11 @@ function assessed(thread,at,{evidence,authoredText,awaitsResponse,categoryOf,inc
     if(row===s.m)help=hint;
     tasks.push({row:s.m,kind:'후속 연락',due:'',...hint});
   }
-  return {row,tasks,closed,info:{status,tags,summary,reason,deadline,category:categoryOf(row.subject+' '+(row.original||'')),...help}};
+  const incomingRequest=incoming.some(i=>!automated(i.row)&&!marketing.test(i.row.subject+' '+i.row.original)&&
+    (has(i,reply)||!!assistance(i.row,thread,optional).sales));
+  const pendingQuote=!!last&&!uncertain&&outboundTopic(last.m,last.text)&&
+    /견적|\b(?:quotation|quote|estimate)\b/i.test(last.m.subject+' '+last.text)&&
+    !incoming.some(i=>!automated(i.row)&&laterThan(i.row,last.m));
+  return {row,tasks,closed,incomingRequest,pendingQuote,info:{status,tags,summary,reason,deadline,category:categoryOf(row.subject+' '+(row.original||'')),...help}};
 }
 module.exports={assessed};

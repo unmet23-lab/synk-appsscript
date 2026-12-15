@@ -34,7 +34,7 @@ async function setup(t){
           if(state.failure)throw Error('offline');
           if(state.none)return {items:[]};
           const sent=plan.folder==='sent';
-          return {items:[{id:sent?'send':'receive',sourceId:sent?'ab11':'ab22',thread:'aa11',subject:state.title||'Product details',
+          return {items:[{id:sent?'send':state.receive||'receive',sourceId:sent?'ab11':'ab22',thread:'aa11',subject:state.title||'Product details',
             date:new Date(!sent&&state.arrived||time(7,sent?30:0)).toISOString(),from:sent?'sender@example.test':'buyer@example.test',
             snippet:sent?'Test Studio | Founder & CEO | sender@example.test':'Please reply.'}],more:false};
         }})});
@@ -44,7 +44,7 @@ async function setup(t){
   const action=(action,args={},data={})=>app.features.act(a,{...base,action,args,...data});
   const read=()=>app.features.snapshot(a,base);
   const tick=async(h,m=0)=>{state.ms=time(h,m);await clock.poll();};
-  return {a,state,start,app:()=>app,read,action,tick};
+  return {a,state,start,app:()=>app,read,action,tick,userData};
 }
 test('공개 설치판은 읽기 기능만 허용하고 회사 계정과 부서를 확인한다',async t=>{
   const {a,state,app,read,action}=await setup(t);
@@ -180,4 +180,54 @@ test('긴급 수신은 원문으로 대조하고 기존 보고와 완료 이력�
   await tick(10,3);assert.equal(state.alerts.length,1);
   await action('mail-brief-schedule',{on:false});const n=state.pollReads;
   await tick(11);assert.equal(state.pollReads,n);
+});
+test('페어링한 회사 부서에서만 발신자 설정과 완료 및 취소가 재시작 뒤에도 반영된다',async t=>{
+  const {a,state,start,app,read,action,userData,tick}=await setup(t);
+  const {digest}=require('../src/office-mail-insights.cjs');
+  const {verify}=require('../src/office-mail-outbox.cjs');
+  const {createFeatureStore}=require('../src/office-features.cjs');
+  state.receive=require('crypto').randomUUID();
+  assert.ok((await app().mail.connect(a,'gmail')).ok);
+  assert.ok((await action('mail-brief-schedule',{on:true})).ok);
+  const folder=createFeatureStore(userData).dir(a.synk_user_id,'auto-reply',state.dept.id);
+  const payload=JSON.parse(Buffer.from(JSON.parse(await fs.readFile(path.join(folder,'list.json'),'utf8')).brief,'base64'));
+  const secret=digest('sample'),mail=digest('sender@example.test');
+  await fs.writeFile(path.join(folder,'mail-pairing.bin'),JSON.stringify({secret,mail,key:payload.key,member:payload.member,department:payload.department}));
+  const snap=async()=>verify(secret,mail,JSON.parse(await fs.readFile(path.join(folder,'mail-state.json'),'utf8')));
+  assert.ok((await action('mail-brief')).ok);
+  const report=(await read()).brief.report;
+  assert.equal(report.week.replies,1);
+  assert.equal(report.items[0].preference,'normal');
+  assert.equal((await snap()).high.length,0);
+  const id=report.items[0].id;
+  assert.ok((await action('mail-brief-priority',{id,level:'high'})).ok);
+  assert.equal((await snap()).high.length,1);
+  assert.equal((await action('mail-brief-priority',{id,level:'high',email:'a@example.test'})).code,'VALUE');
+  start();
+  assert.equal((await read()).brief.report.items[0].preference,'high');
+  const task={id:report.followups[0].id};
+  assert.ok((await action('mail-brief-done',task)).ok);
+  assert.equal((await snap()).done.length,1);
+  assert.equal((await read()).brief.report.week.replies,0);
+  assert.ok((await action('mail-brief-schedule',{on:false})).ok);
+  assert.equal((await snap()).enabled,false);
+  assert.deepEqual((await snap()).done,[]);
+  assert.deepEqual((await snap()).high,[]);
+  assert.ok((await action('mail-brief-schedule',{on:true})).ok);
+  assert.equal((await snap()).done.length,1);
+  assert.equal((await snap()).high.length,1);
+  assert.ok((await action('mail-brief-reopen',task)).ok);
+  assert.equal((await snap()).done.length,0);
+  assert.equal((await read()).brief.report.week.replies,1);
+  assert.ok((await action('mail-brief-priority',{id,level:'normal'})).ok);
+  assert.equal((await snap()).high.length,0);
+  const previous=await snap();
+  await tick(14,1);
+  assert.ok((await snap()).at>previous.at);
+  assert.equal((await snap()).enabled,true);
+  assert.ok((await app().mail.disconnect(a,'gmail')).ok);
+  await tick(14,7);
+  assert.equal((await snap()).enabled,false);
+  assert.ok((await action('mail-brief-clear')).ok);
+  assert.equal((await snap()).enabled,false);
 });

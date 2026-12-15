@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// 승인한 메일함 1개. PC와 같은 원문 판정기를 메모리에서만 돌린다. 저장물은 회차와 전송 상태뿐이다.
+// 승인된 메일함만 메모리에서 대조한다. 회차와 인증된 익명 처리 상태만 사용한다.
 import fs from 'node:fs';
 import path from 'node:path';
 import {pathToFileURL} from 'node:url';
@@ -8,7 +8,11 @@ import {briefPlan,buildReport} from '../desktop/src/office-mail-brief.cjs';
 import {searchMailbox} from '../desktop/src/office-mail-api.cjs';
 import {originals} from '../desktop/src/office-mail-original.cjs';
 import {jsonRequest,bearer,addressValid} from '../desktop/src/office-mail-http.cjs';
-import {trial} from '../desktop/src/solio-chief-mail.cjs';
+import work from '../desktop/src/solio-chief-mail.cjs';
+import insights from '../desktop/src/office-mail-insights.cjs';
+import {watch,off} from './solio-mail-watch.mjs';
+import {lookup} from './solio-mail-state.mjs';
+const {trial}=work;
 
 const readonly='https://www.googleapis.com/auth/gmail.readonly';
 const allowed=new Set([readonly,'openid','email','https://www.googleapis.com/auth/userinfo.email']);
@@ -18,12 +22,15 @@ export function credentials(account,telegram,approval){
   const {email,refreshToken,clientId}=account;
   need(typeof email==='string'&&addressValid(email)&&email===email.toLowerCase()&&digest(email)===approval.mail);
   need([clientId,refreshToken].every(x=>typeof x==='string'&&x.length>0&&!/\s/.test(x)));
+  return {account,...recipient(telegram,approval)};
+}
+export function recipient(telegram,approval){
   const {TELEGRAM_ALLOWED_USERS:id,TELEGRAM_BOT_TOKEN:bot}=telegram;
   need(typeof id==='string'&&/^[1-9]\d{1,17}$/.test(id)&&digest(id)===approval.chat);
   need(typeof bot==='string'&&/^\d+:[A-Za-z0-9_-]+$/.test(bot)&&digest(bot.split(':')[0])===approval.bot);
-  return {account,id,bot};
+  return {id,bot};
 }
-export async function report({account},at,{fetch=globalThis.fetch,signal=AbortSignal.timeout(240000)}={}){
+export async function report({account,readSnapshot},at,{fetch=globalThis.fetch,signal=AbortSignal.timeout(240000)}={}){
   const {clientId,clientSecret,refreshToken,email}=account;
   const post={method:'POST',body:new URLSearchParams({client_id:clientId,refresh_token:refreshToken,
     grant_type:'refresh_token',...(clientSecret?{client_secret:clientSecret}:{})})};
@@ -51,12 +58,20 @@ export async function report({account},at,{fetch=globalThis.fetch,signal=AbortSi
     groups.push(group);
   }
   await originals({groups,provider,access,fetch,signal,check:()=>signal.throwIfAborted(),plan});
-  const r=buildReport(plan,groups,at);
+  const captured=new Map();
+  const r=buildReport(plan,groups,at,captured);
   need(!r.partial&&r.originals&&r.originals.read===r.originals.total&&
     !groups.some(g=>g.items.some(m=>m.missingContext)));
-  const items=r.items.filter(i=>!trial(i.subject));
+  r.weekScope=true;
+  const snap=readSnapshot?.(digest(email));
+  const state={member:'private',department:'office',key:digest(email),work:[]};
+  work.update(state,r,captured,true);
+  if(snap)for(const t of state.work)t.done=snap.completed(t);
+  const projection=insights.decorate(state,work.project(state,at),snap?.priority);
+  const items=projection.items.filter(i=>!trial(i.subject));
   const count=k=>items.filter(i=>i.status===k||i.tags?.includes(k)).length;
-  return {read:r.originals.read,threads:items.length,urgent:count('긴급'),reply:count('답장 필요'),direct:count('직접 처리'),
+  return {week:insights.week(state,projection),synced:snap?.at||0,important:items.filter(i=>i.preference==='high').length,
+    read:r.originals.read,threads:items.length,urgent:count('긴급'),reply:count('답장 필요'),direct:count('직접 처리'),
     choice:count('회신 선택'),waiting:count('회신 대기'),pending:count('판단 보류')};
 }
 
@@ -70,7 +85,18 @@ export function message(key,totals){
   need(/^\d{4}-\d\d-\d\d (09|17)$/.test(key));
   const {read,threads,urgent,reply,direct,choice,waiting,pending}=totals;
   need([read,threads,urgent,reply,direct,choice,waiting,pending].every(n=>Number.isSafeInteger(n)&&n>=0&&n<=100000));
-  return '솔리오 메일 비서 '+key+'시 보고\n최근 7일간 원문 '+read+'건 확인\n시험 제외 대화 '+threads+'건\n긴급 '+urgent+'건\n답장 필요 '+reply+'건\n직접 처리 '+direct+'건\n선택 회신 '+choice+'건\n회신 대기 '+waiting+'건\n판단 보류 '+pending+'건';
+  let extra='';
+  if(totals.synced!==undefined){
+    need(Number.isSafeInteger(totals.synced)&&totals.synced>=0&&Number.isSafeInteger(totals.important)&&totals.important>=0&&totals.important<=threads);
+    extra=totals.synced?'\n중요 발신자 대화 '+totals.important+'건\nPC 처리 반영 '+new Date(totals.synced+9*3600000).toISOString().slice(0,16).replace('T',' '):
+      '\nPC 처리 내역 미반영';
+  }
+  if(totals.week&&key.endsWith(' 09')&&new Date(key.slice(0,10)).getUTCDay()===1){
+    const {inquiries,replies,quotes,overdue,chase}=totals.week;
+    need([inquiries,replies,quotes,overdue,chase].every(n=>Number.isSafeInteger(n)&&n>=0&&n<=threads));
+    extra+='\n\n주간 결산 (최근 7일, 대화 기준)\n받은 문의 '+inquiries+'건\n답장 필요 '+replies+'건\n진행 중인 견적 '+quotes+'건\n기한 경과 '+overdue+'건\n후속 연락 '+chase+'건';
+  }
+  return '솔리오 메일 비서 '+key+'시 보고\n최근 7일간 원문 '+read+'건 확인\n시험 제외 대화 '+threads+'건\n긴급 '+urgent+'건\n답장 필요 '+reply+'건\n직접 처리 '+direct+'건\n선택 회신 '+choice+'건\n회신 대기 '+waiting+'건\n판단 보류 '+pending+'건'+extra;
 }
 export async function deliver({id,bot},text,fetch){
   const res=await fetch('https://api.telegram.org/bot'+bot+'/sendMessage',{method:'POST',redirect:'error',
@@ -93,7 +119,8 @@ export async function run({cfg,read,write,off,now=Date.now,check=false,collect=r
       if(prev.key>key||prev.key===key&&prev.state!=='retry')return prev.state==='sending'?'UNKNOWN':'DONE';
     }
   }
-  const totals=await collect(cfg,at,{fetch});
+  const cutoff=check?at:Date.parse(key.replace(' ','T')+':00:00+09:00');
+  const totals=await collect(cfg,cutoff,{fetch});
   if(check)return totals;
   if(off()||slot(now())!==key)return 'SKIP';
   const text=message(key,totals);
@@ -104,20 +131,17 @@ export async function run({cfg,read,write,off,now=Date.now,check=false,collect=r
 }
 
 function main(mode){
-  need(['--run','--check'].includes(mode)&&process.env.TZ==='Asia/Seoul');
+  need(['--run','--check','--watch'].includes(mode)&&process.env.TZ==='Asia/Seoul');
   const dir=process.env.CREDENTIALS_DIRECTORY,state=process.env.STATE_DIRECTORY;
   need(path.isAbsolute(dir)&&path.isAbsolute(state));
   const load=name=>JSON.parse(fs.readFileSync(path.join(dir,name),'utf8'));
+  if(mode==='--watch'){
+    const dest=recipient(load('telegram.json'),load('approval.json'));
+    return watch({at:Date.now(),dir:state,off,send:text=>deliver(dest,text,globalThis.fetch)});
+  }
   const cfg=credentials(load('account.json'),load('telegram.json'),load('approval.json'));
   const file=path.join(state,'slot.json');
-  // existsSync는 상위 경로 접근 실패마저 '없음'으로 보므로 ENOENT만 허용한다.
-  function off(){
-    for(const x of ['off','off.install','off.solio-mail']){
-      try{fs.lstatSync('/etc/synk-auto/'+x);return true;}
-      catch(e){if(e.code!=='ENOENT')throw e;}
-    }
-    return false;
-  }
+  cfg.readSnapshot=account=>lookup(state,account);
   return run({cfg,check:mode==='--check',off,
     read(){try{return JSON.parse(fs.readFileSync(file,'utf8'));}catch(e){if(e.code!=='ENOENT')throw e;return null;}},
     write(value){

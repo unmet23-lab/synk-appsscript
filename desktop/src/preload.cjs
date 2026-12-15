@@ -222,6 +222,7 @@ function officeAutoReplyArgs(action,a){
   else if(action==='draft-status')ok=shape(['draftId','status'])&&officeTaskId(a.draftId)&&['pending','failed','approved','sent','dismissed'].includes(a.status);
   else if(action==='draft-remove'||action==='draft-mailto')ok=shape(['draftId'])&&officeTaskId(a.draftId);
   else if(action==='mail-brief')ok=shape([],['query'])&&(!keys.includes('query')||typeof a.query==='string'&&a.query.length<=120);
+  else if(action==='mail-brief-priority')ok=shape(['id','level'])&&officeTaskId(a.id)&&['normal','high','low'].includes(a.level);
   else if(action==='mail-brief-schedule')ok=shape(['on'])&&typeof a.on==='boolean';
   else if(['mail-brief-open','mail-brief-draft','mail-brief-done','mail-brief-reopen'].includes(action))ok=shape(['id'])&&officeTaskId(a.id);
   else if(action==='mail-brief-clear')ok=shape([]);

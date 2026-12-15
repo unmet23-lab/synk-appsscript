@@ -35,6 +35,18 @@ class GateTest(unittest.TestCase):
                 gate = runpy.run_path(str(Path(__file__).resolve().parents[1] / 'tools/solio-mail-gate.py'))['gate']
             out = fake('/run/solio-mail-run')
             with patch.dict(gate.__globals__, {'Path':fake}), patch.object(os,'chown',create=True), patch.object(Path,'lstat',return_value=fake_stat):
+                import shutil
+                shutil.move(store / 'mail-accounts.json', store / 'accounts-unavailable')
+                gate('watch','prepare')
+                watch = fake('/run/solio-mail-watch')
+                self.assertEqual(sorted(f.name for f in watch.iterdir()), ['approval.json', 'telegram.json'])
+                if os.name == 'nt':
+                    for f in watch.iterdir():
+                        self.assertEqual(f.stat().st_mode & 0o200,0)
+                        f.chmod(0o600)
+                gate('watch','clean')
+                self.assertFalse(list(watch.iterdir()))
+                shutil.move(store / 'accounts-unavailable', store / 'mail-accounts.json')
                 gate('run','prepare')
                 self.assertEqual(json.loads((out / 'account.json').read_text()),dict(chosen,clientSecret=''))
                 self.assertEqual(len(list(out.iterdir())),3)

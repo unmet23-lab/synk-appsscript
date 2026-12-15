@@ -15,7 +15,7 @@ def digest(value):
     return hashlib.sha256(value.encode()).hexdigest()
 
 def gate(mode, task):
-    check(mode in ('check', 'run') and task in ('prepare', 'clean'))
+    check(mode in ('check', 'run', 'watch') and task in ('prepare', 'clean'))
     base = Path('/run/solio-mail-' + mode)
     gid = grp.getgrnam('solio-brief').gr_gid
     base.mkdir(mode=0o700, exist_ok=True)
@@ -29,14 +29,17 @@ def gate(mode, task):
         return
     secrets = Path('/etc/synk-auto/secrets')
     approvals = json.loads(Path('/etc/solio-brief/approval.json').read_text())
-    accounts = json.loads((secrets / 'mail-accounts.json').read_text())
-    account, = (a for a in accounts['accounts'] if digest(a['email'].lower()) == approvals['mail'])
-    client = accounts.get('client') or {}
-    if account.get('clientId') and account['clientId'] != client.get('id'):
-        client = {}
-    entry = dict(email=account['email'].lower(), refreshToken=account['refreshToken'],
-                 clientId=account.get('clientId') or client.get('id'),
-                 clientSecret=account.get('clientSecret') or client.get('secret') or '')
+    outputs = []
+    if mode != 'watch':
+        accounts = json.loads((secrets / 'mail-accounts.json').read_text())
+        account, = (a for a in accounts['accounts'] if digest(a['email'].lower()) == approvals['mail'])
+        client = accounts.get('client') or {}
+        if account.get('clientId') and account['clientId'] != client.get('id'):
+            client = {}
+        entry = dict(email=account['email'].lower(), refreshToken=account['refreshToken'],
+                     clientId=account.get('clientId') or client.get('id'),
+                     clientSecret=account.get('clientSecret') or client.get('secret') or '')
+        outputs.append(('account', entry))
     telegram = {}
     for line in (secrets / 'telegram.env').read_text().splitlines():
         key, sep, val = line.partition('=')
@@ -45,7 +48,7 @@ def gate(mode, task):
             telegram[key] = val
     check(digest(telegram['TELEGRAM_ALLOWED_USERS']) == approvals['chat'])
     check(digest(telegram['TELEGRAM_BOT_TOKEN'].split(':')[0]) == approvals['bot'])
-    for key, obj in [('account', entry), ('telegram', telegram), ('approval', approvals)]:
+    for key, obj in outputs + [('telegram', telegram), ('approval', approvals)]:
         target = base / (key + '.json')
         with target.open('x') as out:
             json.dump(obj, out)

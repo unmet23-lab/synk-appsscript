@@ -1,5 +1,6 @@
 'use strict';
 // 정기 보고와 현재 메일 정리는 원문으로 분류한다. 본문을 실행하거나 AI에 전송하지 않는다.
+const {sender}=require('./office-mail-insights.cjs');
 const {assessed}=require('./office-mail-actions.cjs');
 const {day} = require('./office-mail-calendar.cjs');
 const {fail} = require('./office-mail-http.cjs');
@@ -343,8 +344,12 @@ function buildReport(plan, groups, at, captured) {
       originals.read+=thread.filter(m=>typeof m.original==='string').length;
       if(thread.some(m=>m.missingContext||!m.thread))missedThreads++;
       if((plan.mode==='urgent'||plan.mode==='reply')&&trial(thread[0].subject))continue;
-      const {row,info,tasks,closed}=assessed(thread,at,{evidence,authoredText,awaitsResponse,categoryOf,incomplete:incomplete.has(thread[0].provider)});
+      const {row,info,tasks,closed,incomingRequest,pendingQuote}=assessed(thread,at,{evidence,authoredText,awaitsResponse,categoryOf,incomplete:incomplete.has(thread[0].provider)});
       if(!trial(row.subject)){
+        const senderKey=sender(row);
+        if(senderKey)info.senderKey=senderKey;
+        if(incomingRequest)info.incomingRequest=true;
+        if(pendingQuote)info.pendingQuote=true;
         captured?.set(row.id,tasks);
         if(captured&&closed.length)(captured.closed??=[]).push(...closed);
       }else{for(const key of ['suggestion','sales','client','chase'])delete info[key];}

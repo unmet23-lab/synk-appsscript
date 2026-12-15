@@ -1,0 +1,12 @@
+[Unit]
+Description=Check the private report receipt independently of the mail timer
+
+[Timer]
+OnCalendar=*-*-* 09,17:15:00 Asia/Seoul
+OnCalendar=*-*-* *:58:00 Asia/Seoul
+Persistent=true
+AccuracySec=10s
+Unit=solio-mail@watch.service
+
+[Install]
+WantedBy=timers.target

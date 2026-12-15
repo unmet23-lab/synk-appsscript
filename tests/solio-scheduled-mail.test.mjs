@@ -68,3 +68,125 @@ test('한국 시각, 상태 보존, 재시작, 확인 전용과 차단, 전송 �
   await assert.rejects(run({...opts,fetch:async()=>{throw Error('timeout');}}));
   assert.equal(await run(opts),'UNKNOWN');assert.equal(count,1);
 });
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import {watch,expected,permitted} from '../tools/solio-mail-watch.mjs';
+import {accept,lookup,put} from '../tools/solio-mail-state.mjs';
+import outbox from '../desktop/src/office-mail-outbox.cjs';
+import insights from '../desktop/src/office-mail-insights.cjs';
+const tmp=t=>{const dir=fs.mkdtempSync(path.join(os.tmpdir(),'mail-state-'));t.after(()=>fs.rmSync(dir,{recursive:true,force:true}));return dir;};
+test('PC 완료된 원문만 적용하고 같은 문의 재열기, 초기화, 만료, 다른 수신자와 역순을 구별한다',async t=>{
+  const dir=tmp(t),secret=hash('synthetic enrollment'),mail=hash(email);
+  put(path.join(dir,'device.json'),{secret,mail});
+  const source={provider:'gmail',sourceId:'a123'};
+  const priority={key:insights.sender({provider:'gmail',folder:'inbox',from:'buyer@example.test'}),level:'high'};
+  const s={on:true,work:[{source,kind:'답장 필요',done:true,date:new Date(at-3000).toISOString()}],priorities:[priority]};
+  const first=outbox.packet(secret,mail,s,at);
+  const paired={...cfg,readSnapshot:id=>lookup(dir,id,at)};
+  assert.equal(accept(dir,first,at),'UPDATED');
+  assert.equal(accept(dir,first,at),'KNOWN');
+  assert.deepEqual(lookup(dir,hash('other'),at),null);
+  assert.equal(lookup(dir,mail,at+7*86400000),null);
+  assert.throws(()=>accept(dir,{...first,enabled:false},at));
+  assert.throws(()=>accept(dir,{...first,leak:'bad'},at));
+  const totals=await report(paired,at,provider());
+  assert.deepEqual(totals.week,{inquiries:1,replies:0,quotes:0,overdue:0,chase:0});
+  assert.equal(totals.reply,0);assert.equal(totals.important,1);
+  assert.doesNotMatch(message(slot(at),totals),/example|a123|buyer|private-data/);
+  s.work[0].done=false;s.priorities=[];
+  const second=outbox.packet(secret,mail,s,at-1,first);
+  accept(dir,second,at);
+  assert.throws(()=>accept(dir,first,at));
+  const reopened=await report(paired,at,provider());
+  assert.deepEqual(reopened.week,{inquiries:1,replies:1,quotes:1,overdue:0,chase:0});
+  assert.equal(reopened.reply,1);assert.equal(reopened.important,0);
+  accept(dir,outbox.packet(secret,mail,null,at,second),at);
+  assert.equal(lookup(dir,mail,at),null);
+  assert.match(message(slot(at),await report(paired,at,provider())),/미반영/);
+});
+test('월요일 오전 한 번만 건수 결산, 시각이 지연돼도 최초 정각으로 조회한다',async()=>{
+  const data=await report(cfg,at,provider());
+  const mon=Date.parse('2026-12-21T00:00:00Z');
+  assert.match(message(slot(mon),data),/주간 결산/);
+  assert.doesNotMatch(message(slot(mon+8*3600000),data),/주간 결산/);
+  assert.doesNotMatch(message(slot(at),data),/주간 결산/);
+  assert.throws(()=>message(slot(mon),{...data,week:{...data.week,quotes:'sensitive'}}));
+  let cutoff;
+  await run({cfg,read:()=>null,write:()=>{},off:()=>false,now:()=>mon+50*60000,
+    collect:async(c,ms)=>{cutoff=ms;return data;},fetch:async()=>Response.json({ok:true,result:{chat:{id:1234,type:'private'}}})});
+  assert.equal(cutoff,mon);
+});
+test('누락, 접수 불명, 정지, 재시도와 자정 경계. 알림 중복 없음',async t=>{
+  const dir=tmp(t),key=slot(at),sent=[];
+  const check=(m,options={})=>watch({dir,at:at+m*60000,now:()=>at+m*60000,off:()=>false,
+    send:async text=>{sent.push(text);return true;},...options});
+  assert.equal(expected(at+8*3600000).key,key);
+  assert.equal(await check(15),'RETRY_PENDING');
+  assert.equal(await check(58,{off:()=>true}),'OFF');
+  assert.equal(await check(58,{send:async()=>false}),'RETRY');
+  assert.equal(await check(118),'WARNED');
+  assert.equal(await check(178),'KNOWN');
+  assert.equal(sent.length,1);
+  put(path.join(dir,'slot.json'),{key,state:'sent'});
+  assert.equal(await check(58),'OK');
+  put(path.join(dir,'slot.json'),{key:slot(at+16*3600000),state:'sending'});
+  assert.equal(await check(16*60+15),'WARNED');
+  assert.match(sent[1],/접수 여부/);
+  assert.equal(await check(16*60+58),'KNOWN');
+  assert.equal(await check(58),'CLOCK');
+  assert.equal(sent.length,2);
+});
+test('계획 정지 뒤에는 경보를 억제하고 접속 전 실패에만 다음 경고를 재시도한다',async t=>{
+  const dir=tmp(t);
+  const run=(m,send)=>watch({dir,at:at+m*60000,now:()=>at+m*60000,off:()=>false,send});
+  assert.equal(permitted(dir,at+50*60000,true,'run'),false);
+  assert.equal(permitted(dir,at+178*60000,false,'watch'),true);
+  assert.equal(await run(178,async()=>assert.fail()),'PAUSED');
+  const fail=code=>text=>deliver(cfg,text,async()=>{throw Error('transport',{cause:{code}});});
+  assert.equal(await run(16*60+58,fail('EAI_AGAIN')),'RETRY');
+  assert.equal(await run(16*60+118,async()=>true),'WARNED');
+  await assert.rejects(run(24*60+58,fail('ECONNRESET')));
+  assert.equal(await run(24*60+59,async()=>assert.fail()),'PENDING');
+  assert.equal(await run(24*60+118,async text=>{assert.match(text,/다시 확인/);return true;}),'WARNED');
+  assert.equal(await run(24*60+178,async()=>assert.fail()),'KNOWN');
+});
+test('텔레그램 502 응답 유실은 다음 시간 다시 점검하고 확인 알림도 유실되면 한 번으로 끝낸다',async t=>{
+  const dir=tmp(t);
+  let calls=0;
+  const run=m=>watch({dir,at:at+m*60000,now:()=>at+m*60000,off:()=>false,
+    send:text=>deliver(cfg,text,async()=>{calls++;return new Response('<html>',{status:502});})});
+  await assert.rejects(run(58));
+  await assert.rejects(run(118));
+  assert.equal(await run(178),'KNOWN');
+  assert.equal(calls,2);
+});
+test('여러 주소에 접속 전 실패한 경우와 응답 대기 중 끊긴 경우를 구분한다',async t=>{
+  const dir=tmp(t);
+  const connect=Object.assign(Error('socket'),{code:'ETIMEDOUT',syscall:'connect'});
+  const read=Object.assign(Error('wait'),{code:'ETIMEDOUT',syscall:'read'});
+  const check=(m,last)=>watch({dir,at:at+m*60000,now:()=>at+m*60000,off:()=>false,
+    send:text=>deliver(cfg,text,async()=>{throw Error('fetch',{cause:new AggregateError([connect,last])});})});
+  assert.equal(await check(58,connect),'RETRY');
+  assert.equal(await check(118,connect),'RETRY');
+  await assert.rejects(check(178,read));
+  assert.equal(await check(179,connect),'PENDING');
+});
+test('감시 또는 점검 정지는 실제 보고의 실패와 미확인 수신을 덮지 않는다',async t=>{
+  for(const mode of ['watch','check','run']){
+    const dir=tmp(t),key=slot(at);
+    const check=(m,send=async()=>true)=>watch({dir,at:at+m*60000,now:()=>at+m*60000,off:()=>false,send});
+    assert.equal(permitted(dir,at+50*60000,true,mode),false);
+    assert.equal(permitted(dir,at+118*60000,true,mode),false);
+    if(mode==='run')put(path.join(dir,'slot.json'),{key,state:'sending'});
+    assert.equal(await check(178),'WARNED');
+  }
+  const dir=tmp(t);
+  assert.equal(permitted(dir,at,false,'run'),true);
+  assert.equal(permitted(dir,at+50*60000,true,'run'),false);
+  const check=(m,send)=>watch({dir,at:at+m*60000,now:()=>at+m*60000,off:()=>false,send});
+  await assert.rejects(check(59,async()=>{throw Error('unknown');}));
+  assert.equal(permitted(dir,at+61*60000,true,'watch'),false);
+  assert.equal(await check(118,async()=>true),'WARNED');
+  assert.equal(await check(178,async()=>assert.fail()),'KNOWN');
+});

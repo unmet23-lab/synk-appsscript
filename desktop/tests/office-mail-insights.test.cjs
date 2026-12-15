@@ -1,0 +1,102 @@
+'use strict';
+const test=require('node:test'),assert=require('node:assert/strict');
+const fs=require('node:fs'),path=require('node:path'),os=require('node:os');
+const {randomUUID}=require('node:crypto');
+const {sender,decorate,setPriority,week,digest}=require('../src/office-mail-insights.cjs');
+const {packet,verify,publish,taskToken}=require('../src/office-mail-outbox.cjs');
+const work=require('../src/solio-chief-mail.cjs');
+const {briefPlan,buildReport}=require('../src/office-mail-brief.cjs');
+const now=+new Date(2026,11,15,13),H=3600000;
+const mailbox='paired@example.test',mail=digest(mailbox),secret=digest('synthetic test'),key='test-link';
+const row=(n,change={})=>({id:randomUUID(),sourceId:String(n),thread:String(n),subject:'공급 문의',provider:'gmail',folder:'inbox',
+  date:new Date(now-H).toISOString(),from:'Shop <SHOP@example.test>',original:'내일까지 답장 부탁드립니다.',...change});
+const fresh=()=>({member:'test',department:'sales1',key,work:[],on:true});
+function run(state,items){
+  const captured=new Map();
+  const r=buildReport(briefPlan('',now),[{originals:true,items}],now,captured);
+  r.weekScope=true;
+  work.update(state,r,captured,true);
+  return decorate(state,work.project(state,now));
+}
+test('선택한 수신 발신자만 기억하며 긴급과 직접 처리 항목을 비우거나 숨기지 않는다',()=>{
+  const s=fresh(),a=row(1),b=row(2,{from:'other@example.test'}),c=row(3,{original:'오늘 안에 긴급하게 답장 부탁드립니다.'});
+  assert.equal(sender(a),sender({...a,from:'shop@example.test'}));
+  for(const bad of [{folder:'sent'},{from:'A <a@example.test>, b@example.test'},{from:'a@example.test <b@example.test>'},{from:'x\nshop@example.test'},{subject:'[SOLIO TEST MAIL123] Hi'}])assert.equal(sender({...a,...bad}),'');
+  for(const from of ['"Buyer, Name" <shop@example.test>','"Support: KR" <shop@example.test>','"Acme, Inc." <shop@example.test>','Kim "Mike" Lee <shop@example.test>','Company "KR: Sales" <shop@example.test>'])
+    assert.equal(sender({...a,from}),sender({...a,from:'shop@example.test'}));
+  for(const from of ['"A, Test" <a@example.test>, b@example.test','"Buyer" <a@example.test> <b@example.test>'])
+    assert.equal(sender({...a,from}),'');
+  run(s,[a,b,c]);
+  setPriority(s,a.id,'low');
+  const other=run(s,[a,b,c]);
+  assert.equal(other.items[0].id,c.id);
+  assert.equal(other.items.find(i=>i.id===a.id).preference,'low');
+  assert.equal(other.items.find(i=>i.id===b.id).preference,'normal');
+  assert.equal(other.followups.filter(t=>!t.done).length,3);
+  setPriority(s,a.id,'high');
+  assert.equal(run(s,[b,a]).items[0].id,a.id);
+  setPriority(s,a.id,'normal');assert.deepEqual(s.priorities,[]);
+  assert.throws(()=>setPriority(s,c.id,'high'));
+  assert.throws(()=>setPriority(s,a.id,'fake'));
+});
+test('최근 7일 안에서 대화를 한 번 집계하며 완료와 다시 열기, 72시간 경계를 반영한다',()=>{
+  const s=fresh(),a=row(1),b=row(2,{thread:'1'}),c=row(3,{folder:'sent',subject:'견적서 전달',original:'요청하신 견적서를 첨부드립니다. 검토 부탁드립니다.',date:new Date(now-72*H+1).toISOString()});
+  const mix=[a,b,c,row(4,{subject:'[SOLIO TEST MAIL123] Demo'}),row(5,{date:new Date(now-8*24*H).toISOString()}),a];
+  let p=run(s,mix);
+  assert.equal(week(s,p).chase,0);
+  c.date=new Date(now-72*H).toISOString();p=run(s,mix);
+  assert.deepEqual(week(s,p),{inquiries:1,replies:1,quotes:1,overdue:0,chase:1});
+  const reply=s.work.filter(t=>t.kind==='답장 필요');assert.equal(reply.length,2);
+  work.setDone(s,reply[0].id,true);
+  assert.equal(week(s,work.project(s,now)).replies,1);
+  work.setDone(s,reply[1].id,true);
+  assert.equal(week(s,work.project(s,now)).replies,0);
+  work.setDone(s,reply[1].id,false);
+  assert.equal(week(s,work.project(s,now)).replies,1);
+  s.report.partial=true;assert.equal(week(s,p),null);
+  s.report.partial=false;s.report.weekScope=false;assert.equal(week(s,p),null);
+});
+test('등록한 부서만 서명한 전체 상태를 남긴다. 해제는 빈 상태로 교체하고 원문을 남기지 않는다',t=>{
+  const folder=fs.mkdtempSync(path.join(os.tmpdir(),'solio-state-'));
+  t.after(()=>fs.rmSync(folder,{recursive:true,force:true}));
+  const s=fresh(),a=row(10086);
+  run(s,[a]);work.setDone(s,s.work[0].id,true);setPriority(s,a.id,'high');
+  const cfg={secret,mail,member:s.member,department:s.department,key};
+  const args={folder,member:s.member,department:s.department,state:s,current:()=>true,now:()=>now,io:fs,
+    secrets:{available:()=>true,decrypt:b=>b.toString()}};
+  assert.equal(publish(args),'unpaired');assert.deepEqual(fs.readdirSync(folder),[]);
+  fs.writeFileSync(path.join(folder,'mail-pairing.bin'),JSON.stringify(cfg));
+  for(const change of [{current:()=>false},{member:'other'},{department:'other'}])assert.equal(publish({...args,...change}),'unavailable');
+  assert.equal(publish(args),'queued');
+  const read=()=>JSON.parse(fs.readFileSync(path.join(folder,'mail-state.json'),'utf8'));
+  const first=read();verify(secret,mail,first);
+  const cutoff=now-9*86400000;
+  const atDate=date=>packet(secret,mail,{...s,work:[{...s.work[0],date:new Date(date).toISOString()}]},now);
+  assert.equal(atDate(cutoff).done.length,1);
+  assert.equal(atDate(cutoff-1).done.length,0);
+  assert.equal(first.done[0],taskToken(secret,s.work[0]));assert.equal(first.high.length,1);
+  assert.doesNotMatch(JSON.stringify(first),/공급|example|SHOP|답장|sales1|test-link|10086"/);
+  assert.throws(()=>verify(secret,digest('other'),first));
+  assert.throws(()=>verify(secret,mail,{...first,done:[]}));
+  assert.equal(publish(args),'unchanged');
+  work.setDone(s,s.work[0].id,false);
+  assert.equal(publish({...args,now:()=>now-1}),'queued');
+  assert.ok(read().seq>first.seq);assert.equal(read().done.length,0);
+  assert.equal(publish({...args,state:{...s,key:'different'}}),'queued');
+  assert.equal(read().enabled,false);assert.deepEqual(read().high,[]);
+  assert.equal(packet(secret,mail,null,now).enabled,false);
+  const renewed=read();
+  const later=now+6*3600000;
+  assert.equal(publish({...args,state:null,now:()=>later-1}),'unchanged');
+  assert.equal(publish({...args,state:null,now:()=>later}),'queued');
+  assert.ok(read().seq>renewed.seq);
+  const beforeDamage=read();
+  fs.writeFileSync(path.join(folder,'mail-state.json'),'malformed');
+  assert.equal(publish({...args,now:()=>later+1}),'queued');
+  assert.equal(verify(secret,mail,read()).enabled,true);
+  assert.ok(read().seq>beforeDamage.seq);
+  const rotated=digest('another-key');
+  fs.writeFileSync(path.join(folder,'mail-pairing.bin'),JSON.stringify({...cfg,secret:rotated}));
+  assert.equal(publish({...args,now:()=>later+2}),'queued');
+  assert.equal(verify(rotated,mail,read()).enabled,true);
+});

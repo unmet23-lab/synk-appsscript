@@ -3,6 +3,7 @@ const {briefPlan,buildReport,latestSlot}=require('./office-mail-brief.cjs');
 const {fail}=require('./office-mail-http.cjs');
 const {prohibited}=require('./solio-chief-planner.cjs');
 const work=require('./solio-chief-mail.cjs');
+const insights=require('./office-mail-insights.cjs');
 const working=new Set();
 const allowed=ctx=>!!ctx.mailBrief && ctx.dept.compartment!=='personal' && !prohibited(ctx.dept,'auto-reply','mail-brief');
 const owns=(ctx,scope,value)=>value?.member===ctx.member && value?.department===ctx.dept.id && value?.key===scope.key;
@@ -43,7 +44,10 @@ async function view(ctx,list,all,toInput) {
       const input=inquiry&&row.status!=='시험 메일'&&row.status!=='처리'&&toInput(inquiry,'mail');
       row.canDraft=!!input&&!known(all,input.sourceId)&&!prohibited(ctx.dept,'auto-reply','draft-create');
     }
-    return {connected:scope.connected,on,error,report:{...report,items,followups}};
+    const projection=insights.decorate(state,{items,followups});
+    const week=insights.week(state,projection);
+    const {weekScope,...visible}=report;
+    return {connected:scope.connected,on,error,report:{...visible,items,followups,...(week?{week}:{})}};
   } catch(e) {
     if(['NOT_ALLOWED','AUTH_CHANGED'].includes(e.code))throw e;
     return {connected:false,on:false,error:'MAIL_STORAGE',report:null};
@@ -53,6 +57,8 @@ function validate(action,args) {
   const keys=Object.keys(args);
   if(action==='mail-brief' && (!keys.length || keys.length===1 && keys[0]==='query' && typeof args.query==='string'))return;
   if(action==='mail-brief-clear' && !keys.length)return;
+  if(action==='mail-brief-priority' && keys.length===2 && keys.includes('id') && keys.includes('level') &&
+    typeof args.id==='string' && /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(args.id)&&insights.levels.includes(args.level))return;
   if(action==='mail-brief-schedule' && keys.length===1 && typeof args.on==='boolean')return;
   if(['mail-brief-draft','mail-brief-open','mail-brief-done','mail-brief-reopen'].includes(action) && keys.length===1 && typeof args.id==='string' && /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(args.id))return;
   throw fail('VALUE');
@@ -75,6 +81,7 @@ async function perform(ctx,repo,{action,args,draft,clock=false}) {
         delete list.brief;
         await repo.saveList(list,ctx.current);
         if(!ctx.current())throw fail('AUTH_CHANGED');
+        ctx.publish?.(null);
         return {ok:true};
       });
     }
@@ -86,6 +93,11 @@ async function perform(ctx,repo,{action,args,draft,clock=false}) {
       fn(state);
       await save(ctx,scope,repo,list,state);
     });
+    if(action==='mail-brief-priority'){
+      if(!scope.connected)throw fail('MAIL_CONNECT');
+      await change(s=>insights.setPriority(s,args.id,args.level));
+      return {ok:true};
+    }
     if(mark){
       await change(s=>work.setDone(s,args.id,action==='mail-brief-done'));
       return {ok:true};
@@ -124,7 +136,8 @@ async function perform(ctx,repo,{action,args,draft,clock=false}) {
       return {ok:false,code};
     }
     await change(s=>{
-      work.update(s,report,captured,plan.mode==='all'&&!plan.before&&plan.after===briefPlan('',at).after);
+      report.weekScope=plan.mode==='all'&&!plan.before&&plan.after===briefPlan('',at).after;
+      work.update(s,report,captured,report.weekScope);
       items=work.project(s,at).items.filter(i=>i.status!=='시험 메일');
       s.error=null;s.retry=0;
       if(clock)s.through=slot;
@@ -141,6 +154,7 @@ async function save(ctx,scope,repo,list,state){
   if(Buffer.byteLength(JSON.stringify(next))>40*1024*1024)throw fail('MAIL_STORAGE');
   await repo.saveList(next,scope.current);
   checked(ctx,scope);
+  ctx.publish?.(state);
 }
 async function counts(ctx,repo){
   if(!allowed(ctx))return null;
@@ -187,13 +201,16 @@ async function flash(ctx,repo){
   polling.add(key);
   try{
     const at=ctx.now(), minute=60000;
-    const list=await repo.line(()=>repo.list());
-    if(!list.brief)return;
     const scope=await ctx.mailBrief();
-    if(!scope.alert||!scope.connected)return;
-    const state=read(ctx,scope,list);
-    checked(ctx,scope);
-    if(!state.on)return;
+    if(!scope.alert)return;
+    const state=await repo.line(async()=>{
+      const list=await repo.list();
+      checked(ctx,scope);
+      const saved=read(ctx,scope,list);
+      ctx.publish?.(scope.connected?saved:null);
+      return saved;
+    });
+    if(!scope.connected||!state.on)return;
     const cursor=state.flash||{start:at-5*minute,through:0,seen:[]};
     if(cursor.through&&at>=cursor.through&&at-cursor.through<4*minute)return;
     const since=Math.max(cursor.start,cursor.through-10*minute,at-7*86400000);
