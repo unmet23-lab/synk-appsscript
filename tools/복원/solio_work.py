@@ -147,31 +147,32 @@ def pack_local(root, stage, info, changed):
     return dest
 
 
-def snapshot_db(source, output):
+def snapshot_db(source, output, plan=None):
     try:
-        copy_db(source, output)
+        return copy_db(source, output, plan)
     except sqlite3.Error as exc:
         exc.private = str(source).encode()
         raise
 
 
-def copy_db(source, output):
+def copy_db(source, output, plan=None):
     # Read the committed SQLite view, not a live .db without its WAL.
     deadline = time.monotonic() + 180
 
     def progress(*_):
         if time.monotonic() > deadline:
             raise TimeoutError("SQLITE_BUSY")
-    # On NTFS request a short-lived cached file for SQLite's consistent copy.
-    # The system may still flush dirty pages under memory pressure.
-    if os.name == "nt":
-        import ctypes
-        output.touch(exist_ok=False)
-        ctypes.windll.kernel32.SetFileAttributesW(str(output), 0x100)
     db = sqlite3.connect(source.as_uri() + "?mode=ro", uri=True, timeout=3)
     try:
         db.execute('BEGIN')
         db.execute('SELECT count(*) FROM sqlite_master').fetchone()
+        # The digest and any fresh copy must see the same committed WAL view.
+        if plan is not None and plan.reuse(db, source, output):
+            return True
+        if os.name == "nt":
+            import ctypes
+            output.touch(exist_ok=False)
+            ctypes.windll.kernel32.SetFileAttributesW(str(output), 0x100)
         target = sqlite3.connect(output)
         try:
             db.backup(target, pages=4096, progress=progress, sleep=0.1)
@@ -179,6 +180,7 @@ def copy_db(source, output):
             target.close()
     finally:
         db.close()
+    return False
 
 
 class _SnapshotPacer:
@@ -202,7 +204,7 @@ class _SnapshotPacer:
         self.ready += min(2.0, size / (72 * 1024 * 1024))
 
 
-def select(home, stage, projects=PROJECTS, now=None):
+def select(home, stage, projects=PROJECTS, now=None, *, plan=None):
     now = time.time() if now is None else now
     pacer = _SnapshotPacer()
     selected = set()
@@ -259,6 +261,14 @@ def select(home, stage, projects=PROJECTS, now=None):
                         add(Path(e.path), group, s, days)
         visit(start, depth)
 
+    def database(source, group):
+        output = stage / source.name
+        reused = snapshot_db(source, output, plan) if plan else snapshot_db(source, output)
+        meta = output.lstat()
+        add(output, group, meta)
+        if not reused:
+            pacer.copied(meta.st_size)
+
     for rel in (".claude/CLAUDE.md", ".claude/공통작업선호.md", ".claude/history.jsonl", ".codex/AGENTS.md",
                 ".codex/session_index.jsonl", ".gemini/GEMINI.md"):
         try:
@@ -295,10 +305,7 @@ def select(home, stage, projects=PROJECTS, now=None):
                 safe_path(Path(str(f) + suffix))
             except FileNotFoundError:
                 pass
-        snapshot_db(f, stage / f.name)
-        size = (stage / f.name).lstat()
-        add(stage / f.name, "codex-db", size)
-        pacer.copied(size.st_size)
+        database(f, "codex-db")
     dbs = home / ".gemini/antigravity/conversations"
     if dbs.is_dir():
         safe_path(dbs)
@@ -323,11 +330,7 @@ def select(home, stage, projects=PROJECTS, now=None):
                     safe_path(Path(str(f) + suffix))
                 except FileNotFoundError:
                     pass
-            copy = stage / f.name
-            snapshot_db(f, copy)
-            size = copy.lstat()
-            add(copy, "gemini-db", size)
-            pacer.copied(size.st_size)
+            database(f, "gemini-db")
 
     for name in projects:
         root = home / "Documents" / name

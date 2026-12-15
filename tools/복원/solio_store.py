@@ -1,6 +1,6 @@
 """Append-only Solio work snapshots. Only authenticated success records are restorable."""
 from __future__ import annotations
-from contextlib import contextmanager
+from contextlib import contextmanager, nullcontext
 import hashlib
 import hmac
 import json
@@ -9,6 +9,7 @@ from pathlib import Path, PureWindowsPath
 import re
 import secrets
 import shutil
+import sqlite3
 import subprocess
 import tarfile
 import tempfile
@@ -35,23 +36,37 @@ def atomic(path, data):
 
 
 @contextmanager
-def scratch_space(state, prefix):
+def scratch_space(state, prefix, previous=None):
     """Caller holds that job's lock. Only reclaim our marked, private workspaces."""
     if prefix not in ("capture", "drill"):
         raise ValueError("BAD_JOB")
     safe_path(state)
     root = state.resolve(strict=True)
     tag = ".solio-temporary"
-    for old in root.glob(prefix + "-*"):
-        if not re.fullmatch(prefix + "-[a-z0-9_]{8}", old.name):
-            continue
+    def reclaim(old):
         safe_path(old)
         marker = old / tag
         if not marker.exists() or safe_path(marker).read_bytes() != old.name.encode():
-            continue
+            return
         if old.resolve(strict=True).parent != root or any(linked(p.lstat()) for p in old.rglob("*")):
             raise ValueError("UNSAFE_SCRATCH")
         shutil.rmtree(old)
+    for old in root.glob(prefix + "-*"):
+        if re.fullmatch(prefix + "-[a-z0-9_]{8}", old.name):
+            reclaim(old)
+    if previous:
+        # Only the name is reused. Never adopt an existing directory.
+        if prefix != "capture" or not re.fullmatch("capture-[a-z0-9_]{8}", previous):
+            raise ValueError("UNSAFE_SCRATCH")
+        tmp = root / previous
+        tmp.mkdir(mode=0o700)
+        safe_path(tmp)
+        (tmp / tag).write_bytes(tmp.name.encode())
+        try:
+            yield tmp
+        finally:
+            reclaim(tmp)
+        return
     with tempfile.TemporaryDirectory(dir=root, prefix=prefix + "-") as name:
         tmp = safe_path(Path(name))
         if tmp.resolve(strict=True).parent != root:
@@ -252,9 +267,12 @@ class Store:
                 result.rmdir()
             raise
 
-    def save(self, paths, manifest, drill=None):
+    def save(self, paths, manifest, drill=None, *, plan=None):
+        if plan:
+            plan.before_save(paths, manifest.parent)
         raw = b"".join(p.as_posix().encode("utf-8") + b"\0" for p in paths)
-        result = self.run("backup", "--json", "--files-from-raw", "-", "--group-by", "host",
+        parent = ["--parent", plan.parent] if plan and plan.parent else []
+        result = self.run("backup", *parent, "--json", "--files-from-raw", "-", "--group-by", "host",
                           "--host", "solio", "--read-concurrency", "4", "--pack-size", "32", "--exclude-cloud-files", data=raw)
         info = json.loads(result.splitlines()[-1])
         sid = info["snapshot_id"]
@@ -262,18 +280,55 @@ class Store:
             raise RuntimeError("PARTIAL")
         if self.run("dump", sid, restic_path(manifest)) != manifest.read_bytes():
             raise RuntimeError("SAMPLE_MISMATCH")
+        if plan:
+            plan.verify(self, sid, manifest.parent, restic_path(manifest.parent))
         if drill:
             self.restore({"snapshot": sid, "files": len(paths)}, drill)
         return self.record(sid, len(paths))
 
     def capture(self, home, state, drill=False):
+        # solio_resume already retries once on the same Store. Keep only a
+        # short error code for that receipt, never paths or database names.
+        retry = getattr(self, "_retry", None)
+        self._retry = None
+        try:
+            result = self._capture(home, state, drill, retry)
+        except (OSError, RuntimeError, sqlite3.Error, subprocess.TimeoutExpired) as exc:
+            self._retry = str(exc) if re.fullmatch("[A-Z_0-9]{2,60}", str(exc)) else type(exc).__name__
+            raise
+        if retry:
+            result["retryAfter"] = retry
+        return result
+
+    def _capture(self, home, state, drill, retry):
         if shutil.disk_usage(state).free < (20 << 30):
             raise RuntimeError("LOW_SPACE")
-        with scratch_space(state, "capture") as stage:
-            files, info, manifest = select(home, stage)
-            if shutil.disk_usage(state).free < (15 << 30) + (sum(p.stat().st_size for p in files) if drill else 0):
-                raise RuntimeError("LOW_SPACE")
-            row = self.save(files, manifest, stage if drill else None)
-            return {"time": row["time"], "files": row["files"], "counts": info["counts"],
-                    "filtered": info["filtered"], "excludedFiles": info["excludedFiles"],
-                    "older": info["older"], "drill": drill}
+        plan = None
+        # A moving Git ref does not invalidate verified DB chunks. Re-read
+        # each SQLite view on retry. For a reuse failure take a fresh copy.
+        if os.name == "nt" and retry in (None, "GIT_MOVED"):
+            from solio_incremental import DatabasePlan
+            plan = DatabasePlan(self, state)
+        with scratch_space(state, "capture", plan.stage if plan else None) as stage:
+            with plan or nullcontext():
+                files, info, manifest = select(home, stage, plan=plan)
+                if shutil.disk_usage(state).free < (15 << 30) + (sum(p.stat().st_size for p in files) if drill else 0):
+                    raise RuntimeError("LOW_SPACE")
+                row = self.save(files, manifest, stage if drill else None, plan=plan)
+        result = {"time": row["time"], "files": row["files"], "counts": info["counts"],
+                  "filtered": info["filtered"], "excludedFiles": info["excludedFiles"],
+                  "older": info["older"], "drill": drill}
+        if plan:
+            try:
+                atomic(plan.path, plan.hints)
+            except OSError:
+                pass  # Disposable. A stale hint cannot match the latest signed round.
+            result["databases"] = plan.report()
+        elif retry and os.name == "nt":
+            # A clock rollback can leave the previous round first by timestamp.
+            # Invalidate its hints only after the fresh retry has completed.
+            try:
+                atomic(safe_path(state / "sqlite-hints.json"), b"")
+            except (OSError, ValueError):
+                pass
+        return result
