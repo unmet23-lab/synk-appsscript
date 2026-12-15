@@ -509,6 +509,61 @@ test('원장 GB1 · CB3 · GA4: Windows ACL은 나 · SYSTEM · Administrators �
   }
 });
 
+// 12-16: Git Bash · git 훅은 PATH 앞에 Git의 GNU whoami가 있어 이름만 부르면 「extra operand '/user'」로 SID를 못 읽고 멈췄다.
+//   이름만 주면 cwd(보관 폴더)부터 찾으니 열린 보관 폴더에 놓인 icacls.exe가 대신 돌 수도 있다(docs/현장노트/시험_화면확인.md#win-only-tests-1216)
+test('원장 12-16: 기본 실행은 Windows에서 whoami · icacls를 System32 절대 경로로 부르고 다른 OS는 이름 그대로 부른다', async () => {
+  const w = await 불러오기('원장.mjs');
+  const 불림 = [];
+  const spawn = (cmd, args, opt) => { 불림.push({ cmd, args, opt }); return { status: 0, stdout: '' }; };
+  w.기본실행('whoami', ['/user', '/fo', 'csv', '/nh'], {}, { spawn, platform: 'win32', env: { SystemRoot: 'D:\\WinRoot' } });
+  w.기본실행('icacls', ['.'], { cwd: 'C:\\보관\\영업' }, { spawn, platform: 'win32', env: { windir: 'E:\\Win' } });
+  w.기본실행('whoami', [], {}, { spawn, platform: 'win32', env: {} });
+  w.기본실행('icacls', ['.'], {}, { spawn, platform: 'linux', env: { SystemRoot: 'C:\\Windows' } });
+  assert.deepEqual(불림.map((c) => c.cmd), ['D:\\WinRoot\\System32\\whoami.exe', 'E:\\Win\\System32\\icacls.exe', 'C:\\Windows\\System32\\whoami.exe', 'icacls']);
+  assert.deepEqual(불림[0].args, ['/user', '/fo', 'csv', '/nh']);
+  // 셸 없이 부르고, cwd · 시간 한도 · 인코딩은 그대로 넘긴다
+  assert.deepEqual(불림[1].opt, { encoding: 'utf8', windowsHide: true, timeout: 30_000, cwd: 'C:\\보관\\영업' });
+  // 주입하지 않으면 이 프로세스의 OS와 SystemRoot를 쓴다
+  const 여기 = process.platform === 'win32' ? path.win32.join(process.env.SystemRoot || process.env.windir || 'C:\\Windows', 'System32', 'whoami.exe') : 'whoami';
+  assert.equal(w.시스템명령('whoami'), 여기);
+  // SID를 못 읽으면 까닭(종료 코드와 stderr 첫 줄)을 오류에 남긴다
+  const 깃whoami = () => ({ status: 1, stdout: '', stderr: "whoami: extra operand '/user'\nTry 'whoami --help' for more information.\n" });
+  assert.throws(() => w.비공개권한검사및조임('C:\\x', { platform: 'win32', run: 깃whoami }),
+    (e) => e.code === 'PRIVATE_DIR_INSECURE_ACL' && /whoami 종료 1: whoami: extra operand '\/user'\)$/.test(e.message));
+});
+
+test('원장 12-16 Windows: PATH 앞에 다른 whoami · icacls가 있고 보관 폴더에 icacls.exe가 놓여 있어도 비공개 권한 검사는 System32 것으로 끝까지 확인한다', { skip: process.platform !== 'win32' && 'Windows 전용' }, (t) => {
+  // 실행 파일이 아닌 가짜를 PATH 맨 앞과 보관 폴더에 둔다 — 이름만으로 부르면 이것을 잡아 실패한다
+  const 가짜 = 임시폴더(t, 'synk-sales-fakebin-');
+  for (const 이름 of ['whoami.exe', 'icacls.exe']) fs.writeFileSync(path.join(가짜, 이름), 'not a program\r\n');
+  const 보관 = path.join(임시폴더(t), '영업');
+  fs.mkdirSync(보관);
+  fs.writeFileSync(path.join(보관, 'icacls.exe'), 'not a program\r\n');
+  // 자식은 Windows 기본값(cwd부터 찾기)으로 돌린다. 이 세션 같은 곳은 NoDefaultCurrentDirectoryInExePath로 그 검색을 끈다
+  const env = {};
+  for (const [k, v] of Object.entries(process.env)) if (!/^(?:NoDefaultCurrentDirectoryInExePath|NODE_TEST_CONTEXT)$/i.test(k)) env[k] = v;
+  const 길 = Object.keys(env).find((k) => /^path$/i.test(k)) || 'PATH';
+  env[길] = `${가짜};${env[길] || ''}`;
+  const 자식 = [
+    "import { spawnSync } from 'node:child_process';",
+    "import { pathToFileURL } from 'node:url';",
+    'const [모듈, 보관] = process.argv.slice(1);',
+    "const 이름만 = { whoami: spawnSync('whoami', ['/user', '/fo', 'csv', '/nh'], { encoding: 'utf8', windowsHide: true }).status,",
+    "  icacls: spawnSync('icacls', ['.'], { cwd: 보관, encoding: 'utf8', windowsHide: true }).status };",
+    'const w = await import(pathToFileURL(모듈).href);',
+    'let 결과;',
+    'try { 결과 = w.비공개권한검사및조임(보관); } catch (e) { 결과 = { code: e.code, message: e.message }; }',
+    'console.log(JSON.stringify({ 이름만, 결과 }));',
+  ].join('\n');
+  const r = spawnSync(process.execPath, ['--input-type=module', '-e', 자식, path.join(PKG, 'lib', '원장.mjs'), 보관], { cwd: ROOT, env, encoding: 'utf8', windowsHide: true, timeout: 60_000 });
+  assert.equal(r.status, 0, r.stderr || r.error?.message);
+  const { 이름만, 결과 } = JSON.parse(r.stdout.trim().split(/\r?\n/).at(-1));
+  // 전제: 이 환경에서 이름만으로 부르면 가짜를 잡는다(고치기 전 코드는 여기서 PRIVATE_DIR_INSECURE_ACL로 멈췄다)
+  assert.notEqual(이름만.whoami, 0, '가짜 whoami가 PATH 맨 앞에 있어야 한다');
+  assert.notEqual(이름만.icacls, 0, '가짜 icacls가 PATH 맨 앞에 있어야 한다');
+  assert.equal(결과.ok, true, JSON.stringify(결과));
+});
+
 test('원장 CA1: 초기화 · 연락처저장 · 꾸러미만들기 모두 비공개 권한 검사를 거친다(Windows 경로 · POSIX 경로 공통 훅)', async (t) => {
   const w = await 불러오기('원장.mjs'); const k = await 불러오기('꾸러미.mjs'); const { shift } = await 대상만들기();
   const a1 = shift.find((x) => x.id === 'SHIFT-A1');

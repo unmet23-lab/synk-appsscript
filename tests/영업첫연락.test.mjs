@@ -1,6 +1,6 @@
 // 영업 원장 첫 연락 승인 묶음(12-14, tools/영업자동화/lib/첫연락.mjs) 시험. 설계 docs/마케팅/마케팅봇_첫연락_구현설계_20261214.md 12절.
 //   실제 작업실 · Gmail · 메일 중계 · 카본은 부르지 않는다(가짜 작업실, 주입한 조회와 고쳐 쓰기). 보관함과 승인 버스 state는 OS 임시 폴더에 둔다.
-//   주소는 RFC 2606 예시 도메인(example.org · example.net)만 쓴다. Windows에서는 PowerShell로 돌린다(Git Bash의 whoami가 보관함 권한 검사를 흐린다).
+//   주소는 RFC 2606 예시 도메인(example.org · example.net)만 쓴다. 보관함 권한 검사가 System32의 whoami를 불러 Git Bash에서도 돈다(12-16).
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';

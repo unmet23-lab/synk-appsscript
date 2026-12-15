@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "expectedCount": 455,
+  "expectedCount": 456,
   "sourceRuns": [
     41277757203,
     41284837729
@@ -3644,6 +3644,14 @@
       "name": "runtime and development errors are retained once in order with and without an extra Git root",
       "group": "CORTEX 소스와 묶음 검사",
       "route": "local",
+      "profile": "default"
+    },
+    {
+      "id": "S456",
+      "file": "tests/영업자동화.test.js",
+      "name": "원장 12-16 Windows: PATH 앞에 다른 whoami · icacls가 있고 보관 폴더에 icacls.exe가 놓여 있어도 비공개 권한 검사는 System32 것으로 끝까지 확인한다",
+      "group": "Windows 전용",
+      "route": "windows",
       "profile": "default"
     }
   ]

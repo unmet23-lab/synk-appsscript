@@ -119,20 +119,36 @@ export function 허용주체인가(principal, me = {}) {
 export const 비허용ACE찾기 = (text, me = {}) => ACL해석(text)
   .filter((a) => !/\(DENY\)/i.test(a.perms) && !허용주체인가(a.principal, me)).map((a) => `${a.principal}:${a.perms}`);
 
-const 기본실행 = (cmd, args, opt = {}) => spawnSync(cmd, args, { encoding: 'utf8', windowsHide: true, timeout: 30_000, ...opt });
+// 이름만 주면 libuv가 cwd(icacls는 보관 폴더)부터, 그다음 PATH 차례로 찾는다. Git Bash · git 훅은 PATH 앞에 Git의 GNU whoami가 있어
+// SID를 못 읽고 멈췄고(12-16), 열린 보관 폴더에 놓인 icacls.exe가 대신 돌 수도 있다. 그래서 Windows에서는 System32 실행 파일을 절대 경로로 부른다
+/** whoami · icacls 이름 → Windows는 %SystemRoot%\System32\<이름>.exe 절대 경로, 그 밖은 이름 그대로 */
+export const 시스템명령 = (이름, { platform = process.platform, env = process.env } = {}) =>
+  (platform === 'win32' ? path.win32.join(env.SystemRoot || env.windir || 'C:\\Windows', 'System32', `${이름}.exe`) : 이름);
+
+/** 비공개 권한 검사의 기본 실행(셸 없음). spawn · platform · env는 시험에서 주입한다 */
+export const 기본실행 = (cmd, args, opt = {}, { spawn = spawnSync, platform = process.platform, env = process.env } = {}) =>
+  spawn(시스템명령(cmd, { platform, env }), args, { encoding: 'utf8', windowsHide: true, timeout: 30_000, ...opt });
+
+/** 실행 실패의 까닭 한 줄(오류 코드, 또는 종료 코드와 stderr 첫 줄) */
+function 실패까닭(r) {
+  if (!r) return '결과 없음';
+  if (r.error) return r.error.code || r.error.message;
+  const 첫줄 = String(r.stderr || '').trim().split(/\r?\n/)[0].slice(0, 80);
+  return r.status === 0 ? '출력에 SID 없음' : `종료 ${r.status}${첫줄 ? `: ${첫줄}` : ''}`;
+}
 
 /** 지금 Windows 사용자 → { sid, name } (whoami /user /fo csv /nh) */
 function 윈도우나(run) {
   const w = run('whoami', ['/user', '/fo', 'csv', '/nh']);
   const 칸 = [...String(w?.stdout || '').matchAll(/"([^"]*)"/g)].map((m) => m[1]);
   const sid = [...String(w?.stdout || '').matchAll(/S-1-[0-9-]+/g)].at(-1)?.[0];
-  if (!w || w.status !== 0 || !sid) throw 오류('PRIVATE_DIR_INSECURE_ACL', '현재 사용자 SID를 읽지 못해 비공개 폴더 권한을 확인하지 못했다');
+  if (!w || w.status !== 0 || !sid) throw 오류('PRIVATE_DIR_INSECURE_ACL', `현재 사용자 SID를 읽지 못해 비공개 폴더 권한을 확인하지 못했다(whoami ${실패까닭(w)})`);
   return { sid, name: 칸.find((x) => x && !/^S-1-/.test(x)) || '' };
 }
 
 function 윈도우ACL검사(run, dir, me) {
   const r = run('icacls', ['.'], { cwd: dir });
-  if (!r || r.status !== 0) throw 오류('PRIVATE_DIR_INSECURE_ACL', `icacls로 비공개 폴더 권한을 확인하지 못했다(${dir}) — 확인되지 않은 폴더에는 쓰지 않는다`);
+  if (!r || r.status !== 0) throw 오류('PRIVATE_DIR_INSECURE_ACL', `icacls로 비공개 폴더 권한을 확인하지 못했다(${dir}, ${실패까닭(r)}) — 확인되지 않은 폴더에는 쓰지 않는다`);
   return 비허용ACE찾기(r.stdout, me);
 }
 
