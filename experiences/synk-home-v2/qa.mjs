@@ -646,14 +646,14 @@ try {
         if (!film?.poster) return { film: false };
         still.src = film.poster;
         return {
-          film: film.muted && film.loop && film.playsInline && film.src.includes('/home/opalin.mp4') &&
-            film.poster.includes('/home/opalin.webp') && await still.decode().then(() => true, () => false),
+          film: film.muted && film.loop && film.playsInline && film.src.includes('/site/v1/home/') && film.src.endsWith('/noctin-loop-20261215.mp4') &&
+            film.poster.includes('/img/home-noctin.webp') && await still.decode().then(() => true, () => false),
           schedule: !!hall?.querySelector('.hall-logo') && /\d{2}:\d{2}/.test(hall.innerText) &&
             !!document.querySelector('#hall-agenda')?.textContent.match(/\d{2}:\d{2}/) &&
             ['.hall-city', '.hall-label'].every((sel) => hall.querySelector(sel)?.getClientRects().length),
         };
       });
-      if (!stage.film) bad.push('오팔린 영상 또는 정지 이미지 오류');
+      if (!stage.film) bad.push('NOCTIN 영상 또는 정지 이미지 오류');
       if (!stage.schedule) bad.push('강의장 로고 또는 서울 시각 누락');
       const targets = (links, paths) => links.length === paths.length && links.every((item, i) => item.visible && item.href === paths[i]);
       if (!targets(m.services, [r + 'korean/', r + 'ai/', r + 'studio/'])) bad.push('한국어, AI 활용 강의, 광고 제작 링크 오류');
@@ -796,8 +796,8 @@ try {
       const img = await page.$eval(`#${prefix}-panel-6 img`, (i) => ({ ok: i.complete && i.naturalWidth > 0, src: i.currentSrc }));
       if (!img.ok) bad.push('6단계 화면 그림이 안 뜸 ' + img.src);
       if (r === '/studio/' || r === '/en/studio/') {
-        const v = await page.$eval('#way video', (x) => ({ poster: x.poster, src: x.currentSrc || x.src, controls: x.controls }));
-        if (!v.controls || !/pulse-film-dodam-20261109c\.mp4$/.test(v.src)) bad.push('대표작 영상 플레이어');
+        const v = await page.$eval('#work-bridge video', (x) => ({ poster: x.poster, src: x.currentSrc || x.src, controls: x.controls }));
+        if (!v.controls || !/pulse-film-seoullo-20261119\.mp4$/.test(v.src)) bad.push('대표작 영상 플레이어');
       }
       await page.$eval(`#${prefix}-tab-1`, (t) => t.scrollIntoView({ block: 'center' }));
       if (w === 1440) await page.screenshot({ path: path.join(SHOT_DIR, `tour-${slug(r)}-1440.png`) });

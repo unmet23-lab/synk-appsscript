@@ -12,7 +12,10 @@ use std::{
     collections::{HashMap, HashSet, VecDeque},
     fs, io,
     path::{Path, PathBuf},
-    sync::Arc,
+    sync::{
+        atomic::{AtomicBool, Ordering},
+        Arc,
+    },
 };
 use tree::Tree;
 
@@ -343,30 +346,59 @@ impl Graph<'_> {
         r.target.as_deref().and_then(|p| self.resolve(p))
     }
 
-    fn runtime(&mut self, roots: Vec<String>) -> HashSet<String> {
-        let mut visited: HashSet<_> = roots.iter().cloned().collect();
-        let mut queue = VecDeque::from(roots);
-        while let Some(cur) = queue.pop_front() {
-            let real = if self.tree.files.get(&cur) == Some(&false) {
-                None
+    fn runtime_edges(&mut self, cur: &str, edges: &mut Vec<String>) {
+        let real = if self.tree.files.get(cur) == Some(&false) {
+            None
+        } else {
+            self.resolve(cur).filter(|p| p != cur)
+        };
+        for name in std::iter::once(cur).chain(real.as_deref()) {
+            for r in &self.doc(name).refs {
+                if r.module() {
+                    if let Some(next) = self.target(r) {
+                        if !next.contains("/node_modules/") && source(&next) && !hard(&next) {
+                            edges.push(next);
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    fn runtime(&mut self, mut layer: Vec<String>) -> HashSet<String> {
+        let mut visited: HashSet<_> = layer.iter().cloned().collect();
+        while !layer.is_empty() {
+            let mut edges = Vec::new();
+            if layer.len() <= 32 {
+                for name in &layer {
+                    self.runtime_edges(name, &mut edges);
+                }
             } else {
-                self.resolve(&cur).filter(|p| *p != cur)
-            };
-            for name in std::iter::once(cur).chain(real) {
-                for r in &self.doc(&name).refs {
-                    if !r.module() {
-                        continue;
-                    }
-                    let Some(next) = self.target(r) else {
-                        continue;
-                    };
-                    if !next.contains("/node_modules/")
-                        && source(&next)
-                        && !hard(&next)
-                        && visited.insert(next.clone())
-                    {
-                        queue.push_back(next);
-                    }
+                // Resolve one breadth-first layer in parallel. Combine in source order
+                // before advancing so cycles and links still share one visited set.
+                let batches: Vec<_> = layer
+                    .par_chunks(32)
+                    .map(|chunk| {
+                        let mut view = self.fork();
+                        let mut hits = Vec::new();
+                        for name in chunk {
+                            view.runtime_edges(name, &mut hits);
+                        }
+                        (hits, view.docs, view.resolved, view.external, view.errors)
+                    })
+                    .collect();
+                for (hits, docs, resolved, external, errors) in batches {
+                    edges.extend(hits);
+                    self.docs.extend(docs);
+                    self.resolved.extend(resolved);
+                    self.external.extend(external);
+                    self.errors.extend(errors);
+                }
+            }
+            layer.clear();
+            for next in edges {
+                if visited.insert(next.clone()) {
+                    layer.push(next);
                 }
             }
         }
@@ -514,7 +546,6 @@ impl Graph<'_> {
                 };
                 let resolved = self.target(r);
                 let dst = resolved.as_ref().unwrap_or(raw);
-                let permitted = !desktop && (legacy(file, dst) || legacy(file, raw));
                 let tool_hit = if tool(dst) {
                     Some(dst)
                 } else if r.kind == "html" {
@@ -522,7 +553,9 @@ impl Graph<'_> {
                 } else {
                     None
                 };
-                if let Some(hit) = tool_hit.filter(|_| !non_runtime && !permitted) {
+                if let Some(hit) = tool_hit.filter(|_| {
+                    !non_runtime && (desktop || !(legacy(file, dst) || legacy(file, raw)))
+                }) {
                     let mut v = direct("runtime_internal_tool_reference");
                     v["resolved"] = json!(hit);
                     out.push(v);
@@ -557,6 +590,56 @@ struct Hit {
     is_tool: bool,
     resolved: String,
 }
+fn evaluate(
+    graph: &mut Graph<'_>,
+    files: &[String],
+    forced: &HashSet<String>,
+    desktop: &HashSet<String>,
+    reached: &HashSet<String>,
+    exporting: bool,
+    out: &mut Vec<Value>,
+) -> usize {
+    let mut files = files.iter().collect::<Vec<_>>();
+    let listed: HashSet<_> = files.iter().copied().collect();
+    let mut extra: Vec<_> = reached
+        .iter()
+        .filter(|f| customer(f) && !listed.contains(*f))
+        .collect();
+    extra.sort_unstable();
+    files.extend(extra);
+    let check = |graph: &mut Graph<'_>, files: &[&String], out: &mut Vec<Value>| {
+        let mut memo = HashMap::new();
+        let mut count = 0;
+        for &file in files {
+            let dev = !forced.contains(file) && !reached.contains(file) && non_runtime(file);
+            if graph.check(file, dev, desktop.contains(file), &mut memo, out) {
+                count += 1;
+            }
+        }
+        count
+    };
+    let mut scanned = 0;
+    if exporting || files.len() <= 128 {
+        scanned = check(graph, &files, out);
+    } else {
+        let batches: Vec<_> = files
+            .par_chunks(48)
+            .map(|batch| {
+                let mut local = graph.fork();
+                let mut result = Vec::new();
+                let count = check(&mut local, batch, &mut result);
+                (count, result, local.errors)
+            })
+            .collect();
+        for (count, result, errors) in batches {
+            scanned += count;
+            out.extend(result);
+            graph.errors.extend(errors);
+        }
+    }
+    scanned
+}
+
 pub fn scan(
     root: &Path,
     out: &mut Vec<Value>,
@@ -629,67 +712,72 @@ pub fn scan(
         external: HashMap::new(),
         errors,
     };
-    // The transitive closure of a union is the union of its closures.
-    // Wait for both sets of roots before deciding what is development-only.
-    let ((mut remaining, error), (mut desktop, mut reached)) = rayon::join(
-        || pending.finish(root),
-        || rayon::join(|| tree.folded(), || graph.load_roots(&files, &forced)).1,
+
+    // Waiting for Git can outlast the scan itself on a busy Windows host.
+    // Speculate only with read-only batches: if Git contributes any other
+    // root the new closure can change desktop reachability and tool rules.
+    let speculate = cfg!(windows) && export.is_none() && files.len() > 128;
+    // This hint only avoids redundant work. The joined result below is authoritative.
+    let additional = AtomicBool::new(false);
+    let ((mut remaining, error), (mut desktop, mut reached, preliminary)) = rayon::join(
+        || {
+            let pending = pending.finish(root);
+            additional.store(!pending.0.is_empty(), Ordering::Relaxed);
+            pending
+        },
+        || {
+            let (desktop, reached) =
+                rayon::join(|| tree.folded(), || graph.load_roots(&files, &forced)).1;
+            let preliminary = (speculate && !additional.load(Ordering::Relaxed)).then(|| {
+                let mut findings = Vec::new();
+                let before = graph.errors.len();
+                let count = evaluate(
+                    &mut graph,
+                    &files,
+                    &forced,
+                    &desktop,
+                    &reached,
+                    false,
+                    &mut findings,
+                );
+                (count, findings, graph.errors.split_off(before))
+            });
+            (desktop, reached, preliminary)
+        },
     );
     deadline.check()?;
     graph.errors.extend(error);
     remaining.retain(|f| !forced.contains(f) && !f.contains("/node_modules/"));
-    if !remaining.is_empty() {
-        let (other_desktop, other_reached) = graph.load_roots(&remaining, &forced);
-        desktop.extend(other_desktop);
-        reached.extend(other_reached);
-        files.extend(remaining);
-        files.sort_unstable();
-        files.dedup();
-    }
-    let listed: HashSet<_> = files.iter().collect();
-    let mut extra: Vec<_> = reached
-        .iter()
-        .filter(|f| customer(f) && !listed.contains(*f))
-        .cloned()
-        .collect();
-    extra.sort_unstable();
-    files.extend(extra);
-    let check = |graph: &mut Graph<'_>, files: &[String], out: &mut Vec<Value>| {
-        let mut memo = HashMap::new();
-        let mut count = 0;
-        for file in files {
-            let dev = !forced.contains(file) && !reached.contains(file) && non_runtime(file);
-            if graph.check(file, dev, desktop.contains(file), &mut memo, out) {
-                count += 1;
-            }
-        }
-        count
-    };
-    let mut scanned = 0;
-    if export.is_some() || files.len() <= 128 {
-        scanned = check(&mut graph, &files, out);
-    } else {
-        let batches: Vec<_> = files
-            .par_chunks(96)
-            .map(|batch| {
-                let mut local = graph.fork();
-                let mut result = Vec::new();
-                let count = check(&mut local, batch, &mut result);
-                (count, result, local.errors)
-            })
-            .collect();
-        for (count, result, errors) in batches {
-            scanned += count;
-            out.extend(result);
+    let scanned =
+        if let Some((count, findings, errors)) = preliminary.filter(|_| remaining.is_empty()) {
+            out.extend(findings);
             graph.errors.extend(errors);
-        }
-    }
+            count
+        } else {
+            if !remaining.is_empty() {
+                let (other_desktop, other_reached) = graph.load_roots(&remaining, &forced);
+                desktop.extend(other_desktop);
+                reached.extend(other_reached);
+                files.extend(remaining);
+                files.sort_unstable();
+                files.dedup();
+            }
+            evaluate(
+                &mut graph,
+                &files,
+                &forced,
+                &desktop,
+                &reached,
+                export.is_some(),
+                out,
+            )
+        };
     if let Some(s) = export {
         *s = index::export(&graph.docs)?;
     }
     out.append(&mut graph.errors);
     drop(graph);
-    rayon::join(|| drop(cache), || drop(tree));
+    rayon::join(|| cache.into_par_iter().for_each(drop), || drop(tree));
     if scanned == 0 {
         out.push(json!({"rule":"invalid_repo_root","path":root}));
     }

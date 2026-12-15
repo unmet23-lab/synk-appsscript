@@ -104,6 +104,8 @@
 /* ── 옆 시트(묶음 시트와 더 보기): 머리줄 아래 오른쪽 끝에 붙는 흰 판(라이트는 검정 판) ── */
 #portal-entry .td-sheet{position:absolute;z-index:6;top:calc(clamp(12px,3.4vh,38px) + 56px);right:0;bottom:0;width:clamp(360px,32vw,460px);box-sizing:border-box;overflow-y:auto;overscroll-behavior:contain;
   padding:34px 36px 40px;border-radius:10px 0 0 0;background:var(--td-s-bg);color:var(--td-s-ink);font-family:var(--orb-sans);word-break:keep-all;scrollbar-width:thin;-webkit-app-region:no-drag;app-region:no-drag}
+/* 시트의 왼쪽 경계는 그림자 덩어리 대신 1px 선 하나로 나눈다(2026-12-15 안쪽 전환 통일) */
+#portal-entry .td-sheet{box-shadow:inset 1px 0 0 var(--td-s-line)}
 #portal-entry .td-sheet[hidden]{display:none}
 #portal-entry .td-sheet button{font:inherit;color:inherit;background:none;border:0;margin:0;padding:0;cursor:pointer;text-align:left}
 #portal-entry .td-sheet h3{margin:0 64px 0 0;font-size:clamp(24px,2.1vw,30px);font-weight:700;letter-spacing:-.045em;line-height:1.15}
@@ -289,3 +291,31 @@ html[data-motion="reduced"] #portal-entry .room-today *,html[data-motion="reduce
 #portal-entry .room-today .td-right button.td-business:focus-visible{outline:2px solid var(--td-ring);outline-offset:2px}
 #portal-entry .room-today .td-right button.td-business span.td-business-title{color:var(--td-ink)}
 #portal-entry .room-today .td-right button.td-business span.td-business-meta,#portal-entry .room-today .td-right button.td-business span.td-business-arrow{color:var(--td-mute)}
+
+/* ── 안쪽 전환(2026-12-15, 오프닝의 1px 아키텍처와 미세 원근 결). 모두 개별 translate · scale과 opacity, clip-path만 쓰고 transform은 건드리지 않는다.
+   점검이 끝난 순간 화면이 data-just-done="1"을 0.72초만 세웠다가 지우므로 끝난 뒤 남는 모양이 없다 ── */
+@keyframes td-say-in{from{opacity:0;translate:0 5px;clip-path:inset(0 0 100% 0)}to{opacity:1;translate:0 0;clip-path:inset(-4% -2% -6% -2%)}}
+@keyframes td-pick-in{from{opacity:0;translate:0 8px}to{opacity:1;translate:0 0}}
+@keyframes td-fade-in{from{opacity:0}to{opacity:1}}
+@keyframes td-sheen{from{opacity:1;translate:-120% 0}to{opacity:0;translate:220% 0}}
+@keyframes td-sheet-row{from{opacity:0;translate:6px 0}to{opacity:1;translate:0 0}}
+#portal-entry .room-today .td[data-just-done="1"] .td-say .l1{animation:td-say-in .26s cubic-bezier(.22,1,.36,1) both}
+#portal-entry .room-today .td[data-just-done="1"] .td-say .l2{animation:td-say-in .28s cubic-bezier(.22,1,.36,1) .065s both}
+#portal-entry .room-today .td[data-just-done="1"] .td-pick .p-item{animation:td-pick-in .32s cubic-bezier(.22,1,.36,1) both}
+#portal-entry .room-today .td[data-just-done="1"] .td-pick .p-item:nth-child(2){animation-delay:.045s}
+#portal-entry .room-today .td[data-just-done="1"] .td-pick .p-item:nth-child(3){animation-delay:.09s}
+#portal-entry .room-today .td[data-just-done="1"] .td-pick .p-item:nth-child(4){animation-delay:.135s}
+/* 1순위 노란 단추에 41도 얇은 빛 띠가 한 번 스치고 사라진다. 평소에는 띠가 없다(발광 · 네온 없음) */
+#portal-entry .room-today .p-item.first .p-btns button{position:relative;overflow:hidden}
+#portal-entry .room-today .td[data-just-done="1"] .p-item.first .p-btns button::after{content:"";position:absolute;top:-20%;bottom:-20%;left:0;width:34%;pointer-events:none;
+  background:linear-gradient(41deg,transparent 38%,rgba(255,255,255,.26) 50%,transparent 62%);animation:td-sheen .38s cubic-bezier(.22,1,.36,1) .18s both}
+#portal-entry .room-today .td[data-just-done="1"] .td-again{animation:td-fade-in .24s ease-out both}
+/* 묶음 시트와 「더 보기」 시트가 막 열렸을 때(data-sheet-enter="1", 0.36초) 줄들이 22ms씩 차례로 자리 잡는다 */
+#portal-entry .td-sheet[data-sheet-enter="1"] .s-row,#portal-entry .td-sheet[data-sheet-enter="1"] .ms-item{animation:td-sheet-row .24s cubic-bezier(.22,1,.36,1) both}
+#portal-entry .td-sheet[data-sheet-enter="1"] .s-row:nth-child(2),#portal-entry .td-sheet[data-sheet-enter="1"] .ms-item:nth-child(2){animation-delay:.022s}
+#portal-entry .td-sheet[data-sheet-enter="1"] .s-row:nth-child(3),#portal-entry .td-sheet[data-sheet-enter="1"] .ms-item:nth-child(3){animation-delay:.044s}
+#portal-entry .td-sheet[data-sheet-enter="1"] .s-row:nth-child(4),#portal-entry .td-sheet[data-sheet-enter="1"] .ms-item:nth-child(4){animation-delay:.066s}
+#portal-entry .td-sheet[data-sheet-enter="1"] .s-row:nth-child(5),#portal-entry .td-sheet[data-sheet-enter="1"] .ms-item:nth-child(5){animation-delay:.088s}
+#portal-entry .td-sheet[data-sheet-enter="1"] .s-row:nth-child(6),#portal-entry .td-sheet[data-sheet-enter="1"] .ms-item:nth-child(6){animation-delay:.11s}
+@media (prefers-reduced-motion:reduce){#portal-entry .room-today .td[data-just-done="1"] *,#portal-entry .room-today .td[data-just-done="1"] *::after,#portal-entry .td-sheet[data-sheet-enter="1"] *{animation:none!important}}
+html[data-motion="reduced"] #portal-entry .room-today .td[data-just-done="1"] *,html[data-motion="reduced"] #portal-entry .room-today .td[data-just-done="1"] *::after,html[data-motion="reduced"] #portal-entry .td-sheet[data-sheet-enter="1"] *{animation:none!important}

@@ -9,7 +9,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-latest, macos-15]
+        os: [windows-latest, macos-15, macos-15-intel]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 13
     defaults:
@@ -47,6 +47,13 @@ jobs:
         run: node check.cjs first 1
       - if: always() && env.QA_EXE != ''
         run: node check.cjs first 2
+      - name: Email signup with isolated test service
+        if: always() && env.QA_EXE != ''
+        shell: bash
+        run: |
+          npm install --ignore-scripts --no-audit --no-fund --no-package-lock --prefix "$RUNNER_TEMP/test-browser" playwright@1.56.1
+          cp form.cjs "$RUNNER_TEMP/test-browser/"
+          node "$RUNNER_TEMP/test-browser/form.cjs"
       - if: always()
         uses: actions/upload-artifact@v6
         with:

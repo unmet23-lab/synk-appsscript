@@ -24,9 +24,37 @@ function observe(config) {
   globalThis.fetch=async()=>{requests.push(String(new Error().stack).split('\n').slice(2,5).map(l=>l.match(/[a-z-]+\.cjs:\d+/)?.[0]||'runtime'));throw Error('OFFLINE_QA')};
   if(config.step!=='0'){
   const authModule=require(app.getAppPath()+'/src/auth-service.cjs');
-  const example={status:'signed-in',accountGeneration:'10000000-0000-4000-8000-000000000001',onboarding:{purpose:'none'},signedIn:true,configured:true,available:true,sessionGeneration:Number(config.step),account:{synk_user_id:'20000000-0000-4000-8000-000000000002',display_name:'공고 시험'},library:{status:'ready',appIds:[]}};
   const create=authModule.createAuthService;
-  authModule.createAuthService=opts=>({...create(opts),status:()=>example,initialize:async()=>{opts.onChange(example); return example;},accountRequest:async()=>({ok:false,code:'OFFLINE'})});
+  const http=require('node:http');
+  const crypto=require('node:crypto');
+  authModule.createAuthService=opts=>{
+    if(!opts.config || opts.config.product!=='platform')return create(opts);
+    let challenge='';
+    const account={synk_user_id:'20000000-0000-4000-8000-000000000002',status:'active',display_name:'공고 시험',profile:{display_name:'공고 시험'}};
+    const openExternal=async input=>{
+      const req=new URL(input),cb=new URL(req.searchParams.get('redirect_uri'));
+      if(cb.hostname!=='127.0.0.1'||cb.protocol!=='http:'||cb.href!==opts.config.redirectUri)throw Error('Not the local callback');
+      challenge=req.searchParams.get('code_challenge');
+      cb.searchParams.set('state',req.searchParams.get('state'));
+      cb.searchParams.set('code','synthetic-qa-code');
+      setTimeout(()=>http.get(cb,r=>r.resume()).on('error',()=>errors.push('callback rejected')),80);
+    };
+    const fetcher=async (url,options)=>{
+      const endpoint=new URL(url).pathname;
+      const send=data=>new Response(JSON.stringify(data),{status:200,headers:{'Content-Type':'application/json'}});
+      if(endpoint==='/auth/v1/oauth/token'){
+        const p=new URLSearchParams(options.body),kind=p.get('grant_type');
+        const valid=kind==='authorization_code'?p.get('code')==='synthetic-qa-code'&&crypto.createHash('sha256').update(p.get('code_verifier')).digest('base64url')===challenge:kind==='refresh_token'&&p.get('refresh_token')==='qa-local-restore';
+        if(!valid)throw Error('Invalid test grant');
+        checks.push({name:kind,ok:true});
+        return send({token_type:'bearer',access_token:'qa-memory-only',refresh_token:'qa-local-restore',expires_in:3600});
+      }
+      if(endpoint==='/auth/v1/user')return send({id:account.synk_user_id});
+      if(endpoint==='/functions/v1/synk-account'&&(!options.method||options.method==='GET'))return send({ok:true,account,memberships:[],entitlements:[],sessions:[{id:'10000000-0000-4000-8000-000000000001',current:true,revoked:false}]});
+      return new Response('{}',{status:503});
+    };
+    return create({...opts,openExternal,fetcher});
+  };
   }
   for(const k of ['show','showInactive','focus','moveTop'])BrowserWindow.prototype[k]=()=>{};
   globalThis.__synkNativeQAQuit=()=>app.quit();
@@ -67,7 +95,9 @@ function observe(config) {
         check('current signed feed without interaction',update.ok&&update.state==='current'&&update.currentVersion===app.getVersion()&&update.latestVersion===app.getVersion()&&update.currentBuildId===update.latestBuildId);
         check('startup did not require a button',startup.every(s=>!s.text&&!s.prompt&&s.state!=='error'));
         const script=eval('(async({run,check,shot,wait,w,win,step,links})=>{'+config.qa+'\n})');
-        end(true,{...await script({run,check,shot,wait,w,win,links,step:config.step}),startup,urls,elapsed,update});
+        const res=await script({run,check,shot,wait,w,win,links,step:config.step});
+        if(config.step!=='0')check('native login and restore',checks.some(x=>x.name===(config.step==='1'?'authorization_code':'refresh_token')));
+        end(true,{...res,startup,urls,elapsed,update});
       }catch(e){errors.push(String(e.stack).slice(0,1300));let text='';try{text=await w.executeJavaScript('document.body.innerText.slice(0,900)')}catch{}end(false,{text,urls});}
     });
   });

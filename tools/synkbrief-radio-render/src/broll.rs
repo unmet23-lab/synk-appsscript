@@ -564,13 +564,14 @@ mod tests {
         let e = got_err.expect("stderr 줄바꿈 + 0 종료가 정상 EOF로 처리됨");
         assert!(e.contains("디코딩 오류 출력"), "{e}");
         // finish() 경로도 줄바꿈만 남은 stderr를 오류로 본다.
-        let mut d = fake(1, "
-", "setTimeout(() => {}, 30000);");
-        std::thread::sleep(std::time::Duration::from_millis(1000));
-        let e = match d.read_frame(&mut buf) {
-            Err(e) => e,
-            Ok(_) => d.finish().expect_err("finish()가 줄바꿈 stderr를 통과시킴"),
-        };
+        let mut d = fake(1, "\n", "setTimeout(() => {}, 30000);");
+        // stdout 프레임이 먼저 나온다. 부하가 높아도 stderr를 쓰기 전에 자식을 종료하지 않는다.
+        let until = std::time::Instant::now() + std::time::Duration::from_secs(15);
+        while d.err_bytes.load(Ordering::SeqCst) == 0 {
+            assert!(std::time::Instant::now() < until, "시험 디코더의 stderr가 도착하지 않음");
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
+        let e = d.finish().expect_err("finish()가 줄바꿈 stderr를 통과시킴");
         assert!(e.contains("디코딩 오류 출력"), "{e}");
     }
 

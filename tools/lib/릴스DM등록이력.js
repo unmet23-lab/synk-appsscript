@@ -172,20 +172,31 @@ function readHistory(repo, registrationRoot = path.join(os.homedir(), 'SYNK_보�
   // 12-15 2차 — 옛 계획을 정리하고 나면 계획만으로는 공용 폴더였다는 흔적이 사라진다. 다른 릴스가 「점유된 폴더」 판정으로
   // 전용 폴더로 옮겨 가며 남긴 곁 파일(dm-폴더.json)의 previous_folder_id도 그 폴더가 이미 쓰이고 있다는 근거로 본다
   let movedOff = null;
+  // 예전 이력 조회가 읽던 폴더 링크와 Windows 정션의 점유 근거도 유지한다.
+  const directory = (parent, entry) => entry.isDirectory() ||
+    (entry.isSymbolicLink() && fs.statSync(path.join(parent, entry.name), { throwIfNoEntry: false })?.isDirectory());
   const movedOffFolders = () => {
     if (movedOff) return movedOff;
-    movedOff = new Set();
+    const found = new Set();
     const marketing = path.join(repo, 'docs', '마케팅');
-    for (const episode of fs.existsSync(marketing) ? fs.readdirSync(marketing) : []) {
-      const posts = path.join(marketing, episode, '게시');
-      let items = [];
-      try { items = fs.readdirSync(posts); } catch { continue; }
+    for (const episode of fs.existsSync(marketing) ? fs.readdirSync(marketing, { withFileTypes: true }) : []) {
+      if (!directory(marketing, episode)) continue;
+      const posts = path.join(marketing, episode.name, '게시');
+      let items;
+      try { items = fs.readdirSync(posts, { withFileTypes: true }); } catch (error) {
+        if (error.code === 'ENOENT' || error.code === 'ENOTDIR') continue;
+        throw error;
+      }
       for (const item of items) {
-        const side = optionalJson(path.join(posts, item, 'dm-폴더.json'));
+        // 게시결과.json 등 일반 파일 아래를 읽으면 Linux에서는 ENOTDIR가 난다.
+        if (!directory(posts, item)) continue;
+        const side = optionalJson(path.join(posts, item.name, 'dm-폴더.json'));
         if (side?.schema === 'synk-reels-dm-folder/v1' && typeof side.previous_folder_id === 'string' &&
-            side.previous_folder_id !== side.folder_id) movedOff.add(side.previous_folder_id);
+            side.previous_folder_id !== side.folder_id) found.add(side.previous_folder_id);
       }
     }
+    // 도중에 읽기 실패한 결과로 다음 편의 폴더 점유를 판단하지 않는다.
+    movedOff = found;
     return movedOff;
   };
   const sharedFolder = (folder, keyword) => files.some(({ plan }) =>

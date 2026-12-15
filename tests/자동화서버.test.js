@@ -2594,6 +2594,44 @@ const 셸함수 = (n) => new RegExp(`^${n}\\(\\) \\{\\n[\\s\\S]*?^\\}`, 'm').exe
 const 셸 = (d, 글) => { const f = write(path.join(d, `t-${crypto.randomBytes(3).toString('hex')}.sh`), `set -euo pipefail\nsay() { printf '%s\\n' "$*"; }\ndie() { printf 'ERROR %s\\n' "$*" >&2; exit 1; }\n${글}\n`); return spawnSync(gitBash(), [f.replaceAll('\\', '/')], { encoding: 'utf8' }); };
 const 길 = (f) => f.replaceAll('\\', '/');
 
+test('서버준비는 저장소 없이도 acorn을 고정 버전으로 복구하고 실제 파싱 실패를 막는다', { skip: !gitBash() && 'bash 없음' }, t => {
+  const version = JSON.parse(읽(path.join(REPO, 'package.json'))).devDependencies.acorn;
+  assert.equal(version, JSON.parse(읽(path.join(REPO, 'package-lock.json'))).packages['node_modules/acorn'].version);
+  assert.match(셸함수('ensure_tools'), /ensure_acorn "\$\{npm\[@\]\}"/);
+  const d = tmp(t, 'acorn');
+  const entry = path.join(d, 'cli/node_modules/acorn/index.js');
+  const check = broken => 셸(d, `
+    OPT='${길(d)}'
+    ${셸함수('acorn_ready')}
+    ${셸함수('ensure_acorn')}
+    fake_npm() {
+      echo "$*" >> "$OPT/requests"
+      if [ -f "$OPT/cli/node_modules/acorn/package.json" ]; then return 0; fi
+      mkdir -p "$OPT/cli/node_modules/acorn"
+      echo '{"version":"${version}"}' > "$OPT/cli/node_modules/acorn/package.json"
+      echo 'module.exports = {version:"${version}", parse() { ${broken ? 'throw Error()' : ''} }}' > "$OPT/cli/node_modules/acorn/index.js"
+    }
+    ensure_acorn fake_npm
+  `);
+  for (const expected of [1, 1, 2]) {
+    if (expected === 2) write(entry, 'module.exports = { version: "0.0.0", parse() {} }');
+    const r = check(false);
+    assert.equal(r.status, 0, r.stderr);
+    assert.deepEqual(읽(path.join(d, 'requests')).trim().split(/\r?\n/),
+      Array(expected).fill(`install --ignore-scripts --save-exact acorn@${version}`));
+  }
+  fs.unlinkSync(entry);
+  const repaired = check(false);
+  assert.equal(repaired.status, 0, repaired.stderr);
+  assert.ok(fs.existsSync(entry));
+  write(entry, 'throw Error()');
+  const r = check(true);
+  assert.notEqual(r.status, 0);
+  assert.match(r.stderr, /모듈 분석 실패/);
+  assert.equal(읽(entry), 'throw Error()');
+  assert.deepEqual(fs.readdirSync(path.join(d, 'cli')), ['node_modules']);
+});
+
 test('네이티브 업로드는 ELF 옆의 두 색인 이름을 지원하고 검증한 바이트만 따로 올린다', async t => {
   const { verifyNativeUpload, installSteps } = await imp('설치.mjs');
   const d = tmp(t, 'native-upload');

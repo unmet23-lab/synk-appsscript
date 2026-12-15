@@ -1,6 +1,11 @@
 w.setBackgroundThrottling(false);
 const until=async(expr,n=200)=>{for(let i=0;i<n;i++){if(await run(expr))return;await wait(130)}throw Error('Timeout '+expr)};
 const clickText=async t=>{const find="Array.from(document.querySelectorAll('button')).find(b=>b.getClientRects().length&&b.innerText.trim().startsWith("+JSON.stringify(t)+")&&!b.disabled)";await until('!!'+find);await run(find+'.click()')};
+if(step==='1'){
+ await until("document.querySelector('[data-orb-act=signin]')?.getClientRects().length");
+ await wait(600);
+ await run("document.querySelector('[data-orb-act=signin]').click()");
+}
 await until("document.querySelector('#portal-entry')?.dataset.portalState==='entered'");
 await wait(850);
 await clickText("내 AI 세팅");

@@ -145,12 +145,12 @@
   if (video && toggleBtn) {
     const LABELS = isEn
       ? {
-          play: 'Play OPALIN “See-Through” music video',
-          pause: 'Pause OPALIN “See-Through” music video'
+          play: 'Play NOCTIN Debut Film preview',
+          pause: 'Pause NOCTIN Debut Film preview'
         }
       : {
-          play: '오팔린 〈시스루〉 뮤직비디오 재생',
-          pause: '오팔린 〈시스루〉 뮤직비디오 일시정지'
+          play: 'NOCTIN 데뷔 필름 미리보기 재생',
+          pause: 'NOCTIN 데뷔 필름 미리보기 일시정지'
         };
 
     const enforceMute = () => {
