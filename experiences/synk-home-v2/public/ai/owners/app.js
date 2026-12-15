@@ -159,9 +159,9 @@
         }
       } else if (!isCustom) {
         if (count === 0) {
-          topicsSummary.textContent = '1기 무료 실습은 지원사업 공고 선별 한 가지 주제로 진행하며 신청 시 공고 선별 주제만 전송됩니다. 미리 고르신 기능은 함께 전송되지 않습니다.';
+          topicsSummary.textContent = '무료 1회반 신청은 내 가게 조건에 맞춘 공고 선별 과정만 접수됩니다. 열 가지 기능 중 선택하는 구성은 별도 맞춤 출강으로 안내해 드립니다. 미리 고르신 기능은 함께 전송되지 않습니다.';
         } else {
-          topicsSummary.textContent = (primaryName ? count + '개 기능을 골라 두셨습니다(우선 기능 ' + primaryName + '). ' : count + '개 기능을 골라 두셨습니다. ') + '1기 무료 실습은 지원사업 공고 선별 한 가지 주제로 진행하며 신청 시 공고 선별 주제만 전송됩니다. 미리 고르신 기능은 함께 전송되지 않습니다.';
+          topicsSummary.textContent = (primaryName ? count + '개 기능을 골라 두셨습니다(우선 기능 ' + primaryName + '). ' : count + '개 기능을 골라 두셨습니다. ') + '무료 1회반 신청은 내 가게 조건에 맞춘 공고 선별 과정만 접수됩니다. 열 가지 기능 중 선택하는 구성은 별도 맞춤 출강으로 안내해 드립니다. 미리 고르신 기능은 함께 전송되지 않습니다.';
         }
       } else {
         if (count === 0) {
@@ -570,7 +570,7 @@
     radioCustom.disabled = !isOpen || isSubmitting; radioCustom.checked = isCustom; radioCustom.tabIndex = (isCustom || allFreeExpired) ? 0 : -1;
     radioFree.disabled = !isOpen || allFreeExpired || isSubmitting; radioFree.checked = !isCustom; radioFree.tabIndex = (!isCustom && !allFreeExpired) ? 0 : -1;
     tabCustom.classList.toggle('is-checked', isCustom);
-    tabFree.classList.toggle('is-checked', !isCustom); tabFree.classList.toggle('is-disabled', !isOpen || allFreeExpired); if (tabFreeLabel) tabFreeLabel.textContent = allFreeExpired ? '1기 무료 실습 (마감)' : '1기 무료 실습 (1회)';
+    tabFree.classList.toggle('is-checked', !isCustom); tabFree.classList.toggle('is-disabled', !isOpen || allFreeExpired); if (tabFreeLabel) tabFreeLabel.textContent = allFreeExpired ? '1기 무료 1회반 (마감)' : '1기 무료 1회반 (1회)';
 
     customPanel.hidden = !isCustom;
     freePanel.hidden = isCustom;
@@ -598,7 +598,7 @@
       activeDesc.textContent = '열 가지 기능이나 실습 과제 중 배우고 싶은 내용을 고르세요. 수업 범위와 일정, 비용은 회신으로 협의하며 지난 날과 당일은 신청할 수 없습니다.';
       taskLabel.textContent = selectedOrder.length > 0 ? '실습 과제 (선택)' : '실습 과제 (기능 미선택 시 필수)';
     } else {
-      activeTitle.textContent = '1기 무료 실습을 신청합니다';
+      activeTitle.textContent = '1기 무료 1회반을 신청합니다';
       activeDesc.textContent = '주간 업무용 지원사업 공고 고르기 실습입니다. 12월 사전 신청 확정자와 대기자를 우선 배정하며 남은 자리만 개별 회신합니다.';
       taskLabel.textContent = '실습 과제 (필수)';
     }
@@ -711,7 +711,7 @@
       form.hidden = false;
       gate.disabled = false;
       openStatus.textContent = allFreeExpired
-        ? '1기 무료 실습은 마감되었고 맞춤 출강은 계속 신청 가능합니다.'
+        ? '1기 무료 1회반은 마감되었고 맞춤 출강은 계속 신청 가능합니다.'
         : '현재 신청이 열려 있으며 담당자 회신으로 최종 확정됩니다.';
     }
 
@@ -938,7 +938,7 @@
     } else if (currentCourse === 'free') {
       if (allFreeExpired) {
         e.preventDefault();
-        showError('1기 무료 실습 4회 일정이 모두 마감되었습니다. 다른 수업으로 자동 전송되지 않으니 맞춤 출강을 원하시면 직접 선택해 주세요.', radioCustom);
+        showError('1기 무료 1회반 4회 일정이 모두 마감되었습니다. 다른 수업으로 자동 전송되지 않으니 맞춤 출강을 원하시면 직접 선택해 주세요.', radioCustom);
         return;
       }
 

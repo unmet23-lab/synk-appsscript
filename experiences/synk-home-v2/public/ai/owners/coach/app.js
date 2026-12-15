@@ -341,6 +341,7 @@
     if (dirty()) { lost.push('저장하지 않고 고친 양식'); tip.push('양식은 먼저 이 기기에 저장하거나 복사해'); }
     if (S.hist.length) { lost.push('화면에 띄운 점검 기록'); tip.push('점검 기록은 결과지로 내려받거나 이 기기에 보관해'); }
     if (teacherDirty()) { lost.push('쓰던 모의 대화 기록'); tip.push('모의 전사는 먼저 복사해'); }
+    if (['my-line', 'ai-mark'].some((id) => { const n = $(id); return !!n && typeof n.value === 'string' && !!n.value.trim(); })) { lost.push('면접 연습 칸에 적은 글'); tip.push('면접 연습 글은 먼저 복사해'); }
     return !lost.length || ask(`${what} 바꾸면 ${lost.join('과 ')}이 사라집니다. 필요하면 ${tip.join(' 두시고 ')} 주세요. 그래도 바꿀까요?`);
   };
 
@@ -822,7 +823,10 @@
   const growReset = () => { diagReset(); barrierReset(); drillReset(); };
 
   /* 공통 문맥 */
-  const resetAll = () => { ownerFill(); reviewReset(); impactRender(); teacherReset(false); growReset(); };
+  const resetAll = () => {
+    ownerFill(); reviewReset(); impactRender(); teacherReset(false); growReset();
+    window.dispatchEvent(new Event('synk-coach-reset'));
+  };
   const setTopic = (nt) => {
     if (!ctxOk('주제를')) { topicSel.value = String(S.t); return false; }
     S.t = nt; topicSel.value = String(nt);

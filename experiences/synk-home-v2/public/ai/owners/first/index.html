@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="synk-visit-scope" content="excluded">
+  <script type="module" src="/assets/v10/visit-count.js"></script>
   <meta name="referrer" content="no-referrer">
   <title>SYNK SHIFT 아카데미 1기 사전 모집</title>
   <meta name="description" content="SYNK SHIFT 아카데미 1기 AI 강사 양성 과정과 1인 사장님 무료 실습 과정의 일정, 참여 조건, 사전 신청 안내입니다.">
@@ -11,6 +11,8 @@
   <link rel="icon" href="/assets/v13/img/favicon.svg">
   <link rel="stylesheet" href="./style.css?v=20261216g">
   <script defer src="./app.js?v=20261216g"></script>
+  <link rel="stylesheet" href="./open-day.css?v=20261216m">
+  <script defer src="./open-day.js?v=20261216m"></script>
 </head>
 <body>
   <a class="skip-link" href="#main">본문으로 건너뛰기</a>
@@ -74,7 +76,7 @@
             </tbody>
           </table>
           <p class="table-jump"><a href="#apply-heading">신청 과정 선택으로 바로 이동</a> · 상세 안내: <a href="#detail-instructor">강사 1기</a> · <a href="#detail-owner3">사장님 3회반</a> · <a href="#detail-owner1">사장님 1회반</a></p>
-          <p class="table-jump"><a href="#trial">30분 무료 체험</a> <a href="#apply-start">1기 사전 신청</a> <a href="#instructor-terms">강사 과정 수료 후 조건</a></p>
+          <p class="table-jump"><a href="#trial" data-measure="체험 열기">30분 무료 체험</a> <a href="#try-shop" data-od-link hidden>업종별 짧은 체험</a> <a href="#brief" data-od-link hidden>강사 과정 온라인 설명회</a> <a href="#apply-start">1기 사전 신청</a> <a href="#instructor-terms">강사 과정 수료 후 조건</a></p>
         </section>
 
         <div aria-live="polite">
@@ -135,6 +137,9 @@
           </ul>
         </section>
 
+        <section id="try-shop" class="od-sec" aria-labelledby="try-shop-title" aria-live="off" hidden></section>
+        <section id="brief" class="od-sec" aria-labelledby="brief-title" aria-live="off" hidden></section>
+
         <section id="trial" class="trial-practice" aria-labelledby="trial-title" tabindex="-1">
           <h2 id="trial-title">가입 없이 30분 가상 지원사업 공고 선별 체험</h2>
           <p>이 체험은 실제 지원사업 공고가 아닌 가상 예시로 점수나 등록, 실습 이력에는 반영되지 않아요. 이름, 연락처, 사업자등록번호, 계좌번호 같은 개인정보와 실제 가게 내부 자료는 입력하지 마세요.</p>
@@ -179,7 +184,7 @@
 
       <aside id="apply-start" class="form-col" aria-labelledby="apply-heading">
         <h2 id="apply-heading">1기 사전 신청</h2>
-        <p class="table-jump"><a href="#instructor-terms">강사 과정 수료 후 조건</a> <a href="#trial">30분 무료 체험</a></p>
+        <p class="table-jump"><a href="#instructor-terms">강사 과정 수료 후 조건</a> <a href="#trial" data-measure="체험 열기">30분 무료 체험</a></p>
         <noscript>
           <p class="status-box">브라우저에서 자바스크립트가 꺼져 있어 웹 신청서를 제출할 수 없습니다. 자바스크립트를 켜고 새로고침하거나 마감 시각 전까지 <a href="mailto:hello@synk.im">hello@synk.im</a>으로 과정명을 제목에 적어 문의해 주십시오.</p>
         </noscript>
@@ -521,7 +526,7 @@
                 <p id="err-email" class="field-err" hidden></p>
               </div>
 
-              <p class="privacy-copy">Google Forms를 통해 회신 이메일과 선택한 과정의 신청 항목(신청 과정, 가능일, 업종, 대기 희망 여부, 실습 과제와 지원 답변, 강사 과정을 고른 경우 시범 수업 희망 시간, 신청 경로, 참여 조건 확인, 개인정보 수집 동의 여부)을 수집하며 수업 문의 답변 목적으로 이용합니다. 개강·배정 안내와 신청자가 선택한 대기 안내 등 요청하신 후속 연락은 해당 수업 문의를 처리하는 범위에서만 진행합니다. 브라우저 웹 저장이나 외부 추적은 하지 않으며 수업 문의 답변 처리가 끝날 때까지 보관합니다. 동의를 거부할 수 있으나 거부 시 신청 제출이 불가합니다. 삭제와 철회는 <a href="mailto:hello@synk.im">hello@synk.im</a>으로 요청해 주시고 자세한 내용은 <a href="/privacy/#website-contact" target="_blank" rel="noopener noreferrer">개인정보 처리방침(새 창)</a>을 확인해 주십시오.</p>
+              <p class="privacy-copy">Google Forms를 통해 회신 이메일과 선택한 과정의 신청 항목(신청 과정, 가능일, 업종, 대기 희망 여부, 실습 과제와 지원 답변, 강사 과정을 고른 경우 시범 수업 희망 시간, 신청 경로, 참여 조건 확인, 개인정보 수집 동의 여부)을 수집하며 수업 문의 답변 목적으로 이용합니다. 개강·배정 안내와 신청자가 선택한 대기 안내 등 요청하신 후속 연락은 해당 수업 문의를 처리하는 범위에서만 진행합니다. 신청 항목은 브라우저에 따로 저장하지 않으며 수업 문의 답변 처리가 끝날 때까지 보관합니다. 이 페이지 방문과 체험 열기 같은 통계는 신청 내용 없이 Google Forms로 따로 보내고, 처음 들어온 경로 분류 하나를 탭을 닫을 때까지 브라우저에 저장합니다. 방문 집계를 끄는 방법은 <a href="/privacy/#site-visits" target="_blank" rel="noopener noreferrer">방문 집계 안내(새 창)</a>에서 확인하실 수 있습니다. 동의를 거부할 수 있으나 거부 시 신청 제출이 불가합니다. 삭제와 철회는 <a href="mailto:hello@synk.im">hello@synk.im</a>으로 요청해 주시고 자세한 내용은 <a href="/privacy/#website-contact" target="_blank" rel="noopener noreferrer">개인정보 처리방침(새 창)</a>을 확인해 주십시오.</p>
 
               <div class="field">
                 <div class="check-row">

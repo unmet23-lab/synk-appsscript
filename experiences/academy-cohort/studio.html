@@ -1,0 +1,551 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="connect-src 'none'; form-action 'none'; base-uri 'none'; object-src 'none'">
+<meta name="referrer" content="no-referrer">
+<title>스튜디오 운영 도구</title>
+<style>
+*,*::before,*::after{box-sizing:border-box}
+[hidden]{display:none!important}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:#fff;color:#111;font-family:"SUIT","SUIT Variable",system-ui,"Apple SD Gothic Neo","Malgun Gothic",sans-serif;font-size:16px;line-height:1.6;min-width:320px}
+.wrap{max-width:1440px;margin:0 auto;padding:24px clamp(16px,4vw,48px) 64px}
+header{border-bottom:2px solid #111;padding-bottom:16px;margin-bottom:20px}
+h1{font-size:clamp(22px,3vw,30px);margin:0;font-weight:800;letter-spacing:-0.01em}
+h2{font-size:20px;margin:0 0 12px;font-weight:800}
+h3{font-size:17px;margin:0 0 8px;font-weight:700}
+.notice{border:2px solid #e85d04;padding:12px 16px;margin:0 0 20px;font-weight:600}
+.notice strong{color:#a63a00}
+.tabs{display:flex;flex-wrap:wrap;gap:0;border-bottom:2px solid #111;margin-bottom:0}
+.tabs button{appearance:none;background:#fff;color:#111;border:2px solid #111;border-bottom:none;margin:0 -2px 0 0;padding:10px 18px;font:inherit;font-weight:700;cursor:pointer;border-radius:0;min-height:44px}
+.tabs button[aria-selected="true"]{background:#111;color:#fff;box-shadow:inset 0 -4px 0 #e85d04}
+.tools{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:12px 0;border-bottom:1px solid #111;margin-bottom:24px}
+.tools p{margin:0;font-size:14px}
+button.act,label.act{appearance:none;display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:8px 16px;border:2px solid #111;background:#fff;color:#111;font:inherit;font-weight:700;cursor:pointer;border-radius:0}
+button.act.main{background:#e85d04;border-color:#111;color:#111}
+button.act:hover:not(:disabled),label.act:hover{background:#111;color:#fff}
+button.act:disabled{opacity:.45;cursor:not-allowed}
+:focus-visible{outline:3px solid #e85d04;outline-offset:2px}
+input.sr:focus-visible+label.act,label.act:focus-within{outline:3px solid #e85d04;outline-offset:2px}
+.sr,input.sr,input[type="file"].sr{position:absolute;width:1px;height:1px;min-width:0;min-height:0;max-width:1px;padding:0;margin:-1px;border:0;overflow:hidden;clip:rect(0 0 0 0);clip-path:inset(50%);white-space:nowrap}
+form{margin:0}
+fieldset{border:1px solid #111;margin:0 0 16px;padding:12px 16px 16px;min-width:0}
+legend{font-weight:700;padding:0 6px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:16px}
+.pairs{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:16px}
+.pair{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.field{display:flex;flex-direction:column;gap:4px;min-width:0}
+.field label,.lbl{font-weight:600;font-size:15px}
+input[type="text"],select,input[type="file"]{font:inherit;color:#111;background:#fff;border:1px solid #111;border-radius:0;padding:8px 10px;min-height:44px;width:100%;max-width:100%}
+input[type="file"]{padding:6px}
+select:disabled,input:disabled{background:#f2f2f2;color:#666}
+.hint{font-size:14px;margin:4px 0 0;color:#333}
+.weeks{display:grid;grid-template-columns:repeat(auto-fill,minmax(72px,1fr));gap:8px}
+.weeks label{display:flex;align-items:center;gap:6px;border:1px solid #111;padding:8px;min-height:44px;cursor:pointer}
+.weeks input{width:20px;height:20px;accent-color:#e85d04;margin:0}
+.actions{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0 20px}
+.status{font-size:14px;margin:0}
+.warn{border:2px solid #e85d04;padding:12px 16px;margin:0 0 16px}
+.warn p{margin:0 0 6px;font-weight:700}
+.warn ul{margin:0;padding-left:20px}
+.error{border-left:6px solid #e85d04;padding:8px 12px;margin:0 0 16px;font-weight:700;color:#8a2f00}
+.result{border-top:2px solid #111;padding-top:16px}
+.out{white-space:pre-wrap;overflow-wrap:anywhere;word-break:keep-all;border:1px solid #111;padding:16px;min-height:96px;margin:0;font:inherit;background:#fff}
+.out:empty::before{content:"아직 결과가 없습니다";color:#666}
+.cols{display:grid;grid-template-columns:1fr;gap:24px}
+@media (min-width:960px){.cols{grid-template-columns:minmax(0,3fr) minmax(0,2fr)}.result{border-top:none;border-left:2px solid #111;padding:0 0 0 24px}}
+@media (max-width:420px){.tabs button{flex:1 1 auto;padding:10px 8px}.pair{grid-template-columns:1fr}}
+@media print{
+ @page{margin:16mm}
+ body{font-size:11pt}
+ .no-print{display:none!important}
+ .wrap{padding:0;max-width:none}
+ .cols{display:block}
+ .result{border:none;padding:0}
+ .out{border:none;padding:0;min-height:0}
+ .out:empty::before{content:""}
+ body[data-printable="0"] main{display:none!important}
+}
+</style>
+</head>
+<body data-printable="0">
+<div class="wrap">
+<header class="no-print">
+<h1>스튜디오 운영 도구</h1>
+</header>
+<p class="notice no-print" role="note"><strong>이 화면은 입력을 어디에도 보관하지 않습니다.</strong> 창을 닫으면 입력이 모두 사라지니 입력 보관 파일을 꼭 내려받아 두세요.</p>
+<p id="apiError" class="error" role="alert" hidden></p>
+<div class="tabs no-print" role="tablist" aria-label="작업 고르기">
+<button type="button" role="tab" id="tab-training" data-tab="training" aria-selected="true" aria-controls="panel-training" tabindex="0">강사 성장</button>
+<button type="button" role="tab" id="tab-impact" data-tab="impact" aria-selected="false" aria-controls="panel-impact" tabindex="-1">사장님 성과표</button>
+<button type="button" role="tab" id="tab-budget" data-tab="budget" aria-selected="false" aria-controls="panel-budget" tabindex="-1">기수별 수익성</button>
+</div>
+<div class="tools no-print">
+<button type="button" class="act" id="saveText" disabled>지금 탭 결과를 txt로 저장</button>
+<button type="button" class="act" id="printResult" disabled>지금 탭 결과 인쇄</button>
+<p>보이는 탭에 결과가 있을 때만 저장하고 인쇄할 수 있습니다.</p>
+</div>
+<main>
+
+<section id="panel-training" role="tabpanel" aria-labelledby="tab-training" class="panel">
+<div class="cols">
+<div class="no-print">
+<h2>강사 성장, 보충 연습과 포트폴리오</h2>
+<form id="trainingForm" autocomplete="off" novalidate>
+<fieldset>
+<legend>파일 불러오기</legend>
+<div class="grid">
+<div class="field">
+<label for="roster">수업 파일 (수업.json)</label>
+<input type="file" id="roster" accept=".json,application/json" aria-describedby="rosterStatus">
+<p class="status" id="rosterStatus" aria-live="polite">아직 불러오지 않았습니다</p>
+</div>
+<div class="field">
+<label for="growth">성장 파일 (성장.json)</label>
+<input type="file" id="growth" accept=".json,application/json" aria-describedby="growthStatus">
+<p class="status" id="growthStatus" aria-live="polite">아직 불러오지 않았습니다</p>
+</div>
+</div>
+<p class="hint">파일은 하나에 5MB까지 받습니다. 두 파일을 모두 불러와야 강사를 고를 수 있습니다.</p>
+</fieldset>
+<div id="flagWarning" class="warn" role="alert" hidden>
+<p id="flagCount"></p>
+<ul id="flagList"></ul>
+</div>
+<div class="field" style="margin-bottom:16px">
+<label for="person">강사</label>
+<select id="person" disabled><option value="">강사를 고르세요</option></select>
+</div>
+<fieldset>
+<legend>교안 수정 증거를 확인한 주차</legend>
+<div class="weeks">
+<label><input type="checkbox" name="revision" value="1">1주</label>
+<label><input type="checkbox" name="revision" value="2">2주</label>
+<label><input type="checkbox" name="revision" value="3">3주</label>
+<label><input type="checkbox" name="revision" value="4">4주</label>
+<label><input type="checkbox" name="revision" value="5">5주</label>
+<label><input type="checkbox" name="revision" value="6">6주</label>
+<label><input type="checkbox" name="revision" value="7">7주</label>
+<label><input type="checkbox" name="revision" value="8">8주</label>
+<label><input type="checkbox" name="revision" value="9">9주</label>
+<label><input type="checkbox" name="revision" value="10">10주</label>
+<label><input type="checkbox" name="revision" value="11">11주</label>
+<label><input type="checkbox" name="revision" value="12">12주</label>
+</div>
+<p class="hint">출석했고 근거가 남아 있는 주만 고르세요.</p>
+</fieldset>
+<div class="field" style="margin-bottom:16px">
+<label for="demoWeek">대표 시연 주</label>
+<select id="demoWeek" aria-describedby="demoHint">
+<option value="">정하지 않음</option>
+<option value="1">1주</option><option value="2">2주</option><option value="3">3주</option><option value="4">4주</option>
+<option value="5">5주</option><option value="6">6주</option><option value="7">7주</option><option value="8">8주</option>
+<option value="9">9주</option><option value="10">10주</option><option value="11">11주</option><option value="12">12주</option>
+</select>
+<p class="hint" id="demoHint">비워 둘 수 있으며, 고를 때는 출석해서 근거가 있는 주만 고르세요.</p>
+</div>
+</form>
+<p id="trainingError" class="error" role="alert" hidden></p>
+<div class="actions">
+<button type="button" class="act main" id="portfolio" disabled>포트폴리오 만들기</button>
+<button type="button" class="act" id="trainingReset">처음부터</button>
+</div>
+</div>
+<section class="result" aria-labelledby="recordTitle">
+<h2 id="recordTitle">포트폴리오 기록</h2>
+<div id="record" class="out" tabindex="0" aria-live="polite"></div>
+</section>
+</div>
+</section>
+
+<section id="panel-impact" role="tabpanel" aria-labelledby="tab-impact" class="panel" hidden>
+<div class="cols">
+<div class="no-print">
+<h2>사장님 성과표</h2>
+<p class="hint">같은 일을 도입 전과 도입 후로 나란히 적습니다. 재지 않은 값은 0으로 채우지 말고 실제로 잰 뒤 적어 주세요. 모든 칸은 숫자로 채워야 합니다.</p>
+<form id="impactForm" autocomplete="off" novalidate>
+<div class="grid" style="margin:12px 0 16px">
+<div class="field">
+<label for="impact-topic">업무 주제</label>
+<select id="impact-topic" name="topic" required><option value="">주제를 고르세요</option></select>
+</div>
+<div class="field">
+<label for="impact-days">관찰 일수</label>
+<input type="text" inputmode="numeric" id="impact-days" name="days" required>
+</div>
+</div>
+<div class="pairs">
+<fieldset><legend>한 건 소요 시간 (분)</legend><div class="pair">
+<div class="field"><label for="impact-minutes0">도입 전</label><input type="text" inputmode="decimal" id="impact-minutes0" name="minutes0" required></div>
+<div class="field"><label for="impact-minutes1">도입 후</label><input type="text" inputmode="decimal" id="impact-minutes1" name="minutes1" required></div>
+</div></fieldset>
+<fieldset><legend>한 건 직접비 (원)</legend><div class="pair">
+<div class="field"><label for="impact-cost0">도입 전</label><input type="text" inputmode="numeric" id="impact-cost0" name="cost0" required></div>
+<div class="field"><label for="impact-cost1">도입 후</label><input type="text" inputmode="numeric" id="impact-cost1" name="cost1" required></div>
+</div></fieldset>
+<fieldset><legend>확인한 건수</legend><div class="pair">
+<div class="field"><label for="impact-n0">도입 전</label><input type="text" inputmode="numeric" id="impact-n0" name="n0" required></div>
+<div class="field"><label for="impact-n1">도입 후</label><input type="text" inputmode="numeric" id="impact-n1" name="n1" required></div>
+</div></fieldset>
+<fieldset><legend>오류 건수</legend><div class="pair">
+<div class="field"><label for="impact-err0">도입 전</label><input type="text" inputmode="numeric" id="impact-err0" name="err0" required></div>
+<div class="field"><label for="impact-err1">도입 후</label><input type="text" inputmode="numeric" id="impact-err1" name="err1" required></div>
+</div></fieldset>
+</div>
+<div class="grid" style="margin-bottom:16px">
+<div class="field"><label for="impact-uses">기간 중 실제 사용 건수</label><input type="text" inputmode="numeric" id="impact-uses" name="uses" required></div>
+<div class="field"><label for="impact-startCost">일회 도입비 (원)</label><input type="text" inputmode="numeric" id="impact-startCost" name="startCost" required></div>
+</div>
+</form>
+<p id="impactError" class="error" role="alert" hidden></p>
+<div class="actions">
+<button type="button" class="act main" id="calculateImpact">성과 계산</button>
+<button type="button" class="act" id="impactSave">입력 보관 파일 내려받기</button>
+<input type="file" id="impactRestore" class="sr" accept=".json,application/json">
+<label class="act" for="impactRestore">보관 파일 가져오기</label>
+<button type="button" class="act" id="impactReset">처음부터</button>
+</div>
+</div>
+<section class="result" aria-labelledby="benefitTitle">
+<h2 id="benefitTitle">성과표 결과</h2>
+<div id="benefit" class="out" tabindex="0" aria-live="polite"></div>
+</section>
+</div>
+</section>
+
+<section id="panel-budget" role="tabpanel" aria-labelledby="tab-budget" class="panel" hidden>
+<div class="cols">
+<div class="no-print">
+<h2>기수별 수익성</h2>
+<p class="hint">금액은 모두 원 단위로, 시간은 소수로 적어도 됩니다. 같은 지출을 두 칸에 겹쳐 적지 마세요. 1기는 정원 4명, 1인 수강료 1,320,000원, 수업 36시간으로 예정되어 있으니 참고만 하세요.</p>
+<form id="budgetForm" autocomplete="off" novalidate>
+<div class="grid" style="margin:12px 0 16px">
+<div class="field"><label for="budget-cohort">기수 번호</label><input type="text" inputmode="numeric" id="budget-cohort" name="cohort" required></div>
+<div class="field">
+<label for="budget-mode">구분</label>
+<select id="budget-mode" name="mode" required aria-describedby="modeHint">
+<option value="">구분을 고르세요</option>
+<option value="plan">가정</option>
+<option value="actual">실적</option>
+</select>
+<p class="hint" id="modeHint">구분을 바꾸면 적어 둔 다른 입력이 모두 비워집니다.</p>
+</div>
+</div>
+<fieldset><legend>수입</legend><div class="grid">
+<div class="field"><label for="budget-paid">수강료 납부 인원</label><input type="text" inputmode="numeric" id="budget-paid" name="paid" required aria-describedby="paidHint"><p class="hint" id="paidHint">0명에서 4명 사이</p></div>
+<div class="field"><label for="budget-unit">1인 수강료 (원)</label><input type="text" inputmode="numeric" id="budget-unit" name="unit" required></div>
+<div class="field"><label for="budget-refund">총 환급액 (원)</label><input type="text" inputmode="numeric" id="budget-refund" name="refund" required></div>
+<div class="field" id="receivedField" hidden><label for="budget-received">실수납 총액, 환급 전 (원)</label><input type="text" inputmode="numeric" id="budget-received" name="received" disabled></div>
+</div></fieldset>
+<fieldset><legend>시간</legend><div class="grid">
+<div class="field"><label for="budget-prep">준비 시간</label><input type="text" inputmode="decimal" id="budget-prep" name="prep" required></div>
+<div class="field"><label for="budget-teach">강의 시간</label><input type="text" inputmode="decimal" id="budget-teach" name="teach" required></div>
+<div class="field"><label for="budget-follow">지도와 운영 시간</label><input type="text" inputmode="decimal" id="budget-follow" name="follow" required></div>
+<div class="field"><label for="budget-hourly">담당자 시간당 가치 (원)</label><input type="text" inputmode="numeric" id="budget-hourly" name="hourly" required></div>
+</div></fieldset>
+<fieldset><legend>지급 비용</legend><div class="grid">
+<div class="field"><label for="budget-ad">홍보비 (원)</label><input type="text" inputmode="numeric" id="budget-ad" name="ad" required></div>
+<div class="field"><label for="budget-tools">도구비 (원)</label><input type="text" inputmode="numeric" id="budget-tools" name="tools" required></div>
+<div class="field"><label for="budget-other">기타 지급비 (원)</label><input type="text" inputmode="numeric" id="budget-other" name="other" required></div>
+</div></fieldset>
+</form>
+<p id="budgetError" class="error" role="alert" hidden></p>
+<div class="actions">
+<button type="button" class="act main" id="calculateBudget">수익성 계산</button>
+<button type="button" class="act" id="budgetSave">입력 보관 파일 내려받기</button>
+<input type="file" id="budgetRestore" class="sr" accept=".json,application/json">
+<label class="act" for="budgetRestore">보관 파일 가져오기</label>
+<button type="button" class="act" id="budgetReset">처음부터</button>
+</div>
+</div>
+<section class="result" aria-labelledby="marginTitle">
+<h2 id="marginTitle">수익성 결과</h2>
+<div id="margin" class="out" tabindex="0" aria-live="polite"></div>
+</section>
+</div>
+</section>
+
+</main>
+</div>
+<script src="./core.js"></script><script src="./growth.js"></script><script src="./studio.js"></script><script>
+const Z=globalThis.Studio,A=globalThis.Academy,G=globalThis.Growth;
+(function(){
+'use strict';
+const $=function(id){return document.getElementById(id);};
+const MAX=5*1024*1024;
+const OUT={training:'record',impact:'benefit',budget:'margin'};
+const ERR={training:'trainingError',impact:'impactError',budget:'budgetError'};
+const TXT={training:'강사_포트폴리오.txt',impact:'사장님_성과표.txt',budget:'기수별_수익성.txt'};
+const KEEP={impact:'사장님_성과표_입력보관.json',budget:'기수별_수익성_입력보관.json'};
+const result={training:null,impact:null,budget:null};
+let current='training';
+
+function korean(e){
+  const m=e&&typeof e.message==='string'?e.message:'';
+  return /[가-힣]/.test(m)?m:'처리하지 못했습니다. 입력과 파일을 다시 확인해 주세요.';
+}
+function setError(kind,text){const el=$(ERR[kind]);el.textContent=text||'';el.hidden=!text;}
+function syncTools(){
+  const ok=typeof result[current]==='string';
+  $('saveText').disabled=!ok;$('printResult').disabled=!ok;
+  document.body.dataset.printable=ok?'1':'0';
+}
+function invalidate(kind){result[kind]=null;$(OUT[kind]).textContent='';syncTools();}
+function show(kind,value){
+  if(typeof value!=='string'||value==='')throw new Error('계산 결과를 받지 못했습니다.');
+  result[kind]=value;$(OUT[kind]).textContent=value;setError(kind,'');syncTools();
+}
+function fail(kind,e){invalidate(kind);setError(kind,korean(e));}
+function download(name,text,type){
+  const blob=new Blob([text],{type:type});
+  const url=URL.createObjectURL(blob);
+  const a=document.createElement('a');
+  a.href=url;a.download=name;a.hidden=true;
+  document.body.appendChild(a);a.click();a.remove();
+  setTimeout(function(){URL.revokeObjectURL(url);},1000);
+}
+function opt(v,t){const o=document.createElement('option');o.value=v;o.textContent=t;return o;}
+function values(form){return Object.fromEntries(new FormData(form).entries());}
+
+if(!Z||!A||!G){
+  const box=$('apiError');
+  box.textContent='계산 파일을 불러오지 못했습니다. core.js, growth.js, studio.js가 이 파일과 같은 폴더에 있는지 확인해 주세요.';
+  box.hidden=false;
+  document.querySelectorAll('button.act').forEach(function(b){b.disabled=true;});
+  return;
+}
+
+/* 탭 */
+const tabs=Array.prototype.slice.call(document.querySelectorAll('[role="tab"]'));
+function selectTab(name,focus){
+  current=name;
+  tabs.forEach(function(b){
+    const on=b.dataset.tab===name;
+    b.setAttribute('aria-selected',on?'true':'false');
+    b.tabIndex=on?0:-1;
+    $('panel-'+b.dataset.tab).hidden=!on;
+    if(on&&focus)b.focus();
+  });
+  syncTools();
+}
+tabs.forEach(function(b,i){
+  b.addEventListener('click',function(){selectTab(b.dataset.tab,false);});
+  b.addEventListener('keydown',function(e){
+    let n=-1;
+    if(e.key==='ArrowRight')n=(i+1)%tabs.length;
+    else if(e.key==='ArrowLeft')n=(i-1+tabs.length)%tabs.length;
+    else if(e.key==='Home')n=0;
+    else if(e.key==='End')n=tabs.length-1;
+    if(n<0)return;
+    e.preventDefault();selectTab(tabs[n].dataset.tab,true);
+  });
+});
+$('saveText').addEventListener('click',function(){
+  const r=result[current];
+  if(typeof r!=='string')return;
+  download(TXT[current],'\ufeff'+r,'text/plain;charset=utf-8');
+});
+$('printResult').addEventListener('click',function(){
+  if(typeof result[current]!=='string')return;
+  window.print();
+});
+
+/* 강사 성장 */
+const trainingForm=$('trainingForm'),person=$('person'),demo=$('demoWeek'),portfolioBtn=$('portfolio');
+const tok={roster:0,growth:0},busy={roster:false,growth:false},status={roster:$('rosterStatus'),growth:$('growthStatus')};
+let rows=null,book=null,blocked=true;
+
+function updatePortfolioBtn(){
+  portfolioBtn.disabled=blocked||!rows||!book||busy.roster||busy.growth||person.value==='';
+}
+function clearEvidence(){
+  Array.prototype.forEach.call(trainingForm.querySelectorAll('input[name="revision"]'),function(b){b.checked=false;});
+  demo.value='';
+  invalidate('training');
+}
+function resetPeople(){person.replaceChildren(opt('','강사를 고르세요'));person.disabled=true;clearEvidence();}
+function evaluate(){
+  resetPeople();
+  $('flagWarning').hidden=true;$('flagCount').textContent='';$('flagList').replaceChildren();
+  blocked=true;
+  if(!rows||!book||busy.roster||busy.growth){updatePortfolioBtn();return;}
+  try{
+    const ids=G.teachers(rows);
+    if(!Array.isArray(ids))throw new Error('강사 목록을 받지 못했습니다.');
+    const flags=G.flags(book,rows);
+    if(!Array.isArray(flags))throw new Error('재확인 목록을 받지 못했습니다.');
+    if(flags.length>0){
+      $('flagCount').textContent='다시 확인할 항목이 '+flags.length+'건 있어 계산을 막았습니다. 두 파일을 고친 뒤 다시 불러와 주세요.';
+      $('flagWarning').hidden=false;
+    }else{
+      ids.forEach(function(id){if(typeof id==='string')person.appendChild(opt(id,id));});
+      person.disabled=false;
+      blocked=false;
+    }
+    setError('training','');
+  }catch(e){resetPeople();blocked=true;fail('training',e);}
+  updatePortfolioBtn();
+}
+async function readTrainingFile(input,key,loader){
+  const my=++tok[key];
+  if(key==='roster')rows=null;else book=null;
+  invalidate('training');setError('training','');
+  const f=input.files&&input.files[0];
+  if(!f){busy[key]=false;status[key].textContent='아직 불러오지 않았습니다';evaluate();return;}
+  busy[key]=true;status[key].textContent='읽는 중입니다';evaluate();
+  let value=null,problem=null;
+  try{
+    if(f.size>MAX)throw new Error('파일이 5MB를 넘습니다. 5MB 이하 파일을 골라 주세요.');
+    const text=await f.text();
+    if(my!==tok[key])return;
+    value=loader(text);
+  }catch(e){problem=e;}
+  if(my!==tok[key])return;
+  busy[key]=false;
+  if(problem){
+    if(key==='roster')rows=null;else book=null;
+    input.value='';
+    status[key].textContent='불러오지 못했습니다';
+    evaluate();
+    fail('training',problem);
+    return;
+  }
+  if(key==='roster')rows=value;else book=value;
+  status[key].textContent='불러왔습니다';
+  evaluate();
+}
+$('roster').addEventListener('change',function(){readTrainingFile(this,'roster',function(t){return A.load(t);});});
+$('growth').addEventListener('change',function(){readTrainingFile(this,'growth',function(t){return G.load(t);});});
+person.addEventListener('change',function(){clearEvidence();updatePortfolioBtn();});
+trainingForm.addEventListener('change',function(){invalidate('training');updatePortfolioBtn();});
+trainingForm.addEventListener('input',function(){invalidate('training');updatePortfolioBtn();});
+portfolioBtn.addEventListener('click',function(){
+  try{
+    if(blocked||!rows||!book||busy.roster||busy.growth)throw new Error('두 파일을 모두 불러오고 재확인 경고가 없어야 계산할 수 있습니다.');
+    if(person.value==='')throw new Error('강사를 골라 주세요.');
+    const weeks=Array.prototype.slice.call(trainingForm.querySelectorAll('input[name="revision"]')).filter(function(b){return b.checked;}).map(function(b){return Number(b.value);});
+    show('training',Z.portfolio(rows,book,person.value,weeks,Number(demo.value)));
+  }catch(e){fail('training',e);}
+});
+function resetTraining(){
+  tok.roster++;tok.growth++;busy.roster=false;busy.growth=false;
+  rows=null;book=null;
+  trainingForm.reset();
+  $('roster').value='';$('growth').value='';demo.value='';
+  status.roster.textContent='아직 불러오지 않았습니다';status.growth.textContent='아직 불러오지 않았습니다';
+  invalidate('training');setError('training','');evaluate();
+}
+$('trainingReset').addEventListener('click',resetTraining);
+
+/* 성과표와 수익성 공통 */
+const forms={impact:$('impactForm'),budget:$('budgetForm')};
+const restoreTok={impact:0,budget:0};
+function clearForm(form,keep){
+  Array.prototype.forEach.call(form.elements,function(el){
+    if(!el.name||el===keep||el.type==='button'||el.type==='file')return;
+    if(el.type==='checkbox'||el.type==='radio')el.checked=false;else el.value='';
+  });
+}
+function fill(form,obj){
+  Array.prototype.forEach.call(form.elements,function(el){
+    if(!el.name||el.type==='button'||el.type==='file')return;
+    const has=Object.prototype.hasOwnProperty.call(obj,el.name);
+    const v=has?obj[el.name]:'';
+    el.value=v===null||v===undefined?'':String(v);
+  });
+}
+const calc={
+  impact:function(){show('impact',Z.impact(values(forms.impact)));},
+  budget:function(){show('budget',Z.budget(values(forms.budget)));}
+};
+['impact','budget'].forEach(function(kind){
+  const form=forms[kind];
+  form.addEventListener('input',function(){restoreTok[kind]++;invalidate(kind);});
+  form.addEventListener('change',function(){restoreTok[kind]++;invalidate(kind);});
+  $(kind+'Save').addEventListener('click',function(){
+    try{
+      const json=Z.save(kind,values(form));
+      if(typeof json!=='string'||json==='')throw new Error('보관 파일을 만들지 못했습니다.');
+      download(KEEP[kind],json,'application/json;charset=utf-8');
+      setError(kind,'');
+    }catch(e){setError(kind,korean(e));}
+  });
+  $(kind+'Restore').addEventListener('change',async function(){
+    const input=this,my=++restoreTok[kind];
+    const f=input.files&&input.files[0];
+    input.value='';
+    if(!f)return;
+    setError(kind,'');
+    let obj=null,problem=null;
+    try{
+      if(f.size>MAX)throw new Error('파일이 5MB를 넘습니다. 5MB 이하 파일을 골라 주세요.');
+      const text=await f.text();
+      if(my!==restoreTok[kind])return;
+      obj=Z.restore(kind,text);
+      if(!obj||typeof obj!=='object')throw new Error('보관 파일 내용을 확인하지 못했습니다.');
+    }catch(e){problem=e;}
+    if(my!==restoreTok[kind])return;
+    if(problem){setError(kind,korean(problem)+' 지금까지 적은 입력과 결과는 그대로 두었습니다.');return;}
+    fill(form,obj);
+    if(kind==='budget')applyMode();
+    invalidate(kind);
+    try{calc[kind]();}catch(e){fail(kind,e);}
+  });
+  $(kind+'Reset').addEventListener('click',function(){
+    restoreTok[kind]++;
+    form.reset();clearForm(form,null);
+    if(kind==='budget')applyMode();
+    $(kind+'Restore').value='';
+    invalidate(kind);setError(kind,'');
+  });
+});
+
+/* 성과표 */
+const topicSel=$('impact-topic');
+const topics=Array.isArray(A.topics)?A.topics:[];
+for(let i=0;i<10;i++){
+  if(topics[i]===undefined||topics[i]===null)continue;
+  topicSel.appendChild(opt(String(i),String(topics[i])));
+}
+$('calculateImpact').addEventListener('click',function(){
+  try{calc.impact();}catch(e){fail('impact',e);}
+});
+
+/* 수익성 */
+const modeSel=$('budget-mode'),received=$('budget-received'),receivedField=$('receivedField');
+function applyMode(){
+  const actual=modeSel.value==='actual';
+  if(!actual)received.value='';
+  received.disabled=!actual;
+  received.required=actual;
+  receivedField.hidden=!actual;
+}
+modeSel.addEventListener('change',function(){
+  clearForm(forms.budget,modeSel);
+  applyMode();
+  invalidate('budget');setError('budget','');
+});
+$('calculateBudget').addEventListener('click',function(){
+  try{calc.budget();}catch(e){fail('budget',e);}
+});
+
+/* 처음 상태 */
+function startClean(){
+  resetTraining();
+  ['impact','budget'].forEach(function(kind){
+    restoreTok[kind]++;
+    forms[kind].reset();clearForm(forms[kind],null);
+    $(kind+'Restore').value='';
+    invalidate(kind);setError(kind,'');
+  });
+  applyMode();
+  selectTab('training',false);
+}
+startClean();
+window.addEventListener('pageshow',function(e){if(e.persisted)startClean();});
+})();
+</script>
+</body>
+</html>

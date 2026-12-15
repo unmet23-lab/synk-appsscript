@@ -26,6 +26,8 @@ test('모집과 수업 코치. 외부 접수 없이 새 신청 항목과 달력 
     }
     if(u.origin!=='https://synk.im'||req.method()!=='GET')return route.abort();
     if(live)return route.continue();
+    // 별도 홈페이지 저장소에서 배포하는 방문 모듈은 로컬에서는 전송 없이 대체한다.
+    if(u.pathname==='/assets/v10/visit-count.js')return route.fulfill({contentType:'text/javascript',body:'export {}'});
     const rel=u.pathname.slice(1)+(u.pathname.endsWith('/')?'index.html':'');
     for(const folder of [cand&&path.resolve(cand,before?'.앞판':'.'),root].filter(Boolean)){
       const f=path.resolve(folder,rel);

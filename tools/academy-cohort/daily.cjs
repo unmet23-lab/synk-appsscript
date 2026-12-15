@@ -5,6 +5,7 @@ const A=require('../../experiences/academy-cohort/core.js');
 const {intake,kst,hash,assert}=require('./intake.cjs');
 const {plan,blank}=require('./matching.cjs');
 const recruit=require('./recruit.cjs');
+const reach=require('./reach.cjs');
 const read=file=>fs.readFileSync(file,'utf8').replace(/^\uFEFF/,'');
 const json=file=>JSON.parse(read(file));
 const random=()=>crypto.randomBytes(32).toString('hex');
@@ -50,7 +51,7 @@ function acquire(lock){
   fs.writeFileSync(pid,String(process.pid),{flag:'wx',mode:0o600});
   return ()=>{fs.unlinkSync(pid);fs.rmdirSync(lock);};
 }
-async function daily(base,fetchInbox,clock=Date.now){
+async function daily(base,fetchInbox,clock=Date.now,fetchVisits){
   const dir=path.join(base,'자동운영'),local=n=>path.join(dir,n),lock=local('실행중');
   fs.mkdirSync(dir,{recursive:true});
   const unlock=acquire(lock);
@@ -77,7 +78,9 @@ async function daily(base,fetchInbox,clock=Date.now){
     stage='강사프로필.json 순번, 날짜와 자격';
     const report=plan(batch,data.profiles,data.controls.feb,now);
     stage='시연일정.json의 평가자 두 명과 기존 약속';
-    report.text+='\n'+recruit.report(batch,data.panel,now).text;
+    const recruitment=recruit.report(batch,data.panel,now);
+    report.text+='\n'+recruitment.text;
+    report.text+='\n'+await reach.report(recruitment.summary,now,fetchVisits);
     const merged=A.dump(batch.merged);
     const files={'통합수업.json':merged,'연결초안.json':JSON.stringify({open:false,feb:'',people:batch.proposals},null,2)};
     const summary=report.text+'\n\n신규 비활성 연결 초안 '+batch.proposals.length+'건\n바탕 '+data.source.slice(0,16)+
@@ -114,6 +117,6 @@ if(require.main===module){
     console.log(await daily(base,async()=>{
       const ws=await require('../작업실예약.js').connect();
       return ws.get('/api/website-inquiries');
-    }));
+    },Date.now,reach.read));
   })().catch(()=>{console.error('대조 미확인. 실행 잠금과 오늘 보고서를 확인하세요.');process.exitCode=1;});
 }

@@ -13,6 +13,7 @@
 <script defer src="./copy.js?v=20261216g"></script>
 <script defer src="./coach.js?v=20261216g"></script>
 <script defer src="./app.js?v=20261216g"></script>
+<script defer src="./interview.js?v=20261216m"></script>
 </head>
 <body>
 <a class="skip" href="#main">본문으로 바로가기</a>
@@ -193,6 +194,38 @@
 
 <section id="teacher" class="pane" aria-labelledby="h-teacher" hidden>
 <h2 id="h-teacher" tabindex="-1" data-copy="teacherTitle">강사 모의수업</h2>
+<details id="interview" class="grow" hidden>
+<summary id="iv-title"></summary>
+<p id="iv-intro" class="hint"></p>
+<p class="hint">실제 고객 이름이나 연락처, 가게에서 오간 대화 원문은 넣지 마세요. 이 영역의 글과 점수는 저장하거나 보내지 않고 모의수업 분석에도 섞이지 않습니다.</p>
+<label for="persona">면접할 사장님</label>
+<select id="persona"><option value="">사장님을 골라 주세요</option></select>
+<div id="iv-scene" hidden>
+<h3>가상 상황</h3>
+<p id="iv-case" class="summary"></p>
+<h3>첫 대사</h3>
+<p id="iv-opener" class="summary"></p>
+</div>
+<label for="role-prompt">AI에 붙여넣을 역할 안내</label>
+<p id="iv-how" class="hint">붙여 넣은 글을 첫 메시지로 보내면 AI가 고른 사장님이 되어 면접을 시작합니다.</p>
+<textarea id="role-prompt" rows="8" readonly autocomplete="off" spellcheck="false" aria-describedby="iv-how"></textarea>
+<div class="acts"><button type="button" id="copy-role" disabled>역할 안내 복사</button></div>
+<p id="iv-copymsg" class="status" role="status" aria-live="polite"></p>
+<h3>첫 대사에 한 문장으로 답해 보기</h3>
+<p id="line-help" class="hint">예) 지금 화면에서 어디까지 직접 눌러 보셨는지 먼저 보여 주시겠어요?</p>
+<label for="my-line">내 대답</label>
+<textarea id="my-line" rows="2" maxlength="240" autocomplete="off" aria-describedby="line-help"></textarea>
+<div class="acts"><button type="button" id="line-check">대답 살펴보기</button></div>
+<div id="line-result" aria-live="polite"></div>
+<h3>AI 평가 점수로 보충 연습 고르기</h3>
+<p id="mark-help" class="hint">면접이 끝나면 AI에게 질문, 확인, 재시도를 각각 0점에서 2점으로 매겨 달라고 한 뒤 숫자 세 개만 옮겨 적어 주세요. 평가 원문은 받지 않으며 공식 심사와 수료에는 반영되지 않습니다.</p>
+<label for="ai-mark">받은 점수</label>
+<textarea id="ai-mark" rows="1" maxlength="40" placeholder="질문 1 / 확인 2 / 재시도 0" autocomplete="off" spellcheck="false" aria-describedby="mark-help ai-msg"></textarea>
+<div class="acts"><button type="button" id="make-drill">보충 연습 만들기</button></div>
+<p id="ai-msg" class="status" role="status" aria-live="polite"></p>
+<div id="ai-next" aria-live="polite"></div>
+<div class="acts"><button type="button" id="clear-role">면접 연습 모두 비우기</button></div>
+</details>
 <details id="g-drill" class="grow">
 <summary id="g-etitle">수업 중 돌발 상황 훈련</summary>
 <p class="hint">모두 가상 상황입니다. 아래 모의수업 대화와 분석 결과에는 들어가지 않고 저장하지도 않습니다.</p>

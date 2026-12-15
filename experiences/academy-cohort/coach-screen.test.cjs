@@ -26,6 +26,8 @@ test('수업 코치 브라우저. 외부 전송 차단, 기기 저장, 복습, �
      if(q.method()==='POST'){sent.push([q.url(),Object.fromEntries(new URLSearchParams(q.postData()))]);return r.fulfill({status:200,body:'local'});}
      if(u.origin!=='https://synk.im'||q.method()!=='GET'){errors.push(u.origin);return r.abort();}
      if(live)return r.continue();
+    // 별도 홈페이지 저장소에서 배포하는 방문 모듈은 로컬에서는 전송 없이 대체한다.
+    if(u.pathname==='/assets/v10/visit-count.js')return r.fulfill({contentType:'text/javascript',body:'export {}'});
      let f=path.resolve(root,u.pathname.slice(1)+(u.pathname.endsWith('/')?'index.html':''));
      if(before&&out&&process.env.COACH_BEFORE&&u.pathname.endsWith('/first/'))f=path.resolve(process.env.COACH_BEFORE);
      if(!f.startsWith(root+path.sep)&&f!==path.resolve(process.env.COACH_BEFORE||'.'))throw Error('unexpected file');
