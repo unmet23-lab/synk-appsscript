@@ -637,7 +637,8 @@ test('한영 홈에서 강의장 로고와 시간표를 함께 불러오고 광�
 
 test('대표 영상 자리는 수상작과 현역 아이돌의 최근 영상으로 들고, 작품은 스튜디오에서 그대로 재생된다', () => {
   // 12-15 결정: 수상작(다리가 기억하는 것, 잠깐)과 RIVET, NOCTIN 최근 영상. 옛 가상 브랜드 광고와 현역이 아닌 그룹은 대표 자리에서 뺀다.
-  const seoullo = /https:\/\/cdn\.synk\.im\/site\/v1\/studio\/[0-9a-f]{16}\/pulse-film-seoullo-20261119\.mp4/;
+  // 서울로 본편은 16:9로 다시 편집한 판이고, 한국어 쪽은 한국어 자막 판, 영어 쪽은 자막 없는 판을 튼다
+  const seoullo = (pre) => 'https://cdn\\.synk\\.im/site/v1/studio/[0-9a-f]{16}/pulse-film-seoullo-169' + (pre ? '' : '-ko') + '-20261215\\.mp4';
   const ids = ['jamkkan', 'noctin', 'rivet'];
   const exists = (src) => assert.ok(fs.existsSync(path.join(PUBLIC, src)), src);
   for (const pre of ['', '/en']) {
@@ -646,7 +647,7 @@ test('대표 영상 자리는 수상작과 현역 아이돌의 최근 영상으�
     }
     const studio = page(pre + '/studio/');
     const film = studio.match(/<figure class="film ps-film" id="work-bridge">[\s\S]*?<\/figure>/)?.[0] || '';
-    assert.match(film.match(/<video\b[^>]*>/)?.[0] || '', new RegExp('class="wide"[^>]*src="' + seoullo.source));
+    assert.match(film.match(/<video\b[^>]*>/)?.[0] || '', new RegExp('class="wide"[^>]*src="' + seoullo(pre) + '"'));
     // 세로 작품 셋은 수상작 먼저, 그다음 아이돌이고 쪽 안에서 바로 재생한다
     const works = studio.match(/<div class="arch c3 ps-works"[^>]*>[\s\S]*?<\/div>/)?.[0] || '';
     assert.deepEqual([...works.matchAll(/<article id="work-([a-z]+)">/g)].map((m) => m[1]), ids, pre + '/studio/');
@@ -662,7 +663,7 @@ test('대표 영상 자리는 수상작과 현역 아이돌의 최근 영상으�
       assert.match(video, /aria-label="[^"]+"/, pre + id);
     }
     assert.match(works.split('</article>')[0], pre ? /Grand Prize/ : /숏츠 부문 대상/);
-    // 하나를 재생하면 앞의 영상은 멈추고, 대표 필름은 재생할 때 상영 비율로 바뀐다
+    // 하나를 재생하면 앞의 영상은 멈춘다
     assert.match(studio, /addEventListener\('play'[\s\S]*?classList\.add\('on'\)[\s\S]*?o\.pause\(\)/);
     // PULSE 목록과 회사 소개는 스튜디오의 그 작품으로 간다
     const pulse = page(pre + '/entertainment/marketing/');
@@ -674,15 +675,20 @@ test('대표 영상 자리는 수상작과 현역 아이돌의 최근 영상으�
     // 2027년 공개 전인 선정작은 영상 대신 이력 한 줄로만 적는다
     for (const html of [studio, pulse]) assert.match(html, pre ? /<p class="ps-after">"At the Door"[^<]*2027[^<]*<\/p>/ : /<p class="ps-after">[^<]*「문 밖에 서서」[^<]*2027년[^<]*<\/p>/);
     const reel = pulse.match(/<figure class="d-reel"[^>]*>/)?.[0] || '';
-    assert.match(reel, new RegExp('data-src="' + seoullo.source + '"'));
+    assert.match(reel, new RegExp('data-src="' + seoullo(pre) + '"'));
     // 12-08에 만들었다 내린 23초 영상(성수 옥상 인사)을 RIVET 데뷔 필름으로 소개하지 않는다
     for (const r of ['/entertainment/marketing/', '/studio/', '/founder/']) assert.doesNotMatch(page(pre + r), /성수 옥상|Seongsu rooftop|23초|\b23s\b/, pre + r);
   }
-  // 재생 중 PULSE 칸 영상의 위아래 빈 띠에 밑의 표지 그림이 비치지 않는다
+  // PULSE 칸 영상이 뜨기 전 밑의 표지 그림이 비치지 않는다
   const cinema = fs.readFileSync(path.join(PUBLIC, 'assets/v13/cinema.css'), 'utf8');
   assert.match(cinema, /\.dp-marketing \.d-reel video\.wide\{[^}]*background:#[0-9a-f]{3,6}/i);
-  // 대표 필름은 재생 전 표지가 칸을 채우고 재생하면 잘리지 않는다
-  assert.match(cinema, /\.ps-film video\.wide:not\(\.on\)\{object-fit:cover\}/);
+  // 대표 필름 칸은 두 쪽 모두 영상과 같은 16:9라, 재생해도 위아래가 비거나 자막이 잘리지 않는다
+  assert.match(cinema, /\.ps-film video\.wide\{aspect-ratio:16\/9;object-fit:cover\}/);
+  assert.match(cinema, /\.dp-marketing \.d-reel \.screen\{aspect-ratio:16\/9\}/);
+  assert.doesNotMatch(cinema, /1600\s*\/\s*440/);
+  // 전체화면에서는 화면 비율이 16:9가 아니어도 영상 가장자리와 한국어 자막이 잘리지 않는다
+  assert.match(cinema, /\.ps-film video\.wide:fullscreen\{object-fit:contain\}/);
+  assert.match(cinema, /\.dp-marketing \.d-reel video\.wide:fullscreen\{object-fit:contain\}/);
 });
 
 test('회사와 두 사업부에서 인물과 작품을 보기 전에 사업과 팀을 알 수 있다', () => {

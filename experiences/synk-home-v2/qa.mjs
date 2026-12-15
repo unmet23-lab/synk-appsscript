@@ -799,7 +799,7 @@ try {
       if (!img.ok) bad.push('6단계 화면 그림이 안 뜸 ' + img.src);
       if (r === '/studio/' || r === '/en/studio/') {
         const v = await page.$eval('#work-bridge video', (x) => ({ poster: x.poster, src: x.currentSrc || x.src, controls: x.controls }));
-        if (!v.controls || !/pulse-film-seoullo-20261119\.mp4$/.test(v.src)) bad.push('대표작 영상 플레이어');
+        if (!v.controls || !/pulse-film-seoullo-169(?:-ko)?-20261215\.mp4$/.test(v.src)) bad.push('대표작 영상 플레이어');
       }
       await page.$eval(`#${prefix}-tab-1`, (t) => t.scrollIntoView({ block: 'center' }));
       if (w === 1440) await page.screenshot({ path: path.join(SHOT_DIR, `tour-${slug(r)}-1440.png`) });

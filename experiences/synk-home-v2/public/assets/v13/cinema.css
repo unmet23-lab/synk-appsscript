@@ -20,14 +20,11 @@
 .look-head .ps-head-link{justify-self:end;margin-top:0}
 .ps-film{margin-top:clamp(48px,5vw,80px)}
 .ps-film video{border-radius:4px}
-/* 서울로미디어캔버스 당선작은 상영 화면 비율(1600×440) 그대로 보인다. 1199px 이하에서는 영상이 너무 낮아져
-   조작 막대가 그림을 덮으므로 16:9 칸 안에 위아래를 비운다 */
-.ps-film video.wide{aspect-ratio:1600/440;object-fit:contain}
-@media (max-width:1199px){
-  .ps-film video.wide{aspect-ratio:16/9}
-  /* 재생 전에는 표지가 칸을 채우고, 재생하면(.on) 상영 비율 그대로 보인다 */
-  .ps-film video.wide:not(.on){object-fit:cover}
-}
+/* 서울로미디어캔버스 당선작은 웹에 맞춰 16:9로 다시 편집한 판을 싣는다(2026-12-15). 칸도 16:9라 위아래가 비지 않는다 */
+.ps-film video.wide{aspect-ratio:16/9;object-fit:cover}
+/* 전체화면은 화면 비율이 제각각이라 영상 전체를 보인다. 브라우저 전체화면 규칙의 contain은 !important가 아니어서 위 cover가 이기므로 따로 둔다 */
+.ps-film video.wide:fullscreen{object-fit:contain}
+.ps-film video.wide:-webkit-full-screen{object-fit:contain}
 .ps-film .ps-cap{display:grid;grid-template-columns:minmax(0,.8fr) minmax(0,1.4fr);gap:10px clamp(24px,4vw,64px);max-width:none;margin-top:18px;padding-top:18px;border-top:1px solid var(--hl)}
 .ps-cap b{display:block;font-family:var(--kr);font-size:clamp(19px,1.6vw,24px);font-weight:700;line-height:1.3;letter-spacing:-.035em;color:var(--ink)}
 .ps-cap span{display:block;margin-top:6px;text-wrap:balance;font-family:var(--kr);font-size:14px;font-weight:600;color:var(--mute)}
@@ -80,8 +77,12 @@
 .dp-marketing .list h3 small{line-height:1.5;text-wrap:balance}
 @media (min-width:1101px){.dp-marketing .list p{padding-top:8px}}
 .dp-marketing .list .pic img{aspect-ratio:4/3}
-/* 재생 중 위아래 빈 띠는 칸 바탕색으로 덮는다(밑에 깔린 표지 그림이 비치지 않게) */
-.dp-marketing .d-reel video.wide{object-fit:contain;background:#141414}
+/* 대표 필름 칸은 영상과 같은 16:9로 두어 위아래가 비거나 자막이 잘리지 않는다. 바탕색은 영상이 뜨기 전 표지가 비치지 않게 둔다 */
+.dp-marketing .d-reel .screen{aspect-ratio:16/9}
+.dp-marketing .d-reel video.wide{background:#141414}
+/* detail.css의 .d-reel video는 cover라, 재생 중 전체화면에서는 영상 전체를 보인다 */
+.dp-marketing .d-reel video.wide:fullscreen{object-fit:contain}
+.dp-marketing .d-reel video.wide:-webkit-full-screen{object-fit:contain}
 /* 모델 캐스팅: 그룹 화보 크게, 오른쪽에 역할과 명단 */
 .dp-marketing .ps-cast{padding:112px 0 120px}
 .ps-cast-grid{display:grid;grid-template-columns:minmax(0,7fr) minmax(0,5fr);gap:40px clamp(40px,5vw,88px);align-items:start}
