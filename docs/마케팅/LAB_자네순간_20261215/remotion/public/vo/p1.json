@@ -1,0 +1,40 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "p1",
+ "text": "자!",
+ "dur": 0.847,
+ "words": [
+  {
+   "text": "자!",
+   "start": 0.27,
+   "end": 0.796
+  }
+ ],
+ "source": {
+  "key": "3345e4897b932f15f8d43c6aeba71320",
+  "voice": {
+   "id": "tc_66d000ee0742c43c93a0ada1",
+   "name": "도현"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "happy",
+   "intensity": 0.9,
+   "tempo": 1,
+   "seed": 12155,
+   "lufs": -16,
+   "voiceId": "tc_66d000ee0742c43c93a0ada1"
+  },
+  "speed": 1,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 10,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": null
+ }
+}

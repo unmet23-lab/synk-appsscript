@@ -1,0 +1,36 @@
+{
+  "_예산": 120,
+  "_배우는말": [
+    {
+      "말": "자",
+      "한글": "자!",
+      "읽기": "ja!",
+      "뜻": "Alright, let's start!",
+      "초": 2,
+      "칸": [
+        "s4"
+      ],
+      "음성": [
+        "p1"
+      ]
+    }
+  ],
+  "s4": {
+    "model": "Omni 1.2 Flash",
+    "n": 1,
+    "cost": "9",
+    "dur": "3초",
+    "proj": "omni",
+    "start": "s4",
+    "key": "claps his two hands together once, clearly and cheerfully,"
+  },
+  "s5": {
+    "model": "Omni 1.2 Flash",
+    "n": 1,
+    "cost": "9",
+    "dur": "3초",
+    "proj": "omni",
+    "start": "s5",
+    "key": "tips forward and plops down flat onto the wooden desk"
+  }
+}

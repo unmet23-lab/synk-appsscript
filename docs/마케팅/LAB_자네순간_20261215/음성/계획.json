@@ -1,0 +1,16 @@
+{
+  "note": "LAB 영어 E74 「자! — 같은 소리, 네 순간」(2026-12-15 15시 회차 · 슬롯 12-19 토 21:00 뉴욕) — 몽글 소진(ssfm-v30), 룸메이트 범수(「배달」 룸메이트와 같은 목소리), 교수님 도현(「교수님 네 마디」와 같은 목소리). 배우는 말 「자!」 자연 속도 한 번(tempo 0.95~1.0), speed 감속 없음. 굽기: node tools/나레이션굽기.mjs docs/마케팅/LAB_자네순간_20261215/음성/계획.json --굽기",
+  "voice": { "id": "tc_666a9871abcf27a5169850d0", "name": "소진" },
+  "defaults": { "model": "ssfm-v30", "lang": "ko", "emotion": "normal", "intensity": 0.9, "tempo": 1, "seed": 1215, "lufs": -16 },
+  "out": "../remotion/public/vo",
+  "trim": "both",
+  "lines": [
+    { "id": "r1", "text": "자!", "voice": { "id": "tc_5c3c52cb5827e00008dd7f3b", "name": "범수" }, "prev": "아침, 룸메이트가 따뜻한 캔커피를 친구 책상에 톡 내려놓으며 다정하게 건넨다. 여기 있어, 라는 뜻이다.", "next": "", "emotion": "happy", "intensity": 0.9, "tempo": 1.0, "seed": 12151 },
+    { "id": "r2", "text": "자, 하나 둘 셋!", "voice": { "id": "tc_5c3c52cb5827e00008dd7f3b", "name": "범수" }, "prev": "눈 오는 캠퍼스에서 룸메이트가 휴대폰을 높이 들고 친구와 셀카를 찍으려 신나게 셋을 센다.", "next": "", "emotion": "happy", "intensity": 1.0, "tempo": 1.0, "seed": 12152 },
+    { "id": "r3", "text": "자!", "voice": { "id": "tc_5c3c52cb5827e00008dd7f3b", "name": "범수" }, "prev": "밤 기숙사 방, 룸메이트가 불을 끄면서 이제 그만 자라고 짧게 말한다.", "next": "", "emotion": "normal", "intensity": 0.9, "tempo": 1.0, "seed": 12153 },
+    { "id": "r4", "text": "자!", "voice": { "id": "tc_5c3c52cb5827e00008dd7f3b", "name": "범수" }, "prev": "수업 중에 엎드려 잠든 친구 책상에 룸메이트가 캔커피를 톡 놓으며 이거 마시고 깨라고 건넨다.", "next": "", "emotion": "happy", "intensity": 0.9, "tempo": 1.0, "seed": 12154 },
+    { "id": "p1", "text": "자!", "voice": { "id": "tc_66d000ee0742c43c93a0ada1", "name": "도현" }, "prev": "아침 아홉 시 강의실, 나이 지긋한 교수님이 손뼉을 한 번 치며 밝게 수업을 시작한다. 자, 시작합시다.", "next": "", "emotion": "happy", "intensity": 0.9, "tempo": 1.0, "seed": 12155 },
+    { "id": "p2", "text": "자!", "voice": { "id": "tc_66d000ee0742c43c93a0ada1", "name": "도현" }, "prev": "교수님이 학생이 건넨 캔커피를 교탁에 내려놓고 웃으며 다시 손뼉을 치고 이제 진짜 수업을 시작한다.", "next": "", "emotion": "happy", "intensity": 1.0, "tempo": 1.0, "seed": 12156 },
+    { "id": "m9", "text": "자!", "prev": "수업 중에 졸아서 미안한 학생이 꾸벅 고개를 숙이며 교수님께 캔커피를 내밀고 수줍게 여기 있어요 하고 건넨다.", "next": "", "emotion": "happy", "intensity": 0.9, "tempo": 0.95, "seed": 12157 }
+  ]
+}
