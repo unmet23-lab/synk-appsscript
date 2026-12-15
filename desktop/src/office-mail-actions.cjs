@@ -44,6 +44,7 @@ function requestClauses(text){
     .replace(/\b(?:(?:if|when|unless|because|since|as)\s+)?(?:you|we|i|they|customers?|recipients?)\s+(?:do not|don['’]t)\s+(?:reply|respond|send)\b/gi,' ');
 }
 
+const {calendar}=require('./solio-chief-mail.cjs');
 function decide(row,at){
   const t=authored(row.original||'');
   const lines=t.split('\n').filter(l=>!/^(?:홈페이지|website|web|사이트)\s*[:：]/i.test(l));
@@ -76,17 +77,19 @@ function decide(row,at){
   const explicit=/(?:답장|회신|답변)(?:을|으로)?\s*(?:부탁|바랍니다|요청|주세|해\s*(?:주|줘)|해\s*달|주실|주시|필요|바라|해요)|(?:메일|이메일)로.{0,24}(?:부탁|(?:보내|알려|연락|전달)(?:해)?\s*(?:주세|주시|주실|줘|부탁|요청|바랍))|(?:please|kindly|can you|could you|would you|must)\s+(?:also\s+)?(?:reply|respond|e-?mail|let me know|send (?:me|us))\b|(?:and|then)\s+(?:reply|respond|email us)|reply (?:by|with|to confirm)|let (?:us|me) know (?:if|when|whether|your|once)|(?:and|then) (?:please )?let (?:us|me) know|(?:완료|처리).{0,18}알려\s*(?:주세|주실|주시|줘|부탁|바랍)|signature.{0,65}(?:cut off|missing)|서명만.{0,24}(?:왔|보여|도착)/i.test(all);
   const ask=/[?？]|보내\s*(?:주|줘)|알려\s*(?:주|줘)|공유해\s*(?:주|줘)|연락\s*(?:주|부탁)|(?:요청|문의)드립니다|please (?:send|share|provide|confirm|advise)|\b(?:could|can|would) you\b/i.test(asks);
   const urgentWord=/긴급|시급|즉시|\burgent\b|\basap\b/i.test(all);
-  const time=/오늘.{0,28}(?:까지|마감)|금일.{0,28}(?:까지|마감)|by (?:today|end of day)|due today/i.test(all);
-  const datePattern=/\b(?:Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|Jun(?:e)?|Jul(?:y)?|Aug(?:ust)?|Sep(?:tember)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?)\s+\d{1,2},?\s+20\d{2}\b|\b20\d{2}[-./]\d{1,2}[-./]\d{1,2}|\d{1,2}월\s*\d{1,2}일/gi;
+  const time=/(?<![가-힣])(?:오늘|금일).{0,28}(?:까지|마감)|by (?:today|end of day)|due today/i.test(all);
+  const datePattern=/\b(?:Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|Jun(?:e)?|Jul(?:y)?|Aug(?:ust)?|Sep(?:tember)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?)\s+\d{1,2},?\s+20\d{2}\b|(?<!\d)20\d{2}[-./]\d{1,2}[-./]\d{1,2}(?!\d)|(?<!\d)(?:20\d{2}\s*년\s*)?\d{1,2}월\s*\d{1,2}일/gi;
   // 제목의 행사일이나 지난 회의 날짜보다 '까지', 'before' 등과 직접 연결된 날짜를 고른다.
   const dates=[...all.matchAll(datePattern)];
-  const marked=dates.find(m=>
+  const markedDates=dates.filter(m=>
     /^\s*(?:(?:\([월화수목금토일](?:요일)?\)|[월화수목금토일]요일)\s*)?(?:까지|마감|기한)/.test(all.slice(m.index+m[0].length,m.index+m[0].length+24))||
     !/^\s*(?:부터|에서|[~–—-])/.test(all.slice(m.index+m[0].length,m.index+m[0].length+12))&&
     /(?:\b(?:by|before|deadline|due)|마감(?:일)?|기한)\s*[:：]?\s*$/i.test(all.slice(Math.max(0,m.index-24),m.index)));
+  const marked=markedDates[0];
   const due=/(?:까지|마감|기한|deadline|before|on or before|due by|action advised)/i.test(all);
   // 상대 날짜는 보고 시점이 아닌 수신일 기준이다. 임의의 본문 대신 날짜·시각 꼴만 표시한다.
-  const dueTime=/(오늘|금일|당일|내일|모레|\d{1,2}월\s*\d{1,2}일|20\d{2}[-./]\d{1,2}[-./]\d{1,2})(?:\s*(?:\([월화수목금토일](?:요일)?\)|[월화수목금토일]요일))?\s*((?:오전|오후)?\s*(?:[01]?\d|2[0-3])(?:시(?:\s*[0-5]?\d분| 반)?|:[0-5]\d))\s*(?:까지|마감|기한)/.exec(all);
+  const dueTimes=[...all.matchAll(/((?<![가-힣])(?:오늘|금일|당일|내일|모레)|\d{1,2}월\s*\d{1,2}일|20\d{2}[-./]\d{1,2}[-./]\d{1,2})(?:\s*(?:\([월화수목금토일](?:요일)?\)|[월화수목금토일]요일))?\s*((?:오전|오후)?\s*(?:[01]?\d|2[0-3])(?:시(?:\s*[0-5]?\d분| 반)?|:[0-5]\d))\s*(?:까지|마감|기한)/g)];
+  const dueTime=dueTimes[0];
   const stamp=new Date(row.date);
   const relative=dueTime?.[1]||'';
   const when=relative&&!/\d/.test(relative)?(stamp.getMonth()+1)+'월 '+stamp.getDate()+'일 수신 기준 '+relative:relative;
@@ -95,11 +98,21 @@ function decide(row,at){
   const date=marked||(!dueTime&&!clockOnly&&due?dates[0]:null);
   const dateFirst=date&&(!dueTime||date.index<dueTime.index);
   const deadline=dateFirst?'메일에 적힌 날짜 '+date[0]:dueTime?when+' '+dueTime[2].trim():clockOnly?clockOnly[1].trim():
-    due&&/오늘|금일|due today|by today/i.test(all)?'수신 당일':'';
+    due&&/(?<![가-힣])(?:오늘|금일)|due today|by today/i.test(all)?'수신 당일':'';
+  // 날짜 소개 문구는 그대로 두되 알림은 마감과 직접 연결되는 달력 날짜만 사용한다.
+  const candidates=markedDates.map(m=>m[0]);
+  for(const match of dueTimes){
+    const koreanYear=/(20\d\d)\s*년\s*$/.exec(all.slice(Math.max(0,match.index-20),match.index));
+    candidates.push(koreanYear?koreanYear[0]+match[1]:match[1]);
+  }
+  for(const m of all.matchAll(/(?<![가-힣])(오늘|금일|내일|모레)\s*(?:까지|마감|기한)|\b(?:due(?: by)?|by|before)\s+(today|tomorrow)\b/gi))candidates.push(m[1]||m[2]);
+  if(!candidates.length&&admin&&/action advised/i.test(all)&&dates.length===1)candidates.push(dates[0][0]);
+  const unique=new Set(candidates.map(d=>calendar(d,row.date)));
+  const dueDay=unique.size===1?[...unique][0]:'';
   const result=(status,summary,reason,extra=[])=>{
     const tags=[status,...extra];
     if([reply,direct].includes(status)&&(urgentWord||time&&new Date(at).toDateString()===new Date(row.date).toDateString()))tags.unshift(urgent);
-    return {status:tags[0],tags:tags.slice(1),summary,reason,deadline};
+    return {status:tags[0],tags:tags.slice(1),summary,reason,deadline,dueDay};
   };
   const withReply=(explicit||combined)&&!noMail?[reply]:[];
   if(publish&&(portalWord.test(all)||noMail)&&!queue)return result(direct,'등록 정보를 보완해 재심사를 받으세요.','등록 관리 화면에서 누락된 항목을 확인하세요.'+(noMail?' 이메일로 제출하지 않도록 안내했습니다.':''),withReply);
@@ -190,6 +203,12 @@ function assessed(thread,at,{evidence,authoredText,awaitsResponse,categoryOf,inc
     reason=tied?'수신과 발신 시각이 같아 순서를 확인해야 합니다.':'모든 메일을 확인할 수 없어 원문 대조가 필요합니다.';
     if(!selected)summary='답변 여부를 확인할 수 없습니다.';
   }
-  return {row,info:{status,tags,summary,reason,deadline,category:categoryOf(row.subject+' '+(row.original||''))}};
+  // 한 대화에 요청이 여러 개면 각각 실제로 받은 원문에 연결한다.
+  const tasks=[];
+  for(const i of incoming){
+    if(has(i,direct))tasks.push({row:i.row,kind:direct,due:i.dueDay||'',label:i.deadline});
+    if(has(i,reply)&&open.includes(i))tasks.push({row:i.row,kind:reply,due:i.dueDay||'',label:i.deadline,pending:failed||tied||incomplete});
+  }
+  return {row,tasks,info:{status,tags,summary,reason,deadline,category:categoryOf(row.subject+' '+(row.original||''))}};
 }
 module.exports={assessed};

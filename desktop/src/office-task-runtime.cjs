@@ -223,6 +223,7 @@ function createTaskRuntime({userData,current,office,model,changed,mailOptions,fe
   const quota=featureOptions.quota|| (async()=>({}));
   const features=createOfficeFeatures({userData,collectTick:a=>collect.tick(a),tasks:()=>tasks,pick:featureOptions.pick,reveal:featureOptions.reveal,chooseFolder:featureOptions.chooseFolder,saveFile:featureOptions.saveFile,readCountry:featureOptions.readCountry,workflowModel:featureOptions.workflowModel,designCatalog:featureOptions.designCatalog||null,
     mailBrief:mailOptions?async a=>({...await mail.briefScope(a),secrets:mailOptions.secrets,
+      remind:alerts=>{if(isCurrent(a))mailOptions.briefReady?.(null,alerts);},
       ready:partial=>{if(isCurrent(a)){changed?.();mailOptions.briefReady?.(partial);}}}):null,
     mailConnected:async a=>{const s=await mail?.snapshot(a);return !!s?.providers?.some(p=>p.connected&&!p.reconnect);},authorized,isCurrent,quota,
     openExternal:featureOptions.openExternal,inquiryChannels:['mail'],mailSend,

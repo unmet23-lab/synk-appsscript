@@ -634,9 +634,12 @@ let officeService=null,officeLoading=null;
 const officeTaskSource=officeTasksEnabled({packaged,mode:runtime.mode,clientId:runtime.clientId,platform:process.platform,smoke});
 let officeEmployeeTasks=null;
 const officeMailOnly=packaged && !officeOff() && runtime.clientId==='platform' && process.platform==='win32' && !smoke;
-function mailReportReady(partial){
+function mailReportReady(partial,alerts){
   if(smoke||!Notification.isSupported())return;
-  try{new Notification({title:'솔리오 메일 비서',body:partial?'메일 보고에서 확인하지 못한 범위를 살펴보세요.':'메일 비서에서 새 보고를 확인하세요.',silent:true}).show();}catch{}
+  const body=alerts?[[alerts.today,'오늘 마감'],[alerts.tomorrow,'내일 마감'],[alerts.three,'3일 후 마감']]
+    .filter(([n])=>n>0).map(([n,title])=>title+' '+n+'건').join(', '):
+    partial?'메일 보고에서 확인하지 못한 범위를 살펴보세요.':'메일 비서에서 새 보고를 확인하세요.';
+  try{new Notification({title:'솔리오 메일 비서',body,silent:true}).show();}catch{}
 }
 // 일반 업무와 초안, 발송 호출은 계속 officeTasks()로만 받는다.
 function officeReports(){
@@ -953,6 +956,7 @@ async function solioChiefReviewTurn(input){
 // 부서 폴더도 userData · 앱 트리 · 오리진 조각 같은 금지 경계는 실경로로 지나야 한다(solio-chief-runtime.cjs deptFolderOpts, 5회차 GA5 · 카본 A1)
 function solioChief(){return solioChiefService??=require('./solio-chief-host.cjs').createSolioChiefHost({userData:app.getPath('userData'),getAuthState:accountStatus,appRoot:app.getAppPath(),
   office:{
+    mailCounts:(a,id)=>officeReports()?.features?.mailCounts?.(a,id),
     snapshot:async(a,input,scope)=>{if(officeMailOnly&&input?.feature!=='auto-reply')return SOLIO_CHIEF_NA;const f=officeReports()?.features;if(!f)return SOLIO_CHIEF_NA;if(!await solioChiefDeptOk(a,input?.departmentId,scope?.compartment))return {ok:false,code:'NOT_ALLOWED'};const snap=await f.snapshot(a,input);
       if(snap?.brief){const {brief,...rest}=snap;return rest;}
       return snap??SOLIO_CHIEF_NA;},

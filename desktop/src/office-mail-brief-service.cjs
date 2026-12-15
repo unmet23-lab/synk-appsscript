@@ -2,18 +2,20 @@
 const {briefPlan,buildReport,latestSlot}=require('./office-mail-brief.cjs');
 const {fail}=require('./office-mail-http.cjs');
 const {prohibited}=require('./solio-chief-planner.cjs');
+const work=require('./solio-chief-mail.cjs');
 const working=new Set();
 const allowed=ctx=>!!ctx.mailBrief && ctx.dept.compartment!=='personal' && !prohibited(ctx.dept,'auto-reply','mail-brief');
 const owns=(ctx,scope,value)=>value?.member===ctx.member && value?.department===ctx.dept.id && value?.key===scope.key;
-const empty=()=>({on:false,through:0,retry:0,report:null,error:null});
+const empty=(ctx,scope)=>({key:scope.key,member:ctx.member,department:ctx.dept.id,on:false,through:0,retry:0,report:null,error:null,work:[]});
 
 // 1부서에 최신 보고 1개만 보관한다. 기존 설정 파일의 다른 값은 변경하지 않는다.
 function read(ctx,scope,list) {
-  if(!list.brief) return empty();
+  if(!list.brief) return empty(ctx,scope);
   let value;
   try {value=JSON.parse(scope.secrets.decrypt(Buffer.from(list.brief,'base64')));}
   catch {throw fail('MAIL_STORAGE');}
-  return owns(ctx,scope,value)?value:empty();
+  if(!owns(ctx,scope,value))return empty(ctx,scope);
+  return work.restore(value,value.report?briefPlan('',value.report.at).period:null);
 }
 function seal(ctx,scope,state) {
   if(!scope.secrets?.available())throw fail('MAIL_STORAGE');
@@ -31,13 +33,17 @@ async function view(ctx,list,all,toInput) {
   if(!allowed(ctx))return null;
   try {
     const scope=await ctx.mailBrief();
-    const {on,report,error}=read(ctx,scope,list);
+    const state=read(ctx,scope,list);
     checked(ctx,scope);
-    const items=report?.items.map(({source,inquiry,...row})=>{
-      const input=inquiry && toInput(inquiry,'mail');
-      return {...row,canDraft:!!input&&!known(all,input.sourceId)&&!prohibited(ctx.dept,'auto-reply','draft-create')};
-    });
-    return {connected:scope.connected,on,error,report:report?{...report,items}:null};
+    const {on,report,error}=state;
+    if(!report)return {connected:scope.connected,on,error,report:null};
+    const {items,followups}=work.project(state,ctx.now());
+    for(const [i,row] of items.entries()){
+      const inquiry=report.items[i].inquiry;
+      const input=inquiry&&row.status!=='시험 메일'&&row.status!=='처리'&&toInput(inquiry,'mail');
+      row.canDraft=!!input&&!known(all,input.sourceId)&&!prohibited(ctx.dept,'auto-reply','draft-create');
+    }
+    return {connected:scope.connected,on,error,report:{...report,items,followups}};
   } catch(e) {
     if(['NOT_ALLOWED','AUTH_CHANGED'].includes(e.code))throw e;
     return {connected:false,on:false,error:'MAIL_STORAGE',report:null};
@@ -48,7 +54,7 @@ function validate(action,args) {
   if(action==='mail-brief' && (!keys.length || keys.length===1 && keys[0]==='query' && typeof args.query==='string'))return;
   if(action==='mail-brief-clear' && !keys.length)return;
   if(action==='mail-brief-schedule' && keys.length===1 && typeof args.on==='boolean')return;
-  if(['mail-brief-draft','mail-brief-open'].includes(action) && keys.length===1 && typeof args.id==='string' && /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(args.id))return;
+  if(['mail-brief-draft','mail-brief-open','mail-brief-done','mail-brief-reopen'].includes(action) && keys.length===1 && typeof args.id==='string' && /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(args.id))return;
   throw fail('VALUE');
 }
 
@@ -57,14 +63,18 @@ async function perform(ctx,repo,{action,args,draft,clock=false}) {
   validate(action,args);
   const at=ctx.now(), key=ctx.member+'/'+ctx.dept.id;
   const plan=action==='mail-brief'?briefPlan(args.query??'',at):null;
-  if(working.has(key))return {ok:false,code:'BUSY'};
-  working.add(key);
+  const mark=action==='mail-brief-done'||action==='mail-brief-reopen';
+  if(!mark&&working.has(key))return {ok:false,code:'BUSY'};
+  if(!mark)working.add(key);
   try {
     if(action==='mail-brief-clear'){
+      // 연결 저장소가 손상돼도 이 회원과 부서의 로컬 기록은 직접 지울 수 있다.
       return await repo.line(async()=>{
         const list=await repo.list();
+        if(!ctx.current())throw fail('AUTH_CHANGED');
         delete list.brief;
-        await repo.saveList(list);
+        await repo.saveList(list,ctx.current);
+        if(!ctx.current())throw fail('AUTH_CHANGED');
         return {ok:true};
       });
     }
@@ -74,10 +84,12 @@ async function perform(ctx,repo,{action,args,draft,clock=false}) {
       const list=await repo.list();check();
       const state=read(ctx,scope,list);
       fn(state);
-      list.brief=seal(ctx,scope,state);
-      await repo.saveList(list,scope.current);
-      check();
+      await save(ctx,scope,repo,list,state);
     });
+    if(mark){
+      await change(s=>work.setDone(s,args.id,action==='mail-brief-done'));
+      return {ok:true};
+    }
     const state=await repo.line(async()=>read(ctx,scope,await repo.list()));
     check();
     const slot=latestSlot(at);
@@ -90,17 +102,18 @@ async function perform(ctx,repo,{action,args,draft,clock=false}) {
       return {ok:true};
     }
     if(action==='mail-brief-open'||action==='mail-brief-draft'){
-      const row=state.report?.items.find(r=>r.id===args.id);
+      const row=state.report?.items.find(r=>r.id===args.id)||state.work.find(r=>r.id===args.id);
       if(!row)throw fail('MAIL_NOT_FOUND');
       if(action==='mail-brief-open'){await scope.open(row.source);return {ok:true};}
-      if(!row.inquiry || prohibited(ctx.dept,'auto-reply','draft-create'))throw fail('NOT_ALLOWED');
+      if(work.trial(row.subject)||!row.inquiry || prohibited(ctx.dept,'auto-reply','draft-create'))throw fail('NOT_ALLOWED');
       return await draft(row.inquiry,scope.current,known);
     }
-    let report;
+    let report,items;
+    const captured=new Map();
     try {
       const groups=await scope.collect(plan);
       check();
-      report=buildReport(plan,groups,at);
+      report=buildReport(plan,groups,at,captured);
     } catch(e) {
       check();
       if(['AUTH_CHANGED','NOT_ALLOWED','MAIL_CHANGED'].includes(e.code))throw e;
@@ -109,18 +122,57 @@ async function perform(ctx,repo,{action,args,draft,clock=false}) {
       return {ok:false,code};
     }
     await change(s=>{
-      s.report=report;s.error=null;s.retry=0;
+      work.update(s,report,captured,plan.mode==='all'&&!plan.before&&plan.after===briefPlan('',at).after);
+      items=work.project(s,at).items.filter(i=>i.status!=='시험 메일');
+      s.error=null;s.retry=0;
       if(clock)s.through=slot;
     });
     if(clock)scope.ready?.(report.partial);
-    const count=s=>report.items.filter(r=>r.status===s||r.tags?.includes(s)).length;
-    return {ok:true,total:report.items.length,urgent:count('긴급'),replies:count('답장 필요'),
+    const count=s=>items.filter(r=>r.status===s||r.tags?.includes(s)).length;
+    return {ok:true,total:items.length,urgent:count('긴급'),replies:count('답장 필요'),
       ...(report.originals?{direct:count('직접 처리'),optional:count('회신 선택')}:{}),partial:report.partial};
-  }finally{working.delete(key);}
+  }finally{if(!mark)working.delete(key);}
+}
+async function save(ctx,scope,repo,list,state){
+  checked(ctx,scope);
+  const next={...list,brief:seal(ctx,scope,state)};
+  if(Buffer.byteLength(JSON.stringify(next))>40*1024*1024)throw fail('MAIL_STORAGE');
+  await repo.saveList(next,scope.current);
+  checked(ctx,scope);
+}
+async function counts(ctx,repo){
+  if(!allowed(ctx))return null;
+  return repo.line(async()=>{
+    const list=await repo.list();
+    if(!list.brief)return null;
+    const scope=await ctx.mailBrief();
+    checked(ctx,scope);
+    return work.counts(read(ctx,scope,list),ctx.now());
+  });
+}
+// 조회가 실패하거나 이미 지난 회차여도 오늘 알려야 할 일은 별도로 확인한다.
+async function remind(ctx,repo){
+  const scope=await ctx.mailBrief();
+  if(!scope.remind)return;
+  await repo.line(async()=>{
+    const list=await repo.list();
+    checked(ctx,scope);
+    const state=read(ctx,scope,list);
+    const at=ctx.now();
+    if(!state.on||new Date(at).getHours()<9)return;
+    const alerts=work.reminders(state,at);
+    if(!alerts)return;
+    await save(ctx,scope,repo,list,state);
+    scope.remind(alerts);
+  });
 }
 async function due(ctx,repo){
   if(!allowed(ctx))return;
   if(!await repo.line(async()=>!!(await repo.list()).brief))return;
-  return perform(ctx,repo,{action:'mail-brief',args:{},clock:true});
+  try{return await perform(ctx,repo,{action:'mail-brief',args:{},clock:true});}
+  finally{
+    // 별도 알림 실패는 원래 보고의 성공 또는 실패 사유를 덮지 않는다.
+    try{await remind(ctx,repo);}catch{}
+  }
 }
-module.exports={view,perform,due};
+module.exports={view,perform,due,counts};

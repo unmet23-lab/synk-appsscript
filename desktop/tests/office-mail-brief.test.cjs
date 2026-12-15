@@ -247,8 +247,10 @@ test('메일 보고 다리는 정해진 행동과 인자만 받아서 전달한�
     return calls.length>n;
   };
   const id=randomUUID();
+  const task=id.slice(0,14)+'8'+id.slice(15,19)+'a'+id.slice(20);
+  for(const action of ['mail-brief-done','mail-brief-reopen','mail-brief-open'])assert.ok(await go(action,{id:task}),action);
   for(const [action,args] of [['mail-brief',{}],['mail-brief',{query:'오늘 메일'}],['mail-brief-schedule',{on:true}],
-    ['mail-brief-draft',{id}],['mail-brief-open',{id}],['mail-brief-clear',{}]]) assert.ok(await go(action,args),action);
+    ['mail-brief-draft',{id}],['mail-brief-open',{id}],['mail-brief-done',{id}],['mail-brief-reopen',{id}],['mail-brief-clear',{}]]) assert.ok(await go(action,args),action);
   for(const [action,args] of [['mail-brief',{query:undefined}],['mail-brief',{query:5}],['mail-brief',{query:'a'.repeat(121)}],['mail-brief-schedule',{on:1}],
     ['mail-brief-draft',{id,to:'user@example.test'}],['mail-brief-open',{url:'https://example.test'}],['mail-brief-send',{id}],
     ['mail-brief-clear',{on:true}]])assert.equal(await go(action,args),false,action);

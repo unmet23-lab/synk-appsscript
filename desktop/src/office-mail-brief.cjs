@@ -311,7 +311,8 @@ function describe(row, thread, at, incomplete) {
   return {status,category,reason,deadline,summary};
 }
 
-function buildReport(plan, groups, at) {
+const {trial}=require('./solio-chief-mail.cjs');
+function buildReport(plan, groups, at, captured) {
   const issues=[], incomplete=new Set(), conversations=new Map(), seen=new Set();
   const originals=groups.some(g=>g.originals)?{read:0,total:0}:null;
   let received=0, sent=0, missedThreads=0;
@@ -329,7 +330,7 @@ function buildReport(plan, groups, at) {
       if (seen.has(key)) continue;
       seen.add(key);
       if (row.folder==='inbox') received++; else sent++;
-      const id=JSON.stringify([row.provider,row.thread?'thread':'single',row.thread||key]);
+      const id=JSON.stringify([row.provider,row.thread?'thread':'single',row.thread||key,trial(row.subject)]);
       if (!conversations.has(id)) conversations.set(id,[]);
       conversations.get(id).push(row);
     }
@@ -341,7 +342,9 @@ function buildReport(plan, groups, at) {
       originals.total+=thread.length;
       originals.read+=thread.filter(m=>typeof m.original==='string').length;
       if(thread.some(m=>m.missingContext||!m.thread))missedThreads++;
-      const {row,info}=assessed(thread,at,{evidence,authoredText,awaitsResponse,categoryOf,incomplete:incomplete.has(thread[0].provider)});
+      if((plan.mode==='urgent'||plan.mode==='reply')&&trial(thread[0].subject))continue;
+      const {row,info,tasks}=assessed(thread,at,{evidence,authoredText,awaitsResponse,categoryOf,incomplete:incomplete.has(thread[0].provider)});
+      captured?.set(row.id,tasks);
       const labels=[info.status,...info.tags];
       if(plan.mode==='urgent'&&!labels.includes('긴급')||plan.mode==='reply'&&!labels.includes('답장 필요'))continue;
       const {id,provider,subject,date,canOpen,sourceId,graphId,webLink}=row;

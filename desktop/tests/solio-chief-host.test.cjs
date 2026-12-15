@@ -173,6 +173,17 @@ async function approve(h, run, comp = 'company') {
   return r;
 }
 const snap = (h, comp = 'company', extra = {}) => h.call('snapshot', {compartment: comp, ...extra});
+test('치프에는 허용된 회사 부서의 메일 건수만 넘긴다', async t => {
+  const h = harness(t, {departments: [{id:'ops001',name:'운영부'}, {id:'ops002',name:'영업부',prohibitions:['금지: auto-reply/mail-brief']}, {id:'ops003',name:'운영부',compartment:'personal'}]});
+  const calls = [];
+  h.office.mailCounts = async (a, id) => {
+    calls.push(id);
+    return {open:5, due:1, overdue:2, sourceId:'hidden', subject:'hidden'};
+  };
+  assert.deepEqual((await snap(h)).mailFollowups, [{departmentId:'ops001',departmentName:'운영부',open:5,due:1,overdue:2}]);
+  assert.equal((await snap(h,'personal')).mailFollowups, undefined);
+  assert.deepEqual(calls,['ops001']);
+});
 async function gate(h, comp = 'company') {
   const s = await snap(h, comp);
   const run = s.active;

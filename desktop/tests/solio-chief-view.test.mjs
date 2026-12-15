@@ -276,6 +276,21 @@ async function mount(t, api, { navResult = true } = {}) {
   return { window, document, host, opener, room, navs, closed: () => closed, buttons, byText, text: () => host.textContent };
 }
 
+test('치프의 메일 할 일은 회사에서만 보여 주고 업무 수행 기록을 남기지 않고 이동한다',async t=>{
+  const snapshot=async({compartment})=>({...SNAP(null),compartment,mailFollowups:[{departmentId:'ops001',departmentName:'영업부',open:3,due:1,overdue:2},{departmentId:'ops002',departmentName:'운영부',open:3,due:1,overdue:2}]});
+  const api=fakeApi(null,{snapshot});
+  const m=await mount(t,api);
+  const label='영업부 메일 할 일 3건, 마감 임박 1건, 기한 지남 2건 (치프 할 일 필터에서 확인)';
+  assert.ok(m.byText(label.replace('영업부','운영부')));
+  assert.ok(m.byText(label));
+  m.byText('개인 공간').click();await flush();
+  assert.equal(m.byText(label),null);
+  m.byText('회사 공간').click();await flush();
+  m.byText(label).click();await flush();
+  assert.deepEqual(m.navs,[{capability:'auto-reply',departmentId:'ops001'}]);
+  assert.equal(api.count('recordReviewMetrics'),0);
+});
+
 test('DOM: 열 때 방 진입(enter_room)으로 부르고, 빈 상태에 목표 칸 · 작업 영역 · 빠른 시작 3종을 그린다', async t => {
   const api = fakeApi(null);
   const m = await mount(t, api);

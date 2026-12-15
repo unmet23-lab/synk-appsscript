@@ -251,7 +251,14 @@ function createOfficeFeatures({userData,io=fs,tasks=null,collectTick=null,pick=n
     }
     return stopped?{ok:true,cancelled,stopped:true}:{ok:true,cancelled};
   }
-  return {snapshot,act,collectAct,authorized,isCurrent,run,tick,store,attached,revokeTemplateJobs,used:a=>usedFeatures(userData,a?.synk_user_id,io)};
+  async function mailCounts(a,departmentId){
+    if(!mailBrief||!DEPT_ID.test(departmentId||'')||!isCurrent(a)||!await authorized(a))return null;
+    const dept=await deptOf(a,departmentId,'auto-reply');
+    if(!dept||!list['auto-reply'].attach(dept))return null;
+    const ctx=context(a,dept,'auto-reply');
+    return require('./office-mail-brief-service.cjs').counts(ctx,list['auto-reply'].repoOf(ctx));
+  }
+  return {snapshot,act,mailCounts,collectAct,authorized,isCurrent,run,tick,store,attached,revokeTemplateJobs,used:a=>usedFeatures(userData,a?.synk_user_id,io)};
 }
 
 module.exports={SOLIO_DEPT_ID,COLLECT_FEATURES,LIGHT_MODELS,createOfficeFeatures,createFeatureStore,features,attached,usedFeatures,gpuMemMb,FEATURE_ID,DEPT_ID};
