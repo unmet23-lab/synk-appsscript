@@ -51,6 +51,16 @@ test('기본 태그 — 갖추면 통과하고, 빠지거나 겹치면 막는다
   assert.deepEqual(audit({ head: HEAD.replace('https://synk.im/', 'https://synk.im/other/') }, { route: null }), [], '경로를 모르면 도메인만 본다');
 });
 
+test('noindex — 검색에서 뺀 쪽은 설명, <h1>, 정규 주소를 요구하지 않고 제목과 도메인만 본다', () => {
+  const robots = '<meta name="robots" content="noindex">';
+  assert.deepEqual(audit({ head: `<title>넘김</title>${robots}<link rel="canonical" href="https://synk.im/korean/">`, body: '' }, { route: '/classroom/' }), [], '옛 주소 넘김 쪽');
+  assert.deepEqual(audit({ head: `<title>결제</title><meta name="robots" content="noindex, nofollow">`, body: '' }), [], '정규 주소 없는 앱 화면');
+  assert.deepEqual(rules(audit({ head: robots, body: '' })), ['title'], '제목은 그대로 본다');
+  assert.deepEqual(rules(audit({ head: `<title>넘김</title>${robots}<link rel="canonical" href="https://example.com/">`, body: '' })), ['canonical'], '다른 도메인은 막는다');
+  assert.deepEqual(rules(audit({ head: `<title>넘김</title>${robots}<link rel="canonical" href="https://synk.im/a/"><link rel="canonical" href="https://synk.im/b/">`, body: '' })), ['canonical'], '둘 이상은 막는다');
+  assert.deepEqual(rules(audit({ head: `${HEAD.replace('<meta name="description" content="설명">', '')}<meta name="robots" content="index, follow">` })), ['description'], 'index는 그대로 엄격하다');
+});
+
 test('allowDynamicH1 — SPA 껍데기는 <h1> 0개만 허용하고 나머지는 그대로 엄격하게 본다', () => {
   const spa = { allowDynamicH1: true };
   assert.deepEqual(audit({ body: '<div id="app"></div>' }, spa), [], '런타임이 그리는 <h1> 부재는 통과');

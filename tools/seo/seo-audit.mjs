@@ -330,18 +330,24 @@ export function auditHtmlPage({ file = null, route = null, html, requireSameAsOr
   const fail = (rule, message) => errors.push({ file, route, rule, message });
   const tree = parse(String(html));
   const found = { title: [], description: [], canonical: [], h1: [] };
+  let noindex = false;
   for (const n of walk(tree)) {
     if (isHtml(n, 'title')) found.title.push(rawText(n));
     else if (isHtml(n, 'h1')) found.h1.push(n);
     else if (isHtml(n, 'meta') && (attr(n, 'name') || '').trim().toLowerCase() === 'description') found.description.push(attr(n, 'content'));
+    else if (isHtml(n, 'meta') && (attr(n, 'name') || '').trim().toLowerCase() === 'robots' && /(^|[\s,])(noindex|none)([\s,]|$)/i.test(attr(n, 'content') || '')) noindex = true;
     else if (isHtml(n, 'link') && (attr(n, 'rel') || '').toLowerCase().split(/\s+/).includes('canonical')) found.canonical.push(attr(n, 'href'));
   }
 
-  for (const [key, label] of [['title', '<title>'], ['description', 'meta description'], ['canonical', 'canonical 링크']]) {
+  // robots noindex 쪽(옛 주소의 넘김 쪽, 앱 화면, 결제 화면)은 검색 결과에 나오지 않으므로 설명과 <h1>을 요구하지 않는다.
+  // 정규 주소는 없어도 되고, 있으면 넘겨 갈 곳을 가리킬 수 있어 도메인만 본다. 제목과 JSON-LD는 그대로 본다.
+  const needed = noindex ? [['title', '<title>']] : [['title', '<title>'], ['description', 'meta description'], ['canonical', 'canonical 링크']];
+  for (const [key, label] of needed) {
     if (found[key].length !== 1) fail(key, `${label}은 정확히 1개여야 한다(지금 ${found[key].length}개)`);
     else if (!normalize(found[key][0])) fail(key, `${label}이 비었다`);
   }
-  if (allowDynamicH1 ? found.h1.length > 1 : found.h1.length !== 1) {
+  if (noindex && found.canonical.length > 1) fail('canonical', `canonical 링크는 많아야 1개여야 한다(지금 ${found.canonical.length}개)`);
+  if (!noindex && (allowDynamicH1 ? found.h1.length > 1 : found.h1.length !== 1)) {
     fail('h1', allowDynamicH1 ? `<h1>은 많아야 1개여야 한다(지금 ${found.h1.length}개)` : `<h1>은 정확히 1개여야 한다(지금 ${found.h1.length}개)`);
   }
   if (found.canonical.length === 1 && normalize(found.canonical[0])) {
@@ -349,7 +355,7 @@ export function auditHtmlPage({ file = null, route = null, html, requireSameAsOr
     let url = null;
     try { url = new URL(href); } catch { /* 상대 주소도 아래에서 막는다 */ }
     if (url?.origin !== ORIGIN) fail('canonical', `canonical은 ${ORIGIN} 절대 주소여야 한다: ${href}`);
-    else if (route && url.href !== ORIGIN + route) fail('canonical', `canonical이 쪽 주소와 다르다: ${href} (맞는 값 ${ORIGIN}${route})`);
+    else if (route && !noindex && url.href !== ORIGIN + route) fail('canonical', `canonical이 쪽 주소와 다르다: ${href} (맞는 값 ${ORIGIN}${route})`);
   }
 
   const { blocks, errors: syntax } = jsonLdFrom(tree);
