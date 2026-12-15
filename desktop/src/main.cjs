@@ -830,16 +830,37 @@ function solioDesignStart(service){
   }).finally(()=>{solioDesignStarting=null;});
   return solioDesignStarting;
 }
-const SOLIO_CANON_ACTIONS=new Set(['save','importBizplan','guideDraft','strengthen','revert','exportMarkdown','sendToBizplan','compareNotice']);
-const SOLIO_CANON_MUTATING=new Set(['save','importBizplan','guideDraft','strengthen','revert','sendToBizplan']);
+const SOLIO_CANON_ACTIONS=new Set(['noticeBoard','save','importBizplan','guideDraft','strengthen','revert','exportMarkdown','sendToBizplan','compareNotice']);
+const SOLIO_CANON_MUTATING=new Set(['noticeBoard','save','importBizplan','guideDraft','strengthen','revert','sendToBizplan']);
 const SOLIO_DESIGN_ACTIONS=new Set(['generate','selectDraft','revise','revert','exportHtml','exportReact','checkSlop','setPreference','brandGenerate','brandConfirm','brandImportOffice','refsSelect','refsApplyPreset','refsAutoPick','refsAdd','refsRemove','packGenerate','packUpdate','packExport','mcpConnect','mcpDisconnect','mcpRotateToken','mcpSkillText','mcpSaveSkill']);
 const SOLIO_DESIGN_MUTATING=new Set(['generate','selectDraft','revise','revert','setPreference','brandGenerate','brandConfirm','brandImportOffice','refsSelect','refsApplyPreset','refsAutoPick','refsAdd','refsRemove','packGenerate','packUpdate','mcpConnect','mcpDisconnect','mcpRotateToken']);
 function solioDesignAi(){return solioDesignLlm??=require('./solio-design-llm.cjs').createDesignLlm({subscriptions,getByokApp:()=>solioByok()});}
+function noticeInstallOwner(){
+  if(!packaged||!appLocationReady||runtime.clientId!=='platform'||smoke||app.isReady?.()!==true)return false;
+  if(process.platform!=='win32')return true;
+  try{
+    const programs=resolveProgramRoot({platform:process.platform,env:process.env,getHome:()=>app.getPath('home')});
+    const name=current.executableName;
+    const expected=path.join(programs,name,name+'.exe');
+    const real=require('node:fs').realpathSync.native;
+    return path.normalize(process.execPath).toLowerCase()===expected.toLowerCase()&&
+      real(process.execPath).toLowerCase()===path.join(real(programs),name,name+'.exe').toLowerCase();
+  }catch{return false;}
+}
+function checkSolioDeadlines(){
+  if(!noticeInstallOwner())return;
+  try{if(accountStatus()?.signedIn===true)void solioCanon().checkNoticeDeadlines().catch(()=>{});}catch{}
+}
 function solioCanon(){return solioCanonService??=require('./solio-canon.cjs').createSolioCanon({userData:app.getPath('userData'),getAuthState:accountStatus,getLlm:solioDesignAi,saveFile:officeSaveFeatureFile,
+  openNotice:url=>shell.openExternal(url),notifyDeadline:()=>{
+    if(!noticeInstallOwner()||!Notification.isSupported())return false;
+    new Notification({title:'솔리오',body:'마감이 가까운 공고가 있습니다. 저장한 준비 목록을 확인하세요.',silent:true}).show();
+    return true;
+  },
   bizplanPlace:(account,paths)=>solioBizplan().act(account,'drop',{paths}),onChanged:()=>sendDesktop('synk:solio-canon-changed')});}
 function solioDesign(){if(!solioDesignService){solioDesignService=require('./solio-design-desktop.cjs').createDesktopSolioDesign({userData:app.getPath('userData'),getAuthState:accountStatus,getByokApp:()=>solioByok(),
   subscriptions,saveFile:officeSaveFeatureFile,solioCanon:solioCanon(),packaged,deps:{llm:solioDesignAi()},onChanged:()=>sendDesktop('synk:solio-design-changed')});}if(!solioDesignStarted)void solioDesignStart(solioDesignService);return solioDesignService;}
-function solioDesignAccountChanged(state){if(runtime.clientId!=='platform'||smoke)return;try{(solioDesignService??(state?.signedIn===true?solioDesign():null))?.accountChanged();}catch{}}
+function solioDesignAccountChanged(state){if(runtime.clientId!=='platform'||smoke)return;checkSolioDeadlines();try{(solioDesignService??(state?.signedIn===true?solioDesign():null))?.accountChanged();}catch{}}
 const solioActInput=input=>input===undefined||input===null?{}:input&&typeof input==='object'&&!Array.isArray(input)?input:null;
 // 솔리오 치프 1단계(12-08): 목표 한 줄로 부서 실무 기능(snapshot · act)을 묶어 돌린다. 하위 기능 · 부서 · 개인화 요청은 이 본체가 넣어 준 것만 쓴다
 let solioChiefService=null;
@@ -1710,6 +1731,13 @@ function initializeMain(){
   if(runtime.clientId==='platform'){
     desktopPreferences=createDesktopPreferences({directory:app.getPath('userData'),app,globalShortcut,getWindow:()=>window,onShow:action=>requestPlatformWindow(action),onAction:action=>sendDesktop('synk:desktop-action',action),onChange:()=>{sendDesktop('synk:desktop-preferences',desktopSnapshot());pulseView?.relayout();workspaceView?.relayout();},enabled:!smoke,packaged,name:current.appId});
     desktopPreferences.initialize();
+    if(noticeInstallOwner()){
+      const timer=setInterval(checkSolioDeadlines,15*60*1000);
+      timer.unref();
+      try{require('electron').powerMonitor.on('resume',checkSolioDeadlines);}catch{}
+      app.once('will-quit',()=>clearInterval(timer));
+      checkSolioDeadlines();
+    }
     // 지난 삭제에서 이름까지 바꾸고 꺼진 폴더를 마저 지운다
     if(!smoke)void dataWipe().sweep().catch(()=>{});
     windowPlacement=windowPlacement||createWindowPlacement({directory:app.getPath('userData'),screen,enabled:!smoke});

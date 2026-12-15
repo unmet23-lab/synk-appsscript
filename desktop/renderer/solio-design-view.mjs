@@ -87,6 +87,9 @@ export function mountSolioDesign(host, {
     doc,
     clip,
     compareNotice: args => call(canonApi, 'compareNotice', args),
+    noticeBoard: canonApi && typeof canonApi.noticeBoard === 'function'
+      ? args => call(canonApi, 'noticeBoard', args)
+      : null,
     getCanonState: () => ({
       available: Boolean(canonApi && typeof canonApi.compareNotice === 'function'),
       active: Boolean(!disposed && shown && room === 'design-canon'),
