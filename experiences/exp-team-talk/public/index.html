@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light">
+<title>말로 맞추고 자리 바꿔 듣는 팀 소통 · SYNK</title>
+<link rel="icon" href="data:,">
+<link rel="preload" href="/shared-fonts/SUIT.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/styles.css">
+<script type="module" src="/app.mjs"></script>
+</head>
+<body>
+<div class="app" id="app">
+  <header class="titlebar">
+    <div class="brand">
+      <span class="mark" aria-label="SYNK">SYNK</span>
+      <div class="brand-text">
+        <strong>말로 맞추고 자리 바꿔 듣는 팀 소통</strong>
+        <span>기업 반나절 180분 체험 프로그램</span>
+      </div>
+    </div>
+    <nav class="tabs" role="tablist" aria-label="화면 바꾸기">
+      <button class="tab" role="tab" data-view="mr" id="tab-mr" aria-controls="view-mr" aria-selected="true">구역 1 MR 보드</button>
+      <button class="tab" role="tab" data-view="vr" id="tab-vr" aria-controls="view-vr" aria-selected="false">구역 2 VR 면담</button>
+      <button class="tab" role="tab" data-view="host" id="tab-host" aria-controls="view-host" aria-selected="false">진행자 제어판</button>
+      <button class="tab" role="tab" data-view="survey" id="tab-survey" aria-controls="view-survey" aria-selected="false">익명 질문지</button>
+    </nav>
+    <div class="actions">
+      <button class="palette-btn" id="palette-open" type="button"><kbd>Ctrl</kbd><kbd>K</kbd> 바로 가기</button>
+      <button class="stop-btn" id="stop-btn" type="button">즉시 중단</button>
+    </div>
+  </header>
+
+  <div class="workspace">
+    <aside class="sidebar" aria-label="회전과 조 편성">
+      <section class="side-sec">
+        <p class="side-label">지금 구간</p>
+        <p class="block-title" id="side-block">안내와 헤드셋 착용 연습</p>
+        <p class="block-range" id="side-range">00:00~00:15 · 15분</p>
+        <p class="clock" id="side-clock">15:00</p>
+        <p class="clock-state" id="side-clock-state">시작 전</p>
+        <div class="meter" aria-hidden="true"><i id="side-meter"></i></div>
+      </section>
+      <section class="side-sec">
+        <p class="side-label">조 편성과 지금 구역</p>
+        <div id="side-groups"></div>
+        <p class="kit" id="side-kit"></p>
+      </section>
+      <section class="side-sec">
+        <p class="side-label">역할 빠른 전환</p>
+        <div class="role-list" id="side-roles">
+          <button class="role-btn" type="button" data-go="mr:wearer">착용자 보드 <kbd>1</kbd></button>
+          <button class="role-btn" type="button" data-go="mr:guide">안내자 지침서 <kbd>2</kbd></button>
+          <button class="role-btn" type="button" data-go="vr">VR 면담 <kbd>3</kbd></button>
+          <button class="role-btn" type="button" data-go="host">진행자 제어판 <kbd>4</kbd></button>
+          <button class="role-btn" type="button" data-go="survey">익명 질문지 <kbd>5</kbd></button>
+        </div>
+      </section>
+    </aside>
+
+    <main class="main" id="main">
+      <section class="view" id="view-mr" role="tabpanel" aria-labelledby="tab-mr"></section>
+      <section class="view" id="view-vr" role="tabpanel" aria-labelledby="tab-vr" hidden></section>
+      <section class="view" id="view-host" role="tabpanel" aria-labelledby="tab-host" hidden></section>
+      <section class="view" id="view-survey" role="tabpanel" aria-labelledby="tab-survey" hidden></section>
+    </main>
+
+    <aside class="inspector" id="inspector" aria-label="상태와 지침"></aside>
+  </div>
+
+  <footer class="statusbar">
+    <span class="conn" id="conn" data-state="connecting"><i></i><span id="conn-text">실시간 연결 중</span></span>
+    <span class="privacy">VR 음성: 서버 전송 없음 · 교대 전 기기 메모리에서 자동 삭제</span>
+    <span class="toast" id="toast" role="status" aria-live="polite"></span>
+  </footer>
+</div>
+
+<div class="halt" id="halt" role="alertdialog" aria-modal="true" aria-labelledby="halt-title" hidden>
+  <div class="halt-in">
+    <h1 id="halt-title">모든 체험을 멈췄습니다</h1>
+    <p>어지럽거나 불편한 분은 헤드셋을 천천히 벗고 자리에 앉아 쉬어 주세요. 진행자가 바로 곁으로 갑니다.</p>
+    <p class="halt-error" id="halt-error" role="alert" hidden></p>
+    <button class="btn" type="button" id="resume-btn">체험 다시 열기</button>
+  </div>
+</div>
+
+<div class="palette" id="palette" hidden>
+  <div class="palette-box" role="dialog" aria-modal="true" aria-label="바로 가기">
+    <input id="palette-input" type="text" autocomplete="off" placeholder="할 일을 입력하세요" role="combobox" aria-label="바로 가기 할 일 찾기" aria-autocomplete="list" aria-expanded="false" aria-controls="palette-list">
+    <ul class="palette-list" id="palette-list" role="listbox" aria-label="바로 가기 목록"></ul>
+  </div>
+</div>
+</body>
+</html>
