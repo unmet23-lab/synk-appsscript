@@ -1,0 +1,280 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="referrer" content="no-referrer">
+<title>SYNK EXPERIENCE 가견적과 사전 알림</title>
+<link rel="icon" href="data:,">
+<link rel="preload" href="/shared-fonts/SUIT.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/styles.css">
+<script type="module" src="/app.mjs"></script>
+</head>
+<body>
+<div class="app" id="app">
+  <header class="titlebar">
+    <div class="brand"><span class="mark">SYNK</span><span class="brand-sub">EXPERIENCE</span></div>
+    <div class="crumb" id="crumb" aria-live="polite">기업 반나절 가견적 계산기</div>
+    <div class="title-actions">
+      <button class="cmd-btn" id="open-palette" type="button" aria-keyshortcuts="Control+K"><span class="cmd-label">명령창</span><kbd>Ctrl K</kbd></button>
+      <span class="mode" title="온라인 결제 및 외부 발송은 연결되어 있지 않습니다">사전 검증판 · 결제 미연동</span>
+    </div>
+  </header>
+
+  <div class="workspace">
+    <nav class="sidebar" aria-label="메뉴">
+      <div class="nav" role="tablist" aria-orientation="vertical" id="nav">
+        <button class="nav-item" role="tab" data-view="team" aria-selected="true" aria-controls="view-team"><span class="nav-no">1</span><span class="nav-text">기업 반나절 가견적 계산기</span></button>
+        <button class="nav-item" role="tab" data-view="waitlist" aria-selected="false" aria-controls="view-waitlist"><span class="nav-no">2</span><span class="nav-text">궤도 04 팝업 사전 알림</span></button>
+        <button class="nav-item" role="tab" data-view="orbit" aria-selected="false" aria-controls="view-orbit"><span class="nav-no">3</span><span class="nav-text">팝업 손익 시뮬레이터(운영자)</span></button>
+        <button class="nav-item" role="tab" data-view="kit" aria-selected="false" aria-controls="view-kit"><span class="nav-no">4</span><span class="nav-text">소개서 · 현장 인쇄 키트</span></button>
+      </div>
+      <p class="side-note">사전 검증판 · 온라인 결제 및 외부 발송 미연동<br>견적은 부가세 별도 가견적이며 발송 전 금액을 최종 확인합니다.</p>
+    </nav>
+
+    <main class="main" id="main">
+      <!-- 1. 기업 반나절 가견적 -->
+      <section class="view" id="view-team" data-view="team" aria-labelledby="h-team">
+        <div class="view-head">
+          <h1 id="h-team">우리 팀 인원을 넣으면 반나절 워크숍 가견적이 바로 나옵니다</h1>
+          <p class="hint">3시간 동안 팀원 전원이 MR 협동 미션, VR 역할 바꾸기, 실전 말하기를 모두 해 봅니다.</p>
+        </div>
+
+        <div class="field">
+          <label class="field-label" for="headcount-range">참가 인원</label>
+          <div class="stepper">
+            <button type="button" class="step" data-step="-1" aria-label="한 명 줄이기">−</button>
+            <output class="count" id="headcount-out" for="headcount-range">14<small>명</small></output>
+            <button type="button" class="step" data-step="1" aria-label="한 명 늘리기">+</button>
+            <input type="range" id="headcount-range" min="12" max="30" step="1" value="14" aria-describedby="headcount-help">
+          </div>
+          <p class="help" id="headcount-help">12명부터 30명까지 받습니다. 12~30 사이에서 −, + 또는 막대로 조정하세요.</p>
+        </div>
+
+        <div class="field">
+          <span class="field-label" id="venue-label">진행 장소</span>
+          <div class="seg seg-4" role="radiogroup" aria-labelledby="venue-label" data-name="venue">
+            <button type="button" role="radio" data-value="onsite">귀사 방문<small>장소비 0원</small></button>
+            <button type="button" role="radio" data-value="alligreen">홍대·연희 올리그린<small>22평 · 150,000원</small></button>
+            <button type="button" role="radio" data-value="gongchae">홍대·상수 공채<small>27평 · 300,000원</small></button>
+            <button type="button" role="radio" data-value="yourspace">성수 유어스페이스성수<small>25평 · 400,000원</small></button>
+          </div>
+        </div>
+
+        <div class="field">
+          <span class="field-label" id="region-label">지역</span>
+          <div class="seg seg-2" role="radiogroup" aria-labelledby="region-label" data-name="region">
+            <button type="button" role="radio" data-value="metro">수도권<small>출장비 0원</small></button>
+            <button type="button" role="radio" data-value="outside">수도권 외<small>출장 실비 150,000~300,000원 협의</small></button>
+          </div>
+          <p class="help" id="region-lock" hidden>서울 대관 옵션을 선택한 경우 지역은 수도권으로 고정됩니다.</p>
+        </div>
+
+        <div class="field two">
+          <label class="text-field"><span class="field-label">회사명 (선택)</span><input id="meta-company" type="text" maxlength="60" autocomplete="organization" placeholder="문의 초안에만 들어갑니다"></label>
+          <label class="text-field"><span class="field-label">희망일 (선택)</span><input id="meta-date" type="text" maxlength="40" placeholder="예: 1월 셋째 주 수요일 오후"></label>
+        </div>
+        <p class="help">회사명과 희망일은 이 화면의 문의 초안에만 들어가고 서버에 저장하지 않습니다.</p>
+
+        <div class="field">
+          <span class="field-label">조 편성과 장비</span>
+          <table class="grid-table">
+            <thead><tr><th>A조</th><th>B조</th><th>C조</th><th>운영 헤드셋</th><th>대여(예비 포함)</th><th>진행 인력</th></tr></thead>
+            <tbody><tr id="plan-row"><td>-</td><td>-</td><td>-</td><td>-</td><td>-</td><td>진행자 1 · 보조 2</td></tr></tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- 2. 궤도 04 사전 알림 -->
+      <section class="view" id="view-waitlist" data-view="waitlist" aria-labelledby="h-wait" hidden>
+        <div class="view-head">
+          <h1 id="h-wait">팝업 사전 수요를 미리 확인합니다 (사전 검증판)</h1>
+          <p class="hint">2~4명이 한 팀으로 우주 정거장에서 25분 안에 귀환하는 좌석형 VR 협동 체험입니다.</p>
+        </div>
+        <form class="form" id="waitlist-form" novalidate>
+          <label class="text-field"><span class="field-label">이메일</span><input id="wait-email" type="email" inputmode="email" autocomplete="email" maxlength="254" required placeholder="name@example.com"></label>
+          <div class="field">
+            <span class="field-label" id="team-label">함께 올 인원</span>
+            <div class="seg seg-3" role="radiogroup" aria-labelledby="team-label" data-name="teamSize">
+              <button type="button" role="radio" data-value="2">2명</button>
+              <button type="button" role="radio" data-value="3">3명</button>
+              <button type="button" role="radio" data-value="4">4명</button>
+            </div>
+          </div>
+          <fieldset class="field checks">
+            <legend class="field-label">나이 확인과 안내 확인 (둘 다 필요합니다)</legend>
+            <div class="age-choice" role="radiogroup" aria-label="신청하는 본인의 나이">
+              <label class="check"><input type="radio" name="wait-age" id="wait-age-over" value="yes"><span>만 14세 이상</span></label>
+              <label class="check"><input type="radio" name="wait-age" id="wait-age-under" value="no"><span>만 14세 미만</span></label>
+            </div>
+            <label class="check"><input type="checkbox" id="wait-consent"><span>사전 검증판에서 이메일을 저장하지 않고 인원별 희망 수요만 10일간 익명 집계하는 안내를 확인했습니다.</span></label>
+          </fieldset>
+          <p class="help">만 14세 미만은 보호자와 함께 현장에서 안내를 받아 주세요. 이름, 전화번호, 생년월일, 주소는 받지 않습니다.</p>
+          <p class="help" id="wait-notice">사전 검증판에서는 이메일을 서버에 저장하지 않고 인원별 희망 수요만 익명 집계합니다(10일 뒤 자동 삭제). 정식 알림 접수는 이메일 본인 확인 기능을 연 뒤 새로 받습니다.</p>
+          <div class="row-actions">
+            <button type="submit" class="primary" id="wait-submit">사전 알림 신청</button>
+            <span class="form-msg" id="wait-msg" role="status"></span>
+          </div>
+        </form>
+
+        <div class="token-box" id="token-box" hidden>
+          <p class="field-label">철회 번호 (지금 한 번만 보여 드립니다)</p>
+          <div class="token-row"><code id="token-value"></code><button type="button" class="ghost" id="token-copy">복사</button></div>
+          <p class="help">이 번호만 있으면 10일 자동 삭제 전에도 아래에서 바로 지울 수 있습니다.</p>
+        </div>
+
+        <form class="form withdraw" id="withdraw-form" novalidate>
+          <p class="field-label">신청 철회 (즉시 영구 삭제)</p>
+          <div class="field">
+            <label class="text-field"><span class="field-label">철회 번호</span><input id="wd-token" type="text" maxlength="36" spellcheck="false" autocomplete="off"></label>
+          </div>
+          <div class="row-actions"><button type="submit" class="ghost-dark">지금 삭제</button><span class="form-msg" id="wd-msg" role="status"></span></div>
+        </form>
+      </section>
+
+      <!-- 3. 팝업 손익 -->
+      <section class="view" id="view-orbit" data-view="orbit" aria-labelledby="h-orbit" hidden>
+        <div class="view-head">
+          <h1 id="h-orbit">궤도 04 이틀 운영의 손익분기와 취소 판단선</h1>
+          <p class="hint">운영자 전용입니다. 토·일 20시간대, 2존, 존당 4명으로 판매 가능 자리는 160석입니다.</p>
+        </div>
+        <div class="field">
+          <span class="field-label" id="ov-label">대관</span>
+          <div class="seg seg-3" role="radiogroup" aria-labelledby="ov-label" data-name="orbitVenue">
+            <button type="button" role="radio" data-value="gongchae">공채 27평<small>2일 600,000원</small></button>
+            <button type="button" role="radio" data-value="yourspace">유어스페이스성수<small>2일 800,000원</small></button>
+            <button type="button" role="radio" data-value="conservative">보수 가정치<small>900,000원</small></button>
+          </div>
+        </div>
+        <div class="field">
+          <span class="field-label" id="or-label">헤드셋 10대</span>
+          <div class="seg seg-3" role="radiogroup" aria-labelledby="or-label" data-name="orbitRental">
+            <button type="button" role="radio" data-value="actual">포인트렌탈<small>325,000원 · 배송 0원</small></button>
+            <button type="button" role="radio" data-value="actual_discount">포인트렌탈 20% 할인<small>260,000원</small></button>
+            <button type="button" role="radio" data-value="conservative">보수 가정치<small>380,000원</small></button>
+          </div>
+        </div>
+        <div class="field">
+          <span class="field-label" id="ot-label">티켓 가격 (부가세 포함)</span>
+          <div class="seg seg-2" role="radiogroup" aria-labelledby="ot-label" data-name="orbitTicket">
+            <button type="button" role="radio" data-value="35000">35,000원</button>
+            <button type="button" role="radio" data-value="30000">30,000원</button>
+          </div>
+        </div>
+        <div class="field">
+          <label class="field-label" for="guests-range">예상 판매 인원</label>
+          <div class="stepper">
+            <output class="count" id="guests-out" for="guests-range">96<small>명</small></output>
+            <input type="range" id="guests-range" min="0" max="160" step="1" value="96">
+            <div class="presets"><button type="button" class="ghost" data-guests="96">60% · 96명</button><button type="button" class="ghost" data-guests="128">80% · 128명</button></div>
+          </div>
+        </div>
+        <div class="field">
+          <span class="field-label">160석 중 판매와 손익분기</span>
+          <div class="gauge" aria-hidden="true"><i id="gauge-fill"></i><b id="gauge-bep"></b><b class="min" id="gauge-min"></b></div>
+          <p class="help" id="gauge-legend">검은 막대는 예상 판매, 세로선은 손익분기, 점선은 9일 전 최소 진행선(30%)입니다.</p>
+        </div>
+      </section>
+
+      <!-- 4. 키트 -->
+      <section class="view" id="view-kit" data-view="kit" aria-labelledby="h-kit" hidden>
+        <div class="view-head">
+          <h1 id="h-kit">보낼 소개서와 현장에서 쓸 인쇄물을 미리 보고 바로 인쇄합니다</h1>
+          <p class="hint">둘 다 A4 세로입니다. 브라우저 인쇄에서 여백을 기본값으로 두면 쪽수가 맞습니다.</p>
+        </div>
+        <div class="kit-list" role="listbox" aria-label="인쇄물" id="kit-list">
+          <button type="button" class="kit-item" role="option" data-kit="proposal" aria-selected="true"><b>기업 반나절 소개서</b><span>A4 1쪽 · 담당자에게 보내는 안내</span></button>
+          <button type="button" class="kit-item" role="option" data-kit="print-pack" aria-selected="false"><b>현장 인쇄 키트</b><span>A4 4쪽 · 큐시트, MR 지침서, 대체 카드, 보호자 동의서</span></button>
+        </div>
+        <div class="preview"><iframe id="kit-frame" title="인쇄물 미리 보기" src="about:blank" loading="lazy"></iframe></div>
+      </section>
+    </main>
+
+    <aside class="summary" id="summary" aria-label="실시간 요약">
+      <div class="sum-view" data-for="team">
+        <p class="sum-label">예상 금액 (부가세 별도 가견적)</p>
+        <p class="sum-total" id="t-total">-</p>
+        <p class="sum-sub" id="t-total-sub"></p>
+        <dl class="receipt" id="t-receipt"></dl>
+        <div class="sum-actions">
+          <button type="button" class="primary" id="copy-draft">문의 초안 복사 <kbd>C</kbd></button>
+          <button type="button" class="ghost-dark" id="print-quote">인쇄 미리보기 <kbd>P</kbd></button>
+        </div>
+        <details class="ops" id="ops">
+          <summary>운영자 원가와 손익 <span id="basis-tag"></span></summary>
+          <div class="seg seg-2 small" role="radiogroup" aria-label="원가 기준" data-name="pricingBasis">
+            <button type="button" role="radio" data-value="conservative">보수 상한</button>
+            <button type="button" role="radio" data-value="actual">포인트렌탈 실측</button>
+          </div>
+          <dl class="receipt" id="t-econ"></dl>
+        </details>
+        <pre class="draft" id="t-draft" aria-label="문의 초안 미리 보기"></pre>
+      </div>
+
+      <div class="sum-view" data-for="waitlist" hidden>
+        <p class="sum-label">지금까지 사전 알림 신청</p>
+        <p class="sum-total" id="w-total">-</p>
+        <dl class="receipt" id="w-by"></dl>
+        <p class="sum-sub">숫자만 모아 보여 줍니다. 이메일은 이 화면 어디에도 표시하지 않습니다.</p>
+        <ul class="promise">
+          <li>지금은 이메일을 서버에 남기지 않고 인원별 숫자만 셉니다.</li>
+          <li>모든 신청은 10일 뒤 자동으로 지워집니다.</li>
+          <li>철회 번호로 지우면 그 자리에서 영구 삭제합니다.</li>
+          <li>사전 검증판이라 실제 메일 발송과 결제는 아직 연결되어 있지 않습니다.</li>
+        </ul>
+      </div>
+
+      <div class="sum-view" data-for="orbit" hidden>
+        <p class="sum-label">예상 행사 손익 (부가세 제외 순매출 기준)</p>
+        <p class="sum-total" id="o-profit">-</p>
+        <p class="sum-sub" id="o-sub"></p>
+        <dl class="receipt" id="o-receipt"></dl>
+        <p class="cancel" id="o-cancel"></p>
+      </div>
+
+      <div class="sum-view" data-for="kit" hidden>
+        <p class="sum-label">인쇄 전 확인</p>
+        <ul class="promise">
+          <li>용지 A4 세로, 배율 100%, 여백 기본값.</li>
+          <li>소개서는 1쪽, 현장 인쇄 키트는 4쪽으로 나옵니다.</li>
+          <li>3쪽 대체 카드는 점선을 따라 잘라 팀원에게 한 장씩 나눕니다.</li>
+          <li>4쪽 보호자 동의서는 행사 뒤 보관 사유가 없으면 바로 파기합니다.</li>
+        </ul>
+        <div class="sum-actions">
+          <button type="button" class="primary" id="kit-print">이 인쇄물 인쇄 <kbd>P</kbd></button>
+          <a class="ghost-dark" id="kit-open" href="/kit/proposal" target="_blank" rel="noopener">새 창에서 열기</a>
+        </div>
+      </div>
+    </aside>
+  </div>
+
+  <footer class="statusbar">
+    <span class="conn" id="conn" data-state="idle"><i></i><span id="conn-text">로컬 서버 확인 중</span></span>
+    <span class="status-quote" id="status-quote"></span>
+    <span class="keys">Ctrl+K 명령창 · C 초안 복사 · P 인쇄</span>
+  </footer>
+</div>
+
+<!-- 모바일 하단 요약 줄 -->
+<div class="dock" id="dock">
+  <span id="dock-text"><b id="dock-main"></b><small id="dock-extra" hidden></small></span>
+  <button type="button" class="ghost-dark" id="dock-copy">초안 복사</button>
+  <button type="button" class="primary" id="dock-btn" aria-controls="summary" aria-expanded="false">요약 보기</button>
+</div>
+
+<div class="palette" id="palette" hidden>
+  <div class="palette-box" role="dialog" aria-modal="true" aria-label="명령창">
+    <input id="palette-input" type="text" placeholder="할 일을 입력하세요 (예: 20명, 실측, 소개서)" autocomplete="off" spellcheck="false" role="combobox" aria-expanded="true" aria-controls="palette-list" aria-label="명령 검색">
+    <ul id="palette-list" role="listbox" aria-label="명령 목록"></ul>
+  </div>
+</div>
+
+<ul class="ctx" id="ctx" role="menu" hidden>
+  <li><button type="button" role="menuitem" data-cmd="copy-draft">문의 초안 복사<kbd>C</kbd></button></li>
+  <li><button type="button" role="menuitem" data-cmd="toggle-basis">보수·실측 원가 전환</button></li>
+  <li><button type="button" role="menuitem" data-cmd="open-proposal">소개서 열기</button></li>
+</ul>
+
+<div class="toast" id="toast" role="status" aria-live="polite" hidden><span id="toast-text"></span><button type="button" id="toast-undo" hidden>실행 취소</button></div>
+</body>
+</html>

@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0a0a0a">
+<link rel="icon" href="data:,">
+<title>대기 줄 미리 보기 · 궤도 04</title>
+<link rel="stylesheet" href="/styles.css">
+</head>
+<body class="ar">
+<div class="ar-wrap">
+  <video id="cam" playsinline muted autoplay hidden></video>
+  <canvas id="mini" aria-label="궤도 04 우주 정거장 3D 미니어처"></canvas>
+  <header class="ar-top">
+    <strong>대기 줄 미리 보기 · 궤도 04</strong>
+    <span>지상 관제 · 윤슬</span>
+  </header>
+  <section class="ar-brief">
+    <div class="ar-card">
+      <div class="ar-card-head">
+        <img class="y-photo" src="/assets/yunseul-control.webp" alt="지상 관제 윤슬" width="1280" height="720" decoding="async">
+        <strong>지상 관제 · 윤슬</strong>
+      </div>
+      <p>안녕하세요, 지상 관제 윤슬이에요. 지금 궤도 04 주 전력이 떨어져서 25분 안에 복구하고 내려오셔야 해요. 어려운 버튼은 없고요, 각자 화면에 다른 정보가 뜨니까 서로 말로 맞추는 게 제일 빨라요. 혹시 어지러우면 말 안 하셔도 되니까 한 손만 바로 들어 주세요. 자, 들어갈게요.</p>
+    </div>
+    <p class="ar-guide">입장하면 의자에 앉아 앞 계기판만 누르면 됩니다. 각자 다른 단서가 뜨니 서로 말로 맞춰 보세요.</p>
+    <div class="ar-btns">
+      <button type="button" id="btn-cam" aria-pressed="false">카메라 위에 띄우기</button>
+      <button type="button" id="btn-3d" aria-pressed="true">3D 미니어처로 보기</button>
+    </div>
+    <p class="ar-msg" id="msg" role="status"></p>
+  </section>
+</div>
+<script type="module">
+import { createSpaceStage } from '/space-stage.mjs';
+
+const video = document.getElementById('cam');
+const canvas = document.getElementById('mini');
+const msg = document.getElementById('msg');
+const btnCam = document.getElementById('btn-cam');
+const btn3d = document.getElementById('btn-3d');
+let stream = null;
+// 카메라 위에서는 배경을 비우고, 3D 보기에서는 별빛 무대를 그린다
+let stage = createSpaceStage(canvas, { mode: 'mini', transparent: false });
+
+let current = canvas;
+// WebGL 바탕(투명 여부)은 만들 때 정해지므로 캔버스를 새로 바꿔 끼운다
+function useStage(transparent) {
+  stage.dispose();
+  const fresh = current.cloneNode(false);
+  current.replaceWith(fresh);
+  stage = createSpaceStage(fresh, { mode: 'mini', transparent });
+  return fresh;
+}
+
+function stopCam() {
+  stream?.getTracks().forEach((t) => t.stop());
+  stream = null; video.hidden = true; video.srcObject = null;
+}
+
+function showMiniature() {
+  current = useStage(false);
+  btn3d.setAttribute('aria-pressed', 'true'); btnCam.setAttribute('aria-pressed', 'false');
+}
+
+btnCam.addEventListener('click', async () => {
+  if (!navigator.mediaDevices?.getUserMedia) { msg.textContent = '이 브라우저는 카메라를 열 수 없어 3D 미니어처로 보여 드립니다.'; return; }
+  // 두 번 눌러도 앞서 연 카메라가 켜진 채 남지 않게 먼저 닫는다
+  stopCam();
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' } }, audio: false });
+    video.srcObject = stream; video.hidden = false;
+    await video.play().catch(() => {});
+    current = useStage(true);
+    btnCam.setAttribute('aria-pressed', 'true'); btn3d.setAttribute('aria-pressed', 'false');
+    msg.textContent = '카메라 영상은 이 휴대폰 안에서만 보이고 어디에도 보내지 않습니다.';
+  } catch {
+    stopCam();
+    // 투명 캔버스로 바꾼 뒤 실패했어도 별빛 무대와 단추 상태를 되돌린다
+    showMiniature();
+    msg.textContent = '카메라를 열지 못해 3D 미니어처로 보여 드립니다.';
+  }
+});
+btn3d.addEventListener('click', () => {
+  stopCam();
+  showMiniature();
+  msg.textContent = '';
+});
+addEventListener('pagehide', stopCam);
+</script>
+</body>
+</html>

@@ -1,0 +1,173 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0a0a0a">
+<link rel="icon" href="data:,">
+<title>궤도 04 · 25분의 귀환</title>
+<link rel="preload" href="/shared-fonts/SUIT.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/styles.css">
+</head>
+<body class="client">
+<div class="app" id="app">
+  <header class="titlebar">
+    <div class="brand">
+      <strong>궤도 04 · 25분의 귀환</strong>
+      <span>좌석형 2~4인 VR 우주 정거장 협동 체험</span>
+    </div>
+    <dl class="meta">
+      <div><dt>방</dt><dd id="t-room">없음</dd></div>
+      <div><dt>역할</dt><dd id="t-role">고르기 전</dd></div>
+      <div class="timer"><dt>남은 시간</dt><dd id="t-timer">25:00</dd></div>
+    </dl>
+    <div class="title-actions">
+      <button type="button" class="kbd-btn narrow-only" id="toggle-side" aria-controls="side" aria-expanded="false">메뉴</button>
+      <button class="kbd-btn" id="open-palette" type="button" aria-keyshortcuts="Control+K">명령 <kbd>Ctrl</kbd><kbd>K</kbd></button>
+      <button id="btn-bgm" type="button" aria-pressed="false" class="kbd-btn">배경음 켜기</button>
+      <span class="conn" id="t-conn" data-state="idle">연결 전</span>
+    </div>
+  </header>
+
+  <aside class="side" id="side" aria-label="방과 도구">
+    <section class="side-sec">
+      <h2>방 만들기</h2>
+      <div class="make">
+        <button type="button" data-make="2">2인 방 만들기</button>
+        <button type="button" data-make="3">3인 방 만들기</button>
+        <button type="button" data-make="4">4인 방 만들기</button>
+      </div>
+      <p class="note">각 역할을 새 탭으로 열어 2~4인 동시 접속과 실시간 동기화를 바로 시험할 수 있습니다.</p>
+      <div id="made"></div>
+    </section>
+    <section class="side-sec">
+      <h2>열린 방 <button type="button" class="mini" id="refresh-rooms" aria-label="열린 방 새로 보기">새로 보기</button></h2>
+      <ul class="rooms" id="rooms"></ul>
+    </section>
+    <section class="side-sec host-only" id="host-panel" hidden>
+      <h2>진행자 제어판</h2>
+      <div class="host-btns">
+        <button type="button" class="danger" data-host="emergency_stop">전체 즉시 중단 (검은 막)</button>
+        <button type="button" data-host="resume_room">체험 다시 열기</button>
+        <button type="button" data-host="send_hint" data-stage="1">1단계 힌트 보내기</button>
+        <button type="button" data-host="send_hint" data-stage="2">2단계 힌트 보내기</button>
+        <button type="button" data-host="send_hint" data-stage="3">3단계 힌트 보내기</button>
+        <button type="button" data-host="enable_paper_fallback">종이 대체 카드 열기</button>
+      </div>
+    </section>
+    <section class="side-sec">
+      <h2>현장 도구</h2>
+      <a class="side-link" href="/ar.html" target="_blank" rel="noopener">대기 줄 미리 보기 · 궤도 04</a>
+      <button type="button" class="side-link" id="open-survey">체험 직후 30초 익명 질문지</button>
+      <p class="note">공유기나 서버가 멈추면 종이 단서 카드로 이어 가거나 100% 환불·재예약 중 손님이 직접 고릅니다.</p>
+    </section>
+  </aside>
+
+  <main class="stage" id="stage-wrap" data-view="photo">
+    <canvas id="stage" aria-label="우주 정거장 관제실 3D 장면"></canvas>
+    <img id="zone-backdrop" class="zone-backdrop" src="/assets/zone-comms.webp" data-zone="comms" alt="" width="1344" height="756" decoding="async">
+    <div class="zone-scrim" aria-hidden="true"></div>
+    <div class="zone-blink" id="zone-blink" aria-hidden="true"></div>
+    <div class="fragments" id="fragments" hidden></div>
+    <section class="console" id="console" aria-live="polite"></section>
+    <div class="toast" id="toast" role="status" hidden></div>
+  </main>
+
+  <aside class="ops" aria-label="관제 로그와 내 구역 단서">
+    <section class="yunseul">
+      <header><strong>지상 관제 · 윤슬</strong><span id="y-stage">대기</span></header>
+      <figure class="y-portrait"><img src="/assets/yunseul-control.webp" alt="지상 관제 윤슬" width="1280" height="720" decoding="async"></figure>
+      <ol class="ylog" id="ylog"></ol>
+    </section>
+    <section class="clues">
+      <h2>내 구역 전용 단서</h2>
+      <div id="clues"><p class="muted">방에 들어오면 내 화면에만 뜨는 단서가 여기에 보입니다.</p></div>
+    </section>
+  </aside>
+
+  <footer class="statusbar">
+    <div class="sb-left">
+      <button type="button" id="snap-left" aria-keyshortcuts="Q">왼쪽 30° 회전</button>
+      <button type="button" id="snap-right" aria-keyshortcuts="E">오른쪽 30° 회전</button>
+      <button type="button" id="toggle-view" aria-controls="stage-wrap">3D 도형 보기</button>
+      <button type="button" id="enter-vr" class="vr">VR 헤드셋으로 들어가기</button>
+    </div>
+    <div class="sb-right">
+      <span id="sb-yaw">시점 0°</span>
+      <span id="sb-latency">지연 측정 전</span>
+      <span id="sb-version"></span>
+    </div>
+  </footer>
+
+  <section class="survey" id="survey" hidden aria-labelledby="survey-title">
+    <div class="survey-inner">
+      <header>
+        <h2 id="survey-title">체험 직후 30초 익명 질문지</h2>
+        <button type="button" class="mini" id="close-survey">닫기</button>
+      </header>
+      <p class="note">동의하신 분만 참여하며 이름과 연락처를 받지 않습니다. 만 10세 미만은 헤드셋을 착용할 수 없고, 만 14세 미만은 보호자 동의가 필요합니다.</p>
+      <form id="survey-form" novalidate>
+        <fieldset data-q="ageOver14">
+          <legend>1. 만 14세 이상이신가요?</legend>
+          <label><input type="radio" name="ageOver14" value="yes"> 만 14세 이상</label>
+          <label><input type="radio" name="ageOver14" value="no"> 만 14세 미만</label>
+        </fieldset>
+        <fieldset data-q="answeredBefore">
+          <legend>2. 최근 6주 안에 이 체험 직후 질문지에 이미 답하신 적이 있나요?</legend>
+          <label><input type="radio" name="answeredBefore" value="no"> 없다(이번이 처음)</label>
+          <label><input type="radio" name="answeredBefore" value="yes"> 있다(이미 답함)</label>
+        </fieldset>
+        <fieldset data-q="immersion">
+          <legend>3. 25분 동안 실제 우주 정거장에 와 있는 느낌에 빠져드셨나요?</legend>
+          <label><input type="radio" name="immersion" value="매우 그렇다"> 매우 그렇다</label>
+          <label><input type="radio" name="immersion" value="그렇다"> 그렇다</label>
+          <label><input type="radio" name="immersion" value="보통이다"> 보통이다</label>
+          <label><input type="radio" name="immersion" value="아니다"> 아니다</label>
+          <label><input type="radio" name="immersion" value="전혀 아니다"> 전혀 아니다</label>
+        </fieldset>
+        <fieldset data-q="value">
+          <legend>4. 내신 티켓 가격만큼의 값어치가 있었나요?</legend>
+          <label><input type="radio" name="value" value="매우 그렇다"> 매우 그렇다</label>
+          <label><input type="radio" name="value" value="그렇다"> 그렇다</label>
+          <label><input type="radio" name="value" value="보통이다"> 보통이다</label>
+          <label><input type="radio" name="value" value="아니다"> 아니다</label>
+          <label><input type="radio" name="value" value="전혀 아니다"> 전혀 아니다</label>
+        </fieldset>
+        <fieldset data-q="recommend">
+          <legend>5. 주변 친구나 가족에게 돈 내고 가 보라고 권하시겠어요?</legend>
+          <label><input type="radio" name="recommend" value="꼭 권하겠다"> 꼭 권하겠다</label>
+          <label><input type="radio" name="recommend" value="권하겠다"> 권하겠다</label>
+          <label><input type="radio" name="recommend" value="보통이다"> 보통이다</label>
+          <label><input type="radio" name="recommend" value="안 권하겠다"> 안 권하겠다</label>
+        </fieldset>
+        <div class="survey-actions">
+          <button type="submit" id="survey-submit" class="primary" disabled>보내기</button>
+          <span id="survey-msg" class="muted"></span>
+        </div>
+      </form>
+      <div class="guardian" id="survey-guardian" hidden role="alert">
+        <p>만 14세 미만 참가자는 보호자(법정대리인) 동의 없이 설문에 참여할 수 없습니다. 응답은 저장되지 않았으며, 현장 스태프에게 보호자 동의 안내를 받아 주세요.</p>
+        <button type="button" class="mini" id="survey-restart">처음으로</button>
+      </div>
+    </div>
+  </section>
+
+  <div class="veil" id="veil" hidden role="alertdialog" aria-labelledby="veil-title" aria-describedby="veil-text">
+    <div>
+      <h2 id="veil-title">진행자가 체험을 즉시 멈췄습니다</h2>
+      <p id="veil-text">어지럽거나 불편하시면 고개를 움직이지 말고 헤드셋을 천천히 벗어 주세요. 스태프가 바로 도와드립니다.</p>
+      <button type="button" class="host-resume" data-host="resume_room" hidden>체험 다시 열기</button>
+    </div>
+  </div>
+
+  <div class="palette" id="palette" hidden role="dialog" aria-label="명령">
+    <div class="palette-box">
+      <input id="palette-input" type="text" placeholder="무엇을 할까요" autocomplete="off" spellcheck="false" aria-label="명령 찾기" role="combobox" aria-expanded="true" aria-controls="palette-list" aria-autocomplete="list">
+      <ul id="palette-list" role="listbox" aria-label="명령 목록"></ul>
+    </div>
+  </div>
+</div>
+<audio id="bgm" src="/shared-bgm/orbit-ambient.mp3" loop preload="none"></audio>
+<script type="module" src="/app.mjs"></script>
+</body>
+</html>

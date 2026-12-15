@@ -1,0 +1,284 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SYNK EXPERIENCE 현장 인쇄 키트 (A4 4쪽)</title>
+<style>
+@font-face{font-family:'SUIT';src:url('../../../../experiences/synk-park/assets/fonts/SUIT.woff2') format('woff2');font-weight:100 900;font-display:swap}
+@font-face{font-family:'Inter Tight';src:url('../../../../experiences/synk-park/assets/fonts/InterTight.woff2') format('woff2');font-weight:100 900;font-display:swap}
+@page{size:A4 portrait;margin:12mm}
+:root{
+  --ink:#0a0a0a;--ink-2:#111111;--paper:#ffffff;--paper-2:#f6f6f6;
+  --line:#e2e2e2;--line-strong:#0a0a0a;--soft:#5c5c5c;
+  --kr:'SUIT','Apple SD Gothic Neo','Malgun Gothic',sans-serif;
+  --mix:'Inter Tight','SUIT','Apple SD Gothic Neo',sans-serif;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html{-webkit-print-color-adjust:exact;print-color-adjust:exact}
+body{background:var(--paper-2);color:var(--ink);font-family:var(--kr);font-size:8.4pt;line-height:1.48;word-break:keep-all;overflow-wrap:anywhere;-webkit-font-smoothing:antialiased}
+.sheet{width:210mm;height:297mm;margin:8mm auto;padding:12mm;background:var(--paper);border:1px solid var(--line);display:flex;flex-direction:column;overflow:hidden;break-after:page;break-inside:avoid}
+.sheet:last-child{break-after:auto}
+@media print{
+  body{background:var(--paper)}
+  .sheet{width:auto;height:273mm;margin:0;padding:0;border:0}
+}
+@media screen and (max-width:820px){
+  .sheet{width:auto;height:auto;margin:0 0 12px;border:0;padding:20px 16px}
+  .cards{grid-template-columns:1fr !important;grid-template-rows:none !important}
+  /* 1열일 때는 2×2 전용 세로 점선을 지우고 1·2·3번 카드 아래에만 가로 절취선을 긋는다(인쇄 2×2 격자는 그대로) */
+  .cards .card{border-right:0 !important;border-bottom:1px dashed #666 !important}
+  .cards .card:last-child{border-bottom:0 !important}
+}
+
+.head{display:flex;justify-content:space-between;align-items:baseline;padding-bottom:2.4mm;border-bottom:1px solid var(--line-strong)}
+.kicker{font-family:var(--mix);font-size:7.2pt;font-weight:700;letter-spacing:.02em}
+.page{font-family:var(--mix);font-size:7.2pt;color:var(--soft)}
+h1{font-size:15pt;font-weight:800;letter-spacing:-.045em;line-height:1.25;margin-top:3.6mm}
+.lead{font-weight:300;font-size:9pt;color:var(--ink-2);margin-top:1.4mm}
+h2{font-family:var(--mix);font-size:7.4pt;font-weight:700;color:var(--soft);letter-spacing:.02em;margin:4.4mm 0 1.4mm}
+
+table{width:100%;border-collapse:collapse}
+th,td{text-align:left;vertical-align:top;padding:1.4mm 1.6mm 1.4mm 0;border-bottom:1px solid var(--line)}
+thead th{font-family:var(--mix);font-size:7pt;font-weight:700;color:var(--soft);border-bottom:1px solid var(--line-strong)}
+td.c,th.c{text-align:center;padding-right:0}
+td b{font-weight:800}
+.mono{font-family:var(--mix);font-variant-numeric:tabular-nums;white-space:nowrap}
+
+.box{display:inline-block;width:3.4mm;height:3.4mm;border:1px solid var(--ink);vertical-align:-0.6mm}
+.check{width:100%;border-collapse:collapse}
+.check td,.check th{padding:1.6mm 1.6mm 1.6mm 0}
+
+ol.rules{list-style:none;counter-reset:r;border-top:1px solid var(--line-strong)}
+ol.rules li{counter-increment:r;display:grid;grid-template-columns:8mm 1fr;padding:2mm 0;border-bottom:1px solid var(--line)}
+ol.rules li::before{content:counter(r);font-family:var(--mix);font-weight:300;font-size:12pt;line-height:1.1}
+ol.rules strong{font-weight:800}
+
+.rule-line{margin-top:2mm;padding:2.2mm 3mm;border:1px solid var(--line-strong);font-weight:700}
+.write{display:inline-block;min-width:24mm;border-bottom:1px solid var(--ink);height:4.6mm;vertical-align:bottom}
+
+/* 3쪽: 점선 절취 카드 4장 */
+.cards{flex:1;display:grid;grid-template-columns:1fr 1fr;grid-template-rows:1fr 1fr;margin-top:3mm;min-height:0}
+.card{padding:3.4mm 3.6mm;display:flex;flex-direction:column;gap:1.4mm;border:0 dashed var(--ink);min-height:0;overflow:hidden}
+.card:nth-child(1){border-right-width:1px;border-bottom-width:1px}
+.card:nth-child(2){border-bottom-width:1px}
+.card:nth-child(3){border-right-width:1px}
+.card .role{display:flex;justify-content:space-between;align-items:baseline;border-bottom:1px solid var(--line-strong);padding-bottom:1.2mm}
+.card .role b{font-size:13pt;font-weight:800;letter-spacing:-.04em}
+.card .role span{font-family:var(--mix);font-size:7pt;color:var(--soft)}
+.card h3{font-family:var(--mix);font-size:7pt;font-weight:700;color:var(--soft);margin-top:.8mm}
+.card p{font-size:8pt}
+.slots{display:grid;grid-template-columns:repeat(4,1fr);gap:1.6mm;margin-top:.6mm}
+.slots span{border:1px solid var(--ink);height:8mm;display:flex;align-items:flex-start;padding:.6mm 1mm;font-family:var(--mix);font-size:6.6pt;color:var(--soft)}
+.slots span.mine{border-width:2px;color:var(--ink);font-weight:800}
+.breakers{display:grid;grid-template-columns:repeat(3,1fr);gap:.8mm}
+.breakers span{border:1px solid var(--line-strong);padding:.6mm 1mm;font-size:7pt;white-space:nowrap}
+.card .limit{font-family:var(--mix);font-size:9.4pt;font-variant-numeric:tabular-nums}
+.card .limit b{font-weight:800}
+.answer{margin-top:2.4mm;padding:1.6mm 2.4mm;border:1px solid var(--line-strong);font-size:6.8pt;line-height:1.4}
+.answer b{font-weight:800}
+.cut{font-family:var(--mix);font-size:6.8pt;color:var(--soft);text-align:center;margin-top:1.4mm}
+
+.fields{display:grid;grid-template-columns:38mm 1fr;border-top:1px solid var(--line-strong)}
+.fields dt,.fields dd{padding:2.6mm 0;border-bottom:1px solid var(--line)}
+.fields dt{font-weight:800}
+.agree li{list-style:none;display:grid;grid-template-columns:6mm 1fr;padding:1.6mm 0;border-bottom:1px solid var(--line)}
+.notice li{margin-left:4.4mm;padding:1mm 0}
+.sign{display:grid;grid-template-columns:1fr 1fr;gap:6mm;margin-top:auto;padding-top:4mm}
+.sign div{border-bottom:1px solid var(--ink);padding-bottom:7mm;font-weight:800}
+.foot{display:flex;justify-content:space-between;margin-top:auto;padding-top:1.6mm;border-top:1px solid var(--line);font-size:7pt;color:var(--soft)}
+</style>
+</head>
+<body>
+
+<!-- 1쪽: 진행자 큐시트와 안전 체크리스트 -->
+<section class="sheet" aria-label="1쪽 진행자 큐시트">
+  <div class="head"><span class="kicker">SYNK EXPERIENCE · 진행자용</span><span class="page">1 / 4</span></div>
+  <h1>기업 반나절 180분 진행자 큐시트 및 안전 체크리스트</h1>
+  <p class="lead">세 조가 40분씩 세 구역을 돌고, 교대할 때마다 아래 네 가지를 확인한 뒤 다음 조를 받습니다.</p>
+
+  <h2>세 조 3회전 배치표</h2>
+  <table>
+    <thead><tr><th>회전</th><th>시각</th><th class="c">구역 1 MR 끊긴 인수인계</th><th class="c">구역 2 VR 역할 바꾸기</th><th class="c">구역 3 실전 말하기 (주 진행자)</th></tr></thead>
+    <tbody>
+      <tr><td><b>1회전</b></td><td class="mono">00:15~00:55</td><td class="c"><b>A조</b></td><td class="c"><b>B조</b></td><td class="c"><b>C조</b> 체험 전 기준선 연습</td></tr>
+      <tr><td><b>2회전</b></td><td class="mono">01:05~01:45</td><td class="c"><b>C조</b></td><td class="c"><b>A조</b></td><td class="c"><b>B조</b> VR 직후 적용</td></tr>
+      <tr><td><b>3회전</b></td><td class="mono">01:45~02:25</td><td class="c"><b>B조</b></td><td class="c"><b>C조</b></td><td class="c"><b>A조</b> MR과 VR 통합 적용</td></tr>
+    </tbody>
+  </table>
+  <p class="lead" style="font-size:7.6pt;color:var(--soft)">헤드셋 구역은 15분 진행, 5분 위생 정리와 교대, 15분 역할 교대(5분 여유)로 돕니다. 보조 진행자 2명은 구역 1과 구역 2에 한 명씩 상주하고, 조 인원이 홀수면 짝을 채웁니다.</p>
+
+  <h2>시각별 진행 대사 가이드</h2>
+  <table>
+    <thead><tr><th style="width:24mm">시각</th><th style="width:32mm">단계</th><th>진행자 대사</th></tr></thead>
+    <tbody>
+      <tr><td class="mono">00:00~00:15</td><td>안내와 안전 확인</td><td>“오늘 평가나 점수는 없습니다. 어지럽거나 불편하면 한 손만 들어도 그 자리에서 바로 멈춥니다. VR 체험의 목소리 녹음은 동의하신 분만 기기 안에서 바로 듣고 교대 전에 자동 삭제됩니다.”</td></tr>
+      <tr><td class="mono">00:15~00:55</td><td>1회전</td><td>(구역 3, C조) “XR 체험에 들어가기 전에, 최근 2주 동안 우리 팀에서 제일 엇갈렸던 말 한 줄부터 꺼내 봅시다.”</td></tr>
+      <tr><td class="mono">00:55~01:05</td><td>휴식</td><td>“10분 쉬고 다음 구역으로 옮깁니다. 어지러움이 조금이라도 남으신 분은 진행자에게 바로 말씀해 주세요.”</td></tr>
+      <tr><td class="mono">01:05~01:45</td><td>2회전</td><td>(구역 3, B조) “방금 VR에서 상대 자리에 앉아 들었을 때 가장 먼저 걸린 말이 뭐였나요? 그 한 문장을 이번 주 회의 말로 바꿔 봅시다.”</td></tr>
+      <tr><td class="mono">01:45~02:25</td><td>3회전</td><td>(구역 3, A조) “MR에서 용어가 엇갈린 순간과 VR에서 들은 어투를 합쳐서, 다음 주 실제 요청 한 문장을 다듬어 봅시다.”</td></tr>
+      <tr><td class="mono">02:25~03:00</td><td>전체 정리와 7일 약속</td><td>“이제 모든 조가 MR과 VR을 다 겪으셨습니다. C조가 처음에 꺼낸 엇갈린 말도 체험 뒤에 어떻게 달라졌는지 함께 보고, 다음 7일 안에 써 볼 한 문장만 적겠습니다.”</td></tr>
+    </tbody>
+  </table>
+
+  <h2>교대 전 필수 4점 체크 (구역 담당 보조가 표시)</h2>
+  <table class="check">
+    <thead><tr><th>확인 항목</th><th class="c">1회전 뒤</th><th class="c">2회전 뒤</th><th class="c">3회전 뒤</th></tr></thead>
+    <tbody>
+      <tr><td>① VR 로컬 녹음 삭제 확인</td><td class="c"><span class="box"></span></td><td class="c"><span class="box"></span></td><td class="c"><span class="box"></span></td></tr>
+      <tr><td>② 5분 위생 커버 교체·알코올 소독</td><td class="c"><span class="box"></span></td><td class="c"><span class="box"></span></td><td class="c"><span class="box"></span></td></tr>
+      <tr><td>③ 멀미·불편 신고 유무 확인</td><td class="c"><span class="box"></span></td><td class="c"><span class="box"></span></td><td class="c"><span class="box"></span></td></tr>
+      <tr><td>④ 3단계 비상 연장·관찰지 기록</td><td class="c"><span class="box"></span></td><td class="c"><span class="box"></span></td><td class="c"><span class="box"></span></td></tr>
+    </tbody>
+  </table>
+  <p class="answer"><b>궤도 04 종이 대체 카드 예비 세트 A 진행자 정답 확인:</b> 1단계 ●(A1)→★(B1)→▲(A3)+산소 밸브 · 2단계 상하±8/좌우±6/기울기±5 → 전 축 ±5 · 3단계 암호 4729 + 90초 내 2.0초 동시 스위치</p>
+  <div class="foot"><span>관찰지에는 이름과 참가자의 감정 발언을 적지 않습니다.</span><span>주식회사 SYNK · SYNK EXPERIENCE</span></div>
+</section>
+
+<!-- 2쪽: MR 안내자 종이 지침서 -->
+<section class="sheet" aria-label="2쪽 MR 안내자 지침서">
+  <div class="head"><span class="kicker">SYNK EXPERIENCE · 구역 1 안내자용</span><span class="page">2 / 4</span></div>
+  <h1>구역 1 MR 협동 「끊긴 인수인계」 안내자 종이 지침서</h1>
+  <p class="lead">착용자는 보드의 색과 기호만 보고, 당신은 이 규칙서만 봅니다. 둘이 말로 합쳐야 세 단계가 열립니다.</p>
+
+  <h2>말로만 안내하는 세 가지 규칙</h2>
+  <ol class="rules">
+    <li><div><strong>착용자의 화면을 들여다보지 않습니다.</strong> 헤드셋 화면이나 연결 기기를 보지 말고, 착용자가 불러 주는 말만으로 판단합니다.</div></li>
+    <li><div><strong>손으로 가리키지 않고 말로만 안내합니다.</strong> “왼쪽 위 카드의 색과 숫자부터 말해 주세요”처럼 짧게 묻고, 이 종이를 착용자에게 보여 주지 않습니다.</div></li>
+    <li><div><strong>같은 말로 부를 때까지 확인합니다.</strong> 착용자가 한 말을 그대로 되받아 말하고, 서로 다른 이름이 나오면 하나로 정한 뒤 다음으로 넘어갑니다.</div></li>
+  </ol>
+
+  <h2>1단계 우선순위 조건표 (4분)</h2>
+  <table>
+    <thead><tr><th style="width:22mm">카드</th><th>착용자가 불러 줄 상태</th><th style="width:24mm">테두리</th><th class="c" style="width:22mm">순서</th></tr></thead>
+    <tbody>
+      <tr><td class="mono"><b>C3</b></td><td>긴급</td><td>빨간 테두리</td><td class="c"><b>우선 1</b></td></tr>
+      <tr><td class="mono"><b>C5</b></td><td>마감 임박</td><td>빨간 테두리</td><td class="c"><b>우선 2</b></td></tr>
+      <tr><td class="mono"><b>C1</b></td><td>승인 대기</td><td>빨간 테두리</td><td class="c"><b>우선 3</b></td></tr>
+      <tr><td class="mono">나머지</td><td>긴급 표시가 있어도</td><td>빨간 테두리 아님</td><td class="c">보류</td></tr>
+    </tbody>
+  </table>
+  <p class="rule-line">긴급 표시가 있어도 빨간 테두리가 아니면 보류합니다.</p>
+
+  <h2>2단계 용어 합의 코드표 (5분)</h2>
+  <p>착용자 화면에는 숫자만, 이 종이에는 코드 이름만 있습니다. 둘이 부르는 이름이 같아질 때까지 맞춘 뒤 착용자가 카드를 놓습니다.</p>
+  <table style="margin-top:1.6mm">
+    <thead><tr><th style="width:30mm">착용자 화면 숫자</th><th>안내자 코드 이름</th><th>둘이 합의한 부를 말</th></tr></thead>
+    <tbody>
+      <tr><td class="mono"><b>104</b></td><td>긴급배포</td><td><span class="write" style="min-width:60mm"></span></td></tr>
+      <tr><td class="mono"><b>209</b></td><td>고객답변</td><td><span class="write" style="min-width:60mm"></span></td></tr>
+      <tr><td class="mono"><b>315</b></td><td>일정조정</td><td><span class="write" style="min-width:60mm"></span></td></tr>
+      <tr><td class="mono"><b>422</b></td><td>재고확인</td><td><span class="write" style="min-width:60mm"></span></td></tr>
+    </tbody>
+  </table>
+
+  <h2>3단계 마감 변수 규칙 (6분)</h2>
+  <p>마감 2분 전 새 요청 카드가 뜨면 착용자가 눈앞의 위험을 두 줄로 요약하고, 둘이 버릴 일 하나를 고릅니다.</p>
+  <p class="rule-line">30초 제한 안에 버릴 1가지 합의 · 초과 시 경고음과 비상 연장 15초 1회 · 누적 3회 오답 시 보드 잠금</p>
+  <table class="check" style="margin-top:2mm">
+    <thead><tr><th>기록 (보조 진행자)</th><th class="c">1회전</th><th class="c">2회전</th><th class="c">3회전</th></tr></thead>
+    <tbody>
+      <tr><td>30초 안에 합의</td><td class="c"><span class="box"></span></td><td class="c"><span class="box"></span></td><td class="c"><span class="box"></span></td></tr>
+      <tr><td>비상 연장 15초 사용</td><td class="c"><span class="box"></span></td><td class="c"><span class="box"></span></td><td class="c"><span class="box"></span></td></tr>
+      <tr><td>보드 잠금 (누적 3회 오답)</td><td class="c"><span class="box"></span></td><td class="c"><span class="box"></span></td><td class="c"><span class="box"></span></td></tr>
+    </tbody>
+  </table>
+  <div class="foot"><span>연장 안에도 합의하지 못하면 미완료로 두고, 마지막 35분 정리에서 왜 합의가 멈췄는지 함께 돌아봅니다.</span><span>주식회사 SYNK</span></div>
+</section>
+
+<!-- 3쪽: 궤도 04 종이 대체 카드 -->
+<section class="sheet" aria-label="3쪽 궤도 04 종이 대체 카드">
+  <div class="head"><span class="kicker">SYNK EXPERIENCE · 주말 팝업 「궤도 04」 진행자 보관용</span><span class="page">3 / 4</span></div>
+  <h1>Wi-Fi나 장비 오류 시 이어 가는 종이 대체 카드</h1>
+  <p class="lead">화면이 멈추면 바로 점선을 따라 잘라 한 사람에 한 장씩 나눠 줍니다. 3인 팀은 궤도실과 통신실 카드를 한 사람이, 2인 팀은 전력실과 궤도실, 산소실과 통신실 카드를 묶어 한 사람이 맡습니다. 내 카드는 남에게 보여 주지 않고 말로만 전합니다.</p>
+  <div class="cards">
+    <article class="card">
+      <div class="role"><b>전력실</b><span>예비 세트 A · 암호 조각 #1</span></div>
+      <h3>1단계 · 6P3 차단기 6개 배치 (내 카드에만 있음)</h3>
+      <div class="breakers"><span><b>A1</b> 노랑 ● 동그라미</span><span><b>A2</b> 파랑 ■ 네모</span><span><b>A3</b> 빨강 ▲ 세모</span><span><b>B1</b> 초록 ★ 별</span><span><b>B2</b> 흰색 ◆ 마름모</span><span><b>B3</b> 주황 ✚ 십자</span></div>
+      <p>산소실과 통신실이 읽어 주는 경고 로그 순서대로 3개를 올립니다. 틀리면 30초 기다렸다가 처음부터 다시 부릅니다.</p>
+      <h3>2단계 · 3축 추진력 한도 (내 몫)</h3>
+      <p class="limit">상하 <b>±8</b> · 좌우 <b>±6</b></p>
+      <p>궤도실이 부르는 오차를 이 한도 안에서만 여러 번 나눠 밉니다. 한 번에 한도를 넘기면 경고가 울립니다.</p>
+      <h3>3단계 · 암호 조각과 동시 스위치</h3>
+      <div class="slots"><span class="mine">#1 자리 = 4</span><span>#2</span><span>#3</span><span>#4</span></div>
+      <p>통신실이 부르면 내 숫자를 말합니다. 진행자 확인 뒤 90초 안에 다 함께, 2.0초 안에 누릅니다.</p>
+    </article>
+    <article class="card">
+      <div class="role"><b>산소실</b><span>예비 세트 A · 암호 조각 #2</span></div>
+      <h3>1단계 · 경고 로그 (전력실에 읽어 줄 것)와 산소 확인 밸브</h3>
+      <p class="limit">첫째 <b>● 동그라미</b> · 둘째 <b>★ 별</b></p>
+      <p>셋째는 통신실이 읽습니다. 전력실이 세 개를 모두 올리면 “산소실 확인 밸브 열기”라고 크게 말합니다. 밸브 <span class="box"></span></p>
+      <h3>2단계 · 3축 추진력 한도 (내 몫)</h3>
+      <p class="limit">기울기 <b>±5</b></p>
+      <p>궤도실이 부르는 기울기 오차를 이 한도 안에서만 여러 번 나눠 밉니다. 넘기면 경고가 울립니다.</p>
+      <h3>3단계 · 암호 조각과 동시 스위치</h3>
+      <div class="slots"><span>#1</span><span class="mine">#2 자리 = 7</span><span>#3</span><span>#4</span></div>
+      <p>#1 다음에 내 숫자를 말합니다. 90초 안에 다 함께, 2.0초 안에 누릅니다.</p>
+    </article>
+    <article class="card">
+      <div class="role"><b>궤도실</b><span>예비 세트 A · 암호 조각 #3</span></div>
+      <h3>1단계 · 시간과 순서 보조</h3>
+      <p>제한 시간 <b>7분</b>을 확인하고, 다른 구역이 부른 순서가 틀리지 않게 같이 듣습니다.</p>
+      <h3>2단계 · 3축 도킹 현재 오차 (내 카드에만 있음)</h3>
+      <p class="limit">상하 <b>+24</b> · 좌우 <b>−18</b> · 기울기 <b>+15</b></p>
+      <p>상하와 좌우는 전력실, 기울기는 산소실에 불러 속도를 맞춥니다. 세 축이 모두 <b>±5 안</b>에 들어오면 “도킹 잠금”이라고 말합니다.</p>
+      <h3>3단계 · 암호 조각과 동시 스위치</h3>
+      <div class="slots"><span>#1</span><span>#2</span><span class="mine">#3 자리 = 2</span><span>#4</span></div>
+      <p>#2 다음에 내 숫자를 말합니다. 하나, 둘, 셋에 맞춰 2.0초 안에 같이 누릅니다.</p>
+    </article>
+    <article class="card">
+      <div class="role"><b>통신실</b><span>예비 세트 A · 암호 조각 #4</span></div>
+      <h3>1단계 · 경고 로그 (전력실에 읽어 줄 것)</h3>
+      <p class="limit">셋째 <b>▲ 세모</b></p>
+      <p>산소실이 첫째와 둘째를 읽은 뒤에 이어서 읽고, 산소실이 밸브를 열었는지 확인합니다.</p>
+      <h3>2단계 · 도킹 점검 보조</h3>
+      <p>상하, 좌우, 기울기 숫자가 0 근처(±5)로 모이는지 진행자와 함께 점검합니다.</p>
+      <h3>3단계 · 암호 조각과 키패드</h3>
+      <div class="slots"><span>#1</span><span>#2</span><span>#3</span><span class="mine">#4 자리 = 9</span></div>
+      <p>전원에게 #1 → #2 → #3 → #4 순서로 듣고 네 자리를 진행자에게 외칩니다. 확인되면 바로 <b>90초 안에</b> 전원이 <b>2.0초 안에</b> 동시에 스위치를 누릅니다.</p>
+    </article>
+  </div>
+  <p class="cut">점선을 따라 자르세요 · 체험이 끝나면 카드를 모두 거둬 파기합니다</p>
+</section>
+
+<!-- 4쪽: 만 14세 미만 보호자 현장 동의서 -->
+<section class="sheet" aria-label="4쪽 보호자 현장 동의서">
+  <div class="head"><span class="kicker">SYNK EXPERIENCE · 보호자 작성용</span><span class="page">4 / 4</span></div>
+  <h1>SYNK EXPERIENCE 만 14세 미만 참가자 보호자 현장 동의서</h1>
+  <p class="lead">아래 네 가지를 읽고 확인해 주세요. 확인하신 내용에 따라 자녀가 안전하게 체험할 수 있게 준비합니다.</p>
+
+  <h2>안내</h2>
+  <ol class="notice">
+    <li><b>좌석형 체험과 즉시 중단.</b> 궤도 04는 회전의자에 앉은 채로 하는 VR/MR 체험입니다. 어지럽거나 불편하다고 하면 진행자가 그 자리에서 바로 멈춥니다.</li>
+    <li><b>제조사 권장 연령과 보호자 동반.</b> 헤드셋 제조사 권장에 따라 만 10세 미만은 체험할 수 없고, 만 14세 미만 참가자는 보호자가 체험하는 동안 현장에 함께 있어야 합니다.</li>
+    <li><b>설문 참여 차단과 최소 수집.</b> 만 14세 미만 참가자는 체험 뒤 설문에 참여하지 않습니다. 이 동의서에는 현장 안전 확인에 꼭 필요한 정보만 적습니다.</li>
+    <li><b>보관과 파기.</b> 이 동의서는 행사 종료 후 법으로 보관해야 하는 사유가 없으면 바로 파기합니다.</li>
+  </ol>
+
+  <h2>기입란</h2>
+  <dl class="fields">
+    <dt>체험 일시</dt><dd>20<span class="write" style="min-width:8mm"></span>년 <span class="write" style="min-width:8mm"></span>월 <span class="write" style="min-width:8mm"></span>일 <span class="write" style="min-width:8mm"></span>시 <span class="write" style="min-width:8mm"></span>분 회차</dd>
+    <dt>체험명</dt><dd>궤도 04</dd>
+    <dt>참가자 성명 (출생연도)</dt><dd><span class="write" style="min-width:60mm"></span> ( <span class="write" style="min-width:16mm"></span> 년생 )</dd>
+    <dt>보호자 성명</dt><dd><span class="write" style="min-width:60mm"></span></dd>
+    <dt>관계</dt><dd><span class="write" style="min-width:40mm"></span></dd>
+    <dt>비상 연락처</dt><dd><span class="write" style="min-width:60mm"></span> <span style="color:var(--soft)">(현장 안전 확인용)</span></dd>
+  </dl>
+
+  <h2>동의</h2>
+  <ul class="agree">
+    <li><span class="box"></span><span>좌석형 VR/MR 체험 방식과 불편할 때 즉시 중단한다는 안내를 확인했습니다.</span></li>
+    <li><span class="box"></span><span>체험이 끝날 때까지 보호자가 현장에 함께 있겠습니다.</span></li>
+    <li><span class="box"></span><span>위 정보를 현장 안전 확인에만 쓰고 행사 뒤 파기하는 데 동의합니다.</span></li>
+  </ul>
+
+  <div class="sign">
+    <div>작성일 &nbsp; 20&nbsp;&nbsp;&nbsp;&nbsp;년 &nbsp;&nbsp;&nbsp;월 &nbsp;&nbsp;&nbsp;일</div>
+    <div>보호자 서명</div>
+  </div>
+  <div class="foot"><span>주식회사 SYNK · SYNK EXPERIENCE</span><span>사전 검토본</span></div>
+</section>
+
+</body>
+</html>
