@@ -707,6 +707,13 @@ test('survey timeout and cancellation remain independent after the expiry bounda
   assert.equal(c.count(),1);
 });
 
+test('closed checkout with no saved feedback leaves the server timer list unchanged',async t=>{
+  const f=await fixture(t,{});
+  const {createSolioStarterRoutes}=await import('./solio-starter.mjs');
+  const route=createSolioStarterRoutes({store:f.store(),env:{},now:()=>f.gateway.stamp});
+  assert.equal(route.reconcile,undefined);
+});
+
 test('normal reconciliation expires only feedback even while sales are off',async t=>{
   const c=await responseCard(t);
   await c.submit();

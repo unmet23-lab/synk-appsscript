@@ -475,6 +475,9 @@ export function createSolioStarterRoutes({store,identity,send,env=process.env,fe
     }
     return true;
   }
+  // Without a merchant no survey can be submitted. Only previously stored
+  // feedback needs maintenance when the channel has since been turned off.
+  if(!validMode&&store.count(SURVEYS)===0)return route;
   const reconcile=validMode&&makeReconciler({store,kind:ROW,mode:cfg.mode,serial,read,sync,stopping,now});
   let purgeAt=0;
   route.reconcile=async()=>{
