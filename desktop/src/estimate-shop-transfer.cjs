@@ -13,12 +13,24 @@ function session(dir,owner){
   }
   let generation=0;
   async function dispatch(x,valid,ui={}){
-    const sameOwner=valid;
-    valid=()=>!ui.signal?.aborted && sameOwner();
+    const sameOwner=valid,signal=ui.signal,expected=generation;
+    valid=()=>{
+      try{return !signal?.aborted&&sameOwner()===true;}catch{return false;}
+    };
     if(!valid()){discard();throw problem('AUTH_CHANGED');}
     if(busy)throw problem('BUSY');
     const last=pending;
     if(x?.op!=='read')discard();
+    if(x?.op==='quotePdf'){
+      const live=()=>valid()&&expected===generation;
+      busy=true;
+      try{
+        const {quotePdf}=require('./estimate-shop-pdf.cjs');
+        const view=await quotePdf(dir,x,live,ui);
+        if(!live())throw problem('AUTH_CHANGED');
+        return view;
+      }finally{busy=false;}
+    }
     if(!['inspect','restore','backup'].includes(x?.op))return shopBook(dir,x,valid);
     const restore=x.op==='restore';
     if(!shape(x,['op','revision',restore?'token':'password'])||!(x.revision==='0'||keyOK(x.revision)))throw problem('VALUE');
@@ -34,7 +46,6 @@ function session(dir,owner){
       if(x.op==='inspect'&&!view.empty)throw problem('NOT_EMPTY');
       return view;
     };
-    const expected=generation;
     current();
     const {saveVault,openVault}=require('./estimate-shop-vault.cjs');
     const options={owner,password:x.password,valid,dialog:ui.dialog||require('electron').dialog,parent:ui.parent};

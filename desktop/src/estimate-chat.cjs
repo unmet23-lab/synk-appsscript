@@ -5,6 +5,10 @@ const {shopNote}=require('./solio-order-shop.cjs');
 const {shape,limits,hasRule,problem,suggest}=require('./estimate-chat-rules.cjs');
 const actions=new Set(['shopBook','chatRules','chatSave','chatClear','chatUndo','chatSuggest','chatOrganize','chatOcr']);
 const bookMessages={
+    "PDF_CANCEL": "PDF 저장을 취소했습니다.",
+    "PDF_LOGO": "로고는 2MB 이하, 가로세로 각 4096픽셀 이하 PNG/JPG 파일만 사용할 수 있습니다.",
+    "PDF_INPUT": "입력 내용과 확인 여부를 다시 확인해 주세요.",
+    "PDF_SAVE": "PDF 저장에 실패했습니다. 기존 파일을 덮어쓰지 않으니 새 이름으로 다시 시도해 주세요.",
     "OVERLAP": "작업 시간이 다른 제작 번호와 겹칩니다. 시간을 조정하거나 예외 확인 후 진행합니다.",
     "BACKUP_OPEN": "백업 파일(.soliobook)을 열지 못했습니다. 파일, 비밀번호, 같은 SYNK 회원 여부를 확인합니다.",
     "BACKUP_SAVE": "백업 .soliobook 파일 저장에 실패하면 기존 파일은 덮어쓰지 않으니 새 이름으로 저장해 주세요.",

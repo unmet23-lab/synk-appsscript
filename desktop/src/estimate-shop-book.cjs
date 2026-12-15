@@ -1,14 +1,17 @@
 'use strict';
 const path = require('node:path');
-const {randomInt, randomUUID, createHash} = require('node:crypto');
+const {randomInt, randomUUID} = require('node:crypto');
 const {fs, check} = require('./write-guard.cjs');
 const {shape, problem} = require('./estimate-chat-rules.cjs');
+const support = require('./estimate-shop-support.cjs');
 const flavors = Object.freeze('딸기 딸기생크림 딸기초코 초코 초콜릿 초코생크림 생크림 바닐라 블루베리 당근 레드벨벳 녹차 말차 치즈 고구마 망고 오레오 티라미수 우유크림 얼그레이 기타'.split(' '));
-const sizes = Object.freeze(['1호','2호','3호','4호','5호','6호','미니','도시락']);
+const sizes = Object.freeze(['1호','2호','3호','4호','5호','6호','미니','도시락','중형','기본']);
 const fields = ['day','time','flavor','size','count','minutes','lettering'];
 const math=require('./estimate-shop-math.cjs');
 const ledger=require('./estimate-shop-ledger.cjs');
 const commands = {
+  starter:['industry','base','price'], recall:['code','consent','same'],
+  remember:['code','consent','same','preferences','cautions'],
   label:['kind','name'], dropLabel:['kind','name'], sent:['id','estimate'], voidSent:['id','seq'],
   cost:['id','seq','cost'], cash:['id','received'],
   cancel:['id'], resume:['id'], rate:['rate'], dropRate:['flavor','size'], calc:['flavor','size','count','letters','extras'],
@@ -28,14 +31,14 @@ const requireTrue = (ok,code='VALUE') => { if (!ok) throw problem(code); };
 
 // A check character catches single symbol errors. Never accept a user-chosen identifier.
 const alphabet = '23456789ABCDEFGHJKLMNPQRSTUVWXYZ';
-const digest = text => createHash('sha256').update(text).digest('hex');
 const checkChar = s => alphabet[[...s].reduce((n,c)=>n+alphabet.indexOf(c),0)%alphabet.length];
 const codeOK = s => typeof s === 'string' && s.length === 12 && [...s].every(c=>alphabet.includes(c)) && s[11] === checkChar(s.slice(0,11));
+const linked = (orders,code) => orders.some(o=>o.done && o.code===code);
 function newCode(db) {
   for(let n=0;n<8;n++){
     const s=Array.from({length:11},()=>alphabet[randomInt(alphabet.length)]).join('');
     const code=s+checkChar(s);
-    if(db.prepare('INSERT OR IGNORE INTO issued VALUES (?)').run(digest(code)).changes) return code;
+    if(db.prepare('INSERT OR IGNORE INTO issued VALUES (?)').run(support.digest(code)).changes) return code;
   }
   throw problem('STORE');
 }
@@ -63,7 +66,7 @@ function validate(x) {
     requireTrue(x.link==='none'||x.consent,'CONSENT');
     requireTrue(x.link==='existing' ? codeOK(x.code) : x.code==='');
   }
-  if(x.op==='forget')requireTrue(codeOK(x.code));
+  if(['forget','recall','remember'].includes(x.op))requireTrue(codeOK(x.code));
   if(x.op==='sample')requireTrue(integer(x.before,86400)&&integer(x.after,86400));
   if(x.op==='done')requireTrue(typeof x.done==='boolean');
 }
@@ -76,8 +79,18 @@ const choices={
   addonLast:'초 토퍼 장식 픽 카드 상자 리본 포장 가방 팩 케이스 받침 추가 스티커'.split(' ')
 };
 const rowsFor=(d,k)=>k==='menu'?d.menus:d.addons;
-const allowed=(kind,name)=>typeof name==='string'&&name.length<=24&&choices[kind+'First'].some(first=>
-  name.startsWith(first)&&choices[kind+'Last'].includes(name.slice(first.length)));
+const defaultsFor=k=>k==='menu'?flavors:math.options;
+const allowed=(kind,name)=>typeof name==='string'&&name.length<=24&&(
+  choices[kind+'First'].some(first=>name.startsWith(first)&&choices[kind+'Last'].includes(name.slice(first.length)))||
+  (support.starterLabel(kind,name)&&!defaultsFor(kind).includes(name)));
+function addLabel(data,kind,name,ifMissing=false){
+  const rows=rowsFor(data,kind),exists=rows.includes(name)||defaultsFor(kind).includes(name);
+  if(ifMissing&&exists)return;
+  requireTrue(allowed(kind,name),'RATE');
+  requireTrue(rows.length<(kind==='menu'?32:12),'FULL');
+  requireTrue(!exists,'RATE');
+  rows.push(name);
+}
 const extras=()=>({menus:[],addons:[],quotes:[],cash:[],costs:[]});
 function context(data){
   const names=flavors.concat(data.menus);
@@ -112,7 +125,7 @@ function verify(data,portable=false) {
   }
   must(shape(data,Object.keys(blank()))&&data.version===3&&integer(data.next,Number.MAX_SAFE_INTEGER));
   for(const k of ['menu','addon']){
-    const labels=rowsFor(data,k),defaults=k==='menu'?flavors:math.options;
+    const labels=rowsFor(data,k),defaults=defaultsFor(k);
     must(list(labels,k==='menu'?32:12)&&new Set(labels).size===labels.length&&
       labels.every(n=>allowed(k,n)&&!defaults.includes(n)));
   }
@@ -180,18 +193,26 @@ function modify(db,state,x,at) {
   }
   if(['edit','done','cancel'].includes(x.op)&&cancelled.some(o=>o.id===x.id))throw problem('CANCELLED');
   switch(x.op){
+    case 'starter': {
+      const rate=support.starterRate(x);
+      requireTrue(!catalog.some(r=>sameMenu(r,rate)),'RATE');
+      addLabel(state,'menu',rate.flavor,true);
+      addLabel(state,'addon',rate.extras[0].name,true);
+      const updated=context(state);
+      math.validateRate(rate,updated.flavors,sizes,updated.options);
+      catalog.push(rate);break;
+    }
+    case 'remember': support.remember(db,x);break;
     case 'sent':case 'voidSent':case 'cash':case 'cost':
       ledger.modify(state,x,at,context(state));break;
     case 'label':case 'dropLabel':{
       const {kind,name}=x;
       requireTrue(kind==='menu'||kind==='addon');
-      requireTrue(allowed(kind,name),'RATE');
-      const rows=rowsFor(state,kind),menu=kind==='menu';
       if(x.op==='label'){
-        requireTrue(rows.length<(menu?32:12),'FULL');
-        requireTrue(!rows.includes(name)&&!(menu?flavors:math.options).includes(name),'RATE');
-        rows.push(name);
+        addLabel(state,kind,name);
       }else{
+        requireTrue(allowed(kind,name),'RATE');
+        const rows=rowsFor(state,kind),menu=kind==='menu';
         const i=rows.indexOf(name);
         requireTrue(i>=0,'NOT_FOUND');
         const has=entry=>menu?entry.flavor===name:entry.extras.some(e=>e.name===name);
@@ -204,7 +225,7 @@ function modify(db,state,x,at) {
     }
     case 'add': {
       requireTrue(orders.length+cancelled.length<2000&&state.next<Number.MAX_SAFE_INTEGER,'FULL');
-      if(x.link==='existing')requireTrue(orders.some(o=>o.done&&o.code===x.code),'NOT_FOUND');
+      if(x.link==='existing')requireTrue(linked(orders,x.code),'NOT_FOUND');
       ack(x.spec);
       const code=x.link==='new'?newCode(db):x.link==='existing'?x.code:null;
       const row={...x.spec,id:randomUUID(),number:state.next++,done:false,code,consented:code?today:null};
@@ -223,6 +244,9 @@ function modify(db,state,x,at) {
       const o=orders[index(orders)];
       if(o.done===x.done)break;
       if(!x.done)ack(o);
+      // Only another completed order can keep a note through a status change.
+      // This also discards an orphan left by an older app before re-completion.
+      if(o.code)support.pruneNotes(db,orders.filter(other=>other!==o));
       o.done=x.done;
       log(o,asSpec(o),x.done?'done':'undo');break;
     }
@@ -320,22 +344,25 @@ function access(dir,valid,write,fn){
   const db=new DatabaseSync(file,{readOnly:!write&&!pending,timeout:1100});
   try{
     db.exec('PRAGMA trusted_schema=OFF; PRAGMA secure_delete=ON');
-    if(write)db.exec('PRAGMA journal_mode=DELETE; BEGIN IMMEDIATE');
-    if(fresh)initialize(db);
+    // Read the revision, completed orders and any requested note from one snapshot.
+    db.exec(write?'PRAGMA journal_mode=DELETE; BEGIN IMMEDIATE':'BEGIN');
+    if(fresh&&!db.prepare("SELECT 1 FROM sqlite_schema WHERE name='shop'").get())initialize(db);
     const value=fn(read(db),db);
     current();
-    if(write){check(file);db.exec('COMMIT');}
+    if(write)check(file);
+    db.exec('COMMIT');
     return value;
   }finally{db.close();}
 }
 function persist(db,state,operation){
   const data=verify(state.data);
+  if(['cancel','delete','forget','restore'].includes(operation)||empty(data))support.pruneNotes(db,data.orders);
   // Keep a v2-only shop usable in older installations until a new feature is saved.
   const old=Object.keys(extras()).every(key=>!data[key].length);
   const disk=old?Object.fromEntries(Object.keys(legacy()).map(k=>[k,k==='version'?2:data[k]])):data;
   const body=JSON.stringify(disk);
   // Leave room for deletion, cancellation and the encrypted backup envelope.
-  const reserve=['sent','cash','cost','label','sample','add','rate','edit'].includes(operation)?65536:0;
+  const reserve=['sent','cash','cost','label','sample','add','rate','starter','edit'].includes(operation)?65536:0;
   requireTrue(body.length<8000000-reserve&&Buffer.byteLength(body)<8*1024*1024-1024-reserve,'FULL');
   const result=db.prepare('UPDATE shop SET body=?,revision=? WHERE id=1 AND revision=?')
     .run(body,randomUUID(),state.revision);
@@ -346,15 +373,20 @@ function shopBook(dir,x,valid,now=new Date()){
   validate(x);
   const at=stamp(now);
   requireTrue(stampOK(at),'STORE');
-  const write=!['read','calc'].includes(x.op);
+  const write=!['read','calc','recall'].includes(x.op);
   return access(dir,valid,write,(state,db)=>{
     if(x.op!=='read')requireTrue(state.revision===x.revision,'STALE');
+    if(x.op==='recall'||x.op==='remember'){
+      requireTrue(x.consent===true&&x.same===true,'CONSENT');
+      requireTrue(linked(state.data.orders,x.code),'NOT_FOUND');
+    }
     validateMenu(x,context(state.data));
     if(write){
       modify(db,state.data,x,at);
       state=persist(db,state,x.op);
     }
     const view=report(state,at);
+    if(x.op==='recall')view.serviceNote=support.recall(db,x.code);
     if(x.op==='calc'){
       const {flavor,size,count,letters,extras}=x;
       view.estimate=math.quote(view.catalog,{flavor,size,count,letters,extras},view.options);
@@ -389,7 +421,7 @@ function importCopy(dir,revision,payload,valid){
     reviewCopy(payload);
     const next=Math.max(state.data.next,payload.data.next);
     state.data={...verify(payload.data,true),next};
-    return report(persist(db,state),stamp(new Date()));
+    return report(persist(db,state,'restore'),stamp(new Date()));
   });
 }
 module.exports={shopBook,exportCopy,reviewCopy,importCopy,keyOK};

@@ -1161,7 +1161,7 @@ function createShopBook(host) {
     NOT_EMPTY: '빈 장부가 아니어서 복원할 수 없습니다. 기록이 없는 상태에서 다시 시도합니다.',
     EXPIRED: '백업 미리보기를 확인한 지 5분이 지났거나 내용이 변경되어 백업을 다시 불러와야 합니다.',
     RATE: '가격과 재료 설정 입력이 올바르지 않으니 값을 다시 확인해 주세요.',
-    NO_PRICE: '선택한 맛과 크기의 기본가가 없습니다. 가격과 재료 설정에서 먼저 등록합니다.',
+    NO_PRICE: '선택한 상품 또는 맛, 크기 또는 구분의 기본가가 없습니다. 가격과 재료 설정에서 먼저 등록합니다.',
     OPTION: '선택한 옵션을 사용할 수 없거나 요금 설정이 올바르지 않습니다.',
     QUOTE: '입력값 또는 가격 설정 문제로 견적을 계산할 수 없습니다.',
     BUSY: '다른 저장소 작업이 진행 중입니다. 끝난 뒤 다시 시도합니다.',
@@ -1186,13 +1186,16 @@ function createShopBook(host) {
     cash: LEDGER_ERR,
     cost: LEDGER_ERR,
     label: { VALUE: LEDGER_ERR.VALUE, OPTION: LEDGER_ERR.VALUE, FULL: '메뉴 32개, 옵션 12개 한도에 도달했습니다. 필요 없는 항목을 삭제한 뒤 다시 저장하세요.' },
-    dropLabel: { VALUE: USED_ERR, OPTION: USED_ERR }
+    dropLabel: { VALUE: USED_ERR, OPTION: USED_ERR },
+    starter: { VALUE: LEDGER_ERR.VALUE, FULL: '메뉴 32개, 옵션 12개 한도에 도달했습니다. 필요 없는 항목을 삭제한 뒤 다시 저장하세요.', RATE: '이미 있는 메뉴는 덮지 않아요. 최신 내용 새로고침 뒤 다시 확인해 주세요.' }
   };
-  const F = { day: '픽업 날짜', time: '픽업 시각', flavor: '맛', size: '크기', count: '수량', minutes: '준비 시간', lettering: '레터링' };
+  const F = { day: '픽업 날짜', time: '픽업 시각', flavor: '상품 또는 맛', size: '크기 또는 구분', count: '수량', minutes: '준비 시간', lettering: '레터링' };
   const KEYS = ['day', 'time', 'flavor', 'size', 'count', 'minutes', 'lettering'];
   const LINK = { none: '연결 안 함', new: '새 12자리 코드 만들기', existing: '기존 12자리 코드에 연결' };
+  // 단골 메모는 정해진 가벼운 항목만 고른다. 자유 글은 받지 않는다.
+  const MEMO = { prefs: ['간단한 안내', '자세한 안내', '포장 최소화', '선물용 포장'], cauts: ['문구 재확인', '시간 재확인', '옵션 재확인', '수량 재확인'] };
   const PAGE = 20;
-  const READS = ['read', 'calc', 'backup', 'inspect'];
+  const READS = ['read', 'calc', 'backup', 'inspect', 'quotePdf'];
   const gid = 'sbo' + Math.random().toString(36).slice(2, 8);
   let cid = 0;
   let view = null, busy = false, autoTried = false, epoch = 0, backTo = 0;
@@ -1337,7 +1340,7 @@ function createShopBook(host) {
   const prevBtn = mkBtn('미리보기', 'sbo-primary'), cancelEditBtn = mkBtn('취소'), newBtn = mkBtn('새 주문 시작');
   const previewBox = mk('div', 'sbo-preview');
   const grid = mk('div', 'sbo-grid');
-  grid.append(lab('픽업 날짜 2000~2099년', fDay), lab('픽업 시각 24시간', fTime), lab('맛', fFlavor), lab('크기', fSize), lab('수량 1~999개', fCount), lab('준비 시간 1~1440분', fMin));
+  grid.append(lab('픽업 날짜(방문 또는 수령일) 2000~2099년', fDay), lab('픽업 시각(방문 또는 예약 시각) 24시간', fTime), lab(F.flavor, fFlavor), lab(F.size, fSize), lab('수량 1~999개', fCount), lab('준비 시간 1~1440분', fMin));
   form.append(formHead, grid, note(T.total), letLab, note(T.letterNote), dupNote, acts(prevBtn, cancelEditBtn, newBtn), previewBox);
   pBook.append(note(T.keep), note(T.scope), bar, note(T.listGuide), listBox, emptyNote, oldNote, listPager, form);
 
@@ -1357,7 +1360,15 @@ function createShopBook(host) {
   const lookBox = mk('div', 'sbo-look'), forgetBox = mk('div', 'sbo-look');
   const [sameLab, sameChk] = check('조회한 이전 사양과 같은 손님임을 확인했습니다');
   const forgetBtn = mkBtn('코드 연결 전체 해제');
-  pLink.append(note(T.linkGuide), linkFs, consentLab, codeRow, lookBox, sameLab, acts(forgetBtn), forgetBox);
+  // 단골 메모는 기존 연결 코드에 완료 이력이 있을 때만, 연결 동의와 따로 받은 동의와 본인 확인 뒤 보고 고친다. 열람한 내용은 화면에만 잠깐 둔다.
+  const memoBox = mk('div', 'sbo-look'), memoHead = mk('h4', 'sbo-h', '단골 손님 선호와 주의 메모'), memoView = mk('div', 'sbo-look');
+  memoHead.tabIndex = -1;
+  const [memoOkLab, memoOk] = check('손님에게 메모 동의를 직접 받았습니다');
+  const [memoSameLab, memoSame] = check('단골 본인임을 확인했습니다');
+  const memoSeeBtn = mkBtn('메모 보기'), memoDelBtn = mkBtn('지우기'), memoSaveBtn = mkBtn('동의하고 저장', 'sbo-primary');
+  let memo = null;
+  memoBox.append(memoHead, note('단골 본인 확인과 동의, 기존 연결 코드가 있을 때만 정해진 가벼운 항목을 골라 적어요. 따로 요청해 보거나 언제든 지울 수 있고 공유나 내보내기에는 빠져요.'), note('확인과 동의 없이는 저장하거나 볼 수 없어요.'), note('메모 동의가 철회되면 연결 해제 또는 지우기로 바로 정리해 주세요.'), memoOkLab, memoSameLab, acts(memoSeeBtn, memoDelBtn), memoView);
+  pLink.append(note(T.linkGuide), linkFs, consentLab, codeRow, lookBox, sameLab, acts(forgetBtn), forgetBox, memoBox);
 
   const [secCmp, pCmp, cmpId] = section('cmp', '월별 작업 시간 비교');
   const monthSel = field('select'), summary = mk('p', 'sbo-sumline'), sampleEmpty = note('');
@@ -1390,8 +1401,12 @@ function createShopBook(host) {
     if (!statusBtn.hidden && !statusBtn.disabled) statusBtn.focus(); else status.focus();
   }
   function lockAll() { root.querySelectorAll('button, input, select').forEach((n) => { n.disabled = true; }); }
-  function clean(d) {
+  function clean(d, withNote) {
     if (!d || typeof d !== 'object' || typeof d.revision !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(String(d.today))) return null;
+    // 단골 메모는 메모 보기 응답에서만 받고, 정해진 항목이 아니거나 겹치면 버린다.
+    const memoList = (v, list) => (Array.isArray(v) && v.length <= list.length && new Set(v).size === v.length && v.every((x) => list.includes(x)) ? v.slice() : null);
+    const sn = withNote && d.serviceNote && typeof d.serviceNote === 'object' && !Array.isArray(d.serviceNote) ? d.serviceNote : null;
+    const sp = sn && memoList(sn.preferences, MEMO.prefs), sc = sn && memoList(sn.cautions, MEMO.cauts);
     const arr = (v, f) => (Array.isArray(v) ? v.filter(f) : []);
     const str = (x) => typeof x === 'string';
     const obj = (x) => (x && typeof x === 'object' && !Array.isArray(x) ? x : null);
@@ -1423,7 +1438,8 @@ function createShopBook(host) {
       closing: arr(d.closing, (c) => c && str(c.day)),
       insight: { edits: zero(insight.edits), fields: arr(insight.fields, (f) => f && str(f.key) && Number.isSafeInteger(f.count)), timed: zero(insight.timed), minutes: zero(insight.minutes) },
       custom: Object.fromEntries(['menus', 'addons', 'menuFirst', 'menuLast', 'addonFirst', 'addonLast'].map((k) => [k, arr(custom[k], str)])),
-      empty: d.empty === true, estimate: obj(d.estimate), recovery: obj(d.recovery), work
+      empty: d.empty === true, estimate: obj(d.estimate), recovery: obj(d.recovery), work,
+      serviceNote: sp && sc ? { preferences: sp, cautions: sc } : null
     };
   }
   function wipe() {
@@ -1432,7 +1448,7 @@ function createShopBook(host) {
     sBefore.value = ''; sAfter.value = '';
     filter = { kind: 'day', day: '' }; listPage = 0; samplePage = 0; month = ''; dayIn.value = '';
     [fFlavor, fSize, monthSel].forEach((s) => { s.replaceChildren(); delete s.dataset.key; });
-    [askBox, listBox, listPager, previewBox, lookBox, forgetBox, sampleList, samplePager].forEach((n) => n.replaceChildren());
+    [askBox, listBox, listPager, previewBox, lookBox, forgetBox, memoView, sampleList, samplePager].forEach((n) => n.replaceChildren());
     priceDesk.wipe(); dayDesk.wipe(); moneyDesk.wipe(); closeDesk.wipe(); workDesk.wipe(); learnDesk.wipe();
     clockBox.hidden = true; clockText.textContent = ''; autoAt = 0; autoDay = ''; typed.clear();
   }
@@ -1494,7 +1510,7 @@ function createShopBook(host) {
   }
   function fail(res, op) {
     const code = res && res.code;
-    const msg = (OP_ERR[op] && OP_ERR[op][code]) || ERR[code] || (res && typeof res.message === 'string' && res.message) || ERR.STORE;
+    const msg = (op === 'quotePdf' && priceDesk.pdfErr[code]) || (OP_ERR[op] && OP_ERR[op][code]) || ERR[code] || (res && typeof res.message === 'string' && res.message) || ERR.STORE;
     // 끊긴 세션은 전부 비우고 자동 재조회를 막는다. 새로 읽기는 새로고침 버튼으로만 한다.
     if (code === 'AUTH_CHANGED') { wipe(); autoTried = true; }
     // 실패한 요청의 확인창은 서버와 어긋난 값일 수 있으니 닫고, 다시 열 때 최신 값으로 확인받는다.
@@ -1507,12 +1523,14 @@ function createShopBook(host) {
       resetChoice(); lookup = ''; lookPage = 0;
     }
     // 입력이나 파일 문제는 다시 읽어도 풀리지 않으므로 새로고침을 권하지 않는다. 스스로 취소한 백업은 오류로 강조하지 않는다.
-    say(msg, code !== 'BACKUP_CANCEL', !['VALUE', 'CONSENT', 'FULL', 'RATE', 'NO_PRICE', 'OPTION', 'QUOTE', 'BACKUP_OPEN', 'BACKUP_SAVE', 'BACKUP_CANCEL', 'EXPIRED'].includes(code));
+    say(msg, code !== 'BACKUP_CANCEL' && code !== 'PDF_CANCEL', !['VALUE', 'CONSENT', 'FULL', 'RATE', 'NO_PRICE', 'OPTION', 'QUOTE', 'BACKUP_OPEN', 'BACKUP_SAVE', 'BACKUP_CANCEL', 'EXPIRED', 'PDF_CANCEL', 'PDF_LOGO', 'PDF_INPUT', 'PDF_SAVE'].includes(code) || (op === 'starter' && code === 'RATE'));
   }
   async function run(input, done, auto) {
     if (disposed) { dispose(); return; }
     if (busy) { say(T.busy); return; }
     const ep = epoch;
+    // 단골 메모 열람 결과는 메모 보기가 아닌 다른 요청이 시작되면 바로 지운다.
+    if (input.op !== 'recall') memo = null;
     // 저장이나 갱신 요청 중에는 바깥 원문 수정과 새 주문을 막아서 응답, 발급 코드, 오류 안내가 버려지지 않게 한다. 비밀번호 칸은 요청마다 비운다.
     dayDesk.pw();
     if (input.op !== 'read') holdSource(true);
@@ -1521,13 +1539,13 @@ function createShopBook(host) {
     try { res = await call('shopBook', input); } catch (e) { res = null; }
     busy = false; root.removeAttribute('aria-busy'); holdSource(false);
     if (disposed) { dispose(); return; }
-    const data = res && res.ok === true ? clean(res.data) : null;
+    const data = res && res.ok === true ? clean(res.data, input.op === 'recall') : null;
     if (ep !== epoch) {
       // reset·invalidate 뒤 늦은 응답은 성공 안내·발급 코드·실패 처리를 모두 버린다. 계정이 바뀐 응답만은 epoch와 무관하게 개인 내용을 모두 비운다.
       if (res && res.ok === false && res.code === 'AUTH_CHANGED') { fail(res); renderAll(); return; }
       // 비워지지 않은 같은 회원 화면이면 최신 보기만 조용히 받고, 무효화된 첫 자동 조회는 자동 조회 기회를 한 번 되살려 다시 읽는다.
       // 늦게 온 견적 결과와 복구 토큰은 화면에 남기지 않는다.
-      if (view && data) { followToday(data); view = { ...data, estimate: null, recovery: null }; pendDel = pendForget = pendSample = ask = null; if (preview && preview.rev !== view.revision) preview = null; dropStaleEdit(); }
+      if (view && data) { followToday(data); view = { ...data, estimate: null, recovery: null, serviceNote: null }; pendDel = pendForget = pendSample = ask = null; if (preview && preview.rev !== view.revision) preview = null; dropStaleEdit(); }
       else if (auto && !view) autoTried = false;
       renderAll(); reload(); return;
     }
@@ -1559,7 +1577,7 @@ function createShopBook(host) {
     fFlavor.value = ''; fSize.value = ''; fLet.checked = false;
     editing = null; preview = null; offered = false; wantFlavor = ''; wantSize = ''; loaded = null;
   }
-  function resetChoice() { dropLoaded(); pendLoad = null; linkMode = 'none'; consentChk.checked = false; sameChk.checked = false; sameSig = ''; }
+  function resetChoice() { dropLoaded(); pendLoad = null; linkMode = 'none'; consentChk.checked = false; sameChk.checked = false; sameSig = ''; resetMemo(); }
   function clearLink() { resetChoice(); codeIn.value = ''; lookup = ''; pendForget = null; lookPage = 0; }
   function dropAdd() { dropCode(); if (preview && preview.mode === 'add') preview = null; }
   function readSpec() {
@@ -1820,6 +1838,25 @@ function createShopBook(host) {
     oldNote.hidden = !part.some((o) => o.old);
     listPager.append(...pagerBtns(list.length, listPage, (p) => { listPage = p; pendDel = null; renderAll(); }));
   }
+  // 저장 전에 이 PC의 지금 날짜와 시각으로 지난 픽업, 제작 시간 부족, 전날 시작, 옵션 확인을 알린다. 겹침과 중복 안내, 저장 차단은 기존 그대로 둔다.
+  function preCheck(p) {
+    const s = p.spec, box = mk('div', 'sbo-look'), ul = mk('ul', 'sbo-diff');
+    const n = pcNow(), now = minuteOf(n.day, n.time), end = minuteOf(s.day, s.time), start = end - s.minutes;
+    const at = new Date(start * 60000), day = `${at.getUTCFullYear()}-${pad(at.getUTCMonth() + 1)}-${pad(at.getUTCDate())}`;
+    const menu = view.catalog.find((r) => r.flavor === s.flavor && r.size === s.size);
+    let warn = p.overlap.length > 0 || dupOf(s, p.mode === 'edit' ? p.id : null);
+    const add = (t, w) => { ul.append(mk('li', w ? 'sbo-warn' : '', t)); if (w) warn = true; };
+    if (end <= now) add('픽업 시각이 이미 지났어요. 날짜와 시각을 다시 확인해 주세요.', true);
+    else if (start < now) add(`제작 시간 부족이에요. 준비 시간 ${s.minutes}분, 픽업까지 ${end - now}분 남았어요.`, true);
+    if (day !== s.day) add(`제작 시작 ${day} ${pad(at.getUTCHours())}:${pad(at.getUTCMinutes())}, ${T.prevStart}`, false);
+    if (!menu) add('가격표에 없는 메뉴라 옵션은 확인할 수 없어요.', true);
+    else if (menu.extras.length) add('옵션이 있는 메뉴예요. 옵션은 따로 확인한 뒤 저장해 주세요.', true);
+    box.append(mk('h4', 'sbo-h', '저장 전 한 번 더 확인해요'), note('현재 지역 날짜와 시각으로 일정 겹침과 제작 시간 부족을 살펴드려요. 확인 후 저장해 주세요.'));
+    if (ul.firstChild) box.append(ul);
+    if (!warn) box.append(note('겹치는 일정이나 제작 시간 부족 안내가 없어요.'));
+    box.append(note('필수 항목이 비었거나 다른 곳에서 먼저 바뀐 내역은 저장할 수 없어요.'));
+    return box;
+  }
   function renderPreview() {
     previewBox.replaceChildren();
     previewBox.hidden = !(preview && view);
@@ -1833,6 +1870,12 @@ function createShopBook(host) {
       previewBox.append(dl);
       if (dupOf(s, null)) previewBox.append(note(T.dup, 'sbo-warn'));
       if (loaded) previewBox.append(note('이전 완료 사양에서 불러온 초안입니다. 날짜, 시각, 옵션은 직접 다시 확인한 뒤 저장해 주세요.', 'sbo-warn'));
+      // 같은 기존 코드로 방금 연 단골 메모가 있으면 저장된 항목만 함께 보여 준다.
+      if (p.link === 'existing' && memo && memo.code === p.code && memo.ep === epoch && memoOk.checked && memoSame.checked && (memo.prefs.length || memo.cauts.length)) {
+        previewBox.append(mk('h4', 'sbo-h', '단골 손님 선호와 주의 메모'));
+        if (memo.prefs.length) previewBox.append(note(`선호 ${memo.prefs.join(', ')}`));
+        if (memo.cauts.length) previewBox.append(note(`주의 ${memo.cauts.join(', ')}`, 'sbo-warn'));
+      }
     } else {
       previewBox.append(mk('h4', 'sbo-h', `제작 번호 ${p.number} 수정 미리보기`), note(T.editGuide));
       const ul = mk('ul', 'sbo-diff');
@@ -1844,7 +1887,8 @@ function createShopBook(host) {
       if (p.changed.length && sent && sent.last && !sameSpec(sent.last.spec, s)) previewBox.append(note(T.staleQuote, 'sbo-warn'));
     }
     if (s.lettering) previewBox.append(note(T.letterNote));
-    const save = mkBtn('저장', 'sbo-primary'), cancel = mkBtn('취소');
+    previewBox.append(preCheck(p));
+    const save = mkBtn('확인하고 저장', 'sbo-primary'), cancel = mkBtn('다시 보기');
     const canSave = () => (p.mode !== 'edit' || p.changed.length > 0) && (!p.overlap.length || p.agreed);
     if (p.overlap.length) {
       const [seenLab, seenChk] = check(T.overlapSeen);
@@ -1854,7 +1898,7 @@ function createShopBook(host) {
     }
     save.disabled = !canSave();
     on(save, 'click', savePreview);
-    on(cancel, 'click', () => { preview = null; dropCode(); renderAll(); });
+    on(cancel, 'click', () => { preview = null; dropCode(); renderAll(); if (!fDay.disabled) fDay.focus(); });
     previewBox.append(acts(save, cancel));
   }
   function renderLookup() {
@@ -1879,7 +1923,7 @@ function createShopBook(host) {
         li.append(mk('span', '', `제작 번호 ${o.number} ${o.day} ${o.flavor} ${o.size} ${o.count}개 ${o.minutes}분, 레터링 ${o.lettering ? '있음' : '없음'} `), go);
         if (pendLoad && pendLoad.id === o.id) {
           const p = pendLoad;
-          li.append(confirmBox(`기존 초안이 바뀝니다 덮어쓸까요? 제작 번호 ${p.number}의 맛, 크기, 수량, 제작분, 레터링 여부만 불러오고 지금 입력란의 내용과 날짜, 시각은 비웁니다. 자동 저장되지 않습니다.`, '기존 초안 덮어쓰기',
+          li.append(confirmBox(`기존 초안이 바뀝니다 덮어쓸까요? 제작 번호 ${p.number}의 상품 또는 맛, 크기 또는 구분, 수량, 제작분, 레터링 여부만 불러오고 지금 입력란의 내용과 날짜, 시각은 비웁니다. 자동 저장되지 않습니다.`, '기존 초안 덮어쓰기',
             () => doLoad(p), () => { pendLoad = null; renderAll(); }));
         }
         ul.append(li);
@@ -1888,7 +1932,7 @@ function createShopBook(host) {
       pg.append(...pagerBtns(past.length, lookPage, (p) => { lookPage = p; renderAll(); }));
       const tip = editing ? note('수정 중인 주문을 저장하거나 취소한 뒤 불러올 수 있습니다.')
         : ready ? note('조회, 동의 해제나 코드, 회원, 원본 변경 시 내용이 지워집니다', 'sbo-warn') : note('동의한 동일 손님 확인 시에만 기존 연결이 가능합니다');
-      lookBox.append(head, note('맛, 크기, 수량, 제작분, 레터링 여부만 불러오며 날짜, 시간, 결제, 옵션, 원문, 실명, 문구는 제외합니다'), note('불러온 초안은 자동 저장되지 않으며 별도 검토 후 저장합니다'), tip, ul, pg);
+      lookBox.append(head, note('상품 또는 맛, 크기 또는 구분, 수량, 제작분, 레터링 여부만 불러오며 날짜, 시간, 결제, 옵션, 원문, 실명, 문구는 제외합니다'), note('불러온 초안은 자동 저장되지 않으며 별도 검토 후 저장합니다'), tip, ul, pg);
     }
     if (pendForget === c) {
       forgetBox.append(confirmBox(`코드 ${c}의 연결 ${linkedOf(c).length}건과 동의일을 모두 해제할까요? 제작 기록은 유지되며 되돌릴 수 없습니다.`, '코드 연결 전체 해제',
@@ -1952,7 +1996,7 @@ function createShopBook(host) {
       fDay.value = ''; fTime.value = '';
       loaded = { id: o.id, code: p.code, rev: view.revision, ep: epoch, sig: p.sig, spec: pick(o) };
       secBook.open = true;
-      say(`제작 번호 ${o.number}의 맛, 크기, 수량, 제작분, 레터링 여부를 초안에 불러왔습니다. 날짜와 시각은 비웠으니 직접 입력하고 검토 후 저장해 주세요.`);
+      say(`제작 번호 ${o.number}의 상품 또는 맛, 크기 또는 구분, 수량, 제작분, 레터링 여부를 초안에 불러왔습니다. 날짜와 시각은 비웠으니 직접 입력하고 검토 후 저장해 주세요.`);
       Promise.resolve().then(() => { if (!disposed && loaded && !fDay.disabled) fDay.focus(); });
     });
   }
@@ -1989,11 +2033,11 @@ function createShopBook(host) {
   }
 function createPriceDesk() {
   const S = {
-    base: '맛+크기 단위 개당 기본가(원)', free: '레터링 무료 글자 수', per: '초과 글자당 요금(원)',
+    base: '상품 또는 맛, 크기 또는 구분 단위 개당 기본가(원)', free: '레터링 무료 글자 수', per: '초과 글자당 요금(원)',
     opts: '선택한 고정 옵션 요금', ings: '재료명 단위 개당 양(정수)',
     save: '설정 저장하기', confirm: '수정 전 변경 내용을 확인합니다. 저장하면 현재 기준에 반영됩니다.', drop: '설정 삭제하기',
     rule: '한 개당 같은 조건 금액 × 수량으로 계산합니다.', letHelp: '실제 문구 입력 없이 전체 글자 수만 숫자로 입력합니다.',
-    none: '가격이 등록되지 않은 맛과 크기입니다.', optOff: '선택한 옵션은 사용할 수 없습니다.',
+    none: '가격이 등록되지 않은 상품 또는 맛, 크기 또는 구분입니다.', optOff: '선택한 옵션은 사용할 수 없습니다.',
     err: '설정 또는 입력 오류로 견적을 계산하지 못했습니다.',
     draft: '손님에게 보여 줄 초안입니다. 검토 후 복사합니다. 주문, 예약, 결제, 발송이 아닙니다.',
     copy: '견적 초안 복사하기', recalc: '현재 기준으로 다시 계산하기',
@@ -2006,7 +2050,13 @@ function createPriceDesk() {
     sentAsk: '손님에게 직접 보낸 견적과 같은지 확인하고 기록할까요?',
     sentFrom: '제작표의 주문에서 견적 계산을 눌러 사양을 가져온 견적만 기록할 수 있습니다.',
     sentOff: '견적 금액이나 사양이 현재 주문과 맞지 않아 저장할 수 없습니다.',
-    sentDup: '직전 유효 견적과 사양, 금액이 같아 중복 저장할 수 없습니다.'
+    sentDup: '직전 유효 견적과 사양, 금액이 같아 중복 저장할 수 없습니다.',
+    sentCheck: '저장 전 한 번 더 확인해요',
+    pdfTitle: 'PDF 견적서 저장하기',
+    pdfGuide: '확정된 최신 견적이나 금액을 다시 확인한 미리보기만 저장해요. 상호는 필수이고 계좌, 안내 문구, 로고는 선택이에요. 계좌는 확인 후 넣으며 파일 위치는 직접 고르고 경로와 내용은 남기지 않아요.',
+    pdfEmpty: '저장할 최신 견적이 없어요. 확정하거나 금액을 다시 확인해 주세요.',
+    pdfWarn: '실제 결제나 발송, 메일 전송은 되지 않아요. 상호가 비었거나 로고 형식과 크기가 맞지 않으면 저장할 수 없어요.',
+    pdfSaved: 'PDF 견적서를 저장했습니다.'
   };
   const [secPrice, pPrice, priceId] = section('price', '가격과 재료 설정');
   const [secQuote, pQuote] = section('quote', '견적 미리보기');
@@ -2072,9 +2122,35 @@ function createPriceDesk() {
   const copyBtn = mkBtn(S.copy, 'sbo-primary');
   const sentBtn = mkBtn(S.sent), sentNote = note(''), sentBox = mk('div', 'sprice-pend');
   sentNote.id = `${gid}-sent`; sentBtn.setAttribute('aria-describedby', sentNote.id); sentBtn.disabled = true;
-  resBox.append(resDl, resTotal, note(S.rule), recalcNote, note(S.draft), lab('견적 초안', draftOut), acts(copyBtn, sentBtn), sentNote, sentBox);
+  const toPdfBtn = mkBtn(S.pdfTitle); toPdfBtn.disabled = true;
+  resBox.append(resDl, resTotal, note(S.rule), recalcNote, note(S.draft), lab('견적 초안', draftOut), acts(copyBtn, sentBtn, toPdfBtn), sentNote, sentBox);
   pQuote.append(note(S.internal), fromBox, qGrid, note(S.letHelp), letWarn, qMenuNote, qOptFs, acts(calcBtn), resBox);
-  root.append(secPrice, secQuote);
+  const pdfErr = {
+    PDF_CANCEL: 'PDF 저장을 취소했습니다.',
+    PDF_LOGO: '로고는 2MB 이하, 가로세로 각 4096픽셀 이하 PNG/JPG 파일만 사용할 수 있습니다.',
+    PDF_INPUT: '입력 내용과 확인 여부를 다시 확인해 주세요.',
+    PDF_SAVE: 'PDF 저장에 실패했습니다. 기존 파일을 덮어쓰지 않으니 새 이름으로 다시 시도해 주세요.'
+  };
+  pdfErr.VALUE = pdfErr.PDF_INPUT;
+  const [secPdf, pPdf] = section('pdf', S.pdfTitle);
+  pPdf.classList.add('spdf');
+  const pdfSrc = field('select'), pdfShop = secure(field('input', 'text')), pdfAccount = secure(field('input', 'text')), pdfMemo = secure(field('textarea'));
+  pdfMemo.classList.add('spdf-memo'); pdfMemo.rows = 2;
+  const pdfSum = mk('div', 'sbo-preview spdf-sum'), pdfNone = note(S.pdfEmpty), pdfForm = mk('div', 'spdf-form'), pdfGrid = mk('div', 'sbo-grid');
+  const [pdfLogoLab, pdfLogo] = check('로고 선택'), [pdfOkLab, pdfOk] = check('품목과 금액을 확인했습니다'), [pdfAccLab, pdfAcc] = check('계좌 포함 확인');
+  const pdfBtn = mkBtn('PDF 저장', 'sbo-primary');
+  pdfSum.id = `${gid}-pdfsum`; pdfOk.setAttribute('aria-describedby', pdfSum.id);
+  pdfSum.hidden = true; pdfForm.hidden = true; pdfAccLab.hidden = true; pdfBtn.disabled = true;
+  pdfGrid.append(lab('가게명 1~40자', pdfShop), lab('입금 계좌 선택 0~80자', pdfAccount));
+  const pdfView = mk('div', 'spdf-view'), pdfIn = mk('div', 'spdf-in'), pdfMore = mk('details', 'slrn-more spdf-more');
+  pdfView.append(lab('저장할 견적', pdfSrc), pdfSum);
+  pdfIn.append(pdfGrid, lab('안내 메모 선택 0~160자, 두 줄 이내', pdfMemo), pdfLogoLab, note(pdfErr.PDF_LOGO), pdfOkLab, pdfAccLab, acts(pdfBtn));
+  pdfForm.append(pdfView, pdfIn);
+  pdfMore.append(mk('summary', '', '저장 안내'), note(S.pdfGuide));
+  pPdf.append(pdfMore, note(S.pdfWarn), pdfNone, pdfForm);
+  // pdfShown은 화면에 보여 준 견적이다. 견적이 바뀌면 품목, 금액, 계좌 확인을 모두 다시 받는다.
+  let pdfKey = '', pdfRev = null, pdfSent = [], pdfShown = null;
+  root.append(secPrice, secQuote, secPdf);
 
   function cur() {
     if (!view) return '';
@@ -2429,6 +2505,101 @@ function createPriceDesk() {
       note('외부 메시지 감시 없이 선택한 제작번호와 확인 사양만 비교합니다')
     );
   }
+  // 주문 사양이 그대로인 최신 유효 견적만 PDF로 저장할 수 있다.
+  function pdfLast(o) {
+    const a = accountOf(o.number), l = a && a.last;
+    return l && Number.isSafeInteger(l.seq) && l.spec && l.estimate && Number.isSafeInteger(l.estimate.totalWon) && sameSpec(l.spec, pick(o)) ? l : null;
+  }
+  function pdfTarget() {
+    const v = pdfSrc.value;
+    if (!view || !v) return null;
+    if (v === 'preview') return quoteOk() ? { key: quote, title: '견적 미리보기', est: quote.est, src: { source: 'preview', estimate: quote.est } } : null;
+    const o = byId(v), l = o ? pdfLast(o) : null;
+    return l ? { key: `${view.revision}\n${o.id}\n${l.seq}`, title: nameOf(o), est: l.estimate, src: { source: 'sent', id: o.id, seq: l.seq } } : null;
+  }
+  function clearPdf() {
+    [pdfShop, pdfAccount, pdfMemo].forEach((n) => { n.value = ''; });
+    [pdfLogo, pdfOk, pdfAcc].forEach((n) => { n.checked = false; });
+  }
+  function buildPdf(t) {
+    const e = t.est, dl = mk('dl', 'sbo-dl spdf-dl'), row = (k, v, c) => dl.append(mk('dt', c || '', k), mk('dd', c || '', v));
+    const wonOf = (v) => (Number.isSafeInteger(v) ? `${won(v)}원` : '기록 없음');
+    row('메뉴', e.flavor); row('크기', e.size); row('수량', show('count', e.count));
+    row('기본가(개당)', wonOf(e.base));
+    arr(e.extras).forEach((x) => row(x.name, wonOf(x.price)));
+    row('레터링 추가(개당)', wonOf(e.letterWon));
+    row('1개 가격', wonOf(e.unitWon));
+    row('견적 합계', wonOf(e.totalWon), 'spdf-key');
+    pdfSum.append(mk('p', 'sbo-num', t.title), dl);
+  }
+  function renderPdf(ready) {
+    const ok = ready && quoteOk();
+    toPdfBtn.disabled = !ok;
+    if (ready && pdfRev !== view.revision) {
+      pdfRev = view.revision;
+      pdfSent = view.orders.map((o) => [o, pdfLast(o)]).filter(([, l]) => l).sort((a, b) => b[0].number - a[0].number)
+        .map(([o, l]) => [o.id, `제작 번호 ${o.number} ${won(l.estimate.totalWon)}원`]);
+    }
+    const items = !ready ? [] : ok ? [['preview', `견적 미리보기 ${won(quote.est.totalWon)}원`], ...pdfSent] : pdfSent;
+    const key = ready ? `${pdfRev}\n${ok ? quote.est.totalWon : ''}` : '';
+    if (key !== pdfKey) {
+      const keep = pdfSrc.value;
+      pdfKey = key;
+      pdfSrc.replaceChildren(new Option('', ''), ...items.map(([v, t]) => new Option(t, v)));
+      pdfSrc.value = items.some(([v]) => v === keep) ? keep : '';
+    }
+    const t = ready ? pdfTarget() : null, now = t ? t.key : null;
+    if (now !== pdfShown) {
+      pdfShown = now; pdfOk.checked = false; pdfAcc.checked = false;
+      pdfSum.replaceChildren();
+      if (t) buildPdf(t);
+    }
+    pdfSum.hidden = !t;
+    pdfNone.hidden = !ready || items.length > 0;
+    pdfForm.hidden = !items.length;
+    [pdfSrc, pdfShop, pdfAccount, pdfLogo].forEach((n) => { n.disabled = !ready; });
+    pdfMemo.disabled = !ready || busy === 'quotePdf';
+    const account = !!pdfAccount.value.trim();
+    if (!account) pdfAcc.checked = false;
+    pdfAccLab.hidden = !account;
+    [pdfOk, pdfAcc, pdfBtn].forEach((n) => { n.disabled = !t; });
+  }
+  function onPdf(e) {
+    // 계좌를 한 글자라도 고치면 계좌 포함 확인을 다시 받는다.
+    if (e.target === pdfAccount && e.type === 'input') pdfAcc.checked = false;
+    renderPdf(!!view); if (busy) lockAll();
+  }
+  function openPdf() {
+    if (busy) { say(T.busy); return; }
+    if (!quoteOk()) { quote = null; paint(); return; }
+    secPdf.open = true; pdfSrc.value = 'preview'; jumpTo = pdfSrc; paint();
+  }
+  function savePdf() {
+    if (busy) { say(T.busy); return; }
+    const t = pdfTarget();
+    if (!t || t.key !== pdfShown) { paint(); say(S.pdfEmpty, true); focusStatus(); return; }
+    const shop = pdfShop.value.trim(), account = pdfAccount.value.trim(), memo = pdfMemo.value.replace(/\r\n?/g, '\n').trim();
+    const bad = !shop || shop.length > 40 ? pdfShop
+      : account.length > 80 ? pdfAccount
+        : memo.length > 160 || memo.split('\n').length > 2 ? pdfMemo
+          : !pdfOk.checked ? pdfOk
+            : account && !pdfAcc.checked ? pdfAcc : null;
+    if (bad) { say(pdfErr.PDF_INPUT, true); bad.focus(); return; }
+    run({ op: 'quotePdf', revision: view.revision, ...t.src, shop, account, memo, logo: pdfLogo.checked, confirmed: true }, () => {
+      clearPdf(); jumpTo = pdfSrc;
+      say(S.pdfSaved);
+    });
+    // 공통 잠금은 여러 줄 입력칸을 막지 않으므로 저장하는 동안 메모 칸을 따로 막는다.
+    pdfMemo.disabled = busy === 'quotePdf';
+  }
+  // 옵션을 하나도 고르지 않았거나 직전 유효 견적의 유료 옵션이 빠졌으면 무엇이 빠졌는지 알린다.
+  function missingOptions(e, last) {
+    const r = rateOf(e.flavor, e.size), names = arr(r && r.extras).map((x) => x.name), now = new Set(e.extras.map((x) => x.name)), out = [];
+    if (names.length && !now.size) out.push(`선택한 옵션이 없습니다. 선택할 수 있는 옵션: ${names.join(', ')}`);
+    const lost = arr(last && last.extras).filter((x) => x.price > 0 && !now.has(x.name));
+    if (lost.length) out.push(`이전 견적의 유료 옵션이 빠졌습니다: ${lost.map((x) => `${x.name} ${won(x.price)}원`).join(', ')}`);
+    return out;
+  }
   function closeSent() { sentPend = null; paint(); if (!sentBtn.disabled) sentBtn.focus(); }
   function buildSent(o) {
     const a = accountOf(o.number), l = a && a.last && a.last.estimate, now = quote.est.totalWon;
@@ -2441,7 +2612,15 @@ function createPriceDesk() {
     // 미입력은 0원이 아니므로 수금 기록이 있을 때만 미수금이나 초과 입금을 계산한다.
     row('수금 누계', got === null ? '수금 미확인' : `${won(got)}원`);
     if (got !== null) row(got > now ? '초과 입금' : '미수금', `${won(Math.abs(now - got))}원`);
-    sentBox.append(mk('p', 'sbo-num', nameOf(o)), dl, confirmBox(S.sentAsk, '확인', saveSent, closeSent));
+    const miss = missingOptions(quote.est, l);
+    const box = miss.length ? confirmBox(S.sentAsk, '확인하고 저장', saveSent, closeSent, '다시 보기') : confirmBox(S.sentAsk, '확인', saveSent, closeSent);
+    if (miss.length) {
+      const warn = mk('div', 'sbo-look sprice-miss');
+      warn.id = `${gid}-sentmiss`;
+      warn.append(mk('h4', 'sbo-h', S.sentCheck), ...miss.map((t) => note(t, 'sbo-warn')));
+      box.prepend(warn); box.setAttribute('aria-describedby', warn.id);
+    }
+    sentBox.append(mk('p', 'sbo-num', nameOf(o)), dl, box);
   }
   function renderSent(ok) {
     const o = ok ? sentOrder() : null, dup = !!o && sentSame(o);
@@ -2510,7 +2689,7 @@ function createPriceDesk() {
         loadMenu();
       } else if (cur() !== shown) { pend = null; loadMenu(); }
     }
-    renderPrice(ready); renderQuote(ready);
+    renderPrice(ready); renderQuote(ready); renderPdf(ready);
     if (jumpTo && ready) {
       const n = jumpTo; jumpTo = null;
       if (!n.disabled && !n.hidden) { n.focus(); if (n.scrollIntoView) n.scrollIntoView({ block: 'nearest' }); }
@@ -2521,6 +2700,8 @@ function createPriceDesk() {
     pend = quote = from = qWant = jumpTo = resBuilt = shown = sentPend = sentBuilt = cmpQ = null;
     cmpRev = ''; cmpBox.replaceChildren(); cmpBox.hidden = true;
     sentBtn.disabled = true; sentNote.textContent = '';
+    clearPdf(); pdfSrc.replaceChildren(); pdfSum.replaceChildren();
+    pdfKey = ''; pdfRev = null; pdfSent = []; pdfShown = null;
     ver += 1; built = catBuilt = pendBuilt = qBuilt = lastRev = ''; had = false; pPage = iPage = 0; optDropped = false;
     [pBase, pFree, pPer, qCount, qLetters, draftOut].forEach((n) => { n.value = ''; });
     [pFlavor, pSize, qFlavor, qSize].forEach((x) => { x.replaceChildren(); delete x.dataset.key; });
@@ -2546,7 +2727,7 @@ function createPriceDesk() {
     if (document.activeElement !== want) { const sm = secQuote.querySelector('summary'); if (sm) sm.focus(); if (secQuote.scrollIntoView) secQuote.scrollIntoView({ block: 'nearest' }); }
     return true;
   }
-  const open = () => secPrice.open || secQuote.open;
+  const open = () => secPrice.open || secQuote.open || secPdf.open;
 
   function onPrice(e) {
     const t = e.target;
@@ -2601,9 +2782,12 @@ function createPriceDesk() {
   on(calcBtn, 'click', calc);
   on(copyBtn, 'click', copy);
   on(sentBtn, 'click', askSent);
+  on(toPdfBtn, 'click', openPdf);
+  on(pPdf, 'input', onPdf); on(pPdf, 'change', onPdf);
+  on(pdfBtn, 'click', savePdf);
 
   function forget() { quote = null; from = null; }
-  return { render, wipe, offer, open, forget };
+  return { render, wipe, offer, open, forget, pdfErr };
 }
 
 function createDayDesk() {
@@ -2975,6 +3159,7 @@ function createDayDesk() {
     lookupBtn.disabled = !ready || !codeOk(normCode(codeIn.value));
     forgetBtn.disabled = !ready || !lk || !linkedOf(lk).length;
     renderLookup();
+    renderMemo();
   }
 function createWorkDesk() {
   const PLAN_PAGE = 5, DUE_PAGE = 8, MAT_PAGE = 8;
@@ -3371,6 +3556,128 @@ function createLearnDesk() {
   const backBtn = mkBtn('연습 이전 단계'), nextBtn = mkBtn('연습 다음 단계', 'sbo-primary'), resetBtn = mkBtn('연습 초기화'), endBtn = mkBtn('연습 종료');
   panel.append(pHead, note('무저장 연습이며 실제 장부 저장, 발송, 클립보드 복사 없이 종료나 초기화 시 폐기됩니다'), stepLine, s1, cntErr, s2, payErr, s3, doneNote, outDl, acts(backBtn, nextBtn, resetBtn, endBtn));
   wrap.append(opener, panel);
+  // 내 공방 시작 연습: 업종 예시는 화면 메모리에서만 바꾸고, 확인 후 누른 메뉴 추가만 장부에 starter로 저장한다.
+  const KIT = [
+    { key: 'cake', name: '케이크', flavor: '딸기', size: '1호', option: '토퍼', free: 8, base: 42000, price: 1000, qty: 3, unit: '개', menu: '딸기 케이크 1호', out: '' },
+    { key: 'flower', name: '꽃', flavor: '장미다발', size: '중형', option: '포장', free: 0, base: 35000, price: 3000, qty: 3, unit: '개', menu: '장미 다발 중형', out: '배송비' },
+    { key: 'nail', name: '네일', flavor: '단색젤', size: '기본', option: '아트', free: 0, base: 45000, price: 6000, qty: 1, unit: '회', menu: '단색 젤', out: '젤 제거' },
+    { key: 'photo', name: '사진', flavor: '증명사진', size: '기본', option: '인화1장추가', free: 0, base: 60000, price: 4000, qty: 1, unit: '세트', menu: '증명사진 기본 4장', out: '' },
+    { key: 'cup', name: '각인컵', flavor: '각인컵', size: '기본', option: '선물포장', free: 5, base: 12000, price: 1500, qty: 2, unit: '개', menu: '각인 컵', out: '' }
+  ];
+  const kitOf = (k) => KIT.find((x) => x.key === k) || null;
+  const kInt = (v, b) => { const s = String(v == null ? '' : v).trim(); return /^\d{1,9}$/.test(s) && +s <= b ? +s : null; };
+  const kDupOf = (k) => !!view && !!k && view.catalog.some((r) => r.flavor === k.flavor && r.size === k.size);
+  const kit = { pick: '', on: '', rev: '' };
+  const kBox = mk('div', 'slrn-kit'), kHead = mk('h4', 'sbo-h', '내 공방 시작 연습');
+  kHead.id = `${gid}-kit`; kBox.setAttribute('role', 'region'); kBox.setAttribute('aria-labelledby', kHead.id);
+  const kPickBtn = mkBtn('업종 고르기'), kRunBtn = mkBtn('연습하기', 'sbo-primary');
+  const kFs = mk('fieldset', 'sbo-fs'); kFs.id = `${gid}-kitpick`; kFs.append(mk('legend', 'sbo-legend', '업종')); kFs.hidden = true;
+  kPickBtn.setAttribute('aria-controls', kFs.id);
+  const kRadios = KIT.map((x) => {
+    const r = mk('input', 'sbo-box'); r.type = 'radio'; r.name = `${gid}-kitind`; r.value = x.key;
+    const l = mk('label', 'sbo-check'); l.append(r, mk('span', '', x.name)); kFs.append(l);
+    on(r, 'change', () => { if (!r.checked) return; kit.pick = x.key; if (kit.on !== x.key) { kit.on = ''; kit.rev = ''; kPriceOk.checked = false; kTextOk.checked = false; kUse.checked = false; [kBase, kPrice, kQty].forEach((n) => { n.value = ''; n.removeAttribute('aria-invalid'); }); } renderKit(); if (busy) lockAll(); });
+    return r;
+  });
+  const kEmpty = note('고른 업종이 없어요. 편하게 선택해 연습해 보세요.');
+  const kRun = mk('div', 'slrn-kit-run'); kRun.hidden = true;
+  const kBase = num(0, 100000000), kPrice = num(0, 10000000), kQty = num(1, 999);
+  const [kUseLab, kUse] = check('옵션 추가');
+  const kCtl = mk('div', 'slrn-ctl'); kCtl.append(lab('기본 단가 원', kBase), lab('옵션 개당 원', kPrice), lab('연습 수량 1~999개', kQty), kUseLab);
+  const kErr = mk('p', 'sbo-warn', '단가 0~100000000원, 옵션 0~10000000원, 수량 1~999개 사이 정수로 입력해 주세요'); kErr.setAttribute('role', 'status'); kErr.hidden = true;
+  const kDl = mk('dl', 'sbo-dl slrn-out'); kDl.setAttribute('aria-label', '가상 주문 예시');
+  const kDup = mk('p', 'sbo-warn'); kDup.hidden = true;
+  const [kPriceLab, kPriceOk] = check('단가와 옵션 가격을 직접 확인했습니다');
+  const [kTextLab, kTextOk] = check('초과 문구 비용은 자동으로 더해지지 않음을 확인했습니다');
+  const kAddBtn = mkBtn('동의하고 메뉴 추가', 'sbo-primary'), kLoad = mkBtn('최신 내용 새로고침');
+  const kIn = mk('div', 'slrn-kit-in'), kRes = mk('div', 'slrn-kit-res');
+  kIn.append(kCtl, kErr);
+  kRes.append(kDl, note('기존 메뉴는 덮지 않아요. 동의 없이는 추가되지 않으며, 실패하면 잠시 뒤 다시 눌러 주세요.'), kDup, kPriceLab, kTextLab, acts(kAddBtn, kLoad));
+  kRun.append(kIn, kRes);
+  kBox.append(kHead, note('케이크, 꽃, 네일, 사진, 각인컵 중 골라 단가와 옵션을 바꿔 보세요. 연습 주문은 실제 손님이나 매출에 남지 않아요. 동의하실 때만 메뉴에 더해지며 기존 공방 자료는 그대로 지켜드려요.'), acts(kPickBtn, kRunBtn), kFs, kEmpty, kRun);
+  opener.append(kBox);
+
+  function kitVals() { return { b: kInt(kBase.value, 100000000), o: kInt(kPrice.value, 10000000), q: intIn(kQty.value, 1, 999) }; }
+  function renderKit() {
+    // 확인 체크는 체크한 순간의 장부 기준에만 묶고, 기준이 바뀌면 다시 확인받는다.
+    if ((kPriceOk.checked || kTextOk.checked) && (!view || view.revision !== kit.rev)) { kPriceOk.checked = false; kTextOk.checked = false; kit.rev = ''; }
+    const k = kitOf(kit.on), v = kitVals();
+    kPickBtn.setAttribute('aria-expanded', String(!kFs.hidden));
+    kRadios.forEach((r) => { r.checked = r.value === kit.pick; r.disabled = false; });
+    [kPickBtn, kBase, kPrice, kQty, kUse, kAddBtn, kLoad].forEach((n) => { n.disabled = false; });
+    kRunBtn.disabled = !kit.pick;
+    kEmpty.hidden = !!kit.pick;
+    kRun.hidden = !k;
+    kDl.replaceChildren();
+    if (!k) { kErr.hidden = true; kDup.hidden = true; return; }
+    kUseLab.lastChild.textContent = `${k.option} 추가`;
+    const bad = v.b === null || v.o === null || v.q === null, dup = kDupOf(k);
+    [[kBase, v.b], [kPrice, v.o], [kQty, v.q]].forEach(([n, x]) => { if (x === null) n.setAttribute('aria-invalid', 'true'); else n.removeAttribute('aria-invalid'); });
+    kErr.hidden = !bad;
+    kDup.textContent = dup ? `이미 있는 ${k.flavor} ${k.size} 메뉴는 덮지 않아요.` : '';
+    kDup.hidden = !dup;
+    kPriceOk.disabled = kTextOk.disabled = !view || dup;
+    kAddBtn.hidden = !view; kLoad.hidden = !!view;
+    if (bad) return;
+    const add = (a, b, neg, key) => pair(kDl, a, b, neg, key), unit = `${v.q}${k.unit}`;
+    add('메뉴', `가상 ${k.menu}`);
+    add('기본', `${won(v.b)}, ${unit} ${won(v.b * v.q)}`);
+    add(k.option, kUse.checked ? `개당 ${won(v.o)}, ${unit} ${won(v.o * v.q)}` : '없음');
+    add('무료 글자 수', k.free ? `${k.free}자` : '없음');
+    if (k.out) add('견적 제외', k.out);
+    add('예상 견적', won((v.b + (kUse.checked ? v.o : 0)) * v.q), false, true);
+  }
+  function kitWipe() {
+    kit.pick = ''; kit.on = ''; kit.rev = ''; kFs.hidden = true;
+    [kBase, kPrice, kQty].forEach((n) => { n.value = ''; n.removeAttribute('aria-invalid'); });
+    kUse.checked = false; kPriceOk.checked = false; kTextOk.checked = false;
+    renderKit();
+  }
+  function kitStart() {
+    const k = kitOf(kit.pick);
+    if (!k) return;
+    kit.on = k.key; kit.rev = '';
+    kBase.value = String(k.base); kPrice.value = String(k.price); kQty.value = String(k.qty); kUse.checked = true;
+    kPriceOk.checked = false; kTextOk.checked = false;
+    renderKit(); if (busy) lockAll();
+    if (!kBase.disabled) kBase.focus();
+  }
+  async function kitAdd() {
+    const k = kitOf(kit.on), v = kitVals();
+    if (!k || kit.on !== kit.pick) return;
+    if (busy) { say(T.busy); focusStatus(); return; }
+    if (!view) { say('최신 내용 새로고침으로 다시 불러와 주세요.', true, true); focusStatus(); return; }
+    if (v.b === null || v.o === null) { say(ERR.RATE, true); (v.b === null ? kBase : kPrice).focus(); return; }
+    if (kDupOf(k)) { renderKit(); say(kDup.textContent, true); focusStatus(); return; }
+    renderKit();
+    if (!kPriceOk.checked || !kTextOk.checked || kit.rev !== view.revision) {
+      say('동의 없이는 추가되지 않아요.', true); (kPriceOk.checked ? kTextOk : kPriceOk).focus(); return;
+    }
+    let ok = false;
+    await run({ op: 'starter', revision: kit.rev, industry: k.key, base: v.b, price: v.o }, () => {
+      ok = true; kit.rev = ''; kPriceOk.checked = false; kTextOk.checked = false;
+      say(`${k.flavor} ${k.size} 메뉴와 ${k.option} 옵션을 더했어요. 기존 메뉴처럼 제작표와 견적에서 바로 고를 수 있어요.`);
+    });
+    if (ok && !disposed) focusStatus();
+  }
+  tap(kPickBtn, () => {
+    kFs.hidden = !kFs.hidden; renderKit(); if (busy) lockAll();
+    if (kFs.hidden) return;
+    const r = kRadios.find((x) => x.checked) || kRadios[0];
+    if (!r.disabled) r.focus();
+  });
+  tap(kRunBtn, kitStart);
+  tap(kAddBtn, kitAdd);
+  tap(kLoad, refresh);
+  const kEdit = () => { kPriceOk.checked = false; kTextOk.checked = false; kit.rev = ''; renderKit(); if (busy) lockAll(); };
+  on(kBase, 'input', kEdit); on(kPrice, 'input', kEdit);
+  on(kQty, 'input', () => { renderKit(); if (busy) lockAll(); });
+  on(kUse, 'change', kEdit);
+  const kCheck = () => { kit.rev = view && (kPriceOk.checked || kTextOk.checked) ? view.revision : ''; renderKit(); if (busy) lockAll(); };
+  on(kPriceOk, 'change', kCheck); on(kTextOk, 'change', kCheck);
+  // 연습 칸의 키 입력이 바깥 저장, 새로고침, 단축키로 번지지 않게 여기서 멈춘다.
+  kBox.addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target.tagName === 'INPUT') e.preventDefault(); e.stopPropagation(); });
+  ['keyup', 'keypress', 'submit'].forEach((t) => kBox.addEventListener(t, (e) => e.stopPropagation()));
   root.insertBefore(wrap, root.querySelector(':scope > details'));
 
   // 월간 운영 보고: 기존 월별 작업 시간 비교 바로 앞에 둔다.
@@ -3387,13 +3694,40 @@ function createLearnDesk() {
   const monBar = row(lab('보고 월', monSel), baseLine); monBar.classList.add('sbo-bar', 'slrn-bar');
   const rule = mk('details', 'slrn-more');
   rule.append(mk('summary', '', '집계 기준'), note(RULE), note('지난 달 주문을 고치거나 기록을 더하면 그 달 보고도 바뀝니다'));
+  // 수익이 적은 메뉴 비교: 선택한 달 보고의 메뉴만 읽어 화면에서만 계산하고, 장부와 가격은 바꾸지 않는다.
+  const lowBox = mk('div', 'slrn-body slrn-low'), lowEmpty = note('판매 수량과 재료비가 함께 적힌 메뉴가 아직 없어요.');
+  const lowAvg = note(''), lowList = mk('ul', 'sbo-list slrn-menus'), lowSel = field('select'), raiseIn = num(1, 999999);
+  lowList.setAttribute('aria-label', '수익이 적은 메뉴 후보');
+  const lowBtn = mkBtn('가격 비교하기', 'sbo-primary'), lowBack = mkBtn('원래 값으로');
+  const lowCtl = mk('div', 'slrn-ctl'); lowCtl.append(lab('비교할 메뉴', lowSel), lab('개당 인상 금액 원', raiseIn));
+  const lowErr = mk('p', 'sbo-warn', '바른 숫자를 넣어야 비교할 수 있어요.'); lowErr.setAttribute('role', 'status'); lowErr.hidden = true;
+  const lowDl = mk('dl', 'sbo-dl slrn-dl slrn-two'), missNote = note('재료비가 빠진 메뉴는 수익이 낮은 메뉴와 섞이지 않게 따로 나누었어요.'), missList = mk('ul', 'slrn-fields');
+  missList.setAttribute('aria-label', '재료비가 빠진 메뉴');
+  const lowRun = mk('div', 'slrn-body slrn-low-run'), lowIn = mk('div', 'slrn-body'), lowMore = mk('details', 'slrn-more');
+  lowMore.append(mk('summary', '', '후보 기준'), lowAvg);
+  lowIn.append(lowCtl, lowErr, acts(lowBtn, lowBack));
+  lowRun.append(lowMore, lowList, lowIn, lowDl);
+  lowBox.append(mk('h4', 'sbo-h', '수익이 적은 메뉴 미리 비교'), note('선택한 달 판매 수량과 재료비가 모두 적힌 메뉴의 예상 가격 전후를 비교해 보세요. 실제 매출이 아니며 가격은 자동으로 바뀌지 않아요.'), lowEmpty, lowRun, missNote, missList);
+  // 이번 달 아낀 시간: 매장 PC 기준 이번 달 실측 쌍만 쓰고, 시급 가늠은 화면에만 두며 매출에 넣지 않는다.
+  const saveBox = mk('div', 'slrn-body slrn-save'), saveDl = mk('dl', 'sbo-dl slrn-dl slrn-two');
+  const saveEmpty = note('전후 시간을 모두 적은 이번 달 기록이 아직 없어요.'), wIn = num(1, 999999), wBtn = mkBtn('시급 가늠하기'), seeBtn = mkBtn('기록 보기');
+  const wRow = mk('div', 'slrn-ctl'); wRow.append(lab('시급 원', wIn), wBtn);
+  const wErr = mk('p', 'sbo-warn', '시급은 0보다 큰 숫자로 입력해 주세요.'); wErr.setAttribute('role', 'status'); wErr.hidden = true;
+  const saveRes = mk('div', 'slrn-body'), saveIn = mk('div', 'slrn-body');
+  saveRes.append(saveEmpty, saveDl, note('전후 짝이 맞지 않은 기록은 계산에서 빠져요.'));
+  saveIn.append(wRow, wErr, acts(seeBtn));
+  saveBox.append(mk('h4', 'sbo-h', '이번 달 아낀 시간 보고서'), note('전후 시간을 모두 적은 기록만 모아 아낀 시간을 알려드려요. 0과 음수도 그대로 보여드려요. 원할 때 시급으로 가늠할 수 있지만 실제 매출에는 들어가지 않아요.'),
+    saveRes, saveIn);
   body.append(sumDl, note(LIMIT), rule,
     mk('h4', 'sbo-h', '메뉴별 완료 집계'), acts(qtyBtn, rateBtn), menuList, menuEmpty, menuPager,
+    lowBox,
     mk('h4', 'sbo-h', '월간 변경 기록'), note('변경 기록은 편집 시각 월 기준 최신 1000건 한도로 집계합니다'), editLine, fieldList);
-  pane.append(monBar, monMsg, body);
-  body.hidden = true; monMsg.hidden = true;
+  pane.append(monBar, monMsg, body, saveBox);
+  body.hidden = true; monMsg.hidden = true; saveBox.hidden = true;
 
   let prac = null, tried = false, mon = '', mSort = 'qty', mPage = 0;
+  // low는 화면에서만 쓰는 비교값, wage는 그날 화면에서만 쓰는 시급이다. 장부 판이나 날짜가 바뀌면 버린다.
+  let low = null, lowNow = [], wage = null, wageDay = '';
   const saved = new Map();
   const fresh = () => ({ step: 1, count: 2, topper: false, bad: false, paid: null, made: false, closed: false });
 
@@ -3402,24 +3736,32 @@ function createLearnDesk() {
     if (!w || !Array.isArray(w.reports)) return null;
     return w.reports.filter((r) => r && typeof r.month === 'string' && /^\d{4}-\d{2}$/.test(r.month));
   }
-  function clearMon() {
+  function clearRep() {
     monSel.replaceChildren(); delete monSel.dataset.key;
-    [sumDl, menuList, menuPager, fieldList].forEach((n) => n.replaceChildren());
-    editLine.textContent = ''; menuEmpty.textContent = '';
+    lowSel.replaceChildren(); delete lowSel.dataset.key;
+    [sumDl, menuList, menuPager, fieldList, lowList, lowDl, missList].forEach((n) => n.replaceChildren());
+    editLine.textContent = ''; menuEmpty.textContent = ''; lowAvg.textContent = '';
+    low = null; lowNow = []; raiseIn.value = ''; lowErr.hidden = true;
+  }
+  function clearMon() {
+    clearRep();
+    saveDl.replaceChildren(); saveBox.hidden = true;
+    wage = null; wageDay = ''; wIn.value = ''; wErr.hidden = true;
   }
   function renderMon() {
+    renderSave();
     const list = view ? reportsOf() : null, ok = !!(list && list.length);
     baseLine.textContent = view ? `집계 기준 ${view.today}${view.now ? ' ' + view.now : ''} 매장 PC 시간` : '';
     monMsg.textContent = !view ? '최신 내용 새로고침으로 다시 불러와 주세요.' : !list ? '월간 보고를 계산하지 못했습니다. 최신 내용 새로고침으로 다시 불러와 주세요.'
       : !list.length ? '보고할 달이 없습니다. 주문이나 변경 기록이 생기면 월별로 보입니다.' : '';
     monMsg.hidden = !monMsg.textContent; body.hidden = !ok; monSel.disabled = !ok;
-    if (!ok) { mon = ''; clearMon(); return; }
+    if (!ok) { mon = ''; clearRep(); return; }
     fill(monSel, list.map((r) => r.month), false);
     if (!list.some((r) => r.month === mon)) { const now = view.today.slice(0, 7); mon = list.some((r) => r.month === now) ? now : list[0].month; mPage = 0; }
     monSel.value = mon;
     if (!sec.open) return;
     const r = list.find((x) => x.month === mon);
-    renderSum(r); renderMenus(r); renderEdits(r);
+    renderSum(r); renderMenus(r); renderLow(r); renderEdits(r);
   }
   function renderSum(r) {
     const g = (k) => nz(r[k]);
@@ -3471,6 +3813,100 @@ function createLearnDesk() {
       return li;
     }));
     menuPager.replaceChildren(...pagerBtns(rows.length, mPage, (p) => { mPage = p; renderMon(); if (busy) lockAll(); }));
+  }
+  const secs = (n) => {
+    const h = Math.floor(n / 3600), m = Math.floor((n % 3600) / 60), s = n % 60;
+    return [h && `${h.toLocaleString('ko-KR')}시간`, m && `${m}분`, (s || !(h || m)) && `${s}초`].filter(Boolean).join(' ');
+  };
+  // 이번 달 실측 쌍만 본다. 빠진 달은 0쌍이고, 처리 완료 수는 측정 쌍과 따로 보인다.
+  function renderSave() {
+    saveBox.hidden = !view;
+    saveDl.replaceChildren();
+    if (!view) { wage = null; wageDay = ''; return; }
+    if (wageDay !== view.today) { wage = null; wageDay = view.today; wIn.value = ''; wErr.hidden = true; }
+    const cur = view.today.slice(0, 7), m = view.months.find((x) => x.month === cur);
+    const pairs = m && Number.isSafeInteger(m.pairs) && m.pairs > 0 ? m.pairs : 0, done = m ? nz(m.done) : 0;
+    const before = m ? nz(m.before) : null, after = m ? nz(m.after) : null, gain = m ? nz(m.saved) : null, has = pairs > 0;
+    const add = (k, v, neg, key) => pair(saveDl, k, v, neg, key);
+    saveEmpty.hidden = has; wRow.hidden = !has; seeBtn.disabled = false; wIn.disabled = wBtn.disabled = !has;
+    if (!has) wErr.hidden = true;
+    add('측정 쌍', `${pairs}쌍`);
+    add('처리 완료', done === null ? X : `${done}건`);
+    if (!has) return;
+    add('수작업 합계', before === null || before < 0 ? X : secs(before));
+    add('솔리오 합계', after === null || after < 0 ? X : secs(after));
+    if (gain === null) { add('아낀 시간', X); return; }
+    add(gain < 0 ? '더 걸린 시간' : '아낀 시간', secs(Math.abs(gain)), gain < 0, true);
+    if (wage === null) return;
+    const v = Math.round(Math.abs(gain) * wage / 3600), est = gain < 0 && v ? -v : v;
+    add('시급 가늠', `${won(est)}, 시급 ${won(wage)} 기준`, est < 0);
+  }
+  // 완료 전부에 견적과 원가가 있는 메뉴만 비교하고, 나머지는 따로 보인다. 수량과 원가는 그대로 둔다고 보고 계산한다.
+  function renderLow(r) {
+    const int = Number.isSafeInteger;
+    const ms = (Array.isArray(r.menus) ? r.menus : []).filter((m) => m && typeof m.flavor === 'string' && int(m.quantity) && int(m.done) && m.done > 0);
+    const fit = (m) => m.quantity > 0 && m.priced === m.done && m.costCount === m.done && int(m.costSales) && m.costSales > 0 && int(m.cost) && int(m.left);
+    const ok = ms.filter(fit), miss = ms.filter((m) => !fit(m));
+    const sumS = ok.reduce((a, m) => a + m.costSales, 0), sumL = ok.reduce((a, m) => a + m.left, 0);
+    const sumQ = ok.reduce((a, m) => a + m.quantity, 0);
+    // 나눗셈과 반올림 없이 곱으로 비교해, 평균과 같은 메뉴는 후보에서 정확히 뺀다.
+    const hotOf = (m) => ok.length > 1 && m.quantity * ok.length > sumQ && BigInt(m.left) * BigInt(sumS) < BigInt(sumL) * BigInt(m.costSales);
+    const rows = ok.map((m, i) => ({ m, i, rt: m.left / m.costSales, hot: hotOf(m) }));
+    rows.sort((a, b) => b.hot - a.hot || a.rt - b.rt || b.m.quantity - a.m.quantity || a.i - b.i);
+    lowNow = rows.map((x) => x.m);
+    lowEmpty.hidden = !!ok.length; lowRun.hidden = !ok.length;
+    lowSel.disabled = raiseIn.disabled = lowBtn.disabled = lowBack.disabled = !ok.length;
+    lowAvg.textContent = ok.length > 1 ? '인기 저마진 후보는 2개 이상 메뉴 중 판매 수량이 메뉴별 평균 초과, 이익률이 전체 매출총합 기준 평균 미만일 때 표시합니다. 판매 수량 평균이나 전체 이익률과 같으면 제외합니다.'
+      : ok.length ? '판매 수량과 재료비가 모두 적힌 메뉴가 1개면 메뉴끼리 비교할 수 없어 인기 저마진 후보를 표시하지 않습니다.' : '';
+    lowList.replaceChildren(...rows.map(({ m, hot }) => {
+      const li = mk('li', 'sbo-item'), head = mk('div', 'sbo-head'), meta = mk('div', 'sbo-meta');
+      const tag = (t, strong) => meta.append(mk('span', strong ? 'sbo-tag is-strong' : 'sbo-tag', t));
+      head.append(mk('span', 'sbo-num', m.flavor), mk('span', '', `완료 ${m.done}건`), mk('span', '', `수량 ${m.quantity}개`));
+      if (hot) tag('인기 저마진 후보', true);
+      tag(`예상 이익률 ${pct(m.left, m.costSales)}`, m.left < 0);
+      tag(`예상 잔액 ${won(m.left)}`, m.left < 0);
+      if (m.left < 0) tag('원가 초과', true);
+      li.append(head, meta);
+      return li;
+    }));
+    fill(lowSel, lowNow.map((m) => m.flavor), false);
+    if (low && (low.rev !== view.revision || low.mon !== mon || !lowNow.some((m) => m.flavor === low.flavor))) low = null;
+    lowDl.replaceChildren(); lowDl.hidden = !low;
+    if (low) {
+      const m = lowNow.find((x) => x.flavor === low.flavor), up = low.raise * m.quantity;
+      const s2 = m.costSales + up, l2 = m.left + up, add = (k, v, neg, key) => pair(lowDl, k, v, neg, key);
+      add('가정', `${m.flavor} 개당 ${won(low.raise)} 인상, 수량 ${m.quantity}개와 원가 ${won(m.cost)} 그대로`);
+      const ft = (k, a, b, tail, neg, key) => { add(k, '', neg, key); const d = lowDl.lastChild; d.classList.add('slrn-ft'); d.replaceChildren(mk('span', 'slrn-was', a), '에서 ', mk('span', 'slrn-now', b), ...(tail ? [mk('span', 'slrn-tail', tail)] : [])); };
+      ft('예상 매출', won(m.costSales), won(s2), '');
+      ft('예상 잔액', won(m.left), won(l2), l2 < 0 ? ', 원가가 견적액보다 큽니다' : '', l2 < 0);
+      ft('예상 이익률', pct(m.left, m.costSales), pct(l2, s2), '', l2 < 0, true);
+    }
+    missNote.hidden = !miss.length;
+    missList.replaceChildren(...miss.map((m) => mk('li', 'sbo-tag', `${m.flavor} 완료 ${m.done}건 중 견적 ${int(m.priced) ? m.priced + '건' : X}, 재료비 ${int(m.costCount) ? m.costCount + '건' : X}`)));
+  }
+  function compare() {
+    if (!view || busy) return;
+    const m = lowNow.find((x) => x.flavor === lowSel.value), n = intIn(raiseIn.value, 1, 999999);
+    lowErr.hidden = !!m && n !== null;
+    if (!m || n === null) { raiseIn.focus(); return; }
+    low = { rev: view.revision, mon, flavor: m.flavor, raise: n }; raiseIn.value = '';
+    renderMon(); if (busy) lockAll();
+  }
+  function guess() {
+    if (!view || busy) return;
+    const n = intIn(wIn.value, 1, 999999);
+    wErr.hidden = n !== null;
+    if (n === null) { wIn.focus(); return; }
+    wage = n; wageDay = view.today; wIn.value = '';
+    renderSave(); if (busy) lockAll();
+  }
+  // 기록 보기는 기존 월별 작업 시간 비교를 이번 달로 열기만 하고 기록은 바꾸지 않는다.
+  function seeRecords() {
+    if (disposed || !view || busy) return;
+    month = view.today.slice(0, 7); samplePage = 0; pendSample = null; secCmp.open = true;
+    renderAll();
+    const s = secCmp.querySelector('summary');
+    if (s && !disposed) s.focus();
   }
   function renderEdits(r) {
     const e = nz(r.edits);
@@ -3588,10 +4024,20 @@ function createLearnDesk() {
   on(qtyBtn, 'click', () => { mSort = 'qty'; mPage = 0; renderMon(); });
   on(rateBtn, 'click', () => { mSort = 'rate'; mPage = 0; renderMon(); });
   on(sec, 'toggle', () => { if (sec.open) { renderMon(); if (busy) lockAll(); } });
+  on(lowBtn, 'click', compare);
+  on(lowBack, 'click', () => { low = null; raiseIn.value = ''; lowErr.hidden = true; renderMon(); if (busy) lockAll(); });
+  on(lowSel, 'change', () => { low = null; lowErr.hidden = true; renderMon(); if (busy) lockAll(); });
+  on(raiseIn, 'input', () => { lowErr.hidden = true; });
+  on(raiseIn, 'keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); compare(); } });
+  on(wBtn, 'click', guess);
+  on(wIn, 'input', () => { wErr.hidden = true; });
+  on(wIn, 'keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); guess(); } });
+  on(seeBtn, 'click', seeRecords);
 
-  function render() { if (disposed) return; renderPrac(); renderMon(); }
+  function render() { if (disposed) return; renderPrac(); renderMon(); renderKit(); }
   function wipe() {
     tried = false; stop(false);
+    kitWipe();
     mon = ''; mSort = 'qty'; mPage = 0; clearMon();
     baseLine.textContent = ''; monMsg.textContent = ''; monMsg.hidden = true; body.hidden = true;
   }
@@ -4773,7 +5219,7 @@ function createCloseDesk() {
   function doLookup() {
     const c = normCode(codeIn.value);
     if (!codeOk(c)) { say(ERR.VALUE, true); return; }
-    lookup = c; lookPage = 0; pendForget = null; sameChk.checked = false; dropAdd(); renderAll();
+    lookup = c; lookPage = 0; pendForget = null; sameChk.checked = false; dropAdd(); resetMemo(); renderAll();
   }
   on(lookupBtn, 'click', doLookup);
   on(codeIn, 'keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); if (!busy && view) doLookup(); } });
@@ -4785,6 +5231,76 @@ function createCloseDesk() {
     if (busy) { say(T.busy); return; }
     pendForget = c; renderAll(); focusConfirm(forgetBox);
   });
+  // 메모 보기, 저장, 지우기는 지금 조회한 기존 코드에 완료 이력이 있고 동의와 본인 확인이 모두 체크됐을 때만 보낸다.
+  function memoCode() {
+    const c = looked();
+    return view && c && pastOf(c).length ? c : '';
+  }
+  function resetMemo() { memo = null; memoOk.checked = false; memoSame.checked = false; }
+  function memoNode(m) {
+    const box = mk('div', 'sbo-look');
+    if (!m.prefs.length && !m.cauts.length) box.append(note('저장된 메모가 없어요. 손님 동의를 받은 뒤 골라 보세요.'));
+    [['선호', MEMO.prefs, m.pick.prefs], ['주의', MEMO.cauts, m.pick.cauts]].forEach(([t, list, set]) => {
+      const fs = mk('fieldset', 'sbo-fs');
+      fs.append(mk('legend', 'sbo-legend', t));
+      list.forEach((v) => {
+        const [l, b] = check(v);
+        b.checked = set.has(v);
+        b.addEventListener('change', () => { if (b.checked) set.add(v); else set.delete(v); });
+        fs.append(l);
+      });
+      box.append(fs);
+    });
+    box.append(acts(memoSaveBtn));
+    return box;
+  }
+  // 코드가 바뀌거나 완료 이력이 없거나 동의와 본인 확인 중 하나라도 풀리면 열람한 메모를 바로 지운다.
+  function renderMemo() {
+    const c = memoCode();
+    if (!c) { memoOk.checked = false; memoSame.checked = false; }
+    if (memo && (memo.code !== c || memo.ep !== epoch || !memoOk.checked || !memoSame.checked)) memo = null;
+    const go = !!c && memoOk.checked && memoSame.checked;
+    memoOk.disabled = !c; memoSame.disabled = !c;
+    memoSeeBtn.disabled = !go; memoDelBtn.disabled = !go; memoSaveBtn.disabled = !go || !memo;
+    if (!memo) { memoView.replaceChildren(); return; }
+    if (memoView.firstChild !== memo.node) memoView.replaceChildren(memo.node);
+    memo.node.querySelectorAll('input').forEach((n) => { n.disabled = false; });
+  }
+  function seeMemo() {
+    if (busy) { say(T.busy); return; }
+    const c = memoCode();
+    if (!c || !memoOk.checked || !memoSame.checked) { say('확인과 동의 없이는 저장하거나 볼 수 없어요.', true); return; }
+    memo = null;
+    run({ op: 'recall', revision: view.revision, code: c, consent: true, same: true }, () => {
+      const n = view.serviceNote;
+      view.serviceNote = null;
+      if (!n) { say(ERR.STORE, true); focusStatus(); return; }
+      if (memoCode() !== c || !memoOk.checked || !memoSame.checked) return;
+      memo = { code: c, ep: epoch, prefs: n.preferences, cauts: n.cautions, pick: { prefs: new Set(n.preferences), cauts: new Set(n.cautions) } };
+      memo.node = memoNode(memo);
+      say('');
+      Promise.resolve().then(() => { if (!disposed && memo) memoHead.focus(); });
+    });
+  }
+  // 저장과 지우기 뒤에는 열람 내용과 동의, 본인 확인을 모두 비워 다음에 다시 확인받는다.
+  function keepMemo(clear) {
+    if (busy) { say(T.busy); return; }
+    const c = memoCode(), m = memo && memo.code === c ? memo : null;
+    if (!c || !memoOk.checked || !memoSame.checked) { say('확인과 동의 없이는 저장하거나 볼 수 없어요.', true); return; }
+    if (!clear && !m) return;
+    const prefs = clear ? [] : MEMO.prefs.filter((v) => m.pick.prefs.has(v));
+    const cauts = clear ? [] : MEMO.cauts.filter((v) => m.pick.cauts.has(v));
+    run({ op: 'remember', revision: view.revision, code: c, consent: true, same: true, preferences: prefs, cautions: cauts }, () => {
+      resetMemo();
+      say(prefs.length || cauts.length ? '메모를 저장했어요.' : '메모를 지웠어요.');
+      focusStatus();
+    });
+  }
+  on(memoOk, 'change', () => renderAll());
+  on(memoSame, 'change', () => renderAll());
+  on(memoSeeBtn, 'click', seeMemo);
+  on(memoSaveBtn, 'click', () => keepMemo(false));
+  on(memoDelBtn, 'click', () => keepMemo(true));
   on(monthSel, 'change', () => { month = monthSel.value; samplePage = 0; pendSample = null; renderAll(); });
   on(addSampleBtn, 'click', () => {
     if (!view) return;
