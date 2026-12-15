@@ -298,7 +298,7 @@ test('both sheets keep a 1px left line instead of a shadow, and their rows settl
 });
 
 test('the face view answers a finished sweep once with the done sound and a cancellable gaze, and opens the sub bar and 더 보기 sheet with the same quiet entry', () => {
-  const src = fs.readFileSync(new URL('../renderer/orb-face-view.mjs', import.meta.url), 'utf8');
+  const src = fs.readFileSync(new URL('../renderer/orb-face-view.mjs', import.meta.url), 'utf8').replace(/\r\n/g, '\n');
   assert.ok(src.includes('ocView.setSweepDone(({ warnCount }) => handleTodaySweepDone(warnCount));'));
   const fn = /function handleTodaySweepDone\(warnCount\) \{([\s\S]*?)\n  \}\n/.exec(src)?.[1] || '';
   assert.ok(fn.includes("if (disposed || scene?.layer !== 'app' || scene?.mode !== 'app' || lastAside || fanShown()) return;"));
