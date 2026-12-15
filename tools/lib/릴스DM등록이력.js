@@ -179,9 +179,12 @@ function readHistory(repo, registrationRoot = path.join(os.homedir(), 'SYNK_보�
     for (const episode of fs.existsSync(marketing) ? fs.readdirSync(marketing) : []) {
       const posts = path.join(marketing, episode, '게시');
       let items = [];
-      try { items = fs.readdirSync(posts); } catch { continue; }
+      try { items = fs.readdirSync(posts, { withFileTypes: true }); } catch { continue; }
       for (const item of items) {
-        const side = optionalJson(path.join(posts, item, 'dm-폴더.json'));
+        const dir = path.join(posts, item.name);
+        // 게시결과.json 같은 파일은 건너뛰고, 기존에 읽던 연결 폴더는 계속 대조한다.
+        if (!item.isDirectory() && !(item.isSymbolicLink() && fs.statSync(dir, { throwIfNoEntry: false })?.isDirectory())) continue;
+        const side = optionalJson(path.join(dir, 'dm-폴더.json'));
         if (side?.schema === 'synk-reels-dm-folder/v1' && typeof side.previous_folder_id === 'string' &&
             side.previous_folder_id !== side.folder_id) movedOff.add(side.previous_folder_id);
       }

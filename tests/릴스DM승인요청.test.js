@@ -757,6 +757,13 @@ test('12-15 — 키워드가 다른 릴스의 계획이 같은 자료 폴더를 
 
 test('12-15 2차 — 옛 계획을 모두 정리해도, 다른 릴스가 그 폴더에서 전용 폴더로 옮겨 간 곁 파일이 있으면 resource_folder_in_use', t => {
   const { files, options } = fixture(t);
+  // 게시결과.json 등 일반 파일 밑에서 곁 파일을 찾으면 Linux는 ENOTDIR, Windows는 ENOENT를 돌려준다.
+  const readFile = fs.readFileSync;
+  const invalidPaths = new Set(files.map(f => path.join(f.receipt, 'dm-폴더.json')));
+  t.mock.method(fs, 'readFileSync', function (file, ...args) {
+    if (invalidPaths.has(file)) throw Object.assign(new Error('not a directory'), { code: 'ENOTDIR' });
+    return readFile.call(this, file, ...args);
+  });
   const real = { ...options, historyFor: undefined };
   const d1 = read(files[1].draft);
   const 공용 = d1.dm.resource.folder_id;
