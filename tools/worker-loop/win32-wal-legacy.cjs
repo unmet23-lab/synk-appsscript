@@ -14,16 +14,30 @@ const path = require('node:path');
 const { spawnSync } = require('node:child_process');
 const { runNativeCommandSync } = require('../lib/cortex-native-bridge.cjs');
 
-let bridgeShell = null;
-function findPowerShell() {
-  if (bridgeShell !== null) return bridgeShell;
-  for (const exe of ['pwsh']) { // GA2·CA1: 디스크 출력을 다시 읽는 5.1(powershell.exe)로는 내려가지 않는다 — PowerShell 7 이상만
-    const r = spawnSync(exe, ['-NoProfile', '-NonInteractive', '-Command', '$PSVersionTable.PSVersion.Major'], { encoding: 'utf8', windowsHide: true, timeout: 20000 });
-    if (r.status === 0 && Number(String(r.stdout).trim()) >= 7) { bridgeShell = { exe, major: String(r.stdout).trim() }; return bridgeShell; }
-  }
-  bridgeShell = false;
-  return bridgeShell;
+/**
+ * GA2·CA1: 브리지 셸은 PowerShell 7 이상(pwsh)만 찾는다. 디스크 출력을 다시 읽는 5.1(powershell.exe)로는 내려가지 않는다.
+ * 찾은 셸과 「정말 없음」(실행 파일이 없거나 판이 7 미만)만 프로세스가 끝날 때까지 기억한다.
+ * 시간 초과나 그 밖의 일시적 실패는 기억하지 않고 던져, 다음 호출이 다시 찾는다. 12-16 바쁜 PC에서 탐지가 20초 한도를 한 번
+ * 넘기자 그 결과를 「없음」으로 기억해 JS 쪽 WAL 시험 8건이 연달아 깨졌다.
+ * @param {typeof spawnSync} [spawn] 시험이 탐지를 흉내 낼 때만 바꾼다.
+ * @returns {() => ({exe: string, major: string} | false)}
+ */
+function createPowerShellFinder(spawn = spawnSync) {
+  let found = null;
+  return function findPowerShell() {
+    if (found !== null) return found;
+    const exe = 'pwsh';
+    const r = spawn(exe, ['-NoProfile', '-NonInteractive', '-Command', '$PSVersionTable.PSVersion.Major'], { encoding: 'utf8', windowsHide: true, timeout: 20000 });
+    if (r.error?.code === 'ENOENT') return (found = false);
+    // spawn 오류가 붙은 결과는 종료 코드와 출력이 멀쩡해 보여도 믿지 않는다. 자식은 끝났는데 손자 프로세스가 출력 파이프를
+    // 붙든 채 한도를 넘기면 Node는 종료 코드 0, 찍힌 출력, ETIMEDOUT을 함께 돌려준다.
+    const major = String(r.stdout ?? '').trim();
+    if (!r.error && r.status === 0 && /^\d+$/.test(major)) return (found = Number(major) >= 7 ? { exe, major } : false);
+    const why = r.error?.code || (r.signal ? `signal ${r.signal}` : `status ${r.status}`);
+    throw new Error(`Win32 브리지의 PowerShell 7 탐지가 끝나지 않았다(${why}), 기억하지 않고 다음 호출에서 다시 찾는다: ${String(r.stderr ?? '').trim().slice(0, 300)}`);
+  };
 }
+const findPowerShell = createPowerShellFinder();
 
 // Different Windows accounts may share TEMP, but the bridge cache has an owner-only DACL.
 const DEFAULT_BRIDGE_ROOT = path.join(process.env.LOCALAPPDATA || os.tmpdir(), 'synk-wal-bridge');
@@ -953,5 +967,5 @@ module.exports = {
   isolateFile, applyInheritedDacl, acquireWalLock, releaseWalLock, protectRunDir, daclOnlyOwner,
   fsyncDir, commitWithWal, recoverOrRollbackWal, bridgeSpec, bridgeManifestOk, compileBridgeBytes,
   SimulatedCrash, walDirFor, writeJsonSync, labelLowIntegrity, win32Isolate, DEFAULT_BRIDGE_ROOT,
-  lowIntegrityHelper,
+  lowIntegrityHelper, createPowerShellFinder,
 };
