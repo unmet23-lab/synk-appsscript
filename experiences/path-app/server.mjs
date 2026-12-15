@@ -3,7 +3,8 @@ import path from 'node:path';
 import { readFile } from 'node:fs/promises';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { bundlePathApp, validatePathConfig, pathContentSecurityPolicy, UI_IMAGES } from '../../tools/prepare-path-app-public.mjs';
-import { IMAGE_IDS } from './study-data.mjs';
+import { IMAGE_IDS, PROGRAMS, programsFor } from './study-data.mjs';
+import { homeFeed } from './home-feed.mjs';
 
 const APP_ROOT = fileURLToPath(new URL('./', import.meta.url));
 const FONT_ROOT = new URL('../../docs/브랜드_폰트/', import.meta.url);
@@ -79,6 +80,18 @@ export function createServer({ root = APP_ROOT, appBundle = null, config = null,
       if (req.method !== 'GET') return send(405, 'Method not allowed\n', undefined, { Allow: 'GET' });
       try { return send(200, JSON.stringify(await previewJobs()), 'application/json; charset=utf-8'); }
       catch { return send(503, 'Job listings could not be loaded\n'); }
+    }
+    // 유학 안내 홈이 읽는 과정 자료. 다 지은 묶음 폴더를 주면 그 묶음의 것을 내고, 앱 폴더면 공개 묶음과 같은 함수로 지어 낸다.
+    // 다 지은 묶음(명세가 있는 폴더)에 없거나 읽지 못하면 작업본의 자료로 메우지 않는다. 메우면 앱과 다른 판의 과정이 보이고 빠진 파일이 드러나지 않는다(4차 교차 검수 GA2).
+    if (pathname === '/home-feed.json') {
+      const built = await readFile(path.join(root, 'home-feed.json')).catch(e => (e.code === 'ENOENT' ? null : e));
+      if (built instanceof Error) return send(500, 'The study feed could not be read\n');
+      if (built) return send(200, built, 'application/json; charset=utf-8');
+      // 명세가 있는지 모르는 것(읽지 못함)도 없는 것으로 치지 않는다. 다 지은 묶음일 수 있으니 작업본 자료로 메우지 않고 오류를 낸다(5차 교차 검수 GA2).
+      const manifest = await readFile(path.join(root, 'build-manifest.json')).then(() => true, e => (e.code === 'ENOENT' ? false : e));
+      if (manifest instanceof Error) return send(500, 'The study feed could not be read\n');
+      if (manifest) return send(404, 'Not found\n');
+      return send(200, JSON.stringify(homeFeed(programsFor(PROGRAMS, true))) + '\n', 'application/json; charset=utf-8');
     }
     if (pathname === '/app.mjs' && appBundle) return send(200, appBundle, 'text/javascript; charset=utf-8');
     const file = files.get(pathname);

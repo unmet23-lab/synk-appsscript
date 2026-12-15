@@ -3,8 +3,10 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { execFile } from 'node:child_process';
 import { createHash, randomUUID } from 'node:crypto';
-import { preparePathAppPublic, validatePathConfig, bundlePathApp, PATH_PUBLIC_URL, UI_IMAGES } from '../tools/prepare-path-app-public.mjs';
+import manifestGate from '../tools/lib/묶음명세.cjs';
+import { preparePathAppPublic, validatePathConfig, bundlePathApp, checkAssetCalls, PATH_PUBLIC_URL, UI_IMAGES } from '../tools/prepare-path-app-public.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const TEMP = path.join(ROOT, '.tmp', 'path-public-test-' + randomUUID());
@@ -17,8 +19,10 @@ const config = () => ({ version: 1, supabaseUrl: 'https://synthetic-auth.example
   clients: { 'path-app': { clientId: 'path-app-fixture', redirectUri: PATH_PUBLIC_URL }, path: { clientId: 'unrelated-path', redirectUri: 'https://synk.im/path/' } } });
 const output = () => path.join(fixture, '.tmp', 'out-' + randomUUID());
 let built;
+const FIXTURE_CSS = ['SUIT-Variable', 'InterTight', 'InterTight-Medium', 'InterTight-SemiBold', 'DMMono-Medium']
+  .map((name, i) => `@font-face{font-family:F${i};src:url('/assets/${name}.woff2')}`).join('') + ' body{color:#123}';
 
-const selectPrograms = 'export const programsFor = programs => programs.filter(p => !p.example);';
+const selectPrograms = 'export const programsFor = (programs, publicWeb) => publicWeb ? programs.filter(p => !p.example) : programs;';
 const tableModules = {
   'study-data.mjs': 'export const PROGRAMS = [], RULES = []; ' + selectPrograms,
   'docs-data.mjs': `export const PROGRAM_DOCS = Object.create(null), VISA_DOCS = {}, TRANSLATE_DOCS = {};
@@ -37,7 +41,7 @@ function tableImports(exclude) {
 before(async () => {
   await fs.mkdir(app, { recursive: true }); await fs.mkdir(account, { recursive: true });
   for (const [name, source] of Object.entries(tableModules)) await fs.writeFile(path.join(app, name), source);
-  await fs.writeFile(path.join(app, 'app.mjs'), tableImports() + "\nimport { start } from './account.mjs'; import { marker } from './future-ui.mjs'; globalThis.fixture = marker; start();");
+  await fs.writeFile(path.join(app, 'app.mjs'), tableImports() + "\nimport { start } from './account.mjs'; import { marker } from './future-ui.mjs'; globalThis.fixture = marker; globalThis.scenes = " + JSON.stringify(UI_IMAGES) + "; start();");
   await fs.writeFile(path.join(app, 'account.mjs'), "export { start } from '../synk-account/src/product-account.mjs';");
   await fs.writeFile(path.join(app, 'future-ui.mjs'), "export const marker = 'NEW_DEPENDENCY_INCLUDED';");
   await fs.writeFile(path.join(account, 'product-account.mjs'), "export async function start(){ const core = await import('./core.mjs'); return core.value; }");
@@ -45,7 +49,7 @@ before(async () => {
   const seo = (await fs.readFile(path.join(ROOT, 'experiences/path-app/index.html'), 'utf8'))
     .match(/<link rel="canonical".*?>|<script type="application\/ld\+json">.*?<\/script>/gs).join('\n');
   await fs.writeFile(path.join(app, 'index.html'), '<!doctype html><html><head><meta charset="utf-8">' + seo + '<link rel="stylesheet" href="styles.css"><script type="module" src="app.mjs"></script></head><body><div id="app"></div></body></html>');
-  await fs.writeFile(path.join(app, 'styles.css'), "@font-face{font-family:SUIT;src:url('/assets/SUIT-Variable.woff2')} body{color:#123}");
+  await fs.writeFile(path.join(app, 'styles.css'), FIXTURE_CSS);
   await fs.writeFile(path.join(app, '.env'), 'DO_NOT_SHIP_SECRET_FIXTURE');
   await fs.writeFile(path.join(app, 'server.mjs'), 'DO_NOT_SHIP_SERVER_FIXTURE');
   for (const name of ['SUIT/SUIT-Variable.woff2', '플랫폼_웹/InterTight-Regular.woff2', 'SUIT/LICENSE_OFL.txt', 'InterTight/OFL.txt', '플랫폼_웹/InterTight-Medium.woff2', '플랫폼_웹/InterTight-SemiBold.woff2', '플랫폼_웹/DMMono-Medium.woff2', 'DM_Mono/OFL.txt']) {
@@ -95,6 +99,221 @@ test('public config contains only PATH identity and HTML uses fixed CSP and hash
   for (const [, name, hash] of html.matchAll(/(?:src|href)="\.\/([^"?]+)\?v=([a-f0-9]+)"/g)) assert.equal(sha(await fs.readFile(path.join(built.output, name))), hash);
   assert.match(await fs.readFile(path.join(built.output, 'styles.css'), 'utf8'), /url\('\.\/assets\/SUIT-Variable\.woff2'\)/);
   for (const name of ['SUIT-LICENSE.txt', 'InterTight-LICENSE.txt', 'DMMono-LICENSE.txt']) assert.match(await fs.readFile(path.join(built.output, 'assets', name), 'utf8'), /SIL OPEN FONT LICENSE/i);
+});
+
+test('검색 정보가 없던 12월 10일 앞의 첫 쪽은 공개했던 그대로 다시 실을 때만 받고, 다른 검색 정보나 스크립트는 그때도 막는다(2026-12-15)', async () => {
+  const file = path.join(app, 'index.html'), saved = await fs.readFile(file, 'utf8');
+  const canonical = saved.match(/<link rel="canonical".*?>/)[0], data = saved.match(/<script type="application\/ld\+json">.*?<\/script>/s)[0];
+  const build = async (html, publishedPage) => { await fs.writeFile(file, html); return preparePathAppPublic({ root: fixture, out: output(), config: config(), restored: true, publishedPage }); };
+  const without = saved.replace(canonical, '').replace(data, ''), script = '<script type="application/ld+json" src="https://elsewhere.example/x.js"></script>';
+  try {
+    const old = await build(without, true);
+    assert.doesNotMatch(await fs.readFile(path.join(old.output, 'index.html'), 'utf8'), /canonical|ld\+json/);
+    await assert.rejects(build(without, false), /search data/, '새로 얹은 첫 쪽에는 꼭 있어야 한다');
+    await assert.rejects(build(saved.replace(canonical, ''), false), /canonical link/);
+    for (const [bad, expected] of [
+      [saved.replace(canonical, canonical + canonical), /canonical link/],
+      [saved.replace(canonical, canonical.replace(PATH_PUBLIC_URL, 'https://elsewhere.example/')), /canonical link/],
+      [saved.replace(canonical, '<link rel="alternate canonical" href="https://elsewhere.example/">'), /canonical link/],
+      [saved.replace(data, data + data), /search data/],
+      [saved.replace(data, data.replace('SYNK', 'SYNX')), /search data/],
+      [without.replace('<link', script + '<link'), /one app\.mjs module entry/],
+      [without.replace('<link', '<script>alert(1)</script><link'), /one app\.mjs module entry/],
+      [saved.replace(canonical, canonical + `<link rel="alternate" href="${PATH_PUBLIC_URL}">`), /Unknown or non-local PATH asset/],
+      // 주석 처리한 태그는 있는 것이 아니다
+      [saved.replace(canonical, `<!--${canonical}-->`), /must not contain HTML comments/],
+      [saved.replace(data, `<!-- ${data} -->`), /must not contain HTML comments/],
+    ]) { assert.notEqual(bad, saved); await assert.rejects(build(bad, true), expected, bad); }
+  } finally { await fs.writeFile(file, saved); }
+});
+
+test('승인 목록의 그림과 글꼴을 모두 싣는다: 되살린 원본 자리(restored)에서만 없는 파일을 건너뛰고, 부르는 것이 빠지거나 목록에 없으면 멈춘다', async () => {
+  const { root, candidateApp, build } = await createCandidate('restored-assets');
+  const entry = code => fs.writeFile(path.join(candidateApp, 'app.mjs'), tableImports() + '\n' + code);
+  const shipped = result => result.manifest.files.map(file => file.name).filter(name => name.startsWith('assets/'));
+  const restored = name => build(name, undefined, { restored: true });
+  // 저장소에서 바로 지을 때: 아무도 부르지 않아도 목록의 파일이 하나라도 없으면 멈춘다
+  await fs.writeFile(path.join(candidateApp, 'styles.css'), "/* 예전에 쓰던 assets/DMMono-Medium.woff2 */ @font-face{font-family:SUIT;src:url('/assets/SUIT-Variable.woff2')} .a{content:'/*'}");
+  await entry(`window.scene = './${UI_IMAGES[0]}#top';`);
+  assert.equal(shipped(await build('all')).length, 8 + UI_IMAGES.length);
+  // 공개본의 원본만 되살린 자리처럼, 그 판에 없는 그림과 글꼴은 파일이 아예 없다
+  for (const name of UI_IMAGES.slice(2)) await fs.rm(path.join(candidateApp, name));
+  await fs.rm(path.join(root, 'docs/브랜드_폰트/플랫폼_웹'), { recursive: true });
+  await assert.rejects(build('missing'), { code: 'ENOENT' });
+  const old = await restored('old-look');
+  // 있는 것은 코드가 어떻게 부르든(이름 뒤에 #top을 붙이든, 아예 부르지 않든) 싣는다. 싣는 목록을 글에서 고르지 않는다
+  assert.deepEqual(shipped(old), ['assets/SUIT-Variable.woff2', 'assets/SUIT-LICENSE.txt', 'assets/InterTight-LICENSE.txt', 'assets/DMMono-LICENSE.txt', ...UI_IMAGES.slice(0, 2)]);
+  assert.ok(old.manifest.sourceFiles.every(file => !/플랫폼_웹/.test(file.file)));
+  await entry(`window.scene = './${UI_IMAGES[2]}';`);
+  await assert.rejects(restored('called-but-missing'), error => error.message.includes('not in this bundle: ./' + UI_IMAGES[2]), '되살린 자리에 없는 그림을 부르면 멈춘다');
+  await fs.writeFile(path.join(candidateApp, 'assets/not-approved.webp'), '파일은 있어도 목록에 없는 그림');
+  await entry("window.scene = './assets/not-approved.webp';");
+  await assert.rejects(restored('unapproved'), /not in this bundle: \.\/assets\/not-approved\.webp/);
+  await entry('');
+  await fs.writeFile(path.join(candidateApp, 'styles.css'), "@font-face{font-family:X;src:url('/assets/InterTight.woff2')}");
+  await assert.rejects(restored('missing-font'), /Unknown or non-local PATH asset: \/?assets\/InterTight\.woff2/);
+});
+
+test('줄 끝: 같은 원본이면 작업본의 줄 끝이 CRLF든 LF든 글자까지 같은 묶음이 나온다(명세의 원본 해시만 다르다)', async () => {
+  const built = [];
+  for (const [name, eol] of [['eol-lf', '\n'], ['eol-crlf', '\r\n']]) {
+    const { root, candidateApp, build } = await createCandidate(name);
+    const sources = ['app.mjs', 'styles.css', 'index.html'].map(file => path.join(candidateApp, file));
+    await fs.appendFile(sources[0], '\nwindow.poem = `첫 줄\n둘째 줄`;\n');
+    await fs.appendFile(sources[1], '\n.poem{color:#123}\n');
+    await fs.writeFile(sources[2], (await fs.readFile(sources[2], 'utf8')).replaceAll('><', '>\n<'));
+    for (const folder of ['SUIT', 'InterTight', 'DM_Mono']) for (const file of await fs.readdir(path.join(root, 'docs/브랜드_폰트', folder))) if (file.endsWith('.txt')) sources.push(path.join(root, 'docs/브랜드_폰트', folder, file));
+    assert.equal(sources.length, 6);
+    for (const file of sources) await fs.writeFile(file, (await fs.readFile(file, 'utf8')).replace(/\r?\n/g, eol));
+    built.push(await build('out'));
+  }
+  const [lf, crlf] = built.map(result => new Map(result.manifest.files.map(file => [file.name, file.sha256])));
+  assert.deepEqual(crlf, lf);
+  for (const { name } of built[1].manifest.files) if (/\.(mjs|css|html|json|txt)$/.test(name)) assert.ok(!(await fs.readFile(path.join(built[1].output, name), 'utf8')).includes('\r'), name);
+  const source = result => result.manifest.sourceFiles.find(file => file.file.endsWith('/styles.css')).sha256;
+  assert.notEqual(source(built[0]), source(built[1]), '다음 회차가 원본을 되살릴 때는 읽은 그대로의 해시를 쓴다');
+});
+
+test('부르는 이름 검사: 실린 파일의 이름 그대로가 아니면 모두 멈추고, 과정 그림 한 자리와 사이트 공용 파일과 다른 주소의 뒷부분만 받는다', () => {
+  const [image, other] = UI_IMAGES, shipped = [image, other, 'assets/SUIT-Variable.woff2'];
+  const check = (js, css = '', html = '') => checkAssetCalls(new Map([...shipped.map(name => [name, '파일']), ['app.mjs', js], ['styles.css', css], ['index.html', html]]));
+  const courseImage = '`<img src="./assets/${esc17(p.image)}.webp" alt="">`';
+  for (const js of [`'${image}'`, `"./${image}"`, `\`<img src="${image}">\``, `\`<img srcset="${image} 1080w, ./${other} 1536w">\``, `'url(${image})'`, `'./${image}?v=1'`, `'${image}#top'`, `"<img src=\\"./${image}\\">"`,
+    `'https://synk.im/path/app/${image}'`, courseImage, courseImage.replace('esc17', 'esc').replace('p.image', 'p2.image'), "'/assets/brand/favicon.svg'", "'https://example.ac.kr/site/assets/poster.webp'", "'https://synk.im/assets/v13/og/path-app.jpg?v=1'", "'/sub-assets/banner.webp'",
+    `'http://example.ac.kr/${image}'`, "'proof of financial assets'", "'your assets, income and savings'", 'const assets = x/2;',
+    // 문장 속의 낱말과 주석은 부르는 것이 아니다
+    "'proof of assets/income'", "'Income/assets/debt'", "'Assets'", "'Assets/savings'", "'see assets/income, then apply'", 'const scene = { /* 예전 assets/univ-a.webp */ name: 1 }; // assets/old.webp',
+    // 주소 끝의 빈칸은 떼어지고, srcset의 값 안에서는 크기 표시 뒤의 빈칸도 받는다(6차 교차 검수 GA3)
+    `'./${image} '`, `\`<img srcset="${image} 2x ">\``, `"<img srcset='./${image} 1x, ./${other} 2x '>"`, `"el.setAttribute('srcset', './${image} 2x')"`, `'el.setAttribute("srcset", "./${image} 2x")'`, `'el.srcset = "./${image} 1080w"'`])
+    assert.doesNotThrow(() => check(js), js);
+  for (const js of ["'assets/not-approved.webp'", "'assets/photo.v2.webp'", "'assets/photo.v2.webp?v=1'", "'assets/campus/photo.webp'", "'assets/photo.png'", "'assets/_x.woff2'", `'../${image}'`, `'.././${image}'`, `'img/${image}'`, `'/${image}'`, `'//synk.im/${image}'`, `'https://synk.im/path/app/./${image}'`, `'http://synk.im/${image}'`,
+    `'/path/app/${image}'`, "'https://synk.im/path/app/assets/not-approved.webp'", `'${image}.png'`, `'${image}/x'`, `'${image}%20'`, `'${image}@2x.webp'`, `'${image}+1'`, `'${image};v=1'`, `'./${image}&v=1'`, `"./${image}&v=1"`, `'${image},x'`, `'${image}사본'`, `'${image.slice(0, -5)}'`, `'A${image.slice(1)}'`, "'assets/campus hero.webp'", "'/assets/brand/favicon.svg2'", "'/assets/other.svg'",
+    // 따옴표 안의 빈칸과 )는 이름의 일부이고, 우리 사이트의 주소는 풀어서 본다(5차 교차 검수 GC1, GC2)
+    `'./${image} (1).webp'`, `'${image})'`, `"<img src='./${image} copy.webp'>"`, "'https://synk.im:443/path/app/assets/missing.webp'", "'https://synk.im/path/./app/assets/missing.webp'",
+    `'https://synk.im/path/app/../app/${image.replace('.webp', '-x.webp')}'`, "'https://www.synk.im/path/app/assets/missing.webp'", "'HTTPS://SYNK.IM/path/app/assets/missing.webp'", "'https://synk.im/path/app/assets/missing.webp'",
+    "'assets/path-' + key + '.webp'", "'./assets/' + key", "'assets/'.concat(key)", '`assets/path-${key}.webp`', '`./assets/${key}-m.webp`', '`./assets/${window.theme}.webp`', '`./assets/${esc(window.theme)}.webp`', '`./assets/${theme.image}.webp`', `\`${image}\${key}\``,
+    "`${base}/assets/x.webp`", "['assets', key].join('/')", "'./assets' + '/' + key", '"/assets"', courseImage + ' + ' + courseImage,
+    // 빈칸이나 대문자로 시작해도 파일 이름 꼴이거나 이름을 이어 붙이는 앞머리면 부르는 것이다
+    "'1x, assets/old.webp 2x'", "' assets/path-' + key", "' assets/' + key", "' assets/scene'.concat(key)", '` assets/${key}`', "'Assets/old.webp'", "'Assets/path-' + key", "' assets/old.webp?x=1'",
+    // 크기 표시는 srcset의 값 안에서만 받는다. 다른 곳의 './a.webp 2x'는 묶음에 없는 「a.webp 2x」를 부른다(6차 교차 검수 GA8)
+    `'./${image} 2x'`, `\`<img src="${image} 2x">\``, `\`<img data-srcset="${image} 2x">\``, `'${image}2x'`, `\`<img srcset="${image}2x">\``])
+    assert.throws(() => check(js), /not in this bundle/, js);
+  // 스타일: 글 속의 별표가 글꼴 선언을 주석으로 삼키지 않고, 진짜 주석 속 이름은 세지 않는다
+  assert.doesNotThrow(() => check('', `.a{content:'/*'} .b{background:url(${other})} /* 예전 assets/DMMono-Medium.woff2 */`));
+  assert.doesNotThrow(() => check('', `/* don't assets/old.webp */ .b{background:url('./${other}')} /* it's */`));
+  assert.throws(() => check('', ".a{content:'/*'} .b{background:image-set('assets/old.webp' 1x)} /* 끝 */"), /not in this bundle: assets\/old\.webp/);
+  // 첫 쪽: 주석 속 이름은 세지 않고, 미리 받는 그림은 본다
+  const head = names => `<!-- 옛 assets/old.webp --><link rel="preload" as="image" imagesrcset="${names}"><link rel="icon" href="/assets/brand/favicon.svg"><meta content="https://synk.im/assets/v13/og/path-app.jpg?v=1">`;
+  assert.doesNotThrow(() => check('', '', head(`${image} 1080w, ${other} 1536w`)));
+  assert.throws(() => check('', '', head(`${image} 1080w, assets/old.webp 1536w`)), /not in this bundle: assets\/old\.webp/);
+});
+
+test('묶음 밖 파일의 ?v= 꼬리표: 첫 쪽의 것은 떼고 싣고, 코드와 스타일에 적혀 있으면 멈춘다(2026-12-15)', async () => {
+  const { candidateApp, build } = await createCandidate('outside-tokens');
+  const file = name => path.join(candidateApp, name), original = await fs.readFile(file('index.html'), 'utf8'), js = await fs.readFile(file('app.mjs'), 'utf8');
+  const share = url => fs.writeFile(file('index.html'), original.replace('<link rel="stylesheet"', `<meta property="og:image" content="${url}"><meta name="twitter:image" content='${url}'><link rel="stylesheet"`));
+  // 공유 그림을 누가 새로 올려도 공개.js가 이 첫 쪽을 고치지 않게 한다
+  await share('https://synk.im/assets/v13/og/path-app.jpg?v=6f5c4cbd03');
+  const html = await fs.readFile(path.join((await build('kept')).output, 'index.html'), 'utf8');
+  assert.equal(html.split('https://synk.im/assets/v13/og/path-app.jpg').length, 3);
+  assert.deepEqual([...html.matchAll(/([^"']+)\?v=/g)].map(([, name]) => name).sort(), ['./app.mjs', './styles.css'], '꼬리표는 이 묶음의 두 파일에만 남는다');
+  await share('https://synk.im/assets/v13/og/path-app.jpg?v=6f5c4cbd03&w=2');
+  await assert.rejects(build('odd-token'), /index\.html must not pin a synk\.im file with \?v=: https:\/\/synk\.im\/assets\/v13\/og\/path-app\.jpg/);
+  await fs.writeFile(file('index.html'), original);
+  for (const [code, url] of [["'https://synk.im/assets/v13/site.js?v=93a84e512b97'", 'https://synk.im/assets/v13/site.js'], [`'./${UI_IMAGES[0]}?v=1'`, './' + UI_IMAGES[0]], ["'//synk.im/assets/v13/site.js?v=1'".replace('assets/', 'a/'), '//synk.im/a/v13/site.js']]) {
+    await fs.writeFile(file('app.mjs'), js + `\nwindow.pinned = ${code};`);
+    await assert.rejects(build('pinned'), error => error.message === 'PATH app.mjs must not pin a synk.im file with ?v=: ' + url, code);
+  }
+  for (const [code, url] of [["'https://www.synk.im/a/v13/site.js?v=1'", 'https://www.synk.im/a/v13/site.js'], ["'https://synk.im:443/a.js?v=1'", 'https://synk.im:443/a.js'], ["'(https://synk.im/a.css?v=1)'", 'https://synk.im/a.css']]) {
+    await fs.writeFile(file('app.mjs'), js + `\nwindow.pinned = ${code};`);
+    await assert.rejects(build('pinned'), error => error.message === 'PATH app.mjs must not pin a synk.im file with ?v=: ' + url, code);
+  }
+  // 다른 곳의 주소에 괄호나 쉼표가 들어도 그 주소 전체로 가린다(5차 교차 검수 GC4)
+  // 앞에 다른 곳의 주소가 있어도 꼬리표가 붙은 뒤의 주소를 본다(6차 교차 검수 GA2). 스타일 파일의 url()은 묶음 안의 파일만 받으니 코드 속 스타일 글로 본다
+  for (const [style, url] of [[`url(https://cdn.example/a.png),url(./${UI_IMAGES[0]}?v=1)`, './' + UI_IMAGES[0]], ['url(https://cdn.example/a.png),url(https://synk.im/a/b.css?v=1)', 'https://synk.im/a/b.css'], ['url(//cdn.example/a(1).png),url(/a/b.css?v=1)', '/a/b.css'], [`https://cdn.example/a.png,./${UI_IMAGES[0]}?v=1`, './' + UI_IMAGES[0]]]) {
+    await fs.writeFile(file('app.mjs'), js + `\nwindow.bg = '${style}';`);
+    await assert.rejects(build('pinned-after-other'), error => error.message === 'PATH app.mjs must not pin a synk.im file with ?v=: ' + url, style);
+  }
+  await fs.writeFile(file('app.mjs'), js + "\nwindow.bg = 'url(https://cdn.example/a.png?v=1),url(https://example.org/b(2).png?v=2)';");
+  await build('other-sites-in-style');
+  await fs.writeFile(file('app.mjs'), js + "\nwindow.links = ['https://www.youtube.com/watch?v=abc-123', '//cdn.example/a.js?v=2', `./x?v=${window.key}`, 'a?b=v', 'https://example.org/guide(2026).pdf?v=2', 'https://example.org/a,b.pdf?v=3'];");
+  await fs.appendFile(file('styles.css'), '\n/* assets/v13/site.css?v=1 */');
+  await assert.rejects(build('pinned-style'), /styles\.css must not pin/);
+  await fs.writeFile(file('styles.css'), FIXTURE_CSS);
+  await build('other-sites');
+});
+
+test('올릴 바탕: 지을 때 본 공개 커밋을 명세에 적고, 주지 않으면 비운다(2026-12-15)', async () => {
+  const { build } = await createCandidate('built-on');
+  assert.equal(built.manifest.builtOn, null, '검수용 묶음은 어느 공개본 위인지 적지 않는다');
+  const commit = '0123456789abcdef0123456789abcdef01234567';
+  const result = await build('on-commit', undefined, { builtOn: commit });
+  assert.equal(JSON.parse(await fs.readFile(path.join(result.output, 'build-manifest.json'), 'utf8')).builtOn, commit);
+  for (const bad of ['', commit.slice(0, 8), 'main', commit + '0']) await assert.rejects(build('bad-commit', undefined, { builtOn: bad }), /full public commit/, bad);
+  // 지은 그대로면 공개 관문(tools/lib/묶음명세.cjs)이 받고, 명세를 손으로 고치면 막는다
+  const names = result.manifest.files.map(file => file.name).concat('build-manifest.json'), shipped = new Map();
+  for (const name of names) shipped.set('path/app/' + name, await fs.readFile(path.join(result.output, name)));
+  const gate = () => manifestGate.checkCandidate({ changed: new Map([...shipped.keys()].map(file => [file, { 경로: file, 종류: '새' }])), read: file => shipped.get(file) ?? null, previous: () => null, lastCommit: () => commit });
+  assert.deepEqual(gate(), []);
+  const { sourceFiles, ...edited } = JSON.parse(shipped.get('path/app/build-manifest.json'));
+  shipped.set('path/app/build-manifest.json', Buffer.from(JSON.stringify({ ...edited, sourceFiles: sourceFiles.slice(1) })));
+  assert.equal(gate().length, 1);
+});
+
+test('바로 짓기 명령은 검수용만 짓는다: 올릴 바탕은 잠금과 자료를 함께 보는 공개판짓기만 적는다(2026-12-15)', async () => {
+  const run = (...args) => new Promise(done => execFile(process.execPath, [path.join(ROOT, 'tools/prepare-path-app-public.mjs'), ...args], { windowsHide: true }, (error, _stdout, stderr) => done([error?.code ?? 0, stderr])));
+  for (const extra of [['--기준', '0123456789abcdef0123456789abcdef01234567'], ['--기준']]) {
+    const target = output(), [code, message] = await run(target, path.join(fixture, 'no-config.json'), ...extra);
+    assert.equal(code, 1);
+    assert.match(message, /Usage: node tools\/prepare-path-app-public\.mjs <new-workspace-\.tmp-output> <explicit-public-config\.json>$/m);
+    await assert.rejects(fs.access(target));
+  }
+});
+
+test('첫 쪽이 여는 회사 서버 주소는 그 묶음에 든 물어보기 모듈의 것이다(앞 판을 되살려 지어도 맞는다)', async () => {
+  const { candidateApp, build } = await createCandidate('workspace-origin');
+  const policy = async result => (await fs.readFile(path.join(result.output, 'index.html'), 'utf8')).match(/connect-src ([^;]+);/)[1];
+  const base = "'self' https://synthetic-auth.example https://synthetic-account.example";
+  assert.equal(await policy(await build('without')), base, '물어보기 모듈이 없는 판은 열지 않는다');
+  await fs.appendFile(path.join(candidateApp, 'app.mjs'), "\nimport { WORKSPACE_ORIGIN } from './ask-flow.mjs'; window.ask = WORKSPACE_ORIGIN;");
+  const flow = text => fs.writeFile(path.join(candidateApp, 'ask-flow.mjs'), text);
+  await flow("// 옛 판\r\nexport const WORKSPACE_ORIGIN = 'https://old-workspace.example';\r\n");
+  assert.equal(await policy(await build('old')), base + ' https://old-workspace.example');
+  for (const text of ["export const WORKSPACE_ORIGIN = ['https://', 'x.example'].join('');", "export const WORKSPACE_ORIGIN = 'http://old-workspace.example';"]) {
+    await flow(text);
+    await assert.rejects(build('unreadable'), /one https literal/, text);
+  }
+  // 주석에 남은 옛 선언은 고르지 않는다(5차 교차 검수 GC3)
+  await flow("/*\nexport const WORKSPACE_ORIGIN = 'https://commented-workspace.example';\n*/\nexport const WORKSPACE_ORIGIN = 'https://new-workspace.example';\n");
+  assert.equal(await policy(await build('commented')), base + ' https://new-workspace.example');
+  // 여러 줄 글 안에 선언처럼 적힌 줄이 있으면 어느 것이 실제 선언인지 가리지 못하니 멈춘다(6차 교차 검수 GA4, GA9)
+  for (const [name, real] of [['template', "['https://', 'new.example'].join('')"], ['template-and-literal', "'https://new-workspace.example'"]]) {
+    await flow("export const GUIDE = `\nexport const WORKSPACE_ORIGIN = \"https://old-workspace.example\";\n`;\nexport const WORKSPACE_ORIGIN = " + real + ";\n");
+    await assert.rejects(build(name), /one https literal/, name);
+  }
+});
+
+test('홈이 읽는 과정 자료(home-feed.json)를 앱과 같은 후보 자료로 지어 명세에 넣는다', async () => {
+  const { FEED_VERSION, homeFeed } = await import('../experiences/path-app/home-feed.mjs');
+  const { PROGRAMS, RULES } = await import('../experiences/path-app/study-data.mjs');
+  assert.deepEqual(JSON.parse(await fs.readFile(path.join(built.output, 'home-feed.json'), 'utf8')), { version: FEED_VERSION, oldest: null, same: false, programs: [] }, '고정 자료에는 과정이 없다');
+  const { candidateApp, build } = await createCandidate('home-feed');
+  const program = { ...structuredClone(PROGRAMS.find(p => p.id === 'jj-ug')), id: 'candidate-ug', checkedAt: '2027-01-12' };
+  delete program.applyRounds; delete program.afterApply;
+  const example = { ...structuredClone(PROGRAMS.find(p => p.example)), id: 'example-only' };
+  const rule = RULES.find(r => r.kind === 'finance' && r.visa === program.visa && r.region === program.region);
+  await fs.writeFile(path.join(candidateApp, 'study-data.mjs'), `export const PROGRAMS = [${rowLiteral(program)}, ${rowLiteral(example)}];\nexport const RULES = [${rowLiteral(rule)}];\n${selectPrograms}`);
+  const result = await build('feed');
+  const bytes = await fs.readFile(path.join(result.output, 'home-feed.json'));
+  assert.deepEqual(JSON.parse(bytes.toString('utf8')), JSON.parse(JSON.stringify(homeFeed([program]))), '예시 과정은 홈 자료에도 없다');
+  // 같은 함수로 지은 것끼리만 견주면 함수가 칸을 빠뜨려도 모른다. 홈이 꼭 받아야 하는 칸은 원자료와 바로 견준다(5차 교차 검수 GA4)
+  const [line] = JSON.parse(bytes.toString('utf8')).programs;
+  assert.deepEqual([line.id, line.korean, line.term, line.checkedAt, line.source.url], [program.id, program.requires.topik, { ko: program.term.ko, en: program.term.en }, '2027-01-12', program.source.url]);
+  assert.ok(program.requires.topik > 0 && Number.isInteger(line.fee) && line.fee > 0, '급수와 첫 학기 금액이 있는 과정으로 본다');
+  assert.equal(result.manifest.files.find(file => file.name === 'home-feed.json').sha256, sha(bytes));
+  // 되살린 원본에 이 모듈이 없어도 지어지고, 어느 판의 함수로 지었는지 명세에 남는다
+  assert.ok(result.manifest.sourceFiles.every(file => !file.file.endsWith('/home-feed.mjs')));
+  assert.deepEqual(result.manifest.builder.homeFeed, { file: 'experiences/path-app/home-feed.mjs', version: FEED_VERSION, sha256: sha(await fs.readFile(path.join(ROOT, 'experiences/path-app/home-feed.mjs'))) });
 });
 
 test('wrong callbacks, reused clients and secret configuration are refused before output', async () => {
@@ -159,7 +378,7 @@ test('public images: example programs ship no image, real programs ship only app
   const real = PROGRAMS.map(program => ({ ...program, example: false }));
   assert.deepEqual(publicImages(real), ['assets/univ-a.webp', 'assets/univ-b.webp', 'assets/univ-c.webp']);
   assert.deepEqual(publicImages([real[0], real[0]]), ['assets/univ-a.webp']);
-  assert.throws(() => publicImages([{ ...real[0], image: '../secret' }]), /Unapproved PATH image/);
+  assert.throws(() => publicImages([{ ...real[0], image: '../secret' }]), /Unapproved PATH image: \.\.\/secret \(.*따라가기 --실행/);
 });
 
 test('channel posts are checked before any public bundle is made', async () => {
@@ -207,8 +426,8 @@ async function createCandidate(name) {
   const candidateApp = path.join(root, 'experiences/path-app');
   await fs.cp(path.join(fixture, 'experiences'), path.join(root, 'experiences'), { recursive: true });
   await fs.cp(path.join(fixture, 'docs'), path.join(root, 'docs'), { recursive: true });
-  await fs.writeFile(path.join(candidateApp, 'app.mjs'), tableImports());
-  const build = (out, publicApp) => preparePathAppPublic({ root, config: config(), out: path.join(root, '.tmp', out), publicApp });
+  await fs.writeFile(path.join(candidateApp, 'app.mjs'), tableImports() + '\nwindow.scenes = ' + JSON.stringify(UI_IMAGES) + ';');
+  const build = (out, publicApp, more) => preparePathAppPublic({ root, config: config(), out: path.join(root, '.tmp', out), publicApp, ...more });
   return { root, candidateApp, build };
 }
 
@@ -335,7 +554,7 @@ test('공식 안내가 디스크에서 잠시 새 판으로 바뀌어도 이미 
   const { root, candidateApp, build } = await createCandidate('swapped-source');
   const { OFFICIAL_LINKS } = await import('../experiences/path-app/content.mjs');
   const rows = path.join(candidateApp, 'notice-rows.mjs');
-  await fs.writeFile(path.join(candidateApp, 'content.mjs'), "export { OFFICIAL_LINKS } from './notice-rows.mjs?v=1#published';");
+  await fs.writeFile(path.join(candidateApp, 'content.mjs'), "export { OFFICIAL_LINKS } from './notice-rows.mjs?part=1#published';");
   const source = checkedAt => `export const OFFICIAL_LINKS = [${rowLiteral({ ...OFFICIAL_LINKS[0], id: 'candidate-notice', checkedAt })}];`;
   await fs.writeFile(rows, source('2027-01-12'));
   const first = await build('published');

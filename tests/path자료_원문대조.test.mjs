@@ -385,3 +385,140 @@ test('확정 — 받기가 받은 새 날 환율을 MNT_RATE에 쓰고 새 프�
   assert.match(r3.환율.그대로, /HTTP 503/);
   assert.equal(fs.readFileSync(경로, 'utf8'), 뒤글);
 });
+
+test('잠금 보기 — 지금 잡힌 잠금의 이름과 남은 시간을 주고, 없거나 네 시간이 지났으면 null이다(2026-12-15)', async () => {
+  const { main, 잠금보기, 뿌리 } = await import('../tools/path자료/원문대조.mjs');
+  const 원래 = console.log; console.log = () => {};
+  try {
+    assert.equal(잠금보기(), null);
+    assert.equal(await main(['잠금', '잡기', '--이름', '겉 공개']), 0);
+    const 잡힘 = 잠금보기();
+    assert.equal(잡힘.이름, '겉 공개');
+    assert.ok(잡힘.남음 > 3.9 * 3600_000 && 잡힘.남음 <= 4 * 3600_000, String(잡힘.남음));
+    assert.equal(await main(['잠금', '잡기', '--이름', '1215-17']), 3, '자료 회차는 겉 공개가 쥔 동안 멈춘다');
+    assert.equal(잠금보기(Date.now() + 4 * 3600_000 + 1000), null);
+    assert.equal(await main(['잠금', '풀기', '--이름', '겉 공개']), 0);
+    assert.equal(잠금보기(), null);
+  } finally { console.log = 원래; fs.rmSync(path.join(뿌리(), '회차.lock'), { force: true }); }
+});
+
+test('잠금 풀기 — 늦게 깨어난 자료 회차가 이름 없이 풀어도 겉 공개가 쥔 잠금은 그대로다(2026-12-15)', async () => {
+  const { main, 잠금보기, 뿌리 } = await import('../tools/path자료/원문대조.mjs');
+  const 원래 = console.log; const 글 = []; console.log = (m) => { 글.push(String(m)); };
+  const 이름 = () => 잠금보기()?.이름 ?? null;
+  try {
+    assert.equal(await main(['잠금', '잡기', '--이름', '겉 공개']), 0);
+    assert.equal(await main(['잠금', '풀기']), 0, '회차의 마지막 단계라 오류로 끝내지 않는다');
+    assert.equal(이름(), '겉 공개');
+    assert.match(글.at(-1), /그대로 둠 · 겉 공개/);
+    assert.equal(await main(['잠금', '풀기', '--이름', '1215-17']), 3);
+    assert.equal(이름(), '겉 공개');
+    assert.equal(await main(['잠금', '풀기', '--이름', '겉 공개']), 0);
+    assert.equal(이름(), null);
+    // 자료 회차의 잠금은 지금 지시문 그대로 이름 없이 풀린다
+    for (const 회차 of ['1215-05', '1215-17']) {
+      assert.equal(await main(['잠금', '잡기', '--이름', 회차]), 0);
+      assert.equal(await main(['잠금', '풀기']), 0);
+      assert.equal(이름(), null);
+    }
+    assert.equal(await main(['잠금', '풀기']), 0, '없는 잠금을 풀어도 된다');
+    assert.match(글.at(-1), /잡힌 잠금이 없다/);
+    // 이름 없이 잡은 것도 이름 없이 푼다
+    assert.equal(await main(['잠금', '잡기']), 0);
+    assert.match(이름(), /^pid-\d+$/);
+    assert.equal(await main(['잠금', '풀기']), 0);
+    assert.equal(이름(), null);
+  } finally { console.log = 원래; fs.rmSync(path.join(뿌리(), '회차.lock'), { force: true }); }
+});
+
+test('잠금 풀기 — 멈췄던 앞 회차가 깨어나도 다른 작업본에서 도는 다음 회차의 잠금은 지우지 않고, 못 지웠으면 풀었다고 하지 않는다(2026-12-15)', async () => {
+  const { main, 잠금보기, 뿌리 } = await import('../tools/path자료/원문대조.mjs');
+  const 파일 = path.join(뿌리(), '회차.lock'), 때 = (전 = 0) => new Date(Date.now() - 전).toISOString(), 적기 = (잠금) => { fs.mkdirSync(뿌리(), { recursive: true }); fs.writeFileSync(파일, JSON.stringify(잠금)); };
+  const 원래 = { 글: console.log, 오류: console.error, 지우기: fs.rmSync, 읽기: fs.readFileSync }; const 글 = [];
+  console.log = (m) => { 글.push(String(m)); }; console.error = console.log;
+  try {
+    for (const 이름 of ['1215-17', 'pid-4321']) {
+      적기({ 이름, 때: 때(), 자리: 'd:/다른/작업본' });
+      assert.equal(await main(['잠금', '풀기']), 0);
+      assert.equal(잠금보기()?.이름, 이름, '내가 잡은 자리가 아니다');
+      assert.match(글.at(-1), new RegExp(`그대로 둠 · ${이름}`));
+      assert.equal(await main(['잠금', '풀기', '--이름', 이름]), 0, '이름을 대면 어디서든 푼다');
+      assert.equal(잠금보기(), null);
+    }
+    // 잡기는 이 작업본의 자리를 적는다. 그 자리만 다른 작업본으로 바꾸면 이름 없이 풀리지 않는다(4차 교차 검수 GA5)
+    assert.equal(await main(['잠금', '잡기', '--이름', '1215-17']), 0);
+    const 적힌 = JSON.parse(fs.readFileSync(파일, 'utf8'));
+    assert.equal(적힌.자리, 저장소.replaceAll('\\', '/').toLowerCase());
+    fs.writeFileSync(파일, JSON.stringify({ ...적힌, 자리: 'd:/다른/작업본' }));
+    assert.equal(await main(['잠금', '풀기']), 0);
+    assert.equal(잠금보기()?.이름, '1215-17', '다른 작업본이 잡은 잠금이다');
+    assert.equal(await main(['잠금', '풀기', '--이름', '1215-17']), 0);
+    assert.equal(잠금보기(), null);
+    // 자리를 적지 않던 도구가 잡은 회차 잠금은 이름만 본다
+    적기({ 이름: '1215-17', 때: 때() });
+    assert.equal(await main(['잠금', '풀기']), 0);
+    assert.equal(fs.existsSync(파일), false);
+    // 수명이 지난 잠금은 없는 것으로 읽는다. 그 순간 남이 새로 잡을 수 있으므로 풀기는 파일을 건드리지 않는다
+    적기({ 이름: '1215-05', 때: 때(4 * 3600_000 + 1000) });
+    for (const 덧 of [[], ['--이름', '1215-05']]) assert.equal(await main(['잠금', '풀기', ...덧]), 0);
+    assert.equal(fs.existsSync(파일), true);
+    // 다른 프로그램이 파일을 물고 있어 지우지 못한 때
+    적기({ 이름: '겉 공개', 때: 때() });
+    fs.rmSync = () => { throw Object.assign(new Error('EBUSY: resource busy'), { code: 'EBUSY' }); };
+    assert.equal(await main(['잠금', '풀기', '--이름', '겉 공개']), 1);
+    assert.match(글.at(-1), /지우지 못했다\(EBUSY/);
+    fs.rmSync = () => { throw Object.assign(new Error('ENOENT'), { code: 'ENOENT' }); };
+    assert.equal(await main(['잠금', '풀기', '--이름', '겉 공개']), 0, '그사이 이미 지워졌으면 풀린 것이다');
+    // 잠금 파일이 있는데 다른 프로그램이 물고 있어 읽지 못한 때: 없는 것으로 보고 풀렸다거나 잡았다고 하지 않는다(4차 교차 검수 GB11 · 카본 B4)
+    fs.rmSync = 원래.지우기;
+    적기({ 이름: '겉 공개', 때: 때() });
+    fs.readFileSync = (p, ...r) => { if (String(p) === 파일) throw Object.assign(new Error('EPERM: operation not permitted'), { code: 'EPERM' }); return 원래.읽기(p, ...r); };
+    assert.throws(() => 잠금보기(), /잠금 파일을 읽지 못했다\(EPERM\)/);
+    for (const 덧 of [['풀기'], ['풀기', '--이름', '겉 공개'], ['잡기', '--이름', '1215-17']]) {
+      assert.equal(await main(['잠금', ...덧]), 1, 덧.join(' '));
+      assert.match(글.at(-1), /잠금 파일을 읽지 못했다\(EPERM\)/);
+    }
+    fs.readFileSync = 원래.읽기;
+    assert.equal(잠금보기()?.이름, '겉 공개', '잠금은 그대로 남는다');
+  } finally { console.log = 원래.글; console.error = 원래.오류; fs.rmSync = 원래.지우기; fs.readFileSync = 원래.읽기; fs.rmSync(파일, { force: true }); }
+});
+
+test('잠금 잡기 — 이미 있으면 못 잡고, 수명이 지났거나 깨진 잠금은 치우고 잡으며, 둘이 한꺼번에 불러도 하나만 잡는다(2026-12-15)', async () => {
+  const { execFile } = await import('node:child_process');
+  const { main, 잠금보기, 낡은잠금치우기, 뿌리 } = await import('../tools/path자료/원문대조.mjs');
+  const 파일 = path.join(뿌리(), '회차.lock'), 원래 = console.log; console.log = () => {};
+  const 남은것 = () => fs.readdirSync(뿌리()).filter((x) => x.startsWith('회차.lock'));
+  try {
+    for (const 옛것 of ['', '{"이름":', JSON.stringify({ 이름: '1214-17', 때: new Date(Date.now() - 4 * 3600_000 - 1000).toISOString() })]) {
+      fs.writeFileSync(파일, 옛것);
+      assert.equal(잠금보기(), null);
+      assert.equal(await main(['잠금', '잡기', '--이름', '1215-05']), 0, 옛것);
+      assert.equal(잠금보기().이름, '1215-05');
+      assert.deepEqual(남은것(), ['회차.lock'], '쓰던 파일을 남기지 않는다');
+      assert.equal(await main(['잠금', '잡기', '--이름', '겉 공개']), 3);
+      낡은잠금치우기(파일); // 낡은 줄 알고 치우러 들어왔는데 그사이 남이 새로 잡은 때
+      assert.deepEqual([잠금보기().이름, 남은것()], ['1215-05', ['회차.lock']]);
+      assert.equal(await main(['잠금', '풀기', '--이름', '1215-05']), 0);
+    }
+    // 프로세스 여섯이 한꺼번에 잡는다. 낡은 잠금을 함께 본 때도 하나만 잡고, 먼저 잡은 것을 늦은 쪽이 치우지 않는다
+    const 도구 = path.resolve(import.meta.dirname, '../tools/path자료/원문대조.mjs'), 지난것 = JSON.stringify({ 이름: '1214-17', 때: new Date(Date.now() - 5 * 3600_000).toISOString() });
+    for (const 앞것 of [null, 지난것]) {
+      if (앞것) fs.writeFileSync(파일, 앞것);
+      const 코드들 = await Promise.all(Array.from({ length: 6 }, (_, i) => new Promise((끝) => {
+        execFile(process.execPath, [도구, '잠금', '잡기', '--이름', `겉 ${i}`], { env: process.env, windowsHide: true }, (e) => 끝(e ? e.code : 0));
+      })));
+      assert.deepEqual([...코드들].sort(), [0, 3, 3, 3, 3, 3]);
+      assert.equal(잠금보기().이름, `겉 ${코드들.indexOf(0)}`);
+      assert.deepEqual(남은것(), ['회차.lock']);
+      fs.rmSync(파일);
+    }
+    // 다른 쪽이 낡은 잠금을 치우는 중이면 기다렸다가 물러난다. 치우다 꺼진 프로세스가 남긴 문이면(1분) 열고 잡는다
+    const 문 = `${파일}.치우는중`;
+    fs.writeFileSync(파일, 지난것); fs.mkdirSync(문);
+    assert.equal(await main(['잠금', '잡기', '--이름', '겉 공개']), 3);
+    assert.deepEqual(남은것(), ['회차.lock', '회차.lock.치우는중'], '남이 치우는 중인 것은 건드리지 않는다');
+    const 전 = new Date(Date.now() - 61_000); fs.utimesSync(문, 전, 전);
+    assert.equal(await main(['잠금', '잡기', '--이름', '겉 공개']), 0);
+    assert.deepEqual([잠금보기().이름, 남은것()], ['겉 공개', ['회차.lock']]);
+  } finally { console.log = 원래; fs.rmSync(파일, { force: true }); fs.rmSync(`${파일}.치우는중`, { recursive: true, force: true }); }
+});

@@ -619,27 +619,82 @@ export async function 확정(o = {}, { 장부 = 장부읽기(), 받은 = 마지�
   return { 미리보기: false, ...요약 };
 }
 
+const 잠금파일 = () => path.join(뿌리(), '회차.lock');
+/** 이 도구가 든 작업본의 자리. 회차마다 작업본이 다르므로, 이름 없이 풀 때 내가 잡은 잠금인지 이것으로 가린다. */
+const 이자리 = 저장소.replaceAll('\\', '/').toLowerCase();
+/** 잠금 글 → { 이름, 때, 남음(ms), 자리 }. 깨졌거나 수명이 지났으면 null이다. */
+function 잠금풀이(글, 지금 = Date.now()) {
+  try {
+    const 있음 = JSON.parse(글), 남음 = 잠금수명 - (지금 - Date.parse(있음.때));
+    return 남음 > 0 ? { 이름: 있음.이름, 때: 있음.때, 남음, 자리: 있음.자리 } : null;
+  } catch { return null; }
+}
+/**
+ * 지금 잡힌 잠금. 없거나 수명이 지났으면 null이다. 겉 공개(공개판짓기.mjs --잠금)도 이것으로 본다.
+ * 파일이 있는데 읽지 못하면(다른 프로그램이 물고 있다) 던진다. 없는 것으로 보면 풀기가 「잡힌 잠금이 없다」로 끝나 잠금이 그대로 남는다(4차 교차 검수 GB11 · 카본 B4).
+ */
+export function 잠금보기(지금 = Date.now()) {
+  let 글;
+  try { 글 = fs.readFileSync(잠금파일(), 'utf8'); } catch (e) {
+    if (e.code === 'ENOENT') return null;
+    throw new Error(`잠금 파일을 읽지 못했다(${e.code || e.message}). 파일을 물고 있는 프로그램을 닫고 다시 한다: ${잠금파일()}`);
+  }
+  return 잠금풀이(글, 지금);
+}
+/**
+ * 수명이 지났거나 깨진 잠금을 치운다. 문(폴더)을 만든 하나만 들어와 다시 읽고 지우므로, 그사이 남이 새로 잡은 잠금은 건드리지 않는다.
+ * 읽지 못한 것은 깨진 것과 다르다(다른 프로그램이 잠깐 물고 있을 수 있다). 그때도 건드리지 않는다.
+ */
+export function 낡은잠금치우기(파일) {
+  const 문 = `${파일}.치우는중`;
+  try { fs.mkdirSync(문); } catch (e) {
+    if (!['EEXIST', 'EPERM', 'EACCES'].includes(e.code)) throw e;
+    try { if (Date.now() - fs.statSync(문).mtimeMs > 60_000) fs.rmdirSync(문); } catch { /* 방금 나갔다 */ } // 치우다 꺼진 프로세스가 남긴 문은 1분 뒤에 연다
+    return;
+  }
+  try {
+    if (!잠금풀이(fs.readFileSync(파일, 'utf8'))) { fs.rmSync(파일); console.log('버린 잠금 · 수명이 지났거나 읽을 수 없어 치웠다'); }
+  } catch { /* 이미 없거나 잠깐 읽지 못했다. 다음 차례에 다시 본다 */ } finally { try { fs.rmdirSync(문); } catch { /* 1분 뒤에 다른 쪽이 연다 */ } }
+}
+
 function 잠금(o) {
-  const 파일 = path.join(뿌리(), '회차.lock');
+  const 파일 = 잠금파일();
   fs.mkdirSync(뿌리(), { recursive: true });
   const 동작 = o._[1];
-  if (동작 === '풀기') { try { fs.rmSync(파일); } catch { /* 없음 */ } console.log('잠금 풂'); return 0; }
-  if (동작 !== '잡기') { console.error('잠금 잡기|풀기'); return 2; }
+  if (동작 !== '잡기' && 동작 !== '풀기') { console.error('잠금 잡기|풀기'); return 2; }
+  let 지금것;
+  try { 지금것 = 잠금보기(); } catch (e) { console.error(e.message); return 1; }
+  if (동작 === '풀기') {
+    if (!지금것) { console.log('잡힌 잠금이 없다'); return 0; }
+    // 이름을 주면 그 이름이 쥔 것만 푼다. 이름 없이 부르는 것은 자료 회차의 마지막 단계다. 늦게 깨어난 회차가 겉 공개나 다음 회차의 잠금을 지우지 않도록, 회차 이름(MMDD-05, MMDD-17)이나 이름 없이 잡은 것이면서 이 작업본에서 잡은 것만 푼다.
+    const 내것 = o.이름 ? 지금것.이름 === o.이름 : /^(?:\d{4}-(?:05|17)|pid-\d+)$/.test(지금것.이름) && (!지금것.자리 || 지금것.자리 === 이자리);
+    if (!내것) { console.log(`그대로 둠 · ${지금것.이름}이 ${서울(Date.parse(지금것.때))}부터 쥔 잠금이다. 내 잠금이 아니면 지우지 않는다`); return o.이름 ? 3 : 0; }
+    try { fs.rmSync(파일); } catch (e) { if (e.code !== 'ENOENT') { console.error(`잠금을 지우지 못했다(${e.message}). 파일을 물고 있는 프로그램을 닫고 다시 푼다: ${파일}`); return 1; } }
+    console.log('잠금 풂');
+    return 0;
+  }
+  // 다 적은 파일을 잠금 자리에 잇는다(link). 이미 있으면 되지 않으므로, 둘이 한꺼번에 불러도 하나만 잡고 반만 적힌 잠금이 보이지 않는다.
+  const 잡을이름 = o.이름 || `pid-${process.pid}`, 쓴것 = `${파일}.${process.pid}`;
+  fs.writeFileSync(쓴것, JSON.stringify({ 이름: 잡을이름, 때: new Date().toISOString(), 자리: 이자리 }));
   try {
-    const 있음 = JSON.parse(fs.readFileSync(파일, 'utf8'));
-    if (Date.now() - Date.parse(있음.때) < 잠금수명) { console.log(`막힘 · ${있음.이름}이 ${서울(Date.parse(있음.때))}부터 잡고 있다`); return 3; }
-    console.log(`버린 잠금 · ${있음.이름}(${서울(Date.parse(있음.때))})`);
-  } catch { /* 없음 */ }
-  fs.writeFileSync(파일, JSON.stringify({ 이름: o.이름 || `pid-${process.pid}`, 때: new Date().toISOString() }));
-  console.log(`잠금 잡음 · ${o.이름 || process.pid}`);
-  return 0;
+    for (let 차례 = 1; 차례 <= 5; 차례 += 1) {
+      if (차례 > 1) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 40 * 차례);
+      try { fs.linkSync(쓴것, 파일); console.log(`잠금 잡음 · ${잡을이름}`); return 0; } catch (e) { if (e.code !== 'EEXIST') throw e; }
+      let 있음;
+      try { 있음 = 잠금보기(); } catch (e) { console.error(e.message); return 1; }
+      if (있음) { console.log(`막힘 · ${있음.이름}이 ${서울(Date.parse(있음.때))}부터 잡고 있다`); return 3; }
+      낡은잠금치우기(파일);
+    }
+    console.log('막힘 · 다른 쪽이 먼저 잡았다');
+    return 3;
+  } finally { fs.rmSync(쓴것, { force: true }); }
 }
 
 const 도움글 = `사용: node tools/path자료/원문대조.mjs 받기 [--json] [--브라우저안함]
       node tools/path자료/원문대조.mjs 확정 [--같음] [--판단 <판단.json>] [--날짜 YYYY-MM-DD] [--실행]
       node tools/path자료/원문대조.mjs 찾기 <주소> <낱말…>
       node tools/path자료/원문대조.mjs 목록 [--json]
-      node tools/path자료/원문대조.mjs 잠금 잡기|풀기 [--이름 <회차>]`;
+      node tools/path자료/원문대조.mjs 잠금 잡기|풀기 [--이름 <회차>]   (풀기에 이름을 주면 그 이름이 쥔 것만, 주지 않으면 이 작업본의 회차가 쥔 것만 푼다)`;
 
 export async function main(argv) {
   const o = 인자(argv);

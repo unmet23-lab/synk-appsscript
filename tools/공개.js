@@ -32,9 +32,11 @@
  *      공개본 값으로 맞춘다(깨끗한 빌드의 토큰이 공개본과 달라서). 그대로 두는 것: 공개본 값에서 이미 바꿔 올린 토큰, 바뀌지 않은 파일의 토큰,
  *      .github/ 아래, 어느 파일도 부르지 않는 css·js·데이터 파일(지금 안 쓰는 옛 루트 app.js 등 — 알린다), 같은 이름의 파일이 여럿이라
  *      어느 것인지 모르는 참조(공개본 토큰 해시가 맞는 후보가 하나면 그것으로 본다 — 아니면 알린다).
+ *      명세째 올리는 묶음(path/app) 안 파일의 토큰은 그 명세를 함께 올릴 때만 바꾼다. 다른 공개가 갈면 명세와 어긋나므로 그대로 두고 알린다.
  *   4. 검사: 배포 점검과 같은 도구 이름 규칙(후보의 .github/site-check/check.mjs에서 읽음, 도구 사본과 목록이 다르면 알림) · 그림·영상의 생성 도구 표시(C2PA 등, --허용) ·
  *      더한 줄의 AI 이름(영문·한글, --허용) · 더한 줄의 이 PC·작업 자리 경로(synk-vendor·Documents/ 등, --허용) ·
  *      저장 용량(GitHub 한도 100MiB, 경고 50MiB) · 공개 경로(밑줄 폴더·제작 자료·Jekyll 머리말) ·
+ *      묶음 명세(2026-12-15, tools/lib/묶음명세.cjs): path/app을 바꾸는 공개는 올린 뒤의 파일이 build-manifest.json과 같고, 그 묶음이 지금 공개본 위에서 지은 것이어야 한다 ·
  *      import 이름 엇갈림(공개 주소 캐시 10분, tools/lib/import엇갈림.js): 바뀌는 .js·.mjs와 그 모듈을 부르는 공개본 모듈의 정적
  *      import·export를 견줘 ① 새 판 → 바뀐 모듈의 옛 판에 없는 이름 ② 바뀐 모듈의 옛 판 → 새 판에서 없어진 이름 ③ 새 판끼리 안 맞음을
  *      센다. ③은 걸림(부르는 쪽 --허용 · 아무 파일도 부르지 않는 옛 모듈이면 알림), ①·②는 「두 번에 나눠 올리기」를 보이고
@@ -595,7 +597,7 @@ function importmap해시맞춤(이전, 이후) {
   return require('./lib/importmap-csp.cjs').맞춤(이전, 이후, 멈춤);
 }
 
-function 토큰고치기({ 훑을, 원래, 공개, 처음바뀜, 지움, 있나, 꼬리들, 호스트들, 정한값, 부르는가 = () => true, 받아두기 = () => {} }) {
+function 토큰고치기({ 훑을, 원래, 공개, 처음바뀜, 지움, 있나, 꼬리들, 호스트들, 정한값, 부르는가 = () => true, 받아두기 = () => {}, 건드리지않음 = () => false }) {
   let 바뀐 = new Map(처음바뀜); // 경로 → 새 버퍼(내용이 바뀐 대상)
   const 공개토큰 = new Map();
   const 공개토큰들 = (p) => {
@@ -605,7 +607,7 @@ function 토큰고치기({ 훑을, 원래, 공개, 처음바뀜, 지움, 있나,
   let 결과 = new Map();
   for (let 돌기 = 1; ; 돌기++) {
     const 이번 = new Map();
-    const 지운참조 = [], 안부름 = [], 모호 = [];
+    const 지운참조 = [], 안부름 = [], 모호 = [], 묶음안 = [];
     for (const F of 훑을) {
       const 처음 = 원래(F);
       if (!처음 || 이진인가(처음)) continue;
@@ -649,6 +651,8 @@ function 토큰고치기({ 훑을, 원래, 공개, 처음바뀜, 지움, 있나,
         고침.push({ 시작, 끝: m.index + m[0].length, 후, 기록: { 참조: 주소, 대상: 풀림.경로, 전, 후, ...(풀림.꼬리 ? { 꼬리: true } : {}) } });
       }
       if (!고침.length) continue;
+      // 명세째 올리는 묶음의 파일은 그 명세와 함께 올릴 때만 바뀐다. 남의 공개 때문에 꼬리표를 갈면 명세와 어긋나 다음 자료 회차가 선다(4차 교차 검수 GA1). 갈지 않고 알린다.
+      if (건드리지않음(F)) { 묶음안.push({ 파일: F, 대상: [...new Set(고침.map((g) => g.기록.대상))] }); continue; }
       let 새글 = '', p = 0;
       for (const g of 고침) { 새글 += 글.slice(p, g.시작) + g.후; p = g.끝; }
       새글 += 글.slice(p);
@@ -660,7 +664,7 @@ function 토큰고치기({ 훑을, 원래, 공개, 처음바뀜, 지움, 있나,
     for (const [F, v] of 이번) 다음.set(F, v.버퍼);
     const 같음 = 다음.size === 바뀐.size && [...다음].every(([k, v]) => 바뀐.has(k) && 바뀐.get(k).equals(v));
     결과 = 이번;
-    Object.assign(결과, { 지운참조, 안부름, 모호 });
+    Object.assign(결과, { 지운참조, 안부름, 모호, 묶음안 });
     if (같음) return 결과;
     if (돌기 >= 12) throw new 멈춤('?v= 참조가 서로를 부르며 끝나지 않는다 — --토큰안함으로 끄고 손으로 고친다');
     바뀐 = 다음;
@@ -1138,7 +1142,11 @@ function 후보토큰계획(차이) {
     const 처음바뀜 = new Map([...항목.values()].filter((x) => x.후).map((x) => [x.경로, x.버퍼]));
     const 지움 = new Set([...항목.values()].filter((x) => !x.후).map((x) => x.경로));
     const 받아두기 = (경로들) => 블롭읽기(git, 저장, 경로들.map((p) => 공개트리.get(p)).filter(Boolean).map((v) => v.oid));
-    const 고침 = 토큰고치기({ 훑을, 원래: 지금판, 공개: 공개판, 처음바뀜, 지움, 있나, 꼬리들, 호스트들, 정한값: 옵션.토큰, 부르는가, 받아두기 });
+    // 명세째 올리는 묶음 안 파일의 꼬리표는 그 명세를 함께 올릴 때만 간다(4차 교차 검수 GA1). 묶음 공개는 첫 쪽을 공개본의 꼬리표로 되돌린 뒤 여기서 새 꼬리표를 받는다.
+    // 공개본에 명세가 없는 폴더(명세가 없던 때의 앱)는 명세째 올리는 묶음이 아니니 꼬리표를 여느 때처럼 간다(5차 교차 검수 카본 C2).
+    const { 명세자리 } = require('./lib/묶음명세.cjs');
+    const 명세없이 = (F) => { const 자리 = 명세자리(F); return Boolean(자리) && 공개트리.has(자리) && !항목.has(자리); };
+    const 고침 = 토큰고치기({ 훑을, 원래: 지금판, 공개: 공개판, 처음바뀜, 지움, 있나, 꼬리들, 호스트들, 정한값: 옵션.토큰, 부르는가, 받아두기, 건드리지않음: 명세없이 });
     for (const [F, v] of 고침) {
       const oid = 블롭id(v.버퍼);
       토큰기록.push({ 경로: F, 바꿈: v.바꿈 });
@@ -1151,6 +1159,7 @@ function 후보토큰계획(차이) {
       }
     }
     for (const r of 고침.지운참조 || []) 알림.push({ 경로: r.파일, 검사: '?v=', 이유: `지우는 파일을 부른다: ${r.참조}` });
+    for (const r of 고침.묶음안 || []) 알림.push({ 경로: r.파일, 검사: '?v=', 이유: `명세째 올리는 묶음의 파일이라 꼬리표를 갈지 않았다. 바뀐 ${r.대상.slice(0, 3).join(', ')}${r.대상.length > 3 ? ' …' : ''}을 옛 꼬리표로 계속 부른다(묶음을 다시 지어 올릴 때 맞춰진다)` });
     const 안부름별 = new Map();
     for (const r of 고침.안부름 || []) { if (!안부름별.has(r.파일)) 안부름별.set(r.파일, new Set()); 안부름별.get(r.파일).add(r.대상); }
     for (const [파일, 대상들] of 안부름별) {
@@ -1192,6 +1201,8 @@ function 후보검사(계획) {
   걸림.push(...검사.걸림);
   const 방문범위 = require('./lib/사이트방문범위.js');
   걸림.push(...방문범위.checkCandidate({ changed: 항목, read: 지금판, previous: 공개판 }));
+  const 묶음명세 = require('./lib/묶음명세.cjs');
+  걸림.push(...묶음명세.checkCandidate({ changed: 항목, read: 지금판, previous: 공개판, lastCommit: (폴더) => git.글(['log', '-1', '--format=%H', 위, '--', 폴더]) }));
   알림.push(...검사.알림);
 
   // 8) import 이름 엇갈림(공개 주소 캐시 10분) — 바뀌는 .js·.mjs가 있을 때만
@@ -1869,7 +1880,7 @@ function 결과요약(후보) {
 
 // 판정기 허용 줄 「Gated synk.im publish」의 앞머리 git diff는 이 파일만 본다. 이 파일이 믿는 검수 · 점검 모듈도 올라간 판이어야
 // 어느 세션의 미커밋 · 안 올린 고침이 관문을 타고 나가지 않는다(2026-11-09). 잣대는 앞머리와 같다(origin/master와 같은가).
-const 관문모듈 = ['tools/검수묶음.mjs', 'tools/lib/검수증명.mjs', 'tools/lib/검수생성물.mjs', 'tools/lib/검수캡처.mjs', 'tools/lib/공개전점검.js', 'tools/lib/사이트방문범위.js', 'tools/lib/크롬조종.js', 'tools/접근성검사.js',
+const 관문모듈 = ['tools/검수묶음.mjs', 'tools/lib/검수증명.mjs', 'tools/lib/검수생성물.mjs', 'tools/lib/검수캡처.mjs', 'tools/lib/공개전점검.js', 'tools/lib/사이트방문범위.js', 'tools/lib/묶음명세.cjs', 'tools/lib/크롬조종.js', 'tools/접근성검사.js',
   'tools/lib/import엇갈림.js', 'tools/lib/importmap-csp.cjs', 'tools/lib/올림장부.cjs', 'tools/lib/GPT검수모델.js', 'tools/lib/거둔말.json', 'tools/lib/PC백엔드후보.mjs',
   // 공개 전 점검의 동시성 · 원격 일꾼 서버 크롬(2026-12-09) — 점검 판정이 이 모듈들을 거친다
   'tools/lib/ego차례.js', 'tools/lib/OS잠금.js', 'tools/lib/공개전점검원격.js', 'tools/일꾼서버.js'];

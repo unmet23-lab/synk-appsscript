@@ -246,3 +246,36 @@ test('히어로 실사 그림(UI_IMAGES 9종)만 image/webp로 주고, 대학 �
   }
   assert.equal((await request('/assets/jelly-study.webp')).status, 404, 'the retired jelly sticker is no longer routed');
 });
+
+test('the preview serves the same study feed that the public bundle ships for the study-abroad page', async () => {
+  const { homeFeed } = await import('./home-feed.mjs');
+  const { PROGRAMS, programsFor } = await import('./study-data.mjs');
+  const get = await request('/home-feed.json');
+  assert.equal(get.status, 200);
+  assert.equal(get.headers['content-type'], 'application/json; charset=utf-8');
+  const feed = JSON.parse(get.body.toString('utf8'));
+  assert.deepEqual(feed, JSON.parse(JSON.stringify(homeFeed(programsFor(PROGRAMS, true)))));
+  assert.ok(feed.programs.length && feed.programs.every(program => !PROGRAMS.find(p => p.id === program.id).example), 'example programs stay out');
+  assert.equal((await request('/home-feed.mjs')).status, 404, 'the module itself is not routed');
+  // 다 지은 묶음 폴더를 주면 앱과 홈 자료가 같은 묶음의 것이다(이 저장소의 과정 자료와 달라도)
+  const candidate = '{"version":1,"oldest":"2027-01-12","same":true,"programs":[{"id":"candidate-ug"}]}\n';
+  await writeFile(path.join(root, 'home-feed.json'), candidate);
+  try {
+    const result = await request('/home-feed.json');
+    assert.deepEqual([result.status, result.headers['content-type'], result.body.toString('utf8')], [200, 'application/json; charset=utf-8', candidate]);
+  } finally { await rm(path.join(root, 'home-feed.json')); }
+  // 다 지은 묶음(명세가 있는 폴더)에 홈 자료가 없거나 읽지 못하면 작업본의 자료로 메우지 않는다(4차 교차 검수 GA2)
+  await writeFile(path.join(root, 'build-manifest.json'), '{"version":1}\n');
+  try {
+    assert.equal((await request('/home-feed.json')).status, 404, '빠진 파일이 드러난다');
+    await mkdir(path.join(root, 'home-feed.json'));
+    assert.equal((await request('/home-feed.json')).status, 500, '읽지 못하면 오류다');
+  } finally { await rm(path.join(root, 'home-feed.json'), { recursive: true, force: true }); await rm(path.join(root, 'build-manifest.json'), { force: true }); }
+  // 명세를 읽지 못해 다 지은 묶음인지 모를 때도 작업본 자료로 메우지 않는다(5차 교차 검수 GA2)
+  await mkdir(path.join(root, 'build-manifest.json'));
+  try {
+    const result = await request('/home-feed.json');
+    assert.deepEqual([result.status, result.body.toString('utf8')], [500, 'The study feed could not be read\n']);
+  } finally { await rm(path.join(root, 'build-manifest.json'), { recursive: true, force: true }); }
+  assert.equal((await request('/home-feed.json')).status, 200, '명세가 없는 앱 폴더면 다시 작업본 자료로 짓는다');
+});

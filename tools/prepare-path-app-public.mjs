@@ -1,4 +1,5 @@
 import fs from 'node:fs/promises';
+import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { createHash } from 'node:crypto';
 import { createRequire } from 'node:module';
@@ -15,6 +16,8 @@ import { OFFICIAL_LINKS } from '../experiences/path-app/content.mjs';
 import { 글에서읽기, 공개본글 } from './path유학자료만료.mjs';
 import { 항목목록 } from './path자료/원문대조.mjs';
 import { WORKSPACE_ORIGIN } from '../experiences/path-app/ask-flow.mjs';
+import { FEED_VERSION, homeFeed } from '../experiences/path-app/home-feed.mjs';
+import 묶음명세 from './lib/묶음명세.cjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const APP = 'experiences/path-app';
@@ -34,7 +37,8 @@ const FONTS = Object.freeze({
 });
 /** 앱 히어로와 실사 체험 무대 전용 승인 실사 그림(2026-12-08 시안 A 시네마 스테이지 + 7일터 확장). 대학 과정 그림(publicImages)과 따로 둔다.
  *  출처: hotel-vr ← path-vr-expo, trade-vr ← path-trade-vr, medical-vr ← path-medical-vr, kbeauty-vr ← path-kbeauty-vr, cafe-vr ← path-cafe-vr, startup-vr ← path-startup-vr, airport-vr ← path-airport-vr, interview-study ← path-vr, campus-hero ← 승인 캠퍼스 그림.
- *  서버와 공개 묶음이 이 목록 하나를 함께 읽는다. */
+ *  서버와 공개 묶음이 이 목록 하나를 함께 읽는다. 목록에 있는 그림은 모두 싣고, 여기에 없는 그림은 부를 수 없다(checkAssetCalls).
+ *  공개본이나 되돌릴 앞 판이 아직 부르는 그림은 목록에서 지우지 않는다. 새 겉에서 빼는 것은 공개판짓기.mjs의 --빼기로 한다. */
 export const UI_IMAGES = Object.freeze([
   'assets/airport-vr.webp',
   'assets/cafe-vr.webp',
@@ -46,14 +50,115 @@ export const UI_IMAGES = Object.freeze([
   'assets/startup-vr.webp',
   'assets/trade-vr.webp',
 ]);
+/** 자료가 과정 그림으로 이름을 댈 수 있는 파일 전부. 공개본이나 되돌릴 앞 판의 자료가 아직 부르는 이름은 승인 목록에서 지우지 않는다. 지우면 그 자료를 되살려 짓지 못한다. */
+export const COURSE_IMAGES = Object.freeze(IMAGE_IDS.map(id => 'assets/' + id + '.webp'));
 /** 공개판에 싣는 과정이 쓰는 그림만 싣는다. 그림 이름은 자료의 승인 목록(IMAGE_IDS)에 있어야 한다. 예시 과정은 공개판에 없으므로 그 그림도 싣지 않는다. */
 export function publicImages(programs = PROGRAMS) {
   const ids = [...new Set(programsFor(programs, true).map(program => program.image).filter(image => image !== null))].sort();
-  for (const id of ids) if (!IMAGE_IDS.includes(id)) throw Error('Unapproved PATH image: ' + id);
+  for (const id of ids) if (!IMAGE_IDS.includes(id)) throw Error(`Unapproved PATH image: ${id} (이 작업본의 승인 목록 IMAGE_IDS에 없다. 작업본이 공개본의 자료보다 옛것이면 node tools/바로올리기.js 따라가기 --실행으로 맞춘 뒤 짓는다)`);
   return ids.map(id => 'assets/' + id + '.webp');
+}
+/** 앱 묶음에 싣지 않고 synk.im 전체가 함께 쓰는 것을 부르는 파일. */
+const SITE_FILES = Object.freeze(['/assets/brand/favicon.svg']);
+// 과정 그림을 부르는 한 자리(study-ui.mjs의 programImage). 이름은 자료의 승인 목록(IMAGE_IDS)에서만 오고, 그 파일은 publicImages가 싣는다. esc와 p 뒤의 숫자는 묶으며 이름이 겹칠 때 붙는다.
+const PROGRAM_IMAGE = /^assets\/\$\{esc\d*\(p\d*\.image\)\}\.webp["'`]/;
+/**
+ * 코드, 스타일, 첫 쪽에 적힌 「assets/…」가 모두 이 묶음에 실린 파일인지 본다. 아는 꼴이 아니면 모두 멈춘다.
+ * 부르는 꼴은 넷만 받는다: 실린 파일의 이름 그대로(뒤에 ?나 #이 붙어도 된다), 과정 그림 한 자리, 사이트 공용 파일, 다른 주소의 뒷부분.
+ * 주석은 떼고 보고, 문장 속의 낱말(proof of income/assets)은 부르는 것으로 세지 않는다.
+ * 글에서 보는 검사라 「assets/」라고 쓰지 않고 이어 붙인 이름까지는 못 본다. 그래서 싣는 파일은 이 검사가 아니라 승인 목록이 정하고,
+ * 화면이 실제로 부르는 것은 공개 전 브라우저 시험(요청 오류 0)이 본다.
+ */
+export function checkAssetCalls(files) {
+  const own = [...files.keys()].filter(name => name.startsWith('assets/'));
+  // 이름이 거기서 끝나야 같은 파일이다(assets/a.webp와 assets/a.webp.png, assets/a.webp@2x.webp). 이름 뒤에는 주소나 글이 끝나는 글자만 올 수 있다.
+  // 쉼표와 &는 따옴표 안에서 이름의 일부다. ./assets/a.webp&v=1은 묶음에 없는 다른 파일을 부른다(4차 교차 검수 GB7).
+  // 따옴표 안에서는 그 따옴표가 닫힐 때까지가 주소다. 빈칸이나 )도 이름의 일부라(./assets/a.webp (1).webp) 받는 꼬리는 ?와 #으로 시작하는 것과
+  // 주소를 읽을 때 떼어지는 끝의 빈칸뿐이다(5차 교차 검수 GC1). 크기 표시(1080w, 2x)와 다음 후보는 srcset의 값 안에서만 받는다.
+  // 다른 곳의 './a.webp 2x'는 묶음에 없는 「a.webp 2x」를 부른다(6차 교차 검수 GA8). 크기 표시 뒤의 빈칸도 받는다(6차 교차 검수 GA3).
+  // 따옴표 밖(url(...)이나 srcset의 둘째 후보)에서는 주소가 끝나는 글자에서 끝난다.
+  const tail = (rest, quote, sizes) => {
+    if (!quote) return /^(?:$|["'`)\s?#<>]|\\["'`])/.test(rest.slice(0, 2));
+    const end = rest.indexOf(quote), inside = (end < 0 ? rest : rest.slice(0, end)).replace(/\\$/, '');
+    return /^(?:[?#][\s\S]*|\s*)$/.test(inside) || sizes && /^(?:\s+\d+(?:\.\d+)?[wx])?\s*(?:,[\s\S]*)?$/.test(inside);
+  };
+  // srcset의 값인가: 여는 따옴표 바로 앞이 srcset=(imagesrcset=), srcset:, setAttribute('srcset', 이다. data-srcset 같은 다른 이름은 아니다.
+  // esbuild는 글을 다시 적으며 안쪽 따옴표를 \"로 적으니, 따옴표 앞의 역슬래시는 건너뛴다.
+  const srcsetAt = (text, at) => /(?:^|[^\w-])(?:image)?srcset\s*[=:]\s*$|setAttribute\(\s*\\?["'`](?:image)?srcset\\?["'`]\s*,\s*$/i.test(text.slice(Math.max(0, at - 60), at).replace(/\\$/, ''));
+  const exact = (text, names, quote = null, sizes = false) => names.find(name => text.startsWith(name) && tail(text.slice(name.length), quote, sizes));
+  const read = name => Buffer.from(files.get(name)).toString('utf8');
+  const pages = [builder().transformSync(read('app.mjs'), { loader: 'js', charset: 'utf8', legalComments: 'none', minifyWhitespace: true, logLevel: 'silent' }).code,
+    // 주석 속의 옛 이름은 부르는 것이 아니다. 글(content:'/*')에 든 별표는 주석이 아니다.
+    read('styles.css').replace(/("(?:\\[\s\S]|[^"\\])*"|'(?:\\[\s\S]|[^'\\])*')|\/\*[\s\S]*?\*\//g, (all, text) => text ?? ' '),
+    read('index.html').replace(/<!--[\s\S]*?-->/g, ' ')];
+  let programImages = 0;
+  // 「assets/」와, 폴더 이름만 따로 적은 글('./assets')을 찾는다. 낱말 속의 것(sub-assets/)은 세지 않는다.
+  for (const text of pages) for (const { index } of text.matchAll(/(?<![\w-])[Aa]ssets\/|(?<=["'`][./]*)assets(?=["'`])/g)) {
+    const call = text.slice(index, index + 300), before = text.slice(Math.max(0, index - 300), index).match(/[^\s"'`(),;<>=]*$/)[0];
+    const start = index - before.length, quote = /["'`]/.test(text[start - 1] || '') ? text[start - 1] : null;
+    const sizes = Boolean(quote) && srcsetAt(text, start - 1);
+    if (['', './', PATH_PUBLIC_URL].includes(before)) {
+      if (exact(call, own, quote, sizes) || PROGRAM_IMAGE.test(call) && (programImages += 1) === 1) continue;
+    } else if (before === '/') {
+      if (exact('/' + call, SITE_FILES, quote, sizes)) continue;
+    } else if (/^(?:https?:)?\/\//i.test(before) && elsewhere(before + call.match(/^[^\s"'`()<>\\]*/)[0], own)) continue;
+    const word = before + call.match(/^[^\s"'`(),;<>]*/)[0];
+    // 문장 속의 낱말: 빈칸 뒤에 오거나 대문자로 시작하고, 파일 이름 꼴도 이름을 이어 붙이는 앞머리 꼴도 아니다.
+    if ((/\s/.test(text[start - 1] || '') || /^[A-Z]/.test(word)) && !/\$\{|\.[a-z0-9]{2,5}(?:[?#]|$)|[/_-]$/i.test(word)
+      && !/^["'`]\s*(?:\+|\.concat\b)/.test(text.slice(start + word.length, start + word.length + 20))) continue;
+    throw Error('PATH calls a file that is not in this bundle: ' + word + ' (a sentence must not begin with this word)');
+  }
+}
+/** 우리 사이트(synk.im, www.synk.im)의 주소인가. 풀 수 없는 주소는 우리 것으로 보고 따진다. */
+const ourSite = address => { try { return /^(?:www\.)?synk\.im$/i.test(new URL(address, 'https://synk.im/').hostname); } catch { return true; } };
+/**
+ * 다른 주소의 뒷부분으로 받는가. 다른 곳의 주소는 받는다. 우리 사이트의 주소는 https://synk.im/으로 시작하는 바른 꼴(포트, ./, 대문자 없이)이어야 하고,
+ * 이 묶음 자리(/path/app/)면 실린 파일 이름 그대로여야 한다. 꼴을 풀어 보지 않으면 synk.im:443이나 /path/./app/이 다른 곳처럼 지나간다(5차 교차 검수 GC2).
+ */
+function elsewhere(address, own) {
+  if (!ourSite(address)) return true;
+  try {
+    const url = new URL(address);
+    if (url.origin !== 'https://synk.im' || decodeURI(address.split(/[?#]/)[0]) !== decodeURI(url.origin + url.pathname)) return false;
+    return !url.pathname.startsWith('/path/app/') || own.includes(decodeURIComponent(url.pathname.slice('/path/app/'.length)));
+  } catch { return false; }
+}
+/**
+ * ?v= 꼬리표 바로 앞의 주소. 넓게 잡은 글을 뒤에서부터 읽어, 닫히지 않은 여는 괄호나 다음 주소가 이어지는 쉼표 뒤부터를 주소로 본다.
+ * 주소 안에서 짝이 맞는 괄호(guide(2026).pdf)와 주소 꼴이 아닌 것이 뒤따르는 쉼표(a,b.pdf)는 주소의 일부다.
+ * 앞에 다른 곳의 주소가 있어도(url(https://cdn.example/a.png),url(./assets/a.webp?v=1)) 꼬리표가 붙은 뒤의 주소를 본다(6차 교차 검수 GA2).
+ */
+export function tokenUrl(run) {
+  let depth = 0;
+  for (let i = run.length - 1; i >= 0; i -= 1) {
+    if (run[i] === ')') depth += 1;
+    else if (run[i] === '(') { if (depth === 0) return run.slice(i + 1); depth -= 1; }
+    else if (run[i] === ',' && depth === 0 && /^(?:\.{0,2}\/|assets\/|https?:\/\/)/i.test(run.slice(i + 1))) return run.slice(i + 1);
+  }
+  return run;
+}
+/**
+ * 우리 사이트의 파일을 ?v= 꼬리표로 부르는 것은 첫 쪽이 이 묶음의 app.mjs와 styles.css를 부를 때뿐이다. 누가 다른 파일을 새로 올리면 공개.js가
+ * 그 파일을 부르는 꼬리표를 모두 갈아 끼우므로, 여기에 하나라도 적혀 있으면 명세를 새로 적지 않은 채 이 묶음이 바뀐다.
+ */
+function checkNoTokens(files) {
+  // 꼬리표 앞의 주소에는 괄호나 쉼표가 들 수 있다(https://example.org/guide(2026).pdf?v=2). 넓게 잡은 뒤 꼬리표 바로 앞의 주소만 떼어(tokenUrl)
+  // 주소를 풀어 우리 사이트 것인지 가린다(5차 교차 검수 GC4, 6차 GA2).
+  for (const name of PATH_OUTPUT_FILES) for (const [, run] of Buffer.from(files.get(name)).toString('utf8').matchAll(/([^\s"'`<>?#={}[\]\\;|]+)\?v=[\w.-]+/g)) {
+    const url = tokenUrl(run);
+    if (/^(?:https?:)?\/\//i.test(url) && !ourSite(url)) continue;
+    if (name === 'index.html' && ['./app.mjs', './styles.css'].includes(url)) continue;
+    throw Error(`PATH ${name} must not pin a synk.im file with ?v=: ${url}`);
+  }
 }
 const sha = bytes => createHash('sha256').update(bytes).digest('hex');
 const slash = value => value.replaceAll('\\', '/');
+// 글 파일은 줄 끝을 LF 하나로 싣는다. 작업본마다 줄 끝이 달라도 실리는 파일(명세의 files)은 같고, 줄 끝 때문에 공개본과 어긋나지 않는다(공개.js는 줄 끝만 다른 파일을 올리지 않는다).
+// 명세의 원본 목록(sourceFiles)과 도구 해시(builder)는 그 작업본이 읽은 바이트 그대로라 줄 끝에 따라 다르다. 다음 회차가 보관과 git 기록에서 그 바이트를 되살리는 데 쓴다(5차 교차 검수 카본 C1).
+const lfText = bytes => bytes.toString('utf8').replace(/\r\n/g, '\n');
+// 이 도구와 홈 자료 함수의 해시는 불러온 때에 잡는다. 짓는 동안 작업본이 바뀌어도 명세에는 실제로 돌린 판이 남는다.
+// 공개판짓기는 이 값으로 같은 프로세스에서 먼저 불러온 판인지 본다(6차 교차 검수 GA6).
+export const LOADED = Object.freeze({ tool: sha(readFileSync(fileURLToPath(import.meta.url))), homeFeed: sha(readFileSync(path.join(ROOT, APP, 'home-feed.mjs'))) });
 let esbuild;
 function builder() {
   if (!esbuild) { const require = createRequire(import.meta.url); esbuild = require(require.resolve('esbuild', { paths: [path.join(ROOT, 'experiences/synk-account')] })); }
@@ -196,10 +301,11 @@ export function validatePathConfig(raw, { targetUrl = PATH_PUBLIC_URL, local = f
     authorizationClients: [{ product: 'platform', clientId: client.clientId, redirectUris: [targetUrl] }] };
 }
 
+/** workspace: 회사 서버 주소(그 묶음의 화면이 부르는 것). true면 이 저장소의 ask-flow.mjs가 적은 주소고, false면 열지 않는다. */
 export function pathContentSecurityPolicy(config, { workspace = true } = {}) {
   // Workspace(회사 서버)는 「사람에게 연결」 · 「내 상담」의 학생 경로다(AI상담_설계.md 「구조와 보안」). 계정이 있는 판에만 연다.
   // 물어보기 모듈이 묶음에 들지 않은 판(tools/path자료/공개판짓기.mjs로 지은 자료 회차)은 Workspace를 열지 않는다(2026-11-28).
-  const connections = config ? `'self' ${[...new Set([new URL(config.supabaseUrl).origin, new URL(config.accountApiUrl).origin, ...(workspace ? [new URL(WORKSPACE_ORIGIN).origin] : [])])].join(' ')}` : "'none'";
+  const connections = config ? `'self' ${[...new Set([new URL(config.supabaseUrl).origin, new URL(config.accountApiUrl).origin, ...(workspace ? [new URL(workspace === true ? WORKSPACE_ORIGIN : workspace).origin] : [])])].join(' ')}` : "'none'";
   return `default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src ${connections}; object-src 'none'; frame-src 'none'; base-uri 'none'; form-action 'none'`;
 }
 
@@ -223,7 +329,7 @@ export async function bundlePathApp({ root = ROOT, appRoot = path.join(root, APP
         const appName = path.relative(application, args.path), accountName = path.relative(path.join(workspace, ACCOUNT), args.path);
         const ownModule = /^[a-z][a-z0-9_-]*\.mjs$/i.test(appName) && !/^(?:server|.*\.test)\.mjs$/i.test(appName);
         if (!ownModule && !ACCOUNT_MODULES.has(accountName)) throw Error('Module outside the PATH source allowlist: ' + slash(path.relative(workspace, args.path)));
-        const contents = (await readCanonical(args.path, workspace, sources)).toString('utf8');
+        const contents = lfText(await readCanonical(args.path, workspace, sources));
         moduleSnapshot?.set('snapshot:///' + slash(path.relative(workspace, args.path)), contents);
         return { contents, loader: 'js' };
       });
@@ -277,26 +383,31 @@ function publicCss(css, files) {
 
 // 첫 쪽에 남겨 두는 검색용 두 가지(2026-12-10): 대표 주소 한 줄과, 실행되지 않는 구조화 자료 한 덩어리.
 const CANONICAL_LINK = `<link rel="canonical" href="${PATH_PUBLIC_URL}">`;
-// 검색 문구를 바꿀 때는 index.html의 JSON-LD 태그 전문을 함께 검토하고 해시도 갱신한다.
-const SEARCH_TAG_SHA256 = 'b70543e2676c7bb41661273bb1d0951f2a8897e544cfdb6fc103cb97fb70912b';
+// 검색 문구를 바꿀 때는 index.html의 JSON-LD 태그 전문을 함께 검토하고 그 해시를 더한다. 앞의 해시는 그 첫 쪽으로 되돌릴 수 있게 남겨 둔다.
+const SEARCH_TAG_SHA256 = Object.freeze(['b70543e2676c7bb41661273bb1d0951f2a8897e544cfdb6fc103cb97fb70912b']);
 
-function publicHtml(html, files, config, { workspace = true } = {}) {
+function publicHtml(html, files, config, { workspace = true, publishedPage = false } = {}) {
   if (!html.includes('<meta charset="utf-8">') || /<(?:base|style|iframe|object)\b|\b(?:style|on[a-z]+)\s*=|http-equiv=["']Content-Security-Policy/i.test(html)) throw Error('Unexpected inline HTML or public policy.');
+  // 주석 처리한 태그를 아래 검사가 있는 것으로 세지 않도록 첫 쪽에는 주석을 두지 않는다.
+  if (html.includes('<!--')) throw Error('PATH index.html must not contain HTML comments.');
   const blocks = [...html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/gi)];
   const searchData = blocks.filter(([, attrs]) => attrs === ' type="application/ld+json"'), scripts = blocks.filter(block => !searchData.includes(block));
-  if (searchData.length !== 1 || sha(searchData[0][0]) !== SEARCH_TAG_SHA256) throw Error('PATH search data must be one schema.org block about synk.im.');
-  const canonical = html.match(/<link\b[^>]*\bcanonical\b[^>]*>/gi) || [];
-  if (canonical.length !== 1 || canonical.some(tag => tag !== CANONICAL_LINK)) throw Error('PATH canonical link must be its one public address.');
+  // 둘 다 꼭 하나다. 12월 10일 앞의 첫 쪽에는 없었으므로, 이미 공개했던 첫 쪽을 그대로 다시 실을 때만 없는 것을 받는다.
+  const one = (found, approved) => found.length === 1 ? approved(found[0]) : publishedPage && !found.length;
+  if (!one(searchData, ([tag]) => SEARCH_TAG_SHA256.includes(sha(tag)))) throw Error('PATH search data must be one schema.org block about synk.im.');
+  if (!one(html.match(/<link\b[^>]*\bcanonical\b[^>]*>/gi) || [], tag => tag === CANONICAL_LINK)) throw Error('PATH canonical link must be its one public address.');
   if (scripts.length !== 1 || scripts[0][2].trim() || !/\btype="module"/.test(scripts[0][1]) || !/\bsrc="(?:\.\/)?app\.mjs"/.test(scripts[0][1])) throw Error('PATH must have one app.mjs module entry.');
   html = html.replace(/<([a-z][a-z0-9:-]*)\b([^>]*)>/gi, (tag, tagName, attrs) => {
     if (tag === CANONICAL_LINK) return tag;
     return tag.replace(/\b(src|href)=(['"])(.*?)\2/gi, (attribute, name, quote, value) => {
       if (value.startsWith('#')) return attribute;
-      if (tagName.toLowerCase() === 'link' && /\brel=['"]icon['"]/i.test(attrs) && (value.startsWith('data:image/svg+xml,') || value === '/assets/brand/favicon.svg')) return attribute;
+      if (tagName.toLowerCase() === 'link' && /\brel=['"]icon['"]/i.test(attrs) && (value.startsWith('data:image/svg+xml,') || SITE_FILES.includes(value))) return attribute;
       const file = assetName(value, files), token = /\.(?:mjs|css)$/.test(file) ? '?v=' + sha(files.get(file)) : '';
       return `${name}="./${file}${token}"`;
     });
   });
+  // 묶음 밖의 공유 그림에 붙은 ?v= 꼬리표는 뗀다. 그 그림을 새로 올릴 때 공개.js가 이 첫 쪽까지 고쳐 명세와 어긋나지 않게 한다. 공유 그림을 바꿀 때는 새 이름을 쓴다.
+  html = html.replace(/(https:\/\/synk\.im\/[^\s"'?#]*)\?v=[\w.-]+(?=["'])/g, '$1');
   return html.replace('<meta charset="utf-8">', `<meta charset="utf-8">\n<meta name="synk-path-runtime" content="public-web">\n<meta name="referrer" content="no-referrer">\n<meta http-equiv="Content-Security-Policy" content="${pathContentSecurityPolicy(config, { workspace })}">`);
 }
 
@@ -308,8 +419,27 @@ export function pathOutputFiles(files) {
   return PATH_OUTPUT_FILES.filter(name => files.has(name)).sort().map(file => ({ file, sha256: sha(files.get(file)) }));
 }
 
-/** Produce a new isolated candidate only. Registration and deployment are separate. */
-export async function preparePathAppPublic({ out, config, targetUrl = PATH_PUBLIC_URL, root = ROOT, publicApp } = {}) {
+/** 이 묶음의 화면이 부르는 회사 서버 주소. 앞 판을 되살려 지을 때는 이 저장소의 주소와 다를 수 있으므로 묶음에 든 ask-flow.mjs에서 읽는다. 그 모듈이 없는 판이면 false. */
+function bundledWorkspace(modules) {
+  const source = modules.get('snapshot:///' + APP + '/ask-flow.mjs');
+  if (source === undefined) return false;
+  // 주석을 뗀 글에서 찾는다. 주석에 남은 옛 선언을 고르면 첫 쪽이 옛 서버만 열어 둔다(5차 교차 검수 GC3).
+  let code;
+  try { code = builder().transformSync(source, { loader: 'js', charset: 'utf8', legalComments: 'none', logLevel: 'silent' }).code; }
+  catch (error) { throw Error('PATH workspace address must be one https literal in ask-flow.mjs: ' + String(error.message).split('\n')[0]); }
+  const found = [...code.matchAll(/^export const WORKSPACE_ORIGIN = (["'`])(https:\/\/[^"'`\\$]+)\1;$/gm)];
+  // 이 모듈에서 이 이름은 선언 한 번만 나온다. 여러 줄 글 안에 선언처럼 적힌 줄이 있으면 어느 것이 실제 선언인지 가리지 못하니 멈춘다(6차 교차 검수 GA4, GA9).
+  if (found.length !== 1 || code.match(/\bWORKSPACE_ORIGIN\b/g).length !== 1) throw Error('PATH workspace address must be one https literal in ask-flow.mjs.');
+  return found[0][2];
+}
+
+/** Produce a new isolated candidate only. Registration and deployment are separate.
+ *  builtOn: 지을 때 본 공개본을 올린 커밋. 명세에 적혀 공개.js가 그 위에만 올린다(tools/lib/묶음명세.cjs). 잠금과 자료를 함께 보는 공개판짓기.mjs만 준다. 없으면 검수용 묶음이라 올라가지 않는다.
+ *  restored: 공개본의 원본만 되살린 자리에서 짓는다(tools/path자료/공개판짓기.mjs). 승인 목록에는 그 판에 없는 새 화면의 그림과 글꼴도 있으므로,
+ *  파일이 없는 것은 싣지 않는다(부르는데 없으면 checkAssetCalls가 멈춘다). 저장소에서 바로 지을 때는 목록의 파일이 하나라도 없으면 멈춘다.
+ *  publishedPage: 첫 쪽(index.html)도 이미 공개했던 판 그대로다. 새로 얹은 첫 쪽이면 거짓이라 대표 주소와 구조화 자료가 꼭 있어야 한다. */
+export async function preparePathAppPublic({ out, config, targetUrl = PATH_PUBLIC_URL, root = ROOT, publicApp, restored = false, publishedPage = false, builtOn = null } = {}) {
+  if (builtOn !== null && !/^[0-9a-f]{40}$/.test(builtOn)) throw Error('builtOn must be the full public commit this bundle was built on.');
   const publicConfig = validatePathConfig(config, { targetUrl });
   const workspace = await fs.realpath(root), output = await destination(out, workspace);
   const moduleSnapshot = new Map();
@@ -317,17 +447,27 @@ export async function preparePathAppPublic({ out, config, targetUrl = PATH_PUBLI
   const tables = await candidateTables(moduleSnapshot);
   const programs = tables.PROGRAMS;
   const regression = typeof publicApp === 'string' ? checkNoRegression(publicApp, 항목목록(tables)) : null;
-  for (const [name, source] of Object.entries(FONTS)) files.set(name, await readCanonical(path.join(workspace, source), workspace, sources));
-  for (const name of publicImages(programs)) files.set(name, await readCanonical(path.join(workspace, APP, name), workspace, sources));
-  for (const name of UI_IMAGES) files.set(name, await readCanonical(path.join(workspace, APP, name), workspace, sources));
-  const css = (await readCanonical(path.join(workspace, APP, 'styles.css'), workspace, sources)).toString('utf8');
+  const css = lfText(await readCanonical(path.join(workspace, APP, 'styles.css'), workspace, sources));
+  const html = lfText(await readCanonical(path.join(workspace, APP, 'index.html'), workspace, sources));
+  const add = async (name, source) => {
+    const bytes = await readCanonical(path.join(workspace, source), workspace, sources);
+    files.set(name, name.endsWith('.txt') ? lfText(bytes) : bytes);
+  };
+  const present = source => !restored || existsSync(path.join(workspace, source));
+  for (const [name, source] of Object.entries(FONTS)) if (present(source)) await add(name, source);
+  for (const name of publicImages(programs)) await add(name, `${APP}/${name}`); // 자료가 이름을 댄 그림이라 되살린 자리에도 있어야 한다.
+  for (const name of UI_IMAGES) if (present(`${APP}/${name}`)) await add(name, `${APP}/${name}`);
   files.set('styles.css', publicCss(css, files));
   files.set('config.json', JSON.stringify(publicConfig, null, 2) + '\n');
-  const html = (await readCanonical(path.join(workspace, APP, 'index.html'), workspace, sources)).toString('utf8');
-  files.set('index.html', publicHtml(html, files, publicConfig, { workspace: sources.has(APP + '/ask-flow.mjs') }));
+  // 유학 안내 홈이 읽는 과정 자료. 앱에 실은 것과 같은 후보 자료로 짓는다.
+  files.set('home-feed.json', JSON.stringify(homeFeed(programsFor(programs, true))) + '\n');
+  files.set('index.html', publicHtml(html, files, publicConfig, { workspace: bundledWorkspace(moduleSnapshot), publishedPage }));
+  checkAssetCalls(files); checkNoTokens(files);
   for (const [name, hash] of sources) if (sha(await fs.readFile(path.join(workspace, name))) !== hash) throw Error('Source changed during build: ' + name);
-  const manifest = { version: 1, product: 'path-app', targetUrl, configFile: 'config.json',
-    builder: { file: 'tools/prepare-path-app-public.mjs', sha256: sha(await fs.readFile(fileURLToPath(import.meta.url))), esbuildVersion: compiled.esbuildVersion },
+  const manifest = { version: 1, product: 'path-app', targetUrl, builtOn, configFile: 'config.json',
+    builder: { file: 'tools/prepare-path-app-public.mjs', sha256: LOADED.tool, esbuildVersion: compiled.esbuildVersion,
+      // 홈 자료를 짓는 함수는 되살린 원본이 아니라 이 저장소의 판이다. 어느 판인지 남긴다.
+      homeFeed: { file: APP + '/home-feed.mjs', version: FEED_VERSION, sha256: LOADED.homeFeed } },
     sourceFiles: [...sources].sort(([a], [b]) => a.localeCompare(b)).map(([file, sha256]) => ({ file, sha256 })),
     files: [...files].map(([name, bytes]) => ({ name, bytes: Buffer.byteLength(bytes), sha256: sha(bytes) })),
     // 공개본과 명세가 같은 판인지 대조하는 핵심 출력 해시(2026-12-06: 화면 셋만 올리고 명세를 빠뜨린 장애 재발 방지).
@@ -335,6 +475,7 @@ export async function preparePathAppPublic({ out, config, targetUrl = PATH_PUBLI
     transformations: ['bundle complete PATH and canonical account module graph', 'relative approved font assets', 'self-only script and style CSP, configured account origins', 'entry cache tokens'],
     regression: regression ? { checkedAgainst: PATH_PUBLIC_URL + 'app.mjs', compared: regression.compared } : { skipped: process.env.SYNK_PATH_REGRESSION_SKIP || 'not requested' },
     limitations: { registrationVerified: false, realLoginVerified: false, browserVerified: false, deployed: false } };
+  manifest.seal = 묶음명세.봉인(manifest); // 공개.js가 다시 세어, 지은 뒤 손으로 고친 명세를 가린다.
   files.set('build-manifest.json', JSON.stringify(manifest, null, 2) + '\n');
   await destination(output, workspace); await fs.mkdir(path.dirname(output), { recursive: true });
   await destination(output, workspace); await fs.mkdir(output);
@@ -350,4 +491,5 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
   const publicApp = skip ? undefined : await 공개본글();
   const { manifest, ...result } = await preparePathAppPublic({ out, config: JSON.parse(await fs.readFile(configFile, 'utf8')), publicApp });
   console.log(JSON.stringify(result, null, 2));
+  console.error('검수용 묶음이다. 올릴 묶음은 tools/path자료/공개판짓기.mjs로 짓는다(새 겉은 --자료그대로와 --얹기, 저장소의 판을 통째로 올리는 복구는 --모두)');
 }
