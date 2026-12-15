@@ -65,6 +65,12 @@ legend{font-weight:700;padding:0;margin-bottom:4px}
 .check input{margin-top:4px}
 .summary{white-space:pre-wrap;padding:14px 0;border-top:1px solid #1b1b1b;border-bottom:1px solid #1b1b1b}
 .sendbox{margin-top:20px;padding-top:4px;border-top:3px solid #1b1b1b}
+.grow{margin:16px 0 24px;padding:0 0 4px;border-top:3px solid #e4570c;border-bottom:1px solid #1b1b1b}
+.grow>summary{min-height:48px;padding:12px 0;font-size:18px;font-weight:800;cursor:pointer}
+.grow>summary:hover{background:#f2f2f2}
+.grow[open]>summary{margin-bottom:4px;border-bottom:1px solid #d9d9d9}
+.opts{display:grid;gap:10px;margin:8px 0 16px}
+.opts button{justify-content:flex-start;width:100%;text-align:left;font-weight:600}
 .chat{list-style:none;padding:0;margin:16px 0;display:flex;flex-direction:column;gap:12px}
 .chat li{max-width:88%;padding:12px 16px;border:1px solid #1b1b1b;white-space:pre-wrap}
 .chat .student{align-self:flex-start;border-left:4px solid #e4570c}

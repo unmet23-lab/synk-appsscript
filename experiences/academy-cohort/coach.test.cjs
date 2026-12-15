@@ -143,7 +143,7 @@ test('복습 선택지에 답하면 모든 주제에서 안내한 단계로 넘�
       eq.equal(K.tutor(i,q).text,answer);eq.equal(K.tutor(i,q+'요.').known,true);
       for(const end of [' 막혔어요.','부터 어려워요','에 막혀요'])eq.equal(K.tutor(i,q+end).text,answer);
     }
-    eq.equal(K.calendar('2026-12-01',i).split('?topic='+i+'#impact').length,4);
+    eq.equal(K.calendar('2026-12-01',i).split('?topic='+i+'&date=2026-12-01&day=').length,4);
   }
 });
 test('검산이나 응용을 함께 권하면 어려움을 묻는 말이 실습을 가로막지 않는다',()=>{

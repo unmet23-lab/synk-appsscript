@@ -18,6 +18,42 @@
     instructor: "업무 자동화 실무자 4명을 무료 10분 시범 수업과 심사로 선발하는 132만 원 유료 과정(2027년 1월 12일 첫 수업 참석 필수, 12주 제안 일정)입니다. 수료 후 채용이나 강의 배정, 자격, 명칭 사용은 보장하지 않습니다."
   };
 
+  var SOURCE_HINT = "접속한 링크에 따라 이미 선택된 항목도 그대로 제출됩니다. 사실과 다르면 직접 바꾸거나 '선택하지 않음'으로 변경하시면 됩니다.";
+  var VIA_SOURCES = {
+    ig: "인스타그램",
+    yt: "유튜브",
+    group: "창업 모임",
+    kakao: "카카오톡",
+    agency: "기관 소개",
+    friend: "지인 소개"
+  };
+  var READINESS_STEPS = [
+    "자주 반복하는 업무 한 가지를 골라 입력부터 결과 저장까지 끝까지 작동하는 예시를 하나 완성해 보십시오.",
+    "예전에 만든 도구를 오늘 다시 열어 새 입력값으로 한 번 실행하고 결과가 제대로 나오는지 확인해 보십시오.",
+    "일부러 빠진 항목이나 틀린 형식을 넣어 오류를 만든 뒤 안내 문구를 읽고 스스로 고치는 연습을 해 보십시오.",
+    "지인이나 가족 한 분께 10분 동안 기능을 설명하고 마지막 3분은 손을 뗀 채 상대가 직접 따라 하도록 안내해 보십시오."
+  ];
+  var SLOT_EXPIRED = "선택하신 시범 수업 시간이 이미 지났습니다. 지난 시간의 선택을 해제한 뒤 다시 제출해 주십시오.";
+  var SLOT_PAST_PICK = "이미 지난 시간은 선택할 수 없으니 다른 시간을 선택해 주십시오.";
+  var SLOT_DAYS = ["22", "23", "28", "29"];
+  var SLOT_TIMES = [
+    ["1900", "19:00", "오후 7시"],
+    ["1920", "19:20", "오후 7시 20분"],
+    ["1940", "19:40", "오후 7시 40분"],
+    ["2000", "20:00", "오후 8시"]
+  ];
+  var DEMO_SLOTS = [];
+  for (var sd = 0; sd < SLOT_DAYS.length; sd++) {
+    for (var st = 0; st < SLOT_TIMES.length; st++) {
+      DEMO_SLOTS.push({
+        id: "slot-" + SLOT_DAYS[sd] + "-" + SLOT_TIMES[st][0],
+        value: SLOT_DAYS[sd] + "-" + SLOT_TIMES[st][0],
+        at: Date.parse("2026-12-" + SLOT_DAYS[sd] + "T" + SLOT_TIMES[st][1] + ":00+09:00"),
+        text: SLOT_TIMES[st][2]
+      });
+    }
+  }
+
   var applyWrap = document.getElementById("apply-wrap");
   var allClosedBox = document.getElementById("all-closed-box");
   var deadlineNotice = document.getElementById("deadline-notice");
@@ -35,6 +71,11 @@
   var labelPickInstructor = document.getElementById("label-pick-instructor");
   var o3AltOnly = document.getElementById("o3-alt-only");
   var delayHint = document.getElementById("delay-hint");
+  var sourcePick = document.getElementById("source-pick");
+  var sourceHintEl = document.getElementById("source-hint");
+  var preBox = document.getElementById("readiness");
+  var preBtn = document.getElementById("preflight");
+  var preResult = document.getElementById("pre-result");
 
   var radios = {
     owner3: document.getElementById("pick-owner3"),
@@ -63,7 +104,10 @@
   var interacted = false;
   var currentCourse = "owner3";
 
-  function markInteracted() {
+  function markInteracted(e) {
+    if (e && e.target && e.target.closest && e.target.closest("#readiness")) {
+      return;
+    }
     interacted = true;
   }
 
@@ -200,6 +244,191 @@
     }
   }
 
+  function parseVia(search) {
+    try {
+      var list = new URLSearchParams(search || "").getAll("via");
+      if (list.length === 1 && Object.prototype.hasOwnProperty.call(VIA_SOURCES, list[0])) {
+        return VIA_SOURCES[list[0]];
+      }
+    } catch (err) {}
+    return "";
+  }
+
+  function applyLinkedSource() {
+    if (!sourcePick) {
+      return;
+    }
+    var picked = parseVia(window.location.search);
+    var found = false;
+    if (picked) {
+      for (var i = 0; i < sourcePick.options.length; i++) {
+        if (sourcePick.options[i].value === picked) {
+          found = true;
+          break;
+        }
+      }
+    }
+    if (found) {
+      sourcePick.value = picked;
+    }
+    if (sourceHintEl) {
+      sourceHintEl.textContent = found ? SOURCE_HINT : "";
+      sourceHintEl.hidden = !found;
+    }
+  }
+
+  function clearPreResult() {
+    if (!preResult) {
+      return;
+    }
+    while (preResult.firstChild) {
+      preResult.removeChild(preResult.firstChild);
+    }
+  }
+
+  function resetReadiness() {
+    for (var i = 1; i <= READINESS_STEPS.length; i++) {
+      var el = document.getElementById("pre-" + i);
+      if (el) {
+        el.checked = false;
+      }
+    }
+    if (preBox) {
+      preBox.open = false;
+    }
+    clearPreResult();
+  }
+
+  function showPreResult() {
+    if (!preResult) {
+      return;
+    }
+    clearPreResult();
+    var missing = [];
+    for (var i = 1; i <= READINESS_STEPS.length; i++) {
+      var el = document.getElementById("pre-" + i);
+      if (!el || !el.checked) {
+        missing.push(i);
+      }
+    }
+    var head = document.createElement("p");
+    head.textContent = missing.length === 0 ? "네 항목 모두 체크하셨습니다. 시범 수업에서도 지금 하고 계신 일을 그대로 보여 주시면 됩니다." : "아직 체크하지 않은 항목이 " + missing.length + "개 있습니다. 항목마다 해 볼 만한 연습을 적어 두었습니다.";
+    preResult.appendChild(head);
+    if (missing.length > 0) {
+      var list = document.createElement("ul");
+      for (var m = 0; m < missing.length; m++) {
+        var item = document.createElement("li");
+        var label = document.querySelector('label[for="pre-' + missing[m] + '"]');
+        if (label) {
+          var q = document.createElement("strong");
+          q.textContent = label.textContent;
+          item.appendChild(q);
+          item.appendChild(document.createElement("br"));
+        }
+        item.appendChild(document.createTextNode(READINESS_STEPS[missing[m] - 1]));
+        list.appendChild(item);
+      }
+      preResult.appendChild(list);
+    }
+    var note = document.createElement("p");
+    note.textContent = "이 결과는 지금 보고 계신 화면에만 표시됩니다. 신청서에 담기지 않고 어디에도 전송되지 않으며 지원 자격과도 관계없습니다.";
+    preResult.appendChild(note);
+  }
+
+  function findDemoSlot(id) {
+    for (var i = 0; i < DEMO_SLOTS.length; i++) {
+      if (DEMO_SLOTS[i].id === id) {
+        return DEMO_SLOTS[i];
+      }
+    }
+    return null;
+  }
+
+  function isPastUncheckedSlot(el) {
+    var slot = el && el.id ? findDemoSlot(el.id) : null;
+    return !!slot && Date.now() >= slot.at && !el.checked;
+  }
+
+  function nextFrame(fn) {
+    if (typeof window.requestAnimationFrame === "function") {
+      window.requestAnimationFrame(fn);
+    } else {
+      setTimeout(fn, 16);
+    }
+  }
+
+  function refreshSlots(instClosed) {
+    var now = Date.now();
+    var active = !instClosed && getSelectedCourse() === "instructor" && !!panels.instructor && !panels.instructor.hidden;
+    var expiredFirst = null;
+    for (var i = 0; i < DEMO_SLOTS.length; i++) {
+      var slot = DEMO_SLOTS[i];
+      var el = document.getElementById(slot.id);
+      if (!el) {
+        continue;
+      }
+      var past = now >= slot.at;
+      if (!active) {
+        el.checked = false;
+        el.disabled = true;
+        el.removeAttribute("aria-invalid");
+      } else if (past && el.checked) {
+        el.disabled = false;
+        el.setAttribute("aria-invalid", "true");
+        if (!expiredFirst) {
+          expiredFirst = el;
+        }
+      } else {
+        el.removeAttribute("aria-invalid");
+        el.disabled = past && el !== document.activeElement;
+      }
+      var label = document.querySelector('label[for="' + slot.id + '"]');
+      var labelText = slot.text + (past ? " (지난 시간)" : "");
+      if (label && label.textContent !== labelText) {
+        label.textContent = labelText;
+      }
+    }
+    var errEl = document.getElementById("err-slots");
+    if (expiredFirst) {
+      setFieldError(null, "err-slots", SLOT_EXPIRED);
+    } else if (errEl && errEl.textContent === SLOT_EXPIRED) {
+      setFieldError(null, "err-slots", "");
+      if (formError && !formError.hidden && formError.textContent.indexOf(SLOT_EXPIRED) !== -1) {
+        formError.textContent = "";
+        formError.hidden = true;
+      }
+    }
+    return expiredFirst;
+  }
+
+  function collectDemoSlots(errors) {
+    var now = Date.now();
+    var picked = [];
+    var pastEl = null;
+    for (var i = 0; i < DEMO_SLOTS.length; i++) {
+      var el = document.getElementById(DEMO_SLOTS[i].id);
+      if (!el || !el.checked) {
+        continue;
+      }
+      if (now >= DEMO_SLOTS[i].at) {
+        el.disabled = false;
+        el.setAttribute("aria-invalid", "true");
+        if (!pastEl) {
+          pastEl = el;
+        }
+      } else {
+        picked.push(DEMO_SLOTS[i].value);
+      }
+    }
+    if (pastEl) {
+      setFieldError(null, "err-slots", SLOT_EXPIRED);
+      errors.push({ el: pastEl, msg: SLOT_EXPIRED });
+    } else {
+      setFieldError(null, "err-slots", "");
+    }
+    return { picked: picked };
+  }
+
   function syncCourseUI() {
     var selected = getSelectedCourse();
     currentCourse = selected;
@@ -211,7 +440,7 @@
         panels[k].hidden = !active;
         var controls = panels[k].querySelectorAll("input, select, textarea");
         for (var c = 0; c < controls.length; c++) {
-          controls[c].disabled = !active;
+          controls[c].disabled = !active || isPastUncheckedSlot(controls[c]);
         }
       }
       if (details[k]) {
@@ -260,6 +489,7 @@
     var now = Date.now();
     var instClosed = now >= DEADLINE_INSTRUCTOR;
     var ownerClosed = now >= DEADLINE_OWNER;
+    refreshSlots(instClosed);
 
     if (instClosed && ownerClosed) {
       applyWrap.hidden = true;
@@ -440,6 +670,8 @@
       }
       validateCheck("inst-confirm", "err-inst-confirm", "132만 원 수강료와 1월 12일 첫 수업 참석 필수, 12주 제안 일정, 채용 및 배정 미보장 조건을 확인해 주십시오.", errors);
 
+      var demo = collectDemoSlots(errors);
+
       var instAvail = [];
       if (iFeb9 === "가능") {
         instAvail.push("2027-02-09");
@@ -463,6 +695,9 @@
       lines.push("학생지도와결과물 " + iGuide);
       lines.push("2월9일가능 " + iFeb9);
       lines.push("2월10일대체 " + iFeb10);
+      if (demo.picked.length > 0) {
+        lines.push("시연희망 " + demo.picked.join(","));
+      }
       lines.push("신청경로 " + sourceVal);
       lines.push("필수일정확인 2027-01-12 첫 수업 참석 필수 확인");
       lines.push("과정조건확인 132만원 유료 과정 2027-01-12 첫 수업 참석 필수 및 12주 제안 일정 채용 배정 미보장 확인");
@@ -505,6 +740,7 @@
         syncCourseUI();
         if (currentCourse !== prevCourse) {
           resetChecksOnCourseChange();
+          resetReadiness();
         }
       });
     }
@@ -555,6 +791,46 @@
   }
   if (instFeb10El) {
     instFeb10El.addEventListener("change", clearFebBothErrorIfResolved);
+  }
+
+  if (preBtn) {
+    preBtn.addEventListener("click", showPreResult);
+  }
+  for (var pc = 1; pc <= READINESS_STEPS.length; pc++) {
+    var preCheck = document.getElementById("pre-" + pc);
+    if (preCheck) {
+      preCheck.addEventListener("change", clearPreResult);
+    }
+  }
+
+  var slotGroup = document.getElementById("demo-slots");
+  if (slotGroup) {
+    slotGroup.addEventListener("change", function (e) {
+      var target = e.target;
+      var slot = findDemoSlot(target && target.id);
+      if (!slot) {
+        return;
+      }
+      var pickedLate = target.checked && Date.now() >= slot.at;
+      if (pickedLate) {
+        target.checked = false;
+      }
+      refreshSlots(Date.now() >= DEADLINE_INSTRUCTOR);
+      var errSlots = document.getElementById("err-slots");
+      if (pickedLate) {
+        setFieldError(null, "err-slots", SLOT_PAST_PICK);
+      } else if (errSlots && errSlots.textContent === SLOT_PAST_PICK) {
+        setFieldError(null, "err-slots", "");
+      }
+    });
+    slotGroup.addEventListener("focusin", function () {
+      refreshSlots(Date.now() >= DEADLINE_INSTRUCTOR);
+    });
+    slotGroup.addEventListener("focusout", function () {
+      nextFrame(function () {
+        refreshSlots(Date.now() >= DEADLINE_INSTRUCTOR);
+      });
+    });
   }
 
   applyWrap.addEventListener("input", markInteracted);
@@ -660,6 +936,8 @@
       entryBody.value = "";
     }
     clearRestoredConsents();
+    resetReadiness();
+    applyLinkedSource();
     var startCourse = getLinkedCourse() || "owner3";
     setCourseChecked(startCourse);
     currentCourse = startCourse;
@@ -871,6 +1149,7 @@
   if (isBackForwardNavigation(null)) {
     resetFormState();
   } else {
+    applyLinkedSource();
     var linkedCourse = getLinkedCourse();
     if (linkedCourse && radios[linkedCourse]) {
       setCourseChecked(linkedCourse);

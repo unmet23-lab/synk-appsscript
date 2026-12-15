@@ -180,7 +180,7 @@ globalThis.Coach = (function(C){
       const d=x.due.replaceAll('-','');
       lines.push('BEGIN:VEVENT','UID:'+date+'-'+deskKeys[t]+'-'+x.day+'@synk.im','DTSTAMP:'+stamp,
         'DTSTART:'+d+'T010000Z','DTEND:'+d+'T011000Z','SUMMARY:'+topic(t)+' '+x.day+'일 점검'+(x.day===30?' (선택)':''),
-        'URL:https://synk.im/ai/owners/coach/?topic='+t+'#impact','DESCRIPTION:수업일 '+date+' 누적 사용 확인',
+        'URL:https://synk.im/ai/owners/coach/?topic='+t+'&date='+date+'&day='+x.day+'#impact','DESCRIPTION:수업일 '+date+' 누적 사용 확인',
         'BEGIN:VALARM','TRIGGER:PT0M','ACTION:DISPLAY','DESCRIPTION:가게 업무 복습','END:VALARM','END:VEVENT');
     }
     return lines.concat('END:VCALENDAR','').join('\r\n');
@@ -217,6 +217,42 @@ globalThis.Coach = (function(C){
     lines.push('다음 연습',course(t).retry);
     return lines.join('\n');
   }
-  return {template,desk,tutor,question,start,reply,feedback,compare,today,dates,calendar,record,report,response};
+  function link(search){
+    const q=new URLSearchParams(search);
+    if(!['topic','date','day'].every(k=>q.getAll(k).length===1))return null;
+    if(!/^[0-9]$/.test(q.get('topic'))||!/^(7|14|30)$/.test(q.get('day')))return null;
+    const date=q.get('date');
+    try{dates(date);}catch{return null;}
+    if(date>today())return null;
+    return {date,day:Number(q.get('day')),topic:Number(q.get('topic'))};
+  }
+  const invalid='기록의 형식이나 수업일, 업종, 과목이 맞지 않습니다. 기존 기록을 그대로 두었습니다.';
+  function historyKey(date,t,shop){
+    dates(date);
+    need(Number.isInteger(t)&&deskKeys[t]&&shops.includes(shop),invalid);
+    return 'synk-class-1/'+date+'/'+deskKeys[t]+'/'+shop;
+  }
+  function pack(date,t,shop,hist){
+    const key=historyKey(date,t,shop);
+    need(Array.isArray(hist)&&hist.length&&hist.length<=3,'먼저 점검한 내용을 기록해 주세요.');
+    let rows=[];
+    for(const x of hist){
+      need(x&&Object.keys(x).sort().join(',')==='after,before,count,day,mode'&&!rows.some(v=>v.day===x.day),invalid);
+      rows=record(date,rows,x);
+    }
+    return JSON.stringify({key,rows});
+  }
+  function unpack(raw,date,t,shop){
+    let x;
+    try{x=JSON.parse(raw);}catch{throw Error(invalid);}
+    need(x&&Object.keys(x).sort().join(',')==='key,rows'&&x.key===historyKey(date,t,shop),invalid);
+    return JSON.parse(pack(date,t,shop,x.rows)).rows;
+  }
+  function recommend(shop,t){
+    need(shops.includes(shop)&&Number.isInteger(t)&&deskKeys[t],'업종과 업무를 골라 주세요.');
+    return {topic:t,why:shop+' / '+topic(t)+'\n'+C.grow.reasons[t]+'\n'+template(t,shop)};
+  }
+  return {template,desk,tutor,question,start,reply,feedback,compare,today,dates,calendar,record,report,response,
+    link,historyKey,pack,unpack,recommend};
 })(globalThis.CoachCopy);
 if(typeof module!=='undefined'&&module.exports)module.exports=globalThis.Coach;

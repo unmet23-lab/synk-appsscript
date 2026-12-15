@@ -327,18 +327,19 @@
   };
   const dropHist = () => {
     S.hist = [];
+    holdReset(); barrierReset(); holdHint();
     $('i-pick').replaceChildren();
     handI.clear();
     say($('i-status'), ''); say($('i-rstatus'), '');
   };
   const impactReset = () => { dropHist(); impactRender(); };
-  const lossOk = (what) => !S.hist.length || ask(`${what} 바꾸면 이 화면에만 있는 점검 기록이 사라집니다. 필요하면 결과지를 먼저 내려받아 주세요. 그래도 바꿀까요?`);
+  const lossOk = (what) => !S.hist.length || ask(`${what} 바꾸면 화면에 띄운 점검 기록이 사라집니다. 이 기기에 따로 보관한 기록은 남지만 보관하지 않은 기록은 되살릴 수 없습니다. 필요하면 결과지를 내려받거나 먼저 보관해 주세요. 그래도 바꿀까요?`);
   const dirty = () => $('o-text').value !== S.base;
   const ctxOk = (what) => {
     const lost = [];
     const tip = [];
     if (dirty()) { lost.push('저장하지 않고 고친 양식'); tip.push('양식은 먼저 이 기기에 저장하거나 복사해'); }
-    if (S.hist.length) { lost.push('이 화면에만 있는 점검 기록'); tip.push('결과지는 먼저 내려받아'); }
+    if (S.hist.length) { lost.push('화면에 띄운 점검 기록'); tip.push('점검 기록은 결과지로 내려받거나 이 기기에 보관해'); }
     if (teacherDirty()) { lost.push('쓰던 모의 대화 기록'); tip.push('모의 전사는 먼저 복사해'); }
     return !lost.length || ask(`${what} 바꾸면 ${lost.join('과 ')}이 사라집니다. 필요하면 ${tip.join(' 두시고 ')} 주세요. 그래도 바꿀까요?`);
   };
@@ -402,7 +403,10 @@
       S.hist = K.record(S.date, S.hist, x);
       handI.clear();
       impactRender(day);
-      say($('i-status'), `${day}일 점검 기록을 ${had ? '고쳤습니다' : '적었습니다'}. 아래 결과지를 확인해 주세요.`);
+      holdChanged();
+      const help = x.mode === '미사용' && !$('g-help').hidden;
+      if (help) $('g-help').open = true;
+      say($('i-status'), `${day}일 점검 기록을 ${had ? '고쳤습니다' : '적었습니다'}. 아래 결과지를 확인해 주세요.${help ? ` 화면 위쪽에 ${G.trouble || '보충 연습'} 코너를 열어 두었습니다.` : ''}`);
     });
   });
   $('i-print').addEventListener('click', () => { try { window.print(); } catch (e) { say($('i-status'), '인쇄 창을 열지 못했습니다. 글 파일로 내려받아 주세요.', true); } });
@@ -536,8 +540,289 @@
     shopSel.focus({ preventScroll: true });
   });
 
+  /* 더 해 보기 */
+  const G = C.grow && typeof C.grow === 'object' ? C.grow : {};
+  const gList = (k) => (Array.isArray(G[k]) ? G[k] : []);
+  [['g-dtitle', 'diagnosis'], ['g-intro', 'intro'], ['g-htitle', 'trouble'], ['g-etitle', 'incident'], ['h-help', 'history'], ['g-helpnote', 'help']].forEach(([id, k]) => {
+    if (typeof G[k] === 'string' && G[k]) $(id).textContent = G[k];
+  });
+  gList('needs').forEach((v, i) => { if (typeof v === 'string') $('g-need').append(new Option(v, String(i))); });
+  gList('barriers').forEach((b, i) => { if (b && typeof b.q === 'string' && typeof b.step === 'string') $('g-reason').append(new Option(b.q, String(i))); });
+  gList('events').forEach((ev, i) => { if (ev && typeof ev.title === 'string' && Array.isArray(ev.choices) && ev.choices.length > 1) $('g-case').append(new Option(ev.title, String(i))); });
+  $('g-diag').hidden = $('g-need').options.length < 2;
+  $('g-help').hidden = $('g-reason').options.length < 2;
+  $('g-drill').hidden = $('g-case').options.length < 2;
+
+  let gRec = null;
+  const diagReset = (msg) => {
+    const had = $('g-advice').contains(document.activeElement);
+    gRec = null;
+    $('g-advice').hidden = true;
+    $('g-why').textContent = ''; $('g-tip').textContent = ''; $('g-form').textContent = '';
+    say($('g-status'), msg || '');
+    if (had) $('g-suggest').focus();
+  };
+  $('g-need').addEventListener('change', () => diagReset(gRec ? '고르신 업무가 바뀌어 지난 추천을 지웠습니다. 다시 추천받아 주세요.' : ''));
+  $('g-suggest').addEventListener('click', () => {
+    diagReset();
+    run($('g-status'), () => {
+      const v = $('g-need').value;
+      if (!/^[0-9]$/.test(v)) { $('g-need').focus(); throw new Error('요즘 가장 버거운 업무를 먼저 골라 주세요.'); }
+      if (typeof K.recommend !== 'function') throw new Error('추천 도구를 불러오지 못했습니다. 잠시 뒤 새로고침해 주세요.');
+      const r = K.recommend(S.shop, Number(v));
+      const nt = r ? Number(r.topic) : NaN;
+      if (!Number.isInteger(nt) || nt < 0 || nt >= C.courses.length || typeof r.why !== 'string' || !r.why.trim()) throw new Error('추천을 만들지 못했습니다. 다른 업무를 골라 다시 눌러 주세요.');
+      const made = K.template(nt, S.shop);
+      const form = typeof made === 'string' ? made.trim() : '';
+      const cut = form ? r.why.lastIndexOf(form) : -1;
+      const head = cut > 0 ? r.why.slice(0, cut).split('\n').map((x) => x.trim()).filter(Boolean) : [];
+      const reason = head.slice(1).join('\n').replace(/^추천 이유\s*/, '').trim();
+      if (!reason) throw new Error('추천 이유를 불러오지 못했습니다. 다른 업무를 고르거나 잠시 뒤 다시 눌러 주세요.');
+      $('g-why').textContent = `${S.shop} 업종, ${C.courses[nt].topic} 주제\n\n추천 이유\n${reason}`;
+      $('g-tip').hidden = true;
+      $('g-form').textContent = form;
+      $('g-start').textContent = nt === S.t ? '지금 양식에서 바로 연습하기' : `${C.courses[nt].topic} 양식으로 연습하기`;
+      gRec = { topic: nt, need: v, shop: S.shop, t: S.t };
+      $('g-advice').hidden = false;
+      say($('g-status'), `${S.shop} 업종에 맞는 ${C.courses[nt].topic} 연습을 추천했습니다. 아래 추천 결과를 확인해 주세요.`);
+    });
+  });
+  $('g-start').addEventListener('click', () => {
+    const st = $('g-status');
+    if (!gRec || gRec.shop !== S.shop || gRec.t !== S.t || gRec.need !== $('g-need').value) {
+      diagReset();
+      return say(st, '업종이나 주제가 바뀌어 추천을 지웠습니다. 다시 추천받아 주세요.', true);
+    }
+    const nt = gRec.topic;
+    if (nt === S.t) {
+      say(st, '지금 주제가 추천 주제와 같아 고치던 양식을 그대로 두었습니다.');
+      $('o-text').focus();
+      return;
+    }
+    if (!setTopic(nt)) return say(st, '주제를 바꾸지 않았습니다. 고치던 양식과 기록은 그대로 두었습니다.');
+    resetAll();
+    say($('ctx-msg'), `추천받은 ${course().topic} 주제로 모든 화면을 새로 준비했습니다.`);
+    say($('o-status'), '추천 주제 양식을 준비했습니다. 대괄호 빈칸부터 가게에 맞게 바꿔 보세요.');
+    $('o-text').focus();
+  });
+
+  const barrierReset = () => {
+    $('g-reason').value = '';
+    $('g-plan').textContent = '';
+    $('g-plan').hidden = true;
+  };
+  $('g-reason').addEventListener('change', () => {
+    const v = $('g-reason').value;
+    const b = v === '' ? null : gList('barriers')[Number(v)];
+    if (!b) return barrierReset();
+    $('g-plan').textContent = `오늘 해 볼 5분 과제\n${b.step}\n\n수업에서 배운 것 한 번 더\n${course().retry}`;
+    $('g-plan').hidden = false;
+  });
+
+  let gEv = -1;
+  const replyClear = () => {
+    const box = $('g-reply');
+    const had = box.contains(document.activeElement);
+    box.replaceChildren(); box.hidden = true;
+    return had;
+  };
+  const mix = (n) => {
+    const a = [...Array(n).keys()];
+    for (let i = n - 1; i > 0; i -= 1) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; }
+    return a;
+  };
+  const drillReset = () => {
+    const had = replyClear() || $('g-opts').contains(document.activeElement);
+    gEv = -1;
+    $('g-case').value = '';
+    $('g-scene').textContent = ''; $('g-scene').hidden = true;
+    $('g-opts').replaceChildren(); $('g-choices').hidden = true;
+    if (had && !$('g-drill').hidden) $('g-case').focus();
+  };
+  const drillPick = (ev, k) => {
+    const box = $('g-reply');
+    box.replaceChildren();
+    const ok = k === 0;
+    const h = mk('h3', '', ok ? '좋은 대처예요' : '다시 생각해 볼 대처예요');
+    h.tabIndex = -1;
+    box.append(h, mk('p', 'hint', '고르신 대처'), mk('p', '', String(ev.choices[k])));
+    const acts = mk('div', 'acts');
+    if (ok) {
+      box.append(mk('p', 'hint', '이렇게 하는 이유'), mk('p', 'summary', String(ev.why || '')), mk('p', 'hint', '다시 시연할 때 수강생에게 이렇게 물어보세요'), mk('p', 'summary', String(ev.again || '')));
+      const nx = mk('button', '', '다른 상황 고르기'); nx.type = 'button';
+      nx.addEventListener('click', () => $('g-case').focus());
+      acts.append(nx);
+    } else {
+      const why = typeof ev.why === 'string' ? ev.why.trim() : '';
+      box.append(mk('p', 'hint', '이 상황에서 꼭 살펴볼 점'), mk('p', 'summary', why || '이 상황의 설명을 불러오지 못했습니다. 잠시 뒤 새로고침해 주세요.'), mk('p', '', '이 점을 떠올리며 다시 골라 보세요.'));
+      const re = mk('button', 'main', '순서를 섞어 다시 고르기'); re.type = 'button';
+      re.addEventListener('click', () => {
+        drillShow();
+        const f = $('g-opts').querySelector('button');
+        if (f) f.focus();
+      });
+      acts.append(re);
+    }
+    box.append(acts);
+    box.hidden = false;
+    h.focus();
+  };
+  const drillShow = () => {
+    const ev = gList('events')[gEv];
+    replyClear();
+    $('g-opts').replaceChildren();
+    if (!ev) return;
+    mix(ev.choices.length).forEach((k, n) => {
+      const b = mk('button', '', `${n + 1}번 ${String(ev.choices[k])}`);
+      b.type = 'button';
+      b.addEventListener('click', () => drillPick(ev, k));
+      $('g-opts').append(b);
+    });
+  };
+  $('g-case').addEventListener('change', () => {
+    const v = $('g-case').value;
+    const ev = v === '' ? null : gList('events')[Number(v)];
+    if (!ev) return drillReset();
+    gEv = Number(v);
+    $('g-scene').textContent = String(ev.case || '');
+    $('g-scene').hidden = false;
+    $('g-choices').hidden = false;
+    drillShow();
+  });
+
+  const holdName = () => `${S.date} 수업, ${course().topic} 주제, ${S.shop} 업종`;
+  const holdKey = () => {
+    if (typeof K.historyKey !== 'function' || typeof K.pack !== 'function' || typeof K.unpack !== 'function') throw new Error('기록 보관 도구를 불러오지 못했습니다. 결과지를 내려받아 보관해 주세요.');
+    const k = K.historyKey(S.date, S.t, S.shop);
+    if (typeof k !== 'string' || !k) throw new Error('보관할 자리를 정하지 못했습니다. 결과지를 내려받아 보관해 주세요.');
+    return k;
+  };
+  const holdGet = (k) => {
+    try { return localStorage.getItem(k); } catch (e) { throw new Error('이 기기의 저장 공간을 열 수 없습니다. 결과지를 내려받아 보관해 주세요.'); }
+  };
+  const holdReset = () => { $('h-keep').checked = false; say($('h-note'), ''); };
+  const holdChanged = () => {
+    if (!$('h-keep').checked) return;
+    $('h-keep').checked = false;
+    say($('h-note'), '점검 기록이 바뀌어 보관 동의를 풀었습니다. 보관하시려면 다시 체크해 주세요.');
+  };
+  const sameRow = (a, b) => ['mode', 'count', 'before', 'after'].every((f) => a[f] === b[f]);
+  const dayList = (a) => a.map((x) => `${x.day}일`).join(', ');
+  const holdRows = (raw) => {
+    let a = null;
+    try { a = K.unpack(raw, S.date, S.t, S.shop); } catch (e) { a = null; }
+    if (!Array.isArray(a) || !a.length) throw new Error(`${holdName()}으로 보관한 기록이 손상되었거나 형식이 맞지 않아 읽지 못했습니다. 화면의 기록과 이 기기의 기록은 모두 그대로 두었습니다. 결과지를 내려받아 두시고, 보관한 기록이 필요 없다면 지우기 단추로 따로 지운 뒤 다시 보관해 주세요.`);
+    return a;
+  };
+  const holdMerge = (first, second) => {
+    const rows = [...first, ...second.filter((x) => !first.some((y) => y.day === x.day))].sort((a, b) => a.day - b.day);
+    let raw = '';
+    let out = null;
+    try { raw = K.pack(S.date, S.t, S.shop, rows); out = K.unpack(raw, S.date, S.t, S.shop); } catch (e) { out = null; }
+    if (typeof raw !== 'string' || !raw || !Array.isArray(out) || out.length !== rows.length) {
+      let a = null;
+      let b = null;
+      rows.forEach((x) => {
+        if (b || !x || !Number.isFinite(x.count)) return;
+        if (a && x.count < a.count) b = x; else a = x;
+      });
+      const src = (x) => (S.hist.includes(x) ? '화면에 띄운' : '이 기기에 보관한');
+      const why = a && b
+        ? `${a.day}일 점검은 ${src(a)} 기록이고 ${b.day}일 점검은 ${src(b)} 기록인데, 뒤인 ${b.day}일의 누적 횟수가 앞인 ${a.day}일보다 작게 적혀 있어 서로 맞지 않습니다.`
+        : '날짜별로 합치면 뒤 점검의 누적 횟수가 앞 점검보다 작아지는 곳이 있어 서로 맞지 않습니다.';
+      throw new Error(`화면의 기록과 이 기기에 보관한 기록을 합치지 않았습니다. ${why} 두 기록은 모두 그대로 두었고 아무것도 지우지 않았습니다. 어느 쪽이 맞는지 확인하시려면 이 화면은 닫지 말고 브라우저의 새 탭에서 수업 코치를 여세요. 그 탭에서 수업 날짜 ${S.date}, ${course().topic} 주제, ${S.shop} 업종으로 맞춘 뒤 보관한 기록 불러오기를 누르면 보관한 기록을 볼 수 있습니다. 확인이 끝나면 이 화면으로 돌아와 잘못 적힌 날짜를 점검 시점에서 골라 누적 횟수를 고치고 점검 기록하기를 눌러 주세요. 그다음 동의 칸에 체크하고 보관을 누르면 고친 화면 기록을 먼저 따라 합쳐 보관합니다.`);
+    }
+    return { raw, rows: out };
+  };
+  const holdLines = (rows, scr, dev, store) => rows.map((x) => {
+    const s = scr.find((h) => h.day === x.day);
+    const o = dev.find((h) => h.day === x.day);
+    if (s && o) return `${x.day}일 점검은 ${sameRow(s, o) ? '화면과 기기 기록이 같습니다' : store ? '기기 기록을 화면 기록으로 바꿉니다. 화면 우선' : '화면 기록을 기기 기록으로 바꿉니다. 기기 우선'}`;
+    if (s) return `${x.day}일 점검은 ${store ? '화면 기록을 새로 보관합니다' : '화면 기록을 그대로 둡니다. 아직 이 기기에는 보관되지 않았습니다'}`;
+    return `${x.day}일 점검은 ${store ? '기기 기록을 그대로 두고 화면에도 띄웁니다. 기기 우선' : '보관한 기록을 화면에 띄웁니다'}`;
+  });
+  const holdHint = () => {
+    const note = $('h-note');
+    let raw = null;
+    try { raw = holdGet(holdKey()); } catch (e) { say(note, '이 기기에 보관한 기록이 있는지 확인하지 못했습니다. 점검 기록은 그대로 적고 결과지로 내려받으실 수 있습니다.'); return; }
+    say(note, raw ? `${holdName()}으로 이 기기에 보관한 기록이 있습니다. 저절로 띄우지 않았으니 필요하면 불러오기를 눌러 주세요. 화면에 새로 적거나 고친 기록은 보관을 눌러야 이 기기에 남습니다.` : '');
+  };
+  $('h-store').addEventListener('click', () => run($('h-note'), () => {
+    const note = $('h-note');
+    if (!S.hist.length) throw new Error('보관할 점검 기록이 없습니다. 먼저 아래에서 점검 기록하기를 눌러 주세요.');
+    if (!$('h-keep').checked) { $('h-keep').focus(); throw new Error('이 기기에 보관하는 데 동의하는 칸에 먼저 체크해 주세요.'); }
+    const k = holdKey();
+    const raw = K.pack(S.date, S.t, S.shop, S.hist);
+    if (typeof raw !== 'string' || !raw) throw new Error('보관할 기록을 만들지 못했습니다. 결과지를 내려받아 보관해 주세요.');
+    const old = holdGet(k);
+    let save = raw;
+    let add = [];
+    let rows = null;
+    if (old && old !== raw) {
+      const dev = holdRows(old);
+      const m = holdMerge(S.hist, dev);
+      add = dev.filter((o) => !S.hist.some((h) => h.day === o.day));
+      const over = dev.some((o) => { const s = S.hist.find((h) => h.day === o.day); return !!s && !sameRow(s, o); });
+      if ((over || add.length) && !ask(`${holdName()} 기록이 이 기기에 이미 보관되어 있어 날짜별로 합쳐 보관합니다.\n\n${holdLines(m.rows, S.hist, dev, true).join('\n')}\n\n${add.length ? '기기에만 있던 날짜는 지금 화면에도 함께 띄워 결과지가 바뀝니다. ' : ''}${over ? '화면 기록으로 바뀌는 기기 기록은 되살릴 수 없습니다. ' : ''}이대로 보관할까요?`)) {
+        say(note, '보관하지 않았습니다. 화면의 기록과 이 기기에 보관한 기록은 모두 그대로입니다.');
+        return;
+      }
+      save = m.raw; rows = m.rows;
+    }
+    try { localStorage.setItem(k, save); } catch (e) { throw new Error('이 기기에 보관하지 못했습니다. 화면의 기록과 예전에 보관한 기록은 그대로입니다. 저장 공간이 부족하거나 막혀 있을 수 있으니 결과지를 내려받아 두세요.'); }
+    $('h-keep').checked = false;
+    if (add.length && rows) {
+      S.hist = rows;
+      handI.clear(); say($('i-rstatus'), '');
+      impactRender();
+      say($('i-status'), '');
+    }
+    say(note, `${holdName()} 점검 기록을 이 기기에 보관했습니다.${add.length ? ` 이 기기에만 있던 ${dayList(add)} 기록도 화면에 함께 띄웠으니 아래 결과지를 확인해 주세요.` : ''} 다음에 보관하실 때도 동의 칸에 다시 체크해 주세요.`);
+  }));
+  $('h-open').addEventListener('click', () => run($('h-note'), () => {
+    const note = $('h-note');
+    const k = holdKey();
+    const raw = holdGet(k);
+    if (!raw) {
+      say(note, `${holdName()}으로 이 기기에 보관한 기록이 없습니다. 수업 날짜와 주제, 업종이 보관할 때와 같은지 확인해 주세요.`);
+      return;
+    }
+    const a = holdRows(raw);
+    const m = holdMerge(a, S.hist);
+    const mine = S.hist.filter((h) => !a.some((x) => x.day === h.day));
+    const over = S.hist.some((h) => { const o = a.find((x) => x.day === h.day); return !!o && !sameRow(h, o); });
+    const msg = S.hist.length
+      ? `${holdName()}으로 이 기기에 보관한 기록 ${a.length}건을 불러와 지금 화면의 기록과 날짜별로 합칠까요?\n\n${holdLines(m.rows, S.hist, a, false).join('\n')}\n\n${over ? '기기 기록으로 바뀌는 화면 값은 되살릴 수 없습니다. ' : ''}${mine.length ? '화면에만 있던 기록은 저절로 보관하지 않습니다. 합친 기록을 남기시려면 불러온 뒤 동의 칸에 체크하고 보관을 다시 눌러 주세요.' : ''}`
+      : `${holdName()}으로 이 기기에 보관한 기록 ${a.length}건을 불러올까요?`;
+    if (!ask(msg)) {
+      say(note, '불러오지 않았습니다. 화면의 기록과 이 기기에 보관한 기록은 모두 그대로입니다.');
+      return;
+    }
+    S.hist = m.rows;
+    $('h-keep').checked = false;
+    handI.clear(); say($('i-rstatus'), '');
+    impactRender();
+    say($('i-status'), '');
+    say(note, `${holdName()} 기록 ${a.length}건을 불러왔습니다.${mine.length ? ` 화면에만 있던 ${dayList(mine)} 기록도 함께 두었지만 아직 이 기기에는 보관되지 않았습니다. 남기시려면 동의 칸에 체크하고 보관을 다시 눌러 주세요.` : ''} 아래 결과지를 확인해 주세요.`);
+  }));
+  $('h-remove').addEventListener('click', () => run($('h-note'), () => {
+    const note = $('h-note');
+    const k = holdKey();
+    if (!holdGet(k)) {
+      say(note, `${holdName()}으로 보관한 기록이 없어 지울 것이 없습니다.`);
+      return;
+    }
+    if (!ask(`${holdName()}으로 이 기기에 보관한 기록을 지울까요? 지운 기록은 되살릴 수 없습니다. 화면의 기록은 그대로 둡니다.`)) {
+      say(note, '지우지 않았습니다.');
+      return;
+    }
+    try { localStorage.removeItem(k); } catch (e) { throw new Error('보관한 기록을 지우지 못했습니다. 잠시 뒤 다시 시도해 주세요.'); }
+    say(note, `${holdName()}으로 보관한 기록을 지웠습니다. 화면의 기록은 그대로입니다.`);
+  }));
+  const growReset = () => { diagReset(); barrierReset(); drillReset(); };
+
   /* 공통 문맥 */
-  const resetAll = () => { ownerFill(); reviewReset(); impactRender(); teacherReset(false); };
+  const resetAll = () => { ownerFill(); reviewReset(); impactRender(); teacherReset(false); growReset(); };
   const setTopic = (nt) => {
     if (!ctxOk('주제를')) { topicSel.value = String(S.t); return false; }
     S.t = nt; topicSel.value = String(nt);
@@ -580,8 +865,33 @@
   });
   window.addEventListener('hashchange', () => route(true));
 
-  S.date = today();
+  let fromCal = null;
+  if (location.hash === '#impact') {
+    try {
+      const l = typeof K.link === 'function' ? K.link(location.search) : null;
+      if (l && typeof l.date === 'string' && /^[0-9]{4}-[0-9]{2}-[0-9]{2}$/.test(l.date) && l.date <= today() && [7, 14, 30].includes(l.day)) fromCal = l;
+    } catch (e) { fromCal = null; }
+  }
+  S.date = fromCal ? fromCal.date : today();
   $('i-date').value = S.date;
   resetAll();
+  holdHint();
+  if (fromCal) {
+    const sel = $('i-day');
+    const day = fromCal.day;
+    const o = [...sel.options].find((x) => x.value === String(day));
+    const d = S.dates.find((x) => x.day === day);
+    const opt = day === 30 ? ' 30일 점검은 원하실 때만 하셔도 됩니다.' : '';
+    if (o && !o.disabled) {
+      sel.value = o.value;
+      fillDay();
+      say($('i-status'), `달력 알림에서 여신 ${S.date} 수업의 ${day}일 점검을 골라 두었습니다.${opt}`);
+    } else if (d) {
+      sel.selectedIndex = -1;
+      fillDay();
+      const other = [...sel.options].some((x) => !x.disabled);
+      say($('i-status'), `${day}일 점검은 ${d.due}부터 기록할 수 있어 아직 고르지 않았습니다.${other ? ' 이미 열린 다른 점검일은 점검 시점 칸에서 직접 고르실 수 있습니다.' : ' 그날이 되면 다시 열어 주세요.'}${opt}`);
+    }
+  }
   route(false);
 })();

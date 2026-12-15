@@ -4,6 +4,7 @@ const fs=require('node:fs'), path=require('node:path'), crypto=require('node:cry
 const A=require('../../experiences/academy-cohort/core.js');
 const {intake,kst,hash,assert}=require('./intake.cjs');
 const {plan,blank}=require('./matching.cjs');
+const recruit=require('./recruit.cjs');
 const read=file=>fs.readFileSync(file,'utf8').replace(/^\uFEFF/,'');
 const json=file=>JSON.parse(read(file));
 const random=()=>crypto.randomBytes(32).toString('hex');
@@ -17,7 +18,9 @@ function input(base){
   const rows=A.load(read(path.join(dir,'수업.json')));
   const controls=json(path.join(dir,'연결.json'));
   const profiles=json(path.join(base,'자동운영','강사프로필.json'));
-  return {rows,controls,profiles,source:hash([rows,controls,profiles])};
+  const file=path.join(base,'자동운영','시연일정.json');
+  const panel=fs.existsSync(file)?json(file):{a:[],b:[],held:[]};
+  return {rows,controls,profiles,panel,source:hash([rows,controls,profiles,panel])};
 }
 const exportsList=['통합수업.json','연결초안.json'];
 function verify(base,exported,now=Date.now()){
@@ -73,6 +76,8 @@ async function daily(base,fetchInbox,clock=Date.now){
     const batch=intake({...data,items:inbox.items,now,salt:prior.salt,ledger:prior.ledger});
     stage='강사프로필.json 순번, 날짜와 자격';
     const report=plan(batch,data.profiles,data.controls.feb,now);
+    stage='시연일정.json의 평가자 두 명과 기존 약속';
+    report.text+='\n'+recruit.report(batch,data.panel,now).text;
     const merged=A.dump(batch.merged);
     const files={'통합수업.json':merged,'연결초안.json':JSON.stringify({open:false,feb:'',people:batch.proposals},null,2)};
     const summary=report.text+'\n\n신규 비활성 연결 초안 '+batch.proposals.length+'건\n바탕 '+data.source.slice(0,16)+

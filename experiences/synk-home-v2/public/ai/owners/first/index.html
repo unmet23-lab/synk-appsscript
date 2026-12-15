@@ -9,8 +9,8 @@
   <meta name="description" content="SYNK SHIFT 아카데미 1기 AI 강사 양성 과정과 1인 사장님 무료 실습 과정의 일정, 참여 조건, 사전 신청 안내입니다.">
   <link rel="canonical" href="https://synk.im/ai/owners/first/">
   <link rel="icon" href="/assets/v13/img/favicon.svg">
-  <link rel="stylesheet" href="./style.css?v=1">
-  <script defer src="./app.js?v=1"></script>
+  <link rel="stylesheet" href="./style.css?v=20261216g">
+  <script defer src="./app.js?v=20261216g"></script>
 </head>
 <body>
   <a class="skip-link" href="#main">본문으로 건너뛰기</a>
@@ -350,6 +350,31 @@
             </div>
 
             <div id="panel-instructor" class="course-panel" hidden>
+              <details id="readiness" class="pre-box">
+                <summary>지원 전 자가 진단해 보기 (선택)</summary>
+                <p id="pre-note" class="field-hint">자가 진단은 지원 전 스스로 점검하는 연습용입니다. 선택한 내용은 어디에도 전송되지 않으며 선발 평가와 무관합니다.</p>
+                <fieldset class="field-group" aria-describedby="pre-note">
+                  <legend>지금 내 상황에 맞는 항목에 체크해 보십시오</legend>
+                  <div class="check-row">
+                    <input type="checkbox" id="pre-1" disabled>
+                    <label for="pre-1">직접 만든 자동화 결과물을 다른 사람에게 보여 줄 수 있습니다.</label>
+                  </div>
+                  <div class="check-row">
+                    <input type="checkbox" id="pre-2" disabled>
+                    <label for="pre-2">최근에 직접 실행하여 지금도 정상 작동하는지 확인했습니다.</label>
+                  </div>
+                  <div class="check-row">
+                    <input type="checkbox" id="pre-3" disabled>
+                    <label for="pre-3">실행 중 오류가 나거나 엉뚱한 답이 나와도 원인을 찾아 고칠 수 있습니다.</label>
+                  </div>
+                  <div class="check-row">
+                    <input type="checkbox" id="pre-4" disabled>
+                    <label for="pre-4">초보자 눈높이로 설명하고 막힌 부분을 다시 시연하며 따라 하도록 도울 수 있습니다.</label>
+                  </div>
+                </fieldset>
+                <button type="button" id="preflight" class="pre-btn">점검 결과 보기</button>
+                <div id="pre-result" class="pre-result" role="status" aria-live="polite"></div>
+              </details>
               <div class="field">
                 <label for="inst-target">가르칠 대상과 다루려는 업무 (익명 현업 기준, 필수)</label>
                 <input type="text" id="inst-target" maxlength="150" placeholder="예시 1인 소매점 운영자 대상 주간 정산표 검토 자동화" aria-describedby="err-inst-target" disabled>
@@ -410,21 +435,69 @@
                 </div>
                 <p id="err-inst-confirm" class="field-err" hidden></p>
               </div>
+
+              <fieldset id="demo-slots" class="field-group slot-group" aria-describedby="hint-slots err-slots">
+                <legend>무료 10분 시범 수업 희망 시간 (선택, 한국 시간, 복수 선택 가능)</legend>
+                <p id="hint-slots" class="field-hint">무료 10분 시범 수업 희망 시간은 한국 시간 기준으로 여러 개 선택할 수 있습니다. 각 20분은 10분 시범과 10분 심사 및 교체로 구성됩니다. 선택한 시간은 신청서와 함께 전송되며 두 평가자와 지원자가 모두 수락하면 별도로 확정됩니다. 이미 지난 시간은 선택할 수 없습니다.</p>
+                <fieldset class="slot-day">
+                  <legend>2026년 12월 22일 화요일</legend>
+                  <div class="slot-list">
+                    <div class="check-row"><input type="checkbox" id="slot-22-1900" value="22-1900" disabled><label for="slot-22-1900">오후 7시</label></div>
+                    <div class="check-row"><input type="checkbox" id="slot-22-1920" value="22-1920" disabled><label for="slot-22-1920">오후 7시 20분</label></div>
+                    <div class="check-row"><input type="checkbox" id="slot-22-1940" value="22-1940" disabled><label for="slot-22-1940">오후 7시 40분</label></div>
+                    <div class="check-row"><input type="checkbox" id="slot-22-2000" value="22-2000" disabled><label for="slot-22-2000">오후 8시</label></div>
+                  </div>
+                </fieldset>
+                <fieldset class="slot-day">
+                  <legend>2026년 12월 23일 수요일</legend>
+                  <div class="slot-list">
+                    <div class="check-row"><input type="checkbox" id="slot-23-1900" value="23-1900" disabled><label for="slot-23-1900">오후 7시</label></div>
+                    <div class="check-row"><input type="checkbox" id="slot-23-1920" value="23-1920" disabled><label for="slot-23-1920">오후 7시 20분</label></div>
+                    <div class="check-row"><input type="checkbox" id="slot-23-1940" value="23-1940" disabled><label for="slot-23-1940">오후 7시 40분</label></div>
+                    <div class="check-row"><input type="checkbox" id="slot-23-2000" value="23-2000" disabled><label for="slot-23-2000">오후 8시</label></div>
+                  </div>
+                </fieldset>
+                <fieldset class="slot-day">
+                  <legend>2026년 12월 28일 월요일</legend>
+                  <div class="slot-list">
+                    <div class="check-row"><input type="checkbox" id="slot-28-1900" value="28-1900" disabled><label for="slot-28-1900">오후 7시</label></div>
+                    <div class="check-row"><input type="checkbox" id="slot-28-1920" value="28-1920" disabled><label for="slot-28-1920">오후 7시 20분</label></div>
+                    <div class="check-row"><input type="checkbox" id="slot-28-1940" value="28-1940" disabled><label for="slot-28-1940">오후 7시 40분</label></div>
+                    <div class="check-row"><input type="checkbox" id="slot-28-2000" value="28-2000" disabled><label for="slot-28-2000">오후 8시</label></div>
+                  </div>
+                </fieldset>
+                <fieldset class="slot-day">
+                  <legend>2026년 12월 29일 화요일</legend>
+                  <div class="slot-list">
+                    <div class="check-row"><input type="checkbox" id="slot-29-1900" value="29-1900" disabled><label for="slot-29-1900">오후 7시</label></div>
+                    <div class="check-row"><input type="checkbox" id="slot-29-1920" value="29-1920" disabled><label for="slot-29-1920">오후 7시 20분</label></div>
+                    <div class="check-row"><input type="checkbox" id="slot-29-1940" value="29-1940" disabled><label for="slot-29-1940">오후 7시 40분</label></div>
+                    <div class="check-row"><input type="checkbox" id="slot-29-2000" value="29-2000" disabled><label for="slot-29-2000">오후 8시</label></div>
+                  </div>
+                </fieldset>
+                <p id="err-slots" class="field-err" hidden></p>
+              </fieldset>
             </div>
 
             <div class="common-panel">
               <p id="recheck-notice" class="status-box" role="status" aria-live="polite" hidden></p>
               <div class="field">
                 <label for="source-pick">모집 안내를 처음 본 경로 (선택)</label>
-                <select id="source-pick">
+                <select id="source-pick" aria-describedby="source-hint">
                   <option value="미선택">선택하지 않음</option>
                   <option value="사장님 안내 페이지">사장님 안내 페이지</option>
                   <option value="SYNK 홈페이지">SYNK 홈페이지</option>
                   <option value="검색">검색</option>
                   <option value="지인 소개">지인 소개</option>
                   <option value="SNS와 커뮤니티">SNS와 커뮤니티</option>
+                  <option value="인스타그램">인스타그램</option>
+                  <option value="유튜브">유튜브</option>
+                  <option value="창업 모임">창업 모임</option>
+                  <option value="카카오톡">카카오톡</option>
+                  <option value="기관 소개">기관 소개</option>
                   <option value="기타">기타</option>
                 </select>
+                <p id="source-hint" class="field-hint" hidden></p>
               </div>
 
               <div class="field">
@@ -448,7 +521,7 @@
                 <p id="err-email" class="field-err" hidden></p>
               </div>
 
-              <p class="privacy-copy">Google Forms를 통해 회신 이메일과 선택한 과정의 신청 항목(신청 과정, 가능일, 업종, 대기 희망 여부, 실습 과제와 지원 답변, 신청 경로, 참여 조건 확인, 개인정보 수집 동의 여부)을 수집하며 수업 문의 답변 목적으로 이용합니다. 개강·배정 안내와 신청자가 선택한 대기 안내 등 요청하신 후속 연락은 해당 수업 문의를 처리하는 범위에서만 진행합니다. 브라우저 웹 저장이나 외부 추적은 하지 않으며 수업 문의 답변 처리가 끝날 때까지 보관합니다. 동의를 거부할 수 있으나 거부 시 신청 제출이 불가합니다. 삭제와 철회는 <a href="mailto:hello@synk.im">hello@synk.im</a>으로 요청해 주시고 자세한 내용은 <a href="/privacy/#website-contact" target="_blank" rel="noopener noreferrer">개인정보 처리방침(새 창)</a>을 확인해 주십시오.</p>
+              <p class="privacy-copy">Google Forms를 통해 회신 이메일과 선택한 과정의 신청 항목(신청 과정, 가능일, 업종, 대기 희망 여부, 실습 과제와 지원 답변, 강사 과정을 고른 경우 시범 수업 희망 시간, 신청 경로, 참여 조건 확인, 개인정보 수집 동의 여부)을 수집하며 수업 문의 답변 목적으로 이용합니다. 개강·배정 안내와 신청자가 선택한 대기 안내 등 요청하신 후속 연락은 해당 수업 문의를 처리하는 범위에서만 진행합니다. 브라우저 웹 저장이나 외부 추적은 하지 않으며 수업 문의 답변 처리가 끝날 때까지 보관합니다. 동의를 거부할 수 있으나 거부 시 신청 제출이 불가합니다. 삭제와 철회는 <a href="mailto:hello@synk.im">hello@synk.im</a>으로 요청해 주시고 자세한 내용은 <a href="/privacy/#website-contact" target="_blank" rel="noopener noreferrer">개인정보 처리방침(새 창)</a>을 확인해 주십시오.</p>
 
               <div class="field">
                 <div class="check-row">
