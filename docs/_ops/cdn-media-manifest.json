@@ -253,6 +253,15 @@
       "bytes": 11495269,
       "sha256": "625302d7e2f427d433ad954f89d3e6987275a3e318e34270418cca44d8d325f3"
     },
+    "name/family/synk_film_family_1080p.mp4": {
+      "group": "name",
+      "object": "site/v1/name/def7346ab5691302/synk_film_family_1080p.mp4",
+      "cdnUrl": "https://cdn.synk.im/site/v1/name/def7346ab5691302/synk_film_family_1080p.mp4",
+      "gcsUrl": "https://storage.googleapis.com/synk-cdn-media-unmet25/site/v1/name/def7346ab5691302/synk_film_family_1080p.mp4",
+      "bytes": 7318203,
+      "sha256": "def7346ab5691302d92cd00d389a5fa40cde2c71fd3539eb8b273feeb956c628",
+      "note": "12-15 가족 소개 쪽용. 원본 28초에서 「한국어 학원」 끝 화면을 잘라 낸 21초 판"
+    },
     "path/models/vosk-model-small-ko-0.22.tar.gz": {
       "group": "path-models",
       "object": "site/v1/path-models/e04a249a82e2da06/vosk-model-small-ko-0.22.tar.gz",
