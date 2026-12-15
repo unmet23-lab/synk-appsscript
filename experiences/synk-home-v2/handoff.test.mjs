@@ -616,7 +616,7 @@ test('예전 LIFE 주소와 작품별 바로가기가 한영 화면에서 알맞
   }
 });
 
-test('한영 홈에서 강의장 로고와 시간표를 함께 불러오고 광고 영상은 시스루를 소리 없이 보여 준다', () => {
+test('한영 홈에서 강의장 로고와 시간표를 함께 불러오고 광고 영상은 NOCTIN 데뷔 필름을 소리 없이 보여 준다', () => {
   for (const base of ['/', '/en/']) {
     const cover = page(base).split('id="gate"')[0];
     const media = (key) => cover.match(new RegExp('<a class="service service--' + key + '"[\\s\\S]*?</a>'))?.[0] || '';
@@ -625,12 +625,28 @@ test('한영 홈에서 강의장 로고와 시간표를 함께 불러오고 광�
     assert.match(cover, /id="hall-agenda"/);
     assert.match(cover, /<script\b[^>]+src="\/assets\/v13\/hall-live\.js\?/);
     const film = media('studio').match(/<video\b[^>]*>/)?.[0] || '';
-    assert.match(film, /src="\/assets\/v12\/home\/opalin\.mp4\?/);
-    // 표지는 같은 시스루 영상의 또렷한 한 장면이다(12-15, 눈 감은 첫 장면 대신 바닷가 장면으로 바꿈)
-    assert.match(film, /poster="\/assets\/v13\/img\/home-opalin\.webp\?/);
+    assert.match(film, /src="https:\/\/cdn\.synk\.im\/site\/v1\/home\/[0-9a-f]{16}\/noctin-loop-20261215\.mp4"/);
+    // 표지는 같은 반복 영상의 첫 장면이다(12-15, 대표 영상 자리를 현역 아이돌의 최근 영상으로 바꿈)
+    assert.match(film, /poster="\/assets\/v13\/img\/home-noctin\.webp\?/);
     for (const attr of ['muted', 'loop', 'playsinline']) assert.match(film, new RegExp('\\s' + attr + '(?:\\s|=|>)'));
     assert.doesNotMatch(film, /\s(?:controls|autoplay)\b/);
     assert.doesNotMatch(media('studio'), /<button\b|himkkeot/i);
+  }
+});
+
+test('대표 영상 자리는 수상작과 현역 아이돌의 최근 영상으로 든다', () => {
+  // 12-15 결정: 서울로미디어캔버스 당선작과 RIVET, NOCTIN 최근 영상. 옛 가상 브랜드 광고와 현역이 아닌 그룹은 대표 자리에서 뺀다.
+  const seoullo = /https:\/\/cdn\.synk\.im\/site\/v1\/studio\/[0-9a-f]{16}\/pulse-film-seoullo-20261119\.mp4/;
+  for (const pre of ['', '/en']) {
+    for (const r of ['/', '/entertainment/', '/entertainment/marketing/', '/studio/', '/founder/']) {
+      assert.doesNotMatch(page(pre + r), /dodam|opalin|도담|오팔린|시스루|See-Through/i, pre + r);
+    }
+    const studio = page(pre + '/studio/');
+    const film = studio.match(/<figure class="film ps-film" id="work-bridge">[\s\S]*?<\/figure>/)?.[0] || '';
+    assert.match(film.match(/<video\b[^>]*>/)?.[0] || '', new RegExp('class="wide"[^>]*src="' + seoullo.source));
+    for (const id of ['work-rivet', 'work-noctin', 'work-kkenoni']) assert.match(studio, new RegExp('<article id="' + id + '">'));
+    const reel = page(pre + '/entertainment/marketing/').match(/<figure class="d-reel"[^>]*>/)?.[0] || '';
+    assert.match(reel, new RegExp('data-src="' + seoullo.source + '"'));
   }
 });
 

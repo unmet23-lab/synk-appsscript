@@ -20,6 +20,9 @@
 .look-head .ps-head-link{justify-self:end;margin-top:0}
 .ps-film{margin-top:clamp(48px,5vw,80px)}
 .ps-film video{border-radius:4px}
+/* 서울로미디어캔버스 당선작은 상영 화면 비율(1600×440) 그대로 보인다 */
+.ps-film video.wide{aspect-ratio:1600/440;object-fit:contain}
+@media (max-width:860px){.ps-film video.wide{aspect-ratio:16/9}}
 .ps-film .ps-cap{display:grid;grid-template-columns:minmax(0,.8fr) minmax(0,1.4fr);gap:10px clamp(24px,4vw,64px);max-width:none;margin-top:18px;padding-top:18px;border-top:1px solid var(--hl)}
 .ps-cap b{display:block;font-family:var(--kr);font-size:clamp(19px,1.6vw,24px);font-weight:700;line-height:1.3;letter-spacing:-.035em;color:var(--ink)}
 .ps-cap span{display:block;margin-top:6px;font-family:var(--kr);font-size:14px;font-weight:600;color:var(--mute)}
@@ -58,6 +61,7 @@ img.ps-pos-high{object-position:50% 24%}
 .dp-marketing .d-reel figcaption .ps-note{flex-basis:100%;margin-top:2px;font-size:13px;font-weight:500;line-height:1.6;letter-spacing:-.01em;color:#8a8a8a}
 .dp-marketing .label+.h2{margin-top:14px}
 .dp-marketing .ps-pos-high{object-position:50% 40%}
+.dp-marketing .d-reel video.wide{object-fit:contain}
 /* 모델 캐스팅: 그룹 화보 크게, 오른쪽에 역할과 명단 */
 .dp-marketing .ps-cast{padding:112px 0 120px}
 .ps-cast-grid{display:grid;grid-template-columns:minmax(0,7fr) minmax(0,5fr);gap:40px clamp(40px,5vw,88px);align-items:start}

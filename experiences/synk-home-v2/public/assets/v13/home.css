@@ -81,7 +81,7 @@
 
 /* 광고 제작: 오팔린 〈시스루〉를 소리 없이 반복. 정지와 재생 단추는 넓은 화면에서 칸 왼쪽 아래(오른쪽 아래는 상담 단추 자리),
    휴대폰에서는 칸 오른쪽 위에 두고 이름표 폭을 그만큼 비운다 */
-.service--studio{--pos:50% 42%;--pos-m:50% 46%;background:#08090d}
+.service--studio{--pos:50% 42%;--pos-m:50% 16%;background:#08090d}
 .service--studio::before{background:linear-gradient(to bottom,rgba(8,8,8,.76) 0,rgba(8,8,8,.54) 128px,rgba(8,8,8,.2) 230px,rgba(8,8,8,0) 320px)}
 .studio-toggle{position:absolute;left:calc((200% + 16px) / 3 + clamp(20px,2.1vw,32px) - 7px);bottom:calc(clamp(20px,2.1vw,32px) - 7px);z-index:4;display:inline-flex;align-items:center;justify-content:center;width:44px;height:44px;margin:0;padding:0;border:0;border-radius:999px;background:transparent;color:#fff;cursor:pointer;-webkit-tap-highlight-color:transparent}
 .studio-toggle[hidden]{display:none}
