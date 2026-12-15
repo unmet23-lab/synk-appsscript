@@ -288,12 +288,16 @@ function report({data,revision},at){
     const m=totals(s.day);m.pairs++;m.before+=s.before;m.after+=s.after;m.saved+=s.before-s.after;
   }
   const ctx=context(data);
-  return {...ledger.report(data),custom:{...choices,menus:data.menus,addons:data.addons},
+  const view={...ledger.report(data),custom:{...choices,menus:data.menus,addons:data.addons},
     revision,today,now:at.slice(11),flavors:ctx.flavors,sizes,orders,samples:data.samples.slice().reverse(),
     months:[...byMonth.values()].sort((a,b)=>b.month.localeCompare(a.month)),
     changes:data.changes.slice().reverse(),cancelled:data.cancelled.map(dated).reverse(),catalog:data.catalog,
     options:ctx.options,ingredients:math.ingredients,units:math.units,materials:math.materials(orders,data.catalog),
     empty:empty(data),estimate:null,recovery:null};
+  // 추천을 불러오거나 계산하지 못해도 장부 저장과 기존 응답은 유지한다.
+  try{view.work=require('./estimate-shop-work.cjs').report(view);}
+  catch{view.work=null;}
+  return view;
 }
 
 // Keep the write and both ownership checks synchronous. No dialog or crypto
