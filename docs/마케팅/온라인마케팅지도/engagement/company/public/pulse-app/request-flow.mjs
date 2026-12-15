@@ -92,7 +92,7 @@ const castLabel=(item,fit)=>[nameOf(item),castLine(item),fit&&t('이 업종에 �
 // context 폭은 장면 사진 비율로 정해진다(960×1192 무리 580 · 960×1285 무리 538). 휴대폰 · 기준 화면은 context 그대로 받는다(받는 무게 그대로).
 // sizes = cover 폭 ÷ 1.47 — 넓은 창은 칸 폭((창 − min(46%,680px)) × 2/5)과 창 높이 ÷ 4 × 0.805 가운데 큰 쪽, 세로 창은 넷이 한 줄(창 폭 ÷ 4, 3:4 칸 → 창 폭 × 0.269).
 // 모델 벽(넓은 창 6열 · 휴대폰 3열)은 칸이 작아 context 그대로도 1.5배 안이다.
-// 12-08 RIVET(F12~F15) · NOCTIN(M11~M14)의 context도 3:4 원본을 줄인 540 × 720이다(실측).
+// 12-08 RIVET(F12~F15, 12-15부터 F08이 F15 자리) · NOCTIN(M11~M14)의 context도 3:4 원본을 줄인 540 × 720이다(실측).
 const CONTEXT_WIDE=new Set(['M03']),CONTEXT_540=new Set(['F08','F09','F10','F11','M07','M08','M09','M10','F12','F13','F14','F15','M11','M12','M13','M14']),OWN_CONTEXT=new Set([]);
 export const CAST_SIZES='(max-width:820px) 18.3vw, (max-aspect-ratio:1/1) 18.3vw, max(14.7vw,calc(27.2vw - 185px),13.7vh)';
 export const castSet=item=>{if(isOriginalCharacter(item.id))return '';const src=sceneOf(item),scene=sceneSet(bigScene(item));return !OWN_CONTEXT.has(item.id)&&/-context\.webp$/.test(src)&&scene?`${src} ${CONTEXT_WIDE.has(item.id)?580:CONTEXT_540.has(item.id)?540:538}w, ${scene}`:'';};
@@ -132,9 +132,9 @@ export const castTabOf=(a,ctx={})=>a.modelChoice==='custom'&&ctx?.flags?.request
 const leadOf=(a,tab)=>{const inTab=item=>!!item&&(tab==='character')===isOriginalCharacter(item.id);return a.models.map(modelOf).find(inTab)||picksOf(a).find(inTab)||(tab==='character'?ORIGINAL_CHARACTERS[0]:modelOf(IDOL_TEAMS[0].members[0]));};
 const tabChoice=(a,tab)=>a.modelChoice==='custom'&&tab!=='custom'?null:choiceText(a);
 const castLead=(a,lead,tab='idol')=>{const c=tabChoice(a,tab);return `<figure class="sx-casting-lead" role="presentation">${portraitImg(c?choiceShot(a):bigScene(lead))}<video data-portrait-film muted loop playsinline preload="none" disablepictureinpicture disableremoteplayback aria-hidden="true"></video><figcaption class="sx-small" data-portrait-name aria-hidden="true">${esc(c?c.caption:`${nameOf(lead)} · ${castLine(lead)}`)}</figcaption>${holdButton('lead',false)}</figure>`;};
-const TEAM_LOGOS={RIVET:{src:'./assets/casting/logo-rivet.svg',w:630,h:150},NOCTIN:{src:'./assets/casting/logo-noctin.svg',w:545,h:164}};
+const TEAM_LOGOS={RIVET:{src:'./assets/casting/logo-rivet.svg',w:640,h:129},NOCTIN:{src:'./assets/casting/logo-noctin.svg',w:545,h:164}};
 const safeHttps=url=>typeof url==='string'&&/^https:\/\//i.test(url)?url:'';
-const castTeamTeaser=team=>{const href=safeHttps(team.teaserUrl);return href?`<a class="sx-team-teaser" href="${esc(href)}" target="_blank" rel="noopener noreferrer" aria-label="${esc(t('데뷔 티저 보기: {team} (새 탭)',{team:team.name}))}">${esc(t('데뷔 티저 보기'))} <span aria-hidden="true">↗</span></a>`:'';};
+const castTeamTeaser=team=>{const href=safeHttps(team.teaserUrl);return href?`<a class="sx-team-teaser" href="${esc(href)}" target="_blank" rel="noopener noreferrer" aria-label="${esc(t('데뷔 필름 보기: {team} (새 탭)',{team:team.name}))}">${esc(t('데뷔 필름 보기'))} <span aria-hidden="true">↗</span></a>`:'';};
 const castTeamHead=team=>{const logo=TEAM_LOGOS[team.id],teaser=castTeamTeaser(team);return logo?`<p class="sx-cast-team-head is-branded"><img class="sx-team-logo is-${team.id.toLowerCase()}" src="${logo.src}" alt="" width="${logo.w}" height="${logo.h}" decoding="async"><b>${esc(team.name)}</b><span class="sx-small">${esc(t(team.tagline))}</span>${teaser}</p>`:`<p class="sx-cast-team-head"><b>${esc(team.name)}</b><span class="sx-small">${esc(t(team.tagline))}</span>${teaser}</p>`;};
 const castTeam=(a,team)=>`<div class="sx-cast-team" role="group" aria-label="${esc(team.name)}">${castTeamHead(team)}<div class="sx-cast-row">${team.members.map(modelOf).filter(Boolean).map(item=>castTile(a,item,fitOf(a,item))).join('')}</div></div>`;
 const castTabs=(tab,ctx={})=>`<div class="sx-cast-tabs" role="tablist" aria-label="${esc(t('광고에 나올 출연진'))}">${castTabsFor(ctx).map(item=>`<button type="button" role="tab" id="cast-tab-${item.id}" aria-controls="cast-panel" aria-selected="${tab===item.id?'true':'false'}" tabindex="${tab===item.id?'0':'-1'}" data-do="casttab" data-id="${item.id}">${esc(t(item.label))}</button>`).join('')}</div>`;
@@ -925,6 +925,8 @@ export function mountRequestFlow(root,{backend,onRoom,onExit}){
   render(1);
   // 방 안 의뢰서(고치기)에서 지운 모델을 비웠을 때도 까닭을 알린다. 방 안은 자동 저장하지 않는 규칙 그대로 토스트만 띄운다(F3).
   if(hadInactiveModels||hadRemovedModels){if(hadInactiveModels)saved();if(typeof host.append==='function')toast(t('종료된 모델 선택을 비워 두었어요. 현재 출연진에서 다시 골라 주세요.'));}
+  // 첫 화면 출연진에서 모델을 고르고 열었는데 쓰던 초안이 지금 의뢰서 몫이면(fitsDraft 거짓) 초안은 그대로 두고 까닭만 알린다(화면 검수 3회차 F1).
+  if(!(hadInactiveModels||hadRemovedModels)&&backend.castPick&&!(a.models||[]).includes(backend.castPick)&&typeof host.append==='function')toast(t('쓰던 의뢰서를 먼저 열었어요. 고르신 모델은 모델 단계에서 바꿀 수 있어요.'));
   return {answers:a,goto:id=>{const to=steps.findIndex(item=>item.id===(OLD_STEPS[id]||id));if(to>=0){index=to;render(1);}},receipt:showReceipt,
     unmount(){closed=true;removeEventListener('popstate',onPop);removeEventListener(LOCALE_EVENT,onLocale);if(saveTimer)writeNow();clearTimeout(slateTimer);clearTimeout(toastTimer);blobs.forEach(url=>URL.revokeObjectURL(url));blobs.clear();}};
 }

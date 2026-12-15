@@ -1,8 +1,8 @@
-// 첫 화면 1쪽 하늘 입구(2026-12-04, 하늘 한 벌 — 설계 docs/디자인/PULSE고객앱_다시짓기_20261203/하늘_짓기.md)와 모델 띠 복도(11-24, hall.mjs — 손님 방 무대가 쓴다).
+// 첫 화면 1쪽(2026-12-15 흰 룩북, 예전 하늘 입구는 ?look=sky — 설계 docs/디자인/PULSE고객앱_다시짓기_20261203/하늘_짓기.md)과 모델 띠 복도(11-24, hall.mjs — 손님 방 무대가 쓴다).
 // 11-24 문 판(시안 A)과 1쪽 복도 · 들어가는 순간은 12-04에 걷었다. 실제 그림(1440 · 390 넘침 · 콘솔 오류)은 실제 서버 브라우저 확인이 본다. 여기서는 마크업 약속과 안전 장치를 본다.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {readFileSync} from 'node:fs';
+import {existsSync,readFileSync} from 'node:fs';
 
 globalThis.location??=new URL('http://localhost/pulse-app/');
 const {entryView}=await import('./public/pulse-app/film-home.mjs');
@@ -14,17 +14,11 @@ const appDir=new URL('./public/pulse-app/',import.meta.url);
 const read=name=>readFileSync(new URL(name,appDir),'utf8');
 const doorOf=html=>{const at=html.indexOf('<section class="sx-p is-door"');return html.slice(at,html.indexOf('</section>',at));};
 
-test('1쪽은 하늘 입구다 — 제목 하나, 두 칸(새 광고 맡기기 · 내 광고 방), 다시 여는 양식 한 벌(앱이 찾는 속성 그대로), 링크 칸은 제 단추로 펼친다',()=>{
-  const html=entryView({}),door=doorOf(html);
-  assert.match(html,/<section class="sx-p is-door" data-i="0" data-layer="sky">/,'의뢰서와 같은 하늘 층');
-  assert.deepEqual(html.match(/<h1\b[\s\S]*?<\/h1>/g),['<h1 class="sx-door-title" data-door-title>사진 한 장 보내면 광고가 돼요</h1>']);
-  // 두 칸: 처음 온 사람은 「새 광고 맡기기」, 진행 중인 손님은 「내 광고 방」. 고른 칸의 판만 보이고, 칸은 화살표 · Home · End로도 옮긴다.
-  assert.ok(door.includes('<div class="sx-door-tabs" role="tablist" aria-label="바로 가기" data-door-tabs data-on="new"><button type="button" role="tab" id="door-tab-new" aria-controls="door-new" aria-selected="true" tabindex="0" data-door-tab="new">새 광고 맡기기</button><button type="button" role="tab" id="door-tab-room" aria-controls="door-room" aria-selected="false" tabindex="-1" data-door-tab="room">내 광고 방</button></div>'));
-  assert.ok(door.includes('<div class="sx-door-panel" id="door-new" role="tabpanel" aria-labelledby="door-tab-new" data-door-panel="new">'));
-  assert.ok(door.includes('<div class="sx-door-panel" id="door-room" role="tabpanel" aria-labelledby="door-tab-room" data-door-panel="room" hidden>'));
-  assert.ok(read('film-home.mjs').includes("const to={ArrowLeft:at-1,ArrowRight:at+1,Home:0,End:doorTabs.length-1}[event.key];"));
+// 두 겉이 함께 쓰는 1쪽 알맹이: 의뢰 단추 양식과 다시 여는 양식(앱이 찾는 속성 그대로).
+function sharedDoor(html,door,look){
+  assert.deepEqual(html.match(/<h1\b[\s\S]*?<\/h1>/g),['<h1 class="sx-door-title" data-door-title><span>사진 한 장 보내면</span> <b>광고가 돼요</b></h1>'],look);
   // 새 광고 칸(12-05): 주소 칸 없이 「광고 의뢰하기」 하나로 바로 의뢰서에 들어간다. 제품 주소는 의뢰서 자료 단계에서 받는다.
-  assert.ok(door.includes('<form class="sx-door-form" data-entry-start novalidate><p class="sx-door-ask" data-door-ask data-start-note>'));
+  assert.ok(door.includes('<form class="sx-door-form" data-entry-start novalidate><p class="sx-door-ask" data-door-ask data-start-note>'),look);
   const doorNew=door.slice(door.indexOf('id="door-new"'),door.indexOf('id="door-room"'));
   assert.doesNotMatch(doorNew,/data-entry-url|sx-door-url|door-url-help/,'첫 화면 1쪽에 주소 칸이 없다');
   assert.ok(!doorNew.includes('스마트스토어나 인스타그램 주소면 돼요'));
@@ -32,23 +26,118 @@ test('1쪽은 하늘 입구다 — 제목 하나, 두 칸(새 광고 맡기기 �
   // 내 광고 방 칸: 11-24 문 판의 양식을 그대로 옮겼다(앱이 찾는 속성 그대로).
   assert.ok(door.includes('의뢰서에 적은 메일만 넣으면 열려요. 가입도 비밀번호도 없어요.'));
   assert.equal((html.match(/data-form="mail-open"/g)||[]).length,1);assert.equal((html.match(/data-form="invite"/g)||[]).length,1);
-  for(const attr of ['data-entry-mail','data-mail-step="email"','data-mail-step="code"','data-mail-step="pick"','data-mail-go','data-mail-help','data-action="mail-again"','name="website"'])assert.ok(door.includes(attr),attr);
+  for(const attr of ['data-entry-mail','data-mail-step="email"','data-mail-step="code"','data-mail-step="pick"','data-mail-go','data-mail-help','data-action="mail-again"','name="website"'])assert.ok(door.includes(attr),`${look} ${attr}`);
   assert.match(door,/<form class="sx-invite-form sx-invite-mail" data-form="mail-open" data-entry-mail data-step="email" data-checking novalidate>/);
   assert.match(door,/aria-expanded="false" aria-controls="door-invite">담당자에게 받은 링크로 열기<\/button><form class="sx-invite-form" id="door-invite" data-form="invite" hidden>/);
   assert.match(door,/<button type="submit" class="sx-go is-solid" data-mutate><span data-mail-go>코드 받기<\/span>/);
   assert.match(door,/<p class="sr" role="status" data-door-say><\/p>/,'열리는 순간을 한 번 읽는 칸');
-  // 예시는 남긴 세 편 가운데 「시스루」 한 편이고, 누르면 2쪽과 같은 상영 창이 열린다(11-26 결정 — 내린 작품은 쓰지 않는다).
-  assert.match(door,/<figure class="sx-door-film" data-in><button type="button" class="sx-door-play" data-work="opalin-seethrough" aria-describedby="door-film-note"><img src="\.\/assets\/films\/opalin-seethrough-poster-v1\.webp" alt=""/);
-  assert.equal(FINISHED_FILMS.find(film=>film.id==='opalin-seethrough')?.featured,true);
   assert.doesNotMatch(door,/style=/,'style 속성 글자 없음(CSP)');
-  // 오류가 있으면 「내 광고 방」 칸이 열린 채로, 알림이 양식 위에 서고 링크 칸이 펼쳐진다.
-  const err=doorOf(entryView({entryError:{title:'초대 링크를 읽지 못했어요',text:'링크 전체를 붙여 넣어 주세요.'}}));
-  assert.ok(err.includes('data-door-tabs data-on="room">')&&err.includes('aria-selected="true" tabindex="0" data-door-tab="room">'));
-  assert.ok(err.includes('data-door-panel="new" hidden>')&&err.includes('data-door-panel="room">'));
+}
+const BROKEN={title:'초대 링크를 읽지 못했어요',text:'링크 전체를 붙여 넣어 주세요.'};
+function sharedError(err){
   assert.match(err,/<div class="sx-invite" data-entry-invite><div class="sx-invite-alert" role="alert"><strong>초대 링크를 읽지 못했어요<\/strong>/);
   assert.match(err,/aria-expanded="true" aria-controls="door-invite">[^<]+<\/button><form class="sx-invite-form" id="door-invite" data-form="invite" >/);
+}
+
+test('1쪽은 흰 종이다(12-15 흰 룩북) — 제목 하나, 도는 예시 한 편, 새 광고 칸과 내 광고 방 칸, 다시 여는 양식 한 벌',()=>{
+  const html=entryView({}),door=doorOf(html);
+  assert.match(html,/<section class="sx-p is-door" data-i="0" data-layer="paper">/);
+  sharedDoor(html,door,'book');
+  // 칸 고르는 탭이 없다. 「새 광고 맡기기」 탭과 「광고 의뢰하기」 단추가 같은 말이었다. 「내 광고 방」은 머리 줄에서 열고 「새 광고 맡기기」로 돌아온다.
+  assert.doesNotMatch(html,/data-door-tabs|data-door-tab=|role="tab/);
+  assert.match(html,/^<div class="sx-home is-book" data-door-on="new">/);
+  assert.match(html,/<nav class="sx-top-nav" aria-label="바로 가기"><button type="button" data-entry="open">내 광고 방<\/button>/);
+  assert.ok(door.includes('<div class="sx-door-panel" id="door-new" data-door-panel="new">'));
+  assert.ok(door.includes('<div class="sx-door-panel" id="door-room" role="group" aria-labelledby="door-room-head" data-door-panel="room" hidden><div class="sx-door-room-head"><h2 class="sx-door-room-title" id="door-room-head">내 광고 방</h2><button type="button" class="sx-small sx-door-back" data-door-back>새 광고 맡기기</button></div>'));
+  // 예시는 「시스루」 한 편이고(새 뮤직비디오가 나올 때까지), 소리 없이 도는 앞쪽 장면 위를 누르면 상영 창이 열린다.
+  assert.match(door,/<figure class="sx-door-film"><button type="button" class="sx-door-play" data-work="opalin-seethrough" aria-describedby="door-film-note"><span class="sx-door-shot"><img src="\.\/assets\/request\/film-opalin-seethrough\.webp" alt="" width="1280" height="1024"[^>]*><video data-clip="\.\/assets\/request\/film-opalin-seethrough\.mp4" data-clip-s="\.\/assets\/request\/film-opalin-seethrough-s\.mp4" muted playsinline loop preload="none" tabindex="-1" aria-hidden="true"><\/video><\/span><span class="sx-door-name" data-in><b>시스루<\/b>/);
+  assert.ok(existsSync(new URL('assets/request/film-opalin-seethrough.webp',appDir)),'영상을 받기 전에 서는 첫 그림');
+  assert.equal(FINISHED_FILMS.find(film=>film.id==='opalin-seethrough')?.featured,true);
+  // 오류가 있으면 「내 광고 방」 칸이 열린 채로, 알림이 양식 위에 서고 링크 칸이 펼쳐진다.
+  const broken=entryView({entryError:BROKEN}),err=doorOf(broken);
+  assert.match(broken,/^<div class="sx-home is-book has-entry-error" data-door-on="room">/);
+  assert.ok(err.includes('data-door-panel="new" hidden>')&&err.includes('data-door-panel="room">'));
+  sharedError(err);
 });
 
+test('하늘 겉(?look=sky)은 예전 입구 그대로다 — 유리 판의 두 칸 탭을 화살표 · Home · End로도 옮긴다',()=>{
+  const html=entryView({look:'sky'}),door=doorOf(html);
+  assert.match(html,/<section class="sx-p is-door" data-i="0" data-layer="sky">/,'의뢰서와 같은 하늘 층');
+  sharedDoor(html,door,'sky');
+  assert.ok(door.includes('<div class="sx-door-tabs" role="tablist" aria-label="바로 가기" data-door-tabs data-on="new"><button type="button" role="tab" id="door-tab-new" aria-controls="door-new" aria-selected="true" tabindex="0" data-door-tab="new">새 광고 맡기기</button><button type="button" role="tab" id="door-tab-room" aria-controls="door-room" aria-selected="false" tabindex="-1" data-door-tab="room">내 광고 방</button></div>'));
+  assert.ok(door.includes('<div class="sx-door-panel" id="door-new" role="tabpanel" aria-labelledby="door-tab-new" data-door-panel="new">'));
+  assert.ok(door.includes('<div class="sx-door-panel" id="door-room" role="tabpanel" aria-labelledby="door-tab-room" data-door-panel="room" hidden>'));
+  assert.ok(read('film-home.mjs').includes("const to={ArrowLeft:at-1,ArrowRight:at+1,Home:0,End:doorTabs.length-1}[event.key];"));
+  assert.match(door,/<figure class="sx-door-film" data-in><button type="button" class="sx-door-play" data-work="opalin-seethrough" aria-describedby="door-film-note"><img src="\.\/assets\/films\/opalin-seethrough-poster-v1\.webp" alt=""/);
+  const err=doorOf(entryView({look:'sky',entryError:BROKEN}));
+  assert.ok(err.includes('data-door-tabs data-on="room">')&&err.includes('aria-selected="true" tabindex="0" data-door-tab="room">'));
+  assert.ok(err.includes('data-door-panel="new" hidden>')&&err.includes('data-door-panel="room">'));
+  sharedError(err);
+});
+
+test('흰 룩북의 머리 줄은 쪽 이름으로 옮겨 다니고, 작품 쪽과 진행 쪽은 제 알맹이를 갖는다',()=>{
+  const html=entryView({}),sections=[...html.matchAll(/<section class="sx-p (is-[a-z]+)" data-i="(\d)"/g)].map(([,cls,i])=>[cls,i]);
+  assert.deepEqual(sections.map(([cls])=>cls),['is-door','is-cast','is-works','is-check','is-promise','is-stages','is-maker','is-end']);
+  const from=html.indexOf('<nav class="sx-nums is-names"'),nav=html.slice(from,html.indexOf('</nav>',from));
+  const names=[...nav.matchAll(/<button type="button" data-go="(\d)" data-to="(\d)">([^<]+)<\/button>/g)].map(([,go,to,name])=>[sections[Number(go)][0],sections[Number(to)][0],name]);
+  assert.deepEqual(names,[['is-cast','is-cast','출연진'],['is-works','is-works','완성 작품'],['is-check','is-stages','제작 과정'],['is-maker','is-maker','만드는 사람']],'이름을 누르면 그 묶음의 첫 쪽으로 간다');
+  // 「제작 과정」은 세 번 확인 · 만드는 법 · 진행 순서 세 쪽을 묶는다. 그 사이 어느 쪽에 있어도 이름이 켜져 있다.
+  assert.ok(read('film-home.mjs').includes('data-to'),'묶음의 끝 쪽');
+  assert.ok(read('film-home.mjs').includes(`if(!host.classList?.contains?.('is-book'))$('.sx-top-nav [data-entry="open"]')?.after(top);`),'내 모델은 머리 줄을 늘리지 않고 내 광고 방 칸 안에서 연다');
+  // 작품 쪽에서 바로 맡길 수 있고, 접수를 쉬는 동안에는 그 단추도 숨는다.
+  const page=(cls,source)=>{const from=source.indexOf(`<section class="sx-p ${cls}"`);return source.slice(from,source.indexOf('</section>',from));};
+  assert.match(page('is-works',html),/<button type="button" class="sx-go is-solid" data-entry="start-works"><span data-start-label>광고 의뢰하기<\/span>/);
+  assert.match(page('is-works',entryView({paused:{until:'2026-12-22'}})),/data-entry="start-works" hidden>/);
+  // 진행 쪽: 보내신 사진 한 장과 그 사진으로 만든 장면을 나란히 둔다. 가상 브랜드라고 밝힌다.
+  assert.match(page('is-stages',html),/<div class="sx-shots" data-in><figure><img data-src="\.\/assets\/request\/how-ondo-pack\.webp"[^>]*><figcaption>보내신 사진<\/figcaption><\/figure><figure><img data-src="\.\/assets\/request\/how-ondo-scene\.webp"[^>]*><figcaption>그 사진으로 만든 장면 이미지<\/figcaption><\/figure><p class="sx-small">예시: 가상 향수 브랜드 ONDO의 15초 광고<\/p><\/div>/);
+  for(const name of ['how-ondo-pack','how-ondo-scene'])assert.ok(existsSync(new URL(`assets/request/${name}.webp`,appDir)),name);
+  const sky=entryView({look:'sky'});
+  assert.doesNotMatch(sky,/sx-shots|data-entry="start-works"|is-names/,'하늘 겉에는 더하지 않는다');
+  // 이력 줄은 작품 이름만 굵다.
+  const credits=page('is-maker',html);
+  for(const name of ['잠깐','문 밖에 서서','다리가 기억하는 것'])assert.ok(credits.includes(`<b>「${name}」</b>`),name);
+});
+
+test('출연진 쪽: 고른 한 사람이 제품을 든 장면으로 큰 무대에 서고, 열다섯 얼굴은 무대를 바꾸는 단추이며, 의뢰는 무대의 단추 하나로 시작한다',()=>{
+  const castOf=html=>{const at=html.indexOf('<section class="sx-p is-cast"');return html.slice(at,html.indexOf('</section>',at));};
+  const all=[...ACTIVE_IDOL_MODELS,...ACTIVE_SOLO_MODELS,...ORIGINAL_CHARACTERS],open=castOf(entryView({}));
+  const faces=[...open.matchAll(/<li><button type="button" class="sx-cast-pick" data-cast="([A-Z0-9]+)" aria-pressed="(true|false)"><span class="sx-cast-face"><img/g)];
+  assert.deepEqual(faces.map(match=>match[1]),all.map(model=>model.id),'열다섯 명 모두, 화면에 선 차례대로');assert.equal(faces.length,15,'아이돌 여덟, 솔로 둘, 캐릭터 다섯');
+  assert.equal((open.match(/<li>/g)||[]).length,faces.length,'누를 수 없는 얼굴이 섞여 있지 않다');
+  assert.deepEqual(faces.filter(match=>match[2]==='true').map(match=>match[1]),['F12'],'처음에는 첫 사람이 무대에 서 있다');
+  // 무대: 사진은 가까이 왔을 때 붙이고(data-src), 화소비가 높은 화면만 큰 판을 받는다. 이름 · 소속 · 어울리는 광고 · 의뢰 단추가 그 아래에 선다.
+  assert.match(open,/<div class="sx-cast-now-shot" data-cast-now="F12"><img data-src="\.\/assets\/request\/model-scene-f12\.webp" data-srcset="\.\/assets\/request\/model-scene-f12\.webp 960w, \.\/assets\/request\/model-scene-f12-l\.webp 1600w" sizes="/);
+  assert.ok(open.includes('<b>카린</b> <span>RIVET 버추얼 걸그룹</span></p><p class="sx-cast-now-fit">패션, 뷰티 광고에 잘 맞아요.</p>'));
+  assert.match(open,/<button type="button" class="sx-go is-solid sx-cast-now-go" data-cast-go><span data-cast-go-label>이 모델로 의뢰하기<\/span>/);
+  assert.ok(open.includes('<p class="sx-cast-hint">마음에 드는 모델을 누르면 크게 보여 드려요.</p>'));
+  // 문서 차례가 휴대폰에서 보이는 차례와 같다: 무대 사진 → 얼굴 줄 → 이름과 의뢰 단추 → 맞춤 제작 띠. CSS로 자리를 바꾸지 않는다.
+  const spots=['data-cast-now=','class="sx-cast-hint"','class="sx-cast-line"','data-cast="IP05"','data-cast-say','data-cast-go>','data-door-custom'].map(mark=>{const i=open.indexOf(mark);assert.ok(i>=0,mark);return i;});
+  assert.deepEqual(spots,[...spots].sort((a,b)=>a-b));
+  // 접수를 쉬는 동안에는 의뢰 단추만 숨고 얼굴은 그대로 골라 볼 수 있다. 하늘 겉에는 무대도 단추도 없다.
+  const rest=castOf(entryView({paused:{until:'2026-12-22'}}));
+  assert.match(rest,/data-cast-go hidden>/);
+  assert.equal((rest.match(/class="sx-cast-pick" data-cast="[A-Z0-9]+" aria-pressed="(?:true|false)">/g)||[]).length,faces.length);
+  assert.doesNotMatch(entryView({look:'sky'}),/sx-cast-pick|data-cast=|sx-cast-hint|sx-cast-now|sx-cast-face/);
+  // 무대 사진은 열다섯 명 모두 있고 서버가 낸다: 사람은 의뢰서와 같은 장면, 캐릭터는 스튜디오 화보를 세로로 오린 그림.
+  const server=readFileSync(new URL('./server.mjs',import.meta.url),'utf8');
+  for(const model of all){const character=ORIGINAL_CHARACTERS.includes(model),file=(character?'cast-':'model-scene-')+model.id.toLowerCase();assert.ok(existsSync(new URL(`assets/request/${file}.webp`,appDir)),file);if(character)assert.ok(server.includes(`'${file}'`),file);}
+  const home=read('film-home.mjs');
+  assert.ok(home.includes("const face=event.target.closest('[data-cast]');if(face){showCast(face.dataset.cast);return;}"),'얼굴은 무대만 바꾼다');
+  assert.ok(home.includes("if(!castGoButton.hidden)onStart?.({castPick:castWant});return;"),'의뢰서를 여는 길은 「광고 의뢰하기」와 같고, 고른 모델만 함께 넘긴다');
+  assert.ok(home.includes('castWant=id;const seq=++castSeq;'),'무대 사진이 오는 중에 의뢰를 눌러도 마지막에 누른 얼굴로 연다');
+  // 고르는 단추 안의 사진은 모두 alt가 비어 이름만 읽힌다. 설명은 무대 사진이 맡는다.
+  const buttons=[...open.matchAll(/<button type="button" class="sx-cast-pick"[\s\S]*?<\/button>/g)].map(match=>match[0]);
+  assert.equal(buttons.length,faces.length);for(const button of buttons)assert.match(button,/<img [^>]*alt=""/);
+  assert.ok(home.includes('if(gone||seq!==castSeq)return;'),'빨리 여럿을 누르면 마지막에 누른 사람만 선다');
+});
+
+// 노트북의 실제 브라우저 창은 1366x633, 1280x585쯤이다. 창 높이로만 정한 칸은 그 높이에서 우표만 해지거나 사라졌다(12-15).
+test('창 높이로 정하는 칸은 모두 바닥이 있다 — 낮은 노트북 창이나 눕힌 휴대폰에서 얼굴과 작품이 사라지지 않는다',()=>{
+  const css=read('film.css').replace(/\/\*[\s\S]*?\*\//g,''),tall=/\d[dls]?vh\b|var\(--ch\)/,sized=/^\s*(?:max-)?(?:width|height)\s*:/,floor=/(?:max|clamp)\(\d+px/;
+  const lines=[...css.matchAll(/([^{}]*\.is-book[^{}]*)\{([^{}]*)\}/g)].flatMap(([,at,body])=>body.split(';').filter(line=>sized.test(line)&&tall.test(line)).map(line=>`${at.trim()} { ${line.trim()} }`));
+  assert.ok(lines.length>=8,`창 높이로 정하는 칸 ${lines.length}곳`);
+  assert.deepEqual(lines.filter(line=>!floor.test(line)),[]);
+});
 test('쓰던 의뢰서가 있으면 새 광고 칸의 말이 「쓰던 의뢰서가 있어요 · 이어 쓰기」로 바뀐다',()=>{
   const door=doorOf(entryView({resume:true}));
   assert.ok(door.includes('<p class="sx-door-ask" data-door-ask data-start-note>쓰던 의뢰서가 있어요</p>'));
@@ -99,10 +188,12 @@ test('복도: 현행 출연진 15종(버추얼 아이돌 8명 · 전속 솔로 �
   assert.doesNotMatch(read('hall.mjs'),/-loop\.mp4/,'404가 나는 옛 -loop.mp4 주소를 쓰지 않는다');
   for(const item of films)assert.equal(FINISHED_FILMS.find(film=>film.id===item.id)?.orientation,'portrait',item.id);
   // 2026-11-26: 남긴 세 편은 모두 가로라 복도에는 모델만 섰다. 세로 작품을 다시 올리면 저절로 사이에 선다.
-  // 12-06: 세로라도 공모전 작품(entry)이나 함께 적어야 할 문구(fine)가 있으면 서지 않는다. 깨노니 출품작은 2쪽과 상영 창에서만 표기 · 문구와 함께 보인다.
+  // 12-06: 세로라도 공모전 작품(entry)이나 함께 적어야 할 문구(fine)가 있으면 서지 않는다.
+  // 12-15: 세로 공모전 수상작 「잠깐」은 작품 쪽과 상영 창에서만 보이고, 저희 아이돌 데뷔 필름 두 편(NOCTIN · RIVET)이 복도 모델 사이에 선다.
   assert.equal(films.length,FINISHED_FILMS.filter(film=>film.orientation==='portrait'&&!film.entry&&!film.fine).length);
-  assert.ok(FINISHED_FILMS.some(film=>film.id==='kkenoni-wake'&&film.orientation==='portrait'&&film.fine),'세로 작품 깨노니가 목록에 있다');
-  assert.ok(!items.some(item=>item.id==='kkenoni-wake'),'깨노니 출품작은 복도에 서지 않는다');
+  assert.ok(FINISHED_FILMS.some(film=>film.id==='jamkkan'&&film.orientation==='portrait'&&film.entry),'세로 수상작 「잠깐」이 목록에 있다');
+  assert.ok(!items.some(item=>item.id==='jamkkan'),'공모전 수상작은 복도에 서지 않는다');
+  assert.deepEqual(films.map(item=>item.id),['noctin-debut','rivet-debut'],'아이돌 데뷔 필름 두 편이 복도에 선다');
   const html=hallView(items),n=items.length;
   assert.equal((html.match(/class="sx-hall-strip /g)||[]).length,n*3);
   assert.equal((html.match(/ aria-hidden="true" aria-label=/g)||[]).length,n*2,'바깥 두 벌은 화면 읽기에서 뺀다');
@@ -124,7 +215,8 @@ test('복도의 움직임: 손이 닿거나 초점이 안에 있거나 숨은 �
   assert.doesNotMatch(home,/hall\.mjs|mountHall|hallApi/,'12-04부터 첫 화면은 복도를 붙이지 않는다(복도는 손님 방 무대가 쓴다)');
   assert.ok(home.includes('linkForm.after(phone);'),'휴대폰 「내 모델」은 링크 칸 뒤');
   assert.match(read('film.css'),/\.sx-hall-track\.is-still,\.sx-hall-track\.is-still :is\(\.sx-hall-strip,\.sx-hall-tag\)\{transition:none\}/,'조용히 옮길 때 띠 폭 · 이름표 전환도 끈다');
-  assert.ok(home.includes("for(const [set,cls] of [[clips,'is-works'],[pair,'is-promise']]){if(cls===here)set.play();else set.pause();}"),'도는 장면은 그 쪽에 있는 동안만 돌고, 1쪽에서는 받지 않는다');
+  assert.ok(home.includes("for(const [set,cls] of [[doorClip,'is-door'],[clips,'is-works'],[pair,'is-promise']]){if(cls===here)set.play();else set.pause();}"),'도는 장면은 그 쪽에 있는 동안만 돈다');
+  assert.ok(home.includes("const doorClip=mountClips($$('.sx-door-play'),{lean:slowData})"),'1쪽 장면은 문서가 다 불러진 뒤에만 받고, 3G와 데이터 절약에서는 그림으로 둔다(pulse-first-load)');
   const css=read('film.css');
   assert.match(css,/@media \(prefers-reduced-motion:reduce\)\{\.sx-hall-track,\.sx-hall-strip,\.sx-hall-tag\{transition:none\}/);
 });

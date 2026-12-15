@@ -14,7 +14,7 @@ const option=(id,name,extra={})=>({id,name,sentence:`${name} 한 문장`,flow:[{
 function project({direction,rounds=[],answers={},status='confirmed'}={}){
   return {id:'p1',title:'오미톡',ownerName:'김하늘',stage:'received',versions:[],messages:[],requestFlow:true,studio:{assets:[{id:'img-a',mimeType:'image/jpeg',fileName:'a.jpg',url:'/pulse/api/studio/media/img-a'},{id:'img-b',mimeType:'image/jpeg',fileName:'b.jpg',url:'/pulse/api/studio/media/img-b'},{id:'film-a',mimeType:'video/mp4',fileName:'a.mp4',url:'/pulse/api/studio/media/film-a'}],scenes:[],strategy:{revision:1,data:{}},request:{status,number:'P-2026-ABCD',submittedAt:'2026-11-07T03:00:00.000Z',confirmedAt:status==='confirmed'?'2026-11-07T04:00:00.000Z':'',answers:{...emptyAnswers(),name:'오미톡',kind:'food',channels:['shorts'],package:'s15',modelChoice:'ask',...answers},files:[],asks:[],notes:[],rounds,...(direction?{directionProposal:direction}:{})}}};
 }
-const open=(extra={})=>({round:1,status:'open',lead:'두 방향으로 나눴어요.',options:[option('a','아니, 잠깐',{recommended:true,filmAssetId:'film-a',filmNote:'12초',workId:'dodam-heavy'}),option('b','톡')],modelId:'M07',price:390000,dueDate:'2026-11-17',revisions:2,...extra});
+const open=(extra={})=>({round:1,status:'open',lead:'두 방향으로 나눴어요.',options:[option('a','아니, 잠깐',{recommended:true,filmAssetId:'film-a',filmNote:'12초',workId:'jamkkan'}),option('b','톡')],modelId:'M07',price:390000,dueDate:'2026-11-17',revisions:2,...extra});
 
 test('an open proposal is the first of three checks; a declined one waits on us; a chosen one goes back to preparing the script',()=>{
   assert.equal(roomState(project({direction:open()})),'direction');

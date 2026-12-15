@@ -8,13 +8,22 @@ import {t,k} from './i18n.mjs';
 //   ② server.mjs 공개 파일 목록에 그 파일들을 더한다. ③ 아래 FINISHED_FILMS에 한 칸을 더한다(주소는 아래 규칙만 받는다).
 // 2026-11-26 남길 작품만 둔다(차례는 synk.im 홈 앨범과 같다): 「다리가 기억하는 것」(서울로미디어캔버스 단편 애니메이션 공모 당선작) · 오팔린 「시스루」(AI 아이돌 뮤직비디오) · 도담중공업.
 // 12-05에 깨노니 「깨노니로 깨어나라」(2026 깨노니 CM송 가요제 출품작, 세로 9:16)를 넷째로 더했다. synk.im 작품 쪽처럼 본편을 열면 공모 필수 문구(fine)를 제목 아래에 함께 적는다.
-// 내린 작품은 docs/마케팅/PULSE_포트폴리오_제작준비_20261012/진열/작품.json의 down에 있다(파일은 그대로 두고 서버 공개 목록에서만 뺐다).
+// 12-15 대표 자리는 수상작과 우리 아이돌 최근 영상만 둔다(결정 12-15): 「잠깐」(유스업 SDGs 공모전 숏츠 부문 대상) · 「다리가 기억하는 것」 · NOCTIN · RIVET 데뷔 필름을 세우고,
+// 도담중공업과 깨노니는 목록에서 내렸다. 도담 파일은 예시 프로젝트 체험이 아직 써서 서버가 그대로 내고, 깨노니는 서버 공개 목록에서도 뺐다.
+// 예전 방향 안이 「비슷한 작품」으로 내린 작품을 가리키면 그 단추만 숨는다(목록에 있는 작품만 연다). 「시스루」는 새 뮤직비디오가 나올 때까지 첫 화면 뮤직비디오 칸에도 선다.
+// 내린 작품은 docs/마케팅/PULSE_포트폴리오_제작준비_20261012/진열/작품.json의 down에 있다.
 // featured는 첫 화면 쇼릴(film-home.mjs REEL)에 나오는 편과 같다. 새 영상 · 포스터는 굽기.cjs가 최종본에서 만들고 메타데이터를 비운다.
 // 「다리가 기억하는 것」은 2000 × 550 아주 넓은 작품(orientation 'pano')이라 어느 칸에서도 자르지 않는다 — 본편은 소리 있는 자막 판을 원본 크기 그대로 구웠다(굽기.cjs app).
 // 다국어 판 2: 손님 길(첫 화면 · 완성 광고 목록 · 방향 화면의 비슷한 작품)에 보이는 이름 · 한 줄 · 길이 · 구분은 원문을 k로 표시하고
 // 보일 때 filmTitle · filmLine · filmNote가 그 언어로 옮긴다. 설명 · 출품 · 출처 · 완성 달 · 출연은 옛 탭 카드(filmCard)에만 보여 한국어로 둔다.
-const SELF_MADE=k('가상 브랜드로 만든 자체 작품');
 export const FINISHED_FILMS=Object.freeze([
+  {
+    id:'jamkkan',kind:'short',title:k('잠깐'),orientation:'portrait',featured:true,line:k('숏폼 애니메이션 · 40초'),
+    poster:'./assets/films/jamkkan-poster-v1.webp',
+    full:{src:'./assets/films/jamkkan-v1.mp4',duration:k('40초')},
+    description:'어른에게는 비상등을 켜고 멈춘 「잠깐」이지만, 아이 눈높이에서 그 차는 길을 가리는 벽이에요. 딸을 기다리던 아빠가 아이 눈높이로 앉아 자기 차가 길을 가렸음을 깨닫는 40초 세로 영상이에요.', // i18n-skip
+    entry:'2026 한국지속가능발전학회 제1회 유스업(Youth UP!) SDGs 공모전',origin:k('숏츠 부문 대상작'),finished:'2026년 10월', // i18n-skip
+  },
   {
     id:'seoullo-bridge',kind:'animation',title:k('다리가 기억하는 것'),orientation:'pano',featured:true,line:k('단편 애니메이션 · 2분 58초'),
     poster:'./assets/films/seoullo-bridge-poster-v1.webp',
@@ -23,26 +32,25 @@ export const FINISHED_FILMS=Object.freeze([
     entry:'2026 서울로미디어캔버스 단편 애니메이션 공모',origin:k('공모전 당선작'),finished:'2026년 11월', // i18n-skip
   },
   {
+    id:'noctin-debut',kind:'short',title:k('NOCTIN 데뷔 필름'),orientation:'portrait',featured:true,line:k('데뷔 필름 · 17초'),
+    poster:'./assets/films/noctin-debut-poster-v1.webp',
+    full:{src:'./assets/films/noctin-debut-v1.mp4',duration:k('17초')},
+    description:'SYNK PULSE가 키우는 4인조 버추얼 보이그룹 NOCTIN의 17초 세로 데뷔 필름이에요. 서울의 지하주차장과 콘크리트 통로를 손에 든 필름 카메라로 찍은 듯한 질감 위에 2028년 테크노 콘셉트를 담았고, 네 멤버가 함께 걸어 나오는 장면으로 끝나요.', // i18n-skip
+    cast:'NOCTIN',origin:k('버추얼 보이그룹'),finished:'2026년 12월', // i18n-skip
+  },
+  {
+    id:'rivet-debut',kind:'short',title:k('RIVET 데뷔 필름'),orientation:'portrait',featured:true,line:k('데뷔 필름 · 15초'),
+    poster:'./assets/films/rivet-debut-poster-v1.webp',
+    full:{src:'./assets/films/rivet-debut-v1.mp4',duration:k('15초')},
+    description:'SYNK PULSE가 키우는 4인조 버추얼 걸그룹 RIVET의 15초 세로 데뷔 필름이에요. 맑은 날 옥상 주차장과 육교, 유리 건물 앞을 손에 든 카메라로 따라가며 2028년 한낮의 파티를 담았고, 네 멤버가 나란히 걸어오는 장면으로 끝나요.', // i18n-skip
+    cast:'RIVET',origin:k('버추얼 걸그룹'),finished:'2026년 12월', // i18n-skip
+  },
+  {
     id:'opalin-seethrough',kind:'music-video',title:k('시스루'),featured:true,line:k('오팔린 · 3분 27초'),
     poster:'./assets/films/opalin-seethrough-poster-v1.webp',
     full:{src:'./assets/films/opalin-seethrough-v1.mp4',duration:k('3분 27초')},
     description:'AI 아이돌 오팔린의 뮤직비디오예요. 들판에 선 문 하나에서 시작해, AI라는 사실을 감추지 않겠다는 약속을 노래해요.', // i18n-skip
     cast:'오팔린',origin:k('AI 아이돌 뮤직비디오'),finished:'2026년 11월', // i18n-skip
-  },
-  {
-    id:'dodam-heavy',kind:'film',title:k('이 아이를 보냅니다'),featured:true,line:k('도담중공업 · 1분 1초'),
-    poster:'./assets/films/dodam-heavy-poster-v1.webp',
-    full:{src:'./assets/films/dodam-heavy-v1.mp4',duration:k('1분 1초')},
-    description:'발전용 가스터빈 한 대가 공장을 떠나는 날을, 아이를 떠나보내는 마음으로 따라간 기업 홍보영상이에요. 가상 제조사 「도담중공업」의 규모와 신뢰를 한 사람의 시선으로 보여 줘요.', // i18n-skip
-    origin:SELF_MADE,finished:'2026년 11월', // i18n-skip
-  },
-  {
-    id:'kkenoni-wake',kind:'song',title:k('깨노니로 깨어나라'),orientation:'portrait',featured:true,line:k('깨노니 CM송 · 25초'),
-    poster:'./assets/films/kkenoni-wake-poster-v1.webp',
-    full:{src:'./assets/films/kkenoni-wake-v1.mp4',duration:k('25초')},
-    fine:k('본 제품은 건강기능식품이 아니며, 과도한 음주는 건강을 해칩니다.'),
-    description:'늘어진 노래처럼 녹아 있던 사무실이 깨노니 CM송에 맞춰 한 명씩 깨어나요. 노래와 제품 그림은 종근당이 참가자에게 준 공식 자료예요. 본 제품은 건강기능식품이 아니며, 과도한 음주는 건강을 해칩니다.', // i18n-skip
-    entry:'2026 깨노니 CM송 가요제',origin:k('공모전 출품작'),finished:'2026년 12월', // i18n-skip
   },
 ]);
 // 시사실 판(2026-11-05)의 크레딧 한 줄. 자료에 없으면 길이만 쓴다. 이름 · 한 줄 · 구분은 지금 언어로(한국어는 원문 그대로).

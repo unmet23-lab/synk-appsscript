@@ -47,7 +47,7 @@ test('쉬는 중이면 「광고 의뢰하기」 두 자리에 안내가 서고 
   for(const slot of found)assert.doesNotMatch(slot.inner,/data-entry="works"/);
   assert.doesNotMatch(found[0].inner,/data-form="waitlist"/);
   assert.match(html,/<p class="sx-small" data-start-note data-in hidden>/,'시작을 권하는 한 줄은 쉬는 동안 숨는다');
-  assert.equal(html.split('data-work="').length-1,5,'완성 광고 쪽(네 편)과 1쪽 예시(「시스루」)는 그대로다');
+  assert.equal(html.split('data-work="').length-1,7,'완성 작품 쪽(네 편)과 1쪽 예시(「시스루」), 출연진 쪽 두 팀의 「필름 보기」는 그대로다');
   // 다시 여는 날이 없으면 그 자리에서 다시 시작할 수 있다는 말을, 담당자 안내가 없으면 그 줄을 두지 않는다.
   const bare=slots(entryView({paused:{state:'paused',until:'',note:'',noteEn:''}}))[1].inner;
   assert.match(bare,/다시 열리면 이 화면에서 바로 시작하실 수 있어요\./);assert.doesNotMatch(bare,/sx-paused-note/);
@@ -228,7 +228,8 @@ test('1쪽은 쇼릴 위가 아니다 — 빈 곳을 눌러 상영하거나 커�
   const home=read('film-home.mjs');
   assert.ok(home.includes("const work=event.target.closest('[data-work]');if(work){watch(filmOf(work.dataset.work));return;}"),'작품 칸을 눌러야 상영한다');assert.equal(home.split('watch(').length-1,1,'빈 곳을 눌러 상영하지 않는다');
   assert.doesNotMatch(home,/sx-cursor/,'「소리와 함께 보기」 커서가 없다');
-  assert.match(entryView({}),/<section class="sx-p is-door" data-i="0" data-layer="sky">/,'1쪽은 쇼릴 층이 아니다(12-04부터 의뢰서와 같은 하늘 층)');
+  assert.match(entryView({}),/<section class="sx-p is-door" data-i="0" data-layer="paper">/,'1쪽은 쇼릴 층이 아니다(12-15부터 흰 룩북의 종이 쪽)');
+  assert.match(entryView({look:'sky'}),/<section class="sx-p is-door" data-i="0" data-layer="sky">/,'하늘 겉(?look=sky)은 의뢰서와 같은 하늘 층 그대로');
 });
 
 test('쉬는 안내가 선 채 열려 있던 화면은 다시 열렸는지 스스로 다시 묻는다(화면으로 돌아올 때 · 첫 화면을 다시 붙일 때 · 보이는 동안 1분마다)',()=>{

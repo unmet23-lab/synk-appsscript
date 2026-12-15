@@ -46,7 +46,7 @@ export const CASTING_MODELS = Object.freeze([
     id: 'F08', name: '윤슬', gender: '여', description: k('상큼한 · 세련된 · 믿음직한'), // i18n-skip
     image: './assets/casting/f08.webp',
     hairLabels: [k('기본 · 턱선 칼단발'), k('양쪽 귀 뒤로 넘긴 단발'), k('윗머리 작은 반묶음')],
-    photos: photos('f08', [k('초크 화이트 박시 재킷 · 코발트 니트(시그니처)'), k('오팔 펄 유틸리티 · 화이트 와이드(스테이지)')], k('햇살 카페 창가 · 라떼')),
+    photos: photos('f08', [k('초크 화이트 박시 재킷 · 코발트 니트(시그니처)'), k('오팔 펄 유틸리티 · 화이트 와이드(스테이지)')], k('볕 좋은 야외 카페 · 머그잔')),
   },
   {
     id: 'F09', name: '세린', gender: '여', description: k('청순한 · 세련된 · 우아한'), // i18n-skip
@@ -94,13 +94,13 @@ export const CASTING_MODELS = Object.freeze([
     id: 'F12', name: '카린', gender: '여', description: k('세련된 · 강렬한 · 개성 있는'), // i18n-skip
     image: './assets/casting/f12.webp',
     hairLabels: [k('기본 · 5:5 백금발 슬릭 롱'), k('슬릭 하이 포니테일'), k('로우 시뇽 번')],
-    photos: photos('f12', [k('리퀴드 실버 블루종 · 화이트 울 팬츠(시그니처)'), k('도브 그레이 오버사이즈 블레이저(하이패션)')], k('콘크리트 갤러리 · 실버 향수')),
+    photos: photos('f12', [k('리퀴드 실버 블루종 · 화이트 울 팬츠(시그니처)'), k('도브 그레이 오버사이즈 블레이저(하이패션)')], k('볕 드는 하얀 벽 앞 · 은빛 향수병')),
   },
   {
     id: 'F13', name: '레아', gender: '여', description: k('강렬한 · 세련된 · 개성 있는'), // i18n-skip
     image: './assets/casting/f13.webp',
     hairLabels: [k('기본 · 5:5 칠흑 롱 스트레이트'), k('하이 하프업 포니테일'), k('사이드 스윕 글로시 웨이브')],
-    photos: photos('f13', [k('코발트 더블칼라 셔츠재킷 · 블랙 플리츠(시그니처)'), k('블랙 코발트 트랙 재킷 · 플리츠(스테이지)')], k('서울 루프탑 · 데이 레이브 무드')),
+    photos: photos('f13', [k('코발트 더블칼라 셔츠재킷 · 블랙 플리츠(시그니처)'), k('블랙 코발트 트랙 재킷 · 플리츠(스테이지)')], k('서울 옥상 · 스킨케어 병')),
   },
   {
     id: 'F14', name: '루이', gender: '여', description: k('힙한 · 개성 있는 · 강렬한'), // i18n-skip
@@ -118,25 +118,25 @@ export const CASTING_MODELS = Object.freeze([
     id: 'M11', name: '태혁', gender: '남', description: k('시크한 · 듬직한 · 고급스러운'), // i18n-skip
     image: './assets/casting/m11.webp',
     hairLabels: [k('기본 · 웨트 칠흑 레이어드 장발'), k('슬릭 브러시드 백 장발'), k('로우 하프업 번 장발')],
-    photos: photos('m11', [k('옵시디언 이중 캐시미어 롱코트(시그니처)'), k('차콜 더블 브레스트 울 수트(하이패션)')], k('블루아워 콘크리트 테라스 · 크리스탈 글라스')),
+    photos: photos('m11', [k('옵시디언 이중 캐시미어 롱코트(시그니처)'), k('차콜 더블 브레스트 울 수트(하이패션)')], k('어두운 콘크리트 홀 · 손목시계')),
   },
   {
     id: 'M12', name: '카일', gender: '남', description: k('고급스러운 · 신비로운 · 세련된'), // i18n-skip
     image: './assets/casting/m12.webp',
-    hairLabels: [k('기본 · 아이스 플래티넘 숏 크롭'), k('브러시드 백 하이패션'), k('내추럴 에어리 웨이브 펌')],
+    hairLabels: [k('기본 · 아이스 플래티넘 숏 크롭'), k('플래티넘 마이크로 텍스처 크롭'), k('슬릭 업 플래티넘 하이패션')],
     photos: photos('m12', [k('초크 아이보리 카프스킨 블루종(시그니처)'), k('미드나잇 울 롱코트 · 펄 터틀넥(하이패션)')], k('빛이 비껴드는 벽 앞 · 유리 향수병')),
   },
   {
     id: 'M13', name: '제이든', gender: '남', description: k('시크한 · 개성 있는 · 날카로운'), // i18n-skip
     image: './assets/casting/m13.webp',
-    hairLabels: [k('기본 · 칠흑 텍스처 숏컷'), k('플래티넘 마이크로 뱅 크롭'), k('슬릭 업 하이패션 크롭')],
+    hairLabels: [k('기본 · 칠흑 텍스처 숏컷'), k('웨트 브러시드 백 하이패션'), k('내추럴 웨이브 가르마 컷')],
     photos: photos('m13', [k('슬레이트 스톰케이프 블레이저 코트(시그니처)'), k('차콜 테크니컬 트렌치 코트(스테이지)')], k('콘크리트 복도 · 선글라스')),
   },
   {
     id: 'M14', name: '도하', gender: '남', description: k('지적인 · 차분한 · 세련된'), // i18n-skip
     image: './assets/casting/m14.webp',
     hairLabels: [k('기본 · 림리스 안경과 시스루 가르마'), k('림리스 안경과 7:3 슬릭 파트'), k('림리스 안경과 웨이브 텍스처 뱅')],
-    photos: photos('m14', [k('비대칭 차콜 아이보리 드레이프 니트(시그니처)'), k('미드나잇 차콜 오버셔츠 · 화이트 티(스튜디오)')], k('콘크리트 스튜디오 · 아날로그 모듈러 신스')),
+    photos: photos('m14', [k('비대칭 차콜 아이보리 드레이프 니트(시그니처)'), k('미드나잇 차콜 오버셔츠 · 화이트 티(스튜디오)')], k('콘크리트 스튜디오 · 작은 스피커')),
   },
 ]);
 

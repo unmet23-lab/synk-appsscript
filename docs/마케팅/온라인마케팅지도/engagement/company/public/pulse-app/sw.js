@@ -104,7 +104,10 @@
 // 퇴역한 다섯 명의 대표 사진은 예전 방이 읽으므로 셸 목록에 그대로 둔다.
 // v100(12-14): 새 의뢰서(퀀텀점프 시안 B 룩북) — 주소 하나로 초안부터 보여 주는 request-draft.mjs · request-draft.css를 셸 목록에, 초안 장면 세 장은 받을 때 담는 목록에 둔다.
 // 소리 두 곡(assets/request/draft-music-*.mp3)은 브라우저가 나눠 받기(206)로 받아 캐시에 넣을 수 없으므로 목록에 넣지 않는다. app.mjs · request-backend.mjs · i18n/en.mjs · 글꼴 조각도 바뀌었다.
-const CACHE = 'synk-pulse-shell-v100-request-draft-20261214';
+// v101(12-15): 첫 화면을 흰 룩북으로 바꾸고(film-home.mjs · film.css · views.mjs), 완성 작품을 수상작과 우리 아이돌 최근 영상으로 바꿨다(films-view.mjs · i18n/en.mjs).
+//   같은 판에 2028 로스터: RIVET에 윤슬(F08) 편입, 보니(F15) 퇴역, 전속 솔로 모델 2인(노아 · 시우), RIVET 로고와 두 팀 새 화보 · 한 줄 · 영문 사전.
+// 첫 화면 머리의 먹색 로고(logo-ink)를 셸에 두고, 이제 첫 화면이 쓰지 않는 쇼릴 포스터 둘은 뺐다.
+const CACHE = 'synk-pulse-shell-v101-home-book-20261215';
 const BASE = '/pulse-app/';
 const FILES = ['production.css','preview.css','production-ui.mjs','production-context.mjs','deliverables-view.mjs','feedback-rounds-view.mjs','preview-view.mjs','animatic-player.mjs','index.html','app.css','casting.css','casting-view.mjs','casting-catalog.mjs','films-view.mjs','assets/casting/m03.webp','app.mjs','entry-handoff.mjs','views.mjs','strategy-view.mjs','kickoff-view.mjs','changes-view.mjs','scene-requests-view.mjs','schedule-view.mjs','demo.mjs','api.mjs','live.mjs','push.mjs','install.mjs','manifest.webmanifest','assets/brand-pulse.webp','assets/InterTight.woff2','assets/SYNKLatin-Regular.woff2','assets/SYNKLatin-SemiBold.woff2','assets/SYNKLatin-Bold.woff2','assets/DMMono.ttf','assets/stage/hero-camera.webp','assets/stage/stage-strategy.webp','assets/stage/stage-direction.webp','assets/stage/stage-concepts.webp','assets/stage/stage-storyboard.webp','assets/stage/stage-review.webp','assets/stage/stage-history.webp','icons/icon-192.png','icons/icon-512.png'].map(name=>BASE+name);
 // 11-03 아이돌 두 팀 여덟 명 · 12-08 아이돌 2호 두 팀 여덟 명도 셸에 둔다.
@@ -114,7 +117,7 @@ for(const name of ['mongle','solio','noya','yuzu','bito'])FILES.push(BASE+'asset
 // 12-09 버추얼 아이돌 대표 2팀 순수 벡터 로고(RIVET R5 · NOCTIN N7).
 for(const team of ['rivet','noctin'])FILES.push(BASE+'assets/casting/logo-'+team+'.svg');
 FILES.push(BASE+'motion.mjs',BASE+'request-data.mjs',BASE+'request-flow.mjs',BASE+'request-backend.mjs',BASE+'film-views.mjs',BASE+'room-view.mjs',BASE+'demo-film.mjs',BASE+'slate.css',BASE+'slate-screens.css',BASE+'slate-legacy.css',BASE+'staff.css',BASE+'assets/request/logo-paper.webp');
-FILES.push(BASE+'film.css',BASE+'film-legacy.css',BASE+'film-home.mjs',BASE+'hall.mjs',BASE+'film-review.mjs',BASE+'assets/request/reel-wide-poster.webp',BASE+'assets/request/reel-tall-poster.webp');
+FILES.push(BASE+'film.css',BASE+'film-legacy.css',BASE+'film-home.mjs',BASE+'hall.mjs',BASE+'film-review.mjs',BASE+'assets/request/logo-ink.webp');
 for(const name of ['SYNKSans-pulse-latin','SYNKSans-pulse-first','SYNKSans-pulse-ui','NotoSerifKR-300-sym','NotoSerifKR-300-ui'])FILES.push(BASE+'assets/'+name+'.woff2');
 FILES.push(BASE+'i18n.mjs',BASE+'i18n/en.mjs',BASE+'casting-choice.mjs',BASE+'locale-menu.mjs');
 FILES.push(BASE+'persona-view.mjs');

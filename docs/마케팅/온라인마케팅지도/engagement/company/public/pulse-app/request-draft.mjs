@@ -50,9 +50,9 @@ const END_KINDS=Object.freeze([
 ]);
 // 모델마다 장면 사진을 찍은 곳(출연진 명세의 장면 이름을 짧게).
 const PLACES=Object.freeze({
-  F12:k('콘크리트 갤러리'),F13:k('서울 옥상'),F14:k('하얀 돌 테라스'),F15:k('레코드 가게'),
-  M11:k('호텔 라운지 테라스'),M12:k('빛이 비껴드는 벽 앞'),M13:k('콘크리트 복도'),M14:k('저녁 디자인 스튜디오'),
-  F08:k('햇살 드는 카페 창가'),M07:k('루프탑 카페'),M08:k('햇살 드는 갤러리'),
+  F12:k('볕 드는 하얀 벽 앞'),F13:k('서울 옥상'),F14:k('하얀 돌 테라스'),
+  M11:k('어두운 콘크리트 홀'),M12:k('빛이 비껴드는 벽 앞'),M13:k('콘크리트 복도'),M14:k('콘크리트 스튜디오'),
+  F08:k('볕 좋은 야외 카페'),M07:k('루프탑 카페'),M08:k('햇살 드는 갤러리'),
   IP01:k('펠트 스튜디오'),IP02:k('매트 블랙 스튜디오'),IP03:k('벨벳 스튜디오'),IP04:k('니트 스튜디오'),IP05:k('스틸 블루 스튜디오'),
 });
 // 길이 칸의 말(값 · 기간 · 수정 횟수는 PACKAGES 하나에서 읽는다).
@@ -73,7 +73,7 @@ const KIND_OF_GROUP=Object.freeze({product:'living',app:'app',place:'place',bran
 // 오늘 보내면 받는 날은 방향과 글 콘티를 주고받는 일주일을 더한 어림이라 「쯤」으로만 말한다(지금 의뢰서 PAY_LEAD와 같다).
 const PAY_LEAD=7;
 const BASE=[4,4,4,3];
-const READ_LIMIT_MS=35000;
+const READ_LIMIT_MS=35000,CAPTURE_LIMIT_MS=60000; // 캡처는 올리는 시간이 더 든다
 const EMAIL=/^[^\s@]+@[^\s@]+\.[^\s@]+$/,PHONE=/^[0-9+\-(). ]{7,30}$/;
 const COLOR=/^#[0-9a-f]{6}$/i;
 // 조사: 한국어 화면에서만 쓰는 값이다(영어 문장은 이 자리표를 쓰지 않는다). 끝의 문장부호는 건너뛰고, 숫자는 읽는 소리로 받침을 본다.
@@ -117,9 +117,13 @@ export function mountDraftFlow(root,{backend,onRoom,onExit}){
     open:null,pick:null,sheet:false,sent:null,miss:false,playing:true,sending:false,sendError:'',contactBad:false,
     save:'',url:'',askError:'',reUrl:null,contact:a.email||a.phone||'',nameMiss:false,
     failed:read&&!read.ok&&read.url&&!read.name?{url:read.url,reason:read.reason||'error'}:null,
-    reading:null,uploads:{},lineCustom:'',nameDraft:{name:a.name||'',note:backend.fitApplied?a.oneThing||'':''},
+    reading:null,capture:null,uploads:{},lineCustom:'',nameDraft:{name:a.name||'',note:backend.fitApplied?a.oneThing||'':''},
   };
   view.lineCustom=lineFromAnswer();
+  // 첫 화면 출연진에서 얼굴을 누르고 들어왔으면(12-15) 그 모델로 시작한다. 읽기가 고른 추천은 이 칸을 덮지 않는다(applyRead는 빈 칸과 앞 추천만 바꾼다).
+  const castIn=model(backend.castPick)?backend.castPick:'';
+  if(castIn&&view.phase!=='draft'){a.models=[castIn];a.modelChoice='';}
+  const castNow=()=>castIn&&a.models?.[0]===castIn?castIn:'';
   const undo=[];
   let T=0,curCut=-1,raf=0,last=0,toastTimer=0,readTimer=0,saveTimer=0,saving=null,saveAgain=false,closed=false,lastPhase='',lastPick=null;
 
@@ -192,7 +196,7 @@ export function mountDraftFlow(root,{backend,onRoom,onExit}){
     const before=group().id;
     take('name',now.name);take('kind',now.kind);take('facts',now.facts);take('oneThing',now.oneThing);take('scene',now.scene);take('music',now.music);take('endLine',now.endLine);
     if(now.end&&(!a.endCard||a.endCard===was.end))a.endCard=now.end;
-    const first=a.models?.[0]||'';if(!first||first===was.model||!model(first)){a.models=[now.model];a.modelChoice='';}
+    const first=a.models?.[0]||'';if(!first||first===was.model&&!castNow()||!model(first)){a.models=[now.model];a.modelChoice='';}
     const g=group();
     if(!a.action||a.action===was.action||g.id!==before&&a.action===ACTION_OF[before])a.action=now.action||ACTION_OF[g.id];
     if(!g.packages.includes(a.package))a.package=g.package;
@@ -266,7 +270,7 @@ export function mountDraftFlow(root,{backend,onRoom,onExit}){
   }
   const labelOf=(id,v)=>id==='model'?mName(v):id==='scene'?t(sceneById(v).name):id==='line'?lineText(v):id==='len'?t(ptext(v).sc):id==='sound'?t(soundById(v).name):id==='end'?t(endById(v).name):String(v);
   function rowsHTML(cls='rows',wait=false){
-    if(wait)return `<ol class="${cls} wait">${parts().map((id,i)=>`<li class="row"><span class="no">0${i+1}</span><span class="tx"><span class="lb">${esc(partLabel(id))}</span><span class="val">${esc(t('초안을 만들면 채웁니다'))}</span></span><span class="rt"></span></li>`).join('')}</ol>`;
+    if(wait)return `<ol class="${cls} wait">${parts().map((id,i)=>{const set=id==='model'&&castNow()?mName(castNow()):'';return `<li class="row"><span class="no">0${i+1}</span><span class="tx"><span class="lb">${esc(partLabel(id))}</span><span class="val${set?' is-set':''}">${esc(set||t('초안을 만들면 채웁니다'))}</span></span><span class="rt"></span></li>`;}).join('')}</ol>`;
     return `<ol class="${cls}" role="none">${parts().map((id,i)=>{const p=part(id),label=partLabel(id);return `<li class="row${view.open===id?' is-open':''}" data-open="${id}" tabindex="0" role="button"><span class="no">0${i+1}</span><span class="tx"><span class="lb">${esc(label)}${changed(id)?`<em>${esc(t('바꿈'))}</em>`:''}</span><span class="val">${esc(p.val)}</span><span class="why">${esc(p.why)}</span></span><span class="rt"><span class="go">${esc(id==='product'?t('보기'):t('바꾸기'))}</span></span></li>`;}).join('')}</ol>`;
   }
   function missing(){const out=[];if(!clip(a.contactName,80))out.push('name');if(!view.contact.trim())out.push('contact');if(!a.rights)out.push('rights');if(!a.consent)out.push('consent');return out;}
@@ -277,7 +281,7 @@ export function mountDraftFlow(root,{backend,onRoom,onExit}){
   const saveText=()=>view.phase!=='draft'?'':view.save==='saving'||view.save==='pending'?t('저장하는 중'):view.save==='error'?t('저장하지 못했습니다. 잠시 뒤 다시 저장합니다'):t('방금 저장됨');
   function rail(wait=false){
     const pt=ptext(value.len()),title=view.phase==='draft'?pt.sec?t('{sec}초 광고 초안',{sec:pt.sec}):t('모델 사진 초안'):t('광고 초안');
-    const hint=backend.seat?`<p class="hint seat">${esc(seatText(backend.seat))}</p>`:`<p class="hint">${esc(wait?view.phase==='name'?t('이름과 한 줄을 적으시면 같은 초안을 만듭니다.'):t('주소를 넣으면 칸을 모두 채운 초안을 보여 드립니다.'):t('고칠 곳만 누르세요. 나머지는 이대로 만듭니다.'))}</p>`;
+    const hint=backend.seat?`<p class="hint seat">${esc(seatText(backend.seat))}</p>`:`<p class="hint">${esc(wait?view.phase==='name'||view.reading?.mode==='name'?t('이름과 한 줄을 적으시면 같은 초안을 만듭니다.'):view.phase==='capture'||view.reading?.mode==='capture'?t('캡처를 읽고 칸을 모두 채운 초안을 보여 드립니다.'):t('주소를 넣으면 칸을 모두 채운 초안을 보여 드립니다.'):t('고칠 곳만 누르세요. 나머지는 이대로 만듭니다.'))}</p>`;
     return `<aside class="rail"><div class="rail-top"><a class="brand" href="./" data-exit aria-label="${esc(t('SYNK PULSE 처음으로'))}"><img src="${ASSET}logo-ink.webp" alt="SYNK PULSE" width="107" height="15"></a>${localeMenu()}</div><div class="proj"><b><span class="pd">${esc(title)}</span><span class="pm">${esc(view.phase==='draft'?shortName():title)}</span></b><span class="${view.save==='error'?'err':''}" data-saved>${esc(saveText())}</span></div>${hint}${rowsHTML('rows',wait)}${wait?'':`<div class="rail-b">${sumHTML()}${sendBtn()}${NEXT()}</div>`}</aside>`;
   }
   function eyebrow(){const pt=ptext(value.len()),what=pt.sec?t('{sec}초 광고',{sec:pt.sec}):t('모델 사진');return read?.ok?t('상세페이지를 읽고 짠 {what} 초안',{what}):t('적어 주신 내용으로 짠 {what} 초안',{what});}
@@ -325,9 +329,9 @@ export function mountDraftFlow(root,{backend,onRoom,onExit}){
   function tags(id,v,nowLabel){const out=[];if(String(v)===String(rec()[id]))out.push(t('추천'));if(String(v)===String(value[id]()))out.push(nowLabel);return out.map(item=>`<span>${esc(item)}</span>`).join('');}
   function stageFor(id,v){
     if(id==='model')return `<img class="ch-big ${posOf(v)}" src="${esc(sceneOf(v))}" alt=""><div class="ch-info"><p class="k">${esc(teamLabel(v))}</p><h3>${esc(mName(v))}</h3><p class="fit">${esc(modelFit(v))}</p><p class="tags">${tags(id,v,t('지금 고른 모델'))}</p></div>`;
-    if(id==='scene')return `${frame({scene:v,cut:2})}<div class="ch-info"><p class="k">${esc(partLabel('scene'))}</p><h3 class="sm">${esc(t(sceneById(v).name))}</h3><p class="fit">${esc(sceneWhy(v))}</p><p class="tags">${tags(id,v,t('지금 고른 장면'))}</p></div>`;
-    if(id==='line')return `${frame({line:v,cut:0})}<div class="ch-info"><p class="k">${esc(partLabel('line'))}</p><h3 class="sm">${esc(lineText(v))}</h3><p class="fit">${esc(v==='custom'?t('직접 쓰신 문장을 한 글자도 바꾸지 않고 넣습니다.'):lines()[v]?.why||t('상세페이지 문장에서 골랐습니다.'))}</p><p class="tags">${tags(id,v,t('지금 고른 문장'))}</p></div>`;
-    if(id==='end'){const e=endById(v);return `${frame({end:v,cut:3})}<div class="ch-info"><p class="k">${esc(partLabel('end'))}</p><h3 class="sm">${esc(t(e.name))}</h3><p class="fit">${esc([t(e.sub),actionWhy()].filter(Boolean).join(' '))}</p><p class="tags">${tags(id,v,t('지금 고른 끝 화면'))}</p></div>`;}
+    if(id==='scene')return `<div class="ch-fr">${frame({scene:v,cut:2})}</div><div class="ch-info"><p class="k">${esc(partLabel('scene'))}</p><h3 class="sm">${esc(t(sceneById(v).name))}</h3><p class="fit">${esc(sceneWhy(v))}</p><p class="tags">${tags(id,v,t('지금 고른 장면'))}</p></div>`;
+    if(id==='line')return `<div class="ch-fr">${frame({line:v,cut:0})}</div><div class="ch-info"><p class="k">${esc(partLabel('line'))}</p><h3 class="sm">${esc(lineText(v))}</h3><p class="fit">${esc(v==='custom'?t('직접 쓰신 문장을 한 글자도 바꾸지 않고 넣습니다.'):lines()[v]?.why||t('상세페이지 문장에서 골랐습니다.'))}</p><p class="tags">${tags(id,v,t('지금 고른 문장'))}</p></div>`;
+    if(id==='end'){const e=endById(v);return `<div class="ch-fr">${frame({end:v,cut:3})}</div><div class="ch-info"><p class="k">${esc(partLabel('end'))}</p><h3 class="sm">${esc(t(e.name))}</h3><p class="fit">${esc([t(e.sub),actionWhy()].filter(Boolean).join(' '))}</p><p class="tags">${tags(id,v,t('지금 고른 끝 화면'))}</p></div>`;}
     if(id==='len'){const p=pkgById(v),pt=ptext(p.id);return `<div class="ch-len"><p class="k num">${esc(pt.sec?t('{sec}초',{sec:pt.sec}):t('사진'))}</p><p class="p">${esc(price(p.price))}</p><div class="ch-info"><h3 class="sm">${esc(t(pt.sc))}</h3><p class="fit">${esc(p.days?t('{note} 결제하신 날부터 {days}일 뒤 받고, 수정은 {count}번까지 됩니다.',{note:t(pt.note),days:p.days,count:p.revisions}):t('{note} 기간과 수정 횟수는 구성에 맞춰 함께 정합니다.',{note:t(pt.note)}))}</p></div><ul>${pt.gets.map(item=>`<li>${esc(t(item))}</li>`).join('')}</ul></div>`;}
     if(id==='sound'){const s=soundById(v);return `<div class="ch-sound"><div class="ch-info"><p class="k">${esc(partLabel('sound'))}</p><h3 class="sm">${esc(t(s.name))}</h3><p class="fit">${esc(s.src?t('{sub} SYNK가 가진 곡에서 골랐습니다.',{sub:t(s.sub)}):t(s.sub))}</p></div>${s.src?`<button class="playbtn" data-listen="${esc(s.src)}"><i></i><span>${esc(t('20초 들어 보기'))}</span></button><div class="prog"><i></i></div>`:''}</div>`;}
     return '';
@@ -356,7 +360,7 @@ export function mountDraftFlow(root,{backend,onRoom,onExit}){
     const custom=id==='line'?`<div class="ch-custom"><input id="pq-lc" value="${esc(view.lineCustom)}" maxlength="40" placeholder="${esc(t('예) 가까이 올수록 따뜻한 향'))}" aria-label="${esc(t('한마디 직접 쓰기'))}"></div>`
       :id==='end'?`<div class="ch-custom"><input id="pq-el" value="${esc(view.endDraft??a.endLine??'')}" maxlength="40" placeholder="${esc(t('행사 문구, 예) 12월 24일까지 각인 무료'))}" aria-label="${esc(t('행사 문구 적기'))}"></div>`:'';
     const pickName=id==='model'?mName(v):'';
-    return `<div class="ch" role="dialog" aria-label="${esc(t('{label} 고르기',{label}))}"><div class="ch-top"><button data-close>${esc(t('초안으로 돌아가기'))}</button><span>${esc(t('Esc로 닫고, 위아래 화살표로 옮깁니다'))}</span></div>
+    return `<div class="ch${['photo','frame'].includes(kindOf(id))?' pin':''}" role="dialog" aria-label="${esc(t('{label} 고르기',{label}))}"><div class="ch-top"><button data-close>${esc(t('초안으로 돌아가기'))}</button><span>${esc(t('Esc로 닫고, 위아래 화살표로 옮깁니다'))}</span></div>
       <div class="ch-stage" data-kind="${kindOf(id)}">${stageFor(id,v)}</div>
       <div class="ch-list"><div class="ch-h"><h3>${esc(label)}</h3><button data-close>${esc(t('닫기'))}</button></div><div class="ch-opts" role="listbox" aria-label="${esc(t('{label} 후보',{label}))}">${groups.map(g=>`<div class="grp" role="group"${g?` aria-label="${esc(g)}"`:''}>${g?`<p aria-hidden="true">${esc(g)}</p>`:''}${list.filter(c=>c.grp===g).map(item).join('')}</div>`).join('')}</div>${custom}</div>
       <div class="ch-act"><button class="apply" data-apply>${esc(id==='model'?t('{name}{ro} 정하기',{name:pickName,ro:josa(pickName,J.ro)}):t('이것으로 정하기'))}</button><small>Enter</small></div></div>`;
@@ -380,14 +384,15 @@ export function mountDraftFlow(root,{backend,onRoom,onExit}){
   }
 
   // ── 주소 칸 · 읽는 중 · 이름 적기 ──
+  const castLine=()=>{const id=castNow();if(!id)return '';const name=mName(id);return `<p class="ask-cast"><img class="${posOf(id)}" src="${esc(model(id).image)}" alt=""><span><b>${esc(t('모델은 {name}{ro} 시작합니다.',{name,ro:josa(name,J.ro)}))}</b><small>${esc(t('초안에서 언제든 바꾸실 수 있습니다.'))}</small></span></p>`;};
   const hostOf=url=>{try{return new URL(url).hostname.replace(/^www\./,'');}catch{return '';}};
   function askHTML(){
-    return `${rail(true)}<main class="canvas" data-keep="canvas"><section class="ask"><p class="eyebrow">${esc(t('광고 의뢰'))}</p><h1 class="big-line"><span class="l1">${esc(t('상세페이지 주소를 주시면'))}</span><span class="l2">${esc(t('광고 초안부터 보여 드립니다.'))}</span></h1><p class="note">${esc(t('제품 이름과 사진, 특징을 읽어 모델과 장면, 한마디까지 채운 초안을 만듭니다. 틀린 곳만 고치시면 됩니다.'))}</p><form class="ask-f" data-ask novalidate><label class="fld"><span>${esc(t('상세페이지, 스마트스토어, 홈페이지, 인스타그램 주소'))}</span><input id="pq-url" type="url" inputmode="url" autocomplete="url" placeholder="https://" maxlength="1000" value="${esc(view.url||a.pageUrl||'')}"></label>${view.askError?`<p class="ask-err" role="alert">${esc(view.askError)}</p>`:''}<div class="ask-act"><button class="go" type="submit">${esc(t('초안 만들기'))}</button><button class="lk" type="button" data-noaddr>${esc(t('주소가 없어요'))}</button></div></form></section></main>`;
+    return `${rail(true)}<main class="canvas" data-keep="canvas"><section class="ask"><p class="eyebrow">${esc(t('광고 의뢰'))}</p><h1 class="big-line"><span class="l1">${esc(t('상세페이지 주소를 주시면'))}</span><span class="l2">${esc(t('광고 초안부터 보여 드립니다.'))}</span></h1><p class="note">${esc(t('제품 이름과 사진, 특징을 읽어 모델과 장면, 한마디까지 채운 초안을 만듭니다. 틀린 곳만 고치시면 됩니다.'))}</p>${castLine()}<form class="ask-f" data-ask novalidate><label class="fld"><span>${esc(t('상세페이지, 스마트스토어, 홈페이지, 인스타그램 주소'))}</span><input id="pq-url" type="url" inputmode="url" autocomplete="url" placeholder="https://" maxlength="1000" value="${esc(view.url||a.pageUrl||'')}"></label>${view.askError?`<p class="ask-err" role="alert">${esc(view.askError)}</p>`:''}<div class="ask-act"><button class="go" type="submit">${esc(t('초안 만들기'))}</button><button class="lk" type="button" data-noaddr>${esc(t('주소가 없어요'))}</button></div></form></section></main>`;
   }
-  const READ_STEPS={url:[k('페이지 열기'),k('사진과 이름 읽기'),k('모델과 한마디 고르기')],name:[k('적어 주신 내용 정리'),k('제품 종류 짐작'),k('모델과 한마디 고르기')]};
+  const READ_STEPS={url:[k('페이지 열기'),k('사진과 이름 읽기'),k('모델과 한마디 고르기')],name:[k('적어 주신 내용 정리'),k('제품 종류 짐작'),k('모델과 한마디 고르기')],capture:[k('캡처 받기'),k('그림에서 이름과 값 읽기'),k('모델과 한마디 고르기')]};
   const readStep=()=>{const sec=view.reading?(Date.now()-view.reading.started)/1000:0;return sec<3?0:sec<9?1:2;};
   function readingHTML(){
-    const r=view.reading||{},steps=READ_STEPS[r.mode==='name'?'name':'url'],step=readStep(),head=r.mode==='name'?clip(r.name,40):hostOf(r.url);
+    const r=view.reading||{},steps=READ_STEPS[r.mode]||READ_STEPS.url,step=readStep(),head=r.mode==='name'?clip(r.name,40):r.mode==='capture'?t('상세페이지 캡처'):hostOf(r.url);
     return `${rail(true)}<main class="canvas" data-keep="canvas"><section class="ask"><p class="eyebrow">${esc(t('읽는 중'))}</p><h1 class="big-line"><span class="l1">${esc(head)}</span><span class="l2">${esc(r.mode==='name'?t('초안을 짜고 있습니다.'):t('읽고 있습니다.'))}</span></h1><ol class="rd">${steps.map((label,i)=>`<li class="${i<step?'done':i===step?'on':''}" data-rd="${i}"><span class="no">0${i+1}</span><span>${esc(t(label))}</span><span class="st">${esc(i<step?t('끝'):i===step?t('하는 중'):'')}</span></li>`).join('')}</ol><div class="rd-bar"><i data-rdbar></i></div><div class="rd-act"><button class="lk" type="button" data-stopread>${esc(r.mode==='name'?t('그만두고 다시 적기'):t('그만 읽고 직접 적기'))}</button></div></section></main>`;
   }
   function reasonText(reason,inDraft=false){
@@ -400,25 +405,46 @@ export function mountDraftFlow(root,{backend,onRoom,onExit}){
     // 스마트스토어처럼 자동 읽기를 바로 막는 곳(401 · 403 · 429)은 같은 말로 알리고 이름으로 잇는다.
     if(/^http_(40[13]|429)$/.test(code))return t('이 페이지는 바깥에서 읽는 것을 막아 두었습니다.');
     if(code==='http_404')return t('그 주소에서 페이지를 찾지 못했습니다.');
+    if(code==='capture')return t('캡처에서 제품 이름을 찾지 못했습니다.');
+    if(code==='capture-late')return t('캡처를 읽는 데 너무 오래 걸렸습니다.');
     if(['network','dns','private','redirects'].includes(code))return t('주소에 닿지 못했습니다. 주소를 한 번 더 확인해 주세요.');
     return t('이 페이지에서는 읽을 내용을 찾지 못했습니다.');
   }
+  // 읽기가 막히거나 멈췄을 때 이름 적기 위에 적는 두 마디다. 화면 읽기로도 같은 말을 읽어 준다(startRead).
+  const failHead=f=>f?.capture?t('캡처는 읽지 못했습니다'):f?.url?t('이 주소는 읽지 못했습니다'):'';
+  const failWhy=f=>f?.capture?f.say||reasonText(f.reason):f?.url?t('{url}: {why}',{url:hostOf(f.url)||f.url,why:reasonText(f.reason)}):'';
   function nameHTML(){
     const f=view.failed,ph=photos();
-    return `${rail(true)}<main class="canvas" data-keep="canvas"><section class="ask"><p class="eyebrow">${esc(f?.url?t('이 주소는 읽지 못했습니다'):t('주소 없이 시작합니다'))}</p><h1 class="big-line"><span class="l1">${esc(t('제품 이름과 한 줄만'))}</span><span class="l2">${esc(t('적어 주시면 됩니다.'))}</span></h1><p class="note">${esc(t('적어 주신 내용으로 모델과 장면, 한마디를 골라 같은 초안을 만듭니다. 사진이 있으면 함께 올려 주세요. 광고에 그대로 씁니다.'))}</p>${f?.url?`<p class="ask-why">${esc(t('{url}: {why}',{url:hostOf(f.url)||f.url,why:reasonText(f.reason)}))}</p>`:''}<form class="ask-f" data-name novalidate><label class="fld${view.nameMiss?' miss':''}"><span>${esc(t('제품 이름'))}</span><input id="pq-pn" value="${esc(view.nameDraft.name)}" maxlength="120" placeholder="${esc(t('예) 데일리 선크림 50ml'))}" autocomplete="off"></label><label class="fld"><span>${esc(t('어떤 제품인지 한 줄'))}</span><textarea id="pq-pnote" rows="2" maxlength="300" placeholder="${esc(t('예) 끈적임 없이 가볍게 발리는 무기자차 선크림입니다.'))}">${esc(view.nameDraft.note)}</textarea></label><div class="nm-ph">${ph.map(src=>`<img src="${esc(src)}" alt="">`).join('')}${upBtn('front',ph.length?t('사진 더 올리기'):t('사진 올리기'))}<small>${esc(t('있으면 올려 주세요. 없어도 됩니다.'))}</small></div>${view.askError?`<p class="ask-err" role="alert">${esc(view.askError)}</p>`:''}<div class="ask-act"><button class="go" type="submit">${esc(t('초안 만들기'))}</button><button class="lk" type="button" data-toask>${esc(f?.url?t('다른 주소 넣기'):t('주소 넣기'))}</button></div></form></section></main>`;
+    return `${rail(true)}<main class="canvas" data-keep="canvas"><section class="ask"><p class="eyebrow">${esc(failHead(f)||t('주소 없이 시작합니다'))}</p><h1 class="big-line"><span class="l1">${esc(t('제품 이름과 한 줄만'))}</span><span class="l2">${esc(t('적어 주시면 됩니다.'))}</span></h1><p class="note">${esc(t('적어 주신 내용으로 모델과 장면, 한마디를 골라 같은 초안을 만듭니다. 사진이 있으면 함께 올려 주세요. 광고에 그대로 씁니다.'))}</p>${castLine()}${failWhy(f)?`<p class="ask-why">${esc(failWhy(f))}</p>`:''}${captureRow()}<form class="ask-f" data-name novalidate><label class="fld${view.nameMiss?' miss':''}"><span>${esc(t('제품 이름'))}</span><input id="pq-pn" value="${esc(view.nameDraft.name)}" maxlength="120" placeholder="${esc(t('예) 데일리 선크림 50ml'))}" autocomplete="off"></label><label class="fld"><span>${esc(t('어떤 제품인지 한 줄'))}</span><textarea id="pq-pnote" rows="2" maxlength="300" placeholder="${esc(t('예) 끈적임 없이 가볍게 발리는 무기자차 선크림입니다.'))}">${esc(view.nameDraft.note)}</textarea></label><div class="nm-ph">${ph.map(src=>`<img src="${esc(src)}" alt="">`).join('')}${upBtn('front',ph.length?t('사진 더 올리기'):t('사진 올리기'))}<small>${esc(t('있으면 올려 주세요. 없어도 됩니다.'))}</small></div>${view.askError?`<p class="ask-err" role="alert">${esc(view.askError)}</p>`:''}<div class="ask-act"><button class="go" type="submit">${esc(t('초안 만들기'))}</button><button class="lk" type="button" data-toask>${esc(f?.url?t('다른 주소 넣기'):t('주소 넣기'))}</button></div></form></section></main>`;
+  }
+
+  // 상세페이지 캡처로 읽기(12-15): 스마트스토어나 쿠팡처럼 바깥 읽기를 막는 쪽도 손님 화면의 캡처 한 장이면 같은 초안을 짓는다.
+  const captureBtn=(label,cls)=>`<label class="${cls}"><span>${esc(label)}</span><input type="file" accept="image/*" data-capture aria-label="${esc(label)}"></label>`;
+  function captureRow(){
+    return `<div class="cap"><p class="cap-t"><b>${esc(t('상세페이지 캡처로 읽기'))}</b><span>${esc(t('화면을 캡처해 올려 주시면 그림 속 이름과 값, 특징을 읽어 초안을 만듭니다. 휴대폰 캡처도 됩니다.'))}</span><span class="cap-pc">${esc(t('컴퓨터에서는 캡처한 뒤 Ctrl V로 바로 붙여 넣으셔도 됩니다.'))}</span></p>${captureBtn(t('캡처 올리기'),'up')}</div>`;
+  }
+  // 고른 캡처는 바로 보내지 않고 먼저 보인다. 성함이나 배송지가 찍힌 줄은 눌러서 가리고, 여기 보이는 그대로의 그림만 보낸다.
+  function captureHTML(){
+    const c=view.capture;
+    return `${rail(true)}<main class="canvas" data-keep="canvas"><section class="ask shot${c.wide?' wide':''}"><div class="shot-h"><p class="eyebrow">${esc(t('상세페이지 캡처'))}</p><h1 class="big-line" tabindex="-1" data-caphead><span class="l1">${esc(t('이 캡처로'))}</span><span class="l2">${esc(t('초안을 만듭니다.'))}</span></h1><p class="note"><span>${esc(t('성함이나 배송지가 찍혔으면 그 줄을 눌러 가려 주세요. 가린 부분은 보내지 않습니다.')).replace('. ','.</span> <span>')}</span></p>${c.cut?`<p class="ask-why">${esc(t('길게 찍은 캡처는 여기 보이는 데까지만 읽습니다.'))}</p>`:''}</div><div class="shot-v" data-keep="shot" tabindex="0" role="group" aria-label="${esc(t('고르신 캡처. 위아래 화살표로 줄을 고르고 스페이스로 가립니다.'))}"><div class="shot-p"><canvas data-capview></canvas><i class="shot-at" data-capat hidden></i></div></div><div class="ask-act"><button class="go" type="button" data-capgo>${esc(t('이 캡처로 읽기'))}</button>${captureBtn(t('다른 캡처 고르기'),'lk')}<button class="lk" type="button" data-capback>${esc(t('직접 적기'))}</button></div></section></main>`;
   }
 
   // ── 그리기와 재생 ──
   function render(){
     const keep={};$$('[data-keep]').forEach(el=>{keep[el.dataset.keep]=el.scrollTop;});
     // 이미 떠 있던 보내기 창은 다시 그려도 미끄러져 들어오지 않게 한다(빈칸 표시 · 보내는 중마다 창이 깜빡이지 않게).
-    const listTop=$('.ch-list')?.scrollTop,rootTop=host.scrollTop,same=lastPhase===view.phase,sheetUp=!!$('.sheet');
-    const html=view.phase==='ask'?askHTML():view.phase==='reading'?readingHTML():view.phase==='name'?nameHTML():lookB()+(view.sent?sentHTML():view.sheet?sheetHTML():'');
+    const listTop=$('.ch-list')?.scrollTop,rootTop=host.scrollTop,same=lastPhase===view.phase,sheetUp=!!$('.sheet'),shotFocus=document.activeElement?.dataset?.keep==='shot';
+    const html=view.phase==='ask'?askHTML():view.phase==='reading'?readingHTML():view.phase==='name'?nameHTML():view.phase==='capture'?captureHTML():lookB()+(view.sent?sentHTML():view.sheet?sheetHTML():'');
     viewEl.innerHTML=html;lastPhase=view.phase;
+    // 화면이 바뀌면 앞 화면에서 열던 캡처(shotTurn)와 읽어 주던 안내는 버린다.
+    if(!same){shotTurn++;say('');}
     if(view.sent)[...viewEl.children].forEach(el=>{if(!el.classList.contains('sent')){el.inert=true;el.setAttribute('aria-hidden','true');}});
     if(sheetUp)$('.sheet')?.classList.add('still');
+    // 캡처는 그림을 먼저 그려야 높이가 서서 스크롤을 되돌릴 수 있다. 사진 올리기가 끝나 다시 그려도 보던 자리와 초점이 남는다(12-15 설계 검토).
+    if(view.phase==='capture')paintCapture();
     if(same){$$('[data-keep]').forEach(el=>{if(keep[el.dataset.keep])el.scrollTop=keep[el.dataset.keep];});if(listTop!=null&&$('.ch-list'))$('.ch-list').scrollTop=listTop;host.scrollTop=rootTop;}
     else host.scrollTop=0;
+    if(same&&shotFocus&&view.phase==='capture')$('[data-keep="shot"]')?.focus({preventScroll:true});
     paintColors();
     curCut=-1;if(view.phase==='draft')sync(true);
     if(view.phase==='reading')paintReading();
@@ -477,23 +503,28 @@ export function mountDraftFlow(root,{backend,onRoom,onExit}){
   };
 
   // ── 읽기 ──
-  async function startRead(url,{name='',note=''}={}){
-    const mode=name?'name':'url',ctrl=new AbortController(),fromDraft=view.phase==='draft'&&!!a.name;
+  async function startRead(url,{name='',note='',captures=null}={}){
+    const mode=captures?'capture':name?'name':'url',ctrl=new AbortController(),fromDraft=view.phase==='draft'&&!!a.name;
     view.reading={mode,url,name,started:Date.now(),ctrl,stopped:false};view.phase='reading';view.askError='';view.open=null;render();
-    say(mode==='name'?t('초안을 짜고 있습니다.'):t('주소를 읽고 있습니다.'));
+    say(mode==='name'?t('초안을 짜고 있습니다.'):mode==='capture'?t('캡처를 읽고 있습니다.'):t('주소를 읽고 있습니다.'));
     clearInterval(readTimer);readTimer=setInterval(paintReading,400);
-    const timer=setTimeout(()=>ctrl.abort(),READ_LIMIT_MS);
+    const timer=setTimeout(()=>ctrl.abort(),captures?CAPTURE_LIMIT_MS:READ_LIMIT_MS);
     let got=null,error=null;
-    try{got=await backend.read({...(url?{url}:{}),...(name?{name,note}:{}),locale:locale()},{signal:ctrl.signal});}catch(err){error=err;}
+    try{got=await backend.read({...(captures?{captures}:{}),...(url?{url}:{}),...(name?{name,note}:{}),locale:locale()},{signal:ctrl.signal,capture:!!captures});}catch(err){error=err;}
     clearTimeout(timer);clearInterval(readTimer);
     if(closed||view.reading?.ctrl!==ctrl)return;
     const stopped=view.reading.stopped;view.reading=null;
     const reason=stopped?'stopped':got?.read?.reason||(error?.name==='AbortError'?'timeout':error?.status===429?'busy':error&&(!error.status||error.status>=500)?'unreachable':'error');
     // 만들던 초안에서 다시 읽다 막히면 초안으로 돌아가 까닭만 알린다(서버도 앞서 읽은 것을 지우지 않는다).
     if(fromDraft&&!(got&&(got.read?.ok||mode==='name'&&got.read))){view.phase='draft';render();toast(stopped?t('읽기를 멈췄습니다.'):t('{why} 초안은 그대로입니다.',{why:reasonText(reason,true)}));return;}
-    if(stopped){view.phase='name';if(mode==='url')view.failed={url,reason};render();$('#pq-pn')?.focus();return;}
+    // 이름 적기로 잇는다. 왜 못 읽었는지는 화면에 남기고, 화면 읽기로도 한 번 읽어 준다.
+    // 화면 읽기는 새로 막힌 까닭만 읽어 준다. 이름 읽기를 멈춰 돌아올 때(failed 없음) 앞서 막힌 주소를 다시 읽어 주면 방금 멈춘 일과 섞인다(12-15 끝판 검수).
+     const toName=failed=>{if(failed)view.failed=failed;view.phase='name';render();if(failed&&failHead(failed))say(`${failHead(failed)}. ${failWhy(failed)}`);$('#pq-pn')?.focus();};
+    if(stopped){toName(mode!=='name'&&{url:url||'',reason,capture:!!captures});return;}
     if(got&&(got.read?.ok||mode==='name'&&got.read)){finishRead(got.read,got.files);return;}
-    if(mode==='url'){a.pageUrl=url;view.failed={url,reason};view.phase='name';render();$('#pq-pn')?.focus();return;}
+    if(mode==='url'){a.pageUrl=url;toName({url,reason});return;}
+    // 캡처를 못 읽었으면 이름 적기로 잇는다. 붐빔 · 시간 넘김 · 연결 말고는 모두 「캡처에서 이름을 못 찾음」으로 알리고, 서버가 그림을 돌려보냈으면 서버가 준 까닭을 그 자리에 적는다(say).
+    if(mode==='capture'){toName({url:url||'',reason:reason==='timeout'?'capture-late':['busy','unreachable'].includes(reason)?reason:'capture',say:[400,409,413].includes(error?.status)?error.message:'',capture:true});return;}
     // 이름 길에서 서버 읽기가 막혔으면(429 · 5xx · 시간 넘김) 이 화면이 정해진 추천으로 초안을 짠다. 담당자는 적어 주신 글을 그대로 본다.
     const guess=KIND_OF_GROUP[guessGroup(`${name} ${note}`)]||'living';
     const local={at:new Date().toISOString(),url:url||'',ok:false,name:clip(name,120),short:'',brand:'',price:'',description:clip(note,400),feats:String(note||'').split(/[.\n]+/).map(item=>clip(item,60)).filter(item=>item.length>=4).slice(0,3),lines:[{t:clip(name,40),why:''}],color:'',rec:{kind:guess,model:(MODEL_PICKS[guess]||MODEL_PICKS.beauty)[0],modelWhy:'',scene:'',sceneWhy:'',music:'',musicWhy:'',end:'product',endLine:'',action:ACTION_OF[groupOf(guess)?.id||'product']},ai:false};
@@ -524,6 +555,91 @@ export function mountDraftFlow(root,{backend,onRoom,onExit}){
     a.name=name;
     const url=view.failed?.url||'';a.pageUrl=url;
     startRead(url,{name,note});
+  }
+
+  // 캡처는 화면에서 폭 1280px, 장마다 높이 2560px 안의 JPEG로 줄인다. 길게 이어 찍은 캡처는 위에서부터 석 장까지 잘라 보낸다(이름과 값은 위쪽에 있다).
+  const CAPTURE={width:1280,height:2560,tiles:3,bytes:1.5*1024*1024};
+  const base64Of=blob=>new Promise((done,failed)=>{const reader=new FileReader();reader.onload=()=>done(String(reader.result).split(',')[1]||'');reader.onerror=()=>failed(reader.error);reader.readAsDataURL(blob);});
+  const captureBad=()=>toast(t('이 그림은 열지 못했습니다. PNG나 JPG 캡처로 올려 주세요.'));
+  function dropCapture(){view.capture?.bitmap.close?.();view.capture=null;}
+  // 캡처를 여는 일과 보낼 그림을 만드는 일은 늦게 끝날 수 있다. 그사이 손님이 다른 일을 했으면 나중에 한 일이 이긴다:
+  // 다른 캡처를 고르거나, 읽기를 누르거나, 화면이 바뀌면(render) 번호가 넘어가고 앞 번호의 일은 버린다.
+  let shotTurn=0;
+  async function pickCapture(file){
+    if(!file||view.phase==='reading')return;
+    const turn=++shotTurn;if(view.capture)view.capture.sending=false;
+    let bitmap=null;try{bitmap=await createImageBitmap(file);}catch{/* 아래에서 알린다 */}
+    if(closed||turn!==shotTurn){bitmap?.close?.();return;}
+    if(!bitmap){captureBad();return;}
+    const W=bitmap.width,H=bitmap.height;
+    // 제품 이름 한 줄만 오려 찍은 캡처도 받는다. 글을 읽을 수 없을 만큼 작은 것만 까닭을 알려 돌려보낸다.
+    if(W<200||H<40){bitmap.close?.();toast(t('캡처가 너무 작습니다. 제품 이름이 보이게 조금 더 넓게 찍어 올려 주세요.'));return;}
+    // 앞에 고른 캡처를 돌려보낸 알림이 새 캡처의 보내는 단추를 덮지 않게 걷는다.
+    dropCapture();layer.querySelector('.toast')?.classList.remove('on');
+    const scale=Math.min(1,CAPTURE.width/W),tile=Math.floor(CAPTURE.height/scale),parts=[];
+    for(let y=0;y<H&&parts.length<CAPTURE.tiles;y+=tile){const h=Math.min(tile,H-y);if(parts.length&&h<W*.25)break;parts.push({y,h});}
+    const shown=parts.at(-1).y+parts.at(-1).h;
+    view.capture={bitmap,scale,parts,shown,cut:shown<H,wide:W>shown||W>=1500,hide:[],sending:false};
+    // 초점은 보내는 단추가 아니라 제목에 둔다. 파일 창에서 누르고 있던 Enter가 그림을 보기도 전에 보내지 않게.
+    view.askError='';view.phase='capture';render();$('[data-caphead]')?.focus({preventScroll:true});
+  }
+  // 캡처의 y부터 h만큼을 캔버스에 옮기고 가린 줄을 검게 덮는다. 보여 주는 그림도 보내는 그림도 이 함수가 그린다.
+  // 가린 줄은 보여 준 그림의 점에 맞춰 적어 두고(bandAt) 여기서는 바깥쪽으로 반올림한다. 화면에서 검은 자리는 배율이 다른 보내는 그림에서도 빠짐없이 검다.
+  function drawCapture(canvas,{y,h},scale){
+    const {bitmap,hide}=view.capture,W=bitmap.width;
+    canvas.width=Math.max(1,Math.round(W*scale));canvas.height=Math.max(1,Math.round(h*scale));
+    const g=canvas.getContext('2d'),k=canvas.height/h;g.fillStyle='#fff';g.fillRect(0,0,canvas.width,canvas.height);g.drawImage(bitmap,0,y,W,h,0,0,canvas.width,canvas.height);
+    g.fillStyle='#0a0a0a';for(const band of hide){const top=Math.floor((band.y-y)*k+1e-6);g.fillRect(0,top,canvas.width,Math.ceil((band.y+band.h-y)*k-1e-6)-top);}
+  }
+  function paintCapture(){const canvas=$('[data-capview]'),c=view.capture;if(canvas&&c){drawCapture(canvas,{y:0,h:c.shown},Math.min(1,(c.wide?1600:800)/c.bitmap.width));paintLine();}}
+  // 자판으로 고른 줄의 테두리. 캔버스가 아니라 그 위의 칸(data-capat)이라 보내는 그림에는 들지 않는다. 자리를 그림 높이의 몫으로 적어 창 크기가 바뀌어도 그 줄에 남는다.
+  function paintLine(){const c=view.capture,mark=$('[data-capat]');if(!c?.line||!mark)return;mark.hidden=false;mark.style.top=`${c.line.y/c.shown*100}%`;mark.style.height=`${c.line.h/c.shown*100}%`;}
+  // 가리는 줄의 높이는 화면에 보이는 글 한 줄쯤이다(손가락 28px, 마우스와 자판 22px, 줄여 보이는 넓은 캡처는 14px). ratio는 화면 1px이 원본 몇 px인지다.
+  const lineOf=canvas=>{const box=canvas.getBoundingClientRect(),ratio=view.capture.shown/box.height;return {box,ratio,h:(matchMedia('(pointer:coarse)').matches?28:view.capture.wide&&ratio>1.2?14:22)*ratio};};
+  // 가리는 누름은 더하기만 한다. 되돌리는 것은 이미 검은 곳을 눌렀을 때뿐이고, 그때도 한 번에 한 줄이다. 겹친 줄을 가리다 앞서 가린 이름이 드러나지 않게.
+  const bandAt=(canvas,y,h)=>{const k=canvas.height/view.capture.shown,top=Math.floor(y*k),bottom=Math.ceil((y+h)*k);return {y:top/k,h:(bottom-top)/k};};
+  // 손가락과 마우스: 누른 점이 검으면 그 점을 덮은 줄을 되돌리고, 아니면 그 점을 가운데에 둔 줄을 가린다.
+  function hideLine(canvas,clientY){
+    const c=view.capture;if(!c||c.sending)return;
+    const {box,ratio,h}=lineOf(canvas),y=(clientY-box.top)*ratio,at=c.hide.findIndex(band=>y>=band.y&&y<band.y+band.h);
+    if(at<0)c.hide.push(bandAt(canvas,y-h/2,h));else c.hide.splice(at,1);
+    paintCapture();
+  }
+  // 자판: 고른 줄이 통째로 검을 때만 되돌리고, 조금이라도 보이면 마저 가린다.
+  function hideRow(canvas,{y,h}){
+    const hide=view.capture.hide,band=bandAt(canvas,y,h),middle=y+h/2,near=1e-6;
+    let dark=y;for(const item of [...hide].sort((a,b)=>a.y-b.y))if(item.y<=dark+near)dark=Math.max(dark,item.y+item.h);
+    if(dark<y+h-near)hide.push(band);
+    else{const same=hide.findIndex(item=>item.y===band.y&&item.h===band.h);hide.splice(same>=0?same:hide.findIndex(item=>middle>=item.y-near&&middle<item.y+item.h+near),1);}
+    paintCapture();
+  }
+  // 자판: 캡처에 초점을 두고 위아래 화살표로 줄을 고르고 스페이스나 Enter로 가린다(다시 누르면 되돌린다).
+  // 줄은 빈틈도 겹침도 없이 이어지고, 맨 아래 줄은 남은 높이를 다 가진다. 스페이스를 누르고 있는 동안 되풀이되는 글쇠(held)는 한 번으로 친다.
+  function lineKey(key,held){
+    const c=view.capture,canvas=$('[data-capview]'),step={ArrowDown:1,ArrowUp:-1}[key];
+    if(!canvas||!c||c.sending||!step&&(!c.line||![' ','Enter'].includes(key)))return false;
+    if(step){
+      const {h}=lineOf(canvas),was=c.line,next=was&&was.y+was.h,y=!was?0:step<0?Math.max(0,was.y-h):next<c.shown-1?next:was.y;
+      c.line={y,h:c.shown-y<h*1.5?c.shown-y:h};paintLine();$('[data-capat]')?.scrollIntoView({block:'nearest'});
+    }else if(!held)hideRow(canvas,c.line);
+    return true;
+  }
+  function leaveCapture(){dropCapture();view.phase='name';render();$('#pq-pn')?.focus();}
+  async function sendCapture(){
+    const c=view.capture;if(!c||c.sending)return;
+    // 만드는 사이에 닫았거나, 다른 캡처를 골랐거나, 이름 적기로 돌아갔으면 보내지 않는다(번호가 넘어간다).
+    const turn=++shotTurn,mine=()=>!closed&&turn===shotTurn,captures=[];c.sending=true;
+    try{
+      for(const part of c.parts){
+        const canvas=document.createElement('canvas');drawCapture(canvas,part,c.scale);
+        let blob=null;for(const quality of [.86,.74,.6]){blob=await new Promise(done=>canvas.toBlob(done,'image/jpeg',quality));if(!mine())return;if(blob&&blob.size<=CAPTURE.bytes)break;}
+        const data=blob&&blob.size<=CAPTURE.bytes?await base64Of(blob):'';if(!mine())return;
+        if(!data)throw new Error('capture');
+        captures.push({type:'image/jpeg',data});
+      }
+    }catch{/* 그림을 만들지 못했다(메모리 부족 같은 것). 보던 캡처는 그대로 두고 다시 누를 수 있게 한다 */if(mine()){c.sending=false;captureBad();}return;}
+    // 의뢰서의 주소를 보내는 주소와 맞춘다. 막힌 주소를 버리고(「주소가 없어요」) 캡처로 읽으면 버린 주소가 접수되지 않게(12-15 설계 검토).
+    dropCapture();const url=view.failed?.url||'';a.pageUrl=url;startRead(url,{captures});
   }
 
   // ── 파일 ──
@@ -677,7 +793,7 @@ export function mountDraftFlow(root,{backend,onRoom,onExit}){
     layer.append(box);box.querySelector('button').focus();
   }
   host.addEventListener('click',event=>{
-    const el=event.target.closest('[data-undo],[data-listen],[data-pick],[data-apply],[data-close],[data-open],[data-cut],[data-play],[data-send],[data-submit],[data-unsheet],[data-jump],[data-opencur],[data-reset],[data-why],[data-closehelp],[data-room],[data-exit],[data-noaddr],[data-toask],[data-stopread],[data-reread],[data-rm]');
+    const el=event.target.closest('[data-undo],[data-listen],[data-pick],[data-apply],[data-close],[data-open],[data-cut],[data-play],[data-send],[data-submit],[data-unsheet],[data-jump],[data-opencur],[data-reset],[data-why],[data-closehelp],[data-room],[data-exit],[data-noaddr],[data-toask],[data-stopread],[data-reread],[data-rm],[data-capview],[data-capgo],[data-capback]');
     closeCtx();
     if(!el){if(event.target.classList?.contains('help'))closeHelp();if(event.target.classList?.contains('sheet'))closeSheet();return;}
     const d=el.dataset;
@@ -687,10 +803,13 @@ export function mountDraftFlow(root,{backend,onRoom,onExit}){
     if(d.undo!==undefined)return doUndo();
     if(d.room!==undefined){onRoom?.(view.sent,a);return;}
     if(d.noaddr!==undefined){view.failed=null;view.askError='';view.phase='name';render();$('#pq-pn')?.focus();return;}
-    if(d.toask!==undefined){view.askError='';view.nameMiss=false;view.phase='ask';render();$('#pq-url')?.focus();return;}
+    if(d.toask!==undefined){view.failed=null;view.askError='';view.nameMiss=false;view.phase='ask';render();$('#pq-url')?.focus();return;}
     if(d.stopread!==undefined){if(view.reading){view.reading.stopped=true;view.reading.ctrl.abort();}return;}
     if(d.reread!==undefined){const raw=String(view.reUrl??a.pageUrl??'').trim(),url=startUrlOf(raw);if(!url){toast(t('주소를 확인해 주세요. 예) https://smartstore.naver.com/…'));$('[data-pf="url"]')?.focus();return;}view.open=null;startRead(url);return;}
     if(d.rm!==undefined)return removeFile(d.rm);
+    if(d.capview!==undefined)return hideLine(el,event.clientY);
+    if(d.capgo!==undefined)return sendCapture();
+    if(d.capback!==undefined)return leaveCapture();
     if(d.opencur!==undefined)return openPart(cutPart(Math.max(0,curCut)));
     if(d.jump!==undefined){$('.m-rows')?.scrollIntoView({behavior:'smooth',block:'start'});return;}
     if(d.pick!==undefined){lastPick={el,at:event.timeStamp};return previewPick(d.pick);}
@@ -733,8 +852,17 @@ export function mountDraftFlow(root,{backend,onRoom,onExit}){
     else if(el.id==='pq-ok'){a.consent=el.checked;refreshNeed();saveSoon();}
     else if(el.dataset?.pf==='kind')setKind(el.value);
     else if(el.dataset?.up){const slot=el.dataset.up;uploadFiles(slot,el.files);el.value='';}
+    else if(el.dataset?.capture!==undefined&&el.type==='file'){const file=el.files?.[0];el.value='';pickCapture(file);}
   });
   host.addEventListener('contextmenu',event=>{const el=event.target.closest('.row[data-open]');if(!el)return;event.preventDefault();openCtx(event.clientX,event.clientY,el.dataset.open);});
+  // 컴퓨터에서는 캡처한 그림을 바로 붙여 넣는다. 글이 함께 든 붙여 넣기(엑셀 칸 같은 것)는 글 칸의 일이라 건드리지 않는다.
+  function onPaste(event){
+    if(closed||!['ask','name','capture'].includes(view.phase))return;
+    const data=event.clipboardData,file=[...(data?.files||[])].find(item=>item.type.startsWith('image/'));
+    if(!file||[...data.types].includes('text/plain'))return;
+    event.preventDefault();pickCapture(file);
+  }
+  document.addEventListener('paste',onPaste);
   function onKey(event){
     if(closed)return;
     const active=document.activeElement,typing=/^(INPUT|TEXTAREA|SELECT)$/.test(active?.tagName)&&active.type!=='checkbox';
@@ -743,8 +871,10 @@ export function mountDraftFlow(root,{backend,onRoom,onExit}){
       if(layer.querySelector('.ctx')){closeCtx();return;}
       if(view.sheet){closeSheet();return;}
       if(view.open){closePart();return;}
+      if(view.phase==='capture'){leaveCapture();return;}
       if(typing)active.blur();return;
     }
+    if(view.phase==='capture'&&active?.dataset?.keep==='shot'&&!event.ctrlKey&&!event.altKey&&!event.metaKey&&lineKey(event.key,event.repeat)){event.preventDefault();return;}
     if(view.phase!=='draft'||view.sent)return;
     if(view.sheet){if(event.key==='Enter'&&typing&&!event.isComposing){event.preventDefault();trySend();}return;}
     if((event.ctrlKey||event.metaKey)&&event.key.toLowerCase()==='z'&&!typing){event.preventDefault();doUndo();return;}
@@ -771,7 +901,8 @@ export function mountDraftFlow(root,{backend,onRoom,onExit}){
   const onPop=()=>{
     if(view.sent){onRoom?.(view.sent,a);return;}
     if(view.phase==='reading'&&view.reading){view.reading.stopped=true;view.reading.ctrl.abort();trap();return;}
-    if(view.phase==='name'){view.askError='';view.nameMiss=false;view.phase='ask';render();trap();return;}
+    if(view.phase==='capture'){leaveCapture();trap();return;}
+    if(view.phase==='name'){view.failed=null;view.askError='';view.nameMiss=false;view.phase='ask';render();trap();return;}
     if(layer.querySelector('.help')){closeHelp();trap();return;}
     if(view.sheet){if(!view.sending)closeSheet();trap();return;}
     if(view.open){closePart();trap();return;}
@@ -783,12 +914,14 @@ export function mountDraftFlow(root,{backend,onRoom,onExit}){
 
   if(view.phase==='draft'&&settle())saveSoon();
   render();
+  // 쓰던 초안이 있으면 모델 칸만 바꾸고, 알림에 되돌리기를 함께 세운다.
+  if(view.phase==='draft'&&castIn&&value.model()!==castIn){setPart('model',castIn);render();}
   raf=requestAnimationFrame(tick);
   return {answers:a,
     unmount(){
       closed=true;cancelAnimationFrame(raf);cancelAnimationFrame(sndRaf);clearInterval(readTimer);clearTimeout(toastTimer);
-      view.reading?.ctrl?.abort();snd.pause();
-      document.removeEventListener('keydown',onKey);removeEventListener('popstate',onPop);removeEventListener(LOCALE_EVENT,onLocale);
+      view.reading?.ctrl?.abort();snd.pause();dropCapture();
+      document.removeEventListener('keydown',onKey);document.removeEventListener('paste',onPaste);removeEventListener('popstate',onPop);removeEventListener(LOCALE_EVENT,onLocale);
       if(saveTimer){clearTimeout(saveTimer);saveTimer=0;backend.save(a,'draft').catch(()=>{});}
     }};
 }

@@ -315,7 +315,7 @@ test('the desk shows staff what to do at each stage and never reaches the custom
 test('staff and customer dialogs for the request flow are complete',()=>{
   // 12-08 3축 개편 · 12-15 2팀 + 솔로 2인: 고객의 「다른 모델로 바꾸기」는 아이돌 8명 · 전속 솔로 모델 2명 + 오리지널 캐릭터 5종(15)만 — 예전 일반 모델과 퇴역한 여섯 명은 내놓지 않는다.
   assert.match(dialogContent('recast'),/data-form="recast"/);assert.equal(dialogContent('recast').split('name="modelId"').length-1,ACTIVE_ROSTER_MODELS.length);assert.equal(ACTIVE_ROSTER_MODELS.length,15);
-  for(const id of ['F09','F10','F11','M09','M10',...['M01','M02','M04','M05','M06','F01','F02','F03','F04','F05','F06','F07']])assert.doesNotMatch(dialogContent('recast'),new RegExp(`value="${id}"`),id);
+  for(const id of ['F09','F10','F11','F15','M09','M10',...['M01','M02','M04','M05','M06','F01','F02','F03','F04','F05','F06','F07']])assert.doesNotMatch(dialogContent('recast'),new RegExp(`value="${id}"`),id);
   assert.match(dialogContent('desk-ask',{suggested:'로고 파일'}),/로고 파일/);
   const propose=dialogContent('desk-propose',{kind:'food',modelId:'M07'});assert.match(propose,/value="M07" selected/);assert.match(propose,/이 업종에 맞음/);
   assert.match(dialogContent('desk-send',{count:2,kind:'images',oneLine:'한 문장'}),/data-form="desk-send"/);
@@ -411,6 +411,402 @@ async function withFlow(run){
   try{await run(mount);}finally{for(const key of keys){if(prev[key]===undefined)delete globalThis[key];else globalThis[key]=prev[key];}}
 }
 
+// 12-15 첫 화면 출연진에서 얼굴을 눌러 여는 길: 새 의뢰서(mountDraftFlow)를 같은 대역으로 실제로 돌린다.
+async function withDraft(run){
+  const keys=['document','addEventListener','removeEventListener','history','requestAnimationFrame','cancelAnimationFrame'],prev=Object.fromEntries(keys.map(key=>[key,globalThis[key]])),flows=[];
+  globalThis.addEventListener=()=>{};globalThis.removeEventListener=()=>{};globalThis.history={state:{},pushState(){}};
+  globalThis.requestAnimationFrame=()=>0;globalThis.cancelAnimationFrame=()=>{};
+  globalThis.document=flowNode({documentElement:flowNode(),body:flowNode(),hidden:false,activeElement:null,createElement:()=>flowNode()});
+  const {mountDraftFlow}=await import('./public/pulse-app/request-draft.mjs');
+  const mount=(answers,backend={})=>{
+    const toasts=[],view=flowNode(),fields={},saved=[];
+    const layer=flowNode({append:el=>toasts.push(el),querySelector:q=>q==='.toast'?toasts[0]||null:null});
+    const host=flowNode({querySelector:q=>q==='[data-view]'?view:q==='[data-layer]'?layer:q==='[data-snd]'?flowNode({pause(){}}):fields[q]||null});
+    const root=flowNode({querySelector:q=>q==='.pq'?host:null});
+    const flow=mountDraftFlow(root,{backend:{answers,save:async value=>{saved.push(structuredClone(value.models));},...backend}});flows.push(flow);
+    const submit=what=>host.dispatchEvent({type:'submit',preventDefault(){},target:{matches:q=>q===what}});
+    const press=(name,extra={})=>host.dispatchEvent({type:'click',preventDefault(){},stopPropagation(){},target:{closest:q=>q.includes(`[data-${name}]`)?flowNode({dataset:{[name]:'',...extra}}):null,matches:()=>false}});
+    return {flow,host,view,toasts,fields,submit,press,saved,answers};
+  };
+  try{await run(mount);}finally{for(const flow of flows)flow.unmount();for(const key of keys){if(prev[key]===undefined)delete globalThis[key];else globalThis[key]=prev[key];}}
+}
+const READ={at:'2026-12-15T00:00:00.000Z',url:'https://shop.example.com/ondo',ok:true,name:'온도 향수 50ml',short:'',brand:'ONDO',price:'',description:'',feats:[],lines:[{t:'가까이 올수록 따뜻한 향',why:''}],color:'',rec:{kind:'beauty',model:'F12',modelWhy:'',scene:'gallery',sceneWhy:'',music:'warm',musicWhy:'',end:'product',endLine:'',action:'buy'},ai:true};
+const settled=async()=>{for(let i=0;i<8;i++)await new Promise(done=>setImmediate(done));};
+
+test('얼굴을 눌러 열면 새 의뢰서가 그 모델로 시작하고, 읽기가 고른 추천도 다시 읽기의 추천도 그 칸을 덮지 않는다',async()=>{
+  await withDraft(async mount=>{
+    // 첫 읽기는 카린(F12)을, 같은 주소를 다시 읽으면 태혁(M11)을 추천한다.
+    const reading=()=>{const reads=[READ,{...READ,rec:{...READ.rec,model:'M11'}}];return async()=>({read:structuredClone(reads.shift())});};
+    const first=async one=>{one.fields['#pq-url']={value:'shop.example.com/ondo',focus(){}};one.submit('[data-ask]');await settled();};
+    const again=async one=>{one.press('reread');await settled();};
+    const answers=emptyAnswers(),one=mount(answers,{castPick:'F13',read:reading()});
+    assert.deepEqual(answers.models,['F13']);
+    assert.match(one.view.innerHTML,/<p class="ask-cast"><img[^>]*src="\.\/assets\/casting\/f13\.webp" alt=""><span><b>모델은 레아로 시작합니다\.<\/b><small>초안에서 언제든 바꾸실 수 있습니다\.<\/small>/,'고른 얼굴과 이름이 첫 칸 위에 선다');
+    assert.match(one.view.innerHTML,/<span class="val is-set">레아<\/span>/,'왼쪽 목록의 모델 줄도 채워져 있다');
+    await first(one);
+    assert.deepEqual(answers.models,['F13'],'읽기는 카린을 추천했지만 손님이 고른 레아가 남는다');
+    assert.equal(answers.name,'온도 향수 50ml');
+    assert.deepEqual(one.saved.at(-1),['F13'],'저장되는 답도 레아다');
+    assert.equal(one.toasts.length,0,'새 초안에는 바꿨다는 알림이 없다');
+    await again(one);assert.deepEqual(answers.models,['F13']);
+    // 손님이 누른 얼굴이 마침 첫 추천과 같아도, 다른 추천이 나온 다시 읽기에 덮이지 않는다.
+    const same=emptyAnswers(),two=mount(same,{castPick:'F12',read:reading()});
+    await first(two);await again(two);assert.deepEqual(same.models,['F12']);
+    // 얼굴을 누르지 않고 들어왔으면 예전 그대로다. 손대지 않은 추천은 새 추천을 따라간다.
+    const plain=emptyAnswers(),three=mount(plain,{read:reading()});
+    assert.doesNotMatch(three.view.innerHTML,/ask-cast|is-set/);
+    await first(three);assert.deepEqual(plain.models,['F12']);await again(three);assert.deepEqual(plain.models,['M11']);
+  });
+});
+
+test('쓰던 초안이 있을 때 얼굴을 누르면 모델 칸만 바뀌고 되돌리기가 함께 뜬다. 같은 모델이거나 없는 이름이면 아무것도 바꾸지 않는다',async()=>{
+  await withDraft(async mount=>{
+    const draft=model=>({...emptyAnswers(),name:'온도 향수 50ml',kind:'beauty',models:[model],oneThing:'가까이 올수록 따뜻한 향',scene:'gallery',music:'warm',package:'s15'});
+    const answers=draft('F12'),before=structuredClone(answers);
+    const one=mount(answers,{step:'draft',pageRead:{...READ},castPick:'M07'});
+    assert.deepEqual(answers.models,['M07']);
+    for(const key of ['name','kind','oneThing','scene','music','package'])assert.deepEqual(answers[key],before[key],key);
+    assert.match(one.toasts[0].innerHTML,/<span>모델을 노아로 바꿨습니다<\/span><button data-undo>되돌리기/);
+    one.press('undo');assert.deepEqual(answers.models,['F12'],'되돌리면 쓰던 모델로 돌아간다');
+    const same=draft('F13'),two=mount(same,{step:'draft',pageRead:{...READ},castPick:'F13'});
+    assert.deepEqual(same.models,['F13']);assert.equal(two.toasts.length,0);
+    const odd=draft('F13'),three=mount(odd,{step:'draft',pageRead:{...READ},castPick:'F99'});
+    assert.deepEqual(odd.models,['F13']);assert.equal(three.toasts.length,0);
+    const fresh=emptyAnswers();mount(fresh,{castPick:'F99'});assert.deepEqual(fresh.models,[]);
+  });
+});
+
+// 12-15 상세페이지 캡처로 읽기: 고른 캡처는 먼저 보이고, 손님이 단추를 눌러야 간다. 누른 줄은 보내는 그림에서도 가려진다.
+// 캔버스 대역은 그린 차례대로 점 한 줄마다 마지막에 남은 것(rows)을 적고, 보내는 순간의 모습(sent)을 따로 남긴다. 가린 뒤에 원본을 다시 그려도 여기서 드러난다.
+const BLACK='#0a0a0a',dark=rows=>rows.reduce((out,value,i)=>{if(value===BLACK){if(out.length&&out.at(-1)[1]===i)out.at(-1)[1]=i+1;else out.push([i,i+1]);}return out;},[]);
+async function withCapture(run){
+  const keys=['createImageBitmap','FileReader','matchMedia'],prev=Object.fromEntries(keys.map(key=>[key,globalThis[key]])),stage={freed:0,made:[],coarse:false};
+  stage.canvas=()=>{
+    const node={width:0,height:0,rows:[],part:null,sent:null,
+      getContext:()=>stage.noContext?null:({fillStyle:'',
+        fillRect(x,y,w,h){assert.ok([x,y,w,h].every(Number.isInteger)&&x<=0&&x+w>=node.width,'줄은 왼쪽 끝부터 오른쪽 끝까지 덮는다');for(let i=Math.max(0,y);i<Math.min(node.height,y+h);i++)node.rows[i]=this.fillStyle;},
+        drawImage(_bitmap,_x,sy,sw,sh,_dx,dy,_dw,dh){node.part={y:sy,w:sw,h:sh};for(let i=dy;i<dy+dh;i++)node.rows[i]='그림';}}),
+      // 보내는 형식은 서버가 받는 둘 가운데 JPEG다. 다른 형식을 부탁하면 브라우저처럼 PNG로 돌려주니, 이름만 JPEG인 그림이 여기서 걸린다.
+      toBlob(done,type,quality){node.sent=node.rows.slice(0,node.height);node.asked=(node.asked||[]).concat([[type,quality]]);const blob={size:stage.size?.(quality)??1000,type:type==='image/jpeg'?type:'image/png',id:stage.made.indexOf(node)};
+        if(stage.encode==='없음')return done(null);if(stage.encode==='던짐')throw new Error('그림을 만들지 못함');stage.encode?stage.encode.then(()=>done(blob)):done(blob);}};
+    return node;
+  };
+  globalThis.createImageBitmap=async file=>{await file.wait;if(file.broken)throw new Error('열 수 없는 그림');return {width:file.width,height:file.height,close(){stage.freed++;}};};
+  globalThis.FileReader=class{readAsDataURL(blob){if(stage.noRead){this.error=new Error('읽지 못함');return this.onerror();}this.result=`data:${blob.type};base64,${blob.type==='image/jpeg'?'tile':'png'}${blob.id}`;this.onload();}};
+  globalThis.matchMedia=()=>({matches:stage.coarse});
+  try{await withDraft(async mount=>{
+    document.createElement=tag=>{if(tag!=='canvas')return flowNode();const node=stage.canvas();stage.made.push(node);return node;};
+    // high: 보이는 그림이 화면에서 차지하는 높이(px)
+    const open=(read,high=600,backend={})=>{
+      const one=mount(emptyAnswers(),{read,...backend}),shown=Object.assign(stage.canvas(),{dataset:{capview:''},getBoundingClientRect:()=>({top:0,height:high})});
+      one.fields['[data-capview]']=shown;one.press('noaddr');
+      // key: 캡처에 초점을 두고 자판을 누른다. 화면이 받아 쓴 글쇠만 true다.
+      const mark=one.fields['[data-capat]']=flowNode({hidden:true}),key=(name,extra={})=>{document.activeElement=flowNode({dataset:{keep:'shot'}});let used=false;document.dispatchEvent({type:'keydown',key:name,ctrlKey:false,altKey:false,metaKey:false,preventDefault(){used=true;},...extra});document.activeElement=null;return used;};
+      // 알림은 한 자리를 다시 쓴다. said()는 마지막으로 뜬 글을 읽고 비운다.
+      const said=()=>{const el=one.toasts[0],text=el?.innerHTML||'';if(el)el.innerHTML='';return text;};
+      // 화면 읽기로 읽어 주는 칸.
+      const told=one.fields['[data-say]']=flowNode();
+      return {...one,shown,mark,key,said,told,choose:file=>one.host.dispatchEvent({type:'change',target:{dataset:{capture:''},type:'file',files:[file],value:'x'}}),
+        tap:clientY=>one.host.dispatchEvent({type:'click',clientY,target:{closest:q=>q.includes('[data-capview]')?shown:null}})};
+    };
+    await run({stage,open});
+  });}finally{for(const key of keys){if(prev[key]===undefined)delete globalThis[key];else globalThis[key]=prev[key];}}
+}
+const never=async()=>{throw new Error('보내지 않는다');};
+const later=()=>{let open;const wait=new Promise(done=>{open=done;});return {wait,open};};
+
+test('고른 캡처는 단추를 누르기 전에는 보내지 않고, 누른 줄은 검게 덮은 그림으로 보낸다',async()=>{
+  await withCapture(async({stage,open})=>{
+    // 보이는 그림은 높이 600px 칸에 선다. 원본은 1000 x 6000이라 화면 1px이 원본 10px이다.
+    const asked=[],one=open(async(body,options)=>{asked.push({body,capture:options.capture});return {read:structuredClone(READ)};});
+    let focused='';for(const name of ['caphead','capgo'])one.fields[`[data-${name}]`]={focus(){focused=name;}};
+    one.choose({broken:true});await settled();
+    assert.match(one.toasts[0].innerHTML,/이 그림은 열지 못했습니다/);assert.doesNotMatch(one.view.innerHTML,/data-capgo/);
+    one.choose({width:1000,height:6000});await settled();
+    assert.match(one.view.innerHTML,/<span>성함이나 배송지가 찍혔으면 그 줄을 눌러 가려 주세요\.<\/span> <span>가린 부분은 보내지 않습니다\.<\/span>/);
+    assert.match(one.view.innerHTML,/data-capgo>이 캡처로 읽기/);
+    assert.equal(focused,'caphead','초점은 보내는 단추에 두지 않는다');
+    assert.equal(asked.length,0,'고르기만 해서는 보내지 않는다');
+    // 300px 자리는 원본 3000px이고, 가리는 높이는 화면 22px(원본 220px)이다. 다시 누르면 되돌아온다.
+    one.tap(300);assert.deepEqual(dark(one.shown.rows),[[2312,2488]],'보이는 그림(폭 800)에서 그 줄이 검게 덮인다');
+    one.tap(305);assert.deepEqual(dark(one.shown.rows),[],'가린 줄을 다시 누르면 되돌아온다');
+    one.tap(300);one.tap(580);
+    one.press('capgo');await settled();
+    assert.equal(asked.length,1);assert.equal(asked[0].capture,true);
+    assert.deepEqual(Object.keys(asked[0].body).sort(),['captures','locale']);
+    assert.deepEqual(asked[0].body.captures,[0,1,2].map(id=>({type:'image/jpeg',data:`tile${id}`})),'위에서부터 석 장으로 잘라 보낸다');
+    // 석 장은 원본 0, 2560, 5120px에서 시작한다. 가린 줄(원본 2890, 5690px)은 그 줄이 든 장의 같은 자리에서 검다.
+    assert.deepEqual(stage.made.map(node=>node.part),[{y:0,w:1000,h:2560},{y:2560,w:1000,h:2560},{y:5120,w:1000,h:880}]);
+    assert.deepEqual(stage.made.map(node=>dark(node.sent)),[[],[[330,550]],[[570,790]]]);
+    assert.ok(stage.made.every(node=>node.asked.length===1&&node.asked[0][0]==='image/jpeg'),'적은 형식 그대로 만든다');
+    assert.equal(stage.freed,1,'보낸 뒤 원본 그림을 놓아준다');
+    // 붙여 넣은 그림도 같은 자리에서 먼저 보인다. 글이 함께 든 붙여 넣기는 건드리지 않는다.
+    one.flow.unmount();
+    const two=open(never),paste=types=>document.dispatchEvent({type:'paste',preventDefault(){},clipboardData:{types,files:[{type:'image/png',width:800,height:900}]}});
+    paste(['text/plain','Files']);await settled();assert.doesNotMatch(two.view.innerHTML,/data-capgo/);
+    paste(['Files']);await settled();assert.match(two.view.innerHTML,/data-capgo/);
+    two.press('capback');assert.match(two.view.innerHTML,/data-name/);assert.equal(stage.freed,2,'이름 적기로 돌아가면 보내지 않고 놓아준다');
+  });
+});
+
+test('화면에서 검게 보인 자리는 배율이 다른 보내는 그림에서도 빠짐없이 검고, 그 밖은 덮지 않는다',async()=>{
+  await withCapture(async({stage,open})=>{
+    for(const [width,height,high,coarse] of [[1200,6000,1500,true],[1179,5113,1517,true],[1170,2532,751,true],[1080,9000,2901,true],[3000,1700,640,false],[2559,1439,617,false]]){
+      stage.made=[];stage.coarse=coarse;
+      const one=open(async()=>({read:structuredClone(READ)}),high);
+      one.choose({width,height});await settled();
+      for(const at of [1,.2*high,.37*high,.5*high+.4,.83*high,high-1])one.tap(at);
+      const bands=dark(one.shown.rows),rows=one.shown.height;
+      one.press('capgo');await settled();one.flow.unmount();
+      const total=stage.made.at(-1).part.y+stage.made.at(-1).part.h,k=rows/total,where=`${width} x ${height}`;
+      assert.ok(bands.length>=5,where);
+      let sent=0;for(const {part,sent:drawn,height:tall} of stage.made){
+        const scale=tall/part.h;sent+=drawn.filter(value=>value===BLACK).length/scale;
+        for(const [from,to] of bands){
+          const top=Math.max(0,(from/k-part.y)*scale),bottom=Math.min(tall,(to/k-part.y)*scale);
+          for(let row=Math.floor(top+1e-4);row<bottom-1e-4;row++)assert.equal(drawn[row],BLACK,`${where}: 화면에서 검던 자리가 ${part.y}부터 자른 장의 ${row}줄에서 드러난다`);
+        }
+      }
+      const shownBlack=bands.reduce((sum,[from,to])=>sum+(to-from)/k,0);
+      assert.ok(sent>=shownBlack-1&&sent-shownBlack<bands.length*6,`${where}: 가린 자리보다 크게 넓지 않다(${sent} / ${shownBlack})`);
+    }
+  });
+});
+
+test('늦게 열린 그림은 버린다: 이름 적기로 돌아간 뒤에는 다시 뜨지 않고, 나중에 고른 캡처를 덮지 않는다',async()=>{
+  await withCapture(async({stage,open})=>{
+    const asked=[],one=open(async body=>{asked.push(body);return {read:structuredClone(READ)};});
+    one.choose({width:1000,height:1500});await settled();
+    const slow=later();one.choose({width:900,height:1500,wait:slow.wait});await settled();
+    one.press('capback');assert.match(one.view.innerHTML,/data-name/);
+    slow.open();await settled();
+    assert.match(one.view.innerHTML,/data-name/,'이름 적기 화면이 그대로다');assert.equal(stage.freed,2,'두 그림을 모두 놓아준다');
+    // 캡처를 보는 자리에서 연달아 바꿔 고를 때, 먼저 고른 그림이 늦게 열려도 마지막에 고른 그림과 가린 줄이 남는다.
+    one.choose({width:800,height:1500});await settled();
+    const first=later();one.choose({width:1100,height:1500,wait:first.wait});one.choose({width:700,height:1500});await settled();
+    one.tap(300);const bands=dark(one.shown.rows);assert.equal(bands.length,1);
+    first.open();await settled();
+    assert.deepEqual(dark(one.shown.rows),bands,'가린 줄이 그대로다');
+    one.press('capgo');await settled();
+    assert.equal(asked.length,1);assert.deepEqual(stage.made.map(node=>node.part.w),[700]);assert.equal(stage.freed,5);
+  });
+});
+
+test('캡처를 여는 사이 손님이 한 다른 일이 이긴다: 화면을 떠났다가 같은 화면으로 돌아와도 앞서 고른 그림은 뜨지 않는다',async()=>{
+  await withCapture(async({stage,open})=>{
+    const one=open(never),slow=later();
+    // 이름 적기에서 캡처를 고르고, 열리기 전에 다른 캡처를 보다가 이름 적기로 돌아온다.
+    one.choose({width:900,height:1500,wait:slow.wait});one.choose({width:700,height:1500});await settled();
+    assert.match(one.view.innerHTML,/data-capgo/);one.press('capback');
+    slow.open();await settled();
+    assert.match(one.view.innerHTML,/data-name/);assert.doesNotMatch(one.view.innerHTML,/data-capgo/);assert.equal(stage.freed,2);
+    // 이름 적기에서 고르고 첫 화면으로 물러났다가 다시 이름 적기로 온 경우도 같다.
+    const two=later();one.choose({width:900,height:1500,wait:two.wait});
+    one.press('toask');one.press('noaddr');
+    two.open();await settled();
+    assert.doesNotMatch(one.view.innerHTML,/data-capgo/,'앞 화면에서 고른 그림이다');assert.equal(stage.freed,3);
+  });
+});
+
+test('보낼 그림을 만드는 사이 다른 캡처를 고르면 앞 그림은 보내지 않고 나중 것이 선다. 나중 것을 열지 못하면 앞 그림이 보내지 않은 채 남는다',async()=>{
+  await withCapture(async({stage,open})=>{
+    const asked=[],one=open(async body=>{asked.push(body);return {read:structuredClone(READ)};});
+    one.choose({width:700,height:1500});await settled();
+    let slow=later();stage.encode=slow.wait;one.press('capgo');await settled();
+    one.choose({width:900,height:1500});await settled();
+    slow.open();await settled();stage.encode=null;
+    assert.equal(asked.length,0,'앞 그림은 보내지 않는다');assert.match(one.view.innerHTML,/data-capgo/);
+    one.press('capgo');await settled();
+    assert.equal(asked.length,1);assert.equal(stage.made.at(-1).part.w,900,'나중에 고른 그림을 보낸다');
+    // 나중 것이 열리지 않는 그림이면 앞 그림이 남고, 다시 누르면 간다.
+    const two=open(async body=>{asked.push(body);return {read:structuredClone(READ)};});
+    two.choose({width:800,height:1500});await settled();
+    slow=later();stage.encode=slow.wait;two.press('capgo');await settled();
+    two.choose({broken:true});await settled();slow.open();await settled();stage.encode=null;
+    assert.equal(asked.length,1);assert.match(two.said(),/이 그림은 열지 못했습니다/);assert.match(two.view.innerHTML,/data-capgo/);
+    two.press('capgo');await settled();assert.equal(asked.length,2);assert.equal(stage.made.at(-1).part.w,800);
+  });
+});
+
+test('보낼 그림을 만들지 못하면 까닭을 알리고, 보던 캡처와 가린 줄을 그대로 둔 채 다시 누를 수 있다',async()=>{
+  await withCapture(async({stage,open})=>{
+    const asked=[],one=open(async body=>{asked.push(body);return {read:structuredClone(READ)};});
+    one.choose({width:1000,height:1500});await settled();one.tap(300);const bands=dark(one.shown.rows);
+    const ways=[['캔버스를 얻지 못함',()=>{stage.noContext=true;}],['그림이 비었음',()=>{stage.encode='없음';}],['만들다 던짐',()=>{stage.encode='던짐';}],['읽지 못함',()=>{stage.noRead=true;}],['가장 낮은 화질로도 한도를 넘음',()=>{stage.size=()=>2*1024*1024;}]];
+    for(const [why,set] of ways){
+      set();one.press('capgo');await settled();
+      Object.assign(stage,{noContext:false,encode:null,noRead:false,size:null});
+      assert.match(one.said(),/이 그림은 열지 못했습니다/,why);
+      assert.equal(asked.length,0,why);assert.deepEqual(dark(one.shown.rows),bands,why);
+    }
+    // 처음 화질이 한도를 넘으면 낮춰 만든다.
+    stage.made=[];stage.size=quality=>quality>.8?2*1024*1024:1000;one.press('capgo');await settled();
+    assert.equal(one.said(),'');assert.equal(asked.length,1);assert.deepEqual(stage.made[0].asked.map(item=>item[1]),[.86,.74]);
+  });
+});
+
+test('이름 한 줄만 오린 캡처도 받고, 글을 읽을 수 없을 만큼 작은 것만 까닭을 알려 돌려보낸다',async()=>{
+  await withCapture(async({open})=>{
+    const one=open(never);
+    for(const [width,height] of [[199,900],[900,39]]){one.choose({width,height});await settled();assert.match(one.said(),/캡처가 너무 작습니다\. 제품 이름이 보이게/);assert.doesNotMatch(one.view.innerHTML,/data-capgo/);}
+    assert.equal(one.toasts[0].classList.contains('on'),true);
+    for(const [width,height] of [[800,150],[200,40]]){
+      one.choose({width,height});await settled();assert.match(one.view.innerHTML,/data-capgo/,`${width} x ${height}`);
+      assert.equal(one.said(),'');assert.equal(one.toasts[0].classList.contains('on'),false,'앞 캡처를 돌려보낸 알림이 보내는 단추를 덮지 않는다');
+      one.press('capback');
+    }
+  });
+});
+
+test('캡처 읽기를 멈추면 이름 적기에서 멈췄다고 알린다. 앞서 막힌 주소의 까닭을 대신 적지 않는다',async()=>{
+  await withCapture(async({open})=>{
+    const stopping=(_body,{signal})=>new Promise((_done,failed)=>signal.addEventListener('abort',()=>failed(Object.assign(new Error('멈춤'),{name:'AbortError'}))));
+    let answer=async()=>({read:{...structuredClone(READ),ok:false,reason:'http_403'}});
+    const one=open((...args)=>answer(...args));
+    one.press('toask');one.fields['#pq-url']={value:'smartstore.naver.com/ondo/products/1',focus(){}};one.submit('[data-ask]');await settled();
+    assert.match(one.view.innerHTML,/이 주소는 읽지 못했습니다/);assert.match(one.view.innerHTML,/바깥에서 읽는 것을 막아 두었습니다/);
+    assert.equal(one.told.textContent,'이 주소는 읽지 못했습니다. smartstore.naver.com: 이 페이지는 바깥에서 읽는 것을 막아 두었습니다.','읽지 못한 까닭을 화면 읽기로도 알린다');
+    answer=stopping;one.choose({width:1000,height:1500});await settled();
+    assert.equal(one.told.textContent,'','캡처를 보는 동안에는 앞 화면의 안내를 남기지 않는다');
+    one.press('capgo');await settled();assert.equal(one.told.textContent,'캡처를 읽고 있습니다.');
+    one.press('stopread');await settled();assert.equal(one.told.textContent,'캡처는 읽지 못했습니다. 읽기를 멈췄습니다.');
+    assert.match(one.view.innerHTML,/캡처는 읽지 못했습니다/);assert.match(one.view.innerHTML,/<p class="ask-why">읽기를 멈췄습니다\.<\/p>/);assert.doesNotMatch(one.view.innerHTML,/막아 두었습니다/);
+  });
+});
+
+test('자판으로도 줄을 가린다: 위아래 화살표로 줄을 고르고 스페이스나 Enter로 가리며, 고른 줄의 테두리는 보내는 그림에 들지 않는다',async()=>{
+  await withCapture(async({stage,open})=>{
+    const asked=[],one=open(async body=>{asked.push(body);return {read:structuredClone(READ)};});
+    one.choose({width:1000,height:6000});await settled();
+    // 화면 22px이 원본 220px이다. 줄을 고르기 전의 스페이스는 화면을 내리는 제 일을 한다.
+    assert.equal(one.key(' '),false);assert.deepEqual(dark(one.shown.rows),[]);assert.equal(one.mark.hidden,true);
+    const at=()=>[one.mark.style.top,one.mark.style.height].map(value=>Math.round(parseFloat(value)*60));
+    assert.equal(one.key('ArrowDown'),true);assert.equal(one.mark.hidden,false);assert.deepEqual(at(),[0,220],'첫 줄부터 고른다');
+    one.key('ArrowDown');one.key('ArrowDown');assert.deepEqual(at(),[440,220]);
+    assert.equal(one.key(' '),true);assert.deepEqual(dark(one.shown.rows),[[352,528]],'고른 줄이 통째로 덮인다');
+    assert.equal(one.key('Enter'),true);assert.deepEqual(dark(one.shown.rows),[],'다시 누르면 되돌아온다');
+    one.key('Enter');
+    // 글쇠를 누르고 있어도 가린 줄이 풀렸다 덮였다 하지 않는다. 화살표는 누르고 있으면 이어서 내려간다.
+    for(const name of ['Enter',' ',' '])assert.equal(one.key(name,{repeat:true}),true);assert.deepEqual(dark(one.shown.rows),[[352,528]]);
+    one.key('ArrowDown',{repeat:true});assert.deepEqual(at(),[660,220]);
+    // 끝줄은 그림 밖으로 나가지 않고 남은 높이를 다 가진다.
+    for(let i=0;i<40;i++)one.key('ArrowDown');assert.deepEqual(at(),[5720,280]);one.key(' ');
+    for(let i=0;i<40;i++)one.key('ArrowUp');assert.deepEqual(at(),[0,220]);
+    assert.equal(one.key(' ',{ctrlKey:true}),false,'다른 글쇠와 함께 누른 것은 건드리지 않는다');assert.equal(one.key('Tab'),false);
+    one.press('capgo');await settled();
+    assert.equal(asked.length,1);
+    assert.deepEqual(stage.made.map(node=>dark(node.sent)),[[[440,660]],[],[[600,880]]],'가린 두 줄만 검다');
+  });
+});
+
+test('가리는 누름은 앞서 가린 줄을 드러내지 않는다: 이어진 줄, 맨 아래 줄, 마우스로 가린 줄과 겹친 줄, 창 크기가 바뀐 뒤의 줄',async()=>{
+  await withCapture(async({stage,open})=>{
+    // 처음부터 끝까지 한 줄씩 다 가리면 빈틈없이 검다. 그림 높이와 줄 높이가 나누어떨어지지 않는 크기들이다.
+    for(const [height,high] of [[6000,600],[5113,517],[2532,751],[900,600],[40,30]]){
+      const one=open(never,high);one.choose({width:1000,height});await settled();
+      let seen=-1,keys=0;for(;one.key('ArrowDown')&&one.mark.style.top!==seen&&keys<400;keys++){seen=one.mark.style.top;const before=dark(one.shown.rows).flat();one.key(' ');const now=dark(one.shown.rows);assert.equal(now.length,1,`${height}: 위에서부터 이어져 검다`);assert.ok(!before.length||now[0][1]>before[1],`${height}: 검은 자리가 넓어지기만 한다`);}
+      assert.deepEqual(dark(one.shown.rows),[[0,one.shown.height]],`${height}: 끝까지 검다`);assert.ok(keys<400);one.flow.unmount();
+    }
+    // 마우스로 가린 줄과 반쯤 겹친 줄: 마저 가리고, 다시 누르면 자판으로 가린 것만 풀린다.
+    const asked=[],two=open(async body=>{asked.push(body);return {read:structuredClone(READ)};});
+    two.choose({width:1000,height:6000});await settled();
+    two.tap(300);const mouse=dark(two.shown.rows);assert.deepEqual(mouse,[[2312,2488]]);
+    for(let i=0;i<14;i++)two.key('ArrowDown');two.key(' ');
+    assert.deepEqual(dark(two.shown.rows),[[2288,2488]],'겹친 줄을 마저 가린다(원본 2860~3080과 2890~3110)');
+    two.key(' ');assert.deepEqual(dark(two.shown.rows),mouse,'마우스로 가린 줄은 그대로다');
+    // 손가락으로 넓게 가린 줄 안에 통째로 든 줄은 이미 검다. 스페이스가 그것을 되돌린다.
+    two.tap(300);assert.deepEqual(dark(two.shown.rows),[]);stage.coarse=true;two.tap(297);stage.coarse=false;
+    assert.deepEqual(dark(two.shown.rows),[[2264,2488]]);two.key(' ');assert.deepEqual(dark(two.shown.rows),[]);
+    // 창이 커져 줄 높이가 달라져도 이어 가린 줄이 남는다.
+    two.key(' ');const first=dark(two.shown.rows)[0];two.shown.getBoundingClientRect=()=>({top:0,height:450});
+    two.key('ArrowDown');two.key(' ');const both=dark(two.shown.rows);assert.equal(both.length,1);assert.equal(both[0][0],first[0]);assert.ok(both[0][1]>first[1]);
+    two.key('ArrowUp');two.key(' ');assert.deepEqual([dark(two.shown.rows).length,dark(two.shown.rows)[0][1]],[1,both[0][1]],'위로 돌아와 겹친 줄을 가려도 아래 줄이 남는다');
+    two.press('capgo');await settled();assert.equal(asked.length,1);
+    const sent=stage.made.slice(-3).flatMap(node=>dark(node.sent).map(([from,to])=>[node.part.y+from,node.part.y+to]));
+    assert.equal(sent[0][0]<=dark(two.shown.rows)[0][0]/.8&&sent.at(-1)[1]>=both[0][1]/.8,true,JSON.stringify(sent));
+  });
+});
+
+test('막힌 주소를 버리고(「주소가 없어요」, 「다른 주소 넣기」, 휴대폰 뒤로 가기) 캡처로 읽으면 버린 주소를 의뢰서에 남기지 않는다. 막힌 주소에서 바로 캡처로 가면 그 주소를 함께 보낸다',async()=>{
+  await withCapture(async({open})=>{
+    const asked=[],read=async body=>{asked.push(body);return body.captures?{read:{...structuredClone(READ),url:body.url||''}}:{read:{at:READ.at,url:body.url,ok:false,reason:'http_403'}};};
+    // 주소 칸에는 캡처 단추가 없어 컴퓨터에서 붙여 넣은 캡처로 읽는다.
+    const paste=()=>document.dispatchEvent({type:'paste',preventDefault(){},clipboardData:{types:['Files'],files:[{type:'image/png',width:1000,height:1500}]}});
+    for(const way of ['noaddr','toask','back','direct']){
+      asked.length=0;
+      // 휴대폰 뒤로 가기(popstate)를 직접 부르려고 이 화면이 거는 받기만 잡아 둔다.
+      let pop=null;const keep=globalThis.addEventListener;globalThis.addEventListener=(type,fn)=>{if(type==='popstate')pop=fn;};
+      let one;try{one=open(read);}finally{globalThis.addEventListener=keep;}
+      one.press('toask');one.fields['#pq-url']=flowNode({value:'https://smartstore.naver.com/shop/products/1'});one.submit('[data-ask]');await settled();
+      assert.match(one.view.innerHTML,/이 주소는 읽지 못했습니다/);
+      if(way==='noaddr'){one.press('toask');one.press('noaddr');}
+      if(way==='toask')one.press('toask');
+      if(way==='back'){assert.equal(typeof pop,'function');pop();}
+      if(way==='toask'||way==='back'){assert.match(one.view.innerHTML,/data-ask/,way);paste();}
+      else one.choose({width:1000,height:1500});
+      await settled();one.press('capgo');await settled();
+      const sent=asked.at(-1),kept=way==='direct';
+      assert.ok(sent.captures,`캡처로 읽었다(${way})`);
+      assert.equal(sent.url,kept?'https://smartstore.naver.com/shop/products/1':undefined,kept?'막힌 주소에서 바로 캡처로 가면 그 주소를 함께 보낸다':`버린 주소는 보내지 않는다(${way})`);
+      assert.equal(one.answers.pageUrl,kept?'https://smartstore.naver.com/shop/products/1':'',kept?'보낸 주소와 의뢰서 주소가 같다':`버린 주소를 의뢰서에 남기지 않는다(${way})`);
+      one.flow.unmount();
+    }
+  });
+});
+
+test('이름 읽기를 멈추고 이름 적기로 돌아오면 앞서 막힌 주소의 까닭을 화면 읽기로 다시 읽어 주지 않는다',async()=>{
+  await withCapture(async({open})=>{
+    const stopping=(_body,{signal})=>new Promise((_done,failed)=>signal.addEventListener('abort',()=>failed(Object.assign(new Error('멈춤'),{name:'AbortError'}))));
+    let answer=async()=>({read:{...structuredClone(READ),ok:false,reason:'http_403'}});
+    const one=open((...args)=>answer(...args));
+    one.press('toask');one.fields['#pq-url']={value:'smartstore.naver.com/ondo/products/1',focus(){}};one.submit('[data-ask]');await settled();
+    assert.equal(one.told.textContent,'이 주소는 읽지 못했습니다. smartstore.naver.com: 이 페이지는 바깥에서 읽는 것을 막아 두었습니다.');
+    answer=stopping;one.fields['#pq-pn']={value:'온도 립밤',focus(){}};one.submit('[data-name]');await settled();
+    one.told.textContent='';
+    one.press('stopread');await settled();
+    assert.match(one.view.innerHTML,/data-name/,'이름 적기로 돌아왔다');
+    assert.equal(one.told.textContent,'','방금 멈춘 이름 읽기와 무관한 앞 실패를 다시 읽어 주지 않는다');
+    one.flow.unmount();
+  });
+});
+
+test('캡처를 보는 사이 사진 올리기가 끝나 다시 그려도, 그림을 먼저 그린 뒤 스크롤을 되돌리고 캡처 칸의 초점을 되돌린다',async()=>{
+  await withCapture(async({open})=>{
+    const gate=later(),one=open(never,600,{upload:async()=>{await gate.wait;return {id:'f1',name:'a.jpg',size:10};}});
+    one.host.dispatchEvent({type:'change',target:{dataset:{up:'front'},files:[{name:'a.jpg',type:'image/jpeg',size:10}],value:'x'}});
+    one.choose({width:1000,height:6000});await settled();
+    assert.match(one.view.innerHTML,/data-capgo/);
+    // 다시 그리기 전에 보이는 그림을 비워 둔다. 스크롤을 되돌리는 순간에 그림이 다시 그려져 있어야 한다.
+    one.shown.height=0;one.shown.rows=[];let painted=null,focused=null;
+    Object.defineProperty(one.host,'scrollTop',{configurable:true,get:()=>480,set:()=>{painted=one.shown.height>0;}});
+    one.fields['[data-keep="shot"]']=flowNode({focus(options){focused=options;}});
+    document.activeElement=flowNode({dataset:{keep:'shot'}});
+    gate.open();await settled();
+    document.activeElement=null;
+    assert.equal(painted,true,'그림을 그린 뒤에 스크롤을 되돌린다');
+    assert.deepEqual(focused,{preventScroll:true},'캡처 칸에 있던 초점을 제자리로 되돌린다');
+    assert.match(one.view.innerHTML,/data-capgo/,'보던 캡처 화면에 그대로 있다');
+  });
+});
+
+test('캡처 읽기가 막히면 캡처에 맞는 까닭으로 알리고 이름 적기로 잇는다',async()=>{
+  await withCapture(async({open})=>{
+    for(const [error,why] of [[Object.assign(new Error('늦음'),{name:'AbortError'}),/캡처를 읽는 데 너무 오래 걸렸습니다\./],[Object.assign(new Error('화면을 새로 고친 뒤 다시 시도해 주세요.'),{status:409}),/<p class="ask-why">화면을 새로 고친 뒤 다시 시도해 주세요\.<\/p>/],[Object.assign(new Error('붐빔'),{status:429}),/잠시 많은 요청이 몰렸습니다\./]]){
+      const one=open(async()=>{throw error;});
+      one.choose({width:1000,height:1500});await settled();one.press('capgo');await settled();
+      assert.match(one.view.innerHTML,/캡처는 읽지 못했습니다/);assert.match(one.view.innerHTML,why);
+      assert.equal(one.toasts.length,0,'까닭은 사라지지 않는 자리에 적는다');
+      one.flow.unmount();
+    }
+  });
+});
+
+test('고른 얼굴은 의뢰서 배경에 이름표로만 실린다. 글이 아닌 값은 받지 않고, 서버로 따로 보내지도 않는다',async t=>{
+  const server=fakeServer(t);
+  for(const [given,kept] of [['F13','F13'],[undefined,''],[null,''],[{id:'F13'},'']])assert.equal((await publicBackend(given===undefined?{}:{castPick:given})).castPick,kept);
+  assert.ok(server.calls.every(call=>!JSON.stringify(call).includes('castPick')));
+});
+
 test('F2: a saved draft that picked an original character on the cast step reopens on that step and renders the model row on review',async()=>{
   await withFlow(async mount=>{
     const {flow,host,mon,slate}=mount({...emptyAnswers(),kind:'food',models:['IP03'],modelChoice:''},{step:'model',customExclusive:false});
@@ -455,8 +851,8 @@ test('F5: with brand custom picked, the idol and character tabs show their own l
     assert.equal(host.dataset.step,'model');
     const caption=()=>mon.innerHTML.match(/data-portrait-name aria-hidden="true">([^<]*)</)?.[1];
     click('casttab','idol');
-    // 음료와 식품의 첫 추천인 윤슬은 RIVET 멤버로 아이돌 탭에 나온다.
-    assert.equal(caption(),'윤슬 · 검은 단발의 RIVET 멤버');assert.doesNotMatch(mon.innerHTML,/data-portrait-name aria-hidden="true">맞춤 인물/);
+    // 12-15 음료 · 식품 추천 넷의 첫 사람은 RIVET 윤슬이다 — 아이돌 탭의 큰 칸에 선다.
+    assert.equal(caption(),'윤슬 · 검은 단발과 흰 재킷, 편안하게 웃는 얼굴');assert.doesNotMatch(mon.innerHTML,/data-portrait-name aria-hidden="true">맞춤 인물/);
     click('casttab','character');
     assert.equal(caption(),'노야 · 시크한 인디고 벨벳 고양이, 카페와 트렌디한 숏폼 무드');
     // 고름이 바뀌어 큰 사진을 다시 맞춰도(showChoice) 이 탭의 대표가 남고, 왼쪽 이름 칸만 맞춤 인물을 말한다.
@@ -556,6 +952,12 @@ test('F3 · GA4: a room request that drops a deleted model tells the customer wi
     const closed=mount({...emptyAnswers(),kind:'beauty',models:[],modelChoice:''},{step:'review',customExclusive:false,personaPhotos:false,modelStepOpen:false});
     assert.doesNotMatch(closed.form.innerHTML,/data-do="goto" data-id="model"/,'without the flag an untouched request still hides it');
     closed.flow.unmount?.();
+    // 첫 화면에서 모델을 고르고 열었는데 쓰던 초안이 지금 의뢰서 몫이면(옛 단계로 쓰던 초안) 초안은 그대로 두고 까닭만 알린다. 이미 고른 모델이면 조용하다.
+    const picked={...emptyAnswers(),kind:'beauty',models:['F12'],modelChoice:''},r3=mount(picked,{step:'model',customExclusive:false,personaPhotos:false,castPick:'F13'},{append(){}});
+    assert.equal(r3.named['.sx-q-toast']?.textContent,'쓰던 의뢰서를 먼저 열었어요. 고르신 모델은 모델 단계에서 바꿀 수 있어요.');
+    assert.deepEqual(picked.models,['F12'],'쓰던 초안의 모델은 그대로다');r3.flow.unmount?.();
+    const kept={...emptyAnswers(),kind:'beauty',models:['F13'],modelChoice:''},r4=mount(kept,{step:'model',customExclusive:false,personaPhotos:false,castPick:'F13'},{append(){}});
+    assert.notEqual(r4.named['.sx-q-toast']?.textContent,'쓰던 의뢰서를 먼저 열었어요. 고르신 모델은 모델 단계에서 바꿀 수 있어요.','고른 모델이 이미 있으면 알리지 않는다');r4.flow.unmount?.();
   });
 });
 

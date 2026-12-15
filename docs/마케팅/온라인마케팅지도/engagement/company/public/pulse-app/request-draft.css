@@ -210,7 +210,7 @@
 .pq.B .rail-b .need.ok{color:var(--ink)}
 .pq.B .send{margin-top:12px;width:100%;height:52px;background:#0a0a0a;color:#fff;font-weight:700;font-size:15px}
 .pq.B .send.wait{background:#0a0a0a;color:#fff}
-.pq.B .canvas{position:fixed;left:316px;right:0;top:0;bottom:0;overflow:auto}
+.pq.B .canvas{position:fixed;left:316px;right:0;top:0;bottom:0;overflow:auto;scroll-padding:24px 0 96px}
 .pq.B .spread{display:grid;grid-template-columns:auto minmax(0,1fr);gap:56px;padding:40px 56px 56px;min-height:100%}
 .pq.B .spread .lead{width:min-content}
 .pq.B .spread .lead .frame{height:calc(100vh - 214px);max-height:780px;min-height:440px}
@@ -278,9 +278,15 @@
 .pq.B .it:hover .n,.pq.B .it.on .n{font-weight:800}
 .pq.B .it.on .tg{color:var(--ink)}
 .pq.B .ch-stage{grid-column:2;grid-row:2;padding:28px 56px 40px 24px;display:flex;flex-direction:column;gap:22px;position:sticky;top:0;align-self:start}
-.pq.B .ch-stage .ch-big,.pq.B .ch-stage .frame{height:calc(100vh - 330px);max-height:700px;min-height:380px;align-self:flex-start}
+.pq.B .ch-stage .ch-big,.pq.B .ch-stage .frame{height:calc(100vh - 330px);max-height:700px;min-height:240px;align-self:flex-start}
 .pq.B .ch-stage .ch-big{aspect-ratio:3/4}
 .pq.B .ch-stage .ch-big.tall{aspect-ratio:9/16}
+/* 낮은 노트북 창: 세로로 긴 광고 판은 이름과 나란히 세워 더 크게 보인다. */
+@media (min-width:1180px) and (max-height:760px){
+  .pq.B .ch-stage:has(>.ch-fr){flex-direction:row;align-items:flex-end;gap:28px}
+  .pq.B .ch-stage>.ch-fr{flex:none}
+  .pq.B .ch-stage>.ch-fr .frame{height:calc(100vh - 210px)}
+}
 .pq.B .ch-info .k{color:var(--soft)}
 .pq.B .ch-info h3{font-size:40px;margin-top:8px}
 .pq.B .ch-info h3.sm{font-size:30px;letter-spacing:-.04em;line-height:1.2}
@@ -321,20 +327,21 @@
   .pq .sent-r{padding:0 22px 40px}
   .pq .sent h2{font-size:56px}
   .pq .sent p{font-size:16px}
-  .pq .ch{position:fixed!important;inset:0!important;z-index:40!important;display:flex!important;flex-direction:column;overflow:auto;padding:0!important;grid-template-columns:none!important}
+  .pq .ch{position:fixed!important;inset:0!important;z-index:40!important;display:flex!important;flex-direction:column;overflow:auto;padding:0!important;grid-template-columns:none!important;background:#fff}
   .pq .ch-top{display:none!important}
-  .pq .ch-stage{display:block!important;padding:0!important;background:none!important;flex:none;position:relative!important;top:auto!important}
+  .pq .ch-stage{display:block!important;padding:0!important;background:none!important;flex:none;align-self:stretch!important;position:relative!important;top:auto!important}
   .pq .ch-stage .ch-big,.pq .ch-stage .ch-big.tall{width:100%!important;height:54vh!important;max-height:none!important;min-height:0!important;aspect-ratio:auto!important}
   /* 장면 · 한마디 · 끝 화면 판은 광고 꼴(9:16) 그대로 줄여 가운데 둔다. 안쪽 글과 사진이 판 폭(cqw)을 따라 놓여 비율을 풀면 아래가 잘린다(카본 A P1). */
-  .pq .ch-stage:has(> .frame){background:#f5f5f5!important;padding:14px 0!important}
-  .pq .ch-stage .frame{width:calc((54vh - 28px) * 9 / 16)!important;height:calc(54vh - 28px)!important;max-height:none!important;min-height:0!important;aspect-ratio:9/16!important;margin:0 auto}
+  .pq .ch-fr{display:flex;align-items:center;justify-content:center;padding:14px 0;background:#f5f5f5}
+  .pq .ch-stage .frame{width:calc((54vh - 28px) * 9 / 16)!important;height:calc(54vh - 28px)!important;max-height:none!important;min-height:0!important;aspect-ratio:9/16!important;margin:0}
   .pq .ch-info{padding:18px 20px 6px!important}
   .pq .ch-info h3{font-size:40px!important;margin-top:6px!important}
   .pq .ch-info h3.sm{font-size:26px!important}
   .pq .ch-info .fit{font-size:14.5px!important;margin-top:8px!important}
   .pq .ch-len,.pq .ch-sound{height:auto!important;padding:28px 20px 6px}
+  .pq :is(.ch-len,.ch-sound) .ch-info{padding-left:0!important;padding-right:0!important}
   .pq .ch-len .p{font-size:64px!important}
-  .pq .ch-list{border:0!important;padding:8px 0 100px!important;overflow:visible!important;grid-column:auto!important}
+  .pq .ch-list{flex:none;border:0!important;padding:8px 0 100px!important;overflow:visible!important;grid-column:auto!important}
   .pq .ch-h{padding:10px 20px 4px!important}
   .pq .ch-h h3{font-size:17px!important}
   .pq .ch-h button{display:block!important}
@@ -396,6 +403,20 @@
   .pq.B .rail-m{display:flex!important;z-index:12}
   .pq.B .ch-it-big{display:none}
 }
+/* 휴대폰의 고르는 화면(모델 · 장면 · 한마디 · 끝 화면): 큰 그림은 위에 붙어 서고 이름 줄과 닫기가 그 아래에 붙는다. 목록만 그 밑으로 흘러서, 아래쪽 얼굴을 눌러도 바뀐 그림이 보인다. */
+@media (max-width:760px) and (min-height:480px){
+  .pq .ch.pin{--big:44vh;scroll-padding:calc(var(--big) + 56px) 0 92px}
+  @supports (height:1svh){.pq .ch.pin{--big:44svh}}
+  .pq .ch.pin .ch-stage{display:contents!important}
+  .pq .ch.pin .ch-stage>.ch-big,.pq .ch.pin .ch-stage>.ch-fr{position:sticky;top:0;z-index:3;flex:none;align-self:stretch;width:100%!important;height:var(--big)!important}
+  .pq .ch.pin .ch-fr .frame{width:calc((var(--big) - 28px) * 9 / 16)!important;height:calc(var(--big) - 28px)!important}
+  .pq .ch.pin .ch-info{flex:none}
+  .pq .ch.pin .ch-big.pm{object-position:50% 12%}
+  /* 모델 한 줄은 한 줄이거나 두 줄이다. 자리를 두 줄로 잡아 두어 고를 때마다 목록이 들썩이지 않는다. 「추천 · 지금」은 목록에 있다. */
+  .pq .ch.pin .ch-big+.ch-info .fit{min-height:calc(1.6em * 2)}
+  .pq .ch.pin .ch-info .tags{display:none}
+  .pq .ch.pin .ch-h{position:sticky;top:var(--big);z-index:2;background:#fff;padding:12px 20px 8px!important}
+}
 @media (prefers-reduced-motion:reduce){
   .pq .frame .ly{transition:none}
   .pq .toast{transition:none}
@@ -443,12 +464,20 @@
 .pq.B .rows.wait .row{cursor:default}
 .pq.B .rows.wait .row:hover{background:none}
 .pq.B .rows.wait .row .val{color:#b5b5b5;font-weight:500}
+.pq.B .rows.wait .row .val.is-set{color:var(--ink);font-weight:700}
 .pq.B .rows.wait .row .go{display:none}
 
 /* 주소 칸 · 읽는 중 · 이름 적기: B의 흰 바탕, 1px 선, 큰 글 300 대 800으로만 짓는다. */
 .pq.B .ask{min-height:100%;display:flex;flex-direction:column;justify-content:center;padding:56px 56px 72px;max-width:1000px}
 .pq.B .ask .big-line{margin-top:22px;font-size:clamp(44px,4.4vw,72px);letter-spacing:-.05em;line-height:1.06}
 .pq.B .ask .note{margin-top:24px}
+/* 첫 화면 출연진에서 고르고 들어온 모델 한 줄(12-15). */
+.pq.B .ask-cast{display:flex;align-items:center;gap:14px;max-width:640px;margin-top:28px;padding:12px 0;border-top:1px solid var(--line);border-bottom:1px solid var(--line)}
+.pq.B .ask-cast img{flex:none;width:56px;height:56px;object-fit:cover}
+.pq.B .ask-cast img.pm{object-position:50% 14%}
+.pq.B .ask-cast b{display:block;font-size:15px;font-weight:700;letter-spacing:-.015em;line-height:1.4}
+.pq.B .ask-cast small{display:block;margin-top:2px;font-size:13px;line-height:1.5;color:var(--soft)}
+.pq.B .ask-cast + .ask-f{margin-top:32px}
 .pq.B .ask-f{margin-top:44px;max-width:640px}
 .pq.B .ask-f .fld input{font-size:20px;padding:10px 0 6px}
 .pq.B .ask-f .fld textarea{width:100%;font-size:16px;font-weight:600;padding:6px 0 1px;outline:none;resize:none;line-height:1.5;letter-spacing:-.01em}
@@ -473,6 +502,29 @@
 .pq.B .up input{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer}
 .pq.B .up:has(input:focus-visible){outline:1px solid var(--ink);outline-offset:3px}
 .pq.B .up.busy{border-color:#b5b5b5;color:var(--soft)}
+/* 상세페이지 캡처로 읽기(12-15): 이름 적기 위의 한 줄. 위아래 1px 줄 사이에 왼쪽 설명, 오른쪽 올리기 단추. */
+.pq.B .cap{display:flex;align-items:center;justify-content:space-between;gap:14px 28px;max-width:640px;margin-top:30px;padding:18px 0;border-top:1px solid var(--line);border-bottom:1px solid var(--line)}
+.pq.B .cap-t{display:grid;gap:5px;min-width:0}
+.pq.B .cap-t b{font-size:15px;font-weight:700;letter-spacing:-.01em}
+.pq.B .cap-t span{font-size:13px;line-height:1.6;color:var(--soft)}
+.pq.B .cap + .ask-f{margin-top:30px}
+/* 고른 캡처 보기(12-15): 왼쪽에 할 말과 단추, 오른쪽에 보낼 그림 그대로. 가로로 넓은 캡처(.wide)는 글 아래에 넓게 둔다. */
+.pq.B .ask.shot{display:grid;grid-template-columns:minmax(0,1fr) 360px;grid-template-rows:auto 1fr;column-gap:56px;align-content:center;max-width:1040px}
+.pq.B .ask.shot .ask-act{align-self:start}
+.pq.B .shot-v{grid-area:1/2/3/3;max-height:calc(100vh - 128px);overflow:auto;border:1px solid var(--line);background:#f5f5f5}
+.pq.B .shot-p{position:relative;width:fit-content;margin:0 auto}
+.pq.B .shot-v:focus-visible{outline:1px solid var(--ink);outline-offset:3px}
+.pq.B .shot-h h1:focus{outline:none}
+.pq.B .shot-h .note span{display:inline-block}
+.pq.B .shot-v canvas{display:block;max-width:100%;height:auto;cursor:pointer}
+/* 자판으로 고른 줄. 캡처의 바탕색을 모르니 먹색 테 바깥에 흰 테를 한 번 더 두른다. 캡처에서 초점이 떠나면 걷는다. */
+.pq.B .shot-at{position:absolute;left:0;right:0;margin:0 4px;outline:2px solid #0a0a0a;box-shadow:0 0 0 4px #fff;pointer-events:none}
+.pq.B .shot-at[hidden],.pq.B .shot-v:not(:focus) .shot-at{display:none}
+.pq.B .ask.shot.wide{grid-template-columns:minmax(0,1fr);grid-template-rows:none}
+.pq.B .ask.shot.wide .shot-v{grid-area:auto;margin-top:30px;max-height:50vh}
+.pq.B .ask-act label.lk{position:relative;cursor:pointer}
+.pq.B .ask-act label.lk input{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer}
+.pq.B .ask-act label.lk:has(input:focus-visible){outline:1px solid var(--ink);outline-offset:3px}
 .pq.B .nm-ph{display:flex;align-items:center;flex-wrap:wrap;gap:12px;margin-top:22px}
 .pq.B .nm-ph img{width:42px;height:56px;object-fit:cover;background:#eee}
 .pq.B .nm-ph small{font-size:12.5px;color:var(--soft)}
@@ -512,6 +564,10 @@
   .pq.B .ask .big-line{display:block;font-size:40px}
   .pq.B .ask .note{display:block;font-size:15px}
   .pq.B .ask-f{margin-top:30px}
+  .pq.B .cap{flex-direction:column;align-items:flex-start}
+  .pq.B .cap-pc{display:none}
+  .pq.B .ask.shot{display:flex}
+  .pq.B .shot-v,.pq.B .ask.shot.wide .shot-v{flex:none;margin-top:24px;max-height:46vh}
   .pq.B .ask-f .fld input{font-size:18px}
   .pq.B .ask-act .go{flex:1 1 100%}
   .pq.B .rd li{font-size:15px}

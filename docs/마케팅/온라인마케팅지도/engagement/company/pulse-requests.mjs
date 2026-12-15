@@ -17,6 +17,7 @@ import {applyInlineTranslations,missingTranslations,inlineObject,freshTranslatio
 import {PROGRESS_FIELDS,applyProgressAction,progressOf,progressCustomerView} from './pulse-progress.mjs';
 import {auditFromAnswers,normalizeAuditCard,auditCoreHash,AUDIT_CORE_FIELDS} from './pulse-audit.mjs';
 import {kmongPaidRequest} from './pulse-room-facts.mjs';
+import {READ_LIMITS} from './pulse-request-read.mjs';
 
 // 초대 없이 시작하는 공개 의뢰서(2026-11-04, 설계 docs/마케팅/PULSE_의뢰흐름_20261104/README.md 5절).
 // 공개 경로라 프로젝트는 「보내기」에서만 생긴다. 그 전의 초안 · 파일은 따로 두어 스팸이 직원 서버의 프로젝트 · 백업으로 번지지 않게 하고,
@@ -29,6 +30,8 @@ export const REQUEST_LIMITS=Object.freeze({
   filesPerDraft:30,bytesPerDraft:400*1024**2,fileBytes:100*1024**2,attachmentBytes:30*1024**2,
   // 주소 먼저 읽기(12-14 B판): 주소(IP)마다 시간당 · 하루 문턱. AI 하루 상한은 pulse-request-read.mjs가 센다.
   readsPerHourByClient:20,readsPerDayByClient:60,
+  // 상세페이지 캡처로 읽기(12-15)의 몸통 한도: 캡처 석 장(장마다 1.5MB)을 base64로 담은 JSON이 들어가는 크기.
+  captureBody:7*1024**2,
   messagePhotoBytes:15*1024**2, // 문의 사진 한 장(운영 조각 8-B) — 휴대폰 사진이 넉넉히 들어가는 크기
   minimumFreeBytes:20*1024**3,
 });
@@ -38,6 +41,18 @@ const fail=(message,status=400,code='')=>Object.assign(new Error(message),{statu
 const busy=()=>fail('지금 의뢰가 많아요. 잠시 뒤에 다시 시도하거나 hello@synk.im으로 알려 주세요.',429);
 const object=value=>!!value&&typeof value==='object'&&!Array.isArray(value);
 const digest=value=>createHash('sha256').update(value).digest('hex');
+// 상세페이지 캡처(12-15): 화면이 JPEG나 PNG를 base64로 석 장까지 보낸다. 장마다 형식, 크기, 첫 바이트를 보고 하나라도 어긋나면 통째로 돌려보낸다.
+const CAPTURE_TYPES=['image/jpeg','image/png'],CAPTURE_BAD='캡처 그림을 확인해 주세요. PNG나 JPG로 올려 주세요.';
+function capturesOf(value){
+  if(!Array.isArray(value)||!value.length||value.length>READ_LIMITS.captures)throw fail('캡처는 석 장까지 올릴 수 있어요. 다시 올려 주세요.');
+  return value.map(item=>{
+    const type=object(item)&&typeof item.type==='string'?item.type:'',data=object(item)&&typeof item.data==='string'?item.data:'';
+    if(!CAPTURE_TYPES.includes(type)||!data||data.length>Math.ceil(READ_LIMITS.captureBytes/3)*4||data.length%4||!/^[A-Za-z0-9+/]+={0,2}$/.test(data))throw fail(CAPTURE_BAD);
+    const bytes=Buffer.from(data,'base64');
+    if(!bytes.length||bytes.length>READ_LIMITS.captureBytes||!validMediaSignature(type,bytes.subarray(0,16)))throw fail(CAPTURE_BAD);
+    return {bytes,mimeType:type};
+  });
+}
 const CONTROL=/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/;
 function text(value,max){if(value===undefined||value===null)return '';if(typeof value!=='string'||value.length>max||CONTROL.test(value))throw fail('입력 내용과 길이를 확인해 주세요.');return value.trim();}
 // 주소는 쓰는 동안 막지 않는다(저장은 글자 그대로). 보낼 때만 고쳐 쓰고, 고칠 수 없으면 어느 칸인지 말한다.
@@ -285,18 +300,31 @@ export function createPulseRequests({store,clientProjects,clock=()=>new Date().t
   // 다시 읽으면 앞의 쪽 파일을 지우고 read를 바꾼다(검수 A2). 쪽을 못 읽어도 200이다(read.ok:false · reason).
   // 주소 읽기의 AI 하루 상한(reader가 넘기는 max)은 기록으로 센다. 메모리에만 두면 배포로 서버를 다시 켤 때마다 0부터 센다(검수 GA7).
   const spendRead=max=>store.transaction(()=>{const day=new Date(now()+9*3600000).toISOString().slice(0,10),row=store.get(READ_BUDGET,'ai'),used=row?.day===day?Number(row.used)||0:0;if(used>=max)return false;store.put(READ_BUDGET,'ai',{day,used:used+1});return true;});
-  async function readPage(raw,csrf,input,{client=''}={}){
+  // 읽기 문턱은 주소 읽기와 캡처 읽기를 함께 센다.
+  const countRead=client=>{count('read:'+digest(client),1,REQUEST_LIMITS.readsPerHourByClient,3600000);count('read-day:'+digest(client),1,REQUEST_LIMITS.readsPerDayByClient,86400000);};
+  // 한 초안의 읽기는 번호표로 앞뒤를 가린다. 요청이 닿으면 번호를 받고(readSeq), 입력을 다 본 뒤 그 번호로 시작한다(readId). 적을 때도 제 번호가 마지막으로 시작한 것이어야 한다.
+  // 시각을 보지 않으니 같은 순간에 닿은 요청도 차례가 섞이지 않는다.
+  const readTurn=(raw,csrf)=>store.transaction(()=>{const {row}=draftOf(raw,csrf,{write:true});if(row.status!=='draft')throw fail('이미 보낸 의뢰서예요.',409);const turn=(Number(row.readSeq)||0)+1;store.put(KIND,row.id,{...row,readSeq:turn});return turn;});
+  // 읽기 두 길(주소 /read, 캡처 /read-capture)이 함께 쓰는 문이다. 차례: 토큰과 초안 상태를 보며 번호표 받기, 몸통 받기(take), 입력 보기, 시작, 읽기, 적기.
+  // 번호표를 몸통보다 먼저 받으니 어느 길의 몸통이 늦게 도착해도 나중에 닿은 읽기를 앞지르지 않는다.
+  // capture: 몸통에 captures가 꼭 있고, 주소는 다시 열지 않고 초안의 주소로만 적는다. 그림만 보고 읽으므로 적은 이름과 소개는 함께 받지 않는다.
+  // signal은 손님 연결이 끊기면 꺼진다(server.mjs). 화면이 받지 못하는 읽기는 초안에 적지 않는다. 손님이 멈춘 읽기가 나중에 초안을 바꿔 놓지 않게.
+  async function readPage(take,raw,csrf,{client='',capture=false,signal}={}){
     if(!reader)throw fail('의뢰서 요청을 확인해 주세요.',404);
-    draftOf(raw,csrf,{write:true});
-    if(!object(input)||Object.keys(input).some(key=>!['url','name','note','locale'].includes(key)))throw fail('의뢰서 입력 항목을 확인해 주세요.');
+    const readId=readTurn(raw,csrf),late=()=>fail('화면을 새로 고친 뒤 다시 시도해 주세요.',409);
+    // 캡처는 몸통이 크니(7MB) 파일 받기처럼 문턱부터 세고 통과한 요청의 몸통만 받는다. 주소는 꼴이 맞을 때만 센다.
+    if(capture)countRead(client);
+    const input=await take();
+    const keys=capture?['captures','url','locale']:['url','name','note','locale'];
+    if(!object(input)||Object.keys(input).some(key=>!keys.includes(key)))throw fail('의뢰서 입력 항목을 확인해 주세요.');
     const url=link(input.url,true,'제품 페이지 주소를 확인해 주세요.'),name=text(input.name,120),note=text(input.note,300),locale=one(input.locale,LOCALES)||'ko';
-    if(!url&&!name)throw fail('제품 페이지 주소나 제품 이름을 알려 주세요.');
-    count('read:'+digest(client),1,REQUEST_LIMITS.readsPerHourByClient,3600000);
-    count('read-day:'+digest(client),1,REQUEST_LIMITS.readsPerDayByClient,86400000);
-    // 같은 초안의 읽기가 겹치면 마지막에 시작한 읽기만 적는다. 먼저 시작해 늦게 끝난 읽기가 새 읽기의 사진을 지우거나 덮지 않게(검수 GA3).
-    const readId=randomUUID();
-    store.transaction(()=>{const {row}=draftOf(raw,csrf,{write:true});if(row.status!=='draft')throw fail('이미 보낸 의뢰서예요.',409);store.put(KIND,row.id,{...row,readId});});
-    const got=await reader.read({url,name,note,locale,spend:spendRead});
+    const captures=capture?capturesOf(input.captures):[];
+    if(!url&&!name&&!captures.length)throw fail('제품 페이지 주소나 제품 이름을 알려 주세요.');
+    if(!capture)countRead(client);
+    // 같은 초안의 읽기가 겹치면 나중 번호의 읽기만 적는다. 먼저 시작해 늦게 끝난 읽기가 새 읽기의 사진을 지우거나 덮지 않게(검수 GA3).
+    // 몸통이 늦게 도착하는 사이 더 나중 번호가 시작했으면 AI를 부르기 전에 물러난다.
+    store.transaction(()=>{const {row}=draftOf(raw,csrf,{write:true});if(row.status!=='draft')throw fail('이미 보낸 의뢰서예요.',409);if(signal?.aborted||Number(row.readId)>readId)throw late();store.put(KIND,row.id,{...row,readId});});
+    const got=await reader.read({url,name,note,locale,spend:spendRead,captures});
     const incoming=[...(got.photos||[]).map((item,index)=>({...item,slot:'front',fileName:`page-${index+1}`})),...(got.logo?[{...got.logo,slot:'logo',fileName:'page-logo'}]:[])];
     const written=[];
     if(incoming.length&&await assertDisk().then(()=>true,()=>false)){
@@ -314,9 +342,9 @@ export function createPulseRequests({store,clientProjects,clock=()=>new Date().t
       result=store.transaction(()=>{
         const {auth,row}=draftOf(raw,csrf,{write:true});
         if(row.status!=='draft')throw fail('이미 보낸 의뢰서예요.',409);
-        if(row.readId!==readId)throw fail('화면을 새로 고친 뒤 다시 시도해 주세요.',409);
-        // 주소만 넣은 읽기가 실패하면 앞서 읽은 것(쪽 사진 · 로고 · 읽기 결과)을 그대로 둔다. 초안에서 다시 읽기가 막혀도 만들던 초안이 비지 않게(12-14).
-        if(url&&!name&&!got.read?.ok)return {old:[],kept:[],draft:view(row,auth),read:{...got.read,images:[],logo:''}};
+        if(signal?.aborted||row.readId!==readId)throw late();
+        // 주소만 넣은 읽기(또는 캡처 읽기)가 실패하면 앞서 읽은 것(쪽 사진 · 로고 · 읽기 결과)을 그대로 둔다. 초안에서 다시 읽기가 막혀도 만들던 초안이 비지 않게(12-14).
+        if((url||captures.length)&&!name&&!got.read?.ok)return {old:[],kept:[],draft:view(row,auth),read:{...got.read,images:[],logo:''}};
         const old=(row.files||[]).filter(file=>file.source==='page'),kept=[];
         let files=(row.files||[]).filter(file=>file.source!=='page'),bytes=files.reduce((sum,file)=>sum+(file.byteSize||0),0);
         for(const file of written){if(files.length>=REQUEST_LIMITS.filesPerDraft||bytes+file.byteSize>REQUEST_LIMITS.bytesPerDraft)continue;files=[...files,file];bytes+=file.byteSize;kept.push(file);}

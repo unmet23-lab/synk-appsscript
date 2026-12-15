@@ -108,19 +108,28 @@ test('the shell worker waits until the page has loaded and gone idle, and the re
 
 test('first-screen pictures behind later pages are attached only when the visitor comes near them',async()=>{
   const {entryView}=await import('./public/pulse-app/film-home.mjs');
-  const html=entryView({});
-  for(const [id,file] of [['sky','sky-opalin'],['end','end']])assert.match(html,new RegExp(`<div class="sx-layer sx-layer-${id}" data-layer="${id}"><img data-src="\\./assets/request/${file}\\.webp" alt="" decoding="async">`),id);
-  assert.equal((html.match(/<img data-src="\.\/assets\/request\/model-scene-/g)||[]).length,4);
-  assert.equal((html.match(/<img data-src="\.\/assets\/request\/sheet-dodam-\d\d\.webp" alt="" loading="lazy"/g)||[]).length,10);
+  const html=entryView({}),sky=entryView({look:'sky'});
+  // 하늘 겉(?look=sky)의 무대 그림 두 장도 다가올 때 붙인다. 12-15 기본 겉(흰 룩북)은 무대 그림이 없다.
+  for(const [id,file] of [['sky','sky-opalin'],['end','end']])assert.match(sky,new RegExp(`<div class="sx-layer sx-layer-${id}" data-layer="${id}"><img data-src="\\./assets/request/${file}\\.webp" alt="" decoding="async">`),id);
+  assert.doesNotMatch(html,/class="sx-layer /);
+  // 모델 장면: 출연진 무대에 선 한 사람과 세 번 확인 1/3의 네 사람.
+  assert.equal((html.match(/<img data-src="\.\/assets\/request\/model-scene-/g)||[]).length,5);
+  // 세 번 확인 3/3의 컷 그림 네 장(가상 향수 ONDO 예시)도 다가올 때 붙인다.
+  assert.equal((html.match(/<img data-src="\.\/assets\/request\/check-ondo-(linen|gallery|bar|box)\.webp" alt="" loading="lazy"/g)||[]).length,4);
+  for(const cut of ['linen','gallery','bar','box'])assert.ok(existsSync(new URL(`assets/request/check-ondo-${cut}.webp`,appDir)),cut);
   for(let i=1;i<=10;i++)assert.ok(existsSync(new URL(`assets/request/sheet-dodam-${String(i).padStart(2,'0')}.webp`,appDir)),`sheet-dodam-${i}`);
-  // 서버는 열한 장을 낸다: 열 장은 2쪽 도담 카드, 11은 예시 방의 시험장 장면(12-05)이다.
+  // 서버는 도담 장면 열한 장을 그대로 낸다 — 예시 프로젝트 체험(demo.mjs · demo-film.mjs)이 쓴다. 11은 예시 방의 시험장 장면(12-05)이다.
   assert.ok(existsSync(new URL('assets/request/sheet-dodam-11.webp',appDir)),'sheet-dodam-11');
   assert.ok(readFileSync(new URL('./server.mjs',import.meta.url),'utf8').includes("...Array.from({length:11},(_,index)=>'sheet-dodam-'+String(index+1).padStart(2,'0'))"),'서버가 열한 장을 낸다');
-  // 처음 그릴 때 바로 받는 그림은 로고, 1쪽 예시 한 장과 1쪽 모델 줄뿐이다. 2쪽부터의 그림은 모두 data-src로 기다린다.
-  const at=html.indexOf('<section class="sx-p is-works"');assert.ok(at>0,'2쪽이 있다');
-  const first=html.slice(0,at),later=html.slice(at);
-  assert.doesNotMatch(later,/<img\b[^>]*\ssrc=/,'뒤쪽 그림은 처음 그릴 때 받지 않는다(속성 차례와 상관없이)');
-  assert.match(first,/<img src="\.\/assets\/request\/logo-white\.webp"/,'로고는 그대로');
+  // 처음 그릴 때 바로 받는 그림은 로고와 1쪽 상영 면의 한 장뿐이다. 2쪽(출연진)부터의 그림은 모두 data-src로 기다린다. 두 겉이 같다.
+  const [first,skyFirst]=[html,sky].map(view=>{
+    const at=view.indexOf('<section class="sx-p is-cast"');assert.ok(at>0&&at<view.indexOf('<section class="sx-p is-works"'),'2쪽은 출연진이다');
+    assert.doesNotMatch(view.slice(at),/<img\b[^>]*\ssrc=/,'뒤쪽 그림은 처음 그릴 때 받지 않는다(속성 차례와 상관없이)');
+    return view.slice(0,at);
+  });
+  assert.equal((html.match(/<span class="sx-cast-face"><img[^>]* data-src=/g)||[]).length,15,'열다섯 얼굴도 기다린다');
+  assert.match(first,/<img src="\.\/assets\/request\/logo-ink\.webp"/,'흰 룩북의 로고는 먹색 판');
+  assert.match(skyFirst,/<img src="\.\/assets\/request\/logo-white\.webp"/,'하늘 겉의 로고는 흰 판 그대로');
   assert.match(read('film.css'),/^\.sx-home img\[data-src\]\{visibility:hidden\}\r?$/m,'아직 붙이지 않은 빈 그림은 자리 그대로 숨긴다 — 판 6 점검이 「깨짐 18」로 셌다');
   const home=read('film-home.mjs');
   assert.ok(home.includes('const warm=i=>{if(hold||i<0)return;for(let k=i;k<=i+2&&k<list.length;k++)hydrate(layers.get(list[k].layer));hydrate(sections[i]);if(pageLoaded())hydrate(sections[i+1]);};'),'지금 쪽부터 두 쪽 앞 무대 그림 · 지금 쪽 그림, 다음 쪽 그림은 문서가 다 불러진 뒤');
@@ -147,8 +156,8 @@ function fakeWindow({readyState='loading',connection}={}){
 }
 
 test('the moving scene waits for the page load, an early overlay cancels the wait, and data saver keeps the picture until a card is chosen',async()=>{
-  const {mountClips}=await import('./public/pulse-app/film-home.mjs');
-  const make=()=>{const cards=['a','b'].map(id=>{const video=Object.assign(fakeVideo(),{dataset:{clip:`./assets/request/${id}.mp4`}});return {dataset:{work:id},video,classList:{add(){},remove(){}},querySelector:()=>video};});return {a:cards[0].video,b:cards[1].video,api:mountClips(cards)};};
+  const {mountClips,slowData}=await import('./public/pulse-app/film-home.mjs');
+  const make=options=>{const cards=['a','b'].map(id=>{const video=Object.assign(fakeVideo(),{dataset:{clip:`./assets/request/${id}.mp4`}});return {dataset:{work:id},video,classList:{add(){},remove(){}},querySelector:()=>video};});return {a:cards[0].video,b:cards[1].video,api:mountClips(cards,options)};};
   let w=fakeWindow();
   try{
     const one=make();assert.equal(one.a.muted,true);assert.equal(one.a.loop,true);
@@ -167,5 +176,19 @@ test('the moving scene waits for the page load, an early overlay cancels the wai
     }
     w.restore();w=fakeWindow({readyState:'complete',connection:{saveData:false,effectiveType:'3g'}});
     const mid=make();mid.api.play();assert.match(mid.a.getAttribute('src'),/a\.mp4$/);mid.api.stop();
+    // 1쪽의 도는 예시(12-15)는 처음 온 사람이 모두 만나는 자리라 3G에서도 그림으로 둔다. 빠른 연결은 load 뒤에 받는다.
+    const door=make({lean:slowData});door.api.play();assert.equal(door.a.getAttribute('src'),null,'3G의 1쪽은 그림');door.api.stop();
+    w.restore();w=fakeWindow({connection:{saveData:false,effectiveType:'4g'}});
+    const fast=make({lean:slowData});fast.api.play();assert.equal(fast.a.getAttribute('src'),null,'1쪽 장면도 문서를 불러오는 동안은 받지 않는다');w.fireLoad();assert.match(fast.a.getAttribute('src'),/a\.mp4$/);fast.api.stop();
+    // 폭 600px 아래 창은 작은 판을 받는다. 작은 판이 없는 장면은 어느 폭에서나 하나뿐인 판을 받는다.
+    const had=Object.getOwnPropertyDescriptor(globalThis,'innerWidth');
+    try{
+      for(const [width,small,expected] of [[390,true,/a-s\.mp4$/],[600,true,/a-s\.mp4$/],[601,true,/a\.mp4$/],[1440,true,/a\.mp4$/],[390,false,/a\.mp4$/]]){
+        Object.defineProperty(globalThis,'innerWidth',{value:width,configurable:true,writable:true});
+        w.restore();w=fakeWindow({readyState:'complete',connection:{saveData:false,effectiveType:'4g'}});
+        const sized=make({lean:slowData});if(small)sized.a.dataset.clipS='./assets/request/a-s.mp4';
+        sized.api.play();assert.match(sized.a.getAttribute('src'),expected,`${width}px${small?'':' · 작은 판 없음'}`);sized.api.stop();
+      }
+    }finally{if(had)Object.defineProperty(globalThis,'innerWidth',had);else delete globalThis.innerWidth;}
   }finally{w.restore();}
 });

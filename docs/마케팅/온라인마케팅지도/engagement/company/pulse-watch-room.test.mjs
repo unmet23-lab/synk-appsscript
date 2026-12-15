@@ -178,7 +178,7 @@ test('the customer films page is a room: the poster plays, the glass panel lists
   const html=projectView(state(CASES.open[0],{tab:'films'})),kept=FINISHED_FILMS.filter(film=>film?.full?.src);
   assert.match(html,/^<div class="sx-shell sx-room sx-films" data-room-a data-mode="customer" data-tab="films" data-state="films">/);
   assert.match(html,/<h1 class="sx-display" data-room-title>SYNK가 끝까지 만든 작품이에요<\/h1>/);
-  assert.equal((html.match(/class="sx-film-row/g)||[]).length,kept.length);assert.ok(kept.length<=4,'only the kept works (11-26, 12-05 깨노니)');
+  assert.equal((html.match(/class="sx-film-row/g)||[]).length,kept.length);assert.ok(kept.length<=5,'only the kept works (12-15 수상작 두 편 · 아이돌 데뷔 필름 두 편 · 시스루)');
   assert.match(html,new RegExp(`<button type="button" class="sx-room-play" data-film-play data-film-open="${kept[0].id}"`));
   assert.match(html,new RegExp(`<button type="button" class="sx-film-row is-on" data-film-open="${kept[0].id}">`));
   assert.match(html,/<section class="sx-room-side-foot"><button type="button" class="sx-go" data-room-go="room"><span>내 광고 방으로<\/span><\/button><\/section>/);

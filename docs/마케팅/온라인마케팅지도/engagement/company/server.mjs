@@ -1754,14 +1754,20 @@ export function createCompanyApp(options={}) {
       if(req.headers.origin!==origin)throw httpError('PULSE 화면에서 다시 시도해 주세요.',403);
       if(method==='DELETE'&&draftFile)return send(res,200,await pulseRequests.removeFile(requestToken,csrf,draftFile[1]));
       if(method==='POST'&&path==='/pulse/api/request/media')return send(res,201,await pulseRequests.receive(req,requestToken,csrf,{client:clientAddress(req)}));
+      // 주소 먼저 읽기(12-14 B판 의뢰서)와 상세페이지 캡처로 읽기(12-15). 두 길 모두 토큰을 보고 번호표를 받은 뒤에 몸통을 받는다(readPage).
+      // 못 읽어도 200(read.ok:false)이고, 서버 전체 28초 안에 끝난다(pulse-request-read.mjs READ_LIMITS). 캡처는 그림을 JSON 안의 base64로 받으니 그 길만 몸통 한도가 크다(석 장, 장마다 1.5MB 안).
+      if(method==='POST'&&(path==='/pulse/api/request/read'||path==='/pulse/api/request/read-capture')){
+        const capture=path==='/pulse/api/request/read-capture',most=capture?{maxBytes:REQUEST_LIMITS.captureBody,maxChars:REQUEST_LIMITS.captureBody}:{maxBytes:40000,maxChars:20000};
+        // 손님이 읽기를 멈추거나 창을 닫으면 연결이 끊기고 이 신호가 꺼진다. 받을 화면이 없는 읽기는 초안에 적지 않는다.
+        const open=new AbortController();res.once('close',()=>open.abort());
+        return send(res,200,await pulseRequests.readPage(()=>body(req,most),requestToken,csrf,{client:clientAddress(req),capture,signal:open.signal}));
+      }
       if(method!=='POST')throw httpError('의뢰서 요청을 확인해 주세요.',405);
       const input=await body(req,{maxBytes:40000,maxChars:20000});
       // 내 모델 다시 쓰기 붙이기의 증표(판 4, 설계 4-1): 초안 쿠키 + 초안 CSRF, 아직 보내지 않은 초안만. 스위치가 꺼져 있으면 없는 주소.
       if(path==='/pulse/api/request/persona-proof'){if(!pulseFeatures.read().myModels)throw httpError('의뢰서 요청을 확인해 주세요.',404);pulseProofIp.reserve(clientAddress(req));return send(res,200,pulseWorkspaces.draftProof(requestToken,csrf,input));}
       if(path==='/pulse/api/request/start'){const {token,draft}=pulseRequests.start(input,{client:clientAddress(req)});setPulseCookie(res,'synk_pulse_request',token,REQUEST_LIMITS.tokenDays*86400);return send(res,201,{draft});}
       if(path==='/pulse/api/request/save')return send(res,200,pulseRequests.save(requestToken,csrf,input,{client:clientAddress(req)}));
-      // 주소 먼저 읽기(12-14 B판 의뢰서): 쪽을 못 읽어도 200(read.ok:false)이다. 서버 전체 28초 안에 끝난다(pulse-request-read.mjs READ_LIMITS).
-      if(path==='/pulse/api/request/read')return send(res,200,await pulseRequests.readPage(requestToken,csrf,input,{client:clientAddress(req)}));
       if(path==='/pulse/api/request/submit'){
         const {session,csrf:customerCsrf,...receipt}=await pulseRequests.submit(requestToken,csrf,input,{client:clientAddress(req)});
         if(session){setPulseCookie(res,'synk_pulse_session',session,43200);setPulseCookie(res,'synk_pulse_request','',0);}
@@ -3701,8 +3707,11 @@ export function createCompanyApp(options={}) {
     for(const name of ['draft-music-warm','draft-music-night'])files['/pulse-app/assets/request/'+name+'.mp3']=['public/pulse-app/assets/request/'+name+'.mp3','audio/mpeg'];
     // 시사실 판(2026-11-05) 그림 · 영상. 쇼릴 mp4 둘은 git 밖 — 운영 원문은 회사 릴리스 후보(완성 광고 영상과 같은 길).
     // model-scene-<id>-l(폭 1600, 11-12): 의뢰서 큰 칸이 화소비가 높은 큰 화면에서만 srcset으로 받는 큰 판(request-flow.mjs SCENE_SIZES).
+    // 12-15 흰 룩북 첫 화면: 1쪽 상영 면의 첫 프레임(film-opalin-seethrough), 만드는 사람 쪽의 NOCTIN 한 장면(still-noctin), 「이렇게 만들어요」의 RIVET 장면 이미지(how-still-rivet), 세 번 확인 컷 그림 네 장(check-ondo-*, 가상 향수 ONDO), 진행 순서 쪽의 보내신 사진과 그 사진으로 만든 장면(how-ondo-pack · how-ondo-scene), 출연진 무대에 서는 오리지널 캐릭터 다섯의 세로 화보(cast-ip01~05).
+    for(const name of ['film-opalin-seethrough','film-noctin-debut','film-rivet-debut','still-noctin','how-still-rivet','how-ondo-pack','how-ondo-scene','check-ondo-linen','check-ondo-gallery','check-ondo-bar','check-ondo-box','cast-ip01','cast-ip02','cast-ip03','cast-ip04','cast-ip05'])files['/pulse-app/assets/request/'+name+'.webp']=['public/pulse-app/assets/request/'+name+'.webp','image/webp'];
     for(const name of ['reel-wide-poster','reel-tall-poster','shard','end','file-dodam-cover','file-dodam-hall','still-opalin',...Array.from({length:11},(_,index)=>'sheet-dodam-'+String(index+1).padStart(2,'0')),...CASTING_MODELS.map(model=>'model-scene-'+model.id.toLowerCase()),...CASTING_MODELS.map(model=>'model-scene-'+model.id.toLowerCase()+'-l')])files['/pulse-app/assets/request/'+name+'.webp']=['public/pulse-app/assets/request/'+name+'.webp','image/webp'];
-    for(const name of ['reel-wide','reel-tall'])files['/pulse-app/assets/request/'+name+'.mp4']=['public/pulse-app/assets/request/'+name+'.mp4','video/mp4'];
+    // how-film-rivet(12-15): RIVET 데뷔 필름 첫 컷의 받은 판 — 장면 이미지가 움직인 4초, 소리 없음.
+    for(const name of ['reel-wide','reel-tall','how-film-rivet'])files['/pulse-app/assets/request/'+name+'.mp4']=['public/pulse-app/assets/request/'+name+'.mp4','video/mp4'];
     files['/pulse-app/assets/NotoSerifKR-300.woff2']=['public/pulse-app/assets/NotoSerifKR-300.woff2','font/woff2'];
     // 첫 방문 무게(11-11): 고객 앱 글꼴 조각(tools/build-pulse-fonts.py). 통째 SUIT · 명조는 직원 화면(app.css)과 옛 탭 · 옛 셸을 위해 그대로 둔다.
     for(const name of ['SYNKSans-pulse-latin','SYNKSans-pulse-first','SYNKSans-pulse-ui','SYNKSans-pulse-rest','NotoSerifKR-300-sym','NotoSerifKR-300-ui','NotoSerifKR-300-rest'])files['/pulse-app/assets/'+name+'.woff2']=['public/pulse-app/assets/'+name+'.woff2','font/woff2'];
@@ -3710,8 +3719,10 @@ export function createCompanyApp(options={}) {
     files['/pulse-app/assets/NotoSerifDisplay-Light-latin.woff2']=['public/pulse-app/assets/NotoSerifDisplay-Light-latin.woff2','font/woff2'];
     for(const name of ['logo-paper','logo-ink','logo-white','solio-hello','solio-product','solio-place','solio-app','solio-brand','sky-opalin','w-dodam','w-seoullo','how-conti-S05','how-final-S05','demo-can-front','demo-can-side','demo-can-back','demo-logo',...Array.from({length:10},(_,index)=>'cut-'+String(index+1).padStart(2,'0'))])files['/pulse-app/assets/request/'+name+'.webp']=['public/pulse-app/assets/request/'+name+'.webp','image/webp'];
     // 의뢰서 세 막(11-26): 2막 문 장면(시스루 5.30~6.46초) — mp4라 git 밖, 운영 원문은 회사 릴리스 후보(완성 광고 영상과 같은 길).
-    // 12-05 넷째 작품 깨노니의 2쪽 카드 장면(film-kkenoni, 세로 540 × 960)도 같은 길이다.
-    for(const name of ['film-dodam','film-seoullo','film-kkenoni','door-opalin'])files['/pulse-app/assets/request/'+name+'.mp4']=['public/pulse-app/assets/request/'+name+'.mp4','video/mp4'];
+    // 12-15 완성 작품 칸의 세로 세 장면(film-jamkkan · film-noctin-debut · film-rivet-debut, 540 × 960 · 10초 · 무음, 진열/굽기.cjs app이 최종본에서 굽는다)도 같은 길이다. 깨노니 장면은 뺐다.
+    // film-opalin-seethrough(1280 × 1024 · 12초 · 무음, 휴대폰은 720 × 576의 -s)는 1쪽 상영 면을 채우는 「시스루」 여섯 컷이고, 같은 이름의 webp가 그 첫 프레임이다. 느린 연결과 데이터 아끼기에서는 받지 않고 포스터로 선다.
+    // film-dodam은 옛 의뢰서 예시(request-data.mjs)가 아직 읽는다.
+    for(const name of ['film-dodam','film-seoullo','film-jamkkan','film-noctin-debut','film-rivet-debut','film-opalin-seethrough','film-opalin-seethrough-s','door-opalin'])files['/pulse-app/assets/request/'+name+'.mp4']=['public/pulse-app/assets/request/'+name+'.mp4','video/mp4'];
     // 예시 방 · 옛 체험(12-05부터 도담중공업): 1차 시안 영상만 여기 있고, 그림은 assets/request의 도담 장면, 2차 시안은 완성 광고 본편이다.
     // 반려견 구명조끼 예시의 그림 · 영상(reference-* · scene-* · preview-v1 · v2, 요청 그림의 *-vest-*)은 저장소에 그대로 두고 이 목록에서만 뺐다.
     for(const file of ['dodam-v1.mp4'])files['/pulse-app/demo-assets/'+file]=['public/pulse-app/demo-assets/'+file,file.endsWith('.mp4')?'video/mp4':'image/png'];
@@ -3732,8 +3743,9 @@ export function createCompanyApp(options={}) {
     for(const id of castingIds.map(value=>value.toLowerCase()))for(const shot of ['fullbody','look-1','look-2','context','hair-2','hair-3'])files['/pulse-app/assets/casting/photos/'+id+'-'+shot+'.webp']=['public/pulse-app/assets/casting/photos/'+id+'-'+shot+'.webp','image/webp'];
     // 완성 광고(films-view.mjs): 2026-11-26부터 남긴 세 편만 공개한다(유호님 11-25 「포트폴리오 영상 전부 내리고 … 3개만 일단 남기자」).
     // 내린 작품의 포스터 · 영상은 저장소와 판에 남아 있고 이 목록에서만 뺐다(주소는 404). 다시 올리려면 이름을 여기에 더한다.
-    // 12-05 깨노니 「깨노니로 깨어나라」(공모전 출품작)를 넷째로 더했다(유호님 12-05 「여기에 깨노니 추가해도 좋을것같아」).
-    for(const name of ['dodam-heavy','seoullo-bridge','opalin-seethrough','kkenoni-wake'])for(const [file,mime] of [[name+'-poster-v1.webp','image/webp'],[name+'-v1.mp4','video/mp4']])files['/pulse-app/assets/films/'+file]=['public/pulse-app/assets/films/'+file,mime];
+    // 12-15 「영상 보이는 자리는 수상작과 우리 아이돌 최근 영상」(유호님): 「잠깐」(유스업 SDGs 숏츠 부문 대상) · NOCTIN · RIVET 데뷔 필름을 더하고 깨노니를 뺐다.
+    // 도담 「이 아이를 보냅니다」는 목록에서 내렸지만 예시 체험(?demo=film)과 옛 의뢰서 예시가 아직 읽어 주소를 남긴다. 「시스루」는 새 뮤직비디오가 나올 때까지 1쪽 뮤직비디오 칸에 선다.
+    for(const name of ['dodam-heavy','seoullo-bridge','opalin-seethrough','jamkkan','noctin-debut','rivet-debut'])for(const [file,mime] of [[name+'-poster-v1.webp','image/webp'],[name+'-v1.mp4','video/mp4']])files['/pulse-app/assets/films/'+file]=['public/pulse-app/assets/films/'+file,mime];
     files['/pulse-app/manifest.webmanifest']=['public/pulse-app/manifest.webmanifest','application/manifest+json; charset=utf-8'];
     for(const file of ['scrapbook.css','brand-pulse.webp','thread-pulse.webp','SUIT.woff2','InterTight.woff2','SYNKLatin-Regular.woff2','SYNKLatin-SemiBold.woff2','SYNKLatin-Bold.woff2','DMMono.ttf','studio-camera.webp','sticker-check.webp'])files['/pulse-app/assets/'+file]=['public/pulse-app/assets/'+file,file.endsWith('.css')?'text/css; charset=utf-8':file.endsWith('.woff2')?'font/woff2':file.endsWith('.ttf')?'font/ttf':'image/webp'];
     for(const file of ['hero-camera','stage-strategy','stage-direction','stage-concepts','stage-storyboard','stage-review','stage-history'])files['/pulse-app/assets/stage/'+file+'.webp']=['public/pulse-app/assets/stage/'+file+'.webp','image/webp'];

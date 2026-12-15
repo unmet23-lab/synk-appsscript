@@ -89,7 +89,7 @@ test('the voice step is replaced by one line, the steps run 01 to 04, and no sum
 
 // 12-15 두 팀의 대표 사진, 전신, 첫 의상 24장은 현역 명단의 캐스팅북 출력과 바이트 단위로 대조했다.
 // Portraits: the casting book's site/img/<code>/hero-s.webp for the two idol teams (F08~F11 · M07~M10, 11-03; M07~M10 replaced by SWELL 12-07, F08~F11 redesigned as OPALIN v5 12-08)
-// and the second girl and boy groups RIVET (F12~F15) and NOCTIN (M11~M14), added 12-08. The twelve old stock models (M01·M02·M04~M06·F01~F07) were removed 12-09 (29 → 17). No cross-model substitutions or transcoding.
+// and the second girl and boy groups RIVET (F12~F15) and NOCTIN (M11~M14), added 12-08. 12-15: F08 joined RIVET and the eight team members took the new casting-book bytes (F15 retired, kept for old rooms). The twelve old stock models (M01·M02·M04~M06·F01~F07) were removed 12-09 (29 → 17). No cross-model substitutions or transcoding.
 const PORTRAIT_SHA256={
   "assets/casting/f08.webp": "a1622b3127fc5d5bd9678ea4c4a0326cb05850c92b60b90bad9ccd347d12d27d",
   "assets/casting/f09.webp": "d198f7cc0d4dddb509c3c6dea826e5ad396357d2f61438a9d5a41f59d9bfb3ff",
@@ -132,7 +132,7 @@ const PHOTO_SHA256={
   "m03-fullbody.webp": "ce9c979feabbf7feae2ce0573594a4ba3b68c46a0bce63b2a94e753cb864be53",
   "m03-look-1.webp": "bbb2abf98a24f60ce859613d9b806d88f92e1ff0f14623e851acaaacbf89fa88",
   "m03-look-2.webp": "2a9a136c96c719f1a1e2a6567ede5bbc70f87e44b5b1a375c584fa38b711da89",
-  "f08-context.webp": "e74b45491bde8b1458aba35e27c9e534b4964fcc2d388ca4e8cb175754a4a431",
+  "f08-context.webp": "42e434b1cbf8608bfc79bd46cb4954c48fd68d9fc6d1428cb32d0a13e625d609",
   "f08-fullbody.webp": "3ae5f2e4f7a50fbbfb6ae0f82725dd755626cfa86f9f9506f943dd0ffb67f5da",
   "f08-look-1.webp": "a9c6bd3d74a5acf797c906d67ae6f118308d3a634f5cf6ee0f7a34ac16464397",
   "f08-look-2.webp": "22a3457088b2c3ab8a01099a039e3ce983153cbc38d11df452628336ea10c92c",
@@ -164,11 +164,11 @@ const PHOTO_SHA256={
   "m10-fullbody.webp": "637bd40d13292107aa47fb5fcf49f9e89af3ada55f590e3b944367c9a32f81c6",
   "m10-look-1.webp": "00384a04c03f96a895c45312a5ef444a4e1583b96069bc767ade99fb54a0e54b",
   "m10-look-2.webp": "dd683df3183150fc712f64200873b0ff64f87b5235cf2b03db17d1dbda656a86",
-  "f12-context.webp": "af5171b2093ae54d8ed19f69a2c7c640dcaeaadf1ab1fbe3ebe3ddd5c953a038",
+  "f12-context.webp": "c8288c7848033c41893e72930f8af3df5a1254306b17879698309207e8f49543",
   "f12-fullbody.webp": "17c64c92c2390e02adeed2bdc607477743e242a85a0c58344570a8a5939fe04a",
   "f12-look-1.webp": "f818c40d70833f8f9303ad1bac733198a0ea4153dc32e55061d4540498111a04",
   "f12-look-2.webp": "2cb5266ffc4ac6cd02e37b4f41e7eef06d9008a91771591edc08a9e24d40a048",
-  "f13-context.webp": "9985fe39ccf599dc02977ccdfb10faac15e883292aa99ecd1f11a820b465dfa7",
+  "f13-context.webp": "40e511a5c86dd72c4249322dabc9edcf0b080f67da352ae121eb13d1e6ecd124",
   "f13-fullbody.webp": "a68b0a0c9fe2adcbcd0dfb09f502140c0a13053444eae08cfedbbaf1025c04e3",
   "f13-look-1.webp": "019eb32c42ed8ce60b544f8e92acef388f891a2c92a36bdfb4fdc1883c1c3179",
   "f13-look-2.webp": "a6acad3848660f3030c1d97aec52db5a37b7865c0fa0667daba2a38e3679a04a",
@@ -180,24 +180,24 @@ const PHOTO_SHA256={
   "f15-fullbody.webp": "79c4ed116bc3c168c1222fa3faf131634b5aae1bbadf5ab51bfb899f95d84f31",
   "f15-look-1.webp": "0761f3d84666cf8111c68ae3de21a9e95b7af287313922f214ab355282a70351",
   "f15-look-2.webp": "2c31c0e2f9abb4f82f7e72f41d7834427616f560e86aad10cc65492de2cd5354",
-  "m11-context.webp": "51fa88676652720941c283aca327f1b855e78b61384b3f90c7fe5babcdc02999",
+  "m11-context.webp": "896b108cca7239ace8a71b007e9fce9ba08d8bac79c74950fe12d30130c26a34",
   "m11-fullbody.webp": "3435e197bd7b2abb134b8e306a05cfd6fdfec46ff2e98868a13841160276abb2",
   "m11-look-1.webp": "b3cc2a468d87cd9aa91f6d5c1682ad427d688bb73998609d989c789aa315aab3",
   "m11-look-2.webp": "51b01198d780984c734ac4c979708159a0723d623d242df6d3806fc00e7b0615",
   "m12-context.webp": "13af6c5c0fbf21772620898e59a46533c321891b1de938d1e4e495cb98037dd7",
   "m12-fullbody.webp": "4cb29c3388651c411f7a99750cd00dd00bf03434b7794a350cfd6b34cfc061f5",
   "m12-look-1.webp": "cf6bc74a9b437f9cc018c83d236651ed3064b0e85cf2d048c6e0570e159f41e7",
-  "m12-look-2.webp": "a85edce220d0c6013349688a8aefcd1c9aebf17e852159361fa98866edffe061",
+  "m12-look-2.webp": "a7419bd0006e6ea13ca79f6d3f7f393cb86f7081e06352bb2fcd0fbae38e27bb",
   "m13-context.webp": "3f247b688dc64c2cf52074e6d3f3f0111e3e589b904692e791c9c17766a63ec8",
   "m13-fullbody.webp": "b6f924708a0bed0de24196486dfc668e8af0f51c3ffdea1b0f46c5f7b4ae202d",
   "m13-look-1.webp": "ccc7f21be7f2f3527e8abfe67e3567baab69edae083bcd8da3a0af75ac8b4218",
-  "m13-look-2.webp": "bb454e93a91e3fe2ee549f03f4fa47f585a2950dea9a7703337d6fb8a99a0604",
-  "m14-context.webp": "aee5d12bb7dead40bb40eaaf96f95c278b7562af000548916d5ccfc6a524cddf",
+  "m13-look-2.webp": "43b9e8c3d14b8c289477a70915842ace6571fc6cb93d00b4a8ddca7499800dd9",
+  "m14-context.webp": "1d19612154388e718d2f53956b7487025909ffa5ac9d36c49c3952202ff6b177",
   "m14-fullbody.webp": "4b1f70331a15cde690318171ed99bf81b4d49780d017cefc43a12c5bef161cc0",
   "m14-look-1.webp": "f00e4750aa967f290430d4de5e293e9bdddb86c499eddedfe33a6144f49c0ff9",
   "m14-look-2.webp": "887e8a3d9a0f6c29e2dbc98ac947d7ee9a2b66596ebc605500dde60bc18e8b99"
 };
-const LOOKS={M03:['스트리트','세미 포멀','음악 작업실 · 믹싱 데스크'],F08:['초크 화이트 박시 재킷 · 코발트 니트(시그니처)','오팔 펄 유틸리티 · 화이트 와이드(스테이지)','햇살 카페 창가 · 라떼'],F09:['펄 아이보리 니트 · 라벤더 플리츠(로맨틱)','오팔 오간자 트렌치 · 실버 와이드(스테이지)','유리 온실 · 플라워 화보'],F10:['버터 크림 카디건 · 베이지 와이드(일상)','스카이블루 크롭 재킷 · 아이보리 카고(스테이지)','바닷가 산책로 · 스파클링 워터'],F11:['네이비 집업 · 연청 와이드(일상)','실버 화이트 윈드브레이커 · 카고(스테이지)','연습실 · 댄스 후 휴식'],M07:['크림 후드 · 카키 유틸리티 재킷 · 연청 데님','스웰 블루 트랙 재킷 · 화이트 티 · 인디고 데님','루프탑 카페 · 아이스 라떼'],M08:['아이보리 립 니트 폴로 · 차콜 와이드 팬츠','글레이셔 블루 크롭 블루종 · 크림 셔츠 · 인디고 데님','햇살 드는 갤러리 · 유리 향수병'],M09:['차콜 스웨트셔츠 · 연청 카고 데님','네이비 테크 베스트 · 화이트 롱슬리브 · 실버 체인','서울 스케이트 광장 · 탄산 캔'],M10:['버터 크림 카디건 · 코발트 티 · 생지 데님','스트라이프 셔츠 · 블랙 스트리트 베스트 · 헤드폰','햇살 드는 음악 작업실 · 건반과 헤드폰'],F12:['리퀴드 실버 블루종 · 화이트 울 팬츠(시그니처)','도브 그레이 오버사이즈 블레이저(하이패션)','콘크리트 갤러리 · 실버 향수'],F13:['코발트 더블칼라 셔츠재킷 · 블랙 플리츠(시그니처)','블랙 코발트 트랙 재킷 · 플리츠(스테이지)','서울 루프탑 · 데이 레이브 무드'],F14:['화이트 본디드 재킷 · 생지 와이드 데님(시그니처)','슬레이트 후드집업 · 로우 데님(일상)','하얀 돌 테라스 · 은빛 캔'],F15:['화이트 유틸리티 베스트 · 코발트 티 · 버뮤다(시그니처)','오트밀 청키 집업 카디건 · 캠코더(일상)','서울 인디 레코드 숍 · 유선 헤드폰'],M11:['옵시디언 이중 캐시미어 롱코트(시그니처)','차콜 더블 브레스트 울 수트(하이패션)','블루아워 콘크리트 테라스 · 크리스탈 글라스'],M12:['초크 아이보리 카프스킨 블루종(시그니처)','미드나잇 울 롱코트 · 펄 터틀넥(하이패션)','빛이 비껴드는 벽 앞 · 유리 향수병'],M13:['슬레이트 스톰케이프 블레이저 코트(시그니처)','차콜 테크니컬 트렌치 코트(스테이지)','콘크리트 복도 · 선글라스'],M14:['비대칭 차콜 아이보리 드레이프 니트(시그니처)','미드나잇 차콜 오버셔츠 · 화이트 티(스튜디오)','콘크리트 스튜디오 · 아날로그 모듈러 신스']};
+const LOOKS={M03:['스트리트','세미 포멀','음악 작업실 · 믹싱 데스크'],F08:['초크 화이트 박시 재킷 · 코발트 니트(시그니처)','오팔 펄 유틸리티 · 화이트 와이드(스테이지)','볕 좋은 야외 카페 · 머그잔'],F09:['펄 아이보리 니트 · 라벤더 플리츠(로맨틱)','오팔 오간자 트렌치 · 실버 와이드(스테이지)','유리 온실 · 플라워 화보'],F10:['버터 크림 카디건 · 베이지 와이드(일상)','스카이블루 크롭 재킷 · 아이보리 카고(스테이지)','바닷가 산책로 · 스파클링 워터'],F11:['네이비 집업 · 연청 와이드(일상)','실버 화이트 윈드브레이커 · 카고(스테이지)','연습실 · 댄스 후 휴식'],M07:['크림 후드 · 카키 유틸리티 재킷 · 연청 데님','스웰 블루 트랙 재킷 · 화이트 티 · 인디고 데님','루프탑 카페 · 아이스 라떼'],M08:['아이보리 립 니트 폴로 · 차콜 와이드 팬츠','글레이셔 블루 크롭 블루종 · 크림 셔츠 · 인디고 데님','햇살 드는 갤러리 · 유리 향수병'],M09:['차콜 스웨트셔츠 · 연청 카고 데님','네이비 테크 베스트 · 화이트 롱슬리브 · 실버 체인','서울 스케이트 광장 · 탄산 캔'],M10:['버터 크림 카디건 · 코발트 티 · 생지 데님','스트라이프 셔츠 · 블랙 스트리트 베스트 · 헤드폰','햇살 드는 음악 작업실 · 건반과 헤드폰'],F12:['리퀴드 실버 블루종 · 화이트 울 팬츠(시그니처)','도브 그레이 오버사이즈 블레이저(하이패션)','볕 드는 하얀 벽 앞 · 은빛 향수병'],F13:['코발트 더블칼라 셔츠재킷 · 블랙 플리츠(시그니처)','블랙 코발트 트랙 재킷 · 플리츠(스테이지)','서울 옥상 · 스킨케어 병'],F14:['화이트 본디드 재킷 · 생지 와이드 데님(시그니처)','슬레이트 후드집업 · 로우 데님(일상)','하얀 돌 테라스 · 은빛 캔'],F15:['화이트 유틸리티 베스트 · 코발트 티 · 버뮤다(시그니처)','오트밀 청키 집업 카디건 · 캠코더(일상)','서울 인디 레코드 숍 · 유선 헤드폰'],M11:['옵시디언 이중 캐시미어 롱코트(시그니처)','차콜 더블 브레스트 울 수트(하이패션)','어두운 콘크리트 홀 · 손목시계'],M12:['초크 아이보리 카프스킨 블루종(시그니처)','미드나잇 울 롱코트 · 펄 터틀넥(하이패션)','빛이 비껴드는 벽 앞 · 유리 향수병'],M13:['슬레이트 스톰케이프 블레이저 코트(시그니처)','차콜 테크니컬 트렌치 코트(스테이지)','콘크리트 복도 · 선글라스'],M14:['비대칭 차콜 아이보리 드레이프 니트(시그니처)','미드나잇 차콜 오버셔츠 · 화이트 티(스튜디오)','콘크리트 스튜디오 · 작은 스피커']};
 
 test('every model shows exactly its four casting-book photos as zoomable buttons with labels, sizes and a casting book link, in editable and saved views',async()=>{
   const seen=new Set();

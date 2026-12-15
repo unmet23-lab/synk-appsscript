@@ -1077,7 +1077,7 @@
         "feet": 2395
       },
       "shotLabels": {
-        "context": "햇살 카페 창가 · 라떼",
+        "context": "볕 좋은 야외 카페 · 머그잔",
         "hands": "스파클링 생수병을 든 두 손"
       },
       "shotTags": {
@@ -1557,7 +1557,7 @@
         "feet": 2437
       },
       "shotLabels": {
-        "context": "콘크리트 갤러리 · 실버 향수"
+        "context": "볕 드는 하얀 벽 앞 · 은빛 향수병"
       },
       "shotTags": {
         "context": [
@@ -1612,11 +1612,11 @@
         "feet": 2440
       },
       "shotLabels": {
-        "context": "서울 루프탑 · 데이 레이브 무드"
+        "context": "서울 옥상 · 스킨케어 병"
       },
       "shotTags": {
         "context": [
-          "ent",
+          "beauty",
           "fashion"
         ],
         "look-1": [
@@ -1781,12 +1781,12 @@
         "feet": 2416
       },
       "shotLabels": {
-        "context": "블루아워 콘크리트 테라스 · 크리스탈 글라스"
+        "context": "어두운 콘크리트 홀 · 손목시계"
       },
       "shotTags": {
         "context": [
-          "travel",
-          "fashion"
+          "fashion",
+          "tech"
         ],
         "look-1": [
           "fashion",
@@ -1947,7 +1947,7 @@
         "feet": 2437
       },
       "shotLabels": {
-        "context": "콘크리트 스튜디오 · 아날로그 모듈러 신스"
+        "context": "콘크리트 스튜디오 · 작은 스피커"
       },
       "shotTags": {
         "context": [

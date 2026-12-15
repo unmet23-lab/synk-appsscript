@@ -41,18 +41,21 @@ test('the first screen reads only the new stylesheet; the old sheets stay served
 test('the server serves every new file and the service worker caches the shell but not the films',()=>{
   const server=readFileSync(new URL('./server.mjs',import.meta.url),'utf8'),sw=read('sw.js');
   for(const name of ['film-home.mjs','film-review.mjs','hall.mjs'])assert.ok(server.includes(`'${name}'`),name);
-  for(const name of ["'film.css'","'film-legacy.css'","'reel-wide','reel-tall'","'reel-wide-poster','reel-tall-poster','shard','end'","'file-dodam-cover','file-dodam-hall','still-opalin'","'sheet-dodam-'","'film-kkenoni'","'kkenoni-wake'","['dodam-v1.mp4']","'model-scene-'","NotoSerifKR-300.woff2"])assert.ok(server.includes(name),name);
+  for(const name of ["'film.css'","'film-legacy.css'","'reel-wide','reel-tall'","'reel-wide-poster','reel-tall-poster','shard','end'","'file-dodam-cover','file-dodam-hall','still-opalin'","'sheet-dodam-'","'film-jamkkan','film-noctin-debut','film-rivet-debut'","'jamkkan','noctin-debut','rivet-debut'","'film-opalin-seethrough','film-noctin-debut','film-rivet-debut','still-noctin','how-still-rivet','how-ondo-pack','how-ondo-scene','check-ondo-linen','check-ondo-gallery','check-ondo-bar','check-ondo-box'","'reel-wide','reel-tall','how-film-rivet'","'film-opalin-seethrough','film-opalin-seethrough-s','door-opalin'","['dodam-v1.mp4']","'model-scene-'","NotoSerifKR-300.woff2"])assert.ok(server.includes(name),name);
   for(const name of ['film.css','film-legacy.css','film-home.mjs','film-review.mjs','hall.mjs','assets/NotoSerifKR-300.woff2'])assert.ok(sw.includes(name),name);
   assert.doesNotMatch(sw,/reel-(wide|tall)\.mp4/,'the reel is not stored on the device');
-  assert.match(sw,/const CACHE = 'synk-pulse-shell-v100-request-draft-20261214';/);
+  assert.match(sw,/const CACHE = 'synk-pulse-shell-v101-home-book-20261215';/);
   // 1쪽 복도의 모델 그림 · 걷는 영상은 캐스팅북 주소(synk.im)라 기기에 담지 않는다(2026-11-24). 주석은 제외하고 실제 캐시 본문을 본다.
   const swCode=sw.replace(/^\s*\/\/.*$/gm,'');
   assert.doesNotMatch(swCode,/-(?:loop|wall)\.mp4|wall\.webp/,'the corridor media are not stored on the device');
 });
 test('the seven home pages stand on one sky picture and the last one on the same field at night, with sky colour before the picture arrives',()=>{
   // 12-04 하늘 2판: 쪽마다 다른 그림을 깔던 무대가 하늘 한 장(의뢰서와 같은 그림)과 끝 쪽의 밤 한 장이 됐다.
-  const layers=[...entryView({}).matchAll(/data-layer="([a-z]+)"><img data-src="\.\/assets\/request\/([a-z-]+)\.webp"/g)].map(([,id,file])=>[id,file]);
-  assert.deepEqual(layers,[['sky','sky-opalin'],['end','end']]);
+  // 12-15 첫 화면 기본 겉은 흰 룩북이라 무대 그림이 없다(종이 쪽만). 하늘 겉은 ?look=sky로 그대로 그린다.
+  const layersOf=html=>[...html.matchAll(/data-layer="([a-z]+)"><img data-src="\.\/assets\/request\/([a-z-]+)\.webp"/g)].map(([,id,file])=>[id,file]);
+  assert.deepEqual(layersOf(entryView({look:'sky'})),[['sky','sky-opalin'],['end','end']]);
+  assert.deepEqual(layersOf(entryView({})),[],'흰 룩북은 무대 그림을 깔지 않는다');
+  assert.doesNotMatch(entryView({}),/<div class="sx-stage"/);
   for(const [file,least] of [['sky-opalin',1920],['end',2160]]){const [width]=webpSize(readFileSync(new URL(`assets/request/${file}.webp`,appDir)));assert.ok(width>=least,`${file}.webp ${width}`);}
   const css=read('film.css');
   assert.match(css,/\.sx-stage\{position:fixed;inset:0;overflow:hidden;background:#2A6BB0\}/);
@@ -63,7 +66,10 @@ test('words stand beside the pictures, never on a face: the maker page, the exam
   // 11-10에는 글 묶음이 쇼릴의 얼굴을 덮지 않게 그늘과 정렬로 막았다. 하늘 2판은 글과 그림을 나란히 세워 덮을 일이 없다.
   const html=entryView({}),page=cls=>{const from=html.indexOf(`<section class="sx-p ${cls}"`);assert.ok(from>=0,`the ${cls} page is drawn`);return html.slice(from,html.indexOf('</section>',from));};
   assert.match(page('is-maker'),/<\/ul><\/div>\s*<figure class="sx-maker-shot"[^>]*><img[^>]*><figcaption>/,'the credits end before the picture begins');
-  assert.match(page('is-door'),/<button type="button" class="sx-door-play"[^>]*><img[^>]*><span class="sx-play-tag">/);
+  // 12-15 흰 룩북: 1쪽 예시와 작품 칸의 이름 · 재생 표시는 그림 아래 줄에 선다. 하늘 겉은 그림 위 알약 그대로다.
+  assert.match(page('is-door'),/<button type="button" class="sx-door-play"[^>]*><span class="sx-door-shot"><img[^>]*><video[^>]*><\/video><\/span><span class="sx-door-name" data-in><b>/);
+  assert.match(page('is-works'),/<span class="sx-work-shot"><img[^>]*><video[^>]*><\/video><\/span><span class="sx-work-name"><b>/);
+  assert.match(entryView({look:'sky'}),/<button type="button" class="sx-door-play"[^>]*><img[^>]*><span class="sx-play-tag">/);
   assert.doesNotMatch(page('is-works'),/<img[^>]*><h|<img[^>]*><p/,'a work card names the film under its picture');
   assert.equal((page('is-works').match(/<button type="button" class="sx-work" data-work="/g)||[]).length,4,'the works page lists the four kept works');
   assert.doesNotMatch(read('film.css'),/\.sx-maker-credits\{[^}]*display:none/);
@@ -79,23 +85,23 @@ test('customer screens name no tool and promise nothing the rules forbid',()=>{
   const text=entryView({}).replace(/<[^>]+>/g,' ');
   assert.doesNotMatch(text,words);
   // 장면 이미지를 말하면 단서를 함께 둔다.
-  assert.match(text,/장면 이미지는 그 컷의 첫 화면이라 움직이는 동안 작은 부분은 달라질 수 있고, 제품·로고·글자는 합성이라 달라지지 않아요\./);
+  assert.match(text,/장면 이미지는 그 컷의 첫 화면이라 움직이는 동안 작은 부분은 달라질 수 있고, 제품과 로고, 글자는 합성이라 달라지지 않아요\./);
 });
 test('the home page credits every film it shows: own films as virtual brands, the contest film as a contest entry',()=>{
-  // 2026-11-26 남긴 세 편(다리가 기억하는 것 · 시스루 · 도담중공업)과 12-05에 더한 깨노니 CM송이 쇼릴이자 첫 화면 목록이다.
-  // 애니메이션은 공모전 당선작, 깨노니는 공모전 출품작으로 적고, 깨노니는 synk.im과 같은 주의 문구를 제목 아래에 단다.
-  assert.deepEqual(FINISHED_FILMS.map(film=>film.id),['seoullo-bridge','opalin-seethrough','dodam-heavy','kkenoni-wake']);
+  // 12-15 대표 자리는 공모전 수상작과 저희 아이돌의 최근 영상이다: 「잠깐」(숏츠 부문 대상) · 「다리가 기억하는 것」(당선) · NOCTIN · RIVET 데뷔 필름.
+  // 「시스루」는 새 뮤직비디오가 나올 때까지 1쪽 뮤직비디오 칸에 선다. 도담중공업 · 깨노니는 목록에서 내렸다(작품.json down).
+  assert.deepEqual(FINISHED_FILMS.map(film=>film.id),['jamkkan','seoullo-bridge','noctin-debut','rivet-debut','opalin-seethrough']);
   for(const film of FINISHED_FILMS){assert.ok(filmLine(film),film.id);assert.ok(filmNote(film),film.id);}
-  assert.deepEqual(FINISHED_FILMS.map(filmNote),['공모전 당선작','AI 아이돌 뮤직비디오','가상 브랜드로 만든 자체 작품','공모전 출품작']);
-  assert.deepEqual(FINISHED_FILMS.map(filmFine),['','','','본 제품은 건강기능식품이 아니며, 과도한 음주는 건강을 해칩니다.']);
+  assert.deepEqual(FINISHED_FILMS.map(filmNote),['숏츠 부문 대상작','공모전 당선작','버추얼 보이그룹','버추얼 걸그룹','AI 아이돌 뮤직비디오']);
+  assert.deepEqual(FINISHED_FILMS.map(filmFine),['','','','','']);
   assert.equal(filmNote({entry:'공모전'}),'공모전 출품작');
-  // 2쪽 목록 네 편과 1쪽 예시 「시스루」 한 편(12-04 하늘 입구, 12-05 깨노니). 예시도 남긴 작품 가운데서만 고른다.
-  assert.equal(entryView({}).split('data-work="').length-1,5);
+  // 3쪽 완성 작품 네 편과 1쪽 뮤직비디오 칸 「시스루」 한 편, 출연진 쪽 두 팀의 「필름 보기」. 모두 남긴 작품 가운데서만 고른다.
+  assert.equal(entryView({}).split('data-work="').length-1,7);
   for(const [,id] of entryView({}).matchAll(/data-work="([^"]+)"/g))assert.ok(FINISHED_FILMS.some(film=>film.id===id&&film.featured),id);
   assert.doesNotMatch(entryView({}),/is-contest/,'the entry list is the reel films');
-  // 2쪽의 도는 장면도 남긴 작품만 가리키고, 저마다 누르면 본편이 열린다.
-  assert.deepEqual(WORKS.map(([id])=>id).sort(),FINISHED_FILMS.map(film=>film.id).sort());
-  for(const [id,,,,clip] of WORKS){assert.ok(FINISHED_FILMS.find(film=>film.id===id).full?.src,id);assert.match(clip,/^\.\/assets\/request\/(reel-wide|film-seoullo|film-dodam|film-kkenoni)\.mp4$/,id);}
+  // 3쪽의 도는 장면도 남긴 작품만 가리키고, 저마다 누르면 본편이 열린다(「시스루」는 1쪽 뮤직비디오 칸).
+  assert.deepEqual(WORKS.map(([id])=>id).sort(),FINISHED_FILMS.filter(film=>film.id!=='opalin-seethrough').map(film=>film.id).sort());
+  for(const [id,,,,clip] of WORKS){assert.ok(FINISHED_FILMS.find(film=>film.id===id).full?.src,id);assert.match(clip,/^\.\/assets\/request\/(film-jamkkan|film-noctin-debut|film-rivet-debut|film-seoullo)\.mp4$/,id);}
 });
 test('changed places are marked only when one stretch clearly stands out; otherwise nothing is claimed',()=>{
   const quiet=Array(15).fill(3);
@@ -328,7 +334,8 @@ test('on narrow screens the ratio label sits inside the frame, and the end page 
 test('the first page has one h1 and the end page keeps the approved three lines, short enough for the narrowest phone',()=>{
   const html=entryView({}),css=read('film.css');
   // 2026-12-04 하늘 한 벌: 1쪽 제목은 하늘 입구의 한 줄(문서의 h1 하나), 승인 원고의 세 줄 제목은 끝 쪽에 그대로다.
-  assert.deepEqual(html.match(/<h1\b[\s\S]*?<\/h1>/g),['<h1 class="sx-door-title" data-door-title>사진 한 장 보내면 광고가 돼요</h1>']);
+  // 12-15 흰 룩북: 앞 줄은 가늘게, 뒤 줄은 굵게 서도록 두 조각으로 둔다.
+  assert.deepEqual(html.match(/<h1\b[\s\S]*?<\/h1>/g),['<h1 class="sx-door-title" data-door-title><span>사진 한 장 보내면</span> <b>광고가 돼요</b></h1>']);
   assert.match(html,/<div class="sx-end"><p class="sx-display">(<span class="sx-ln"><span>[^<]+<\/span><\/span>){3}<\/p>/,'the approved three-line title stays on the end page');
   // 폭 320 화면의 글 자리는 280px이다. 제목 첫 줄은 36px에서 288px이었으니 32px이면 들어간다(Fable 11-10 P2).
   assert.match(css,/  \.sx-home \.sx-display\{font-size:32px;line-height:1\.22\}/);assert.match(css,/  \.sx-door-title\{font-size:32px;line-height:1\.22\}/);
