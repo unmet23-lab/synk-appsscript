@@ -225,8 +225,10 @@ test('real Windows restic: backup, changed files, new-PC recovery, failure prese
     assert.equal(other.config.lastSelectedRestore.files, 1);
     assert.equal(digest(await fs.readFile((await files(other.config.lastSelectedRestore.path)).find(f => path.basename(f) === 'binary.dat'))), digest(content['binary.dat']));
   });
-  await t.test('failed restore immediately revokes health and prevents retention', async () => {
+  await t.test('failed restore immediately revokes health and prevents retention', async subtest => {
     const run = engine.run;
+    // A failed assertion must not leave the simulated corruption in subsequent restores.
+    subtest.after(() => { engine.run = run; });
     for (const failed of ['ls', 'dump']) {
       await engine.checkRepository();
       engine.run = async function(args, options) { if (args[0] === failed) throw new Error('simulated corrupted repository data'); return run.call(this,args,options); };
@@ -246,18 +248,27 @@ test('real Windows restic: backup, changed files, new-PC recovery, failure prese
     await assert.rejects(engine.restoreLatest({ parent: restore }), /복구 목록 형식/);
     assert.equal(engine.config.health.status, 'attention'); await assert.rejects(engine.retain(), /정리할 수 없습니다/);
     assert.deepEqual(await fs.readdir(restore), before);
-    engine.run = run;
   });
   await t.test('multiple source folders and hardlinks recover as independent readable files without an archive', async () => {
     const second = path.join(root, '두 번째 작업'); await fs.mkdir(second);
     await fs.writeFile(path.join(second, 'original.dat'), crypto.randomBytes(65536));
     await fs.link(path.join(second, 'original.dat'), path.join(second, 'hardlink.dat'));
+    // NTFS file IDs above Number.MAX_SAFE_INTEGER can round to the same Number.
+    const identity = file => fs.stat(file, { bigint: true });
+    const source = path.join(second, 'original.dat');
+    assert.equal((await identity(source)).ino, (await identity(path.join(second, 'hardlink.dat'))).ino);
+    const expected = digest(await fs.readFile(source));
     engine.config.sources = [...engine.config.sources, second];
     await engine.backupNow(); await engine.restoreLatest({ parent: restore });
     const mapping = JSON.parse(await fs.readFile(path.join(engine.config.lastRestore.path, '복구경로.json'), 'utf8'));
     const folder = path.join(engine.config.lastRestore.path, mapping.find(m => m.original === second).restoredFolder);
-    assert.equal(digest(await fs.readFile(path.join(folder, 'original.dat'))), digest(await fs.readFile(path.join(folder, 'hardlink.dat'))));
-    assert.notEqual((await fs.stat(path.join(folder, 'original.dat'))).ino, (await fs.stat(path.join(folder, 'hardlink.dat'))).ino);
+    const original = path.join(folder, 'original.dat'), restoredLink = path.join(folder, 'hardlink.dat');
+    assert.equal(digest(await fs.readFile(original)), expected);
+    assert.equal(digest(await fs.readFile(restoredLink)), expected);
+    const [a, b] = await Promise.all([identity(original), identity(restoredLink)]);
+    assert.notEqual(a.ino, b.ino);
+    assert.equal(a.nlink, 1n);
+    assert.equal(b.nlink, 1n);
     assert.ok(!(await files(engine.config.lastRestore.path)).some(p => /\.(zip|tar)$/.test(p)));
   });
   await t.test('a failing streaming consumer settles the child and allows a subsequent repository check', async () => {
