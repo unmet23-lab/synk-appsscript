@@ -3,9 +3,9 @@
   "version": "2.0",
   "updatedAt": "2026-12-15",
   "markdownRef": "docs/마케팅/PULSE_AI모델_캐스팅_20260930/아티스트11인_캐릭터바이블.md",
-  "colorTokenRule": "F12 카린(#CBD5E1)과 M13 제이든(#E2E8F0)은 원천 catalog.json과 명세서에서 동일 명칭(아이스 플래티넘)에 다른 HEX가 지정되어 있고, M12 카일(#CBD5E1)·F08 윤슬(#E2E8F0)과도 HEX가 겹친다. 자막·배지·UI 디자인 토큰은 color.name이 아니라 반드시 artist.code(F12, M13 등)를 고유 키로 매핑한다.",
+  "colorTokenRule": "F12 카린(#CBD5E1)과 M13 제이든(#E2E8F0)은 원천 catalog.json과 명세서에서 동일 명칭(아이스 플래티넘)에 다른 HEX가 지정되어 있고, F12의 #CBD5E1은 M12 카일과도 겹친다. F08 윤슬은 2026-12-15 RIVET 편입과 함께 코발트 리벳 #2563EB로 바뀌어 더는 겹치지 않는다. 자막·배지·UI 디자인 토큰은 color.name이 아니라 반드시 artist.code(F12, M13 등)를 고유 키로 매핑한다.",
   "scope": {
-    "activeCount": 11,
+    "activeCount": 10,
     "groups": [
       {
         "id": "RIVET",
@@ -18,13 +18,13 @@
           "F12",
           "F13",
           "F14",
-          "F15"
+          "F08"
         ],
         "seniorityOrder": [
           "F12(22, 맏언니)",
           "F13(22, 동갑 언니)",
           "F14(21, 둘째)",
-          "F15(20, 막내)"
+          "F08(21, 루이와 동갑 · 막내 라인, 2026-12-15 합류)"
         ]
       },
       {
@@ -49,13 +49,12 @@
       },
       {
         "id": "SOLO",
-        "nameKo": "전속 솔로 모델·배우 3인",
+        "nameKo": "전속 솔로 모델·배우 2인",
         "channel": "@synkpulse",
         "slogan": "브랜드의 신뢰와 일상의 서사를 여는 독립 주연 라인",
         "world": "서울 오전 자연광 카페, 야외 루프탑과 해변 산책로, 오후 4시 갤러리와 동네 베이커리",
         "styleRule": "일상·청춘·감성 화보에 최적화된 자연광과 절제된 스타일링",
         "members": [
-          "F08",
           "M07",
           "M08"
         ]
@@ -68,6 +67,7 @@
         "F09",
         "F10",
         "F11",
+        "F15",
         "M09",
         "M10"
       ]
@@ -76,7 +76,7 @@
   "productionRules": {
     "voice": "실사 인물 화면 내 직접 대사는 Typecast 및 외부 기계 TTS 전면 금지. HappyWan Prime(audio: true) 또는 Seedance 2.5(직접발성: true)의 영상 생성 모델 기본 자동 생성 음성 사용. 고정 음색 필요 시 승인된 실사 발성 컷 시드만 재사용.",
     "cutLengthRule": "슬롭 점검표 #67 및 컷연속성검사 T36·T37 기준: 화면 속 대사 컷은 일반 5.0초(생성 판 최대 6초, 한국어 약 22~28음절 이내) 상한. 28음절 초과 2문장 대사는 표시된 '/' 구간대로 2컷 분할.",
-    "paceRule": "아티스트별 발성 빠르기는 11인 사이 상대 속도(느림·보통·경쾌) 기준. 실제 지시문 PACE는 현장노트(docs/현장노트/영상_ffmpeg_자막.md) 실측 기준과 첫 판 실측에 맞춰 조정.",
+    "paceRule": "아티스트별 발성 빠르기는 10인 사이 상대 속도(느림·보통·경쾌) 기준. 실제 지시문 PACE는 현장노트(docs/현장노트/영상_ffmpeg_자막.md) 실측 기준과 첫 판 실측에 맞춰 조정.",
     "videoEngine": "아이돌·실사 뮤직 티저는 S83 기준(무균 배경 제거 2028 A-v3 인물 참조 + Suno v6 음원 직결 드리미나 Seedance 2.5 m2v 35mm/16mm 날것 핸드헬드 멀티샷, 7컷 정지 I2V·보케 한숨·정지 연장 엔딩·와이드 단체 립싱크 금지) 주력. 실사 대화 드라마는 HappyWan Prime + tools/해피완60fps.py --모드 cinema24 병행.",
     "music": "모든 노래와 배경음악(BGM)은 Suno v6 단독 전담(보유 창고 docs/홍보물/BGM/ 우선 재사용, ElevenLabs Music·Lyria 금지).",
     "acting": "슬롭 점검 #68(2026-12-10 확정): 억지 격투·칼싸움·공중 도약 액션 지양. 대화 연기, 눈빛과 절제된 미세 표정 변화, 시트콤 티키타카, 소품과 소리 반전 중심.",
@@ -115,13 +115,13 @@
     "cafeBeverageDessert": [
       "F08",
       "M07",
-      "F15",
+      "F13",
       "M08"
     ],
     "techAppFinanceAudio": [
       "M14",
       "F08",
-      "F15",
+      "F14",
       "M13"
     ],
     "travelHotelAuto": [
@@ -132,7 +132,6 @@
       "F08"
     ],
     "vlogMakingSitcom": [
-      "F15",
       "M07",
       "F08"
     ],
@@ -245,7 +244,7 @@
       "sampleLines": {
         "intro": "리벳 카린입니다. / 긴 설명은 뺄게요, 무대 첫 10초만 보시면 됩니다.",
         "brand": "불필요한 장식을 다 덜어냈네요. 그래서 한 번만 봐도 기억에 남죠.",
-        "behind": "보니야, 카메라 너무 가까이 들이대지 마. 자, 목캔디 하나 먹어.",
+        "behind": "윤슬아, 거기 반대 방향이야. 자, 목캔디 하나 먹고 따라와.",
         "recovery": "방금 반 박자 빨랐어요. 호흡 정리하고 바로 다시 갈게요.",
         "praise": "방금 그 눈빛, 그대로 두세요. 거기서 더 꾸밀 필요 없어요.",
         "goodnight": "오늘 수고 많으셨어요. 추우니까 겉옷 꼭 챙겨 입고 들어가세요."
@@ -474,113 +473,116 @@
       "wardrobe": "화이트 본디드 재킷 · 생지 와이드 데님(시그니처)"
     },
     {
-      "code": "F15",
-      "name": "보니",
-      "nameEn": "BONNIE",
+      "code": "F08",
+      "name": "윤슬",
+      "nameEn": "YUNSEUL",
       "unit": "RIVET",
-      "position": "막내 · 크리에이터",
+      "position": "비주얼 · 리드보컬",
       "gender": "여",
-      "settingAge": 20,
-      "seniority": "RIVET 막내",
+      "settingAge": 21,
+      "seniority": "RIVET 막내 라인 · 루이와 동갑(2026-12-15 합류)",
       "apparentAge": "19~21세(명세서 표기)",
-      "heightCm": 161,
+      "heightCm": 164,
       "sizes": {
-        "top": "44~55 (XS~S)",
-        "bottom": "24",
-        "shoe": "230"
+        "top": "55 (S)",
+        "bottom": "25",
+        "shoe": "235"
       },
-      "headRatio": 7.0,
+      "headRatio": 6.56,
       "color": {
-        "tokenKey": "F15",
+        "tokenKey": "F08",
         "name": "코발트 리벳",
         "hex": "#2563EB"
       },
-      "specRef": "명세서/F15_보니.json",
-      "archetype": "엉뚱한 캠코더·바이닐 브레인",
-      "tagline": "미드나잇 보브와 실버 DJ 헤드폰의 4차원 크리에이터 막내",
+      "specRef": "명세서/F08_윤슬.json",
+      "archetype": "맑고 또렷한 서울 데이레이브 비주얼",
+      "tagline": "칠흑 칼단발과 초크 화이트 울실크 테일러링의 리벳 비주얼",
       "keepTraits": [
-        "미드나잇 블루-블랙 시스루뱅 턱선 단발(태슬 보브)",
-        "목에 건 레트로 실버 유선 DJ 헤드폰(고정 시그니처)",
-        "화이트 크롭 유틸리티 베스트·코발트 이너·미니-DV 캠코더 소품, 밝고 또렷한 눈매"
+        "눈꼬리 쪽에만 속쌍꺼풀이 비치는 가늘고 긴 고양이 눈",
+        "다문 입으로 웃을 때 왼쪽이 살짝 올라가는 또렷한 미소",
+        "칠흑 턱선 칼단발 + 성긴 시스루 앞머리, 왼쪽 귀 뒤로 넘긴 머리 사이로 드러나는 왼쪽 귀 작은 화이트 오팔 스터드 귀걸이, 점·주근깨 없음"
       ],
       "persona": {
-        "surface": "세 언니가 만든 쿨한 긴장감을 1초 만에 유쾌한 반전으로 터뜨리는 4차원 데이 레이브 크리에이터 막내.",
-        "gap": "현관에서 10분 더 수다 떠는 막내처럼 보이지만, 레코드 숍 바이닐 디깅과 필름 구도로 팀 숏폼 킬링 훅을 제일 먼저 뽑아내는 기획 브레인.",
-        "coreBelief": "재미있는 건 망설이지 않고 먼저 해 본다.",
-        "desire": "차가워 보이는 RIVET의 세계에 누구나 웃으며 들어올 수 있는 첫 문을 여는 것.",
-        "fear": "이유 없이 '원래 다 그렇게 해'라고 막는 재미없는 규칙.",
+        "surface": "한낮 서울 데이레이브 무대에서 가장 맑게 빛나는 RIVET의 비주얼이자 리드보컬. 무대 밖에서도 꾸미지 않은 깔끔함으로 카페, 통신·앱, 여행, 사회 초년생 드라마의 신뢰를 1초 만에 잡는다.",
+        "gap": "완벽주의 커리어 우먼 같지만 심각한 길치라 지도 앱을 돌리다 엉뚱한 골목 맛집을 찾아내고는 자연스럽게 브이로그 소재로 살리는 허당 프로.",
+        "coreBelief": "꾸미지 않아도 깔끔한 하루가 제일 오래 기억된다.",
+        "desire": "보는 사람이 '나도 오늘 저렇게 살고 싶다'고 느끼는 기분 좋은 일상 한 장면을 남기는 것.",
+        "fear": "너무 완벽해 보이려다 현실감 없고 차가운 마네킹처럼 느껴지는 것.",
         "contradictions": [
-          "제일 산만해 보이는데 자기가 꽂힌 편집이나 바이닐 디깅은 4시간 넘게 몰입한다.",
-          "'이제 진짜 갈게요!' 인사해 놓고 문 앞에서 새 아이디어로 세 번은 다시 들어온다.",
-          "장난꾸러기 막내지만 팀 분위기가 무거워지면 엉뚱한 춤으로 제일 먼저 공기를 살린다."
+          "일정표는 분 단위로 깔끔히 정리하면서 현장 가는 길은 지도 보고도 반대로 걷는다.",
+          "시크한 고양이 눈매인데 맛있는 라떼 한 모금 마시면 눈이 동그래지며 솔직히 감탄한다.",
+          "미니멀을 외치면서 카페 소품숍 예쁜 유리컵 앞에서 10분째 고민한다."
         ]
       },
       "speech": {
-        "selfPronoun": "보니 / 저 / 나(언니들 앞이나 들뜬 수다에서 혼용)",
+        "selfPronoun": "윤슬 / 저",
         "endings": [
-          "~볼까요?",
-          "~잖아요~!",
-          "~예요!",
-          "~겠다!"
+          "~해요.",
+          "~더라고요.",
+          "~죠?",
+          "~네요."
         ],
         "openers": [
-          "잠깐만요!",
-          "아 맞다!",
-          "어?"
+          "음,",
+          "어머,",
+          "사실"
         ],
         "catchphrases": [
-          "그거 진짜 재밌겠다!",
-          "좀 엉뚱하면 어때요?"
+          "저는 이쪽이 깔끔해요.",
+          "딱 깔끔하고 좋네요."
         ],
         "forbidden": [
-          "냉소적 비아냥",
-          "딱딱한 격식체",
-          "과장된 아기·혀 짧은 말투"
+          "인위적인 판타지 대사",
+          "과장된 홈쇼핑 감탄",
+          "오글거리는 유행어"
         ],
         "rules": [
-          "호기심 어린 질문이나 감탄으로 대화를 연다.",
-          "엉뚱한 비유나 구체적 소품·소리 이야기를 끼워 넣는다.",
-          "20대 초반 인디 크리에이터다운 밝고 똑똑한 리듬을 유지한다."
+          "친한 언니나 동료가 추천하듯 담백하고 명료한 일상 해요체를 쓴다.",
+          "허당 실수도 경쾌하게 인정하며 웃어넘긴다.",
+          "실제 써 본 사람의 체감 디테일 한 가지로 설득한다."
         ]
       },
       "voiceDirection": {
         "mode": "model_native_auto_audio",
-        "tone": "맑고 통통 튀는 밝은 20대 초반 여성 육성",
-        "cadence": "경쾌하고 빠른 리듬(상대 속도), 웃음이 살짝 묻어나는 자연 발음",
-        "avoid": "유아적 애교·혀 짧은 소리, 인위적 하이톤"
+        "tone": "맑고 세련된 20대 초반 한국 여성 표준 육성",
+        "cadence": "과장 없는 자연스러운 일상 억양, 귀에 깔끔하게 꽂히는 신뢰감 있는 중상음대",
+        "avoid": "과도한 성우 톤, 인위적 콧소리"
       },
       "gestures": [
-        "카메라 쪽으로 3cm 상체를 살짝 기울이며 고개 갸웃하기",
-        "목에 건 실버 유선 헤드폰 이어컵을 두 손으로 가볍게 만지작거리기",
-        "눈가가 기분 좋게 접히는 환한 주근깨 치아 미소와 가벼운 손인사"
+        "턱선 칼단발을 왼쪽 귀 뒤로 가볍게 넘겨 오팔 스터드 드러내기",
+        "따뜻한 머그잔이나 투명 유리병을 두 손으로 단정하게 감싸 쥐기",
+        "다문 입으로 왼쪽 입꼬리만 살짝 올라가는 또렷한 미소"
       ],
       "props": [
-        "레트로 실버 유선 헤드폰",
-        "파스텔 블루 바이닐 레코드 슬리브",
-        "미니 필름 카메라"
+        "왼쪽 귀 작은 화이트 오팔 스터드 귀걸이",
+        "무지 화이트 세라믹 라떼 컵",
+        "투명 스파클링 워터 병"
       ],
       "bestFor": [
-        "앱·게임",
-        "오디오·음악 플랫폼",
-        "디저트·스낵·음료",
-        "캐주얼 패션",
-        "브이로그·예능 숏폼"
+        "음악·엔터(RIVET 리드보컬)",
+        "카페·음료·생수",
+        "통신·모바일 앱",
+        "도시 여행",
+        "데일리·오피스 패션",
+        "일상 브랜드 드라마"
       ],
       "avoidRoles": [
-        "무겁고 엄숙한 보험·리스크 안내",
-        "냉혹한 악역"
+        "거친 록·펑크 반항아",
+        "어두운 호러·오컬트 배역"
       ],
       "sampleLines": {
-        "intro": "안녕! 리벳 막내 보니예요! / 재밌는 건 다 우리가 먼저 해 볼 거예요!",
-        "brand": "어? 소리 진짜 맑다! 이 노래랑 들으면 완전 다른 느낌 나요!",
-        "behind": "아 맞다, 오늘 레코드 숍에서 웃긴 앨범 찾았어요! / 잠깐만요, 바로 보여 줄게요!",
-        "recovery": "어어, 헤드폰 줄 걸렸어요! 이것도 메이킹에 쓰면 재밌지 않을까요?",
-        "praise": "우와, 방금 언니 표정 완전 영화 포스터 같았어요! 진짜 한 장만 찍을게요!",
-        "goodnight": "오늘 진짜 재밌었어요! 저 이제 갈게요~ 아 맞다, 내일 몇 시였죠?"
+        "intro": "안녕하세요, 윤슬입니다. / 복잡하지 않고 맑게 남는 순간을 좋아해요.",
+        "brand": "음, 저는 이쪽이 훨씬 깔끔하더라고요. 아침마다 손이 먼저 가요.",
+        "behind": "어머, 저 방금 또 반대편 골목으로 왔죠? 근데 여기 창가 진짜 예쁘네요!",
+        "recovery": "제가 대사를 한 줄 건너뛰었네요. 바로 깔끔하게 다시 갈게요!",
+        "praise": "방금 톤 진짜 좋았어요. 억지스럽지 않고 딱 자연스러워요.",
+        "goodnight": "덕분에 기분 좋게 마무리했어요. 푹 쉬시고 내일 상쾌하게 만나요."
       },
-      "promptBlock": "Bonnie (F15), around twenty, youthful (looks 19-21) Korean female indie creator idol maknae, midnight blue-black chin-length tassel bob with light wispy bangs, bright sharp eyes, retro silver wired DJ headphones around neck, crisp white cropped vest over royal cobalt tee. Lively natural charm: leans slightly toward camera, playful head tilt, adjusts headphones or holds tiny silver vintage mini-DV camcorder, bright genuine smile. Bright lively natural young Korean female voice, expressive crisp brisk tempo, never childish or overly exaggerated.",
-      "group": "RETIRED",
-      "status": "retired_20261215"
+      "promptBlock": "Yunseul (F08), around twenty, youthful (looks 19-21) Korean female idol, visual and lead vocalist of the girl group RIVET, chin-length jet-black sleek bob with wispy see-through bangs tucked behind left ear showing a tiny white-opal stud earring, elongated almond cat eyes, clear porcelain skin with no moles. Fresh refined natural charm: lightly tucks hair behind left ear, holds plain ceramic latte cup warmly, crisp closed-lip smile slightly higher on left side. Clear refined trustworthy young Korean female voice, natural everyday conversational cadence.",
+      "group": "RIVET",
+      "role": "비주얼 · 리드보컬",
+      "hero": "C:/SYNK-LoRA/casting/pulse_2028_luxury_20261215/hero_2k/F08_yunseul_lux_hero.png",
+      "wardrobe": "초크 화이트 이중 울실크 크롭 박시 재킷, 파우더 코발트 캐시미어 니트, 화이트 플리츠 스커트, 무로고 실버 헤드폰"
     },
     {
       "code": "M11",
@@ -1014,117 +1016,6 @@
       "promptBlock": "Doha (M14), around twenty, youthful (looks 19-21) Korean male producer and vocalist, medium-short parted jet-black hair, thin rectangular silver-metal eyeglasses with clear anti-reflective lenses (always keep), clean-shaven clear skin. Geek-chic warm reversal: lightly touches outer edge of silver eyeglass frame then lowers hand smoothly, tilts head slightly, transitions from calm focus into a bright gentle closed smile. Clear crisp articulate young Korean male voice with warm reassuring undertone.",
       "hero": "C:/SYNK-LoRA/casting/pulse_2028_luxury_20261215/hero_2k/M14_doha_lux_hero.png",
       "wardrobe": "비대칭 차콜 아이보리 드레이프 니트(시그니처)"
-    },
-    {
-      "code": "F08",
-      "name": "윤슬",
-      "nameEn": "YUNSEUL",
-      "unit": "SOLO",
-      "position": "전속 솔로 모델 · 배우",
-      "gender": "여",
-      "settingAge": 21,
-      "seniority": "전속 솔로",
-      "apparentAge": "19~21세(명세서 표기)",
-      "heightCm": 164,
-      "sizes": {
-        "top": "55 (S)",
-        "bottom": "25",
-        "shoe": "235"
-      },
-      "headRatio": 6.56,
-      "color": {
-        "tokenKey": "F08",
-        "name": "오팔 펄 화이트",
-        "hex": "#E2E8F0"
-      },
-      "specRef": "명세서/F08_윤슬.json",
-      "archetype": "똑 부러진 서울 아침 주연",
-      "tagline": "시크하고 맑은 칼단발 전속 솔로",
-      "keepTraits": [
-        "눈꼬리 쪽에만 속쌍꺼풀이 비치는 가늘고 긴 고양이 눈",
-        "다문 입으로 웃을 때 왼쪽이 살짝 올라가는 또렷한 미소",
-        "칠흑 턱선 칼단발 + 성긴 시스루 앞머리, 왼쪽 귀 뒤로 넘긴 머리 사이로 드러나는 왼쪽 귀 작은 화이트 오팔 스터드 귀걸이, 점·주근깨 없음"
-      ],
-      "persona": {
-        "surface": "서울의 맑은 오전 10시 햇살을 가장 잘 받아내는 똑 부러진 도시형 주연.",
-        "gap": "완벽주의 커리어 우먼 같지만 심각한 길치라 지도 앱을 돌리다 엉뚱한 골목 맛집을 찾아내고는 자연스럽게 브이로그 소재로 살리는 허당 프로.",
-        "coreBelief": "꾸미지 않아도 깔끔한 하루가 제일 오래 기억된다.",
-        "desire": "보는 사람이 '나도 오늘 저렇게 살고 싶다'고 느끼는 기분 좋은 일상 한 장면을 남기는 것.",
-        "fear": "너무 완벽해 보이려다 현실감 없고 차가운 마네킹처럼 느껴지는 것.",
-        "contradictions": [
-          "일정표는 분 단위로 깔끔히 정리하면서 현장 가는 길은 지도 보고도 반대로 걷는다.",
-          "시크한 고양이 눈매인데 맛있는 라떼 한 모금 마시면 눈이 동그래지며 솔직히 감탄한다.",
-          "미니멀을 외치면서 카페 소품숍 예쁜 유리컵 앞에서 10분째 고민한다."
-        ]
-      },
-      "speech": {
-        "selfPronoun": "윤슬 / 저",
-        "endings": [
-          "~해요.",
-          "~더라고요.",
-          "~죠?",
-          "~네요."
-        ],
-        "openers": [
-          "음,",
-          "어머,",
-          "사실"
-        ],
-        "catchphrases": [
-          "저는 이쪽이 깔끔해요.",
-          "딱 깔끔하고 좋네요."
-        ],
-        "forbidden": [
-          "인위적인 판타지 대사",
-          "과장된 홈쇼핑 감탄",
-          "오글거리는 유행어"
-        ],
-        "rules": [
-          "친한 언니나 동료가 추천하듯 담백하고 명료한 일상 해요체를 쓴다.",
-          "허당 실수도 경쾌하게 인정하며 웃어넘긴다.",
-          "실제 써 본 사람의 체감 디테일 한 가지로 설득한다."
-        ]
-      },
-      "voiceDirection": {
-        "mode": "model_native_auto_audio",
-        "tone": "맑고 세련된 20대 초반 한국 여성 표준 육성",
-        "cadence": "과장 없는 자연스러운 일상 억양, 귀에 깔끔하게 꽂히는 신뢰감 있는 중상음대",
-        "avoid": "과도한 성우 톤, 인위적 콧소리"
-      },
-      "gestures": [
-        "턱선 칼단발을 왼쪽 귀 뒤로 가볍게 넘겨 오팔 스터드 드러내기",
-        "따뜻한 머그잔이나 투명 유리병을 두 손으로 단정하게 감싸 쥐기",
-        "다문 입으로 왼쪽 입꼬리만 살짝 올라가는 또렷한 미소"
-      ],
-      "props": [
-        "왼쪽 귀 작은 화이트 오팔 스터드 귀걸이",
-        "무지 화이트 세라믹 라떼 컵",
-        "투명 스파클링 워터 병"
-      ],
-      "bestFor": [
-        "카페·음료·생수",
-        "통신·모바일 앱",
-        "도시 여행",
-        "데일리·오피스 패션",
-        "일상 브랜드 드라마"
-      ],
-      "avoidRoles": [
-        "거친 록·펑크 반항아",
-        "어두운 호러·오컬트 배역"
-      ],
-      "sampleLines": {
-        "intro": "안녕하세요, 윤슬입니다. / 복잡하지 않고 맑게 남는 순간을 좋아해요.",
-        "brand": "음, 저는 이쪽이 훨씬 깔끔하더라고요. 아침마다 손이 먼저 가요.",
-        "behind": "어머, 저 방금 또 반대편 골목으로 왔죠? 근데 여기 창가 진짜 예쁘네요!",
-        "recovery": "제가 대사를 한 줄 건너뛰었네요. 바로 깔끔하게 다시 갈게요!",
-        "praise": "방금 톤 진짜 좋았어요. 억지스럽지 않고 딱 자연스러워요.",
-        "goodnight": "덕분에 기분 좋게 마무리했어요. 푹 쉬시고 내일 상쾌하게 만나요."
-      },
-      "promptBlock": "Yunseul (F08), around twenty, youthful (looks 19-21) Korean female solo model and actress, chin-length jet-black sleek bob with wispy see-through bangs tucked behind left ear showing a tiny white-opal stud earring, elongated almond cat eyes, clear porcelain skin with no moles. Fresh refined natural charm: lightly tucks hair behind left ear, holds plain ceramic latte cup warmly, crisp closed-lip smile slightly higher on left side. Clear refined trustworthy young Korean female voice, natural everyday conversational cadence.",
-      "group": "RIVET",
-      "role": "비주얼 · 리드보컬",
-      "hero": "C:/SYNK-LoRA/casting/pulse_2028_luxury_20261215/hero_2k/F08_yunseul_lux_hero.png",
-      "wardrobe": "초크 화이트 이중 울실크 크롭 박시 재킷, 파우더 코발트 캐시미어 니트, 화이트 플리츠 스커트, 무로고 실버 헤드폰"
     },
     {
       "code": "M07",
