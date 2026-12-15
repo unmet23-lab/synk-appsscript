@@ -1040,7 +1040,18 @@ test('실행: 보존 워크트리를 누적하고 다음 정상 회차가 옛 �
     t = C.readState(f.stateDir).tasks['session-retro'];
     assert.deepEqual(t.preservedWorktrees, [a.preservedWorktree, b.preservedWorktree]);
     assert.equal(t.preservedWorktree, b.preservedWorktree);
-    assert.match(아침점검.클로드예약건강점검({ 상태파일: path.join(f.stateDir, 'state.json') }).join('\n'), /미정리 워크트리 2건/);
+    const notices = 아침점검.클로드예약건강점검({ 상태파일: path.join(f.stateDir, 'state.json') });
+    assert.deepEqual(notices.filter(s => s.includes('남은 작업')).sort(), [
+      '클로드 예약 session-retro에 남은 작업이 있습니다. 미완성 파일 0개, 미반영 커밋 1개',
+      '클로드 예약 session-retro에 남은 작업이 있습니다. 미완성 파일 1개, 미반영 커밋 0개',
+    ]);
+    assert.doesNotMatch(notices.join('\n'), /미정리 워크트리/, '상세 알림을 보낸 사본을 다시 세지 않는다');
+    // 상세 내역이 없는 이전 상태 파일에서도 보존 경로는 중복 없이 집계한다.
+    const legacy = path.join(f.stateDir, 'legacy.json');
+    fs.writeFileSync(legacy, JSON.stringify({ tasks: { 'session-retro': {
+      preservedWorktrees: t.preservedWorktrees, preservedWorktree: t.preservedWorktree,
+    } } }));
+    assert.match(아침점검.클로드예약건강점검({ 상태파일: legacy }).join('\n'), /미정리 워크트리 2건/);
     // 사람이 하나를 치우면 목록에서 빠진다
     git(f.mainRepo, 'worktree', 'remove', '--force', b.preservedWorktree);
     await f.run('session-retro');

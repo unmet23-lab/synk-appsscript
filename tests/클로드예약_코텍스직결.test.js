@@ -738,7 +738,7 @@ test('buildAdapterPrompt(GA10): comprehensionBrief가 비면 줄이 늘지 않�
       '- 이미 전용 회차 워크트리 W 안에서 origin/master 기준으로 시작했고 `node tools/예약사본.js 들기 --실행`을 마쳤다.',
       '`mcp__ccd_session_mgmt__archive_session`',
       '- Fable 하위 에이전트가 필요하면 바로 호출하되, 한도로 실패하면 Opus 5.5로 이어서 진행한다.',
-      '- 작업을 마치면 `node tools/바로올리기.js`로 커밋 · push하고 `node tools/예약사본.js 끝 --실행`까지 완료하라.',
+      '- 마감 45분 전까지 작업을 마치면 `node tools/바로올리기.js`로 커밋 · push하고 `node tools/예약사본.js 끝 --실행`까지 완료하라.',
       '- 아래 본문 가운데 세션 보관 · 앱 전용 도구를 부르라는 줄은 이 안내가 우선한다.',
     ]) assert.ok(head.includes(must), must);
     assert.ok(!head.includes('착수 전 이해도 검문'));
@@ -750,21 +750,24 @@ test('buildAdapterPrompt(GA10): comprehensionBrief가 비면 줄이 늘지 않�
   }
 });
 
-test('buildAdapterPrompt(12-14): deadlineIso가 있으면 마감 안내 두 줄이 머리말에 붙고, 없거나 잘못되면 바이트가 같다', () => {
+test('buildAdapterPrompt(12-14): deadlineIso가 있으면 마감과 기록, 인계 안내가 머리말에 붙고, 없거나 잘못되면 바이트가 같다', () => {
   const task = C.loadCatalog().tasks.find((x) => x.id === 'synk-daily-lab');
   const args = { task, skillText: '---\nname: x\n---\n\n# 본문\n할 일\n', worktreePath: 'W', nowIso: '2026-12-13T06:00:00.000Z' };
   const plain = C.buildAdapterPrompt(args);
   for (const v of [null, undefined, '', 'nope', 0]) assert.equal(C.buildAdapterPrompt({ ...args, deadlineIso: v }), plain, String(v));
   const iso = '2026-12-13T09:00:00.000Z';
   const lines = C.deadlineGuideLines(iso);
-  assert.equal(lines.length, 2);
+  assert.equal(lines.length, 3);
   assert.ok(lines[0].startsWith('- 이 회차는 12-13 18:00 KST(2026-12-13T09:00:00.000Z)에 강제로 끊긴다.'), lines[0]);
   assert.ok(lines[0].includes('마감 60분 전부터는 그런 일을 새로 시작하지 마라'));
-  assert.ok(lines[1].includes('마감 25분 전에는') && lines[1].includes('예약사본.js 끝 --실행') && lines[1].includes('「이어서 할 일」'));
+  assert.match(lines[1], /기획\.md에 결과 파일 경로, 확인한 게시 주소와 이어서 할 일.*주소를 확인하지 못하면 미확인/);
+  assert.match(lines[2], /마감 45분 전부터는 바로올리기 --실행을 새로 시작하지 마라/);
+  assert.match(lines[2], /마감 25분 전에는 작업을 멈추고 .*예약사본\.js 넘기기 --실행.*이번 회차 파일만.*git commit/);
+  assert.match(lines[2], /최종 확인을 통과하지 않은 편은 .*작업실등록: true.*커밋하지 마라/);
   const withDeadline = C.buildAdapterPrompt({ ...args, deadlineIso: iso });
   const head = withDeadline.slice(0, withDeadline.indexOf('\n---\n'));
   for (const line of lines) assert.ok(head.includes(line));
-  assert.equal(withDeadline.replace(lines.map((l) => `${l}\n`).join(''), ''), plain, '마감 두 줄 말고는 그대로');
+  assert.equal(withDeadline.replace(lines.map((l) => `${l}\n`).join(''), ''), plain, '마감 안내 말고는 그대로');
 });
 
 // ───────────────────────── 실행.js 통합 ─────────────────────────
