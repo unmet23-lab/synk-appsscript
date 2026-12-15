@@ -483,3 +483,136 @@ test('two retired channels share a former store: verified late payment on the se
   assert.equal((await f.client('order',accept)).data.phase,'hold');
   assert.equal((await f.client('check',{day:0})).status,403);
 });
+
+// No real credentials or provider traffic in this file.
+const auto={...environment,SOLIO_STARTER_REFUND_ENABLE:'TEST',SOLIO_STARTER_REFUND_DAYS:'7',
+  SOLIO_STARTER_REFUND_START_MS:'1700000000000',SOLIO_STARTER_REFUND_APPROVED:'FULL-490000-starter-v1'};
+async function automatic(t,overrides={}){
+  let status='PAID',f,requests=0,approvedAt,edit=()=>{},response='success';
+  const gateway=async(url,init)=>{
+    const u=new URL(url);
+    assert.equal(u.origin,'https://api.portone.io');
+    const id=u.pathname.split('/')[2];
+    if(init.method==='POST'){
+      requests++;
+      assert.equal(u.pathname,'/payments/'+id+'/cancel');
+      assert.equal(init.redirect,'error');
+      assert.deepEqual(JSON.parse(init.body),{storeId,amount:490000,currentCancellableAmount:490000,reason:'고객의 전액 취소 요청'});
+      if(response==='lost')throw Error('simulated timeout');
+      if(response==='failed')return Response.json({cancellation:{status:'FAILED'}});
+      if(response==='success')status='CANCELLED';
+      return Response.json({cancellation:{status:response==='success'?'SUCCEEDED':'REQUESTED'}});
+    }
+    if(!approvedAt)return Response.json({type:'PAYMENT_NOT_FOUND'},{status:404});
+    const out={id,status,storeId,orderName:'솔리오 AI 업무 환경 세팅',paidAt:approvedAt,
+      channel:{type:'TEST',key:channelKey},transactionId:'tx-'+id,currency:'KRW',method:{type:'PaymentMethodCard'},
+      amount:{total:490000,paid:490000,cancelled:status==='CANCELLED'?490000:status==='PARTIAL_CANCELLED'?5000:0,discount:0,taxFree:0}};
+    edit(out);return Response.json(out);
+  };
+  f=await fixture(t,{...auto,...overrides},gateway);
+  const {ticket}= (await f.client('order',accept)).data;
+  assert.equal((await f.ticket(ticket)).status,200);
+  approvedAt=new Date(f.gateway.stamp).toISOString();
+  const {orderRef}=(await f.client('state')).data;
+  return {f,request:()=>f.client('refund',{confirm:true,orderRef}),count:()=>requests,
+    edit:value=>{edit=value},status:v=>{status=v},reply:v=>{response=v}};
+}
+test('one claim, one cancellation POST, no client amount and verified full cancellation',async t=>{
+  const c=await automatic(t);
+  const responses=await Promise.all([c.request(),c.request()]);
+  assert.equal(c.count(),1);
+  assert.equal(responses[0].data.refundReceipt,responses[1].data.refundReceipt);
+  assert.equal(responses[0].data.refundStatus,'confirmed');
+  assert.equal(responses[1].data.phase,'cancelled');
+  assert.equal((await c.f.client('check',{day:0})).status,403);
+});
+test('lost response and restart never cause a second reversal; partial does not confirm',async t=>{
+  const c=await automatic(t);
+  c.reply('lost');assert.equal((await c.request()).data.refundStatus,'processing');
+  await c.f.start(auto);
+  assert.equal((await c.request()).data.refundStatus,'processing');
+  c.status('PARTIAL_CANCELLED');const s=(await c.f.client('state')).data;
+  assert.equal(s.refundStatus,'partial');assert.equal(s.canReorder,false);
+  c.status('CANCELLED');assert.equal((await c.f.client('state')).data.refundStatus,'confirmed');
+  assert.equal(c.count(),1);
+});
+test('non-card, partial history, mismatch and discounts cannot auto-cancel',async t=>{
+  for(const alter of [x=>{x.method.type='PaymentMethodVirtualAccount'},x=>{x.cancellations=[{status:'REQUESTED'}]},x=>{x.amount.discount=100}]){
+    const c=await automatic(t);c.edit(alter);assert.equal((await c.request()).data.refundStatus,'received');assert.equal(c.count(),0);
+  }
+  const m=await automatic(t);m.edit(p=>p.transactionId='not-the-receipt');
+  assert.equal((await m.request()).status,409);assert.equal(m.count(),0);
+});
+test('no retrospective switch, policy change, wrong mode, out-of-window or grandfathered order',async t=>{
+  for(const cfg of [{SOLIO_STARTER_REFUND_ENABLE:'LIVE'},{SOLIO_STARTER_REFUND_START_MS:'9999999999999'},{SOLIO_STARTER_REFUND_APPROVED:''}]){
+    const c=await automatic(t,cfg);await c.f.start(auto);
+    assert.equal((await c.request()).data.refundStatus,'received');assert.equal(c.count(),0);
+  }
+  const old=await automatic(t);old.f.gateway.stamp+=7*86400000;
+  assert.equal((await old.request()).data.refundStatus,'received');assert.equal(old.count(),0);
+  const off=await automatic(t);await off.f.start(environment);await off.request();await off.f.start(auto);
+  assert.equal((await off.request()).data.refundStatus,'received');assert.equal(off.count(),0);
+});
+test('gateway failure stays visible for review until direct lookup verifies full amount',async t=>{
+  const c=await automatic(t);c.reply('failed');
+  assert.equal((await c.request()).data.refundStatus,'review');
+  assert.equal((await c.request()).data.refundStatus,'review');assert.equal(c.count(),1);
+  c.status('CANCELLED');assert.equal((await c.f.client('state')).data.refundStatus,'confirmed');
+});
+test('reconciliation rotates ten due receipts, skips expired and foreign rows, stops between reads',async()=>{
+  const {makeReconciler}=await import('./solio-refunds.mjs');
+  const rows=Array.from({length:16},(_,id)=>({mode:'TEST',key:id,id,refund:{number:id,at:100,claimed:true}}));
+  rows[12].fullCancellation=true;rows[13].refund.claimed=false;rows[14].mode='LIVE';rows[15].refund.at=0;
+  const calls=[];
+  let stop=false,busy;
+  const reconcile=makeReconciler({store:{all:()=>rows},kind:'orders',mode:'TEST',serial:(_,fn)=>fn(),
+    now:()=>86400000,stopping:()=>stop,read:key=>rows[key],sync:async row=>{
+      calls.push(row.id);busy=reconcile();
+      if(row.id===1)throw Error('one unavailable');
+      if(row.id===11)stop=true;
+    }});
+  await reconcile();await busy;assert.equal(calls.length,10);
+  await reconcile();await reconcile();assert.deepEqual(calls,Array.from({length:12},(_,i)=>i));
+});
+test('cancellation failure records only a diagnostic category, not gateway data',async()=>{
+  const {requestFullCancellation}=await import('./solio-refunds.mjs');
+  for(const [status,reason] of [[401,'auth'],[403,'auth'],[409,'balance'],[503,'provider'],[200,'rejected']])
+    assert.equal(await requestFullCancellation({id:'fake'},{storeId:'test'},async()=>Response.json(
+      {cancellation:{status:'FAILED'},detail:'sensitive'},{status})),reason);
+});
+test('signed cancellation update after a partial refund reconciles without an app visit',async t=>{
+  const c=await automatic(t);c.reply('lost');
+  await c.request();
+  const row=()=>c.f.store().all('solioStarterOrders')[0];
+  const id=row().id;
+  c.status('PARTIAL_CANCELLED');
+  assert.equal((await c.f.hook(id,'Transaction.PartialCancelled')).status,200);
+  assert.equal(row().phase,'cancelled');assert.equal(row().fullCancellation,false);
+  c.status('CANCELLED');
+  assert.equal((await c.f.hook(id,'Transaction.Cancelled')).status,200);
+  assert.equal(row().fullCancellation,true);assert.equal(c.count(),1);
+  await c.f.start({...auto,SOLIO_STARTER_SELL:'0'});
+  const {orderRef}= (await c.f.client('state')).data;
+  assert.equal((await c.f.client('reorder',{orderRef,...accept})).status,403);
+});
+test('previously accepted policy does not authorize a changed cancellation window',async t=>{
+  const c=await automatic(t);
+  assert(c.f.store().all('solioStarterOrders')[0].refundPolicy);
+  await c.f.start({...auto,SOLIO_STARTER_REFUND_DAYS:'6'});
+  assert.equal((await c.request()).data.refundStatus,'received');assert.equal(c.count(),0);
+});
+test('an inconclusive full-cancel webhook retries across channel rotation with sales closed',async t=>{
+  const c=await automatic(t);c.reply('lost');await c.request();
+  const row=()=>c.f.store().all('solioStarterOrders')[0];
+  const id=row().id;
+  c.status('PARTIAL_CANCELLED');
+  assert.equal((await c.f.hook(id,'Transaction.PartialCancelled')).status,200);
+  const previous=Object.fromEntries(Object.entries(environment).map(([k,v])=>[k.replace('STARTER_','STARTER_PREVIOUS_'),v]));
+  await c.f.start({...auto,...previous,SOLIO_STARTER_CHANNEL_KEY:'channel-key-'+randomUUID(),SOLIO_STARTER_SELL:'0'});
+  assert.equal((await c.f.hook(id,'Transaction.Cancelled')).status,503);
+  assert.equal(row().fullCancellation,false);
+  c.status('CANCELLED');
+  assert.equal((await c.f.hook(id,'Transaction.Cancelled')).status,200);
+  assert.equal(row().fullCancellation,true);assert.equal(c.count(),1);
+  assert.equal((await c.f.client('state')).data.canReorder,false);
+});

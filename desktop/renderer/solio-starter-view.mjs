@@ -1,4 +1,5 @@
 import { createOpportunity } from './solio-opportunity-view.mjs';
+import { createCare } from './solio-care-view.mjs';
 
 const COPY = {
   product: '솔리오 AI 업무 환경 세팅은 한 번 490,000원이며 월 결제가 없습니다. 로그인한 사업 정보 화면에서 바로 신청할 수 있습니다.',
@@ -21,9 +22,9 @@ const COPY = {
   flow_preview: '구매한 뒤에는 내 사업 조건과 원가를 설정하고 첫 업무 한 건을 저장해 다음 날 그대로 이어 쓸 수 있습니다. 아래 기존 사업 정보 편집기에서 언제든 다시 설정할 수 있으며 이미 저장한 업무 목록은 그대로 남습니다.',
   setup_intro: '결제 확인이 끝났습니다. 내 사업 조건과 원가를 먼저 설정해 주세요. 기존 사업 정보 편집기에서 언제든 고칠 수 있습니다.',
   reuse_flow: '첫 업무 한 건을 저장해 보세요. 다음 날 앱을 열면 저장한 업무를 그대로 이어 쓸 수 있습니다. 사업 정보를 다시 설정해도 이미 저장한 업무 목록은 그대로 남습니다.',
-  refund_ask: '환불 신청을 접수할까요. 신청이 접수되어도 바로 승인되거나 돈이 들어오지 않습니다. 담당자가 결제 내역을 따로 확인한 뒤 처리하며 진행 상태는 이 화면에서 확인할 수 있습니다.',
-  refund_consent: '환불 신청이 바로 승인되거나 즉시 입금되지 않으며 담당자가 결제 내역을 따로 확인한 뒤 처리한다는 안내에 동의합니다.',
-  hold_detail: '부분취소나 확인이 필요한 내역이 있어 처리를 보류했습니다. 담당자가 결제 기록을 확인한 뒤 상태를 반영하므로 재조회로 확인해 주세요.',
+  refund_ask: '환불 신청을 접수할까요. 접수는 취소 처리, 결제사 확인, 카드 반영 단계와 구분되며 즉시 입금이 보장되지 않습니다. 자동 취소 지원이 열린 상태의 허용 거래는 전액 취소를 자동 요청하며 자동 취소가 닫혀 있거나 확인이 필요한 건은 검토 후 처리합니다. 진행 상태는 이 화면에서 확인할 수 있습니다.',
+  refund_consent: '환불 신청이 접수되어도 취소 처리, 결제사 확인, 카드 반영을 거치므로 즉시 입금이 보장되지 않으며 허용되는 전액 취소 자동 요청 외에는 확인 후 처리된다는 안내에 동의합니다.',
+  hold_detail: '전액 취소 자동 요청 대상이 아닌 부분취소나 확인이 필요한 내역이 있어 처리를 보류했습니다. 결제 기록 확인 후 처리 상태를 반영하므로 재조회로 확인해 주세요.',
   reorder_guide: '이미 취소된 결제입니다. 전액 취소가 확실히 확인된 건만 다시 주문할 수 있습니다. 이전 결제창은 쓸 수 없으며 새 약관과 안내에 따로 동의해야 새 주문을 엽니다.',
   reorder_consent: '이전 주문과 별도로 최신 제공 범위와 이용, 취소, 환불 안내를 모두 확인했으며 새 주문 결제에 동의합니다.',
   reorder_blocked: '부분취소이거나 전액 취소가 확인되지 않은 내역, 판매 중지 상태에서는 재결제를 진행할 수 없습니다. 최신 상태 확인이 필요하면 재조회를 눌러 주세요.',
@@ -133,8 +134,14 @@ function parseOrderRef(raw) {
   return typeof raw === 'string' && ORDER_REF_RE.test(raw) ? raw : '';
 }
 
+const REFUND_STATUS_SET = new Set(['received', 'processing', 'review', 'partial', 'confirmed']);
+
 function parseRefundReceipt(raw) {
   return typeof raw === 'string' && RECEIPT_RE.test(raw) ? raw : '';
+}
+
+function parseRefundStatus(raw) {
+  return typeof raw === 'string' && REFUND_STATUS_SET.has(raw) ? raw : '';
 }
 
 function parseRequestedAt(raw) {
@@ -204,14 +211,56 @@ export function createStarter({ doc, api, get, reload } = {}) {
   let epoch = 0, reqSeq = 0, busyAction = '', polling = false, pollTimer = null, pollCount = 0, pollHalted = false;
   let fetched = false, syncingReload = false, retryPending = false, busySyncQueued = false, consent = false, termsVersion = '', termsNotice = '';
   let refundConsent = false, reorderConsent = false;
-  let paintedPhase = '', paintedTest = false, paintedReceipt = '', paintedRequestedAt = 0, oppMounted = false, painting = false;
+  let paintedPhase = '', paintedTest = false, paintedReceipt = '', paintedRequestedAt = 0, paintedRefundStatus = '', oppMounted = false, painting = false;
   let notes = {}, btns = {}, fbs = {}, inputs = {};
 
+  const WORK_MUTATION_OPS = new Set(['save', 'remove', 'delete', 'import', 'restore', 'recover']);
   const readInfo = () => (typeof get === 'function' ? get() || {} : {});
   const canUseOpp = (info = readInfo()) => Boolean(info.stamp && info.stamp === curStamp && data?.phase === 'paid' && !data?.needsSetup && (syncingReload || info.version === dataVersion));
-  const opp = createOpportunity({
+  const care = createCare({
     doc,
     api,
+    get: () => {
+      const info = readInfo();
+      const authed = Boolean(info.stamp && info.stamp === curStamp);
+      const canReport = canUseOpp(info);
+      return {
+        stamp: authed ? info.stamp : '',
+        version: info.version,
+        active: Boolean(authed && info.active),
+        canReport,
+        syncing: Boolean(syncingReload || busyAction === 'state'),
+        orderRef: authed ? parseOrderRef(data?.orderRef) : '',
+        phase: authed && data ? data.phase : '',
+      };
+    },
+  });
+  const oppApi = {
+    ...api,
+    async run(req) {
+      const res = await api.run(req);
+      if (res?.ok && req?.action === 'work') {
+        let op = '';
+        if (typeof req.payload === 'string') {
+          try {
+            op = JSON.parse(req.payload)?.op || '';
+          } catch {
+            op = '';
+          }
+        } else if (req.payload && typeof req.payload === 'object') {
+          op = req.payload.op || '';
+        }
+        if (WORK_MUTATION_OPS.has(op) && req.stamp && req.stamp === curStamp) {
+          care.invalidateReport();
+          care.sync();
+        }
+      }
+      return res;
+    },
+  };
+  const opp = createOpportunity({
+    doc,
+    api: oppApi,
     get: () => {
       const info = readInfo();
       const ok = canUseOpp(info);
@@ -322,6 +371,7 @@ export function createStarter({ doc, api, get, reload } = {}) {
     } else {
       opp.sync();
     }
+    care.sync();
     if (info.busy) queueBusyCheck();
   }
 
@@ -503,6 +553,7 @@ export function createStarter({ doc, api, get, reload } = {}) {
 
   function invalidateGuide() {
     opp.dispose();
+    care.invalidateReport();
     oppMounted = false;
     if (data) data.guide = '';
     if (guideArea) {
@@ -583,6 +634,12 @@ export function createStarter({ doc, api, get, reload } = {}) {
       : (isFullState || res.requestedAt !== undefined
           ? parseRequestedAt(res.requestedAt)
           : (txChanged || receiptChanged || nextPhase === 'closed' || nextPhase === 'offer' ? 0 : parseRequestedAt(data?.requestedAt)));
+    const clearPrevOrder = txChanged || (prevPhase === 'cancelled' && nextPhase === 'pending');
+    const nextRefundStatus = nextPhase === 'closed' || nextPhase === 'offer'
+      ? ''
+      : (isFullState || res.refundStatus !== undefined
+          ? parseRefundStatus(res.refundStatus)
+          : (clearPrevOrder || receiptChanged ? '' : parseRefundStatus(data?.refundStatus)));
     const nextCanReorder = nextPhase === 'cancelled' && (
       isFullState || res.canReorder !== undefined
         ? res.canReorder === true
@@ -614,6 +671,7 @@ export function createStarter({ doc, api, get, reload } = {}) {
       orderRef: nextOrderRef,
       refundReceipt: nextRefundReceipt,
       requestedAt: nextRequestedAt,
+      refundStatus: nextRefundStatus,
       canReorder: nextCanReorder,
     };
     dataVersion = reqVersion;
@@ -802,11 +860,16 @@ export function createStarter({ doc, api, get, reload } = {}) {
       if (res.termsVersion !== undefined) updateTermsVersion(res.termsVersion, data?.phase);
       if (data) {
         const prevReceipt = data.refundReceipt || '';
+        const prevOrder = data.orderRef || '';
         if (res.orderRef !== undefined) data.orderRef = parseOrderRef(res.orderRef);
+        const orderChanged = Boolean(prevOrder && data.orderRef !== prevOrder);
         if (res.refundReceipt !== undefined) data.refundReceipt = parseRefundReceipt(res.refundReceipt);
+        else if (orderChanged) data.refundReceipt = '';
         if (!data.refundReceipt) data.requestedAt = 0;
         else if (res.requestedAt !== undefined) data.requestedAt = parseRequestedAt(res.requestedAt);
-        else if (prevReceipt && data.refundReceipt !== prevReceipt) data.requestedAt = 0;
+        else if (orderChanged || (prevReceipt && data.refundReceipt !== prevReceipt)) data.requestedAt = 0;
+        if (res.refundStatus !== undefined) data.refundStatus = parseRefundStatus(res.refundStatus);
+        else if (orderChanged || (prevReceipt && data.refundReceipt !== prevReceipt)) data.refundStatus = '';
         if (res.canReorder !== undefined) data.canReorder = data.phase === 'cancelled' && res.canReorder === true;
         if (!data.refundReceipt) {
           notes.refund = {
@@ -993,6 +1056,7 @@ export function createStarter({ doc, api, get, reload } = {}) {
               orderRef: res.orderRef !== undefined ? res.orderRef : '',
               refundReceipt: res.refundReceipt !== undefined ? res.refundReceipt : '',
               requestedAt: res.requestedAt !== undefined ? res.requestedAt : 0,
+              refundStatus: res.refundStatus !== undefined ? res.refundStatus : '',
             }
           : { ...res, phase: 'pending' };
         applyState(nextRes, after, reqVersion, retryPending);
@@ -1007,6 +1071,7 @@ export function createStarter({ doc, api, get, reload } = {}) {
             orderRef: res.orderRef !== undefined ? res.orderRef : '',
             refundReceipt: res.refundReceipt !== undefined ? res.refundReceipt : '',
             requestedAt: res.requestedAt !== undefined ? res.requestedAt : 0,
+            refundStatus: res.refundStatus !== undefined ? res.refundStatus : '',
           },
           after,
           reqVersion,
@@ -1162,6 +1227,8 @@ export function createStarter({ doc, api, get, reload } = {}) {
         if (!data.refundReceipt) data.requestedAt = 0;
         else if (res.requestedAt !== undefined) data.requestedAt = parseRequestedAt(res.requestedAt);
         else if (prevReceipt && data.refundReceipt !== prevReceipt) data.requestedAt = 0;
+        if (res.refundStatus !== undefined) data.refundStatus = parseRefundStatus(res.refundStatus);
+        else if (prevReceipt && data.refundReceipt !== prevReceipt) data.refundStatus = '';
         data.needsSetup = false;
         paint();
       }
@@ -1228,29 +1295,84 @@ export function createStarter({ doc, api, get, reload } = {}) {
     bodyEl.appendChild(pBox);
   }
 
+  function formatRefundStatusLine(status, phase, standalone) {
+    if (!status) return '';
+    let step = '';
+    if (status === 'received') step = '환불 진행 단계는 접수 상태입니다.';
+    else if (status === 'processing') step = '환불 진행 단계는 결제사 확인 중입니다.';
+    else if (status === 'review') step = '환불 진행 단계는 확인 필요 상태입니다.';
+    else if (status === 'partial') step = '환불 진행 단계는 부분 취소 확인 상태입니다.';
+    else if (status === 'confirmed') {
+      step = phase === 'cancelled'
+        ? '환불 진행 단계는 전액 취소 확인 상태입니다.'
+        : '환불 진행 단계는 결제사 확인 중이며 최종 취소 상태 반영 전입니다. 재조회로 확인해 주세요.';
+    }
+    if (!step) return '';
+    return standalone ? `${step} 실제 취소 범위와 환급 일정은 이용한 결제 수단에서 직접 확인해 주세요.` : step;
+  }
+
   function appendReceiptBox() {
-    if (!data?.refundReceipt) return;
+    const hasReceipt = Boolean(data?.refundReceipt);
+    const statusLine = formatRefundStatusLine(data?.refundStatus, data?.phase, !hasReceipt);
+    if (!hasReceipt && !statusLine) return;
     const rBox = el(doc, 'div', 'sst-box');
-    rBox.appendChild(el(doc, 'strong', '', '환불 신청 접수 내역'));
-    const statusFact = data.phase === 'cancelled' ? '현재 결제 취소가 반영되어 있습니다.' : data.phase === 'hold' ? '현재 확인이 필요해 처리가 보류되어 있습니다.' : data.phase === 'paid' ? '현재 결제 취소 반영 전입니다.' : '현재 결제 상태를 확인 중입니다.';
-    const requestedAtText = formatRequestedAt(data.requestedAt);
-    const receiptGuide = requestedAtText
-      ? `접수번호 ${data.refundReceipt}, 접수 시각 ${requestedAtText} 내역을 남겨 두세요.`
-      : `접수번호 ${data.refundReceipt} 내역을 남겨 두세요.`;
-    const tail = data.phase === 'hold'
-      ? '담당자가 결제 내역과 처리 결과를 확인 중이며 실제 취소나 입금 여부는 카드사나 이용한 결제 수단에서 직접 확인해 주세요.'
-      : data.phase === 'cancelled'
-        ? '실제 취소 범위와 환불이나 입금 여부는 카드사나 이용한 결제 수단에서 직접 확인해 주세요.'
-        : '담당자가 결제 내역을 확인한 뒤 상태를 반영하며 실제 취소나 입금 여부는 카드사나 이용한 결제 수단에서 직접 확인해 주세요.';
-    rBox.appendChild(
-      el(
-        doc,
-        'p',
-        'sdz-note',
-        `환불 신청이 접수되었습니다. ${receiptGuide} ${statusFact} ${tail}`,
-      ),
-    );
+    if (hasReceipt) {
+      rBox.appendChild(el(doc, 'strong', '', '환불 신청 접수 내역'));
+      const isPartial = data.refundStatus === 'partial';
+      const isHoldOrReview = data.phase !== 'cancelled' && (data.phase === 'hold' || data.refundStatus === 'review');
+      const statusFact = isPartial
+        ? (data.phase === 'hold'
+          ? '현재 부분 취소 내역 확인이 필요해 처리가 보류되어 있습니다.'
+          : '현재 일부 금액만 취소된 부분 취소 상태입니다.')
+        : data.phase === 'cancelled'
+          ? '현재 결제 취소가 반영되어 있습니다.'
+          : data.phase === 'hold'
+            ? '현재 확인이 필요해 처리가 보류되어 있습니다.'
+            : data.phase === 'paid'
+              ? '현재 결제 취소 반영 전입니다.'
+              : '현재 결제 상태를 확인 중입니다.';
+      const requestedAtText = formatRequestedAt(data.requestedAt);
+      const receiptGuide = requestedAtText
+        ? `접수번호 ${data.refundReceipt}, 접수 시각 ${requestedAtText} 내역을 남겨 두세요.`
+        : `접수번호 ${data.refundReceipt} 내역을 남겨 두세요.`;
+      let tail = '';
+      if (isPartial) {
+        tail = '전액 취소로 처리되지 않은 건이므로 실제 취소 범위와 환급 일정은 카드사나 이용한 결제 수단에서 직접 확인해 주세요.';
+      } else if (isHoldOrReview) {
+        tail = '환불 신청이 접수되어 결제 내역 확인이 필요한 상태이므로 반영 상태는 잠시 후 재조회로 확인해 주세요.';
+      } else if (data.phase === 'cancelled') {
+        tail = data.refundStatus === 'review'
+          ? '환불 신청이 접수되어 결제 내역 확인이 필요한 상태이며 실제 취소 범위와 환불이나 입금 여부는 카드사나 이용한 결제 수단에서 직접 확인해 주세요.'
+          : '실제 취소 범위와 환불이나 입금 여부는 카드사나 이용한 결제 수단에서 직접 확인해 주세요.';
+      } else if (data.refundStatus === 'received') {
+        tail = '신청만 접수된 단계로 아직 결제 취소가 실행되지 않았으며 확인 후 처리 상태를 반영하니 재조회로 확인해 주세요.';
+      } else if (data.refundStatus === 'processing' || data.refundStatus === 'confirmed') {
+        tail = '결제사 취소 확인 결과를 화면에 반영하는 중이며 카드 반영에 따른 실제 취소나 입금 여부는 카드사나 이용한 결제 수단에서 직접 확인해 주세요.';
+      } else {
+        tail = '결제 내역 확인 결과에 따라 취소 처리 상태를 반영하며 실제 취소나 입금 여부는 카드사나 이용한 결제 수단에서 직접 확인해 주세요.';
+      }
+      rBox.appendChild(
+        el(
+          doc,
+          'p',
+          'sdz-note',
+          `환불 신청이 접수되었습니다. ${receiptGuide} ${statusFact} ${tail}`,
+        ),
+      );
+    } else {
+      rBox.appendChild(el(doc, 'strong', '', '환불 진행 상태'));
+    }
+    if (statusLine) {
+      const stLine = el(doc, 'p', 'sdz-note', statusLine);
+      stLine.setAttribute('data-refund-status', data.refundStatus);
+      rBox.appendChild(stLine);
+    }
     bodyEl.appendChild(rBox);
+  }
+
+  function finishPaint(info) {
+    care.mount(bodyEl);
+    syncControls(info);
   }
 
   function paint() {
@@ -1265,6 +1387,7 @@ export function createStarter({ doc, api, get, reload } = {}) {
       paintedTest === Boolean(data.test) &&
       paintedReceipt === (data.refundReceipt || '') &&
       paintedRequestedAt === (data.requestedAt || 0) &&
+      paintedRefundStatus === (data.refundStatus || '') &&
       pendingNoteEl &&
       btns.state &&
       btns.terms &&
@@ -1281,6 +1404,7 @@ export function createStarter({ doc, api, get, reload } = {}) {
     paintedTest = false;
     paintedReceipt = '';
     paintedRequestedAt = 0;
+    paintedRefundStatus = '';
     oppMounted = false;
     pendingNoteEl = null;
     guideArea = null;
@@ -1290,6 +1414,7 @@ export function createStarter({ doc, api, get, reload } = {}) {
 
     if (!info.stamp) {
       opp.dispose();
+      care.reset();
       badgeEl.textContent = '연결 대기';
       bodyEl.appendChild(el(doc, 'p', 'sdz-note', `로그인한 사업 정보 연결 후 세팅 상태를 확인합니다. ${COPY.below}`));
       return;
@@ -1305,19 +1430,24 @@ export function createStarter({ doc, api, get, reload } = {}) {
         bodyEl.appendChild(makeAction('state', '재조회', true, () => fetchState(true)));
         appendPracticeBox(true);
       }
-      syncControls(info);
+      finishPaint(info);
       return;
     }
 
     const p = data.phase;
-    badgeEl.textContent = p === 'paid' && data.needsSetup ? '구입 완료, 초기 설정 필요' : (BADGES[p] || '상태 확인');
+    badgeEl.textContent = p === 'paid' && data.needsSetup
+      ? '구입 완료, 초기 설정 필요'
+      : p === 'cancelled' && data.refundStatus === 'partial'
+        ? '부분 취소됨'
+        : (BADGES[p] || '상태 확인');
     appendReceiptBox();
 
     if (p === 'closed') {
       bodyEl.appendChild(el(doc, 'p', 'sdz-note', COPY.sales_closed));
+      bodyEl.appendChild(makeAction('state', '재조회', false, () => fetchState(true)));
       appendPracticeBox(true);
       bodyEl.appendChild(el(doc, 'p', 'sdz-note', `${COPY.preserve} ${COPY.below}`));
-      syncControls(info);
+      finishPaint(info);
       return;
     }
 
@@ -1355,7 +1485,8 @@ export function createStarter({ doc, api, get, reload } = {}) {
       paintedTest = Boolean(data.test);
       paintedReceipt = data.refundReceipt || '';
       paintedRequestedAt = data.requestedAt || 0;
-      syncControls(info);
+      paintedRefundStatus = data.refundStatus || '';
+      finishPaint(info);
       return;
     }
 
@@ -1367,18 +1498,27 @@ export function createStarter({ doc, api, get, reload } = {}) {
       box.appendChild(makeAction('terms', '이용, 취소, 환불 안내', false, onTerms));
       bodyEl.appendChild(box);
       bodyEl.appendChild(el(doc, 'p', 'sdz-note', `${COPY.preserve} ${COPY.below}`));
-      syncControls(info);
+      finishPaint(info);
       return;
     }
 
     if (p === 'cancelled') {
-      const allowReorder = canReorderNow(data);
+      const allowReorder = data.refundStatus !== 'partial' && canReorderNow(data);
       const box = el(doc, 'div', 'sst-box');
       if (allowReorder) {
         box.appendChild(el(doc, 'p', 'sdz-note', COPY.reorder_guide));
       } else {
-        box.appendChild(el(doc, 'p', 'sdz-note', COPY.canceled_fact));
-        const hasFullCancelRef = Boolean(data.canReorder === true && parseOrderRef(data.orderRef));
+        box.appendChild(
+          el(
+            doc,
+            'p',
+            'sdz-note',
+            data.refundStatus === 'partial'
+              ? '일부 금액만 취소된 부분 취소 상태입니다.'
+              : COPY.canceled_fact,
+          ),
+        );
+        const hasFullCancelRef = Boolean(data.refundStatus !== 'partial' && data.canReorder === true && parseOrderRef(data.orderRef));
         box.appendChild(
           el(
             doc,
@@ -1401,7 +1541,7 @@ export function createStarter({ doc, api, get, reload } = {}) {
         bodyEl.appendChild(rOrd);
       }
       bodyEl.appendChild(el(doc, 'p', 'sdz-note', `${COPY.preserve} ${COPY.below}`));
-      syncControls(info);
+      finishPaint(info);
       return;
     }
 
@@ -1431,7 +1571,17 @@ export function createStarter({ doc, api, get, reload } = {}) {
       guideArea.value = data.guide;
       gBox.appendChild(guideArea);
       gBox.appendChild(makeAction('copy', '업무 지침 복사', false, onCopy));
-      gBox.appendChild(makeAction('state', '재조회', false, () => fetchState(true)));
+      gBox.appendChild(
+        makeAction('state', '재조회', false, () => {
+          const canStart = !busyAction && !polling && !syncingReload;
+          const res = fetchState(true);
+          if (canStart) {
+            care.invalidateReport();
+            Promise.resolve(res).finally(() => care.sync());
+          }
+          return res;
+        }),
+      );
       gBox.appendChild(makeAction('terms', '이용, 취소, 환불 안내', false, onTerms));
       bodyEl.appendChild(gBox);
 
@@ -1479,12 +1629,13 @@ export function createStarter({ doc, api, get, reload } = {}) {
       }
 
       bodyEl.appendChild(el(doc, 'p', 'sdz-note', `${COPY.account} ${COPY.below}`));
-      syncControls(info);
+      finishPaint(info);
     }
   }
 
   function wipeSession() {
     opp.dispose();
+    care.reset();
     oppMounted = false;
     stopPoll();
     epoch += 1;
@@ -1509,6 +1660,7 @@ export function createStarter({ doc, api, get, reload } = {}) {
     paintedTest = false;
     paintedReceipt = '';
     paintedRequestedAt = 0;
+    paintedRefundStatus = '';
     pendingNoteEl = null;
     notes = {};
     if (consentBox) consentBox.disabled = false;

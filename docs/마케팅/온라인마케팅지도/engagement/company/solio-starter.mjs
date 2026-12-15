@@ -1,6 +1,7 @@
 // Separate from the book store. A browser ticket can open a payment window only.
 // The native bearer and a fresh server-side payment lookup are the fulfillment boundary.
 import { createHash, randomBytes } from 'node:crypto';
+import {refundPolicy,canSubmit,requestFullCancellation,makeReconciler,refundStatus} from './solio-refunds.mjs';
 import { verifyPortoneWebhook } from './book-store.mjs';
 import { createAttemptLimiter, createClientAddress } from './request-security.mjs';
 
@@ -70,6 +71,7 @@ function decode(raw) {
 export function createSolioStarterRoutes({store,identity,send,env=process.env,fetcher=globalThis.fetch,
   clientAddress=createClientAddress(),now=Date.now,stopping=()=>false}) {
   const cfg=config(env);
+  const policy=refundPolicy(env,cfg,TERMS);
   const attempts=createAttemptLimiter({limit:100,windowMs:60000,maxEntries:3000,now});
   const orders=createAttemptLimiter({limit:10,windowMs:60000,maxEntries:3000,now});
   const owners=new Map();
@@ -112,12 +114,13 @@ export function createSolioStarterRoutes({store,identity,send,env=process.env,fe
       const id='solio_'+hex(16);
       need(!index(id),409,'RELOAD');
       const row={id,key,rev:1,mode:cfg.mode,channel:cfg.current.tag,amount:PRICE,currency:'KRW',
-        terms:TERMS,consented:now(),issued:false,phase:'pending',checks:[]};
+        terms:TERMS,consented:now(),issued:false,phase:'pending',checks:[],
+        ...(policy&&now()>=policy.start?{refundPolicy:policy.tag}:{})};
       store.put(INDEX,id,{key});store.put(ROW,key,row);
       return row;
     });
   }
-  async function lookup(row,ch,formerStore=false) {
+  async function lookup(row,ch,formerStore=false,proof=null) {
     let r,p;
     try {
       const url='https://api.portone.io/payments/'+encodeURIComponent(row.id)+'?storeId='+encodeURIComponent(ch.storeId);
@@ -160,6 +163,9 @@ export function createSolioStarterRoutes({store,identity,send,env=process.env,fe
         typeof p.transactionId==='string'&&p.transactionId.length>0&&p.transactionId.length<=200&&
         (!row.tx||row.tx===hash(p.transactionId)),409,'PAYMENT_MISMATCH');
       if(formerTag)return {phase:'paid',priorChannel:formerTag,receipt};
+      if(proof)Object.assign(proof,{paidAt,tx:receipt,card:p.method?.type==='PaymentMethodCard'&&
+        (p.cancellations===undefined||Array.isArray(p.cancellations)&&p.cancellations.length===0)&&
+        p.amount.discount===0&&p.amount.taxFree===0});
       return {phase:'paid',paidAt:row.paidAt||paidAt,tx:hash(p.transactionId)};
     }
     // The provider can report amount.paid equal to the requested amount while still READY.
@@ -199,7 +205,7 @@ export function createSolioStarterRoutes({store,identity,send,env=process.env,fe
     return update(row,{otherStores,phase:'hold',digest:null,expires:0,blockRetry:true});
   }
   function simpleCancellation(row){
-    return cfg.enabled && row.channel===cfg.current.tag && !row.prior && !row.review && !row.reviewChannel &&
+    return row.channel===cfg.current?.tag && !row.prior && !row.review && !row.reviewChannel &&
       !row.conflict && !row.otherStores && !row.blockRetry && !!(row.tx||row.receipt);
   }
   // A partial cancellation may later settle in full. Never reactivate a cancelled
@@ -209,16 +215,19 @@ export function createSolioStarterRoutes({store,identity,send,env=process.env,fe
     need(!stopping(),503,'UNAVAILABLE');
     return proof.fullCancellation===true&&proof.receipt===(row.tx||row.receipt);
   }
-  async function sync(row,source='app'){
+  async function sync(row,source='app',proof=null){
     if(row.phase==='cancelled'){
-      if(source==='app'&&!row.fullCancellation&&simpleCancellation(row)){
+      // The original channel can now be historical. Reading its own receipt
+      // grants neither a fresh order nor permission to send another refund.
+      const knownReceipt=!!row.receipt&&(!row.tx||row.receipt===row.tx)&&!row.conflict&&!row.otherStores;
+      if((source==='app'||source==='webhook')&&!row.fullCancellation&&(knownReceipt||simpleCancellation(row))){
         try{if(await verifyCancelled(row))return update(row,{fullCancellation:true})}
-        catch{/* Stay closed until a later successful reconciliation. */}
+        catch(err){if(source==='webhook')throw err}
       }
       return row;
     }
     const ch=channel(row);
-    const next=await lookup(row,ch);
+    const next=await lookup(row,ch,false,proof);
     need(!stopping(),503,'UNAVAILABLE');
     if(next.priorChannel)return reconcilePrior(row,next.priorChannel,next);
     if(row.review&&!['paid','cancelled'].includes(next.phase))return row;
@@ -243,8 +252,8 @@ export function createSolioStarterRoutes({store,identity,send,env=process.env,fe
       (cfg.retired.has(row.channel)&&(row.issued||row.prior)&&!canMove(row)))?'hold':row.phase;
     return {ok:true,phase,test:cfg.test,price:PRICE,termsVersion:TERMS,termsUrl:cfg.termsUrl,
       ...(row&&['paid','cancelled','hold'].includes(phase)?{orderRef:orderRef(row),
-        canReorder:phase==='cancelled'&&simpleCancellation(row)&&row.fullCancellation===true,
-        ...(row.refund?{refundReceipt:row.refund.number,requestedAt:row.refund.at}:{})}:{}),
+        canReorder:cfg.enabled&&phase==='cancelled'&&simpleCancellation(row)&&row.fullCancellation===true,
+        ...(row.refund?{refundReceipt:row.refund.number,requestedAt:row.refund.at,refundStatus:refundStatus(row,now())}:{})}:{}),
       days:paid?[0,7,30].map(day=>({day,date:dayOf(row.paidAt,day),due:dayOf(now())>=dayOf(row.paidAt,day),done:row.checks.includes(day)})):[]};
   }
   async function native(req,action) {
@@ -272,10 +281,28 @@ export function createSolioStarterRoutes({store,identity,send,env=process.env,fe
       // No checkout payload issued yet: there cannot be a transaction from that window.
       const unopened=row?.issued===false && row.phase==='pending' && !row.paidAt && !row.prior;
       const move=unopened && row.channel!==cfg.current?.tag && cfg.enabled;
-      if(row&&!move)row=await sync(row);
+      const proof=action==='refund'?{}:null;
+      if(row&&!move)row=await sync(row,'app',proof);
       if(action==='refund'){
+        if(row.refund)return view(row);
         need(row.phase==='paid',409,'NOT_PAID');
-        if(!row.refund)row=update(row,{refund:{number:hex(12),at:now()}});
+        const at=now();
+        const claimed=canSubmit(row,proof,policy,cfg,TERMS,at);
+        // A successful compare-and-swap is the only path that may send money.
+        row=update(row,{refund:{number:hex(12),at,claimed}});
+        if(!claimed||stopping())return view(row);
+        let result='unreachable';
+        try{result=await requestFullCancellation(row,channel(row),fetcher)}
+        catch{/* Possibly accepted. The durable claim prevents a second POST. */}
+        const current=read(key);
+        need(current?.id===row.id&&current.refund?.number===row.refund.number,409,'RELOAD');
+        row=current;
+        if(result!=='processing'&&row.phase==='paid')
+          row=update(row,{refund:{...row.refund,reason:result,review:result!=='unreachable'}});
+        if(!stopping()){
+          try{row=await sync(row)}
+          catch{/* State/periodic reads reconcile an interrupted response. */}
+        }
         return view(row);
       }
       if(action==='order'||action==='reorder'){
@@ -362,11 +389,13 @@ export function createSolioStarterRoutes({store,identity,send,env=process.env,fe
       // the next verified single-payment lookup before changing the entitlement.
       if(input.type==='Transaction.CancelPending')return {ok:true};
       const next=await sync(row,input.type==='Transaction.Paid'?'paid-event':'webhook');
+      if(input.type==='Transaction.Cancelled'&&(row.refund||row.phase==='cancelled'&&row.receipt)&&
+         !next.fullCancellation)throw new StarterError(503,'GATEWAY_PENDING');
       if(['Transaction.Cancelled','Transaction.PartialCancelled'].includes(input.type)&&next.phase!=='cancelled')throw new StarterError(503,'GATEWAY_PENDING');
       return {ok:true};
     });
   }
-  return async function route(req,res,url) {
+  async function route(req,res,url) {
     const path=url.pathname;
     if(!path.startsWith(APP)&&!path.startsWith(SITE))return false;
     const browser=path===SITE+'checkout',hook=path===SITE+'webhook',action=path.slice(APP.length);
@@ -397,5 +426,7 @@ export function createSolioStarterRoutes({store,identity,send,env=process.env,fe
       }
     }
     return true;
-  };
+  }
+  if(validMode)route.reconcile=makeReconciler({store,kind:ROW,mode:cfg.mode,serial,read,sync,stopping,now});
+  return route;
 }

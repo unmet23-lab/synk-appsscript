@@ -816,9 +816,13 @@ contextBridge.exposeInMainWorld('synkDesktop',Object.freeze({
   solioStarter:Object.freeze({run(input){
     const bad=()=>Promise.resolve({ok:false,code:'VALUE'});
     if(!input||typeof input!=='object'||typeof input.stamp!=='string'||input.stamp.length>128||
-      !Number.isSafeInteger(input.version)||input.version<0||!['state','terms','order','setup','check','work','practice','refund','reorder'].includes(input.action))return bad();
+      !Number.isSafeInteger(input.version)||input.version<0||!['state','terms','order','setup','check','work','practice','refund','reorder','care','help'].includes(input.action))return bad();
     const {action,stamp,version}=input,value={action,stamp,version};
-    if(action==='refund'||action==='reorder'){
+    if(action==='help'){
+      if(typeof input.question!=='string'||input.question.length>400)return bad();
+      value.question=input.question;
+    }
+    if(action==='refund'||action==='reorder'||action==='care'){
       if(typeof input.orderRef!=='string'||!/^[0-9a-f]{64}$/.test(input.orderRef))return bad();
       value.orderRef=input.orderRef;
       if(action==='refund'){
