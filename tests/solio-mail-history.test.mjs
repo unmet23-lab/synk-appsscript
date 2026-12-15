@@ -120,3 +120,73 @@ test('후속 연락이 끝나면 오래된 PC 정보만으로 되살리지 않�
   const c=merge(p,b.history,[],[],at+2*day);
   assert.equal(c.counts.open,0);
 });
+
+function legacyPacket(time){
+  const {tag,signature,seq,at,...body}=outbox.packet(secret,mail,{on:true,work:[task()]},time);
+  body.v=2;
+  const old=outbox.mac(secret,'body',body);
+  return {...body,seq,at,tag:old,signature:outbox.mac(secret,'snapshot',[seq,at,old])};
+}
+test('기존 형식을 읽은 다음 다시 써도 세대가 바뀌지 않는다',t=>{
+  const {dir}=fixture(t);
+  const legacy=legacyPacket(at);
+  assert.equal(accept(dir,JSON.parse(canonical(legacy)),at),'UPDATED');
+  const next=outbox.packet(secret,mail,{on:true,work:[task()]},at+1,legacy);
+  assert.equal(next.epoch,legacy.epoch);
+  assert.equal(next.v,3);
+  assert.equal(accept(dir,next,at+1),'UPDATED');
+});
+test('알린 뒤 분류를 바꾸거나 닫았다가 복원한 일에는 같은 재알림을 반복하지 않는다',t=>{
+  const {submit}=fixture(t);
+  const item={...task(),wake:'2026-12-17'},s=submit(at,[item]);
+  const a=merge(s,null,[],[],at+day);
+  assert.equal(a.counts.wake,1);
+  const rules=[{provider:'gmail',key:progress.reference(item),value:'note'}];
+  const gone=merge(submit(at+day+1,[],rules),a.history,[],[],at+day+1);
+  const back=merge(submit(at+day+2,[item]),gone.history,[],[],at+day+2);
+  assert.equal(back.counts.wake,0);
+  const done=merge(submit(at+day+3,[{...item,done:true}]),back.history,[],[],at+day+3);
+  assert.equal(merge(submit(at+day+4,[item]),done.history,[],[],at+day+4).counts.wake,0);
+});
+test('v2에서 예약을 추가해도 기준선 유지, 오늘 마감은 숨기지 않고 다시 알림은 한 번만',async t=>{
+  const {message}=await import('../tools/solio-scheduled-mail.mjs');
+  const {dir,submit}=fixture(t);
+  const a={...task(),due:'2026-12-16'},b=task('baa',false,'답장 필요');
+  const old=submit(at,[a,b]);
+  const first=merge(old,null,[],[],at);
+  const p=submit(at+100,[{...a,wake:'2026-12-17'},{...b,wake:'2026-12-17'}]);
+  assert.equal(p.epoch,old.epoch);
+  const current=merge(p,first.history,[],[],at+200);
+  assert.deepEqual([current.counts.agenda,current.counts.agendaReply,current.counts.today,current.counts.wake],[1,0,1,0]);
+  const next=merge(profile(dir,mail,at+day),current.history,[],[],at+day);
+  assert.deepEqual([next.counts.agenda,next.counts.wake,next.counts.overdue,next.counts.agendaDirect],[2,2,1,1]);
+  assert.equal(merge(p,current.history,[],[],at+day).counts.wake,2);
+  assert.equal(merge(p,next.history,[],[],at+day+3600000).counts.wake,0);
+  const totals={read:0,threads:0,urgent:0,reply:0,direct:0,choice:0,waiting:0,pending:0,changes:next.counts};
+  const text=message('2026-12-17 09',totals);
+  assert.match(text,/오늘 할 일 2건 중 답장 1건, 직접 처리 1건/);
+  assert.match(text,/다시 알림 2건/);
+  assert.doesNotMatch(text,/PRIVATE|ace012|baa/);
+  assert.doesNotMatch(message('2026-12-17 17',totals),/오늘 할 일/);
+  const canceled=submit(at+2*day,[a,{...b,done:true}]);
+  assert.equal(merge(canceled,current.history,[],[],at+2*day).counts.wake,0);
+});
+test('예약 일자의 변조와 손실, 형식 역행을 거절한다',t=>{
+  const {dir,submit}=fixture(t);
+  const item={...task(),wake:'2026-12-27'};
+  submit(at,[item]);
+  const raw=outbox.packet(secret,mail,{on:true,work:[item]},at+1);
+  assert.equal(raw.v,3);
+  const original=structuredClone(raw);
+  raw.jobs[0][5]='2026-12-26';
+  assert.throws(()=>accept(dir,raw,at+1));
+  raw.jobs[0][5]='2026-02-30';
+  assert.throws(()=>canonical(raw));
+  original.jobs[0].pop();
+  assert.throws(()=>outbox.verify(secret,mail,original));
+  const recovered=outbox.packet(secret,mail,{on:true,work:[task()]},at+1);
+  assert.equal(recovered.v,3);
+  assert.equal(accept(dir,recovered,at+1),'UPDATED');
+  const v2=legacyPacket(at+2);
+  assert.throws(()=>accept(dir,v2,at+2),/STATE_INVALID/);
+});

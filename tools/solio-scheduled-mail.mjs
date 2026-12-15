@@ -66,7 +66,7 @@ export async function report({account,readSnapshot,files=false},at,{fetch=global
     const threads=new Set(groups[0].items.filter(m=>Date.parse(m.date)>=since).map(m=>m.thread));
     for(const g of groups)g.items=g.items.filter(m=>threads.has(m.thread));
   }
-  await originals({groups,provider,access,fetch,signal,check:()=>signal.throwIfAborted(),plan,files:!fast&&files});
+  await originals({groups,provider,access,fetch,signal,check:()=>signal.throwIfAborted(),plan,files});
   let snap;
   try{snap=readSnapshot?.(digest(email));}catch{snap=null;}
   const captured=new Map();
@@ -117,7 +117,14 @@ export function message(key,totals){
     extra=totals.synced?'\n중요 발신자 대화 '+totals.important+'건\nPC 처리 반영 '+new Date(totals.synced+9*3600000).toISOString().slice(0,16).replace('T',' '):
       '\nPC 처리 내역 미반영';
   }
-  if(totals.changes)extra+=summary(totals.changes);
+  if(totals.changes){
+    extra+=summary(totals.changes);
+    const c=totals.changes;
+    if(key.endsWith(' 09')&&c.agenda!==undefined){
+      need([c.agenda,c.agendaReply,c.agendaDirect,c.today].every(v=>Number.isSafeInteger(v)&&v>=0&&v<=24000));
+      extra+='\n오늘 할 일 '+c.agenda+'건 중 답장 '+c.agendaReply+'건, 직접 처리 '+c.agendaDirect+'건\n오늘 마감 '+c.today+'건';
+    }
+  }
   if(totals.alertUnknown)extra+='\n긴급 알림 접수 여부를 확인해 주세요.';
   if(totals.attachments){
     const {total,read,review}=totals.attachments;
@@ -192,11 +199,11 @@ async function main(mode){
     if(!current)return false;
     try{return pairedProfile(state,account).seq!==current.seq;}catch{return true;}
   };
+  cfg.files=true;
   if(mode==='--urgent'){
     return urgent({dir:state,account,off,collect:(since,at)=>report(cfg,at,{since,signal:AbortSignal.timeout(95000)}),
       send:text=>off()||cfg.changed()?false:deliver(cfg,text,globalThis.fetch)});
   }
-  cfg.files=true;
   cfg.alertUnknown=()=>uncertain(state,account);
   return run({cfg,check:mode==='--check',off,
     read(){try{return JSON.parse(fs.readFileSync(file,'utf8'));}catch(e){if(e.code!=='ENOENT')throw e;return null;}},

@@ -313,6 +313,11 @@ function describe(row, thread, at, incomplete) {
 }
 
 const {trial}=require('./solio-chief-mail.cjs');
+function progressKey(row,sender,category){
+  const digest=x=>require('node:crypto').createHash('sha256').update(JSON.stringify(x)).digest('hex');
+  // A single thread cannot vote repeatedly. A recipient never sees these keys.
+  return {group:digest([sender,category]),thread:digest([row.provider,row.thread]),at:Date.parse(row.date)};
+}
 function buildReport(plan, groups, at, captured, classify) {
   const attachments={total:0,read:0,review:0};
   const issues=[], incomplete=new Set(), conversations=new Map(), seen=new Set();
@@ -345,11 +350,13 @@ function buildReport(plan, groups, at, captured, classify) {
       originals.read+=thread.filter(m=>typeof m.original==='string').length;
       if(thread.some(m=>m.missingContext||!m.thread))missedThreads++;
       if((plan.mode==='urgent'||plan.mode==='reply')&&trial(thread[0].subject))continue;
-      const {row,info,tasks,closed,incomingRequest,pendingQuote}=assessed(thread,at,{evidence,authoredText,awaitsResponse,categoryOf,incomplete:incomplete.has(thread[0].provider),classify});
+      const {row,info,tasks,closed,solved,eligible,incomingRequest,pendingQuote}=assessed(thread,at,{evidence,authoredText,awaitsResponse,categoryOf,incomplete:incomplete.has(thread[0].provider),classify});
       for(const m of thread)if(m.files)for(const k of ['read','review','total'])attachments[k]+=m.files[k];
       if(!trial(row.subject)){
         const senderKey=sender(row);
         if(senderKey)info.senderKey=senderKey;
+        if(senderKey&&eligible)info.learning=progressKey(row,senderKey,info.category);
+        if(captured&&solved.length)(captured.solved??=[]).push(...solved);
         if(incomingRequest)info.incomingRequest=true;
         if(pendingQuote)info.pendingQuote=true;
         captured?.set(row.id,tasks);

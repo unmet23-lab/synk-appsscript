@@ -21,6 +21,10 @@ async function setup(t){
         refresh:async()=>({access:'fixture',refreshToken:'fixture',scope:'test'}),
         fetch:async(url,opts)=>{
           assert.equal(opts.method,'GET');
+          if(state.files&&url.pathname.endsWith('attachments/part')){
+            state.downloads=(state.downloads||0)+1;
+            return Response.json({size:10,data:Buffer.alloc(10).toString('base64url')});
+          }
           const sent={id:'ab11',threadId:'aa11',labelIds:['SENT'],internalDate:String(time(7,30))};
           const inbox={id:'ab22',threadId:'aa11',labelIds:['INBOX'],internalDate:String(state.arrived||time(7))};
           const other={...inbox,id:'ab33',internalDate:String(time(7,10))};
@@ -32,6 +36,8 @@ async function setup(t){
           const self=url.pathname.endsWith('messages/ab11');
           const body=self?'Studio | Founder & CEO | sender@example.test':state.incoming||'Please reply.';
           const payload={mimeType:'text/plain',body:{data:Buffer.from(body).toString('base64url'),size:Buffer.byteLength(body)}};
+          if(!self&&state.files)return Response.json({...inbox,payload:{mimeType:'multipart/mixed',parts:[payload,
+            {mimeType:'application/pdf',filename:'notice.pdf',body:{size:10,attachmentId:'part'}}]}});
           return Response.json({...self?sent:inbox,payload});
         },
         search:async({brief,plan})=>{
@@ -335,4 +341,59 @@ test('다른 메일이 대화 대표가 된 뒤에도 원래 요청만 자동 �
   assert.equal(reset.items[0].correction,'auto');
   assert.equal(reset.followups.length,1);
   assert.equal(reset.restorable,undefined);
+});
+
+test('설치판에서 기한과 다시 알림을 따로 저장하고 재시작해도 복구한다',async t=>{
+  const {a,state,start,app,read,action,tick}=await setup(t);
+  await app().mail.connect(a,'gmail');
+  assert.ok((await action('mail-brief')).ok);
+  const rep=async()=>(await read()).brief.report;
+  const id=(await rep()).followups[0].id;
+  const change=(field,date)=>action('mail-brief-plan',{id,field,date});
+  assert.equal((await change('due','2026-12-99')).code,'VALUE');
+  assert.equal((await change('wake','2026-12-14')).code,'VALUE');
+  assert.equal((await change('x','2026-12-16')).code,'VALUE');
+  assert.equal((await action('mail-brief-plan',{id,field:'due',date:'',extra:1})).code,'VALUE');
+  assert.equal((await action('mail-brief-skip',{id,token:id})).code,'MAIL_NOT_FOUND');
+  assert.ok((await change('due','2026-12-14')).ok);
+  assert.ok((await change('wake','2026-12-15')).ok);
+  assert.ok((await action('mail-brief-schedule',{on:true})).ok);
+  start();
+  const current=await rep();
+  assert.deepEqual(current.agenda.ids,[id]);
+  assert.equal(current.followups[0].planning.wake,'2026-12-15');
+  assert.equal(current.followups[0].planning.manual,true);
+  await tick(8);await tick(9,5);
+  assert.ok(state.alerts?.some(x=>x.today===1));
+  assert.equal((await rep()).followups[0].remaining,0);
+  assert.ok((await change('due','')).ok);
+  assert.equal((await rep()).agenda.ids.length,0);
+  assert.ok((await change('wake','')).ok);
+  assert.deepEqual((await rep()).agenda.ids,[id]);
+  assert.ok((await action('mail-brief-done',{id})).ok);
+  assert.equal((await change('due','2026-12-15')).code,'MAIL_NOT_FOUND');
+});
+
+
+test('설치판 빠른 검사는 같은 부서의 연결이 확인된 경우만 첨부 파일을 읽어 긴급 건수를 알린다',async t=>{
+  t.mock.method(require('../src/office-mail-files.cjs'),'extract',async()=>({text:'긴급! 오늘까지 결과를 회신해 주세요.',review:true}));
+  for(const mode of ['unpaired','other','paired']){
+    const {a,state,start,app,action,userData,tick}=await setup(t);
+    const {digest}=require('../src/office-mail-insights.cjs');
+    const {createFeatureStore}=require('../src/office-features.cjs');
+    assert.ok((await app().mail.connect(a,'gmail')).ok);
+    assert.ok((await action('mail-brief-schedule',{on:true})).ok);
+    if(mode!=='unpaired'){
+      const folder=createFeatureStore(userData).dir(a.synk_user_id,'auto-reply',state.dept.id);
+      const payload=JSON.parse(Buffer.from(JSON.parse(await fs.readFile(path.join(folder,'list.json'),'utf8')).brief,'base64'));
+      const secret=digest('sample'),mail=digest('sender@example.test');
+      await fs.writeFile(path.join(folder,'mail-pairing.bin'),JSON.stringify({secret,mail,key:payload.key,member:payload.member,department:mode==='paired'?payload.department:'other'}));
+    }
+    state.arrived=time(8,1);state.incoming='안내입니다.';state.files=true;
+    await tick(8,5);
+    assert.ok(state.pollReads>0);
+    assert.equal(state.downloads||0,mode==='paired'?1:0,mode);
+    start();await tick(8,11);
+    assert.deepEqual(state.alerts,mode==='paired'?[{urgent:1}]:undefined,mode);
+  }
 });

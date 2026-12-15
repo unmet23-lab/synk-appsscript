@@ -13,10 +13,12 @@ export function canonical(s){
   valid([seq,at].every(x=>Number.isSafeInteger(x)&&x>0));
   for(const ids of [done,high,low])valid(Array.isArray(ids)&&ids.length<=5000&&ids.every(token));
   const body={account,enabled,done,high,low};
-  if(s.v===2){
+  if(s.v===2||s.v===3){
     const {v,epoch,jobs,rules}=s;
     valid(token(epoch)&&Array.isArray(jobs)&&jobs.length<=5000&&Array.isArray(rules)&&rules.length<=2000);
-    for(const t of jobs)valid(Array.isArray(t)&&t.length===5&&token(t[0])&&token(t[1])&&
+    for(const t of jobs)valid(Array.isArray(t)&&(t.length===5||
+      v===3&&t.length===6&&!t[4]&&typeof t[5]==='string'&&/^20\d\d-\d\d-\d\d$/.test(t[5])&&
+      Number.isFinite(Date.parse(t[5]))&&new Date(t[5]).toISOString().slice(0,10)===t[5])&&token(t[0])&&token(t[1])&&
       [0,1,2,3].includes(t[2])&&typeof t[3]==='string'&&(!t[3]||/^20\d\d-\d\d-\d\d$/.test(t[3]))&&typeof t[4]==='boolean');
     for(const r of rules)valid(Array.isArray(r)&&r.length===2&&token(r[0])&&[0,1,2,3].includes(r[1]));
     Object.assign(body,{v,epoch,jobs,rules});

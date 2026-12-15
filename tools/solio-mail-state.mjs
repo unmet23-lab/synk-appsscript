@@ -30,7 +30,7 @@ export function accept(dir,value,now=Date.now()){
   if(last){
     outbox.verify(secret,mail,last);
     if(last.signature===value.signature)return 'KNOWN';
-    valid(value.seq>last.seq&&!(last.v===2&&value.v!==2));
+    valid(value.seq>last.seq&&(value.v??1)>=(last.v??1));
   }
   valid(value.at<=now+300000&&now-value.at<DAY);
   put(file,value);
@@ -47,7 +47,7 @@ export function profile(dir,account,now=Date.now()){
   const data=current?snap:null;
   // v2 holds durable per-original choices and explicit completions. Only
   // sender preferences and the sync freshness indicator expire at day 7.
-  const stable=snap?.v===2&&snap.enabled&&snap.at<=now+300000?snap:data;
+  const stable=(snap?.v===2||snap?.v===3)&&snap.enabled&&snap.at<=now+300000?snap:data;
   const rules=new Map(stable?.rules||[]),done=new Set(stable?.done||[]);
   for(const [id,,,,closed] of stable?.jobs||[])if(closed)done.add(id);
   const high=new Set(data?.high||[]),low=new Set(data?.low||[]);

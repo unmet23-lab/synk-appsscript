@@ -97,7 +97,7 @@ test('classification keeps the comparison point and clears note deadlines and sa
   scan(s,[mail],now+5000);
   assert.equal(s.report.changes.completed,0);
 });
-test('signed v2 upgrade preserves older jobs, hides source data and requires exact pairing',()=>{
+test('signed v3 upgrade preserves older jobs, hides source data and requires exact pairing',()=>{
   const {packet,verify,permitsFiles,mac}=require('../src/office-mail-outbox.cjs');
   const secret='b'.repeat(64),mail='c'.repeat(64);
   const s=state();
@@ -110,7 +110,7 @@ test('signed v2 upgrade preserves older jobs, hides source data and requires exa
   const tag=mac(secret,'body',v1);
   const old=verify(secret,mail,{...v1,tag,seq:now,at:now,signature:mac(secret,'snapshot',[now,now,tag])});
   const next=verify(secret,mail,packet(secret,mail,s,now+8*86400000,old));
-  assert.equal(next.v,2);
+  assert.equal(next.v,3);
   assert.equal(next.jobs.length,2);
   assert.deepEqual(next.done,[]);
   assert.deepEqual(next.jobs[0].slice(1),[mac(secret,'source',ref),0,'2026-12-22',false]);

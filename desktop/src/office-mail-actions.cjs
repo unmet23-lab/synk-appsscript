@@ -279,6 +279,36 @@ function withFiles(row,at){
     ...(fromFile?{reason:conflict?'본문과 첨부의 기한을 대조하세요.':'첨부에서 요청이나 기한을 확인했습니다.',
       summary:actions[0]===direct?'첨부와 함께 직접 처리할 일을 확인하세요.':'첨부 내용을 확인하고 답장하세요.'}:{})};
 }
+// Match an actual reply to one original. A later message in a merged thread
+// is insufficient. No text, address or header is copied into the proof.
+function resolved(thread,incoming,out,at){
+  const found=[];
+  const sender=require('./office-mail-insights.cjs').sender;
+  if(thread.some(m=>m.uncertainHtml||m.files?.review))return found;
+  const recent=thread[0];
+  if(!recent?.parentRef||recent.bulk||automated(recent)||!recent.original||
+    !progress.reference(recent)||thread.some(m=>m!==recent&&m.date===recent.date))return found;
+  const targets=thread.filter(m=>m.messageRef===recent.parentRef);
+  if(targets.length!==1)return found;
+  const src=targets[0];
+  const intent=incoming.find(i=>i.row===src);
+  if(!intent||!src.aligned||src.bulk||automated(src)||!sender(src)||
+    !src.original||!progress.reference(src)||Date.parse(recent.date)<=Date.parse(src.date)||
+    Date.parse(recent.date)>at||marketing.test(src.subject+' '+src.original))return found;
+  const sent=recent.folder==='sent';
+  const last=sent&&out.find(o=>o.m===recent);
+  if(sent?(!recent.singleTo||last?.confidence!=='body'||sender({...src,from:recent.to})!==sender(src)):
+    (!recent.aligned||sender(recent)!==sender(src)))return found;
+  const body=(sent?last.text:authored(recent.original)).trim();
+  if(!body||body.length>220||marketing.test(body)||/[?？]|아직|보류|불가|예정|취소|오류|실패|안\s*됐|못했|다시|추가|부탁|바랍|필요|하지만|않|미완|대기|검토|진행\s*중|확인\s*중|준비\s*중|나중|보낼|드릴|미정|조건|않|해야|문의(?!하신)|요청드립니다|가능할|지연|어렵|힘듭|곤란|안\s*되|지\s*못|보내겠|이후|다가|할\s*수|예상|\b(?:no|not|cannot|can't|pending|will|wait|later|failed|please|but|except|need)\b/i.test(body))return found;
+  const closed=/^(?:(?:요청하신|해당|관련)\s*)?(?:(?:자료|서류|계약서|신청서|양식|파일|요청|문제|건)(?:을|를|은|는|이|가)?\s*)?(?:제출|등록|서명|업로드|입금|납부|처리|해결|완료)(?:을|를)?\s*(?:까지\s*)?(?:완료)?(?:했습니다|하였습니다|됐습니다|되었습니다|마쳤습니다|완료)[.!。 ]*$|^(?:(?:the |your )?(?:issue|request|task|form|document|payment) (?:has been |was |is )?|i(?: have|'ve)? )?(?:resolved|completed|submitted|uploaded|signed|paid)(?: the (?:form|document|invoice))?[.! ]*$/i.test(body);
+  const answered=sent&&/^(?:(?:(?:요청하신|문의하신)\s*)?(?:(?:자료|파일|도면|서류|계약서|견적서|사진|내용|답변)(?:을|를|은|는)?\s*)?(?:보내드렸습니다|공유했습니다|전달했습니다|보냈습니다|송부했습니다|올렸습니다)|(?:일정|예약|회의)(?:을|를)?\s*확정했습니다|(?:I|We) (?:have )?(?:sent|attached|shared|confirmed) (?:the |your )?(?:quote|file|document|contract|date|meeting|schedule|price|invoice)|The (?:price|cost) is (?:USD |\$)?[\d,.]+(?: USD)?)[.!。 ]*$/i.test(body);
+  const mark=kind=>found.push({row:src,kind,at:recent.date,proof:progress.reference(recent),sent});
+  if(has(intent,reply)&&(answered||closed))mark(reply);
+  if(has(intent,direct)&&closed)mark(direct);
+  return found;
+}
+
 function assessed(thread,at,{evidence,authoredText,awaitsResponse,categoryOf,incomplete,classify}){
   const failed=thread.some(m=>typeof m.original!=='string'||m.missingContext||!m.thread);
   const incoming=thread.filter(m=>m.folder==='inbox'&&typeof m.original==='string').map(row=>{
@@ -391,7 +421,10 @@ function assessed(thread,at,{evidence,authoredText,awaitsResponse,categoryOf,inc
   const correction=selected&&!uncertain&&progress.reference(row)?selected.correction:undefined;
   const review=thread.some(m=>m.files?.review);
   if(review)reason+=' 첨부 내용을 직접 확인해 주세요.';
-  return {row,tasks,closed,incomingRequest,pendingQuote,info:{status,tags,summary,reason,deadline,
+  const solved=uncertain?[]:resolved(thread,incoming,out,at);
+  const eligible=correction&&row.aligned&&!row.bulk&&!automated(row)&&!row.uncertainHtml&&!review&&
+    !marketing.test(row.subject+' '+row.original)&&!row.replyTo;
+  return {row,tasks,closed,solved,eligible,incomingRequest,pendingQuote,info:{status,tags,summary,reason,deadline,
     ...(correction?{correction}:{}),...(review?{attachmentReview:true}:{}),category:categoryOf(row.subject+' '+(row.original||'')),...help}};
 }
 module.exports={assessed};

@@ -2,10 +2,12 @@ import progress from '../desktop/src/office-mail-progress.cjs';
 import insights from '../desktop/src/office-mail-insights.cjs';
 const valid=ok=>{if(!ok)throw Error('INVALID_HISTORY');};
 const types=['답장 필요','직접 처리','영업 검토','후속 연락'];
-function decode([id,ref,kind,due,done]){
+function decode([id,ref,kind,due,done,wake='']){
   valid(insights.hex(id)&&insights.hex(ref)&&typeof done==='boolean'&&Number.isInteger(kind)&&types[kind]);
   valid(typeof due==='string'&&(!due||/^20\d\d-\d\d-\d\d$/.test(due)));
-  return {id,ref,kind,due,done};
+  valid(typeof wake==='string'&&(!wake||/^20\d\d-\d\d-\d\d$/.test(wake)&&Number.isFinite(Date.parse(wake))&&
+    new Date(wake).toISOString().slice(0,10)===wake));
+  return {id,ref,kind,due,done,wake};
 }
 // Work survives a moving search window. Only an explicit completion is a
 // completion. A correction replaces tasks of that source, never its neighbours.
@@ -65,8 +67,24 @@ export function merge(profile,previous,work,closed,at){
   counts.due=open.filter(t=>t.due>=today&&t.due<=soon).length;
   counts.carriedReply=open.filter(t=>t.carried&&t.kind===0).length;
   counts.carriedDirect=open.filter(t=>t.carried&&t.kind===1).length;
-  const encode=t=>[t.id,t.ref,t.kind,t.due,t.done];
-  const history={at,seq,epoch,jobs:jobs.map(encode),rules:ruleSnapshot,
+  // A morning agenda counts each active job once. A scheduled reminder is
+  // delivered on the first acknowledged slot on or after its requested day.
+  const delivered=new Map(previous?.notified||[]);
+  // Keep delivery receipts for hidden or temporarily closed jobs too.
+  const agenda=open.filter(t=>!t.wake||t.wake<=today||t.due&&t.due<=today);
+  counts.wake=0;
+  for(const t of open){
+    if(!t.wake||t.wake>today)continue;
+    if(delivered.get(t.id)!==t.wake)counts.wake++;
+    delivered.set(t.id,t.wake);
+  }
+  counts.today=agenda.filter(t=>t.due===today).length;
+  counts.agenda=agenda.length;
+  counts.agendaReply=agenda.filter(t=>t.kind===0).length;
+  counts.agendaDirect=agenda.filter(t=>t.kind===1).length;
+  const encode=t=>[t.id,t.ref,t.kind,t.due,t.done,...(t.wake?[t.wake]:[])];
+  const notified=[...delivered].filter(([id])=>hidden.has(id)||byId.has(id));
+  const history={at,seq,epoch,notified,jobs:jobs.map(encode),rules:ruleSnapshot,
     hidden:[...hidden.values()].map(encode),withdrawn:[...withdrawn]};
   return {counts,history};
 }
@@ -76,6 +94,7 @@ export function summary(changes){
   const lines=['','남은 할 일 '+open+'건','이전 보고에서 이월 '+carried+'건',
     '이월 중 답장 '+carriedReply+'건, 직접 처리 '+carriedDirect+'건',
     '오늘부터 사흘 이내 마감 '+due+'건, 기한 경과 '+overdue+'건'];
+  if(changes.wake)lines.push('다시 알림 '+changes.wake+'건');
   if(since)lines.push('지난 보고 이후 새 할 일 '+added+'건, 완료 '+completed+'건',
     '다시 연 일 '+reopened+'건, 재분류 '+reclassified+'건');
   else lines.push('다음 보고부터 변화를 비교합니다.');

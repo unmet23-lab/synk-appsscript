@@ -26,7 +26,9 @@ function packet(secret,mail,state,at,previous){
   const enabled=state?.on===true,done=[],high=[],low=[],jobs=[],rules=[];
   if(enabled){
     for(const item of state.work)if(item.source?.provider==='gmail'){
-      jobs.push(record(secret,item));
+      const job=record(secret,item);
+      if(item.wake&&!item.done)job.push(item.wake);
+      jobs.push(job);
       // Keep the original short-lived completion filter for the seven-day
       // search. Full history (including older completions) travels in jobs.
       if(item.done&&Date.parse(item.date)>=at-9*24*hour)done.push(taskToken(secret,item));
@@ -41,8 +43,10 @@ function packet(secret,mail,state,at,previous){
   const body={account:mac(secret,'registration',mail),enabled,done:done.sort(),high:high.sort(),low:low.sort()};
   const seq=Math.max(at,(previous?.seq||0)+1);
   // Even if the relay missed "off", the next enabled snapshot starts a new history.
-  const epoch=previous?.v===2&&previous.enabled===enabled?previous.epoch:mac(secret,'epoch',seq);
-  Object.assign(body,{v:2,epoch,jobs,rules});
+  const epoch=(previous?.v===2||previous?.v===3)&&previous.enabled===enabled?previous.epoch:mac(secret,'epoch',seq);
+  // Rebuilding a lost local queue must never downgrade a v3 installation.
+  const v=3;
+  Object.assign(body,{v,epoch,jobs,rules});
   const tag=mac(secret,'body',body);
   if(previous?.tag===tag&&previous.at<=at&&at-previous.at<6*hour)return previous;
   return {...body,tag,seq,at,signature:mac(secret,'snapshot',[seq,at,tag])};
@@ -50,12 +54,14 @@ function packet(secret,mail,state,at,previous){
 function verify(secret,mail,value){
   const {account,enabled,done,high,low,tag,seq,at,signature}=value;
   const body={account,enabled,done,high,low};
-  if(value.v===2){
+  if(value.v===2||value.v===3){
     const {v,epoch,jobs,rules}=value;
     valid(hex(epoch)&&Array.isArray(jobs)&&jobs.length<=5000&&Array.isArray(rules)&&rules.length<=2000);
     valid(enabled||!(jobs.length+rules.length));
     for(const entry of jobs){
-      valid(Array.isArray(entry)&&entry.length===5);
+      valid(Array.isArray(entry)&&(entry.length===5||v===3&&entry.length===6));
+      if(entry.length===6)valid(!entry[4]&&typeof entry[5]==='string'&&/^20\d\d-\d\d-\d\d$/.test(entry[5])&&
+        Number.isFinite(Date.parse(entry[5]))&&new Date(entry[5]).toISOString().slice(0,10)===entry[5]);
       const [id,ref,k,due,closed]=entry;
       valid(hex(id)&&hex(ref)&&Number.isInteger(k)&&!!kinds[k]&&typeof closed==='boolean'&&
         typeof due==='string'&&(!due||/^20\d\d-\d\d-\d\d$/.test(due)));

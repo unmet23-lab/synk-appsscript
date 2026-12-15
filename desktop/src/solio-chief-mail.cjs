@@ -53,6 +53,25 @@ function advice(row,hide=false){
   const {suggestion,sales,client,chase}=row;
   return {...(suggestion?{suggestion}:{}),...(sales?{sales,client}:{}),...(chase?{chase:true}:{})};
 }
+// Shared by incoming and outgoing jobs. Accept exactly one mailbox before
+// interpreting any display text. Never choose a representative from a list.
+function singleParty(raw){
+  if(typeof raw!=='string'||raw.length>=1000||/[\u0000-\u001f\u007f\u202a-\u202e\u2066-\u2069]/u.test(raw))return '';
+  const value=raw.trim();
+  const mailbox=/^(?:(?:"([^"\\<>]*)"|([^"<>,;:@\\()]*))\s*)?<([^<>\s]+)>$/u.exec(value);
+  const addr=mailbox?mailbox[3]:value;
+  const match=/^([^\s@<>"(),;:\[\]\\]+)@[\p{L}\p{N}-]+(?:\.[\p{L}\p{N}-]+)+$/u.exec(addr);
+  if(!match||addr.length>254)return '';
+  const name=(mailbox?.[1]||mailbox?.[2]||'').trim();
+  // The provider normally returns a decoded display name. Never put an
+  // undecoded header or a display name containing an address in the job.
+  if(name&&name.length<=70&&!/[@\uFF20]|=\?/u.test(name))return name;
+  const local=Array.from(match[1]);
+  return local.slice(0,local.length<=3?1:3).join('')+'…';
+}
+function partyOf(row){
+  return singleParty(row.folder==='sent'?row.to:row.from);
+}
 function join(state,items,captured,add){
   if(add&&captured){
     for(const item of state.work)if(item.chase)item.stale=true;
@@ -87,8 +106,10 @@ function join(state,items,captured,add){
       const existing=index.get(id);
       if(!add||pending)continue;
       if(existing){
+        if(captured)existing.party=partyOf(row);
         if(!existing.done&&captured){
-          if(existing.due!==due){existing.due=due;delete existing.reminded;}
+          if(existing.manual)existing.originalDue=due||'';
+          else if(existing.due!==due){existing.due=due;delete existing.reminded;}
           existing.label=label||'';
           delete existing.stale;
           delete existing.replied;
@@ -97,8 +118,20 @@ function join(state,items,captured,add){
         }
         continue;
       }
-      const task={id,kind,source,subject:(row.subject||'제목 없음').slice(0,320),date:row.date,
+      const task={id,kind,source,party:partyOf(row),subject:(row.subject||'제목 없음').slice(0,320),date:row.date,
         canOpen:!!row.canOpen,due,label:label||'',done:false,...advice(part)};
+      const entry=state.classifications?.find(c=>c.transfer?.kind===kind&&
+        c.key===require('./office-mail-progress.cjs').reference(source));
+      if(entry){
+        const dates=entry.transfer;
+        if(dates.due){
+          task.originalDue=due||'';task.manual=true;task.due=dates.due;
+          if(dates.reminded)task.reminded=dates.reminded;
+        }
+        if(dates.wake)task.wake=dates.wake;
+        if(dates.woken)task.woken=dates.woken;
+        delete entry.transfer;
+      }
       state.work.push(task);
       index.set(id,task);
     }
@@ -114,12 +147,64 @@ function restore(state,defaultPeriod){
 }
 function update(state,report,captured,regular){
   join(state,report.items,captured,regular&&!!report.originals);
+  // Proposals are transient, scoped to one original and a single later message.
+  // An incomplete refresh or a new message must not leave old evidence visible.
+  for(const item of state.work)delete item.proposal;
+  if(regular&&report.originals&&!report.partial&&report.originals.read===report.originals.total){
+    const tasks=new Map(state.work.map(t=>[t.id,t]));
+    for(const hit of captured?.solved||[]){
+      const task=tasks.get(identifier(state,hit.row,hit.kind));
+      if(!task||task.done||task.dismissed===hit.proof||trial(task.subject))continue;
+      task.party=partyOf(hit.row);
+      task.proposal={proof:hit.proof,at:hit.at,sent:hit.sent,token:require('node:crypto').randomUUID()};
+    }
+  }
   state.report=report;
 }
 function setDone(state,id,done){
   const task=state.work.find(t=>t.id===id);
   if(!task)throw fail('MAIL_NOT_FOUND');
   task.done=done;
+  if(task.proposal)task.dismissed=task.proposal.proof;
+  delete task.proposal;
+}
+function dayValid(day){
+  return typeof day==='string'&&/^20\d\d-\d\d-\d\d$/.test(day)&&Number.isFinite(Date.parse(day))&&
+    new Date(day).toISOString().slice(0,10)===day;
+}
+function plan(state,{id,field,date,token},at){
+  const task=state.work.find(t=>t.id===id&&!t.done);
+  if(!task||trial(task.subject))throw fail('MAIL_NOT_FOUND');
+  if(token){
+    if(!task.proposal||task.proposal.token!==token)throw fail('MAIL_NOT_FOUND');
+    task.dismissed=task.proposal.proof;
+    delete task.proposal;
+    return;
+  }
+  if(date!==''&&!dayValid(date))throw fail('VALUE');
+  if(field==='wake'){
+    if(date&&date<=local(new Date(at)))throw fail('VALUE');
+    if(date)task.wake=date;else delete task.wake;
+    delete task.woken;
+    return;
+  }
+  if(field!=='due')throw fail('VALUE');
+  if(date){
+    if(!task.manual)task.originalDue=task.due||'';
+    task.manual=true;
+  }else if(!task.manual)return;
+  const due=date||task.originalDue||'';
+  if(task.due!==due)delete task.reminded;
+  task.due=due;
+  if(!date){delete task.manual;delete task.originalDue;}
+}
+function agenda(followups,at){
+  const day=local(new Date(at));
+  const order=t=>t.remaining===0?0:t.remaining<0?1:t.planning?.wake&&t.planning.wake<=day?2:
+    t.remaining!=null&&t.remaining<=3?3:t.kind==='답장 필요'?4:t.kind==='직접 처리'?5:6;
+  const pending=followups.filter(t=>!t.done&&(!t.planning?.wake||t.planning.wake<=day||t.remaining!=null&&t.remaining<=0));
+  pending.sort((a,b)=>order(a)-order(b));
+  return {day,ids:[...new Set(pending.map(t=>t.id))]};
 }
 function project(state,at){
   const now=local(new Date(at));
@@ -133,6 +218,9 @@ function project(state,at){
     if(item.attachmentReview)row.attachmentReview=true;
     if(trial(subject))return {...row,status:'시험 메일',tags:[],summary:'솔리오 시험 메일입니다.',reason:'실제 업무에서 제외했습니다.',deadline:''};
     const links=item.links||[];
+    const adjusted=links.map(l=>index.get(l.id)).filter(t=>t?.manual&&!t.done);
+    if(adjusted.length)row.deadline=[...new Set(links.map(l=>index.get(l.id)).filter(t=>t&&!t.done)
+      .map(t=>t.manual?t.due:t.label||t.due).filter(Boolean))].join(' / ');
     for(const l of links)seen.add(l.id);
     const cleared=[...kinds,'영업 검토','후속 연락'].filter(k=>links.some(l=>l.kind===k)&&links.every(l=>l.kind!==k||complete.has(l.id)));
     if(!cleared.length)return {...row,...advice(item,item.status==='판단 보류'),status:item.status,...(item.tags?{tags:item.tags}:{})};
@@ -141,7 +229,7 @@ function project(state,at){
     const open=[...new Set([...left.filter(s=>kinds.includes(s)),...unsolved.filter(l=>l.kind==='영업 검토'||l.kind==='후속 연락').map(l=>l.kind)])];
     const [status='처리',...tags]=left.filter(s=>s!=='긴급'||open.length);
     const active=unsolved.filter(l=>open.includes(l.kind)).map(l=>index.get(l.id)).filter(Boolean);
-    const remaining=active.map(t=>t?.label||t?.due).find(Boolean);
+    const remaining=active.map(t=>t.manual?t.due:t?.label||t?.due).find(Boolean);
     const other=links.some(l=>complete.has(l.id)&&index.get(l.id)?.label===deadline);
     const same=active.filter(t=>t.source.provider===item.source?.provider&&
       (t.source.sourceId||t.source.graphId)===(item.source?.sourceId||item.source?.graphId));
@@ -153,8 +241,12 @@ function project(state,at){
     const {id,kind,source,subject,date,canOpen,due,label,done,stale,replied}=task;
     const remaining=due?days(due,now):null;
     const stage=done?'':remaining<0?'기한 지남':stages.get(remaining)||'';
-    return {id,kind,...(done?{}:{...advice(task),...(stale||replied||!seen.has(id)?{suggestion:''}:{})}),status:done?'완료한 일':'치프 할 일',done,carried:!seen.has(id),tags:[],subject,date,provider:source.provider,
-      category:kind,party:'원문에서 확인',summary:done?'완료한 일입니다.':stale?'최근 답장 여부를 확인할 수 없습니다. 원문을 확인하세요.':replied?'이후 발신이 있습니다. 처리 결과를 확인하세요.':kind==='후속 연락'?'다른 대화로 회신이 왔는지 먼저 확인하세요.':kind==='영업 검토'?'제안 내용을 검토하고 회신할지 결정하세요.':kind==='답장 필요'?'메일로 답변을 보내세요.':'메일에 안내된 조치를 확인하세요.',
+    const planning={due:due||'',manual:!!task.manual,original:task.originalDue||'',wake:task.wake||'',today:now};
+    const p=task.proposal;
+    const completion=p?{reason:p.sent?'이 요청에 직접 보낸 답장에서 처리 근거를 찾았습니다.':'요청자가 같은 메일에 해결됐다고 회신했습니다.',
+      at:p.at,token:p.token}:null;
+    return {id,kind,...(done?{}:{planning,...(completion?{completion}:{})}),...(done?{}:{...advice(task),...(stale||replied||!seen.has(id)?{suggestion:''}:{})}),status:done?'완료한 일':'치프 할 일',done,carried:!seen.has(id),tags:[],subject,date,provider:source.provider,
+      category:kind,party:task.party||'원문에서 확인',summary:done?'완료한 일입니다.':stale?'최근 답장 여부를 확인할 수 없습니다. 원문을 확인하세요.':replied?'이후 발신이 있습니다. 처리 결과를 확인하세요.':kind==='후속 연락'?'다른 대화로 회신이 왔는지 먼저 확인하세요.':kind==='영업 검토'?'제안 내용을 검토하고 회신할지 결정하세요.':kind==='답장 필요'?'메일로 답변을 보내세요.':'메일에 안내된 조치를 확인하세요.',
       deadline:[due||label,stage].filter(Boolean).join(' '),
       reason:done?'다시 처리하려면 완료를 취소하세요.':'원문을 확인하고 일을 마치면 완료로 표시하세요.',
       canOpen,canDraft:false,remaining};
@@ -171,6 +263,10 @@ function reminders(state,at){
   const now=local(new Date(at));
   const alerts={today:0,tomorrow:0,three:0};
   for(const task of state.work){
+    if(!task.done&&task.wake&&task.wake<=now&&task.woken!==task.wake){
+      alerts.wake=(alerts.wake||0)+1;
+      task.woken=task.wake;
+    }
     if(task.done||!task.due||task.reminded===now)continue;
     const n=days(task.due,now);
     if(!stages.has(n))continue;
@@ -179,4 +275,4 @@ function reminders(state,at){
   }
   return Object.values(alerts).some(Boolean)?alerts:null;
 }
-module.exports={identifier,trial,calendar,restore,update,setDone,project,counts,reminders};
+module.exports={identifier,trial,calendar,restore,update,setDone,project,counts,reminders,plan,agenda,dayValid};

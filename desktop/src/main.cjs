@@ -656,7 +656,7 @@ let officeEmployeeTasks=null;
 const officeMailOnly=packaged && !officeOff() && runtime.clientId==='platform' && process.platform==='win32' && !smoke;
 function mailReportReady(partial,alerts){
   if(smoke||!Notification.isSupported())return;
-  const body=alerts?.urgent?'긴급 메일 '+alerts.urgent+'건이 도착했습니다. 메일함에서 확인하세요.':alerts?[[alerts.today,'오늘 마감'],[alerts.tomorrow,'내일 마감'],[alerts.three,'3일 후 마감']]
+  const body=alerts?.urgent?'긴급 메일 '+alerts.urgent+'건이 도착했습니다. 메일함에서 확인하세요.':alerts?[[alerts.today,'오늘 마감'],[alerts.tomorrow,'내일 마감'],[alerts.three,'3일 후 마감'],[alerts.wake,'다시 알림']]
     .filter(([n])=>n>0).map(([n,title])=>title+' '+n+'건').join(', '):
     partial?'메일 보고에서 확인하지 못한 범위를 살펴보세요.':'메일 비서에서 새 보고를 확인하세요.';
   try{new Notification({title:'솔리오 메일 비서',body,silent:true}).show();}catch{}

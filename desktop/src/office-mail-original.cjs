@@ -67,6 +67,34 @@ const sent=m=>(m.labelIds||[]).includes('SENT');
 const automatic=headers=>/^\s*auto-(?:replied|generated)\b/i.test(header({headers},'auto-submitted'));
 const field=s=>clean(s).replace(/\s+/g,' ').slice(0,256);
 
+// These values live only for the current scan. Do not persist mail headers.
+function identity(row,p){
+  const list=name=>(p.headers||[]).filter(h=>h.name?.toLowerCase()===name);
+  const single=name=>list(name).length===1?header(p,name).trim():'';
+  const id=name=>/^<[^<>\s]{1,450}@[^<>\s]{1,160}>$/.test(single(name))?single(name):'';
+  row.messageRef=id('message-id');
+  row.parentRef=id('in-reply-to');
+  row.bulk=!!(list('list-id').length||list('list-unsubscribe').length||
+    /bulk|list|junk/i.test(header(p,'precedence')));
+  // Only suggest, never trust the From address as an instruction. Require
+  // a single aligned pass from the receiving Gmail header, no mailing list.
+  const result=list('authentication-results');
+  const auth=result.length===1?String(result[0].value||'').replace(/\r?\n[ \t]+/g,' '):'';
+  // Match only a full top-level DMARC result. Never search inside quoted
+  // addresses, header properties or comments. Ignore ambiguous syntax.
+  const clean=auth.length<=6000&&!/[\r\n\\]/.test(auth)?
+    auth.replace(/"(?:[^"\\])*"/g,'#').replace(/\([^()]*\)/g,' '):'';
+  const sections=/^mx\.google\.com\s*;/i.test(clean)&&!/[()"]/.test(clean)?
+    clean.split(';').slice(1).filter(s=>/^\s*dmarc\b/i.test(s)):[];
+  const pass=sections.length===1&&/^\s*dmarc=pass\s+header\.from=([a-z0-9.-]+)\s*$/i.exec(sections[0]);
+  const from=single('from');
+  const domain=/@([a-z0-9.-]+)>?$/i.exec(from)?.[1];
+  row.aligned=!!(pass&&domain&&domain.toLowerCase()===pass[1].toLowerCase()&&
+    field(from)===row.from&&!row.bulk&&from.length<256);
+  row.singleTo=!!(single('to')&&field(single('to'))===row.to&&single('to').length<256&&
+    require('./office-mail-insights.cjs').sender({...row,folder:'inbox',from:row.to}));
+}
+
 async function bodyOf(row,get,attachments){
   if(row.provider==='gmail'){
     valid(gmailId(row.sourceId));
@@ -78,6 +106,7 @@ async function bodyOf(row,get,attachments){
       row.from=field(header(m.payload,'from'));
       row.to=field(header(m.payload,'to'));
     }
+    identity(row,m.payload);
     const autoReply=automatic(m.payload.headers);
     if(attachments&&row.folder==='inbox'&&!autoReply&&!row.autoReply){
       const parsed=await attachments(row,m.payload);
@@ -133,7 +162,32 @@ async function originals({groups,provider,access,fetch,signal,check:active,plan,
   };
   const headers=bearer(access);
   if(provider==='outlook')headers.Prefer='IdType="ImmutableId", outlook.body-content-type="text"';
-  const attachments=files&&provider==='gmail'?require('./office-mail-attachments.cjs').reader({
+  const quick=files&&provider==='gmail'&&Number.isSafeInteger(plan.since);
+  // In a short poll, finish downloading all bodies before starting any OCR.
+  // Retain only bounded attachment descriptors during this call.
+  const queued=[];
+  let inlineLeft=16*1024*1024, bytes=12*1024*1024, slots=10;
+  function enqueue(row,payload){
+    const time=Date.parse(row.date);
+    if(!(time>=plan.since&&time<=Date.parse(plan.asOf)))return;
+    const list=require('./office-mail-attachments.cjs').parts(payload);
+    if(!list.length)return;
+    row.files={total:list.length,read:0,review:list.length,texts:[]};
+    const parts=[];
+    let remaining=6*1024*1024;
+    for(const {mime,body} of list){
+      if(!slots||parts.length===3)break;
+      if(!body||!['application/pdf','image/png','image/jpeg'].includes(mime)||
+        !Number.isSafeInteger(body.size)||body.size<8||body.size>4194304)continue;
+      const n=typeof body.data==='string'?body.data.length:0;
+      if(n>inlineLeft||body.size>bytes||body.size>remaining)continue;
+      remaining-=body.size;bytes-=body.size;
+      inlineLeft-=n;slots--;
+      parts.push({mimeType:mime,body,headers:[{name:'Content-Disposition',value:'attachment'}]});
+    }
+    if(parts.length)queued.push({row,payload:{mimeType:'multipart/mixed',parts}});
+  }
+  const attachments=quick?enqueue:files&&provider==='gmail'?require('./office-mail-attachments.cjs').reader({
     signal,check,recheck,extract,load:async(id,part)=>{
       try{return await get(gmail+'messages/'+id+'/attachments/'+part,6*1024*1024);}
       catch(e){
@@ -203,5 +257,23 @@ async function originals({groups,provider,access,fetch,signal,check:active,plan,
     if(result.autoReply)r.autoReply=true;
   },r=>{r.original=null;});
   check();
+  if(quick&&queued.length){
+    const budget=AbortSignal.timeout(22000);
+    const stop=signal?AbortSignal.any([signal,budget]):budget;
+    const read=require('./office-mail-attachments.cjs').reader({check,recheck,extract,signal:stop,
+      load:async(id,part)=>{
+        if(limited||stop.aborted)throw fail('MAIL_LIMIT');
+        try{return await jsonRequest(fetch,new URL(gmail+'messages/'+id+'/attachments/'+part),
+          {method:'GET',headers},stop,6*1024*1024);}
+        catch(e){if(e.code==='MAIL_LIMIT')limited=true;throw e;}
+      }});
+    for(const {row,payload} of queued){
+      check();
+      if(stop.aborted||limited)break;
+      const parsed=await read(row,payload);
+      if(parsed)row.files={...parsed,total:row.files.total,review:parsed.review+row.files.total-parsed.total};
+    }
+    check();
+  }
 }
 module.exports={originals};

@@ -45,13 +45,16 @@ async function view(ctx,list,all,toInput) {
       const input=inquiry&&row.status!=='시험 메일'&&row.status!=='처리'&&toInput(inquiry,'mail');
       row.canDraft=!!input&&!known(all,input.sourceId)&&!prohibited(ctx.dept,'auto-reply','draft-create');
     }
+    if(!error)progress.recommend(state,items);
+    if(error)for(const task of followups)delete task.completion;
+    const agenda=work.agenda(followups,ctx.now());
     const projection=insights.decorate(state,{items,followups});
     const week=insights.week(state,projection);
     const {weekScope,hiddenCorrections,...visible}=report;
     if(weekScope&&!report.partial&&hiddenCorrections?.length){
       visible.restorable=hiddenCorrections.map(({id,subject,date,correction})=>({id,subject,date,correction}));
     }
-    return {connected:scope.connected,on,error,report:{...visible,items,followups,...(week?{week}:{})}};
+    return {connected:scope.connected,on,error,report:{...visible,items,followups,agenda,...(week?{week}:{})}};
   } catch(e) {
     if(['NOT_ALLOWED','AUTH_CHANGED'].includes(e.code))throw e;
     return {connected:false,on:false,error:'MAIL_STORAGE',report:null};
@@ -61,6 +64,10 @@ function validate(action,args) {
   const keys=Object.keys(args);
   if(action==='mail-brief' && (!keys.length || keys.length===1 && keys[0]==='query' && typeof args.query==='string'))return;
   if(action==='mail-brief-clear' && !keys.length)return;
+  const uuid=v=>typeof v==='string'&&/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(v);
+  if(action==='mail-brief-plan'&&keys.length===3&&['id','field','date'].every(k=>keys.includes(k))&&
+    uuid(args.id)&&['due','wake'].includes(args.field)&&(args.date===''||work.dayValid(args.date)))return;
+  if(action==='mail-brief-skip'&&keys.length===2&&keys.includes('id')&&keys.includes('token')&&uuid(args.id)&&uuid(args.token))return;
   if(action==='mail-brief-classify' && keys.length===2 && keys.includes('id') && keys.includes('value') &&
     typeof args.id==='string' && /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(args.id)&&progress.choices.includes(args.value))return;
   if(action==='mail-brief-priority' && keys.length===2 && keys.includes('id') && keys.includes('level') &&
@@ -100,6 +107,11 @@ async function perform(ctx,repo,{action,args,draft,clock=false}) {
       fn(state);
       await save(ctx,scope,repo,list,state);
     });
+    if(action==='mail-brief-plan'||action==='mail-brief-skip'){
+      if(!scope.connected)throw fail('MAIL_CONNECT');
+      await change(s=>work.plan(s,args,at));
+      return {ok:true};
+    }
     if(action==='mail-brief-priority'){
       if(!scope.connected)throw fail('MAIL_CONNECT');
       await change(s=>insights.setPriority(s,args.id,args.level));
@@ -139,7 +151,7 @@ async function perform(ctx,repo,{action,args,draft,clock=false}) {
     const target=correcting&&findTarget(state.report);
     if(correcting){
       if(!target?.correction||!state.report.weekScope||state.report.partial||work.trial(target.subject))throw fail('MAIL_NOT_FOUND');
-      progress.change(state,target,args.value);
+      progress.change(state,target,args.value,at);
     }
     let report,items;
     const captured=new Map();
@@ -189,7 +201,7 @@ async function perform(ctx,repo,{action,args,draft,clock=false}) {
       if(correcting){
         const current=findTarget(s.report);
         if(!current||current.correction!==target.correction||progress.reference(current)!==progress.reference(target))throw fail('MAIL_CHANGED');
-        progress.change(s,target,args.value);
+        progress.change(s,target,args.value,at);
       }
       work.update(s,report,captured,report.weekScope);
       progress.remember(s,at,correcting);
