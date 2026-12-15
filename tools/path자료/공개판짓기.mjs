@@ -180,6 +180,7 @@ async function 쓰기(뿌리, 파일, 바이트) {
 
 async function 차이글(뿌리, 공개판, 바뀐) {
   const a = path.join(뿌리, '.tmp', '차이', '공개본'), b = path.join(뿌리, '.tmp', '차이', '새 판');
+  for (const 폴더 of [a, b]) await fs.mkdir(폴더, { recursive: true }); // 새 원본만 있거나 빠진 것만 있어도 견준다
   for (const f of 바뀐) {
     if (공개판.has(f)) await 쓰기(a, f, 공개판.get(f));
     await 쓰기(b, f, await fs.readFile(path.join(뿌리, ...f.split('/'))));

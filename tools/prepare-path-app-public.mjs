@@ -275,11 +275,21 @@ function publicCss(css, files) {
   return css;
 }
 
+// 첫 쪽에 남겨 두는 검색용 두 가지(2026-12-10): 대표 주소 한 줄과, 실행되지 않는 구조화 자료 한 덩어리.
+const CANONICAL_LINK = `<link rel="canonical" href="${PATH_PUBLIC_URL}">`;
+// 검색 문구를 바꿀 때는 index.html의 JSON-LD 태그 전문을 함께 검토하고 해시도 갱신한다.
+const SEARCH_TAG_SHA256 = 'b70543e2676c7bb41661273bb1d0951f2a8897e544cfdb6fc103cb97fb70912b';
+
 function publicHtml(html, files, config, { workspace = true } = {}) {
   if (!html.includes('<meta charset="utf-8">') || /<(?:base|style|iframe|object)\b|\b(?:style|on[a-z]+)\s*=|http-equiv=["']Content-Security-Policy/i.test(html)) throw Error('Unexpected inline HTML or public policy.');
-  const scripts = [...html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/gi)];
+  const blocks = [...html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/gi)];
+  const searchData = blocks.filter(([, attrs]) => attrs === ' type="application/ld+json"'), scripts = blocks.filter(block => !searchData.includes(block));
+  if (searchData.length !== 1 || sha(searchData[0][0]) !== SEARCH_TAG_SHA256) throw Error('PATH search data must be one schema.org block about synk.im.');
+  const canonical = html.match(/<link\b[^>]*\bcanonical\b[^>]*>/gi) || [];
+  if (canonical.length !== 1 || canonical.some(tag => tag !== CANONICAL_LINK)) throw Error('PATH canonical link must be its one public address.');
   if (scripts.length !== 1 || scripts[0][2].trim() || !/\btype="module"/.test(scripts[0][1]) || !/\bsrc="(?:\.\/)?app\.mjs"/.test(scripts[0][1])) throw Error('PATH must have one app.mjs module entry.');
   html = html.replace(/<([a-z][a-z0-9:-]*)\b([^>]*)>/gi, (tag, tagName, attrs) => {
+    if (tag === CANONICAL_LINK) return tag;
     return tag.replace(/\b(src|href)=(['"])(.*?)\2/gi, (attribute, name, quote, value) => {
       if (value.startsWith('#')) return attribute;
       if (tagName.toLowerCase() === 'link' && /\brel=['"]icon['"]/i.test(attrs) && (value.startsWith('data:image/svg+xml,') || value === '/assets/brand/favicon.svg')) return attribute;

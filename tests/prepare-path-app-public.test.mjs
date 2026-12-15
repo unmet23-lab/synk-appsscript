@@ -42,7 +42,9 @@ before(async () => {
   await fs.writeFile(path.join(app, 'future-ui.mjs'), "export const marker = 'NEW_DEPENDENCY_INCLUDED';");
   await fs.writeFile(path.join(account, 'product-account.mjs'), "export async function start(){ const core = await import('./core.mjs'); return core.value; }");
   await fs.writeFile(path.join(account, 'core.mjs'), "export const value = 'DYNAMIC_CORE_INCLUDED';");
-  await fs.writeFile(path.join(app, 'index.html'), '<!doctype html><html><head><meta charset="utf-8"><link rel="stylesheet" href="styles.css"><script type="module" src="app.mjs"></script></head><body><div id="app"></div></body></html>');
+  const seo = (await fs.readFile(path.join(ROOT, 'experiences/path-app/index.html'), 'utf8'))
+    .match(/<link rel="canonical".*?>|<script type="application\/ld\+json">.*?<\/script>/gs).join('\n');
+  await fs.writeFile(path.join(app, 'index.html'), '<!doctype html><html><head><meta charset="utf-8">' + seo + '<link rel="stylesheet" href="styles.css"><script type="module" src="app.mjs"></script></head><body><div id="app"></div></body></html>');
   await fs.writeFile(path.join(app, 'styles.css'), "@font-face{font-family:SUIT;src:url('/assets/SUIT-Variable.woff2')} body{color:#123}");
   await fs.writeFile(path.join(app, '.env'), 'DO_NOT_SHIP_SECRET_FIXTURE');
   await fs.writeFile(path.join(app, 'server.mjs'), 'DO_NOT_SHIP_SERVER_FIXTURE');
@@ -86,7 +88,7 @@ test('public config contains only PATH identity and HTML uses fixed CSP and hash
   assert.equal(publicConfig.clients['path-app'].redirectUri, PATH_PUBLIC_URL);
   assert.deepEqual(publicConfig.authorizationClients, [{ product: 'platform', clientId: 'path-app-fixture', redirectUris: [PATH_PUBLIC_URL] }]);
   const html = await fs.readFile(path.join(built.output, 'index.html'), 'utf8');
-  assert.equal([...html.matchAll(/<script\b/g)].length, 1);
+  assert.equal([...html.matchAll(/<script\b/g)].length, 2);
   assert.match(html, /script-src 'self'; style-src 'self'/);
   assert.match(html, /connect-src 'self' https:\/\/synthetic-auth.example https:\/\/synthetic-account.example/);
   assert.doesNotMatch(html, /unsafe-inline|unsafe-eval/);
@@ -396,4 +398,41 @@ test('outputFiles: 핵심 화면 셋(app.mjs · index.html · styles.css)의 SHA
   const written = JSON.parse(await fs.readFile(path.join(built.output, 'build-manifest.json'), 'utf8'));
   assert.deepEqual(written.outputFiles, out, '디스크의 명세에도 같은 outputFiles');
   assert.ok(Array.isArray(written.sourceFiles) && written.sourceFiles.length, 'sourceFiles는 그대로 남는다');
+});
+
+test('PATH 자료 갱신은 공개 첫 쪽의 검색 정보를 보존하고 실제 출력과 명세를 함께 바꾼다', async () => {
+  const file = path.join(app, 'index.html');
+  const saved = await fs.readFile(file);
+  const html = await fs.readFile(path.join(ROOT, 'experiences/path-app/index.html'), 'utf8');
+  const canonical = '<link rel="canonical" href="' + PATH_PUBLIC_URL + '">';
+  const jsonLd = html.match(/<script type="application\/ld\+json">.*?<\/script>/s)?.[0];
+  assert.ok(html.includes(canonical) && jsonLd);
+  const build = async text => {
+    await fs.writeFile(file, text);
+    return preparePathAppPublic({ root: fixture, out: output(), config: config() });
+  };
+  try {
+    const res = await build(html);
+    const bytes = await fs.readFile(path.join(res.output, 'index.html'));
+    assert.ok(bytes.includes(canonical) && bytes.includes(jsonLd));
+    assert.equal(res.manifest.outputFiles.find(x => x.file === 'index.html').sha256, sha(bytes));
+    assert.equal(res.manifest.files.find(x => x.name === 'index.html').sha256, sha(bytes));
+    await assert.rejects(build(html.replace(canonical, '')), /canonical/);
+    await assert.rejects(build(html.replace(jsonLd, '')), /search data/);
+    await assert.rejects(build(html.replace(jsonLd, jsonLd.replace('SYNK', 'SYNX'))), /search data/);
+    await assert.rejects(build(html.replace(jsonLd, jsonLd.replace('"url":', '"url":"https://other.example/","url":'))), /search data/);
+    await assert.rejects(build(html.replace(canonical, canonical + canonical)), /canonical/);
+    await assert.rejects(build(html.replace(canonical, '<link rel="canonical" href="https://other.example/">')), /canonical/);
+    await assert.rejects(build(html.replace(jsonLd, jsonLd + jsonLd)), /search data/);
+    for (const text of ['{', '{"@context":"other"}', '{"@context":"https://schema.org","url":"http:/other.example/"}',
+      '{"@context":"https://schema.org","publisher":{"@id":"https:\\u002f\\u002fother.example/"}}',
+      '{"@context":"https://schema.org","description":"https://synk.im/,https://other.example/"}',
+      '{"@context":"https://schema.org","url":"https://synk.im/https://other.example/"}',
+      '{"@context":"https://schema.org","description":"참고(ftp:other.example)"}',
+      '{"@context":"https://schema.org","sameAs":["//other.example/"]}']) {
+      await assert.rejects(build(html.replace(jsonLd, '<script type="application/ld+json">' + text + '</script>')), /search data/);
+    }
+    await assert.rejects(build(html.replace(jsonLd, '<script type="application/ld+json">{"@context":"https://schema.org","url":"https://other.example/"}</script>')), /search data/);
+    await assert.rejects(build(html.replace(jsonLd, jsonLd + '<script>alert(1)</script>')), /module entry/);
+  } finally { await fs.writeFile(file, saved); }
 });
