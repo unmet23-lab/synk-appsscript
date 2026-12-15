@@ -234,3 +234,85 @@ test('only the body settles from .965 while the shutter opens: the top-left orb 
 test('the shutter work keeps the top-left orb without an outside ring (12-14)', () => {
   assert.equal(css.split('#portal-entry .here-orb:focus,#portal-entry .here-orb:focus-visible{outline:none}').length, 2);
 });
+
+/* ── 안쪽 전환(2026-12-15): 방 이동, 하위 탭 줄, 점검 완료, 시트 개방이 오프닝의 1px · 미세 원근 결을 따른다 ── */
+const todayCss = fs.readFileSync(new URL('../renderer/solio-today-oneclick.css', import.meta.url), 'utf8');
+const bareRules = src => [...src.replace(/\/\*[\s\S]*?\*\//g, '').matchAll(/([^{}]+)\{([^{}]*)\}/g)].map(m => ({ sel: m[1].trim(), body: m[2] }));
+const keyframesOf = (src, name) => new RegExp(`@keyframes ${name}\\{((?:[^{}]*\\{[^{}]*\\})+)\\}`).exec(src)?.[1] || '';
+
+test('room entry is quick and uses separate translate and scale, so the room keeps its translateY(-50%) and the top-left orb never moves', () => {
+  assert.ok(css.includes('#portal-entry .room.enter > *{animation:orb-room-up .38s cubic-bezier(.22,1,.36,1) both}'));
+  for (const [n, d] of [[2, '.035s'], [3, '.07s'], [4, '.105s'], [5, '.14s']]) assert.ok(css.includes(`#portal-entry .room.enter > :nth-child(${n}){animation-delay:${d}}`), `child ${n}`);
+  const k = keyframesOf(css, 'orb-room-up');
+  assert.match(k, /from\{opacity:0;translate:0 7px;scale:\.992\}/);
+  assert.match(k, /to\{opacity:1;translate:0 0;scale:1\}/);
+  for (const name of ['orb-room-up', 'orb-subnav-in']) assert.doesNotMatch(keyframesOf(css, name), /transform/, name + ' must not overwrite transform');
+  // 방의 세로 가운데 맞춤은 그대로다
+  assert.match(css, /#portal-entry \.room\{[^}]*transform:translateY\(-50%\)/);
+  // 새 전환은 .here에 닿지 않는다
+  for (const r of bareRules(css)) if (/orb-room-up|orb-subnav-in/.test(r.body)) assert.doesNotMatch(r.sel, /\.here(?![\w-])/, r.sel);
+  // 오프닝 착지 규칙과 구 바깥 테두리 금지는 그대로다
+  assert.ok(css.includes('#portal-entry .orb-stage[data-shutter="open"] [data-layer="app"] > :not(.here):not(.fan){transform-origin:50% 48%;animation:orb-shutter-settle .52s cubic-bezier(.2,.8,.2,1) both}'));
+});
+
+test('the sub tab bar settles down 4px once when it appears, without changing its place, height or overflow', () => {
+  assert.ok(css.includes('#portal-entry .office-subnav.enter{animation:orb-subnav-in .22s cubic-bezier(.22,1,.36,1) both}'));
+  assert.match(keyframesOf(css, 'orb-subnav-in'), /from\{opacity:0;translate:0 -4px\}to\{opacity:1;translate:0 0\}/);
+  const body = bareRules(css).find(r => r.sel === '#portal-entry .office-subnav.enter').body;
+  assert.doesNotMatch(body, /height|overflow|position|top|margin|padding/);
+});
+
+test('reduced motion turns off room entry and the sub tab bar entry in both the media query and data-motion', () => {
+  assert.match(css, /@media \(prefers-reduced-motion:reduce\)\{[^@]*#portal-entry \.room\.enter > \*,#portal-entry \.office-subnav\.enter\{animation:none\}/);
+  assert.ok(css.includes('html[data-motion="reduced"] #portal-entry .room.enter > *,html[data-motion="reduced"] #portal-entry .office-subnav.enter{animation:none}'));
+});
+
+test('the sweep-done transition runs only under data-just-done, with clip-path, opacity and translate, one thin sheen and no glow', () => {
+  const jd = bareRules(todayCss).filter(r => r.sel.includes('[data-just-done="1"]') && !/reduced/.test(r.sel));
+  assert.ok(jd.length >= 6, 'just-done rules are found');
+  assert.match(keyframesOf(todayCss, 'td-say-in'), /from\{opacity:0;translate:0 5px;clip-path:inset\(0 0 100% 0\)\}to\{opacity:1;translate:0 0;clip-path:inset\(-4% -2% -6% -2%\)\}/);
+  assert.match(keyframesOf(todayCss, 'td-pick-in'), /from\{opacity:0;translate:0 8px\}to\{opacity:1;translate:0 0\}/);
+  assert.ok(todayCss.includes('.td[data-just-done="1"] .td-say .l1{animation:td-say-in .26s'));
+  assert.ok(todayCss.includes('.td[data-just-done="1"] .td-say .l2{animation:td-say-in .28s cubic-bezier(.22,1,.36,1) .065s both}'));
+  for (const [n, d] of [[2, '.045s'], [3, '.09s'], [4, '.135s']]) assert.ok(todayCss.includes(`.td[data-just-done="1"] .td-pick .p-item:nth-child(${n}){animation-delay:${d}}`), `pick ${n}`);
+  assert.ok(todayCss.includes('.td[data-just-done="1"] .td-again{animation:td-fade-in .24s'));
+  // 노란 단추의 빛 띠는 완료 순간에만 서고 41도 · .26 흰빛 한 줄이다. 평소 규칙에는 ::after가 없다
+  const sheen = jd.find(r => r.sel.endsWith('.p-item.first .p-btns button::after'));
+  assert.ok(sheen && /linear-gradient\(41deg,transparent 38%,rgba\(255,255,255,\.26\) 50%,transparent 62%\)/.test(sheen.body) && /animation:td-sheen \.38s/.test(sheen.body));
+  assert.equal(bareRules(todayCss).filter(r => /p-btns button::after/.test(r.sel) && !r.sel.includes('[data-just-done="1"]')).length, 0);
+  // 새 키프레임은 transform · filter · 그림자를 쓰지 않는다(전체 흐림, 발광 없음)
+  for (const name of ['td-say-in', 'td-pick-in', 'td-fade-in', 'td-sheen', 'td-sheet-row']) assert.doesNotMatch(keyframesOf(todayCss, name), /transform|filter|shadow|blur|rotate/, name);
+  for (const r of jd) assert.doesNotMatch(r.body, /blur|filter|box-shadow|text-shadow|rotate/, r.sel);
+});
+
+test('reduced motion stops the sweep-done and sheet-row animations', () => {
+  assert.ok(todayCss.includes('@media (prefers-reduced-motion:reduce){#portal-entry .room-today .td[data-just-done="1"] *,#portal-entry .room-today .td[data-just-done="1"] *::after,#portal-entry .td-sheet[data-sheet-enter="1"] *{animation:none!important}}'));
+  assert.ok(todayCss.includes('html[data-motion="reduced"] #portal-entry .room-today .td[data-just-done="1"] *,html[data-motion="reduced"] #portal-entry .room-today .td[data-just-done="1"] *::after,html[data-motion="reduced"] #portal-entry .td-sheet[data-sheet-enter="1"] *{animation:none!important}'));
+});
+
+test('both sheets keep a 1px left line instead of a shadow, and their rows settle in 22ms steps only while data-sheet-enter stands', () => {
+  assert.ok(todayCss.includes('#portal-entry .td-sheet{box-shadow:inset 1px 0 0 var(--td-s-line)}'));
+  assert.match(keyframesOf(todayCss, 'td-sheet-row'), /from\{opacity:0;translate:6px 0\}to\{opacity:1;translate:0 0\}/);
+  for (const [n, d] of [[2, '.022s'], [3, '.044s'], [4, '.066s'], [5, '.088s'], [6, '.11s']]) assert.ok(todayCss.includes(`.td-sheet[data-sheet-enter="1"] .ms-item:nth-child(${n}){animation-delay:${d}}`), `row ${n}`);
+  assert.equal(bareRules(todayCss).filter(r => /td-sheet-row/.test(r.body) && !r.sel.includes('[data-sheet-enter="1"]')).length, 0);
+});
+
+test('the face view answers a finished sweep once with the done sound and a cancellable gaze, and opens the sub bar and 더 보기 sheet with the same quiet entry', () => {
+  const src = fs.readFileSync(new URL('../renderer/orb-face-view.mjs', import.meta.url), 'utf8');
+  assert.ok(src.includes('ocView.setSweepDone(({ warnCount }) => handleTodaySweepDone(warnCount));'));
+  const fn = /function handleTodaySweepDone\(warnCount\) \{([\s\S]*?)\n  \}\n/.exec(src)?.[1] || '';
+  assert.ok(fn.includes("if (disposed || scene?.layer !== 'app' || scene?.mode !== 'app' || lastAside || fanShown()) return;"));
+  assert.ok(fn.indexOf('sound.done?.()') < fn.indexOf('if (reduced()) return;'), 'the sound follows its own setting; only the gaze follows reduced motion');
+  assert.ok(fn.includes("root.querySelector?.('.room-today .p-item.first .p-btns button')"));
+  assert.ok(fn.includes('gen === motionGen') && fn.includes('gazeTimers'), 'timers live with the arrival gaze so pointer, move, dive, settle and dispose clear them');
+  // 방을 옮기면 바로 거둔다
+  assert.match(src, /if \(prog !== lastProg\) \{\s*\/\/[^\n]*\n\s*cancelSweepGaze\(\);/);
+  // 하위 탭 줄은 숨었다가 설 때만, 움직임을 줄이지 않았을 때만 enter를 단다
+  assert.ok(src.includes("if (wasHidden) {\n      subnavEl.classList.remove('enter');\n      if (!reduced()) { void subnavEl.offsetWidth; subnavEl.classList.add('enter'); }"));
+  // 더 보기 시트도 같은 원근과 줄 차례를 쓰고, 닫으면 표시를 지운다
+  assert.ok(src.includes("moreEl.animate?.([{ opacity: 0, transform: 'translateX(14px) scale(.992)' }, { opacity: 1, transform: 'none' }], { duration: 260, easing: 'cubic-bezier(.22,1,.36,1)' })"));
+  assert.ok(src.includes("moreEl.dataset.sheetEnter = '1';") && src.includes('if (!open) clearMoreEnter();'));
+  // 거둘 때도 0.36초 타이머와 표시를 바로 지운다(카본 검수 A1)
+  const disposeFn = /\n    dispose\(\) \{([\s\S]*?)\n    \},?\n/.exec(src)?.[1] || '';
+  assert.match(disposeFn, /clearArriveFx\(\);\s*clearMoreEnter\(\);/, 'dispose clears the more-sheet entry timer and data-sheet-enter');
+});

@@ -97,8 +97,11 @@ function refocusOf(box, fa) {
   };
 }
 
-export function createTodayOneclickView(host, send, doc, { reduced = () => false, sheetHost = null } = {}) {
-  if (!host || !doc) return { render() {}, focusHead() {}, focusGroup() { return false; }, sheetHead() { return null; }, title() { return null; }, dispose() {} };
+/* onSweepDone({ warnCount }): 회차가 실제로 끝난 순간(running에서 done으로 넘어간 한 번)에만 부른다. 첫 그리기가 이미 done이거나 같은 done을 다시 그릴 때는 부르지 않는다.
+   움직임을 줄인 설정이어도 부른다(완료 소리는 소리 설정이 정하고, 눈길은 받는 쪽이 줄인 설정을 따른다) */
+export function createTodayOneclickView(host, send, doc, { reduced = () => false, sheetHost = null, onSweepDone = null } = {}) {
+  if (!host || !doc) return { render() {}, focusHead() {}, focusGroup() { return false; }, sheetHead() { return null; }, title() { return null; }, setSweepDone() {}, dispose() {} };
+  let sweepDone = typeof onSweepDone === 'function' ? onSweepDone : null;
   host.replaceChildren();
   const td = mk(doc, 'div', 'td');
   td.dataset.td = '';
@@ -211,6 +214,24 @@ export function createTodayOneclickView(host, send, doc, { reduced = () => false
   let scene = null, pickKey = '', groupKey = '', spotKey = '', sheetKey = '', lastPhase = null;
   const runs = new Map();
   const motionOff = () => { try { return reduced() === true; } catch { return false; } };
+  /* 점검이 끝난 순간의 한 번짜리 전환(2026-12-15). data-just-done이 선 동안만 CSS가 움직이고, 시간이 지나면 지워 남는 모양이 없다 */
+  const DONE_MS = 720, SHEET_ENTER_MS = 360;
+  let doneAnimTimer = 0, sheetEnterTimer = 0;
+  function clearDoneAnim() {
+    if (doneAnimTimer) { clearTimeout(doneAnimTimer); doneAnimTimer = 0; }
+    if (td.dataset.justDone !== undefined) delete td.dataset.justDone;
+  }
+  function playDoneAnim() {
+    clearDoneAnim();
+    void td.offsetWidth;
+    td.dataset.justDone = '1';
+    doneAnimTimer = setTimeout(() => { doneAnimTimer = 0; if (td.dataset.justDone !== undefined) delete td.dataset.justDone; }, DONE_MS);
+  }
+  /* 시트가 막 열렸을 때 줄들이 차례로 자리 잡게 data-sheet-enter를 잠깐 세운다. 닫히거나 거둘 때 바로 지운다 */
+  function clearSheetEnter() {
+    if (sheetEnterTimer) { clearTimeout(sheetEnterTimer); sheetEnterTimer = 0; }
+    if (sheet.dataset.sheetEnter !== undefined) delete sheet.dataset.sheetEnter;
+  }
 
   const fixRuns = (k, f) => {
     if (!f) return;
@@ -304,7 +325,7 @@ export function createTodayOneclickView(host, send, doc, { reduced = () => false
     const was = !sheet.hidden;
     setHidden(sheet, !g);
     td.classList.toggle('has-sheet', !!g);
-    if (!g) { sheetKey = ''; return; }
+    if (!g) { sheetKey = ''; clearSheetEnter(); return; }
     if (key !== sheetKey) {
       const back = refocusOf(srows, doc.activeElement);
       sheetKey = key;
@@ -334,7 +355,12 @@ export function createTodayOneclickView(host, send, doc, { reduced = () => false
       }));
       back?.();
     }
-    if (!was && !motionOff()) { try { sheet.animate?.([{ opacity: 0, transform: 'translateX(12px)' }, { opacity: 1, transform: 'none' }], { duration: 240, easing: 'cubic-bezier(.22,1,.36,1)' }); } catch { /* 움직임 없이 선다 */ } }
+    if (!was && !motionOff()) {
+      try { sheet.animate?.([{ opacity: 0, transform: 'translateX(14px) scale(.992)' }, { opacity: 1, transform: 'none' }], { duration: 260, easing: 'cubic-bezier(.22,1,.36,1)' }); } catch { /* 움직임 없이 선다 */ }
+      clearSheetEnter();
+      sheet.dataset.sheetEnter = '1';
+      sheetEnterTimer = setTimeout(() => { sheetEnterTimer = 0; if (sheet.dataset.sheetEnter !== undefined) delete sheet.dataset.sheetEnter; }, SHEET_ENTER_MS);
+    }
   }
 
   const onClick = event => {
@@ -402,7 +428,7 @@ export function createTodayOneclickView(host, send, doc, { reduced = () => false
     render(next) {
       scene = next && next.visible ? next : null;
       // 오늘이 숨으면 앱 층에 붙인 시트도 함께 숨는다
-      if (!scene) { lastPhase = null; setHidden(sheet, true); td.classList.remove('has-sheet'); sheetKey = ''; return; }
+      if (!scene) { lastPhase = null; clearDoneAnim(); clearSheetEnter(); setHidden(sheet, true); td.classList.remove('has-sheet'); sheetKey = ''; return; }
       runs.clear();
       const sc = scene;
       td.dataset.phase = sc.phase;
@@ -445,7 +471,12 @@ export function createTodayOneclickView(host, send, doc, { reduced = () => false
       paintGroups(sc);
       paintSpots(sc);
       paintSheet(sc);
+      const justDone = lastPhase === 'running' && sc.phase === 'done';
       lastPhase = sc.phase;
+      if (justDone) {
+        if (!motionOff()) playDoneAnim();
+        try { sweepDone?.({ warnCount: (sc.picks || []).length }); } catch { /* 받는 쪽의 일이다 */ }
+      }
     },
     focusHead() { try { say.focus({ preventScroll: true }); } catch { /* 초점은 사람이 옮길 수 있다 */ } },
     /* 묶음 시트를 닫은 뒤 누른 묶음 줄로 초점을 돌린다 */
@@ -458,7 +489,12 @@ export function createTodayOneclickView(host, send, doc, { reduced = () => false
     sheetHead() { return sheet.hidden ? null : sh; },
     title() { return say; },
     phase() { return lastPhase; },
+    /* 만든 뒤에 점검 완료 알림을 붙이거나(함수) 떼는(null) 길. 옵션 onSweepDone과 같은 자리를 쓴다 */
+    setSweepDone(fn) { sweepDone = typeof fn === 'function' ? fn : null; },
     dispose() {
+      sweepDone = null;
+      clearDoneAnim();
+      clearSheetEnter();
       host.removeEventListener('click', onClick);
       host.removeEventListener('keydown', onKey);
       if (sheetHost) { sheet.removeEventListener('click', onClick); sheet.remove(); }

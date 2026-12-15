@@ -611,6 +611,8 @@ export function createOrbFaceView(root, { options = {}, look = {}, onAction = ()
     else if (p?.act === 'sheet') onAction('today-sheet', p.key);
     else if (p?.act === 'fix') onAction('today-fix', { key: p.key, id: p.id, step: p.step || '' });
   }, doc, { reduced: () => reduced(), sheetHost: layers.app });
+  // 「지금 점검하기」가 실제로 끝난 한 번에 소리와 눈길로 답한다(2026-12-15, handleTodaySweepDone)
+  ocView.setSweepDone(({ warnCount }) => handleTodaySweepDone(warnCount));
   /* 셋째 축 「커스텀」의 목록 한 장(solio-custom-menu-view.mjs). 커스텀 목록(prog custom)이 열린 동안만 선다 */
   const cuEl = $('[data-room="solio-custom"]');
   const cuView = createCustomMenuView(cuEl, p => { onAction('custom-menu', p); }, doc, { reduced: () => reduced() });
@@ -706,10 +708,15 @@ export function createOrbFaceView(root, { options = {}, look = {}, onAction = ()
     return svg;
   }
   function renderSubnav(nav) {
-    const on = !!nav && !!nav.back;
+    const on = !!nav && !!nav.back, wasHidden = subnavEl.hidden;
     subnavEl.hidden = !on;
     if (on) { if (stageEl.dataset.subnav !== '1') stageEl.dataset.subnav = '1'; } else if ('subnav' in stageEl.dataset) delete stageEl.dataset.subnav;
-    if (!on) { subnavKey = ''; return; }
+    if (!on) { subnavKey = ''; subnavEl.classList.remove('enter'); return; }
+    // 숨었던 줄이 설 때만 한 번 내려앉는다(2026-12-15 안쪽 전환). 같은 줄을 다시 그릴 때는 움직이지 않는다
+    if (wasHidden) {
+      subnavEl.classList.remove('enter');
+      if (!reduced()) { void subnavEl.offsetWidth; subnavEl.classList.add('enter'); }
+    }
     const navLabel = nav.here ? `${nav.here}, 오늘로 돌아가기` : '오늘로 돌아가기';
     if (subnavEl.getAttribute('aria-label') !== navLabel) subnavEl.setAttribute('aria-label', navLabel);
     subnavEl.dataset.axis = nav.axis || 'detail';
@@ -736,7 +743,11 @@ export function createOrbFaceView(root, { options = {}, look = {}, onAction = ()
   }
   /* 「더 보기」 단추와 시트(메뉴 정리 1단계 3-4절). 단추 옆에는 새 알림 수, 시트에는 여섯 줄과 「모든 곳 찾기 Ctrl K」 */
   const moreBtn = $('[data-more-btn]'), moreEl = $('[data-more-sheet]'), moreList = $('[data-more-list]'), moreN = $('[data-more-n]');
-  let moreKey = '', moreShown = false;
+  let moreKey = '', moreShown = false, moreEnterTimer = 0;
+  function clearMoreEnter() {
+    if (moreEnterTimer) { clearTimeout(moreEnterTimer); moreEnterTimer = 0; }
+    if (moreEl.dataset.sheetEnter !== undefined) delete moreEl.dataset.sheetEnter;
+  }
   function renderMore(m) {
     const on = !!m;
     if (on) { if (stageEl.dataset.places !== '1') stageEl.dataset.places = '1'; } else if ('places' in stageEl.dataset) delete stageEl.dataset.places;
@@ -744,6 +755,7 @@ export function createOrbFaceView(root, { options = {}, look = {}, onAction = ()
     const open = on && m.open === true;
     if (open) { if (stageEl.dataset.more !== '1') stageEl.dataset.more = '1'; } else if ('more' in stageEl.dataset) delete stageEl.dataset.more;
     if (moreEl.hidden !== !open) moreEl.hidden = !open;
+    if (!open) clearMoreEnter();
     if (!on) { moreKey = ''; moreShown = false; return; }
     if (moreBtn.getAttribute('aria-expanded') !== String(open)) moreBtn.setAttribute('aria-expanded', String(open));
     if (moreBtn.getAttribute('aria-label') !== m.label) moreBtn.setAttribute('aria-label', m.label);
@@ -766,7 +778,13 @@ export function createOrbFaceView(root, { options = {}, look = {}, onAction = ()
       }));
       if (had) moreList.querySelector(`[data-orb-arg="${had}"]`)?.focus?.({ preventScroll: true });
     }
-    if (open && !moreShown && !reduced()) { try { moreEl.animate?.([{ opacity: 0, transform: 'translateX(12px)' }, { opacity: 1, transform: 'none' }], { duration: 240, easing: 'cubic-bezier(.22,1,.36,1)' }); } catch { /* 움직임 없이 선다 */ } }
+    if (open && !moreShown && !reduced()) {
+      try { moreEl.animate?.([{ opacity: 0, transform: 'translateX(14px) scale(.992)' }, { opacity: 1, transform: 'none' }], { duration: 260, easing: 'cubic-bezier(.22,1,.36,1)' }); } catch { /* 움직임 없이 선다 */ }
+      // 막 열린 0.36초 동안 줄들이 차례로 자리 잡는다(solio-today-oneclick.css td-sheet-row)
+      clearMoreEnter();
+      moreEl.dataset.sheetEnter = '1';
+      moreEnterTimer = setTimeout(() => { moreEnterTimer = 0; if (moreEl.dataset.sheetEnter !== undefined) delete moreEl.dataset.sheetEnter; }, 360);
+    }
     moreShown = open;
   }
   /* 사무실 「현황」의 세 칸(SNS 상태 · 방문자와 사이트 · 시스템 건강). 방의 본문은 예전 세 방 그대로이고, 이 줄이 지금 칸의 방 맨 위로 옮겨 앉는다.
@@ -1006,6 +1024,38 @@ export function createOrbFaceView(root, { options = {}, look = {}, onAction = ()
         arriveGaze = false; gazeSmile = false;
         // 깜빡임(감고 뜨기 약 0.62초)이 끝난 뒤에 웃는다. 깜빡이는 중에 표정을 바꾸면 깜빡임이 끊긴다
         if (wantSmile) arriveLater(640, () => { if (live()) void stage.setMood?.('smile', 900); });
+      }, gazeTimers);
+    }, gazeTimers);
+  }
+  /* 「지금 점검하기」가 실제로 끝난 한 번(오늘 화면의 onSweepDone, 2026-12-15). 맑은 완료 소리를 내고(소리 설정 · 창 초점 가드는 sound가 지킨다),
+     움직임을 줄이지 않았으면 한 번 깜빡인 뒤 챙길 것이 있으면 1순위 노란 단추를 0.45초 바라보고 정면으로 돌아와 웃는다. 챙길 것이 없으면 바로 웃는다.
+     타이머는 착지 눈길과 같은 gazeTimers · arriveTimers에 둬서 손을 움직이거나(cancelGaze) 방을 옮기거나(cancelSweepGaze) move · dive · settle · 거둘 때(clearArriveFx) 바로 거둔다 */
+  function cancelSweepGaze() {
+    for (const t of gazeTimers) clearTimeout(t);
+    gazeTimers = []; arriveGaze = false; gazeSmile = false;
+  }
+  function handleTodaySweepDone(warnCount) {
+    if (disposed || scene?.layer !== 'app' || scene?.mode !== 'app' || lastAside || fanShown()) return;
+    try { sound.done?.(); } catch { /* 소리는 없어도 된다 */ }
+    if (reduced()) return;
+    cancelSweepGaze();
+    const gen = motionGen, live = () => !disposed && gen === motionGen && scene?.layer === 'app' && !lastAside && !fanShown();
+    void stage.eyesWake?.();
+    // 챙길 것이 없으면 깜빡임이 끝나자마자 웃는다(깜빡이는 중에 표정을 바꾸면 깜빡임이 끊긴다)
+    if (!(warnCount > 0)) { arriveLater(640, () => { if (live()) void stage.setMood?.('smile', 1100); }, gazeTimers); return; }
+    arriveGaze = true; gazeSmile = true;
+    // 깜빡임(약 0.62초)이 끝난 뒤에 눈길을 옮긴다
+    arriveLater(640, () => {
+      if (!live() || !arriveGaze) return;
+      const b = root.querySelector?.('.room-today .p-item.first .p-btns button'), r = b?.getBoundingClientRect?.(), s = stageEl.getBoundingClientRect();
+      if (!r || !(r.width > 0) || !s.width || !s.height || r.bottom < s.top || r.top > s.bottom) { arriveGaze = false; gazeSmile = false; void stage.setMood?.('smile', 900); return; }
+      stage.setPointer((r.left + r.width / 2 - s.left) / s.width, (r.top + r.height / 2 - s.top) / s.height);
+      arriveLater(450, () => {
+        if (!live() || !arriveGaze) return;
+        const h = homePoint(), w = stageEl.getBoundingClientRect();
+        if (w.width && w.height) stage.setPointer(h.x / w.width, h.y / w.height);
+        arriveGaze = false; gazeSmile = false;
+        void stage.setMood?.('smile', 900);
       }, gazeTimers);
     }, gazeTimers);
   }
@@ -1806,6 +1856,8 @@ export function createOrbFaceView(root, { options = {}, look = {}, onAction = ()
     if (!app.backup.hidden) placeHelper(board.at);
     renderOffice(solio ? room.office : null, solio && prog === 'office' && !asideName && !todoOpen && s.layer === 'app' && s.mode === 'app');
     if (prog !== lastProg) {
+      // 방을 옮기면 점검 완료 눈길을 바로 거둔다
+      cancelSweepGaze();
       closeMores(true);
       if (lastProg !== null && prog && !asideName) enterRoom(prog);
       lastProg = prog;
@@ -4341,6 +4393,7 @@ export function createOrbFaceView(root, { options = {}, look = {}, onAction = ()
       dropPointer();
       sig.stop();
       clearArriveFx();
+      clearMoreEnter();
       stage.dispose();
       sound.dispose(); soundPref.dispose();
       setHostLocked(false);

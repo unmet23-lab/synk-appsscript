@@ -320,3 +320,123 @@ test('저절로 돈 회차 뒤의 주 단추는 「다시」를 붙이지 않고
   assert.equal(buildTodayOneclick({ checkup: backupKind, run: done, now: NOW }).cta.label, TODAY_CTA.backupAgain);
   assert.equal(buildTodayOneclick({ checkup: checkup(rows), run: { ...done, auto: true }, now: NOW }).cta.label, TODAY_CTA.plainAgain);
 });
+
+/* ── 화면: 점검이 끝난 순간의 한 번짜리 전환과 시트 개방(2026-12-15 안쪽 전환) ── */
+import { createTodayOneclickView } from '../renderer/solio-today-oneclick-view.mjs';
+import { createMiniWindow } from './fixtures/mini-dom.mjs';
+
+const viewScene = (phase, extra = {}) => ({ visible: true, phase, date: '12월 15일', say: ['오늘도', '챙겨 볼게요'], groups: [], spots: [], picks: [], ...extra });
+const pickOf = key => ({ key, rank: '1순위', word: '확인 필요', count: '', title: `${key} 제목`, line: '', label: '열기', open: { kind: 'room', key }, group: 'g' });
+function mountToday(opts = {}) {
+  const { document } = createMiniWindow();
+  const host = document.createElement('div');
+  document.body.append(host);
+  const done = [], anims = [];
+  const view = createTodayOneclickView(host, () => {}, document, { onSweepDone: e => done.push(e), ...opts });
+  const td = host.querySelector('.td');
+  const sheet = host.querySelector('.td-sheet');
+  sheet.animate = (frames, o) => { anims.push({ frames, o }); return { cancel() {} }; };
+  return { view, td, sheet, done, anims };
+}
+
+test('화면: running에서 done으로 넘어간 한 번에만 data-just-done을 세우고 onSweepDone을 부르며, 0.72초 뒤에 지운다', t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const v = mountToday();
+  v.view.render(viewScene('idle'));
+  v.view.render(viewScene('running'));
+  assert.equal(v.td.dataset.justDone, undefined);
+  v.view.render(viewScene('done', { picks: [pickOf('a'), pickOf('b')] }));
+  assert.equal(v.td.dataset.justDone, '1');
+  assert.deepEqual(v.done, [{ warnCount: 2 }]);
+  // 같은 done을 다시 그려도 다시 하지 않는다
+  v.view.render(viewScene('done', { picks: [pickOf('a'), pickOf('b')] }));
+  assert.equal(v.done.length, 1);
+  t.mock.timers.tick(719);
+  assert.equal(v.td.dataset.justDone, '1');
+  t.mock.timers.tick(1);
+  assert.equal(v.td.dataset.justDone, undefined, '끝나면 속성이 남지 않는다');
+  v.view.render(viewScene('done'));
+  assert.equal(v.td.dataset.justDone, undefined);
+  assert.equal(v.done.length, 1);
+});
+
+test('화면: 처음부터 done이거나, 숨었다가 done으로 다시 설 때는 완료 전환을 하지 않는다', () => {
+  const v = mountToday();
+  v.view.render(viewScene('done', { picks: [pickOf('a')] }));
+  assert.equal(v.td.dataset.justDone, undefined);
+  v.view.render({ visible: false });
+  v.view.render(viewScene('done'));
+  v.view.render(viewScene('idle'));
+  v.view.render(viewScene('done'));
+  assert.equal(v.td.dataset.justDone, undefined);
+  assert.deepEqual(v.done, []);
+});
+
+test('화면: 움직임을 줄이면 완료 전환은 서지 않지만 완료 알림(소리)은 그대로 간다. setSweepDone으로 붙이고 뗀다', () => {
+  const v = mountToday({ reduced: () => true, onSweepDone: null });
+  const got = [];
+  v.view.setSweepDone(e => got.push(e));
+  v.view.render(viewScene('running'));
+  v.view.render(viewScene('done'));
+  assert.equal(v.td.dataset.justDone, undefined);
+  assert.deepEqual(got, [{ warnCount: 0 }]);
+  v.view.setSweepDone(null);
+  v.view.render(viewScene('running'));
+  v.view.render(viewScene('done'));
+  assert.equal(got.length, 1);
+});
+
+test('화면: 숨거나 거두면 도는 완료 전환과 시트 개방 표시를 바로 지운다', t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const v = mountToday();
+  v.view.render(viewScene('running'));
+  v.view.render(viewScene('done'));
+  assert.equal(v.td.dataset.justDone, '1');
+  v.view.render({ visible: false });
+  assert.equal(v.td.dataset.justDone, undefined);
+  v.view.render(viewScene('running'));
+  v.view.render(viewScene('done'));
+  assert.equal(v.td.dataset.justDone, '1');
+  v.view.dispose();
+  assert.equal(v.td.dataset.justDone, undefined);
+  t.mock.timers.tick(1000);
+  // 시트가 막 열린 표시도 숨기면 바로 지우고, 앞 타이머가 다시 연 시트의 표시를 일찍 지우지 않는다(카본 검수 A2)
+  const g = { key: 'g', name: '묶음', lead: '', state: 'done', st: '', line: '', warn: 0, rows: [{ key: 'r1', name: '줄', word: '양호', value: '', line: '' }] };
+  const s = mountToday();
+  s.view.render(viewScene('done', { groups: [g], sheet: 'g' }));
+  assert.equal(s.sheet.dataset.sheetEnter, '1');
+  t.mock.timers.tick(200);
+  s.view.render({ visible: false });
+  assert.equal(s.sheet.dataset.sheetEnter, undefined, '숨기면 바로 지운다');
+  s.view.render(viewScene('done', { groups: [g], sheet: 'g' }));
+  assert.equal(s.sheet.dataset.sheetEnter, '1');
+  t.mock.timers.tick(200);
+  assert.equal(s.sheet.dataset.sheetEnter, '1', '숨길 때 거둔 앞 타이머가 남아 있지 않다');
+  s.view.dispose();
+  assert.equal(s.sheet.dataset.sheetEnter, undefined, '거두면 바로 지운다');
+  t.mock.timers.tick(1000);
+  assert.equal(s.sheet.dataset.sheetEnter, undefined);
+});
+
+test('화면: 묶음 시트는 닫힘에서 열릴 때만 미세 원근으로 들어오고 0.36초 동안 data-sheet-enter를 세우며, 닫거나 줄이면 하지 않는다', t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const g = { key: 'g', name: '묶음', lead: '', state: 'done', st: '', line: '', warn: 0, rows: [{ key: 'r1', name: '줄', word: '양호', value: '', line: '' }] };
+  const v = mountToday();
+  v.view.render(viewScene('done', { groups: [g], sheet: 'g' }));
+  assert.equal(v.sheet.hidden, false);
+  assert.deepEqual(v.anims.at(-1), { frames: [{ opacity: 0, transform: 'translateX(14px) scale(.992)' }, { opacity: 1, transform: 'none' }], o: { duration: 260, easing: 'cubic-bezier(.22,1,.36,1)' } });
+  assert.equal(v.sheet.dataset.sheetEnter, '1');
+  // 열린 채 다시 그리면 다시 하지 않는다
+  v.view.render(viewScene('done', { groups: [g], sheet: 'g' }));
+  assert.equal(v.anims.length, 1);
+  t.mock.timers.tick(360);
+  assert.equal(v.sheet.dataset.sheetEnter, undefined);
+  v.view.render(viewScene('done', { groups: [g], sheet: null }));
+  v.view.render(viewScene('done', { groups: [g], sheet: 'g' }));
+  assert.equal(v.sheet.dataset.sheetEnter, '1');
+  v.view.render(viewScene('done', { groups: [g], sheet: null }));
+  assert.equal(v.sheet.dataset.sheetEnter, undefined, '닫으면 바로 지운다');
+  const r = mountToday({ reduced: () => true });
+  r.view.render(viewScene('done', { groups: [g], sheet: 'g' }));
+  assert.deepEqual([r.anims.length, r.sheet.dataset.sheetEnter], [0, undefined]);
+});
