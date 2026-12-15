@@ -12,6 +12,7 @@ const out=process.env.ACADEMY_CHECK_SHOTS;
 const live=site==='live';
 const base=live?'https://synk.im':'https://synk.test';
 const entry=base+'/ai/owners/first/';
+const visitAsset='/assets/v10/visit-count.js';
 const action='https://docs.google.com/forms/d/e/1FAIpQLSc4Z1BdhPxMi0bWP7enSganI4xCIsTcCxRJ8EpxiWRxyVfsIg/formResponse';
 const read=x=>fs.readFileSync(path.join(root,'ai/owners/first/',x),'utf8');
 const C=createRequire(import.meta.url)('../academy-cohort/core.js');
@@ -48,6 +49,11 @@ test('세 과정의 1기 사전 신청',async t=>{
       const rel=url.pathname.slice(1)+(url.pathname.endsWith('/')?'index.html':'');
       let file=path.resolve(site||root,rel);
       if(!file.startsWith(path.resolve(site||root)+path.sep))return route.abort();
+      // 방문 모듈은 공개 저장소에서 공급한다. 원고만 검사할 때만 이 한 파일을 대신한다.
+      // 공개판과 별도 사본은 실제 파일이 없으면 다른 자산처럼 실패해야 한다.
+      if(!site && req.resourceType()==='script' && url.href===base+visitAsset && !fs.existsSync(file)){
+        return route.fulfill({contentType:'text/javascript',body:'export {}'});
+      }
       const candidate=['ai/owners/index.html','ai/owners/first/index.html','ai/owners/first/app.js','ai/owners/first/style.css'].includes(rel);
       if(!fs.existsSync(file)&&!candidate)file=path.resolve(root,rel);
       if(!fs.existsSync(file)||(!file.startsWith(root)&&!file.startsWith(path.resolve(site||root)+path.sep))){
@@ -89,14 +95,24 @@ test('세 과정의 1기 사전 신청',async t=>{
   }
   await t.test('기존 신청 화면에서 찾고 2월 신청은 개방하지 않는다',async t=>{
     for(const width of [390,1440]){
-      const {p}=await visit(t,start,width,true,true);
+      const {p,posts}=await visit(t,start,width,true,true);
       await shot(p,'owners');
       assert.ok(await p.isHidden('#apply'));
-      await p.locator('a[href="/ai/owners/first/"]').first().click();
+      assert.equal(await p.locator('meta[name="synk-visit-scope"]').getAttribute('content'),'excluded');
+      const [loaded]=await Promise.all([
+        p.waitForResponse(r=>r.url()===base+visitAsset && r.request().resourceType()==='script'),
+        p.locator('a[href="/ai/owners/first/"]').first().click(),
+      ]);
       await p.waitForURL(entry);
+      assert.ok(loaded.ok());
+      assert.equal(await p.locator(`script[type="module"][src="${visitAsset}"]`).count(),1);
+      assert.equal(await p.locator('meta[name="synk-visit-scope"][content="excluded"]').count(),0);
+      assert.deepEqual(posts,[], '신청 전에는 브라우저 검사에서 어떤 내용도 전송하지 않는다');
       await shot(p,'first');
     }
-    assert.match(read('index.html'),/synk-visit-scope/);
+    const scope=JSON.parse(fs.readFileSync(path.join(root,'site-visit-scope.json'),'utf8'));
+    assert.ok(scope.measured.includes('/ai/owners/first/'));
+    assert.ok(!scope.excluded.includes('/ai/owners/first/'));
     assert.doesNotMatch(read('app.js'),/localStorage|sessionStorage|sendBeacon|fetch\(|innerHTML\s*=\s*[^'"]/);
   });
   async function answer(p) {
