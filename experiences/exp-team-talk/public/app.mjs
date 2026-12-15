@@ -106,13 +106,54 @@ function flushSevereAlerts() {
   toast(n > 1 ? `질문지에 「심했다」 응답이 ${n}건 들어왔습니다. 참가자 상태를 바로 살펴 주세요.` : SEVERE_ALERT_TEXT);
 }
 
+// ── 배경음 ──
+// wanted는 사용자가 켜 둔 상태, holds는 잠시 멈춰야 하는 까닭(즉시 중단, VR 녹음·재생)이다.
+// 까닭이 모두 풀리면 켜 둔 사람에게만 이어서 들려준다.
+const BGM_VOLUME = 0.22;
+const bgm = { wanted: false, holds: new Set(), attempt: 0 };
+
+function setBgmWanted(wanted) {
+  bgm.wanted = wanted;
+  const btn = $('#bgm-btn');
+  btn.textContent = wanted ? '배경음 끄기' : '배경음 켜기';
+  btn.setAttribute('aria-pressed', String(wanted));
+  syncBgm();
+}
+
+function syncBgm() {
+  const audio = $('#bgm-audio');
+  if (!bgm.wanted || bgm.holds.size > 0) {
+    bgm.attempt += 1; // 시작을 기다리던 재생이 있으면 그 실패는 무시한다
+    audio.pause();
+    return;
+  }
+  if (!audio.paused) return;
+  bgm.attempt += 1;
+  const attempt = bgm.attempt;
+  if (audio.error) audio.load(); // 앞서 실패했으면 파일부터 다시 불러온다
+  audio.volume = BGM_VOLUME;
+  audio.play().catch(() => { if (attempt === bgm.attempt) setBgmWanted(false); });
+}
+
+function holdBgm(reason, on) {
+  if (on) bgm.holds.add(reason);
+  else bgm.holds.delete(reason);
+  syncBgm();
+}
+
+const toggleBgm = () => setBgmWanted(!bgm.wanted);
+
 // ── 무대 ──
 const mr = createMrStage({
   root: $('#view-mr'), api, toast,
   onChange: () => app.view === 'mr' && renderInspector(),
   onRole: (role) => go(`mr:${role}`),
 });
-const vr = createVrStage({ root: $('#view-vr'), api, toast, onChange: () => app.view === 'vr' && renderInspector() });
+const vr = createVrStage({
+  root: $('#view-vr'), api, toast,
+  onChange: () => app.view === 'vr' && renderInspector(),
+  onVoice: (active) => holdBgm('voice', active), // 녹음하거나 녹음을 들을 때 배경음이 섞이지 않게 한다
+});
 
 // ── 화면 전환 ──
 function go(target) {
@@ -423,6 +464,7 @@ function setHaltError(message) {
 }
 
 function showHalt(stopped) {
+  holdBgm('stopped', stopped === true);
   const halt = $('#halt');
   if (stopped && halt.hidden) {
     halt.hidden = false;
@@ -510,6 +552,7 @@ const commands = [
   { label: '구간 초기화', run: () => sessionAct('/api/session/reset') },
   { label: 'MR 보드 리셋', run: resetMrBoard },
   { label: '교대 완료 및 녹음 즉시 삭제', run: () => vr.purge() },
+  { label: '배경음 켜고 끄기', run: toggleBgm },
   { label: '즉시 중단', hint: '', run: emergencyStop },
 ];
 let paletteIndex = 0;
@@ -589,6 +632,8 @@ async function boot() {
   for (const btn of document.querySelectorAll('.role-btn')) btn.addEventListener('click', () => go(btn.dataset.go));
   $('#stop-btn').addEventListener('click', emergencyStop);
   $('#resume-btn').addEventListener('click', resume);
+  $('#bgm-btn').addEventListener('click', toggleBgm);
+  $('#bgm-audio').addEventListener('error', () => setBgmWanted(false)); // 듣던 중 끊겨도 조용히 끈 상태로 되돌린다
   $('#palette-open').addEventListener('click', openPalette);
   $('#palette').addEventListener('click', (e) => { if (e.target.id === 'palette') closePalette(); });
   $('#palette-list').addEventListener('mousedown', (e) => e.preventDefault()); // 항목을 눌러도 입력칸 초점을 지킨다

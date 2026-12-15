@@ -5,7 +5,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import http from 'node:http';
 import { randomUUID } from 'node:crypto';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import {
   computeRosterPlan,
   SCHEDULE_BLOCKS,
@@ -1352,4 +1352,118 @@ test('r2 GA3: HTTP MR 제출 네 주소는 resetVersion이 없으면 400 missing
       assert.equal(r.status, 200, path);
     }
   });
+});
+
+test('HTTP: 실사 배경 3장과 배경음 고정 주소를 주고, 배경음은 Range 206과 경로 탈출 404를 지킨다', async () => {
+  const { mkdtempSync, rmSync, writeFileSync } = await import('node:fs');
+  const os = await import('node:os');
+  const pathMod = await import('node:path');
+  const bgm = '/shared-bgm/workshop-ambient.wav';
+  const defaultBgmPath = new URL('../docs/홍보물/BGM/따뜻_118.wav', import.meta.url);
+  await withServer(async ({ port }) => {
+    for (const path of ['/assets/mr-meeting-room.webp', '/assets/vr-meeting-1on1.webp', '/assets/vr-request-desk.webp']) {
+      const r = await rawRequest(port, { path });
+      assert.equal(r.status, 200, path);
+      assert.equal(r.headers['content-type'], 'image/webp', path);
+      assert.ok(Number(r.headers['content-length']) > 1000, path);
+    }
+    if (existsSync(defaultBgmPath)) {
+      // 실제 보유곡
+      const head = await rawRequest(port, { method: 'HEAD', path: bgm });
+      assert.equal(head.status, 200);
+      assert.equal(head.headers['content-type'], 'audio/wav');
+      assert.equal(head.headers['accept-ranges'], 'bytes');
+      assert.equal(head.text, '');
+      const size = Number(head.headers['content-length']);
+      assert.ok(size > 1024 * 1024);
+      const part = await rawRequest(port, { path: bgm, headers: { Range: 'bytes=0-3' } });
+      assert.equal(part.status, 206);
+      assert.equal(part.headers['content-type'], 'audio/wav');
+      assert.equal(part.headers['content-range'], `bytes 0-3/${size}`);
+      assert.equal(part.text, 'RIFF');
+    } else {
+      // 가벼운 사본에는 docs/홍보물/이 없으므로 보유곡이 없다는 404만 본다
+      assert.equal((await rawRequest(port, { method: 'HEAD', path: bgm })).status, 404, '보유곡이 없는 사본은 404');
+    }
+    // 경로 탈출과 다른 이름은 모두 404
+    for (const path of [
+      '/shared-bgm/../server.mjs', '/shared-bgm/..%2f..%2fpackage.json', '/shared-bgm/%252e%252e%252fserver.mjs',
+      '/shared-bgm/../shared-bgm/workshop-ambient.wav', '/shared-bgm/', '/shared-bgm/other.wav', '/shared-bgm/workshop-ambient.wav/x',
+    ]) {
+      const r = await rawRequest(port, { path });
+      assert.equal(r.status, 404, path);
+      assert.ok(!r.text.includes('createTeamTalkServer'), path);
+    }
+    assert.equal((await rawRequest(port, { method: 'DELETE', path: bgm })).status, 405);
+  });
+
+  const dir = mkdtempSync(pathMod.join(os.tmpdir(), 'ttk-bgm-'));
+  try {
+    const bgmFile = pathMod.join(dir, 'tone.wav');
+    writeFileSync(bgmFile, '0123456789');
+    await withServer(async ({ port }) => {
+      const get = (range) => rawRequest(port, { path: bgm, headers: range ? { Range: range } : {} });
+      const full = await get();
+      assert.deepEqual([full.status, full.text, full.headers['content-type']], [200, '0123456789', 'audio/wav']);
+      for (const [range, text, contentRange] of [
+        ['bytes=2-4', '234', 'bytes 2-4/10'], ['bytes=7-', '789', 'bytes 7-9/10'],
+        ['bytes=-2', '89', 'bytes 8-9/10'], ['bytes=8-99', '89', 'bytes 8-9/10'],
+      ]) {
+        const r = await get(range);
+        assert.deepEqual([r.status, r.text, r.headers['content-range']], [206, text, contentRange], range);
+      }
+      const beyond = await get('bytes=10-');
+      assert.deepEqual([beyond.status, beyond.headers['content-range']], [416, 'bytes */10']);
+      for (const ignored of ['bytes=5-2', 'bytes=abc', 'bytes=0-1,3-4']) assert.equal((await get(ignored)).status, 200, ignored);
+    }, { bgmFile });
+    await withServer(async ({ port }) => {
+      assert.equal((await rawRequest(port, { path: bgm })).status, 404, '파일이 없으면 404');
+    }, { bgmFile: pathMod.join(dir, 'missing.wav') });
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('화면 파일에 실사 배경 3장, 안내자 화면 격리, 배경음 자동 일시 정지 배선이 들어 있다', () => {
+  const read = (f) => readFileSync(new URL(`../experiences/exp-team-talk/public/${f}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n');
+  const [app, mrStage, vr, html] = ['app.mjs', 'mr-stage.mjs', 'vr-stage.mjs', 'index.html'].map(read);
+  const between = (text, from, to) => {
+    const start = text.indexOf(from);
+    const end = text.indexOf(to, start + 1);
+    assert.ok(start !== -1 && end !== -1, `${from} ~ ${to}`);
+    return text.slice(start, end);
+  };
+
+  // 실사 배경과 전환(기본값 실사 배경)
+  assert.match(mrStage, /'\/assets\/mr-meeting-room\.webp'/);
+  assert.match(vr, /scene1: '\/assets\/vr-meeting-1on1\.webp', scene2: '\/assets\/vr-request-desk\.webp'/);
+  for (const text of [mrStage, vr]) assert.match(text, /backdrop: 'photo', /);
+  assert.match(mrStage, /'실사 배경'[\s\S]{0,60}'도형 보기'/);
+  assert.match(vr, /backdropToggle\(root, st\.backdrop/);
+
+  // 안내자 화면에는 회의실 사진도 보드 무대도 전환 버튼도 없다
+  assert.match(mrStage, /st\.role === 'wearer' \? wearerBody\(data\) : guideBody\(data\)/);
+  const guide = between(mrStage, 'function guideBody(', '\n  function render(');
+  assert.ok(!/deskScene|scenePhoto|roomPhoto|ROOM_PHOTO|backdropToggle|desk-scene/.test(guide), '안내자 화면에 착용자 보드 요소');
+  assert.match(between(mrStage, 'function wearerBody(', 'function stage3Notices('), /backdropToggle\(/);
+  assert.equal(mrStage.match(/scenePhoto\(ROOM_PHOTO\)/g).length, 1);
+  assert.match(between(mrStage, 'function deskScene(', 'function wearerBody('), /scenePhoto\(ROOM_PHOTO\)/);
+  assert.ok(!/mr-meeting-room/.test(app + html + read('styles.css')), '회의실 사진은 착용자 보드에서만 부른다');
+
+  // 배경음 버튼, 바로 가기, 음량
+  assert.match(html, /<button class="bgm-btn" id="bgm-btn" type="button" aria-pressed="false">배경음 켜기<\/button>/);
+  assert.match(html, /<audio [^>]*src="\/shared-bgm\/workshop-ambient\.wav" loop preload="none">/);
+  assert.match(app, /const BGM_VOLUME = 0\.22;/);
+  assert.match(app, /label: '배경음 켜고 끄기', run: toggleBgm/);
+
+  // 자동 일시 정지: 즉시 중단, VR 녹음과 재생
+  assert.match(between(app, 'function syncBgm()', 'function holdBgm('), /!bgm\.wanted \|\| bgm\.holds\.size > 0[\s\S]{0,160}audio\.pause\(\)/);
+  assert.match(between(app, 'function showHalt(', 'async function emergencyStop('), /holdBgm\('stopped', stopped === true\)/);
+  assert.match(app, /onVoice: \(active\) => holdBgm\('voice', active\)/);
+  assert.match(vr, /const active = st\.recording \|\| st\.playing;/);
+  const startRec = between(vr, 'async function startRecording()', 'async function stopRecording()');
+  assert.ok(startRec.indexOf('syncVoice()') !== -1 && startRec.indexOf('syncVoice()') < startRec.indexOf('getUserMedia({'), '마이크를 열기 전에 배경음을 멈춘다');
+  for (const [from, to] of [['function playVoice()', 'function playSample()'], ['function playSample()', 'async function purge('], ['  function render()', 'function vrButtons()']]) {
+    assert.match(between(vr, from, to), /syncVoice\(\)/, from);
+  }
 });

@@ -1,11 +1,12 @@
 // 구역 2 · 자리 바꿔 듣는 면담 — 캔버스 3D 면담 방, WebXR immersive-vr, 기기 안 녹음과 즉시 삭제.
 // 음성은 이 기기 메모리(Blob)에만 있고, 서버에는 삭제 완료 같은 상태 값만 보낸다.
 
-import { h, unlockAudio, mat4, fillWrapped, startXrSession, xrSupported } from './mr-stage.mjs';
+import { h, unlockAudio, mat4, fillWrapped, startXrSession, xrSupported, scenePhoto, backdropToggle } from './mr-stage.mjs';
 
 const AUTO_PURGE_MS = 5 * 60 * 1000;
 // 수행 부서 자리 앞, 상대 얼굴을 가리지 않게 양옆에 띄우는 알림 네 자리(x, y)
 const NOTIFY_SPOTS = [[-0.62, 1.16], [-0.5, 0.98], [0.5, 0.98], [0.62, 1.16]];
+const SCENE_PHOTOS = { scene1: '/assets/vr-meeting-1on1.webp', scene2: '/assets/vr-request-desk.webp' };
 const FONT = "'SYNK Sans','SUIT',system-ui,sans-serif";
 const TEXT = {
   title: '구역 2 · 자리 바꿔 듣는 면담',
@@ -112,9 +113,10 @@ function makeCamera(t, width, height) {
   };
 }
 
-export function createVrStage({ root, api, toast, onChange }) {
+export function createVrStage({ root, api, toast, onChange, onVoice }) {
   const st = {
     scene: 'scene1',
+    backdrop: 'photo', // 'photo' | 'shape'
     scenes: null,
     emotions: [],
     consent: null, // 'voice' | 'sample'
@@ -148,8 +150,26 @@ export function createVrStage({ root, api, toast, onChange }) {
   let lineTimer = null;
   let canvas = null;
   let countdownEl = null;
+  let voiceActive = false;
+  const photos = {};
 
   xrSupported('immersive-vr').then((ok) => { st.xrSupported = ok; render(); });
+
+  /** 지금 장면의 실사 배경. 배경이 없는 장면이거나 도형 보기면 null이다. */
+  function currentPhoto() {
+    const src = SCENE_PHOTOS[st.scene];
+    if (st.backdrop !== 'photo' || !src) return null;
+    photos[st.scene] ??= scenePhoto(src);
+    return photos[st.scene];
+  }
+
+  /** 녹음 중이거나 들려주는 중인지가 바뀔 때만 알린다(배경음을 멈추고 되살리는 신호). */
+  function syncVoice() {
+    const active = st.recording || st.playing;
+    if (active === voiceActive) return;
+    voiceActive = active;
+    onVoice?.(active);
+  }
 
   const scene = () => st.scenes?.find((s) => s.id === st.scene);
 
@@ -192,6 +212,7 @@ export function createVrStage({ root, api, toast, onChange }) {
     recGen += 1;
     const myGen = recGen;
     st.recording = true;
+    syncVoice(); // 마이크를 열기 전에 배경음부터 멈춘다
     st.recStartedAt = performance.now();
     // 자동 삭제 시계는 녹음을 시작한 순간부터 돈다(멈춘 뒤가 아니라).
     if (st.consent === 'voice') armAutoPurge();
@@ -276,6 +297,7 @@ export function createVrStage({ root, api, toast, onChange }) {
     audio.onended = () => { st.playing = false; render(); };
     st.audio = audio;
     st.playing = true;
+    syncVoice();
     audio.play().catch(() => { st.playing = false; toast('재생을 시작하지 못했습니다. 한 번 더 눌러 주세요.'); render(); });
   }
 
@@ -284,6 +306,7 @@ export function createVrStage({ root, api, toast, onChange }) {
     const lines = scene()?.sampleLines ?? [];
     st.lineIndex = 0;
     st.playing = true;
+    syncVoice();
     const ctx = unlockAudio();
     const cue = () => {
       if (!ctx) return;
@@ -535,15 +558,28 @@ export function createVrStage({ root, api, toast, onChange }) {
   // ── 화면 ──
   function render() {
     if (!st.scenes) return;
+    syncVoice();
     const sc = scene();
     const perspective = st.camGoal > 0.5 ? sc.listener : sc.speaker;
     const voice = st.consent === 'voice';
     const inFlow = st.step === 'speak' || st.step === 'listen' || st.step === 'retry';
     const speaking = st.step === 'speak' || st.step === 'retry';
 
-    const roomWrap = h('div', { class: 'room' });
-    canvas = h('canvas', { 'aria-label': `면담 방, 지금 자리: ${perspective}`, role: 'img' });
-    roomWrap.append(canvas, h('p', { class: 'room-cap' }, '지금 자리 ', h('b', {}, perspective)));
+    const photo = currentPhoto();
+    const roomWrap = h('div', { class: 'room', dataset: { backdrop: photo ? 'photo' : 'shape' } });
+    if (photo) {
+      canvas = null; // 사진 위에 도형 방을 겹쳐 그리지 않는다
+      const opposite = st.camGoal > 0.5 ? sc.speaker : sc.listener;
+      roomWrap.append(photo);
+      // 방해 알림은 도형 방과 같이 상대 자리에 앉았을 때만 띄운다.
+      if (st.camGoal > 0.5 && sc.notifications.length) {
+        roomWrap.append(h('ul', { class: 'room-alerts', 'aria-label': '업무 알림' }, sc.notifications.map((text) => h('li', {}, text))));
+      }
+      roomWrap.append(h('p', { class: 'room-cap' }, h('span', {}, '지금 자리 ', h('b', {}, perspective)), h('span', {}, '맞은편 ', h('b', {}, opposite))));
+    } else {
+      canvas = h('canvas', { 'aria-label': `면담 방, 지금 자리: ${perspective}`, role: 'img' });
+      roomWrap.append(canvas, h('p', { class: 'room-cap' }, '지금 자리 ', h('b', {}, perspective)));
+    }
 
     const parts = [
       h('div', { class: 'view-head' },
@@ -553,6 +589,7 @@ export function createVrStage({ root, api, toast, onChange }) {
           st.xrSupported ? null : h('p', { class: 'xr-note' }, '이 기기는 VR을 열 수 없어 화면 미리보기로 진행합니다.'))),
       h('div', { class: 'scene-pick', role: 'group', 'aria-label': '장면 선택' },
         st.scenes.map((s) => h('button', { type: 'button', 'aria-pressed': String(st.scene === s.id), onclick: () => selectScene(s.id) }, s.title))),
+      backdropToggle(root, st.backdrop, (value) => { st.backdrop = value; render(); }),
       roomWrap,
       h('p', { class: 'badge' }, TEXT.badge),
     ];
@@ -620,6 +657,13 @@ export function createVrStage({ root, api, toast, onChange }) {
     const room = mat4.chain(mat4.translation(0, floorY, -0.95), mat4.rotY(Math.PI + st.camT * Math.PI));
     const inRoom = (...ms) => mat4.chain(room, ...ms);
     quads.push({ model: inRoom(mat4.rotX(-Math.PI / 2), mat4.scale(6, 6, 1)), color: [0.06, 0.06, 0.06, 1] });
+    // 실사 배경이면 앞뒤 벽에 장면 사진을 세운다(어느 자리에 앉아도 상대 뒤로 보인다).
+    const photo = currentPhoto();
+    if (photo?.complete && photo.naturalWidth) {
+      const wall = renderer.texture('photo', 1344, 756, st.scene, (ctx, w, hh) => ctx.drawImage(photo, 0, 0, w, hh));
+      quads.push({ model: inRoom(mat4.translation(0, 1.5, 2.95), mat4.rotY(Math.PI), mat4.scale(6.4, 3.6, 1)), texture: wall });
+      quads.push({ model: inRoom(mat4.translation(0, 1.5, -2.95), mat4.scale(6.4, 3.6, 1)), texture: wall });
+    }
     quads.push({ model: inRoom(mat4.translation(0, 0.74, 0), mat4.rotX(-Math.PI / 2), mat4.scale(1.6, 0.8, 1)), color: [0.067, 0.067, 0.067, 1] });
     quads.push({ model: inRoom(mat4.translation(0, 0.37, -0.4), mat4.scale(1.6, 0.74, 1)), color: [0.1, 0.1, 0.1, 1] });
     quads.push({ model: inRoom(mat4.translation(0, 0.37, 0.4), mat4.rotY(Math.PI), mat4.scale(1.6, 0.74, 1)), color: [0.1, 0.1, 0.1, 1] });

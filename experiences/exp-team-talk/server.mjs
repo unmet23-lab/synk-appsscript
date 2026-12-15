@@ -3,9 +3,10 @@
 // 외부 패키지 없이 Node 내장 모듈만 쓰고, 127.0.0.1에서만 연다.
 
 import http from 'node:http';
-import { readFile, stat } from 'node:fs/promises';
+import { open, readFile, stat } from 'node:fs/promises';
 import { realpathSync } from 'node:fs';
 import path from 'node:path';
+import { pipeline } from 'node:stream/promises';
 import { fileURLToPath } from 'node:url';
 import { randomUUID } from 'node:crypto';
 import {
@@ -15,6 +16,10 @@ import {
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const PUBLIC_DIR = path.join(HERE, 'public');
 const FONT_DIR = path.resolve(HERE, '..', 'synk-park', 'assets', 'fonts');
+// 배경음은 이 파일 한 개만, 아래 고정 주소로만 내보낸다.
+const BGM_FILE = path.resolve(HERE, '..', '..', 'docs', '홍보물', 'BGM', '따뜻_118.wav');
+const BGM_PREFIX = '/shared-bgm/';
+const BGM_PATH = `${BGM_PREFIX}workshop-ambient.wav`;
 
 export const BODY_LIMIT_BYTES = 64 * 1024;
 const DRAIN_LIMIT_BYTES = 1024 * 1024;
@@ -28,6 +33,8 @@ const MIME = {
   '.json': 'application/json; charset=utf-8',
   '.woff2': 'font/woff2',
   '.svg': 'image/svg+xml',
+  '.webp': 'image/webp',
+  '.wav': 'audio/wav',
 };
 
 const SECURITY_HEADERS = {
@@ -227,7 +234,56 @@ async function serveFile(res, filePath, method) {
   res.end(method === 'HEAD' ? undefined : body);
 }
 
+/** 'bytes=시작-끝' 한 구간만 읽는다. 형식이 다르거나 여러 구간이면 null(전체), 범위를 벗어나면 'unsatisfiable'. */
+function parseRange(header, size) {
+  const match = /^bytes=(\d*)-(\d*)$/.exec(header ?? '');
+  if (!match || (!match[1] && !match[2])) return null;
+  const [, first, last] = match;
+  if (first && last && Number(last) < Number(first)) return null;
+  const start = first ? Number(first) : Math.max(0, size - Number(last));
+  const end = first && last ? Math.min(Number(last), size - 1) : size - 1;
+  if (start >= size) return 'unsatisfiable';
+  return { start, end };
+}
+
+/** 배경음 파일을 통째로 메모리에 올리지 않고 흘려 보낸다. Range는 GET에서만 따른다. */
+async function serveBgm(req, res, filePath) {
+  let handle;
+  try {
+    handle = await open(filePath, 'r');
+  } catch (error) {
+    if (error.code === 'ENOENT' || error.code === 'ENOTDIR') throw new HttpError(404, 'not_found', '찾는 파일이 없습니다.');
+    throw error;
+  }
+  try {
+    const info = await handle.stat();
+    if (!info.isFile()) throw new HttpError(404, 'not_found', '찾는 파일이 없습니다.');
+    const { size } = info;
+    const range = req.method === 'GET' ? parseRange(req.headers.range, size) : null;
+    const headers = { ...SECURITY_HEADERS, 'Accept-Ranges': 'bytes' };
+    if (range === 'unsatisfiable') {
+      res.writeHead(416, { ...headers, 'Content-Range': `bytes */${size}`, 'Content-Length': 0 });
+      res.end();
+      return;
+    }
+    headers['Content-Type'] = MIME['.wav'];
+    headers['Cache-Control'] = 'public, max-age=86400';
+    headers['Content-Length'] = range ? range.end - range.start + 1 : size;
+    if (range) headers['Content-Range'] = `bytes ${range.start}-${range.end}/${size}`;
+    res.writeHead(range ? 206 : 200, headers);
+    if (req.method === 'HEAD') {
+      res.end();
+      return;
+    }
+    // 손님이 듣다가 끊는 것은 오류가 아니다. 어느 쪽이 끊겨도 pipeline이 파일과 응답을 함께 닫는다.
+    await pipeline(handle.createReadStream({ ...range, autoClose: false }), res).catch(() => {});
+  } finally {
+    await handle.close();
+  }
+}
+
 export function createTeamTalkServer(options = {}) {
+  const bgmFile = options.bgmFile ?? BGM_FILE; // 시험에서만 바꾼다
   const engine = options.engine ?? createMissionEngine({ now: options.now, headcount: options.headcount });
   const sseClients = new Map();
 
@@ -318,7 +374,10 @@ export function createTeamTalkServer(options = {}) {
       if (typeof rawUrl !== 'string' || !rawUrl.startsWith('/') || rawUrl.startsWith('//')) {
         throw new HttpError(400, 'invalid_url', '잘못된 요청 주소입니다.');
       }
-      if (hasTraversal(rawUrl)) throw new HttpError(403, 'forbidden_path', '허용하지 않는 경로입니다.');
+      if (hasTraversal(rawUrl)) {
+        if (rawUrl.startsWith(BGM_PREFIX)) throw new HttpError(404, 'not_found', '찾는 파일이 없습니다.');
+        throw new HttpError(403, 'forbidden_path', '허용하지 않는 경로입니다.');
+      }
       let url;
       try {
         url = new URL(rawUrl, 'http://127.0.0.1');
@@ -351,6 +410,12 @@ export function createTeamTalkServer(options = {}) {
       }
 
       if (method !== 'GET' && method !== 'HEAD') throw new HttpError(405, 'method_not_allowed', 'GET만 받습니다.');
+
+      if (pathname.startsWith(BGM_PREFIX)) {
+        if (pathname !== BGM_PATH) throw new HttpError(404, 'not_found', '찾는 파일이 없습니다.');
+        await serveBgm(req, res, bgmFile);
+        return;
+      }
 
       if (pathname.startsWith('/shared-fonts/')) {
         const name = pathname.slice('/shared-fonts/'.length);

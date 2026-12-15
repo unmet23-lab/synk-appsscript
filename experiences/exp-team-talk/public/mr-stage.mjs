@@ -27,6 +27,24 @@ export function ruleText(text) {
   return text.split('`').map((part, i) => (i % 2 ? h('strong', {}, part) : part));
 }
 
+/** 장식용 실사 배경 한 장. 다시 그려도 깜빡이지 않게 무대가 이 요소를 계속 들고 있는다. */
+export function scenePhoto(src) {
+  return h('img', { class: 'scene-photo', src, alt: '', width: '1344', height: '756', draggable: 'false' });
+}
+
+/** 「실사 배경 / 도형 보기」 전환. 누르면 화면을 새로 그리므로 초점을 새 버튼으로 옮겨 준다. */
+export function backdropToggle(root, current, onPick) {
+  const option = (value, label) => h('button', {
+    type: 'button', dataset: { backdrop: value }, 'aria-pressed': String(current === value),
+    onclick: () => {
+      onPick(value);
+      root.querySelector(`[data-backdrop="${value}"]`)?.focus();
+    },
+  }, label);
+  return h('div', { class: 'backdrop-row' }, h('div', { class: 'seg', role: 'group', 'aria-label': '배경 보기' },
+    option('photo', '실사 배경'), option('shape', '도형 보기')));
+}
+
 let audioCtx = null;
 export function unlockAudio() {
   try {
@@ -293,6 +311,7 @@ export async function startXrSession({ mode, clearColor, buildScene, onSelect, o
 
 const WEARER_TASK = '눈앞에 보이는 카드 색과 기호를 말로 전해 주고, 안내자와 합의한 순서대로 배치하세요.';
 const GUIDE_TASK = '착용자 화면은 보이지 않습니다. 조건표를 보고 필요한 정보만 질문해서 순서를 함께 맞추세요.';
+const ROOM_PHOTO = '/assets/mr-meeting-room.webp';
 const STAGE_TITLES = ['1단계 · 우선순위 복구', '2단계 · 오해 풀기', '3단계 · 마감 직전 변수'];
 const BORDER_HEX = { red: '#e2483d', gray: '#9b9b9b', blue: '#2f6fde' };
 const FONT = "'SYNK Sans','SUIT',system-ui,sans-serif";
@@ -300,6 +319,7 @@ const FONT = "'SYNK Sans','SUIT',system-ui,sans-serif";
 export function createMrStage({ root, api, toast, onChange, onRole }) {
   const st = {
     role: 'wearer',
+    backdrop: 'photo', // 'photo' | 'shape'
     data: null,
     slots: [null, null, null],
     codes: { 104: '', 209: '', 315: '', 422: '' },
@@ -316,6 +336,7 @@ export function createMrStage({ root, api, toast, onChange, onRole }) {
     reqSeq: 0,
   };
   let tickHandle = null;
+  let roomPhoto = null; // 착용자 보드를 처음 그릴 때만 만든다(안내자 화면은 그림을 부르지도 않는다)
 
   xrSupported('immersive-ar').then((ok) => {
     st.xrSupported = ok;
@@ -535,12 +556,21 @@ export function createMrStage({ root, api, toast, onChange, onRole }) {
     h('span', { class: 'sym', 'aria-hidden': 'true' }, c.symbol));
   }
 
+  /** 착용자 보드 무대. 실사 배경이면 회의실 사진을 보드 뒤에 깐다. */
+  function deskScene(...content) {
+    const photo = st.backdrop === 'photo';
+    if (photo) roomPhoto ??= scenePhoto(ROOM_PHOTO);
+    return h('div', { class: 'desk-scene', dataset: { backdrop: st.backdrop } },
+      photo ? roomPhoto : null,
+      h('div', { class: 'desk' }, content));
+  }
+
   function wearerBody(data) {
     const locked = data.locked || data.stopped;
-    const parts = [];
+    const parts = [backdropToggle(root, st.backdrop, (value) => { st.backdrop = value; render(true); })];
     if (data.stage === 1) {
       const byId = Object.fromEntries(data.stage1.cards.map((c) => [c.id, c]));
-      parts.push(h('div', { class: 'desk-scene' }, h('div', { class: 'desk' },
+      parts.push(deskScene(
         h('p', { class: 'desk-label' }, '보드 위 일정 카드 6장'),
         h('div', { class: 'card-grid' }, data.stage1.cards.map((c) => card(c, {
           pressed: st.slots.includes(c.id), disabled: locked, onclick: () => placeCard(c.id),
@@ -552,15 +582,15 @@ export function createMrStage({ root, api, toast, onChange, onRole }) {
             'aria-label': c ? `${i + 1}번 자리 ${c.id}, 눌러서 비우기` : `${i + 1}번 자리 비어 있음`,
             onclick: () => c && placeCard(c.id),
           }, c ? h('span', { class: 'sym' }, c.symbol) : null, c ? `${i + 1}번 · ${c.id}` : `${i + 1}번 자리`);
-        })))));
+        }))));
       parts.push(h('div', { class: 'btn-row' },
         h('button', { class: 'btn primary', type: 'button', disabled: locked, onclick: submitStage1 }, '순서 확정하기'),
         h('button', { class: 'btn', type: 'button', disabled: locked, onclick: () => { st.slots = [null, null, null]; render(true); } }, '자리 비우기')));
     } else if (data.stage === 2) {
-      parts.push(h('div', { class: 'desk-scene' }, h('div', { class: 'desk' },
+      parts.push(deskScene(
         h('p', { class: 'desk-label' }, '보드 위 숫자 카드 4장'),
         h('div', { class: 'card-grid four' }, data.stage2.numbers.map((num) => h('div', { class: 'board-card', dataset: { border: 'none' } },
-          h('span', { class: 'num' }, num)))))));
+          h('span', { class: 'num' }, num))))));
       parts.push(h('div', { class: 'code-form' }, data.stage2.numbers.map((num) => h('label', {}, num,
         h('input', {
           class: 'field', type: 'text', value: st.codes[num], maxlength: '12', autocomplete: 'off', disabled: locked,
@@ -573,7 +603,7 @@ export function createMrStage({ root, api, toast, onChange, onRole }) {
       const phase = st.timer?.phase ?? 'idle';
       const live = phase === 'running' || phase === 'extension';
       const cards = data.stage3Cards; // 시작 전에는 서버가 null을 보낸다
-      parts.push(h('div', { class: 'desk-scene' }, h('div', { class: 'desk' },
+      parts.push(deskScene(
         h('p', { class: 'desk-label' }, cards ? '마감 2분 전, 새 요청이 들어왔습니다' : '준비가 되면 30초 마감 상황을 시작하세요. 시작하면 새 요청과 지금 작업 3개가 나타납니다.'),
         !cards ? null : h('div', { class: 'card-grid' },
           h('div', { class: 'board-card request' }, h('span', { class: 'cid' }, cards.request.id), h('span', { class: 'ttl' }, cards.request.title)),
@@ -583,7 +613,7 @@ export function createMrStage({ root, api, toast, onChange, onRole }) {
             dataset: { border: 'gray', card: t.id, picked: String(st.pickedTask === t.id) },
             onclick: () => { st.pickedTask = t.id; render(true); st.xrVersion += 1; },
           }, h('span', { class: 'cid' }, t.id), h('span', { class: 'ttl' }, t.title),
-          st.stampedTask === t.id ? h('span', { class: 'stamp' }, '버림') : null))))));
+          st.stampedTask === t.id ? h('span', { class: 'stamp' }, '버림') : null)))));
       parts.push(h('div', { class: 'gauge', dataset: { phase } },
         h('div', { class: 'gauge-top' }, h('span', {}, phase === 'extension' ? '비상 연장' : '합의 제한 시간'), h('b', {}, '30초')),
         h('div', { class: 'gauge-bar' }, h('i'))));
