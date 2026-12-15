@@ -62,13 +62,18 @@ function ruleStore(root,owner) {
       if(!valid())throw problem('AUTH_CHANGED');
       check(file);
       db.exec('COMMIT');
+      operations?.invalidate();
       return result;
     }finally{
       // Closing also rolls back a rejected or no-op transaction.
       db.close();
     }
   }
-  return {snapshot,change,book:(input,valid)=>require('./estimate-shop-book.cjs').shopBook(dir,input,valid)};
+  let operations;
+  return {snapshot,change,book:(input,valid,ui)=>{
+    operations ||= require('./estimate-shop-transfer.cjs').session(dir,owner);
+    return operations(input,valid,ui);
+  }};
 }
 
 // A suggestion is never written. Only owner-entered material can reach this parser.

@@ -134,7 +134,7 @@ function createEstimateWindow({BrowserWindow,ipcMain,session,safeStorage,shell,u
       const active=chatSession;
       if(!active)return denied();
       return chatAction(name,input,{
-        store:active.store,signal:active.controller.signal,settings,
+        store:active.store,signal:active.controller.signal,settings,shopUI:{parent:panel},
         valid:()=>active===chatSession&&checked(event),
         readImage:(bytes,options)=>require('./estimate-chat-ocr.cjs').readChatImage(bytes,options),
         changed:()=>{invalidate();changed();}

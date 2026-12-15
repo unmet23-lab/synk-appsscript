@@ -73,7 +73,8 @@ test('같은 시각 같은 사양은 별도 주문으로 받고 낡은 저장과
   const {revision}=await read();
   await apply(add);
   await refuse({...add,revision},'STALE');
-  const both=await apply(add);
+  await refuse(add,'OVERLAP');
+  const both=await apply({...add,overlap:[1]});
   assert.equal(both.orders.length,2);
   assert.notEqual(both.orders[0].id,both.orders[1].id);
   const first=both.orders[0];

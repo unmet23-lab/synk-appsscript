@@ -5,6 +5,18 @@ const {shopNote}=require('./solio-order-shop.cjs');
 const {shape,limits,hasRule,problem,suggest}=require('./estimate-chat-rules.cjs');
 const actions=new Set(['shopBook','chatRules','chatSave','chatClear','chatUndo','chatSuggest','chatOrganize','chatOcr']);
 const bookMessages={
+    "OVERLAP": "작업 시간이 다른 제작 번호와 겹칩니다. 시간을 조정하거나 예외 확인 후 진행합니다.",
+    "BACKUP_OPEN": "백업 파일(.soliobook)을 열지 못했습니다. 파일, 비밀번호, 같은 SYNK 회원 여부를 확인합니다.",
+    "BACKUP_SAVE": "백업 .soliobook 파일 저장에 실패하면 기존 파일은 덮어쓰지 않으니 새 이름으로 저장해 주세요.",
+    "BACKUP_CANCEL": "백업 또는 복구 작업을 취소했습니다.",
+    "NOT_EMPTY": "빈 장부가 아니어서 복원할 수 없습니다. 기록이 없는 상태에서 다시 시도합니다.",
+    "EXPIRED": "백업 미리보기를 확인한 지 5분이 지났거나 내용이 변경되어 백업을 다시 불러와야 합니다.",
+    "RATE": "가격과 재료 설정 입력이 올바르지 않으니 값을 다시 확인해 주세요.",
+    "NO_PRICE": "선택한 맛과 크기의 기본가가 없습니다. 가격과 재료 설정에서 먼저 등록합니다.",
+    "OPTION": "선택한 옵션을 사용할 수 없거나 요금 설정이 올바르지 않습니다.",
+    "QUOTE": "입력값 또는 가격 설정 문제로 견적을 계산할 수 없습니다.",
+    "BUSY": "다른 저장소 작업이 진행 중입니다. 끝난 뒤 다시 시도합니다.",
+    "CANCELLED": "취소된 주문에는 이 작업을 진행할 수 없습니다. 필요하면 취소를 되돌린 뒤 진행합니다.",
   "VALUE": "입력값이 잘못되었거나 범위를 벗어났습니다. 2000~2099년 날짜, 24시간 시각, 메뉴, 수량, 실측 1~86400초, 금지 정보를 확인해 주세요.",
   "STALE": "다른 작업으로 기록이 먼저 바뀌었습니다. 최신 내용을 새로고침한 뒤 다시 진행해 주세요.",
   "AUTH_CHANGED": "계정이 바뀌었습니다. 화면을 새로 불러와 로그인 계정을 확인해 주세요.",
@@ -79,14 +91,14 @@ function readRules(store){
   catch{return {unavailable:true,revision:'unavailable',leadHours:null,freeLetters:null,canUndo:false};}
 }
 
-async function chatAction(name,input,{store,valid,settings,readImage,signal,changed}){
+async function chatAction(name,input,{store,valid,settings,readImage,signal,changed,shopUI}){
   const ensure=()=>{if(!valid())throw problem('AUTH_CHANGED');};
   try{
     ensure();
     let data;
     switch(name){
       case 'shopBook':
-        data=store.book(input,valid);
+        data=await store.book(input,valid,{...shopUI,signal});
         break;
       case 'chatRules':
         if(!shape(input,[]))throw problem('VALUE');
