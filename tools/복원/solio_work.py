@@ -72,16 +72,16 @@ def working_set(root):
     def head():
         return git(root, "rev-parse", "--verify", "HEAD").strip()
     before = head()
-    branch = git(root, "branch", "--show-current").strip()
-    refs = git(root, "for-each-ref", "--format=%(refname) %(objectname) %(upstream)",
+    # %(HEAD) is '*' only on the checked-out branch, blank on detached HEAD.
+    refs = git(root, "for-each-ref", "--format=%(HEAD)%00%(refname)%00%(objectname)%00%(upstream)",
                "refs/heads", "refs/remotes").splitlines()
     commits = {}
-    upstream = ""
+    branch = upstream = ""
     for row in refs:
-        parts = row.split()
-        commits[parts[0]] = parts[1]
-        if parts[0] == "refs/heads/" + branch and len(parts) > 2:
-            upstream = parts[2]
+        marker, name, oid, tracking = row.split("\0")
+        commits[name] = oid
+        if marker == "*" and name.startswith("refs/heads/"):
+            branch, upstream = name[len("refs/heads/"):], tracking
     base = next((commits[x] for x in [upstream, "refs/remotes/origin/HEAD",
                  "refs/remotes/origin/master", "refs/remotes/origin/main"] if x in commits), None)
     changed = set(git(root, "ls-files", "--others", "--exclude-standard", "-z").split("\0"))
@@ -104,7 +104,10 @@ def working_set(root):
 
 def pack_local(root, stage, info, changed):
     # Save original Git object IDs for every local ref and the whole stash reflog.
-    refs = git(root, "for-each-ref", "--format=%(objectname) %(refname)", "refs/heads").splitlines()
+    rows = git(root, "for-each-ref", "--format=%(objectname) %(refname)",
+               "refs/heads", "refs/remotes").splitlines()
+    refs = [r for r in rows if r.partition(" ")[2].startswith("refs/heads/")]
+    remotes = [r.partition(" ")[0] for r in rows if r.partition(" ")[2].startswith("refs/remotes/")]
     stashes = git(root, "stash", "list", "--format=%H").splitlines()
     info.update(refs=refs, stash=stashes)
     # The index may hold a different revision from both the worktree and HEAD.
@@ -123,7 +126,6 @@ def pack_local(root, stage, info, changed):
         raise RuntimeError("GIT_REVISION")
     # Existing private Git history may itself contain secrets. Never export patches
     # to a public repo or commands. The pack is only ever stored inside encrypted data.
-    remotes = git(root, "for-each-ref", "--format=%(objectname)", "refs/remotes").splitlines()
     info["remoteBases"] = sorted(set(remotes))
     dest = stage / (root.name + ".pack")
     env = {k: v for k, v in os.environ.items() if not k.upper().startswith("GIT_")}
@@ -179,8 +181,30 @@ def copy_db(source, output):
         db.close()
 
 
+class _SnapshotPacer:
+    """Space out Windows scratch writes, never sleep inside a SQLite transaction."""
+
+    def __init__(self):
+        self.started = self.ready = time.monotonic()
+        self.budget = 22.0 if os.name == "nt" else 0.0
+
+    def before_next(self):
+        now = time.monotonic()
+        delay = min(self.ready - now, self.budget, self.started + 60 - now)
+        if delay > 0:
+            time.sleep(delay)
+            self.budget -= delay
+        self.ready = time.monotonic()
+
+    def copied(self, size):
+        # Account for time already spent copying. Never delay a single file by
+        # more than two seconds or wait after the last DB.
+        self.ready += min(2.0, size / (72 * 1024 * 1024))
+
+
 def select(home, stage, projects=PROJECTS, now=None):
     now = time.time() if now is None else now
+    pacer = _SnapshotPacer()
     selected = set()
     notes = {"schema": 1, "started": now, "days": 3, "repos": {}, "counts": {}, "filtered": 0, "older": 0}
     # Paths are kept inside the encrypted manifest only, never in console or cloud metadata.
@@ -264,6 +288,7 @@ def select(home, stage, projects=PROJECTS, now=None):
     for f in safe_path(home / ".codex").glob("state_*.sqlite") if (home / ".codex").is_dir() else ():
         if not re.fullmatch(r"state_[0-9]+\.sqlite", f.name):
             continue
+        pacer.before_next()
         safe_path(f)
         for suffix in ("-shm", "-wal", "-journal"):
             try:
@@ -271,7 +296,9 @@ def select(home, stage, projects=PROJECTS, now=None):
             except FileNotFoundError:
                 pass
         snapshot_db(f, stage / f.name)
-        add(stage / f.name, "codex-db")
+        size = (stage / f.name).lstat()
+        add(stage / f.name, "codex-db", size)
+        pacer.copied(size.st_size)
     dbs = home / ".gemini/antigravity/conversations"
     if dbs.is_dir():
         safe_path(dbs)
@@ -288,14 +315,19 @@ def select(home, stage, projects=PROJECTS, now=None):
             if modified < now - 3 * DAY:
                 notes["older"] += 1
                 continue
-            for suffix in ("-shm", "-journal"):
+            pacer.before_next()
+            # Recheck the source and its sidecars after any wait.
+            safe_path(f)
+            for suffix in ("-wal", "-shm", "-journal"):
                 try:
                     safe_path(Path(str(f) + suffix))
                 except FileNotFoundError:
                     pass
             copy = stage / f.name
             snapshot_db(f, copy)
-            add(copy, "gemini-db")
+            size = copy.lstat()
+            add(copy, "gemini-db", size)
+            pacer.copied(size.st_size)
 
     for name in projects:
         root = home / "Documents" / name

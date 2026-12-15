@@ -8,6 +8,7 @@ import path from 'node:path';
 import vm from 'node:vm';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { gitExecutable } from '../tools/git-storage-check.cjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const purge = await import('../tools/살생부검증.mjs');
@@ -39,8 +40,13 @@ const GIT_ENV = { ...process.env };
 for (const k of ['GIT_DIR', 'GIT_WORK_TREE', 'GIT_INDEX_FILE', 'GIT_PREFIX']) delete GIT_ENV[k]; // GA1: 바깥 저장소 인덱스·폴더를 물려받지 않는다
 // GA1: 살생부검증은 본 저장소 호출에 부모 GIT_INDEX_FILE(후보 인덱스)을 그대로 쓰므로, 부모 훅 안에서 돌려도 임시 저장소 시험이 오염되지 않게 뗀다
 delete process.env.GIT_INDEX_FILE;
+// Windows 임시 저장소 준비에서만 같은 설치본의 중간 실행기를 건너뛴다.
+// 원격·작업 사본 조작과 검사 대상 도구의 실행 경로는 그대로 둔다.
+const fixtureGit = gitExecutable(GIT_ENV, false, ROOT);
+const localCommands = new Set(['init', 'add', 'commit', 'rev-parse', 'diff']);
 function git(cwd, ...args) {
-  const r = spawnSync('git', ['-c', 'core.quotepath=off', '-c', 'user.name=t', '-c', 'user.email=t@example.invalid', '-c', 'commit.gpgsign=false', ...args], { cwd, encoding: 'utf8', env: GIT_ENV });
+  const exe = localCommands.has(args[0]) ? fixtureGit : 'git';
+  const r = spawnSync(exe, ['-c', 'core.quotepath=off', '-c', 'user.name=t', '-c', 'user.email=t@example.invalid', '-c', 'commit.gpgsign=false', ...args], { cwd, encoding: 'utf8', env: GIT_ENV });
   assert.equal(r.status, 0, `git ${args.join(' ')}: ${r.stderr}`);
   return r.stdout.trim();
 }
