@@ -3,6 +3,7 @@
 const {createHash,randomUUID}=require('node:crypto');
 const {storedEvent,validDate}=require('./billing-assistant-schema.cjs');
 const {decimal,requireValue,digits,Problem}=require('./revenue-domain.cjs');
+const recurring=require('./revenue-recurring.cjs');
 const check=ok=>{if(!ok)throw new Error('Invalid expense source');};
 const hash=parts=>createHash('sha256').update(JSON.stringify(parts)).digest('hex');
 function minor(text,currency){
@@ -35,6 +36,7 @@ function billingPayments(db,today){
     out.push({id:e.mailId,date:e.occurredOn,currency:e.currency,refund,
       amount:e.amountMinor===null?null:BigInt(e.amountMinor),
       vendor:e.accountKey||e.scopeKey ? [e.service,e.accountKey,e.scopeKey,e.itemKey] : null,
+      noSubscription:require('./billing-assistant-catalog.cjs').isMarketplace(e.service)&&!e.itemKey,
       service:e.service,invoice:e.invoiceId,identity:hash([scope,e.invoiceId,e.partialRefund])});
   }
   return out;
@@ -167,8 +169,8 @@ function combine(summary,matching,source,selected,choices){
     const choice=choices.get(p.key)??(optional?'반영':'보류');
     check(['보류','반영','제외'].includes(choice));
     const amount=decimal(p.amount,p.currency);
-    r.checks.push({...p.classification,key:p.key,date:p.date,kind:p.refund?'환불':'결제',amount,choice,optional,
-      reason:optional?'직접 대조':p.reasons.map(x=>x.reason).join(' ')});
+    r.checks.push(recurring.receipt({...p.classification,key:p.key,date:p.date,kind:p.refund?'환불':'결제',amount,choice,optional,
+      reason:optional?'직접 대조':p.reasons.map(x=>x.reason).join(' ')},p.classification));
     if(p.classification.use==='개인'){
       if(choice==='보류')r.personalHeld++;
       if(choice==='반영'){
@@ -201,11 +203,15 @@ function combine(summary,matching,source,selected,choices){
   return {month,source,rows:[...rows.values()]};
 }
 
-function monthlyFlow(db,summary,matching,active,read,decision,change){
+function monthlyFlow(db,summary,matching,active,read,decision,change,registration){
   const {month,today}=summary,slot=Number(month.replace('-',''));
-  let selected,source,choices,reason='지출 원장의 위치와 형식을 확인하세요.';
+  const finish=()=>{
+    recurring.annotate(db,selected,payments??[],choices,month,today,registration);
+    return combine(summary,matching,source,selected,choices);
+  };
+  let payments,selected,source,choices,reason='지출 원장의 위치와 형식을 확인하세요.';
   try{
-    const payments=read(today);
+    payments=read(today);
     source=payments===null?'missing':'ready';
     reason='지출의 날짜, 통화와 금액을 확인하세요.';
     selected=candidates(payments??[],matching,active,month,today);
@@ -214,23 +220,23 @@ function monthlyFlow(db,summary,matching,active,read,decision,change){
     choices=new Map(JSON.parse(saved?.body??'[]'));
     for(const v of choices.values())check(['보류','반영','제외'].includes(v));
     if(!change)classify(db,selected);
-    if(!decision&&!change)return combine(summary,matching,source,selected,choices);
+    if(!decision&&!change)return finish();
   }catch(e){
     if(e instanceof Problem)reason=e.message;
     if((e.errcode&255)===5)reason='지출 원장이 사용 중입니다. 잠시 뒤에 다시 확인하세요.';
-    if(decision||change)throw new Problem(reason);
+    if(decision||change||registration)throw new Problem(reason);
     return {month,source:'error',reason,rows:[]};
   }
   if(change){
     classify(db,selected,change);
-    return combine(summary,matching,source,selected,choices);
+    return finish();
   }
   const {key,choice}=decision;
   const keys=new Set(selected.filter(p=>p.key).map(p=>p.key));
   requireValue(keys.has(key)&&['반영','제외','보류'].includes(choice),'현재 달의 대조 항목을 다시 확인하세요.');
   for(const old of choices.keys())if(!keys.has(old))choices.delete(old);
   choices.set(key,choice);
-  const result=combine(summary,matching,source,selected,choices);
+  const result=finish();
   db.prepare('INSERT OR REPLACE INTO prefs(k,body) VALUES(?,?)').run(slot,JSON.stringify([...choices]));
   return result;
 }

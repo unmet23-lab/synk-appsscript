@@ -7,7 +7,10 @@ function shift(month,steps){
   const [y,m]=month.split('-').map(Number);
   return new Date(Date.UTC(y,m-1+steps,1)).toISOString().slice(0,7);
 }
+const recurring=require('./revenue-recurring.cjs');
 function prepareManagement(db){
+  recurring.prepare(db);
+  db.exec('CREATE TABLE IF NOT EXISTS separate_plan(token TEXT PRIMARY KEY,period TEXT NOT NULL)');
   db.exec('CREATE TABLE IF NOT EXISTS expense_use(scope TEXT,target TEXT,purpose TEXT NOT NULL,revision TEXT NOT NULL,PRIMARY KEY(scope,target));'+
     'CREATE TABLE IF NOT EXISTS planned_cost(period TEXT NOT NULL,id TEXT NOT NULL,date TEXT NOT NULL,currency TEXT NOT NULL,amount TEXT NOT NULL,token TEXT NOT NULL UNIQUE,PRIMARY KEY(period,id))');
 }
@@ -46,7 +49,7 @@ function forecast(db,result,receivables,action,input){
   const plans=plansFor(db,month,action,input);
   const totals=new Map();
   function row(currency){
-    if(!totals.has(currency))totals.set(currency,{currency,incoming:0n,outgoing:0n,receivableCount:0,planCount:0,reason:''});
+    if(!totals.has(currency))totals.set(currency,{currency,incoming:0n,outgoing:0n,receivableCount:0,planCount:0,fixedCount:0,fixed:0n,reason:''});
     return totals.get(currency);
   }
   for(const r of receivables){
@@ -60,8 +63,40 @@ function forecast(db,result,receivables,action,input){
     sum.outgoing+=minor(p.amount,p.currency);
     sum.planCount++;
   }
+  const manual=new Set(),verified=new Set(db.prepare('SELECT token FROM separate_plan WHERE period=?').all(month).map(p=>p.token));
+  const renewals=result.business.renewals;
+  renewals.overlaps=[];
+  let saved=false;
+  for(const {id,token:plan,amount,date,currency} of plans){
+    const same=renewals.items.filter(r=>r.use==='사업'&&r.currency===currency&&r.amount===amount);
+    if(!same.length)continue;
+    const token=require('node:crypto').createHash('sha256')
+      .update(JSON.stringify([month,plan,same.map(r=>r.token).sort()])).digest('hex');
+    if(verified.has(token))continue;
+    if(action==='separatePlan'&&input.token===token&&input.confirmed===true){
+      db.prepare('INSERT INTO separate_plan(token,period) VALUES (?,?)').run(token,month);
+      saved=true;
+      continue;
+    }
+    manual.add(currency+amount);
+    renewals.overlaps.push({id,token,amount,date,currency,label:same.map(r=>r.label).join(', ')});
+  }
+  requireValue(action!=='separatePlan'||saved,'이번 달 고정비와 예정 지출을 다시 확인하세요.');
+  for(const r of result.business.renewals.items){
+    if(r.use!=='사업')continue;
+    const sum=row(r.currency);
+    if(r.review||manual.has(r.currency+r.amount)){
+      sum.reason=r.review?'고정비 결제 내역과 갱신 여부를 확인하세요.':'같은 금액의 고정비와 예정 지출을 대조하세요.';
+      sum.hold=true;
+    }
+    sum.fixed+=minor(r.amount,r.currency);
+    sum.fixedCount++;
+    sum.planCount++;
+    sum.outgoing+=minor(r.amount,r.currency);
+  }
   for(const issue of result.issues){
     if(!['overdue','due'].includes(issue.kind)){
+      row(issue.currency).incomeHeld=true;
       row(issue.currency).reason='매출과 입금의 연결, 중복 또는 조정 내역을 확인할 때까지 전망을 보류합니다.';
     }
   }
@@ -70,7 +105,7 @@ function forecast(db,result,receivables,action,input){
     if(result.scan.errors.length)r.reason='불러오지 못한 거래가 있어 전망을 보류합니다.';
     const fmt=n=>decimal(n,r.currency);
     const change=r.reason?null:fmt(r.incoming-r.outgoing);
-    rows.push({...r,change,incoming:r.reason?null:fmt(r.incoming),outgoing:fmt(r.outgoing)});
+    rows.push({...r,change,incoming:r.incomeHeld||result.scan.errors.length?null:fmt(r.incoming),fixed:r.hold?null:fmt(r.fixed),outgoing:r.hold?null:fmt(r.outgoing)});
   }
   return {month,rows,plans,reason:result.scan.errors.length?'매출 파일 오류로 전망을 보류합니다.':''};
 }
@@ -110,15 +145,24 @@ function attachManagement(db,result,matching,active,read,receivables,action,inpu
   let payments,failed;
   try{payments=read(today);}catch(error){failed=error;}
   const cached=()=>{if(failed)throw failed;return payments;};
+  if(action==='stopRecurring')recurring.stop(db,today,input.token);
   result.flow=monthlyFlow(db,result,matching,active,cached,
-    action==='resolve'?input:null,action==='classify'?input:null);
+    action==='resolve'?input:null,action==='classify'?input:null,action==='recurring'?input:null);
   const prior=summarize(active,previousMonth,today,leadDays);
   const previous=monthlyFlow(db,{...prior,today,month:previousMonth,scan},prior.matching,active,cached);
   let outlook;
   try{
+    const current=today.slice(0,7);
+    let actual=month===current?result.flow:previousMonth===current?previous:null;
+    if(!actual){
+      const summary=summarize(active,current,today,leadDays);
+      actual=monthlyFlow(db,{...summary,today,month:current,scan},summary.matching,active,cached);
+    }
+    result.business.renewals=recurring.renewals(db,today,actual);
     outlook=forecast(db,result,receivables,action,input);
   }catch(error){
-    if(action==='plan'||action==='unplan')throw error;
+    if(['separatePlan','plan','unplan','stopRecurring','recurring'].includes(action))throw error;
+    result.business.renewals??={items:[],dueSoon:0,review:0,reason:'고정비 자료를 확인하세요.'};
     // A damaged plan must not prevent scanning, correcting or exporting actuals.
     outlook={month:shift(today.slice(0,7),1),plans:[],rows:[],blocked:true,
       reason:'예정 지출 자료를 확인할 수 없어 전망을 보류합니다. 실제 장부는 그대로 이용할 수 있습니다.'};

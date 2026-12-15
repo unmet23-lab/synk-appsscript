@@ -6,7 +6,7 @@ const {runLedger,Problem,safeRoot,readExpenses}=require('./revenue-ledger.cjs');
 const guard=require('./write-guard.cjs');
 const changed=()=>({ok:false,code:'AUTH_CHANGED'});
 
-function createRevenue({userData,getAuthState,openPath,clock=()=>new Date()}){
+function createRevenue({userData,getAuthState,openPath,readQuotes,clock=()=>new Date()}){
   const base=path.join(userData,'BillingAssistant');
   function account(){
     const state=getAuthState();
@@ -29,9 +29,15 @@ function createRevenue({userData,getAuthState,openPath,clock=()=>new Date()}){
       };
       if(!current())return changed();
       if(action==='tick')throw new Problem('잘못된 요청입니다.');
+      let snapshot;
+      if(action==='quotes'||action==='approveQuote'){
+        snapshot=await readQuotes?.(start.id);
+        if(!current())return changed();
+        if(!snapshot||!snapshot.current())throw new Problem('같은 계정으로 견적 비서를 열고 최신 견적을 다시 가져오세요.');
+      }
       const file=path.join(path.dirname(start.root),'billing.sqlite');
       const result=runLedger(start.root,action,input,clock(),undefined,userData,
-        today=>readExpenses(file,userData,db=>billingPayments(db,today)));
+        today=>readExpenses(file,userData,db=>billingPayments(db,today)),snapshot);
       if(action==='folder'||action==='export'){
         const folder=path.join(start.root,action==='folder'?'입력':'내보내기');
         safeRoot(folder,userData);

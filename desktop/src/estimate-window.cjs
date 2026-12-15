@@ -201,6 +201,16 @@ function createEstimateWindow({BrowserWindow,ipcMain,session,safeStorage,shell,u
       instance.show();if(!reuse){void service.opened();follow(service,live);}return {ok:true};
     } catch {if(panel===instance)clear();return {ok:false,code:'OPEN_FAILED',message:'견적 비서 창을 열지 못했어요.'};}
   }
+  // Read saved quotes on demand. Do not run the order projection or start a scan.
+  async function revenueQuotes(owner){
+    const original=service,instance=panel,stamp=version;
+    const valid=()=>!!original&&!!instance&&instance===panel&&!instance.isDestroyed()&&
+      service===original&&stamp===version&&current()&&bound.owner===owner;
+    if(!valid())return null;
+    const state=await original.snapshot();
+    if(!state?.ok||!valid())return null;
+    return {session:[sessionKey,stamp],current:valid,quotes:state.data.quotes};
+  }
   async function opsSnapshot(){
     sync();
     const original=service,stamp=version;
@@ -227,6 +237,6 @@ function createEstimateWindow({BrowserWindow,ipcMain,session,safeStorage,shell,u
     if(value?.ok&&stopped)value.data.watchStopped=stopped.reason;
     return service===original&&current()&&stamp===version?value:null;
   }
-  return {open,sync,close:()=>{stopped=null;clear();},opsSnapshot,setWatch};
+  return {open,sync,close:()=>{stopped=null;clear();},opsSnapshot,setWatch,revenueQuotes};
 }
 module.exports={createEstimateWindow};

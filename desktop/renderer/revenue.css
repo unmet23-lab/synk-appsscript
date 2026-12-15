@@ -1258,3 +1258,493 @@
     transition: none;
   }
 }
+
+/* 솔리오 고객용 매출 관리 패널 추가 구역(revenue-business.mjs).
+   [data-revenue-business] 안쪽만 스타일하며 모든 클래스는 rev-biz 로 시작한다.
+   순흑 바탕, 종이색 글자, 1px 헤어라인, 통화별 고정폭 숫자, 390px 무넘침 규칙을 따른다. */
+
+:is(#portal-entry [data-billing-assistant], :root) [data-revenue-business] {
+  --rev-biz-bg: var(--rev-bg, #0a0a0a);
+  --rev-biz-surface: var(--rev-surface, #111112);
+  --rev-biz-surface-alt: var(--rev-surface-alt, #161618);
+  --rev-biz-paper: var(--rev-paper, #f3f1ec);
+  --rev-biz-soft: var(--rev-soft, rgba(243, 241, 236, 0.80));
+  --rev-biz-dim: var(--rev-dim, rgba(243, 241, 236, 0.58));
+  --rev-biz-hair: var(--rev-hair, rgba(243, 241, 236, 0.14));
+  --rev-biz-hair-strong: var(--rev-hair-strong, rgba(243, 241, 236, 0.28));
+  --rev-biz-ring: var(--rev-ring, rgba(243, 241, 236, 0.65));
+  --rev-biz-warn: var(--rev-warn, #ff9f43);
+  --rev-biz-danger: var(--rev-danger, #e0705a);
+  --rev-biz-ok: var(--rev-ok, #8fc46b);
+  --rev-biz-sans: var(--rev-sans, SUIT, 'Pretendard', 'Apple SD Gothic Neo', 'Malgun Gothic', system-ui, sans-serif);
+  --rev-biz-num: var(--rev-num, 'Inter Tight', SUIT, 'Pretendard', system-ui, sans-serif);
+  display: block;
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  margin: 24px 0 0;
+  color: var(--rev-biz-paper);
+  font-family: var(--rev-biz-sans);
+  box-sizing: border-box;
+}
+
+:is(#portal-entry [data-billing-assistant], :root) [data-revenue-business][hidden],
+:is(#portal-entry [data-billing-assistant], :root) [data-revenue-business] [hidden] {
+  display: none !important;
+}
+
+:is(#portal-entry [data-billing-assistant], :root) [data-revenue-business] *,
+:is(#portal-entry [data-billing-assistant], :root) [data-revenue-business] *::before,
+:is(#portal-entry [data-billing-assistant], :root) [data-revenue-business] *::after {
+  box-sizing: border-box;
+  min-width: 0;
+}
+
+:is(#portal-entry [data-billing-assistant], :root) [data-revenue-business] .rev-biz-section {
+  padding: 22px 0;
+  border-top: 1px solid var(--rev-biz-hair);
+}
+
+:is(#portal-entry [data-billing-assistant], :root) [data-revenue-business] .rev-biz-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px 14px;
+  margin: 0 0 10px;
+}
+
+:is(#portal-entry [data-billing-assistant], :root) [data-revenue-business] .rev-biz-head-main {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  flex: 1 1 210px;
+}
+
+:is(#portal-entry [data-billing-assistant], :root) [data-revenue-business] .rev-biz-title {
+  margin: 0;
+  font-size: 16px;
+  line-height: 1.4;
+  font-weight: 700;
+  color: var(--rev-biz-paper);
+  letter-spacing: -0.01em;
+}
+
+:is(#portal-entry [data-billing-assistant], :root) [data-revenue-business] .rev-biz-summary {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+  font-size: 12.5px;
+  line-height: 1.45;
+  color: var(--rev-biz-soft);
+  font-family: var(--rev-biz-num);
+  font-variant-numeric: tabular-nums;
+}
+
+:is(#portal-entry [data-billing-assistant], :root) [data-revenue-business] .rev-biz-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+:is(#portal-entry [data-billing-assistant], :root) [data-revenue-business] .rev-biz-desc {
+  margin: 0 0 12px;
+  font-size: 13px;
+  line-height: 1.6;
+  color: var(--rev-biz-dim);
+  overflow-wrap: anywhere;
+  word-break: keep-all;
+}
+
+:is(#portal-entry [data-billing-assistant], :root) [data-revenue-business] .rev-biz-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 30px;
+  max-width: 100%;
+  padding: 4px 11px;
+  border: 1px solid var(--rev-biz-hair-strong);
+  border-radius: 4px;
+  background: var(--rev-biz-surface);
+  color: var(--rev-biz-paper);
+  font-family: var(--rev-biz-sans);
+  font-size: 12.5px;
+  line-height: 1.35;
+  font-weight: 500;
+  cursor: pointer;
+  white-space: normal;
+  text-align: center;
+  transition: border-color 0.16s ease, background-color 0.16s ease, color 0.16s ease;
+}
+
+:is(#portal-entry [data-billing-assistant], :root) [data-revenue-business] .rev-biz-btn:hover:not(:disabled):not([aria-disabled="true"]) {
+  border-color: var(--rev-biz-paper);
+  background: var(--rev-biz-surface-alt);
+}
+
+:is(#portal-entry [data-billing-assistant], :root) [data-revenue-business] .rev-biz-btn:focus-visible {
+  outline: 2px solid var(--rev-biz-ring);
+  outline-offset: 1px;
+}
+
+:is(#portal-entry [data-billing-assistant], :root) [data-revenue-business] .rev-biz-btn:disabled,
+:is(#portal-entry [data-billing-assistant], :root) [data-revenue-business] .rev-biz-btn[aria-disabled="true"] {
+  opacity: 0.45;
+  cursor: default;
+}
+
+:is(#portal-entry [data-billing-assistant], :root) [data-revenue-business] button.rev-biz-btn-primary {
+  background: var(--rev-biz-paper);
+  border-color: var(--rev-biz-paper);
+  color: #0a0a0a;
+  font-weight: 700;
+}
+
+:is(#portal-entry [data-billing-assistant], :root) [data-revenue-business] button.rev-biz-btn-primary:hover:not(:disabled):not([aria-disabled="true"]) {
+  background: #ffffff;
+  border-color: #ffffff;
+  color: #0a0a0a;
+}
+
+:is(#portal-entry [data-billing-assistant], :root) [data-revenue-business] button.rev-biz-btn-danger {
+  border-color: rgba(224, 112, 90, 0.55);
+  color: var(--rev-biz-danger);
+}
+
+:is(#portal-entry [data-billing-assistant], :root) [data-revenue-business] button.rev-biz-btn-danger:hover:not(:disabled):not([aria-disabled="true"]) {
+  border-color: var(--rev-biz-danger);
+  background: rgba(224, 112, 90, 0.12);
+}
+
+:is(#portal-entry [data-billing-assistant], :root) [data-revenue-business] .rev-biz-notice {
+  margin: 0 0 10px;
+  padding: 10px 12px;
+  border: 1px solid var(--rev-biz-hair);
+  border-radius: 4px;
+  background: var(--rev-biz-surface);
+  color: var(--rev-biz-soft);
+  font-size: 12.5px;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+  word-break: keep-all;
+}
+
+:is(#portal-entry [data-billing-assistant], :root) [data-revenue-business] .rev-biz-notice-warn {
+  border-color: rgba(255, 159, 67, 0.42);
+  color: var(--rev-biz-warn);
+}
+
+:is(#portal-entry [data-billing-assistant], :root) [data-revenue-business] .rev-biz-notice-danger {
+  border-color: rgba(224, 112, 90, 0.48);
+  color: var(--rev-biz-danger);
+}
+
+:is(#portal-entry [data-billing-assistant], :root) [data-revenue-business] .rev-biz-panel {
+  margin: 12px 0 16px;
+  padding: 14px;
+  border: 1px solid var(--rev-biz-hair-strong);
+  border-radius: 4px;
+  background: var(--rev-biz-surface);
+}
+
+:is(#portal-entry [data-billing-assistant], :root) [data-revenue-business] .rev-biz-panel-inline {
+  margin: 12px 0 0;
+  background: var(--rev-biz-bg);
+}
+
+:is(#portal-entry [data-billing-assistant], :root) [data-revenue-business] .rev-biz-panel-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin: 0 0 10px;
+}
+
+:is(#portal-entry [data-billing-assistant], :root) [data-revenue-business] .rev-biz-panel-title {
+  margin: 0;
+  font-size: 13.5px;
+  font-weight: 700;
+  color: var(--rev-biz-paper);
+}
+
+:is(#portal-entry [data-billing-assistant], :root) [data-revenue-business] .rev-biz-preview {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 6px 12px;
+  margin: 0 0 12px;
+  padding: 9px 11px;
+  border: 1px solid var(--rev-biz-hair);
+  border-radius: 4px;
+  background: var(--rev-biz-surface-alt);
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: var(--rev-biz-paper);
+  overflow-wrap: anywhere;
+}
+
+:is(#portal-entry [data-billing-assistant], :root) [data-revenue-business] .rev-biz-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 168px), 1fr));
+  gap: 12px;
+  margin: 0 0 12px;
+}
+
+:is(#portal-entry [data-billing-assistant], :root) [data-revenue-business] .rev-biz-field {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+:is(#portal-entry [data-billing-assistant], :root) [data-revenue-business] .rev-biz-label {
+  font-size: 12px;
+  line-height: 1.4;
+  font-weight: 600;
+  color: var(--rev-biz-soft);
+}
+
+:is(#portal-entry [data-billing-assistant], :root) [data-revenue-business] .rev-biz-input,
+:is(#portal-entry [data-billing-assistant], :root) [data-revenue-business] .rev-biz-select {
+  width: 100%;
+  max-width: 100%;
+  min-height: 34px;
+  padding: 6px 10px;
+  border: 1px solid var(--rev-biz-hair-strong);
+  border-radius: 4px;
+  background: var(--rev-biz-bg);
+  color: var(--rev-biz-paper);
+  font-family: var(--rev-biz-sans);
+  font-size: 13px;
+  line-height: 1.4;
+}
+
+:is(#portal-entry [data-billing-assistant], :root) [data-revenue-business] .rev-biz-input-num {
+  font-family: var(--rev-biz-num);
+  font-variant-numeric: tabular-nums;
+}
+
+:is(#portal-entry [data-billing-assistant], :root) [data-revenue-business] .rev-biz-input:focus-visible,
+:is(#portal-entry [data-billing-assistant], :root) [data-revenue-business] .rev-biz-select:focus-visible {
+  outline: 2px solid var(--rev-biz-ring);
+  outline-offset: 0;
+  border-color: var(--rev-biz-paper);
+}
+
+:is(#portal-entry [data-billing-assistant], :root) [data-revenue-business] .rev-biz-hint {
+  margin: 0;
+  font-size: 11.5px;
+  line-height: 1.5;
+  color: var(--rev-biz-dim);
+  overflow-wrap: anywhere;
+  word-break: keep-all;
+}
+
+:is(#portal-entry [data-billing-assistant], :root) [data-revenue-business] .rev-biz-check {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin: 10px 0 12px;
+  padding: 9px 10px;
+  border: 1px solid var(--rev-biz-hair);
+  border-radius: 4px;
+  background: var(--rev-biz-surface-alt);
+  cursor: pointer;
+}
+
+:is(#portal-entry [data-billing-assistant], :root) [data-revenue-business] .rev-biz-checkbox {
+  flex: 0 0 auto;
+  width: 15px;
+  height: 15px;
+  margin: 2px 0 0;
+  accent-color: var(--rev-biz-paper);
+}
+
+:is(#portal-entry [data-billing-assistant], :root) [data-revenue-business] .rev-biz-check-text {
+  font-size: 12px;
+  line-height: 1.55;
+  color: var(--rev-biz-soft);
+  overflow-wrap: anywhere;
+  word-break: keep-all;
+}
+
+:is(#portal-entry [data-billing-assistant], :root) [data-revenue-business] .rev-biz-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 10px 0 0;
+}
+
+:is(#portal-entry [data-billing-assistant], :root) [data-revenue-business] .rev-biz-item {
+  padding: 13px 14px;
+  border: 1px solid var(--rev-biz-hair);
+  border-radius: 4px;
+  background: var(--rev-biz-surface);
+}
+
+:is(#portal-entry [data-billing-assistant], :root) [data-revenue-business] .rev-biz-item-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+  margin: 0 0 10px;
+  padding: 0 0 9px;
+  border-bottom: 1px solid var(--rev-biz-hair);
+}
+
+:is(#portal-entry [data-billing-assistant], :root) [data-revenue-business] .rev-biz-item-title-wrap {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 6px 10px;
+}
+
+:is(#portal-entry [data-billing-assistant], :root) [data-revenue-business] .rev-biz-item-title {
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--rev-biz-paper);
+  overflow-wrap: anywhere;
+  word-break: keep-all;
+}
+
+:is(#portal-entry [data-billing-assistant], :root) [data-revenue-business] .rev-biz-money {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px;
+  font-family: var(--rev-biz-num);
+  font-variant-numeric: tabular-nums;
+}
+
+:is(#portal-entry [data-billing-assistant], :root) [data-revenue-business] .rev-biz-ccy {
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  color: var(--rev-biz-dim);
+}
+
+:is(#portal-entry [data-billing-assistant], :root) [data-revenue-business] .rev-biz-num {
+  font-family: var(--rev-biz-num);
+  font-variant-numeric: tabular-nums;
+  color: var(--rev-biz-paper);
+}
+
+:is(#portal-entry [data-billing-assistant], :root) [data-revenue-business] .rev-biz-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border: 1px solid var(--rev-biz-hair-strong);
+  border-radius: 3px;
+  font-size: 11.5px;
+  line-height: 1.4;
+  font-weight: 600;
+  color: var(--rev-biz-soft);
+  background: var(--rev-biz-surface-alt);
+}
+
+:is(#portal-entry [data-billing-assistant], :root) [data-revenue-business] .rev-biz-badge-ok {
+  border-color: rgba(143, 196, 107, 0.45);
+  color: var(--rev-biz-ok);
+}
+
+:is(#portal-entry [data-billing-assistant], :root) [data-revenue-business] .rev-biz-badge-warn {
+  border-color: rgba(255, 159, 67, 0.45);
+  color: var(--rev-biz-warn);
+}
+
+:is(#portal-entry [data-billing-assistant], :root) [data-revenue-business] .rev-biz-badge-danger {
+  border-color: rgba(224, 112, 90, 0.50);
+  color: var(--rev-biz-danger);
+}
+
+:is(#portal-entry [data-billing-assistant], :root) [data-revenue-business] .rev-biz-meta {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 132px), 1fr));
+  gap: 9px 12px;
+  margin: 0;
+}
+
+:is(#portal-entry [data-billing-assistant], :root) [data-revenue-business] .rev-biz-cell {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+:is(#portal-entry [data-billing-assistant], :root) [data-revenue-business] .rev-biz-cell-key {
+  font-size: 11.5px;
+  line-height: 1.35;
+  color: var(--rev-biz-dim);
+}
+
+:is(#portal-entry [data-billing-assistant], :root) [data-revenue-business] .rev-biz-cell-val {
+  font-size: 13px;
+  line-height: 1.45;
+  color: var(--rev-biz-paper);
+  overflow-wrap: anywhere;
+  word-break: keep-all;
+}
+
+:is(#portal-entry [data-billing-assistant], :root) [data-revenue-business] .rev-biz-item-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin: 10px 0 0;
+}
+
+:is(#portal-entry [data-billing-assistant], :root) [data-revenue-business] .rev-biz-sublist {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0 0 12px;
+  padding: 10px 12px;
+  border: 1px solid var(--rev-biz-hair);
+  border-radius: 4px;
+  background: var(--rev-biz-surface);
+}
+
+:is(#portal-entry [data-billing-assistant], :root) [data-revenue-business] .rev-biz-subrow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 6px 12px;
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: var(--rev-biz-soft);
+  overflow-wrap: anywhere;
+}
+
+:is(#portal-entry [data-billing-assistant], :root) [data-revenue-business] .rev-biz-empty {
+  margin: 8px 0 0;
+  padding: 16px 14px;
+  border: 1px solid var(--rev-biz-hair);
+  border-radius: 4px;
+  background: var(--rev-biz-surface);
+  color: var(--rev-biz-dim);
+  font-size: 13px;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+  word-break: keep-all;
+}
+
+@media (max-width: 480px) {
+  :is(#portal-entry [data-billing-assistant], :root) [data-revenue-business] .rev-biz-section {
+    padding: 18px 0;
+  }
+
+  :is(#portal-entry [data-billing-assistant], :root) [data-revenue-business] .rev-biz-panel,
+  :is(#portal-entry [data-billing-assistant], :root) [data-revenue-business] .rev-biz-item {
+    padding: 11px 12px;
+  }
+
+  :is(#portal-entry [data-billing-assistant], :root) [data-revenue-business] .rev-biz-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  :is(#portal-entry [data-billing-assistant], :root) [data-revenue-business] .rev-biz-meta {
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 124px), 1fr));
+  }
+}

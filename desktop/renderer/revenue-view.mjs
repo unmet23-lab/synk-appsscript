@@ -1,6 +1,8 @@
 // 솔리오 고객용 매출 관리 뷰(독립 패널 + 결제 비서 상단 진입 항목).
 // DOM 조작은 textContent와 createElement만 사용하며 인증 변경 시 화면, 입력, 타이머, 이전 응답을 즉시 폐기한다.
 
+import { createBusiness } from './revenue-business.mjs';
+
 export const ENTRY_TYPES = Object.freeze(['계약', '매출', '입금', '환불', '반환', '감액', '비용']);
 export const CURRENCIES = Object.freeze(['KRW', 'USD', 'EUR', 'JPY']);
 export const PAGE_SIZE = 50;
@@ -687,7 +689,7 @@ export function mountRevenue(host, api) {
     doc,
     'p',
     'rev-sec-sub',
-    '조회 월과 관계없이 오늘 기준 다음 달이 기한인 정상 미수액에서 예정 사업 지출을 뺀 예상 순증감이며 기초 잔액은 포함하지 않습니다. 기한이 지난 미수액과 계약금은 빼고 수수료와 세금은 추정하지 않으며, 중복 의심이나 오류가 있으면 해당 통화 전망을 보류합니다.'
+    '조회 월과 관계없이 오늘 기준 다음 달이 기한인 정상 미수액에서 예정 사업 지출과 매월 사업 고정비를 뺀 예상 순증감이며 기초 잔액과 개인 고정비는 포함하지 않습니다. 기한이 지난 미수액과 계약금은 빼고 수수료와 세금은 추정하지 않으며, 중복 의심이나 오류가 있으면 해당 통화 전망을 보류하므로 겹치는 예정 지출은 직접 정리해 주세요.'
   );
   const forecastPeriodNote = makeEl(doc, 'p', 'rev-mgmt-period-note');
   forecastHead.append(forecastTitle, forecastSub, forecastPeriodNote);
@@ -878,7 +880,13 @@ export function mountRevenue(host, api) {
     '매출 기록과 전용 폴더 파일은 로그인한 앱 회원별로 이 PC에 저장됩니다. 이 PC의 같은 사용자 계정을 쓰는 사람은 저장된 파일을 볼 수 있으며, 이 PC의 내 자료 지우기에서 회원 전체 「모두 지우기」를 눌러 지울 때만 매출 기록과 매출 전용 폴더에 넣은 CSV 원본, 내보낸 파일도 함께 지워집니다. 회사 칸을 개별로 지워도 매출 기록과 전용 폴더 파일은 유지됩니다.'
   );
 
-  mainPane.append(flowSection, issueSection, totalsSection, deptSection, entriesSection, privacyNote);
+  const businessUi = createBusiness({
+    doc,
+    uid,
+    request: (action, payload) => requestBusiness(action, payload),
+  });
+
+  mainPane.append(flowSection, businessUi.root, issueSection, totalsSection, deptSection, entriesSection, privacyNote);
 
   // 오른쪽 3-6: 거래 직접 추가 폼 (주기적 갱신 중에도 입력 상태 100% 보존)
   const formHead = makeEl(doc, 'div', 'rev-sec-head');
@@ -1042,6 +1050,7 @@ export function mountRevenue(host, api) {
 
   // 내부 상태
   let activeOwner = '';
+  let pendingBusinessRes = null;
   let gen = 0;
   let pollGen = 0;
   let busy = false;
@@ -1203,6 +1212,7 @@ export function mountRevenue(host, api) {
   function setBusy(next) {
     busy = next;
     syncMgmtBusyState(next);
+    businessUi.setBusy(Boolean(next));
     const controls = [
       prevMonthBtn,
       monthInput,
@@ -1764,7 +1774,8 @@ export function mountRevenue(host, api) {
     const kind = raw.kind === '환불' ? '환불' : '결제';
     const choice = raw.choice === '반영' || raw.choice === '제외' ? raw.choice : '보류';
     const use = raw.use === '사업' || raw.use === '개인' ? raw.use : '미분류';
-    const source = raw.source === 'entry' || raw.source === 'rule' ? raw.source : 'none';
+    const source =
+      raw.source === 'entry' || raw.source === 'rule' || raw.source === 'recurring' ? raw.source : 'none';
     const rule = raw.rule === '사업' || raw.rule === '개인' ? raw.rule : '미분류';
     const tag = typeof raw.tag === 'string' ? raw.tag.trim() : '';
     const token = typeof raw.token === 'string' ? raw.token.trim() : '';
@@ -1780,6 +1791,8 @@ export function mountRevenue(host, api) {
       kind,
       reason: typeof raw.reason === 'string' ? raw.reason.trim() : '',
       choice,
+      canRepeat: raw.canRepeat === true,
+      suggestRepeat: raw.suggestRepeat === true,
     };
   }
 
@@ -1974,6 +1987,11 @@ export function mountRevenue(host, api) {
         typeof raw.planCount === 'number' && Number.isFinite(raw.planCount) && raw.planCount >= 0
           ? Math.trunc(raw.planCount)
           : 0,
+      fixedCount:
+        typeof raw.fixedCount === 'number' && Number.isFinite(raw.fixedCount) && raw.fixedCount >= 0
+          ? Math.trunc(raw.fixedCount)
+          : 0,
+      fixed: normMgmtMoneyOrNull(raw.fixed),
       reason: typeof raw.reason === 'string' ? raw.reason.trim() : '',
     };
   }
@@ -2273,12 +2291,26 @@ export function mountRevenue(host, api) {
   function renderCheckUseBadges(check) {
     const badges = [];
     if (check.use === '개인') {
-      const srcTxt = check.source === 'entry' ? '한 건 지정' : check.source === 'rule' ? '결제처 규칙' : '지정';
+      const srcTxt =
+        check.source === 'entry'
+          ? '한 건 지정'
+          : check.source === 'rule'
+            ? '결제처 규칙'
+            : check.source === 'recurring'
+              ? '월 고정비 자동 분류'
+              : '지정';
       badges.push(
         makeEl(doc, 'span', 'rev-flow-check-badge is-personal', `개인 (${srcTxt} · 사업비 제외)`)
       );
     } else if (check.use === '사업') {
-      const srcTxt = check.source === 'entry' ? '한 건 지정' : check.source === 'rule' ? '결제처 규칙' : '지정';
+      const srcTxt =
+        check.source === 'entry'
+          ? '한 건 지정'
+          : check.source === 'rule'
+            ? '결제처 규칙'
+            : check.source === 'recurring'
+              ? '월 고정비 자동 분류'
+              : '지정';
       badges.push(makeEl(doc, 'span', 'rev-flow-check-badge is-biz', `사업 (${srcTxt})`));
     } else {
       badges.push(
@@ -2939,7 +2971,8 @@ export function mountRevenue(host, api) {
       for (const row of fRows) {
         const cur = row.currency;
         const isHeld = row.change === null || row.incoming === null || row.outgoing === null;
-        const isEmptyBoth = !isHeld && row.receivableCount === 0 && row.planCount === 0;
+        const hasOut = row.planCount > 0 || row.fixedCount > 0;
+        const isEmptyBoth = !isHeld && row.receivableCount === 0 && !hasOut;
         const box = makeEl(doc, 'article', 'rev-currency-box rev-forecast-box');
         const head = makeEl(doc, 'div', 'rev-currency-head');
         head.append(
@@ -2950,10 +2983,42 @@ export function mountRevenue(host, api) {
 
         if (row.reason) {
           box.append(makeEl(doc, 'p', isHeld ? 'rev-flow-note is-warn' : 'rev-flow-note', row.reason));
+        } else if (isHeld) {
+          box.append(
+            makeEl(
+              doc,
+              'p',
+              'rev-flow-note is-warn',
+              '중복이 의심되거나 확인이 필요한 내역이 있어 해당 통화 전망을 보류했습니다.'
+            )
+          );
+        }
+        if (isHeld && row.outgoing === null && !/정리/.test(row.reason)) {
+          box.append(
+            makeEl(
+              doc,
+              'p',
+              'rev-flow-note is-warn',
+              '예정 사업 지출과 매월 사업 고정비가 겹치면 중복된 예정 지출을 직접 정리해 주세요.'
+            )
+          );
+        }
+        if (row.fixedCount > 0) {
+          const fixedAmountTxt = row.fixed !== null ? ` ${formatDecimalMoney(row.fixed, cur)}` : '';
+          box.append(
+            makeEl(
+              doc,
+              'p',
+              'rev-flow-note',
+              isHeld
+                ? `매월 사업 고정비 ${row.fixedCount}건${fixedAmountTxt}도 집계에서 확인되었으며 개인 고정비는 제외됩니다.`
+                : `예정 사업 지출에는 매월 사업 고정비 ${row.fixedCount}건${fixedAmountTxt}도 포함되며 개인 고정비는 제외됩니다.`
+            )
+          );
         }
         if (isEmptyBoth) {
           box.append(makeEl(doc, 'p', 'rev-flow-note', '자료 없음 — 등록된 정상 미수액과 예정 사업 지출이 없습니다.'));
-        } else if (!isHeld && row.receivableCount > 0 && row.planCount === 0) {
+        } else if (!isHeld && row.receivableCount > 0 && !hasOut) {
           box.append(
             makeEl(
               doc,
@@ -2962,7 +3027,7 @@ export function mountRevenue(host, api) {
               '예정 사업 지출 미등록 — 등록된 다음 달 기한 정상 미수액 한정 전망입니다(계좌 잔액 아님).'
             )
           );
-        } else if (!isHeld && row.receivableCount === 0 && row.planCount > 0) {
+        } else if (!isHeld && row.receivableCount === 0 && hasOut) {
           box.append(
             makeEl(
               doc,
@@ -2988,7 +3053,7 @@ export function mountRevenue(host, api) {
             pending: row.incoming === null,
           },
           {
-            label: '예상 유출 (예정 사업 지출)',
+            label: '예상 유출 (예정 사업 지출과 고정비)',
             val: row.outgoing === null ? '추정 보류' : formatDecimalMoney(row.outgoing, cur),
             sub: `${row.planCount}건`,
             pending: row.outgoing === null,
@@ -3353,6 +3418,11 @@ export function mountRevenue(host, api) {
     renderHeaderAndSettings();
     renderBanners();
     renderFlowSection(focusCheckKey);
+    if (pendingBusinessRes) {
+      const bizRes = pendingBusinessRes;
+      pendingBusinessRes = null;
+      businessUi.update(bizRes);
+    }
     renderIssuesSection();
     renderTotalsSection();
     renderDepartmentsSection();
@@ -3362,6 +3432,7 @@ export function mountRevenue(host, api) {
 
   function applySnapshotPayload(res, { preserveScan = false } = {}) {
     if (!res || typeof res !== 'object') return;
+    pendingBusinessRes = res;
     const prevToday = state.today;
     if (typeof res.month === 'string' && MONTH_RE.test(res.month.trim())) {
       state.month = res.month.trim();
@@ -3454,6 +3525,11 @@ export function mountRevenue(host, api) {
       try { dialog.open = false; } catch {}
     }
     dialog.hidden = true;
+    gen += 1;
+    pollGen += 1;
+    pendingBusinessRes = null;
+    if (busy) setBusy(false);
+    businessUi.clear();
   }
 
   function wipeStateAndInputs(authNotice = '') {
@@ -3466,9 +3542,11 @@ export function mountRevenue(host, api) {
     clearAutoTimer();
     setFormLocked(false);
     setBusy(false);
+    pendingBusinessRes = null;
     state = makeInitialState();
     state.management = null;
     wipeManagementUiAndDraft();
+    businessUi.clear();
     monthInput.value = state.month;
     leadInput.value = String(state.leadDays);
     autoToggleBtn.setAttribute('aria-pressed', 'false');
@@ -3576,6 +3654,22 @@ export function mountRevenue(host, api) {
 
     suspended = false;
     launcherNotice.textContent = '';
+    return res;
+  }
+
+  async function requestBusiness(action, payload = {}) {
+    if (typeof action !== 'string' || !action.trim()) return null;
+    if (busy || disposed || !panelOpen || !activeOwner) return null;
+    const extra = payload && typeof payload === 'object' ? payload : {};
+    const res = await invokeRevenue(action.trim(), extra);
+    if (!res) return null;
+    if (res.ok !== true) return res;
+    clearRetry();
+    applySnapshotPayload(res, { preserveScan: true });
+    state.errorText = '';
+    state.statusText = '';
+    renderPanel();
+    scheduleAutoRefresh();
     return res;
   }
 
@@ -4140,6 +4234,11 @@ export function mountRevenue(host, api) {
     dispose() {
       if (disposed) return;
       disposed = true;
+      gen += 1;
+      pollGen += 1;
+      pendingBusinessRes = null;
+      if (busy) setBusy(false);
+      businessUi.clear();
       openBtn.removeEventListener('click', onOpenClick);
       closeBtn.removeEventListener('click', onCloseClick);
       refreshBtn.removeEventListener('click', onRefreshClick);

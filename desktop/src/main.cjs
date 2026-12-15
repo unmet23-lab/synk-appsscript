@@ -352,6 +352,7 @@ let revenueService=null;
 function revenue(){
   if(runtime.clientId!=='platform'||smoke||entry!==PLATFORM_ENTRY)return null;
   return revenueService??=require('./revenue-desktop.cjs').createRevenue({
+    readQuotes:owner=>estimateWindow?.revenueQuotes(owner),
     userData:app.getPath('userData'),getAuthState:accountStatus,openPath:folder=>shell.openPath(folder)
   });
 }

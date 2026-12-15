@@ -6,7 +6,8 @@ const guard=require('./write-guard.cjs');
 const {fs}=guard;
 const {header,day,normalize,parse,exportText,summarize,requireValue,Problem,identifier}=require('./revenue-domain.cjs');
 const {prepareManagement,attachManagement}=require('./revenue-management.cjs');
-const actions=new Set(['classify','plan','unplan','resolve','snapshot','scan','add','void','folder','export','settings','tick']);
+const quotes=require('./revenue-quotes.cjs');
+const actions=new Set(['separatePlan','quotes',...quotes.mutations,'recurring','stopRecurring','classify','plan','unplan','resolve','snapshot','scan','add','void','folder','export','settings','tick']);
 const MAX_FILES=200, MAX_BYTES=1024*1024, MAX_ROWS=20000;
 
 function regular(file) {
@@ -87,7 +88,7 @@ function stateIndex(rows){
   return {ids,refs};
 }
 // Check all rows before touching either the index or SQLite. A rejected file leaves neither partially changed.
-function plan(index,entries,manual=false){
+function plan(index,entries,manual,reserved){
   const ids=new Map(),refs=new Map();
   for(const {entry:e,line} of entries){
     const msg=line?line+'행 ':'';
@@ -97,6 +98,9 @@ function plan(index,entries,manual=false){
       requireValue(old.body===body && !manual,msg+'이미 사용한 거래번호입니다. 원본을 확인하세요.');
       continue;
     }
+    const link=reserved.get(e.ref);
+    if(link)requireValue(!link.closed&&['환불','반환','감액'].includes(e.type)&&index.refs.get(e.ref)?.매출,
+      msg+'견적에 연결된 관리번호입니다. 청구와 입금은 견적에서 수금까지에서 등록하세요.');
     const ref={...(refs.get(e.ref)||index.refs.get(e.ref)||{dept:e.dept,currency:e.currency})};
     requireValue(e.dept===ref.dept&&e.currency===ref.currency,msg+'같은 관리번호의 부서 또는 통화가 다릅니다.');
     requireValue(!['계약','매출'].includes(e.type)||!ref[e.type],msg+'이미 '+e.type+'이 있는 관리번호입니다.');
@@ -121,8 +125,8 @@ function readExpenses(file,base,reader){
     return reader(db);
   }finally{db.close();}
 }
-function runLedger(root,action,input={},now=new Date(),departments,base,expenseReader){
-  requireValue(!['resolve','plan','unplan','classify'].includes(action)||typeof expenseReader==='function','지출 원장을 확인하세요.');
+function runLedger(root,action,input={},now=new Date(),departments,base,expenseReader,quoteSnapshot){
+  requireValue(!['separatePlan','recurring','stopRecurring','resolve','plan','unplan','classify'].includes(action)||typeof expenseReader==='function','지출 원장을 확인하세요.');
   requireValue(actions.has(action)&&input&&typeof input==='object','요청을 확인해 주세요.');
   const today=day(now),month=input.month??today.slice(0,7),offset=input.offset??0;
   requireValue(typeof month==='string'&&/^20\d{2}-(0[1-9]|1[0-2])$/.test(month)&&Number.isSafeInteger(offset)&&offset>=0,'조회 기간을 확인해 주세요.');
@@ -145,12 +149,18 @@ function runLedger(root,action,input={},now=new Date(),departments,base,expenseR
     const template=path.join(dir,'매출양식.csv');
     if(!fs.existsSync(template))fs.writeFileSync(template,'\uFEFF'+header+'\r\n',{flag:'wx',mode:0o600});
     const stamp=now.toISOString();
+    let links=quotes.prepareQuotes(db);
+    if(quotes.mutations.includes(action)){
+      quotes.applyQuote(db,links,action,input,today,departments,quoteSnapshot,stamp);
+      links=quotes.prepareQuotes(db);
+    }
     if(action==='settings'){
       requireValue(typeof input.auto==='boolean'&&Number.isInteger(input.leadDays)&&input.leadDays>=0&&input.leadDays<=30,'알림은 0일부터 30일까지 설정할 수 있습니다.');
       prefs.auto=input.auto;prefs.leadDays=input.leadDays;
     }
     if(action==='void'){
       requireValue(typeof input.id==='string'&&identifier.test(input.id),'거래번호를 확인해 주세요.');
+      quotes.beforeVoid(db,links,input.id);
       const r=db.prepare('UPDATE events SET voided=? WHERE id=? AND voided IS NULL').run(stamp,input.id);
       requireValue(r.changes===1,'등록된 거래를 찾지 못했거나 이미 취소했습니다.');
     }
@@ -161,11 +171,12 @@ function runLedger(root,action,input={},now=new Date(),departments,base,expenseR
       const index=stateIndex(db.prepare('SELECT body,voided FROM events').all());
       const insert=db.prepare('INSERT INTO events(id,body,source,created) VALUES(?,?,?,?)');
       const scan={added:0,skipped:0,errors:batch.errors};
+      const reserved=new Map(links.map(l=>[l.ref,l]));
       for(const source of batch.files){
         let delta;
         try{
           requireValue(!source.conflict,source.conflict+'행 같은 거래번호에 서로 다른 자료가 있습니다.');
-          delta=plan(index,source.entries,manual);
+          delta=plan(index,source.entries,manual,reserved);
         }catch(e){
           if(manual||!(e instanceof Problem))throw e;
           scan.errors.push(source.name+' '+e.message);
@@ -182,7 +193,8 @@ function runLedger(root,action,input={},now=new Date(),departments,base,expenseR
     const active=db.prepare('SELECT body FROM events WHERE voided IS NULL').all().map(x=>JSON.parse(x.body));
     const receivables=[];
     const {matching,...summary}=summarize(active,month,today,prefs.leadDays,receivables);
-    const result={ok:true,month,today,...prefs,...summary,totalEntries:matching.length,offset,entries:matching.slice(offset,offset+50)};
+    const result={ok:true,month,today,...prefs,...summary,totalEntries:matching.length,offset,entries:departments?matching:matching.slice(offset,offset+50)};
+    if(action!=='tick')result.business=quotes.quoteSummary(db,links,action,quoteSnapshot,result);
     if(expenseReader && action!=='tick'){
       prepareManagement(db);
       attachManagement(db,result,matching,active,expenseReader,receivables,action,input);
