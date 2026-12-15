@@ -61,15 +61,15 @@
 
 /* 연출작 */
 .works{margin-top:clamp(64px,7vw,112px)}
-.films{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:clamp(20px,2.4vw,36px);border-top:1px solid var(--hl);padding-top:clamp(24px,2.4vw,36px)}
+.films{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:0 clamp(20px,2.4vw,36px);border-top:1px solid var(--hl);padding-top:clamp(24px,2.4vw,36px)}
 .films .fig{display:block;overflow:hidden;border-radius:4px;background:#111}
 .films img{display:block;width:100%;aspect-ratio:4/3;object-fit:cover;transition:transform .7s var(--ease)}
-.films img.hi{object-position:50% 22%}
+/* 그림, 이력, 제목, 설명 네 줄을 옆 작품과 같은 높이로 맞춘다 */
+@supports (grid-template-rows:subgrid){.films>li{display:grid;grid-row:span 4;grid-template-rows:subgrid;row-gap:0}.films .meta{align-self:end}}
 .films li:hover img{transform:scale(1.03)}
-.films .meta{display:block;font-family:var(--kr);font-size:13px;font-weight:600;letter-spacing:-.01em;color:var(--mute);margin-top:16px}
+.films .meta{display:block;text-wrap:balance;font-family:var(--kr);font-size:13px;font-weight:600;letter-spacing:-.01em;color:var(--mute);margin-top:16px}
 .films b{display:block;font-family:var(--kr);font-size:clamp(18px,1.4vw,21px);font-weight:700;line-height:1.35;letter-spacing:-.03em;margin-top:6px}
 .films b a{transition:opacity .2s}
-.films b i{font-style:normal;font-weight:400}
 .films b a:hover{opacity:.66}
 .films p{font-family:var(--kr);font-size:15px;font-weight:500;line-height:1.6;letter-spacing:-.02em;color:var(--mute);margin-top:6px;max-width:30em}
 :lang(en) .films .meta,:lang(en) .films b,:lang(en) .films p{font-family:var(--mix)}
@@ -80,13 +80,18 @@
 .ct-mail{font-family:var(--mix);font-weight:800;font-size:clamp(40px,6.6vw,112px);line-height:1;letter-spacing:-.05em;transition:color .2s}
 .ct-mail:hover{color:var(--solio)}
 
+@media (max-width:1180px){
+  .films{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .films>li:nth-child(n+3){margin-top:44px}
+}
 @media (max-width:860px){
   .org{grid-template-columns:1fr}
   .org-div,.org-div+.org-div{border-left:0;padding:28px 0 0}
   .org-div+.org-div{margin-top:40px;border-top:1px solid var(--hl)}
   .profile .rows.cv>li,:lang(en) .profile .rows.cv>li{grid-template-columns:auto minmax(0,1fr);gap:2px 14px}
   .profile .rows.cv p{grid-column:1 / -1}
-  .films{grid-template-columns:1fr;gap:36px}
+  .films{grid-template-columns:1fr}
+  .films>li:nth-child(n+2){margin-top:40px}
   .ct-mail{font-size:min(11.6vw,56px)}
 }
 @media (prefers-reduced-motion:reduce){

@@ -634,39 +634,54 @@ test('한영 홈에서 강의장 로고와 시간표를 함께 불러오고 광�
   }
 });
 
-test('대표 영상 자리는 수상작과 현역 아이돌의 최근 영상으로 들고, 아이돌 카드는 공개된 데뷔 필름으로 간다', () => {
-  // 12-15 결정: 서울로미디어캔버스 당선작과 RIVET, NOCTIN 최근 영상. 옛 가상 브랜드 광고와 현역이 아닌 그룹은 대표 자리에서 뺀다.
+test('대표 영상 자리는 수상작과 현역 아이돌의 최근 영상으로 들고, 작품은 스튜디오에서 그대로 재생된다', () => {
+  // 12-15 결정: 수상작(다리가 기억하는 것, 잠깐)과 RIVET, NOCTIN 최근 영상. 옛 가상 브랜드 광고와 현역이 아닌 그룹은 대표 자리에서 뺀다.
   const seoullo = /https:\/\/cdn\.synk\.im\/site\/v1\/studio\/[0-9a-f]{16}\/pulse-film-seoullo-20261119\.mp4/;
-  // 아티스트 쪽 「공식 채널과 아카이브」와 같은 그룹 공식 채널의 데뷔 필름(12-15 공개)
-  const films = { rivet: 'https://www.youtube.com/shorts/BCIBCYPSCqw', noctin: 'https://www.youtube.com/shorts/GLExzSq_wJI' };
-  const ext = (url) => 'href="' + url + '" target="_blank" rel="noopener"';
+  const ids = ['jamkkan', 'noctin', 'rivet'];
+  const exists = (src) => assert.ok(fs.existsSync(path.join(PUBLIC, src)), src);
   for (const pre of ['', '/en']) {
     for (const r of ['/', '/entertainment/', '/entertainment/marketing/', '/studio/', '/founder/']) {
-      assert.doesNotMatch(page(pre + r), /dodam|opalin|도담|오팔린|시스루|See-Through/i, pre + r);
+      assert.doesNotMatch(page(pre + r), /dodam|opalin|kkenoni|도담|오팔린|시스루|See-Through|깨노니/i, pre + r);
     }
     const studio = page(pre + '/studio/');
     const film = studio.match(/<figure class="film ps-film" id="work-bridge">[\s\S]*?<\/figure>/)?.[0] || '';
     assert.match(film.match(/<video\b[^>]*>/)?.[0] || '', new RegExp('class="wide"[^>]*src="' + seoullo.source));
-    for (const id of ['work-rivet', 'work-noctin', 'work-kkenoni']) assert.match(studio, new RegExp('<article id="' + id + '">'));
-    const reel = page(pre + '/entertainment/marketing/').match(/<figure class="d-reel"[^>]*>/)?.[0] || '';
-    assert.match(reel, new RegExp('data-src="' + seoullo.source + '"'));
-    for (const [id, url] of Object.entries(films)) {
-      const card = studio.match(new RegExp('<article id="work-' + id + '">[\\s\\S]*?</article>'))?.[0] || '';
-      // 이름 옆 「↗」와 링크 이름은 아티스트 쪽 「RIVET 데뷔 필름 ↗」와 같은 방식이다
-      const name = id.toUpperCase(), label = ' aria-label="' + name + (pre ? ' Debut Film' : ' 데뷔 필름') + '">', arrow = name + ' <i aria-hidden="true">↗</i>';
-      assert.ok(card.includes('<h3><a ' + ext(url) + label + arrow + '</a></h3>'), pre + '/studio/ ' + id);
-      assert.ok(page(pre + '/founder/').includes('<b><a ' + ext(url) + label + arrow + '</a></b>'), pre + '/founder/ ' + id);
-      assert.ok(page(pre + '/entertainment/marketing/').includes('<h3>' + arrow + '<small>'), pre + '/entertainment/marketing/ ' + id);
-      for (const r of ['/entertainment/marketing/', '/founder/']) assert.ok(page(pre + r).includes(ext(url)), pre + r + ' ' + id);
+    // 세로 작품 셋은 수상작 먼저, 그다음 아이돌이고 쪽 안에서 바로 재생한다
+    const works = studio.match(/<div class="arch c3 ps-works"[^>]*>[\s\S]*?<\/div>/)?.[0] || '';
+    assert.deepEqual([...works.matchAll(/<article id="work-([a-z]+)">/g)].map((m) => m[1]), ids, pre + '/studio/');
+    // 좁은 화면에서 옆으로 넘길 때 키보드 초점을 받으므로 역할과, 바깥 구역 제목과 다른 이름을 둔다
+    assert.match(works, pre ? /^<div [^>]*role="region" aria-label="Award winners and artist films"/ : /^<div [^>]*role="region" aria-label="수상작과 아티스트 필름"/);
+    for (const id of ids) {
+      const video = works.match(new RegExp('<article id="work-' + id + '">[\\s\\S]*?(<video\\b[^>]*>)'))?.[1] || '';
+      assert.match(video, /\scontrols playsinline preload="none"\s/, pre + id);
+      assert.match(video, new RegExp('src="https://cdn\\.synk\\.im/site/v1/studio/[0-9a-f]{16}/works-' + id + '(?:-debut)?-20261215\\.mp4"'), pre + id);
+      const poster = video.match(/poster="([^"]+)"/)?.[1];
+      assert.equal(poster, '/assets/v13/img/works/works-' + id + '-poster.webp');
+      exists(poster);
+      assert.match(video, /aria-label="[^"]+"/, pre + id);
     }
+    assert.match(works.split('</article>')[0], pre ? /Grand Prize/ : /숏츠 부문 대상/);
+    // 하나를 재생하면 앞의 영상은 멈추고, 대표 필름은 재생할 때 상영 비율로 바뀐다
+    assert.match(studio, /addEventListener\('play'[\s\S]*?classList\.add\('on'\)[\s\S]*?o\.pause\(\)/);
+    // PULSE 목록과 회사 소개는 스튜디오의 그 작품으로 간다
+    const pulse = page(pre + '/entertainment/marketing/');
+    const list = pulse.match(/<div class="list">([\s\S]*?)<\/div>/)?.[1] || '';
+    assert.deepEqual([...list.matchAll(/<a href="([^"]+)"/g)].map((m) => m[1]), ids.map((id) => pre + '/studio/#work-' + id));
+    const films = page(pre + '/founder/').match(/<ul class="films"[^>]*>([\s\S]*?)<\/ul>/)?.[1] || '';
+    assert.deepEqual([...films.matchAll(/<b><a href="([^"]+)"/g)].map((m) => m[1]), ['bridge', ...ids].map((id) => pre + '/studio/#work-' + id));
+    for (const m of (list + films).matchAll(/<img\b[^>]*src="(\/assets\/v13\/[^"]+)"/g)) exists(m[1]);
+    // 2027년 공개 전인 선정작은 영상 대신 이력 한 줄로만 적는다
+    for (const html of [studio, pulse]) assert.match(html, pre ? /<p class="ps-after">"At the Door"[^<]*2027[^<]*<\/p>/ : /<p class="ps-after">[^<]*「문 밖에 서서」[^<]*2027년[^<]*<\/p>/);
+    const reel = pulse.match(/<figure class="d-reel"[^>]*>/)?.[0] || '';
+    assert.match(reel, new RegExp('data-src="' + seoullo.source + '"'));
     // 12-08에 만들었다 내린 23초 영상(성수 옥상 인사)을 RIVET 데뷔 필름으로 소개하지 않는다
     for (const r of ['/entertainment/marketing/', '/studio/', '/founder/']) assert.doesNotMatch(page(pre + r), /성수 옥상|Seongsu rooftop|23초|\b23s\b/, pre + r);
   }
   // 재생 중 PULSE 칸 영상의 위아래 빈 띠에 밑의 표지 그림이 비치지 않는다
   const cinema = fs.readFileSync(path.join(PUBLIC, 'assets/v13/cinema.css'), 'utf8');
   assert.match(cinema, /\.dp-marketing \.d-reel video\.wide\{[^}]*background:#[0-9a-f]{3,6}/i);
-  // 카드 전체 링크 덮개가 이름표와 설명 글 고르기를 막지 않는다
-  assert.match(cinema, /\.ps-works article p\{[^}]*position:relative[^}]*z-index:1/);
+  // 대표 필름은 재생 전 표지가 칸을 채우고 재생하면 잘리지 않는다
+  assert.match(cinema, /\.ps-film video\.wide:not\(\.on\)\{object-fit:cover\}/);
 });
 
 test('회사와 두 사업부에서 인물과 작품을 보기 전에 사업과 팀을 알 수 있다', () => {
