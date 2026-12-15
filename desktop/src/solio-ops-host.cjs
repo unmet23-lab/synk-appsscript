@@ -1,5 +1,8 @@
 'use strict';
 const path=require('node:path');
+const journey=require('./solio-customer-journey.cjs');
+const {ui}=journey;
+const {autoShop}=require('./solio-trade-order.cjs');
 const {randomUUID}=require('node:crypto');
 const {fsp,createLogin,memberBase,readMemberJson,writeAtomic,createLine}=require('./solio-member-file.cjs');
 const {load,stamp,publish,error,templates}=require('./solio-ops-files.cjs');
@@ -165,9 +168,18 @@ function createOps({userData,getAuthState,pick,open,readApp,setWatch,setupMail,c
           const isCake=require('./solio-cake-inquiry.cjs').cakeShop(app.canon);
           const device=setupMail&&!domains?await Promise.resolve().then(()=>setupMail(false)).catch(()=>({error:true})):null;
           guard();
-          if(isCake&&device?.setup)cards.push({id:'order-gmail',kind:'work',title:copy.setupTitle,detail:device.damaged?copy.damaged+'\n'+copy.setupDetail:copy.setupDetail,
+          if(autoShop(app.canon)&&device?.setup)cards.push({id:'order-gmail',kind:'work',title:copy.setupTitle,detail:device.damaged?copy.damaged+'\n'+copy.setupDetail:copy.setupDetail,
             choices:[{id:'install',label:copy.setupPick}]});
           if(device?.error)notices.push(copy.unavailable);
+          if(!unavailable&&!domains){
+            if(autoShop(app.canon))journey.board(ctx,cards);
+            cards.push(journey.practice(doc.state,clock.getTime()),journey.styleCard(doc.state));
+            if(autoShop(app.canon)&&device?.gmailKey&&setWatch&&!app.watch?.enabled&&!app.boxes.length&&!device.pending){
+              cards.push({id:'order-mail-entry',kind:'work',title:ui.gmail,
+                detail:(device.office?ui.office+'\n':'')+ui.consent,
+                choices:[{id:'gmail',label:device.office?ui.officeConnect:ui.connect,scope:device.gmailKey}]});
+            }
+          }
           if(isCake&&!domains){
             const report=stats(app);
             if(report)cards.push(report);
@@ -189,7 +201,7 @@ function createOps({userData,getAuthState,pick,open,readApp,setWatch,setupMail,c
           if(setWatch&&device?.pending&&!app.watch?.enabled){
             cards.push({id:'order-watch',kind:'work',title:copy.watchTitle+'  '+copy.inactive,
               detail:copy.retryNext,choices:[{id:'stop',label:copy.stop}]});
-          }else if(setWatch&&app.watch?.key&&(app.watch.enabled||!unavailable&&require('./solio-cake-inquiry.cjs').cakeShop(app.canon)&&
+          }else if(setWatch&&app.watch?.key&&(app.watch.enabled||!unavailable&&autoShop(app.canon)&&
             app.boxes.every(b=>b.phase==='complete'))){
             const active=app.watch.enabled;
             const details=app.boxes.map(b=>b.label+'  '+(Number.isSafeInteger(b.completedAt)&&b.completedAt>0?new Date(b.completedAt).toLocaleString('ko-KR'):'확인 전')+
@@ -197,7 +209,12 @@ function createOps({userData,getAuthState,pick,open,readApp,setWatch,setupMail,c
             const choices=[{id:active?'stop':'start',label:active?copy.stop:copy.once,scope:app.watch.key}];
             const persistent=!!app.watch.remembered;
             if(device?.quiet)notices.push(copy.notifyOff);
-            if(app.watch.retrying)notices.push(copy.retryLater);
+            if(app.watch.retrying){
+              notices.push(copy.retryLater);
+              const health=app.watch.health;
+              if(health?.failures)details.push(journey.format('health',{n:health.failures,at:health.last?new Date(health.last).toLocaleString('ko-KR'):ui.never}));
+              if(persistent&&!unavailable)choices.push({id:'retry',label:ui.retry,scope:app.watch.key});
+            }
             if(app.watch.canRemember&&!persistent&&!unavailable&&app.boxes.every(b=>b.phase==='complete'))
               choices.push({id:'remember',label:copy.remember,scope:app.watch.key});
             cards.push({id:'order-watch',kind:'work',title:copy.watchTitle+'  '+(active?copy.active:copy.inactive),
@@ -275,6 +292,31 @@ function createOps({userData,getAuthState,pick,open,readApp,setWatch,setupMail,c
         }else if(action==='choose'){
           const card=current.cards.find(c=>c.id===id&&!c.blocked);
           const selected=card?.choices?.find(c=>c.id===choice);
+          if(id==='customer-practice'&&selected&&!current.unavailable&&!domains){
+            const stamp=now().getTime();
+            if(!journey.advance(doc.state,choice,stamp)){
+              const age=stamp-doc.state.practice?.at;
+              if(age>=0&&age<1000)return result(current,ui.practiceLimit);
+              delete doc.state.practice;
+              await save();
+              return result(await inspect(),ui.expired);
+            }
+            await save();
+            return result(await inspect(),choice==='save'?ui.saved:'');
+          }
+          if(id==='customer-style'&&choice==='learn'&&selected&&!current.unavailable&&!domains){
+            const pending=await journey.selectExample(guard);guard();
+            if(pending===null)throw cancel();
+            if(!pending)return result(current,ui.invalid);
+            doc.state.replyVoice={active:doc.state.replyVoice?.active,pending};
+            await save();
+            return result(await inspect());
+          }
+          if(selected?.scope&&setWatch&&!current.unavailable&&(id==='order-mail-entry'&&choice==='gmail'||id==='order-watch'&&choice==='retry')){
+            await verifySource([card]);guard();
+            const answer=await setWatch(choice,selected.scope);guard();
+            return result(await inspect(),typeof answer==='string'?answer:ui.unavailable);
+          }
           if(id==='order-gmail'&&choice==='install'&&selected&&setupMail){
             await verifySource([card]);guard();
             const resultText=await setupMail(true);guard();

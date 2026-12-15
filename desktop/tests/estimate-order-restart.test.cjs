@@ -99,6 +99,7 @@ test('재시작 시 한 번만 확인하고 새 주문과 변경은 한 번씩�
   assert.doesNotMatch(JSON.stringify(f.notes),/@|피스타치오|42,000/);
   f.state.rows=[row('오후 네 시, 1호요.')];
   assert.doesNotMatch((await f.app.opsSnapshot()).data.threads[0].replyDraft,/알려 주/);
+  await observe();assert.equal(f.notes.length,1);
   f.state.rows=[row('주문을 취소해 주세요.')];await observe(2);
   const value=await f.app.opsSnapshot(),changed=value.data.threads[0];
   assert.equal(changed.status,'review');assert.equal(changed.replyDraft,'');
@@ -179,7 +180,8 @@ test('재개 직후의 일시 실패는 동의와 중지 기능을 유지한다.
   assert.ok(root.store.consent());
   assert.ok((await f.app.opsSnapshot()).data.watch.retrying);
   t.mock.timers.tick(300000);
-  for(let n=0;n<200&&scans<2;n++)await tick();
+  // Yield to the device config read, even on a busy filesystem.
+  for(let n=0;n<500&&scans<2;n++)await realDelay(20);
   assert.equal(scans,2);
   const count=f.notes.length;
   await f.app.setWatch(false);
@@ -227,7 +229,7 @@ test('가게 정보를 일시적으로 못 읽으면 재개 동의를 보존하�
   assert.ok((await f.app.opsSnapshot()).data.watch.retrying);
   assert.ok(root.store.consent());assert.equal(f.actions.length,1);
   available=true;t.mock.timers.tick(300000);
-  for(let n=0;n<300&&f.actions.length<2;n++)await tick();
+  for(let n=0;n<500&&f.actions.length<2;n++)await realDelay(20);
   assert.equal(f.actions.length,2);f.app.close();
 });
 test('재개 전에 중지하면 진행 중인 검사에서 동의가 되살아나지 않는다',async t=>{
@@ -325,4 +327,168 @@ test('Gmail 원문에만 있는 번호와 서로 다른 줄의 두 번호를 발
     linkReceipts({inbox:[{t:{...t,status:'reply',evidence:'레터링 추가 가능할까요?'},ref:'M',cardId:'m1'}]},[{id:'web-order-'+number,detail:''}],cards);
     assert.equal(cards[0].detail.includes(number),!other);
   }
+});
+const customer=require('../src/solio-customer-journey.cjs');
+const {createOps}=require('../src/solio-ops-host.cjs');
+const {ui}=customer;
+test('operating office app settings require a separate click and fresh Gmail consent, never inherit a token',async t=>{
+  const root=setup(t),dir=path.join(root.userData,'synk','solio-office-dev','office-access');
+  fs.mkdirSync(dir,{recursive:true});
+  const config=path.join(dir,'mail-oauth-clients.json');
+  const credentials={gmail:{clientId:client.installed.client_id,clientSecret:client.installed.client_secret}};
+  fs.writeFileSync(config,JSON.stringify(credentials));
+  const attempts=[],snapshot=()=>({ok:true,data:{boxes:[],threads:[]}});
+  const f=launch(root,{serviceFactory:()=>({opened(){},close(){},snapshot,action:(name,args)=>{
+    attempts.push({name,args});return {ok:false,code:'CONSENT_DENIED'};
+  }})});
+  const offer=await f.app.available();
+  assert.equal(offer.office,true);
+  assert.ok(offer.gmailKey);
+  assert.equal((await root.store.config()).gmail,undefined);
+  assert.equal(root.store.consent(),null);
+  assert.deepEqual(attempts,[]);
+  assert.equal(await f.app.setWatch('gmail','changed'),copy.setupBusy);
+  const result=await f.app.setWatch('gmail',offer.gmailKey);
+  assert.equal(result,ui.unavailable);
+  assert.deepEqual(attempts,[{name:'connect',args:{provider:'gmail'}}]);
+  assert.equal(root.store.consent(),null);
+  assert.equal((await f.app.opsSnapshot()).data.boxes.length,0);
+  assert.equal(await root.store.officeKey(),'');
+  f.app.close();
+});
+test('poll monitor never reports a cached success after a failed attempt',()=>{
+  const h=require('../src/estimate-poll-health.cjs').monitor();
+  const boxes=[{...box,completedAt:51}];
+  h.seed(boxes);h.begin();h.fail();h.fail();
+  assert.deepEqual(h.info(),{failures:1,last:51});
+  h.begin();h.fail();
+  assert.deepEqual(h.info(),{failures:2,last:51});
+  assert.equal(h.success(boxes),false);
+  assert.equal(h.success([{...box,phase:'partial',completedAt:60}]),false);
+  boxes[0].completedAt=61;
+  assert.equal(h.success(boxes),true);
+  assert.equal(h.success(boxes),false);
+  assert.deepEqual(h.info(),{failures:0,last:61});
+  h.fail();assert.equal(h.info().failures,1);
+});
+test('training sample is reduced to a pair of enums before any state transition',async t=>{
+  const {userData}=setup(t),file=path.join(userData,'sample.txt');
+  fs.writeFileSync(file,'반갑습니다. 홍길동 987999원 12일입니다. 고맙습니다!');
+  const pick=async()=>({filePaths:[file]});
+  const value=await customer.selectExample(()=>{},pick);
+  assert.equal(value,'11');
+  const state={replyVoice:{pending:value}};
+  const card=customer.styleCard(state);
+  assert.doesNotMatch(JSON.stringify(card),/홍길동|987999/);
+  assert.equal(customer.phrase('안녕하세요. 질문',state.replyVoice.active),'안녕하세요. 질문');
+  assert.equal(customer.phrase('안녕하세요. 질문',card.choices.find(c=>c.id==='apply').value.active),'반갑습니다. 질문 고맙습니다.');
+  assert.equal(customer.classify('그냥 주문 관련 내용'),'');
+  fs.writeFileSync(file,'a'.repeat(8200));
+  assert.equal(await customer.selectExample(()=>{},pick),'');
+  await assert.rejects(customer.selectExample(()=>{throw Error('owner');},pick),/owner/);
+});
+const businesses={cake:'케이크',flower:'꽃집',studio:'사진관',custom:'주문제작'};
+test('four practice paths time the owner twice and exclude duplicates, rollover, reversals and expiration',()=>{
+  for(const kind of Object.keys(businesses)){
+    const state={},tick=(choice,at)=>customer.advance(state,choice,at);
+    assert.ok(tick(kind,500));
+    for(const date of [499,500,1499,900501])assert.equal(tick('next',date),false);
+    assert.ok(tick('next',1500));assert.ok(tick('start',1600));
+    const detail=customer.practice(state,1600).detail;
+    assert.match(detail,/희망일|수령일/);
+    assert.ok(tick('end',4600));assert.ok(tick('save',4700));
+    assert.equal(tick('save',4700),false);
+    assert.deepEqual(state.trialTimes,[{kind,a:1,b:3,at:4700}]);
+    const result=customer.practice(state,4700).detail;
+    assert.match(result,/-2초/);assert.match(result,/가능 여부|일정과 금액/);
+    assert.doesNotMatch(result,/알려\s*주/);
+    assert.ok(customer.practice(state,4700+7*86400000).detail.includes(ui.empty));
+  }
+});
+function orderMessage(kind,text,extra=[]){
+  const m=mail(text,'trade1',Date.now());
+  m.payload.headers[0].value=businesses[kind]+' 주문 문의';
+  if(kind!=='cake')m.payload.headers[0].value='주문 문의';
+  return {...fromThread(box,{id:'t1',messages:[m,...extra]}),id:'t1',boxId:box.id};
+}
+test('Gmail thread to business review and saved draft for each supported trade',async t=>{
+  for(const [kind,industry] of Object.entries(businesses)){
+    const root=setup(t),f=launch(root);f.state.shop={industry};
+    const message=orderMessage(kind,customer.ui[kind+'Demo']);
+    f.state.rows=[message];
+    await f.app.open();
+    const readApp=async()=>({plan:{ok:true,canon:{identity:{industry}}},estimate:await f.app.opsSnapshot()});
+    const current=await readApp(),draft=current.estimate.data.threads[0];
+    assert.match(draft.replyDraft||'',/희망일|수령일/,kind+' '+draft.status+' '+draft.reason);
+    assert.doesNotMatch(draft.replyDraft,/인원|예산|수량|크기|레터링|케이크 종류/);
+    const api=createOps({userData:root.userData,readApp,getAuthState:()=>({signedIn:true,account:{synk_user_id:owner},sessionGeneration:1})});
+    const view=await api.snapshot();
+    assert.ok(view.ok,view.message);
+    assert.ok(view.data.cards.some(c=>c.id==='customer-board'&&c.detail.includes(ui.details)),kind);
+    const card=view.data.cards.find(c=>c.id.startsWith('inbox-'));
+    assert.ok(card.canExport&&card.draft===draft.replyDraft);
+    f.state.rows=[orderMessage(kind,customer.ui[kind+'Demo']+' 주문 취소합니다.')];
+    const changed=(await readApp()).estimate.data.threads[0];
+    assert.ok(!changed.replyDraft,kind);
+    f.app.close();
+  }
+});
+test('a real scan boundary is required to clear a repeated partial read; stop refuses late retry',async t=>{
+  t.mock.timers.enable({apis:['setTimeout']});
+  const root=setup(t);await agree(root);
+  const f=launch(root);
+  f.boxes[0].completedAt=20;
+  f.app.sync();await f.app.opsSnapshot();
+  const wait=async()=>{f.changed();t.mock.timers.tick(400);for(let i=0;i<24;i++)await realDelay(4);};
+  f.boxes[0].phase='partial';await wait();await wait();
+  const current=async()=>(await f.app.opsSnapshot()).data.watch;
+  const once=await current();
+  assert.equal(once.health.failures,1);
+  assert.equal(await f.app.setWatch('retry',once.key),ui.retryStart);
+  await wait();
+  assert.equal((await current()).health.failures,2);
+  f.boxes[0].phase='complete';await wait();
+  assert.equal((await current()).retrying,true);
+  f.boxes[0].completedAt=25;await wait();await wait();
+  assert.equal((await current()).retrying,false);
+  assert.equal(f.notes.filter(n=>n.body===ui.recovered).length,1);
+  assert.equal(await f.app.setWatch(false),true);
+  const count=f.actions.length;
+  await f.app.setWatch('retry',once.key);
+  assert.equal(f.actions.length,count);
+  f.app.close();
+});
+test('review history does not become a new trade case and unavailable settings never expose a draft',async t=>{
+  const trade=require('../src/solio-trade-order.cjs'),kind='flower';
+  const msg=orderMessage(kind,ui.flowerDemo),shop={industry:'꽃집'};
+  for(const reason of ['activityId','repliedSinceRequest','sentQuoteReply','awaitingEvidence']){
+    assert.equal(trade.projectTrade({...msg,[reason]:true},msg.orderMail,shop),null);
+  }
+  assert.equal(trade.qualify({text:'명함'},[{text:'명함'}],null),undefined);
+  const f=launch(setup(t),{readPlan:async()=>null});
+  f.state.rows=[msg];await f.app.open();
+  const held=(await f.app.opsSnapshot()).data.threads[0];
+  assert.equal(held.status,'review');assert.equal(held.replyDraft,'');
+  for(const flag of ['activityId','repliedSinceRequest','sentQuoteReply','awaitingEvidence']){
+    f.state.rows=[{...msg,status:'review',reason:'직접 답할 내용인지 확인해 주세요.',[flag]:true}];
+    const prior=(await f.app.opsSnapshot()).data.threads[0];
+    assert.equal(prior.tradeHeld,undefined);
+  }
+  f.app.close();
+});
+test('board separates unpaid reservations, paid ledger rows, pickup due today and evidence holds',()=>{
+  const context={inbox:[],state:{}};
+  const result=(card)=>{
+    const cards=[{id:'order_key',ref:'case1',stage:'reserved',due:'2026-12-16',...card}];
+    customer.board(context,cards);
+    return cards.find(c=>c.id==='customer-board').detail.split('\n').at(-1);
+  };
+  assert.equal(result({urgent:true,choices:[{id:'paid'}]}),'case1  '+ui.reserved);
+  assert.equal(result({urgent:true,settlement:{known:true,diff:2000}}),'case1  '+ui.reserved);
+  assert.equal(result({urgent:false,settlement:{known:true,diff:0}}),'case1  '+ui.paid);
+  assert.equal(result({urgent:true,settlement:{known:true,diff:0}}),'case1  '+ui.paid);
+  assert.equal(result({stage:'paid',urgent:true,choices:[{id:'picked'}]}),'case1  '+ui.paid);
+  assert.equal(result({stage:'picked',urgent:false}),'case1  '+ui.picked);
+  assert.equal(result({stage:'paid',due:null,urgent:true}),'case1  '+ui.hold);
+  assert.equal(result({stage:'paid',settlement:{known:false}}),'case1  '+ui.hold);
 });

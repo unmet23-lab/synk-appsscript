@@ -263,7 +263,9 @@ function fromThread(box, item) {
     const change=require('./estimate-order-events.cjs').historyAlert([...messages].sort((a,b)=>(order.ranks.get(a)??0)-(order.ranks.get(b)??0)),evidence);
     if(change)classified.orderAlert=change;
     const proof=mailProof(evidence,box.label);
-    if(proof)classified.orderMail={...proof,...require('./estimate-order-events.cjs').receiptProof(messages,evidence)};
+    const trade=require('./solio-trade-order.cjs').qualify(evidence,messages,proof);
+    if(proof)classified.orderMail={...proof,...require('./estimate-order-events.cjs').receiptProof(messages,evidence),...(trade?{trade}:{})};
+    else if(trade)classified.orderMail={trade,blocked:true};
   }
   if(classified?.reading?.complete && ['reply','review'].includes(classified.status)){
     const note=fromMessage(evidence,messages);

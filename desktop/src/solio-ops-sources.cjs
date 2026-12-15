@@ -59,7 +59,7 @@ function fromApp({plan,sites,estimate},notices){
         cards.push({id:item.cardId,kind:'lead',title:copy.attention+' '+item.ref,detail:t.reason,urgent:true,blocked:true});
         continue;
       }
-      if(t.status==='review'&&t.orderFields){
+      if(t.status==='review'&&(t.orderFields||t.tradeHeld)){
         cards.push({id:item.cardId,kind:'lead',title:'주문 원문 확인 '+item.ref,detail:t.reason,blocked:true});
         continue;
       }

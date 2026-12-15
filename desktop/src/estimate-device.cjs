@@ -111,6 +111,24 @@ function deviceStore({userData,owner,safe,env=process.env}){
     put('client',candidate,true);
     return true;
   }
-  return {remember,consent,revoke,config,canInstall,damaged,install};
+  async function office(){
+    if(!env.LOCALAPPDATA||!path.isAbsolute(env.LOCALAPPDATA)||!await canInstall()||damaged())return null;
+    const dir=path.join(env.LOCALAPPDATA,'synk','solio-office-dev','office-access');
+    const {readGmailClientState,readMailClients}=require('./office-mail-vault.cjs');
+    const checked=await readGmailClientState(dir);
+    if(checked.status!=='present')return null;
+    const {gmail}=await readMailClients(dir);
+    if(!gmail||gmail.id!==checked.gmailClientId)return null;
+    try{return parseClient(JSON.stringify({gmail:{clientId:gmail.id,clientSecret:gmail.secret}}));}catch{return null;}
+  }
+  async function useOffice(key,valid){
+    const candidate=await office();
+    if(!candidate||hash(candidate)!==key||!valid()||!await canInstall()||damaged()||!valid())return false;
+    put('client',candidate,true);
+    return true;
+  }
+  return {remember,consent,revoke,config,canInstall,damaged,install,useOffice,
+    officeKey:async()=>{const candidate=await office();return candidate?hash(candidate):'';}};
+
 }
 module.exports={deviceStore,signature,hash,parseClient};

@@ -6,7 +6,10 @@ const {createBackgroundEstimateService}=require('./estimate-background.cjs');
 const {readClientConfig,configPath}=require('./estimate-auth.cjs');
 const {cakeShop,projectOrder}=require('./solio-cake-inquiry.cjs');
 const {ruleStore,limits,hasRule}=require('./estimate-chat-rules.cjs');
-const {deviceStore,signature}=require('./estimate-device.cjs');
+const {autoShop,projectTrade}=require('./solio-trade-order.cjs');
+const {monitor}=require('./estimate-poll-health.cjs');
+const ux=require('./solio-customer-copy.json');
+const {deviceStore,signature,hash}=require('./estimate-device.cjs');
 const {tally,format,copy,describeAlert}=require('./estimate-order-events.cjs');
 const {chatAction,isChatAction}=require('./estimate-chat.cjs');
 
@@ -43,7 +46,70 @@ function createEstimateWindow({BrowserWindow,ipcMain,session,safeStorage,shell,u
     stopped={owner:bound.owner,generation:bound.generation,reason};
     if(!panel){version++;clear(preserve);}else invalidate();
   }
+  let running=null,health=monitor(),connecting=false;
+  async function gmailEntry(b){
+    const store=device(b.owner);
+    const config=await store.config().catch(()=>null);
+    if(!config)return null;
+    if(config.gmail)return {key:hash([b.owner,b.generation,config.gmail]),office:false};
+    const office=await store.officeKey().catch(()=>'');
+    return office?{key:hash([b.owner,b.generation,office]),office:true,source:office}:null;
+  }
+  async function quickConnect(key){
+    const b=getBinding();
+    const idle=()=>!!b&&same(b)&&!panel&&!service&&!restoring&&!watch&&!consent&&!importing;
+    if(!deviceEnabled||!key||!idle())return copy.setupBusy;
+    const store=device(b.owner);
+    try{
+      const offer=await gmailEntry(b);
+      if(!idle()||offer?.key!==key||store.consent())return copy.setupBusy;
+      if(offer.office&&!await store.useOffice(offer.source,idle))return copy.setupFail;
+      if(!idle()||store.consent())return copy.setupBusy;
+      const ok=await open();
+      const original=service;
+      if(!ok?.ok||!original||!same(b)||!current()||!panel||watch||consent)return ux.unavailable;
+      const stamp=version;
+      const valid=()=>same(b)&&current()&&!!panel&&original===service&&stamp===version&&!watch&&!consent;
+      const state=await original.snapshot();
+      if(!valid()||!state?.ok||state.data.boxes?.length)return ux.opened;
+      const fresh=await gmailEntry(b);
+      if(!valid()||!fresh||fresh.office||!offer.office&&fresh.key!==key||
+          offer.office&&hash((await store.config()).gmail)!==offer.source||!valid())return ux.unavailable;
+      invalidate();
+      const result=await original.action('connect',{provider:'gmail'});
+      return same(b)&&current()&&original===service&&result?.ok?ux.opened:ux.unavailable;
+    }catch{return ux.unavailable;}
+  }
+  async function retryNow(key){
+    const b=bound,original=service,prior=consent,session=sessionKey;
+    const valid=()=>!!prior&&!!key&&key===watch&&current()&&same(b)&&original===service&&session===sessionKey&&prior===consent&&!paused;
+    if(!valid()||!retrying||running)return ux.wait;
+    const run=running=Symbol();
+    try{
+      const state=await original.snapshot();
+      if(!valid()||state?.data?.boxes?.some(x=>x.phase==='scanning'))return ux.wait;
+      const shop=await settings(true),config=await device(b.owner).config();
+      if(!valid())return ux.unavailable;
+      const check=decision(valid(),prior,b.owner,state,shop,config,true);
+      if(check==='revoke'){halt(copy.deniedResume);return copy.deniedResume;}
+      if(check!=='ok'||scope(state.data.boxes)!==watch){health.begin();halt(copy.failure);return copy.retryLater;}
+      health.begin();
+      const result=await original.action('scan',{});
+      if(!valid())return ux.unavailable;
+      if(!result?.ok){halt(copy.failure);return copy.failure;}
+      observe();
+      return ux.retryStart;
+    }catch{if(valid())halt(copy.failure);return copy.failure;}
+    finally{if(running===run)running=null;}
+  }
   async function setWatch(enable,key,keep=false){
+    if(enable==='gmail'){
+      if(connecting)return copy.setupBusy;
+      connecting=true;
+      try{return await quickConnect(key);}finally{connecting=false;}
+    }
+    if(enable==='retry')return retryNow(key);
+    if(typeof enable!=='boolean')return false;
     if(!enable){
       version++;
       if(restoring&&!watch)clear();
@@ -54,7 +120,7 @@ function createEstimateWindow({BrowserWindow,ipcMain,session,safeStorage,shell,u
       return removed?true:'disk';
     }
     const original=service,stamp=version;
-    if(!key||!original||!panel||!current()||!cakeShop(await settings()))return false;
+    if(!key||!original||!panel||!current()||!autoShop(await settings()))return false;
     const state=await original.snapshot();
     if(!state?.ok||!current()||!panel||original!==service||stamp!==version||
       scope(state.data?.boxes)!==key||state.data.boxes.some(b=>b.phase!=='complete'))return false;
@@ -62,7 +128,7 @@ function createEstimateWindow({BrowserWindow,ipcMain,session,safeStorage,shell,u
     if(keep){
       if(!deviceEnabled)return false;
       const b=bound,shop=await settings();
-      if(!same(b)||!cakeShop(shop))return false;
+      if(!same(b)||!autoShop(shop))return false;
       const store=device(b.owner),config=await store.config();
       if(!same(b)||!panel||original!==service||stamp!==version||state.data.boxes.some(x=>x.provider!=='naver'&&!config[x.provider]))return false;
       const id=signature(b.owner,state.data.boxes,shop,config);
@@ -72,6 +138,7 @@ function createEstimateWindow({BrowserWindow,ipcMain,session,safeStorage,shell,u
       try{store.remember(doc);}catch{return false;}
       consent=doc;attempted=JSON.stringify([b.owner,b.generation]);
     }
+    health=monitor();health.seed(state.data.boxes);
     stopped=null;retrying=false;watch=key;version++;
     if(paused){
       paused=false;
@@ -96,7 +163,7 @@ function createEstimateWindow({BrowserWindow,ipcMain,session,safeStorage,shell,u
     if(!current())return;
     const live=!!consent;
     if(live&&reason===copy.failure){
-      if(!retrying)alert(copy.retryLater);
+      health.fail();if(!retrying)alert(copy.retryLater);
       retrying=true;
       return;
     }
@@ -110,12 +177,14 @@ function createEstimateWindow({BrowserWindow,ipcMain,session,safeStorage,shell,u
     try{
       const setup=await device(b.owner).canInstall();
       if(!same(b))return {};
-      return {setup,pending:!consent&&!!device(b.owner).consent(),damaged:setup&&device(b.owner).damaged(),quiet:notificationFailed||!notify||canNotify?.()===false,launch:!!atLogin?.(),busy:!!service||!!restoring||importing};
+      const offer=!service&&!panel&&!restoring&&!importing&&!device(b.owner).consent()?await gmailEntry(b):null;
+      if(!same(b))return {};
+      return {...(offer?{gmailKey:offer.key,office:offer.office}:{}),setup,pending:!consent&&!!device(b.owner).consent(),damaged:setup&&device(b.owner).damaged(),quiet:notificationFailed||!notify||canNotify?.()===false,launch:!!atLogin?.(),busy:!!service||!!restoring||importing};
     }catch{return {error:true,pending:!!stopped&&stopped.reason!==copy.stopped};}
   }
   async function install(){
     const b=getBinding();
-    if(!deviceEnabled||!b||!chooseFile||importing||panel||service||restoring)return copy.setupBusy;
+    if(!deviceEnabled||!b||!chooseFile||importing||connecting||panel||service||restoring)return copy.setupBusy;
     importing=true;
     try{
       const selected=await chooseFile(copy.setupPick,copy.setupFilter);
@@ -129,13 +198,14 @@ function createEstimateWindow({BrowserWindow,ipcMain,session,safeStorage,shell,u
       openExternal:async url=>{if(!live()||!panel)throw Error('AUTH_CHANGED');return shell.openExternal(url);},onChange:changed});
   }
   // Scope changes revoke an opt-in. A failed read must never count as a changed scope.
-  function decision(active,doc,owner,state,shop,config){
+  function decision(active,doc,owner,state,shop,config,rescan=false){
     if(!active)return 'stop';
     if(!state?.ok||!shop||!config)return 'retry';
     const boxes=state.data?.boxes;
-    if(!cakeShop(shop)||!boxes?.length||boxes.some(x=>x.provider!=='naver'&&!config[x.provider])||
+    if(!autoShop(shop)||!boxes?.length||boxes.some(x=>x.provider!=='naver'&&!config[x.provider])||
        signature(owner,boxes,shop,config)!==doc.id)return 'revoke';
-    return boxes.some(x=>!['complete','scanning','partial'].includes(x.phase))?'retry':'ok';
+    // Only a scoped rescan may recover a mailbox in the ready/error phase.
+    return !rescan&&boxes.some(x=>!['complete','scanning','partial'].includes(x.phase))?'retry':'ok';
   }
   function observe(){
     if(!consent||!watch||probeTimer||!current())return;
@@ -156,10 +226,14 @@ function createEstimateWindow({BrowserWindow,ipcMain,session,safeStorage,shell,u
         if(!valid())return;
         const check=decision(valid(),before,bound.owner,state,shop,config);
         if(check!=='ok'){if(check!=='stop')halt(check==='revoke'?copy.deniedResume:copy.failure);return;}
-        retrying=false;
-        if(!panel)await orders(state,original,version,true);
+        if(health.success(boxes)){retrying=false;alert(ux.recovered);}
+        if(retrying)return;
+        const projected=await orders(state,original,version,true,shop);
         if(!valid())return;
-        const {event,next}=tally(state.data,before,Date.now());
+        // Cake fill-only and change stamps belong to the original thread.
+        const threads=(state.data.threads||[]).map((t,i)=>Number.isSafeInteger(projected.data.threads?.[i]?.tradeMissing)
+          ?projected.data.threads[i]:t);
+        const {event,next}=tally({threads},before,Date.now());
         if(next.seen.length!==before.seen.length||next.seen.some((k,i)=>k!==before.seen[i])){
           device(bound.owner).remember(next);consent=next;
           if(event.n||event.review||event.missing)alert(format('notifyBody',event));
@@ -187,7 +261,7 @@ function createEstimateWindow({BrowserWindow,ipcMain,session,safeStorage,shell,u
       const shop=await settings(true);
       if(!live())return;
       if(!shop)throw Error('TEMPORARY');
-      if(!cakeShop(shop))throw Error('SHOP');
+      if(!autoShop(shop))throw Error('SHOP');
       const config=await store.config();
       if(!live())return;
       const original=service=watchService(b,live);
@@ -197,6 +271,7 @@ function createEstimateWindow({BrowserWindow,ipcMain,session,safeStorage,shell,u
       const check=decision(live(),doc,b.owner,state,shop,config);
       if(check==='stop')return;
       if(check!=='ok')throw Error(check==='revoke'?'SCOPE':'TEMPORARY');
+      health=monitor();health.seed(boxes);health.begin();
       consent=doc;stopped=null;watch=scope(boxes);version++;
       checking=false;
       follow(original,live);
@@ -236,11 +311,11 @@ function createEstimateWindow({BrowserWindow,ipcMain,session,safeStorage,shell,u
       return plan?.ok===true?{...plan.canon?.identity,...plan.canon?.essence}:null;
     }catch{return null;}
   }
-  async function orders(value,source,stamp,internal=false){
+  async function orders(value,source,stamp,internal=false,verifiedShop=null){
     if(!value?.ok||!value.data)return value;
     const data={...value.data};
-    const named=[data.threads,data.selectedThreads].some(rows=>rows?.some(t=>t.cakeOrder||t.orderAlert));
-    const shop=named?await settings(!panel&&!!consent):null;
+    const named=[data.threads,data.selectedThreads].some(rows=>rows?.some(t=>t.cakeOrder||t.orderAlert||t.orderMail?.trade));
+    const shop=named?verifiedShop||await settings(!panel&&!!consent):null;
     let orderRules;
     if(cakeShop(shop)&&source===service&&current()&&chatSession){
       try{
@@ -252,11 +327,18 @@ function createEstimateWindow({BrowserWindow,ipcMain,session,safeStorage,shell,u
     for(const key of ['threads','selectedThreads']){
       if(Array.isArray(data[key]))data[key]=data[key].map(t=>{
         const {orderMail,orderAlert,...plain}=t;
-        if(orderAlert&&cakeShop(shop)&&!t.awaitingEvidence&&!t.orderUncertain&&['review','reply','promise','draft'].includes(t.status)){
+        const handled=t.sentQuoteReply||t.repliedSinceRequest||t.activityId||t.awaitingEvidence||
+          t.status==='review'&&t.reason!=='직접 답할 내용인지 확인해 주세요.';
+        if(!shop&&!handled&&(orderAlert||orderMail?.trade||t.cakeOrder)&&['reply','review','promise','draft'].includes(t.status))
+          return {...plain,status:'review',replyDraft:'',quoteRequest:null,canRepeatSameThread:false,reason:ux.inspect,
+            ...(internal?{orderMail,orderAlert,tradeHeld:true}:{})};
+        if(orderAlert&&autoShop(shop)&&!t.awaitingEvidence&&!t.orderUncertain&&['review','reply','promise','draft'].includes(t.status)){
           const {cakeOrder,...shown}=plain;
           return {...shown,reason:describeAlert(orderAlert),status:'review',replyDraft:'',canRepeatSameThread:false,quoteRequest:null,
             ...(internal?{orderMail,orderAlert}:{})};
         }
+        const trade=projectTrade(plain,orderMail,shop);
+        if(trade)return internal?{...trade,orderMail}:trade;
         const projected=projectOrder(plain,cakeShop(shop),projectionShop);
         const ruleCheck=internal&&projected.status==='review'&&t.cakeOrder&&projectOrder(plain,cakeShop(shop)).status==='reply';
         return internal?{...projected,orderMail,orderRuleCheck:!!ruleCheck,orderFields:cakeShop(shop)&&t.cakeOrder?require('./solio-order-shop.cjs').shopNote(t.cakeOrder,t.evidence||t.request,{canon:projectionShop})?.fields:undefined,
@@ -280,22 +362,28 @@ function createEstimateWindow({BrowserWindow,ipcMain,session,safeStorage,shell,u
     const initial=revision,live=valid;
     valid=()=>!paused&&initial===revision&&live();
     refreshTimer=setTimeout(async()=>{
+      if(!valid())return;
+      if(running){follow(original,live);return;}
+      const run=running=Symbol();
+      let attemptedScan=false;
       try{
-        if(!valid())return;
+        const before=watch,prior=consent,owner=bound.owner;
+        const state=before?await original.snapshot():null;
+        if(!valid()||before!==watch||prior!==consent)return;
+        if(state?.data?.boxes?.some(b=>b.phase==='scanning'))return;
+        if(watch){health.begin();attemptedScan=true;}
         const shop=await settings(true);
-        if(!valid())return;
+        if(!valid()||before!==watch||prior!==consent)return;
         if(consent&&!shop){halt(copy.failure);return;}
-        if(!cakeShop(shop)){if(watch)halt('가게 설정 확인 필요');return;}
+        if(!watch&&!cakeShop(shop))return;
+        if(!autoShop(shop)){if(watch)halt('가게 설정 확인 필요');return;}
         if(watch){
-          const before=watch,prior=consent,owner=bound.owner;
-          const state=await original.snapshot();
-          if(!valid()||before!==watch)return;
           if(!state?.ok&&prior){halt(copy.failure);return;}
           if(!state?.ok||scope(state.data?.boxes)!==watch){halt('연결 상태 확인 필요');return;}
           if(prior){
             const config=await device(owner).config();
             if(!valid()||prior!==consent)return;
-            const check=decision(valid(),prior,owner,state,shop,config);
+            const check=decision(valid(),prior,owner,state,shop,config,true);
             if(check!=='ok'){if(check!=='stop')halt(check==='revoke'?copy.deniedResume:copy.failure);return;}
           }
         }
@@ -304,13 +392,19 @@ function createEstimateWindow({BrowserWindow,ipcMain,session,safeStorage,shell,u
           if(valid()&&watch&&result?.ok===false)halt(consent?copy.failure:'메일 확인 실패');
           else if(valid()&&watch&&!panel&&result?.ok)await orders(result,original,version,true);
         }
-      }catch{if(valid()&&watch)halt(consent?copy.failure:'메일 확인 실패');}
-      finally{if(valid())follow(original,live);}
+      }catch{
+        if(valid()&&watch){
+          if(!attemptedScan)health.begin();
+          halt(consent?copy.failure:'메일 확인 실패');
+        }
+      }
+      finally{if(running===run)running=null;if(valid())follow(original,live);}
     },5*60*1000);
     refreshTimer.unref?.();
   }
   function clear(keep=false){
     consent=null;clearTimeout(probeTimer);probeTimer=null;
+    running=null;health=monitor();
     interrupted=false;watch='';sessionKey='';paused=false;retrying=false;notificationFailed=false;revision++;
     chatSession?.controller.abort();
     chatSession=null;
@@ -443,18 +537,18 @@ function createEstimateWindow({BrowserWindow,ipcMain,session,safeStorage,shell,u
       const check=previous?decision(true,previous,owner,value,shop,config):'ok';
       if(previous&&check==='retry'){
         halt(copy.failure);
-        if(!value?.ok)return {ok:true,data:{boxes:[],threads:[],watch:{key:watch,enabled:true,remembered:true,retrying:true}}};
-      }else if(check==='revoke'||!value?.ok||key!==watch||!cakeShop(shop)){
+        if(!value?.ok)return {ok:true,data:{boxes:[],threads:[],watch:{key:watch,enabled:true,remembered:true,retrying:true,health:health.info()}}};
+      }else if(check==='revoke'||!value?.ok||key!==watch||!autoShop(shop)){
         halt('연결과 가게 설정 확인 필요',value?.ok&&key===watch);
         if(panel&&service===original&&current()&&value?.ok){
-          if(key&&cakeShop(shop))value.data.watch={key,enabled:false};
+          if(key&&autoShop(shop))value.data.watch={key,enabled:false};
           value.data.watchStopped=stopped?.reason;
           return value;
         }
         return offline();
       }
     }
-    if(value?.ok&&key)value.data.watch={key,enabled:!!watch,...(deviceEnabled?{remembered:!!consent,retrying:!!consent&&retrying,canRemember:!!panel&&require('./estimate-store.cjs').secureAvailable(safeStorage)}: {})};
+    if(value?.ok&&key)value.data.watch={key,enabled:!!watch,...(deviceEnabled?{...(consent?{health:health.info()}:{}),remembered:!!consent,retrying:!!consent&&retrying,canRemember:!!panel&&require('./estimate-store.cjs').secureAvailable(safeStorage)}: {})};
     if(value?.ok&&stopped)value.data.watchStopped=stopped.reason;
     return service===original&&current()&&stamp===version?value:null;
   }
