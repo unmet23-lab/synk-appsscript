@@ -793,3 +793,100 @@ html[lang="ko"] body.dp-solio #solio-consult .sc-alt a[href^="/privacy/"] {
     max-width: 100%;
   }
 }
+
+/* 공방 제작표 가상 사례 */
+#solio-ledger {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  margin: clamp(48px, 6vw, 72px) 0 0;
+  padding: clamp(28px, 3.2vw, 40px) 0 0;
+  border-top: 1px solid #0a0a0a;
+  scroll-margin-top: 88px;
+  background: #fff;
+  color: #0a0a0a;
+}
+#solio-ledger .lg-head {
+  padding-bottom: clamp(28px, 3.4vw, 44px);
+}
+#solio-ledger #ledger-title {
+  margin: 0 0 16px;
+  font-size: clamp(24px, 1.6vw + 14px, 34px);
+  font-weight: 700;
+  line-height: 1.28;
+  letter-spacing: -0.04em;
+}
+#solio-ledger p {
+  max-width: 44em;
+  font-size: 15px;
+  font-weight: 400;
+  line-height: 1.75;
+  letter-spacing: -0.015em;
+}
+#solio-ledger .lg-row {
+  padding: 22px 0 26px;
+  border-top: 1px solid rgba(10, 10, 10, 0.14);
+}
+#solio-ledger .lg-question {
+  margin: 0 0 12px;
+  font-size: clamp(19px, 0.6vw + 16px, 24px);
+  font-weight: 700;
+  line-height: 1.4;
+  letter-spacing: -0.035em;
+}
+#solio-ledger .lg-answer {
+  min-width: 0;
+}
+#solio-ledger .lg-answer p + p {
+  margin-top: 16px;
+}
+#solio-ledger .lg-keep,
+#solio-ledger .lg-sum {
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+#solio-ledger .lg-sum {
+  color: #0a0a0a;
+  font-size: 1.5em;
+  font-weight: 700;
+  line-height: 1;
+  letter-spacing: -0.035em;
+}
+#solio-ledger .lg-review {
+  padding-bottom: 0;
+}
+@media (min-width: 960px) {
+  #solio-cake #solio-ledger {
+    grid-column: 1 / -1;
+    grid-row: 4;
+  }
+  #solio-cake #solio-workshop {
+    grid-row: 5;
+  }
+  #solio-ledger .lg-head,
+  #solio-ledger .lg-row {
+    display: grid;
+    grid-template-columns: minmax(0, 5fr) minmax(0, 6.5fr);
+    column-gap: clamp(44px, 5.5vw, 88px);
+    align-items: start;
+  }
+  #solio-ledger #ledger-title,
+  #solio-ledger .lg-question {
+    margin-bottom: 0;
+  }
+  #solio-ledger .lg-row {
+    padding: 28px 0 32px;
+  }
+  #solio-ledger .lg-review {
+    padding-bottom: 0;
+  }
+  #solio-ledger .lg-review p {
+    grid-column: 2;
+  }
+  #solio-ledger p {
+    font-size: 16px;
+  }
+  #solio-ledger .lg-sum {
+    font-size: 1.625em;
+  }
+}
