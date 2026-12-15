@@ -1021,9 +1021,40 @@ export function checkSolioIsolation({ repoRoot = process.cwd(), bundlePaths = []
   return { ...r, exitCode: reply.exitCode, meta: reply.meta };
 }
 
+// 한 프로세스에서 여러 번 검사해도 파일 목록과 판정은 매번 새로 계산한다.
+// --연속은 한 줄에 check 하나만 받는다. 응답은 한 줄에 JSON 한 건이며,
+// 요청이 없거나 한 번이라도 위반 또는 입력 오류가 있으면 종료 코드는 2다.
+async function serve(options, errors) {
+  const { createInterface } = await import('node:readline');
+  const { once } = await import('node:events');
+  const reply = async (result) => {
+    if (!process.stdout.write(JSON.stringify(result) + '\n')) await once(process.stdout, 'drain');
+  };
+  if (errors.length) {
+    await reply(inspect(options, errors));
+    return EXIT_VIOLATION;
+  }
+  let seen = false, failed = false;
+  const lines = createInterface({ input: process.stdin, crlfDelay: Infinity, terminal: false });
+  for await (const request of lines) {
+    seen = true;
+    const result = inspect(options, request === 'check' ? [] : ['check 한 줄만 입력하세요.']);
+    failed ||= !result.ok;
+    await reply(result);
+  }
+  if (!seen) await reply(inspect(options, ['검사 요청이 없습니다.']));
+  return seen && !failed ? EXIT_PASS : EXIT_VIOLATION;
+}
+
+function inspect(o, errors) {
+  if (errors.length) return { ok: false, code: EXIT_VIOLATION, violations: errors.map((error) => ({ rule: 'bad_argument', error })) };
+  try { return checkSolioIsolation(o); }
+  catch (e) { return { ok: false, code: EXIT_VIOLATION, violations: [{ rule: 'internal_error', error: e.message }] }; }
+}
+
 export function main(argv = process.argv.slice(2)) {
   const o = { bundlePaths: [] };
-  let json = false;
+  let json = false, repeat = false;
   const errors = [];
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
@@ -1033,15 +1064,12 @@ export function main(argv = process.argv.slice(2)) {
       const v = val(); const parts = v.split(',').map((x) => x.trim());
       if (!v.trim() || parts.some((x) => !x)) errors.push(`invalid_bundle_arg: ${a} 값이 비었거나 빈 항목이 있다`); else o.bundlePaths.push(...parts);
     }
+    else if (a === '--연속') repeat = true;
     else if (a === '--json') json = true;
     else errors.push(`모르는 인자: ${a}`);
   }
-  let result;
-  if (errors.length) result = { ok: false, code: EXIT_VIOLATION, violations: errors.map((e) => ({ rule: 'bad_argument', error: e })) };
-  else {
-    try { result = checkSolioIsolation(o); }
-    catch (e) { result = { ok: false, code: EXIT_VIOLATION, violations: [{ rule: 'internal_error', error: e.message }] }; }
-  }
+  if (repeat) return serve(o, errors);
+  const result = inspect(o, errors);
   if (json) process.stdout.write(`${JSON.stringify(result, null, 2)}\n`);
   else {
     process.stdout.write(result.ok
@@ -1053,4 +1081,4 @@ export function main(argv = process.argv.slice(2)) {
 }
 
 const isMain = process.argv[1] && pathToFileURL(path.resolve(process.argv[1])).href === import.meta.url;
-if (isMain) process.exitCode = main();
+if (isMain) process.exitCode = await main();

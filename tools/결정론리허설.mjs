@@ -160,9 +160,12 @@ export async function runRehearsal(reader, { allEngines = false } = {}) {
   if (!allEngines) return { totals, stages, ...result };
   // 예약의 적격 판정만 재사용한다. 특징값, 선택지, 답과 발행용 규칙은 출력하지 않는다.
   const multi = rehearseMultiEngine(data.engine_observations);
+  const inventory = inventoryByEngine(data.inventory === undefined ? [] : data.inventory, totals.traces);
   const engines = ENGINES.map(engine => {
     const groups = multi.canary.filter(g => g.engine === engine);
     return { engine, effectiveSamples: multi.verifiedByEngine[engine],
+      missingSamples: Math.max(0, MIN_EFFECTIVE_SAMPLES - multi.verifiedByEngine[engine]),
+      inventory: inventory.get(engine) ?? (data.inventory === undefined ? null : { total:0, unverified:0, unscheduled:0, waiting:0, mature:0, nextEligibleAt:null }),
       qualifyingRules: groups.filter(g => g.promotable).length,
       comparisons: groups.map(({ training, holdout, matches, outcome }) =>
         ({ training, holdout, matches, outcome: outcome === 'GRADUATED' ? 'QUALIFIED' : outcome })) };
@@ -234,8 +237,43 @@ export const multiEngineExtractionSql = `with eligible as (
   from projected`;
 
 // 두 판정이 같은 시점의 원장을 보도록 하나의 읽기 전용 문장으로 묶는다.
-const allEnginesSql = `with taste as (${extractionSql}), multi as (${multiEngineExtractionSql})
-  select taste.*, multi.observations as engine_observations from taste cross join multi`;
+// 같은 SELECT에서 지연 원인만 센다. 본문과 키는 꺼내지 않으며 예약의 후보 판정에는 관여하지 않는다.
+const allEnginesSql = `with taste as (${extractionSql}), multi as (${multiEngineExtractionSql}),
+  inventory as (
+    select split_part(task_signature,'.',1) as family, count(*) as total,
+      count(*) filter(where privacy_scrub_status is distinct from 'SCRUBBED_VERIFIED') as unverified,
+      count(*) filter(where privacy_scrub_status='SCRUBBED_VERIFIED' and training_eligible_after is null) as unscheduled,
+      count(*) filter(where privacy_scrub_status='SCRUBBED_VERIFIED' and training_eligible_after > now()) as waiting,
+      count(*) filter(where privacy_scrub_status='SCRUBBED_VERIFIED' and training_eligible_after <= now()) as mature,
+      floor(extract(epoch from min(training_eligible_after) filter(where privacy_scrub_status='SCRUBBED_VERIFIED'
+        and training_eligible_after > now())) * 1000)::bigint as next_ms
+    from engine.synk_decision_traces where actor_scope='SYSTEM_INTERNAL' and synk_user_id is null
+      and task_signature in (${literals(multiTasks)}) and execution_layer in ('L2_SYSTEM2_LLM','L3_HUMAN') and created_at <= now()
+    group by 1)
+  select taste.*, multi.observations as engine_observations,
+    coalesce((select jsonb_agg(to_jsonb(i)) from inventory i),'[]'::jsonb) as inventory
+    from taste cross join multi`;
+
+function inventoryByEngine(rows, traces) {
+  if (!Array.isArray(rows)) throw Error('TIER4_INVENTORY_INVALID');
+  let sum = 0;
+  const totals = new Map();
+  for (const row of rows) {
+    const family = row?.family;
+    if (typeof family !== 'string' || !Object.hasOwn(sovereignEngines, family)) throw Error('TIER4_INVENTORY_INVALID');
+    const engine = sovereignEngines[family];
+    const { total, unverified, unscheduled, waiting, mature, next_ms } = row;
+    sum += total;
+    if (totals.has(engine) || !ENGINES.includes(engine) ||
+        [sum,total,unverified,unscheduled,waiting,mature].some(n => !Number.isSafeInteger(n) || n < 0) ||
+        sum > traces || total !== unverified + unscheduled + waiting + mature ||
+        (waiting ? !Number.isSafeInteger(next_ms) || next_ms <= 0 || next_ms > 8640000000000000 : next_ms !== null)) {
+      throw Error('TIER4_INVENTORY_INVALID');
+    }
+    totals.set(engine, { total, unverified, unscheduled, waiting, mature, nextEligibleAt: waiting ? new Date(next_ms).toISOString() : null });
+  }
+  return totals;
+}
 
 function validLabel({ questionType, choices }, label) {
   if (questionType === 'choice') return choices.includes(label);

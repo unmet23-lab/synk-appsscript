@@ -2,15 +2,15 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const os = require('node:os');
-const A = require('./core.js');
-const {prepare,deliver}=require('./notices.cjs');
+const A = require('../../experiences/academy-cohort/core.js');
+const {prepare,deliver}=require('../../experiences/academy-cohort/notices.cjs');
 const dir=path.join(os.homedir(),'Documents','SYNK-보관함','SHIFT','교육자양성_20261214','알림');
 const historyDir=path.join(dir,'기록');
 const disk=name=>fs.readFileSync(path.join(dir,name),'utf8').replace(/^\uFEFF/,'');
 let phase='회사 문의함 연결';
 async function run() {
-  const {발송기록}=await import('../../tools/문의답장/실행.mjs');
-  const ws=await require('../../tools/작업실예약.js').connect();
+  const {발송기록}=await import('../문의답장/실행.mjs');
+  const ws=await require('../작업실예약.js').connect();
   const r=await ws.get('/api/website-inquiries');
   const sent=await 발송기록(ws);
   const now=Date.now();

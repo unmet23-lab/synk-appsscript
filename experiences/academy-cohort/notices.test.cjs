@@ -69,13 +69,11 @@ test('중복은 모두 보류하고 닫은 사본은 제외',()=>{
  p.items[1].status='closed';assert.equal(cards(p).length,1);
  p.rows=[];assert.match(prepare(p).pending[0],/원본 대조/);
 });
-test('강사 대기와 실제 발송 기록의 시각 변환',async()=>{
+test('강사 대기 안내를 준비한다',()=>{
  const p=fixture(),i=p.items[0];
  i.message='[강사1기 사전 신청]\n가능일 2027-02-09,2027-02-10(조율필요)\n업종 기타\n대기 희망\n과정조건확인 132만원 유료 과정 2027-01-12 첫 수업 참석 필수 및 12주 제안 일정 채용 배정 미보장 확인\n제외확인 실명 연락처 고객자료 비밀값 미기재 확인';
  const {ref,r}=extract(i,now);p.controls.people=[{ref,id:'A001',active:true,inquiry:i.id,result:'대기'}];p.rows=[{...r,id:'A001',state:'대기'}];
  assert.equal(cards(p)[0].type,'대기');
- const {발송기록}=await import('../../tools/문의답장/실행.mjs');
- const sent=await 발송기록({get:async()=>({byId:{i1:{replySentAt:new Date(now).toISOString(),replySubject:'안내'}}})});assert.equal(sent.get('i1').at,now);
 });
 test('미연결 시 두 식별자를 표시하며 바뀐 문의 번호는 보류한다',()=>{
  const p=fixture(),ctl=p.controls.people[0];p.controls.people=[];

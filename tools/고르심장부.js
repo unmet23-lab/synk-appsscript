@@ -156,6 +156,24 @@ function 예측(o, 장부, 잠금옵션) {
   return 잠근채(장부, () => 예측안(o, 장부), 잠금옵션);
 }
 
+// 새 묶음에서 의미가 하나로 정해진 한글 후보 또는 A/B/C와 정확한 설명만 연결한다.
+// 설명에 다른 말이 섞인 때, 빠진 선택지나 중복이 있는 때는 원자료 그대로 둔다.
+const 선택지표 = new Map([
+  ['소리', new Map([['대화','dialogue'],['내레이션','narration'],['무음','silent']])],
+  ['이미지', new Map([['일러스트','illustration'],['사진','photo']])],
+  ['글자', new Map([['자막','caption'],['제목','headline']])],
+]);
+function 표준선택지(단계, 후보) {
+  const 표 = 선택지표.get(단계);
+  if (!표 || 후보.length !== 표.size) return null;
+  const 기호 = 후보.every(c => (표.size === 2 ? /^[AB]$/ : /^[ABC]$/).test(c.이름));
+  const 짝 = 후보.map(c => [c.이름, 표.get(기호 ? c.설명 : c.이름)]);
+  if (!기호 && 후보.some(c => c.설명 && c.설명 !== c.이름)) return null;
+  if (짝.some(([,v]) => !v) || new Set(짝.map(([,v]) => v)).size !== 표.size) return null;
+  const 변환 = new Map(짝);
+  return 변환.size === 표.size ? 변환 : null;
+}
+
 function 예측안(o, 장부) {
   const 사건들 = 읽기(장부); const 지금 = 묶음들(사건들).get(o.묶음);
   let 후보 = o.후보.map((x) => { const i = x.indexOf('='); return i < 0 ? { 이름: x.trim(), 설명: '' } : { 이름: x.slice(0, i).trim(), 설명: x.slice(i + 1).trim() }; });
@@ -175,6 +193,8 @@ function 예측안(o, 장부) {
   if (!누가) throw new 받지않음('--누가가 없다(아르곤 · gpt · opus · fable · claude …)');
   const 고름 = o.고름 !== undefined ? 고름풀기(o.고름, 이름들, '고름') : 맹검 ? 맹검.고름 : 고름풀기(undefined, 이름들, '고름');
   const 순위 = o.순위 ? 고름풀기(o.순위, 이름들, '순위') : 맹검 ? 맹검.순위 : [];
+  // 기존 묶음은 재시도하더라도 최초 식별자를 그대로 유지한다.
+  if (!지금?.후보.length && 표준선택지(단계, 후보)) 후보 = 후보.map(c => ({ ...c, 표준판: 1 }));
   const 사건 = { 때: o.때 || new Date().toISOString(), 묶음: o.묶음, 종류: '예측', 편, 단계, ...(장르 ? { 장르 } : {}), 후보, 누가, 고름, ...(순위.length ? { 순위 } : {}),
     ...(o.까닭 || (맹검 && 맹검.까닭) ? { 까닭: o.까닭 || 맹검.까닭 } : {}), ...(o.근거 || o.맹검 ? { 근거: o.근거 || o.맹검 } : {}), ...(o.뒤늦게 ? { 뒤늦게: true } : {}) };
   덧붙이기(장부, 사건);
@@ -204,14 +224,20 @@ function 고르심안(o, 장부, 참고사건) {
 function 취향포집(o, 지금, 사건) {
   try {
     const 예측 = 지금.예측.at(-1);
+    const 표 = 지금.후보.every(c => c.표준판 === 1) && 표준선택지(지금.단계, 지금.후보);
+    const 값들 = [...사건.고름, ...(예측?.고름 || []), ...(예측?.순위 || [])];
+    const 적용 = 표 && 값들.every(x => 표.has(x));
+    const 변환 = 목록 => 적용 ? 목록.map(x => 표.get(x)) : 목록;
+    const 후보 = 변환(지금.후보.map(c => c.이름));
+    const 선택 = 변환(사건.고름);
     require('./lib/고유학습포집.js').captureTasteDiff({
       source: 'goreusim', businessUnit: 'CONTENTS', taskSignature: `taste.goreusim.${지금.단계 || '기타'}`,
-      stateSnapshot: { 묶음: o.묶음, 편: 지금.편 || '', 단계: 지금.단계 || '', 장르: 지금.장르 || '', 후보: 지금.후보.map((c) => c.이름) },
-      aiDraftPayload: 예측 ? { 누가: 예측.누가, 고름: 예측.고름 || [], 순위: 예측.순위 || [], 까닭: 예측.까닭 ?? null } : { 누가: null, 고름: [], 순위: [], 까닭: null },
-      humanFinalPayload: { 고름: 사건.고름, 말씀: 사건.말씀 },
-      rejectedAlternatives: 지금.후보.map((c) => c.이름).filter((이름) => !사건.고름.includes(이름)),
+      stateSnapshot: { 묶음: o.묶음, 편: 지금.편 || '', 단계: 지금.단계 || '', 장르: 지금.장르 || '', 후보: 후보 },
+      aiDraftPayload: 예측 ? { 누가: 예측.누가, 고름: 변환(예측.고름 || []), 순위: 변환(예측.순위 || []), 까닭: 예측.까닭 ?? null } : { 누가: null, 고름: [], 순위: [], 까닭: null },
+      humanFinalPayload: { 고름: 선택, 말씀: 사건.말씀 },
+      rejectedAlternatives: 후보.filter((이름) => !선택.includes(이름)),
       // 결정 당시 실제 후보 이름 — 고른 안과 탈락안을 합친 순수 식별자(응답 객체는 섞지 않는다)
-      candidateActions: [...new Set([...사건.고름, ...지금.후보.map((c) => c.이름)])],
+      candidateActions: [...new Set([...선택, ...후보])],
       tags: [지금.단계, 지금.장르].filter(Boolean),
       seed: `goreusim:${o.묶음}:${사건.때}`,
     });

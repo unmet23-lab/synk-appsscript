@@ -1,6 +1,6 @@
 ﻿# 1기 접수 대조만 실행한다. 발송 승인 인수를 넣을 수 없는 예약이다.
 $ErrorActionPreference='Stop'
-$run = Join-Path $env:LOCALAPPDATA 'synk/ops/SYNK-appsscript/experiences/academy-cohort/notice-run.cjs'
+$run = Join-Path $env:LOCALAPPDATA 'synk/ops/SYNK-appsscript/tools/academy-cohort/notice-run.cjs'
 if (!(Test-Path -LiteralPath $run -PathType Leaf)) { throw '운영 사본의 알림 도구를 찾지 못했습니다.' }
 $here = Join-Path $PSScriptRoot 'notice-run.cjs'
 if ((Get-FileHash -LiteralPath $here).Hash -ne (Get-FileHash -LiteralPath $run).Hash) { throw '운영 사본이 아직 이전 판입니다.' }
