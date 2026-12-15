@@ -86,6 +86,28 @@ export const EMAIL = resolveAccountEmail(ACCOUNT);
 export const FLOW_HOME = "https://labs.google/fx/ko/tools/flow?authuser=" + encodeURIComponent(EMAIL);
 // 프로젝트와 올린 그림은 계정마다 따로다. 77yuhbs는 옛 기록과 같은 열쇠(「omni」), 다른 계정은 「omni@<계정>」(예: 「omni@unmet23」 · 「omni@yuhobuilds」 · 「omni@unmet25」 · 「omni@77unmet」 · 「omni@unmet29」).
 export const projKey = (p) => (ACCOUNT === "77yuhbs" ? p : `${p}@${ACCOUNT}`);
+// 12-15 Flow 새 화면: 「새 프로젝트」와 「생성 시작」 뒤 주소가 …/project/<uuid>/chat/new · /chat/<id> 대화 화면으로 넘어가는데,
+//   그 화면에는 줄(div.batch-container) · 다운로드 단추가 없다. 프로젝트 뿌리(「전체 미디어」)로 열어야 rowState · downloadRow가 돈다.
+//   경로 끝의 /chat 꼬리만 떼고 쿼리 · 해시는 그대로 둔다(다른 주소는 그대로 — 쿼리 안의 /chat도 건드리지 않는다).
+export const projectRootUrl = (u) => {
+  const s = String(u || "");
+  const TAIL = /\/chat(?:\/.*)?$/;
+  try {
+    const url = new URL(s);
+    if (!TAIL.test(url.pathname)) return s;
+    url.pathname = url.pathname.replace(TAIL, "");
+    return url.href;
+  } catch {
+    const cut = s.search(/[?#]/);   // 상대 주소 · 못 읽는 주소 — 쿼리 · 해시 앞까지만 본다
+    return cut < 0 ? s.replace(TAIL, "") : s.slice(0, cut).replace(TAIL, "") + s.slice(cut);
+  }
+};
+// 두 주소가 같은 프로젝트인가 — ?authuser=0 같은 쿼리와 끝 슬래시 차이는 보지 않는다
+export const sameProjectRoot = (a, b) => {
+  if (!a || !b) return false;
+  const norm = (x) => projectRootUrl(x).split(/[?#]/)[0].replace(/\/+$/, "");
+  return norm(a) === norm(b);
+};
 
 // 모델 · 판 · 「생성 시」 크레딧 · 줄 찾기 KEY · 프로젝트 · 시작 그림
 export const PLAN = {};
@@ -424,11 +446,11 @@ export async function openAccount(page, round) {
     const vis = (e) => { const r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0; };
     const W = innerWidth;
     const els = [...document.querySelectorAll("button, a, [role=button]")].filter(vis)
-      .filter((e) => { const r = e.getBoundingClientRect(); return r.x > W * 0.6 && r.y < 100; });
+      .filter((e) => { const r = e.getBoundingClientRect(); return (r.x > W * 0.6 && r.y < 100) || (r.x < W * 0.2 && r.y > innerHeight - 160); }); // 12-15 새 화면은 계정 단추가 왼쪽 아래다
     // 「Google 계정: 이름 (메일)」 라벨에는 계정 주인 실명이 들어 있다 — 기록(공개 저장소)에 남기지 않게 가린다.
     const desc = (e) => {
       const raw = (e.getAttribute("aria-label") || "").trim();
-      const label = /^Google 계정/.test(raw) ? "Google 계정: (가림)" : raw.slice(0, 40);
+      const label = /^Google (?:계정|Account\b)/i.test(raw) ? "Google 계정: (가림)" : raw.slice(0, 40);
       return { tag: e.tagName, label, href: (e.getAttribute("href") || "").slice(0, 40) };
     };
     document.querySelectorAll("[data-synk-acct]").forEach((e) => e.removeAttribute("data-synk-acct"));
@@ -604,6 +626,67 @@ export async function ensureClassicComposer(page) {
     return true;
   }).catch(() => false);
   if (agentOn) { try { await page.click('[data-synk-agent-off="1"]', { label: "turn off flow agent mode" }); await page.waitForTimeout(1500); } catch {} }
+  await enterDirectMode(page);
+}
+// 12-15: 계정마다 차례로 퍼지는 새 화면(「새 채팅」 + 「Agent settings, Standard」, 12-15 unmet25)에는 「설정 트리거」가 없고 대화형 입력칸만 있다.
+//   입력칸에 「/」를 치면 에이전트를 거치지 않는 직접 만들기 셋(/image · /video · /animate)이 나오고, /animate가 예전 「동영상 · 프레임」 칸(시작 · 종료 · 설정 트리거) 그대로다.
+//   예전 화면(설정 트리거가 보임)이나 다른 화면에서는 아무것도 하지 않는다. 생성은 누르지 않는다.
+// 판정은 정해진 글자(direct · agent)일 때만 참이다 — 화면을 못 읽었거나 다른 값이 오면 예전 화면으로 본다
+export const directMode = async (page) => (await page.evaluate(() => {
+  const c = document.querySelector("flow-direct-command-chip");
+  return c && c.getBoundingClientRect().width > 0 && /애니메이션|animate/i.test(c.innerText || "") ? "direct" : "";
+}).catch(() => "")) === "direct";
+export const agentComposer = async (page) => (await page.evaluate(() => {
+  const shown = (e) => { const r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0; };
+  return ![...document.querySelectorAll('button[aria-label="설정 트리거"]')].some(shown)
+    && [...document.querySelectorAll("button")].some((b) => shown(b) && /^Agent settings\b/.test(b.getAttribute("aria-label") || "")) ? "agent" : "";
+}).catch(() => "")) === "agent";
+// 첫 진입 투어의 「건너뛰기」와, 가끔 뜨는 변경 로그 안내 창의 「시작하기」를 닫는다. 둘이 겹쳐 뜰 수 있어 두 번까지 본다.
+export async function skipTour(page) {
+  for (let i = 0; i < 2; i++) {
+    const n = await page.evaluate(() => {
+      document.querySelectorAll("[data-synk-tour]").forEach((e) => e.removeAttribute("data-synk-tour"));
+      const shown = (x) => x.getBoundingClientRect().width > 0;
+      let b = [...document.querySelectorAll("button")].filter((x) => shown(x) && (x.innerText || "").trim() === "건너뛰기");
+      if (!b.length) {
+        b = [...document.querySelectorAll("[role=dialog]")].filter((d) => shown(d) && /변경 로그/.test(d.innerText || ""))
+          .flatMap((d) => [...d.querySelectorAll("button")]).filter((x) => shown(x) && (x.innerText || "").trim() === "시작하기");
+        b = [...new Set(b)];
+      }
+      if (b.length === 1) b[0].setAttribute("data-synk-tour", "1");
+      return b.length;
+    }).catch(() => 0);
+    if (n !== 1) return;
+    try { await page.click('[data-synk-tour="1"]', { label: "skip new flow tour" }); await page.waitForTimeout(1200); } catch { return; }
+  }
+}
+export async function enterDirectMode(page) {
+  if (!(await agentComposer(page))) return false;
+  await skipTour(page);
+  for (let attempt = 1; attempt <= 2; attempt++) {
+    if (await directMode(page)) return true;   // 앞 시도가 늦게 바뀌었으면 아래 Backspace가 /animate 칩을 지우지 않게 여기서 끝낸다
+    await page.click("css=[role=textbox], [contenteditable=true]", { label: "focus prompt box" });
+    await page.waitForTimeout(400);
+    await page.keyboard.press("ControlOrMeta+a");
+    await page.keyboard.press("Backspace");
+    await page.waitForTimeout(300);
+    await page.keyboard.type("/");
+    await page.waitForTimeout(2000);
+    const n = await page.evaluate(() => {
+      document.querySelectorAll("[data-synk-cmd]").forEach((e) => e.removeAttribute("data-synk-cmd"));
+      const o = [...document.querySelectorAll("[role=option]")].filter((e) => e.getBoundingClientRect().width > 0 && /(^|\s)\/animate\b/.test(e.innerText || ""));
+      if (o.length === 1) o[0].setAttribute("data-synk-cmd", "1");
+      return o.length;
+    });
+    if (n === 1) {
+      await page.click('[data-synk-cmd="1"]', { label: "choose direct animate mode" });
+      await page.waitForTimeout(2500);
+      if (await directMode(page)) return true;
+    }
+    await page.keyboard.press("Escape");
+    await page.waitForTimeout(1000);
+  }
+  throw new Error("멈춤 — Flow 새 화면에서 직접 만들기(/animate)로 못 바꿈");
 }
 // 12-10: 새 Flow 계정(unmet29 등)은 첫 이미지 올리기 때 「이 이미지를 사용할 권리」 1회 동의 창을 띄운다 — 유호님 상시 확정(「동의 앞으로 니가 눌러」)으로 이 창만 누른다.
 //   판정은 consent.mjs(순수 함수). 모르는 창 · 결제 · 크레딧 · 삭제 · 로그아웃 · 비정상 활동 글귀가 보이거나 동의 단추가 하나가 아니면 누르지 않고 돌려준다.
@@ -792,7 +875,8 @@ export async function chooseModel(page, round, model) {
 // 그림을 걸기 전에 부른다(비율 · 모델을 바꾸면 칸이 다시 짜일 수 있다). 끝에 창을 닫고 칩을 읽는다.
 export async function ensureSettings(page, round, plan) {
   await openSettings(page);
-  for (const lab of ["동영상", "프레임", RATIO(plan)]) await clickInPanel(page, round, lab);
+  // 12-15: 새 화면의 /animate는 그 자체가 「동영상 · 프레임」이라 설정 창에 두 탭이 없다 — 비율만 고른다
+  for (const lab of (await directMode(page)) ? [RATIO(plan)] : ["동영상", "프레임", RATIO(plan)]) await clickInPanel(page, round, lab);
   await page.waitForTimeout(1500);
   await chooseModel(page, round, plan.model);
   let info = await panelInfo(page);
@@ -912,10 +996,14 @@ export async function typePrompt(page, prompt) {
     return { x: r.x + Math.min(40, r.width / 2), y: r.y + r.height / 2 };
   });
   await page.mouse.click(rect.x, rect.y, { label: "focus prompt box" });
-  await page.keyboard.press("ControlOrMeta+a");
-  await page.waitForTimeout(300);
-  await page.keyboard.press("Backspace");
-  await page.waitForTimeout(300);
+  // 12-15: 새 화면에서는 빈 칸의 Backspace가 「애니메이션」 명령 칩을 지울 수 있다 — 칸이 비었으면 지우기를 건너뛴다
+  const empty = (await directMode(page)) && !String((await readSettings(page)).prompt || "").trim();
+  if (!empty) {
+    await page.keyboard.press("ControlOrMeta+a");
+    await page.waitForTimeout(300);
+    await page.keyboard.press("Backspace");
+    await page.waitForTimeout(300);
+  }
   await page.keyboard.insertText(prompt);
   await page.waitForTimeout(1000);
 }

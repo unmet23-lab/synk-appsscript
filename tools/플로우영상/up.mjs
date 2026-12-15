@@ -15,10 +15,11 @@ if (!L.takeLock(R)) {
     const page = pages.length ? pages[pages.length - 1] : await task.newPage();
     await L.unmin(page, R);
     await L.fixInput(page, R);
-    try { await page.goto(res._projects[PJ], { timeout: 60000 }); } catch (e) { L.step(R, "goto 느림", { e: String(e).slice(0, 100) }); }
+    try { await page.goto(L.projectRootUrl(res._projects[PJ]), { timeout: 60000 }); } catch (e) { L.step(R, "goto 느림", { e: String(e).slice(0, 100) }); }
     for (let i = 0; i < 20; i++) {
       const ready = await page.evaluate(() => !!document.querySelector("[role=textbox], [contenteditable=true]") && !!document.querySelector('button[aria-label="설정 트리거"]'));
       if (ready) break;
+      if (i >= 2 && (await L.agentComposer(page))) { await L.skipTour(page); break; }   // 12-15 새 화면 — 아래 openChooser가 「미디어 업로드」로 올린다
       // 12-10: 새 계정은 쿠키 띠 · Flow 에이전트 패널이 「설정 트리거」를 가린다 — 두 번만 치운다
       if (i === 2 || i === 6) await L.ensureClassicComposer(page);
       await page.waitForTimeout(1500);
@@ -27,15 +28,37 @@ if (!L.takeLock(R)) {
     // 12-10: 새 계정(unmet29 등)은 첫 올리기 때 「이 이미지를 사용할 권리」 1회 동의 창을 띄운다(유호님 상시 확정 「동의 앞으로 니가 눌러」).
     //   동의는 이 실행에서 한 번만, 동의 직후 Flow가 고른 파일을 비워 올리기가 시작되지 않으면 같은 다섯 장을 딱 한 번만 다시 올린다. 그 밖의 창은 멈춘다.
     let consentAccepted = false, retriedAfterConsent = false;
+    // 예전 화면의 「미디어 추가」 단추를 하나로 좁혀 표식을 단다
+    const markPlus = () => page.evaluate(() => {
+      const vis = (e) => { const r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0; };
+      const bs = [...document.querySelectorAll("button")].filter(vis);
+      document.querySelectorAll("[data-synk-plus]").forEach((e) => e.removeAttribute("data-synk-plus"));
+      const hit = bs.filter((b) => /미디어.*추가|추가.*미디어/.test(b.getAttribute("aria-label") || ""));
+      if (hit.length === 1) hit[0].setAttribute("data-synk-plus", "1");
+      return { n: hit.length };
+    });
     const openChooser = async () => {
-      const plus = await page.evaluate(() => {
-        const vis = (e) => { const r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0; };
-        const bs = [...document.querySelectorAll("button")].filter(vis);
-        document.querySelectorAll("[data-synk-plus]").forEach((e) => e.removeAttribute("data-synk-plus"));
-        const hit = bs.filter((b) => /미디어.*추가|추가.*미디어/.test(b.getAttribute("aria-label") || ""));
-        if (hit.length === 1) hit[0].setAttribute("data-synk-plus", "1");
-        return { n: hit.length };
-      });
+      const agent = await L.agentComposer(page);
+      const plus = agent ? { n: 0 } : await markPlus();
+      // 늦게 뜬 새 화면은 위 ensureClassicComposer가 /animate로 바꿔 두기도 한다 — 예전 「미디어 추가」 단추가 없고 /animate면 새 화면 길로 올린다
+      if (agent || (plus.n !== 1 && (await L.directMode(page)))) {
+        // 12-15 새 화면: 입력칸 왼쪽 「프롬프트 상자에 소재 추가」 → 소재 창 왼쪽 아래 「미디어 업로드」
+        const markUpload = () => page.evaluate(() => {
+          document.querySelectorAll("[data-synk-up]").forEach((e) => e.removeAttribute("data-synk-up"));
+          const b = [...document.querySelectorAll("button")].filter((x) => x.getBoundingClientRect().width > 0 && /미디어 업로드$/.test((x.innerText || "").replace(/\s+/g, " ").trim()));
+          if (b.length === 1) b[0].setAttribute("data-synk-up", "1");
+          return b.length;
+        });
+        if ((await markUpload()) !== 1) {
+          await page.click('css=button[aria-label="프롬프트 상자에 소재 추가"]', { label: "open asset picker" });
+          await page.waitForTimeout(2500);
+        }
+        if ((await markUpload()) !== 1) throw new Error("멈춤 — 새 화면 「미디어 업로드」를 하나로 못 좁힘");
+        const chooserN = page.waitForFileChooser({ timeout: 15000 });
+        chooserN.catch(() => {});
+        await page.click('[data-synk-up="1"]', { label: "upload media" });
+        return await chooserN;
+      }
       if (plus.n !== 1) throw new Error("멈춤 — 미디어 추가 단추를 하나로 못 좁힘");
       await page.click('[data-synk-plus="1"]', { label: "open add media menu" });
       await page.waitForTimeout(1800);

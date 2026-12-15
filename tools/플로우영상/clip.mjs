@@ -56,10 +56,19 @@ if (!plan) {
     const page = pages.length ? pages[pages.length - 1] : await task.newPage();
     await L.unmin(page, R);
     await L.fixInput(page, R);
-    const PROJ = (res._projects || {})[L.projKey(plan.proj)];
+    // 12-15 새 화면: /chat/… 대화 화면에는 줄 · 다운로드가 없어 프로젝트 뿌리(「전체 미디어」)로 연다
+    const PROJ = L.projectRootUrl((res._projects || {})[L.projKey(plan.proj)]);
     if (!PROJ) throw new Error("멈춤 — 프로젝트 주소 기록 없음");
-    Object.assign(rec, { account: L.ACCOUNT, projectUrl: PROJ });
-    save();
+    // r3 GB2: 덮어쓰기 전에 앞 실행의 계정 · 프로젝트를 잡아 둔다 — 다른 곳에 낸 미확정 기록을 이 프로젝트 줄로 복구하지 않는다
+    const prevAccount = rec.account || null;
+    const prevProjectUrl = rec.projectUrl || null;
+    const sameOrigin = (!prevAccount || prevAccount === L.ACCOUNT) && (!prevProjectUrl || L.sameProjectRoot(prevProjectUrl, PROJ));
+    // 다른 곳의 미확정 접수면 그 자리 기록을 남긴다(덮으면 다음 실행이 같은 곳으로 오인한다). 여기서 새로 내거나 받을 때 이 프로젝트로 고쳐 적는다
+    const here = { account: L.ACCOUNT, projectUrl: PROJ };
+    if (sameOrigin || !rec.submittedAt || rec.accepted) {
+      Object.assign(rec, here);
+      save();
+    } else L.step(R, "다른 계정 · 프로젝트의 미확정 접수 기록 — 복구하지 않음 " + run, { submittedAt: rec.submittedAt, prevAccount });
     // 10-28 E08x: 올리기 라운드 바로 뒤 같은 주소에서 「시작」을 누르면 검색칸 없는 그림 목록 창이 떴다 — 주소가 같아도 늘 새로 읽는다
     {
       // 10-27 C04v: 「load」를 15초 안에 못 기다려 goto가 던졌다(문서는 interactive까지 옴) — 이어서 아래 준비 확인으로 기다린다
@@ -69,8 +78,10 @@ if (!plan) {
     for (let i = 0; i < 20; i++) {
       const ready = await page.evaluate(() => !!document.querySelector("[role=textbox], [contenteditable=true]") && !!document.querySelector('button[aria-label="설정 트리거"]'));
       if (ready) break;
+      if (i >= 2 && (await L.agentComposer(page))) break;   // 12-15 새 화면 — 설정 트리거는 아래 ensureSettings가 /animate로 바꾼 뒤 생긴다
       await page.waitForTimeout(1500);
     }
+    await L.skipTour(page);   // 투어 · 변경 로그 안내 창은 예전 화면에도 뜬다
     // 앞 라운드가 그림 고르기 창을 연 채 멈추면 그 창이 계정 단추 클릭을 가로챈다(10-24 S23 → S25 · S02o) — 먼저 닫는다
     await L.closePicker(page);
     let f = await L.flags(page);
@@ -84,6 +95,7 @@ if (!plan) {
         if (ready) break;
         await page.waitForTimeout(1500);
       }
+      await L.skipTour(page);
       f = await L.flags(page);
     }
     L.step(R, "프로젝트", { ...f, space: task.spaceId, page: page.label });
@@ -91,6 +103,15 @@ if (!plan) {
     if (f.dialogs) throw new Error("멈춤 — 열린 창이 있음");
 
     let st = await L.rowState(page, KEY);
+    // 12-15 기접수 복구: 앞 실행이 「생성 시작」을 누른 뒤(/chat 화면이라) 줄을 못 보고 멈췄어도, 「전체 미디어」에 그 줄이 하나 있으면
+    //   이미 값을 내고 접수된 것이다 — 다시 누르지 않고 접수로 고쳐 아래 기다림 · 받기로 잇는다
+    if (rec.submittedAt && !rec.accepted && st.found === 1 && sameOrigin) {
+      rec.accepted = true;
+      delete rec.stop;
+      rec.stop = null;   // save()는 디스크 기록에 합치므로 지운 키는 디스크에 남는다 — 빈 값으로 덮는다
+      save();
+      L.step(R, "기접수 복구 " + run, { submittedAt: rec.submittedAt, found: st.found });
+    }
     const already = st.found > 0 || L.hasLock(run + ".submit");
     L.step(R, "이미 낸 줄?", { already, found: st.found });
 
@@ -165,12 +186,13 @@ if (!plan) {
         await L.zoomShot(page, R, `${run}_칸확대`, L.composerRect);
         await L.shot(page, R, `${run}_접수전`);
         const chip = a.chip || "";
+        const direct = await L.directMode(page);   // 12-15 새 화면 /animate — 동영상 · 프레임 탭이 없고 칩에 720p가 안 적힌다(창의 720p 선택으로 본다)
         const dur = rec.settings.dur;
         const checks = {
           cost: v.cost === plan.cost,
           model: v.model === plan.model,
-          panelSel: selected(pi, "동영상") && selected(pi, "프레임") && selected(pi, RATIO) && (plan.model === L.OMNI ? (pi.text || "").includes("길이 " + dur) : selected(pi, dur)) && selected(pi, plan.n === 1 ? "x1" : "x2") && (plan.model !== L.OMNI || selected(pi, "720p")),
-          chip: /동영상|videocam|Omni|Veo/.test(chip) && RATIO_CHIP.test(chip) && (plan.model === L.OMNI || chip.includes(dur)) && (plan.n === 1 ? !/x[2-4]\b/.test(chip) : /x2\b/.test(chip)) && (plan.model === L.OMNI ? /720p/.test(chip) : !/1080p|4K/i.test(chip)),
+          panelSel: (direct || (selected(pi, "동영상") && selected(pi, "프레임"))) && selected(pi, RATIO) && (plan.model === L.OMNI ? (pi.text || "").includes("길이 " + dur) : selected(pi, dur)) && selected(pi, plan.n === 1 ? "x1" : "x2") && (plan.model !== L.OMNI || selected(pi, "720p")),
+          chip: /동영상|videocam|Omni|Veo/.test(chip) && RATIO_CHIP.test(chip) && (plan.model === L.OMNI || chip.includes(dur)) && (plan.n === 1 ? !/x[2-4]\b/.test(chip) : /x2\b/.test(chip)) && (plan.model === L.OMNI ? (/720p/.test(chip) || (direct && selected(pi, "720p"))) && !/360p|1080p|4K/i.test(chip) : !/1080p|4K/i.test(chip)),
           frames: imgs.length === (plan.end ? 2 : 1) && imgs.every((i) => { const [w, h] = i.size.split("x").map(Number); return h > 0 && Math.abs(w / h - RW / RH) < 0.01; }),   // 11-25 LAB 세로 판: 칸 그림 288x512 축소판이라 비율로 본다
           // 검색 썸네일 주소가 늦게 떠 su가 비면(10-23 23:34 S07) 올릴 때(v4_round-01) 이름 검색으로 적어 둔 그 그림의 애셋 id와 대조한다
           frameId: su === "n1" || !!slotIds[0] && (slotIds[0] === su || !su || (!su && ((res._assets || {})[L.projKey(plan.proj) + ":" + plan.start] || {}).uuids?.includes(slotIds[0]) === true)),
@@ -191,14 +213,25 @@ if (!plan) {
         if (!L.takeLock(run + ".submit")) throw new Error("멈춤 — 접수 잠금이 이미 있음");
         await page.evaluate(() => { const b = document.querySelector('button[aria-label="생성 시작"]'); if (b) b.scrollIntoView({ block: "center" }); });
         await page.waitForTimeout(600);
-        Object.assign(rec, { submittedAt: L.kstNow(), submittedMs: Date.now() });
+        // 12-15 새 화면: 접수하면 주소가 …/chat/<id> 대화 화면으로 넘어가 줄이 안 보인다 — 「전체 미디어」(PROJ)로 돌아가서 본다.
+        //   늦게 넘어가기도 해 줄을 읽기 직전마다 본다. 기록에는 쿼리(이메일이 들 수 있다)를 빼고 남긴다
+        const backToProjectRoot = async () => {
+          let afterUrl = "";
+          try { afterUrl = String((await page.url()) || ""); } catch {}
+          if (!/\/chat(\/|$|[?#])/.test(afterUrl.split(/[?#]/)[0])) return;
+          L.step(R, "대화 화면 — 전체 미디어로 돌아감 " + run, { url: afterUrl.replace(/[?#].*$/, "").replace(/^.*\/project\//, "project/") });
+          try { await page.goto(PROJ, { timeout: 60000 }); } catch {}
+          await page.waitForTimeout(4000);
+        };
+        Object.assign(rec, here, { submittedAt: L.kstNow(), submittedMs: Date.now() });
         save();
         L.step(R, "생성 시작 누름 " + run);
         try { await page.click('loc=css:button[aria-label="생성 시작"]', { label: "start " + run + " generation" }); }
         catch (e) { L.step(R, "누름 오류 — 다시 누르지 않음 " + run, { e: String(e).slice(0, 200) }); }
         await page.waitForTimeout(6000);
+        await backToProjectRoot();
         st = await L.rowState(page, KEY);
-        if (st.found !== 1) { await page.waitForTimeout(10000); st = await L.rowState(page, KEY); }
+        if (st.found !== 1) { await page.waitForTimeout(10000); await backToProjectRoot(); st = await L.rowState(page, KEY); }
         const left = await L.readSettings(page);
         rec.accepted = st.found === 1;
         save();
@@ -253,6 +286,7 @@ if (!plan) {
         await page.waitForTimeout(8000);
       }
       rec.download = dl;
+      if (dl && dl.dest) Object.assign(rec, here);
       rec.destFile = dl && dl.dest ? path.basename(String(dl.dest).replace(/\\/g, "/")) : null;
       save();
       L.step(R, "받음 " + run, dl);
