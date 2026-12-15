@@ -37,6 +37,8 @@
 .ps-works h3 a:focus-visible{outline:none}
 .ps-works h3 a:focus-visible::after{outline:2px solid currentColor;outline-offset:6px}
 .ps-works article img{transition:opacity .3s}
+/* 유튜브 새 창으로 여는 이름 옆 「↗」 */
+.ps-works h3 i,.dp-marketing .list h3 i{font-style:normal;font-weight:400}
 .ps-works article:has(h3 a:hover) img{opacity:.86}
 img.ps-pos-high{object-position:50% 24%}
 

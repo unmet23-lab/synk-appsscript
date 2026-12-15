@@ -69,6 +69,7 @@
 .films .meta{display:block;font-family:var(--kr);font-size:13px;font-weight:600;letter-spacing:-.01em;color:var(--mute);margin-top:16px}
 .films b{display:block;font-family:var(--kr);font-size:clamp(18px,1.4vw,21px);font-weight:700;line-height:1.35;letter-spacing:-.03em;margin-top:6px}
 .films b a{transition:opacity .2s}
+.films b i{font-style:normal;font-weight:400}
 .films b a:hover{opacity:.66}
 .films p{font-family:var(--kr);font-size:15px;font-weight:500;line-height:1.6;letter-spacing:-.02em;color:var(--mute);margin-top:6px;max-width:30em}
 :lang(en) .films .meta,:lang(en) .films b,:lang(en) .films p{font-family:var(--mix)}

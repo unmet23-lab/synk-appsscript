@@ -652,7 +652,11 @@ test('대표 영상 자리는 수상작과 현역 아이돌의 최근 영상으�
     assert.match(reel, new RegExp('data-src="' + seoullo.source + '"'));
     for (const [id, url] of Object.entries(films)) {
       const card = studio.match(new RegExp('<article id="work-' + id + '">[\\s\\S]*?</article>'))?.[0] || '';
-      assert.ok(card.includes('<h3><a ' + ext(url) + '>'), pre + '/studio/ ' + id);
+      // 이름 옆 「↗」와 링크 이름은 아티스트 쪽 「RIVET 데뷔 필름 ↗」와 같은 방식이다
+      const name = id.toUpperCase(), label = ' aria-label="' + name + (pre ? ' Debut Film' : ' 데뷔 필름') + '">', arrow = name + ' <i aria-hidden="true">↗</i>';
+      assert.ok(card.includes('<h3><a ' + ext(url) + label + arrow + '</a></h3>'), pre + '/studio/ ' + id);
+      assert.ok(page(pre + '/founder/').includes('<b><a ' + ext(url) + label + arrow + '</a></b>'), pre + '/founder/ ' + id);
+      assert.ok(page(pre + '/entertainment/marketing/').includes('<h3>' + arrow + '<small>'), pre + '/entertainment/marketing/ ' + id);
       for (const r of ['/entertainment/marketing/', '/founder/']) assert.ok(page(pre + r).includes(ext(url)), pre + r + ' ' + id);
     }
     // 12-08에 만들었다 내린 23초 영상(성수 옥상 인사)을 RIVET 데뷔 필름으로 소개하지 않는다
