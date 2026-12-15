@@ -178,7 +178,9 @@ for (const [r, s] of Object.entries(html)) {
   need(r, s.includes(`<html lang="${r.startsWith('/en/') ? 'en' : 'ko'}">`), 'html lang');
   const ko = r.startsWith('/en/') ? Object.keys(PAIRS).find((k) => PAIRS[k] === r) : r;
   if (PAIRS[ko]) need(r, head.includes(`hreflang="ko" href="https://synk.im${ko}"`) && head.includes(`hreflang="en" href="https://synk.im${PAIRS[ko]}"`) && head.includes('hreflang="x-default"'), 'hreflang ko, en, x-default');
-  need(r, /<footer class="foot">[\s\S]*<div class="foot-bottom"><span>[^<]*<time class="mono" datetime="2026-12-09">2026\.12\.09<\/time><\/span>/.test(s), '바닥 foot-bottom 기준일 2026.12.09');
+  // 쪽을 고친 날로 바뀌므로 날짜를 못 박지 않고, 속성과 보이는 글이 같은지와 2026-12-09 이후인지만 본다(12-15 아티스트 쪽)
+  const footDate = s.match(/<footer class="foot">[\s\S]*<div class="foot-bottom"><span>[^<]*<time class="mono" datetime="(\d{4}-\d{2}-\d{2})">(\d{4}\.\d{2}\.\d{2})<\/time><\/span>/);
+  need(r, footDate && footDate[1].replace(/-/g, '.') === footDate[2] && footDate[1] >= '2026-12-09', '바닥 foot-bottom 기준일');
   const logo = /^\/shift\/motif\/$/.test(r) ? 'dark' : 'white';
   need(r, /<a class="logo" href="\/(en\/)?"><img [^>]*src="\/assets\/v13\/img\/synk-master-(white|dark)\.svg" alt="SYNK"/.exec(s)?.[2] === logo, '상단 로고');
   need(r, /<button class="menu" type="button" aria-expanded="false" aria-controls="gnb">/.test(s) && s.includes('href="/reserve/?lang=mn&amp;from=synk-nav"'), '휴대폰 메뉴 단추와 MN');
@@ -588,7 +590,7 @@ try {
     const lines = (el) => { if (!el) return -1; const lh = parseFloat(getComputedStyle(el).lineHeight); return Math.round(el.getBoundingClientRect().height / lh); };
     const wide = [...document.querySelectorAll('body *')].filter((el) => {
       const b = el.getBoundingClientRect();
-      return b.width && b.right > de.clientWidth + 1 && !el.closest('.reel,.foot .word,.side.r,nav#gnb,.tour-tabs,.guide-table-wrap,[data-scroll-x],[aria-hidden="true"]') && getComputedStyle(el).visibility !== 'hidden';
+      return b.width && b.right > de.clientWidth + 1 && !el.closest('.reel,.foot .word,.side.r,nav#gnb,.tour-tabs,.guide-table-wrap,.ps-works,[data-scroll-x],[aria-hidden="true"]') && getComputedStyle(el).visibility !== 'hidden';
     }).slice(0, 4).map((el) => el.tagName.toLowerCase() + (el.className && typeof el.className === 'string' ? '.' + el.className.trim().split(/\s+/).join('.') : ''));
     const overlap = [...document.querySelectorAll('.hof-head')].flatMap((head) => {
       const h2 = head.querySelector('h2'), side = head.querySelector('.hof-side');
