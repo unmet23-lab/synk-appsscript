@@ -9,6 +9,7 @@ function fixture(t,{remoteMac=false}={}){
   const root=fs.mkdtempSync(path.join(os.tmpdir(),'synk-assemble-release-')),source=path.join(root,'desktop'),release=path.join(root,'frozen'),output=path.join(root,'output/preview.json');
   t.after(()=>fs.rmSync(root,{recursive:true,force:true}));
   for(const dir of ['src','renderer','assets']){fs.mkdirSync(path.join(source,dir),{recursive:true});fs.writeFileSync(path.join(source,dir,'synthetic.txt'),dir+' synthetic source');}
+  for(const name of ['main.cjs','program-root.cjs'])fs.copyFileSync(path.join(__dirname,'..','src',name),path.join(source,'src',name));
   const definition={schemaVersion:1,product:'platform',channel:'preview',version:'0.4.4',releaseId:'platform-preview-0.4.4',buildId:'20261014.1',manifestUrl:MANIFEST_URL};
   freeze({source,output:release,definition});const spec=JSON.parse(fs.readFileSync(path.join(release,'release-input.json'))),reports=[],documents=[],remoteAssets=[];
   for(const target of TARGETS){

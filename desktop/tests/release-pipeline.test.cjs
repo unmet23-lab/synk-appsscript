@@ -11,11 +11,53 @@ const macRootLinked=p=>/^\/(?:tmp|var|etc)(?:\/|$)/.test(p);
 const darwinBuildTmp=()=>{const tmp=realTmp();if(process.platform==='win32'||process.platform==='darwin'||!macRootLinked(tmp))return tmp;
   const runner=process.env.RUNNER_TEMP,dir=path.join(runner&&path.isAbsolute(runner)&&!macRootLinked(runner)?runner:os.homedir(),'.synk-release-darwin-tmp');
   fs.mkdirSync(dir,{recursive:true});const real=fs.realpathSync(dir);assert(!macRootLinked(real),'맥 흉내 빌드 준비물 자리가 /tmp · /var · /etc 아래다: '+real);return real;};
-function fixture(t,base=realTmp()){const root=fs.mkdtempSync(path.join(base,'synk-release-contract-')),source=path.join(root,'desktop'),output=path.join(root,'frozen');for(const dir of ['src','renderer','assets']){fs.mkdirSync(path.join(source,dir),{recursive:true});fs.writeFileSync(path.join(source,dir,'synthetic.txt'),dir+' source');}t.after(()=>fs.rmSync(root,{recursive:true,force:true}));return {source,output,definition:{schemaVersion:1,product:'platform',channel:'preview',version:'0.4.4',releaseId:'platform-preview-0.4.4',buildId:'20261014.1',manifestUrl:'https://synk.im/desktop/releases/preview.json'}};}
-test('freeze is immutable and validates actual source bytes',t=>{const f=fixture(t),report=freeze(f);assert.equal(report.sourceFiles,3);assert.equal(validateSnapshot(f.output).sourceHash,report.sourceHash);assert.throws(()=>freeze(f),/Preserve/);fs.appendFileSync(path.join(f.output,'source/renderer/synthetic.txt'),'changed');assert.throws(()=>validateSnapshot(f.output),/Frozen source changed/);});
+function fixture(t,base=realTmp()){const root=fs.mkdtempSync(path.join(base,'synk-release-contract-')),source=path.join(root,'desktop'),output=path.join(root,'frozen');for(const dir of ['src','renderer','assets']){fs.mkdirSync(path.join(source,dir),{recursive:true});fs.writeFileSync(path.join(source,dir,'synthetic.txt'),dir+' source');}for(const name of ['main.cjs','program-root.cjs'])fs.copyFileSync(path.join(__dirname,'..','src',name),path.join(source,'src',name));t.after(()=>fs.rmSync(root,{recursive:true,force:true}));return {source,output,definition:{schemaVersion:1,product:'platform',channel:'preview',version:'0.4.4',releaseId:'platform-preview-0.4.4',buildId:'20261014.1',manifestUrl:'https://synk.im/desktop/releases/preview.json'}};}
+test('freeze is immutable and validates actual source bytes',t=>{const f=fixture(t),report=freeze(f);assert.equal(report.sourceFiles,5);assert.equal(validateSnapshot(f.output).sourceHash,report.sourceHash);assert.throws(()=>freeze(f),/Preserve/);fs.appendFileSync(path.join(f.output,'source/renderer/synthetic.txt'),'changed');assert.throws(()=>validateSnapshot(f.output),/Frozen source changed/);});
 test('freeze does not include unrelated files and rejects credential content',t=>{const f=fixture(t);fs.writeFileSync(path.join(f.source,'private.txt'),'outside product roots');freeze(f);assert.equal(fs.existsSync(path.join(f.output,'source/private.txt')),false);const next={...f,output:f.output+'-bad'};fs.writeFileSync(path.join(f.source,'src/token.js'),'const key="sb_secret_syntheticOnly";');assert.throws(()=>freeze(next),/Private source content/);});
 test('release identity cannot reuse a version with a mismatched release id',t=>{const f=fixture(t);f.definition.releaseId='platform-preview-0.4.3';assert.throws(()=>freeze(f),/identity mismatch/);});
 
+test('release rejects missing and partially reverted Windows notification ownership even with fresh hashes',t=>{
+  const f=fixture(t),file=path.join(f.source,'src/main.cjs'),owner=path.join(f.source,'src/program-root.cjs');
+  const main=fs.readFileSync(file,'utf8'),root=fs.readFileSync(owner,'utf8');
+  let i=0;
+  function reject(reason){assert.throws(()=>freeze({...f,output:f.output+'-bad-'+(++i)}),reason);}
+  for(const [from,to,reason] of [
+    ['Notification:NativeNotification','Notification',/unguarded Electron/],
+    ['nativeNotifications?NativeNotification','true?NativeNotification',/unguarded support/],
+    ["smoke:smoke||process.argv.includes('--synk-smoke')",'smoke',/unguarded support/],
+    ['nativeNotifications&&!!window','!!window',/unguarded WORLD/],
+    ['=>callback(worldNotification(','=>callback(worldNotificationAllowed(',/unguarded WORLD/],
+    ['=>worldNotification(contents','=>worldNotificationAllowed(contents',/unguarded WORLD/]
+  ]){
+    const changed=main.replace(from,to);assert.notEqual(changed,main);
+    fs.writeFileSync(file,changed);reject(reason);
+  }
+  for(const bypass of [
+    'NativeNotification.isSupported();',
+    "function probe(){const {Notification}=require('electron');return Notification.isSupported();}",
+    "const { Notification: B } = require('electron');",
+    "function probe(){const electron=require('electron');const {Notification}=electron;return Notification.isSupported();}",
+    "const B = require('electron')['Notification'];"
+  ]){
+    fs.writeFileSync(file,main+'\n'+bypass+'\n');reject(/unguarded Electron/);
+  }
+  fs.writeFileSync(file,main);
+  fs.writeFileSync(owner,root.replace('if(!packaged||smoke','if(false'));reject(/unreviewed program-root/);
+  fs.unlinkSync(owner);reject(/missing src\/program-root/);
+});
+test('Windows launch verification rejects stale packaged bytes before starting the QA process',t=>{
+  const {verifyNotificationOwner}=require('../tools/freeze-platform-release.cjs');
+  const f=fixture(t);freeze(f);
+  const {sourceFiles}=JSON.parse(fs.readFileSync(path.join(f.output,'release-input.json')));
+  const read=name=>fs.readFileSync(path.join(f.output,'source',name));
+  assert.equal(verifyNotificationOwner(read,sourceFiles),true);
+  for(const name of ['src/main.cjs','src/program-root.cjs']){
+    assert.throws(()=>verifyNotificationOwner(key=>key===name?Buffer.from('stale'):read(key),sourceFiles),/unexpected bytes/);
+  }
+  const verifier=fs.readFileSync(path.join(__dirname,'..','tools','verify-windows-startup-native.cjs'),'utf8');
+  assert.match(verifier,/verifyNotificationOwner\([\s\S]*extractFile\(archive,name\),expected\.sourceFiles[\s\S]*const child=spawn/);
+  assert.match(verifier,/&&notificationOwnerVerified&&shortcutUnchanged,/);
+});
 function signalFixture(t){
   const root=fs.mkdtempSync(path.join(os.tmpdir(),'synk-signal-evidence-')),signalOut=path.join(root,'signal'),payload=path.join(root,'payload'),version='0.4.6';
   fs.mkdirSync(path.join(signalOut,'backend'),{recursive:true});fs.mkdirSync(path.join(payload,'resources'),{recursive:true});
@@ -614,6 +656,7 @@ test('PC audit native addon: win32-x64 platform만 asarUnpack, .sha256은 app.as
   const root=path.join(dir,'desktop');
   const write=(rel,data)=>{const p=path.join(root,rel);fs.mkdirSync(path.dirname(p),{recursive:true});fs.writeFileSync(p,data);};
   write('src/main.cjs',"'use strict';\n");
+  for(const name of ['main.cjs','program-root.cjs'])fs.copyFileSync(path.join(__dirname,'..','src',name),path.join(root,'src',name));
   write('src/pc-audit-native.cjs',"'use strict';\n");
   const modBytes=Buffer.from('synthetic-pc-audit-win-x64-node-bytes');
   const modSha=sha256Hex(modBytes);

@@ -7,7 +7,40 @@ const assert=(value,message)=>{if(!value)throw Error(message);};
 const MOTIF_CORE_REQUIRED=Object.freeze(['index.mjs','constants.mjs','gate.mjs','persona.mjs','ledger.mjs','compiler.mjs','explore.mjs','mcp-handler.mjs','sync.mjs','eval-phase0.mjs','catalyst.mjs','edu-adapter.mjs','voice-vessel.mjs']);
 const digest=data=>crypto.createHash('sha256').update(data).digest('hex');
 function inventory(root,relative='') { return fs.readdirSync(path.join(root,relative),{withFileTypes:true}).sort((a,b)=>a.name.localeCompare(b.name,'en')).flatMap(entry=>{const name=path.posix.join(relative,entry.name),file=path.join(root,name);assert(!entry.isSymbolicLink(),'Source links are forbidden');return entry.isDirectory()?inventory(root,name):[{path:name,bytes:fs.statSync(file).size,sha256:digest(fs.readFileSync(file))}];}); }
+// Electron on Windows can replace a real Start Menu link even on isSupported().
+// Keep this check outside the selectively updated release source. A change to
+// the small path/ownership module needs review together with its regression tests.
+function verifyNotificationOwner(read,files) {
+  const fail=reason=>{throw Error('Windows notification owner: '+reason);};
+  function source(name){
+    const item=files.find(row=>row.path===name);
+    if(!item)fail('missing '+name);
+    const bytes=read(name);
+    if(digest(bytes)!==item.sha256)fail('unexpected bytes in '+name);
+    return bytes.toString('utf8').replaceAll('\r\n','\n').trim();
+  }
+  const main=source('src/main.cjs'),owner=source('src/program-root.cjs');
+  if(digest(owner)!=='9a02c9c0573a6539b798b75da864760cb39654269347d5946e599e70b85ef6fb')fail('unreviewed program-root.cjs');
+  if(!/^const \{[^}\n]*\bNotification:NativeNotification\b[^}\n]*\}=require\('electron'\);$/m.test(main) ||
+     !/^const \{resolveProgramRoot,ownsNativeNotifications\}=require\('\.\/program-root\.cjs'\);$/m.test(main) ||
+     (main.match(/\bNativeNotification\b/g)||[]).length!==2 ||
+     /\{[^{}]*\bNotification\b[^{}]*\}\s*=/.test(main.replace('Notification:NativeNotification','')) ||
+     /(?:\.\s*Notification\b|\[\s*['"]Notification['"]\s*\])/.test(main))fail('unguarded Electron import');
+  const guard=[
+    'const nativeNotifications=ownsNativeNotifications({',
+    "  platform:process.platform,packaged,smoke:smoke||process.argv.includes('--synk-smoke'),",
+    "  executable:process.execPath,executableName:current.executableName,env:process.env,getHome:()=>app.getPath('home')",
+    '});',
+    'const Notification=nativeNotifications?NativeNotification:Object.freeze({isSupported:()=>false});'
+  ].join('\n');
+  if(!main.includes('\n'+guard+'\n'))fail('unguarded support probe');
+  if(!/^  const worldNotification=\(contents,permission,url,isMainFrame\)=>nativeNotifications&&!!window&&/m.test(main) ||
+     !/^  ownSession\.setPermissionRequestHandler\(.+=>callback\(worldNotification\(/m.test(main) ||
+     !/^  ownSession\.setPermissionCheckHandler\(.+=>worldNotification\(/m.test(main))fail('unguarded WORLD permission');
+  return true;
+}
 function audit(root,files) {
+  verifyNotificationOwner(name=>fs.readFileSync(path.join(root,name)),files);
   const patterns=[/-----BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY-----/,/gh[pousr]_[A-Za-z0-9_]{20,}/,/sb_secret_[A-Za-z0-9_-]+/,/C:\\Users\\[^\\\s"']+/i];
   for(const item of files){assert(!/(?:\.env$|\.log$|\.pem$|\.pfx$|\.p12$|\.key$|\.sqlite|\.db$|auth\.json$|cookies|vault\.json|credentials)/i.test(item.path),'Private source filename: '+item.path);if(/\.(?:cjs|mjs|js|json|html|txt)$/.test(item.path)){const contents=fs.readFileSync(path.join(root,item.path),'utf8');assert(!patterns.some(pattern=>pattern.test(contents)),'Private source content: '+item.path);}}
 }
@@ -37,4 +70,4 @@ function freeze({source,output,definition}) {
   return {ok:true,releaseId:contract.releaseId,buildId:contract.buildId,sourceHash:contract.sourceHash,sourceFiles:files.length,sourceBytes:files.reduce((sum,file)=>sum+file.bytes,0)};
 }
 if(require.main===module){try{const args=Object.fromEntries(process.argv.slice(2).map(arg=>{const match=/^--(source|out|definition)=(.+)$/.exec(arg);assert(match,'Unsupported argument');return [match[1],path.resolve(match[2])];}));assert(args.source&&args.out&&args.definition,'Use --source=desktop --out=release --definition=definition.json');console.log(JSON.stringify(freeze({source:args.source,output:args.out,definition:JSON.parse(fs.readFileSync(args.definition))})));}catch(error){console.error(error.message);process.exitCode=1;}}
-module.exports={freeze,inventory,audit,digest,MOTIF_CORE_REQUIRED};
+module.exports={freeze,inventory,audit,digest,verifyNotificationOwner,MOTIF_CORE_REQUIRED};

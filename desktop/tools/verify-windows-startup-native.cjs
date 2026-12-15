@@ -9,10 +9,21 @@ const archive=path.join(build,'dist/win-unpacked/resources/app.asar');
 const executable=path.join(build,'dist/win-unpacked/SYNKPlatformPreview.exe');
 const release=JSON.parse(fs.readFileSync(path.join(build,'build-report.json'),'utf8'));
 if(!/^[a-f0-9]{64}$/.test(args['source-hash']||''))throw Error('Explicit reviewed --source-hash required');
-const expected=JSON.parse(fs.readFileSync(path.resolve(args.definition||path.join(__dirname,'release-definition.draft.json')),'utf8'));
+const expected=JSON.parse(fs.readFileSync(path.resolve(args.definition||path.join(__dirname,'..','release-input.json')),'utf8'));
 if(!release.ok||release.version!==expected.version||release.buildId!==expected.buildId||release.releaseId!==expected.releaseId||release.artifact.platform!=='win32'||release.sourceHash!==args['source-hash'])throw Error('Expected completed integrated Windows release identity and source hash');
 const sha=file=>crypto.createHash('sha256').update(fs.readFileSync(file)).digest('hex');
 const before=sha(archive);if(before!==release.artifact.asarSHA256)throw Error('Archive differs from completed build');
+// Reject a stale or mixed package before the first Windows notification probe.
+if(expected.sourceHash!==release.sourceHash)throw Error('Frozen source hash differs from completed build');
+const notificationOwnerVerified=require('./freeze-platform-release.cjs').verifyNotificationOwner(
+  name=>require('@electron/asar').extractFile(archive,name),expected.sourceFiles
+);
+const shortcut=path.join(process.env.APPDATA,'Microsoft/Windows/Start Menu/Programs/SYNK Platform Preview.lnk');
+function shortcutState(){
+  try {const stat=fs.statSync(shortcut,{bigint:true});return stat.mtimeNs+':'+sha(shortcut);}
+  catch(error){if(error.code==='ENOENT')return null;throw error;}
+}
+const shortcutBefore=shortcutState();
 if(fs.existsSync(out))throw Error('QA output must be new');
 for(const leaf of ['profile/Roaming','profile/Local','profile/Temp','programs'])fs.mkdirSync(path.join(out,leaf),{recursive:true});
 const input={out,archive,version:release.version,buildId:release.buildId,appData:path.join(out,'profile/Roaming'),programs:path.join(out,'programs'),prefix:'SYNK_STARTUP_QA '};
@@ -213,7 +224,7 @@ child.stdout.on('data',data=>{stdout+=data;if(stdout.includes('SYNK_STARTUP_QA_Q
 child.stderr.on('data',data=>{stderr+=data;const match=stderr.match(/Debugger listening on (ws:\/\/127\.0\.0\.1:\d+\/[^\s]+)/);if(match&&!connected){connected=true;connect(match[1]);}});
 child.on('error',e=>{error=e.message;});
 child.on('close',code=>{clearTimeout(hardDeadline);clearTimeout(watchdog);ws?.close();let result;try{const line=stdout.split(/\r?\n/).find(line=>line.startsWith(input.prefix));result=JSON.parse(line.slice(input.prefix.length));}catch{}
-  const unchanged=sha(archive)===before;
-  const report={checkedAt:new Date().toISOString(),ok:code===0&&result?.ok===true&&normalQuit&&!error&&unchanged,code,error,normalQuit,asarSha256:before,packageBytesUnchanged:unchanged,buildSourceHash:release.sourceHash,result,...(!result?.ok?{stderr:stderr.slice(-5000),stdout:stdout.slice(-2000)}:{})};
+  const unchanged=sha(archive)===before,shortcutUnchanged=shortcutState()===shortcutBefore;
+  const report={checkedAt:new Date().toISOString(),ok:code===0&&result?.ok===true&&normalQuit&&!error&&unchanged&&notificationOwnerVerified&&shortcutUnchanged,notificationOwnerVerified,shortcutUnchanged,code,error,normalQuit,asarSha256:before,packageBytesUnchanged:unchanged,buildSourceHash:release.sourceHash,result,...(!result?.ok?{stderr:stderr.slice(-5000),stdout:stdout.slice(-2000)}:{})};
   fs.writeFileSync(path.join(out,'report.json'),JSON.stringify(report,null,2)+'\n');console.log(JSON.stringify({ok:report.ok,passed:result?.checks.filter(check=>check.ok).length,checks:result?.checks.length,normalQuit,error:error||result?.errors,report:path.join(out,'report.json')}));if(!report.ok)process.exitCode=1;
 });

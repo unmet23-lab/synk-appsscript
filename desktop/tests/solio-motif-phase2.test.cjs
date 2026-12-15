@@ -987,6 +987,7 @@ test('CA15 · GA17: 동봉 motif-node 심볼릭 링크 · 변조 해시 거부, 
     const definition = { schemaVersion: 1, product: 'platform', channel: 'preview', version: '0.4.4', releaseId: 'platform-preview-0.4.4', buildId: '20261014.1', manifestUrl: 'https://synk.im/desktop/releases/preview.json' };
     const f = desktopFixture(t);
     const output = path.join(f.dir, 'frozen');
+    for(const name of ['main.cjs','program-root.cjs'])fs.copyFileSync(path.join(__dirname,'..','src',name),path.join(f.root,'src',name));
     const report = freeze({ source: f.root, output, definition });
     assert.equal(report.ok, true);
     assert.equal(fs.readFileSync(path.join(output, 'source', 'src', 'motif-core', 'compiler.mjs'), 'utf8'), 'export const synthetic = 1;\n');
