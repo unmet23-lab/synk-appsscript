@@ -1,7 +1,7 @@
 // 검정 구 지도의 효과음(2026-11-20 유호님). 소리를 낼 수 없는 환경에서도 화면이 멈추지 않고, 악보가 약속한 모양인지 본다.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createOrbSound, followSoundPreference, mapScore, unmapScore } from '../renderer/orb-sound.mjs';
+import { createOrbSound, followSoundPreference, mapScore, openingScore, unmapScore } from '../renderer/orb-sound.mjs';
 
 /* 부른 것을 적기만 하는 가짜 AudioContext */
 function fakeAudio() {
@@ -173,4 +173,87 @@ test('the sound follows the switch in the settings room: silent while the settin
   const throwing = followSoundPreference({ get: () => { throw new Error('x'); }, onChange: () => { throw new Error('y'); } });
   assert.equal(throwing.on(), true);
   throwing.dispose();
+});
+
+// 오프닝 셔터의 소리(2026-12-15 J 아키텍처 셔터). 공기 · 클릭 · 착지 화음이 약속한 모양이고, 지도 소리와 같은 가드를 따른다
+test('the opening score is a short air, one crown click and a warm A4 E5 B5 landing; quick keeps only the click', () => {
+  const full = openingScore('full');
+  assert.deepEqual(full.air, { dur: 0.44, gain: 0.022 });
+  assert.deepEqual(full.tick, { at: 0, gain: 0.06, freq: 1900, body: 460 });
+  assert.deepEqual(full.land.map(n => n.freq), [440, 659.25, 987.77]);
+  assert.ok(full.land.every((n, i, a) => n.gain > 0 && n.gain <= 0.02 && (i === 0 || n.at > a[i - 1].at)), 'soft and slightly rolled');
+  assert.deepEqual(openingScore(), full, 'full is the default');
+  const quick = openingScore('quick');
+  assert.equal(quick.air, null);
+  assert.equal(quick.land, null);
+  assert.ok(quick.tick.gain < full.tick.gain);
+});
+
+test('openingAir, openingTick and openingLand play through the one audio context on the scene bus', () => {
+  const { win, log } = fakeAudio();
+  const sound = createOrbSound({ win });
+  assert.equal(sound.openingAir(0.44), true);
+  assert.deepEqual(log.starts.map(s => s.kind).sort(), ['noise', 'osc'], 'a low resonance and a silk band of air');
+  log.starts.length = 0;
+  assert.equal(sound.openingTick(), true);
+  assert.deepEqual(log.starts.map(s => s.kind).sort(), ['noise', 'osc'], 'a 460Hz body and a 1900Hz edge');
+  log.starts.length = 0;
+  assert.equal(sound.openingLand(), true);
+  assert.equal(log.starts.filter(s => s.kind === 'osc').length, 6, 'three notes with an overtone each');
+  assert.equal(log.made, 1);
+  const before = log.hushed;
+  sound.hush();
+  assert.equal(log.hushed, before + 1, 'hush silences what is left of the opening');
+  assert.equal(sound.openingTick(Number.NaN), true, 'a bad gain falls back to the score');
+  assert.equal(sound.openingTick('bogus'), true, 'an unknown kind plays the full click');
+  sound.dispose();
+  assert.equal(sound.openingAir(), false);
+  assert.equal(sound.openingTick(), false);
+  assert.equal(sound.openingLand(), false);
+});
+
+test('the opening sounds stay silent when sound is off, the window has no focus, or the context is suspended', () => {
+  for (const enabled of [() => false, () => { throw new Error('x'); }]) {
+    const a = fakeAudio();
+    const s = createOrbSound({ win: a.win, enabled });
+    assert.equal(s.openingAir(), false);
+    assert.equal(s.openingTick(), false);
+    assert.equal(s.openingLand(), false);
+    assert.equal(a.log.made, 0, 'no audio context is made while silent');
+  }
+  const b = fakeAudio();
+  let focused = true;
+  const s = createOrbSound({ win: b.win, enabled: () => focused });
+  assert.equal(s.openingTick(), true);
+  focused = false;
+  b.log.starts.length = 0;
+  assert.equal(s.openingLand(), false, 'not while the app window is behind another');
+  assert.equal(b.log.starts.length, 0);
+  focused = true;
+  b.log.state = 'suspended';
+  assert.equal(s.openingAir(), false);
+  assert.equal(s.openingTick(), false);
+  assert.equal(s.openingLand(), false);
+  assert.equal(b.log.starts.length, 0, 'nothing is scheduled on a suspended context');
+  assert.ok(b.log.resumed >= 1);
+  assert.equal(createOrbSound({ win: {} }).openingLand(), false, 'no AudioContext, no throw');
+});
+
+// 다시 켤 때와 공간을 옮길 때(quick)의 클릭은 악보의 작은 크기(0.05)를 쓴다(카본 A2)
+test('openingTick takes the kind: quick clicks at 0.05, full at 0.06, and a number is a gain up to 0.08', () => {
+  const peaks = arg => {
+    const ramps = [];
+    const param = gain => ({ value: 0, setValueAtTime() {}, setTargetAtTime() {}, exponentialRampToValueAtTime(v) { if (gain) ramps.push(v); } });
+    const node = () => ({ type: '', buffer: null, gain: param(true), frequency: param(false), Q: param(false), connect() {}, start() {}, stop() {} });
+    class Ctx { constructor() { this.currentTime = 1; this.sampleRate = 48000; this.destination = {}; this.state = 'running'; } createGain() { return node(); } createOscillator() { return node(); } createBiquadFilter() { return node(); } createBufferSource() { return node(); } createBuffer(c, n) { return { getChannelData: () => new Float32Array(n) }; } }
+    assert.equal(createOrbSound({ win: { AudioContext: Ctx } }).openingTick(arg), true);
+    return Math.max(...ramps);
+  };
+  assert.equal(openingScore('quick').tick.gain, 0.05);
+  assert.equal(openingScore('full').tick.gain, 0.06);
+  assert.equal(peaks('quick'), 0.05);
+  assert.equal(peaks('full'), 0.06);
+  assert.equal(peaks(), 0.06, 'full by default');
+  assert.equal(peaks(0.03), 0.03);
+  assert.equal(peaks(1), 0.08, 'a number is capped');
 });

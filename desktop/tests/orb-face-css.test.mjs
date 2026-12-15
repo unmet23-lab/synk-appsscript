@@ -204,3 +204,33 @@ test('줄 끝 「지우기」와 칸의 초점(Fable F2 · F3 · F4)', () => {
   const at = css.lastIndexOf('@media (max-width:640px){');
   assert.match(css.slice(at, css.indexOf('\n}', at)), /\.rows > \.more\{width:100%\}/, 'the 640px rule the view mirrors');
 });
+
+// 오프닝 셔터(2026-12-15 J 아키텍처 셔터). 창 전체를 덮어 그려도 누름은 아래로 지나가고, 움직임을 줄인 설정에서는 앱 층이 다가오지 않는다
+test('the opening shutter canvas covers the whole window and lets every press through', () => {
+  const rule = /#portal-entry \.orb-sig\{([^}]*)\}/.exec(css)?.[1] || '';
+  assert.match(rule, /position:absolute/);
+  assert.match(rule, /inset:0/);
+  assert.match(rule, /z-index:12/);
+  assert.match(rule, /pointer-events:none/);
+  assert.doesNotMatch(rule, /translate\(-50%/, 'no longer a small centred mark');
+});
+
+// 앱 층 전체를 줄이면 .here-orb가 가운데로 당겨져 WebGL 구가 SOLIO 글자와 겹쳐 그려졌다(12-15 Electron 캡처)
+test('only the body settles from .965 while the shutter opens: the top-left orb and the fan stay put, and reduced motion turns it off', () => {
+  assert.match(css, /@keyframes orb-shutter-settle\{from\{scale:\.965\}to\{scale:1\}\}/);
+  assert.doesNotMatch(css, /orb-shutter-settle\{[^}]*transform/, 'the separate scale property keeps .room translateY');
+  const anim = [...css.matchAll(/([^{}]+)\{([^{}]*animation:orb-shutter-settle[^{}]*)\}/g)];
+  assert.equal(anim.length, 1);
+  assert.equal(anim[0][1].trim(), '#portal-entry .orb-stage[data-shutter="open"] [data-layer="app"] > :not(.here):not(.fan)');
+  assert.match(anim[0][2], /transform-origin/);
+  assert.doesNotMatch(anim[0][2], /(?:^|;)\s*transform\s*:|filter|blur/);
+  const bare = [...css.replace(/\/\*[\s\S]*?\*\//g, '').matchAll(/([^{}]+)\{[^{}]*\}/g)].map(m => m[1].trim()).filter(s => /data-shutter="open"\] \[data-layer="app"\]$/.test(s));
+  assert.deepEqual(bare, [], 'nothing scales the whole app layer, so .here-orb is not pulled inward');
+  const sel = '#portal-entry .orb-stage[data-shutter="open"] [data-layer="app"] > :not(.here):not(.fan){animation:none;scale:1}';
+  assert.ok(css.includes('@media (prefers-reduced-motion:reduce){' + sel + '}'), 'reduced motion in the system setting');
+  assert.ok(css.includes('html[data-motion="reduced"] ' + sel), 'reduced motion in the app setting');
+});
+
+test('the shutter work keeps the top-left orb without an outside ring (12-14)', () => {
+  assert.equal(css.split('#portal-entry .here-orb:focus,#portal-entry .here-orb:focus-visible{outline:none}').length, 2);
+});

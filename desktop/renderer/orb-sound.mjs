@@ -20,6 +20,18 @@ export function doneScore() {
   return [{ at: 0.02, freq: 1108.73, gain: 0.016, ring: 0.45 }, { at: 0.11, freq: 1318.51, gain: 0.018, ring: 0.7 }];
 }
 
+/* 오프닝 셔터의 악보(셈만 한다, 2026-12-15 J 아키텍처 셔터 + I 공간 포털).
+   air는 수평선이 그어지는 동안의 저역 공명과 실크 같은 공기음, tick은 락업이 자리 잡을 때의 시계 크라운 같은 짧은 클릭,
+   land는 셔터가 열릴 때의 따뜻한 9도 화음(A4 · E5 · B5)이다. 다시 켤 때와 공간을 옮길 때(quick)는 클릭 하나만 낸다 */
+export function openingScore(kind = 'full') {
+  if (kind === 'quick') return { air: null, tick: { at: 0, gain: 0.05, freq: 1900, body: 460 }, land: null };
+  return {
+    air: { dur: 0.44, gain: 0.022 },
+    tick: { at: 0, gain: 0.06, freq: 1900, body: 460 },
+    land: [{ at: 0, freq: 440, gain: 0.020, ring: 1.05 }, { at: 0.014, freq: 659.25, gain: 0.015, ring: 1.05 }, { at: 0.028, freq: 987.77, gain: 0.009, ring: 0.95 }],
+  };
+}
+
 /* 설정 방 「화면」 줄의 효과음 켜고 끄기(데스크톱 설정 uiSound)를 따라간다. desk는 { get, onChange }다.
    읽는 동안에는 끈 것으로 보고, 읽지 못했거나 다리가 없으면 켠 것으로 본다. 바뀜 알림을 받은 뒤에 늦게 온 읽기 답은 쓰지 않는다 */
 export function followSoundPreference(desk) {
@@ -74,6 +86,18 @@ export function createOrbSound({ win = globalThis, enabled = () => true } = {}) 
     src.connect(bp); bp.connect(v); v.connect(to); src.start(at);
     tone(c, to, freq * 0.09, delay, 0.001, 0.03, gain * 0.45, freq * 0.05);
   }
+  /* 오프닝의 소리는 지도와 같은 묶음(bus)에 싣는다. 지도가 켜지거나 접히면(hush) 남은 여운도 함께 거둔다 */
+  function sceneBus(c) { if (!bus) { const to = c.createGain(); to.connect(out); bus = to; } return bus; }
+  /* 짧은 바람 조각 하나를 좁은 대역으로 거른다. 길이 len초, 대역 freq(f2를 주면 그 대역으로 미끄러진다), 크기 gain, 오름 attack */
+  function breath(c, to, delay, len, freq, gain, { f2 = 0, q = 1.4, attack = 0.001 } = {}) {
+    const at = c.currentTime + delay, n = Math.max(1, Math.floor(c.sampleRate * len)), buf = c.createBuffer(1, n, c.sampleRate), d = buf.getChannelData(0);
+    for (let i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / n, attack > 0.01 ? 0.6 : 3);
+    const src = c.createBufferSource(), bp = c.createBiquadFilter(), v = c.createGain();
+    src.buffer = buf; bp.type = 'bandpass'; bp.Q.value = q;
+    bp.frequency.setValueAtTime(freq, at); if (f2) bp.frequency.exponentialRampToValueAtTime(f2, at + len);
+    v.gain.setValueAtTime(0.0001, at); v.gain.exponentialRampToValueAtTime(gain, at + attack); v.gain.exponentialRampToValueAtTime(0.0001, at + len);
+    src.connect(bp); bp.connect(v); v.connect(to); src.start(at); src.stop?.(at + len + 0.02);
+  }
   /* 방금 만든 맥락은 곧 깨어날 수 있다. 0.4초 안에 깨어나면 그 소리 하나만 뒤늦게 낸다(앱을 켠 뒤의 첫 소리가 빠지지 않게, Fable 최종 검수 F4).
      전부터 있던 맥락이 멈춰 있으면 내지 않고 쌓지도 않는다(카본 검수 A1).
      기다리는 사이에 지도가 접히거나 다시 켜졌으면(turn이 달라졌으면), 또는 그사이 소리를 내면 안 되게 됐으면 내지 않는다.
@@ -104,6 +128,36 @@ export function createOrbSound({ win = globalThis, enabled = () => true } = {}) 
     key() { return play(c => tock(c, out, 0, 0.055, 2100)); },
     /* 「한 번에 처리」에서 한 일을 끝냈을 때: 지도의 맑은 음 가운데 둘(도# · 미)을 짧게 올린다 */
     done() { return play(c => { for (const n of doneScore()) { tone(c, out, n.freq, n.at, 0.005, n.ring, n.gain); tone(c, out, n.freq * 2, n.at, 0.004, 0.25, n.gain / 4); } }); },
+    /* 오프닝 셔터: 수평선이 그어지는 동안의 공기(저역 공명 130→210Hz + 실크 밴드 900→2800Hz). 앞 장면의 남은 소리는 먼저 거둔다 */
+    openingAir(dur = 0.44) {
+      hush();
+      const len = Number.isFinite(dur) && dur > 0 ? Math.min(dur, 2) : 0.44, a = openingScore('full').air;
+      return play(c => {
+        const to = sceneBus(c);
+        tone(c, to, 130, 0, len * 0.45, len * 0.55, 0.007, 210);
+        breath(c, to, 0, len, 900, a.gain, { f2: 2800, q: 0.9, attack: len * 0.6 });
+      });
+    },
+    /* 락업이 자리 잡을 때: 460Hz 몸통 12ms + 1900Hz 엣지 9ms의 아주 짧은 촉각 클릭.
+       kindOrGain은 'full' · 'quick'(악보의 크기를 쓴다, 카본 A2)이나 크기 숫자다 */
+    openingTick(kindOrGain = 'full') {
+      const kind = kindOrGain === 'quick' ? 'quick' : 'full', t = openingScore(kind).tick;
+      const g = typeof kindOrGain === 'number' && Number.isFinite(kindOrGain) && kindOrGain > 0 ? Math.min(kindOrGain, 0.08) : t.gain;
+      return play(c => {
+        const to = sceneBus(c);
+        tone(c, to, t.body, t.at, 0.001, 0.012, g * 0.7, t.body * 0.82);
+        breath(c, to, t.at, 0.009, t.freq, g, { q: 2.2 });
+      });
+    },
+    /* 셔터가 열릴 때: A4 · E5 · B5의 따뜻한 9도 화음(6ms 어택, 긴 여운) */
+    openingLand() {
+      return play(c => {
+        const to = sceneBus(c);
+        for (const n of openingScore('full').land) { tone(c, to, n.freq, n.at, 0.006, n.ring, n.gain); tone(c, to, n.freq * 2, n.at, 0.005, n.ring * 0.4, n.gain / 5); }
+      });
+    },
+    /* 오프닝이 중간에 끊길 때(공간 옮김 · 창 숨김) 남은 오프닝 · 지도 소리를 바로 거둔다 */
+    hush() { hush(); },
     dispose() { dead = true; bus = null; try { void ac?.close?.()?.catch?.(() => {}); } catch { /* 무시 */ } ac = null; out = null; },
   };
 }

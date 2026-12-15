@@ -53,6 +53,8 @@ export const PORTAL_STATE_EVENT = 'synk:portal-state';
 export const QA_GUEST_EVENT = 'synk:qa-guest-entry';
 
 const EASE = { io: easeIO, ioq: easeIOQ, out: easeOut };
+/* 오프닝 셔터 아래쪽에 내려오는 공간 이름(2026-12-15 J 아키텍처 셔터) */
+const SPACE_SIG_LABEL = Object.freeze({ solio: 'SOLIO', workspace: 'WORKSPACE', pulse: 'PULSE' });
 const NON_HOST_TAGS = new Set(['SCRIPT', 'STYLE', 'TEMPLATE', 'LINK', 'META', 'NOSCRIPT']);
 const FOCUSABLE = 'button:not([disabled]),input:not([disabled]),textarea:not([disabled]),select:not([disabled]),a[href],[tabindex]:not([tabindex="-1"])';
 /* 연결한 구독이 없을 때 「구독 연결하기」 아래에 서는 예시 계정판(11-24 짜임 쌍 맹검에서 지금 판 · 빈 계정판을 모두 이김, 유호님 「둘 다 옮겨」,
@@ -966,7 +968,47 @@ export function createOrbFaceView(root, { options = {}, look = {}, onAction = ()
   /* 지도의 효과음(2026-11-20 유호님). look.sound가 false이거나 설정 방 「화면」 줄에서 끄면 내지 않는다 */
   const soundPref = followSoundPreference(options.rooms?.desktop);
   const sound = createOrbSound({ win, enabled: () => look.sound !== false && soundPref.on() && doc?.hasFocus?.() !== false });   // 앱 창이 뒤에 있을 때는 내지 않는다(Fable 최종 검수 F3)
-  const sig = createOrbSignature($('.orb-sig'), { getReducedMotion: reduced, getWidth: () => stageEl.getBoundingClientRect().width || win.innerWidth || 1440 });
+  const sig = createOrbSignature($('.orb-sig'), { getReducedMotion: reduced, getWidth: () => stageEl.getBoundingClientRect().width || win.innerWidth || 1440, getHeight: () => stageEl.getBoundingClientRect().height || win.innerHeight || 900 });
+  /* 오프닝 셔터가 남기는 것들(2026-12-15). 셔터를 여는 동안의 data-shutter, 안전 타이머, 착지 뒤 눈길 · 미소 타이머, 오프닝 소리.
+     다른 움직임(intro · move · dive · settle)이 시작되거나, 창이 숨거나, 얼굴을 거둘 때 clearArriveFx가 한꺼번에 거둔다 */
+  let arriveTimers = [], gazeTimers = [], arriveGaze = false, gazeSmile = false, arriveSound = false;
+  const arriveLater = (ms, fn, list = arriveTimers) => { const t = setTimeout(() => { const i = list.indexOf(t); if (i >= 0) list.splice(i, 1); fn(); }, ms); list.push(t); return t; };
+  /* 눈길 유도만 거둔다. 사용자가 손을 움직이면 바로 부른다. 미소가 남아 있었으면 미소만 따로 남긴다 */
+  function cancelGaze() {
+    for (const t of gazeTimers) clearTimeout(t);
+    gazeTimers = [];
+    const smileLeft = arriveGaze && gazeSmile, gen = motionGen;
+    arriveGaze = false; gazeSmile = false;
+    if (smileLeft) arriveLater(240, () => { if (!disposed && gen === motionGen) void stage.setMood?.('smile', 900); });
+  }
+  function clearArriveFx() {
+    for (const t of arriveTimers) clearTimeout(t);
+    for (const t of gazeTimers) clearTimeout(t);
+    arriveTimers = []; gazeTimers = []; arriveGaze = false; gazeSmile = false;
+    if (arriveSound) { arriveSound = false; try { sound.hush?.(); } catch { /* 무시 */ } }
+    if (stageEl.dataset.shutter !== undefined) delete stageEl.dataset.shutter;
+  }
+  /* 셔터가 머리줄을 지나 구가 드러날 즈음, 두 눈이 화면의 주 행동 단추를 0.45초 바라보고 한 번 깜빡인 뒤 정면으로 돌아온다 */
+  function gazeAtMain(smile, live) {
+    arriveGaze = true; gazeSmile = !!smile;
+    arriveLater(320, () => {
+      if (!live() || !arriveGaze) return;
+      const pick = sel => { const b = root.querySelector?.(sel), r = b?.getBoundingClientRect?.(); return r && r.width > 0 ? r : null; };
+      const r = pick('.td-go') || pick('.todo-main'), s = stageEl.getBoundingClientRect();
+      if (!r || !s.width || !s.height) { cancelGaze(); return; }
+      stage.setPointer((r.left + r.width / 2 - s.left) / s.width, (r.top + r.height / 2 - s.top) / s.height);
+      arriveLater(450, () => {
+        if (!live() || !arriveGaze) return;
+        void stage.eyesWake?.();
+        const h = homePoint(), b = stageEl.getBoundingClientRect();
+        if (b.width && b.height) stage.setPointer(h.x / b.width, h.y / b.height);
+        const wantSmile = gazeSmile;
+        arriveGaze = false; gazeSmile = false;
+        // 깜빡임(감고 뜨기 약 0.62초)이 끝난 뒤에 웃는다. 깜빡이는 중에 표정을 바꾸면 깜빡임이 끊긴다
+        if (wantSmile) arriveLater(640, () => { if (live()) void stage.setMood?.('smile', 900); });
+      }, gazeTimers);
+    }, gazeTimers);
+  }
 
   /* ── 옛 런처 가리기(지금 얼굴의 lockHostElements와 같다) ── */
   function hostElements() {
@@ -3671,6 +3713,7 @@ export function createOrbFaceView(root, { options = {}, look = {}, onAction = ()
     const gen = ++motionGen;
     introHurried = false;
     sig.stop();
+    clearArriveFx();
     stage.setSpin(0);
     stage.snap('void');
     stage.eyesOff?.();
@@ -3699,6 +3742,7 @@ export function createOrbFaceView(root, { options = {}, look = {}, onAction = ()
     if (disposed) return;
     motionGen++;
     sig.stop();
+    clearArriveFx();
     const from = stage.pose;
     if (pose === 'sw') {
       if (from !== 'sw') sound.map(false);
@@ -3722,6 +3766,7 @@ export function createOrbFaceView(root, { options = {}, look = {}, onAction = ()
     if (disposed) return;
     const gen = ++motionGen;
     sig.stop();
+    clearArriveFx();
     stage.setFace(null);
     stage.setAutoFace(false);
     stage.setDive(space);
@@ -3731,20 +3776,51 @@ export function createOrbFaceView(root, { options = {}, look = {}, onAction = ()
     if (disposed || gen !== motionGen) return;
     stage.setSpace(space);
   }
-  /* 점 로고가 맞춰지고 물러나며 왼쪽 위의 작은 구가 된다. 작은 구가 자리를 잡기 시작하는 순간에 돌아온다 */
+  /* 오프닝 셔터(2026-12-15 J 아키텍처 셔터 + I 공간 포털). 칠흑 바탕에 수평선 · 락업 · 공간 이름이 드러난 뒤,
+     셔터가 화면을 덮은 채로 구를 왼쪽 위 제자리에 세워 두고 위아래 셔터를 연다. 앱 층은 .965에서 1로 살짝 다가오며 착지한다.
+     점 로고를 끈 판이나 창이 숨은 때는 예전처럼 작은 구가 크게 떴다가 제자리로 줄어든다 */
   async function arrive(space, sigKind, { smile = false } = {}) {
     if (disposed) return;
-    const gen = motionGen;
-    if (sigKind && !doc?.hidden) await sig.play(sigKind);
-    if (disposed || gen !== motionGen) return;
+    clearArriveFx();
+    // 연달아 불려도 앞 arrive가 뒤늦게 fade를 부르지 않도록 세대를 올리고 앞 셔터를 바로 거둔다(카본 A1)
+    const gen = ++motionGen;
+    sig.stop();
+    const live = () => !disposed && gen === motionGen;
+    const shutter = !!sigKind && !doc?.hidden;
+    if (shutter) {
+      if (sigKind === 'full' && !reduced()) { arriveSound = true; sound.openingAir(0.44); }
+      await sig.play(sigKind, { spaceLabel: SPACE_SIG_LABEL[space] || 'SOLIO', onTick: () => { if (live() && !reduced()) { arriveSound = true; sound.openingTick(sigKind); } } });
+    }
+    if (!live()) return;
+    // 기다리는 사이에 창이 숨어 셔터가 거둬졌으면(sig.stop) 셔터 없는 길로 간다
+    const covered = shutter && !doc?.hidden && sig.active;
     stage.setHot(null);
     stage.snap('home');
+    if (covered) {
+      stage.setLit(1);
+      stage.setRadius(HOME_R);
+      stage.eyesCalm?.({ instant: true });
+      const still = reduced();
+      if (!still) stageEl.dataset.shutter = 'open';
+      // 라이트인지는 셔터가 열리는 순간에 다시 본다
+      const isLight = () => stageEl.hasAttribute('data-lobby') && stageEl.dataset.lobbyTheme !== 'dark';
+      sig.fade({
+        light: isLight,
+        onOpen: () => { if (live() && !reduced() && sigKind === 'full') { arriveSound = true; sound.openingLand(); } },
+        onDone: () => { if (!live()) return; if (stageEl.dataset.shutter !== undefined) delete stageEl.dataset.shutter; stage.refreshHome?.(); },
+      });
+      // 셔터가 끝을 알리지 못하는 어떤 경우에도 data-shutter가 남지 않고, 구는 .here-orb 한가운데를 다시 잰다
+      arriveLater(700, () => { if (disposed) return; if (stageEl.dataset.shutter !== undefined) delete stageEl.dataset.shutter; stage.refreshHome?.(); });
+      if (sigKind === 'full' && !still && space === 'solio') gazeAtMain(smile, live);
+      else if (smile) arriveLater(still ? 160 : 560, () => { if (live()) void stage.setMood?.('smile', 1100); });
+      return;
+    }
     stage.setLit(0);
     stage.setRadius(5);
     stage.eyesCalm?.();
     sig.fade();
     // 처음 들어온 때는 작은 구가 자리를 잡은 뒤 잠깐 웃는다(시안 enter). 점 로고를 끈 판에서도 같다
-    void Promise.resolve(stage.tween('home', 700, easeOut)).then(() => { if (smile && !disposed && gen === motionGen) void stage.setMood?.('smile', 1100); });
+    void Promise.resolve(stage.tween('home', 700, easeOut)).then(() => { if (smile && live()) void stage.setMood?.('smile', 1100); });
   }
 
   /* ── 누름 · 자판 · 붙여 넣기 ── */
@@ -3865,6 +3941,8 @@ export function createOrbFaceView(root, { options = {}, look = {}, onAction = ()
   }
   function dropPointer() { if (ptrRaf) { try { win.cancelAnimationFrame?.(ptrRaf); } catch { /* 무시 */ } ptrRaf = 0; } ptrWant = null; }
   const onPointerMove = event => {
+    // 착지 눈길 중에 손이 움직이면 눈길을 바로 거두고 손을 따라간다
+    if (arriveGaze) cancelGaze();
     const r = rectOf('stage', stageEl);
     if (!r.width || !r.height) return;
     if (!reduced()) stagePointer((event.clientX - r.left) / r.width, (event.clientY - r.top) / r.height);
@@ -3877,6 +3955,15 @@ export function createOrbFaceView(root, { options = {}, look = {}, onAction = ()
     }
   };
   /* 무대를 떠나 끌기 띠(뿌리 안) 위로 간 것이면 손의 자리를 가운데로 되돌리지 않는다(뿌리가 계속 듣는다) */
+  /* 솔리오 오늘 화면의 주 단추에 손이 닿으면 구가 그 단추를 바라본다(펼침 · 방 · 대화상자가 열려 있지 않고 착지 눈길 중이 아닐 때) */
+  const onMainEnter = event => {
+    const b = event.target;
+    if (disposed || arriveGaze || !b?.classList?.contains?.('td-go') || reduced()) return;
+    if (scene?.layer !== 'app' || fanShown() || lastAside || doc?.querySelector?.('.sops-backdrop')) return;
+    const r = b.getBoundingClientRect(), s = rectOf('stage', stageEl);
+    if (!r.width || !s.width || !s.height) return;
+    stage.setPointer((r.left + r.width / 2 - s.left) / s.width, (r.top + r.height / 2 - s.top) / s.height);
+  };
   const onPointerLeave = event => {
     if (event?.relatedTarget && root.contains(event.relatedTarget)) { app.rail.classList.remove('near'); clearTimeout(progTimer); return; }
     dropPointer(); stage.setPointer(0.5, 0.5); app.rail.classList.remove('near'); clearTimeout(progTimer);
@@ -4040,7 +4127,8 @@ export function createOrbFaceView(root, { options = {}, look = {}, onAction = ()
     else heading.focus?.({ preventScroll: true });
   };
   const onVisibility = () => {
-    if (doc.hidden) { stage.pause(); onAction('hidden'); return; }
+    // 오프닝 도중에 창이 숨으면 셔터 · 소리 · 눈길을 바로 거둔다. 기다리던 arrive는 셔터 없는 길로 구를 세운다
+    if (doc.hidden) { sig.stop(); clearArriveFx(); stage.pause(); onAction('hidden'); return; }
     stage.resume();
     onAction('visible');
   };
@@ -4059,6 +4147,7 @@ export function createOrbFaceView(root, { options = {}, look = {}, onAction = ()
   root.addEventListener(QA_GUEST_EVENT, onQaGuest);
   stageEl.addEventListener('pointermove', onPointerMove, { passive: true });
   stageEl.addEventListener('pointerleave', onPointerLeave);
+  root.addEventListener('pointerenter', onMainEnter, true);
   sw.names.addEventListener('pointerover', onNameHover);
   sw.names.addEventListener('pointerout', onNameHover);
   sw.names.addEventListener('focusin', onNameHover);
@@ -4138,7 +4227,7 @@ export function createOrbFaceView(root, { options = {}, look = {}, onAction = ()
     dive,
     arrive,
     /* 움직임 없이 공간만 바꾼다. 「돌아가서 저장」으로 PULSE에 데려갈 때 쓴다(3단계 설계 검토 R12) */
-    settle(space) { if (disposed) return; motionGen += 1; sig.stop(); stage.setHot(null); stage.setSpace(space); },
+    settle(space) { if (disposed) return; motionGen += 1; sig.stop(); clearArriveFx(); stage.setHot(null); stage.setSpace(space); },
     getInviteValue: () => ask.input?.value ?? '',
     setInviteValue(value) { if (ask.input && ask.input.value !== value) ask.input.value = value; },
     isHidden: () => doc?.hidden === true,
@@ -4231,6 +4320,7 @@ export function createOrbFaceView(root, { options = {}, look = {}, onAction = ()
       root.removeEventListener(QA_GUEST_EVENT, onQaGuest);
       stageEl.removeEventListener('pointermove', onPointerMove);
       stageEl.removeEventListener('pointerleave', onPointerLeave);
+      root.removeEventListener('pointerenter', onMainEnter, true);
       doc.removeEventListener('keydown', onAnyKey, true);
       doc.removeEventListener('pointerdown', onAnyPointer, true);
       doc.removeEventListener('pointerdown', onPressStart, true);
@@ -4250,6 +4340,7 @@ export function createOrbFaceView(root, { options = {}, look = {}, onAction = ()
       win.removeEventListener?.('resize', onWinResize);
       dropPointer();
       sig.stop();
+      clearArriveFx();
       stage.dispose();
       sound.dispose(); soundPref.dispose();
       setHostLocked(false);

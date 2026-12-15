@@ -40,8 +40,14 @@
 @media (prefers-reduced-motion:reduce){#portal-entry .orb-stage::after{transition:none}}
 /* WebGL도 2D 캔버스도 없을 때: 그리기가 넘긴 자리 · 크기 · 빛으로 정적 구를 그린다. 들어와서 배정된 공간이 열리기를 기다리는 동안에도 남는다(11-16 토큰 세션 전달) */
 #portal-entry .orb-canvas[data-orb-mode="static"]{background:radial-gradient(circle var(--orb-sr,0px) at var(--orb-sx,50%) var(--orb-sy,50%),#030303 calc(100% - 1.5px),var(--orb-ring,rgba(243,241,236,.3)) calc(100% - .5px),transparent 100%),#000}
-/* 점으로 된 synk 표가 뜨는 자리. 구 안으로 들어온 순간에만 그린다 */
-#portal-entry .orb-sig{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);display:block;pointer-events:none}
+/* 오프닝 셔터(2026-12-15 J 아키텍처 셔터). 창 전체를 덮어 그리지만 누름과 창 조작은 그대로 아래로 지나간다. 끝나면 캔버스는 비어 있다 */
+#portal-entry .orb-sig{position:absolute;inset:0;width:100%;height:100%;z-index:12;display:block;pointer-events:none}
+/* 셔터가 열리는 동안 본문이 .965에서 1로 살짝 다가오며 착지한다(I 공간 포털). 왼쪽 위 구 자리(.here)와 펼침(.fan)은 움직이지 않는다.
+   앱 층 전체를 줄이면 .here-orb가 가운데로 당겨져 WebGL 구가 SOLIO 글자와 겹쳐 그려졌다(12-15 Electron 캡처). .room의 translateY를 덮지 않도록 개별 scale 속성을 쓴다. 움직임을 줄인 설정에서는 하지 않는다 */
+@keyframes orb-shutter-settle{from{scale:.965}to{scale:1}}
+#portal-entry .orb-stage[data-shutter="open"] [data-layer="app"] > :not(.here):not(.fan){transform-origin:50% 48%;animation:orb-shutter-settle .52s cubic-bezier(.2,.8,.2,1) both}
+@media (prefers-reduced-motion:reduce){#portal-entry .orb-stage[data-shutter="open"] [data-layer="app"] > :not(.here):not(.fan){animation:none;scale:1}}
+html[data-motion="reduced"] #portal-entry .orb-stage[data-shutter="open"] [data-layer="app"] > :not(.here):not(.fan){animation:none;scale:1}
 
 /* 구만 있는 첫 화면에서는 어디를 눌러도 넘어간다. 맨 위 40px는 창을 옮기는 자리라 비워 둔다 */
 #portal-entry .orb-wake{position:absolute;left:0;right:0;top:var(--portal-chrome-h,40px);bottom:0;display:none;background:none;border:0;padding:0;cursor:pointer}
