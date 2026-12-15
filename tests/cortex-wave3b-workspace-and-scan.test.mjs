@@ -352,7 +352,7 @@ test('untracked entry points can make tracked helpers runtime dependencies acros
   }
 });
 
-test('parallel runtime layers follow ignored cycles and rebuild reachability after a root changes', native, t => {
+function checkRuntimeLayers(t, scan) {
   const { dir: repoRoot, put } = fixture(t);
   const git = (...args) => execFileSync('git', args, { cwd: repoRoot, windowsHide: true });
   git('init', '-q');
@@ -366,18 +366,18 @@ test('parallel runtime layers follow ignored cycles and rebuild reachability aft
   }
   git('add', 'experiences', '.gitignore', 'tools/private.js');
   assert.equal(git('ls-files', '--others', '--exclude-standard').length, 0);
-  const active = parity({ repoRoot }, 'runtime_internal_tool_reference');
+  const active = scan({ repoRoot }, 'runtime_internal_tool_reference');
   assert.equal(active.scannedSourceFiles, 264);
   assert.deepEqual(active.violations.map(v => v.file).sort(), ['experiences/app/qa/0.js', 'experiences/app/qa/131.js']);
   for (let i = 0; i < 132; i++) put(`experiences/app/src/${i}.js`, 'export {};');
-  assert.equal(parity({ repoRoot }).scannedSourceFiles, 132);
+  assert.equal(scan({ repoRoot }).scannedSourceFiles, 132);
   put('experiences/app/src/new.js', 'require("../qa/65.js");');
-  const added = parity({ repoRoot }, 'runtime_internal_tool_reference');
+  const added = scan({ repoRoot }, 'runtime_internal_tool_reference');
   assert.equal(added.scannedSourceFiles, 265);
   assert.equal(added.violations.length, 2);
-});
+}
 
-test('runtime and development errors are retained once in order with and without an extra Git root', native, t => {
+function checkRuntimeErrors(t, scan) {
   const { dir: repoRoot, put } = fixture(t);
   const git = (...args) => execFileSync('git', args, { cwd: repoRoot, windowsHide: true });
   git('init', '-q');
@@ -392,11 +392,35 @@ test('runtime and development errors are retained once in order with and without
   git('add', 'experiences', '.gitignore', 'shared');
   for (const add of [false, true]) {
     if (add) put('experiences/app/src/new.js', 'require("../ignored/000.html");');
-    const r = parity({ repoRoot }, 'parse_failed');
+    const r = scan({ repoRoot }, 'parse_failed');
     const errors = r.violations.filter(v => v.rule === 'parse_failed').map(v => v.file);
     assert.deepEqual(errors, ['000', '065', '130'].map(s => `experiences/app/ignored/${s}.html`).concat('shared/broken.html'));
   }
+}
+
+// GitHub runners without a pinned binary still exercise both source graphs.
+// Keep Rust parity as separate named cases for the installed Windows runner.
+test('JavaScript checks cycles, new Git roots and the order of parse errors', t => {
+  const previous = process.env.SYNK_CORTEX_NATIVE;
+  try {
+    process.env.SYNK_CORTEX_NATIVE = 'off';
+    const scan = (options, rule) => {
+      const result = checkSolioIsolation(options);
+      assert.equal(result.meta.engine, 'js');
+      assert.equal(result.exitCode, rule ? 2 : 0);
+      if (rule) assert.ok(result.violations.some(v => v.rule === rule));
+      return result;
+    };
+    checkRuntimeLayers(t, scan);
+    checkRuntimeErrors(t, scan);
+  } finally {
+    if (previous === undefined) delete process.env.SYNK_CORTEX_NATIVE;
+    else process.env.SYNK_CORTEX_NATIVE = previous;
+  }
 });
+
+test('parallel runtime layers follow ignored cycles and rebuild reachability after a root changes', native, t => checkRuntimeLayers(t, parity));
+test('runtime and development errors are retained once in order with and without an extra Git root', native, t => checkRuntimeErrors(t, parity));
 
 test('an untracked desktop manifest forces an ignored entry exactly once', native, t => {
   const { dir: repoRoot, put } = fixture(t);
