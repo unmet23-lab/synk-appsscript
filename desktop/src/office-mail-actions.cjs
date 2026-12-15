@@ -80,33 +80,64 @@ function decide(row,at){
   const time=/(?<![가-힣])(?:오늘|금일).{0,28}(?:까지|마감)|by (?:today|end of day)|due today/i.test(all);
   const datePattern=/\b(?:Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|Jun(?:e)?|Jul(?:y)?|Aug(?:ust)?|Sep(?:tember)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?)\s+\d{1,2},?\s+20\d{2}\b|(?<!\d)20\d{2}[-./]\d{1,2}[-./]\d{1,2}(?!\d)|(?<!\d)(?:20\d{2}\s*년\s*)?\d{1,2}월\s*\d{1,2}일/gi;
   // 제목의 행사일이나 지난 회의 날짜보다 '까지', 'before' 등과 직접 연결된 날짜를 고른다.
-  const dates=[...all.matchAll(datePattern)];
-  const markedDates=dates.filter(m=>
-    /^\s*(?:(?:\([월화수목금토일](?:요일)?\)|[월화수목금토일]요일)\s*)?(?:까지|마감|기한)/.test(all.slice(m.index+m[0].length,m.index+m[0].length+24))||
-    !/^\s*(?:부터|에서|[~–—-])/.test(all.slice(m.index+m[0].length,m.index+m[0].length+12))&&
-    /(?:\b(?:by|before|deadline|due)|마감(?:일)?|기한)\s*[:：]?\s*$/i.test(all.slice(Math.max(0,m.index-24),m.index)));
+  const timing=content.replace(/[^\S\n]+/g,' ');
+  const dates=[...timing.matchAll(datePattern)];
+  // 적용 일정과 실제 조치 기한이 한 안내에 섞일 수 있다. 날짜 바로 앞뒤의 동사만 본다.
+  const around=m=>[timing.slice(Math.max(0,m.index-96),m.index),timing.slice(m.index+m[0].length,m.index+m[0].length+108)];
+  const availability=m=>{
+    const [left,right]=around(m);
+    // 날짜 한쪽에 '요청'이 있고 다른 쪽에 새 일정이 이어지면 요청이 우선이다.
+    if(/(?:마감(?:일)?|기한|deadline|검토|회신|action (?:advised|required)|please (?:review|reply|submit|start))\s*(?:(?:on or )?(?:by|before))?\s*[:：]?\s*$/i.test(left))return false;
+    // 날짜 앞 서술에서만 자동 줄바꿈을 일반 공백으로 읽는다. 요청문과 다음 줄의 일정은 합치지 않는다.
+    const schedule=left.replace(/\s+/g,' ').trimEnd().replace(/ (?:on or )?(?:before|by)$/i,'').replace(/[:：]$/,'').trimEnd();
+    // 'your availability'처럼 상대의 가능한 일시를 묻는 말은 제공 일정이 아니다.
+    if(/\b(?:general|service) availability$/i.test(schedule))return true;
+    if(/\b(?:will (?:be (?:available|enabled|launched)|roll out|start|launch)|becomes? available)$/i.test(schedule))return true;
+    if(/\b(?:services?|controls?|settings?|updates?|features?|rollouts?|migrations?|changes?) (?:(?:is|are) available|rolls? out|starts?|launch(?:es)?)$/i.test(schedule))return true;
+    // 범용 명사 '서비스 제공 계약서'는 일정 라벨이 아니다. 다른 줄의 명사와도 연결하지 않는다.
+    const tail=right.replace(/^[ \t]*(?:(?:\([월화수목금토일](?:요일)?\)|[월화수목금토일]요일)[ \t]*)?(?:까지[ \t]*)?[:：;,–—-]?[ \t]*/,'');
+    return /^(?:(?:admin |new )?(?:controls?|features?|settings?|services?) +(?:(?:will be|becomes?|is|are) +)?(?:available|enabled|launched)\b|(?:rollout|migration|service) (?:starts?|begins?)\b)/i.test(tail)||
+      /^(?:관리자[ \t]*)?(?:기능|서비스)[ \t]*(?:제공|시작)(?:됩니다|합니다|예정)?[ \t]*(?=$|[.!?。\n])/u.test(tail);
+  };
+  const markedDates=dates.filter(m=>!availability(m)).filter(m=>
+    /^\s*(?:(?:\([월화수목금토일](?:요일)?\)|[월화수목금토일]요일)\s*)?(?:까지|마감|기한)/.test(timing.slice(m.index+m[0].length,m.index+m[0].length+24))||
+    !/^\s*(?:부터|에서|[~–—-])/.test(timing.slice(m.index+m[0].length,m.index+m[0].length+12))&&
+    /(?:\b(?:by|before|deadline|due)|마감(?:일)?|기한)\s*[:：]?\s*$/i.test(timing.slice(Math.max(0,m.index-24),m.index)));
   const marked=markedDates[0];
-  const due=/(?:까지|마감|기한|deadline|before|on or before|due by|action advised)/i.test(all);
+  const due=/(?:까지|마감|기한|deadline|before|on or before|due by|action advised)/i.test(timing);
   // 상대 날짜는 보고 시점이 아닌 수신일 기준이다. 임의의 본문 대신 날짜·시각 꼴만 표시한다.
-  const dueTimes=[...all.matchAll(/((?<![가-힣])(?:오늘|금일|당일|내일|모레)|\d{1,2}월\s*\d{1,2}일|20\d{2}[-./]\d{1,2}[-./]\d{1,2})(?:\s*(?:\([월화수목금토일](?:요일)?\)|[월화수목금토일]요일))?\s*((?:오전|오후)?\s*(?:[01]?\d|2[0-3])(?:시(?:\s*[0-5]?\d분| 반)?|:[0-5]\d))\s*(?:까지|마감|기한)/g)];
+  const dueTimes=[...timing.matchAll(/((?<![가-힣])(?:오늘|금일|당일|내일|모레)|\d{1,2}월\s*\d{1,2}일|20\d{2}[-./]\d{1,2}[-./]\d{1,2})(?:\s*(?:\([월화수목금토일](?:요일)?\)|[월화수목금토일]요일))?\s*((?:오전|오후)?\s*(?:[01]?\d|2[0-3])(?:시(?:\s*[0-5]?\d분| 반)?|:[0-5]\d))\s*(?:까지|마감|기한)/g)];
   const dueTime=dueTimes[0];
   const stamp=new Date(row.date);
   const relative=dueTime?.[1]||'';
   const when=relative&&!/\d/.test(relative)?(stamp.getMonth()+1)+'월 '+stamp.getDate()+'일 수신 기준 '+relative:relative;
   // 분리된 상담 시간과 제출일을 합치지 않는다. 연결 근거가 없으면 메일의 날짜만 표시한다.
-  const clockOnly=/((?:오전|오후)?\s*(?:[01]?\d|2[0-3])(?:시(?:\s*[0-5]?\d분| 반)?|:[0-5]\d))\s*(?:까지|마감|기한)/.exec(all);
-  const date=marked||(!dueTime&&!clockOnly&&due?dates[0]:null);
+  const clockOnly=/((?:오전|오후)?\s*(?:[01]?\d|2[0-3])(?:시(?:\s*[0-5]?\d분| 반)?|:[0-5]\d))\s*(?:까지|마감|기한)/.exec(timing);
+  const date=marked||(!dueTime&&!clockOnly&&due?dates.find(m=>!availability(m)):null);
   const dateFirst=date&&(!dueTime||date.index<dueTime.index);
   const deadline=dateFirst?'메일에 적힌 날짜 '+date[0]:dueTime?when+' '+dueTime[2].trim():clockOnly?clockOnly[1].trim():
-    due&&/(?<![가-힣])(?:오늘|금일)|due today|by today/i.test(all)?'수신 당일':'';
+    due&&/(?<![가-힣])(?:오늘|금일)|due today|by today/i.test(timing)?'수신 당일':'';
   // 날짜 소개 문구는 그대로 두되 알림은 마감과 직접 연결되는 달력 날짜만 사용한다.
-  const candidates=markedDates.map(m=>m[0]);
+  // before는 그 날이 시작되기 전까지다. on or before와 by는 그 날도 포함한다.
+  function dayFor(value,exclusive,right){
+    const afterDay=right.replace(/^\s*(?:\([월화수목금토일](?:요일)?\)|[월화수목금토일]요일)\s*/,'');
+    if(!exclusive||/^\s*(?:,\s*)?(?:(?:at|by|오전|오후)\s*)?(?:\d{1,2}(?:[:.]\d\d|\s*(?:[ap]\.?m|시))|noon|midnight)/i.test(afterDay))return value;
+    const day=calendar(value,row.date);
+    return day?new Date(Date.parse(day)-86400000).toISOString().slice(0,10):'';
+  }
+  const candidates=markedDates.map(m=>{
+    const [left,right]=around(m);
+    return dayFor(m[0],/\bbefore\s*[:：]?\s*$/i.test(left)&&!/\bon or before\s*[:：]?\s*$/i.test(left),right);
+  });
   for(const match of dueTimes){
-    const koreanYear=/(20\d\d)\s*년\s*$/.exec(all.slice(Math.max(0,match.index-20),match.index));
+    if(availability(match))continue;
+    const koreanYear=/(20\d\d)\s*년\s*$/.exec(timing.slice(Math.max(0,match.index-20),match.index));
     candidates.push(koreanYear?koreanYear[0]+match[1]:match[1]);
   }
-  for(const m of all.matchAll(/(?<![가-힣])(오늘|금일|내일|모레)\s*(?:까지|마감|기한)|\b(?:due(?: by)?|by|before)\s+(today|tomorrow)\b/gi))candidates.push(m[1]||m[2]);
-  if(!candidates.length&&admin&&/action advised/i.test(all)&&dates.length===1)candidates.push(dates[0][0]);
+  for(const m of timing.matchAll(/(?<![가-힣])(오늘|금일|내일|모레)\s*(?:까지|마감|기한)|\b(due(?: by)?|by|on or before|before)\s+(today|tomorrow)\b/gi)){
+    candidates.push(dayFor(m[1]||m[3],/^before$/i.test(m[2]),around(m)[1]));
+  }
+  if(!candidates.length&&admin&&/action advised/i.test(timing)&&dates.length===1&&!availability(dates[0]))candidates.push(dates[0][0]);
   const unique=new Set(candidates.map(d=>calendar(d,row.date)));
   const dueDay=unique.size===1?[...unique][0]:'';
   const result=(status,summary,reason,extra=[])=>{
@@ -136,6 +167,93 @@ function decide(row,at){
   return result(noMail?'참고':'확인','받은 메일의 내용을 확인하세요.',noMail?'이메일 회신은 필요하지 않습니다.':'답장이나 별도 작업이 필요한지 명확하지 않습니다.');
 }
 
+// 문장 본문을 보관하거나 지시로 실행하지 않는다. 확인된 대화의 주제와 빠진 조건만 문안에 반영한다.
+const proposal=/협업|제휴|협찬|공동\s*(?:기획|제작)|\b(?:collaborat(?:e|ion)|partnership|sponsorship|joint project)\b/i;
+const estimate=/견적|단가|납품가|\b(?:quotes?|quotation|estimate|pricing|price quote)\b/i;
+const marketing=/구독\s*취소|수신\s*거부|뉴스레터|^\s*\(광고\)|\b(?:unsubscribe|opt out|reply stop|newsletter|backlinks?)\b/i;
+const automated=m=>m.autoReply||/(?:^|[<\s])(?:do.?not.?reply|no.?reply|mailer-daemon|notifications?)@/i.test(m.from||'');
+const partner=(row)=>String((row.folder==='sent'?row.to:row.from)||'').replace(/[\u0000-\u001f\u202a-\u202e\u2066-\u2069]/gu,' ').trim().slice(0,190);
+function template(row,kind,topic,thread){
+  const body=authored(row.original);
+  const korean=/[가-힣]/.test(body||row.subject);
+  const language=(ko,en)=>korean?ko:en;
+  if(kind==='후속 연락')return language(
+    '안녕하세요. 앞서 말씀드린 '+(topic==='견적 문의'?'견적':'제안')+' 건을 검토하셨는지 궁금합니다. 추가로 필요한 자료나 조정이 필요한 부분이 있으면 알려주세요. 감사합니다.',
+    'Hello, I wanted to follow up on the '+(topic==='견적 문의'?'quote':'proposal')+' we discussed. Have you had a chance to review it? Please let me know if you need more details or any changes.');
+  const inbound=thread.filter(m=>m.folder==='inbox'&&!automated(m)&&m.original&&Date.parse(m.date)<=Date.parse(row.date));
+  const history=inbound.map(m=>authored(m.original)).join('\n');
+  const intro=inbound.length>1?language('추가로 알려주신 내용까지 확인했습니다.','Thank you for the additional details.'):language('문의해 주셔서 감사합니다.','Thank you for getting in touch.');
+  let next;
+  if(topic==='견적 문의'){
+    const qty=/\d[\d,.]*\s*(?:개|장|명|부|대|세트|매|건|pcs?|units?|pieces?)|수량|quantity/i.test(history);
+    const date=/납기|마감|일정|까지|[0-9]월|20\d\d[-./]|delivery|deadline|by\s+\w+/i.test(history);
+    next=!qty&&!date?language('견적 검토를 위해 희망 수량과 일정을 알려주실 수 있을까요?','Could you share your target quantity and timeline for the quote?')
+      :!date?language('견적을 검토하겠습니다. 희망 일정이 있으시면 알려주세요.','Do you have a preferred timeline for this quote?')
+      :language('말씀하신 조건으로 비용과 일정이 가능한지 확인한 뒤 안내드리겠습니다.','I will check the pricing and feasibility against the requirements you shared and get back to you.');
+  }else if(topic==='협업 제안'){
+    next=language('협업 제안을 검토해 보겠습니다. 말씀하신 내용 외에 역할이나 일정에 관해 참고할 점이 있다면 함께 알려주세요.','I will review the collaboration proposal. Please share any additional constraints on roles or timing.');
+  }else if(/납기|일정|예약|가능한\s*시간|schedule|availability|delivery/i.test(body)){
+    next=language('요청하신 일정이 가능한지 확인해서 답변드리겠습니다.','I will check availability for your requested timing and get back to you.');
+  }else if(/자료|파일|문서|document|file/i.test(body)){
+    next=language('요청하신 자료와 공유 가능한 범위를 확인해 회신드리겠습니다.','I will check which of the requested materials we can share and get back to you.');
+  }else next=language('말씀하신 내용을 확인한 뒤 다시 답변드리겠습니다.','I will look into your request and get back to you.');
+  return language('안녕하세요.\n','Hello,\n')+intro+'\n'+next;
+}
+function assistance(row,thread,kind){
+  if(automated(row)||row.uncertainHtml||!row.original)return {};
+  const text=(row.subject||'')+'\n'+authored(row.original);
+  const chase=kind==='후속 연락';
+  const receivedOffer=!chase&&(
+    dispatch(authored(row.original))||
+    /(?:견적(?:서)?|단가표)\s*(?:송부|첨부|전달|제출|발송|안내)(?:드립니다|합니다)?\s*[.!]?$|(?:quotation|quote|price list)\s+(?:attached|enclosed)\s*$/i.test(row.subject||'')
+  );
+  // 협업은 상대의 제안서를 받은 경우에도 검토 대상이다. 공급사의 견적은 판매 기회로 만들지 않는다.
+  const sales=marketing.test(text)?'':proposal.test(text)?'협업 제안':estimate.test(text)&&!receivedOffer?'견적 문의':'';
+  const client=partner(row);
+  const suggestion=kind===reply||chase||kind===optional&&sales?template(row,kind,sales,thread):'';
+  return {...(suggestion?{suggestion}:{}),...(sales||chase?{sales,client}:{}),...(chase?{chase:true}:{})};
+}
+
+// 방향은 발신 메시지의 실제 전달 구절로 정한다. '도면을 첨부하니 견적 부탁'은 견적 발송이 아니다.
+function* documents(text){
+  for(const match of text.matchAll(/견적(?:서)?|단가(?:표)?|제안서|\b(?:quotation|quote|proposal|estimate|price list)\b/gi)){
+    const before=text.slice(Math.max(0,match.index-100),match.index).split(/[;.!?。,，\n]/u).pop().trimEnd();
+    const after=text.slice(match.index+match[0].length,match.index+match[0].length+96);
+    // 요청 양식은 견적서와 별개의 문서다. 같은 문장의 다음 문서까지 버리지는 않는다.
+    if(/^\s*(?:을|를|의)?\s*(?:요청|문의|의뢰|신청|부탁|자료|양식|관련|requests?\b|inquir(?:y|ies)\b|form\b)/i.test(after))continue;
+    yield {name:match[0],before,after};
+  }
+}
+function koreanDelivery(before,after){
+  if(/(?:첨부된|첨부한|동봉한|보내드린|전달드린|송부드린|첨부해\s*드린|첨부\s*파일의)$/.test(before))return true;
+  const action=after.replace(/^(?:을|를|도|는)?\s*(?:(?:다시|함께|아래에|파일로)\s*)?/,'');
+  // 전달 사실이 있는 문형만 사용한다. 요청, 질문과 향후 계획만 있으면 보류한다.
+  if(/^(?:첨부|송부|전달|발송|공유)\s*(?:$|[.!\n])/.test(action))return true;
+  const verb=action.replace(/^(?:첨부|송부|전달|발송|공유)\s*(?:하여|해서|해)\s*(?=보내|보냅|드)/,'');
+  return /^(?:(?:첨부|송부|전달|발송|공유)\s*(?:합니다|하였(?:습니다|으니)|했(?:습니다|어요|으니)|하오니|하니|해요|함)|(?:(?:첨부|송부|전달|발송|공유|보내)\s*)?(?:드립니다|드렸(?:습니다|어요|으니)|드리니|드리오니)|보냅니다|보내(?:요|었습니다|놨습니다))(?=$|[\s.,!。，])/u.test(verb);
+}
+function dispatch(text){
+  for(const {name,before,after} of documents(text)){
+    if(/[가-힣]/.test(name)){
+      if(koreanDelivery(before,after))return true;
+      continue;
+    }
+    // Only a verb next to the document can establish delivery. 'Attached a drawing, please provide a quote' is a request.
+    const prior=before.replace(/(?:\b(?:the|a|an|your|my|our|this|updated|final|revised|requested|new|latest|detailed)\s*)+$/i,'').trimEnd();
+    if(/\b(?:could|can|would|will) you\b|\b(?:please|kindly) (?:send|provide|attach|share|submit|forward)\b|\b(?:request for|thank you for|thanks for|received)\b/i.test(before))continue;
+    if(/\b(?:attached (?:is|are)|here (?:is|are)|here['’]s|enclosed (?:is|are)|attached|enclosed|attaching|sending|sharing|sent|please find)$/i.test(prior)
+      ||/\b(?:please (?:find|see|review) (?:the )?|(?:i|we) (?:have )?)attached(?: (?:the|our|your|revised|requested|updated))*$/i.test(before)
+      ||/^\s*(?:(?:is|was|has been)\s+)?(?:attached|enclosed|for your review)\b/i.test(after))return true;
+  }
+  return false;
+}
+function outboundTopic(m,text){
+  if(!text||marketing.test(text))return false;
+  if(dispatch(text))return true;
+  // 제목에서만 견적이 확인되는 경우에도 어떤 자료인지 명시되지 않은 첨부는 보류한다.
+  return [...documents(m.subject||'')].some(d=>/^(?:견적서|제안서|proposal|quotation)$/i.test(d.name))
+    && /^(?:첨부드립니다|송부드립니다|please find (?:it )?attached)[.!]?\s*$/i.test(text.trim());
+}
 const has=(it,s)=>it.status===s||it.tags.includes(s);
 function assessed(thread,at,{evidence,authoredText,awaitsResponse,categoryOf,incomplete}){
   const failed=thread.some(m=>typeof m.original!=='string'||m.missingContext||!m.thread);
@@ -205,10 +323,39 @@ function assessed(thread,at,{evidence,authoredText,awaitsResponse,categoryOf,inc
   }
   // 한 대화에 요청이 여러 개면 각각 실제로 받은 원문에 연결한다.
   const tasks=[];
+  const uncertain=failed||tied||incomplete;
+  const closed=[];
+  let help={};
   for(const i of incoming){
-    if(has(i,direct))tasks.push({row:i.row,kind:direct,due:i.dueDay||'',label:i.deadline});
-    if(has(i,reply)&&open.includes(i))tasks.push({row:i.row,kind:reply,due:i.dueDay||'',label:i.deadline,pending:failed||tied||incomplete});
+    const src=i.row, fresh=open.includes(i);
+    const add=(kind,extra)=>{
+      const hint=fresh&&!uncertain?assistance(src,thread,kind):{};
+      if(src===row)help={...help,...hint};
+      tasks.push({row:src,kind,due:i.dueDay||'',label:i.deadline,urgent:has(i,urgent),...extra,...hint});
+    };
+    if(has(i,direct))add(direct);
+    if(has(i,reply)&&fresh)add(reply,{pending:uncertain});
+    if(fresh&&!uncertain&&(has(i,optional)||has(i,'확인'))&&!has(i,reply)&&!has(i,direct)){
+      const hint=assistance(src,thread,optional);
+      if(hint.sales){if(src===row)help=hint;tasks.push({row:src,kind:'영업 검토',due:'',...hint});}
+    }
+    // 회신 확인은 영업용 추천만 철회한다. 직접 해야 하는 일은 사용자가 완료한다.
+    if(!fresh&&!uncertain)closed.push({row:src,kind:reply},{row:src,kind:'영업 검토'});
   }
-  return {row,tasks,info:{status,tags,summary,reason,deadline,category:categoryOf(row.subject+' '+(row.original||''))}};
+  for(const s of out){
+    if(s.confidence!=='body'||!outboundTopic(s.m,s.text))continue;
+    if(s!==last || incoming.some(i=>!automated(i.row)&&laterThan(i.row,s.m))){
+      if(!uncertain)closed.push({row:s.m,kind:'후속 연락'});
+      continue;
+    }
+    if(uncertain||out.some(o=>o!==s&&o.confidence!=='signature'&&Date.parse(o.m.date)>=Date.parse(s.m.date)))continue;
+    if(at-Date.parse(s.m.date)<3*86400000)continue;
+    const hint=assistance(s.m,thread,'후속 연락');
+    if(!hint.chase)continue;
+    if(!hint.sales)hint.sales='협업 제안';
+    if(row===s.m)help=hint;
+    tasks.push({row:s.m,kind:'후속 연락',due:'',...hint});
+  }
+  return {row,tasks,closed,info:{status,tags,summary,reason,deadline,category:categoryOf(row.subject+' '+(row.original||'')),...help}};
 }
 module.exports={assessed};

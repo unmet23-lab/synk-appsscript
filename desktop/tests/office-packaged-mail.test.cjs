@@ -22,7 +22,7 @@ async function setup(t){
         fetch:async(url,opts)=>{
           assert.equal(opts.method,'GET');
           const sent={id:'ab11',threadId:'aa11',labelIds:['SENT'],internalDate:String(time(7,30))};
-          const inbox={id:'ab22',threadId:'aa11',labelIds:['INBOX'],internalDate:String(time(7))};
+          const inbox={id:'ab22',threadId:'aa11',labelIds:['INBOX'],internalDate:String(state.arrived||time(7))};
           if(url.pathname.endsWith('threads/aa11'))return Response.json({id:'aa11',messages:[inbox,sent]});
           const self=url.pathname.endsWith('messages/ab11');
           const body=self?'Studio | Founder & CEO | sender@example.test':state.incoming||'Please reply.';
@@ -30,12 +30,12 @@ async function setup(t){
           return Response.json({...self?sent:inbox,payload});
         },
         search:async({brief,plan})=>{
-          assert.ok(brief);state.reads++;await state.wait;
+          assert.ok(brief);if(plan.since)state.pollReads=(state.pollReads||0)+1;else state.reads++;await state.wait;
           if(state.failure)throw Error('offline');
           if(state.none)return {items:[]};
           const sent=plan.folder==='sent';
           return {items:[{id:sent?'send':'receive',sourceId:sent?'ab11':'ab22',thread:'aa11',subject:state.title||'Product details',
-            date:new Date(time(7,sent?30:0)).toISOString(),from:sent?'sender@example.test':'buyer@example.test',
+            date:new Date(!sent&&state.arrived||time(7,sent?30:0)).toISOString(),from:sent?'sender@example.test':'buyer@example.test',
             snippet:sent?'Test Studio | Founder & CEO | sender@example.test':'Please reply.'}],more:false};
         }})});
   }
@@ -156,4 +156,28 @@ test('정기 조회 실패 중에도 3일 전, 하루 전, 당일에만 미완�
   assert.deepEqual(state.alerts,[{today:0,tomorrow:0,three:1},{today:0,tomorrow:1,three:0},{today:1,tomorrow:0,three:0}]);
   assert.deepEqual(await app().features.mailCounts(a,'room01'),{open:1,overdue:1,due:0});
   assert.match((await read()).brief.report.followups[0].deadline,/기한 지남/);
+});
+test('긴급 수신은 원문으로 대조하고 기존 보고와 완료 이력을 지키며 재실행과 시험 메일을 건너뛴다',async t=>{
+  const {a,state,app,read,action,tick,start}=await setup(t);
+  assert.ok((await app().mail.connect(a,'gmail')).ok);
+  await action('mail-brief-schedule',{on:true});
+  state.incoming='포털에서 서류를 제출해 주세요.';
+  await tick(8,5);await tick(9);
+  const task=(await read()).brief.report.followups[0];
+  assert.equal(task.kind,'직접 처리');
+  assert.ok((await action('mail-brief-done',{id:task.id})).ok);
+  const original=(await read()).brief.report;
+  assert.equal(original.followups[0].done,true);
+  state.arrived=time(9,1);state.incoming='긴급. 포털에서 서류를 제출해 주세요.';
+  await tick(9,4);assert.equal(state.alerts,undefined);
+  state.incoming='Urgent: could you send a quote?';
+  state.failure=true;await tick(9,8);assert.equal(state.alerts,undefined);
+  state.failure=false;await tick(9,9);assert.deepEqual(state.alerts,[{urgent:1}]);
+  assert.ok(state.pollReads>0);assert.deepEqual((await read()).brief.report,original);
+  start();await tick(9,10);await tick(9,16);
+  assert.equal(state.alerts.length,1);
+  state.title='[SOLIO TEST Ab991] request';state.arrived=time(10,1);
+  await tick(10,3);assert.equal(state.alerts.length,1);
+  await action('mail-brief-schedule',{on:false});const n=state.pollReads;
+  await tick(11);assert.equal(state.pollReads,n);
 });

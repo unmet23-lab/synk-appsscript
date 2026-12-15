@@ -210,3 +210,62 @@ test('미리보기만 본 결과와 본문을 읽은 뒤 업무가 없는 결과
   assert.doesNotMatch(render(),/본문 0건 중 0건/);
   assert.match(render(),/정리할 메일이 없습니다/);
 });
+test('영업과 후속 연락은 미완료 고객 건만 골라 안전한 로컬 초안을 보여준다',async t=>{
+  const {room,brief,calls}=await panel(t);
+  const {document}=createMiniWindow(),host=document.createElement('div');
+  const kit=createFeatureKit(host,()=>{},document);
+  const render=async arg=>{
+    await room.handle({act:'ar-brief-filter',arg});
+    const scene=room.scene(null,{deptName:'운영부'});
+    host.replaceChildren(...mailBriefParts(kit,scene));
+    return scene;
+  };
+  const sample={status:'치프 할 일',kind:'답장 필요',done:false,canOpen:true,sales:'견적 문의',client:'라온',suggestion:'안녕하세요.\n문의 감사합니다.'};
+  brief.report={received:2,sent:1,items:[{id:'test',status:'시험 메일',suggestion:'숨김'}],originals:{read:3,total:3},followups:[
+    {...sample,id:'a',client:'하늘',subject:'발신건',chase:true,kind:'후속 연락'},
+    {...sample,id:'b',client:'가을',subject:'인쇄 견적'},
+    {...sample,id:'c',client:'여름',subject:'이미 완료',status:'완료한 일',done:true}
+  ]};
+  await room.reload();
+  assert.equal((await render('영업 비서')).briefId,'b');
+  assert.match(host.textContent,/인쇄 견적/);assert.match(host.textContent,/답장 초안/);assert.doesNotMatch(host.textContent,/이미 완료/);
+  assert.equal((await render('후속 연락')).briefId,'a');
+  assert.match(host.textContent,/후속 연락 초안/);assert.doesNotMatch(host.textContent,/인쇄 견적/);
+  await room.handle({act:'ar-brief-draft',arg:'a'});assert.deepEqual(calls,[]);
+  brief.report.followups.push({...sample,id:'d',party:'가을',client:'미확인',subject:'두 번째 견적'});
+  await room.reload();
+  await render('영업 비서');
+  assert.match(host.textContent,/가을2건/);
+  assert.doesNotMatch(host.textContent,/미확인1건/);
+  for(const filter of ['완료한 일','시험 메일']){
+    await render(filter);assert.doesNotMatch(host.textContent,/답장 초안|후속 연락 초안/);
+  }
+});
+test('영업 첫 화면에서 고객명이 확인된 문의를 미확인 거래처보다 먼저 연다',async t=>{
+  const {room,brief}=await panel(t);
+  const sample={status:'치프 할 일',kind:'답장 필요',done:false,sales:'견적 문의'};
+  brief.report={received:2,sent:0,items:[],originals:{read:2,total:2},followups:[
+    {...sample,id:'unknown',client:'',party:'거래처 미확인',subject:'미확인 견적'},
+    {...sample,id:'known',client:'파도 디자인',subject:'인쇄 견적'}
+  ]};
+  await room.reload();
+  await room.handle({act:'ar-brief-filter',arg:'영업 비서'});
+  assert.equal(room.scene(null,{deptName:'운영부'}).briefId,'known');
+});
+test('보류 태그가 들어온 할 일은 검토 문안을 보여주지 않고 설치판에서 긴급 알림의 조건을 설명한다',async t=>{
+  const {room,brief}=await panel(t);
+  const {document}=createMiniWindow(),host=document.createElement('div');
+  const kit=createFeatureKit(host,()=>{},document);
+  brief.report={received:1,sent:0,items:[],originals:{read:1,total:1},followups:[
+    {id:'paused',kind:'답장 필요',status:'치프 할 일',tags:['판단 보류'],subject:'보류된 문의',done:false,suggestion:'초안을 감추세요'}
+  ]};
+  await room.reload();await room.handle({act:'ar-brief-filter',arg:'치프 할 일'});
+  const scene=room.scene(null,{deptName:'운영부'});
+  host.replaceChildren(...mailBriefParts(kit,scene));
+  assert.match(host.textContent,/보류된 문의/);
+  assert.doesNotMatch(host.textContent,/답장 초안|초안을 감추세요/);
+  assert.match(host.textContent,/솔리오에 로그인/);
+  const dev={...scene,briefOnly:false,brief:{...scene.brief,only:false}};
+  host.replaceChildren(...mailBriefParts(kit,dev));
+  assert.doesNotMatch(host.textContent,/긴급 메일을 확인/);
+});

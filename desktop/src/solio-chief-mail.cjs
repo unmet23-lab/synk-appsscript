@@ -48,7 +48,23 @@ function identifier(state,source,kind){
   return [hex.slice(0,8),hex.slice(8,12),'8'+hex.slice(13,16),'a'+hex.slice(17,20),hex.slice(20,32)].join('-');
 }
 const sourceOf=({provider,sourceId,graphId,webLink})=>({provider,sourceId,graphId,webLink});
+function advice(row,hide=false){
+  if(hide)return {};
+  const {suggestion,sales,client,chase}=row;
+  return {...(suggestion?{suggestion}:{}),...(sales?{sales,client}:{}),...(chase?{chase:true}:{})};
+}
 function join(state,items,captured,add){
+  if(add&&captured){
+    for(const item of state.work)if(item.chase)item.stale=true;
+    const withdrawn=new Set((captured.closed||[]).map(({row,kind})=>identifier(state,row,kind)));
+    state.work=state.work.filter(item=>{
+      if(!withdrawn.has(item.id)||item.done)return true;
+      if(item.kind==='후속 연락'||item.kind==='영업 검토')return false;
+      delete item.suggestion;
+      item.replied=true;
+      return true;
+    });
+  }
   const index=new Map(state.work.map(w=>[w.id,w]));
   for(const item of items){
     if(trial(item.subject))continue;
@@ -62,7 +78,8 @@ function join(state,items,captured,add){
       row:item,kind,due:mixed?'':legacyDue(item),label:mixed?'':item.deadline,pending:item.status==='판단 보류'
     }));
     item.links=[];
-    for(const {row,kind,due,label,pending} of parts){
+    for(const part of parts){
+      const {row,kind,due,label,pending}=part;
       const source=sourceOf(row.source||row);
       const id=identifier(state,source,kind);
       if(!id||trial(row.subject))continue;
@@ -73,11 +90,15 @@ function join(state,items,captured,add){
         if(!existing.done&&captured){
           if(existing.due!==due){existing.due=due;delete existing.reminded;}
           existing.label=label||'';
+          delete existing.stale;
+          delete existing.replied;
+          for(const k of ['suggestion','sales','client','chase'])delete existing[k];
+          Object.assign(existing,advice(part));
         }
         continue;
       }
       const task={id,kind,source,subject:(row.subject||'제목 없음').slice(0,320),date:row.date,
-        canOpen:!!row.canOpen,due,label:label||'',done:false};
+        canOpen:!!row.canOpen,due,label:label||'',done:false,...advice(part)};
       state.work.push(task);
       index.set(id,task);
     }
@@ -111,22 +132,27 @@ function project(state,at){
     if(trial(subject))return {...row,status:'시험 메일',tags:[],summary:'솔리오 시험 메일입니다.',reason:'실제 업무에서 제외했습니다.',deadline:''};
     const links=item.links||[];
     for(const l of links)seen.add(l.id);
-    const cleared=kinds.filter(k=>links.some(l=>l.kind===k)&&links.every(l=>l.kind!==k||complete.has(l.id)));
-    if(!cleared.length)return {...row,status:item.status,...(item.tags?{tags:item.tags}:{})};
+    const cleared=[...kinds,'영업 검토','후속 연락'].filter(k=>links.some(l=>l.kind===k)&&links.every(l=>l.kind!==k||complete.has(l.id)));
+    if(!cleared.length)return {...row,...advice(item,item.status==='판단 보류'),status:item.status,...(item.tags?{tags:item.tags}:{})};
     const left=labels(item).filter(s=>!cleared.includes(s));
-    const open=left.filter(s=>kinds.includes(s));
+    const unsolved=links.filter(l=>!complete.has(l.id));
+    const open=[...new Set([...left.filter(s=>kinds.includes(s)),...unsolved.filter(l=>l.kind==='영업 검토'||l.kind==='후속 연락').map(l=>l.kind)])];
     const [status='처리',...tags]=left.filter(s=>s!=='긴급'||open.length);
-    const active=links.filter(l=>open.includes(l.kind)&&!complete.has(l.id)).map(l=>index.get(l.id));
+    const active=unsolved.filter(l=>open.includes(l.kind)).map(l=>index.get(l.id)).filter(Boolean);
     const remaining=active.map(t=>t?.label||t?.due).find(Boolean);
     const other=links.some(l=>complete.has(l.id)&&index.get(l.id)?.label===deadline);
-    return {...row,status,tags,deadline:open.length?(remaining||(!other?deadline:'')):'',summary:open.length?'남은 일은 '+open.join(', ')+'입니다.':'치프 할 일을 완료로 표시했습니다.',
+    const same=active.filter(t=>t.source.provider===item.source?.provider&&
+      (t.source.sourceId||t.source.graphId)===(item.source?.sourceId||item.source?.graphId));
+    const remainingAdvice=same.find(t=>t.suggestion)||same.find(t=>t.sales);
+    return {...row,...advice(remainingAdvice||{},!remainingAdvice||status==='판단 보류'),status,tags,deadline:open.length?(remaining||(!other?deadline:'')):'',summary:open.length?'남은 일은 '+open.join(', ')+'입니다.':'치프 할 일을 완료로 표시했습니다.',
       reason:status==='판단 보류'?reason:'완료한 일에서 다시 열 수 있습니다.'};
   });
-  const followups=state.work.map(({id,kind,source,subject,date,canOpen,due,label,done})=>{
+  const followups=state.work.map(task=>{
+    const {id,kind,source,subject,date,canOpen,due,label,done,stale,replied}=task;
     const remaining=due?days(due,now):null;
     const stage=done?'':remaining<0?'기한 지남':stages.get(remaining)||'';
-    return {id,kind,status:done?'완료한 일':'치프 할 일',done,carried:!seen.has(id),tags:[],subject,date,provider:source.provider,
-      category:kind,party:'원문에서 확인',summary:done?'완료한 일입니다.':kind==='답장 필요'?'메일로 답변을 보내세요.':'메일에 안내된 조치를 확인하세요.',
+    return {id,kind,...(done?{}:{...advice(task),...(stale||replied||!seen.has(id)?{suggestion:''}:{})}),status:done?'완료한 일':'치프 할 일',done,carried:!seen.has(id),tags:[],subject,date,provider:source.provider,
+      category:kind,party:'원문에서 확인',summary:done?'완료한 일입니다.':stale?'최근 답장 여부를 확인할 수 없습니다. 원문을 확인하세요.':replied?'이후 발신이 있습니다. 처리 결과를 확인하세요.':kind==='후속 연락'?'다른 대화로 회신이 왔는지 먼저 확인하세요.':kind==='영업 검토'?'제안 내용을 검토하고 회신할지 결정하세요.':kind==='답장 필요'?'메일로 답변을 보내세요.':'메일에 안내된 조치를 확인하세요.',
       deadline:[due||label,stage].filter(Boolean).join(' '),
       reason:done?'다시 처리하려면 완료를 취소하세요.':'원문을 확인하고 일을 마치면 완료로 표시하세요.',
       canOpen,canDraft:false,remaining};
@@ -151,4 +177,4 @@ function reminders(state,at){
   }
   return Object.values(alerts).some(Boolean)?alerts:null;
 }
-module.exports={trial,calendar,restore,update,setDone,project,counts,reminders};
+module.exports={identifier,trial,calendar,restore,update,setDone,project,counts,reminders};

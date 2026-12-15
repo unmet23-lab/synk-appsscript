@@ -701,7 +701,7 @@ function gmailQuery(p,asOf){
   if(p.folder==='inbox'||p.folder==='sent')q.push('in:'+p.folder);
   if(p.folder==='inbox_sent')q.push('{in:inbox in:sent}');
   if(p.folder==='received')q.push('-in:sent');
-  if(p.after)q.push('after:'+Math.floor(+day(p.after)/1000-1));
+  if(p.after)q.push('after:'+Math.floor(Math.max(+day(p.after),p.since||0)/1000-1));
   const end=Math.min(p.before?+day(p.before):Infinity,asOf?1000*(Math.floor(Date.parse(asOf)/1000)+1):Infinity);
   if(Number.isFinite(end))q.push('before:'+Math.floor(end/1000));
   const list=new URL(GMAIL);list.search=new URLSearchParams({q:q.filter(Boolean).join(' '),fields:'messages(id),nextPageToken',maxResults:String(LIMIT+1),includeSpamTrash:'false'});
@@ -810,7 +810,7 @@ function outlookQuery(p,asOf,pageSize,replyTo=false,brief=false){
     params.set('$search',JSON.stringify(terms.join(' AND ')));
   }else{
     const filters=[];
-    if(p.after)filters.push(dateKey+' ge '+day(p.after).toISOString());
+    if(p.after)filters.push(dateKey+' ge '+new Date(Math.max(+day(p.after),p.since||0)).toISOString());
     if(p.before)filters.push(dateKey+' lt '+day(p.before).toISOString());
     if(asOf)filters.push(dateKey+' le '+asOf);
     // Graph requires the orderby property first when combined with other filters.

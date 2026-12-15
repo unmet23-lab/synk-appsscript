@@ -44,7 +44,7 @@ function createPackagedMail({userData,current,office,changed,secrets,openExterna
         const groups=await s.collect(plan);
         await find();
         return groups;
-      },remind(alerts){if(check())notify?.(null,alerts);},ready(partial){if(check()){changed?.();notify?.(partial);}}};
+      },alert(urgent){if(check())notify?.(null,{urgent});},remind(alerts){if(check())notify?.(null,alerts);},ready(partial){if(check()){changed?.();notify?.(partial);}}};
     }};
   }
   async function handle(a,input,valid,read){
@@ -71,7 +71,9 @@ function createPackagedMail({userData,current,office,changed,secrets,openExterna
       if(!live(a))break;
       try{
         const ctx=await context(a,d.id);
-        await brief.due(ctx,reply.repoOf(ctx));
+        const repo=reply.repoOf(ctx);
+        await brief.due(ctx,repo);
+        await brief.flash(ctx,repo);
       }catch(e){if(!live(a))break;}
     }
   }

@@ -1,0 +1,11 @@
+[Unit]
+Description=Solio mailbox 09:00 and 17:00 Asia/Seoul with bounded retries
+
+[Timer]
+OnCalendar=*-*-* 09,17:00,10,30,50:00 Asia/Seoul
+Persistent=true
+AccuracySec=10s
+Unit=solio-mail@run.service
+
+[Install]
+WantedBy=timers.target

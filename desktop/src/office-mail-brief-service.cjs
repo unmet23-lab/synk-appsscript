@@ -97,7 +97,9 @@ async function perform(ctx,repo,{action,args,draft,clock=false}) {
     if(!scope.connected)throw fail('MAIL_CONNECT');
     if(action==='mail-brief-schedule'){
       await change(s=>{
-        if(s.on!==args.on){s.on=args.on;s.through=slot;s.retry=0;}
+        if(s.on!==args.on){s.on=args.on;s.through=slot;s.retry=0;
+          s.flash={start:at,through:at,seen:[]};
+        }
       });
       return {ok:true};
     }
@@ -175,4 +177,51 @@ async function due(ctx,repo){
     try{await remind(ctx,repo);}catch{}
   }
 }
-module.exports={view,perform,due,counts};
+// 긴급 수신 검사는 정기 보고나 치프의 새 업무를 덮어쓰지 않는다.
+// 2분 간격의 시계로 약 4분마다 실행하고 제공자의 반영 지연에 대비해 10분 겹쳐 읽는다.
+const polling=new Set();
+async function flash(ctx,repo){
+  if(!allowed(ctx))return;
+  const key=ctx.member+'/'+ctx.dept.id;
+  if(working.has(key)||polling.has(key))return;
+  polling.add(key);
+  try{
+    const at=ctx.now(), minute=60000;
+    const list=await repo.line(()=>repo.list());
+    if(!list.brief)return;
+    const scope=await ctx.mailBrief();
+    if(!scope.alert||!scope.connected)return;
+    const state=read(ctx,scope,list);
+    checked(ctx,scope);
+    if(!state.on)return;
+    const cursor=state.flash||{start:at-5*minute,through:0,seen:[]};
+    if(cursor.through&&at>=cursor.through&&at-cursor.through<4*minute)return;
+    const since=Math.max(cursor.start,cursor.through-10*minute,at-7*86400000);
+    if(since>at)return;
+    const plan={...briefPlan('오늘',since),since,asOf:new Date(at).toISOString(),mode:'urgent'};
+    const groups=await scope.collect(plan);
+    checked(ctx,scope);
+    const captured=new Map(),report=buildReport(plan,groups,at,captured);
+    if(!report.originals)return;
+    await repo.line(async()=>{
+      const latest=await repo.list();
+      const fresh=read(ctx,scope,latest);
+      checked(ctx,scope);
+      if(!fresh.on||fresh.flash?.through!==state.flash?.through||fresh.flash?.start!==state.flash?.start)return;
+      const seen=new Map(cursor.seen.filter(([,time])=>time>=since));
+      const added=new Set();
+      for(const tasks of captured.values())for(const item of tasks){
+        if(!item.urgent||item.pending||Date.parse(item.row.date)<since||item.row.autoReply||work.trial(item.row.subject))continue;
+        const id=work.identifier(fresh,item.row,'urgent');
+        if(!id||seen.has(id))continue;
+        if(fresh.work.some(x=>x.done&&x.id===work.identifier(fresh,item.row,item.kind)))continue;
+        added.add(id);seen.set(id,Date.parse(item.row.date));
+      }
+      fresh.flash={start:cursor.start,through:report.partial?cursor.through:at,seen:[...seen]};
+      await save(ctx,scope,repo,latest,fresh);
+      checked(ctx,scope);
+      if(added.size)scope.alert(added.size);
+    });
+  }finally{polling.delete(key);}
+}
+module.exports={view,perform,due,counts,flash};

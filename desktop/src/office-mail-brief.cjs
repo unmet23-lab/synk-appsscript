@@ -343,8 +343,11 @@ function buildReport(plan, groups, at, captured) {
       originals.read+=thread.filter(m=>typeof m.original==='string').length;
       if(thread.some(m=>m.missingContext||!m.thread))missedThreads++;
       if((plan.mode==='urgent'||plan.mode==='reply')&&trial(thread[0].subject))continue;
-      const {row,info,tasks}=assessed(thread,at,{evidence,authoredText,awaitsResponse,categoryOf,incomplete:incomplete.has(thread[0].provider)});
-      captured?.set(row.id,tasks);
+      const {row,info,tasks,closed}=assessed(thread,at,{evidence,authoredText,awaitsResponse,categoryOf,incomplete:incomplete.has(thread[0].provider)});
+      if(!trial(row.subject)){
+        captured?.set(row.id,tasks);
+        if(captured&&closed.length)(captured.closed??=[]).push(...closed);
+      }else{for(const key of ['suggestion','sales','client','chase'])delete info[key];}
       const labels=[info.status,...info.tags];
       if(plan.mode==='urgent'&&!labels.includes('긴급')||plan.mode==='reply'&&!labels.includes('답장 필요'))continue;
       const {id,provider,subject,date,canOpen,sourceId,graphId,webLink}=row;

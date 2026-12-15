@@ -421,7 +421,7 @@ function createOfficeMail({userData,secrets,current,authorized,openExternal,chan
     const check=()=>{if(!current())throw fail('MAIL_CHANGED');};
     check();
     const key=JSON.stringify(selected.map(b=>[b.provider,b.id]));
-    async function collect({after,before,asOf,mode}){
+    async function collect({after,before,asOf,mode,since}){
       if(!selected.length)throw fail('MAIL_CONNECT');
       const conf=await clients();
       check();
@@ -438,6 +438,7 @@ function createOfficeMail({userData,secrets,current,authorized,openExternal,chan
           const items=[];
           let cursor=null;
           const plan={terms:[],from:'',after,before,folder,provider:'all',attachment:''};
+          if(mode==='urgent'&&Number.isSafeInteger(since))plan.since=since;
           try{
             for(let page=0;page<6;page++){
               check();checkSignal(stop);
@@ -466,6 +467,11 @@ function createOfficeMail({userData,secrets,current,authorized,openExternal,chan
             return {provider,folder,items,error:stop.aborted?'MAIL_TIMEOUT':problem(e).code};
           }
         }));
+        if(mode==='urgent'&&Number.isSafeInteger(since)){
+          // 긴급 검사 때는 새 수신이 있는 대화만 본문을 대조한다.
+          const threads=new Set(pair[0].items.filter(m=>Date.parse(m.date)>=since).map(m=>m.thread));
+          for(const g of pair)g.items=g.items.filter(m=>threads.has(m.thread));
+        }
         if(!before && ['all','urgent','reply'].includes(mode)){
           await getGrant(a,b,conf[provider]);check();
           const bodyMs=provider==='gmail'?inboxMs+90_000:inboxMs;

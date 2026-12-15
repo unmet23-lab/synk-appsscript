@@ -1,0 +1,33 @@
+[Unit]
+Description=Solio private scheduled mailbox totals
+Wants=network-online.target
+After=network-online.target
+ConditionPathExists=!/etc/synk-auto/off
+ConditionPathExists=!/etc/synk-auto/off.install
+ConditionPathExists=!/etc/synk-auto/off.solio-mail
+
+[Service]
+Type=oneshot
+User=solio-brief
+Group=solio-brief
+SupplementaryGroups=synk-auto-shared
+InaccessiblePaths=/etc/synk-auto/secrets /srv/synk-auto
+Environment=TZ=Asia/Seoul
+Environment=CREDENTIALS_DIRECTORY=/run/solio-mail-%i
+StateDirectory=solio-brief
+StateDirectoryMode=0700
+UMask=0077
+ExecStartPre=+/usr/bin/python3 -I /opt/solio-brief/current/tools/solio-mail-gate.py %i prepare
+ExecStart=/usr/bin/flock -n /var/lib/solio-brief/mail.lock /opt/synk-auto/bin/node /opt/solio-brief/current/tools/solio-scheduled-mail.mjs --%i
+ExecStopPost=+/usr/bin/python3 -I /opt/solio-brief/current/tools/solio-mail-gate.py %i clean
+TimeoutStartSec=330
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+NoNewPrivileges=yes
+ProtectKernelTunables=yes
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+LimitCORE=0
+MemoryMax=650M

@@ -56,8 +56,8 @@ function fmtShortDate(v) {
 
 function statusTone(status) {
   if (status === '긴급') return 'is-urgent';
-  if (status === '답장 필요' || status === '직접 처리') return 'is-need';
-  if (status === '회신 대기' || status === '회신 선택') return 'is-wait';
+  if (status === '답장 필요' || status === '직접 처리' || status === '견적 문의' || status === '협업 제안') return 'is-need';
+  if (status === '회신 대기' || status === '회신 선택' || status === '후속 연락') return 'is-wait';
   return '';
 }
 
@@ -86,11 +86,63 @@ function isFollowupDone(it) {
   return it?.done === true || String(it?.status || '').trim() === '완료한 일';
 }
 
+function normSales(v) {
+  return v === '견적 문의' || v === '협업 제안' ? v : '';
+}
+
+function normClient(v) {
+  return typeof v === 'string' ? v.replace(/[\r\n\t]+/g, ' ').trim() : '';
+}
+
+function isHoldItem(it) {
+  if (String(it?.status || '').trim() === '판단 보류') return true;
+  if (String(it?.kind || '').trim() === '판단 보류') return true;
+  return Array.isArray(it?.tags) && it.tags.some(t => String(t || '').trim() === '판단 보류');
+}
+
+function salesClientKey(it) {
+  const placeholderRe = /^(?:미확인|거래처 미확인|고객 미확인|상대방 미상|거래처 미상|고객 미상|미상|원문에서 확인|원문 확인|확인 필요|알 수 없음)$/;
+  const client = normClient(it?.client);
+  if (client && !placeholderRe.test(client)) return client;
+  const party = normClient(it?.party);
+  return party && !placeholderRe.test(party) ? party : '';
+}
+
+function sortSalesFollowups(list) {
+  return list
+    .map((it, idx) => ({ it, idx, key: salesClientKey(it) }))
+    .sort((a, b) => {
+      if (a.key && !b.key) return -1;
+      if (!a.key && b.key) return 1;
+      if (a.key !== b.key) {
+        const cmp = a.key.localeCompare(b.key, 'ko');
+        return cmp !== 0 ? cmp : (a.key < b.key ? -1 : 1);
+      }
+      return a.idx - b.idx;
+    })
+    .map(x => x.it);
+}
+
 function followupBadges(it) {
-  const list = [isFollowupDone(it) ? '완료한 일' : '치프 할 일'];
+  const done = isFollowupDone(it);
+  const list = [done ? '완료한 일' : '치프 할 일'];
+  const sales = normSales(it?.sales);
+  if (sales && !list.includes(sales)) list.push(sales);
+  if (!done && it?.chase === true && !list.includes('후속 연락')) list.push('후속 연락');
   const kind = String(it?.kind || '').trim();
   if (kind && !list.includes(kind)) list.push(kind);
   if (it?.carried === true) list.push('이전 보고');
+  return list;
+}
+
+function displayBadges(it, inFollowup) {
+  if (inFollowup) return followupBadges(it);
+  const list = [...itemStatuses(it)];
+  if (!isTestMail(it)) {
+    const sales = normSales(it?.sales);
+    if (sales && !list.includes(sales)) list.push(sales);
+    if (it?.chase === true && !list.includes('후속 연락')) list.push('후속 연락');
+  }
   return list;
 }
 
@@ -400,6 +452,9 @@ export function mailBriefParts(K, sc) {
       (brief.on
         ? '솔리오 실행 중 오전 9시와 오후 5시에 보고합니다.'
         : '정기 보고를 켜면 솔리오 실행 중 오전 9시와 오후 5시에 보고합니다.') +
+        (only
+          ? ' 정기 보고를 켜고 솔리오에 로그인한 상태로 실행해 두면 약 4분마다 긴급 메일을 확인해 건수만 알려드립니다. 답장과 영업 초안은 해당 부서에서만 보이며 자동으로 보내지 않습니다.'
+          : '') +
         ' 정기 보고와 최근 7일 정리는 이 컴퓨터에서 본문을, 지난 기간이나 견적 등 별도 조회는 미리보기를 사용합니다. 첨부파일은 읽지 않습니다. 특정 거래처명이나 자유 검색은 지원하지 않습니다.'
     )
   );
@@ -535,14 +590,18 @@ export function mailBriefParts(K, sc) {
   }
 
   /* 전체(빈 문자열 arg) 및 상태별 필터 */
+  const salesItems = sortSalesFollowups(todoItems.filter(it => Boolean(normSales(it?.sales))));
+  const chaseItems = todoItems.filter(it => it?.chase === true);
   const curFilter = sc.briefFilter ? String(sc.briefFilter) : '';
-  const isFollowupFilter = curFilter === '치프 할 일' || curFilter === '완료한 일';
+  const isFollowupFilter = curFilter === '치프 할 일' || curFilter === '영업 비서' || curFilter === '후속 연락' || curFilter === '완료한 일';
   const isSpecialFilter = (hasFollowups && isFollowupFilter) || curFilter === '시험 메일';
   if (curFilter && !isSpecialFilter && !byStatus.has(curFilter)) byStatus.set(curFilter, 0);
   const filterItems = [['전체', '', rep.partial && !items.length ? null : items.length, false]];
   if (hasFollowups) {
     filterItems.push(
       ['치프 할 일', '치프 할 일', todoItems.length, false],
+      ['영업 비서', '영업 비서', salesItems.length, false],
+      ['후속 연락', '후속 연락', chaseItems.length, false],
       ['완료한 일', '완료한 일', doneItems.length, false]
     );
   }
@@ -565,19 +624,31 @@ export function mailBriefParts(K, sc) {
 
   const filtered = curFilter === '치프 할 일'
     ? (hasFollowups ? todoItems : [])
-    : curFilter === '완료한 일'
-      ? (hasFollowups ? doneItems : [])
-      : curFilter === '시험 메일'
-        ? testItems
-        : curFilter
-          ? items.filter(it => itemStatuses(it).includes(curFilter))
-          : items;
+    : curFilter === '영업 비서'
+      ? (hasFollowups ? salesItems : [])
+      : curFilter === '후속 연락'
+        ? (hasFollowups ? chaseItems : [])
+        : curFilter === '완료한 일'
+          ? (hasFollowups ? doneItems : [])
+          : curFilter === '시험 메일'
+            ? testItems
+            : curFilter
+              ? items.filter(it => itemStatuses(it).includes(curFilter))
+              : items;
 
   if (!filtered.length) {
     const emptyBox = el('div', 'ar-brief-empty');
     if (curFilter === '치프 할 일') {
       emptyBox.append(el('p', '', '남아 있는 치프 할 일이 없습니다.'));
       if (items.length) emptyBox.append(btn('전체 목록 보기', 'ar-brief-filter', '', 'oss-ghost'));
+    } else if (curFilter === '영업 비서') {
+      emptyBox.append(el('p', '', '남아 있는 영업 비서 할 일이 없습니다.'));
+      if (todoItems.length) emptyBox.append(btn('치프 할 일 보기', 'ar-brief-filter', '치프 할 일', 'oss-ghost'));
+      else if (items.length) emptyBox.append(btn('전체 목록 보기', 'ar-brief-filter', '', 'oss-ghost'));
+    } else if (curFilter === '후속 연락') {
+      emptyBox.append(el('p', '', '3일 이상 기다리는 후속 연락 할 일이 없습니다.'));
+      if (todoItems.length) emptyBox.append(btn('치프 할 일 보기', 'ar-brief-filter', '치프 할 일', 'oss-ghost'));
+      else if (items.length) emptyBox.append(btn('전체 목록 보기', 'ar-brief-filter', '', 'oss-ghost'));
     } else if (curFilter === '완료한 일') {
       emptyBox.append(el('p', '', '완료한 일이 없습니다.'));
       if (items.length) emptyBox.append(btn('전체 목록 보기', 'ar-brief-filter', '', 'oss-ghost'));
@@ -617,12 +688,21 @@ export function mailBriefParts(K, sc) {
     if (isSel) rowBtn.setAttribute('aria-current', 'true');
 
     const topLine = el('span', 'ar-brief-rowtop');
-    const rowBadges = isFollowupFilter ? followupBadges(it) : itemStatuses(it);
+    const rowBadges = displayBadges(it, isFollowupFilter);
     for (const stText of rowBadges) {
       const tone = isFollowupFilter && isFollowupDone(it) ? '' : statusTone(stText);
       topLine.append(el('span', ('ar-brief-st ' + tone).trim(), stText));
     }
-    if (!hideParty) topLine.append(el('span', 'ar-brief-party', it?.party || (isFollowupFilter ? '원문에서 확인' : '거래처 미확인')));
+    const clientText = !isTestMail(it) ? normClient(it?.client) : '';
+    const partyText = String(it?.party || '').trim();
+    if (clientText && !/^(?:미확인|거래처 미확인|고객 미확인|상대방 미상|거래처 미상|고객 미상|미상|원문에서 확인|원문 확인|확인 필요|알 수 없음)$/.test(clientText)) {
+      if (!hideParty && partyText && !/^(?:미확인|거래처 미확인|고객 미확인|상대방 미상|거래처 미상|고객 미상|미상|원문에서 확인|원문 확인|확인 필요|알 수 없음)$/.test(partyText) && partyText !== clientText) {
+        topLine.append(el('span', 'ar-brief-party', partyText));
+      }
+      topLine.append(el('span', 'ar-brief-party', clientText));
+    } else if (!hideParty) {
+      topLine.append(el('span', 'ar-brief-party', partyText || (isFollowupFilter ? '원문에서 확인' : '거래처 미확인')));
+    }
     if (it?.deadline) topLine.append(el('span', 'ar-brief-due', '기한 ' + it.deadline));
     if (it?.date) topLine.append(num(fmtShortDate(it.date), 'ar-brief-date'));
 
@@ -656,6 +736,28 @@ export function mailBriefParts(K, sc) {
       grp.append(gHead, ul);
       listWrap.append(grp);
     }
+  } else if (curFilter === '영업 비서') {
+    const groups = new Map();
+    for (const it of filtered) {
+      const clientName = salesClientKey(it) || '고객 미확인';
+      if (!groups.has(clientName)) groups.set(clientName, []);
+      groups.get(clientName).push(it);
+    }
+    if (groups.size > 1) {
+      for (const [clientName, groupItems] of groups.entries()) {
+        const grp = el('div', 'ar-brief-group');
+        const gHead = el('div', 'ar-brief-ghead');
+        gHead.append(el('strong', 'ar-brief-gname', clientName), num(groupItems.length + '건', 'ar-brief-gcnt'));
+        const ul = el('ul', 'ar-brief-list');
+        for (const it of groupItems) ul.append(makeRow(it, false));
+        grp.append(gHead, ul);
+        listWrap.append(grp);
+      }
+    } else {
+      const ul = el('ul', 'ar-brief-list');
+      for (const it of filtered) ul.append(makeRow(it, false));
+      listWrap.append(ul);
+    }
   } else {
     const ul = el('ul', 'ar-brief-list');
     for (const it of filtered) ul.append(makeRow(it, false));
@@ -668,13 +770,13 @@ export function mailBriefParts(K, sc) {
 
   if (active) {
     const dTop = el('div', 'ar-brief-dettop');
-    const detBadges = isFollowupFilter ? followupBadges(active) : itemStatuses(active);
+    const detBadges = displayBadges(active, isFollowupFilter);
     for (const stText of detBadges) {
       const tone = isFollowupFilter && isFollowupDone(active) ? '' : statusTone(stText);
       dTop.append(el('span', ('ar-brief-st ' + tone).trim(), stText));
     }
     const catText = typeof active.category === 'string' ? active.category.trim() : '';
-    if (catText && !(isFollowupFilter && detBadges.some(st => String(st).trim() === catText))) {
+    if (catText && !detBadges.some(st => String(st).trim() === catText)) {
       dTop.append(el('span', 'ar-brief-cat', active.category));
     }
     if (active.provider) dTop.append(el('span', 'ar-brief-prov', providerName(active.provider)));
@@ -692,10 +794,78 @@ export function mailBriefParts(K, sc) {
       row.append(el('dt', '', dtText), dd);
       dl.append(row);
     };
-    addDetail('거래처', active.party || (isFollowupFilter ? '원문에서 확인' : '미확인'));
+    const activeTest = isTestMail(active);
+    const activeDone = isFollowupDone(active);
+    const activeClient = !activeTest ? normClient(active.client) : '';
+    const activeSales = !activeTest ? normSales(active.sales) : '';
+    if ((activeClient && !/^(?:미확인|거래처 미확인|고객 미확인|상대방 미상|거래처 미상|고객 미상|미상|원문에서 확인|원문 확인|확인 필요|알 수 없음)$/.test(activeClient)) || activeSales || curFilter === '영업 비서') {
+      const clientVal = (!/^(?:미확인|거래처 미확인|고객 미확인|상대방 미상|거래처 미상|고객 미상|미상|원문에서 확인|원문 확인|확인 필요|알 수 없음)$/.test(activeClient) ? activeClient : '')
+        || (!/^(?:미확인|거래처 미확인|고객 미확인|상대방 미상|거래처 미상|고객 미상|미상|원문에서 확인|원문 확인|확인 필요|알 수 없음)$/.test(String(active.party || '').trim()) ? String(active.party || '').trim() : '');
+      if (String(active.party || '').trim() && !/^(?:미확인|거래처 미확인|고객 미확인|상대방 미상|거래처 미상|고객 미상|미상|원문에서 확인|원문 확인|확인 필요|알 수 없음)$/.test(String(active.party || '').trim()) && clientVal && String(active.party || '').trim() !== clientVal) {
+        addDetail('거래처', String(active.party || '').trim());
+      }
+      addDetail('고객', clientVal || (isFollowupFilter ? '원문에서 확인' : '미확인'), clientVal ? '' : 'is-muted');
+    } else {
+      addDetail('거래처', active.party || (isFollowupFilter ? '원문에서 확인' : '미확인'));
+    }
+    if (activeSales) {
+      addDetail('영업 구분', activeSales);
+    }
     addDetail('기한', active.deadline || (isFollowupFilter ? '원문에서 확인하세요.' : (originals || invalidOriginals ? '확인되지 않습니다. 원문을 확인하세요.' : '미리보기에서 확인되지 않습니다. 원문을 확인하세요.')), active.deadline ? 'is-due' : 'is-muted');
-    addDetail('확인 사항', isFollowupFilter && isFollowupDone(active) ? '다시 처리하려면 완료를 취소하세요.' : (active.reason || '근거 정보 없음'));
+    addDetail('확인 사항', isFollowupFilter && activeDone ? '다시 처리하려면 완료를 취소하세요.' : (active.reason || '근거 정보 없음'));
     detail.append(dl);
+
+    if (!activeTest && !activeDone && (curFilter === '후속 연락' || (!isHoldItem(active) && active.chase === true))) {
+      detail.append(el('p', 'ar-brief-privacy', '발신 후 3일이 지났습니다. 다른 대화로 답을 받았는지 확인하세요.'));
+    }
+
+    const suggestionText = typeof active.suggestion === 'string' && active.suggestion.trim()
+      ? active.suggestion.replace(/\r\n?/g, '\n').replace(/^\n+|\n+$/g, '')
+      : '';
+    if (
+      suggestionText
+      && curFilter !== '완료한 일'
+      && curFilter !== '시험 메일'
+      && curFilter !== '판단 보류'
+      && !activeDone
+      && !activeTest
+      && !isHoldItem(active)
+    ) {
+      const draftLabel = active.chase === true || curFilter === '후속 연락' ? '후속 연락 초안' : '답장 초안';
+      const draftBox = el('div', 'ar-brief-suggest');
+      draftBox.style.width = '100%';
+      draftBox.style.maxWidth = '42rem';
+      draftBox.style.boxSizing = 'border-box';
+      draftBox.append(el('strong', 'ar-brief-kicker', draftLabel));
+      const draftArea = el('textarea', 'fx-in ar-brief-suggest-in');
+      draftArea.readOnly = true;
+      draftArea.setAttribute('readonly', '');
+      draftArea.setAttribute('aria-label', draftLabel);
+      draftArea.rows = Math.min(10, Math.max(4, suggestionText.split('\n').length));
+      draftArea.wrap = 'soft';
+      draftArea.style.display = 'block';
+      draftArea.style.width = '100%';
+      draftArea.style.maxWidth = '100%';
+      draftArea.style.height = 'auto';
+      draftArea.style.minHeight = '6.5rem';
+      draftArea.style.boxSizing = 'border-box';
+      draftArea.style.marginTop = '6px';
+      draftArea.style.whiteSpace = 'pre-wrap';
+      draftArea.style.overflowWrap = 'anywhere';
+      draftArea.style.font = 'inherit';
+      draftArea.style.lineHeight = '1.5';
+      draftArea.style.padding = '10px 12px';
+      draftArea.style.resize = 'vertical';
+      draftArea.value = suggestionText;
+      draftArea.addEventListener('focus', () => {
+        if (typeof draftArea.select === 'function') draftArea.select();
+      });
+      draftBox.append(
+        draftArea,
+        el('p', 'ar-brief-privacy', '이 PC에서 작성한 초안입니다. 원문을 확인한 뒤 직접 보내세요.')
+      );
+      detail.append(draftBox);
+    }
 
     const canDraft = !only && !isFollowupFilter && !isTestMail(active) && !!active.canDraft;
     const canOpen = !!active.canOpen;

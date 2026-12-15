@@ -100,6 +100,10 @@ function normBrief(raw) {
         provider: x.provider === 'outlook' ? 'outlook' : 'gmail',
         canOpen: x.canOpen === true,
         canDraft: !isTest && x.canDraft === true,
+        suggestion: typeof x.suggestion === 'string' && x.suggestion.trim() ? x.suggestion : '',
+        sales: x.sales === '견적 문의' || x.sales === '협업 제안' ? x.sales : '',
+        client: typeof x.client === 'string' ? x.client.replace(/[\r\n\t]+/g, ' ').trim() : '',
+        chase: x.chase === true,
       };
     }) : [],
     followups: Array.isArray(raw.report.followups) ? raw.report.followups.filter(x => x && typeof x === 'object').map(x => {
@@ -114,11 +118,15 @@ function normBrief(raw) {
         reason: String(x.reason ?? ''),
         category: String(x.category ?? ''),
         status: done ? '완료한 일' : '치프 할 일',
-        tags: [],
+        tags: Array.isArray(x.tags) && x.tags.some(t => typeof t === 'string' && t.trim() === '판단 보류') ? ['판단 보류'] : [],
         kind: x.kind === '직접 처리' ? '직접 처리' : x.kind === '답장 필요' ? '답장 필요' : String(x.kind ?? ''),
         done,
         carried: x.carried === true,
         date: String(x.date ?? ''),
+        suggestion: typeof x.suggestion === 'string' && x.suggestion.trim() ? x.suggestion : '',
+        sales: x.sales === '견적 문의' || x.sales === '협업 제안' ? x.sales : '',
+        client: typeof x.client === 'string' ? x.client.replace(/[\r\n\t]+/g, ' ').trim() : '',
+        chase: x.chase === true,
         provider: x.provider === 'outlook' ? 'outlook' : x.provider === 'gmail' ? 'gmail' : String(x.provider ?? ''),
         canOpen: x.canOpen === true,
         canDraft: false,
@@ -585,7 +593,7 @@ export function createAutoReplyRoom({ api = null, changed = () => {}, hidden = (
           if (arg) { if (!st.busy) { st.briefClear = false; st.briefDisconnect = null; } await act('mail-brief-reopen', { id: arg }, '다시 할 일에 넣었습니다.'); }
           return true;
         case 'ar-brief-draft': {
-          if (!arg || onlyMode || st.briefFilter === '치프 할 일' || st.briefFilter === '완료한 일' || st.briefFilter === '시험 메일') return true;
+          if (!arg || onlyMode || ['치프 할 일', '영업 비서', '후속 연락', '완료한 일', '시험 메일'].includes(st.briefFilter)) return true;
           const bRep = normBrief(st.snap?.brief)?.report;
           if (bRep?.items?.some(i => i.id === arg && i.status.trim() === '시험 메일')) return true;
           if (bRep?.followups?.some(f => f.id === arg) && !bRep?.items?.some(i => i.id === arg && i.status.trim() !== '시험 메일')) return true;
@@ -867,18 +875,44 @@ export function createAutoReplyRoom({ api = null, changed = () => {}, hidden = (
         const bItems = allItems.filter(i => String(i?.status || '').trim() !== '시험 메일');
         const fups = Array.isArray(brief.report?.followups) ? brief.report.followups : null;
         const bFilter = st.briefFilter ? String(st.briefFilter) : '';
+        const salesKey = it => {
+          const normClient = v => (typeof v === 'string' ? v.replace(/[\r\n\t]+/g, ' ').trim() : '');
+          const placeholderRe = /^(?:미확인|거래처 미확인|고객 미확인|상대방 미상|거래처 미상|고객 미상|미상|원문에서 확인|원문 확인|확인 필요|알 수 없음)$/;
+          const client = normClient(it?.client);
+          if (client && !placeholderRe.test(client)) return client;
+          const party = normClient(it?.party);
+          return party && !placeholderRe.test(party) ? party : '';
+        };
         const vis = bFilter === '치프 할 일'
           ? (fups ? fups.filter(i => !i.done) : [])
-          : bFilter === '완료한 일'
-            ? (fups ? fups.filter(i => i.done) : [])
-            : bFilter === '시험 메일'
-              ? allItems.filter(i => String(i?.status || '').trim() === '시험 메일')
-              : bFilter
-                ? bItems.filter(i => {
-                    const primary = String(i?.status || '참고').trim() || '참고';
-                    return primary === bFilter || (Array.isArray(i?.tags) && i.tags.some(t => String(t || '').trim() === bFilter));
-                  })
-                : bItems;
+          : bFilter === '영업 비서'
+            ? (fups
+                ? fups
+                    .filter(i => !i.done && (i.sales === '견적 문의' || i.sales === '협업 제안'))
+                    .map((it, idx) => ({ it, idx, key: salesKey(it) }))
+                    .sort((a, b) => {
+                      if (a.key && !b.key) return -1;
+                      if (!a.key && b.key) return 1;
+                      if (a.key !== b.key) {
+                        const cmp = a.key.localeCompare(b.key, 'ko');
+                        return cmp !== 0 ? cmp : (a.key < b.key ? -1 : 1);
+                      }
+                      return a.idx - b.idx;
+                    })
+                    .map(x => x.it)
+                : [])
+            : bFilter === '후속 연락'
+              ? (fups ? fups.filter(i => !i.done && i.chase === true) : [])
+              : bFilter === '완료한 일'
+                ? (fups ? fups.filter(i => i.done) : [])
+                : bFilter === '시험 메일'
+                  ? allItems.filter(i => String(i?.status || '').trim() === '시험 메일')
+                  : bFilter
+                    ? bItems.filter(i => {
+                        const primary = String(i?.status || '참고').trim() || '참고';
+                        return primary === bFilter || (Array.isArray(i?.tags) && i.tags.some(t => String(t || '').trim() === bFilter));
+                      })
+                    : bItems;
         const bPick = vis.find(i => i.id === st.briefId) || vis[0] || null;
         const discOk = briefOnly && st.briefDisconnect && brief.providers.some(p => p.id === st.briefDisconnect && (p.connected || p.reconnect || p.address));
         const connOk = briefOnly && st.briefConnect && Object.hasOwn(REPLY_SEND_NAMES, st.briefConnect)
