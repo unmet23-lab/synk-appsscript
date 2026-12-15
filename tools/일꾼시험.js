@@ -13,6 +13,7 @@
  *   일꾼을 못 씀(꺼 둠 · 열쇠 없음 · 서버를 못 켬 · 꾸러미 300MB 넘음 · SSH 실패 · 준비 실패 · 응답 끝 표가 없음) → 이 PC에서 돈다.
  * 끄기: SYNK_일꾼=끔. origin이 GitHub의 이 저장소(unmet23-lab/synk-appsscript)가 아니면 쓰지 않는다(시험의 가짜 저장소).
  *
+ *   node tools/일꾼시험.js --자동 <시험 파일…>   개발 시험을 동등성 확인 후 나눈다. 작은 묶음과 준비 불가 시 PC에서 실행한다.
  *   node tools/일꾼시험.js <시험 파일…> [--커밋 <rev>]   일꾼과 PC 전용 시험 모두 지정한 커밋(기본 HEAD)에서 확인한다.
  *   node tools/일꾼시험.js --작업본 <시험 파일…> [--원격전용]   커밋 안 한 작업본을 켜진 서버의 개발 자리에서 돈다(못 쓰면 이 PC, 아래 「개발 중 작업본 시험」).
  */
@@ -1096,15 +1097,21 @@ CI=1 timeout ${Math.max(30, Math.floor(한도초))} node --test --test-reporter=
 
 // CLI와 검수 묶음에서만 자동 위임한다. 올리기용 파일별 판정과 읽기 기록은 관련시험의 기존 경로를 따른다.
 function 개발자동시험(root, 시험, { env = process.env, platform = process.platform, 돌림 = spawnSync,
-  환경찾기 = require('./관련시험.js').환경시험, 수집 = 작업본패치수집, 저장소 } = {}) {
+  환경찾기 = require('./관련시험.js').환경시험, 수집 = 작업본패치수집, 저장소, 공개만 = false } = {}) {
   if (platform !== 'win32' || env.NODE_TEST_CONTEXT || env.SYNK_일꾼 === '끔' ||
     require('./lib/ego차례.js').가드꺼짐(env) || 시험.length < 8 || path.resolve(root) !== path.resolve(__dirname, '..')) return null;
-  if (!시험.every(p => /^tests\/[^:*?"<>|\\]+\.test\.[cm]?js$/.test(p) && !p.split('/').includes('..')
-    && fs.existsSync(path.join(root, p)))) return null;
+  const 기존 = p => /^tests\/[^:*?"<>|\\]+\.test\.[cm]?js$/.test(p);
+  const 확장 = 공개만 || !시험.every(기존);
+  if (확장 && (env.NODE_OPTIONS || env.NODE_PATH || env.SYNK_READ_TRACE_DIR ||
+      env.SYNK_PUBLIC_TESTS==='off')) return null;
+  if (!시험.every(p => (기존(p) || /^(?:experiences|desktop|tools)\/[\p{L}\p{N}._\/-]+\.test\.[cm]?js$/u.test(p)) &&
+      !p.split('/').some(part=>!part || part.startsWith('.') || part==='node_modules') &&
+      fs.statSync(path.join(root,p),{throwIfNoEntry:false})?.isFile())) return null;
   // 20개 경량 시험의 실측은 로컬 1.4초, 원격 준비 포함 37초였다. 짧은 묶음은 PC에서 제한해 실행한다.
   if (시험.length < 24 && 시험.reduce((n, p) => n + fs.statSync(path.join(root, p)).size, 0) < 512 * 1024) return null;
   return require('./lib/일꾼동등검증.cjs').위임(root, 시험, {
     env, platform, 돌림, 환경찾기, 수집, 저장소, 실행기: __filename,
+    공개계획: 확장 ? require('./lib/공개모듈시험.cjs').계획 : null,
   });
 }
 
@@ -1162,6 +1169,19 @@ async function 작업본실행({ root, 시험, 원격전용 = false, 동등 = fa
 
 async function main(argv = process.argv.slice(2)) {
   const root = path.resolve(__dirname, '..');
+  if (argv[0]==='--자동') {
+    const 시험=argv.slice(1).map(f=>f.replace(/\\/g,'/').replace(/^\.\//,''));
+    if (!시험.length || !시험.every(f=>/^[\p{L}\p{N}_][\p{L}\p{N}._\/-]*\.test\.[cm]?js$/u.test(f) &&
+        !f.split('/').some(x=>!x || x.startsWith('.') || x==='node_modules') &&
+        fs.statSync(path.join(root,f),{throwIfNoEntry:false})?.isFile())) {
+      console.error('사용법 node tools/일꾼시험.js --자동 <저장소 안 시험 파일…>');
+      return 2;
+    }
+    const r=개발자동시험(root,시험,{공개만:true});
+    if (r) { process.stdout.write(r.stdout); return r.status; }
+    console.error('[일꾼시험] PC에서 전체 %d파일 실행',시험.length);
+    return 작업본로컬돌림({root,시험});
+  }
   if (argv.includes('--작업본')) {
     const 시험 = argv.filter((a) => !a.startsWith('--'));
     if (!시험.length) { console.error('사용: node tools/일꾼시험.js --작업본 <시험 파일…> [--원격전용]'); return 2; }
@@ -1196,7 +1216,7 @@ async function main(argv = process.argv.slice(2)) {
   return 깨진판 || 차이 ? 1 : 0;
 }
 
-if (require.main === module) main().then((c) => { process.exitCode = c; }, (e) => { console.error(e.stack || e.message); process.exitCode = 1; });
-
 module.exports = { 개발자동시험, 준비, 실행, 응답읽기, 올리기명령, 올리기응답, 못쓰는까닭, 우리저장소인가, PC사본빌리기, PC커밋시험, 실패판, 격리사본만들기, 격리사본맞추기, 격리희소시험, 격리희소규칙, 격리설치폴더, 사본안설치경로,
   격리Git인자, 격리전용부모, 작업본패치수집, 작업본실행, 작업본원격명령, 작업본적용글, 작업본로컬돌림, 패치묶기, 희소무늬맞나, 본문비밀있나 };
+
+if (require.main === module) main().then((c) => { process.exitCode = c; }, (e) => { console.error(e.stack || e.message); process.exitCode = 1; });

@@ -80,12 +80,20 @@ function 기준쓰기(file, key, results) {
 }
 
 // null은 호출처가 원래의 PC 전체 시험을 수행해야 한다. 실제 실패는 이 길로 돌려보내지 않는다.
-function 위임(root, 시험, { env, platform, 돌림, 환경찾기, 수집, 실행기, 저장소, 시각 = () => performance.now() }) {
-  try { return 위임실행(root,시험,{ env,platform,돌림,환경찾기,수집,실행기,저장소,시각 }); }
+function 위임(root, 시험, { env, platform, 돌림, 환경찾기, 수집, 실행기, 저장소, 공개계획, 시각 = () => performance.now() }) {
+  try { return 위임실행(root,시험,{ env,platform,돌림,환경찾기,수집,실행기,저장소,공개계획,시각 }); }
   catch { return 차단('input_unavailable'); }
 }
-function 위임실행(root,시험,{ env,platform,돌림,환경찾기,수집,실행기,저장소,시각 }) {
+function 위임실행(root,시험,{ env,platform,돌림,환경찾기,수집,실행기,저장소,공개계획,시각 }) {
+  const planStart = 공개계획 ? 시각() : null;
   const pcSet = new Set(환경찾기(root, 시험));
+  let plan;
+  if (공개계획) {
+    plan = 공개계획(root,시험.filter(f=>!pcSet.has(f)));
+    if (!plan) return null;
+    const selected = new Set(plan.tests);
+    for (const f of 시험) if (!selected.has(f)) pcSet.add(f);
+  }
   const remote = 시험.filter(f => !pcSet.has(f)), pc = 시험.filter(f => pcSet.has(f));
   if (remote.length < 8 || new Set(시험).size !== 시험.length) return null;
   const run = args => 돌림(process.execPath, args, { env, cwd: root, encoding: 'utf8', windowsHide: true,
@@ -95,19 +103,25 @@ function 위임실행(root,시험,{ env,platform,돌림,환경찾기,수집,실�
   if (pc.length && remote.length <= 24 &&
       remote.reduce((n,p)=>n+fs.statSync(path.join(root,p)).size,0) < 512*1024) return null;
   const dir = 저장소 || (env.LOCALAPPDATA && path.join(env.LOCALAPPDATA,'synk','worker-parity-v1'));
-  const costKey = 지문(['cost',root,시험,remote,sourceDigest(root,remote),process.version,env.CI]);
+  const costKey = 지문([plan ? 'modules' : 'cost',root,시험,remote,sourceDigest(root,remote),process.version,env.CI]);
   const slowFile = dir && path.join(dir,costKey+'.json');
   if (slowFile && 기준읽기(slowFile,costKey)) return null;
-  const start = 시각();
-  const r = run([실행기,'--작업본','--원격전용','--동등기록',...remote]);
+  const start = plan ? planStart : 시각();
+  const r = plan ? plan.실행() : run([실행기,'--작업본','--원격전용','--동등기록',...remote]);
   const remoteMs = 시각() - start;
+  if (plan && (r.error || r.status!==0 && r.status!==2)) {
+    if (r.stdout && 판독(r).failed) return { status:1, stdout:판독(r).tap };
+    return 차단('server_execution');
+  }
   const a = 판독(r);
   if (a.failed) return { ...r, status:1, stdout:a.tap };
+  if (plan && r.status===0 && !a.ok) return 차단('server_incomplete');
   if (!a.proof || a.t.시험 < remote.length) {
     if (slowFile && a.ok && (a.t.건너뜀 || a.t.할일)) 기준쓰기(slowFile,costKey,지문(['skip']));
     return null;
   }
   const input = (r.stderr || '').match(/^SYNK_INPUT1 ([a-f0-9]{64})\r?$/m)?.[1];
+  if (plan && input!==plan.stamp) return 차단('module_input');
   if (!input) return null;
   const { source, results, version, count } = a.proof;
   if (sourceDigest(root, remote) !== source) return 차단('source');
@@ -134,7 +148,7 @@ function 위임실행(root,시험,{ env,platform,돌림,환경찾기,수집,실�
     stdout = 합치기(a,b);
     if (!판독({ status:0, stdout }).ok) return 차단('merge');
   }
-  if (입력지문(수집({root,env})) !== input || sourceDigest(root,remote) !== source ||
+  if ((plan ? plan.현재() : 입력지문(수집({root,env}))) !== input || sourceDigest(root,remote) !== source ||
       환경찾기(root, remote).length) return 차단('input_changed');
   if (!prior && file) {
     기준쓰기(file,key,지문([count,results]));

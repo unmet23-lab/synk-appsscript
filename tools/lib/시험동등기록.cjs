@@ -6,6 +6,9 @@ const { createHash } = require('node:crypto');
 const path = require('node:path');
 const fs = require('node:fs');
 const digest = value => createHash('sha256').update(value).digest('hex');
+// 등록 도우미와 시험 본문이 다른 폴더일 수 있다. 최종 파일 목록은 sourceDigest로 대조한다.
+const 내부경로 = rel => /^(?:tests|experiences|desktop|tools)\//.test(rel) &&
+  !rel.split('/').some(p => !p || p === '.' || p === '..' || p === 'node_modules');
 
 module.exports = async function* (events) {
   const files = new Set();
@@ -17,12 +20,12 @@ module.exports = async function* (events) {
       // 도우미 안에서 test()를 호출하면 결과의 file은 도우미다. 실행 파일은 파일별 요약에서 확인한다.
       if (type === 'test:summary' && data.file) {
         const rel = path.relative(process.cwd(),data.file).split(path.sep).join('/');
-        if (!rel.startsWith('tests/') || files.has(rel) || !data.success || !data.counts?.tests) bad = true;
+        if (!내부경로(rel) || files.has(rel) || !data.success || !data.counts?.tests) bad = true;
         else files.add(rel);
       }
       if (type === 'test:pass' || type === 'test:fail') {
         const rel = data.file && path.relative(process.cwd(), data.file).split(path.sep).join('/');
-        if (!rel || !rel.startsWith('tests/') || !Number.isInteger(data.nesting)) bad = true;
+        if (!rel || !내부경로(rel) || !Number.isInteger(data.nesting)) bad = true;
         const suite = data.details?.type === 'suite';
         if (!suite) count++;
         sum.update(JSON.stringify([rel, data.nesting, data.name, suite, type, !!data.skip, !!data.todo]) + '\n');

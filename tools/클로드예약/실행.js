@@ -1263,7 +1263,26 @@ function scheduledRoute(task, skillText, { env = process.env, remoteEnabled = tr
     if (edit) return { remote: true, prompt: '저장소 안에서 지시받은 파일만 수정한다. 커밋하거나 배포하지 말고, 시험과 변경 결과를 보고한다.\n' + body };
     return { remote: true, readOnly: true, prompt: '격리된 저장소 안에서 읽고 분석만 한다. 파일은 변경하지 말고 보고를 최종 답변으로만 돌려준다.\n' + body };
   }
-  return { ...local, guide: '\n\n[코딩과 분석 실행 위치]\n저장소의 코드 작성, 문서 정리, 시험, 공개 소스 분석을 별도 워커에 맡길 때는 32코어 일꾼을 우선한다. GPT워커.js는 기본값, 오푸스는 node tools/원격오푸스워커.js --로컬대체 --동기화경로 <각 작업에 필요한 경로 목록> --지시문 <파일>을 쓴다. 모든 입력 경로와 결과 경로를 포함하고, 전송 뒤 실패한 일은 중복 실행하지 마라. Windows 도구, 로그인, 비밀과 비공개 자료를 읽는 일과 교차 검수, 배포, 커밋은 원래의 PC 절차로 마친다. 원래 검수나 에이전트 수를 줄이거나 새로 늘리지 않는다.\n' };
+  const 준비작업 = {
+    'synk-beginner-collect': '기존에 받은 공개 자료의 중복 주소와 누락 항목 대조',
+    'synk-monday-trend-scan-2': '이미 받은 공개 자료의 중복 제거와 집계 검산',
+    'synk-path-refresh': '공개된 학교 정보의 이전 값과 새 값 비교',
+    'synk-friday-judgment': '공개 게시물별 숫자의 기간 합계 검산',
+    'synk-daily-lab-versions': '공개된 판본 목록에서 언어별 누락과 중복 확인',
+  }[task.id];
+  const 분리 = 준비작업 ? [
+    '기존 위임 중 ' + 준비작업 + '은 공개 저장소 안의 입력만으로 끝낼 수 있을 때 원격에서 읽기 전용으로 처리한다.',
+    '원문을 다시 수집하거나 비공개 자료를 보내지 않는다. PC에서 입력 시점과 대상 수가 맞는지 대조한 뒤 판단과 기록을 마친다.',
+  ] : [];
+  return { ...local, guide: [
+    '', '', '[코딩과 분석 실행 위치]',
+    '저장소의 코드 작성, 문서 정리, 시험, 공개 소스 분석을 별도 워커에 맡길 때는 32코어 일꾼을 우선한다. GPT워커.js는 기본값, 오푸스는 node tools/원격오푸스워커.js --로컬대체 --동기화경로 <각 작업에 필요한 경로 목록> --지시문 <파일>을 쓴다.',
+    '모든 입력 경로와 결과 경로를 포함하고, 전송 뒤 실패한 일은 중복 실행하지 마라.',
+    ...분리,
+    '개발 중 여러 시험 파일을 직접 실행할 때는 PC에서 node tools/일꾼시험.js --자동 <시험 파일 목록>을 쓴다. 이미 지정된 시험과 검수 명령은 유지한다.',
+    '제작 판단, 영상과 음향의 최종 출력, 실제 화면과 최종 품질 확인은 PC에서 진행한다. 모델과 추론 수준, 해상도, 샘플 수와 검수 범위를 낮추지 않는다.',
+    'Windows 도구, 로그인, 비밀과 비공개 자료를 읽는 일과 교차 검수, 배포, 커밋은 원래의 PC 절차로 마친다. 원래 검수나 에이전트 수를 줄이거나 새로 늘리지 않는다.', '',
+  ].join('\n') };
 }
 
 function buildAdapterPrompt(task, skillText, worktreePath, nowIso, { remoteEnabled = true, comprehensionBrief = '', deadlineIso = null } = {}) {
