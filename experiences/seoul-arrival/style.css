@@ -660,7 +660,6 @@ button.id-dev:focus-visible{outline:2.5px solid #fff;outline-offset:-3px}
 .me svg{width:22px;height:22px}
 .who{flex:1;min-width:0}
 .who b{display:block;font-size:16px;font-weight:650;word-break:keep-all;overflow-wrap:anywhere}
-.who b .gr{font-style:normal;white-space:nowrap}
 .who span{display:inline-flex;align-items:center;gap:6px;margin-top:3px;font-size:13px;font-weight:550;color:var(--dream2)}
 .who button{margin-left:2px;padding:14px 6px;margin-block:-14px;font-size:13.5px;font-weight:600;color:var(--ink2);text-decoration:underline;text-decoration-color:var(--ink4);text-underline-offset:3px}
 /* 5화 합격 뒤 「바꾸기」를 누르면 나오는 한 줄(그룹 합류 설계 3-8). 투명도만 바뀐다 */
@@ -682,12 +681,13 @@ button.id-dev:focus-visible{outline:2.5px solid #fff;outline-offset:-3px}
 .goal-copy span{display:block;margin-top:6px;font-size:14px;color:var(--ink3)}
 .lock{display:inline-flex;align-items:center;gap:6px;margin-top:12px;padding:6px 10px;border-radius:8px;font-size:13px;font-weight:550;background:rgba(255,255,255,.1);box-shadow:0 0 0 1px rgba(255,255,255,.18) inset}
 .lock svg{width:12px;height:12px}
+/* 목표 칸 아래 「내 4급」 줄 — 학교 홈의 「내 4급」으로 잇는다(내 4급 장 만들 것 6). 누르는 자리 44px */
+.goal-copy .keep4-line{display:flex;align-items:center;justify-content:space-between;gap:10px;width:100%;min-height:44px;margin-top:12px;padding:10px 14px;border-radius:10px;font-size:14.5px;font-weight:620;color:var(--ink);text-align:left;background:rgba(8,9,12,.62);box-shadow:inset 0 0 0 1px var(--line2)}
+.goal-copy .keep4-line span{display:block;margin:0;min-width:0;font-size:inherit;color:inherit;word-break:keep-all;overflow-wrap:anywhere}
+.goal-copy .keep4-line svg{flex:none;width:16px;height:16px;color:var(--ink3)}
+.goal-copy .keep4-line:focus-visible{outline:2px solid var(--dream2);outline-offset:2px}
 .steps{position:relative;margin:0 16px;padding-top:30px}
 .steps::before{content:"";position:absolute;left:50%;top:0;bottom:30px;width:2px;transform:translateX(-50%);background:linear-gradient(180deg,var(--dream),rgba(250,250,249,.3) 22%,rgba(250,250,249,.3))}
-.lv{position:relative;z-index:1;display:flex;flex-direction:column;align-items:center;gap:8px;margin:6px 0 22px}
-.lv span{padding:5px 14px;border-radius:999px;font-family:var(--mono);font-size:11px;letter-spacing:.16em;color:var(--ink);background:#0b1126;box-shadow:0 0 0 1px rgba(250,250,249,.22) inset}
-.lv .lv-lock{display:inline-flex;align-items:center;gap:6px;padding:6px 12px;border-radius:999px;font-style:normal;font-size:13px;font-weight:600;color:var(--ink2);background:rgba(8,9,12,.82);box-shadow:inset 0 0 0 1px var(--line2);word-break:keep-all;text-align:center}
-.lv .lv-lock svg{flex:none;width:12px;height:12px}
 /* 승급 오디션: 길 위의 공고 한 장(설계 docs/WORLD_승급오디션_설계_20261123.md) */
 .exam{position:relative;z-index:1;display:flex;justify-content:center;margin:0 0 26px}
 .ex-card{display:grid;grid-template-columns:58px minmax(0,1fr);gap:12px;align-items:center;width:min(100%,300px);padding:12px 14px;border-radius:8px;background:#FAFAF9;color:#14161C;box-shadow:0 16px 36px rgba(0,0,0,.45)}

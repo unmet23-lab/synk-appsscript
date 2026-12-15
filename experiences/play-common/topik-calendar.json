@@ -1,0 +1,22 @@
+{
+  "version": 1,
+  "about": "TOPIK 시험 달력 첫 판. 미리 서울과 나의 서울 드라마가 함께 읽는다(한국어 앱 체계 설계 6절). 날짜는 국내 기준이고 해외 시험장은 나라마다 다르다. 2028년 회차는 공고 전이라 싣지 않는다.",
+  "coveredUntil": "2027-12-31",
+  "home": "https://www.topik.go.kr/",
+  "pbt": [
+    {"round": 110, "registerStart": "2026-12-08", "registerEnd": "2026-12-14", "exam": "2027-01-10", "announce": "2027-02-04", "source": "https://www.topik.go.kr/TWINFO/TWINFO0011.do?bbsId=BBSMSTR00076&nttId=140003", "checkedAt": "2026-12-07"},
+    {"round": 111, "registerStart": "2027-01-26", "registerEnd": "2027-02-01", "exam": "2027-04-11", "announce": "2027-05-31", "source": "https://www.topik.go.kr/TWINFO/TWINFO0011.do?bbsId=BBSMSTR00076&nttId=140003", "checkedAt": "2026-12-07"},
+    {"round": 112, "registerStart": "2027-03-09", "registerEnd": "2027-03-15", "exam": "2027-05-16", "announce": "2027-06-24", "source": "https://www.topik.go.kr/TWINFO/TWINFO0011.do?bbsId=BBSMSTR00076&nttId=140003", "checkedAt": "2026-12-07"},
+    {"round": 113, "registerStart": "2027-04-20", "registerEnd": "2027-04-26", "exam": "2027-07-04", "announce": "2027-08-12", "source": "https://www.topik.go.kr/TWINFO/TWINFO0011.do?bbsId=BBSMSTR00076&nttId=140003", "checkedAt": "2026-12-07"},
+    {"round": 114, "registerStart": "2027-08-03", "registerEnd": "2027-08-09", "exam": "2027-10-17", "announce": "2027-12-09", "source": "https://www.topik.go.kr/TWINFO/TWINFO0011.do?bbsId=BBSMSTR00076&nttId=140003", "checkedAt": "2026-12-07"},
+    {"round": 115, "registerStart": "2027-08-31", "registerEnd": "2027-09-06", "exam": "2027-11-14", "announce": "2027-12-23", "source": "https://www.topik.go.kr/TWINFO/TWINFO0011.do?bbsId=BBSMSTR00076&nttId=140003", "checkedAt": "2026-12-07"}
+  ],
+  "ibt": [
+    {"round": 17, "exam": "2027-02-20", "source": "https://www.topik.go.kr/TWINFO/TWINFO0011.do?bbsId=BBSMSTR00076&nttId=140003", "checkedAt": "2026-12-07"},
+    {"round": 18, "exam": "2027-03-20", "source": "https://www.topik.go.kr/TWINFO/TWINFO0011.do?bbsId=BBSMSTR00076&nttId=140003", "checkedAt": "2026-12-07"},
+    {"round": 19, "exam": "2027-06-12", "source": "https://www.topik.go.kr/TWINFO/TWINFO0011.do?bbsId=BBSMSTR00076&nttId=140003", "checkedAt": "2026-12-07"},
+    {"round": 20, "exam": "2027-08-28", "source": "https://www.topik.go.kr/TWINFO/TWINFO0011.do?bbsId=BBSMSTR00076&nttId=140003", "checkedAt": "2026-12-07"},
+    {"round": 21, "exam": "2027-10-23", "source": "https://www.topik.go.kr/TWINFO/TWINFO0011.do?bbsId=BBSMSTR00076&nttId=140003", "checkedAt": "2026-12-07"},
+    {"round": 22, "exam": "2027-11-27", "source": "https://www.topik.go.kr/TWINFO/TWINFO0011.do?bbsId=BBSMSTR00076&nttId=140003", "checkedAt": "2026-12-07"}
+  ]
+}

@@ -133,7 +133,7 @@ test('셸의 닫힘 전체(정적 import · 늘 부르는 홈 모듈)에 새 길
  assert.deepEqual(shell.rest.filter(row=>row.kind==='static').map(row=>`${row.file} → ${row.specifier}`),[],'셸 닫힘의 정적 import는 모두 상대 경로의 모듈이다 — /atlas/ · 절대 주소가 없다');
  const named=row=>{const bare=row.specifier.split(/[?#]/)[0];return /(^|\/)atlas\//.test(bare)||fresh.some(file=>bare===`./${file}`||bare.endsWith(`/${file}`));};
  assert.deepEqual(shell.rest.filter(row=>row.kind==='dynamic'&&named(row)).map(row=>`${row.file} → ${row.specifier}`),['app-shell.mjs → ./world-atlas-next.mjs'],'새 길을 동적으로 부르는 곳은 셸의 입구 하나(atlasEntryModule)');
- assert.deepEqual(shell.rest.filter(row=>row.specifier==='(식)').map(row=>row.file),[],'셸 닫힘에 주소를 풀 수 없는 동적 import가 없다 — 생기면 이 시험이 따라가게 고친다');
+ assert.deepEqual(shell.rest.filter(row=>row.specifier==='(식)').map(row=>row.file),['world-core-action.mjs'],'주소를 풀 수 없는 동적 import는 익명 행동 보내기의 공개 방문 셈 자산(VISIT_ASSET) 하나뿐 — 더 생기면 이 시험이 따라가게 고친다');
 });
 
 // 엔진(/atlas/)이나 새 길 모듈 열둘 가운데 하나를 못 받아도 첫 화면은 선다(설계 주인 11-23 조건 1) — 첫 화면 파일은 그것들을 정적으로 부르지 않고,

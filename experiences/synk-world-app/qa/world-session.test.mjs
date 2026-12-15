@@ -181,6 +181,21 @@ test('계정 통로를 못 열면 기기 기록으로 이어 가고, 지금 기�
  failing.set({owner:B,generation:2});failing.life.sync();assert.equal(ui.disposed,1,'실패 전에 붙은 생활 화면도 다음 기록에서 버린다');
 });
 
+test('loading은 기록을 세우는 동안만 참이다 — 다 서면, 세우기가 실패하면, 닫으면 거짓(내 4급이 「읽지 못함」과 가른다)',async()=>{
+ const f=fixture();assert.equal(f.life.loading,false,'아직 세운 적이 없다');
+ const first=f.gate('port',A);f.set({owner:A,generation:1});f.life.sync();
+ assert.equal(f.life.loading,true);assert.equal(f.life.progress,null);first.resolve();await f.life.ready;
+ assert.equal(f.life.loading,false);assert.ok(f.life.progress);
+ // 창으로 돌아와 다시 읽는 동안: 옛 진도는 버렸고 새 진도는 아직 없다.
+ const again=f.gate('port',A),done=f.life.reload();assert.equal(f.life.loading,true);assert.equal(f.life.progress,null);
+ again.resolve();await done;assert.equal(f.life.loading,false);assert.ok(f.life.progress);
+ // 저장 충돌을 고른 뒤 다시 세우기는 그 자리에서 끝난다.
+ assert.equal(f.life.remount(f.life.epoch),true);assert.equal(f.life.loading,false);
+ const bad=fixture({failMount:()=>true});bad.set({owner:A,generation:1});bad.life.sync();assert.equal(bad.life.loading,true);
+ await bad.life.ready;assert.equal(bad.life.mounted,false);assert.equal(bad.life.loading,false,'실패로 끝났으면 세우는 중이 아니다');
+ const gone=fixture(),gate=gone.gate('port',A);gone.set({owner:A,generation:1});gone.life.sync();gone.life.close();assert.equal(gone.life.loading,false);gate.resolve();
+});
+
 test('버려진 기록에 화면 조각을 붙이려 하면 그 조각을 바로 버리고 ACCOUNT_CHANGED로 멈춘다',async()=>{
  let switchDuringMount=true,keepError=null,identity={owner:A,generation:1};const parts=[];
  const life=createLifeSession({identity:()=>identity,openPort:async()=>({dispose(){}}),createProgress:()=>({stop(){}}),

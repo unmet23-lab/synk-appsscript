@@ -99,21 +99,23 @@ test('진단 칸: 준비된 문항 수, 모자란 항목, 소리 끈 날을 알�
  assert.match(none,/data-diagnostic="unavailable"/);assert.doesNotMatch(none,/data-position-diagnostic/);
 });
 
-// 10-20 검수 #4: 지금 WORLD에는 TOPIK 형식 연습이 없어 근거가 쌓일 길이 없다 — 「0 / 30」 막대로 쌓이면 열린다고 약속하지 않는다.
-test('예상 급수는 문턱 전에는 범위 없이 「아직 판단하기 일러요」만, 근거가 없으면 막대·「0 / 30」 없이 지금 할 수 있는 말만',()=>{
+// 예상 급수 칸은 걷었다(내 4급 장 만들 것 6 — 전체 모의 밖에서는 예상 급수를 말하지 않는다). 순수 함수 estimateGate와 그 시험은 남고, 판은 그 값을 넘겨도 읽지 않는다.
+// 「시험 형식 연습」 단추는 TOPIK I · II, 진단 전후와 상관없이 늘 남는 연습 조각(wpos-mock)에 선다.
+test('예상 급수 칸이 없다: 문턱 결과(이름 · 수 · IBT)를 넘겨도 판에 칸 · 근거 수 · 상태 글이 없고, 시험 형식 연습 단추는 연습 조각에 그대로 선다',()=>{
  const c=coach(),map=buildPositionMap({summary:c.summary(),events:c.events()});
  const gate=estimateGate({evidence:[],asOf:'2026-10-19T09:00:00.000Z'});
- const html=view.renderPositionBoard({map,gate}),estimate=html.slice(html.indexOf('data-estimate='));
- assert.match(html,/data-estimate="too-early"/);assert.match(html,/아직 판단하기 일러요/);assert.doesNotMatch(estimate,/0 \/ 30|wpos-estimate-count|class="wpos-bar"/,'예상 급수 칸에 막대·문턱 수가 없다');
- assert.match(html,/시험 형식 연습\(처음 보는 문항·실제 순서를 줄인 판·시간 제한\)에서 혼자 낸 첫 답만 모아요\. 범위를 읽는 방법을 검증하기 전에는 급수를 보이지 않아요/);
- assert.doesNotMatch(html,/쌓이면|곧 |준비 중/,'일정·출시를 약속하지 않는다');
- // 10-21 ④: 시험 형식 연습의 근거가 생기면 모은 수만(문턱 30 없이 — 수를 채우면 곧 급수가 나온다는 인상을 주지 않게, 3차 검수).
- const counted=view.renderPositionBoard({map,gate:{...gate,evidence:4,perDomain:{listening:1,reading:3}}});
- assert.match(counted,/모은 답 4개 · 듣기 1 · 읽기 3/);assert.doesNotMatch(counted,/\/ 30/);
- assert.match(view.renderPositionBoard({map,gate:estimateGate({evidence:[],asOf:'2026-10-19T09:00:00.000Z',mode:'ibt'})}),/data-estimate="mode-unsupported"[\s\S]*IBT는 문항 수·시간·점수 척도가 달라 PBT 형식 연습의 답으로 범위를 읽지 않아요/);
- assert.match(view.renderPositionBoard({map,gate,mock:{status:'ready',minutes:27}}),/data-position-mock>시험 형식 연습 · 27분/,'시험 형식 연습을 열 수 있으면 그 단추');
- assert.doesNotMatch(html,/[1-6]급(?! 근처)|합격입니다|grade/i,'급수·합격 판정 글이 없다(설명의 예시 「1급 근처」만)');
- assert.doesNotMatch(view.renderPositionBoard({map}),/data-estimate/,'문턱 결과가 없으면 칸이 없다');
+ const NONE=/wpos-estimate|data-estimate|ESTIMATE|예상 급수|판단하기 일러요|모은 답|범위를 읽지 않아요/;
+ for(const [name,g] of [['문턱 전',gate],['모은 수',{...gate,evidence:4,perDomain:{listening:1,reading:3}}],['IBT',estimateGate({evidence:[],asOf:'2026-10-19T09:00:00.000Z',mode:'ibt'})],['없음',undefined]]){
+  const html=view.renderPositionBoard({map,gate:g});
+  assert.equal(NONE.exec(html)?.[0],undefined,name);
+  assert.doesNotMatch(html,/[1-6]급|합격|grade/i,`${name} — 급수·합격 판정 글이 없다`);
+ }
+ const plan=selectDiagnostic({summary:c.summary(),items:[],seen:()=>false});
+ for(const exam of ['topik1','topik2'])for(const diagnosed of [false,true]){
+  const html=view.renderPositionBoard({map:{...map,exam},plan,diagnosed,mock:{status:'ready',minutes:27}});
+  assert.match(html,/<section class="wpos-mock" data-position-mock-box><button class="quiet-button wpos-practice" type="button" data-position-mock>시험 형식 연습 · 27분/,`${exam} 진단 ${diagnosed?'뒤':'전'} — 시험 형식 연습 단추`);
+ }
+ for(const mock of [null,{status:'none'},{status:'short',minutes:27},{}])assert.doesNotMatch(view.renderPositionBoard({map,mock}),/wpos-mock|data-position-mock/,`열 수 없으면 단추도 조각도 없다: ${JSON.stringify(mock)}`);
 });
 
 test('한글 0인 사람의 판은 항목 지도 대신 한글 진도를 보인다',()=>{
@@ -204,14 +206,13 @@ test('시험 형식 연습 문항: 마치기 확인은 답하지 않은 문항�
 });
 
 // 10-21 Fable 검수 반영(④ 시험 형식 연습 · 예상 급수).
-test('IBT 학생: 예상 급수 칸에 모은 답 수를 보이지 않고, 시험 형식 연습 끝 안내도 예상 급수 근거를 말하지 않는다 · 모의 보기는 모두 눌림 상태를 가진다',()=>{
+test('IBT · PBT 학생 모두 예상 급수 칸과 모은 답 수가 없고, 시험 형식 연습 끝 안내도 예상 급수 근거를 말하지 않는다 · 모의 보기는 모두 눌림 상태를 가진다',()=>{
  const rows=n=>Array.from({length:n},(_,i)=>({eventId:`qa.e.${i}`,at:'2026-10-20T09:00:00.000Z',domain:i%2?'reading':'listening',firstExposure:true,independent:true,timed:true,verdict:'correct',form:'topik-i',composition:'mini-blueprint',mode:'pbt'}));
  const c=coach(),map=buildPositionMap({summary:c.summary(),events:c.events()});
- const ibt=view.renderPositionBoard({map,gate:estimateGate({evidence:rows(4),asOf:'2026-10-21T09:00:00.000Z',mode:'ibt'})});
- assert.match(ibt,/data-estimate="mode-unsupported"/);assert.doesNotMatch(ibt,/wpos-estimate-count/);
- assert.match(view.renderPositionBoard({map,gate:estimateGate({evidence:rows(4),asOf:'2026-10-21T09:00:00.000Z'})}),/wpos-estimate-count/,'PBT 학생에게는 모은 수를 보인다');
+ // 예상 급수 칸은 걷었다(내 4급 장 만들 것 6) — IBT든 PBT든 모은 답 수를 판에 보이지 않는다.
+ for(const mode of ['ibt',undefined])assert.doesNotMatch(view.renderPositionBoard({map,gate:estimateGate({evidence:rows(4),asOf:'2026-10-21T09:00:00.000Z',mode})}),/data-estimate|wpos-estimate-count/,String(mode));
  assert.doesNotMatch(view.renderMockDone({results:[],exam:'topik1',mode:'ibt'}),/예상 급수/);
- assert.match(view.renderMockDone({results:[],exam:'topik1'}),/예상 급수의 근거로도 모아요/);
+ assert.doesNotMatch(view.renderMockDone({results:[],exam:'topik1'}),/예상 급수/);
  const item={id:'qa.m',itemKey:'topik-items.qa-m.v1',skillId:'ko.reading.main',modality:'reading',question:'알맞은 것을 고르십시오.',choices:[{id:'a',label:'가'},{id:'b',label:'나'}],correctId:'a'};
  const html=view.renderMockItem({view:{section:'reading',partIndex:0,parts:1,index:0,total:1,item,heard:true,audio:'none',plays:{allowed:null,completed:0},answered:true,choiceId:'a',started:true,deadline:0,remainingMs:60000,set:null,marks:['answered']}});
  assert.equal(count(html,/aria-pressed="true"/g),1);assert.equal(count(html,/aria-pressed="false"/g),1);

@@ -481,7 +481,7 @@ test('CB1 날짜 칸: 덜 적은 날짜는 저장하지 않는다',()=>{
  assert.equal(T.keepInput('',TODAY),'empty');assert.equal(T.keepInput('',TODAY,{partial:true}),'partial');
  for(const v of ['0002-11-28','0202-11-28','2009-12-31'])assert.equal(T.keepInput(v,TODAY),'partial',v);
  assert.equal(T.keepInput('2024-11-28',TODAY),'ok');assert.equal(T.keepInput('2027-01-01',TODAY),'future');
- const src=read('school-topik4.mjs');assert.equal((src.match(/id="kdate"/g)||[]).length,1);
+ const src=read('keep4-view.mjs');assert.equal((src.match(/id="kdate"/g)||[]).length,1);
 });
 test('GB10 시험 답은 차례로 남기고 하나라도 실패하면 알린다',async()=>{
  const log=[];let busy=0;const rec=async r=>{assert.equal(busy++,0);await null;log.push(r);busy--;if(r===2)throw Error();return true;};
@@ -508,26 +508,7 @@ test('2차 GA1 들어오는 움직임: 그만두면 예약과 움직임이 모�
  late();assert.deepEqual(ran,[],'이미 걸린 예약이 늦게 와도 돌지 않는다');assert.equal(tl.play(anim()).off,true);assert.equal(tl.cancel(),false);
  const again=tl.start();tl.after(1,()=>ran.push('b'));timers[0]();assert.deepEqual(ran,['b']);const kept=tl.play(anim());tl.end();assert.equal(again(),false);assert.equal(kept.off,false);assert.equal(tl.cancel(),false);
 });
-test('2차 GB2 · GB3 4급 지키기: A→B→A도 남고, 닫았다 다시 열어도 앞 저장이 뒤 날짜를 덮지 못한다',async()=>{
- const mount=(ctx)=>{
-  const on={},input={value:'',validity:{},focus(){}},out={innerHTML:''},clear={hidden:false};
-  const box={set innerHTML(v){const m=/id="kdate"[^>]*value="([^"]*)"/.exec(v);if(m)input.value=m[1];},querySelector:s=>s==='#kdate'?input:s==='#kresult'?out:clear,addEventListener:(k,fn)=>{on[k]=fn;},removeEventListener(){}};
-  const ctl=T.mountKeep4(box,{lang:'ko',today:()=>TODAY,onTitle(){},onPractice(){},...ctx});
-  return {input,ctl,blur:()=>on.focusout({target:input}),press:act=>on.click({target:{closest:()=>({dataset:{act}})}})};
- };
- const flush=async()=>{for(let i=0;i<12;i++)await null;};
- let stored='2024-01-01',gates=[];const order=[],toasts=[],scope={};
- const ctx={scope,announced:()=>stored,toast:x=>toasts.push(x),save:date=>new Promise(r=>{order.push(date);gates.push(()=>{stored=date||'';r(true);});})};
- const a=mount(ctx);a.input.value='2024-02-02';a.blur();await flush();
- a.input.value='2024-01-01';a.blur();await flush();assert.deepEqual(order,['2024-02-02'],'앞 저장이 끝나야 다음 저장을 부른다');
- gates.shift()();await flush();assert.deepEqual(order,['2024-02-02','2024-01-01']);gates.shift()();await flush();assert.equal(stored,'2024-01-01');
- a.input.value='2024-03-03';a.blur();await flush();a.ctl.destroy();
- const b=mount(ctx);assert.equal(b.input.value,'2024-03-03','저장 중인 날짜를 이어받는다');b.input.value='2024-04-04';b.press('save');await flush();
- assert.equal(order.at(-1),'2024-03-03');gates.shift()();await flush();assert.equal(order.at(-1),'2024-04-04');gates.shift()();await flush();assert.equal(stored,'2024-04-04');
- toasts.length=0;b.press('clear');await flush();gates.shift()();await flush();assert.equal(stored,'');assert.deepEqual(toasts,['지웠어요.']);
- b.press('save');await flush();assert.deepEqual(toasts,['지웠어요.','날짜를 먼저 적어 주세요.']);
- const c=mount({...ctx,scope:{},announced:()=>'2024-05-05',save:async()=>false});c.input.value='2024-06-06';c.blur();await flush();assert.equal(toasts.at(-1),T.UI.noSave.ko);
-});
+// 2차 GB2 · GB3(옛 「4급 지키기」 날짜 종이의 저장 줄)는 옛 종이와 함께 걷었다. 「내 4급」 자세히의 저장과 상태는 keep4-view.test.mjs가 본다.
 test('2차 GB4 재확인: 푼 때가 오늘이면 예정일이 어제여도 말하고, 푼 때가 어제면 말하지 않는다',()=>{
  const re=(over,more={})=>say({facts:{followups:[{id:'k',window:'d1',status:'observed',outcome:'independent-correct',label:'-는지',targetAt:NOW-DAY,...over}],studyTimes:[NOW],...more}}).moment;
  assert.equal(re({}),'W5');assert.equal(re({observedAt:NOW}),'W5');assert.equal(re({observedAt:new Date(NOW).toISOString(),targetAt:null}),'W5');

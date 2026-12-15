@@ -14,7 +14,7 @@ const {readArrival,PROGRESS_FIELDS}=await import('../experiences/synk-world-app/
 const {createLifeProgress}=await import('../experiences/synk-world-app/life-progress.mjs');
 const {spokenOf,stepsDone,STEP_TAGS,EPISODE}=await import('../experiences/synk-world-app/seoul-watch.mjs');
 const {L,sub,TEXT_TABLES}=await import('../experiences/seoul-arrival/strings.mjs');
-const entrySource=read('experiences/synk-world-app/seoul-entry.mjs'),app0=read('experiences/seoul-arrival/app.mjs').replace(/\r\n/g,'\n');
+const entrySource=read('experiences/synk-world-app/seoul-entry.mjs').replace(/\r\n/g,'\n'),app0=read('experiences/seoul-arrival/app.mjs').replace(/\r\n/g,'\n');
 
 test('스위치 상수는 값 하나로 남아 있다', () => {
  assert.match(entrySource,/export const SEOUL_AUTO=(true|false);/);
@@ -523,4 +523,103 @@ test('내 팬 화면: 1화를 끝내기 전에는 「1화 시작」, 끝낸 뒤�
  for(const [done,text] of [[false,'1화 시작'],[true,'1화 다시 하기']]){const r=set(done);assert.equal(r.textContent,text);assert.equal(r.dataset.l,text,'언어를 바꿔도 같은 열쇠로 다시 그린다');}
  const html=read('experiences/seoul-arrival/index.html'),fans=html.slice(html.indexOf('id="s-fans"'));
  assert.ok(fans.indexOf('class="fans-top"')>0&&fans.indexOf('class="fans-top"')<fans.indexOf('id="fansScroll"'),'Tab은 뒤로 단추에서 본문으로 간다');
+});
+
+// ── 내 4급 장(docs/오리진/판/261214-LIFE-keep4-home.md) 만들 것 6 · 8: 내 길의 급 이름 · 급 잠금 걷기, 차례로 정하는 「지금 여기」, 「내 4급」 줄, ?keep4=1 ──
+const roadOf=src=>{
+ const road=/const ROAD=(\[[\s\S]*?\n\]);/.exec(src)?.[1],marks=/function roadMarks\(road\)\{\n[\s\S]*?\n\}\n/.exec(src)?.[0];
+ assert.ok(road&&marks,'ROAD와 roadMarks를 앱에서 찾는다');
+ return {ROAD:new Function(`return ${road};`)(),roadMarks:new Function(`${marks}return roadMarks;`)()};
+};
+
+test('내 길: 급 구분 줄 · 「n급 과정」 · 「n급 승급 오디션」 · 급 잠금 글 · roadGrade가 없다(내 4급 장 만들 것 6)',()=>{
+ const {ROAD}=roadOf(app0);
+ assert.deepEqual(ROAD.filter(r=>'lv' in r),[],'급 구분 줄이 없다');
+ const code=app0.replace(/\/\*[\s\S]*?\*\//g,'').split('\n').filter(l=>!/^\s*\/\//.test(l)).join('\n');
+ for(const gone of ['roadGrade','GRADE_DOORS','{n}급 과정','{n}급 승급 오디션','{n}급 오디션에 붙으면 열려요','4급에서 열려요','lv-lock','class="lv"','TOPIK 1','TOPIK 4'])assert.ok(!code.includes(gone),gone);
+ assert.ok(!/class="gr"|\.className='gr'/.test(code),'이름 옆 급 표시가 없다');
+ for(const lang of ['en','mn'])for(const gone of ['{n}급 과정','{n}급 승급 오디션','{n}급 오디션에 붙으면 열려요','4급에서 열려요'])assert.ok(!(gone in TEXT_TABLES.UI[lang]),`${lang}: ${gone}`);
+ const css=read('experiences/seoul-arrival/style.css');
+ assert.ok(!/\.lv\b|\.lv-lock|\.gr\b/.test(css),'급 구분 줄 · 급 표시 모양이 없다');
+ // 화면 글 표: 새 글 셋은 영어 · 몽골어가 있다
+ for(const lang of ['en','mn'])for(const key of ['오디션','8화를 마치면 열려요','내 4급'])assert.ok(TEXT_TABLES.UI[lang][key],`${lang}: ${key}`);
+});
+
+test('내 길: 「지금 여기」와 잠김은 배열 위치가 아니라 칸의 차례(1화 칸)로 정한다 — 1화가 지금이고 그 뒤는 오디션까지 모두 잠긴다',()=>{
+ const {ROAD,roadMarks}=roadOf(app0);
+ const marks=roadMarks(ROAD),now=marks.flatMap((m,i)=>m.now?[i]:[]);
+ assert.equal(now.length,1,'지금 칸은 하나');
+ assert.match(ROAD[now[0]].t,/^1화 /,'1화가 지금 여기');
+ assert.equal(now[0],0,'급 줄을 걷어 1화가 0번이다');
+ assert.equal(marks[now[0]].lock,false,'1화는 열려 있다');
+ ROAD.forEach((r,i)=>{if(i>now[0])assert.equal(marks[i].lock,true,`${i}번(${r.t||r.goal}) 잠김`);});
+ assert.ok(ROAD.filter(r=>r.exam).every((r,i,all)=>marks[ROAD.indexOf(r)].lock),'오디션도 모두 잠김');
+ const two=ROAD.findIndex(r=>r.t?.startsWith('2화'));assert.equal(marks[two].now,false,'2화가 지금 여기로 열리지 않는다');assert.equal(marks[two].lock,true);
+ // 이웃 입력: 앞에 다른 칸이 끼어도(옛 급 줄 · 꿈 칸) 차례로 센다 · 1화 칸이 없으면 모두 잠그고 지금 칸이 없다 · 빈 길 · 이름이 「11화」인 칸은 1화가 아니다
+ const shifted=roadMarks([{lv:'TOPIK 1'},{dream:0,goal:'x'},...ROAD]);
+ assert.equal(shifted.findIndex(m=>m.now),2);assert.equal(shifted[0].lock,false);assert.equal(shifted[1].lock,false,'1화 앞 칸은 잠그지 않는다');
+ assert.deepEqual(roadMarks([{t:'2화 · x'},{exam:1}]),[{now:false,lock:true},{now:false,lock:true}]);
+ assert.deepEqual(roadMarks([]),[]);
+ assert.deepEqual(roadMarks([{t:'11화 · 🎤 긴 이름'.repeat(50)},{t:'1화 · 개강 첫날'}]).map(m=>m.now),[false,true]);
+ assert.deepEqual(roadMarks([null,{t:''},{t:'1화 · 개강 첫날'}]).map(m=>m.now),[false,false,true]);
+});
+
+test('내 길: buildRoad가 roadMarks의 값으로 칸과 오디션을 그리고, 첫 오디션은 잠긴 채 「곧 열려요」다',()=>{
+ const build=/function buildRoad\(\)\{\n[\s\S]*?\n\}\n/.exec(app0)?.[0],exam=/function examCard\(r,D,locked\)\{\n[\s\S]*?\n\}\n/.exec(app0)?.[0];
+ assert.ok(build&&exam);
+ assert.match(build,/marks=roadMarks\(ROAD\)/);assert.match(build,/const \{now,lock\}=marks\[i\];/);
+ assert.match(build,/if\(r\.exam\)\{rows\.push\(examCard\(r,D,lock\)\);return;\}/,'오디션 카드는 같은 잠김을 받는다');
+ assert.ok(!/i===1|i>1/.test(build),'배열 위치로 정하지 않는다');
+ // examCard를 그대로 돌려 본다
+ const card=new Function('L','IMG','state','SHOOT_TITLE','SHOOT_CROP','DOT_CROP',`${exam}return examCard;`)(x=>x,{idol:'i.webp'},{dream:'idol'},'촬영하는 날',[260,'40% 40%'],[[190,'50% 55%'],[280,'30% 42%'],[240,'72% 60%'],[320,'50% 30%'],[220,'20% 70%'],[300,'78% 38%'],[170,'50% 50%']]);
+ const D={scenes:['a','b','c','d','e','f','g']};
+ const first=card({dream:0,goal:'자기소개 하기',exam:1},D,true);
+ assert.match(first,/class="exam locked"/);assert.match(first,/곧 열려요/,'잠긴 채 곧 열려요');assert.match(first,/<small>오디션<\/small>/,'이야기 장면 이름');
+ assert.doesNotMatch(first,/급/,'급 이름이 없다');
+ const later=card({dream:1,goal:'일정 맞추기',exam:2},D,true);assert.doesNotMatch(later,/곧 열려요/);assert.doesNotMatch(later,/급/);
+ assert.doesNotMatch(card({shoot:true,goal:'경험 말하고 되묻기',exam:3},D,true),/급/);
+});
+
+test('내 길 목표 칸: 「8화를 마치면 열려요」 아래 「내 4급」 줄은 다리가 keep4를 줄 때만 있고, 눌러도 서울행을 마친 것으로 적지 않는다',()=>{
+ const build=/function buildRoad\(\)\{\n[\s\S]*?\n\}\n/.exec(app0)?.[0];
+ assert.match(build,/<span class="lock">\$\{LOCK_SVG\}\$\{L\('8화를 마치면 열려요'\)\}<\/span>\$\{keep4Line\(\)\}/);
+ const line=/function keep4Line\(\)\{.*\}\n/.exec(app0)?.[0],open=/function openKeep4\(\)\{.*\}\n/.exec(app0)?.[0];
+ assert.ok(line&&open);
+ assert.ok(!/save\(|stage/.test(open),'stage:left를 쓰지 않는다');
+ const make=HOST=>{const calls={save:[],stop:0};const SND={stopAll(){calls.stop++;}};let leaving2=false;
+  const api=new Function('HOST','L','SND','save',`let leaving2=false;${line}${open}return {keep4Line,openKeep4,get leaving(){return leaving2;}};`)(HOST,x=>x,SND,p=>calls.save.push(p));return {api,calls};};
+ assert.equal(make(null).api.keep4Line(),'','다리가 없는 창');
+ assert.equal(make({}).api.keep4Line(),'','막힌 계정(다리가 keep4를 주지 않음)');
+ assert.equal(make({keep4:'yes'}).api.keep4Line(),'','함수가 아니면 숨긴다');
+ let opened=0;const ok=make({keep4(){opened++;return true;}});
+ assert.match(ok.api.keep4Line(),/<button class="keep4-line" id="keep4Line" type="button"><span>내 4급<\/span>/);
+ ok.api.openKeep4();ok.api.openKeep4();
+ assert.equal(opened,1,'두 번 눌러도 한 번 연다');assert.deepEqual(ok.calls.save,[],'저장하지 않는다');assert.equal(ok.calls.stop,1);
+ const refused=make({keep4(){return false;}});refused.api.openKeep4();assert.equal(refused.api.leaving,false,'다리가 거절하면 다시 누를 수 있다');assert.equal(refused.calls.stop,0);
+ const thrown=make({keep4(){throw new Error('x');}});thrown.api.openKeep4();assert.equal(thrown.api.leaving,false);
+ // 다리(seoul-entry)의 keep4: openKeep4가 있고 막히지 않은 계정에서만 함수다. 열면 finish로 틀을 닫는다(leave와 같은 끝, stage를 쓰지 않음).
+ const host=/ function keep4Ready\(\)\{\n[\s\S]*?\n \}\n function openKeep4Now\(\)\{\n[\s\S]*?\n \}\n/.exec(entrySource)?.[0];
+ assert.ok(host,'다리의 keep4Ready · openKeep4Now');
+ assert.match(entrySource,/get keep4\(\)\{return keep4Ready\(\)\?openKeep4Now:undefined;\}/);
+ assert.ok(!/stage/.test(host));
+ const bridge=({openKeep4,tutor=()=>({blocked:false})})=>{const seen={finish:0};const f=new Function('openKeep4','tutorStatus','owner','finish',`${host}return {keep4Ready,openKeep4Now};`)(openKeep4,tutor,()=>'acct',()=>seen.finish++);return {...f,seen};};
+ assert.equal(bridge({openKeep4:null}).keep4Ready(),false,'셸이 주지 않음');
+ assert.equal(bridge({openKeep4:()=>true,tutor:()=>({blocked:true})}).keep4Ready(),false,'튜터 막힘');
+ assert.equal(bridge({openKeep4:()=>true,tutor:()=>{throw new Error('x');}}).keep4Ready(),false,'막힘을 못 읽으면 숨긴다');
+ assert.equal(bridge({openKeep4:()=>true,tutor:()=>null}).keep4Ready(),true,'상태가 없으면 막히지 않음');
+ const b=bridge({openKeep4:()=>undefined});assert.equal(b.openKeep4Now(),true);assert.equal(b.seen.finish,1,'열면 틀을 닫는다');
+ const no=bridge({openKeep4:()=>false});assert.equal(no.openKeep4Now(),false);assert.equal(no.seen.finish,0,'셸이 거절하면 틀을 그대로 둔다');
+});
+
+test('바로가기 ?keep4=1과 그 탭 표시는 서울행을 건너뛴다(bypass) — ?seoul=1은 그대로 앞선다(내 4급 장 만들 것 8)',()=>{
+ const {seoulMode}=pure;
+ for(const feature of [true,false]){
+  assert.equal(seoulMode({search:'?keep4=1',feature}),'bypass');
+  assert.equal(seoulMode({search:'?keep4=1&utm=lab',feature}),'bypass');
+  assert.equal(seoulMode({search:'',feature,keep4Pending:true}),'bypass','로그인을 거쳐 쿼리 없이 돌아온 판');
+ }
+ assert.equal(seoulMode({search:'?seoul=1&keep4=1',feature:true}),'force');
+ for(const search of ['?keep4=0','?keep4=','?keep4=1x','?keep4=%EB%82%B4','?keep4=🙂'])assert.equal(seoulMode({search,feature:true}),'auto',search);
+ for(const keep4Pending of ['1',1,{},null,undefined])assert.equal(seoulMode({search:'',feature:true,keep4Pending}),'auto',String(keep4Pending));
+ assert.equal(seoulMode({search:'?keep4=1&'+'x=가'.repeat(2000),feature:true}),'bypass','아주 긴 주소');
 });

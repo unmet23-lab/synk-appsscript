@@ -1485,11 +1485,11 @@ test('엔진 판 — 서버 길 계정의 30일째 문장: 완결되지 않은 �
   }
 });
 
-// ── 예상 급수 칸(4-4d — 단계4_계획 §21-23의 2): 새 길 내 위치 판에 근거 수 · 「확인 중」 · 시험 형식 단추. 코치의 셈은 packages/atlas의
-// test/coach/first-answers.test.mjs가, 근거 상자의 묻기 · 받기 · 다시 그리기 상한은 qa/atlas-next-month-answer.test.mjs가 본다. 여기서는 셸의 배선만.
-const estimateOfHtml = html =>
-  /<section class="wpos-estimate" data-estimate="([a-z-]+)"(?: data-evidence="(\d+)" data-listening="(\d+)" data-reading="(\d+)")?/.exec(html)?.slice(1).filter(value => value !== undefined) ?? null;
-// 손님 홈 코치에 근거 셈을 얹는다(firstAnswers(query) — 시험이 정한다). storage: 코치 요약의 저장 칸에 덮어 얹을 값. 플래너에는 앱처럼 계획
+// ── 예상 급수 칸은 걷었다(내 4급 장 만들 것 6 — 전체 모의 밖에서는 예상 급수를 말하지 않는다). 내 위치 판에는 예상 급수 칸 · 근거 수 · 「확인 중」이
+// 없고, 셸은 근거 셈(coach.firstAnswers)도 서버 근거 읽기(homeNext.firstAnswers)도 묻지 않는다. 「시험 형식 연습」 단추는 늘 남는 연습 조각(wpos-mock)에 선다.
+// 순수 함수 estimateNext와 그 시험은 qa/atlas-next-position.test.mjs에 남는다.
+const ESTIMATE_WORDS = /wpos-estimate|data-estimate|ESTIMATE|예상 급수|모은 답|판단하기 일러요/;
+// 손님 홈 코치에 근거 셈을 얹는다(firstAnswers(query) — 부르면 적는다). storage: 코치 요약의 저장 칸에 덮어 얹을 값. 플래너에는 앱처럼 계획
 // 꾸러미(planPlanner — 시험 형식 고르기가 기록이 다 왔는가를 본다)를 싣는다.
 function estimateShell({ firstAnswers, storage = null } = {}) {
   const asked = [];
@@ -1513,22 +1513,10 @@ function estimateShell({ firstAnswers, storage = null } = {}) {
 }
 const COACH_COUNTS = Object.freeze({ 'ko.listening.main': 4, 'ko.reading.main': 7, 'ko2.reading.main': 9 });
 
-test('엔진 판 — 예상 급수 칸: 손님은 코치가 센 근거 수를 그 시험(능력 id 앞머리)의 듣기 · 읽기로 묶어 지금 판 글로 잇는다(4-4d — §21-23의 2)', async () => {
-  const { app, asked } = estimateShell({ firstAnswers: query => ({ ...query, since: 1, bySkill: COACH_COUNTS }) });
-  try {
-    await app.education.position();
-    await until(() => /data-position-next="engine"/.test(app.last()), '엔진 판');
-    assert.deepEqual(estimateOfHtml(app.last()), ['too-early', '11', '4', '7'], 'TOPIK I 판 — ko. 능력만(ko2.는 세지 않는다)');
-    assert.deepEqual(asked.at(-1), { game: 'world-mock', days: 90 }, '근거를 세는 판과 창(제품 상수)');
-    assert.match(app.last(), /모은 답 11개 · 듣기 4 · 읽기 7/, '지금 판 글(position.estimate.collected)');
-    assert.ok(app.last().indexOf('data-estimate') > app.last().indexOf('wpos-counts'), '칸 수 아래(지금 판과 같은 자리)');
-  } finally {
-    app.dispose();
-  }
-});
-
-test('엔진 판 — 예상 급수 칸: 손님의 기록이 다 오지 않아 코치가 null이면 수 없이 「기록 확인 중」만 둔다 · 코치가 던져도 판은 열린다', async () => {
+test('엔진 판 — 예상 급수 칸이 없다: 손님 코치가 근거 수를 셀 수 있어도(빈 셈 · 수 · null · 던짐) 판에 예상 급수 · 근거 수 · 「확인 중」이 없고 근거 셈을 묻지 않는다(내 4급 장 만들 것 6)', async () => {
   for (const [name, firstAnswers] of [
+    ['근거 수', query => ({ ...query, since: 1, bySkill: COACH_COUNTS })],
+    ['빈 근거', query => ({ ...query, since: 1, bySkill: {} })],
     ['기록이 다 오지 않음(null)', () => null],
     [
       '코치가 던짐',
@@ -1537,37 +1525,26 @@ test('엔진 판 — 예상 급수 칸: 손님의 기록이 다 오지 않아 �
       },
     ],
   ]) {
-    const { app } = estimateShell({ firstAnswers });
+    const { app, asked } = estimateShell({ firstAnswers, storage: { unfoldedRows: 3, unfolded: 2 } });
     try {
       await app.education.position();
       await until(() => /data-position-next="engine"/.test(app.last()), `${name} — 엔진 판`);
-      assert.deepEqual(estimateOfHtml(app.last()), ['checking'], `${name} — 확인 중`);
-      assert.match(app.last(), /기록 확인 중/, name);
-      assert.ok(!/모은 답/.test(app.last()), `${name} — 빈 근거로 수를 그리지 않는다`);
+      assert.equal(ESTIMATE_WORDS.exec(app.last())?.[0], undefined, `${name} — 예상 급수 칸이 없다`);
+      assert.ok(!/기록 확인 중/.test(app.last()), `${name} — 「기록 확인 중」이 없다`);
+      assert.deepEqual(asked, [], `${name} — 근거 셈을 묻지 않는다`);
     } finally {
       app.dispose();
     }
   }
 });
 
-test('엔진 판 — 손님의 근거 수는 접혀 돌아오지 않은 내 사건(unfoldedRows)이 있어도 코치가 센 수를 그린다 — 근거 상자의 막는 수는 서버 길 계정만 본다(카본 4-4d 설계 B4)', async () => {
-  const { app } = estimateShell({ firstAnswers: query => ({ ...query, since: 1, bySkill: COACH_COUNTS }), storage: { unfoldedRows: 3, unfolded: 2 } });
-  try {
-    await app.education.position();
-    await until(() => /data-position-next="engine"/.test(app.last()), '엔진 판');
-    assert.deepEqual(estimateOfHtml(app.last()), ['too-early', '11', '4', '7']);
-  } finally {
-    app.dispose();
-  }
-});
-
-test('엔진 판 — 시험 형식을 열 수 있는 날에는 예상 급수 칸에 시험 형식 단추가 선다(내 위치 단추 — §21-23의 1 · 2)', async () => {
+test('엔진 판 — 시험 형식을 열 수 있는 날에는 늘 남는 연습 조각(wpos-mock)에 시험 형식 단추가 선다(내 위치 단추 — §21-23의 1, 내 4급 장 만들 것 6)', async () => {
   const { app } = estimateShell({ firstAnswers: query => ({ ...query, since: 1, bySkill: {} }) });
   try {
     await app.education.position();
     await until(() => /data-position-next="engine"/.test(app.last()), '엔진 판');
-    assert.match(app.last(), /<button[^>]*data-position-mock>/, '시험 형식 단추');
-    assert.ok(!/모은 답/.test(app.last()), '모은 답이 0이면 수 줄은 없다');
+    assert.match(app.last(), /<section class="wpos-mock" data-position-mock-box><button[^>]*data-position-mock>/, '연습 조각 안의 시험 형식 단추');
+    assert.equal(ESTIMATE_WORDS.exec(app.last())?.[0], undefined, '예상 급수 칸 없이');
   } finally {
     app.dispose();
   }
@@ -1604,7 +1581,7 @@ function accountFirstShell(reply) {
   return { app: shell({ owner: 'acct-first', wrap, nextExtra }), seen };
 }
 
-test('엔진 판 — 서버 길 계정의 근거 수: 첫 그리기는 묻고 「기록 확인 중」, 같은 자리의 답이 오면 열린 판을 한 번 다시 그려 그 수를 싣는다(4-4d — §21-23의 2)', async () => {
+test('엔진 판 — 서버 길 계정도 예상 급수 칸이 없다: 서버 근거 읽기를 묻지 않고, 판을 다시 그리지 않으며, 다시 열어도 묻지 않는다(내 4급 장 만들 것 6)', async () => {
   const { app, seen } = accountFirstShell(() => ({
     ok: true,
     complete: true,
@@ -1614,61 +1591,20 @@ test('엔진 판 — 서버 길 계정의 근거 수: 첫 그리기는 묻고 �
   try {
     await app.education.position();
     await until(() => /data-position-next="engine"/.test(app.last()), '엔진 판');
-    await until(() => seen.asks === 1, '묻는다');
     await tick(80);
-    assert.deepEqual(estimateOfHtml(app.last()), ['checking'], '답이 오기 전 — 수 없이');
-    assert.deepEqual(seen.queries[0], { game: 'world-mock', days: 90 });
     const drawn = app.shown.length;
     seen.release();
-    await until(() => estimateOfHtml(app.last())?.[0] === 'no-estimator', '답이 오면 수');
-    assert.deepEqual(estimateOfHtml(app.last()), ['no-estimator', '30', '10', '20'], '문턱을 넘어도 급수는 내지 않는다');
+    await tick(80);
+    assert.equal(seen.asks, 0, '근거 읽기를 묻지 않는다');
+    assert.equal(app.shown.length, drawn, '근거 답으로 판을 다시 그리지 않는다');
+    assert.equal(ESTIMATE_WORDS.exec(app.last())?.[0], undefined, '예상 급수 칸이 없다');
+    assert.ok(!/기록 확인 중/.test(app.last()), '「기록 확인 중」이 없다');
+    await app.education.position();
     await tick(40);
-    assert.equal(app.shown.length, drawn + 1, '열린 판을 한 번 다시 그리고 되풀이하지 않는다');
-    assert.equal(seen.asks, 1, '한 번 묻는다');
+    assert.equal(seen.asks, 0, '다시 연 판도 묻지 않는다');
+    assert.equal(ESTIMATE_WORDS.exec(app.last())?.[0], undefined, '다시 연 판도 칸이 없다');
   } finally {
     app.dispose();
-  }
-});
-
-test('엔진 판 — 서버 길 계정의 근거 수: 완결되지 않은 답이나 묻기 실패 뒤에는 「기록 확인 중」을 남기지 않고 근거 수 없이 한 번 다시 그리며 까닭을 계기에 남긴다 · 같은 자리에서는 다시 묻지 않는다(설계 주인 11-17 저녁 답 4 나)', async () => {
-  const cellOf = html => {
-    const from = html.indexOf('<section class="wpos-estimate"');
-    return from < 0 ? '' : html.slice(from, html.indexOf('</section>', from));
-  };
-  for (const [name, reply, code] of [
-    ['완결되지 않은 답', () => ({ ok: true, complete: false, reason: 'fold-failed', summaryAt: RECEIVED }), 'FIRST_ANSWERS_FOLD_FAILED'],
-    [
-      '묻기 실패',
-      () => {
-        throw new Error('offline');
-      },
-      'FIRST_ANSWERS_FAILED',
-    ],
-  ]) {
-    const { app, seen } = accountFirstShell(reply);
-    try {
-      await app.education.position();
-      await until(() => /data-position-next="engine"/.test(app.last()), `${name} — 엔진 판`);
-      await until(() => seen.asks === 1, `${name} — 묻는다`);
-      await tick(80);
-      assert.deepEqual(estimateOfHtml(app.last()), ['checking'], `${name} — 답이 오기 전에는 「확인 중」`);
-      const drawn = app.shown.length;
-      seen.release();
-      await until(() => seen.notes.length === 1, `${name} — 물은 답`);
-      await tick(40);
-      assert.equal(app.shown.length, drawn + 1, `${name} — 열린 판을 한 번 다시 그리고 되풀이하지 않는다`);
-      assert.deepEqual(estimateOfHtml(app.last()), ['unread'], `${name} — 읽지 못함`);
-      assert.ok(!/기록 확인 중/.test(cellOf(app.last())), `${name} — 「기록 확인 중」이 남지 않는다`);
-      assert.ok(!/모은 답/.test(cellOf(app.last())), `${name} — 근거 수를 그리지 않는다`);
-      assert.deepEqual(seen.notes, [['load', { ok: false, code }]], `${name} — 까닭을 계기에`);
-      // 판을 다시 열어도 같은 자리에서는 다시 묻지 않고 읽지 못함 그대로다(다시 묻는 상한은 지금대로).
-      await app.education.position();
-      await tick(40);
-      assert.equal(seen.asks, 1, `${name} — 같은 자리에서 다시 묻지 않는다`);
-      assert.deepEqual(estimateOfHtml(app.last()), ['unread'], `${name} — 다시 연 판도 읽지 못함`);
-    } finally {
-      app.dispose();
-    }
   }
 });
 

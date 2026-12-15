@@ -5,7 +5,7 @@ import {renderPositionPage} from './world-position-page.mjs';
 import {lifeFollowupRows} from './life-followups.mjs';
 import {lessonById} from './life-content.mjs';
 import {lifeTutorExpression} from '../brand-opening/life-tutor-lines.mjs';
-import {createMonthAnswers,createMonthAsker,FIRST_KIND,FIRST_GAME,FIRST_DAYS} from './world-month-answer.mjs';
+import {createMonthAnswers,createMonthAsker} from './world-month-answer.mjs';
 
 // 「시간을 두고 다시 확인」 카드(11-08 프론트 검수 A2 · B6): Temper 재확인 줄(TOPIK 연습 · 생활 한국어)을 기준 답(sourceAttemptId)마다 카드 하나로
 // 묶고 창은 1 · 7 · 30일 차례로 둔다. 지금 확인할 칸이 있는 카드가 먼저, 그다음 아직 안 온 가장 가까운 날짜 차례(다 지난 카드는 뒤).
@@ -309,7 +309,6 @@ export function createWorldEducation({home,getProgress,engine,createPlan,launchG
  let boardExam=null;
  const studentExam=values=>values?.examType==='topik2'?'topik2':'topik1';
  const examOf=values=>boardExam||studentExam(values);
- const formOf=exam=>exam==='topik2'?'topik-ii':'topik-i';
  const skillExam=id=>/^ko2\./.test(String(id||''))?'topik2':'topik1';
  // 이 학생에게 낼 짧은 연습 문항: TOPIK II를 고른 사람은 TOPIK II 문항이 있는 영역은 TOPIK II, 아직 없는 영역은 TOPIK I(계획의 다리와 같다).
  // 그 밖의 사람은 TOPIK I 문항만 — 처음 온 사람에게 TOPIK II를 「아직 안 본 항목」으로 내밀지 않는다.
@@ -715,10 +714,7 @@ export function createWorldEducation({home,getProgress,engine,createPlan,launchG
   const map=position.buildPositionMap({summary,events,policy:engine.POLICY,prefer,exam});
   const seen=seenBy(coachNow);
   let plan=null;try{plan=position.selectDiagnostic({summary,items:position.items,seen,audioAvailable,exam});}catch{plan=null;}
-  // 예상 급수 문턱: 시험 형식 연습(미니 모의)에서 처음 본 문항에 혼자 낸 첫 답만 근거로 센다(PBT 판, 그 시험만). 추정 방법이 검증되기
-  // 전이라 문턱을 넘어도 범위는 보이지 않는다. 학생이 IBT로 본다고 했으면 PBT 연습의 답으로 IBT 범위를 읽지 않는다고 알린다.
-  let evidence=[];try{evidence=position.mock?.mockEvidence?.({events,asOf:new Date().toISOString()})||[];}catch{evidence=[];}
-  const gate=position.estimateGate({evidence,asOf:new Date().toISOString(),form:formOf(exam),mode:values.examMode||null});
+  // 예상 급수는 전체 모의 밖에서 말하지 않는다(내 4급 장 만들 것 6, 체계 설계 2-2의 4) — 판에 예상 급수 칸을 싣지 않는다. 순수 함수 estimateGate와 그 시험은 남긴다.
   const mock=summary.evidenceComplete?mockPlan({coachNow,values,exam}):null;
   // TOPIK II 판에서는 쓰기 연습(③)으로 가는 줄을 함께 둔다 — 쓰기는 자동 판정이 없어 항목 칸에 넣지 않는다.
   const writing=exam==='topik2'&&writingList().length>0;
@@ -726,7 +722,7 @@ export function createWorldEducation({home,getProgress,engine,createPlan,launchG
   const two=topik2Domains(),exams=studentExam(values)==='topik2'||two.listening||two.reading?['topik1','topik2']:null;
   // TOPIK II 판: TOPIK II 문항이 아직 없는 영역은 이번 주 계획이 TOPIK I 항목으로 센다(계획의 available.topik2와 같은 판단) — 판이 그 영역에 알린다.
   const bridged=exam==='topik2'?['listening','reading'].filter(domain=>!two[domain]):[];
-  return {map,plan,gate,mock,exam,writing,exams,bridged,summary,events};
+  return {map,plan,mock,exam,writing,exams,bridged,summary,events};
  }
  // 근거 줄의 생활 문항: 문항 첫머리(그 문항의 표현)와 판정 자격 — 문항 묶음(position.label)에 없는 문항이다. 생활 부품이 없는 옛 묶음이면 둘 다 없다.
  let lifeItemIndex=null;
@@ -748,10 +744,10 @@ export function createWorldEducation({home,getProgress,engine,createPlan,launchG
   // 듣기 항목의 「이 항목 연습하기」는 지금 추천 후보에서 찾으므로 판을 그리기 전에 추천을 새로 세운다(10-21 검수).
   refresh();
   const scroller=keepScroll?panelNode('[data-position-board]')?.closest?.('#panel-content'):null,scrollTop=scroller?.scrollTop||0;
-  const routes=practiceRoutes(coachNow),{map,plan,gate,mock,exam,writing,exams,bridged,summary,events}=positionData(coachNow,id=>routes.has(id));
+  const routes=practiceRoutes(coachNow),{map,plan,mock,exam,writing,exams,bridged,summary,events}=positionData(coachNow,id=>routes.has(id));
   let scope=null;try{scope=getProgress().status().scoped?'account':'device';}catch{}
   const practiceOf=id=>routes.get(id)||null;
-  const legacy=view.renderPositionBoard({map,plan,gate,mock,exams,writing,bridged,catalog:itemExcerpt,assessable:itemAssessable,diagnosed,scope,practice:practiceOf});
+  const legacy=view.renderPositionBoard({map,plan,mock,exams,writing,bridged,catalog:itemExcerpt,assessable:itemAssessable,diagnosed,scope,practice:practiceOf});
   // 놓친 곳 카드(11-14, world-missed-spot.mjs): 같은 기록(Core 요약 · Trail)과 이번 주 계획 숙제(시험 목표가 있을 때) · 짧은 연습의 다시 확인 투영만 읽는다.
   let missed=null;
   try{
@@ -967,23 +963,8 @@ export function createWorldEducation({home,getProgress,engine,createPlan,launchG
   const cards=P.recheckCards({due:coachNow.due(),units:summary.units,routes:unitWays,capped:current?.today?.capped===true,audioAvailable,lifeOpen,coach:coachNow});
   // 어디 기록인지 한 줄: 손님은 이 기기, 서버 길 계정은 계정. 동의를 끈 계정(기기에만 두는 계정 기록)은 맞는 글이 없어 두지 않는다(글은 리디자인).
   const scope=owner==='guest'?'device':summary.storage?.guest===false?'account':null;
-  return {values,exam,board,plan,cards,practice:practiceRoutes,judged,scope,month:monthOf(coachNow,P,unitWays),estimate:estimateOf(coachNow,P,exam,values),
+  return {values,exam,board,plan,cards,practice:practiceRoutes,judged,scope,month:monthOf(coachNow,P,unitWays),
    mock:mockOf(coachNow,values,exam,rows.mock)};
- }
- // 예상 급수 칸(4-4d — 단계4_계획 §21-23의 2): 새 길의 근거 수. 손님과 동의를 끈 계정은 코치가 센다(coach.firstAnswers — 기록이 다 오지 않았으면
- // null). 서버 길 계정은 코치가 null을 내므로 근거 상자(evidenceAsker)의 쓸 수 있는 답이 있을 때만 수를 그린다. 수를 모르면 「확인 중」 표지만 둔다
- // (상자가 그 자리에서 묻기를 그만두었으면 — 실패 · 완결되지 않은 답 뒤의 상한 — 「확인 중」 대신 읽지 못함으로 상태 줄 없이 그린다)
- // — 빈 근거로 문턱을 세지 않는다. 묶음과 문턱은 제품이 센다(P.estimateNext — 지금 판 ESTIMATE_POLICY). 손님의 근거는 접혀 돌아오지 않은 내 사건이
- // 있어도 숨지 않는다(코치가 저장이 끝난 든 사건으로 센다 — 상자는 손님이면 칸을 보기 전에 null, B4).
- function estimateOf(coachNow,P,exam,values){
-  if(typeof P?.estimateNext!=='function'||!position.ESTIMATE_POLICY)return null;
-  let counts=null;
-  try{counts=typeof coachNow.firstAnswers==='function'?coachNow.firstAnswers({game:FIRST_GAME,days:FIRST_DAYS}):null;}catch{counts=null;}
-  // 근거 상자도 try 안에서 묻는다 — 상자가 던져도(깨진 저장 값 · 닫힌 코치) 판은 수를 모르는 채로 그린다(끝 판 F12). 상자가 이 자리에서
-  // 묻기를 그만두었으면 읽지 못함이다(설계 주인 11-17 저녁 답 4 나 — 실패 뒤 「기록 확인 중」을 남기지 않는다).
-  let unread=false;
-  if(!counts){try{counts=evidenceAsker.answer(coachNow);unread=!counts&&evidenceAsker.missed(coachNow);}catch{counts=null;}}
-  try{return P.estimateNext({bySkill:counts?.bySkill??null,unread,form:formOf(exam),mode:values.examMode||null,policy:position.ESTIMATE_POLICY});}catch{return null;}
  }
  // 내 위치의 시험 형식 단추(4-4d — §21-23의 1 · 2): 새 길 고르기가 ready일 때만 그 판의 분을 싣는다. 시험 은행이 준비되지 않았으면 없다.
  function mockOf(coachNow,values,exam,met){
@@ -1098,13 +1079,8 @@ export function createWorldEducation({home,getProgress,engine,createPlan,launchG
   account:()=>owner==='guest'?null:owner,lineOf:coachNow=>homeNext?.lookback?.(coachNow)||null,dayOf:()=>homePlanner?homePlanner.todayKey(Date.now()):null,
   offsetOf:()=>-new Date().getTimezoneOffset(),redraw:()=>redrawNext(),note:code=>homeNext?.note?.('load',{ok:false,code}),
   alive:account=>!stopped&&getProgress()?.owner===account});
- // 예상 급수의 근거 상자(4-4d — 단계4_계획 §21-23의 2): 서버 길 계정의 근거 수는 서버의 근거 읽기로 묻는다. 학습일 답과 같은 상자(묻기 · 받기 ·
- // 다시 그리기의 상한)이고 종류만 다르다(FIRST_KIND — 열쇠 머리 · 값의 꼴 · 받은 답 읽기). 묻는 줄은 그 코치를 연 판의 근거 읽기(homeNext.firstAnswers).
- // 지우는 길(로그아웃 · 동의 바꿈)의 clearMonthAnswer가 두 열쇠를 함께 지운다.
- const evidenceAsker=createMonthAsker({kind:FIRST_KIND,answers:createMonthAnswers({kind:FIRST_KIND,storage:(()=>{try{return target?.localStorage??null;}catch{return null;}})()}),
-  account:()=>owner==='guest'?null:owner,lineOf:coachNow=>homeNext?.firstAnswers?.(coachNow)||null,dayOf:()=>homePlanner?homePlanner.todayKey(Date.now()):null,
-  offsetOf:()=>-new Date().getTimezoneOffset(),redraw:()=>redrawNext(),note:code=>homeNext?.note?.('load',{ok:false,code}),
-  alive:account=>!stopped&&getProgress()?.owner===account});
+ // 예상 급수의 근거 상자(FIRST_KIND)는 예상 급수 칸과 함께 걷었다(내 4급 장 만들 것 6). 이미 기기에 남은 계정별 근거 답은
+ // 지우는 길(로그아웃 · 동의 바꿈 — app-shell의 clearMonthAnswer, 연습 기록 비우기 — world-atlas-next)이 학습일 답과 함께 그대로 지운다(KINDS 둘).
  // 요약의 모양 — 능력 줄 수 · 측정 답 수 · 칸의 첫 답 수 · 단위 줄 수 · 만난 자리 수 · 놓친 자리 수. 다른 기기나 다른 탭의 답이 받기로 접혀 오면 바뀐다.
  // 묶음 만남의 열쇠에 넣는다 — 학습일 · 판 끝 · 시험 · 기록이 다 왔는가만 보면, 기록이 다 온 탭이 열린 채 다른 기기에서 한 진단이 접혀 와도 그날
  // 내내 옛 만남(시작점 · 처음 보는 문항)으로 계획을 지었다(4-4b 끝 판 C2). 요약이 그대로면 다시 묻지 않는다(A8).
@@ -1250,7 +1226,7 @@ export function createWorldEducation({home,getProgress,engine,createPlan,launchG
   if(!data){if(start)startWanted=asked;show(t('position.title'),nextChecking(),PANEL);panelNode('[data-position-next]')?.focus?.({preventScroll:true});return;}
   const wanted=start||startWanted!==0&&startWanted===asked;startWanted=0;
   const two=topik2Domains(),exams=studentExam(data.values)==='topik2'||two.listening||two.reading?['topik1','topik2']:null;
-  show(t('position.title'),draw.board({board:data.board,plan:data.plan,cards:data.cards,exams,practice:id=>data.practice.get(id)??null,scope:data.scope,diagnosed,writing:data.exam==='topik2'&&writingList().length>0,month:data.month,estimate:data.estimate,mock:data.mock}),PANEL);heard.panel=false;
+  show(t('position.title'),draw.board({board:data.board,plan:data.plan,cards:data.cards,exams,practice:id=>data.practice.get(id)??null,scope:data.scope,diagnosed,writing:data.exam==='topik2'&&writingList().length>0,month:data.month,mock:data.mock}),PANEL);heard.panel=false;
   const root=panelNode('[data-position-next]');
   if(keepScroll){reopenRows(root,openRows);const node=root?.closest?.('#panel-content');if(node)node.scrollTop=scrollTop;refocusNext(root,focusKey);}else root?.focus?.({preventScroll:true});
   // 첫 받기의 된 답이 아직 없으면(새로 연 코치 · 시간 초과 · 실패) 다시 묻는다 — 된 답이 오면 syncedNext가 다시 그린다(끝 판 GB1).

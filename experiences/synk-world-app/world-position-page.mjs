@@ -39,7 +39,7 @@ export function legacyParts(legacy){
   attention:pick(html,'<section class="wpos-attention" data-position-attention','</section>'),
   diagnostic:pick(html,'<section class="wpos-diagnostic"','</section>'),
   groups:pickAll(html,'<section class="wpos-group"','</section>'),
-  estimate:pick(html,'<section class="wpos-estimate"','</section>'),
+  mock:pick(html,'<section class="wpos-mock"','</section>'),
   scope:pick(html,'<p class="wpos-scope"','</p>'),
  };
 }
@@ -80,19 +80,9 @@ export function renderPositionPage({map,legacy='',card=null,practice=null,t,has=
   usedDiagnostic||!parts.diagnostic?'':unlabel(parts.diagnostic),
   '<div data-position-followups></div>',
   writingBlock,list,
-  estimateFold(parts.estimate),
+  parts.mock,
  ].filter(Boolean).join('');
  return `<div class="wpos wpv life-heading" data-position-board data-exam="${exam}" tabindex="-1">${parts.exam}${parts.incomplete}${lead}${mapHtml}${rest}${parts.scope}</div>`;
-}
-
-// 예상 급수: 지금은 늘 「아직 판단하기 일러요」 같은 한 줄이 답이라, 그 줄을 접힘의 머리에 두고 근거 설명과 시험 형식 연습 단추는 펼치면 보인다.
-// 옛 묶음(world-position-ui.mjs estimateBlock)의 제목과 상태 글을 그대로 머리로 옮긴다. 못 찾으면 묶음을 그대로 둔다.
-function estimateFold(section){
- if(!section)return '';
- const title=section.match(/<h3>([^<]*)<\/h3>/)?.[1],state=section.match(/<p class="wpos-estimate-state">[\s\S]*?<strong>([^<]*)<\/strong>/)?.[1];
- if(!title||!state)return unlabel(section);
- const body=unlabel(section).replace(/<h3>[^<]*<\/h3>/,'').replace(/<p class="wpos-estimate-state">[\s\S]*?<\/p>/,'');
- return `<details class="wpv-fold wpv-estimate"><summary><span>${title}</span><small>${state}</small></summary><div class="wpv-fold-body">${body}</div></details>`;
 }
 
 // ── 놓친 곳 이야기 ──

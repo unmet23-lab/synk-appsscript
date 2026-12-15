@@ -3,8 +3,10 @@
 // 인라인 스타일 속성을 쓰지 않는다(CSP) — 자리 값은 data-st에 두고 paint()가 CSSOM으로 옮긴다.
 import {SCHOOL_PEOPLE,PEOPLE_ORDER,MOMENT_NAMES,ASK_QUESTIONS,ASK_BASIS,STATUS_TEXT,selectSchoolSpeech,askSeoha,metPerson,createSaidStore,dayKey,deviceOffset,lay} from './school-people-lines.mjs';
 import {ROOMS,DREAMS,LANG_NAMES,PLATE,LIT_PIECES,litSrc,placesFor,roomOf,itemId,stampOf,computeCampusLights,beenTo,roomOfRoute,itemOfRoute,firstMeet,personView,doesView} from './school-data.mjs';
-import {UI as T4,loadBank,mountTopik4,mountKeep4,mountMock,cleanAnswers,bankSummary,createAided,STATUSES} from './school-topik4.mjs';
+import {UI as T4,loadBank,mountTopik4,mountMock,cleanAnswers,bankSummary,createAided,STATUSES} from './school-topik4.mjs';
 import {connectHost,safeState} from './school-host.mjs';
+import {K4,keep4Model,keep4CardHtml,mountKeep4,cannotDownload} from './keep4-view.mjs';
+import {loadTopikCalendar} from '../play-common/topik-calendar.mjs';
 import {callLabel,createEpoch,createSlot,createSound,createTimeline,failed,redrawOnReturn,reviewStep,splitSentences,wallLine} from './school-flow.mjs';
 
 const q=new URLSearchParams(location.search);
@@ -402,8 +404,8 @@ async function openPaper(id,opts={},{keepScroll=false}={}){
  if(!again&&!calm)paper.animate([{transform:'translateY(24px)',opacity:0},{transform:'none',opacity:1}],{duration:280,easing:'cubic-bezier(.22,.7,.2,1)'});
  const mine=panel;
  if(['topik4','keep4','mock','position'].includes(id)){
-  title(id==='keep4'?T4.keep:id==='mock'?T4.mock:id==='position'?TXT.position:T4.title);
-  if(id==='keep4'){mountKeep();}else{
+  title(id==='keep4'?K4.title:id==='mock'?T4.mock:id==='position'?TXT.position:T4.title);
+  if(id==='keep4'){mountKeep(opts);}else{
    put(body,`<p class="pp-wait">${esc(ui(TXT.loading))}</p>`);
    try{const bank=await loadBank();if(panel!==mine)return;PANELS[id](body,bank,opts);}
    catch{if(panel!==mine)return;put(body,`<p class="pp-wait">${esc(ui(TXT.fail))}</p><button type="button" class="ink" id="ppretry"><b>${esc(ui(TXT.retry))}</b></button>`);$('#ppretry').addEventListener('click',()=>openPaper(id,opts));}
@@ -418,8 +420,11 @@ const titleText=(text,lang)=>{put($('#pptitle'),`<span lang="${lang||S.lang}">${
 function closePaper(){
  if(!isOn(paper))return;if(panel?.ctl?.back?.())return;
  place.bump();
- const focus=panel?.focus;panel?.ctl?.destroy?.();panel=null;paper.classList.remove('on');$('#ppbody').innerHTML='';setTop();
+ let focus=panel?.focus;panel?.ctl?.destroy?.();panel=null;paper.classList.remove('on');$('#ppbody').innerHTML='';setTop();
  if(topLayer()===campus)renderHero();
+ // 종이가 열린 사이 홈을 다시 그렸으면(기록이나 시험 달력이 새로 옴) 종이를 연 「내 4급」 단추는 새로 그린 같은 단추로 돌아간다.
+ // 「4급 따기」로 들어와 발표일을 적은 뒤처럼 같은 단추가 없어졌으면 그 칸의 첫 단추로 간다.
+ if(focus&&!focus.isConnected&&focus.dataset?.k4)focus=$(`[data-k4="${focus.dataset.k4}"]`,home)||$('[data-k4]',home);
  (focus?.isConnected&&!focus.closest('[inert]')?focus:$('.start',room)||$('#herogo'))?.focus?.({preventScroll:true});
 }
 $('#ppback').addEventListener('click',closePaper);
@@ -436,7 +441,10 @@ const t4ctx=(bank,extra={})=>{const mine=epoch.token();return {bank,aided:aidedS
 // 주인마다 하나인 저장 줄의 열쇠 — 4급 지키기를 닫았다 열어도 같은 줄에 선다.
 const keepScopes=new Map();
 const keepScope=owner=>{if(!keepScopes.has(owner))keepScopes.set(owner,{});return keepScopes.get(owner);};
-function mountKeep(){const mine=epoch.token();panel.ctl=mountKeep4($('#ppbody'),{scope:keepScope(S.owner),lang:S.lang,today,toast,onTitle:()=>title(T4.keep),announced:()=>S.topik4.announced,async save(date){if(!mine())return false;if(failed(await host.saveAnnounced(date)))return false;if(mine())S.topik4.announced=date||'';return true;},onPractice:()=>openPaper('topik4')});}
+// 내 4급 자세히(keep4-view.mjs): 홈 칸과 같은 keep4Model을 읽는다. 저장 뒤에는 host.state()를 다시 읽어 칸과 자세히가 같은 값을 말한다.
+let k4cal=null;const k4calReady=loadTopikCalendar().then(c=>{k4cal=c;return c;},()=>null);
+function mountKeep(opts={}){const mine=epoch.token();panel.ctl=mountKeep4($('#ppbody'),{lang:S.lang,keep4:()=>S.keep4,calendar:()=>k4cal,dueCount:()=>S.facts.dueCount||0,host,today:()=>S.keep4?.today||today(),toast,canDownload:!cannotDownload(),focusGet4:opts.get4===true,
+ examDate:()=>S.goal?.examDate||null,onTitle:()=>title(K4.title),onReload:async()=>{if(!mine())return;reload();await reading;},onPractice:()=>openPaper('topik4'),onMock:()=>openPaper('mock'),onWeek:()=>openPaper('week'),onReview:()=>openPaper('review')});}
 const saveNote=r=>{if(failed(r))toast(ui(TXT.notSaved));else toast(ui(TXT.saved));};
 const choice=(on,attrs,o,extra='')=>`<button type="button" class="opt${on?' on':''}" aria-pressed="${on}" ${attrs}>${extra}<b>${esc(typeof o==='string'?o:ui(o))}</b></button>`;
 const PANELS={
@@ -536,6 +544,7 @@ function refresh({paper:how='redraw'}={}){
  if(cur){const id=cur.id,i=rFocus,back=rBack,over=room.classList.contains('over');openRoom(id,{i,onBack:back,same:true});room.classList.toggle('over',over);}
  // 기록만 새로 읽은 때는 풀던 문제와 적던 날짜를 건드리지 않고, 새 기록을 보여 줄 종이만 다시 그린다.
  if(panel&&(how==='redraw'||redrawOnReturn(panel.id)))openPaper(panel.id,panel.opts,{keepScroll:true});
+ else if(panel?.id==='keep4')panel.ctl?.sync?.();
  setTop();
 }
 
@@ -726,7 +735,9 @@ function renderHome(){
  const head={ko:sel?`오늘은 ${selName}`:'오늘은 가고 싶은 데부터',en:`${d?.term?`Day ${d.term} of term — `:''}${sel?`today, ${selUi.en||selName}`:'start wherever you like'}`,mn:`${d?.term?`Хичээлийн ${d.term} дахь өдөр — `:''}${sel?`өнөөдөр ${selUi.mn||selName}`:'хүссэн газраасаа эхэл'}`};
  const due=S.facts.dueCount,parts=[...S.week.filter(w=>w.today&&!(due>0&&w.panel==='review')).map(w=>w.name),...(due>0?[{ko:`다시 볼 말 ${KOCOUNT[due]||`${due}개`}`,en:`${due} word${due>1?'s':''} to review`,mn:`Давтах ${due} үг`}]:[])];
  home.setAttribute('aria-label',ui(TXT.today));
- const top=`<div class="d-top"><button class="snd off" type="button"></button><button class="road" id="road" type="button"><b lang="ko">${esc(TXT.road.ko)}</b>${small(TXT.road)}</button></div>`,cal=`${d?.week?.length?`<button class="cal" id="cal" type="button" aria-label="${esc(ui(TXT.week))}">${d.week.map(w=>`<span class="${w.today?'now':''}"><small>${esc(ui(WEEK[w.day]))}</small><b>${esc(w.date)}</b>${w.today?'<svg viewBox="0 0 46 46" aria-hidden="true"><path d="M24 3 C36 2 44 11 43 23 C42 35 33 43 22 43 C10 43 3 34 3 23 C3 11 12 3 27 3"/></svg>':''}</span>`).join('')}</button>`:''}`,title=`<h1 class="tt" lang="ko">${ord?`<i>${esc(ord)}</i><br>`:''}${esc(head.ko)}</h1>${tr(head)?`<p class="tt-en" lang="${S.lang}">${esc(tr(head))}</p>`:''}`,mom=`${d?.mom?`<button class="mom" id="mom" type="button"><img src="assets/v2/mom-note.webp" alt="${esc(ui(TXT.momAlt))}"><em lang="ko">${esc(TXT.mom.ko)}${small(TXT.mom)}</em></button>`:''}`,sum=`${parts.length?`<p class="sum"><b lang="ko">${parts.map(p=>esc(p.ko)).join(', ')}</b>${S.lang==='ko'?'':`<small lang="${S.lang}">${parts.map(p=>esc(p[S.lang]||p.ko)).join(', ')}</small>`}</p>`:''}`,goBtn=`<button class="go" type="button" id="go"><b lang="ko">${esc((sel?TXT.go:TXT.goSchool).ko)}</b> ${small(sel?TXT.go:TXT.goSchool)}</button>`;
+ // 내 4급 붙박이 칸(장 만들 것 1): 장면 물건이 아닌 첫 장면 맨 위 한 장. 학교 다리가 keep4를 넘기지 않으면(맞춤 앞면 다리) 두지 않는다.
+ const k4=S.keep4?keep4CardHtml(keep4Model({keep4:S.keep4,calendar:k4cal,dueCount:due||0,examDate:S.goal?.examDate||null}),S.lang,{dueCount:due||0}):'';
+ const top=`${k4}<div class="d-top"><button class="snd off" type="button"></button><button class="road" id="road" type="button"><b lang="ko">${esc(TXT.road.ko)}</b>${small(TXT.road)}</button></div>`,cal=`${d?.week?.length?`<button class="cal" id="cal" type="button" aria-label="${esc(ui(TXT.week))}">${d.week.map(w=>`<span class="${w.today?'now':''}"><small>${esc(ui(WEEK[w.day]))}</small><b>${esc(w.date)}</b>${w.today?'<svg viewBox="0 0 46 46" aria-hidden="true"><path d="M24 3 C36 2 44 11 43 23 C42 35 33 43 22 43 C10 43 3 34 3 23 C3 11 12 3 27 3"/></svg>':''}</span>`).join('')}</button>`:''}`,title=`<h1 class="tt" lang="ko">${ord?`<i>${esc(ord)}</i><br>`:''}${esc(head.ko)}</h1>${tr(head)?`<p class="tt-en" lang="${S.lang}">${esc(tr(head))}</p>`:''}`,mom=`${d?.mom?`<button class="mom" id="mom" type="button"><img src="assets/v2/mom-note.webp" alt="${esc(ui(TXT.momAlt))}"><em lang="ko">${esc(TXT.mom.ko)}${small(TXT.mom)}</em></button>`:''}`,sum=`${parts.length?`<p class="sum"><b lang="ko">${parts.map(p=>esc(p.ko)).join(', ')}</b>${S.lang==='ko'?'':`<small lang="${S.lang}">${parts.map(p=>esc(p[S.lang]||p.ko)).join(', ')}</small>`}</p>`:''}`,goBtn=`<button class="go" type="button" id="go"><b lang="ko">${esc((sel?TXT.go:TXT.goSchool).ko)}</b> ${small(sel?TXT.go:TXT.goSchool)}</button>`;
  // 오늘의 문장이 구워져 있으면 종이 책상 대신 입체판을 세운다(today3d). 위 · 머리 · 발은 같은 단추를 그 자리에 그린다.
  const pack=t3Pack(d),desk=$('#desk');
  if(pack){
@@ -750,6 +761,7 @@ function renderHome(){
  put($('#dsay'),`<b lang="ko">${esc(TXT.toSchool.ko)}</b><small lang="ko">${esc(TXT.tap.ko)}${tr(TXT.tap)?`<i lang="${S.lang}">${esc(tr(TXT.tap))}</i>`:''}</small>`);$('#door').setAttribute('aria-label',`${both(TXT.toSchool)} — ${ui(TXT.tap)}`);
  const roadItem=roomOf('stage',S.dream).items.find(it=>it.route.kind==='road');
  const road=async part=>{place.bump();const mine=here(),r=await openOver({kind:'road',part});if(!mine()||trouble(r)||!r.unavailable)return;openPaper('brief',{item:part==='mom'?{name:TXT.mom,say:TXT.momAlt}:roadItem,room:'stage'});};
+ home.querySelectorAll('[data-k4]').forEach(b=>b.addEventListener('click',()=>{if(b.dataset.k4==='get4'){void host.keep4Get4();openPaper('keep4',{get4:true});return;}if(b.dataset.k4==='recover'){void host.keep4Recover();return;}openPaper('keep4');}));
  $('#go').addEventListener('click',startToday);$('#road').addEventListener('click',()=>road('road'));$('#cal')?.addEventListener('click',()=>openPaper('week'));$('#mom')?.addEventListener('click',()=>road('mom'));
  $('#desk').onclick=null;homeSpeech=sp;if(isOn(home)&&topLayer()===home)ack(sp,home);paintSound();
 }
@@ -824,6 +836,8 @@ const api={
  returned:()=>reload(),
  setLang(lang){if(['ko','en','mn'].includes(lang)){S.lang=lang;refresh();}},
  setSound(on){setSound(on===true,false);},
+ /** 학교가 열린 채 내 길의 「내 4급」 줄로 왔다 — 기록을 다시 읽고 자세히를 연다. */
+ openKeep4:()=>reload().then(()=>openPaper('keep4')),
 };
 function noHost(){
  const l=(navigator.language||'').slice(0,2).toLowerCase(),lang=TXT.noHost[l]?l:'ko',root=document.documentElement;
@@ -850,6 +864,11 @@ async function boot(){
  if(view==='library')openRoom('library',{onBack:backToCampus});
  if(view==='people')openPeople({at:q.get('p')});
  if(['topik4','keep4','mock','settings','position','goal','id','week','review','reminder'].includes(view))openPaper(view,{formId:q.get('f')||undefined});
+ // 바로가기(/world/?keep4=1)와 내 길의 「내 4급」 줄: 셸이 keep4.open을 실어 보내면 첫 장면 위에 자세히를 연다.
+ else if(S.keep4?.open)openPaper('keep4');
+ // 시험 달력이 스냅숏보다 늦게 오면: 자세히가 위에 떠 있어도 아래 깔린 홈 칸을 다시 그리고(닫았을 때 자세히와 같은 회차를 말하게),
+ // 열린 자세히는 적던 날짜와 초점을 지키며 다시 그린다.
+ k4calReady.then(()=>{if(isOn(home)&&!doorBusy)renderHome();if(panel?.id==='keep4')panel.ctl?.sync?.();});
  document.documentElement.classList.remove('pre');sound.set(S.settings.sound);
  if(view==='campus'&&q.get('ask')!=null)openAsk();
  host.ready(api);

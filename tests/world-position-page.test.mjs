@@ -81,20 +81,24 @@ test('볼로르: 항목 지도는 칸 16개 — 빈 칸 13 · 반 칸 3 · 찬 �
  assert.match(map,/<li data-missed><i aria-hidden="true"><\/i><span>놓친 곳<\/span><\/li><\/ul>/);
 });
 
-test('옛 판 묶음을 잃지 않는다: 항목별 근거 16줄은 접힌 목록에, 짧은 진단 · 예상 급수 · 기록 범위 · 단추 자리는 그대로, 영문 머리 라벨은 뺀다',()=>{
+test('옛 판 묶음을 잃지 않는다: 항목별 근거 16줄은 접힌 목록에, 짧은 진단 · 시험 형식 연습 조각 · 기록 범위 · 단추 자리는 그대로, 영문 머리 라벨은 뺀다 · 예상 급수 칸은 없다(내 4급 장 만들 것 6)',()=>{
  const run=bolor(),plan=selectDiagnostic({summary:run.summary,items:[],seen:()=>false,audioAvailable:true,exam:'topik1'});
  const gate=estimateGate({evidence:[],asOf:new Date().toISOString(),form:'topik1-pbt',mode:null});
- const legacy=legacyOf(run,'ko',{plan,gate}),parts=legacyParts(legacy);
- assert.equal(parts.groups.length,2);assert.ok(parts.estimate);assert.ok(parts.scope);assert.ok(parts.diagnostic);assert.equal(parts.incomplete,'');
+ // gate는 옛 부름처럼 넘겨도 판이 읽지 않는다
+ const legacy=legacyOf(run,'ko',{plan,gate,mock:{status:'ready',minutes:27}}),parts=legacyParts(legacy);
+ assert.equal(parts.groups.length,2);assert.equal(parts.estimate,undefined);assert.ok(parts.mock);assert.ok(parts.scope);assert.ok(parts.diagnostic);assert.equal(parts.incomplete,'');
  const html=renderPositionPage({map:run.map,legacy,card:run.card,practice,...langs.ko});
  assert.equal((html.match(/<details class="wpos-skill"/g)||[]).length,16);
  assert.match(html,/<details class="wpv-fold" data-position-list><summary><span>항목별로 자세히 보기<\/span><small>16개<\/small><\/summary>/);
  assert.ok(html.indexOf('data-position-list')>html.indexOf('wpv-map'),'목록은 지도 아래');
- // 예상 급수는 한 줄 접힘: 머리에 제목과 지금 상태, 근거 설명은 펼치면
- assert.match(html,/<details class="wpv-fold wpv-estimate"><summary><span>예상 급수<\/span><small>아직 판단하기 일러요<\/small><\/summary><div class="wpv-fold-body"><section class="wpos-estimate"/);
- assert.equal((html.match(/예상 급수/g)||[]).length,1);
+ // 예상 급수 칸과 접는 머리는 걷었다. 「시험 형식 연습」 단추는 늘 남는 연습 조각으로 판에 옮겨 담는다.
+ assert.doesNotMatch(html,/wpv-estimate|wpos-estimate|data-estimate|예상 급수|판단하기 일러요/);
+ assert.match(html,/<section class="wpos-mock" data-position-mock-box><button class="quiet-button wpos-practice" type="button" data-position-mock>시험 형식 연습 · 27분/);
+ assert.equal((html.match(/data-position-mock>/g)||[]).length,1,'단추는 한 번만');
  assert.match(html,/<p class="wpos-scope">이 기기의 학습 기록으로 보여요/);
- assert.ok(html.indexOf('wpos-scope')>html.indexOf('wpos-estimate'),'기록 범위는 판 끝');
+ assert.ok(html.indexOf('wpos-scope')>html.indexOf('wpos-mock'),'기록 범위는 판 끝');
+ const shut=renderPositionPage({map:run.map,legacy:legacyOf(run,'ko',{plan,mock:{status:'none'}}),card:run.card,practice,...langs.ko});
+ assert.doesNotMatch(shut,/wpos-mock|data-position-mock/,'열 수 없으면 조각도 없다');
  assert.match(html,/<div data-position-followups><\/div>/);
  assert.doesNotMatch(html,/MISSED SPOT|LOOK FIRST|QUICK CHECK|ESTIMATE|MY POSITION/);
  // 놓친 곳이 짚은 항목은 「먼저 볼 항목」에서 뺀다(그 항목뿐이면 묶음째)

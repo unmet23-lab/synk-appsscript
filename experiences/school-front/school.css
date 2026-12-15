@@ -628,3 +628,111 @@ html:lang(mn) .ri small,html:lang(mn) .ask-q small{letter-spacing:-.015em}
 .dreams .opt b{flex:1;min-width:0;text-align:left}
 .wall:focus-visible{outline:none}
 .wall:focus-visible::after{content:"";position:absolute;inset:4px;z-index:3;border-radius:6px;box-shadow:0 0 0 2px #fff,inset 0 0 0 2px rgba(0,0,0,.5);pointer-events:none}
+/* 내 4급(장 261214-LIFE-keep4-home): 첫 장면 맨 위 한 줄 장부. 종이 위에 바로 적힌 것처럼 그림자와 상자 없이 가는 줄 하나로만 나눈다. */
+.k4card{position:relative;z-index:3;margin-top:var(--safe-t);padding:4px 0 12px;border-bottom:1px solid var(--kl);color:var(--k);flex:none}
+.k4card+.d-top{margin-top:0}
+.k4card.wait{color:var(--k3)}
+.k4-open{position:relative;width:100%;display:grid;grid-template-columns:minmax(0,1fr);row-gap:8px;align-items:center;text-align:left;overflow-wrap:anywhere}
+.k4-open:disabled{cursor:default}
+.k4-main{display:grid;gap:3px;min-width:0}
+.k4-h{font-size:var(--t-s);font-weight:640;color:var(--k3)}
+.k4-date b{font-size:23px;line-height:1.2;font-weight:640;letter-spacing:-.03em}
+.k4-date small{font-size:var(--t-s);font-weight:500;color:var(--k2)}
+.k4-sub,.k4-line{font-size:14px;line-height:1.5;color:var(--k2)}
+.k4-todo{grid-column:1;font-size:14px;line-height:1.45}
+.k4-todo small{margin-right:6px;font-size:var(--t-s);color:var(--k3)}
+.k4-todo b{font-weight:640}
+/* 폭 380px 아래 휴대폰(갤럭시 360): 영어와 몽골어는 날짜 줄과 할 일 줄이 한 낱말 때문에 두 줄이 되어 입체 홈이 종이 책상으로 물러난다. 날짜를 조금 줄이고 「다음 할 일」 이름표를 접어 한 줄로 두고, 아래 여백도 조금 줄인다. */
+@media (max-width:380px){.k4card{padding-bottom:8px}.k4card .k4-date b{font-size:21px}:is(:lang(en),:lang(mn))>.k4-todo small{display:none}}
+/* 좁은 화면의 화살표는 제목 줄 끝에 선다. 옆 칸을 따로 쓰면 글이 60px 일찍 꺾여 칸이 높아지고, 몽골어에서는 입체 홈이 들어설 자리까지 모자란다. */
+.k4-open .k4-h{padding-right:40px}
+.k4-arrow{position:absolute;top:-13px;right:-11px;width:44px;height:44px;display:grid;place-items:center}
+.k4 svg,.k4-arrow svg{width:20px;height:20px;stroke:currentColor;fill:none;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round;flex:none}
+.k4-q{font-size:18px;font-weight:640;letter-spacing:-.024em;line-height:1.35}
+.k4-acts{display:flex;flex-wrap:wrap;gap:8px 18px;align-items:center}
+.k4card .k4-acts{margin-top:10px;gap:8px}
+.k4-btn{margin:0;min-height:44px;padding:0 18px;border-radius:22px;background:var(--k);color:#F6F3ED;font-size:15px;font-weight:620}
+:lang(mn) .k4-btn{padding:0 13px;font-size:14px}
+.k4-btn.line{background:none;color:var(--k);box-shadow:inset 0 0 0 1.5px var(--k)}
+/* 입체판(밤거리 사진) 위의 같은 칸: 종이색 잉크는 어두운 하늘에 묻히므로 색만 흰 글씨로 바꾼다. 단추는 그 장면의 「시작하기」와 같은 어두운 유리다. */
+.t3-top .k4card{--k:#fff;--k2:rgba(255,255,255,.88);--k3:rgba(255,255,255,.78);--kl:rgba(255,255,255,.24);text-shadow:0 1px 10px rgba(3,6,16,.6),0 0 2px rgba(3,6,16,.45)}
+.t3-top .k4-btn{color:#fff;background:rgba(14,20,36,.62);box-shadow:inset 0 0 0 1px rgba(255,255,255,.26);text-shadow:none}
+.t3-top .k4-btn.line{background:none;box-shadow:inset 0 0 0 1.5px rgba(255,255,255,.72);text-shadow:0 1px 8px rgba(3,6,16,.6)}
+.t3-top .k4-arrow{filter:drop-shadow(0 1px 4px rgba(3,6,16,.6))}
+/* 자세히: 날짜 하나, 할 일 하나, 그 아래 회차. 고치는 칸은 접어 둔다 */
+.k4{max-width:620px;margin:0 auto;padding-top:28px;color:var(--k);overflow-wrap:anywhere}
+.k4 [data-focus],.k4 .k4-note[tabindex]{outline:none}
+.k4>section,.k4-more,.k4-weekly{margin-top:28px}.k4>.k4-top{margin-top:0}
+.k4-paused{margin-bottom:28px;padding-bottom:20px;border-bottom:1px solid var(--kl)}.k4 :is(.k4-paused .k4-sub,.k4-sub[role=status]){font-size:15px;color:var(--k);font-weight:600}.k4 .k4-sub[role=status]+.k4-acts{margin-top:14px}
+.k4-top h2{font-size:24px;line-height:1.3;font-weight:640;letter-spacing:-.03em}
+.k4-top .k4-date b{display:block;font-size:34px;line-height:1.15}
+.k4-top .k4-date small{display:block;margin-top:4px;font-size:15px}
+.k4-top .k4-sub{margin-top:8px;font-size:15px}
+.k4-top .ink{width:100%;margin-top:20px}.k4-top .ink b{text-wrap:balance}
+.k4-ics{margin-top:12px}
+.k4-ics small{display:block;margin-top:8px;font-size:var(--t-s);line-height:1.5;color:var(--k3)}
+.k4-rounds{border-top:1px solid var(--kl)}
+.k4-rounds:empty{display:none}
+.k4-round,.k4-next{padding:20px 0;border-bottom:1px solid var(--kl)}
+.k4-rh{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 10px;margin-top:20px}
+.k4-round>.k4-rh:first-child,.k4-next>.k4-rh:first-child{margin-top:0}
+.k4-rh b{font-size:20px;font-weight:640;letter-spacing:-.024em}
+.k4-rh span{font-size:14px;color:var(--k2)}
+.k4-steps{display:grid;grid-template-columns:1.5fr 1fr 1fr;gap:12px;margin:12px 0 4px}
+.k4-steps.two{grid-template-columns:1fr 1fr}.k4-steps>.wide{grid-column:1/-1}
+.k4-steps dt{font-size:var(--t-s);color:var(--k3)}
+.k4-steps dd{margin-top:3px;font-size:15px;line-height:1.4;font-weight:600}
+.k4-steps dd small{display:block;font-size:var(--t-s);font-weight:500;color:var(--k2)}
+.k4-round .ink{width:100%;margin-top:14px}
+.k4-round>p:not(.k4-rh),.k4-warn,.k4-note{margin-top:10px;font-size:14px;line-height:1.5;color:var(--k2)}
+.k4 .k4-warn{color:var(--k);font-weight:600}
+.k4card .k4-warn{margin-top:0;color:var(--k);font-weight:600}
+.k4-note{margin-top:16px}.k4-note a{color:var(--k);font-weight:600;text-underline-offset:4px}
+.k4-fine{margin-top:14px;font-size:var(--t-s);line-height:1.5;color:var(--k3)}
+.k4-more{border-top:1px solid var(--kl)}
+.k4-rounds .k4-more{margin-top:16px}
+/* 회차 칸의 밑줄 바로 뒤에 오면 그 줄이 곧 칸의 경계다 — 줄을 두 겹으로 긋지 않는다 */
+.k4-rounds :is(.k4-round,.k4-next)+.k4-more{margin-top:0;border-top:0}
+.k4-more summary{min-height:52px;display:flex;align-items:center;justify-content:space-between;gap:12px;font-size:15px;font-weight:600;cursor:pointer;list-style:none}
+.k4-more summary::-webkit-details-marker{display:none}
+.k4-more summary::after{content:"";width:8px;height:8px;margin:0 6px 4px 0;border:solid var(--k);border-width:0 1.8px 1.8px 0;transform:rotate(45deg);flex:none}
+.k4-more[open] summary::after{transform:rotate(225deg);margin-bottom:-4px}
+.k4-more summary:focus-visible{outline:2px solid var(--k);outline-offset:2px}
+.k4-more ul{list-style:none;padding-bottom:12px}
+.k4-more li{display:flex;justify-content:space-between;padding:7px 0;font-size:14px;color:var(--k2)}
+.k4-edit{border-bottom:1px solid var(--kl)}
+.k4-edit[open]{padding-bottom:24px}
+.k4-form .field{margin-top:8px}
+.k4-form .k4-acts{margin-top:16px}
+.k4-form .k-err:not(:empty){margin-top:10px}
+.k4 .k-err:empty{display:none}
+.k4-ask{margin-top:16px;font-size:15px;line-height:1.5}
+.k4-need{border:0;margin-top:32px}
+.k4-need legend{font-size:var(--t-s);font-weight:640}
+.k4-need p{margin-top:6px;font-size:14px;line-height:1.5;color:var(--k2)}
+.k4-days{display:grid;gap:4px;max-width:300px;margin:6px 0 12px}
+.k4-days input{height:48px;padding:0 2px;font:600 17px/1 var(--sans);color:var(--k);background:none;border:0;border-bottom:1px solid var(--k4);border-radius:0}
+.k4-weekly{padding:20px 0;border-top:1px solid var(--kl);border-bottom:1px solid var(--kl);font-size:15px;line-height:1.5}
+.k4-weekly .src{margin-top:12px}.k4-weekly .k4-acts{margin-top:16px}
+.k4-dl{margin-top:10px}
+.k4-dl div{display:grid;grid-template-columns:104px minmax(0,1fr);gap:10px;padding:8px 0;border-top:1px solid var(--kl);font-size:14px}
+.k4-dl dt{color:var(--k3)}.k4-dl dd{font-weight:600}
+.k4-get4{scroll-margin-top:12px;padding-top:24px;border-top:1px solid var(--kl)}
+.k4-get4 h2{margin-top:4px;font-size:20px;font-weight:640;letter-spacing:-.024em}
+.k4-get4 .k4-sub{margin-top:6px;font-size:15px}
+.k4-list{margin-top:14px}
+.k4-list>*{width:100%;min-height:52px;display:flex;align-items:center;justify-content:space-between;gap:12px;border-top:1px solid var(--kl);font-size:15px;font-weight:600;color:var(--k);text-align:left;text-decoration:none}
+/* 칸이 들어와 좁아진 첫 장면: 긴 말(몽골어)은 겹치지 않고 안에서 넘긴다 */
+@media (max-width:899px) and (orientation:portrait){
+ .k4card~.d-in{overflow-y:auto;overscroll-behavior:contain;scrollbar-width:none}
+ .k4card~.d-in .d-b{flex:1 0 auto}.k4card~.d-in .go{position:sticky;bottom:0;z-index:2;box-shadow:0 0 0 16px var(--paper)}.k4card~.d-in .notes{min-height:max-content}
+}
+@media (min-width:900px){
+ .k4card{margin-top:max(16px,env(safe-area-inset-top));padding:8px 0 16px}
+ .k4-open{grid-template-columns:minmax(0,1.15fr) minmax(0,1fr) auto;column-gap:72px}
+ .k4-todo{grid-column:2;display:grid;gap:3px;font-size:16px}
+ .k4-open .k4-h{padding-right:0}
+ .k4-arrow{position:static;grid-column:3;grid-row:1;margin-right:-11px}
+ .k4-date b{font-size:26px}
+ .k4{padding-top:40px}.k4-top .ink,.k4-round .ink{width:auto;min-width:300px}
+}

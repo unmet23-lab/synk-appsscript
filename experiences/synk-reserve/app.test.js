@@ -267,9 +267,10 @@ test('1회용 체험의 부모 통로는 두 틀이 부르는 것을 모두 갖�
   const play = read('synk-reserve/src/play/play.mjs');
   const block = play.slice(play.indexOf('window.SYNKSeoulHost = Object.freeze({'), play.indexOf('const waiting'));
   const has = (text, name) => new RegExp(`(^|[\\s,{])${name}\\s*(\\(|:|,)`, 'm').test(text);
-  const account = ['photo', 'openPhoto'];
+  // 계정 기능: 내 사진, 그리고 내 길의 「내 4급」 줄(학교를 여는 앱 전용 길 — 체험에는 학교가 없어 줄이 숨는다)
+  const account = ['photo', 'openPhoto', 'keep4'];
   // 이야기 틀이 부르는 통로 칸
-  const asked = [...new Set([...read('seoul-arrival/app.mjs').matchAll(/HOST\??\.([A-Za-z]+)/g)].map(m => m[1]))];
+  const asked = [...new Set([...read('seoul-arrival/app.mjs').matchAll(/HOST\??\.([A-Za-z][A-Za-z0-9]*)/g)].map(m => m[1]))];
   assert.ok(asked.length >= 8);
   for (const name of asked) assert.equal(has(block, name), !account.includes(name), `HOST.${name}`);
   // 앱 host에 있는 칸 = 이 쪽의 칸 + 계정 기능

@@ -3,7 +3,8 @@
 import test, {mock} from 'node:test';
 import assert from 'node:assert/strict';
 import {SCHOOL_AUTO,SCHOOL_PREFS_KEY,SCHOOL_TOPIK4_KEY,SCHOOL_SAID_KEY,schoolMode,schoolEligible,mapAtlasPlanToSchool,mapPositionToSchool,buildDueExpressions,buildSchoolStudent,
- buildSchoolDay,buildSchoolWeek,computeSchoolProgress,sanitizeSchoolPrefs,sanitizeTopik4Store,sanitizeTopik4Row,createSchoolEntry} from '../experiences/synk-world-app/world-school-entry.mjs';
+ buildSchoolDay,buildSchoolWeek,computeSchoolProgress,sanitizeSchoolPrefs,sanitizeTopik4Store,sanitizeTopik4Row,createSchoolEntry,readKeep4Mark,KEEP4_PENDING_MS} from '../experiences/synk-world-app/world-school-entry.mjs';
+import {normalizeKeep4Room,fitKeep4Room} from '../experiences/synk-world-app/keep4/keep4-core.mjs';
 import {seoulMode} from '../experiences/synk-world-app/seoul-entry.mjs';
 import {frontMode} from '../experiences/synk-world-app/world-front-entry.mjs';
 import {LESSONS} from '../experiences/synk-world-app/life-content.mjs';
@@ -50,6 +51,13 @@ test('자격: 막힘 · 바로가기 · 강제 · 스위치 · 서울행 단계 
   assert.equal(schoolEligible({auto: true, arrival: {...left, stage: 'card'}}), false);
   assert.equal(schoolEligible({auto: true, arrival: null}), false);
   assert.equal(schoolEligible({auto: true, arrival: left, blocked: true}), false);
+  // 내 4급(장 만들 것 8): ?keep4=1은 ?school=1처럼 학교를 열고, 탭 표시(keep4)도 서울행 전 학생에게 학교를 연다. 막힌 계정은 둘 다 막는다.
+  assert.equal(schoolMode('?keep4=1'), 'force');assert.equal(schoolMode('?keep4=0'), null);
+  assert.equal(schoolEligible({auto: false, search: '?keep4=1', arrival: null}), true);
+  assert.equal(schoolEligible({auto: true, search: '?keep4=1', arrival: null, blocked: true}), false);
+  assert.equal(schoolEligible({auto: false, arrival: null, keep4: true}), true, '주소에서 지운 뒤에도 탭 표시로 연다');
+  assert.equal(schoolEligible({auto: true, arrival: {...left, stage: 'card'}, keep4: true}), true, '서울행 도중의 내 길 줄');
+  assert.equal(schoolEligible({auto: true, arrival: left, keep4: true, blocked: true}), false, '막힌 계정');
   assert.equal(schoolEligible({auto: true, arrival: left, search: '?drama=1'}), false);
   assert.equal(schoolEligible({auto: false, arrival: null, search: '?school=1'}), true, '강제는 스위치 · 기록과 상관없다');
   assert.equal(schoolEligible({auto: true, arrival: null, search: '?school=1', blocked: true}), false, '저장 충돌로 막히면 강제도 물러난다');
@@ -240,17 +248,20 @@ function installGlobals(search = '') {
 const flush = async (n = 4) => { for (let i = 0; i < n; i++) await new Promise(r => setImmediate(r)); };
 const wait = ms => new Promise(r => setTimeout(r, ms));
 
-function world({account = 'A', arrival = left, plan = null, guestArr = null, pc = false, profile = null, values = {}, status = 'synced', lifeDue = null, speaking = true, me2 = async () => null, reminders = null, openSettings = undefined, learnSoon = undefined} = {}) {
+function world({account = 'A', arrival = left, plan = null, guestArr = null, pc = false, profile = null, values = {}, status = 'synced', lifeDue = null, speaking = true, me2 = async () => null, reminders = null, openSettings = undefined, learnSoon = undefined, keep4Room = null} = {}) {
   const calls = [];
   const note = (name, ...args) => calls.push([name, ...args]);
   const client = {snapshot: account ? {accountId: account} : null};
   const opens = name => (...args) => { note(name, ...args); if (!panel.open) panel.showModal(); };
-  let arr = arrival, prof = profile, vals = values;
+  let arr = arrival, prof = profile, vals = values, k4 = keep4Room;
   const reviews = [];
   const progress = {
     arrival: () => arr, setArrival: patch => { note('setArrival', patch); arr = {...arr, ...patch}; return {arrival: arr}; },
     exportSnapshot: () => ({lessons: {}, reviews: {}, daily: {days: {}}}), dueReviews: () => reviews, status: () => ({phase: status, scoped: true}),
     learningProfile: () => ({profile: prof}), learningProfileValues: () => vals,
+    // 내 4급 칸(장 261214-LIFE-keep4-home): 진도 기록의 keep4Room/setKeep4Room과 같은 꼴. 불러오는 중이나 충돌이면 쓰기를 막는다.
+    keep4Room: () => normalizeKeep4Room(k4),
+    setKeep4Room: patch => { if (status !== 'synced') throw Object.assign(Error('not ready'), {code: 'LIFE_PROGRESS_LOADING'}); note('setKeep4Room', patch); k4 = fitKeep4Room({...(k4 || {}), ...patch}); return {keep4Room: k4}; },
     flush: () => { note('flush'); return Promise.resolve(); },
     updateLearningProfile: options => { note('updateLearningProfile', options); if (options.expectedRevision !== prof?.revision) throw Object.assign(Error('conflict'), {code: 'REVISION_CONFLICT'}); prof = {...prof, values: options.values, revision: prof.revision + 1}; return {profile: prof}; },
   };
@@ -501,8 +512,11 @@ test('알림(알림 기기 없는 셸) · 4급 기록 · 답 · 지우기', asyn
   assert.ok(w.calls.filter(([n]) => n === 'schedule').length >= 4);
   for (const hour of [21, 19, 7, '20', undefined]) assert.deepEqual(await host.saveReminder({hour}), {ok: false, error: true}, `정책 밖 ${hour}`);
   assert.equal(reminders().enabled, false, '거절한 값은 저장소를 건드리지 않는다');
-  assert.deepEqual(host.saveAnnounced('2026-11-20'), {ok: true});
-  assert.deepEqual(host.saveAnnounced(''), {ok: true});
+  // 발표일은 계정의 keep4Room에 적는다(내 4급 장 만들 것 2). 첫 날짜는 새 주기, 지우기는 빈 날짜와 지운 시각을 남긴다.
+  assert.deepEqual(host.saveAnnounced('2026-11-20'), {ok: true, newCycle: true});
+  assert.equal(w.progress.keep4Room().announced, '2026-11-20');
+  assert.deepEqual(host.saveAnnounced(''), {ok: true, newCycle: false});
+  assert.equal(w.progress.keep4Room().announced, '');assert.equal(typeof w.progress.keep4Room().announcedUpdatedAt, 'number', '지운 시각이 남아 「한 번도 적지 않음」과 갈린다');
   assert.deepEqual(host.saveAnnounced('2026-99-01'), {ok: false, error: true});
   assert.deepEqual(host.recordTopik4({itemId: 'tii-g4-b-01', choice: 1, at: 100, aided: false, day: '2026-12-04'}), {ok: true});
   assert.deepEqual(host.recordTopik4({itemId: 'tii', choice: 'a', at: 1}), {ok: false, error: true});
@@ -515,7 +529,7 @@ test('알림(알림 기기 없는 셸) · 4급 기록 · 답 · 지우기', asyn
   storage.setItem(SCHOOL_SAID_KEY + 'A', '[]');storage.setItem(SCHOOL_PREFS_KEY + 'A', '{}');
   w.entry.clearLocal('A');
   assert.equal(storage.getItem(SCHOOL_SAID_KEY + 'A'), null);
-  assert.equal(storage.getItem(SCHOOL_TOPIK4_KEY + 'A'), null, '발표일이 없으면 열쇠째 지운다');
+  assert.deepEqual(JSON.parse(storage.getItem(SCHOOL_TOPIK4_KEY + 'A')), {answers: [], announced: ''}, '답만 비우고 열쇠는 남긴다(아직 옮기지 않은 기기 사본 날짜가 사라지지 않게)');
   assert.equal(storage.getItem(SCHOOL_PREFS_KEY + 'A'), '{}', '화면 설정은 학습 기록이 아니다');
   assert.deepEqual(host.exit(), {ok: true});
   assert.equal(w.entry.active(), false);
@@ -678,12 +692,14 @@ const reminderState = (patch, at = Date.parse('2026-12-04T03:00:00Z')) => update
 test('GA1: 내 기록 지우기는 4급 답만 비우고 성적 발표일은 남긴다', async () => {
   const w = world();const host = await opened(w);
   host.recordTopik4({itemId: 'tii-1', choice: 0, at: 100});
-  host.saveAnnounced('2026-12-20');
+  host.saveAnnounced('2026-12-10');
   storage.setItem(SCHOOL_SAID_KEY + 'A', '[{"x":1}]');
   w.entry.clearLocal('A');
   assert.equal(storage.getItem(SCHOOL_SAID_KEY + 'A'), null);
-  assert.deepEqual(JSON.parse(storage.getItem(SCHOOL_TOPIK4_KEY + 'A')), {answers: [], announced: '2026-12-20'});
-  assert.deepEqual((await host.state()).topik4, {answers: [], announced: '2026-12-20'});
+  // 날짜는 계정의 keep4Room에 있고, 기기 열쇠에는 답만(비워진 채) 남는다. 「내 기록 지우기」는 점검 기록만 지운다.
+  assert.deepEqual(JSON.parse(storage.getItem(SCHOOL_TOPIK4_KEY + 'A')).answers, []);
+  assert.equal(w.progress.keep4Room().announced, '2026-12-10');assert.deepEqual(w.progress.keep4Room().monthlyChecks, []);
+  assert.deepEqual((await host.state()).topik4, {answers: [], announced: '2026-12-10'});
 });
 
 test('GA2: 동의한 계정의 시험일은 계정에서만 읽고, 목표만 누르면 옛 날짜를 계정에 다시 쓰지 않는다', async () => {
@@ -1254,4 +1270,219 @@ test('F5: 학습 목표 창으로 넘긴 목표 저장은 opened — 거짓 「�
   assert.deepEqual(host.saveGoal({goal: 'travel'}), {ok: true, opened: true});
   if (panel.open) panel.close();
   assert.deepEqual(host.saveGoal({goal: 'exam'}), {ok: true}, '계정에 바로 쓰는 목표는 opened 없이 ok');
+});
+
+test('내 4급 표시: 바로가기는 30분 표시를 적고 주소에서 keep4를 지우며, 30분이 지나면 지운다', () => {
+  const now = Date.parse('2026-12-14T03:00:00Z');
+  assert.deepEqual(readKeep4Mark({search: '?keep4=1', now}), {pending: true, strip: true, mark: now, drop: false});
+  assert.deepEqual(readKeep4Mark({search: '?lang=mn&keep4=1', storedAt: String(now - 1), now}), {pending: true, strip: true, mark: now, drop: false});
+  assert.deepEqual(readKeep4Mark({search: '?keep4=0', now}), {pending: false, strip: true, mark: null, drop: false}, '다른 값도 주소에서는 지운다');
+  assert.deepEqual(readKeep4Mark({search: '', storedAt: String(now - KEEP4_PENDING_MS + 1), now}), {pending: true, strip: false, mark: null, drop: false}, '로그인을 거쳐 돌아온 주소(쿼리 없음)');
+  assert.deepEqual(readKeep4Mark({search: '', storedAt: String(now - KEEP4_PENDING_MS), now}), {pending: false, strip: false, mark: null, drop: true}, '30분이 지나면 지운다');
+  for (const bad of ['', 'abc', '-5', String(now + 60000), '😀'.repeat(400)]) assert.equal(readKeep4Mark({search: '', storedAt: bad, now}).pending, false, bad.slice(0, 20));
+  assert.deepEqual(readKeep4Mark({search: '', storedAt: null, now}), {pending: false, strip: false, mark: null, drop: false});
+});
+
+test('내 4급: 표시가 있으면 state.keep4.open을 싣고, 계정 학생이 받으면 표시를 지운다. 막힌 계정은 표시를 지운다', async () => {
+  const marks = [];
+  const make = ({account = 'A', blocked = false, status = 'synced'} = {}) => {
+    let pending = true;
+    const w = world({account, status});
+    const entry = createSchoolEntry({client: () => ({snapshot: account ? {accountId: account} : null}), life: w.life, home: {state: {}}, worldUrl: p => p, launchGame() {}, openLife() {}, signIn() {}, profile() {}, openStory() {},
+      storage, blocked: () => blocked, keep4Pending: () => pending, clearKeep4Pending: () => { pending = false; marks.push(account || 'guest'); }});
+    return {entry, pending: () => pending};
+  };
+  const a = make();assert.equal(a.entry.free(), true);
+  const k = (await a.entry.host.state()).keep4;
+  assert.equal(k.open, true);assert.equal(k.readState, 'ready');assert.equal(a.pending(), false, '계정 학생은 받은 뒤 지운다');
+  assert.equal((await a.entry.host.state()).keep4.open, undefined, '두 번 열지 않는다');
+  const g = make({account: null});await g.entry.host.state();assert.equal(g.pending(), true, '손님은 로그인을 거쳐 돌아올 때를 위해 남긴다');
+  const b = make({blocked: true});assert.equal(b.entry.free(), false);assert.equal(b.pending(), false, '막힌 계정은 표시를 지우고 보통 흐름');
+  const l = make({status: 'loading'});const lk = (await l.entry.host.state()).keep4;
+  assert.equal(lk.readState, 'loading');assert.equal(lk.room, null);assert.equal(lk.ask, null, '불러오는 중에는 칸과 물음을 싣지 않는다');
+});
+
+test('내 4급: 창으로 돌아와 계정 진도를 다시 읽는 동안 학교를 다시 그리지 않고 칸도 그대로이며, 다 읽은 뒤에 한 번 읽힌다', async () => {
+  const w = world({keep4Room: {announced: '2025-12-01', announcedUpdatedAt: 1, cycleId: 'cy-a'}});const host = await opened(w);
+  const before = (await host.state()).keep4;assert.equal(before.readState, 'ready');
+  w.entry.refresh();await wait(160);const shown = w.api.calls.length;
+  const progress = w.life.progress;w.life.progress = null;w.life.loading = true;
+  w.entry.refresh();await wait(160);assert.equal(w.api.calls.length, shown, '빈 기록으로 학교를 다시 그리지 않는다');
+  const during = (await host.state()).keep4;assert.equal(during.readState, 'ready');assert.equal(during.room.announced, '2025-12-01', '학교가 스스로 읽어도 직전 칸');
+  assert.equal((await host.keep4Save('2025-11-01')).readState, 'loading');
+  assert.equal((await host.keep4Weekly({planned: {round: 113, exam: '2027-07-04', announce: '2027-08-12'}, skip: true})).readState, 'loading', '빈 학습 설정으로 「계획이 없다」고 말하지 않는다');
+  w.life.progress = progress;w.life.loading = false;progress.setKeep4Room({announced: '2025-12-03', announcedUpdatedAt: 2});
+  w.entry.refresh();await wait(160);assert.deepEqual(w.api.calls.slice(shown), [['returned']]);assert.equal((await host.state()).keep4.room.announced, '2025-12-03');
+  // 세우기가 실패로 끝나면 셸의 onError가 학교를 부르고, 학교는 읽지 못한 상태를 읽는다.
+  w.life.progress = null;w.entry.refresh();await wait(160);assert.equal(w.api.calls.length, shown + 2);assert.equal((await host.state()).keep4.readState, 'unreadable');
+});
+test('내 4급: 자정을 넘겨 창으로 돌아오면 기록이 그대로여도 새 날짜로 한 번 다시 읽힌다', async () => {
+  let at = Date.parse('2027-07-03T14:50:00Z');   // 한국 시각 7월 3일 23시 50분, 시험 전날
+  const w = world({keep4Room: {announced: '2025-12-01', announcedUpdatedAt: 1, cycleId: 'cy-a', plannedRound: {cycleId: 'cy-a', round: 113, exam: '2027-07-04', announce: '2027-08-12', at: 1}}});
+  const entry = createSchoolEntry({client: () => w.client, life: w.life, home: {state: {}}, worldUrl: p => p, launchGame() {}, openLife() {}, signIn() {}, profile() {}, openStory() {}, storage, blocked: () => false, now: () => at});
+  entries.push(entry);const p = entry.enter(); await flush(1); window.SYNKSchoolHost.ready(w.api); assert.equal(await p, true);
+  const host = window.SYNKSchoolHost;assert.equal((await host.state()).keep4.today, '2027-07-03');
+  entry.refresh();await wait(160);const shown = w.api.calls.length;
+  entry.refresh();await wait(160);assert.equal(w.api.calls.length, shown, '같은 날에는 다시 그리지 않는다');
+  at += 20 * 60000;entry.refresh();await wait(160);
+  assert.deepEqual(w.api.calls.slice(shown), [['returned']]);assert.equal((await host.state()).keep4.today, '2027-07-04');
+  entry.refresh();await wait(160);assert.equal(w.api.calls.length, shown + 1);
+});
+test('내 4급: 두 기기의 기록이 갈렸을 때 「이어 갈 기록 고르기」는 앱의 저장 확인 창을 학교 위에 연다', async () => {
+  let opens = 0;const w = world({status: 'conflict'});
+  const entry = createSchoolEntry({client: () => w.client, life: w.life, home: {state: {}}, worldUrl: p => p, launchGame() {}, openLife() {}, signIn() {}, profile() {}, openStory() {}, storage, blocked: () => false, openRecovery: () => { opens++; panel.showModal(); }});
+  entries.push(entry);const p = entry.enter(); await flush(1); window.SYNKSchoolHost.ready(w.api); assert.equal(await p, true);
+  const host = window.SYNKSchoolHost;assert.equal((await host.state()).keep4.readState, 'conflict');
+  assert.deepEqual(await host.keep4Recover(), {ok: true});assert.equal(opens, 1);assert.equal(topLayer.at(-1), panel, '학교 틀 위에 선다');
+  panel.close();await wait(10);assert.deepEqual(w.api.calls.at(-1), ['returned'], '닫으면 학교가 기록을 다시 읽는다');
+  const bare = world();const bh = await opened(bare);assert.equal((await bh.keep4Recover()).ok, false, '여는 곳이 없으면 못 열었다고 돌려준다');
+  // 앱 셸: 그 창은 생활 세션의 저장 확인 창이고, 기록 세우기가 실패하면 학교에도 알린다.
+  const shell = readFileSync('experiences/synk-world-app/app-shell.mjs', 'utf8');
+  assert.match(shell, /createSchoolEntry\(\{openRecovery:\(\)=>\{life\.recoveryShown=false;showLifeRecovery\(\);\},/);
+  assert.match(shell, /phase:'unreadable'\}\)\);school\?\.refresh\?\.\(\);\},/);
+});
+
+// 주간 계획(내 4급 장 만들 것 3): 실제 진도 기록과 학습 설정 모듈 위에서 값이 바뀌고 저장되는지 본다.
+test('내 4급 주간 계획: 이유 셋, 6급 목표, 주간 시간 다섯 갈래, 같은 시험일과 다른 시험일, 건너뛰기', async () => {
+  const {createLifeProgress} = await import('../experiences/synk-world-app/life-progress.mjs');
+  const planned = {round: 113, exam: '2027-07-04', announce: '2027-08-12'};
+  const at = Date.parse('2027-03-01T03:00:00Z');
+  const make = async values => {
+    const box = new Map(), store = {getItem: k => box.get(k) ?? null, setItem: (k, v) => void box.set(k, String(v)), removeItem: k => void box.delete(k)};
+    const progress = createLifeProgress({storage: store, owner: 'A', scoped: true, mode: 'account', getSaveStatus: () => ({phase: 'synced'}), now: () => at});
+    progress.setArrival(left);
+    if (values) progress.updateLearningProfile({consent: true, expectedRevision: progress.learningProfile().profile?.revision ?? 0, values});
+    const w = world(); w.life.progress = progress;
+    return {host: await opened(w), values: () => progress.learningProfileValues()};
+  };
+  const exam = {reasons: ['exam'], examType: 'topik2', examMode: 'pbt', examDate: planned.exam, targetGrade: 4};
+  for (const [before, after, ask] of [[undefined, 60, false], [30, 60, true], [60, 60, false], [120, 60, true], [180, 60, true]]) {
+    const m = await make({reasons: ['life'], ...(before ? {reasons: ['life', 'exam'], weeklyMinutes: before} : {})});
+    const seen = await m.host.keep4Weekly({planned});
+    assert.equal(seen.preview.weeklyAsk, ask, `주 ${before}분`);
+    assert.equal(m.values().examDate, undefined, '보기만 할 때는 쓰지 않는다');
+    assert.equal((await m.host.keep4Weekly({planned, apply: true})).ok, true);
+    assert.deepEqual([m.values().weeklyMinutes, m.values().examDate, m.values().examType, m.values().examMode, m.values().targetGrade, m.values().reasons.includes('exam')], [after, planned.exam, 'topik2', 'pbt', 4, true]);
+  }
+  const keep = await make({reasons: ['exam'], weeklyMinutes: 120});
+  assert.equal((await keep.host.keep4Weekly({planned, apply: true, keepWeekly: true})).ok, true);assert.equal(keep.values().weeklyMinutes, 120, '지금 시간을 그대로 둔다');
+  // 이유가 이미 셋이고 바꿀 이유가 으뜸 이유다.
+  const full = await make({reasons: ['travel', 'life', 'work'], primaryReason: 'travel'});
+  assert.equal((await full.host.keep4Weekly({planned})).preview.reasonsFull, true);
+  assert.equal((await full.host.keep4Weekly({planned, apply: true})).ok, false, '하나를 바꾸기 전에는 세우지 않는다');
+  assert.equal((await full.host.keep4Weekly({planned, apply: true, swapReason: 'travel'})).ok, true);
+  assert.deepEqual([...full.values().reasons].sort(), ['exam', 'life', 'work']);
+  const six = await make({...exam, targetGrade: 6, examDate: '2027-05-16', weeklyMinutes: 60});
+  assert.deepEqual((await six.host.keep4Weekly({planned, skip: true})).skip, {kind: 'otherDate', examDate: '2027-05-16'});
+  assert.equal((await six.host.keep4Weekly({planned, apply: true})).ok, true);assert.equal(six.values().targetGrade, 6, '6급 목표는 그대로');
+  const same = await make({...exam, weeklyMinutes: 60});
+  assert.equal((await same.host.keep4Weekly({planned})).preview.aligned, true);assert.equal((await same.host.keep4Weekly({planned, skip: true})).skip.kind, 'aligned');
+  const none = await make({reasons: ['life']});assert.equal((await none.host.keep4Weekly({planned, skip: true})).skip.kind, 'none');
+  const off = await make(null);assert.equal((await off.host.keep4Weekly({planned})).unavailable, true, '학습 설정을 저장하지 않은 학생');
+});
+test('내 4급: 학교가 이미 열려 있으면 내 길 줄이 자세히를 열고, 손님 표시가 남아도 다시 읽을 때마다 열지 않는다', async () => {
+  let pending = false, opens = 0;
+  const w = world({account: null, guestArr: left});
+  const entry = createSchoolEntry({client: () => w.client, life: w.life, home: {state: {}}, worldUrl: p => p, launchGame() {}, openLife() {}, signIn() {}, profile() {}, openStory() {},
+    storage, guestArrival: () => left, blocked: () => false, keep4Pending: () => pending, clearKeep4Pending: () => { pending = false; }});
+  entries.push(entry);
+  const first = entry.enter(); await flush(1); window.SYNKSchoolHost.ready({...w.api, openKeep4: () => { opens++; }}); assert.equal(await first, true);
+  assert.equal(opens, 0);
+  pending = true;assert.equal(await entry.enter(), true);assert.equal(opens, 1);
+  await window.SYNKSchoolHost.state();assert.equal(opens, 1);
+});
+
+// 다시 검수(검수 묶음 origin-261214-LIFE-keep4-home-a의 B2 · D1 · D2): 표시를 언제 쓰고 언제 지우는가.
+test('내 4급 표시: 다른 바로가기나 알림 자리 주소로 새로 들어오면 남은 표시를 지우고, 그 길이 이긴다', () => {
+  const now = Date.parse('2026-12-14T03:00:00Z'), at = String(now - 60000);
+  for (const search of ['?school=0', '?school=1', '?seoul=1', '?drama=1', '?me2=1', '?cafe=1', '?wardrobe=1', '?exam=topik2', '?tutor=marin', '?opening=off', '?reminder=review'])
+    assert.deepEqual(readKeep4Mark({search, storedAt: at, now}), {pending: false, strip: false, mark: null, drop: true}, search);
+  assert.deepEqual(readKeep4Mark({search: '?school=0', storedAt: null, now}), {pending: false, strip: false, mark: null, drop: false}, '지울 표시가 없으면 그대로');
+  assert.deepEqual(readKeep4Mark({search: '?lang=mn', storedAt: at, now}), {pending: true, strip: false, mark: null, drop: false}, '언어 같은 다른 쿼리는 바로가기가 아니다');
+  assert.deepEqual(readKeep4Mark({search: '?keep4=1&drama=1', storedAt: at, now}), {pending: true, strip: true, mark: now, drop: false}, '같은 주소의 keep4=1은 새 표시');
+});
+
+// 셸의 첫 줄들(내 4급 표시 · 드라마 · 제2의 나 바로가기 표시)을 원문 그대로 꺼내 가짜 탭 위에서 돌린다.
+function shellMarks(search, stored = {}) {
+  const body = parse(SHELL, {ecmaVersion: 'latest', sourceType: 'module'}).body;
+  const pick = name => { const n = body.find(x => x.type === 'VariableDeclaration' && x.declarations.some(d => d.id.name === name)); assert.ok(n, name); return SHELL.slice(n.start, n.end); };
+  const block = body.find(n => n.type === 'BlockStatement' && SHELL.slice(n.start, n.end).includes('readKeep4Mark('));
+  assert.ok(block, '내 4급 첫 블록');
+  const code = [pick('DRAMA_PENDING'), pick('keep4Mark'), pick('keep4Asked'), SHELL.slice(block.start, block.end), pick('dramaRequested'), pick('ME2_PENDING'), pick('me2Requested'),
+    'return {dramaRequested, me2Requested, keep4: keep4Mark.pending()};'].join('\n');
+  const session = memoryStorage();for (const [k, v] of Object.entries(stored)) session.setItem(k, v);
+  const replaced = [], loc = {href: `https://synk.im/world/${search}`, search, hostname: 'synk.im'};
+  const out = new Function('sessionStorage', 'location', 'history', 'readKeep4Mark', 'KEEP4_PENDING', 'dramaInvite', code)(
+    session, loc, {state: null, replaceState: (_s, _t, url) => { replaced.push(url); loc.href = url; loc.search = new URL(url).search; }}, readKeep4Mark, 'synk.world.keep4.pending', {language: null});
+  return {...out, session, replaced};
+}
+test('셸: ?keep4=1은 남은 드라마 · 제2의 나 표시를 지우고, 다른 바로가기는 남은 내 4급 표시를 지운다', () => {
+  const now = String(Date.now() - 60000);
+  const a = shellMarks('?keep4=1', {'synk.world.drama.pending': now, 'synk.world.me2.pending': now});
+  assert.deepEqual([a.dramaRequested, a.me2Requested, a.keep4], [false, false, true], '내 4급 바로가기가 이긴다');
+  assert.equal(a.session.getItem('synk.world.drama.pending'), null);assert.equal(a.session.getItem('synk.world.me2.pending'), null);
+  assert.deepEqual(a.replaced, ['https://synk.im/world/'], '주소에서 keep4를 지운다');
+  for (const search of ['?drama=1', '?wardrobe=1', '?exam=topik2', '?school=0', '?cafe=1']) {
+    const b = shellMarks(search, {'synk.world.keep4.pending': now});
+    assert.equal(b.keep4, false, search);assert.equal(b.session.getItem('synk.world.keep4.pending'), null, `${search}는 남은 내 4급 표시를 지운다`);
+  }
+  const back = shellMarks('', {'synk.world.keep4.pending': now});
+  assert.equal(back.keep4, true, '쿼리 없이 돌아온 주소(로그인 복귀)는 표시를 지킨다');
+  const old = shellMarks('', {'synk.world.keep4.pending': String(Date.now() - KEEP4_PENDING_MS - 1)});
+  assert.equal(old.keep4, false);assert.equal(old.session.getItem('synk.world.keep4.pending'), null, '30분이 지난 표시는 첫 줄에서 지운다');
+});
+
+test('내 4급: 학교가 열린 채 계정 학생이 내 길 줄을 누르면 자세히를 한 번 열고 표시를 지운다. 그 전에 다시 읽기가 와도 표시를 쓰지 않는다', async () => {
+  let pending = false, opens = 0, clears = 0;
+  const w = world();
+  const entry = createSchoolEntry({client: () => w.client, life: w.life, home: {state: {}}, worldUrl: p => p, launchGame() {}, openLife() {}, signIn() {}, profile() {}, openStory() {},
+    storage, blocked: () => false, keep4Pending: () => pending, clearKeep4Pending: () => { pending = false; clears++; }});
+  entries.push(entry);
+  const first = entry.enter(); await flush(1); window.SYNKSchoolHost.ready({...w.api, openKeep4: () => { opens++; }}); assert.equal(await first, true);
+  // 서울행에서 꿈을 바꾸고 줄을 누른 판: 셸의 다시 읽기(refresh → returned → state)가 enter()보다 먼저 온다.
+  pending = true;
+  const snap = await window.SYNKSchoolHost.state();
+  assert.equal(snap.keep4.open, undefined, '부팅 뒤의 다시 읽기에는 싣지 않는다');assert.equal(pending, true, '다시 읽기는 표시를 쓰지 않는다');
+  assert.equal(await entry.enter(), true);assert.equal(opens, 1);assert.equal(pending, false, '연 뒤 계정 학생의 표시를 지운다');assert.equal(clears, 1);
+  // 자세히를 닫은 뒤 다른 일로 enter()가 다시 돌아도 다시 열지 않는다(서울행도 표시 때문에 건너뛰지 않는다).
+  assert.equal(await entry.enter(), true);assert.equal(opens, 1);
+});
+
+// 검수 묶음 origin-261214-LIFE-keep4-home-b의 E1 · E2
+test('내 4급: 서울행을 마치지 않은 계정 학생도 학교가 열려 있는 동안은 학교 학생이고(표시를 쓴 뒤에도), 내리면 서울행이 이어진다', async () => {
+  let pending = true, blocked = false;
+  const w = world({arrival: {stage: 'campus'}});
+  const entry = createSchoolEntry({client: () => w.client, life: w.life, home: {state: {}}, worldUrl: p => p, launchGame() {}, openLife() {}, signIn() {}, profile() {}, openStory() {},
+    storage, blocked: () => blocked, keep4Pending: () => pending, clearKeep4Pending: () => { pending = false; }});
+  entries.push(entry);
+  assert.equal(entry.free(), true);
+  const first = entry.enter(); await flush(1);
+  assert.equal((await window.SYNKSchoolHost.state()).keep4.open, true);assert.equal(pending, false, '연 뒤 표시는 지운다');
+  window.SYNKSchoolHost.ready(w.api); assert.equal(await first, true);
+  assert.equal(entry.free(), true, '학교 안에서 놀이를 열 때 튜터 고르기로 돌아가지 않는다');
+  blocked = true;assert.equal(entry.free(), false, '막힌 계정은 열려 있어도 아니다');blocked = false;
+  w.client.snapshot = {accountId: 'B'};assert.equal(entry.free(), false, '다른 주인의 학교가 아니다');w.client.snapshot = {accountId: 'A'};
+  entry.drop();assert.equal(entry.free(), false, '내린 뒤에는 서울행이 이어진다');
+});
+test('내 4급: 다른 탭에서 주간 계획만 바뀌어도(추천 활동은 그대로) 학교가 한 번 다시 읽는다', async () => {
+  const values = {examType: 'topik2', examDate: '2027-01-10', targetGrade: 4, weeklyMinutes: 60};
+  const w = world({values}), host = await opened(w), again = () => w.api.calls.filter(c => c[0] === 'returned').length;
+  await host.state();const at = again();
+  w.entry.refresh();await wait(160);assert.equal(again(), at, '그대로면 다시 읽지 않는다');
+  w.setValues({...values, examDate: '2027-04-11'});w.entry.refresh();await wait(160);assert.equal(again(), at + 1);
+});
+test('내 4급: 손님은 표시가 남아도 같은 표시로 두 번 열지 않고, 줄을 다시 누르면(새 시각) 다시 연다', async () => {
+  let stamp = null, opens = 0;
+  const w = world({account: null, guestArr: left});
+  const entry = createSchoolEntry({client: () => w.client, life: w.life, home: {state: {}}, worldUrl: p => p, launchGame() {}, openLife() {}, signIn() {}, profile() {}, openStory() {},
+    storage, guestArrival: () => left, blocked: () => false, keep4Pending: () => stamp != null, clearKeep4Pending: () => { stamp = null; }, keep4Stamp: () => stamp});
+  entries.push(entry);
+  stamp = '1000';
+  const first = entry.enter(); await flush(1);
+  assert.equal((await window.SYNKSchoolHost.state()).keep4.open, true, '부팅 스냅숏에 싣는다');
+  window.SYNKSchoolHost.ready({...w.api, openKeep4: () => { opens++; }}); assert.equal(await first, true);
+  assert.equal(stamp, '1000', '손님은 로그인 복귀를 위해 표시를 남긴다');
+  assert.equal(await entry.enter(), true);assert.equal(opens, 0, '부팅 때 쓴 표시로 다시 열지 않는다');
+  stamp = '2000';assert.equal(await entry.enter(), true);assert.equal(opens, 1, '줄을 다시 누르면 연다');
+  assert.equal(await entry.enter(), true);assert.equal(opens, 1);
 });

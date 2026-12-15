@@ -710,36 +710,40 @@ test('예상 급수 칸 — 근거 수를 모르면(null) 「확인 중」이고
   assert.equal(estimateNext({ bySkill: null, unread: 'yes', policy: ESTIMATE_POLICY }).status, 'checking', '참일 때만');
 });
 
-test('새 판 그림 — 예상 급수 칸은 모를 때 「기록 확인 중」만, 알면 모은 답 수를, 시험 형식을 열 수 있으면 단추를 단다(4-4d)', () => {
+test('새 판 그림 — 예상 급수 칸이 없다: estimate 값을 넘겨도(모름 · 앎 · 읽지 못함) 칸 · 근거 수 · 상태 줄을 그리지 않고, 시험 형식 단추는 늘 남는 연습 조각에 선다(내 4급 장 만들 것 6)', () => {
   // 글 열쇠와 값을 그대로 보이는 t — 값은 따옴표 없이 잇는다(그림이 글을 이스케이프한다).
   const t = (key, values = {}) => {
     const pairs = Object.entries(values).map(([name, value]) => `${name}=${value}`);
     return pairs.length ? `${key}(${pairs.join(',')})` : key;
   };
   const view = createPositionNextView({ t });
-  const board = { exam: 'topik1', skills: [], attention: [], counts: { independent: 0, practicing: 0, notyet: 0 }, total: 0, complete: true, unfolded: false, catching: false, domains: {}, carried: null };
-  const draw = (estimate, mock = null) => view.board({ board, estimate, mock });
-  const unknown = draw(estimateNext({ bySkill: null, policy: ESTIMATE_POLICY }));
-  assert.match(unknown, /data-estimate="checking"/);
-  assert.match(unknown, /homeTutor\.checking/, '「기록 확인 중」');
-  assert.ok(!unknown.includes('position.estimate.collected'), '수를 그리지 않는다');
-  assert.ok(!unknown.includes('data-evidence'), '수 칸도 없다');
-  const known = draw(estimateNext({ bySkill: COUNTS, form: 'topik-ii', policy: ESTIMATE_POLICY }), { minutes: 26 });
-  assert.match(known, /data-estimate="too-early" data-evidence="6" data-listening="2" data-reading="4"/);
-  assert.match(known, /position\.estimate\.early/);
-  assert.match(known, /position\.estimate\.collected\(n=6,listening=2,reading=4\)/);
-  assert.match(known, /<button[^>]*data-position-mock>mock\.open\(minutes=26\)/, '시험 형식 단추');
-  const none = draw(estimateNext({ bySkill: {}, policy: ESTIMATE_POLICY }));
-  assert.ok(!none.includes('position.estimate.collected'), '모은 답이 0이면 수 줄은 없다');
-  assert.ok(!none.includes('data-position-mock'), '열 수 없으면 단추가 없다');
-  assert.ok(!draw(null).includes('data-estimate'), '값이 없으면 칸이 없다');
-  // 읽지 못함 — 상태 줄 없이 그린다(「기록 확인 중」도 수도 없다). 시험 형식 단추는 그대로 단다(설계 주인 11-17 저녁 답 4 나).
-  const unread = draw(estimateNext({ bySkill: null, unread: true, policy: ESTIMATE_POLICY }), { minutes: 26 });
-  assert.match(unread, /data-estimate="unread"/);
-  assert.ok(!unread.includes('homeTutor.checking'), '「기록 확인 중」이 없다');
-  assert.ok(!unread.includes('wpos-estimate-state'), '상태 줄이 없다');
-  assert.ok(!unread.includes('data-evidence') && !unread.includes('position.estimate.collected'), '수가 없다');
-  assert.match(unread, /<button[^>]*data-position-mock>/, '시험 형식 단추는 그대로');
+  const NO_ESTIMATE = /wpos-estimate|data-estimate|data-evidence|ESTIMATE|position\.estimate\.|homeTutor\.checking/;
+  for (const exam of ['topik1', 'topik2']) {
+    const board = { exam, skills: [], attention: [], counts: { independent: 0, practicing: 0, notyet: 0 }, total: 0, complete: true, unfolded: false, catching: false, domains: {}, carried: null };
+    const draw = (estimate, mock = null) => view.board({ board, estimate, mock });
+    for (const [name, estimate] of [
+      ['모름', estimateNext({ bySkill: null, policy: ESTIMATE_POLICY })],
+      ['앎', estimateNext({ bySkill: COUNTS, form: exam === 'topik2' ? 'topik-ii' : 'topik-i', policy: ESTIMATE_POLICY })],
+      ['읽지 못함', estimateNext({ bySkill: null, unread: true, policy: ESTIMATE_POLICY })],
+      ['없음', null],
+    ]) {
+      const open = draw(estimate, { minutes: 26 });
+      assert.equal(NO_ESTIMATE.exec(open)?.[0], undefined, `${exam} ${name} — 예상 급수 칸이 없다`);
+      assert.match(open, /<section class="wpos-mock" data-position-mock-box><button[^>]*data-position-mock>mock\.open\(minutes=26\)/, `${exam} ${name} — 연습 조각의 시험 형식 단추`);
+      const closed = draw(estimate, null);
+      assert.ok(!closed.includes('data-position-mock'), `${exam} ${name} — 열 수 없으면 단추도 조각도 없다`);
+      assert.ok(!closed.includes('wpos-mock'), `${exam} ${name} — 빈 조각을 남기지 않는다`);
+    }
+    // 진단 전(진단 칸이 있는 판)과 진단 뒤(diagnosed)에도 단추가 그대로다.
+    const plan = { status: 'ready', items: [{ id: 'd.1' }], missing: [], reason: null };
+    for (const diagnosed of [false, true]) assert.match(view.board({ board, plan, diagnosed, mock: { minutes: 26 } }), /data-position-mock>/, `${exam} 진단 ${diagnosed ? '뒤' : '전'}`);
+  }
+  for (const minutes of [0, 1.5, '26', -1, Number.MAX_SAFE_INTEGER + 1]) {
+    const board = { exam: 'topik1', skills: [], attention: [], counts: { independent: 0, practicing: 0, notyet: 0 }, total: 0, complete: true, unfolded: false, catching: false, domains: {}, carried: null };
+    const html = view.board({ board, mock: { minutes } });
+    if (Number.isSafeInteger(minutes)) assert.match(html, /data-position-mock>/, `${minutes}분`);
+    else assert.ok(!html.includes('data-position-mock'), `${minutes} — 분이 정수가 아니면 단추가 없다`);
+  }
 });
 test('새 판 그림 — 다시 확인 카드의 단추: 짧은 연습 카드는 「지금 확인」, 생활 카드는 새 장면 복습 — 이미 푼 문항만 남은 카드에 「새 문항으로 확인하기」를 쓰지 않는다(5-3 ② 여섯째 검수 GE1)', () => {
   const t = key => key;
@@ -776,7 +780,7 @@ test('새 판 그림 — 하루 새 단위 한도로 막힌 카드는 한국어 
   assert.equal(noteOf('ko'), '오늘 새로 배울 말은 여기까지예요. 내일 확인할 수 있어요.');
   for (const lang of ['en', 'mn', undefined]) assert.equal(noteOf(lang), null, `${lang ?? '언어 모름'} — 까닭 줄을 비운다`);
 });
-test('새 판 그림 — 고정 영문 표제(MY POSITION · LOOK FIRST · QUICK CHECK · CHECK AGAIN · ESTIMATE)는 lang="en"이다: 한국어 문서에서 화면 읽기가 한국어로 읽지 않게(5-3 ② 여덟째 검수 GG2)', () => {
+test('새 판 그림 — 고정 영문 표제(MY POSITION · LOOK FIRST · QUICK CHECK · CHECK AGAIN)는 lang="en"이다 · 걷은 ESTIMATE 표제는 없다: 한국어 문서에서 화면 읽기가 한국어로 읽지 않게(5-3 ② 여덟째 검수 GG2)', () => {
   const t = key => key;
   const view = createPositionNextView({ t });
   const skill = id => ({ id, domain: 'reading', cell: 'practicing', catching: false, levels: [], answered: 1, correct: 0, helped: 0, missed: 1 });
@@ -784,7 +788,8 @@ test('새 판 그림 — 고정 영문 표제(MY POSITION · LOOK FIRST · QUICK
   const card = { unit: 'ko.word.w0001', label: '사과', source: 'practice', open: true, why: null, dueNow: true, dueAt: null, lapses: 1, sittings: 2, items: ['p.1'] };
   const plan = { status: 'ready', items: [{ id: 'd.1' }], missing: [], reason: null };
   const html = view.board({ board, plan, cards: [card], practice: () => ({ route: 'practice' }), estimate: estimateNext({ bySkill: null, policy: ESTIMATE_POLICY }) });
-  for (const word of ['MY POSITION', 'LOOK FIRST', 'QUICK CHECK', 'CHECK AGAIN', 'ESTIMATE']) {
+  assert.ok(!html.includes('ESTIMATE'), '예상 급수 표제를 걷었다(내 4급 장 만들 것 6)');
+  for (const word of ['MY POSITION', 'LOOK FIRST', 'QUICK CHECK', 'CHECK AGAIN']) {
     const tags = [...html.matchAll(new RegExp(`<[^>]+>${word}<`, 'g'))].map(match => match[0]);
     assert.ok(tags.length > 0, `${word} — 표제가 있다`);
     for (const tag of tags) assert.match(tag, /\slang="en"/, `${word} — lang="en"`);

@@ -31,7 +31,7 @@ function setup({reading=null,hangul=null,position=worldPosition,audio='available
  return {education,panels,storage,launched};
 }
 
-test('처음 온 손님: 16개 항목 지도 · 짧은 진단은 검수 통과 문항이 있는 항목마다 하나 · 예상 급수는 「아직」 · 이 기기 기록',async()=>{
+test('처음 온 손님: 16개 항목 지도 · 짧은 진단은 검수 통과 문항이 있는 항목마다 하나 · 예상 급수 칸 없음(내 4급 장 만들 것 6) · 이 기기 기록',async()=>{
  const {education,panels}=setup();
  assert.equal(typeof education.position,'function');
  await education.position();
@@ -45,7 +45,7 @@ test('처음 온 손님: 16개 항목 지도 · 짧은 진단은 검수 통과 �
  assert.match(board.html,/data-diagnostic="ready"/);assert.match(board.html,new RegExp(`처음 보는 문항 ${ready.length}개로 시작점을 정해요`));
  if(gaps.length)assert.match(board.html,new RegExp(`진단 문항이 아직 없는 항목 ${gaps.length}개: ${gaps.map(skillKo).join(' · ')}<`),'검수 통과 문항이 없는 항목은 이름과 함께 알린다');
  else assert.doesNotMatch(board.html,/진단 문항이 아직 없는 항목/);
- assert.match(board.html,/data-estimate="too-early"/);assert.match(board.html,/아직 판단하기 일러요/);
+ assert.doesNotMatch(board.html,/wpos-estimate|data-estimate|예상 급수|판단하기 일러요/,'예상 급수 칸이 없다');
  assert.match(board.html,/이 기기의 학습 기록으로 보여요/);
  assert.doesNotMatch(board.html,/data-position-incomplete/);
 });

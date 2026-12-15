@@ -13,6 +13,9 @@ import {lifeExpressionText} from './life-content-lang.mjs';
 import {isCafeLesson,CAFE_COMPOSE_ID} from './cafe-activity.mjs';
 import {REMINDER_POLICY,readReminderState,updateReminderSettings} from './world-reminders.mjs';
 import {GOAL_REASONS,goalPatch} from './world-front-entry.mjs';
+import {createKeep4Host} from './keep4/keep4-host.mjs';
+import {keep4ProfileChange,keep4SkipLine} from './keep4/keep4-core.mjs';
+import {sendWorldAction} from './world-core-action.mjs';
 
 // 스위치: 참이면 서울행을 끝낸 학생에게 학교를 연다. 거짓이면 ?school=1만(로컬 확인은 ?schoolAuto=1). 켜는 것도 끄는 것도 공개 한 번이다.
 export const SCHOOL_AUTO=true;
@@ -47,11 +50,29 @@ const localKey=(at,tzOffset)=>{const v=at+(finite(tzOffset)?tzOffset:0)*60000;re
 export function schoolMode(search=''){
  const q=new URLSearchParams(search);
  if(q.get('school')==='1')return 'force';
+ // 내 4급 바로가기(/world/?keep4=1)도 ?school=1처럼 학교를 연다. 막힌 계정은 schoolEligible이 거른다.
+ if(q.get('keep4')==='1')return 'force';
  if(q.get('school')==='0'||q.get('seoul')==='1'||q.get('drama')==='1'||q.get('me2')==='1'||q.get('cafe')==='1'||q.get('wardrobe')==='1'||q.has('exam')||q.has('tutor')||q.get('opening')==='off')return 'bypass';
  return null;
 }
-export function schoolEligible({auto=false,search='',arrival=null,blocked=false}={}){
+// 내 4급 바로가기의 표시(장 만들 것 8): 로그인은 전체 쪽 이동이라 돌아온 주소에 쿼리가 없어, 이 탭에 30분 동안 표시를 남긴다(DRAMA_PENDING과 같은 꼴).
+export const KEEP4_PENDING='synk.world.keep4.pending';
+export const KEEP4_PENDING_MS=30*60000;
+/** 주소와 탭 표시를 읽는다 → {pending, strip(주소에서 keep4를 지울지), mark(새로 적을 시각 또는 null), drop(표시를 지울지)}. */
+export function readKeep4Mark({search='',storedAt=null,now=Date.now()}={}){
+ const q=new URLSearchParams(search),asked=q.get('keep4')==='1',strip=q.has('keep4');
+ if(asked)return {pending:true,strip,mark:now,drop:false};
+ // 주소가 다른 길(?school=1 · ?school=0, 서울행 · 드라마 · 제2의 나 · 카페 · 옷장 · 시험 · 튜터 바로가기, 알림 자리)을 부르면 그 길이 이기고 남은 표시는 지운다.
+ // 로그인을 거쳐 돌아온 주소에는 쿼리가 없으니 그때는 표시를 지키고, 새로 연 다른 바로가기가 학교와 「내 4급」으로 덮이지 않게 한다.
+ if(schoolMode(search)!==null||q.has('reminder'))return {pending:false,strip,mark:null,drop:storedAt!=null};
+ const at=Number(storedAt);
+ if(Number.isFinite(at)&&at>0&&now-at>=0&&now-at<KEEP4_PENDING_MS)return {pending:true,strip,mark:null,drop:false};
+ return {pending:false,strip,mark:null,drop:storedAt!=null};
+}
+export function schoolEligible({auto=false,search='',arrival=null,blocked=false,keep4=false}={}){
  if(blocked)return false;
+ // 내 4급 표시(바로가기, 내 길의 「내 4급」 줄)는 ?school=1처럼 학교를 연다. 막힌 계정은 위에서 거른다.
+ if(keep4)return true;
  const mode=schoolMode(search);
  if(mode==='bypass')return false;
  if(mode==='force')return true;
@@ -253,17 +274,38 @@ export function sanitizeTopik4Store(raw){
 /* ── 다리 ── */
 export function createSchoolEntry({client,life,home={},worldUrl,launchGame,openLife,signIn,profile,openStory,openWriting,openSpeaking,openTown=null,selectLanguage=null,openSettings=null,
  native=()=>false,guestArrival=()=>null,saveGuestArrival=()=>false,blocked=()=>false,bypass=()=>false,me2Photo=async()=>null,classroom=()=>false,close=null,learnSoon=()=>null,
- studyTimes=()=>[],writingTimes=()=>[],followups=()=>[],storage=globalThis.localStorage,now=()=>Date.now()}){
+ studyTimes=()=>[],writingTimes=()=>[],followups=()=>[],storage=globalThis.localStorage,now=()=>Date.now(),keep4Pending=()=>false,clearKeep4Pending=()=>{},keep4Stamp=()=>null,openRecovery=null}){
  const owner=()=>client().snapshot?.accountId||'guest';
  let session=null,shot=null;
+ // 내 4급(HOST.md 「내 4급」 절): 계정 학생은 진도 기록의 keep4Room, 손님은 SCHOOL_KEEP4_KEY의 손님 열쇠.
+ const keep4=createKeep4Host({storage,progress:()=>life.progress||null,loading:()=>life.loading===true,owner,now,send:action=>void Promise.resolve(sendWorldAction(action)).catch(()=>{})});
+ const k4pending=()=>{try{return !!keep4Pending();}catch{return false;}};
+ // 바로가기 표시를 한 번 쓰면(자세히를 열면) 계정 학생은 표시를 지운다. 손님은 로그인을 거쳐 돌아올 때를 위해 표시를 남기되,
+ // 이 쪽에서는 같은 표시(같은 시각)로 두 번 열지 않는다. 내 길의 「내 4급」 줄을 다시 누르면 새 시각이 적혀 다시 연다.
+ let k4used=null;
+ const k4stamp=()=>{try{const v=keep4Stamp();return v==null?'':String(v);}catch{return '';}};
+ const k4fresh=()=>k4pending()&&(owner()!=='guest'||k4stamp()!==k4used);
+ const k4consume=()=>{if(owner()!=='guest'){try{clearKeep4Pending();}catch{}}else k4used=k4stamp();};
+ // open: 바로가기나 내 길 줄로 왔으면 학교가 첫 장면 위에 「내 4급」 자세히를 연다. 틀은 부팅하며 처음 읽는 스냅숏에서만 open을 읽으므로
+ // 부팅 중(아직 ready 전)일 때만 싣고 표시를 쓴다. 부팅 뒤의 다시 읽기(활동에서 돌아옴, 기록 변경)는 표시를 건드리지 않고, 열린 틀은 enter()가 연다.
+ function keep4Of(){
+  let snap;try{keep4.settle();}catch{}try{snap=keep4.snapshot();}catch{snap={readState:'unreadable',room:null,ask:null,today:null};}
+  if(!session?.api&&k4fresh()){snap={...snap,open:true};k4consume();}
+  return snap;
+ }
  const on=(search=location.search)=>SCHOOL_AUTO||(['127.0.0.1','localhost'].includes(location.hostname)&&new URLSearchParams(search).get('schoolAuto')==='1');
  const accountArrival=()=>{try{return life.progress?.arrival?.()??null;}catch{return null;}};
  const arrivalOf=who=>{if(who==='guest'){try{return guestArrival()||null;}catch{return null;}}return accountArrival();};
  const education=()=>life.education||null;
  const isBlocked=()=>{try{return !!blocked();}catch{return true;}};
  // 서울행 도중(아직 left가 아님)에 「끝나면 학교로 가나」 — 서울행 끝 단추 글을 고를 때 쓴다(자격에서 서울행 단계만 뺀 것).
- function soon(){try{if(bypass())return false;return schoolEligible({auto:on(),search:location.search,arrival:{stage:'left'},blocked:isBlocked()});}catch{return false;}}
- function free(){try{if(bypass())return false;return schoolEligible({auto:on(),search:location.search,arrival:arrivalOf(owner()),blocked:isBlocked()});}catch{return false;}}
+ // 학교가 막힌 계정이면 내 4급 표시를 지우고 보통 흐름으로 간다(장 만들 것 8).
+ const keep4Flag=()=>{const p=k4pending();if(p&&isBlocked())try{clearKeep4Pending();}catch{}return p;};
+ function soon(){try{if(bypass())return false;return schoolEligible({auto:on(),search:location.search,arrival:{stage:'left'},blocked:isBlocked(),keep4:keep4Flag()});}catch{return false;}}
+ // 열려 있는 학교는 그 주인의 홈이다. 내 4급 표시는 자세히를 연 뒤 지우므로, 서울행을 마치지 않은 학생도 학교가 열려 있는 동안은 학교 학생으로 본다
+ // (안 그러면 학교 안에서 놀이를 열 때 튜터 고르기가 먼저 뜬다). 서울행 기록은 건드리지 않아, 다음에 새로 들어오면 서울행이 이어진다.
+ const standing=()=>!!session?.dialog&&!session.closing&&session.owner===owner();
+ function free(){try{if(bypass())return false;if(standing()&&!isBlocked())return true;return schoolEligible({auto:on(),search:location.search,arrival:arrivalOf(owner()),blocked:isBlocked(),keep4:keep4Flag()});}catch{return false;}}
 
  /* 저장소 — 주인마다 한 칸. 못 읽으면 빈 값, 못 쓰면 { ok:false } */
  const readJson=key=>{try{return JSON.parse(storage?.getItem(key)||'null');}catch{return null;}};
@@ -306,7 +348,12 @@ export function createSchoolEntry({client,life,home={},worldUrl,launchGame,openL
   return {count,reviews};
  }
  // 다시 그릴지 견주는 짧은 표지 — 활동 · 이유 · 기록 상태 · 복습 수 · 서울행 단계 · 꿈이 같으면 다시 그리지 않는다.
- const sigOf=(who,plan,state,count,arrival)=>JSON.stringify([who,plan?.selected?.id||null,typeof plan?.reason==='string'?plan.reason:'',state,count??null,arrival?.stage||null,arrival?.dream||null]);
+ // 내 4급은 읽기 상태(불러오는 중, 준비됨, 충돌, 읽지 못함)나 칸이 바뀌어도 다시 읽힌다. 표시를 쓰지 않게 keep4Of가 아니라 snapshot으로 본다.
+ // 오늘도 본다: 자정을 넘겨 창으로 돌아오면 기록이 그대로여도 접수 마감, 시험까지 남은 날, 「오늘 시험이에요」가 새 날짜로 다시 그려진다.
+ const k4sig=()=>{try{const {readState:r,room,ask,today}=keep4.snapshot();return [r,room,ask,today];}catch{return null;}};
+ // 학습 설정의 시험 칸도 본다: 다른 탭이나 기기에서 주간 계획만 바뀌어 추천 활동이 그대로여도 홈 칸의 할 일과 이번 주 종이가 새 계획을 말하게.
+ const examSig=()=>{const v=profileValues();return [v.examType||null,v.examDate||null,v.targetGrade??null,v.weeklyMinutes??null];};
+ const sigOf=(who,plan,state,count,arrival)=>JSON.stringify([k4sig(),examSig(),who,plan?.selected?.id||null,typeof plan?.reason==='string'?plan.reason:'',state,count??null,arrival?.stage||null,arrival?.dream||null]);
  function signature(){
   const who=owner();let snapshot=null;try{snapshot=life.progress?.exportSnapshot?.()||null;}catch{snapshot=null;}
   return sigOf(who,peekPlan(),readState(),dueOf(snapshot).count,arrivalOf(who));
@@ -343,7 +390,7 @@ export function createSchoolEntry({client,life,home={},worldUrl,launchGame,openL
   let rows=[];try{rows=list(followups()).filter(row=>object(row)&&typeof row.id==='string'&&(row.status!=='observed'||finite(row.observedAt)));}catch{rows=[];}
   const examDate=consented?(validDate(values.examDate)?values.examDate:null):[values.examDate,prefs.goal?.examDate].find(validDate)||null;
   let me=null;try{me=education()?.me?.()||null;}catch{me=null;}
-  const topik4=readTopik4(who);
+  const k4=keep4Of(),topik4={...readTopik4(who),announced:k4.room?.announced||''};
   let writes=[];try{writes=list(writingTimes());}catch{writes=[];}
   const dream=DREAMS.includes(arrival?.dream)?arrival.dream:prefs.dream||'idol';
   const facts={owner:who,readState:readState(),tzOffset,...(days?{days:{today:days.today,previous:days.previous}}:{}),studyTimes:times,...(count===undefined?{}:{dueCount:count}),
@@ -357,7 +404,7 @@ export function createSchoolEntry({client,life,home={},worldUrl,launchGame,openL
    seenPlaces:prefs.seenPlaces,visited:prefs.visited,classroom:(()=>{try{return who!=='guest'&&!!classroom();}catch{return false;}})(),
    settings:{peopleEnabled:prefs.peopleEnabled!==false,mutedMoments:prefs.mutedMoments,sound:prefs.sound===true&&getPref('sound')!==false},
    day:buildSchoolDay({arrival,now:t,tzOffset,days,due,lang}),week:buildSchoolWeek(raw,{dueCount:count||0,examType:values.examType||null,targetGrade:values.targetGrade??null,lang,label:planLabel}),due:due.map(({ko,en,mn})=>({ko,en,mn})),
-   goal:{...(prefs.goal?.goal||accountGoal()?{goal:prefs.goal?.goal||accountGoal()}:{}),...(examDate?{examDate}:{})},reminder:reminderOf(who),topik4,reduced:!!home.state?.reduced,now:t};
+   goal:{...(prefs.goal?.goal||accountGoal()?{goal:prefs.goal?.goal||accountGoal()}:{}),...(examDate?{examDate}:{})},reminder:reminderOf(who),topik4,keep4:k4,reduced:!!home.state?.reduced,now:t};
  }
 
  /* ── 틀 ── 서울행 · 앞면과 같은 전체 화면 dialog. 레슨 · 게임 · 계정 시트(#world-panel)는 그 위에 모달로 뜨고, 닫히면 학교가 기록을 다시 읽는다 */
@@ -395,9 +442,12 @@ export function createSchoolEntry({client,life,home={},worldUrl,launchGame,openL
  async function enter(){
   onIdentity();
   if(!free())return false;
-  const who=owner(),s=mount();
+  const who=owner(),had=!!session?.dialog,s=mount();
   const api=await Promise.race([s.ready,new Promise(res=>setTimeout(()=>res(null),FRAME_WAIT_MS))]);
   if(!api||session!==s||owner()!==who){if(session===s)drop();return false;}
+  // 학교가 이미 열려 있던 채로 내 길의 「내 4급」 줄을 눌렀다 — 틀은 부팅 때만 표시를 읽으므로 여기서 연다.
+  // 쓴 표시는 지운다(손님은 이 쪽에서 쓴 것으로만 적는다). 그래야 닫은 자세히가 다음 enter()에서 다시 열리지 않는다.
+  if(had&&k4fresh()){try{api.openKeep4?.();}catch{}k4consume();}
   return true;
  }
  function onIdentity(){if(session&&session.owner!==owner()){drop();return true;}return false;}
@@ -407,6 +457,8 @@ export function createSchoolEntry({client,life,home={},worldUrl,launchGame,openL
   clearTimeout(s.timer);
   s.timer=setTimeout(()=>{
    if(session!==s||s.owner!==owner()||s.panel?.open)return;
+   // 창으로 돌아와 계정 진도를 다시 읽는 몇 초 동안은 기록이 비어 있다. 빈 기록으로 학교를 다시 그리지 않는다 — 다 읽으면 셸이 refresh를 다시 부른다.
+   if(life.loading===true)return;
    let sig='';try{sig=signature();}catch{return;}
    if(sig===s.sig)return;
    s.sig=sig;try{s.api.returned();}catch{}
@@ -610,10 +662,40 @@ export function createSchoolEntry({client,life,home={},worldUrl,launchGame,openL
   markSeen(roomId){if(!same()||typeof roomId!=='string'||!ROOM_RE.test(roomId))return {error:true};const who=owner(),p=readPrefs(who);return p.seenPlaces.includes(roomId)?{ok:true}:writePrefs(who,{seenPlaces:[...p.seenPlaces,roomId]});},
   markVisited(key){if(!same()||typeof key!=='string'||!ITEM_RE.test(key))return {error:true};const who=owner(),p=readPrefs(who);return p.visited.includes(key)?{ok:true}:writePrefs(who,{visited:[...p.visited,key]});},
   saveGoal,saveReminder,
-  saveAnnounced(date){
+  // 발표일은 이제 내 4급 칸에 적는다(계정은 keep4Room, 손님은 새 열쇠와 옛 열쇠의 날짜). 지우면 null 또는 ''.
+  saveAnnounced(date,options={}){
    if(!same()||!(date===''||date==null||validDate(date)))return {ok:false,error:true};
-   const who=owner();return writeJson(SCHOOL_TOPIK4_KEY+who,{...readTopik4(who),announced:date||''})?{ok:true}:{ok:false,error:true};
+   return keep4.saveAnnounced(date||'',options);
   },
+  keep4Save(date,options={}){if(!same()||!(date===''||date==null||validDate(date)))return {ok:false,error:true};return keep4.saveAnnounced(date||'',options);},
+  keep4NeedDates(list){if(!same()||!Array.isArray(list))return {ok:false,error:true};return keep4.saveNeedDates(list);},
+  keep4Choose(row){if(!same())return {ok:false,error:true};return keep4.choosePlanned(row);},
+  keep4ClearPlanned(reason){if(!same())return {ok:false,error:true};return keep4.clearPlanned(reason);},
+  // seen: 학생이 본 물음의 날짜({device,account} 또는 {date}). 그사이 다른 탭이나 기기가 칸을 바꿨으면 쓰지 않고 {ok:true, stale:true}로 돌려준다.
+  keep4Answer(kind,value,seen=null){if(!same())return {ok:false,error:true};return keep4.answer(kind,value,seen);},
+  keep4Get4(){if(!same())return {ok:false,error:true};return keep4.get4();},
+  // 두 기기의 기록이 갈렸을 때 이어 갈 기록을 고르는 창(셸의 저장 확인 창)을 학교 위에 연다. 고르고 닫으면 학교가 기록을 다시 읽는다.
+  keep4Recover(){if(!same()||typeof openRecovery!=='function')return {ok:false,error:true};return run(openRecovery);},
+  // 주간 계획(장 만들 것 3): 학습 설정 한 곳의 값으로만 센다. 손님과 동의하지 않은 계정은 시험 칸을 쓸 수 없어 unavailable.
+  keep4Weekly({planned,skip=false,apply=false,keepWeekly=false,swapReason=null}={}){
+   if(!same()||!object(planned)||!validDate(planned.exam))return {ok:false,error:true};
+   // 계정 기록이 준비되지 않았으면 학습 설정도 계정의 것이 아니다(다시 읽는 중이거나 이 기기의 기록으로 이어 가는 중).
+   const read=keep4.readState();if(read!=='ready')return {ok:false,error:true,readState:read};
+   const profile=profileOf(),values=profileValues();
+   if(skip)return {ok:true,skip:keep4SkipLine(values,planned)};
+   if(owner()==='guest'||profile?.consent!==true||typeof life.progress?.updateLearningProfile!=='function')return {ok:false,unavailable:true};
+   const preview=keep4ProfileChange(values,planned,{keepWeekly,swapReason});
+   if(!apply)return {ok:true,preview,reasons:Array.isArray(values.reasons)?values.reasons:[]};
+   if(preview.reasonsFull)return {ok:false,error:true};
+   if(!preview.changes.length)return {ok:true};
+   const next={...(profile.values||{}),...preview.next};
+   // 바꾼 이유가 으뜸 이유였으면 으뜸도 걷는다 — 고른 이유 밖의 으뜸은 학습 설정이 거절한다.
+   if(next.primaryReason&&!list(next.reasons).includes(next.primaryReason))delete next.primaryReason;
+   try{life.progress.updateLearningProfile({consent:true,expectedRevision:profile.revision,values:next});}catch{return {ok:false,error:true};}
+   void Promise.resolve(life.progress.flush?.()).catch(()=>{});
+   return {ok:true};
+  },
+  keep4OpenCheck(slot){if(!same())return {ok:false,error:true};return keep4.openCheck(slot||{});},
   recordTopik4(row){
    if(!same())return {ok:false,error:true};
    const clean=sanitizeTopik4Row(row);if(!clean)return {ok:false,error:true};
@@ -631,8 +713,11 @@ export function createSchoolEntry({client,life,home={},worldUrl,launchGame,openL
  function clearLocal(who){
   if(typeof who!=='string'||!who)return;
   try{storage?.removeItem(SCHOOL_SAID_KEY+who);}catch{}
-  const {announced}=readTopik4(who);
-  try{if(announced)storage?.setItem(SCHOOL_TOPIK4_KEY+who,JSON.stringify({answers:[],announced}));else storage?.removeItem(SCHOOL_TOPIK4_KEY+who);}catch{}
+  // 내 4급: 답과 점검 기록만 지우고 날짜, 필요한 날, 주기, 고른 회차, 회차 배정은 남긴다. 옛 열쇠는 지우지 않고 답만 비워
+  // 손님 날짜(옛 판이 읽는 announced)와 계정의 기기 사본(아직 옮기지 않은 날짜)이 사라지지 않게 한다.
+  const raw=readJson(SCHOOL_TOPIK4_KEY+who);
+  try{if(raw&&typeof raw==='object')storage?.setItem(SCHOOL_TOPIK4_KEY+who,JSON.stringify({...raw,answers:[]}));}catch{}
+  try{return keep4.clearRecords(who);}catch{return {ok:false,error:true};}
  }
  return Object.freeze({on,soon,free,enter,drop,onIdentity,refresh,clearLocal,active:()=>!!session,host,ensurePanelOnTop});
 }

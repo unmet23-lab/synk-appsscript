@@ -347,9 +347,9 @@ test('학습 기록 토글 — refreshLearning이 없으면 restore()로 다시 
 test('B 전 묶음 13 ③ · 23 — 같은 주인을 다시 세우면 앞 요약에 확인 중만 더하고, 주인이 바뀌면 비우고, 세우기가 실패하면 읽지 못한 상태다(원문 onLoading · onError)',()=>{
  const options=statements.declarationNode('life').declarations[0].init.arguments[0].properties;
  const prop=name=>statements.text(options.find(item=>item.key?.name===name).value);
- const make=new Function('home','worldPush','LESSONS','PACKS','life',`'use strict';${statements.declaration('homeLife')}\n${statements.declaration('lifeHomeSummary')}\nreturn {onLoading:${prop('onLoading')},onError:${prop('onError')},drawn:value=>{homeLife=value;}};`);
- const painted=[],toasts=[],pushed=[],life={owner:'acct-1'};
- const shell=make({updateLearning:value=>painted.push(value),toast:message=>toasts.push(message)},{setAccount:owner=>pushed.push(owner)},new Array(22).fill(null),[{id:'p'}],life);
+ const make=new Function('home','worldPush','LESSONS','PACKS','life','school',`'use strict';${statements.declaration('homeLife')}\n${statements.declaration('lifeHomeSummary')}\nreturn {onLoading:${prop('onLoading')},onError:${prop('onError')},drawn:value=>{homeLife=value;}};`);
+ const painted=[],toasts=[],pushed=[],life={owner:'acct-1'};let schoolRead=0;
+ const shell=make({updateLearning:value=>painted.push(value),toast:message=>toasts.push(message)},{setAccount:owner=>pushed.push(owner)},new Array(22).fill(null),[{id:'p'}],life,{refresh:()=>{schoolRead+=1;}});
  const empty=owner=>({owner,completed:0,total:22,packs:[{id:'p'}],nextLesson:null,resume:false,dueCount:0,status:{phase:'loading'}});
  shell.onLoading({owner:'acct-1'});
  assert.deepEqual(painted.at(-1),empty('acct-1'),'처음 세우기 — 앞 요약이 없으면 빈 요약');
@@ -360,6 +360,7 @@ test('B 전 묶음 13 ③ · 23 — 같은 주인을 다시 세우면 앞 요약
  shell.onError(new Error('생활 진도를 확인하지 못했어요.'));
  assert.deepEqual(painted.at(-1),{...drawn,status:{phase:'unreadable'}},'세우기 실패 — 앞 요약 그대로 읽지 못한 상태(확인 중을 거둔다)');
  assert.deepEqual(toasts,['생활 진도를 확인하지 못했어요.']);
+ assert.equal(schoolRead,1,'세우기가 실패하면 학교 화면도 다시 읽는다(「내 4급」이 불러오는 중에 머물지 않는다)');
  life.owner='acct-2';
  shell.onLoading({owner:'acct-2'});
  assert.deepEqual(painted.at(-1),empty('acct-2'),'주인이 바뀌면 빈 요약 — 앞 주인의 수가 보이지 않는다');

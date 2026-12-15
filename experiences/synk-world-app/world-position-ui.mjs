@@ -110,15 +110,11 @@ export function createPositionView({t,has=()=>true,formatDate=null,lang=()=>'ko'
   const ready=plan.status==='ready'&&plan.items.length>0;
   return `<section class="wpos-diagnostic" data-diagnostic="${ready?'ready':'unavailable'}"><p class="life-section-label">QUICK CHECK</p><h3>${posEscape(t('position.diagnostic.title'))}</h3>${ready?`<p>${posEscape(t('position.diagnostic.intro',{n:plan.items.length}))}</p>`:''}${notes.map(note=>`<p class="wpos-note">${posEscape(note)}</p>`).join('')}${ready?`<button class="felt-button" type="button" data-position-diagnostic>${posEscape(t(done?'position.diagnostic.again':'position.diagnostic.start'))} <span aria-hidden="true">→</span></button>`:''}</section>`;
  }
- // 예상 급수: 급수·범위를 보이지 않는다(학습기준 §7-3 · 3차 검수 — 범위를 읽는 방법이 검증되기 전까지). 근거는 시험 형식 연습
- // (미니 모의)에서 처음 본 문항에 혼자 낸 첫 답이고, 모은 수는 문턱(30) 없이 그대로 보인다 — 수를 채우면 곧 급수가 나온다는 인상을
- // 주지 않게(10-20 검수 #4 · 3차). 일정은 약속하지 않는다. 학생이 IBT로 본다고 했으면 PBT 연습의 답으로 IBT 범위를 읽지 않는다고 쓴다.
- // mock: selectMock 결과 — 열 수 있으면 「시험 형식 연습」 단추.
- function estimateBlock(gate,mock=null){
-  if(!gate)return '';
-  const state=gate.status==='mode-unsupported'?'position.estimate.ibt':gate.status==='no-estimator'?'position.estimate.waiting':'position.estimate.early';
-  const ready=mock?.status==='ready';
-  return `<section class="wpos-estimate" data-estimate="${posEscape(gate.status)}"><p class="life-section-label">ESTIMATE</p><h3>${posEscape(t('position.estimate.title'))}</h3><p class="wpos-estimate-state">${posLed('')}<strong>${posEscape(t(state))}</strong></p><p class="wpos-note">${posEscape(t('position.estimate.basis'))}</p>${gate.evidence>0&&gate.status!=='mode-unsupported'?`<p class="wpos-estimate-count"><span>${posEscape(t('position.estimate.collected',{n:gate.evidence,listening:gate.perDomain?.listening??0,reading:gate.perDomain?.reading??0}))}</span></p>`:''}${ready?`<button class="quiet-button wpos-practice" type="button" data-position-mock>${posEscape(t('mock.open',{minutes:mock.minutes}))} <span aria-hidden="true">→</span></button>`:''}</section>`;
+ // 「시험 형식 연습」 조각: 시험(TOPIK I · II)과 진단 전후와 상관없이 판에 늘 남는 연습 자리다. 예상 급수 칸은 걷었다(내 4급 장 만들 것 6 —
+ // 전체 모의 밖에서는 예상 급수를 말하지 않는다). mock: selectMock 결과 — 열 수 있을 때만 단추를 둔다.
+ function mockBlock(mock=null){
+  if(mock?.status!=='ready')return '';
+  return `<section class="wpos-mock" data-position-mock-box><button class="quiet-button wpos-practice" type="button" data-position-mock>${posEscape(t('mock.open',{minutes:mock.minutes}))} <span aria-hidden="true">→</span></button></section>`;
  }
  // 판이 읽는 시험 고르기(TOPIK I · TOPIK II). 두 시험을 다 낼 수 있을 때만.
  const examSwitch=(exam,exams)=>Array.isArray(exams)&&exams.length>1?`<div class="wpos-exam" role="group" aria-label="${posEscape(t('position.exam.label'))}">${exams.map(id=>`<button class="wpos-exam-pill" type="button" data-position-exam="${posEscape(id)}" aria-pressed="${id===exam?'true':'false'}">${posEscape(t(`goal.exam.type.${id}`))}</button>`).join('')}</div>`:'';
@@ -143,14 +139,14 @@ export function createPositionView({t,has=()=>true,formatDate=null,lang=()=>'ko'
  }
  const poster=(word,sub,{print='position',label='MY POSITION'}={})=>`<div class="life-poster wpos-poster"><span class="w-print wpos-print" data-print="${print}" aria-hidden="true"><i></i></span><small class="life-poster-label">${label}</small><strong class="life-poster-word">${posEscape(word)}</strong><p class="life-poster-sub">${posEscape(sub)}</p></div>`;
 
- // map: buildPositionMap 결과 · plan: selectDiagnostic 결과(없으면 진단 칸 없음) · gate: estimateGate 결과(없으면 예상 급수 칸 없음)
+ // map: buildPositionMap 결과 · plan: selectDiagnostic 결과(없으면 진단 칸 없음)
  // catalog(itemKey): 문항 첫머리(없으면 연습 이름만) · scope: 'account'|'device'(어디 기록인지 한 줄)
  // practice(skillId): 「이 항목 연습하기」를 달 수 있는 항목인지(world-learning-ui.mjs가 넘긴다, 없으면 단추 없음).
  // exams: 판에서 고를 수 있는 시험(['topik1','topik2'] — 둘 이상일 때 위에 고르기) · mock: selectMock 결과 · writing: TOPIK II 판의 쓰기 연습 줄을 둘지.
  // assessable(itemKey): 세지 않은 답의 까닭을 가를 문항 판정 자격(uncountedRows).
  // bridged: TOPIK II 문항이 아직 없어 이번 주 계획이 TOPIK I 항목으로 세는 영역(world-exam-plan progress[영역].basis와 같은 판단) — TOPIK II 판에서
  // 그 영역에 한 줄로 알려, 판(TOPIK II 항목)과 계획(TOPIK I 항목)의 수가 왜 다른지 보이게 한다.
- function renderPositionBoard({map,plan=null,gate=null,mock=null,catalog=null,diagnosed=false,scope=null,practice=null,exams=null,writing=false,bridged=[],assessable=null}={}){
+ function renderPositionBoard({map,plan=null,mock=null,catalog=null,diagnosed=false,scope=null,practice=null,exams=null,writing=false,bridged=[],assessable=null}={}){
   const exam=map.exam==='topik2'?'topik2':'topik1';
   const summary=t(exam==='topik2'?'position.summary.topik2':'position.summary',{...map.counts,total:map.total});
   const groups=['listening','reading'].map(domain=>{
@@ -161,7 +157,7 @@ export function createPositionView({t,has=()=>true,formatDate=null,lang=()=>'ko'
   // TOPIK II 쓰기: 자동으로 맞음·틀림을 매기지 않아 항목 칸에 넣지 않고, 쓰기 연습(③)으로 가는 줄만 둔다.
   const writingBlock=exam==='topik2'?`<section class="wpos-group" data-domain="writing"><h3>${posEscape(t('plan.area.writing'))}</h3><p class="wpos-note">${posEscape(t('position.writing.note'))}</p>${writing?`<button class="quiet-button wpos-practice" type="button" data-position-writing>${posEscape(t('writing.title'))} <span aria-hidden="true">→</span></button>`:''}</section>`:'';
   const counts=POS_CELLS.map(cell=>`<li data-cell="${cell}">${posLed(POS_LED[cell])}<strong>${map.counts[cell]}</strong><span>${posEscape(t(`position.cell.${cell}`))}</span></li>`).join('');
-  return `<div class="wpos life-heading" data-position-board data-exam="${exam}" tabindex="-1">${poster(t('position.title'),summary)}${examSwitch(exam,exams)}<ul class="wpos-counts" aria-label="${posEscape(summary)}">${counts}</ul><p class="wpos-intro">${posEscape(t('position.intro'))}</p>${map.evidenceComplete?'':`<p class="wpos-note" data-position-incomplete>${posEscape(t('position.incomplete'))}</p>`}${attentionBlock(map,practice)}${diagnosticBlock(map,plan,{done:diagnosed})}${groups}${writingBlock}${estimateBlock(gate,mock)}${scope?`<p class="wpos-scope">${posEscape(t(scope==='account'?'position.scope.account':'position.scope.device'))}</p>`:''}</div>`;
+  return `<div class="wpos life-heading" data-position-board data-exam="${exam}" tabindex="-1">${poster(t('position.title'),summary)}${examSwitch(exam,exams)}<ul class="wpos-counts" aria-label="${posEscape(summary)}">${counts}</ul><p class="wpos-intro">${posEscape(t('position.intro'))}</p>${map.evidenceComplete?'':`<p class="wpos-note" data-position-incomplete>${posEscape(t('position.incomplete'))}</p>`}${attentionBlock(map,practice)}${diagnosticBlock(map,plan,{done:diagnosed})}${groups}${writingBlock}${mockBlock(mock)}${scope?`<p class="wpos-scope">${posEscape(t(scope==='account'?'position.scope.account':'position.scope.device'))}</p>`:''}</div>`;
  }
 
  // 한글 만나기 졸업 전: 항목 지도 대신 한글 진도. stage: hangulStageProgress 결과(모르면 null)

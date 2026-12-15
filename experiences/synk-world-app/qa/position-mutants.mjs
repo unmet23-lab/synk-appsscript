@@ -690,8 +690,8 @@ export const POSITION_MUTANTS = [
     'shell',
     "셸 30일째 문장",
     "내 위치 판에 30일째 문장을 넘기지 않는다",
-    "scope,month:monthOf(coachNow,P,unitWays),estimate:",
-    "scope,estimate:",
+    "scope,month:monthOf(coachNow,P,unitWays),\n   mock:",
+    "scope,\n   mock:",
   ],
   [
     'shell',

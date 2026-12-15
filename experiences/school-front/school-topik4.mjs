@@ -153,7 +153,7 @@ export const UI=Object.freeze({
  sceneAt:episode=>t(`${episode}화에서 만나는 장면`,`A scene from episode ${episode}`,`${episode}-р ангийн хэсэг`),youSay:t('내가 할 말','What you’ll say','Миний хэлэх үг'),
  announced:t('성적 발표일','Result date','Дүн гарсан өдөр'),announcedHelp:t('성적표에 적힌 발표일을 적어 주세요. 증명서 파일은 받지 않아요.','Enter the result date on your certificate. We don’t ask for the file.','Гэрчилгээн дээрх дүн гарсан өдрөө бичнэ үү. Файл авахгүй.'),
  expires:t('쓸 수 있는 마지막 날','Valid until','Хүчинтэй хугацаа'),left:t('남은 날','Days left','Үлдсэн хоног'),exam:t('시험을 다시 보기 좋은 때','A good time to retake it','Дахин өгөхөд тохиромжтой үе'),register:t('접수 챙길 때','Watch for registration','Бүртгэлээ анхаарах үе'),
- now:t('지금은','Right now','Одоо'),days:n=>t(`${n}일`,`${n} days`,`${n} хоног`),around:d=>({ko:`${d.ko} 무렵`,en:`Around ${d.en}`,mn:`${d.mn} орчим`}),
+ now:t('지금은','Right now','Одоо'),days:n=>t(`${n}일`,`${n} days`,`${n} хоног`),
  passed:t('이때가 지났어요. 가장 가까운 시험을 TOPIK 누리집에서 확인해요.','This has passed. Check the TOPIK site for the nearest test.','Энэ үе өнгөрсөн. Хамгийн ойрын шалгалтыг TOPIK сайтаас шалгаарай.'),
  badDate:t('날짜를 다시 적어 주세요.','Please check the date.','Өдрөө дахин бичнэ үү.'),futureDate:t('아직 오지 않은 날이에요. 발표된 날짜를 적어 주세요.','That date hasn’t come yet. Enter the date the result came out.','Ирээгүй өдөр байна. Дүн гарсан өдрийг бичнэ үү.'),
  keepWhy:t('TOPIK 성적은 발표일부터 2년 동안 쓸 수 있어요. 언제 다시 준비하면 좋은지 알려 드려요.','TOPIK results are valid for two years from the result date. Here’s when to start preparing again.','TOPIK-ийн дүн гарсан өдрөөс хойш 2 жил хүчинтэй. Хэзээ дахин бэлдэхийг хэлж өгье.'),
@@ -279,61 +279,7 @@ export function mountTopik4(box,ctx){
  return {back(){if(view==='quiz'){backToList();return true;}return false;},destroy(){alive=false;stopAudio();box.removeEventListener('click',onClick);box.removeEventListener('keydown',onKey);box.innerHTML='';}};
 }
 
-// 저장 줄은 화면이 아니라 주인(scope)마다 하나다. 닫았다 다시 열어도 앞 저장이 먼저 끝나고, 새로 연 화면은 저장 중인 날짜를 이어받는다.
-const keepLines=new WeakMap();
-function keepLine(scope,announced){
- let line=keepLines.get(scope);
- if(!line)keepLines.set(scope,line={saved:'',asked:null,n:0,queue:Promise.resolve()});
- if(line.asked===null)line.saved=announced;
- return line;
-}
-/** 4급 지키기. ctx: {lang, scope(주인마다 같은 객체) | host, announced(), save(dateOrNull) → Promise<boolean>, today(), onPractice(), onTitle(), toast()} */
-export function mountKeep4(box,ctx){
- const T=x=>x[ctx.lang]||x.ko,line=keepLine(ctx.scope||ctx.host||ctx,ctx.announced()||''),first=line.asked??line.saved;let alive=true;
- ctx.onTitle(T(UI.keep));
- const error=kind=>`<p class="k-err" role="alert">${esc(T(kind==='future'?UI.futureDate:UI.badDate))}</p>`;
- function result(value){
-  if(!value)return '';
-  const k=computeKeepLevel4(value,ctx.today());
-  if(!k.ok)return error(k.error);
-  const p=KEEP_PHASES[k.phase],around=d=>T(UI.around({ko:keepDate(d,'ko'),en:keepDate(d,'en'),mn:keepDate(d,'mn')}));
-  return `<div class="k-now"><p class="k-big"><small>${esc(T(UI.left))}</small><b>${k.daysLeft<0?0:k.daysLeft}</b><span>${esc(T(UI.days('')).trim())}</span></p><dl><div><dt>${esc(T(UI.expires))}</dt><dd>${esc(keepDate(k.expires,ctx.lang))}</dd></div>
-   <div><dt>${esc(T(UI.exam))}</dt><dd>${k.examPassed?esc(T(UI.passed)):esc(around(k.recommendedExam))}</dd></div>${k.examPassed?'':`<div><dt>${esc(T(UI.register))}</dt><dd>${k.registerPassed?esc(T(UI.passed)):esc(around(k.registerBy))}</dd></div>`}</dl></div>
-   <section class="k-phase"><p class="k-label">${esc(T(UI.now))}</p><h3>${esc(T(p.name))}<em>${esc(T(p.amount))}</em></h3><p>${esc(T(p.todo))}</p>
-   <button type="button" class="ink" data-act="practice"><b>${esc(T(UI.toPractice))}</b>${ARROW}</button></section>
-   <ol class="k-line">${['usual','check','prepare'].map(id=>`<li class="${id===k.phase?'on':''}"${id===k.phase?' aria-current="step"':''}><b>${esc(T(KEEP_PHASES[id].name))}</b><span>${esc(T(KEEP_PHASES[id].when))}</span><em>${esc(T(KEEP_PHASES[id].amount))}</em></li>`).join('')}</ol>`;
- }
- // 날짜 칸은 한 번만 그린다. 적는 동안에는 아래 결과(#kresult)만 바뀌어 커서가 튀지 않는다.
- box.innerHTML=`<div class="k4"><p class="k-why">${esc(T(UI.keepWhy))}</p><label class="field"><span>${esc(T(UI.announced))}</span><input type="date" id="kdate" min="${KEEP_MIN}" max="${esc(ctx.today())}" value="${esc(first)}"><small>${esc(T(UI.announcedHelp))}</small></label><div class="k-acts"><button type="button" class="line-btn" data-act="save">${esc(T(UI.save))}</button><button type="button" class="link" data-act="clear">${esc(T(UI.clear))}</button></div><div id="kresult" aria-live="polite">${result(first)}</div><p class="src">${esc(T(UI.keepSource))}</p></div>`;
- const input=box.querySelector('#kdate'),out=box.querySelector('#kresult'),clear=box.querySelector('[data-act="clear"]');
- const state=()=>keepInput(input.value,ctx.today(),{partial:input.validity?.badInput===true});
- const paint=html=>{if(out.innerHTML!==html)out.innerHTML=html;};
- const sync=()=>{clear.hidden=!input.value&&!(line.asked??line.saved);};
- sync();
- function preview(){const st=state();paint(st==='ok'?result(input.value):st==='future'?error('future'):'');sync();}
- /** 칸을 떠나거나 저장을 눌렀을 때만 남긴다. 덜 적은 날짜와 오지 않은 날은 남기지 않는다. */
- async function commit(say=false){
-  const st=state(),next=input.value;
-  if(st!=='ok'&&st!=='empty'){paint(error(st==='future'?'future':'date'));return;}
-  paint(result(next));
-  if(next===(line.asked??line.saved)){if(say&&line.asked===null)ctx.toast(T(next?UI.saved:UI.needDate));return;}
-  line.asked=next;
-  // 저장은 누른 차례대로 — 앞 저장이 늦게 끝나 뒤의 값을 덮지 않게 한다.
-  const mine=++line.n,job=line.queue=line.queue.then(()=>ctx.save(next||null)).catch(()=>false),ok=await job;
-  if(ok!==false)line.saved=next;
-  if(line.n===mine)line.asked=null;
-  if(!alive)return;
-  sync();ctx.toast(T(ok===false?UI.noSave:next?UI.saved:UI.cleared));
- }
- const onInput=event=>{if(event.target===input)preview();};
- const onBlur=event=>{if(event.target===input&&input.value!==(line.asked??line.saved))commit();else if(event.target===input&&state()==='partial')commit();};
- const onClick=event=>{const b=event.target.closest('button[data-act]');if(!b)return;if(b.dataset.act==='save')commit(true);if(b.dataset.act==='clear'){input.value='';commit();input.focus();}if(b.dataset.act==='practice')ctx.onPractice();};
- box.addEventListener('input',onInput);box.addEventListener('change',onInput);box.addEventListener('focusout',onBlur);box.addEventListener('click',onClick);
- return {back:()=>false,destroy(){
-  const left=state()==='ok'&&input.value!==(line.asked??line.saved);
-  box.removeEventListener('input',onInput);box.removeEventListener('change',onInput);box.removeEventListener('focusout',onBlur);box.removeEventListener('click',onClick);
-  if(left)commit();alive=false;box.innerHTML='';}};
-}
+// 「4급 지키기」 자세히는 keep4-view.mjs의 mountKeep4(내 4급 장)가 그린다. 「…무렵」으로 짐작하던 옛 종이는 걷었다.
 
 /** 시험처럼 풀기(열 문제 · 15분 · 점수 없음). ctx는 mountTopik4와 같고 onForm(formId)이 더 있다. */
 export function mountMock(box,ctx){

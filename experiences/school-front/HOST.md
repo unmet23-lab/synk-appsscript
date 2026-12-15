@@ -71,3 +71,38 @@ WORLD 앱의 전체 화면 틀(같은 출처 iframe)에서 도는 학교 화면�
 ## 6. 혼자 열 때의 주소 값
 
 `view=home|campus|room|people|library|topik4|keep4|mock|settings|position|goal|id|week|review|reminder` · `room` · `i`(물건 차례) · `p`(사람) · `f`(문형 id) · `dream` · `lang` · `level` · `met=day2|all|none` · `people=on|off` · `class=1` · `pc=1` · `day=memory|back|solo|recheck|closed|exam|dday|new` · `still=1` · `reset=1`
+
+## 7. 내 4급 (2026-12-15, 장 261214-LIFE-keep4-home)
+
+`host.state().keep4`는 `{readState, room, ask, today}`이다. `readState`가 `'ready'`가 아니면(`'loading'`·`'conflict'`·`'unreadable'`) `room`과 `ask`는 `null`이고, 화면은 물음·입력·옮기기를 하지 않고 불러오는 중이나 진도 기록의 복구 안내만 둔다. 상태가 바뀌면 틀이 `show()`로 다시 읽힌다.
+
+준비됨이 아닌 때는 셋이고 서로 다르다.
+
+- `'loading'`: 생활 세션이 계정 기록을 세우는 중이다(`life.loading`). 한 번 준비됨이던 학생이 창으로 돌아와 다시 읽는 몇 초 동안에는 `state()`가 직전의 준비됨 칸을 그대로 싣고 셸도 학교를 다시 그리지 않는다. 그동안 쓰는 함수는 모두 `{ok:false, error:true, readState:'loading'}`을 돌려준다. `'conflict'`나 `'unreadable'`을 지난 뒤의 `'loading'`에는 앞의 칸을 싣지 않는다.
+- `'conflict'`: 두 기기의 기록이 갈렸거나 서버가 저장을 거절했다. 홈 칸과 자세히의 「이어 갈 기록 고르기」가 `keep4Recover()`로 앱의 저장 확인 창을 학교 위에 연다.
+- `'unreadable'`: 기록을 세우지 못했거나, 계정 진도를 불러오지 못해 이 기기의 기록으로 이어 가는 중이다(`status().scoped`가 참이 아니다). 계정 칸이 아니므로 묻지도 쓰지도 옮기지도 않는다. 다시 이어지면 셸이 기록을 다시 세우고 학교를 부른다.
+
+열어 둔 자세히는 그사이 준비됨이 아니게 되어도 지우지 않는다. 적던 날짜와 펼친 칸을 두고 맨 위에 까닭 한 줄만 얹으며, 다시 준비되면 그 값을 지킨 채 새로 그린다. 저장이 안 된 까닭에 `readState`가 있으면 그 말을, 없으면 다시 저장해 달라는 말을 한다.
+
+- `room`: `{version, announced:'YYYY-MM-DD'|'', announcedUpdatedAt?, cycleId, needDates:[…], plannedRound:{cycleId,round,exam,announce,at}|null, monthlyChecks:[…], checkRounds:{"<cycleId>:<슬롯 시작일>":{round,at,done}}}`. 계정은 진도 기록의 `keep4Room`, 손님은 `synk.world.keep4.v1:guest`.
+- `ask`: `null` | `{kind:'device', device, account}`(「이 기기에 적힌 발표일과 계정의 발표일이 달라요」) | `{kind:'guest', date}`(「이 기기에서 손님으로 적은 발표일을 내 계정에 넣을까요?」).
+- `open:true`: 바로가기(`/world/?keep4=1`)나 내 길의 「내 4급」 줄로 왔다. 틀은 첫 장면 위에 「내 4급」 자세히를 연다. 셸은 탭 표시(`synk.world.keep4.pending`, 30분)로 싣는데, 틀이 부팅하며 처음 읽는 스냅숏에만 싣는다(부팅 뒤의 다시 읽기에는 없다). 계정 학생에게 실은 뒤 표시를 지우고, 손님은 로그인을 거쳐 돌아올 때를 위해 표시를 남기되 같은 쪽에서 같은 표시로 두 번 싣지 않는다. 학교가 이미 열린 채 내 길의 줄을 누르면 셸이 `api.openKeep4()`를 부르고 같은 규칙으로 표시를 쓴다. 다른 바로가기 주소(`?school=0`, `?cafe=1`, `?drama=1`, 알림 자리 등)로 새로 들어오면 남은 표시는 지운다.
+- 화면: 첫 장면 맨 위 붙박이 칸과 자세히는 `keep4-view.mjs`(`keep4Model`, `keep4CardHtml`, `mountKeep4`)가 그린다.
+- `topik4.announced`도 같은 칸의 날짜다(장면 물건의 자세히가 같은 값을 읽는다).
+- 계산은 화면에서 한다: `keep4Plan({announced, needDates, plannedRound, calendar, today, cycleId})`(`keep4-plan.mjs`), 달력은 `loadTopikCalendar()`(`../play-common/topik-calendar.mjs`, 못 읽으면 `null`), 휴대폰 달력 글은 `keep4Ics(plan, {today, lang, stamp, cycleId})`(`keep4-ics.mjs`, 넣을 일정이 없으면 `''` → 단추 숨김). 주간 계획 바뀜은 `keep4ProfileChange(values, planned, {keepWeekly, swapReason})`와 건너뛴 학생의 한 줄 `keep4SkipLine(values, planned)`(`../synk-world-app/keep4/keep4-core.mjs`).
+
+`keep4Plan`이 돌려주는 값: `{ok, error?('empty'|'date'|'future'|'today'), announced, expires, target, targetFrom('expires'|'need'), needLeft, needAllPast, enough, ended, scoreEndedOn, checkFrom, prepareFrom, phase('usual'|'check'|'prepare'|'enough'|'ended'), calendar('ok'|'missing'), coveredUntil, home, candidates, recommended, ifMissed, lastChance, nextRegister, closedOffers[], earlier[], planned:{round,exam,announce,state('ahead'|'waiting'|'after'),weeksLeft,outside,registerStart?,registerEnd?,register?('before'|'open')}|null, plannedStale, beforeResult, notice(null|'calendarMissing'|'noneLeft'|'notAnnounced'|'laterUnknown'), ibt:[{round,exam}]}`. 회차 줄은 `{round, registerStart, registerEnd, exam, announce, register('before'|'open'|'closed'), source}`. `planned`의 접수 세 값은 그 회차의 접수가 끝나기 전까지만 있다. 홈 칸, 자세히, 휴대폰 달력 파일이 이 값으로 「준비하기」만 누르고 아직 접수하지 않은 학생에게 접수 기간을 말한다. `beforeResult`는 고른 회차보다 뒤에 보는 후보 가운데 고른 회차의 결과가 나오기 전에 접수가 닫히는 회차 줄들이다.
+
+| host 이름 | 돌려주는 값 |
+|---|---|
+| `keep4Save(date, {choice:'auto'\|'fix'\|'new'\|'resume', resumeCycleId})` | `{ok, newCycle}`. `date` ''는 지우기. `saveAnnounced(date)`도 같은 길이다 |
+| `keep4NeedDates(list)` | `{ok}` (검사한 목록만 적는다) |
+| `keep4Choose({round, exam, announce})` | `{ok}` 「이 회차로 준비하기」 |
+| `keep4ClearPlanned('change'\|'notThisTime')` | `{ok}` |
+| `keep4Answer('device', 'device'\|'account', {device, account})` · `keep4Answer('guest', 'yes'\|'no', {date})` | `{ok}`. 셋째 값은 학생이 본 물음(`ask`)의 날짜다. 그사이 다른 탭이나 기기가 칸을 바꿔 물음이 달라졌으면 쓰지 않고 `{ok:true, stale:true}`를 돌려준다(화면은 새로 읽은 칸을 다시 그린다) |
+| `keep4Get4()` | `{ok}` 「4급 따기」 셈만 보낸다 |
+| `keep4Recover()` | `{ok}` 앱의 저장 확인 창(「이어 갈 기록을 골라 주세요」)을 학교 위에 연다. 여는 곳이 없으면 `{ok:false, error:true}`. 창이 닫히면 셸이 `api.returned()`를 부른다 |
+| `keep4Weekly({planned, skip?, apply?, keepWeekly?, swapReason?})` | `{ok, preview:keep4ProfileChange 결과, reasons}` · `skip`이면 `{ok, skip:keep4SkipLine 결과}` · `apply`면 학습 설정에 쓴다. 손님과 동의하지 않은 계정은 `{ok:false, unavailable:true}` |
+| `keep4OpenCheck({cycleId, slot})` | `{ok, round, reused, reopened, done, epoch:0}` 점검 틀 장이 쓴다 |
+
+막히면 `{ok:false, error:true, code, message}`이고, `code:'KEEP4_NOT_READY'`에는 `readState`가 붙는다. 그때 적은 값을 남긴 채 다시 저장을 권한다. 이 기기에 적지 못한 계정 저장(`code:'LIFE_STORAGE_UNAVAILABLE'`)은 칸을 쓰기 전 그대로 두므로, 같은 값으로 다시 눌러도 새 주기와 셈이 처음처럼 지난다.

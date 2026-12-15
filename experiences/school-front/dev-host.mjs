@@ -1,8 +1,11 @@
 // 혼자 열린 학교 화면의 가짜 host. 화면을 눌러 보고 시험할 때만 쓴다.
 //   ?view=home|campus|room|people|library|topik4|keep4|mock|settings  room=union|cafe|…  i=물건 차례  p=사람  f=문형 id(S411)
+//   k4=loading|conflict|unreadable(내 4급 읽기 상태)  k4today=YYYY-MM-DD(내 4급의 오늘)  k4date=YYYY-MM-DD(손님 발표일을 이 값으로 적고 시작)  k4need=YYYY-MM-DD,…
 //   dream=idol|actor  lang=ko|en|mn  level=word|easy|normal  met=day2|all|none  people=on|off  class=1  pc=1  day=memory|back|solo|recheck|closed|exam|dday|new  still=1  reset=1
 // 고른 값은 이 기기에 남는다(synk.school.dev.v1). 주소에 적은 값이 앞선다.
 import {dayKey} from './school-people-lines.mjs';
+import {createKeep4Host} from '../synk-world-app/keep4/keep4-host.mjs';
+import {keep4ProfileChange,keep4SkipLine} from '../synk-world-app/keep4/keep4-core.mjs';
 
 const KEY='synk.school.dev.v1',DAY=86400000;
 const EP=n=>({id:`s1e0${n}.end`,at:1});
@@ -21,6 +24,12 @@ export function createDevHost({search=location.search,storage=window.localStorag
  for(const [param,key,allowed] of [['lang','lang',['ko','en','mn']],['dream','dream',['idol','actor']],['level','level',['word','easy','normal']]])if(allowed.includes(q.get(param)))start[key]=q.get(param);
  if(['on','off'].includes(q.get('people')))start.peopleEnabled=q.get('people')==='on';
  if(Object.keys(start).length)write(start);
+ // 내 4급: 손님 칸(이 기기)에 둔다. k4today로 날을 옮겨 구간을 본다.
+ const k4today=/^\d{4}-\d{2}-\d{2}$/.test(q.get('k4today')||'')?q.get('k4today'):null,k4now=()=>k4today?Date.parse(k4today+'T03:00:00Z'):now();
+ const keep4=createKeep4Host({storage,owner:()=>'guest',now:k4now});
+ if(/^\d{4}-\d{2}-\d{2}$/.test(q.get('k4date')||'')){try{storage.removeItem('synk.world.keep4.v1:guest');storage.removeItem('synk.world.school.topik4.v1:guest');}catch{}keep4.saveAnnounced(q.get('k4date'),{choice:'new'});if(q.get('k4need'))keep4.saveNeedDates(q.get('k4need').split(','));}
+ const k4read=['loading','conflict','unreadable'].includes(q.get('k4'))?q.get('k4'):null;
+ const keep4Of=()=>{const snap=keep4.snapshot();return k4read?{readState:k4read,room:null,ask:null,today:snap.today}:snap;};
  const met=['day2','all','none'].includes(q.get('met'))?q.get('met'):'day2',pc=q.get('pc')==='1',scene=q.get('day')||'memory';
  const ago=n=>dayKey(now()-n*DAY);
  const expr={title:'어디에 있는지',expressionId:'directions.where-is'};
@@ -53,7 +62,7 @@ export function createDevHost({search=location.search,storage=window.localStorag
     line:{before:'도서관이 ',mark:'어디에 있는지',after:' 아세요?',en:'Do you know where the library is?',mn:'Номын сан хаана байдгийг мэдэх үү?'},mom:met!=='none'},
    week:[{name:{ko:'다시 보기',en:'Review',mn:'Давталт'},route:{kind:'review'},panel:'review',today:true},{name:{ko:'4급 문형 다섯 개',en:'Five level 4 patterns',mn:'4-р түвшний таван дүрэм'},route:{kind:'topik4'},panel:'topik4',today:true},{name:{ko:'시험처럼 열 문제',en:'Ten timed questions',mn:'Хугацаатай арван асуулт'},route:{kind:'mock'},panel:'mock'}],
    due:due(),
-   goal:s.goal||{},reminder:s.reminder||{},topik4:{answers:s.answers||[],announced:s.announced||''},reduced:q.get('still')==='1'};
+   goal:{...(s.goal||{}),...(s.profile?.examDate?{examDate:s.profile.examDate}:{})},reminder:s.reminder||{},topik4:{answers:s.answers||[],announced:keep4.room()?.announced||''},keep4:keep4Of(),reduced:q.get('still')==='1'};
  };
  const add=(key,value)=>{const rows=read()[key]||[];return rows.includes(value)?{ok:true}:write({[key]:[...rows,value]});};
  return {kind:'dev',storage,state,ready(){},
@@ -66,7 +75,10 @@ export function createDevHost({search=location.search,storage=window.localStorag
    return tab?{ok:true}:{unavailable:true};
   },
   setLang:lang=>write({lang}),setLevel:level=>write({level}),setDream:dream=>write({dream}),setPeopleEnabled:on=>write({peopleEnabled:on===true}),setMuted:rows=>write({muted:rows}),setSound:on=>write({sound:on===true}),
-  markSeen:room=>add('seenPlaces',room),markVisited:key=>add('visited',key),saveGoal:goal=>write({goal}),saveReminder:reminder=>write({reminder}),saveAnnounced:date=>write({announced:date||''}),
+  markSeen:room=>add('seenPlaces',room),markVisited:key=>add('visited',key),saveGoal:goal=>write({goal}),saveReminder:reminder=>write({reminder}),saveAnnounced:date=>keep4.saveAnnounced(date||''),
+  keep4Save:(date,o)=>keep4.saveAnnounced(date||'',o),keep4NeedDates:list=>keep4.saveNeedDates(list),keep4Choose:row=>keep4.choosePlanned(row),keep4ClearPlanned:r=>keep4.clearPlanned(r),
+  keep4Answer:(k,v,shown)=>keep4.answer(k,v,shown),keep4Get4:()=>keep4.get4(),keep4Recover:()=>({ok:true}),
+  keep4Weekly:({planned,skip,apply,keepWeekly,swapReason}={})=>{const v=read().profile||{reasons:['life']};if(skip)return {ok:true,skip:keep4SkipLine(v,planned)};const preview=keep4ProfileChange(v,planned,{keepWeekly,swapReason});if(apply){write({profile:{...v,...preview.next}});return {ok:true};}return {ok:true,preview,reasons:v.reasons||[]};},
   recordTopik4:row=>write({answers:[...(read().answers||[]),row].slice(-600)}),answerExam:()=>({ok:true}),
   reviewDone:ko=>{const i=DUE.findIndex(row=>row.ko===ko);return i<0?{ok:false}:add('reviewed',i);},
   exit:()=>({unavailable:true})};

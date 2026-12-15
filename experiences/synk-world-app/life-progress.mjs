@@ -1,6 +1,7 @@
 import {CAFE_COMPOSE_ID,CAFE_LESSON_IDS,isCafeLesson,isCafeCheckpoint,isCafeOrder,isCafeListen} from './cafe-activity.mjs';
 import {readWorldLearningProfile,updateWorldLearningProfile,clearWorldLearningProfile,worldLearningProfileValues} from './world-learning-profile.mjs';
 import {readArrival} from './seoul-record.mjs';
+import {normalizeKeep4Room,fitKeep4Room} from './keep4/keep4-core.mjs';
 // One bounded record owns the life-Korean curriculum. The official PlayHost can
 // supply its storage port; guest/device records remain in their owner's namespace.
 export const LIFE_PROGRESS_KEY='synk.life-korean.progress.v1';
@@ -129,7 +130,7 @@ export function createLifeProgress({storage=globalThis.localStorage,owner='guest
   if(value.phase==='unreadable')throw fail('LIFE_PROGRESS_UNREADABLE','기존 진도를 읽지 못해 지금은 저장할 수 없어요. 잠시 뒤 다시 열어 주세요.');
   if(value.phase==='stopped')throw fail('ACCOUNT_CHANGED','로그인이 끝나 생활 한국어 진도를 저장할 수 없어요.');
  }
- function commit(next,{preserveDaily=false}={}){
+ function commit(next,{preserveDaily=false,strict=false}={}){
   check();if(readError)throw fail('LIFE_PROGRESS_UNREADABLE','기존 진도를 확인하지 못했어요. 원본을 덮어쓰지 않았어요.');
   next.revision=state.revision+1;
   if(!preserveDaily)fitDailyRecord(next);
@@ -140,6 +141,8 @@ export function createLifeProgress({storage=globalThis.localStorage,owner='guest
    // A conflict must retain the host's two alternatives. Device/quota failures
    // keep this view's draft available for an explicit retry/export.
    if(['REVISION_CONFLICT','ACCOUNT_CHANGED','PLAY_SESSION_ENDED'].includes(error.code))throw error;
+   // strict: 이 기기에 남지 못한 값을 화면의 기록에도 올리지 않고 던진다. 같은 값으로 다시 저장하면 처음과 같은 길을 지난다.
+   if(strict)throw fail('LIFE_STORAGE_UNAVAILABLE','이 기기에 저장할 공간이 없어 적지 못했어요.');
    state=next;writeError=error?.code?error:fail('LIFE_STORAGE_UNAVAILABLE');
   }
   emit();return status();
@@ -336,6 +339,15 @@ export function createLifeProgress({storage=globalThis.localStorage,owner='guest
   const next=clone(state);next.arrival=value;commit(next,{preserveDaily:true});
   return {arrival:clone(value),status:status()};
  }
+ // 「내 4급」 칸(내 4급 장 만들 것 2). setArrival과 같은 한 길로 쓰고, 이 장의 칸은 8KB 안에 둔다(넘으면 오래된 점검 문항 목록부터 줄인다).
+ // 모르는 칸과 roomDailyState는 그대로 넘긴다. 칸이 없으면 null. 이 기기에 남기지 못하면 칸을 바꾸지 않고 던진다(strict).
+ function keep4Room(){check();if(readError)throw readError;return normalizeKeep4Room(state.keep4Room);}
+ function setKeep4Room(patch){
+  checkDailyWrite();if(!object(patch))throw TypeError('Invalid keep4 patch');
+  const value=fitKeep4Room({...(object(state.keep4Room)?state.keep4Room:{}),...patch});
+  const next=clone(state);next.keep4Room=value;commit(next,{preserveDaily:true,strict:true});
+  return {keep4Room:clone(value),status:status()};
+ }
  function learningProfile(){check();if(readError)throw readError;return readWorldLearningProfile(state.learningProfile,{owner,at:now()});}
  function learningProfileValues(){check();if(readError)throw readError;return worldLearningProfileValues(state.learningProfile,{owner,at:now()});}
  function updateLearningProfile(options={}){
@@ -426,7 +438,7 @@ export function createLifeProgress({storage=globalThis.localStorage,owner='guest
   check();if(readError)throw readError;if(saving)return saving;
   saving=(async()=>{check();if(writeError){storage.setItem(key,JSON.stringify(state));writeError=null;}const result=save?await save():status();check();emit();return result;})().finally(()=>{saving=null;});return saving;
  }
- const api=Object.freeze({arrival,setArrival,key,owner,status,summary,lessonState,startLesson,setStage,recordAnswer,finishLesson,dueReviews,startReview,markReviewHelp,reviewHelped,dropStaleHelp,answerReview,recordGuidedPractice,markDayComplete,selectedTutor,selectTutor,hangulReading,setHangulReading,displayLanguage,setDisplayLanguage,importRecords,learningProfile,learningProfileValues,updateLearningProfile,clearLearningProfile,flush,
+ const api=Object.freeze({arrival,setArrival,keep4Room,setKeep4Room,key,owner,status,summary,lessonState,startLesson,setStage,recordAnswer,finishLesson,dueReviews,startReview,markReviewHelp,reviewHelped,dropStaleHelp,answerReview,recordGuidedPractice,markDayComplete,selectedTutor,selectTutor,hangulReading,setHangulReading,displayLanguage,setDisplayLanguage,importRecords,learningProfile,learningProfileValues,updateLearningProfile,clearLearningProfile,flush,
   exportSnapshot(){check();return clone(state);},stop(){stopped=true;},registerLesson:register,
   // 새 길의 판정을 넣는다(app-shell — 깃발이 켜진 문서만). null이면 지금 판으로 돌아간다. 판정이 바뀌면 화면에 알린다.
   setDueSource(source){dueSource=typeof source==='function'?source:null;emit();}});

@@ -9,7 +9,7 @@ import {clubCall,clubWanted} from './club-call.mjs';
 import {FANS,curtainSay,bestSay,faceCount} from './fans.mjs';
 import {fanLine} from './fan-lines.mjs';
 // 2화 이후 진도(팀, 부르는 말, 꿈 문, 오디션)는 진도 기록 모듈만 셈한다. 서울행은 그 답으로 부스, 꿈 바꾸기, 「내 길」 이름과 급을 그린다.
-import {내길이름,꿈바꾸기,꿈바꾸기닫힘,꿈잠김글,부스고정,부스부르는말,화열수있나} from '../drama/s1/진도기록.mjs';
+import {내길이름,꿈바꾸기,꿈바꾸기닫힘,꿈잠김글,부스고정,부스부르는말} from '../drama/s1/진도기록.mjs';
 const HOST=(()=>{try{if(window.parent!==window&&window.parent.location.origin===location.origin)return window.parent.SYNKSeoulHost||null;}catch{}return null;})();
 const A=name=>new URL(`./assets/img/${name}.webp`,import.meta.url).href;
 const CONCERT=new URL('../brand-opening/assets/world-title-concert-port-v3.webp',import.meta.url).href;
@@ -1270,20 +1270,16 @@ $('#meBadge').onclick=()=>openCardView();
 
 /* ══ 내 길 ══ */
 const ROAD=[
-  {lv:'TOPIK 1'},
   {t:'1화 · 개강 첫날',b:'학생 식당에서 길 묻기',goal:'위치 묻기'},
   {t:'2화 · 동아리 박람회',b:'동갑 친구와 말 놓기',goal:'반말로 바꾸기'},
   {dream:0,goal:'자기소개 하기',exam:1},
-  {lv:'TOPIK 2'},
   {t:'3화 · 첫 당번',b:'동아리 카페에서 주문 받기',goal:'부탁하기',town:true},
   {t:'4화 · 아픈 날',b:'시험 전날, 병원에 가기',goal:'아픈 곳 말하기'},
   {dream:1,goal:'일정 맞추기',exam:2},
-  {lv:'TOPIK 3'},
   {dream:2,goal:'의견 말하기'},
   {t:'5화 · 봄 축제',b:'고향 음식 부스 열고, 입구에서 표 확인하기',goal:'내 나라 설명하기'},
   {t:'6화 · 여름 MT',b:'소나기, 자전거, 숙소 앞 평상',goal:'제안하고 거절하기'},
   {shoot:true,goal:'경험 말하고 되묻기',exam:3},
-  {lv:'TOPIK 4'},
   {t:'7화 · 가을',b:'사유서를 처음 쓰기',goal:'사정 설명하기'},
   {dream:3,goal:'격식 자리에서 나를 소개하기'},
   {dream:4,goal:'일정 변경 보고하기'},
@@ -1292,11 +1288,13 @@ const ROAD=[
   {dream:6,goal:'무대 인사 3분',exam:4}
 ];
 const DOT_CROP=[[190,'50% 55%'],[280,'30% 42%'],[240,'72% 60%'],[320,'50% 30%'],[220,'20% 70%'],[300,'78% 38%'],[170,'50% 50%']];
-/* 급마다 끝에 승급 오디션이 선다(설계 docs/WORLD_승급오디션_설계_20261123.md). 붙기 전에는 다음 급이 잠긴다.
- * 지금 급은 진도 기록 모듈이 다음 급의 첫 화(3화, 5화, 7화)를 열어 주는지로 센다. 오디션에 붙어야 그 화가 열리므로 붙은 급까지 열린다.
- * 3급 오디션은 6화 뒤 촬영하는 날이고 두 꿈이 같은 한 판이다(그룹 합류 설계 3-4, 아이돌 판 「티저」 안은 내렸다). */
-const GRADE_DOORS=['s1e03','s1e05','s1e07'];
-function roadGrade(){let g=1;for(const ep of GRADE_DOORS){try{if(!화열수있나(held(),ep).ok)break;}catch{break;}g++;}return g;}
+/* 내 길에는 급 이름과 급 잠금을 두지 않는다(승급 오디션 설계 머리 12-13 줄, 내 4급 장 만들 것 6). 오디션은 이야기 장면으로 남는다.
+ * 「지금 여기」와 잠김은 배열 위치가 아니라 칸의 차례로 정한다: 첫 화 칸(1화)이 지금 칸이고, 그 뒤 칸은 오디션까지 모두 잠긴다.
+ * 3번째 오디션은 6화 뒤 촬영하는 날이고 두 꿈이 같은 한 판이다(그룹 합류 설계 3-4). */
+function roadMarks(road){
+  const here=road.findIndex(r=>typeof r?.t==='string'&&r.t.startsWith('1화 '));
+  return road.map((r,i)=>({now:i===here,lock:here<0||i>here}));
+}
 const SHOOT_TITLE='촬영하는 날',SHOOT_CROP=[260,'40% 40%'];
 // 「내 길」의 이름도 모듈이 정한다: 합격 전 내 길, 5화 합격 뒤 아이돌 문 그룹 활동 일정, 배우 문 촬영 일정, ⑦ 합격 뒤 내 일정(그룹 합류 설계 3-7).
 const ROAD_NAMES={'내 길':['내 길','내 길 보기','내 길로'],'그룹 활동 일정':['그룹 활동 일정','그룹 활동 일정 보기','그룹 활동 일정으로'],'촬영 일정':['촬영 일정','촬영 일정 보기','촬영 일정으로'],'내 일정':['내 일정','내 일정 보기','내 일정으로']};
@@ -1312,8 +1310,8 @@ function paintRoadName(){
 const LOCK_SVG='<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2" fill="currentColor"/><path d="M8 11V8a4 4 0 0 1 8 0v3" fill="none" stroke="currentColor" stroke-width="2.4"/></svg>';
 function examCard(r,D,locked){
   const title=r.shoot?L(SHOOT_TITLE):L(D.scenes[r.dream]),crop=r.shoot?SHOOT_CROP:DOT_CROP[r.dream];
-  const soon=!locked&&r.exam===1;   // 2화가 아직 없어 1급 오디션도 곧 열린다
-  return `<div class="exam${locked?' locked':''}"><div class="ex-card"><span class="ph" style="background-image:url(${IMG[state.dream]});background-size:${crop[0]}%;background-position:${crop[1]}"></span><span class="ex-txt"><small>${L('{n}급 승급 오디션',{n:r.exam})}</small><b>${title}</b><em>${L(r.goal)}</em>${soon?`<span class="town">${L('곧 열려요')}</span>`:''}</span></div></div>`;
+  const soon=r.exam===1;   // 2화가 아직 없어 첫 오디션도 곧 열린다 — 잠긴 채로 보인다
+  return `<div class="exam${locked?' locked':''}"><div class="ex-card"><span class="ph" style="background-image:url(${IMG[state.dream]});background-size:${crop[0]}%;background-position:${crop[1]}"></span><span class="ex-txt"><small>${L('오디션')}</small><b>${title}</b><em>${L(r.goal)}</em>${soon?`<span class="town">${L('곧 열려요')}</span>`:''}</span></div></div>`;
 }
 // 내 길 머리의 내 사진. 내 사진이 아직 없으면(현상 중 · 지움) 이름 첫 글자로 둔다.
 function paintBadge(){
@@ -1325,28 +1323,33 @@ function buildRoad(){
   const D=DREAM[state.dream];
   paintRoadName();const lockNote=$('#dreamLock');if(lockNote){lockNote.hidden=true;lockNote.classList.remove('on');}
   $('#lightNum').textContent=litCount();$('#lightIcon').setAttribute('href',state.dream==='actor'?'#seat':'#stick');paintFans();
-  $('#dreamChip').textContent=L(D.chip);const wn=$('#whoName'),gr=document.createElement('i');gr.className='gr';gr.textContent=L('{n}급 과정',{n:roadGrade()});wn.textContent=(state.name||L('유학생'))+'\u00a0· ';wn.append(gr);
+  $('#dreamChip').textContent=L(D.chip);$('#whoName').textContent=state.name||L('유학생');
   paintBadge();
   // 내 사진 주소는 5분이면 만료된다 — 4분 넘게 지났으면(1화를 하고 돌아옴 등) 새 주소를 받아 머리를 다시 그린다
   if(state.look?.mine&&HOST?.photo&&Date.now()-photoAt>240000)void askPhoto(0);
-  let side=0,g=0;const rows=[],G=roadGrade();
+  let side=0;const rows=[],marks=roadMarks(ROAD);
   ROAD.forEach((r,i)=>{
-    if(r.lv){g=Number(r.lv.slice(-1));rows.push(`<div class="lv"><span>${r.lv}</span>${g>G?`<em class="lv-lock">${LOCK_SVG}${L('{n}급 오디션에 붙으면 열려요',{n:g-1})}</em>`:''}</div>`);return;}
-    if(r.exam){rows.push(examCard(r,D,g>G));return;}
-    const now=i===1,lock=i>1,cls=['node',side++%2?'l':'r'],soon=r.t&&r.t.startsWith('2화');
+    const {now,lock}=marks[i];
+    if(r.exam){rows.push(examCard(r,D,lock));return;}
+    const cls=['node',side++%2?'l':'r'],soon=r.t&&r.t.startsWith('2화');
     if(r.dream!=null)cls.push('dn');if(now)cls.push('now');if(lock)cls.push('locked');
     const title=r.dream!=null?L('꿈 장면'):L(r.t),body=r.dream!=null?L(D.scenes[r.dream]):L(r.b);
     const dot=r.dream!=null?`<span class="dot" style="background-image:url(${IMG[state.dream]});background-size:${DOT_CROP[r.dream][0]}%;background-position:${DOT_CROP[r.dream][1]}"></span>`:`<span class="dot">${now?L('지금'):L('{n}화',{n:(r.t.match(/^(\d+)화/)||[])[1]})}</span>`;
     const done=now&&episodeDone()?`<span class="done-tag">${L('1화 끝')}</span>`:'';
     rows.push(`<div class="${cls.join(' ')}"><span class="txt"><small>${now?`<span class="nw here">${L('지금 여기')}</span>`:''}<span class="nw">${title}</span></small><b>${body}</b><em>${L(r.goal)}</em>${soon?`<span class="town">${L('곧 열려요')}</span>`:''}${r.town?`<span class="town">${L('싱크타운이 열려요')}</span>`:''}${done}</span>${dot}</div>`);
   });
-  $('#road').innerHTML=`<div class="goal"><img src="${IMG[state.dream+'Goal']}" alt=""><div class="goal-copy"><i>${L(D.goalEn)}</i><b>${L(D.goal)}</b><span>${L(D.goalSub)}</span><span class="lock"><svg viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="10" rx="2" fill="currentColor"/><path d="M8 11V8a4 4 0 0 1 8 0v3" fill="none" stroke="currentColor" stroke-width="2.4"/></svg>${L('4급에서 열려요')}</span></div></div>`
+  $('#road').innerHTML=`<div class="goal"><img src="${IMG[state.dream+'Goal']}" alt=""><div class="goal-copy"><i>${L(D.goalEn)}</i><b>${L(D.goal)}</b><span>${L(D.goalSub)}</span><span class="lock">${LOCK_SVG}${L('8화를 마치면 열려요')}</span>${keep4Line()}</div></div>`
     +`<div class="steps">${rows.reverse().join('')}</div>`
     +`<div class="start">${episodeDone()?`<button class="go-btn" id="goHome" type="button">${L(HOST?.school?.()?'학교로 가기':HOST?.front?.()?'오늘 마무리하기':'우리 동네로')}</button><button class="back-btn" id="startEp" type="button">${L('1화 다시 하기')}</button>`:`<button class="go-btn" id="startEp" type="button">${L('1화 시작')}</button><p>${L('한 장면 5분 남짓 · 상대가 먼저 말을 걸어요')}</p>${HOST?.front?.()&&clubWanted()?'':`<button class="back-btn" id="goHome" type="button">${L(HOST?.front?.()?'오늘은 여기까지':'우리 동네 먼저 둘러보기')}</button>`}`}</div>`;
+  const k4=$('#keep4Line');if(k4)k4.onclick=openKeep4;
   $('#startEp').onclick=playScene;const goHome=$('#goHome');if(goHome)goHome.onclick=leave;else clubCall({lang:LANG,felt:k=>SND.felt(k),calm:()=>reduce,leave});   // 동아리장 알림(club-call.mjs, 11-24)
   $('#road').classList.toggle('calm',!!state.ringShown);state.ringShown=true;
 }
 function leave(){if(leaving2)return;leaving2=true;SND.stopAll(.5);save({stage:'left'});HOST?.leave?.();}
+// 목표 칸 아래 「내 4급」 줄(내 4급 장 만들 것 6, 체계 설계 5-5). 셸 다리가 keep4를 줄 때만 보인다 — 다리가 없는 창이나 학교를 열 수 없는 계정이면 숨는다.
+// 「학교로 가기」(leave)와 달리 서울행을 마친 것으로 적지 않는다(stage:'left'를 쓰지 않는다). 학교를 여는 일은 다리가 한다.
+function keep4Line(){return typeof HOST?.keep4==='function'?`<button class="keep4-line" id="keep4Line" type="button"><span>${L('내 4급')}</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg></button>`:'';}
+function openKeep4(){if(leaving2)return;const open=HOST?.keep4;if(typeof open!=='function')return;leaving2=true;let ok=false;try{ok=open()!==false;}catch{}if(ok)SND.stopAll(.5);else leaving2=false;}
 let leaving2=false;
 function rollRoad(){
   const r=$('#road');r.scrollTop=0;if(reduce){r.scrollTop=r.scrollHeight;return;}

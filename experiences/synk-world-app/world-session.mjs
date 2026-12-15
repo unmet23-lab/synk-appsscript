@@ -71,7 +71,7 @@ export function createLifeSession({identity,openPort,createProgress,prepareHost=
   if(pending(answers))answers.then(value=>{if(value&&active(record)){record.answers={owner,...value};onAnswers();}},()=>{});
   mountView({owner,progress:record.progress,keep:(name,value,dispose)=>keep(record,name,value,dispose)});
   guard();
-  record.mounted=true;record.readAt=now();onReady();
+  record.mounted=true;record.building=false;record.readAt=now();onReady();
  }
  function start(next){
   const previous=current;epoch++;
@@ -79,11 +79,11 @@ export function createLifeSession({identity,openPort,createProgress,prepareHost=
    if(previous.owner!==next.owner)release(value=>value?.forgetPending?.(),previous.parts.get('reminders')?.value);
    retire(previous);
   }
-  const record={owner:next.owner,generation:next.generation,epoch,port:null,host:null,progress:null,answers:null,parts:new Map(),mounted:false,readAt:0,recoveryShown:false,retired:false};
+  const record={owner:next.owner,generation:next.generation,epoch,port:null,host:null,progress:null,answers:null,parts:new Map(),mounted:false,building:true,readAt:0,recoveryShown:false,retired:false};
   record.guard=()=>{if(!active(record))throw accountChanged();};
   current=record;
   onLoading({owner:record.owner});
-  ready=build(record).catch(error=>{if(active(record))onError(error);});
+  ready=build(record).catch(error=>{record.building=false;if(active(record))onError(error);});
   return ready;
  }
  const settled=()=>ready??Promise.resolve();
@@ -132,6 +132,9 @@ export function createLifeSession({identity,openPort,createProgress,prepareHost=
  return Object.freeze({sync,ensure,reload,remount,refresh,stale,close,
   get epoch(){return epoch;},get ready(){return ready;},get refreshing(){return refreshing;},get closed(){return closed;},
   get owner(){return current?.owner??null;},get mounted(){return !!current?.mounted;},
+  // 기록을 세우는 중(아직 서지 않았고 실패로 끝나지도 않았다). 창으로 돌아와 계정 진도를 다시 읽는 몇 초 동안 progress가 비는데,
+  // 그것을 「읽지 못함」과 가르는 값이다(내 4급이 적던 날짜를 지우지 않게, Fable 12-15).
+  get loading(){return !!current?.building;},
   get port(){return current?.port??null;},get progress(){return current?.progress??null;},get answers(){return current?.answers??null;},
   get ui(){return part('ui');},get education(){return part('education');},get trail(){return part('trail');},get reminders(){return part('reminders');},
   // Atlas 새 길 입구(기능 atlasNext — app-shell lazyAtlasNext): 기기 기록 물음 · 로그아웃 표지가 이 주인의 것을 읽는다.

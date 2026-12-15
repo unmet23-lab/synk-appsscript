@@ -65,6 +65,9 @@ function rewrite(text,relative=''){
  if(relative==='world-school-entry.mjs'){const from="from '../seoul-arrival/";if(text.split(from).length!==2)throw Error('School entry seoul-arrival import changed');text=text.replace(from,"from './seoul-arrival/");const drama="from '../drama/s1/";if(text.split(drama).length!==2)throw Error('School entry drama/s1 import changed');text=text.replace(drama,"from './drama/s1/");}
  // 서울행 입구는 「내 길」 문 이름을 시즌 1 진도 기록 모듈에서 받는다(그룹 합류 설계 3-7). 모듈은 아래에서 drama/s1/에 싣는다.
  if(relative==='seoul-entry.mjs'){const from="from '../drama/s1/";if(text.split(from).length!==2)throw Error('Seoul entry drama/s1 import changed');text=text.replace(from,"from './drama/s1/");}
+ // 내 4급 호스트는 원천에서 형제 폴더 school-front/의 날짜 셈과 설정 읽기를 부른다 — 공개본에서는 학교 화면 사본이 /world/school/에 있다.
+ if(relative==='keep4/keep4-host.mjs')text=text.replaceAll("from '../../school-front/","from '../school/");
+ if(relative==='school/dev-host.mjs'){const from="from '../synk-world-app/keep4/";if(text.split(from).length!==3)throw Error('School dev-host keep4 import changed');text=text.replaceAll(from,"from '../keep4/");}
  if(relative==='world-missed-spot.mjs'){const from="from '../entry-check/";if(text.split(from).length!==4)throw Error('Missed-spot entry-check imports changed');text=text.replaceAll(from,"from './entry-check/");}
  // All mounted standalone games/assets live beneath this public WORLD path.
  text=text.replace(/(["'`])\/(scene-assets|[a-zA-Z0-9_-]+\.mjs|engine|korean-runner|korean-rhythm|hangul-stage|brand-opening|world-town-client\.mjs)(?=[/"'`])/g,(_,quote,folder)=>quote+config.basePath+folder);
@@ -170,6 +173,9 @@ for(const name of fs.readdirSync(path.join(root,'experiences/synk-world-app/spea
 for(const name of ['me2-photo.mjs','me2-photo.css','me2-photo-consent.json','me2-shop.mjs','me2-shop.css','me2-shop-items.mjs','me2-shop-sound.mjs','vendor/face-api/face-api.esm.js','vendor/face-api/tiny_face_detector_model.bin','vendor/face-api/tiny_face_detector_model-weights_manifest.json','vendor/face-api/LICENSE',...fs.readdirSync(path.join(root,'experiences/synk-world-app/me2-assets')).map(file=>'me2-assets/'+file)])copyFile(path.join(root,'experiences/synk-world-app',name),name);
 // 옷 가게(11-05)는 처음 열 때 부르고, 봉 끌기는 공용 부품(캐스팅북과 같은 파일)을 쓴다.
 copyFile(path.join(root,'experiences/play-common/drag-rail.js'),'play-common/drag-rail.js');
+// 내 4급(261214-LIFE-keep4-home): 칸과 호스트 함수, 익명 행동 보내기, 학교 화면이 함께 읽는 시험 달력.
+for(const name of ['keep4/keep4-core.mjs','keep4/keep4-host.mjs','world-core-action.mjs'])copyFile(path.join(root,'experiences/synk-world-app',name),name);
+for(const name of ['topik-calendar.mjs','topik-calendar.json'])copyFile(path.join(root,'experiences/play-common',name),'play-common/'+name);
 copyFile(path.join(root,'experiences/synk-account/src/enrollment.mjs'),'enrollment.mjs');
 // 바람길·말의 리듬이 ../social-conversion.mjs(SNS로 들어온 방문의 익명 체험 기록, synk.im에서만 동작)를 정적으로 부른다.
 copyFile(path.join(root,'experiences/social-conversion.mjs'),'social-conversion.mjs');

@@ -53,10 +53,11 @@ const escape=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&
 export function reserveUrl(lang){return `https://synk.im/reserve/?${new URLSearchParams({from:'world-ep1',lang:['ko','en','mn'].includes(lang)?lang:'en'})}`;}
 
 // 주소의 바로가기는 그 길 그대로 간다(bypass — 손님 사본이 있어도 서울행 · 저장 묻기로 가로채지 않는다). ?seoul=1은 스위치와 상관없이 연다.
-export function seoulMode({search='',feature=false,dramaPending=false}={}){
+// ?keep4=1(학교 홈의 「내 4급」, 내 4급 장 만들 것 8)과 그 탭 표시(keep4Pending — 로그인을 거쳐 쿼리 없이 돌아온 판)도 서울행을 건너뛴다.
+export function seoulMode({search='',feature=false,dramaPending=false,keep4Pending=false}={}){
  const q=new URLSearchParams(search);
  if(q.get('seoul')==='1')return 'force';
- if(q.get('school')==='1'||dramaPending||q.get('drama')==='1'||q.get('me2')==='1'||q.get('cafe')==='1'||q.get('wardrobe')==='1'||q.has('exam')||q.has('tutor')||q.get('opening')==='off')return 'bypass';
+ if(q.get('school')==='1'||q.get('keep4')==='1'||keep4Pending===true||dramaPending||q.get('drama')==='1'||q.get('me2')==='1'||q.get('cafe')==='1'||q.get('wardrobe')==='1'||q.has('exam')||q.has('tutor')||q.get('opening')==='off')return 'bypass';
  return feature?'auto':null;
 }
 // 무엇을 할지 — 순수 함수(시험이 표로 본다). at: 'title'(틀의 시작 화면) | 'road'(내 길). fresh: 빈 학생으로 연다. keep: 이번 판을 저장하지 않는다. reset: 이번 판이 새 학생증을 받을 때 앞 기록을 비우고 쓴다(그 전에는 앞 기록이 그대로다).
@@ -104,9 +105,10 @@ export function photoView(out){
  return {on:true,state,url,paused};
 }
 
-export function createSeoulEntry({dramaPending,restored,client,life,home,worldUrl,launchGame,show,close,selectLanguage,tutorStatus,native,frontOn=()=>false,schoolOn=()=>false,me2=null,lineStore=()=>window.localStorage}){
+export function createSeoulEntry({dramaPending,restored,client,life,home,worldUrl,launchGame,show,close,selectLanguage,tutorStatus,native,frontOn=()=>false,schoolOn=()=>false,me2=null,lineStore=()=>window.localStorage,openKeep4=null,keep4Pending=()=>false}){
  const owner=()=>client().snapshot?.accountId||'guest';
- const mode=()=>seoulMode({search:location.search,feature:autoOn(),dramaPending:dramaPending()});
+ const pending4=()=>{try{return keep4Pending()===true;}catch{return false;}};
+ const mode=()=>seoulMode({search:location.search,feature:autoOn(),dramaPending:dramaPending(),keep4Pending:pending4()});
  // resumed: 저장 묻기에 답했다 — 이 뒤의 판별은 링크로 새로 들어온 판이 아니라 로그인하고 돌아와 이어 가는 판이다(seoulDecision 'resume')
  let session=null,decision=null,moveAnswer=null,resumed=false;
  function readGuest(){try{return readArrival(JSON.parse(localStorage.getItem(GUEST_ARRIVAL_KEY)||'null'));}catch{return null;}}
@@ -249,6 +251,17 @@ export function createSeoulEntry({dramaPending,restored,client,life,home,worldUr
   return photo();
  }
  let finish=()=>{};
+ // 학교를 열 수 없는 계정: 셸이 넘기는 막힘(지금은 튜터 상태의 blocked). 읽지 못하면 막힌 것으로 본다(decide와 같은 규칙).
+ function keep4Ready(){
+  if(typeof openKeep4!=='function')return false;
+  try{return !tutorStatus(owner())?.blocked;}catch{return false;}
+ }
+ function openKeep4Now(){
+  if(!keep4Ready())return false;
+  try{if(openKeep4()===false)return false;}catch{return false;}
+  finish();
+  return true;
+ }
  const host=Object.freeze({
   ready(api){const s=session;if(!s)return;s.api=api;try{api.setLang(currentLang());}catch{}s.markReady?.(api);},
   reduced:()=>!!home.state?.reduced,insets,save,prepareEpisode,openEpisode,
@@ -258,6 +271,9 @@ export function createSeoulEntry({dramaPending,restored,client,life,home,worldUr
   school:()=>{try{return !!schoolOn();}catch{return false;}},
   photo,openPhoto,
   leave(){finish();},
+  // 내 길 목표 칸 아래 「내 4급」 줄(내 4급 장 만들 것 6). 셸이 openKeep4를 주고 학교를 열 수 있는 계정일 때만 함수가 있다 — 없으면 틀이 줄을 숨긴다.
+  // 누르면 서울행을 마친 것으로 적지 않고(stage:'left'를 쓰지 않는다) 모은 값만 저장한 뒤 틀을 닫고, 셸이 바로가기 ?keep4=1과 같은 길로 학교 홈의 「내 4급」을 연다.
+  get keep4(){return keep4Ready()?openKeep4Now:undefined;},
  });
  function installHost(){window.SYNKSeoulHost=host;}
 

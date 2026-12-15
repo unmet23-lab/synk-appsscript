@@ -34,15 +34,19 @@ before(async()=>{
 });
 after(async()=>{await browser?.close();await new Promise(r=>server?server.close(r):r());});
 
-async function open(t,query='',{patch='',motion=false,viewport={width:390,height:844}}={}){
+async function open(t,query='',{patch='',motion=false,viewport={width:390,height:844},before=null}={}){
  const context=await browser.newContext({viewport,reducedMotion:motion?'no-preference':'reduce'});t.after(()=>context.close());
+ // before: 틀을 열기 전에 길을 막거나 늦추는 시험(예: 시험 달력을 늦게 보내기).
+ if(before)await before(context);
  const page=await context.newPage(),errors=[];
  // 화면이 만든 소리를 모아 둔다(정말 멈췄는지 보려고).
  await page.addInitScript(()=>{const A=window.Audio;window.__audio=[];window.Audio=function(...a){const el=new A(...a);window.__audio.push(el);return el;};});page.on('pageerror',e=>errors.push(String(e)));t.after(()=>assert.deepEqual(errors,[]));
  await page.goto(`${base}/host`);
  await page.evaluate(([q,code])=>{new Function(code)();const f=document.createElement('iframe');f.src=`/experiences/school-front/index.html?${q}`;f.style.cssText='position:fixed;inset:0;width:100%;height:100%;border:0';f.allow='autoplay';document.body.style.margin=0;document.body.append(f);},[query,patch]);
- await page.waitForFunction(()=>window.api,null,{timeout:8000});
+ await page.waitForFunction(()=>window.api,null,{timeout:20000});   // 올리기 시험이 여럿 함께 돌 때는 화면이 뜨는 데 8초를 넘기기도 한다
  const f=page.frames().find(x=>x.url().includes('school-front'));
+ // 글꼴이 늦게 오면 줄 수와 칸 높이가 달라져, 바쁜 PC에서 높이와 보던 자리를 재는 시험이 흔들렸다(12-15). 선언한 글꼴을 다 받은 뒤 시작한다.
+ await f.evaluate(()=>Promise.allSettled([...document.fonts].map(font=>font.load())).then(()=>0));
  return {page,f,calls:name=>page.evaluate(n=>window.calls.filter(c=>c[0]===n),name),say:code=>page.evaluate(code)};
 }
 const wait=ms=>new Promise(r=>setTimeout(r,ms));
@@ -112,23 +116,212 @@ test('GB2 장면을 보고 목록으로 나갔다 다시 풀어도 도움 표시
  const rows=await calls('recordTopik4');assert.deepEqual(rows.map(r=>r[1].aided),[false,true]);assert.equal(await f.evaluate(()=>document.activeElement.tagName),'BUTTON');
  await f.click('[data-act=list]');assert.equal(await f.$eval('.form[data-v=S453]',e=>e.className.includes('s-again')),true);
 });
-test('CB1 날짜 칸: 적는 동안 같은 칸이 남고, 떠날 때 완성된 날짜만 저장한다',{skip},async t=>{
- const {f,page,calls}=await open(t,'view=keep4');await f.evaluate(()=>{window.__d=document.querySelector('#kdate');});
+test('CB1 날짜 칸: 적는 동안 같은 칸이 남고, 저장을 눌러야 완성된 날짜만 저장한다(내 4급 자세히)',{skip},async t=>{
+ const {f,calls}=await open(t,'view=keep4',{patch:"st.keep4={readState:'ready',room:{version:1,announced:'',cycleId:'',needDates:[],plannedRound:null,monthlyChecks:[],checkRounds:{}},ask:null,today:'2026-12-14'}"});
+ await f.waitForSelector('#kdate');await f.evaluate(()=>{window.__d=document.querySelector('#kdate');});
  await f.click('#kdate');await f.$eval('#kdate',e=>{e.value='0202-11-28';e.dispatchEvent(new Event('input',{bubbles:true}));e.dispatchEvent(new Event('change',{bubbles:true}));});
- assert.equal(await f.evaluate(()=>document.activeElement===window.__d&&document.querySelector('#kdate')===window.__d),true);assert.deepEqual(await calls('saveAnnounced'),[]);
- await f.fill('#kdate','2024-11-28');assert.ok(await f.$('.k-now'));assert.deepEqual(await calls('saveAnnounced'),[]);
- await f.click('[data-act=save]');await wait(80);assert.deepEqual(await calls('saveAnnounced'),[['saveAnnounced','2024-11-28']]);
- await f.click('[data-act=clear]');await wait(80);assert.deepEqual((await calls('saveAnnounced')).at(-1),['saveAnnounced',null]);
+ assert.equal(await f.evaluate(()=>document.activeElement===window.__d&&document.querySelector('#kdate')===window.__d),true);assert.deepEqual(await calls('keep4Save'),[]);
+ await f.click('[data-act=save]');await wait(80);assert.deepEqual(await calls('keep4Save'),[],'덜 적은 날짜는 저장하지 않는다');
+ await f.fill('#kdate','2024-11-28');await f.click('[data-act=save]');await wait(80);assert.deepEqual((await calls('keep4Save'))[0].slice(0,2),['keep4Save','2024-11-28']);
 });
-test('CB1 글쇠로 끝까지 쳐도 중간 날짜는 저장되지 않고, 칸을 떠나면 한 번 저장된다',{skip},async t=>{
- const {f,page,calls}=await open(t,'view=keep4');
- // 날짜 칸의 차례는 기기 언어를 따른다 — 연·월·일로 쳐 보고, 아니면 월·일·연으로 친다.
- for(const keys of [['2024','11','28'],['11','28','2024']]){
-  await f.click('#kdate',{position:{x:12,y:26}});for(const key of keys)await page.keyboard.type(key,{delay:15});
-  if(await f.$eval('#kdate',e=>e.value==='2024-11-28'))break;
+// 다시 검수 B1: 시험 달력이 스냅숏보다 늦게 와도, 자세히 아래에 깔린 홈 칸과 열린 자세히가 같은 회차를 말한다.
+const K4ROOM="{version:1,announced:'2025-12-01',announcedUpdatedAt:1,cycleId:'cy-a',needDates:[],plannedRound:null,monthlyChecks:[],checkRounds:{}}";
+const slowCalendar=()=>{let release;const gate=new Promise(r=>{release=r;});return {release,before:ctx=>ctx.route('**/topik-calendar.json',async r=>{await gate;await r.continue();})};};
+test('내 4급 B1: 바로가기로 연 자세히 아래의 홈 칸과 자세히가 늦게 온 달력의 회차를 말하고, 고쳐 적던 날짜와 초점은 남는다',{skip},async t=>{
+ const slow=slowCalendar();
+ const {f}=await open(t,'',{patch:`st.keep4={readState:'ready',room:${K4ROOM},ask:null,today:'2027-03-01',open:true}`,before:slow.before});
+ await f.waitForSelector('#paper.on .k4');
+ assert.doesNotMatch(await f.$eval('#home .k4card',e=>e.textContent),/Test 113/,'달력 전');
+ await f.click('.k4-edit summary');await f.fill('#kdate','2025-12-03');await f.focus('#kdate');
+ slow.release();
+ await f.waitForFunction(()=>/Test 113/.test(document.querySelector('#home .k4card')?.textContent||''),null,{timeout:8000});
+ await f.waitForFunction(()=>/Test 113/.test(document.querySelector('#ppbody')?.textContent||''),null,{timeout:8000});
+ assert.equal(await f.$eval('#kdate',e=>e.value),'2025-12-03','고쳐 적던 날짜가 남는다');
+ assert.equal(await f.evaluate(()=>document.activeElement?.id),'kdate','초점이 날짜 칸에 남는다');
+ assert.equal(await f.$eval('.k4-edit',e=>e.open),true,'펼친 고치기가 남는다');
+});
+test('내 4급 B1: 홈 칸을 눌러 연 자세히를 달력이 온 뒤 닫으면 새로 그린 같은 칸으로 초점이 돌아간다',{skip},async t=>{
+ const slow=slowCalendar();
+ const {f}=await open(t,'',{patch:`st.keep4={readState:'ready',room:${K4ROOM},ask:null,today:'2027-03-01'}`,before:slow.before});
+ await f.waitForSelector('#home .k4card [data-k4=open]');await f.evaluate(()=>{window.__k4=document.querySelector('#home [data-k4=open]');});
+ await f.click('#home [data-k4=open]');await f.waitForSelector('#paper.on .k4');
+ slow.release();
+ await f.waitForFunction(()=>/Test 113/.test(document.querySelector('#home .k4card')?.textContent||''),null,{timeout:8000});
+ assert.equal(await f.evaluate(()=>window.__k4.isConnected),false,'아래 홈 칸을 새로 그렸다');
+ await f.click('#ppback');await f.waitForFunction(()=>!document.querySelector('#paper.on'));
+ assert.equal(await f.evaluate(()=>document.activeElement===document.querySelector('#home [data-k4=open]')),true);
+});
+// host가 쓴 값이 다음 state에 실려 오는 흉내: 그 함수를 부를 때마다 js를 돌린다.
+const onCall=(name,js,reply='{ok:true}')=>`Object.defineProperty(window.fail,'${name}',{configurable:true,get(){${js};return ${reply};}});`;
+const K4AT=(room,today,extra='')=>`st.keep4={readState:'ready',room:{...${K4ROOM},${room}},ask:null,today:'${today}'${extra}};`;
+test('내 4급: 주간 계획을 세우면 자세히와 아래 홈 칸이 바로 「이번 주 계획 보기」를 말한다',{skip},async t=>{
+ const {f}=await open(t,'',{patch:`st.lang='ko';st.goal={};${K4AT("announced:'2025-04-01'",'2026-12-13',',open:true')}`
+  +onCall('keep4Choose',"st.keep4.room.plannedRound={cycleId:'cy-a',round:110,exam:'2027-01-10',announce:'2027-02-04',at:1}")
+  +`let n=0;`+onCall('keep4Weekly',"if(++n>1)st.goal={examDate:'2027-01-10'}","{ok:true,preview:{aligned:false,reasonsFull:false,weeklyAsk:false,changes:[{field:'reasons',before:[],after:['exam']}]},reasons:[]}")});
+ await f.waitForSelector('#paper.on .k4 [data-act=choose][data-r="110"]');await f.click('[data-act=choose][data-r="110"]');
+ await f.waitForSelector('.k4-weekly [data-act=weeklyGo]');
+ assert.match(await f.$eval('.k4-dl dd',e=>e.textContent),/^\S.* → /,'이유가 비어 있던 학생의 앞 칸도 비지 않는다');
+ await f.click('[data-act=weeklyGo]');
+ await f.waitForFunction(()=>/이번 주 계획 보기/.test(document.querySelector('#ppbody [data-act=todo]')?.textContent||''));
+ assert.match(await f.$eval('#home .k4card .k4-todo',e=>e.textContent),/이번 주 계획 보기/);
+ assert.match(await f.$eval('#k4weekly',e=>e.textContent),/주간 계획/);
+});
+test('내 4급: 주간 계획을 세우거나 건너뛰면 초점이 그 한 줄로 가고, 고른 회차가 없어지면 그 줄도 사라진다',{skip},async t=>{
+ const {page,f,say}=await open(t,'view=keep4',{patch:`st.lang='ko';${K4AT("announced:'2025-04-01'",'2026-12-13')}`
+  +onCall('keep4Choose',"st.keep4.room.plannedRound={cycleId:'cy-a',round:110,exam:'2027-01-10',announce:'2027-02-04',at:1}")
+  +onCall('keep4Weekly','',"{ok:true,preview:{aligned:false,reasonsFull:false,weeklyAsk:false,changes:[{field:'reasons',before:[],after:['exam']}]},reasons:[],skip:{kind:'none'}}")});
+ const pick=async()=>{await f.waitForSelector('[data-act=choose][data-r="110"]');await f.click('[data-act=choose][data-r="110"]');await f.waitForSelector('.k4-weekly [data-act=weeklyGo]');};
+ const onLine=()=>f.evaluate(()=>!!document.activeElement?.matches('#k4weekly .k4-note')&&document.activeElement.textContent.trim().length>0);
+ const gone=()=>f.waitForFunction(()=>!document.querySelector('#k4weekly .k4-note'),null,{timeout:4000});
+ await pick();await f.focus('.k4-weekly [data-act=weeklyGo]');await page.keyboard.press('Enter');await f.waitForSelector('#k4weekly .k4-note');await wait(80);
+ assert.equal(await onLine(),true,'「계획 세우기」 뒤');
+ await say('st.keep4.room.plannedRound=null;api.returned()');await gone();
+ await pick();await f.focus('.k4-weekly [data-act=weeklySkip]');await page.keyboard.press('Enter');await f.waitForSelector('#k4weekly .k4-note');await wait(80);
+ assert.equal(await onLine(),true,'「건너뛰기」 뒤');
+ // 필요한 날이 만료일 안으로 들어와 「지금 성적으로 충분해요」가 되면 회차도 그 줄도 없다
+ await say("st.keep4.room.needDates=['2027-01-05'];api.returned()");await gone();assert.equal(await f.$('.k4-round.mine'),null);
+});
+test('내 4급: 날짜를 고치는 것인지 묻는 사이 다른 탭이 날짜를 지우거나 같은 날짜로 저장하면 물음이 사라지고, 적은 날짜는 남는다',{skip},async t=>{
+ for(const [other,left] of [["''",'2025-07-20'],["'2025-07-20'",'2025-07-20']]){
+  const {f,say}=await open(t,'view=keep4',{patch:`st.lang='ko';${K4AT("announced:'2025-06-01'",'2026-12-15')}`});
+  await f.click('.k4-edit summary');await f.fill('#kdate','2025-07-20');await f.click('.k4 [data-act=save]');await f.waitForSelector('.k4-ask');
+  await say(`st.keep4.room.announced=${other};api.returned()`);await f.waitForFunction(()=>!document.querySelector('.k4-ask'),null,{timeout:4000});
+  assert.equal(await f.$eval('#kdate',e=>e.value),left,other);
  }
- assert.equal(await f.$eval('#kdate',e=>e.value),'2024-11-28');assert.deepEqual(await calls('saveAnnounced'),[]);
- await f.click('#pptitle');await wait(80);assert.deepEqual(await calls('saveAnnounced'),[['saveAnnounced','2024-11-28']]);
+});
+test('내 4급: 저장이 끝나기 전에 물음의 답이나 지우기를 두 번 눌러도 한 번만 보낸다',{skip},async t=>{
+ const {f,calls}=await open(t,'view=keep4',{patch:`st.lang='ko';${K4AT("announced:'2025-06-01'",'2026-12-15')}`+onCall('keep4Save','','new Promise(r=>setTimeout(()=>r({ok:true}),250))')});
+ await f.click('.k4-edit summary');await f.fill('#kdate','2025-07-20');await f.click('.k4 [data-act=save]');await f.waitForSelector('.k4-ask');
+ await f.dblclick('[data-act=typo][data-v=new]');await wait(700);assert.equal((await calls('keep4Save')).length,1,'새 성적이에요');
+ await f.waitForFunction(()=>!document.querySelector('.k4-ask'));if(!await f.$eval('.k4-edit',e=>e.open))await f.click('.k4-edit summary');
+ await f.dblclick('[data-act=clear]');await wait(700);assert.equal((await calls('keep4Save')).length,2,'지우기');
+});
+test('내 4급: 발표일과 필요한 날을 함께 고치다 하나만 저장하거나 오타를 물어도, 다른 칸에 적던 날짜가 남는다',{skip},async t=>{
+ const SAVE=onCall('keep4Save',"st.keep4.room.announced='2025-12-03'"),NEED=onCall('keep4NeedDates',"st.keep4.room.needDates=['2027-06-01']");
+ const start=async(save=SAVE)=>{const {f}=await open(t,'view=keep4',{patch:`st.lang='ko';${K4AT("announced:'2025-12-01'",'2026-12-15')}`+save+NEED});await f.click('.k4-edit summary');return f;};
+ const val=(f,s)=>f.$eval(s,e=>e.value),opened=f=>f.$eval('.k4-edit',e=>e.open);
+ // 발표일을 저장해도 적던 필요한 날이 남고 고치기가 펼쳐져 있다
+ let f=await start();await f.fill('#kdate','2025-12-03');await f.fill('[data-need="0"]','2027-06-01');
+ await f.click('.k4 [data-act=save]');await f.waitForFunction(()=>document.querySelector('#kdate')?.defaultValue==='2025-12-03');await wait(80);
+ assert.equal(await val(f,'[data-need="0"]'),'2027-06-01');assert.equal(await opened(f),true);
+ // 이어서 필요한 날까지 저장하면 남은 것이 없으니 접힌다
+ await f.click('.k4 [data-act=needs]');await f.waitForFunction(()=>document.querySelector('[data-need="0"]')?.defaultValue==='2027-06-01');await wait(80);assert.equal(await opened(f),false);
+ // 필요한 날을 저장해도 적던 발표일이 남는다
+ f=await start();await f.fill('#kdate','2025-12-03');await f.fill('[data-need="0"]','2027-06-01');
+ await f.click('.k4 [data-act=needs]');await f.waitForFunction(()=>document.querySelector('[data-need="0"]')?.defaultValue==='2027-06-01');await wait(80);
+ assert.equal(await val(f,'#kdate'),'2025-12-03');assert.equal(await opened(f),true);
+ // 오타인지 묻는 물음이 떠도 적던 필요한 날이 남는다
+ f=await start();await f.fill('[data-need="1"]','2027-09-01');await f.fill('#kdate','2026-02-01');await f.click('.k4 [data-act=save]');await f.waitForSelector('.k4-ask');
+ assert.equal(await val(f,'[data-need="1"]'),'2027-09-01');assert.equal(await val(f,'#kdate'),'2026-02-01');
+ // 발표일을 지우면 지운 칸에는 적던 값이 남지 않는다
+ f=await start(onCall('keep4Save',"st.keep4.room.announced=''"));await f.fill('#kdate','2025-12-03');await f.click('.k4 [data-act=clear]');
+ await f.waitForFunction(()=>document.querySelector('#kdate')&&!document.querySelector('.k4-rounds'));await wait(80);assert.equal(await val(f,'#kdate'),'');
+});
+test('내 4급: 이미 끝난 성적을 적으면 빈 날짜 줄 없이 첫 안내 글로 초점이 간다',{skip},async t=>{
+ const {f}=await open(t,'view=keep4',{patch:`st.lang='ko';${K4AT("announced:''",'2026-12-15')}`+onCall('keep4Save',"st.keep4.room.announced='2024-11-01'")});
+ await f.waitForSelector('#kdate');await f.fill('#kdate','2024-11-01');await f.click('.k4 [data-act=save]');await f.waitForSelector('.k4-top .k4-sub[data-focus]');await wait(80);
+ assert.equal(await f.$('.k4-top .k4-date'),null);
+ assert.match(await f.evaluate(()=>document.activeElement.matches('.k4-top .k4-sub')?document.activeElement.textContent:''),/끝났어요/);
+});
+test('내 4급: 날짜 흠을 고쳐 다시 저장하면, 저장하지 못했을 때도 앞의 흠 문구가 남지 않는다',{skip},async t=>{
+ const {f}=await open(t,'view=keep4',{patch:`st.lang='ko';${K4AT("announced:''",'2026-12-15')}window.fail.keep4Save={unavailable:true};`});
+ await f.waitForSelector('#kdate');await f.click('.k4 [data-act=save]');assert.notEqual(await f.$eval('#kerr',e=>e.textContent),'');
+ await f.fill('#kdate','2025-06-20');await f.click('.k4 [data-act=save]');await f.waitForFunction(()=>/저장하지 못/.test(document.body.innerText));
+ assert.equal(await f.$eval('#kerr',e=>e.textContent),'');assert.equal(await f.$eval('#kdate',e=>e.value),'2025-06-20');
+});
+test('내 4급: host가 못 적으면(여는 곳 없음) 적었다고 말하지 않고 적은 날짜를 남긴다',{skip},async t=>{
+ const {f}=await open(t,'view=keep4',{patch:`st.lang='ko';${K4AT("announced:''",'2026-12-15')}window.fail.keep4Save={unavailable:true};`});
+ await f.waitForSelector('#kdate');await f.fill('#kdate','2025-06-20');await f.click('.k4 [data-act=save]');
+ await f.waitForFunction(()=>/저장하지 못/.test(document.body.innerText));
+ assert.equal(await f.$eval('#kdate',e=>e.value),'2025-06-20');assert.doesNotMatch(await f.evaluate(()=>document.body.innerText),/적어 뒀어요/);
+});
+test('내 4급: 열어 둔 자세히의 복습 개수도 새 기록을 따라간다',{skip},async t=>{
+ const {page,f}=await open(t,'view=keep4',{patch:`st.lang='ko';${K4AT("announced:'2026-08-01'",'2026-12-15')}`});
+ await f.waitForFunction(()=>/3개/.test(document.querySelector('#ppbody [data-act=todo]')?.textContent||''));
+ await page.evaluate(()=>{window.st.facts.dueCount=1;window.api.show();});
+ await f.waitForFunction(()=>/1개/.test(document.querySelector('#ppbody [data-act=todo]')?.textContent||''),null,{timeout:4000});
+});
+test('내 4급: 기간이 끝난 화면은 발표일 칸이 위에 있고, 접어 둔 칸은 필요한 날이라고만 말한다',{skip},async t=>{
+ const {f}=await open(t,'view=keep4',{patch:`st.lang='ko';${K4AT("announced:'2024-11-01'",'2026-12-15')}`});
+ await f.waitForSelector('#kdate');
+ assert.equal(await f.$eval('.k4-edit summary',e=>e.textContent),'4급이 필요한 날');
+ await f.fill('#kdate','2026-11-20');await f.click('.k4 [data-act=save]');await f.waitForSelector('.k4-ask');
+ assert.equal(await f.$eval('.k4-edit',e=>e.open),false,'오타 물음은 위쪽 칸에서 묻는다');
+});
+test('내 4급: 「4급 따기」로 들어와 발표일을 적고 닫으면 초점이 홈 칸으로 돌아온다',{skip},async t=>{
+ const {f}=await open(t,'',{patch:`st.lang='ko';${K4AT("announced:''",'2026-12-15')}`+onCall('keep4Save',"st.keep4.room.announced='2025-06-20'")});
+ await f.click('#home [data-k4=get4]');await f.waitForSelector('#paper.on #kdate');
+ await f.fill('#kdate','2025-06-20');await f.click('.k4 [data-act=save]');await f.waitForSelector('#paper.on .k4-rounds');
+ await f.click('#ppback');await f.waitForFunction(()=>!document.querySelector('#paper.on'));
+ assert.equal(await f.evaluate(()=>document.activeElement===document.querySelector('#home [data-k4=open]')),true);
+});
+test('내 4급: 밤거리 입체 홈에서는 흰 글씨로 서고, 휴대폰의 글은 칸 폭을 다 쓴다',{skip},async t=>{
+ for(const [name,patch] of [['빈 칸',K4AT("announced:''",'2026-12-15')],['고른 회차',K4AT("announced:'2025-04-01',plannedRound:{cycleId:'cy-a',round:110,exam:'2027-01-10',announce:'2027-02-04',at:1}",'2026-12-13')]]){
+  const {f}=await open(t,'',{patch:`st.lang='mn';${patch}`});await f.waitForSelector('#home .k4card');
+  // WebGL이 없는 기기에서도 보려고, 그려진 칸을 입체판의 윗자리(.t3 .t3-top)에 그대로 옮겨 색만 잰다.
+  const got=await f.evaluate(()=>{
+   const lum=c=>{const [r,g,b]=c.match(/[\d.]+/g).map(Number);return (r*.2126+g*.7152+b*.0722)/255;},card=document.querySelector('#home .k4card');
+   const ink=el=>[...el.querySelectorAll('p,span,small,b,button')].filter(e=>[...e.childNodes].some(n=>n.nodeType===3&&n.textContent.trim())).map(e=>[e.className||e.tagName,lum(getComputedStyle(e).color),lum(getComputedStyle(e).backgroundColor)]);
+   const paper=ink(card).filter(r=>!/k4-btn$/.test(r[0]));
+   const t3=document.createElement('div');t3.className='t3';t3.innerHTML='<div class="t3-top"></div>';document.querySelector('#desk').append(t3);t3.firstChild.append(card.cloneNode(true));
+   const night=ink(t3);t3.remove();
+   const open=card.querySelector('.k4-open'),main=card.querySelector('.k4-main'),arrow=card.querySelector('.k4-arrow')?.getBoundingClientRect(),date=card.querySelector('.k4-date')?.getBoundingClientRect();
+   return {paper,night,full:open?main.offsetWidth===open.offsetWidth:true,clear:arrow?arrow.top+arrow.height/2<date.top:true,h:card.offsetHeight};
+  });
+  assert.ok(got.paper.length&&got.paper.every(r=>r[1]<.5),`${name} 종이: ${JSON.stringify(got.paper)}`);
+  assert.ok(got.night.length&&got.night.every(r=>r[1]>.9),`${name} 밤: ${JSON.stringify(got.night)}`);
+  assert.equal(got.full,true,'글이 칸 폭을 다 쓴다');assert.equal(got.clear,true,'화살표는 날짜 줄 위, 제목 줄에 선다');
+  assert.ok(got.h<=170,`${name}: 입체 홈이 설 자리를 남긴다(${got.h}px)`);
+ }
+});
+// Fable 최종 검수(12-15): 적던 중에 계정 기록이 잠깐 준비되지 않아도 적은 날짜가 사라지지 않는다.
+test('내 4급: 적던 중에 기록을 읽지 못하게 되면 적은 날짜를 두고 맨 위에 까닭만 얹으며, 돌아오면 이어 적어 저장한다',{skip},async t=>{
+ const ready=`st.keep4={readState:'ready',room:{...${K4ROOM},announced:'2025-12-01'},ask:null,today:'2027-03-01'};`;
+ const {f,calls,say}=await open(t,'view=keep4',{patch:`st.lang='ko';${ready}`});
+ await f.waitForSelector('.k4-edit summary');await f.click('.k4-edit summary');await f.fill('#kdate','2025-12-04');
+ await say(`st.keep4={readState:'unreadable',room:null,ask:null,today:'2027-03-01'};api.returned()`);
+ await f.waitForSelector('.k4-paused');assert.match(await f.$eval('.k4-paused',e=>e.textContent),/계정 기록을 읽지 못했어요/);
+ assert.equal(await f.$eval('#kdate',e=>e.value),'2025-12-04');assert.equal(await f.$eval('.k4-edit',e=>e.open),true);
+ for(const act of ['save','clear','needs','todo','ics'])if(await f.$(`[data-act=${act}]`))await f.$eval(`[data-act=${act}]`,e=>e.click());
+ await f.waitForSelector('.toast.on');assert.match(await f.$eval('.toast',e=>e.textContent),/계정 기록을 읽지 못했어요/);
+ for(const name of ['keep4Save','keep4NeedDates','open'])assert.deepEqual(await calls(name),[],name);
+ assert.equal(await f.$eval('#kdate',e=>e.value),'2025-12-04','누른 뒤에도 남는다');assert.equal((await f.$$('.k4-paused')).length,1);
+ await say(`${ready}api.returned()`);await f.waitForFunction(()=>!document.querySelector('.k4-paused'));
+ assert.equal(await f.$eval('#kdate',e=>e.value),'2025-12-04');assert.equal(await f.$eval('.k4-edit',e=>e.open),true);
+ await f.click('.k4 [data-act=save]');await wait(80);assert.deepEqual((await calls('keep4Save')).map(r=>r[1]),['2025-12-04']);
+});
+test('내 4급: 두 기기의 진도가 갈리면 홈 칸과 자세히 모두 고르기 창을 여는 단추가 된다',{skip},async t=>{
+ const split=`st.keep4={readState:'conflict',room:null,ask:null,today:'2027-03-01'};`;
+ const a=await open(t,'',{patch:`st.lang='ko';${split}`});await a.f.waitForSelector('#home [data-k4=recover]');
+ assert.match(await a.f.$eval('#home .k4card',e=>e.textContent),/이어 갈 기록 고르기/);await a.f.click('#home [data-k4=recover]');await wait(80);
+ assert.equal((await a.calls('keep4Recover')).length,1);assert.equal(await a.f.$('#paper.on'),null,'막힌 자세히를 열지 않는다');
+ const b=await open(t,'view=keep4',{patch:`st.lang='ko';${split}`});await b.f.waitForSelector('.k4 [data-act=recover]');assert.equal(await b.f.$('#kdate'),null);
+ await b.f.click('.k4 [data-act=recover]');await wait(80);assert.equal((await b.calls('keep4Recover')).length,1);
+ // 열어 둔 자세히에서 갈려도 적던 것 위에 단추가 선다.
+ const c=await open(t,'view=keep4',{patch:`st.lang='ko';${K4AT("announced:'2025-12-01'",'2027-03-01')}`});await c.f.waitForSelector('.k4-top');
+ await c.say(`${split}api.returned()`);await c.f.waitForSelector('.k4-paused [data-act=recover]');await c.f.click('.k4-paused [data-act=recover]');await wait(80);assert.equal((await c.calls('keep4Recover')).length,1);
+});
+test('내 4급: 계정 기록을 다시 읽는 중에 저장을 누르면 불러오는 중이라고 말하고, 오타 물음과 적은 날짜를 남긴다',{skip},async t=>{
+ const {f,calls,say}=await open(t,'view=keep4',{patch:`st.lang='ko';${K4AT("announced:'2025-06-01'",'2026-12-15')}window.fail.keep4Save={ok:false,error:true,code:'KEEP4_NOT_READY',readState:'loading'};`});
+ await f.waitForSelector('.k4-edit summary');await f.click('.k4-edit summary');await f.fill('#kdate','2025-07-01');await f.click('.k4 [data-act=save]');
+ await f.waitForSelector('.k4-ask');assert.equal(await f.$eval('#kdate',e=>e.value),'2025-07-01','물음을 그려도 적은 날짜가 남는다');
+ await f.click('[data-act=typo][data-v=fix]');await f.waitForSelector('.toast.on');assert.match(await f.$eval('.toast',e=>e.textContent),/불러오는 중/);
+ assert.equal(await f.$eval('#kdate',e=>e.value),'2025-07-01');assert.ok(await f.$('.k4-ask'),'묻던 자리가 남는다');
+ await say('fail.keep4Save={ok:true}');await f.click('[data-act=typo][data-v=fix]');await wait(80);
+ assert.deepEqual((await calls('keep4Save')).map(r=>[r[1],r[2].choice]),[['2025-07-01','fix'],['2025-07-01','fix']],'옛 날짜가 아니라 고친 날짜를 저장한다');
+});
+test('내 4급: 고른 회차의 접수 기간이 자세히에 있고, 접수 중이면 TOPIK 누리집으로 가는 길이 붙는다',{skip},async t=>{
+ const at=today=>K4AT("announced:'2025-06-10',plannedRound:{cycleId:'cy-a',round:111,exam:'2027-04-11',announce:'2027-05-31',at:1}",today);
+ for(const [today,reg,link] of [['2027-01-10',/접수1월 26일~2월 1일시험/,0],['2027-01-30',/접수1월 26일~2월 1일지금 접수 중시험/,1],['2027-02-02',null,0]]){
+  const {f}=await open(t,'view=keep4',{patch:`st.lang='ko';${at(today)}`});await f.waitForSelector('.k4-round.mine');
+  const text=await f.$eval('.k4-round.mine .k4-steps',e=>e.textContent);if(reg)assert.match(text,reg,today);else assert.doesNotMatch(text,/접수/,today);
+  assert.equal((await f.$$('.k4-round.mine a[href^="https://www.topik.go.kr"]')).length,link,today);
+  assert.equal(await f.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+ }
+});
+test('내 4급: 불러오는 중에는 물음과 날짜 칸이 없다',{skip},async t=>{
+ const {f}=await open(t,'view=keep4',{patch:"st.keep4={readState:'loading',room:null,ask:null,today:'2026-12-14'}"});
+ await f.waitForSelector('.k4');assert.equal(await f.$('#kdate'),null);assert.equal(await f.$('[data-act]'),null);
 });
 test('CA11 · CA8 여는 곳이 없으면 안내판, 못 열면 까닭 한 줄',{skip},async t=>{
  const a=await open(t);await a.f.click('#road');await a.f.waitForSelector('.pp-brief');assert.match(await a.f.$eval('.note',e=>e.textContent),/나의 서울 드라마|My Seoul Drama/);
@@ -143,11 +336,14 @@ test('GB12 시험처럼 풀기: 넘길 때 초점이 새 문제로 가고 답은
  assert.equal(await f.$$eval('.m-row',els=>els.filter(e=>/Question/.test(e.textContent)).length),10);assert.equal(await f.$eval('.m-row:nth-of-type(5) span[lang=en]',e=>e.textContent),'Not answered');
 });
 test('GA13 · GB8 첫 화면의 말은 들어오는 움직임이 끝난 뒤 1초를 센다',{skip},async t=>{
- const {f}=await open(t,'',{motion:true,patch:`st.facts.studyTimes=[Date.now()-5*86400000]`});
- await f.evaluate(()=>{localStorage.clear();});await f.click('#door');
- await f.waitForSelector('#campus.hold',{timeout:4000});await f.waitForSelector('#campus:not(.hold)',{timeout:6000});
+ // 현관 화면의 말도 1초 보이면 센다. 바쁜 PC에서는 현관에 1초 넘게 머물러 같은 말이 먼저 세어졌으므로(12-15), 들어오는 움직임이 시작될 때까지는 탭이 가려진 것으로 둔다.
+ const {f}=await open(t,'',{motion:true,patch:`st.facts.studyTimes=[Date.now()-5*86400000]`,before:context=>context.addInitScript(()=>{window.covered=true;Object.defineProperty(Document.prototype,'hidden',{configurable:true,get:()=>window.covered});})});
  const said=()=>f.evaluate(()=>{dispatchEvent(new Event('pagehide'));return localStorage.getItem('synk.world.said.v1:a');});
- assert.equal(await said(),null);await wait(1500);assert.match(await said()||'',/w3/);
+ // 움직임이 끝난 그 순간의 기록은 화면 안에서 바로 읽는다. 밖에서 물으면 그사이 1초가 지날 수 있다.
+ await f.evaluate(()=>{localStorage.clear();const campus=document.querySelector('#campus');let held=false;window.atEnd=new Promise(done=>{setTimeout(()=>done('들어오는 움직임이 끝나지 않았다'),30e3);
+  new MutationObserver((_,o)=>{if(campus.classList.contains('hold')){held=true;window.covered=false;return;}if(!held)return;o.disconnect();dispatchEvent(new Event('pagehide'));done(localStorage.getItem('synk.world.said.v1:a'));}).observe(campus,{attributes:true,attributeFilter:['class']});});});
+ await f.click('#door');assert.equal(await f.evaluate(()=>window.atEnd),null);
+ await wait(1500);for(let i=0;i<40&&!/w3/.test(await said()||'');i++)await wait(200);assert.match(await said()||'',/w3/);
 });
 test('CA9 시작하다 깨져도 빈 화면으로 남지 않는다',{skip},async t=>{
  const context=await browser.newContext();t.after(()=>context.close());const page=await context.newPage();

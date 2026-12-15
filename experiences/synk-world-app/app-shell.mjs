@@ -25,7 +25,7 @@ import {t,tMessage,currentLang,setLang,onLang,hasString,situationName,meText} fr
 import {restoreDisplayLanguage,commitDisplayLanguage} from './display-language-sync.mjs';
 import {createSeoulEntry,seoulText,photoView,GUEST_ARRIVAL_KEY} from './seoul-entry.mjs';
 import {createFrontEntry} from './world-front-entry.mjs';
-import {createSchoolEntry} from './world-school-entry.mjs';
+import {createSchoolEntry,readKeep4Mark,KEEP4_PENDING} from './world-school-entry.mjs';
 import {LEARN_SOON,installLearnSoon} from './world-learn-soon.mjs';
 const $=s=>document.querySelector(s);
 // pagehide closes this capability object; a restored document must reverify it.
@@ -187,8 +187,23 @@ const writingRequested=examRequested==='topik2'&&new URLSearchParams(location.se
 // ?drama=1(11-02, 드라마 말하기 코호트 링크): 로그인은 전체 페이지 이동이고 돌아오는 주소에 쿼리가 없어, 이 탭에 30분 동안 남겨 두었다가
 // 로그인한 상태로 들어왔을 때 한 번 연다(로그인 전에는 launchGame이 로그인 창을 열고 표시는 남는다).
 const DRAMA_PENDING='synk.world.drama.pending';
-// 로그인을 거쳐 돌아온 드라마 바로가기는 30분 남기되, 주소가 다른 바로가기(옷장 · 카페 · 시험)를 부르면 그쪽이 이기고 남은 드라마 표시는 지운다(FA2).
-let dramaRequested=Boolean(dramaInvite.language)||(()=>{try{const q=new URLSearchParams(location.search);if(q.get('drama')==='1')sessionStorage.setItem(DRAMA_PENDING,String(Date.now()));else if(q.get('wardrobe')==='1'||q.get('cafe')==='1'||q.has('exam')||q.get('me2')==='1'){sessionStorage.removeItem(DRAMA_PENDING);return false;}const at=Number(sessionStorage.getItem(DRAMA_PENDING));if(at&&Date.now()-at<30*60000)return true;sessionStorage.removeItem(DRAMA_PENDING);}catch{}return false;})();
+// 내 4급 바로가기(/world/?keep4=1, 장 261214-LIFE-keep4-home 만들 것 8): 이 탭에 30분 동안 표시를 남겨 로그인을 거쳐 돌아와도 학교 홈의 「내 4급」을 연다.
+// 바로가기를 읽으면 ?reminder처럼 주소에서 keep4를 지운다(공개 방문 셈은 쿼리가 있는 주소를 세지 않는다).
+const keep4Mark={
+ pending(){try{const r=readKeep4Mark({search:'',storedAt:sessionStorage.getItem(KEEP4_PENDING),now:Date.now()});if(r.drop)sessionStorage.removeItem(KEEP4_PENDING);return r.pending;}catch{return false;}},
+ set(){try{sessionStorage.setItem(KEEP4_PENDING,String(Date.now()));}catch{}},
+ clear(){try{sessionStorage.removeItem(KEEP4_PENDING);}catch{}},
+ // 학교가 같은 쪽에서 같은 표시로 두 번 열지 않게 표시의 시각을 넘긴다(손님은 로그인 복귀를 위해 표시가 남는다).
+ stamp(){try{return sessionStorage.getItem(KEEP4_PENDING);}catch{return null;}},
+};
+// 주소에서 keep4를 지우기 전에 잡아 둔다 — 아래 드라마 · 제2의 나 표시 정리가 이 값을 본다.
+const keep4Asked=new URLSearchParams(location.search).get('keep4')==='1';
+// 다른 바로가기 주소로 들어오면(r.drop) 30분 안에 남은 내 4급 표시를 지운다. 쿼리 없이 돌아온 주소(로그인 복귀)는 표시를 지킨다.
+{const url=new URL(location.href),r=readKeep4Mark({search:url.search,storedAt:keep4Mark.stamp(),now:Date.now()});
+ if(r.mark)keep4Mark.set();else if(r.drop)keep4Mark.clear();
+ if(r.strip){url.searchParams.delete('keep4');history.replaceState(history.state,'',url.href);}}
+// 로그인을 거쳐 돌아온 드라마 바로가기는 30분 남기되, 주소가 다른 바로가기(옷장 · 카페 · 시험 · 내 4급)를 부르면 그쪽이 이기고 남은 드라마 표시는 지운다(FA2).
+let dramaRequested=Boolean(dramaInvite.language)||(()=>{try{const q=new URLSearchParams(location.search);if(keep4Asked){sessionStorage.removeItem(DRAMA_PENDING);return false;}if(q.get('drama')==='1')sessionStorage.setItem(DRAMA_PENDING,String(Date.now()));else if(q.get('wardrobe')==='1'||q.get('cafe')==='1'||q.has('exam')||q.get('me2')==='1'){sessionStorage.removeItem(DRAMA_PENDING);return false;}const at=Number(sessionStorage.getItem(DRAMA_PENDING));if(at&&Date.now()-at<30*60000)return true;sessionStorage.removeItem(DRAMA_PENDING);}catch{}return false;})();
 async function restoreConnectedHome(){
  // native 계정 연결은 새 인증 경계다. 진행 중인 복원(초기 복원 포함)에 합류하되 연결 완료·오류 화면은 이 경계가 맡고, 앞 시도의 화면 처리는 물러난다.
  authBoundary++;
@@ -247,7 +262,7 @@ const life=createLifeSession({
  onAnswers:()=>life.education?.refresh(),
  // 세우기가 실패하면 확인 중을 거두고 읽지 못한 상태로 둔다(튜터는 「내 계정」으로 안내한다 — B 전 묶음 13 ③ · 23). 다음 학습을 누르면 다시 세운다(openLife).
  // 기록을 이미 세운 뒤(onReady 안)의 실패는 알림만 띄운다 — 선 기록 위에 읽지 못한 그림을 덧칠하면 openLife가 다시 세우지 않아 다음 새로 고침까지 남는다.
- onError:error=>{home.toast(error.message||'생활 진도를 확인하지 못했어요.');const owner=life.owner;if(owner&&!life.mounted)home.updateLearning?.(lifeHomeSummary(owner,{phase:'unreadable'}));},
+ onError:error=>{home.toast(error.message||'생활 진도를 확인하지 못했어요.');const owner=life.owner;if(owner&&!life.mounted)home.updateLearning?.(lifeHomeSummary(owner,{phase:'unreadable'}));school?.refresh?.();},
 });
 // 학습 알림 2단 · 앱을 닫아도 받기(world-push.mjs, 설계 qa/push-reminders-20261022): 설정값 worldPush가 켜졌을 때(기본 꺼짐), 계정 모드의 웹에서만
 // (PC 앱 창은 푸시 서비스가 없다). 꺼져 있으면 2단의 줄·안내·상태 읽기가 모두 없다. 서비스 워커는 WORLD 뿌리(/world/world-push-sw.js, 범위 /world/)다.
@@ -685,7 +700,7 @@ if(speakingOn)void import('./world-speaking-practice.mjs').then(module=>{speakin
 let me2Module=null,me2=null,me2Owner=null;
 // 로그인은 전체 페이지 이동이고 돌아오는 주소에 쿼리가 없다 — 초대 링크의 첫 방문은 로그인 전일 때가 많아, ?drama=1처럼 이 탭에 30분 남겨 두었다가 로그인한 뒤 한 번 연다.
 const ME2_PENDING='synk.world.me2.pending';
-const me2Requested=(()=>{try{const q=new URLSearchParams(location.search);if(q.get('me2')==='1')sessionStorage.setItem(ME2_PENDING,String(Date.now()));else if(q.get('wardrobe')==='1'||q.get('cafe')==='1'||q.has('exam')||q.get('drama')==='1'){sessionStorage.removeItem(ME2_PENDING);return false;}const at=Number(sessionStorage.getItem(ME2_PENDING));if(at&&Date.now()-at<30*60000)return true;sessionStorage.removeItem(ME2_PENDING);}catch{return new URLSearchParams(location.search).get('me2')==='1';}return false;})();
+const me2Requested=(()=>{try{const q=new URLSearchParams(location.search);if(keep4Asked){sessionStorage.removeItem(ME2_PENDING);return false;}if(q.get('me2')==='1')sessionStorage.setItem(ME2_PENDING,String(Date.now()));else if(q.get('wardrobe')==='1'||q.get('cafe')==='1'||q.has('exam')||q.get('drama')==='1'){sessionStorage.removeItem(ME2_PENDING);return false;}const at=Number(sessionStorage.getItem(ME2_PENDING));if(at&&Date.now()-at<30*60000)return true;sessionStorage.removeItem(ME2_PENDING);}catch{return new URLSearchParams(location.search).get('me2')==='1';}return false;})();
 const me2Allowed=()=>operating&&!!account?.supportsMe2&&!!client.snapshot;
 // 서울행 「내 사진으로」 칸과 맞춤 앞면의 얼굴 원이 함께 쓰는 status. 기다리는 사이 계정이 바뀌었으면 null(앞 계정의 사진을 새 계정에 넣지 않는다).
 async function me2Status(){if(!me2Allowed())return {status:'not_invited'};const owner=client.snapshot?.accountId,out=await account.me2Request({action:'status'});return client.snapshot?.accountId===owner&&!(out?.accountId&&out.accountId!==owner)?out:null;}
@@ -1022,7 +1037,8 @@ async function clearPracticeNow(){
   if(!same()||!window.confirm(meText('me.clearSkippedAsk',{n:result.skipped}))||!same())return;
   waiting();try{result=await education.clearPractice({allowSkipped:result.skipped});}catch{result=null;}waited();
  }
- if(result?.ok&&typeof school!=='undefined')school?.clearLocal?.(owner);
+ // 내 4급 점검 기록이 막혀(불러오는 중, 충돌) 못 지워졌으면 다 비웠다고 말하지 않는다.
+ if(result?.ok&&typeof school!=='undefined'){const local=school?.clearLocal?.(owner);if(local&&local.ok===false)result={...result,partial:true};}
  if(result?.ok&&typeof clearCafeTimes==='function')clearCafeTimes({owner});
  home.toast(meText(result?.ok?(result.partial?'me.clearPartial':'me.clearDone'):result?.code==='UNSENT'?'me.clearUnsent':'me.clearFailed'));
  // 결과와 상관없이 계정 설정 스냅샷을 새로 받아 그린다 — 결과를 모르는 실패도 서버에서는 비워졌을 수 있다(동의 체크박스의 판 번호 — §22-4 · 4-5 대체 설계 검토 F8).
@@ -1329,7 +1345,9 @@ const deviceRecords=createDeviceRecordsOffer({storage:localStorage,learningStatu
 commands['seoul-move']=button=>seoul.moveChoice(button.dataset.choice);
 commands['device-records']=button=>{const line=document.querySelector('[data-device-records-status]');return deviceRecords.choose(button.dataset.choice,{owner:client.snapshot?.accountId||'guest',
  status:(text,busy)=>{if(line)line.textContent=text;document.querySelectorAll('[data-world="device-records"]').forEach(node=>{node.disabled=busy;});}});};
-seoul=createSeoulEntry({dramaPending:()=>dramaRequested||me2Requested||reminderWaiting(),restored:initialRestoreReady,client:()=>client,life,home,worldUrl,launchGame,show,close,selectLanguage,tutorStatus,native:()=>operating&&account?.supportsSpeaking===false,frontOn:()=>!!(school?.soon()||front?.soon()),schoolOn:()=>!!school?.soon(),
+seoul=createSeoulEntry({dramaPending:()=>dramaRequested||me2Requested||reminderWaiting(),
+ // 내 길의 「내 4급」 줄: 서울행을 마친 것으로 적지 않고 바로가기와 같은 표시로 학교를 연다. 학교가 막힌 계정이면 false(줄을 숨긴다).
+ keep4Pending:()=>keep4Mark.pending(),openKeep4:()=>{if(!school)return false;keep4Mark.set();if(!school.free()){keep4Mark.clear();return false;}void school.enter();return true;},restored:initialRestoreReady,client:()=>client,life,home,worldUrl,launchGame,show,close,selectLanguage,tutorStatus,native:()=>operating&&account?.supportsSpeaking===false,frontOn:()=>!!(school?.soon()||front?.soon()),schoolOn:()=>!!school?.soon(),
  // 서울행 얼굴 고르기의 「내 사진으로」 칸(설계 seoul-arrival 5절 「사진」): 내 정보 시트의 제2의 나 줄과 같은 조건 · 같은 판을 쓴다.
  // 시범 밖(계정 모드 아님 · PC 창)은 정해진 「아님」, 다른 계정의 응답은 버려 모름(null)으로 돌려준다.
  me2:{status:()=>me2Status(),open:()=>openMe2()}});
@@ -1342,7 +1360,7 @@ front=createFrontEntry({client:()=>client,life,home,worldUrl,launchGame,openLife
  goalConsent:()=>{let scoped=false;try{scoped=!!life.progress?.status?.()?.scoped;}catch{}return {needed:true,label:t(scoped?'goal.consent.account':'goal.consent.device'),note:t('goal.consent.note')};},
  me2Photo:async()=>{const v=photoView(await me2Status());return v?.on?v.url:null;}});
 // 새솔대학교 학교 화면(experiences/school-front, 12-04): 서울행을 끝낸 학생과 ?school=1은 학교가 홈이다. Atlas 신판 주인도 같다(신판 한 길의 홈). 스위치는 SCHOOL_AUTO.
-school=createSchoolEntry({client:()=>client,life,home,worldUrl,launchGame,openLife:(...v)=>openLife(...v),signIn,profile,openStory:opts=>seoul.openRoad(opts),openTown:()=>town(),selectLanguage,close,
+school=createSchoolEntry({openRecovery:()=>{life.recoveryShown=false;showLifeRecovery();},keep4Pending:()=>keep4Mark.pending(),clearKeep4Pending:()=>keep4Mark.clear(),keep4Stamp:()=>keep4Mark.stamp(),client:()=>client,life,home,worldUrl,launchGame,openLife:(...v)=>openLife(...v),signIn,profile,openStory:opts=>seoul.openRoad(opts),openTown:()=>town(),selectLanguage,close,
  // 공개본 「준비 중 · 2027년 2월」(LEARN_SOON, 11-24 · 12-04 유호님 확정): 학교에서 옛 레슨 · 게임을 눌러도 배우기 판과 같은 안내를 띄운다. 로컬 시험 서버(data-learn-soon="off")는 끈다.
  learnSoon:()=>LEARN_SOON&&document.documentElement?.dataset?.learnSoon!=='off'?()=>learnSoon.open():null,
  // 학교 알림 종이 대신 WORLD 설정 시트를 학교 위에 연다 — 1단 권한 묻기 · 2단 「앱을 닫아도 받기」 동의가 그 시트의 「학습 알림」 묶음에 있다.
