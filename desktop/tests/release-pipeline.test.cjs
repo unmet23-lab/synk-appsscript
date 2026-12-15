@@ -45,6 +45,20 @@ test('release rejects missing and partially reverted Windows notification owners
   fs.writeFileSync(owner,root.replace('if(!packaged||smoke','if(false'));reject(/unreviewed program-root/);
   fs.unlinkSync(owner);reject(/missing src\/program-root/);
 });
+test('bundled clients retain the shared source audit while platform snapshots always enforce the notification owner',t=>{
+  const {audit}=require('../tools/freeze-platform-release.cjs');
+  const {sourceHash}=require('../tools/source-hash.cjs');
+  const f=fixture(t);freeze(f);
+  const source=path.join(f.output,'source'),file=path.join(source,'src/program-root.cjs');
+  fs.writeFileSync(file,'module.exports={resolveProgramRoot(){}};\n');
+  const files=inventory(source);
+  assert.doesNotThrow(()=>audit(source,files));
+  const specFile=path.join(f.output,'release-input.json'),spec=JSON.parse(fs.readFileSync(specFile));
+  fs.writeFileSync(specFile,JSON.stringify({...spec,sourceFiles:files,sourceHash:sourceHash(source)}));
+  assert.throws(()=>validateSnapshot(f.output),/unreviewed program-root/);
+  fs.writeFileSync(path.join(source,'src/secrets.pem'),'private');
+  assert.throws(()=>audit(source,inventory(source)),/Private source filename/);
+});
 test('Windows launch verification rejects stale packaged bytes before starting the QA process',t=>{
   const {verifyNotificationOwner}=require('../tools/freeze-platform-release.cjs');
   const f=fixture(t);freeze(f);

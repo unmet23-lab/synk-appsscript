@@ -39,8 +39,12 @@ function verifyNotificationOwner(read,files) {
      !/^  ownSession\.setPermissionCheckHandler\(.+=>worldNotification\(/m.test(main))fail('unguarded WORLD permission');
   return true;
 }
-function audit(root,files) {
+// WORLD and Workspace are distinct products with their own verified baselines.
+function auditPlatform(root,files) {
+  audit(root,files);
   verifyNotificationOwner(name=>fs.readFileSync(path.join(root,name)),files);
+}
+function audit(root,files) {
   const patterns=[/-----BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY-----/,/gh[pousr]_[A-Za-z0-9_]{20,}/,/sb_secret_[A-Za-z0-9_-]+/,/C:\\Users\\[^\\\s"']+/i];
   for(const item of files){assert(!/(?:\.env$|\.log$|\.pem$|\.pfx$|\.p12$|\.key$|\.sqlite|\.db$|auth\.json$|cookies|vault\.json|credentials)/i.test(item.path),'Private source filename: '+item.path);if(/\.(?:cjs|mjs|js|json|html|txt)$/.test(item.path)){const contents=fs.readFileSync(path.join(root,item.path),'utf8');assert(!patterns.some(pattern=>pattern.test(contents)),'Private source content: '+item.path);}}
 }
@@ -64,10 +68,10 @@ function freeze({source,output,definition}) {
     // GE6: 동결본에도 핵심 모듈이 모두 실제 파일로 들어갔는지 다시 확인한다
     if(needsMotifCore)for(const name of MOTIF_CORE_REQUIRED){const file=path.join(core,name);assert(fs.existsSync(file)&&fs.lstatSync(file).isFile(),'Motif core file missing: '+name);}
   }
-  const files=inventory(stage);audit(stage,files);
+  const files=inventory(stage);auditPlatform(stage,files);
   const contract={...definition,electronVersion:'44.10.0',sourceHash:sourceHash(stage),sourceFiles:files};
   fs.writeFileSync(path.join(output,'release-input.json'),JSON.stringify(contract,null,2)+'\n');
   return {ok:true,releaseId:contract.releaseId,buildId:contract.buildId,sourceHash:contract.sourceHash,sourceFiles:files.length,sourceBytes:files.reduce((sum,file)=>sum+file.bytes,0)};
 }
 if(require.main===module){try{const args=Object.fromEntries(process.argv.slice(2).map(arg=>{const match=/^--(source|out|definition)=(.+)$/.exec(arg);assert(match,'Unsupported argument');return [match[1],path.resolve(match[2])];}));assert(args.source&&args.out&&args.definition,'Use --source=desktop --out=release --definition=definition.json');console.log(JSON.stringify(freeze({source:args.source,output:args.out,definition:JSON.parse(fs.readFileSync(args.definition))})));}catch(error){console.error(error.message);process.exitCode=1;}}
-module.exports={freeze,inventory,audit,digest,verifyNotificationOwner,MOTIF_CORE_REQUIRED};
+module.exports={freeze,inventory,audit,auditPlatform,digest,verifyNotificationOwner,MOTIF_CORE_REQUIRED};

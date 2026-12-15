@@ -6,7 +6,7 @@ const fs=require('node:fs'),path=require('node:path'),crypto=require('node:crypt
 const {createRequire}=require('node:module');
 const {sourceHash}=require('./source-hash.cjs');
 const {verifyArchive}=require('./archive-verification.cjs');
-const {inventory,audit}=require('./freeze-platform-release.cjs');
+const {inventory,auditPlatform}=require('./freeze-platform-release.cjs');
 // GE3: 동결된 unified/tools에 motif-node-runtime.cjs가 없어도(격리 적재 시험 등) 모듈 적재 자체는 죽지 않도록 쓸 때 읽는다
 const motifRuntime=()=>require('./motif-node-runtime.cjs');
 // 가게 숏폼 FFmpeg 준비 도구도 같은 까닭으로 쓸 때 읽는다
@@ -179,7 +179,7 @@ function prepareTargetPcAuditNative(stage,{platform,arch}){
   return {verified:false,sha256:null};
 }
 function command(exe,args,options={}){const result=cp.spawnSync(exe,args,{encoding:'utf8',windowsHide:true,maxBuffer:16<<20,timeout:600000,...options});assert(result.status===0,'Command failed: '+exe+' '+(result.error?.message||result.stderr||result.stdout));return result.stdout;}
-function validateSnapshot(root){const spec=JSON.parse(fs.readFileSync(path.join(root,'release-input.json'))),source=path.join(root,'source');assert(spec.schemaVersion===1&&spec.product==='platform'&&spec.channel==='preview','Unsupported release');assert(spec.releaseId==='platform-preview-'+spec.version&&/^\d+\.\d+\.\d+$/.test(spec.version)&&/^\d{8}\.\d+$/.test(spec.buildId),'Invalid release identity');assert(JSON.stringify(inventory(source))===JSON.stringify(spec.sourceFiles),'Frozen source changed');audit(source,spec.sourceFiles);assert(sourceHash(source)===spec.sourceHash,'Frozen source hash changed');return spec;}
+function validateSnapshot(root){const spec=JSON.parse(fs.readFileSync(path.join(root,'release-input.json'))),source=path.join(root,'source');assert(spec.schemaVersion===1&&spec.product==='platform'&&spec.channel==='preview','Unsupported release');assert(spec.releaseId==='platform-preview-'+spec.version&&/^\d+\.\d+\.\d+$/.test(spec.version)&&/^\d{8}\.\d+$/.test(spec.buildId),'Invalid release identity');assert(JSON.stringify(inventory(source))===JSON.stringify(spec.sourceFiles),'Frozen source changed');auditPlatform(source,spec.sourceFiles);assert(sourceHash(source)===spec.sourceHash,'Frozen source hash changed');return spec;}
 
 function verifySignalPackage({signalOut,version,pin,files,payload}){
   const read=(name)=>{const file=path.join(signalOut,name);assert(fs.existsSync(file)&&fs.lstatSync(file).isFile(),'Signal success evidence missing: '+name);try{return JSON.parse(fs.readFileSync(file,'utf8'));}catch{throw Error('Signal success evidence invalid: '+name);}};
