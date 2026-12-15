@@ -438,6 +438,9 @@
     "estimate-auth.cjs": [
       "estimate"
     ],
+    "estimate-device.cjs": [
+      "Estimate"
+    ],
     "estimate-window.cjs": [
       "Estimate"
     ],

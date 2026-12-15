@@ -54,6 +54,11 @@ function fromApp({plan,sites,estimate},notices){
         cards.push({id:item.cardId,kind:'lead',title:'최신 원문 확인 '+item.ref,detail:'메일 확인이 끝난 뒤 답장과 처리 상태를 확인해 주세요.',blocked:true});
         continue;
       }
+      if(t.orderAlert){
+        const {copy}=require('./estimate-order-events.cjs');
+        cards.push({id:item.cardId,kind:'lead',title:copy.attention+' '+item.ref,detail:t.reason,urgent:true,blocked:true});
+        continue;
+      }
       if(t.status==='review'&&t.orderFields){
         cards.push({id:item.cardId,kind:'lead',title:'주문 원문 확인 '+item.ref,detail:t.reason,blocked:true});
         continue;

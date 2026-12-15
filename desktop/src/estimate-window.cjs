@@ -6,53 +6,241 @@ const {createBackgroundEstimateService}=require('./estimate-background.cjs');
 const {readClientConfig,configPath}=require('./estimate-auth.cjs');
 const {cakeShop,projectOrder}=require('./solio-cake-inquiry.cjs');
 const {ruleStore,limits,hasRule}=require('./estimate-chat-rules.cjs');
+const {deviceStore,signature}=require('./estimate-device.cjs');
+const {tally,format,copy,describeAlert}=require('./estimate-order-events.cjs');
 const {chatAction,isChatAction}=require('./estimate-chat.cjs');
 
-function createEstimateWindow({BrowserWindow,ipcMain,session,safeStorage,shell,userData,getBinding,getParent,readPlan,serviceFactory=createBackgroundEstimateService}){
+function createEstimateWindow({BrowserWindow,ipcMain,session,safeStorage,shell,userData,getBinding,getParent,readPlan,getRenewingBinding,deviceEnabled=false,notify,canNotify,chooseFile,atLogin,protectedRun,serviceFactory=createBackgroundEstimateService}){
   const base=path.join(__dirname,'..','renderer','estimate');
   const entry=pathToFileURL(path.join(base,'index.html')).href;
   const allowed=new Set(['index.html','estimate.css','estimate-ui.js','estimate-demo.js','estimate-chat.css','estimate-chat.js'].map(name=>pathToFileURL(path.join(base,name)).href));
   for(const font of ['SUIT.woff2','InterTight-Regular.woff2','InterTight-SemiBold.woff2','InterTight.woff2'])
     allowed.add(pathToFileURL(path.join(__dirname,'..','assets','launcher',font)).href);
   let panel=null,service=null,bound=null,changeTimer=null,retiring=null;
-  const current=()=>{const binding=getBinding();return !!bound&&!!binding&&binding.owner===bound.owner&&binding.generation===bound.generation;};
+  let interrupted=false;
+  const renewing=()=>{
+    const b=getRenewingBinding?.();
+    return !!bound&&!!b&&b.owner===bound.owner&&b.generation===bound.generation;
+  };
+  const current=()=>{
+    const binding=getBinding();
+    if(!binding&&bound&&renewing()&&watch&&consent)interrupted=true;
+    return !interrupted&&!!bound&&!!binding&&binding.owner===bound.owner&&binding.generation===bound.generation;
+  };
   const checked=event=>current()&&panel&&!panel.isDestroyed()&&event.sender===panel.webContents&&event.senderFrame===panel.webContents.mainFrame&&event.senderFrame.url===entry;
   function changed(){
+    observe();
     if(changeTimer||!panel)return;
     changeTimer=setTimeout(()=>{changeTimer=null;if(current()&&panel&&!panel.isDestroyed()&&panel.webContents.getURL()===entry)panel.webContents.send('synk:estimate-updated');},200);
   }
-  let refreshTimer,last=null,version=0;
+  let refreshTimer,last=null,version=0,paused=false,revision=0;
   let watch='',sessionKey='',stopped=null;
   const scope=boxes=>boxes?.length?require('node:crypto').createHash('sha256')
     .update(JSON.stringify([sessionKey,boxes.map(b=>[b.id,b.label,b.provider]).sort()])).digest('hex'):'';
   function stopWatch(reason='중지',preserve=true){
     if(!watch||!current())return;
-    watch='';
+    watch='';paused=true;revision++;clearTimeout(refreshTimer);refreshTimer=null;
     stopped={owner:bound.owner,generation:bound.generation,reason};
     if(!panel){version++;clear(preserve);}else invalidate();
   }
-  async function setWatch(enable,key){
-    if(!enable){stopWatch();return true;}
+  async function setWatch(enable,key,keep=false){
+    if(!enable){
+      version++;
+      if(restoring&&!watch)clear();
+      const owner=getBinding()?.owner;
+      const removed=revoke(owner);
+      stopWatch(removed?copy.stopped:copy.attentionStopped);
+      if(owner)stopped={...getBinding(),reason:removed?copy.stopped:copy.attentionStopped};
+      return removed?true:'disk';
+    }
     const original=service,stamp=version;
     if(!key||!original||!panel||!current()||!cakeShop(await settings()))return false;
     const state=await original.snapshot();
     if(!state?.ok||!current()||!panel||original!==service||stamp!==version||
       scope(state.data?.boxes)!==key||state.data.boxes.some(b=>b.phase!=='complete'))return false;
-    stopped=null;watch=key;version++;return true;
+    if(!keep&&deviceEnabled&&!revoke(bound.owner))return false;
+    if(keep){
+      if(!deviceEnabled)return false;
+      const b=bound,shop=await settings();
+      if(!same(b)||!cakeShop(shop))return false;
+      const store=device(b.owner),config=await store.config();
+      if(!same(b)||!panel||original!==service||stamp!==version||state.data.boxes.some(x=>x.provider!=='naver'&&!config[x.provider]))return false;
+      const id=signature(b.owner,state.data.boxes,shop,config);
+      if(!id)return false;
+      const now=Date.now(),since=Math.min(now,...state.data.boxes.map(box=>Number.isSafeInteger(box.completedAt)&&box.completedAt>0?box.completedAt:now));
+      const doc=tally(state.data,{id,seen:[],since},now,true).next;
+      try{store.remember(doc);}catch{return false;}
+      consent=doc;attempted=JSON.stringify([b.owner,b.generation]);
+    }
+    stopped=null;retrying=false;watch=key;version++;
+    if(paused){
+      paused=false;
+      const expected=sessionKey;
+      follow(original,()=>sessionKey===expected&&current()&&!!(panel||watch));
+    }
+    return true;
+  }
+  const device=owner=>deviceStore({userData,owner,safe:safeStorage});
+  let consent=null,attempted='',restoring=null,probeTimer,importing=false;
+  let retrying=false,notificationFailed=false;
+  const same=b=>b&&getBinding()?.owner===b.owner&&getBinding()?.generation===b.generation;
+  function alert(body){
+    try{notificationFailed=!notify||notify({title:copy.notifyTitle,body})===false;}catch{notificationFailed=true;}
+  }
+  function revoke(owner){
+    consent=null;clearTimeout(probeTimer);probeTimer=null;
+    if(!owner||!deviceEnabled)return true;
+    try{return device(owner).revoke();}catch{return false;}
+  }
+  function halt(reason,preserve=reason!=='연결 상태 확인 필요'){
+    if(!current())return;
+    const live=!!consent;
+    if(live&&reason===copy.failure){
+      if(!retrying)alert(copy.retryLater);
+      retrying=true;
+      return;
+    }
+    const erased=!live||revoke(bound.owner);
+    if(live)alert(erased?copy.deniedResume:copy.attentionStopped);
+    stopWatch(erased?reason:copy.attentionStopped,!live&&preserve);
+  }
+  async function available(){
+    const b=getBinding();
+    if(!deviceEnabled||!b)return {};
+    try{
+      const setup=await device(b.owner).canInstall();
+      if(!same(b))return {};
+      return {setup,pending:!consent&&!!device(b.owner).consent(),damaged:setup&&device(b.owner).damaged(),quiet:notificationFailed||!notify||canNotify?.()===false,launch:!!atLogin?.(),busy:!!service||!!restoring||importing};
+    }catch{return {error:true,pending:!!stopped&&stopped.reason!==copy.stopped};}
+  }
+  async function install(){
+    const b=getBinding();
+    if(!deviceEnabled||!b||!chooseFile||importing||panel||service||restoring)return copy.setupBusy;
+    importing=true;
+    try{
+      const selected=await chooseFile(copy.setupPick,copy.setupFilter);
+      if(!same(b)||!selected)return copy.setupCancel;
+      return await device(b.owner).install(selected,()=>same(b)&&!panel&&!service&&!restoring)?copy.setupOk:copy.setupFail;
+    }catch{return copy.setupFail;}finally{importing=false;}
+  }
+  function watchService(binding,live){
+    return serviceFactory({root:path.join(userData,'Estimate'),owner:binding.owner,safe:safeStorage,isCurrent:live,
+      readConfig:()=>deviceEnabled?device(binding.owner).config():readClientConfig({filename:configPath(process.env,process.platform,userData)}),
+      openExternal:async url=>{if(!live()||!panel)throw Error('AUTH_CHANGED');return shell.openExternal(url);},onChange:changed});
+  }
+  // Scope changes revoke an opt-in. A failed read must never count as a changed scope.
+  function decision(active,doc,owner,state,shop,config){
+    if(!active)return 'stop';
+    if(!state?.ok||!shop||!config)return 'retry';
+    const boxes=state.data?.boxes;
+    if(!cakeShop(shop)||!boxes?.length||boxes.some(x=>x.provider!=='naver'&&!config[x.provider])||
+       signature(owner,boxes,shop,config)!==doc.id)return 'revoke';
+    return boxes.some(x=>!['complete','scanning','partial'].includes(x.phase))?'retry':'ok';
+  }
+  function observe(){
+    if(!consent||!watch||probeTimer||!current())return;
+    const original=service,before=consent,key=sessionKey;
+    const valid=()=>!!watch&&before===consent&&key===sessionKey&&original===service&&current();
+    probeTimer=setTimeout(async()=>{
+      probeTimer=null;
+      try{
+        if(!valid())return;
+        const state=await original.snapshot();
+        if(!valid())return;
+        const boxes=state?.data?.boxes;
+        if(!state?.ok){halt(copy.failure);return;}
+        if(scope(boxes)!==watch){halt(copy.deniedResume);return;}
+        if(boxes.some(b=>b.phase==='partial')){halt(copy.failure);return;}
+        if(boxes.some(b=>b.phase!=='complete'))return;
+        const shop=await settings(true),config=await device(bound?.owner).config();
+        if(!valid())return;
+        const check=decision(valid(),before,bound.owner,state,shop,config);
+        if(check!=='ok'){if(check!=='stop')halt(check==='revoke'?copy.deniedResume:copy.failure);return;}
+        retrying=false;
+        if(!panel)await orders(state,original,version,true);
+        if(!valid())return;
+        const {event,next}=tally(state.data,before,Date.now());
+        if(next.seen.length!==before.seen.length||next.seen.some((k,i)=>k!==before.seen[i])){
+          device(bound.owner).remember(next);consent=next;
+          if(event.n||event.review||event.missing)alert(format('notifyBody',event));
+        }
+      }catch{if(valid())halt(copy.failure);}
+    },350);
+    probeTimer.unref?.();
+  }
+  async function restore(b){
+    if(!deviceEnabled||!b||!same(b)||panel||service||importing)return;
+    const store=device(b.owner);
+    let doc;
+    try{doc=store.consent();}catch{
+      stopped={...b,reason:copy.unavailable};alert(copy.unavailable);return;
+    }
+    if(!doc)return;
+    const startVersion=version;
+    if(retiring)await retiring;
+    if(startVersion!==version||!same(b)||service||panel||importing)return;
+    const key=require('node:crypto').randomUUID();
+    bound={...b};sessionKey=key;
+    let checking=true;
+    const live=()=>key===sessionKey&&current()&&!!(checking||panel||watch);
+    try{
+      const shop=await settings(true);
+      if(!live())return;
+      if(!shop)throw Error('TEMPORARY');
+      if(!cakeShop(shop))throw Error('SHOP');
+      const config=await store.config();
+      if(!live())return;
+      const original=service=watchService(b,live);
+      const state=await original.snapshot();
+      if(!live())return;
+      const boxes=state?.data?.boxes;
+      const check=decision(live(),doc,b.owner,state,shop,config);
+      if(check==='stop')return;
+      if(check!=='ok')throw Error(check==='revoke'?'SCOPE':'TEMPORARY');
+      consent=doc;stopped=null;watch=scope(boxes);version++;
+      checking=false;
+      follow(original,live);
+      void Promise.resolve(original.action('scan',{})).then(result=>{
+        if(!live()||!consent)return;
+        if(!result?.ok)halt(copy.failure);else observe();
+      }).catch(()=>{if(live()&&consent)halt(copy.failure);});
+    }catch(error){
+      if(key===sessionKey&&current()){
+        const changed=['SCOPE','SHOP'].includes(error.message);
+        const erased=!changed||revoke(b.owner);
+        stopped={...b,reason:!erased?copy.attentionStopped:changed?copy.deniedResume:copy.retryNext};
+        alert(stopped.reason);clear();
+      }
+    }finally{checking=false;}
+  }
+  function maybeResume(){
+    const b=getBinding();
+    if(!deviceEnabled||!b||panel||service||importing||attempted===JSON.stringify([b.owner,b.generation]))return;
+    if(restoring)return;
+    const attempt=version;
+    const run=async()=>{
+      if(attempt!==version||!same(b))return;
+      attempted=JSON.stringify([b.owner,b.generation]);
+      await restore(b);
+    };
+    restoring=Promise.resolve().then(()=>protectedRun?protectedRun(run):run()).catch(()=>{}).finally(()=>{
+      restoring=null;
+      if(!same(b))maybeResume();
+    });
   }
   let chatSession=null;
   function invalidate(){last=null;version++;}
-  async function settings(){
+  async function settings(scheduled=false){
     try{
-      const plan=await readPlan?.();
+      const plan=await readPlan?.(scheduled);
       return plan?.ok===true?{...plan.canon?.identity,...plan.canon?.essence}:null;
     }catch{return null;}
   }
   async function orders(value,source,stamp,internal=false){
     if(!value?.ok||!value.data)return value;
     const data={...value.data};
-    const named=[data.threads,data.selectedThreads].some(rows=>rows?.some(t=>t.cakeOrder));
-    const shop=named?await settings():null;
+    const named=[data.threads,data.selectedThreads].some(rows=>rows?.some(t=>t.cakeOrder||t.orderAlert));
+    const shop=named?await settings(!panel&&!!consent):null;
     let orderRules;
     if(cakeShop(shop)&&source===service&&current()&&chatSession){
       try{
@@ -63,10 +251,15 @@ function createEstimateWindow({BrowserWindow,ipcMain,session,safeStorage,shell,u
     const projectionShop=orderRules?{...shop,orderRules}:shop;
     for(const key of ['threads','selectedThreads']){
       if(Array.isArray(data[key]))data[key]=data[key].map(t=>{
-        const {orderMail,...plain}=t;
+        const {orderMail,orderAlert,...plain}=t;
+        if(orderAlert&&cakeShop(shop)&&!t.awaitingEvidence&&!t.orderUncertain&&['review','reply','promise','draft'].includes(t.status)){
+          const {cakeOrder,...shown}=plain;
+          return {...shown,reason:describeAlert(orderAlert),status:'review',replyDraft:'',canRepeatSameThread:false,quoteRequest:null,
+            ...(internal?{orderMail,orderAlert}:{})};
+        }
         const projected=projectOrder(plain,cakeShop(shop),projectionShop);
         const ruleCheck=internal&&projected.status==='review'&&t.cakeOrder&&projectOrder(plain,cakeShop(shop)).status==='reply';
-        return internal?{...projected,orderMail,orderRuleCheck:!!ruleCheck,orderFields:cakeShop(shop)?t.cakeOrder?.fields:undefined,
+        return internal?{...projected,orderMail,orderRuleCheck:!!ruleCheck,orderFields:cakeShop(shop)&&t.cakeOrder?require('./solio-order-shop.cjs').shopNote(t.cakeOrder,t.evidence||t.request,{canon:projectionShop})?.fields:undefined,
           ...(orderRules&&t.cakeOrder?{orderRules}:{})}:projected;
       });
     }
@@ -83,31 +276,42 @@ function createEstimateWindow({BrowserWindow,ipcMain,session,safeStorage,shell,u
   }
   // Same user-connected mailboxes as opening the assistant. Never start a new connection.
   function follow(original,valid){
-    if(!readPlan||!valid())return;
+    if(!readPlan||paused||!valid())return;
+    const initial=revision,live=valid;
+    valid=()=>!paused&&initial===revision&&live();
     refreshTimer=setTimeout(async()=>{
       try{
         if(!valid())return;
-        const shop=await settings();
+        const shop=await settings(true);
         if(!valid())return;
-        if(!cakeShop(shop)){if(watch)stopWatch('가게 설정 확인 필요');return;}
+        if(consent&&!shop){halt(copy.failure);return;}
+        if(!cakeShop(shop)){if(watch)halt('가게 설정 확인 필요');return;}
         if(watch){
-          const before=watch;
+          const before=watch,prior=consent,owner=bound.owner;
           const state=await original.snapshot();
           if(!valid()||before!==watch)return;
-          if(!state?.ok||scope(state.data?.boxes)!==watch){stopWatch('연결 상태 확인 필요',false);return;}
+          if(!state?.ok&&prior){halt(copy.failure);return;}
+          if(!state?.ok||scope(state.data?.boxes)!==watch){halt('연결 상태 확인 필요');return;}
+          if(prior){
+            const config=await device(owner).config();
+            if(!valid()||prior!==consent)return;
+            const check=decision(valid(),prior,owner,state,shop,config);
+            if(check!=='ok'){if(check!=='stop')halt(check==='revoke'?copy.deniedResume:copy.failure);return;}
+          }
         }
         if(valid()){
           const result=await original.action('scan',{});
-          if(valid()&&watch&&result?.ok===false)stopWatch('메일 확인 실패');
+          if(valid()&&watch&&result?.ok===false)halt(consent?copy.failure:'메일 확인 실패');
           else if(valid()&&watch&&!panel&&result?.ok)await orders(result,original,version,true);
         }
-      }catch{if(valid()&&watch)stopWatch('메일 확인 실패');}
-      finally{if(valid())follow(original,valid);}
+      }catch{if(valid()&&watch)halt(consent?copy.failure:'메일 확인 실패');}
+      finally{if(valid())follow(original,live);}
     },5*60*1000);
     refreshTimer.unref?.();
   }
   function clear(keep=false){
-    watch='';sessionKey='';
+    consent=null;clearTimeout(probeTimer);probeTimer=null;
+    interrupted=false;watch='';sessionKey='';paused=false;retrying=false;notificationFailed=false;revision++;
     chatSession?.controller.abort();
     chatSession=null;
     if(!keep||!current())invalidate();
@@ -145,21 +349,32 @@ function createEstimateWindow({BrowserWindow,ipcMain,session,safeStorage,shell,u
       return {ok:false,code:'VALUE',message:'입력한 내용을 확인해 주세요.'};
     }
     const original=service;
-    if(name==='connect'||name==='disconnect')watch='';
+    if(name==='connect'||name==='disconnect'){
+      const keep=!!consent;
+      watch='';
+      if(!revoke(bound.owner))return {ok:false,code:'STORAGE',message:copy.attentionStopped};
+      if(keep){stopped={...bound,reason:copy.deniedResume};alert(copy.deniedResume);}
+    }
     invalidate();
     const stamp=version;
     const value=await orders(await original.action(name,input),original,stamp);
     return original===service&&checked(event)?value:denied();
   });
   function sync(){
-    if(bound&&!current())clear();
+    if(bound&&!current()){
+      if(!getBinding()&&interrupted&&renewing())return;
+      if(interrupted)attempted='';
+      clear();
+    }
+    maybeResume();
     const active=getBinding();
     if(stopped&&(stopped.owner!==active?.owner||stopped.generation!==active?.generation))stopped=null;
     if(last&&(last.owner!==active?.owner||last.generation!==active?.generation||Date.now()-last.checked>15*60000))invalidate();
   }
   async function open(){
     sync();const binding=getBinding();
-    if(!binding)return denied();
+    if(!binding||importing)return denied();
+    if(restoring){await restoring;if(!same(binding))return denied();}
     if(retiring){
       await retiring;
       const latest=getBinding();
@@ -187,9 +402,7 @@ function createEstimateWindow({BrowserWindow,ipcMain,session,safeStorage,shell,u
     if(!reuse)sessionKey=require('node:crypto').randomUUID();
     const key=sessionKey;
     const live=()=>sessionKey===key&&current()&&!!(panel||watch);
-    service ||= serviceFactory({root:path.join(userData,'Estimate'),owner:binding.owner,safe:safeStorage,isCurrent:live,
-      readConfig:()=>readClientConfig({filename:configPath(process.env,process.platform,userData)}),
-      openExternal:async url=>{if(!live()||!panel)throw Error('AUTH_CHANGED');return shell.openExternal(url);},onChange:changed});
+    service ||= watchService(binding,live);
     instance.webContents.setWindowOpenHandler(()=>({action:'deny'}));
     instance.webContents.on('will-navigate',(e,url)=>{if(url!==entry)e.preventDefault();});
     instance.webContents.on('will-redirect',e=>e.preventDefault());
@@ -213,6 +426,7 @@ function createEstimateWindow({BrowserWindow,ipcMain,session,safeStorage,shell,u
   }
   async function opsSnapshot(){
     sync();
+    if(restoring)await restoring;
     const original=service,stamp=version;
     const offline=()=>last||stopped?{ok:true,data:{closedAt:last?.checked,threads:structuredClone(last?.threads||[]),watchStopped:stopped?.reason}}:null;
     if(!original)return offline();
@@ -223,8 +437,15 @@ function createEstimateWindow({BrowserWindow,ipcMain,session,safeStorage,shell,u
     if(watch){
       const shop=await settings();
       if(service!==original||!current()||stamp!==version)return null;
-      if(!value?.ok||key!==watch||!cakeShop(shop)){
-        stopWatch('연결과 가게 설정 확인 필요',value?.ok&&key===watch);
+      const previous=consent,owner=bound.owner;
+      const config=previous?await device(owner).config().catch(()=>null):null;
+      if(service!==original||!current()||stamp!==version||previous!==consent)return null;
+      const check=previous?decision(true,previous,owner,value,shop,config):'ok';
+      if(previous&&check==='retry'){
+        halt(copy.failure);
+        if(!value?.ok)return {ok:true,data:{boxes:[],threads:[],watch:{key:watch,enabled:true,remembered:true,retrying:true}}};
+      }else if(check==='revoke'||!value?.ok||key!==watch||!cakeShop(shop)){
+        halt('연결과 가게 설정 확인 필요',value?.ok&&key===watch);
         if(panel&&service===original&&current()&&value?.ok){
           if(key&&cakeShop(shop))value.data.watch={key,enabled:false};
           value.data.watchStopped=stopped?.reason;
@@ -233,10 +454,10 @@ function createEstimateWindow({BrowserWindow,ipcMain,session,safeStorage,shell,u
         return offline();
       }
     }
-    if(value?.ok&&key)value.data.watch={key,enabled:!!watch};
+    if(value?.ok&&key)value.data.watch={key,enabled:!!watch,...(deviceEnabled?{remembered:!!consent,retrying:!!consent&&retrying,canRemember:!!panel&&require('./estimate-store.cjs').secureAvailable(safeStorage)}: {})};
     if(value?.ok&&stopped)value.data.watchStopped=stopped.reason;
     return service===original&&current()&&stamp===version?value:null;
   }
-  return {open,sync,close:()=>{stopped=null;clear();},opsSnapshot,setWatch,revenueQuotes};
+  return {open,sync,install,available,close:()=>{stopped=null;clear();},opsSnapshot,setWatch,revenueQuotes};
 }
 module.exports={createEstimateWindow};

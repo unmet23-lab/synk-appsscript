@@ -10,6 +10,7 @@ const {desk}=require('./solio-order-desk.cjs');
 const {growth}=require('./solio-order-growth.cjs');
 const {webCards,revenueCard,loadError}=require('./solio-cake-inbox.cjs');
 const webText=require('./solio-cake-labels.json');
+const {stats,copy,linkReceipts}=require('./estimate-order-events.cjs');
 const kinds=Object.keys(outputFolders);
 const commands=new Set(['setup','connect','open','disconnect','month','export','choose','saveRecipe','runRecipe','removeRecipe']);
 const validKinds=ks=>Array.isArray(ks)&&ks.length>0&&ks.length<=kinds.length&&new Set(ks).size===ks.length&&ks.every(k=>kinds.includes(k));
@@ -47,7 +48,7 @@ function suggest(doc,available,canon){
     /제작|디자인|영상|개발/.test(canon.industry)?['balance','delivery','lead']:['work','lead','shop','faq'];
   return order.filter(k=>available.has(k));
 }
-function createOps({userData,getAuthState,pick,open,readApp,setWatch,cakeInbox,now=()=>new Date(),checkSites=mobileSites,domains}){
+function createOps({userData,getAuthState,pick,open,readApp,setWatch,setupMail,cakeInbox,now=()=>new Date(),checkSites=mobileSites,domains}){
   const login=createLogin(getAuthState), queue=createLine(), base=memberBase(fsp,userData,'SolioOps');
   const modules=domains||[require('./solio-ops-sales.cjs'),require('./solio-ops-pack.cjs'),require('./solio-ops-shop.cjs'),require('./solio-ops-work.cjs')];
   const schemas=Object.assign({},...modules.map(d=>d.schemas)), guide=Object.assign({},...modules.map(d=>d.guide));
@@ -162,6 +163,15 @@ function createOps({userData,getAuthState,pick,open,readApp,setWatch,cakeInbox,n
             }
           }
           const isCake=require('./solio-cake-inquiry.cjs').cakeShop(app.canon);
+          const device=setupMail&&!domains?await Promise.resolve().then(()=>setupMail(false)).catch(()=>({error:true})):null;
+          guard();
+          if(isCake&&device?.setup)cards.push({id:'order-gmail',kind:'work',title:copy.setupTitle,detail:device.damaged?copy.damaged+'\n'+copy.setupDetail:copy.setupDetail,
+            choices:[{id:'install',label:copy.setupPick}]});
+          if(device?.error)notices.push(copy.unavailable);
+          if(isCake&&!domains){
+            const report=stats(app);
+            if(report)cards.push(report);
+          }
           if(cakeInbox&&!domains&&(isCake||doc.state.webRead)){
             let data;
             if(doc.state.webRead){
@@ -171,18 +181,27 @@ function createOps({userData,getAuthState,pick,open,readApp,setWatch,cakeInbox,n
             const links=webCards(ctx,data);
             if(isCake){
               if(cards.some(c=>c.settlement||c.stage==='quoted'))cards.push(revenueCard(cards));
-              if(!app.watch?.key)notices.push(webText.restartWatch);
+              if(!app.watch?.key)notices.push(setupMail?copy.grantNeeded:webText.restartWatch);
+              linkReceipts(app,links,cards);
             }
             cards.splice(cards[0]?.id==='order-day'?1:0,0,...links);
           }
-          if(setWatch&&app.watch?.key&&(app.watch.enabled||!unavailable&&require('./solio-cake-inquiry.cjs').cakeShop(app.canon)&&
+          if(setWatch&&device?.pending&&!app.watch?.enabled){
+            cards.push({id:'order-watch',kind:'work',title:copy.watchTitle+'  '+copy.inactive,
+              detail:copy.retryNext,choices:[{id:'stop',label:copy.stop}]});
+          }else if(setWatch&&app.watch?.key&&(app.watch.enabled||!unavailable&&require('./solio-cake-inquiry.cjs').cakeShop(app.canon)&&
             app.boxes.every(b=>b.phase==='complete'))){
             const active=app.watch.enabled;
             const details=app.boxes.map(b=>b.label+'  '+(Number.isSafeInteger(b.completedAt)&&b.completedAt>0?new Date(b.completedAt).toLocaleString('ko-KR'):'확인 전')+
               (b.phase==='complete'?'':'  '+(b.detail||'연결 확인 필요')));
-            cards.push({id:'order-watch',kind:'work',title:'5분마다 새 메일 확인  '+(active?'켜짐':'꺼짐'),
-              detail:['현재 로그인 동안에만 유지되며, 케이크 견적 비서 창을 닫아도 연결한 메일함 전체에서 5분마다 새 메일을 확인합니다.',...details].join('\n'),
-              choices:[{id:active?'stop':'start',label:active?'5분마다 새 메일 확인 중지':'5분마다 새 메일 확인 시작',scope:app.watch.key}]});
+            const choices=[{id:active?'stop':'start',label:active?copy.stop:copy.once,scope:app.watch.key}];
+            const persistent=!!app.watch.remembered;
+            if(device?.quiet)notices.push(copy.notifyOff);
+            if(app.watch.retrying)notices.push(copy.retryLater);
+            if(app.watch.canRemember&&!persistent&&!unavailable&&app.boxes.every(b=>b.phase==='complete'))
+              choices.push({id:'remember',label:copy.remember,scope:app.watch.key});
+            cards.push({id:'order-watch',kind:'work',title:copy.watchTitle+'  '+(active?copy.active:copy.inactive),
+              detail:[persistent?copy.resumed:copy.sessionInfo,...(persistent||app.watch.canRemember?[copy.resumeInfo,device?.launch?copy.launchOn:copy.launchHint]:[]),...details].join('\n'),choices});
           }
           if(new Set(cards.map(c=>c.id)).size!==cards.length)throw error('DUPLICATE','중복된 업무 번호를 확인해 주세요.');
           const rows=cards.map(view);
@@ -214,8 +233,10 @@ function createOps({userData,getAuthState,pick,open,readApp,setWatch,cakeInbox,n
         if(input===undefined)return result(current);
         const {action,id,choice}=input;
         if(action==='choose'&&id==='order-watch'&&choice==='stop'&&setWatch){
-          if(await setWatch(false)!==true)throw stale();
-          return result(await inspect(),'창을 닫은 뒤에는 메일을 확인하지 않습니다.');
+          const answer=await setWatch(false);
+          if(answer==='disk')return result(await inspect(),copy.attentionStopped);
+          if(answer!==true)throw stale();
+          return result(await inspect(),copy.stopped);
         }
         if(input.revision!==current.data.revision){
           if(action==='choose'&&id.startsWith('web-'))return result(current,webText.stale);
@@ -254,10 +275,15 @@ function createOps({userData,getAuthState,pick,open,readApp,setWatch,cakeInbox,n
         }else if(action==='choose'){
           const card=current.cards.find(c=>c.id===id&&!c.blocked);
           const selected=card?.choices?.find(c=>c.id===choice);
-          if(id==='order-watch'&&choice==='start'&&selected?.scope&&setWatch&&!current.unavailable){
+          if(id==='order-gmail'&&choice==='install'&&selected&&setupMail){
             await verifySource([card]);guard();
-            if(await setWatch(true,selected.scope)!==true)throw stale();
-            return result(await inspect(),'견적 비서를 닫아도 새 메일을 확인합니다.');
+            const resultText=await setupMail(true);guard();
+            return result(await inspect(),typeof resultText==='string'?resultText:copy.setupFail);
+          }
+          if(id==='order-watch'&&['start','remember'].includes(choice)&&selected?.scope&&setWatch&&!current.unavailable){
+            await verifySource([card]);guard();
+            if(await setWatch(true,selected.scope,choice==='remember')!==true)throw stale();
+            return result(await inspect(),choice==='remember'?copy.resumed:copy.sessionInfo);
           }
           if(cakeInbox&&id.startsWith('web-')&&selected?.remote){
             try{await remote(selected.remote);}

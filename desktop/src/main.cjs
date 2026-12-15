@@ -324,9 +324,28 @@ function cardRequest(action,owner,role,isCurrent){
 }
 function openEstimate(){
   if(runtime.clientId!=='platform'||smoke||!estimateBinding())return {ok:false,code:'SIGN_IN_REQUIRED'};
-  estimateWindow ||= createEstimateWindow({BrowserWindow,ipcMain,session,safeStorage,shell,userData:app.getPath('userData'),getParent:()=>window,getBinding:estimateBinding,
-    readPlan:()=>handWiredCall('synk:solio-canon-snapshot',[],()=>solioCanon().snapshot())});
-  return estimateWindow.open();
+  return ensureEstimate().open();
+}
+function ensureEstimate(){
+  return estimateWindow ||= createEstimateWindow({BrowserWindow,ipcMain,session,safeStorage,shell,userData:app.getPath('userData'),getParent:()=>window,getBinding:estimateBinding,
+    deviceEnabled:runtime.clientId==='platform'&&!smoke,
+    atLogin:()=>desktopPreferences?.snapshot()?.preferences?.launchAtLogin===true,
+    getRenewingBinding:()=>({owner:renewingAccount(),generation:pulseAccountGeneration()}),
+    protectedRun:async work=>{
+      await lifecycle.settled();
+      return handWiredCall('synk:open-estimate',[],work,'estimate-resume');
+    },
+    canNotify:()=>Notification.isSupported(),
+    notify:({title,body})=>{
+      if(!estimateBinding()||!Notification.isSupported()||!quitSequence.accepting())return false;
+      const note=new Notification({title,body,silent:true});
+      note.show();
+    },
+    chooseFile:async(title,name)=>{
+      const pick=await dialog.showOpenDialog(window,{title,properties:['openFile'],filters:[{name,extensions:['json']}]});
+      return !pick.canceled&&pick.filePaths.length===1?pick.filePaths[0]:null;
+    },
+    readPlan:scheduled=>handWiredCall('synk:solio-canon-snapshot',[],()=>solioCanon().snapshot(),scheduled===true?'estimate-resume':undefined)});
 }
 // SYNK Calm 전용 창(calm-window.cjs): 계정 없이 공개 주소 하나만 여는 플랫폼 창의 곁창이다. 로그인과 상관없이 연다.
 function openCalm(){
@@ -1033,7 +1052,8 @@ let oneclickInspectorService=null,siteProbeService=null,opsService=null;
 function solioOps(){
   return opsService??=require('./solio-ops-host.cjs').createOps({
     cakeInbox:require('./solio-cake-inbox.cjs').cakeClient({getAccessToken:()=>auth.getAccessToken()}),
-    setWatch:(enable,key)=>handWiredCall('synk:open-estimate',[],()=>estimateWindow?.setWatch(enable,key)),
+    setWatch:(enable,key,keep)=>handWiredCall('synk:open-estimate',[],()=>estimateWindow?.setWatch(enable,key,keep)),
+    setupMail:install=>handWiredCall('synk:open-estimate',[],()=>install?estimateWindow?.install():estimateWindow?.available()),
     userData:app.getPath('userData'),getAuthState:accountStatus,
     readApp:async()=>{
       const [plan,sites,estimate]=await Promise.allSettled([
@@ -1147,13 +1167,15 @@ async function officeHandoffInto(view,account){
 function handRefusal(){return lifecycle.handRefusal({fromWindow:!!writeGuard.current()?.channel});}
 // 처리기 고리가 손 배선 처리기마다 씌우는 감싸개. 그 호출의 쓰기 맥락(계정 열쇠, 제품과 칸, 삭제 세대)을 싣고, 그 자리를 지우는 중이거나 그사이 지웠으면 결과 대신 DATA_DELETING으로 돌려준다.
 // officeCall과 solioHostCall을 지나지 않는 회원 채널(결제, ChatGPT, 사업계획서)도 여기서 덮는다. 정리를 시작한 앱은 새 일을 받지 않는다
-async function handWiredCall(channel,args,work){
+async function handWiredCall(channel,args,work,origin){
   if(runtime.clientId!=='platform')return work();
   if(!quitSequence.accepting())return {ok:false,code:'NOT_AVAILABLE'};
   const scope=handWiredScope(channel,args),key=lifecycle.live(),target=scope&&key.member?{member:key.member,...scope}:null;
   if(scope?.product&&wipeBlocked.has(scope.product))return {ok:false,code:'NOT_AVAILABLE'};
   // 회원 자료 채널은 officeCall과 solioHostCall을 지나지 않아도 같은 열쇠 대조를 받는다. 전환 중에 앞 화면이 보낸 저장이 새 계정의 자리에 적히지 않는다
-  const refused=target?lifecycle.handRefusal({fromWindow:true}):null;if(refused)return {ok:false,code:refused};
+  // Only these two main-process calls run before a window exists. IPC always uses its own acknowledgement.
+  const scheduled=origin==='estimate-resume'&&(channel==='synk:open-estimate'||channel==='synk:solio-canon-snapshot');
+  const refused=target?lifecycle.handRefusal({fromWindow:!scheduled}):null;if(refused)return {ok:false,code:refused};
   if(target&&writeGuard.deleting(target))return {ok:false,code:'DATA_DELETING'};
   const context=writeGuard.capture({key,channel,product:scope?.product??null,compartment:scope?.compartment??null});
   const result=await writeGuard.run(context,async()=>work());
@@ -1778,6 +1800,7 @@ function initializeMain(){
 function initializeAccountServices(){
   if(!auth){
     const store=createTokenStore({directory:app.getPath('userData'),safeStorage,scope:current.sessionScope,configFingerprint:authConfig?.fingerprint||'unconfigured'});
+    if(runtime.clientId==='platform'&&!smoke)ensureEstimate();
     const signInReturn=createSignInReturn();
     auth=createAuthService({config:authConfig,store,openExternal:url=>shell.openExternal(url),appVersion:app.getVersion(),device:suiteDeviceId,onChange:state=>{suitePublisher?.publish(state);publishAuthState(projectAuth(state));if(signInReturn(state))bringToFront(window,{app});}});
     solioBackupSweep();

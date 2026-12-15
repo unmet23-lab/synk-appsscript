@@ -1,0 +1,116 @@
+'use strict';
+// Device consent is separate from mailbox authorization. No global preferences,
+// secrets or mail data are copied between members.
+const {fs}=require('./write-guard.cjs');
+const {createHash,randomUUID}=require('node:crypto');
+const path=require('node:path');
+const {secureAvailable}=require('./estimate-store.cjs');
+const {readClientConfig,configPath}=require('./estimate-auth.cjs');
+const digest=value=>createHash('sha256').update(value).digest('hex');
+const hash=value=>digest(JSON.stringify(value));
+const hex=/^[0-9a-f]{64}$/;
+function signature(owner,boxes,shop,client){
+  if(!shop||!Array.isArray(boxes)||!boxes.length||boxes.some(b=>!b.id||!b.label||!b.provider))return '';
+  const accounts=boxes.map(b=>[b.provider,b.id,b.label,client?.[b.provider]?.clientId||'']).sort((a,b)=>JSON.stringify(a).localeCompare(JSON.stringify(b)));
+  return hash([owner,accounts,Object.keys(shop).sort().map(k=>[k,shop[k]])]);
+}
+function parseClient(raw){
+  const obj=JSON.parse(raw.replace(/^\uFEFF/,''));
+  if(!obj||typeof obj!=='object'||Array.isArray(obj)||obj.web||obj.refresh_token||obj.access_token||obj.type||
+     !!obj.gmail===!!obj.installed)throw Error('FORMAT');
+  const row=obj.installed||obj.gmail;
+  const clientId=obj.installed?row.client_id:row.clientId;
+  const clientSecret=obj.installed?row.client_secret:row.clientSecret;
+  if(typeof clientId!=='string'||!/^\d+-[A-Za-z0-9_-]{4,200}\.apps\.googleusercontent\.com$/.test(clientId)||
+    typeof clientSecret!=='string'||!/^[\x21-\x7e]{4,512}$/.test(clientSecret))throw Error('FORMAT');
+  return {clientId,clientSecret};
+}
+function deviceStore({userData,owner,safe,env=process.env}){
+  if(typeof owner!=='string'||!/^[A-Za-z0-9_-]{8,100}$/.test(owner))throw Error('OWNER');
+  const parent=path.join(userData,'Estimate');
+  const dir=path.join(parent,digest(owner));
+  const file=k=>path.join(dir,'device-'+k+'.enc');
+  const isFile=p=>{try{return fs.lstatSync(p);}catch(e){if(e.code==='ENOENT')return null;throw e;}};
+  function checkDir(create=false){
+    for(const name of [parent,dir]){
+      if(!isFile(name)&&create)fs.mkdirSync(name,{mode:0o700,recursive:true});
+      const stat=isFile(name);
+      if(stat&&(!stat.isDirectory()||stat.isSymbolicLink()))throw Error('DIR');
+    }
+  }
+  function read(k){
+    checkDir();
+    const name=file(k),stat=isFile(name);if(!stat)return null;
+    if(!stat.isFile()||stat.isSymbolicLink()||stat.size>131072||!secureAvailable(safe))throw Error('STORAGE');
+    const doc=JSON.parse(safe.decryptString(fs.readFileSync(name)));
+    if(doc.v!==1||doc.owner!==owner||doc.kind!==k)throw Error('SCOPE');
+    return doc.data;
+  }
+  function put(k,data,onlyNew=false){
+    if(!secureAvailable(safe))throw Error('STORAGE');
+    const bytes=safe.encryptString(JSON.stringify({v:1,owner,kind:k,data}));
+    if(!Buffer.isBuffer(bytes)||!bytes.length||bytes.length>131072)throw Error('STORAGE');
+    checkDir(true);
+    const name=file(k),tmp=name+'.'+randomUUID()+'.tmp';
+    try{
+      fs.writeFileSync(tmp,bytes,{flag:'wx',mode:0o600,flush:true});
+      if(onlyNew)fs.linkSync(tmp,name);else fs.renameSync(tmp,name);
+    }finally{try{fs.unlinkSync(tmp);}catch{}}
+  }
+  function revoke(){
+    try{
+      checkDir();
+      if(isFile(file('stop'))||!isFile(file('watch')))return true;
+      try{fs.unlinkSync(file('watch'));return true;}catch{}
+      try{put('watch',null);return true;}catch{}
+      fs.writeFileSync(file('stop'),'1',{mode:0o600,flag:'wx',flush:true});return true;
+    }catch{return false;}
+  }
+  function remember(data){
+    if(!data||!hex.test(data.id))throw Error('SCOPE');
+    put('watch',data);
+    if(isFile(file('stop')))fs.unlinkSync(file('stop'));
+  }
+  function consent(){
+    checkDir();if(isFile(file('stop')))return null;
+    const doc=read('watch');
+    if(doc===null)return null;
+    if(!hex.test(doc?.id)||!Array.isArray(doc.seen)||doc.seen.length>800||doc.seen.some(x=>!hex.test(x))||
+       !Number.isSafeInteger(doc.since)||doc.since<1)throw Error('INVALID');
+    return doc;
+  }
+  async function config(){
+    const existing=await readClientConfig({filename:configPath(env,process.platform,userData)});
+    if(existing.gmail||env.SYNK_ESTIMATE_MAIL_CONFIG)return existing;
+    const gmail=read('client');
+    if(gmail)existing.gmail=parseClient(JSON.stringify({gmail}));
+    return existing;
+  }
+  async function canInstall(){
+    if(!secureAvailable(safe)||env.SYNK_ESTIMATE_MAIL_CONFIG)return false;
+    try{return !(await config()).gmail;}catch{return damaged();}
+  }
+  function damaged(){
+    if(!secureAvailable(safe))return false;
+    try{read('client');return false;}catch{
+      checkDir();
+      const st=isFile(file('client'));
+      return !!st?.isFile()&&!st.isSymbolicLink();
+    }
+  }
+  async function install(filename,valid){
+    if(!valid()||!await canInstall()||!valid())return false;
+    const stat=isFile(filename);
+    if(!stat||!stat.isFile()||stat.isSymbolicLink()||stat.size<2||stat.size>32768)return false;
+    const candidate=parseClient(fs.readFileSync(filename,'utf8'));
+    if(!await canInstall()||!valid())return false;
+    if(damaged()){
+      if(!valid()||!revoke())return false;
+      fs.renameSync(file('client'),file('client')+'.'+randomUUID()+'.unreadable');
+    }
+    put('client',candidate,true);
+    return true;
+  }
+  return {remember,consent,revoke,config,canInstall,damaged,install};
+}
+module.exports={deviceStore,signature,hash,parseClient};
