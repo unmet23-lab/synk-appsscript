@@ -3,7 +3,16 @@
 const {cakeNote,describe}=require('./solio-cake-inquiry.cjs');
 const {shopNote}=require('./solio-order-shop.cjs');
 const {shape,limits,hasRule,problem,suggest}=require('./estimate-chat-rules.cjs');
-const actions=new Set(['chatRules','chatSave','chatClear','chatUndo','chatSuggest','chatOrganize','chatOcr']);
+const actions=new Set(['shopBook','chatRules','chatSave','chatClear','chatUndo','chatSuggest','chatOrganize','chatOcr']);
+const bookMessages={
+  "VALUE": "입력값이 잘못되었거나 범위를 벗어났습니다. 2000~2099년 날짜, 24시간 시각, 메뉴, 수량, 실측 1~86400초, 금지 정보를 확인해 주세요.",
+  "STALE": "다른 작업으로 기록이 먼저 바뀌었습니다. 최신 내용을 새로고침한 뒤 다시 진행해 주세요.",
+  "AUTH_CHANGED": "계정이 바뀌었습니다. 화면을 새로 불러와 로그인 계정을 확인해 주세요.",
+  "CONSENT": "손님 연결 동의와 확인이 빠져 연결할 수 없습니다. 직접 확인한 뒤 체크해 주세요.",
+  "NOT_FOUND": "요청한 제작 기록, 비교 기록, 연결 코드를 찾을 수 없습니다. 삭제 여부나 코드를 확인해 주세요.",
+  "FULL": "저장 한도 2000건에 도달했습니다. 필요 없는 기록을 개별 삭제한 뒤 다시 시도해 주세요.",
+  "STORE": "저장소 처리 중 오류가 났습니다. 기존 기록을 지키기 위해 덮어쓰지 않았으니 앱을 다시 열어 확인해 주세요."
+};
 const messages={
   VALUE:'입력을 확인해 주세요. 주문은 6,000자, 내 기준은 500자까지 쓸 수 있어요.',
   LIMITS:'준비시간은 1~720시간, 무료 문구는 0~50자 사이의 정수로 한 가지 이상 입력해 주세요.',
@@ -76,6 +85,9 @@ async function chatAction(name,input,{store,valid,settings,readImage,signal,chan
     ensure();
     let data;
     switch(name){
+      case 'shopBook':
+        data=store.book(input,valid);
+        break;
       case 'chatRules':
         if(!shape(input,[]))throw problem('VALUE');
         data=readRules(store);
@@ -117,6 +129,10 @@ async function chatAction(name,input,{store,valid,settings,readImage,signal,chan
     ensure();
     return {ok:true,data};
   }catch(error){
+    if(name==='shopBook'){
+      const code=!valid()?'AUTH_CHANGED':Object.hasOwn(bookMessages,error?.code)?error.code:'STORE';
+      return {ok:false,code,message:bookMessages[code]};
+    }
     const code=!valid()?'AUTH_CHANGED':Object.hasOwn(messages,error?.code)?error.code:name==='chatOcr'?'OCR':'STORE';
     return {ok:false,code,message:messages[code]};
   }

@@ -68,7 +68,7 @@ function ruleStore(root,owner) {
       db.close();
     }
   }
-  return {snapshot,change};
+  return {snapshot,change,book:(input,valid)=>require('./estimate-shop-book.cjs').shopBook(dir,input,valid)};
 }
 
 // A suggestion is never written. Only owner-entered material can reach this parser.
