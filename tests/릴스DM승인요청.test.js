@@ -755,6 +755,49 @@ test('12-15 — 키워드가 다른 릴스의 계획이 같은 자료 폴더를 
   assert.equal(run({ ...args, episodes: [examples[0].episode] }).prepared.length, 1);
 });
 
+test('게시 아래 일반 파일은 탐색하지 않고 잘못된 곁 파일은 다음 조회에서도 다시 읽는다', t => {
+  const { readHistory } = require('../tools/lib/릴스DM등록이력');
+  const { files, options } = fixture(t);
+  const lookup = readHistory(options.repo, options.registrationRoot, [], { mediaFallbackRoot: null });
+  const draft = read(files[0].draft);
+  delete draft._첫DM;
+  assert.ok(fs.statSync(files[0].receipt).isFile());
+  const candidate = { ...examples[0], draft, account: 'yuhobuilds-instagram', url: read(files[0].receipt).판[0].주소 };
+  const side = path.join(path.dirname(files[1].draft), 'dm-폴더.json');
+  const attempted = [];
+  const readFile = fs.readFileSync;
+  t.mock.method(fs, 'readFileSync', (file, ...args) => {
+    if (typeof file === 'string' && path.basename(file) === 'dm-폴더.json') attempted.push(file);
+    return readFile(file, ...args);
+  });
+  fs.writeFileSync(side, '{');
+  for (let i = 0; i < 2; i++) assert.throws(() => lookup(candidate), e => e.cause instanceof SyntaxError);
+  save(side, { schema: 'synk-reels-dm-folder/v1', previous_folder_id: draft.dm.resource.folder_id, folder_id: 'DEDICATEDFOLDER_0003' });
+  assert.equal(lookup(candidate).state, 'resource_folder_in_use');
+  assert.ok(attempted.every(file => fs.statSync(path.dirname(file)).isDirectory()));
+});
+
+test('이력 조회에서 폴더 링크로 남은 이전 자료 폴더 점유도 유지한다', t => {
+  const { files, options } = fixture(t);
+  const draft = read(files[0].draft);
+  delete draft._첫DM;
+  save(files[0].draft, draft);
+  const moved = path.join(options.repo, 'previous', '게시', 'item');
+  fs.mkdirSync(moved, { recursive: true });
+  save(path.join(moved, 'dm-폴더.json'), { schema: 'synk-reels-dm-folder/v1',
+    previous_folder_id: draft.dm.resource.folder_id, folder_id: 'DEDICATEDFOLDER_0003' });
+  const marketing = path.join(options.repo, 'docs', '마케팅');
+  const type = process.platform === 'win32' ? 'junction' : 'dir';
+  const check = () => run({ ...options, historyFor: undefined, episodes: [examples[0].episode] }).results.map(r => r.state);
+  assert.deepEqual(check(), ['eligible']);
+  const link = path.join(marketing, 'previous');
+  fs.symlinkSync(path.join(options.repo, 'previous'), link, type);
+  assert.deepEqual(check(), ['resource_folder_in_use']);
+  fs.unlinkSync(link);
+  fs.symlinkSync(moved, path.join(path.dirname(files[0].receipt), 'alias'), type);
+  assert.deepEqual(check(), ['resource_folder_in_use']);
+});
+
 test('12-15 2차 — 옛 계획을 모두 정리해도, 다른 릴스가 그 폴더에서 전용 폴더로 옮겨 간 곁 파일이 있으면 resource_folder_in_use', t => {
   const { files, options } = fixture(t);
   // 게시결과.json 등 일반 파일 밑에서 곁 파일을 찾으면 Linux는 ENOTDIR, Windows는 ENOENT를 돌려준다.

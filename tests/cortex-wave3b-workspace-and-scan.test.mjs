@@ -352,6 +352,52 @@ test('untracked entry points can make tracked helpers runtime dependencies acros
   }
 });
 
+test('parallel runtime layers follow ignored cycles and rebuild reachability after a root changes', native, t => {
+  const { dir: repoRoot, put } = fixture(t);
+  const git = (...args) => execFileSync('git', args, { cwd: repoRoot, windowsHide: true });
+  git('init', '-q');
+  put('.gitignore', 'experiences/app/qa/\n');
+  put('tools/private.js', 'module.exports = 1;');
+  // Two layers wider than a batch. The final helper loops to the first one.
+  for (let i = 0; i < 132; i++) {
+    put(`experiences/app/src/${i}.js`, `require('../qa/${i}.js');`);
+    put(`experiences/app/qa/${i}.js`, `require('./${(i + 1) % 132}.js');` +
+      (i === 0 || i === 131 ? 'require("../../../tools/private.js");' : ''));
+  }
+  git('add', 'experiences', '.gitignore', 'tools/private.js');
+  assert.equal(git('ls-files', '--others', '--exclude-standard').length, 0);
+  const active = parity({ repoRoot }, 'runtime_internal_tool_reference');
+  assert.equal(active.scannedSourceFiles, 264);
+  assert.deepEqual(active.violations.map(v => v.file).sort(), ['experiences/app/qa/0.js', 'experiences/app/qa/131.js']);
+  for (let i = 0; i < 132; i++) put(`experiences/app/src/${i}.js`, 'export {};');
+  assert.equal(parity({ repoRoot }).scannedSourceFiles, 132);
+  put('experiences/app/src/new.js', 'require("../qa/65.js");');
+  const added = parity({ repoRoot }, 'runtime_internal_tool_reference');
+  assert.equal(added.scannedSourceFiles, 265);
+  assert.equal(added.violations.length, 2);
+});
+
+test('runtime and development errors are retained once in order with and without an extra Git root', native, t => {
+  const { dir: repoRoot, put } = fixture(t);
+  const git = (...args) => execFileSync('git', args, { cwd: repoRoot, windowsHide: true });
+  git('init', '-q');
+  put('.gitignore', 'experiences/app/ignored/\n');
+  for (let i = 0; i < 131; i++) {
+    const id = String(i).padStart(3, '0');
+    put(`experiences/app/src/${id}.js`, `require('../ignored/${id}.html');`);
+    put(`experiences/app/ignored/${id}.html`, i % 65 === 0 ? '<script type="importmap">{</script>' : '');
+  }
+  put('experiences/app/qa/check.js', 'require("../../../shared/broken.html");');
+  put('shared/broken.html', '<script type="importmap">{</script>');
+  git('add', 'experiences', '.gitignore', 'shared');
+  for (const add of [false, true]) {
+    if (add) put('experiences/app/src/new.js', 'require("../ignored/000.html");');
+    const r = parity({ repoRoot }, 'parse_failed');
+    const errors = r.violations.filter(v => v.rule === 'parse_failed').map(v => v.file);
+    assert.deepEqual(errors, ['000', '065', '130'].map(s => `experiences/app/ignored/${s}.html`).concat('shared/broken.html'));
+  }
+});
+
 test('an untracked desktop manifest forces an ignored entry exactly once', native, t => {
   const { dir: repoRoot, put } = fixture(t);
   const git = (...args) => execFileSync('git', args, { cwd: repoRoot, windowsHide: true });

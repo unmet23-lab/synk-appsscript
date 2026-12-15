@@ -1188,16 +1188,29 @@ test('52. [PC R2 GA3 · CA4] both 시안 기다리기 — 워크스페이스 동
   상태.items[가.token].channel = 'both';
   fs.writeFileSync(판.시안상태, JSON.stringify(상태));
   const 망 = 망세기();
+  // 실제 파일과 잠금을 준비하는 데 걸린 시간과 300ms 수신 마감을 분리한다.
+  t.mock.timers.enable({ apis: ['Date', 'setTimeout'], now: Date.now() });
+  const 접속 = Promise.withResolvers();
+  let 돌아옴 = false;
   const 느림 = async ({ signal } = {}) => new Promise((_, rej) => {
     const 타이머 = setTimeout(() => rej(new Error('늦은 연결')), 1500);
     타이머.unref?.();
-    if (signal) signal.addEventListener('abort', () => { clearTimeout(타이머); rej(new Error('중단됨')); }, { once: true });
+    signal.addEventListener('abort', () => { clearTimeout(타이머); rej(new Error('중단됨')); }, { once: true });
+    접속.resolve(signal);
   });
-  const 시작 = Date.now();
-  const r = await 승인.기다리기({ 묶음: 'm1', env: 판.env, 장부: 판.장부, connect: 느림, fetchImpl: 망.fetchImpl, 초: 0.3, 간격: 0.05 });
+  const 실행 = 승인.기다리기({ 묶음: 'm1', env: 판.env, 장부: 판.장부, connect: 느림, fetchImpl: 망.fetchImpl, 초: 0.3, 간격: 0.05 })
+    .finally(() => { 돌아옴 = true; });
+  const 신호 = await Promise.race([접속.promise, 실행]);
+  t.mock.timers.tick(299);
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(돌아옴, false);
+  assert.equal(신호.aborted, false);
+  t.mock.timers.tick(1);
+  assert.equal(신호.aborted, true, '300ms에 워크스페이스 연결을 중단한다');
+  const r = await 실행;
+  t.mock.timers.reset();
   assert.equal(r.코드, 3, JSON.stringify(r)); assert.equal(r.ok, false);
   assert.equal(망.호출.length, 0, '텔레그램 받기(fetch)를 0회 부른다');
-  assert.ok(Date.now() - 시작 < 1200, '마감 바로 뒤에 끝난다');
 });
 
 // ── 3차 재검수(R3) · 독립 설계 검토 반영 ───────────────────────────────────────
@@ -3366,14 +3379,27 @@ test('R6-2. [GA3 · GA11 · GA13] 미디어 잠금이 바빠도 첫 sync 직후 
   const 가 = await 시안보내기(판, 'r6ga3', 그림);
   await 동기.시안미디어준비({ env: 판.env, connect: 가짜미디어서버().ws });   // 올리기만(게시 전)
   const ack = 동기.기본ack경로(판.env);
-  const 쥠 = require('../tools/lib/OS잠금.js').OS잠금(동기.미디어잠금경로(ack), { 기다림ms: 0 });
+  const 잠금 = require('../tools/lib/OS잠금.js');
+  const 경로 = 동기.미디어잠금경로(ack);
+  const 쥠 = 잠금.OS잠금(경로, { 기다림ms: 0 });
   assert.ok(!쥠.busy);
   try {
     const 다 = await 액션하나(판); const 결정id = 'abababab-0000-4000-8000-0000000000a3';
     const 서버 = 가짜미디어서버({ 응답들: [{ pendingDecisions: [{ decisionId: 결정id, id: `act:${다.token}`, kind: 'reels-dm', fingerprint: 'plan-1', decision: 'approve' }] }] });
-    const 시작 = Date.now();
+    // 다른 파일의 읽기와 쓰기는 빼고 실제로 점유된 미디어 잠금을 시도한 구간만 잰다.
+    const 원래 = 잠금.OS잠금, 시도 = [];
+    const 관찰 = t.mock.method(잠금, 'OS잠금', (파일, 옵션) => {
+      if (파일 !== 경로) return 원래(파일, 옵션);
+      const 시작 = performance.now();
+      const 결과 = 원래(파일, 옵션);
+      시도.push({ 대기: 옵션?.기다림ms, 바쁨: 결과.busy, 걸림: performance.now() - 시작 });
+      return 결과;
+    });
     const r = await 동기.동기화실행(동기옵션(판, { connect: 서버.connect }));
-    assert.ok(Date.now() - 시작 < 900, '미디어 잠금을 기다리지 않는다');
+    관찰.mock.restore();
+    assert.ok(시도.length > 0);
+    assert.ok(시도.every(x => x.대기 === 0 && x.바쁨), JSON.stringify(시도));
+    assert.ok(시도.reduce((합, x) => 합 + x.걸림, 0) < 900, '미디어 잠금을 기다리지 않는다');
     assert.deepEqual(r.acked, [결정id]);
     assert.ok(판의시안(서버.syncs[0], 가.token)?.meta.media.length);
     assert.ok(동기.ack판읽기(ack).postedTokens[가.token]['0'], '게시를 ack 상태에 확정했다');

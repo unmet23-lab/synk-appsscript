@@ -741,7 +741,36 @@ ensure_packages() {
   git config --system --get-all safe.directory 2>/dev/null | grep -qx "$ROOT/repo" || git config --system --add safe.directory "$ROOT/repo"
 }
 
-# npm 도구(Claude CLI · Playwright · parse5 · esbuild)와 파이썬 venv(yt-dlp · whisper). 이미 있으면 건너뛴다. 빠진 채로는 설치를 끝내지 않는다.
+# 처음 설치할 때는 init_repo 전이라 저장소의 package.json이 아직 없다. 버전 일치는 자동화서버 시험에서 대조한다.
+acorn_ready() {
+  node -e '
+    const parser = require(process.argv[1]);
+    if (parser.version !== process.argv[2]) process.exit(1);
+    parser.parse("const mod = import(name)", { ecmaVersion: "latest", sourceType: "module" });
+  ' "$OPT/cli/node_modules/acorn" "$1" >/dev/null 2>&1
+}
+
+ensure_acorn() {
+  local version=8.15.0 target="$OPT/cli/node_modules/acorn" backup=""
+  acorn_ready "$version" && return 0
+  # 버전만 같고 dist가 손상된 경우 npm이 최신으로 판정한다. 해당 모듈만 빼 두고 실패하면 되돌린다.
+  if [ -e "$target" ] || [ -L "$target" ]; then
+    backup=$(mktemp -d "$OPT/cli/.acorn.XXXXXXXX") || die "acorn 임시 보관 실패"
+    mv -T -- "$target" "$backup/old" || die "acorn 분리 실패"
+  fi
+  if "$@" install --ignore-scripts --save-exact "acorn@$version" >/dev/null && acorn_ready "$version"; then
+    if [ -n "$backup" ]; then rm -rf -- "$backup"; fi
+    return 0
+  fi
+  if [ -n "$backup" ]; then
+    if [ -e "$target" ] || [ -L "$target" ]; then mv -T -- "$target" "$backup/failed" || die "acorn 실패본 분리 실패"; fi
+    mv -T -- "$backup/old" "$target" || die "기존 acorn 복구 실패: $backup"
+    rm -rf -- "$backup"
+  fi
+  die "acorn $version 설치 또는 모듈 분석 실패"
+}
+
+# npm 도구(Claude CLI · Playwright · parse5 · esbuild · acorn)와 파이썬 venv(yt-dlp · whisper). 이미 있으면 건너뛴다. 빠진 채로는 설치를 끝내지 않는다.
 ensure_tools() {
   local npm=("$OPT/bin/npm" --prefix "$OPT/cli" --no-fund --no-audit --loglevel=error)
   export PATH="$OPT/bin:$PATH"
@@ -750,6 +779,7 @@ ensure_tools() {
   local want=() n
   for n in @anthropic-ai/claude-code playwright parse5 esbuild; do [ -d "$OPT/cli/node_modules/$n" ] || want+=("$n"); done
   [ ${#want[@]} = 0 ] || "${npm[@]}" install "${want[@]}" >/dev/null
+  ensure_acorn "${npm[@]}"
   ln -sfn "$OPT/cli/node_modules/.bin/claude" "$OPT/bin/claude"
   "$OPT/bin/claude" --version >/dev/null || die "Claude CLI가 돌지 않는다"
   if ! ls -d "$OPT"/playwright/chromium* >/dev/null 2>&1; then
