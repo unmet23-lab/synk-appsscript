@@ -294,3 +294,20 @@ test('발신자 설정은 선택한 행의 id와 단계만 넘기고 저장 후 
   const sc=room.scene(null,{deptName:'운영부'});
   assert.match(sc.briefNotice,/저장.*(갱신|다시 |불러|새로)/);
 });
+
+test('같은 제목이어도 선택한 원문만 재분류하고 사라진 행에는 요청하지 않는다',async t=>{
+  const {room,calls,brief}=await panel(t);
+  const id='11111111-2222-4333-8444-555555555555';
+  const other='bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
+  const item={id,status:'답장 필요',correction:'auto',subject:'납기 문의'};
+  brief.report={at:1,items:[item,{...item,id:other}],followups:[],originals:{read:2,total:2}};
+  await room.reload();
+  await room.handle({act:'ar-brief-class-note',arg:other});
+  assert.deepEqual(calls,[['mail-brief-classify',{id:other,value:'note'}]]);
+  brief.report.items.pop();
+  await room.reload();
+  await room.handle({act:'ar-brief-class-direct',arg:other});
+  assert.equal(calls.length,1);
+  await room.handle({act:'ar-brief-class-reply',arg:id});
+  assert.deepEqual(calls[1],['mail-brief-classify',{id,value:'reply'}]);
+});

@@ -175,6 +175,43 @@ function normPreference(it, inFollowup = false) {
   return v === 'high' || v === 'low' || v === 'normal' ? v : '';
 }
 
+function normCorrection(it, inFollowup = false) {
+  if (inFollowup || !it || isTestMail(it) || isFollowupDone(it)) return '';
+  const v = it.correction;
+  return v === 'auto' || v === 'reply' || v === 'direct' || v === 'note' ? v : '';
+}
+
+function readChanges(rep) {
+  const c = rep?.changes;
+  if (!c || typeof c !== 'object' || Array.isArray(c)) return null;
+  const keys = ['since', 'added', 'completed', 'open', 'carried', 'reopened', 'reclassified'];
+  for (const k of keys) {
+    if (typeof c[k] !== 'number' || !Number.isSafeInteger(c[k]) || c[k] < 0) return null;
+  }
+  if (c.carried > c.open) return null;
+  if (c.since > 0 && Number.isNaN(new Date(c.since).getTime())) return null;
+  return {
+    since: c.since,
+    added: c.added,
+    completed: c.completed,
+    open: c.open,
+    carried: c.carried,
+    reopened: c.reopened,
+    reclassified: c.reclassified
+  };
+}
+
+function readAttachments(rep) {
+  const a = rep?.attachments;
+  if (!a || typeof a !== 'object' || Array.isArray(a)) return null;
+  const keys = ['read', 'total', 'review'];
+  for (const k of keys) {
+    if (typeof a[k] !== 'number' || !Number.isSafeInteger(a[k]) || a[k] < 0) return null;
+  }
+  if (a.read > a.total || a.review > a.total) return null;
+  return { read: a.read, total: a.total, review: a.review };
+}
+
 function readWeek(rep) {
   const w = rep?.week;
   if (!w || typeof w !== 'object' || Array.isArray(w)) return null;
@@ -360,7 +397,7 @@ export function mailBriefParts(K, sc) {
     const connText = el(
       'p',
       'ar-brief-cleartext',
-      `${leadSay}${stateSay} 메일함을 다시 연결하거나 새 메일함을 추가하면 저장된 보고서와 정기 보고 예약, 치프 할 일, 완료한 일이 모두 초기화됩니다. 기록은 같은 메일 연결을 유지하는 동안에만 남습니다. 발신자 설정도 함께 지워집니다.`
+      `${leadSay}${stateSay} 메일함을 다시 연결하거나 새 메일함을 추가하면 저장된 보고서와 정기 보고 예약, 치프 할 일, 완료한 일이 모두 초기화됩니다. 기록은 같은 메일 연결을 유지하는 동안에만 남습니다. 발신자 설정도 함께 지워집니다. 분류 수정도 함께 지워집니다.`
     );
     connText.style.overflowWrap = 'anywhere';
     connText.style.wordBreak = 'break-all';
@@ -385,7 +422,7 @@ export function mailBriefParts(K, sc) {
     const discText = el(
       'p',
       'ar-brief-cleartext',
-      `${pLabel}${discTarget.address ? ` (${discTarget.address})` : ''} 연결을 해제할까요? 연결을 해제하면 저장된 보고서와 정기 보고 예약이 초기화됩니다. 치프 할 일과 완료 기록도 함께 지워집니다. 발신자 설정도 함께 지워집니다.`
+      `${pLabel}${discTarget.address ? ` (${discTarget.address})` : ''} 연결을 해제할까요? 연결을 해제하면 저장된 보고서와 정기 보고 예약이 초기화됩니다. 치프 할 일과 완료 기록도 함께 지워집니다. 발신자 설정도 함께 지워집니다. 분류 수정도 함께 지워집니다.`
     );
     discText.style.overflowWrap = 'anywhere';
     discText.style.wordBreak = 'break-all';
@@ -403,7 +440,7 @@ export function mailBriefParts(K, sc) {
     const clearBox = el('div', 'ar-brief-clearbox');
     clearBox.setAttribute('role', 'region');
     clearBox.setAttribute('aria-label', '기록 지우기 확인');
-    clearBox.append(el('p', 'ar-brief-cleartext', '저장된 보고서와 정기 보고 설정을 모두 지울까요? 발신자 설정도 함께 지워집니다.'));
+    clearBox.append(el('p', 'ar-brief-cleartext', '저장된 보고서와 정기 보고 설정을 모두 지울까요? 발신자 설정도 함께 지워집니다. 분류 수정도 함께 지워집니다.'));
     const clearActs = el('div', 'ar-brief-clearacts');
     clearActs.append(
       btn('지우기', 'ar-brief-clear', 'yes', 'oss-ghost ar-brief-danger', busy),
@@ -477,7 +514,7 @@ export function mailBriefParts(K, sc) {
         (only
           ? ' 정기 보고를 켜고 솔리오에 로그인한 상태로 실행해 두면 약 4분마다 긴급 메일을 확인해 건수만 알려드립니다. 답장과 영업 초안은 해당 부서에서만 보이며 자동으로 보내지 않습니다.'
           : '') +
-        ' 정기 보고와 최근 7일 정리는 이 컴퓨터에서 본문을, 지난 기간이나 견적 등 별도 조회는 미리보기를 사용합니다. 첨부파일은 읽지 않습니다. 특정 거래처명이나 자유 검색은 지원하지 않습니다.'
+        ' 정기 보고와 최근 7일 원문 보고는 이 컴퓨터에 별도 등록된 Gmail만 본문과 함께 첨부 PDF, PNG, JPEG를 기기 안에서 확인하고, 다른 계정은 이 컴퓨터에서 본문만 확인합니다. 별도 등록은 회사의 전용 설정이므로 일반 Gmail 연결 시에는 첨부를 확인하지 않습니다. 용량이나 형식에 따라 직접 확인이 필요할 수 있으며, 지난 기간과 검색은 미리보기를 사용합니다. 특정 거래처명이나 자유 검색은 지원하지 않습니다.'
     )
   );
   if (sc.briefClear) {
@@ -548,7 +585,232 @@ export function mailBriefParts(K, sc) {
     addStat('수발신', '일부만 확인됨');
   }
   metaBox.append(sumDl);
+  const isStaleReport = Boolean(
+    brief.error || sc.briefUnreadable || brief.reportError || brief.reportLoadFailed || brief.reportUnreadable || rep.error
+  );
+  const invalidOrig = rep?.originals != null && originals === null;
+  const attachments = readAttachments(rep);
+  if (attachments) {
+    const attLine = el('p', 'ar-brief-privacy ar-brief-attstat');
+    attLine.style.margin = '8px 0 0';
+    attLine.style.maxWidth = '100%';
+    attLine.style.overflowWrap = 'anywhere';
+    attLine.append(
+      el('span', '', '첨부 '),
+      num(attachments.total + '건'),
+      el('span', '', ' 중 읽은 첨부 '),
+      num(attachments.read + '건'),
+      el('span', '', ', 직접 확인할 첨부 '),
+      num(attachments.review + '건'),
+      el('span', '', '입니다.')
+    );
+    metaBox.append(attLine);
+  }
+  if (typeof rep.fileCheck === 'boolean') {
+    const fcLine = el(
+      'p',
+      'ar-brief-privacy',
+      rep.fileCheck
+        ? '이번 보고에서 등록한 Gmail의 첨부 확인을 켰습니다.'
+        : '이번 보고에서는 첨부를 확인하지 않았습니다.'
+    );
+    fcLine.style.margin = '4px 0 0';
+    fcLine.style.maxWidth = '100%';
+    fcLine.style.overflowWrap = 'anywhere';
+    metaBox.append(fcLine);
+  }
   sec.append(metaBox);
+
+  const changes = (!rep.partial && !rep.grouped && !isStaleReport && !invalidOrig) ? readChanges(rep) : null;
+  if (changes) {
+    const changeTitle = changes.since === 0 ? '현재 남은 일' : '지난 보고 이후';
+    const changeBox = el('div', 'ar-brief-changes');
+    changeBox.setAttribute('role', 'region');
+    changeBox.setAttribute('aria-label', changeTitle);
+    changeBox.style.boxSizing = 'border-box';
+    changeBox.style.width = '100%';
+    changeBox.style.maxWidth = '100%';
+    changeBox.style.margin = '10px 0';
+    changeBox.style.padding = '10px 12px';
+    changeBox.style.border = '1px solid rgba(127, 127, 127, 0.28)';
+    const changeLead = el('p', 'ar-brief-changeline');
+    changeLead.style.margin = '0';
+    changeLead.style.maxWidth = '100%';
+    changeLead.style.overflowWrap = 'anywhere';
+    changeLead.append(el('strong', 'ar-brief-kicker', changeTitle), el('br'), el('span', '', '\n'));
+    if (changes.since === 0) {
+      changeLead.append(
+        el('span', '', '현재 남은 업무는 '),
+        num(changes.open + '건'),
+        el('span', '', '(그중 이월 '),
+        num(changes.carried + '건'),
+        el('span', '', ')입니다. 다음 보고부터 이 컴퓨터에서 만든 지난 7일 보고와 비교합니다.')
+      );
+    } else {
+      changeLead.append(
+        el('span', '', '이 컴퓨터에서 '),
+        num(fmtDateTime(changes.since)),
+        el('span', '', '에 만든 지난 7일 보고와 비교했습니다. 직전 보고 시각부터 현재까지 새 업무(재분류 제외) '),
+        num(changes.added + '건'),
+        el('span', '', ', 완료한 업무 '),
+        num(changes.completed + '건')
+      );
+      if (changes.reopened > 0) {
+        changeLead.append(el('span', '', ', 다시 연 업무 '), num(changes.reopened + '건'));
+      }
+      changeLead.append(
+        el('span', '', '이고, 현재 남은 업무는 '),
+        num(changes.open + '건'),
+        el('span', '', '(그중 이월 '),
+        num(changes.carried + '건'),
+        el('span', '', ')')
+      );
+      if (changes.reclassified > 0) {
+        changeLead.append(el('span', '', ', 재분류된 원문 메일은 '), num(changes.reclassified + '통'));
+      }
+      changeLead.append(el('span', '', '입니다.'));
+    }
+    const changeNote = el(
+      'p',
+      'ar-brief-privacy',
+      '업무는 건수로 셉니다. 분류를 바꾼 메일은 새 업무에서 빼고 메일 수로 따로 셉니다. 자동 판단으로 되돌려 지난 보고 때와 분류가 같으면 재분류 수에서 빠집니다. 남은 업무는 재분류로 새로 생긴 일까지 포함한 현재 미완료 수입니다. 이월은 이번 조회에 나오지 않은 일입니다.'
+    );
+    changeNote.style.margin = '4px 0 0';
+    changeNote.style.maxWidth = '100%';
+    changeNote.style.overflowWrap = 'anywhere';
+    changeBox.append(changeLead, changeNote);
+    sec.append(changeBox);
+  }
+
+  const RESTORE_UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+  const RESTORE_CORR_LABELS = { reply: '답장 필요', direct: '직접 처리', note: '참고' };
+  const activeRepIds = new Set(
+    (Array.isArray(rep.items) ? rep.items : [])
+      .filter(it => it && typeof it === 'object' && String(it.status || '').trim() !== '시험 메일')
+      .map(it => (typeof it.id === 'string' ? it.id.trim() : ''))
+      .filter(Boolean)
+  );
+  const restorableList = [];
+  if (!rep.partial && !rep.grouped && !invalidOrig && Array.isArray(rep.restorable)) {
+    const seenRestore = new Set();
+    for (const r of rep.restorable) {
+      if (!r || typeof r !== 'object' || Array.isArray(r)) continue;
+      const id = typeof r.id === 'string' ? r.id.trim() : '';
+      if (!RESTORE_UUID_RE.test(id) || seenRestore.has(id) || activeRepIds.has(id)) continue;
+      if (!Object.hasOwn(RESTORE_CORR_LABELS, r.correction)) continue;
+      if (typeof r.subject !== 'string' || typeof r.date !== 'string') continue;
+      seenRestore.add(id);
+      restorableList.push({ id, subject: r.subject.trim(), date: r.date.trim(), correction: r.correction });
+    }
+  }
+  if (restorableList.length > 0) {
+    const rProvList = Array.isArray(providers) ? providers : [];
+    const rRawConnFalse = brief.connected === false;
+    const rProvDisconnected = rProvList.length > 0 && !rProvList.some(p => p.connected && !p.reconnect);
+    const rIsDisconnected = only ? !activeConnected : (rRawConnFalse || rProvDisconnected);
+    const rHasReconnect = needsReconnect || brief.reconnect === true || rProvList.some(p => p.reconnect);
+    const rConnPending = Boolean(sc.briefDisconnect || sc.briefConnect);
+    const rNonBusyBlocked = rIsDisconnected || rHasReconnect || rConnPending || isStaleReport;
+    const rBlocked = busy || rNonBusyBlocked;
+    const rBlockReason = busy
+      ? '요청을 처리하는 중에는 자동 판단으로 복원할 수 없습니다.'
+      : rHasReconnect
+        ? '메일 연결이 끊겨 다시 연결한 뒤에 복원할 수 있습니다.'
+        : rIsDisconnected
+          ? '메일함이 연결되어 있지 않아 복원할 수 없습니다.'
+          : rConnPending
+            ? '메일 연결 설정을 확인하는 중에는 복원할 수 없습니다.'
+            : isStaleReport
+              ? '최신 보고를 불러오지 못한 상태에서는 복원할 수 없습니다. 다시 조회한 뒤 시도해 주세요.'
+              : '';
+    const restoreBox = el('div', 'ar-brief-restorable');
+    restoreBox.setAttribute('role', 'region');
+    restoreBox.setAttribute('aria-label', '목록에서 빠진 직접 분류 메일');
+    restoreBox.style.boxSizing = 'border-box';
+    restoreBox.style.width = '100%';
+    restoreBox.style.maxWidth = '100%';
+    restoreBox.style.margin = '10px 0';
+    restoreBox.style.padding = '10px 12px';
+    restoreBox.style.border = '1px solid rgba(127, 127, 127, 0.28)';
+    const restoreHead = el('p', 'ar-brief-changeline');
+    restoreHead.style.margin = '0';
+    restoreHead.style.maxWidth = '100%';
+    restoreHead.style.overflowWrap = 'anywhere';
+    restoreHead.append(
+      el('strong', 'ar-brief-kicker', '목록에서 빠진 직접 분류 메일'),
+      el('br'),
+      el('span', '', '\n'),
+      el('span', '', '같은 대화의 대표 메일이 바뀌어 현재 목록에서 빠진 메일입니다.')
+    );
+    restoreBox.append(restoreHead);
+    if (rBlockReason) {
+      const rReasonEl = el('p', 'ar-brief-privacy ar-brief-blockreason', rBlockReason);
+      rReasonEl.style.margin = '4px 0 0';
+      rReasonEl.style.maxWidth = '100%';
+      rReasonEl.style.overflowWrap = 'anywhere';
+      restoreBox.append(rReasonEl);
+    }
+    const restoreUl = el('ul', 'ar-brief-restorelist');
+    restoreUl.style.listStyle = 'none';
+    restoreUl.style.margin = '8px 0 0';
+    restoreUl.style.padding = '0';
+    restoreUl.style.maxWidth = '100%';
+    for (const item of restorableList) {
+      const li = el('li', 'ar-brief-restoreitem');
+      li.style.display = 'flex';
+      li.style.flexWrap = 'wrap';
+      li.style.alignItems = 'center';
+      li.style.justifyContent = 'space-between';
+      li.style.gap = '6px 10px';
+      li.style.padding = '6px 0';
+      li.style.borderTop = '1px solid rgba(127, 127, 127, 0.18)';
+      li.style.boxSizing = 'border-box';
+      li.style.maxWidth = '100%';
+      const info = el('div', 'ar-brief-restoreinfo');
+      info.style.minWidth = '0';
+      info.style.maxWidth = '100%';
+      info.style.flex = '1 1 200px';
+      info.style.overflowWrap = 'anywhere';
+      const subjEl = el('strong', 'ar-brief-restoresubj', item.subject || '(제목 없음)');
+      subjEl.style.display = 'block';
+      subjEl.style.overflowWrap = 'anywhere';
+      const metaEl = el(
+        'span',
+        'ar-brief-privacy ar-brief-restoremeta',
+        (item.date ? `${item.date} · ` : '') + `분류: ${RESTORE_CORR_LABELS[item.correction]}`
+      );
+      metaEl.style.display = 'block';
+      metaEl.style.overflowWrap = 'anywhere';
+      info.append(subjEl, metaEl);
+      const rBtn = btn(
+        '자동 판단으로 복원',
+        'ar-brief-restore',
+        item.id,
+        'oss-ghost' + (rBlocked ? ' is-disabled' : ''),
+        rNonBusyBlocked
+      );
+      if (rBlocked) {
+        rBtn.setAttribute('aria-disabled', 'true');
+        if (rBlockReason) rBtn.title = rBlockReason;
+        rBtn.style.opacity = '0.48';
+        rBtn.style.cursor = 'not-allowed';
+      }
+      if (typeof rBtn.addEventListener === 'function') {
+        rBtn.addEventListener('click', e => {
+          if (rBtn.disabled || rBtn.getAttribute?.('aria-disabled') === 'true') {
+            if (e && typeof e.preventDefault === 'function') e.preventDefault();
+            if (e && typeof e.stopPropagation === 'function') e.stopPropagation();
+          }
+        });
+      }
+      rBtn.style.boxSizing = 'border-box';
+      rBtn.style.maxWidth = '100%';
+      li.append(info, rBtn);
+      restoreUl.append(li);
+    }
+    restoreBox.append(restoreUl);
+    sec.append(restoreBox);
+  }
 
   const week = readWeek(rep);
   const weekHolder = sc && typeof sc.briefWeek === 'object' && sc.briefWeek ? sc.briefWeek : readWeek;
@@ -586,8 +848,56 @@ export function mailBriefParts(K, sc) {
         if (weekMem.el === weekBox && weekMem.key === rKey) weekMem.open = isWeekOpen(weekBox);
       });
     }
+    const prevSumFocused = Boolean(weekMem.sumEl && globalThis.document?.activeElement === weekMem.sumEl);
     const weekSum = el('summary', 'ar-brief-weeksum', '주간 결산');
+    weekSum.dataset.fxF = 'ar-brief-weeksum';
+    weekSum.setAttribute('data-fx-f', 'ar-brief-weeksum');
+    weekSum.tabIndex = 0;
+    weekSum.setAttribute('tabindex', '0');
+    weekSum.style.display = 'list-item';
     weekSum.style.cursor = 'pointer';
+    weekSum.style.width = '100%';
+    weekSum.style.maxWidth = '100%';
+    weekSum.style.minHeight = '44px';
+    weekSum.style.padding = '10px 12px';
+    weekSum.style.boxSizing = 'border-box';
+    weekSum.style.lineHeight = '1.4';
+    weekSum.style.userSelect = 'none';
+    weekMem.sumEl = weekSum;
+    if (typeof weekSum.addEventListener === 'function') {
+      weekSum.addEventListener('focus', () => {
+        weekSum.style.outline = '2px solid CanvasText';
+        weekSum.style.outlineOffset = '2px';
+      });
+      weekSum.addEventListener('blur', () => {
+        weekSum.style.outline = '';
+        weekSum.style.outlineOffset = '';
+      });
+      weekSum.addEventListener('keydown', e => {
+        if (!e || e.defaultPrevented || e.ctrlKey || e.altKey || e.metaKey) return;
+        if (e.key === 'Enter' || e.key === ' ' || e.key === 'Spacebar') {
+          if (typeof e.preventDefault === 'function') e.preventDefault();
+          if (e.repeat) return;
+          const nextOpen = !isWeekOpen(weekBox);
+          if (nextOpen) {
+            weekBox.setAttribute('open', '');
+            weekBox.open = true;
+          } else {
+            if (typeof weekBox.removeAttribute === 'function') weekBox.removeAttribute('open');
+            weekBox.open = false;
+          }
+          if (weekMem.el === weekBox && weekMem.key === rKey) weekMem.open = nextOpen;
+          if (typeof weekSum.focus === 'function') weekSum.focus();
+        }
+      });
+    }
+    if (prevSumFocused && typeof globalThis.queueMicrotask === 'function') {
+      globalThis.queueMicrotask(() => {
+        if (weekMem.sumEl === weekSum && globalThis.document?.activeElement === globalThis.document?.body && typeof weekSum.focus === 'function') {
+          weekSum.focus();
+        }
+      });
+    }
     const weekDl = el('dl', 'ar-sumrow ar-brief-sumrow');
     weekDl.style.marginTop = '8px';
     const weekEntries = [
@@ -710,7 +1020,7 @@ export function mailBriefParts(K, sc) {
     const dueSay = brief.on
       ? '기한이 명시된 업무는 3일 전, 하루 전, 당일에 알려드립니다.'
       : '정기 보고를 켜면 마감 3일 전과 하루 전, 당일에 알려드립니다.';
-    sec.append(el('p', 'ar-brief-privacy', '같은 메일 연결을 유지하는 동안 치프 할 일은 완료할 때까지 남습니다. ' + dueSay));
+    sec.append(el('p', 'ar-brief-privacy', '같은 메일함을 연결해 두면 7일이 지나도 할 일이 남습니다. 메일을 참고로 바꾸면 그 메일의 요청은 완료로 세지 않고 목록에서 뺍니다. ' + dueSay));
   }
 
   const filtered = curFilter === '치프 할 일'
@@ -907,11 +1217,23 @@ export function mailBriefParts(K, sc) {
       addDetail('영업 구분', activeSales);
     }
     addDetail('기한', active.deadline || (isFollowupFilter ? '원문에서 확인하세요.' : (originals || invalidOriginals ? '확인되지 않습니다. 원문을 확인하세요.' : '미리보기에서 확인되지 않습니다. 원문을 확인하세요.')), active.deadline ? 'is-due' : 'is-muted');
-    addDetail('확인 사항', isFollowupFilter && activeDone ? '다시 처리하려면 완료를 취소하세요.' : (active.reason || '근거 정보 없음'));
+    const confirmText = isFollowupFilter && activeDone ? '다시 처리하려면 완료를 취소하세요.' : (active.reason || '근거 정보 없음');
+    addDetail('확인 사항', confirmText);
     detail.append(dl);
 
     if (!activeTest && !activeDone && (curFilter === '후속 연락' || (!isHoldItem(active) && active.chase === true))) {
       detail.append(el('p', 'ar-brief-privacy', '발신 후 3일이 지났습니다. 다른 대화로 답을 받았는지 확인하세요.'));
+    }
+    const hasAttReviewInReason = typeof confirmText === 'string'
+      && confirmText.includes('첨부')
+      && (
+        /직접\s*(?:열어(?:서)?\s*)?확인/.test(confirmText)
+        || /직접[^\n.!?]*첨부[^\n.!?]*확인/.test(confirmText)
+      );
+    if (!activeTest && active.attachmentReview === true && !hasAttReviewInReason) {
+      const attReviewNote = el('p', 'ar-brief-privacy ar-brief-attreview', '첨부 내용을 직접 확인해 주세요.');
+      attReviewNote.style.overflowWrap = 'anywhere';
+      detail.append(attReviewNote);
     }
 
     const suggestionText = typeof active.suggestion === 'string' && active.suggestion.trim()
@@ -957,9 +1279,150 @@ export function mailBriefParts(K, sc) {
       });
       draftBox.append(
         draftArea,
-        el('p', 'ar-brief-privacy', '이 PC에서 작성한 초안입니다. 원문을 확인한 뒤 직접 보내세요.')
+        el('p', 'ar-brief-privacy', '이 컴퓨터에서 작성한 초안입니다. 원문을 확인한 뒤 직접 보내세요.')
       );
       detail.append(draftBox);
+    }
+
+    const activeCorr = normCorrection(active, isFollowupFilter);
+    if (activeCorr) {
+      const rawConnFalse = brief.connected === false;
+      const provDisconnected = providers.length > 0 && !providers.some(p => p.connected && !p.reconnect);
+      const isDisconnected = only ? !activeConnected : (rawConnFalse || provDisconnected);
+      const hasReconnect = needsReconnect || brief.reconnect === true || providers.some(p => p.reconnect);
+      const connPending = Boolean(sc.briefDisconnect || sc.briefConnect);
+      const nonBusyBlocked = !active.id || isDisconnected || hasReconnect || connPending || isStaleReport;
+      const classifyBlocked = busy || nonBusyBlocked;
+      const classifyBlockReason = busy
+        ? '요청을 처리하는 중에는 분류를 바꿀 수 없습니다.'
+        : hasReconnect
+          ? '메일 연결이 끊겨 다시 연결한 뒤에 분류를 바꿀 수 있습니다.'
+          : isDisconnected
+            ? '메일함이 연결되어 있지 않아 분류를 바꿀 수 없습니다.'
+            : connPending
+              ? '메일 연결 설정을 확인하는 중에는 분류를 바꿀 수 없습니다.'
+              : isStaleReport
+                ? '최신 보고를 불러오지 못한 상태에서는 분류를 바꿀 수 없습니다. 다시 조회한 뒤 시도해 주세요.'
+                : !active.id
+                  ? '이 메일은 원문 식별 정보가 없어 분류를 바꿀 수 없습니다.'
+                  : '';
+      const corrBox = el('div', 'ar-brief-pref ar-brief-classify');
+      corrBox.setAttribute('role', 'group');
+      corrBox.setAttribute('aria-label', '이 메일 분류');
+      corrBox.style.marginTop = '12px';
+      corrBox.style.maxWidth = '100%';
+      corrBox.append(el('strong', 'ar-brief-kicker', '이 메일 분류'));
+      if (classifyBlockReason) {
+        const corrReason = el('p', 'ar-brief-privacy ar-brief-blockreason', classifyBlockReason);
+        corrReason.style.margin = '4px 0 0';
+        corrReason.style.maxWidth = '100%';
+        corrReason.style.overflowWrap = 'anywhere';
+        corrBox.append(corrReason);
+      }
+      const corrLabel = activeCorr === 'reply' ? '답장 필요'
+        : activeCorr === 'direct' ? '직접 처리'
+        : activeCorr === 'note' ? '참고'
+        : '자동 판단';
+      const corrState = el('p', 'ar-brief-prefstate', `현재 분류는 ${corrLabel}입니다.`);
+      corrState.setAttribute('role', 'status');
+      corrState.style.margin = '4px 0 0';
+      corrState.style.overflowWrap = 'break-word';
+      const corrActs = el('div', 'ar-brief-prefacts');
+      corrActs.style.display = 'flex';
+      corrActs.style.flexWrap = 'wrap';
+      corrActs.style.gap = '6px';
+      corrActs.style.marginTop = '6px';
+      corrActs.style.maxWidth = '100%';
+      const corrOpts = [
+        ['자동 판단', 'ar-brief-class-auto', 'auto'],
+        ['답장 필요', 'ar-brief-class-reply', 'reply'],
+        ['직접 처리', 'ar-brief-class-direct', 'direct'],
+        ['참고', 'ar-brief-class-note', 'note']
+      ];
+      const activeFocusId = String(active.id ?? '');
+      const prevClassAct =
+        activeFocusId &&
+        weekHolder._classFocusAct &&
+        weekHolder._classFocusId === activeFocusId &&
+        weekHolder._classFocusEl &&
+        globalThis.document?.activeElement === weekHolder._classFocusEl
+          ? weekHolder._classFocusAct
+          : '';
+      for (const [label, actName, val] of corrOpts) {
+        const isOn = activeCorr === val;
+        const cBtn = btn(
+          label,
+          actName,
+          active.id ?? '',
+          'oss-ghost' + (isOn ? ' is-active' : '') + (classifyBlocked ? ' is-disabled' : ''),
+          nonBusyBlocked
+        );
+        if (classifyBlocked) {
+          cBtn.setAttribute('aria-disabled', 'true');
+          if (classifyBlockReason) cBtn.title = classifyBlockReason;
+        }
+        cBtn.setAttribute('aria-pressed', isOn ? 'true' : 'false');
+        cBtn.style.boxSizing = 'border-box';
+        cBtn.style.maxWidth = '100%';
+        if (isOn) {
+          cBtn.style.backgroundImage = 'none';
+          cBtn.style.backgroundColor = '#111827';
+          cBtn.style.backgroundColor = 'CanvasText';
+          cBtn.style.color = '#ffffff';
+          cBtn.style.color = 'Canvas';
+          cBtn.style.borderColor = '#111827';
+          cBtn.style.borderColor = 'CanvasText';
+          cBtn.style.fontWeight = '700';
+          cBtn.style.boxShadow = 'none';
+        }
+        if (classifyBlocked) {
+          cBtn.style.opacity = '0.48';
+          cBtn.style.cursor = 'not-allowed';
+        }
+        const rememberClassFocus = () => {
+          try {
+            Object.defineProperty(weekHolder, '_classFocusAct', { value: actName, configurable: true, writable: true });
+            Object.defineProperty(weekHolder, '_classFocusId', { value: activeFocusId, configurable: true, writable: true });
+            Object.defineProperty(weekHolder, '_classFocusEl', { value: cBtn, configurable: true, writable: true });
+          } catch {}
+        };
+        if (typeof cBtn.addEventListener === 'function') {
+          cBtn.addEventListener('focus', rememberClassFocus);
+          cBtn.addEventListener('click', e => {
+            if (cBtn.disabled || cBtn.getAttribute?.('aria-disabled') === 'true') {
+              if (e && typeof e.preventDefault === 'function') e.preventDefault();
+              if (e && typeof e.stopPropagation === 'function') e.stopPropagation();
+              return;
+            }
+            if (globalThis.document?.activeElement !== cBtn && typeof cBtn.focus === 'function') {
+              try { cBtn.focus({ preventScroll: true }); } catch { cBtn.focus(); }
+            }
+            rememberClassFocus();
+          });
+        }
+        if (!nonBusyBlocked && prevClassAct === actName && typeof globalThis.queueMicrotask === 'function') {
+          globalThis.queueMicrotask(() => {
+            const activeEl = globalThis.document?.activeElement;
+            if ((!activeEl || activeEl === globalThis.document?.body || activeEl === globalThis.document?.documentElement) && typeof cBtn.focus === 'function') {
+              try { cBtn.focus({ preventScroll: true }); } catch { cBtn.focus(); }
+              try {
+                if (globalThis.document?.activeElement === cBtn && typeof cBtn.scrollIntoView === 'function') {
+                  cBtn.scrollIntoView({ block: 'nearest' });
+                }
+              } catch {}
+            }
+          });
+        }
+        corrActs.append(cBtn);
+      }
+      const corrNote = el(
+        'p',
+        'ar-brief-privacy',
+        '같은 메일에만 적용됩니다. 새로 온 메일은 따로 판단합니다.'
+      );
+      corrNote.style.margin = '6px 0 0';
+      corrBox.append(corrState, corrActs, corrNote);
+      detail.append(corrBox);
     }
 
     const activePref = normPreference(active, isFollowupFilter);
