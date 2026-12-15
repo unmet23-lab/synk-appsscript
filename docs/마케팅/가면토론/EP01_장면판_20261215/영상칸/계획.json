@@ -1,0 +1,73 @@
+{
+  "_예산": 200,
+  "C1": {
+    "model": "Omni 1.2 Flash",
+    "n": 1,
+    "cost": "12",
+    "dur": "4초",
+    "proj": "omni",
+    "start": "C1",
+    "key": "roll the chalk once between them",
+    "ratio": "16:9"
+  },
+  "C2": {
+    "model": "Omni 1.2 Flash",
+    "n": 1,
+    "cost": "15",
+    "dur": "5초",
+    "proj": "omni",
+    "start": "C2",
+    "key": "half under her breath",
+    "ratio": "16:9"
+  },
+  "C3": {
+    "model": "Omni 1.2 Flash",
+    "n": 1,
+    "cost": "12",
+    "dur": "4초",
+    "proj": "omni",
+    "start": "C3",
+    "key": "there are always exactly five people",
+    "ratio": "16:9"
+  },
+  "C4": {
+    "model": "Omni 1.2 Flash",
+    "n": 1,
+    "cost": "12",
+    "dur": "4초",
+    "proj": "omni",
+    "start": "C4",
+    "key": "presses her lips together and lets one short breath",
+    "ratio": "16:9"
+  },
+  "C5": {
+    "model": "Omni 1.2 Flash",
+    "n": 1,
+    "cost": "15",
+    "dur": "5초",
+    "proj": "omni",
+    "start": "C5",
+    "key": "in one slow sweep",
+    "ratio": "16:9"
+  },
+  "C6": {
+    "model": "Omni 1.2 Flash",
+    "n": 1,
+    "cost": "15",
+    "dur": "5초",
+    "proj": "omni",
+    "start": "C6",
+    "key": "the edges of the frame never change",
+    "ratio": "16:9"
+  },
+  "C7": {
+    "model": "Omni 1.2 Flash",
+    "n": 1,
+    "cost": "12",
+    "dur": "4초",
+    "proj": "omni",
+    "start": "C7e",
+    "key": "the little finger drops straight down",
+    "ratio": "16:9"
+  }
+}
