@@ -10,7 +10,7 @@ import { folderName, undoWindow, startStep, writerName, deviceLine, GOOGLE_STEP,
   appsJob, appsSettings, appsUnrestored, movedHere, AI_TOOL_ROWS, REST_MAX, MASK_MAX, MASK_LEN, massOf, massModel, massBigOf, leftOutOf, leftOutCountKo, leftOutName, UNNAMED, kitRow, vaultRow, continuityRow } from './screen-model.js';
 import { EX, FAKE } from './fake-screens.js';
 import { failureText } from './state-store.js';
-import { codeScreen, codeOpenScreen, vaultScreen, continuityScreen } from './vault-view.js';
+import { codeScreen, codeOpenScreen, vaultScreen, continuityScreen, aiWorkScreen } from './vault-view.js';
 
 export const h = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 const pp = (w, pair) => josa(w, pair).slice(String(w).length);
@@ -82,9 +82,41 @@ function solioBoxOf(sb, s, m) {
 }
 /** 단추 줄의 힌트와 그 옆의 밑줄 단추(hintAct — 한꺼번에 지워짐의 놓을 자리 바꾸기). 도는 호출이 있으면 막는다 */
 const hintOf = (m, acct) => (m.hint || m.hintAct ? `<span class="hint">${m.hint ? h(m.hint) : ''}${m.hintAct ? `${m.hint ? ' ' : ''}<button class="lnk sm" type="button" data-act="${h(m.hintAct.id)}"${acct?.running ? ' aria-disabled="true"' : ''}>${h(m.hintAct.label)}</button>` : ''}</span>` : '');
+const canAiWork = (s) => Boolean(s?.configured && s?.aiWork && (s.mode === 'backup' || s.mode === 'restore'));
+const fmtAiNum = (n) => `${(Number.isFinite(Number(n)) ? Number(n) : 0).toLocaleString('ko-KR')}개`;
+function aiHomeLabel(s) {
+  if (s?.mode === 'restore') return 'AI 작업 백업 복구 안내';
+  const ai = s?.aiWork;
+  if (!ai) return 'AI 작업 백업 설정';
+  if (ai.issue === 'failed') return 'AI 작업 백업 실패';
+  if (ai.issue === 'cleanup') return 'AI 작업 임시 파일 정리 실패';
+  if (!ai.enabled) return 'AI 작업 백업 설정';
+  if (ai.issue === 'empty') return 'AI 작업 백업에 담을 파일 없음';
+  if (ai.issue === 'partial') return 'AI 사본 확인 필요';
+  if (ai.issue === 'pending') return 'AI 작업 백업 대기 중';
+  if (ai.last && Number.isFinite(Number(ai.last.count))) return `AI 작업 파일 ${fmtAiNum(ai.last.count)} 보관 중`;
+  return 'AI 작업 첫 백업 전';
+}
+function aiWorkRow(st) {
+  if (st?.mode === 'restore') return '새 PC 복구 안내';
+  const ai = st?.aiWork;
+  if (!ai) return '꺼짐';
+  if (ai.issue === 'failed') return '백업 실패';
+  if (ai.issue === 'cleanup') return '임시 파일 정리 재시도 예정';
+  if (!ai.enabled) return '꺼짐';
+  if (ai.issue === 'empty') return '켜져 있으나 대상 파일 없음';
+  if (ai.issue === 'partial') return 'AI 사본 확인 필요';
+  if (ai.issue === 'pending') return '켜져 있으며 백업 대기 중';
+  if (ai.last && Number.isFinite(Number(ai.last.count))) return `켜져 있으며 파일 ${fmtAiNum(ai.last.count)} 보관 중`;
+  return '켜져 있으며 첫 백업 전';
+}
+
 export function homeScreen(m, acct = null, s = null) {
   // 고리는 여럿일 수 있다(담지 못한 이름과 쓰는 중인 파일이 함께 있을 때)
-  const links = m.links || (m.link ? [m.link] : []);
+  const baseLinks = m.links || (m.link ? [m.link] : []);
+  const links = canAiWork(s) && !baseLinks.some((x) => x.to === 'ai-work')
+    ? [...baseLinks, { to: 'ai-work', label: aiHomeLabel(s) }]
+    : baseLinks;
   const link = links.length ? `<div class="act rise i3">${links.map((x) => `<button class="lnk" type="button" data-act="${h(x.to)}">${h(x.label)} ${I.rarr}</button>`).join('')}</div>` : '';
   const r = m.restored;
   const done = r ? `<p class="done${r.bad ? ' bad' : ''} rise i3"><i class="dot" aria-hidden="true"></i><span>${h(r.text)}</span>${r.act ? `<button class="lnk sm" type="button" data-act="${h(r.act.id)}">${h(r.act.label)}</button>` : ''}</p>` : '';
@@ -1371,6 +1403,7 @@ export function drawer(s, extra = {}) {
       ${extra.moved ? R('프로그램과 설정', extra.moved.installing ? '옛 PC의 프로그램을 깔고 있습니다' : `옛 PC의 프로그램을 다시 깔고 설정을 되돌립니다${extra.moved.left ? ` · 다시 로그인할 곳 ${h(count(extra.moved.left))}곳 남음` : ''}`, { id: 'move-apps', label: '열기' }) : ''}
       ${R('쓰는 중인 파일', st.admin === false ? '표준 사용자 계정이라 그 프로그램을 닫았을 때 새로 담깁니다' : st.admin === true ? '관리자 계정이라 4시간에 한 번 따로 읽어 채웁니다' : '다른 프로그램이 쓰는 중인 파일은 그 프로그램을 닫은 뒤 첫 확인 때 담깁니다')}
       ${R('토큰 제외 이어 하기', h(continuityRow(st)), { id: 'continuity', label: '열기' })}
+      ${canAiWork(st) ? R('AI 작업 백업', h(aiWorkRow(st)), { id: 'ai-work', label: st.mode === 'restore' || st.aiWork.enabled ? '열기' : '설정' }) : ''}
       ${R('외장 드라이브 사본', '꺼짐', { id: 'external', label: '켜기' })}`)}
     ${G('되찾는 길', `${R('복구 코드', h(kit.text), kit.act, kit.nudge)}
       ${R('비밀 열쇠 금고', h(vault.text), { id: 'vault', label: '열기' }, vault.nudge)}
@@ -1556,6 +1589,7 @@ export function renderScreen(id, ctx) {
     case 'code-open': return codeOpenScreen(s, ctx.vt || {});
     case 'vault': return vaultScreen(s, ctx.vt || {}, now);
     case 'continuity': return continuityScreen(s, ctx.vt || {}, now);
+    case 'ai-work': return aiWorkScreen(s, ctx.vt || {}, now);
     case 'rest-net': return restNet(s, ctx.ui, ctx.acct);
     case 'ai-tools': return aiToolsScreen(s, ctx.ui, ctx.acct, now);
     // 시험 표식이 없는 PC(엔진이 열지 않음)는 기본 화면 — 창은 기본 화면으로 돌린다
@@ -1569,5 +1603,5 @@ export function renderScreen(id, ctx) {
 }
 
 /** 앱이 그리는 화면 이름 전부(시험 · tauri-driver · 캡처가 돈다) */
-export const SCREENS = ['home', 'start-1', 'start-2', 'start-3', 'restore', 'restore-old', 'partial', 'partial-std', 'move-0', 'move-1', 'move-2', 'move-3', 'move-apps', 'move-4', 'undo-1', 'undo-2', 'undo-3', 'lost', 'lost-2', 'code', 'code-open', 'vault', 'continuity', 'mass-list', 'left-out', 'rest-net', 'ai-tools', 'space-free', 'range-edit'];
+export const SCREENS = ['home', 'start-1', 'start-2', 'start-3', 'restore', 'restore-old', 'partial', 'partial-std', 'move-0', 'move-1', 'move-2', 'move-3', 'move-apps', 'move-4', 'undo-1', 'undo-2', 'undo-3', 'lost', 'lost-2', 'code', 'code-open', 'vault', 'continuity', 'ai-work', 'mass-list', 'left-out', 'rest-net', 'ai-tools', 'space-free', 'range-edit'];
 export { FAKE };

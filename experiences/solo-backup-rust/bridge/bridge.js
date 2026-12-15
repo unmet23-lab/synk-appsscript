@@ -15,7 +15,7 @@
     'getState', 'chooseSources', 'chooseTarget', 'setup',
     'addSources', 'removeSource',
     'saveRecoveryKit', 'startAutomatic', 'setAutomatic',
-    'backupNow', 'restoreLatest', 'checkRepository',
+    'backupNow', 'restoreLatest', 'checkRepository', 'setAiWorkBackup',
     'protectNow', 'pauseAutomatic', 'resumeAutomatic', 'probeRestore',
     'openFileCatalog', 'browseBackupFolder', 'queryFileCatalog', 'setFileSelection',
     'closeFileCatalog', 'restoreSelected', 'openSelectedRestoreFolder',

@@ -364,6 +364,10 @@ async function createApplication({ host, root, workRoot = null, resticPath, clie
     });
     handle('startAutomatic', async ({ engine }) => { await engine.setAutomatic(true); profiles.tick(); return state(); });
     handle('setAutomatic', async ({ engine }, enabled) => { await engine.setAutomatic(enabled); if (enabled) profiles.tick(); return state(); });
+    handle('setAiWorkBackup', async ({ engine }, request) => {
+      await engine.setAiWorkBackup(request);
+      return state();
+    }, { codes: true });
     handle('backupNow', ({ engine }) => launchJob(engine, () => engine.backupNow()));
     handle('protectNow', ({ engine }) => { engine.assertBackupReady(); return launchJob(engine, () => engine.protectNow({ registerStartup: async () => setStartup(true) })); });
     handle('pauseAutomatic', async ({ engine }, minutes) => { await engine.pauseAutomatic(minutes); return state(); });

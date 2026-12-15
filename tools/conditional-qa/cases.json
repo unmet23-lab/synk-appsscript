@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "expectedCount": 456,
+  "expectedCount": 457,
   "sourceRuns": [
     41277757203,
     41284837729
@@ -3651,6 +3651,14 @@
       "file": "tests/영업자동화.test.js",
       "name": "원장 12-16 Windows: PATH 앞에 다른 whoami · icacls가 있고 보관 폴더에 icacls.exe가 놓여 있어도 비공개 권한 검사는 System32 것으로 끝까지 확인한다",
       "group": "Windows 전용",
+      "route": "windows",
+      "profile": "default"
+    },
+    {
+      "id": "S457",
+      "file": "experiences/solo-backup-rust/tests/ai-work.test.cjs",
+      "name": "real restic, changed conversation and unsent project file restored with only the kit in a fresh profile",
+      "group": "솔리오 고객용 AI 작업 백업과 새 PC 복구",
       "route": "windows",
       "profile": "default"
     }

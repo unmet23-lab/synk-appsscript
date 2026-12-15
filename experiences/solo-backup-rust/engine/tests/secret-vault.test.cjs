@@ -1852,7 +1852,8 @@ test('자동 재봉인: a changed .env is sealed again before the backup without
 
 test('자동 재봉인: the fill path asks for it too, and an automatic reseal runs on the engine directly (every platform)', async t => {
   assert.match(BackupEngine.prototype.fillBody.toString(), /checkSecretVaultStale\(\{ autoReseal: true \}\)/);
-  assert.match(BackupEngine.prototype.backupBody.toString(), /checkSecretVaultStale\(\{ autoReseal: true \}\)/);
+  assert.match(BackupEngine.prototype.backupBody.toString(), /return await this\.backupAndConfirm\(options, attempt\)/);
+  assert.match(BackupEngine.prototype.backupAndConfirm.toString(), /checkSecretVaultStale\(\{ autoReseal: true \}\)/);
   const f = await autoFixture(t);
   const vaultId = f.engine.config.lastSecretVault.id;
   await fs.writeFile(f.envFile, 'A=3\n');

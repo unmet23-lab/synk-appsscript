@@ -352,6 +352,241 @@ function contPanels(r, counts) {
   }).join('')}</div><p class="foot">원격 주소에 들어 있던 로그인 정보는 지우고 보여 드립니다.</p>` : '<p class="empty">찾은 Git 작업 폴더가 없습니다.</p>'}`);
   return `${p1}${p2}${p3}${p4}`;
 }
+const aiCountKo = (n) => {
+  const v = Number.isFinite(Number(n)) ? Number(n) : 0;
+  const c = count(v);
+  return String(c).endsWith('개') ? String(c) : `${c}개`;
+};
+const aiWhenKo = (at, now) => {
+  if (!at) return '';
+  return String(whenKo(at, now) || '')
+    .replace(/(\d{1,2}):(\d{2})/g, '$1시 $2분')
+    .replace(/[:;·#]/g, ' ');
+};
+const aiItemBox = (title, text) => `<div class="box"><b>${h(title)}</b>${h(text)}</div>`;
+
+export function aiWorkScreen(s, vt = {}, now = Date.now()) {
+  const ai = s?.aiWork || { scope: null, enabled: false, last: null, issue: null };
+  const isRestore = s?.mode === 'restore';
+  const isBackup = s?.mode === 'backup';
+  const enabled = Boolean(ai.enabled);
+  const last = ai.last && typeof ai.last === 'object' ? ai.last : null;
+  const issue = isRestore ? null : (ai.issue || null);
+  const where = s?.profile === 'local' ? '연결 드라이브' : s?.profile === 'b2' ? '클라우드' : '백업 공간';
+  const automatic = Boolean(s?.automatic ?? s?.schedule?.automatic);
+  const mins = Number(s?.intervalMinutes) || 0;
+  const hasRestore = Boolean(s?.lastBackup);
+  const runningId = vt?.running || null;
+  const running = runningId === 'ai-accept' || runningId === 'ai-off' || runningId === 'ai-now';
+  const busy = Boolean(s?.job);
+  const asking = Boolean(!isRestore && isBackup && !enabled && ai.scope && vt?.aiConsent && vt.aiConsent === ai.scope);
+  const errText = vt?.aiErr ? String(vt.aiErr).replace(/[:;·#]/g, ' ') : '';
+
+  const kickText = isRestore
+    ? '새 PC 복구 전용 안내'
+    : asking
+      ? 'AI 작업 백업 동의 확인'
+      : running
+        ? 'AI 작업 백업 처리 중'
+        : issue === 'failed'
+          ? 'AI 작업 백업 점검 필요'
+          : issue === 'cleanup'
+            ? 'AI 작업 임시 파일 정리 재시도'
+            : enabled
+              ? `${where}에 AI 작업 백업 켜짐`
+              : `${where} AI 작업 백업`;
+
+  let head = '';
+  let sub = '';
+  let desc = '';
+
+  if (isRestore) {
+    head = '이전 PC의 AI 사본 유무는 전체 복구 뒤 확인합니다';
+    sub = s?.readOnly ? '읽기 전용인 새 PC에서는 복구만 할 수 있습니다' : '현재 이 화면에서는 복구 안내만 보여 줍니다';
+    desc = hasRestore
+      ? `${where}의 전체 사본을 새 폴더로 되살린 뒤 AI 작업 폴더가 있다면 그 안의 먼저 읽기.txt에서 AI 사본 유무와 시각을 판단해 주세요.`
+      : '되살릴 전체 사본이 준비되면 새 폴더로 되살린 뒤 AI 작업 폴더 유무와 그 안의 먼저 읽기.txt를 확인해 주세요.';
+  } else if (asking) {
+    head = '대화에 적은 내용도 함께 담길 수 있습니다';
+    sub = '범위와 주의 사항을 확인한 뒤 동의해 주세요';
+    desc = `동의하면 선택한 작업 폴더에 기본 위치의 AI 자료를 추가해 ${where}에 백업합니다. 사용 중 끄면 새 수집은 멈추고 기존 백업은 보관 기간까지 남습니다.`;
+  } else if (enabled) {
+    if (issue === 'failed') {
+      head = '최근 AI 작업 백업을 마치지 못했습니다';
+      sub = last ? '이전에 성공한 사본은 남아 있지만 최신 변경은 담기지 않았습니다' : '아직 보관된 AI 작업 사본이 없습니다';
+    } else if (issue === 'empty') {
+      head = 'AI 작업 백업이 켜져 있습니다';
+      sub = '기본 위치에서 아직 담을 AI 작업 파일을 찾지 못했습니다';
+    } else if (issue === 'partial') {
+      head = '일반 작업 폴더를 포함한 백업이 일부만 저장되었습니다';
+      sub = '이번 AI 사본은 확인되지 않았습니다';
+    } else if (issue === 'pending') {
+      head = 'AI 작업 백업이 켜져 있습니다';
+      sub = '다음 백업 차례를 기다리고 있습니다';
+    } else if (issue === 'cleanup') {
+      head = '이 PC의 임시 파일 정리가 남았습니다';
+      sub = '임시 파일 정리에 실패해 다음 백업 때 다시 시도합니다';
+    } else {
+      head = 'AI 작업 파일을 함께 백업하고 있습니다';
+      sub = last ? `최신 사본은 ${aiWhenKo(last.at, now)}에 담았습니다` : `${where}에 첫 사본을 담을 준비가 되었습니다`;
+    }
+    desc = '사용 중 백업을 끄면 새 수집은 멈추고 기존 백업은 보관 기간까지 남습니다.';
+  } else if (issue === 'cleanup') {
+    head = 'AI 작업 백업을 껐지만 임시 파일 정리가 남았습니다';
+    sub = '이 PC의 임시 파일 정리에 실패해 다음 백업 때 다시 시도합니다';
+    desc = '이미 백업한 사본을 삭제하는 것이 아니며 새 수집은 멈추고 기존 백업은 보관 기간까지 남습니다.';
+  } else {
+    head = '쓰던 AI 대화와 지침을 함께 챙겨 둡니다';
+    sub = '선택한 작업 폴더에 기본 위치의 AI 자료를 추가합니다';
+    desc = last
+      ? `새 수집은 멈췄으며 이미 ${where}에 백업한 사본은 보관 기간까지 남습니다.`
+      : `켜 두면 ${where} 백업에 AI 자료를 추가하며 사용 중 끄면 새 수집은 멈추고 기존 백업은 보관 기간까지 남습니다.`;
+  }
+
+  const notices = [];
+  if (errText) notices.push(warnBox('처리를 완료하지 못했습니다', errText));
+  if (asking) {
+    notices.push(warnBox(
+      '동의 전 꼭 확인해 주세요',
+      '로그인 파일은 자동 수집에서 제외되므로 새 PC에서는 각 도구에 다시 로그인해야 하며 웹이나 브라우저 로그인 상태는 복제되지 않습니다. 다만 Codex, Claude Code, Gemini CLI, Antigravity에 입력한 대화 자체에는 비밀번호나 개인정보 같은 민감한 정보가 포함될 수 있어 함께 백업될 수 있습니다. 일반 작업 폴더에는 영향이 없습니다.'
+    ));
+  }
+  if (!isRestore && s?.profile === 'local') {
+    notices.push(warnBox(
+      '연결 드라이브 분실 주의',
+      '연결 드라이브만 쓰는 경우 장치를 분실하거나 고장 나면 백업 사본까지 함께 잃을 수 있습니다.'
+    ));
+  }
+  if (issue === 'failed') {
+    notices.push(warnBox(
+      '최신 백업 실패와 이전 사본 안내',
+      last
+        ? `가장 최근 AI 작업 백업은 실패하여 최신 변경 사항이 반영되지 않았습니다. 현재 보관된 사본은 최신 사본이 아니라 이전에 성공한 ${aiWhenKo(last.at, now)} 기준 사본이며 담긴 AI 파일은 ${aiCountKo(last.count)}, 제외된 항목은 ${aiCountKo(last.excluded)}입니다.`
+        : '가장 최근 AI 작업 백업이 실패했고 이전에 성공해 둔 사본도 아직 없습니다. 연결 상태와 남은 공간을 확인한 뒤 지금 백업으로 다시 시도해 주세요.'
+    ));
+  } else if (issue === 'partial') {
+    notices.push(warnBox(
+      '이번 AI 사본 확인 필요',
+      last
+        ? `일반 작업 폴더를 포함한 이번 전체 백업이 일부만 저장되어 이번 AI 사본은 확인되지 않았습니다. 마지막으로 완료한 AI 사본은 ${aiWhenKo(last.at, now)} 기준 AI 파일 ${aiCountKo(last.count)}이며 정책상 제외 항목은 ${aiCountKo(last.excluded)}입니다.`
+        : '일반 작업 폴더를 포함한 이번 전체 백업이 일부만 저장되어 이번 AI 사본은 확인되지 않았으며 마지막으로 완료한 AI 사본도 아직 없습니다.'
+    ));
+  } else if (issue === 'empty') {
+    notices.push(box(
+      '담을 AI 작업 파일이 아직 없습니다',
+      'Codex, Claude Code, Gemini CLI, Antigravity의 기본 위치에 저장된 파일이 생기면 다음 백업 때 함께 담깁니다. 직접 선택한 일반 폴더 백업에는 영향이 없습니다.'
+    ));
+  } else if (issue === 'pending') {
+    notices.push(box(
+      '백업 차례를 기다리고 있습니다',
+      last
+        ? `새 변경 사항이 아직 반영되기 전이며 보관 중인 이전 사본은 ${aiWhenKo(last.at, now)} 기준 AI 파일 ${aiCountKo(last.count)}, 제외된 항목 ${aiCountKo(last.excluded)}입니다.`
+        : '아직 첫 사본을 만들기 전입니다. 지금 백업을 누르면 바로 담아 둡니다.'
+    ));
+  } else if (issue === 'cleanup') {
+    notices.push(box(
+      '이 PC 임시 파일 정리 재시도 안내',
+      '이미 백업한 사본은 삭제되지 않습니다. 이 PC에 남은 임시 파일만 다음 백업 때 다시 정리합니다.'
+    ));
+  }
+
+  if (!isRestore && isBackup && busy) {
+    notices.push(box(
+      '백업이 진행 중입니다',
+      enabled
+        ? '진행 중인 백업이 끝난 뒤 지금 백업을 실행하거나 AI 작업 백업을 끌 수 있습니다.'
+        : '진행 중인 백업이 끝난 뒤 AI 작업 백업을 켤 수 있습니다.'
+    ));
+  }
+  if (!isRestore && isBackup && !enabled && !asking && !ai.scope) {
+    notices.push(box('동의 대상을 확인하고 있습니다', '기본 위치의 AI 작업 구성을 확인한 뒤 백업을 켤 수 있습니다.'));
+  }
+
+  let btnList = [];
+  if (isRestore) {
+    btnList = hasRestore
+      ? [{ id: 'restore', label: '파일 되살리기', kind: 'main' }, { id: 'home', label: '홈으로' }]
+      : [{ id: 'home', label: '홈으로', kind: 'main' }];
+  } else if (asking) {
+    btnList = [
+      { id: 'ai-accept', label: runningId === 'ai-accept' ? '켜는 중' : '동의하고 켜기', kind: 'main', disabled: running || busy },
+      { id: 'ai-cancel', label: '취소', disabled: running },
+      hasRestore ? { id: 'restore', label: '파일 되살리기', kind: 'link', disabled: running } : null,
+    ];
+  } else if (isBackup && enabled) {
+    btnList = [
+      { id: 'ai-now', label: runningId === 'ai-now' ? '백업하는 중' : '지금 백업', kind: 'main', disabled: running || busy },
+      { id: 'ai-off', label: runningId === 'ai-off' ? '끄는 중' : 'AI 작업 백업 끄기', disabled: running || busy },
+      hasRestore ? { id: 'restore', label: '파일 되살리기', kind: 'link', disabled: running } : null,
+    ];
+  } else if (isBackup) {
+    btnList = [
+      { id: 'ai-ask', label: 'AI 작업 백업 켜기', kind: 'main', disabled: running || busy || !ai.scope },
+      hasRestore ? { id: 'restore', label: '파일 되살리기', kind: 'link', disabled: running } : null,
+    ];
+  } else {
+    btnList = [
+      hasRestore ? { id: 'restore', label: '파일 되살리기', kind: 'main' } : null,
+      { id: 'home', label: '홈으로', kind: hasRestore ? undefined : 'main' },
+    ];
+  }
+
+  const l = `${kick(h(kickText))}${say(h(head), h(sub))}${then(h(desc))}${notices.join('')}${acts(btnList)}`;
+
+  const statusCopy = issue === 'failed'
+    ? (last
+      ? `최신 백업 시도는 실패하여 반영되지 않았고 이전에 성공한 사본은 ${aiWhenKo(last.at, now)} 기준 AI 파일 ${aiCountKo(last.count)}, 제외 ${aiCountKo(last.excluded)}입니다.`
+      : '최신 백업 시도가 실패했고 아직 보관된 이전 사본이 없습니다.')
+    : issue === 'partial'
+      ? (last
+        ? `이번 전체 백업이 일부만 저장되어 이번 AI 사본은 확인되지 않았습니다. 마지막으로 완료한 AI 사본은 ${aiWhenKo(last.at, now)} 기준 AI 파일 ${aiCountKo(last.count)}이며 정책상 제외 항목은 ${aiCountKo(last.excluded)}입니다.`
+        : '이번 전체 백업이 일부만 저장되어 이번 AI 사본은 확인되지 않았으며 마지막으로 완료한 AI 사본도 아직 없습니다.')
+    : last
+      ? (enabled
+        ? `최신 사본은 ${aiWhenKo(last.at, now)} 기준이며 담긴 AI 파일은 ${aiCountKo(last.count)}, 제외된 항목은 ${aiCountKo(last.excluded)}입니다.`
+        : `백업이 꺼져 새 수집은 멈췄고 기존 사본은 보관 기간까지 남습니다. 마지막 사본은 ${aiWhenKo(last.at, now)} 기준 AI 파일 ${aiCountKo(last.count)}, 제외 ${aiCountKo(last.excluded)}입니다.`)
+      : issue === 'cleanup'
+        ? `${enabled ? '아직 첫 사본을 만들기 전이며' : '현재 AI 작업 백업이 꺼져 있으며'} 이 PC의 임시 파일 정리를 다음 백업 때 다시 시도합니다.`
+        : enabled
+          ? '켜져 있으며 아직 첫 사본을 만들기 전입니다.'
+          : '현재 AI 작업 백업이 꺼져 있습니다.';
+
+  const autoCopy = `${automatic ? (mins > 0 ? `자동 백업이 켜져 있어 ${mins}분마다 실행되며 주기는 이 화면에서 바뀌지 않습니다.` : '자동 백업이 켜져 있으며 주기는 이 화면에서 바뀌지 않습니다.') : '자동 백업이 꺼져 있어 직접 백업할 때 실행됩니다.'} 선택한 작업 폴더에 AI 자료를 추가하며 실제 프로젝트 원본 폴더는 따로 선택해야 합니다.`;
+
+  const statusPanelBody = isRestore
+    ? `${aiItemBox('사본 확인 방법', '복구 전에는 이전 PC의 AI 사본 유무를 알 수 없으며 전체를 새 폴더로 되살린 뒤 AI 작업 폴더가 있다면 그 안의 먼저 읽기.txt에서 판단합니다.')}${aiItemBox('시점 차이 참고', 'AI 사본은 일반 작업 폴더보다 오래되었을 수 있습니다.')}`
+    : `${aiItemBox('사본과 파일 수', statusCopy)}${aiItemBox('자동 주기와 작업 폴더', autoCopy)}`;
+
+  const r = [
+    panel(
+      'AI 작업 사본 현황',
+      h(where),
+      statusPanelBody
+    ),
+    panel(
+      'AI 작업 폴더에 담기는 범위',
+      h('기본 위치 기준'),
+      `${aiItemBox('포함되는 항목', 'Codex, Claude Code, Gemini CLI, Antigravity의 기본 위치에 저장한 대화 파일, 지침, 기억, 스킬, Codex 생성 그림을 담습니다.')}${aiItemBox('민감한 내용과 로그인 제외', '로그인 파일은 자동 수집에서 제외되어 담기지 않으며 웹 로그인 상태도 복제되지 않습니다. 다만 직접 입력한 대화 자체에는 민감한 정보가 포함될 수 있어 함께 백업될 수 있습니다.')}`
+    ),
+    panel(
+      '새 PC에서 복구하는 순서',
+      h('새 폴더와 먼저 읽기'),
+      `${aiItemBox('자동 복구 범위와 한계', '원래 앱으로 곧바로 불러오기를 보장하지 않으며 각 도구에는 계정 재로그인이 필요합니다.')}${aiItemBox('새 폴더에서 먼저 읽기 안내', '파일 되살리기에서 전체를 새 폴더에 되살린 뒤 AI 작업 폴더가 있다면 그 안의 먼저 읽기 안내를 따라 필요한 파일을 확인하고 옮겨 주세요.')}`
+    ),
+  ].join('');
+
+  const tone = running ? 'run' : (asking || errText || issue === 'failed' || issue === 'partial') ? 'warn' : 'ok';
+  return {
+    kind: 'flow',
+    tone,
+    here: 'AI 작업 백업',
+    top: TOP,
+    back: 'home',
+    html: flow(l, r),
+    acts: { home: { id: 'home', to: 'home' }, restore: { id: 'restore', to: 'restore' } },
+  };
+}
+
 export function continuityScreen(s, vt = {}, now = Date.now()) {
   const sum = s?.continuity || {}, full = vt?.cont || null, status = sum.status || full?.status || 'idle', running = status === 'running';
   const stage = sum.stage || full?.stage || null, idx = STAGES.indexOf(stage);

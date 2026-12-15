@@ -984,6 +984,7 @@ function armDraftTimer() {
 function vaultLeave(id) {
   clearCodes();
   if (id === screen) return;
+  if (vt.aiConsent || vt.aiErr) vt = { ...vt, aiConsent: null, aiErr: null };
   const reseal = screen === 'code' && id === 'vault' && vt.saved?.needsVaultReseal && vt.saved?.draftId;
   const dropCode = (screen === 'code' || screen === 'code-open') && !reseal;
   const dropReseal = screen === 'vault' && vt.resealDraft;
@@ -1218,7 +1219,93 @@ function choosePick(v) {
   else ui = { ...ui, pick: v };
 }
 /** 금고 화면들의 단추 · 확인 칸. 처리했으면 참 */
+const aiCurState = () => state();
+
+function inAiFixture() {
+  return Boolean(fixture);
+}
+
+function aiErrKo(code) {
+  if (code === 'AI_WORK_CHANGED') return 'AI 작업 구성이 바뀌어 설정을 적용하지 못했습니다. 내용을 다시 확인한 뒤 동의해 주세요.';
+  if (code === 'AI_WORK_FULL') return '일반 작업 폴더가 30개일 때는 AI 작업 백업을 켤 수 없습니다. 일반 작업 폴더를 29개 이하로 줄이면 켤 수 있습니다.';
+  return '요청을 처리하지 못했습니다. 잠시 뒤 다시 시도해 주세요.';
+}
+
+function aiFail(msg) {
+  vt = { ...vt, aiErr: msg };
+  if (typeof note === 'function') note(msg);
+  paint();
+}
+
+function aiAsk() {
+  const s = aiCurState();
+  if (!s || s.mode === 'restore' || !s.aiWork) return true;
+  const scope = s.aiWork.scope;
+  if (!scope) {
+    aiFail('동의 대상을 아직 확인하지 못했습니다. 잠시 뒤 다시 시도해 주세요.');
+    return true;
+  }
+  vt = { ...vt, aiConsent: scope, aiErr: null };
+  paint();
+  return true;
+}
+
+async function aiSet(nextEnabled) {
+  const s = aiCurState();
+  if (!s || s.mode === 'restore' || !s.aiWork) return;
+  if (inAiFixture(s)) {
+    aiFail('미리 보기 화면에서는 실제 설정을 바꾸거나 백업을 보내지 않습니다.');
+    return;
+  }
+  const scope = s.aiWork.scope;
+  if (nextEnabled) {
+    if (!scope || !vt.aiConsent || vt.aiConsent !== scope) {
+      vt = { ...vt, aiConsent: null };
+      aiFail(aiErrKo('AI_WORK_CHANGED'));
+      return;
+    }
+  }
+  const res = await vtCall(nextEnabled ? 'ai-accept' : 'ai-off', 'setAiWorkBackup', {
+    scope: scope ?? null,
+    enabled: Boolean(nextEnabled),
+  });
+  if (!res || res.code === 'SKIP') return;
+  if (!res.ok) {
+    const code = res.code || res.reason || res.error || '';
+    if (code === 'AI_WORK_CHANGED') vt = { ...vt, aiConsent: null };
+    aiFail(aiErrKo(code));
+    return;
+  }
+  vt = { ...vt, aiConsent: null, aiErr: null };
+  paint();
+}
+
+async function aiBackupNow() {
+  const s = aiCurState();
+  if (!s || s.mode === 'restore' || !s.aiWork) return;
+  if (inAiFixture(s)) {
+    aiFail('미리 보기 화면에서는 실제 설정을 바꾸거나 백업을 보내지 않습니다.');
+    return;
+  }
+  if (!s.aiWork.enabled) {
+    aiFail('먼저 AI 작업 백업을 켠 뒤 지금 백업을 실행해 주세요.');
+    return;
+  }
+  const res = await vtCall('ai-now', 'backupNow');
+  if (!res || res.code === 'SKIP') return;
+  if (!res.ok) {
+    const code = res.code || res.reason || res.error || '';
+    if (code === 'AI_WORK_CHANGED') vt = { ...vt, aiConsent: null };
+    aiFail(aiErrKo(code));
+    return;
+  }
+  vt = { ...vt, aiConsent: null, aiErr: null };
+  vaultLeave('home');
+  go('home');
+}
+
 function vaultAct(id, el) {
+  if (vt.aiConsent && vt.aiConsent !== aiCurState()?.aiWork?.scope) vt = { ...vt, aiConsent: null };
   const flip = (k) => { vt = { ...vt, [k]: !vt[k] }; paint(); };
   switch (id) {
     case 'code-draft': case 'code-redraft': void codeDraft(); return true;
@@ -1259,6 +1346,11 @@ function vaultAct(id, el) {
       void vaultOpen('restore', 'safe_folder', [...new Set(left)].slice(0, 500)); return true;
     }
     case 'cont-rescan': void contStart(); return true;
+    case 'ai-ask': return aiAsk();
+    case 'ai-cancel': vt = { ...vt, aiConsent: null, aiErr: null }; paint(); return true;
+    case 'ai-accept': void aiSet(true); return true;
+    case 'ai-off': void aiSet(false); return true;
+    case 'ai-now': void aiBackupNow(); return true;
     case 'cont-cancel': if (fixture) note(EXAMPLE_NOTE); else void store.aside('continuityCancel').then((r) => note(r?.ok ? '훑기를 그만두는 중입니다.' : failureText(r?.code))); return true;
     default: return false;
   }
@@ -1437,7 +1529,7 @@ async function send(a, el) {
 }
 
 const GLOBAL = {
-  home: { to: 'home' }, drawer: { drawer: true }, 'drawer-close': {}, restore: { to: 'restore' },
+  home: { to: 'home' }, drawer: { drawer: true }, 'drawer-close': {}, restore: { to: 'restore' }, 'ai-work': { to: 'ai-work' },
   add: { call: 'addSources' }, drop: { call: 'removeSource' }, 'auto-on': { call: 'setAutomatic', arg: true }, 'auto-off': { call: 'setAutomatic', arg: false },
   code: { to: 'code' }, 'code-open': { to: 'code-open' }, vault: { to: 'vault' }, 'vault-restore-open': { to: 'vault' }, continuity: { to: 'continuity' }, lost: { to: 'lost' }, 'undo-1': { to: 'undo-1' }, 'move-apps': { to: 'move-apps' }, partial: { to: 'partial' }, 'partial-std': { to: 'partial-std' }, 'move-0': { to: 'move-0' }, 'mass-list': { to: 'mass-list' }, 'left-out': { to: 'left-out' },
   'move-count': { flow: 'moveCount' }, 'move-add': { flow: 'moveAdd' },

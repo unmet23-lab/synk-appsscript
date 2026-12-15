@@ -13,6 +13,7 @@ const { decideRun } = require('./data-worker.cjs');
 const { normalizeProtection, schedule, time } = require('./protection.cjs');
 const { selectSample, consumeSample, issue: probeIssue } = require('./probe.cjs');
 const selection = require('./restore-select.cjs');
+const aiWork = require('./ai-work.cjs');
 
 const APP = 'solo-work-backup-v1';
 const VERIFIED = 'complete-structure-checked';
@@ -1173,11 +1174,32 @@ class BackupEngine extends EventEmitter {
     const text = Buffer.concat(chunks, size).toString('utf8');
     return { text, id: snap.id, deviceId: snap.deviceId, keyId: snap.keyId, at: snap.at };
   }
+  aiWorkScope() {
+    const c = this.config;
+    if (!c?.repositoryId || c.mode !== 'backup' || c.readOnly) return null;
+    return crypto.createHash('sha256').update(JSON.stringify([this.providerType, c.repositoryId, c.vaultId, this.hostName])).digest('hex');
+  }
+  aiWorkEnabled() {
+    return !!this.config?.aiWorkConsent && this.config.aiWorkConsent === this.aiWorkScope();
+  }
+  async setAiWorkBackup(request) {
+    const { scope, enabled } = request ?? {};
+    const c = this.config;
+    if (!scope || scope !== this.aiWorkScope() || typeof enabled !== 'boolean' || this.job || this.stopping || this.vaultSettingBusy || c.firstBackupCheckpoint) {
+      throw Object.assign(new Error('백업 상태가 바뀌었습니다. 다시 열어 확인해 주세요.'), { code: 'AI_WORK_CHANGED' });
+    }
+    if (enabled && c.sources.length >= 30) throw Object.assign(new Error('AI 작업을 함께 담으려면 작업 폴더가 29개 이하여야 합니다.'), { code: 'AI_WORK_FULL' });
+    const before = c.aiWorkConsent, previousIssue = c.aiWorkIssue;
+    if (enabled !== this.aiWorkEnabled()) c.aiWorkIssue = null;
+    c.aiWorkConsent = enabled ? scope : null;
+    try { await this.save(); } catch (error) { c.aiWorkConsent = before; c.aiWorkIssue = previousIssue; throw error; }
+  }
   getState() {
     const c = this.config;
     const timing = schedule(c, this.intervalMs, this.now(), this.lastAttempt);
     return { version: require('../package.json').version, configured: !!c?.repositoryId, mode: c?.mode || 'backup', sources: c?.sources || [], repository: c?.repository || null,
       providerType: this.providerType, provider: c?.provider || null, initializing: !!c && !c.repositoryId,
+      aiWork: { enabled: this.aiWorkEnabled(), scope: this.aiWorkScope(), last: c?.aiWorkLast || null, issue: c?.aiWorkIssue || null },
       cloudConnection: this.isCloud() && c && !c.repositoryId && this.cloudCredentials ? { endpoint: c.provider.endpoint, bucket: c.provider.bucket } : !c && this.connection ? { endpoint: this.connection.endpoint, bucket: this.connection.bucket } : null,
       credentialRequired: !!c && !this.secret, intervalMinutes: this.intervalMs / 60000, fullCheckDays: this.isCloud() ? 30 : 1, retryAfter: c?.retryAfter || null,
       recoverySaved: this.hasRecovery(), manualRecoverySaved: c?.recoverySaved || false, readOnly: !!c?.readOnly, automatic: c?.automatic || false, lastBackup: c?.lastBackup || null, lastPartial: c?.lastPartial || null, lastFill: c?.lastFill || null, leftOutNames: c?.leftOutNames || null, missingSources: c?.missingSources || [],
@@ -1190,7 +1212,8 @@ class BackupEngine extends EventEmitter {
       lastSelectedRestore: c?.lastSelectedRestore || null, lastSelectedRestoreError: c?.lastSelectedRestoreError || null,
       pausedUntil: c?.pausedUntil || null, lastAttemptAt: c?.lastAttemptAt || null, nextBackupAt: timing.nextBackupAt, clockHold: timing.clockHold,
       lastProbe: c?.lastProbe || null, probeHold: c?.probeHold || null, massHold: c?.massHold || null, protectRun: c?.protectRun || null, startupWarning: c?.startupWarning || null,
-      warning: c?.warning || null, job: this.job ? { ...this.job } : null };
+      warning: c?.aiWorkCleanup ? [c.warning, '이 PC의 AI 작업 임시 파일을 정리하지 못했습니다. 다음 백업 때 다시 정리합니다.'].filter(Boolean).join(' ') : c?.warning || null,
+      job: this.job ? { ...this.job } : null };
   }
   isCloud() { return this.providerType === 'b2'; }
   // The restic host name of this engine's backups: the device number on a customer repository, the vault elsewhere (as
@@ -1278,6 +1301,7 @@ class BackupEngine extends EventEmitter {
       // says why nothing happened: a person-started job returns at once (review GA2).
       // A restore that failed is written down as such (lastRestoreError), never as the backups' failure (화면 세션 부탁 4).
       const cancelled = !!(OWN_ERROR[kind] && this.job?.cancelled);
+
       // Failing now: a stop that comes while this is written can no longer change it (카본 끝판 A2).
       if (this.job) this.job.final = true;
       if (this.config && OWN_ERROR[kind]) {
@@ -1615,6 +1639,7 @@ class BackupEngine extends EventEmitter {
       // 이 기기의 판은 이 기기 이름(host)으로 따로 세므로, 옛 기기의 판과 달리 다시 만들 수 있는 폴더를 빼도 대량 변경 멈춤에 걸리지 않는다
       Object.assign(c, { mode: 'backup', readOnly: false, host, sources: checked, automatic: false, lastBackup: null, lastPartial: null, lastFill: null, leftOutNames: null, leftOutHeld: null, health: null, warning: null, retryAfter: null, skipRebuildable: true });
       delete c.nextSources;
+      delete c.aiWorkConsent; delete c.aiWorkLast; delete c.aiWorkIssue; delete c.aiWorkCleanup;
       await this.save(); return this.getState();
     });
   }
@@ -1764,6 +1789,7 @@ class BackupEngine extends EventEmitter {
       }
       const next = [...kept, ...added];
       if (!next.length) throw new Error('백업할 폴더를 하나 이상 남겨 주세요.');
+      if (this.aiWorkEnabled() && next.length >= 30) throw new Error('AI 작업 백업을 쓰는 동안에는 작업 폴더를 29개까지 고를 수 있습니다.');
       if (next.length > 30) throw new Error('백업할 폴더를 1~30개 선택해 주세요.');
       const removed = old.filter(o => !next.some(s => same(s, o)));
       if (!added.length && !removed.length) return this.getState();
@@ -1893,7 +1919,20 @@ class BackupEngine extends EventEmitter {
     } finally { this.firstBackupSignal = null; this.handoffLockRetry = null; }
     return this.getState();
   }
-  async backupBody({ runId, parent } = {}) {
+  async backupBody(options = {}) {
+    // Only publish the outcome of the current run once tagging is confirmed.
+    // Repository contention and hand-off are retried by the existing scheduler.
+    const attempt = { started: false, confirmed: false, issue: null };
+    try {
+      return await this.backupAndConfirm(options, attempt);
+    } catch (error) {
+      if (attempt.started && !attempt.confirmed && error.exitCode !== 11 && !this.stopping && !this.isFirstBackupHandoff(error)) {
+        this.config.aiWorkIssue = 'failed';
+      }
+      throw error;
+    }
+  }
+  async backupAndConfirm({ runId, parent }, attempt) {
       this.assertBackupReady(); assertSecretVaultReady(this.config);
       // The last backup before this run, taken before anything changes it: the last plain one when this run is the first to
       // leave the sealed files out (noteSecretVaultExcluded, r3 GA4).
@@ -1932,8 +1971,40 @@ class BackupEngine extends EventEmitter {
       // r5 GC1: CODEX_HOME's auth.json as each backed-up folder reads it (a subst drive seen through) goes in the same file.
       const loginLines = (await codexAuthForms(process.env, { sources: present })).lines;
       const excludeFile = vaultApplied || loginLines.length ? await this.writeExcludeFile(runTag, [...vaultLines, ...loginLines]) : null;
+      const enabled = this.aiWorkEnabled();
+      let ai = null;
+      const confirmAi = partial => {
+        attempt.confirmed = true;
+        if (!enabled) {
+          if (this.config.aiWorkIssue) this.config.aiWorkIssue = null;
+          return;
+        }
+        this.config.aiWorkIssue = attempt.issue || (partial ? 'partial' : this.config.aiWorkCleanup ? 'cleanup' : null);
+      };
       try {
-        await this.run(['backup', '--json', ...(parent ? ['--parent', parent] : []), ...(process.platform === 'win32' ? ['--exclude-cloud-files'] : []), '--exclude', MOVE_TEMP, ...aiLoginExcludes(), ...(excludeFile ? ['--exclude-file', excludeFile] : []), ...(this.config.skipRebuildable === true ? REBUILDABLE_EXCLUDES : []), '--host', this.hostName, '--tag', `${APP},vault:${this.config.vaultId},${runTag},pending`, '--', ...present],
+        try {
+          if (enabled) {
+            attempt.started = true;
+            this.stage('AI 작업 파일 준비 중');
+            if (this.config.sources.length >= 30) throw new Error('AI_WORK_FULL');
+            const stage = await aiWork.prepare({ workDir: this.workDir, sealed: await this.vaultSealedMatcher(),
+              stop: () => {
+                this.firstBackupSignal?.throwIfAborted();
+                if (this.stopping) throw new Error('프로그램을 종료해 이번 백업을 마치지 못했습니다.');
+              } });
+            if (stage.count) ai = stage;
+            if (!ai) attempt.issue = 'empty';
+          } else if (this.workDir) {
+            await aiWork.clear(this.workDir);
+            delete this.config.aiWorkCleanup;
+          }
+        } catch (err) {
+          if (this.isFirstBackupHandoff(err) || this.stopping) throw err;
+          if (enabled) attempt.issue = 'failed';
+          else this.config.aiWorkCleanup = true;
+        }
+        this.stage('작업 파일 백업 중');
+        await this.run(['backup', '--json', ...(parent ? ['--parent', parent] : []), ...(process.platform === 'win32' ? ['--exclude-cloud-files'] : []), '--exclude', MOVE_TEMP, ...aiLoginExcludes(), ...(excludeFile ? ['--exclude-file', excludeFile] : []), ...(this.config.skipRebuildable === true ? REBUILDABLE_EXCLUDES : []), '--host', this.hostName, '--tag', `${APP},vault:${this.config.vaultId},${runTag},pending`, '--', ...present, ...(ai ? [ai.root] : [])],
           { onErrorItem, onErrorOther, interruptible: true });
       } catch (e) {
         if (excludeFile) await fs.rm(excludeFile, { force: true }).catch(() => {});
@@ -1950,11 +2021,22 @@ class BackupEngine extends EventEmitter {
           else { unreadable.length = 0; partial = false; }
           if (blind) cut = true;
         }
+      } finally {
+        if (enabled) {
+          try { await aiWork.clear(this.workDir); delete this.config.aiWorkCleanup; }
+          catch { this.config.aiWorkCleanup = true; }
+        }
       }
       if (excludeFile) await fs.rm(excludeFile, { force: true }).catch(() => {});
       for (const item of read) odd.delete(item);
       const pending = await this.snapshots([runTag, 'pending']);
       if (pending.length !== 1) throw new Error('새 백업을 정확하게 확인하지 못했습니다. 이전 정상 백업은 유지됩니다.');
+      if (ai) {
+        try { await aiWork.verify(this, pending[0], ai); }
+        catch {
+          throw new Error('AI 작업 목록이 맞지 않아 이번 판을 완료로 표시하지 않았습니다. 이전 백업은 그대로 있습니다.');
+        }
+      }
       if (partial) {
         // The list goes in first, as this run's meta snapshot; only then is the snapshot marked partial — so a partial
         // snapshot always has its list, and one left without (a run that died in between) stays pending (4.2 「순서」).
@@ -1989,6 +2071,7 @@ class BackupEngine extends EventEmitter {
           this.config.lastBackup = { id: s.id, at: s.time, files: this.config.lastPartial.files, bytes: this.config.lastPartial.bytes };
           if (runId && this.config.firstBackupCheckpoint?.runId === runId) this.config.firstBackupCheckpoint.snapshotId = s.id;
         }
+        confirmAi(true);
         this.lastSummary = s.summary || null; this.lastRun = 'partial';
         // No promise that an earlier backup holds them: a file made since the last complete one is in none (GPT GA2).
         const warn = () => [vague ? '이번 백업에서 읽지 못한 것이 무엇인지 다 확인하지 못했습니다. 다음 백업에서 다시 확인합니다.' : `다른 프로그램이 쓰는 중인 파일 ${unreadable.length}${cut ? '개 이상을' : '개를'} 이번 백업에 담지 못했습니다. 그 프로그램을 닫으면 다음 백업에 담깁니다.`, oddWarning(this.config.leftOutNames), missingWarning(missing), vaultWarning()].filter(Boolean).join(' ');
@@ -2000,6 +2083,10 @@ class BackupEngine extends EventEmitter {
         const promoted = await this.snapshots([runTag, VERIFIED]);
         if (promoted.length !== 1) throw new Error('백업 완료 기록을 확인하지 못했습니다.');
         const s = promoted[0];
+        if (ai) {
+          this.config.aiWorkLast = { at: s.time, count: ai.count, excluded: ai.excluded };
+        }
+        confirmAi(false);
         this.noteSecretVaultExcluded(s, { applied: vaultApplied, priorLastBackupAt });
         this.config.lastBackup = { id: s.id, at: s.time, files: s.summary?.total_files_processed || 0, bytes: s.summary?.total_bytes_processed || 0 };
         if (runId && this.config.firstBackupCheckpoint?.runId === runId) this.config.firstBackupCheckpoint.snapshotId = s.id;
@@ -2580,7 +2667,8 @@ class BackupEngine extends EventEmitter {
     // them early. Then it leaves the list, and its backups go like any other.
     const removed = (this.config.removedSources || []).filter(r => { r.since ??= new Date(now).toISOString(); return !(now - Date.parse(r.since) >= REMOVED_KEEP); });
     this.config.removedSources = removed.length ? removed : null;
-    const chosen = folder => this.config.sources.some(s => same(s, folder)) || removed.some(r => same(r.path, folder));
+    const chosen = folder => this.config.sources.some(s => same(s, folder)) || removed.some(r => same(r.path, folder))
+      || (this.aiWorkEnabled() && same(aiWork.slot(this.workDir), folder));
     // Each chosen folder — and one taken out not 30 days ago — keeps the backups a restore takes it from (restoreBases):
     // the newest complete snapshot that has it and, when newer, the newest partial one that has it. That partial one
     // need not be the newest of all: a folder taken out or not found while every backup since is partial is only in an
@@ -3173,7 +3261,8 @@ class BackupEngine extends EventEmitter {
     const complete = all.filter(s => s.tags.includes(VERIFIED) && sanePaths(s));
     const listOf = s => this.cachedList(listsIn(all, s)[0]);
     const sets = await restoreBases(latest, complete, listed, listOf);
-    if (!sets.length || sets.length > 30) throw new Error('복구할 작업 폴더 목록을 확인하지 못했습니다.');
+    // A past AI snapshot can coexist with 30 ordinary folders after opting out.
+    if (!sets.length || sets.length > 31 || sets.filter(x => !aiWork.tagged(x.snapshot, x.original)).length > 30) throw new Error('복구할 작업 폴더 목록을 확인하지 못했습니다.');
     for (const set of sets) {
       if (set.snapshot.tags.includes('partial')) {
         // A list that is not exactly one says nothing of what it could not read (끝판 A5).

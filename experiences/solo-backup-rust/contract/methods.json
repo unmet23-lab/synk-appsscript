@@ -278,6 +278,7 @@
   "secretVaultList": {"mutating":false,"timeoutMs":120000,"dialog":false,"allowedReadOnly":true},
   "secretVaultInspect": {"mutating":false,"timeoutMs":180000,"dialog":false,"allowedReadOnly":true},
   "secretVaultRestore": {"mutating":true,"timeoutMs":0,"dialog":true,"allowedReadOnly":true},
+  "setAiWorkBackup": {"mutating":true,"timeoutMs":30000,"dialog":false,"allowedReadOnly":false},
   "continuityStart": {"mutating":false,"timeoutMs":10000,"dialog":false,"allowedReadOnly":true},
   "continuityCancel": {"mutating":false,"timeoutMs":10000,"dialog":false,"allowedReadOnly":true},
   "continuityState": {"mutating":false,"timeoutMs":10000,"dialog":false,"allowedReadOnly":true}
