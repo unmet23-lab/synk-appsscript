@@ -1,0 +1,14 @@
+Use your image generation tool to create exactly ONE image. Do not write code, do not edit files, do not run shell commands. After the image is generated, reply with one short line describing it.
+
+IMAGE BRIEF — one panel of a vertical comedy short: a handmade needle-felt miniature diorama photographed with a macro lens, portrait 9:16 (1080x1920), gentle depth of field, cozy handmade wool-felt textures everywhere, cute but crisp and refined (for young adults learning Korean). Everything — people, furniture, walls, props — is needle-felt and wool craft.
+
+MONGLE (keep 100% identical to the attached Mongle reference): the coral-pink needle-felted wool dome-shaped mascot — coral wool colour, fine felted fuzz, scalloped bottom hem with one thin continuous cream running stitch, two glossy black bead eyes with NO whites. Mongle has NO nose and NO mouth, ever. Its feelings show ONLY through its bead eyes, pink felt blush, light-blue felt sweat drops, and the tilt, squash and stretch of its whole soft dome body. Mongle has NO arms, NO legs, NO hands, NO feet, NO tail and NO neck, ever — its sides are always smooth and round, it NEVER holds anything. Mongle is small: about the size of a big bread roll next to the felt people.
+THE ROOMMATE (keep the face identical to the attached roommate reference): a young Korean man needle-felt doll — messy black wool hair with a small cowlick, round black bead eyes, pink blush cheeks, small felt nose, tiny stitched smile. He wears mint-green felt pajamas.
+DORM ROOM (the same in both dorm panels): a small cozy felt dormitory room — a light-wood felt study desk under a window with snow outside, a small yellow felt desk lamp, a low bed with a mint quilt on the right, a felt light switch on the wall by the door.
+Attached images in order: (1) Mongle reference, (2) roommate face reference.
+
+SCENE:
+MORNING, bright sunlight through the window. WIDE SHOT: Mongle sits on top of the study desk in the lower middle, bead eyes wide and curious; the roommate in mint pajamas stands at the right side of the desk, smiling, his felt hand just setting the small coffee can down on the desk right in front of Mongle. The coffee can is ONE small warm-brown felt can with a plain cream band (no writing).
+LAYOUT: keep the TOP 18% of the image calm and uncluttered — titles and speech bubbles will be added later. Keep important things away from the bottom 15%.
+
+Only the characters described, nobody else. Absolutely no text, letters, numbers, symbols, icons, labels, logos, speech bubbles, emoji or watermarks anywhere (chalkboard, can and books are blank). No real brands. No rings, holes or dense dot patterns. No steam, no smoke, no cartoon motion lines, no hearts, no sparkles. Mongle's open bead eyes are plain glossy black with no whites; Mongle has NO nose, NO mouth, NO arms, NO hands, NO legs and NO feet.

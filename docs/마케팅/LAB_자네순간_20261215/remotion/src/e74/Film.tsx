@@ -16,15 +16,15 @@ const PAPER = '#FFFBEF';
 
 export type Shot = { at: number; len: number; still?: string; vid?: string; from?: number; rate?: number; zoom: number; ox: number; oy: number };
 export const SHOTS: Record<string, Shot> = {
-  s1: { at: 0, len: 2.6, zoom: 1, ox: 50, oy: 55 }, // 아침 방 · 캔커피 「자!」
-  s2: { at: 2.6, len: 2.4, zoom: 1, ox: 50, oy: 50 }, // 눈 캠퍼스 셀카 「자, 하나 둘 셋!」
-  s3: { at: 5.0, len: 2.4, zoom: 1, ox: 50, oy: 55 }, // 밤 방 불 끄기 「자!」
+  s1: { at: 0, len: 2.6, still: 's1.jpg', zoom: 1, ox: 50, oy: 55 }, // 아침 방 · 캔커피 「자!」
+  s2: { at: 2.6, len: 2.4, still: 's2.jpg', zoom: 1, ox: 50, oy: 50 }, // 눈 캠퍼스 셀카 「자, 하나 둘 셋!」
+  s3: { at: 5.0, len: 2.4, still: 's3.jpg', zoom: 1, ox: 50, oy: 55 }, // 밤 방 불 끄기 「자!」
   s4: { at: 9.6, len: 2.4, still: 's4.jpg', vid: 's4.mp4', from: 0, zoom: 1, ox: 70, oy: 45 }, // 교실 교수님 손뼉 「자!」
   s5: { at: 12.0, len: 2.2, still: 's5.jpg', vid: 's5.mp4', from: 0.2, zoom: 1, ox: 40, oy: 55 }, // 핵심 — 털썩 잠듦
   s5b: { at: 14.2, len: 2.8, still: 's5.jpg', vid: 's5.mp4', from: 2.0, rate: 0.3, zoom: 1.08, ox: 40, oy: 55 }, // 잠든 몽글 · 뜻 줄
-  s6: { at: 17.0, len: 2.3, zoom: 1, ox: 50, oy: 55 }, // 룸메이트 캔커피 「자!」 → 몽글 번쩍
-  s7: { at: 19.3, len: 2.2, zoom: 1, ox: 50, oy: 55 }, // 몽글 꾸벅 · 캔 밀기 「자!」
-  s8: { at: 21.5, len: 2.9, zoom: 1, ox: 50, oy: 50 }, // 교수님 둘째 「자!」 → 룸메이트 털썩
+  s6: { at: 17.0, len: 2.3, still: 's6.jpg', zoom: 1, ox: 50, oy: 55 }, // 룸메이트 캔커피 「자!」 → 몽글 번쩍
+  s7: { at: 19.3, len: 2.2, still: 's7.jpg', zoom: 1, ox: 50, oy: 55 }, // 몽글 꾸벅 · 캔 밀기 「자!」
+  s8: { at: 21.5, len: 2.9, still: 's8.jpg', zoom: 1, ox: 50, oy: 50 }, // 교수님 둘째 「자!」 → 룸메이트 털썩
 };
 export const NOTE = { at: 7.4, len: 2.2 }; // 4칸 수첩
 export const FILM = SHOTS.s8.at + SHOTS.s8.len; // 24.4초

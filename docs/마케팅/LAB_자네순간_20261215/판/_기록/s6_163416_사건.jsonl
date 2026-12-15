@@ -1,0 +1,6 @@
+{"type":"thread.started","thread_id":"01a2789f-b001-7083-a6c2-a58a58527183"}
+{"type":"turn.started"}
+{"type":"error","message":"Reconnecting... 1/5 (exceeded retry limit, last status: 429 Too Many Requests)"}
+{"type":"item.completed","item":{"id":"item_0","type":"agent_message","text":"몽글의 납작하게 잠든 모습과 룸메이트가 커피를 내려놓는 순간을, 참고 이미지의 양모 질감과 교실 분위기에 맞춰 만들겠습니다.\n","phase":"commentary"}}
+{"type":"item.completed","item":{"id":"item_1","type":"agent_message","text":"햇살 드는 양모 교실에서 잠든 몽글 옆에 룸메이트가 조용히 커피를 내려놓는 장면입니다.","phase":"final_answer"}}
+{"type":"turn.completed","usage":{"input_tokens":99790,"cached_input_tokens":78892,"cache_write_input_tokens":0,"output_tokens":1173,"reasoning_output_tokens":121}}

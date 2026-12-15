@@ -13,8 +13,84 @@
       "음성": [
         "p1"
       ]
+    },
+    {
+      "말": "자",
+      "한글": "자!",
+      "읽기": "ja!",
+      "뜻": "here you go",
+      "초": 2.2,
+      "칸": [
+        "s7"
+      ],
+      "음성": [
+        "m9"
+      ]
     }
   ],
+  "s1": {
+    "model": "Omni 1.2 Flash",
+    "n": 1,
+    "cost": "9",
+    "dur": "3초",
+    "proj": "omni",
+    "start": "s1",
+    "key": "sets the small coffee can down on the desk right in front of Mongle"
+  },
+  "s2": {
+    "model": "Omni 1.2 Flash",
+    "n": 1,
+    "cost": "9",
+    "dur": "3초",
+    "proj": "omni",
+    "start": "s2",
+    "key": "a brief soft white flash lights both faces for a moment"
+  },
+  "s3": {
+    "model": "Omni 1.2 Flash",
+    "n": 1,
+    "cost": "9",
+    "dur": "3초",
+    "proj": "omni",
+    "start": "s3",
+    "key": "presses the wall light switch and the warm desk lamp light goes out"
+  },
+  "s5c": {
+    "model": "Omni 1.2 Flash",
+    "n": 1,
+    "cost": "9",
+    "dur": "3초",
+    "proj": "omni",
+    "start": "s5c",
+    "key": "stays frozen in place with his hands still pressed together"
+  },
+  "s6": {
+    "model": "Omni 1.2 Flash",
+    "n": 1,
+    "cost": "9",
+    "dur": "3초",
+    "proj": "omni",
+    "start": "s6",
+    "key": "pops up wide awake, its whole dome stretching tall"
+  },
+  "s7": {
+    "model": "Omni 1.2 Flash",
+    "n": 1,
+    "cost": "9",
+    "dur": "3초",
+    "proj": "omni",
+    "start": "s7",
+    "key": "dips its whole dome forward deeply toward the professor"
+  },
+  "s8": {
+    "model": "Omni 1.2 Flash",
+    "n": 1,
+    "cost": "9",
+    "dur": "3초",
+    "proj": "omni",
+    "start": "s8",
+    "key": "flops his head and arms down flat onto his desk"
+  },
   "s4": {
     "model": "Omni 1.2 Flash",
     "n": 1,
@@ -22,7 +98,7 @@
     "dur": "3초",
     "proj": "omni",
     "start": "s4",
-    "key": "claps his two hands together once, clearly and cheerfully,"
+    "key": "brings his two hands together in one clear cheerful clap"
   },
   "s5": {
     "model": "Omni 1.2 Flash",
@@ -31,6 +107,6 @@
     "dur": "3초",
     "proj": "omni",
     "start": "s5",
-    "key": "tips forward and plops down flat onto the wooden desk"
+    "key": "tips forward and flops face-down flat onto the wooden desk"
   }
 }
