@@ -486,10 +486,13 @@ html[lang="ko"] body.dp-solio #solio-consult .sc-alt a[href^="/privacy/"] {
   border-bottom: 1px solid rgba(10, 10, 10, 0.14);
 }
 #solio-cake h2,
+#solio-cake h3,
 #solio-cake p,
 #solio-cake dl,
 #solio-cake dt,
-#solio-cake dd {
+#solio-cake dd,
+#solio-cake ol,
+#solio-cake li {
   margin: 0;
   padding: 0;
   border: 0;
@@ -572,46 +575,150 @@ html[lang="ko"] body.dp-solio #solio-consult .sc-alt a[href^="/privacy/"] {
   line-height: 1.68;
   letter-spacing: -0.015em;
 }
-#solio-cake .cake-consult {
-  margin-top: 28px;
-  padding-top: 24px;
+
+/* 공방 전용 상담 상품 */
+#solio-workshop {
+  display: block;
+  width: 100%;
+  margin: clamp(48px, 6vw, 72px) 0 0;
+  padding: clamp(28px, 3.2vw, 40px) 0 0;
+  border-top: 1px solid #0a0a0a;
+  scroll-margin-top: 88px;
+  background: #fff;
+  color: #0a0a0a;
+}
+#solio-workshop #workshop-title {
+  margin: 0 0 clamp(24px, 3vw, 36px);
+  font-size: clamp(24px, 1.6vw + 14px, 34px);
+  font-weight: 700;
+  line-height: 1.28;
+  letter-spacing: -0.04em;
+}
+#solio-workshop .ws-free,
+#solio-workshop .ws-paid {
+  min-width: 0;
+  padding-top: 18px;
+}
+#solio-workshop .ws-free {
   border-top: 1px solid rgba(10, 10, 10, 0.14);
 }
-#solio-cake .cake-consult p {
+#solio-workshop .ws-paid {
+  margin-top: 44px;
+  border-top: 1px solid #0a0a0a;
+}
+#solio-workshop .ws-free-title {
+  margin: 0 0 10px;
+  font-size: 18px;
+  font-weight: 700;
+  line-height: 1.45;
+  letter-spacing: -0.03em;
+}
+#solio-workshop .ws-free-text {
   margin: 0 0 20px;
   font-size: 15px;
+  font-weight: 400;
+  line-height: 1.7;
+  letter-spacing: -0.015em;
+}
+#solio-workshop .ws-paid-title {
+  margin: 0 0 12px;
+  font-size: clamp(21px, 0.9vw + 16px, 28px);
+  font-weight: 700;
+  line-height: 1.36;
+  letter-spacing: -0.035em;
+}
+#solio-workshop .ws-price {
+  display: inline-block;
+}
+#solio-workshop .ws-scope {
+  font-size: 15px;
+  font-weight: 400;
+  line-height: 1.7;
+  letter-spacing: -0.015em;
+}
+#solio-workshop .ws-steps {
+  margin: 20px 0 0;
+  list-style: none;
+  border-bottom: 1px solid rgba(10, 10, 10, 0.14);
+}
+#solio-workshop .ws-steps li {
+  padding: 14px 0;
+  border-top: 1px solid rgba(10, 10, 10, 0.14);
+  font-size: 15px;
+  font-weight: 400;
+  line-height: 1.7;
+  letter-spacing: -0.015em;
+}
+#solio-workshop .ws-terms {
+  margin-top: 16px;
+}
+#solio-workshop .ws-terms p {
+  font-size: 14px;
+  font-weight: 400;
   line-height: 1.68;
   letter-spacing: -0.015em;
 }
-#solio-cake .cake-cta,
-#solio-cake .cake-cta:visited {
+#solio-workshop .ws-terms p + p {
+  margin-top: 6px;
+}
+#solio-workshop .ws-contact {
+  margin-top: 28px;
+}
+#solio-workshop .ws-privacy {
+  margin: 0 0 16px;
+  font-size: 15px;
+  font-weight: 400;
+  line-height: 1.68;
+  letter-spacing: -0.015em;
+}
+#solio-workshop .ws-fallback {
+  margin-top: 14px;
+  font-size: 14px;
+  font-weight: 400;
+  line-height: 1.68;
+  letter-spacing: -0.015em;
+}
+#solio-workshop .ws-link,
+#solio-workshop .ws-link:visited {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  min-width: 44px;
-  min-height: 48px;
-  max-width: calc(100% - 74px);
-  margin: 0 74px 0 0;
-  padding: 12px 20px;
-  background: #0a0a0a;
-  color: #fff;
+  min-height: 46px;
+  max-width: calc(100% - 82px);
+  margin: 0;
+  padding: 11px 20px;
   border: 1px solid #0a0a0a;
   border-radius: 0;
+  box-shadow: none;
   font-size: 15px;
-  font-weight: 600;
-  line-height: 1.35;
+  font-weight: 700;
+  line-height: 1.4;
   letter-spacing: -0.02em;
   text-align: center;
   text-decoration: none;
-  transition: opacity 0.15s ease;
+  transition: background-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease;
 }
-#solio-cake .cake-cta:hover {
-  opacity: 0.84;
+#solio-workshop .ws-link-free,
+#solio-workshop .ws-link-free:visited {
+  background: #fff;
+  color: #0a0a0a;
+}
+#solio-workshop .ws-link-mail,
+#solio-workshop .ws-link-mail:visited {
+  background: #0a0a0a;
   color: #fff;
 }
-#solio-cake .cake-cta:focus,
-#solio-cake .cake-cta:focus-visible {
-  outline: 2px solid #0a0a0a;
+#solio-workshop .ws-link:hover,
+#solio-workshop .ws-link:focus-visible {
+  background: #fff;
+  color: #0a0a0a;
+  box-shadow: inset 0 0 0 2px #0a0a0a;
+  text-decoration: underline;
+  text-decoration-thickness: 2px;
+  text-underline-offset: 4px;
+}
+#solio-workshop .ws-link:focus-visible {
+  outline: 3px solid #0a0a0a;
   outline-offset: 3px;
 }
 @media (min-width: 640px) {
@@ -631,7 +738,7 @@ html[lang="ko"] body.dp-solio #solio-consult .sc-alt a[href^="/privacy/"] {
   #solio-cake .cake-inner {
     display: grid;
     grid-template-columns: minmax(0, 5fr) minmax(0, 6.5fr);
-    grid-template-rows: max-content auto 1fr;
+    grid-template-rows: max-content auto 1fr auto;
     column-gap: clamp(44px, 5.5vw, 88px);
     row-gap: 0;
     align-items: start;
@@ -657,15 +764,32 @@ html[lang="ko"] body.dp-solio #solio-consult .sc-alt a[href^="/privacy/"] {
     grid-row: 3;
     margin-top: 18px;
   }
-  #solio-cake .cake-consult {
-    grid-column: 1;
-    grid-row: 2 / 4;
-    margin-top: 32px;
-    padding-top: 24px;
+  #solio-cake #solio-workshop {
+    grid-column: 1 / -1;
+    grid-row: 4;
+    display: grid;
+    grid-template-columns: minmax(0, 5fr) minmax(0, 6.5fr);
+    column-gap: clamp(44px, 5.5vw, 88px);
+    align-items: start;
   }
-  #solio-cake .cake-cta,
-  #solio-cake .cake-cta:visited {
+  #solio-workshop #workshop-title {
+    grid-column: 1 / -1;
+  }
+  #solio-workshop .ws-free {
+    grid-column: 1;
+  }
+  #solio-workshop .ws-paid {
+    grid-column: 2;
+    margin-top: 0;
+  }
+  #solio-workshop .ws-free-text,
+  #solio-workshop .ws-scope,
+  #solio-workshop .ws-steps li,
+  #solio-workshop .ws-privacy {
+    font-size: 16px;
+  }
+  #solio-workshop .ws-link,
+  #solio-workshop .ws-link:visited {
     max-width: 100%;
-    margin-right: 0;
   }
 }
