@@ -15,6 +15,8 @@ function 남은폭(파일) {
   let 예약=4;
   try {
     const { 판, 작업, 수, 폭 } = JSON.parse(fs.readFileSync(파일,'utf8'));
+    // node --test는 중간 장부가 없다. 처음 잡은 파일 수를 끝까지 유지한다.
+    if (판===2 && Number.isSafeInteger(수) && 수>0 && 폭===Math.min(수,4)) return 폭;
     if (판!==1 || !/^synk-관련시험-[A-Za-z0-9]{6}$/.test(작업) || typeof 작업!=='string' ||
         !Number.isSafeInteger(수) || 수<1 || 폭!==Math.min(수,4)) return 4;
     예약=폭; // 아직 장부가 없거나 읽는 중에 바뀌어도 유효한 표의 원래 폭은 지킨다.
@@ -38,13 +40,25 @@ function 남은폭(파일) {
   } catch { return 예약; }
 }
 
+// 내 앞에 유효한 대기표가 있으면 한 번 더 기다리기만 한다. 표가 바뀌거나
+// 갱신할 때가 되면 기존 잠금 안에서 다시 확인한다. 여기서는 자리를 내주지 않는다.
+function 앞사람대기중(폴더, 앞, 대기, 살아있나) {
+  try {
+    const 지금=Date.now();
+    const 내나이=지금-fs.statSync(path.join(폴더,대기)).mtimeMs;
+    if (!(내나이>=0 && 내나이<살핌간격)) return false;
+    const 나이=지금-fs.statSync(path.join(폴더,앞)).mtimeMs;
+    return 나이>=0 && 나이<정체 && 살아있나(Number(대기이름.exec(앞)[2]));
+  } catch { return false; } // 해제, 경합, 읽기 실패는 기존 절차로
+}
+
 // 폴더를 짧게 잠근 구간에서만 등록·순위 확인·자리 발급을 한다.
 // 대기자의 시계가 뒤로 가거나 주인이 멈췄다 돌아와도 새 대기자를 앞지르지 않는다.
 function 순서대로(폴더, {수, 간격ms=400, 기다림ms=1800000, 공유, 작업폴더, 파일수, 한도ms=900000},
                  {잠그기, 살아있나, 잠깐, 단조ms, 표식, 자리낡음ms}) {
   const 시작=단조ms();
   const 폭=공유?Math.min(4,파일수):4;
-  const 작업=path.basename(작업폴더);
+  const 작업=작업폴더 && path.basename(작업폴더);
   // PID를 다른 프로그램이 재사용해도 유한한 작업의 표가 영구히 남지 않게 한다.
   // 기존 30분이나 실제 시험 제한 + 몰이 종료 여유 중 긴 쪽까지 기다린다.
   const 유효ms=한도ms>0 ? Math.max(자리낡음ms, 한도ms+60000) : null;
@@ -55,6 +69,7 @@ function 순서대로(폴더, {수, 간격ms=400, 기다림ms=1800000, 공유, �
   fs.mkdirSync(폴더,{recursive:true});
   try {
     for (;;) {
+      let 앞;
       const 풀기=잠그기(폴더);
       try {
         const 지금=Date.now(), 순서=[], 실행=[];
@@ -91,7 +106,7 @@ function 순서대로(폴더, {수, 간격ms=400, 기다림ms=1800000, 공유, �
         if ((!순서.length || 순서[0]===대기) && (공유 ?
             실행.reduce((n,f)=>n+남은폭(f),0)+폭<=수*4 : 실행.length<수)) {
           const lock=path.join(폴더,이름(지금,'.lock'));
-          const 표=공유 ? {판:1,작업,수:파일수,폭,유효ms} : {판:0,유효ms};
+          const 표=공유 ? {판:작업?1:2,작업,수:파일수,폭,유효ms} : {판:0,유효ms};
           fs.writeFileSync(lock, JSON.stringify(표), {flag:'wx'});
           // 번호는 발급 직전 실행 중인 묶음의 수다. 표의 식별자는 고유 파일명이다.
           return {번호:실행.length,수,기다린초:초(),놓기:()=>지우기(lock)};
@@ -101,9 +116,12 @@ function 순서대로(폴더, {수, 간격ms=400, 기다림ms=1800000, 공유, �
           대기=이름(Math.max(지금,마지막+1),'.wait');
           fs.writeFileSync(path.join(폴더,대기),'',{flag:'wx'});
         }
+        if (순서[0] && 순서[0]<대기) 앞=순서[0];
       } finally { 풀기(); }
-      if (단조ms()-시작>=기다림ms) throw new Error('관련 시험 자리 대기 한도 초과. 시험을 시작하지 않았다.');
-      잠깐(Math.max(10,간격ms));
+      do {
+        if (단조ms()-시작>=기다림ms) throw new Error('관련 시험 자리 대기 한도 초과. 시험을 시작하지 않았다.');
+        잠깐(Math.max(10,간격ms));
+      } while (앞 && 앞사람대기중(폴더,앞,대기,살아있나));
     }
   } finally { if(대기) 지우기(path.join(폴더,대기)); }
 }

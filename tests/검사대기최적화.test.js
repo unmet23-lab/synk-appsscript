@@ -84,6 +84,82 @@ test('앞선 대기자를 추월하지 않고 멈춘 표와 종료한 주인은 
   assert.deepEqual(파일(),[]);
 });
 
+test('앞사람이 있는 동안 전체 잠금을 반복하지 않고, 앞표가 사라져도 실행 중이면 기다린다', t=>{
+  const {폴더,신청,파일}=조건(t);
+  const 먼저=path.join(폴더,'000000000000001-42-bacd.wait');
+  const 실행=path.join(폴더,'000000000000002-42-abcd.lock');
+  fs.writeFileSync(먼저,'');
+  const 전=new Date(Date.now()-1000);
+  fs.utimesSync(먼저,전,전);
+  let 잠금=0, 쉼=0, 안=false;
+  const 자리=신청({수:1},{
+    잠그기:()=>{ 잠금++; 안=true; return ()=>{안=false;}; },
+    잠깐:()=>{
+      assert.equal(안,false);
+      assert.ok(++쉼<=6);
+      if(쉼===1) {
+        const 내표=파일().find(f=>f!==path.basename(먼저));
+        fs.utimesSync(path.join(폴더,내표),전,전);
+      }
+      if(쉼===5) {
+        assert.equal(잠금,1);
+        fs.writeFileSync(실행,'');
+        fs.unlinkSync(먼저);
+      }
+      if(쉼===6) fs.unlinkSync(실행);
+    },
+  });
+  assert.equal(쉼,6);
+  assert.equal(잠금,3);
+  자리.놓기();
+  assert.deepEqual(파일(),[]);
+});
+
+test('뒤에서 기다려도 대기표를 갱신하고 앞사람이 종료되면 다음 주기에 다시 확인한다', t=>{
+  const {폴더,신청,파일}=조건(t);
+  const 먼저=path.join(폴더,'000000000000001-42-acde.wait');
+  fs.writeFileSync(먼저,'');
+  let 내표, 쉼=0;
+  const 자리=신청({},{
+    살아있나:pid=>pid!==42 || 쉼<2,
+    잠깐:()=>{
+      assert.ok(++쉼<=2);
+      if(쉼===1){
+        내표=path.join(폴더,파일().find(f=>f!==path.basename(먼저)));
+        const 전=new Date(Date.now()-15000);
+        fs.utimesSync(내표,전,전);
+      } else assert.ok(Date.now()-fs.statSync(내표).mtimeMs<10000);
+    },
+  });
+  assert.equal(쉼,2);
+  자리.놓기();
+  assert.deepEqual(파일(),[]);
+});
+
+test('앞표가 정체되면 확인을 재개하고 내 표가 사라지면 뒤로 재등록한다', t=>{
+  const {폴더,신청,파일}=조건(t);
+  const 먼저=path.join(폴더,'000000000000001-42-acde.wait');
+  const 다음=path.join(폴더,'999999999999900-43-acde.wait');
+  fs.writeFileSync(먼저,'');
+  let 쉼=0;
+  const 자리=신청({},{
+    잠깐:()=>{
+      assert.ok(++쉼<=2);
+      if(쉼===1){
+        fs.unlinkSync(path.join(폴더,파일().find(f=>f!==path.basename(먼저))));
+        fs.writeFileSync(다음,'');
+        fs.utimesSync(먼저,new Date(0),new Date(0));
+      } else {
+        assert.ok(파일().some(f=>f>path.basename(다음)));
+        fs.utimesSync(다음,new Date(0),new Date(0));
+      }
+    },
+  });
+  assert.equal(쉼,2);
+  자리.놓기();
+  assert.equal(파일().length,2);
+});
+
 test('빈 구형 자리도 4개를 잡고 별도 자리 설정은 작은 묶음도 한 자리씩 잡는다', t=>{
   const {폴더,신청,파일}=조건(t);
   fs.writeFileSync(path.join(폴더,'000000000000002-42-abc.lock'),'');
@@ -209,6 +285,7 @@ test('Windows 실제 관련시험 입구에서 대기표와 몰이 장부를 연
     assert.equal(r.통과,1);
     assert.deepEqual([입장,끝],[1,1]);
     assert.deepEqual(fs.readdirSync(폴더),[]);
+    개발시험반납확인(t);
   });
 
 test('작은 묶음에서 장부가 없거나 손상돼도 최초 예약한 파일 수를 유지한다', t=>{
@@ -237,3 +314,53 @@ test('오래된 표를 확인하던 사이에 주인이 자리를 돌려주면 �
   b.놓기();
   assert.deepEqual(파일(),[]);
 });
+
+test('개발 시험과 관련 시험이 동시에 8파일을 넘지 않고 한 파일만큼 남은 자리도 쓴다', t=>{
+  const {폴더,신청,파일}=조건(t);
+  const 개발 = 파일수 => 신청({작업폴더:undefined,파일수,한도ms:0});
+  const a=신청(), b=개발(228);
+  assert.throws(()=>개발(1), /대기 한도/);
+  assert.throws(()=>신청({파일수:1}), /대기 한도/);
+  a.놓기();
+  const 큰표=path.join(폴더,파일()[0]);
+  assert.equal(남은폭(큰표),4);
+  assert.equal(JSON.parse(fs.readFileSync(큰표)).유효ms,null);
+  const c=신청({파일수:3}), d=개발(1);
+  assert.throws(()=>개발(1), /대기 한도/);
+  b.놓기(); c.놓기();
+  assert.equal(남은폭(path.join(폴더,파일()[0])),1);
+  d.놓기();
+  assert.deepEqual(파일(),[]);
+});
+
+// 같은 Windows 전용 시험에서 공용 Git 자리 등록과 실패·예외 시 반납도 확인한다.
+function 개발시험반납확인(t) {
+    const root=임시(t,'dev-slot-'), 폴더=path.join(root,'.git','synk-관련시험','자리');
+    const env={...process.env,SYNK_LOAD_GUARD:'on',SYNK_LOCAL_TEST_CONCURRENCY:'4'};
+    for (const k of Object.keys(env)) if (/^GIT_|^(NODE_TEST_CONTEXT|SYNK_관련시험_자리)$/.test(k)) delete env[k];
+    const run=(cmd,args)=>execFileSync(cmd,args,{cwd:root,env,encoding:'utf8',windowsHide:true,timeout:15000});
+    run('git',['init','-q']);
+    const 관련=require.resolve('../tools/관련시험.js');
+    run(process.execPath,['-e',`
+      const {개발시험자리}=require(process.argv[1]);
+      const fs=require('node:fs'), assert=require('node:assert/strict');
+      const dir=process.argv[2], root=process.cwd(), 시험=['one.test.js'];
+      const 표=()=>fs.readdirSync(dir).filter(f=>f.endsWith('.lock'));
+      assert.equal(개발시험자리({root,시험},()=>{
+        assert.equal(표().length,1);
+        const [파일]=표();
+        assert.equal(JSON.parse(fs.readFileSync(dir+'/'+파일)).폭,1);
+        for (const extra of [{NODE_TEST_CONTEXT:'child-v8'},{SYNK_LOAD_GUARD:'off'},{SYNK_관련시험_자리:'끔'}])
+          개발시험자리({root,시험,env:{...process.env,...extra}},()=>assert.deepEqual(표(),[파일]));
+        return 1;
+      }),1);
+      assert.deepEqual(표(),[]);
+      assert.throws(()=>개발시험자리({root,시험:['*.test.js'],한도ms:2400000},()=>{
+        const data=JSON.parse(fs.readFileSync(dir+'/'+표()[0]));
+        assert.equal(data.폭,4);
+        assert.equal(data.유효ms,2460000);
+        throw Error('실행 오류');
+      }), /실행 오류/);
+      assert.deepEqual(fs.readdirSync(dir),[]);
+    `,관련,폴더]);
+}

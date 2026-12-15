@@ -21,18 +21,16 @@ const write = (dir, rel, data) => {
   fs.writeFileSync(file, data);
   return file;
 };
-function fixture(t) {
-  const root = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'wave8b-')));
-  const repoRoot = path.join(root, 'repo');
-  const active = new Set();
-  t.after(() => {
-    for (const lease of active) releaseWarmWorktree(lease);
-    fs.rmSync(root, { recursive: true, force: true, maxRetries: 5 });
-  });
-  git(root, 'init', '-q', '-b', 'master', repoRoot);
+// 작업 트리나 원격을 붙이기 전의 두 커밋만 한 번 만든다. 원본은 시험에 넘기지 않는다.
+const seedRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'wave8b-seed-'));
+test.after(() => fs.rmSync(seedRoot, { recursive: true, force: true, maxRetries: 5 }));
+let seed;
+function initialRepo() {
+  if (seed) return seed;
+  const repoRoot = path.join(seedRoot, 'repo');
+  git(seedRoot, 'init', '-q', '-b', 'master', repoRoot);
   const run = (...args) => git(repoRoot, ...args);
   run('config', 'core.autocrlf', 'false');
-  run('remote', 'add', 'origin', repoRoot);
   write(repoRoot, '.gitignore', '.tmp/\nnode_modules\n*.cache\n');
   write(repoRoot, 'docs/캐릭터/a.txt', 'full');
   write(repoRoot, 'tools/예약사본.js', "if(process.argv[2]==='끝')console.log(JSON.stringify({결과:'지워도 됨',남은것:[]}))");
@@ -47,6 +45,23 @@ function fixture(t) {
   };
   const first = revision('one');
   const last = revision('two', first);
+  seed = { repoRoot, first, last };
+  return seed;
+}
+
+function fixture(t) {
+  const root = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'wave8b-')));
+  const repoRoot = path.join(root, 'repo');
+  const active = new Set();
+  t.after(() => {
+    for (const lease of active) releaseWarmWorktree(lease);
+    fs.rmSync(root, { recursive: true, force: true, maxRetries: 5 });
+  });
+  const { repoRoot: source, first, last } = initialRepo();
+  fs.cpSync(source, repoRoot, { recursive: true, force: false, errorOnExist: true });
+  const run = (...args) => git(repoRoot, ...args);
+  run('update-index', '--refresh');
+  run('remote', 'add', 'origin', repoRoot);
   const take = (opts = {}) => {
     const l = acquireWarmWorktree({ repoRoot, lightSparse: false, fetchRemote: null, env: { SYNK_WARM_POOL: 'on' }, ...opts });
     active.add(l);
@@ -60,6 +75,18 @@ function fixture(t) {
   };
   return { root, repoRoot, first, last, run, take, give };
 }
+
+test('임시 저장소의 파일과 브랜치, 원격이 다른 시험에 섞이지 않는다', t => {
+  const a = fixture(t);
+  write(a.repoRoot, 'lib/a.txt', 'changed');
+  a.run('branch', 'private');
+  const b = fixture(t);
+  assert.notEqual(a.repoRoot, b.repoRoot);
+  assert.equal(b.run('branch', '--list', 'private'), '');
+  assert.equal(b.run('status', '--porcelain=v1', '--untracked-files=all'), '');
+  assert.equal(fs.readFileSync(path.join(b.repoRoot, 'lib/a.txt'), 'utf8'), 'two');
+  for (const f of [a,b]) assert.equal(path.resolve(f.run('remote', 'get-url', 'origin')), f.repoRoot);
+});
 
 function clean(l, target) {
   assert.equal(git(l.slotDir, 'rev-parse', 'HEAD'), target);

@@ -1131,11 +1131,17 @@ function 개발자동시험(root, 시험, { env = process.env, platform = proces
   return 검증.위임(root, 시험, 공통);
 }
 
+// 검수 묶음과 명령줄 모두 PC에서 node --test를 실행하는 구간에만 자리를 잡는다.
+function 개발시험자리(조건, 실행) {
+  return require('./관련시험.js').개발시험자리(조건, 실행);
+}
+
 /** 이 PC에서 node --test로 돈다 → 종료 코드. */
 function 작업본로컬돌림({ root, 시험, env = process.env }) {
   const 새 = { ...env };
   delete 새.NODE_TEST_CONTEXT;
-  const p = spawnSync(process.execPath, ['--test', ...require('./lib/관련시험몰이.cjs').로컬인자(env), ...시험], { cwd: root, env: 새, stdio: 'inherit', windowsHide: true });
+  const p = 개발시험자리({ root, 시험, env }, () =>
+    spawnSync(process.execPath, ['--test', ...require('./lib/관련시험몰이.cjs').로컬인자(env), ...시험], { cwd: root, env: 새, stdio: 'inherit', windowsHide: true }));
   return p.status ?? 1;
 }
 
@@ -1239,7 +1245,7 @@ async function main(argv = process.argv.slice(2)) {
   return 깨진판 || 차이 ? 1 : 0;
 }
 
-module.exports = { 개발자동시험, 준비, 실행, 응답읽기, 올리기명령, 올리기응답, 못쓰는까닭, 우리저장소인가, PC사본빌리기, PC커밋시험, 실패판, 격리사본만들기, 격리사본맞추기, 격리희소시험, 격리희소규칙, 격리설치폴더, 사본안설치경로,
+module.exports = { 개발자동시험, 개발시험자리, 준비, 실행, 응답읽기, 올리기명령, 올리기응답, 못쓰는까닭, 우리저장소인가, PC사본빌리기, PC커밋시험, 실패판, 격리사본만들기, 격리사본맞추기, 격리희소시험, 격리희소규칙, 격리설치폴더, 사본안설치경로,
   격리Git인자, 격리전용부모, 작업본패치수집, 작업본실행, 작업본원격명령, 작업본적용글, 작업본로컬돌림, 패치묶기, 희소무늬맞나, 본문비밀있나 };
 
 if (require.main === module) main().then((c) => { process.exitCode = c; }, (e) => { console.error(e.stack || e.message); process.exitCode = 1; });

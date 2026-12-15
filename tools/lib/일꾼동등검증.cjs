@@ -99,6 +99,7 @@ function 위임실행(root,시험,{ env,platform,돌림,환경찾기,수집,실�
   const run = args => 돌림(process.execPath, args, { env, cwd: root, encoding: 'utf8', windowsHide: true,
     maxBuffer: 1 << 26, timeout: args[0] === '--test' ? 40 * 60e3 : 21 * 60e3 });
   const local = (files, reporter) => run(['--test', ...로컬인자(env,platform), '--test-reporter='+reporter,...files]);
+  const 자리에서 = (files, fn) => require('../관련시험.js').개발시험자리({ root, 시험:files, env, 한도ms:40 * 60e3 }, fn);
   // 작은 혼합 묶음의 실측(24+1)은 원격 준비가 PC 실행보다 길었다.
   if (!plan && pc.length && remote.length <= 24 &&
       remote.reduce((n,p)=>n+fs.statSync(path.join(root,p)).size,0) < 512*1024) return null;
@@ -135,16 +136,20 @@ function 위임실행(root,시험,{ env,platform,돌림,환경찾기,수집,실�
   if (prior) {
     if (prior !== 지문([count,results])) return 차단('baseline');
   } else {
-    const localStart = 시각();
-    const ref = local(remote,기록기), b = 판독(ref);
-    localMs = 시각() - localStart;
+    // 대기를 빼고 이전과 똑같이 PC에서 실행하고 판독한 시간만 비교한다.
+    const { ref, b } = 자리에서(remote, () => {
+      const localStart = 시각();
+      const ref = local(remote,기록기), b = 판독(ref);
+      localMs = 시각() - localStart;
+      return { ref, b };
+    });
     if (b.failed) return { ...ref, status:1, stdout:b.tap };
     if (!b.proof || b.proof.count !== count || b.proof.results !== results || b.proof.source !== source)
       return 차단('pc_mismatch');
   }
   let stdout = a.tap;
   if (pc.length) {
-    const check = local(pc,'tap'), b = 판독(check);
+    const check = 자리에서(pc, () => local(pc,'tap')), b = 판독(check);
     if (b.failed) return { ...check, status:1, stdout:b.tap };
     if (!b.ok || b.t.시험 < pc.length) return 차단('pc_incomplete');
     stdout = 합치기(a,b);

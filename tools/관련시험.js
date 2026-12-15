@@ -938,15 +938,30 @@ function 자리잡기(폴더, { 수 = 기본자리, 기다림ms = 30 * 60e3, 간
 }
 
 /** 자리 설정 — 시험이 폴더·수·기다림·간격을 준다(0도 그 값 그대로). SYNK_관련시험_자리=끔이면 null(안 잡는다). */
-function 자리설정(root, 자리) {
-  if (자리 === false || process.env.SYNK_관련시험_자리 === '끔') return null;
+function 자리설정(root, 자리, env = process.env) {
+  if (자리 === false || env.SYNK_관련시험_자리 === '끔') return null;
   const 준 = 자리 || {};
   const 폴더 = 준.폴더 || (지도자리(root) && path.join(지도자리(root), '자리'));
   if (!폴더) return null;
-  const 수 = Number(준.수 || process.env.SYNK_관련시험_자리) || 기본자리;
+  const 수 = Number(준.수 || env.SYNK_관련시험_자리) || 기본자리;
   const 값 = (v) => (Number.isFinite(v) && v >= 0 ? v : undefined);
   return { 폴더, 수: Math.max(1, Math.floor(수)),
     ...(값(준.기다림ms) !== undefined ? { 기다림ms: 준.기다림ms } : {}), ...(값(준.간격ms) !== undefined ? { 간격ms: 준.간격ms } : {}) };
+}
+
+// 로컬 node --test를 시작할 때만 기존 Windows 대기열에 합류한다.
+// 상위 시험이 이미 자리를 쥔 하위 시험은 다시 줄을 서면 서로 기다리게 된다.
+function 개발시험자리({ root, 시험, env = process.env, 한도ms = 0 }, 실행) {
+  if (process.platform !== 'win32' || !시험.length || process.env.NODE_TEST_CONTEXT ||
+      env.NODE_TEST_CONTEXT || require('./lib/ego차례.js').가드꺼짐(env)) return 실행();
+  const 설정 = 자리설정(root, undefined, env);
+  if (!설정) return 실행();
+  const 공유 = !env.SYNK_관련시험_자리 && require('./lib/관련시험몰이.cjs').로컬상한(env) === 4;
+  // 입력이 패턴이면 실제 파일이 더 많을 수 있다.
+  const 파일수 = 시험.some(f => /[*?\[\]{}]/.test(f)) ? 4 : 시험.length;
+  const 잡음 = require('./lib/관련시험줄.cjs').순서대로(설정.폴더,
+    { ...설정, 공유, 파일수, 한도ms }, { 잠그기, 살아있나, 잠깐, 단조ms, 표식, 자리낡음ms });
+  try { return 실행(); } finally { 잡음.놓기(); }
 }
 
 /** 새파일: 이번 push로 처음 들어가는 경로 — SYNK_새파일(JSON 배열)로 넘긴다. push 전 작업본에서는 아직 추적 밖이라
@@ -1463,4 +1478,4 @@ function main(argv = process.argv.slice(2)) {
 
 if (require.main === module) process.exitCode = main();
 
-module.exports = { 고르기, 돌리기, 희소기록표, 희소다시판정, 희소합치기, 일꾼으로, 환경시험, 이PC볼파일, 시간만넘김, 자리잡기, 자리글, 지도만들기, 지도읽기, 지도받기, 기록전용인가, 기록경로판정, 기록시험목록, CI시험목록, CI시험무늬, tap읽기, 보고서판정, 몰이판정, git무늬, git무늬식, 읽나, 불러오는파일, 불러오는파일찾기, 지도이름, 지도파일이름 };
+module.exports = { 고르기, 돌리기, 개발시험자리, 희소기록표, 희소다시판정, 희소합치기, 일꾼으로, 환경시험, 이PC볼파일, 시간만넘김, 자리잡기, 자리글, 지도만들기, 지도읽기, 지도받기, 기록전용인가, 기록경로판정, 기록시험목록, CI시험목록, CI시험무늬, tap읽기, 보고서판정, 몰이판정, git무늬, git무늬식, 읽나, 불러오는파일, 불러오는파일찾기, 지도이름, 지도파일이름 };
