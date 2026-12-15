@@ -97,6 +97,8 @@
   .dp-contents .ch-dir li:nth-child(n+4){border-top:1px solid var(--hl-d)}
 }
 @media (max-width:860px){
+  /* 옆으로 넘기는 줄은 위쪽 안여백이 없으면 키보드로 들어온 카드의 표시선 윗줄이 잘린다 */
+  .dp-contents .shelf{margin-top:24px;padding-top:8px}
   .dp-artist .hero .foot-row>.ar-role{grid-column:1}
   .dp-artist .hero .foot-row{padding-top:22px}
   .dp-artist .hero .d-stage{padding-top:30px}

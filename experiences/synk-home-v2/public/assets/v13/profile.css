@@ -85,6 +85,8 @@
   .films>li:nth-child(n+3){margin-top:44px}
 }
 @media (max-width:860px){
+  /* 옆으로 넘기는 줄은 위쪽 안여백이 없으면 키보드로 들어온 카드의 표시선 윗줄이 잘린다 */
+  .reel,.reel.n3,.reel.n4{margin-top:28px;padding-top:8px}
   .org{grid-template-columns:1fr}
   .org-div,.org-div+.org-div{border-left:0;padding:28px 0 0}
   .org-div+.org-div{margin-top:40px;border-top:1px solid var(--hl)}
