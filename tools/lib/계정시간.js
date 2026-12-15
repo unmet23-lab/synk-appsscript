@@ -68,7 +68,7 @@ const isTime = (t) => /^([01]\d|2[0-3]):[0-5]\d$/.test(String(t || ''));
 
 /* 요일별 칸 형식(12-09 유호님 확정 — 「1, 2 둘 다 진행하자」). 원장 계정 칸(또는 dailyHistory 항목) dailyWeekdayFormats:
  *   { "mon": [...], "tue": [...], … } — 열쇠는 WEEKDAYS, 값은 dailyTimes와 같은 길이의 형식 목록. 그 요일(현지 날짜)의 dailyFormats를 갈아 끼운다.
- * 요일 열쇠가 없는 날은 dailyFormats 그대로다. dailyFormatsFrom 열쇠는 dailyFormats 또는 이 목록에 나오는 형식이면 된다. */
+ * 요일 목록의 null은 그 시각만 쉰다. 요일 열쇠가 없는 날은 dailyFormats 그대로다. dailyFormatsFrom 열쇠는 dailyFormats 또는 이 목록에 나오는 형식이면 된다. */
 const WEEKDAYS = Object.freeze(['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat']);
 function weekdayOf(day) {
   return isDay(day) ? WEEKDAYS[new Date(`${day}T00:00:00Z`).getUTCDay()] : null;
@@ -108,7 +108,6 @@ function scheduleOn(account, day) {
 function accountOn(account, day) {
   if (!account || !isDay(day)) return account;
   const base = scheduleOn(account, day);
-  // 요일별 칸 형식(12-09 — 몽골 네 계정 12-15부터 13:00 월·수·금·일 참여그래픽 / 화·목·토 PULSE실사 등). 그 요일 목록이 있으면 dailyFormats를 갈아 끼운다.
   const byWeekday = base.dailyWeekdayFormats;
   const wd = weekdayOf(day);
   const own = baseFormatsOf(base);
@@ -127,18 +126,32 @@ function allSlots(account, day) {
   if (day !== undefined) account = accountOn(account, day);
   const times = Array.isArray(account?.dailyTimes) && account.dailyTimes.length ? account.dailyTimes : null;
   if (!times) return [{ time: null, format: Array.isArray(account?.dailyFormats) ? account.dailyFormats[0] || null : null }];
-  return times.map((time, i) => ({ time, format: Array.isArray(account.dailyFormats) ? account.dailyFormats[i] || null : null }));
+  // 명시한 휴무만 뺀다. 형식 목록이 없는 계정의 무형식 칸은 계속 센다.
+  const formats = Array.isArray(account.dailyFormats) ? account.dailyFormats : [];
+  return times.flatMap((time, i) => formats[i] === null ? [] : [{ time, format: formats[i] || null }]);
 }
 
 // 지금 시간표와 dailyHistory 옛 시간표의 칸을 모두(시각마다 하나 — 같은 시각이면 지금 칸이 먼저, 이른 시각부터). 지난 판을 칸별로 묶는
 // 표(성과 표 등)가 옛 칸(몽골 12-07 앞 울란바토르 12:00)을 잃지 않게 쓴다.
 function everySlots(account) {
-  const out = [...allSlots(account)];
+  // 마지막 날이 휴무여도 앞선 요일에 열린 옛 칸은 성과 표에 남긴다.
+  const out = [];
   const add = (s) => { if (!out.some((o) => o.time === s.time)) out.push(s); };
-  // D3: 요일별 형식(dailyWeekdayFormats)은 시각을 바꾸지 않으니(같은 dailyTimes) 따로 더할 칸이 없다 — 시간표마다 칸 시각만 모은다
-  for (const entry of Array.isArray(account?.dailyHistory) ? account.dailyHistory : []) {
-    if (!entry || !isDay(entry.before)) continue;
-    for (const s of allSlots(account, addDay(entry.before, -1))) add(s);
+  const history = (Array.isArray(account?.dailyHistory) ? account.dailyHistory : [])
+    .filter((e) => isDay(e?.before)).sort((a, b) => a.before.localeCompare(b.before));
+  const current = { ...account, dailyFormats: baseFormatsOf(account) };
+  const weekdays = current.dailyWeekdayFormats;
+  for (const s of allSlots(current)) {
+    const i = current.dailyTimes?.indexOf(s.time);
+    if (!WEEKDAYS.every((wd) => weekdays?.[wd]?.[i] === null)) add(s);
+  }
+  for (const [i, entry] of history.entries()) {
+    const hasRest = Object.values(entry.dailyWeekdayFormats || {}).some((list) => Array.isArray(list) && list.includes(null));
+    for (let n = 1; n <= (hasRest ? 7 : 1); n++) {
+      const day = addDay(entry.before, -n);
+      if (i > 0 && day < history[i - 1].before) break;
+      for (const s of allSlots(account, day)) add(s);
+    }
   }
   return out.every((s) => isTime(s.time)) ? out.sort((x, y) => minuteOf(x.time) - minuteOf(y.time)) : out;
 }
@@ -155,7 +168,7 @@ function slotsOn(account, day) {
   if (before(day, account?.dailyFrom)) return [];
   account = accountOn(account, day);
   let slots = allSlots(account);
-  if (slots.length > 1 && before(day, account.dailyTimesFrom)) slots = slots.slice(-1);
+  if (account?.dailyTimes?.length && before(day, account.dailyTimesFrom)) slots = slots.filter((s) => s.time === account.dailyTimes.at(-1));
   const byFormat = account?.dailyFormatsFrom;
   return byFormat && typeof byFormat === 'object' ? slots.filter((s) => !(s.format && before(day, byFormat[s.format]))) : slots;
 }
@@ -295,7 +308,9 @@ function checkSchedule(account, bad, between = () => {}) {
         if (!WEEKDAYS.includes(wd)) bad(`dailyWeekdayFormats 열쇠 ${shown(wd)} — 요일 열쇠(${WEEKDAYS.join(' · ')})가 아니다`);
         if (!Array.isArray(list)) { bad(`dailyWeekdayFormats.${wd} ${shown(list)} — dailyTimes와 같은 순서의 형식 목록이어야 한다`); continue; }
         if (Array.isArray(times) && list.length !== times.length) bad(`dailyWeekdayFormats.${wd} ${list.length}개 · dailyTimes ${times.length}개 — 칸마다 형식 하나씩 같은 길이여야 한다`);
+        if (list.every((f) => f === null)) bad(`dailyWeekdayFormats.${wd} — 요일마다 형식 이름을 하나 이상 적는다`);
         for (const f of list) {
+          if (f === null) continue;
           if (typeof f !== 'string' || !f.trim() || f.trim() !== f) bad(`dailyWeekdayFormats.${wd} ${shown(f)} — 앞뒤 빈칸 없는 형식 이름이어야 한다`);
           else if (!KNOWN_FORMATS.has(f) && !(Array.isArray(formats) && formats.includes(f))) bad(`dailyWeekdayFormats.${wd} ${shown(f)} — 아는 칸 형식(${[...KNOWN_FORMATS].join(' · ')})도 이 계정 dailyFormats도 아니다(오타?)`);
           else weekdayFormats.push(f);
@@ -323,13 +338,16 @@ function checkLedger(accounts) {
 
 // 칸 이름 — 맨 끝 칸은 계정 이름 그대로, 앞 칸은 「<계정> <형식>」(형식이 없으면 「<계정> <시>시」).
 function slotKey(key, account, slot, day) {
-  const slots = allSlots(account, day);
-  if (slots.length < 2 || slot === slots[slots.length - 1] || slot?.time === slots[slots.length - 1].time) return key;
-  // 요일마다 형식이 다른 칸(dailyWeekdayFormats)은 형식 이름이 날마다 틀리니 시각으로 적는다
-  const i = slots.findIndex((s) => s.time === slot?.time);
-  // GC5: 그 칸에 나오는 형식 전부(요일 목록 모두 + 요일 목록이 없는 날의 dailyFormats)가 둘 이상이면 어느 요일에 불러도 시각으로 적는다
   const sched = day === undefined ? account : scheduleOn(account, day);
-  const byWeekday = sched?.dailyWeekdayFormats;
+  const times = sched?.dailyTimes;
+  if (!slot?.time || !Array.isArray(times) || times.length < 2 || slot.time === times.at(-1)) return key;
+  // 마지막 칸이 하루 쉬어도 앞 칸의 키를 유지한다. 다른 시각이 일주일 내내 쉬면 한 칸 계정이다.
+  const byWeekday = sched.dailyWeekdayFormats;
+  if (byWeekday && times.every((time, i) => time === slot.time || WEEKDAYS.every((wd) => byWeekday[wd]?.[i] === null))) return key;
+  // 요일마다 형식이 다른 칸(dailyWeekdayFormats)은 형식 이름이 날마다 틀리니 시각으로 적는다
+  // GC5: 그 칸에 나오는 형식 전부(요일 목록 모두 + 요일 목록이 없는 날의 dailyFormats)가 둘 이상이면 어느 요일에 불러도 시각으로 적는다
+  // 휴무를 뺀 뒤에도 요일 목록은 원래 시각 순서로 읽는다.
+  const i = times.indexOf(slot.time);
   let varies = false;
   let fmt = slot?.format || null;
   if (i >= 0 && byWeekday && typeof byWeekday === 'object' && !Array.isArray(byWeekday)) {
@@ -345,7 +363,7 @@ function slotKey(key, account, slot, day) {
   if (fmt && !varies) return `${key} ${fmt}`;
   // GC6: 같은 시(13:00 · 13:30)에 칸이 둘 이상이거나 정시가 아니면 「HH:MM」으로 — 칸 이름이 겹쳐 앞 칸이 덮이지 않게
   const [hh, mm] = String(slot.time).split(':');
-  const sameHour = slots.filter((s) => String(s.time).slice(0, 2) === hh).length;
+  const sameHour = times.filter((time) => String(time).slice(0, 2) === hh).length;
   return mm !== '00' || sameHour > 1 ? `${key} ${hh}:${mm}` : `${key} ${Number(hh)}시`;
 }
 

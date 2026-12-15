@@ -4093,3 +4093,28 @@ test('12-10 r4 consent — 「If you do not have the right to use these images, 
     assert.equal(C.classifyFlowConsentDialog(t).reason, 'matched', t);
   }
 });
+
+test('12-15부터 가장 긴 줄만 초당 13자로 재고, 계획과 편 코드에 1.8~3.5초를 적용한다', (t) => {
+  function 검사(초, 변경 = {}, 편초 = 초, 날짜 = '20261215') {
+    const { base, 편폴더 } = 배움편([말({ 초, ...변경 })], 날짜);
+    t.after(() => fs.rmSync(base, { recursive: true, force: true }));
+    const src = path.join(편폴더, 'remotion', 'src');
+    fs.mkdirSync(src, { recursive: true });
+    fs.writeFileSync(path.join(src, 'data.ts'), `{key: '얼어 죽겠다', at: 0, to: ${편초}}`);
+    return 점검(편폴더).문제.join('\n');
+  }
+  assert.equal(검사(1.8), '');
+  assert.equal(검사(3.5), '');
+  assert.match(검사(1.7), /칸이 1\.8초/);
+  for (const 키 of ['한글', '읽기', '뜻']) {
+    assert.match(검사(1.8, { [키]: '가'.repeat(24) }), /글 24자가 초당 .*1\.9초로 늘림/);
+  }
+  assert.match(검사(3.6, {}, 3.5), /배우는 말 칸이 3\.6초로 너무 김/);
+  assert.match(검사(3.5, {}, 3.6), /편 코드.*3\.6초로 너무 김/);
+  assert.equal(검사(1.8, {}, 1.8, '20261215b'), '');
+  assert.match(검사(3.6, {}, 3.6, '20261215B'), /배우는 말 칸이 3\.6초로 너무 김/);
+  assert.equal(검사(3.6, {}, 3.6, '20261214b'), '');
+  assert.match(검사(1.8, {}, 1.8, '20261214'), /칸이 2초/);
+  assert.match(검사(2, {}, 2, '20261214'), /자가 초당/);
+  assert.equal(검사(3.6, {}, 3.6, '20261214'), '');
+});

@@ -1140,6 +1140,11 @@ test('손글씨이름 변주 — TOP3(--이름들 세 개 · 1위가 마지막) 
   assert.match(설정1, /items: \[/);
   assert.ok(fs.existsSync(path.join(편1, 'remotion', 'src', 'name', 'Top3Film.tsx')));
   assert.equal(fs.existsSync(path.join(편1, 'remotion', 'src', 'name', 'Top3.tsx')), false, 'Top3.tsx는 Windows에서 top3.ts와 부딪힌다(GA1)');
+  // 몽골 편틀이 적는 기존 09시 판도 수요일 손글씨로 센다. 새 원장의 13시에는 시각 안내까지 사라진다.
+  assert.equal(r1.슬롯, '2026-12-16');
+  assert.deepEqual(판시각들(준비1), Array(4).fill('2026-12-16T09:00:00+09:00'));
+  assert.deepEqual(걸림(묶음.load(편1)), 준비1.판.map((p) => '확인할 것:slot-time:' + p.계정));
+  시각바꾸기(편1, (t) => t.replace('T09:00', 'T13:00'));
   assert.deepEqual(걸림(묶음.load(편1)), []);
   const 편2 = path.join(마케팅, 'LAB_손글씨이름_뜻_vi_20261215');
   편세우기({ 편폴더: 편2, 언어: 'vi', 변주: '뜻풀이', 이름: 'Anh', 뜻: 'ánh sáng', 마케팅폴더: 마케팅, 실행: true, 잠금폴더: 시험잠금, 기준건너뜀: true, 부품자리: 부품없음() });
@@ -1182,15 +1187,50 @@ test('참여그래픽틀 — 틀.json 다른틀 두 줄 등록 · 원천에 .git
   }
 });
 
-test('참여그래픽틀 — 6개 언어 참여그래픽 · mn 댓글참여: 칸 시각(14:00 · 21:00 KST · 해외 월 · 금 · 일 현지) · 판 계정 · 편형식판정 · 대상 false · slotTimeFindings 0', async () => {
+// 보관된 틀의 동작만 검증하는 시간표다. 실제 원장의 편성에는 두 형식이 없다.
+function 댓글시험계정표() {
+  const 표 = structuredClone(require('../docs/마케팅/sns-계정.json').accounts);
+  for (const key of ['lab-instagram', 'lab-facebook', 'lab-tiktok', 'lab-youtube']) {
+    표[key].dailyTimes = ['08:00', '20:00'];
+    표[key].dailyFormats = ['손글씨이름', '이야기'];
+    표[key].dailyWeekdayFormats = {
+      mon: [null, '댓글참여'], tue: [null, '이야기'], wed: ['손글씨이름', '이야기'], thu: [null, '댓글참여'],
+      fri: [null, '이야기'], sat: ['참여그래픽', '댓글참여'], sun: [null, '이야기'],
+    };
+  }
+  for (const key of ['lab-vn-instagram', 'lab-vn-youtube', 'lab-jp-instagram', 'lab-jp-youtube', 'lab-uz-instagram', 'lab-uz-youtube', 'lab-br-youtube', 'lab-us-youtube']) {
+    const 이전 = 표[key].dailyHistory.find((h) => h.before === '2026-12-16');
+    표[key].dailyWeekdayFormats = 이전.dailyWeekdayFormats;
+    표[key].dailyFormatsFrom = 이전.dailyFormatsFrom;
+  }
+  return 표;
+}
+
+const 참기본 = (마케팅) => ({ 계정표: 댓글시험계정표(), 마케팅폴더: 마케팅, 잠금폴더: 시험잠금, 기준건너뜀: true });
+
+test('참여그래픽틀은 실제 원장에서 12-16 이후 참여그래픽과 댓글참여를 모두 칸 없음으로 막는다', async () => {
+  const { 편세우기, 편틀오류 } = await 들이기(참여틀);
+  const 마케팅폴더 = 임시('참여폐지');
+  for (const 언어 of ['mn', 'vi', 'ja', 'uz', 'pt-BR', 'en']) {
+    for (const 형식 of ['참여그래픽', '댓글참여']) {
+      const 편폴더 = path.join(마케팅폴더, `LAB_${형식}_${언어}_20261216`);
+      assert.throws(() => 편세우기({ 편폴더, 마케팅폴더, 언어, 잠금폴더: 시험잠금, 기준건너뜀: true }),
+        (e) => e instanceof 편틀오류 && e.message.includes(`「${형식}」 칸이 없다`), 편폴더);
+      assert.equal(fs.existsSync(편폴더), false);
+    }
+  }
+});
+
+test('참여그래픽틀은 시험용 시간표에서 몽골 토요일 09시와 해외 5개 언어 칸을 찾는다', async () => {
   const { 편세우기, 편틀오류 } = await 들이기(참여틀);
   const 마케팅 = 임시('참여6');
+  const 계정표 = 댓글시험계정표();
   // 계정 기대값은 틀의 언어계정 표를 베끼지 않는다(GD7)
   const 기대계정 = { mn: ['lab-instagram', 'lab-facebook', 'lab-tiktok', 'lab-youtube'], vi: ['lab-vn-instagram', 'lab-vn-youtube'], ja: ['lab-jp-instagram', 'lab-jp-youtube'], uz: ['lab-uz-instagram', 'lab-uz-youtube'], 'pt-BR': ['lab-br-youtube'], en: ['lab-us-youtube'] };
-  const 기대 = { mn: '2026-12-16T14:00:00+09:00', vi: '2026-12-18T13:00:00+07:00', ja: '2026-12-18T13:00:00+09:00', uz: '2026-12-18T13:00:00+05:00', 'pt-BR': '2026-12-18T13:00:00-03:00', en: '2026-12-18T21:00:00-05:00' };
+  const 기대 = { mn: '2026-12-19T09:00:00+09:00', vi: '2026-12-18T13:00:00+07:00', ja: '2026-12-18T13:00:00+09:00', uz: '2026-12-18T13:00:00+05:00', 'pt-BR': '2026-12-18T13:00:00-03:00', en: '2026-12-18T21:00:00-05:00' };
   for (const [언어, 시각] of Object.entries(기대)) {
     const 편 = path.join(마케팅, `LAB_참여그래픽_${언어}_20261215`);
-    const r = 편세우기({ 편폴더: 편, 언어, 마케팅폴더: 마케팅, 실행: true, 잠금폴더: 시험잠금, 기준건너뜀: true });
+    const r = 편세우기({ 편폴더: 편, 언어, 계정표, 마케팅폴더: 마케팅, 실행: true, 잠금폴더: 시험잠금, 기준건너뜀: true });
     assert.equal(r.형식, '참여그래픽', '폴더 접두로 형식 추론');
     const 준비 = JSON.parse(fs.readFileSync(path.join(편, '게시', '준비.json'), 'utf8'));
     assert.equal(준비.형식, '참여그래픽');
@@ -1205,10 +1245,10 @@ test('참여그래픽틀 — 6개 언어 참여그래픽 · mn 댓글참여: 칸
     const bundle = 묶음.load(편);
     assert.equal(이야기관문.편형식판정(bundle.name, bundle.prep), '참여그래픽');
     assert.equal(이야기관문.대상(bundle).대상, false);
-    assert.deepEqual(걸림(bundle), [], `${언어} slotTimeFindings`);
+    assert.deepEqual(걸림({ ...bundle, accounts: 계정표 }), [], `${언어} slotTimeFindings`);
   }
   const 댓 = path.join(마케팅, 'LAB_댓글참여_mn_20261215');
-  const r2 = 편세우기({ 편폴더: 댓, 마케팅폴더: 마케팅, 실행: true, 잠금폴더: 시험잠금, 기준건너뜀: true });
+  const r2 = 편세우기({ 편폴더: 댓, 계정표, 마케팅폴더: 마케팅, 실행: true, 잠금폴더: 시험잠금, 기준건너뜀: true });
   assert.equal(r2.형식, '댓글참여');
   assert.ok(['댓글사연풀이', '참여한글퀴즈'].includes(r2.포맷));
   const 댓준비 = JSON.parse(fs.readFileSync(path.join(댓, '게시', '준비.json'), 'utf8'));
@@ -1216,19 +1256,19 @@ test('참여그래픽틀 — 6개 언어 참여그래픽 · mn 댓글참여: 칸
   const 댓묶음 = 묶음.load(댓);
   assert.equal(이야기관문.편형식판정(댓묶음.name, 댓묶음.prep), '댓글참여');
   assert.equal(이야기관문.대상(댓묶음).대상, false);
-  assert.deepEqual(걸림(댓묶음), []);
-  // 14:00 칸 편을 21:00으로 옮기면 칸 형식이 어긋난다
-  시각바꾸기(path.join(마케팅, 'LAB_참여그래픽_mn_20261215'), (t) => t.replace('T14:00', 'T21:00'));
-  assert.ok(걸림(묶음.load(path.join(마케팅, 'LAB_참여그래픽_mn_20261215'))).some((x) => x.includes('slot-format-mismatch')));
+  assert.deepEqual(걸림({ ...댓묶음, accounts: 계정표 }), []);
+  // 09:00 칸 편을 21:00으로 옮기면 칸 형식이 어긋난다
+  시각바꾸기(path.join(마케팅, 'LAB_참여그래픽_mn_20261215'), (t) => t.replace('T09:00', 'T21:00'));
+  assert.ok(걸림({ ...묶음.load(path.join(마케팅, 'LAB_참여그래픽_mn_20261215')), accounts: 계정표 }).some((x) => x.includes('slot-format-mismatch')));
   // 해외 계정에는 댓글참여 칸이 없다
-  assert.throws(() => 편세우기({ 편폴더: path.join(마케팅, 'LAB_댓글참여_vi_20261215'), 언어: 'vi', 마케팅폴더: 마케팅, 잠금폴더: 시험잠금, 기준건너뜀: true }), (e) => e instanceof 편틀오류 && /댓글참여/.test(e.message));
+  assert.throws(() => 편세우기({ 편폴더: path.join(마케팅, 'LAB_댓글참여_vi_20261215'), 계정표, 언어: 'vi', 마케팅폴더: 마케팅, 잠금폴더: 시험잠금, 기준건너뜀: true }), (e) => e instanceof 편틀오류 && /댓글참여/.test(e.message));
 });
 
 test('참여그래픽틀 — 포맷 자동 로테이션: 직전 편과 겹치지 않고 가장 적게 쓴 포맷 · 형식 · 언어별로 따로 센다 · 다음 편과도 겹치지 않는다', async () => {
   const { 편세우기, 다음포맷고르기 } = await 들이기(참여틀);
   const 마케팅 = 임시('참여순번');
-  const 세움 = (이름, o = {}) => 편세우기({ 편폴더: path.join(마케팅, 이름), 마케팅폴더: 마케팅, 실행: true, 잠금폴더: 시험잠금, 기준건너뜀: true, ...o }).포맷;
-  const 참 = [세움('LAB_참여그래픽_mn_20261215'), 세움('LAB_참여그래픽_mn_20261217'), 세움('LAB_참여그래픽_mn_20261219'), 세움('LAB_참여그래픽_mn_20261220')];
+  const 세움 = (이름, o = {}) => 편세우기({ 편폴더: path.join(마케팅, 이름), ...참기본(마케팅), 실행: true, ...o }).포맷;
+  const 참 = [세움('LAB_참여그래픽_mn_20261215'), 세움('LAB_참여그래픽_mn_20261226'), 세움('LAB_참여그래픽_mn_20270102'), 세움('LAB_참여그래픽_mn_20270109')];
   assert.deepEqual(참.slice(0, 3), ['생일한국이름', '댓글한줄한글', '3초발음퀴즈']);
   assert.notEqual(참[3], 참[2]);
   for (let i = 1; i < 참.length; i++) assert.notEqual(참[i], 참[i - 1]);
@@ -1245,7 +1285,7 @@ test('참여그래픽틀 — --형식 · --포맷 · --언어 · 내용 옵션 �
   const { 편세우기, 편틀오류, 형식정하기, 내용정하기, 발음은행 } = await 들이기(참여틀);
   const 마케팅 = 임시('참여검증');
   const 편 = path.join(마케팅, 'LAB_참여그래픽_mn_20261215');
-  const 멈춤 = (o, re, 대상 = 편) => assert.throws(() => 편세우기({ 편폴더: 대상, 마케팅폴더: 마케팅, 실행: true, 잠금폴더: 시험잠금, 기준건너뜀: true, ...o }), (e) => e instanceof 편틀오류 && re.test(e.message), JSON.stringify(o));
+  const 멈춤 = (o, re, 대상 = 편) => assert.throws(() => 편세우기({ 편폴더: 대상, ...참기본(마케팅), 실행: true, ...o }), (e) => e instanceof 편틀오류 && re.test(e.message), JSON.stringify(o));
   멈춤({ 언어: 'ko' }, /언어/);
   멈춤({ 형식: '이야기' }, /--형식/);
   멈춤({ 포맷: '노래퀴즈' }, /--포맷/);
@@ -1265,7 +1305,7 @@ test('참여그래픽틀 — --형식 · --포맷 · --언어 · 내용 옵션 �
   assert.ok(발음은행.some((x) => x.join() === 내.보기.join()));
   assert.ok([1, 2, 3].includes(내.정답));
   // 내용을 주면 config.ts에 들어가고, 빠진 칸은 남은 일로 알린다
-  const r = 편세우기({ 편폴더: 편, 마케팅폴더: 마케팅, 포맷: '댓글한줄한글', 한글: '보고 싶어', 발음: 'bogo sipeo', 실행: true, 잠금폴더: 시험잠금, 기준건너뜀: true });
+  const r = 편세우기({ 편폴더: 편, ...참기본(마케팅), 포맷: '댓글한줄한글', 한글: '보고 싶어', 발음: 'bogo sipeo', 실행: true });
   const 설정 = fs.readFileSync(path.join(편, 'remotion', 'src', 'play', 'config.ts'), 'utf8');
   assert.match(설정, /korean: '보고 싶어'/);
   assert.match(설정, /format: '댓글한줄한글'/);
@@ -1278,7 +1318,7 @@ test('참여그래픽틀 — 덮어쓰기 막기 · 같은 슬롯 충돌 · 미�
   const { OS잠금 } = require('../tools/lib/OS잠금.js');
   const 마케팅 = 임시('참여덮기');
   const 편 = path.join(마케팅, 'LAB_참여그래픽_mn_20261215');
-  const 기본 = { 편폴더: 편, 마케팅폴더: 마케팅, 잠금폴더: 시험잠금, 기준건너뜀: true };
+  const 기본 = { 편폴더: 편, ...참기본(마케팅) };
   const 미리 = 편세우기(기본);
   assert.equal(미리.실행, false);
   assert.equal(fs.existsSync(편), false, '미리 보기는 아무것도 쓰지 않는다');
@@ -1288,14 +1328,14 @@ test('참여그래픽틀 — 덮어쓰기 막기 · 같은 슬롯 충돌 · 미�
   assert.throws(() => 편세우기(기본), (e) => e instanceof 편틀오류 && /덮어쓰기/.test(e.message));
   assert.equal(fs.readFileSync(path.join(편, '게시', '준비.json'), 'utf8'), 옛준비);
   // 준비.json이 없고 다른 파일만 있어도 --실행은 멈춘다
-  const 편2 = path.join(마케팅, 'LAB_참여그래픽_mn_20261217');
+  const 편2 = path.join(마케팅, 'LAB_참여그래픽_mn_20261220');
   fs.mkdirSync(편2);
   fs.writeFileSync(path.join(편2, '기획.md'), '손으로 쓴 기획');
   assert.ok(편세우기({ ...기본, 편폴더: 편2 }).덮어쓸것.includes('기획.md'));
   assert.throws(() => 편세우기({ ...기본, 편폴더: 편2, 실행: true }), (e) => e instanceof 편틀오류 && /이미 있는 파일/.test(e.message));
   assert.equal(fs.readFileSync(path.join(편2, '기획.md'), 'utf8'), '손으로 쓴 기획');
   // 같은 슬롯에 두 편을 세우지 않는다
-  assert.throws(() => 편세우기({ ...기본, 편폴더: path.join(마케팅, 'LAB_참여그래픽_mn_20261215b'), 슬롯: '2026-12-16', 실행: true }), (e) => e instanceof 편틀오류 && /같은 슬롯/.test(e.message));
+  assert.throws(() => 편세우기({ ...기본, 편폴더: path.join(마케팅, 'LAB_참여그래픽_mn_20261215b'), 슬롯: '2026-12-19', 실행: true }), (e) => e instanceof 편틀오류 && /같은 슬롯/.test(e.message));
   // 덮어쓰기 중간 실패는 전부 되돌린다
   const 고리 = (안) => { if (안 === '게시/준비.json') throw new Error('시험 실패 주입'); };
   const 옛기획 = fs.readFileSync(path.join(편, '기획.md'), 'utf8');
@@ -1543,8 +1583,6 @@ test('GA6 · GA7 — 원어 모음이 맞닿은 음절은 강조하지 않고(Ph
   assert.deepEqual(라틴음절('Maria', 'pt-BR'), ['Ma', 'ria']);
 });
 
-const 참기본 = (마케팅) => ({ 마케팅폴더: 마케팅, 잠금폴더: 시험잠금, 기준건너뜀: true });
-
 test('GB2 · GB9 — --원문 · --풀이 · --한글 · --발음 · --보기의 이메일 · 링크 · @핸들 · 전화번호와 줄바꿈 · 단독 CR · 제어문자는 멈춘다(아무것도 쓰지 않는다)', async () => {
   const { 편세우기, 편틀오류, 내용정하기, 설정글 } = await 들이기(참여틀);
   const 마케팅 = 임시('참개인');
@@ -1649,10 +1687,10 @@ test('GB5 · GB6 — 깨진 준비.json은 멈추고, 표준 접두가 아닌 �
   assert.equal(fs.existsSync(path.join(마케팅, '겨울참여_mn_20261215')), false);
   // GB6 — 다른 편이 같은 슬롯
   세움('LAB_참여그래픽_mn_20261215');
-  멈춤('LAB_참여그래픽_mn_20261215b', { 슬롯: '2026-12-16' }, /같은 슬롯/);
-  멈춤('LAB_참여그래픽_mn_20261215b', { 슬롯: '2026-12-16', 덮어쓰기: true }, /같은 슬롯/);
+  멈춤('LAB_참여그래픽_mn_20261215b', { 슬롯: '2026-12-19' }, /같은 슬롯/);
+  멈춤('LAB_참여그래픽_mn_20261215b', { 슬롯: '2026-12-19', 덮어쓰기: true }, /같은 슬롯/);
   assert.equal(fs.existsSync(path.join(마케팅, 'LAB_참여그래픽_mn_20261215b')), false);
-  assert.equal(세움('LAB_참여그래픽_mn_20261215', { 덮어쓰기: true }).슬롯, '2026-12-16', '자기 자신은 다시 세운다');
+  assert.equal(세움('LAB_참여그래픽_mn_20261215', { 덮어쓰기: true }).슬롯, '2026-12-19', '자기 자신은 다시 세운다');
   // 다른 언어 · 다른 형식은 같은 날이어도 따로
   assert.equal(세움('LAB_참여그래픽_vi_20261215', { 언어: 'vi' }).언어, 'vi');
   // GB5 — 다른 편의 깨진 준비.json
@@ -1676,9 +1714,9 @@ test('GB7 · GB8 — 3초발음퀴즈는 음성필수 · 남은일 첫 줄 [필�
   assert.equal(r.남은일[0], '[필수] 3초발음퀴즈 정답 발음 오디오(remotion/public/vo/ko.wav) 배치 및 config.ts vo.ko 설정 전 렌더·게시 금지');
   assert.equal(준비읽기(편).음성필수, true);
   assert.match(fs.readFileSync(path.join(편, '기획.md'), 'utf8'), /\[필수\] 정답 발음 소리/);
-  const 다른 = 편세우기({ 편폴더: path.join(마케팅, 'LAB_참여그래픽_mn_20261217'), ...참기본(마케팅), 포맷: '생일한국이름', 실행: true });
+  const 다른 = 편세우기({ 편폴더: path.join(마케팅, 'LAB_참여그래픽_mn_20261220'), ...참기본(마케팅), 포맷: '생일한국이름', 실행: true });
   assert.equal(다른.남은일.includes(음성필수줄), false);
-  assert.equal(준비읽기(path.join(마케팅, 'LAB_참여그래픽_mn_20261217')).음성필수, undefined);
+  assert.equal(준비읽기(path.join(마케팅, 'LAB_참여그래픽_mn_20261220')).음성필수, undefined);
   const 필름 = fs.readFileSync(path.join(참여원천, 'src', 'play', 'Film.tsx'), 'utf8');
   assert.match(필름, /if \(CONFIG\.format === '3초발음퀴즈' && !CONFIG\.vo\.ko\) throw new Error\(VOICE_REQUIRED_ERROR\);/);
   assert.match(필름, /3초발음퀴즈는 정답 발음 오디오\(vo\.ko\)가 필요합니다 — 음성 파일을 배치한 뒤 렌더하세요\./);
@@ -1689,7 +1727,7 @@ test('GB7 · GB8 — 3초발음퀴즈는 음성필수 · 남은일 첫 줄 [필�
   assert.match(필름, /\{KOREAN_TEXT\}<\/div>/, 'Write 장면이 원문을 보인다');
   assert.match(필름, /const ko = KOREAN_TEXT;/);
   // 편 config.ts에는 문장부호가 그대로 들어간다 — 「괜찮아요?」와 「괜찮아요.」가 다른 화면
-  const 물음 = path.join(마케팅, 'LAB_참여그래픽_mn_20261219');
+  const 물음 = path.join(마케팅, 'LAB_참여그래픽_mn_20261227');
   편세우기({ 편폴더: 물음, ...참기본(마케팅), 포맷: '댓글한줄한글', 한글: '괜찮아요?', 원문: 'Are you okay?', 실행: true });
   assert.match(fs.readFileSync(path.join(물음, 'remotion', 'src', 'play', 'config.ts'), 'utf8'), /korean: '괜찮아요\?'/);
 });
@@ -2091,9 +2129,9 @@ test('GC3 · GC5 · GC6 · GC7 — 마케팅 폴더와 편 부모를 모두 보�
   const { OS잠금 } = require('../tools/lib/OS잠금.js');
   const 마케팅 = 임시('참두폴더A');
   const 부모 = 임시('참두폴더B');
-  편세우기({ 편폴더: path.join(부모, 'LAB_참여그래픽_mn_20261215'), ...참기본(부모), 슬롯: '2026-12-16', 실행: true });
+  편세우기({ 편폴더: path.join(부모, 'LAB_참여그래픽_mn_20261215'), ...참기본(부모), 슬롯: '2026-12-19', 실행: true });
   // GC3 — --마케팅폴더가 달라도 편 부모(B)의 같은 슬롯 편을 본다
-  assert.throws(() => 편세우기({ 편폴더: path.join(부모, 'LAB_참여그래픽_x_mn_20261215'), ...참기본(마케팅), 슬롯: '2026-12-16' }), (e) => e instanceof 편틀오류 && /같은 슬롯/.test(e.message));
+  assert.throws(() => 편세우기({ 편폴더: path.join(부모, 'LAB_참여그래픽_x_mn_20261215'), ...참기본(마케팅), 슬롯: '2026-12-19' }), (e) => e instanceof 편틀오류 && /같은 슬롯/.test(e.message));
   const 잠금 = OS잠금(잠금경로(path.join(부모, '.참여순번'), { 잠금폴더: 시험잠금 }), { 기다림ms: 0 });
   try {
     assert.throws(() => 편세우기({ 편폴더: path.join(부모, 'LAB_참여그래픽_y_mn_20261217'), ...참기본(마케팅), 실행: true, 잠금기다림ms: 50 }), (e) => e instanceof 편틀오류 && /참여 순번/.test(e.message));
@@ -2281,7 +2319,7 @@ test('참여그래픽틀 승격 ② — 생일한국이름은 config.ts에 month
     assert.equal(r.남은일.some((x) => x.startsWith('생일 표 읽기 · 뜻은 초안')), false, '6개국 모두 정본이라 초안 경고가 없다');
   }
   // 다른 포맷은 생일 표를 찍지 않고 vo도 예전 네 칸
-  const 편2 = path.join(마케팅, 'LAB_참여그래픽_mn_20261217');
+  const 편2 = path.join(마케팅, 'LAB_참여그래픽_mn_20261220');
   편세우기({ 편폴더: 편2, ...참기본(마케팅), 포맷: '3초발음퀴즈', 실행: true });
   const 글2 = fs.readFileSync(path.join(편2, 'remotion', 'src', 'play', 'config.ts'), 'utf8');
   assert.doesNotMatch(글2, /monthPairs: \[|dayDigits: \[|example: \{/);

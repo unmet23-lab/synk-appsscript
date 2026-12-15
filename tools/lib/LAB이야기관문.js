@@ -12,8 +12,10 @@
 //   lab-story-plan          기획.md가 없거나 「## 칸표」 표가 비었다
 //   lab-story-beat-count    칸이 8개 미만이거나 16개 넘는다(S74 11칸 · M94 10칸 — 칸 넷~여섯 슬라이드쇼를 막는다)
 //   lab-story-empty-event   「새로 일어나는 일」이 비었거나 4자 미만인 칸이 있다(열이 없어도 같다)
-//   lab-story-timing-missing 칸표에서 칸 길이(길이 열 · 초 범위 · 시작 초)를 못 읽은 칸이 있다(시작 초만 적은 표의 마지막 칸은 뺀다)
-//   lab-story-slow-cut      배우는 말 · 표현 · 핵심 · 끝 · 반전 표시가 없는 이야기 칸이 3.5초를 넘는다(늘어짐)
+//   lab-story-timing-missing 칸 길이를 못 읽었다(2026-12-14까지는 시작 초 표의 마지막 칸 예외, 12-15부터는 모든 칸의 범위나 길이가 필요하다)
+//   lab-story-slow-cut      2번부터 3.5초를 넘는 칸(12-14까지는 배우는 말, 끝 칸 등 예외)
+//   lab-story-long-runtime  12-07~14는 26초 초과 안내, 12-15부터 24.5초 초과 차단
+//   lab-story-listicle-format, lab-story-mascot-human-role  12-15부터 표현 나열과 퇴역 마스코트 출연 차단(퇴역 출연은 이야기판단 예외 없음)
 //   lab-story-slow-hook     1번 칸이 3.2초를 넘거나 「첫 2초」 칸이 비었다(초반 3초 이탈)
 //   lab-story-angle-variety 「크기 · 샷」에서 읽은 크기(넓게 · 가깝게 · 아주 가깝게)가 2종 미만이다
 //   lab-story-same-angle-3x 같은 크기가 3칸 잇달아 온다 — 한 칸 안의 「가깝게 → 넓게」는 시작 크기와 끝 크기를 따로 센다
@@ -33,6 +35,9 @@ const 실사기록 = require('./실사기록.js');
 const STORY_FROM = '20261204';
 const RUNTIME_WARN_FROM = '20261207';
 const MAX_TARGET_SEC = 26;
+const REFORM_FROM = '20261215';
+const REFORM_MAX_SEC = 24.5;
+const REFORM_LEARN_SLOW_CUT = 3.5;
 const BEATS = { 최소: 8, 최대: 16 };
 const SLOW_CUT = 3.5;
 const SLOW_HOOK = 3.2;
@@ -126,7 +131,7 @@ function 소리항목수(항목들) {
   }
   return 열쇠.size;
 }
-const 날짜of = (name) => (String(name || '').match(/_(\d{8})$/) || [])[1] || '';
+const 날짜of = (name) => String(name || '').match(/_(\d{8})[a-z]?$/i)?.[1] || '';
 const 맨글 = (s) => String(s || '').replace(/\*\*/g, '').replace(/`/g, '').trim();
 const 글자수 = (s) => [...맨글(s).replace(/\s+/g, '')].length;
 
@@ -398,16 +403,143 @@ function 까닭of(prep, code) {
   return '';
 }
 
+const 활용 = '(?:하|했|한|해|할|함|합|드리|드린|드립|드렸|시키|시킨|시켰)';
+const 비수량파생 = new RegExp(`^(?:말(?:실수|다툼|버릇|투|풍선|장난|소리|씨|씀|다|고|며|지|없|리|린|렸|랑|문|귀|끝|꼬리|대꾸|${활용})|인사(?:이트|이동|팀|성|치레|${활용})|(?:질문|대답|표현)${활용}|표현력|질문(?:자|지)|문장(?:력|부호))`);
+
+// 표현 수는 앞뒤에서 센다. 한글 수사와 '가지'만 쓴 제목은 잡되, 사건 속 사물의 가짓수는 세지 않는다.
+function 표현나열인가(글, 설명) {
+  const 수량 = /(?<![0-9가-힣])(?:(표현|인사말?|말|마디|문장|질문|대답|핵심)\s*)?(세|석|네|넉|다섯|여섯|일곱|여덟|아홉|열|[1-9]\d+|[3-9])\s*(가지(?![고는던려며])|개)?/g;
+  for (const m of 글.matchAll(수량)) {
+    const [, 앞말, 수, 단위] = m;
+    if (앞말 && 단위) return true;
+    const 뒤 = 글.slice(m.index + m[0].length).trimStart();
+    // '세 가지 인사이트'도 아래의 '가지' 단독 판정까지 내려가지 않게 한다.
+    if (!비수량파생.test(뒤) && /^(?:마디|문장|표현|인사말?|말|질문|대답|핵심)/.test(뒤)
+        && (수 !== '네' || 단위 || /^(?:마디|문장)/.test(뒤))) return true;
+    if (!설명 || 단위 !== '가지' || /^\d/.test(수)) continue;
+    if (/(?:맛|색깔?|재료|반찬|음식|과일|메뉴|선물|짐|접시)\s*$/.test(글.slice(0, m.index))) continue;
+    if (!/^(?:맛|색|재료|반찬|음식|과일|메뉴|선물|짐|접시|인사이트)/.test(뒤)) return true;
+  }
+  return false;
+}
+
+function 나열형인가(text, 위, 칸) {
+  const 설명 = [위.get('꼴'), 위.get('한 문장'), 위.get('첫 2초')];
+  for (const 절 of 절나누기(text)) {
+    if (/칸표|원본\s*1\s*:\s*1/.test(절.제목)) continue;
+    for (const 줄 of 절.줄들) {
+      if (/^(?:#\s|(?:[-*+]\s+)?한 문장\s*[:：])/.test(맨글(줄))) 설명.push(줄);
+    }
+  }
+  if (설명.some((v) => 표현나열인가(맨글(v), true)) || 칸.some((k) => 표현나열인가(String(k.일 ?? ''), false))) return true;
+
+  // 조사나 단위가 붙은 분수는 경계에서 빠진다. 같은 분모 안에서 칸과 단계가 모두 달라야 한다.
+  const 번호 = /(?:^|\s|\*\*|[(\[「『“‘"'«·:—–-])\s*([1-9]\d*)\s*\/\s*([3-9]|[1-9]\d+)(?=\s|\*\*|[)\]」』”’"'»·:—–.,!?-]|$)/g;
+  const 분모별 = new Map();
+  for (const k of 칸) {
+    for (const 글 of [String(k.원일 ?? ''), String(k.원말 ?? '')]) {
+      for (const m of 글.matchAll(번호)) {
+        const 앞 = 글.slice(Math.max(0, m.index - 12), m.index);
+        if (/(?:별점|점수|평점|만점|학점|등급|레벨|페이지|쪽|호선|출구)\s*$/.test(앞)) continue;
+        const [, 단계, 전체] = m;
+        if (Number(단계) > Number(전체)) continue;
+        if (!분모별.has(전체)) 분모별.set(전체, { 칸: new Set(), 단계: new Set() });
+        const 묶음 = 분모별.get(전체);
+        묶음.칸.add(k);
+        묶음.단계.add(단계);
+        if (묶음.칸.size >= 2 && 묶음.단계.size >= 2) return true;
+      }
+    }
+  }
+  return false;
+}
+
+const 복귀 = /복귀|돌아|다시|특별|깜짝|예외|카메오|(?:출연|등장|나온|나와|맡)(?!\s*(?:금지|불가|안\s|하지|시키지|없))/;
+const 쓰임동사 = '(?:쓰|사용하|출연하|출연시키|등장하|등장시키|나오|넣|캐스팅하|배정하)지';
+const 부사 = '(?:(?:더는|더\\s*이상|이제|앞으로|이번\\s*화(?:부터|에는?|에서는?)?)\\s*)*';
+const 쓰지않음 = `^(?:(?:퇴역|은퇴)(?:하여|해서|이라|이므로|했으므로|상태라)?\\s+)?${부사}${쓰임동사}\\s*않`;
+const 금지문 = new RegExp(`${쓰지않음}(?:는다|습니다|음|기로(?:\\s*한다)?)$`);
+const 배정동작 = '(?:쓴다|쓰고|(?:사용|배정|투입|등장|출연|캐스팅)(?:한다|시킨다|시키고|함|됨)?|넣는다|맡는다|맡긴다|한다|간다)';
+const 대체인물 = '(?:오리지널|솔리오|몽글|노야|유주|비토|펠트|새\\s*캐릭터|다른\\s*캐릭터)';
+const 명단쉼표 = new RegExp(`(${대체인물}\\s*),(?=\\s*${대체인물})`, 'g');
+const 대신배정 = new RegExp(`^대신\\s+[가-힣A-Za-z0-9·,() ]+?(?:을|를|로|으로|\\s)\\s*${배정동작}$`);
+const 대체배정 = new RegExp(`${쓰지않음}(?:고|으며|며)\\s*(?:이번\\s*편부터는\\s*)?(?:모든\\s*이야기에서\\s*)?${대체인물}[^.!?]*${배정동작}$`);
+
+// 첫 절은 퇴역이나 대체 안내로 끝나야 한다. 같은 문장의 다음 절과 괄호 안에서도 복귀를 확인한다.
+function 퇴역안내인가(앞, 뒤) {
+  const 뒤직후 = 뒤.replace(/^\s*[)\]]/, '');
+  const 문장 = 뒤직후.split(/[.!?。]/, 1)[0].replace(명단쉼표, '$1·');
+  // '제외하고 혼자 달린다'는 끊지 않는다. 연결 어미와 명단 구분자는 다음 이름이 주어일 때만 나눈다.
+  const 절 = 문장.split(/(?:[,;|—–→]|\s+-\s+|(?:[·/]|(?:했|하|이)?(?:지만|는데|고\s+))(?=\s*(?:마린|까몽)))(?![^(\[]*[)\]])/, 1)[0];
+  if (절.length > 80 || /\s{25}/.test(절)) return false;
+  function 꼬리복귀인가(꼬리글) {
+    for (const 마디 of 꼬리글.split(/[,;|—–→]|\s+-\s+/)) {
+      if (/(?:복귀|돌아|다시|특별|깜짝|예외|카메오)(?!\s*(?:출연|등장)?\s*(?:금지|불가|없))/.test(마디)) return true;
+      if (/(?:출연|등장|나온|나와|맡)(?!\s*(?:금지|불가|안\s|하지|시키지|없))/.test(마디)
+          && (!new RegExp(대체인물).test(마디) || /(?<![가-힣])(?:마린(?!블루|보이|걸|시티|파크|룩|스키|코프|드)|까몽)/.test(마디))) return true;
+    }
+    return false;
+  }
+  const 꼬리 = 문장.slice(절.length);
+  if (꼬리복귀인가(꼬리)) return false;
+  // '사장님 없이'가 이름에 붙은 '없이'로 바뀌지 않도록 조사를 떼기 전에 본다.
+  const 없이 = /^\s*(?:(?:출연|등장|사용|캐스팅)\s*)?없이(?=$|[\s,;.!?()[\]—–-])/.exec(뒤직후);
+  if (없이) return !꼬리복귀인가(문장.slice(없이[0].length));
+
+  // '까몽 은퇴', '마린 이제 쓰지 않는다'에서 서술의 첫 글자를 조사로 떼지 않는다.
+  let 말 = 절.trim().replace(/^(?:(?!은퇴|이제|이번)[은는이가을를도])?[\s:：]*/, '')
+    .replace(/^(?:(?:사장님|교수님|할머니|의사|간호사|알바|친구|배역|역할|역|캐릭터|마스코트|목소리)[은는이가을를도]?[\s:：]*)+/, '');
+  if (!말) return /(?:퇴역|은퇴|출연\s*금지|사용\s*금지)\s*(?:마스코트|캐릭터)?\s*[:：(\[]?\s*$/.test(앞.slice(-40));
+  const 괄호 = /^(?:\(([^)]*)\)|\[([^\]]*)\])/.exec(말);
+  if (괄호) {
+    if (복귀.test(말)) return false;
+    말 = (괄호[1] ?? 괄호[2]).trim();
+  }
+  for (const [, 덧말] of 말.matchAll(/\(([^)]*)\)/g)) if (복귀.test(덧말)) return false;
+  말 = 말.replace(/\s*\([^)]*\)$/, '');
+  if (대신배정.test(말) || 금지문.test(말) || 대체배정.test(말)) return true;
+  return /^(?:(?:출연|등장|사용|캐스팅)\s*)?(?:금지|불가|배제|제외|미사용|퇴역|은퇴)(?:\s*(?:한다|했다|함|됨|됐다|이다|입니다|임|중|상태|대상|마스코트|캐릭터|처리))?$/.test(말);
+}
+
+// 자동으로 붙는 교훈은 옛 배역을 언급한다. 칸표와 인용 대사 안에는 퇴역 안내 예외가 없다.
+function 퇴역출연인가(text) {
+  const 인물 = /(?<![가-힣])(?:마린(?!블루|보이|걸|시티|파크|룩|스키|코프|드)|까몽)/;
+  const 명단 = new RegExp(`(?:${인물.source})(?:\\s*(?:[·,/]|과|와)\\s*(?:${인물.source}))*`, 'g');
+  const 대사 = /“[^”]*”|‘[^’]*’|「[^」]*」|『[^』]*』|«[^»]*»/g;
+  const 한줄대사 = /"[^"\r\n]*"|(?<![A-Za-z0-9])'[^'\r\n]*'(?![A-Za-z0-9])/g;
+  for (const { 제목, 줄들 } of 절나누기(text)) {
+    if (/^지킬\s+교훈(?![가-힣])/.test(제목)) continue;
+    const 칸표 = /칸표/.test(제목);
+    const 본문 = [제목, ...줄들].map(맨글);
+    for (const [말] of 본문.join('\n').matchAll(대사)) if (인물.test(말)) return true;
+    for (const 글 of 본문) {
+      if (!인물.test(글)) continue;
+      if (칸표 && 글.includes('|')) return true;
+      for (const [말] of 글.matchAll(한줄대사)) if (인물.test(말)) return true;
+      for (const m of 글.matchAll(명단)) {
+        if (!퇴역안내인가(글.slice(0, m.index), 글.slice(m.index + m[0].length))) return true;
+      }
+    }
+  }
+  return false;
+}
+
 /** 기획.md 글과 준비.json으로 걸림을 센다(파일을 읽지 않는다 — 시험이 쓴다) */
 function 판정(text, prep = {}, { 날짜 = '' } = {}) {
   const out = [];
   const add = (level, code, where, message) => {
-    const why = level === FIX ? 까닭of(prep, code) : '';
+    const 예외가능 = level === FIX && code !== 'lab-story-mascot-human-role';
+    const why = 예외가능 ? 까닭of(prep, code) : '';
     out.push(why ? { level: LOOK, code, where, message: `${message} · 「이야기판단」: ${why}` }
-      : { level, code, where, message: level === FIX ? `${message} — 일부러 다르게 짰으면 준비.json 「이야기판단」 {"${code}": "까닭(5자 이상)"}` : message });
+      : { level, code, where, message: 예외가능 ? `${message} — 일부러 다르게 짰으면 준비.json 「이야기판단」 {"${code}": "까닭(5자 이상)"}` : message });
   };
   const { 위, 칸표, 원본글 } = 기획읽기(text);
   const 칸 = 칸표 ? 칸표.칸 : [];
+  const 개편 = Boolean(날짜 && 날짜 >= REFORM_FROM);
+  if (개편) {
+    if (나열형인가(text, 위, 칸)) add(FIX, 'lab-story-listicle-format', '기획.md', '세 마디 이상 나열하거나 1/3, 2/3처럼 단계별로 표현을 소개할 수 없다. 한 가지 문화 충격이나 말실수를 과장된 몸 개그로 보여 준다.');
+    if (퇴역출연인가(text)) add(FIX, 'lab-story-mascot-human-role', '기획.md', '퇴역 마스코트(마린·까몽) 출연 금지 — 마스코트는 오리지널 5종(몽글·솔리오·노야·유주·비토)만 쓰고, 현실 한국인 배역은 펠트 한국인 캐릭터를 쓴다(12-15 개편)');
+  }
   if (!칸.length) add(FIX, 'lab-story-plan', '기획.md 칸표', `「## 칸표」 표가 없거나 비었다 — 칸마다 초 · 길이 · 크기 · 샷 · 새로 일어나는 일 · 말 · 글을 적는다(${근거})`);
   // 칸 수
   if (칸.length && (칸.length < BEATS.최소 || 칸.length > BEATS.최대)) {
@@ -422,20 +554,24 @@ function 판정(text, prep = {}, { 날짜 = '' } = {}) {
     }
   }
   // 칸 길이를 못 읽음(12-03 교차 검수 GA6 · CA2) — 조용히 늘어짐 · 훅을 넘기지 않는다
-  // 12-04 r2 GA6 · CA2: 모든 칸이나 1번 칸만이 아니라 길이를 못 읽은 칸이 하나라도 있으면 — 「길이」 열 없이 「초」 열에 시작 초만 적은 표의
-  // 마지막 칸(다음 칸이 없어 차를 못 구함) 하나만 뺀다
+  // 12-14까지만 다음 시작 초가 없는 끝 칸을 뺀다. 개편 뒤에는 끝 칸 상한과 전체 길이를 모두 확인해야 한다.
   if (칸.length) {
     // 12-04 r3 GPT P1 #9: 범위 구분자가 든 칸(뒤집힌 「22~20초」)은 시작 초만 적은 칸이 아니다 — 예외로 두지 않는다
     const 시작만끝 = (k, i) => i === 칸.length - 1 && 칸표.열.길이 < 0 && 칸표.열.초 >= 0 && 초범위(k.초글) === null && 시작초(k.초글) !== null && !/[~–—〜-]/.test(k.초글);
-    const 못읽음 = 칸.filter((k, i) => k.길이 === null && !시작만끝(k, i));
+    const 못읽음 = 칸.filter((k, i) => k.길이 === null && (개편 || !시작만끝(k, i)));
     if (못읽음.length) {
       const 어디 = 칸.every((k) => k.길이 === null) ? '모든 칸' : `${못읽음.map((k) => `${k.번호}번`).join(' · ')} 칸`;
-      add(FIX, 'lab-story-timing-missing', '기획.md 칸표', `칸 길이를 읽지 못했다(${어디}) — 「길이」 열(초)이나 「초」 열에 0.00–2.70 · 0:03–0:09 같은 범위 또는 칸마다 시작 초를 적는다(늘어짐 · 훅을 셀 수 있게)`);
+      const 방법 = 개편 ? '마지막 칸까지 길이나 시작과 끝을 적는다' : '길이나 시간 범위 또는 칸마다 시작 초를 적는다';
+      add(FIX, 'lab-story-timing-missing', '기획.md 칸표', `칸 길이를 읽지 못했다(${어디}). ${방법}. 시간 범위는 「초」 열에 0.00–2.70처럼 쓴다.`);
     }
   }
   // 늘어짐(1번 칸은 훅 문턱이 본다)
-  const 느림 = 칸.map((k, i) => ({ k, i })).slice(1).filter(({ k, i }) => k.길이 !== null && k.길이 > SLOW_CUT + 1e-9 && !느린칸인가(k, i, 칸.length)).map(({ k }) => k);
-  if (느림.length) add(FIX, 'lab-story-slow-cut', '기획.md 칸표', `이야기 칸이 ${SLOW_CUT}초를 넘는다: ${느림.map((k) => `${k.번호}번 ${k.길이}초`).join(' · ')} — 칸을 둘로 나누거나 줄인다(천천히 둬야 하는 칸이면 「말 · 글」이나 「새로 일어나는 일」에 표식을 적는다: ${느린칸이름})`);
+  const 상한 = 개편 ? REFORM_LEARN_SLOW_CUT : SLOW_CUT;
+  const 느림 = 칸.filter((k, i) => i > 0 && k.길이 > 상한 + 1e-9 && (개편 || !느린칸인가(k, i, 칸.length)));
+  if (느림.length) {
+    const 안내 = 개편 ? '배우는 말과 끝 칸도 같은 기준이다(12-15 개편)' : `천천히 둬야 하는 칸이면 「말 · 글」이나 「새로 일어나는 일」에 표식을 적는다: ${느린칸이름}`;
+    add(FIX, 'lab-story-slow-cut', '기획.md 칸표', `이야기 칸이 ${상한}초를 넘는다: ${느림.map((k) => `${k.번호}번 ${k.길이}초`).join(' · ')} — 칸을 둘로 나누거나 줄인다(${안내})`);
+  }
   // 훅
   const 첫칸 = 칸[0];
   if (첫칸 && 첫칸.길이 !== null && 첫칸.길이 > SLOW_HOOK + 1e-9) add(FIX, 'lab-story-slow-hook', '기획.md 칸표 1번', `1번 칸이 ${첫칸.길이}초다 — ${SLOW_HOOK}초 안에 다음 칸으로 넘긴다(초반 3초 이탈)`);
@@ -496,10 +632,12 @@ function 판정(text, prep = {}, { 날짜 = '' } = {}) {
   const 소리수 = Math.max(칸소리, 줄소리);
   if (소리수 === 0) add(FIX, 'lab-story-event-sfx', '기획.md 사건 소리', '사건 효과음이 한 곳도 없다 — 사건마다 소리(찰칵 · 쿵 · 톡 · 딩동 …)를 칸표 「말 · 글」이나 위 「사건 소리」 칸에 두 곳 넘게 적는다');
   else if (소리수 < SFX_OK) add(LOOK, 'lab-story-event-sfx', '기획.md 사건 소리', `사건 효과음이 ${소리수}곳뿐이다 — 쌓임 · 반전 · 끝 새 사건 자리마다 소리를 하나씩 더하면 사건이 귀로도 읽힌다(두 곳 넘게)`);
-  // 목표 길이 안내(12-07 유호님 승인 — 18~24초 복귀, 권장 상한 26초, 막지 않고 확인할 것만)
+  // 12-07부터 길이 안내, 12-15부터는 상한을 넘으면 차단한다.
   if (칸.length && 날짜 && 날짜 >= RUNTIME_WARN_FROM) {
     const 총길이 = 총길이셈(칸);
-    if (총길이 !== null && 총길이 > MAX_TARGET_SEC + 1e-9) {
+    if (개편 && 총길이 > REFORM_MAX_SEC + 1e-9) {
+      add(FIX, 'lab-story-long-runtime', '기획.md 칸표', `전체 길이가 약 ${총길이}초다 — LAB 이야기 원본 목표는 18~23초다. ${REFORM_MAX_SEC}초 안으로 줄인다(12-15 개편)`);
+    } else if (총길이 !== null && 총길이 > MAX_TARGET_SEC + 1e-9) {
       add(LOOK, 'lab-story-long-runtime', '기획.md 칸표', `전체 길이가 약 ${총길이}초다 — LAB 이야기 원본 목표는 18~24초(권장 상한 ${MAX_TARGET_SEC}초)다. 30초 넘기면 완주율이 크게 떨어지니 배우는 말 반복이나 군더더기 컷을 줄인다(12-07 유호님 확정)`);
     }
   }
@@ -663,4 +801,4 @@ function main(argv) {
 
 if (require.main === module) process.exitCode = main(process.argv.slice(2));
 
-module.exports = { storyFindings, 판정, 실사판정, 별칸형식, 편형식판정, 칸형식들, 실사칸형식들, 실사칸인가, 같은칸형식인가, 기획읽기, 칸들, 크기들, 대상, main, STORY_FROM, RUNTIME_WARN_FROM, MAX_TARGET_SEC, BEATS, SLOW_CUT, SLOW_HOOK, ESCALATION_MARKS, SFX_OK };
+module.exports = { storyFindings, 판정, 실사판정, 별칸형식, 편형식판정, 칸형식들, 실사칸형식들, 실사칸인가, 같은칸형식인가, 기획읽기, 칸들, 크기들, 대상, main, STORY_FROM, RUNTIME_WARN_FROM, MAX_TARGET_SEC, REFORM_FROM, REFORM_MAX_SEC, REFORM_LEARN_SLOW_CUT, BEATS, SLOW_CUT, SLOW_HOOK, ESCALATION_MARKS, SFX_OK };

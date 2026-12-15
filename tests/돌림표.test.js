@@ -1649,3 +1649,20 @@ test('GD12 — dailyTimesFrom 「미정」으로 닫힌 앞 칸은 요일 목록
   assert.deepEqual([...closedStory[0].closed].sort(), ['13:00 손글씨이름', '13:00 이야기', '13:00 참여그래픽'].sort());
   assert.ok(!closedStory[0].closed.some((x) => x.startsWith('21:00')), '맨 끝 칸은 닫히지 않는다');
 });
+
+test('몽골 4계정은 12-16부터 낮과 밤에 편성하고 수요일 손글씨이름을 뺀 주 13칸을 돌린다', () => {
+  const { rotationAccounts } = require('../tools/돌림표.js');
+  const { accounts } = require('../docs/마케팅/sns-계정.json');
+  const { rotation } = rotationAccounts(accounts);
+  for (const key of ['lab-instagram', 'lab-facebook', 'lab-tiktok', 'lab-youtube']) {
+    const 칸 = (day) => T.slotsOn(rotation[key], day).map((s) => s.time);
+    assert.deepEqual(칸('2026-12-15'), ['08:00', '13:00', '20:00'], key);
+    assert.deepEqual(칸('2026-12-16'), ['12:00', '20:00'], key);
+    assert.deepEqual(칸('2026-12-17'), ['12:00', '20:00'], key);
+    assert.deepEqual(칸('2026-12-19'), ['12:00', '20:00'], key);
+    const { cells } = 돌림.plan({ accounts: { [key]: rotation[key] }, originals: [], from: '2026-12-16', days: 7 });
+    assert.equal(cells.length, 13, key);
+    assert.ok(cells.every((c) => c.format === '이야기'), key);
+    assert.deepEqual(cells.filter((c) => c.day === '2026-12-16').map((c) => c.slot), ['20:00'], key);
+  }
+});

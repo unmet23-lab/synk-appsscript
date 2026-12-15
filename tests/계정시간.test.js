@@ -262,55 +262,51 @@ test('요일별 칸 형식 — 원장 꼴 검사(요일 열쇠 · 칸 수 · 형
   assert.match(걸림({ dailyFormatsFrom: { 퀴즈: '2026-12-15' } }).join('\n'), /dailyFormatsFrom 열쇠 「퀴즈」/);
 });
 
-test('실제 원장 — 꼴 검사 0건, 몽골 · 베트남 · 미국 계정의 12-15 앞뒤 요일 칸이 지시대로다', () => {
+test('실제 원장에 오류가 없고 12-16부터 몽골은 주 14칸, 해외 5개국은 주 7칸이다', () => {
   const 원장 = require('../docs/마케팅/sns-계정.json');
   assert.deepEqual(T.checkLedger(원장.accounts), [], 'GC7: 원장 전체가 아니라 계정들(accounts)을 본다');
   // GC7: 실제 원장 계정에 오타 · 빈 배열을 넣으면 정말 잡힌다
   const 망침 = (k, patch) => T.checkLedger({ ...원장.accounts, [k]: { ...원장.accounts[k], ...patch } }).join('\n');
-  assert.match(망침('lab-instagram', { dailyWeekdayFormats: { ...원장.accounts['lab-instagram'].dailyWeekdayFormats, tue: ['손글씨이름', 'PULSE실사', '댓글참여편'] } }), /lab-instagram: dailyWeekdayFormats\.tue 「댓글참여편」/);
+  assert.match(망침('lab-instagram', { dailyWeekdayFormats: { ...원장.accounts['lab-instagram'].dailyWeekdayFormats, tue: [null, '댓글참여편'] } }), /lab-instagram: dailyWeekdayFormats\.tue 「댓글참여편」/);
   assert.match(망침('lab-instagram', { dailyTimes: [] }), /lab-instagram: dailyTimes/);
-  const 계정 = (k) => 원장.accounts[k] || 원장.accounts.find?.((a) => a.key === k);
-  const ig = 계정('lab-instagram');
-  assert.deepEqual(T.allSlots(ig, '2026-12-15').map((s) => s.format), ['참여그래픽', '참여그래픽', '이야기']); // 12-12 확정: 12-13~17 13:00은 참여그래픽
-  assert.deepEqual(T.allSlots(ig, '2026-12-16').map((s) => s.format), ['손글씨이름', '참여그래픽', '이야기']);
-  // D5 · GD5 · 12-10 지시: 손글씨이름은 수요일 08:00(한국 09:00) 주 1회, 12-11~14 08:00은 참여그래픽 — 몽골(울란바토르 08:00 · 13:00 · 20:00)
+  const 계정 = (k) => 원장.accounts[k];
+  const 주 = ['2026-12-16', '2026-12-17', '2026-12-18', '2026-12-19', '2026-12-20', '2026-12-21', '2026-12-22'];
   const 칸 = (k, d) => T.allSlots(계정(k), d).map((s) => `${s.time} ${s.format}`);
   const 열림 = (k, d) => T.slotsOn(계정(k), d).map((s) => s.time);
   for (const k of ['lab-instagram', 'lab-youtube', 'lab-tiktok', 'lab-facebook']) {
     assert.deepEqual(칸(k, '2026-12-10'), ['08:00 손글씨이름', '13:00 PULSE실사', '20:00 이야기'], `${k} 12-10(목) 이미 올린 옛 시간표`);
     assert.deepEqual(칸(k, '2026-12-11'), ['08:00 참여그래픽', '13:00 PULSE실사', '20:00 이야기'], `${k} 12-11(금) 참여그래픽 전환`);
-    // 12-12 확정: 12-11 생일한국이름 78,656뷰 실측으로 보류했던 12-13~17 13:00 다섯 칸을 새 참여그래픽으로 채운다(12-16은 원래 참여그래픽)
-    assert.deepEqual(칸(k, '2026-12-14'), ['08:00 참여그래픽', '13:00 참여그래픽', '20:00 이야기'], `${k} 12-14(월) 12-15 앞 시간표`);
-    assert.deepEqual(칸(k, '2026-12-15'), ['08:00 참여그래픽', '13:00 참여그래픽', '20:00 이야기'], `${k} 12-15(화)`);
-    assert.deepEqual(칸(k, '2026-12-16'), ['08:00 손글씨이름', '13:00 참여그래픽', '20:00 이야기'], `${k} 12-16(수) 손글씨이름 주 1회`);
-    assert.deepEqual(칸(k, '2026-12-17'), ['08:00 참여그래픽', '13:00 참여그래픽', '20:00 댓글참여'], `${k} 12-17(목)`);
-    assert.deepEqual(칸(k, '2026-12-18'), ['08:00 댓글참여', '13:00 참여그래픽', '20:00 이야기'], `${k} 12-18(금)`);
-    assert.deepEqual(칸(k, '2026-12-19'), ['08:00 참여그래픽', '13:00 참여그래픽', '20:00 댓글참여'], `${k} 12-19(토) 13:00은 PULSE실사 편이 없어 참여그래픽으로(12-14 · 이날만)`);
-    assert.deepEqual(칸(k, '2026-12-20'), ['08:00 댓글참여', '13:00 참여그래픽', '20:00 이야기'], `${k} 12-20(일)`);
-    assert.deepEqual(칸(k, '2026-12-21'), ['08:00 참여그래픽', '13:00 댓글참여', '20:00 이야기'], `${k} 12-21(월)`);
-    // 손글씨이름은 한 주(12-15~21)에 수요일 하나뿐
-    const 주 = ['2026-12-15', '2026-12-16', '2026-12-17', '2026-12-18', '2026-12-19', '2026-12-20', '2026-12-21'];
-    assert.deepEqual(주.filter((d) => 칸(k, d).some((c) => c.endsWith('손글씨이름'))), ['2026-12-16'], `${k} 손글씨이름 주 1회`);
-    for (const d of ['2026-12-10', '2026-12-11', '2026-12-14', '2026-12-15', '2026-12-16', '2026-12-19']) assert.deepEqual(열림(k, d), ['08:00', '13:00', '20:00'], `${k} ${d} 세 칸 열림`);
+    for (const d of ['2026-12-13', '2026-12-14', '2026-12-15']) {
+      assert.deepEqual(칸(k, d), ['08:00 참여그래픽', '13:00 참여그래픽', '20:00 이야기'], `${k} ${d}`);
+      assert.deepEqual(열림(k, d), ['08:00', '13:00', '20:00']);
+    }
+    const 이력 = 계정(k).dailyHistory.at(-1);
+    assert.equal(이력.before, '2026-12-16');
+    for (const wd of T.WEEKDAYS) {
+      assert.deepEqual(이력.dailyWeekdayFormats[wd], [
+        wd === 'wed' ? '손글씨이름' : '참여그래픽', '참여그래픽', ['thu', 'sat'].includes(wd) ? '댓글참여' : '이야기',
+      ], k + ' ' + wd);
+    }
+    for (const d of 주) {
+      assert.deepEqual(칸(k, d), [d === 주[0] ? '12:00 손글씨이름' : '12:00 이야기', '20:00 이야기'], k + ' ' + d);
+      assert.deepEqual(열림(k, d), ['12:00', '20:00']);
+    }
+    assert.equal(주.flatMap((d) => 열림(k, d)).length, 14);
+    assert.deepEqual(T.everySlots(계정(k)).map((s) => s.time), ['08:00', '12:00', '13:00', '20:00']);
   }
-  // 베트남(호찌민 13:00 · 21:00 — 21:00 노래 칸은 미정이라 13:00만 열림)
-  for (const k of ['lab-vn-youtube', 'lab-vn-instagram']) {
-    assert.deepEqual(칸(k, '2026-12-14'), ['13:00 이야기', '21:00 노래'], `${k} 12-14(월) 옛 시간표 — 손글씨이름 아님`);
-    assert.deepEqual(칸(k, '2026-12-15'), ['13:00 이야기', '21:00 노래'], `${k} 12-15(화)`);
-    assert.deepEqual(칸(k, '2026-12-16'), ['13:00 손글씨이름', '21:00 노래'], `${k} 12-16(수)`);
-    assert.deepEqual(칸(k, '2026-12-18'), ['13:00 참여그래픽', '21:00 노래'], `${k} 12-18(금)`);
-    assert.deepEqual(칸(k, '2026-12-20'), ['13:00 참여그래픽', '21:00 노래'], `${k} 12-20(일)`);
-    assert.deepEqual(칸(k, '2026-12-21'), ['13:00 참여그래픽', '21:00 노래'], `${k} 12-21(월)`);
-    for (const d of ['2026-12-14', '2026-12-15', '2026-12-16', '2026-12-20']) assert.deepEqual(열림(k, d), ['13:00'], `${k} ${d}`);
+  for (const k of ['lab-vn-youtube', 'lab-vn-instagram', 'lab-jp-youtube', 'lab-jp-instagram', 'lab-uz-youtube', 'lab-uz-instagram', 'lab-br-youtube', 'lab-us-youtube']) {
+    const 미국 = k === 'lab-us-youtube';
+    const 이력 = 계정(k).dailyHistory.at(-1);
+    assert.equal(이력.before, '2026-12-16');
+    assert.equal(이력.dailyWeekdayFormats.fri[미국 ? 1 : 0], '참여그래픽');
+    assert.equal(이력.dailyFormatsFrom.참여그래픽, '2026-12-15');
+    if (미국) assert.equal(이력.dailyTimesFrom, '미정');
+    for (const d of ['2026-12-14', '2026-12-15', ...주]) {
+      const 수요일 = d === 주[0];
+      assert.deepEqual(칸(k, d), [수요일 && !미국 ? '13:00 손글씨이름' : '13:00 이야기', 수요일 && 미국 ? '21:00 손글씨이름' : '21:00 노래'], k + ' ' + d);
+      assert.deepEqual(열림(k, d), [미국 ? '21:00' : '13:00'], k + ' ' + d);
+    }
   }
-  // 미국(뉴욕 — 13:00 칸은 dailyTimesFrom 미정이라 21:00만 열리고, 요일 형식은 21:00 칸에 든다)
-  assert.deepEqual(칸('lab-us-youtube', '2026-12-14'), ['13:00 이야기', '21:00 노래'], 'us 12-14(월) 옛 시간표');
-  assert.deepEqual(칸('lab-us-youtube', '2026-12-15'), ['13:00 이야기', '21:00 노래'], 'us 12-15(화)');
-  assert.deepEqual(칸('lab-us-youtube', '2026-12-16'), ['13:00 이야기', '21:00 손글씨이름'], 'us 12-16(수)');
-  assert.deepEqual(칸('lab-us-youtube', '2026-12-18'), ['13:00 이야기', '21:00 참여그래픽'], 'us 12-18(금)');
-  assert.deepEqual(칸('lab-us-youtube', '2026-12-20'), ['13:00 이야기', '21:00 참여그래픽'], 'us 12-20(일)');
-  assert.deepEqual(칸('lab-us-youtube', '2026-12-21'), ['13:00 이야기', '21:00 참여그래픽'], 'us 12-21(월)');
-  for (const d of ['2026-12-14', '2026-12-15', '2026-12-16', '2026-12-20']) assert.deepEqual(열림('lab-us-youtube', d), ['21:00'], `us ${d}`);
 });
 
 test('GC3 — dailyWeekdayFormats 형식 이름은 아는 칸 형식 또는 그 계정 dailyFormats여야 한다(오타 「댓글참여편」 차단)', () => {
@@ -416,4 +412,42 @@ test('2026-12-10 r2 — GE2 dailyTimesFrom + dailyHistory만 있는 계정 · GE
 
 test('2026-12-09 r3 GA3 — dailyTimesFrom 단독 예외는 비지 않은 dailyHistory일 때만', () => {
   assert.match(T.checkAccount('k', { brand: 'LAB', dailyTimesFrom: '2026-12-01', dailyHistory: [] }).join(), /dailyTimes undefined/);
+});
+
+test('요일별 null은 휴무이고 형식이 없는 기존 계정과 구분한다', () => {
+  const a = { brand: 'LAB', dailyTimes: ['08:00', '20:00'], dailyFormats: ['손글씨이름', '이야기'],
+    dailyWeekdayFormats: { mon: [null, '이야기'], wed: ['손글씨이름', '이야기'], fri: ['참여그래픽', null] } };
+  assert.deepEqual(T.checkAccount('lab', a), []);
+  const 월 = '2026-12-21';
+  const 밤 = { time: '20:00', format: '이야기' };
+  assert.deepEqual(T.allSlots(a, 월), [밤]);
+  assert.deepEqual(T.slotsOn(a, 월), [밤]);
+  assert.deepEqual(T.slotsOn(a, '2026-12-23'), [{ time: '08:00', format: '손글씨이름' }, 밤]);
+  const 금 = '2026-12-25';
+  const [아침] = T.slotsOn(a, 금);
+  assert.deepEqual(아침, { time: '08:00', format: '참여그래픽' });
+  assert.equal(T.slotKey('lab', a, 아침, 금), 'lab 8시');
+  assert.equal(T.slotKey('lab', a, 밤, 월), 'lab');
+  const 아침만 = { ...a, dailyWeekdayFormats: Object.fromEntries(T.WEEKDAYS.map((wd) => [wd, ['참여그래픽', null]])) };
+  assert.equal(T.slotKey('lab', 아침만, 아침, 금), 'lab');
+  const 시각 = 월 + 'T08:00:00+09:00';
+  assert.deepEqual(T.slotFor(시각, a), 밤);
+  for (const 옵션 of [{}, { 열린칸만: true, 돌아서: true }]) assert.deepEqual(T.slotAt(시각, a, 옵션).slot, 밤);
+  assert.deepEqual(T.slotsOn({ ...a, dailyTimesFrom: '미정' }, '2026-12-25'), []);
+  assert.deepEqual(T.slotsOn({ dailyTimes: ['08:00'] }, 월), [{ time: '08:00', format: null }]);
+  for (const mon of [[null, null], [null, ''], [null, '모르는형식'], [null, ' 이야기'], [null, 1]]) {
+    assert.match(T.checkAccount('lab', { ...a, dailyWeekdayFormats: { mon } }).join('\n'), /dailyWeekdayFormats.mon/);
+  }
+  assert.ok(T.checkAccount('lab', { ...a, dailyFormats: [null, '이야기'] }).length);
+  const 이력 = { dailyTimes: ['20:00'], dailyFormats: ['이야기'], dailyHistory: [{ ...a, before: '2026-12-22' }] };
+  assert.deepEqual(T.everySlots(이력), [{ time: '08:00', format: '손글씨이름' }, 밤]);
+  const 중간 = {
+    dailyTimes: ['08:00', '08:30', '13:00', '20:00'], dailyFormats: ['이야기', '이야기', '노래', '퀴즈'],
+    dailyWeekdayFormats: { mon: ['이야기', null, '노래', '퀴즈'], tue: [null, '손글씨이름', '노래', '퀴즈'] },
+  };
+  const [첫칸, 둘째칸] = T.allSlots(중간, 월);
+  assert.equal(T.slotKey('lab', 중간, 첫칸, 월), 'lab 08:00');
+  assert.equal(T.slotKey('lab', 중간, 둘째칸, 월), 'lab 노래');
+  const 매일쉼 = Object.fromEntries(T.WEEKDAYS.map((wd) => [wd, [null, '이야기']]));
+  assert.deepEqual(T.everySlots({ ...a, dailyWeekdayFormats: 매일쉼 }), [밤]);
 });
