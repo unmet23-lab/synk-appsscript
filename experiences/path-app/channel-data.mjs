@@ -72,10 +72,11 @@ export const POSTS = Object.freeze([
         'TOPIK round 110 is held in Korea on Sunday, Jan 10, 2027. Registration closed at 16:00 on Dec 14, 2026, and there is no extra registration. Results come out at 15:00 on Feb 4, 2027.'),
       L('접수한 사람이 영문 성명이나 생년월일, 사진을 고치려면 12월 15일 14시부터 12월 23일 23시 59분 사이에 TOPIK 누리집의 접수현황에서 정정을 신청하세요. 고칠 수 있는 범위는 매우 좁고, 이 기간이 지나면 아무것도 고칠 수 없어요. 수험표는 12월 28일 10시부터 시험이 시작되기 전까지 출력할 수 있어요.',
         'If you registered and need to fix your English name, birth date or photo, request it on the TOPIK site between 14:00 on Dec 15 and 23:59 on Dec 23. Only limited changes are allowed, and none after that. You can print your test ticket from 10:00 on Dec 28 until the test starts.'),
-      L('환불을 신청하면 12월 21일까지는 응시료의 50%, 12월 22일부터 2027년 1월 9일 13시까지는 40%를 돌려받아요. 12월 14일 18시부터 15일 9시까지는 환불을 신청할 수 없어요. 매일 9~10시는 누리집 점검 시간이고, 밤 11시~아침 7시는 은행 점검으로 신청에 오류가 날 수 있어요.',
-        'Refunds are 50% of the fee through Dec 21, then 40% from Dec 22 until 13:00 on Jan 9, 2027. You cannot request one from 18:00 on Dec 14 to 9:00 on Dec 15. The site is down 9:00–10:00 daily, and bank maintenance (23:00–7:00) can cause errors.')
+      L('환불을 신청하면 12월 21일까지는 응시료의 50%, 12월 22일부터 2027년 1월 9일 13시까지는 40%를 돌려받아요. 매일 9~10시는 누리집 점검 시간이고, 밤 11시~아침 7시는 은행 점검으로 신청에 오류가 날 수 있어요.',
+        'Refunds are 50% of the fee through Dec 21, then 40% from Dec 22 until 13:00 on Jan 9, 2027. The site is down 9:00–10:00 daily, and bank maintenance (23:00–7:00) can cause errors.')
     ],
     // 2026-12-14 17 자료 회차: 접수가 끝나 같은 공지 본문의 정정 · 수험표 · 환불 · 성적 발표 날짜로 바꿨다.
+    // 2026-12-15 17 자료 회차: 지나간 환불 신청 불가 시간(12-14 18시~12-15 9시) 문장을 뺐다.
     note: L('시험 날 가져갈 신분증의 영문 성명이 수험표의 영문 성명과 일부라도 다르면 시험을 볼 수 없고, 모바일 신분증은 인정되지 않아요. 이 글은 한국에서 보는 시험 안내이고, 시각은 모두 한국 시간이에요. 몽골에서 보는 시험은 topik.mn에서 따로 접수해요.',
       'If the English name on your ID differs at all from the one on your test ticket, you cannot take the test, and mobile IDs are not accepted. This post covers the test held in Korea; all times are Korean time (KST). Tests taken in Mongolia are registered separately at topik.mn.'),
     source: { title: L('TOPIK 누리집 「제110회 한국어능력시험(TOPIK) 접수 안내[대한민국]」(2026-12-01)', 'TOPIK site: Round 110 TOPIK registration notice for Korea (2026-12-01)'), url: 'https://www.topik.go.kr/TWINFO/TWINFO0011.do?bbsId=BBSMSTR00076&nttId=140265' },
