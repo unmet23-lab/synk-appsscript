@@ -53,11 +53,20 @@ const PH = {
   // 서류 화면은 내 길과 같은 책상을 가까이 당겨 보고(같은 장면이 이어진다), 비자 묶음은 비자 신청 센터 대기석
   docsClose: { src: 'docs', alt: '투명 파일에 넣는 성적증명서와 여권을 가까이 본 책상', pos: '20% 50%', zoom: true },
   visa: { alt: '비자 신청 센터 대기석에서 여권을 올린 서류 파일을 무릎에 두고 차례를 기다리는 학생의 뒷모습', pos: '15% 60%' },
+  // 대학 사진은 그 대학의 실제 캠퍼스다. 위키미디어 공용의 자유 이용 사진을 바탕으로 나노바나나 3(제미나이 웹, 카본)에서
+  // 같은 학생이 걸어가는 봄 아침으로 다시 뽑았다(12-15 유호님 「이런 학교 사진들은 실제 학교 사진을 쓰는게 더 좋지않을까」, 출처는 README)
+  'uni-wku': { file: '그림/대학/wku.webp', alt: '봄 아침, 원광대학교 캠퍼스로 걸어가는 학생의 뒷모습', pos: '18% 55%' },
+  'uni-jbnu': { file: '그림/대학/jbnu.webp', alt: '봄 아침, 전북대학교 한옥 정문으로 걸어가는 학생의 뒷모습', pos: '18% 55%' },
+  'uni-jj': { file: '그림/대학/jj.webp', alt: '봄 아침, 전주대학교 본관으로 걸어가는 학생의 뒷모습', pos: '18% 55%' },
 };
+// 과정 id의 앞 낱말(wku, jbnu, jj)이 대학이다. 사진이 없는 대학이면 연작의 캠퍼스 사진
+const uniPh = (id) => { const k = `uni-${String(id || '').split('-')[0]}`; return PH[k] ? k : 'campus'; };
+// 내 길 첫 걸음(대학 고르기)은 내가 고른 과정의 대학 사진이다
 const STEP_PH = ['campus', 'docs', 'interview', 'airport', 'cafe'];
+const stepPh = (i) => (i === 0 ? uniPh(S.prog) : STEP_PH[i]);
 const DOC_PH = { apply: 'docsClose', admitted: 'docsClose', visa: 'visa' };
 function stageInit() {
-  $('#stage').insertAdjacentHTML('afterbegin', Object.entries(PH).map(([k, v]) => `<img src="그림/내길/${v.src || k}.webp" alt="${esc(v.alt)}" data-ph="${k}"${v.zoom ? ' class="zoom"' : ''} style="object-position:${v.pos}" decoding="async">`).join(''));
+  $('#stage').insertAdjacentHTML('afterbegin', Object.entries(PH).map(([k, v]) => `<img src="${v.file || `그림/내길/${v.src || k}.webp`}" alt="${esc(v.alt)}" data-ph="${k}"${v.zoom ? ' class="zoom"' : ''} style="object-position:${v.pos}" decoding="async">`).join(''));
 }
 function showPhoto(k) {
   let im = $(`#stage img[data-ph="${CSS.escape(k)}"]`);
@@ -205,12 +214,12 @@ const srcBtn = (s, cls = 'line', label = '모집요강 원문') => (s?.url ? `<a
 
 const T = { m: null, pinned: 0, peeked: 0 };
 const today = {
-  ph: () => STEP_PH[T.peeked],
+  ph: () => stepPh(T.peeked),
   render() {
     const m = (T.m = todayModel());
     T.pinned = T.peeked = m.nowI;
     return {
-      ph: STEP_PH[m.nowI],
+      ph: stepPh(m.nowI),
       cap: todayCap(m, m.nowI),
       segs: `<div class="segs" aria-hidden="true">${m.stops.map((s, i) => `<i class="${s.state}${i === m.nowI ? ' peek' : ''}" data-seg="${i}" style="--p:${s.p || '0%'}"></i>`).join('')}</div>`,
       strip: `<div class="chap" role="list" aria-label="한국 유학 다섯 걸음">${m.stops.map((s, i) => `<div class="stop ${s.state}${i === m.nowI ? ' peek' : ''}" role="listitem" tabindex="0" data-stop="${i}" style="--p:${s.p || '0%'}"><span class="no num">0${i + 1}</span><span class="nm">${esc(s.label)}</span></div>`).join('')}</div>`,
@@ -223,7 +232,7 @@ const today = {
   peek(i) {
     const m = T.m; if (!m || i == null) return;
     T.peeked = i;
-    showPhoto(STEP_PH[i]);
+    showPhoto(stepPh(i));
     $$('[data-stop]').forEach((el) => el.classList.toggle('peek', +el.dataset.stop === i));
     $$('[data-seg]').forEach((el) => el.classList.toggle('peek', +el.dataset.seg === i));
     $('#cap').innerHTML = todayCap(m, i);
@@ -341,14 +350,19 @@ function compareHtml(ps) {
     }).join('')}`).join('')}</tbody></table></div>
     <p class="note">첫해 합계는 대학이 안내한 금액만 더했어요. 금액 두 줄에서 가장 적은 값은 굵게 보여요. 입학과 비자 결과는 대학과 공식 창구가 정해요.</p>`;
 }
-// 비교할 때 사진 글은 표 제목을 되풀이하지 않고 표에서 읽히는 한 가지(돈이 가장 적게 드는 곳)를 짚는다
-function cmpCap(ps) {
+// 비교할 때 사진 글은 표 제목을 되풀이하지 않고 표에서 읽히는 한 가지(돈이 가장 적게 드는 곳)를 짚는다. 사진도 그 대학이다
+function cmpLow(ps) {
   const vals = (f) => { const v = ps.map((p) => won(f(p))); return v.every((x) => x > 0) ? v : null; };
   const t = vals((p) => p.costTotal), f = t ? null : vals((p) => p.fee);
-  const v = t || f, k = t ? '첫해 합계' : '한 학기 등록금';
-  if (!v) return `<div class="k"><span>대학과 과정</span></div><h2>고른 과정 ${ps.length}개</h2><p>${esc(obj(andKo(ps.map((p) => `${p.uni} ${p.name}`))))} 한 표에 놓았어요.</p>`;
+  const v = t || f;
+  if (!v) return null;
   const order = v.map((x, i) => i).sort((a, b) => v[a] - v[b]);
-  const lo = ps[order[0]], nx = ps[order[1]], diff = v[order[1]] - v[order[0]];
+  return { t, k: t ? '첫해 합계' : '한 학기 등록금', lo: ps[order[0]], nx: ps[order[1]], diff: v[order[1]] - v[order[0]] };
+}
+function cmpCap(ps) {
+  const c = cmpLow(ps);
+  if (!c) return `<div class="k"><span>대학과 과정</span></div><h2>고른 과정 ${ps.length}개</h2><p>${esc(obj(andKo(ps.map((p) => `${p.uni} ${p.name}`))))} 한 표에 놓았어요.</p>`;
+  const { t, k, lo, nx, diff } = c;
   const than = `${ps.length > 2 ? '다음으로 적은 ' : ''}${nx.uni} ${nx.name}보다`;
   const say = diff > 0 ? `${esc(than)} ${t ? '첫해에' : '한 학기에'} <b>${esc(manKo(diff))}</b> 덜 들어요.` : esc(`${eun(k)} ${nx.uni} ${nx.name}${bat(nx.name) ? '과' : '와'} 같아요.`);
   return `<div class="k"><span>${esc(subj(k))} 가장 적은 곳</span></div><h2>${esc(lo.uni)}<span class="thin">${esc(lo.name)}</span></h2><p>${say}</p>`;
@@ -388,14 +402,14 @@ const programs = {
     P.peek = sel?.id || '';
     const picks = all.filter((p) => S.picks.includes(p.id));
     if (U.compare && picks.length >= 2) {
-      return { ph: 'campus', wide: true,
+      return { ph: uniPh((cmpLow(picks)?.lo || picks[0]).id), wide: true,
         cap: cmpCap(picks),
         strip: '', pane: compareHtml(picks), dock: progDock() };
     }
     U.compare = false;
     const c = S.cond;
     return {
-      ph: 'campus',
+      ph: uniPh(sel?.id),
       cap: sel ? progCap(sel) : '',
       strip: sel ? progStats(sel) : '',
       // 목록 위에는 제목과 내 한국어 한 문장만 둔다. 출처와 확인 날짜는 밑글로 내린다(각 줄의 자세히에 원문 링크가 있다)
@@ -409,6 +423,7 @@ const programs = {
   peek(id) {
     const p = D.programs(S).find((x) => x.id === id); if (!p || U.compare) return;
     P.peek = id;
+    showPhoto(uniPh(id));
     $('#cap').innerHTML = progCap(p);
     $('#strip').innerHTML = progStats(p);
   },
