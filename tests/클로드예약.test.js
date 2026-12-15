@@ -572,6 +572,48 @@ test('실행: 시간 한도를 넘기면 프로세스를 끄고 124', async () =
   } finally { f.cleanup(); }
 });
 
+test('실행: 제작 한도 뒤 두 커밋을 같은 회차에 올리며 실패한 사본은 다음 지시문으로 넘긴다',async () => {
+  const f=fixture({withGit:true}), id='synk-daily-lab';
+  try {
+    f.writeSkill(id);
+    fs.copyFileSync(path.join(__dirname,'../tools/git-storage-policy.json'),path.join(f.mainRepo,'tools/git-storage-policy.json'));
+    git(f.mainRepo,'add','tools/git-storage-policy.json'); git(f.mainRepo,'commit','-m','policy'); git(f.mainRepo,'push','origin','master');
+    fs.writeFileSync(path.join(f.codeRoot,'tools','오푸스워커.js'),FAKE_WORKER.replace("if (mode === 'pushed')", "if (mode === 'unpushed' && process.env.TEST_TIMEOUT) { fs.writeFileSync(path.join(wd,'c.txt'),'second'); g('commit','-am','second'); process.exit(124); }\nif (mode === 'pushed')"));
+    let tries=0, fail=false;
+    const spy=(cmd,args,o)=>{
+      if (args[1]==='이어올리기') {
+        tries++;
+        assert.ok(o.timeout<=1800000 && o.timeout>0);
+        assert.ok(o.cwd.startsWith(f.wtRoot));
+        if (fail) return {status:4,stdout:'',stderr:''};
+        return require('node:child_process').spawnSync(cmd,['-e',
+          "require(process.argv[1]).올리기({저장소:process.cwd(),이어올리기:true,실행:true,공용안따라감:true,운영안따라감:true}).then(r=>console.log(JSON.stringify(r)))",
+          path.join(__dirname,'../tools/바로올리기.js')],o);
+      }
+      return require('node:child_process').spawnSync(cmd,args,o);
+    };
+    const run=env=>f.run(id,{env,spawnSyncImpl:spy});
+    let r=await run({FAKE_MODE:'unpushed',TEST_TIMEOUT:'1'});
+    assert.equal(r.status,'timeout_pushed',JSON.stringify(r));
+    assert.equal(r.exitCode,0);
+    const state=C.readState(f.stateDir).tasks[id];
+    assert.equal(state.lastPushAfterWorker.commits,2);assert.equal(state.consecutiveFailures,0);assert.equal(state.lastExitCode,0);
+    assert.equal(git(f.mainRepo,'log','-1','--format=%s','origin/master'),'second');
+    assert.equal(r.preservedWorktree,null);assert.equal(tries,1);
+    fail=true;
+    r=await run({FAKE_MODE:'unpushed'});
+    assert.equal(r.status,'push_failed');assert.ok(fs.existsSync(r.preservedWorktree));
+    const saved=r.preservedWorktree;
+    await f.run(id,{dryRun:true,spawnSyncImpl:spy});assert.equal(tries,2);
+    const args=f.out('resume-prompt.json');
+    await run({FAKE_ARGS_OUT:args});
+    assert.equal(tries,3);
+    const {prompt}=JSON.parse(fs.readFileSync(args,'utf8'));
+    assert.ok(prompt.includes(saved));assert.match(prompt,/conflict/);
+    assert.match(prompt,/마감 45분 전/);assert.match(prompt,/작업실등록: true/);
+  } finally {f.cleanup();}
+});
+
 test('실행: 전용 워크트리 — 깨끗하고 push됐을 때만 지우고, 미커밋 · 미푸시 · 끝 실패면 남긴다', async () => {
   const f = fixture({ withGit: true });
   try {
@@ -687,15 +729,15 @@ test('실행: 워커 한도는 절대 마감(timeoutMin + 60분) 안에서 기�
   const dl = hardDeadlineOf(t, 0);
   assert.equal(dl, 150 * 60_000);
   assert.equal(workerBudgetMs(t, dl, 0), 90 * 60_000);
-  assert.equal(workerBudgetMs(t, dl, 45 * 60_000), 90 * 60_000, '슬롯을 45분 기다려도 150 - 45 - 14 = 91분 안에 90분이 다 든다');
-  assert.equal(workerBudgetMs(t, dl, 50 * 60_000), (150 - 50 - 14) * 60_000);
-  assert.equal(workerBudgetMs(t, dl, 135 * 60_000), 60_000, '정확히 1분 남으면 1분');
-  assert.equal(workerBudgetMs(t, dl, 135 * 60_000 + 1), 0, '1분 미만이면 0 — 바닥값 60초로 마감을 넘기지 않는다');
+  assert.equal(workerBudgetMs(t, dl, 45 * 60_000), 61 * 60_000, '올리기 30분과 정리 14분을 남긴다');
+  assert.equal(workerBudgetMs(t, dl, 50 * 60_000), (150 - 50 - 14 - 30) * 60_000);
+  assert.equal(workerBudgetMs(t, dl, 105 * 60_000), 60_000, '정확히 1분 남으면 1분');
+  assert.equal(workerBudgetMs(t, dl, 105 * 60_000 + 1), 0, '1분 미만이면 0 — 바닥값 60초로 마감을 넘기지 않는다');
   assert.equal(workerBudgetMs(t, dl, 200 * 60_000), 0);
   assert.equal(hardDeadlineOf(t, 1000, 20 * 60_000), 1000 + 20 * 60_000, 'outerLimitMs를 주면 그것');
   // 슬롯 기다림은 45분과 「마감 - 정리 몫 - 1분」 중 작은 쪽
   assert.equal(slotWaitBudgetMs(45 * 60_000, dl, 0), 45 * 60_000);
-  assert.equal(slotWaitBudgetMs(45 * 60_000, 20 * 60_000, 0), 5 * 60_000);
+  assert.equal(slotWaitBudgetMs(45 * 60_000, 50 * 60_000, 0), 5 * 60_000);
   assert.equal(slotWaitBudgetMs(45 * 60_000, 10 * 60_000, 0), 0);
 });
 
@@ -2530,19 +2572,19 @@ test('워크트리: 생성 한도는 30분이고 남은 마감 예산으로 줄�
     await f.run('session-retro', { spawnSyncImpl: spy, outerLimitMs: 300 * 60_000 });
     assert.equal(timeoutOf(spy, isCo), 1_800_000, 'light checkout HEAD도 30분');
     assert.equal(timeoutOf(spy, isAdd), 120_000, 'light --no-checkout은 2분');
-    // 마감이 20분이면 20 - 14 - 1 = 5분 안쪽
+    // 마감이 50분이면 50 - 30 - 14 - 1 = 5분 안쪽
     spy = recordingSpawnSync();
-    await f.run('synk-daily-lab', { spawnSyncImpl: spy, outerLimitMs: 20 * 60_000 });
+    await f.run('synk-daily-lab', { spawnSyncImpl: spy, outerLimitMs: 50 * 60_000 });
     let t = timeoutOf(spy, isAdd);
     assert.ok(t <= 5 * 60_000 && t > 4 * 60_000, String(t));
     spy = recordingSpawnSync();
-    await f.run('session-retro', { spawnSyncImpl: spy, outerLimitMs: 20 * 60_000 });
+    await f.run('session-retro', { spawnSyncImpl: spy, outerLimitMs: 50 * 60_000 });
     t = timeoutOf(spy, isCo);
     assert.ok(t <= 5 * 60_000 && t > 4 * 60_000, String(t));
     assert.equal(timeoutOf(spy, isAdd), 120_000);
     // 마감이 빠듯해도 바닥 60초
     spy = recordingSpawnSync();
-    await f.run('synk-daily-lab', { spawnSyncImpl: spy, outerLimitMs: 15 * 60_000 + 5_000 });
+    await f.run('synk-daily-lab', { spawnSyncImpl: spy, outerLimitMs: 45 * 60_000 + 5_000 });
     assert.equal(timeoutOf(spy, isAdd), 60_000);
     // 주입값이 있으면 그것
     spy = recordingSpawnSync();

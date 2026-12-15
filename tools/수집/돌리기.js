@@ -61,6 +61,23 @@ function 오늘회차(일, 지금) {
   return { ...회차, 요일맞음: 요일목록.includes(요일(날짜)), 요일목록 };
 }
 
+// 새로 수신한 서버 카본 보고가 온전하면 PC는 추가 분석만 맡는다.
+// 수동 명령과 서버 결과가 없는 날의 전체 보충은 종전 그대로 둔다.
+function 오픈소스보충(일, 날짜, 보관함) {
+  if (일.id !== '오픈소스' || !/^\d{4}-\d{2}-\d{2}$/.test(날짜)) return 일;
+  try {
+    const 폴더 = path.join(보관함 || require('./오픈소스조사.js').기본보관함, 날짜);
+    const 읽기 = (이름) => fs.readFileSync(path.join(폴더, 이름), 'utf8');
+    const 답 = JSON.parse(읽기('합침.json'));
+    const 후보 = JSON.parse(읽기('후보.json'));
+    if (!Array.isArray(후보.후보) || !후보.후보.length || !읽기('보고.md').trim()
+        || !Array.isArray(답.hot) || !Array.isArray(답.fit) || !(답.hot.length + 답.fit.length)
+        || !답.답세션?.some(x => x.누가 === 'carbon' && x.결과 === '받음')) return 일;
+    // 조사 단독은 답_sol.json만 남긴다. 서버가 올린 보고와 판단 표시는 덮지 않는다.
+    return { ...일, 명령: [일.명령[0], '조사', 'sol', '--날짜', 날짜], 보충: true };
+  } catch { return 일; }
+}
+
 /** 지금 돌릴까 → { 돌림: bool, 까닭 } */
 function 때인가(일, 기록, 지금) {
   if (일.돌리는곳?.종류 !== '수집 예약') return { 돌림: false, 까닭: '수집 예약이 아님' };
@@ -157,7 +174,9 @@ async function main(argv) {
       if (!Array.isArray(일.명령) || !일.명령.length) { console.log(`${일.id}: 명령 없음`); continue; }
       const 시작 = new Date().toISOString();
       console.log(`${일.id}: 시작 — ${판정.까닭}`);
-      const r = await 일돌리기(일);
+      const 담당 = 하나 ? 일 : 오픈소스보충(일, 판정.회차.열쇠.slice(0, 10));
+      const r = await 일돌리기(담당);
+      if (담당.보충) r.요약 = { ...r.요약, 사용: '서버 후보와 카본 보고 재사용', 추가: 'GPT' };
       const 줄 = { id: 일.id, 회차: 판정.회차.열쇠, 시작, 끝: new Date().toISOString(), 코드: r.코드, 결과: r.결과, 초: r.초, ...(r.까닭 && { 까닭: r.까닭 }), ...(r.요약 && { 요약: r.요약 }) };
       fs.appendFileSync(path.join(폴더, '기록.jsonl'), JSON.stringify(줄) + '\n');
       console.log(`${일.id}: ${r.결과}${r.요약?.찾음 != null ? ` · 찾음 ${r.요약.찾음} · 새 공고 ${r.요약.새공고 ?? '?'}` : ''}`);
@@ -177,4 +196,4 @@ if (require.main === module) {
   main(process.argv.slice(2)).then((c) => { process.exitCode = c; }, (e) => { console.error(e.stack || e.message); process.exitCode = 2; });
 }
 
-module.exports = { 목록읽기, 기록읽기, 오늘회차, 때인가, 알릴까, 알림문, 서울시각, 요일, 요일표 };
+module.exports = { 오픈소스보충, 목록읽기, 기록읽기, 오늘회차, 때인가, 알릴까, 알림문, 서울시각, 요일, 요일표 };

@@ -1,4 +1,4 @@
-# 새 팁 판단과 참고 카드. KST 1시간마다(:20) · 새 팁이 오면 바로. 목록.json에서 만든 단위다(tools/자동화서버/단위만들기.mjs).
+# 새 팁 판단과 참고 카드. KST 08:20, 20:20 및 새 팁 접수 즉시. 목록.json에서 만든 단위다(tools/자동화서버/단위만들기.mjs).
 [Unit]
 Description=SYNK auto tip-judge
 Wants=network-online.target

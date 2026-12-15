@@ -284,6 +284,17 @@ function 가볍게글(r) {
 }
 
 async function main(argv = process.argv.slice(2)) {
+  if (argv[0] === '이어올리기') {
+    if (argv.slice(1).some(x => !['--실행','--json'].includes(x))) return 2;
+    let r;
+    try {
+      r = await 올리기({ 이어올리기: true, 공용안따라감: true, 실행: argv.includes('--실행') });
+    } catch (e) { r = { 결과: '멈춤', 이유: e.message }; }
+    console.log(JSON.stringify(r));
+    if (['올림', '올릴 것 없음', '미리 보기'].includes(r.결과)) return 0;
+    return /얹지 못|겹침/.test(r.이유) ? 4 : /시간 넘김|시간 초과/.test(r.이유) ? 124
+      : /fetch|push|통신|원격 확인/.test(r.이유) ? 6 : 5;
+  }
   let 옵션;
   try {
     옵션 = 인자읽기(argv);

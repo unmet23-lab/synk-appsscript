@@ -762,7 +762,7 @@ test('GA1 · GA15: 알림 대기는 알림완료표시 전까지 남고, 마감�
   } finally { t.done(); }
 });
 
-test('GA1: 아침 점검은 발송에 성공하고 본문 앞 8건에 실린 레이더 항목만 알림 완료로 표시한다(실패 · 잘림 · 이미 보냄이면 다음에 다시 싣는다)', async () => {
+test('GA1: 아침 점검은 영업 기회를 별도 표시하고 성공한 본문의 항목만 알림 완료로 표시한다(실패 · 잘림 · 이미 보냄이면 다음에 다시 싣는다)', async () => {
   const t = 아침판();
   const 레이더뿌리 = path.join(t.dir, '레이더');
   try {
@@ -783,7 +783,7 @@ test('GA1: 아침 점검은 발송에 성공하고 본문 앞 8건에 실린 레
     assert.equal(이미.status, 'already_claimed');
     assert.equal(상태().pendingBriefs.length, 1);
 
-    // 3) 다음 날: 앞에 다른 알림 8건이 있어 레이더가 본문에서 잘림 → 표시 없음
+    // 3) 다음 날: 일반 알림 8건이 있어도 영업 기회는 표시되고 엔진 소식만 잘린다
     const 다음날 = new Date('2026-12-08T00:00:00.000Z');
     const 문제 = async () => ['문제 있음'];
     const 여덟 = {
@@ -794,16 +794,19 @@ test('GA1: 아침 점검은 발송에 성공하고 본문 앞 8건에 실린 레
     const 잘림 = await 아침점검.실행(t.옵션({ now: 다음날, radarDir: 레이더뿌리, ...여덟 }));
     assert.equal(잘림.status, 'sent');
     assert.ok(잘림.attentionIds.indexOf('pulse-brief-radar') >= 8, 잘림.attentionIds.join(','));
-    assert.doesNotMatch(t.sent.at(-1).text, /PULSE 해외 수주 브리프/);
-    assert.equal(잘림.radarNotified, null);
-    assert.deepEqual([상태().pendingBriefs.length, 상태().pendingEngineNews.length], [1, 1], '잘린 항목은 대기에 남는다');
+    assert.match(t.sent.at(-1).text, /PULSE 해외 수주 브리프/);
+    assert.ok(잘림.shownIds.includes('pulse-brief-radar'));
+    assert.ok(!잘림.shownIds.includes('engine-news-radar'));
+    assert.equal(잘림.radarNotified.briefKeys.length, 1);
+    assert.deepEqual([상태().pendingBriefs.length, 상태().pendingEngineNews.length], [0, 1], '잘린 항목만 대기에 남는다');
 
     // 4) 그다음 날: 본문에 실려 보내짐 → 표시, 그 뒤로는 다시 싣지 않는다
     const 셋째날 = new Date('2026-12-09T00:00:00.000Z');
     const 보냄 = await 아침점검.실행(t.옵션({ now: 셋째날, radarDir: 레이더뿌리 }));
     assert.equal(보냄.status, 'sent');
-    assert.match(t.sent.at(-1).text, /PULSE 해외 수주 브리프 1건[\s\S]*AI 영상 엔진 공식 속보 1건/);
-    assert.equal(보냄.radarNotified.briefKeys.length, 1);
+    assert.doesNotMatch(t.sent.at(-1).text, /PULSE 해외 수주 브리프/);
+    assert.match(t.sent.at(-1).text, /AI 영상 엔진 공식 속보 1건/);
+    assert.equal(보냄.radarNotified.briefKeys.length, 0);
     assert.equal(보냄.radarNotified.engineKeys.length, 1);
     assert.deepEqual([상태().pendingBriefs, 상태().pendingEngineNews, 상태().notifiedBriefKeys.length, 상태().notifiedEngineKeys.length], [[], [], 1, 1]);
     assert.equal(나무(path.join(레이더뿌리, '제안초안')).length, 1, '초안을 두 번 만들지 않는다');

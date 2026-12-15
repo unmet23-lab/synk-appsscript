@@ -3,7 +3,7 @@
 //   node tools/라디오제작/스튜디오/render_thumb.mjs --title <제목> [--subtitle <부제>] [--date YYYY-MM-DD] --out <thumb.jpg> [--studio-dir <dir>]
 //       [--variant studio|contrast|cutout] [--cutout <피사체.png>]
 //   node tools/라디오제작/스튜디오/render_thumb.mjs --title <제목> … --ab <폴더> [--cutout <피사체.png>]   A(studio) · B(contrast) · C(cutout) 3종 + 비교 시트 + manifest
-// 정본 로고(SYNK-Paper-정밀.svg의 #sl-syn · #sl-k) + SUIT + 3D 스튜디오 plate_shared.jpg(없으면 어두운 호두나무 톤) 위에
+// 정본 로고(synk-master-white.svg의 두 경로) + SUIT + 3D 스튜디오 plate_shared.jpg(없으면 어두운 호두나무 톤) 위에
 // 헤드라인 최대 2줄과 부제 한 줄을 얹는다. 출력이 .png면 PNG, 그 밖에는 JPEG(품질 94)이고 언제나 2MB 이하로 맞춘다.
 import fs from 'node:fs';
 import path from 'node:path';
@@ -11,6 +11,7 @@ import http from 'node:http';
 import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { resolveStudioAssets, REPO_ROOT, STUDIO_HERE } from './경로.mjs';
+import { studioLogoUrl } from './브랜드로고.mjs';
 import { runFfmpeg, inputArgs, renameWithRetry } from '../lib/공용.mjs';
 
 export const THUMB_WIDTH = 1280;
@@ -110,7 +111,7 @@ export async function renderEpisodeThumb({ title, subtitle = '', episodeId = '',
   const png = path.extname(out).toLowerCase() === '.png';
   const assets = studioAssets || resolveStudioAssets();
   const plateFile = assets?.files?.plateShared || null;
-  const params = { title: thumbHeadline(title), subtitle: thumbSubtitle(subtitle), episodeLabel: thumbEpisodeLabel(episodeId), badge: THUMB_BADGE, plateUrl: plateFile ? '/__plate/plate_shared.jpg' : '' };
+  const params = { logoUrl: studioLogoUrl(), title: thumbHeadline(title), subtitle: thumbSubtitle(subtitle), episodeLabel: thumbEpisodeLabel(episodeId), badge: THUMB_BADGE, plateUrl: plateFile ? '/__plate/plate_shared.jpg' : '' };
   if (variant !== 'studio' || cutoutFile) Object.assign(params, { variant, cutoutUrl: cutoutFile ? '/__cutout/subject.png' : '' });
   const { chromium } = await import('playwright');
   const executablePath = CHROME_CANDIDATES.find((p) => fs.existsSync(p));

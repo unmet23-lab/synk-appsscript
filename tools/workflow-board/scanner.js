@@ -813,16 +813,23 @@ function scanWorkflows(opts) {
   const claudeSettings = safeReadJson(path.join(homeDir, '.claude', 'settings.json'));
   const hookDocRows = tables['Claude Code 훅 — `~/.claude/settings.json`'] || [];
   const hookEvents = Object.keys(claudeSettings?.hooks || {});
+  const hookCommands = Object.values(claudeSettings?.hooks || {}).flatMap(groups =>
+    Array.isArray(groups) ? groups.flatMap(group => Array.isArray(group?.hooks)
+      ? group.hooks.map(h => typeof h?.command === 'string' ? h.command.replace(/\\/g, '/') : '') : []) : []);
   if (hookEvents.length > 0) {
     for (const row of hookDocRows) {
       const name = (row['훅'] || '').trim();
       if (!name) continue;
+      // 문서의 운영 메모나 종료된 기능이 실제 훅 하나 때문에 전부 켜진 것으로 보이지 않도록 한다.
+      const files = Array.from(name.matchAll(/([\w가-힣-]+\.(?:c?js|mjs|exe))\b/gi), m => m[1]);
+      const enabled = files.some(file => hookCommands.some(cmd => cmd.split(/[\s"'/]+/).includes(file)));
+      if (!files.length) continue;
       items.push(makeWorkflowItem({
         id: `claude-hook:${name}`,
         name,
         actor: /현장 지식|지금 상태|압축 뒤/.test(name) ? 'rsi' : 'claude',
         stage: 'rsi',
-        status: 'active',
+        status: enabled ? 'active' : 'paused',
         schedule: row['언제'] || '세션 이벤트 발생 시',
         model: 'AI 없음 (자동 훅)',
         codePath: '~/.claude/settings.json',

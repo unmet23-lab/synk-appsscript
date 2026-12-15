@@ -17,6 +17,7 @@ import { spawn, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { runFfmpeg, ffmpegBin, assertWhitelisted, inputArgs } from '../lib/공용.mjs';
 import { resolveStudioAssets, REPO_ROOT, STUDIO_HERE } from './경로.mjs';
+import { studioLogoUrl } from './브랜드로고.mjs';
 import { checkIntroTiming, INTRO_SCENE_CHANGE_SEC, readElevenLabsKey, buildIntroNarrationText, synthesizeIntroNarration, fitNarrationWav, mixIntroAudio } from './intro_narration.mjs';
 
 export const INTRO_FRAMES = 216;
@@ -86,6 +87,7 @@ export async function renderBrandIntro({ title, subtitle = '', chapterLabel = '�
       headSource = 'dolly';
     }
     const params = {
+      logoUrl: studioLogoUrl(),
       title, subtitle, chapterLabel, kicker, tagMain, tagSub,
       sceneChangeSec: INTRO_SCENE_CHANGE_SEC,
       wideUrl: '/__studio/studio_wide_dark.jpg',

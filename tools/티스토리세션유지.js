@@ -345,7 +345,7 @@ async function keepaliveMain(D) {
   let dialogSeen = false;
   const wait = (ms) => (typeof sleep === 'function' ? sleep(ms) : new Promise((r) => setTimeout(r, ms)));
   try {
-    p = await openTab(D.loginUrl);
+    p = await openTab('about:blank');
     if (typeof p.on === 'function') {
       p.on('dialog', (d) => {
         dialogSeen = true;
@@ -354,6 +354,9 @@ async function keepaliveMain(D) {
           .then(() => p.evaluate(() => { window.__synkDialogSeen = true; })).catch(() => {});
       });
     }
+    step = 'navigate';
+    await p.goto(D.loginUrl, { waitUntil: 'domcontentloaded', timeout: 45000 });
+    step = '';
     await p.waitForFunction(() => document.readyState !== 'loading', undefined, { timeout: 15000 }).catch(() => {});
     if (dialogSeen) { result = 'need_password'; step = 'dialog_dismissed'; return; }
     const home = () => { try { const u = new URL(p.url()); return u.hostname === D.host && u.pathname.startsWith('/manage'); } catch (e) { return false; } };

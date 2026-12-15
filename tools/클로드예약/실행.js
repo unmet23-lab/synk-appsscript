@@ -30,7 +30,8 @@ const 이해도연결 = require('../lib/이해도연결.js');
 const 시험약화점검 = require('../lib/시험약화점검.js');
 
 // remote_failed(12-12): 지휘관 워커는 0으로 끝났지만 원격 일꾼이 지시문을 받은 뒤 결과 없이 끝났다(서버 끊김 · 스팟 회수 등) — 만든 것이 없으니 실패로 센다.
-const FAIL_STATUSES = new Set(['failed', 'all_limited', 'timeout', 'stub_or_missing', 'not_migrated', 'read_error', 'app_not_stopped', 'app_read_error', 'worktree_failed', 'remote_failed']);
+const resume = require('./lib/이어올리기.js');
+const FAIL_STATUSES = new Set(['failed', 'push_failed', 'all_limited', 'timeout', 'stub_or_missing', 'not_migrated', 'read_error', 'app_not_stopped', 'app_read_error', 'worktree_failed', 'remote_failed']);
 const SKILL_ERROR_STATUS = { NOT_MIGRATED: 'not_migrated', STUB_OR_MISSING: 'stub_or_missing', READ_ERROR: 'read_error', APP_NOT_STOPPED: 'app_not_stopped', APP_READ_ERROR: 'app_read_error' };
 const CLOSE_GRACE_MS = 5000;
 const PRESERVED_KEEP = 10;
@@ -218,7 +219,7 @@ function hardDeadlineOf(task, startMs, outerLimitMs) {
   return startMs + (outerLimitMs ?? (task.timeoutMin + OUTER_EXTRA_MIN) * 60_000);
 }
 function workerBudgetMs(task, hardDeadlineMs, nowMs) {
-  const left = hardDeadlineMs - nowMs - CLEANUP_RESERVE_MS;
+  const left = hardDeadlineMs - nowMs - CLEANUP_RESERVE_MS - resume.PUSH_MS;
   if (left < MIN_WORKER_MS) return 0;
   return Math.min(task.timeoutMin * 60_000, left);
 }
@@ -259,7 +260,7 @@ function workerEnvWithLeaseWait(env, budgetMs, { platform = process.platform } =
   return 새;
 }
 function slotWaitBudgetMs(slotWaitMs, hardDeadlineMs, nowMs) {
-  return Math.min(slotWaitMs, Math.max(0, hardDeadlineMs - nowMs - CLEANUP_RESERVE_MS - MIN_WORKER_MS));
+  return Math.min(slotWaitMs, Math.max(0, hardDeadlineMs - nowMs - CLEANUP_RESERVE_MS - resume.PUSH_MS - MIN_WORKER_MS));
 }
 
 /**
@@ -471,12 +472,13 @@ function mergePreserved(t, latest, existsImpl = fs.existsSync) {
  * 상태를 적고, 알림이 필요한지만 판정한다(쿨다운 시각은 아직 쓰지 않는다 — 발송이 성공한 뒤 maybeNotify가 쓴다).
  * 쿨다운은 「전부 한도」(lastAllLimitedAlertAt)와 「연속 실패」(lastFailAlertAt)를 따로 센다. 성공 회차는 연속 실패만 0으로 하고 쿨다운은 남긴다.
  */
-function recordResult(stateDir, id, { status, exitCode, nowIso, logFile, preservedWorktree, noNotify, slotAcquired, testWeakening, remoteLost }) {
+function recordResult(stateDir, id, { status, exitCode, nowIso, logFile, preservedWorktree, noNotify, slotAcquired, testWeakening, remoteLost, round }) {
   let alert = null;
   updateTaskState(stateDir, id, nowIso, (t) => {
     t.lastRunAt = nowIso;
     t.lastExitCode = exitCode;
     t.lastStatus = status;
+    resume.update(t, round);
     if (logFile !== undefined) t.lastLogFile = logFile;
     // 원격 결과 유실 — 마지막 원격 종료 코드와 중간 결과 자리(있으면)만 남긴다.
     if (remoteLost && typeof remoteLost === 'object') {
@@ -495,7 +497,7 @@ function recordResult(stateDir, id, { status, exitCode, nowIso, logFile, preserv
       if (t.lastAlertAt && !t.lastFailAlertAt) t.lastFailAlertAt = t.lastAlertAt;
       delete t.lastAlertAt;
     }
-    if (status === 'ok' || status === 'l0_completed') {
+    if (status === 'ok' || status === 'timeout_pushed' || status === 'l0_completed') {
       t.lastSuccessAt = nowIso;
       t.consecutiveFailures = 0;
     } else if (FAIL_STATUSES.has(status)) {
@@ -749,10 +751,11 @@ async function runScheduledTask(o = {}) {
   const hardDeadlineMs = hardDeadlineOf(task, startMs, o.outerLimitMs);
   const dryRun = Boolean(o.dryRun);
   let slotAcquired = false;
+  const round = {};
   // 드라이런은 어느 분기에서도 상태 · 알림 · 폴더를 건드리지 않고 순수 JSON만 준다(GB12 · CB3).
   const finish = (status, exitCode, extra = {}) => {
     if (dryRun) return { id, status, exitCode, dryRun: true, ...extra };
-    const alert = recordResult(stateDir, id, { status, exitCode, nowIso: nowDate().toISOString(), noNotify: o.noNotify, slotAcquired, ...extra });
+    const alert = recordResult(stateDir, id, { status, exitCode, nowIso: nowDate().toISOString(), noNotify: o.noNotify, slotAcquired, round, ...extra });
     return { id, status, exitCode, alert, ...extra };
   };
 
@@ -805,6 +808,28 @@ async function runScheduledTask(o = {}) {
       if (!ok) return { id, status: 'bad_workdir', exitCode: 2 };
     }
 
+    const d = nowDate();
+    const sp = C.stampParts(d);
+    const logsDir = path.join(stateDir, 'logs');
+    fs.mkdirSync(logsDir, { recursive: true });
+    const logFile = path.join(logsDir, `${id}_${sp.ymd}_${sp.hm}.log`);
+    logStream = fs.createWriteStream(logFile, { flags: 'a' });
+    const say = (s) => logStream.write(`[실행기] ${s}\n`);
+    const recovery = resume.resumeTools({ id, wtRoot, mainRepo, repoRoot, nodeBin, now: nowMs, say,
+      run: (cmd, args, timeout, cwd) => runSync(spawnSyncImpl, cmd, args, { cwd, timeout, env: baseEnv }) });
+    if (!o.workDir && !scheduledRoute(task, skill.text, { env: baseEnv }).remote) {
+      const { left, first } = recovery.find(C.readState(stateDir)?.tasks?.[id]);
+      round.left = left.map(x => x.info);
+      if (first) {
+        round.before = recovery.push(first.wt, first.info, hardDeadlineMs - nowMs() - CLEANUP_RESERVE_MS - MIN_WORKER_MS);
+        if (round.before.ok) {
+          const old = cleanupWorktree({ wt: first.wt, mainRepo, wtRoot, nodeBin, env: baseEnv, spawnSyncImpl, logStream });
+          round.left = round.left.filter(x => x.dir !== first.wt.dir);
+          const rest = old.preserved && recovery.inspect(first.wt);
+          if (rest) round.left.push(rest);
+        }
+      }
+    }
     const precheckNotes = [];
     // L0 편성 — 결정론 판정만으로 끝나는 회차는 슬롯 · 워크트리 · 워커를 건너뛴다(exit 124 근절). 판정이 워커를 원하면 그대로 이어 간다.
     // --작업폴더가 있으면 그 폴더 기준으로 판정한다. 워커로 넘어가면 까닭 · 진단을 실행 기록에 남긴다.
@@ -870,13 +895,6 @@ async function runScheduledTask(o = {}) {
       headroomNote = h.why;
     }
 
-    const d = nowDate();
-    const sp = C.stampParts(d);
-    const logsDir = path.join(stateDir, 'logs');
-    fs.mkdirSync(logsDir, { recursive: true });
-    const logFile = path.join(logsDir, `${id}_${sp.ymd}_${sp.hm}.log`);
-    logStream = fs.createWriteStream(logFile, { flags: 'a' });
-    const say = (s) => logStream.write(`[실행기] ${s}\n`);
     say(`${startIso} ${id} 시작 · 모델 ${task.model} · 그룹 ${group} 슬롯 ${slot.slot}${task.track ? ` · 줄기 ${task.track}` : ''}`);
     for (const n of precheckNotes) say(n);
     if (headroomNote) say(headroomNote);
@@ -898,7 +916,7 @@ async function runScheduledTask(o = {}) {
     let wt = null;
     let workDir = o.workDir ? path.resolve(o.workDir) : null;
     if (!workDir) {
-      const budgetLeft = () => hardDeadlineMs - nowMs() - CLEANUP_RESERVE_MS;
+      const budgetLeft = () => hardDeadlineMs - nowMs() - CLEANUP_RESERVE_MS - resume.PUSH_MS;
       const exhausted = async () => {
         say(`절대 마감까지 남은 몫이 정리 몫(${CLEANUP_RESERVE_MS / 60_000}분) + 1분보다 적어 워크트리를 만들지 않는다`);
         await closeStream(logStream); logStream = null;
@@ -956,7 +974,7 @@ async function runScheduledTask(o = {}) {
       if (!wt) {
       // 여러 예약이 한꺼번에 체크아웃하며 디스크를 다투지 않도록 생성 구간만 차례로 돈다. 대기도 절대 마감 안에 묶는다.
       const lockWaitCap = o.worktreeLockWaitMs ?? WORKTREE_LOCK_WAIT_MS;
-      const lockWaitMs = Math.min(lockWaitCap, Math.max(0, hardDeadlineMs - nowMs() - CLEANUP_RESERVE_MS - MIN_WORKER_MS));
+      const lockWaitMs = Math.min(lockWaitCap, Math.max(0, hardDeadlineMs - nowMs() - CLEANUP_RESERVE_MS - resume.PUSH_MS - MIN_WORKER_MS));
       let wtCreateLock = await acquireWorktreeCreateLock({ stateDir, waitMs: lockWaitMs, pollMs: o.worktreeLockPollMs ?? WORKTREE_LOCK_POLL_MS, nowMs });
       try {
         // 마감에 묶여 대기가 끝났으면 남은 몫이 꼭 1분일 수 있다 — 그때도 만들지 않는다(경계값에서 잠금 없이 만들지 않게).
@@ -1006,7 +1024,7 @@ async function runScheduledTask(o = {}) {
         }
         const checkoutTimeoutMs = o.worktreeAddTimeoutMs !== undefined
           ? o.worktreeAddTimeoutMs
-          : Math.min(WORKTREE_ADD_TIMEOUT_MS, Math.max(60_000, hardDeadlineMs - nowMs() - CLEANUP_RESERVE_MS - MIN_WORKER_MS));
+          : Math.min(WORKTREE_ADD_TIMEOUT_MS, Math.max(60_000, hardDeadlineMs - nowMs() - CLEANUP_RESERVE_MS - resume.PUSH_MS - MIN_WORKER_MS));
         const fullAddArgs = ['-C', mainRepo, 'worktree', 'add', '-b', wt.branch, wt.dir, 'origin/master'];
         const failText = (what, r) => `${what}(종료 ${r.status}${r.error ? ` · ${r.error.code || r.error.message}` : ''}): ${r.stderr.trim()}`;
         if (task.worktree === 'light') {
@@ -1092,7 +1110,7 @@ async function runScheduledTask(o = {}) {
     // 워커가 끊기는 절대 시각(12-14) — 지시문에 실어 마감 전에 단계 경계로 올리고 스스로 마치게 한다.
     const deadlineIso = new Date(nowMs() + budget).toISOString();
     const prompt = route.remote ? route.prompt :
-      buildAdapterPrompt(task, skill.text, workDir, startIso, { remoteEnabled, comprehensionBrief, deadlineIso }) + route.guide;
+      resume.handoff(round) + (id === 'synk-monday-trend-scan-2' ? '공용 작업본 .tmp/수요스캔에서 해당 날짜의 기획인계.json과 기획검토.md를 읽는다. 인계가 유효하면 --인계만으로 이어 가고 원본을 재수집하지 마라. 검토 자료와 기획 확정을 구별한다.\n' : '') + buildAdapterPrompt(task, skill.text, workDir, startIso, { remoteEnabled, comprehensionBrief, deadlineIso }) + route.guide;
     C.writeFileAtomic(promptFile, prompt, { mode: 0o600 });
 
     // 시험 약화 점검의 비교 기준 — 워커가 push까지 마치면 origin/master가 HEAD와 같아져 diff가 비므로 워커 직전 HEAD를 잡아 둔다.
@@ -1132,11 +1150,19 @@ async function runScheduledTask(o = {}) {
     }
 
     let preserved = null;
-    if (wt) preserved = cleanup();
-
-    const status = worker.code === 0 ? (remoteLost ? 'remote_failed' : 'ok') : worker.code === 3 ? 'all_limited' : worker.code === 124 ? 'timeout' : 'failed';
+    if (wt) {
+      const info = !route.remote && recovery.inspect(wt);
+      if (info?.commits) round.after = recovery.push(wt, info, hardDeadlineMs - nowMs() - CLEANUP_RESERVE_MS);
+      preserved = cleanup();
+      if (preserved && info) {
+        const last = round.after?.ok ? recovery.inspect(wt) : info;
+        if (last) round.left = [...(round.left || []).filter(p => p.dir !== last.dir), last];
+      }
+    }
+    const status = resume.outcome(worker.code, remoteLost, round.after);
+    if (round.after) say('워커 종료 후 ' + status + ' ' + round.after.commits + '개');
     await closeStream(logStream); logStream = null;
-    const r = finish(status, worker.code, { logFile, preservedWorktree: preserved, ...(testWeakening ? { testWeakening } : {}), ...(remoteLost ? { remoteLost } : {}) });
+    const r = finish(status, status === 'timeout_pushed' ? 0 : status === 'push_failed' ? 1 : worker.code, { logFile, preservedWorktree: preserved, ...(testWeakening ? { testWeakening } : {}), ...(remoteLost ? { remoteLost } : {}) });
     C.pruneOldLogs(logsDir, 14, nowMs());
     await maybeNotify(r, logFile);
     return r;

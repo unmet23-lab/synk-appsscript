@@ -600,7 +600,14 @@ function mockPage(scenario) {
     },
   };
   const env = {
-    openTab: async (url) => { go(scenario.start || url); return p; },
+    openTab: async (url) => {
+      assert.equal(url, 'about:blank');
+      p.goto = async (dest, options) => {
+        assert.equal(options.waitUntil, 'domcontentloaded');
+        go(scenario.start || dest);
+      };
+      return p;
+    },
     closeTab: async () => { st.closed += 1; },
     sleep: async () => {},
     console: { log: (s) => st.logs.push(String(s)) },

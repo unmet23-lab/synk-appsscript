@@ -123,10 +123,14 @@ export async function 텔레그램보내기(c, text) {
 
 // ---------- 작업들 ----------
 
+// 이 VM은 외부 IPv6 경로가 없어 짧은 주소 전환 시한에 t.me의 IPv4 연결까지 취소됐다.
+// 공개 통계를 읽는 두 자식만 IPv4 우선으로 고정한다. 게시 통계와 구독자 수는 원문이 다르다.
+const 공개통계옵션 = '--dns-result-order=ipv4first --no-network-family-autoselection';
+
 async function accountMetrics(c) {
   const sync = c.sync();
   const cred = 자격(c, 'workspace.json');
-  const r = await 노드(c, 'tools/계정통계루틴.cjs', ['--실행'], { env: { HOME: c.p.homeMetrics, SYNK_WORKSPACE_CREDENTIAL_FILE: cred }, timeoutMs: 25 * 60_000 });
+  const r = await 노드(c, 'tools/계정통계루틴.cjs', ['--실행'], { env: { NODE_OPTIONS: 공개통계옵션, HOME: c.p.homeMetrics, SYNK_WORKSPACE_CREDENTIAL_FILE: cred }, timeoutMs: 25 * 60_000 });
   return 결과로(r, { repo: sync.head || null, syncWarning: sync.warning || null });
 }
 
@@ -433,7 +437,7 @@ async function channelFollowers(c) {
     const ledger = path.join(c.p.repo, 'docs', '_ops', '채널성과.jsonl');
     const extraFile = path.join(c.p.data, 'channel-followers', 'extra.jsonl');
     const merged = 채널장부합치기(ledger, extraFile, { synced });
-    const env = { SYNK_CHANNEL_NO_PUSH: '1', SYNK_YOUTUBE_CREDENTIAL_FILE: 자격(c, 'lab-youtube.json'), SYNK_WORKSPACE_CREDENTIAL_FILE: 자격(c, 'workspace.json') };
+    const env = { NODE_OPTIONS: 공개통계옵션, SYNK_CHANNEL_NO_PUSH: '1', SYNK_YOUTUBE_CREDENTIAL_FILE: 자격(c, 'lab-youtube.json'), SYNK_WORKSPACE_CREDENTIAL_FILE: 자격(c, 'workspace.json') };
     const r = await 노드(c, 'tools/채널성과.js', ['--재기', '--안올림', '--저장소', c.p.repo], { env, timeoutMs: 12 * 60_000 });
     const 새줄 = 줄읽기(ledger).filter((l) => !merged.before.has(l));
     const 더함 = 줄더하기(extraFile, 새줄);

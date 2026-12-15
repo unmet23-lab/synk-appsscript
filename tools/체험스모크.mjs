@@ -229,10 +229,10 @@ async function 바뀜기다리기(page, 누르기, ms = 단계한도ms) {
  * 본문 첫 줄이 배너 글과 같아야 참이다.
  * 공통 접두어만 맞고 다른 과정이나 포맷 이름이 남은 경우를 놓치지 않는다.
  */
-export function 메일선택맞나({ 숨김, 배너, hero, btn } = {}, 글, 주소 = 'hello@synk.im', { 제목머리 = 'SHIFT 출강 문의: ' } = {}) {
+export function 메일선택맞나({ 숨김, 배너, hero, btn } = {}, 글, 주소 = 'hello@synk.im', { 제목머리 = 'SHIFT 출강 문의: ', 단일링크 = false } = {}) {
   const 이름 = /^선택한 [^:]+: (.+)$/.exec(글 || '')?.[1];
   if (!이름 || 숨김 !== false || 배너 !== 글) return false;
-  for (const href of [hero, btn]) {
+  for (const href of 단일링크 ? [btn] : [hero, btn]) {
     let u;
     try { u = new URL(href || ''); } catch { return false; }
     if (!String(href).startsWith(`mailto:${주소}?`)) return false;
@@ -287,14 +287,14 @@ export const 시나리오 = {
     맥락?.결함.push({ 종류: '흐름', 단계: '첫 버튼 찾기', 글: '화면에 누를 수 있는 단추나 링크가 없다' });
   },
   async 'shift-one-task'(page, 단계, 맥락) {
-    await 단계('첫 화면', () => page.getByRole('button', { name: '내 일로 해 보기' }).waitFor());
-    await 단계('「내 일로 해 보기」', async () => { await page.getByRole('button', { name: '내 일로 해 보기' }).click(); await page.getByRole('radio').first().waitFor(); });
+    await 단계('첫 화면', () => page.getByRole('button', { name: '내 업무로 시작하기' }).waitFor());
+    await 단계('「내 업무로 시작하기」', async () => { await page.getByRole('button', { name: '내 업무로 시작하기' }).click(); await page.getByRole('radio').first().waitFor(); });
     await 단계('직군 고르기', async () => { await page.getByRole('radio').first().click(); await page.locator('button.task').first().waitFor(); });
-    await 단계('업무 고르기', async () => { await page.locator('button.task').first().click(); await page.getByRole('button', { name: '예시로 채워 보기' }).waitFor(); });
-    await 단계('「예시로 채워 보기」', async () => { await page.getByRole('button', { name: '예시로 채워 보기' }).click(); await page.getByRole('button', { name: '입력 비우기' }).waitFor(); });
-    await 단계('「요청문 복사하기」', async () => { await page.getByRole('button', { name: '요청문 복사하기' }).click(); await page.locator('#m-before').waitFor(); });
+    await 단계('업무 고르기', async () => { await page.locator('button.task').first().click(); await page.getByRole('button', { name: '예시로 채우기' }).waitFor(); });
+    await 단계('「예시로 채우기」', async () => { await page.getByRole('button', { name: '예시로 채우기' }).click(); await page.getByRole('button', { name: '입력 초기화' }).waitFor(); });
+    await 단계('「프롬프트 복사하기」', async () => { await page.getByRole('button', { name: '프롬프트 복사하기' }).click(); await page.locator('#m-before').waitFor(); });
     await 단계('시간 입력', async () => { await page.locator('#m-before').fill('40'); await page.locator('#m-after').fill('15'); });
-    await 단계('「줄인 시간 보기」', async () => { await page.getByRole('button', { name: '줄인 시간 보기' }).click(); await page.locator('section.done').waitFor(); });
+    await 단계('「단축 시간 확인하기」', async () => { await page.getByRole('button', { name: '단축 시간 확인하기' }).click(); await page.locator('section.done').waitFor(); });
     // 앞 단계가 끊겼으면 단계가 건너뛰어 거짓 결함을 덧붙이지 않는다.
     await 단계('다음 도움 링크', async () => {
       const 링크 = await page.locator('section.done a[href*="synk.im/ai"]').count();
@@ -302,18 +302,18 @@ export const 시나리오 = {
       if (!링크) throw new Error('완료 화면에 AI 강의(synk.im/ai) 링크가 없다');
     });
   },
-  // 2026-12-07 synk.im/ai/ 이전판(짓기.mjs): 진행 형태 4종(#formats) → 커리큘럼 대상 탭과 8개 과정(#curriculum, .cur-row, #curStage) → 상세 펼치기
-  // → 출강 문의 가능 범위와 대형 메일 주소(#ask, #mailHero) → 「이 과정으로 문의하기」 → 형태 「문의하기」 → 선택 해제(#mailCtx) → 메일 주소 복사(#copyBtn) → PDF(#pdfBtn).
+  // 2026-12-16 synk.im/ai/ 아카데미: 진행 형태 4종(#formats) → 커리큘럼 대상 탭과 6개 과정(#curriculum, .cur-row, #curStage) → 상세 펼치기
+  // → 출강 문의 가능 범위와 문의 메일(#ask, #mailBtn) → 「이 과정으로 문의하기」 → 형태 「문의하기」 → 선택 해제(#mailCtx) → 메일 주소 복사(#copyBtn) → PDF(#pdfBtn).
   // 과정 · 형태 이름은 화면의 data-ask-label 에서 읽어 기대값을 만든다(문구가 바뀌어도 구조만 맞으면 통과).
   async 'shift-lectures'(page, 단계, 맥락 = {}) {
     const 행 = (id) => page.locator(`#curriculum .cur-row[data-id=${id}]`);
     const 무대과정 = async (id) => {
-      const 제목 = (await 행(id).locator('b').textContent()) || '';
-      await page.waitForFunction(([want, t]) => document.querySelector(`#curriculum .cur-row[data-id=${want}]`)?.getAttribute('aria-pressed') === 'true'
+      const 제목 = (await 행(id).locator('.t').textContent()) || '';
+      await page.waitForFunction(([want, t]) => document.querySelector(`#curriculum .cur-row[data-id=${want}]`)?.getAttribute('aria-current') === 'true'
         && document.querySelector('#curStage #curStageTitle')?.textContent === t, [id, 제목], { timeout: 단계한도ms });
     };
-    const 보이는과정 = () => page.$$eval('#curList .cur-row', (l) => l.filter((r) => !r.closest('li')?.hidden).map((r) => r.dataset.id));
-    // 선택 배너 글, 큰 메일 주소와 「메일 바로 쓰기」의 제목과 본문이 고른 이름과 정확히 같아질 때까지 기다린다(메일선택맞나).
+    const 보이는과정 = () => page.$$eval('#curriculum .cur-row', (l) => l.filter((r) => !r.closest('li')?.hidden).map((r) => r.dataset.id));
+    // 선택 배너 글과 「메일 바로 쓰기」의 제목과 본문이 고른 이름과 정확히 같아질 때까지 기다린다(메일선택맞나).
     const 메일선택 = async (글) => {
       const 끝 = Date.now() + 단계한도ms;
       let 지금 = {};
@@ -321,52 +321,51 @@ export const 시나리오 = {
         지금 = await page.evaluate(() => ({
           숨김: document.querySelector('#mailCtx')?.hidden !== false,
           배너: document.querySelector('#mailCtxText')?.textContent || '',
-          hero: document.querySelector('#mailHero')?.getAttribute('href') || '',
           btn: document.querySelector('#mailBtn')?.getAttribute('href') || '',
         }));
-        if (메일선택맞나(지금, 글, 'hello@synk.im', { 제목머리: 'AI 출강 문의: ' })) return;
+        if (메일선택맞나(지금, 글, 'hello@synk.im', { 제목머리: 'AI 출강 문의: ', 단일링크: true })) return;
         if (Date.now() > 끝) break;
         await page.waitForTimeout(100);
       }
       let 제목 = '';
-      try { 제목 = new URL(지금.hero).searchParams.get('subject') ?? ''; } catch { /* 주소가 아니다 */ }
+      try { 제목 = new URL(지금.btn).searchParams.get('subject') ?? ''; } catch { /* 주소가 아니다 */ }
       throw new Error(`메일 선택이 「${글}」과 다르다: 배너 「${지금.배너}」 제목 「${제목}」`);
     };
     let 기본메일 = '';
     await 단계('첫 화면', async () => {
-      await page.locator('header.hero').waitFor();
-      await page.locator('#formats .fmt-go').first().waitFor();
-      const 형태 = await page.locator('#formats .fmt-go').count();
+      await page.locator('main h1').first().waitFor();
+      await page.locator('#formats [data-ask-label]').first().waitFor();
+      const 형태 = await page.locator('#formats [data-ask-label]').count();
       if (형태 !== 4) throw new Error(`진행 형태가 4개가 아니다: ${형태}`);
       const 과정수 = (await 보이는과정()).length;
-      if (과정수 !== 8) throw new Error(`커리큘럼 과정이 8개가 아니다: ${과정수}`);
-      기본메일 = (await page.locator('#mailHero').getAttribute('href')) || '';
+      if (과정수 !== 6) throw new Error(`커리큘럼 과정이 6개가 아니다: ${과정수}`);
+      기본메일 = (await page.locator('#mailBtn').getAttribute('href')) || '';
     });
     await 단계('과정 고르기(도구 만들기)', async () => { await 행('maker').scrollIntoViewIfNeeded(); await 행('maker').click(); await 무대과정('maker'); await page.locator('#curStage .cur-out li').first().waitFor(); });
     await 단계('커리큘럼 상세 펼치기', async () => {
       await page.locator('#curStage details summary').click();
       await page.waitForFunction(() => document.querySelector('#curStage details')?.open === true && document.querySelectorAll('#curStage .cur-steps li').length > 0, null, { timeout: 단계한도ms });
     });
-    await 단계('대상 탭 전환(기관 → 학교 → 전체)', async () => {
-      for (const [aud, 있어야] of [['public', 'promo'], ['school', 'pilot'], ['', 'video']]) {
+    await 단계('대상 탭 전환(기관 → 소상공인 → 전체)', async () => {
+      for (const [aud, 있어야] of [['public', 'report'], ['shop', 'promo'], ['', 'video']]) {
         await page.locator(`#curriculum [role=tab][data-aud="${aud}"]`).click();
-        const 탭id = `cur-t-${aud || 'all'}`;
+        const 탭id = `cur-tab-${aud || 'all'}`;
         await page.waitForFunction((t) => document.getElementById(t)?.getAttribute('aria-selected') === 'true' && document.querySelector('#curPanel')?.getAttribute('aria-labelledby') === t, 탭id, { timeout: 단계한도ms });
         const 보임 = await 보이는과정();
         if (!보임.includes(있어야)) throw new Error(`${탭id} 탭에 ${있어야} 과정이 없다: ${보임.join(',')}`);
       }
       const 과정수 = (await 보이는과정()).length;
-      if (과정수 !== 8) throw new Error(`전체 탭으로 돌아왔는데 과정이 ${과정수}개다`);
+      if (과정수 !== 6) throw new Error(`전체 탭으로 돌아왔는데 과정이 ${과정수}개다`);
     });
     await 단계('출강 문의 가능 범위와 메일 주소', async () => {
       await page.locator('#ask').scrollIntoViewIfNeeded();
-      const 칸 = await page.locator('#ask .ask-arms li b').allInnerTexts();
-      if (칸.join() !== '문의 대상,가능한 강의 시간,출강 일정과 견적') throw new Error(`가능 범위 세 칸이 다르다: ${칸.join()}`);
-      if (!기본메일.startsWith(`mailto:hello@synk.im?subject=${encodeURIComponent('AI 출강 문의')}&`)) throw new Error(`큰 메일 주소의 링크가 다르다: ${기본메일.slice(0, 60)}`);
+      const 안내 = await page.locator('#ask').innerText();
+      if (!['교육 대상','희망 시간','예상 인원','희망 일정','견적'].every(x => 안내.includes(x))) throw new Error('출강 문의 조건이 빠졌다');
+      if (!기본메일.startsWith(`mailto:hello@synk.im?subject=${encodeURIComponent('AI 출강 문의')}&`)) throw new Error(`문의 메일의 링크가 다르다: ${기본메일.slice(0, 60)}`);
       if (!(await page.locator('#mailCtx').isHidden())) throw new Error('아무것도 고르지 않았는데 선택 배너가 보인다');
-      // 큰 메일 주소가 자기 칸 안에 들어온다(390px에서도 가로로 넘치지 않는다).
-      const 폭 = await page.locator('#mailHero').evaluate((e) => ({ sw: e.scrollWidth, cw: e.clientWidth, right: e.getBoundingClientRect().right, iw: innerWidth }));
-      if (폭.sw > 폭.cw || 폭.right > 폭.iw + 1) throw new Error(`큰 메일 주소가 넘친다: ${폭.sw}/${폭.cw}, 오른쪽 ${Math.round(폭.right)}/${폭.iw}`);
+      // 문의 메일가 자기 칸 안에 들어온다(390px에서도 가로로 넘치지 않는다).
+      const 폭 = await page.locator('#mailBtn').evaluate((e) => ({ sw: e.scrollWidth, cw: e.clientWidth, right: e.getBoundingClientRect().right, iw: innerWidth }));
+      if (폭.sw > 폭.cw || 폭.right > 폭.iw + 1) throw new Error(`문의 메일가 넘친다: ${폭.sw}/${폭.cw}, 오른쪽 ${Math.round(폭.right)}/${폭.iw}`);
     });
     await 단계('「이 과정으로 문의하기」', async () => {
       await 행('video').scrollIntoViewIfNeeded();
@@ -378,7 +377,7 @@ export const 시나리오 = {
       await 메일선택(`선택한 과정: ${이름}`);
     });
     await 단계('진행 형태 「문의하기」', async () => {
-      const 가기 = page.locator('#formats .fmt-go').nth(2);
+      const 가기 = page.locator('#formats [data-ask-label]').nth(2);
       await 가기.scrollIntoViewIfNeeded();
       const 이름 = await 가기.getAttribute('data-ask-label');
       await 가기.click();
@@ -386,13 +385,13 @@ export const 시나리오 = {
     });
     await 단계('「선택 해제」', async () => {
       await page.locator('#mailCtxClear').click();
-      await page.waitForFunction((h) => document.querySelector('#mailCtx')?.hidden === true && document.querySelector('#mailHero')?.getAttribute('href') === h && document.querySelector('#mailBtn')?.getAttribute('href') === h, 기본메일, { timeout: 단계한도ms });
+      await page.waitForFunction((h) => document.querySelector('#mailCtx')?.hidden === true && document.querySelector('#mailBtn')?.getAttribute('href') === h, 기본메일, { timeout: 단계한도ms });
     });
     await 단계('「메일 주소 복사」', () => 메일복사확인(page, 'hello@synk.im', 단계한도ms, { 단추: '#copyBtn', 실패: /직접 복사/ }));
     await 단계('강사 소개서 PDF', async () => {
-      const [href, 받기] = await page.locator('#pdfBtn').evaluate((a) => [a.getAttribute('href') || '', a.hasAttribute('download')]);
+      const href = await page.locator('#ask a[href$=".pdf"]').getAttribute('href');
       if (맥락.확인) 맥락.확인.pdf경로 = href;
-      if (!받기 || href !== '/ai/files/shift-instructor-intro.pdf') throw new Error(`#pdfBtn PDF 내려받기 경로가 /ai/files/shift-instructor-intro.pdf 가 아니다: ${href.slice(0, 60)}`);
+      if (href !== '/ai/files/shift-instructor-intro.pdf') throw new Error(`강사 소개서 PDF 경로가 /ai/files/shift-instructor-intro.pdf 가 아니다: ${href.slice(0, 60)}`);
       const 대상 = new URL(href, page.url()).href;
       let 응답 = await page.request.head(대상).catch(() => null);
       if (!응답 || 응답.status() === 405) 응답 = await page.request.get(대상);

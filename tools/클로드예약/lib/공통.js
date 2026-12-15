@@ -615,7 +615,8 @@ function deadlineGuideLines(deadlineIso) {
   if (!at) return [];
   return [
     `- 이 회차는 ${at}(${deadlineIso})에 강제로 끊긴다. 오래 걸리는 일(새 편 시작, 영상 · 그림 굽기 묶음, 최종 렌더, 긴 시험)을 시작하기 전마다 \`Get-Date\`로 시각을 보고, 마감 60분 전부터는 그런 일을 새로 시작하지 마라.`,
-    '- 마감 25분 전에는 하던 일을 멈추고 지금까지를 단계 경계로 올린 뒤(`node tools/예약사본.js 넘기기 --실행` → `node tools/바로올리기.js --모두 -m "…" --실행`) `node tools/예약사본.js 끝 --실행`으로 마쳐라. 못 끝낸 편은 기획.md 맨 아래 「이어서 할 일」에 다음 걸음을 적어 다음 회차가 origin에서 이어 받게 한다.',
+    '- 기획, 제작, 게시 확인을 마칠 때마다 기획.md에 결과 파일 경로, 확인한 게시 주소와 이어서 할 일을 기록한다. 주소를 확인하지 못하면 미확인으로 적는다.',
+    '- 마감 45분 전부터는 바로올리기 --실행을 새로 시작하지 마라. 마감 25분 전에는 작업을 멈추고 `node tools/예약사본.js 넘기기 --실행` 뒤 이번 회차 파일만 확인해 `git commit`으로 남겨라. 실행기가 검사를 거쳐 이어 올린다. 올리기 전 검사와 최종 확인을 통과하지 않은 편은 `작업실등록: true`로 커밋하지 마라.',
   ];
 }
 
@@ -629,7 +630,7 @@ function buildAdapterPrompt({ task, skillText, worktreePath, nowIso = new Date()
     `- 이미 전용 회차 워크트리 ${where} 안에서 origin/master 기준으로 시작했고 \`node tools/예약사본.js 들기 --실행\`을 마쳤다. EnterWorktree · ExitWorktree를 호출하지 말고 이 폴더에서 바로 진행하라.`,
     '- 지금은 Claude 데스크톱 앱이 아니라 `tools/오푸스워커.js --로컬`(솔리오 12개 구독 계정 자동 순환)로 돌고 있다. `mcp__ccd_session_mgmt__archive_session`, `mcp__ccd_session_mgmt__get_usage`, `SendUserFile` 같은 데스크톱 앱 전용 도구는 호출하지 마라.',
     '- Fable 하위 에이전트가 필요하면 바로 호출하되, 한도로 실패하면 Opus 5.5로 이어서 진행한다.',
-    '- 작업을 마치면 `node tools/바로올리기.js`로 커밋 · push하고 `node tools/예약사본.js 끝 --실행`까지 완료하라. 워크트리 정리는 실행기가 깨끗할 때만 한다.',
+    '- 마감 45분 전까지 작업을 마치면 `node tools/바로올리기.js`로 커밋 · push하고 `node tools/예약사본.js 끝 --실행`까지 완료하라. 워크트리 정리는 실행기가 깨끗할 때만 한다.',
     '- 아래 본문 가운데 세션 보관 · 앱 전용 도구를 부르라는 줄은 이 안내가 우선한다.',
     ...deadlineGuideLines(deadlineIso),
     ...trackGuideLines(task, { remoteEnabled }),

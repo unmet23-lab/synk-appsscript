@@ -219,18 +219,33 @@ function JSON쓰기(파일, 값) {
   fs.renameSync(임시, 파일);
 }
 
-function 본문만들기(항목들, 되살림) {
+// 영업은 일반 점검의 여덟 자리를 쓰지 않는다. 표시와 발송 영수증은 같은 목록을 사용한다.
+const 영업알림 = new Set(['pulse-brief-radar', 'shift-b2b-lead-radar', 'inquiry-approval', 'cs-overdue']);
+function 보고항목(목록) {
+  const 기회 = 목록.filter(x => 영업알림.has(x.id));
+  const 일반 = 목록.filter(x => !영업알림.has(x.id)).slice(0, 8);
+  // 이 단계에서 원래 우선 경보 여덟 개는 유지한다. 고객 문의와 영업 기회는 별도다.
+  return [...기회, ...일반];
+}
+
+function 본문만들기(항목들, 되살림, 실적 = '') {
   const 줄들 = ['SYNK · 아침 점검'];
   if (되살림?.예약) {
     줄들.push(`- 백업 자동 재시작: ${되살림.예약} (${되살림.결과 || '시작함'})`);
   }
-  for (const x of 항목들.slice(0, 8)) {
+  const 표시 = 보고항목(항목들);
+  const 영업수 = 표시.filter(x => 영업알림.has(x.id)).length;
+  if (영업수) 줄들.push('오늘 볼 영업 기회');
+  // 텔레그램 한 통 한도 이내에서 모든 제목, 초안 위치와 재시작 안내를 보장한다.
+  for (const [번호, x] of 표시.entries()) {
+    if (영업수 && 번호 === 영업수) 줄들.push('확인할 일');
     const 제목 = clean(x.title, 150);
-    const 설명 = x.detail ? clean(x.detail, 240) : '';
+    const 설명 = x.detail ? clean(x.detail, 표시.length > 8 && !영업알림.has(x.id) ? Math.max(75, Math.floor((3400 - 영업수 * 396) / 8) - 157) : 240) : '';
     줄들.push(`- ${제목}${설명 ? `\n  ${설명}` : ''}`);
   }
-  if (항목들.length > 8) {
-    줄들.push(`그 밖에 ${항목들.length - 8}건 더 있어요.`);
+  if (실적) 줄들.push(clean(실적, 240));
+  if (항목들.length > 표시.length) {
+    줄들.push(`그 밖에 ${항목들.length - 표시.length}건 더 있어요.`);
   }
   return 줄들.join('\n');
 }
@@ -630,10 +645,20 @@ function 클로드예약건강점검({ 상태파일, 지금 = new Date(), 목록
   if (이상.length > 3) 문제.push(`클로드 예약 그 밖에 ${이상.length - 3}건 더`);
 
   const 남은 = [];
-  for (const [, t] of 작업들) {
+  for (const [id, t] of 작업들) {
+    const 보류 = Array.isArray(t.blockedPushes) ? t.blockedPushes : [t.lastPendingPush];
+    for (const p of 보류) {
+      if (p?.fails >= 2 && typeof p.dir === 'string' && fs.existsSync(p.dir))
+        문제.push('클로드 예약 ' + id + '의 같은 커밋을 ' + p.fails + '회 연속 올리지 못했습니다.');
+    }
+    for (const x of Array.isArray(t.remainingWorktrees) ? t.remainingWorktrees : []) {
+      if (!x || typeof x.dir !== 'string' || !fs.existsSync(x.dir) || (!x.commits && !x.changes)) continue;
+      문제.push('클로드 예약 ' + id + '에 남은 작업이 있습니다. 미완성 파일 ' + (x.changes ?? '미확인') + '개, 미반영 커밋 ' + x.commits + '개' + (x.stale ? ' (3일 경과로 자동 올리기 제외)' : ''));
+      // 상세 내역이 있는 사본은 아래의 예전 미정리 수에 다시 세지 않는다.
+    }
     const 후보 = [...(Array.isArray(t.preservedWorktrees) ? t.preservedWorktrees : []), t.preservedWorktree];
     for (const p of 후보) {
-      if (typeof p !== 'string' || !p || 남은.includes(p)) continue;
+      if (typeof p !== 'string' || !p || 남은.includes(p) || (Array.isArray(t.remainingWorktrees) && t.remainingWorktrees.some(x => x?.dir === p && (x.commits || x.changes)))) continue;
       try { if (fs.existsSync(p)) 남은.push(p); } catch { /* 못 보면 넘어간다 */ }
     }
   }
@@ -1079,7 +1104,10 @@ async function 실행(옵션 = {}) {
     { 끔: 옵션.skipNightlyQaCheck, 함수: 옵션.nightlyQaCheck, 파일: 옵션.nightlyQaFile, 기본: ({ 상태파일, 지금 }) => 야간QA점검({ ...(상태파일 ? { 경로: 상태파일 } : {}), 지금 }).문제, id: 'nightly-qa-health', kind: 'nightly_qa', 이름: '클라우드 야간 QA' },
     { 끔: 옵션.skipGcsBackupCheck, 함수: 옵션.gcsBackupCheck, 파일: 옵션.gcsBackupFile, 기본: ({ 상태파일, 지금 }) => GCS백업점검({ ...(상태파일 ? { 경로: 상태파일 } : {}), 지금 }).문제, id: 'gcs-backup-health', kind: 'gcs_backup', 이름: '2차 GCS 암호 백업' },
     // 12-12 — 회차마다 실패하는 Windows 예약(작업 스케줄러는 마지막 결과만 남긴다). 「SYNK 예약 결과 기록」이 30분마다 남긴 이력에 지금 결과를 더해 연속 실패만 본다(tools/예약결과.js).
-    { 끔: 옵션.skipSchedTaskCheck, 함수: 옵션.schedTaskCheck, 파일: 옵션.schedTaskHistoryFile, 기본: ({ 상태파일, 지금 }) => require('./예약결과.js').점검({ 상태파일, 지금 }), id: 'sched-task-failures', kind: 'sched_tasks', 이름: 'SYNK 예약',
+    { 끔: 옵션.skipSchedTaskCheck, 함수: 옵션.schedTaskCheck, 파일: 옵션.schedTaskHistoryFile, 기본: ({ 상태파일, 지금 }) => require('./예약결과.js').점검({ 상태파일, 지금 }).map(s => s
+      .replaceAll('SYNK 수집 서버 받기','수집 자료 받기')
+      .replaceAll('SYNK 서버 자동화 받기','성과 장부 반영')
+      .replaceAll('SYNK 자동화 서버 받기','자동화 변경안 반영')), id: 'sched-task-failures', kind: 'sched_tasks', 이름: 'SYNK 예약',
       제목: (문제) => `손볼 SYNK 예약 ${문제.length}건` },
     { 끔: 옵션.skipReelsLogoutCheck, 함수: 옵션.reelsLogoutCheck, 파일: 옵션.reelsLogoutStateFile, 기본: 인스타릴스로그아웃점검, id: 'reels-logout-pause', kind: 'reels_logout', 이름: '인스타 릴스 수집',
       // 파일이 깨져 못 읽은 것까지 「로그인 풀림」으로 보이지 않게, 실제 로그아웃 멈춤일 때만 그 제목을 쓴다(GA5).
@@ -1286,6 +1314,16 @@ async function 실행(옵션 = {}) {
         detail: `첫 연락 보관함이나 승인 상태를 읽지 못했어요(${까닭}). node tools/영업자동화/cli.mjs 첫연락으로 상태를 확인해 주세요.` });
     }
   }
+  let 실적 = '';
+  const { 전날실적, 영업목록 } = require('./lib/아침실적.cjs');
+  const 업무루트 = 옵션.resultRoot || (!process.env.NODE_TEST_CONTEXT && 공용작업본(옵션.mainRepoRoot || path.join(__dirname, '..')));
+  if (업무루트) {
+    try {
+      const 요약 = 전날실적(업무루트, now, 옵션.localResults || path.join(로컬앱폴더(), 'synk'));
+      실적 = 요약.실적;
+      수집이벤트.unshift(...요약.결과);
+    } catch { 수집이벤트.push({ id: 'result-error', needs_attention: true, title: '어제 진행 기록을 읽지 못했어요' }); }
+  }
   수집이벤트.unshift(...최우선이벤트);
   // git 잠금 치움 안내: 이미 한 번 알린 notice id는 다시 알리지 않는다.
   const 본알림파일 = path.join(점검방, 'seen-notices.json');
@@ -1314,6 +1352,7 @@ async function 실행(옵션 = {}) {
       attention: 알림항목.length,
     },
     attentionIds: 알림항목.map((x) => x.id),
+    shownIds: 보고항목(알림항목).map((x) => x.id),
     docBloatAudit: 문서비대 ? { title: 문서비대.title, detail: 문서비대.detail } : null,
     radar: radarRes ? {
       newBriefs: radarRes.newBriefs?.length || 0,
@@ -1330,7 +1369,7 @@ async function 실행(옵션 = {}) {
     return { ...요약, status: 'ok', sent: false, text: '' };
   }
 
-  const text = 본문만들기(알림항목, 되살림);
+  let text = 본문만들기(알림항목, 되살림, 실적);
   if (dryRun) {
     return { ...요약, status: 'dryrun', sent: false, text };
   }
@@ -1350,6 +1389,12 @@ async function 실행(옵션 = {}) {
   }
 
   const sendFn = 옵션.sender || ((target, msg, opts) => 텔레그램.보내기(target, msg, opts));
+  if (radarRes && 업무루트 && !옵션.radarCheck && (radarRes.pendingBriefs?.length || radarRes.pendingLeads?.length)) {
+    try {
+      const 수 = 영업목록(옵션.radarDir || path.join(업무루트, '.tmp', '레이더'), radarRes);
+      if (수) text = text.replace('오늘 볼 영업 기회', '오늘 볼 영업 기회  PC 목록 .tmp/레이더/영업검토.md');
+    } catch { /* 본문의 원래 초안 위치를 유지한다 */ }
+  }
   let sendResult;
   try {
     sendResult = await sendFn(대상, text, { silent: true });
@@ -1365,13 +1410,14 @@ async function 실행(옵션 = {}) {
     message_id: sendResult?.message_id ?? null,
     error: sendResult?.error ?? null,
     attentionIds: 요약.attentionIds,
+    shownIds: 요약.shownIds,
   });
 
-  // 레이더 알림 완료 표시(GA1 · A1): 발송에 성공했고 본문(앞 8건)에 실린 레이더 이벤트면 그 회차의 대기 항목 전체를 표시한다.
+  // 발송 성공 후 실제로 본문에 표시한 묶음만 알림 완료로 처리한다.
   // 발송 실패 · already_claimed · 8건 밖으로 잘림이면 표시하지 않아 다음 점검에 다시 실린다. 주입 함수 시험은 radarMarkNotified가 있을 때만 표시한다.
   let radarNotified = null;
   if (sendResult?.ok === true && 레이더알림.size && (옵션.radarMarkNotified || !옵션.radarCheck)) {
-    const 실린id = new Set(알림항목.slice(0, 8).map((x) => x.id));
+    const 실린id = new Set(요약.shownIds);
     const 키 = (종류) => [...레이더알림].filter(([id, v]) => v.종류 === 종류 && 실린id.has(id)).flatMap(([, v]) => v.키들).filter((k) => typeof k === 'string' && k);
     const briefKeys = 키('brief'), engineKeys = 키('engine'), leadKeys = 키('lead');
     if (briefKeys.length || engineKeys.length || leadKeys.length) {
@@ -1387,7 +1433,7 @@ async function 실행(옵션 = {}) {
   }
 
   if (sendResult?.ok && 잠금안내.length) {
-    const merged = [...new Set([...본알림, ...잠금안내.map((x) => x.id)])].slice(-100);
+    const merged = [...new Set([...본알림, ...잠금안내.filter(x => 요약.shownIds.includes(x.id)).map((x) => x.id)])].slice(-100);
     JSON쓰기(본알림파일, merged);
   }
 

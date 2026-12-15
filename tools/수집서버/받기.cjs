@@ -887,6 +887,18 @@ async function main(argv = process.argv.slice(2)) {
     return 1;
   }
   const r = await 받기(옵션);
+  if (!옵션.확인 && r.코드 === 0 && !process.env.NODE_TEST_CONTEXT) {
+    const root = 공용작업본(저장소);
+    const date = new Date(Date.now()+9*3600000).toISOString().slice(0,10);
+    if (fs.existsSync(path.join(root,'.tmp','수요스캔',date,'기획인계.json'))) {
+      try { r.요약.검토자료 = require('../수요스캔/기획검토.cjs').prepare(root,date)?.count; }
+      catch { r.요약.검토자료오류 = true; }
+    }
+    try {
+      const 결과 = await require('./대화복구.cjs').recover(설정(옵션));
+      if (결과) r.요약.대화복구 = 결과;
+    } catch { r.요약.대화복구 = { 실패: true }; }
+  }
   console.log(JSON.stringify(r.요약, null, 2));
   for (const line of r.알림) console.error(line);
   return r.코드;
