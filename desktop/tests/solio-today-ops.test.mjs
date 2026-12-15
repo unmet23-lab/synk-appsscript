@@ -65,7 +65,9 @@ test('실제 엔진: 할 일이 아닌 결과는 오늘 목록에 줄로 서지 
   for (const t of titles) assert.match(t, /기$/, '오늘의 줄은 모두 할 일의 이름이다');
   const engineTitles = data.cards.map(c => c.title);
   // 엔진은 이 결과들을 카드로 낸다. 오늘은 할 일만 세운다
-  for (const [why, re] of [['돈을 다 받은 건', /^정유나님 정산 확인$/], ['더 안내할 것이 없는 자리', /^다음 안내를 멈췄습니다$/], ['찾지 못한 반복 질문', /질문을 찾지 못했습니다$|최근 질문이 없습니다$/]]) {
+  // 주문 비서 칸(체험, 요약, 설정)은 사업 점검 창에서 쓴다. 주문 한눈에 보기는 맡은 주문이 있을 때만 엔진이 낸다
+  // 주문 요약은 아래에서 실제 주문을 넘겨 카드 생성부터 검사한다.
+  for (const [why, re] of [['사업 점검 창에서 하는 답장 연습', /^주문 문의 답장 연습$/], ['사업 점검 창에서 고르는 답장 말투', /^답장 말투 설정$/], ['돈을 다 받은 건', /^정유나님 정산 확인$/], ['더 안내할 것이 없는 자리', /^다음 안내를 멈췄습니다$/], ['찾지 못한 반복 질문', /질문을 찾지 못했습니다$|최근 질문이 없습니다$/]]) {
     assert.ok(engineTitles.some(t => re.test(t)), `엔진이 ${why}을 내야 이 시험이 선다: ${engineTitles.join(' / ')}`);
     assert.equal(titles.some(t => re.test(t)), false, why);
   }
@@ -185,4 +187,19 @@ test('달만 적은 글도 읽는 말로 바꾸고, 파일 이름과 적는 법�
   // 납품 표의 파일 이름도 엔진이 쓴 그대로다
   const sent = readOps({ id: 'd', kind: 'delivery', title: '이도윤 납품 파일 1개', detail: '2026-12-14.pdf → 2026-12-14.pdf (12,000바이트, a1b2c3)' }, AT);
   assert.equal(sent.table[0][0], '2026-12-14.pdf');
+});
+
+test('사업 점검의 주문 요약과 연습, 설정은 오늘에서 빼되 같은 제목의 실제 업무는 남긴다', () => {
+  const { board, styleCard } = require('../src/solio-customer-journey.cjs');
+  const order = { id: 'customer-order-1', kind: 'work', title: '주문 확인하기', detail: '확인할 내용이 있습니다.', choices: [] };
+  const cards = [order, styleCard({}), { ...order, id: 'customer-practice' }];
+  board({ inbox: [{ cardId: order.id, ref: 'A01' }] }, cards);
+  const digest = cards.find(c => c.id === 'customer-board');
+  assert.ok(digest);
+  assert.match(digest.detail, /A01/);
+  const before = structuredClone(cards);
+  const { items, asks } = fromOps({ cards }, AT);
+  assert.deepEqual(items.map(item => item.id), ['ops:customer-order-1']);
+  assert.deepEqual(asks, []);
+  assert.deepEqual(cards, before);
 });

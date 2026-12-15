@@ -24,6 +24,7 @@ export function dayWords(text, now = Date.now()) {
 /* ── 할 일인가 ──
    누를 것(초안, 고르기)이 없는 막힌 카드 가운데 할 일이 아닌 결과: 찾은 것이 없다, 자료를 연결하거나 채워 달라, 아직 청구할 수 없다, 다음 안내가 필요 없다.
    모르는 종류와 모르는 글은 남긴다(새 점검이 말없이 사라지지 않게). 뺀 카드는 사업 점검 창에 그대로 있다 */
+const CUSTOMER_PANEL = new Set(['customer-practice', 'customer-board', 'customer-style']);
 const RESULT = Object.freeze({
   lead: t => /대상에서 제외했습니다$/.test(t),
   balance: (t, d) => (/견적 확인 필요$/.test(t) && /확정한 견적이 없어/.test(d)) || (/정산 확인$/.test(t) && !/^초과 입금 /m.test(d)),
@@ -36,6 +37,8 @@ const RESULT = Object.freeze({
 export function opsTask(card) {
   const title = flat(card?.title), detail = str(card?.detail).trim(), kind = str(card?.kind);
   if (kind === 'shop' && /안내를 점검했습니다$/.test(title)) return false;
+  // 주문 비서 칸 셋(답장 연습, 주문 한눈에 보기, 답장 말투)은 사업 점검 창에서 쓰는 체험, 요약, 설정이다. 할 일이 아니어서 오늘 줄로 세우지 않는다
+  if (CUSTOMER_PANEL.has(str(card?.id))) return false;
   if (card?.blocked !== true) return true;
   if (/확인 결과$|자료를 연결하세요$/.test(title)) return false;
   return !(Object.hasOwn(RESULT, kind) && RESULT[kind](title, detail));
