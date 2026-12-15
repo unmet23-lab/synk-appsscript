@@ -568,10 +568,10 @@ function 윈도우기록(거울, 자리, 지금, 상태파일, 돌림 = spawnSyn
 /** 복원 입구 파일을 거울 맨 위에 둔다(GitHub Download ZIP · 드라이브 zip을 풀자마자 더블클릭하도록). */
 function 복원입구(코드뿌리) {
   const 덧 = new Map();
-  for (const 이름 of ['restore.ps1', '복원풀기.cjs', '복원점검.cjs', '복원시험.cjs', '암호묶음.py', '드라이브.py', '암호흐름.cjs', '암호.js', '작업방식.cjs']) {
+  for (const 이름 of ['restore.ps1', '복원풀기.cjs', '복원점검.cjs', '복원시험.cjs', '암호묶음.py', '드라이브.py', '암호흐름.cjs', '암호.js', '작업방식.cjs', 'solio_resume.py', 'solio_store.py', 'solio_work.py', 'solio_cloud.py']) {
     try { 덧.set(`복원/${이름}`, fs.readFileSync(path.join(코드뿌리, 이름))); } catch {}
   }
-  for (const [원본, 자리] of [['복원 시작.cmd', '복원 시작.cmd'], ['먼저 읽기.md', 'README.md']]) {
+  for (const [원본, 자리] of [['복원 시작.cmd', '복원 시작.cmd'], ['먼저 읽기.md', 'README.md'], ['Solio-Recover.cmd', 'Solio-Recover.cmd']]) {
     try { 덧.set(자리, fs.readFileSync(path.join(코드뿌리, 원본))); } catch {}
   }
   return 덧;
