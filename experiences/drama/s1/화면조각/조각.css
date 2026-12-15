@@ -10,8 +10,12 @@
 :where(.wg) :where(ol){list-style:none}
 :where(.wg) :where(img){max-width:100%}
 :where(.wg) :where(button){margin:0;padding:0;border:0;background:none;color:inherit;font:inherit;letter-spacing:inherit;text-align:inherit;text-decoration:none;cursor:pointer;-webkit-tap-highlight-color:transparent}
-:where(.wg) :where(button:disabled){cursor:default}
-.wg button:focus-visible{outline:1px solid currentColor;outline-offset:2px}
+/* 초점 테는 글자 색이 아니라 먹색이다(검게 채운 단추의 글자는 바탕색이라 종이 위에서 보이지 않는다). 나란히 붙은 칸은 이웃에 가리지 않게 안쪽에 긋는다. */
+.wg button:focus-visible{outline:2px solid var(--wg-ink,currentColor);outline-offset:2px}
+.wg .wg-opt:focus-visible{outline-color:currentColor;outline-offset:-5px}
+/* 얹는 쪽(드라마 재생기)의 button:disabled 흐림과 손 모양이 닿지 않게 여기서 정한다. 고른 말, 정해진 팀, 낸 지원서의 카드는 잠겨도 흐려지지 않는다. */
+.wg button:disabled{cursor:default}
+.wg-opt:disabled,.wg-card:disabled{opacity:1}
 .wg [hidden]{display:none!important}
 
 .wg-dark{--wg-ink:var(--ink,#FAFAF9);--wg-ink2:var(--ink2,rgba(250,250,249,.76));--wg-ink3:var(--ink3,rgba(250,250,249,.58));--wg-line:var(--line2,rgba(255,255,255,.14));--wg-bg:#0a0a0a;background:#0a0a0a;color:var(--wg-ink)}
@@ -23,9 +27,10 @@
 .wg-foot{padding-top:20px}
 .wg-primary{display:block;width:100%;min-height:48px;padding:12px 16px;border-radius:2px;background:var(--wg-ink);color:var(--wg-bg);font-size:16px;font-weight:700;text-align:center;transition:opacity .2s ease}
 .wg-primary:disabled{opacity:.3}
+.wg-primary[aria-busy=true]{border:1px solid var(--wg-line);background:none;color:var(--wg-ink);cursor:default}
 
 /* 2화 지원서 */
-.wg-apply{padding:28px 20px 24px}
+.wg-apply{padding:28px 20px 24px;font-size:16px;line-height:normal;text-align:start}
 .wg-apply-head{padding-bottom:20px;border-bottom:1px solid var(--wg-line)}
 .wg-apply-head small{display:block;font-size:12px;font-weight:600;letter-spacing:0;color:var(--wg-ink3)}
 .wg-apply-head h2{margin-top:6px;font-size:24px;font-weight:800;line-height:1.2;letter-spacing:-.045em}
@@ -39,6 +44,9 @@
 .wg-opt small{display:block;margin-top:2px;font-size:12px;font-weight:400;letter-spacing:0;color:var(--wg-ink3)}
 .wg-opt[aria-pressed=true]{background:var(--wg-ink);color:var(--wg-bg)}
 .wg-opt[aria-pressed=true] small{color:inherit;opacity:.72}
+.wg-opt:disabled:not([aria-pressed=true]){opacity:.4}
+/* 풀이가 두 줄이 되는 칸(좁은 화면의 영어)이 있어도 세 말의 첫 줄은 나란하다. */
+.wg-apply .wg-opt{display:flex;flex-direction:column;align-items:center;padding-top:9px}
 .wg-cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:12px;margin-top:12px}
 .wg-card{display:block;width:100%;min-width:0;padding:14px;border:1px solid var(--wg-line);transition:opacity .2s ease}
 .wg-card[aria-pressed=true]{border-color:var(--wg-ink)}
@@ -62,6 +70,26 @@
 .wg-sum dt{font-size:12px;font-weight:600;color:var(--wg-ink3)}
 .wg-sum dd{margin-top:2px;font-size:18px;font-weight:800;letter-spacing:-.03em}
 .wg-cards-one{margin-top:0;max-width:360px}
+.wg-done h3:focus{outline:0}
+.wg-saved{margin-top:10px;font-size:14px;font-weight:600;line-height:1.55}
+/* 재생 화면의 지원서(보내기를 받은 판): 단추 줄이 아래에 붙어, 긴 종이의 어디를 보고 있어도 저장하는 중, 못 한 까닭, 「다음으로」가 보인다. */
+.wg-send{padding-bottom:0}
+.wg-send .wg-teams{border-bottom:0}
+.wg-send .wg-foot{position:sticky;bottom:0;z-index:1;margin:0 -20px;padding:12px 20px max(12px,env(safe-area-inset-bottom,0px));border-top:1px solid var(--wg-line);background:var(--wg-bg)}
+.wg-send .wg-error{margin:0 0 12px;font-size:14px;color:var(--wg-ink)}
+/* 넓은 화면에서 재생 화면은 모서리가 둥글다. 단추의 아래 모서리가 그 둥근 끝에 붙지 않게 띄운다. */
+@media (min-width:560px){.wg-send .wg-foot{padding-bottom:20px}}
+/* 자판으로 옮겨 간 칸과 답이 온 뒤의 낸 제목(아래 두 줄까지)이 붙은 단추 줄에 가리지 않게, 화면을 밀 때 그만큼 띄운다. */
+.wg-send :is(.wg-opt,.wg-card){scroll-margin-bottom:96px}
+.wg-send .wg-done h3{font-size:22px;font-weight:800;letter-spacing:-.04em;scroll-margin:20px 0 170px}
+.wg-send .wg-cards-one{max-width:none;margin-bottom:20px}
+/* 재생 화면은 어느 너비에서나 카드가 위아래로 쌓인다. 단추 줄이 늘 보이므로, 아래에 있는 내 팀을 못 본 채 내지 않게 정해진 팀이 먼저 선다. */
+.wg-send .wg-teams[data-state=잠김] .wg-card[aria-pressed=true]{order:-1}
+/* 서울행과 같은 줄바꿈: 제목과 방 이름은 고르게 나누고, 문장은 마지막 줄에 낱말 하나만 남기지 않는다. */
+.wg-apply :is(h2,h3,.wg-card-room){text-wrap:balance}
+.wg-apply :is(p,.wg-apply-head small){text-wrap:pretty}
+/* 몽골어의 Ө와 ө는 가장 굵은 글자에서 속이 막힌다. */
+.wg-apply:lang(mn) :is(h2,h3){font-weight:700;letter-spacing:-.03em}
 
 /* 방 */
 .wg-room{padding-bottom:8px}

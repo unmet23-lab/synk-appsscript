@@ -12,6 +12,9 @@ const rejectedCommands=new Set(['INVALID_PLAY_COMMAND','INVALID_PLAY_REQUEST','I
 const rejection=cause=>rejectedCommands.has(cause?.code)&&(cause.code!=='INVALID_PLAY_STATE'||cause.status===400);
 // The record keys the server says it accepts, from its latest success response (4-7 GF1). An older
 // server sends no list, and a list that is not all key names counts as none: null, never a guess.
+// Records only their own window may choose, because a plain choice would drop what only the side not chosen holds:
+// the drama's life record (My Seoul Drama folds its season facts when choosing; play-data.mjs lists the key).
+const FOLDED_KEYS=new Set(['synk.life-korean.progress.v1']);
 const readRecordKeys=value=>Array.isArray(value)&&value.every(key=>typeof key==='string'&&key.length>0&&key.length<=200)?Object.freeze([...value]):null;
 /** Authenticated WORLD owns this host; iframe games receive methods, never credentials. */
 export function createWorldPlayHost({accountId,client,guard,onStatus=()=>{},storage=globalThis.localStorage,locks=globalThis.navigator?.locks,uuid=()=>crypto.randomUUID(),now=Date.now}){
@@ -59,6 +62,9 @@ export function createWorldPlayHost({accountId,client,guard,onStatus=()=>{},stor
   function records(entries=pending()){const result={...state.records};for(const entry of entries)if(entry.body.action==='progress')for(const change of entry.body.changes){if(change.value===null)delete result[change.key];else result[change.key]=change.value;}return result;}
   function queue(body){check();try{const entry={accountId,at:pending().reduce((at,x)=>Math.max(at,x.at+1),now()),body:{...body,id:body.id||uuid()}};storage.setItem(prefix+entry.body.id,JSON.stringify(entry));return entry;}catch(cause){emit('offline',error('PLAY_STORAGE_UNAVAILABLE','저장을 기다리는 기록을 이 기기에 남기지 못했어요. 기기 저장 공간을 비운 뒤 다시 해 주세요.'));throw cause;}}
   const serial=task=>locks?.request?locks.request(`synk-play-account:${accountId}`,task):task();
+  // 'remote'(계정)를 골라 쓰기 없이 이 기기 초안을 지운 열쇠의 이 기기 값. 보낼 목록이 다 비기 전(고르기가 끝나기 전)에
+  // 반대쪽을 누르면 이 값으로 다시 고른다(마지막에 고른 쪽이 이긴다). 보낼 목록이 다 비면 잊는다.
+  const keptLocal=new Map();
   async function flush(){
     check();if(inflight)return inflight;
     inflight=serial(async()=>{
@@ -73,7 +79,7 @@ export function createWorldPlayHost({accountId,client,guard,onStatus=()=>{},stor
         if(waitingWallets.has(entry.body.id))waitingWallets.set(entry.body.id,last);
         storage.removeItem(prefix+entry.body.id);
       }
-      emit('synced');return last;
+      keptLocal.clear();emit('synced');return last;
     }).catch(cause=>{reportFailure(cause);throw cause;}).finally(()=>{inflight=null;});
     return inflight;
   }
@@ -124,28 +130,81 @@ export function createWorldPlayHost({accountId,client,guard,onStatus=()=>{},stor
     finally{waitingWallets.delete(entry.body.id);}
   }
   async function importLegacy(){await ready();check();if(revision!==0)throw error('PLAY_IMPORT_EXISTS','계정에 이미 게임 기록이 있어요. 기존 기록은 합치지 않았어요.');const old=legacy();if(!old)throw error('INVALID_PLAY_STATE');queue({action:'import',expected_revision:0,state:{wallet:old.wallet,records:old.records}});await flush();return status();}
-  async function resolve(choice){
+  // 이 호스트가 앞서 고른 값의 쓰기 번호와 고른 쪽(번호마다). 보내다 끊긴 뒤 다시 누를 때 같은 쪽이면 고르지 않고 보내고, 반대쪽이면 그 값도 다시 고른다(마지막에 고른 쪽이 이긴다).
+  const lastChoice=new Map();
+  // 받은 서버 기록에 이어지지 않는 초안(갈린 초안)과 가져오기 초안만 고르기 대상이다. 열쇠마다 서버 값에서 시작해 초안을 보낼 차례대로 따라가며
+  // 앞값이 지금 값과 같으면 이어진 초안이고, 값이 이미 서버 값이면 닿은 초안이다. 한 번 끊긴 열쇠의 뒤 초안은 모두 갈린 초안이다.
+  // 이어진 초안은 고르지 않고 그대로 보낸다(다른 창이 이미 고른 뒤 남긴 새 초안, 갈리지 않은 다른 놀이의 초안).
+  function brokenKeys(entries){
+    const now=new Map(),broken=new Set();
+    for(const entry of entries){
+      if(entry.body.action!=='progress')continue;
+      for(const change of entry.body.changes){
+        const current=now.has(change.key)?now.get(change.key):(state.records[change.key]??null);
+        if(!broken.has(change.key)&&(change.previous===current||change.value===current))now.set(change.key,change.value);
+        else broken.add(change.key);
+      }
+    }
+    return broken;
+  }
+  // 한 열쇠에서 하나라도 갈렸으면 그 열쇠의 초안은 모두 고르기 대상이다. 앞의 이어진 초안을 남기면 그것이 먼저 닿아 고른 값의 앞값이 어긋나 다시 갈린다.
+  const touches=(entry,keys)=>entry.body.action==='progress'&&entry.body.changes.some(change=>keys.has(change.key));
+  function conflictingDrafts(entries){const broken=brokenKeys(entries);return entries.filter(entry=>entry.body.action==='import'||touches(entry,broken));}
+  // 보낸 쓰기는 고른 것으로 기억하지 않는다
+  const forgetSent=()=>{const left=new Set(pending().map(entry=>entry.body.id));for(const id of [...lastChoice.keys()])if(!left.has(id))lastChoice.delete(id);};
+  async function resolve(choice,{combine=null,stored=null,only=null}={}){
     check();if(!['remote','local'].includes(choice))throw error('INVALID_RESOLUTION');if(inflight)await inflight.catch(()=>{});check();
-    const entries=pending(),desired=records(entries);await receive(()=>client.load());check();
+    await receive(()=>client.load());check();
+    // 서버 기록을 받은 뒤에 보낼 목록을 읽는다. 기다리는 사이 다른 창이 갈림을 골라 초안을 지웠거나 보냈으면 그 초안은 고를 것이 아니다(옛 초안을 되살려 새 기록을 덮지 않는다).
+    const entries=pending(),desired=records(entries);
     // Wallet commands always retain their id and server authority. Only conflicting
     // progress drafts are chosen, and old records remain available in an explicit backup.
-    const imports=entries.filter(x=>x.body.action==='import');if(imports.length&&choice==='local')throw error('IMPORT_CONFLICT','계정에 이미 게임 기록이 있어요. 계정 기록을 선택해 주세요.');
-    const drafts=entries.filter(x=>x.body.action==='progress'||x.body.action==='import');
-    if(drafts.length)storage.setItem(`synk.play.account.v1:${encodeURIComponent(accountId)}:recovery:${uuid()}`,JSON.stringify({accountId,at:now(),drafts}));
+    // 고르기 대상: 갈린 초안(only가 있으면 그 열쇠를 바꾸는 것만)과, 이 호스트가 앞서 반대쪽을 골라 남은 쓰기
+    // only가 있으면 그 열쇠를 바꾸는 진도 초안만 본다(가져오기와 다른 놀이의 쓰기는 그 놀이에서 고른다). 앞서 고른 쓰기에도 같은 거름을 쓴다.
+    const inScope=entry=>!only||(entry.body.action==='progress'&&entry.body.changes.some(change=>only(change.key)));
+    // 반대쪽으로 다시 고르는 앞선 쓰기의 열쇠는 그 뒤에 쌓인 초안까지 모두 다시 고른다(그 쓰기 위에 이어진 초안을 남기면 앞값이 어긋나 다시 갈린다)
+    const keys=brokenKeys(entries);
+    for(const entry of entries)if(inScope(entry)&&lastChoice.has(entry.body.id)&&lastChoice.get(entry.body.id)!==choice)for(const change of entry.body.changes??[])keys.add(change.key);
+    const drafts=entries.filter(entry=>inScope(entry)&&(entry.body.action==='import'||touches(entry,keys)));
+    // 앞서 'remote'로 지운 이 기기 값은 그 열쇠에 새 초안이 쌓이지 않았을 때만 되살린다(쌓였으면 그 초안이 이어 간다)
+    const revive=choice==='local'?[...keptLocal].filter(([key])=>(!only||only(key))&&!entries.some(entry=>touches(entry,new Set([key])))):[];
+    const imports=drafts.filter(x=>x.body.action==='import');if(imports.length&&choice==='local')throw error('IMPORT_CONFLICT','계정에 이미 게임 기록이 있어요. 계정 기록을 선택해 주세요.');
+    // 고를 것이 없다(다른 창이 이미 골랐거나, 남은 초안이 모두 서버 기록에 이어지거나, 앞서 고른 쪽을 다시 눌렀다): 고르지 않고 보낸다
+    if(!drafts.length&&!revive.length){await flush();check();forgetSent();return status();}
     // For each record the drafts set, the choice fixes the base of an open game that saw one of them:
     // the account value or the chosen local draft as of this choice. A later refresh does not move it,
     // so unseen progress still meets the CAS.
     const chosen=new Map(),written=[];
     for(const entry of drafts)if(entry.body.action==='progress')for(const change of entry.body.changes)chosen.set(change.key,{value:(choice==='local'?desired:state.records)[change.key]??null});
+    for(const [key,value] of revive)if(!chosen.has(key))chosen.set(key,{value});
+    // The drama's life record holds facts a plain choice drops from the side not chosen (an application, finished episodes).
+    // Only the drama's own window can fold them, so a choice that replaces a life draft must bring a combine. Nothing is applied.
+    if(typeof combine!=='function'&&[...chosen.keys()].some(key=>FOLDED_KEYS.has(key)))throw error('PLAY_CHOICE_IN_WORLD','나의 서울 드라마 기록은 그 앱에서 골라 주세요. 그곳에서 고르면 두 기록에만 있던 것도 함께 남아요. / Choose in My Seoul Drama so nothing from either record is lost.');
+    // A caller may fold into the chosen value what only the other side holds (combine). It runs here, after the account value
+    // is read and before anything is stored or removed, so the folded value is stored in the same step as the choice: a closed
+    // window leaves it in the outbox, and an account value that changed since still meets the CAS. A throw applies nothing,
+    // not even the backup below.
+    // An open game that saw a replaced draft keeps the chosen value as its base, not the folded one, so a screen that never
+    // read the folded value meets the CAS instead of writing over it.
+    const folded=new Map();
+    if(typeof combine==='function')for(const [key,base] of chosen){const value=combine(key,base.value,(choice==='local'?state.records:desired)[key]??null);if((value===null||typeof value==='string')&&value!==base.value)folded.set(key,value);}
+    if(drafts.length)storage.setItem(`synk.play.account.v1:${encodeURIComponent(accountId)}:recovery:${uuid()}`,JSON.stringify({accountId,at:now(),drafts}));
     // Outbox order: backup, every chosen local draft, and only then removal of the drafts they replace.
     // If storing a chosen draft fails, the ones already stored are taken back and the old drafts stay:
     // the choice is not applied, the failure is reported, and the next flush shows the conflict again.
-    if(choice==='local')try{for(const [key,base] of chosen){const previous=state.records[key]??null;if(previous!==base.value){base.basis=queue({action:'progress',changes:[{key,previous,value:base.value}]}).body.id;written.push(base.basis);}}}
+    try{for(const [key,base] of chosen){const previous=state.records[key]??null,value=folded.has(key)?folded.get(key):base.value;if(previous!==value){base.basis=queue({action:'progress',changes:[{key,previous,value}]}).body.id;written.push(base.basis);}}}
     catch(cause){for(const id of written)try{storage.removeItem(prefix+id);}catch{}throw cause;}
+    // The chosen values are in the outbox now. A caller that folded may record what it decided in this same step (stored).
+    if(typeof stored==='function')try{stored(written);}catch{/* Recording what was decided never undoes the choice. */}
     // The choice replaces these drafts now, even if the next flush fails.
-    for(const entry of drafts){storage.removeItem(prefix+entry.body.id);discarded.set(entry.body.id,chosen);}
-    await flush();return status();
+    // 생활 기록은 열려 있던 화면의 바탕을 옮기지 않는다. 합친 값이 고른 값과 같아도 그 화면이 읽은 초안과는 다를 수 있어, 다시 세우기 전의 그 화면이 쓰면 늘 갈린다.
+    const follow=new Map([...chosen].filter(([key])=>!FOLDED_KEYS.has(key)));
+    for(const entry of drafts){storage.removeItem(prefix+entry.body.id);discarded.set(entry.body.id,follow);}
+    for(const entry of drafts)lastChoice.delete(entry.body.id);for(const id of written)lastChoice.set(id,choice);
+    // 'remote'로 쓰기 없이 지운 열쇠는 그때의 이 기기 값을 기억하고, 쓰기가 남았거나 'local'로 고른 열쇠는 잊는다
+    for(const [key,base] of chosen){const mine=desired[key]??null;if(choice==='remote'&&base.basis===undefined&&mine!==base.value)keptLocal.set(key,mine);else keptLocal.delete(key);}
+    await flush();forgetSent();return status();
   }
-  const api=Object.freeze({ready,retry,flush,wallet,importLegacy,resolve,hasLegacy,status,storage:()=>{check();return createGameStorage();},subscribe(fn){check();listeners.add(fn);fn(status());return()=>listeners.delete(fn);},stop(){if(stopped)return;stopped=true;clearTimeout(timer);emit('stopped');listeners.clear();},snapshot(){check();return {accountId,revision,state:clone({...state,records:records()})};}});
+  const api=Object.freeze({ready,retry,flush,wallet,importLegacy,resolve,hasLegacy,status,conflicts(){check();return [...new Set(conflictingDrafts(pending()).flatMap(entry=>entry.body.changes?.map(change=>change.key)??[]))];},choosing(){check();forgetSent();return lastChoice.size>0||keptLocal.size>0;},storage:()=>{check();return createGameStorage();},subscribe(fn){check();listeners.add(fn);fn(status());return()=>listeners.delete(fn);},stop(){if(stopped)return;stopped=true;clearTimeout(timer);emit('stopped');listeners.clear();},snapshot(){check();return {accountId,revision,state:clone({...state,records:records()})};}});
   return api;
 }

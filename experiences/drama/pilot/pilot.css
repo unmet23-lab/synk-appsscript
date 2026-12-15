@@ -89,7 +89,7 @@ html[lang="mn"] .slate .t { font-weight: 700; letter-spacing: -.03em; } /* 큰 �
 html [lang="mn"] { font-family: var(--mn-sans); }
 html[lang="mn"] [lang="ko"] { font-family: 'Pilot SUIT', system-ui, -apple-system, 'Apple SD Gothic Neo', 'Malgun Gothic', sans-serif; }
 .slate .bar { width: 120px; height: 2px; background: linear-gradient(90deg, var(--accent), var(--accent-2)); transform-origin: center; }
-.slate .s { font-size: 14px; color: var(--dim); }
+.slate .s { padding: 0 16px; font-size: 14px; color: var(--dim); }
 
 /* 해낸 순간 — 크롬 칩(여기만) */
 .win { position: absolute; z-index: 16; left: 50%; top: 36%; transform: translate(-50%, 0); display: flex; align-items: center; gap: 8px; padding: 10px 16px; border-radius: 999px; background: rgba(10,10,14,.6); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); box-shadow: inset 0 0 0 1px rgba(255,255,255,.18), 0 10px 40px -10px rgba(139,123,255,.7); pointer-events: none; }

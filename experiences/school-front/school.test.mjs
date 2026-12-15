@@ -11,6 +11,7 @@ import * as P from './school-people-lines.mjs';
 import * as D from './school-data.mjs';
 import * as T from './school-topik4.mjs';
 import * as F from './school-flow.mjs';
+import {TEXT_TABLES} from '../seoul-arrival/strings.mjs';
 import {HOST_METHODS,adaptFrontHost,normalizeState,safeState,wrapHost} from './school-host.mjs';
 import {createDevHost} from './dev-host.mjs';
 
@@ -81,8 +82,8 @@ test('그룹 합류: ④⑤⑥은 두 꿈이 같은 장면 글을 쓰고, ⑦은
 test('그룹 합류: 꿈 장면 글과 예문, 꿈 방의 공고 말에 남은 옛 설정 낱말이 없다(세 언어, 뜻으로도)',()=>{
  const OLD={ko:/쇼케이스|영화제|시사회|티저|수민|계약|정산|출연료|숙소/,en:/showcase|premiere|film festival|teaser|sumin|contract|settlement|appearance fee|dorm|lodging/i,mn:/шоу|нээлт|наадам|тизер|сумин|гэрээ|тооцоо|хөлс|дотуур байр/i};
  const texts=[...bank.scenes.flatMap(s=>[s.title,s.idol,s.actor]),...bank.forms.filter(f=>f.dream).flatMap(f=>[f.dream.idol,f.dream.actor])];
- for(const dream of ['idol','actor'])texts.push(D.roomOf('stage',dream).items.find(it=>it.key==='stage-0').say);
- assert.equal(texts.length,4*3+16*2+2);
+ for(const dream of ['idol','actor']){const it=D.roomOf('stage',dream).items.find(x=>x.key==='stage-0');texts.push(it.say,it.before);}
+ assert.equal(texts.length,4*3+16*2+4);
  for(const text of texts)for(const lang of ['ko','en','mn'])assert.doesNotMatch(text[lang],OLD[lang],`${lang}: ${text[lang]}`);
 });
 
@@ -121,6 +122,39 @@ test('만나기 전 사람은 말하지 않는다(자리는 그대로)',()=>{
  assert.equal(say({surface:'room',npcId:'harin',arrival:ALL,facts:{room:'stage',firstVisit:true}}).status,'ready');
  assert.equal(say({surface:'room',npcId:'park',facts:{room:'office',seenPlaces:[]}}).status,'unmet');
  assert.equal(say({surface:'room',npcId:'park',facts:{room:'office',firstVisit:true}}).line.ko,'국제처 담당 박입니다. 서류 일은 여기서 봐 드립니다.');
+});
+// 2화부터는 장면 이름이 scenes에 남지 않는다. 학교는 진도 기록의 epDone(화를 마친 때)으로 2화를 본 것을 안다.
+const DONE2={...ARR,epDone:{s1e02:NOW}};
+test('2화 마침: 마친 때(epDone.s1e02)가 있으면 하린을 만나고, 하린과 지호가 2화 뒤의 줄을 말한다',()=>{
+ for(const at of [0,1,NOW,Number.MAX_SAFE_INTEGER]){
+  const arrival={...ARR,epDone:{s1e02:at}};
+  assert.equal(P.sawEpisode(arrival,2),true,String(at));assert.deepEqual(P.metPeople(arrival),['seoha','moon','imo','jiho','harin','taeo'],String(at));
+  assert.equal(P.sawEpisode(arrival,3),false,'다른 화까지 본 것으로 치지 않는다');
+ }
+ // 처음 들어가면 자리 소개, 다시 들어가면 2화 뒤의 한 줄이다. 지호의 게시판에는 이제 공고가 아니라 결과가 붙어 있다.
+ const first=say({arrival:DONE2,surface:'room',npcId:'harin',facts:{room:'stage',firstVisit:true}}),again=say({arrival:DONE2,surface:'room',npcId:'harin',facts:{room:'stage'}}),board=say({arrival:DONE2,surface:'room',npcId:'jiho',facts:{room:'board'}});
+ assert.deepEqual([first,again,board].map(s=>[s.status,s.moment,s.line.ko]),[['ready','W7','말하기는 여기서 해. 아무 데나 앉아.'],['ready','W8','웬일로 내가 먼저 왔네.'],['ready','W8','오디션 결과는 일주일 동안 붙어 있습니다.']]);
+ assert.equal(say({arrival:DONE2,surface:'room',npcId:'jiho',level:'word',facts:{room:'board'}}).line.ko,'오디션 결과');
+ for(const s of [first,again,board])for(const lang of ['en','mn'])assert.ok(s.line[lang],`${s.moment} ${lang}`);
+ // 장면 이름으로 아는 길도 그대로다.
+ assert.deepEqual(P.metPeople({...ARR,scenes:['s1e01.gate','s1e02.fair']}),P.metPeople(DONE2));
+});
+test('2화 마침: 마치지 않은 학생에게는 하린이 나오지 않고, 고르는 말이 전과 같다',()=>{
+ const people=P.metPeople(ARR),rows=arrival=>P.PEOPLE_ORDER.flatMap(npcId=>['room','people'].flatMap(surface=>[true,false].map(firstVisit=>say({arrival,surface,npcId,facts:{room:P.SCHOOL_PEOPLE[npcId].room,firstVisit}}))));
+ const want=rows(ARR);assert.ok(!people.includes('harin'));
+ const values=[undefined,null,true,false,'1',String(NOW),-1,1.5,NaN,Infinity,Number.MAX_SAFE_INTEGER+1,[],{}].map(at=>({s1e02:at}));
+ const shapes=[undefined,null,[],'s1e02',7,true,{},{s1e2:NOW},{'s1e02.5':NOW},{'s1e02.end':NOW},{S1E02:NOW},{' s1e02':NOW},{after8:NOW},[['s1e02',NOW]]];
+ for(const epDone of [...values,...shapes]){const arrival={...ARR,epDone},tag=JSON.stringify(epDone);assert.equal(P.sawEpisode(arrival,2),false,tag);assert.deepEqual(P.metPeople(arrival),people,tag);assert.deepEqual(rows(arrival),want,tag);}
+ // 2화를 열기만 했거나 하는 중인 기록(epOpen · run)은 아직 마친 것이 아니다.
+ assert.deepEqual(rows({...ARR,epOpen:{s1e02:NOW},run:{ep:'s1e02',day:4,at:NOW},epDone:{}}),want);
+});
+test('학교 다리: epDone은 회차 이름이고 값이 시각인 칸만 남기고, 다른 칸의 모양은 그대로다',()=>{
+ const of=arrival=>normalizeState({arrival}).arrival;
+ assert.deepEqual(of({stage:'left',scenes:['s1e01.wrap'],epDone:{s1e02:NOW,s1e03:0,s1e04:'1',s1e05:null,s1e06:-1,s1e07:1.5,s1e8:NOW,after8:NOW}}).epDone,{s1e02:NOW,s1e03:0});
+ for(const epDone of [undefined,null,[],'s1e02',7,true,{},[['s1e02',NOW]]])assert.deepEqual(of({stage:'left',scenes:[],epDone}).epDone,{},JSON.stringify(epDone));
+ const {epDone,...rest}=of({stage:'left',scenes:[{id:'s1e01.wrap',at:1}],dream:'actor',dreamLocked:true,epDone:{s1e02:NOW}});
+ assert.deepEqual(epDone,{s1e02:NOW});assert.deepEqual(rest,{stage:'left',scenes:[{id:'s1e01.wrap',at:1}],dream:'actor',dreamLocked:true});
+ assert.deepEqual(normalizeState(null).arrival,{stage:'prologue',scenes:[],epDone:{},dream:'idol',dreamLocked:false});
 });
 test('knowledge: 이모는 TOPIK 재확인을 모르고 국제처 담당자는 학습 기록을 하나도 모른다',()=>{
  const facts={followups:[{id:'ko2.reading',window:'d7',status:'due',available:true,route:'practice'}],dueCount:4,studyTimes:[NOW]},resume=plan({resume:{route:'lesson',lessonId:'l1'}});
@@ -203,7 +237,7 @@ test('고르기가 실제 엔진(atlas/vellum-life · trail-life)과 같다 — 
 const allLines=()=>{
  const out=[],walk=v=>{if(typeof v==='string')out.push(v);else if(v&&typeof v==='object')Object.values(v).forEach(walk);};
  [P.A_LINES,P.LINES,P.W12_ANSWERS,P.STATUS_TEXT,P.ASK_BASIS].forEach(walk);
- for(const d of ['idol','actor']){for(const id of D.ROOM_ORDER){const r=D.roomOf(id,d);walk([r.hello,r.place,r.items.map(i=>[i.name,i.say])]);}for(const id of P.PEOPLE_ORDER)walk(D.personView(id,d).line);}
+ for(const d of ['idol','actor']){for(const id of D.ROOM_ORDER){const r=D.roomOf(id,d);walk([r.hello,r.place,r.items.map(i=>[i.name,i.say,i.before])]);}for(const id of P.PEOPLE_ORDER)walk(D.personView(id,d).line);}
  return out;
 };
 test('금칙: 문장 표 어디에도 없고, 빈칸으로 들어와도 나가지 않는다',()=>{
@@ -308,9 +342,19 @@ test('두 꿈은 같은 무게: 방은 다르고 기능은 같다',()=>{
  assert.deepEqual(a.items.map(i=>[i.name.ko,JSON.stringify(i.route)]),b.items.map(i=>[i.name.ko,JSON.stringify(i.route)]));
  for(const dream of ['idol','actor'])assert.equal(D.computeCampusLights({dream}).stage,true);
  // 2화의 공고는 하나다(학교 축제 신인 공개 오디션 · 「안녕, 서울」 주연 한 명). 「꿈 장면」 자리의 말은 두 방이 같은 공고를 가리킨다.
- const poster=room=>room.items.find(i=>i.key==='stage-0').say;
- assert.deepEqual(poster(a),poster(b));assert.match(poster(a).ko,/^축제 신인 오디션 공고 봤어\?/);assert.doesNotMatch(poster(a).ko,/주연 오디션/);
- for(const lang of ['ko','en','mn'])assert.ok(poster(a)[lang],lang);
+ // 하린이 말하는 것은 2화를 마친 뒤라 같이 오디션을 본 사이의 말이고, 만나기 전에 안내판 글로 보일 때는 공고를 알리는 글이다.
+ const poster=(room,met)=>D.sayOf(room.items.find(i=>i.key==='stage-0'),met);
+ for(const met of [true,false]){assert.deepEqual(poster(a,met),poster(b,met));assert.doesNotMatch(poster(a,met).ko,/주연 오디션/);for(const lang of ['ko','en','mn'])assert.ok(poster(a,met)[lang],lang);}
+ assert.match(poster(a,true).ko,/^축제 신인 오디션, 우리 같이 봤잖아\./);assert.match(poster(a,false).ko,/^축제 신인 오디션 공고 봤어\?/);
+ // 「내 길」의 신발과 대본: 하린은 2화에서 처음 만나 학생이 무엇을 챙겨 왔는지 모르니 묻는다(서울행을 안다고 말하지 않는다).
+ // 하린을 만나기 전 안내판에 말하는 이 없이 보일 때도 같은 묻는 글이다. 그 안내판을 보는 학생은 서울행 기록이 없다.
+ const road=(room,met)=>D.sayOf(room.items.find(i=>i.route.kind==='road'),met);
+ for(const [room,thing] of [[a,'신발'],[b,'대본']])for(const met of [true,false]){
+  assert.equal(road(room,met).ko,`그 ${thing}, 서울 올 때 챙겨 온 거지? 네 길도 여기서 봐.`);
+  for(const lang of ['ko','en','mn'])assert.match(road(room,met)[lang],/^[^.?]+\? [^.?]+\.$/,`묻는 글: ${lang}`);
+ }
+ // 만나기 전 글을 따로 둔 물건은 「꿈 장면」 하나다. 나머지는 만났는지와 상관없이 말이 같다.
+ for(const dream of ['idol','actor'])for(const id of D.ROOM_ORDER)for(const it of D.roomOf(id,dream).items)if(it.key!=='stage-0'){assert.equal(it.before,undefined,`${dream} ${it.key}`);assert.equal(D.sayOf(it,false),it.say,it.key);assert.equal(D.sayOf(it,true),it.say,it.key);}
 });
 test('자물쇠 없음: 안 만난 놀이도 「먼저 해 볼래요」로 열린다',()=>{
  let n=0;
@@ -572,6 +616,15 @@ test('2차 CB3 영수증: 같은 말은 최신 하나, 200줄을 넘어도 한 �
  const rows=[row('w8','scene.s1e02.board','2026-10-01'),row('w12','exam.x.d7','2026-10-01','park')];for(let i=0;i<150;i++)rows.push(row('w10',`returned.${i}`),row('notice',`notice.${i}`));
  const kept=P.pruneReceipts(rows,TODAY);assert.equal(kept.length,200);for(const key of ['w8','w12'])assert.ok(kept.some(r=>r.semanticKey===key),key);assert.ok(kept.some(r=>r.sourceIds[0]==='returned.149'));
  const only=[];for(let i=0;i<230;i++)only.push(row('w2',`memory.${i}`));assert.equal(P.pruneReceipts(only,TODAY).at(-1).sourceIds[0],'memory.229');assert.equal(P.pruneReceipts(only,TODAY).length,200);
+});
+test('이름: 정문에서 만난 서하와 지호는 학교에서도 서울행과 같은 이름이다(영어 · 몽골어)',()=>{
+ for(const lang of ['en','mn']){
+  const name=TEXT_TABLES.UI[lang];assert.ok(name['서하']&&name['지호'],lang);
+  assert.equal(P.SCHOOL_PEOPLE.seoha.name[lang],name['서하']);assert.equal(P.SCHOOL_PEOPLE.jiho.name[lang],name['지호']);
+  for(const call of ['','언니'])assert.equal(F.callLabel(call)[lang],name['서하'],`${lang} ${call}`);
+ }
+ assert.ok(read('school-app.mjs').includes(`askAria:t('서하에게 묻기','Ask ${TEXT_TABLES.UI.en['서하']}','${TEXT_TABLES.UI.mn['서하']}гаас асуух')`));
+ for(const f of readdirSync(here).filter(f=>f.endsWith('.mjs')&&!f.endsWith('.test.mjs')))assert.doesNotMatch(read(f),/Соха/,f);
 });
 test('2차 CA4 · CA5 빈 대답과 빈 기록에도 선다',()=>{
  for(const bad of [false,null,undefined,{error:true},{unavailable:true},{ok:false}])assert.equal(F.failed(bad),true,JSON.stringify(bad));for(const ok of [{ok:true},{},true])assert.equal(F.failed(ok),false);

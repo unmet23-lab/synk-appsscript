@@ -58,6 +58,11 @@ export function settleTake(state, { phase, turn, out, reviewed }) {
     trail: trailOf({ phase, status: out.status, transcript: out.transcript, observation: out.observation, independentEligible, reviewed: reviewed === true }) };
 }
 
+// 받아쓰기 서버가 이 강의의 대사 은행을 받는지. 은행을 바꾸는 동안 서버는 새 판과 바로 앞 판을 함께 받고 그 목록을 linesVersions로 알린다 —
+// 목록이 없는 앞 서버는 linesVersion 하나만 준다(2화 재생 장의 「재생기와 강의 자료」).
+export const acceptsLines = (status, version) => typeof version === 'string' && version !== ''
+  && (Array.isArray(status?.linesVersions) ? status.linesVersions.includes(version) : status?.linesVersion === version);
+
 // 다시 만나기(설계 §18, 유호님 11-14 「3일로」): 기록기 review()가 읽은 재료로 첫 화면 카드를 정한다. 간격은 드라마 정책(lesson.revisit.days)이고
 // Atlas 공통 간격(Temper 1 · 7 · 30일)은 쓰지 않는다. 날은 기기 시계의 학습일로 센다 — 저녁에 틀린 학생이 3일째 아침에 열어도 카드가 있게.
 // 학습일은 새벽 4시에 바뀐다(Atlas · 「오늘」 한 장 today/plan.mjs의 DAY_START_HOUR와 같은 자 — 새벽 1시 연습은 전날로 센다, 11-14).

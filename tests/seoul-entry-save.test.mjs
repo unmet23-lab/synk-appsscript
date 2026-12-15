@@ -95,10 +95,26 @@ test('링크로 다시 들어온 계정: 서울행을 끝낸 학생은 첫 장�
   assert.equal(r.how, 'done');
 });
 
-test('링크로 다시 들어온 계정: 튜터를 고른 학생도 쓰지 않는다', async t => {
-  const r = await play(t, { owner: 'a', tutor: true, card: true });
+test('링크로 다시 들어온 계정: 학생증을 받고 튜터를 고른 학생도 쓰지 않는다', async t => {
+  const r = await play(t, { owner: 'a', tutor: true, acc: { ...FINISHED, stage: 'card' }, card: true });
   fresh(r);
   assert.equal(r.writes.length, 0);
+  assert.equal(r.acc.name, '볼로르'); assert.equal(r.acc.issuedAt, 1000);
+});
+
+// 저장하지 않으면 이 학생이 1화를 마쳐도 2화를 열 학생증이 남지 않는다(장 261215-LIFE-seoul-drama-ep2-play 「1화를 마친 사실」 다섯째 줄)
+test('링크로 다시 들어온 계정: 튜터만 고르고 학생증이 없는 학생은 이번 판을 저장한다', async t => {
+  const none = await play(t, { owner: 'a', tutor: true, card: true });
+  fresh(none);
+  assert.deepEqual(none.writes[0], { stage: 'dream', dream: 'idol' }, '기록이 없으면 처음 온 학생처럼 곧바로 쓴다');
+  assert.equal(none.acc.stage, 'card'); assert.equal(none.acc.name, '새학생'); assert.equal(none.acc.issuedAt, 5000);
+  for (const stage of ['prologue', 'dream']) {
+    const stopped = await play(t, { owner: 'a', tutor: true, acc: { stage, dream: 'actor', name: '볼로르' }, card: true });
+    fresh(stopped);
+    assert.equal(stopped.mid.writes, 0, `${stage}: 새 학생증 전에는 앞 기록이 그대로다`); assert.equal(stopped.mid.acc.name, '볼로르');
+    assert.equal(stopped.writes.length, 1);
+    assert.equal(stopped.acc.stage, 'card'); assert.equal(stopped.acc.dream, 'idol'); assert.equal(stopped.acc.issuedAt, 5000);
+  }
 });
 
 const UNFINISHED = { stage: 'card', dream: 'actor', name: '볼로르', look: 'mn_f', issuedAt: 1000, photo: 'me', scenes: [{ id: 'x.y', at: 1500 }] };

@@ -224,6 +224,7 @@ export const STR = {
   noTakes: '남은 녹음이 없어요.',
   privacyFoot: '녹음은 이 창의 메모리에만 있어요. 내려받기·서버 저장은 하지 않아요.',
   aiNotice: '지어낸 인물',
+  toRoad: '내 길로',
  },
  en: {
   lang: '한국어',
@@ -428,6 +429,7 @@ export const STR = {
   noTakes: 'No recordings left.',
   privacyFoot: 'Recordings live only in this window\'s memory. No downloads, no server storage.',
   aiNotice: 'Fictional character',
+  toRoad: 'To my road',
  },
  mn: {
   lang: '한국어',
@@ -632,5 +634,6 @@ export const STR = {
   noTakes: 'Үлдсэн бичлэг алга.',
   privacyFoot: 'Бичлэг зөвхөн энэ цонхны санах ойд байна. Татаж авахгүй, серверт ч хадгалахгүй.',
   aiNotice: 'Зохиомол дүр',
+  toRoad: 'Зам руугаа',
  },
 };

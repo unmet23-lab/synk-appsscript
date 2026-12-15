@@ -35,7 +35,7 @@ test('the real server preserves the alternate device until an explicit progress 
   const b=createLifeProgress({storage:second.storage,owner:second.accountId,mode:'account',guard:second.guard,save:second.flush,getSaveStatus:second.status});
   a.startLesson(LESSONS[0]);b.startLesson(LESSONS[1]);await a.flush();await assert.rejects(b.flush(),{code:'REVISION_CONFLICT'});assert.equal(second.status().phase,'conflict');
   const cloudBefore=await actor.call();assert.equal(JSON.parse(cloudBefore.state.records[LIFE_PROGRESS_KEY]).activeLessonId,LESSONS[0].id);
-  await second.resolve('local');const cloudAfter=await actor.call();assert.equal(JSON.parse(cloudAfter.state.records[LIFE_PROGRESS_KEY]).activeLessonId,LESSONS[1].id);
+  await second.resolve('local',{combine:chosen=>chosen});const cloudAfter=await actor.call();assert.equal(JSON.parse(cloudAfter.state.records[LIFE_PROGRESS_KEY]).activeLessonId,LESSONS[1].id);
  }finally{first?.dispose();second?.dispose();await fixture.close();}
 });
 

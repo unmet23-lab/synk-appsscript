@@ -1,5 +1,6 @@
 // 학교 화면과 WORLD 앱 사이의 다리. 약속은 HOST.md.
 // 1) 부모 창의 SYNKSchoolHost(학교 전용) 2) 부모 창의 SYNKFrontHost(맞춤 앞면 — adaptFrontHost로 바꿔 쓴다) 3) 혼자 열리면 dev-host.
+import {doneEpisodes} from './school-people-lines.mjs';
 const wait=ms=>new Promise(resolve=>setTimeout(resolve,ms));
 const object=value=>!!value&&typeof value==='object'&&!Array.isArray(value);
 const list=value=>Array.isArray(value)?value:[];
@@ -12,7 +13,7 @@ export function normalizeState(raw){
  return {
   owner:typeof s.owner==='string'&&s.owner?s.owner:'guest',lang:pick(s.lang,['ko','en','mn'],'ko'),level:pick(s.level,['word','easy','normal'],'easy'),native:s.native===true,dream,
   student:{name:String(st.name||''),nameUi:String(st.nameUi||''),call:pick(st.call,['누나','언니','선배'],'선배'),face:typeof st.face==='string'?st.face:null},
-  arrival:{stage:pick(a.stage,['prologue','dream','card','left'],'prologue'),scenes:list(a.scenes),dream,dreamLocked:a.dreamLocked===true},
+  arrival:{stage:pick(a.stage,['prologue','dream','card','left'],'prologue'),scenes:list(a.scenes),epDone:doneEpisodes(a.epDone),dream,dreamLocked:a.dreamLocked===true},
   plan:object(s.plan)?s.plan:null,facts:object(s.facts)?s.facts:{},progress:object(s.progress)?s.progress:{},position:list(s.position),
   seenPlaces:list(s.seenPlaces),visited:list(s.visited),classroom:s.classroom===true,
   settings:{peopleEnabled:set.peopleEnabled!==false,mutedMoments:list(set.mutedMoments),sound:set.sound===true},

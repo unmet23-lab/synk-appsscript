@@ -18,7 +18,7 @@
 //    (SYNKAtlasGame — 계정 · 손님 모두 셸이 연 새 엔진 코치, 은행 drama-pilot)이 있을 때만 남는다 — 없으면(이PC 시범 서버 · WORLD 밖) 아무것도
 //    남지 않는다. 받아 적은 글 · 소리는 넣지 않고, 「혼자 해 봄」 여부는 서버가 테이크 응답의 trail로 정한다.
 import { STR, endingFix } from './strings.mjs';
-import { newAttemptState, resetAttempts, beginTake, talkObservation, nextCount, settleTake, createMicSignal, planRevisit, revisitDue, learningDate, REVISIT_DAYS, NOTE_ORDER } from './takes.mjs';
+import { newAttemptState, resetAttempts, beginTake, talkObservation, nextCount, settleTake, acceptsLines, createMicSignal, planRevisit, revisitDue, learningDate, REVISIT_DAYS, NOTE_ORDER } from './takes.mjs';
 
 const $ = (id) => document.getElementById(id);
 const ui = { stage: $('stage'), still: $('still'), loop: $('loop'), reply: $('reply'), subs: $('subs'), slate: $('slate'), panel: $('panel'), dialog: $('dialog'), voice: $('voice'), chip: $('analysisChip'), lang: $('langBtn'),
@@ -87,6 +87,10 @@ const firstLang = startLang();
 // 「오늘」 한 장(11-14, experiences/drama/qa/오늘한장-20261114): 주소에 ?today=1이 있을 때만 — 둘째 날부터 첫 화면 대신 오늘 할 것(today/)을 보인다.
 // 깃발이 없으면 today/를 불러오지 않고 아래 갈래(S.today)도 비어 있어 지금 흐름 그대로다. 공개 빌드는 today/를 싣지 않는다.
 const TODAY = (() => { try { return new URLSearchParams(location.search).get('today') === '1'; } catch { return false; } })();
+// 2화(12-15, 장 261215-LIFE-seoul-drama-ep2-play): 주소가 ?ep=s1e02일 때만 이야기판(story/)을 받아 돈다. 아래의 S.story가 있는 갈래는 모두 그 몫이고,
+// 정한 이름이 아니면 story/를 받지 않고 S.story도 없어 1화 흐름 그대로다.
+const STORY = (() => { try { return new URLSearchParams(location.search).get('ep') === 's1e02'; } catch { return false; } })();
+if (STORY) ui.ep.textContent = 'EP.02';
 const savedLang = () => { try { return localStorage.getItem('synk.world.lang'); } catch { return null; } };
 const S = {
  lang: firstLang,
@@ -134,7 +138,7 @@ function h(tag, props = {}, ...kids) {
 }
 // busy: 녹음 · 받아 적기 동안 카드를 보이되 누르지도 키보드로 닿지도 못하게(inert).
 const setBusy = (on) => { ui.panel.classList.toggle('busy', on); ui.panel.inert = on; };
-const panel = (...nodes) => { setBusy(false); ui.panel.replaceChildren(...nodes.flat(Infinity).filter((n) => n != null && n !== false)); ui.panel.scrollTop = 0; syncPlayable(); syncDock(); };
+const panel = (...nodes) => { setBusy(false); ui.panel.replaceChildren(...nodes.flat(Infinity).filter((n) => n != null && n !== false)); ui.panel.scrollTop = 0; syncPlayable(); syncDock(); S.story?.focus?.(); };
 // 대사 카드가 새로 뜰 때만 아래에서 탄력 있게 올라온다(같은 차례를 다시 그릴 때는 그대로).
 function cardIn(key) {
  if (S.cardKey === key) return;
@@ -145,13 +149,13 @@ function cardIn(key) {
 
 /* ───────── 위 띠: 회차 알약 · 진행 띠 ───────── */
 const PHASE_TAG = { intro: 'EP.01 · Scene 2', scene: 'EP.01 · Scene 2', take2: 'EP.01 · One more', review: 'EP.01 · Review', transfer: 'New situation', wrap: 'EP.01 · Today' };
-function progCells() { return S.boot ? sceneItems().length + 3 : 10; }
+function progCells() { return S.story?.cells || (S.boot ? sceneItems().length + 3 : 10); }
 function setProg(n) {
  const total = progCells();
  if (ui.prog.children.length !== total) ui.prog.replaceChildren(...Array.from({ length: total }, () => h('i')));
- [...ui.prog.children].forEach((c, k) => c.style.setProperty('--p', k < n ? 1 : 0));
+ [...ui.prog.children].forEach((c, k) => c.style.setProperty('--p', Math.max(0, Math.min(1, n - k))));
 }
-function setPhase(phase, n) { ui.ep.textContent = PHASE_TAG[phase] || PHASE_TAG.scene; if (n != null) setProg(n); }
+function setPhase(phase, n) { if (S.story) return S.story.phase(phase); ui.ep.textContent = PHASE_TAG[phase] || PHASE_TAG.scene; if (n != null) setProg(n); }
 
 /* ───────── 음성 구(Orbloom) ───────── */
 const ORB_THEME = { preset: 'nebula-violet-02', id: 'synk-drama', seed: 2.4,
@@ -177,6 +181,7 @@ function orbMode(state, label, { action = null, aria = '', sub = null } = {}) {
  ui.micSub.replaceChildren(...(sub ? [sub] : []));
  ui.mic.hidden = false;
  syncDock();
+ if (action) S.story?.focus?.();
 }
 function hideMic() { S.orbAction = null; ui.mic.hidden = true; syncDock(); try { S.orb?.setState('idle'); S.orb?.setAudioLevel(0); } catch {} }
 ui.orbBtn.addEventListener('click', () => { const f = S.orbAction; if (f && !ui.orbBtn.disabled) f(); });
@@ -337,6 +342,7 @@ function playVideo(url, from, to, s) {
 // 녹음을 못 하는 차례(마이크 거절·미지원 — 따라 읽기)는 녹음 시작이 없으므로 멈춰 두지 않고 바로 돌린다.
 // 고리 파일을 바꿀 때는 첫 그림이 뜰 때까지 정지 사진 층을 두어 검은 깜빡임이 녹화에 들어가지 않게 한다.
 function stageMode(mode, listen = null) {
+ if (S.story && mode === 'listen') mode = 'still'; // 2화는 듣는 고리 영상이 없다
  const token = (stageMode.n = (stageMode.n || 0) + 1);
  ui.stage.dataset.mode = mode;
  S.loopHeld = false;
@@ -412,7 +418,7 @@ function ask({ title, body, note, buttons, link = null }) {
   ui.dialog.replaceChildren(h('div', { class: 'sheet-in' },
    h('h2', {}, title), body ? h('p', {}, body) : null, note ? h('p', { class: 'fine' }, note) : null,
    link ? h('p', { class: 'fine' }, h('a', { class: 'policy', href: link.href, target: '_blank', rel: 'noopener' }, link.label)) : null,
-   h('div', { class: 'row' }, buttons.map((b) => h('button', { type: 'button', class: b.primary ? 'pill' : 'ghost', on: { click: () => closeDialog(b.value) } }, b.label)))));
+   h('div', { class: 'row' }, buttons.map((b) => h('button', { type: 'button', class: b.primary ? 'pill' : 'ghost', data: { go: `dialog-${b.value}` }, on: { click: () => closeDialog(b.value) } }, b.label)))));
   ui.dialog.showModal();
  });
 }
@@ -472,10 +478,12 @@ const worldBuild = document.documentElement.dataset.drama === 'world';
 const W = { host: null, lesson: null, attempts: newAttemptState(), delayedAttempts: newAttemptState(), counts: new Map(), off: false, limit: false };
 const isDelayed = (lineId) => !!S.boot?.lesson?.delayed && S.boot.lesson.delayed.id === lineId;
 // 「오늘」이 여는 처음 보는 대사(B · C가 아닌 줄)는 줄마다 시도 상태를 따로 둔다 — 「혼자 해 봄」은 그 줄만 본다. 깃발이 없으면 S.today가 없다.
-const todayLine = (lineId) => !!S.today?.item && S.today.item.id === lineId && !isDelayed(lineId) && S.boot?.lesson?.transfer?.id !== lineId;
-const attemptsFor = (lineId) => (isDelayed(lineId) ? W.delayedAttempts : todayLine(lineId) ? S.today.attempts(lineId) : W.attempts);
+// 2화의 처음 보는 대사(S.story.item)도 같은 길이다.
+const opener = () => S.story || S.today;
+const todayLine = (lineId) => !!opener()?.item && opener().item.id === lineId && !isDelayed(lineId) && S.boot?.lesson?.transfer?.id !== lineId;
+const attemptsFor = (lineId) => (isDelayed(lineId) ? W.delayedAttempts : todayLine(lineId) ? opener().attempts(lineId) : W.attempts);
 // 새 상황 차례의 문항: C · 「오늘」 줄 · B.
-const transferOf = (lineId) => (isDelayed(lineId) ? S.boot.lesson.delayed : todayLine(lineId) ? S.today.item : S.boot.lesson.transfer);
+const transferOf = (lineId) => (isDelayed(lineId) ? S.boot.lesson.delayed : todayLine(lineId) ? opener().item : S.boot.lesson.transfer);
 const inWorld = () => !!W.host;
 // 대사마다 녹음 상한: talk는 answerSec + 5초를 넘으면 too_long — 그보다 조금 먼저 멈춘다(recordOnce의 AUTO_STOP_MARGIN). 시범 서버는 20초.
 const maxSecondsFor = (item) => (inWorld() && Number.isInteger(item?.answerSec) ? item.answerSec + 5 : 20);
@@ -514,16 +522,20 @@ async function sendTakeWorld(item, phase, take, s) {
   return { kind: 'down' };
  } finally { s.signal.removeEventListener('abort', onAbort); if (S.upload === ac) S.upload = null; }
 }
+// 받아쓰기를 지금 열 수 있는지(드라마 스위치 · 대사 은행 · 오늘 횟수). 2화도 같은 것을 부른다.
+async function worldAnalysis() {
+ let status = null; try { status = await W.host.status(); } catch { status = null; W.statusFailed = true; }
+ // 드라마 스위치가 켜지고 대사 은행 지문을 서버가 받고 오늘 횟수가 남았을 때만 받아쓰기를 연다.
+ const analysis = !!status && status.dramaEnabled === true && acceptsLines(status, W.lesson.linesVersion) && status.dramaRemaining !== 0;
+ W.limit = status?.dramaRemaining === 0;
+ return analysis;
+}
 async function bootWorld() {
  const r = await fetch('world-lesson.json', { cache: 'no-cache' });
  if (!r.ok) throw new Error('lesson');
  W.lesson = await r.json();
  if (!W.lesson?.lesson?.scene) throw new Error('lesson');
- let status = null; try { status = await W.host.status(); } catch { status = null; W.statusFailed = true; }
- // 드라마 스위치가 켜지고 대사 은행 지문이 같고 오늘 횟수가 남았을 때만 받아쓰기를 연다.
- const analysis = !!status && status.dramaEnabled === true && status.linesVersion === W.lesson.linesVersion && status.dramaRemaining !== 0;
- W.limit = status?.dramaRemaining === 0;
- return { lesson: W.lesson.lesson, capabilities: { analysis, microphone: true }, limits: { maxSeconds: 20 }, firstExposure: true, learning: null };
+ return { lesson: W.lesson.lesson, capabilities: { analysis: await worldAnalysis(), microphone: true }, limits: { maxSeconds: 20 }, firstExposure: true, learning: null };
 }
 
 // 처음 status가 일시 오류로 실패했으면 차례마다 한 번 다시 물어 받아쓰기를 되살린다(한도 · 꺼짐 · 판 다름은 그대로 둔다).
@@ -532,7 +544,7 @@ async function retryWorldStatus() {
  let status = null; try { status = await W.host.status(); } catch { return; }
  W.statusFailed = false;
  W.limit = status?.dramaRemaining === 0;
- S.boot.capabilities.analysis = status?.dramaEnabled === true && status.linesVersion === W.lesson.linesVersion && !W.limit;
+ S.boot.capabilities.analysis = status?.dramaEnabled === true && acceptsLines(status, W.lesson.linesVersion) && !W.limit;
  updateChip();
 }
 
@@ -707,10 +719,10 @@ function blanked(text, item) {
  return out;
 }
 function soundBtn(label, url, s, cls = 'ghost') {
- return h('button', { type: 'button', class: `${cls} sound`, data: { sound: '1' }, on: { click: () => { if (live(s)) playUrl(url, s); } } }, h('span', { class: 'ic play', 'aria-hidden': 'true' }), label);
+ return h('button', { type: 'button', class: `${cls} sound`, data: { sound: '1', go: 'listen' }, on: { click: () => { if (live(s)) playUrl(url, s); } } }, h('span', { class: 'ic play', 'aria-hidden': 'true' }), label);
 }
-function mineBtn(take, s, label = tx('playMine')) {
- return h('button', { type: 'button', class: 'ghost sound', data: { sound: '1' }, on: { click: () => { if (live(s)) playTake(take, s); } } }, h('span', { class: 'ic play', 'aria-hidden': 'true' }), label);
+function mineBtn(take, s, label = tx('playMine'), go = 'mine') {
+ return h('button', { type: 'button', class: 'ghost sound', data: { sound: '1', go }, on: { click: () => { if (live(s)) playTake(take, s); } } }, h('span', { class: 'ic play', 'aria-hidden': 'true' }), label);
 }
 function micNotice() {
  if (!micUnusable()) return null;
@@ -722,7 +734,9 @@ function choose(s, build) {
  return new Promise((res) => {
   let done = false; const fin = (v) => { if (done) return; done = true; res(v); };
   s.signal.addEventListener('abort', () => fin(null), { once: true });
-  panel(...build((v) => { if (live(s)) fin(v); }));
+  const draw = () => panel(...build((v) => { if (live(s)) fin(v); }));
+  draw();
+  S.redraw = () => { if (!done && live(s)) draw(); }; // 2화: 고른 것 없이 지금 판만 다시 그린다(언어 바꾸기 · 뜻 보기)
  });
 }
 
@@ -759,6 +773,7 @@ ui.chip.addEventListener('click', async () => {
 
 /* ───────── 시작 ───────── */
 async function boot() {
+ if (STORY) return bootStory();
  S.step = 'boot';
  panel(h('div', { class: 'wait' }, h('span', { class: 'spinner', 'aria-hidden': 'true' }), tx('loading')));
  try {
@@ -783,6 +798,23 @@ async function boot() {
  updateChip();
  if (TODAY) return startToday();
  intro();
+}
+
+// 2화(주소 ?ep=s1e02): 이야기판(story/screen.mjs)을 받아 장면 다섯을 맡긴다. 판정 · 되묻기 · 동의 · 녹음 · 새 대사 화면은 아래 1화 함수를 그대로 부른다.
+async function bootStory() {
+ S.step = 'boot';
+ panel(h('div', { class: 'wait' }, h('span', { class: 'spinner', 'aria-hidden': 'true' }), tx('loading')));
+ try {
+  const story = await import('./story/screen.mjs');
+  await story.start({ S, W, ui, h, tx, anim, panel, cardIn, subs, stageMode, slate, hideSlate, hideMic, orbMode, newScope, live, sleep, choose, setProg, playUrl, followCues, soundBtn, mineBtn, takeById,
+   line, meaningOf, meaningLang, syncDock, studentTurn, retakeResult, runTransfer, pickNote, coachSay, endingFix, planRevisit, newAttemptState, findDramaHost, openTrail, worldAnalysis, updateChip, reduceMotion });
+ } catch (error) {
+  if (S.story) throw error; // 이야기가 이미 돌고 있었으면 불러오기 실패가 아니다
+  hideMic(); hideSlate(); subs(null);
+  panel(h('div', { class: 'block' }, h('p', { class: 'lead' }, tx('bootFailWorld')),
+   h('div', { class: 'row main' }, h('button', { type: 'button', class: 'pill', data: { go: 'retry' }, on: { click: () => location.reload() } }, tx('retry')),
+    h('a', { class: 'ghost', data: { go: 'road' }, href: '../?seoul=road', target: '_top' }, tx('toRoad')))));
+ }
 }
 
 // 「오늘」(깃발 뒤): today/screen.mjs가 기록을 읽어 첫 화면 대신 오늘 할 것을 보이고, 차례마다 아래 장면 함수를 그대로 부른다.
@@ -920,14 +952,14 @@ async function runScene(i) {
 // 자막 규칙(결정 11-05 · docs/디자인/드라마_장면/README.md): 선배 대사는 소리가 쉬는 자리에서 다음 화면으로 넘어간다(item.cues). 시각은 재생 중인 소리에서 읽어
 // 시작이 늦거나 끊겨도 어긋나지 않고, 테이크 2처럼 중간부터 틀어도 맞는 화면을 찾는다. 한 화면은 최소 1.5초 — 소리가 먼저 끝나면 그만큼 더 둔다.
 const CUE_MIN_MS = 1500;
-function followCues(cues, media, from) {
+function followCues(cues, media, from, who = 'Taeo', mean = meaningOf) {
  let shown = -1, shownAt = 0;
  const show = (t) => {
   let i = 0;
   for (let k = 1; k < cues.length; k++) if (t >= cues[k].at) i = k;
   if (i === shown) return;
   shown = i; shownAt = performance.now();
-  subs(cues[i].text, meaningOf(cues[i]), 'Taeo', 'cue', meaningLang(cues[i]));
+  subs(cues[i].text, mean(cues[i]), who, 'cue', meaningLang(cues[i]));
  };
  let raf = 0;
  const tick = () => { if (!media.paused) show(media.currentTime); raf = requestAnimationFrame(tick); };
@@ -963,13 +995,14 @@ async function actorBeat(item, s, { from } = {}) {
 
 // 첫 되묻기는 그 줄에 쇼케이스 되묻기 영상(reaskVideo)이 있으면 영상으로, 없으면 정지 사진 + 녹음으로.
 async function reask(s, idx, item) {
- const r = lessonExtra('reasks')[Math.min(idx, 2)];
+ const r = S.story ? S.story.reask(item, Math.min(idx, 2)) : lessonExtra('reasks')[Math.min(idx, 2)];
  if (!r) return;
- subs(r.text, null, 'Taeo', 'pop');
+ subs(r.text, null, r.who || 'Taeo', 'pop');
  orbMode('idle', 'Listen');
  let ok = false;
  if (idx === 0 && item?.reaskVideo) { stageMode('reply'); ok = await playVideo(item.reaskVideo, 0, null, s); }
- if (!ok && live(s)) { stageMode('still'); await playUrl(r.audio, s); }
+ if (!ok && live(s)) { stageMode('still'); ok = await playUrl(r.audio, s); }
+ if (S.story && !ok && live(s)) await sleep(s, 1800); // 되묻는 소리가 아직 없으면 글을 읽을 틈을 준다
  if (!live(s)) return;
  subs(null); // 듣는 고리는 다음 차례 패널을 그릴 때 다시 건다(studentTurn).
 }
@@ -980,30 +1013,32 @@ function turnPanel(item, s, ctx, extra = []) {
  const L = line(item.id);
  const showFull = L.opened || micUnusable() || ctx.mode === 'readAlong';
  const practice = ctx.mode === 'practice' && !L.practiceOpened;
- const hint = practice ? tx('cardHintPractice') : ctx.phase === 'retake' ? tx('cardHintRetake') : ctx.phase === 'review' && !showFull ? tx('cardHintReview') : showFull ? tx('cardHintFull') : tx('cardHint');
+ const hint = () => practice ? tx('cardHintPractice') : ctx.phase === 'retake' ? tx('cardHintRetake') : ctx.phase === 'review' && !showFull ? tx('cardHintReview') : showFull ? tx('cardHintFull') : tx('cardHint');
  const was = ctx.phase === 'review' ? S.review?.mistake?.kind : null;
  const p = choose(s, (go) => {
   if (micUnusable()) hideMic();
   else orbMode('listening', 'Tap to speak', { action: () => go('record'), aria: tx('record') });
+  const hidden = !!S.story?.hides?.(item, ctx); // 2화 오디션: 뜻은 뜻 보기를 눌러야 보인다
   return [
    stepper(ctx.phase === 'scene' ? 'scene' : ctx.phase === 'review' ? 'review' : 'take2'),
    h('div', { class: 'turn' },
-    h('p', { class: 'k' }, h('span', { class: 'dot', 'aria-hidden': 'true' }), ctx.phase === 'retake' ? 'One more · Your turn' : ctx.phase === 'review' ? 'Review · Your turn' : 'Your turn', h('b', {}, hint)),
+    h('p', { class: 'k' }, h('span', { class: 'dot', 'aria-hidden': 'true' }), ctx.phase === 'retake' && !S.story ? 'One more · Your turn' : ctx.phase === 'review' ? 'Review · Your turn' : 'Your turn', h('b', {}, hint())),
     was ? h('p', { class: 'review-tag' }, tx('reviewTag', tx('kindLabel')[was])) : null,
     micNotice(),
-    ...extra,
+    ...(typeof extra === 'function' ? extra() : extra),
     practice
-     ? [h('p', { class: 'mean big', lang: meaningLang(item) }, meaningOf(item)), h('p', { class: 'fine' }, tx('practiceHint'))]
-     : [h('p', { class: 'cardline ko', lang: 'ko' }, showFull ? item.text : blanked(item.text, item)), meaningOf(item) ? h('p', { class: 'mean', lang: meaningLang(item) }, meaningOf(item)) : null],
+     ? [h('p', { class: 'mean big', lang: meaningLang(item) }, meaningOf(item)), h('p', { class: 'fine' }, S.story?.text?.practiceHint || tx('practiceHint'))]
+     : [h('p', { class: 'cardline ko', lang: 'ko' }, showFull ? item.text : blanked(item.text, item)), meaningOf(item) && !hidden ? h('p', { class: 'mean', lang: meaningLang(item) }, meaningOf(item)) : null],
     h('div', { class: 'row aux' },
      item.modelAudio ? soundBtn(tx('modelListen'), item.modelAudio, s) : null,
-     (!showFull || practice) ? h('button', { type: 'button', class: 'ghost', on: { click: () => go('open') } }, tx('openCard')) : null,
-     micUnusable() ? null : h('button', { type: 'button', class: 'link', on: { click: () => go('skip') } }, tx('skipLine'))),
+     (!showFull || practice) ? h('button', { type: 'button', class: 'ghost', data: { go: 'open' }, on: { click: () => go('open') } }, tx('openCard')) : null,
+     S.story?.aux?.(item, ctx) ?? null,
+     micUnusable() || item.noSkip ? null : h('button', { type: 'button', class: 'link', data: { go: 'skip' }, on: { click: () => go('skip') } }, tx('skipLine'))),
     micUnusable()
      ? h('div', { class: 'row main' },
        h('p', { class: 'fine' }, tx('readAlong')),
-       h('button', { type: 'button', class: 'pill', on: { click: () => go('next') } }, tx('next')),
-       h('button', { type: 'button', class: 'link', on: { click: () => go('mic') } }, tx('micRetry')))
+       h('button', { type: 'button', class: 'pill', data: { go: 'next' }, on: { click: () => go('next') } }, tx('next')),
+       h('button', { type: 'button', class: 'link', data: { go: 'mic' }, on: { click: () => go('mic') } }, tx('micRetry')))
      : null,
    )];
  });
@@ -1014,16 +1049,16 @@ function turnPanel(item, s, ctx, extra = []) {
 // 녹음 중: 카드는 그대로 두고(누를 수 없게) 구가 말소리에 반응한다. 구를 다시 누르면 말 끝, 아래 「취소」.
 function recordingPanel(s) {
  setBusy(true);
- const label = (sec) => `Speaking · ${sec}s`;
+ const label = (sec) => `Speaking ${S.story ? '' : '· '}${sec}s`;
  orbMode('speaking', label(S.maxSeconds), { action: () => stopRecorder(false), aria: tx('stop'),
-  sub: h('button', { type: 'button', class: 'link', on: { click: () => stopRecorder(true) } }, tx('cancel')) });
+  sub: h('button', { type: 'button', class: 'link', data: { go: 'cancel' }, on: { click: () => stopRecorder(true) } }, tx('cancel')) });
  return (sec) => { ui.mstate.textContent = label(sec); };
 }
 
 // 받아 적는 중: 카드는 그대로, 구는 생각하는 상태.
 async function sendingPanel(item, phase, take, s) {
  setBusy(true);
- orbMode('thinking', 'Transcribing', { aria: tx('sending'), sub: h('button', { type: 'button', class: 'link', on: { click: () => S.upload?.abort() } }, tx('cancelSend')) });
+ orbMode('thinking', 'Transcribing', { aria: tx('sending'), sub: h('button', { type: 'button', class: 'link', data: { go: 'cancel-send' }, on: { click: () => S.upload?.abort() } }, tx('cancelSend')) });
  return sendTake(item.id, phase, take, s);
 }
 
@@ -1034,17 +1069,17 @@ function invalidTakePanel(s, take, stepKey, repeated) {
  return choose(s, (go) => [stepper(stepKey), h('div', { class: 'turn' },
   h('div', { class: 'notice quiet' }, tx(repeated ? 'takeInvalidRepeat' : 'takeInvalid')),
   h('div', { class: 'row' }, mineBtn(take, s),
-   repeated ? h('button', { type: 'button', class: 'ghost', data: { rec: '1' }, on: { click: () => go('again') } }, tx('recordAgain')) : null),
+   repeated ? h('button', { type: 'button', class: 'ghost', data: { rec: '1', go: 'record-again' }, on: { click: () => go('again') } }, tx('recordAgain')) : null),
   h('div', { class: 'row main' }, repeated
-   ? h('button', { type: 'button', class: 'pill', on: { click: () => go('next') } }, tx('continueNoCheck'))
-   : h('button', { type: 'button', class: 'pill', data: { rec: '1' }, on: { click: () => go('again') } }, tx('recordAgain'))))]);
+   ? h('button', { type: 'button', class: 'pill', data: { go: 'next' }, on: { click: () => go('next') } }, tx('continueNoCheck'))
+   : h('button', { type: 'button', class: 'pill', data: { rec: '1', go: 'record-again' }, on: { click: () => go('again') } }, tx('recordAgain'))))]);
 }
 // 받아쓰기 없이(꺼짐·서버 사정·세 번 안 들림) 내 녹음을 듣고 이어 가기. 돌려줌 'again' | 'next'
 function selfCheckPanel(s, take, msgKey, stepKey) {
  return choose(s, (go) => [stepper(stepKey), h('div', { class: 'turn' },
   h('div', { class: 'notice quiet' }, tx(msgKey)),
-  h('div', { class: 'row' }, mineBtn(take, s), h('button', { type: 'button', class: 'ghost', data: { rec: '1' }, on: { click: () => go('again') } }, tx('recordAgain'))),
-  h('div', { class: 'row main' }, h('button', { type: 'button', class: 'pill', on: { click: () => go('next') } }, tx('next'))))]);
+  h('div', { class: 'row' }, mineBtn(take, s), h('button', { type: 'button', class: 'ghost', data: { rec: '1', go: 'record-again' }, on: { click: () => go('again') } }, tx('recordAgain'))),
+  h('div', { class: 'row main' }, h('button', { type: 'button', class: 'pill', data: { go: 'next' }, on: { click: () => go('next') } }, tx('next'))))]);
 }
 
 // 녹음 → (받아쓰기) 한 번. 돌려줌 {take, res} | {mic:false} | null
@@ -1052,7 +1087,7 @@ function selfCheckPanel(s, take, msgKey, stepKey) {
 function micWaitPanel() {
  setBusy(true);
  orbMode('thinking', 'Preparing mic', { aria: tx('micPreparing'),
-  sub: h('span', { class: 'mic-hint' }, h('span', { class: 'fine' }, tx('micPreparingHint')), h('button', { type: 'button', class: 'link', on: { click: () => stopRecorder(true) } }, tx('cancel'))) });
+  sub: h('span', { class: 'mic-hint' }, h('span', { class: 'fine' }, tx('micPreparingHint')), h('button', { type: 'button', class: 'link', data: { go: 'cancel' }, on: { click: () => stopRecorder(true) } }, tx('cancel'))) });
 }
 async function captureAndSend(item, ctx, s) {
  S.maxSeconds = maxSecondsFor(ctx.phase === 'transfer' ? transferOf(item.id) : item);
@@ -1067,7 +1102,7 @@ async function captureAndSend(item, ctx, s) {
  if (!out) return null;
  if (out.mic === false) return { mic: false };
  if (out.seconds < 0.6 || !out.blob.size) {
-  await choose(s, (go) => [h('div', { class: 'turn' }, h('div', { class: 'notice quiet' }, tx('tooShort')), h('button', { type: 'button', class: 'pill', on: { click: () => go(1) } }, tx('recordAgain')))]);
+  await choose(s, (go) => [h('div', { class: 'turn' }, h('div', { class: 'notice quiet' }, tx('tooShort')), h('button', { type: 'button', class: 'pill', data: { go: 'record-again' }, on: { click: () => go(1) } }, tx('recordAgain')))]);
   return null;
  }
  const take = addTake(item.id, ctx.phase, out.blob, out.seconds);
@@ -1094,7 +1129,8 @@ async function studentTurn(item, s, ctx) {
   // 장면 줄의 차례는 줄 상태에 둔다 — 장면이 끝난 뒤 그 줄에 준 코치 노트를 같은 보임의 도움(explanation)으로 남긴다(afterScene).
   // 같은 줄을 다시 그려도 보임을 새로 열지 않는다(노트가 시도 없는 새 보임에 붙지 않게, 화면 검수 A2).
   if (ctx.phase === 'scene' && L.trail !== undefined) P = L.trail;
-  else P = S.trail?.open({ lineId: item.id, skillId: item.skill, phase: ctx.phase }) || null;
+  else P = (S.story ? S.trail?.open({ lineId: item.id, skillId: item.skill, phase: ctx.phase, difficulty: item.difficulty })
+   : S.trail?.open({ lineId: item.id, skillId: item.skill, phase: ctx.phase })) || null;
   if (ctx.phase === 'scene') L.trail = P;
   // 테이크 2 앞의 코치 카드(afterScene)가 이 줄의 한국어 대사 전체와 모범 듣기를 이미 보였다.
   if (ctx.phase === 'retake' && S.retake) { S.retake.trail = P; P?.help('answer'); }
@@ -1112,7 +1148,7 @@ async function studentTurn(item, s, ctx) {
  while (live(s)) {
   stageMode('listen', listenOf(item, ctx));
   noteHelp();
-  const action = await turnPanel(item, s, ctx);
+  const action = await turnPanel(item, s, ctx, S.story?.extra ? () => S.story.extra(item, ctx) : []);
   if (!live(s) || action == null) return;
   if (action === 'open') { if (ctx.mode === 'practice') L.practiceOpened = true; L.opened = true; L.helped = true; P?.help('answer'); continue; }
   if (action === 'mic') { S.mic = 'unknown'; const st = await getStream(); stopStream(st); continue; }
@@ -1195,6 +1231,7 @@ function pickNote() {
 }
 // [카드 글, 굵은 둘째 줄]. 끝맺음은 「헤맸어 → 헤맸어요」처럼 고칠 꼴을 보이고, 꼴을 확실히 못 만들면 다시 해 보자는 말로.
 function noteLines(note) {
+ if (S.story) return S.story.noteLines(note);
  if (note.kind === 'ending') return [tx('noteEnding'), endingFix(note) || tx('noteEndingFix')];
  if (note.kind === 'length') return [tx('noteLength'), tx('noteLengthFix')];
  return [tx('noteMissing', note.word || '…'), tx('noteMissingFix')];
@@ -1282,24 +1319,24 @@ async function retakeResult(item, r) {
  // 해낸 순간은 처음 그릴 때 한 번만(언어 바꾸기 · 확인 단추로 다시 그릴 때는 없이).
  if (passed && !r.celebrated) { r.celebrated = true; celebrate(s); }
  const render = () => choose(s, (go) => [stepper('take2'), h('div', { class: 'director' },
-  h('p', { class: 'k' }, R.mode === 'practice' ? 'Practice · One more' : 'One more'),
+  h('p', { class: 'k' }, R.mode === 'practice' && !S.story ? 'Practice · One more' : 'One more'),
   h('h2', {}, R.mode === 'practice' ? tx('practiceTitle') : tx('take2')),
   data?.transcript ? h('div', { class: 'heard' }, h('p', { class: 'fine' }, tx('heardAs')), h('p', { class: 'ko', lang: 'ko' }, data.transcript)) : null,
   msg ? h('p', { class: passed ? 'lead passed' : 'lead' }, passed ? h('span', { class: 'tick on', 'aria-hidden': 'true' }) : null, msg) : null,
   hedge ? h('p', { class: 'fine' }, tx('noteHedge')) : null,
   !data && r.take ? h('p', { class: 'fine' }, tx(r.invalid ? 'invalidSelf' : r.unheard ? 'unheardSelf' : analysisOn() ? 'apiDown' : inWorld() && W.limit ? 'dailyLimit' : 'practiceOnly')) : null,
   data?.transcript ? (checked ? h('p', { class: 'fine' }, tx(checked === 'differs' ? 'differsAck' : 'sameAck'))
-   : h('div', { class: 'row' }, h('button', { type: 'button', class: 'ghost', on: { click: () => go('same') } }, tx('same')), h('button', { type: 'button', class: 'ghost', on: { click: () => go('differs') } }, tx('differs')))) : null,
+   : h('div', { class: 'row' }, h('button', { type: 'button', class: 'ghost', data: { go: 'same' }, on: { click: () => go('same') } }, tx('same')), h('button', { type: 'button', class: 'ghost', data: { go: 'differs' }, on: { click: () => go('differs') } }, tx('differs')))) : null,
   (noteTake || t2) ? h('div', { class: 'compare' }, h('p', { class: 'fine' }, tx('compare')),
-   h('div', { class: 'row' }, noteTake ? mineBtn(noteTake, s, tx('takeLabel', 1)) : null, t2 ? mineBtn(t2, s, tx('takeLabel', 2)) : null)) : null,
-  h('div', { class: 'row main' }, h('button', { type: 'button', class: 'pill', on: { click: () => go('next') } }, tx('toTransfer')),
-   h('button', { type: 'button', class: 'link', data: { rec: '1' }, on: { click: () => go('again') } }, tx('recordAgain'))))]);
+   h('div', { class: 'row' }, noteTake ? mineBtn(noteTake, s, tx('takeLabel', 1), 'mine-1') : null, t2 ? mineBtn(t2, s, tx('takeLabel', 2), 'mine-2') : null)) : null,
+  h('div', { class: 'row main' }, h('button', { type: 'button', class: 'pill', data: { go: 'next' }, on: { click: () => go('next') } }, S.story?.text?.next || tx('toTransfer')),
+   h('button', { type: 'button', class: 'link', data: { rec: '1', go: 'record-again' }, on: { click: () => go('again') } }, tx('recordAgain'))))]);
  for (;;) {
   const v = await render();
   if (!live(s) || v == null) return;
   if (v === 'same' || v === 'differs') { checked = v; r.selfCheck = v; R.selfCheck = v; if (v === 'differs') R.trail?.excludeLast(); continue; }
-  if (v === 'again') return runRetake();
-  return runTransfer();
+  if (v === 'again') return S.story ? S.story.retake() : runRetake();
+  return S.story ? S.story.afterRetake() : runTransfer();
  }
 }
 
@@ -1411,11 +1448,13 @@ function tutorCard(item, t, note) {
 async function runTransfer(kind = 'transfer', { rerender = false } = {}) {
  // kind 'today'(깃발 뒤): 「오늘」이 고른 줄(S.today.item) — C면 C처럼, 아니면 그 줄의 새 상황. 마치면 「오늘」의 다음 차례로 간다.
  const today = kind === 'today' && !!S.today?.item;
- const delayed = kind === 'delayed' || (today && isDelayed(S.today.item.id)), fromIntro = kind !== 'transfer';
+ // kind 'story'(2화): 이야기판이 고른 처음 보는 대사(S.story.item). 마치면 이야기판의 다음 차례로 간다.
+ const story = kind === 'story' && !!S.story?.item;
+ const delayed = kind === 'delayed' || (today && isDelayed(S.today.item.id)), fromIntro = kind !== 'transfer' && !story;
  const s = newScope(); S.step = 'transfer'; S.render = () => runTransfer(kind, { rerender: true });
  // tries: 녹음해 보낸 횟수(단추 모양용). spoke: 소리가 들린(또는 받아쓰기 없이 녹음한) 시도 수.
  // firstHinted: 첫 「말해 본 시도」가 시작될 때 모범이 공개돼 있었는지 — 첫 시도에서 한 번만 정하고 뒤 시도로 덮지 않는다.
- const slot = delayed ? 'delayedRun' : today ? `today:${S.today.item.id}` : 'transfer';
+ const slot = delayed ? 'delayedRun' : today ? `today:${S.today.item.id}` : story ? `story:${S.story.item.id}` : 'transfer';
  const T = S[slot] || (S[slot] = { tries: 0, spoke: 0, firstHinted: null, revealed: null, revealedBeforeFirst: false, last: null, selfCheck: null, unheard: 0 });
  T.fromIntro = fromIntro; T.today = today;
  // C에 기록 없이 다시 들어오면 지난 안내(받아쓰기 꺼짐 · 다시 녹음 등)는 지우고 지금 상태로 새로 그린다 — 시도 수 · 모범 본 사실은 둔다(화면 검수 r2).
@@ -1426,10 +1465,10 @@ async function runTransfer(kind = 'transfer', { rerender = false } = {}) {
   if (!T.spoke) T.firstHinted = d?.take ? (!!d.take.hinted || T.revealedBeforeFirst) : (!!T.revealed || (!delayed && !todayLine(tr.id) && S.revealedEver));
   T.spoke += 1;
  };
- const tr = today ? transferOf(S.today.item.id) : delayed ? S.boot.lesson.delayed : S.boot.lesson.transfer;
+ const tr = today ? transferOf(S.today.item.id) : story ? S.story.item : delayed ? S.boot.lesson.delayed : S.boot.lesson.transfer;
  stageMode('still'); subs(null); hideMic(); S.cardKey = null; panel();
  // 표지가 사라진 뒤에 카드가 올라온다(겹치지 않게).
- if (T.tries === 0 && !T.introShown) { T.introShown = true; slate(tx(delayed ? 'delayedTitle' : 'transferTitle'), { k: 'New situation', ms: 1200 }); await sleep(s, 1650); if (!live(s)) return; hideSlate(); }
+ if (T.tries === 0 && !T.introShown) { T.introShown = true; slate(story ? S.story.text.itemTitle : tx(delayed ? 'delayedTitle' : 'transferTitle'), { k: story ? 'EP.02' : 'New situation', ms: 1200 }); await sleep(s, 1650); if (!live(s)) return; hideSlate(); }
  else hideSlate(); // 첫 화면 회차 표지(ms 0)는 스스로 사라지지 않는다 — C에 두 번째로 들어올 때도 걷는다.
  await retryWorldStatus();
  if (!live(s)) return;
@@ -1438,7 +1477,9 @@ async function runTransfer(kind = 'transfer', { rerender = false } = {}) {
  const item = { id: tr.id };
  // C는 판정된 첫 테이크가 올 때만 기록에 남긴다(lazy, 설계 검토 P1) — 그 전에 닫거나 받아쓰기가 안 되면 카드가 남아 다음에 다시 할 수 있다.
  // B는 받아 적기까지 간 첫 테이크가 올 때 남긴다(11-03, 몽골 시범 §7 ④) — 받아쓰기 꺼짐 · 서버 사정 테이크로는 B를 쓰지 않는다.
- if (T.trail === undefined) T.trail = S.trail?.open({ lineId: tr.id, skillId: tr.skill, phase: 'transfer', lazy: delayed ? true : 'transcribed' }) || null;
+ // 2화의 처음 보는 대사는 늦게 남기지 않는다 — 받아쓰기가 꺼져 있어도 보인 줄은 본 줄이다(다음 판이 안 본 줄을 먼저 고른다).
+ if (T.trail === undefined) T.trail = (story ? S.trail?.open({ lineId: tr.id, skillId: tr.skill, phase: 'transfer', difficulty: tr.difficulty })
+  : S.trail?.open({ lineId: tr.id, skillId: tr.skill, phase: 'transfer', lazy: delayed ? true : 'transcribed' })) || null;
  // WORLD에서 받아쓰기를 지금 못 쓰면(서버 꺼짐 · 오늘 횟수 끝 · 대사 은행 판 다름 · status 실패) B를 열지 않고 남겨 둔다 — 탓하지 않는 한 줄과
  // 「다시 확인」 · 「나중에 다시」. 기록기가 없으면(로그인 · 학습 기록 동의 전) 남는 것이 없으니 그대로 연습한다.
  while (!delayed && inWorld() && T.trail && !T.trail.recorded && !analysisCapable()) {
@@ -1458,6 +1499,7 @@ async function runTransfer(kind = 'transfer', { rerender = false } = {}) {
   // C · 남겨 둔 B를 마치면 첫 화면으로 — 기록이 남았으면 카드를 거둔다(Atlas가 그 문항을 본 것으로 안다), 아니면 카드가 남는다.
   if (v === 'finish') {
    if (today) { S.trail?.flush(); return S.today.finish(T); }
+   if (story) { S.trail?.flush(); return S.story.finish(T); }
    if (fromIntro) { if (T.trail?.recorded && S.cards) S.cards = { ...S.cards, [delayed ? 'delayed' : 'held']: false }; S.trail?.flush(); return backToIntro(kind); }
    return wrap();
   }
@@ -1521,7 +1563,7 @@ async function recheckWorldStatus() {
  let status = null; try { status = await W.host.status(); } catch { W.statusFailed = true; return; }
  W.statusFailed = false; W.off = false;
  W.limit = status?.dramaRemaining === 0;
- S.boot.capabilities.analysis = status?.dramaEnabled === true && status.linesVersion === W.lesson.linesVersion && !W.limit;
+ S.boot.capabilities.analysis = status?.dramaEnabled === true && acceptsLines(status, W.lesson.linesVersion) && !W.limit;
  updateChip();
 }
 
@@ -1538,9 +1580,9 @@ function transferPanel(s, tr, T) {
  else if (d) {
   const lines = [];
   if (T.selfCheck === 'differs') lines.push(h('p', { class: 'fine' }, tx('differsAck')));
-  else if (obs?.kind === 'pass') lines.push(h('p', { class: 'lead' }, (todayLine(tr.id) && S.today.text?.transferPass) || tx('transferPass')));
+  else if (obs?.kind === 'pass') lines.push(h('p', { class: 'lead' }, (todayLine(tr.id) && opener().text?.transferPass) || tx('transferPass')));
   // 새 상황에서는 모범을 열기 전 한국어 답 낱말을 보이지 않는다 — missing 노트는 낱말 없는 안내로.
-  else if (obs?.kind === 'note' && obs.note) { const a = obs.note.kind === 'missing' ? (todayLine(tr.id) && S.today.text?.transferMissing) || tx('transferMissing') : noteLines(obs.note)[0]; lines.push(h('p', { class: 'lead' }, a), h('p', { class: 'fine' }, tx('noteHedge'))); }
+  else if (obs?.kind === 'note' && obs.note) { const a = obs.note.kind === 'missing' ? (todayLine(tr.id) && opener().text?.transferMissing) || tx('transferMissing') : noteLines(obs.note)[0]; lines.push(h('p', { class: 'lead' }, a), h('p', { class: 'fine' }, tx('noteHedge'))); }
   else lines.push(h('p', { class: 'lead' }, tx('transferPending')));
   outcome = h('div', { class: 'result' },
    d.transcript ? h('div', { class: 'heard' }, h('p', { class: 'fine' }, tx('heardAs')), h('p', { class: 'ko', lang: 'ko' }, d.transcript)) : null,
@@ -1552,25 +1594,25 @@ function transferPanel(s, tr, T) {
   if (micUnusable()) hideMic();
   else orbMode('listening', obs?.kind === 'pass' && T.selfCheck !== 'differs' ? 'One more' : T.tries ? 'Say it again' : 'Tap to speak', { action: () => go('record'), aria: T.tries ? tx('tryAgain') : tx('record') });
   return [stepper('transfer'), h('div', { class: 'transfer' },
-  h('p', { class: 'k' }, h('span', { class: 'dot', 'aria-hidden': 'true' }), 'New situation', h('b', {}, tx(isDelayed(tr.id) ? 'delayedTitle' : 'transferTitle'))),
+  h('p', { class: 'k' }, h('span', { class: 'dot', 'aria-hidden': 'true' }), S.story ? 'Your turn' : 'New situation', h('b', {}, S.story?.text?.itemTitle || tx(isDelayed(tr.id) ? 'delayedTitle' : 'transferTitle'))),
   h('p', { class: 'lead' }, tx('transferLead')),
   h('div', { class: 'card situation' }, h('p', { class: 'fine' }, tx('transferPromptLabel')), h('p', { class: 'mean big', lang: promptMn ? 'mn' : 'en' }, promptMn || tr.prompt), promptKo ? h('p', { class: 'fine' }, promptKo) : null),
   micNotice(),
-  T.revealed ? h('div', { class: 'card model' }, h('p', { class: 'fine' }, tx('modelLabel')), h('p', { class: 'ko line', lang: 'ko' }, T.revealed.text), h('p', { class: 'fine' }, tx(tr.reviewed ? 'modelReviewed' : 'modelUnreviewed')),
+  T.revealed ? h('div', { class: 'card model' }, h('p', { class: 'fine' }, tx('modelLabel')), h('p', { class: 'ko line', lang: 'ko' }, T.revealed.text), h('p', { class: 'fine' }, tx((tr.modelReviewed ?? tr.reviewed) ? 'modelReviewed' : 'modelUnreviewed')),
    T.revealed.modelAudio ? h('div', { class: 'row' }, soundBtn(tx('modelListen'), T.revealed.modelAudio, s)) : null) : null,
   outcome,
-  d?.transcript && !T.selfCheck ? h('div', { class: 'row' }, h('button', { type: 'button', class: 'ghost', on: { click: () => go('same') } }, tx('same')), h('button', { type: 'button', class: 'ghost', on: { click: () => go('differs') } }, tx('differs'))) : null,
+  d?.transcript && !T.selfCheck ? h('div', { class: 'row' }, h('button', { type: 'button', class: 'ghost', data: { go: 'same' }, on: { click: () => go('same') } }, tx('same')), h('button', { type: 'button', class: 'ghost', data: { go: 'differs' }, on: { click: () => go('differs') } }, tx('differs'))) : null,
   T.selfCheck === 'same' ? h('p', { class: 'fine' }, tx('sameAck')) : null,
   lastTake ? h('div', { class: 'row' }, mineBtn(lastTake, s)) : null,
   micUnusable()
-   ? h('div', { class: 'row main' }, h('p', { class: 'fine' }, tx('readAlongTransfer')), h('button', { type: 'button', class: 'link', on: { click: () => go('mic') } }, tx('micRetry')))
+   ? h('div', { class: 'row main' }, h('p', { class: 'fine' }, S.story?.text?.itemReadAlong || tx('readAlongTransfer')), h('button', { type: 'button', class: 'link', data: { go: 'mic' }, on: { click: () => go('mic') } }, tx('micRetry')))
    : null,
   h('div', { class: 'row' },
-   !T.revealed && !held ? h('button', { type: 'button', class: 'link', on: { click: () => go('hint') } }, tx('hintBtn')) : null,
+   !T.revealed && !held ? h('button', { type: 'button', class: 'link', data: { go: 'hint' }, on: { click: () => go('hint') } }, tx('hintBtn')) : null,
    // C · 남겨 둔 B는 첫 화면에서 바로 들어오므로 테이크 전에도 돌아갈 수 있게 — 기록이 없으면 카드가 남는다(화면 검수 F3).
-   T.fromIntro && !held && !(T.tries || micUnusable() || T.revealed || T.invalid >= INVALID_REPEAT) ? h('button', { type: 'button', class: 'ghost', on: { click: () => go('later') } }, tx('delayedLater')) : null,
-   held ? h('button', { type: 'button', class: 'pill', on: { click: () => go('held') } }, tx(T.fromIntro ? 'delayedLater' : 'heldLater'))
-    : (T.tries || micUnusable() || T.revealed || T.invalid >= INVALID_REPEAT) ? h('button', { type: 'button', class: T.tries ? 'pill' : 'ghost', on: { click: () => go('finish') } }, tx('finish')) : null),
+   T.fromIntro && !held && !(T.tries || micUnusable() || T.revealed || T.invalid >= INVALID_REPEAT) ? h('button', { type: 'button', class: 'ghost', data: { go: 'later' }, on: { click: () => go('later') } }, tx('delayedLater')) : null,
+   held ? h('button', { type: 'button', class: 'pill', data: { go: 'held' }, on: { click: () => go('held') } }, tx(T.fromIntro ? 'delayedLater' : 'heldLater'))
+    : (T.tries || micUnusable() || T.revealed || T.invalid >= INVALID_REPEAT) ? h('button', { type: 'button', class: T.tries ? 'pill' : 'ghost', data: { go: 'finish' }, on: { click: () => go('finish') } }, S.story?.text?.itemDone || tx('finish')) : null),
   )];
  });
  cardIn('transfer');
@@ -1581,13 +1623,13 @@ async function revealModel(s, T, tr = S.boot.lesson.transfer) {
  // C(한 번뿐인 문항)는 판정된 테이크가 남기 전이면 늘 묻고, 모범을 보면 그 한 번을 쓴다는 것을 알린다(화면 검수 F1).
  const once = isDelayed(tr.id) && !T.trail?.recorded;
  if (!T.spoke || once) {
-  const ok = await ask({ title: tx('hintConfirmTitle'), body: tx(once ? 'hintConfirmBodyDelayed' : 'hintConfirmBody'), buttons: [{ label: tx('cancel'), value: 'no' }, { label: tx('hintShow'), value: 'yes', primary: true }] });
+  const ok = await ask({ title: tx('hintConfirmTitle'), body: S.story?.text?.hintBody || tx(once ? 'hintConfirmBodyDelayed' : 'hintConfirmBody'), buttons: [{ label: tx('cancel'), value: 'no' }, { label: tx('hintShow'), value: 'yes', primary: true }] });
   if (ok !== 'yes' || !live(s)) return;
  }
  const epoch = S.epoch;
  let r;
  // 「오늘」이 연 처음 보는 대사의 모범은 그 줄의 원고 글이다(녹음 모범은 없다).
- if (todayLine(tr.id)) { attemptsFor(tr.id).transferRevealed = true; r = { ok: true, data: { text: tr.text, modelAudio: null } }; }
+ if (todayLine(tr.id)) { attemptsFor(tr.id).transferRevealed = true; r = { ok: true, data: opener().reveal?.(tr.id) || { text: tr.text, modelAudio: null } }; }
  else if (inWorld()) { attemptsFor(tr.id).transferRevealed = true; r = { ok: true, data: isDelayed(tr.id) ? W.lesson.delayedReveal : W.lesson.reveal }; }
  else { try { r = await api('/api/reveal', { method: 'POST', json: { lineId: tr.id }, signal: s.signal }); } catch { r = null; } }
  if (!live(s) || epoch !== S.epoch) return;
@@ -1693,6 +1735,7 @@ function resetFailed() {
 ui.lang.addEventListener('click', () => {
  S.lang = S.lang === 'ko' ? S.home : 'ko';
  applyStaticText();
+ S.story?.relabel?.();
  // 녹음·마이크 허용 대기·전송 중이 아니면 지금 단계를 새 언어로 다시 그린다(intro·wrap 등 상태를 잃지 않는 단계만).
  if (!S.rec && !S.micWait && !S.upload && ['intro', 'wrap', 'transfer', 'take2-done', 'review-done', 'reset-fail', 'outside'].includes(S.step) && S.render) S.render();
 });

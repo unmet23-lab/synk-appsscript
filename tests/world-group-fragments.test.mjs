@@ -13,7 +13,10 @@ import * as 진도 from '../experiences/drama/s1/진도기록.mjs';
 import { 인물표 } from '../experiences/drama/s1/인물표.mjs';
 import { 부르는말 } from '../experiences/drama/s1/팀정하기.mjs';
 import { 기록벌, 길잡이, 일화기록, 모범대사만들기, 매일펼치기, 오화방, 육화방, 국제처날, 다리줄, 본보기이름 } from '../experiences/drama/s1/화면조각/본보기기록.mjs';
+import 이화 from '../experiences/drama/s1/ep02.mjs';
 import 오화 from '../experiences/drama/s1/ep05.mjs';
+import { EP02_MN } from '../experiences/drama/pilot/content-ep02-mn.mjs';
+import { WORDS as 재생기글 } from '../experiences/drama/pilot/story/words.mjs';
 
 const 여기 = path.dirname(fileURLToPath(import.meta.url));
 const 조각폴더 = path.join(여기, '..', 'experiences', 'drama', 's1', '화면조각');
@@ -174,6 +177,553 @@ test('지원서: 얼굴과 틀 그림 파일이 모두 있다', () => {
     assert.ok(fs.existsSync(path.join(조각폴더, '틀', `${team}.webp`)), team);
     for (const p of 조각.팀넷(team)) assert.ok(fs.existsSync(path.join(조각폴더, '얼굴', `${p.pulse}.webp`)), `${team} ${p.pulse}`);
   }
+});
+
+// ── 2화 지원서: 보내고 답을 기다리는 판(장 261215-LIFE-seoul-drama-ep2-play 「지원서」와 「저장한 뒤」) ──
+/**
+ * 초점과 보이기까지 흉내 내는 자리. innerHTML을 바꾸면 안의 것이 모두 새것이 되고, 안에 있던 초점은 body로 떨어진다(브라우저와 같다).
+ * 누르기는 진짜 단추처럼 초점이 먼저 가고, disabled인 단추는 눌리지 않는다.
+ */
+function 화면자리() {
+  const 문서 = { body: {} };
+  문서.activeElement = 문서.body;
+  const 듣기 = new Set();
+  let 글 = '', 것들 = [];
+  const 것 = 통째 => {
+    const 값 = 이름 => 통째.match(new RegExp(` ${이름}="([^"]*)"`))?.[1];
+    const dataset = {};
+    if (값('data-act') !== undefined) dataset.act = 값('data-act');
+    if (값('data-arg') !== undefined) dataset.arg = 값('data-arg');
+    if (/ data-done[ >]/.test(통째)) dataset.done = '';
+    const 나 = {
+      dataset, disabled: / disabled[ >]/.test(통째), 발: 통째.includes('class="wg-foot"'),
+      getAttribute: 이름 => 값(이름) ?? null,
+      focus(옵션) { if (!나.disabled) { 문서.activeElement = 나; 자리.초점옵션 = 옵션; } },
+      scrollIntoView(옵션) { 자리.보인것.push([나.발 ? '발' : '제목', 옵션]); },
+    };
+    return 나;
+  };
+  const 고르개 = { '[data-done]': x => x.dataset.done !== undefined, '[data-act]': x => x.dataset.act !== undefined, '.wg-foot': x => x.발 };
+  const 자리 = {
+    ownerDocument: 문서, 보인것: [],
+    get innerHTML() { return 글; },
+    set innerHTML(새글) {
+      if (것들.includes(문서.activeElement)) 문서.activeElement = 문서.body;
+      글 = String(새글);
+      것들 = (글.match(/<(?:button|h3|div class="wg-foot")[^>]*>/g) ?? []).map(것);
+    },
+    addEventListener(종류, fn) { if (종류 === 'click') 듣기.add(fn); },
+    removeEventListener(종류, fn) { if (종류 === 'click') 듣기.delete(fn); },
+    contains: x => x === 자리 || 것들.includes(x),
+    querySelectorAll(s) { assert.ok(고르개[s], `흉내 자리가 모르는 고르개 ${s}`); return 것들.filter(고르개[s]); },
+    querySelector(s) { return 자리.querySelectorAll(s)[0] ?? null; },
+    단추: (act, arg) => 것들.find(x => x.dataset.act === act && x.dataset.arg === arg),
+    누르기(act, arg) {
+      const x = 자리.단추(act, arg);
+      assert.ok(x, `누를 단추가 없다: ${act} ${arg ?? ''}`);
+      if (x.disabled) return;
+      x.focus();
+      for (const fn of [...듣기]) fn({ target: { closest: () => x } });
+    },
+    get 초점() { const x = 문서.activeElement; return x?.dataset?.done !== undefined ? '낸 제목' : x?.dataset ? [x.dataset.act, x.dataset.arg].filter(Boolean).join(' ') : x === 문서.body ? null : '밖'; },
+  };
+  return 자리;
+}
+/** 재생 화면이 얹는 꼴(약속 6절). 저장소는 읽기 전용이라 적으면 시험이 깨지고, 계측과 끝은 부르면 남는다(보내는 판에서는 부모 창의 일이다). */
+function 보내는판(더, 답들, 옵션 = {}) {
+  const 기록 = 일화기록(더), 자리 = 화면자리(), 보낸 = [], 셈 = [];
+  const 조 = 조각.지원서띄우기(자리, {
+    저장소: { 읽기: () => 기록, 쓰기: () => { throw new Error('읽기 전용 저장소에 적었다'); }, 판: () => 0 },
+    보내기: 고른것 => { 보낸.push(고른것); return 답들[Math.min(보낸.length, 답들.length) - 1](); },
+    계측: n => 셈.push(n), 끝: v => 셈.push(v), ...옵션,
+  });
+  return { 자리, 조, 보낸, 셈 };
+}
+const 답닿기 = () => new Promise(r => setImmediate(r)); // 보내기의 답이 화면에 닿을 때까지
+const 안오는답 = () => new Promise(() => {});
+const 시계쥐기 = t => { const 시계 = { 때: 10_000 }; t.mock.method(performance, 'now', () => 시계.때); return 시계; };
+const 기다리는단추 = 글 => `<button type="button" class="wg-primary" data-act="내기" aria-disabled="true" aria-busy="true">${글}</button>`;
+const 맨글 = html => html.replaceAll('\u2060', '').replaceAll('\u00a0', ' '); // 줄 끝에서 갈라지지 않게 이은 표시를 뗀 글
+const 눌린팀 = 조 => 조각.지원서보기(조.상태).카드.filter(c => c.눌림).map(c => c.team);
+
+test('지원서 보내기: 누르면 고른 것만 한 번 보내고, 답이 오기 전에는 잠근 채 저장하고 있다고만 말한다', async () => {
+  const 경우 = [
+    [{ call: '언니' }, [], { call: '언니', picked: null }],
+    [{ call: '누나', dream: 'actor' }, [], { call: '누나', picked: null }],
+    [{}, [['부르는말', '누나']], { call: '누나', picked: null }],
+    [{ call: '선배' }, [['팀', 'rivet'], ['팀', 'noctin']], { call: '선배', picked: 'noctin' }],
+    [{ call: '선배' }, [['팀', 'noctin'], ['부르는말', '언니']], { call: '언니', picked: null }],
+  ];
+  for (const [더, 누름들, 바람] of 경우) {
+    const { 자리, 조, 보낸, 셈 } = 보내는판(더, [안오는답], { 다음으로() {} });
+    for (const [a, b] of 누름들) 자리.누르기(a, b);
+    assert.match(자리.innerHTML, /data-act="내기">지원서 내기</);
+    자리.누르기('내기');
+    assert.deepEqual(보낸, [바람], '누른 그 자리에서 바로 보낸다');
+    const 기다림 = 자리.innerHTML;
+    assert.ok(기다림.includes(기다리는단추('저장하고 있어요')));
+    assert.doesNotMatch(기다림, /냈어요|data-act="다음"/);
+    assert.equal(기다림.match(/data-act="(부르는말|팀)"[^>]* disabled>/g)?.length, 5, '기다리는 동안 고른 것을 바꿀 수 없다');
+    // 두 번 누름과 다른 누름: 화면을 거치든 조각을 바로 부르든 다시 보내지 않고 모양도 그대로다.
+    자리.누르기('내기');
+    for (const [a, b] of [['내기'], ['부르는말', '선배'], ['팀', 'rivet'], ['다음']]) 조.누르기(a, b);
+    await 답닿기();
+    assert.equal(자리.innerHTML, 기다림);
+    assert.equal(보낸.length, 1);
+    assert.deepEqual(셈, [], '셈과 끝은 부모 창의 일이다');
+  }
+});
+
+test('지원서 보내기: 낼 수 없는 고름이면 보내지 않는다', () => {
+  for (const [더, 누름들] of [[{}, []], [{ call: '선배' }, []], [{ call: '언니' }, [['부르는말', '선배']]]]) {
+    const { 자리, 조, 보낸 } = 보내는판(더, [안오는답]);
+    for (const [a, b] of 누름들) 자리.누르기(a, b);
+    자리.누르기('내기');
+    조.누르기('내기');
+    assert.deepEqual(보낸, [], JSON.stringify(더));
+    assert.match(자리.innerHTML, /data-act="내기" disabled>지원서 내기</);
+  }
+});
+
+test('지원서 답: 계정에 저장하면 낸 화면과 「다음으로」, 이 기기에 저장하면 거기에 그 한 줄을 더한다', async () => {
+  for (const result of ['account', 'device']) {
+    for (const [call, picked, team, addr] of [['언니', null, 'rivet', '언니'], ['누나', null, 'noctin', '형'], ['선배', 'rivet', 'rivet', '선배'], ['선배', 'noctin', 'noctin', '선배']]) {
+      const { 자리, 조, 셈 } = 보내는판({ call }, [async () => ({ result, application: { call, team, addr } })], { 다음으로() {} });
+      if (picked) 자리.누르기('팀', picked);
+      자리.누르기('내기');
+      await 답닿기();
+      assert.match(자리.innerHTML, /data-state="낸"[\s\S]*>지원서를 냈어요<\/h3>/);
+      assert.equal(자리.innerHTML.includes('>이 기기에 저장했어요. 연결되면 계정에 저장돼요.<'), result === 'device', result);
+      assert.ok(자리.innerHTML.includes(`<dt>부르는 말</dt><dd>${call}</dd>`));
+      assert.ok(자리.innerHTML.includes(`<dt>팀</dt><dd>${인물표[team].이름}</dd>`));
+      assert.match(자리.innerHTML, /data-act="다음">다음으로</);
+      assert.doesNotMatch(자리.innerHTML, /data-act="(내기|부르는말)"/);
+      assert.deepEqual(조각.지원서보기(조.상태), { 낸: true, 값: { call, team, addr } });
+      assert.deepEqual(셈, []);
+    }
+  }
+});
+
+test('지원서 답: 다른 기기에서 먼저 낸 지원서가 돌아오면 그 값을 보이고, 값이 없거나 짝이 틀리면 고른 값을 보인다', async () => {
+  const 고른값 = { call: '언니', team: 'rivet', addr: '언니' };
+  const 경우 = [
+    [{ call: '누나', team: 'noctin', addr: '형' }, { call: '누나', team: 'noctin', addr: '형' }],
+    [{ call: '언니', team: 'noctin', addr: '선배' }, { call: '선배', team: 'noctin', addr: '선배' }], // 옛 판의 부스가 call만 바꾼 기록
+    ...[undefined, null, {}, 'rivet', { call: '누나' }, { team: 'rivet', addr: '형' }, { team: 'constructor', addr: '선배' }].map(x => [x, 고른값]),
+  ];
+  for (const [application, 값] of 경우) {
+    const { 자리, 조 } = 보내는판({ call: '언니' }, [async () => ({ result: 'account', application })]);
+    자리.누르기('내기');
+    await 답닿기();
+    assert.deepEqual(조각.지원서보기(조.상태), { 낸: true, 값 }, JSON.stringify(application));
+  }
+});
+
+test('지원서 답: 저장하지 못함, 던짐, 모르는 답이면 그 자리에서 까닭을 말하고, 「다시 저장하기」가 같은 것을 다시 보낸다', async t => {
+  const 시계 = 시계쥐기(t);
+  const 까닭글 = 조각.지원서까닭글;
+  const 경우 = [
+    ...['1화안마침', '지원서없음', '낼수없음', '저장충돌'].map(reason => [async () => ({ result: 'failed', reason }), reason]),
+    ...[undefined, null, '', '저장못함', 'constructor', '__proto__', 'toString', 3, {}].map(reason => [async () => ({ result: 'failed', reason }), '그밖']),
+    [() => { throw new Error('보내기 전에 던짐'); }, '그밖'],
+    [() => Promise.reject(Object.assign(new Error('로그인한 계정이 바뀌었어요.'), { code: 'ACCOUNT_CHANGED' })), '그밖'],
+    [() => ({ result: 'failed', reason: '저장충돌' }), '저장충돌'], // 약속이 아닌 답
+    ...[undefined, null, 'account', {}, { result: 'ok' }, { result: true }, { application: { call: '선배', team: 'noctin', addr: '선배' } }].map(답 => [async () => 답, '그밖']),
+  ];
+  for (const [답, 까닭] of 경우) {
+    const { 자리, 조, 보낸, 셈 } = 보내는판({ call: '선배' }, [답, async () => ({ result: 'account' })]);
+    자리.누르기('팀', 'noctin');
+    자리.누르기('내기');
+    await 답닿기();
+    assert.ok(맨글(자리.innerHTML).includes(`<p class="wg-error" role="alert"><b>아직 저장하지 못했어요.</b> ${까닭글[까닭].ko}</p><button type="button" class="wg-primary" data-act="내기">다시 저장하기</button>`), 까닭);
+    assert.match(자리.innerHTML, /data-state="열림"/);
+    assert.doesNotMatch(자리.innerHTML, /냈어요/);
+    assert.deepEqual(눌린팀(조), ['noctin'], '고른 것은 그대로다');
+    시계.때 += 1000;
+    자리.누르기('내기');
+    assert.ok(자리.innerHTML.includes(기다리는단추('저장하고 있어요')));
+    assert.doesNotMatch(자리.innerHTML, /못했어요/, '다시 보내는 동안에는 앞 까닭을 지운다');
+    await 답닿기();
+    assert.match(자리.innerHTML, /지원서를 냈어요/);
+    assert.deepEqual(보낸, [{ call: '선배', picked: 'noctin' }, { call: '선배', picked: 'noctin' }]);
+    assert.deepEqual(셈, []);
+  }
+});
+
+test('지원서 답: 저장하지 못한 뒤에도 고칠 수 있고, 고치면 앞 까닭이 사라지고 고친 것을 보낸다', async t => {
+  const 시계 = 시계쥐기(t);
+  for (const [누름, 바람] of [[['팀', 'rivet'], { call: '선배', picked: 'rivet' }], [['부르는말', '누나'], { call: '누나', picked: null }]]) {
+    const { 자리, 보낸 } = 보내는판({ call: '선배' }, [async () => ({ result: 'failed' }), 안오는답]);
+    자리.누르기('팀', 'noctin');
+    자리.누르기('내기');
+    await 답닿기();
+    시계.때 += 1000;
+    자리.누르기(...누름);
+    assert.doesNotMatch(자리.innerHTML, /못했어요|다시 저장하기/);
+    assert.match(자리.innerHTML, /data-act="내기">지원서 내기</);
+    자리.누르기('내기');
+    assert.deepEqual(보낸, [{ call: '선배', picked: 'noctin' }, 바람]);
+  }
+});
+
+test('지원서 답: 먼저 고를 것이 있으면 기다리던 모양 그대로 멈추고 어떤 누름도 받지 않는다', async t => {
+  const 시계 = 시계쥐기(t);
+  const { 자리, 조, 보낸 } = 보내는판({ call: '누나' }, [async () => ({ result: 'choose', application: { call: '누나', team: 'noctin', addr: '형' } })], { 다음으로() { assert.fail('넘어갔다'); } });
+  자리.누르기('내기');
+  const 기다림 = 자리.innerHTML;
+  await 답닿기();
+  assert.equal(자리.innerHTML, 기다림);
+  시계.때 += 1000;
+  for (const [a, b] of [['내기'], ['부르는말', '언니'], ['다음']]) 조.누르기(a, b);
+  조.다시읽기();
+  assert.equal(자리.innerHTML, 기다림);
+  assert.equal(보낸.length, 1);
+  조.언어바꾸기('en');
+  assert.ok(자리.innerHTML.includes(기다리는단추('Saving')));
+
+  // 못 저장한 뒤 다시 보내다 멈춰도 같다. 앞 까닭이 남아 화면을 단추 줄로 끌지 않는다.
+  const 뒤멈춤 = 보내는판({ call: '누나' }, [async () => ({ result: 'failed' }), async () => ({ result: 'choose' })]);
+  뒤멈춤.자리.누르기('내기');
+  await 답닿기();
+  시계.때 += 1000;
+  뒤멈춤.자리.보인것.length = 0;
+  뒤멈춤.자리.누르기('내기');
+  await 답닿기();
+  assert.ok(뒤멈춤.자리.innerHTML.includes(기다리는단추('저장하고 있어요')));
+  assert.deepEqual(뒤멈춤.자리.보인것, []);
+});
+
+test('지원서 두 번 누름: 답이 바로 와도 둘째 누름은 낸 화면을 건너뛰거나 다시 보내지 않는다', async t => {
+  const 시계 = 시계쥐기(t);
+  let 넘어감 = 0;
+  const 낸 = 보내는판({ call: '언니' }, [async () => ({ result: 'account' })], { 다음으로: () => { 넘어감 += 1; } });
+  낸.자리.누르기('내기');
+  await 답닿기();
+  시계.때 += 399;
+  낸.자리.누르기('다음');
+  assert.equal(넘어감, 0, '두 번 누른 둘째 누름이 같은 자리에 선 「다음으로」에 닿아도 넘어가지 않는다');
+  assert.match(낸.자리.innerHTML, /지원서를 냈어요/);
+  시계.때 += 1;
+  낸.자리.누르기('다음');
+  assert.equal(넘어감, 1);
+
+  const 못낸 = 보내는판({ call: '언니' }, [async () => ({ result: 'failed' })]);
+  못낸.자리.누르기('내기');
+  await 답닿기();
+  시계.때 += 399;
+  못낸.자리.누르기('내기');
+  assert.equal(못낸.보낸.length, 1);
+  assert.match(못낸.자리.innerHTML, /다시 저장하기/, '까닭이 그대로 보인다');
+  시계.때 += 1;
+  못낸.자리.누르기('내기');
+  assert.equal(못낸.보낸.length, 2);
+});
+
+test('지원서 두 번 누름: 화면이 바빠 둘째 누름이 늦게 처리돼도, 처리한 때가 아니라 누른 때로 재어 낸 화면을 건너뛰지 않는다', async t => {
+  const 시계 = 시계쥐기(t), 손 = (때, 누르기) => { 시계.때 = Math.max(시계.때, 때); globalThis.event = { timeStamp: 때 }; try { 누르기(); } finally { delete globalThis.event; } };
+  for (const [답, 둘째] of [[{ result: 'account' }, '다음'], [{ result: 'failed' }, '내기']]) {
+    let 넘어감 = 0;
+    시계.때 = 10_000;
+    const { 자리, 보낸 } = 보내는판({ call: '언니' }, [async () => 답], { 다음으로() { 넘어감 += 1; } });
+    손(10_000, () => 자리.누르기('내기'));
+    await 답닿기();
+    시계.때 = 10_900; // 그리느라 바빴다
+    손(10_120, () => 자리.누르기(둘째));
+    assert.deepEqual([보낸.length, 넘어감], [1, 0], 둘째);
+    손(11_500, () => 자리.누르기(둘째));
+    assert.deepEqual([보낸.length, 넘어감], 둘째 === '다음' ? [1, 1] : [2, 0], `${둘째}: 보고 나서 누른 것은 받는다`);
+  }
+});
+
+test('지원서 「다음으로」: 한 번만 넘어가고, 넘어가지 못하면(던짐, 거절) 다시 누를 수 있다', async t => {
+  const 시계 = 시계쥐기(t), 낸기록 = { call: '언니', team: 'rivet', addr: '언니' };
+  // 재생 화면(drama/pilot/story/screen.mjs)은 「다음으로」 안에서 조각의 상태.낸값을 읽어 다음 장면의 팀을 정한다.
+  let 수 = 0, 본값 = null;
+  const 됨 = 보내는판(낸기록, [안오는답], { 다음으로: () => { 수 += 1; 본값 = { ...됨.조.상태.낸값 }; } });
+  for (let i = 0; i < 3; i += 1) 됨.자리.누르기('다음');
+  assert.equal(수, 1);
+  assert.deepEqual(됨.보낸, []);
+  assert.deepEqual(본값, 낸기록, '전에 낸 값');
+  const 저쪽 = { call: '선배', team: 'noctin', addr: '선배' };
+  const 막냄 = 보내는판({ call: '누나' }, [async () => ({ result: 'account', application: 저쪽 })], { 다음으로: () => { 본값 = { ...막냄.조.상태.낸값 }; } });
+  막냄.자리.누르기('내기');
+  await 답닿기();
+  시계.때 += 1000;
+  막냄.자리.누르기('다음');
+  assert.deepEqual(본값, 저쪽, '계정에 이미 다른 값이 있으면 저장된 그 값');
+
+  수 = 0;
+  const 던짐 = 보내는판(낸기록, [안오는답], { 다음으로: () => { 수 += 1; if (수 === 1) throw new Error('다음 장면을 열지 못했다'); } });
+  assert.throws(() => 던짐.자리.누르기('다음'), /다음 장면을 열지 못했다/, '오류를 삼키지 않는다');
+  for (let i = 0; i < 2; i += 1) 던짐.자리.누르기('다음');
+  assert.equal(수, 2);
+
+  수 = 0;
+  let 거절;
+  const 늦은거절 = 보내는판(낸기록, [안오는답], { 다음으로: () => { 수 += 1; return { then(_, 못) { 거절 = 못; } }; } });
+  for (let i = 0; i < 2; i += 1) 늦은거절.자리.누르기('다음');
+  assert.equal(수, 1, '넘어가는 중에는 다시 부르지 않는다');
+  assert.throws(() => 거절(new Error('늦은 거절')), /늦은 거절/);
+  늦은거절.자리.누르기('다음');
+  assert.equal(수, 2);
+
+  // 넘어가며 조각을 떼도 아무것도 다시 그리지 않는다.
+  const 뗌 = 보내는판(낸기록, [안오는답], { 다음으로: () => 뗌.조.떼기() });
+  뗌.자리.누르기('다음');
+  assert.equal(뗌.자리.innerHTML, '');
+});
+
+test('지원서 떼기: 답이 오기 전에 떼면 어떤 답이 와도 그리지 않고, 그 자리에 선 다음 화면도 지우지 않는다', async () => {
+  for (const 답 of [{ result: 'account' }, { result: 'device' }, { result: 'failed' }, { result: 'choose' }, '던짐']) {
+    const 미룸 = Promise.withResolvers();
+    const { 자리, 조 } = 보내는판({ call: '언니' }, [() => 미룸.promise]);
+    자리.누르기('내기');
+    조.떼기();
+    assert.equal(자리.innerHTML, '');
+    자리.innerHTML = '<p>다음 장면</p>';
+    if (답 === '던짐') 미룸.reject(new Error('끊김')); else 미룸.resolve(답);
+    await 답닿기();
+    조.언어바꾸기('en');
+    assert.equal(자리.innerHTML, '<p>다음 장면</p>', JSON.stringify(답));
+    assert.deepEqual(자리.보인것, []);
+  }
+});
+
+test('지원서: 이미 낸 지원서로 열면 낸 팀과 호칭에서 낸 값이 보이고, 「다음으로」는 받은 판에만 있다', () => {
+  const 경우 = [
+    [{ call: '언니', team: 'rivet', addr: '언니' }, '언니'],
+    [{ call: '누나', team: 'noctin', addr: '형' }, '누나'],
+    [{ call: '언니', team: 'noctin', addr: '형' }, '누나'], // 낸 뒤에 옛 판의 부스가 call만 바꾼 기록
+    [{ call: '누나', team: 'rivet', addr: '선배' }, '선배'],
+    [{ team: 'noctin', addr: '선배' }, '선배'],
+  ];
+  for (const [기록, 말] of 경우) {
+    for (const 보내는 of [true, false]) {
+      for (const 다음 of [true, false]) {
+        const 자리 = 화면자리();
+        let 넘어감 = 0;
+        조각.지원서띄우기(자리, { 저장소: 가짜저장소(일화기록(기록)), ...(보내는 && { 보내기: () => assert.fail('이미 낸 것을 다시 보냈다') }), ...(다음 && { 다음으로: () => { 넘어감 += 1; } }) });
+        const 설명 = JSON.stringify([기록, 보내는, 다음]);
+        assert.ok(자리.innerHTML.includes(`<dt>부르는 말</dt><dd>${말}</dd>`), 설명);
+        assert.ok(자리.innerHTML.includes(`<dt>팀</dt><dd>${인물표[기록.team].이름}</dd>`), 설명);
+        assert.doesNotMatch(자리.innerHTML, /data-act="(내기|부르는말)"|이 기기에 저장했어요/, 설명);
+        assert.equal(/data-act="다음"/.test(자리.innerHTML), 다음, 설명);
+        if (다음) 자리.누르기('다음');
+        assert.equal(넘어감, 다음 ? 1 : 0, 설명);
+      }
+    }
+  }
+  // 짝이 틀린 기록은 낸 것이 아니다. 다시 낼 수 있게 고르기를 보인다.
+  const { 자리 } = 보내는판({ call: '언니', team: 'rivet', addr: '형' }, [안오는답]);
+  assert.match(자리.innerHTML, /data-state="잠김"[\s\S]*data-act="내기">지원서 내기</);
+});
+
+test('지원서: 기다리는 동안 저장소가 먼저 바뀌어도 냈다고 말하지 않고, 답을 받은 뒤에는 다시 읽어도 낸 화면이 남는다', async () => {
+  let 기록 = 일화기록({ call: '언니' });
+  const 저장소 = { 읽기: () => 기록, 쓰기: () => false, 판: () => 0 };
+  const 미룸 = Promise.withResolvers();
+  const 자리 = 화면자리();
+  const 조 = 조각.지원서띄우기(자리, { 저장소, 보내기: () => 미룸.promise });
+  자리.누르기('내기');
+  const 기다림 = 자리.innerHTML;
+  기록 = 일화기록({ call: '언니', team: 'rivet', addr: '언니' }); // 부모 창이 이 창의 기록에 먼저 적었고 계정의 답은 아직이다
+  조.그리기();
+  assert.equal(자리.innerHTML, 기다림);
+  조.다시읽기();
+  assert.equal(자리.innerHTML, 기다림);
+  미룸.resolve({ result: 'failed' });
+  await 답닿기();
+  assert.match(자리.innerHTML, /아직 저장하지 못했어요/);
+  assert.doesNotMatch(자리.innerHTML, /냈어요/);
+
+  const 사본 = 보내는판({ call: '누나' }, [async () => ({ result: 'device' })]); // 저장소가 띄울 때의 사본이라 낸 값이 거기에 없다
+  사본.자리.누르기('내기');
+  await 답닿기();
+  const 낸화면 = 사본.자리.innerHTML;
+  assert.match(낸화면, /이 기기에 저장했어요/);
+  사본.조.다시읽기();
+  assert.equal(사본.자리.innerHTML, 낸화면);
+});
+
+test('지원서 언어: 세 언어로 그리고, 바꿔도 고른 값과 기다림과 받은 답을 지킨다', async () => {
+  const 미룸 = Promise.withResolvers();
+  const { 자리, 조, 보낸 } = 보내는판({ call: '선배', dream: 'actor' }, [() => 미룸.promise], { 언어: 'en', 다음으로() {} });
+  assert.match(자리.innerHTML, /<section [^>]*lang="en">[\s\S]*>Submit application</);
+  assert.match(자리.innerHTML, /“Hello, Seoul” cast room[\s\S]*NOCTIN frame/);
+  자리.누르기('팀', 'noctin');
+  조.언어바꾸기('mn');
+  assert.match(자리.innerHTML, /<section [^>]*lang="mn">[\s\S]*>Өргөдөл илгээх</);
+  assert.deepEqual(눌린팀(조), ['noctin']);
+  자리.누르기('내기');
+  assert.ok(자리.innerHTML.includes(기다리는단추('Хадгалж байна')));
+  조.언어바꾸기('ko');
+  assert.ok(자리.innerHTML.includes(기다리는단추('저장하고 있어요')), '기다리던 중이다');
+  assert.equal(보낸.length, 1, '언어를 바꿔도 다시 보내지 않는다');
+  조.언어바꾸기('mn');
+  미룸.resolve({ result: 'device' });
+  await 답닿기();
+  assert.match(자리.innerHTML, /Өргөдөл илгээгдлээ[\s\S]*Энэ төхөөрөмжид хадгаллаа[\s\S]*>Дараах</);
+  조.언어바꾸기('en');
+  assert.match(자리.innerHTML, /Application submitted[\s\S]*Saved on this device[\s\S]*<dd><span lang="ko">선배<\/span><\/dd>[\s\S]*<dd>NOCTIN<\/dd>[\s\S]*>Next</);
+
+  const 못냄 = 보내는판({ call: '언니' }, [async () => ({ result: 'failed', reason: '낼수없음' })]);
+  못냄.자리.누르기('내기');
+  await 답닿기();
+  for (const 언어 of ['en', 'mn', 'ko']) {
+    못냄.조.언어바꾸기(언어);
+    const 글 = 문만(못냄.자리.innerHTML).replace(/\s+/g, ' ');
+    assert.ok(글.includes(조각.지원서글들[언어].실패) && 글.includes(조각.지원서글들[언어].다시), 언어);
+    assert.ok(맨글(못냄.자리.innerHTML).replace(/<\/?span[^>]*>/g, '').includes(조각.지원서까닭글.낼수없음[언어]), 언어);
+  }
+  assert.match(못냄.자리.innerHTML, /내기 전에는 고칠\u00a0수\u00a0있어요[\s\S]*「선배」\u2060면 팀도 골라야 낼\u00a0수\u00a0있어요/, '「고칠 수 있어요」와 「선배」의 꼬리가 줄 끝에서 갈라지지 않게 잇는다');
+});
+
+test('지원서 몽골어: 붙임표 뒤의 어미(작품 이름의 -ийн, 화 번호의 -р)가 줄 끝에서 떨어지지 않게 잇는다', async () => {
+  const { 자리, 조 } = 보내는판({ call: '언니', dream: 'actor' }, [async () => ({ result: 'failed', reason: '1화안마침' })], { 언어: 'mn' });
+  assert.ok(자리.innerHTML.includes('«Сайн уу, Сөүл»-\u2060ийн жүжигчдийн өрөө'));
+  자리.누르기('내기');
+  await 답닿기();
+  assert.ok(자리.innerHTML.includes('1-\u2060р ангийг'));
+  assert.ok(맨글(자리.innerHTML).includes(조각.지원서까닭글['1화안마침'].mn));
+  assert.ok(!/-(?=[а-яёөү])/.test(자리.innerHTML), '잇지 않은 붙임표가 남았다');
+  조.언어바꾸기('en');
+  assert.ok(!자리.innerHTML.includes('\u2060'), '영어 글은 건드리지 않는다');
+});
+
+test('지원서 몽골어: 멤버 이름은 키릴 글자이고 두 리더는 2화 강의와 같은 이름이다. 팀 이름은 영어 그대로다', () => {
+  const 얼굴들 = 언어 => [...보내는판({ call: '선배' }, [안오는답], { 언어 }).자리.innerHTML.matchAll(/<span class="wg-face"><img [^>]*?alt="([^"]*)"[^>]*><small>([^<]*)<\/small>/g)].map(([, 그림, 글]) => {
+    assert.equal(그림, 글, '그림을 읽어 주는 이름과 보이는 이름');
+    return 글;
+  });
+  const 몽골어 = Object.fromEntries(얼굴들('ko').map((이름, i) => [이름, 얼굴들('mn')[i]]));
+  assert.deepEqual(몽골어, { 카린: 'Карин', 루이: 'Руи', 레아: 'Реа', 보니: 'Бони', 태혁: 'Тэхёг', 카일: 'Кайл', 도하: 'Доха', 제이든: 'Жэйдэн' });
+  // 강의의 말하는 이는 「팀 리더 이름」이다. 한 학생이 강의와 지원서에서 같은 사람을 두 이름으로 보지 않는다.
+  for (const [team, 열쇠] of [['rivet', 'speaker.leader-rivet'], ['noctin', 'speaker.leader-noctin']]) {
+    const { 이름, 영어, 멤버 } = 인물표[team];
+    assert.deepEqual(EP02_MN[열쇠], [`${이름} 리더 ${멤버.리더.이름}`, `${영어} хамтлагийн ахлагч ${몽골어[멤버.리더.이름]}`]);
+  }
+  const { 자리 } = 보내는판({ call: '선배' }, [안오는답], { 언어: 'mn' });
+  assert.deepEqual([...자리.innerHTML.matchAll(/<span class="wg-card-top"><b>([^<]*)<\/b>/g)].map(x => x[1]), ['RIVET', 'NOCTIN']);
+});
+
+test('지원서 언어: 모르는 언어는 처음이면 한국어로 열고, 바꾸라고 하면 그대로 둔다', () => {
+  for (const 언어 of [undefined, null, '', 'fr', 'KO', 'constructor', '__proto__', 0]) {
+    const { 자리, 조 } = 보내는판({ call: '언니' }, [안오는답], { 언어 });
+    assert.match(자리.innerHTML, /<section [^>]*lang="ko">/, String(언어));
+    조.언어바꾸기('en');
+    const 앞 = 자리.innerHTML;
+    조.언어바꾸기(언어);
+    assert.equal(자리.innerHTML, 앞, String(언어));
+  }
+});
+
+test('지원서 초점: 다시 그려도 누르던 단추에 남고, 내면 낸 제목으로 옮기며, 다른 곳을 쓰고 있으면 빼앗지 않는다', async t => {
+  const 시계 = 시계쥐기(t);
+  const { 자리, 조 } = 보내는판({}, [async () => ({ result: 'failed' }), async () => ({ result: 'account' })], { 다음으로() {} });
+  자리.누르기('부르는말', '선배');
+  assert.equal(자리.초점, '부르는말 선배');
+  자리.누르기('팀', 'noctin');
+  assert.equal(자리.초점, '팀 noctin');
+  조.언어바꾸기('en');
+  assert.equal(자리.초점, '팀 noctin');
+  자리.누르기('내기');
+  assert.equal(자리.초점, '내기', '기다리는 동안에도 초점을 잃지 않는다');
+  await 답닿기();
+  assert.equal(자리.초점, '내기', '「다시 저장하기」에 남는다');
+  assert.deepEqual(자리.보인것, [['발', { block: 'nearest' }]], '못 한 까닭이 있는 줄을 보인다');
+  시계.때 += 1000;
+  자리.누르기('내기');
+  await 답닿기();
+  assert.equal(자리.초점, '낸 제목');
+  assert.deepEqual(자리.초점옵션, { preventScroll: true });
+  assert.deepEqual(자리.보인것.at(-1), ['제목', { block: 'nearest' }]);
+  조.언어바꾸기('mn');
+  assert.equal(자리.초점, '낸 제목');
+  자리.단추('다음').focus();
+  조.언어바꾸기('ko');
+  assert.equal(자리.초점, '다음');
+  assert.equal(자리.보인것.length, 2, '언어를 바꿀 때는 자리를 옮기지 않는다');
+
+  // 누를 때 단추에 초점이 가지 않는 브라우저(사파리: body나, 재생 화면이 초점을 받게 둔 자리에 남는다)와, 기다리는 사이 다른 곳을 쓰기 시작한 때
+  for (const [어디, 바람] of [['body', '낸 제목'], ['자리', '낸 제목'], ['밖', '밖']]) {
+    const 미룸 = Promise.withResolvers();
+    const 판 = 보내는판({ call: '언니' }, [() => 미룸.promise]);
+    판.자리.누르기('내기');
+    판.자리.ownerDocument.activeElement = { body: 판.자리.ownerDocument.body, 자리: 판.자리, 밖: { tagName: 'INPUT' } }[어디];
+    미룸.resolve({ result: 'account' });
+    await 답닿기();
+    assert.equal(판.자리.초점, 바람, 어디);
+  }
+});
+
+test('지원서 글: 세 언어의 칸이 같고, 빈 글이나 다른 언어가 섞인 글이 없으며, 거절 까닭 네 이름이 모두 있다', () => {
+  const { 지원서글들, 지원서까닭글 } = 조각;
+  assert.equal(지원서글들.ko, 조각.지원서글);
+  assert.deepEqual(Object.keys(지원서글들), ['ko', 'en', 'mn']);
+  assert.deepEqual(Object.keys(지원서까닭글).sort(), ['1화안마침', '그밖', '낼수없음', '저장충돌', '지원서없음'].sort());
+  const 제글자 = { ko: /[가-힣]/, en: /[A-Za-z]/, mn: /[Ѐ-ӿ]/ };
+  const 남의글자 = { ko: /[Ѐ-ӿ]|[A-Za-z]/, en: /[가-힣Ѐ-ӿ]/, mn: /[가-힣A-Za-z]/ };
+  for (const 언어 of Object.keys(지원서글들)) {
+    assert.deepEqual(Object.keys(지원서글들[언어]), Object.keys(지원서글들.ko), 언어);
+    const 글들 = [...Object.entries(지원서글들[언어]), ...Object.entries(지원서까닭글).map(([k, v]) => [k, v[언어]])];
+    for (const [칸, 글] of 글들) {
+      assert.match(글, 제글자[언어], `${언어} ${칸}`);
+      // 화면의 단추에 적힌 한국어 낱말 하나(선배)만 다른 언어의 글에 그대로 둔다.
+      assert.doesNotMatch(글.replace('{팀}', '').replace('선배', 언어 === 'ko' ? '선배' : ''), 남의글자[언어], `${언어} ${칸}`);
+      assert.doesNotMatch(글, /[·—]|\s{2}|^\s|\s$|서울행|\d급/, `${언어} ${칸}`);
+      assert.equal(글.includes('{팀}'), 칸 === '팀방', `${언어} ${칸}`);
+    }
+  }
+});
+
+test('지원서 글: 종이 머리의 공고 두 줄은 2화 대본의 공고와 2화 강의의 몽골어와 같다', () => {
+  const [위, 가운데] = 이화.촬영일.flatMap(d => d.줄 ?? []).filter(줄 => 줄.글 === '공고');
+  const { ko, en, mn } = 조각.지원서글들;
+  assert.deepEqual([ko.머리위, en.머리위, mn.머리위], [위.말, 위.뜻, EP02_MN['notice-1'][1]]);
+  // 공고의 큰 글씨에는 「(남녀 함께)」가 붙어 있다. 지원서의 제목은 그 앞까지다.
+  assert.ok(가운데.말.startsWith(`${ko.제목}(`) && 가운데.뜻.startsWith(`${en.제목} (`) && EP02_MN['notice-2'][1].startsWith(`${mn.제목} (`));
+});
+
+test('지원서 글: 저장하는 말은 2화 마침 화면의 말과 같다(한 학생이 한 화 안에서 둘 다 본다)', () => {
+  const 까닭들 = ['저장충돌', '지원서없음', '그밖'];
+  for (const 언어 of ['ko', 'en', 'mn']) {
+    const 글 = 조각.지원서글들[언어], 마침 = 재생기글[언어];
+    assert.deepEqual(
+      [글.저장중, 글.실패, 글.다시, 글.이기기, ...까닭들.map(k => 조각.지원서까닭글[k][언어])].map(s => s.replaceAll('’', "'")),
+      [마침.saving, 마침.notSaved, 마침.saveAgain, 마침.savedDevice, ...까닭들.map(k => 마침.saveWhy[k])].map(s => s.replaceAll('’', "'")),
+      언어,
+    );
+  }
+});
+
+test('지원서 글: 어느 언어, 어느 때든 채우지 않은 자리가 없고, 영어와 몽골어 화면의 한국어는 한국어로 표시한 부르는 말뿐이다', async () => {
+  for (const 언어 of ['ko', 'en', 'mn']) {
+    for (const dream of ['idol', 'actor']) {
+      const 그림들 = [];
+      for (const [더, 답] of [[{}, null], [{ call: '언니' }, null], [{ call: '선배' }, null], [{ call: '누나' }, { result: 'failed', reason: '낼수없음' }], [{ call: '누나' }, { result: 'device' }]]) {
+        const { 자리 } = 보내는판({ ...더, dream }, [async () => 답], { 언어, 다음으로() {} });
+        그림들.push(자리.innerHTML);
+        if (!답) continue;
+        자리.누르기('내기');
+        그림들.push(자리.innerHTML);
+        await 답닿기();
+        그림들.push(자리.innerHTML);
+      }
+      for (const 그림 of 그림들) {
+        assert.doesNotMatch(그림, /\{|\}|undefined|null|NaN/);
+        if (언어 === 'ko') continue;
+        const 표시한말 = [...그림.matchAll(/<span lang="ko">([^<]*)<\/span>/g)].map(x => x[1]);
+        assert.ok(표시한말.every(말 => 부르는말.includes(말)), 표시한말.join());
+        assert.doesNotMatch(문만(그림.replace(/<span lang="ko">[^<]*<\/span>/g, '')), /[가-힣]/, 언어);
+        for (const [, alt] of 그림.matchAll(/ alt="([^"]*)"/g)) assert.doesNotMatch(alt, /[가-힣]/, alt);
+      }
+    }
+  }
+});
+
+test('지원서: 부르는 파일은 상대 주소의 넷뿐이다(공개판과 개발 서버가 싣는 목록)', () => {
+  const 글 = fs.readFileSync(path.join(조각폴더, '지원서.mjs'), 'utf8');
+  assert.deepEqual([...글.matchAll(/\bfrom\s+'([^']+)'|\bimport\s*\(?\s*'([^']+)'/g)].map(x => x[1] ?? x[2]), ['../인물표.mjs', '../팀정하기.mjs', '../진도기록.mjs', './공통.mjs']);
 });
 
 // ── 방 ──────────────────────────────────────────────────────────────────
@@ -505,6 +1055,8 @@ test('겉모습: 조각.css에 커지는 효과, 밑줄, 되풀이 무늬, 그�
   }
   for (const m of css.matchAll(/transform\s*:\s*([^;}]+)/g)) assert.match(m[1], /^\s*(none|translate[XY]?\([^)]*\))\s*$/, m[1]);
   assert.match(css, /prefers-reduced-motion/);
+  // 재생기(drama/pilot/pilot.css)의 button:disabled 흐림이 잠긴 채 눌린 칸(고른 말, 정해진 팀, 낸 지원서의 카드)에 닿지 않는다.
+  assert.match(css, /\.wg-opt:disabled,\.wg-card:disabled\{opacity:1\}/);
 });
 
 test('글: 조각이 그리는 화면 글에 가운뎃점과 줄표가 없다', () => {

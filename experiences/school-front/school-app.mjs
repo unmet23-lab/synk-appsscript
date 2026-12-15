@@ -2,7 +2,7 @@
 // 움직임과 짜임은 승인 시안 2판 그대로다. 글 · 추천 · 기록은 host(HOST.md)와 순수 모듈에서 온다.
 // 인라인 스타일 속성을 쓰지 않는다(CSP) — 자리 값은 data-st에 두고 paint()가 CSSOM으로 옮긴다.
 import {SCHOOL_PEOPLE,PEOPLE_ORDER,MOMENT_NAMES,ASK_QUESTIONS,ASK_BASIS,STATUS_TEXT,selectSchoolSpeech,askSeoha,metPerson,createSaidStore,dayKey,deviceOffset,lay} from './school-people-lines.mjs';
-import {ROOMS,DREAMS,LANG_NAMES,PLATE,LIT_PIECES,litSrc,placesFor,roomOf,itemId,stampOf,computeCampusLights,beenTo,roomOfRoute,itemOfRoute,firstMeet,personView,doesView} from './school-data.mjs';
+import {ROOMS,DREAMS,LANG_NAMES,PLATE,LIT_PIECES,litSrc,placesFor,roomOf,itemId,sayOf,stampOf,computeCampusLights,beenTo,roomOfRoute,itemOfRoute,firstMeet,personView,doesView} from './school-data.mjs';
 import {UI as T4,loadBank,mountTopik4,mountMock,cleanAnswers,bankSummary,createAided,STATUSES} from './school-topik4.mjs';
 import {connectHost,safeState} from './school-host.mjs';
 import {K4,keep4Model,keep4CardHtml,mountKeep4,cannotDownload} from './keep4-view.mjs';
@@ -22,7 +22,7 @@ const SND='<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.
 const t=(ko,en,mn)=>({ko,en,mn});
 const TXT={
  today:t('오늘의 하루','Today','Өнөөдөр'),id:t('내 학생증 · 설정','My ID · settings','Үнэмлэх · тохиргоо'),people:t('학교 사람','Who can help','Сургуулийн хүмүүс'),soundOn:t('소리 켜기','Sound on','Дуу асаах'),soundOff:t('소리 끄기','Sound off','Дуу унтраах'),
- askAria:t('서하에게 묻기','Ask Seoha','Сохагаас асуух'),places:t('학교 곳곳','Places at school','Сургуулийн газрууд'),todayMark:t('오늘','Today','Өнөөдөр'),been:t('가 본 곳','Visited','Очсон газар'),
+ askAria:t('서하에게 묻기','Ask Seoha','Сөхагаас асуух'),places:t('학교 곳곳','Places at school','Сургуулийн газрууд'),todayMark:t('오늘','Today','Өнөөдөр'),been:t('가 본 곳','Visited','Очсон газар'),
  pick:t('오늘은 어디로 가 볼까요?','Where shall we go today?','Өнөөдөр хаашаа явах вэ?'),campusAria:t('기숙사 창밖으로 보이는 저녁 캠퍼스','The campus at dusk from the dorm window','Дотуур байрны цонхоор харагдах оройн кампус'),
  start:t('시작','Start','Эхлэх'),leave:t('나가기','Leave','Гарах'),close:t('닫기','Close','Хаах'),road:t('내 길 · 내 객석','My road','Миний зам'),toSchool:t('학교로','To school','Сургууль руу'),tap:t('학생증을 대 보세요','Tap your ID','Үнэмлэхээ уншуулаарай'),
  go:t('시작하기','Start','Эхлэх'),goSchool:t('학교로 가기','Go to school','Сургууль руу явах'),mom:t('엄마 쪽지가 왔어요','A note from Mom','Ээжээс захидал ирлээ'),momAlt:t('엄마가 손으로 쓴 쪽지','A handwritten note from Mom','Ээжийн гараар бичсэн захидал'),
@@ -531,8 +531,8 @@ const PANELS={
   $$('[data-h]',body).forEach(b=>b.addEventListener('click',async()=>{S.reminder={hour:key(b)};$$('[data-h]',body).forEach(x=>{const on=x===b;x.classList.toggle('on',on);x.setAttribute('aria-pressed',String(on));});saveNote(await host.saveReminder(S.reminder));}));
  },
  brief(body,{item:it,room:id}){
-  const r=roomOf(id,S.dream);title(it.name);
-  put(body,`<div class="slim brief"><img src="${r.photo}" alt=""><p class="k-why" lang="ko">${esc(it.say.ko)}</p>${small(it.say)}<p class="note">${esc(ui(TXT.brief))}<br>${esc(ui(TXT.briefInstead))}</p><div class="q-next"><button type="button" class="ink" id="bforms"><b>${esc(ui(T4.title))}</b>${ARROW}</button></div></div>`);
+  const r=roomOf(id,S.dream),say=sayOf(it,isMet(r.who));title(it.name);
+  put(body,`<div class="slim brief"><img src="${r.photo}" alt=""><p class="k-why" lang="ko">${esc(say.ko)}</p>${small(say)}<p class="note">${esc(ui(TXT.brief))}<br>${esc(ui(TXT.briefInstead))}</p><div class="q-next"><button type="button" class="ink" id="bforms"><b>${esc(ui(T4.title))}</b>${ARROW}</button></div></div>`);
   $('#bforms').addEventListener('click',()=>openPaper('topik4'));
  },
 };

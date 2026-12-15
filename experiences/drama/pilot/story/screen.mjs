@@ -1,0 +1,626 @@
+// 2화 「동아리 박람회」의 흐름(장 261215-LIFE-seoul-drama-ep2-play). 주소가 ?ep=s1e02일 때만 pilot.mjs가 받는다.
+//   여는 차례   강의(world-lesson-s1e02.json) → 이야기 통로(부모 창의 SYNKStoryHost)의 open() → 첫 화면 → 열린 장면부터 5번까지 → 끝 화면.
+//               강의를 먼저 받는다. open()은 기록을 쓰므로, 강의를 못 받은 판이 시작한 것으로 남지 않게 한다.
+//   같이 쓰는 것 녹음과 동의, 판정, 되묻기, 스스로 확인, 다시 하기의 결과, 새 대사 화면은 1화 함수(ctx)를 그대로 부른다. 새 판정기와 문항 선택기는 없다.
+//   여기서 하는 것 줄 여섯 꼴(상대, 나, 지문, 화면 글, 고르기, 지원서)을 차례로 그리고, 장면이 끝날 때마다 자리를 저장하고, 마지막 장면의 줄을 고른다.
+// 지키는 것:
+//  · 저장은 부모 창이 한다. 답이 account나 device일 때만 저장했다고 말하고, 저장이 안 돼도 이야기는 이어 간다.
+//  · 학생의 이름과 나라는 화면에 그릴 때만 쓴다. 저장하거나 밖으로 보내지 않는다.
+//  · 소리와 사진은 아직 없을 수 있다(null). 소리가 없으면 글과 뜻을 보고 눌러 넘기고, 사진이 없으면 앞 사진을 그대로 둔다.
+//  · 다른 파일은 정적 import, import('…'), new URL('…', import.meta.url) 세 꼴로만 부른다(공개 빌드가 주소를 바꾼다).
+import { breakLines, endsFormal, fillLine, innerLine, lineToRetry, newLineItem, pickNewLines, promptOf, readMs, sceneLines, screensOf, spokenLines, stillAt, stillBefore, timeScreens } from './flow.mjs';
+import { byWord, createLayer, createShots } from './views.mjs';
+import { WORDS } from './words.mjs';
+
+const EPISODE = 's1e02';
+const SCENES = 5, AUDITION = 3;
+const INTERPRETER = 3;        // 오디션에서 뜻 보기를 누를 수 있는 횟수(공고의 「통역 세 번」). 저장하지 않는다
+const PRESENTATIONS = 16;     // 한 판의 보임 수: 네 장면의 내 줄 13, 다시 하기 1, 처음 보는 대사 2
+const RETRY = new Set(['불러오는중', '읽지못함', '저장못함']);
+const ON_PHONE = new Set(['chat', 'unread']);
+
+// 이야기가 다른 화면으로 넘어갔거나 멈췄다. 흐름을 접는 신호일 뿐 오류가 아니다.
+class Halted extends Error {}
+
+function storyHost() {
+  try {
+    if (window.parent !== window && window.parent.location.origin === location.origin) {
+      const host = window.parent.SYNKStoryHost;
+      if (host?.ep === EPISODE && typeof host.open === 'function') return host;
+    }
+  } catch { /* 다른 출처: 저장할 곳이 없다 */ }
+  return null;
+}
+
+// 스타일 하나를 붙이고 다 받을 때까지 기다린다. must면 못 받았을 때 던진다(지원서는 겉 없이 띄우지 않는다).
+function stylesheet(href, { must = false } = {}) {
+  return new Promise((res, rej) => {
+    if (document.querySelector(`link[data-story="${CSS.escape(href)}"]`)) return res();
+    const link = document.createElement('link');
+    link.rel = 'stylesheet'; link.href = href; link.dataset.story = href;
+    link.onload = () => res();
+    link.onerror = () => { if (must) { link.remove(); rej(new Error('style')); } else res(); };
+    document.head.append(link);
+  });
+}
+
+export async function start(ctx) {
+  const { S, W, ui, h, tx, anim, panel, cardIn, subs, stageMode, slate, hideSlate, hideMic, orbMode, newScope, live, sleep, choose, setProg, playUrl, followCues, soundBtn, mineBtn, takeById,
+    line, meaningOf, meaningLang, syncDock, studentTurn, retakeResult, runTransfer, pickNote, coachSay, endingFix, planRevisit, newAttemptState, findDramaHost, openTrail, worldAnalysis, updateChip, reduceMotion } = ctx;
+  const words = () => WORDS[S.lang];
+  const T = (v) => v?.[S.lang] ?? v?.en ?? '';
+
+  await stylesheet(new URL('./story.css', import.meta.url).href);
+  document.body.classList.add('story');
+
+  const at = { scene: 1, done: 0, phase: 'intro' };   // 위 띠가 읽는 자리
+  const run = { scene: 1, dream: 'idol', call: null, application: null, student: { name: null, nameEn: null, from: null } };
+  const interp = { left: 0, open: new Set(), heard: null };
+  let lesson = null, reveals = {}, host = null;
+  let caption = null, poster = null, sheet = null;     // 언어를 바꿀 때 그 자리에서 다시 그릴 것: 지문, 첫 화면 표지, 지원서
+  let toldSilent = false;
+  const where = () => ({ dream: run.dream, team: run.application?.team ?? 'rivet', student: run.student });
+
+  const shots = createShots({ h, anim, stage: ui.stage });
+  const layer = createLayer({ h, anim, app: ui.app, before: ui.slate, lang: () => S.lang, home: () => S.home, words });
+
+  /* ── 자판 ── */
+  // 자판으로 쓰는 학생은 판이 바뀔 때마다 그 판의 주 단추로 초점을 옮긴다(주 단추가 없는 내 차례에는 음성 구). 손가락이나 마우스로 쓰면 옮기지 않는다.
+  let byKey = false;
+  document.addEventListener('keydown', () => { byKey = true; }, true);
+  document.addEventListener('pointerdown', () => { byKey = false; }, true);
+  const usable = (el) => !!el && el !== document.body && el.isConnected && !el.disabled && el.getClientRects().length > 0;
+  function focus() {
+    ui.panel.classList.toggle('bare', !!ui.panel.querySelector(':scope > .go-row'));
+    if (!byKey) return;
+    queueMicrotask(() => {
+      if (ui.dialog.open || sheet || usable(document.activeElement)) return;
+      const next = ui.panel.querySelector('.pill:not(:disabled)')
+        ?? (!ui.mic.hidden && S.orbAction && !ui.orbBtn.disabled ? ui.orbBtn : ui.panel.querySelector('button:not(:disabled), a[href]'));
+      next?.focus({ preventScroll: true });
+    });
+  }
+  // 지금 판만 다시 그린다. 밀어 둔 자리와 누르던 단추의 초점을 지킨다.
+  function repaint() {
+    const on = ui.panel.contains(document.activeElement) ? document.activeElement.dataset.go : null, top = ui.panel.scrollTop;
+    S.redraw?.();
+    ui.panel.scrollTop = top;
+    if (on) (ui.panel.querySelector(`[data-go="${on}"]:not(:disabled)`) ?? ui.panel.querySelector('.pill:not(:disabled)'))?.focus({ preventScroll: true });
+  }
+
+  /* ── 단추와 판 조각 ── */
+  const button = (cls, go, label, click) => h('button', { type: 'button', class: cls, data: { go }, on: { click } }, label);
+  const goRow = (...kids) => h('div', { class: 'go-row' }, kids);
+  const next = (s) => choose(s, (go) => [goRow(button('pill', 'next', tx('next'), () => go('next')))]);
+  const waiting = (text) => h('div', { class: 'wait', role: 'status' }, h('span', { class: 'spinner', 'aria-hidden': 'true' }), text);
+  // 내 길로: 통로가 있으면 2화 창을 닫고, 없으면 나의 서울 드라마로 가는 링크다.
+  function road(cls, link = !host) {
+    if (link) return h('a', { class: cls, data: { go: 'road' }, href: '../?seoul=road', target: '_top' }, tx('toRoad'));
+    return button(cls, 'road', tx('toRoad'), leave);
+  }
+  function leave() { try { host.road(); } catch { changed(); } }
+
+  /* ── 차례의 테두리 ── */
+  function step(name = 'story') {
+    const s = newScope();
+    S.step = name; S.render = null; S.redraw = null;
+    caption = null;
+    return s;
+  }
+  const check = (s) => { if (!live(s)) throw new Halted(); };
+  function paintTop() {
+    ui.ep.textContent = at.phase === 'intro' ? 'EP.02' : at.phase === 'wrap' ? 'EP.02 Today' : `EP.02 Scene ${at.scene}`;
+    setProg(at.phase === 'wrap' ? SCENES : at.phase === 'intro' ? run.scene - 1 : at.scene - 1 + at.done);
+  }
+  // 첫 화면의 표지. 언어를 바꾸면 그대로 다시 그린다.
+  function cover(draw) {
+    poster = draw;
+    ui.app.classList.toggle('opening', !!draw);
+    if (draw) draw(); else hideSlate();
+  }
+  function dropSheet() { sheet?.control?.떼기(); sheet?.el.remove(); sheet = null; }
+
+  /* ── 멈춤 ── */
+  // 시작하지 못했거나 계정이 바뀌었다. 까닭 한 줄과 갈 곳만 둔다.
+  function stop(text, { retry = null, link = !host } = {}) {
+    const s = step('story-stop');
+    cover(null); dropSheet(); layer.clear(); subs(null); hideMic(); stageMode('still');
+    if (lesson && !shots.shown) void shots.show(stillBefore(lesson, where(), 1));
+    const draw = () => panel(h('div', { class: 'block' }, h('p', { class: 'lead strong' }, text()), h('div', { class: 'row main' },
+      retry ? button('pill', 'retry', tx('retry'), () => { if (live(s)) retry(); }) : null, road(retry ? 'ghost' : 'pill', link))));
+    draw();
+    S.redraw = draw;
+  }
+  const changed = () => stop(() => words().stop.계정바뀜, { link: true });
+  // 통로를 부른다. 계정이 바뀌었으면 어디서 부르든 멈춘다. 그 밖의 던짐은 답이 없는 것(null)이다.
+  async function toHost(fn) {
+    try { return await fn(); } catch (error) {
+      if (error?.code !== 'ACCOUNT_CHANGED') return null;
+      changed();
+      throw new Halted();
+    }
+  }
+
+  /* ── pilot.mjs가 부르는 것 ── */
+  const attempts = new Map();
+  const auditioning = (c) => at.scene === AUDITION && c?.phase === 'scene';
+  const story = {
+    cells: SCENES,
+    item: null,                                        // 지금 하는 처음 보는 대사(runTransfer('story'))
+    phase(name) { at.phase = name === 'intro' || name === 'wrap' ? name : 'scene'; paintTop(); },
+    focus,
+    attempts(id) { if (!attempts.has(id)) attempts.set(id, newAttemptState()); return attempts.get(id); },
+    reveal: (id) => reveals[id] ?? null,
+    reask(item, idx) { const who = item.reaskBy, r = lesson.reasks[who]?.[idx]; return r ? { ...r, who: lesson.speakers[who].label } : null; },
+    hides: (item, c) => auditioning(c) && !interp.open.has(item.id),
+    // 오디션에서 내 차례: 뜻 보기. 누르면 방금 들은 말과 내 대사의 뜻이 함께 보이고 한 번을 쓴다.
+    aux: (item, c) => (auditioning(c) && !interp.open.has(item.id) ? interpreter([item.id, interp.heard?.id], repaint) : null),
+    extra(item, c) {
+      const heard = auditioning(c) && interp.open.has(item.id) ? interp.heard : null;
+      return heard ? [h('div', { class: 'heard-now' }, h('p', { class: 'eyebrow' }, words().justHeard), h('p', { class: 'ko', lang: 'ko' }, heard.text), h('p', { class: 'mean', lang: meaningLang(heard) }, meaningOf(heard)))] : [];
+    },
+    noteLines,
+    retake() {}, afterRetake() {}, finish() {},        // 다시 하기와 새 대사가 시작될 때마다 다음 차례로 바꿔 둔다
+    relabel,
+    text: {
+      get practiceHint() { return words().goalHint; },
+      get next() { return tx('next'); },
+      get itemTitle() { return story.fresh ? words().newTitle : words().againTitle; },
+      get itemDone() { return tx('next'); },
+      get itemReadAlong() { return words().itemReadAlong; },
+      get hintBody() { return words().itemHint; },
+      get transferPass() { return words().itemPass; },
+      get transferMissing() { return words().itemMissing; },
+    },
+    fresh: false,
+  };
+  S.story = story;
+
+  // 말끝 노트는 그 줄이 바라는 꼴로 가른다: 친구에게 하는 줄은 「요」를 빼고, 모범에 「-습니다」가 있는 줄은 둘 다 맞다고 하고, 그 밖에는 「요」를 붙인다.
+  const modelNow = () => (story.item ? reveals[story.item.id] : S.boot.lesson.scene.find((x) => x.id === S.retake?.lineId))?.text;
+  const endingKind = (note) => (note.want === 'plain' ? 'plain' : endsFormal(modelNow()) ? 'formal' : 'polite');
+  // [안내 한 줄, 굵은 둘째 줄]. 지금 다시 하는 줄이나 처음 보는 대사에 준 노트다.
+  function noteLines(note) {
+    if (note.kind === 'ending') return [words()[{ plain: 'notePlain', formal: 'noteFormal', polite: 'notePolite' }[endingKind(note)]], endingFix(note) || tx('noteEndingFix')];
+    if (note.kind === 'length') return [tx('noteLength'), tx('noteLengthFix')];
+    if (note.kind === 'call-wrong') return [tx('noteCallWrong', note.got, note.want), tx('noteEndingFix')];
+    if (note.kind === 'call-unheard') return [tx('noteCallUnheard', note.want), tx('noteEndingFix')];
+    return [tx('noteMissing', note.word || '…'), tx('noteMissingFix')];
+  }
+  // 화면 언어를 바꿨다. 이야기를 다시 돌리지 않고 떠 있는 글만 그 자리에서 바꾼다.
+  function relabel() {
+    caption?.(); poster?.();
+    layer.relabel(lesson?.speakers);
+    sheet?.control?.언어바꾸기(S.lang);
+    if (S.rec || S.micWait || S.upload || ['transfer', 'take2-done'].includes(S.step)) return;   // 뒤의 둘은 pilot.mjs가 다시 그린다
+    repaint();
+  }
+
+  /* ── 뜻 보기 ── */
+  function interpreter(ids, after) {
+    if (interp.left <= 0) return h('span', { class: 'fine', data: { go: 'interp-none' } }, words().noneLeft);
+    return button('ghost', 'interp', [words().showMeaning, h('span', { class: 'left' }, words().left(interp.left))], () => {
+      if (interp.left <= 0) return;
+      interp.left -= 1;
+      for (const id of ids) if (id) interp.open.add(id);
+      after();
+    });
+  }
+
+  /* ── 줄: 상대 ── */
+  async function hear(item) {
+    const s = step();
+    const who = lesson.speakers[item.speaker].label;
+    const masked = () => at.scene === AUDITION && !interp.open.has(item.id);
+    const mean = (cue) => (masked() ? '' : meaningOf(cue));
+    if (at.scene === AUDITION) interp.heard = item;
+    if (item.hometown && run.student.from) layer.form(item.hometown, run.student.from, S.lang);
+    stageMode('still'); S.cardKey = null;
+    const screens = (item.cues?.length ? item.cues : screensOf(item)).map((x) => ({ ...x, text: breakLines(x.text) }));
+    for (;;) {
+      let broken = false;
+      if (item.audio) {
+        if (await listen(item, { screens, who, mean, masked }, s)) break;
+        broken = true;
+      }
+      // 알아듣기 어려운 말(이모)은 자막으로 옮기지 않는다. 소리가 없을 때만 무슨 일인지 한 줄로 알린다.
+      if (item.garbled) { await tell(item.garbled, s); break; }
+      if (await read({ item, screens, who, mean, masked, broken }, s) !== 'replay') break;
+    }
+    subs(null);
+    if (item.hometown) layer.clear();
+  }
+  // 소리가 있는 대사: 자막은 소리를 따라 넘어간다. 강의에 시각(cues)이 없으면 소리 길이를 글 길이대로 나눈다. 돌려줌: 끝까지 들었는지.
+  async function listen(item, { screens, who, mean, masked }, s) {
+    const cues = (item.cues?.length ? screens : timeScreens(screens, NaN)).map((cue) => ({ ...cue }));
+    let shown = null;
+    if (!item.cues?.length) s.on(ui.voice, 'loadedmetadata', () => timeScreens(screens, ui.voice.duration).forEach((x, i) => { cues[i].at = x.at; }));
+    const follow = item.garbled ? null : followCues(cues, ui.voice, 0, who, (cue) => { shown = cue; return mean(cue); });
+    const asked = interp.left;
+    orbMode('idle', 'Listen');
+    if (!item.garbled && masked()) void choose(s, () => [goRow(masked() ? interpreter([item.id], () => { subs(shown.text, meaningOf(shown), who, null, meaningLang(shown)); repaint(); }) : null)]);
+    else panel();
+    const ok = await playUrl(item.audio, s);
+    follow?.stop();
+    check(s);
+    if (!ok) return false;
+    if (follow) await sleep(s, follow.left());
+    check(s);
+    if (interp.left < asked) { hideMic(); await next(s); check(s); }   // 듣는 동안 뜻을 열었으면 다 읽고 넘긴다
+    return true;
+  }
+  // 소리가 없거나 틀지 못한 대사: 글과 뜻을 띄우고 눌러 넘긴다. 두 줄을 넘으면 화면마다 한 번씩.
+  async function read({ item, screens, who, mean, masked, broken }, s) {
+    hideMic();
+    const tellSilent = broken && !toldSilent;
+    if (broken) toldSilent = true;
+    for (const [i, part] of screens.entries()) {
+      const show = (motion) => subs(part.text, mean(part), who, motion, meaningLang(part));
+      show('words');
+      const v = await choose(s, (go) => [goRow(
+        tellSilent && i === 0 ? h('p', { class: 'fine' }, tx('mediaFail')) : null,
+        button('pill', 'next', tx('next'), () => go('next')),
+        broken ? button('ghost', 'replay', tx('replay'), () => go('replay')) : null,
+        masked() ? interpreter([item.id], () => { show(null); repaint(); }) : null)]);
+      check(s);
+      if (v === 'replay') return 'replay';
+    }
+    return 'next';
+  }
+
+  /* ── 줄: 지문과 화면 글 ── */
+  // 지문은 화면 언어로, 자막 자리에 다른 굵기로 둔다. 읽을 시간이 지나면 저절로 넘어가고, 먼저 눌러 넘길 수도 있다.
+  async function tell(text, s, ms = null) {
+    hideMic();
+    const draw = () => { syncDock(); ui.subs.replaceChildren(h('p', { class: 'told', lang: S.lang }, byWord(h, T(text)))); };
+    const pressed = choose(s, (go) => [goRow(button('ghost', 'next', tx('next'), () => go('next')))]);
+    draw(); caption = draw;
+    anim(ui.subs.firstElementChild, [{ opacity: 0 }, { opacity: 1 }], { duration: 420 });
+    await Promise.race([pressed, sleep(s, ms ?? readMs(T(text)))]);
+    check(s);
+    caption = null; subs(null);
+  }
+  async function stage(item) {
+    const s = step();
+    subs(null); stageMode('still');
+    if (item.id === 'delete') layer.erase();
+    if (item.id === 'blanket') layer.lower();
+    if (item.caption) return tell(item.caption, s, item.holdMs);
+    panel(); hideMic();
+    await sleep(s, item.holdMs ?? 1500);
+    check(s);
+  }
+  async function screen(item) {
+    const s = step();
+    hideMic(); subs(null); stageMode('still');
+    if (item.view === 'inner') {
+      const thought = innerLine(item, run.student.from);
+      if (!thought) return;                             // 확인된 나라가 아니면 이 한 줄은 없다
+      const mine = fillLine(thought, run.student);
+      ui.subs.replaceChildren(h('p', { class: 'ko thought', lang: 'ko' }, byWord(h, mine.text)), h('p', { class: 'mean', lang: meaningLang(mine) }, meaningOf(mine)));
+      anim(ui.subs, [{ opacity: 0 }, { opacity: 1 }], { duration: 420, fill: 'backwards' });
+    } else if (ON_PHONE.has(item.view)) {
+      // 말이 도착하는 동안에는 단추를 두지 않는다. 화면을 누르거나 자판을 치면 남은 말이 바로 다 온다.
+      // 움직임을 줄인 화면에는 말이 한꺼번에 와 있다. 안 읽은 수는 움직임이 아니라 이야기라서 그때도 한 명씩 줄어든다.
+      panel();
+      let hurry = item.view === 'chat' && reduceMotion(), wake = null;
+      const rush = () => { hurry = true; wake?.(); };
+      s.on(layer.el, 'click', rush);
+      s.on(document, 'keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') rush(); });
+      const pace = { hurried: () => hurry, wait: (ms) => new Promise((res) => { wake = res; void sleep(s, ms).then(res); }) };
+      if (item.view === 'chat') await layer.chat(item, lesson.speakers, pace); else await layer.unread(item, pace);
+      check(s);
+    } else if (item.view === 'notice') layer.notice(item);
+    else if (item.view === 'result') layer.result(item);
+    else if (item.view === 'postit') layer.postit(fillLine(item.byDream[run.dream], run.student));
+    else return;
+    await next(s);
+    check(s);
+    if (item.view === 'inner') subs(null);
+  }
+  // 두 갈래는 무게가 같다. 무엇을 골라도 다음 줄에서 다시 만나고, 고른 것은 남기지 않는다.
+  async function pick(item) {
+    const s = step();
+    hideMic(); subs(null);
+    const id = await choose(s, (go) => [h('div', { class: 'pick', role: 'group', 'aria-label': T(item.question) }, h('p', { class: 'lead strong' }, T(item.question)),
+      h('div', { class: 'pick-row' }, item.options.map((o) => button('choice', `pick-${o.id}`, T(o.label), () => go(o.id)))))]);
+    check(s);
+    for (const x of item.options.find((o) => o.id === id).items) await one(x);
+  }
+
+  /* ── 줄: 지원서 ── */
+  async function apply() {
+    const s = step();
+    hideMic(); subs(null); panel(waiting(tx('loading')));
+    let paper;
+    try {
+      [paper] = await Promise.all([import('../../s1/화면조각/지원서.mjs'), stylesheet(new URL('../../s1/화면조각/조각.css', import.meta.url).href, { must: true })]);
+    } catch {
+      check(s);
+      stop(() => words().stop.지원서못받음, { retry: () => location.reload() });   // 자리는 2번 장면 그대로다
+      throw new Halted();
+    }
+    check(s);
+    layer.clear(); panel();
+    const el = h('div', { class: 'apply-sheet', tabindex: '-1' });
+    ui.app.append(el);
+    const given = run.application;
+    const record = { scenes: [{ id: 's1e01.wrap', at: 1 }], dream: run.dream, call: given?.call ?? run.call, ...(given ? { team: given.team, addr: given.addr } : {}) };
+    await new Promise((res) => {
+      sheet = { el };
+      sheet.control = paper.지원서띄우기(el, {
+        저장소: { 읽기: () => record, 쓰기: () => false, 판: () => 0 },
+        언어: S.lang,
+        보내기: ({ call, picked }) => toHost(() => host.apply({ call, picked })),
+        // 낸 화면에 보인 값이 이 판의 팀이다(통로의 답이나, 전에 낸 지원서).
+        다음으로: () => { run.application = { ...sheet.control.상태.낸값 }; res(); },
+      });
+      anim(el, [{ opacity: 0, transform: 'translateY(40px)' }, { opacity: 1, transform: 'none' }], { duration: 420, fill: 'backwards' });
+      if (byKey) el.querySelector('button:not(:disabled)')?.focus({ preventScroll: true });
+      s.signal.addEventListener('abort', () => res(), { once: true });
+    });
+    check(s);
+    dropSheet();
+  }
+
+  /* ── 줄: 나 ── */
+  const turn = (item, s, opts) => new Promise((res, rej) => { studentTurn(item, s, { ...opts, onDone: (r) => res(r ?? {}) }).then(() => res(null), rej); });
+  async function speak(item) {
+    const s = step('scene');
+    if (!await turn(item, s, { phase: 'scene' })) throw new Halted();
+  }
+
+  const RUN = { actor: hear, student: speak, stage, screen, choice: pick, fragment: apply };
+  async function one(item) {
+    // 휴대폰은 같은 이야기가 이어지는 동안 손에 들려 있다. 그 밖의 줄이 오거나 장소가 바뀌면 사진 위의 물건을 걷는다.
+    const held = layer.phone && (item.type === 'choice' || (item.type === 'screen' && ON_PHONE.has(item.view)) || (item.type === 'stage' && !('still' in item)));
+    if (!held) layer.clear();
+    if ('still' in item) void shots.show(item.still);
+    return RUN[item.type](item);
+  }
+
+  /* ── 장면 ── */
+  async function title(scene) {
+    const s = step();
+    at.phase = 'scene'; at.done = 0; paintTop();
+    layer.clear(); subs(null); hideMic(); panel(); stageMode('still');
+    if ('still' in scene) void shots.show(scene.still);
+    slate(T(scene.title), { k: `EP.02 Scene ${scene.n}`, sub: T(scene.place), ms: 1500 });
+    await sleep(s, 2000);
+    check(s);
+    hideSlate();
+  }
+  async function act(scene) {
+    // 팀은 2번 장면의 지원서에서 정해진다. 장면에 들어올 때마다 지금 팀과 꿈으로 다시 편다.
+    const items = sceneLines(scene, where());
+    S.boot.lesson.scene = spokenLines(lesson, where());
+    shots.preload(items.map((x) => x.still));
+    if (scene.n === AUDITION) Object.assign(interp, { left: INTERPRETER, open: new Set(), heard: null });
+    await title(scene);
+    for (const [i, item] of items.entries()) {
+      at.done = i / items.length; paintTop();
+      await one(item);
+    }
+    const said = items.filter((x) => x.type === 'student' && line(x.id).spoken).length;
+    const saved = saveScene({ scene: scene.n, ...(scene.n === AUDITION ? { dream: run.dream } : {}), said });
+    if (scene.n === AUDITION) await rest(saved);
+  }
+  // 자리 저장은 앞의 것이 끝난 뒤에 부른다. 안 돼도 이야기는 이어 가고, 부모 창이 다음 저장 때 다시 적는다.
+  let saves = Promise.resolve();
+  function saveScene(what) {
+    const done = saves.then(() => toHost(() => host.sceneEnd(what))).then((out) => out?.ok === true, () => false);
+    saves = done;
+    return done;
+  }
+  // 오디션이 끝난 자리. 합격은 말하지 않는다. 자리는 이미 다음 장면으로 옮겨졌다.
+  async function rest(saved) {
+    let state = null;
+    for (;;) {
+      const s = step();
+      hideMic(); subs(null); layer.clear(); S.cardKey = null;
+      const chosen = choose(s, (go) => [h('div', { class: 'director' }, h('h2', {}, words().restTitle),
+        h('p', { class: 'why', role: 'status' }, state === null ? words().saving : state ? words().restSaved : words().restNotYet),
+        h('div', { class: 'row main' }, button('pill', 'go-on', words().resume, () => go('on')), button('ghost', 'rest', words().rest, () => go('rest'))))]);
+      cardIn('rest');
+      if (state === null) void saved.then((ok) => { state = ok; if (live(s)) repaint(); });
+      const v = await chosen;
+      check(s);
+      if (v === 'on') return;
+      leave();                                          // 부모 창이 이 창을 닫는다. 닫지 못했으면 이 판이 그대로 있다
+      check(s);
+    }
+  }
+
+  /* ── 마지막 장면: 막혔던 한 줄, 처음 보는 대사 둘 ── */
+  async function retry(scene) {
+    const lines = S.boot.lesson.scene.filter((x) => x.type === 'student'), ids = lines.map((x) => x.id);
+    const facts = S.trail?.review?.({ lineIds: ids }) ?? null;
+    const plan = facts ? planRevisit(facts, { rank: (id) => ids.indexOf(id) }) : null;
+    const chosen = lineToRetry({ stuck: pickNote(), plan, lineIds: ids, goal: scene.goal });
+    const item = lines.find((x) => x.id === chosen.lineId);
+    const before = [...S.takes].reverse().find((x) => x.lineId === item.id && x.phase === 'scene');
+    S.retake = { lineId: item.id, mode: chosen.mode, note: chosen.note, noteTakeId: chosen.noteTakeId ?? before?.id ?? null, take2Id: null, spoke: false };
+    const prompt = promptOf(lesson, where(), item.id), place = stillAt(lesson, where(), item.id);
+    const s = step();
+    hideMic(); subs(null); S.cardKey = null;
+    if (place) void shots.show(place);                  // 그 말을 하던 자리로 돌아간다
+    const { note } = chosen, coach = lesson.coach;
+    // 코치의 말끝 소리는 「요」만 말한다. 「-습니다」도 맞는 줄에서는 소리 없이 글만 둔다.
+    if (note) coachSay(note.kind !== 'ending' ? coach.noteOther : { plain: coach.noteOther, formal: null, polite: coach.noteEnding }[endingKind(note)], s);
+    const heard = takeById(S.retake.noteTakeId);
+    const card = choose(s, (go) => {
+      const fix = note ? endingFix(note) : null, [why, then] = note ? noteLines(note) : [];
+      return [h('div', { class: 'director' },
+        note ? h('p', { class: 'k' }, 'Coach note') : null,
+        h('h2', {}, chosen.mode === 'practice' ? tx('practiceTitle') : words().stuckTitle),
+        h('div', { class: 'card' }, h('p', { class: 'ko line', lang: 'ko' }, item.text), h('p', { class: 'mean', lang: meaningLang(item) }, meaningOf(item))),
+        note ? h('p', { class: 'lead' }, why) : h('p', { class: 'lead' }, chosen.kind ? words().stuckPast[chosen.kind] : words().goalLead),
+        fix ? h('p', { class: 'fix ko', lang: 'ko' }, fix.slice(0, -1), h('span', { class: 'yo' }, fix.slice(-1))) : note ? h('p', { class: 'lead strong' }, then) : null,
+        note ? h('p', { class: 'fine' }, words().noteCheck) : null,
+        prompt ? h('p', { class: 'why' }, words().stuckLead) : null,   // 먼저 말을 거는 사람이 없는 줄(교수님께 건네는 인사)에는 두지 않는다
+        h('div', { class: 'row aux' }, heard ? mineBtn(heard, s) : null, item.modelAudio ? soundBtn(tx('modelListen'), item.modelAudio, s) : null),
+        h('div', { class: 'row main' }, button('pill', 'again-start', tx('take2Start'), () => go('go')), button('link', 'skip', tx('skipLine'), () => go('skip'))))];
+    });
+    cardIn('retry');
+    if (note) S.lines.get(item.id)?.trail?.help('explanation');   // 노트를 받은 것도 그 줄의 도움이다(1화와 같다)
+    const v = await card;
+    check(s);
+    subs(null);
+    if (v === 'skip') return;
+    for (;;) {
+      if (prompt) await hear(prompt);
+      const t = step('scene');
+      const r = await turn(item, t, { phase: 'retake', mode: S.retake.mode });
+      if (!r) throw new Halted();
+      if (!r.take) return;                              // 넘어갔거나 녹음 없이 따라 읽었다: 견줄 녹음이 없다
+      if (!r.unheard && !r.invalid) S.retake.spoke = true;
+      const again = await new Promise((res) => { story.retake = () => res(true); story.afterRetake = () => res(false); void retakeResult(item, r); });
+      if (!again) return;
+    }
+  }
+  async function fresh(scene) {
+    const { lines, fresh: unseen } = pickNewLines(scene.candidates, (id) => S.trail?.seen?.(id) ?? null);
+    story.fresh = unseen;
+    if (scene.still) void shots.show(scene.still);
+    const done = [];
+    for (const [i, one] of lines.entries()) {
+      at.done = (i + 1) / (lines.length + 1);
+      layer.clear();
+      story.item = newLineItem(one);
+      done.push(await new Promise((res) => { story.finish = res; void runTransfer('story'); }));
+    }
+    story.item = null;
+    return done;
+  }
+
+  /* ── 끝 화면 ── */
+  async function wrap(tried) {
+    const s = step('story-wrap');
+    at.phase = 'wrap'; paintTop();
+    layer.clear(); stageMode('still'); subs(null); hideMic(); S.cardKey = null;
+    ui.win.hidden = true;                                // 바로 앞 대사의 「좋아요」가 기록을 덮지 않게
+    coachSay(lesson.coach.wrap, s);
+    const mine = S.boot.lesson.scene.filter((x) => x.type === 'student');
+    const spoken = mine.filter((x) => line(x.id).spoken).length, aloud = mine.filter((x) => line(x.id).readAlong).length;
+    const again = mine.find((x) => x.id === S.retake?.lineId);
+    const said = tried.filter((x) => x.spoke > 0).length;
+    const result = { t2: S.retake?.spoke === true, tr: tried.length > 0 && said === tried.length };
+    const tick = (on) => h('span', { class: `tick${on ? ' on' : ''}`, 'aria-hidden': 'true' });
+    const fine = (text) => h('p', { class: 'fine' }, text);
+    let save = { state: 'saving' };
+    const saveRow = (go) => {
+      const { state, reason } = save, w = words();
+      if (state === 'choose') return h('div', { class: 'save-row' }, h('p', { class: 'lead', role: 'status' }, w.stop.고를것있음));
+      if (state === 'saving') return h('div', { class: 'save-row' }, h('button', { type: 'button', class: 'pill', 'aria-busy': 'true', 'aria-disabled': 'true', data: { go: 'saving' } }, w.saving));
+      if (state === 'failed') return h('div', { class: 'save-row' }, h('p', { class: 'lead', role: 'alert' }, w.notSaved), fine(Object.hasOwn(w.saveWhy, reason ?? '') ? w.saveWhy[reason] : w.saveWhy.그밖), button('pill', 'save-again', w.saveAgain, () => go('save')));
+      return h('div', { class: 'save-row' }, h('p', { class: 'fine', role: 'status' }, state === 'account' ? w.savedAccount : w.savedDevice), road('pill'));
+    };
+    const draw = (go) => {
+      const w = words();
+      return [h('div', { class: 'today' },
+        h('p', { class: 'k' }, 'Today', h('b', {}, T(lesson.title))),
+        h('h2', {}, tx('wrapTitle')),
+        h('ul', { class: 'today-log' },
+          h('li', {}, tick(spoken > 0), h('div', {}, h('b', {}, tx('wrapSpoken')), fine(run.resumed ? w.spokenNow(spoken) : tx('wrapLines', spoken, mine.length)), aloud ? fine(tx('wrapReadAlong', aloud)) : null)),
+          h('li', {}, tick(result.t2), h('div', {}, h('b', {}, S.retake?.mode === 'practice' ? tx('practiceTitle') : w.stuckTitle), again ? h('p', { class: 'ko', lang: 'ko' }, again.text) : null, result.t2 ? null : fine(tx('wrapNoTake2')))),
+          h('li', {}, tick(result.tr), h('div', {}, h('b', {}, story.fresh ? w.newTitle : w.againTitle), fine(said ? (story.fresh ? w.newDone(said) : w.againDone(said)) : w.newNot)))),
+        h('div', { class: 'levels' }, h('h3', {}, T(lesson.card.title)), h('dl', {}, lesson.card.lines.map((x) => h('div', {}, h('dt', {}, T(x.to)), h('dd', { lang: 'ko' }, x.text))))),
+        h('div', { class: 'next-story' }, lesson.next.image ? h('img', { src: lesson.next.image, alt: '', decoding: 'async' }) : null,
+          h('p', { class: 'eyebrow' }, tx('wrapNext')), h('p', { class: 'strong' }, T(lesson.next.title)), h('p', { class: 'fine' }, T(lesson.next.line))),
+        saveRow(go))];
+    };
+    for (;;) {
+      // 답이 오기 전에는 저장했다고 말하지 않는다. 자리 저장이 아직 가고 있으면 그것부터 기다린다.
+      void saves.then(() => toHost(() => host.finish(result))).then((out) => {
+        save = ['account', 'device', 'choose'].includes(out?.result) ? { state: out.result } : { state: 'failed', reason: out?.reason };
+        if (live(s)) repaint();
+      }, () => {});
+      const asked = choose(s, draw);
+      cardIn('today');
+      await asked;                                      // 「다시 저장하기」만 이 판을 끝낸다. 「내 길로」는 창을 닫는다
+      check(s);
+      save = { state: 'saving' };
+    }
+  }
+
+  /* ── 첫 화면 ── */
+  async function intro() {
+    const s = step();
+    const scene = lesson.scenes[run.scene - 1];
+    at.phase = 'intro'; paintTop();
+    stageMode('still'); subs(null); hideMic(); layer.clear(); S.cardKey = null;
+    void shots.show(stillBefore(lesson, where(), run.scene));
+    cover(() => slate(T(lesson.title), { k: lesson.kicker, sub: T(lesson.hero), ms: 0 }));
+    const pressed = choose(s, (go) => [h('div', { class: 'intro' }, run.resumed
+      ? [h('p', { class: 'k' }, `Scene ${run.scene}`, h('b', {}, T(scene.place))), h('h2', {}, T(scene.title)), h('p', { class: 'lead' }, words().resumeLead), button('pill big', 'resume', words().resume, () => go('go'))]
+      : [h('h2', { class: 'tight' }, T(lesson.title)), h('div', { class: 'recap' }, h('p', { class: 'eyebrow' }, words().recap), h('p', {}, T(lesson.recap))), h('p', { class: 'lead' }, T(lesson.logline)), h('p', { class: 'fine synth' }, tx('synthetic')),
+        button('pill big', 'start', words().start, () => go('go'))])]);
+    cardIn('intro');
+    await pressed;
+    check(s);
+    cover(null);
+  }
+
+  /* ── 여는 차례 ── */
+  async function begin() {
+    const s = step();
+    hideMic(); subs(null); panel(waiting(tx('loading')));
+    host = storyHost();
+    if (!lesson) {
+      try {
+        const r = await fetch('world-lesson-s1e02.json', { cache: 'no-cache' });
+        if (!r.ok) throw new Error('lesson');
+        const file = await r.json();
+        if (file?.ep !== EPISODE || file.lesson?.scenes?.length !== SCENES) throw new Error('lesson');
+        W.lesson = file; lesson = file.lesson; reveals = file.reveals ?? {};
+      } catch {
+        check(s);
+        stop(() => tx('bootFailWorld'), { retry: go });
+        return false;
+      }
+      check(s);
+      document.title = T(lesson.title);
+      if (lesson.assets?.backdrop) document.documentElement.style.setProperty('--backdrop', `url("${lesson.assets.backdrop}")`);
+    }
+    if (!host) { stop(() => words().stop.통로없음); return false; }
+    panel(waiting(words().opening));
+    W.host = findDramaHost();
+    // 받아쓰기를 쓸 수 있는지와 학습 기록은 저장 통로와 함께 묻는다. 둘 다 없어도 끝까지 간다(스스로 확인하는 길).
+    const [opened, analysis, trail] = await Promise.all([toHost(() => host.open()), W.host ? worldAnalysis() : false, openTrail()]);
+    check(s);
+    if (!opened?.ok) {
+      const reason = Object.hasOwn(words().stop, opened?.reason ?? '') ? opened.reason : '읽지못함';
+      stop(() => words().stop[reason], { retry: RETRY.has(reason) ? go : null });
+      return false;
+    }
+    const { scene, dream } = opened.run;
+    Object.assign(run, { scene: Math.min(SCENES, Math.max(1, Math.trunc(Number(scene)) || 1)), dream: dream === 'actor' ? 'actor' : 'idol', call: opened.call ?? null, application: opened.application ?? null, student: { ...run.student, ...opened.student } });
+    run.resumed = run.scene > 1;
+    if (S.trail === undefined) S.trail = trail;
+    S.trail?.expect?.(PRESENTATIONS);
+    S.boot = { lesson: { scene: spokenLines(lesson, where()), coach: lesson.coach }, capabilities: { analysis, microphone: true }, limits: { maxSeconds: 20 } };
+    updateChip();
+    return true;
+  }
+  async function play() {
+    await intro();
+    let tried = [];
+    for (const scene of lesson.scenes.slice(run.scene - 1)) {
+      at.scene = scene.n;
+      if (scene.kind !== 'review') { await act(scene); continue; }
+      S.boot.lesson.scene = spokenLines(lesson, where());
+      await title(scene);
+      await retry(scene);
+      tried = await fresh(scene);
+    }
+    await wrap(tried);
+  }
+  async function go() {
+    try { if (await begin()) await play(); } catch (error) {
+      if (error instanceof Halted) return;
+      console.error(error);
+      stop(() => tx('bootFailWorld'), { retry: () => location.reload() });
+    }
+  }
+  await go();
+}

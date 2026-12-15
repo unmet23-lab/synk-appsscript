@@ -26,6 +26,9 @@ import {restoreDisplayLanguage,commitDisplayLanguage} from './display-language-s
 import {createSeoulEntry,seoulText,photoView,GUEST_ARRIVAL_KEY} from './seoul-entry.mjs';
 import {createFrontEntry} from './world-front-entry.mjs';
 import {createSchoolEntry,readKeep4Mark,KEEP4_PENDING} from './world-school-entry.mjs';
+import {ep2Open,createGuestSeason1} from './season1-store.mjs';
+import {createSeason1Host} from './season1-host.mjs';
+import {sendWorldAction} from './world-core-action.mjs';
 import {LEARN_SOON,installLearnSoon} from './world-learn-soon.mjs';
 const $=s=>document.querySelector(s);
 // pagehide closes this capability object; a restored document must reverify it.
@@ -187,6 +190,7 @@ const writingRequested=examRequested==='topik2'&&new URLSearchParams(location.se
 // ?drama=1(11-02, 드라마 말하기 코호트 링크): 로그인은 전체 페이지 이동이고 돌아오는 주소에 쿼리가 없어, 이 탭에 30분 동안 남겨 두었다가
 // 로그인한 상태로 들어왔을 때 한 번 연다(로그인 전에는 launchGame이 로그인 창을 열고 표시는 남는다).
 const DRAMA_PENDING='synk.world.drama.pending';
+const ME2_PENDING='synk.world.me2.pending';   // 2화 표시를 남길 때(?seoul=road) 앞서 남은 이 표시도 거두므로 위에 둔다
 // 내 4급 바로가기(/world/?keep4=1, 장 261214-LIFE-keep4-home 만들 것 8): 이 탭에 30분 동안 표시를 남겨 로그인을 거쳐 돌아와도 학교 홈의 「내 4급」을 연다.
 // 바로가기를 읽으면 ?reminder처럼 주소에서 keep4를 지운다(공개 방문 셈은 쿼리가 있는 주소를 세지 않는다).
 const keep4Mark={
@@ -202,6 +206,20 @@ const keep4Asked=new URLSearchParams(location.search).get('keep4')==='1';
 {const url=new URL(location.href),r=readKeep4Mark({search:url.search,storedAt:keep4Mark.stamp(),now:Date.now()});
  if(r.mark)keep4Mark.set();else if(r.drop)keep4Mark.clear();
  if(r.strip){url.searchParams.delete('keep4');history.replaceState(history.state,'',url.href);}}
+// 2화(장 261215-LIFE-seoul-drama-ep2-play): 학생에게 여는 스위치는 season1-store.mjs의 열린화 하나다(이 PC 주소에서는 ?ep2=1로 열어 본다).
+const ep2Asked=ep2Open({search:location.search,hostname:location.hostname}),ep2On=()=>ep2Asked;
+// 내 길의 2화 칸에서 로그인한 탭의 표시(keep4Mark와 같은 꼴, 30분): 로그인은 전체 페이지 이동이라 돌아온 주소에 쿼리가 없다. 표시가 있으면 첫 장면 대신 저장된
+// 내 길로 간다(seoul-entry seoulDecision toEp2). /world/?seoul=road(2화 재생기가 저장 통로를 찾지 못했을 때 두는 링크)도 같은 표시다. 다른 바로가기가 오면 지운다.
+const EP2_PENDING='synk.world.ep2.pending';
+const ep2Mark={
+ stamp(){try{return sessionStorage.getItem(EP2_PENDING);}catch{return null;}},
+ pending(){const r=readKeep4Mark({search:'',storedAt:ep2Mark.stamp(),now:Date.now()});if(r.drop)ep2Mark.clear();return r.pending;},
+ set(){try{sessionStorage.setItem(EP2_PENDING,String(Date.now()));}catch{}},
+ clear(){try{sessionStorage.removeItem(EP2_PENDING);}catch{}},
+};
+{const url=new URL(location.href);
+ if(ep2On()&&url.searchParams.get('seoul')==='road'){ep2Mark.set();keep4Mark.clear();for(const key of [DRAMA_PENDING,ME2_PENDING])try{sessionStorage.removeItem(key);}catch{}url.searchParams.delete('seoul');history.replaceState(history.state,'',url.href);}
+ else if(keep4Asked||readKeep4Mark({search:url.search,storedAt:ep2Mark.stamp(),now:Date.now()}).drop)ep2Mark.clear();}
 // 로그인을 거쳐 돌아온 드라마 바로가기는 30분 남기되, 주소가 다른 바로가기(옷장 · 카페 · 시험 · 내 4급)를 부르면 그쪽이 이기고 남은 드라마 표시는 지운다(FA2).
 let dramaRequested=Boolean(dramaInvite.language)||(()=>{try{const q=new URLSearchParams(location.search);if(keep4Asked){sessionStorage.removeItem(DRAMA_PENDING);return false;}if(q.get('drama')==='1')sessionStorage.setItem(DRAMA_PENDING,String(Date.now()));else if(q.get('wardrobe')==='1'||q.get('cafe')==='1'||q.has('exam')||q.get('me2')==='1'){sessionStorage.removeItem(DRAMA_PENDING);return false;}const at=Number(sessionStorage.getItem(DRAMA_PENDING));if(at&&Date.now()-at<30*60000)return true;sessionStorage.removeItem(DRAMA_PENDING);}catch{}return false;})();
 async function restoreConnectedHome(){
@@ -257,13 +275,26 @@ const life=createLifeSession({
  // 새 기록마다 2단(world-push)에 지금 주인을 알린다(같은 주인이면 아무것도 하지 않는다). 홈은 확인 중이다 — 같은 주인이면 앞 요약 그대로, 주인이
  // 바뀌었으면 빈 요약이다(시작 단추는 확인 중이라 막힌다 — 15).
  onLoading:({owner})=>{worldPush?.setAccount(owner==='guest'?null:owner);if(homeLife?.owner!==owner)homeLife=null;home.updateLearning?.(lifeHomeSummary(owner,{phase:'loading'}));},
- onStatus:status=>{refreshLife();if(status.phase==='conflict'&&!life.recoveryShown&&home.openPanel().startsWith('life-'))showLifeRecovery();},
- onReady:()=>{restoreTutor();refreshLife();openReminderLink();},
+ onStatus:status=>{refreshLife();if(status.phase==='conflict'&&!life.recoveryShown&&home.openPanel().startsWith('life-'))showLifeRecovery();seoul?.refreshRoad?.();},
+ // 새 기록이 서면 이번 판에서 이룬 시즌 1 것 가운데 그 기록에 없는 것을 먼저 채우고(season1-host settle), 떠 있는 내 길의 2화 칸을 다시 그리게 한다.
+ onReady:()=>{restoreTutor();refreshLife();openReminderLink();void season1.settle().catch(()=>{}).then(()=>seoul?.refreshRoad?.());},
  onAnswers:()=>life.education?.refresh(),
  // 세우기가 실패하면 확인 중을 거두고 읽지 못한 상태로 둔다(튜터는 「내 계정」으로 안내한다 — B 전 묶음 13 ③ · 23). 다음 학습을 누르면 다시 세운다(openLife).
  // 기록을 이미 세운 뒤(onReady 안)의 실패는 알림만 띄운다 — 선 기록 위에 읽지 못한 그림을 덧칠하면 openLife가 다시 세우지 않아 다음 새로 고침까지 남는다.
- onError:error=>{home.toast(error.message||'생활 진도를 확인하지 못했어요.');const owner=life.owner;if(owner&&!life.mounted)home.updateLearning?.(lifeHomeSummary(owner,{phase:'unreadable'}));school?.refresh?.();},
+ onError:error=>{if(typeof seoul!=='undefined')seoul?.refreshRoad?.();home.toast(error.message||'생활 진도를 확인하지 못했어요.');const owner=life.owner;if(owner&&!life.mounted)home.updateLearning?.(lifeHomeSummary(owner,{phase:'unreadable'}));school?.refresh?.();},
 });
+// 시즌 1(2화)의 저장 통로(season1-host.mjs). 기록과 저장은 그쪽이 맡고, 셸은 창을 열고 닫는 일과 다시 그리는 일만 한다.
+// 고르기 창과 저장된 내 길은 2화 창이 떠 있을 때만 그 자리에서 연다. 저장을 기다리는 사이 학생이 창을 닫았으면 띄우지 않는다 — 내 길의 2화 칸이 까닭과 고르기 단추를 보인다.
+const seasonStorage=(()=>{try{return localStorage;}catch{return null;}})();
+const guestSeason1=createGuestSeason1({storage:seasonStorage});
+const storyOpen=()=>!!window.SYNKStoryHost;
+// 저장 통로가 기록을 다시 세웠다(life.remount): 2화 창과 내 길 뒤에서 바로 그리지 않고 표시만 해 두었다가, 그 창이 닫힐 때 홈과 학교를 새 기록으로 한 번 그린다.
+let lifeRedraw=false;
+function redrawLife(){if(!lifeRedraw)return;lifeRedraw=false;restoreTutor();refreshLife();}
+const season1=createSeason1Host({life,open:ep2On,guest:guestSeason1,device:seasonStorage,send:name=>void sendWorldAction(name),
+ choose:()=>{if(storyOpen())return chooseLife();seoul?.refreshRoad?.();return true;},
+ // 앞 서울행 틀을 먼저 끝내고 2화 창을 닫는다: 창이 닫힐 때 앞 틀의 객석을 깨우지 않는다(seoul-entry openEp2).
+ toRoad:()=>{if(!storyOpen())return;seoul?.savedRoad?.();close();},leave:()=>{if(storyOpen())close();},rebuilt:()=>{lifeRedraw=true;}});
 // 학습 알림 2단 · 앱을 닫아도 받기(world-push.mjs, 설계 qa/push-reminders-20261022): 설정값 worldPush가 켜졌을 때(기본 꺼짐), 계정 모드의 웹에서만
 // (PC 앱 창은 푸시 서비스가 없다). 꺼져 있으면 2단의 줄·안내·상태 읽기가 모두 없다. 서비스 워커는 WORLD 뿌리(/world/world-push-sw.js, 범위 /world/)다.
 // 계정 주인이 바뀌면 생활 세션이 새 기록을 세울 때(life의 onLoading) setAccount로 알린다.
@@ -348,6 +379,7 @@ function reconcileAccount(){
    if(!accountActionPending&&client.status!=='loading')queueMicrotask(()=>{if(worldRequested&&!accountActionPending)void entryGate.start();});
   }
  }
+ if(life.owner!==null&&life.owner!==(snap?.accountId||'guest'))season1.drop();
  life.sync();
  seoul?.onIdentity();
  if(school?.onIdentity())entryDestinationHandled=false;
@@ -385,9 +417,13 @@ function refreshLife(){
 function showLifeRecovery(){
  const port=life.port;if(!port)return;
  life.recoveryShown=true;
- const status=port.status(),rejected=!!status.rejected;
- show(t(rejected?'account.recoveryRejected':'account.recoveryChoose'),`${notice('SAVE','check',t(rejected?'account.recoveryRejectedNotice':'account.recoveryConflictNotice'),escape(tMessage(status.message)))}<p class="dialog-note">${t('account.recoveryNote')}</p><div class="world-actions"><button class="felt-button" data-world="life-resolve" data-choice="local">${t(rejected?'account.useDeviceAgain':'account.useDevice')}</button><button class="plain-button" data-world="life-resolve" data-choice="remote">${t('account.useRemote')}</button><button class="quiet-button" data-world="home">${t('account.checkLater')}</button></div>`,'life-recovery');
+ const status=port.status(),rejected=!!status.rejected,ep2=ep2On();
+ // 갈린 때와 받지 않은 때의 상태 글은 영어, 몽골어 표(world-strings.mjs)에 없어 한국어로 나온다. 2화 칸이 이 창으로 보내는 판에서는 표에 있는 같은 뜻의 글을 쓰고, 긴 제목도 자르지 않는다(app-shell.css data-ep2).
+ const known=ep2&&currentLang()!=='ko'&&(rejected?'msg.lifeNotSynced':status.phase==='conflict'&&'msg.recordsChanged');
+ show(t(rejected?'account.recoveryRejected':'account.recoveryChoose'),`${notice('SAVE','check',t(rejected?'account.recoveryRejectedNotice':'account.recoveryConflictNotice'),escape(known?t(known):tMessage(status.message)))}<p class="dialog-note"${ep2?' data-ep2':''}>${t('account.recoveryNote')}</p><div class="world-actions"><button class="felt-button" data-world="life-resolve" data-choice="local">${t(rejected?'account.useDeviceAgain':'account.useDevice')}</button><button class="plain-button" data-world="life-resolve" data-choice="remote">${t('account.useRemote')}</button><button class="quiet-button" data-world="home">${t('account.checkLater')}</button></div>`,'life-recovery');
 }
+// 2화에서 고르기 창을 띄운다. 고를 것이 없으면(다른 창에서 이미 골랐다) 거짓이다.
+function chooseLife(){if(!lifeBlocked())return false;life.recoveryShown=false;showLifeRecovery();return true;}
 function tutorStatus(owner=client.snapshot?.accountId||'guest'){
  return tutorSelectionStatus({owner,progress:owner===life.owner?life.progress:null,ready:life.mounted&&owner===life.owner});
 }
@@ -435,7 +471,16 @@ function signInForDramaInvite(){
 }
 async function beginAccountLogin(){
  accountActionPending=true;authBoundary++;entryGate?.invalidate();
- try{await client.signIn();}catch(error){showEntryRecovery();throw error;}finally{accountActionPending=false;resumeEntryAfterClosedLogin();}
+ // 내 길의 2화 칸에서 연 로그인 판이면 입장 복구 창으로 바꾸지 않고 그 판에서 알린다(아래에 서울행 틀이 떠 있다).
+ const fromEp2=ep2Login;
+ try{await client.signIn();}catch(error){if(!fromEp2)showEntryRecovery();throw error;}finally{accountActionPending=false;if(fromEp2&&!client.snapshot&&!worldPanel.open)ep2Mark.clear();resumeEntryAfterClosedLogin();}
+}
+// 내 길의 2화 칸에서 로그인한다(손님). 돌아온 탭이 첫 장면 대신 저장된 내 길로 가게 표시를 남기고, 앞서 남은 다른 바로가기의 표시는 거둔다(가장 새로 누른 것이 이긴다).
+// 로그인하지 않고 판을 닫으면 표시도 거둔다(아래 worldPanel close).
+let ep2Login=false;
+function signInForEp2(){
+ ep2Mark.set();keep4Mark.clear();for(const key of [DRAMA_PENDING,ME2_PENDING])try{sessionStorage.removeItem(key);}catch{}
+ signIn(undefined,seoulText('ep2Lead'),seoulText('ep2Back'));ep2Login=true;
 }
 function resumeEntryAfterClosedLogin(){
  // Native sign-in opens a separate window. Closing its WORLD panel is still a
@@ -699,7 +744,6 @@ if(speakingOn)void import('./world-speaking-practice.mjs').then(module=>{speakin
 // 초대 주소는 ?me2=1. 그 밖의 학생에게는 줄도 모듈도 없다(요청 한 번만 나간다). 계정 모드 웹에서만이다.
 let me2Module=null,me2=null,me2Owner=null;
 // 로그인은 전체 페이지 이동이고 돌아오는 주소에 쿼리가 없다 — 초대 링크의 첫 방문은 로그인 전일 때가 많아, ?drama=1처럼 이 탭에 30분 남겨 두었다가 로그인한 뒤 한 번 연다.
-const ME2_PENDING='synk.world.me2.pending';
 const me2Requested=(()=>{try{const q=new URLSearchParams(location.search);if(keep4Asked){sessionStorage.removeItem(ME2_PENDING);return false;}if(q.get('me2')==='1')sessionStorage.setItem(ME2_PENDING,String(Date.now()));else if(q.get('wardrobe')==='1'||q.get('cafe')==='1'||q.has('exam')||q.get('drama')==='1'){sessionStorage.removeItem(ME2_PENDING);return false;}const at=Number(sessionStorage.getItem(ME2_PENDING));if(at&&Date.now()-at<30*60000)return true;sessionStorage.removeItem(ME2_PENDING);}catch{return new URLSearchParams(location.search).get('me2')==='1';}return false;})();
 const me2Allowed=()=>operating&&!!account?.supportsMe2&&!!client.snapshot;
 // 서울행 「내 사진으로」 칸과 맞춤 앞면의 얼굴 원이 함께 쓰는 status. 기다리는 사이 계정이 바뀌었으면 null(앞 계정의 사진을 새 계정에 넣지 않는다).
@@ -746,6 +790,8 @@ function openSpeaking(button){
 }
 // 생활 진도 통로가 저장 충돌·거절 상태면 그 확인 창부터(openLife·openExamLink).
 const lifeBlocked=()=>{const status=life.port?.status();return !!status&&(status.phase==='conflict'||!!status.rejected);};
+// 생활 기록 자체가 받지 않은 기록이 있거나 갈렸나. 다른 놀이의 갈림만이면 거짓이라 놀이 판의 고르기 창으로 간다(그 창은 모든 갈림을 고를 수 있다).
+const lifeKeyBlocked=()=>{const status=life.port?.status();return !!status&&(!!status.rejected||(status.phase==='conflict'&&!!life.port.lifeConflict?.()));};
 async function openLife(method,...args){
  let ready=life.ensure(),epoch=life.epoch;await ready;
  // 지금 기록을 세우지 못했으면(onError — 홈은 읽지 못한 상태) 한 번 다시 세운다. 그 사이 기록이 바뀌었으면 열지 않는다.
@@ -764,17 +810,32 @@ async function openExamLink(){
  // 공개 직후 10분 캐시로 옛 목표 창 모듈이 붙어 있으면 examLink가 없다 — 그때는 지금처럼 홈.
  return education.examLink?.(examRequested);
 }
-// 저장 충돌 확인 창의 선택: 같은 통로로 고른 쪽을 정한 뒤, 생활 세션이 그 통로로 진도와 배우기 화면만 다시 세운다(life.remount).
+// 저장 충돌 확인 창의 선택: 저장 통로로 고른 쪽을 정한 뒤(고르지 않은 쪽에만 있던 시즌 1의 사실은 그 고름의 쓰기에 함께 싣는다), 생활 세션이 열려 있는 계정 통로로 진도와 배우기 화면만 다시 세운다(life.remount).
 async function resolveLife(button){
  const port=life.port,epoch=life.epoch;if(!port)return;
  document.querySelectorAll('[data-world="life-resolve"]').forEach(node=>node.disabled=true);
+ // 고르기가 적용됐으면 창을 닫았거나 보내기가 끊겼어도 같은 세대에서 기록을 다시 세우고 든 것을 채운다. 옛 기록으로 다음 쓰기를 하지 않기 위해서다. 창이 떠 있는지는 화면 일에만 쓴다.
+ const shown=()=>home.openPanel()==='life-recovery';
+ const rebuild=async()=>{if(!life.remount(epoch))return false;await season1.settle().catch(()=>{});return epoch===life.epoch;};
+ // 서울행 틀이 떠 있으면 앞 틀이 모아 둔 쓰기를 버리고 저장된 내 길로 옮겨 간다(다시 세운 기록 위에 옛 값을 쓰지 않게). 창이 닫혔거나 보내기만 끊긴 때도 같다.
+ const road=()=>{if(ep2On()&&seoul?.open)seoul.savedRoad();};
  try{
-  await port.resolve(button.dataset.choice);
-  if(epoch!==life.epoch||life.port!==port||home.openPanel()!=='life-recovery')return;
-  if(port.status().rejected||port.status().phase==='conflict'){life.recoveryShown=false;showLifeRecovery();return;}
-  if(!life.remount(epoch))return;
-  restoreTutor();close();refreshLife();if(worldRequested&&entryGate?.state().phase==='error')void entryGate.start();
- }catch(error){if(epoch===life.epoch&&home.openPanel()==='life-recovery'){home.toast(error.message||'아직 진도를 저장하지 못했어요.');document.querySelectorAll('[data-world="life-resolve"]').forEach(node=>node.disabled=false);}}
+  await season1.resolve(button.dataset.choice);
+  if(epoch!==life.epoch||life.port!==port)return;
+  if(port.status().rejected||port.status().phase==='conflict'){if(shown()){life.recoveryShown=false;showLifeRecovery();}return;}
+  const open=shown();
+  if(!await rebuild())return;
+  restoreTutor();if(!open){road();refreshLife();return;}
+  // 서울행 틀이 떠 있으면 앞 틀이 모아 둔 쓰기를 버리고 저장된 내 길로 옮겨 간다(그것이 닫힌 뒤에 입장 관문이 열린다).
+  if(ep2On()&&seoul?.open)seoul.savedRoad();close();refreshLife();if(worldRequested&&entryGate?.state().phase==='error')void entryGate.start();
+ }catch(error){
+  if(epoch!==life.epoch)return;
+  // 고른 값이 보낼 목록에 적힌 뒤의 오류(applied, 보내기 끊김)면 고른 것은 이미 이 기기의 기록이다. 새로 갈리지 않았으면 그때도 기록을 다시 세운다.
+  // 적기 전의 오류는 고르기 전 그대로라 다시 세우지 않는다.
+  const status=error?.applied&&life.port===port?port.status():null;
+  if(status&&!status.rejected&&status.phase!=='conflict'&&await rebuild()){restoreTutor();road();refreshLife();}
+  if(shown()){home.toast(error.message||'아직 진도를 저장하지 못했어요.');document.querySelectorAll('[data-world="life-resolve"]').forEach(node=>node.disabled=false);}
+ }
 }
 function welcome(){show('나의 서울 드라마 시작하기',`<div class="welcome-art"><img src="${welcomePhoto()}" alt="집 문 앞에서 손을 흔드는 세 친구" width="512" height="512"><span>HELLO</span></div><p class="welcome-lead">놀이로 한국어를 배우고, 차림을 꾸며요.</p><p class="panel-description">계정으로 시작하면 차림과 놀이 기록이 이어져요.</p><div class="world-actions"><button class="felt-button" data-world="sign-in">내 계정으로 시작하기 <span aria-hidden="true">→</span></button><button class="plain-button" data-world="guest">먼저 둘러보기</button></div><p class="dialog-note">${operating?'SYNK ID로 로그인하면 첫 놀이, 차림, 동네 기록이 한 계정에 이어져요.':'이 개발판은 테스트 계정으로 저장과 이어 하기를 확인해요. 실제 SYNK 계정은 바뀌지 않아요.'}</p>`,'world-welcome');}
 // 계정 연결은 열쇠와 꼬리표 펠트 사진(흰 인화지) 한 장으로 보인다. 캐릭터는 튜터가 말하는 자리에만 쓴다.
@@ -1188,9 +1249,62 @@ function mountDramaHost({guest=false}={}){
  window.SYNKDramaHost=host;
  return {dispose(){if(window.SYNKDramaHost===host)delete window.SYNKDramaHost;}};
 }
+// 놀이 판의 고르기. 보낼 목록은 계정 하나를 모든 통로가 함께 쓴다. 먼저 놀이 통로로 고르고(갈린 초안만 고르고 서버 기록에 이어지는 생활 기록 초안은 그대로 둔다),
+// 갈린 생활 기록 초안이 있어 호스트가 받지 않으면 생활 통로로 골라 고르지 않은 쪽에만 있던 시즌 1의 사실을 같은 쓰기에 싣고 생활 기록을 다시 세운다.
+// 생활 기록을 세우는 중이면 기다리고 통로가 없거나 세우지 못했으면 계정으로 다시 잇는다. owner는 고르기 창을 띄운 놀이의 계정이고, active()는 그 창이 아직 떠 있나다.
+// 놀이를 다시 열어도 되는 끝에서만 'launch'를 돌려준다.
+async function resolvePlay(session,choice,{owner=client.snapshot?.accountId,active=()=>true}={}){
+ const same=()=>client.snapshot?.accountId===owner&&(!life.port||life.port.accountId===owner);
+ const changed=()=>Object.assign(Error(t('msg.authEnded')),{code:'ACCOUNT_CHANGED'});
+ if(owner){await life.ensure().catch(()=>{});if((!life.port||!life.mounted)&&!life.closed&&client.snapshot?.accountId===owner)await life.reload().catch(()=>{});}
+ // 기다리는 사이 계정이 바뀌었으면 고르지 않는다. 앞 계정의 고름을 새 계정의 기록에 적지 않는다.
+ if(!same())throw changed();
+ // 생활 통로가 앞서 고른 값을 아직 보내지 못했으면 그 통로로 다시 고른다(반대쪽이면 그 값도 다시 고른다). 놀이 통로는 그 쓰기를 모른다.
+ if(life.port?.choosing?.())return resolveLifeForPlay(choice,{same,changed,active});
+ try{await session.resolve(choice);}
+ catch(error){
+  if(error?.code!=='PLAY_CHOICE_IN_WORLD')throw error;
+  // 통로를 끝내 열지 못했는데 갈린 생활 기록 초안이 걸리면 연결 까닭으로 알리고 갈림을 그대로 둔다
+  if(!life.port)throw Object.assign(Error(t('msg.network')),{code:'NETWORK_UNAVAILABLE'});
+  return resolveLifeForPlay(choice,{same,changed,active});
+ }
+ // 놀이에서 고른 뒤 생활 통로도 한 번 다시 맞춘다(같은 보낼 목록이라 생활 통로에 묵은 갈림 표시가 남지 않게)
+ if(life.port&&same())await life.port.retry().catch(()=>{});
+ if(!same())throw changed();
+ return active()?'launch':undefined;
+}
+async function resolveLifeForPlay(choice,{same,changed,active}){
+ const port=life.port,epoch=life.epoch;
+ const rebuild=async()=>{if(epoch===life.epoch&&life.port===port&&life.remount(epoch))await season1.settle().catch(()=>{});restoreTutor();refreshLife();};
+ const road=()=>{if(ep2On()&&seoul?.open)seoul.savedRoad();};
+ try{await season1.resolve(choice,{all:true});}
+ catch(error){
+  // 고른 값이 보낼 목록에 적힌 뒤의 오류(applied)면 새로 갈리지도 받지 않은 기록이 생기지도 않았을 때 생활 기록을 다시 세운 다음 까닭을 알린다(resolveLife와 같다).
+  const status=error?.applied&&same()&&epoch===life.epoch&&life.port===port?port.status():null;
+  if(status&&!status.rejected&&status.phase!=='conflict'){await rebuild();road();}
+  throw error;
+ }
+ if(!same())throw changed();
+ // 그사이 기록을 다시 세웠으면(같은 계정의 다시 읽기) 서울행 틀이 떠 있을 때 저장된 내 길로 옮기고, 아니면 놀이를 다시 연다.
+ if(epoch!==life.epoch||life.port!==port){if(!active())return undefined;if(ep2On()&&seoul?.open){road();close();return 'road';}return 'launch';}
+ // 생활 기록이 아직 갈렸거나 받지 않은 기록이 남았으면 다시 세우지 않고 생활 기록의 고르기 창으로 간다(놀이는 다시 열지 않는다).
+ const status=port.status();
+ if(status.rejected||status.phase==='conflict'){if(active())chooseLife();return undefined;}
+ await rebuild();
+ if(!same())throw changed();
+ // 서울행 틀이 떠 있으면 앞 틀이 모아 둔 쓰기를 버리고 저장된 내 길로 옮겨 간다(resolveLife와 같다). 놀이는 다시 열지 않는다.
+ if(ep2On()&&seoul?.open){road();if(active())close();return 'road';}
+ return active()?'launch':undefined;
+}
+// 2화 도중 놀이 기록이 먼저 갈림을 받았는데 생활 기록 초안이 아직 보내지지 않았으면 생활 통로로 먼저 보내 본다. 생활 기록도 갈리면 그 고르기 창 하나만, 아니면 놀이 판의 고르기 창을 연다.
+function lifeFirst(id,session){
+ const port=life.port;if(!port||!(port.status().pending>0))return false;
+ void port.retry().catch(()=>{}).then(()=>{if(activeGameSession!==session||screen!=='game')return;if(!(lifeKeyBlocked()&&chooseLife()))showGameConflict(id,session);});
+ return true;
+}
 function showGameConflict(id,session){
  const status=session.status().play;
- gameRecovery={id,session,busy:false};
+ gameRecovery={id,session,busy:false,owner:client.snapshot?.accountId};
  show(t('account.conflictTitle'),`${notice('SAVE','check',t('account.conflictNotice'),t('account.conflictBody'))}<div class="world-actions"><button class="felt-button" data-world="resolve-play" data-choice="remote">${t('account.conflictRemote')}</button>${status.code==='IMPORT_CONFLICT'?'':`<button class="plain-button" data-world="resolve-play" data-choice="local">${t('account.conflictLocal')}</button>`}<button class="quiet-button" data-world="home">${t('account.conflictLater')}</button></div><p class="dialog-note">${t('account.conflictNote')}</p>`,'world-game-conflict');
 }
 // 학습을 열지 못한 놀이(신판 한 길): 놀이만 열면 답이 기록되지 않으므로 열지 않고 알린다. PC 앱 창이면 휴대폰 · 브라우저로 이끌고, 그 밖에는 다시 불러오기를 둔다.
@@ -1198,13 +1312,23 @@ function showGameClosed(id,code){
  const shut=learningClosed(code),retry=shut?.pc?'':`<button class="felt-button" data-world-game="${id}">${t('account.reconnect')}</button>`;
  show(t('account.gameCheck'),`${notice('PLAY','check',shut?.title??t('msg.hostOpenFailed'),shut?.body??'')}<div class="world-actions">${retry}<button class="${retry?'quiet':'felt'}-button" data-world="home">${t('account.toTown')}</button></div>`,'world-game-error');
 }
+// 2화를 열다 막힌 판(놀이 기록 고르기, 다시 불러오기)의 단추가 1화로 가지 않게, 그 패널이 닫힐 때까지 여는 길을 기억한다.
+let gameAgain=null;
+const launchAgain=id=>id==='drama'&&gameAgain?launchGame(id,gameAgain):launchGame(id);
 // seoul: 서울행 내 길에서 여는 1화 — 튜터 고르기는 우리 동네에 들어갈 때 한다. 제목은 화면 언어로.
-async function launchGame(id,{seoul:fromSeoul=false}={}){
+// ep:'s1e02'(장 261215-LIFE-seoul-drama-ep2-play): 내 길에서 여는 2화. 로그인한 계정만 열고 손님은 2화 로그인 판으로 보낸다. 저장은 틀이 window.SYNKStoryHost로 부른다.
+async function launchGame(id,{seoul:fromSeoul=false,ep=null}={}){
  if(id==='drama'&&dramaInvite.language&&operating&&!client.snapshot)return signInForDramaInvite();
+ const second=id==='drama'&&fromSeoul&&ep==='s1e02';
+ if(second){if(!ep2On())return;if(!client.snapshot)return signInForEp2();gameAgain={seoul:true,ep};}
+ else gameAgain=null;   // 패널을 닫지 않은 채 다른 놀이나 1화로 옮겨 가도 2화 다시 열기가 남지 않는다
  // 게임 문을 치운다 — 패널이 닫히면 겉과 그 판을 닫는다(4-6c).
  const closeDoor=door=>{if(!door)return;door.dispose();if(window.SYNKAtlasGame===door.api)delete window.SYNKAtlasGame;};
  const listed=games[id];if(!listed)return;const game=fromSeoul?{...listed,title:seoulText('dramaTitle')}:listed;
+ if(second)Object.assign(game,{title:seoulText('dramaTitle2'),path:`${listed.path}?ep=${ep}`});
  const owner=client.snapshot?.accountId;let launchTicket=gameLaunch,session,trialHost=null,companion,dramaHost=null,gameDoor=null,gameMiss=null,loadingShown=false;
+ // 2화 통로는 여는 머리에서 새로 낸다 — 앞 판의 말한 줄 셈이 비워져, 열다 만 판이 객석에 팬을 앉히지 않는다(season1-host lines). 틀이 떠 있는 동안만 부모 창에 둔다.
+ const story=second?season1.story():null,dropStory=()=>{if(story&&window.SYNKStoryHost===story)delete window.SYNKStoryHost;};
  try{
  if(!fromSeoul&&!front?.free()&&!(typeof school!=='undefined'&&school?.free())&&home.ensureTutor&&!home.tutor()?.tutor)return await home.ensureTutor(()=>launchGame(id));
  // 손님의 한글 만나기는 계정 놀이 기록 없이 기기 진도로, 바람길·리듬은 체험이 남아 있으면 한 판 체험으로 연다(계정 호스트를 설치하지 않는다).
@@ -1217,10 +1341,20 @@ async function launchGame(id,{seoul:fromSeoul=false}={}){
   show(game.title,`<p class="panel-description" role="status">${t('account.gameLoading')}</p>`,'world-game-loading');loadingShown=true;
   const ticket=gameLaunch;
   launchTicket=ticket;
-  try{session=await account.prepareGame({target:window,fresh:true,onStatus:state=>{if(!session||activeGameSession!==session||screen!=='game')return;if(state.play.phase==='conflict')showGameConflict(id,session);else if(state.play.phase==='stopped')show(t('account.gameStopped'),`${notice('PLAY','check',t('account.gameStoppedNotice'),t('account.gameStoppedBody'))}<div class="world-actions"><button class="felt-button" data-world="profile">${t('account.checkMine')}</button><button class="quiet-button" data-world="home">${t('account.toTown')}</button></div>`,'world-game-error');}});}
+  try{session=await account.prepareGame({target:window,fresh:true,onStatus:state=>{if(!session||activeGameSession!==session||screen!=='game')return;if(state.play.phase==='conflict'){if(!(second&&((lifeKeyBlocked()&&chooseLife())||lifeFirst(id,session))))showGameConflict(id,session);}else if(state.play.phase==='stopped')show(t('account.gameStopped'),`${notice('PLAY','check',t('account.gameStoppedNotice'),t('account.gameStoppedBody'))}<div class="world-actions"><button class="felt-button" data-world="profile">${t('account.checkMine')}</button><button class="quiet-button" data-world="home">${t('account.toTown')}</button></div>`,'world-game-error');}});}
   catch(error){if(ticket!==gameLaunch||client.snapshot?.accountId!==accountId||!worldPanel.open||home.isMaru&&home.openPanel()!=='world-game-loading')return;show(t('account.gameCheck'),`${notice('PLAY','check',t('account.gameCheckNotice'),escape(errorText(error)))}<div class="world-actions"><button class="felt-button" data-world-game="${id}">${t('account.reconnect')}</button><button class="plain-button" data-world="profile">${t('account.checkMine')}</button></div>`,'world-game-error');return;}
   if(ticket!==gameLaunch||!worldPanel.open||home.isMaru&&home.openPanel()!=='world-game-loading'||client.snapshot?.accountId!==accountId){session.dispose();return;}
-  if(session.status().play.phase==='conflict'){showGameConflict(id,session);return;}
+  if(!second&&session.status().play.phase==='conflict'){showGameConflict(id,session);return;}
+ }
+ // 2화: 문보다 먼저 기록을 한 번 맞춘다. 맞추다 기록을 다시 세우면 그 전에 연 학습 문이 닫히기 때문이다(그 뒤 틀의 open은 기록이 같아 다시 세울 일이 거의 없다).
+ // 맞춰 보니 2화를 열 수 없으면 틀을 열지 않는다: 고를 것이 있으면 고르기 창, 아니면 닫고 내 길의 2화 칸이 까닭을 보인다.
+ // 놀이 판이 갈린 것도 그 뒤에 본다: 생활 기록과 함께 갈렸으면 생활 기록의 고르기 창 하나만 열고, 고르면 앞 틀을 치우고 저장된 내 길로 간다.
+ if(second){
+  if(!loadingShown){show(game.title,`<p class="panel-description" role="status">${t('account.gameLoading')}</p>`,'world-game-loading');loadingShown=true;launchTicket=gameLaunch;}
+  const ticket=gameLaunch,cell=await season1.recheck();
+  if(ticket!==gameLaunch||!worldPanel.open||home.isMaru&&home.openPanel()!=='world-game-loading'||client.snapshot?.accountId!==owner){session?.dispose();return;}
+  if(!['start','continue','done'].includes(cell?.state)){session?.dispose();if(!chooseLife())close();seoul?.refreshRoad?.();return;}
+  if(session?.status().play.phase==='conflict'){showGameConflict(id,session);return;}
  }
  // 새 엔진 게임 문(4-6c — 단계4_계획 §23-2): 틀보다 먼저 둔다. 새 길을 열 수 없거나 기다리는 사이 생활 기록이 다시 섰으면(그 입구의 문은 닫혔다) 틀을 열지 않고 알린다(showGameClosed). 틀의 게임이 셸 창의 게임 코치를 겉으로 받는다(입구가 판을 정한다). 문은 게임 이름(주소의 폴더 — korean-runner)으로 청한다. 셸의 짧은 이름(runner)은 게임 이름이 아니다. 기다리는 동안 패널을 닫거나 다른 화면을 열면 gameLaunch가 바뀐다 — 패널이 열려 있는지는 묻지 않는다(패널 없이 여는 길 · 리허설 · 운영 손님, 4-6 브라우저 확인). 문을 보기 전에 생활 세션이 다 서기를 기다린다 — 로그인 직후 바로 연 게임이 입구가 서기 전이라 문 없이 옛 길로 열렸다(같은 확인). 계정 길이 띄운 로딩 패널을 기다리는 사이 닫았으면(닫기 전환 160ms 동안은 gameLaunch가 그대로다 — 홈은 패널 종류를 곧바로 비운다) 열지 않는다(다시 보기 GB4). 패널을 연 채 시작한 열기(놀이 목록에서 연 손님 · 리허설 게임)도 그 패널이 닫히거나 바뀌면 열지 않는다 — 로딩 패널이 없어 닫기를 놓쳤다(5-3 ② 넷째 검수 GA3). 닫기는 패널 종류가 아니라 「시작할 때 떠 있던 패널이 아직 떠 있는가」로 본다 — 닫기 전환 동안 판은 열린 채 is-closing이고 놀이 목록은 종류가 빈 글이라, 종류만 보면 Escape로 닫는 사이 온 진도에 게임 화면이 다시 섰다(리허설 GD2 escapeWhileWaiting · 설계 주인 11-26 밤). 종류가 그대로인 다시 그리기(진도가 와 고친 놀이 목록)는 그대로 연다. 문을 만든 뒤 틀의 지금 문서를 돌려주는 함수를 건다(watchFrame) — 첫 open을 기다리다 떠난 틀 문서는 겉이 없어 알리지 못하므로, 문이 open을 시작한 문서와 답이 온 때의 문서를 견준다(5-3 ② 여섯째 검수 GB1).
  {const gameName=String(listed.path).split(/[/?#]/)[0],doorTicket=gameLaunch;const doorKind=()=>typeof home.openPanel==='function'?home.openPanel()||'':'';const doorUp=()=>worldPanel.open&&!worldPanel.classList?.contains('is-closing');const doorHeld=!loadingShown&&doorUp();const doorPanel=doorHeld?doorKind():'';const loadingGone=()=>loadingShown?!worldPanel.open||typeof home.openPanel==='function'&&home.openPanel()!=='world-game-loading':doorHeld&&(!doorUp()||doorKind()!==doorPanel);await life.ensure();if(!life.atlasNext&&!life.closed&&doorTicket===gameLaunch&&!loadingGone())await life.reload();if(doorTicket!==gameLaunch||loadingGone()){session?.dispose();return;}const next=life.atlasNext,ready=next?await next.gameReady(gameName).catch(()=>({ok:false})):{ok:false};if(ready.ok)gameDoor=await next.gameDoor(gameName).catch(()=>null);if(doorTicket!==gameLaunch||loadingGone()){gameDoor?.dispose();gameDoor=null;session?.dispose();return;}if(!ready.ok||next!==life.atlasNext){gameDoor?.dispose();gameDoor=null;session?.dispose();showGameClosed(id,ready.code);return;}if(gameDoor){gameDoor.watchFrame?.(()=>worldPanel.querySelector?.('iframe.game-frame')?.contentDocument??null);window.SYNKAtlasGame=gameDoor.api;gameMiss=next.gameUnavailable(miss=>{if(miss?.gameId===gameName&&gameDoor&&window.SYNKAtlasGame===gameDoor.api)showGameClosed(id,miss.code);});}}
@@ -1228,6 +1362,7 @@ async function launchGame(id,{seoul:fromSeoul=false}={}){
  // 체험 판의 틀은 메모리 호스트를 받는다: 판이 끝나면 그 게임의 체험을 닫고 추천을 다시 고르며, 결과의 로그인 단추는 계정 연결을 연다.
  if(trial){trialHost=createGuestTrialPlayHost({game:id,onRound:()=>{guestTrials.finish(id);life.education?.refresh();},signIn:()=>setTimeout(()=>{if(client.snapshot)return;close();signIn(id);},0)});window.SYNKPlayHost=trialHost;}
  // 드라마 통로는 틀보다 먼저 둔다 — 틀 안 화면이 처음 읽을 때 있어야 한다.
+ if(story)window.SYNKStoryHost=story;
  dramaHost=id==='drama'?mountDramaHost({guest:seoulGuest}):null;
  show(game.title,`<iframe class="game-frame" title="${game.title}" src="${worldUrl(game.path)}" allow="autoplay; fullscreen${game.microphone?'; microphone':''}" allowfullscreen></iframe>`,'game');
  launchTicket=gameLaunch;
@@ -1235,9 +1370,9 @@ async function launchGame(id,{seoul:fromSeoul=false}={}){
  life.stale?.();
  companion=home.mountGameTutor?.(id,{frame:document.querySelector('.game-frame')});
  if(session)activeGameSession=session;
- home.attachPanelResource({dispose:()=>{gameMiss?.();closeDoor(gameDoor);companion?.dispose();dramaHost?.dispose();if(session){if(activeGameSession===session)activeGameSession=null;session.closeGame();}if(trialHost){if(window.SYNKPlayHost===trialHost)delete window.SYNKPlayHost;trialHost.stop();}queueMicrotask(()=>refreshLife());}});
+ home.attachPanelResource({dispose:()=>{gameMiss?.();closeDoor(gameDoor);companion?.dispose();dramaHost?.dispose();dropStory();if(session){if(activeGameSession===session)activeGameSession=null;session.closeGame();}if(trialHost){if(window.SYNKPlayHost===trialHost)delete window.SYNKPlayHost;trialHost.stop();}queueMicrotask(()=>{if(second)redrawLife();refreshLife();});}});
  }catch(error){
-  gameMiss?.();closeDoor(gameDoor);companion?.dispose();dramaHost?.dispose();if(session){if(activeGameSession===session)activeGameSession=null;session.dispose();}
+  gameMiss?.();closeDoor(gameDoor);companion?.dispose();dramaHost?.dispose();dropStory();if(session){if(activeGameSession===session)activeGameSession=null;session.dispose();}
   if(trialHost){if(window.SYNKPlayHost===trialHost)delete window.SYNKPlayHost;trialHost.stop();}
   if(launchTicket!==gameLaunch||client.snapshot?.accountId!==owner)return;
   show(t('account.gameCheck'),`${notice('PLAY','check',t('account.gameCheckNotice'),escape(errorText(error)))}<div class="world-actions"><button class="felt-button" data-world-game="${id}">${t('account.reconnect')}</button><button class="plain-button" data-world="profile">${t('account.checkMine')}</button></div>`,'world-game-error');
@@ -1252,8 +1387,8 @@ function playSong(id){const song=learningSongs[id];if(!song)return;show(song.tit
 const commands={
  'life-resolve':resolveLife,'life-recovery':showLifeRecovery,
  'entry-retry':()=>{sessionConfirmed=false;close();return entryGate.start();},'entry-title':()=>{close();return startOpening(true);},
- 'resolve-play':async button=>{const recovery=gameRecovery;if(!recovery||recovery.busy)return;recovery.busy=true;document.querySelectorAll('[data-world="resolve-play"]').forEach(b=>b.disabled=true);try{await recovery.session.resolve(button.dataset.choice);if(gameRecovery===recovery&&screen==='world-game-conflict'&&worldPanel.open&&(!home.isMaru||home.openPanel()==='world-game-conflict'))await launchGame(recovery.id);}catch(error){if(gameRecovery===recovery&&worldPanel.open&&(!home.isMaru||home.openPanel()==='world-game-conflict')){home.toast(error?.code==='REVISION_CONFLICT'?t('account.conflictNotice'):errorText(error));recovery.busy=false;document.querySelectorAll('[data-world="resolve-play"]').forEach(b=>b.disabled=false);}}},
- writing:openWriting,'sign-in':signIn,'account-login':beginAccountLogin,'guest':()=>{if(inviteLoginShown&&dramaInvite.language)finishDramaInvite();try{localStorage.setItem('synk-world-v1-welcomed','1');}catch{}close();if(worldRequested)return entryGate.start();},'login-a':()=>login('player-a'),'login-b':()=>login('player-b'),profile,wardrobe,pending,play,finish,home:()=>{close();home.goTown?.();},town,songs,'town-preview':townPreview,'town-check':()=>life.education?.townCheck?.(),
+ 'resolve-play':async button=>{const recovery=gameRecovery;if(!recovery||recovery.busy)return;recovery.busy=true;document.querySelectorAll('[data-world="resolve-play"]').forEach(b=>b.disabled=true);const active=()=>gameRecovery===recovery&&screen==='world-game-conflict'&&worldPanel.open&&(!home.isMaru||home.openPanel()==='world-game-conflict');try{const next=await resolvePlay(recovery.session,button.dataset.choice,{owner:recovery.owner,active});if(next==='launch'&&active())await launchAgain(recovery.id);else if(next!=='road'&&active()){recovery.busy=false;document.querySelectorAll('[data-world="resolve-play"]').forEach(b=>b.disabled=false);}}catch(error){if(gameRecovery===recovery&&worldPanel.open&&(!home.isMaru||home.openPanel()==='world-game-conflict')){home.toast(error?.code==='REVISION_CONFLICT'?t('account.conflictNotice'):errorText(error));recovery.busy=false;document.querySelectorAll('[data-world="resolve-play"]').forEach(b=>b.disabled=false);}}},
+ writing:openWriting,'sign-in':signIn,'account-login':beginAccountLogin,'guest':()=>{if(inviteLoginShown&&dramaInvite.language)finishDramaInvite();try{localStorage.setItem('synk-world-v1-welcomed','1');}catch{}const fromEp2=ep2Login;close();if(worldRequested&&!fromEp2)return entryGate.start();},'login-a':()=>login('player-a'),'login-b':()=>login('player-b'),profile,wardrobe,pending,play,finish,home:()=>{close();home.goTown?.();},town,songs,'town-preview':townPreview,'town-check':()=>life.education?.townCheck?.(),
  pause:()=>{saveDraft();close();home.toast('고른 답은 그대로 두었어요. 나중에 이어서 해요.');},
  answer:button=>{const q=draftRun.questions[questionIndex];answers=answers.filter(a=>a.questionId!==q.questionId);answers.push({questionId:q.questionId,optionId:button.dataset.option});saveDraft();playSound('select');showQuestion();},
  next:()=>{if(questionIndex<draftRun.questions.length-1){questionIndex++;showQuestion();}else finish();},
@@ -1276,7 +1411,7 @@ commands['campus-cafe']=campusCafe;
 commands.me2=openMe2;
 document.addEventListener('click',event=>{
  const button=event.target.closest('button');if(!button)return;
- if(button.dataset.worldGame){event.preventDefault();event.stopImmediatePropagation();void launchGame(button.dataset.worldGame);return;}
+ if(button.dataset.worldGame){event.preventDefault();event.stopImmediatePropagation();void launchAgain(button.dataset.worldGame);return;}
  if(button.dataset.worldSong){event.preventDefault();event.stopImmediatePropagation();playSong(button.dataset.worldSong);return;}
  if(['runner','rhythm'].includes(button.dataset.launch)&&(operating||home.isMaru)){
   event.preventDefault();event.stopImmediatePropagation();launchGame(button.dataset.launch);return;
@@ -1314,6 +1449,8 @@ document.addEventListener('visibilitychange',()=>{if(document.hidden){flushRemin
 // A queued close event from sign-in must not clear a newly opened fitting room.
 const worldPanel=$('#world-panel')||$('#panel');
 worldPanel.addEventListener('close',()=>{if(!worldPanel.open){gameLaunch++;gameRecovery=null;screen='';hangerSignature='';renderHomeHanger(client.snapshot);releaseSheet();}});
+// 2화 칸에서 연 로그인 판을 로그인하지 않고 닫으면 탭 표시를 거둔다(로그인은 쪽을 새로 여니 그때는 남는다). 2화를 다시 여는 길도 그 패널과 함께 잊는다.
+worldPanel.addEventListener('close',()=>{if(worldPanel.open)return;gameAgain=null;if(!ep2Login)return;ep2Login=false;if(!client.snapshot&&!accountActionPending)ep2Mark.clear();});
 window.__synkWorld={client,screen:()=>screen,wardrobe:()=>wardrobeStudio?.metrics(),life:()=>life.ui?.metrics(),atlas:()=>life.atlasNext?.health?.()??null};
 home.connectHost?.({tutorFree:()=>!!(school?.free()||front?.free()),road:()=>seoul.openRoad(),profile,wardrobe,play,town,about,photo,songs,launchGame,prepareTutor,selectTutor,selectLanguage,tutorStatus,hangulReading,setHangulReading,learn:()=>openLife('next'),packs:()=>openLife('packs'),stories:()=>openLife('stories'),review:()=>openLife('review'),cafe:()=>openLife('cafe'),pack:id=>openLife('pack',id),lesson:id=>openLife('start',id),replayOpening:()=>{close();return startOpening(true);}});
 // 공개판 설계 §2: 로그인할 때 이 기기의 손님 한글 기록(한글 만나기 진도·첫 실행 답)을 계정으로 옮길지 한 번 묻는다(device-records.mjs).
@@ -1350,7 +1487,9 @@ seoul=createSeoulEntry({dramaPending:()=>dramaRequested||me2Requested||reminderW
  keep4Pending:()=>keep4Mark.pending(),openKeep4:()=>{if(!school)return false;keep4Mark.set();if(!school.free()){keep4Mark.clear();return false;}void school.enter();return true;},restored:initialRestoreReady,client:()=>client,life,home,worldUrl,launchGame,show,close,selectLanguage,tutorStatus,native:()=>operating&&account?.supportsSpeaking===false,frontOn:()=>!!(school?.soon()||front?.soon()),schoolOn:()=>!!school?.soon(),
  // 서울행 얼굴 고르기의 「내 사진으로」 칸(설계 seoul-arrival 5절 「사진」): 내 정보 시트의 제2의 나 줄과 같은 조건 · 같은 판을 쓴다.
  // 시범 밖(계정 모드 아님 · PC 창)은 정해진 「아님」, 다른 계정의 응답은 버려 모름(null)으로 돌려준다.
- me2:{status:()=>me2Status(),open:()=>openMe2()}});
+ me2:{status:()=>me2Status(),open:()=>openMe2()},
+ // 내 길의 2화 칸(장 261215-LIFE-seoul-drama-ep2-play): 기록은 season1, 창과 로그인은 셸, 틀과 잇는 일은 seoul-entry가 맡는다. 스위치가 닫혀 있으면 내 길은 지금 모양 그대로다.
+ ep2:{open:()=>ep2On(),get season1(){return season1;},get guest(){return guestSeason1;},get mark(){return ep2Mark;},login:()=>signInForEp2(),choose:()=>chooseLife(),closed:()=>redrawLife()}});
 // 첫날 끝 · 맞춤 앞면(1차, 결정 11-19): 서울행을 끝낸 학생은 튜터 고르기 · 펠트 동네 대신 앞면을 홈으로 쓴다. 스위치(FRONT_AUTO)를 끄면 지금 길 그대로다.
 front=createFrontEntry({client:()=>client,life,home,worldUrl,launchGame,openLife:(...v)=>openLife(...v),signIn,profile,openStory:()=>seoul.openRoad(),native:()=>operating&&account?.supportsSpeaking===false,
  // 학교가 홈이 되는 주인에게는 앞면 · 동아리장 알림이 없다(교차 검수 12-04 P1) — 서울행 내 길에 「오늘은 여기까지」가 돌아온다.

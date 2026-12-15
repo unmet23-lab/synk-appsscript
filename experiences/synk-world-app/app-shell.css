@@ -507,6 +507,10 @@ img.world-account-mascot{height:auto;padding:5px;border-radius:10px;background:#
 .seoul-layer::backdrop{background:#000}
 /* 미리 받은 서울행 틀: 올리기 전에는 숨기고 화면 밖에 둔다 — 숨겨도 자리가 남으면 배포 점검의 캡처가 iframe 자리를 분홍으로 덮어 /world/ 첫 화면을 못 본다(11-06). 크기는 그대로라 틀 안 배치는 바뀌지 않는다 */
 .seoul-layer.is-waiting{visibility:hidden;transform:translateX(-200vw)}
+/* 저장된 내 길로 옮겨 가는 동안(seoul-entry follow): 새 틀이 올라올 때까지 같은 어두운 바탕만 보인다 — 뒤의 동네도, 아직 비어 있는 틀도 보이지 않게. */
+.seoul-layer.is-moving>.seoul-frame{visibility:hidden}
+/* 2화 칸이 보내는 기록 고르기 창(showLifeRecovery): life- 판의 제목은 한 줄로 자른다(life-ui.css) — 영어와 몽골어 제목이 좁은 화면에서 잘리지 않게 두 줄까지 보인다 */
+#world-panel.life-recovery-panel:has(.dialog-note[data-ep2]) .panel-header h2{white-space:normal;text-wrap:balance}
 .seoul-frame{display:block;width:100%;height:100%;border:0;background:#050b1a}
 /* 1화 오늘 기록 아래 띠. 시범판 단추를 가리지 않게 틀을 그만큼 줄인다. */
 #panel-content:has(>.seoul-cta) .game-frame{height:calc(100% - 84px)}

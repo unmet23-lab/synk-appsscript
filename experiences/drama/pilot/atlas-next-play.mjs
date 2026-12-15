@@ -94,6 +94,7 @@ export async function openDrama({ win = globalThis.window } = {}) {
 export function createDrama(coach, { owner = null, storage = null, now = () => Date.now() } = {}) {
   let live = coach;   // RUN_ENDED를 보거나 판을 다시 정하면 null — 그 뒤로는 기록 없이 간다
   let setOpened = false;
+  let setLength = SET_LENGTH;   // 2화는 보임이 더 많아 첫 제시 전에 expect로 넓힌다
   quietly(() => coach.onRetired?.(() => { live = null; }));
   // 코치 부르기 하나. 기록이 거절돼도 장면은 멈추지 않는다 — RUN_ENDED면 이 겉을 더 부르지 않고, 그 밖의 오류는 그 부르기만 버린다.
   const call = (fn) => {
@@ -124,18 +125,18 @@ export function createDrama(coach, { owner = null, storage = null, now = () => D
   const ensureSet = () => {
     if (setOpened) return;
     setOpened = true;
-    call((c) => c.startSet?.({ length: SET_LENGTH }));
+    call((c) => c.startSet?.({ length: setLength }));
   };
 
   // 차례 하나(장면의 한 줄 · 테이크 2 · 새 상황 · 복습). lazy: 측정 문항을 아끼는 늦은 기록 — 그 전의 시도는 남기지 않아 문항을 쓰지 않는다.
   //  · true(C, 설계 §17): 판정(맞음 · 고칠 점)이 난 첫 테이크가 올 때 보임 · 도움 · 답을 한꺼번에 남긴다.
   //  · 'transcribed'(B, 11-03): 받아 적기까지 간 첫 테이크(안 들림 · 판정 보류 포함)가 올 때 남긴다. 받아쓰기 꺼짐 · 서버 사정만 남기지 않는다.
-  function open({ lineId, skillId = null, phase, lazy = false } = {}) {
+  function open({ lineId, skillId = null, phase, lazy = false, difficulty = null } = {}) {
     if (!live || !line(lineId) || !PHASES.includes(phase)) return null;
-    // 장면 · 테이크 2 · 복습은 한국어 대사 카드를 보고 말하기(1), 새 상황은 상황만 보고 스스로 만들어 말하기(2).
+    // 장면 · 테이크 2 · 복습은 한국어 대사 카드를 보고 말하기(1), 새 상황은 상황만 보고 스스로 만들어 말하기(2). 대본이 난도를 적은 줄(2화)은 그 값을 쓴다.
     const product = {
       itemKey: itemKeyOf(lineId), familyKey: lineId, ...(typeof skillId === 'string' ? { skillId } : {}),
-      modality: 'speaking', difficulty: phase === 'transfer' ? 2 : 1, responseFormat: 'spoken', audioRequired: false,
+      modality: 'speaking', difficulty: [1, 2, 3].includes(difficulty) ? difficulty : phase === 'transfer' ? 2 : 1, responseFormat: 'spoken', audioRequired: false,
     };
     let pid = null, shown = null;
     const present = () => {
@@ -228,6 +229,8 @@ export function createDrama(coach, { owner = null, storage = null, now = () => D
 
   return Object.freeze({
     open, review, seen,
+    // 이번 판에서 낼 보임 수(2화). 판을 열기 전에만 바뀐다 — 부르지 않으면 1화의 길이 그대로다.
+    expect(length) { if (!setOpened && Number.isInteger(length) && length >= 1) setLength = length; },
     // 쓰기는 코치(셸 창)가 차례대로 저장한다 — 화면이 기다릴 것이 없다.
     flush() {},
     get closed() { return !live; },

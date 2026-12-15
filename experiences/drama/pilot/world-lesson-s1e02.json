@@ -1,0 +1,1448 @@
+{
+ "version": 2,
+ "ep": "s1e02",
+ "linesVersion": "c0cdd61845f94721",
+ "lesson": {
+  "id": "s1e02",
+  "tag": "EP.02",
+  "kicker": "Episode 02",
+  "title": {
+   "ko": "동아리 박람회",
+   "en": "Club fair",
+   "mn": "Клубийн үзэсгэлэн"
+  },
+  "hero": {
+   "ko": "나는 개강 둘째 주를 맞은 유학생",
+   "en": "You're an international student in your second week of term",
+   "mn": "Би хичээлийн хоёр дахь долоо хоногтоо орж байгаа гадаад оюутан"
+  },
+  "logline": {
+   "ko": "개강 둘째 주, 가는 곳마다 사람들이 밥을 먹었냐고 물어요. 동아리 박람회에 가서 새 친구도 만나 봐요. 내 차례가 오면 대사를 소리 내어 말해 보세요.",
+   "en": "It's your second week of term, and everywhere you go, people ask if you've eaten. Head to the club fair and meet a new friend, too. When it's your turn, say your line out loud.",
+   "mn": "Хичээлийн хоёр дахь долоо хоногт хаана ч очсон хүмүүс «Хоолоо идсэн үү?» гэж асууна. Клубийн үзэсгэлэнд очиж, шинэ найзтай болоорой. Таны ээлж ирэхэд үгээ чангаар хэлээрэй."
+  },
+  "recap": {
+   "ko": "태오 선배와 동아리 박람회에 같이 가서 커피 한 잔을 사기로 했어요.",
+   "en": "You agreed to go to the club fair with Taeo and buy him a coffee.",
+   "mn": "Тэотой хамт клубийн үзэсгэлэнд очиж, түүнд нэг кофе авч өгөхөөр болсон."
+  },
+  "goalLine": "s1e02-8",
+  "speakers": {
+   "imo": {
+    "name": {
+     "ko": "식당 이모",
+     "en": "Cafeteria cook",
+     "mn": "Цайны газрын эгч"
+    },
+    "label": "Cook"
+   },
+   "senior": {
+    "name": {
+     "ko": "태오 선배",
+     "en": "Taeo",
+     "mn": "Тэо"
+    },
+    "label": "Taeo"
+   },
+   "assistant": {
+    "name": {
+     "ko": "국제학부 조교",
+     "en": "Department assistant",
+     "mn": "Тэнхимийн туслах ажилтан"
+    },
+    "label": "Assistant"
+   },
+   "store": {
+    "name": {
+     "ko": "편의점 사장님",
+     "en": "Store owner",
+     "mn": "Дэлгүүрийн эзэн"
+    },
+    "label": "Store owner"
+   },
+   "jiho": {
+    "name": {
+     "ko": "지호",
+     "en": "Jiho",
+     "mn": "Жихо"
+    },
+    "label": "Jiho"
+   },
+   "seoha": {
+    "name": {
+     "ko": "서하",
+     "en": "Seoha",
+     "mn": "Сөха"
+    },
+    "label": "Seoha"
+   },
+   "harin": {
+    "name": {
+     "ko": "하린",
+     "en": "Harin",
+     "mn": "Харин"
+    },
+    "label": "Harin"
+   },
+   "jung": {
+    "name": {
+     "ko": "정 실장",
+     "en": "Director Jung",
+     "mn": "Жон дарга"
+    },
+    "label": "Director Jung"
+   },
+   "team": {
+    "name": {
+     "ko": "같은 조 지원자",
+     "en": "Someone on your team",
+     "mn": "Нэг багийн оролцогч"
+    },
+    "label": "Teammate"
+   },
+   "professor": {
+    "name": {
+     "ko": "문지영 교수",
+     "en": "Prof. Moon",
+     "mn": "Мүн Жиён багш"
+    },
+    "label": "Prof. Moon"
+   },
+   "leader-rivet": {
+    "name": {
+     "ko": "리벳 리더 카린",
+     "en": "Karin, leader of RIVET",
+     "mn": "RIVET хамтлагийн ахлагч Карин"
+    },
+    "label": "Karin"
+   },
+   "leader-noctin": {
+    "name": {
+     "ko": "녹틴 리더 태혁",
+     "en": "Taehyuk, leader of NOCTIN",
+     "mn": "NOCTIN хамтлагийн ахлагч Тэхёг"
+    },
+    "label": "Taehyuk"
+   }
+  },
+  "reasks": {
+   "senior": [
+    {
+     "text": "응? 응? 뭐라고요?",
+     "audio": "media/ep02-senior-05.mp3"
+    },
+    {
+     "text": "미안해요, 여기가 시끄러워서 잘 못 들었어요.",
+     "audio": "media/ep02-senior-06.mp3"
+    },
+    {
+     "text": "천천히 해도 돼요.",
+     "audio": "media/ep02-senior-07.mp3"
+    }
+   ],
+   "jiho": [
+    {
+     "text": "네? 다시 한번 말해 주세요.",
+     "audio": "media/ep02-jiho-03.mp3"
+    },
+    {
+     "text": "죄송한데, 잘 못 들었습니다.",
+     "audio": "media/ep02-jiho-04.mp3"
+    },
+    {
+     "text": "천천히 말해도 됩니다.",
+     "audio": "media/ep02-jiho-05.mp3"
+    }
+   ],
+   "seoha": [
+    {
+     "text": "네? 한 번만 더 말해 줄래요?",
+     "audio": "media/ep02-seoha-03.mp3"
+    },
+    {
+     "text": "여기가 좀 시끄럽네요. 다시 말해 줘요.",
+     "audio": "media/ep02-seoha-04.mp3"
+    },
+    {
+     "text": "천천히 해도 괜찮아요.",
+     "audio": "media/ep02-seoha-05.mp3"
+    }
+   ],
+   "harin": [
+    {
+     "text": "응? 뭐라고?",
+     "audio": "media/ep02-harin-07.mp3"
+    },
+    {
+     "text": "미안, 여기 너무 시끄러워. 다시 말해 줘.",
+     "audio": "media/ep02-harin-08.mp3"
+    },
+    {
+     "text": "천천히 해. 나 안 가.",
+     "audio": "media/ep02-harin-09.mp3"
+    }
+   ],
+   "jung": [
+    {
+     "text": "…다시.",
+     "audio": "media/ep02-jung-10.mp3"
+    },
+    {
+     "text": "못 들었어요. 한 번 더.",
+     "audio": "media/ep02-jung-11.mp3"
+    },
+    {
+     "text": "천천히 해요. 시간은 있어요.",
+     "audio": "media/ep02-jung-12.mp3"
+    }
+   ],
+   "team": [
+    {
+     "text": "네? 뭐라고요?",
+     "audio": "media/ep02-team-02.mp3"
+    },
+    {
+     "text": "음악 때문에 잘 못 들었어요. 한 번 더요.",
+     "audio": "media/ep02-team-03.mp3"
+    },
+    {
+     "text": "천천히 말해요. 기다릴게요.",
+     "audio": "media/ep02-team-04.mp3"
+    }
+   ],
+   "professor": [
+    {
+     "text": "네? 다시 한번 말해 볼래요?",
+     "audio": "media/professor-ask-1.mp3"
+    },
+    {
+     "text": "음, 잘 못 들었어요. 조금만 더 크게 말해 줄래요?",
+     "audio": "media/professor-ask-2.mp3"
+    },
+    {
+     "text": "천천히 말해도 괜찮아요.",
+     "audio": "media/professor-ask-3.mp3"
+    }
+   ]
+  },
+  "coach": {
+   "noteEnding": {
+    "text": "끝에 '요'를 붙여 봐요. 이 장면을 다시 해 볼까요?",
+    "audio": "media/coach-note-ending.mp3"
+   },
+   "noteOther": {
+    "text": "이 장면을 다시 해 볼까요?",
+    "audio": "media/coach-note.mp3"
+   },
+   "wrap": {
+    "text": "오늘은 여기까지! 수고했어요.",
+    "audio": "media/coach-wrap.mp3"
+   }
+  },
+  "scenes": [
+   {
+    "n": 1,
+    "id": "s1e02.1",
+    "title": {
+     "ko": "밥 먹었어요?",
+     "en": "Have you eaten?",
+     "mn": "Хоолоо идсэн үү?"
+    },
+    "place": {
+     "ko": "개강 둘째 주, 캠퍼스 곳곳",
+     "en": "Second week of term, around campus",
+     "mn": "Хичээлийн хоёр дахь долоо хоног, оюутны хотхоны энд тэнд"
+    },
+    "still": "media/ep02-still-01.webp",
+    "kind": "story",
+    "items": [
+     {
+      "type": "actor",
+      "id": "ep02-imo-01",
+      "speaker": "imo",
+      "text": "밥은 먹었어? 많이 먹어, 많이!",
+      "meaning": "Did you eat? Eat a lot, a lot!",
+      "meaningMn": "Хоолоо идсэн үү? Ахиухан ид, ахиухан ид!",
+      "audio": "media/ep02-imo-01.mp3",
+      "still": "media/ep02-still-01.webp",
+      "garbled": {
+       "ko": "식당 이모가 밥을 더 얹어 주며 빠르게 말한다. 아직은 알아듣기 어렵다.",
+       "en": "The cafeteria cook piles on more rice, talking fast. You can't quite catch it yet.",
+       "mn": "Цайны газрын эгч будаа нэмж өгөнгөө маш хурдан ярилаа. Одоохондоо ойлгоход хэцүү байна."
+      }
+     },
+     {
+      "type": "actor",
+      "id": "ep02-senior-01",
+      "speaker": "senior",
+      "text": "신입생, 밥 먹었어요?",
+      "meaning": "Freshman, did you eat?",
+      "meaningMn": "Шинэ оюутан аа, хоолоо идсэн үү?",
+      "audio": "media/ep02-senior-01.mp3"
+     },
+     {
+      "type": "actor",
+      "id": "ep02-assistant-01",
+      "speaker": "assistant",
+      "text": "교수님, 식사하셨어요?",
+      "meaning": "Professor, have you had your meal?",
+      "meaningMn": "Багш аа, та хооллосон уу?",
+      "audio": "media/ep02-assistant-01.mp3",
+      "still": "media/ep02-still-02.webp"
+     },
+     {
+      "type": "actor",
+      "id": "ep02-store-01",
+      "speaker": "store",
+      "text": "할머니, 진지 드셨어요?",
+      "meaning": "Ma'am, have you had your meal? (to an elder)",
+      "meaningMn": "Эмээ, та хоол зооглосон уу?",
+      "audio": "media/ep02-store-01.mp3",
+      "still": "media/ep02-still-03.webp"
+     },
+     {
+      "type": "screen",
+      "id": "inner",
+      "view": "inner",
+      "byCountry": {
+       "yes": {
+        "text": "우리 엄마도 맨날 묻는 말인데, 왜 이렇게 여러 가지지?",
+        "meaning": "My mom asks this every day too, so why are there so many ways to say it?",
+        "meaningMn": "Ээж минь ч өдөр болгон ингэж асуудаг. Гэхдээ яагаад ийм олон янзаар хэлдэг юм бол?"
+       },
+       "no": {
+        "text": "내 밥이 왜 궁금하지?",
+        "meaning": "Why is everyone so curious about my meals?",
+        "meaningMn": "Намайг хоол идсэн эсэхийг яагаад ингэж их сонирхоод байгаа юм бол?"
+       }
+      },
+      "countries": {
+       "yes": [
+        "베트남",
+        "중국",
+        "태국",
+        "인도네시아",
+        "네팔"
+       ],
+       "no": [
+        "몽골",
+        "우즈베키스탄",
+        "카자흐스탄",
+        "일본",
+        "미국"
+       ]
+      }
+     },
+     {
+      "type": "actor",
+      "id": "ep02-jiho-01",
+      "speaker": "jiho",
+      "text": "아, 신입생. 언제 밥 한번 먹어요.",
+      "meaning": "Oh, the freshman. Let's grab a meal sometime.",
+      "meaningMn": "Өө, шинэ оюутан аа. Дараа нэг хамт хоол идье.",
+      "audio": "media/ep02-jiho-01.mp3",
+      "still": "media/ep02-still-04.webp"
+     },
+     {
+      "type": "student",
+      "id": "s1e02-1",
+      "text": "네, 좋아요! 언제요?",
+      "meaning": "Sure, sounds good! When?",
+      "meaningMn": "За, тэгье! Хэзээ вэ?",
+      "skill": "ko.speaking.ask",
+      "difficulty": 1,
+      "to": "senior",
+      "modelAudio": "media/ep02-model-01.mp3",
+      "blanks": [
+       "언제요"
+      ],
+      "reaskBy": "jiho",
+      "answerSec": 8,
+      "reviewed": true
+     },
+     {
+      "type": "actor",
+      "id": "ep02-jiho-02",
+      "speaker": "jiho",
+      "text": "…다음 주 수요일 열두 시. 적었습니다.",
+      "meaning": "…Next Wednesday, twelve o'clock. Noted.",
+      "meaningMn": "…Ирэх долоо хоногийн лхагва гарагт, арван хоёр цагт. Тэмдэглэчихлээ.",
+      "audio": "media/ep02-jiho-02.mp3"
+     }
+    ]
+   },
+   {
+    "n": 2,
+    "id": "s1e02.2",
+    "title": {
+     "ko": "동아리 박람회",
+     "en": "Club fair",
+     "mn": "Клубийн үзэсгэлэн"
+    },
+    "place": {
+     "ko": "오후, 중앙 광장과 학생회관 앞",
+     "en": "Afternoon, the main square and the student union",
+     "mn": "Үдээс хойш, төв талбай болон оюутны төвийн гадаа"
+    },
+    "still": "media/ep02-still-05.webp",
+    "kind": "story",
+    "items": [
+     {
+      "type": "actor",
+      "id": "ep02-senior-02",
+      "speaker": "senior",
+      "text": "신입생, 여기요! 커피 산다는 약속, 안 잊었죠?",
+      "meaning": "Hey, freshman, over here! You didn't forget your promise to buy me a coffee, right?",
+      "meaningMn": "Шинэ оюутан аа, энд байна! Кофе авч өгнө гэснээ мартаагүй биз дээ?",
+      "audio": "media/ep02-senior-02.mp3",
+      "still": "media/ep02-still-05.webp"
+     },
+     {
+      "type": "student",
+      "id": "s1e02-2",
+      "text": "그럼요. 제가 사 드릴게요. 선배는 뭐 드실래요?",
+      "meaning": "Of course. It's on me. What would you like, sunbae?",
+      "meaningMn": "Мэдээж шүү дээ. Би авч өгье. «선배», та юу уух вэ?",
+      "skill": "ko.speaking.ask",
+      "difficulty": 1,
+      "to": "senior",
+      "modelAudio": "media/ep02-model-02.mp3",
+      "blanks": [
+       "사 드릴게요",
+       "뭐 드실래요"
+      ],
+      "reaskBy": "senior",
+      "answerSec": 13,
+      "reviewed": true
+     },
+     {
+      "type": "actor",
+      "id": "ep02-senior-03",
+      "speaker": "senior",
+      "text": "아이스 아메리카노요, 제일 큰 걸로. …어, 이 사진 뭐예요? 글씨 좋네요.",
+      "meaning": "Iced Americano, the biggest one. …Oh, what's this photo? Nice handwriting.",
+      "meaningMn": "Мөстэй американо, хамгийн томыг нь. …Өө, энэ ямар зураг вэ? Бичгийн хэв нь сайхан юм.",
+      "audio": "media/ep02-senior-03.mp3",
+      "still": "media/ep02-still-06.webp"
+     },
+     {
+      "type": "student",
+      "id": "s1e02-3",
+      "text": "엄마가 쓴 쪽지예요. 엄마도 요즘 한국어를 배우고 있어요.",
+      "meaning": "It's a note my mom wrote. My mom is learning Korean these days, too.",
+      "meaningMn": "Ээжийн минь бичсэн захиа. Ээж маань ч бас сүүлийн үед солонгос хэл сурч байгаа.",
+      "skill": "ko.speaking.explain",
+      "difficulty": 1,
+      "to": "senior",
+      "modelAudio": "media/ep02-model-03.mp3",
+      "blanks": [
+       "쪽지",
+       "배우고 있어요"
+      ],
+      "reaskBy": "senior",
+      "answerSec": 16,
+      "reviewed": true
+     },
+     {
+      "type": "actor",
+      "id": "ep02-senior-04",
+      "speaker": "senior",
+      "text": "…그렇구나. 좋네요, 진짜. 커피는 산 걸로 할게요. 저기 창업 동아리 카페는 커피가 공짜래요.",
+      "meaning": "…I see. It's really nice. I'll count the coffee as bought. They say the startup club café over there has free coffee.",
+      "meaningMn": "…Тийм байх нь ээ. Үнэхээр сайхан юм. Кофе авч өгсөнд тооцъё. Тэнд байгаа стартап клубийн кафед кофе үнэгүй гэнэ лээ.",
+      "audio": "media/ep02-senior-04.mp3"
+     },
+     {
+      "type": "stage",
+      "id": "board",
+      "still": "media/ep02-still-07.webp",
+      "caption": {
+       "ko": "선배가 앞서 걷는 사이, 학생회관 앞 게시판에서 걸음을 멈춘다.",
+       "en": "While Taeo walks on ahead, you stop at the notice board outside the student union.",
+       "mn": "Тэог түрүүлээд алхаж байх зуур би оюутны төвийн гадаах мэдээллийн самбарын өмнө зогслоо."
+      }
+     },
+     {
+      "type": "screen",
+      "id": "notice",
+      "view": "notice",
+      "lines": [
+       {
+        "role": "kicker",
+        "text": "학교 방송국 가을 축제 특별 기획",
+        "meaning": "A special project of the school broadcasting station for the fall festival",
+        "meaningMn": "Сургуулийн радио, телевизийн намрын фестивальд зориулсан тусгай төсөл"
+       },
+       {
+        "role": "title",
+        "text": "학교 축제 신인 공개 오디션(남녀 함께)",
+        "meaning": "School Festival Open Rookie Audition (men and women together)",
+        "meaningMn": "Сургуулийн фестивалийн шинэ авьяастны нээлттэй шалгаруулалт (эрэгтэй, эмэгтэй хамт шалгаруулна)"
+       },
+       {
+        "role": "body",
+        "text": "웹드라마 「안녕, 서울」의 주연 한 명을 뽑습니다. 합격자는 가을 축제까지 지원한 팀의 다섯 번째 멤버로 함께 무대에 섭니다. 배우 부문 지원자는 주연으로만 출연합니다.",
+        "meaning": "We are casting one lead for the web drama \"Hello, Seoul.\" The person chosen will stand on stage with the team they applied to as its fifth member until the fall festival. Applicants in the acting category appear only as the lead.",
+        "meaningMn": "«Сайн уу, Сөүл» вэб драмын гол дүрд тоглох нэг хүнийг шалгаруулна. Тэнцсэн оролцогч орохоор бүртгүүлсэн багийнхаа тав дахь гишүүн болж, намрын фестиваль хүртэл тайзан дээр хамт гарна. Жүжигчний төрөлд бүртгүүлсэн оролцогч зөвхөн гол дүрд тоглоно."
+       },
+       {
+        "role": "body",
+        "text": "연기와 무대 지도는 PULSE가 맡습니다. 외국인 지원자는 심사장에서 통역을 세 번까지 부를 수 있습니다.",
+        "meaning": "PULSE will coach acting and the stage. International applicants may call an interpreter up to three times in the audition room.",
+        "meaningMn": "Жүжиглэлт болон тайзны бэлтгэлийг PULSE хариуцна. Гадаад оролцогч шалгаруулалтын танхимд дээд тал нь гурван удаа орчуулагч дуудаж болно."
+       }
+      ]
+     },
+     {
+      "type": "stage",
+      "id": "run",
+      "caption": {
+       "ko": "공고를 휴대폰으로 찍는데, 옆에서 누군가 같은 공고를 급히 찍더니 뛰어간다.",
+       "en": "As you take a photo of the notice, someone next to you quickly snaps the same one and runs off.",
+       "mn": "Зарын зургийг утсаараа авч байтал хажууд нэг хүн яг тэр зарын зургийг яаран дараад гүйгээд явчихлаа."
+      }
+     },
+     {
+      "type": "actor",
+      "id": "ep02-seoha-01",
+      "speaker": "seoha",
+      "text": "어, 정문에서 만났죠? 여기는 창업 동아리 카페예요. 구경 왔어요?",
+      "meaning": "Oh, we met at the main gate, right? This is the startup club café. Just looking around?",
+      "meaningMn": "Өө, бид гол хаалган дээр уулзсан биз дээ? Энэ бол стартап клубийн кафе. Үзэж сонирхохоор ирсэн үү?",
+      "audio": "media/ep02-seoha-01.mp3",
+      "still": "media/ep02-still-08.webp"
+     },
+     {
+      "type": "student",
+      "id": "s1e02-4",
+      "text": "아니요, 카페 동아리에 가입하러 왔어요.",
+      "meaning": "No, I came to join the café club.",
+      "meaningMn": "Үгүй ээ, кафены клубт элсэхээр ирсэн.",
+      "skill": "ko.speaking.purpose",
+      "difficulty": 1,
+      "to": "senior",
+      "modelAudio": "media/ep02-model-04.mp3",
+      "blanks": [
+       "가입하러"
+      ],
+      "reaskBy": "seoha",
+      "answerSec": 12,
+      "reviewed": true
+     },
+     {
+      "type": "actor",
+      "id": "ep02-seoha-02",
+      "speaker": "seoha",
+      "text": "잘됐다. 그럼 여기 신청서에 이름이랑 생일 써 주세요.",
+      "meaning": "Great. Then please write your name and birthday on this form.",
+      "meaningMn": "Ашгүй дээ. Тэгвэл энэ маягт дээр нэр, төрсөн он сар өдрөө бичээрэй.",
+      "audio": "media/ep02-seoha-02.mp3"
+     },
+     {
+      "type": "actor",
+      "id": "ep02-harin-01",
+      "speaker": "harin",
+      "text": "어? 게시판!",
+      "meaning": "Huh? The bulletin board!",
+      "meaningMn": "Өө? Самбар!",
+      "audio": "media/ep02-harin-01.mp3"
+     },
+     {
+      "type": "student",
+      "id": "s1e02-5",
+      "text": "아, 아까 게시판 앞에서 뛰어간 분 맞죠?",
+      "meaning": "Oh, you're the one who ran off from the bulletin board earlier, right?",
+      "meaningMn": "Аа, та түрүүн самбарын өмнөөс гүйгээд явсан хүн мөн биз дээ?",
+      "skill": "ko.speaking.ask",
+      "difficulty": 1,
+      "to": "friend",
+      "modelAudio": "media/ep02-model-05.mp3",
+      "blanks": [
+       "뛰어간",
+       "맞죠"
+      ],
+      "reaskBy": "harin",
+      "answerSec": 12,
+      "reviewed": true
+     },
+     {
+      "type": "actor",
+      "id": "ep02-harin-02",
+      "speaker": "harin",
+      "text": "맞아요, 그거 저예요! 저 맨날 뛰어요. 어, 생일 보니까… 우리 동갑인데 말 놓을까?",
+      "meaning": "Yes, that was me! I run everywhere, every day. Oh, looking at your birthday… we're the same age, so should we talk casually?",
+      "meaningMn": "Тийм ээ, тэр чинь би! Би үргэлж л гүйж явдаг. Өө, төрсөн оныг тань харсан чинь… бид хоёр нас чацуу юм байна, бие биенээ «чи» гэх үү?",
+      "audio": "media/ep02-harin-02.mp3",
+      "still": "media/ep02-still-09.webp"
+     },
+     {
+      "type": "student",
+      "id": "s1e02-6",
+      "text": "응, 좋아. 말 놓자!",
+      "meaning": "Yeah, sounds good. Let's talk casually!",
+      "meaningMn": "За, тэгье. «Чи» гэе!",
+      "skill": "ko.speaking.greet",
+      "difficulty": 1,
+      "to": "friend",
+      "modelAudio": "media/ep02-model-06.mp3",
+      "blanks": [
+       "좋아",
+       "말 놓자"
+      ],
+      "reaskBy": "harin",
+      "answerSec": 8,
+      "reviewed": true
+     },
+     {
+      "type": "actor",
+      "id": "ep02-harin-03",
+      "speaker": "harin",
+      "text": "좋아! 나 하린. 근데 너도 그거 낼 거야? 오디션!",
+      "meaning": "Great! I'm Harin. By the way, are you applying for that too? The audition!",
+      "meaningMn": "Гоё! Намайг Харин гэдэг. Нээрээ, чи ч бас өргөдлөө өгөх үү? Нөгөө шалгаруулалтыг хэлж байна!",
+      "audio": "media/ep02-harin-03.mp3"
+     },
+     {
+      "type": "student",
+      "id": "s1e02-7",
+      "text": "응, 나도 낼 거야. 같이 내자!",
+      "meaning": "Yeah, I'm applying too. Let's apply together!",
+      "meaningMn": "Тийм, би ч бас өгнө. Хамт өгье!",
+      "skill": "ko.speaking.promise",
+      "difficulty": 1,
+      "to": "friend",
+      "modelAudio": "media/ep02-model-07.mp3",
+      "blanks": [
+       "낼 거야",
+       "같이 내자"
+      ],
+      "reaskBy": "harin",
+      "answerSec": 9,
+      "reviewed": true
+     },
+     {
+      "type": "actor",
+      "id": "ep02-harin-04",
+      "speaker": "harin",
+      "text": "진짜? 아, 근데 외국인은 통역도 부를 수 있다네? 몇 번까지래?",
+      "meaning": "Really? Oh, and it says international applicants can call an interpreter? Up to how many times?",
+      "meaningMn": "Үнэн үү? Нээрээ, гадаад хүн бас орчуулагч дуудаж болно гэнэ ээ. Дээд тал нь хэдэн удаа гэсэн бэ?",
+      "audio": "media/ep02-harin-04.mp3",
+      "still": "media/ep02-still-10.webp"
+     },
+     {
+      "type": "student",
+      "id": "s1e02-10",
+      "text": "세 번까지래. 여기 맨 아래에 있어.",
+      "meaning": "Up to three times, it says. It's right here at the bottom.",
+      "meaningMn": "Дээд тал нь гурван удаа гэсэн байна. Энд, хамгийн доор нь байна.",
+      "skill": "ko.speaking.explain",
+      "difficulty": 1,
+      "to": "friend",
+      "modelAudio": "media/ep02-model-08.mp3",
+      "blanks": [
+       "세 번까지래"
+      ],
+      "reaskBy": "harin",
+      "answerSec": 11,
+      "reviewed": true
+     },
+     {
+      "type": "actor",
+      "id": "ep02-harin-05",
+      "speaker": "harin",
+      "text": "세 번이나? 그럼 토요일 1차에서 또 보자! …아, 나 또 늦었다! 수업!",
+      "meaning": "Three whole times? Then see you again at the first round on Saturday! …Ah, I'm late again! Class!",
+      "meaningMn": "Бүр гурван удаа гэнэ ээ? Тэгвэл бямба гарагт эхний шалгаруулалт дээр дахиад уулзъя! …Өө, би дахиад л хоцорчихлоо! Хичээлтэй шүү дээ!",
+      "audio": "media/ep02-harin-05.mp3"
+     },
+     {
+      "type": "stage",
+      "id": "night",
+      "still": "media/ep02-still-12.webp",
+      "caption": {
+       "ko": "그날 밤, 기숙사 방. 찍어 둔 공고 사진을 다시 열어 보고 지원서를 쓴다.",
+       "en": "That night, in your dorm room. You open the photo of the notice again and fill in the application.",
+       "mn": "Тэр шөнө, дотуур байрны өрөө. Авч хадгалсан зарын зургаа дахин нээж хараад өргөдлөө бичнэ."
+      }
+     },
+     {
+      "type": "fragment",
+      "id": "s1e02-apply",
+      "fragment": "apply"
+     }
+    ]
+   },
+   {
+    "n": 3,
+    "id": "s1e02.3",
+    "title": {
+     "ko": "1차 오디션",
+     "en": "First audition",
+     "mn": "Эхний шалгаруулалт"
+    },
+    "place": {
+     "ko": "토요일 오후, 학생회관",
+     "en": "Saturday afternoon, the student union",
+     "mn": "Бямба гаргийн үдээс хойш, оюутны төв"
+    },
+    "still": "media/ep02-still-07.webp",
+    "kind": "audition",
+    "byDream": {
+     "idol": [
+      {
+       "type": "stage",
+       "id": "idol-open",
+       "still": "media/ep02-still-11-idol.webp",
+       "caption": {
+        "ko": "토요일 오후, 학생회관 다목적실. 심사석 가운데에 정 실장, 양옆에 두 팀의 리더가 앉아 있다.",
+        "en": "Saturday afternoon, the multipurpose room in the student union. Director Jung sits at the center of the judges' table, with the leaders of the two teams on either side.",
+        "mn": "Бямба гаргийн үдээс хойш, оюутны төвийн олон зориулалтын танхим. Шүүгчдийн ширээний голд Жон дарга, хоёр талд нь хоёр хамтлагийн ахлагч сууж байна."
+       }
+      },
+      {
+       "type": "actor",
+       "id": "ep02-jung-01",
+       "byTeam": {
+        "rivet": {
+         "speaker": "jung",
+         "text": "주연은 딱 한 명입니다. 오늘 이 방에서 주연이 나오면, 올가을 축제 무대에 리벳이 다섯으로 설지 녹틴이 다섯으로 설지가 그걸로 정해집니다.",
+         "meaning": "There is only one lead. If the lead comes out of this room today, that alone decides whether RIVET or NOCTIN stands on the fall festival stage as five.",
+         "meaningMn": "Гол дүрд яг нэг л хүн тоглоно. Өнөөдөр энэ өрөөнөөс гол дүр тодорсноор, энэ намрын фестивалийн тайзан дээр RIVET тавуулаа гарах уу, NOCTIN тавуулаа гарах уу гэдэг нь шийдэгдэнэ.",
+         "audio": "media/ep02-jung-01.mp3"
+        },
+        "noctin": {
+         "speaker": "jung",
+         "text": "주연은 딱 한 명입니다. 오늘 이 방에서 주연이 나오면, 올가을 축제 무대에 녹틴이 다섯으로 설지 리벳이 다섯으로 설지가 그걸로 정해집니다.",
+         "meaning": "There is only one lead. If the lead comes out of this room today, that alone decides whether NOCTIN or RIVET stands on the fall festival stage as five.",
+         "meaningMn": "Гол дүрд яг нэг л хүн тоглоно. Өнөөдөр энэ өрөөнөөс гол дүр тодорсноор, энэ намрын фестивалийн тайзан дээр NOCTIN тавуулаа гарах уу, RIVET тавуулаа гарах уу гэдэг нь шийдэгдэнэ.",
+         "audio": "media/ep02-jung-02.mp3"
+        }
+       }
+      },
+      {
+       "type": "actor",
+       "id": "ep02-jung-03",
+       "speaker": "jung",
+       "text": "다섯 명씩 한 조예요. 서로 인사하고, 맡고 싶은 자리를 말해요. 통역은 세 번까지 부를 수 있어요.",
+       "meaning": "Five to a team. Introduce yourselves to each other and say which part you want. You can call an interpreter up to three times.",
+       "meaningMn": "Тав таваараа нэг баг болно. Хоорондоо мэндлээд, хариуцмаар байгаа үүргээ хэлээрэй. Дээд тал нь гурван удаа орчуулагч дуудаж болно.",
+       "audio": "media/ep02-jung-03.mp3"
+      },
+      {
+       "type": "actor",
+       "id": "ep02-harin-06",
+       "speaker": "harin",
+       "text": "안녕하세요, 하린이에요. 저는 가운데요. 센터 하고 싶어요!",
+       "meaning": "Hi, I'm Harin. Me, the middle. I want to be center!",
+       "meaningMn": "Сайн байна уу, намайг Харин гэдэг. Би голд нь зогсъё. Центр болмоор байна!",
+       "audio": "media/ep02-harin-06.mp3"
+      },
+      {
+       "type": "student",
+       "id": "s1e02-i1",
+       "text": "안녕하세요. 저는 한국에 온 지 얼마 안 된 유학생이에요.",
+       "meaning": "Hello. I'm an international student who just came to Korea.",
+       "meaningMn": "Сайн байна уу. Би Солонгост ирээд удаагүй байгаа гадаад оюутан.",
+       "skill": "ko.speaking.greet",
+       "difficulty": 2,
+       "to": "group",
+       "modelAudio": "media/ep02-model-09.mp3",
+       "blanks": [
+        "안녕하세요",
+        "유학생이에요"
+       ],
+       "reaskBy": "team",
+       "noSkip": true,
+       "answerSec": 15,
+       "reviewed": true
+      },
+      {
+       "type": "actor",
+       "id": "ep02-team-01",
+       "speaker": "team",
+       "text": "저는 춤이요.",
+       "meaning": "Dance, for me.",
+       "meaningMn": "Би бүжгийг нь хариуцъя.",
+       "audio": "media/ep02-team-01.mp3"
+      },
+      {
+       "type": "student",
+       "id": "s1e02-i2",
+       "text": "저는 랩을 맡고 싶어요. 가사 쓰는 걸 좋아해요.",
+       "meaning": "I'd like to take the rap part. I love writing lyrics.",
+       "meaningMn": "Би рэпийг нь хариуцмаар байна. Дууны үг бичих дуртай.",
+       "skill": "ko.speaking.greet",
+       "difficulty": 2,
+       "to": "group",
+       "modelAudio": "media/ep02-model-10.mp3",
+       "blanks": [
+        "랩",
+        "맡고 싶어요"
+       ],
+       "reaskBy": "team",
+       "noSkip": true,
+       "answerSec": 13,
+       "reviewed": true
+      },
+      {
+       "type": "actor",
+       "id": "ep02-jung-04",
+       "speaker": "jung",
+       "text": "…좋아요. 조 인사, 한 번 맞춰 봐요.",
+       "meaning": "…Okay. Try your team greeting once, together.",
+       "meaningMn": "…За, сайн байна. Багийнхаа мэндчилгээг нэг зэрэг хэлээд үзээрэй.",
+       "audio": "media/ep02-jung-04.mp3"
+      },
+      {
+       "type": "student",
+       "id": "s1e02-i3",
+       "text": "하나, 둘, 셋, 안녕하세요!",
+       "meaning": "One, two, three, hello!",
+       "meaningMn": "Нэг, хоёр, гурав, сайн байцгаана уу!",
+       "skill": "ko.speaking.greet",
+       "difficulty": 1,
+       "to": "group",
+       "modelAudio": "media/ep02-model-11.mp3",
+       "blanks": [
+        "안녕하세요"
+       ],
+       "reaskBy": "team",
+       "noSkip": true,
+       "answerSec": 9,
+       "reviewed": true
+      },
+      {
+       "type": "actor",
+       "id": "ep02-jung-05",
+       "speaker": "jung",
+       "text": "다음.",
+       "meaning": "Next.",
+       "meaningMn": "Дараагийнх.",
+       "audio": "media/ep02-jung-05.mp3"
+      }
+     ],
+     "actor": [
+      {
+       "type": "stage",
+       "id": "actor-open",
+       "still": "media/ep02-still-11-actor.webp",
+       "caption": {
+        "ko": "토요일 오후, 학생회관 회의실. 정 실장이 지원서를 넘기고, 옆에는 카메라가 서 있다.",
+        "en": "Saturday afternoon, a meeting room in the student union. Director Jung leafs through your application, and a camera stands off to the side.",
+        "mn": "Бямба гаргийн үдээс хойш, оюутны төвийн хурлын өрөө. Жон дарга өргөдөл эргүүлж харж байна. Хажууд нь камер байрлуулсан байна."
+       }
+      },
+      {
+       "type": "actor",
+       "id": "ep02-jung-06",
+       "speaker": "jung",
+       "text": "앉아요. 지원한 역이 서울에 막 온 유학생이죠. 자기소개부터 해요. 통역은 세 번까지 부를 수 있어요.",
+       "meaning": "Have a seat. The role you applied for is an international student who just arrived in Seoul. Start by introducing yourself. You can call an interpreter up to three times.",
+       "meaningMn": "Суугаарай. Бүртгүүлсэн дүр тань Сөүлд дөнгөж ирсэн гадаад оюутан мөн биз? Эхлээд өөрийгөө танилцуулаарай. Дээд тал нь гурван удаа орчуулагч дуудаж болно.",
+       "audio": "media/ep02-jung-06.mp3"
+      },
+      {
+       "type": "student",
+       "id": "s1e02-a1",
+       "text": "안녕하세요. 저는 서울에 온 지 얼마 안 된 유학생이에요.",
+       "meaning": "Hello. I'm an international student who just came to Seoul.",
+       "meaningMn": "Сайн байна уу. Би Сөүлд ирээд удаагүй байгаа гадаад оюутан.",
+       "skill": "ko.speaking.greet",
+       "difficulty": 2,
+       "to": "judge",
+       "modelAudio": "media/ep02-model-12.mp3",
+       "blanks": [
+        "안녕하세요",
+        "유학생이에요"
+       ],
+       "reaskBy": "jung",
+       "noSkip": true,
+       "answerSec": 15,
+       "reviewed": true
+      },
+      {
+       "type": "actor",
+       "id": "ep02-jung-07",
+       "speaker": "jung",
+       "text": "고향이… …그 역, 왜 하고 싶어요?",
+       "meaning": "Your hometown is… …Why do you want that role?",
+       "meaningMn": "Төрсөн нутаг тань… …Яагаад тэр дүрд тоглохыг хүссэн бэ?",
+       "audio": "media/ep02-jung-07.mp3",
+       "hometown": {
+        "ko": "고향",
+        "en": "Hometown",
+        "mn": "Төрсөн нутаг"
+       }
+      },
+      {
+       "type": "student",
+       "id": "s1e02-a2",
+       "text": "이 역도 서울에 막 온 유학생이라서, 제 이야기 같아요.",
+       "meaning": "This character also just arrived in Seoul as a student, so it feels like my own story.",
+       "meaningMn": "Энэ дүр ч бас Сөүлд дөнгөж ирсэн гадаад оюутан болохоор яг миний түүх шиг санагдаж байна.",
+       "skill": "ko.speaking.greet",
+       "difficulty": 2,
+       "to": "staff",
+       "modelAudio": "media/ep02-model-13.mp3",
+       "blanks": [
+        "유학생이라서",
+        "제 이야기 같아요"
+       ],
+       "reaskBy": "jung",
+       "noSkip": true,
+       "answerSec": 15,
+       "reviewed": true
+      },
+      {
+       "type": "actor",
+       "id": "ep02-jung-08",
+       "speaker": "jung",
+       "text": "…저 카메라 보고, 첫 줄 읽어 봐요.",
+       "meaning": "…Look at that camera and read the first line.",
+       "meaningMn": "…Тэр камер луу хараад эхний мөрийг уншаарай.",
+       "audio": "media/ep02-jung-08.mp3"
+      },
+      {
+       "type": "student",
+       "id": "s1e02-a3",
+       "text": "아직은 모든 게 낯설지만, 곧 익숙해지겠죠.",
+       "meaning": "Everything is still unfamiliar, but I'll get used to it soon.",
+       "meaningMn": "Одоохондоо бүх зүйл танил бус санагдаж байгаа ч удахгүй дасах биз ээ.",
+       "skill": "ko.speaking.status",
+       "difficulty": 1,
+       "to": "judge",
+       "modelAudio": "media/ep02-model-14.mp3",
+       "blanks": [
+        "낯설지만",
+        "익숙해지겠죠"
+       ],
+       "reaskBy": "jung",
+       "noSkip": true,
+       "answerSec": 13,
+       "reviewed": true
+      },
+      {
+       "type": "actor",
+       "id": "ep02-jung-09",
+       "speaker": "jung",
+       "text": "다음.",
+       "meaning": "Next.",
+       "meaningMn": "Дараагийнх.",
+       "audio": "media/ep02-jung-09.mp3"
+      }
+     ]
+    }
+   },
+   {
+    "n": 4,
+    "id": "s1e02.4",
+    "title": {
+     "ko": "잘못 보낸 톡",
+     "en": "Wrong chat",
+     "mn": "Буруу илгээсэн чат"
+    },
+    "place": {
+     "ko": "저녁, 기숙사 방",
+     "en": "Evening, your dorm room",
+     "mn": "Орой, дотуур байрны өрөө"
+    },
+    "still": "media/ep02-still-12.webp",
+    "kind": "story",
+    "items": [
+     {
+      "type": "screen",
+      "id": "chat-friends",
+      "view": "chat",
+      "room": {
+       "ko": "국제학부 새내기 방",
+       "en": "International Studies freshmen",
+       "mn": "Олон улс судлалын шинэ оюутнууд"
+      },
+      "kind": "friends",
+      "still": "media/ep02-still-12.webp",
+      "messages": [
+       {
+        "from": "me",
+        "text": "결과 언제 나와? 같이 확인하자!",
+        "meaning": "When do the results come out? Let's check them together!",
+        "meaningMn": "Хариу хэзээ гарах вэ? Хамт харъя!"
+       },
+       {
+        "from": "harin",
+        "text": "ㅇㅇ",
+        "meaning": "yep",
+        "meaningMn": "за"
+       },
+       {
+        "from": "me",
+        "text": "ㅇㅇ? 이게 뭐야?",
+        "meaning": "\"ㅇㅇ\"? What does that mean?",
+        "meaningMn": "«ㅇㅇ» гэнэ ээ? Энэ юу гэсэн үг вэ?"
+       },
+       {
+        "from": "harin",
+        "text": "응이라는 뜻.",
+        "meaning": "It means \"yeah.\"",
+        "meaningMn": "«За» гэсэн үг."
+       }
+      ]
+     },
+     {
+      "type": "screen",
+      "id": "chat-wrong",
+      "view": "chat",
+      "room": {
+       "ko": "국제학부 개론 수업 공지방",
+       "en": "Intro to International Studies: class notices",
+       "mn": "Олон улс судлалын удиртгал: хичээлийн зарлал"
+      },
+      "kind": "class",
+      "still": "media/ep02-still-13.webp",
+      "messages": [
+       {
+        "from": "me",
+        "text": "밥 먹었어?",
+        "meaning": "Did you eat? (casual)",
+        "meaningMn": "Чи хоолоо идсэн үү?"
+       }
+      ]
+     },
+     {
+      "type": "screen",
+      "id": "unread",
+      "view": "unread",
+      "counts": [
+       38,
+       37,
+       36
+      ]
+     },
+     {
+      "type": "stage",
+      "id": "delete",
+      "caption": {
+       "ko": "방을 잘못 골랐다. 급히 「나에게서만 삭제」를 누르자 내 화면에서만 사라진다.",
+       "en": "Wrong chat. You quickly tap \"Delete for me only,\" and it disappears from your screen, but only yours.",
+       "mn": "Чатаа андуурчихжээ. «Зөвхөн надаас устгах» гэснийг яаран дартал зөвхөн миний дэлгэцээс алга боллоо."
+      }
+     },
+     {
+      "type": "screen",
+      "id": "chat-reply",
+      "view": "chat",
+      "room": {
+       "ko": "국제학부 개론 수업 공지방",
+       "en": "Intro to International Studies: class notices",
+       "mn": "Олон улс судлалын удиртгал: хичээлийн зарлал"
+      },
+      "kind": "class",
+      "still": "media/ep02-still-14.webp",
+      "messages": [
+       {
+        "from": "professor",
+        "text": "네. 먹었어요. {이름} 씨는요?",
+        "meaning": "Yes, I did. And you, {name}?",
+        "meaningMn": "Тийм ээ, идсэн. {name}, та хоолоо идсэн үү?"
+       }
+      ]
+     },
+     {
+      "type": "choice",
+      "id": "choice",
+      "question": {
+       "ko": "어떻게 할까요?",
+       "en": "What will you do?",
+       "mn": "Яах вэ?"
+      },
+      "options": [
+       {
+        "id": "now",
+        "label": {
+         "ko": "지금 답장한다",
+         "en": "Reply now",
+         "mn": "Одоо хариу бичих"
+        },
+        "items": [
+         {
+          "type": "screen",
+          "id": "chat-sorry",
+          "view": "chat",
+          "room": {
+           "ko": "국제학부 개론 수업 공지방",
+           "en": "Intro to International Studies: class notices",
+           "mn": "Олон улс судлалын удиртгал: хичээлийн зарлал"
+          },
+          "kind": "class",
+          "messages": [
+           {
+            "from": "me",
+            "text": "죄송합니다, 교수님. 방을 잘못 골랐습니다.",
+            "meaning": "I'm sorry, Professor. I picked the wrong chat room.",
+            "meaningMn": "Уучлаарай, багш аа. Чатаа андуурчихлаа."
+           },
+           {
+            "from": "professor",
+            "text": "괜찮아요.",
+            "meaning": "It's all right.",
+            "meaningMn": "Зүгээр ээ."
+           }
+          ]
+         }
+        ]
+       },
+       {
+        "id": "later",
+        "label": {
+         "ko": "내일 직접 말씀드린다",
+         "en": "Say it in person tomorrow",
+         "mn": "Маргааш биечлэн хэлэх"
+        },
+        "items": [
+         {
+          "type": "stage",
+          "id": "blanket",
+          "caption": {
+           "ko": "휴대폰을 엎어 두고 이불을 뒤집어쓴다.",
+           "en": "(Turns the phone face down and pulls the blanket over the head.)",
+           "mn": "Утсаа түрүүлгэ нь харуулж тавиад хөнжлөө толгой дээгүүрээ нөмөрлөө."
+          }
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "type": "stage",
+      "id": "corridor",
+      "still": "media/ep02-still-15.webp",
+      "caption": {
+       "ko": "다음 날 아침, 연구동 복도에서 문 교수를 만난다.",
+       "en": "The next morning, you meet Professor Moon in the hallway of the faculty building.",
+       "mn": "Маргааш өглөө нь эрдэм шинжилгээний байрны хонгилд Мүн багштай таарлаа."
+      }
+     },
+     {
+      "type": "student",
+      "id": "s1e02-8",
+      "text": "교수님, 어제는 죄송했습니다. 식사하셨어요?",
+      "meaning": "Professor, I'm sorry about yesterday. Have you eaten?",
+      "meaningMn": "Багш аа, өчигдөр тийм юм болсонд уучлаарай. Та хооллосон уу?",
+      "skill": "ko.speaking.greet",
+      "difficulty": 1,
+      "to": "professor",
+      "modelAudio": "media/ep02-model-15.mp3",
+      "blanks": [
+       "죄송했습니다",
+       "식사하셨어요"
+      ],
+      "reaskBy": "professor",
+      "goal": true,
+      "answerSec": 13,
+      "reviewed": true
+     },
+     {
+      "type": "actor",
+      "id": "ep02-professor-01",
+      "speaker": "professor",
+      "text": "괜찮아요. 다음부터는 방을 잘 보고 보내요. 그리고… 네, 아침은 먹었어요.",
+      "meaning": "It's all right. Next time, check the chat room before you send. And… yes, I had breakfast.",
+      "meaningMn": "Зүгээр ээ. Дараагийн удаа чатаа сайн хараад илгээгээрэй. Тэгээд… тийм ээ, өглөөний цайгаа уусан.",
+      "audio": "media/ep02-professor-01.mp3"
+     },
+     {
+      "type": "student",
+      "id": "s1e02-9",
+      "text": "네, 앞으로 꼭 확인하겠습니다.",
+      "meaning": "Yes, I'll be sure to check from now on.",
+      "meaningMn": "За, цаашид заавал шалгаж байя.",
+      "skill": "ko.speaking.promise",
+      "difficulty": 1,
+      "to": "professor",
+      "modelAudio": "media/ep02-model-16.mp3",
+      "blanks": [
+       "앞으로",
+       "확인하겠습니다"
+      ],
+      "reaskBy": "professor",
+      "answerSec": 10,
+      "reviewed": true
+     },
+     {
+      "type": "actor",
+      "id": "ep02-professor-02",
+      "speaker": "professor",
+      "text": "그래요. 수업 때 봐요.",
+      "meaning": "All right. See you in class.",
+      "meaningMn": "За. Хичээл дээр уулзъя.",
+      "audio": "media/ep02-professor-02.mp3"
+     },
+     {
+      "type": "stage",
+      "id": "practice",
+      "still": "media/ep02-still-14.webp",
+      "caption": {
+       "ko": "그날 저녁, 방에서 작게 연습했다. 다음 날 아침, 방문에 쪽지가 붙어 있다.",
+       "en": "That evening, you practiced quietly in your room. The next morning, there's a note on your door.",
+       "mn": "Тэр орой өрөөндөө чимээгүйхэн бэлтгэлээ хийлээ. Маргааш өглөө нь хаалган дээр минь зурвас наасан байлаа."
+      }
+     },
+     {
+      "type": "screen",
+      "id": "postit",
+      "view": "postit",
+      "byDream": {
+       "idol": {
+        "text": "저녁에 노래하는 분. 2절은 내일 불러 주세요.",
+        "meaning": "To the person who sings in the evening: please sing the second verse tomorrow.",
+        "meaningMn": "Орой дуулдаг хүнд: хоёр дахь бадгаа маргааш дуулаарай."
+       },
+       "actor": {
+        "text": "저녁에 혼자 싸우는 분. 괜찮으세요?",
+        "meaning": "To the person who argues alone in the evening: are you okay?",
+        "meaningMn": "Орой ганцаараа хэрэлддэг хүнд: та зүгээр үү?"
+       }
+      }
+     },
+     {
+      "type": "stage",
+      "id": "result-day",
+      "still": "media/ep02-still-16.webp",
+      "caption": {
+       "ko": "며칠 뒤 아침, 학생회관 앞 게시판. 공고가 있던 자리에 새 종이 한 장이 붙는다.",
+       "en": "A few mornings later, at the notice board outside the student union. A new sheet goes up where the notice used to be.",
+       "mn": "Хэд хоногийн дараах өглөө, оюутны төвийн гадаах мэдээллийн самбар. Зар байсан газарт нэг шинэ хуудас наажээ."
+      }
+     },
+     {
+      "type": "screen",
+      "id": "result",
+      "view": "result",
+      "lines": [
+       {
+        "role": "title",
+        "text": "학교 축제 신인 공개 오디션 1차 결과",
+        "meaning": "School Festival Open Rookie Audition, round 1 results",
+        "meaningMn": "Сургуулийн фестивалийн шинэ авьяастны нээлттэй шалгаруулалт: эхний шатны дүн"
+       },
+       {
+        "role": "body",
+        "text": "합격: 하린",
+        "meaning": "Passed: Harin",
+        "meaningMn": "Тэнцсэн: Харин"
+       },
+       {
+        "role": "body",
+        "text": "예비 3번: {이름}",
+        "meaning": "Reserve no. 3: {name}",
+        "meaningMn": "Нөөцийн 3-р байр: {name}"
+       }
+      ]
+     },
+     {
+      "type": "stage",
+      "id": "fold",
+      "caption": {
+       "ko": "대본 한 쪽을 꺼내 반으로 접으며 돌아선다. 결과를 붙이던 사람이 등 뒤에서 말한다.",
+       "en": "You take out a page of the script, fold it in half, and turn to go. The person putting up the results speaks behind you.",
+       "mn": "Зохиолынхоо нэг хуудсыг гаргаж, дундуур нь нугалаад буцахаар эргэлээ. Дүнг нааж байсан хүн араас минь хэлэв."
+      }
+     },
+     {
+      "type": "actor",
+      "id": "ep02-leader-01",
+      "byTeam": {
+       "rivet": {
+        "speaker": "leader-rivet",
+        "text": "예비 번호도 대본 버리지 마요. 무대는 끝날 때까지 모르니까요.",
+        "meaning": "Even with a reserve number, don't throw away your script. You never know on stage until it's over.",
+        "meaningMn": "Нөөцөд орсон ч гэсэн зохиолоо битгий хаяарай. Тайзан дээр бол тоглолт дуустал юу ч болж магадгүй шүү дээ.",
+        "audio": "media/ep02-leader-rivet-01.mp3"
+       },
+       "noctin": {
+        "speaker": "leader-noctin",
+        "text": "예비 번호도 대본 버리지 마요. 무대는 끝날 때까지 모르니까요.",
+        "meaning": "Even with a reserve number, don't throw away your script. You never know on stage until it's over.",
+        "meaningMn": "Нөөцөд орсон ч гэсэн зохиолоо битгий хаяарай. Тайзан дээр бол тоглолт дуустал юу ч болж магадгүй шүү дээ.",
+        "audio": "media/ep02-leader-noctin-01.mp3"
+       }
+      }
+     },
+     {
+      "type": "stage",
+      "id": "unfold",
+      "caption": {
+       "ko": "아무 말 없이, 접었던 대본을 다시 펴서 가방에 넣는다.",
+       "en": "Without a word, you unfold the script and put it back in your bag.",
+       "mn": "Юу ч хэлэлгүй, нугалсан хуудсаа буцааж дэлгээд цүнхэндээ хийлээ."
+      }
+     }
+    ]
+   },
+   {
+    "n": 5,
+    "id": "s1e02.5",
+    "title": {
+     "ko": "한 번 더",
+     "en": "One more time",
+     "mn": "Дахин нэг удаа"
+    },
+    "place": {
+     "ko": "이야기가 끝난 뒤",
+     "en": "After the story",
+     "mn": "Түүх дууссаны дараа"
+    },
+    "still": "media/ep02-still-05.webp",
+    "kind": "review",
+    "goal": "s1e02-8",
+    "candidates": [
+     {
+      "id": "s1e02-t1",
+      "prompt": {
+       "ko": "동아리 첫 모임이에요. 한 사람씩 일어나 자기를 소개해요. 먼저 인사하고, 나는 어떤 학생인지, 어떤 음료가 마음에 드는지 말해요. 만난 기쁨도 전해 보세요. (음료 이름은 위 설명을 보세요.)",
+       "en": "It's the first meeting of your club, and everyone is taking turns introducing themselves. Greet the group, say you're an international student who likes coffee, and tell them you're glad to meet them.",
+       "mn": "Клубийн анхны цугларалт. Хүн бүр ээлжлэн өөрийгөө танилцуулж байна. Мэндлээд, кофенд дуртай гадаад оюутан гэдгээ хэлж, танилцсандаа баяртай байгаагаа илэрхийлээрэй."
+      },
+      "skill": "ko.speaking.greet",
+      "difficulty": 2,
+      "to": "group",
+      "answerSec": 17,
+      "reviewed": true
+     },
+     {
+      "id": "s1e02-t2",
+      "prompt": {
+       "ko": "같은 수업을 듣는 동갑 친구가 이제 존댓말은 쓰지 말자고 해요. 친구에게 하는 말로 반갑게 받아 주고, 나도 같은 생각이라고 말해 보세요.",
+       "en": "A classmate your age suggests that the two of you stop using formal speech. Happily say yes, the way you'd talk to a friend, and suggest talking casually from now on.",
+       "mn": "Нэг хичээлд суудаг нас чацуу найз тань одоо «та» гэхээ больё гэж санал болголоо. Баяртайгаар зөвшөөрөөд, цаашид чөлөөтэй ярилцъя гэж хэлээрэй. Найзтайгаа ярьдаг шигээ ярьж үзээрэй."
+      },
+      "skill": "ko.speaking.greet",
+      "difficulty": 2,
+      "to": "friend",
+      "answerSec": 10,
+      "reviewed": true
+     },
+     {
+      "id": "s1e02-t3",
+      "prompt": {
+       "ko": "동갑 친구와 시험을 준비하고 싶어요. 오늘 말고 그다음 날, 책이 많은 조용한 곳에서 만나 둘이 하자고 친구에게 하는 말로 권해 보세요. (장소 이름은 위 설명을 보세요.)",
+       "en": "You want to study with a friend your own age. Talking the way friends do, suggest studying together at the library tomorrow.",
+       "mn": "Та нас чацуу найзтайгаа хичээлээ хиймээр байна. Маргааш номын санд хамт хичээл хийе гэж санал болгоорой. Найзтайгаа ярьдаг шигээ ярьж үзээрэй."
+      },
+      "skill": "ko.speaking.promise",
+      "difficulty": 2,
+      "to": "friend",
+      "answerSec": 11,
+      "reviewed": true
+     },
+     {
+      "id": "s1e02-t4",
+      "prompt": {
+       "ko": "하루 전에 선배에게 실수로 친구한테 하듯 말해 버렸어요. 오늘 그 선배를 다시 만났어요. 무엇을 잘못했는지 말하고 공손하게 사과해 보세요.",
+       "en": "Yesterday you slipped and spoke to a senior as if you were friends. Today you run into them again. Say what you did wrong and politely apologize.",
+       "mn": "Өчигдөр та санамсаргүй ахлах курсийн оюутантай найзтайгаа ярьдаг шигээ ярьчихсан. Өнөөдөр түүнтэй дахин таарлаа. Юуг буруу хийснээ хэлээд, эелдгээр уучлалт гуйгаарай."
+      },
+      "skill": "ko.speaking.explain",
+      "difficulty": 2,
+      "to": "senior",
+      "answerSec": 12,
+      "reviewed": true
+     },
+     {
+      "id": "s1e02-t5",
+      "prompt": {
+       "ko": "박람회에서 처음 보는 부스 앞에 섰어요. 그 부스의 선배에게 이 모임은 어떤 곳인지 공손하게 물어보세요. (모임을 부르는 말은 위 설명을 보세요.)",
+       "en": "At the club fair, you stop at a booth you don't know. Politely ask the senior there what kind of club it is.",
+       "mn": "Клубийн үзэсгэлэн дээр анх удаа харж байгаа лангууны өмнө зогслоо. Тэнд байгаа ахлах курсийн оюутнаас энэ ямар клуб болохыг эелдгээр асуугаарай."
+      },
+      "skill": "ko.speaking.ask",
+      "difficulty": 2,
+      "to": "senior",
+      "answerSec": 10,
+      "reviewed": true
+     }
+    ]
+   }
+  ],
+  "card": {
+   "title": {
+    "ko": "밥 먹었어? 네 가지 높이",
+    "en": "Have you eaten? Four levels of politeness",
+    "mn": "«Хоолоо идсэн үү?» Хүндэтгэлийн дөрвөн түвшин"
+   },
+   "lines": [
+    {
+     "text": "밥 먹었어?",
+     "to": {
+      "ko": "친구에게",
+      "en": "To a friend",
+      "mn": "Найздаа"
+     }
+    },
+    {
+     "text": "밥 먹었어요?",
+     "to": {
+      "ko": "선배에게",
+      "en": "To an older student",
+      "mn": "Ахлах курсийн оюутанд"
+     }
+    },
+    {
+     "text": "식사하셨어요?",
+     "to": {
+      "ko": "교수님께",
+      "en": "To a professor",
+      "mn": "Багшид"
+     }
+    },
+    {
+     "text": "진지 드셨어요?",
+     "to": {
+      "ko": "나이 많은 어른께",
+      "en": "To an elderly person",
+      "mn": "Ахмад настанд"
+     }
+    }
+   ]
+  },
+  "next": {
+   "title": {
+    "ko": "3화, 첫 당번",
+    "en": "Episode 3: First shift",
+    "mn": "3-р анги: Анхны ээлж"
+   },
+   "line": {
+    "ko": "창업 동아리 카페의 첫 당번 날. 주문은 암호 같고, 줄 맨 끝에는 오디션 심사위원이 서 있다.",
+    "en": "It's your first shift at the startup club's café. The orders sound like a secret code, and at the very end of the line stands a judge from the audition.",
+    "mn": "Стартап клубийн кафед анх удаа ээлжид гарах өдөр. Захиалгууд яг л нууц код шиг. Дарааллын хамгийн ард шалгаруулалтын шүүгч зогсож байна."
+   },
+   "image": null
+  },
+  "assets": {
+   "poster": "media/ep02-still-05.webp",
+   "backdrop": "media/ep02-backdrop.webp"
+  }
+ },
+ "reveals": {
+  "s1e02-t1": {
+   "text": "안녕하세요. 커피를 좋아하는 유학생이에요. 만나서 반가워요.",
+   "modelAudio": "media/ep02-model-17.mp3"
+  },
+  "s1e02-t2": {
+   "text": "응, 좋아. 이제 편하게 말하자.",
+   "modelAudio": "media/ep02-model-18.mp3"
+  },
+  "s1e02-t3": {
+   "text": "내일 도서관에서 같이 공부하자.",
+   "modelAudio": "media/ep02-model-19.mp3"
+  },
+  "s1e02-t4": {
+   "text": "선배님, 어제는 반말해서 죄송했어요.",
+   "modelAudio": "media/ep02-model-20.mp3"
+  },
+  "s1e02-t5": {
+   "text": "여기는 뭐 하는 동아리예요?",
+   "modelAudio": "media/ep02-model-21.mp3"
+  }
+ }
+}

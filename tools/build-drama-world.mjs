@@ -7,6 +7,14 @@
 //  · 새 상황의 모범 글(reveal)은 「모범 보기」를 누를 때만 화면에 보이지만 정적 파일이라 처음부터 받을 수 있다 — 코호트 시범의 알려진 한계(설계 §5).
 //  · 미디어 주소는 문서 기준 상대 주소(media/…)로 — 시범 서버(/)와 WORLD(/world/drama/) 둘 다에서 풀린다.
 //  · 결과: experiences/drama/pilot/world-lesson.json(생성물, 커밋). 미디어 파일 목록은 넣지 않는다(공개 빌드가 manifest.json으로 싣는다).
+//
+// 2화(2026-12-15, 장 docs/오리진/판/261215-LIFE-seoul-drama-ep2-play.md): node tools/build-drama-world.mjs --ep02 [--check]
+//  · 위의 1화 명령과 따로 돈다. 2화 원천(content-ep02.mjs)은 부를 때만 읽으므로 거기서 생긴 탈이 1화 빌드를 멈추지 않는다.
+//  · 학생 줄의 글과 판정 명세를 대사 은행과 견주고, 은행의 번호와 녹음 상한, 검수 여부를 싣는다. 견주는 은행은 storyBank가 고른다: 공개 1화가 쓰는
+//    얼린 은행에 2화 줄이 들어 있으면 그것, 아직 없으면 지금 대본으로 낸 은행이다. 2화 은행이 아직 서버에 없다는 까닭으로는 멈추지 않는다.
+//  · 소리와 사진의 주소는 media-list.json에 이름이 있는 것만 적고 나머지는 null이다. 이름이 있는 소리는 녹음 기록(s1/소리/<머리>.json)의 「말」이
+//    강의의 글과 같아야 한다. 소리나 사진이 새로 들어오면 build-drama-pilot-assets.mjs --ep02 다음에 이 명령을 다시 돌린다.
+//  · 결과: experiences/drama/pilot/world-lesson-s1e02.json(생성물, 커밋). 꼴은 story/lesson-shape.mjs의 checkStoryLesson이 본다.
 import fs from 'node:fs';
 import { createHash } from 'node:crypto';
 import path from 'node:path';
@@ -17,12 +25,17 @@ import releasedBank from '../experiences/drama/pilot/releases/drama-judge-8/worl
 import { publicLesson } from './lib/drama-pilot-service.mjs';
 import { dramaLines, readEpisodes, linesHash } from './build-world-speaking-talk.mjs';
 import { dramaReviewRows, dramaSpecHash, dramaSpecUnit } from './lib/drama-spec-review-unit.mjs';
+import { checkStoryLesson, EPISODE, LESSON_VERSION, storyItems } from '../experiences/drama/pilot/story/lesson-shape.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const releaseSource = JSON.parse(fs.readFileSync(new URL('../experiences/drama/pilot/releases/drama-judge-8/source.json', import.meta.url), 'utf8'));
 const sha256 = (text) => createHash('sha256').update(text).digest('hex');
 export const DESTINATION = path.join(ROOT, 'experiences/drama/pilot/world-lesson.json');
+export const STORY_DESTINATION = path.join(ROOT, 'experiences/drama/pilot/world-lesson-s1e02.json');
 export const WORLD_LESSON_VERSION = 'drama-world-1';
+const MEDIA_LIST = path.join(ROOT, 'experiences/drama/pilot/media-list.json');
+const SOUND_DIR = path.join(ROOT, 'experiences/drama/s1/소리');
+const readJson = (file) => JSON.parse(fs.readFileSync(file, 'utf8'));
 
 const relative = (value) => (typeof value === 'string' && value.startsWith('/media/') ? value.slice(1) : value);
 function relativize(value) {
@@ -116,10 +129,84 @@ export async function buildCandidateWorldLesson(pilot = PILOT) {
 }
 export const serialize = (value) => `${JSON.stringify(value, null, 1)}\n`;
 
+// ── 2화 ──
+/** 2화가 견줄 대사 은행. 공개 1화 강의가 쓰는 얼린 은행(서버에 오른 판)에 2화 줄이 있으면 그것이고, 아직 없으면 지금 대본으로 낸 은행이다. */
+export async function storyBank(released = releasedBank) {
+ if (released.LINES.some((line) => line.episode === EPISODE)) {
+  if (linesHash(released.LINES) !== released.LINES_HASH) throw new Error(`얼린 은행의 번호가 그 줄들에서 셈한 값과 다르다: ${released.LINES_HASH}`);
+  return { lines: released.LINES, version: released.LINES_HASH, frozen: true };
+ }
+ const lines = dramaLines(await readEpisodes());
+ return { lines, version: linesHash(lines), frozen: false };
+}
+/** 재생 사본이 있는 소리마다 그 원천의 녹음 기록에서 「말」을 찾아 강의의 글과 견준다. 이름만 맞고 다른 말이 담긴 소리를 막는다. */
+export function checkStorySounds(sounds, have, soundDir = SOUND_DIR) {
+ const records = new Map();
+ for (const [file, { source, text }] of sounds) {
+  if (!have.has(file)) continue;
+  const head = source.replace(/-\d+\.mp3$/, '');
+  if (!records.has(head)) {
+   const record = path.join(soundDir, `${head}.json`);
+   if (!fs.existsSync(record)) throw new Error(`녹음 기록이 없는 소리다: ${file}(원천 ${source}). ${head}.json이 있어야 글을 견줄 수 있다`);
+   records.set(head, new Map(readJson(record).줄.map((row) => [row.파일, row.말])));
+  }
+  const said = records.get(head).get(source);
+  if (said !== text) throw new Error(`소리의 글이 강의와 다르다: ${source}. 녹음은 ${said === undefined ? '기록에 없고' : `「${said}」이고`} 강의는 「${text}」이다`);
+ }
+}
+/** 2화 강의. source는 content-ep02.mjs의 storySource() 결과, sounds는 storySounds() 결과, bank는 storyBank() 결과, media는 재생 사본 이름들이다(시험이 바꿔 넣는다). */
+export async function buildStoryLesson({ source, sounds, bank, media = readJson(MEDIA_LIST), soundDir = SOUND_DIR } = {}) {
+ const content = source && sounds ? null : await import('../experiences/drama/pilot/_src/content-ep02.mjs');
+ const { lesson, reveals, specs } = source ?? content.storySource();
+ const { lines, version } = bank ?? await storyBank();
+ const byId = new Map(lines.map((line) => [line.id, line])), have = new Set(media);
+ checkStorySounds(sounds ?? content.storySounds(), have, soundDir);
+ const address = (value) => {
+  if (Array.isArray(value)) return value.map(address);
+  if (value && typeof value === 'object') return Object.fromEntries(Object.entries(value).map(([key, v]) => [key, address(v)]));
+  return typeof value === 'string' && value.startsWith('media/') && !have.has(value.slice('media/'.length)) ? null : value;
+ };
+ const out = address({ version: LESSON_VERSION, ep: EPISODE, linesVersion: version, lesson, reveals });
+ const students = storyItems(out.lesson).map(({ item }) => item).filter((item) => item.type === 'student');
+ const unseen = out.lesson.scenes.flatMap((scene) => scene.candidates || []);
+ for (const item of [...students, ...unseen]) {
+  const mine = specs.get(item.id), line = byId.get(item.id);
+  if (!mine || !line || line.kind !== mine.kind) throw new Error(`대사 은행에 없는 줄이다: ${item.id}`);
+  if (line.line !== mine.text || (item.text ?? out.reveals[item.id]?.text) !== mine.text) throw new Error(`대사 글이 은행과 다르다: ${item.id}`);
+  if (!isDeepStrictEqual(line.spec, mine.spec)) throw new Error(`판정 명세가 은행과 다르다: ${item.id}`);
+  if (item.to !== line.to) throw new Error(`듣는 사람이 은행과 다르다: ${item.id}`);
+  item.answerSec = line.answerSec;
+  item.reviewed = line.review.status === 'passed';
+ }
+ checkStoryLesson(out);
+ return out;
+}
+/** 커밋된 강의 글(now)이 지금 낸 것과 같은가: 'same', 'number'(은행 번호만 다름), 'stale'(낡음).
+ *  은행의 번호는 여덟 화 대본 전체로 셈해 다른 화의 대본만 바뀌어도 달라진다. 서버에 오른 은행을 얼리기 전에는 번호만 다른 것을 낡았다고 하지 않는다. */
+export function storyState(now, built, frozen) {
+ const text = serialize(built);
+ if (now === text) return 'same';
+ if (!now || frozen) return 'stale';
+ let old;
+ try { old = JSON.parse(now); } catch { return 'stale'; } // 쓰다 끊긴 파일이다. 낡은 것으로 보아야 같은 명령이 다시 낸다
+ return serialize({ ...old, linesVersion: built.linesVersion }) === text ? 'number' : 'stale';
+}
+
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
- const args = process.argv.slice(2);
- if (args.length > 1 || args.some((a) => a !== '--check' && a !== '--candidate')) throw new Error('Usage: node tools/build-drama-world.mjs [--check | --candidate]');
- if (args.includes('--candidate')) {
+ const ep02 = process.argv.includes('--ep02');
+ const args = process.argv.slice(2).filter((a) => a !== '--ep02');
+ if (args.length > 1 || args.some((a) => a !== '--check' && (a !== '--candidate' || ep02))) throw new Error('Usage: node tools/build-drama-world.mjs [--check | --candidate] | --ep02 [--check]');
+ if (ep02) {
+  const bank = await storyBank(), built = await buildStoryLesson({ bank }), check = args.includes('--check');
+  const now = fs.existsSync(STORY_DESTINATION) ? fs.readFileSync(STORY_DESTINATION, 'utf8').replace(/\r\n/g, '\n') : '';
+  const state = storyState(now, built, bank.frozen);
+  if (check && state === 'stale') throw new Error(`낡음: ${path.relative(ROOT, STORY_DESTINATION)} — node tools/build-drama-world.mjs --ep02`);
+  if (!check && state !== 'same') fs.writeFileSync(STORY_DESTINATION, serialize(built));
+  const count = checkStoryLesson(built);
+  console.log(`${check ? 'verified' : state === 'same' ? 'unchanged' : 'built'} ${path.relative(ROOT, STORY_DESTINATION)}`);
+  if (check && state === 'number') console.log(`은행 번호만 다르다: 강의 ${JSON.parse(now).linesVersion}, 지금 대본 ${built.linesVersion}. 말하기 서버를 올릴 때 --ep02로 다시 낸다`);
+  console.log(`대사 은행 ${built.linesVersion}(${bank.frozen ? '얼린 판' : '지금 대본'}), 상대 줄 ${count.actors}, 학생 줄 ${count.students}, 소리 ${count.sounds}(없음 ${count.soundsMissing.length}), 사진 ${count.stills}(없음 ${count.stillsMissing.length})`);
+ } else if (args.includes('--candidate')) {
   process.stdout.write(serialize(await buildCandidateWorldLesson()));
  } else {
   const text = serialize(await buildWorldLesson());

@@ -107,7 +107,7 @@ test('concurrent tutor choices preserve both drafts until the account record is 
   assert.equal(second.status().phase,'conflict');assert.equal(b.selectedTutor(),'kkamong');
   assert.equal((await cloudRecord(actor)).tutor.selected,'marin');
   assert.throws(()=>b.selectTutor('mongle'),{code:'REVISION_CONFLICT'});
-  await second.resolve('remote');
+  await second.resolve('remote',{combine:chosen=>chosen});
   assert.ok([...secondCache.data.keys()].some(key=>key.includes(':recovery:')),'the previous local draft is retained in recovery storage');
   assert.equal(progressFor(second).selectedTutor(),'marin');
   fresh=await portFor(actor);assert.equal(progressFor(fresh).selectedTutor(),'marin');

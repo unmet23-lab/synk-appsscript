@@ -39,7 +39,7 @@ var require_strata = __commonJS({
     var CONFIDENCE = ["authored", "measured", "ai_draft"];
     var KINDS2 = ["skill", "grammar_point", "expression", "situation", "letter", "syllable", "concept", "topic", "task", "word"];
     var TYPES = ["part_of", "prerequisite", "recommended_before", "contrasts_with"];
-    var copy3 = (value) => JSON.parse(JSON.stringify(value));
+    var copy4 = (value) => JSON.parse(JSON.stringify(value));
     var fail2 = (message) => {
       throw new TypeError(`Strata: ${message}`);
     };
@@ -128,7 +128,7 @@ var require_strata = __commonJS({
     }
     function createMap(input) {
       validateMap(input);
-      const data = freeze(copy3(input));
+      const data = freeze(copy4(input));
       const nodes = new Map(data.nodes.map((node) => [node.id, node]));
       const tags = new Map(data.links.tags.map((link) => [link.tag, link]));
       const goals = new Map((data.links.goals || []).map((link) => [link.goal, link]));
@@ -7955,7 +7955,7 @@ var require_trail2 = __commonJS({
       };
       const OPTIONAL = { "practice.presented": ["measure"], "practice.attempted": ["reason", "choice"] };
       const VERDICTS = ["correct", "incorrect", "unassessed", "skipped"];
-      const copy3 = (value) => JSON.parse(JSON.stringify(value));
+      const copy4 = (value) => JSON.parse(JSON.stringify(value));
       const canonical = (value) => JSON.stringify(value, (_key, entry) => entry && typeof entry === "object" && !Array.isArray(entry) ? Object.fromEntries(Object.keys(entry).sort().map((key2) => [key2, entry[key2]])) : entry);
       const id = (value) => typeof value === "string" && /^[a-zA-Z0-9_.:-]{1,120}$/.test(value);
       function choiceRecord(value) {
@@ -7963,7 +7963,7 @@ var require_trail2 = __commonJS({
         if (!value || typeof value !== "object" || Array.isArray(value) || ![Object.prototype, null].includes(Object.getPrototypeOf(value)) || Object.keys(value).length !== 2 || !Object.hasOwn(value, "selectedId") || !Object.hasOwn(value, "correctId") || !optionId(value.selectedId) || !optionId(value.correctId)) throw new TypeError("Trail: invalid choice IDs");
         return { selectedId: value.selectedId, correctId: value.correctId };
       }
-      const time5 = (value) => {
+      const time6 = (value) => {
         const n2 = Date.parse(value);
         if (typeof value !== "string" || !Number.isFinite(n2)) throw new TypeError("Trail: invalid time");
         return n2;
@@ -7981,8 +7981,8 @@ var require_trail2 = __commonJS({
         return value;
       };
       const scopeOf = (e) => vouched.get(e)?.scope ?? key(e.scope);
-      const atOf = (e) => vouched.get(e)?.at ?? time5(e.at);
-      const recordedOf = (e) => vouched.get(e)?.recordedAt ?? time5(e.recordedAt);
+      const atOf = (e) => vouched.get(e)?.at ?? time6(e.at);
+      const recordedOf = (e) => vouched.get(e)?.recordedAt ?? time6(e.recordedAt);
       const uniqueList = (values, valid, max) => Array.isArray(values) && values.length <= max && values.every(valid) && new Set(values).size === values.length;
       const tag = (v) => typeof v === "string" && v.trim() === v && v.length > 0 && v.length <= 120 && !/[\r\n]/.test(v);
       function validate2(event) {
@@ -7990,7 +7990,7 @@ var require_trail2 = __commonJS({
         const fields = [...BASE, ...FIELDS2[event.type]];
         if (Object.keys(event).some((k) => !fields.includes(k) && !(OPTIONAL[event.type] || []).includes(k)) || fields.some((k) => !Object.hasOwn(event, k))) throw new TypeError("Trail: unexpected or missing practice field");
         key(event.scope);
-        if (time5(event.recordedAt) < time5(event.at)) throw new TypeError("Trail: recorded before occurrence");
+        if (time6(event.recordedAt) < time6(event.at)) throw new TypeError("Trail: recorded before occurrence");
         if (event.type === TYPES[0]) {
           if (![event.decisionId, event.taskId, event.taskVersion, event.itemKey].every(id) || !uniqueList(event.conceptIds, id, 32) || ![true, false, null].includes(event.firstExposure)) throw new TypeError("Trail: invalid presentation");
           if (event.measure != null) {
@@ -8023,14 +8023,14 @@ var require_trail2 = __commonJS({
         if (TYPES.includes(event?.type)) validate2(event);
         else if (!event?.scope || ![event.scope.domain, event.scope.workspace, event.scope.subject].every((v) => typeof v === "string")) throw new TypeError("Trail: invalid log entry");
         freeze(event);
-        vouched.set(event, { scope: `${event.scope.domain}/${event.scope.workspace}/${event.scope.subject}`, at: time5(event.at), recordedAt: time5(event.recordedAt) });
+        vouched.set(event, { scope: `${event.scope.domain}/${event.scope.workspace}/${event.scope.subject}`, at: time6(event.at), recordedAt: time6(event.recordedAt) });
         return event;
       }
       function checkLink(events, event) {
         const attempts = { count: 0, latest: -Infinity };
         for (const earlier of events) if (earlier.type === TYPES[2] && earlier.presentationId === event.presentationId) {
           attempts.count += 1;
-          attempts.latest = Math.max(attempts.latest, time5(earlier.at));
+          attempts.latest = Math.max(attempts.latest, time6(earlier.at));
         }
         return linked(
           event,
@@ -8076,7 +8076,7 @@ var require_trail2 = __commonJS({
       const BITS = Object.freeze({ attempt: 1, answer: 2, help: 4 });
       const foldedBefore = (prior, traceKey, kind) => !!prior && Object.prototype.hasOwnProperty.call(prior.keys, traceKey) && (prior.keys[traceKey] & BITS[kind]) !== 0;
       function summarize(events, { scope, asOf, recordedAsOf = asOf, decisions = null, prior = null } = {}) {
-        const scopeId = key(scope), cutoff = time5(asOf), recordedCutoff = time5(recordedAsOf);
+        const scopeId = key(scope), cutoff = time6(asOf), recordedCutoff = time6(recordedAsOf);
         if (!Array.isArray(events)) throw new TypeError("Trail: log must be an array");
         if (decisions !== null && (!Array.isArray(decisions) || !decisions.every(id))) throw new TypeError("Trail: invalid decision filter");
         const reported = (decisionId) => decisions === null || decisions.includes(decisionId);
@@ -8175,7 +8175,7 @@ var require_trail2 = __commonJS({
         });
         return {
           version: VERSION2,
-          scope: copy3(scope),
+          scope: copy4(scope),
           asOf,
           recordedAsOf,
           decisions: decisions === null ? null : [...decisions],
@@ -8281,7 +8281,7 @@ var require_trail2 = __commonJS({
       }
       const RECORD = ["itemKey", "conceptIds", "at", "verdict"];
       const record2 = (r) => !!r && typeof r === "object" && Object.keys(r).length === RECORD.length && RECORD.every((k) => Object.hasOwn(r, k)) && id(r.itemKey) && uniqueList(r.conceptIds, id, 32) && typeof r.at === "string" && Number.isFinite(Date.parse(r.at)) && (r.verdict === null || VERDICTS.includes(r.verdict));
-      const frozen = (r) => Object.freeze({ ...copy3(r), conceptIds: Object.freeze([...r.conceptIds]) });
+      const frozen = (r) => Object.freeze({ ...copy4(r), conceptIds: Object.freeze([...r.conceptIds]) });
       function openHistory(stored, pending = []) {
         const readable = !!stored && typeof stored === "object" && Array.isArray(stored.records) && typeof stored.partial === "boolean" && stored.records.every(record2) && new Set(stored.records.map((r) => r.itemKey)).size === stored.records.length;
         const pendingOk = Array.isArray(pending) && pending.every(record2);
@@ -8307,15 +8307,15 @@ var require_trail2 = __commonJS({
         if (!history.readable) return null;
         const known = new Set(history.records.map((r) => r.itemKey));
         const added = summary.met.filter((r) => record2(r) && !known.has(r.itemKey));
-        return { records: [...history.records, ...added].map(copy3), partial: history.partial };
+        return { records: [...history.records, ...added].map(copy4), partial: history.partial };
       }
       function createPracticeOutcomeIndex(summary) {
         if (!summary || summary.version !== VERSION2 || !Array.isArray(summary.attempts)) throw new TypeError("Trail: use a practice summary");
-        const owner = key(summary.scope), cutoff = time5(summary.asOf), recordedCutoff = time5(summary.recordedAsOf ?? summary.asOf);
+        const owner = key(summary.scope), cutoff = time6(summary.asOf), recordedCutoff = time6(summary.recordedAsOf ?? summary.asOf);
         const attempts = /* @__PURE__ */ new Map();
         for (const item of summary.attempts) {
           if (!id(item.eventId) || !id(item.presentationId) || !id(item.decisionId) || !Array.isArray(item.conceptIds) || item.conceptIds.some((value) => !id(value)) || attempts.has(item.eventId)) throw new TypeError("Trail: invalid practice outcome evidence");
-          const at = time5(item.at), recordedAt = time5(item.recordedAt);
+          const at = time6(item.at), recordedAt = time6(item.recordedAt);
           if (recordedAt < at || at > cutoff || recordedAt > recordedCutoff) throw new TypeError("Trail: practice evidence outside summary");
           attempts.set(item.eventId, {
             eventId: item.eventId,
@@ -8329,7 +8329,7 @@ var require_trail2 = __commonJS({
         }
         return Object.freeze({ find(outcome, { targetLine, since, maxAgeMs } = {}) {
           if (!outcome || outcome.type !== "outcome.observed" || !id(outcome.id) || key(outcome.scope) !== owner || typeof targetLine !== "string" || !/^(need|due|trait):[a-zA-Z0-9_.:-]{1,120}$/.test(targetLine) || !Number.isFinite(maxAgeMs) || maxAgeMs < 0) throw new TypeError("Trail: invalid practice outcome query");
-          const start = time5(since), at = time5(outcome.at), recordedAt = time5(outcome.recordedAt);
+          const start = time6(since), at = time6(outcome.at), recordedAt = time6(outcome.recordedAt);
           if (at > cutoff || recordedAt > recordedCutoff || recordedAt < at || at < start || cutoff - at > maxAgeMs || outcome.measure !== "independent" || outcome.assisted !== false || outcome.targetLine !== targetLine) return null;
           const attempt = attempts.get(outcome.attemptId);
           const concept = targetLine.replace(/^(need|due):/, "").replace(/^(skill|node)\./, "");
@@ -8345,7 +8345,7 @@ var require_trail2 = __commonJS({
         for (const now of summary.attempts) {
           const concept = now.conceptIds[0];
           if (!now.independent || now.verdict !== "correct" || !concept || told.has(concept) || known.has(now.itemKey)) continue;
-          const before = earlier.filter((p) => p.verdict === "incorrect" && p.itemKey !== now.itemKey && p.conceptIds[0] === concept && Date.parse(p.at) < time5(now.at)).sort((a, b) => Date.parse(b.at) - Date.parse(a.at))[0];
+          const before = earlier.filter((p) => p.verdict === "incorrect" && p.itemKey !== now.itemKey && p.conceptIds[0] === concept && Date.parse(p.at) < time6(now.at)).sort((a, b) => Date.parse(b.at) - Date.parse(a.at))[0];
           if (!before) continue;
           told.add(concept);
           facts.push({
@@ -8391,7 +8391,7 @@ var require_engine2 = __commonJS({
       const LEVER_CLASSES = ["shape", "content"];
       const ARMS = ["adapted", "baseline"];
       const DAY4 = 864e5, RECENT = 30 * DAY4;
-      const copy3 = (value) => JSON.parse(JSON.stringify(value));
+      const copy4 = (value) => JSON.parse(JSON.stringify(value));
       const setOwn = (table, key, value) => Object.defineProperty(table, key, { value, enumerable: true, writable: true, configurable: true });
       const canonical = (value) => JSON.stringify(value, (_key, entry) => entry && typeof entry === "object" && !Array.isArray(entry) ? Object.fromEntries(Object.keys(entry).sort().map((key) => [key, entry[key]])) : entry);
       const freeze = (value) => {
@@ -8519,7 +8519,7 @@ var require_engine2 = __commonJS({
         return true;
       }
       function append(events, event) {
-        return admit(events, event) ? [...copy3(events), copy3(event)] : copy3(events);
+        return admit(events, event) ? [...copy4(events), copy4(event)] : copy4(events);
       }
       function validationNeeds(events) {
         if (!Array.isArray(events)) throw new TypeError("Atlas: invalid events");
@@ -8638,7 +8638,7 @@ var require_engine2 = __commonJS({
           const completion = completedRaw.get(event.completionId);
           if (ms(completion.at) <= ms(event.at)) {
             responses.delete(completion.decisionId);
-            responses.set(completion.decisionId, copy3({ ...event, experienceId: completion.experienceId, variant: completion.variant }));
+            responses.set(completion.decisionId, copy4({ ...event, experienceId: completion.experienceId, variant: completion.variant }));
             if (!excluded.has(completion.id)) byDecision.set(completion.decisionId, completion);
           }
         }
@@ -8653,7 +8653,7 @@ var require_engine2 = __commonJS({
         }
         const state = {
           version: VERSION2,
-          scope: copy3(scope),
+          scope: copy4(scope),
           asOf,
           recordedAsOf,
           context,
@@ -8662,7 +8662,7 @@ var require_engine2 = __commonJS({
           feedback: [...responses.values()].filter((e) => !excluded.has(e.id) && !excluded.has(e.completionId)),
           excluded: [...excluded],
           lines,
-          outcomes: [...latestOutcome.values()].filter((e) => !excluded.has(e.id)).map(copy3),
+          outcomes: [...latestOutcome.values()].filter((e) => !excluded.has(e.id)).map(copy4),
           rounds
         };
         return { state, cutoff, personal, decisions, completed };
@@ -8704,7 +8704,7 @@ var require_engine2 = __commonJS({
         if (c.goal) reasons2.push(`goal.${c.goal}`);
         if (c.support) reasons2.push(`support.${c.support}`);
         if (!adapted) reasons2.push("arm.baseline");
-        if (!eligible.length) return { version: VERSION2, status: "unavailable", scope: copy3(scope), experienceId, at, reasons: [...reasons2, "no.feasible.experience"], evidence, alternatives: [], selected: null };
+        if (!eligible.length) return { version: VERSION2, status: "unavailable", scope: copy4(scope), experienceId, at, reasons: [...reasons2, "no.feasible.experience"], evidence, alternatives: [], selected: null };
         const usable = adapted ? state.lines.filter((line) => line.source === "observed" && line.usable) : [];
         const mine = [...view.completed.values()].filter((done) => done.experienceId === experienceId && view.decisions.has(done.decisionId));
         const last = mine.at(-1) ? view.decisions.get(mine.at(-1).decisionId) : null;
@@ -8842,10 +8842,10 @@ var require_engine2 = __commonJS({
         return {
           version: VERSION2,
           status: "ready",
-          scope: copy3(scope),
+          scope: copy4(scope),
           experienceId,
           at,
-          selected: copy3(scored[0].item),
+          selected: copy4(scored[0].item),
           support: following && bundle[following.id].option || c.support || "choose",
           focus: c.goal || "explore",
           reasons: reasons2,
@@ -8862,7 +8862,7 @@ var require_engine2 = __commonJS({
       const choice = (plan, leverId, fallback = null) => plan && plan.status === "ready" && plan.bundle?.[leverId]?.option || fallback;
       function createSession({ scope, events = [], clock: clock2 = () => (/* @__PURE__ */ new Date()).toISOString(), id, explore = 0 } = {}) {
         scopeKey(scope);
-        scope = copy3(scope);
+        scope = copy4(scope);
         let log = [], frozen = null;
         const byId = /* @__PURE__ */ new Map(), attemptStats = /* @__PURE__ */ new Map(), completions = /* @__PURE__ */ new Map();
         const lookup = {
@@ -8887,7 +8887,7 @@ var require_engine2 = __commonJS({
             frozen = null;
             return;
           }
-          const entry = copy3(event);
+          const entry = copy4(event);
           const t3 = getTrail();
           if (typeof t3?.vouch === "function") t3.vouch(entry);
           else freeze(entry);
@@ -8904,12 +8904,12 @@ var require_engine2 = __commonJS({
         let sequence = 0;
         const nextId = id || (() => `a${Date.now().toString(36)}-${(++sequence).toString(36)}-${Math.random().toString(36).slice(2, 10)}`);
         const record2 = (body) => {
-          const at = clock2(), event = { ...body, schema: 1, scope: copy3(scope), id: nextId(), at, recordedAt: at };
+          const at = clock2(), event = { ...body, schema: 1, scope: copy4(scope), id: nextId(), at, recordedAt: at };
           if (admitWith(lookup, event)) store(event);
-          return copy3(event);
+          return copy4(event);
         };
         return {
-          events: () => copy3(log),
+          events: () => copy4(log),
           snapshot: () => frozen || (frozen = Object.freeze(log.slice())),
           set: (field, value, until = null) => record2({ type: "context.set", field, value, until }),
           observe: (signal) => record2({ type: "signal.observed", kind: signal?.kind, key: signal?.key, strength: signal?.strength, n: signal?.n, assisted: signal?.assisted ?? null, until: signal?.until ?? null, refs: signal?.refs ?? [] }),
@@ -8928,20 +8928,20 @@ var require_engine2 = __commonJS({
               alternatives: decision.alternatives,
               support: decision.support,
               focus: decision.focus,
-              candidateSnapshot: copy3(candidates),
+              candidateSnapshot: copy4(candidates),
               arm: decision.arm,
               round: decision.round,
               seed: decision.seed,
               explore: decision.explore,
-              bundle: copy3(decision.bundle),
-              leverSnapshot: copy3(levers)
+              bundle: copy4(decision.bundle),
+              leverSnapshot: copy4(levers)
             });
             return { ...decision, id: recorded.id };
           },
           complete: (decision) => {
             if (!decision || decision.status !== "ready" || scopeKey(decision.scope) !== scopeKey(scope)) throw new Error("Atlas: invalid decision");
             const existing = completions.get(decision.id);
-            return existing ? copy3(existing) : record2({ type: "experience.completed", decisionId: decision.id, experienceId: decision.experienceId, variant: decision.selected.id });
+            return existing ? copy4(existing) : record2({ type: "experience.completed", decisionId: decision.id, experienceId: decision.experienceId, variant: decision.selected.id });
           },
           feedback: (completionId, value, decisionId) => record2({ type: "feedback.given", completionId, value, ...decisionId !== void 0 ? { decisionId } : {} }),
           practice: (kind, fields) => {
@@ -9111,17 +9111,17 @@ var require_vellum = __commonJS({
     }
     function learningReason({ status, label }) {
       if (typeof label !== "string") throw new TypeError("Vellum: invalid learning reason");
-      const named = `\u300C${label}\u300D`, topic = `${named}${particle(label, "\uC740", "\uB294")}`, object5 = `${named}${particle(label, "\uC744", "\uB97C")}`;
+      const named = `\u300C${label}\u300D`, topic = `${named}${particle(label, "\uC740", "\uB294")}`, object6 = `${named}${particle(label, "\uC744", "\uB97C")}`;
       const reasons2 = {
         unseen: `${topic} \uC544\uC9C1 \uAE30\uB85D\uC774 \uC801\uC5B4\uC694. \uC9E7\uAC8C \uD655\uC778\uD574 \uBD10\uC694.`,
-        checking: `${object5} \uC870\uAE08 \uB354 \uD655\uC778\uD574 \uBD10\uC694.`,
-        practice: `\uCD5C\uADFC \uB193\uCE5C ${object5} \uC870\uAE08 \uB354 \uC5F0\uC2B5\uD574 \uBD10\uC694.`,
-        supported: `${object5} \uB3C4\uC6C0\uACFC \uD568\uAED8 \uD574\uB0C8\uC5B4\uC694. \uC774\uC5B4\uC11C \uC0B4\uD3B4\uBD10\uC694.`,
-        "recent-independent": `${object5} \uCD5C\uADFC \uD63C\uC790 \uD574\uB0C8\uC5B4\uC694. \uAC00\uBCCD\uAC8C \uC774\uC5B4\uAC00\uC694.`,
-        review: `${object5} \uB2E4\uC2DC \uC0B4\uD3B4\uBCFC \uB54C\uC608\uC694.`,
+        checking: `${object6} \uC870\uAE08 \uB354 \uD655\uC778\uD574 \uBD10\uC694.`,
+        practice: `\uCD5C\uADFC \uB193\uCE5C ${object6} \uC870\uAE08 \uB354 \uC5F0\uC2B5\uD574 \uBD10\uC694.`,
+        supported: `${object6} \uB3C4\uC6C0\uACFC \uD568\uAED8 \uD574\uB0C8\uC5B4\uC694. \uC774\uC5B4\uC11C \uC0B4\uD3B4\uBD10\uC694.`,
+        "recent-independent": `${object6} \uCD5C\uADFC \uD63C\uC790 \uD574\uB0C8\uC5B4\uC694. \uAC00\uBCCD\uAC8C \uC774\uC5B4\uAC00\uC694.`,
+        review: `${object6} \uB2E4\uC2DC \uC0B4\uD3B4\uBCFC \uB54C\uC608\uC694.`,
         // Policy 5 (learning.js reasonStatus): the cell is new, the ability is not; and a missed item's one comeback.
         "step-up": `${named} \uC55E \uB2E8\uACC4\uB97C \uCD5C\uADFC \uD63C\uC790 \uD574\uB0C8\uC5B4\uC694. \uD55C \uB2E8\uACC4 \uC62C\uB824 \uBD10\uC694.`,
-        "new-format": `${object5} \uB2E4\uB978 \uBC29\uC2DD\uC73C\uB85C \uD655\uC778\uD574 \uBD10\uC694.`,
+        "new-format": `${object6} \uB2E4\uB978 \uBC29\uC2DD\uC73C\uB85C \uD655\uC778\uD574 \uBD10\uC694.`,
         retry: `${named}\uC5D0\uC11C \uB193\uCE5C \uBB38\uC81C\uB97C \uD55C \uBC88 \uB354 \uD480\uC5B4 \uBD10\uC694.`
       };
       if (!Object.hasOwn(reasons2, status)) throw new TypeError("Vellum: invalid learning reason");
@@ -9157,9 +9157,9 @@ var require_vellum = __commonJS({
       return source === "activity" ? "\uAC19\uC740 \uAE38\uC774\uC758 \uB450 \uAE30\uAC04\uC5D0 \uC571\uC744 \uC5F0 \uD69F\uC218\uC640 \uB0A0\uC9DC\uB97C \uBE44\uAD50\uD574\uC694. \uD65C\uB3D9 \uC644\uB8CC\uB098 \uAD00\uC2EC\uC758 \uAC15\uB3C4\uB97C \uB73B\uD558\uC9C0 \uC54A\uC544\uC694." : "\uAC19\uC740 \uAE38\uC774\uC758 \uB450 \uAE30\uAC04\uC5D0 \uB2F5\uD55C \uD69F\uC218\uB97C \uBE44\uAD50\uD574\uC694. \uD63C\uC790 \uC751\uB2F5\uC5D0\uB294 \uC624\uB2F5\uB3C4 \uD3EC\uD568\uD558\uBA70, \uC2E4\uB825 \uC131\uC7A5\uC774\uB098 \uD559\uC2B5 \uD6A8\uACFC\uB97C \uB73B\uD558\uC9C0 \uC54A\uC544\uC694.";
     }
     var memberDate = (value) => {
-      const time5 = typeof value === "string" ? Date.parse(value) : NaN;
-      if (!Number.isFinite(time5)) throw new TypeError("Vellum: invalid member evidence date");
-      const [year, month, day] = new Date(time5 + 9 * 36e5).toISOString().slice(0, 10).split("-").map(Number);
+      const time6 = typeof value === "string" ? Date.parse(value) : NaN;
+      if (!Number.isFinite(time6)) throw new TypeError("Vellum: invalid member evidence date");
+      const [year, month, day] = new Date(time6 + 9 * 36e5).toISOString().slice(0, 10).split("-").map(Number);
       return `${year}\uB144 ${month}\uC6D4 ${day}\uC77C`;
     };
     function memberUnderstandingLine({ kind, label, count = 0, activeDays = 0, state = "observed", selection = null, periodEnd = null } = {}) {
@@ -9868,8 +9868,8 @@ var require_learning_ledger = __commonJS({
       const base = previous || empty2();
       const ledger = { ...base, keys: { ...base.keys }, cells: { ...base.cells }, content: { ...base.content }, parents: Object.assign(/* @__PURE__ */ Object.create(null), base.parents) };
       if (!events.length) return ledger;
-      const time5 = (e) => Math.max(Date.parse(e.at), Date.parse(e.recordedAt));
-      const latest = log.reduce((max, e) => Math.max(max, time5(e)), -Infinity);
+      const time6 = (e) => Math.max(Date.parse(e.at), Date.parse(e.recordedAt));
+      const latest = log.reduce((max, e) => Math.max(max, time6(e)), -Infinity);
       const decisions = events.filter((e) => e.type === "decision.made").map((e) => e.id);
       const summary = Trail2.summarize(log, { scope, asOf: new Date(latest).toISOString(), prior: previous, decisions });
       const deliveries = /* @__PURE__ */ new Map(), proof = /* @__PURE__ */ new Map(), seen = /* @__PURE__ */ new Set();
@@ -9916,7 +9916,7 @@ var require_learning_ledger = __commonJS({
         table[key] = { ind: [...cell.ind].sort((x, y) => x[1] - y[1]).slice(-KEEP), helped: helped.sort((x, y) => helpedAt(x) - helpedAt(y)), unassessed: cell.unassessed };
       }
       ledger.counts = ledger.counts ? Temper.combine(ledger.counts, Temper.measure(summary)) : Temper.measure(summary);
-      ledger.cutoff = Math.max(ledger.cutoff ?? -Infinity, events.reduce((max, e) => Math.max(max, time5(e)), -Infinity));
+      ledger.cutoff = Math.max(ledger.cutoff ?? -Infinity, events.reduce((max, e) => Math.max(max, time6(e)), -Infinity));
       ledger.folded += events.length;
       if (local) ledger.local = true;
       return trimParents(ledger);
@@ -10167,7 +10167,7 @@ var require_learning = __commonJS({
         const times = [...previous].filter((index) => typeof index === "number").map((index) => Date.parse(presentations[index]?.at)), timed = times.every(Number.isFinite);
         const retry = !candidate.familyKeys && seen && count === 1 && states.some((state) => state.missed?.includes(family));
         const lastFour = [...previous].some((index) => typeof index === "number" && index >= presentations.length - 4);
-        const waiting = retry && (timed ? times.some((time5) => now - time5 < RETRY.gapMs) : lastFour), due = retry && !waiting, shownAt = timed ? times[0] : Math.max(-1, ...[...previous].filter((index) => typeof index === "number"));
+        const waiting = retry && (timed ? times.some((time6) => now - time6 < RETRY.gapMs) : lastFour), due = retry && !waiting, shownAt = timed ? times[0] : Math.max(-1, ...[...previous].filter((index) => typeof index === "number"));
         const immediate = !due && lastFour;
         const readyForHarder = candidate.difficulty === 1 || candidate.skillIds.every((id) => skills.get(id).levels[candidate.difficulty - 1].formats[responseFormat].status === "recent-independent");
         const lift = Math.max(0, ...(candidate.conceptIds || []).map((id) => CONTENT_LIFT[content.get(id)] || 0));
@@ -10974,7 +10974,7 @@ var require_memory_sync = __commonJS({
     var MAX_BYTES = 4096;
     var AHEAD_MS = 864e5;
     var KINDS2 = Object.freeze(["presentation", "flow", "declined"]);
-    var object5 = (value) => !!value && typeof value === "object" && !Array.isArray(value);
+    var object6 = (value) => !!value && typeof value === "object" && !Array.isArray(value);
     var instant = (value) => typeof value === "string" && Number.isFinite(Date.parse(value));
     var failure = (code, message) => Object.assign(new Error(message), { code });
     var errorCode = (error2) => error2?.code || error2?.error?.code || error2?.body?.error?.code || "NETWORK_ERROR";
@@ -10995,14 +10995,14 @@ var require_memory_sync = __commonJS({
       "ACCOUNT_UNAVAILABLE"
     ]);
     var keyOf2 = (entry) => `${entry.kind}\0${entry.key}`;
-    var canonical = (value) => JSON.stringify(value, (_key, part) => object5(part) ? Object.fromEntries(Object.keys(part).sort().map((key) => [key, part[key]])) : part);
+    var canonical = (value) => JSON.stringify(value, (_key, part) => object6(part) ? Object.fromEntries(Object.keys(part).sort().map((key) => [key, part[key]])) : part);
     var sameEntry = (a, b) => canonical(a) === canonical(b);
     var sameValue = (a, b) => canonical(a.value ?? null) === canonical(b.value ?? null);
     function entriesOf(state) {
       const out = [];
-      if (object5(state?.presentation)) out.push({ kind: "presentation", key: "chosen", value: state.presentation.value ?? null, at: state.presentation.at });
-      for (const [key, memory] of Object.entries(object5(state?.flow) ? state.flow : {})) out.push({ kind: "flow", key, value: memory, at: memory?.at });
-      for (const [key, at] of Object.entries(object5(state?.declined) ? state.declined : {})) out.push({ kind: "declined", key, value: null, at });
+      if (object6(state?.presentation)) out.push({ kind: "presentation", key: "chosen", value: state.presentation.value ?? null, at: state.presentation.at });
+      for (const [key, memory] of Object.entries(object6(state?.flow) ? state.flow : {})) out.push({ kind: "flow", key, value: memory, at: memory?.at });
+      for (const [key, at] of Object.entries(object6(state?.declined) ? state.declined : {})) out.push({ kind: "declined", key, value: null, at });
       return out;
     }
     function stateOf(entries) {
@@ -11016,11 +11016,11 @@ var require_memory_sync = __commonJS({
     }
     function sendable(entry) {
       if (!KINDS2.includes(entry.kind) || !ID.test(entry.key || "") || !instant(entry.at)) return false;
-      if (entry.kind === "presentation") return entry.key === "chosen" && (entry.value === null || object5(entry.value));
+      if (entry.kind === "presentation") return entry.key === "chosen" && (entry.value === null || object6(entry.value));
       if (entry.kind === "declined") return entry.value === null;
-      return object5(entry.value) && entry.value.content === entry.key && Date.parse(entry.value.at) === Date.parse(entry.at) && JSON.stringify(entry.value).length <= MAX_BYTES;
+      return object6(entry.value) && entry.value.content === entry.key && Date.parse(entry.value.at) === Date.parse(entry.at) && JSON.stringify(entry.value).length <= MAX_BYTES;
     }
-    var received = (entry) => object5(entry) && KINDS2.includes(entry.kind) && ID.test(entry.key || "") && instant(entry.at) && (entry.kind === "flow" ? object5(entry.value) : entry.kind === "declined" ? entry.value === null : entry.value === null || object5(entry.value));
+    var received = (entry) => object6(entry) && KINDS2.includes(entry.kind) && ID.test(entry.key || "") && instant(entry.at) && (entry.kind === "flow" ? object6(entry.value) : entry.kind === "declined" ? entry.value === null : entry.value === null || object6(entry.value));
     function createMemorySync({
       adapter,
       accountKey,
@@ -11271,7 +11271,7 @@ var require_flow = __commonJS({
       const DEADBAND = 0.75;
       const PACE_TARGET = 0.9;
       const ITEM = "item.difficulty";
-      const copy3 = (value) => JSON.parse(JSON.stringify(value));
+      const copy4 = (value) => JSON.parse(JSON.stringify(value));
       const id = (value) => typeof value === "string" && /^[a-zA-Z0-9_.:-]{1,120}$/.test(value);
       const scalar = (value) => ["number", "string", "boolean"].includes(typeof value) && (typeof value !== "number" || Number.isFinite(value));
       const within = (value, min, max) => typeof value === "number" && Number.isFinite(value) && value >= min && value <= max;
@@ -11279,7 +11279,7 @@ var require_flow = __commonJS({
       const logit = (p) => Math.log(p / (1 - p));
       const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
       const round = (value, digits) => Math.round(value * 10 ** digits) / 10 ** digits;
-      const time5 = (value) => {
+      const time6 = (value) => {
         const n2 = Date.parse(value);
         if (typeof value !== "string" || !Number.isFinite(n2)) throw new TypeError("Flow: invalid time");
         return n2;
@@ -11315,7 +11315,7 @@ var require_flow = __commonJS({
           seen.add(value.id);
           spec.knobs.push(value);
         }
-        const result = Object.freeze(copy3(spec));
+        const result = Object.freeze(copy4(spec));
         defined.add(result);
         return result;
       }
@@ -11336,7 +11336,7 @@ var require_flow = __commonJS({
           const index = memory.indices[knob.id];
           indices[knob.id] = Number.isInteger(index) && index >= 0 && index < knob.values.length ? index : knob.start;
         }
-        return { estimates: copy3(memory.estimates), at: memory.at, indices, latencies: [...memory.latencies] };
+        return { estimates: copy4(memory.estimates), at: memory.at, indices, latencies: [...memory.latencies] };
       }
       function priorFromSummary(input, summary, skillIds = [], { responseFormat } = {}) {
         const spec = defineContent(input);
@@ -11394,7 +11394,7 @@ var require_flow = __commonJS({
         if (condition !== null && !CONDITIONS.includes(condition)) fail2("invalid condition");
         if (!["adapted", "baseline"].includes(arm)) fail2("invalid arm");
         if (prior !== null && (typeof prior !== "object" || !within(prior.content, -20, 20))) fail2("invalid prior");
-        const startedAt = time5(now), remembered = validMemory(spec, memory);
+        const startedAt = time6(now), remembered = validMemory(spec, memory);
         let overall = spec.target + (mode === "easier" ? 0.1 : mode === "harder" ? -0.1 : 0) + (condition === "tired" ? 0.08 : 0);
         overall = clamp(overall, 0.55, 0.92);
         const aim = targets(spec, overall);
@@ -11411,7 +11411,7 @@ var require_flow = __commonJS({
           estimates.content.theta = prior.content;
           basis = "prior";
         }
-        const returning = !!remembered && startedAt - time5(remembered.at) > RETURN_AFTER;
+        const returning = !!remembered && startedAt - time6(remembered.at) > RETURN_AFTER;
         if (returning) for (const dimension of DIMENSIONS) estimates[dimension].reversals = Math.min(estimates[dimension].reversals, 1);
         const adaptive = arm === "adapted" && mode !== "fixed";
         const calm = condition === "tired";
@@ -11542,7 +11542,7 @@ var require_flow = __commonJS({
         return {
           spec,
           settings,
-          intro: () => ({ code: `start.${intro}`, opening: copy3(opening) }),
+          intro: () => ({ code: `start.${intro}`, opening: copy4(opening) }),
           // The item level the content should draw next, or the nearest level it actually has.
           level(available) {
             if (!spec.items) return null;
@@ -11625,9 +11625,9 @@ var require_flow = __commonJS({
               expected: round(before, 3),
               content: round(estimates.content.theta, 3),
               pace: round(estimates.pace.theta, 3),
-              change: change && copy3(change)
+              change: change && copy4(change)
             });
-            return { change: change && copy3(change), settings: settings(), evidence };
+            return { change: change && copy4(change), settings: settings(), evidence };
           },
           /* The person accepted an offer of less help (vellum-flow.supportStep). One support knob
            * moves one step toward less help; nothing else changes. Not in the same response as
@@ -11646,7 +11646,7 @@ var require_flow = __commonJS({
             const change = { step, phase: "accepted", knob: knob.id, kind: knob.kind, dimension: "content", from, to, direction: 1, because: "accepted-less-help", value: knob.values[to] };
             steady = 0;
             changes.push(change);
-            return copy3(change);
+            return copy4(change);
           },
           quietStreak: () => quiet,
           steadyStreak: () => steady,
@@ -11657,8 +11657,8 @@ var require_flow = __commonJS({
             return knobs.length > 0 && knobs.every((k) => indices[k.id] === 0);
           }),
           latencies: () => [...latencies],
-          trace: () => copy3(trace),
-          changes: () => copy3(changes),
+          trace: () => copy4(trace),
+          changes: () => copy4(changes),
           last: () => last && { ...last },
           // What the host stores for next time: per content, no identity, no answers, no text.
           // The estimates learn in every round; the place kept is only where adapted play reached,
@@ -11668,7 +11668,7 @@ var require_flow = __commonJS({
             content: spec.id,
             specVersion: spec.version,
             policy: VERSION2,
-            at: new Date(time5(at)).toISOString(),
+            at: new Date(time6(at)).toISOString(),
             estimates: Object.fromEntries(DIMENSIONS.map((d) => [d, { theta: round(estimates[d].theta, 4), n: round(estimates[d].n, 2), reversals: estimates[d].reversals }])),
             indices: Object.fromEntries(spec.knobs.map((k) => [k.id, adaptive && !locked(k) ? clamp(indices[k.id] - (todayOnly[k.id] || 0), 0, k.values.length - 1) : reached[k.id]])),
             latencies: [...latencies]
@@ -11692,7 +11692,7 @@ var require_vellum_flow = __commonJS({
       const DAY4 = 864e5;
       const STUCK = Object.freeze({ afterMs: 4e4, misses: 2 });
       const within = (value, min, max) => typeof value === "number" && Number.isFinite(value) && value >= min && value <= max;
-      const time5 = (value) => {
+      const time6 = (value) => {
         const n2 = Date.parse(value);
         if (typeof value !== "string" || !Number.isFinite(n2)) throw new TypeError("Vellum: invalid time");
         return n2;
@@ -11711,7 +11711,7 @@ var require_vellum_flow = __commonJS({
         if (declared) return { offer: false, reason: "declared" };
         if (at >= last) return { offer: false, reason: "least-help" };
         if (streak < need && steady < need + 1) return { offer: false, reason: "not-yet" };
-        if (declinedAt !== null && time5(now) - time5(declinedAt) < quietDays * DAY4) return { offer: false, reason: "declined-recently" };
+        if (declinedAt !== null && time6(now) - time6(declinedAt) < quietDays * DAY4) return { offer: false, reason: "declined-recently" };
         return { offer: true, from: at, to: at + 1, reason: streak >= need ? "quiet-streak" : "steady-with-help" };
       }
       const WORDS = Object.freeze({
@@ -11775,8 +11775,8 @@ var require_game_flow = __commonJS({
       return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
     };
     var SEEN = Object.freeze(["practice", "supported", "checking", "review"]);
-    var object5 = (value) => !!value && typeof value === "object" && !Array.isArray(value);
-    var presentationOf = (value) => object5(value) && Object.keys(value).length > 0 && Object.entries(value).every(([key, choice]) => Object.hasOwn(Flow.PRESENTATION, key) && (choice === null || Flow.PRESENTATION[key].includes(choice)));
+    var object6 = (value) => !!value && typeof value === "object" && !Array.isArray(value);
+    var presentationOf = (value) => object6(value) && Object.keys(value).length > 0 && Object.entries(value).every(([key, choice]) => Object.hasOwn(Flow.PRESENTATION, key) && (choice === null || Flow.PRESENTATION[key].includes(choice)));
     function createFlowPort({ storage, key, clock: clock2, epoch = () => null, canPersist = () => true }) {
       const FLOW = `${key}.flow`, TODAY = `${key}.today`, PRESENT = `${key}.presentation`;
       const listeners = /* @__PURE__ */ new Set();
@@ -11815,8 +11815,8 @@ var require_game_flow = __commonJS({
       };
       const memories = (current = epoch(), strict = false) => {
         const value = read(FLOW, strict);
-        if (strict && value != null && (value.v !== 1 || !object5(value.contents) || !object5(value.declined))) throw storageError();
-        return value && value.v === 1 && (value.epoch ?? null) === current && object5(value.contents) && object5(value.declined) ? value : { v: 1, epoch: current, contents: {}, declined: {} };
+        if (strict && value != null && (value.v !== 1 || !object6(value.contents) || !object6(value.declined))) throw storageError();
+        return value && value.v === 1 && (value.epoch ?? null) === current && object6(value.contents) && object6(value.declined) ? value : { v: 1, epoch: current, contents: {}, declined: {} };
       };
       const update = (since, change, targetKind, key2) => {
         const current = epoch();
@@ -11833,22 +11833,22 @@ var require_game_flow = __commonJS({
       };
       const instant = (value) => typeof value === "string" && Number.isFinite(Date.parse(value));
       let sequence = 0;
-      const copy3 = (value) => JSON.parse(JSON.stringify(value));
+      const copy4 = (value) => JSON.parse(JSON.stringify(value));
       const pendingKey = (kind, id) => `${kind}|${id}`;
-      const intent = (entry) => ({ id: `${Date.now().toString(36)}-${++sequence}-${Math.random().toString(36).slice(2)}`, epoch: epoch(), entry: copy3(entry), assignedAt: null });
-      const currentIntent = (value) => value && value.epoch === epoch() && typeof value.id === "string" && object5(value.entry);
+      const intent = (entry) => ({ id: `${Date.now().toString(36)}-${++sequence}-${Math.random().toString(36).slice(2)}`, epoch: epoch(), entry: copy4(entry), assignedAt: null });
+      const currentIntent = (value) => value && value.epoch === epoch() && typeof value.id === "string" && object6(value.entry);
       const intents = () => {
         const present = read(PRESENT, true), all = memories(epoch(), true);
-        if (all.pending != null && !object5(all.pending)) throw storageError();
+        if (all.pending != null && !object6(all.pending)) throw storageError();
         const rows2 = [present?.pending, ...Object.values(all.pending || {})].filter((value) => value !== void 0);
-        if (rows2.some((value) => !object5(value) || typeof value.id !== "string" || !value.id || value.id.length > 120 || !object5(value.entry) || !["presentation", "flow", "declined"].includes(value.entry.kind) || typeof value.entry.key !== "string" || !(value.assignedAt === null || instant(value.assignedAt)))) throw storageError();
-        return rows2.filter(currentIntent).map(copy3);
+        if (rows2.some((value) => !object6(value) || typeof value.id !== "string" || !value.id || value.id.length > 120 || !object6(value.entry) || !["presentation", "flow", "declined"].includes(value.entry.kind) || typeof value.entry.key !== "string" || !(value.assignedAt === null || instant(value.assignedAt)))) throw storageError();
+        return rows2.filter(currentIntent).map(copy4);
       };
       const mutateIntent = (id, change) => {
         const present = read(PRESENT, true);
         if (currentIntent(present?.pending) && present.pending.id === id) {
           const result = change(present.pending, (entry) => {
-            present.presentation = copy3(entry.value);
+            present.presentation = copy4(entry.value);
             present.at = entry.at;
             delete present.pending;
           });
@@ -11856,10 +11856,10 @@ var require_game_flow = __commonJS({
           return result;
         }
         const all = memories(epoch(), true);
-        for (const [slot, pending] of Object.entries(object5(all.pending) ? all.pending : {})) {
+        for (const [slot, pending] of Object.entries(object6(all.pending) ? all.pending : {})) {
           if (!currentIntent(pending) || pending.id !== id) continue;
           const result = change(pending, (entry) => {
-            if (entry.kind === "flow") all.contents[entry.key] = copy3(entry.value);
+            if (entry.kind === "flow") all.contents[entry.key] = copy4(entry.value);
             else all.declined[entry.key] = entry.at;
             delete all.pending[slot];
           });
@@ -11922,7 +11922,7 @@ var require_game_flow = __commonJS({
           if (!instant(assignedAt)) throw new TypeError("Atlas memory: invalid assigned time");
           return mutateIntent(id, (pending) => {
             if (!pending.assignedAt) pending.assignedAt = assignedAt;
-            const entry = { ...copy3(pending.entry), at: pending.assignedAt };
+            const entry = { ...copy4(pending.entry), at: pending.assignedAt };
             if (entry.kind === "flow") entry.value.at = entry.at;
             return { id: pending.id, entry };
           });
@@ -11946,22 +11946,22 @@ var require_game_flow = __commonJS({
         // Takes another device's values where they are newer than this device's, entry by entry.
         // Subscribers hear it as 'import', so a synchroniser does not send it back.
         merge(remote) {
-          if (!object5(remote)) throw new TypeError("Atlas: invalid memory");
+          if (!object6(remote)) throw new TypeError("Atlas: invalid memory");
           let changed = false;
           const pending = new Set(intents().map((item) => pendingKey(item.entry.kind, item.entry.key)));
           const present = remote.presentation;
-          if (object5(present) && instant(present.at) && (present.value === null || presentationOf(present.value)) && later(present.at, chosen(true)?.at) && !pending.has("presentation|chosen")) {
+          if (object6(present) && instant(present.at) && (present.value === null || presentationOf(present.value)) && later(present.at, chosen(true)?.at) && !pending.has("presentation|chosen")) {
             saveRequired(PRESENT, { v: 1, presentation: present.value && { ...present.value }, at: present.at });
             changed = true;
           }
           const all = memories(epoch(), true);
           let touched = false;
-          for (const [id, memory] of Object.entries(object5(remote.flow) ? remote.flow : {})) {
-            if (!object5(memory) || memory.content !== id || !instant(memory.at) || !later(memory.at, all.contents[id]?.at) || pending.has(pendingKey("flow", id))) continue;
+          for (const [id, memory] of Object.entries(object6(remote.flow) ? remote.flow : {})) {
+            if (!object6(memory) || memory.content !== id || !instant(memory.at) || !later(memory.at, all.contents[id]?.at) || pending.has(pendingKey("flow", id))) continue;
             all.contents[id] = JSON.parse(JSON.stringify(memory));
             touched = true;
           }
-          for (const [id, at] of Object.entries(object5(remote.declined) ? remote.declined : {})) {
+          for (const [id, at] of Object.entries(object6(remote.declined) ? remote.declined : {})) {
             if (!instant(at) || !later(at, all.declined[id]) || pending.has(pendingKey("declined", id))) continue;
             all.declined[id] = at;
             touched = true;
@@ -12050,7 +12050,7 @@ var require_game_flow = __commonJS({
           answer(pid, response, flow = {}) {
             const known = typeof coach.events === "function" ? coach.events() : null;
             const recorded = coach.answer(pid, response);
-            const eventId = object5(recorded) && recorded.accepted !== false && typeof recorded.eventId === "string" && recorded.eventId ? recorded.eventId : null;
+            const eventId = object6(recorded) && recorded.accepted !== false && typeof recorded.eventId === "string" && recorded.eventId ? recorded.eventId : null;
             const fresh = !!eventId && Array.isArray(known) && (owed.has(eventId) || !known.some((event) => event.id === eventId));
             if (!fresh) return { recorded, change: null, settings: run.settings(), evidence: false, line: null };
             const outcome = flow.outcome ?? (recorded.verdict === "correct" ? "success" : recorded.verdict === "incorrect" ? "fail" : "void");
@@ -13287,7 +13287,7 @@ var require_ask = __commonJS({
       const DAY4 = 864e5;
       const id = (value) => typeof value === "string" && /^[a-zA-Z0-9_.:-]{1,120}$/.test(value);
       const canonical = (value) => JSON.stringify(value, (_key, entry) => entry && typeof entry === "object" && !Array.isArray(entry) ? Object.fromEntries(Object.keys(entry).sort().map((key) => [key, entry[key]])) : entry);
-      const time5 = (value) => {
+      const time6 = (value) => {
         const n2 = Date.parse(value);
         if (typeof value !== "string" || !Number.isFinite(n2)) throw new TypeError("Ask: invalid time");
         return n2;
@@ -13337,7 +13337,7 @@ var require_ask = __commonJS({
         if (typeof decide !== "function" || !answers || typeof answers !== "object" || !Array.isArray(denied) || !asked || typeof asked !== "object") throw new TypeError("Ask: invalid input");
         if (evaluate !== void 0 && typeof evaluate !== "function") throw new TypeError("Ask: evaluate must be a function");
         if (!finite2(quietDays) || quietDays < 0 || quietDays > 36500) throw new TypeError("Ask: invalid question cooldown");
-        const currentTime = now === null ? null : time5(now);
+        const currentTime = now === null ? null : time6(now);
         const valued = typeof evaluate === "function";
         if (!valued && questions.some((q2) => owns(q2, "cost") || owns(q2, "responseProbability"))) throw new TypeError("Ask: question cost and response probability require evaluate");
         const current = decide({ ...answers });
@@ -13349,7 +13349,7 @@ var require_ask = __commonJS({
             result.push({ id: q2.id, kind: q2.kind ?? "setting", about, impact: 0, skippable: true, reason: "denied" });
             continue;
           }
-          if (Object.hasOwn(asked, q2.id) && currentTime !== null && currentTime - time5(asked[q2.id]) < quietDays * DAY4) {
+          if (Object.hasOwn(asked, q2.id) && currentTime !== null && currentTime - time6(asked[q2.id]) < quietDays * DAY4) {
             result.push({ id: q2.id, kind: q2.kind ?? "setting", about, impact: 0, skippable: true, reason: "asked-recently" });
             continue;
           }
@@ -14114,7 +14114,7 @@ var require_trail = __commonJS2({
       };
       const OPTIONAL = { "practice.presented": ["measure"], "practice.attempted": ["reason", "choice"] };
       const VERDICTS = ["correct", "incorrect", "unassessed", "skipped"];
-      const copy3 = (value) => JSON.parse(JSON.stringify(value));
+      const copy4 = (value) => JSON.parse(JSON.stringify(value));
       const canonical = (value) => JSON.stringify(value, (_key, entry) => entry && typeof entry === "object" && !Array.isArray(entry) ? Object.fromEntries(Object.keys(entry).sort().map((key2) => [key2, entry[key2]])) : entry);
       const id = (value) => typeof value === "string" && /^[a-zA-Z0-9_.:-]{1,120}$/.test(value);
       function choiceRecord(value) {
@@ -14122,7 +14122,7 @@ var require_trail = __commonJS2({
         if (!value || typeof value !== "object" || Array.isArray(value) || ![Object.prototype, null].includes(Object.getPrototypeOf(value)) || Object.keys(value).length !== 2 || !Object.hasOwn(value, "selectedId") || !Object.hasOwn(value, "correctId") || !optionId(value.selectedId) || !optionId(value.correctId)) throw new TypeError("Trail: invalid choice IDs");
         return { selectedId: value.selectedId, correctId: value.correctId };
       }
-      const time5 = (value) => {
+      const time6 = (value) => {
         const n2 = Date.parse(value);
         if (typeof value !== "string" || !Number.isFinite(n2)) throw new TypeError("Trail: invalid time");
         return n2;
@@ -14140,8 +14140,8 @@ var require_trail = __commonJS2({
         return value;
       };
       const scopeOf = (e) => vouched.get(e)?.scope ?? key(e.scope);
-      const atOf = (e) => vouched.get(e)?.at ?? time5(e.at);
-      const recordedOf = (e) => vouched.get(e)?.recordedAt ?? time5(e.recordedAt);
+      const atOf = (e) => vouched.get(e)?.at ?? time6(e.at);
+      const recordedOf = (e) => vouched.get(e)?.recordedAt ?? time6(e.recordedAt);
       const uniqueList = (values, valid, max) => Array.isArray(values) && values.length <= max && values.every(valid) && new Set(values).size === values.length;
       const tag = (v) => typeof v === "string" && v.trim() === v && v.length > 0 && v.length <= 120 && !/[\r\n]/.test(v);
       function validate2(event) {
@@ -14149,7 +14149,7 @@ var require_trail = __commonJS2({
         const fields = [...BASE, ...FIELDS2[event.type]];
         if (Object.keys(event).some((k) => !fields.includes(k) && !(OPTIONAL[event.type] || []).includes(k)) || fields.some((k) => !Object.hasOwn(event, k))) throw new TypeError("Trail: unexpected or missing practice field");
         key(event.scope);
-        if (time5(event.recordedAt) < time5(event.at)) throw new TypeError("Trail: recorded before occurrence");
+        if (time6(event.recordedAt) < time6(event.at)) throw new TypeError("Trail: recorded before occurrence");
         if (event.type === TYPES[0]) {
           if (![event.decisionId, event.taskId, event.taskVersion, event.itemKey].every(id) || !uniqueList(event.conceptIds, id, 32) || ![true, false, null].includes(event.firstExposure)) throw new TypeError("Trail: invalid presentation");
           if (event.measure != null) {
@@ -14182,14 +14182,14 @@ var require_trail = __commonJS2({
         if (TYPES.includes(event?.type)) validate2(event);
         else if (!event?.scope || ![event.scope.domain, event.scope.workspace, event.scope.subject].every((v) => typeof v === "string")) throw new TypeError("Trail: invalid log entry");
         freeze(event);
-        vouched.set(event, { scope: `${event.scope.domain}/${event.scope.workspace}/${event.scope.subject}`, at: time5(event.at), recordedAt: time5(event.recordedAt) });
+        vouched.set(event, { scope: `${event.scope.domain}/${event.scope.workspace}/${event.scope.subject}`, at: time6(event.at), recordedAt: time6(event.recordedAt) });
         return event;
       }
       function checkLink(events, event) {
         const attempts = { count: 0, latest: -Infinity };
         for (const earlier of events) if (earlier.type === TYPES[2] && earlier.presentationId === event.presentationId) {
           attempts.count += 1;
-          attempts.latest = Math.max(attempts.latest, time5(earlier.at));
+          attempts.latest = Math.max(attempts.latest, time6(earlier.at));
         }
         return linked(
           event,
@@ -14235,7 +14235,7 @@ var require_trail = __commonJS2({
       const BITS = Object.freeze({ attempt: 1, answer: 2, help: 4 });
       const foldedBefore = (prior, traceKey, kind) => !!prior && Object.prototype.hasOwnProperty.call(prior.keys, traceKey) && (prior.keys[traceKey] & BITS[kind]) !== 0;
       function summarize(events, { scope, asOf, recordedAsOf = asOf, decisions = null, prior = null } = {}) {
-        const scopeId = key(scope), cutoff = time5(asOf), recordedCutoff = time5(recordedAsOf);
+        const scopeId = key(scope), cutoff = time6(asOf), recordedCutoff = time6(recordedAsOf);
         if (!Array.isArray(events)) throw new TypeError("Trail: log must be an array");
         if (decisions !== null && (!Array.isArray(decisions) || !decisions.every(id))) throw new TypeError("Trail: invalid decision filter");
         const reported = (decisionId) => decisions === null || decisions.includes(decisionId);
@@ -14334,7 +14334,7 @@ var require_trail = __commonJS2({
         });
         return {
           version: VERSION2,
-          scope: copy3(scope),
+          scope: copy4(scope),
           asOf,
           recordedAsOf,
           decisions: decisions === null ? null : [...decisions],
@@ -14440,7 +14440,7 @@ var require_trail = __commonJS2({
       }
       const RECORD = ["itemKey", "conceptIds", "at", "verdict"];
       const record2 = (r) => !!r && typeof r === "object" && Object.keys(r).length === RECORD.length && RECORD.every((k) => Object.hasOwn(r, k)) && id(r.itemKey) && uniqueList(r.conceptIds, id, 32) && typeof r.at === "string" && Number.isFinite(Date.parse(r.at)) && (r.verdict === null || VERDICTS.includes(r.verdict));
-      const frozen = (r) => Object.freeze({ ...copy3(r), conceptIds: Object.freeze([...r.conceptIds]) });
+      const frozen = (r) => Object.freeze({ ...copy4(r), conceptIds: Object.freeze([...r.conceptIds]) });
       function openHistory(stored, pending = []) {
         const readable = !!stored && typeof stored === "object" && Array.isArray(stored.records) && typeof stored.partial === "boolean" && stored.records.every(record2) && new Set(stored.records.map((r) => r.itemKey)).size === stored.records.length;
         const pendingOk = Array.isArray(pending) && pending.every(record2);
@@ -14466,15 +14466,15 @@ var require_trail = __commonJS2({
         if (!history.readable) return null;
         const known = new Set(history.records.map((r) => r.itemKey));
         const added = summary.met.filter((r) => record2(r) && !known.has(r.itemKey));
-        return { records: [...history.records, ...added].map(copy3), partial: history.partial };
+        return { records: [...history.records, ...added].map(copy4), partial: history.partial };
       }
       function createPracticeOutcomeIndex(summary) {
         if (!summary || summary.version !== VERSION2 || !Array.isArray(summary.attempts)) throw new TypeError("Trail: use a practice summary");
-        const owner = key(summary.scope), cutoff = time5(summary.asOf), recordedCutoff = time5(summary.recordedAsOf ?? summary.asOf);
+        const owner = key(summary.scope), cutoff = time6(summary.asOf), recordedCutoff = time6(summary.recordedAsOf ?? summary.asOf);
         const attempts = /* @__PURE__ */ new Map();
         for (const item of summary.attempts) {
           if (!id(item.eventId) || !id(item.presentationId) || !id(item.decisionId) || !Array.isArray(item.conceptIds) || item.conceptIds.some((value) => !id(value)) || attempts.has(item.eventId)) throw new TypeError("Trail: invalid practice outcome evidence");
-          const at = time5(item.at), recordedAt = time5(item.recordedAt);
+          const at = time6(item.at), recordedAt = time6(item.recordedAt);
           if (recordedAt < at || at > cutoff || recordedAt > recordedCutoff) throw new TypeError("Trail: practice evidence outside summary");
           attempts.set(item.eventId, {
             eventId: item.eventId,
@@ -14488,7 +14488,7 @@ var require_trail = __commonJS2({
         }
         return Object.freeze({ find(outcome, { targetLine, since, maxAgeMs } = {}) {
           if (!outcome || outcome.type !== "outcome.observed" || !id(outcome.id) || key(outcome.scope) !== owner || typeof targetLine !== "string" || !/^(need|due|trait):[a-zA-Z0-9_.:-]{1,120}$/.test(targetLine) || !Number.isFinite(maxAgeMs) || maxAgeMs < 0) throw new TypeError("Trail: invalid practice outcome query");
-          const start = time5(since), at = time5(outcome.at), recordedAt = time5(outcome.recordedAt);
+          const start = time6(since), at = time6(outcome.at), recordedAt = time6(outcome.recordedAt);
           if (at > cutoff || recordedAt > recordedCutoff || recordedAt < at || at < start || cutoff - at > maxAgeMs || outcome.measure !== "independent" || outcome.assisted !== false || outcome.targetLine !== targetLine) return null;
           const attempt = attempts.get(outcome.attemptId);
           const concept = targetLine.replace(/^(need|due):/, "").replace(/^(skill|node)\./, "");
@@ -14504,7 +14504,7 @@ var require_trail = __commonJS2({
         for (const now of summary.attempts) {
           const concept = now.conceptIds[0];
           if (!now.independent || now.verdict !== "correct" || !concept || told.has(concept) || known.has(now.itemKey)) continue;
-          const before = earlier.filter((p) => p.verdict === "incorrect" && p.itemKey !== now.itemKey && p.conceptIds[0] === concept && Date.parse(p.at) < time5(now.at)).sort((a, b) => Date.parse(b.at) - Date.parse(a.at))[0];
+          const before = earlier.filter((p) => p.verdict === "incorrect" && p.itemKey !== now.itemKey && p.conceptIds[0] === concept && Date.parse(p.at) < time6(now.at)).sort((a, b) => Date.parse(b.at) - Date.parse(a.at))[0];
           if (!before) continue;
           told.add(concept);
           facts.push({
@@ -14548,7 +14548,7 @@ var require_engine = __commonJS2({
       const LEVER_CLASSES = ["shape", "content"];
       const ARMS = ["adapted", "baseline"];
       const DAY4 = 864e5, RECENT = 30 * DAY4;
-      const copy3 = (value) => JSON.parse(JSON.stringify(value));
+      const copy4 = (value) => JSON.parse(JSON.stringify(value));
       const setOwn = (table, key, value) => Object.defineProperty(table, key, { value, enumerable: true, writable: true, configurable: true });
       const canonical = (value) => JSON.stringify(value, (_key, entry) => entry && typeof entry === "object" && !Array.isArray(entry) ? Object.fromEntries(Object.keys(entry).sort().map((key) => [key, entry[key]])) : entry);
       const freeze = (value) => {
@@ -14676,7 +14676,7 @@ var require_engine = __commonJS2({
         return true;
       }
       function append(events, event) {
-        return admit(events, event) ? [...copy3(events), copy3(event)] : copy3(events);
+        return admit(events, event) ? [...copy4(events), copy4(event)] : copy4(events);
       }
       function validationNeeds(events) {
         if (!Array.isArray(events)) throw new TypeError("Atlas: invalid events");
@@ -14795,7 +14795,7 @@ var require_engine = __commonJS2({
           const completion = completedRaw.get(event.completionId);
           if (ms(completion.at) <= ms(event.at)) {
             responses.delete(completion.decisionId);
-            responses.set(completion.decisionId, copy3({ ...event, experienceId: completion.experienceId, variant: completion.variant }));
+            responses.set(completion.decisionId, copy4({ ...event, experienceId: completion.experienceId, variant: completion.variant }));
             if (!excluded.has(completion.id)) byDecision.set(completion.decisionId, completion);
           }
         }
@@ -14810,7 +14810,7 @@ var require_engine = __commonJS2({
         }
         const state = {
           version: VERSION2,
-          scope: copy3(scope),
+          scope: copy4(scope),
           asOf,
           recordedAsOf,
           context,
@@ -14819,7 +14819,7 @@ var require_engine = __commonJS2({
           feedback: [...responses.values()].filter((e) => !excluded.has(e.id) && !excluded.has(e.completionId)),
           excluded: [...excluded],
           lines,
-          outcomes: [...latestOutcome.values()].filter((e) => !excluded.has(e.id)).map(copy3),
+          outcomes: [...latestOutcome.values()].filter((e) => !excluded.has(e.id)).map(copy4),
           rounds
         };
         return { state, cutoff, personal, decisions, completed };
@@ -14861,7 +14861,7 @@ var require_engine = __commonJS2({
         if (c.goal) reasons2.push(`goal.${c.goal}`);
         if (c.support) reasons2.push(`support.${c.support}`);
         if (!adapted) reasons2.push("arm.baseline");
-        if (!eligible.length) return { version: VERSION2, status: "unavailable", scope: copy3(scope), experienceId, at, reasons: [...reasons2, "no.feasible.experience"], evidence, alternatives: [], selected: null };
+        if (!eligible.length) return { version: VERSION2, status: "unavailable", scope: copy4(scope), experienceId, at, reasons: [...reasons2, "no.feasible.experience"], evidence, alternatives: [], selected: null };
         const usable = adapted ? state.lines.filter((line) => line.source === "observed" && line.usable) : [];
         const mine = [...view.completed.values()].filter((done) => done.experienceId === experienceId && view.decisions.has(done.decisionId));
         const last = mine.at(-1) ? view.decisions.get(mine.at(-1).decisionId) : null;
@@ -14999,10 +14999,10 @@ var require_engine = __commonJS2({
         return {
           version: VERSION2,
           status: "ready",
-          scope: copy3(scope),
+          scope: copy4(scope),
           experienceId,
           at,
-          selected: copy3(scored[0].item),
+          selected: copy4(scored[0].item),
           support: following && bundle[following.id].option || c.support || "choose",
           focus: c.goal || "explore",
           reasons: reasons2,
@@ -15019,7 +15019,7 @@ var require_engine = __commonJS2({
       const choice = (plan, leverId, fallback = null) => plan && plan.status === "ready" && plan.bundle?.[leverId]?.option || fallback;
       function createSession({ scope, events = [], clock: clock2 = () => (/* @__PURE__ */ new Date()).toISOString(), id, explore = 0 } = {}) {
         scopeKey(scope);
-        scope = copy3(scope);
+        scope = copy4(scope);
         let log = [], frozen = null;
         const byId = /* @__PURE__ */ new Map(), attemptStats = /* @__PURE__ */ new Map(), completions = /* @__PURE__ */ new Map();
         const lookup = {
@@ -15044,7 +15044,7 @@ var require_engine = __commonJS2({
             frozen = null;
             return;
           }
-          const entry = copy3(event);
+          const entry = copy4(event);
           const t3 = getTrail();
           if (typeof t3?.vouch === "function") t3.vouch(entry);
           else freeze(entry);
@@ -15061,12 +15061,12 @@ var require_engine = __commonJS2({
         let sequence = 0;
         const nextId = id || (() => `a${Date.now().toString(36)}-${(++sequence).toString(36)}-${Math.random().toString(36).slice(2, 10)}`);
         const record2 = (body) => {
-          const at = clock2(), event = { ...body, schema: 1, scope: copy3(scope), id: nextId(), at, recordedAt: at };
+          const at = clock2(), event = { ...body, schema: 1, scope: copy4(scope), id: nextId(), at, recordedAt: at };
           if (admitWith(lookup, event)) store(event);
-          return copy3(event);
+          return copy4(event);
         };
         return {
-          events: () => copy3(log),
+          events: () => copy4(log),
           snapshot: () => frozen || (frozen = Object.freeze(log.slice())),
           set: (field, value, until = null) => record2({ type: "context.set", field, value, until }),
           observe: (signal) => record2({ type: "signal.observed", kind: signal?.kind, key: signal?.key, strength: signal?.strength, n: signal?.n, assisted: signal?.assisted ?? null, until: signal?.until ?? null, refs: signal?.refs ?? [] }),
@@ -15085,20 +15085,20 @@ var require_engine = __commonJS2({
               alternatives: decision.alternatives,
               support: decision.support,
               focus: decision.focus,
-              candidateSnapshot: copy3(candidates),
+              candidateSnapshot: copy4(candidates),
               arm: decision.arm,
               round: decision.round,
               seed: decision.seed,
               explore: decision.explore,
-              bundle: copy3(decision.bundle),
-              leverSnapshot: copy3(levers)
+              bundle: copy4(decision.bundle),
+              leverSnapshot: copy4(levers)
             });
             return { ...decision, id: recorded.id };
           },
           complete: (decision) => {
             if (!decision || decision.status !== "ready" || scopeKey(decision.scope) !== scopeKey(scope)) throw new Error("Atlas: invalid decision");
             const existing = completions.get(decision.id);
-            return existing ? copy3(existing) : record2({ type: "experience.completed", decisionId: decision.id, experienceId: decision.experienceId, variant: decision.selected.id });
+            return existing ? copy4(existing) : record2({ type: "experience.completed", decisionId: decision.id, experienceId: decision.experienceId, variant: decision.selected.id });
           },
           feedback: (completionId, value, decisionId) => record2({ type: "feedback.given", completionId, value, ...decisionId !== void 0 ? { decisionId } : {} }),
           practice: (kind, fields) => {
@@ -15148,9 +15148,9 @@ var require_domain = __commonJS2({
       const fail2 = (message) => {
         throw new TypeError(`Core domain: ${message}`);
       };
-      const copy3 = (value) => JSON.parse(JSON.stringify(value));
+      const copy4 = (value) => JSON.parse(JSON.stringify(value));
       const canonical = (value) => JSON.stringify(value, (_key, v) => plain2(v) ? Object.fromEntries(Object.keys(v).sort().map((k) => [k, v[k]])) : v);
-      const time5 = (value) => typeof value === "string" && Number.isFinite(Date.parse(value)) ? Date.parse(value) : fail2("invalid time");
+      const time6 = (value) => typeof value === "string" && Number.isFinite(Date.parse(value)) ? Date.parse(value) : fail2("invalid time");
       const finite2 = (n2) => typeof n2 === "number" && Number.isFinite(n2);
       const keys = (value, allowed) => plain2(value) && Object.keys(value).every((k) => allowed.includes(k));
       const scopeKey = (scope) => {
@@ -15193,7 +15193,7 @@ var require_domain = __commonJS2({
         return fields;
       }
       function project(contract, scope, observations, at) {
-        const fields = validateContract(contract), owner = scopeKey(scope), cutoff = time5(at);
+        const fields = validateContract(contract), owner = scopeKey(scope), cutoff = time6(at);
         if (!Array.isArray(observations) || observations.length > 1e4) fail2("invalid observations");
         const byId = /* @__PURE__ */ new Map(), rows2 = [], replaced = /* @__PURE__ */ new Set();
         for (const row of observations) {
@@ -15206,8 +15206,8 @@ var require_domain = __commonJS2({
           if (row.independentKey != null && !token(row.independentKey)) fail2("invalid independence key");
           if (row.quality != null && !["usable", "confounded", "unassessed"].includes(row.quality)) fail2("invalid evidence quality");
           if (row.source === "declared" && row.quality != null && row.quality !== "usable") fail2("a declaration is not a measured outcome");
-          const happened = time5(row.at), recorded = time5(row.recordedAt ?? row.at);
-          if (recorded < happened || row.until != null && time5(row.until) <= happened) fail2("invalid observation chronology");
+          const happened = time6(row.at), recorded = time6(row.recordedAt ?? row.at);
+          if (recorded < happened || row.until != null && time6(row.until) <= happened) fail2("invalid observation chronology");
           if (row.refs != null && (!Array.isArray(row.refs) || row.refs.length > 100 || row.refs.some((r) => !token(r)) || new Set(row.refs).size !== row.refs.length)) fail2("invalid evidence references");
           if (row.source === "inferred" && !row.refs?.length) fail2("an inferred proposal needs source references");
           if (row.supersedes != null && !token(row.supersedes)) fail2("invalid correction reference");
@@ -15221,11 +15221,11 @@ var require_domain = __commonJS2({
         for (const row of rows2) {
           for (const ref of row.source === "inferred" ? row.refs : []) {
             const source = byId.get(ref);
-            if (!source || source.id === row.id || source.source === "inferred" || time5(source.recordedAt ?? source.at) > time5(row.recordedAt ?? row.at) || time5(source.at) > time5(row.at)) fail2("invalid proposal source");
+            if (!source || source.id === row.id || source.source === "inferred" || time6(source.recordedAt ?? source.at) > time6(row.recordedAt ?? row.at) || time6(source.at) > time6(row.at)) fail2("invalid proposal source");
           }
           if (row.supersedes) {
             const prior = byId.get(row.supersedes);
-            if (!prior || prior.id === row.id || prior.field !== row.field || prior.source !== row.source || time5(prior.at) > time5(row.at) || time5(prior.recordedAt ?? prior.at) > time5(row.recordedAt ?? row.at)) fail2("invalid correction");
+            if (!prior || prior.id === row.id || prior.field !== row.field || prior.source !== row.source || time6(prior.at) > time6(row.at) || time6(prior.recordedAt ?? prior.at) > time6(row.recordedAt ?? row.at)) fail2("invalid correction");
             replaced.add(prior.id);
           }
         }
@@ -15240,11 +15240,11 @@ var require_domain = __commonJS2({
           }
           for (const id of path) checked.add(id);
         }
-        rows2.sort((a, b) => time5(a.at) - time5(b.at) || time5(a.recordedAt ?? a.at) - time5(b.recordedAt ?? b.at));
+        rows2.sort((a, b) => time6(a.at) - time6(b.at) || time6(a.recordedAt ?? a.at) - time6(b.recordedAt ?? b.at));
         const byField = /* @__PURE__ */ new Map(), orderedKeys = /* @__PURE__ */ new Map(), latestDeclarations = /* @__PURE__ */ new Map(), latestIndependent = /* @__PURE__ */ new Map();
         for (const row of rows2) if (!replaced.has(row.id)) {
           if (row.source !== "inferred") {
-            const key = canonical([row.field, row.source, row.source === "observed" ? row.independentKey : "", time5(row.at), time5(row.recordedAt ?? row.at)]);
+            const key = canonical([row.field, row.source, row.source === "observed" ? row.independentKey : "", time6(row.at), time6(row.recordedAt ?? row.at)]);
             const previous = orderedKeys.get(key);
             if (previous && (previous.value !== row.value || (previous.quality ?? "usable") !== (row.quality ?? "usable") || previous.until !== row.until)) fail2("ambiguous observation order");
             orderedKeys.set(key, row);
@@ -15258,7 +15258,7 @@ var require_domain = __commonJS2({
           const row = byId.get(id);
           if (!row || replaced.has(id) || row.value === null || row.quality && row.quality !== "usable") return false;
           const field = fields.get(row.field);
-          if (cutoff >= (row.until ? time5(row.until) : time5(row.at) + (field.maxAgeDays ?? 30) * DAY4)) return false;
+          if (cutoff >= (row.until ? time6(row.until) : time6(row.at) + (field.maxAgeDays ?? 30) * DAY4)) return false;
           const declared = latestDeclarations.get(row.field);
           if (declared && (declared.value === null || row.source === "declared" && declared.id !== row.id)) return false;
           if (row.source === "observed" && latestIndependent.get(canonical([row.field, row.independentKey]))?.id !== row.id) return false;
@@ -15267,7 +15267,7 @@ var require_domain = __commonJS2({
         const result = [];
         for (const field of fields.values()) {
           const all = byField.get(field.id) || [];
-          const fresh = (row) => cutoff < (row.until ? time5(row.until) : time5(row.at) + (field.maxAgeDays ?? 30) * DAY4);
+          const fresh = (row) => cutoff < (row.until ? time6(row.until) : time6(row.at) + (field.maxAgeDays ?? 30) * DAY4);
           const base = { id: field.id, status: "unknown", value: null, usable: false, evidence: [], independent: 0, agreement: null, alternatives: [], proposals: [], excluded: [] };
           const declaration = all.filter((r) => r.source === "declared").at(-1);
           if (declaration) {
@@ -15325,7 +15325,7 @@ var require_domain = __commonJS2({
         return {
           version: VERSION2,
           contract: { id: contract.id, version: contract.version, purpose: contract.purpose },
-          scope: copy3(scope),
+          scope: copy4(scope),
           at,
           fields: result,
           needsCheck: result.filter((f) => ["conflicted", "insufficient", "unconfirmed", "unusable"].includes(f.status)).map((f) => f.id),
@@ -15333,7 +15333,7 @@ var require_domain = __commonJS2({
         };
       }
       function understand(input = {}) {
-        return copy3(project(input.contract, input.scope, input.observations ?? [], input.at));
+        return copy4(project(input.contract, input.scope, input.observations ?? [], input.at));
       }
       function decide({ contract, scope, observations = [], at, candidates } = {}) {
         const understanding = project(contract, scope, observations, at), specs = new Map(contract.fields.map((f) => [f.id, f]));
@@ -15390,7 +15390,7 @@ var require_domain = __commonJS2({
           else ranked.push({ id: candidate.id, score, reasons: reasons2, ...own2(contract, "objectives") ? { policyReasons } : {} });
         }
         ranked.sort((a, b) => b.score - a.score || a.id.localeCompare(b.id));
-        return copy3({
+        return copy4({
           version: VERSION2,
           contract: understanding.contract,
           scope,
@@ -15452,7 +15452,7 @@ var require_personalization = __commonJS2({
       const examFits = (values) => (values.reasons || []).includes("exam") || !EXAM_FIELDS.some((field) => Object.hasOwn(values, field));
       const FIELDS2 = Object.freeze([...Object.keys(OPTIONS), "minutes", "reasons", "primaryReason", "targetGrade", "examDate", "weeklyMinutes"]);
       const examDay = (value) => typeof value === "string" && /^\d{4}-(0[1-9]|1[0-2])(-(0[1-9]|[12]\d|3[01]))?$/.test(value) && (value.length === 7 || (/* @__PURE__ */ new Date(`${value}T00:00:00Z`)).toISOString().startsWith(value));
-      const copy3 = (value) => JSON.parse(JSON.stringify(value));
+      const copy4 = (value) => JSON.parse(JSON.stringify(value));
       const fail2 = (message) => {
         throw new TypeError(`Personalization: ${message}`);
       };
@@ -15515,7 +15515,7 @@ var require_personalization = __commonJS2({
         instant(at);
         return {
           version: VERSION2,
-          scope: copy3(scope),
+          scope: copy4(scope),
           revision: 0,
           generation: 0,
           status: "new",
@@ -15536,7 +15536,7 @@ var require_personalization = __commonJS2({
         checkValues(patch.values, true);
         if (patch.consent === false) return clearProfile(profile, { mode: "disable", at });
         if (!(patch.consent === true || profile.consent)) fail2("explicit consent required before remembering settings");
-        const next = copy3(profile);
+        const next = copy4(profile);
         next.revision += 1;
         next.updatedAt = at;
         if (!next.consent || Object.entries(patch.values).some(([field, value]) => value === null && Object.hasOwn(next.values, field))) next.generation += 1;
@@ -15571,7 +15571,7 @@ var require_personalization = __commonJS2({
           }
           if (next.generation === profile.generation) next.generation += 1;
         }
-        return copy3(checkProfile(next));
+        return copy4(checkProfile(next));
       }
       function clearProfile(profile, { mode = "delete", at } = {}) {
         checkProfile(profile);
@@ -15579,7 +15579,7 @@ var require_personalization = __commonJS2({
         const statuses = { skip: "skipped", disable: "disabled", delete: "deleted" };
         if (!Object.hasOwn(statuses, mode)) fail2("invalid clear mode");
         return checkProfile({
-          ...copy3(profile),
+          ...copy4(profile),
           revision: profile.revision + 1,
           generation: profile.generation + 1,
           status: statuses[mode],
@@ -15609,7 +15609,7 @@ var require_personalization = __commonJS2({
           if (instant(event.at) > instant(at) || instant(event.recordedAt) > instant(at)) fail2("future event history");
           if (!["context.set", "decision.made", "experience.completed", "feedback.given", "record.excluded"].includes(event.type)) fail2("use the owning practice adapter for observations");
         }
-        return profile.consent ? copy3(events.filter((event) => event.scope.workspace === expected.workspace)) : [];
+        return profile.consent ? copy4(events.filter((event) => event.scope.workspace === expected.workspace)) : [];
       }
       function session(profile, events, at) {
         let sequence = events.length;
@@ -15642,7 +15642,7 @@ var require_personalization = __commonJS2({
         const prior = history(profile, scope, events, at);
         checkCandidates(candidates);
         if (!token(experienceId, 120)) fail2("invalid experience id");
-        const values = profile.consent ? copy3(profile.values) : {}, presentation = presentationFor2(values), current = session(profile, prior, at);
+        const values = profile.consent ? copy4(profile.values) : {}, presentation = presentationFor2(values), current = session(profile, prior, at);
         const settings = {
           goal: declaredGoal(values),
           time: values.minutes == null ? null : values.minutes <= 5 ? "short" : "standard",
@@ -15668,9 +15668,9 @@ var require_personalization = __commonJS2({
         let ask = null;
         if (mixedGoals.length > 1 && eligible.length) {
           const outcomes = new Set(mixedGoals.map((goal) => {
-            const trial = session(profile, copy3(prior), at);
+            const trial = session(profile, copy4(prior), at);
             apply(trial, { ...settings, goal });
-            return trial.plan(experienceId, copy3(eligible)).selected?.id ?? null;
+            return trial.plan(experienceId, copy4(eligible)).selected?.id ?? null;
           }));
           if (outcomes.size > 1) ask = {
             id: "reasons.primary",
@@ -15679,7 +15679,7 @@ var require_personalization = __commonJS2({
             options: values.reasons.filter((reason) => REASON_GOAL[reason]).map((reason) => ({ id: reason }))
           };
         }
-        const plan = eligible.length ? current.plan(experienceId, copy3(eligible)) : {
+        const plan = eligible.length ? current.plan(experienceId, copy4(eligible)) : {
           version: Core.VERSION,
           status: "unavailable",
           scope: coreScope(profile),
@@ -15697,21 +15697,21 @@ var require_personalization = __commonJS2({
         const basis = plan.outcomeBasis === "self_report" ? "self-reported-feedback" : Object.keys(values).length ? "self-declared" : "cold-start";
         return {
           version: VERSION2,
-          profile: copy3(profile),
+          profile: copy4(profile),
           values,
           presentation,
-          plan: copy3(plan),
+          plan: copy4(plan),
           events: returned,
           reasons: reasons2,
           ask,
-          provenance: copy3(profile.provenance),
+          provenance: copy4(profile.provenance),
           explanation: {
             basis,
             confidence: basis === "cold-start" ? "unknown" : "declared",
             learningEffectClaim: false,
             abilityClaim: false,
             reasons: reasons2,
-            evidence: copy3(plan.evidence),
+            evidence: copy4(plan.evidence),
             revision: profile.revision
           },
           persistence: profile.consent ? "consented-product-context" : "none"
@@ -15870,10 +15870,10 @@ var require_personalization = __commonJS2({
         }, events: unique };
       }
       function projectPreferences(input = {}) {
-        return copy3(preferenceReplay(input).projection);
+        return copy4(preferenceReplay(input).projection);
       }
       function preferenceLayers(input = {}) {
-        return copy3(preferenceReplay(input).layers);
+        return copy4(preferenceReplay(input).layers);
       }
       function preferencesToDomain(input = {}) {
         if (!exact2(input, ["contract", "scope", "events", "encounterId", "at", "domainScope"])) fail2("unsupported preference bridge input");
@@ -15900,8 +15900,8 @@ var require_personalization = __commonJS2({
           const refs = [...new Set([origin.eventId, origin.proposalId, origin.feedbackId].filter(Boolean))];
           observations.push({
             id: origin.eventId,
-            scope: copy3(domainScope),
-            contract: copy3(reference),
+            scope: copy4(domainScope),
+            contract: copy4(reference),
             field,
             value,
             source: "declared",
@@ -15920,7 +15920,7 @@ var require_personalization = __commonJS2({
           });
         }
         const understanding = domain.understand({ contract, scope: domainScope, observations, at });
-        return copy3({ observations, layers, understanding, lineage });
+        return copy4({ observations, layers, understanding, lineage });
       }
       function recordPreference(input = {}) {
         if (!record2(input) || !Object.hasOwn(PREFERENCE_KEYS, input.kind)) fail2("invalid preference action");
@@ -15931,7 +15931,7 @@ var require_personalization = __commonJS2({
         const event = {
           version: PREFERENCE_VERSION,
           id,
-          scope: copy3(scope),
+          scope: copy4(scope),
           contract: { id: contract.id, version: contract.version, purpose: contract.purpose },
           encounterId,
           at,
@@ -15943,7 +15943,7 @@ var require_personalization = __commonJS2({
           event[key] = input[key];
         }
         for (const key of optionalKeys) if (Object.hasOwn(input, key)) event[key] = input[key];
-        return copy3(preferenceReplay({ contract, scope, events: [...prior, event], encounterId, at }).events);
+        return copy4(preferenceReplay({ contract, scope, events: [...prior, event], encounterId, at }).events);
       }
       const preferences = Object.freeze({ project: projectPreferences, record: recordPreference, layers: preferenceLayers, toDomain: preferencesToDomain });
       return Object.freeze({
@@ -16120,6 +16120,40 @@ function readArrival(value) {
   };
 }
 
+// experiences/synk-world-app/season1-store.mjs
+var \uC5F4\uB9B0\uD654 = Object.freeze([]);
+var EP1_WRAP = "s1e01.wrap";
+var DREAMS2 = /* @__PURE__ */ new Set(["idol", "actor"]);
+var OVER_MAX = 40;
+var object3 = (value) => value !== null && typeof value === "object" && !Array.isArray(value);
+var time2 = (value) => Number.isSafeInteger(value) && value >= 0;
+var copy2 = (value) => JSON.parse(JSON.stringify(value));
+var blank = (value) => value == null || typeof value === "object" && !Object.keys(value).length;
+var readRun = (value) => object3(value) && typeof value.ep === "string" && /^s1e0[2-8]$/.test(value.ep) && Number.isSafeInteger(value.day) && value.day >= 1 && value.day <= 20 && DREAMS2.has(value.dream) && time2(value.at) ? { ...value, again: value.again === true } : null;
+var readFirst = (value) => object3(value) && DREAMS2.has(value.dream) && time2(value.at) ? { ...value } : null;
+var readOver = (value) => [...new Set((Array.isArray(value) ? value : []).filter(time2))].sort((a, b) => b - a).slice(0, OVER_MAX);
+function readSeason1(value) {
+  const raw = object3(value) ? copy2(value) : {};
+  return { ...raw, version: Number.isSafeInteger(raw.version) && raw.version > 1 ? raw.version : 1, ep1DoneAt: time2(raw.ep1DoneAt) ? raw.ep1DoneAt : null, ...readProgress(raw), run: readRun(raw.run), runsOver: readOver(raw.runsOver), runsDropped: readOver(raw.runsDropped), firstAudition: readFirst(raw.firstAudition) };
+}
+function ep1WrapAt(arrival) {
+  const times = (Array.isArray(arrival?.scenes) ? arrival.scenes : []).filter((scene2) => scene2?.id === EP1_WRAP && time2(scene2.at)).map((scene2) => scene2.at);
+  return times.length ? Math.min(...times) : null;
+}
+function mergeArrival(arrival, season1) {
+  if (!object3(arrival)) return null;
+  const season = readSeason1(season1), out = { ...arrival }, scenes = Array.isArray(arrival.scenes) ? arrival.scenes : [];
+  for (const field of PROGRESS_FIELDS) if (!blank(season[field]) || Array.isArray(object3(season1) ? season1[field] : null)) out[field] = season[field];
+  if (season.team || season.addr) {
+    out.team = season.team;
+    out.addr = season.addr;
+  }
+  if (season.ep1DoneAt !== null && !scenes.some((scene2) => scene2?.id === EP1_WRAP)) out.scenes = [...scenes, { id: EP1_WRAP, at: season.ep1DoneAt }];
+  return out;
+}
+var SEOUL_FIELDS = /* @__PURE__ */ new Set(["call", "dream"]);
+var MODULE_FIELDS = /* @__PURE__ */ new Set([...PROGRESS_FIELDS, ...SEOUL_FIELDS]);
+
 // experiences/synk-world-app/keep4/keep4-core.mjs
 var SCHOOL_KEEP4_KEY = "synk.world.keep4.v1:";
 var SCHOOL_KEEP4_GUEST = SCHOOL_KEEP4_KEY + "guest";
@@ -16127,8 +16161,8 @@ var KEEP4_ROOM_MAX_BYTES = 8192;
 var KEEP4_CHECK_ROUNDS = Object.freeze([1, 2, 3, 4, 5, 6]);
 var KEEP4_CHECK_ROUNDS_KEEP = 24;
 var FIELDS = ["version", "announced", "announcedUpdatedAt", "cycleId", "needDates", "plannedRound", "monthlyChecks", "checkRounds", "legacyAnnounced"];
-var object3 = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
-var time2 = (v) => Number.isSafeInteger(v) && v >= 0;
+var object4 = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
+var time3 = (v) => Number.isSafeInteger(v) && v >= 0;
 var DATE = /^(\d{4})-(\d{2})-(\d{2})$/;
 var isDate = (v) => {
   const m = typeof v === "string" && DATE.exec(v);
@@ -16141,24 +16175,24 @@ var itemId = (v) => typeof v === "string" && v.length > 0 && v.length <= 80;
 var bytes = (v) => new TextEncoder().encode(JSON.stringify(v)).length;
 var SLOT_RE = /^(cy-[A-Za-z0-9_-]{1,64}):(\d{4}-\d{2}-\d{2})$/;
 function cleanPlanned(v) {
-  if (!object3(v) || !isCycleId(v.cycleId) || !Number.isInteger(v.round) || v.round < 1 || v.round > 999 || !isDate(v.exam) || !isDate(v.announce) || !time2(v.at)) return null;
+  if (!object4(v) || !isCycleId(v.cycleId) || !Number.isInteger(v.round) || v.round < 1 || v.round > 999 || !isDate(v.exam) || !isDate(v.announce) || !time3(v.at)) return null;
   return { cycleId: v.cycleId, round: v.round, exam: v.exam, announce: v.announce, at: v.at };
 }
 function cleanCheck(v) {
-  if (!object3(v) || !isCycleId(v.cycleId) || !isDate(v.slot) || !time2(v.at)) return null;
+  if (!object4(v) || !isCycleId(v.cycleId) || !isDate(v.slot) || !time3(v.at)) return null;
   const out = { ...v };
   out.itemIds = Array.isArray(v.itemIds) ? v.itemIds.filter(itemId).slice(0, 186) : [];
   out.wrongItemIds = Array.isArray(v.wrongItemIds) ? v.wrongItemIds.filter(itemId).slice(0, 186) : [];
   return out;
 }
 function cleanRounds(v) {
-  if (!object3(v)) return {};
-  const rows2 = Object.entries(v).filter(([k, r]) => SLOT_RE.test(k) && isDate(k.slice(k.indexOf(":") + 1)) && object3(r) && KEEP4_CHECK_ROUNDS.includes(r.round) && time2(r.at)).map(([k, r]) => [k, { round: r.round, at: r.at, done: r.done === true, ...r.reused === true ? { reused: true } : {} }]);
+  if (!object4(v)) return {};
+  const rows2 = Object.entries(v).filter(([k, r]) => SLOT_RE.test(k) && isDate(k.slice(k.indexOf(":") + 1)) && object4(r) && KEEP4_CHECK_ROUNDS.includes(r.round) && time3(r.at)).map(([k, r]) => [k, { round: r.round, at: r.at, done: r.done === true, ...r.reused === true ? { reused: true } : {} }]);
   rows2.sort((a, b) => b[1].at - a[1].at || (a[0] < b[0] ? -1 : 1));
   return Object.fromEntries(rows2.slice(0, KEEP4_CHECK_ROUNDS_KEEP));
 }
 function normalizeKeep4Room(raw) {
-  if (!object3(raw)) return null;
+  if (!object4(raw)) return null;
   const rest = Object.fromEntries(Object.entries(raw).filter(([k]) => !FIELDS.includes(k) && !["__proto__", "constructor", "prototype"].includes(k)));
   const room = {
     ...rest,
@@ -16170,7 +16204,7 @@ function normalizeKeep4Room(raw) {
     monthlyChecks: (Array.isArray(raw.monthlyChecks) ? raw.monthlyChecks.map(cleanCheck).filter(Boolean) : []).slice(-24),
     checkRounds: cleanRounds(raw.checkRounds)
   };
-  if (time2(raw.announcedUpdatedAt)) room.announcedUpdatedAt = raw.announcedUpdatedAt;
+  if (time3(raw.announcedUpdatedAt)) room.announcedUpdatedAt = raw.announcedUpdatedAt;
   if (raw.legacyAnnounced !== void 0) room.legacyAnnounced = isDate(raw.legacyAnnounced) ? raw.legacyAnnounced : "";
   return room;
 }
@@ -16203,8 +16237,8 @@ var HELP_FRESH = 30 * MINUTE;
 var clone2 = (value) => JSON.parse(JSON.stringify(value));
 var fail = (code, message) => Object.assign(new Error(message || code), { code });
 var safeId = (value) => typeof value === "string" && /^[a-z0-9][a-z0-9_-]{0,119}$/i.test(value);
-var object4 = (value) => value !== null && typeof value === "object" && !Array.isArray(value) && [Object.prototype, null].includes(Object.getPrototypeOf(value));
-var time3 = (value) => Number.isSafeInteger(value) && value >= 0;
+var object5 = (value) => value !== null && typeof value === "object" && !Array.isArray(value) && [Object.prototype, null].includes(Object.getPrototypeOf(value));
+var time4 = (value) => Number.isSafeInteger(value) && value >= 0;
 var empty = (owner) => ({ version: LIFE_PROGRESS_VERSION, owner, revision: 0, activeLessonId: null, activeReview: null, lessons: {}, reviews: {} });
 var TUTORS = /* @__PURE__ */ new Set(["marin", "kkamong", "mongle"]);
 var OUTCOMES = /* @__PURE__ */ new Set(["independent", "assisted", "retry"]);
@@ -16213,7 +16247,7 @@ var HANGUL_ANSWERS = /* @__PURE__ */ new Set(["new", "reads"]);
 var HANGUL_VIA = /* @__PURE__ */ new Set(["question", "graduation", "skip", "unskip"]);
 var dailyId = (value) => safeId(value) && !["constructor", "prototype"].includes(value);
 var DAILY_MAX_TIME = 253402268399999;
-var dailyTime = (value) => time3(value) && value <= DAILY_MAX_TIME;
+var dailyTime = (value) => time4(value) && value <= DAILY_MAX_TIME;
 function lifeDayKey(at) {
   if (!dailyTime(at)) throw TypeError("Invalid learning time");
   return new Date(at + 9 * 36e5).toISOString().slice(0, 10);
@@ -16241,13 +16275,13 @@ function validateDaily(daily) {
   const invalid = () => {
     throw fail("LIFE_PROGRESS_UNREADABLE");
   };
-  if (!object4(daily) || daily.version !== 1 || !object4(daily.days) || Object.keys(daily).some((key) => !["version", "days"].includes(key)) || Object.keys(daily.days).length > 30) invalid();
+  if (!object5(daily) || daily.version !== 1 || !object5(daily.days) || Object.keys(daily).some((key) => !["version", "days"].includes(key)) || Object.keys(daily.days).length > 30) invalid();
   for (const [key, day] of Object.entries(daily.days)) {
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(key) || !object4(day) || Object.keys(day).some((key2) => !["items", "closedAt"].includes(key2)) || !object4(day.items) || !Object.keys(day.items).length || Object.keys(day.items).length > 100) invalid();
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(key) || !object5(day) || Object.keys(day).some((key2) => !["items", "closedAt"].includes(key2)) || !object5(day.items) || !Object.keys(day.items).length || Object.keys(day.items).length > 100) invalid();
     const sameDay = (at) => dailyTime(at) && lifeDayKey(at) === key;
     if (day.closedAt !== void 0 && !sameDay(day.closedAt)) invalid();
     for (const [id, item] of Object.entries(day.items)) {
-      if (!dailyId(id) || !object4(item) || Object.keys(item).some((key2) => !["lessonId", "observedAt", "outcome", "guidedAt", "tutorId"].includes(key2)) || !dailyId(item.lessonId)) invalid();
+      if (!dailyId(id) || !object5(item) || Object.keys(item).some((key2) => !["lessonId", "observedAt", "outcome", "guidedAt", "tutorId"].includes(key2)) || !dailyId(item.lessonId)) invalid();
       if (item.observedAt === void 0 ? item.outcome !== void 0 : item.outcome === void 0 || !sameDay(item.observedAt) || !OUTCOMES.has(item.outcome)) invalid();
       if (item.guidedAt === void 0 ? item.tutorId !== void 0 : !sameDay(item.guidedAt) || !TUTORS.has(item.tutorId)) invalid();
       if (item.observedAt === void 0 && item.guidedAt === void 0) invalid();
@@ -16285,27 +16319,27 @@ function validate(raw, owner) {
   } catch {
     throw fail("LIFE_PROGRESS_UNREADABLE");
   }
-  if (!object4(value) || value.version !== 1 || value.owner !== owner || !time3(value.revision) || !object4(value.lessons) || !object4(value.reviews) || Object.keys(value.lessons).length > 100 || Object.keys(value.reviews).length > 400) throw fail("LIFE_PROGRESS_UNREADABLE");
+  if (!object5(value) || value.version !== 1 || value.owner !== owner || !time4(value.revision) || !object5(value.lessons) || !object5(value.reviews) || Object.keys(value.lessons).length > 100 || Object.keys(value.reviews).length > 400) throw fail("LIFE_PROGRESS_UNREADABLE");
   if (value.activeLessonId !== null && !safeId(value.activeLessonId)) throw fail("LIFE_PROGRESS_UNREADABLE");
   for (const [id, lesson2] of Object.entries(value.lessons)) {
-    if (!safeId(id) || !object4(lesson2) || !safeId(lesson2.attemptId) || !time3(lesson2.startedAt) || lesson2.completedAt !== null && !time3(lesson2.completedAt) || !object4(lesson2.answers) || Object.keys(lesson2.answers).length > 100 || !Array.isArray(lesson2.questionIds) || lesson2.questionIds.length > 100 || !lesson2.questionIds.every(safeId) || new Set(lesson2.questionIds).size !== lesson2.questionIds.length) throw fail("LIFE_PROGRESS_UNREADABLE");
+    if (!safeId(id) || !object5(lesson2) || !safeId(lesson2.attemptId) || !time4(lesson2.startedAt) || lesson2.completedAt !== null && !time4(lesson2.completedAt) || !object5(lesson2.answers) || Object.keys(lesson2.answers).length > 100 || !Array.isArray(lesson2.questionIds) || lesson2.questionIds.length > 100 || !lesson2.questionIds.every(safeId) || new Set(lesson2.questionIds).size !== lesson2.questionIds.length) throw fail("LIFE_PROGRESS_UNREADABLE");
     if (lesson2.questionIds.some((id2) => !safeId(id2)) || Object.keys(lesson2.answers).some((id2) => !lesson2.questionIds.includes(id2))) throw fail("LIFE_PROGRESS_UNREADABLE");
-    for (const [qid, answer] of Object.entries(lesson2.answers)) if (!object4(answer) || typeof answer.correct !== "boolean" || typeof answer.helped !== "boolean" || !time3(answer.at) || answer.choiceId !== null && !safeId(answer.choiceId) || answer.helpSource !== void 0 && (answer.helpSource !== "setting" || answer.helped !== true) || answer.order !== void 0 && (id !== CAFE_COMPOSE_ID || qid !== "cafe-compose-order" || !isCafeOrder(answer.order, { complete: true })) || answer.input !== void 0 && (!isCafeLesson(id) || !isCafeListen(answer.input))) throw fail("LIFE_PROGRESS_UNREADABLE");
-    if (lesson2.stage !== void 0 && (!object4(lesson2.stage) || !["intro", "story", "questions"].includes(lesson2.stage.phase) || !time3(lesson2.stage.sceneIndex) || !time3(lesson2.stage.questionIndex) || lesson2.stage.sceneIndex > 100 || lesson2.stage.questionIndex > 100 || lesson2.stage.helped !== void 0 && typeof lesson2.stage.helped !== "boolean" || lesson2.stage.helpSource !== void 0 && (lesson2.stage.helpSource !== "setting" || lesson2.stage.helped !== true))) throw fail("LIFE_PROGRESS_UNREADABLE");
+    for (const [qid, answer] of Object.entries(lesson2.answers)) if (!object5(answer) || typeof answer.correct !== "boolean" || typeof answer.helped !== "boolean" || !time4(answer.at) || answer.choiceId !== null && !safeId(answer.choiceId) || answer.helpSource !== void 0 && (answer.helpSource !== "setting" || answer.helped !== true) || answer.order !== void 0 && (id !== CAFE_COMPOSE_ID || qid !== "cafe-compose-order" || !isCafeOrder(answer.order, { complete: true })) || answer.input !== void 0 && (!isCafeLesson(id) || !isCafeListen(answer.input))) throw fail("LIFE_PROGRESS_UNREADABLE");
+    if (lesson2.stage !== void 0 && (!object5(lesson2.stage) || !["intro", "story", "questions"].includes(lesson2.stage.phase) || !time4(lesson2.stage.sceneIndex) || !time4(lesson2.stage.questionIndex) || lesson2.stage.sceneIndex > 100 || lesson2.stage.questionIndex > 100 || lesson2.stage.helped !== void 0 && typeof lesson2.stage.helped !== "boolean" || lesson2.stage.helpSource !== void 0 && (lesson2.stage.helpSource !== "setting" || lesson2.stage.helped !== true))) throw fail("LIFE_PROGRESS_UNREADABLE");
     if (lesson2.stage?.cafe !== void 0 && (!isCafeLesson(id) || lesson2.stage.phase !== "questions" || !isCafeCheckpoint(lesson2.stage.cafe, id) || lesson2.stage.questionIndex !== lesson2.stage.cafe.step || lesson2.stage.sceneIndex !== lesson2.stage.cafe.step || lesson2.stage.cafe.phase === "complete" && lesson2.questionIds.some((qid) => !lesson2.answers[qid]))) throw fail("LIFE_PROGRESS_UNREADABLE");
   }
   for (const [id, review] of Object.entries(value.reviews)) {
-    if (!safeId(id) || !object4(review) || review.id !== id || !safeId(review.questionId) || !safeId(review.lessonId) || !safeId(review.packId) || !safeId(review.skillId) || !time3(review.dueAt) || !time3(review.lastAt) || !time3(review.streak) || review.streak > 1e3 || !time3(review.lapses) || !time3(review.intervalDays) || review.intervalDays > 30) throw fail("LIFE_PROGRESS_UNREADABLE");
+    if (!safeId(id) || !object5(review) || review.id !== id || !safeId(review.questionId) || !safeId(review.lessonId) || !safeId(review.packId) || !safeId(review.skillId) || !time4(review.dueAt) || !time4(review.lastAt) || !time4(review.streak) || review.streak > 1e3 || !time4(review.lapses) || !time4(review.intervalDays) || review.intervalDays > 30) throw fail("LIFE_PROGRESS_UNREADABLE");
   }
   if (value.activeReview !== null) {
     const run = value.activeReview;
-    if (!object4(run) || !safeId(run.id) || !time3(run.startedAt) || !Array.isArray(run.ids) || run.ids.length > 100 || !run.ids.every((id) => safeId(id) && value.reviews[id]) || !object4(run.answers) || Object.keys(run.answers).some((id) => !run.ids.includes(id))) throw fail("LIFE_PROGRESS_UNREADABLE");
-    for (const answer of Object.values(run.answers)) if (!object4(answer) || typeof answer.correct !== "boolean" || typeof answer.helped !== "boolean" || !time3(answer.at)) throw fail("LIFE_PROGRESS_UNREADABLE");
-    if (run.pendingHelp !== void 0 && (!object4(run.pendingHelp) || Object.entries(run.pendingHelp).some(([id, value2]) => !run.ids.includes(id) || value2 !== true))) throw fail("LIFE_PROGRESS_UNREADABLE");
+    if (!object5(run) || !safeId(run.id) || !time4(run.startedAt) || !Array.isArray(run.ids) || run.ids.length > 100 || !run.ids.every((id) => safeId(id) && value.reviews[id]) || !object5(run.answers) || Object.keys(run.answers).some((id) => !run.ids.includes(id))) throw fail("LIFE_PROGRESS_UNREADABLE");
+    for (const answer of Object.values(run.answers)) if (!object5(answer) || typeof answer.correct !== "boolean" || typeof answer.helped !== "boolean" || !time4(answer.at)) throw fail("LIFE_PROGRESS_UNREADABLE");
+    if (run.pendingHelp !== void 0 && (!object5(run.pendingHelp) || Object.entries(run.pendingHelp).some(([id, value2]) => !run.ids.includes(id) || value2 !== true))) throw fail("LIFE_PROGRESS_UNREADABLE");
   }
   if (value.daily !== void 0) validateDaily(value.daily);
-  if (value.tutor !== void 0 && (!object4(value.tutor) || value.tutor.version !== 1 || !TUTORS.has(value.tutor.selected) || Object.keys(value.tutor).some((key) => !["version", "selected"].includes(key)))) throw fail("LIFE_PROGRESS_UNREADABLE");
-  if (value.hangul !== void 0 && (!object4(value.hangul) || value.hangul.version !== 1 || !HANGUL_ANSWERS.has(value.hangul.answer) || !time3(value.hangul.at) || !HANGUL_VIA.has(value.hangul.via) || Object.keys(value.hangul).some((key) => !["version", "answer", "at", "via"].includes(key)))) throw fail("LIFE_PROGRESS_UNREADABLE");
+  if (value.tutor !== void 0 && (!object5(value.tutor) || value.tutor.version !== 1 || !TUTORS.has(value.tutor.selected) || Object.keys(value.tutor).some((key) => !["version", "selected"].includes(key)))) throw fail("LIFE_PROGRESS_UNREADABLE");
+  if (value.hangul !== void 0 && (!object5(value.hangul) || value.hangul.version !== 1 || !HANGUL_ANSWERS.has(value.hangul.answer) || !time4(value.hangul.at) || !HANGUL_VIA.has(value.hangul.via) || Object.keys(value.hangul).some((key) => !["version", "answer", "at", "via"].includes(key)))) throw fail("LIFE_PROGRESS_UNREADABLE");
   return value;
 }
 function createLifeProgress({ storage = globalThis.localStorage, owner = "guest", now = Date.now, uuid = () => crypto.randomUUID(), onChange = () => {
@@ -16313,7 +16347,7 @@ function createLifeProgress({ storage = globalThis.localStorage, owner = "guest"
 }, mode = "local", scoped = mode === "account", save = null, getSaveStatus = null } = {}) {
   if (typeof owner !== "string" || !owner || owner.length > 200) throw TypeError("Life progress owner required");
   const key = scoped ? LIFE_PROGRESS_KEY : `${LIFE_PROGRESS_KEY}:${encodeURIComponent(owner)}`;
-  let state = empty(owner), stopped = false, readError = null, writeError = null, saving = null;
+  let state = empty(owner), stopped = false, readError = null, writeError = null, saving = null, savedRaw = null;
   const lessons = /* @__PURE__ */ new Map(), questions = /* @__PURE__ */ new Map();
   const check3 = () => {
     guard();
@@ -16323,6 +16357,7 @@ function createLifeProgress({ storage = globalThis.localStorage, owner = "guest"
     const raw = storage.getItem(key);
     if (raw !== null) {
       state = validate(raw, owner);
+      savedRaw = raw;
       backfillDaily(state);
     }
   } catch (error2) {
@@ -16377,6 +16412,7 @@ function createLifeProgress({ storage = globalThis.localStorage, owner = "guest"
     if (preserveDaily && (raw.length > 5e5 || new TextEncoder().encode(raw).length > 512 * 1024)) throw fail("PLAY_DATA_TOO_LARGE", "\uD29C\uD130 \uC120\uD0DD\uC744 \uC800\uC7A5\uD560 \uACF5\uAC04\uC774 \uBD80\uC871\uD574\uC694. \uAE30\uC874 \uD559\uC2B5 \uAE30\uB85D\uC740 \uBCF4\uC874\uD588\uC5B4\uC694.");
     try {
       storage.setItem(key, raw);
+      savedRaw = raw;
       writeError = null;
       state = next;
     } catch (error2) {
@@ -16389,7 +16425,7 @@ function createLifeProgress({ storage = globalThis.localStorage, owner = "guest"
     return status();
   }
   function register(lesson2) {
-    if (!object4(lesson2) || !safeId(lesson2.id) || !safeId(lesson2.packId) || !Array.isArray(lesson2.questions) || !lesson2.questions.length) throw TypeError("Life lesson required");
+    if (!object5(lesson2) || !safeId(lesson2.id) || !safeId(lesson2.packId) || !Array.isArray(lesson2.questions) || !lesson2.questions.length) throw TypeError("Life lesson required");
     if (lesson2.questions.some((q2) => !safeId(q2.id) || !safeId(q2.skillId) || !safeId(q2.review?.id))) throw TypeError("Stable question and review ids required");
     lessons.set(lesson2.id, lesson2);
     for (const question2 of lesson2.questions) questions.set(question2.id, { ...question2, lessonId: lesson2.id, packId: lesson2.packId });
@@ -16397,7 +16433,7 @@ function createLifeProgress({ storage = globalThis.localStorage, owner = "guest"
   }
   function catalog(packs = [], flat = []) {
     for (const lesson2 of flat) register(lesson2);
-    for (const pack of packs) for (const lesson2 of pack.lessons || []) if (object4(lesson2)) register({ ...lesson2, packId: lesson2.packId || pack.id });
+    for (const pack of packs) for (const lesson2 of pack.lessons || []) if (object5(lesson2)) register({ ...lesson2, packId: lesson2.packId || pack.id });
   }
   function lessonState(id) {
     check3();
@@ -16412,7 +16448,7 @@ function createLifeProgress({ storage = globalThis.localStorage, owner = "guest"
   }
   function startLesson(value, { replay = false } = {}) {
     check3();
-    const lesson2 = object4(value) ? register(value) : lessons.get(value);
+    const lesson2 = object5(value) ? register(value) : lessons.get(value);
     if (!lesson2) throw TypeError("Unknown life lesson");
     const previous = state.lessons[lesson2.id];
     if (!previous || replay) {
@@ -16428,7 +16464,7 @@ function createLifeProgress({ storage = globalThis.localStorage, owner = "guest"
     return lessonState(lesson2.id);
   }
   function stageValue(id, run, { phase, sceneIndex = 0, questionIndex = 0, helped = false, helpSource, cafe } = {}) {
-    if (!run || !["intro", "story", "questions"].includes(phase) || !time3(sceneIndex) || !time3(questionIndex) || sceneIndex > 100 || questionIndex > run.questionIds.length || typeof helped !== "boolean" || helpSource !== void 0 && helpSource !== null && !["setting", "user"].includes(helpSource)) throw TypeError("Invalid lesson stage");
+    if (!run || !["intro", "story", "questions"].includes(phase) || !time4(sceneIndex) || !time4(questionIndex) || sceneIndex > 100 || questionIndex > run.questionIds.length || typeof helped !== "boolean" || helpSource !== void 0 && helpSource !== null && !["setting", "user"].includes(helpSource)) throw TypeError("Invalid lesson stage");
     if (cafe !== void 0 && (!isCafeLesson(id) || phase !== "questions" || !isCafeCheckpoint(cafe, id) || questionIndex !== cafe.step || sceneIndex !== cafe.step || cafe.phase === "complete" && run.questionIds.some((qid) => !run.answers[qid]))) throw TypeError("Invalid cafe stage");
     return { phase, sceneIndex, questionIndex, helped, ...helped && helpSource === "setting" ? { helpSource: "setting" } : {}, ...cafe !== void 0 ? { cafe: clone2(cafe) } : {} };
   }
@@ -16651,7 +16687,7 @@ function createLifeProgress({ storage = globalThis.localStorage, owner = "guest"
     check3();
     if (readError) throw readError;
     const value = state.display;
-    return object4(value) && value.version === 1 && DISPLAY_LANGS.has(value.language) ? value.language : null;
+    return object5(value) && value.version === 1 && DISPLAY_LANGS.has(value.language) ? value.language : null;
   }
   function setDisplayLanguage(language) {
     checkDailyWrite();
@@ -16665,15 +16701,43 @@ function createLifeProgress({ storage = globalThis.localStorage, owner = "guest"
   function arrival() {
     check3();
     if (readError) throw readError;
-    return readArrival(state.arrival);
+    return mergeArrival(readArrival(state.arrival), state.season1);
   }
-  function setArrival(patch) {
+  function setArrival(patch, { strict = false } = {}) {
     checkDailyWrite();
-    const value = readArrival({ ...object4(state.arrival) ? state.arrival : {}, ...patch, version: 1, updatedAt: now() });
+    const value = readArrival({ ...object5(state.arrival) ? state.arrival : {}, ...patch, version: 1, updatedAt: now() });
     const next = clone2(state);
     next.arrival = value;
-    commit(next, { preserveDaily: true });
-    return { arrival: clone2(value), status: status() };
+    keepEp1(next);
+    commit(next, { preserveDaily: true, strict });
+    return { arrival: mergeArrival(clone2(value), next.season1), status: status() };
+  }
+  function season1() {
+    check3();
+    if (readError) throw readError;
+    return readSeason1(state.season1);
+  }
+  function setSeason1({ season1: patch = null, arrival: seoul = null } = {}) {
+    checkDailyWrite();
+    const next = clone2(state);
+    if (object5(seoul) && Object.keys(seoul).length) next.arrival = readArrival({ ...object5(state.arrival) ? state.arrival : {}, ...clone2(seoul), version: 1, updatedAt: now() });
+    if (object5(patch) && Object.keys(patch).length) next.season1 = { ...object5(state.season1) ? clone2(state.season1) : {}, ...clone2(patch), version: readSeason1(state.season1).version };
+    keepEp1(next);
+    commit(next, { preserveDaily: true, strict: true });
+    return { season1: readSeason1(next.season1), status: status() };
+  }
+  function keepEp1(next) {
+    if (readSeason1(next.season1).ep1DoneAt !== null) return;
+    const at = ep1WrapAt(readArrival(state.arrival)) ?? ep1WrapAt(readArrival(next.arrival));
+    if (at !== null) next.season1 = { ...object5(next.season1) ? next.season1 : {}, version: readSeason1(next.season1).version, ep1DoneAt: at };
+  }
+  function revision2() {
+    check3();
+    return state.revision;
+  }
+  function savedText() {
+    check3();
+    return savedRaw;
   }
   function keep4Room() {
     check3();
@@ -16682,8 +16746,8 @@ function createLifeProgress({ storage = globalThis.localStorage, owner = "guest"
   }
   function setKeep4Room(patch) {
     checkDailyWrite();
-    if (!object4(patch)) throw TypeError("Invalid keep4 patch");
-    const value = fitKeep4Room({ ...object4(state.keep4Room) ? state.keep4Room : {}, ...patch });
+    if (!object5(patch)) throw TypeError("Invalid keep4 patch");
+    const value = fitKeep4Room({ ...object5(state.keep4Room) ? state.keep4Room : {}, ...patch });
     const next = clone2(state);
     next.keep4Room = value;
     commit(next, { preserveDaily: true, strict: true });
@@ -16718,7 +16782,7 @@ function createLifeProgress({ storage = globalThis.localStorage, owner = "guest"
     const next = clone2(state), added = { lessons: 0, reviews: 0, days: 0, profile: false };
     const capacitySkipped = { lessons: 0, reviews: 0, days: 0, questions: 0 }, skippedLessons = /* @__PURE__ */ new Set();
     const result = () => ({ ...added, ...Object.values(capacitySkipped).some(Boolean) ? { capacitySkipped } : {}, status: status() });
-    for (const [id, lesson2] of Object.entries(object4(lessons2) ? lessons2 : {})) {
+    for (const [id, lesson2] of Object.entries(object5(lessons2) ? lessons2 : {})) {
       if (next.lessons[id]) continue;
       if (Object.keys(next.lessons).length >= 100) {
         capacitySkipped.lessons++;
@@ -16728,7 +16792,7 @@ function createLifeProgress({ storage = globalThis.localStorage, owner = "guest"
       next.lessons[id] = clone2(lesson2);
       added.lessons++;
     }
-    for (const [id, review] of Object.entries(object4(reviews) ? reviews : {})) {
+    for (const [id, review] of Object.entries(object5(reviews) ? reviews : {})) {
       if (next.reviews[id]) continue;
       if (!next.lessons[review?.lessonId]) {
         if (skippedLessons.has(review?.lessonId)) capacitySkipped.reviews++;
@@ -16741,7 +16805,7 @@ function createLifeProgress({ storage = globalThis.localStorage, owner = "guest"
       next.reviews[id] = clone2(review);
       added.reviews++;
     }
-    for (const [day, value] of Object.entries(object4(days) ? days : {})) {
+    for (const [day, value] of Object.entries(object5(days) ? days : {})) {
       const daily = next.daily ??= { version: 1, days: {} }, mine = daily.days[day];
       if (!mine) {
         if (Object.keys(daily.days).length < 30) {
@@ -16751,9 +16815,9 @@ function createLifeProgress({ storage = globalThis.localStorage, owner = "guest"
         continue;
       }
       let got = 0;
-      for (const [questionId, item] of Object.entries(object4(value?.items) ? value.items : {})) {
-        if (object4(mine.items) && mine.items[questionId]) continue;
-        if (object4(mine.items) && Object.keys(mine.items).length >= 100) {
+      for (const [questionId, item] of Object.entries(object5(value?.items) ? value.items : {})) {
+        if (object5(mine.items) && mine.items[questionId]) continue;
+        if (object5(mine.items) && Object.keys(mine.items).length >= 100) {
           capacitySkipped.questions++;
           continue;
         }
@@ -16762,7 +16826,7 @@ function createLifeProgress({ storage = globalThis.localStorage, owner = "guest"
       }
       if (got) added.days += 1;
     }
-    if (object4(profile?.values) && readWorldLearningProfile(next.learningProfile, { owner, at: now() }).profile.status === "new") {
+    if (object5(profile?.values) && readWorldLearningProfile(next.learningProfile, { owner, at: now() }).profile.status === "new") {
       next.learningProfile = updateWorldLearningProfile(next.learningProfile, { owner, at: now(), values: clone2(profile.values), consent: true, expectedRevision: 0 });
       added.profile = true;
     }
@@ -16820,7 +16884,9 @@ function createLifeProgress({ storage = globalThis.localStorage, owner = "guest"
     saving = (async () => {
       check3();
       if (writeError) {
-        storage.setItem(key, JSON.stringify(state));
+        const raw = JSON.stringify(state);
+        storage.setItem(key, raw);
+        savedRaw = raw;
         writeError = null;
       }
       const result = save ? await save() : status();
@@ -16835,6 +16901,10 @@ function createLifeProgress({ storage = globalThis.localStorage, owner = "guest"
   const api = Object.freeze({
     arrival,
     setArrival,
+    season1,
+    setSeason1,
+    revision: revision2,
+    savedText,
     keep4Room,
     setKeep4Room,
     key,
@@ -18602,12 +18672,12 @@ function revealOtherNotes(content, button, { doc: doc2 = document, open = (n2) =
   const opened = [...content.querySelectorAll(".life-choice:not(.is-correct) .life-choice-note[hidden]")];
   opened.forEach(open);
   const next = content.querySelector("[data-life-question-next]");
-  let copy3 = null;
+  let copy4 = null;
   if (next && opened.length) {
-    copy3 = doc2.createElement("span");
-    copy3.className = "life-sr";
-    copy3.id = "life-other-notes-copy";
-    copy3.tabIndex = -1;
+    copy4 = doc2.createElement("span");
+    copy4.className = "life-sr";
+    copy4.id = "life-other-notes-copy";
+    copy4.tabIndex = -1;
     opened.forEach((n2, i) => {
       const word = doc2.createElement("span");
       word.lang = "ko";
@@ -18615,12 +18685,12 @@ function revealOtherNotes(content, button, { doc: doc2 = document, open = (n2) =
       const note2 = doc2.createElement("span");
       note2.lang = n2.lang;
       note2.textContent = n2.textContent;
-      copy3.append(...i ? [" "] : [], word, /[.?!]$/.test(word.textContent) ? " " : ": ", note2);
+      copy4.append(...i ? [" "] : [], word, /[.?!]$/.test(word.textContent) ? " " : ": ", note2);
     });
-    next.before(copy3);
+    next.before(copy4);
   }
   button.remove();
-  (copy3 || next)?.focus({ preventScroll: true });
+  (copy4 || next)?.focus({ preventScroll: true });
   return opened.length;
 }
 var friends = { mongle: { name: "\uBABD\uAE00", file: "friend-mongle.webp", cut: "mongle" }, kkamong: { name: "\uAE4C\uBABD", file: "friend-kkamong.webp", cut: "kkamong" }, marine: { name: "\uB9C8\uB9B0", file: "friend-marine.webp", cut: "marin" } };
@@ -18630,9 +18700,9 @@ var dayLabel = (at) => {
   if (!Number.isFinite(at)) return "";
   const now = Date.now(), minutes2 = Math.ceil((at - now) / 6e4);
   if (minutes2 < 60) return t("life.when.minutes", { n: Math.max(1, minutes2) });
-  const time5 = formatDate(at, { hour: "numeric", minute: "2-digit" }), day = (value) => new Date(value).toDateString();
-  if (day(at) === day(now)) return t("life.when.today", { time: time5 });
-  if (day(at) === day(now + 864e5)) return t("life.when.tomorrow", { time: time5 });
+  const time6 = formatDate(at, { hour: "numeric", minute: "2-digit" }), day = (value) => new Date(value).toDateString();
+  if (day(at) === day(now)) return t("life.when.today", { time: time6 });
+  if (day(at) === day(now + 864e5)) return t("life.when.tomorrow", { time: time6 });
   return formatDate(at, { month: "short", day: "numeric" });
 };
 var dayOnly = (at) => {
@@ -24816,13 +24886,13 @@ var BROAD_GOALS = ["explore", "study", "work", "clarity", "expression", "prepare
 var supports = ["choose", "step", "independent"];
 var own = (value, key) => Object.prototype.hasOwnProperty.call(value || {}, key);
 var record = (value) => value !== null && typeof value === "object" && !Array.isArray(value);
-var time4 = (value) => typeof value === "number" && Number.isFinite(value) && value >= 0;
-var copy2 = (value) => JSON.parse(JSON.stringify(value));
+var time5 = (value) => typeof value === "number" && Number.isFinite(value) && value >= 0;
+var copy3 = (value) => JSON.parse(JSON.stringify(value));
 var knownLessons = new Map(LESSONS.map((lesson2) => [lesson2.id, lesson2]));
 var iso2 = (value) => new Date(value).toISOString();
 function clock(value) {
   const at = value instanceof Date ? value.getTime() : typeof value === "string" ? Date.parse(value) : value;
-  if (!time4(at)) throw TypeError("WORLD learning plan needs a valid time");
+  if (!time5(at)) throw TypeError("WORLD learning plan needs a valid time");
   return at;
 }
 var PACK_SITUATIONS = Object.fromEntries(PACKS.map((pack) => [pack.id, import_world_life3.default.lifeSituations(pack.skills.map((skill2) => skill2.id))]));
@@ -24891,7 +24961,7 @@ function lessonCandidate(lesson2, index, settings) {
 function verifiedReviews(progress2) {
   return Object.values(record(progress2?.reviews) ? progress2.reviews : {}).flatMap((review) => {
     const lesson2 = knownLessons.get(review?.lessonId), question2 = lesson2?.questions.find((q2) => q2.id === review.questionId && q2.review.id === review.id);
-    if (!question2 || review.packId !== lesson2.packId || review.skillId !== question2.skillId || !time4(review.dueAt) || !time4(review.lastAt)) return [];
+    if (!question2 || review.packId !== lesson2.packId || review.skillId !== question2.skillId || !time5(review.dueAt) || !time5(review.lastAt)) return [];
     return [{ ...review, lesson: lesson2, question: question2 }];
   });
 }
@@ -24906,14 +24976,14 @@ function practiceNeed(review, progress2, now) {
     const item = day?.items?.[review.questionId];
     if (item?.lessonId === review.lessonId && ["retry", "assisted", "independent"].includes(item.outcome)) observations.push({ at: item.observedAt, kind: item.outcome });
   }
-  const latest = observations.filter((value) => time4(value.at) && value.at <= now).sort((a, b) => b.at - a.at)[0];
+  const latest = observations.filter((value) => time5(value.at) && value.at <= now).sort((a, b) => b.at - a.at)[0];
   if (!latest || latest.at < review.lastAt || !["retry", "assisted"].includes(latest.kind)) return null;
   return { kind: latest.kind, at: iso2(latest.at), evidenceRefs: [`life.${review.lessonId}.${review.questionId}`] };
 }
 function buildWorldLearningCandidates({ progress: progress2 = {}, settings = {}, now = Date.now(), openGames = null, due = null } = {}) {
   const at = clock(now), source = record(progress2) ? progress2 : {}, candidates = [];
   PACKS.forEach((pack, index) => {
-    const next = pack.lessons.find((lesson2) => !time4(source.lessons?.[lesson2.id]?.completedAt));
+    const next = pack.lessons.find((lesson2) => !time5(source.lessons?.[lesson2.id]?.completedAt));
     if (next) candidates.push(lessonCandidate(knownLessons.get(next.id), index, settings));
   });
   const dueIds = record(due) ? due.state === "engine" && Array.isArray(due.ids) ? due.ids : [] : null;
@@ -24981,7 +25051,7 @@ function buildWorldLearningCandidates({ progress: progress2 = {}, settings = {},
       gameId: "rhythm",
       minutes: 4,
       minutesEstimated: true,
-      targets: copy2(RHYTHM_CANDIDATES),
+      targets: copy3(RHYTHM_CANDIDATES),
       goals: ["exam", "prepare", "listening", "culture", "hobby", "explore"],
       audioRequired: true,
       modality: "listening",
@@ -25003,7 +25073,7 @@ function buildWorldLearningCandidates({ progress: progress2 = {}, settings = {},
       ...access("hangul")
     }
   );
-  const finished = PACKS.flatMap((pack) => pack.lessons).filter((lesson2) => time4(source.lessons?.[lesson2.id]?.completedAt)).length;
+  const finished = PACKS.flatMap((pack) => pack.lessons).filter((lesson2) => time5(source.lessons?.[lesson2.id]?.completedAt)).length;
   if (playState("subway", { lessons: finished }).open) {
     const upper = Number(settings?.targetGrade) >= 3;
     const subwayTargets = PLAN_ITEMS.filter((item) => upper || !item.skillId.startsWith("ko2.")).map((item) => {
@@ -25042,12 +25112,12 @@ function resumeCandidates(progress2, settings, now) {
   const answered = record(saved?.answers) && Object.keys(saved.answers).length > 0;
   const stage = record(saved?.stage) ? saved.stage : null;
   const moved = !!stage && (stage.phase === "story" || stage.phase === "questions" || stage.sceneIndex > 0 || stage.questionIndex > 0);
-  if (lesson2 && saved && (answered || moved) && time4(saved.startedAt) && saved.startedAt <= now) {
+  if (lesson2 && saved && (answered || moved) && time5(saved.startedAt) && saved.startedAt <= now) {
     const index = PACKS.findIndex((pack) => pack.id === lesson2.packId);
     result.push({ ...lessonCandidate(lesson2, index, settings), id: `world.resume.lesson.${lesson2.id}`, resume: true, label: `${lesson2.title} \xB7 \uC774\uC5B4 \uD558\uAE30` });
   }
   const session = progress2?.activeReview;
-  if (!session || !Array.isArray(session.ids) || !time4(session.startedAt) || session.startedAt > now) return result;
+  if (!session || !Array.isArray(session.ids) || !time5(session.startedAt) || session.startedAt > now) return result;
   const pending = session.ids.filter((id) => !own(session.answers, id)), reviews = verifiedReviews(progress2), first = reviews.find((review) => review.id === pending[0]);
   if (!first) return result;
   result.push({
@@ -25121,7 +25191,7 @@ function createWorldLearningPlan({ summary = null, progress: progress2 = {}, set
   const interest = (chosen.matchedGoals || []).find((goal) => goal.startsWith("interest."));
   const pushed = interest && !(chosen.reasons || []).some((reason) => ["review.due", "activity.retry", "activity.assisted"].includes(reason) || reason.startsWith("practice."));
   const label = interest ? (profile.concepts || []).find((concept) => concept?.id === interest.slice(9))?.label : null;
-  const history = Number.isFinite(profile.independent) && profile.independent > 0 || Object.values(record(source.lessons) ? source.lessons : {}).some((lesson2) => time4(lesson2?.completedAt));
+  const history = Number.isFinite(profile.independent) && profile.independent > 0 || Object.values(record(source.lessons) ? source.lessons : {}).some((lesson2) => time5(lesson2?.completedAt));
   const labels = Object.fromEntries(profile.skills.filter((skill2) => typeof skill2?.label === "string").map((skill2) => [skill2.id, skill2.label]));
   const own2 = pushed ? null : hostReason(chosen, { history, plan: planned, labels });
   const ranked = pushed ? {
@@ -26282,8 +26352,8 @@ function msIndex(events) {
     else if (event.type === "practice.presented") shown.set(event.id, event);
     else if (event.type === "record.excluded" && event.targetId) excluded.add(event.targetId);
     else if (event.type === "practice.helped" && event.presentationId) {
-      const earlier = help.get(event.presentationId), time5 = Date.parse(event.at);
-      help.set(event.presentationId, { index: Math.min(earlier?.index ?? Infinity, at), at: Math.min(earlier?.at ?? Infinity, Number.isFinite(time5) ? time5 : Infinity) });
+      const earlier = help.get(event.presentationId), time6 = Date.parse(event.at);
+      help.set(event.presentationId, { index: Math.min(earlier?.index ?? Infinity, at), at: Math.min(earlier?.at ?? Infinity, Number.isFinite(time6) ? time6 : Infinity) });
     } else if (event.type === "practice.attempted") {
       attempt.set(event.id, event);
       if (event.attemptNo === 1 && !first.has(event.presentationId)) first.set(event.presentationId, event);
@@ -26313,8 +26383,8 @@ function msIndex(events) {
     helped: (row) => {
       const hit = help.get(row?.presentationId);
       if (!hit) return false;
-      const index = order2.get(row.id), time5 = Date.parse(row.at);
-      return hit.index < (index ?? Infinity) || Number.isFinite(time5) && hit.at < time5;
+      const index = order2.get(row.id), time6 = Date.parse(row.at);
+      return hit.index < (index ?? Infinity) || Number.isFinite(time6) && hit.at < time6;
     }
   };
 }

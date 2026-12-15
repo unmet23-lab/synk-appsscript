@@ -8,6 +8,13 @@
 //    선배의 대답(웃음+대사)은 학생 소리가 끝난 뒤부터 따로 자른다. 어떤 경로로도 Hana 소리가 「내 대답」처럼 나지 않는다.
 //  · mp3는 소리를 다시 인코딩하지 않는다(승인 목소리 그대로). ID3·인코더 표식만 뺀다.
 //  · 결과: experiences/drama/pilot/media/ + manifest.json(파일·바이트·sha256). 원천은 덮지 않는다.
+//
+// 2화(2026-12-15): node tools/build-drama-pilot-assets.mjs --ep02 [--확인]
+//  · 저장소에 든 소리(s1/소리/ep02-*, 문 교수의 되묻기 ep01-professor-07~09)와 사진(s1/사진/ep02-*)에서 2화의 재생 사본만 만든다. 1화의 사본은 건드리지 않는다.
+//  · 무엇을 어느 이름으로 내는지는 content-ep02.mjs가 정한다. 소리는 원천의 녹음 기록(s1/소리/<머리>.json)에 적힌 「말」이 강의의 글과 같을 때만 만든다.
+//  · 아직 없는 원천은 건너뛰고 알린다. 강의에서는 그 자리가 null로 남는다. 새 소리나 사진이 들어오면 이 명령, build-drama-world.mjs --ep02 차례로 다시 돌린다.
+//  · --확인은 만들지 않고 보기만 한다. 사본을 만든 뒤 원천을 새로 녹음하거나 다시 그렸으면 그 이름을 알린다.
+//  · 두 명령은 manifest.json과 media-list.json을 함께 쓴다. 서로의 줄은 남기고 제 줄만 갈아 끼운다.
 import { execFileSync, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -34,12 +41,20 @@ const opt = (name) => { const i = argv.indexOf(name); return i >= 0 ? argv[i + 1
 const SHOWCASE_SRC = opt('--쇼케이스원천') || path.join(os.homedir(), 'Documents/synk-vendor/drama-showcase-20261031');
 const VENDOR = opt('--원천') || SHOWCASE_SRC; // 정지 사진 · 기본 듣는 고리의 원천(11-03부터 쇼케이스 폴더와 같다)
 const CHECK_ONLY = argv.includes('--확인');
+const PHOTO = path.join(ROOT, 'experiences/drama/s1/사진');
+const LIST_FILE = path.join(OUT, '..', 'media-list.json');
+const MANIFEST_FILE = path.join(OUT, 'manifest.json');
+/** 2화 명령이 맡는 재생 사본인가. 문 교수의 되묻기는 1화에서 녹음했지만 1화 화면에는 나오지 않아 2화가 처음 낸다. */
+export const isEp02Media = (name) => /^(?:ep02-|professor-ask-)/.test(name);
 
 const sha = (p) => crypto.createHash('sha256').update(fs.readFileSync(p)).digest('hex');
 const ff = (args) => execFileSync('ffmpeg', ['-hide_banner', '-v', 'error', '-nostdin', '-y', ...args], { stdio: ['ignore', 'inherit', 'inherit'] });
 
 // 메타데이터를 남기지 않는 공통 꼬리(인코더 이름·만든 도구·원천 경로 없음).
 const CLEAN = ['-map_metadata', '-1', '-map_chapters', '-1', '-fflags', '+bitexact', '-metadata:s', 'encoder=', '-metadata:s', 'handler_name='];
+
+// 소리를 다시 인코딩하지 않고 꼬리표만 뺀다.
+const cleanMp3 = (src, dst) => ff(['-i', src, '-map', '0:a', '-c:a', 'copy', ...CLEAN, '-id3v2_version', '0', '-write_id3v1', '0', '-write_xing', '0', dst]);
 
 const LISTEN = { from: 0.30, to: 3.90 };   // 듣는 연기(입 다묾 — C4는 7.78초에 선배가 말하기 시작). 이 구간의 소리는 버린다.
 
@@ -108,6 +123,85 @@ function probeTags(p) {
  return tags;
 }
 
+/** 만든 사본마다 크기와 지문을 적고, 메타와 소리 트랙, 남은 도구 이름을 본다. 돌려주는 것은 문제 목록이다. */
+function inspect(files) {
+ const problems = [];
+ for (const f of files) {
+  const p = path.join(OUT, f.file);
+  if (!fs.existsSync(p)) { problems.push(`${f.file}: 없음`); continue; }
+  f.bytes = fs.statSync(p).size; f.sha256 = sha(p);
+  if (f.kind !== 'font') { const t = probeTags(p); if (Object.keys(t).length) problems.push(`${f.file}: 메타 남음 ${JSON.stringify(t)}`); }
+  if (f.kind === 'video-silent') {
+   const a = execFileSync('ffprobe', ['-v', 'error', '-select_streams', 'a', '-show_entries', 'stream=index', '-of', 'csv=p=0', p], { encoding: 'utf8' }).trim();
+   if (a) problems.push(`${f.file}: 소리 트랙이 있으면 안 됩니다`);
+  }
+  if (f.kind === 'audio' || f.kind === 'video') {
+   const head = fs.readFileSync(p).subarray(0, 3).toString('latin1');
+   if (f.kind === 'audio' && head === 'ID3') problems.push(`${f.file}: ID3 머리가 남음`);
+  }
+  // 바이트 안에 PC 경로·도구 이름이 남았는지 거칠게 본다.
+  const raw = fs.readFileSync(p).toString('latin1');
+  for (const needle of ['Lavf', 'Lavc', 'x264', 'Users\\', 'Users/', 'higgsfield', 'elevenlabs', 'synk-vendor']) if (raw.includes(needle)) problems.push(`${f.file}: 「${needle}」 문자열이 남음`);
+ }
+ return problems;
+}
+
+/** 두 명령이 함께 쓰는 목록 둘에 제 줄을 갈아 끼운다. mine(이름)이 참인 줄이 이 명령의 것이고, 나머지 줄은 그대로 남긴다. */
+export const mergeRows = (now, next, mine, name = (row) => row) => [...now.filter((row) => !mine(name(row))), ...next].sort((a, b) => (name(a) < name(b) ? -1 : name(a) > name(b) ? 1 : 0));
+/** 재생 사본을 만든 뒤 원천이 바뀐 파일의 이름. rows는 manifest.json의 줄이다. */
+export const changedSources = (files, rows) => { const made = new Map(rows.map((row) => [row.file, row.sourceSha256])); return files.filter((f) => made.has(f.file) && made.get(f.file) !== f.sourceSha256).map((f) => f.file); };
+const readRows = () => (fs.existsSync(MANIFEST_FILE) ? JSON.parse(fs.readFileSync(MANIFEST_FILE, 'utf8')).files : []);
+// 두 명령이 서로의 줄을 이 파일들에서 읽는다. 쓰다 끊겨도 앞의 것이 남게 곁에 다 쓴 다음 갈아 끼운다.
+const swap = (file, text) => { fs.writeFileSync(`${file}.tmp`, text); fs.renameSync(`${file}.tmp`, file); };
+function record(files, mine) {
+ const list = fs.existsSync(LIST_FILE) ? JSON.parse(fs.readFileSync(LIST_FILE, 'utf8')) : [];
+ // 어떤 재생 사본이 있는지는 커밋하는 목록으로 — content.mjs와 2화 강의가 파일 유무 대신 이것을 본다(media/는 git 밖이라 CI · 낡은 사본에서 강의가 달라졌다, 11-03).
+ const listText = JSON.stringify(mergeRows(list, files.map((f) => f.file), mine), null, 1) + '\n';
+ if (CHECK_ONLY) {
+  const wrong = [];
+  if (!fs.existsSync(LIST_FILE) || fs.readFileSync(LIST_FILE, 'utf8').replace(/\r\n/g, '\n') !== listText) wrong.push('media-list.json이 재생 사본과 다르다 — --확인 없이 다시 만든다');
+  return wrong;
+ }
+ // 다른 명령의 줄은 파일이 그대로 있을 때만 남긴다. 없는 파일의 줄이 남으면 공개 빌드가 멈춘다.
+ const kept = readRows().filter((f) => mine(f.file) || fs.existsSync(path.join(OUT, f.file)));
+ const manifest = { made: new Date().toISOString(), note: '승인 자산 재사용(새 생성 0). 원천 경로·생성 도구 이름은 싣지 않는다.', files: mergeRows(kept, files.map(({ sourceSha256, ...rest }) => ({ ...rest, sourceSha256 })), mine, (f) => f.file) };
+ swap(MANIFEST_FILE, JSON.stringify(manifest, null, 1) + '\n');
+ swap(LIST_FILE, listText);
+ return [];
+}
+
+/** 2화: 저장소에 든 소리와 사진에서 2화의 재생 사본만 낸다. */
+async function mainEp02() {
+ const { storySounds, STILLS, BACKDROP, stillFile, stillSource } = await import('../experiences/drama/pilot/_src/content-ep02.mjs');
+ const { checkStorySounds } = await import('./build-drama-world.mjs');
+ fs.mkdirSync(OUT, { recursive: true });
+ const files = [], waiting = [];
+ const take = (file, kind, dir, source, make) => {
+  const src = path.join(dir, source), dst = path.join(OUT, file);
+  if (!fs.existsSync(src)) { waiting.push(source); if (!CHECK_ONLY) fs.rmSync(dst, { force: true }); return; }
+  const sourceSha256 = sha(src); // 베끼기 전에 잰다. 베끼는 사이에 원천이 바뀌어도 나중에 --확인이 알아본다
+  if (!CHECK_ONLY) make(src, dst);
+  files.push({ file, kind, source: `s1/${path.basename(dir)}/${source}`, sourceSha256 });
+ };
+ // 코치의 말은 1화 명령이 만든 사본을 함께 쓴다. 태오의 되묻기는 2화 녹음(ep02-senior-05부터 07)이라 여기서 낸다.
+ const sounds = new Map([...storySounds()].filter(([file]) => isEp02Media(file)));
+ checkStorySounds(sounds, new Set([...sounds].filter(([, s]) => fs.existsSync(path.join(SOUND, s.source))).map(([file]) => file)));
+ for (const [file, { source }] of sounds) take(file, 'audio', SOUND, source, cleanMp3);
+ const still = (src, dst) => {
+  const { width, height } = JSON.parse(execFileSync('ffprobe', ['-v', 'error', '-select_streams', 'v:0', '-show_entries', 'stream=width,height', '-of', 'json', src], { encoding: 'utf8' })).streams[0];
+  if (!(width >= 720 && height >= 1280)) throw new Error(`${path.basename(src)}: 세로 720×1280보다 작은 사진이다(${width}×${height})`);
+  ff(['-i', src, '-vf', 'scale=720:1280:force_original_aspect_ratio=increase:flags=lanczos,crop=720:1280', '-c:v', 'libwebp', '-quality', '82', ...CLEAN, dst]);
+ };
+ for (const n of STILLS) take(stillFile(n), 'image', PHOTO, stillSource(n), still);
+ take(BACKDROP.file, 'image', PHOTO, stillSource(BACKDROP.from), (src, dst) => ff(['-i', src, '-vf', 'scale=144:256:force_original_aspect_ratio=increase,crop=144:256,gblur=sigma=6,scale=288:512', '-c:v', 'libwebp', '-quality', '60', ...CLEAN, dst]));
+ const changed = CHECK_ONLY ? changedSources(files, readRows()).map((file) => `${file}: 사본을 만든 뒤 원천이 바뀌었다. --확인 없이 다시 만든다`) : [];
+ const problems = [...changed, ...inspect(files), ...record(files, isEp02Media)];
+ console.log(`2화 파일 ${files.length}개 · ${(files.reduce((s, f) => s + (f.bytes || 0), 0) / 1024 / 1024).toFixed(2)}MB`);
+ if (waiting.length) console.log(`아직 없는 원천 ${waiting.length}개(강의에서는 null): ${[...new Set(waiting)].join(' ')}`);
+ if (problems.length) { console.error('문제:\n - ' + problems.join('\n - ')); process.exit(1); }
+ console.log('메타·소리 트랙 검사 통과. 강의는 node tools/build-drama-world.mjs --ep02로 다시 낸다');
+}
+
 function main() {
  if (!fs.existsSync(VENDOR)) { console.error(`원천 폴더가 없습니다: --원천 <폴더>로 알려 주세요.`); process.exit(2); }
  fs.mkdirSync(OUT, { recursive: true });
@@ -120,14 +214,14 @@ function main() {
  }
  for (const [from, to] of MP3) {
   const src = path.join(SOUND, from); const dst = path.join(OUT, to);
-  if (!CHECK_ONLY) ff(['-i', src, '-map', '0:a', '-c:a', 'copy', ...CLEAN, '-id3v2_version', '0', '-write_id3v1', '0', '-write_xing', '0', dst]);
+  if (!CHECK_ONLY) cleanMp3(src, dst);
   files.push({ file: to, kind: 'audio', source: `s1/소리/${from}`, sourceSha256: sha(src) });
  }
  const waiting = [];
  for (const [from, to] of COACH_MP3) {
   const src = path.join(SOUND, from); const dst = path.join(OUT, to);
   if (!fs.existsSync(src)) { waiting.push(`코치 ${from}`); if (!CHECK_ONLY) fs.rmSync(dst, { force: true }); continue; }
-  if (!CHECK_ONLY) ff(['-i', src, '-map', '0:a', '-c:a', 'copy', ...CLEAN, '-id3v2_version', '0', '-write_id3v1', '0', '-write_xing', '0', dst]);
+  if (!CHECK_ONLY) cleanMp3(src, dst);
   files.push({ file: to, kind: 'audio', source: `s1/소리/${from}`, sourceSha256: sha(src) });
  }
  const sc = showcaseJobs();
@@ -156,30 +250,8 @@ function main() {
   if (fs.existsSync(dst)) files.push({ file: f.out, kind: 'font', source: f.src, sourceSha256: sha(src) });
  }
 
- const problems = [];
- for (const f of files) {
-  const p = path.join(OUT, f.file);
-  if (!fs.existsSync(p)) { problems.push(`${f.file}: 없음`); continue; }
-  f.bytes = fs.statSync(p).size; f.sha256 = sha(p);
-  if (f.kind !== 'font') { const t = probeTags(p); if (Object.keys(t).length) problems.push(`${f.file}: 메타 남음 ${JSON.stringify(t)}`); }
-  if (f.kind === 'video-silent') {
-   const a = execFileSync('ffprobe', ['-v', 'error', '-select_streams', 'a', '-show_entries', 'stream=index', '-of', 'csv=p=0', p], { encoding: 'utf8' }).trim();
-   if (a) problems.push(`${f.file}: 소리 트랙이 있으면 안 됩니다`);
-  }
-  if (f.kind === 'audio' || f.kind === 'video') {
-   const head = fs.readFileSync(p).subarray(0, 3).toString('latin1');
-   if (f.kind === 'audio' && head === 'ID3') problems.push(`${f.file}: ID3 머리가 남음`);
-  }
-  // 바이트 안에 PC 경로·도구 이름이 남았는지 거칠게 본다.
-  const raw = fs.readFileSync(p).toString('latin1');
-  for (const needle of ['Lavf', 'Lavc', 'x264', 'Users\\', 'Users/', 'higgsfield', 'elevenlabs', 'synk-vendor']) if (raw.includes(needle)) problems.push(`${f.file}: 「${needle}」 문자열이 남음`);
- }
- const manifest = { made: new Date().toISOString(), note: '승인 자산 재사용(새 생성 0). 원천 경로·생성 도구 이름은 싣지 않는다.', files: files.map(({ sourceSha256, ...rest }) => ({ ...rest, sourceSha256 })) };
- if (!CHECK_ONLY) fs.writeFileSync(path.join(OUT, 'manifest.json'), JSON.stringify(manifest, null, 1) + '\n');
- // 어떤 재생 사본이 있는지는 커밋하는 목록으로 — content.mjs가 파일 유무 대신 이것을 본다(media/는 git 밖이라 CI · 낡은 사본에서 강의가 달라졌다, 11-03).
- const listFile = path.join(OUT, '..', 'media-list.json'), listText = JSON.stringify(files.map((f) => f.file).sort(), null, 1) + '\n';
- if (!CHECK_ONLY) fs.writeFileSync(listFile, listText);
- else if (!fs.existsSync(listFile) || fs.readFileSync(listFile, 'utf8').replace(/\r\n/g, '\n') !== listText) problems.push('media-list.json이 재생 사본과 다르다 — --확인 없이 다시 만든다');
+ const problems = inspect(files);
+ problems.push(...record(files, (name) => !isEp02Media(name)));
  const total = files.reduce((s, f) => s + (f.bytes || 0), 0);
  console.log(`파일 ${files.length}개 · ${(total / 1024 / 1024).toFixed(2)}MB`);
  if (waiting.length) console.log(`아직 없는 자리(녹음·굽기 전 — 화면은 지금 판 그대로): ${waiting.join(' · ')}`);
@@ -188,4 +260,4 @@ function main() {
  console.log('메타·소리 트랙 검사 통과');
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) main();
+if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) await (argv.includes('--ep02') ? mainEp02() : main());

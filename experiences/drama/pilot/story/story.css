@@ -1,0 +1,158 @@
+/* 2화 화면(장 261215-LIFE-seoul-drama-ep2-play). 1화의 겉(pilot.css)을 그대로 쓰고, 사진 위에 놓이는 물건과 2화에만 있는 판만 여기 둔다.
+   주소가 ?ep=s1e02일 때만 붙는다. 물건은 이야기 속의 것이다: 손에 든 휴대폰, 게시판의 흰 종이, 방문의 쪽지, 지원서.
+   흰 종이 위의 글자는 검정 하나(#0a0a0a)에 진하기만 다르고, 선은 1px다. 움직임은 떠오르기와 걷히기뿐이다. */
+.story { --paper: #fff; --on-paper: #0a0a0a; --on-paper-2: rgba(10,10,10,.6); --paper-line: rgba(10,10,10,.14); --layer-top: calc(max(14px, env(safe-area-inset-top)) + 76px); }
+
+/* 장면 사진: 둘을 겹쳐 바꾼다. 세로로 긴 사진(9:16)이라 1화보다 길게 보여 준다. 자막은 사진이 어두워지는 아래쪽부터 놓인다 */
+.story .app { --stage-h: max(46%, calc(100% - 208px)); }
+.story .stage > .still { visibility: hidden; } /* 1화의 사진 자리. 2화는 쓰지 않는다 */
+.shot { opacity: 0; }
+.shot.on { opacity: 1; }
+/* 밑줄 없는 작은 단추: 2화의 판에서는 밑줄을 쓰지 않는다. 누르는 자리는 손가락 하나만큼 둔다 */
+.story .link { min-height: 36px; padding: 6px 8px; color: var(--dim); font-weight: 600; text-decoration: none; }
+.story .link:hover { color: var(--ink); }
+.story a.ghost { text-decoration: none; }
+/* 빈칸과 채운 글을 옆 글과 같은 줄에 맞춘다 */
+.story .blank { vertical-align: baseline; }
+.story .blank .fill { line-height: 1.25; }
+
+/* 줄은 빈칸에서만 바뀐다 */
+.story .w { display: inline-block; max-width: 100%; overflow-wrap: anywhere; }
+
+/* 자막은 휴대폰과 종이보다 위 */
+.story .subs { z-index: 12; }
+.story .subs .told { margin: 0; max-width: 34em; font-size: 15.5px; font-weight: 500; line-height: 1.55; letter-spacing: -.015em; color: rgba(255,255,255,.9); text-wrap: balance; }
+.story .subs .thought { font-family: 'Pilot SUIT', system-ui, -apple-system, 'Apple SD Gothic Neo', 'Malgun Gothic', sans-serif; font-weight: 300; } /* 부호까지 한 글꼴로: 다른 글꼴에는 이 굵기가 없다 */
+
+/* 다음으로만 있는 줄: 유리 판을 걷고 단추만 둔다(대사와 사진이 주인공) */
+.story .panel.bare { overflow: visible; padding: 0; border-radius: 0; background: none; box-shadow: none; -webkit-backdrop-filter: none; backdrop-filter: none; }
+.go-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 8px; }
+.go-row .pill { flex: 1 1 100%; }
+.go-row .ghost { height: 40px; padding: 0 16px; font-size: 13.5px; background: rgba(24,24,30,.82); }
+.go-row .fine { flex: 1 1 100%; margin: 0; text-align: center; }
+.left { color: var(--dim); font-weight: 500; }
+/* 몽골어의 Ө와 Ү는 PC 기본 글꼴에 없어 다른 글꼴이 대신 그린다. 사이 굵기에서는 그 두 글자만 굵어지므로 보통과 굵게만 쓴다 */
+html[lang="mn"] .story .told, html[lang="mn"] .story .left { font-weight: 400; }
+html[lang="mn"] .story .levels h3, html[lang="mn"] .story .save-row .lead { font-weight: 700; }
+
+/* 첫 화면: 표지 뒤의 어둠이 카드 양옆에서 끊기지 않게 판 뒤까지 잇는다 */
+.opening .dock::before { content: ''; position: absolute; z-index: -1; inset: -64px -12px calc(0px - var(--dock-gap)); pointer-events: none; background: linear-gradient(180deg, rgba(9,9,11,0), rgba(9,9,11,.97) 64px, var(--scr)); }
+
+/* ── 사진 위의 층 ── */
+.story-layer { position: absolute; z-index: 11; inset: var(--layer-top) 0 0; display: grid; grid-template-rows: minmax(0, 1fr); /* 말이 길어도 휴대폰이 화면 밖으로 자라지 않고 안에서 밀린다 */ justify-items: center; pointer-events: none; }
+.story-layer:empty { display: none; }
+.story-layer > * { pointer-events: auto; }
+.story-layer .ko, .story-layer .name, .story-layer .room { margin: 0; }
+.story-layer .gloss { display: block; font-size: 12.5px; line-height: 1.5; letter-spacing: -.005em; text-wrap: pretty; }
+.story-layer :focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+
+/* 휴대폰: 손에 든 한 대. 화면이 길면 조금 내려 들어 방이 보이게 하고, 아래는 화면 밖으로 나가며 단추 자리로 갈수록 어두워진다 */
+.story-layer[data-view="phone"] { top: max(var(--layer-top), min(19%, calc(100% - 640px))); }
+.phone { width: min(304px, 82%); height: calc(100% + 60px); padding: 9px 9px 0; border-radius: 42px 42px 0 0; background: #08080a; box-shadow: inset 0 0 0 1px rgba(255,255,255,.2), inset 0 0 0 3px #17171b, 0 24px 60px rgba(0,0,0,.6); }
+.glass { display: flex; flex-direction: column; height: 100%; border-radius: 33px 33px 0 0; overflow: hidden; background: var(--paper); color: var(--on-paper); }
+.glass .bar { flex: none; display: flex; justify-content: space-between; align-items: center; padding: 11px 20px 3px 24px; font-size: 12px; font-weight: 700; letter-spacing: 0; }
+.glass .bar i { width: 21px; height: 10px; border: 1px solid rgba(10,10,10,.5); border-radius: 3px; background: linear-gradient(90deg, var(--on-paper) 74%, transparent 0) content-box; padding: 1px; }
+.glass .head { flex: none; display: flex; align-items: center; gap: 6px; padding: 8px 16px 10px 10px; border-bottom: 1px solid var(--paper-line); }
+.glass .head svg { flex: none; width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.glass .room { min-width: 0; }
+.glass .room b { display: block; font-size: 14.5px; font-weight: 750; line-height: 1.35; letter-spacing: -.03em; }
+.glass .room span { display: block; font-size: 11.5px; line-height: 1.4; color: var(--on-paper-2); }
+.glass .scroll { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 14px 12px calc(var(--dock-h, 80px) + var(--dock-gap) + 156px); scrollbar-width: none; }
+.glass .scroll::-webkit-scrollbar { display: none; }
+.glass .scroll:focus-visible { outline-offset: -2px; }
+.says { display: grid; gap: 8px; }
+.say { display: grid; justify-items: start; max-width: 84%; }
+.say.mine { justify-self: end; justify-items: end; }
+.say .name { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 5px; margin: 4px 0 4px 2px; font-size: 12px; line-height: 1.35; color: var(--on-paper-2); }
+.say .name b { font-weight: 700; color: var(--on-paper); }
+.bubble { padding: 9px 13px 10px; border-radius: 4px 16px 16px 16px; background: #f0f0f1; }
+.bubble .ko { font-size: 15px; font-weight: 600; line-height: 1.45; letter-spacing: -.025em; }
+.bubble .gloss { margin-top: 2px; font-size: 12px; color: var(--on-paper-2); }
+.mine .bubble { border-radius: 16px 4px 16px 16px; background: var(--on-paper); color: #fff; }
+.mine .bubble .gloss { color: rgba(255,255,255,.72); }
+.say .unread { margin: 5px 2px 0 0; font-size: 12.5px; color: var(--on-paper-2); font-variant-numeric: tabular-nums; }
+.say .unread b { display: inline-block; min-width: 1.2em; font-weight: 800; color: var(--on-paper); }
+.story-layer[data-view="phone"]::after { content: ''; position: absolute; inset: auto 0 0; height: calc(var(--dock-h, 80px) + var(--dock-gap) + 124px); pointer-events: none; background: linear-gradient(0deg, var(--scr) calc(100% - 114px), rgba(9,9,11,.9) calc(100% - 96px), rgba(9,9,11,.64) calc(100% - 70px), rgba(9,9,11,.3) calc(100% - 42px), rgba(9,9,11,.08) calc(100% - 18px), rgba(9,9,11,0)); }
+
+/* 종이: 게시판의 공고와 결과, 방문의 쪽지. 길면 안에서 민다 */
+.paper { position: relative; align-self: center; width: min(344px, calc(100% - 32px)); max-height: calc(100% - var(--dock-h, 80px) - var(--dock-gap) - 18px); margin-bottom: calc(var(--dock-h, 80px) + var(--dock-gap) + 18px); overflow-y: auto; overscroll-behavior: contain; padding: 34px 24px 26px; background: var(--paper); color: var(--on-paper); box-shadow: 0 1px 1px rgba(0,0,0,.3), 0 26px 60px -12px rgba(0,0,0,.62); scrollbar-width: thin; scrollbar-color: rgba(10,10,10,.3) transparent; }
+.paper .pin { position: absolute; left: 50%; top: 11px; width: 11px; height: 11px; margin-left: -5.5px; border-radius: 50%; background: #1b1b1e; box-shadow: 0 3px 4px rgba(0,0,0,.35); }
+.paper .line + .line { margin-top: 16px; }
+.paper .kicker .ko { font-size: 12.5px; font-weight: 700; line-height: 1.5; color: var(--on-paper-2); }
+.paper .title .ko { font-size: 23px; font-weight: 820; line-height: 1.28; letter-spacing: -.05em; text-wrap: balance; }
+.paper .kicker + .title { margin-top: 10px; }
+.paper .title + .body { margin-top: 18px; padding-top: 18px; border-top: 1px solid var(--on-paper); }
+.paper .body .ko { font-size: 15px; font-weight: 500; line-height: 1.62; text-wrap: pretty; }
+.paper .gloss { margin-top: 4px; color: var(--on-paper-2); }
+.paper.result { padding-bottom: 30px; }
+.paper.result .body .ko { font-size: 21px; font-weight: 750; line-height: 1.4; letter-spacing: -.04em; }
+.paper.postit { width: min(250px, 70%); padding: 38px 22px 26px; transform: rotate(-1.4deg); }
+.paper.postit .ko { font-size: 18px; font-weight: 600; line-height: 1.55; letter-spacing: -.03em; }
+.paper.postit .gloss { margin-top: 10px; }
+
+/* 지원서의 고향 칸 한 줄 */
+.form-line { justify-self: end; align-self: start; display: grid; grid-template-columns: auto auto; max-width: calc(100% - 32px); margin: 6px 16px 0; background: var(--paper); color: var(--on-paper); box-shadow: 0 12px 30px -8px rgba(0,0,0,.6); }
+.form-line .cell, .form-line .value { display: grid; align-content: center; padding: 9px 13px; }
+.form-line .cell { border-right: 1px solid var(--paper-line); }
+.form-line .cell b { font-size: 12.5px; font-weight: 700; line-height: 1.35; }
+.form-line .cell small { font-size: 11px; line-height: 1.35; color: var(--on-paper-2); }
+.form-line .value { min-width: 0; font-size: 16px; font-weight: 750; letter-spacing: -.03em; overflow-wrap: anywhere; }
+
+/* 지원서: 위 띠 아래부터 바닥까지 흰 종이 한 장. 조각의 단추 줄이 이 상자의 바닥에 붙는다 */
+.apply-sheet { position: absolute; z-index: 13; inset: var(--layer-top) 0 0; overflow-y: auto; overscroll-behavior: contain; background: var(--paper); color-scheme: light; scrollbar-width: thin; scrollbar-color: rgba(10,10,10,.3) transparent; }
+
+/* ── 판 ── */
+/* 나란한 두 갈래는 무게가 같다 */
+.pick .lead { margin: 2px 2px 12px; font-size: 17px; letter-spacing: -.02em; }
+.pick-row { display: grid; gap: 8px; }
+.pick-row .choice { min-height: 52px; padding: 12px 18px; border: 0; border-radius: 16px; background: rgba(255,255,255,.1); box-shadow: inset 0 0 0 1px rgba(255,255,255,.22); color: var(--ink); font-size: 15.5px; font-weight: 700; line-height: 1.4; text-align: left; cursor: pointer; transition: background .15s, transform .15s var(--spring); }
+.pick-row .choice:hover { background: rgba(255,255,255,.17); }
+.pick-row .choice:active { transform: scale(.985); }
+.heard-now { margin: 0 0 10px; padding: 0 0 10px; border-bottom: 1px solid rgba(255,255,255,.12); }
+.heard-now .ko { margin: 0 0 2px; font-size: 14px; font-weight: 600; line-height: 1.5; color: rgba(255,255,255,.88); }
+.heard-now .mean { margin: 0; }
+.heard-now .eyebrow { margin-bottom: 3px !important; }
+.story .intro .lead { color: var(--ink); }
+.story .intro p { text-wrap: pretty; }
+/* 화면이 짧아 표지가 숨으면 제목을 카드 안에 둔다 */
+.story .intro .tight { display: none; }
+.story .slate-tight .intro .tight { display: block; }
+.story .intro .recap { margin-bottom: 12px; padding-bottom: 12px; border-bottom: 1px solid rgba(255,255,255,.12); }
+.story .intro .recap p { margin: 0; font-size: 14px; line-height: 1.6; color: var(--dim); }
+.story .director .why { font-size: 14px; color: var(--dim); }
+.story .director .why, .story .block .lead, .save-row .lead { text-wrap: balance; }
+
+/* 오늘 기록 */
+.today-log { list-style: none; margin: 4px 0 18px; padding: 0; }
+.today-log li { display: flex; gap: 12px; padding: 13px 0; border-bottom: 1px solid rgba(255,255,255,.12); }
+.today-log li:first-child { border-top: 1px solid rgba(255,255,255,.12); }
+.today-log b { display: block; font-size: 15px; font-weight: 700; line-height: 1.45; letter-spacing: -.02em; }
+.today-log p { margin: 2px 0 0; text-wrap: pretty; }
+.today-log .ko { font-size: 14px; color: var(--dim); }
+/* 네 가지 높이: 아래로 갈수록 높은 말. 카드 더미가 아니라 흰 종이 한 장의 표다 */
+.levels { margin: 0 0 18px; padding: 18px 18px 8px; background: var(--paper); color: var(--on-paper); }
+.levels h3 { margin: 0 0 12px; font-size: 16px; font-weight: 800; line-height: 1.35; letter-spacing: -.035em; }
+.levels dl { margin: 0; }
+.levels div { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 0 12px; padding: 11px 0; border-top: 1px solid var(--paper-line); }
+.levels dt { font-size: 13px; color: var(--on-paper-2); }
+.levels dd { margin: 0 0 0 auto; font-size: 17px; font-weight: 750; letter-spacing: -.035em; }
+.next-story { margin: 0 0 6px; }
+.next-story img { display: block; width: 100%; aspect-ratio: 16 / 9; object-fit: cover; object-position: 50% 30%; margin-bottom: 12px; }
+.next-story .strong { margin: 0 0 4px; font-size: 18px; letter-spacing: -.035em; }
+.next-story .fine { font-size: 13.5px; line-height: 1.55; color: var(--dim); }
+/* 「좋아요」는 글을 덮지 않는다: 판 바로 위의 사진에 두고, 판이 위 띠까지 차오르면 진행 띠 위에 둔다(1화는 늘 같은 높이라 긴 판의 글을 잠깐 덮는다) */
+.story .app { --win-top: min(36%, max(calc(var(--layer-top) - 42px), calc(100% - var(--dock-gap) - var(--dock-h, 80px) - 56px))); }
+.story .win { top: var(--win-top); }
+.story .spark { top: calc(var(--win-top) + 21px) !important; }
+/* 저장 결과와 단추 하나: 기록이 길어도 늘 보이게 판 바닥에 붙인다 */
+.save-row { position: sticky; z-index: 1; bottom: -15px; display: grid; gap: 8px; margin: 12px -15px -15px; padding: 12px 15px 15px; border-top: 1px solid rgba(255,255,255,.12); background: #131318; }
+.save-row p { margin: 0; text-align: center; }
+.save-row .lead { color: var(--ink); font-weight: 650; }
+.save-row .pill { width: 100%; }
+.pill[aria-busy="true"] { background: rgba(255,255,255,.12); color: var(--dim); cursor: default; }
+
+@media (max-width: 340px) {
+  .story { --layer-top: calc(max(14px, env(safe-area-inset-top)) + 70px); }
+  .paper { padding: 32px 18px 22px; }
+  .paper .title .ko { font-size: 20px; }
+}

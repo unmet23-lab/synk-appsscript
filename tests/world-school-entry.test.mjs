@@ -13,7 +13,9 @@ import {LIFE_EXPRESSION_TEXT} from '../experiences/synk-world-app/life-content-l
 import {REASON_KIND} from '../experiences/school-front/school-people-lines.mjs';
 import {setLang,currentLang} from '../experiences/brand-opening/world-lang.mjs';
 import {setPref,getPref} from '../experiences/brand-opening/world-sound.mjs';
-import {STATUS_TEXT,askSeoha} from '../experiences/school-front/school-people-lines.mjs';
+import {STATUS_TEXT,askSeoha,selectSchoolSpeech} from '../experiences/school-front/school-people-lines.mjs';
+import {normalizeState} from '../experiences/school-front/school-host.mjs';
+import {readArrival} from '../experiences/synk-world-app/seoul-record.mjs';
 import {createWorldReminders} from '../experiences/synk-world-app/world-reminder-device.mjs';
 import {readReminderState,updateReminderSettings} from '../experiences/synk-world-app/world-reminders.mjs';
 import {readFileSync} from 'node:fs';
@@ -426,6 +428,46 @@ test('언어 · 소리: 앱 언어가 바뀌면 학교도, 앱 소리를 끄면 
   setPref('sound', false);
   assert.deepEqual(w.api.calls, [['setSound', false]]);
   assert.equal(JSON.parse(storage.getItem(SCHOOL_PREFS_KEY + 'A')).sound, false);
+});
+
+// 2화부터는 장면 이름이 scenes에 남지 않는다. 학교는 서울행 기록에 든 epDone(화를 마친 때)으로 2화를 본 것을 안다.
+const EP2 = Date.parse('2026-12-03T10:00:00Z');
+test('2화 마침: 학교로 넘기는 arrival에 epDone을 싣되, 회차 이름이고 값이 시각인 칸만 싣는다', async () => {
+  const epDoneOf = async arrival => (await (await opened(world({arrival}))).state()).arrival.epDone;
+  assert.deepEqual(await epDoneOf({...left, epDone: {s1e02: EP2, s1e03: 0}}), {s1e02: EP2, s1e03: 0});
+  assert.deepEqual(await epDoneOf({...left, epDone: {s1e02: EP2, after8: EP2, s1e2: EP2, s1e99: EP2, s1e04: '1', s1e05: null, s1e06: -1, s1e07: 1.5}}), {s1e02: EP2}, '8화 뒤 표시와 꼴이 틀린 칸은 뺀다');
+  for (const epDone of [undefined, null, [], 's1e02', 7, {}]) assert.deepEqual(await epDoneOf({...left, epDone}), {}, JSON.stringify(epDone));
+  // 다른 칸의 모양은 그대로다.
+  const {epDone, ...rest} = (await (await opened(world({arrival: {...left, epDone: {s1e02: EP2}}}))).state()).arrival;
+  assert.deepEqual(rest, (({epDone: _, ...same}) => same)((await (await opened(world())).state()).arrival));
+  assert.deepEqual(Object.keys(rest), ['stage', 'scenes', 'dream', 'dreamLocked']);
+  // 기록이 없는 손님(?school=1)도 빈 묶음이다.
+  installGlobals('?school=1');
+  assert.deepEqual((await (await opened(world({account: null}))).state()).arrival.epDone, {});
+});
+
+test('2화 마침: 학교를 연 채 2화를 마치면(다른 기기) 한 번만 다시 읽히고, 열기만 했거나 때만 달라지면 그대로다', async () => {
+  const w = world(), host = await opened(w);
+  await host.state();
+  const again = async () => { w.entry.refresh(); await wait(160); return w.api.calls.length; };
+  assert.equal(await again(), 0, '같은 기록이면 다시 그리지 않는다');
+  w.setArrival({...left, epOpen: {s1e02: EP2}});
+  assert.equal(await again(), 0, '2화를 열기만 했으면 그대로다');
+  w.setArrival({...left, epDone: {s1e02: 0}});
+  assert.equal(await again(), 1, '마친 때가 생기면 다시 읽힌다');
+  assert.deepEqual(w.api.calls, [['returned']]);
+  assert.equal(await again(), 1, '바뀐 표지를 기억한다');
+  w.setArrival({...left, epDone: {s1e02: EP2}});
+  assert.equal(await again(), 1, '때만 달라졌으면 그대로다');
+});
+
+test('2화 마침: 생활 기록의 epDone이 학교에서 하린의 한 줄까지 이어진다', async () => {
+  const harin = async arrival => {
+    const raw = await (await opened(world({arrival: readArrival(arrival)}))).state(), s = normalizeState(raw);
+    return selectSchoolSpeech({now: EP2, arrival: s.arrival, surface: 'room', npcId: 'harin', facts: {...s.facts, room: 'stage', seenPlaces: ['stage']}});
+  };
+  assert.equal((await harin({...left, epDone: {s1e02: EP2}})).line.ko, '웬일로 내가 먼저 왔네.');
+  assert.equal((await harin(left)).status, 'unmet');
 });
 
 test('refresh: 120ms로 모으고, 표지가 바뀐 때만 한 번 다시 읽힌다', async () => {

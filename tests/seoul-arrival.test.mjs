@@ -23,7 +23,7 @@ test('스위치 상수는 값 하나로 남아 있다', () => {
 // seoul-entry.mjs는 world-lang(브라우저 전역)을 불러서, 순수 함수만 글에서 꺼내 시험한다.
 const pure=(()=>{
  const body=entrySource.slice(entrySource.indexOf('export function seoulMode'),entrySource.indexOf('export function createSeoulEntry')).replace(/export function /g,'function ');
- return new Function(`${body};return {seoulMode,seoulDecision,photoView};`)();
+ return new Function(`${body};return {seoulMode,seoulDecision,photoView,moveAsk};`)();
 })();
 
 test('주소의 바로가기는 서울행을 띄우지 않는다', () => {
@@ -46,9 +46,13 @@ test('판별 표', () => {
  assert.deepEqual(d({mode:'auto',guest:{stage:'card'}}),{run:true,at:'title',fresh:true,reset:true});
  assert.deepEqual(d({mode:'auto',guest:{stage:'left'}}),{run:true,at:'title',fresh:true,reset:true});
  assert.deepEqual(d({mode:'auto',tutor:true}),{run:true,at:'title',fresh:true});
- // 계정: 서울행을 끝냈거나 튜터를 고른 학생의 기록은 그대로 두고 이번 판은 저장하지 않는다(keep). 끝내지 않은 기록은 이번 판이 새로 쓴다(reset)
+ // 계정: 서울행을 끝냈거나 학생증을 받고 튜터를 고른 학생의 기록은 그대로 두고 이번 판은 저장하지 않는다(keep). 끝내지 않은 기록은 이번 판이 새로 쓴다(reset)
  assert.deepEqual(d({mode:'auto',owner:'a',arrival:{stage:'left'}}),{run:true,at:'title',fresh:true,keep:true});
- assert.deepEqual(d({mode:'auto',owner:'a',tutor:true}),{run:true,at:'title',fresh:true,keep:true});
+ // 튜터만 고르고 학생증이 없는 계정은 지킬 학생증이 없으니 저장한다(장 261215-LIFE-seoul-drama-ep2-play 「1화를 마친 사실」). 기록이 없으면 처음처럼,
+ // 꿈만 고르고 멈췄으면 새 학생증부터다. 저장하지 않으면 1화를 마쳐도 2화를 열 학생증이 남지 않는다.
+ assert.deepEqual(d({mode:'auto',owner:'a',tutor:true}),{run:true,at:'title',fresh:true});
+ for(const stage of ['prologue','dream'])assert.deepEqual(d({mode:'auto',owner:'a',arrival:{stage},tutor:true}),{run:true,at:'title',fresh:true,reset:true},stage);
+ assert.deepEqual(d({mode:'auto',owner:'a',arrival:{stage:'left'},tutor:true}),{run:true,at:'title',fresh:true,keep:true});
  assert.deepEqual(d({mode:'auto',owner:'a',arrival:{stage:'card'},tutor:true}),{run:true,at:'title',fresh:true,keep:true});
  assert.deepEqual(d({mode:'auto',owner:'a',arrival:{stage:'card'}}),{run:true,at:'title',fresh:true,reset:true});
  assert.deepEqual(d({mode:'auto',owner:'a'}),{run:true,at:'title',fresh:true});
@@ -89,6 +93,47 @@ test('판별 표', () => {
  assert.deepEqual(d({mode:'resume',owner:'a',arrival:{stage:'dream'}}),{run:true,at:'title'});
  assert.deepEqual(d({mode:'resume',owner:'a'}),{run:true,at:'title',fresh:true});
  assert.deepEqual(d({mode:'resume',owner:'a',tutor:true}),{run:false});
+});
+
+// 로그인하고 돌아온 학생의 물음 표 네 줄(장 261215-LIFE-seoul-drama-ep2-play). 서울행 기록이 있는지가 아니라 학생증이 있는지로 가른다.
+const WRAP={id:'s1e01.wrap',at:2000};
+test('물음 표: 손님으로 하다 로그인한 학생에게 무엇을 물을까',()=>{
+ const {moveAsk:ask,seoulDecision:d}=pure,asks=(arrival,guest)=>ask({owner:'a',arrival,guest});
+ // 첫째 줄: 계정에 서울행 기록이 없다. 손님이 무엇을 했든 지금 물음 그대로다
+ for(const guest of [{stage:'dream'},{stage:'card'},{stage:'card',scenes:[WRAP]},{stage:'left',scenes:[WRAP]}])assert.deepEqual(asks(null,guest),{ep1:false});
+ // 둘째 줄: 계정은 학생증 전에 멈췄고 손님에게 학생증이 있다. 꿈만 고른 계정 기록이 손님의 학생증과 1화를 묻지 않고 지우면 안 된다
+ for(const stage of [undefined,'prologue','dream'])assert.deepEqual(asks({stage},{stage:'card',scenes:[WRAP]}),{ep1:false},stage);
+ assert.deepEqual(asks({stage:'dream',scenes:[WRAP]},{stage:'left'}),{ep1:false});
+ // 셋째 줄: 계정에 학생증이 있고 1화 전이며, 손님이 1화를 마쳤다. 1화를 마친 사실만 묻는다. 장면 줄이 글자뿐인 옛 기록도 같다
+ for(const stage of ['card','left'])for(const scenes of [[WRAP],['s1e01.wrap']])assert.deepEqual(asks({stage,scenes:[{id:'booth',at:1}]},{stage:'card',scenes}),{ep1:true},stage);
+ // 넷째 줄: 그 밖에는 묻지 않는다
+ assert.equal(asks({stage:'card',scenes:[WRAP]},{stage:'card',scenes:[WRAP]}),null,'계정도 1화를 마쳤다');
+ assert.equal(asks({stage:'card'},{stage:'card'}),null,'손님이 1화를 마치지 않았다');
+ assert.equal(asks({stage:'dream'},{stage:'dream'}),null,'둘 다 학생증 전이다');
+ assert.equal(asks({stage:'card'},null),null,'이 기기에 손님 사본이 없다');
+ assert.equal(ask({owner:'guest',guest:{stage:'card',scenes:[WRAP]}}),null,'손님에게는 묻지 않는다');
+ // 판별도 같은 표로 묻는다: 주소로 들어와도, 스위치를 끈 판이어도, 2화 칸에서 로그인했어도, 튜터를 골랐어도. 바로가기와 막힌 계정은 가로채지 않는다
+ const second={owner:'a',arrival:{stage:'dream'},guest:{stage:'card'}},third={owner:'a',arrival:{stage:'left'},guest:{stage:'card',scenes:[WRAP]}};
+ for(const more of [{mode:'auto'},{mode:null},{mode:'force'},{mode:'auto',toEp2:true},{mode:'auto',tutor:true}]){
+  assert.deepEqual(d({...second,...more}),{run:true,ask:true});
+  assert.deepEqual(d({...third,...more}),{run:true,ask:true,ep1:true});
+ }
+ for(const more of [{mode:'bypass'},{mode:'auto',blocked:true},{mode:'auto',native:true}])assert.deepEqual(d({...third,...more}),{run:false});
+});
+
+test('2화 칸에서 로그인하고 돌아온 탭은 첫 장면 대신 저장된 내 길로 간다: 계정에 1화 마침이 있을 때만',()=>{
+ const {seoulDecision:d}=pure,done={stage:'left',scenes:[WRAP]};
+ // 묻지 않은 때(지금의 auto)도, 물음에 답한 뒤(resume)도, 스위치를 끈 판도 같다. 서울행을 끝낸 학생증(left)이어도 관문이 아니라 내 길이다
+ for(const mode of ['auto','resume',null,'force'])for(const stage of ['card','left'])assert.deepEqual(d({mode,owner:'a',arrival:{...done,stage},toEp2:true}),{run:true,at:'road'},`${mode} ${stage}`);
+ assert.deepEqual(d({mode:'auto',owner:'a',arrival:done,tutor:true,toEp2:true}),{run:true,at:'road'},'튜터를 고른 계정도 같다');
+ assert.deepEqual(d({mode:'auto',owner:'a',arrival:{...done,team:'rivet',epOpen:{s1e02:1}},toEp2:true}),{run:true,at:'road'},'지원서를 낸 계정도 같다');
+ // 1화 마침이 없거나 손님이거나 표시가 없으면 지금 길 그대로다
+ assert.deepEqual(d({mode:'auto',owner:'a',arrival:{stage:'left'},toEp2:true}),{run:true,at:'title',fresh:true,keep:true});
+ assert.deepEqual(d({mode:'auto',owner:'a',toEp2:true}),{run:true,at:'title',fresh:true});
+ assert.deepEqual(d({mode:'auto',guest:done,toEp2:true}),{run:true,at:'title',fresh:true,reset:true});
+ assert.deepEqual(d({mode:'auto',owner:'a',arrival:done}),{run:true,at:'title',fresh:true,keep:true});
+ assert.deepEqual(d({mode:'resume',owner:'a',arrival:done}),{run:false});
+ for(const more of [{mode:'bypass'},{mode:'auto',blocked:true},{mode:'auto',native:true}])assert.deepEqual(d({...more,owner:'a',arrival:done,toEp2:true}),{run:false});
 });
 
 test('링크로 들어오면 오프닝을 처음처럼 다시 보인다: 지우는 글자가 오프닝의 SEEN과 같다', () => {
@@ -407,8 +452,9 @@ test('공개 빌드가 서울행을 싣고 시험 · 설계는 뺀다', () => {
  const server=read('experiences/synk-world-app/server.mjs');for(const name of listed)assert.ok(server.includes(`'/drama/s1/${name}'`),name);
 });
 
-test('시범판 파일을 고치지 않았다: 서울행은 부모 쪽에서만 읽는다', () => {
- const pilot=read('experiences/drama/pilot/pilot.mjs');
+test('재생기는 서울행을 모른다: 서울행이 부모 쪽에서 읽고, 재생기에는 2화 저장 통로를 못 찾았을 때의 내 길 링크 하나만 있다', () => {
+ // 줄 주석(장 이름)과 그 링크(../?seoul=road — 셸이 2화 칸에서 로그인한 표시와 같게 읽는다) 하나를 빼면 서울행 낱말이 없다
+ const pilot=read('experiences/drama/pilot/pilot.mjs').replace(/^\s*\/\/.*$/gm,'').replace("'../?seoul=road'",'');
  assert.ok(!/seoul|서울행/i.test(pilot));
  assert.ok(!/SYNKSeoulHost/.test(read('experiences/drama/pilot/index.html')));
 });

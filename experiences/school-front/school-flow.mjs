@@ -23,7 +23,7 @@ export function createTimeline({timer=setTimeout,clear=clearTimeout}={}){
   cancel:drop};
 }
 /** 서하를 부르는 이름: 부르는 말이 비면 「서하」만. */
-export const callLabel=call=>({ko:call?`서하 ${call}`:'서하',en:'Seoha',mn:'Соха'});
+export const callLabel=call=>({ko:call?`서하 ${call}`:'서하',en:'Seoha',mn:'Сөха'});
 /** host가 화면의 일을 못 했나(빈 대답 · false · 오류 · 여는 곳 없음). */
 export const failed=r=>r===false||r==null||!!(r.error||r.unavailable||r.ok===false);
 // 활동을 마치고 돌아왔을 때 새 기록으로 다시 그릴 종이. 풀던 문제(topik4 · mock)와 적던 날짜(keep4)는 그대로 둔다.

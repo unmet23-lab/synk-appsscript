@@ -24,7 +24,8 @@ function readSign(value,name){
 const PROGRESS_TEXT=['team','addr','auditionDoor','door','memberColor'],PROGRESS_TIME=['preShoot','roomInvite'],PROGRESS_MAP=['epOpen','epDone','roomScenes'],PROGRESS_LIST=['room','auditions','보낼사건'];
 export const PROGRESS_FIELDS=Object.freeze([...PROGRESS_TEXT,...PROGRESS_MAP,...PROGRESS_TIME,...PROGRESS_LIST]);
 const rawCopy=value=>{try{return JSON.parse(JSON.stringify(value));}catch{return null;}};
-function readProgress(value){
+// 생활 기록 맨 위의 시즌 1 칸(season1-store.mjs)도 진도 칸을 같은 눈으로 읽는다.
+export function readProgress(value){
  const out={};
  for(const k of PROGRESS_TEXT)out[k]=typeof value[k]==='string'&&value[k].length<=40?value[k]:null;
  for(const k of PROGRESS_MAP){const v=object(value[k])?rawCopy(value[k]):null;out[k]=object(v)?v:{};}

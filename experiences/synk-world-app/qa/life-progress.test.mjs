@@ -155,13 +155,13 @@ test('a rejected draft survives a new port and requires an explicit local/remote
  const f=accountFixture({reject:true}),initial=await connected(f);initial.progress.startLesson(lessons[0]);initial.progress.setStage(lessons[0].id,{phase:'story',sceneIndex:2});await initial.progress.flush();
  const restored=await f.account.prepareLifeProgress({storage:f.cache,target:{}});assert.equal(restored.recoverySnapshot().lessons[lessons[0].id].stage.sceneIndex,2);
  assert.throws(()=>restored.storage.getItem(LIFE_PROGRESS_KEY),{code:'LIFE_PROGRESS_REJECTED'});assert.equal(restored.status().phase,'unsaved');
- await restored.resolve('local');assert.equal(restored.status().phase,'unsaved','an unchanged remote contract cannot report a save');
- f.allowContract();await restored.resolve('local');assert.equal(restored.status().phase,'synced');assert.equal(JSON.parse(restored.storage.getItem(LIFE_PROGRESS_KEY)).lessons[lessons[0].id].stage.sceneIndex,2);
+ await restored.resolve('local',{combine:chosen=>chosen});assert.equal(restored.status().phase,'unsaved','an unchanged remote contract cannot report a save');
+ f.allowContract();await restored.resolve('local',{combine:chosen=>chosen});assert.equal(restored.status().phase,'synced');assert.equal(JSON.parse(restored.storage.getItem(LIFE_PROGRESS_KEY)).lessons[lessons[0].id].stage.sceneIndex,2);
  assert.ok([...f.cache.data.keys()].some(key=>key.includes(':rejected:')),'rejected originals remain archived');restored.dispose();
 });
 test('choosing remote progress keeps the rejected original archived without silently importing it',async()=>{
  const f=accountFixture({reject:true}),initial=await connected(f);initial.progress.startLesson(lessons[0]);await initial.progress.flush();
- const restored=await f.account.prepareLifeProgress({storage:f.cache,target:{}});await restored.resolve('remote');assert.equal(restored.storage.getItem(LIFE_PROGRESS_KEY),null);assert.equal(restored.status().rejected,0);
+ const restored=await f.account.prepareLifeProgress({storage:f.cache,target:{}});await restored.resolve('remote',{combine:chosen=>chosen});assert.equal(restored.storage.getItem(LIFE_PROGRESS_KEY),null);assert.equal(restored.status().rejected,0);
  assert.ok([...f.cache.data.keys()].some(key=>key.includes(':rejected:')));restored.dispose();
 });
 test('logout beats a delayed life save; old port cannot read, save or apply its acknowledgement',async()=>{

@@ -1,0 +1,217 @@
+// 2화 재생의 셈(장 261215-LIFE-seoul-drama-ep2-play). 화면 없이 시험할 수 있는 함수만 둔다 — 화면은 screen.mjs와 views.mjs가 그린다.
+// 강의 꼴은 lesson-shape.mjs의 머리글에 있다.
+
+/* ── 글의 크기와 나누기 ── */
+// 자막 한 줄은 한글 16자, 한 화면은 두 줄까지다(docs/디자인/드라마_장면/README.md). 한글은 1, 라틴 글자와 숫자, 빈칸, 부호는 0.5로 센다.
+export const SCREEN_UNITS = 32;
+const HANGUL = /[ᄀ-ᇿ㄰-㆏가-힣]/;
+export function units(text) {
+  let n = 0;
+  for (const ch of String(text ?? '')) n += HANGUL.test(ch) ? 1 : 0.5;
+  return n;
+}
+
+/** 문장으로 나눈다. 마침표, 느낌표, 물음표, 말줄임표 뒤의 빈칸에서만 나누므로 「…어, 이 사진」처럼 앞에 붙은 말줄임표는 그대로다.
+ *  앞을 돌아보는 정규식은 쓰지 않는다: iOS 16.3까지의 사파리는 그 문법을 읽지 못해 파일 전체가 열리지 않는다. */
+export const sentences = (text) => String(text ?? '').trim().replace(/([.!?…]["'”’」』)]?)\s+/gu, '$1\u0000').split('\u0000').filter(Boolean);
+
+// 두 줄에 안 들어가는 한 문장은 쉼표에서, 그래도 길면 가운데에 가장 가까운 빈칸에서 나눈다. 빈칸이 없으면 더 나누지 않는다.
+function pieces(sentence, limit) {
+  if (units(sentence) <= limit) return [sentence];
+  const cuts = [...sentence.matchAll(/\s+/gu)].map((m) => ({ at: m.index, end: m.index + m[0].length, comma: /[,，]$/u.test(sentence.slice(0, m.index)) }));
+  if (!cuts.length) return [sentence];
+  const half = units(sentence) / 2;
+  const off = (c) => Math.abs(units(sentence.slice(0, c.at)) - half);
+  const commas = cuts.filter((c) => c.comma);
+  const cut = (commas.length ? commas : cuts).reduce((best, c) => (off(c) < off(best) ? c : best));
+  return [...pieces(sentence.slice(0, cut.at), limit), ...pieces(sentence.slice(cut.end), limit)];
+}
+
+// 이어진 짧은 문장들을 화면으로 묶는다. 화면 수가 가장 적은 것 가운데 가장 긴 화면이 짧은 쪽(고르게 나뉘는 쪽)을 고른다.
+function balance(list, limit) {
+  const size = (a, b) => units(list.slice(a, b).join(' '));
+  let best = null;
+  const walk = (from, cuts, widest) => {
+    if (best && (cuts.length > best.cuts.length || (cuts.length === best.cuts.length && widest >= best.widest))) return;
+    if (from === list.length) { best = { cuts, widest }; return; }
+    for (let to = from + 1; to <= list.length; to += 1) {
+      const w = size(from, to);
+      if (w > limit && to > from + 1) break;
+      walk(to, [...cuts, to], Math.max(widest, w));
+    }
+  };
+  walk(0, [], 0);
+  let from = 0;
+  return best.cuts.map((to) => { const part = [from, to]; from = to; return part; });
+}
+
+/**
+ * 상대 대사를 자막 화면으로 나눈다. 돌려줌 [{ text, meaning, meaningMn }]. 두 줄 안이면 한 화면이다.
+ * 뜻은 문장 수가 한국어와 같을 때만 짝을 지어 나누고, 다르면 화면마다 대사 전체의 뜻을 둔다 — 남의 문장 뜻이 붙지 않게.
+ */
+export function screensOf(line, limit = SCREEN_UNITS) {
+  const whole = { text: line.text, meaning: line.meaning, meaningMn: line.meaningMn };
+  if (units(line.text) <= limit) return [whole];
+  const ko = sentences(line.text);
+  const pair = (text) => { const list = sentences(text); return list.length === ko.length ? list : null; };
+  const en = pair(line.meaning), mn = pair(line.meaningMn);
+  const meant = (from, to) => ({ meaning: en ? en.slice(from, to).join(' ') : line.meaning, meaningMn: mn ? mn.slice(from, to).join(' ') : line.meaningMn });
+  const out = [];
+  for (let i = 0; i < ko.length;) {
+    if (units(ko[i]) > limit) {
+      for (const text of pieces(ko[i], limit)) out.push({ text, ...meant(i, i + 1) });
+      i += 1;
+      continue;
+    }
+    let end = i;
+    while (end < ko.length && units(ko[end]) <= limit) end += 1;
+    for (const [from, to] of balance(ko.slice(i, end), limit)) out.push({ text: ko.slice(i + from, i + to).join(' '), ...meant(i + from, i + to) });
+    i = end;
+  }
+  return out;
+}
+
+/** 문장이 둘 이상인 두 줄 화면은 문장 사이에서 줄을 바꾼다(\n). 어느 쪽이든 한 줄을 넘으면 그대로 두고 화면이 고르게 나눈다.
+ *  한 줄에 들어가도 말을 멈췄다 잇는 대사(「고향이… …그 역」)는 멈춘 자리에서 바꾼다. 한 줄에 두면 말줄임표가 잘못 겹친 글로 보인다. */
+export function breakLines(text) {
+  const list = sentences(text);
+  let best = null;
+  if (text.includes('\n')) return text;
+  if (units(text) <= SCREEN_UNITS / 2) {
+    const i = list.findIndex((x, n) => n > 0 && x.startsWith('…'));
+    return i < 0 ? text : `${list.slice(0, i).join(' ')}\n${list.slice(i).join(' ')}`;
+  }
+  for (let i = 1; i < list.length; i += 1) {
+    const rows = [list.slice(0, i).join(' '), list.slice(i).join(' ')], wide = Math.max(...rows.map(units));
+    if (wide <= SCREEN_UNITS / 2 && (!best || wide < best.wide)) best = { wide, text: rows.join('\n') };
+  }
+  return best?.text ?? text;
+}
+
+/** 소리 길이(초)를 화면의 글 길이대로 나눠 시작 시각(at)을 단다. 길이를 아직 모르면 첫 화면만 0이고 나머지는 끝이 없다. */
+export function timeScreens(screens, seconds) {
+  const known = Number.isFinite(seconds) && seconds > 0;
+  const total = screens.reduce((sum, x) => sum + units(x.text), 0) || 1;
+  let before = 0;
+  return screens.map((x, i) => {
+    const at = i === 0 ? 0 : known ? Math.round((before / total) * seconds * 100) / 100 : Infinity;
+    before += units(x.text);
+    return { ...x, at };
+  });
+}
+
+/** 지문을 읽는 시간(밀리초). 한글은 한 자 90ms, 그 밖의 글은 55ms이고 1.8초보다 짧지 않고 9초보다 길지 않다. */
+export function readMs(text) {
+  let n = 0;
+  for (const ch of String(text ?? '')) n += HANGUL.test(ch) ? 90 : 55;
+  return Math.min(9000, Math.max(1800, n));
+}
+
+/* ── 학생의 이름 ── */
+// 강의 글에 남는 자리는 {이름}(뜻은 {name}) 하나뿐이다. 학생증에 이름이 없으면 자리를 어색하게 남기지 않고 부르지 않는 글로 바꾼다.
+const clean = (v) => (typeof v === 'string' ? v.trim() : '');
+export function fillText(text, name) {
+  if (typeof text !== 'string' || !text.includes('{이름}')) return text;
+  const who = clean(name);
+  return who ? text.split('{이름}').join(who) : text.replace(/\{이름\} 씨는/gu, '학생은').replace(/\{이름\} 씨/gu, '학생').split('{이름}').join('나');
+}
+export function fillMeaning(text, name, me) {
+  if (typeof text !== 'string' || !text.includes('{name}')) return text;
+  const who = clean(name);
+  if (who) return text.split('{name}').join(who);
+  return text.replace(/,\s*\{name\}(?=[?!.])/gu, '').replace(/\{name\},\s*(\S)/gu, (_, c) => c.toUpperCase()).split('{name}').join(me);
+}
+/** 대사 하나의 이름 자리를 채운 새 대사. 한국어에는 한글 이름, 뜻에는 라틴 이름을 쓴다. */
+export function fillLine(line, student) {
+  const latin = clean(student?.nameEn) || clean(student?.name);
+  return { ...line, text: fillText(line.text, student?.name), meaning: fillMeaning(line.meaning, latin, 'me'), meaningMn: fillMeaning(line.meaningMn, latin, 'би') };
+}
+
+/* ── 줄 펴기 ── */
+/** 이 학생에게 보일 한 줄: 팀에 따라 갈린 대사를 고르고 이름을 채운다. 고르기(choice)의 두 갈래도 같이 편다. */
+export function itemFor(item, { team, student }) {
+  if (item.type === 'actor') {
+    const { byTeam, ...rest } = item;
+    return fillLine(byTeam ? { ...rest, ...byTeam[team] } : rest, student);
+  }
+  if (item.type === 'student') return fillLine(item, student);
+  if (item.type === 'choice') return { ...item, options: item.options.map((o) => ({ ...o, items: o.items.map((x) => itemFor(x, { team, student })) })) };
+  if (item.type !== 'screen') return item;
+  if (item.messages) return { ...item, messages: item.messages.map((m) => fillLine(m, student)) };
+  if (item.lines) return { ...item, lines: item.lines.map((l) => fillLine(l, student)) };
+  return item;
+}
+/** 그 장면에서 이 학생이 도는 줄(오디션은 고른 꿈의 판 하나). 다시 하기 장면은 줄이 없다. */
+export function sceneLines(scene, { dream, team, student }) {
+  const items = scene.kind === 'audition' ? scene.byDream[dream] : scene.items;
+  return (items ?? []).map((item) => itemFor(item, { team, student }));
+}
+/** 네 장면에서 말이 오가는 줄(상대와 학생)만 대본 차례로. 노트 고르기와 녹음 보내기가 이 목록에서 줄을 찾는다. */
+export function spokenLines(lesson, where) {
+  return lesson.scenes.flatMap((scene) => sceneLines(scene, where)).filter((x) => x.type === 'actor' || x.type === 'student');
+}
+/** 그 학생 줄 바로 앞에서 말을 건 상대 대사(다시 하기의 들머리). 같은 장면 안에서만 찾고, 못 알아들은 말은 건너뛴다. */
+export function promptOf(lesson, where, lineId) {
+  for (const scene of lesson.scenes) {
+    const items = sceneLines(scene, where), at = items.findIndex((x) => x.type === 'student' && x.id === lineId);
+    if (at >= 0) return items.slice(0, at).reverse().find((x) => x.type === 'actor' && !x.garbled) ?? null;
+  }
+  return null;
+}
+
+/** 그 장면을 열 때 깔아 둘 사진: 장면의 사진, 없으면 앞 장면들에서 마지막으로 보였을 사진, 그것도 없으면 표지. 하나도 없으면 null. */
+export function stillBefore(lesson, where, n) {
+  for (let at = n; at >= 1; at -= 1) {
+    const scene = lesson.scenes[at - 1];
+    const last = at < n ? sceneLines(scene, where).reverse().find((x) => x.still)?.still : null;
+    if (last ?? scene.still) return last ?? scene.still;
+  }
+  return lesson.assets?.poster ?? null;
+}
+/** 그 대사를 하던 자리의 사진(다시 하기 뒤에 깐다). 그 줄까지 마지막으로 바뀐 사진이고, 없으면 그 장면을 열 때의 사진이다. 없는 줄이면 null. */
+export function stillAt(lesson, where, lineId) {
+  for (const [i, scene] of lesson.scenes.entries()) {
+    const items = sceneLines(scene, where), at = items.findIndex((x) => x.id === lineId);
+    if (at >= 0) return items.slice(0, at + 1).reverse().find((x) => x.still)?.still ?? stillBefore(lesson, where, i + 1);
+  }
+  return null;
+}
+
+/** 속말(inner): 그 나라에서 「밥 먹었어요?」가 인사인지 확인된 학생에게만 글을 준다. 나라를 모르거나 확인되지 않았으면 null(줄을 건너뛴다). */
+export function innerLine(item, from) {
+  const at = clean(from);
+  if (!at) return null;
+  for (const side of ['yes', 'no']) if (item.countries?.[side]?.includes(at)) return item.byCountry[side];
+  return null;
+}
+
+/** 모범에 「-습니다」로 끝나는 문장이 있는 줄인지. 그런 줄에는 「끝에 '요'를 붙여 말해요」라고 안내하지 않는다(요와 습니다 둘 다 맞다). */
+export const endsFormal = (text) => sentences(text).some((x) => /[가-힣]니다[.!?…]*$/u.test(x));
+
+/* ── 마지막 장면 ── */
+/**
+ * 다시 할 한 줄. 이번 판에서 막힌 줄 → 학습 기록에 남은 2화의 틀린 줄(아직 고치지 않은 것 먼저) → 목표 줄.
+ * stuck: pickNote()의 답 { item, note, takeId } | null. plan: planRevisit()의 답 | null(모름).
+ */
+export function lineToRetry({ stuck, plan, lineIds, goal }) {
+  if (stuck) return { lineId: stuck.item.id, mode: 'note', note: stuck.note, noteTakeId: stuck.takeId ?? null, kind: stuck.note.kind, from: 'now' };
+  const mistakes = (plan?.mistakes ?? []).filter((m) => lineIds.includes(m.lineId));
+  const past = mistakes.find((m) => !m.fixed) ?? mistakes[0];
+  if (past) return { lineId: past.lineId, mode: 'note', note: null, noteTakeId: null, kind: past.kind, from: 'record' };
+  return { lineId: goal, mode: 'practice', note: null, noteTakeId: null, kind: null, from: 'goal' };
+}
+
+/**
+ * 처음 보는 대사 둘. 안 본 줄(seen이 false)을 대본 차례로 먼저, 모자라면 본 줄로 채운다. 본 적이 있는지 모르는 줄은 본 줄로 친다.
+ * fresh: 둘 다 안 본 것이 확실한지 — 그때만 「처음 보는 대사」라고 부른다.
+ */
+export function pickNewLines(candidates, seen, count = 2) {
+  const asked = candidates.map((c) => ({ candidate: c, unseen: seen(c.id) === false }));
+  const lines = [...asked.filter((x) => x.unseen), ...asked.filter((x) => !x.unseen)].slice(0, count);
+  return { lines, fresh: lines.length === count && lines.every((x) => x.unseen) };
+}
+/** 1화의 새 상황 화면이 받는 문항 꼴. 본 적이 있거나 모르는 줄은 reviewed를 내려 새 말을 해낸 기록으로 남지 않게 하고, 모범의 검수 여부는 따로 넘긴다. */
+export function newLineItem({ candidate: c, unseen }) {
+  return { id: c.id, prompt: c.prompt.en, promptKo: c.prompt.ko, promptMn: c.prompt.mn, skill: c.skill, difficulty: c.difficulty, answerSec: c.answerSec,
+    reviewed: unseen && c.reviewed === true, modelReviewed: c.reviewed === true };
+}

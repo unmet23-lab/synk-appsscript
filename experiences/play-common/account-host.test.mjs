@@ -54,6 +54,33 @@ test('late responses after logout cannot restore an ended account',async()=>{
 test('the save contract excludes credentials, unknown keys and oversized values',()=>{
   assert.throws(()=>validatePlayRecords({'synk.oauth.session.world':'{}'}));assert.throws(()=>validatePlayRecords({[key]:'{"access_token":"secret"}'}));assert.throws(()=>validatePlayRecords({[key]:JSON.stringify('a'.repeat(600000))}));assert.throws(()=>validatePlayChanges([{key,previous:null,value:null},{key,previous:null,value:'{}'}]));
 });
+test('a choice folds what only the other side holds into the chosen value in one write; a throw applies nothing and an open game keeps the chosen value as its base',async t=>{
+ const remote=server(),local=storage(),a=make(remote),b=make(remote,'a',local);t.after(()=>{a.stop();b.stop();});await a.ready();await b.ready();
+ const stale=b.storage(),saved=()=>remote.accounts.get('a').state.records[key],backups=()=>[...local.map.keys()].filter(k=>k.includes(':recovery:')).length;stale.getItem(key);
+ a.storage().setItem(key,'{"a":1}');await a.flush();stale.setItem(key,'{"b":1}');await assert.rejects(b.flush(),{code:'REVISION_CONFLICT'});
+ // A throw applies nothing: the draft, the conflict and the account stay, and no backup is written
+ await assert.rejects(b.resolve('local',{combine(){throw Error('fold failed');}}),/fold failed/);
+ assert.equal(b.status().phase,'conflict');assert.equal(b.status().pending,1);assert.equal(backups(),0);assert.equal(saved(),'{"a":1}');
+ const calls=[];let stored=0;
+ await b.resolve('local',{combine(k,chosen,other){calls.push([k,chosen,other]);return JSON.stringify({...JSON.parse(chosen),...JSON.parse(other)});},stored(){stored++;assert.equal(saved(),'{"a":1}','stored runs once the folded value is in the outbox, before it is sent');}});
+ assert.deepEqual(calls,[[key,'{"b":1}','{"a":1}']]);assert.equal(stored,1);assert.equal(backups(),1);assert.equal(saved(),'{"b":1,"a":1}');
+ // The open game saw the replaced draft. Its base is the value chosen, not the folded one, so a write that never read the folded value meets the CAS
+ stale.setItem(key,'{"b":2}');await assert.rejects(b.flush(),{code:'REVISION_CONFLICT'});assert.equal(saved(),'{"b":1,"a":1}');
+ // A game that reads again writes on top of the folded value
+ await b.resolve('remote');const fresh=b.storage();assert.equal(fresh.getItem(key),'{"b":1,"a":1}');fresh.setItem(key,'{"b":3,"a":1}');await b.flush();assert.equal(saved(),'{"b":3,"a":1}');
+});
+test('a choice that replaces a drama life draft must fold; a plain choice is refused and applies nothing, other records choose as before',async t=>{
+ const life='synk.life-korean.progress.v1',remote=server(),local=storage(),a=make(remote),b=make(remote,'a',local);t.after(()=>{a.stop();b.stop();});await a.ready();await b.ready();
+ const stale=b.storage();stale.getItem(life);stale.getItem(key);
+ a.storage().setItem(life,'{"a":1}');a.storage().setItem(key,'{"a":1}');await a.flush();stale.setItem(life,'{"b":1}');stale.setItem(key,'{"b":1}');await assert.rejects(b.flush(),{code:'REVISION_CONFLICT'});
+ await assert.rejects(b.resolve('local'),{code:'PLAY_CHOICE_IN_WORLD'});
+ assert.equal(b.status().phase,'conflict');assert.equal(b.status().pending,2,'both drafts stay');assert.equal([...local.map.keys()].filter(k=>k.includes(':recovery:')).length,0);
+ assert.equal(remote.accounts.get('a').state.records[life],'{"a":1}');
+ await b.resolve('local',{combine:(k,chosen)=>chosen});assert.equal(remote.accounts.get('a').state.records[life],'{"b":1}');assert.equal(remote.accounts.get('a').state.records[key],'{"b":1}');
+ // Other records keep the plain choice
+ const fresh=b.storage();fresh.getItem(key);a.storage().getItem(key);await a.retry();a.storage().setItem(key,'{"a":2}');await a.flush();fresh.setItem(key,'{"b":2}');await assert.rejects(b.flush(),{code:'REVISION_CONFLICT'});
+ await b.resolve('remote');assert.equal(remote.accounts.get('a').state.records[key],'{"a":2}');
+});
 test('an open game cannot silently overwrite remote progress after a foreground refresh',async()=>{
  const remote=server(),a=make(remote),b=make(remote);await a.ready();await b.ready();const openGame=b.storage();assert.equal(openGame.getItem(key),null);
  a.storage().setItem(key,'{"last":4}');await a.flush();await b.retry();

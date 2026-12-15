@@ -1,6 +1,6 @@
 // WORLD의 익명 핵심 행동 보내기(그룹 합류 설계 5절 「계측」, 보내는 자리 규칙은 docs/오리진/설계_반응고리.md).
 // 2화 지원서를 처음 낼 때 world_apply_submit을 한 번 보낸다. 처음인지는 진도 기록 모듈의 지원서내기가 돌려주는 처음이 정하고 여기서 세지 않는다.
-// 지원서 조각(experiences/drama/s1/화면조각/지원서.mjs)을 띄우는 재생 화면이 옵션.계측에 sendWorldAction을 넘긴다. 조각을 쓰지 않는 자리는 sendFirstApply를 쓴다.
+// 세는 것은 부모 창이다: 2화 창에서 낸 지원서는 season1-host.mjs가 저장 결과를 받은 뒤 app-shell.mjs가 넘긴 sendWorldAction으로 한 번 보내고, 창 안의 지원서 조각(experiences/drama/s1/화면조각/지원서.mjs)은 세지 않는다. 적기의 결과를 바로 받는 자리는 sendFirstApply를 쓴다(지금 부르는 화면은 없다).
 // 쪽, 행동 이름과 판 이름만 나간다. 학생 이름, 팀, 부르는 말, 계정은 싣지 않는다. 받는 곳, 세는 조건(synk.im의 사람 방문), 쪽 이름은 공개 방문 셈 자산이 정한다.
 // 아래 셋은 tools/사이트방문/의 핵심행동목록.json, 행동송신.mjs와 같아야 한다(tests/world-core-action.test.mjs가 대조한다).
 export const WORLD_PAGE='/world/';

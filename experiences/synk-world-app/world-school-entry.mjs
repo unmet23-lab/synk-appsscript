@@ -7,7 +7,7 @@ import {currentLang,onLang,setLang} from '../brand-opening/world-lang.mjs';
 import {onPref,setPref,getPref} from '../brand-opening/world-sound.mjs';
 import {homeTutorDays} from '../brand-opening/home-tutor-days.mjs';
 import {LOOK_FACES} from '../seoul-arrival/data.mjs';
-import {꿈바꾸기닫힘} from '../drama/s1/진도기록.mjs';
+import {꿈바꾸기닫힘,진도칸읽기} from '../drama/s1/진도기록.mjs';
 import {LESSONS} from './life-content.mjs';
 import {lifeExpressionText} from './life-content-lang.mjs';
 import {isCafeLesson,CAFE_COMPOSE_ID} from './cafe-activity.mjs';
@@ -38,6 +38,9 @@ const GAME_IDS=new Set(['runner','rhythm','hangul','order','entry','blank','snap
 const PC_CLOSED=new Set(['speaking','drama']);
 const object=value=>!!value&&typeof value==='object'&&!Array.isArray(value);
 const list=value=>Array.isArray(value)?value:[];
+// 마친 화: 진도 기록 모듈이 읽은 epDone에서 회차 이름(s1e02 …)인 칸만. 8화 뒤 표시(after8)는 회차가 아니라 뺀다.
+// 2화부터는 장면 이름이 scenes에 남지 않아, 학교는 이 칸으로 어느 회차를 봤고 누구를 만났는지 안다.
+const doneEpisodes=arrival=>Object.fromEntries(Object.entries(진도칸읽기(arrival).epDone).filter(([id])=>/^s1e\d{2}$/.test(id)));
 const text=(value,max=200)=>typeof value==='string'?value.trim().slice(0,max):'';
 const finite=value=>typeof value==='number'&&Number.isFinite(value);
 const DATE_RE=/^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/;
@@ -353,7 +356,8 @@ export function createSchoolEntry({client,life,home={},worldUrl,launchGame,openL
  const k4sig=()=>{try{const {readState:r,room,ask,today}=keep4.snapshot();return [r,room,ask,today];}catch{return null;}};
  // 학습 설정의 시험 칸도 본다: 다른 탭이나 기기에서 주간 계획만 바뀌어 추천 활동이 그대로여도 홈 칸의 할 일과 이번 주 종이가 새 계획을 말하게.
  const examSig=()=>{const v=profileValues();return [v.examType||null,v.examDate||null,v.targetGrade??null,v.weeklyMinutes??null];};
- const sigOf=(who,plan,state,count,arrival)=>JSON.stringify([k4sig(),examSig(),who,plan?.selected?.id||null,typeof plan?.reason==='string'?plan.reason:'',state,count??null,arrival?.stage||null,arrival?.dream||null]);
+ // 2화를 마쳤는지도 본다: 학교를 연 채 다른 기기에서 2화를 마쳐도 하린이 바로 나온다.
+ const sigOf=(who,plan,state,count,arrival)=>JSON.stringify([k4sig(),examSig(),who,plan?.selected?.id||null,typeof plan?.reason==='string'?plan.reason:'',state,count??null,arrival?.stage||null,arrival?.dream||null,Object.hasOwn(doneEpisodes(arrival),'s1e02')]);
  function signature(){
   const who=owner();let snapshot=null;try{snapshot=life.progress?.exportSnapshot?.()||null;}catch{snapshot=null;}
   return sigOf(who,peekPlan(),readState(),dueOf(snapshot).count,arrivalOf(who));
@@ -398,7 +402,7 @@ export function createSchoolEntry({client,life,home={},worldUrl,launchGame,openL
   if(session&&session.owner===who)session.sig=sigOf(who,raw,facts.readState,count,arrival);
   return {owner:who,lang,level:prefs.level||'easy',native:!!native(),dream,
    student:buildSchoolStudent(arrival,{lang,photo,worldUrl}),
-   arrival:{stage:arrival?.stage||(schoolMode(location.search)==='force'?'left':'prologue'),scenes:list(arrival?.scenes),dream,dreamLocked:!!arrival&&꿈바꾸기닫힘(arrival)},
+   arrival:{stage:arrival?.stage||(schoolMode(location.search)==='force'?'left':'prologue'),scenes:list(arrival?.scenes),epDone:doneEpisodes(arrival),dream,dreamLocked:!!arrival&&꿈바꾸기닫힘(arrival)},
    plan,facts,position:mapPositionToSchool(me),
    progress:computeSchoolProgress({snapshot,writingTimes:writes,topik4Answers:topik4.answers,me}),
    seenPlaces:prefs.seenPlaces,visited:prefs.visited,classroom:(()=>{try{return who!=='guest'&&!!classroom();}catch{return false;}})(),

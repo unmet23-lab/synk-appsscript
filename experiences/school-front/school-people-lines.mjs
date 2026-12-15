@@ -17,10 +17,10 @@ const list=value=>Array.isArray(value)?value:[];
 const goodId=value=>typeof value==='string'&&/^[a-zA-Z0-9_.:-]{1,120}$/.test(value);
 const text=value=>typeof value==='string'?value.trim():'';
 
-// ── 사람 일곱 ── met: 만나는 때. gate = 서울행 정문 부스를 지남, scene = 그 회차 장면이 arrival.scenes에 있음, visit = 그 자리에 처음 감.
+// ── 사람 일곱 ── met: 만나는 때. gate = 서울행 정문 부스를 지남, scene = 그 회차를 봄(sawEpisode), visit = 그 자리에 처음 감.
 // knows: 그 사람이 알 수 있는 사실 종류(knowledge 경계). 국제처 담당자는 학습 기록을 하나도 모른다.
 export const SCHOOL_PEOPLE=Object.freeze({
- seoha:{id:'seoha',color:'#FFA98F',room:'cafe',name:t('서하','Seoha','Соха'),role:t('2학년 · 동아리 카페','Year 2 · Club café','2-р курс · Клубын кафе'),met:{kind:'gate'},
+ seoha:{id:'seoha',color:'#FFA98F',room:'cafe',name:t('서하','Seoha','Сөха'),role:t('2학년 · 동아리 카페','Year 2 · Club café','2-р курс · Клубын кафе'),met:{kind:'gate'},
   knows:['memory','back','solo','rechecked','closed','place','scene','resume','returned','due','exam']},
  moon:{id:'moon',color:'#B5DDA4',room:'library',name:t('문지영 교수','Prof. Moon','Мүн Жиён багш'),role:t('지도교수 · 도서관','Your advisor · Library','Удирдагч багш · Номын сан'),met:{kind:'scene',episode:1},knows:['place','scene','due']},
  imo:{id:'imo',color:'#FFB0BE',room:'union',name:t('식당 이모','Cafeteria cook','Цайны газрын эгч'),role:t('학생회관 1층','Student Union, floor 1','Оюутны төв, 1 давхар'),met:{kind:'scene',episode:1},knows:['place','scene','resume']},
@@ -34,10 +34,13 @@ export const ROOM_PERSON=Object.freeze({union:'imo',cafe:'seoha',library:'moon',
 export const LEARNING_FACTS=Object.freeze(['memory','back','solo','rechecked','closed','resume','returned','due']);
 
 const sceneIds=arrival=>list(arrival?.scenes).map(scene=>typeof scene==='string'?scene:scene?.id).filter(goodId);
-// 회차를 봤나: s1e01.* · s1e02.* … (만나는 때 표와 이야기 사건이 같은 규칙을 쓴다)
+// 마친 화: 진도 기록의 epDone에서 회차 이름(s1e02 …)이고 값이 시각인 칸만 남긴다. 없거나 꼴이 틀리면 빈 묶음이다. 학교 다리(school-host.mjs)도 이것으로 거른다.
+export const doneEpisodes=value=>Object.fromEntries(Object.entries(object(value)?value:{}).filter(([id,at])=>/^s1e\d{2}$/.test(id)&&Number.isSafeInteger(at)&&at>=0));
+// 회차를 봤나: 그 회차의 장면(s1e01.* …)이 기록에 있거나 그 화를 마친 때가 있다. 2화부터는 장면 이름이 남지 않고 마친 때(epDone)만 남는다.
+// 만나는 때 표와 이야기 사건이 같은 규칙을 쓴다.
 export function sawEpisode(arrival,episode){
  const head=`s1e${String(episode).padStart(2,'0')}`;
- return sceneIds(arrival).some(id=>id===head||id.startsWith(`${head}.`));
+ return sceneIds(arrival).some(id=>id===head||id.startsWith(`${head}.`))||Object.hasOwn(doneEpisodes(arrival?.epDone),head);
 }
 export function metPerson(npcId,arrival,{seenPlaces=[]}={}){
  const rule=SCHOOL_PEOPLE[npcId]?.met;
@@ -165,7 +168,7 @@ export const LINES=Object.freeze({
  W8:{
   imo:{s1e01:[L('태오 학생이 오늘도 저기 앉았어. 처음 온 날 생각나네.','Taeo’s sitting over there again. Reminds me of your first day.','Тэо өнөөдөр ч тэнд сууж байна. Анх ирсэн өдөр чинь санаанд орлоо.','처음 온 날')]},
   harin:{s1e02:[L('웬일로 내가 먼저 왔네.','For once I’m here first.','Юу ч болов би түрүүлээд ирчихлээ.','내가 먼저')]},
-  jiho:{s1e02:[L('오디션 공고는 일주일 동안 붙어 있습니다.','The audition notice stays up for one week.','Сонгон шалгаруулалтын зарлал долоо хоног байрлана.','오디션 공고')],s1e06:[L('철거 안내문이 붙었습니다. 천천히 읽어 보세요.','There’s a notice about the removal. Take your time reading it.','Буулгах тухай мэдэгдэл наасан байгаа. Аажуухан уншаарай.','안내문')]},
+  jiho:{s1e02:[L('오디션 결과는 일주일 동안 붙어 있습니다.','The audition results stay up for one week.','Сонгон шалгаруулалтын дүн долоо хоногийн турш самбарт байрлана.','오디션 결과')],s1e06:[L('철거 안내문이 붙었습니다. 천천히 읽어 보세요.','There’s a notice about the removal. Take your time reading it.','Буулгах тухай мэдэгдэл наасан байгаа. Аажуухан уншаарай.','안내문')]},
   seoha:{s1e03:[L('오늘 당번 자리 비워 뒀어요. 앞치마는 뒤에 있어요.','Your shift spot is free. The apron’s in the back.','Жижүүрийн чинь байр сул байгаа. Хормогч ард нь бий.','오늘 당번')]}},
  W9:{imo:{resume:[L('하던 거 그대로 있어.','Your lesson is right where you left it.','Хийж байсан зүйл чинь хэвээрээ байгаа.','하던 것')],recent:[L('아까 하던 거 그대로 있어.','What you were doing just now is still here.','Саяхан хийж байсан зүйл чинь хэвээрээ байгаа.','하던 것')]}},
  W10:{jiho:{returned:[L('다시 볼 말 {countKo}{countKo|이에요|예요}.','Words to review: {count}.','Давтах үг: {count}.','다시 볼 말 {countKo}')]}},

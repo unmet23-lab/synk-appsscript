@@ -1,6 +1,7 @@
 import {CAFE_COMPOSE_ID,CAFE_LESSON_IDS,isCafeLesson,isCafeCheckpoint,isCafeOrder,isCafeListen} from './cafe-activity.mjs';
 import {readWorldLearningProfile,updateWorldLearningProfile,clearWorldLearningProfile,worldLearningProfileValues} from './world-learning-profile.mjs';
 import {readArrival} from './seoul-record.mjs';
+import {readSeason1,mergeArrival,ep1WrapAt} from './season1-store.mjs';
 import {normalizeKeep4Room,fitKeep4Room} from './keep4/keep4-core.mjs';
 // One bounded record owns the life-Korean curriculum. The official PlayHost can
 // supply its storage port; guest/device records remain in their owner's namespace.
@@ -109,10 +110,11 @@ function validate(raw,owner){
 export function createLifeProgress({storage=globalThis.localStorage,owner='guest',now=Date.now,uuid=()=>crypto.randomUUID(),onChange=()=>{},guard=()=>{},mode='local',scoped=mode==='account',save=null,getSaveStatus=null}={}){
  if(typeof owner!=='string'||!owner||owner.length>200)throw TypeError('Life progress owner required');
  const key=scoped?LIFE_PROGRESS_KEY:`${LIFE_PROGRESS_KEY}:${encodeURIComponent(owner)}`;
- let state=empty(owner),stopped=false,readError=null,writeError=null,saving=null;
+ // savedRaw: 이 화면이 저장소에서 마지막으로 읽었거나 저장소에 적은 글. 서버에서 받은 기록과 견줘 다른 창이나 기기가 더한 것이 있는지 본다(season1-host.mjs).
+ let state=empty(owner),stopped=false,readError=null,writeError=null,saving=null,savedRaw=null;
  const lessons=new Map(),questions=new Map();
  const check=()=>{guard();if(stopped)throw fail('ACCOUNT_CHANGED','로그인이 끝나 생활 한국어 진도를 저장할 수 없어요.');};
- try{const raw=storage.getItem(key);if(raw!==null){state=validate(raw,owner);backfillDaily(state);}}catch(error){readError=error?.code?error:fail('LIFE_PROGRESS_UNREADABLE','이 기기의 진도를 확인하지 못했어요. 기존 기록은 보존했어요.');}
+ try{const raw=storage.getItem(key);if(raw!==null){state=validate(raw,owner);savedRaw=raw;backfillDaily(state);}}catch(error){readError=error?.code?error:fail('LIFE_PROGRESS_UNREADABLE','이 기기의 진도를 확인하지 못했어요. 기존 기록은 보존했어요.');}
  function status(){
   let transport=null;try{transport=getSaveStatus?.();}catch{}
   const phase=readError?'unreadable':writeError?'unsaved':scoped?(transport?.rejected?'unsaved':transport?.phase||'saving'):'device';
@@ -136,7 +138,7 @@ export function createLifeProgress({storage=globalThis.localStorage,owner='guest
   if(!preserveDaily)fitDailyRecord(next);
   const raw=JSON.stringify(next);
   if(preserveDaily&&(raw.length>500000||new TextEncoder().encode(raw).length>512*1024))throw fail('PLAY_DATA_TOO_LARGE','튜터 선택을 저장할 공간이 부족해요. 기존 학습 기록은 보존했어요.');
-  try{storage.setItem(key,raw);writeError=null;state=next;}
+  try{storage.setItem(key,raw);savedRaw=raw;writeError=null;state=next;}
   catch(error){
    // A conflict must retain the host's two alternatives. Device/quota failures
    // keep this view's draft available for an explicit retry/export.
@@ -332,13 +334,33 @@ export function createLifeProgress({storage=globalThis.localStorage,owner='guest
   const next=clone(state);next.display={version:1,language};commit(next,{preserveDaily:true});
   return {language,duplicate:false,status:status()};
  }
- function arrival(){check();if(readError)throw readError;return readArrival(state.arrival);}
- function setArrival(patch){
+ // 서울행 칸은 시즌 1 칸(아래)의 진도와 1화 마침을 얹은 한 벌로 읽는다. 고칠 때는 얹은 값이 아니라 저장된 값 위에 고친다.
+ function arrival(){check();if(readError)throw readError;return mergeArrival(readArrival(state.arrival),state.season1);}
+ // strict: 기기 저장이 실패하면 던지고 화면의 기록도 그대로 둔다(손님 기록을 옮길 때 — 적힌 것을 본 뒤에만 손님 사본을 지운다).
+ function setArrival(patch,{strict=false}={}){
   checkDailyWrite();
   const value=readArrival({...(object(state.arrival)?state.arrival:{}),...patch,version:1,updatedAt:now()});
-  const next=clone(state);next.arrival=value;commit(next,{preserveDaily:true});
-  return {arrival:clone(value),status:status()};
+  const next=clone(state);next.arrival=value;keepEp1(next);commit(next,{preserveDaily:true,strict});
+  return {arrival:mergeArrival(clone(value),next.season1),status:status()};
  }
+ // 나의 서울 드라마 시즌 1 칸(장 261215-LIFE-seoul-drama-ep2-play 「자료 약속」). 서울행 칸과 달리 맨 위의 칸이라 옛 판이 서울행을 다시 써도 남는다.
+ // 읽고 쓰는 규칙은 season1-store.mjs의 두 문에 있고, 여기는 한 번의 저장만 맡는다. 이 기기에 남기지 못하면 던지고 화면의 기록도 그대로 둔다(strict).
+ function season1(){check();if(readError)throw readError;return readSeason1(state.season1);}
+ function setSeason1({season1:patch=null,arrival:seoul=null}={}){
+  checkDailyWrite();const next=clone(state);
+  if(object(seoul)&&Object.keys(seoul).length)next.arrival=readArrival({...(object(state.arrival)?state.arrival:{}),...clone(seoul),version:1,updatedAt:now()});
+  if(object(patch)&&Object.keys(patch).length)next.season1={...(object(state.season1)?clone(state.season1):{}),...clone(patch),version:readSeason1(state.season1).version};
+  keepEp1(next);commit(next,{preserveDaily:true,strict:true});
+  return {season1:readSeason1(next.season1),status:status()};
+ }
+ // 1화를 마친 사실은 학생증과 따로 남긴다. 앞 기록이나 새 기록에 1화 마침 장면이 있으면 같은 저장에 적고, 한 번 적힌 때는 바꾸지 않는다.
+ function keepEp1(next){
+  if(readSeason1(next.season1).ep1DoneAt!==null)return;
+  const at=ep1WrapAt(readArrival(state.arrival))??ep1WrapAt(readArrival(next.arrival));
+  if(at!==null)next.season1={...(object(next.season1)?next.season1:{}),version:readSeason1(next.season1).version,ep1DoneAt:at};
+ }
+ function revision(){check();return state.revision;}
+ function savedText(){check();return savedRaw;}
  // 「내 4급」 칸(내 4급 장 만들 것 2). setArrival과 같은 한 길로 쓰고, 이 장의 칸은 8KB 안에 둔다(넘으면 오래된 점검 문항 목록부터 줄인다).
  // 모르는 칸과 roomDailyState는 그대로 넘긴다. 칸이 없으면 null. 이 기기에 남기지 못하면 칸을 바꾸지 않고 던진다(strict).
  function keep4Room(){check();if(readError)throw readError;return normalizeKeep4Room(state.keep4Room);}
@@ -436,9 +458,9 @@ export function createLifeProgress({storage=globalThis.localStorage,owner='guest
  }
  async function flush(){
   check();if(readError)throw readError;if(saving)return saving;
-  saving=(async()=>{check();if(writeError){storage.setItem(key,JSON.stringify(state));writeError=null;}const result=save?await save():status();check();emit();return result;})().finally(()=>{saving=null;});return saving;
+  saving=(async()=>{check();if(writeError){const raw=JSON.stringify(state);storage.setItem(key,raw);savedRaw=raw;writeError=null;}const result=save?await save():status();check();emit();return result;})().finally(()=>{saving=null;});return saving;
  }
- const api=Object.freeze({arrival,setArrival,keep4Room,setKeep4Room,key,owner,status,summary,lessonState,startLesson,setStage,recordAnswer,finishLesson,dueReviews,startReview,markReviewHelp,reviewHelped,dropStaleHelp,answerReview,recordGuidedPractice,markDayComplete,selectedTutor,selectTutor,hangulReading,setHangulReading,displayLanguage,setDisplayLanguage,importRecords,learningProfile,learningProfileValues,updateLearningProfile,clearLearningProfile,flush,
+ const api=Object.freeze({arrival,setArrival,season1,setSeason1,revision,savedText,keep4Room,setKeep4Room,key,owner,status,summary,lessonState,startLesson,setStage,recordAnswer,finishLesson,dueReviews,startReview,markReviewHelp,reviewHelped,dropStaleHelp,answerReview,recordGuidedPractice,markDayComplete,selectedTutor,selectTutor,hangulReading,setHangulReading,displayLanguage,setDisplayLanguage,importRecords,learningProfile,learningProfileValues,updateLearningProfile,clearLearningProfile,flush,
   exportSnapshot(){check();return clone(state);},stop(){stopped=true;},registerLesson:register,
   // 새 길의 판정을 넣는다(app-shell — 깃발이 켜진 문서만). null이면 지금 판으로 돌아간다. 판정이 바뀌면 화면에 알린다.
   setDueSource(source){dueSource=typeof source==='function'?source:null;emit();}});

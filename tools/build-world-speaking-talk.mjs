@@ -6,6 +6,7 @@
 //   node tools/build-world-speaking-talk.mjs --talk <talk 폴더>          그 저장소의 lib/world-speaking-feedback.js·world-speaking-items.js와
 //                                                                       드라마 두 사본(lib/world-drama-judge.js·world-drama-lines.js)을 다시 쓴다
 //   node tools/build-world-speaking-talk.mjs --talk <talk 폴더> --check  네 사본이 지금 원본에서 만든 것과 같은지만 본다
+//     … --previous <은행 파일 | none>   대사 은행이 견줄 앞 판을 직접 고른다(없으면 공개 1화 강의가 쥔 판을 찾는다 — 맨 아래 「앞 판」)
 // · 피드백 핵심(tools/lib/말하기피드백.mjs — 프롬프트·출력 꼴·보류·점수 말 거름·받아 적기 속도 검사·규칙 주문 칸·값 셈, 네트워크 없음)은
 //   이 저장소가 정본이다. talk 함수 동봉은 CommonJS lib만 감싸므로 export만 module.exports로 바꾼 사본을 둔다. 사본은 손으로 고치지 않는다.
 // · 문항 사본은 은행의 types·items·roleplays를 그대로 싣는다(검수 상태 포함). 화면은 contentHash를 items_version으로 보내고, 서버는 자기
@@ -23,8 +24,16 @@
 //   예: s1e05-r2:idol.eonni.rivet, s1e05-r2:actor.seonbae.noctin. 글자는 학습 기록과 WORLD 화면이 받는 줄 id 글자([a-zA-Z0-9_.:-], 120자까지)만
 //   쓰고, 빌더가 어긋나면 멈춘다(talk 함수는 받은 line_id를 은행 항목 id와 글자 그대로 견줄 뿐이다). 항목의 spec.id도 칸 항목 id다.
 //   재생 화면은 판정을 보낼 때 학생 칸의 항목 id를 보내고, 학습 기록과 엔진에는 지금처럼 원문 줄 id를 적는다.
+// · 앞 판(12-15, 나의 서울 드라마 2화 재생 장의 「열려 있던 1화 창」): LINES_HASH는 은행 전체로 셈해서, 새 회차 줄을 더하기만 해도 글이 그대로인
+//   1화 줄까지 번호가 바뀌고 열려 있던 1화 창의 판정이 꺼진다. 그래서 지금 학생에게 나가 있는 은행 하나와 견줘, 글과 판정 명세가 그대로인 줄의
+//   이름을 그 은행의 번호와 함께 싣는다(PREVIOUS). 함수는 앞 판 번호로 온 말하기도 그 줄이면 지금 은행으로 판정한다. 앞 판은 하나만 받는다.
+//   견주는 은행은 공개 강의들(experiences/drama/pilot의 world-lesson.json이 1화, world-lesson-<화>.json이 그 뒤의 화)이 쥔 linesVersion 가운데 지금 만드는
+//   번호가 아닌 것과 번호가 같은 얼린 은행(pilot/releases/*)이다. 그 번호의 은행이 없으면 멈춘다(앞 판 없이 올리면 열려 있던 창이 조용히 꺼진다).
+//   강의들이 그런 번호를 둘 이상 나눠 쥐고 있어도 멈춘다(하나를 고르는 순간 다른 화의 창이 꺼진다). 그래서 은행을 또 바꿀 때는 먼저 강의를 모두 지금
+//   번호로 맞춘 공개판을 내보낸다. 공개판보다 강의를 먼저 새 번호로 바꿔 두었으면 --previous로 고른다.
 import {createHash} from 'node:crypto';
-import {readFileSync,writeFileSync} from 'node:fs';
+import {existsSync,readFileSync,readdirSync,writeFileSync} from 'node:fs';
+import {createRequire} from 'node:module';
 import {dirname,join,resolve} from 'node:path';
 import {fileURLToPath,pathToFileURL} from 'node:url';
 import {syllables} from './lib/말하기피드백.mjs';
@@ -121,9 +130,48 @@ export function dramaLines(episodes,{onStale=()=>{}}={}){
  return lines;
 }
 export const linesHash=lines=>createHash('sha256').update(JSON.stringify(sorted(lines))).digest('hex').slice(0,16);
-/** 서버 대사 은행 사본 — 지문은 linesHash, 판정 판은 드라마판정.mjs의 DRAMA_JUDGE_VERSION. */
-export function linesModule(lines){
- return `'use strict';\n// 생성물 — SYNK-appsscript tools/build-world-speaking-talk.mjs가 드라마 대본(experiences/drama/s*/ep*.mjs)의 학생 줄과 처음 보는 대사에서 만든다. 손으로 고치지 않는다.\n// 화면이 보낸 lines_version이 LINES_HASH와 다르면 함수는 ITEM_CHANGED(409)로 막는다. review.status가 'passed'가 아닌 대사는 칸 명세 AI 2중 검수 전이다\n// — 함수는 WORLD_SPEAKING_DRAFT_ITEMS=true(리허설)일 때만 연다. kind: scene(장면 대사 — 연습) · unseen(처음 보는 대사 — 도움 없이 말해 봄을 볼 수 있는 줄).\nconst JUDGE_VERSION = ${JSON.stringify(DRAMA_JUDGE_VERSION)};\nconst LINES_HASH = ${JSON.stringify(linesHash(lines))};\nconst LINES = Object.freeze(${JSON.stringify(lines)});\nmodule.exports = { JUDGE_VERSION, LINES_HASH, LINES };\n`;
+export const LESSONS_DIR=join(root,'experiences/drama/pilot');
+export const RELEASES_DIR=join(root,'experiences/drama/pilot/releases');
+/** 공개 강의들(world-lesson.json은 1화, world-lesson-<화>.json은 그 뒤의 화)이 쥔 대사 판 번호 — {번호: [강의 파일…]}. */
+export function lessonVersions(dir=LESSONS_DIR){
+ const held={};
+ for(const name of readdirSync(dir).filter(file=>/^world-lesson(-s\d+e\d+)?\.json$/.test(file)).sort())(held[JSON.parse(readFileSync(join(dir,name),'utf8')).linesVersion]??=[]).push(name);
+ return held;
+}
+/**
+ * 견줄 앞 은행 — 지금 학생에게 나가 있는 판. choice는 은행 파일 경로이거나 'none'(앞 판 없이)이고, 없으면 공개 강의가 쥔 번호의 얼린 은행을 찾는다.
+ * now는 지금 만드는 은행의 번호다. 이미 그 번호를 쥔 강의는 앞 판을 찾지 않아도 된다(모두 그 번호면 그 은행의 얼린 사본이 앞 판을 이어 준다).
+ * 서버는 앞 판을 하나만 받는다. 강의들이 지금 판 말고 두 판을 나눠 쥐고 있으면 하나를 고르는 순간 다른 화의 창은 판정이 꺼지므로, 조용히 고르지 않고 멈춘다.
+ */
+export function previousBank(choice=null,{lessons=LESSONS_DIR,releases=RELEASES_DIR,now=null}={}){
+ if(choice==='none')return null;
+ const require=createRequire(import.meta.url);
+ if(choice)return require(resolve(choice));
+ const held=lessonVersions(lessons),older=Object.keys(held).filter(version=>version!==now);
+ if(older.length>1)throw new Error(`공개 강의들이 쥔 대사 판이 하나가 아니다(${older.map(version=>`${version}: ${held[version].join(', ')}`).join(' · ')}) — 서버는 앞 판을 하나만 받는다. 강의를 모두 한 판으로 맞춰 공개한 뒤 다시 만들거나, 다른 판을 쥔 창의 판정이 꺼져도 되면 --previous <파일>로 고르세요`);
+ const version=older[0]??now;
+ for(const name of readdirSync(releases).sort()){
+  const file=join(releases,name,'world-drama-lines.cjs');
+  if(existsSync(file)&&require(file).LINES_HASH===version)return require(file);
+ }
+ throw new Error(`공개 강의가 쥔 대사 판 ${version}의 얼린 은행이 experiences/drama/pilot/releases에 없다 — 지금 학생에게 나가 있는 은행 파일을 --previous <파일>로 주세요`);
+}
+/**
+ * 앞 판에서 글과 판정 명세가 그대로인 줄 — {version, ids}. 앞 은행이 없거나 그대로인 줄이 하나도 없으면 null이다.
+ * 검수 상태와 녹음 상한은 견주지 않는다(열림과 상한은 늘 지금 은행의 것을 쓴다). 번호가 지금과 같은 은행이면(공개한 뒤 같은 은행을 다시 만들 때)
+ * 그 은행이 받던 앞 판을 그대로 잇는다.
+ */
+export function previousOf(lines,bank){
+ if(!bank)return null;
+ if(!Array.isArray(bank.LINES)||linesHash(bank.LINES)!==bank.LINES_HASH)throw new Error(`앞 은행의 번호가 그 줄들에서 셈한 값과 다르다(손댄 사본): ${bank.LINES_HASH}`);
+ if(bank.LINES_HASH===linesHash(lines))return bank.PREVIOUS??null;
+ const content=line=>JSON.stringify(sorted([line.line,line.spec])),now=new Map(lines.map(line=>[line.id,content(line)]));
+ const ids=bank.LINES.filter(line=>now.get(line.id)===content(line)).map(line=>line.id);
+ return ids.length?{version:bank.LINES_HASH,ids}:null;
+}
+/** 서버 대사 은행 사본 — 지문은 linesHash, 판정 판은 드라마판정.mjs의 DRAMA_JUDGE_VERSION, 함께 받는 앞 판은 previousOf가 낸 것. */
+export function linesModule(lines,previous=null){
+ return `'use strict';\n// 생성물 — SYNK-appsscript tools/build-world-speaking-talk.mjs가 드라마 대본(experiences/drama/s*/ep*.mjs)의 학생 줄과 처음 보는 대사에서 만든다. 손으로 고치지 않는다.\n// 화면이 보낸 lines_version이 LINES_HASH면 모든 줄을, PREVIOUS.version(앞 판)이면 PREVIOUS.ids의 줄(글과 판정 명세가 앞 판 그대로)만 받아 이 은행으로\n// 판정한다. 나머지는 함수가 ITEM_CHANGED(409)로 막는다. 앞 판이 없으면 PREVIOUS는 null이다. review.status가 'passed'가 아닌 대사는 칸 명세 AI 2중 검수 전이다\n// — 함수는 WORLD_SPEAKING_DRAFT_ITEMS=true(리허설)일 때만 연다. kind: scene(장면 대사 — 연습) · unseen(처음 보는 대사 — 도움 없이 말해 봄을 볼 수 있는 줄).\nconst JUDGE_VERSION = ${JSON.stringify(DRAMA_JUDGE_VERSION)};\nconst LINES_HASH = ${JSON.stringify(linesHash(lines))};\nconst PREVIOUS = ${previous?`Object.freeze(${JSON.stringify({version:previous.version,ids:previous.ids})})`:'null'};\nconst LINES = Object.freeze(${JSON.stringify(lines)});\nmodule.exports = { JUDGE_VERSION, LINES_HASH, PREVIOUS, LINES };\n`;
 }
 export const TALK_FILES=Object.freeze({core:'lib/world-speaking-feedback.js',items:'lib/world-speaking-items.js',judge:'lib/world-drama-judge.js',lines:'lib/world-drama-lines.js'});
 
@@ -142,8 +190,14 @@ if(process.argv[1]&&resolve(process.argv[1])===fileURLToPath(import.meta.url)){
   const judgeCopy=judgeModule();
   await checkJudgeExports(judgeCopy);
   const lines=dramaLines(await readEpisodes(),{onStale:id=>console.error(`알림: 대사 ${id}는 검수 뒤 내용이 바뀌어 통과가 풀렸다(draft로 싣는다) — node tools/topik-review.mjs 준비 <이름> --드라마 ${id}로 다시 검수`)});
-  const out={[TALK_FILES.core]:coreModule(),[TALK_FILES.items]:itemsModule(bank),[TALK_FILES.judge]:judgeCopy,[TALK_FILES.lines]:linesModule(lines)};
+  const choice=args.indexOf('--previous');
+  if(choice>=0&&(!args[choice+1]||args[choice+1].startsWith('--')))throw new Error('--previous 다음에 앞 은행 파일이나 none을 주세요');
+  const before=previousBank(choice>=0?args[choice+1]:null,{now:linesHash(lines)}),previous=previousOf(lines,before);
+  const out={[TALK_FILES.core]:coreModule(),[TALK_FILES.items]:itemsModule(bank),[TALK_FILES.judge]:judgeCopy,[TALK_FILES.lines]:linesModule(lines,previous)};
   console.log(`드라마 대사 ${lines.length} · 통과 ${lines.filter(l=>l.review.status==='passed').length} · LINES_HASH ${linesHash(lines)}`);
+  console.log(previous?`함께 받는 앞 판 ${previous.version} · 그대로인 줄 ${previous.ids.length}`:'함께 받는 앞 판 없음 — 앞 판을 쥔 창은 말하기 판정이 꺼진다');
+  const dropped=before&&before.LINES_HASH!==linesHash(lines)?before.LINES.filter(line=>!previous?.ids.includes(line.id)).map(line=>line.id):[];
+  if(dropped.length)console.error(`알림: 앞 판 ${before.LINES_HASH}에서 글이나 판정 명세가 바뀌었거나 없어진 줄 ${dropped.join(', ')} — 앞 판을 쥔 창이 이 줄을 말하면 ITEM_CHANGED가 난다`);
   let stale=0;
   for(const [rel,content] of Object.entries(out)){
    const file=join(resolve(dir),rel);

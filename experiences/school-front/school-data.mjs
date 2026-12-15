@@ -10,25 +10,30 @@ export const LANG_NAMES=Object.freeze({ko:'한국어',en:'English',mn:'Монг�
 const item=(key,name,at,say,route,more={})=>Object.freeze({key,name,...at,say,route:Object.freeze(route),...more});
 // 2화의 오디션 공고는 두 꿈에 하나다(학교 방송국 가을 축제 특별 기획의 「학교 축제 신인 공개 오디션」, 웹드라마 「안녕, 서울」 주연 한 명 ·
 // docs/WORLD_그룹합류_설계_20261207.md 3-1). 방은 꿈마다 달라도 「꿈 장면」 자리의 말은 같은 공고를 가리킨다.
-const DREAM_POSTER=t('축제 신인 오디션 공고 봤어? 네 장면은 여기서 다시 봐.','Seen the poster for the festival’s newcomer audition? Rewatch your scenes here.','Фестивалийн шинэ авьяастны шалгаруулалтын зарыг харсан уу? Өөрийнхөө хэсгийг эндээс дахин үз.');
+// 이 말은 하린이 하고, 하린은 2화를 마친 학생만 만난다. 그래서 같이 오디션을 본 사이의 말이다.
+const DREAM_POSTER=t('축제 신인 오디션, 우리 같이 봤잖아. 네 장면은 여기서 다시 봐.','We did the festival’s newcomer audition together, remember? Rewatch your scenes here.','Фестивалийн шинэ авьяастны шалгаруулалтад хоёулаа хамт орсон шүү дээ. Өөрийнхөө хэсгийг эндээс дахин үз.');
+// 하린을 만나기 전에는 아무도 말하지 않는다. 여는 곳이 없어 안내판에 글로만 보일 때 쓴다(sayOf).
+const DREAM_POSTER_BEFORE=t('축제 신인 오디션 공고 봤어? 네 장면은 여기서 다시 봐.','Seen the poster for the festival’s newcomer audition? Rewatch your scenes here.','Фестивалийн шинэ авьяастны шалгаруулалтын зарыг харсан уу? Өөрийнхөө хэсгийг эндээс дахин үз.');
+// 「내 길」 자리의 신발과 대본: 하린은 2화에서 처음 만나 학생이 무엇을 챙겨 왔는지 모르니 보고 묻는다.
+// 같은 글이 하린을 만나기 전에도 말하는 이 없이 안내판에 보인다(서울행 기록이 없어 내 길이 열리지 않는 학생). 묻는 글이라 그 학생에게도 맞다.
 const DREAM_ROOMS={
  idol:{name:t('연습실','Practice room','Бэлтгэлийн өрөө'),go:t('연습실로','To the practice room','Бэлтгэлийн өрөө рүү'),photo:'assets/v2/r-rehearsal.webp',w:941,h:1672,fx:480,fy:800,
   place:t('말하기를 연습하는 방이에요.','A room for practising speaking.','Ярианы дасгал хийдэг өрөө.'),
   hello:t('마이크 비었어. 먼저 잡아.','The mic’s free. Grab it.','Микрофон сул байна. Түрүүлээд ав.'),
   items:[
-   item('stage-0',t('꿈 장면','Dream scenes','Мөрөөдлийн хэсэг'),{x:205,y:505,r:210,z:1.1},DREAM_POSTER,{kind:'drama',gameId:'drama'},{phoneOnly:true}),
+   item('stage-0',t('꿈 장면','Dream scenes','Мөрөөдлийн хэсэг'),{x:205,y:505,r:210,z:1.1},DREAM_POSTER,{kind:'drama',gameId:'drama'},{phoneOnly:true,before:DREAM_POSTER_BEFORE}),
    item('stage-1',t('말하기 연습','Speaking','Ярианы дасгал'),{x:356,y:770,r:190,z:1.12},t('마이크 잡아. 말하기 여섯 가지 다 여기 있어.','Grab the mic. All six speaking types are here.','Микрофоноо ав. Ярианы зургаан төрөл бүгд энд бий.'),{kind:'speaking'},{phoneOnly:true}),
    item('stage-2',t('말의 리듬','Rhythm','Ярианы хэмнэл'),{x:116,y:1010,r:130,z:1.12,ty:.55},t('박자 타면 말도 붙어. 들어 봐.','Catch the beat and the words stick.','Хэмнэлд орвол үг ч тогтоно. Сонсоод үз.'),{kind:'game',gameId:'rhythm'}),
-   item('stage-3',t('내 길 · 내 객석','My road','Миний зам'),{x:807,y:978,r:160,z:1.12},t('서울행에서 챙긴 그 신발이야. 네 길도 여기서 봐.','The shoes you packed. Your road starts here too.','Сөүл рүү авч ирсэн гутал чинь. Замаа ч эндээс хар.'),{kind:'road'}),
+   item('stage-3',t('내 길 · 내 객석','My road','Миний зам'),{x:807,y:978,r:160,z:1.12},t('그 신발, 서울 올 때 챙겨 온 거지? 네 길도 여기서 봐.','You packed those shoes for Seoul, right? Your road starts here too.','Чи тэр гутлаа Сөүлд ирэхдээ авчирсан биз дээ? Түүнээс хойш туулсан замаа эндээс харж болно.'),{kind:'road'}),
   ]},
  actor:{name:t('대본 읽는 방','Script room','Зохиол унших өрөө'),go:t('대본 읽는 방으로','To the script room','Зохиол унших өрөө рүү'),photo:'assets/v2/r-script.webp',w:941,h:1672,fx:386,fy:760,
   place:t('대본을 소리 내어 읽는 방이에요.','A room for reading scripts out loud.','Зохиолыг чанга уншдаг өрөө.'),
   hello:t('자리 비었어. 먼저 앉아.','There’s a seat free. Sit down.','Суудал сул байна. Түрүүлээд суу.'),
   items:[
-   item('stage-0',t('꿈 장면','Dream scenes','Мөрөөдлийн хэсэг'),{x:135,y:480,r:270,z:1.02},DREAM_POSTER,{kind:'drama',gameId:'drama'},{phoneOnly:true}),
+   item('stage-0',t('꿈 장면','Dream scenes','Мөрөөдлийн хэсэг'),{x:135,y:480,r:270,z:1.02},DREAM_POSTER,{kind:'drama',gameId:'drama'},{phoneOnly:true,before:DREAM_POSTER_BEFORE}),
    item('stage-1',t('말하기 연습','Speaking','Ярианы дасгал'),{x:318,y:960,r:180,z:1.02,cx:386,ty:.5},t('마이크 잡아. 말하기 여섯 가지 다 여기 있어.','Grab the mic. All six speaking types are here.','Микрофоноо ав. Ярианы зургаан төрөл бүгд энд бий.'),{kind:'speaking'},{phoneOnly:true}),
    item('stage-2',t('말의 리듬','Rhythm','Ярианы хэмнэл'),{x:590,y:968,r:150,z:1.02,cx:390,ty:.5},t('박자 맞춰 읽어 봐. 말이 살아나.','Read it on the beat. The line comes alive.','Хэмнэлтэй уншаад үз. Үг амилна.'),{kind:'game',gameId:'rhythm'}),
-   item('stagea-3',t('내 길 · 내 객석','My road','Миний зам'),{x:330,y:1400,r:340,z:1.02},t('서울행에서 챙긴 그 대본이야. 네 길도 여기서 봐.','The script you packed. Your road starts here too.','Сөүл рүү авч ирсэн зохиол чинь. Замаа ч эндээс хар.'),{kind:'road'}),
+   item('stagea-3',t('내 길 · 내 객석','My road','Миний зам'),{x:330,y:1400,r:340,z:1.02},t('그 대본, 서울 올 때 챙겨 온 거지? 네 길도 여기서 봐.','You packed that script for Seoul, right? Your road starts here too.','Чи тэр зохиолоо Сөүлд ирэхдээ авчирсан биз дээ? Түүнээс хойш туулсан замаа эндээс харж болно.'),{kind:'road'}),
   ]},
 };
 export const ROOMS=Object.freeze({
@@ -107,6 +112,8 @@ export function roomOf(id,dream='idol'){
  return Object.hasOwn(ROOMS,id)?{id,...ROOMS[id]}:null;
 }
 export const itemId=it=>it.id||it.key;
+// 물건에 달린 말: 그 자리 사람을 아직 만나지 않았으면 만나기 전의 글(before)이 먼저다. 대부분의 물건은 before가 없어 말이 하나다.
+export const sayOf=(it,met)=>!met&&it.before||it.say;
 export const stampOf=it=>`assets/is/${it.key}.webp`;
 
 // ── 캠퍼스 건물 ── 줄 차례는 사진의 왼쪽 → 오른쪽. x · y는 창밖 판 좌표. lit은 켜지는 불 조각.

@@ -27,7 +27,7 @@ WORLD 앱의 전체 화면 틀(같은 출처 iframe)에서 도는 학교 화면�
   owner: '<계정 열쇠>' | 'guest',          // 말한 기록 synk.world.said.v1:<owner>의 주인
   lang: 'ko'|'en'|'mn', level: 'word'|'easy'|'normal', native: false, dream: 'idol'|'actor',
   student: { name, nameUi, call: '누나'|'언니'|'선배', face },
-  arrival: { stage, scenes: ['s1e01.…' 또는 {id}], dream },   // 2화부터의 장면 id는 s1eNN.*
+  arrival: { stage, scenes: ['s1e01.…' 또는 {id}], epDone: { s1e02: ms, … }, dream },   // epDone = 화를 마친 때. 2화부터는 장면 id가 남지 않아 이것으로 본 회차를 안다(없으면 빈 묶음)
   plan,                                   // createWorldLearningPlan 결과 그대로. 더할 수 있는 것: labels{skillId: 이름 또는 {ko,en,mn}}, reasonUi{en,mn}(이유가 이미 화면 언어 글이면 그 언어 한 칸), selected.topik4(TOPIK II 4급 목표인가 — false면 도서관 4급 물건에 「오늘」을 찍지 않는다), selected.title·titleUi{en,mn}
   facts: {                                // 말 걸기의 근거. 엔진 값을 읽기만 한다
     owner, readState: 'ready'|'unreadable'|'conflict', tzOffset,   // unreadable·conflict면 사람이 말하지 않는다

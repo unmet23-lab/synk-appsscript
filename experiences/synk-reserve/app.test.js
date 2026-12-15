@@ -267,8 +267,9 @@ test('1회용 체험의 부모 통로는 두 틀이 부르는 것을 모두 갖�
   const play = read('synk-reserve/src/play/play.mjs');
   const block = play.slice(play.indexOf('window.SYNKSeoulHost = Object.freeze({'), play.indexOf('const waiting'));
   const has = (text, name) => new RegExp(`(^|[\\s,{])${name}\\s*(\\(|:|,)`, 'm').test(text);
-  // 계정 기능: 내 사진, 그리고 내 길의 「내 4급」 줄(학교를 여는 앱 전용 길 — 체험에는 학교가 없어 줄이 숨는다)
-  const account = ['photo', 'openPhoto', 'keep4'];
+  // 계정 기능: 내 사진, 그리고 내 길의 「내 4급」 줄(학교를 여는 앱 전용 길 — 체험에는 학교가 없어 줄이 숨는다),
+  // 내 길의 2화 칸(로그인한 계정이나 로그인 안내가 있는 앱 전용 길이라 1화뿐인 체험에는 없다)
+  const account = ['photo', 'openPhoto', 'keep4', 'ep2'];
   // 이야기 틀이 부르는 통로 칸
   const asked = [...new Set([...read('seoul-arrival/app.mjs').matchAll(/HOST\??\.([A-Za-z][A-Za-z0-9]*)/g)].map(m => m[1]))];
   assert.ok(asked.length >= 8);
@@ -277,11 +278,11 @@ test('1회용 체험의 부모 통로는 두 틀이 부르는 것을 모두 갖�
   const entry = read('synk-world-app/seoul-entry.mjs');
   const app = entry.slice(entry.indexOf('const host=Object.freeze({'), entry.indexOf('function installHost'));
   for (const name of ['ready', 'reduced', 'insets', 'save', 'prepareEpisode', 'openEpisode', 'front', 'leave', ...account]) assert.ok(has(app, name), `앱 host.${name}`);
-  // 두 틀이 부모에서 찾는 통로 이름 — 새 이름이 생기면 이 쪽에도 둘지 정한다(앞 셋은 계정 기록 · 동아리장 · 오늘 한 장이라 두지 않는다)
+  // 두 틀이 부모에서 찾는 통로 이름 — 새 이름이 생기면 이 쪽에도 둘지 정한다(앞 셋은 계정 기록 · 동아리장 · 오늘 한 장이라, SYNKStoryHost는 2화의 저장 통로(로그인한 계정만)라 두지 않는다)
   const hooks = new Set();
-  for (const rel of ['seoul-arrival/app.mjs', 'seoul-arrival/club-call.mjs', 'drama/pilot/pilot.mjs', 'drama/pilot/learning-entry.cjs', 'drama/pilot/today/gather.mjs', 'drama/pilot/today/screen.mjs'])
+  for (const rel of ['seoul-arrival/app.mjs', 'seoul-arrival/club-call.mjs', 'drama/pilot/pilot.mjs', 'drama/pilot/learning-entry.cjs', 'drama/pilot/today/gather.mjs', 'drama/pilot/today/screen.mjs', 'drama/pilot/story/screen.mjs'])
     for (const m of read(rel).matchAll(/parent\.(SYNK[A-Za-z]+)/g)) hooks.add(m[1]);
-  assert.deepEqual([...hooks].sort(), ['SYNKDramaHost', 'SYNKFrontClub', 'SYNKLearningHost', 'SYNKSeoulHost', 'SYNKTodayHost']);
+  assert.deepEqual([...hooks].sort(), ['SYNKDramaHost', 'SYNKFrontClub', 'SYNKLearningHost', 'SYNKSeoulHost', 'SYNKStoryHost', 'SYNKTodayHost']);
   // 1화의 손님 통로는 앱의 손님 통로와 같은 꼴
   const flat = text => text.replace(/\s+/g, '');
   const guest = "Object.freeze({status:async()=>({ok:true,guest:true,dramaEnabled:false}),take:async()=>({ok:true,status:'off'})})";

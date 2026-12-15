@@ -8,6 +8,7 @@ import {renderDramaInvites} from '../experiences/drama/invite/pages.mjs';
 import {DIAG_RACING_WORDS,racingWordAudio} from '../experiences/synk-world-app/world-diagnostic-racing.mjs';
 import {publicBank} from './build-world-writing-items.mjs';
 import {LEARN_SOON} from '../experiences/synk-world-app/world-learn-soon.mjs';
+import {멤버자리,자리사람,팀값} from '../experiences/drama/s1/인물표.mjs';
 const root=fileURLToPath(new URL('../',import.meta.url));
 // 공용 three.js 정본(experiences/play-common/vendor)이 있으면 그것을, 없으면 홈 scene-assets 사본을 쓴다. 공개본의 /scene-assets/는 홈 사본이 그대로 실리고
 // 게임들은 바이트가 같을 때만 그 공용 사본을 부르므로, 홈 사본이 있는데 정본과 1바이트라도 다르면 멈춘다(산출물이 어느 쪽을 써도 같아야 한다).
@@ -28,6 +29,72 @@ export function stageWorldHomeThree({rootDir,homeDir,copyTreeFn,copyFileFn}){
 export function stageWorldTownThree({rootDir,homeDir,copyFileFn}){
  for(const name of WORLD_THREE_FILES)copyFileFn(resolveWorldThreeSource(rootDir,homeDir,name),'town/day-assets/'+name);
 }
+// ── 드라마 2화부터의 재생기(pilot/story/)와 지원서 조각(s1/화면조각/) ──
+// 재생기 pilot.mjs에서 시작해 부르는 파일만 따라가며 싣는다. 시험, 시험 쪽, 본보기 기록, 열지 않는 조각은 아무도 부르지 않으므로 빠진다.
+// 원천과 공개본은 자리가 다르다(pilot → drama, s1 → drama/s1). 그래서 주소를 공개본 자리로 바꾸고, 실을 글로 잰 꼬리표(?v=)를 단다.
+// 받는 꼴은 셋이다: from '…', import('…'), new URL('…', import.meta.url). 마지막 꼴에 ${…}가 들면 그 폴더에서 이름이 맞는 파일을 모두 싣는다.
+// 다른 꼴로 적은 주소, 없는 파일, 싣지 않기로 한 파일(대본, 강의 원천, 녹음 목록, 가짜 통로)을 부르면 멈춘다.
+const STORY_HOMES=[['experiences/drama/pilot/','drama/'],['experiences/drama/s1/','drama/s1/'],['experiences/synk-world-app/','']];
+const STORY_FOLDERS=['experiences/drama/pilot/story/','experiences/drama/s1/화면조각/'];
+const STORY_NEVER=/(?:^|\/)(?:recordings-[^/]+|fake-host|본보기기록)\.mjs$|\.test\.[^/]+$|\.html$/;
+const STORY_CALL=/(\bfrom\s*|\bimport\s*\(\s*|\bimport\s+|\bnew URL\(\s*)(['"`])((?:\.{1,2}\/)(?:(?!\2)[^\\\n])*)\2(\s*,\s*import\.meta\.url\b)?/g;
+const STORY_LOOSE=/(['"`])((?:\.{1,2}\/|story\/|s1\/)(?:(?!\1)[^\\\n])*\.(?:mjs|js|css|json|webp|png|jpg|svg|mp3|mp4|woff2?)(?:\?(?:(?!\1)[^\\\n])*)?)\1/g;
+export function createStoryStage({rootDir,published=new Map(),render=text=>text}){
+ const files=new Map(),open=new Set(),hash=bytes=>crypto.createHash('sha256').update(bytes).digest('hex').slice(0,12);
+ const publicPath=source=>{const home=STORY_HOMES.find(([from])=>source.startsWith(from));if(!home)throw Error('Drama story address leaves the public drama folder: '+source);return home[1]+source.slice(home[0].length);};
+ const from=(source,target)=>{const value=path.posix.relative(path.posix.dirname(publicPath(source)),target);return value.startsWith('.')?value:'./'+value;};
+ const isStory=source=>STORY_FOLDERS.some(folder=>source.startsWith(folder));
+ const comment=(text,at)=>/^\s*(?:\/\/|\/?\*)/.test(text.slice(text.lastIndexOf('\n',at-1)+1,at+1));
+ function visit(source,caller){
+  const target=publicPath(source);
+  if(published.has(target))return published.get(target);
+  if(files.has(source))return files.get(source).token;
+  if(!isStory(source)||STORY_NEVER.test(source))throw Error(`Drama story must not publish ${source} (called by ${caller})`);
+  if(open.has(source))throw Error(`Drama story modules call each other, so no cache token can be made: ${source} (called by ${caller})`);
+  const file=path.join(rootDir,source);if(!fs.existsSync(file))throw Error(`Drama story file missing: ${source} (called by ${caller})`);
+  open.add(source);
+  let bytes=fs.readFileSync(file);const sourceSha256=crypto.createHash('sha256').update(bytes).digest('hex');
+  if(/\.(?:mjs|css)$/.test(source))bytes=Buffer.from(place(source,render(bytes.toString('utf8'),target)));
+  open.delete(source);files.set(source,{path:target,bytes,source:file,sourceSha256,token:hash(bytes)});
+  return files.get(source).token;
+ }
+ const address=(source,value)=>{const target=path.posix.join(path.posix.dirname(source),value),token=visit(target,source);return from(source,publicPath(target))+(token?'?v='+token:'');};
+ // ${…}가 든 주소: 첫 자리 앞의 폴더만 공개본 자리로 바꾸고, 그 폴더에서 이름 꼴이 맞는 파일을 모두 싣는다. 누가 쓰일지는 실행 중에 정해지므로 꼬리표는 없다.
+ function folderAddress(source,value){
+  const cut=value.slice(0,value.indexOf('${')).lastIndexOf('/')+1,name=value.slice(cut),folder=path.posix.join(path.posix.dirname(source),value.slice(0,cut));
+  const shape=new RegExp('^'+name.split(/\$\{[^}]*\}/).map(part=>part.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')).join('[^/]+')+'$','u'),place=path.join(rootDir,folder);
+  const names=fs.existsSync(place)?fs.readdirSync(place).filter(file=>shape.test(file)).sort():[];
+  if(!names.length)throw Error(`Drama story file missing: ${folder}${name} (called by ${source})`);
+  for(const file of names)visit(folder+file,source);
+  return from(source,publicPath(folder+'x')).slice(0,-1)+name;
+ }
+ // 실을 글 하나의 주소를 바꾼다. pilot.mjs는 2화 파일을 부르는 주소만 본다(나머지는 1화의 규칙이 이미 바꿨다).
+ function place(source,text){
+  const mine=value=>isStory(source)||[...STORY_FOLDERS,'experiences/drama/s1/'].some(folder=>path.posix.join(path.posix.dirname(source),value).startsWith(folder));
+  if(source.endsWith('.css'))return text.replace(/url\(\s*(['"]?)((?!data:|https?:|#)[^'")]+)\1\s*\)/g,(_,quote,value)=>`url(${quote}${address(source,value)}${quote})`);
+  const done=[];
+  const out=text.replace(STORY_CALL,(all,call,quote,value,meta,at)=>{
+   if(comment(text,at)||/[?]v=/.test(value)||!mine(value))return all;
+   const url=call.startsWith('new URL');
+   if(url!==!!meta||(quote==='`'&&!url))throw Error(`Drama story address must be import, import() or new URL(…, import.meta.url): ${value} (${source})`);
+   done.push(value);
+   return call+quote+(quote==='`'&&value.includes('${')?folderAddress(source,value):address(source,value))+quote+(meta||'');
+  });
+  for(const match of text.matchAll(STORY_LOOSE))if(!comment(text,match.index)&&!done.includes(match[2])&&!/[?]v=/.test(match[2])&&(isStory(source)||/(?:^|\/)(?:story|s1)\//.test(match[2])))throw Error(`Drama story address must be import, import() or new URL(…, import.meta.url): ${match[2]} (${source})`);
+  return out;
+ }
+ // 틀 문서가 2화 스타일을 바로 부르면 그 주소도 바꾼다.
+ const placePage=(source,html)=>html.replace(/(\b(?:src|href)=")((?:\.\.\/s1|story)\/[^"?]+)(")/g,(_,before,value,after)=>before+address(source,value)+after);
+ return {place,placePage,files:()=>[...files.values()]};
+}
+/** 강의 파일에 적힌 소리와 사진의 주소(틀 문서에서 본 media/…). 같은 것은 한 번만. */
+export function lessonMedia(value,found=new Set()){
+ if(typeof value==='string'){if(value.startsWith('media/'))found.add(value);}
+ else if(value&&typeof value==='object')for(const item of Object.values(value))lessonMedia(item,found);
+ return [...found];
+}
+/** 지원서 조각이 실행 중에 부르는 그림: 두 팀 멤버의 얼굴과 팀마다 기념 영상 틀 한 장. 조각 파일에서 본 주소다. */
+export const applyPictures=()=>팀값.flatMap(team=>[...멤버자리.map(seat=>`./얼굴/${자리사람(team,seat).pulse}.webp`),`./틀/${team}.webp`]);
 // 시험이 import할 때는 빌드 본문(CLI 인자 검사 포함)을 돌리지 않는다.
 const runAsCli=(()=>{if(!process.argv[1])return false;const self=fileURLToPath(import.meta.url),entry=path.resolve(process.argv[1]);if(entry===self)return true;try{return fs.realpathSync(entry)===fs.realpathSync(self);}catch{return false;}})();
 if(runAsCli){
@@ -65,6 +132,9 @@ function rewrite(text,relative=''){
  if(relative==='world-school-entry.mjs'){const from="from '../seoul-arrival/";if(text.split(from).length!==2)throw Error('School entry seoul-arrival import changed');text=text.replace(from,"from './seoul-arrival/");const drama="from '../drama/s1/";if(text.split(drama).length!==2)throw Error('School entry drama/s1 import changed');text=text.replace(drama,"from './drama/s1/");}
  // 서울행 입구는 「내 길」 문 이름을 시즌 1 진도 기록 모듈에서 받는다(그룹 합류 설계 3-7). 모듈은 아래에서 drama/s1/에 싣는다.
  if(relative==='seoul-entry.mjs'){const from="from '../drama/s1/";if(text.split(from).length!==2)throw Error('Seoul entry drama/s1 import changed');text=text.replace(from,"from './drama/s1/");}
+ // 시즌 1 저장 통로(season1-host.mjs)도 진도 기록과 팀 정하기를 형제 폴더에서 부른다. 부르는 모듈이 늘 수 있어 수를 세지 않고 모두 바꾼다.
+ // 바꾼 주소가 공개본 안에 있는지는 빌드 끝의 주소 확인이 본다(없거나 바뀌지 않고 남으면 빌드가 실패한다).
+ if(relative==='season1-host.mjs')text=text.replaceAll("from '../drama/s1/","from './drama/s1/");
  // 내 4급 호스트는 원천에서 형제 폴더 school-front/의 날짜 셈과 설정 읽기를 부른다 — 공개본에서는 학교 화면 사본이 /world/school/에 있다.
  if(relative==='keep4/keep4-host.mjs')text=text.replaceAll("from '../../school-front/","from '../school/");
  if(relative==='school/dev-host.mjs'){const from="from '../synk-world-app/keep4/";if(text.split(from).length!==3)throw Error('School dev-host keep4 import changed');text=text.replaceAll(from,"from '../keep4/");}
@@ -166,7 +236,9 @@ for(const name of ['world-learning-followups.mjs','world-followup-items.json','w
 // 홈 세 줄(world-today.mjs)은 후보 규칙을 계정 묶음(world-account.bundle.mjs)에서 받는다.
 for(const name of ['world-atlas-next.mjs','world-practice-next.mjs','world-today.mjs','world-position-next.mjs','world-diagnostic-next.mjs','world-mock-next.mjs','world-position-next-view.mjs','world-plan-next.mjs','world-lookback-next.mjs','world-me-next.mjs','world-atlas-game.mjs','world-home-games.mjs'])copyFile(path.join(root,'experiences/synk-world-app',name),name);
 // 앱 셸 목록 — 30일째 문장의 학습일 답(world-month-answer.mjs, Atlas 4-4c 둘째 묶음)은 app-shell.mjs와 world-learning-ui.mjs가 정적으로 부른다.
-for(const name of ['world-bootstrap.js','drama-invite-route.mjs','world-month-answer.mjs','world-front-entry.mjs','world-school-entry.mjs','world-front-club.mjs','world-front-why.mjs','world-learn-soon.mjs','world-campus-cafe.mjs','app-shell.mjs','world-session.mjs','app-shell.css','world-client.mjs','world-town-client.mjs','world-account.bundle.mjs','life-content.mjs','life-progress.mjs','world-learning-ui.mjs','world-learning-profile.mjs','world-learning-profile-core.mjs','tutor-selection-sync.mjs','display-language-sync.mjs','life-ui.mjs','life-followups.mjs','life-story.mjs','life-content-lang.mjs','life-ui.css','cafe-activity.mjs','cafe-ui.mjs','classroom-lessons.mjs','classroom-homework.mjs','topik4-homework.json','world-writing-practice.mjs','world-writing-check.mjs','world-writing-focus.mjs','world-writing-items.json','world-writing.css','world-reminders.mjs','world-reminder-device.mjs','world-push.mjs','world-push-sw.js','world-icon-192.png','world-speaking-practice.mjs','world-pronunciation.mjs','world-speaking.css','world-speaking-items.json','seoul-entry.mjs','seoul-watch.mjs','seoul-record.mjs','drama-lines.mjs'])copyFile(path.join(root,'experiences/synk-world-app',name),name);
+// 앱 셸이 바로 부르는 파일은 모두 이 줄에 둔다(qa/classroom-lessons.test.mjs가 개발 서버의 목록과 함께 본다).
+// 시즌 1 저장 칸(season1-store.mjs)은 life-progress.mjs가 정적으로 부르므로 빠지면 앱이 통째로 뜨지 않는다. 저장 통로(season1-host.mjs)는 app-shell.mjs가 부른다.
+for(const name of ['world-bootstrap.js','drama-invite-route.mjs','world-month-answer.mjs','world-front-entry.mjs','world-school-entry.mjs','world-front-club.mjs','world-front-why.mjs','world-learn-soon.mjs','world-campus-cafe.mjs','app-shell.mjs','world-session.mjs','app-shell.css','world-client.mjs','world-town-client.mjs','world-account.bundle.mjs','life-content.mjs','life-progress.mjs','world-core-action.mjs','season1-store.mjs','season1-host.mjs','world-learning-ui.mjs','world-learning-profile.mjs','world-learning-profile-core.mjs','tutor-selection-sync.mjs','display-language-sync.mjs','life-ui.mjs','life-followups.mjs','life-story.mjs','life-content-lang.mjs','life-ui.css','cafe-activity.mjs','cafe-ui.mjs','classroom-lessons.mjs','classroom-homework.mjs','topik4-homework.json','world-writing-practice.mjs','world-writing-check.mjs','world-writing-focus.mjs','world-writing-items.json','world-writing.css','world-reminders.mjs','world-reminder-device.mjs','world-push.mjs','world-push-sw.js','world-icon-192.png','world-speaking-practice.mjs','world-pronunciation.mjs','world-speaking.css','world-speaking-items.json','seoul-entry.mjs','seoul-watch.mjs','seoul-record.mjs','drama-lines.mjs'])copyFile(path.join(root,'experiences/synk-world-app',name),name);
 // 말하기 연습(10-21 공개 판부터 app-shell이 기본으로 부른다): 3번 문항 그림 네 칸. 출처 기록(sources.json)은 내보내지 않는다.
 for(const name of fs.readdirSync(path.join(root,'experiences/synk-world-app/speaking-assets')).filter(name=>/^[a-z0-9-]+\.webp$/.test(name)).sort())copyFile(path.join(root,'experiences/synk-world-app/speaking-assets',name),'speaking-assets/'+name);
 // 「제2의 나」 내 사진으로 만들기(11-04 시범): app-shell이 초대한 계정에서만 동적으로 부른다. 얼굴 찾기 도구는 그때 이 기기에서만 돈다.
@@ -174,7 +246,7 @@ for(const name of ['me2-photo.mjs','me2-photo.css','me2-photo-consent.json','me2
 // 옷 가게(11-05)는 처음 열 때 부르고, 봉 끌기는 공용 부품(캐스팅북과 같은 파일)을 쓴다.
 copyFile(path.join(root,'experiences/play-common/drag-rail.js'),'play-common/drag-rail.js');
 // 내 4급(261214-LIFE-keep4-home): 칸과 호스트 함수, 익명 행동 보내기, 학교 화면이 함께 읽는 시험 달력.
-for(const name of ['keep4/keep4-core.mjs','keep4/keep4-host.mjs','world-core-action.mjs'])copyFile(path.join(root,'experiences/synk-world-app',name),name);
+for(const name of ['keep4/keep4-core.mjs','keep4/keep4-host.mjs'])copyFile(path.join(root,'experiences/synk-world-app',name),name);
 for(const name of ['topik-calendar.mjs','topik-calendar.json'])copyFile(path.join(root,'experiences/play-common',name),'play-common/'+name);
 copyFile(path.join(root,'experiences/synk-account/src/enrollment.mjs'),'enrollment.mjs');
 // 바람길·말의 리듬이 ../social-conversion.mjs(SNS로 들어온 방문의 익명 체험 기록, synk.im에서만 동작)를 정적으로 부른다.
@@ -290,12 +362,19 @@ copyFile(path.join(inviteRoot, 'invite.css'), 'invite/invite.css');
  let pilotText=rewrite(pilotBytes.toString('utf8'),'drama/pilot.mjs');
  for(const name of ['strings.mjs','takes.mjs','orbloom.mjs']){const from=`'./${name}'`;if(pilotText.split(from).length!==2)throw Error('Drama pilot.mjs import missing: '+from);pilotText=pilotText.replace(from,`'./${name}?v=${dramaToken(name)}'`);}
  {const from="'./atlas-next-play.mjs'";if(pilotText.split(from).length!==2)throw Error('Drama pilot.mjs import missing: '+from);pilotText=pilotText.replace(from,`'./atlas-next-play.mjs?v=${sha(Buffer.from(nextText)).slice(0,12)}'`);}
+ // 2화부터의 재생기와 지원서 조각: pilot.mjs가 부르는 것부터 따라가며 싣는다. 이미 실은 모듈은 같은 꼬리표로 불러 한 화면에 두 벌이 뜨지 않는다.
+ const seasonToken=name=>sha(fs.readFileSync(path.join(root,'experiences/drama/s1',name))).slice(0,12);
+ const story=createStoryStage({rootDir:root,render:rewrite,published:new Map([['drama-lines.mjs',sha(fs.readFileSync(linesSource)).slice(0,12)],['drama/atlas-next-play.mjs',sha(Buffer.from(nextText)).slice(0,12)],
+  ...['strings.mjs','takes.mjs','orbloom.mjs','kit/atlas-next.mjs'].map(name=>['drama/'+name,dramaToken(name)]),...['진도기록.mjs','인물표.mjs','팀정하기.mjs'].map(name=>['drama/s1/'+name,seasonToken(name)])])});
+ pilotText=story.place('experiences/drama/pilot/pilot.mjs',pilotText);
  write('drama/pilot.mjs',Buffer.from(pilotText),pilotSource);
  const tokens={'pilot.css':dramaToken('pilot.css'),'pilot.mjs':sha(Buffer.from(pilotText)).slice(0,12)};
  let dramaPage=dramaHtml.replace('<html lang="ko">','<html lang="ko" data-drama="world">');
  for(const [attr,name] of [['href','pilot.css'],['src','pilot.mjs']]){const from=`${attr}="${name}"`;if(dramaPage.split(from).length!==2)throw Error('Drama index.html reference missing: '+from);dramaPage=dramaPage.replace(from,`${attr}="${name}?v=${tokens[name]}"`);}
+ dramaPage=story.placePage('experiences/drama/pilot/index.html',dramaPage);
  write('drama/index.html',Buffer.from(dramaPage),indexSource);
- for(const name of ['pilot.css','strings.mjs','takes.mjs','orbloom.mjs','kit/atlas-next.mjs','world-lesson.json'])copyFile(path.join(dramaRoot,name),'drama/'+name);
+ for(const file of story.files()){sourceHashes.set(file.source,file.sourceSha256);write(file.path,file.bytes,file.source);}
+ for(const name of ['pilot.css','strings.mjs','takes.mjs','orbloom.mjs','kit/atlas-next.mjs','world-lesson.json','world-lesson-s1e02.json'])copyFile(path.join(dramaRoot,name),'drama/'+name);
  const mediaManifest=path.join(dramaRoot,'media/manifest.json');if(!fs.existsSync(mediaManifest))throw Error('Drama media missing: run node tools/build-drama-pilot-assets.mjs first');
  for(const item of JSON.parse(fs.readFileSync(mediaManifest,'utf8')).files){
   if(!/^[A-Za-z0-9_.-]+$/.test(item.file))throw Error('Invalid drama media name: '+item.file);
@@ -345,6 +424,9 @@ for(const entry of entries){
  const patterns=entry.path.endsWith('.html')?[/\b(?:src|href)\s*=\s*["']([^"']+)["']/g]:entry.path.endsWith('.css')?[/url\(\s*["']?([^"')]+)["']?\s*\)/g]:[/\b(?:from|import)\s*["']([^"']+)["']/g,/import\(\s*["']([^"']+)["']\s*\)/g,/new URL\(\s*["']([^"']+)["']/g];
  for(const pattern of patterns)for(const match of text.matchAll(pattern))checkReference(entry.path,match[1]);
 }
+// 강의 파일에 적힌 소리와 사진(틀 문서에서 본 주소), 지원서 조각이 실행 중에 고르는 그림도 공개본 안에 있어야 한다. 위 확인은 글에 그대로 적힌 주소만 본다.
+for(const entry of entries)if(/^drama\/world-lesson[^/]*\.json$/.test(entry.path))for(const value of lessonMedia(JSON.parse(fs.readFileSync(path.join(payload,entry.path),'utf8'))))checkReference('drama/index.html',value);
+const applyPiece='drama/s1/화면조각/지원서.mjs';if(entries.some(entry=>entry.path===applyPiece))for(const value of applyPictures())checkReference(applyPiece,value);
 const sourceChanges=[];for(const [source,hash] of sourceHashes)if(sha(fs.readFileSync(source))!==hash)sourceChanges.push(path.relative(root,source));
 const publicToolNames=[];for(const entry of entries){const match=publicToolName(entry.path,fs.readFileSync(path.join(payload,entry.path)));if(match)publicToolNames.push({path:entry.path,match});}
 const manifest={version:1,createdAt:new Date().toISOString(),mode:'account',basePath:config.basePath,output:out,payload,entry:config.basePath,configSource:path.resolve(arg('--config')),files:entries.sort((a,b)=>a.path.localeCompare(b.path)),hardlinked,reusedPayload:reuse,publicVoice:{approved:publicVoice.approved,clips:approvedFiles.size},privateArtifacts,oldPayloadUnchanged:reuse?[...reusedFiles].every(([relative,file])=>sha(fs.readFileSync(path.join(reuse,relative)))===file.sha256):null,totalBytes:entries.reduce((sum,e)=>sum+e.bytes,0),referenceCount:references.length,missing,sourceChanges,

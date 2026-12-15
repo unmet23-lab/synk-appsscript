@@ -70,10 +70,10 @@
     "assets/DMMono-Medium.ttf": "fd327daf461db87b44a87def475d251bf03b997f7c07d9680592d75dbbfaad0b",
     "dist/wardrobe-three.js": "ca63e2e89a9a83c9c3ddb8641aeda6ab2aa2420e41210f1571887442ad60fe44",
     "dist/app.js": "c12ce0d9192dc42e85fa58f70f8325ebfdb6326245a656f85040cd1bfeb256c0",
-    "dist/client.js": "cb2f11c7af2ec2bd915f2970371f9cab77b839c4efcce90ac85dccea4146cfc3",
-    "dist/preview.js": "35ee970b58d64cc94a18af8b950871768db88ff166a2623e5275731c52d70fc8",
+    "dist/client.js": "2d748e6860dc486fe46f60950c360b31691c839a17fe44d1c6940acabf959973",
+    "dist/preview.js": "0790ac03bd79f48cc1dccf64ccac550d727761811c3b9d3eafc371737be10f8f",
     "dist/platform.js": "1cafba87b358d8592ebd963bbe233c2ca806e0e09c32c124d71179da9ec4c95b",
-    "dist/local-world.js": "b86cc3ccdc8e222cabd55fc9310845be277e69624e84501c347195e60bfe1bdc",
+    "dist/local-world.js": "d9e406490a0f3426cdd36dca031352d595be2d2d591fafe1b68cde8556fa8183",
     "dist/teacher.js": "f436b771b93d0a8f99ce2f64f126bca3925bdd12eae02558c75f87347828e3e1",
     "preview.html": "2c4c56116d35e107b61f604d5478887f39efc4b5ed75e94399a70e692173ca97"
   }
