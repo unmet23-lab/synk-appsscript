@@ -222,14 +222,18 @@ test('실원장: 실제 catalog.json·roster-v2.json과 동기화 통과', () =>
   assert.equal(r.ok, true, JSON.stringify(r.errors));
 });
 
-test('실원장: 등재 구성(아이돌 8·솔로 3·광고 1·퇴역 5·캐릭터 5·마스코트 2)', () => {
+test('실원장: 등재 구성(아이돌 8·솔로 2·광고 1·퇴역 6·캐릭터 5·마스코트 2)', () => {
   const by = (pred) => LEDGER.entries.filter(pred).map((e) => e.id).sort();
-  assert.deepEqual(by((e) => e.group === 'RIVET' && e.status === 'active'), ['F12', 'F13', 'F14', 'F15']);
+  assert.deepEqual(by((e) => e.group === 'RIVET' && e.status === 'active'), ['F08', 'F12', 'F13', 'F14']);
   assert.deepEqual(by((e) => e.group === 'NOCTIN' && e.status === 'active'), ['M11', 'M12', 'M13', 'M14']);
-  assert.deepEqual(by((e) => e.category === 'solo_model'), ['F08', 'M07', 'M08']);
+  assert.deepEqual(by((e) => e.category === 'solo_model'), ['M07', 'M08']);
   assert.deepEqual(by((e) => e.category === 'ad_model' && e.status === 'active'), ['M03']);
-  assert.deepEqual(by((e) => e.status === 'retired'), ['F09', 'F10', 'F11', 'M09', 'M10']);
-  assert.ok(LEDGER.entries.filter((e) => e.status === 'retired').every((e) => e.retiredReason === '2026-12-09 OPALIN·SWELL 해체 퇴역'));
+  assert.deepEqual(by((e) => e.status === 'retired'), ['F09', 'F10', 'F11', 'F15', 'M09', 'M10']);
+  assert.ok(LEDGER.entries.filter((e) => e.status === 'retired' && e.id !== 'F15').every((e) => e.retiredReason === '2026-12-09 OPALIN·SWELL 해체 퇴역'));
+  const retired = get(LEDGER, 'F15');
+  assert.match(retired.retiredReason, /2026-12-15 RIVET/);
+  assert.equal(retired.voiceRights.commercialAllowed, false);
+  assert.equal(retired.loraRights.commercialAllowed, false);
   assert.deepEqual(by((e) => e.category === 'original_character'), ['CHAR-BITO', 'CHAR-MONGLE', 'CHAR-NOYA', 'CHAR-SOLIO', 'CHAR-YUZU']);
   assert.deepEqual(by((e) => e.category === 'learning_mascot'), ['MASCOT-KKAMONG', 'MASCOT-MARINE']);
   // GA7: 까몽 · 마린 원장은 각자 자기 정본 파일을 가리킨다.
@@ -337,7 +341,7 @@ test('실존 인물 동의: subject·verified 누락이면 차단', () => {
 
 test('상용 불가·목소리 이용권 만료 차단', () => {
   const led = clone();
-  get(led, 'F15').loraRights.commercialAllowed = false;
+  get(led, 'F14').loraRights.commercialAllowed = false;
   get(led, 'M11').voiceRights.commercialAllowed = 'yes';
   assert.equal(codes(L.validateLedger(led, { now: NOW })).filter((c) => c === 'COMMERCIAL_NOT_ALLOWED').length, 2);
   const led2 = clone();
@@ -803,9 +807,9 @@ test('A2 · GA4: loraRights.required는 boolean, required false여도 비상용 
   assert.deepEqual(used, [...L.ALLOWED_TRAINING_SOURCES].sort());
   for (const bad of ['scraped_web', undefined]) {
     const led = clone();
-    if (bad === undefined) delete get(led, 'F15').loraRights.trainingSource;
-    else get(led, 'F15').loraRights.trainingSource = bad;
-    assert.ok(has(L.validateLedger(led, { now: NOW }), 'INVALID_TRAINING_SOURCE', 'F15'), String(bad));
+    if (bad === undefined) delete get(led, 'F14').loraRights.trainingSource;
+    else get(led, 'F14').loraRights.trainingSource = bad;
+    assert.ok(has(L.validateLedger(led, { now: NOW }), 'INVALID_TRAINING_SOURCE', 'F14'), String(bad));
   }
 });
 
@@ -1114,7 +1118,7 @@ test('r2 GA2 · GA11: voiceRights.licenseStatus는 verified · self_consented ·
 
 test('r2 A1 · GA4 · r3 GA7: 기반 모델 라이선스는 허용 상태 집합만, 대조 전이면 licenseRef null', () => {
   const retired = LEDGER.entries.filter((e) => e.status === 'retired');
-  assert.deepEqual(retired.map((e) => e.id).sort(), ['F09', 'F10', 'F11', 'M09', 'M10']);
+  assert.deepEqual(retired.map((e) => e.id).sort(), ['F09', 'F10', 'F11', 'F15', 'M09', 'M10']);
   // GA7: 영구히 pending_verification으로 고정하지 않고, 허용 집합 + 상태별 근거 문서 규칙만 본다.
   const allowed = ['pending_verification', ...L.ALLOWED_BASE_MODEL_LICENSES];
   for (const e of LEDGER.entries) {
@@ -1301,7 +1305,7 @@ test('r2: CLI는 목소리 이용권 대기 건수를 보고하고 --카탈로�
 // ── wave4c-rights-tools-20261209-core-r3 회귀(A2 · A3 · A4 · GA1 · GA6 · GA7 · GA9 ~ GA16) ──
 test('r3 A2 · GA1 · GA15: 퇴역은 명시 목록(LEGACY_RETIRED_IDS)과 retired 칸만으로 정하고 로스터 콘셉트로 추정하지 않는다', () => {
   assert.deepEqual([...L.LEGACY_RETIRED_ID_LIST], ['F09', 'F10', 'F11', 'M09', 'M10']);
-  assert.deepEqual(LEDGER.entries.filter((e) => e.status === 'retired').map((e) => e.id).sort(), [...L.LEGACY_RETIRED_ID_LIST].sort());
+  assert.deepEqual(LEDGER.entries.filter((e) => e.status === 'retired').map((e) => e.id).sort(), [...L.LEGACY_RETIRED_ID_LIST, 'F15'].sort());
   // 로스터 콘셉트가 「아이돌」인 새 광고 모델(그룹 · 솔로 명단 밖)도 retired 칸이 없으면 현역이다.
   const env = makeSyntheticEnv();
   env.ledger.entries.push({ ...structuredClone(get(env.ledger, 'T02')), id: 'T05', nameKo: '시험광고', nameEn: '시험광고', category: 'ad_model', group: null });
@@ -1370,10 +1374,10 @@ test('r3 A2 · GA11: 그룹 멤버 · 솔로도 정식 퇴역(명단 행 retired
   // (4) 명단 행 retired: false인데 모델 행 양쪽이 retired: true면 원본끼리 어긋나 막는다.
   const c4 = structuredClone(FIX_CATALOG);
   const r4 = structuredClone(FIX_ROSTER);
-  c4.groups[0].members.find((m) => m.code === 'F15').retired = false;
-  c4.models.F15.retired = true;
-  r4.models.find((m) => m.code === 'F15').retired = true;
-  assert.ok(has(L.checkRosterSync(retireLedger('F15'), c4, r4), 'ROSTER_STATUS_MISMATCH', 'F15'));
+  c4.groups[0].members.find((m) => m.code === 'F08').retired = false;
+  c4.models.F08.retired = true;
+  r4.models.find((m) => m.code === 'F08').retired = true;
+  assert.ok(has(L.checkRosterSync(retireLedger('F08'), c4, r4), 'ROSTER_STATUS_MISMATCH', 'F08'));
 });
 
 test('r3 A3 · GA12: 장면별 연기 보이스의 목소리 감사 측정 컷은 모델마다 달라야 한다', () => {

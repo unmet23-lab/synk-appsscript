@@ -409,10 +409,14 @@ function 인물편인가(bundle, opts = {}) {
 function 토큰매칭(entries, token) {
   const low = token.toLowerCase();
   const byOne = entries.filter((e) => (typeof e.id === 'string' && e.id.trim().toLowerCase() === low)
+    || ({ boni: 'F15', soyi: 'F11', rea: 'F13', taehyuk: 'M11' }[low] === e.id && typeof e.id === 'string') // 엔드카드의 별도 영문 표기
     || e.nameKo === token || (typeof e.nameEn === 'string' && e.nameEn.toLowerCase() === low));
   if (byOne.length) return byOne;
   const group = (그룹별칭[token] || token).toLowerCase();
-  return entries.filter((e) => typeof e.group === 'string' && e.group.toLowerCase() === group);
+  // 이름과 ID로 퇴역자를 지목하면 위에서 그대로 반환해 차단한다. 해체한 팀도 차단 대상을 숨기지 않는다.
+  const members = entries.filter((e) => typeof e.group === 'string' && e.group.toLowerCase() === group);
+  const current = members.filter((e) => e.status !== 'retired');
+  return current.length ? current : members;
 }
 
 const PENDING_CODES = new Set(['PENDING_SIMILARITY_AUDIT', 'PENDING_BASE_MODEL_LICENSE', 'PENDING_VOICE_LICENSE']);

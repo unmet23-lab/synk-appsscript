@@ -81,11 +81,11 @@ test('㉘ ② 오팔린실사 편이 직전 오팔린 편과 같은 멤버 · �
   } finally { fs.rmSync(root, { recursive: true, force: true }); }
 });
 
-test('㉘ ②-2 PULSE실사(12-09 2팀 8명+솔로 3인 개편) — 퇴역 5인(세린·미아·소이·재윤·유찬)은 추천 목록에서 제외되고 리벳·녹틴·솔로 편이 이어져 연속을 잡는다', () => {
-  for (const 퇴역 of ['세린', '미아', '소이', '재윤', '유찬']) {
+test('㉘ ②-2 PULSE실사(12-15 2팀 8명+솔로 2인 개편) — 퇴역 6인(세린·미아·소이·재윤·유찬·보니)은 추천 목록에서 제외되고 리벳·녹틴·솔로 편이 이어져 연속을 잡는다', () => {
+  for (const 퇴역 of ['세린', '미아', '소이', '재윤', '유찬', '보니']) {
     assert.equal(관문.현역실사멤버.includes(퇴역), false, `퇴역 모델 ${퇴역} 제외`);
   }
-  assert.equal(관문.현역실사멤버.length, 11);
+  assert.equal(관문.현역실사멤버.length, 10);
   const root = 마케팅();
   try {
     편(root, 'LAB_리벳인사_mn_20261209', { prep: { 브랜드: 'LAB', 형식: 'PULSE실사', 슬롯: '2026-12-11', 출연멤버: '카린', 실사포맷: '현지어인사' } });
@@ -93,7 +93,7 @@ test('㉘ ②-2 PULSE실사(12-09 2팀 8명+솔로 3인 개편) — 퇴역 5인(
     const r = 관문.visualDiversityFindings(같음, { 마케팅폴더: root });
     assert.deepEqual(codes(r).sort(), ['확인할 것:opalin-format-repeat', '확인할 것:opalin-member-repeat']);
     const memMsg = r.find((f) => f.code === 'opalin-member-repeat').message;
-    assert.ok(!/세린|미아|소이|재윤|유찬/.test(memMsg), `퇴역자 추천 금지: ${memMsg}`);
+    assert.ok(!/세린|미아|소이|재윤|유찬|보니/.test(memMsg), `퇴역자 추천 금지: ${memMsg}`);
     assert.ok(memMsg.includes('태혁') && memMsg.includes('윤슬'), `현역 추천 포함: ${memMsg}`);
     // GA5: 포맷: PULSE실사도 공통 편형식판정으로 실사 인식
     const fmtOnly = 편(root, 'LAB_인사이어가기_mn_20261211', { prep: { 브랜드: 'LAB', 포맷: 'PULSE실사', 슬롯: '2026-12-13', 출연멤버: '카린', 실사포맷: '현지어인사' } });

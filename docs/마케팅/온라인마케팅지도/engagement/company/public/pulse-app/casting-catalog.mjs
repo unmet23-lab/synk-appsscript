@@ -46,7 +46,7 @@ export const CASTING_MODELS = Object.freeze([
     id: 'F08', name: '윤슬', gender: '여', description: k('상큼한 · 세련된 · 믿음직한'), // i18n-skip
     image: './assets/casting/f08.webp',
     hairLabels: [k('기본 · 턱선 칼단발'), k('양쪽 귀 뒤로 넘긴 단발'), k('윗머리 작은 반묶음')],
-    photos: photos('f08', [k('스카이 카디건 · 셔츠 · 생지 데님(일상)'), k('오팔 펄 유틸리티 · 화이트 와이드(스테이지)')], k('햇살 카페 창가 · 라떼')),
+    photos: photos('f08', [k('초크 화이트 박시 재킷 · 코발트 니트(시그니처)'), k('오팔 펄 유틸리티 · 화이트 와이드(스테이지)')], k('햇살 카페 창가 · 라떼')),
   },
   {
     id: 'F09', name: '세린', gender: '여', description: k('청순한 · 세련된 · 우아한'), // i18n-skip
@@ -94,19 +94,19 @@ export const CASTING_MODELS = Object.freeze([
     id: 'F12', name: '카린', gender: '여', description: k('세련된 · 강렬한 · 개성 있는'), // i18n-skip
     image: './assets/casting/f12.webp',
     hairLabels: [k('기본 · 5:5 백금발 슬릭 롱'), k('슬릭 하이 포니테일'), k('로우 시뇽 번')],
-    photos: photos('f12', [k('크롬 실버 크롭 블루종 · 화이트 카고(시그니처)'), k('도브 그레이 오버사이즈 블레이저(하이패션)')], k('콘크리트 갤러리 · 실버 향수')),
+    photos: photos('f12', [k('리퀴드 실버 블루종 · 화이트 울 팬츠(시그니처)'), k('도브 그레이 오버사이즈 블레이저(하이패션)')], k('콘크리트 갤러리 · 실버 향수')),
   },
   {
     id: 'F13', name: '레아', gender: '여', description: k('강렬한 · 세련된 · 개성 있는'), // i18n-skip
     image: './assets/casting/f13.webp',
     hairLabels: [k('기본 · 5:5 칠흑 롱 스트레이트'), k('하이 하프업 포니테일'), k('사이드 스윕 글로시 웨이브')],
-    photos: photos('f13', [k('코발트 스트라이프 저지 · 블랙 플리츠(시그니처)'), k('블랙 코발트 트랙 재킷 · 플리츠(스테이지)')], k('서울 루프탑 · 데이 레이브 무드')),
+    photos: photos('f13', [k('코발트 더블칼라 셔츠재킷 · 블랙 플리츠(시그니처)'), k('블랙 코발트 트랙 재킷 · 플리츠(스테이지)')], k('서울 루프탑 · 데이 레이브 무드')),
   },
   {
     id: 'F14', name: '루이', gender: '여', description: k('힙한 · 개성 있는 · 강렬한'), // i18n-skip
     image: './assets/casting/f14.webp',
     hairLabels: [k('기본 · 칠흑 숏 울프컷'), k('웨트 올백 숏컷'), k('차콜 비니 숏컷')],
-    photos: photos('f14', [k('화이트 파이핑 윈드브레이커 · 로우 인디고 카고(시그니처)'), k('슬레이트 후드집업 · 로우 데님(일상)')], k('서울 스케이트 플라자 · 실버 캔')),
+    photos: photos('f14', [k('화이트 본디드 재킷 · 생지 와이드 데님(시그니처)'), k('슬레이트 후드집업 · 로우 데님(일상)')], k('서울 스케이트 플라자 · 실버 캔')),
   },
   {
     id: 'F15', name: '보니', gender: '여', description: k('발랄한 · 개성 있는 · 친근한'), // i18n-skip
@@ -118,25 +118,25 @@ export const CASTING_MODELS = Object.freeze([
     id: 'M11', name: '태혁', gender: '남', description: k('시크한 · 듬직한 · 고급스러운'), // i18n-skip
     image: './assets/casting/m11.webp',
     hairLabels: [k('기본 · 웨트 칠흑 레이어드 장발'), k('슬릭 브러시드 백 장발'), k('로우 하프업 번 장발')],
-    photos: photos('m11', [k('매트 블랙 오버사이즈 롱 울 코트(시그니처)'), k('차콜 더블 브레스트 울 수트(하이패션)')], k('블루아워 콘크리트 테라스 · 크리스탈 글라스')),
+    photos: photos('m11', [k('옵시디언 이중 캐시미어 롱코트(시그니처)'), k('차콜 더블 브레스트 울 수트(하이패션)')], k('블루아워 콘크리트 테라스 · 크리스탈 글라스')),
   },
   {
     id: 'M12', name: '카일', gender: '남', description: k('고급스러운 · 신비로운 · 세련된'), // i18n-skip
     image: './assets/casting/m12.webp',
-    hairLabels: [k('기본 · 애쉬 블론드 가르마 웨이브'), k('브러시드 백 하이패션'), k('내추럴 에어리 웨이브 펌')],
-    photos: photos('m12', [k('스틸 그레이 크롭 블레이저 · 아이보리 실크 셔츠(시그니처)'), k('미드나잇 울 롱코트 · 펄 터틀넥(하이패션)')], k('블루아워 석조 미술관 · 유리 향수병')),
+    hairLabels: [k('기본 · 아이스 플래티넘 숏 크롭'), k('플래티넘 마이크로 텍스처 크롭'), k('슬릭 업 플래티넘 하이패션')],
+    photos: photos('m12', [k('초크 아이보리 카프스킨 블루종(시그니처)'), k('미드나잇 울 롱코트 · 펄 터틀넥(하이패션)')], k('블루아워 석조 미술관 · 유리 향수병')),
   },
   {
     id: 'M13', name: '제이든', gender: '남', description: k('시크한 · 개성 있는 · 날카로운'), // i18n-skip
     image: './assets/casting/m13.webp',
-    hairLabels: [k('기본 · 아이스 플래티넘 텍스처 크롭'), k('플래티넘 마이크로 뱅 크롭'), k('슬릭 업 하이패션 크롭')],
-    photos: photos('m13', [k('오프화이트 테크니컬 크롭 블루종 · 블랙 카고(시그니처)'), k('차콜 테크니컬 트렌치 코트(스테이지)')], k('블루아워 콘크리트 벽면 · 무선 오디오')),
+    hairLabels: [k('기본 · 칠흑 텍스처 숏컷'), k('웨트 브러시드 백 하이패션'), k('내추럴 웨이브 가르마 컷')],
+    photos: photos('m13', [k('슬레이트 스톰케이프 블레이저 코트(시그니처)'), k('차콜 테크니컬 트렌치 코트(스테이지)')], k('블루아워 콘크리트 벽면 · 무선 오디오')),
   },
   {
     id: 'M14', name: '도하', gender: '남', description: k('지적인 · 차분한 · 세련된'), // i18n-skip
     image: './assets/casting/m14.webp',
     hairLabels: [k('기본 · 림리스 안경과 시스루 가르마'), k('림리스 안경과 7:3 슬릭 파트'), k('림리스 안경과 웨이브 텍스처 뱅')],
-    photos: photos('m14', [k('비대칭 차콜 화이트 니트 · 블랙 테크 베스트(시그니처)'), k('미드나잇 차콜 오버셔츠 · 화이트 티(스튜디오)')], k('콘크리트 스튜디오 · 아날로그 모듈러 신스')),
+    photos: photos('m14', [k('비대칭 차콜 아이보리 드레이프 니트(시그니처)'), k('미드나잇 차콜 오버셔츠 · 화이트 티(스튜디오)')], k('콘크리트 스튜디오 · 아날로그 모듈러 신스')),
   },
 ]);
 
@@ -165,9 +165,7 @@ export function modelLooks(id) {
 
 // 2026-12-08 three-axis roster: the customer screens show only the virtual idols and the five original characters.
 // M03 유호 (the founder-based model) stays in CASTING_MODELS for the casting book and rooms but is not in ACTIVE_ROSTER_MODELS.
-// 2026-12-09 (founder decision): OPALIN and SWELL were disbanded. The idols are two teams of eight (RIVET F12~F15 · NOCTIN M11~M14),
-// F08 윤슬 · M07 노아 · M08 시우 stay on as exclusive solo models (SOLO_MODEL_IDS), and F09 · F10 · F11 · M09 · M10 retired —
-// they stay in CASTING_MODELS (old rooms, rosterWith) but are not offered anywhere new.
+// Keep prior model identifiers available for saved selections. New selections follow the current casting book.
 // Original characters are studio key visuals (16:9) copied to assets/casting/ip/; they carry no outfits, hair or casting-book film.
 const character = (id, name, nameEn, file, description) => ({
   id, name, nameEn, gender: '캐릭터', category: 'character', // i18n-skip
@@ -183,15 +181,14 @@ export const ORIGINAL_CHARACTERS = Object.freeze([
   character('IP05', '비토', 'BITO', 'bito', k('스틸 블루 우주복 탐험가, IT와 가전 테크 무드')), // i18n-skip
 ]);
 export const IDOL_TEAMS = Object.freeze([
-  { id: 'RIVET', name: 'RIVET', gender: '여', featured: true, tagline: k('대표 걸그룹 4인'), teaserUrl: 'https://www.youtube.com/shorts/AQSesHhCqWU', members: ['F12', 'F13', 'F14', 'F15'] }, // i18n-skip
+  { id: 'RIVET', name: 'RIVET', gender: '여', featured: true, tagline: k('대표 걸그룹 4인'), teaserUrl: 'https://www.youtube.com/shorts/AQSesHhCqWU', members: ['F12', 'F13', 'F14', 'F08'] }, // i18n-skip
   { id: 'NOCTIN', name: 'NOCTIN', gender: '남', featured: true, tagline: k('대표 보이그룹 4인'), teaserUrl: 'https://www.youtube.com/shorts/nc0wngklxjw', members: ['M11', 'M12', 'M13', 'M14'] }, // i18n-skip
 ]);
-export const SOLO_MODEL_IDS = Object.freeze(['F08', 'M07', 'M08']);
+export const SOLO_MODEL_IDS = Object.freeze(['M07', 'M08']);
 export const ACTIVE_SOLO_MODELS = Object.freeze(SOLO_MODEL_IDS.map(id => CASTING_MODELS.find(model => model.id === id)));
 export const isSoloModel = id => SOLO_MODEL_IDS.includes(id);
 export const ACTIVE_IDOL_MODELS = Object.freeze(IDOL_TEAMS.flatMap(team => team.members.map(id => CASTING_MODELS.find(model => model.id === id))));
-// Idols 8 · solo models 3 · original characters 5 (16). CASTING_MODELS holds 17 (M03 · the 16 idols and solo models, retired included);
-// ALL_CASTING_MODELS adds the five original characters (22).
+// CASTING_MODELS retains the archive. Only the two current teams and the solo list are offered alongside the original characters.
 export const ACTIVE_ROSTER_MODELS = Object.freeze([...ACTIVE_IDOL_MODELS, ...ACTIVE_SOLO_MODELS, ...ORIGINAL_CHARACTERS]);
 export const ALL_CASTING_MODELS = Object.freeze([...CASTING_MODELS, ...ORIGINAL_CHARACTERS]);
 export const isOriginalCharacter = id => ORIGINAL_CHARACTERS.some(item => item.id === id);

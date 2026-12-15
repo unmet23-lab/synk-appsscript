@@ -371,6 +371,110 @@ function sourceBytes(inputPath, offset, length) {
   } finally { fs.closeSync(fd); }
 }
 
+// Only a single append has a recoverable name. Atomic rewrites, hold moves and
+// pre-upgrade temporary files must never be replayed as new decisions.
+const PENDING_APPEND = /^\.spool-tmp-([1-9][0-9]{0,9})-append-v1-([1-9][0-9]{0,15})-([0-9a-f]{64})-([0-9a-f-]{36})$/;
+const pendingName = (at, hash) => `.spool-tmp-${process.pid}-append-v1-${at}-${hash}-${randomUUID()}`;
+
+function finishAppend(root, tmp, line, nowMs, createdAt = nowMs) {
+  const result = nativeResult(runNativeCommandSync({
+    cmd: 'ledger-append', workspaceRoot: root,
+    payload: { nowMs, inputPath: tmp, producerPid: process.pid, sha256: sha256Hex(line) },
+    jsFallback: () => { reserveCapacity(root, Buffer.byteLength(line), nowMs); return { ok: true }; },
+  }));
+  if (result.ok) fs.renameSync(tmp, newSegment(root, '', createdAt));
+  return result;
+}
+
+function pendingAppends(root) {
+  if (!safeDirectory(root)) return [];
+  return fs.readdirSync(root).filter(name => PENDING_APPEND.test(name)).sort();
+}
+
+// 각 기록의 저장 단계마다 잠금 획득 전의 충돌만 최대 두 번 재시도한다.
+// 이미 끝난 원격 전송은 다시 하지 않고 로컬 저장 단계만 기다린다.
+function retryStorage() {
+  return async function retry(operation) {
+    const delays = [250, 1000];
+    for (;;) {
+      try { return operation(); }
+      catch (e) {
+        if (e?.code !== 'SPOOL_BUSY' || !delays.length) throw e;
+        await new Promise(resolve => setTimeout(resolve, delays.shift()));
+      }
+    }
+  };
+}
+
+async function recoverAppends({ spoolDir, validRecord, nowMs = Date.now(), limit = 8 }) {
+  const root = path.resolve(spoolDir);
+  const counts = { restored: 0, incomplete: 0 };
+  if (switchOff()) return counts;
+  operationTime(nowMs);
+  const retry = retryStorage();
+  const candidates = pendingAppends(root);
+  // 일반 조각만 있는 PC도 이미 걸려 있는 저장 잠금은 전송 전에 기다린다.
+  // 전송 후 잠금인지 판별할 수 없는 네이티브 드레인을 다시 부르지 않는다.
+  if (!candidates.length && safeDirectory(root) && regularFile(path.join(root, '.storage.lock'))) {
+    try { await retry(() => withStorageLock(root, () => {})); }
+    catch (error) {
+      if (error.code !== 'SPOOL_BUSY') throw error;
+      counts.busy = true;
+    }
+    return counts;
+  }
+  for (const name of candidates) {
+    if (switchOff() || counts.restored >= Math.min(8, limit)) break;
+    const [, pidText, created, hash] = PENDING_APPEND.exec(name);
+    const pid = Number(pidText), at = Number(created);
+    if (pid > 2147483647 || !Number.isSafeInteger(at) || nowMs - at < 300000 || processExists(pid)) continue;
+    const file = path.join(root, name);
+    try {
+      const stat = regularFile(file);
+      if (!stat || nowMs - stat.mtimeMs < 300000) continue;
+      if (stat.size > MAX_LINE_BYTES + 1 || nowMs - at >= TTL_MS) throw fail('SPOOL_INVALID_RECOVERY');
+      const raw = fs.readFileSync(file);
+      const line = raw.toString('utf8');
+      if (!raw.equals(Buffer.from(line)) || !line.endsWith('\n') || /[\r\n]/.test(line.slice(0, -1)) ||
+          sha256Hex(line) !== hash) throw fail('SPOOL_CORRUPT_SEGMENT');
+      const record = JSON.parse(line);
+      if (!validRecord(record) || await hasUnder14Cue(record)) throw fail('SPOOL_INVALID_RECOVERY');
+      await retry(() => withStorageLock(root, () => {
+        const current = regularFile(file);
+        if (!current || switchOff() || processExists(pid)) return;
+        if (current.ino !== stat.ino || current.mtimeMs !== stat.mtimeMs ||
+            current.size !== raw.length || !raw.equals(fs.readFileSync(file))) throw fail('SPOOL_CHANGED');
+        // Claim under the normal producer lock. A crash before the final rename
+        // leaves exactly one recoverable file, including during recovery itself.
+        const tmp = path.join(root, pendingName(at, hash));
+        fs.renameSync(file, tmp);
+        try {
+          const result = finishAppend(root, tmp, line, nowMs, at);
+          if (!result.ok) throw fail(result.reason || 'SPOOL_WRITE_FAILED');
+          counts.restored++;
+        } catch (e) {
+          if (!lstat(file) && regularFile(tmp)) fs.renameSync(tmp, file);
+          throw e;
+        }
+      }));
+    } catch (e) {
+      if (e.code === 'ENOENT') continue;
+      if (e.code === 'SPOOL_BUSY') { counts.busy = true; break; }
+      counts.incomplete++;
+      const reason = e instanceof SyntaxError ? 'INVALID_JSON' :
+        (['SPOOL_INVALID_RECOVERY','SPOOL_CORRUPT_SEGMENT','SPOOL_BUSY','SPOOL_CHANGED','SPOOL_UNSAFE_PATH'].includes(e.code)
+          ? e.code : 'CHECK_FAILED');
+      if (['INVALID_JSON','SPOOL_INVALID_RECOVERY','SPOOL_CORRUPT_SEGMENT'].includes(reason)) {
+        counts.manualReview = (counts.manualReview ?? 0) + 1;
+      }
+      // 파일 안의 내용과 경로는 출력하지 않는다. 파일명 끝의 임의 식별자로만 찾는다.
+      counts.issues ??= [];
+      if (counts.issues.length < 8) counts.issues.push({ id: name.slice(-12), reason });
+    }
+  }
+  return counts;
+}
+
 async function appendSpoolRecord(record, { spoolDir = DEFAULT_SPOOL_DIR, nowMs = Date.now(), text, metadata, ageConsentStatus,
   inputPath, offset = 0, length } = {}) {
   if (switchOff()) return skipped();
@@ -404,19 +508,15 @@ async function appendSpoolRecord(record, { spoolDir = DEFAULT_SPOOL_DIR, nowMs =
       jsFallback: () => withStorageLock(root, appendJs),
     }));
     return withStorageLock(root, () => {
-      const tmp = path.join(root, `.spool-tmp-${process.pid}-${randomUUID()}`);
       const line = json + '\n';
+      const resumable = stored.schema === 'synk-learning-capture/v1' && stored.recordKind === 'decision_trace' &&
+        !Object.hasOwn(stored, 'rpcName') && !Object.hasOwn(stored, 'rpcArgs');
+      const tmp = path.join(root, resumable ? pendingName(nowMs, sha256Hex(line)) : `.spool-tmp-${process.pid}-${randomUUID()}`);
       const fd = fs.openSync(tmp, 'wx', 0o600);
       try {
         try { fs.writeFileSync(fd, line); fs.fsyncSync(fd); }
         finally { fs.closeSync(fd); }
-        const result = nativeResult(runNativeCommandSync({
-          cmd: 'ledger-append', workspaceRoot: root,
-          payload: { nowMs, inputPath: tmp, producerPid: process.pid, sha256: sha256Hex(line) },
-          jsFallback: () => { reserveCapacity(root, Buffer.byteLength(line), nowMs); return { ok: true }; },
-        }));
-        if (result.ok) fs.renameSync(tmp, newSegment(root, '', nowMs));
-        return result;
+        return finishAppend(root, tmp, line, nowMs);
       } finally { unlinkIfPresent(tmp); }
     });
   } catch (error) {
@@ -506,6 +606,7 @@ function settleRecord(root, segment, contents, index, status, nowMs) {
 
 async function drainSpoolSegments({ spoolDir = DEFAULT_SPOOL_DIR, transport, nowMs = Date.now() } = {}) {
   if (switchOff()) return skipped();
+  const retry = retryStorage();
   const summary = { ok: true, sent: 0, dropped: 0, deferred: 0, quarantined: 0, expired: 0, retained: 0 };
   let release;
   try {
@@ -559,7 +660,10 @@ async function drainSpoolSegments({ spoolDir = DEFAULT_SPOOL_DIR, transport, now
         if (status === 'retry' || (status === 'deferred' && entry.folder === 'deferred')) {
           summary[status === 'retry' ? 'retained' : 'deferred']++;
           index++;
-        } else if (settleRecord(root, entry, contents, index, status, nowMs)) {
+        } else if (await retry(() => {
+          try { return settleRecord(root, entry, contents, index, status, nowMs); }
+          catch (e) { if (e.code === 'SPOOL_BUSY') e.settling = true; throw e; }
+        })) {
           summary[status === 'quarantine' ? 'quarantined' : status]++;
         } else {
           summary.retained++;
@@ -570,6 +674,7 @@ async function drainSpoolSegments({ spoolDir = DEFAULT_SPOOL_DIR, transport, now
     }
     return summary;
   } catch (error) {
+    if (error.settling) summary.retained++;
     return { ...summary, ok: false, reason: error.code ?? 'SPOOL_DRAIN_FAILED' };
   } finally {
     if (release) release();
@@ -645,6 +750,7 @@ async function syncSovereignManifest({ fetchModelsFn, manifestPath, nowMs = Date
 }
 
 module.exports = {
+  pendingAppends, recoverAppends,
   appendSpoolFile,
   appendSpoolRecord,
   enqueueSpoolRecord: appendSpoolRecord,

@@ -231,24 +231,24 @@ test('손글씨이름 — 설정글은 따옴표를 이스케이프하고, 몽�
   assert.match(글, /mongolian: 'O\\'Neil'/);
 });
 
-// ─────────────────────────────── PULSE 실사(현역 11인) ───────────────────────────────
+// ─────────────────────────────── PULSE 실사(현역 10인) ───────────────────────────────
 const 실사편 = (마케팅, 이름, prep) => {
   fs.mkdirSync(path.join(마케팅, 이름, '게시'), { recursive: true });
   if (prep) fs.writeFileSync(path.join(마케팅, 이름, '게시', '준비.json'), JSON.stringify({ 브랜드: 'LAB', 형식: 'PULSE실사', ...prep }));
 };
 
-test('PULSE 실사 — 다음멤버고르기 · 다음포맷고르기: 현역 11인 교차 순환(팀 연속 0), 정본 catalog.json 일치, 은퇴 5인 배제', async () => {
+test('PULSE 실사 — 다음멤버고르기 · 다음포맷고르기: 현역 10인 교차 순환(팀 연속 0), 정본 catalog.json 일치, 은퇴 6인 배제', async () => {
   const { 다음멤버고르기, 다음포맷고르기, 멤버들, 포맷들, 캐스팅 } = await 들이기(오팔린틀);
   const { 멤버색, 멤버로마자, 멤버팀 } = await 들이기(엔드카드틀);
-  assert.deepEqual([...멤버들], ['카린', '태혁', '레아', '카일', '윤슬', '노아', '루이', '제이든', '보니', '도하', '시우']);
-  for (const 은퇴 of ['세린', '미아', '소이', '재윤', '유찬']) assert.equal(멤버들.includes(은퇴), false, `${은퇴}은 은퇴 모델`);
-  // 5곳 명단 키 일치 · 고유 배지색 · 정본 catalog.json(현역 2팀 8명+솔로 3인) 대조
+  assert.deepEqual([...멤버들], ['카린', '태혁', '레아', '카일', '루이', '제이든', '윤슬', '도하', '노아', '시우']);
+  for (const 은퇴 of ['세린', '미아', '소이', '재윤', '유찬', '보니']) assert.equal(멤버들.includes(은퇴), false, `${은퇴}은 은퇴 모델`);
+  // 5곳 명단 키 일치 · 고유 배지색 · 정본 catalog.json(현역 2팀 8명+솔로 2인) 대조
   const 정렬 = (a) => [...a].sort();
   assert.deepEqual(정렬(Object.keys(캐스팅)), 정렬(멤버들));
   assert.deepEqual(정렬(Object.keys(멤버색).filter((k) => k !== '전원')), 정렬(멤버들));
   assert.deepEqual(정렬(Object.keys(멤버로마자).filter((k) => k !== '전원')), 정렬(멤버들));
   assert.deepEqual(정렬(Object.keys(멤버팀).filter((k) => k !== '전원')), 정렬(멤버들));
-  assert.equal(new Set(멤버들.map((m) => 멤버색[m])).size, 11, '11인 배지색이 모두 고유하다');
+  assert.equal(new Set(멤버들.map((m) => 멤버색[m])).size, 10, '10인 배지색이 모두 고유하다');
   const catalog = JSON.parse(fs.readFileSync(path.join(REPO, 'docs', '마케팅', 'PULSE_AI모델_캐스팅_20260930', 'catalog.json'), 'utf8'));
   const roster = JSON.parse(fs.readFileSync(path.join(REPO, 'docs', '마케팅', 'PULSE_AI모델_캐스팅_20260930', 'roster-v2.json'), 'utf8'));
   const byCode = new Map(roster.models.map((m) => [m.code, m]));
@@ -256,8 +256,8 @@ test('PULSE 실사 — 다음멤버고르기 · 다음포맷고르기: 현역 11
     ...catalog.groups.flatMap((g) => g.members.map((m) => [m.code, { 팀: g.id, 엔드팀: g.id }])),
     ...catalog.solos.map((s) => [s.code, { 팀: '전속 솔로', 엔드팀: 'PULSE' }]),
   ]);
-  assert.equal(정본맵.size, 11);
-  // 11인 전원 이름 ↔ 코드 ↔ 팀 ↔ 성별 ↔ 히어로 파일명 ↔ 엔드카드 멤버팀 1:1 전수 일치(CA4)
+  assert.equal(정본맵.size, 10);
+  // 10인 전원 이름 ↔ 코드 ↔ 팀 ↔ 성별 ↔ 히어로 파일명 ↔ 엔드카드 멤버팀 1:1 전수 일치(CA4)
   for (const 이름 of 멤버들) {
     const c = 캐스팅[이름];
     const r = byCode.get(c.코드);
@@ -274,9 +274,9 @@ test('PULSE 실사 — 다음멤버고르기 · 다음포맷고르기: 현역 11
   assert.equal(다음멤버고르기([{ 멤버: null }]), '카린', '전원(첫 인사) 편만 있으면 카린부터');
   assert.equal(다음멤버고르기([{ 멤버: '시우' }]), '카린', '끝(시우)에서 처음(카린)으로 돈다');
   assert.equal(다음멤버고르기([{ 멤버: '레아' }, { 멤버: null }]), '카일', '전원 편은 건너 마지막 1인 편의 다음');
-  // 33일을 시뮬레이션 — 연속 0, 같은 아이돌 팀(RIVET/NOCTIN) 연속 0, 현역 11인 균등(3번씩), 포맷 균등(최대 - 최소 ≤ 1)
+  // 30일을 시뮬레이션 — 연속 0, 같은 아이돌 팀(RIVET/NOCTIN) 연속 0, 현역 10인 균등(3번씩), 포맷 균등(최대 - 최소 ≤ 1)
   const 앞 = [{ 멤버: null, 포맷: '현지어인사' }];
-  for (let i = 0; i < 33; i++) {
+  for (let i = 0; i < 30; i++) {
     const 멤버 = 다음멤버고르기(앞), 포맷 = 다음포맷고르기(앞);
     const 직전 = 앞[앞.length - 1];
     assert.notEqual(멤버, 직전.멤버);
@@ -285,7 +285,7 @@ test('PULSE 실사 — 다음멤버고르기 · 다음포맷고르기: 현역 11
     앞.push({ 멤버, 포맷 });
   }
   const 셈 = (k) => 앞.slice(1).reduce((m, x) => m.set(x[k], (m.get(x[k]) || 0) + 1), new Map());
-  assert.deepEqual([...셈('멤버').values()], Array(11).fill(3));
+  assert.deepEqual([...셈('멤버').values()], Array(10).fill(3));
   const 포맷셈 = [...셈('포맷').values()].concat();
   const 전체 = 포맷들.map((f) => (셈('포맷').get(f) || 0) + (f === '현지어인사' ? 1 : 0));
   assert.ok(Math.max(...전체) - Math.min(...전체) <= 1, `포맷 고르게: ${전체}`);
@@ -295,7 +295,7 @@ test('PULSE 실사 — 다음멤버고르기 · 다음포맷고르기: 현역 11
   assert.equal(다음포맷고르기([{ 포맷: '한단어억양' }, { 포맷: '현지어인사' }]), '교과서vs진짜POV');
 });
 
-test('PULSE 실사 — 편세우기가 현역 팀 · 솔로 + 옛 오팔린 폴더를 날짜 차례로 읽어 순번을 정하고 비실사 형식 제외 · 불일치 경고 · 은퇴 5인 거절', async () => {
+test('PULSE 실사 — 편세우기가 현역 팀 · 솔로 + 옛 오팔린 폴더를 날짜 차례로 읽어 순번을 정하고 비실사 형식 제외 · 불일치 경고 · 은퇴 6인 거절', async () => {
   const { 편세우기, 실사편목록, 오팔린편목록 } = await 들이기(오팔린틀);
   assert.equal(실사편목록, 오팔린편목록, '하위 호환 별칭 유지');
   const 마케팅 = 임시('오순번');
@@ -329,14 +329,16 @@ test('PULSE 실사 — 편세우기가 현역 팀 · 솔로 + 옛 오팔린 폴�
   assert.equal(r.슬롯, '2026-12-11');
   assert.equal(r.직전.이름, 'LAB_녹틴_귀_mn_20261209', '미래 칸 편은 직전이 아니다');
   assert.equal(r.다음.이름, 'LAB_리벳_미래_mn_20261230', '슬롯보다 늦은 가장 이른 편이 다음 편');
-  assert.equal(r.멤버, '윤슬', '태혁(NOCTIN) 다음 레아(RIVET)는 다음 편과 겹치고, 카일(NOCTIN)은 직전 팀과 겹치니 솔로 윤슬을 고른다(GA5 · CA3)');
+  assert.equal(r.멤버, '노아', '앞뒤 두 그룹을 피해서 첫 번째 솔로 노아를 고른다(GA5 · CA3)');
   assert.equal(r.포맷, '교과서vs진짜POV', '귀테스트(직전)를 빼고 안 쓴 포맷 중 목록 차례');
   assert.deepEqual(r.경고, [], '중립 접두 LAB_PULSE_는 불일치 경고 없음');
   assert.deepEqual(r.남은일.filter((x) => /이틀 연속/.test(x)), []);
-  // --멤버 없이 팀/솔로 접두로 세우면 해당 접두 후보군에서 자동 배정되어 경고 0건(CA2)
-  const rSolo = 편세우기({ 편폴더: path.join(마케팅, 'LAB_윤슬_자동_mn_20261210'), 마케팅폴더: 마케팅, 기준건너뜀: true });
-  assert.equal(rSolo.멤버, '윤슬');
-  assert.deepEqual(rSolo.경고, []);
+  // 기존 윤슬 전용 폴더와 현역 솔로 두 명은 이름이 일치하는 멤버로 배정한다.
+  for (const 이름 of ['윤슬','시우','노아']) {
+    const rSolo = 편세우기({ 편폴더: path.join(마케팅, 'LAB_' + 이름 + '_자동_mn_20261210'), 마케팅폴더: 마케팅, 기준건너뜀: true });
+    assert.equal(rSolo.멤버, 이름);
+    assert.deepEqual(rSolo.경고, []);
+  }
   const rTeam = 편세우기({ 편폴더: path.join(마케팅, 'LAB_리벳_자동_mn_20261210'), 마케팅폴더: 마케팅, 기준건너뜀: true });
   assert.equal(rTeam.멤버, '루이', 'RIVET 직전 카린 다음 레아는 다음 편과 겹치니 루이 자동 배정');
   assert.deepEqual(rTeam.경고, []);
@@ -344,7 +346,7 @@ test('PULSE 실사 — 편세우기가 현역 팀 · 솔로 + 옛 오팔린 폴�
   const rMismatch = 편세우기({ 편폴더: path.join(마케팅, 'LAB_리벳_어긋남_mn_20261210'), 멤버: '태혁', 포맷: '귀테스트', 마케팅폴더: 마케팅, 기준건너뜀: true });
   assert.ok(rMismatch.경고.some((x) => /폴더 접두/.test(x) && /RIVET/.test(x) && /태혁/.test(x)));
   assert.ok(rMismatch.남은일.some((x) => /같은 멤버 태혁/.test(x)) && rMismatch.남은일.some((x) => /같은 포맷 귀테스트/.test(x)));
-  for (const 거절 of ['누구', '세린', '미아', '소이', '재윤', '유찬']) {
+  for (const 거절 of ['누구', '세린', '미아', '소이', '재윤', '유찬', '보니']) {
     assert.throws(() => 편세우기({ 편폴더: path.join(마케팅, 'LAB_PULSE_x_mn_20261210'), 멤버: 거절, 마케팅폴더: 마케팅 }), /--멤버/, 거절);
   }
   assert.throws(() => 편세우기({ 편폴더: path.join(마케팅, 'LAB_PULSE_x_mn_20261210'), 포맷: '없는포맷', 마케팅폴더: 마케팅 }), /--포맷/);
@@ -365,7 +367,7 @@ test('PULSE 실사 — --실행: 기획(18~24초 · 5~7컷 칸표 · 받침 조�
     assert.ok(fs.statSync(path.join(편, '영상지시문', `${k.컷}.txt`)).size > 100);
   }
   const 첫그림 = fs.readFileSync(path.join(편, '이미지지시문', 'C01.txt'), 'utf8');
-  assert.match(첫그림, /One young adult woman matching the PULSE casting reference F12 \(F12_karin_hero\.png\)/);
+  assert.match(첫그림, /One young adult woman matching the PULSE casting reference F12 \(F12_karin_lux_hero\.png\)/);
   assert.doesNotMatch(첫그림, /RIVET/, '이미지 프롬프트에 팀명 소품 오해 단어 없음');
   assert.match(첫그림, /카린이 카메라를 보고/);
   const 기획 = fs.readFileSync(path.join(편, '기획.md'), 'utf8');
@@ -405,7 +407,7 @@ test('PULSE 실사 — --실행: 기획(18~24초 · 5~7컷 칸표 · 받침 조�
   편세우기({ 편폴더: 편남, 멤버: '태혁', 포맷: '귀테스트', 마케팅폴더: 마케팅, 실행: true, 잠금폴더: 시험잠금, 기준건너뜀: true });
   const 남그림 = fs.readFileSync(path.join(편남, '이미지지시문', 'C01.txt'), 'utf8');
   const 남영상 = fs.readFileSync(path.join(편남, '영상지시문', 'C01.txt'), 'utf8');
-  assert.match(남그림, /One young adult man matching the PULSE casting reference M11 \(M11_taehyuk_hero\.png\)/);
+  assert.match(남그림, /One young adult man matching the PULSE casting reference M11 \(M11_taehyuk_lux_hero\.png\)/);
   assert.doesNotMatch(남그림, /\b(woman|she|her)\b/i);
   assert.doesNotMatch(남영상, /\b(woman|she|her)\b/i);
   assert.match(남그림, /태혁이 「3초 귀 테스트!」/);
@@ -475,9 +477,9 @@ test('PULSE 엔드카드 — 1080×1920 SVG · 팀별 워드마크(RIVET/NOCTIN/
   // NOCTIN · 전속 솔로(PULSE) · 전원 워드마크 구분 + 공백 정규화 + 은퇴(한글/로마자) · 미등록 · 프로토타입 키 fail-closed 차단(A2 · GA4)
   assert.match(엔드카드SVG({ 멤버: '도하', 포맷: '귀테스트' }), /SYNK LAB × NOCTIN[\s\S]*>도하<[\s\S]*DOHA/);
   assert.match(엔드카드SVG({ 멤버: ' 레아 ', 포맷: '귀테스트' }), /SYNK LAB × RIVET[\s\S]*>레아<[\s\S]*REA/);
-  assert.match(엔드카드SVG({ 멤버: '윤슬', 포맷: '현지어인사' }), /SYNK LAB × PULSE[\s\S]*>윤슬<[\s\S]*YUNSEUL/);
+  assert.match(엔드카드SVG({ 멤버: '윤슬', 포맷: '현지어인사' }), /SYNK LAB × RIVET[\s\S]*>윤슬<[\s\S]*YUNSEUL/);
   assert.match(엔드카드SVG({ 멤버: '전원', 포맷: '현지어인사' }), /SYNK LAB × PULSE[\s\S]*PULSE/);
-  for (const 은퇴 of ['세린', '세린 ', ' SERIN ', '미아', 'mia', '소이', 'SOYI', '재윤', '유찬']) {
+  for (const 은퇴 of ['세린', '세린 ', ' SERIN ', '미아', 'mia', '소이', 'SOYI', '재윤', '유찬', '보니', 'BONI', 'BONNIE']) {
     assert.throws(() => 엔드카드SVG({ 멤버: 은퇴, 포맷: '귀테스트' }), /은퇴한 모델/, 은퇴);
   }
   for (const 비허용 of ['태현', 'toString', 'constructor', '__proto__', '   ']) {
@@ -661,7 +663,7 @@ test('오팔린 — 네 판 모두 AI표시 · 명시한 --마케팅폴더가 �
   assert.equal(r.슬롯, '2026-12-10');
   assert.equal(r.직전.이름, 'LAB_리벳_앞_mn_20261208');
   assert.equal(r.다음.이름, 'LAB_녹틴_뒤_mn_20261210');
-  assert.equal(r.멤버, '윤슬', '레아 다음 카일은 다음 편과 겹치니 윤슬');
+  assert.equal(r.멤버, '노아', '레아와 카일 사이에는 두 그룹을 피해서 노아');
   assert.ok(![r.직전.포맷, r.다음.포맷].includes(r.포맷), r.포맷);
   assert.ok(r.경고.some((x) => /깨진 준비\.json/.test(x) && /LAB_PULSE_깨짐/.test(x)));
   const 준비 = JSON.parse(fs.readFileSync(path.join(편, '게시', '준비.json'), 'utf8'));

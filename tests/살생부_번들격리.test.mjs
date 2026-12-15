@@ -698,7 +698,8 @@ test('살생부: 공개 이력 experiences 슬러그는 synk-legacy-redirects �
   assert.equal(run(pair, { targets: ['experiences/solo-backup'], remoteCheckFn, privateSlugs: ['solo-backup'] }).code, 0);
 });
 
-test('옛 모티프 주소 이동 페이지: 두 잠금 안에서만 구판 복원본을 정리하고 미이관 저장본은 지키며, 예약이 없으면 예약 칸을 새로 쓰지 않고, 잠금이 없거나 저장소가 막혀도 쓰지 않고 이동한다', async () => {
+test('옛 모티프 주소 이동 페이지: 두 잠금 안에서만 구판 복원본을 정리하고 미이관 저장본은 지키며, 예약이 없으면 예약 칸을 새로 쓰지 않고, 잠금이 없거나 저장소가 막혀도 쓰지 않고 이동한다', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
   const slug = ['gen', 'ie'].join('');
   const html = fs.readFileSync(path.join(ROOT, 'experiences/synk-legacy-redirects/public', slug, 'index.html'), 'utf8');
   // 잠금을 기다리는 동안 0초 refresh가 먼저 떠나지 않게 이 페이지만 1초다(살생부 리다이렉트 판정 정규식은 그대로 통과한다)
@@ -722,7 +723,13 @@ test('옛 모티프 주소 이동 페이지: 두 잠금 안에서만 구판 복�
     vm.runInNewContext(script, ctx);
     const sync = [...went];
     // 이동할 때까지 기다린다(150ms 타이머보다 먼저 끝나야 정리 경로가 실제로 돈 것이다)
-    for (const t0 = Date.now(); !went.length && Date.now() - t0 < 140;) await new Promise((r) => setTimeout(r, 5));
+    // 호스트가 멈춘 시간을 잠금 지연으로 세지 않는다. 같은 가상 시계에서 실제 150ms 타이머와
+    // 모의 IndexedDB의 콜백을 함께 돌리며 약속이 마무리될 때마다 다음 타이머로 진행한다.
+    for (let elapsed = 0; !went.length && elapsed < 140; elapsed++) {
+      await new Promise(resolve => setImmediate(resolve));
+      t.mock.timers.tick(1);
+    }
+    await new Promise(resolve => setImmediate(resolve));
     assert.deepEqual(went, ['/shift/motif/?from=a#b']);
     assert.ok(writes.every((w) => w.tx), '쓰기는 IndexedDB 트랜잭션이 잠금을 쥔 동안에만');
     return { data: Object.fromEntries(data), writes: writes.map((w) => w.k), sync, log: state.log };

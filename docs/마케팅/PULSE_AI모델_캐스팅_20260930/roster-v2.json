@@ -934,7 +934,8 @@
       ],
       "context": "inside a sunlit indie Seoul vinyl record shop wearing silver wired headphones over her ears with a candid joyful grin",
       "hands": "holding a compact silver vintage mini-DV camcorder and adjusting the silver wired headphones around her neck",
-      "spec": "명세서/F15_보니.json"
+      "spec": "명세서/F15_보니.json",
+      "retired": true
     },
     {
       "key": "M11",

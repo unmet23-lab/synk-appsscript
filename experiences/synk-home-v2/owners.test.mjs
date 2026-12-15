@@ -188,6 +188,63 @@ test('사장님 수업 신청', async t => {
     assert.deepEqual(more[0].slice('함께 배우고 싶은 기능 '.length).split(/,\s*/).sort(),
       Object.values(topics).filter(n => n !== '직원 교육').sort());
   });
+  await t.test('브라우저가 체크 상태를 잃어도 같은 항목의 주제만 되살리고 사용한 값을 지운다', async t => {
+    const {page:p,posts} = await visit(t);
+    await p.evaluate(()=>history.replaceState({previous:'keep'},''));
+    for (const id of ['guide','profile','order','cash','quote']) await topic(p,id).check();
+    await p.selectOption('#topic-primary','order');
+    await finishCustom(p);
+    // 결과 페이지로 넘어가기 전과 뒤로 돌아온 직후의 상태를 읽는다.
+    await p.addInitScript(()=>{
+      addEventListener('pageshow',()=>{
+        if (location.origin !== 'https://synk.test') return;
+        window.initialState = history.state;
+        for (const el of document.querySelectorAll('input[data-topic]')) el.checked=false;
+        const primary=document.querySelector('#topic-primary');
+        if (primary) primary.value='';
+      },true);
+    });
+    await submit(p,posts);
+    await p.goBack();
+    await p.locator('#topic-primary').waitFor({state:'visible'});
+    assert.equal(await p.inputValue('#topic-primary'),'order');
+    const [before,after]=await p.evaluate(()=>[window.initialState,history.state]);
+    assert.deepEqual(Object.keys(before).sort(),['__customTopics','previous']);
+    assert.deepEqual(Object.keys(before.__customTopics).sort(),['exp','keys','primary']);
+    assert.deepEqual(before.__customTopics.keys,['guide','profile','order','cash','quote']);
+    assert.equal(before.__customTopics.primary,'order');
+    assert.deepEqual(after,{previous:'keep'});
+    await p.reload();
+    assert.equal(await p.evaluate(()=>history.state?.__customTopics),undefined);
+  });
+
+  await t.test('같은 주제 묶음의 우선 선택만 유실됐을 때 복구하고 부분 선택은 유지한다',async t=>{
+    for (const [keys,want] of [[['order','guide','profile'],'order'],[['order','profile'],'']]) {
+      const {page:p}=await visit(t);
+      await p.evaluate(keys=>{
+        for (const el of document.querySelectorAll('input[data-topic]')) el.checked=keys.includes(el.dataset.topic);
+        document.querySelector('#topic-primary').value='';
+        history.replaceState({__customTopics:{keys:['guide','profile','order'],primary:'order',exp:Date.now()+60000}},'');
+        dispatchEvent(new PageTransitionEvent('pageshow',{persisted:true}));
+      },keys);
+      assert.equal(await p.inputValue('#topic-primary'),want);
+      assert.equal(await p.evaluate(()=>history.state?.__customTopics),undefined);
+    }
+  });
+
+  await t.test('유효 기간이 지나거나 주제가 잘못된 기록은 뒤로 가도 폼에 들어오지 않는다',async t=>{
+    for (const [keys,primary,exp] of [[['guide','order'],'order',opening-1],
+      [['guide','guide'],'guide',opening+1000],[['guide','bogus'],'bogus',opening+1000]]) {
+      const {page:p}=await visit(t);
+      await p.evaluate(snapshot=>{
+        history.replaceState({__customTopics:snapshot},'');
+        dispatchEvent(new PageTransitionEvent('pageshow',{persisted:true}));
+      },{keys,primary,exp});
+      assert.equal(await p.locator('input[data-topic]:checked').count(),0);
+      assert.equal(await p.evaluate(()=>history.state?.__customTopics),undefined);
+    }
+  });
+
   await t.test('결과 화면에서 뒤로 가면 첫 주제를 그대로 복원하거나 재확인하며 다른 주제로 임의로 바꾸지 않는다', async t => {
     for (const first of ['order','guide']) {
       const {page:p,posts} = await visit(t);

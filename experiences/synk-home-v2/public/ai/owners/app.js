@@ -231,6 +231,164 @@
     syncTopicUI(getKstToday() >= OPEN_DATE);
   }
 
+  var TOPIC_HISTORY_KEY = '__customTopics';
+  var TOPIC_HISTORY_TTL_MS = 10 * 60 * 1000;
+
+  function isPlainStateObject(val) {
+    return Boolean(val) && typeof val === 'object' && !Array.isArray(val);
+  }
+
+  function clearTopicHistoryState() {
+    if (!window.history || typeof window.history.replaceState !== 'function') return;
+    try {
+      var st = window.history.state;
+      if (!isPlainStateObject(st) || !Object.prototype.hasOwnProperty.call(st, TOPIC_HISTORY_KEY)) return;
+      var next = {};
+      var hasOther = false;
+      for (var k in st) {
+        if (Object.prototype.hasOwnProperty.call(st, k) && k !== TOPIC_HISTORY_KEY) {
+          next[k] = st[k];
+          hasOther = true;
+        }
+      }
+      window.history.replaceState(hasOther ? next : null, '');
+    } catch (err) {}
+  }
+
+  function validateTopicHistorySnapshot(raw, now) {
+    if (!isPlainStateObject(raw)) return null;
+    for (var prop in raw) {
+      if (Object.prototype.hasOwnProperty.call(raw, prop) && prop !== 'keys' && prop !== 'primary' && prop !== 'exp') {
+        return null;
+      }
+    }
+    var exp = raw.exp;
+    if (typeof exp !== 'number' || !isFinite(exp) || now > exp || exp > now + TOPIC_HISTORY_TTL_MS + 1000) return null;
+    var keys = raw.keys;
+    var primary = raw.primary;
+    if (!Array.isArray(keys) || keys.length < 1 || keys.length > topicCatalog.length) return null;
+    if (typeof primary !== 'string') return null;
+    var seen = Object.create(null);
+    var validKeys = [];
+    for (var i = 0; i < keys.length; i++) {
+      var key = keys[i];
+      if (typeof key !== 'string' || !key || !topicByKey[key] || seen[key]) return null;
+      seen[key] = true;
+      validKeys.push(key);
+    }
+    if (validKeys.length === 1) {
+      if (primary !== '' && primary !== validKeys[0]) return null;
+      return { keys: validKeys, primary: validKeys[0] };
+    }
+    if (!primary || !seen[primary]) return null;
+    return { keys: validKeys, primary: primary };
+  }
+
+  function saveTopicHistoryState() {
+    if (!window.history || typeof window.history.replaceState !== 'function') return;
+    if (currentCourse !== 'custom' || selectedOrder.length < 1 || selectedOrder.length > topicCatalog.length) {
+      clearTopicHistoryState();
+      return;
+    }
+    var seen = Object.create(null);
+    var keys = [];
+    for (var i = 0; i < selectedOrder.length; i++) {
+      var key = selectedOrder[i];
+      if (typeof key !== 'string' || !key || !topicByKey[key] || seen[key]) {
+        clearTopicHistoryState();
+        return;
+      }
+      seen[key] = true;
+      keys.push(key);
+    }
+    var primary = '';
+    if (keys.length === 1) {
+      primary = keys[0];
+    } else if (typeof primaryKey === 'string' && primaryKey && seen[primaryKey]) {
+      primary = primaryKey;
+    } else if (topicPrimarySelect && typeof topicPrimarySelect.value === 'string' && topicPrimarySelect.value && seen[topicPrimarySelect.value]) {
+      primary = topicPrimarySelect.value;
+    } else {
+      clearTopicHistoryState();
+      return;
+    }
+    try {
+      var st = window.history.state;
+      var next = {};
+      if (isPlainStateObject(st)) {
+        for (var k in st) {
+          if (Object.prototype.hasOwnProperty.call(st, k) && k !== TOPIC_HISTORY_KEY) {
+            next[k] = st[k];
+          }
+        }
+      }
+      next[TOPIC_HISTORY_KEY] = {
+        keys: keys,
+        primary: primary,
+        exp: Date.now() + TOPIC_HISTORY_TTL_MS
+      };
+      window.history.replaceState(next, '');
+    } catch (err) {}
+  }
+
+  function isBackForwardPageshow(e) {
+    if (e && e.persisted) return true;
+    try {
+      if (window.navigation && window.navigation.activation && window.navigation.activation.navigationType === 'traverse') {
+        return true;
+      }
+    } catch (err) {}
+    try {
+      if (window.performance && typeof window.performance.getEntriesByType === 'function') {
+        var navEntries = window.performance.getEntriesByType('navigation');
+        if (navEntries && navEntries.length > 0 && navEntries[0]) {
+          return navEntries[0].type === 'back_forward';
+        }
+      }
+      if (window.performance && window.performance.navigation) {
+        return window.performance.navigation.type === 2;
+      }
+    } catch (err) {}
+    return false;
+  }
+
+  function restoreTopicsFromHistoryState() {
+    var snap = null;
+    try {
+      var st = window.history ? window.history.state : null;
+      if (isPlainStateObject(st) && Object.prototype.hasOwnProperty.call(st, TOPIC_HISTORY_KEY)) {
+        snap = validateTopicHistorySnapshot(st[TOPIC_HISTORY_KEY], Date.now());
+      }
+    } catch (err) {
+      snap = null;
+    }
+    clearTopicHistoryState();
+    if (!snap) return false;
+    if (selectedOrder.length > 0) {
+      if (selectedOrder.length < 2 || primaryKey || snap.keys.length !== selectedOrder.length || !snap.primary || selectedOrder.indexOf(snap.primary) === -1) return false;
+      for (var j = 0; j < snap.keys.length; j++) {
+        if (snap.keys.indexOf(snap.keys[j]) !== j || selectedOrder.indexOf(snap.keys[j]) === -1) return false;
+      }
+      primaryKey = snap.primary;
+      return true;
+    }
+    selectedOrder.length = 0;
+    for (var i = 0; i < snap.keys.length; i++) {
+      selectedOrder.push(snap.keys[i]);
+    }
+    primaryKey = snap.primary;
+    return true;
+  }
+
+  function isTopicOrCourseControl(el) {
+    if (!el) return false;
+    if (el === topicPrimarySelect || el === radioFree || el === radioCustom) return true;
+    for (var i = 0; i < topicCatalog.length; i++) {
+      if (topicCatalog[i].guideInput === el || topicCatalog[i].formInput === el) return true;
+    }
+    return false;
+  }
+
   function restoreTopicsFromDom() {
     var restoredPrimary = topicPrimarySelect ? topicPrimarySelect.value : '';
     if (selectedOrder.length === 0) {
@@ -470,6 +628,7 @@
     currentCourse = nextCourse;
     clearError();
     resetCourseFields(nextCourse);
+    clearTopicHistoryState();
     syncCourseUI(true); if (revealForm) { form.scrollIntoView({ block: 'start' }); (nextCourse === 'free' ? radioFree : radioCustom).focus({ preventScroll: true }); }
   }
 
@@ -837,6 +996,12 @@
     consentCheck.value = CONSENT_VALUE;
     entryBody.value = lines.join('\n');
 
+    if (currentCourse === 'custom' && selectedOrder.length > 0) {
+      saveTopicHistoryState();
+    } else {
+      clearTopicHistoryState();
+    }
+
     isSubmitting = true;
     submitBtn.setAttribute('aria-busy', 'true');
     if (pickCustom) pickCustom.disabled = true;
@@ -845,12 +1010,24 @@
     submitBtn.textContent = 'Google 접수 결과 화면으로 이동 중입니다…';
     window.setTimeout(function () {
       if (isSubmitting) { submitBtn.disabled = true; radioCustom.disabled = true; radioFree.disabled = true; }
-    }, 0); if (submitTimer) window.clearTimeout(submitTimer); submitTimer = window.setTimeout(function () { submitTimer = null; if (!isSubmitting) return; isSubmitting = false; submitBtn.removeAttribute('aria-busy'); syncTimeState(true); showError('15초가 지나도 결과 화면으로 이동하지 않아 전송 여부를 확인할 수 없습니다. 입력과 버튼을 복구했으니 다시 시도할 때 중복 제출에 주의해 주세요.'); if (!submitBtn.disabled) submitBtn.focus(); }, 15000);
+    }, 0); if (submitTimer) window.clearTimeout(submitTimer); submitTimer = window.setTimeout(function () { submitTimer = null; if (!isSubmitting) return; isSubmitting = false; clearTopicHistoryState(); submitBtn.removeAttribute('aria-busy'); syncTimeState(true); showError('15초가 지나도 결과 화면으로 이동하지 않아 전송 여부를 확인할 수 없습니다. 입력과 버튼을 복구했으니 다시 시도할 때 중복 제출에 주의해 주세요.'); if (!submitBtn.disabled) submitBtn.focus(); }, 15000);
   }); var onErrorTargetEdit = function (e) { if (!errorTarget || !e.target) return; if (e.target === errorTarget || (errorTarget.contains && errorTarget.contains(e.target)) || (errorTarget.type === 'radio' && e.target.type === 'radio' && errorTarget.name && e.target.name === errorTarget.name)) clearError(); }; form.addEventListener('input', onErrorTargetEdit, true); form.addEventListener('change', onErrorTargetEdit, true);
 
-  window.addEventListener('pageshow', function () {
+  document.addEventListener('change', function (e) {
+    if (pageReady && !isSubmitting && e && isTopicOrCourseControl(e.target)) {
+      clearTopicHistoryState();
+    }
+  }, true);
+
+  window.addEventListener('pageshow', function (e) {
     if (submitTimer) { window.clearTimeout(submitTimer); submitTimer = null; } isSubmitting = false; if (radioFree.checked !== radioCustom.checked) { var restoredCourse = radioFree.checked ? 'free' : 'custom'; if (restoredCourse === 'custom' || getKstToday() < '2027-03-16') currentCourse = restoredCourse; }
-    restoreTopicsFromDom(); pageReady = true;
+    restoreTopicsFromDom();
+    if (isBackForwardPageshow(e) && currentCourse === 'custom' && getKstToday() >= OPEN_DATE && (selectedOrder.length === 0 || (selectedOrder.length > 1 && !primaryKey))) {
+      restoreTopicsFromHistoryState();
+    } else {
+      clearTopicHistoryState();
+    }
+    pageReady = true;
     submitBtn.removeAttribute('aria-busy');
     syncTimeState(true);
   });

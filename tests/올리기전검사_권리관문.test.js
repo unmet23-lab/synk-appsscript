@@ -231,7 +231,15 @@ test('㉛ 현역 RIVET · F12 · 카린 · M03 정상 판정(비실존 현역은
     assert.match(f.message, /PENDING_VOICE_LICENSE/);
     assert.doesNotMatch(f.message, /PENDING_BASE_MODEL_LICENSE/);
   }
-  assert.deepEqual(new Set(rivet.map((f) => f.message.split(' ')[0])), new Set(['F12', 'F13', 'F14', 'F15']));
+  assert.deepEqual(new Set(rivet.map((f) => f.message.split(' ')[0])), new Set(['F12', 'F13', 'F14', 'F08']));
+  for (const token of ['F15', '보니', 'BONNIE', 'BONI', 'boni', 'SOYI', 'soyi']) {
+    const solo = await A(편('PULSE_퇴역', { 출연멤버: token }));
+    assert.ok(solo.some(f => f.code === 'artist-rights-retired'), token);
+  }
+  for (const [token,id] of [['REA','F13'],['TAEHYUK','M11']]) {
+    const result = await A(편('PULSE_로마자', { 출연멤버: token }));
+    assert.ok(result.some(f => f.code === 'artist-rights-pending' && f.message.startsWith(id)), token);
+  }
   // 한글 그룹 이름(리벳)도 같다
   assert.equal((await A(편('LAB_x', { 출연멤버: '리벳' }))).length, 4);
   for (const t of ['F12', 'f12', '카린', 'KARIN', 'karin']) {
@@ -250,7 +258,7 @@ test('㉛ 목소리 이용권 미대조(pending_verification) 원장이면 PENDI
   const l = structuredClone(ledger);
   for (const e of l.entries) {
     if (['F12', 'F13'].includes(e.id)) assert.equal(e.voiceRights.licenseStatus, 'pending_verification', e.id);
-    if (['F14', 'F15'].includes(e.id)) Object.assign(e.voiceRights, { licenseStatus: 'verified', licenseRef: '시험용 유료 플랜 약관, 2026-12-10 대조' });
+    if (['F14', 'F08'].includes(e.id)) Object.assign(e.voiceRights, { licenseStatus: 'verified', licenseRef: '시험용 유료 플랜 약관, 2026-12-10 대조' });
   }
   const f = path.join(TMP, '목소리미대조원장.json');
   fs.writeFileSync(f, JSON.stringify(l));
@@ -258,7 +266,7 @@ test('㉛ 목소리 이용권 미대조(pending_verification) 원장이면 PENDI
   assert.ok(rivet.length === 4 && rivet.every((x) => x.level === LOOK && x.code === 'artist-rights-pending'), codes(rivet));
   const byId = Object.fromEntries(rivet.map((x) => [x.message.split(' ')[0], x.message]));
   for (const id of ['F12', 'F13']) assert.match(byId[id], /PENDING_VOICE_LICENSE/, id);
-  for (const id of ['F14', 'F15']) assert.doesNotMatch(byId[id], /PENDING_VOICE_LICENSE/, id);
+  for (const id of ['F14', 'F08']) assert.doesNotMatch(byId[id], /PENDING_VOICE_LICENSE/, id);
   // 엄격 모드에서는 고칠 것으로 막는다
   const strict = await A(편('PULSE_x', { 출연모델: 'F12' }), { ledgerPath: f, strictArtistRights: true });
   assert.ok(strict.some((x) => x.level === FIX && /PENDING_VOICE_LICENSE/.test(x.message)), codes(strict));
@@ -917,7 +925,7 @@ test('r2 GA6 · GA8 · A3 · r4 GA3~GA10 · A2 · Wave 4E r2 GA1~GA8: 실원장�
     }
   }
   assert.equal(pendingCount, 23);
-  // Fable 조건 6: 목소리 이용권 불변식 — 활동 18종 + 퇴역 5명 전원 pending_verification · licenseRef null, M03만 self_consented
+  // Fable 조건 6: 목소리 이용권 불변식 — 활동 17종 + 퇴역 6명 전원 pending_verification · licenseRef null, M03만 self_consented
   for (const e of ledger.entries) {
     if (e.id === 'M03') {
       assert.equal(e.voiceRights.licenseStatus, 'self_consented');
@@ -926,10 +934,10 @@ test('r2 GA6 · GA8 · A3 · r4 GA3~GA10 · A2 · Wave 4E r2 GA1~GA8: 실원장�
     assert.equal(e.voiceRights.licenseStatus, 'pending_verification', e.id);
     assert.equal(e.voiceRights.licenseRef, null, e.id);
   }
-  assert.equal(ledger.entries.filter((e) => e.id !== 'M03' && e.status === 'active').length, 18);
-  assert.equal(ledger.entries.filter((e) => e.status === 'retired').length, 5);
+  assert.equal(ledger.entries.filter((e) => e.id !== 'M03' && e.status === 'active').length, 17);
+  assert.equal(ledger.entries.filter((e) => e.status === 'retired').length, 6);
   for (const id of ['CHAR-SOLIO', 'CHAR-NOYA']) assert.equal(byId.get(id).voiceRights.licenseStatus, 'pending_verification', id);
-  assert.equal(ledger.entries.filter((e) => e.status === 'retired' && e.voiceRights.licenseStatus === 'pending_verification').length, 5);
+  assert.equal(ledger.entries.filter((e) => e.status === 'retired' && e.voiceRights.licenseStatus === 'pending_verification').length, 6);
 
   const T = 0.35;
   const active = ledger.entries.filter((e) => e.status === 'active');
@@ -937,10 +945,13 @@ test('r2 GA6 · GA8 · A3 · r4 GA3~GA10 · A2 · Wave 4E r2 GA1~GA8: 실원장�
   const noDup = (ids, at) => assert.equal(new Set(ids).size, ids.length, `${at} 중복`);
   const isChar = (e) => e.category === 'original_character' || e.category === 'learning_mascot';
 
-  // GA7 · A2: 실사 얼굴 — 원장 활동 합성 실사 11명과 1:1
+  // GA7 · A2: 실사 얼굴 — 감사 당시 11명을 모두 검증한다. 지금은 F15만 퇴역했다.
+  assert.equal(byId.get('F15').status, 'retired');
+  const atAudit = [...active, byId.get('F15')];
+  assert.equal(active.filter(e => e.originType === 'synthetic_virtual').length, 10);
   const faceIds = audit.faceSimilarityAudit.results.map((r) => r.id);
   noDup(faceIds, '얼굴');
-  assert.deepEqual(sorted(faceIds), sorted(active.filter((e) => e.originType === 'synthetic_virtual').map((e) => e.id)));
+  assert.deepEqual(sorted(faceIds), sorted(atAudit.filter((e) => e.originType === 'synthetic_virtual').map((e) => e.id)));
   assert.equal(faceIds.length, 11);
   for (const r of audit.faceSimilarityAudit.results) {
     const fa = byId.get(r.id).faceSimilarityAudit;
@@ -1029,7 +1040,7 @@ test('r2 GA6 · GA8 · A3 · r4 GA3~GA10 · A2 · Wave 4E r2 GA1~GA8: 실원장�
     assert.equal(byId.get(id).voiceSimilarityAudit.status, 'pending', id);
   }
   // GA4: 장면별 연기 보이스 실사 11명 × 2변종 = 22건, 출시 편별 --음성자산 대조 전이라 판정 · 원장 모두 pending
-  const perScene = active.filter((e) => e.voiceRights.mode === 'per_scene_acting');
+  const perScene = atAudit.filter((e) => e.voiceRights.mode === 'per_scene_acting');
   assert.equal(perScene.length, 11);
   const perSceneResults = voiceResults.filter((r) => !/^(CHAR|MASCOT)-/.test(r.id));
   assert.equal(perSceneResults.length, 22);
@@ -1054,9 +1065,9 @@ test('r2 GA6 · GA8 · A3 · r4 GA3~GA10 · A2 · Wave 4E r2 GA1~GA8: 실원장�
     assert.equal(va.note, expectedPerSceneVoiceNote(el, lg), `${e.id} note`);
     assert.deepEqual([Number(m[1]), m[2], m[3], Number(m[4]), m[5], m[6]], [el.conservativeMaxScore, el.conservativeMaxSource, el.conservativeMaxAnonId, lg.conservativeMaxScore, lg.conservativeMaxSource, lg.conservativeMaxAnonId], e.id);
   }
-  // 정형 틀이 적용된 활동 항목은 M03을 뺀 18종 전부다(얼굴 11 + 조형 7, 고정 보이스 7 + 장면별 11)
-  assert.equal(active.filter((e) => e.id !== 'M03').length, 18);
-  for (const e of active.filter((x) => x.id !== 'M03')) {
+  // 감사 당시 정형 틀이 적용된 항목은 M03을 뺀 18종 전부다(얼굴 11 + 조형 7, 고정 보이스 7 + 장면별 11)
+  assert.equal(atAudit.filter((e) => e.id !== 'M03').length, 18);
+  for (const e of atAudit.filter((x) => x.id !== 'M03')) {
     assert.ok(FACE_NOTE_RE.test(e.faceSimilarityAudit.note) || CHAR_NOTE_RE.test(e.faceSimilarityAudit.note), `${e.id} 얼굴 note`);
     assert.ok(FIXED_VOICE_NOTE_RE.test(e.voiceSimilarityAudit.note) || PER_SCENE_VOICE_NOTE_RE.test(e.voiceSimilarityAudit.note), `${e.id} 목소리 note`);
   }
@@ -1071,7 +1082,7 @@ test('r2 GA6 · GA8 · A3 · r4 GA3~GA10 · A2 · Wave 4E r2 GA1~GA8: 실원장�
     voiceRightsSelfConsented: ledger.entries.filter((e) => e.voiceRights.licenseStatus === 'self_consented').length,
     voiceRightsPendingVerificationActive: active.filter((e) => e.voiceRights.licenseStatus === 'pending_verification').length,
   };
-  assert.deepEqual(fromLedger, want);
+  assert.deepEqual(fromLedger, { ...want, voiceRightsPendingVerificationActive: 17 });
   const fromAudit = {
     faceSimilarityAudit: audit.faceSimilarityAudit.results.filter((r) => r.ledgerStatusDecision === 'cleared').length + audit.characterVisualScreening.results.filter((r) => r.ledgerStatusDecision === 'cleared').length,
     voiceSimilarityAudit: voiceResults.filter((r) => r.ledgerStatusDecision === 'cleared').length,

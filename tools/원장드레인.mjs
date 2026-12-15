@@ -30,6 +30,7 @@ import { fileURLToPath } from 'node:url';
 
 const require = createRequire(import.meta.url);
 const spooler = require('./lib/원장스풀러.js');
+const { deterministicUuid } = require('./lib/고유학습포집.js');
 const { runNativeCommand, nativeResult } = require('./lib/cortex-native-bridge.cjs');
 
 export const ALLOWED_RPCS = new Set([
@@ -557,6 +558,55 @@ function parseArgs(argv) {
   return o;
 }
 
+// Only retry a lock collision. Read the current files on each attempt, never
+// replay an in-memory request or turn network errors into an immediate retry.
+export async function withBusyRetry(run, { pause = ms => new Promise(resolve => setTimeout(resolve, ms)),
+  time = () => performance.now() } = {}) {
+  const start = time();
+  const saved = { sent: 0, dropped: 0, expired: 0, quarantined: 0, deferred: 0, retained: 0 };
+  for (let attempt = 0; ; attempt++) {
+    let result;
+    try { result = await run(); }
+    catch (err) {
+      if (err?.code !== 'SPOOL_BUSY') throw err;
+      result = { sent: 0, dropped: 0, expired: 0, quarantined: 0, deferred: 0, retained: 0, ok: false, reason: 'SPOOL_BUSY' };
+    }
+    // 네이티브 응답은 잠금 전에 전송을 마쳤는지 보장하지 않는다. 이미 보낸 요청은 되풀이하지 않는다.
+    if (result.ok || result.engine === 'rust' || result.reason !== 'SPOOL_BUSY' || result.deferred || result.retained ||
+        attempt >= 2 || time() - start >= 30000) {
+      if (!attempt) return result;
+      const combined = { ...result, busyRetries: attempt };
+      for (const key of Object.keys(saved)) combined[key] = saved[key] + (result[key] ?? 0);
+      return combined;
+    }
+    for (const key of Object.keys(saved)) saved[key] += result[key] ?? 0;
+    await pause(attempt === 0 ? 250 : 1000);
+  }
+}
+
+// 입력 파일별 짧은 재시도 이후에도 다른 생산자가 잠금을 쥐고 있으면
+// 전송 전에 아직 남은 파일을 다시 확인한다. 복구가 끝난 파일은 목록에서 사라진다.
+export async function recoverBeforeDrain(spoolDir) {
+  let restored = 0;
+  const attempt = await withBusyRetry(async () => {
+    const recovery = await spooler.recoverAppends({ spoolDir, validRecord: recoverableTrace, limit: 8 - restored });
+    restored += recovery.restored;
+    return recovery.busy ? { ok: false, reason: 'SPOOL_BUSY', recovery } : { ok: true, recovery };
+  });
+  return { ...attempt.recovery, restored, ...(attempt.busyRetries ? { busyRetries: attempt.busyRetries } : {}) };
+}
+
+export function recoverableTrace(record) {
+  if (record?.schema !== 'synk-learning-capture/v1' || record.recordKind !== 'decision_trace' ||
+      Object.hasOwn(record,'rpcName') || Object.hasOwn(record,'rpcArgs') || Object.hasOwn(record, '_spoolHold') ||
+      typeof record.source !== 'string' || !record.source.trim() || record.source === 'unknown' ||
+      typeof record.seed !== 'string' || !record.seed.trim() ||
+      record.trace_id !== deterministicUuid('trace:' + record.seed)) return false;
+  const calls = recordToRpcCalls(record);
+  return calls.length === 1 && calls[0].rpc === 'system_ingest_internal_trace' &&
+    calls[0].args.p_trace_id === record.trace_id.toLowerCase();
+}
+
 export async function main(argv = process.argv.slice(2), { env = process.env, homeDir = os.homedir(),
   log = console.log, err = console.error, fetchImpl, allowedRefs, monotonicClock, timeoutMs } = {}) {
   let o;
@@ -576,11 +626,12 @@ export async function main(argv = process.argv.slice(2), { env = process.env, ho
   // 예약 결과가 늘 실패로 보였다). 스풀이 남았는데 자격이 없으면 그 수만 알린다(아침 점검이 본다). 자격 값은 저장소에 두지 않는다.
   // --url을 손으로 준 실행은 지금처럼 주소부터 검사해 틀리면 1로 끝낸다(건너뛰기는 정기 작업 꼴인 --url 없는 실행만).
   const pending = spoolDirProblem(spoolDir) ? null : pendingSegments(spoolDir);
-  if (pending === 0 && !o.url) { print({ ok: true, skipped: true, reason: 'empty_spool', pending: 0 }, '건너뜀(보낼 스풀 없음)'); return 0; }
+  const pendingAppends = pending !== null && !o.url ? spooler.pendingAppends(spoolDir).length : 0;
+  if (pending === 0 && !o.url && !pendingAppends) { print({ ok: true, skipped: true, reason: 'empty_spool', pending: 0 }, '건너뜀(보낼 스풀 없음)'); return 0; }
   const config = loadSupabaseConfig(env, { homeDir });
   if (config?.mismatch) { err('받지 않음: URL_KEY_ORIGIN_MISMATCH — 서비스 키와 같은 출처의 Supabase 주소가 아니다'); return 1; }
   if (pending !== null && !o.url && !(config?.url && config?.key)) {
-    print({ ok: true, skipped: true, reason: 'no_credentials', pending }, `건너뜀(자격 없음 — 보낼 스풀 조각 ${pending}개가 남아 있다)`);
+    print({ ok: true, skipped: true, reason: 'no_credentials', pending, ...(pendingAppends ? { pendingAppends } : {}) }, `건너뜀(자격 없음 — 보낼 스풀 조각 ${pending}개가 남아 있다)${pendingAppends ? ' 임시 파일 ' + pendingAppends + '개 확인 대기' : ''}`);
     return 0;
   }
   if (o.url && config?.key) {
@@ -597,9 +648,19 @@ export async function main(argv = process.argv.slice(2), { env = process.env, ho
     refs = refsFor(env, allowedRefs, fetchImpl);
     assertSupabaseUrl(url, { allowedRefs: refs });
   } catch (e) { err(`받지 않음: ${e.message}`); return 1; }
-  const r = await drain({ spoolDir, url, key: config.key, fetchImpl, env, allowedRefs: refs, monotonicClock, timeoutMs });
+  const recovery = await recoverBeforeDrain(spoolDir);
+  if (recovery.busy) {
+    const remaining = spooler.pendingAppends(spoolDir).length;
+    print({ ok:false, reason:'SPOOL_BUSY', stage:'recovery', recovery, pendingAppends:remaining,
+      sent:0, dropped:0, deferred:0, quarantined:0, expired:0, retained:0 },
+      '복구 잠금 대기 한도 도달. 임시 파일 ' + remaining + '개를 보존하고 전송 전에 멈췄습니다.');
+    return 1;
+  }
+  const r = await withBusyRetry(() => drain({ spoolDir, url, key: config.key, fetchImpl, env, allowedRefs: refs, monotonicClock, timeoutMs }));
+  if (recovery.restored || recovery.incomplete) r.recovery = recovery;
+  if (recovery.incomplete > (recovery.manualReview ?? 0) && r.ok) { r.ok = false; r.reason = 'SPOOL_RECOVERY_INCOMPLETE'; }
   print(r, r.skipped ? '건너뜀(스위치 꺼짐)'
-    : `드레인 ${r.ok ? '끝' : `일부 실패(${r.reason})`}: 보냄 ${r.sent} · 파기 ${r.dropped} · 보류 ${r.deferred} · 격리 ${r.quarantined} · 만료 ${r.expired} · 남김 ${r.retained}`);
+    : `드레인 ${r.ok ? '끝' : `일부 실패(${r.reason})`}: 보냄 ${r.sent} · 파기 ${r.dropped} · 보류 ${r.deferred} · 격리 ${r.quarantined} · 만료 ${r.expired} · 남김 ${r.retained}${recovery.incomplete ? ' · 확인 대기 ' + recovery.incomplete + ' ' + JSON.stringify(recovery.issues) : ''}`);
   return r.ok ? 0 : 1;
 }
 

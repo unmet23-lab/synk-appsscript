@@ -41,7 +41,7 @@ test('2판 ②: the outfit and hair chips open sheets that offer 「leave it to 
   assert.match(sheet('outfit'),/^data-dp-sheet="outfit" aria-labelledby="dp-sheet-outfit-title" hidden><header class="sx-dp-panel-head"><h2 class="sx-serif" id="dp-sheet-outfit-title" tabindex="-1">옷<\/h2><button type="button" class="sx-quiet" data-dp-close>닫기<\/button><\/header>/);
   assert.match(sheet('outfit'),/<div class="sx-dp-picks" role="group" aria-label="옷" data-model="F12"><button type="button" class="sx-dp-keep is-on" aria-pressed="true" data-dp-look-pick="outfit" data-value=""><b>담당자에게 맡기기<\/b><span class="sx-small">추천 · 방향에 맞춰 골라 드려요<\/span><\/button>/,'leave it to us comes first and is the default (11-10)');
   const cells=[...html.matchAll(/<button type="button" class="sx-dp-pic" aria-pressed="false" title="([^"]+)" data-dp-look-pick="(outfit|hair)" data-value="([^"]+)"><img src="([^"]+)" alt="" loading="lazy" decoding="async"><span class="sx-small">([^<]+)<\/span><\/button>/g)].map(m=>({title:m[1],key:m[2],value:m[3],src:m[4],caption:m[5]}));
-  assert.deepEqual(cells.map(cell=>[cell.key,cell.value,cell.caption]),[['outfit','fullbody','기본 옷'],['outfit','look-1','크롬 실버 크롭 블루종 · 화이트 카고(시그니처)'],['outfit','look-2','도브 그레이 오버사이즈 블레이저(하이패션)'],['hair','original','기본 · 5:5 백금발 슬릭 롱'],['hair','look-2','슬릭 하이 포니테일'],['hair','look-3','로우 시뇽 번']]);
+  assert.deepEqual(cells.map(cell=>[cell.key,cell.value,cell.caption]),[['outfit','fullbody','기본 옷'],['outfit','look-1','리퀴드 실버 블루종 · 화이트 울 팬츠(시그니처)'],['outfit','look-2','도브 그레이 오버사이즈 블레이저(하이패션)'],['hair','original','기본 · 5:5 백금발 슬릭 롱'],['hair','look-2','슬릭 하이 포니테일'],['hair','look-3','로우 시뇽 번']]);
   assert.deepEqual(cells.map(cell=>cell.src),['./assets/casting/photos/f12-fullbody.webp','./assets/casting/photos/f12-look-1.webp','./assets/casting/photos/f12-look-2.webp','./assets/casting/f12.webp','./assets/casting/photos/f12-hair-2.webp','./assets/casting/photos/f12-hair-3.webp']);
   for(const cell of cells)assert.equal(cell.title,cell.caption,'the whole name shows on hover even when the caption is cut');
   assert.match(sheet('hair'),/<p class="sx-small sx-dp-look-note">고른 옷 · 머리는 장면 이미지에서 이 사진 그대로 맞춰요\.<\/p>/);
@@ -89,7 +89,7 @@ test('after picking, the chosen card, the script card, the journal and the desk 
   const html=draftView(d);
   // 2판 ③: 지난 결정 줄의 모델 칩이 고른 옷 사진을 보이고, 그 아래 한 줄에 옷 · 머리와 「다른 모델로 바꾸기」(글 콘티를 확인하기 전).
   assert.match(html,/<span class="sx-fold-ico"><img src="\.\/assets\/casting\/photos\/f12-look-1\.webp" alt="" loading="lazy" decoding="async"><\/span><span class="sx-fold-t"><small>모델<\/small><span>카린<\/span>/);
-  assert.match(html,/<p class="sx-small sx-draft-look"><span>옷 크롬 실버 크롭 블루종 · 화이트 카고\(시그니처\) · 머리 로우 시뇽 번<\/span><button type="button" class="sx-quiet sx-draft-recast" data-draft-do="recast">다른 모델로 바꾸기<\/button><\/p>/);
+  assert.match(html,/<p class="sx-small sx-draft-look"><span>옷 리퀴드 실버 블루종 · 화이트 울 팬츠\(시그니처\) · 머리 로우 시뇽 번<\/span><button type="button" class="sx-quiet sx-draft-recast" data-draft-do="recast">다른 모델로 바꾸기<\/button><\/p>/);
   const plain=draftModel(project({answers:{models:['F12']},casting:{modelId:'F12'},scenes,rounds:[{round:1,kind:'script',oneLine:'한 줄',scenes:[{id:'s1',revision:1}],sentAt:'x'}]}));
   assert.equal('look' in plain,false,'nothing picked and no direction step (a photo order): no line');
   assert.equal('look' in draftModel(project({flag:false,direction:chosen,casting:{modelId:'F12',outfit:'look-1'},scenes,rounds:[{round:1,kind:'script',oneLine:'한 줄',scenes:[{id:'s1',revision:1}],sentAt:'x'}]})),false,'an older server: as before');
@@ -108,7 +108,7 @@ test('the staff plan summary and the style form know the outfit by the model out
   assert.match(castingSummary({modelId:'F12',outfit:'look-2'}),/<dt>옷<\/dt><dd>도브 그레이 오버사이즈 블레이저\(하이패션\)<\/dd>/);
   assert.match(castingSummary({modelId:'',outfit:''}),/<dt>옷<\/dt><dd>미정<\/dd>/);
   const form=castingView({modelId:'F12',outfit:'look-1'});
-  assert.match(form,/<fieldset class="casting-options" data-casting-choice="outfit"><legend>옷<\/legend><div class="casting-chips"><label><input type="radio" name="cast_outfit" value="" ><span>미정<\/span><\/label><label><input type="radio" name="cast_outfit" value="fullbody" ><span>기본 옷<\/span><\/label><label><input type="radio" name="cast_outfit" value="look-1" checked><span>크롬 실버 크롭 블루종 · 화이트 카고\(시그니처\)<\/span><\/label><label><input type="radio" name="cast_outfit" value="look-2" ><span>도브 그레이 오버사이즈 블레이저\(하이패션\)<\/span><\/label><\/div><\/fieldset>/);
+  assert.match(form,/<fieldset class="casting-options" data-casting-choice="outfit"><legend>옷<\/legend><div class="casting-chips"><label><input type="radio" name="cast_outfit" value="" ><span>미정<\/span><\/label><label><input type="radio" name="cast_outfit" value="fullbody" ><span>기본 옷<\/span><\/label><label><input type="radio" name="cast_outfit" value="look-1" checked><span>리퀴드 실버 블루종 · 화이트 울 팬츠\(시그니처\)<\/span><\/label><label><input type="radio" name="cast_outfit" value="look-2" ><span>도브 그레이 오버사이즈 블레이저\(하이패션\)<\/span><\/label><\/div><\/fieldset>/);
 });
 
 test('the request form never sends an empty outfit, and the screen sends both fields only on a server that takes them',()=>{
@@ -203,7 +203,7 @@ test('a photo order draws the same two rows on the model proposal card, only whe
   const html=card();
   assert.match(html,/<div class="sx-dp-look sx-small" data-room-look data-key="F12:2026-11-12T01:00:00\.000Z" data-model="F12"><p class="sx-dp-look-row"><span class="sx-dp-label">옷 · 머리<\/span><span class="sx-dp-look-say"><b data-room-look-sum title="담당자에게 맡기기">담당자에게 맡기기<\/b><span class="sx-dp-look-hint" data-room-look-hint > · 제품에 맞춰 골라 드려요<\/span><\/span><button type="button" class="sx-quiet sx-dp-look-open" data-room-do="looks" aria-expanded="false" aria-controls="room-looks">직접 고르기<\/button><\/p><div class="sx-dp-looks" id="room-looks" data-room-looks hidden>/);
   const cells=[...html.matchAll(/<button type="button" class="sx-dp-pic" aria-pressed="false" aria-label="([^"]+)" title="([^"]+)" data-room-look-pick="(outfit|hair)" data-value="([^"]+)"><img src="([^"]+)" alt="" loading="lazy" decoding="async"><span class="sx-small">([^<]+)<\/span><\/button>/g)].map(x=>[x[3],x[4],x[1]]);
-  assert.deepEqual(cells,[['outfit','fullbody','기본 옷'],['outfit','look-1','크롬 실버 크롭 블루종 · 화이트 카고(시그니처)'],['outfit','look-2','도브 그레이 오버사이즈 블레이저(하이패션)'],['hair','original','기본 · 5:5 백금발 슬릭 롱'],['hair','look-2','슬릭 하이 포니테일'],['hair','look-3','로우 시뇽 번']]);
+  assert.deepEqual(cells,[['outfit','fullbody','기본 옷'],['outfit','look-1','리퀴드 실버 블루종 · 화이트 울 팬츠(시그니처)'],['outfit','look-2','도브 그레이 오버사이즈 블레이저(하이패션)'],['hair','original','기본 · 5:5 백금발 슬릭 롱'],['hair','look-2','슬릭 하이 포니테일'],['hair','look-3','로우 시뇽 번']]);
   assert.match(html,/<p class="sx-dp-look-note">고른 옷 · 머리는 사진에서 이 모습 그대로 맞춰요\.<\/p>/,'photo wording — there are no scene images here');
   assert.doesNotMatch(html,/방향에 맞춰 골라 드려요|장면 이미지에서 이 사진 그대로/);
   // 줄은 모델 설명 아래, 「이 모델로 할게요」 위에 선다.
@@ -220,7 +220,7 @@ test('the card keeps what was being picked across a redraw, and starts from the 
   // 같은 모델로 앞서 정한 값이 있으면(다시 제안) 그 값에서 시작하고, 다른 모델의 값은 넘어오지 않는다.
   assert.deepEqual(roomModel(photoProject({answers:{models:['F12'],outfit:'look-1',hair:'look-3'}})).proposal.look,{outfit:'look-1',hair:'look-3'});
   assert.deepEqual(roomModel(photoProject({answers:{models:['M07'],outfit:'look-1',hair:'look-3'}})).proposal.look,{outfit:'',hair:''});
-  assert.match(card({answers:{models:['F12'],outfit:'look-1',hair:''}}),/aria-pressed="true" aria-label="크롬 실버 크롭 블루종 · 화이트 카고\(시그니처\)" title="크롬 실버 크롭 블루종 · 화이트 카고\(시그니처\)" data-room-look-pick="outfit" data-value="look-1">/);
+  assert.match(card({answers:{models:['F12'],outfit:'look-1',hair:''}}),/aria-pressed="true" aria-label="리퀴드 실버 블루종 · 화이트 울 팬츠\(시그니처\)" title="리퀴드 실버 블루종 · 화이트 울 팬츠\(시그니처\)" data-room-look-pick="outfit" data-value="look-1">/);
   // 다른 제안은 열쇠가 달라 고르던 값을 물려받지 않는다(app.mjs s.proposeUi).
   assert.notEqual(roomModel(photoProject({proposal:{at:'2026-11-12T02:00:00.000Z'}})).proposal.key,roomModel(photoProject()).proposal.key);
 });

@@ -1,7 +1,7 @@
 #!/usr/bin/env node
-// PULSE 실사 편 엔드카드 — 1080×1920 벡터 SVG(2026-12-07 · 2026-12-09 현역 2팀 8명+전속 솔로 3인 개편). tools/vfx/에펙_조립.mjs 계획의 endcard.file로 바로 넣는다(.svg 벡터 → AE 연속 래스터화).
+// PULSE 실사 편 엔드카드 — 1080×1920 벡터 SVG(2026-12-07 · 2026-12-15 현역 2팀 8명+전속 솔로 2인 개편). tools/vfx/에펙_조립.mjs 계획의 endcard.file로 바로 넣는다(.svg 벡터 → AE 연속 래스터화).
 //
-//   node docs/마케팅/LAB_오팔린틀/틀/엔드카드.mjs <출력.svg> --멤버 <카린|레아|루이|보니|태혁|카일|제이든|도하|윤슬|노아|시우|전원> --포맷 <포맷> [--CTA <몽골어 글>] [--덮어쓰기]
+//   node docs/마케팅/LAB_오팔린틀/틀/엔드카드.mjs <출력.svg> --멤버 <카린|레아|루이|태혁|카일|제이든|도하|윤슬|노아|시우|전원> --포맷 <포맷> [--CTA <몽골어 글>] [--덮어쓰기]
 //   출력은 .svg 확장자만 받고, 이미 있는 파일은 --덮어쓰기 없이 덮지 않는다(2026-12-07 GB7). 옵션 값이 빠지면 멈춘다(GB14).
 //
 // 들어가는 것: SYNK LAB × RIVET/NOCTIN/PULSE 워드마크 · 패싯 엠블럼(순수 경로) · 멤버 이름 · 포맷 · 몽골어 CTA. 글은 모두 XML 이스케이프(& < > " ')한다.
@@ -13,12 +13,11 @@ import { pathToFileURL } from 'node:url';
 export const W = 1080;
 export const H = 1920;
 export const 안전선 = Object.freeze({ 위: 150, 아래: 320, 좌우: 70 });
-// PULSE v5 현역 11인(RIVET 4 · NOCTIN 4 · 전속 솔로 3) 멤버 고유 고대비 배지 색(흰 글자 대비 ≥ 5:1 · 다크 스크림 위 구분)
+// PULSE v5 현역 10인(RIVET 4 · NOCTIN 4 · 전속 솔로 2) 멤버 고유 고대비 배지 색(흰 글자 대비 ≥ 5:1 · 다크 스크림 위 구분)
 export const 멤버색 = Object.freeze({
   카린: '#334155',
   레아: '#3B234A',
   루이: '#1E3A8A',
-  보니: '#1D4ED8',
   태혁: '#1E293B',
   카일: '#4B5563',
   제이든: '#3730A3',
@@ -28,13 +27,12 @@ export const 멤버색 = Object.freeze({
   시우: '#0369A1',
   전원: '#2563EB',
 });
-export const 은퇴멤버들 = Object.freeze(['세린', '미아', '소이', '재윤', '유찬']);
-const 은퇴로마자 = new Set(['SERIN', 'MIA', 'SOYI', 'JAEYUN', 'YUCHAN']);
+export const 은퇴멤버들 = Object.freeze(['세린', '미아', '소이', '재윤', '유찬', '보니']);
+const 은퇴로마자 = new Set(['SERIN', 'MIA', 'SOYI', 'JAEYUN', 'YUCHAN', 'BONI', 'BONNIE']);
 export const 멤버로마자 = Object.freeze({
   카린: 'KARIN',
   레아: 'REA',
   루이: 'RUI',
-  보니: 'BONI',
   태혁: 'TAEHYUK',
   카일: 'KYLE',
   제이든: 'JAYDEN',
@@ -48,12 +46,11 @@ export const 멤버팀 = Object.freeze({
   카린: 'RIVET',
   레아: 'RIVET',
   루이: 'RIVET',
-  보니: 'RIVET',
   태혁: 'NOCTIN',
   카일: 'NOCTIN',
   제이든: 'NOCTIN',
   도하: 'NOCTIN',
-  윤슬: 'PULSE',
+  윤슬: 'RIVET',
   노아: 'PULSE',
   시우: 'PULSE',
   전원: 'PULSE',
@@ -126,7 +123,7 @@ export function 엔드카드SVG({ 멤버 = '전원', 포맷 = '', CTA = 기본CT
     throw new Error(`은퇴한 모델은 엔드카드를 만들 수 없다: ${이름}`);
   }
   if (!Object.hasOwn(멤버색, 이름)) {
-    throw new Error(`지원하지 않는 멤버 이름이다(현역 11인 또는 전원만 허용): ${이름 || '(빈 값)'}`);
+    throw new Error(`지원하지 않는 멤버 이름이다(현역 10인 또는 전원만 허용): ${이름 || '(빈 값)'}`);
   }
   const 색 = 멤버색[이름];
   const 로마자 = 멤버로마자[이름];

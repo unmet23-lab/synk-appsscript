@@ -3,6 +3,20 @@
 // such as {josa} · {eul} · {ro} are simply left out here.
 const C='\u0004';
 export default {
+  "초크 화이트 박시 재킷 · 코발트 니트(시그니처)":"Chalk white boxy jacket, cobalt knit (signature)",
+  "리퀴드 실버 블루종 · 화이트 울 팬츠(시그니처)":"Liquid silver blouson, white wool pants (signature)",
+  "코발트 더블칼라 셔츠재킷 · 블랙 플리츠(시그니처)":"Cobalt double-collar shirt jacket, black pleats (signature)",
+  "화이트 본디드 재킷 · 생지 와이드 데님(시그니처)":"White bonded jacket, raw wide-leg denim (signature)",
+  "옵시디언 이중 캐시미어 롱코트(시그니처)":"Obsidian double-faced cashmere long coat (signature)",
+  "기본 · 아이스 플래티넘 숏 크롭":"Default · ice platinum short crop",
+  "플래티넘 마이크로 텍스처 크롭":"Platinum micro-textured crop",
+  "슬릭 업 플래티넘 하이패션":"Slicked-up platinum high-fashion style",
+  "초크 아이보리 카프스킨 블루종(시그니처)":"Chalk ivory calfskin blouson (signature)",
+  "기본 · 칠흑 텍스처 숏컷":"Default · jet black textured short cut",
+  "웨트 브러시드 백 하이패션":"Wet brushed-back high-fashion style",
+  "내추럴 웨이브 가르마 컷":"Natural wave parted cut",
+  "슬레이트 스톰케이프 블레이저 코트(시그니처)":"Slate storm-cape blazer coat (signature)",
+  "비대칭 차콜 아이보리 드레이프 니트(시그니처)":"Asymmetric charcoal-ivory draped knit (signature)",
   // request form — chrome
   'SYNK PULSE 처음으로':'SYNK PULSE home',
   '적은 내용':'Your answers',
