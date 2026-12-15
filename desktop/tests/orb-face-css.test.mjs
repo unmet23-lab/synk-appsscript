@@ -316,3 +316,46 @@ test('the face view answers a finished sweep once with the done sound and a canc
   const disposeFn = /\n    dispose\(\) \{([\s\S]*?)\n    \},?\n/.exec(src)?.[1] || '';
   assert.match(disposeFn, /clearArriveFx\(\);\s*clearMoreEnter\(\);/, 'dispose clears the more-sheet entry timer and data-sheet-enter');
 });
+
+test('Ctrl K palette opens on the same 1px grain: per-property translate and scale with opacity, only under data-cmdk-enter, off when motion is reduced, and the face passes reduced (2026-12-15)', () => {
+  const hub = fs.readFileSync(new URL('../renderer/solio-oneclick-hub.css', import.meta.url), 'utf8');
+  const kf = name => new RegExp(`@keyframes ${name}\\{((?:[^{}]*\\{[^{}]*\\})+)\\}`).exec(hub)?.[1] || '';
+  assert.equal(kf('cmdk-bg-in'), 'from{opacity:0}to{opacity:1}');
+  assert.equal(kf('cmdk-panel-in'), 'from{opacity:0;translate:0 -8px;scale:.984}to{opacity:1;translate:0 0;scale:1}');
+  assert.equal(kf('cmdk-row-in'), 'from{opacity:0;translate:0 4px}to{opacity:1;translate:0 0}');
+  for (const k of ['cmdk-bg-in', 'cmdk-panel-in', 'cmdk-row-in']) assert.doesNotMatch(kf(k), /transform|rotate|filter|box-shadow/, k);
+  assert.ok(hub.includes('#portal-entry .cmdk[data-cmdk-enter="1"]{animation:cmdk-bg-in .16s ease-out both}'));
+  assert.ok(hub.includes('#portal-entry .cmdk[data-cmdk-enter="1"] .cmdk-panel{transform-origin:50% 0%;animation:cmdk-panel-in .22s cubic-bezier(.22,1,.36,1) both}'));
+  assert.ok(hub.includes('#portal-entry .cmdk[data-cmdk-enter="1"] .cmdk-item{animation:cmdk-row-in .18s cubic-bezier(.22,1,.36,1) both}'));
+  ['.018s', '.036s', '.054s', '.072s', '.09s'].forEach((d, i) => assert.ok(hub.includes(`#portal-entry .cmdk[data-cmdk-enter="1"] .cmdk-item:nth-child(${i + 2}){animation-delay:${d}}`), d));
+  // 7번째 이후 줄도 1번째 줄과 함께 먼저 켜지지 않게 마지막 자리(108ms)에 선다(카본 A3)
+  assert.ok(hub.includes('#portal-entry .cmdk[data-cmdk-enter="1"] .cmdk-item:nth-child(n+7){animation-delay:.108s}'));
+  // 열림 애니메이션은 data-cmdk-enter 아래에만 있다
+  for (const m of hub.matchAll(/([^{}]+)\{[^{}]*animation:cmdk-[a-z-]+/g)) assert.match(m[1], /\.cmdk\[data-cmdk-enter="1"\]/, m[1]);
+  assert.match(hub, /#portal-entry \.cmdk-item\{[^}]*transition:background-color \.14s ease\}/);
+  const off = '#portal-entry .cmdk[data-cmdk-enter="1"],#portal-entry .cmdk[data-cmdk-enter="1"] .cmdk-panel,#portal-entry .cmdk[data-cmdk-enter="1"] .cmdk-item{animation:none!important}';
+  assert.ok(hub.includes(`@media (prefers-reduced-motion:reduce){${off}#portal-entry .cmdk-item{transition:none}}`));
+  assert.ok(hub.includes('html[data-motion="reduced"] #portal-entry .cmdk[data-cmdk-enter="1"],html[data-motion="reduced"] #portal-entry .cmdk[data-cmdk-enter="1"] .cmdk-panel,html[data-motion="reduced"] #portal-entry .cmdk[data-cmdk-enter="1"] .cmdk-item{animation:none!important}'));
+  assert.ok(hub.includes('html[data-motion="reduced"] #portal-entry .cmdk-item{transition:none}'));
+  const view = fs.readFileSync(new URL('../renderer/orb-face-view.mjs', import.meta.url), 'utf8');
+  const call = /createCommandPaletteView\(pkEl, \{([\s\S]*?)\}\);/.exec(view)?.[1] || '';
+  assert.match(call, /reduced: \(\) => reduced\(\)/);
+});
+
+test('SOLIO space fan: a 1px left guide on the rooms, a short perspective slide in quick steps, and the reduced-motion shortcuts kept (2026-12-15)', () => {
+  assert.match(css, /#portal-entry \.fan-rooms\{[^}]*padding:0 0 0 16px;border-left:1px solid rgba\(243,241,236,\.16\);/);
+  const shut = 'opacity:0;translate:-10px 0;scale:.992;transition:opacity .14s ease,translate .14s ease,scale .14s ease}';
+  const open = '{opacity:1;translate:0 0;scale:1;transition:opacity .26s ease calc(60ms + var(--k) * 38ms),translate .36s cubic-bezier(.22,1,.36,1) calc(60ms + var(--k) * 38ms),scale .36s cubic-bezier(.22,1,.36,1) calc(60ms + var(--k) * 38ms)}';
+  for (const sel of ['.fan-go', '.fan-foot', '.fan-rooms']) assert.match(css, new RegExp(`#portal-entry \\${sel}\\{[^}]*${shut.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`), sel);
+  assert.ok(css.includes('#portal-entry .orb-stage[data-fan] .fan-go,#portal-entry .orb-stage[data-fan] .fan-foot' + open));
+  assert.ok(css.includes('#portal-entry .orb-stage[data-fan] .fan-rooms' + open));
+  assert.doesNotMatch(css, /translateX\(-16px\)|calc\(110ms \+ var\(--k\) \* 60ms\)/);
+  // 개별 translate·scale만 쓰고 복합 transform을 덮지 않는다(카본 A1)
+  for (const sel of ['.fan-go', '.fan-foot', '.fan-rooms']) {
+    for (const rule of css.match(new RegExp(`#portal-entry (?:\\.orb-stage\\[data-fan\\] )?\\${sel}\\{[^}]*\\}`, 'g')) || []) assert.doesNotMatch(rule, /(?:^|[{;])transform\s*:|transition:[^}]*transform/, sel);
+  }
+  assert.ok(css.includes('@media (prefers-reduced-motion:reduce){#portal-entry .fan-rooms{transition-duration:.01s !important;transition-delay:0s !important}}'));
+  assert.ok(css.includes('html[data-motion="reduced"] #portal-entry .fan-rooms{transition-duration:.01s !important;transition-delay:0s !important}'));
+  assert.ok(css.includes('#portal-entry .fan-go,#portal-entry .fan-foot,#portal-entry .room{transition-duration:.01s !important;transition-delay:0s !important}'));
+  assert.ok(css.includes('html[data-motion="reduced"] #portal-entry .fan-go,html[data-motion="reduced"] #portal-entry .fan-foot,html[data-motion="reduced"] #portal-entry .room{transition-duration:.01s !important;transition-delay:0s !important}'));
+});

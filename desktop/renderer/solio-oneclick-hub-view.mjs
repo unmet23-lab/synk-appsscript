@@ -183,7 +183,7 @@ export function createOneclickHubView(host, send, doc) {
    onToggle(open)은 열고 닫을 때마다 불린다. 컨트롤러가 네이티브 화면(워크플로우 계기판, 백업 엔진)을 그동안 내린다(GPT 검수 GA3) */
 const isNode = n => !!n && typeof n.nodeType === 'number';
 
-export function createCommandPaletteView(host, { doc, model = () => ({}), run = () => false, onToggle = () => {} } = {}) {
+export function createCommandPaletteView(host, { doc, model = () => ({}), run = () => false, onToggle = () => {}, reduced = () => false } = {}) {
   if (!host || !doc) return { open: () => false, close: () => false, isOpen: () => false, dispose() {} };
   host.replaceChildren();
   host.hidden = true;
@@ -222,6 +222,15 @@ export function createCommandPaletteView(host, { doc, model = () => ({}), run = 
   // 고른 줄은 자리(sel)와 함께 그 항목의 id(selId)로 기억한다. 도구가 늦게 와 목록이 다시 그려져도 고른 명령이 다른 줄로 튀지 않는다(GPT 검수 GB4)
   let open = false, items = [], sel = 0, selId = null, returnTo = null;
   const toggled = v => { try { onToggle(v); } catch { /* 네이티브 화면 자리는 다음 그리기가 맞춘다 */ } };
+  // 새로 열릴 때 한 번만 덮개와 판을 1px 결로 세운다. 이미 열린 동안 다시 그릴 때는 세우지 않아 타이핑 중 목록이 깜빡이지 않는다
+  // 7번째 이후 줄 108ms 지연 + 180ms 재생 = 288ms를 여유 있게 덮는다(카본 A3)
+  const ENTER_MS = 300;
+  let enterTimer = 0;
+  const motionOff = () => { try { return reduced() === true; } catch { return false; } };
+  function clearEnter() {
+    if (enterTimer) { clearTimeout(enterTimer); enterTimer = 0; }
+    if (host.dataset.cmdkEnter !== undefined) delete host.dataset.cmdkEnter;
+  }
 
   function paint() {
     const m = model() || {};
@@ -277,11 +286,18 @@ export function createCommandPaletteView(host, { doc, model = () => ({}), run = 
     selId = null;
     host.hidden = false;
     paint();
+    if (!motionOff()) {
+      clearEnter();
+      void host.offsetWidth;
+      host.dataset.cmdkEnter = '1';
+      enterTimer = setTimeout(() => { enterTimer = 0; if (host.dataset.cmdkEnter !== undefined) delete host.dataset.cmdkEnter; }, ENTER_MS);
+    }
     try { input.focus({ preventScroll: true }); } catch { /* 초점은 사람이 옮길 수 있다 */ }
     toggled(true);
     return true;
   }
   function close({ restore = true } = {}) {
+    clearEnter();
     if (!open) return false;
     open = false;
     host.hidden = true;
@@ -289,7 +305,8 @@ export function createCommandPaletteView(host, { doc, model = () => ({}), run = 
     toggled(false);
     return true;
   }
-  const onInput = () => { sel = 0; selId = null; paint(); };
+  // 열림 결이 끝나기 전에 타이핑해도 다시 그린 목록이 처음부터 다시 켜지지 않게 바로 거둔다(카본 A2)
+  const onInput = () => { clearEnter(); sel = 0; selId = null; paint(); };
   const onKey = event => {
     if (event.isComposing) return;
     if (event.key === 'ArrowDown' || event.key === 'ArrowUp') { event.preventDefault(); event.stopPropagation(); move(event.key === 'ArrowDown' ? 1 : -1); return; }
@@ -337,8 +354,9 @@ export function createCommandPaletteView(host, { doc, model = () => ({}), run = 
     close,
     isOpen: () => open,
     /* 장면이 바뀌면(권한, 테마) 열린 목록을 다시 거른다 */
-    refresh() { if (open) paint(); },
+    refresh() { if (open) { clearEnter(); paint(); } },
     dispose() {
+      clearEnter();
       input.removeEventListener('input', onInput);
       host.removeEventListener('keydown', onKey);
       host.removeEventListener('mousedown', onDown);

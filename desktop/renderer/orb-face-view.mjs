@@ -657,7 +657,8 @@ export function createOrbFaceView(root, { options = {}, look = {}, onAction = ()
       inboxCount: Number.isSafeInteger(ocRoom?.more?.count) ? ocRoom.more.count : 0 }),
     run: r => onAction('oneclick-run', r) === true,
     // 팔레트가 열린 동안 네이티브 화면(워크플로우 계기판, 백업 엔진)을 내리고, 닫히면 곧바로 되돌린다(GPT 검수 GA3)
-    onToggle: open => { if (!disposed) onAction('native-cover', open); } });
+    onToggle: open => { if (!disposed) onAction('native-cover', open); },
+    reduced: () => reduced() });
   /* Ctrl+K 찾기에 「Solio Pick」을 원클릭 도구 한 줄로 더한다(본체 다리가 있을 때만) */
   function pickHub(hub, on) {
     if (!on) return hub;

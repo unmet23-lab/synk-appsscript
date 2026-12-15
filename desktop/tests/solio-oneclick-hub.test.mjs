@@ -1874,3 +1874,85 @@ test('command palette: SYNK Calm stands in 더 보기 between 커뮤니티 and �
   assert.ok(fs.readFileSync(new URL('../renderer/solio-oneclick-hub-view.mjs', import.meta.url), 'utf8').includes('buildCommandPalette({ ...m, query: input.value'));
 });
 
+
+test('command palette view: a fresh open sets data-cmdk-enter for 300ms only, never again while open, never when motion is reduced, and close and dispose clear it at once (2026-12-15 1px 결)', async t => {
+  const { createCommandPaletteView } = await import('../renderer/solio-oneclick-hub-view.mjs');
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const { doc, el, dispatch } = fakeDom();
+  const host = el('div');
+  doc.body.append(host);
+  const pk = createCommandPaletteView(host, { doc, model: () => ({ theme: 'light' }) });
+  const input = host.children[0].children[0].children[0];
+  assert.equal(input.dataset.cmdkInput, '');
+  // 새로 열리면 세우고, 300ms 뒤 스스로 지운다
+  pk.open();
+  assert.equal(host.dataset.cmdkEnter, '1');
+  t.mock.timers.tick(299);
+  assert.equal(host.dataset.cmdkEnter, '1');
+  t.mock.timers.tick(1);
+  assert.equal(host.dataset.cmdkEnter, undefined);
+  // 이미 열린 동안 다시 열기, 다시 거르기, 타이핑은 세우지 않는다(목록 깜빡임 없음)
+  pk.open();
+  assert.equal(host.dataset.cmdkEnter, undefined);
+  pk.refresh();
+  assert.equal(host.dataset.cmdkEnter, undefined);
+  input.value = '백업';
+  dispatch(input, 'input');
+  assert.equal(host.dataset.cmdkEnter, undefined);
+  t.mock.timers.tick(1000);
+  assert.equal(host.dataset.cmdkEnter, undefined);
+  // 닫으면 남은 타이머와 표시를 바로 지운다
+  pk.close();
+  pk.open();
+  assert.equal(host.dataset.cmdkEnter, '1');
+  pk.close();
+  assert.equal(host.dataset.cmdkEnter, undefined);
+  host.dataset.cmdkEnter = 'probe';
+  t.mock.timers.tick(1000);
+  assert.equal(host.dataset.cmdkEnter, 'probe', 'no stale timer fires after close');
+  delete host.dataset.cmdkEnter;
+  // 열림 결이 끝나기 전(300ms 안)에 타이핑하거나 모델이 늦게 와 다시 그리면 바로 거두고, 남은 타이머도 다시 켜지 않는다(카본 A2)
+  pk.open();
+  assert.equal(host.dataset.cmdkEnter, '1');
+  t.mock.timers.tick(50);
+  input.value = '백';
+  dispatch(input, 'input');
+  assert.equal(host.dataset.cmdkEnter, undefined, 'typing right after open clears the entry mark');
+  host.dataset.cmdkEnter = 'probe';
+  t.mock.timers.tick(1000);
+  assert.equal(host.dataset.cmdkEnter, 'probe', 'no stale timer fires after input');
+  delete host.dataset.cmdkEnter;
+  pk.close();
+  pk.open();
+  assert.equal(host.dataset.cmdkEnter, '1');
+  t.mock.timers.tick(120);
+  pk.refresh();
+  assert.equal(host.dataset.cmdkEnter, undefined, 'an async refresh right after open clears the entry mark');
+  host.dataset.cmdkEnter = 'probe';
+  t.mock.timers.tick(1000);
+  assert.equal(host.dataset.cmdkEnter, 'probe', 'no stale timer fires after refresh');
+  delete host.dataset.cmdkEnter;
+  pk.close();
+  // 거둘 때도 바로 지운다
+  pk.open();
+  assert.equal(host.dataset.cmdkEnter, '1');
+  pk.dispose();
+  assert.equal(host.dataset.cmdkEnter, undefined);
+  host.dataset.cmdkEnter = 'probe';
+  t.mock.timers.tick(1000);
+  assert.equal(host.dataset.cmdkEnter, 'probe', 'no stale timer fires after dispose');
+  // 움직임을 줄이면 세우지 않고, reduced가 던져도 열린다
+  const host2 = el('div');
+  doc.body.append(host2);
+  const pk2 = createCommandPaletteView(host2, { doc, model: () => ({ theme: 'light' }), reduced: () => true });
+  assert.equal(pk2.open(), true);
+  assert.equal(host2.dataset.cmdkEnter, undefined);
+  pk2.dispose();
+  const host3 = el('div');
+  doc.body.append(host3);
+  const pk3 = createCommandPaletteView(host3, { doc, model: () => ({ theme: 'light' }), reduced: () => { throw new Error('x'); } });
+  assert.equal(pk3.open(), true);
+  assert.equal(host3.dataset.cmdkEnter, '1');
+  pk3.dispose();
+  assert.equal(host3.dataset.cmdkEnter, undefined);
+});
