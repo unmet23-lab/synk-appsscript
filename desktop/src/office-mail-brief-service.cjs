@@ -47,7 +47,10 @@ async function view(ctx,list,all,toInput) {
     }
     const projection=insights.decorate(state,{items,followups});
     const week=insights.week(state,projection);
-    const {weekScope,...visible}=report;
+    const {weekScope,hiddenCorrections,...visible}=report;
+    if(weekScope&&!report.partial&&hiddenCorrections?.length){
+      visible.restorable=hiddenCorrections.map(({id,subject,date,correction})=>({id,subject,date,correction}));
+    }
     return {connected:scope.connected,on,error,report:{...visible,items,followups,...(week?{week}:{})}};
   } catch(e) {
     if(['NOT_ALLOWED','AUTH_CHANGED'].includes(e.code))throw e;
@@ -131,7 +134,9 @@ async function perform(ctx,repo,{action,args,draft,clock=false}) {
     }
     // Re-evaluate the whole conversation under the new rule before committing.
     // An interrupted read must leave both the previous report and the rule intact.
-    const target=correcting&&state.report?.items.find(r=>r.id===args.id);
+    const findTarget=report=>report?.items.find(r=>r.id===args.id)||
+      (args.value==='auto'&&report?.hiddenCorrections?.find(r=>r.id===args.id));
+    const target=correcting&&findTarget(state.report);
     if(correcting){
       if(!target?.correction||!state.report.weekScope||state.report.partial||work.trial(target.subject))throw fail('MAIL_NOT_FOUND');
       progress.change(state,target,args.value);
@@ -141,7 +146,27 @@ async function perform(ctx,repo,{action,args,draft,clock=false}) {
     try {
       const groups=await scope.collect(plan);
       check();
-      report=buildReport(plan,groups,at,captured,progress.rules(state));
+      const classify=progress.rules(state);
+      report=buildReport(plan,groups,at,captured,classify);
+      // The attachment setting describes this scan, even if the date range
+      // differs or a different folder could not be read.
+      report.fileCheck=groups.fileCheck===true;
+      if(plan.mode==='all'&&!plan.before&&plan.after===briefPlan('',at).after&&report.originals&&
+        report.originals.read===report.originals.total&&!report.partial){
+        // A different message can become the representative after a correction.
+        // Keep the other, corrected originals reachable without counting twice.
+        const represented=new Set(report.items.map(progress.reference));
+        const hidden=[];
+        for(const g of groups)for(const m of g.items){
+          const ref=progress.reference(m),correction=classify(m);
+          if(!ref||represented.has(ref)||m.folder!=='inbox'||correction==='auto'||work.trial(m.subject))continue;
+          represented.add(ref);
+          const {provider,sourceId,graphId,subject,date}=m;
+          const id=target&&ref===progress.reference(target)?target.id:require('node:crypto').randomUUID();
+          hidden.push({id,source:{provider,sourceId,graphId},subject:(subject||'제목 없음').slice(0,320),date,correction});
+        }
+        if(hidden.length)report.hiddenCorrections=hidden;
+      }
       if(correcting){
         if(report.partial||!report.originals)throw fail('MAIL_NETWORK');
         const match=report.items.find(i=>progress.reference(i)===progress.reference(target));
@@ -162,7 +187,8 @@ async function perform(ctx,repo,{action,args,draft,clock=false}) {
     await change(s=>{
       report.weekScope=plan.mode==='all'&&!plan.before&&plan.after===briefPlan('',at).after;
       if(correcting){
-        if(!s.report?.items.some(r=>r.id===target.id&&progress.reference(r)===progress.reference(target)))throw fail('MAIL_CHANGED');
+        const current=findTarget(s.report);
+        if(!current||current.correction!==target.correction||progress.reference(current)!==progress.reference(target))throw fail('MAIL_CHANGED');
         progress.change(s,target,args.value);
       }
       work.update(s,report,captured,report.weekScope);

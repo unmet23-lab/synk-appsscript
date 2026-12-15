@@ -23,7 +23,12 @@ async function setup(t){
           assert.equal(opts.method,'GET');
           const sent={id:'ab11',threadId:'aa11',labelIds:['SENT'],internalDate:String(time(7,30))};
           const inbox={id:'ab22',threadId:'aa11',labelIds:['INBOX'],internalDate:String(state.arrived||time(7))};
-          if(url.pathname.endsWith('threads/aa11'))return Response.json({id:'aa11',messages:[inbox,sent]});
+          const other={...inbox,id:'ab33',internalDate:String(time(7,10))};
+          if(url.pathname.endsWith('threads/aa11'))return Response.json({id:'aa11',messages:state.two?[inbox,other,sent]:[inbox,sent]});
+          if(url.pathname.endsWith('messages/ab33')){
+            const data=Buffer.from('감사합니다.');
+            return Response.json({...other,payload:{mimeType:'text/plain',body:{size:data.length,data:data.toString('base64url')}}});
+          }
           const self=url.pathname.endsWith('messages/ab11');
           const body=self?'Studio | Founder & CEO | sender@example.test':state.incoming||'Please reply.';
           const payload={mimeType:'text/plain',body:{data:Buffer.from(body).toString('base64url'),size:Buffer.byteLength(body)}};
@@ -31,10 +36,10 @@ async function setup(t){
         },
         search:async({brief,plan})=>{
           assert.ok(brief);if(plan.since)state.pollReads=(state.pollReads||0)+1;else state.reads++;await state.wait;
-          if(state.failure)throw Error('offline');
+          if(state.failure||state.partial&&plan.folder==='sent')throw Error('offline');
           if(state.none)return {items:[]};
           const sent=plan.folder==='sent';
-          return {items:[{id:sent?'send':state.receive||'receive',sourceId:sent?'ab11':'ab22',thread:'aa11',subject:state.title||'Product details',
+          return {items:[...(!sent&&state.two?[{id:state.two,sourceId:'ab33',thread:'aa11',date:new Date(time(7,10)).toISOString(),subject:'Product details',from:'buyer@example.test',snippet:'감사합니다.'}]:[]),{id:sent?'send':state.receive||'receive',sourceId:sent?'ab11':'ab22',thread:'aa11',subject:state.title||'Product details',
             date:new Date(!sent&&state.arrived||time(7,sent?30:0)).toISOString(),from:sent?'sender@example.test':'buyer@example.test',
             snippet:sent?'Test Studio | Founder & CEO | sender@example.test':'Please reply.'}],more:false};
         }})});
@@ -196,6 +201,21 @@ test('페어링한 회사 부서에서만 발신자 설정과 완료 및 취소�
   const snap=async()=>verify(secret,mail,JSON.parse(await fs.readFile(path.join(folder,'mail-state.json'),'utf8')));
   assert.ok((await action('mail-brief')).ok);
   const report=(await read()).brief.report;
+  assert.equal(report.fileCheck,true);
+  for(const query of ['지난달','긴급']){
+    const response=await action('mail-brief',{query});
+    assert.equal(response.ok,true,query);
+    assert.equal((await read()).brief.report.fileCheck,false,query);
+  }
+  assert.ok((await action('mail-brief',{query:'오늘 메일'})).ok);
+  assert.equal((await read()).brief.report.fileCheck,true);
+  state.partial=true;
+  assert.ok((await action('mail-brief')).ok);
+  const partial=(await read()).brief.report;
+  assert.equal(partial.partial,true);
+  assert.equal(partial.fileCheck,true);
+  state.partial=false;
+  assert.ok((await action('mail-brief')).ok);
   assert.equal(report.week.replies,1);
   assert.equal(report.items[0].preference,'normal');
   assert.equal((await snap()).high.length,0);
@@ -271,4 +291,48 @@ test('설치판에서 원문 분류 변경과 복원, 저장 실패, 완료와 �
   assert.ok((await scan()).ok);
   assert.equal((await report()).changes.reopened,1);
   assert.equal((await report()).changes.open,1);
+});
+test('다른 메일이 대화 대표가 된 뒤에도 원래 요청만 자동 판단으로 되돌린다',async t=>{
+  const {a,state,app,read,action,start}=await setup(t);
+  state.receive=require('node:crypto').randomUUID();
+  state.two=require('node:crypto').randomUUID();
+  assert.ok((await app().mail.connect(a,'gmail')).ok);
+  const scan=()=>action('mail-brief');
+  const report=async()=> (await read()).brief.report;
+  const classify=(id,value)=>action('mail-brief-classify',{id,value});
+  assert.ok((await scan()).ok);
+  assert.equal((await report()).items[0].id,state.receive);
+  assert.equal((await report()).fileCheck,false);
+  assert.ok((await classify(state.receive,'note')).ok);
+  const shifted=await report();
+  assert.equal(shifted.items.length,1);
+  assert.equal(shifted.items[0].id,state.two);
+  assert.equal(shifted.items[0].correction,'auto');
+  assert.equal(shifted.changes.open,0);
+  assert.equal(shifted.restorable[0].id,state.receive);
+  assert.equal(shifted.restorable[0].correction,'note');
+  assert.doesNotMatch(JSON.stringify(shifted),/ab22|ab33|hiddenCorrections/);
+  assert.equal((await classify(state.receive,'direct')).ok,false);
+  assert.ok((await action('mail-brief',{query:'오늘'})).ok);
+  assert.equal((await report()).restorable,undefined);
+  assert.equal((await classify(state.receive,'auto')).ok,false);
+  state.partial=true;
+  assert.ok((await scan()).ok);
+  assert.equal((await report()).partial,true);
+  assert.equal((await report()).restorable,undefined);
+  state.partial=false;
+  state.none=true;
+  assert.ok((await scan()).ok);
+  assert.equal((await report()).restorable,undefined);
+  state.none=false;
+  start();assert.ok((await scan()).ok);
+  const id=(await report()).restorable[0].id;
+  assert.notEqual(id,state.receive);
+  assert.equal((await classify(state.receive,'auto')).ok,false);
+  assert.ok((await classify(id,'auto')).ok);
+  const reset=await report();
+  assert.equal(reset.items[0].status,'답장 필요');
+  assert.equal(reset.items[0].correction,'auto');
+  assert.equal(reset.followups.length,1);
+  assert.equal(reset.restorable,undefined);
 });

@@ -48,6 +48,7 @@ function createPackagedMail({userData,current,office,changed,secrets,openExterna
           folder:store.dir(a.synk_user_id,reply.id,id),io:guard.fs,secrets,member:a.synk_user_id,department:id,key:s.key});
         const groups=await s.collect(files?{...plan,files:true}:plan);
         await find();
+        groups.fileCheck=files&&groups.some(g=>g.provider==='gmail'&&g.folder==='inbox');
         return groups;
       },alert(urgent){if(check())notify?.(null,{urgent});},remind(alerts){if(check())notify?.(null,alerts);},ready(partial){if(check()){changed?.();notify?.(partial);}}};
     }};
