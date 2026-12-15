@@ -361,6 +361,36 @@ try {
       }
     }
     if (!받음) {
+      // 12-15 PATH 대학 사진 회차: 「다운로드」를 눌러도 다운로드 폴더에 아무것도 안 떨어지고 rd-gg-dl 요청도 없었는데,
+      // 그림은 원본 크기(2720x1530) blob으로 화면에 떠 있었다. 그 그림을 그 자리에서 읽는다(blob 그대로, 안 되면 캔버스에 그려 PNG로).
+      // 1500px보다 작은 미리보기는 받지 않는다
+      const 통 = await dl.evaluate(async () => {
+        const r = [...document.querySelectorAll("model-response")].pop();
+        const im = r && [...r.querySelectorAll("img")].filter((i) => i.naturalWidth > 300).pop();
+        if (!im || im.naturalWidth < 1500) return { why: `그림이 작다 ${im ? im.naturalWidth : 0}` };
+        let 길 = "blob", b = null;
+        try { b = await (await fetch(im.src)).blob(); } catch (e) { b = null; }
+        if (!b || b.size < 100000) {
+          길 = "canvas";
+          const c = document.createElement("canvas");
+          c.width = im.naturalWidth; c.height = im.naturalHeight;
+          c.getContext("2d").drawImage(im, 0, 0);
+          b = await new Promise((res) => c.toBlob(res, "image/png"));
+        }
+        if (!b) return { why: "읽지 못함" };
+        const u8 = new Uint8Array(await b.arrayBuffer());
+        let s = "";
+        for (let i = 0; i < u8.length; i += 0x8000) s += String.fromCharCode.apply(null, u8.subarray(i, i + 0x8000));
+        return { b64: btoa(s), 길, w: im.naturalWidth, h: im.naturalHeight };
+      }).catch((e) => ({ why: String((e && e.message) || e) }));
+      if (통 && 통.b64) {
+        const { Buffer: 버퍼 } = await import("node:buffer");
+        const buf = 버퍼.from(통.b64, "base64");
+        if (buf.length > 100000) { await fs.writeFile(임시, buf); 받음 = `화면 그림(${통.길}) ${통.w}x${통.h} ${buf.length}`; }
+      }
+      if (!받음) log({ step: "dl-screen", why: String((통 && 통.why) || "").slice(0, 120) });
+    }
+    if (!받음) {
       const 그림주소 = await dl.evaluate(() => { const r = [...document.querySelectorAll("model-response")].pop(); const im = r && [...r.querySelectorAll("img")].filter((i) => i.naturalWidth > 300).pop(); return im ? `${im.src.slice(0, 60)} ${im.naturalWidth}x${im.naturalHeight}` : ""; }).catch(() => "");
       log({ step: "dl-img", 그림주소 });
       const 단추들 = await dl.evaluate(() => [...document.querySelectorAll("model-response button")].filter((b) => b.getBoundingClientRect().width > 0)
