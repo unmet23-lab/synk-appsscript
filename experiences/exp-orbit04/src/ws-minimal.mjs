@@ -6,6 +6,7 @@ import { createHash, randomBytes } from 'node:crypto';
 import { EventEmitter } from 'node:events';
 import http from 'node:http';
 import https from 'node:https';
+import { isIP } from 'node:net';
 
 const GUID = '258EAFA5-E914-47DA-95CA-C5AB0DC85B11';
 const MAX_MESSAGE = 1 << 20; // 1MB 넘는 메시지는 받지 않는다
@@ -260,7 +261,7 @@ export function connectWsClient(url, { rejectUnauthorized = true, ca, timeoutMs 
       port: u.port || (secure ? 443 : 80),
       path: u.pathname + u.search,
       headers: { Connection: 'Upgrade', Upgrade: 'websocket', 'Sec-WebSocket-Key': key, 'Sec-WebSocket-Version': '13' },
-      ...(secure ? { rejectUnauthorized, ca, servername: u.hostname === '127.0.0.1' ? undefined : u.hostname } : {}),
+      ...(secure ? { rejectUnauthorized, ca, servername: isIP(u.hostname.replace(/^\[|\]$/g, '')) ? undefined : u.hostname } : {}),
     });
     const timer = setTimeout(() => { req.destroy(new Error('ws connect timeout')); }, timeoutMs);
     req.on('error', (e) => { clearTimeout(timer); reject(e); });

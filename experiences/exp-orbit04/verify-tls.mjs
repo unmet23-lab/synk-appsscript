@@ -52,8 +52,19 @@ function utcTime(d) {
 }
 const pemOf = (label, der) => `-----BEGIN ${label}-----\n${der.toString('base64').match(/.{1,64}/g).join('\n')}\n-----END ${label}-----\n`;
 
-/** 외부 도구 없이 RSA 2048 자체 서명 인증서(localhost, 127.0.0.1)를 만든다 */
-export function generateSelfSignedPure({ commonName = 'localhost', days = 2 } = {}) {
+/** IPv4 문자열을 SAN iPAddress용 4바이트로. 형식이 틀리면 던진다 */
+export function ipv4Bytes(ip) {
+  const m = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(String(ip));
+  const parts = m ? m.slice(1).map(Number) : [];
+  if (parts.length !== 4 || parts.some((n) => n > 255)) throw new TypeError(`IPv4 주소가 아닙니다: ${ip}`);
+  return Buffer.from(parts);
+}
+
+/**
+ * 외부 도구 없이 RSA 2048 자체 서명 인증서를 만든다. 기본 SAN은 DNS:localhost, IP:127.0.0.1.
+ * dnsNames · ipAddresses를 주면 그 목록을 SAN(dNSName 0x82, iPAddress 0x87)에 그대로 싣는다(LAN 리허설용).
+ */
+export function generateSelfSignedPure({ commonName = 'localhost', days = 2, dnsNames = ['localhost'], ipAddresses = ['127.0.0.1'] } = {}) {
   const { publicKey, privateKey } = generateKeyPairSync('rsa', { modulusLength: 2048 });
   const spki = publicKey.export({ type: 'spki', format: 'der' });
   const sha256Rsa = seq(oid('1.2.840.113549.1.1.11'), nul());
@@ -62,8 +73,8 @@ export function generateSelfSignedPure({ commonName = 'localhost', days = 2 } = 
   const notAfter = new Date(Date.now() + days * 86_400_000);
   const serial = randomBytes(16); serial[0] &= 0x7f;
   const san = seq(
-    tlv(0x82, Buffer.from('localhost')),            // dNSName
-    tlv(0x87, Buffer.from([127, 0, 0, 1])),         // iPAddress
+    ...dnsNames.map((d) => tlv(0x82, Buffer.from(d))),   // dNSName
+    ...ipAddresses.map((ip) => tlv(0x87, ipv4Bytes(ip))), // iPAddress(IPv4 4바이트)
   );
   const extensions = ctx(3, seq(
     seq(oid('2.5.29.19'), bool(true), octets(seq(bool(true)))),            // basicConstraints CA:TRUE(자체 신뢰 기준점)

@@ -129,6 +129,10 @@ input[type="range"]{width:100%;accent-color:var(--ink);height:28px}
 .form-msg{font-size:var(--fs-s);font-weight:var(--w-bold)}
 .form-msg[data-tone="error"]{color:var(--stop)}
 
+.op-auth{display:grid;gap:var(--gap-2);margin-bottom:var(--gap-4);padding:var(--gap-3) var(--gap-4);border:1px solid var(--line-strong)}
+.op-state{margin:0;font-size:var(--fs-s);font-weight:var(--w-bold)}
+.op-state[data-tone="error"]{color:var(--stop)}
+.op-state[data-tone="wait"]{color:var(--soft)}
 .token-box{margin-top:var(--gap-5);padding:var(--gap-4);border:1px solid var(--line-strong)}
 .token-row{display:flex;gap:var(--gap-2);align-items:center}
 .token-row code{flex:1;min-width:0;font-family:var(--mix);font-size:var(--fs-m);font-weight:var(--w-bold);overflow-wrap:anywhere}
@@ -170,6 +174,38 @@ input[type="range"]{width:100%;accent-color:var(--ink);height:28px}
 .cancel{margin-top:var(--gap-4);padding:var(--gap-3);border:1px solid var(--line-strong);font-size:var(--fs-s);line-height:1.55}
 .cancel[data-tone="warn"]{border-color:var(--stop)}
 
+/* ── 5. 선행 관문 · 티켓 · 환불(운영자) ── */
+.pl-sec{margin-top:var(--gap-6);padding-top:var(--gap-5);border-top:1px solid var(--line)}
+.view-head + .pl-sec{border-top:0;padding-top:0}
+.sec-title{font-size:var(--fs-l);font-weight:var(--w-heavy);letter-spacing:-.03em;line-height:1.35}
+.field.three{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:var(--gap-4);align-items:end}
+.seg-5{grid-template-columns:repeat(5,minmax(0,1fr))}
+.pl-presets{margin-top:var(--gap-3);flex-wrap:wrap}
+.gates{list-style:none;margin-top:var(--gap-4);border-top:1px solid var(--line-strong)}
+.gates li{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px var(--gap-3);padding:9px 0;border-bottom:1px solid var(--line);font-size:var(--fs-s)}
+.gates b{font-weight:var(--w-bold)}
+.gates .st{font-family:var(--mix);font-size:var(--fs-xs);font-weight:var(--w-heavy);text-align:right;white-space:nowrap}
+.gates .st[data-tone="stop"]{color:var(--stop)}
+.gates .st[data-tone="wait"]{color:var(--soft)}
+.gates .detail{grid-column:1 / -1;font-size:var(--fs-xs);color:var(--soft)}
+.gates .gate-empty{display:block;color:var(--soft)}
+.result{margin-top:var(--gap-4);padding:var(--gap-3);border:1px solid var(--line-strong);font-size:var(--fs-s);line-height:1.55}
+.result:empty{display:none}
+.result[data-tone="stop"]{border-color:var(--stop)}
+.result[data-tone="error"]{border-color:var(--stop);color:var(--stop)}
+.pl-check{margin-top:var(--gap-4)}
+#view-prelaunch .seg button{justify-content:center}
+#ticket-form > .text-field{margin-top:var(--gap-5)}
+.text-field .help{display:block}
+#ticket-form .field.two{align-items:start}
+.text-field input:disabled{background:var(--paper-2);color:var(--soft);cursor:not-allowed}
+.sum-gap{margin-top:var(--gap-6)}
+.quick{list-style:none;margin-top:var(--gap-3);border-top:1px solid var(--line-strong)}
+.quick li{border-bottom:1px solid var(--line)}
+.quick a{display:flex;justify-content:space-between;align-items:center;gap:var(--gap-3);padding:9px 0;font-size:var(--fs-s);font-weight:var(--w-bold);text-decoration:none}
+.quick a::after{content:'↗';font-family:var(--mix);font-weight:var(--w-reg);color:var(--soft)}
+.quick a:hover{text-decoration:underline}
+
 /* ── 모바일 하단 요약 줄 ── */
 .dock{display:none}
 
@@ -192,6 +228,10 @@ input[type="range"]{width:100%;accent-color:var(--ink);height:28px}
 @media (max-width:1100px){
   :root{--sum-w:300px}
   .view{padding:var(--gap-5)}
+  .seg-5{grid-template-columns:repeat(3,minmax(0,1fr))}
+  .seg-5 button:nth-child(-n+3){border-bottom:1px solid var(--line)}
+  .seg-5 button:nth-child(3){border-right:0}
+  .field.three{grid-template-columns:1fr}
 }
 @media (max-width:860px){
   body{overflow:hidden}
@@ -221,6 +261,14 @@ input[type="range"]{width:100%;accent-color:var(--ink);height:28px}
   .seg-4 button:nth-child(2){border-right:0}
   .seg-4 button:nth-child(-n+2){border-bottom:1px solid var(--line)}
   .seg-3 button small{display:none}
+  .field.three{grid-template-columns:1fr}
+  .seg-5{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .seg-5 button:nth-child(n){border-bottom:1px solid var(--line);border-right:1px solid var(--line)}
+  .seg-5 button:nth-child(2n),.seg-5 button:last-child{border-right:0}
+  .seg-5 button:last-child{grid-column:1 / -1;border-bottom:0}
+  #view-prelaunch .seg-4 button{justify-content:center}
+  .pl-sec{margin-top:var(--gap-5);padding-top:var(--gap-4)}
+  .sec-title{font-size:var(--fs-m)}
   .stepper{grid-template-columns:44px minmax(0,1fr) 44px}
   .stepper input[type="range"]{grid-column:1 / -1}
   #view-orbit .stepper{grid-template-columns:auto minmax(0,1fr)}

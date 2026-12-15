@@ -1,5 +1,6 @@
 // EXPERIENCE 가견적 계산기와 팝업 사전 알림 로컬 서버 (사전 검증판 · 온라인 결제 및 외부 발송 미연동).
-// 실행: node experiences/exp-booking/server.mjs [--port 4175] [--host 127.0.0.1]
+// 실행: node experiences/exp-booking/server.mjs [--port 4175] [--host 127.0.0.1] [--operator-token <키>]
+//   운영자 전용 티켓 API(발급 · 체크인 · 환불 · 집계)는 X-Operator-Token 헤더가 있어야 한다. 키를 주지 않으면 기동 때 새로 만들어 콘솔에 알린다.
 // 외부 패키지와 외부 네트워크 요청 없이 Node 내장 모듈만 쓴다.
 
 import http from 'node:http';
@@ -7,12 +8,16 @@ import { readFile, stat } from 'node:fs/promises';
 import { mkdirSync, realpathSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { randomUUID, createHash } from 'node:crypto';
+import { randomUUID, createHash, randomBytes, timingSafeEqual } from 'node:crypto';
 import { DatabaseSync } from 'node:sqlite';
 import {
   QuoteError, calculateTeamTalkQuote, calculateOrbitPopupQuote, validateWaitlistInput,
   TEAM_TALK_KEYS, ORBIT_KEYS,
 } from './src/quote-engine.mjs';
+import {
+  calculateRefund, evaluateLaborCap, getPrelaunchGateStatus, assertPaymentAdapterAllowed, PAYMENT_MODE,
+} from './src/prelaunch-calc.mjs';
+import { openTicketStore, DEFAULT_TICKET_DATA_FILE } from './src/ticket-store.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const REPO = path.resolve(HERE, '..', '..');
@@ -20,6 +25,7 @@ const PUBLIC_DIR = path.join(HERE, 'public');
 const FONT_DIR = path.join(REPO, 'experiences', 'synk-park', 'assets', 'fonts');
 const KIT_DIR = path.join(REPO, 'docs', '오리진', 'EXPERIENCE', '키트');
 export const DEFAULT_DATA_FILE = path.join(HERE, '.data', 'booking-store.sqlite');
+export { DEFAULT_TICKET_DATA_FILE };
 export const DEFAULT_PORT = 4175;
 export const DEFAULT_HOST = '127.0.0.1';
 
@@ -383,11 +389,49 @@ export function openWaitlistStore(dataFile, { now = Date.now } = {}) {
 
 // ───────────── 서버 ─────────────
 
+/**
+ * 티켓 저장소 위치: ticketDataFile을 주면 그것, dataFile이 null(시험)이면 메모리,
+ * dataFile을 따로 줬으면 같은 폴더의 ticket-revisit.sqlite(시험 임시 폴더 밖을 더럽히지 않게), 아니면 기본 파일.
+ */
+export function resolveTicketDataFile(options = {}) {
+  if (options.ticketDataFile !== undefined) return options.ticketDataFile;
+  if (options.dataFile === null) return null;
+  if (typeof options.dataFile === 'string') return path.join(path.dirname(options.dataFile), 'ticket-revisit.sqlite');
+  return DEFAULT_TICKET_DATA_FILE;
+}
+
+export const OPERATOR_TOKEN_HEADER = 'x-operator-token';
+const OPERATOR_TOKEN_RE = /^[\x21-\x7e]{16,256}$/;
+
+function operatorAuthError() {
+  return new HttpError(401, 'operator_auth_required', '운영자 인증 키가 필요합니다.');
+}
+
+/** 헤더의 운영자 키를 길이가 달라도 시간 차가 새지 않게 sha256 다이제스트끼리 timingSafeEqual로 비교한다. */
+function checkOperatorToken(req, expectedDigest) {
+  const raw = req.headers[OPERATOR_TOKEN_HEADER];
+  if (typeof raw !== 'string' || raw === '') throw operatorAuthError();
+  const given = createHash('sha256').update(raw).digest();
+  if (!timingSafeEqual(given, expectedDigest)) throw operatorAuthError();
+}
+
 const TOKEN_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export function createBookingServer(options = {}) {
   const now = typeof options.now === 'function' ? options.now : Date.now;
+  if (options.operatorToken !== undefined && (typeof options.operatorToken !== 'string' || !OPERATOR_TOKEN_RE.test(options.operatorToken))) {
+    throw new TypeError('operatorToken은 공백 없는 16~256자 문자열이어야 합니다.');
+  }
+  const operatorToken = options.operatorToken ?? randomBytes(32).toString('hex');
+  const operatorDigest = createHash('sha256').update(operatorToken).digest();
   const store = openWaitlistStore(options.dataFile, { now });
+  let ticketStore;
+  try {
+    ticketStore = openTicketStore(resolveTicketDataFile(options), { now });
+  } catch (error) {
+    store.close();
+    throw error;
+  }
 
   const routes = {
     'POST /api/quote/team-talk': {
@@ -428,6 +472,49 @@ export function createBookingServer(options = {}) {
     'GET /api/waitlist/orbit04/summary': {
       run: () => store.summary(),
     },
+    // ───── 선행 관문(실결제 · 외부 발송은 출시 전 보안 잠금으로 막혀 있다)
+    'GET /api/prelaunch/status': {
+      // 운영자 키 자체는 절대 내보내지 않고, 티켓 API에 인증이 필요하다는 사실만 알린다.
+      run: () => ({ ...getPrelaunchGateStatus(), operatorAuthRequired: true }),
+    },
+    'POST /api/prelaunch/refund': {
+      keys: null, // 허용 키는 calculateRefund가 가린다.
+      run: (body) => calculateRefund(body),
+    },
+    'POST /api/prelaunch/labor-cap': {
+      keys: null,
+      run: (body) => evaluateLaborCap(body),
+    },
+    'POST /api/prelaunch/payment-switch': {
+      keys: null,
+      // 본문과 상관없이 실결제로 바꾸는 길은 없다: 실결제 어댑터를 요청한 것으로 보고 항상 403 t2_locked.
+      run: () => assertPaymentAdapterAllowed({ adapter: 'live_pg' }),
+    },
+    // ───── 개인정보 0건 1회용 티켓 · 재방문 대조(개인정보 키 거부는 unknown_field보다 먼저 저장소가 한다)
+    // 네 주소 모두 운영자 전용: X-Operator-Token이 없거나 틀리면 본문을 읽기 전에 401 operator_auth_required.
+    'POST /api/tickets/issue': {
+      operator: true,
+      keys: null,
+      run: (body) => ticketStore.issueTicket(body),
+    },
+    'POST /api/tickets/checkin': {
+      operator: true,
+      keys: null,
+      run: (body) => ticketStore.checkInTicket(body),
+    },
+    'POST /api/tickets/refund': {
+      operator: true,
+      keys: null,
+      run: (body) => ticketStore.markRefunded(body),
+    },
+    'GET /api/tickets/summary': {
+      operator: true,
+      run: async (_body, url) => {
+        const eventId = url.searchParams.get('eventId');
+        if (eventId === null) return { paymentMode: PAYMENT_MODE, ...(await ticketStore.listEvents()) };
+        return { paymentMode: PAYMENT_MODE, summary: await ticketStore.summarizeEvent(eventId) };
+      },
+    },
     'GET /api/health': {
       run: () => ({ mode: '사전 검증판 · 온라인 결제 및 외부 발송 미연동' }),
     },
@@ -457,6 +544,7 @@ export function createBookingServer(options = {}) {
           const exists = Object.keys(routes).some((key) => key.endsWith(` ${pathname}`));
           throw new HttpError(exists ? 405 : 404, exists ? 'method_not_allowed' : 'not_found', exists ? '허용하지 않는 방식입니다.' : '없는 주소입니다.');
         }
+        if (route.operator) checkOperatorToken(req, operatorDigest);
         let body = {};
         if (method === 'POST' || method === 'DELETE') {
           body = await readJsonBody(req);
@@ -469,7 +557,7 @@ export function createBookingServer(options = {}) {
             }
           }
         }
-        const result = await route.run(body);
+        const result = await route.run(body, url);
         sendJson(res, 200, { ok: true, ...result });
         return;
       }
@@ -491,9 +579,9 @@ export function createBookingServer(options = {}) {
         return;
       }
 
-      // 화면이 서버와 같은 계산을 그 자리에서 하도록 순수 계산 모듈 하나만 내보낸다.
-      if (pathname === '/src/quote-engine.mjs') {
-        await serveFile(res, path.join(HERE, 'src', 'quote-engine.mjs'), method);
+      // 화면이 서버와 같은 계산을 그 자리에서 하도록 순수 계산 모듈 둘(가견적 · 선행 관문)만 내보낸다.
+      if (pathname === '/src/quote-engine.mjs' || pathname === '/src/prelaunch-calc.mjs') {
+        await serveFile(res, path.join(HERE, 'src', pathname.slice('/src/'.length)), method);
         return;
       }
 
@@ -518,11 +606,14 @@ export function createBookingServer(options = {}) {
   purgeInterval.unref?.();
 
   server.store = store;
+  server.ticketStore = ticketStore;
+  server.operatorToken = operatorToken;
   const originalClose = server.close.bind(server);
   server.close = (callback) => {
     clearInterval(purgeInterval);
     const result = originalClose((error) => {
       store.close();
+      ticketStore.close();
       callback?.(error);
     });
     server.closeAllConnections?.();
@@ -544,7 +635,9 @@ export function parseArgs(argv) {
   if (!Number.isInteger(port) || port < 0 || port > 65535) throw new Error(`잘못된 포트입니다: ${rawPort}`);
   const host = read('--host') ?? DEFAULT_HOST;
   if (!/^[A-Za-z0-9.:-]+$/.test(host)) throw new Error(`잘못된 호스트입니다: ${host}`);
-  return { port, host };
+  const operatorToken = read('--operator-token');
+  if (operatorToken !== undefined && !OPERATOR_TOKEN_RE.test(operatorToken)) throw new Error('--operator-token은 공백 없는 16~256자여야 합니다.');
+  return { port, host, ...(operatorToken === undefined ? {} : { operatorToken }) };
 }
 
 function isSameModulePath(argvPath, modulePath) {
@@ -558,12 +651,15 @@ function isSameModulePath(argvPath, modulePath) {
 }
 
 if (isSameModulePath(process.argv[1], fileURLToPath(import.meta.url))) {
-  const { port, host } = parseArgs(process.argv.slice(2));
-  const server = createBookingServer();
+  const { port, host, operatorToken } = parseArgs(process.argv.slice(2));
+  const server = createBookingServer({ operatorToken });
   server.listen(port, host, () => {
     const address = server.address();
     const displayHost = host.includes(':') ? `[${host}]` : host;
     console.log(`EXPERIENCE 가견적·사전 알림(사전 검증판): http://${displayHost}:${address.port}/`);
+    // 사전 검증판 로컬 실행 편의: 운영자 접속 주소(해시는 서버로 보내지지 않고 화면이 읽은 뒤 주소창에서 지운다)
+    console.log(`운영자 접속 주소: http://${displayHost}:${address.port}/#op=${encodeURIComponent(server.operatorToken)}`);
+    console.log(`운영자 키: ${server.operatorToken}`);
   });
   const shutdown = () => server.close(() => process.exit(0));
   process.on('SIGINT', shutdown);

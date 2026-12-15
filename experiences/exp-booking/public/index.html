@@ -28,6 +28,7 @@
         <button class="nav-item" role="tab" data-view="waitlist" aria-selected="false" aria-controls="view-waitlist"><span class="nav-no">2</span><span class="nav-text">궤도 04 팝업 사전 알림</span></button>
         <button class="nav-item" role="tab" data-view="orbit" aria-selected="false" aria-controls="view-orbit"><span class="nav-no">3</span><span class="nav-text">팝업 손익 시뮬레이터(운영자)</span></button>
         <button class="nav-item" role="tab" data-view="kit" aria-selected="false" aria-controls="view-kit"><span class="nav-no">4</span><span class="nav-text">소개서 · 현장 인쇄 키트</span></button>
+        <button class="nav-item" role="tab" data-view="prelaunch" aria-selected="false" aria-controls="view-prelaunch"><span class="nav-no">5</span><span class="nav-text">선행 관문 · 티켓 · 환불(운영자)</span></button>
       </div>
       <p class="side-note">사전 검증판 · 온라인 결제 및 외부 발송 미연동<br>견적은 부가세 별도 가견적이며 발송 전 금액을 최종 확인합니다.</p>
     </nav>
@@ -188,6 +189,127 @@
         </div>
         <div class="preview"><iframe id="kit-frame" title="인쇄물 미리 보기" src="about:blank" loading="lazy"></iframe></div>
       </section>
+
+      <!-- 5. 선행 관문 · 티켓 · 환불(운영자) -->
+      <section class="view" id="view-prelaunch" data-view="prelaunch" aria-labelledby="h-pre" hidden>
+        <div class="view-head">
+          <h1 id="h-pre">판매 개시 전 환불, 40% 중단 상한, 1회용 유료 티켓을 현장에서 바로 검증합니다</h1>
+          <p class="hint">운영자 전용입니다. 온라인 결제와 외부 발송은 출시 전 보안 잠금 상태이며, 티켓 코드는 이름·전화번호·이메일 없이 1회용 코드로만 대조합니다.</p>
+        </div>
+
+        <div class="pl-sec" aria-labelledby="h-pre-1">
+          <h2 class="sec-title" id="h-pre-1">1. 판매 개시 선행 관문 상태 (출시 전 보안 잠금)</h2>
+          <ul class="gates" id="gates" aria-live="polite"><li class="gate-empty">로컬 서버에서 상태를 불러오는 중</li></ul>
+          <p class="help" id="gate-mode"></p>
+          <div class="row-actions">
+            <button type="button" class="ghost-dark" id="pay-switch">실결제(PG) 전환 시도 (차단 확인)</button>
+            <span class="form-msg" id="pay-msg" role="status"></span>
+          </div>
+          <p class="help">출시 전 보안 잠금과 대표 승인 전에는 서버가 실결제 전환을 403으로 차단합니다.</p>
+        </div>
+
+        <div class="pl-sec" aria-labelledby="h-pre-2">
+          <h2 class="sec-title" id="h-pre-2">2. 환불·취소 계산기</h2>
+          <div class="field">
+            <span class="field-label" id="rf-product-label">상품</span>
+            <div class="seg seg-2" role="radiogroup" aria-labelledby="rf-product-label" data-name="plProduct">
+              <button type="button" role="radio" data-value="team_talk">기업 반나절 워크숍</button>
+              <button type="button" role="radio" data-value="orbit04">궤도 04 팝업</button>
+            </div>
+          </div>
+          <div class="field">
+            <span class="field-label" id="rf-reason-label">취소 사유</span>
+            <div class="seg seg-5" role="radiogroup" aria-labelledby="rf-reason-label" data-name="plReason">
+              <button type="button" role="radio" data-value="customer_cancel">고객 취소</button>
+              <button type="button" role="radio" data-value="host_safety_stop">주최 측 안전 중단</button>
+              <button type="button" role="radio" data-value="host_equipment_fault">장비·서버 장애</button>
+              <button type="button" role="radio" data-value="host_min_unmet">최소 인원 미달</button>
+              <button type="button" role="radio" data-value="host_venue_cancel">대관 취소</button>
+            </div>
+          </div>
+          <div class="field two">
+            <label class="text-field"><span class="field-label">결제 금액(원)</span><input id="rf-paid" type="text" inputmode="numeric" maxlength="13" autocomplete="off" spellcheck="false" value="1,120,000"></label>
+            <label class="text-field"><span class="field-label">시작까지 남은 시간(시간)</span><input id="rf-hours" type="text" inputmode="decimal" maxlength="8" autocomplete="off" spellcheck="false" value="48"></label>
+          </div>
+          <div class="presets pl-presets" aria-label="남은 시간 프리셋">
+            <button type="button" class="ghost" data-hours="48">48시간 전(100%)</button>
+            <button type="button" class="ghost" data-hours="36">36시간 전(50%)</button>
+            <button type="button" class="ghost" data-hours="12">12시간 전(0%)</button>
+          </div>
+          <p class="result" id="rf-result" role="status"></p>
+        </div>
+
+        <div class="pl-sec" aria-labelledby="h-pre-3">
+          <h2 class="sec-title" id="h-pre-3">3. 40% 인건비 중단 상한 판정기</h2>
+          <div class="field three">
+            <label class="text-field"><span class="field-label">부가세 제외 확정 순매출(원)</span><input id="lc-net" type="text" inputmode="numeric" maxlength="22" autocomplete="off" spellcheck="false" value="1,120,000"></label>
+            <label class="text-field"><span class="field-label">준비·수습 인건비(원)</span><input id="lc-labor" type="text" inputmode="numeric" maxlength="22" autocomplete="off" spellcheck="false" value="400,000"></label>
+            <label class="text-field"><span class="field-label">주최 측 안전 중단 환불액(별도 사고 손실, 원)</span><input id="lc-incident" type="text" inputmode="numeric" maxlength="22" autocomplete="off" spellcheck="false" value="0"></label>
+          </div>
+          <div class="field">
+            <span class="field-label" id="lc-stage-label">판정 시점</span>
+            <div class="seg seg-3" role="radiogroup" aria-labelledby="lc-stage-label" data-name="plStage">
+              <button type="button" role="radio" data-value="pre_event">진행 전</button>
+              <button type="button" role="radio" data-value="in_progress">진행 중</button>
+              <button type="button" role="radio" data-value="post_event">종료 후</button>
+            </div>
+          </div>
+          <p class="help">주최 측 안전 중단 환불액은 순매출 분모에서 빼지 않고 별도 사고 손실로 분리 기록합니다.</p>
+          <p class="result" id="lc-result" role="status"></p>
+        </div>
+
+        <div class="pl-sec" aria-labelledby="h-pre-4">
+          <h2 class="sec-title" id="h-pre-4">4. 개인정보 0건 1회용 유료 티켓 · 재방문 대조</h2>
+          <div class="op-auth">
+            <label class="text-field"><span class="field-label">운영자 인증 키</span><input id="op-token" type="password" autocomplete="off" spellcheck="false" autocapitalize="off" maxlength="256" aria-describedby="op-token-help op-state"></label>
+            <p class="op-state" id="op-state" role="status"></p>
+            <p class="help" id="op-token-help">발급 · 체크인 · 환불 · 집계는 운영자만 씁니다. 서버를 켤 때 콘솔에 나온 운영자 키를 넣거나 운영자 접속 주소로 여세요. 키는 이 창의 메모리에만 두고 저장하지 않습니다.</p>
+          </div>
+          <form class="form" id="ticket-form" novalidate>
+            <div class="field two">
+              <label class="text-field"><span class="field-label">행사 ID</span><input id="tk-event" type="text" maxlength="32" autocomplete="off" spellcheck="false" autocapitalize="off" value="orbit04-d1" aria-describedby="tk-event-help"><span class="help" id="tk-event-help">영문 소문자 또는 숫자로 시작해 영문 소문자·숫자·-·_ 2~32자로 입력하세요. (예: orbit04-d1)</span></label>
+              <label class="text-field"><span class="field-label">결제 금액(원)</span><input id="tk-paid" type="text" inputmode="numeric" maxlength="13" autocomplete="off" spellcheck="false" value="70,000"></label>
+            </div>
+            <div class="field">
+              <span class="field-label" id="tk-team-label">팀 인원</span>
+              <div class="seg seg-3" role="radiogroup" aria-labelledby="tk-team-label" data-name="plTeam">
+                <button type="button" role="radio" data-value="2">2명</button>
+                <button type="button" role="radio" data-value="3">3명</button>
+                <button type="button" role="radio" data-value="4">4명</button>
+              </div>
+            </div>
+            <div class="field">
+              <span class="field-label" id="tk-revisit-label">재방문 대조 방식</span>
+              <div class="seg seg-4" role="radiogroup" aria-labelledby="tk-revisit-label" data-name="plRevisit">
+                <button type="button" role="radio" data-value="first_event">1차 행사 첫 발급</button>
+                <button type="button" role="radio" data-value="present_prior_code">이전 행사 코드 제시</button>
+                <button type="button" role="radio" data-value="no_prior_visit">이전 방문 없음 확인</button>
+                <button type="button" role="radio" data-value="unknown_unpresented">코드 미제시(확인 불가)</button>
+              </div>
+            </div>
+            <label class="text-field"><span class="field-label">이전 행사 1회용 코드</span><input id="tk-prior" type="text" maxlength="64" autocomplete="off" spellcheck="false" autocapitalize="characters" placeholder="ORB4-XXXXXXXX-XXXX" disabled></label>
+            <div class="row-actions">
+              <button type="submit" class="primary" id="tk-issue">1회용 코드 발급</button>
+              <span class="form-msg" id="tk-issue-msg" role="status"></span>
+            </div>
+          </form>
+
+          <div class="token-box" id="tk-code-box" hidden>
+            <p class="field-label">발급된 1회용 유료 티켓 코드 (지금 한 번만 표시됩니다)</p>
+            <div class="token-row"><code id="tk-code"></code><button type="button" class="ghost" id="tk-code-copy">복사</button></div>
+          </div>
+
+          <form class="form withdraw" id="ticket-use-form" novalidate>
+            <label class="text-field"><span class="field-label">현장에서 대조할 1회용 코드</span><input id="tk-code-input" type="text" maxlength="64" autocomplete="off" spellcheck="false" autocapitalize="characters" placeholder="ORB4-XXXXXXXX-XXXX"></label>
+            <label class="check pl-check"><input type="checkbox" id="tk-incident"><span>입장한 팀의 주최 측 안전 중단 환불(입장 뒤 환불할 때만)</span></label>
+            <div class="row-actions">
+              <button type="button" class="primary" id="tk-checkin">현장 체크인</button>
+              <button type="button" class="ghost-dark" id="tk-refund">환불 처리</button>
+              <span class="form-msg" id="tk-use-msg" role="status"></span>
+            </div>
+          </form>
+        </div>
+      </section>
     </main>
 
     <aside class="summary" id="summary" aria-label="실시간 요약">
@@ -244,6 +366,22 @@
           <button type="button" class="primary" id="kit-print">이 인쇄물 인쇄 <kbd>P</kbd></button>
           <a class="ghost-dark" id="kit-open" href="/kit/proposal" target="_blank" rel="noopener">새 창에서 열기</a>
         </div>
+      </div>
+
+      <div class="sum-view" data-for="prelaunch" hidden>
+        <p class="sum-label">환불 · 40% 중단 상한 실시간 판정</p>
+        <p class="sum-total" id="p-refund">-</p>
+        <p class="sum-sub" id="p-refund-sub"></p>
+        <dl class="receipt" id="p-receipt"></dl>
+        <p class="sum-label sum-gap">행사별 재방문 3분류 집계</p>
+        <p class="sum-sub" id="p-event-sub"></p>
+        <dl class="receipt" id="p-revisit"></dl>
+        <p class="sum-label sum-gap">현장 앱 빠른 이동</p>
+        <ul class="quick" id="quick-links">
+          <li><a data-local-port="4173" data-local-path="/" href="/" target="_blank" rel="noopener">기업 반나절 체험 (:4173)</a></li>
+          <li><a data-local-port="4174" data-local-path="/" href="/" target="_blank" rel="noopener">궤도 04 체험 (:4174)</a></li>
+          <li><a data-local-port="4176" data-local-path="/orbit04-teaser-20s.mp4" href="/" target="_blank" rel="noopener">궤도 04 20초 티저 (:4176)</a></li>
+        </ul>
       </div>
     </aside>
   </div>

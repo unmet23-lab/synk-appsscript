@@ -5,8 +5,24 @@
 import {
   calculateTeamTalkQuote, calculateOrbitPopupQuote, buildInquiryDraft, TEAM_TALK_LIMITS, ORBIT_CAPACITY, WAITLIST_MESSAGES,
 } from '/src/quote-engine.mjs';
+import { calculateRefund, evaluateLaborCap, REFUND_PRODUCTS, REFUND_REASONS, LABOR_STAGES } from '/src/prelaunch-calc.mjs';
 
 const $ = (id) => document.getElementById(id);
+
+// ── 운영자 인증 키(티켓 발급 · 체크인 · 환불 · 집계 전용) ──
+// 운영자 접속 주소(#op=<키>)로 열면 바로 메모리로 읽고 주소창에서 지운다. localStorage · sessionStorage에는 저장하지 않는다.
+let operatorToken = '';
+let operatorTokenFromLink = false;
+let operatorAuthState = 'none'; // none(키 없음) · set(키 있음) · ok(서버가 받음) · bad(서버가 거부)
+{
+  const m = /^#op=([^&]*)/.exec(location.hash);
+  if (m) {
+    try { operatorToken = decodeURIComponent(m[1]).trim(); } catch { operatorToken = ''; }
+    operatorTokenFromLink = operatorToken !== '';
+    operatorAuthState = operatorTokenFromLink ? 'set' : 'none';
+    window.history.replaceState(null, '', location.pathname + location.search);
+  }
+}
 const won = (v) => `${Math.round(v).toLocaleString('ko-KR')}원`;
 const signed = (v) => `${v > 0 ? '+' : v < 0 ? '−' : ''}${Math.abs(Math.round(v)).toLocaleString('ko-KR')}원`;
 
@@ -15,6 +31,7 @@ const VIEWS = {
   waitlist: '궤도 04 팝업 사전 알림',
   orbit: '팝업 손익 시뮬레이터(운영자)',
   kit: '소개서 · 현장 인쇄 키트',
+  prelaunch: '선행 관문 · 티켓 · 환불(운영자)',
 };
 const VIEW_ORDER = Object.keys(VIEWS);
 const KIT_URLS = { proposal: '/kit/proposal', 'print-pack': '/kit/print-pack' };
@@ -27,19 +44,24 @@ const DEFAULT_STATE = {
   headcount: 14, venue: 'onsite', region: 'metro', pricingBasis: 'conservative',
   orbitVenue: 'gongchae', orbitRental: 'actual', orbitTicket: '35000', expectedGuests: 96,
   teamSize: '', kit: 'proposal',
+  plProduct: 'team_talk', plReason: 'customer_cancel', plStage: 'pre_event', plTeam: '2', plRevisit: 'first_event',
 };
+const REVISIT_CHOICES = ['first_event', 'present_prior_code', 'no_prior_visit', 'unknown_unpresented'];
 
 function loadState() {
   try {
     const saved = JSON.parse(localStorage.getItem(STORE_KEY) ?? '{}');
     const merged = { ...DEFAULT_STATE };
     // 이메일 같은 개인 입력은 저장하지 않는다. 계산 조건과 보던 화면만 이어 간다.
-    for (const key of ['view', 'headcount', 'venue', 'region', 'pricingBasis', 'orbitVenue', 'orbitRental', 'orbitTicket', 'expectedGuests', 'kit']) {
+    for (const key of ['view', 'headcount', 'venue', 'region', 'pricingBasis', 'orbitVenue', 'orbitRental', 'orbitTicket', 'expectedGuests', 'kit',
+      'plProduct', 'plReason', 'plStage', 'plTeam', 'plRevisit']) {
       if (key in saved) merged[key] = saved[key];
     }
     calculateTeamTalkQuote(teamInput(merged));
     calculateOrbitPopupQuote(orbitInput(merged));
     if (!VIEWS[merged.view] || !KIT_URLS[merged.kit]) throw new Error('bad view');
+    if (!REFUND_PRODUCTS.includes(merged.plProduct) || !REFUND_REASONS.includes(merged.plReason) || !LABOR_STAGES.includes(merged.plStage)
+      || !['2', '3', '4'].includes(merged.plTeam) || !REVISIT_CHOICES.includes(merged.plRevisit)) throw new Error('bad prelaunch');
     return merged;
   } catch {
     return { ...DEFAULT_STATE };
@@ -47,7 +69,7 @@ function loadState() {
 }
 
 let state = loadState();
-const history = [];
+const undoHistory = [];
 
 function persist() {
   const { teamSize, ...rest } = state;
@@ -64,6 +86,11 @@ const VALUE_NAMES = {
   pricingBasis: { actual: '포인트렌탈 실측 원가', conservative: '보수 상한 원가' },
   orbitVenue: { gongchae: '공채 27평 대관', yourspace: '유어스페이스성수 대관', conservative: '보수 가정치 대관' },
   orbitRental: { actual: '포인트렌탈 헤드셋', actual_discount: '포인트렌탈 20% 할인 헤드셋', conservative: '보수 가정치 헤드셋' },
+  plProduct: { team_talk: '기업 반나절 워크숍', orbit04: '궤도 04 팝업' },
+  plReason: { customer_cancel: '고객 취소', host_safety_stop: '주최 측 안전 중단', host_equipment_fault: '장비·서버 장애', host_min_unmet: '최소 인원 미달', host_venue_cancel: '대관 취소' },
+  plStage: { pre_event: '진행 전', in_progress: '진행 중', post_event: '종료 후' },
+  plTeam: { 2: '팀 인원 2명', 3: '팀 인원 3명', 4: '팀 인원 4명' },
+  plRevisit: { first_event: '1차 행사 첫 발급', present_prior_code: '이전 행사 코드 제시', no_prior_visit: '이전 방문 없음 확인', unknown_unpresented: '코드 미제시(확인 불가)' },
 };
 const LABELS = {
   headcount: (v) => `인원 ${v}명`,
@@ -99,8 +126,8 @@ function update(patch, { undoable = true, label } = {}) {
     if (state[key] !== value) { before[key] = state[key]; changed = true; }
   }
   if (!changed) return;
-  if (undoable) history.push(before);
-  if (history.length > 50) history.shift();
+  if (undoable) undoHistory.push(before);
+  if (undoHistory.length > 50) undoHistory.shift();
   state = { ...state, ...patch };
   persist();
   render();
@@ -111,7 +138,7 @@ function update(patch, { undoable = true, label } = {}) {
 }
 
 function undo() {
-  const before = history.pop();
+  const before = undoHistory.pop();
   if (!before) { toast('되돌릴 변경이 없습니다'); return; }
   state = { ...state, ...before };
   persist();
@@ -245,6 +272,159 @@ function renderWaitSummary() {
   ]);
 }
 
+// ── 5. 선행 관문 · 티켓 · 환불 ──
+let refundResult = null;
+let laborResult = null;
+let ticketSummary = null;
+
+/** 「1,120,000원」처럼 쉼표 · 공백 · 원을 붙여 써도 정수로 읽는다. 숫자가 아니면 NaN(계산 모듈이 거부한다). */
+function readInt(id) {
+  const text = $(id).value.replace(/[,\s원]/g, '');
+  return /^\d{1,16}$/.test(text) ? Number(text) : Number.NaN;
+}
+function readHours() {
+  const text = $('rf-hours').value.replace(/[\s시간]/g, '');
+  return /^\d+(?:\.\d+)?$/.test(text) ? Number(text) : Number.NaN;
+}
+
+// 계산 모듈의 영문 항목명 오류를 화면 입력 이름으로 바꿔 알린다.
+const CALC_ERRORS = {
+  invalid_paidAmount: '결제 금액(원)은 1원 이상 100,000,000원 이하의 정수로 입력해 주세요.',
+  invalid_hoursBeforeStart: '시작까지 남은 시간은 0 이상의 숫자로 입력해 주세요.',
+  invalid_confirmedNetRevenue: '부가세 제외 확정 순매출(원)은 1원 이상의 정수로 입력해 주세요.',
+  invalid_laborCost: '준비·수습 인건비(원)는 0원 이상의 정수로 입력해 주세요.',
+  invalid_incidentRefundAmount: '주최 측 안전 중단 환불액은 0원 이상의 정수로 입력해 주세요.',
+};
+const calcError = (error) => CALC_ERRORS[error?.code] ?? error?.message ?? '계산하지 못했습니다.';
+
+const LABOR_ACTIONS = { proceed: '진행', stop_immediately: '즉시 중단', block_next_run: '다음 진행 막음' };
+const REVISIT_VERDICTS = {
+  no_checkins: '체크인 전',
+  confirmed_revisit: '유료 재방문 확인',
+  unverifiable: '확인 불가(재방문 0건으로 단정하지 않음)',
+  confirmed_zero: '재방문 확인된 0건',
+};
+const REVISIT_STATUS_NAMES = {
+  first_event: '1차 행사 첫 발급', confirmed_revisit: '확인된 유료 재방문', confirmed_none: '이전 방문 없음 확인', unknown_unpresented: '확인 불가(미제시)',
+};
+const PAYMENT_MODE_NAMES = { prelaunch_stub: '사전 검증(결제 미연동)' };
+const GATE_STATUS = {
+  pending: ['미완료', 'stop'], locked: ['잠금', 'stop'], verified: ['검증 완료', ''], tool_ready: ['도구 준비 · 실기 대기', 'wait'],
+};
+
+// 40.0001%처럼 반올림하면 40%로 보이지만 넘은 경우는 「초과」를 붙여 판정과 숫자가 어긋나 보이지 않게 한다.
+const laborPct = (l) => `${l.laborRatioPct}%${l.exceeded && l.laborRatioPct <= l.capPct ? ' 초과' : ''}`;
+
+function refundInput() {
+  return { product: state.plProduct, paidAmount: readInt('rf-paid'), hoursBeforeStart: readHours(), reason: state.plReason };
+}
+function laborInput() {
+  return { confirmedNetRevenue: readInt('lc-net'), laborCost: readInt('lc-labor'), incidentRefundAmount: readInt('lc-incident'), stage: state.plStage };
+}
+
+function renderPrelaunch() {
+  setSeg('plProduct', state.plProduct);
+  setSeg('plReason', state.plReason);
+  setSeg('plStage', state.plStage);
+  setSeg('plTeam', state.plTeam);
+  setSeg('plRevisit', state.plRevisit);
+  const needPrior = state.plRevisit === 'present_prior_code';
+  $('tk-prior').disabled = !needPrior;
+  if (!needPrior) $('tk-prior').value = '';
+
+  const rfOut = $('rf-result');
+  try {
+    refundResult = calculateRefund(refundInput());
+    const r = refundResult;
+    rfOut.textContent = `환불 ${r.refundRate}% · ${won(r.refundAmount)} (남는 금액 ${won(r.retainedAmount)}). ${r.ruleSummary}`;
+    rfOut.dataset.tone = '';
+  } catch (error) {
+    refundResult = null;
+    rfOut.textContent = calcError(error);
+    rfOut.dataset.tone = 'error';
+  }
+
+  const lcOut = $('lc-result');
+  try {
+    laborResult = evaluateLaborCap(laborInput());
+    lcOut.textContent = `인건비 비율 ${laborPct(laborResult)} (상한 ${laborResult.capPct}%) · ${LABOR_ACTIONS[laborResult.action]}. ${laborResult.note}`;
+    lcOut.dataset.tone = laborResult.exceeded ? 'stop' : '';
+  } catch (error) {
+    laborResult = null;
+    lcOut.textContent = calcError(error);
+    lcOut.dataset.tone = 'error';
+  }
+
+  const r = refundResult;
+  const l = laborResult;
+  $('p-refund').textContent = r ? won(r.refundAmount) : '-';
+  $('p-refund-sub').textContent = r
+    ? `${VALUE_NAMES.plProduct[r.product]} · ${VALUE_NAMES.plReason[r.reason]} · 환불 ${r.refundRate}%`
+    : '환불 조건을 확인해 주세요.';
+  receipt($('p-receipt'), [
+    ['결제 금액', r ? won(r.paidAmount) : '-'],
+    ['환불률', r ? `${r.refundRate}%` : '-'],
+    ['환불액', r ? won(r.refundAmount) : '-', 'strong'],
+    ['환불 후 남는 금액', r ? won(r.retainedAmount) : '-'],
+    ['인건비 비율 (상한 40%)', l ? laborPct(l) : '-', l ? (l.exceeded ? 'bad' : 'ok') : ''],
+    ['중단 상한 판정', l ? `${VALUE_NAMES.plStage[l.stage]} · ${LABOR_ACTIONS[l.action]}` : '-', l ? (l.exceeded ? 'strong bad' : 'strong') : 'strong'],
+    ['별도 사고 손실', l ? won(l.incidentLoss) : '-'],
+  ]);
+  renderTicketSummary();
+}
+
+let ticketSummaryNote = '';
+function renderTicketSummary() {
+  const t = ticketSummary;
+  $('p-event-sub').textContent = t
+    ? `${t.eventId} · 발급 ${t.issuedCount} · 체크인 ${t.checkedInCount} · 환불 ${t.refundedCount} · 체크인한 유료 티켓만 셉니다`
+    : ticketSummaryNote || '행사 ID를 넣으면 체크인한 유료 티켓만 셉니다.';
+  const rows = [
+    ['확인된 유료 재방문', t ? `${t.confirmedRevisitCount}팀` : '-'],
+    ['확인 불가(미제시)', t ? `${t.unknownUnpresentedCount}팀` : '-'],
+    ['이전 방문 없음 확인', t ? `${t.confirmedNoneCount}팀` : '-'],
+  ];
+  // 1차 행사 첫 발급은 「이전 방문 없음 확인」과 섞지 않고 따로 적는다(항목 합계 = 체크인 합계).
+  rows.push(['1차 행사 첫 발급', t ? `${t.firstEventCount}팀` : '-']);
+  rows.push(['최종 판정', t ? REVISIT_VERDICTS[t.revisitVerdict] ?? t.revisitVerdict : '-', 'strong']);
+  receipt($('p-revisit'), rows);
+}
+
+function renderGates(status) {
+  const list = $('gates');
+  list.replaceChildren();
+  if (!status) {
+    const li = document.createElement('li');
+    li.className = 'gate-empty';
+    li.textContent = '로컬 서버에 연결하지 못해 상태를 불러오지 못했습니다.';
+    list.append(li);
+    $('gate-mode').textContent = '';
+    return;
+  }
+  for (const gate of status.gates) {
+    const li = document.createElement('li');
+    const label = document.createElement('b');
+    label.textContent = gate.label;
+    const st = document.createElement('span');
+    const [text, tone] = GATE_STATUS[gate.status] ?? [gate.status, ''];
+    st.className = 'st';
+    st.textContent = text;
+    st.dataset.tone = tone;
+    const detail = document.createElement('span');
+    detail.className = 'detail';
+    detail.textContent = gate.detail;
+    li.append(label, st, detail);
+    list.append(li);
+  }
+  $('gate-mode').textContent = `결제 방식 ${PAYMENT_MODE_NAMES[status.paymentMode] ?? status.paymentMode} · 판매 ${status.salesOpen ? '열림' : '닫힘'}. ${status.note}`;
+}
+
+// 현장 앱 주소는 이 앱과 다른 로컬 포트라 화면을 연 기기 기준 127.0.0.1로 만든다(새 탭 일반 링크라 connect-src와 무관).
+const LOCAL_ORIGIN = ['http:', '', '127.0.0.1'].join('/');
+for (const link of document.querySelectorAll('#quick-links a[data-local-port]')) {
+  link.href = `${LOCAL_ORIGIN}:${link.dataset.localPort}${link.dataset.localPath}`;
+}
+
 function renderKit() {
   for (const item of document.querySelectorAll('.kit-item')) {
     item.setAttribute('aria-selected', String(item.dataset.kit === state.kit));
@@ -265,6 +445,7 @@ function renderChrome() {
     btn.tabIndex = on ? 0 : -1;
   }
   for (const view of document.querySelectorAll('.view')) view.hidden = view.dataset.view !== state.view;
+  if (state.view !== 'prelaunch') hideIssuedCode(); // 다른 탭으로 가면 발급 코드를 바로 닫는다(한 번만 노출)
   for (const sum of document.querySelectorAll('.sum-view')) sum.hidden = sum.dataset.for !== state.view;
   $('crumb').textContent = VIEWS[state.view];
   document.title = `${VIEWS[state.view]} · SYNK EXPERIENCE`;
@@ -276,6 +457,7 @@ function renderChrome() {
     waitlist: waitSummary ? `사전 알림 ${waitSummary.totalCount}팀` : '사전 알림 집계 확인 중',
     orbit: `팝업 ${state.expectedGuests}명 · ${signed(orbitQuote.profit)} · 손익분기 ${orbitQuote.breakEvenGuests}명`,
     kit: state.kit === 'proposal' ? '소개서 A4 1쪽' : '현장 인쇄 키트 A4 4쪽',
+    prelaunch: `환불 ${refundResult ? won(refundResult.refundAmount) : '-'} · 인건비 ${laborResult ? `${laborPct(laborResult)} ${LABOR_ACTIONS[laborResult.action]}` : '-'}`,
   };
   $('status-quote').textContent = state.view === 'team' ? teamLine : `${lines[state.view]} · ${teamLine}`;
 
@@ -310,6 +492,7 @@ function render() {
   renderOrbit();
   renderWaitSummary();
   renderKit();
+  renderPrelaunch();
   renderChrome();
   scheduleServerCheck();
 }
@@ -321,10 +504,11 @@ function setConn(stateName, text) {
   $('conn-text').textContent = text;
 }
 
-async function api(method, url, body) {
+async function api(method, url, body, extraHeaders = null) {
+  const headers = { ...(body ? { 'Content-Type': 'application/json' } : {}), ...(extraHeaders ?? {}) };
   const res = await fetch(url, {
     method,
-    headers: body ? { 'Content-Type': 'application/json' } : undefined,
+    headers: Object.keys(headers).length ? headers : undefined,
     body: body ? JSON.stringify(body) : undefined,
     cache: 'no-store',
     credentials: 'same-origin',
@@ -334,24 +518,65 @@ async function api(method, url, body) {
   return { status: res.status, json };
 }
 
+// 운영자 전용 티켓 API는 언제나 X-Operator-Token을 붙인다. 키가 없으면 서버에 보내지 않고 안내한다.
+const OPERATOR_KEY_MISSING = '운영자 인증 키를 먼저 넣어 주세요. 서버를 켤 때 콘솔에 나온 운영자 키를 넣거나 운영자 접속 주소로 열면 됩니다.';
+async function operatorApi(method, url, body) {
+  if (!operatorToken) {
+    return { status: 401, local: true, json: { ok: false, error: 'operator_auth_required', message: OPERATOR_KEY_MISSING } };
+  }
+  const result = await api(method, url, body, { 'X-Operator-Token': operatorToken });
+  if (result.status === 401) operatorAuthState = 'bad';
+  else if (result.json?.ok) operatorAuthState = 'ok';
+  renderOperatorAuth();
+  return result;
+}
+const operatorErrorText = (res, fallback) => (res.status === 401 && !res.local
+  ? '운영자 인증 키가 맞지 않습니다. 서버 콘솔에 나온 운영자 키를 다시 확인해 주세요.'
+  : res.json?.message ?? fallback);
+
 let checkTimer = 0;
+// 서버 대조 요청의 세대 번호. 입력이 바뀌거나 새 대조가 시작되면 올라가고, 늦게 온 옛 응답은 버린다.
+let serverCheckSeq = 0;
 function scheduleServerCheck() {
+  serverCheckSeq += 1;
   clearTimeout(checkTimer);
   checkTimer = setTimeout(serverCheck, 250);
 }
 
 async function serverCheck() {
+  serverCheckSeq += 1;
+  const seq = serverCheckSeq;
+  // 요청을 보낸 시점의 화면 계산을 붙잡아 두고, 응답은 그 스냅샷과만 비교한다.
+  const teamSnap = teamQuote;
+  const orbitSnap = orbitQuote;
+  const onPrelaunch = state.view === 'prelaunch';
+  const refundSnap = refundResult;
+  const laborSnap = laborResult;
+  const refundIn = refundSnap ? refundInput() : null;
+  const laborIn = laborSnap ? laborInput() : null;
   try {
     const [team, orbit] = await Promise.all([
       api('POST', '/api/quote/team-talk', teamInput(state)),
       api('POST', '/api/quote/orbit04', orbitInput(state)),
     ]);
-    const same = team.json?.ok && orbit.json?.ok
-      && team.json.pricing.programSupply === teamQuote.pricing.programSupply
-      && team.json.internalEconomics.profit === teamQuote.internalEconomics.profit
-      && orbit.json.profit === orbitQuote.profit;
+    if (seq !== serverCheckSeq) return; // 그사이 입력이 바뀌었다: 이 응답은 버리고 최신 대조에 맡긴다
+    let same = team.json?.ok && orbit.json?.ok
+      && team.json.pricing.programSupply === teamSnap.pricing.programSupply
+      && team.json.internalEconomics.profit === teamSnap.internalEconomics.profit
+      && orbit.json.profit === orbitSnap.profit;
+    // 선행 관문 화면에서는 환불 · 40% 상한도 서버 계산과 맞는지 함께 본다(입력이 올바를 때만).
+    if (same && onPrelaunch) {
+      const [refund, labor] = await Promise.all([
+        refundIn ? api('POST', '/api/prelaunch/refund', refundIn) : null,
+        laborIn ? api('POST', '/api/prelaunch/labor-cap', laborIn) : null,
+      ]);
+      if (seq !== serverCheckSeq) return;
+      if (refund && !(refund.json?.ok && refund.json.refundAmount === refundSnap.refundAmount)) same = false;
+      if (labor && !(labor.json?.ok && labor.json.exceeded === laborSnap.exceeded && labor.json.action === laborSnap.action)) same = false;
+    }
     setConn(same ? 'open' : 'error', same ? '로컬 서버 연결 · 서버 계산 일치' : '로컬 서버 계산이 화면과 다릅니다');
   } catch {
+    if (seq !== serverCheckSeq) return;
     setConn('error', '로컬 서버 연결 끊김 · 화면 계산만 표시');
   }
 }
@@ -432,6 +657,215 @@ $('withdraw-form').addEventListener('submit', async (event) => {
 
 $('token-copy').addEventListener('click', () => copyText($('token-value').textContent, '철회 번호를 복사했습니다'));
 
+// ───────────── 선행 관문 · 티켓 ─────────────
+
+async function refreshGates() {
+  try {
+    const { json } = await api('GET', '/api/prelaunch/status');
+    renderGates(json?.ok ? json : null);
+  } catch {
+    renderGates(null);
+  }
+}
+
+const EVENT_ID_RE = /^[a-z0-9][a-z0-9_-]{1,31}$/;
+const EVENT_ID_RULE = '영문 소문자 또는 숫자로 시작해 영문 소문자·숫자·-·_ 2~32자로 입력하세요.';
+const eventId = () => $('tk-event').value.trim();
+
+function renderOperatorAuth() {
+  const el = $('op-state');
+  const [text, tone] = {
+    none: ['키 없음 · 티켓 기능을 쓰려면 운영자 키를 넣어 주세요', 'wait'],
+    set: [operatorTokenFromLink ? '인증됨 · 운영자 접속 주소로 받은 키(이 창 메모리에만 보관)' : '키 입력됨 · 첫 요청 때 서버가 확인합니다', ''],
+    ok: ['인증됨 · 서버가 운영자 키를 확인했습니다', ''],
+    bad: ['인증 실패 · 운영자 키가 맞지 않습니다', 'error'],
+  }[operatorAuthState];
+  el.textContent = text;
+  el.dataset.tone = tone;
+}
+
+/** 발급 코드는 한 번만 보여 준다: 다음 발급 시도 · 코드 소진 · 탭 이동 때 즉시 닫고 비운다. */
+function hideIssuedCode() {
+  $('tk-code-box').hidden = true;
+  $('tk-code').textContent = '';
+}
+
+async function refreshTicketSummary() {
+  const id = eventId();
+  const fail = (note) => { ticketSummary = null; ticketSummaryNote = note; renderTicketSummary(); };
+  if (!EVENT_ID_RE.test(id)) { fail(''); return; }
+  try {
+    const res = await operatorApi('GET', `/api/tickets/summary?eventId=${encodeURIComponent(id)}`);
+    if (id !== eventId()) return; // 기다리는 동안 행사 ID가 바뀌었으면 버린다
+    if (res.json?.ok) {
+      ticketSummary = res.json.summary;
+      ticketSummaryNote = '';
+      renderTicketSummary();
+    } else {
+      // 인증 실패 · 서버 거부 때 옛 행사 숫자가 새 행사 이름으로 남지 않게 비운다.
+      fail(res.status === 401 ? '운영자 인증 키를 넣으면 이 행사의 집계를 불러옵니다.' : operatorErrorText(res, '집계를 불러오지 못했습니다.'));
+    }
+  } catch {
+    if (id !== eventId()) return;
+    fail('로컬 서버에 연결하지 못해 집계를 불러오지 못했습니다.');
+    setConn('error', '로컬 서버 연결 끊김 · 티켓 집계를 불러오지 못했습니다');
+  }
+}
+
+async function tryPaymentSwitch() {
+  formMsg('pay-msg', '서버에 전환을 요청하는 중');
+  try {
+    const { status, json } = await api('POST', '/api/prelaunch/payment-switch', {});
+    if (status === 403 && json?.error === 't2_locked') {
+      formMsg('pay-msg', `차단 확인 · 403 · ${json?.message ?? '서버가 실결제 전환을 막았습니다.'}`);
+      toast('실결제 전환이 403으로 차단되는 것을 확인했습니다');
+    } else if (status === 403 || status === 404 || status >= 500) {
+      // 차단 응답(t2_locked)이 아닌 403 · 404 · 500 등은 「차단 확인」으로 보지 않는다.
+      formMsg('pay-msg', `오류: 차단 여부를 확인하지 못했습니다(응답 ${status}${json?.error ? ` · ${json.error}` : ''}). 서버 상태를 확인하고 판매를 열지 마세요.`, 'error');
+    } else {
+      formMsg('pay-msg', `경고: 서버가 실결제 전환을 막지 않았습니다(응답 ${status}). 판매를 열지 마세요.`, 'error');
+    }
+  } catch {
+    formMsg('pay-msg', '로컬 서버에 연결하지 못했습니다.', 'error');
+  }
+}
+
+function eventIdOrWarn(msgId) {
+  const id = eventId();
+  if (EVENT_ID_RE.test(id)) return id;
+  formMsg(msgId, EVENT_ID_RULE, 'error');
+  $('tk-event').focus();
+  return null;
+}
+
+$('ticket-form').addEventListener('submit', async (event) => {
+  event.preventDefault();
+  hideIssuedCode(); // 두 번째 발급을 시도하는 순간(검증 실패 · 서버 오류 포함) 앞 코드를 닫는다
+  const id = eventIdOrWarn('tk-issue-msg');
+  if (!id) return;
+  const paidAmount = readInt('tk-paid');
+  if (!Number.isSafeInteger(paidAmount) || paidAmount < 1 || paidAmount > 100_000_000) {
+    formMsg('tk-issue-msg', '결제 금액(원)은 1원 이상 100,000,000원 이하의 정수로 입력해 주세요.', 'error');
+    $('tk-paid').focus();
+    return;
+  }
+  // 발급 클릭마다 새 멱등성 키를 만들어, 같은 요청이 네트워크 재전송돼도 서버가 두 장을 만들지 않게 한다.
+  const idempotencyKey = globalThis.crypto?.randomUUID?.() ?? `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 12)}`;
+  const payload = { eventId: id, teamSize: Number(state.plTeam), paidAmount, revisitChoice: state.plRevisit, idempotencyKey };
+  if (state.plRevisit === 'present_prior_code') {
+    const prior = $('tk-prior').value.trim();
+    if (!prior) { formMsg('tk-issue-msg', '이전 행사 1회용 코드를 입력해 주세요.', 'error'); $('tk-prior').focus(); return; }
+    payload.priorCode = prior;
+  }
+  $('tk-issue').disabled = true;
+  formMsg('tk-issue-msg', '발급하는 중');
+  try {
+    const res = await operatorApi('POST', '/api/tickets/issue', payload);
+    const { status, json } = res;
+    if (status === 200 && json?.ok && json.code) {
+      $('tk-code').textContent = json.code;
+      $('tk-code-box').hidden = false;
+      $('tk-code-input').value = json.code;
+      $('tk-prior').value = '';
+      formMsg('tk-issue-msg', `${json.codeRotated ? '새 코드로 바꿔 발급했습니다' : '발급했습니다'} · ${VALUE_NAMES.plRevisit[state.plRevisit]}. ${json.notice ?? ''}`.trim());
+      toast('1회용 코드를 발급했습니다. 지금 한 번만 표시됩니다');
+      refreshTicketSummary();
+    } else if (status === 200 && json?.ok) {
+      formMsg('tk-issue-msg', json.notice ?? '같은 요청이 이미 처리됐습니다.');
+      refreshTicketSummary();
+    } else {
+      formMsg('tk-issue-msg', operatorErrorText(res, '발급하지 못했습니다.'), 'error');
+      if (status === 401) $('op-token').focus();
+    }
+  } catch {
+    formMsg('tk-issue-msg', '로컬 서버에 연결하지 못했습니다.', 'error');
+  } finally {
+    $('tk-issue').disabled = false;
+  }
+});
+
+// 체크인 · 환불 중복 실행 가드: 진행 중에는 두 버튼을 모두 막고, Enter 연속 제출 · 동시 클릭은 무시한다.
+let ticketUseBusy = false;
+function setTicketUseBusy(busy) {
+  ticketUseBusy = busy;
+  $('tk-checkin').disabled = busy;
+  $('tk-refund').disabled = busy;
+}
+
+async function useTicket(kind) {
+  if (ticketUseBusy) return;
+  const id = eventIdOrWarn('tk-use-msg');
+  if (!id) return;
+  const code = $('tk-code-input').value.trim();
+  if (!code) { formMsg('tk-use-msg', '대조할 1회용 코드를 입력해 주세요.', 'error'); $('tk-code-input').focus(); return; }
+  const checkin = kind === 'checkin';
+  const body = checkin ? { code, eventId: id } : { code, eventId: id, forceIncident: $('tk-incident').checked };
+  setTicketUseBusy(true);
+  formMsg('tk-use-msg', checkin ? '체크인하는 중' : '환불 처리하는 중');
+  try {
+    const res = await operatorApi('POST', checkin ? '/api/tickets/checkin' : '/api/tickets/refund', body);
+    const { status, json } = res;
+    if (status === 200 && json?.ok) {
+      hideIssuedCode(); // 코드를 체크인 · 환불로 소진했으면 발급 코드 칸을 닫는다
+      const text = checkin
+        ? `체크인했습니다 · ${REVISIT_STATUS_NAMES[json.revisitStatus] ?? '재방문 분류 확인'}`
+        : `환불 처리했습니다${json.incident ? ' · 주최 측 안전 중단 환불' : ''}${json.revisitsDemotedToUnknown > 0 ? ` · 이 티켓을 근거로 한 재방문 ${json.revisitsDemotedToUnknown}건은 확인 불가로 바꿨습니다` : ''}`;
+      formMsg('tk-use-msg', text);
+      toast(checkin ? '현장 체크인을 마쳤습니다' : '환불 처리를 마쳤습니다');
+      $('tk-incident').checked = false;
+      refreshTicketSummary();
+    } else {
+      formMsg('tk-use-msg', operatorErrorText(res, checkin ? '체크인하지 못했습니다.' : '환불 처리하지 못했습니다.'), 'error');
+      if (status === 401) $('op-token').focus();
+    }
+  } catch {
+    formMsg('tk-use-msg', '로컬 서버에 연결하지 못했습니다.', 'error');
+  } finally {
+    setTicketUseBusy(false);
+  }
+}
+
+$('ticket-use-form').addEventListener('submit', (event) => { event.preventDefault(); useTicket('checkin'); });
+$('tk-checkin').addEventListener('click', () => useTicket('checkin'));
+$('tk-refund').addEventListener('click', () => useTicket('refund'));
+$('tk-code-copy').addEventListener('click', () => copyText($('tk-code').textContent, '1회용 코드를 복사했습니다'));
+$('pay-switch').addEventListener('click', tryPaymentSwitch);
+
+let ticketTimer = 0;
+$('tk-event').addEventListener('input', () => {
+  // 행사 ID가 바뀌면 옛 행사 집계를 바로 내린다(새 집계가 올 때까지 새 이름으로 옛 숫자를 보이지 않는다).
+  if (ticketSummary && ticketSummary.eventId !== eventId()) { ticketSummary = null; ticketSummaryNote = ''; renderTicketSummary(); }
+  clearTimeout(ticketTimer);
+  ticketTimer = setTimeout(refreshTicketSummary, 300);
+});
+
+$('op-token').addEventListener('input', () => {
+  operatorToken = $('op-token').value.trim();
+  operatorTokenFromLink = false;
+  operatorAuthState = operatorToken ? 'set' : 'none';
+  renderOperatorAuth();
+  clearTimeout(ticketTimer);
+  ticketTimer = setTimeout(refreshTicketSummary, 300);
+});
+renderOperatorAuth();
+
+// 금액 · 시간 입력은 치는 대로 판정을 다시 그리고, 칸을 벗어나면 금액에 쉼표를 붙인다.
+const redrawPrelaunch = () => { renderPrelaunch(); renderChrome(); scheduleServerCheck(); };
+for (const id of ['rf-paid', 'rf-hours', 'lc-net', 'lc-labor', 'lc-incident']) $(id).addEventListener('input', redrawPrelaunch);
+for (const id of ['rf-paid', 'lc-net', 'lc-labor', 'lc-incident', 'tk-paid']) {
+  $(id).addEventListener('blur', () => {
+    const n = readInt(id);
+    if (Number.isSafeInteger(n)) $(id).value = n.toLocaleString('ko-KR');
+  });
+}
+for (const btn of document.querySelectorAll('[data-hours]')) {
+  btn.addEventListener('click', () => {
+    $('rf-hours').value = btn.dataset.hours;
+    if (state.plReason !== 'customer_cancel') update({ plReason: 'customer_cancel' }, { label: `고객 취소, ${btn.dataset.hours}시간 전으로 바꿨습니다` });
+    redrawPrelaunch();
+  });
+}
+
 // ───────────── 행동 ─────────────
 
 async function copyText(text, done) {
@@ -484,6 +918,7 @@ function setView(view) {
   setSummary(false);
   update({ view }, { undoable: false });
   if (view === 'waitlist') refreshWaitSummary();
+  if (view === 'prelaunch') { refreshGates(); refreshTicketSummary(); }
 }
 
 const COMMANDS = [
@@ -491,6 +926,8 @@ const COMMANDS = [
   { id: 'view-waitlist', title: '궤도 04 팝업 사전 알림으로 가기', hint: '2', run: () => setView('waitlist') },
   { id: 'view-orbit', title: '팝업 손익 시뮬레이터 열기', hint: '3', run: () => setView('orbit') },
   { id: 'view-kit', title: '소개서 · 현장 인쇄 키트 보기', hint: '4', run: () => setView('kit') },
+  { id: 'view-prelaunch', title: '선행 관문 · 티켓 · 환불', hint: '5', run: () => setView('prelaunch') },
+  { id: 'payment-switch', title: '실결제 차단 확인', hint: '운영자', run: () => { setView('prelaunch'); tryPaymentSwitch(); } },
   { id: 'copy-draft', title: '문의 초안 복사', hint: 'C', run: copyDraft },
   { id: 'print', title: '인쇄 미리보기', hint: 'P', run: printNow },
   { id: 'toggle-basis', title: '원가 기준 보수 · 실측 전환', hint: '운영자', run: toggleBasis },
@@ -717,13 +1154,13 @@ document.addEventListener('keydown', (e) => {
   // Ctrl+P · Cmd+P도 가로챈다. 키트 화면에서 바깥 빈 페이지 대신 미리 보기 속 인쇄물을 인쇄한다.
   if (mod && (e.key === 'p' || e.key === 'P')) { e.preventDefault(); closeContext(); closePalette(); printNow(); return; }
   if (e.key === 'Escape') { closeContext(); closePalette(); setSummary(false); return; }
-  const typing = e.target.closest?.('input[type="text"], input[type="email"], input:not([type]), textarea, [contenteditable="true"]');
+  const typing = e.target.closest?.('input[type="text"], input[type="email"], input[type="password"], input:not([type]), textarea, [contenteditable="true"]');
   if (typing || !$('palette').hidden) return;
   if (mod && (e.key === 'z' || e.key === 'Z') && !e.shiftKey) { e.preventDefault(); undo(); return; }
   if (mod || e.altKey) return;
   if (e.key === 'c' || e.key === 'C') { e.preventDefault(); copyDraft(); }
   else if (e.key === 'p' || e.key === 'P') { e.preventDefault(); printNow(); }
-  else if (/^[1-4]$/.test(e.key)) { e.preventDefault(); setView(VIEW_ORDER[Number(e.key) - 1]); }
+  else if (/^[1-5]$/.test(e.key)) { e.preventDefault(); setView(VIEW_ORDER[Number(e.key) - 1]); }
   else if (state.view === 'team' && (e.key === '+' || e.key === '=')) { e.preventDefault(); if (state.headcount < TEAM_TALK_LIMITS.max) update({ headcount: state.headcount + 1 }); }
   else if (state.view === 'team' && (e.key === '-' || e.key === '_')) { e.preventDefault(); if (state.headcount > TEAM_TALK_LIMITS.min) update({ headcount: state.headcount - 1 }); }
 });
@@ -732,4 +1169,5 @@ document.addEventListener('keydown', (e) => {
 
 render();
 refreshWaitSummary();
+if (state.view === 'prelaunch') { refreshGates(); refreshTicketSummary(); }
 setInterval(serverCheck, 30_000);
