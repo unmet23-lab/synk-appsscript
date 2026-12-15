@@ -147,6 +147,34 @@ test('a diagnosed group can require every named case on the same failed run', ()
     assert.ok(result.problems.some(text => text.includes('local verification failed')));
   }
 });
+test('S410 이름이 달랐던 구간에서 그 번호만 빠진 옛 실패를 설명하고 실패 기록은 보존한다', () => {
+  const from = 'aeebd47cb759c7535ecee32b668bc596dd1256df';
+  const fixedBy = '8394a765e4f1983b9ff1057ef775508ddc60de26';
+  const old = '0c28a5fe0791fdf2446c69b0c2abd1fb8eb4653a';
+  const diagnosed = localStatus.readDiagnosed().filter(x => x.from === from);
+  const check = (description, target = old) => localStatus.judge(
+    [fixedBy, old, from, sha('f')].map(commit => ({
+      ...row('a', commit === target ? 'failure' : null, description), commit,
+      manifest: { count: commit === from ? 186 : 188, digest: 'x' },
+    })), { now: NOW, diagnosed, manifestCases });
+  for (const [message, commit] of [['FAIL 187/188: S410', old], ['FAIL 185/186: S410', from]]) {
+    const r = check(message, commit);
+    assert.deepEqual(r.explained.map(x => x.commit), [commit]);
+    assert.deepEqual(r.failed, [commit]);
+    assert.equal(r.passed, 0);
+    assert.equal(r.ok, true);
+  }
+  for (const [message, commit] of [
+    ['FAIL 187/188: S410', fixedBy], ['FAIL 187/188: S410', sha('f')],
+    ['FAIL 186/188: S390 S410', old], ['FAIL 186/188: S410 S451', old],
+    ['FAIL 187/188: S390', old], ['FAIL 186/188: S410', old],
+  ]) {
+    const r = check(message, commit);
+    assert.deepEqual(r.explained, []);
+    assert.ok(r.problems.some(x => x.includes('local verification failed')));
+  }
+});
+
 test('a range that is not on the master line turns red instead of hiding anything', () => {
   const result = localStatus.judge([row('a', 'success', 'x'), row('b', 'failure', 'FAIL 78/79: S070')], { now: NOW, diagnosed: [range], manifestCases });
   assert.match(result.problems.join('\n'), /diagnosed range c{40} to a{40} is not on the master line/);
