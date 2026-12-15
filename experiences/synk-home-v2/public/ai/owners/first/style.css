@@ -535,3 +535,107 @@ textarea[aria-invalid="true"] {
     padding-left: 36px;
   }
 }
+
+.trial-practice {
+  margin-top: 40px;
+  padding: 24px 0;
+  border-top: 1px solid #111111;
+  border-bottom: 1px solid #111111;
+}
+
+.trial-practice h2 {
+  margin: 0 0 12px;
+}
+
+.trial-practice ol {
+  list-style: none;
+  margin: 16px 0 0;
+  padding: 0;
+}
+
+.trial-practice li {
+  padding: 16px 0;
+  border-top: 1px solid #111111;
+}
+
+.trial-practice h3 {
+  margin: 0 0 8px;
+  font-size: 1.05rem;
+}
+
+.trial-practice details {
+  margin: 12px 0;
+  padding: 0 12px;
+  border: 1px solid #111111;
+}
+
+.trial-practice summary {
+  min-height: 44px;
+  padding: 10px 0;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.trial-practice details[open] summary {
+  border-bottom: 1px solid #111111;
+}
+
+.trial-practice label {
+  display: block;
+  margin: 16px 0 6px;
+  font-weight: 600;
+}
+
+.trial-practice textarea {
+  display: block;
+  width: 100%;
+  max-width: 100%;
+  min-height: 10em;
+  padding: 12px;
+  border: 1px solid #111111;
+  border-radius: 0;
+  background: #ffffff;
+  color: #111111;
+  font: inherit;
+  font-size: 16px;
+  line-height: 1.6;
+  resize: vertical;
+}
+
+.trial-practice pre {
+  margin: 12px 0;
+  padding: 12px;
+  border: 1px solid #111111;
+  font: inherit;
+  white-space: pre-wrap;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+  -webkit-user-select: text;
+  user-select: text;
+}
+
+.trial-practice summary:focus-visible,
+.trial-practice pre:focus-visible {
+  outline: 2px solid #111111;
+  outline-offset: 2px;
+}
+
+.trial-practice .trial-links a,
+.table-jump a {
+  display: inline-block;
+  margin: 0 16px 8px 0;
+  font-weight: 600;
+}
+
+.terms-block {
+  margin-top: 16px;
+  padding-top: 12px;
+  border-top: 1px solid #111111;
+}
+
+.delay-hint {
+  margin: 8px 0 0;
+  padding: 8px 12px;
+  border: 1px solid #111111;
+  font-size: 0.95rem;
+}

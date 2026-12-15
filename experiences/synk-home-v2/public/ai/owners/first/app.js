@@ -34,6 +34,7 @@
   var summaryBox = document.getElementById("course-summary");
   var labelPickInstructor = document.getElementById("label-pick-instructor");
   var o3AltOnly = document.getElementById("o3-alt-only");
+  var delayHint = document.getElementById("delay-hint");
 
   var radios = {
     owner3: document.getElementById("pick-owner3"),
@@ -248,6 +249,10 @@
     }
     restoreRadioNames();
     submitBtn.removeAttribute("aria-busy");
+    if (delayHint) {
+      delayHint.hidden = true;
+      delayHint.textContent = "";
+    }
     submitBtn.textContent = "사전 신청서 제출하기";
   }
 
@@ -655,16 +660,9 @@
       entryBody.value = "";
     }
     clearRestoredConsents();
-    if (radios.owner1) {
-      radios.owner1.checked = false;
-    }
-    if (radios.instructor) {
-      radios.instructor.checked = false;
-    }
-    if (radios.owner3) {
-      radios.owner3.checked = true;
-    }
-    currentCourse = "owner3";
+    var startCourse = getLinkedCourse() || "owner3";
+    setCourseChecked(startCourse);
+    currentCourse = startCourse;
     interacted = false;
     clearAllErrors();
     updateO3AltNotice();
@@ -694,7 +692,7 @@
   form.addEventListener("submit", function (e) {
     e.preventDefault();
     try {
-      if (submitting) {
+      if (submitting || form.hidden || applyWrap.hidden) {
         return;
       }
 
@@ -753,8 +751,13 @@
 
       fallbackTimer = setTimeout(function () {
         fallbackTimer = null;
-        formError.textContent = "구글 화면 이동이 지연되고 있습니다. 이미 접수되었을 수 있으니 중복 제출하지 마시고 메일(hello@synk.im)로 접수 여부를 확인해 주십시오.";
+        var lateMsg = "구글 화면 이동이 지연되고 있습니다. 이미 접수되었을 수 있으니 중복 제출하지 마시고 메일(hello@synk.im)로 접수 여부를 확인해 주십시오.";
+        formError.textContent = lateMsg;
         formError.hidden = false;
+        if (delayHint) {
+          delayHint.hidden = false;
+          delayHint.textContent = lateMsg;
+        }
       }, 9000);
 
       HTMLFormElement.prototype.submit.call(form);
@@ -766,10 +769,112 @@
     }
   });
 
+  function parseCourse(search) {
+    try {
+      var list = new URLSearchParams(search || "").getAll("course");
+      if (list.length === 1 && Object.prototype.hasOwnProperty.call(COURSE_SUMMARIES, list[0])) {
+        return list[0];
+      }
+    } catch (err) {}
+    return null;
+  }
+
+  function getLinkedCourse() {
+    return parseCourse(window.location.search);
+  }
+
+  function setCourseChecked(course) {
+    var keys = ["owner3", "owner1", "instructor"];
+    for (var i = 0; i < keys.length; i++) {
+      if (radios[keys[i]]) {
+        radios[keys[i]].checked = keys[i] === course;
+      }
+    }
+  }
+
+  var trialBox = document.querySelector(".trial-practice");
+  if (trialBox) {
+    trialBox.addEventListener("click", function (e) {
+      if (e.defaultPrevented || e.button !== 0 || e.ctrlKey || e.shiftKey || e.altKey || e.metaKey) {
+        return;
+      }
+      var link = e.target && e.target.closest ? e.target.closest("a[href]") : null;
+      if (!link || link.pathname !== window.location.pathname || applyWrap.hidden || submitting) {
+        return;
+      }
+      var picked = parseCourse(link.search);
+      if (!picked || !radios[picked]) {
+        return;
+      }
+      e.preventDefault();
+      if (getSelectedCourse() !== picked) {
+        setCourseChecked(picked);
+        radios[picked].dispatchEvent(new Event("change", { bubbles: true }));
+      }
+      updateO3AltNotice();
+      syncCourseUI();
+      try {
+        window.history.replaceState(null, "", link.search + "#apply-start");
+      } catch (err2) {}
+      var heading = document.getElementById("apply-heading");
+      if (heading) {
+        heading.setAttribute("tabindex", "-1");
+        heading.focus();
+      }
+    });
+  }
+
+  window.addEventListener("beforeunload", function (e) {
+    if (submitting) {
+      return;
+    }
+    var t1 = document.getElementById("trial-first");
+    var t2 = document.getElementById("trial-again");
+    if ((t1 && t1.value.trim()) || (t2 && t2.value.trim())) {
+      e.preventDefault();
+      e.returnValue = "";
+    }
+  });
+
+  var mailLinks = document.querySelectorAll("a[href^='mailto:']");
+  for (var ml = 0; ml < mailLinks.length; ml++) {
+    mailLinks[ml].target = "_blank";
+    mailLinks[ml].rel = "noopener noreferrer";
+  }
+
+  var boundaryTimer = null;
+  function armDeadlineTimer() {
+    if (boundaryTimer) {
+      clearTimeout(boundaryTimer);
+      boundaryTimer = null;
+    }
+    var now = Date.now();
+    var next = now < DEADLINE_INSTRUCTOR ? DEADLINE_INSTRUCTOR : (now < DEADLINE_OWNER ? DEADLINE_OWNER : 0);
+    if (!next) {
+      return;
+    }
+    boundaryTimer = setTimeout(function () {
+      boundaryTimer = null;
+      checkDeadlines(false);
+      armDeadlineTimer();
+    }, Math.min(next - now + 50, 2147483000));
+  }
+
+  document.addEventListener("visibilitychange", function () {
+    if (document.visibilityState === "visible") {
+      checkDeadlines(false);
+      armDeadlineTimer();
+    }
+  });
+  window.addEventListener("pageshow", armDeadlineTimer);
+
   if (isBackForwardNavigation(null)) {
     resetFormState();
   } else {
-    if (Date.now() >= DEADLINE_INSTRUCTOR && radios.instructor && radios.instructor.checked) {
+    var linkedCourse = getLinkedCourse();
+    if (linkedCourse && radios[linkedCourse]) {
+      setCourseChecked(linkedCourse);
+    } else if (Date.now() >= DEADLINE_INSTRUCTOR && radios.instructor && radios.instructor.checked) {
       radios.owner3.checked = true;
     } else if ((!radios.owner1 || !radios.owner1.checked) && (!radios.instructor || !radios.instructor.checked)) {
       radios.owner3.checked = true;
@@ -781,4 +886,5 @@
     updateO3AltNotice();
     syncCourseUI();
   }
+  armDeadlineTimer();
 })();

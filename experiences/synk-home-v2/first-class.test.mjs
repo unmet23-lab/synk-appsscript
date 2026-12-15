@@ -273,4 +273,57 @@ test('세 과정의 1기 사전 신청',async t=>{
     assert.equal(await p.evaluate(()=>window.testCount),1);
     assert.equal(posts.length,0);
   });
+  await t.test('세 직행 주소는 다른 과정의 응답이나 동의를 담지 않는다', async t=>{
+    const {p,posts}=await visit(t);
+    for (const [query,expected] of [['owner1','owner1'],['instructor','instructor'],['owner3','owner3'],['constructor','owner3'],['instructor&course=owner1','owner3']]){
+      await p.goto(entry+'?course='+query+'#apply-start');
+      assert.equal(await p.locator('input[name=ui_course]:checked').inputValue(),expected);
+      assert.equal(await p.isChecked('#consent'),false);
+      assert.equal(await p.inputValue('#email'),'');
+      assert.equal(await p.inputValue('#entry-body'),'');
+    }
+    assert.equal(posts.length,0);
+  });
+  await t.test('마감한 강사 직행 주소에서 사장님 신청서로 바꾸지 않는다',async t=>{
+    const {p}=await visit(t,close1+1000);
+    await p.goto(entry+'?course=instructor#apply-start');
+    assert.ok(await p.isChecked('#pick-instructor'));
+    assert.ok(await p.isDisabled('#submit-btn'));
+    assert.ok(await p.isVisible('#deadline-notice'));
+    await p.check('#pick-owner1');
+    assert.ok(await p.isEnabled('#submit-btn'));
+  });
+  for(const width of [390,1440])await t.test('가입 없는 30분 체험과 신청 분리 '+width,async t=>{
+    const {p,posts}=await visit(t,start,width);
+    await p.goto(entry+'#trial');
+    assert.equal(await p.locator('#trial textarea').count(),2);
+    assert.equal(await p.locator('#trial textarea[name], #apply textarea[id^=trial-]').count(),0);
+    assert.equal(await p.locator('#trial details[open]').count(),0);
+    assert.match(await p.locator('#trial').innerText(),/가상/);
+    const retry=p.locator('#trial li').filter({has:p.locator('#trial-again')});
+    assert.doesNotMatch(await retry.locator('details').first().textContent(),/검토 후보/);
+    assert.match(await retry.locator('details').last().textContent(),/검토 후보/);
+    assert.match(await p.locator('#trial').innerText(),/개인 메모에 직접 복사/);
+    assert.equal(await p.locator('.trial-prompt[tabindex], .trial-prompt[aria-labelledby]').count(),0);
+    await p.fill('#trial-first','체험 내용은 보내지 않습니다');
+    await p.locator('#trial summary').first().click();
+    await shot(p,'trial');
+    const prior=p.url();
+    for(const modifier of [{ctrlKey:true},{metaKey:true},{shiftKey:true},{altKey:true},{button:1}]){
+      // 기본 탐색만 마지막에 막고, 체험 화면 자체가 새 탭 요청을 가로챘는지 확인한다.
+      const handled=await p.locator('#trial a[href*="course=instructor"]').evaluate((link,modifier)=>{
+        let blocked;
+        window.addEventListener('click',e=>{blocked=e.defaultPrevented;e.preventDefault()},{once:true});
+        link.dispatchEvent(new MouseEvent('click',{bubbles:true,cancelable:true,...modifier}));
+        return blocked;
+      },modifier);
+      assert.equal(handled,false);
+      assert.equal(p.url(),prior);
+    }
+    await p.locator('#trial a[href*="course=instructor"]').click();
+    assert.ok(await p.isChecked('#pick-instructor'));
+    assert.ok(!await p.isChecked('#consent'));
+    assert.equal(await p.inputValue('#trial-first'),'체험 내용은 보내지 않습니다');
+    assert.equal(posts.length,0);
+  });
 });
