@@ -81,6 +81,7 @@ async function daily(base,fetchInbox,clock=Date.now,fetchVisits){
     const recruitment=recruit.report(batch,data.panel,now);
     report.text+='\n'+recruitment.text;
     report.text+='\n'+await reach.report(recruitment.summary,now,fetchVisits);
+    report.text+=require('./campaign.cjs').report(base,batch,recruitment.summary,data.controls.feb,now);
     const merged=A.dump(batch.merged);
     const files={'통합수업.json':merged,'연결초안.json':JSON.stringify({open:false,feb:'',people:batch.proposals},null,2)};
     const summary=report.text+'\n\n신규 비활성 연결 초안 '+batch.proposals.length+'건\n바탕 '+data.source.slice(0,16)+
