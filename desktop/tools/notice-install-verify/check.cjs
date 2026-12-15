@@ -1,0 +1,79 @@
+'use strict';
+if(process.env.RUNNER_ENVIRONMENT!=='github-hosted')throw Error('Only disposable hosts');
+const path=require('node:path'),fs=require('node:fs'),crypto=require('node:crypto'),{spawn}=require('node:child_process');
+const root=path.resolve(__dirname,'../../..');
+const executable=process.env.QA_EXE;
+const archive=path.join(path.dirname(executable),process.platform==='darwin'?'../Resources/app.asar':'resources/app.asar');
+const sha=p=>crypto.createHash('sha256').update(fs.readFileSync(p)).digest('hex'), before=sha(archive);
+const base=path.join(process.env.RUNNER_TEMP,'notice-qa');
+const release=JSON.parse(fs.readFileSync(path.join(base,'artifact.json'),'utf8'));
+if(before!==release.artifact.asarSHA256)throw Error('App mismatch '+before);
+const out=path.join(base,'stage'+process.argv[3]),profile=path.join(base,'member');
+for(const leaf of ['profile/Local','profile/Temp'])fs.mkdirSync(path.join(out,leaf),{recursive:true});
+for(const leaf of ['Roaming','Programs'])fs.mkdirSync(path.join(profile,leaf),{recursive:true});
+const input={out,archive,appData:path.join(profile,'Roaming'),programs:path.join(profile,'Programs'),prefix:'SOLIO_TEST ',qa:fs.readFileSync(path.join(__dirname,process.argv[2]+'.js'),'utf8'),step:process.argv[3]||'1'};
+function observe(config) {
+  const {app,shell,BrowserWindow}=require('electron'),fs=require('node:fs'),path=require('node:path');
+  if(!app.isPackaged||path.resolve(app.getAppPath())!==config.archive||!config.appData.includes('notice-qa')) throw Error('Unexpected QA root');
+  app.setPath('appData',config.appData); require('electron').Notification.isSupported=()=>false; shell.writeShortcutLink=()=>false;
+  const checks=[],errors=[],requests=[],pageErrors=[],screenshots=[];
+  require(app.getAppPath()+'/src/program-root.cjs').resolveProgramRoot=()=>config.programs;
+  for(const k of ['setAsDefaultProtocolClient','setLoginItemSettings','removeAsDefaultProtocolClient'])app[k]=()=>false;
+  const links=[]; shell.openExternal=async u=>{links.push(u);return true};
+  shell.openPath=async()=>'disabled in QA';
+  globalThis.fetch=async()=>{requests.push(String(new Error().stack).split('\n').slice(2,5).map(l=>l.match(/[a-z-]+\.cjs:\d+/)?.[0]||'runtime'));throw Error('OFFLINE_QA')};
+  if(config.step!=='0'){
+  const authModule=require(app.getAppPath()+'/src/auth-service.cjs');
+  const example={status:'signed-in',accountGeneration:'10000000-0000-4000-8000-000000000001',onboarding:{purpose:'none'},signedIn:true,configured:true,available:true,sessionGeneration:Number(config.step),account:{synk_user_id:'20000000-0000-4000-8000-000000000002',display_name:'공고 시험'},library:{status:'ready',appIds:[]}};
+  const create=authModule.createAuthService;
+  authModule.createAuthService=opts=>({...create(opts),status:()=>example,initialize:async()=>{opts.onChange(example); return example;},accountRequest:async()=>({ok:false,code:'OFFLINE'})});
+  }
+  for(const k of ['show','showInactive','focus','moveTop'])BrowserWindow.prototype[k]=()=>{};
+  globalThis.__synkNativeQAQuit=()=>app.quit();
+  app.on('quit',()=>process.stdout.write('SYNK_STARTUP_QA_QUIT '+JSON.stringify({pid:process.pid})+'\n'));
+  let done=false;
+  const end=(ok,info={})=>{
+    if(done)return;
+    done=true;
+    process.stdout.write(config.prefix+JSON.stringify({ok,pid:process.pid,packaged:app.isPackaged,checks,errors,requests,pageErrors,screenshots,...info})+'\n');
+    setTimeout(()=>app.quit(),100);
+  };
+  const wait=ms=>new Promise(r=>setTimeout(r,ms));
+  const urls=[],startup=[],began=Date.now();
+  setTimeout(()=>end(false,{urls,startup}),76000).unref();
+  app.on('browser-window-created',(_,win)=>{
+    const w=win.webContents;
+    w.on('console-message',(_,m)=>{if(m.level==='error')pageErrors.push(m.message.slice(0,250))});
+    w.once('did-finish-load',async()=>{
+      const u=w.getURL();urls.push(u);
+      if(u==='synk-desktop://platform/startup-update.html'){
+        while(!w.isDestroyed()&&!done){
+          try {
+            const st=await w.executeJavaScript("(async()=>{const v=await synkStartupUpdate.getStatus();const b=document.getElementById('startup-open-current');return {state:v.state,code:v.code||null,prompt:!!(b && b.getClientRects().length && !b.disabled),text:document.body.innerText.includes('지금 판 열기')}})()");
+            if(JSON.stringify(startup.at(-1))!==JSON.stringify(st))startup.push(st);
+            if(st.prompt||st.text||st.state==='error'){errors.push('STARTUP_PROMPT');end(false,{urls,startup});return;}
+          }catch{break;}
+          await wait(45);
+        }
+        return;
+      }
+      if(!u.startsWith('synk-desktop:')||!u.includes('index.html'))return;
+      try{
+        const run=expr=>w.executeJavaScript(expr,true);
+        const shot=async name=>{await wait(320);w.invalidate();await wait(150);fs.writeFileSync(path.join(config.out,name+'.png'),(await w.capturePage(undefined,{stayHidden:true,stayAwake:true})).toPNG());screenshots.push(name)};
+        const check=(name,ok)=>{checks.push({name,ok:!!ok});if(!ok)throw Error(name)};
+        const elapsed=Date.now()-began;
+        let update;for(let i=0;i<175;i++){update=await run('synkDesktop.updateStatus()');if(update.state==='current'||update.state==='error')break;await wait(80)}
+        check('current signed feed without interaction',update.ok&&update.state==='current'&&update.currentVersion===app.getVersion()&&update.latestVersion===app.getVersion()&&update.currentBuildId===update.latestBuildId);
+        check('startup did not require a button',startup.every(s=>!s.text&&!s.prompt&&s.state!=='error'));
+        const script=eval('(async({run,check,shot,wait,w,win,step,links})=>{'+config.qa+'\n})');
+        end(true,{...await script({run,check,shot,wait,w,win,links,step:config.step}),startup,urls,elapsed,update});
+      }catch(e){errors.push(String(e.stack).slice(0,1300));let text='';try{text=await w.executeJavaScript('document.body.innerText.slice(0,900)')}catch{}end(false,{text,urls});}
+    });
+  });
+}
+const tool=fs.readFileSync(path.join(root,'desktop/tools/verify-windows-startup-native.cjs'),'utf8');
+eval(tool.slice(tool.indexOf('const env={...process.env,APPDATA:')));
+
+
+

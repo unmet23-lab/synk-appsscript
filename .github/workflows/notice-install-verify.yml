@@ -1,0 +1,58 @@
+name: Solio public installer
+on:
+  push:
+    branches: [codex/solio-notice-install-1215]
+permissions:
+  contents: read
+jobs:
+  install:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-15]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 13
+    defaults:
+      run:
+        working-directory: desktop/tools/notice-install-verify
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+          fetch-depth: 1
+          sparse-checkout: |
+            desktop/tools
+            desktop/src
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+      - run: node fetch.cjs
+      - if: runner.os == 'Windows'
+        run: ./install.ps1
+      - if: runner.os == 'macOS'
+        run: |
+          set -eu
+          mkdir "$RUNNER_TEMP/notice-mount"
+          hdiutil attach -nobrowse -mountpoint "$RUNNER_TEMP/notice-mount" "$RUNNER_TEMP/notice.dmg"
+          for f in "$RUNNER_TEMP/notice-mount/"*.app; do
+            dst="/Applications/$(basename "$f")"
+            test -d "$f" && test ! -e "$dst" || exit 1
+            ditto "$f" "$dst"
+            exe=$(/usr/libexec/PlistBuddy -c Print:CFBundleExecutable "$dst/Contents/Info.plist")
+            echo "QA_EXE=$dst/Contents/MacOS/$exe" >> "$GITHUB_ENV"
+          done
+          hdiutil detach "$RUNNER_TEMP/notice-mount"
+      - run: node check.cjs signup 0
+      - if: always() && env.QA_EXE != ''
+        run: node check.cjs first 1
+      - if: always() && env.QA_EXE != ''
+        run: node check.cjs first 2
+      - if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: installed-${{ matrix.os }}
+          retention-days: 4
+          path: |
+            ${{ runner.temp }}/notice-qa/**/report.json
+            ${{ runner.temp }}/notice-qa/**/*.png
+            ${{ runner.temp }}/notice-qa/artifact.json
