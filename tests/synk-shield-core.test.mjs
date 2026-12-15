@@ -122,7 +122,12 @@ test.after(() => {
   if (otherVolumeBase) try { fs.rmdirSync(otherVolumeBase); } catch { /* 다른 실행이 쓰는 중이면 남긴다 */ }
 });
 
-const ps = (cmd, input) => execFileSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', cmd], { encoding: 'utf8', windowsHide: true, ...(input === undefined ? {} : { input }) }).trim();
+// pwsh → Node → Windows PowerShell 5.1 순서일 때 7의 모듈 경로가 남으면 Get-Acl을 불러오지 못한다.
+// 호출한 셸과 다른 자식은 그대로 두고 powershell.exe가 자신의 기본 모듈 경로를 구성하게 한다.
+const windowsPowerShellEnv = () => Object.fromEntries(
+  Object.entries(process.env).filter(([name]) => !/^PSModulePath$/i.test(name))
+);
+const ps = (cmd, input) => execFileSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', cmd], { env: windowsPowerShellEnv(), encoding: 'utf8', windowsHide: true, ...(input === undefined ? {} : { input }) }).trim();
 /* 사용자 클립보드 원문은 명령줄에 싣지 않는다(명령줄은 다른 프로세스 · 감사 기록에 남는다). 표준 입출력으로만, 인코딩 · 앞뒤 빈칸이 바뀌지 않게 base64로 주고받는다 */
 const PS_STDIN_TEXT = '$t = [Text.Encoding]::Unicode.GetString([Convert]::FromBase64String([Console]::In.ReadToEnd().Trim()))';
 const PS_STDOUT_TEXT = '[Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes([string]$t))';
@@ -297,7 +302,7 @@ nativeTest('전 조상 정션 · UNC · 장치 · 예약 이름은 UNSAFE_PATH, 
 });
 
 function holdExclusive(file, ms, share = 'None') {
-  const p = spawn('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', `$f=[IO.File]::Open('${file.replace(/'/g, "''")}','Open','Read','${share}'); [Console]::Out.WriteLine('locked'); Start-Sleep -Milliseconds ${ms}; $f.Close()`], { windowsHide: true });
+  const p = spawn('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', `$f=[IO.File]::Open('${file.replace(/'/g, "''")}','Open','Read','${share}'); [Console]::Out.WriteLine('locked'); Start-Sleep -Milliseconds ${ms}; $f.Close()`], { env: windowsPowerShellEnv(), windowsHide: true });
   p.done = new Promise(res => p.on('exit', res));
   return new Promise((res, rej) => { p.stdout.on('data', d => { if (String(d).includes('locked')) res(p); }); p.on('error', rej); });
 }
