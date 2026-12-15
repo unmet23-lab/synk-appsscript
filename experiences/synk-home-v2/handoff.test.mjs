@@ -634,9 +634,12 @@ test('한영 홈에서 강의장 로고와 시간표를 함께 불러오고 광�
   }
 });
 
-test('대표 영상 자리는 수상작과 현역 아이돌의 최근 영상으로 든다', () => {
+test('대표 영상 자리는 수상작과 현역 아이돌의 최근 영상으로 들고, 아이돌 카드는 공개된 데뷔 필름으로 간다', () => {
   // 12-15 결정: 서울로미디어캔버스 당선작과 RIVET, NOCTIN 최근 영상. 옛 가상 브랜드 광고와 현역이 아닌 그룹은 대표 자리에서 뺀다.
   const seoullo = /https:\/\/cdn\.synk\.im\/site\/v1\/studio\/[0-9a-f]{16}\/pulse-film-seoullo-20261119\.mp4/;
+  // 아티스트 쪽 「공식 채널과 아카이브」와 같은 그룹 공식 채널의 데뷔 필름(12-15 공개)
+  const films = { rivet: 'https://www.youtube.com/shorts/BCIBCYPSCqw', noctin: 'https://www.youtube.com/shorts/GLExzSq_wJI' };
+  const ext = (url) => 'href="' + url + '" target="_blank" rel="noopener"';
   for (const pre of ['', '/en']) {
     for (const r of ['/', '/entertainment/', '/entertainment/marketing/', '/studio/', '/founder/']) {
       assert.doesNotMatch(page(pre + r), /dodam|opalin|도담|오팔린|시스루|See-Through/i, pre + r);
@@ -647,7 +650,17 @@ test('대표 영상 자리는 수상작과 현역 아이돌의 최근 영상으�
     for (const id of ['work-rivet', 'work-noctin', 'work-kkenoni']) assert.match(studio, new RegExp('<article id="' + id + '">'));
     const reel = page(pre + '/entertainment/marketing/').match(/<figure class="d-reel"[^>]*>/)?.[0] || '';
     assert.match(reel, new RegExp('data-src="' + seoullo.source + '"'));
+    for (const [id, url] of Object.entries(films)) {
+      const card = studio.match(new RegExp('<article id="work-' + id + '">[\\s\\S]*?</article>'))?.[0] || '';
+      assert.ok(card.includes('<h3><a ' + ext(url) + '>'), pre + '/studio/ ' + id);
+      for (const r of ['/entertainment/marketing/', '/founder/']) assert.ok(page(pre + r).includes(ext(url)), pre + r + ' ' + id);
+    }
+    // 12-08에 만들었다 내린 23초 영상(성수 옥상 인사)을 RIVET 데뷔 필름으로 소개하지 않는다
+    for (const r of ['/entertainment/marketing/', '/studio/', '/founder/']) assert.doesNotMatch(page(pre + r), /성수 옥상|Seongsu rooftop|23초|\b23s\b/, pre + r);
   }
+  // 재생 중 PULSE 칸 영상의 위아래 빈 띠에 밑의 표지 그림이 비치지 않는다
+  const cinema = fs.readFileSync(path.join(PUBLIC, 'assets/v13/cinema.css'), 'utf8');
+  assert.match(cinema, /\.dp-marketing \.d-reel video\.wide\{[^}]*background:#[0-9a-f]{3,6}/i);
 });
 
 test('회사와 두 사업부에서 인물과 작품을 보기 전에 사업과 팀을 알 수 있다', () => {
