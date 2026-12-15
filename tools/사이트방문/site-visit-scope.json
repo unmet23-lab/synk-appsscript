@@ -24,7 +24,10 @@
     "/entertainment/artist/",
     "/en/entertainment/artist/",
     "/entertainment/contents/",
-    "/en/entertainment/contents/"
+    "/en/entertainment/contents/",
+    "/shift/solio/quotes/",
+    "/shift/solio/business-plan/",
+    "/shift/solio/grants/"
   ],
   "excluded": [
     "/ub/",

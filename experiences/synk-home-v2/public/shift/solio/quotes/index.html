@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>견적 관리 프로그램, 문의 메일 정리부터 단가 계산까지 | 솔리오</title>
+<meta name="description" content="메일함 속 문의 조건을 따로 추려 주고 지난 작업 기록으로 단가 계산과 답장 초안까지 준비하는 견적 관리 프로그램입니다. 주문 제작 가게의 남은 돈과 예상 남는 금액도 한눈에 살핍니다.">
+<link rel="canonical" href="https://synk.im/shift/solio/quotes/">
+<meta property="og:type" content="website"><meta property="og:url" content="https://synk.im/shift/solio/quotes/"><meta property="og:title" content="견적 관리 프로그램, 문의 메일 정리부터 단가 계산까지 | 솔리오"><meta property="og:description" content="메일함 속 문의 조건을 따로 추려 주고 지난 작업 기록으로 단가 계산과 답장 초안까지 준비하는 견적 관리 프로그램입니다. 주문 제작 가게의 남은 돈과 예상 남는 금액도 한눈에 살핍니다.">
+<meta property="og:image" content="https://synk.im/assets/v13/og/shift-ko.jpg?v=f014e967a69e"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630"><meta name="twitter:card" content="summary_large_image">
+<link rel="icon" type="image/png" sizes="32x32" href="/assets/favicon-synk-20260919-32.png"><link rel="icon" href="/assets/v13/img/favicon.svg" type="image/svg+xml">
+<link rel="preload" href="/assets/v13/fonts/SUIT.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/assets/v13/lando.css?v=1a1c635766de">
+<link rel="stylesheet" href="/assets/v13/detail.css?v=659b7f3a97ba">
+<script type="module" src="/assets/v10/visit-count.js?v=37cff7e301e4"></script>
+<script type="module" src="/social-conversion.js?v=07c3d1bb5c11"></script>
+<script defer src="/assets/v13/site.js?v=991b952b7b83"></script>
+<script>(function(c,l,a,r,i,t,y){if(c.location.hostname!=="synk.im"||c.navigator.webdriver)return;c[a]=c[a]||function(){(c[a].q=c[a].q||[]).push(arguments)};t=l.createElement(r);t.async=1;t.src="https://www.clarity.ms/tag/"+i;y=l.getElementsByTagName(r)[0];y.parentNode.insertBefore(t,y)})(window,document,"clarity","script","z67ez8kfp3");</script>
+<script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"Organization","@id":"https://synk.im/#org","name":"SYNK","alternateName":"싱크","url":"https://synk.im/","logo":"https://synk.im/assets/v13/img/synk-master-dark.svg","email":"hello@synk.im","founder":{"@type":"Person","@id":"https://synk.im/#founder","name":"양유호"},"sameAs":["https://www.linkedin.com/company/synk-im/","https://www.youtube.com/@synkpulse","https://www.youtube.com/@synkoriginals","https://www.youtube.com/@rivet_synk","https://www.youtube.com/@noctin_synk","https://www.youtube.com/@synkkorean","https://www.youtube.com/@synkbrief","https://www.youtube.com/@synkshift","https://www.youtube.com/@synkshift_kr","https://www.instagram.com/synkpulse/","https://www.instagram.com/synk.mn/","https://www.instagram.com/synkbrief/","https://www.instagram.com/synkshift_ai/","https://www.tiktok.com/@synkpulse","https://www.tiktok.com/@synk.mn","https://www.tiktok.com/@synkbrief","https://www.tiktok.com/@synkshift_ai","https://x.com/synk_pulse","https://x.com/synkshift","https://www.facebook.com/synkpulse","https://www.facebook.com/synkworld","https://www.threads.com/@synkshift","https://blog.naver.com/synkshift","https://synklab.substack.com/","https://www.pinterest.com/synkshift/","https://pf.kakao.com/_kvlrX","https://github.com/unmet23-lab"]},{"@type":"WebPage","@id":"https://synk.im/shift/solio/quotes/#webpage","name":"견적 관리 프로그램, 문의 메일 정리부터 단가 계산까지","url":"https://synk.im/shift/solio/quotes/","inLanguage":"ko","description":"메일함 속 문의 조건을 따로 추려 주고 지난 작업 기록으로 단가 계산과 답장 초안까지 준비하는 견적 관리 프로그램입니다. 주문 제작 가게의 남은 돈과 예상 남는 금액도 한눈에 살핍니다.","publisher":{"@id":"https://synk.im/#org"},"about":{"@type":"SoftwareApplication","@id":"https://synk.im/shift/solio/#app","name":"솔리오","url":"https://synk.im/shift/solio/"}},{"@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"홈","item":"https://synk.im/"},{"@type":"ListItem","position":2,"name":"SHIFT","item":"https://synk.im/shift/"},{"@type":"ListItem","position":3,"name":"솔리오","item":"https://synk.im/shift/solio/"},{"@type":"ListItem","position":4,"name":"견적 관리","item":"https://synk.im/shift/solio/quotes/"}]},{"@type":"FAQPage","@id":"https://synk.im/shift/solio/quotes/#faq","url":"https://synk.im/shift/solio/quotes/","inLanguage":"ko","mainEntity":[{"@type":"Question","name":"솔리오가 손님에게 견적 메일이나 답장을 대신 보내 주나요","acceptedAnswer":{"@type":"Answer","text":"솔리오는 메일이나 메시지를 사장님 대신 보내지 않습니다. 견적 조건 정리와 답장 초안 작성까지만 미리 준비해 두며, 초안을 복사해 메일함에서 보내는 일은 사장님이 직접 하십니다. 카카오톡과 인스타그램도 계정을 연결하거나 메시지를 대신 보내지 않고 필요한 주문 글만 옮겨서 읽습니다."}},{"@type":"Question","name":"견적서 작성할 때 금액 계산은 어떤 기준으로 하나요","acceptedAnswer":{"@type":"Answer","text":"개당 제작 시간과 수정 시간을 시간 단위로 바꿔 시간당 목표 단가를 곱하고, 여기에 개당 직접 비용과 외주비를 더한 값에 수량을 곱합니다. 그다음 일감 전체에 배분할 구독료를 한 번 더하며, 부가세는 미정이나 10% 추가, 없음 가운데 고를 수 있습니다. 지난 작업 기록을 선택하면 예전 제작 시간과 수정 시간, 비용이 그대로 채워져 계산이 수월해집니다."}},{"@type":"Question","name":"주문 제작 가게에서 남는 돈 계산을 장부나 세금 계산 대신 써도 되나요","acceptedAnswer":{"@type":"Answer","text":"솔리오가 보여 주는 예상 남는 금액은 사장님이 입력한 재료비와 포장비, 일한 시간을 빼서 어림잡은 예상치입니다. 정확한 순이익 계산이 아니므로 작업마다 남는 금액을 가늠하는 참고용으로만 보셔야 합니다. 통장 입금 확인과 환급, 재료 주문도 사장님이 직접 챙기셔야 합니다."}},{"@type":"Question","name":"어떤 메일함과 컴퓨터에서 무료로 쓸 수 있나요","acceptedAnswer":{"@type":"Answer","text":"메일함은 Gmail과 네이버 메일, Outlook을 읽기 권한으로 연결해 살필 수 있습니다. 솔리오는 Windows 64비트와 macOS 13 이상에서 쓰는 PC 앱 미리보기판이며, SYNK 회원은 솔리오 소개 쪽의 내려받기 칸에서 무료로 내려받아 설치할 수 있습니다. 정식 출시는 2027년 2월이고 사전예약을 받고 있습니다."}}]}]}</script>
+<style>
+.dp-use .hero .cap{max-width:46em;margin:14px auto 0;padding:0 var(--pad);font-size:13px;font-weight:500;color:#6b6b6b;text-align:center}
+.dp-solio.dp-use .hero{padding-bottom:56px}
+.dp-use .use-steps{grid-template-columns:repeat(3,minmax(0,1fr))}
+.dp-use .use-steps p{min-height:0}
+.dp-use .use-steps i{color:#8a8a8a}
+.dp-use .ex .ex-t{margin-top:10px;font-size:21px;font-weight:800;line-height:1.35;letter-spacing:-.035em}
+.dp-use .promise .lane li{grid-template-columns:44px minmax(0,1fr)}
+.dp-use .promise .lane b{font-size:18px;font-weight:700;line-height:1.5;letter-spacing:-.025em}
+.dp-use .ex{border-radius:14px;background:#0b0b0b;color:#fff;padding:28px 28px 24px;box-shadow:0 0 0 1px rgba(10,10,10,.9),0 34px 60px -34px rgba(10,10,10,.45)}
+.dp-use .ex .label{color:#8a8a8a}
+.dp-use .ex h3{margin-top:10px;font-size:21px;font-weight:800;line-height:1.35;letter-spacing:-.035em}
+.dp-use .ex dl{margin-top:18px;border-top:1px solid rgba(255,255,255,.14)}
+.dp-use .ex dl>div{display:grid;grid-template-columns:minmax(84px,.42fr) minmax(0,1fr);gap:6px 18px;padding:13px 0;border-bottom:1px solid rgba(255,255,255,.14)}
+.dp-use .ex dt{font-size:14px;font-weight:500;color:#a8a8a8}
+.dp-use .ex dd{font-size:15px;font-weight:700;line-height:1.55;letter-spacing:-.015em}
+.dp-use .ex .note{margin-top:14px;font-size:13px;font-weight:500;line-height:1.55;color:#8a8a8a}
+.dp-use .hero .ex{width:min(calc(100% - var(--pad) * 2),760px);margin:34px auto 0;text-align:left}
+.dp-use .others{display:flex;flex-wrap:wrap;gap:10px 28px;margin-top:28px}
+.dp-use .get .d-btns{margin-top:0}
+.dp-use .get .d-more{color:#a8a8a8}
+.dp-use .get .d-more a{color:#fff}
+@media (max-width:900px){.dp-use .use-steps{grid-template-columns:minmax(0,1fr)}.dp-use .promise .d-wrap,.dp-use .get .d-wrap{grid-template-columns:minmax(0,1fr)}}
+@media (max-width:560px){.dp-use .ex{padding:22px 18px 18px}.dp-use .ex dl>div{grid-template-columns:minmax(0,1fr);gap:2px}.dp-use .hero .ex{width:calc(100% - 44px)}}
+</style>
+</head>
+<body class="dp dp-solio dp-use">
+<main id="main">
+<section class="hero wh" aria-labelledby="h1">
+  <header class="top light">
+    <a class="logo" href="/"><img class="lg-white" width="109" height="27" src="/assets/v13/img/synk-master-white.svg" alt="SYNK" decoding="async"><img class="lg-dark" width="109" height="27" src="/assets/v13/img/synk-master-dark.svg" alt="SYNK" decoding="async"></a>
+    <button class="menu" type="button" aria-expanded="false" aria-controls="gnb">메뉴</button>
+    <nav id="gnb" aria-label="주 메뉴"><a href="/entertainment/">엔터테인먼트</a><a href="/shift/" aria-current="true">SHIFT</a><a href="/founder/">회사 소개</a><span class="lang"><b aria-current="true">한글</b><a href="/en/shift/" hreflang="en" lang="en">ENG</a><a href="/reserve/?lang=mn&amp;from=synk-nav" hreflang="mn" lang="mn">MN</a></span></nav>
+  </header>
+  <div class="d-wrap">
+    <nav class="d-crumb" aria-label="현재 위치"><a href="/">홈</a> <span aria-hidden="true">/</span> <a href="/shift/">SHIFT</a> <span aria-hidden="true">/</span> <a href="/shift/solio/">솔리오</a> <span aria-hidden="true">/</span> <span aria-current="page">견적 관리</span></nav>
+    <span class="label">SOLIO PC 앱</span>
+    <h1 id="h1" class="d-duo"><span class="l1">쌓인 문의 메일 정리와 단가 계산을</span> <span class="l2">견적 관리 프로그램 하나에 모았습니다</span></h1>
+    <p class="d-lede">아침마다 메일함을 열어 답장할 손님을 고르고 지난 작업 단가를 다시 뒤적이는 시간이 줄어듭니다. 솔리오가 요청 조건을 옆에 뽑아 두고 계산 칸을 미리 채워 두니, 사장님은 금액만 확인하고 답장을 보내면 됩니다.</p>
+    <div class="d-btns"><a class="btn" href="/shift/solio/#platform">솔리오 무료로 내려받기 <i aria-hidden="true">↓</i></a><a class="btn ghost" href="/shift/solio/">솔리오 전체 소개 보기 <i aria-hidden="true">→</i></a></div>
+  </div>
+  <figure class="app sl-app"><div class="body"><img src="/assets/v13/img/solio-quote-real.webp" alt="솔리오 견적 비서 예시 화면. 메일함에서 견적 문의를 모으고 납품 범위와 수량, 수정, 납기를 읽어 답장 초안을 준비한 모습" width="1440" height="900" decoding="async" fetchpriority="high" style="object-position:0 0"></div></figure>
+  <p class="cap">메일 9통 가운데 답장할 6통을 추리고 문의 조건을 옆에 정리한 견적 비서 예시 화면입니다.</p>
+</section>
+
+<section class="feat dk" aria-labelledby="st-t">
+  <div class="d-wrap">
+    <div class="top-row"><div><span class="label">ONE CLICK</span><h2 id="st-t" class="h2">솔리오가 미리 해 두는 일</h2></div></div>
+    <div class="grid6 use-steps"><article><i>01</i><h3>손님 메일 할 일별 분류</h3><p>연결한 Gmail과 네이버 메일, Outlook 메일함을 읽기 권한으로 살펴 견적 필요와 답장 필요, 보내기로 한 약속, 직접 확인할 메일, 회신 대기와 처리한 메일로 나눠 보여 줍니다. 문의 메일에 적힌 납품 범위와 수량, 수정 횟수, 희망 납기도 따로 읽어 화면 옆에 정리해 둡니다.</p></article><article><i>02</i><h3>지난 기록으로 단가 계산</h3><p>견적 작성 화면에서 예전 작업 기록을 고르면 개당 제작 시간과 수정 시간, 비용을 그대로 가져와 목표 단가와 외주비, 구독료 배분, 부가세 방식까지 맞춰 계산합니다. 문장형이나 항목형으로 답장 초안도 미리 만들어 두어 초안 복사만 누르면 바로 옮길 수 있습니다.</p></article><article><i>03</i><h3>주문별 수금과 비용 계산</h3><p>케이크 공방 같은 주문 제작 가게는 메뉴와 옵션, 가격과 재료 배합을 정해 주문을 등록하고, 개인정보를 뺀 카카오톡이나 인스타그램 주문 글을 붙여 넣거나 Windows에서 캡처 한 장으로 읽습니다. 보낸 견적 순서에 따른 금액 차이와 받은 돈을 뺀 남은 돈, 재료비와 포장비 및 일한 시간을 뺀 예상 남는 금액까지 계산해 보여 줍니다.</p></article></div>
+  </div>
+</section>
+
+<section class="promise wh" aria-labelledby="yd-t">
+  <div class="d-wrap">
+    <div><span class="label">YOU DECIDE</span><h2 id="yd-t">사장님이 직접 하실 일</h2><ol class="lane" style="margin-top:28px"><li><i>01</i><b>메일 원문에서 작업 조건을 한 번 더 살핀 뒤 최종 견적 금액을 직접 정합니다.</b></li><li><i>02</i><b>복사한 답장 초안은 사장님의 메일함이나 카카오톡, 인스타그램에서 직접 보냅니다.</b></li><li><i>03</i><b>실제 입금 확인과 환급 처리, 재료 주문은 사장님이 직접 진행합니다.</b></li></ol></div>
+    <div class="ex" role="group" aria-label="가상의 상품 사진 촬영 문의 메일에서 정리한 내용"><span class="label">예시</span><h3>가상의 상품 사진 촬영 문의 메일에서 정리한 내용</h3><dl><div><dt>납품 범위</dt><dd>화장품 단품 정면 사진과 연출 사진 촬영 및 색감 보정</dd></div><div><dt>수량</dt><dd>촬영 제품 두 종류, 종류별 완성본 세 장씩 모두 여섯 장</dd></div><div><dt>수정 횟수</dt><dd>초안 전달 뒤 밝기와 색감 수정 한 번 요청</dd></div><div><dt>희망 납기</dt><dd>다음 주 금요일 오후까지 원본 및 보정본 전달</dd></div><div><dt>답장 초안</dt><dd>안녕하세요, 문의 주신 화장품 두 종류 촬영 건 잘 확인했습니다. 종류별 완성본 세 장씩 모두 여섯 장 작업과 색감 수정 한 번, 다음 주 금요일 오후 납기 기준으로 견적을 안내해 드립니다. 제품을 보내 주실 일정이 정해지면 알려 주시기 바랍니다.</dd></div></dl><p class="note">화면 이해를 돕기 위한 가상 예시입니다. 최종 금액은 사장님이 원문 조건을 다시 확인해 정하며, 초안을 복사해 메일함에서 직접 보냅니다.</p></div>
+  </div>
+</section>
+
+<section class="get dk" aria-labelledby="gt-t">
+  <div class="d-wrap">
+    <div><span class="label">SOLIO PC APP</span><h2 id="gt-t" class="h2" style="margin-top:14px">회원 무료 미리보기판</h2><p class="d-lede">Windows 64비트와 macOS 13 이상에서 씁니다. 정식 출시는 2027년 2월입니다.</p></div>
+    <div><div class="d-btns"><a class="btn" href="/shift/solio/#platform">솔리오 무료로 내려받기 <i aria-hidden="true">↓</i></a><a class="btn ghost" href="/reserve/solio/?lang=ko&amp;from=solio-use">정식 출시 사전예약 <i aria-hidden="true">→</i></a></div><p class="d-more"><a class="d-tlink" href="/shift/solio/business-plan/">사업계획서 AI 검토 <i aria-hidden="true">→</i></a><a class="d-tlink" href="/shift/solio/grants/">소상공인 지원사업 공고 <i aria-hidden="true">→</i></a></p></div>
+  </div>
+</section>
+
+<section class="band wh" id="faq" aria-labelledby="faq-t">
+  <div class="wrap faq-grid">
+    <div><span class="label">FAQ</span><h2 id="faq-t">자주 묻는 질문</h2></div>
+    <div>
+      <div class="faq-list">
+        <details class="faq-item" open><summary>솔리오가 손님에게 견적 메일이나 답장을 대신 보내 주나요</summary><div class="faq-a"><p>솔리오는 메일이나 메시지를 사장님 대신 보내지 않습니다. 견적 조건 정리와 답장 초안 작성까지만 미리 준비해 두며, 초안을 복사해 메일함에서 보내는 일은 사장님이 직접 하십니다. 카카오톡과 인스타그램도 계정을 연결하거나 메시지를 대신 보내지 않고 필요한 주문 글만 옮겨서 읽습니다.</p></div></details>
+        <details class="faq-item"><summary>견적서 작성할 때 금액 계산은 어떤 기준으로 하나요</summary><div class="faq-a"><p>개당 제작 시간과 수정 시간을 시간 단위로 바꿔 시간당 목표 단가를 곱하고, 여기에 개당 직접 비용과 외주비를 더한 값에 수량을 곱합니다. 그다음 일감 전체에 배분할 구독료를 한 번 더하며, 부가세는 미정이나 10% 추가, 없음 가운데 고를 수 있습니다. 지난 작업 기록을 선택하면 예전 제작 시간과 수정 시간, 비용이 그대로 채워져 계산이 수월해집니다.</p></div></details>
+        <details class="faq-item"><summary>주문 제작 가게에서 남는 돈 계산을 장부나 세금 계산 대신 써도 되나요</summary><div class="faq-a"><p>솔리오가 보여 주는 예상 남는 금액은 사장님이 입력한 재료비와 포장비, 일한 시간을 빼서 어림잡은 예상치입니다. 정확한 순이익 계산이 아니므로 작업마다 남는 금액을 가늠하는 참고용으로만 보셔야 합니다. 통장 입금 확인과 환급, 재료 주문도 사장님이 직접 챙기셔야 합니다.</p></div></details>
+        <details class="faq-item"><summary>어떤 메일함과 컴퓨터에서 무료로 쓸 수 있나요</summary><div class="faq-a"><p>메일함은 Gmail과 네이버 메일, Outlook을 읽기 권한으로 연결해 살필 수 있습니다. 솔리오는 Windows 64비트와 macOS 13 이상에서 쓰는 PC 앱 미리보기판이며, SYNK 회원은 솔리오 소개 쪽의 내려받기 칸에서 무료로 내려받아 설치할 수 있습니다. 정식 출시는 2027년 2월이고 사전예약을 받고 있습니다.</p></div></details>
+      </div>
+    </div>
+  </div>
+</section>
+</main>
+<footer class="foot">
+  <div class="ask"><strong>무엇이든 물어보세요 <a href="mailto:hello@synk.im">hello@synk.im</a></strong><div class="go"><a href="/diagnosis/">60초 맞춤 진단</a><a href="https://docs.google.com/forms/d/e/1FAIpQLSc4Z1BdhPxMi0bWP7enSganI4xCIsTcCxRJ8EpxiWRxyVfsIg/viewform" target="_blank" rel="noopener">웹 문의 양식</a><a href="/reserve/">사전예약</a><a href="/account/platform.html#home">내 홈</a></div></div>
+  <div class="small"><a href="/entertainment/">엔터테인먼트</a><a href="/shift/">SHIFT</a><a href="/founder/">회사 소개</a><a href="/guides/">실무 가이드</a><a href="/privacy/">개인정보처리방침</a><a href="/terms/">이용약관</a><a href="/data-deletion/">데이터 삭제</a><span>© 2026 SYNK</span></div>
+  <div class="foot-bottom"><span>회사 및 사업 안내 기준일 <time class="mono" datetime="2026-12-15">2026.12.15</time></span><a href="/privacy/#website-questions">문의할 때의 개인정보 처리</a></div>
+  <div class="word" aria-hidden="true">synk</div>
+</footer>
+</body>
+</html>
