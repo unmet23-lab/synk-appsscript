@@ -1,6 +1,8 @@
+import { createOpportunity } from './solio-opportunity-view.mjs';
+
 const COPY = {
   product: '솔리오 AI 업무 환경 세팅은 한 번 490,000원이며 월 결제가 없습니다. 로그인한 사업 정보 화면에서 바로 신청할 수 있습니다.',
-  scope: '업종과 상품에 맞춘 5가지 사업 정보 초기 설정, 공고 검토용 맞춤 업무 지침과 준비 목록을 제공합니다. 다시 쓸 수 있는 업무 자료 복사와 첫날, 7일, 30일 셀프 점검도 포함됩니다.',
+  scope: '업종과 상품에 맞춘 5가지 사업 정보 초기 설정, 최근 공고 일부 확인과 손익 계산, 신청 초안과 기기 내 저장, 공고 검토용 맞춤 업무 지침과 준비 목록을 제공합니다. 다시 쓸 수 있는 업무 자료 복사와 첫날, 7일, 30일 방문 시 셀프 점검도 포함됩니다.',
   preserve: '기존 무료 정보와 공고 대조 기능, 독자 혜택은 그대로 유지됩니다. 기존에 입력한 정보는 덮어쓰지 않습니다.',
   account: '기기별 정보는 이 PC에만 저장되고 결제는 로그인한 계정에 연결됩니다.',
   excluded: '자동 접수, 심사 결과 보장, 외부 AI 사용료, 별도 연동 작업, 지속 대행은 제공하지 않습니다.',
@@ -62,6 +64,7 @@ const CSS = `#solio-starter{--st-bg:#ffffff;--st-sub:#f7f8fa;--st-bd:#d0d5dd;--s
 #portal-entry .room-design #solio-starter .sdz-actions{display:flex;flex-wrap:wrap;align-items:center;gap:8px;width:100%;min-width:0;margin:0}
 #portal-entry .room-design #solio-starter .sst-row{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;width:100%;min-width:0;margin:0;color:var(--st-fg);overflow-wrap:anywhere}
 #portal-entry .room-design #solio-starter .sst-check{display:flex;align-items:flex-start;gap:8px;width:100%;min-width:0;margin:0;color:var(--st-fg);cursor:pointer;overflow-wrap:anywhere}
+#solio-starter :is(.sst-check,.sst-check *,.sst-test,.sst-test *),#portal-entry .room-design #solio-starter :is(.sst-check,.sst-check *,.sst-test,.sst-test *){word-break:keep-all;overflow-wrap:anywhere}
 #portal-entry .room-design #solio-starter .sst-check input[type="checkbox"]{appearance:auto;display:inline-block;width:16px;height:16px;margin:2px 0 0;padding:0;flex:0 0 auto;accent-color:var(--st-ac);cursor:pointer}
 #portal-entry .room-design #solio-starter .sst-check input[type="checkbox"]:disabled{cursor:not-allowed}
 #portal-entry .room-design #solio-starter .sdz-note{margin:0;color:var(--st-fg);font-family:inherit;font-size:13px;font-weight:400;line-height:1.55;word-break:keep-all;overflow-wrap:anywhere}
@@ -147,10 +150,26 @@ export function createStarter({ doc, api, get, reload } = {}) {
   let curStamp = '', dataVersion = undefined, attemptedVersion = undefined, data = null, loadErr = '';
   let epoch = 0, reqSeq = 0, busyAction = '', polling = false, pollTimer = null, pollCount = 0, pollHalted = false;
   let fetched = false, syncingReload = false, retryPending = false, busySyncQueued = false, consent = false, termsVersion = '', termsNotice = '';
-  let paintedPhase = '', paintedTest = false;
+  let paintedPhase = '', paintedTest = false, oppMounted = false, painting = false;
   let notes = {}, btns = {}, fbs = {}, inputs = {};
 
   const readInfo = () => (typeof get === 'function' ? get() || {} : {});
+  const canUseOpp = (info = readInfo()) => Boolean(info.stamp && info.stamp === curStamp && data?.phase === 'paid' && !data?.needsSetup && (syncingReload || info.version === dataVersion));
+  const opp = createOpportunity({
+    doc,
+    api,
+    get: () => {
+      const info = readInfo();
+      const ok = canUseOpp(info);
+      return {
+        stamp: ok ? info.stamp : '',
+        version: info.version,
+        active: Boolean(ok && info.active),
+        dirty: Boolean(info.dirty),
+        busy: Boolean(info.busy || busyAction || polling || syncingReload),
+      };
+    },
+  });
 
   function ensureStyle() {
     if (doc.getElementById?.('solio-starter-style')) return;
@@ -209,6 +228,15 @@ export function createStarter({ doc, api, get, reload } = {}) {
       setupLockNote.textContent = editing
         ? '아래 사업 정보 화면에서 수정 또는 불러오기 중입니다. 먼저 저장이나 취소를 마친 뒤 확정해 주세요.'
         : '';
+    }
+    if (!canUseOpp(info)) {
+      opp.dispose();
+      oppMounted = false;
+    } else if (!oppMounted && !painting && info.active && root && bodyEl && !busyAction) {
+      paint();
+      return;
+    } else {
+      opp.sync();
     }
     if (info.busy) queueBusyCheck();
   }
@@ -362,6 +390,8 @@ export function createStarter({ doc, api, get, reload } = {}) {
   }
 
   function invalidateGuide() {
+    opp.dispose();
+    oppMounted = false;
     if (data) data.guide = '';
     if (guideArea) {
       guideArea.value = '';
@@ -435,6 +465,7 @@ export function createStarter({ doc, api, get, reload } = {}) {
       pollCount = 0;
       pollHalted = false;
     }
+    if (data.phase !== 'paid' || data.needsSetup || staleVersion) opp.dispose();
     if (root && data.phase === 'paid' && prevPhase !== 'paid') root.open = true;
     paint();
   }
@@ -637,20 +668,56 @@ export function createStarter({ doc, api, get, reload } = {}) {
       setNote('copy', 'err', '클립보드 기능을 사용할 수 없습니다. 위 업무 지침 칸을 선택해 직접 복사(Ctrl+C)해 주세요.');
       return;
     }
-    const myEpoch = epoch;
+    const myEpoch = epoch, myStamp = cur.stamp, reqVersion = cur.version;
     busyAction = 'copy';
     syncControls(cur);
+    const checkAfterCopy = () => {
+      if (myEpoch !== epoch) return false;
+      const after = readInfo();
+      if (!after.stamp) {
+        curStamp = '';
+        wipeSession();
+        paint();
+        return false;
+      }
+      if (after.stamp !== myStamp) {
+        wipeSession();
+        curStamp = after.stamp;
+        paint();
+        if (after.active) fetchState(false);
+        return false;
+      }
+      if (!after.active || data?.phase !== 'paid') return false;
+      if (after.version !== reqVersion || after.version !== dataVersion) {
+        invalidateGuide();
+        setNote('copy', 'err', '복사 중 사업 정보가 변경되었습니다. 재조회로 최신 업무 지침을 확인한 뒤 다시 복사해 주세요.');
+        return false;
+      }
+      return true;
+    };
     try {
       await clip.writeText(text);
-      if (myEpoch !== epoch) return;
+      if (!checkAfterCopy()) return;
       setNote('copy', 'ok', '업무 지침 텍스트를 복사했습니다. 원하는 곳에 붙여넣어 다시 쓸 수 있습니다.');
     } catch {
-      if (myEpoch !== epoch) return;
+      if (!checkAfterCopy()) return;
       setNote('copy', 'err', '클립보드 복사에 실패했습니다. 위 업무 지침 칸을 선택한 뒤 직접 복사(Ctrl+C)해 주세요.');
     } finally {
       if (myEpoch === epoch) {
         busyAction = '';
-        syncControls();
+        const fin = readInfo();
+        if (!fin.stamp && curStamp) {
+          curStamp = '';
+          wipeSession();
+          paint();
+        } else if (fin.stamp && fin.stamp !== curStamp) {
+          wipeSession();
+          curStamp = fin.stamp;
+          paint();
+          if (fin.active) fetchState(false);
+        } else {
+          syncControls(fin);
+        }
       }
     }
   }
@@ -702,6 +769,7 @@ export function createStarter({ doc, api, get, reload } = {}) {
       return;
     }
     delete notes.setup;
+    syncingReload = true;
     Object.values(inputs).forEach((inp) => { inp.value = ''; });
     if (typeof res.phase === 'string') applyState({ ...res, needsSetup: Boolean(res.needsSetup) }, after, reqVersion);
     else {
@@ -719,8 +787,10 @@ export function createStarter({ doc, api, get, reload } = {}) {
         syncingReload = false;
         const synced = readInfo();
         if (synced.stamp === myStamp) {
+          if (dataVersion !== synced.version) opp.dispose();
           dataVersion = synced.version;
           attemptedVersion = synced.version;
+          if (root && data?.phase === 'paid' && !data.needsSetup) paint();
         }
       }
     }
@@ -784,6 +854,7 @@ export function createStarter({ doc, api, get, reload } = {}) {
     }
     paintedPhase = '';
     paintedTest = false;
+    oppMounted = false;
     pendingNoteEl = null;
     guideArea = null;
     btns = {};
@@ -791,6 +862,7 @@ export function createStarter({ doc, api, get, reload } = {}) {
     clearNode(bodyEl);
 
     if (!info.stamp) {
+      opp.dispose();
       badgeEl.textContent = '연결 대기';
       bodyEl.appendChild(el(doc, 'p', 'sdz-note', `로그인한 사업 정보 연결 후 세팅 상태를 확인합니다. ${COPY.below}`));
       return;
@@ -872,6 +944,18 @@ export function createStarter({ doc, api, get, reload } = {}) {
 
     if (p === 'paid') {
       bodyEl.appendChild(el(doc, 'p', 'sdz-note', COPY.completed));
+      if (!data.needsSetup && canUseOpp(info)) {
+        painting = true;
+        const oppNode = opp.render();
+        painting = false;
+        if (oppNode) {
+          bodyEl.appendChild(oppNode);
+          oppMounted = true;
+        }
+      } else {
+        opp.dispose();
+        oppMounted = false;
+      }
       const gBox = el(doc, 'div', 'sst-box');
       gBox.appendChild(el(doc, 'strong', '', '맞춤 업무 지침 및 준비 목록'));
       gBox.appendChild(el(doc, 'p', 'sdz-note', COPY.aftercare));
@@ -919,6 +1003,8 @@ export function createStarter({ doc, api, get, reload } = {}) {
   }
 
   function wipeSession() {
+    opp.dispose();
+    oppMounted = false;
     stopPoll();
     epoch += 1;
     reqSeq += 1;
@@ -1025,8 +1111,41 @@ export function createStarter({ doc, api, get, reload } = {}) {
 
   function sync() {
     if (!root) return;
-    syncControls();
+    const info = readInfo();
+    if (!info.stamp) {
+      if (curStamp || busyAction || pollTimer !== null) {
+        curStamp = '';
+        wipeSession();
+        paint();
+      }
+      return;
+    }
+    if (info.stamp !== curStamp) {
+      wipeSession();
+      curStamp = info.stamp;
+      paint();
+      if (info.active) fetchState(false);
+      return;
+    }
+    if (!info.active) {
+      stopPoll();
+      syncControls(info);
+      return;
+    }
+    if (!syncingReload) {
+      if (!fetched) {
+        if (!busyAction && !polling) fetchState(false);
+      } else if (data && info.version !== dataVersion) {
+        invalidateGuide();
+        if (!busyAction && !polling && info.version !== attemptedVersion) {
+          fetchState(false);
+        }
+      } else if (data?.phase === 'pending' && pollTimer === null && !pollHalted && !busyAction && !polling) {
+        schedulePoll();
+      }
+    }
+    syncControls(info);
   }
 
-  return { render, sync, reset, dispose: reset };
+  return { render, sync, reset, dispose: reset, hasUnsaved: () => Boolean(opp?.hasUnsaved?.()) };
 }

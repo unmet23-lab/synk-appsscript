@@ -726,6 +726,7 @@ let solioStarterService=null;
 function solioStarterRun(input){
   if(runtime.clientId!=='platform'||smoke)return {ok:false,code:'LAUNCHER_ONLY'};
   solioStarterService??=require('./solio-starter.cjs').createSolioStarter({
+    userData:app.getPath('userData'),
     getAuthState:accountStatus,getAccessToken:()=>auth.getAccessToken(),openExternal:url=>shell.openExternal(url),
     canon:{snapshot:()=>solioCanon().snapshot(),save:value=>solioCanon().save(value)}
   });

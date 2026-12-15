@@ -501,6 +501,9 @@
     "solio-bizplan.cjs": [
       "Solio/Office"
     ],
+    "solio-opportunity.cjs": [
+      "SolioCanon"
+    ],
     "solio-canon.cjs": [
       "Office",
       "Solio/Office",

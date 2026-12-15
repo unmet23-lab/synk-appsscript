@@ -45,24 +45,33 @@ function handoff(canon,days){
     '', '스스로 점검할 일정',...days.map((d,i)=>[d.date,d.done?'확인함':'□',checklist[i]].join('  ')),
   ].join('\n');
 }
-function createSolioStarter({getAuthState,getAccessToken,canon,openExternal,fetcher=globalThis.fetch}){
+function createSolioStarter({getAuthState,getAccessToken,canon,openExternal,userData,reader,now,fetcher=globalThis.fetch}){
   const working=new Set();
+  const work=require('./solio-opportunity.cjs').createWork({userData,openExternal,reader,now});
   async function run(input){
     const who=loginOf(getAuthState);
     if(!who)return bad('SIGN_IN_REQUIRED');
     const stamp=sessionStampOf(who);
     if(!stamp||stamp!==input?.stamp)return bad('ACCOUNT_CHANGED');
     const {action,version}=input;
-    if(!['state','terms','order','setup','check'].includes(action)||!Number.isSafeInteger(version)||version<0)return bad('VALUE');
-    const more=action==='order'?['consent','termsVersion']:action==='setup'?['profile']:action==='check'?['day']:[];
+    if(!['state','terms','order','setup','check','work'].includes(action)||!Number.isSafeInteger(version)||version<0)return bad('VALUE');
+    if(action==='work'&&(typeof input.payload!=='string'||input.payload.length>12000))return bad('VALUE');
+    const more=action==='work'?['payload']:action==='order'?['consent','termsVersion']:action==='setup'?['profile']:action==='check'?['day']:[];
     if(!exact(input,['action','stamp','version',...more]))return bad('VALUE');
     if(action==='order'&&(input.consent!==true||typeof input.termsVersion!=='string'||!/^starter-v[1-9][0-9]{0,5}$/.test(input.termsVersion)))return bad('CONSENT');
     if(action==='check'&&![0,7,30].includes(input.day))return bad('VALUE');
     const profile=action==='setup'?validateProfile(input.profile):null;
     if(action==='setup'&&(!profile||version!==0))return bad('VALUE');
     const stable=()=>sameLogin(getAuthState,who);
-    if(working.has(stamp))return bad('BUSY');
-    working.add(stamp);
+    // Downloading a list must not block payment reconciliation or the care checklist.
+    let command;
+    if(action==='work'){
+      try{command=require('./solio-opportunity-model.cjs').command(input.payload)}
+      catch(err){return bad(err?.code==='SECRET_DETECTED'?'SECRET_DETECTED':'VALUE')}
+    }
+    const slot=action==='work'?stamp+(command.op==='find'?'-feed':'-work'):stamp;
+    if(working.has(slot))return bad('BUSY');
+    working.add(slot);
     try{
       const token=await getAccessToken();
       if(!stable())return bad('ACCOUNT_CHANGED');
@@ -104,6 +113,16 @@ function createSolioStarter({getAuthState,getAccessToken,canon,openExternal,fetc
       let snap=await canon.snapshot();
       if(!stable()||!snap?.ok||snap.sessionStamp!==stamp)return bad('ACCOUNT_CHANGED');
       if(snap.expectedVersion!==version)return bad('VERSION_CONFLICT');
+      if(action==='work'){
+        try{
+          const result=await work({input:command,who,snap,stable});
+          return stable()?{ok:true,phase:'paid',work:result}:bad('ACCOUNT_CHANGED');
+        }catch(err){
+          if(!stable())return bad('ACCOUNT_CHANGED');
+          const known=['ACCOUNT_CHANGED','VERSION_CONFLICT','NOT_READY','STALE','CORRUPT','RECOVERY','NETWORK','FULL','VALUE','SECRET_DETECTED'];
+          return bad(known.includes(err.code)?err.code:'UNAVAILABLE');
+        }
+      }
       if(profile){
         const result=await canon.save({canon:profile,expectedVersion:0,sessionStamp:stamp});
         if(!stable())return bad('ACCOUNT_CHANGED');
@@ -115,7 +134,7 @@ function createSolioStarter({getAuthState,getAccessToken,canon,openExternal,fetc
       if(!out.needsSetup)out.guide=handoff(snap.canon,out.days);
       return out;
     }catch{return bad(stable()?'UNAVAILABLE':'ACCOUNT_CHANGED')}
-    finally{working.delete(stamp)}
+    finally{working.delete(slot)}
   }
   return Object.freeze({run});
 }
