@@ -376,15 +376,213 @@ OnUnitActiveSec=15min
 [Install]
 WantedBy=timers.target
 U
+# 도는 중인 정리를 덮어쓰지 않도록 새 파일에 쓴 뒤 이름을 바꿔 끼운다(bash는 스크립트를 읽어 가며 돌린다)
+cat > /opt/synk-worker/임시정리.sh.new <<'TMPGC'
+#!/bin/bash
+# 15분마다(synk-tmp-gc.timer) /tmp(tmpfs)에서 시험을 돌리는 runner 계정이 남기고 아무도 쓰지 않는 것을 치운다.
+# 시간 한도에 잘려 죽은 시험은 정리 코드가 돌지 못해 임시 폴더를 통째로 남긴다(12-15 측정: 큰 시험 하나가 2만~6만 개).
+# 맨 위 항목 하나를 단위로, 주인이 runner이고 그 안의 어떤 것도 IDLE_MIN분 동안 바뀌지 않았으며(mtime · ctime), 어떤 프로세스도
+# 그 안의 것을 작업 폴더 · 열린 파일 · 메모리 대응으로 쓰지 않고(경로가 아니라 장치와 아이노드로 본다), 어느 네트워크 이름공간에서도
+# 그 안을 지나거나 그 안에 있는 유닉스 소켓을 쓰지 않고, 어느 마운트 이름공간에서도 그 안을 묶어 쓰거나(오버레이의 층 포함) 그 안에
+# 마운트를 걸지 않았을 때만 지우고, 지운 이름 묶음과 파일 수를 남긴다. 이것을 다 읽지 못한 회차는 아무것도 지우지 않는다.
+# --보기를 주면 지우지 않고 지울 것만 보여 준다. 모든 프로세스를 봐야 하므로 root로 돈다.
+set -u
+export PATH="/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:$PATH"
+T=/tmp
+LOG=/opt/synk-worker/임시정리.log
+IDLE_MIN="\${SYNK_TMP_IDLE_MIN:-120}"
+case "$IDLE_MIN" in ""|*[!0-9]*) IDLE_MIN=120;; esac
+[ "$IDLE_MIN" -ge 30 ] || IDLE_MIN=30
+DRY=0; [ "\${1:-}" = --보기 ] && DRY=1
+# runner 계정의 것만 치운다. 다른 사람 계정, root와 시스템 계정의 것은 두고, runner가 없으면 아무것도 하지 않는다.
+OWNER=$(id -u runner 2>/dev/null); case "$OWNER" in ''|0|*[!0-9]*) exit 0;; esac
+# 모든 프로세스와 마운트를 읽을 수 없으면(root가 아님, /proc를 못 읽음) 쓰는 중인지 가릴 수 없으므로 아무것도 지우지 않는다.
+ls /proc/1/fd >/dev/null 2>&1 && [ -r /proc/self/mountinfo ] && [ -r /proc/net/unix ] || { [ "$DRY" = 1 ] && echo '모든 프로세스를 읽을 수 없어 멈춤(sudo -n으로 돌린다)' >&2; exit 0; }
+MI_ALL='/proc/[0-9]*/mountinfo'
+
+log_gc() {
+  printf '%s %s\\n' "$(date -Is 2>/dev/null || date)" "$1" >> "$LOG" 2>/dev/null || true
+}
+
+[ -d "$T" ] && [ ! -L "$T" ] || exit 0
+TDEV=$(stat -c %d -- "$T" 2>/dev/null) || exit 0
+# /tmp가 든 마운트의 장치(주:부)와, 그 파일 시스템 안에서 /tmp가 놓인 자리(마운트 정보의 원본 경로를 /tmp 아래 이름으로 바꿀 때 쓴다)
+TMAJMIN=$(findmnt -n -r -o MAJ:MIN --target "$T" 2>/dev/null | tail -n 1)
+TFSROOT=$(findmnt -n -r -o FSROOT --target "$T" 2>/dev/null | tail -n 1)
+TTARGET=$(findmnt -n -r -o TARGET --target "$T" 2>/dev/null | tail -n 1)
+case "$TMAJMIN" in [0-9]*:[0-9]*) ;; *) exit 0;; esac
+case "$TFSROOT" in /*) ;; *) exit 0;; esac
+case "$TTARGET" in /*) ;; *) exit 0;; esac
+case "$TFSROOT$TTARGET" in *\\\\*) exit 0;; esac
+if [ "$TTARGET" = / ]; then rel=$T; else rel=\${T#"$TTARGET"}; fi
+case "$TFSROOT" in /) fsp=$rel;; *) fsp=$TFSROOT$rel;; esac
+case "$fsp" in ''|/) FSPRE=/;; *) FSPRE=$fsp/;; esac
+THEX=$(printf '%02x:%02x' "\${TMAJMIN%%:*}" "\${TMAJMIN#*:}")
+
+# 쓰는 중인 유닉스 소켓이 묶인 경로. 네트워크 이름공간(도커, 샌드박스)마다 소켓 표가 따로 있어 이름공간마다 그 안의 스레드 하나로
+# 읽는다(스레드 하나만 다른 이름공간에 들어간 경우도 본다). 읽던 스레드가 그 사이 끝나면 같은 이름공간의 다른 스레드로 넘어가고,
+# 끝내 못 읽은 이름공간이 있으면(그 이름공간의 스레드가 그 사이 모두 사라진 경우는 빼고) 이번에는 아무것도 지우지 않는다.
+# 상대 경로는 /tmp에서 묶었다고 본다.
+ns_cat() { cat -- "$2/net/unix" 2>/dev/null; }
+declare -A ns_ok=() ns_left=()
+sock_raw=''
+while read -r ino d; do
+  [ -n "$ino" ] || continue
+  [ -z "\${ns_ok[$ino]+x}" ] || continue
+  if s=$(ns_cat "$ino" "$d") && [ -n "$s" ]; then ns_ok[$ino]=1; sock_raw+=$s$'\\n'; else ns_left[$ino]+="$d "; fi
+done < <(printf '%s\\0' /proc/[0-9]*/task/[0-9]*/ns/net | xargs -0 -r stat -L -c '%i %n' 2>/dev/null | sed 's|/ns/net$||')
+for ino in "\${!ns_left[@]}"; do
+  [ -z "\${ns_ok[$ino]+x}" ] || continue
+  for d in \${ns_left[$ino]}; do
+    [ "$(stat -L -c %i -- "$d/ns/net" 2>/dev/null)" = "$ino" ] || continue
+    [ "$DRY" = 1 ] && echo '어느 네트워크 이름공간의 소켓 표를 읽지 못해 이번에는 지우지 않는다' >&2
+    [ "$DRY" = 1 ] || log_gc "skipped=ns-unreadable free_inodes=$(stat -f -c %d "$T" 2>/dev/null || echo ?)"
+    exit 0
+  done
+done
+sock_paths=$(printf '%s' "$sock_raw" | awk -v t="$T/" '$1 != "Num" { p = $0; for (k = 0; k < 7; k++) sub(/^[ \\t]*[^ \\t]+/, "", p); sub(/^[ \\t]+/, "", p)
+  if (p == "" || substr(p, 1, 1) == "@") next; if (substr(p, 1, 1) != "/") p = t p; print p }' | sort -u)
+# 소켓 경로를 한 칸씩 풀며(링크는 40번까지 따라간다) 지나는 /tmp 아래 맨 위 이름을 모두 낸다. 링크가 이어지면 중간 링크가 든 폴더도 낸다.
+# 상대 링크는 그 링크가 든 폴더에서, ..는 그때까지 푼 실제 자리에서 한 칸 올라간다.
+sock_tops() {
+  local p c nxt l cur hops i n
+  local -a parts rest
+  while IFS= read -r p; do
+    [ -n "$p" ] || continue
+    cur=/; hops=0; i=0
+    IFS=/ read -r -a parts <<< "\${p#/}"
+    while [ "$i" -lt "\${#parts[@]}" ]; do
+      c=\${parts[$i]}; i=$((i + 1))
+      case "$c" in ''|.) continue;; ..) cur=\${cur%/*}; [ -n "$cur" ] || cur=/; continue;; esac
+      if [ "$cur" = / ]; then nxt=/$c; else nxt=$cur/$c; fi
+      case "$nxt" in "$T"/*) n=\${nxt#"$T"/}; printf '%s\\n' "\${n%%/*}";; esac
+      if [ -L "$nxt" ] && [ "$hops" -lt 40 ]; then
+        hops=$((hops + 1)); l=$(readlink -- "$nxt") || break
+        case "$l" in /*) cur=/;; esac
+        IFS=/ read -r -a rest <<< "\${l#/}"
+        parts=("\${rest[@]}" "\${parts[@]:$i}"); i=0
+      else
+        cur=$nxt
+      fi
+    done
+  done
+}
+# 묶어 쓰는 맨 위 이름: 어느 마운트 이름공간에서든 /tmp의 파일 시스템에서 그 아래 것을 원본으로 묶어 간 마운트(도커 볼륨, bind mount),
+# /tmp 아래에 걸린 마운트 지점, /tmp 아래 폴더를 층(lowerdir, upperdir, workdir)으로 쓰는 오버레이. 마운트 정보는 공백 · 탭 · 줄바꿈 ·
+# 역슬래시(오버레이 설정 값은 쉼표와 등호까지)를 \\ooo로 적으므로 풀어서 본다. lowerdir의 층은 콜론으로 나뉘고 이름 안의 콜론은 \\:로 적힌다.
+# 쓰는 중인 소켓의 경로가 지나는 /tmp 아래 맨 위 이름도 모두 둔다(링크를 거쳐 다른 폴더에 묶은 소켓은 거쳐 간 폴더를 모두 지킨다).
+busy_names=$(
+  {
+  cat $MI_ALL 2>/dev/null | awk -v d="$TMAJMIN" -v r="$FSPRE" -v t="$T/" '
+    function dec(s,   o, i, c) {
+      o = ""
+      for (i = 1; i <= length(s); i++) {
+        c = substr(s, i, 1)
+        if (c == "\\\\" && substr(s, i + 1, 3) ~ /^[0-7][0-7][0-7]$/) {
+          o = o sprintf("%c", substr(s, i + 1, 1) * 64 + substr(s, i + 2, 1) * 8 + substr(s, i + 3, 1)); i += 3
+        } else o = o c
+      }
+      return o
+    }
+    function top(p, pre) { if (index(p, pre) != 1) return ""; p = substr(p, length(pre) + 1); sub(/\\/.*/, "", p); return p }
+    function layers(o,   m, j, e, key, v, q, z, n, L, P) {
+      m = split(o, P, ",")
+      for (j = 1; j <= m; j++) {
+        e = index(P[j], "="); if (!e) continue
+        key = substr(P[j], 1, e - 1); v = dec(substr(P[j], e + 1))
+        if (key == "lowerdir") { gsub(/\\\\:/, "\\001", v); q = split(v, L, ":") }
+        else if (key ~ /^(lowerdir\\+|datadir\\+|upperdir|workdir)$/) { q = 1; L[1] = v }
+        else continue
+        for (z = 1; z <= q; z++) { gsub(/\\001/, ":", L[z]); n = top(L[z], t); if (n != "") print n }
+      }
+    }
+    { n = ""; if ($3 == d) n = top(dec($4), r); if (n != "") print n; n = top(dec($5), t); if (n != "") print n
+      for (i = 7; i <= NF && $i != "-"; i++); if ($(i + 1) == "overlay") layers($(i + 3)) }'
+  printf '%s\\n' "$sock_paths" | sock_tops
+  } | sort -u
+)
+# 쓰는 중인 아이노드: 모든 프로세스의 작업 폴더 · 뿌리 · 열린 파일 · 메모리에 대응한 파일 가운데 /tmp의 파일 시스템에 있는 것.
+# 경로가 아니라 장치와 아이노드로 보므로 다른 이름공간의 경로, bind mount, 「 (deleted)」, 경로 표기에 흔들리지 않는다.
+# 쓰는 중인 유닉스 소켓은 묶인 경로를 따라가 아이노드를 얻는다(링크를 거쳐 다른 폴더에 놓인 소켓은 그 폴더를 지킨다).
+busy_ino=$(
+  {
+    find -L /proc/[0-9]*/cwd /proc/[0-9]*/root -maxdepth 0 -printf '%D %i\\n' 2>/dev/null
+    find -L /proc/[0-9]*/fd -mindepth 1 -maxdepth 1 -printf '%D %i\\n' 2>/dev/null
+    cat /proc/[0-9]*/maps 2>/dev/null | awk -v h="$THEX" -v d="$TDEV" '$4 == h && $5 != 0 { print d, $5 }'
+    printf '%s\\n' "$sock_paths" | sed '/^$/d' | tr '\\n' '\\0' | xargs -0 -r stat -c '%d %i' -- 2>/dev/null
+  } | awk -v d="$TDEV" '$1 == d { print $2 }' | sort -u
+)
+removed=0; freed=0; kept=0; groups=''
+declare -A busy_map=() recent_map=()
+while IFS= read -r x; do [ -n "$x" ] && busy_map[$x]=1; done <<< "$busy_names"
+# 안에 IDLE_MIN분 안에 바뀐 것이 하나라도 있는 맨 위 이름을 한 번에 훑어 미리 거른다(지우기 직전에 항목마다 다시 본다).
+# 이름에 줄바꿈이 든 파일이 다른 맨 위 이름처럼 읽히지 않도록 널 문자로 나눈다.
+while IFS= read -r -d '' x; do [ -n "$x" ] && recent_map[$x]=1; done < <(find "$T" -mindepth 1 -xdev \\( -mmin "-$IDLE_MIN" -o -cmin "-$IDLE_MIN" \\) -printf '%P\\0' 2>/dev/null | sed -z 's|/.*||' | sort -zu)
+# runner의 맨 위 항목만 장치 번호와 함께 한 번에 받는다
+while IFS= read -r -d '' x <&3; do
+  dev=\${x%%/*}; name=\${x#*/}; e=$T/$name
+  case "$name" in ''|*/*|*$'\\n'*) continue;; esac
+  case "$name" in tmux-*|ssh-*|claude*|systemd-private-*|snap-private-tmp|.X11-unix|.ICE-unix|.font-unix|.XIM-unix|.Test-unix|node-compile-cache) continue;; esac
+  [ -z "\${recent_map[$name]+x}" ] || continue
+  # 묶어 쓰거나 안에 마운트가 걸린 것, 다른 파일 시스템인 것은 둔다
+  if [ -n "\${busy_map[$name]+x}" ] || [ "$dev" != "$TDEV" ]; then kept=$((kept + 1)); continue; fi
+  # 훑다가 실패하면(사라진 파일, 못 읽는 폴더) 최근 것이 없다고 보지 않고 둔다
+  recent=$(find "$e" -xdev \\( -mmin "-$IDLE_MIN" -o -cmin "-$IDLE_MIN" \\) -print -quit 2>/dev/null) || continue
+  [ -z "$recent" ] || continue
+  inos=$(find "$e" -xdev -printf '%i\\n' 2>/dev/null) || continue
+  if [ -n "$busy_ino" ] && printf '%s\\n' "$inos" | grep -qxF -f <(printf '%s\\n' "$busy_ino"); then kept=$((kept + 1)); continue; fi
+  n=$(printf '%s\\n' "$inos" | grep -c .)
+  if [ "$DRY" = 1 ]; then printf '지울 것 %s %s\\n' "$n" "$name"; continue; fi
+  g=$(printf '%s' "$name" | sed -E 's/[-_.]?[A-Za-z0-9_]{6,}$//')
+  [ -n "$g" ] || g=$name
+  if rm -rf --one-file-system -- "$e" 2>/dev/null && [ ! -e "$e" ] && [ ! -L "$e" ]; then
+    removed=$((removed + 1)); freed=$((freed + n)); groups="$groups$n"$'\\t'"$g"$'\\n'
+  else
+    log_gc "rm-failed $name"
+  fi
+done 3< <(find "$T" -mindepth 1 -maxdepth 1 -uid "$OWNER" -printf '%D/%P\\0' 2>/dev/null)
+[ "$DRY" = 1 ] && exit 0
+top=$(printf '%s' "$groups" | awk -F '\\t' 'NF >= 2 { c[$2] += $1; k[$2]++ } END { for (g in c) print c[g] "\\t" g "x" k[g] }' | sort -rn | head -n 8 | awk -F '\\t' '{ printf "%s%s:%s", (NR > 1 ? "," : ""), $2, $1 }')
+log_gc "removed=$removed inodes=$freed busy_kept=$kept idle_min=$IDLE_MIN free_inodes=$(stat -f -c %d "$T" 2>/dev/null || echo ?) top=$top"
+if [ -f "$LOG" ] && [ ! -L "$LOG" ] && [ "$(wc -l < "$LOG" 2>/dev/null || echo 0)" -gt 1000 ]; then
+  rm -f "$LOG.tmp" && tail -n 500 "$LOG" > "$LOG.tmp" 2>/dev/null && mv -f "$LOG.tmp" "$LOG" 2>/dev/null || rm -f "$LOG.tmp" 2>/dev/null
+fi
+exit 0
+TMPGC
+chmod +x /opt/synk-worker/임시정리.sh.new && mv -f /opt/synk-worker/임시정리.sh.new /opt/synk-worker/임시정리.sh
+cat > /etc/systemd/system/synk-tmp-gc.service <<'U'
+[Unit]
+Description=SYNK worker /tmp cleanup of idle leftovers
+[Service]
+Type=oneshot
+Nice=10
+IOSchedulingClass=idle
+ExecStart=/opt/synk-worker/임시정리.sh
+U
+cat > /etc/systemd/system/synk-tmp-gc.timer <<'U'
+[Unit]
+Description=SYNK worker /tmp cleanup every 15 minutes
+[Timer]
+OnBootSec=10min
+OnUnitActiveSec=15min
+[Install]
+WantedBy=timers.target
+U
 date +%s > /opt/synk-worker/마지막일.txt
 systemctl daemon-reload
 rc=0
 systemctl enable --now synk-idle-stop.timer || { echo "쉬면 끄기 켜기 실패 $(date -Is)" >> /opt/synk-worker/켜짐.log; rc=1; }
 systemctl enable --now synk-slot-gc.timer || { echo "슬롯 정리 켜기 실패 $(date -Is)" >> /opt/synk-worker/켜짐.log; rc=1; }
+systemctl enable --now synk-tmp-gc.timer || { echo "임시 정리 켜기 실패 $(date -Is)" >> /opt/synk-worker/켜짐.log; rc=1; }
 echo "켜짐 $(date -Is)" >> /opt/synk-worker/켜짐.log
 # 부팅 디스크를 키웠을 때 파티션·파일시스템이 따라 크도록 매 부팅 안전하게 시도한다(실패해도 다음 설치를 막지 않는다).
 command -v growpart >/dev/null 2>&1 && { growpart /dev/sda 1 || true; }
 command -v resize2fs >/dev/null 2>&1 && { resize2fs /dev/sda1 || true; }
+# /tmp(tmpfs)의 파일 수 한도를 매 부팅 2백만 개로 올린다(데비안 기본 1백만, 부팅하면 기본으로 돌아간다). 큰 Git 시험 몇 개가
+# 겹쳐도 관련 시험의 준비 검사(13만 2천 개 남음)를 넘게 두고, 남는 것은 위의 임시 정리(synk-tmp-gc)가 치운다.
+if [ "$(findmnt -n -o FSTYPE /tmp 2>/dev/null)" = tmpfs ] && [ "$(stat -f -c %c /tmp 2>/dev/null || echo 0)" -lt 2097152 ]; then
+  mount -o remount,nr_inodes=2m /tmp || echo "임시 공간 한도 올리기 실패 $(date -Is)" >> /opt/synk-worker/켜짐.log
+fi
 # 처음 한 번만 깐다. 실패하면 준비.txt를 쓰지 않아 다음 켤 때 다시 한다.
 if [ ! -f /opt/synk-worker/준비.txt ]; then
   export DEBIAN_FRONTEND=noninteractive
