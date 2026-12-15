@@ -126,6 +126,28 @@ class Tests(unittest.TestCase):
         with patch.object(Path, "home", return_value=self.d), patch.object(subprocess, "run", side_effect=unlock):
             self.assertEqual(store.portable_key(self.d), b"test")
 
+    def test_notification_receipt(self):
+        replies = iter([{"eventId": "other"}, {"code": "OS_HISTORY_UNCONFIRMED"}, {"accepted": False},
+                        {"status": 1}, {}])
+        def respond(cmd, **kwargs):
+            self.assertEqual(cmd[cmd.index("-ExecutionPolicy") + 1], "RemoteSigned")
+            event = json.loads(cmd[-1].read_bytes())
+            output = dict(accepted=True, eventId=event["id"], code="OS_HISTORY_CONFIRMED")
+            output.update(next(replies))
+            return subprocess.CompletedProcess(cmd, output.pop("status", 0), json.dumps(output).encode())
+        with patch.object(entry, "STATE", self.d), patch.object(subprocess, "run") as runner, \
+                patch.dict(os.environ, {"SystemRoot": str(self.d)}):
+            runner.side_effect = respond
+            with patch.dict(os.environ):
+                del os.environ["SystemRoot"]
+                self.assertFalse(entry.notify("sync"))
+                runner.assert_not_called()
+            for _ in range(4):
+                self.assertFalse(entry.notify("sync"))
+            self.assertTrue(entry.notify("sync"))
+            self.assertTrue(entry.notify("sync"))
+            self.assertEqual(runner.call_count, 5)
+
     def test_select(self):
         p = self.d / "Documents/project"
         p.mkdir(parents=True)

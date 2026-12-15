@@ -32,5 +32,7 @@ foreach ($mode in 'backup','sync','check') {
         )
     }
     $settings = New-ScheduledTaskSettingsSet -MultipleInstances IgnoreNew -StartWhenAvailable -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -ExecutionTimeLimit (New-TimeSpan -Hours 4)
+    # Use the same normal priority as the workstation's scheduled work-method backup.
+    $settings.Priority = 5
     Register-ScheduledTask -TaskName $name -TaskPath '\' -Description $origin -Trigger $triggers -Action $task -Principal $owner -Settings $settings -Force | Select-Object TaskName,State
 }

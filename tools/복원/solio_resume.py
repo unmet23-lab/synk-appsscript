@@ -103,13 +103,21 @@ def send_alert(name):
     if event.exists() and time.time() - event.stat().st_mtime < 3600 and load(event).get("accepted"):
         return True
     title = {"backup": "최근 작업 저장", "sync": "클라우드 복사", "check": "복구 시험"}[name]
-    atomic(event, canonical({"id": os.urandom(32).hex(), "title": "솔리오 작업 백업",
-                             "body": title + "을 확인해 주세요. 마지막으로 확인된 백업은 그대로 있습니다."}))
+    event_id = os.urandom(32).hex()
+    atomic(event, canonical({"id": event_id, "title": "솔리오 작업 백업",
+                             "body": title + " 상태를 확인해 주세요. 마지막으로 확인된 백업은 그대로 있습니다."}))
     try:
-        result = subprocess.run(["powershell.exe", "-NoProfile", "-NonInteractive", "-File",
+        # Only this child process runs the local notification script, with no persistent changes.
+        root = os.environ.get("SystemRoot")
+        if not root or not Path(root).is_absolute():
+            raise OSError("NO_SYSTEM_ROOT")
+        shell = Path(root) / "System32/WindowsPowerShell/v1.0/powershell.exe"
+        result = subprocess.run([shell, "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "RemoteSigned", "-File",
                                  ROOT.parent / "backup-notify.ps1", "-EventPath", event],
                                 capture_output=True, timeout=30, creationflags=HIDDEN)
-        accepted = result.returncode == 0 and json.loads(result.stdout).get("accepted") is True
+        receipt = json.loads(result.stdout) if result.returncode == 0 else {}
+        accepted = (receipt.get("accepted") is True and receipt.get("eventId") == event_id
+                    and receipt.get("code") == "OS_HISTORY_CONFIRMED")
     except (ValueError, OSError, subprocess.SubprocessError):
         accepted = False
     atomic(event, canonical({"accepted": accepted, "time": time.time()}))
