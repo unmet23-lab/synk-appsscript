@@ -505,7 +505,7 @@
   -webkit-user-select: text;
 }
 
-.sq-editor .sq-pre:empty {
+.sq-editor .sq-pre:not(textarea):empty {
   display: none;
 }
 
@@ -514,6 +514,71 @@
   margin-top: 12px;
   font-size: 14px;
   color: var(--sq-ink);
+}
+
+.sq-editor .sq-handoff {
+  margin-top: 24px;
+  padding-top: 20px;
+  border-top: 1px solid var(--sq-rule);
+  min-width: 0;
+}
+
+.sq-editor .sq-handoff > .sq-limit:first-child {
+  margin-top: 0;
+}
+
+.sq-editor .sq-handoff .sq-limit,
+.sq-editor .sq-handoff .sq-status {
+  overflow-wrap: anywhere;
+}
+
+.sq-editor .sq-handoff .sq-actions {
+  margin-top: 16px;
+}
+
+.sq-editor .sq-handoff .sq-btn {
+  box-sizing: border-box;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+
+.sq-editor .sq-handoff .sq-status:empty {
+  min-height: 0;
+  margin-top: 0;
+}
+
+.sq-editor .sq-code {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  min-height: calc(4 * 1.7em + 32px);
+  height: calc(5 * 1.7em + 32px);
+  margin: 12px 0 0;
+  box-sizing: border-box;
+  border: 0;
+  border-left: 2px solid var(--sq-ink);
+  border-radius: 0;
+  font-size: 16px;
+  line-height: 1.7;
+  letter-spacing: inherit;
+  word-spacing: inherit;
+  overflow-x: hidden;
+  overflow-y: auto;
+  resize: vertical;
+}
+
+.sq-editor .sq-code[hidden] {
+  display: none !important;
+}
+
+.sq-editor .sq-code:focus {
+  outline: none;
+}
+
+.sq-editor .sq-code:focus-visible {
+  outline: 2px solid var(--sq-ink);
+  outline-offset: 3px;
 }
 
 /* 문의 */

@@ -28,8 +28,8 @@
 <script defer src="/assets/v13/first-solio.js"></script>
 <link rel="stylesheet" href="/shift/solio/workshop.css?v=c766b29bbe82">
 <script type="module" src="/shift/solio/workshop.mjs?v=53fd36fee424"></script>
-<link id="sq-style" rel="stylesheet" href="/shift/solio/own-quote.css?v=d7a54ebb8a61">
-<script type="module" src="/shift/solio/own-quote.mjs?v=cd52a658768e"></script>
+<link id="sq-style" rel="stylesheet" href="/shift/solio/own-quote.css?v=97459bc199f3">
+<script type="module" src="/shift/solio/own-quote.mjs?v=bbd7a6c99ca1"></script>
 </head>
 <body class="dp dp-solio">
 <main id="main" data-handoff-target="shift">
@@ -166,6 +166,16 @@
               <button type="button" id="sq-copy" class="sq-btn sq-btn-solid">견적 문구 복사하기</button>
             </div>
             <p id="sq-status" class="sq-status" role="status"></p>
+            <div class="sq-handoff">
+              <p class="sq-limit" data-sq-handoff="help">버튼을 누르면 업종, 상품, 단가, 수량, 옵션을 담은 견적 한 건 코드만 복사되며 자동 전송은 없습니다.</p>
+              <p class="sq-limit" data-sq-handoff="version">‘웹 견적 이어하기’가 있는 PC 버전에서만 쓸 수 있습니다. 이 메뉴가 보이지 않으면 위 ‘견적 문구 복사하기’를 써 주세요.</p>
+              <div class="sq-actions">
+                <button type="button" id="sq-continue" class="sq-btn sq-btn-line">PC 앱에서 이어하기</button>
+              </div>
+              <p id="sq-transfer-status" class="sq-status" role="status"></p>
+              <textarea id="sq-code" class="sq-pre sq-code" rows="5" readonly autocomplete="off" spellcheck="false" autocapitalize="off" aria-label="견적 이어하기 코드" hidden></textarea>
+              <p class="sq-limit" data-sq-handoff="note">고객 이름과 연락처는 입력하지 마시고, 공용 컴퓨터에서는 붙여 넣은 뒤 클립보드 기록을 비워 주세요.</p>
+            </div>
           </div>
         </div>
 

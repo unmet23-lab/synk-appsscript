@@ -84,7 +84,16 @@ const W = Object.freeze({
       "count": 2,
       "extra": 1500
     }
-  ]
+  ],
+  "handoff": {
+    "continue": "PC 앱에서 이어하기",
+    "help": "버튼을 누르면 업종, 상품, 단가, 수량, 옵션을 담은 견적 한 건 코드만 복사되며 자동 전송은 없습니다.",
+    "version": "‘웹 견적 이어하기’가 있는 PC 버전에서만 쓸 수 있습니다. 이 메뉴가 보이지 않으면 위 ‘견적 문구 복사하기’를 써 주세요.",
+    "label": "견적 이어하기 코드",
+    "success": "견적 코드를 복사했습니다. 솔리오 PC 앱 견적 비서의 ‘웹 견적 이어하기’에 직접 붙여 넣어 주세요.",
+    "manual": "자동 복사가 제한되어 아래 코드 한 줄을 직접 복사해 솔리오 PC 앱 견적 비서의 ‘웹 견적 이어하기’에 붙여 넣어 주세요.",
+    "note": "고객 이름과 연락처는 입력하지 마시고, 공용 컴퓨터에서는 붙여 넣은 뒤 클립보드 기록을 비워 주세요."
+  }
 });
 
 const CASE_IDS = ['cake', 'flower', 'nail', 'photo', 'cup'];
@@ -94,7 +103,7 @@ const MAX_MONEY = 9999999;
 const MAX_COUNT = 999;
 const NUM_RE = /^(?:0|[1-9]\d{0,2}(?:,\d{3})+|[1-9]\d*)$/;
 const CTRL_RE = /[\u0000-\u001F\u007F-\u009F\u2028\u2029]/;
-const BIDI_RE = /[\u061C\u200E\u200F\u202A-\u202E\u2066-\u2069]/;
+const BIDI_RE = /[\u00AD\u061C\u180E\u200B-\u200F\u202A-\u202E\u2060-\u206F\uFEFF\uFFF9-\uFFFB]/;
 
 const isText = (v) => typeof v === 'string' && v.length > 0;
 const isInt = (v, min, max) => Number.isInteger(v) && v >= min && v <= max;
@@ -130,6 +139,8 @@ function readCases() {
   for (const k of ['copied', 'fail', 'summary', 'terms', 'invalid', 'askCopied', 'mailSubject', 'total', 'limit']) {
     if (!isText(W[k])) return null;
   }
+  if (typeof W.handoff !== 'object' || W.handoff === null) return null;
+  if (!isText(W.handoff.success) || !isText(W.handoff.manual)) return null;
   if (!Array.isArray(W.cases) || W.cases.length !== CASE_IDS.length) return null;
   const map = new Map();
   for (const c of W.cases) {
@@ -167,10 +178,11 @@ const EDITOR_IDS = {
   option: 'sq-option', extra: 'sq-extra', reset: 'sq-reset', error: 'sq-error',
   result: 'sq-result', baseTotal: 'sq-base-total', optionTotal: 'sq-option-total',
   total: 'sq-total', copy: 'sq-copy', output: 'sq-output', status: 'sq-status',
+  continue: 'sq-continue', transferStatus: 'sq-transfer-status', code: 'sq-code',
   draft: 'sq-draft', copyAsk: 'sq-copy-ask', mail: 'sq-mail', askStatus: 'sq-ask-status',
 };
 const INPUT_KEYS = ['item', 'price', 'count', 'option', 'extra'];
-const BUTTON_KEYS = ['reset', 'copy', 'copyAsk'];
+const BUTTON_KEYS = ['reset', 'copy', 'continue', 'copyAsk'];
 
 function mount() {
   const cases = readCases();
@@ -205,7 +217,7 @@ function mount() {
   }
   for (const k of INPUT_KEYS) if (el[k].tagName !== 'INPUT') return;
   for (const k of BUTTON_KEYS) if (el[k].tagName !== 'BUTTON') return;
-  if (el.output.tagName !== 'PRE' || el.draft.tagName !== 'PRE') return;
+  if (el.output.tagName !== 'PRE' || el.draft.tagName !== 'PRE' || el.code.tagName !== 'TEXTAREA') return;
   if (el.mail.tagName !== 'A' || el.mail.getAttribute('href') !== `mailto:${MAIL_ADDRESS}`) return;
 
   const sheet = document.getElementById('sq-style');
@@ -245,9 +257,12 @@ function mount() {
     const inputs = INPUT_KEYS.map((k) => el[k]);
     let current = caseFromHash() || CASE_IDS[0];
     let copyToken = 0;
+    let transferToken = 0;
     let askToken = 0;
     let composing = false;
     let lastOutput = '';
+    let activePayload = '';
+    let activeRaw = null;
 
     // 문구 채우기: 비어 있는 자리만 W로 채운다.
     if (heroOk) fillIfEmpty(hero, W.hero);
@@ -268,6 +283,19 @@ function mount() {
     fillIfEmpty(el.result.querySelector('h2, h3, h4, h5, h6'), W.result);
     fillIfEmpty(el.reset, W.reset);
     fillIfEmpty(el.copy, W.copy);
+    fillIfEmpty(el.continue, W.handoff.continue);
+    for (const k of ['help', 'version', 'note']) {
+      fillIfEmpty(shadow.querySelector(`[data-sq-handoff="${k}"]`), W.handoff[k]);
+    }
+    if (!(el.code.getAttribute('aria-label') || '').trim() && isText(W.handoff.label)) {
+      el.code.setAttribute('aria-label', W.handoff.label);
+    }
+    if (!el.transferStatus.hasAttribute('role')) el.transferStatus.setAttribute('role', 'status');
+    el.code.readOnly = true;
+    el.code.removeAttribute('name');
+    el.code.setAttribute('autocomplete', 'off');
+    el.code.setAttribute('spellcheck', 'false');
+    el.code.setAttribute('autocapitalize', 'off');
     fillIfEmpty(el.copyAsk, W.askCopy);
     fillIfEmpty(el.mail, W.askMail);
 
@@ -276,10 +304,29 @@ function mount() {
     });
     const applyValues = (v) => { for (const k of INPUT_KEYS) el[k].value = v[k]; };
     const clearInvalid = () => { for (const inp of inputs) inp.removeAttribute('aria-invalid'); };
+    const sameRaw = () => Array.isArray(activeRaw)
+      && activeRaw.length === inputs.length
+      && inputs.every((inp, idx) => inp.value === activeRaw[idx]);
+    const buildPayload = (r) => `SOLIO-QUOTE-1 ${JSON.stringify({
+      industry: current,
+      product: r.name,
+      price: r.p,
+      quantity: r.n,
+      option: r.opt,
+      extra: r.e,
+    })}`;
 
     function clearCopyStatus() {
       copyToken += 1;
       setText(el.status, '');
+    }
+    function clearTransfer() {
+      transferToken += 1;
+      activePayload = '';
+      activeRaw = null;
+      setText(el.transferStatus, '');
+      el.code.value = '';
+      if (!el.code.hidden) el.code.hidden = true;
     }
     function clearAskStatus() {
       askToken += 1;
@@ -316,6 +363,7 @@ function mount() {
         setText(el.output, '');
         lastOutput = '';
         clearCopyStatus();
+        clearTransfer();
         el.result.hidden = true;
         if (el.error.hidden) el.error.hidden = false;
         setText(el.error, W.invalid);
@@ -347,6 +395,9 @@ function mount() {
         setText(el.output, text);
         clearCopyStatus();
       }
+      if (activePayload && (!sameRaw() || buildPayload(r) !== activePayload)) {
+        clearTransfer();
+      }
       el.result.hidden = false;
     }
 
@@ -367,6 +418,7 @@ function mount() {
       applyValues(defaults(cases.get(id)));
       clearInvalid();
       clearCopyStatus();
+      clearTransfer();
       clearAskStatus();
       showCase();
       recompute(null);
@@ -377,48 +429,53 @@ function mount() {
       applyValues(defaults(cases.get(current)));
       clearInvalid();
       clearCopyStatus();
+      clearTransfer();
       clearAskStatus();
       recompute(null);
     }
 
     // 초기 상태
+    clearTransfer();
     applyValues(defaults(cases.get(current)));
     showCase();
     recompute(null);
 
     // 입력
     for (const inp of inputs) {
-      inp.addEventListener('compositionstart', guard(() => { composing = true; }), opts);
+      inp.addEventListener('compositionstart', guard(() => {
+        composing = true;
+        clearTransfer();
+      }), opts);
       inp.addEventListener('compositionend', guard(() => {
         composing = false;
         inp.removeAttribute('aria-invalid');
+        clearTransfer();
         recompute(inp);
       }), opts);
       inp.addEventListener('input', guard((e) => {
         inp.removeAttribute('aria-invalid');
+        clearTransfer();
         if (e.isComposing || composing) return;
         recompute(inp);
       }), opts);
       inp.addEventListener('blur', guard(() => {
+        if (!sameRaw()) clearTransfer();
         if (!composing) recompute(null);
       }), opts);
       inp.addEventListener('change', guard(() => {
+        if (!sameRaw()) clearTransfer();
         if (!composing) recompute(null);
       }), opts);
     }
 
     el.reset.addEventListener('click', guard((e) => {
       if (e.defaultPrevented) return;
-      composing = false;
-      applyValues(defaults(cases.get(current)));
-      clearInvalid();
-      clearCopyStatus();
-      clearAskStatus();
-      recompute(null);
+      resetAll();
     }), opts);
 
     el.copy.addEventListener('click', guard((e) => {
       if (!e.isTrusted || e.defaultPrevented) return;
+      clearTransfer();
       recompute(null);
       if (el.result.hidden || !lastOutput) return;
       const text = lastOutput;
@@ -431,8 +488,53 @@ function mount() {
       });
     }), opts);
 
+    el.continue.addEventListener('click', guard((e) => {
+      if (!e.isTrusted || e.defaultPrevented) return;
+      if (composing) { clearTransfer(); return; }
+      clearTransfer();
+      recompute(null);
+      const r = validate();
+      if (r.bad.size || el.result.hidden || !cases.has(current)) return;
+      const payload = buildPayload(r);
+      const raw = inputs.map((inp) => inp.value);
+      clearCopyStatus();
+      clearAskStatus();
+      transferToken += 1;
+      const token = transferToken;
+      const id = current;
+      activePayload = payload;
+      activeRaw = raw;
+      writeClip(payload).then((ok) => {
+        if (token !== transferToken || !alive() || composing || id !== current || el.result.hidden) return;
+        if (payload !== activePayload || !sameRaw()) return;
+        const now = validate();
+        if (now.bad.size || buildPayload(now) !== payload) return;
+        try {
+          if (ok) {
+            el.code.value = '';
+            el.code.hidden = true;
+            setText(el.transferStatus, W.handoff.success);
+          } else {
+            el.code.value = payload;
+            el.code.hidden = false;
+            setText(el.transferStatus, W.handoff.manual);
+          }
+        } catch { /* 무시 */ }
+      });
+    }), opts);
+
+    el.code.addEventListener('focus', guard(() => {
+      if (el.code.hidden || !el.code.value) return;
+      try {
+        el.code.select();
+      } catch {
+        try { el.code.setSelectionRange(0, el.code.value.length); } catch { /* 무시 */ }
+      }
+    }), opts);
+
     el.copyAsk.addEventListener('click', guard((e) => {
       if (!e.isTrusted || e.defaultPrevented) return;
+      clearTransfer();
       const id = current;
       const text = cases.get(id).draft;
       askToken += 1;

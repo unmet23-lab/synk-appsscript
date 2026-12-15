@@ -27,7 +27,7 @@ function load(hash = '') {
       fire(type, patch = {}) {
         events.get(type)({ type, isTrusted: true, button: 0, preventDefault() {}, ...patch });
       },
-      closest() { return null; }, querySelector: key => all.get(key.slice(1)), scrollIntoView() {}
+      closest() { return null; }, querySelector: key => all.get(key.slice(1)), scrollIntoView() {}, select() { this.selected = this.value; }
     };
     all.set(id, node);
     return node;
@@ -56,7 +56,7 @@ function load(hash = '') {
   const node = id => all.get('sq-' + id);
   function fill(id, value) { node(id).value = String(value); node(id).fire('input'); }
   function go(id) { location.hash = '#quote-' + id; window.fire('hashchange'); }
-  return { window, fill, go, node, copies, sent };
+  return { window, fill, go, node, copies, sent, navigator };
 }
 
 test('무료 견적 체험은 본문, 글꼴과 기존 상담을 유지하고 전용 자산만 연결한다', () => {
@@ -167,4 +167,95 @@ test('복사 문구에 가상 상품 조건을 붙이고 0원으로 제외한 �
     assert.doesNotMatch(copies[1], condition);
     assert.match(copies[1], /배송비/);
   }
+});
+
+const nextTurn = () => new Promise(resolve => setImmediate(resolve));
+const transfer = data => 'SOLIO-QUOTE-1 ' + JSON.stringify(data);
+
+test('앱에 옮기는 코드에는 업종과 견적 필드 다섯 개만 순서대로 담는다', async () => {
+  for (const industry of Object.keys(totals)) {
+    const { node, fill, copies, sent } = load('#quote-' + industry);
+    fill('item', '  꽃 "A" <B>\\하나  ');
+    fill('price', '9,999,999');
+    fill('count', '999');
+    fill('option', '포장');
+    fill('extra', '0');
+    assert.deepEqual(copies, []);
+    node('continue').fire('click', { isTrusted: false });
+    node('continue').fire('click', { defaultPrevented: true });
+    node('item').fire('compositionstart');
+    node('continue').fire('click');
+    assert.deepEqual(copies, []);
+    node('item').fire('compositionend');
+    node('continue').fire('click');
+    await nextTurn();
+    assert.deepEqual(copies, [transfer({
+      industry, product: '꽃 "A" <B>\\하나', price: 9999999, quantity: 999, option: '포장', extra: 0
+    })]);
+    assert.ok(node('transfer-status').textContent);
+    assert.equal(node('code').value, '');
+    assert.deepEqual(sent, []);
+    node('copy-ask').fire('click');
+    assert.equal(copies[1], node('draft').textContent);
+    assert.equal(node('transfer-status').textContent, '');
+    node('reset').fire('click');
+    node('continue').fire('click');
+    const data = JSON.parse(copies[2].slice('SOLIO-QUOTE-1 '.length));
+    assert.equal(data.industry, industry);
+    assert.equal(data.product, node('item').value);
+    assert.equal((data.price + data.extra) * data.quantity, Number(totals[industry].replace(/[,원]/g, '')));
+  }
+});
+
+test('견적 복사 직전의 금액 오류와 숨은 문자, 이름 없는 유료 옵션은 앱으로 보내지 않는다', () => {
+  const { node, copies } = load();
+  for (const [id, bad] of [['item', '상품\u2028두 줄'], ['item', '얇은\u00ad기호'], ['item', '공백\u200b'], ['option', '옵션\u202e'],
+    ['price', '01'], ['count', '1000'], ['extra', '10,000,000'], ['option', ' ']]) {
+    node(id).value = bad;
+    node('continue').fire('click');
+    assert.equal(node('code').value, '');
+    assert.ok(node('result').hidden);
+    node('reset').fire('click');
+  }
+  assert.deepEqual(copies, []);
+});
+
+test('직접 선택용 코드는 복사 실패 때만 보이고 편집, 이탈, 복사 종류가 바뀌면 지워진다', async () => {
+  const { window, node, fill, go, navigator, sent } = load();
+  assert.match(trial, /<textarea\b[^>]*id="sq-code"[^>]*>/);
+  assert.equal(node('code').tagName, 'TEXTAREA');
+  navigator.clipboard = undefined;
+  fill('extra', '0');
+  node('continue').fire('click');
+  await nextTurn();
+  assert.equal(node('code').value, transfer({
+    industry: 'cake', product: '딸기 케이크 1호', price: 42000, quantity: 3, option: '토퍼', extra: 0
+  }));
+  node('code').fire('focus');
+  assert.equal(node('code').selected, node('code').value);
+  node('price').fire('blur');
+  assert.ok(node('code').value);
+  for (const change of [() => fill('option', '새 옵션'), () => node('reset').fire('click'),
+    () => go('cup'), () => node('copy').fire('click'), () => node('copy-ask').fire('click'),
+    () => window.fire('pagehide'), () => node('item').fire('compositionstart')]) {
+    node('continue').fire('click');
+    await nextTurn();
+    assert.ok(node('code').value);
+    change();
+    assert.equal(node('code').value, '');
+    assert.equal(node('transfer-status').textContent, '');
+  }
+  assert.deepEqual(sent, []);
+});
+
+test('복사가 늦게 실패해도 이미 바꾼 견적 내용은 화면에 돌아오지 않는다', async () => {
+  const { node, fill, navigator } = load();
+  let fail;
+  navigator.clipboard.writeText = () => new Promise((resolve, reject) => { fail = reject; });
+  node('continue').fire('click');
+  fill('item', '달라진 상품');
+  fail(new Error('denied'));
+  await nextTurn();
+  assert.equal(node('code').value, '');
+  assert.equal(node('transfer-status').textContent, '');
 });
