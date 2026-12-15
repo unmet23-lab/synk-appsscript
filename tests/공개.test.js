@@ -1426,6 +1426,26 @@ test('확인: 올라간 커밋을 다시 대조하고(남의 공개도) 지운 �
   assert.match(속.확인결과글(뒤), /지금 main\([0-9a-f]{7}\) 판으로 대조: keep\.txt/);
 });
 
+test('배포 점검: 앞 회차가 끝나도 내 변경을 포함한 대기 회차의 결과까지 기다리며 지정한 짧은 기한은 지킨다', async t => {
+  const 앞 = 'a'.repeat(40), 내 = 'b'.repeat(40), 뒤 = 'c'.repeat(40);
+  const git = { 돌리기: args => ({ status: args[0] === 'cat-file' || args.at(-1) === 뒤 ? 0 : 1 }) };
+  let 시각 = Date.now();
+  t.mock.method(Date, 'now', () => 시각);
+  const 목록 = n => {
+    시각 += 30 * 60 * 1000;
+    return [
+      실행(3, 뒤, n < 2 ? 'pending' : n === 2 ? 'in_progress' : 'completed', n < 3 ? '' : 'success', 1, '2026-10-19T00:02:00Z'),
+      실행(2, 내, 'completed', 'cancelled', 1, '2026-10-19T00:01:00Z'),
+      실행(1, 앞, n < 2 ? 'in_progress' : 'completed', n < 2 ? '' : 'success'),
+    ];
+  };
+  const 대기 = 원도구._시험.점검기다리기;
+  const 결과 = await 대기(git, 내, { gh: 가짜gh(목록), 간격ms: 1 });
+  assert.deepEqual([결과.결과, 결과.실행, 결과.뒤커밋], ['통과', 3, true]);
+  const 짧게 = await 대기(git, 내, { gh: 가짜gh(목록), 간격ms: 1, 기다림ms: 1000 });
+  assert.deepEqual([짧게.결과, 짧게.실행], ['기다림 끝', 3]);
+});
+
 test('배포 점검: 취소된 내 실행은 뒤 커밋 실행으로, 실패는 바이트가 같을 때 한 번만 다시 돌린다', async (t) => {
   const 공 = 새공개본(t, { 'a.txt': '1\n' });
   const 내커밋 = 공.올림({ 'a.txt': '2\n' }, [], '내 공개');

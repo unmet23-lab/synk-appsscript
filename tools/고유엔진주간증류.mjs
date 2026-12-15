@@ -25,7 +25,6 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import crypto from 'node:crypto';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { loadSupabaseConfig, parseSpoolForReport, recordToRpcCalls } from './원장드레인.mjs';
@@ -61,10 +60,11 @@ export const UNREGISTERED = 'unregistered';
 // 여기 없는 값은 원문 · 해시 어느 것도 리포트에 옮기지 않는다(UNREGISTERED 버킷으로만 센다).
 export const ALLOWED_TASK_SIGNATURES = new Set([
   ...['planning', 'storyboard', 'image', 'video', 'text', 'audio', 'model', 'screen', 'other'].map((s) => `taste.goreusim.${s}`),
-  'taste.pairwise.vote',
+  'taste.pairwise.vote', 'taste.final_check.verdict', 'taste.blind_aesthetic.verdict',
   ...['gaze', 'hand', 'logo', 'ratio', 'light', 'other'].map((s) => `taste.rejected_cut.${s}`),
   'guard.review.p0_resolved', 'guard.review.p1_resolved',
-  'fluency.locale_prefilter.verdict',
+  'guard.sns_comment.safety', 'guard.comprehension.preflight', 'guard.test_weakening.verdict',
+  'fluency.locale_prefilter.verdict', 'fluency.sns_comment.triage',
   'motif.shift_triage.verdict', 'motif.phase0_eval.verdict', 'motif.origin_autonomy.cycle',
   ...['immediate', 'motif_zero_edit', 'd1_retention', 'd3_drama_transfer', 'd7_unassisted_transfer', 'd14_feature_outcome', 'level_audition',
     'offline_speech_success', 'funnel_conversion', 'ad_watch_72h', 'automation_zero_fault'].map((s) => `marketing.post_perf.${s}`),
@@ -164,13 +164,11 @@ function capSignatures(map) {
 
 /**
  * ③ 스풀 집계. 경로 · 원문은 돌려주지 않는다.
- * 적격(eligibleSamples) = 본 스풀(보류 · 격리 밖)의 줄 가운데 꼴이 맞는 태스크 시그니처를 가지고, 드레인이 격리하지 않을(c19 RPC로 바뀌는) 것.
- * 변환 검사에는 이 회차에만 쓰는 임시 솔트를 쓴다(디스크의 솔트를 읽거나 만들지 않는다).
+ * 적격(eligibleSamples) = 본 스풀(보류 · 격리 밖)의 줄 가운데 꼴이 맞는 태스크 시그니처를 가지고, 드레인이 격리하지 않을(RPC로 바뀌는) 것.
  */
 export function scanSpool(spoolDir) {
   const root = path.resolve(spoolDir);
-  const salt = crypto.randomBytes(32).toString('hex');
-  const convertible = (record) => { try { return recordToRpcCalls(record, { salt }).length > 0; } catch { return false; } };
+  const convertible = (record) => { try { return recordToRpcCalls(record).length > 0; } catch { return false; } };
   const out = {
     exists: false, problem: null,
     segments: { active: 0, deferred: 0, quarantine: 0 }, records: { active: 0, deferred: 0, quarantine: 0 },

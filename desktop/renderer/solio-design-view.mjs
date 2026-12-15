@@ -87,6 +87,9 @@ export function mountSolioDesign(host, {
     doc,
     clip,
     compareNotice: args => call(canonApi, 'compareNotice', args),
+    noticeBoard: canonApi && typeof canonApi.noticeBoard === 'function'
+      ? args => call(canonApi, 'noticeBoard', args)
+      : null,
     getCanonState: () => ({
       available: Boolean(canonApi && typeof canonApi.compareNotice === 'function'),
       active: Boolean(!disposed && shown && room === 'design-canon'),
@@ -156,6 +159,7 @@ export function mountSolioDesign(host, {
     canon.readFailed = false;
     const baseSnap = canon.snap?.ok === false ? null : canon.snap;
     canon.snap = { ...(baseSnap || {}), ...snap, sessionStamp: nextStamp };
+    if (snap.ok !== false && snap.expectedVersion === undefined && isObj(snap.canon) && Number.isInteger(snap.canon.version)) canon.snap.expectedVersion = snap.canon.version;
     const latest = normalizeCanon(snap.canon ?? canon.snap.canon);
     // 고치던 것이 없으면 새 판을 그대로 받는다. 고치던 것이 있으면 손님의 글을 지키고, 저장 때 버전 충돌로 알린다
     if (force || !canon.draft || !canon.editBase || !canonDirty(canon.editBase, canon.draft)) {
@@ -470,7 +474,8 @@ export function mountSolioDesign(host, {
     const sc = canonScene({ ...canon.snap, canon: canon.editBase }, canon.draft, { ...canon.ui, busy: canon.busy });
     const a = sc.actions, r = sc.readiness;
     const starterNode = starter.render();
-    const out = [head(sc.title, sc.sub), ...(starterNode ? [starterNode] : []), noticeView.render()];
+    if (starterNode) { if (canon.busy) starterNode.setAttribute?.('inert', ''); else starterNode.removeAttribute?.('inert'); starterNode.inert = Boolean(canon.busy); }
+    const out = [head(sc.title, sc.sub), ...(starterNode && canon.busy ? [h(doc, 'p', { role: 'status' }, '사업 정보를 처리하고 있어 잠시 뒤 사용할 수 있습니다.')] : []), ...(starterNode ? [starterNode] : []), noticeView.render()];
     out.push(h(doc, 'div', { class: 'sdz-gauge' },
       h(doc, 'p', { class: 'sdz-gauge-t' }, h(doc, 'span', { class: 'sdz-num' }, r.pctText), r.missingText ? h(doc, 'span', { class: 'sdz-gauge-m' }, r.missingText) : null),
       h(doc, 'div', { class: 'sdz-bar', role: 'progressbar', 'aria-valuemin': '0', 'aria-valuemax': '100', 'aria-valuenow': String(r.score), 'aria-label': r.pctText }, h(doc, 'i', { style: `width:${r.score}%` }))));
@@ -990,6 +995,12 @@ export function mountSolioDesign(host, {
       .then(res => { if (!isObj(res) || res.ok !== true) col.seen.delete(key); }, () => { col.seen.delete(key); });
   }
   async function canonCall(method, args) {
+    if (
+      (method === 'save' || method === 'importBizplan' || method === 'revert' || (method === 'sendToBizplan' && typeof onOpenBizplan === 'function')) &&
+      starter?.hasUnsaved?.() &&
+      (typeof doc?.defaultView?.confirm !== 'function' ||
+        !doc.defaultView.confirm(method === 'sendToBizplan' ? '저장하지 않은 공고 입력이 있습니다. 입력한 내용을 버리고 심사 화면으로 이동할까요?' : '저장하지 않은 공고 입력이 있습니다. 입력한 내용을 버리고 사업 정보를 변경할까요?'))
+    ) return null;
     canon.busy = true; canon.ui.notice = ''; paint();
     const my = gen;
     const r = await call(canonApi, method, args);

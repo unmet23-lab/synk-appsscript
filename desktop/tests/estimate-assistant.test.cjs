@@ -2322,7 +2322,7 @@ test('메일함 요약에는 현재 견적의 조건만 남고 다른 본문과 
   const padding=Array(35).fill('> 인용한 이전 거래 메시지입니다.').join('\n');
   const mail=inspectThread([{...old,text:old.text+'\n'+padding}]);
   const summary=publicView({threads:[mail],boxes:[],quotes:[],jobs:[],handoffs:[]},{}).threads[0];
-  assert.equal(summary.request,'30초 세로 제품 영상 3편 · 수정 2회 · 희망 납품일 확인 필요');
+  assert.equal(summary.request,'30초 세로 제품 영상 3편, 수정 2회, 희망 납품일 확인 필요');
   assert.ok(summary.request.length*8<(old.text+padding).length);
   assert.doesNotMatch(summary.request,/이전 거래/);
   const part=(mimeType,text)=>({mimeType,body:{data:Buffer.from(text).toString('base64url')}});

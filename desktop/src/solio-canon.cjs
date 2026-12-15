@@ -1009,7 +1009,7 @@ function nextRecordId(at, last) {
   return new Date(Math.max(at, prev + 1000)).toISOString().replace(/[-:]/g, '').replace(/\.\d+Z$/, 'Z') + '-' + randomUUID();
 }
 
-function createSolioCanon({userData, getAuthState, llm = null, getLlm = null, saveFile = null, bizplanPlace = null, onChanged = () => {}, now = Date.now, io = fs} = {}) {
+function createSolioCanon({userData, getAuthState, noticeSource, openNotice, notifyDeadline, llm = null, getLlm = null, saveFile = null, bizplanPlace = null, onChanged = () => {}, now = Date.now, io = fs} = {}) {
   if (!userData || typeof userData !== 'string') throw new TypeError('userData required');
   if (typeof getAuthState !== 'function') throw new TypeError('getAuthState required');
   const root = path.join(path.resolve(userData), 'SolioCanon');
@@ -1416,7 +1416,11 @@ function createSolioCanon({userData, getAuthState, llm = null, getLlm = null, sa
     clearPendingExports();
     lastLoginKey = null;
   }
-  return {snapshot, compareNotice, save, importBizplan, guideDraft, strengthen, revert, exportMarkdown, sendToBizplan, brief, accountChanged, root};
+  const board = require('./solio-notice-board.cjs').createNoticeBoard({
+    authorized, same, root, dirOf, lockOf, readCanon, now,
+    source:noticeSource, openExternal:openNotice, notify:notifyDeadline,
+  });
+  return {...board, snapshot, compareNotice, save, importBizplan, guideDraft, strengthen, revert, exportMarkdown, sendToBizplan, brief, accountChanged, root};
 }
 
 /* 디자인실 · 외부 MCP용 확장 브리프: 5필드 + 정본의 나머지 칸. 정본이 비어도 원클릭 · 부서 계획서로 보충한다 */

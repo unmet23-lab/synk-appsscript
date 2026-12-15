@@ -149,6 +149,45 @@ export function mountSolioChief({ doc = globalThis.document, api = null, onClose
     sec.append(acts);
     return sec;
   }
+  function mailFollowupRows(state) {
+    if (state.loading || state.loadFailed || state.auth || state.compartment !== 'company' || state.snapshot?.compartment !== 'company') return [];
+    const raw = state.snapshot?.mailFollowups;
+    if (!Array.isArray(raw)) return [];
+    const out = [];
+    const seen = new Set();
+    for (const x of raw) {
+      if (!x || typeof x !== 'object') continue;
+      const departmentId = typeof x.departmentId === 'string' ? x.departmentId.trim() : '';
+      if (!departmentId || seen.has(departmentId)) continue;
+      const open = typeof x.open === 'number' && Number.isFinite(x.open) && x.open > 0 ? Math.floor(x.open) : 0;
+      if (!open) continue;
+      const due = typeof x.due === 'number' && Number.isFinite(x.due) && x.due > 0 ? Math.floor(x.due) : 0;
+      const overdue = typeof x.overdue === 'number' && Number.isFinite(x.overdue) && x.overdue > 0 ? Math.floor(x.overdue) : 0;
+      seen.add(departmentId);
+      const departmentName = typeof x.departmentName === 'string' ? x.departmentName.trim() : '';
+      const parts = [`메일 할 일 ${open}건`];
+      if (due) parts.push(`마감 임박 ${due}건`);
+      if (overdue) parts.push(`기한 지남 ${overdue}건`);
+      const baseLabel = `${parts.join(', ')} (치프 할 일 필터에서 확인)`;
+      out.push({ departmentId, open, due, overdue, label: departmentName ? `${departmentName} ${baseLabel}` : baseLabel });
+    }
+    return out;
+  }
+  function mailFollowupBox(rows, deciding = false) {
+    const sec = el('section', 'sc-sec');
+    sec.setAttribute('aria-label', '메일 할 일');
+    const ul = el('ul', 'sc-links');
+    for (const r of rows) {
+      const li = el('li');
+      const linkBtn = btn(r.label, 'mail-followup', r.departmentId, 'sc-link', deciding);
+      linkBtn.title = r.label;
+      linkBtn.setAttribute('title', r.label);
+      li.append(linkBtn);
+      ul.append(li);
+    }
+    sec.append(ul);
+    return sec;
+  }
   function links(list) {
     const ul = el('ul', 'sc-links');
     for (const a of list) { const li = el('li'); li.append(btn(a.label, 'nav', a.capability + '|' + a.departmentId, 'sc-link')); ul.append(li); }
@@ -159,6 +198,7 @@ export function mountSolioChief({ doc = globalThis.document, api = null, onClose
     if (sc.error) { const p = el('p', 'sc-alert', sc.error); p.setAttribute('role', 'alert'); out.push(p); }
     if (sc.notice) out.push(el('p', 'sc-notice', sc.notice));
     if (sc.caution) out.push(el('p', 'sc-notice', CHIEF_TEXT.caution));
+    if (Array.isArray(sc.mailFollowups) && sc.mailFollowups.length && sc.state !== 'loading' && sc.state !== 'auth') out.push(mailFollowupBox(sc.mailFollowups, sc.deciding));
     switch (sc.state) {
       case 'loading': out.push(section(el('p', 'sc-k', CHIEF_TEXT.loading))); break;
       case 'auth': out.push(section(el('h3', 'sc-h2', CHIEF_TEXT.authTitle), el('p', 'sc-note', CHIEF_TEXT.authLead))); break;
@@ -242,7 +282,8 @@ export function mountSolioChief({ doc = globalThis.document, api = null, onClose
   function paint() {
     if (!openFlag) return;
     const sc = buildChiefScene(st);
-    kit.render({ ...sc, fieldSeq: st.fieldSeq || 0 }, s => [...head(s), ...body(s), ...(s.foot ? [foot(s)] : [])], 'sc-in sc-' + sc.state);
+    const mailFollowups = mailFollowupRows(st);
+    kit.render({ ...sc, ...(mailFollowups.length ? { mailFollowups } : {}), fieldSeq: st.fieldSeq || 0 }, s => [...head(s), ...body(s), ...(s.foot ? [foot(s)] : [])], 'sc-in sc-' + sc.state);
     // 확인 카드가 새로 서면 기본 초점은 「이번엔 건너뛰기」
     if (sc.card && sc.card.token !== focusedGate) {
       focusedGate = sc.card.token;
@@ -286,7 +327,14 @@ export function mountSolioChief({ doc = globalThis.document, api = null, onClose
     st.loading = false;
     if (res?.code === 'AUTH_CHANGED') { authChanged(); paint(); return; }
     // 새 계정으로 다시 열다 다른 까닭으로 실패하면 더 다시 열지 않으니 「잠시 뒤 다시 엽니다」를 걷는다(카본 A2)
-    if (!res?.ok) { st.error = chiefCodeSay(res); st.loadFailed = true; st.auth = false; paint(); return; }
+    if (!res?.ok) {
+      if (st.snapshot && st.snapshot.compartment !== st.compartment) st.snapshot = null;
+      st.error = chiefCodeSay(res);
+      st.loadFailed = true;
+      st.auth = false;
+      paint();
+      return;
+    }
     // 앞선 화면 읽기 실패 알림은 성공하면 걷는다(동작 실패 알림은 그대로 둔다)
     if (st.loadFailed) { st.error = ''; st.loadFailed = false; }
     st.auth = false;
@@ -389,6 +437,20 @@ export function mountSolioChief({ doc = globalThis.document, api = null, onClose
         return;
       }
       case 'ack': if (st.run) await call('acknowledgeOutcome', { runId: st.run.runId }); return;
+      case 'mail-followup': {
+        if (st.deciding) return;
+        const deptId = typeof arg === 'string' ? arg.trim() : '';
+        const row = deptId ? mailFollowupRows(st).find(x => x.departmentId === deptId) : null;
+        if (!row) return;
+        let ok = false;
+        try { ok = onNavigateFeature({ capability: 'auto-reply', departmentId: row.departmentId }) === true; } catch { ok = false; }
+        if (!ok) {
+          if (openFlag) { st.notice = ''; st.error = '방을 열지 못했습니다. 사무실에서 부서가 그대로 있는지 확인해 주세요.'; paint(); }
+          return;
+        }
+        close();
+        return;
+      }
       case 'nav': {
         const [capability, departmentId] = String(arg).split('|');
         // 창을 닫으면 지금 상태를 비우므로 실행 번호와 칸을 먼저 잡아 둔다

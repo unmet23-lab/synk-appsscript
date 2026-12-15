@@ -273,7 +273,7 @@ test('solioCanon and solioDesign are frozen, use their own channels, and pass on
   const {exposed, calls, listeners} = load();
   const {solioCanon, solioDesign} = exposed[0][1];
   assert.ok(Object.isFrozen(solioCanon) && Object.isFrozen(solioDesign));
-  assert.deepEqual(Object.keys(solioCanon), ['snapshot', 'compareNotice', 'save', 'importBizplan', 'guideDraft', 'strengthen', 'revert', 'exportMarkdown', 'sendToBizplan', 'onChanged']);
+  assert.deepEqual(Object.keys(solioCanon), ['snapshot', 'noticeBoard', 'compareNotice', 'save', 'importBizplan', 'guideDraft', 'strengthen', 'revert', 'exportMarkdown', 'sendToBizplan', 'onChanged']);
   assert.deepEqual(Object.keys(solioDesign), ['snapshot', 'generate', 'selectDraft', 'revise', 'revert', 'exportHtml', 'exportReact', 'checkSlop', 'setPreference',
     'brandGenerate', 'brandConfirm', 'brandImportOffice', 'refsSelect', 'refsApplyPreset', 'refsAutoPick', 'refsAdd', 'refsRemove', 'packGenerate', 'packUpdate', 'packExport', 'mcpConnect', 'mcpDisconnect', 'mcpRotateToken',
     'mcpSkillText', 'mcpSaveSkill', 'onChanged']);
@@ -284,6 +284,16 @@ test('solioCanon and solioDesign are frozen, use their own channels, and pass on
   // 정본 (r6 A1·GA1: 전역 lastCanonStamp 폴백 없이 명시적 sessionStamp 필수)
   const ST = 'a'.repeat(32);
   assert.deepEqual(await sent(solioCanon.snapshot()), ['synk:solio-canon-snapshot']);
+  const board = {op:'list', expectedVersion:3, sessionStamp:ST};
+  const entry = {id:'', title:'공고', text:'제출서류: 계획서', deadline:'', sourceId:'', remind:false, checked:[]};
+  const put = {...board,op:'put',item:entry,revision:0};
+  for(const req of [board,{...board,op:'recommend'},{...board,op:'open',sourceId:'PBLN_000000000128381'},put]){
+    assert.deepEqual(await sent(solioCanon.noticeBoard(req)),['synk:solio-canon-act','noticeBoard',req]);
+  }
+  for(const bad of [{...board,sessionStamp:''},{...board,memberId:'x'},{...board,op:'open',sourceId:'https://invalid.example'},
+    {...put,item:{...entry,extra:'x'}},{...put,item:{...entry,checked:['x'.repeat(21)]}},{...put,revision:-1}]){
+    assert.deepEqual(await sent(solioCanon.noticeBoard(bad)),VALUE);
+  }
   const notice = {text: '\r\n'.repeat(299) + '가'.repeat(19402), expectedVersion: 3, sessionStamp: ST};
   assert.deepEqual(await sent(solioCanon.compareNotice(notice)), ['synk:solio-canon-act', 'compareNotice', notice]);
   for (const bad of [null, {}, {...notice, text: ' '}, {...notice, expectedVersion: '3'}, {...notice, sessionStamp: ''},

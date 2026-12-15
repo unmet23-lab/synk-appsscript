@@ -1,10 +1,10 @@
 //! One conversion for the weekly eligibility count and the actual sender.
 use super::*;
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
+use serde_json::ser::{CompactFormatter, Formatter};
 use serde_json::value::RawValue;
-use sha2::{Digest, Sha256};
 
-pub const ALLOWED_RPCS: [&str; 7] = [
+pub const ALLOWED_RPCS: [&str; 9] = [
     "ingest_anon_decision_trace",
     "ingest_anon_micro_signal",
     "ingest_anon_human_diff",
@@ -12,6 +12,15 @@ pub const ALLOWED_RPCS: [&str; 7] = [
     "system_ingest_user_spooled_micro_signal",
     "system_ingest_user_spooled_human_diff",
     "system_ingest_delayed_reward",
+    "system_ingest_internal_trace",
+    "system_ingest_internal_human_diff",
+];
+const INTERNAL_DIFF_ROLES: [&str; 5] = [
+    "FOUNDER_DIRECTOR",
+    "INSTRUCTOR",
+    "MENTOR",
+    "COUNSELOR",
+    "REDTEAM_CRITIC",
 ];
 pub const LAYERS: [&str; 5] = [
     "L0_CODE",
@@ -42,9 +51,6 @@ fn uuid(v: &Value) -> Option<String> {
         }))
     .then(|| s.to_ascii_lowercase())
 }
-fn hash(s: &str) -> String {
-    format!("{:x}", Sha256::digest(s.as_bytes()))
-}
 fn number(v: &Value) -> Option<f64> {
     match v {
         Value::String(s) if s.trim().is_empty() => Some(0.),
@@ -69,34 +75,43 @@ fn js_string(v: &Value) -> String {
             })
             .collect::<Vec<_>>()
             .join(","),
+        Value::Number(_) => js_json(v),
         _ => v.to_string(),
     }
 }
 fn array(v: &Value) -> Value {
     if v.is_array() { v.clone() } else { json!([]) }
 }
-// Normalize only generated arguments, never pre-serialized RPC bodies.
-fn normalize_numbers(value: &mut Value) {
-    match value {
-        Value::Object(map) => map.values_mut().for_each(normalize_numbers),
-        Value::Array(items) => items.iter_mut().for_each(normalize_numbers),
-        Value::Number(n) if n.is_f64() => {
-            if let Some(x) = n.as_f64()
-                && x.is_finite()
-                && x.fract() == 0.0
-                && (i64::MIN as f64..-(i64::MIN as f64)).contains(&x)
-            {
-                *value = Value::from(x as i64);
-            }
+// JSON.stringify uses fixed notation from 1e-6 up to (but excluding) 1e21.
+// Apply this only to generated arguments. Direct RPCs keep their original bytes.
+struct JsFormatter;
+impl Formatter for JsFormatter {
+    fn write_f64<W: io::Write + ?Sized>(&mut self, writer: &mut W, value: f64) -> io::Result<()> {
+        if value == 0.0 {
+            writer.write_all(b"0")
+        } else if (1e-6..1e21).contains(&value.abs()) {
+            write!(writer, "{value}")
+        } else {
+            CompactFormatter.write_f64(writer, value)
         }
-        _ => {}
     }
 }
-fn make(rpc: &'static str, mut args: Value) -> Call {
-    normalize_numbers(&mut args);
+
+fn js_json(value: &Value) -> String {
+    let mut bytes = Vec::new();
+    value
+        .serialize(&mut serde_json::Serializer::with_formatter(
+            &mut bytes,
+            JsFormatter,
+        ))
+        .expect("serializing a JSON value to a Vec cannot fail");
+    String::from_utf8(bytes).expect("JSON is UTF-8")
+}
+
+fn make(rpc: &'static str, args: Value) -> Call {
     Call {
         rpc,
-        body: args.to_string(),
+        body: js_json(&args),
     }
 }
 #[derive(Deserialize)]
@@ -106,7 +121,7 @@ struct Direct<'a> {
     #[serde(borrow, rename = "rpcArgs")]
     args: &'a RawValue,
 }
-pub fn calls(raw: &RawValue, salt: &str) -> Option<Vec<Call>> {
+pub fn calls(raw: &RawValue, _salt: &str) -> Option<Vec<Call>> {
     // Never run ready-to-send RPC arguments through a number conversion.
     if let Ok(call) = serde_json::from_str::<Direct>(raw.get()) {
         let rpc = *ALLOWED_RPCS.iter().find(|&&x| x == call.rpc)?;
@@ -140,15 +155,6 @@ pub fn calls(raw: &RawValue, salt: &str) -> Option<Vec<Call>> {
     let mut candidates = array(&r["candidateActions"]);
     let mut chosen = r["chosenAction"].clone();
     let mut second = None;
-    let claim = hash(&format!(
-        "claim:{salt}:{}",
-        if r["traceSeed"].is_null() {
-            seed.to_owned()
-        } else {
-            js_string(&r["traceSeed"])
-        }
-    ));
-    let session = format!("anon_{}", &hash(&claim)[..32]);
     match r["recordKind"].as_str()? {
         "decision_trace" => (),
         "taste_human_diff" => {
@@ -195,13 +201,26 @@ pub fn calls(raw: &RawValue, salt: &str) -> Option<Vec<Call>> {
                     .flatten()
                     .map(js_string)
                     .collect();
+                if tags.len() > 32 || tags.join(",").len() > 4096 {
+                    return None;
+                }
+                let role = match r.get("actorRole") {
+                    Some(value) => value.as_str().filter(|s| INTERNAL_DIFF_ROLES.contains(s))?,
+                    None if tags.iter().any(|s| s == "ai_judge_vote")
+                        && !tags.iter().any(|s| s == "owner_vote") =>
+                    {
+                        "REDTEAM_CRITIC"
+                    }
+                    None => "FOUNDER_DIRECTOR",
+                };
                 second = Some(make(
-                    "ingest_anon_human_diff",
+                    "system_ingest_internal_human_diff",
                     json!({
                         "p_diff_id":uuid(&r["diff_id"])?,"p_trace_id":trace,
-                        "p_anonymous_session_id":session,"p_claim_secret":claim,
+                        "p_actor_role":role,
                         "p_ai_draft_payload":r["aiDraftPayload"],"p_human_final_payload":chosen,
-                        "p_rejected_alternatives":rejected,"p_taste_or_error_tags":tags
+                        "p_rejected_alternatives":rejected,"p_taste_or_error_tags":tags,
+                        "p_verified_by_test":r["verifiedByTest"].as_bool().unwrap_or(true)
                     }),
                 ));
             }
@@ -270,20 +289,69 @@ pub fn calls(raw: &RawValue, salt: &str) -> Option<Vec<Call>> {
         || provider.is_empty()
         || provider.encode_utf16().count() > 120
         || !chosen.is_object()
-        || state.to_string().len() > 32768
-        || candidates.to_string().len() > 32768
-        || chosen.to_string().len() > 16384
+        || js_json(&state).len() > 32768
+        || js_json(&candidates).len() > 32768
+        || js_json(&chosen).len() > 16384
     {
         return None;
     }
     let first = make(
-        "ingest_anon_decision_trace",
+        "system_ingest_internal_trace",
         json!({
-            "p_trace_id":trace,"p_parent_trace_id":null,"p_anonymous_session_id":session,"p_claim_secret":claim,
+            "p_trace_id":trace,"p_parent_trace_id":null,
             "p_business_unit":unit,"p_engine_source":"ORIGIN_LOOP","p_task_signature":task,
             "p_state_snapshot":state,"p_candidate_actions":candidates,"p_chosen_action":chosen,
             "p_propensity_score":1,"p_is_exploration":false,"p_execution_layer":layer,"p_model_provider_id":provider
         }),
     );
     Some(std::iter::once(first).chain(second).collect())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn generated_numbers_match_json_stringify() {
+        let text = "[0.000001,-0.000001,1e-7,0.20537862668430762,100000000000000000000,1e+21]";
+        let value: Value = serde_json::from_str(text).unwrap();
+        assert_eq!(js_json(&value), text);
+        assert_eq!(js_json(&json!([-0.0, 1.0])), "[0,1]");
+    }
+
+    #[test]
+    fn internal_diff_validates_before_sending_either_call() {
+        let mut row = json!({
+            "recordKind":"taste_human_diff","source":"goreusim","seed":"test",
+            "taskSignature":"taste.goreusim.image","businessUnit":"CONTENTS",
+            "trace_id":"12345678-1234-5678-9234-123456789abc",
+            "diff_id":"12345678-1234-5678-9234-123456789abd",
+            "humanFinalPayload":{},"aiDraftPayload":{},"tags":["ai_judge_vote"],
+            "verifiedByTest":false
+        });
+        let convert = |row: &Value| calls(&serde_json::value::to_raw_value(row).unwrap(), "");
+        for (owner, role) in [(false, "REDTEAM_CRITIC"), (true, "FOUNDER_DIRECTOR")] {
+            if owner {
+                row["tags"]
+                    .as_array_mut()
+                    .unwrap()
+                    .push(json!("owner_vote"));
+            }
+            let pair = convert(&row).unwrap();
+            assert_eq!(pair[0].rpc, "system_ingest_internal_trace");
+            assert_eq!(pair[1].rpc, "system_ingest_internal_human_diff");
+            let args: Value = serde_json::from_str(&pair[1].body).unwrap();
+            assert_eq!(args["p_actor_role"], role);
+            assert_eq!(args["p_verified_by_test"], false);
+        }
+        row["actorRole"] = json!("USER_SELF");
+        assert!(convert(&row).is_none());
+        row["actorRole"] = json!("MENTOR");
+        row["tags"] = json!(["가".repeat(1365), ""]);
+        assert!(convert(&row).is_some());
+        row["tags"][1] = json!("x");
+        assert!(convert(&row).is_none());
+        row["tags"] = json!(vec!["x"; 33]);
+        assert!(convert(&row).is_none());
+    }
 }

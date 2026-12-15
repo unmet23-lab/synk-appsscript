@@ -138,8 +138,7 @@ pub fn scan(root: &Path, p: &Value, d: Deadline) -> Result<Value> {
             };
             let record = serde_json::from_str(raw.get()).unwrap_or(Value::Null);
             let (kind, engine, sig, layer) = classify(&record, &p["allowedSignatures"]);
-            let convertible =
-                bucket == "active" && rpc::calls(raw, "00000000000000000000000000000000").is_some();
+            let convertible = bucket == "active" && rpc::calls(raw, "").is_some();
             *counts
                 .entry((bucket.into(), kind, engine, sig, layer, convertible))
                 .or_default() += 1;

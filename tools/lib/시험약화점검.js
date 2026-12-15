@@ -18,6 +18,8 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const { spawnSync } = require('node:child_process');
+const { sha256Hex } = require('./cortex-common.cjs');
+const { capturePrivateDecision } = require('./고유학습포집.js');
 
 const MAX_DIFF_BYTES = 512 * 1024;
 const MAX_UNTRACKED_FILES = 50;
@@ -258,7 +260,7 @@ function inspectUntracked({ workDir, env, spawnSyncImpl, timeoutMs }) {
   return { findings, truncated };
 }
 
-function inspectTestWeakening({ workDir, baseRef = 'origin/master', env = process.env, spawnSyncImpl = spawnSync, timeoutMs = 10_000 } = {}) {
+function inspectTestWeakening({ workDir, baseRef = 'origin/master', env = process.env, spawnSyncImpl = spawnSync, timeoutMs = 10_000, spoolDir } = {}) {
   try {
     if (typeof workDir !== 'string' || !workDir) return failOpen();
     if (typeof baseRef !== 'string' || !baseRef || baseRef.startsWith('-')) return failOpen();
@@ -277,6 +279,20 @@ function inspectTestWeakening({ workDir, baseRef = 'origin/master', env = proces
       truncated = true;
     }
     const findings = [...analyzeDiff(out), ...untracked.findings];
+    capturePrivateDecision(() => {
+      const diffDigest = sha256Hex(out);
+      return {
+        source: 'test_weakening_guard', businessUnit: 'CORE_OPS', taskSignature: 'guard.test_weakening.verdict',
+        executionLayer: 'L0_CODE', provider: 'internal-test-weakening-guard',
+        stateSnapshot: { diffDigest, findingCount: Math.min(999, findings.length), truncated: Boolean(truncated) },
+        candidateActions: ['clean', 'weakened'],
+        chosenAction: {
+          verdict: findings.length ? 'weakened' : 'clean',
+          kinds: [...new Set(findings.map(f => f.kind).filter(k => /^[a-z_]{1,32}$/.test(k)))],
+        },
+        seed: `test_weakening:${diffDigest}:${findings.length}:${truncated ? '1' : '0'}`,
+      };
+    }, spoolDir);
     return { ran: true, weakened: findings.length > 0, truncated, findings };
   } catch {
     return failOpen();

@@ -5,7 +5,9 @@ import path from 'node:path';
 import os from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { createHash } from 'node:crypto';
-import { spawnSync } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
+import http from 'node:http';
+import { once } from 'node:events';
 import { createSyntheticPhase0Study, evaluatePhase0Study } from '../packages/motif/src/eval-phase0.mjs';
 import { L1문법선필터, 포집현지어판정 } from '../tools/lib/현지어선검사.js';
 import { 대조하기 } from '../tools/현지어대조.js';
@@ -14,8 +16,13 @@ import { example, extractionSql } from '../tools/결정론리허설.mjs';
 import { 적재 } from '../tools/SHIFT적재분류.js';
 import { main as autonomy } from '../tools/오리진자율엔진.mjs';
 import capture from '../tools/lib/고유학습포집.js';
+import { 포집최종확인판정 } from '../tools/최종확인.js';
+import { 포집미학맹검판정 } from '../tools/미학맹검.js';
+import comments from '../tools/sns댓글소통/실행.js';
+import { inspectBoardCard } from '../tools/lib/이해도연결.js';
+import { inspectTestWeakening } from '../tools/lib/시험약화점검.js';
 import { verifyPinnedBinary } from '../tools/lib/cortex-native-bridge.mjs';
-import { recordToRpcCalls } from '../tools/원장드레인.mjs';
+import { ALLOWED_RPCS, recordToRpcCalls } from '../tools/원장드레인.mjs';
 import * as weekly from '../tools/고유엔진주간증류.mjs';
 import { inspectCanonicalPayload, inspectRawTextFragment, runScrubVerification, main as scrub } from '../tools/원장스크럽검증.mjs';
 
@@ -111,7 +118,7 @@ test('네 포집기의 원문 비노출, 드레인 변환, 네 엔진의 정식 
   await t.test('네 포집기의 실제 스풀을 드레인 인수로 변환해 c20 TRACE로 조립하면 모두 통과한다', () => {
     for (const row of rows) {
       const calls = recordToRpcCalls(row, { salt: 'a'.repeat(64) });
-      assert.deepEqual(calls.map(c => c.rpc), ['ingest_anon_decision_trace']);
+      assert.deepEqual(calls.map(c => c.rpc), ['system_ingest_internal_trace']);
       assert.ok(row.candidateActions.includes(row.chosenAction.route ?? row.chosenAction.verdict));
       checkTrace(calls[0].args, row);
     }
@@ -129,8 +136,8 @@ test('네 포집기의 원문 비노출, 드레인 변환, 네 엔진의 정식 
     const row = captured[seed];
     assert.ok(row, seed);
     const calls = recordToRpcCalls(row, { salt: 'a'.repeat(64) });
-    const expected = ['ingest_anon_decision_trace'];
-    if (seed !== 'review') expected.push('ingest_anon_human_diff');
+    const expected = ['system_ingest_internal_trace'];
+    if (seed !== 'review') expected.push('system_ingest_internal_human_diff');
     assert.deepEqual(calls.map(c => c.rpc), expected, seed);
     checkTrace(calls[0].args, row);
     assert.deepEqual(calls[0].args.p_candidate_actions, seed === 'pick' ? ['a', 'b'] : []);
@@ -154,6 +161,207 @@ test('네 포집기의 원문 비노출, 드레인 변환, 네 엔진의 정식 
     assert.deepEqual(e.taskSignatures, Object.fromEntries(signatures.map(s => [s, 1])));
     assert.deepEqual([e.eligibleSamples, e.wouldQuarantine, e.taskSignatures.unregistered ?? 0], [signatures.length, 0, 0]);
   }
+});
+
+test('실전 판정 여섯 종류는 스풀에 원문 없이 남고 모두 내부 TRACE 스크럽과 엔진 배정을 통과한다', async t => {
+  const { dir, spoolDir, records, read } = fixture(t);
+  const externalId = '9123456789012345678', phone = '010-1234-5678';
+  const secret = '비공개메모', mediaPath = path.join(dir, '비공개영상.mp4');
+  const bundle = { name: mediaPath, prep: { 브랜드: 'synkbrief' } };
+  const result = { 결과: '작은 흠', 메모: secret, 갈래: [secret], 독립검수: secret, 파일: [{ 경로: mediaPath, 해시: sha('video') }] };
+  const blind = { 이름: secret, 화면들: [{ 파일: mediaPath, 지문: sha('frame') }, { 본보기: true, 지문: secret }],
+    모음: { 낱장: ['기각', '고쳐서 냄', '그대로 냄'].map(판정 => ({ 판정, 약점: secret })), 쌍: [{}] }, 반복약점: [secret] };
+  const eye = { 눈: 'opus', 편: mediaPath, 의도: secret, 참고: [secret] };
+  await 포집최종확인판정(bundle, result, { spoolDir });
+  await 포집미학맹검판정(eye, blind, { spoolDir });
+  await 포집미학맹검판정({ ...eye, 적중시험: dir }, blind, { spoolDir });
+  await 포집미학맹검판정(eye, { ...blind, 모음: { 낱장: [] } }, { spoolDir });
+
+  const cardId = 'private-card-' + externalId;
+  const board = path.join(dir, 'docs', '오리진', '판');
+  fs.mkdirSync(board, { recursive: true });
+  fs.mkdirSync(path.join(dir, 'tools'));
+  fs.writeFileSync(path.join(dir, 'tools', '이해도검문.mjs'), '');
+  fs.writeFileSync(path.join(board, cardId + '.md'), secret);
+  const gate = inspectBoardCard({ mainRepo: dir, cardId, spoolDir, enforce: true,
+    spawnSyncImpl: () => ({ status: 2, stdout: JSON.stringify({ pass: false, comprehension_preflight_score: 0.4326,
+      blocked: [secret], parts: { existence: 1.2, verification: 0.5, clarity: -1 } }) }) });
+  assert.ok(gate.ran && gate.hardBlocked);
+  assert.equal(inspectBoardCard({ mainRepo: dir, cardId: 'missing', spoolDir }).ran, false);
+  const diff = "diff --git a/tests/private.js b/tests/private.js\n--- a/tests/private.js\n+++ b/tests/private.js\n@@ -0,0 +1 @@\n+test.skip('" + secret + "', fn);\n";
+  const guard = inspectTestWeakening({ workDir: dir, spoolDir,
+    spawnSyncImpl: (_, args) => ({ status: 0, stdout: args.includes('diff') ? diff : '' }) });
+  assert.ok(guard.ran && guard.weakened);
+  assert.equal(inspectTestWeakening({ workDir: dir, spoolDir, spawnSyncImpl: () => ({ status: 1 }) }).ran, false);
+  await capture.flushLearningCaptures();
+  assert.equal(records().length, 4);
+
+  const now = Date.parse(day + 'T03:00:00Z');
+  const inbox = [externalId, '8234567890123456789'].map((id, i) => ({
+    id: 'private-inbox-' + i, channelId: 'channel', sourceAccountId: 'private-account', source: 'api:instagram',
+    externalId: id, revision: 3, status: 'open', kind: 'comment', isOwnComment: i === 0, author: 'private-author',
+    text: '저작권 침해로 신고하겠습니다 ' + phone + secret, remoteCreatedAt: new Date(now - 60000).toISOString(),
+  }));
+  const workspace = { inbox, channels: [{ id: 'channel', name: 'yuhobuilds', platform: 'instagram', url: 'https://www.instagram.com/yuhobuilds/' }],
+    inboxProvider: { channels: [{ channelId: 'channel', enabled: true }] } };
+  const deps = { stateDir: path.join(dir, 'state'), learningSpoolDir: spoolDir, now,
+    client: { getWorkspace: async () => workspace, updateInbox: async () => ({}) },
+    config: { maxGenerationsPerRun: 0 }, env: { NODE_TEST_CONTEXT: 'child-v8' },
+    notifyImpl: async () => ({ ok: true }), dmIndex: { posts: new Map(), keywordsByAccount: new Map() } };
+  const run = mode => comments.run({ mode, hours: 72 }, deps);
+  assert.equal((await run('dry')).code, 0);
+  assert.equal(records().length, 4);
+  const live = await run('run');
+  assert.equal(live.code, 0);
+  assert.equal(records().length, 6, JSON.stringify(live.report.counts));
+  assert.equal((await run('run')).report.counts.already_processed, 2);
+  const rows = records();
+  assert.equal(rows.length, 6);
+  const raw = read();
+  for (const text of [secret, '비공개영상', '저작권 침해', phone, ...inbox.map(x => x.externalId),
+    'private-account', 'private-inbox', 'private-author', 'private-card', 'tests/private.js', dir, sha('video'), sha('frame')]) {
+    assert.ok(!raw.includes(text), '스풀 원문 노출');
+  }
+
+  const byTask = Object.fromEntries(rows.map(row => [row.taskSignature, row]));
+  const final = byTask['taste.final_check.verdict'];
+  assert.deepEqual(final.stateSnapshot, { brand: 'synkbrief', bundleDigest: sha(mediaPath), videoCount: 1, mediaDigest: sha(sha('video')) });
+  assert.deepEqual(final.chosenAction, { verdict: 'minor_defect', defectCount: 1, hasIndependentReview: true });
+  assert.equal(final.trace_id, capture.deterministicUuid('trace:final_check:' + mediaPath + ':' + sha('video') + ':작은 흠'));
+  const aesthetic = byTask['taste.blind_aesthetic.verdict'];
+  assert.equal(aesthetic.provider, 'opus-blind-eye');
+  assert.deepEqual(aesthetic.chosenAction, { verdict: 'reject', shipAsIsCount: 1, fixThenShipCount: 1, rejectCount: 1 });
+  assert.deepEqual(aesthetic.stateSnapshot, { targetDigest: sha(mediaPath), eye: 'opus', itemCount: 3, pairCount: 1, repeatedWeaknessCount: 1 });
+  assert.equal(aesthetic.trace_id, capture.deterministicUuid('trace:blind_aesthetic:opus:' + mediaPath + ':' + sha('frame')));
+  const preflight = byTask['guard.comprehension.preflight'];
+  assert.deepEqual(preflight.stateSnapshot, { cardDigest: sha(cardId), structured: false, enforce: true,
+    existenceMilli: 1000, verificationMilli: 500, clarityMilli: 0, forbiddenCount: 1 });
+  assert.deepEqual(preflight.chosenAction, { verdict: 'hard_block', scoreMilli: 433, reasonCode: 'forbidden' });
+  const weakening = byTask['guard.test_weakening.verdict'];
+  assert.deepEqual(weakening.stateSnapshot, { diffDigest: sha(diff), findingCount: 1, truncated: false });
+  assert.deepEqual(weakening.chosenAction, { verdict: 'weakened', kinds: ['skip_added'] });
+  const triage = byTask['fluency.sns_comment.triage'], safety = byTask['guard.sns_comment.safety'];
+  assert.deepEqual(triage.chosenAction, { verdict: 'ignore', reasonCode: 'self_comment' });
+  assert.equal(safety.chosenAction.verdict, 'escalated');
+  for (const [i, row] of [triage, safety].entries()) {
+    const key = 'instagram:private-account:' + inbox[i].externalId;
+    assert.deepEqual(row.stateSnapshot, { commentDigest: sha(key), platform: 'instagram', persona: 'yuhobuilds', isChildReply: false });
+    assert.equal(row.provider, 'internal-comment-rule');
+    assert.equal(row.trace_id, capture.deterministicUuid('trace:sns_comment:' + key + (i ? ':escalated:3' : ':ignored:3')));
+  }
+  for (const row of rows) {
+    assert.match(row.seed, /^[0-9a-f]{64}$/);
+    assert.ok(weekly.ALLOWED_TASK_SIGNATURES.has(row.taskSignature));
+    assert.ok(row.candidateActions.includes(row.chosenAction.verdict));
+    const calls = recordToRpcCalls(row);
+    assert.deepEqual(calls.map(c => c.rpc), ['system_ingest_internal_trace']);
+    const { args } = calls[0];
+    assert.equal(args.p_engine_source, 'ORIGIN_LOOP');
+    assert.equal(args.p_execution_layer, row.taskSignature.startsWith('taste.') ? 'L2_SYSTEM2_LLM' : 'L0_CODE');
+    const canonical = [args.p_state_snapshot, args.p_candidate_actions, args.p_chosen_action].map(v => JSON.stringify(v)).join(':') + ':';
+    assert.equal(inspectCanonicalPayload(canonical, 'TRACE'), 'SCRUBBED_VERIFIED', row.taskSignature);
+  }
+  const scan = weekly.scanSpool(spoolDir);
+  assert.equal(scan.records.active, 6);
+  assert.equal(scan.unreadableLines, 0);
+  for (const [engine, tasks] of Object.entries({
+    'SYNK-Taste-1': ['taste.final_check.verdict', 'taste.blind_aesthetic.verdict'],
+    'SYNK-Fluency-1': ['fluency.sns_comment.triage'],
+    'SYNK-Guard-1': ['guard.sns_comment.safety', 'guard.comprehension.preflight', 'guard.test_weakening.verdict'],
+  })) {
+    const e = scan.engines[engine];
+    assert.deepEqual(e.taskSignatures, Object.fromEntries(tasks.map(s => [s, 1])));
+    assert.deepEqual([e.eligibleSamples, e.wouldQuarantine, e.taskSignatures.unregistered ?? 0], [tasks.length, 0, 0]);
+  }
+});
+
+test('c22 내부 변환의 역할과 태그 한도, JS와 Rust가 보내는 RPC 경로와 본문 바이트가 일치한다', async t => {
+  const { spoolDir } = fixture(t);
+  const uuid = capture.deterministicUuid;
+  const trace = { recordKind: 'decision_trace', trace_id: uuid('trace:a'), seed: 'a', source: 'final_check',
+    taskSignature: 'taste.final_check.verdict', businessUnit: 'CONTENTS', executionLayer: 'L2_LLM', provider: 'internal-final-check',
+    stateSnapshot: { brand: 'synkbrief', videoCount: 2 }, candidateActions: ['pass', 'needs_fix'], chosenAction: { verdict: 'pass' } };
+  const diff = { recordKind: 'taste_human_diff', trace_id: uuid('trace:b'), diff_id: uuid('diff:b'), seed: 'b',
+    source: 'goreusim', taskSignature: 'taste.goreusim.image', businessUnit: 'CONTENTS',
+    aiDraftPayload: { 고름: ['B'] }, humanFinalPayload: { 고름: ['A'] }, rejectedAlternatives: ['B'], tags: ['이미지'] };
+  const reward = { recordKind: 'delayed_reward', trace_id: uuid('trace:c'), reward_id: uuid('reward:c'), seed: 'c',
+    rewardHorizon: 'AD_WATCH_72H', postKey: 'mock', rawOutcomeValue: 3.2, baseUnhintedScore: 1 };
+  const good = [trace, reward, { ...reward, traceSeed: 'a', trace_id: trace.trace_id },
+    { ...diff, source: 'review_patch_resolved' },
+    { ...reward, rawOutcomeValue: 0.000001, baseUnhintedScore: 0.20537862668430762, penaltyScore: 1e-7 }];
+  assert.deepEqual(recordToRpcCalls(reward).map(c => c.rpc), ['system_ingest_internal_trace', 'system_ingest_delayed_reward']);
+  assert.deepEqual(recordToRpcCalls(good[2]).map(c => c.rpc), ['system_ingest_delayed_reward']);
+  assert.deepEqual(recordToRpcCalls(good[3]).map(c => c.rpc), ['system_ingest_internal_trace']);
+  for (const [patch, role] of [
+    [{}, 'FOUNDER_DIRECTOR'], [{ tags: ['ai_judge_vote'] }, 'REDTEAM_CRITIC'],
+    [{ tags: ['ai_judge_vote', 'owner_vote'], verifiedByTest: false }, 'FOUNDER_DIRECTOR'],
+    [{ tags: ['가'.repeat(1365), ''], verifiedByTest: 'false' }, 'FOUNDER_DIRECTOR'],
+    [{ tags: Array(32).fill('x') }, 'FOUNDER_DIRECTOR'],
+    ...['FOUNDER_DIRECTOR', 'INSTRUCTOR', 'MENTOR', 'COUNSELOR', 'REDTEAM_CRITIC'].map(actorRole =>
+      [{ actorRole, tags: ['ai_judge_vote'] }, actorRole]),
+  ]) {
+    const row = { ...diff, ...patch };
+    good.push(row);
+    const [parent, child] = recordToRpcCalls(row);
+    assert.equal(parent.rpc, 'system_ingest_internal_trace');
+    assert.equal(parent.args.p_execution_layer, 'L3_HUMAN');
+    assert.deepEqual(child, { rpc: 'system_ingest_internal_human_diff', args: {
+      p_diff_id: diff.diff_id, p_trace_id: parent.args.p_trace_id, p_actor_role: role,
+      p_ai_draft_payload: diff.aiDraftPayload, p_human_final_payload: diff.humanFinalPayload,
+      p_rejected_alternatives: ['B'], p_taste_or_error_tags: row.tags, p_verified_by_test: row.verifiedByTest !== false,
+    } });
+  }
+  for (const rpcName of ALLOWED_RPCS) {
+    const rpcArgs = { p_trace_id: trace.trace_id, value: ['직접', 1] };
+    const row = { rpcName, rpcArgs };
+    assert.deepEqual(recordToRpcCalls(row), [{ rpc: rpcName, args: rpcArgs }]);
+    good.push(row);
+  }
+  const bad = [null, false, 'USER_SELF', '', ['MENTOR']].map(actorRole => ({ ...diff, actorRole }));
+  bad.push({ ...diff, tags: Array(33).fill('x') }, { ...diff, tags: ['가'.repeat(1365), 'x'] });
+  for (const row of bad) assert.throws(() => recordToRpcCalls(row), 'actorRole' in row ? /actorRole 형식/ : /tags 한도/);
+  const expected = good.flatMap(row => recordToRpcCalls(row)).map(({ rpc, args }) =>
+    ({ path: '/rest/v1/rpc/' + rpc, body: Buffer.from(JSON.stringify(args)) }));
+
+  // 실제 Rust 드레인이 보내는 순서와 원래 바이트를 받는다. 운영 서비스와 홈 스풀은 쓰지 않는다.
+  const actual = [];
+  const server = http.createServer(async (req, res) => {
+    const chunks = [];
+    for await (const part of req) chunks.push(part);
+    actual.push({ path: req.url, body: Buffer.concat(chunks) });
+    res.writeHead(204).end();
+  });
+  server.listen(0, '127.0.0.1');
+  await once(server, 'listening');
+  t.after(() => { server.closeAllConnections(); server.close(); });
+  const nowMs = Date.now();
+  fs.mkdirSync(spoolDir);
+  fs.writeFileSync(path.join(spoolDir, 'seg-' + nowMs + '-1.jsonl'), [...good, ...bad].map(x => JSON.stringify(x)).join('\n') + '\n');
+  const request = { requestId: 'c22-parity', cmd: 'ledger-drain', workspaceRoot: spoolDir, timeoutMs: 30000,
+    payload: { nowMs, key: 'local-test', allowLocalhost: true, url: 'http://127.0.0.1:' + server.address().port } };
+  const repo = fileURLToPath(new URL('../', import.meta.url));
+  const args = ['ledger-drain', '--stdio-json'];
+  // 핀이 갱신되기 전에도 현재 작업본을 대조한다. require 모드만 봉인된 실행 파일을 고집한다.
+  const pinned = process.env.SYNK_CORTEX_NATIVE === 'require';
+  const pin = pinned && verifyPinnedBinary();
+  if (pinned) assert.ok(pin.available, pin.reason);
+  const child = spawn(pinned ? pin.binPath : 'cargo', pinned ? args :
+    ['run', '--locked', '--quiet', '--release', '--manifest-path', 'tools/Cargo.toml', '--bin', 'synk-cortex', '--', ...args],
+    { cwd: repo, windowsHide: true, timeout: 300000 });
+  let stdout = '', stderr = '';
+  child.stdout.setEncoding('utf8').on('data', chunk => { stdout += chunk; });
+  child.stderr.setEncoding('utf8').on('data', chunk => { stderr += chunk; });
+  child.stdin.end(JSON.stringify(request) + '\n');
+  const [code] = await once(child, 'close');
+  assert.equal(code, 0, stderr || stdout);
+  const response = JSON.parse(stdout);
+  assert.equal(response.ok, true, response.error);
+  assert.equal(response.result.sent, good.length);
+  assert.equal(response.result.quarantined, bad.length);
+  assert.equal(actual.length, expected.length);
+  for (const [index, call] of expected.entries()) assert.deepEqual(actual[index], call, 'RPC ' + index);
+  assert.match(extractionSql, /t\.execution_layer in \('L2_SYSTEM2_LLM', 'L3_HUMAN'\)/);
+  assert.match(extractionSql, /h\.actor_role='FOUNDER_DIRECTOR'/);
 });
 
 function checkLocaleTrace(row) {

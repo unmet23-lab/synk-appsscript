@@ -35,6 +35,29 @@ function piece(root, name, { 브랜드 = 'synkbrief', 슬롯 = '2026-11-20', 상
   return dir;
 }
 
+test('최종확인 CLI는 기록 성공 직후에만 한 건을 남기고 스풀 쓰기 실패 시에도 출력과 종료 코드가 같다', t => {
+  const root = repo(t);
+  const dir = piece(root, 'synkbrief_민감한편명_20261214');
+  const spoolDir = path.join(root, 'spool');
+  const run = (flag, target, ...args) => spawnSync(process.execPath, [CLI, dir, ...args], {
+    encoding: 'utf8', env: { ...process.env, NODE_TEST_CONTEXT: 'child-v8', SYNK_SPOOL_IN_TEST: flag, SYNK_LEARNING_SPOOL_DIR: target },
+  });
+  const args = ['통과', '--메모', '비공개 메모 010-1111-2222', '--독립검수', '비공개 독립 검수'];
+  assert.equal(run('1', spoolDir, '통과', '--메모', '독립 검수 누락').status, 2);
+  const skipped = run('0', spoolDir, ...args);
+  assert.equal(skipped.status, 0);
+  assert.equal(fs.existsSync(spoolDir), false);
+  for (const target of [spoolDir, path.join(dir, '게시', 'final.mp4')]) {
+    const actual = run('1', target, ...args);
+    assert.deepEqual([actual.status, actual.stdout, actual.stderr], [0, skipped.stdout, skipped.stderr]);
+  }
+  const files = fs.readdirSync(spoolDir).filter(n => /^seg-.*\.jsonl$/.test(n));
+  assert.equal(files.length, 1);
+  const text = fs.readFileSync(path.join(spoolDir, files[0]), 'utf8');
+  assert.doesNotMatch(text, /민감한편명|비공개|010-1111-2222|final\.mp4/);
+  assert.equal(JSON.parse(text).chosenAction.verdict, 'pass');
+});
+
 const root마케팅 = (root) => path.join(root, 'docs', '마케팅');
 const 차례 = (root) => Object.fromEntries(확인.scan(root마케팅(root)).map((x) => [x.편, x.차례]));
 

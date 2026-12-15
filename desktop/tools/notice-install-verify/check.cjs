@@ -11,11 +11,16 @@ if(before!==release.artifact.asarSHA256)throw Error('App mismatch '+before);
 const out=path.join(base,'stage'+process.argv[3]),profile=path.join(base,'member');
 for(const leaf of ['profile/Local','profile/Temp'])fs.mkdirSync(path.join(out,leaf),{recursive:true});
 for(const leaf of ['Roaming','Programs'])fs.mkdirSync(path.join(profile,leaf),{recursive:true});
-const input={out,archive,appData:path.join(profile,'Roaming'),programs:path.join(profile,'Programs'),prefix:'SOLIO_TEST ',qa:fs.readFileSync(path.join(__dirname,process.argv[2]+'.js'),'utf8'),step:process.argv[3]||'1'};
+const input={out,archive,appData:path.join(profile,'Roaming'),programs:process.platform==='win32'?path.dirname(path.dirname(executable)):path.join(profile,'Programs'),prefix:'SOLIO_TEST ',qa:fs.readFileSync(path.join(__dirname,process.argv[2]+'.js'),'utf8'),step:process.argv[3]||'1'};
 function observe(config) {
   const {app,shell,BrowserWindow}=require('electron'),fs=require('node:fs'),path=require('node:path');
   if(!app.isPackaged||path.resolve(app.getAppPath())!==config.archive||!config.appData.includes('notice-qa')) throw Error('Unexpected QA root');
-  app.setPath('appData',config.appData); require('electron').Notification.isSupported=()=>false; shell.writeShortcutLink=()=>false;
+  app.setPath('appData',config.appData);
+  const notifications=[];
+  const alerts=require('electron').Notification;
+  alerts.isSupported=()=>true;
+  alerts.prototype.show=function(){if(this.body?.includes('준비 목록'))notifications.push({title:this.title,silent:this.silent});};
+  shell.writeShortcutLink=()=>false;
   const checks=[],errors=[],requests=[],pageErrors=[],screenshots=[];
   require(app.getAppPath()+'/src/program-root.cjs').resolveProgramRoot=()=>config.programs;
   for(const k of ['setAsDefaultProtocolClient','setLoginItemSettings','removeAsDefaultProtocolClient'])app[k]=()=>false;
@@ -68,7 +73,7 @@ function observe(config) {
   };
   const wait=ms=>new Promise(r=>setTimeout(r,ms));
   const urls=[],startup=[],began=Date.now();
-  setTimeout(()=>end(false,{urls,startup}),76000).unref();
+  setTimeout(()=>end(false,{urls,startup}),80000).unref();
   app.on('browser-window-created',(_,win)=>{
     const w=win.webContents;
     w.on('console-message',(_,m)=>{if(m.level==='error')pageErrors.push(m.message.slice(0,250))});
@@ -97,13 +102,16 @@ function observe(config) {
         const script=eval('(async({run,check,shot,wait,w,win,step,links})=>{'+config.qa+'\n})');
         const res=await script({run,check,shot,wait,w,win,links,step:config.step});
         if(config.step!=='0')check('native login and restore',checks.some(x=>x.name===(config.step==='1'?'authorization_code':'refresh_token')));
-        end(true,{...res,startup,urls,elapsed,update});
+        if(config.step==='1')check('one deadline notice sent to simulated notification service',notifications.length===1);
+        if(config.step==='2')check('no duplicate notification after restart',notifications.length===0);
+        end(true,{...res,startup,urls,elapsed,update,notifications});
       }catch(e){errors.push(String(e.stack).slice(0,1300));let text='';try{text=await w.executeJavaScript('document.body.innerText.slice(0,900)')}catch{}end(false,{text,urls});}
     });
   });
 }
 const tool=fs.readFileSync(path.join(root,'desktop/tools/verify-windows-startup-native.cjs'),'utf8');
-eval(tool.slice(tool.indexOf('const env={...process.env,APPDATA:')));
+if(!process.env.GITHUB_ACTIONS||!process.env.RUNNER_TEMP)throw Error('Run in a disposable hosted runner only');
+eval(tool.slice(tool.indexOf('const env={...process.env,APPDATA:')).replace("LOCALAPPDATA:path.join(out,'profile/Local')","LOCALAPPDATA:process.platform==='win32'?process.env.LOCALAPPDATA:path.join(out,'profile/Local')"));
 
 
 

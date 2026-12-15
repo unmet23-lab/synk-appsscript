@@ -17,7 +17,7 @@ import bridge from '../tools/lib/cortex-native-bridge.cjs';
 import { native } from './_cortex-native.cjs';
 import { buildBundle, collectFiles, installSteps, verifyNativeUpload } from '../tools/자동화서버/설치.mjs';
 import spool from '../tools/lib/원장스풀러.js';
-import { drain, anonSessionOf, ALLOWED_RPCS } from '../tools/원장드레인.mjs';
+import { drain, recordToRpcCalls, ALLOWED_RPCS } from '../tools/원장드레인.mjs';
 import { scanSpool } from '../tools/고유엔진주간증류.mjs';
 import { stageExtractionFile } from '../tools/고유엔진증류팩.mjs';
 
@@ -470,6 +470,8 @@ test('Wave 4 all dispositions, non-RPC rejection, TTL, redirect and shared deadl
       'ANON_SESSION_SECRET_MISMATCH', 'ANON_SIGNAL_OWNER_MISMATCH', 'ANON_DIFF_OWNER_MISMATCH'].map(c => [error(c + ': denied'), 'dropped']),
     [error('AGE_CONSENT_UNVERIFIED_DEFERRED'), 'deferred'],
     [error('IDEMPOTENCY_PAYLOAD_MISMATCH'), 'quarantined'],
+    ...['INVALID_INTERNAL_TRACE_ARGS', 'INTERNAL_TRACE_SOURCE_FORBIDDEN', 'INVALID_INTERNAL_DIFF_ARGS',
+      'INTERNAL_DIFF_REQUIRES_SYSTEM_TRACE'].map(code => [error(code), 'quarantined']),
     [error('ACCOUNT_DELETED_WRITE_BLOCKED=false'), 'retained'],
     [[400, { code: '23503' }], 'retained'], [[400, { code: '22001' }], 'quarantined'],
     [[400, { code: '23505' }], 'quarantined'], [[406, { code: 'other' }], 'retained'],
@@ -519,7 +521,7 @@ test('Wave 4 all dispositions, non-RPC rejection, TTL, redirect and shared deadl
   }
 });
 
-test('Wave 4 Rust enforces refs, RPC whitelist, session hash and no replay after spawn', native, async t => {
+test('Wave 4 Rust enforces refs, RPC whitelist, internal trace and no replay after spawn', native, async t => {
   const { root, put } = fixture(t);
   const { url, calls } = await mock(t, () => [200, {}]);
   const payload = { nowMs: at, salt, key: 'mock-key', url };
@@ -535,11 +537,13 @@ test('Wave 4 Rust enforces refs, RPC whitelist, session hash and no replay after
   const lines = [...ALLOWED_RPCS].map(rpcName => JSON.stringify({ rpcName, rpcArgs: {} }));
   put('seg-' + at + '-1.jsonl', [...lines, row.replace(rpc, 'another_rpc'), JSON.stringify(trace)].join('\n') + '\n');
   const r = await send(root, url, 'require');
-  assert.equal(r.sent, 8);
+  assert.equal(r.sent, 10);
   assert.equal(r.quarantined, 1);
-  assert.equal(calls.length, 8);
+  assert.equal(calls.length, 10);
+  assert.equal(calls.at(-1).path, '/rest/v1/rpc/system_ingest_internal_trace');
   const body = JSON.parse(calls.at(-1).body);
-  for (const [key, value] of Object.entries(anonSessionOf(trace.seed, salt))) assert.equal(body[key], value);
+  assert.deepEqual(body, recordToRpcCalls(trace)[0].args);
+  assert.ok(!Object.hasOwn(body, 'p_claim_secret') && !Object.hasOwn(body, 'p_anonymous_session_id'));
   assert.equal(body.p_execution_layer, 'L2_SYSTEM2_LLM');
   for (const cmd of ['spool-append', 'ledger-append', 'ledger-drain', 'distill-pack']) {
     let replay = false;

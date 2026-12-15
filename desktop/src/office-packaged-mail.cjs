@@ -8,7 +8,7 @@ const reply=require('./office-feature-auto-reply.cjs');
 const brief=require('./office-mail-brief-service.cjs');
 const {prohibited}=require('./solio-chief-planner.cjs');
 const {fail}=require('./office-mail-http.cjs');
-const actions=new Set(['mail-brief','mail-brief-open','mail-brief-clear','mail-brief-schedule']);
+const actions=new Set(['mail-brief','mail-brief-open','mail-brief-clear','mail-brief-schedule','mail-brief-done','mail-brief-reopen']);
 const eligible=d=>typeof d?.id==='string' && DEPT_ID.test(d.id) && d.compartment!=='personal'
   && reply.attach(d) && !prohibited(d,reply.id,'mail-brief');
 
@@ -44,7 +44,7 @@ function createPackagedMail({userData,current,office,changed,secrets,openExterna
         const groups=await s.collect(plan);
         await find();
         return groups;
-      },ready(partial){if(check()){changed?.();notify?.(partial);}}};
+      },remind(alerts){if(check())notify?.(null,alerts);},ready(partial){if(check()){changed?.();notify?.(partial);}}};
     }};
   }
   async function handle(a,input,valid,read){
@@ -78,7 +78,11 @@ function createPackagedMail({userData,current,office,changed,secrets,openExterna
   const clock=makeClock({account:current,available:authorized,now,
     tick:a=>guard.tick({member:a.synk_user_id,product:'office',compartment:'company'},()=>due(a))});
   return {
-    features:{snapshot:(a,input)=>handle(a,input,undefined,true),act:(a,input,valid)=>handle(a,input,valid,false)},
+    features:{async mailCounts(a,departmentId){
+      if(typeof departmentId!=='string'||!DEPT_ID.test(departmentId))return null;
+      const ctx=await context(a,departmentId);
+      return brief.counts(ctx,reply.repoOf(ctx));
+    },snapshot:(a,input)=>handle(a,input,undefined,true),act:(a,input,valid)=>handle(a,input,valid,false)},
     mail:{connect:(a,p)=>mail.connect(a,p),disconnect:(a,p)=>mail.disconnect(a,p)},
     accountChanged(a){mail.accountChanged(a);},
     close(){closed=true;clock.close();mail.close();}

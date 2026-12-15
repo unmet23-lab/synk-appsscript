@@ -277,7 +277,7 @@ test('주간증류 GA1 단위: 끊어 쓴 숫자열은 거부하고 짧은 숫�
   for (const s of ['marketing.post_perf.d7', 'taste.v2.round-12', 'guard.p0.2026', 'taste.sk-test-abcdefghijklmnopqrstuv', 'motif.policy.route']) assert.equal(sig(s), 'unregistered', s);
 });
 
-test('주간증류 GA1 · GA4: 정본 목록은 포집기 아홉 곳의 실제 시그니처와 고정 상수뿐이다', async () => {
+test('주간증류 GA1 · GA4: 정본 목록은 포집기의 실제 시그니처와 고정 상수뿐이다', async () => {
   const m = await imp('tools/고유엔진주간증류.mjs');
   const req = (await import('node:module')).createRequire(import.meta.url);
   const { signatureSlug } = req(path.join(REPO, 'tools', 'lib', '고유학습포집.js'));
@@ -287,9 +287,15 @@ test('주간증류 GA1 · GA4: 정본 목록은 포집기 아홉 곳의 실제 �
   assert.ok(읽(path.join(REPO, 'tools', '맞대결심사.mjs')).includes("taskSignature: 'taste.pairwise.vote'"));
   assert.ok(읽(path.join(REPO, 'tools', '검수묶음.mjs')).includes("'guard.review.p0_resolved' : 'guard.review.p1_resolved'"));
   const captures = { 'lib/현지어선검사.js': 'fluency.locale_prefilter.verdict', 'SHIFT적재분류.js': 'motif.shift_triage.verdict',
-    '모티프선검증포집.mjs': 'motif.phase0_eval.verdict', '오리진자율엔진.mjs': 'motif.origin_autonomy.cycle' };
-  for (const [file, sig] of Object.entries(captures)) assert.ok(읽(path.join(REPO, 'tools', file)).includes(sig), `${file}에 ${sig} 누락`);
-  const expected = new Set([...Object.values(captures), signatureSlug('taste.pairwise.vote'), 'guard.review.p0_resolved', 'guard.review.p1_resolved',
+    '모티프선검증포집.mjs': 'motif.phase0_eval.verdict', '오리진자율엔진.mjs': 'motif.origin_autonomy.cycle',
+    '최종확인.js': 'taste.final_check.verdict', '미학맹검.js': 'taste.blind_aesthetic.verdict',
+    'sns댓글소통/실행.js': ['fluency.sns_comment.triage', 'guard.sns_comment.safety'],
+    'lib/이해도연결.js': 'guard.comprehension.preflight', 'lib/시험약화점검.js': 'guard.test_weakening.verdict' };
+  for (const [file, signatures] of Object.entries(captures)) {
+    const source = 읽(path.join(REPO, 'tools', file));
+    for (const sig of [signatures].flat()) assert.ok(source.includes(sig), `${file}에 ${sig} 누락`);
+  }
+  const expected = new Set([...Object.values(captures).flat(), signatureSlug('taste.pairwise.vote'), 'guard.review.p0_resolved', 'guard.review.p1_resolved',
     ...단계들.map((x) => signatureSlug(`taste.goreusim.${x}`)), ...DEFECTS.map((x) => signatureSlug(`taste.rejected_cut.${x}`)),
     ...horizons.map((h) => `marketing.post_perf.${h.toLowerCase()}`), 'ops.weekly_refinery']);
   assert.deepEqual([...m.ALLOWED_TASK_SIGNATURES].sort(), [...expected].sort());

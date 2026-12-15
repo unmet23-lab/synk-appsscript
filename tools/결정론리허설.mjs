@@ -17,7 +17,7 @@ export const extractionSql = `with eligible as (
          h.human_final_payload->'고름'->>0 as label,
          (select count(*) from engine.synk_human_diffs all_diffs where all_diffs.trace_id=t.trace_id) as copies
   from engine.synk_decision_traces t join engine.synk_human_diffs h using(trace_id)
-  where t.execution_layer='L2_SYSTEM2_LLM' and t.actor_scope='SYSTEM_INTERNAL'
+  where t.execution_layer in ('L2_SYSTEM2_LLM', 'L3_HUMAN') and t.actor_scope='SYSTEM_INTERNAL'
     and t.synk_user_id is null and h.synk_user_id is null
     and t.task_signature in (${literals(tasks)})
     and t.privacy_scrub_status='SCRUBBED_VERIFIED' and h.privacy_scrub_status='SCRUBBED_VERIFIED'

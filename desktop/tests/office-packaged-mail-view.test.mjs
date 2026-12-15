@@ -69,6 +69,47 @@ test('연결 거절과 두 번째 메일함 연결을 구분하고 메일 읽기
   assert.match(show().briefNotice,/정기 보고/);
   assert.deepEqual(calls,[['connect','gmail'],['connect','gmail'],['connect','outlook']]);
 });
+test('기본 선택에서 시험을 빼고 조회 결과가 없을 때도 이전 할 일을 열어 처리한다',async t=>{
+  const {room,brief,calls}=await panel(t);
+  const show=()=>room.scene(null,{deptName:'운영부'});
+  const testItem={status:'시험 메일',subject:'테스트',id:'sample',canDraft:true};
+  const pending={id:'task',subject:'등록 요청',kind:'직접 처리',carried:true,done:false};
+  brief.report={items:[testItem,{status:'답장 필요',id:'live'}],followups:[pending]};
+  await room.reload();
+  assert.equal(show().briefId,'live');
+  const select=arg=>room.handle({act:'ar-brief-filter',arg});
+  await select('시험 메일');assert.equal(show().briefId,'sample');
+  assert.equal(show().brief.report.items[0].canDraft,false);
+  brief.report.items=[];await room.reload();
+  await select('치프 할 일');assert.equal(show().briefId,'task');
+  pending.done=true;
+  await room.handle({act:'ar-brief-done',arg:'task'});
+  assert.equal(show().briefId,null);
+  await select('완료한 일');assert.equal(show().briefId,'task');
+  pending.done=false;
+  await room.handle({act:'ar-brief-reopen',arg:'task'});
+  await select('치프 할 일');assert.equal(show().briefId,'task');
+  assert.deepEqual(calls,[['mail-brief-done',{id:'task'}],['mail-brief-reopen',{id:'task'}]]);
+});
+
+test('진행 중인 일이나 완료 기록이 있으면 다시 연결과 추가 연결 직전에 확인을 받는다',async t=>{
+  const {room,calls,brief,provider}=await panel(t);
+  const connect=arg=>room.handle({act:'ar-brief-connect',arg});
+  brief.report={at:1,items:[],followups:[{id:'one',done:false,kind:'직접 처리',subject:'신청'}]};
+  Object.assign(brief.providers[1],{connected:false,address:''});
+  await room.reload();
+  await connect('gmail');assert.deepEqual(calls,[]);
+  await connect('no');await connect('yes:gmail');assert.deepEqual(calls,[]);
+  await connect('outlook');await connect('yes:gmail');assert.deepEqual(calls,[]);
+  await connect('no');
+  await connect('gmail');provider.address='changed@example.test';await room.reload();
+  await connect('yes:gmail');assert.deepEqual(calls,[]);
+  brief.report.followups[0].done=true;await room.reload();
+  await connect('outlook');assert.deepEqual(calls,[]);
+  await connect('yes:outlook');
+  assert.deepEqual(calls,[['connect','outlook']]);
+  assert.equal(room.scene(null,{deptName:'운영부'}).brief.report,null);
+});
 function fixture(available=true) {
   const department={id:'oper01',name:'운영부',compartment:'company',folder:'C:\\company'};
   const snap={ok:true,available:true,mailBriefOnly:available,departments:[department],sessions:[],assignments:{}};

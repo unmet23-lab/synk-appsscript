@@ -63,7 +63,10 @@ kbd{font-family:var(--mix);font-size:11px;font-weight:600;color:var(--t3);border
 /* 서류 화면: 내 길과 같은 책상을 가까이 당긴 장면(같은 장면이 이어진다) */
 .photo img.zoom{transform:scale(1.14);transform-origin:52% 66%}
 /* 밝은 창이 사진 글 뒤에 오는 사진은 위쪽 그늘을 조금 더 짙게 */
-#stage[data-ph="visa"] .scrim-top,#stage[data-ph="docsClose"] .scrim-top,#stage[data-ph="airport"] .scrim-top,#stage[data-ph="campus"] .scrim-top,#stage[data-ph="jobs"] .scrim-top,body.cmp #stage .scrim-top{height:60%;background:linear-gradient(rgba(0,0,0,.64),rgba(0,0,0,.18) 60%,rgba(0,0,0,0))}
+#stage[data-ph="visa"] .scrim-top,#stage[data-ph="docsClose"] .scrim-top,#stage[data-ph="airport"] .scrim-top,#stage[data-ph="campus"] .scrim-top,#stage[data-ph="jobs"] .scrim-top,body.cmp #stage .scrim-top{height:60%;background:linear-gradient(rgba(0,0,0,.64),rgba(0,0,0,.18) 60%,rgba(0,0,0,0));-webkit-mask-image:none;mask-image:none}
+/* 대학 사진은 실제 캠퍼스를 설레는 봄 아침으로 다시 뽑은 것이다(12-15). 금빛 하늘과 꽃이 눌리지 않게 그늘은 글이 놓이는 왼쪽 위에만 모으고 글 그림자를 조금 짙게 둔다 */
+#stage[data-ph^="uni-"] .scrim-top{height:70%;background:linear-gradient(90deg,rgba(0,0,0,.46),rgba(0,0,0,.2) 36%,rgba(0,0,0,0) 62%),linear-gradient(rgba(0,0,0,.36),rgba(0,0,0,0) 48%);-webkit-mask-image:linear-gradient(#000 50%,transparent);mask-image:linear-gradient(#000 50%,transparent)}
+body:has(#stage[data-ph^="uni-"]) .cap{text-shadow:0 1px 18px rgba(0,0,0,.45)}
 /* 연습 장면은 지금 앱의 실사 장면이다. 연작과 결이 다르니 채도만 조금 눌러 맞춘다 */
 .photo img.scene{filter:saturate(.8) contrast(1.03) brightness(.96);object-position:58% 42%}
 .photo img[data-ph="scene-interview"]{filter:none;object-position:28% 42%}
@@ -545,6 +548,8 @@ body:not([data-view="today"]) .chap .stop.peek::before{background:rgba(255,255,2
   .photo img[data-ph="docs"]{transform:none}
   /* 휴대폰 그늘은 사진마다 같게(넓은 화면의 사진별 그늘 규칙이 휴대폰 그늘을 덮지 않게 같은 무게로 뒤에 둔다) */
   #stage[data-ph] .scrim-top{height:70%;background:linear-gradient(rgba(0,0,0,.7),rgba(0,0,0,.34) 55%,rgba(0,0,0,0))}
+  /* 대학 사진은 꽃이 글 뒤에 온다. 사진 전체를 누르면 꽃빛이 탁해져서(13차 맹검) 글이 놓이는 왼쪽만 짙게 누르고 오른쪽 꽃은 밝게 둔다(12-15) */
+  #stage[data-ph^="uni-"] .scrim-top{height:74%;background:linear-gradient(90deg,rgba(0,0,0,.5),rgba(0,0,0,.34) 45%,rgba(0,0,0,0) 85%),linear-gradient(rgba(0,0,0,.5),rgba(0,0,0,.12) 55%,rgba(0,0,0,0));-webkit-mask-image:linear-gradient(#000 60%,transparent);mask-image:linear-gradient(#000 60%,transparent)}
   /* 비교할 때는 사진 글이 설명 두 줄까지 길어 사진 전체를 고르게 누른다(맹검 전 확인: 목련 위 흰 글이 묻힌다) */
   body.cmp #stage[data-ph] .scrim-top{height:100%;background:linear-gradient(rgba(0,0,0,.74),rgba(0,0,0,.52) 72%,rgba(0,0,0,.3))}
   .scrim-bot,.strip,.cap p,.cap-go{display:none}

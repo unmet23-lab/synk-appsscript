@@ -107,6 +107,9 @@ const nav = async (p, phone, v) => {
         ok((await st(p)).ph === 'docs', `${tag}: Esc 뒤 지금 단계로`);
         await p.locator('[data-stop="2"]').hover(); await p.waitForTimeout(80);
         ok((await st(p)).ph === 'interview', `${tag}: 손 올려 미리 보기`);
+        // 첫 걸음(대학 고르기)은 내가 고른 과정의 대학 캠퍼스 사진이다
+        await p.locator('[data-stop="0"]').hover(); await p.waitForTimeout(80);
+        ok((await st(p)).ph === 'uni-wku', `${tag}: 첫 걸음은 고른 대학의 캠퍼스 ${(await st(p)).ph}`);
         await p.mouse.move(300, 300); await p.waitForTimeout(80);
         ok((await st(p)).ph === 'docs', `${tag}: 손 뗀 뒤 돌아오기`);
         await p.locator('.item.doc .item-h').first().click({ button: 'right' });
@@ -134,7 +137,9 @@ const nav = async (p, phone, v) => {
       await p.waitForTimeout(450);
       await frame(p, tag, w, phone);
       a = await st(p);
-      ok(a.view === 'programs' && a.ph === 'campus' && a.cap === '원광대학교' && a.open === '', `${tag}: 처음 고른 과정(줄은 모두 접혀 있다) ${JSON.stringify(a)}`);
+      ok(a.view === 'programs' && a.ph === 'uni-wku' && a.cap === '원광대학교' && a.open === '', `${tag}: 처음 고른 과정(줄은 모두 접혀 있다, 사진은 원광대 실제 캠퍼스) ${JSON.stringify(a)}`);
+      // 대학 사진 셋은 모두 읽혀 있다(실제 캠퍼스를 바탕으로 다시 뽑은 사진)
+      ok(await p.evaluate(() => { const im = [...document.querySelectorAll('#stage img[data-ph^="uni-"]')]; return im.length === 3 && im.every((i) => i.complete && i.naturalWidth >= 1600); }), `${tag}: 대학 사진 셋이 읽혔다`);
       ok(await p.locator('.seg').count() === 0 && /^내 한국어능력시험 급수/.test(await p.locator('.cs-h').textContent()) && (await p.locator('.cond-say p').textContent()) === 'TOPIK 3급이면 다섯 과정 모두 급수가 맞아요.', `${tag}: 내 한국어는 맞는 과정 수를 말하는 한 문장`);
       // 목록 위에는 제목과 그 한 문장뿐(출처 줄, 시험 설명, 거르기 탭이 없다)이고, 줄은 등록금과 마감 두 칸에 비교 단추가 없다
       ok(await p.locator('#pane .over').evaluate((e) => !e.textContent.trim()) && await p.locator('#pane .tabs, #pane .cond-n, .item.prog .pk, .item.prog .item-h button').count() === 0, `${tag}: 목록 위가 가볍다`);
@@ -147,6 +152,7 @@ const nav = async (p, phone, v) => {
       await click('.item.prog:not(.mine) .item-h');
       a = await st(p);
       ok(a.open && a.open !== 'wku-ug' && a.cap !== '원광대학교', `${tag}: 다른 과정을 열면 사진 글도 바뀐다 ${a.open} ${a.cap}`);
+      ok(a.ph === `uni-${a.open.split('-')[0]}`, `${tag}: 다른 과정을 열면 사진도 그 대학 캠퍼스로 바뀐다 ${a.open} ${a.ph}`);
       const other = a.open;
       ok(await p.locator('.item.open .fit > div').count() === 3 && await p.locator('.item.open .src a').count() === 1, `${tag}: 자세히의 조건 맞춰 보기와 원문`);
       await click('[data-act="cond"]');
@@ -170,6 +176,7 @@ const nav = async (p, phone, v) => {
       await click('#dock [data-act="compare"]');
       a = await st(p);
       ok(a.wide && await p.locator('.cmp thead th').count() === 3, `${tag}: 비교 표 ${a.wide}`);
+      ok(/^uni-/.test(a.ph), `${tag}: 비교할 때 사진은 덜 드는 곳의 캠퍼스 ${a.ph}`);
       await p.waitForTimeout(400); // 판이 넓어지는 움직임이 끝난 뒤에 잰다
       await frame(p, `${tag} 나란히`, w, phone);
       ok(await p.locator('.cmp tr.key th').textContent() === '첫해 합계' && /만 원$/.test((await p.locator('.cmp tr.key td').first().textContent()).trim()), `${tag}: 비교 표 맨 위는 첫해 합계(만 원 꼴)`);

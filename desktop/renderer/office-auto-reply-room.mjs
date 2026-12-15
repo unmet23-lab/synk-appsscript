@@ -82,21 +82,48 @@ function normBrief(raw) {
     received: Number(raw.report.received) || 0,
     sent: Number(raw.report.sent) || 0,
     grouped: raw.report.grouped === true,
-    items: Array.isArray(raw.report.items) ? raw.report.items.filter(x => x && typeof x === 'object').map(x => ({
-      ...x,
-      id: String(x.id ?? ''),
-      party: String(x.party ?? ''),
-      subject: String(x.subject ?? ''),
-      summary: String(x.summary ?? ''),
-      deadline: String(x.deadline ?? ''),
-      reason: String(x.reason ?? ''),
-      category: String(x.category ?? ''),
-      status: String(x.status ?? ''),
-      date: String(x.date ?? ''),
-      provider: x.provider === 'outlook' ? 'outlook' : 'gmail',
-      canOpen: x.canOpen === true,
-      canDraft: x.canDraft === true,
-    })) : [],
+    items: Array.isArray(raw.report.items) ? raw.report.items.filter(x => x && typeof x === 'object').map(x => {
+      const status = String(x.status ?? '');
+      const isTest = status.trim() === '시험 메일';
+      return {
+        ...x,
+        ...(isTest ? { tags: [] } : {}),
+        id: String(x.id ?? ''),
+        party: String(x.party ?? ''),
+        subject: String(x.subject ?? ''),
+        summary: String(x.summary ?? ''),
+        deadline: String(x.deadline ?? ''),
+        reason: String(x.reason ?? ''),
+        category: String(x.category ?? ''),
+        status,
+        date: String(x.date ?? ''),
+        provider: x.provider === 'outlook' ? 'outlook' : 'gmail',
+        canOpen: x.canOpen === true,
+        canDraft: !isTest && x.canDraft === true,
+      };
+    }) : [],
+    followups: Array.isArray(raw.report.followups) ? raw.report.followups.filter(x => x && typeof x === 'object').map(x => {
+      const done = typeof x.done === 'boolean' ? x.done : String(x.status ?? '').trim() === '완료한 일';
+      return {
+        ...x,
+        id: String(x.id ?? ''),
+        party: String(x.party ?? ''),
+        subject: String(x.subject ?? ''),
+        summary: String(x.summary ?? ''),
+        deadline: String(x.deadline ?? ''),
+        reason: String(x.reason ?? ''),
+        category: String(x.category ?? ''),
+        status: done ? '완료한 일' : '치프 할 일',
+        tags: [],
+        kind: x.kind === '직접 처리' ? '직접 처리' : x.kind === '답장 필요' ? '답장 필요' : String(x.kind ?? ''),
+        done,
+        carried: x.carried === true,
+        date: String(x.date ?? ''),
+        provider: x.provider === 'outlook' ? 'outlook' : x.provider === 'gmail' ? 'gmail' : String(x.provider ?? ''),
+        canOpen: x.canOpen === true,
+        canDraft: false,
+      };
+    }) : undefined,
   } : null;
   return {
     ...raw,
@@ -113,8 +140,17 @@ export function createAutoReplyRoom({ api = null, changed = () => {}, hidden = (
   setTimer = globalThis.setTimeout, clearTimer = globalThis.clearTimeout } = {}) {
   const fresh = () => ({ departmentId: null, snap: null, busy: null, live: '', tab: 'mail', cur: { mail: null, sns: null }, showHidden: { mail: false, sns: false }, hidFrom: new Map(), settings: false, set: {}, unsure: {}, compose: { mail: null, sns: null },
     form: { mail: {}, sns: {} }, edits: new Map(), page: {}, fieldSeq: 0, clearSeq: 0, clearNames: [], focusCurrent: false, misses: 0, stale: false, send: new Map(), via: new Map(), confirm: null,
-    briefOpen: null, briefId: null, briefFilter: '', briefQuery: '', briefClear: false, briefOnly: false, briefDisconnect: null });
-  let st = fresh(), gen = 0, timer = null, loadSeq = 0, reqSeq = 0;
+    briefOpen: null, briefId: null, briefFilter: '', briefQuery: '', briefClear: false, briefOnly: false, briefDisconnect: null, briefConnect: null });
+  let st = fresh(), gen = 0, timer = null, loadSeq = 0, reqSeq = 0, briefConnKey = '';
+  const briefHasConn = b => Boolean(b && (b.connected || b.providers.some(p => p.connected || p.reconnect || p.address)));
+  const briefUnreadable = () => st.misses > 0 || !st.snap || st.snap.ok === false || Boolean(st.snap?.brief?.reportError || st.snap?.brief?.reportLoadFailed || st.snap?.brief?.reportUnreadable || st.snap?.brief?.error || st.snap?.brief?.report?.error);
+  const briefNeedsConnAsk = b => Boolean((b?.report?.followups?.length > 0) || (briefHasConn(b) && briefUnreadable()));
+  const makeBriefConnKey = b => !b || !b.only ? '' : JSON.stringify({
+    dept: st.departmentId, tab: st.tab, settings: st.settings, filter: st.briefFilter, id: st.briefId,
+    misses: st.misses > 0, ok: st.snap?.ok !== false, on: b.on, connected: b.connected,
+    providers: b.providers.map(p => [p.id, p.configured, p.connected, p.reconnect, p.address]),
+    report: b.report,
+  });
   const call = (name, ...a) => safeCall(api, name, ...a);
   const refused = res => !!res && res.ok === false && replyRefused(res.code);
   /* 로그인이나 권한이 거절됐다. 남의 문의와 쓰던 글을 곧바로 비우고, 세대를 올려 먼저 떠난 조회, 복사, 메일 앱 열기의 뒷일을 모두 버린다 */
@@ -132,7 +168,11 @@ export function createAutoReplyRoom({ api = null, changed = () => {}, hidden = (
     if (refused(next)) { refuse(next.code); return 'failed'; }
     if (seq !== loadSeq) return 'superseded';
     // 이미 읽은 판이 있으면 실패한 다시 읽기 두 번까지는 버린다(다른 조사관 방과 같다)
-    if (next.ok === false && st.snap && st.snap.ok !== false && ++st.misses < 3) { changed(); return 'failed'; }
+    if (next.ok === false && st.snap && st.snap.ok !== false && ++st.misses < 3) {
+      if (st.briefConnect && makeBriefConnKey(normBrief(st.snap?.brief)) !== briefConnKey) { st.briefConnect = null; briefConnKey = ''; }
+      changed();
+      return 'failed';
+    }
     if (next.ok !== false) {
       st.misses = 0;
       st.stale = false;
@@ -146,6 +186,14 @@ export function createAutoReplyRoom({ api = null, changed = () => {}, hidden = (
       }
     }
     st.snap = next;
+    if (st.briefConnect) {
+      const nb = normBrief(st.snap?.brief);
+      const nextP = nb?.providers.find(x => x.id === st.briefConnect);
+      if (!nb || !nb.only || !nextP || !nextP.configured || !briefNeedsConnAsk(nb) || makeBriefConnKey(nb) !== briefConnKey) {
+        st.briefConnect = null;
+        briefConnKey = '';
+      }
+    }
     for (const c of Object.keys(st.unsure)) settle(c);
     changed();
     return next.ok !== false ? 'ok' : 'failed';
@@ -201,10 +249,14 @@ export function createAutoReplyRoom({ api = null, changed = () => {}, hidden = (
       st.snap = { ...st.snap, brief: { ...st.snap.brief, on: typeof res.on === 'boolean' ? res.on : typeof res.brief?.on === 'boolean' ? res.brief.on : Boolean(args?.on) } };
     }
     const briefLoadFailed = loadResult === 'failed' && action === 'mail-brief' && res?.ok === true;
+    const followupReloadFailed = loadResult === 'failed' && (action === 'mail-brief-done' || action === 'mail-brief-reopen') && res?.ok === true;
     const outRes = briefLoadFailed ? { ok: false } : res;
     st.busy = held;
     const onlyMode = Boolean(st.snap?.brief?.only === true || st.briefOnly);
     if (!outRes || outRes.ok === false) st.live = briefSayCode(outRes?.code, action, onlyMode) || (briefLoadFailed ? '메일 보고를 다시 불러오지 못했습니다.' : '');
+    else if (followupReloadFailed) st.live = action === 'mail-brief-done'
+      ? '완료 상태는 저장됐지만 목록을 다시 불러오지 못했습니다. 다시 불러와 확인해 주세요.'
+      : '할 일 복구는 저장됐지만 목록을 다시 불러오지 못했습니다. 다시 불러와 확인해 주세요.';
     else if (okText) st.live = typeof okText === 'function' ? okText(outRes) : okText;
     changed();
     return outRes || { ok: false };
@@ -369,6 +421,7 @@ export function createAutoReplyRoom({ api = null, changed = () => {}, hidden = (
       if (!st.departmentId) return false;
       const my = gen, ch = st.tab, onlyMode = Boolean(st.snap?.brief?.only === true || st.briefOnly);
       stash(f);
+      if (!st.busy && a.startsWith('ar-') && a !== 'ar-brief-connect' && st.briefConnect) { st.briefConnect = null; briefConnKey = ''; changed(); }
       if (a === 'ar-brief-clear' && !st.busy) st.briefDisconnect = null;
       const it = onlyMode ? null : items().find(i => i.id === arg) || null;
       switch (a) {
@@ -425,12 +478,58 @@ export function createAutoReplyRoom({ api = null, changed = () => {}, hidden = (
           return true;
         }
         case 'ar-brief-connect': {
-          if (!onlyMode || !Object.hasOwn(REPLY_SEND_NAMES, arg)) return true;
+          if (!onlyMode || st.busy) return true;
+          if (arg === 'no') {
+            st.briefConnect = null;
+            briefConnKey = '';
+            st.live = '';
+            changed();
+            return true;
+          }
           const curBrief = normBrief(st.snap?.brief);
-          const prev = curBrief?.providers.find(x => x.id === arg) || null;
+          if (arg.startsWith('yes:')) {
+            const pid = arg.slice(4);
+            if (!pid || pid !== st.briefConnect || !Object.hasOwn(REPLY_SEND_NAMES, pid) || !curBrief) return true;
+            const prev = curBrief.providers.find(x => x.id === pid) || null;
+            if ((prev && !prev.configured) || !briefNeedsConnAsk(curBrief) || makeBriefConnKey(curBrief) !== briefConnKey) {
+              st.briefConnect = null;
+              briefConnKey = '';
+              changed();
+              return true;
+            }
+            const name = REPLY_SEND_NAMES[pid];
+            await act('ar-brief-connect', { provider: pid }, () => {
+              st.briefId = null;
+              st.briefFilter = '';
+              return `${name} 메일함을 연결했습니다. 이전 보고서와 정기 보고 예약, 치프 할 일, 완료한 일이 초기화되었습니다. 새 기록은 같은 메일 연결을 유지하는 동안에만 남습니다.`;
+            });
+            if (my === gen) {
+              st.briefConnect = null;
+              briefConnKey = '';
+              changed();
+            }
+            return true;
+          }
+          if (!Object.hasOwn(REPLY_SEND_NAMES, arg) || !curBrief) return true;
+          const prev = curBrief.providers.find(x => x.id === arg) || null;
           const name = REPLY_SEND_NAMES[arg];
-          if (prev && !prev.configured) { tell(`${name} 연결 설정이 준비되지 않았습니다.`); return true; }
-          if (!st.busy) { st.briefClear = false; st.briefDisconnect = null; }
+          if (prev && !prev.configured) {
+            st.briefConnect = null;
+            briefConnKey = '';
+            tell(`${name} 연결 설정이 준비되지 않았습니다.`);
+            return true;
+          }
+          st.briefClear = false;
+          st.briefDisconnect = null;
+          if (briefNeedsConnAsk(curBrief)) {
+            st.briefConnect = arg;
+            briefConnKey = makeBriefConnKey(curBrief);
+            st.live = '';
+            changed();
+            return true;
+          }
+          st.briefConnect = null;
+          briefConnKey = '';
           const hadSetup = Boolean(curBrief?.report || curBrief?.on);
           await act('ar-brief-connect', { provider: arg }, () => {
             st.briefId = null;
@@ -479,8 +578,17 @@ export function createAutoReplyRoom({ api = null, changed = () => {}, hidden = (
         case 'ar-brief-open':
           if (arg) { if (!st.busy) { st.briefClear = false; st.briefDisconnect = null; } await act('mail-brief-open', { id: arg }, '메일 원문을 열었습니다.'); }
           return true;
+        case 'ar-brief-done':
+          if (arg) { if (!st.busy) { st.briefClear = false; st.briefDisconnect = null; } await act('mail-brief-done', { id: arg }, '완료로 표시했습니다.'); }
+          return true;
+        case 'ar-brief-reopen':
+          if (arg) { if (!st.busy) { st.briefClear = false; st.briefDisconnect = null; } await act('mail-brief-reopen', { id: arg }, '다시 할 일에 넣었습니다.'); }
+          return true;
         case 'ar-brief-draft': {
-          if (!arg || onlyMode) return true;
+          if (!arg || onlyMode || st.briefFilter === '치프 할 일' || st.briefFilter === '완료한 일' || st.briefFilter === '시험 메일') return true;
+          const bRep = normBrief(st.snap?.brief)?.report;
+          if (bRep?.items?.some(i => i.id === arg && i.status.trim() === '시험 메일')) return true;
+          if (bRep?.followups?.some(f => f.id === arg) && !bRep?.items?.some(i => i.id === arg && i.status.trim() !== '시험 메일')) return true;
           const res = await act('mail-brief-draft', { id: arg }, r => (
             r.duplicate ? '이미 만든 답장 초안을 열었습니다. 내용을 확인해 주세요.'
             : r.queued ? '답장 초안 작성을 요청했습니다. 완료되면 초안 목록에 추가됩니다.'
@@ -752,18 +860,30 @@ export function createAutoReplyRoom({ api = null, changed = () => {}, hidden = (
       const ms = !briefOnly ? replyMailSend(s) : null;
       out.mailSend = !briefOnly && ch === 'mail' && ms ? { configured: ms.configured, connections: ms.connections.map(c => ({ ...c })) } : null;
       // 메일 탭의 메일 비서 보고. 스냅샷 실패로 옛 판이 남았을 때는 오래된 보고를 숨기되, 보고 전용 판에서는 일반 답장으로 풀리지 않게 유지한다
+      out.briefConnect = null;
       const brief = ch === 'mail' && (briefOnly || st.misses === 0) ? normBrief(s.brief) : null;
       if (brief) {
-        const bItems = brief.report?.items || [];
+        const allItems = brief.report?.items || [];
+        const bItems = allItems.filter(i => String(i?.status || '').trim() !== '시험 메일');
+        const fups = Array.isArray(brief.report?.followups) ? brief.report.followups : null;
         const bFilter = st.briefFilter ? String(st.briefFilter) : '';
-        const vis = bFilter
-          ? bItems.filter(i => {
-              const primary = String(i?.status || '참고').trim() || '참고';
-              return primary === bFilter || (Array.isArray(i?.tags) && i.tags.some(t => String(t || '').trim() === bFilter));
-            })
-          : bItems;
+        const vis = bFilter === '치프 할 일'
+          ? (fups ? fups.filter(i => !i.done) : [])
+          : bFilter === '완료한 일'
+            ? (fups ? fups.filter(i => i.done) : [])
+            : bFilter === '시험 메일'
+              ? allItems.filter(i => String(i?.status || '').trim() === '시험 메일')
+              : bFilter
+                ? bItems.filter(i => {
+                    const primary = String(i?.status || '참고').trim() || '참고';
+                    return primary === bFilter || (Array.isArray(i?.tags) && i.tags.some(t => String(t || '').trim() === bFilter));
+                  })
+                : bItems;
         const bPick = vis.find(i => i.id === st.briefId) || vis[0] || null;
         const discOk = briefOnly && st.briefDisconnect && brief.providers.some(p => p.id === st.briefDisconnect && (p.connected || p.reconnect || p.address));
+        const connOk = briefOnly && st.briefConnect && Object.hasOwn(REPLY_SEND_NAMES, st.briefConnect)
+          && !brief.providers.some(p => p.id === st.briefConnect && !p.configured)
+          && briefNeedsConnAsk(brief) && makeBriefConnKey(brief) === briefConnKey;
         out.brief = brief;
         out.briefOpen = briefOnly ? true : (st.briefOpen ?? Boolean(brief.report));
         out.briefId = bPick ? bPick.id : null;
@@ -771,6 +891,7 @@ export function createAutoReplyRoom({ api = null, changed = () => {}, hidden = (
         out.briefQuery = st.briefQuery;
         out.briefClear = st.briefClear;
         out.briefDisconnect = discOk ? st.briefDisconnect : null;
+        out.briefConnect = connOk ? st.briefConnect : null;
         out.briefNotice = st.live || '';
       }
       if (!briefOnly && pick && !st.settings) {

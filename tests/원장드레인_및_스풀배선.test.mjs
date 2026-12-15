@@ -200,7 +200,7 @@ test('원장드레인: 2단계 RPC를 engine 프로필 · redirect error · 키 
   const r = await 드레인.drain({ spoolDir: spool, url: URL_OK, key: KEY, fetchImpl });
   assert.equal(r.ok, true, JSON.stringify(r));
   assert.equal(r.sent, 2);
-  assert.deepEqual(calls.map((c) => c.rpc), ['ingest_anon_decision_trace', 'ingest_anon_human_diff', 'ingest_anon_decision_trace', 'system_ingest_delayed_reward']);
+  assert.deepEqual(calls.map((c) => c.rpc), ['system_ingest_internal_trace', 'system_ingest_internal_human_diff', 'system_ingest_internal_trace', 'system_ingest_delayed_reward']);
   for (const c of calls) {
     assert.equal(c.url.startsWith(`${URL_OK}/rest/v1/rpc/`), true);
     assert.equal(c.init.method, 'POST');
@@ -218,11 +218,14 @@ test('원장드레인: 2단계 RPC를 engine 프로필 · redirect error · 키 
   assert.equal(trace.p_execution_layer, 'L3_HUMAN');
   assert.equal(trace.p_parent_trace_id, null);
   assert.equal(trace.p_state_snapshot.source, 'goreusim');
-  // 서버의 자기 증명 세션 규칙: anon_ || sha256(claim_secret)[0:32]
-  const { createHash } = await import('node:crypto');
-  assert.equal(trace.p_anonymous_session_id, `anon_${createHash('sha256').update(trace.p_claim_secret).digest('hex').slice(0, 32)}`);
+  for (const body of [trace, diff, rtrace]) {
+    assert.ok(!Object.hasOwn(body, 'p_anonymous_session_id'));
+    assert.ok(!Object.hasOwn(body, 'p_claim_secret'));
+  }
   assert.equal(diff.p_diff_id, 포집.deterministicUuid('diff:goreusim:d1:t'));
-  assert.equal(diff.p_claim_secret, trace.p_claim_secret);
+  assert.equal(diff.p_trace_id, trace.p_trace_id);
+  assert.equal(diff.p_actor_role, 'FOUNDER_DIRECTOR');
+  assert.equal(diff.p_verified_by_test, true);
   assert.deepEqual(diff.p_taste_or_error_tags, ['영상']);
   assert.equal(rtrace.p_business_unit, 'MARKETING');
   assert.equal(rtrace.p_task_signature, 'marketing.post_perf.ad_watch_72h');
@@ -235,6 +238,8 @@ test('원장드레인: 서버 처분 코드 — 보류는 deferred/, 멱등 불�
   const 경우 = [
     { code: 'AGE_CONSENT_UNVERIFIED_DEFERRED', status: 400, expect: 'deferred', folder: 'deferred' },
     { code: 'IDEMPOTENCY_PAYLOAD_MISMATCH', status: 409, expect: 'quarantined', folder: 'quarantine' },
+    ...['INVALID_INTERNAL_TRACE_ARGS', 'INTERNAL_TRACE_SOURCE_FORBIDDEN', 'INVALID_INTERNAL_DIFF_ARGS',
+      'INTERNAL_DIFF_REQUIRES_SYSTEM_TRACE'].map(code => ({ code, status: 400, expect: 'quarantined', folder: 'quarantine' })),
     { code: 'ACCOUNT_DELETED_WRITE_BLOCKED', status: 400, expect: 'dropped', folder: null },
     { code: null, status: 503, expect: 'retained', folder: '' },
   ];
@@ -335,8 +340,14 @@ test('GA1: claim_secret은 로컬 솔트를 섞어 사건 ID만으로 역산하�
   assert.equal(a.p_claim_secret, createHash('sha256').update(`claim:${SALT}:${seed}`).digest('hex'));
   assert.equal(a.p_anonymous_session_id, `anon_${createHash('sha256').update(a.p_claim_secret).digest('hex').slice(0, 32)}`);
   assert.throws(() => 드레인.anonSessionOf(seed), /LOCAL_SALT_REQUIRED/);
-  assert.throws(() => 드레인.recordToRpcCalls({ recordKind: 'taste_human_diff', seed, businessUnit: 'CONTENTS', taskSignature: 'taste.x',
-    trace_id: 포집.deterministicUuid('trace:s'), diff_id: 포집.deterministicUuid('diff:s'), aiDraftPayload: {}, humanFinalPayload: {} }), /LOCAL_SALT_REQUIRED/);
+  const internal = { recordKind: 'taste_human_diff', seed, businessUnit: 'CONTENTS', taskSignature: 'taste.x',
+    trace_id: 포집.deterministicUuid('trace:s'), diff_id: 포집.deterministicUuid('diff:s'), aiDraftPayload: {}, humanFinalPayload: {} };
+  assert.deepEqual(드레인.recordToRpcCalls(internal), 드레인.recordToRpcCalls(internal, { salt: SALT }));
+  assert.equal(드레인.ALLOWED_RPCS.size, 9);
+  for (const rpcName of ['ingest_anon_decision_trace', 'ingest_anon_human_diff', 'system_ingest_internal_trace', 'system_ingest_internal_human_diff']) {
+    const rpcArgs = rpcName.startsWith('ingest_anon_') ? { ...a, p_trace_id: internal.trace_id } : { p_trace_id: internal.trace_id };
+    assert.deepEqual(드레인.recordToRpcCalls({ rpcName, rpcArgs }), [{ rpc: rpcName, args: rpcArgs }]);
+  }
 
   const home = 임시(t, 'salthome');
   const s1 = 드레인.resolveLocalSalt({ env: {}, homeDir: home });
@@ -451,7 +462,7 @@ test('GA10 · GA17 · A5 · GA11: 후보에 고른 안 포함, 서명 없음 격
   // 독립 보상(traceSeed 없음 · 같음)은 합성 부모를 만든다
   for (const traceSeed of [undefined, reward.seed]) {
     const own = 드레인.recordToRpcCalls({ ...reward, traceSeed, trace_id: 포집.deterministicUuid(`trace:${reward.seed}`) }, { salt: SALT });
-    assert.deepEqual(own.map((c) => c.rpc), ['ingest_anon_decision_trace', 'system_ingest_delayed_reward']);
+    assert.deepEqual(own.map((c) => c.rpc), ['system_ingest_internal_trace', 'system_ingest_delayed_reward']);
   }
   // c19는 p_raw_outcome_value NULL을 거절한다 — 유한수가 아닌 값은 서버로 보내지 않고 바로 격리한다
   for (const bad of [null, undefined, 'abc', NaN]) {
@@ -665,17 +676,18 @@ test('GA4 · GA5(r3): 시험 맥락 실제 홈은 프로세스 고정 솔트, �
   const a = 드레인.resolveLocalSalt({ env, homeDir: real });
   assert.equal(드레인.resolveLocalSalt({ env, homeDir: real }), a, '같은 프로세스에서는 같은 솔트');
   assert.notEqual(드레인.resolveLocalSalt({ env, homeDir: 임시(t, 'other-home') }), a, '임시 홈은 프로세스 고정 솔트가 아니라 제 파일 솔트');
-  // 같은 스풀을 두 번 드레인(첫 번째는 503으로 남김)해도 claim_secret이 같다 — 솔트를 안 넘기면 resolveLocalSalt를 쓴다
+  // 503 재시도에서도 내부 trace를 같은 인수로 보낸다.
   const spool = await 한줄스풀(t);
-  const secrets = [];
+  const traces = [];
   let n = 0;
-  const { fetchImpl } = 가짜fetch((rpc, body) => { secrets.push(body.p_claim_secret); return n++ === 0 ? { status: 503, body: '' } : { status: 200, body: '' }; });
+  const { fetchImpl } = 가짜fetch((rpc, body) => { if (rpc === 'system_ingest_internal_trace') traces.push(body); return n++ === 0 ? { status: 503, body: '' } : { status: 200, body: '' }; });
   const r1 = await 드레인.drain({ spoolDir: spool, url: URL_OK, key: KEY, fetchImpl });
   assert.equal(r1.retained, 1, JSON.stringify(r1));
   const r2 = await 드레인.drain({ spoolDir: spool, url: URL_OK, key: KEY, fetchImpl });
   assert.equal(r2.sent, 1, JSON.stringify(r2));
-  assert.ok(secrets.length >= 2);
-  assert.equal(new Set(secrets).size, 1, '재시도도 같은 claim_secret');
+  assert.equal(traces.length, 2);
+  assert.deepEqual(traces[0], traces[1]);
+  assert.ok(!Object.hasOwn(traces[0], 'p_claim_secret'));
 
   // 임시 홈을 명시하면 그 홈에 솔트 파일을 만들고 다시 쓴다(시험 맥락이어도)
   const home = 임시(t, 'salt-atomic');
@@ -698,8 +710,8 @@ test('GA1 · GA7(r4): 예전 review_patch_resolved taste_human_diff 줄은 결�
     trace_id: 포집.deterministicUuid(`trace:${seed}`), diff_id: 포집.deterministicUuid(`diff:${seed}`),
     aiDraftPayload: { 지적: ['G1'] }, humanFinalPayload: { 끝고리: '다시1', verifiedByReview: true }, rejectedAlternatives: [] };
   const calls = 드레인.recordToRpcCalls(rec, { salt: SALT });
-  assert.deepEqual(calls.map((c) => c.rpc), ['ingest_anon_decision_trace']);
-  assert.equal(calls.filter((c) => c.rpc === 'ingest_anon_human_diff').length, 0);
+  assert.deepEqual(calls.map((c) => c.rpc), ['system_ingest_internal_trace']);
+  assert.equal(calls.filter((c) => c.rpc === 'system_ingest_internal_human_diff').length, 0);
   assert.equal(calls[0].args.p_execution_layer, 'L2_SYSTEM2_LLM');
   assert.deepEqual(calls[0].args.p_chosen_action, rec.humanFinalPayload);
 });
@@ -778,8 +790,8 @@ test('Edge 폴백: 406 PGRST106이면 tier4-drain으로 한 번 다시 보내고
   assert.equal(r.sent, 2);
   assert.equal(세그먼트(spool).length, 0);
   assert.deepEqual(calls.map((c) => [c.길, c.rpc]), [
-    ['rest', 'ingest_anon_decision_trace'], ['edge', 'ingest_anon_decision_trace'], ['edge', 'ingest_anon_human_diff'],
-    ['edge', 'ingest_anon_decision_trace'], ['edge', 'system_ingest_delayed_reward']]);
+    ['rest', 'system_ingest_internal_trace'], ['edge', 'system_ingest_internal_trace'], ['edge', 'system_ingest_internal_human_diff'],
+    ['edge', 'system_ingest_internal_trace'], ['edge', 'system_ingest_delayed_reward']]);
   assert.equal(calls[1].init.body, calls[0].init.body, '같은 본문을 그대로 다시 보낸다');
   for (const c of calls) {
     assert.equal(c.init.method, 'POST');

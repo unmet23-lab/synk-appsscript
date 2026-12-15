@@ -1,3 +1,5 @@
+import { createSolioNoticeBoard, prepKeyOf } from './solio-notice-board.mjs';
+
 export const NOTICE_TEXT = Object.freeze({
   title: '공고 대조',
   open: '공고 대조 열기',
@@ -24,7 +26,7 @@ export const NOTICE_TEXT = Object.freeze({
   missingDocuments: '표제와 같은 줄에 적힌 제출서류를 자동으로 찾지 못했습니다. 공고 원문과 첨부 파일을 직접 확인하세요.',
   result: '대조 결과',
   checklist: '준비 목록',
-  review: '이 도구는 글자 일치 여부만 비교합니다. 지원 자격 판정, 공고 자동 수집, 첨부 파일 열람은 지원하지 않으므로 공고 원문과 첨부 파일을 직접 확인해 주세요.',
+  review: '이 도구는 글자 일치 여부만 비교합니다. 지원 자격 판정, 첨부 파일 열람은 지원하지 않으므로 공고 원문과 첨부 파일을 직접 확인해 주세요.',
   transient: '이 도구를 닫거나 다른 곳으로 이동하거나 앱을 종료하면 공고 원문, 결과, 체크가 즉시 사라집니다. 보관하려면 미리 복사해 두세요. 저장한 정본은 다시 사용할 수 있습니다.',
   noPlan: '정본이 없거나 업종과 상품 내용을 확인할 수 없어 대조할 수 없습니다. 정본에서 업종이나 상품을 적어 저장하거나 심사한 계획서를 가져와 주세요.',
   dirty: '사업계획서 정본에 저장하지 않은 변경 사항이 있습니다. 저장한 정본을 기준으로 대조하므로 최신 내용으로 비교하려면 먼저 정본을 저장해 주세요.',
@@ -174,6 +176,7 @@ export function createSolioNoticeView({
   doc = globalThis.document,
   clip = () => globalThis.navigator?.clipboard || null,
   compareNotice = null,
+  noticeBoard = null,
   getCanonState = null,
   onAuthFail = null,
   onConflict = null,
@@ -251,7 +254,28 @@ export function createSolioNoticeView({
   const resultHost = el(doc, 'div', { class: 'sdz-notice-output', 'data-notice': 'output' });
   setHidden(resultHost, true);
 
-  const panel = el(doc, 'div', { id: 'sdz-notice-panel', class: 'sdz-notice-panel', 'data-notice': 'panel' }, introEl, planBox, editorEl, actionsEl, statusEl, resultHost);
+  const board = typeof noticeBoard === 'function'
+    ? createSolioNoticeBoard({
+      doc,
+      noticeBoard,
+      getPlanState: () => readPlanState(),
+      getEditorState: () => ({ open, text, comparing, copying, activeResult }),
+      onLoadEntry: entry => loadNoticeEntry(entry),
+      onSyncView: () => sync(),
+      onAuthFail: res => {
+        open = false;
+        clearMemory();
+        sync();
+        if (typeof onAuthFail === 'function') onAuthFail(res);
+      },
+      onConflict,
+    })
+    : null;
+  if (board) transientEl.textContent = board.transientText;
+
+  const panel = board
+    ? el(doc, 'div', { id: 'sdz-notice-panel', class: 'sdz-notice-panel', 'data-notice': 'panel' }, introEl, planBox, board.topRoot, editorEl, actionsEl, statusEl, resultHost, board.saveRoot)
+    : el(doc, 'div', { id: 'sdz-notice-panel', class: 'sdz-notice-panel', 'data-notice': 'panel' }, introEl, planBox, editorEl, actionsEl, statusEl, resultHost);
   replaceKids(root, bar);
 
   function readPlanState() {
@@ -331,12 +355,13 @@ export function createSolioNoticeView({
     if (!activeResult || !progressEl) return;
     const total = activeResult.preparation.length;
     const done = activeResult.checked.size;
+    const lockCb = copying || Boolean(board?.isCheckLocked(activeResult));
     progressEl.textContent = fmt(NOTICE_TEXT.progress, { total, done });
     for (let i = 0; i < checkRefs.length; i += 1) {
       const ref = checkRefs[i];
       const on = activeResult.checked.has(i);
       if (ref.cb.checked !== on) setChecked(ref.cb, on);
-      setDisabled(ref.cb, copying);
+      setDisabled(ref.cb, lockCb);
       setAttr(ref.li, 'data-checked', on ? 'true' : 'false');
     }
   }
@@ -409,16 +434,18 @@ export function createSolioNoticeView({
       }, lbl);
       cb.addEventListener('change', () => {
         if (disposed) return;
-        if (!open || activeResult !== res || copying || cb.disabled) {
+        if (!open || activeResult !== res || copying || cb.disabled || board?.isCheckLocked(res)) {
           setChecked(cb, res.checked.has(idx));
           return;
         }
+        const prevChecked = new Set(res.checked);
         if (cb.checked) res.checked.add(idx);
         else res.checked.delete(idx);
         copyFeedback = '';
         copyFeedbackTone = 'info';
         renderChecklistProgress();
         syncStatusOnly();
+        if (board) board.onCheckChanged(res, prevChecked);
       });
       checkRefs.push({ cb, li });
       return li;
@@ -460,6 +487,7 @@ export function createSolioNoticeView({
         lastStamp = st.sessionStamp;
         open = false;
         clearMemory();
+        if (board) board.reset();
       } else {
         lastMember = st.member;
       }
@@ -469,15 +497,18 @@ export function createSolioNoticeView({
         lastStamp = st.sessionStamp;
         open = false;
         clearMemory();
+        if (board) board.reset();
       } else {
         lastStamp = st.sessionStamp;
       }
     } else if ((st.snapFailed || (st.snapLoaded && !st.reloading)) && (text || activeResult || lastStamp)) {
       lastStamp = null;
       clearMemory();
+      if (board) board.reset();
     }
 
-    const disableInput = st.snapFailed || (st.snapLoaded && !st.reloading && !st.sessionStamp);
+    const boardLocked = Boolean(board?.isActionLocked());
+    const disableInput = boardLocked || st.snapFailed || (st.snapLoaded && !st.reloading && !st.sessionStamp);
     setDisabled(textareaEl, disableInput);
 
     setAttr(root, 'data-notice-open', open ? 'true' : 'false');
@@ -605,9 +636,9 @@ export function createSolioNoticeView({
     }
 
     setAttr(root, 'data-notice-state', stateName);
-    setDisabled(compareBtn, disableCompare);
-    setDisabled(copyBtn, disableCopy);
-    setDisabled(clearBtn, disableClear);
+    setDisabled(compareBtn, disableCompare || boardLocked);
+    setDisabled(copyBtn, disableCopy || boardLocked);
+    setDisabled(clearBtn, disableClear || boardLocked);
     applyStatus(statusMsg, statusTone);
 
     if (activeResult) {
@@ -616,10 +647,11 @@ export function createSolioNoticeView({
     } else {
       clearRenderedResult();
     }
+    if (open && board) board.sync();
   }
 
-  async function runCompare() {
-    if (disposed || !open || comparing || copying) return;
+  async function runCompare({ initialCheckedKeys = null } = {}) {
+    if (disposed || !open || comparing || copying || board?.isActionLocked()) return;
     const st = readPlanState();
     if (!st.active || !st.available) { sync(); return; }
     if (st.snapFailed || !st.sessionStamp) {
@@ -674,16 +706,18 @@ export function createSolioNoticeView({
     if (isAuthFail(res)) {
       open = false;
       clearMemory();
+      if (board) board.reset();
       sync();
       if (typeof onAuthFail === 'function') onAuthFail(res);
       return;
     }
 
     const after = readPlanState();
-    if (!after.active) { open = false; clearMemory(); sync(); return; }
+    if (!after.active) { open = false; clearMemory(); if (board) board.onClose(); sync(); return; }
     if (!after.sessionStamp || (reqMember && after.member && after.member !== reqMember) || after.sessionStamp !== reqStamp) {
       if (!after.sessionStamp) clearMemory();
       else { open = false; clearMemory(); }
+      if (board) board.reset();
       lastError = 'failed';
       sync();
       return;
@@ -735,6 +769,7 @@ export function createSolioNoticeView({
     if (!validStamp(res.sessionStamp) || res.sessionStamp !== reqStamp) {
       open = false;
       clearMemory();
+      if (board) board.reset();
       sync();
       if (typeof onAuthFail === 'function') onAuthFail({ ok: false, code: 'AUTH_CHANGED' });
       return;
@@ -754,6 +789,19 @@ export function createSolioNoticeView({
       return;
     }
 
+    const prepList = res.preparation.map(p => ({ line: p.line, kind: p.kind }));
+    const restoredChecked = new Set();
+    const boardKeys = board ? board.initialCheckedKeysFor(reqText) : null;
+    const seedKeys = Array.isArray(boardKeys)
+      ? boardKeys
+      : (Array.isArray(initialCheckedKeys) ? initialCheckedKeys : null);
+    if (Array.isArray(seedKeys) && seedKeys.length > 0) {
+      const keySet = new Set(seedKeys);
+      for (let i = 0; i < prepList.length; i += 1) {
+        if (keySet.has(prepKeyOf(prepList[i]))) restoredChecked.add(i);
+      }
+    }
+
     activeResult = {
       id: ++resultSeq,
       member: reqMember,
@@ -764,9 +812,10 @@ export function createSolioNoticeView({
       text: reqText,
       lines: reqLines,
       comparisons: res.comparisons.map(c => ({ line: c.line, field: c.field, status: c.status })),
-      preparation: res.preparation.map(p => ({ line: p.line, kind: p.kind })),
-      checked: new Set(),
+      preparation: prepList,
+      checked: restoredChecked,
     };
+    if (board) board.onCompared(activeResult);
     everCompared = true;
     staleFlag = false;
     lastError = '';
@@ -775,8 +824,34 @@ export function createSolioNoticeView({
     restoreFocusIfLost(compareBtn);
   }
 
+  async function loadNoticeEntry({ text: nextText = '', checkedKeys = null, autoCompare = true } = {}) {
+    if (disposed || !open) return;
+    if (comparing || copying) {
+      reqSeq += 1;
+      comparing = false;
+      copying = false;
+    }
+    text = typeof nextText === 'string' ? nextText : '';
+    if (!imeComposing && textareaEl.value !== text) textareaEl.value = text;
+    activeResult = null;
+    staleFlag = false;
+    lastError = '';
+    copyFeedback = '';
+    copyFeedbackTone = 'info';
+    clearRenderedResult();
+    sync();
+    if (!autoCompare || !text.trim()) return;
+    const st = readPlanState();
+    if (!st.active || !st.available || st.snapFailed || !st.sessionStamp || st.conflict || st.reloading || st.busy || st.dirty || !st.hasPlan) {
+      return;
+    }
+    const lines = splitLines(text);
+    if (text.length > MAX_CHARS || lines.length > MAX_LINES) return;
+    await runCompare({ initialCheckedKeys: checkedKeys });
+  }
+
   async function runCopy() {
-    if (disposed || !open || comparing || copying || !activeResult) return;
+    if (disposed || !open || comparing || copying || board?.isActionLocked() || !activeResult) return;
     const target = activeResult;
     const st = readPlanState();
     if (!st.active || !st.available) { sync(); return; }
@@ -818,17 +893,19 @@ export function createSolioNoticeView({
         copying = false;
         open = false;
         clearMemory();
+        if (board) board.reset();
         sync();
         if (typeof onAuthFail === 'function') onAuthFail(verify);
         return;
       }
 
       const after = readPlanState();
-      if (!after.active) { copying = false; open = false; clearMemory(); sync(); return; }
+      if (!after.active) { copying = false; open = false; clearMemory(); if (board) board.onClose(); sync(); return; }
       if (!after.sessionStamp || (target.member && after.member && after.member !== target.member) || after.sessionStamp !== target.sessionStamp) {
         copying = false;
         if (!after.sessionStamp) clearMemory();
         else { open = false; clearMemory(); }
+        if (board) board.reset();
         sync();
         return;
       }
@@ -878,6 +955,7 @@ export function createSolioNoticeView({
         copying = false;
         open = false;
         clearMemory();
+        if (board) board.reset();
         sync();
         if (typeof onAuthFail === 'function') onAuthFail({ ok: false, code: 'AUTH_CHANGED' });
         return;
@@ -954,6 +1032,7 @@ export function createSolioNoticeView({
         activeResult = null;
         staleFlag = true;
       }
+      if (board) board.onTextEdited(text);
     }
     sync();
   }
@@ -963,16 +1042,19 @@ export function createSolioNoticeView({
     if (open) {
       open = false;
       clearMemory();
+      if (board) board.onClose();
     } else {
       open = true;
+      if (board) board.onOpen();
     }
     sync();
     try { toggleBtn.focus({ preventScroll: true }); } catch { /* 초점 미지원 대비 */ }
   };
   const onCompareClick = () => { void runCompare(); };
   const onClearClick = () => {
-    if (disposed || !open) return;
+    if (disposed || !open || board?.isActionLocked()) return;
     clearMemory();
+    if (board) board.onCleared();
     sync();
     try { textareaEl.focus({ preventScroll: true }); } catch { /* 초점 미지원 대비 */ }
   };
@@ -1007,6 +1089,7 @@ export function createSolioNoticeView({
         dropResult(true);
         staleFlag = true;
       }
+      if (board) board.onCanonChanged({ loading });
       sync();
     },
     onCanonLoaded({ ok = true } = {}) {
@@ -1016,8 +1099,10 @@ export function createSolioNoticeView({
       if (!ok) {
         lastStamp = null;
         clearMemory();
-      } else if (lastError === 'failed' || (lastError === 'stale' && !staleFlag)) {
-        lastError = '';
+        if (board) board.onCanonLoaded({ ok: false });
+      } else {
+        if (lastError === 'failed' || (lastError === 'stale' && !staleFlag)) lastError = '';
+        if (board) board.onCanonLoaded({ ok: true });
       }
       sync();
     },
@@ -1028,6 +1113,7 @@ export function createSolioNoticeView({
       lastMember = null;
       lastStamp = null;
       clearMemory();
+      if (board) board.reset();
       sync();
     },
     dispose() {
@@ -1036,6 +1122,7 @@ export function createSolioNoticeView({
       reloading = false;
       readFailed = false;
       clearMemory();
+      if (board) board.dispose();
       disposed = true;
       if (typeof toggleBtn.removeEventListener === 'function') {
         toggleBtn.removeEventListener('click', onToggleClick);

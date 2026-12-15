@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "expectedCount": 453,
+  "expectedCount": 455,
   "sourceRuns": [
     41277757203,
     41284837729
@@ -3626,6 +3626,22 @@
       "id": "S453",
       "file": "tests/cortex-wave3b-workspace-and-scan.test.mjs",
       "name": "an untracked desktop manifest forces an ignored entry exactly once",
+      "group": "CORTEX 소스와 묶음 검사",
+      "route": "local",
+      "profile": "default"
+    },
+    {
+      "id": "S454",
+      "file": "tests/cortex-wave3b-workspace-and-scan.test.mjs",
+      "name": "parallel runtime layers follow ignored cycles and rebuild reachability after a root changes",
+      "group": "CORTEX 소스와 묶음 검사",
+      "route": "local",
+      "profile": "default"
+    },
+    {
+      "id": "S455",
+      "file": "tests/cortex-wave3b-workspace-and-scan.test.mjs",
+      "name": "runtime and development errors are retained once in order with and without an extra Git root",
       "group": "CORTEX 소스와 묶음 검사",
       "route": "local",
       "profile": "default"

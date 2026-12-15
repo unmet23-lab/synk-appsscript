@@ -847,7 +847,25 @@ function createChiefRuntime({store, office, departments = async () => [], motifB
       const recentIds = new Set(index.runs.slice(0, 5).map(r => r.runId));
       // 결과 미확정 · 결과 기다림 실행은 최근 5건 밖이어도 모두 건넨다
       const unresolved = views.filter(v => HOLD_VIEW.includes(v.status));
-      return {ok: true, compartment: held.compartment, busy: views.some(v => ACTIVE.includes(v.status)), active,
+      const mailFollowups = [];
+      if (held.compartment === 'company' && office.mailCounts) {
+        const stop = Date.now() + 2500;
+        const depts = await withTimeout(deptsFor(held), 2500);
+        for (const dept of Array.isArray(depts) ? depts : []) {
+          if (Date.now() >= stop) break;
+          fence(held);
+          if (!dept?.id || P.prohibited(dept, 'auto-reply', 'mail-brief')) continue;
+          try {
+            const totals = await withTimeout(office.mailCounts(held.account, dept.id), Math.max(1, stop - Date.now()));
+            if (totals?.__timeout) break;
+            if (totals?.open > 0 && [totals.open, totals.due, totals.overdue].every(n => Number.isSafeInteger(n) && n >= 0)) {
+              mailFollowups.push({departmentId: dept.id, departmentName: String(dept.name || '').slice(0, 60), open: totals.open, due: totals.due, overdue: totals.overdue});
+            }
+          } catch { /* 메일 연결 오류는 치프의 다른 업무를 막지 않는다. */ }
+        }
+        fence(held);
+      }
+      return {ok: true, compartment: held.compartment, ...(mailFollowups.length ? {mailFollowups} : {}), busy: views.some(v => ACTIVE.includes(v.status)), active,
         recent: views.filter(v => recentIds.has(v.runId) || v.status === 'outcome_unknown'), unresolved,
         aggregates: {visits14: agg.visits, completed14: agg.completed, from: agg.from, to: agg.to},
         wipe: await wipeTokens(held, e),

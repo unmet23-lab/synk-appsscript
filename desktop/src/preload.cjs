@@ -223,7 +223,7 @@ function officeAutoReplyArgs(action,a){
   else if(action==='draft-remove'||action==='draft-mailto')ok=shape(['draftId'])&&officeTaskId(a.draftId);
   else if(action==='mail-brief')ok=shape([],['query'])&&(!keys.includes('query')||typeof a.query==='string'&&a.query.length<=120);
   else if(action==='mail-brief-schedule')ok=shape(['on'])&&typeof a.on==='boolean';
-  else if(action==='mail-brief-open'||action==='mail-brief-draft')ok=shape(['id'])&&officeTaskId(a.id);
+  else if(['mail-brief-open','mail-brief-draft','mail-brief-done','mail-brief-reopen'].includes(action))ok=shape(['id'])&&officeTaskId(a.id);
   else if(action==='mail-brief-clear')ok=shape([]);
   else if(action==='check-now')ok=shape(['channel'])&&channel();
   // 공식 메일 발송(12-04 후속 1번): 연결과 해제는 채널과 제공자만, 보내기는 초안 번호 · 받는 사람 한 명 · 제목 · 확인(true)만 건너간다. 본체가 다섯 가지 안전 확인을 다시 한다
@@ -662,6 +662,23 @@ contextBridge.exposeInMainWorld('synkDesktop',Object.freeze({
     const reqStamp=input=>solioPlain(input)&&typeof input.sessionStamp==='string'&&STAMP_RE.test(input.sessionStamp)?input.sessionStamp:null;
     return Object.freeze({
       snapshot:()=>ipcRenderer.invoke('synk:solio-canon-snapshot'),
+      noticeBoard:input=>{
+        const st=reqStamp(input);
+        if(!st||!ver(input.expectedVersion)||typeof input.op!=='string')return solioInvalid();
+        const ops={list:[],recommend:[],open:['sourceId'],remove:['id','revision'],put:['item','revision']};
+        const exact=(v,fields)=>solioPlain(v)&&Object.keys(v).length===fields.length&&fields.every(k=>Object.hasOwn(v,k));
+        if(!Object.hasOwn(ops,input.op)||!exact(input,['expectedVersion','op','sessionStamp',...ops[input.op]]))return solioInvalid();
+        const str=(v,n)=>typeof v==='string'&&v.length<=n;
+        if(input.op==='open'&&(!str(input.sourceId,20)||!/^PBLN_\d{15}$/.test(input.sourceId)))return solioInvalid();
+        if(input.op==='remove'&&(!ver(input.revision)||!str(input.id,36)))return solioInvalid();
+        if(input.op==='put'){
+          const x=input.item;
+          if(!ver(input.revision)||!exact(x,['id','title','text','deadline','sourceId','remind','checked'])||
+            !str(x.id,36)||!str(x.title,100)||!str(x.text,20000)||!str(x.deadline,10)||!str(x.sourceId,20)||
+            typeof x.remind!=='boolean'||!Array.isArray(x.checked)||x.checked.length>302||!x.checked.every(v=>str(v,20)))return solioInvalid();
+        }
+        return go('noticeBoard',input);
+      },
       compareNotice:input=>{
         const st=reqStamp(input);
         if(!st||Object.keys(input).length!==3||!['text','expectedVersion','sessionStamp'].every(k=>Object.hasOwn(input,k)))return solioInvalid();
@@ -799,7 +816,7 @@ contextBridge.exposeInMainWorld('synkDesktop',Object.freeze({
   solioStarter:Object.freeze({run(input){
     const bad=()=>Promise.resolve({ok:false,code:'VALUE'});
     if(!input||typeof input!=='object'||typeof input.stamp!=='string'||input.stamp.length>128||
-      !Number.isSafeInteger(input.version)||input.version<0||!['state','terms','order','setup','check'].includes(input.action))return bad();
+      !Number.isSafeInteger(input.version)||input.version<0||!['state','terms','order','setup','check','work'].includes(input.action))return bad();
     const {action,stamp,version}=input,value={action,stamp,version};
     if(action==='order'){
       if(input.consent!==true||typeof input.termsVersion!=='string'||!/^starter-v[1-9][0-9]{0,5}$/.test(input.termsVersion))return Promise.resolve({ok:false,code:'CONSENT'});
@@ -810,6 +827,10 @@ contextBridge.exposeInMainWorld('synkDesktop',Object.freeze({
       const p=input.profile;
       if(!p||!Number.isSafeInteger(p.price)||!['brand','industry','product','target'].every(k=>typeof p[k]==='string'&&p[k].length<=64))return bad();
       value.profile={brand:p.brand,industry:p.industry,product:p.product,price:p.price,target:p.target};
+    }
+    if(action==='work'){
+      if(typeof input.payload!=='string'||input.payload.length>12000)return bad();
+      value.payload=input.payload;
     }
     return ipcRenderer.invoke('synk:solio-starter-run',value);
   }}),

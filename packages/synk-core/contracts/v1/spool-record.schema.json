@@ -70,7 +70,8 @@
           "enum": [
             "ingest_anon_decision_trace", "ingest_anon_micro_signal", "ingest_anon_human_diff",
             "system_ingest_user_spooled_trace", "system_ingest_user_spooled_micro_signal",
-            "system_ingest_user_spooled_human_diff", "system_ingest_delayed_reward"
+            "system_ingest_user_spooled_human_diff", "system_ingest_delayed_reward",
+            "system_ingest_internal_trace", "system_ingest_internal_human_diff"
           ]
         },
         "rpcArgs": { "type": "object" }

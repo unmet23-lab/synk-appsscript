@@ -20,6 +20,8 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const crypto = require('node:crypto');
+const { sha256Hex } = require('../lib/cortex-common.cjs');
+const 고유학습포집 = require('../lib/고유학습포집.js');
 
 const 페르소나 = require('./lib/페르소나.js');
 const 검증 = require('./lib/검증.js');
@@ -39,6 +41,7 @@ const 시간 = 3_600_000;
 /** 댓글 본문 지문(GC7) — deferred_safe 판정을 같은 본문에만 다시 쓴다 */
 const 본문해시 = (text) => crypto.createHash('sha256').update(String(text ?? '')).digest('hex').slice(0, 16);
 const 종결 = new Set(['sending', 'sent', 'unknown', 'unknown_unresolved', 'escalated', 'hold', 'ignored', 'dm_owned', 'spam_deleted', 'deleting_unknown_unresolved']);
+const 포집상태 = new Set(['sent', 'hold', 'escalated', 'spam_deleted', 'ignored']);
 const 실패재시도상한 = 3;
 // unknown 재확인 상한: 6번 또는 24시간 넘게 결과를 모르면 종결(unknown_unresolved)하고 사람에게 한 번 알린다(CC2)
 const 재확인상한 = 6;
@@ -620,6 +623,36 @@ function 기본알림(env) {
 
 // ───────── 실행 ─────────
 
+function 포집댓글판정(key, row, persona, fields, pre, spoolDir) {
+  return 고유학습포집.capturePrivateDecision(() => {
+    const { safeAsciiToken } = 고유학습포집;
+    const { status, reason } = fields;
+    const safety = status === 'escalated' || status === 'spam_deleted' || reason === 'spam_suspect';
+    const deterministic = fields.source === 'name_rule' || fields.source === 'date_rule';
+    const rule = deterministic || fields.source === 'rule' || pre?.action === 'ignore' || pre?.action === 'escalate';
+    return {
+      source: 'sns_comment_auto', businessUnit: 'MARKETING',
+      taskSignature: safety ? 'guard.sns_comment.safety' : 'fluency.sns_comment.triage',
+      executionLayer: rule ? 'L0_CODE' : 'L2_SYSTEM2_LLM',
+      provider: rule ? 'internal-comment-rule' : 'claude-comment-triage',
+      stateSnapshot: {
+        commentDigest: sha256Hex(String(key)), platform: safeAsciiToken(row.platform || 'unknown'),
+        persona: safeAsciiToken(persona?.id || 'unknown'), isChildReply: Boolean(row.parentExternalId),
+      },
+      candidateActions: safety ? ['safe_pass', 'spam_deleted', 'spam_suspect', 'escalated']
+        : ['auto_reply', 'deterministic_name_or_date', 'hold_review', 'ignore'],
+      chosenAction: safety ? {
+        verdict: status === 'escalated' ? 'escalated' : status === 'spam_deleted' ? 'spam_deleted' : 'spam_suspect',
+        category: safeAsciiToken(fields.category || fields.spamType || 'general'), urgent: fields.urgent === true,
+      } : {
+        verdict: deterministic ? 'deterministic_name_or_date' : status === 'sent' ? 'auto_reply' : status === 'hold' ? 'hold_review' : 'ignore',
+        reasonCode: safeAsciiToken(reason || status),
+      },
+      seed: `sns_comment:${key}:${status}:${row.revision ?? 0}`,
+    };
+  }, spoolDir);
+}
+
 /**
  * 한 회차 → { code, report }. deps(시험 · 서버): stateDir · fetchImpl · client · notifyImpl · callClaudeImpl · keyOptions · now · personasDoc · dmIndex · env · log
  */
@@ -911,12 +944,15 @@ async function run(opts, deps = {}) {
       return item.keyHash;
     };
 
-    const 기록 = (key, row, persona, fields) => {
+    const 기록 = (key, row, persona, fields, pre) => {
       const prev = state.items[key] || {};
       state.items[key] = { ...prev, key, inboxId: row.id, channelId: row.channelId, externalId: row.externalId,
         threadTargetId: row.threadTargetId || row.rootExternalId || prev.threadTargetId || row.parentExternalId || row.externalId, parentExternalId: row.parentExternalId || null,
         authorKey: authorKeyOf(row), personaId: persona?.id || null, model: 생성.MODEL, promptVersion: doc.promptVersion, decidedAt: new Date(nowFn()).toISOString(), ...fields };
       저장();
+      if (!dry && prev.status !== fields.status && 포집상태.has(fields.status)) {
+        포집댓글판정(key, row, persona, fields, pre, deps.learningSpoolDir);
+      }
       return state.items[key];
     };
     const 최근답글 = (channelId) => Object.values(state.items)
@@ -966,7 +1002,7 @@ async function run(opts, deps = {}) {
       기록(key, row, persona, { status: 'hold', draftSaved: saved?.saved === true, ...fields });
       report.items.push({ ...항목, action: 'hold', reason: fields.reason }); 세기('hold');
     };
-    const 에스컬레이션 = async (key, row, persona, channel, decision) => {
+    const 에스컬레이션 = async (key, row, persona, channel, decision, pre) => {
       let d = decision;
       // 사전 분류에서 잡힌 건은 번역 · 추천 답장을 한 번 받아 붙인다(실패해도 사람에게는 넘긴다). 결과로 게시하지는 않는다.
       if (!d.suggestedReply && !키소진 && 생성수 < cfg.maxGenerationsPerRun) {
@@ -997,7 +1033,7 @@ async function run(opts, deps = {}) {
       const needsTriageRetry = draft.saved !== true && draft.triageSaved !== true && 초안일시실패(draft);
       const 복구자료 = needsTriageRetry ? { suggestedReply: String(d.suggestedReply || ''), triage, triageRevision: row.revision, triageAttempts: 0 } : {};
       기록(key, row, persona, { status: 'escalated', category: d.category, urgent: d.urgent === true, reason: d.reason, draftSaved: draft.saved === true, needsTriageRetry, ...복구자료,
-        cardState: 'card_pending', card: { text: 카드글({ persona, channel, row, decision: d }), silent: d.urgent !== true } });
+        cardState: 'card_pending', card: { text: 카드글({ persona, channel, row, decision: d }), silent: d.urgent !== true } }, pre);
       세기('escalated');
     };
 
@@ -1181,12 +1217,12 @@ async function run(opts, deps = {}) {
         }
         await 스팸처리(key, row, persona, entry, info, 보고); continue;
       }
-      if (pre.action === 'ignore') { 기록(key, row, persona, { status: 'ignored', reason: pre.reason }); 보고('ignore', pre.reason); continue; }
+      if (pre.action === 'ignore') { 기록(key, row, persona, { status: 'ignored', reason: pre.reason }, pre); 보고('ignore', pre.reason); continue; }
       if (pre.action === 'skip') {
         if (pre.reason === 'dm_owned') 기록(key, row, persona, { status: 'dm_owned', reason: 'dm_owned' });
         보고('skip', pre.reason); continue;
       }
-      if (pre.action === 'escalate') { await 에스컬레이션(key, row, persona, channel, { category: pre.category, urgent: pre.urgent, reason: pre.reason }); 보고('escalate', pre.reason); continue; }
+      if (pre.action === 'escalate') { await 에스컬레이션(key, row, persona, channel, { category: pre.category, urgent: pre.urgent, reason: pre.reason }, pre); 보고('escalate', pre.reason); continue; }
       if (pre.action === 'hold_stale') {
         // 72시간 넘은 댓글은 자동 게시하지 않고 초안만(텔레그램 0). 무LLM 이름 초안도 회차당 묵은 초안 한도를 지킨다.
         if (묵은초안수 >= cfg.maxStaleDraftsPerRun) { 보고('defer', 'stale_budget'); continue; }
@@ -1442,6 +1478,7 @@ async function run(opts, deps = {}) {
     return { code: 0, report: { ...report, status: 'ok' } };
   } finally {
     잠금?.풀기?.();
+    try { await 고유학습포집.flushLearningCaptures(); } catch { /* 판정 기록 실패는 댓글 처리와 분리한다. */ }
   }
 }
 

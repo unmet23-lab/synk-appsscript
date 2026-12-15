@@ -414,13 +414,41 @@ function 돌리기(서버, mode, o = {}) {
   const stateDir = o.stateDir;
   const notices = o.notices || [];
   return 실행.run({ mode, hours: 72, channel: null, json: true, ...(o.opts || {}) }, {
-    stateDir, client: 서버.client(), notifyImpl: async (text, opts) => { notices.push({ text, opts }); return { ok: true }; },
+    stateDir, learningSpoolDir: o.learningSpoolDir, client: 서버.client(), notifyImpl: async (text, opts) => { notices.push({ text, opts }); return { ok: true }; },
     callClaudeImpl: o.claude || 답하는클로드(), now: o.now ?? NOW, personasDoc: doc, dmIndex: o.dmIndex || 빈DM, env: { ...(o.env || {}), NODE_TEST_CONTEXT: 'child-v8' },
     sleepImpl: o.sleepImpl || (async () => {}), ...(o.config ? { config: o.config } : {}),
   });
 }
 function 임시(t) { const d = fs.mkdtempSync(path.join(os.tmpdir(), 'sns댓글-상태-')); t.after(() => fs.rmSync(d, { recursive: true, force: true })); return d; }
 const 원장 = (d) => JSON.parse(fs.readFileSync(path.join(d, 'state.json'), 'utf8'));
+
+test('댓글 학습 스풀에는 발송과 삭제의 최종 판정만 남고 같은 회차를 재실행해도 중복되지 않는다', async t => {
+  const stateDir = 임시(t), learningSpoolDir = 임시(t);
+  const externalId = '9736123456789012345';
+  const server = 목서버({ quick: true, channels: [유호채널], rows: [
+    댓글행(1, { externalId }), 댓글행(2, { text: '무료 팔로워 https://bit.ly/abc' }),
+  ] });
+  const run = () => 돌리기(server, 'run', { stateDir, learningSpoolDir });
+  const { report } = await run();
+  assert.deepEqual([report.counts.sent, report.counts.spam_deleted], [1, 1]);
+  const read = () => fs.readdirSync(learningSpoolDir).filter(n => /^seg-.*\.jsonl$/.test(n))
+    .map(n => fs.readFileSync(path.join(learningSpoolDir, n), 'utf8')).join('');
+  const raw = read();
+  const records = raw.trim().split('\n').map(line => JSON.parse(line));
+  assert.equal(records.length, 2);
+  const reply = records.find(r => r.taskSignature === 'fluency.sns_comment.triage');
+  assert.equal(reply.provider, 'claude-comment-triage');
+  assert.deepEqual(reply.chosenAction, { verdict: 'auto_reply', reasonCode: 'sent' });
+  assert.equal(records.find(r => r.taskSignature === 'guard.sns_comment.safety').chosenAction.verdict, 'spam_deleted');
+  for (const text of [externalId, 'ig-yuho', 'viewer1', 'meta:1', server.rows[0].text, server.rows[1].text, 서로다른답[0]]) {
+    assert.ok(!raw.includes(text));
+  }
+  await run();
+  assert.equal(read(), raw);
+  const unknown = 목서버({ channels: [유호채널], rows: [댓글행(3)], sendOutcome: () => 'unknown' });
+  await 돌리기(unknown, 'run', { stateDir, learningSpoolDir });
+  assert.equal(read(), raw);
+});
 
 test('통합: preview → send(sent) 뒤 최신 revision을 다시 읽어 resolved로 저장하고 remoteReplyId를 원장에 남긴다', async (t) => {
   const d = 임시(t);

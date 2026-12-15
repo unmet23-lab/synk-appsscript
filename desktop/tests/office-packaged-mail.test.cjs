@@ -15,7 +15,7 @@ async function setup(t){
   function start(){
     app?.close();
     app=createPackagedMail({userData,office,current:()=>state.user,now:()=>state.ms,secrets,
-      notify(){state.notify++;},makeClock:opts=>(clock=createFeatureClock({...opts,schedule:()=>null})),
+      notify(partial,alerts){if(alerts)(state.alerts??=[]).push(alerts);else state.notify++;},openExternal:url=>{state.opened=url;},makeClock:opts=>(clock=createFeatureClock({...opts,schedule:()=>null})),
       makeMail:opts=>createOfficeMail({...opts,clients:async()=>({gmail:{id:'client'}}),
         authorize:async()=>({subject:'fixture',address:'sender@example.test',refreshToken:'fixture',scope:'test'}),
         refresh:async()=>({access:'fixture',refreshToken:'fixture',scope:'test'}),
@@ -31,8 +31,10 @@ async function setup(t){
         },
         search:async({brief,plan})=>{
           assert.ok(brief);state.reads++;await state.wait;
+          if(state.failure)throw Error('offline');
+          if(state.none)return {items:[]};
           const sent=plan.folder==='sent';
-          return {items:[{id:sent?'send':'receive',sourceId:sent?'ab11':'ab22',thread:'aa11',subject:'Product details',
+          return {items:[{id:sent?'send':'receive',sourceId:sent?'ab11':'ab22',thread:'aa11',subject:state.title||'Product details',
             date:new Date(time(7,sent?30:0)).toISOString(),from:sent?'sender@example.test':'buyer@example.test',
             snippet:sent?'Test Studio | Founder & CEO | sender@example.test':'Please reply.'}],more:false};
         }})});
@@ -96,4 +98,62 @@ test('조회 도중 부서가 금지되면 결과를 저장하지 않는다',asy
   assert.ok(state.reads);
   state.dept.compartment='personal';done();assert.equal((await p).ok,false);
   state.dept.compartment='company';assert.equal((await read()).brief.report,null);
+});
+
+test('시험 대화는 원문을 읽어도 실제 집계와 치프에서 제외한다',async t=>{
+  const {a,state,app,read,action}=await setup(t);
+  assert.ok((await app().mail.connect(a,'gmail')).ok);
+  state.title='Re: [솔리오 시험 781X9] 견적 요청';
+  assert.deepEqual(await action('mail-brief'),{ok:true,total:0,urgent:0,replies:0,direct:0,optional:0,partial:false});
+  const report=(await read()).brief.report;
+  assert.equal(report.items[0].status,'시험 메일');
+  assert.equal(report.originals.read,2);assert.deepEqual(report.followups,[]);
+  state.title='[솔리오 시험] 실제 테스트 제품 견적';
+  assert.equal((await action('mail-brief')).replies,1);
+  assert.equal((await read()).brief.report.followups.length,1);
+});
+test('복합 요청은 따로 완료하며 동시 조회와 검색, 재시작, 7일이 지난 뒤에도 이전 원문을 연다',async t=>{
+  const {a,state,app,read,action,start}=await setup(t);
+  assert.ok((await app().mail.connect(a,'gmail')).ok);
+  state.incoming='개별본문 포털에 파일을 업로드하고 회신해 주세요.';
+  assert.equal((await action('mail-brief')).direct,1);
+  const tasks=async()=>(await read()).brief.report.followups;
+  const list=await tasks();
+  assert.equal(list.length,2);
+  assert.doesNotMatch(JSON.stringify(list),/개별본문|ab22|example\.test|inquiry|sourceId|graphId/);
+  const id=list.find(r=>r.kind==='직접 처리').id;
+  assert.equal((await action('mail-brief-done',{id,done:false})).code,'VALUE');
+  let release;state.wait=new Promise(resolve=>{release=resolve;});
+  const running=action('mail-brief');
+  while(state.reads<4)await new Promise(resolve=>setTimeout(resolve,2));
+  try{assert.equal((await action('mail-brief-done',{id})).ok,true);}finally{release();}
+  const res=await running;
+  assert.equal(res.direct,0);assert.equal(res.replies,1);
+  assert.equal((await action('mail-brief-done',{id})).ok,true);
+  assert.equal((await app().features.mailCounts(a,'room01')).open,1);
+  start();state.none=true;state.ms=time(24*9+9);
+  assert.equal((await action('mail-brief',{query:'오늘 메일'})).total,0);
+  assert.equal((await action('mail-brief')).total,0);
+  assert.equal((await tasks()).filter(r=>!r.done&&r.carried).length,1);
+  assert.ok((await action('mail-brief-open',{id})).ok);assert.match(state.opened,/mail\.google\.com/);
+  assert.ok((await action('mail-brief-reopen',{id})).ok);
+  assert.equal((await app().features.mailCounts(a,'room01')).open,2);
+  state.dept.compartment='personal';assert.equal((await action('mail-brief-done',{id})).code,'NOT_ALLOWED');
+  state.dept.compartment='company';
+  assert.ok((await action('mail-brief-clear')).ok);
+  assert.equal((await read()).brief.report,null);
+  assert.equal((await action('mail-brief-reopen',{id})).code,'MAIL_NOT_FOUND');
+});
+test('정기 조회 실패 중에도 3일 전, 하루 전, 당일에만 미완료 건수로 알린다',async t=>{
+  const {a,state,app,read,action,start,tick}=await setup(t);
+  assert.ok((await app().mail.connect(a,'gmail')).ok);
+  state.incoming='Please reply by December 17, 2026.';
+  assert.ok((await action('mail-brief-schedule',{on:true})).ok);
+  await tick(9);await tick(9,5);start();await tick(10);
+  assert.match((await read()).brief.report.followups[0].deadline,/2026-12-17 마감 3일 전/);
+  state.failure=true;
+  for(const h of [17,33,41,57,65,81,89,105])await tick(h);
+  assert.deepEqual(state.alerts,[{today:0,tomorrow:0,three:1},{today:0,tomorrow:1,three:0},{today:1,tomorrow:0,three:0}]);
+  assert.deepEqual(await app().features.mailCounts(a,'room01'),{open:1,overdue:1,due:0});
+  assert.match((await read()).brief.report.followups[0].deadline,/기한 지남/);
 });
