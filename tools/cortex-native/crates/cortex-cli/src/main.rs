@@ -5,10 +5,22 @@ use std::{
     time::Instant,
 };
 
+#[cfg(windows)]
+mod solio;
+
 fn main() {
     let start = Instant::now();
     let args: Vec<_> = env::args().skip(1).collect();
+    #[cfg(windows)]
+    if args == ["solio-isolation", "--stdio-json-stream"] {
+        if solio::serve().is_err() {
+            std::process::exit(EXIT_VIOLATION);
+        }
+        return;
+    }
     if args == ["--optional-commands"] {
+        #[cfg(windows)]
+        println!("solio-isolation-stream");
         println!(
             "vault-encrypt vault-decrypt vault-hash-md5-sha256 secret-token-scan git-diff-classify retired-paths"
         );

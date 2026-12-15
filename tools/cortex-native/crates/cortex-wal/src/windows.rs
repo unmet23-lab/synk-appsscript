@@ -3,7 +3,7 @@ use std::{
     mem::{offset_of, size_of},
     os::windows::{
         ffi::OsStrExt,
-        fs::OpenOptionsExt,
+        fs::{MetadataExt, OpenOptionsExt},
         io::{AsRawHandle, FromRawHandle, OwnedHandle},
     },
     ptr::{null, null_mut},
@@ -316,6 +316,50 @@ pub fn prepare_create(m: &Entry) -> io::Result<Acl> {
     Ok(acl)
 }
 
+// The handle excludes writers and renames. Only owned bytes and File cross
+// a Rayon boundary. The security descriptor itself always stays on its thread.
+struct Original {
+    file: File,
+    id: String,
+    digest: String,
+}
+
+fn lock_original(
+    src: &Path,
+    expected_hash: Option<&str>,
+    expected_id: Option<&str>,
+) -> io::Result<Original> {
+    let (file, meta) = open(src, GENERIC_READ | DELETE, FILE_SHARE_READ, false)?;
+    let id = identity(&meta);
+    if expected_id.is_some_and(|value| value != id) {
+        return Err(io::Error::other("isolate_file_id_mismatch"));
+    }
+    let digest = sha256_reader(&file)?;
+    if expected_hash.is_some_and(|value| !value.eq_ignore_ascii_case(&digest)) {
+        return Err(io::Error::other("isolate_hash_mismatch"));
+    }
+    Ok(Original { file, id, digest })
+}
+
+impl Original {
+    fn preapply(&self, m: &Entry) -> io::Result<(Acl, u32)> {
+        let acl = Acl::handle(&self.file)?;
+        let metadata = self.file.metadata()?;
+        acl.preapply(m, Some(metadata.permissions()))?;
+        Ok((acl, metadata.file_attributes()))
+    }
+
+    fn rename(self, dest: &Path, acl: Option<Acl>) -> io::Result<Isolated> {
+        rename_handle(&self.file, dest)?;
+        Ok(Isolated {
+            id: self.id,
+            digest: self.digest,
+            acl,
+            signature: signature(&self.file)?,
+        })
+    }
+}
+
 pub fn isolate(
     src: &Path,
     dest: &Path,
@@ -323,27 +367,77 @@ pub fn isolate(
     expected_id: Option<&str>,
     replacement: Option<&Entry>,
 ) -> io::Result<Isolated> {
-    let (f, meta) = open(src, GENERIC_READ | DELETE, FILE_SHARE_READ, false)?;
-    let id = identity(&meta);
-    if expected_id.is_some_and(|value| value != id) {
-        return Err(io::Error::other("isolate_file_id_mismatch"));
+    let old = lock_original(src, expected_hash, expected_id)?;
+    let acl = replacement
+        .map(|m| old.preapply(m).map(|(a, _)| a))
+        .transpose()?;
+    old.rename(dest, acl)
+}
+
+pub(super) struct CheckedModify {
+    old: Original,
+    protected: bool,
+    aces: Vec<Vec<u8>>,
+    attributes: u32,
+}
+
+impl CheckedModify {
+    fn prepare(m: &Entry, root: &Path) -> io::Result<Self> {
+        if !m.stable(root) {
+            return Err(io::Error::other("ancestor_changed"));
+        }
+        let old = lock_original(
+            &m.target,
+            m.base_start_hash.as_deref(),
+            m.base_start_file_id.as_deref(),
+        )?;
+        let (acl, attributes) = old.preapply(m)?;
+        Ok(Self {
+            old,
+            protected: acl.protected,
+            aces: acl.aces(false)?,
+            attributes,
+        })
     }
-    let digest = sha256_reader(&f)?;
-    if expected_hash.is_some_and(|value| !value.eq_ignore_ascii_case(&digest)) {
-        return Err(io::Error::other("isolate_hash_mismatch"));
+
+    pub(super) fn apply(self, m: &Entry, root: &Path) -> io::Result<Isolated> {
+        // Sharing does not exclude WRITE_DAC or attribute-only edits. Check
+        // both again under the very same handle immediately before rename.
+        if !m.stable(root) || id(&m.target)? != self.old.id {
+            return Err(io::Error::other("ancestor_changed"));
+        }
+        let acl = Acl::handle(&self.old.file)?;
+        if self.old.file.metadata()?.file_attributes() != self.attributes
+            || acl.protected != self.protected
+            || acl.aces(false)? != self.aces
+        {
+            return Err(io::Error::other("source_permissions_changed"));
+        }
+        self.old.rename(&m.stage_old_path, Some(acl))
     }
-    let acl = if let Some(m) = replacement {
-        let acl = Acl::handle(&f)?;
-        acl.preapply(m, Some(f.metadata()?.permissions()))?;
-        Some(acl)
-    } else {
-        None
-    };
-    rename_handle(&f, dest)?;
-    Ok(Isolated {
-        id,
-        digest,
-        acl,
-        signature: signature(&f)?,
-    })
+}
+
+// Only distinct MODIFY targets. The owner keeps the staged pins until the
+// entire batch has been published. Never move a path on a Rayon thread.
+pub(super) fn check_modifies(batch: &[Entry], root: &Path) -> io::Result<Vec<CheckedModify>> {
+    use rayon::prelude::*;
+    let mut ids = HashSet::new();
+    if batch.len() < 8
+        || !batch.iter().all(|m| {
+            m.op == "MODIFY"
+                && m.base_start_file_id
+                    .as_deref()
+                    .is_some_and(|id| ids.insert(id))
+        })
+    {
+        return Ok(Vec::new());
+    }
+    let checked = batch
+        .par_iter()
+        .map(|m| CheckedModify::prepare(m, root))
+        .collect::<io::Result<Vec<_>>>();
+    match checked {
+        Err(e) if matches!(e.raw_os_error(), Some(4 | 1450)) => Ok(Vec::new()),
+        other => other,
+    }
 }

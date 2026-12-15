@@ -26,7 +26,25 @@ fn fingerprint() -> String {
     sha256_reader(sources.as_bytes()).unwrap()
 }
 
+#[cfg(windows)]
 pub(super) fn load() -> Option<Index> {
+    // Only reuse the verified reference table sealed into this executable.
+    // The caller still reads and hashes every source on every request.
+    static SEALED: std::sync::OnceLock<Index> = std::sync::OnceLock::new();
+    if let Some(index) = SEALED.get() {
+        return Some(index.clone());
+    }
+    let parsed = read_index()?;
+    let _ = SEALED.set(parsed.clone());
+    Some(parsed)
+}
+
+#[cfg(not(windows))]
+pub(super) fn load() -> Option<Index> {
+    read_index()
+}
+
+fn read_index() -> Option<Index> {
     // Git LF and Windows CRLF checkouts have distinct source digests and
     // Cargo.lock fingerprints. Only the index for this build may be used.
     #[cfg(target_os = "linux")]

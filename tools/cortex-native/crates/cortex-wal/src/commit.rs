@@ -224,21 +224,27 @@ fn isolate(m: &Entry, root: &Path) -> io::Result<Prepared> {
         m.base_start_file_id.as_deref(),
         (m.op == "MODIFY").then_some(m),
     )
-    .map_err(|e| {
-        if e.kind() == io::ErrorKind::NotFound {
-            io::Error::other("isolate_enoent")
-        } else {
-            e
-        }
-    })?;
-    Ok(Prepared {
+    .map_err(isolation_error)?;
+    Ok(prepared_from(iso))
+}
+
+fn isolation_error(e: io::Error) -> io::Error {
+    if e.kind() == io::ErrorKind::NotFound {
+        io::Error::other("isolate_enoent")
+    } else {
+        e
+    }
+}
+
+fn prepared_from(iso: Isolated) -> Prepared {
+    Prepared {
         signature: Some(iso.signature),
         isolated: Some(json!({
             "oldHash":iso.digest, "oldFileId":iso.id,
             "srcProtected":iso.acl.as_ref().is_none_or(|a| a.protected)
         })),
         acl: iso.acl,
-    })
+    }
 }
 
 type Record = (usize, &'static str, Value);
@@ -271,6 +277,12 @@ fn publish(
 
 // Keep renames serial to avoid NTFS contention on the shared parent.
 // Keep publication ordered so a crash leaves a precise prefix of attempts.
+#[cfg(all(windows, test))]
+thread_local! {
+    // Test-only interruption on the serial commit thread, after parallel checks.
+    static BEFORE_MOVE: std::cell::Cell<Option<fn(&Entry)>> = const { std::cell::Cell::new(None) };
+}
+
 fn import(manifest: &Manifest, journal: &mut Journal<'_>) -> io::Result<Vec<Option<String>>> {
     let mut parents = Parents::default();
     let mut signatures = Vec::with_capacity(manifest.entries.len());
@@ -310,7 +322,25 @@ fn import(manifest: &Manifest, journal: &mut Journal<'_>) -> io::Result<Vec<Opti
         };
         let mut prepared = Vec::with_capacity(batch.len());
         let mut isolated = Vec::with_capacity(batch.len());
+        #[cfg(windows)]
+        let mut ahead = os::check_modifies(batch, &manifest.repo_root)
+            .map_err(isolation_error)?
+            .into_iter();
         for m in batch {
+            #[cfg(all(windows, test))]
+            if let Some(change) = BEFORE_MOVE.get() {
+                change(m);
+            }
+            #[cfg(windows)]
+            let mut ready = match ahead.next() {
+                Some(checked) => prepared_from(
+                    checked
+                        .apply(m, &manifest.repo_root)
+                        .map_err(isolation_error)?,
+                ),
+                None => isolate(m, &manifest.repo_root)?,
+            };
+            #[cfg(not(windows))]
             let mut ready = isolate(m, &manifest.repo_root)?;
             #[cfg(windows)]
             if m.op == "CREATE" {
@@ -591,4 +621,75 @@ fn transaction(root: &Path, dir: &Path, id: &str, input: &Value) -> io::Result<V
         result["cleanupError"] = json!(e.to_string());
     }
     Ok(result)
+}
+
+#[cfg(windows)]
+#[test]
+fn checked_batch_holds_each_target_and_checks_permissions_again() {
+    let repo = tempfile::tempdir().unwrap();
+    let root = repo.path();
+    let stage = root.join("wal");
+    fs::create_dir(&stage).unwrap();
+    let source = root.join("new");
+    fs::write(&source, b"after").unwrap();
+    let entries = (0..8)
+        .map(|i| {
+            let rel = format!("item-{i}");
+            let file = root.join(&rel);
+            fs::write(&file, b"before").unwrap();
+            json!({"rel":rel, "op":"MODIFY", "baseStartHash":hash(&file).unwrap(),
+                "sourcePath":source, "sourceHash":hash(&source).unwrap()})
+        })
+        .collect::<Vec<_>>();
+    let mut manifest = prepare(root, &stage, "test", &entries).unwrap();
+    let batch = &mut manifest.entries;
+    let pins: Vec<_> = batch.iter().map(|m| pin(m).unwrap()).collect();
+    let mut checked = os::check_modifies(batch, root).unwrap();
+    assert_eq!(checked.len(), batch.len());
+    let m = &batch[7];
+    assert!(OpenOptions::new().write(true).open(&m.target).is_err());
+    assert!(fs::rename(&m.target, stage.join("swap")).is_err());
+    let original = m.target.metadata().unwrap().permissions();
+    let mut changed = original.clone();
+    changed.set_readonly(!changed.readonly());
+    fs::set_permissions(&m.target, changed).unwrap();
+    let err = checked.pop().unwrap().apply(m, root).err().unwrap();
+    fs::set_permissions(&m.target, original).unwrap();
+    assert_eq!(err.to_string(), "source_permissions_changed");
+    drop(checked);
+    drop(pins);
+    for m in batch.iter() {
+        assert_eq!(fs::read(&m.target).unwrap(), b"before");
+        assert!(!m.stage_old_path.exists());
+    }
+    batch[0].base_start_file_id = batch[1].base_start_file_id.clone();
+    assert!(os::check_modifies(batch, root).unwrap().is_empty());
+    batch[0].op = "DELETE".into();
+    assert!(os::check_modifies(batch, root).unwrap().is_empty());
+
+    // Repeat through the real transaction. Fail after seven renames and
+    // before the STEP2 batch has been logged, so recovery has only STEP1.
+    let rollback = root.join("rollback");
+    BEFORE_MOVE.set(Some(|m| {
+        if m.rel == "item-7" {
+            assert!(!m.target.with_file_name("item-0").exists());
+            let mut permissions = m.target.metadata().unwrap().permissions();
+            permissions.set_readonly(true);
+            fs::set_permissions(&m.target, permissions).unwrap();
+        }
+    }));
+    let outcome = transaction(root, &rollback, "rollback", &json!({"entries": entries}));
+    BEFORE_MOVE.set(None);
+    let failure = outcome.unwrap();
+    assert_eq!(failure["code"], 5, "{failure}");
+    assert_eq!(failure["reason"], "source_permissions_changed");
+    assert_eq!(failure["recovery"]["code"], 0, "{failure}");
+    for m in batch.iter() {
+        assert_eq!(fs::read(&m.target).unwrap(), b"before");
+        assert_eq!(
+            m.target.metadata().unwrap().permissions().readonly(),
+            m.rel == "item-7"
+        );
+    }
+    assert!(!rollback.join("manifest.json").exists());
 }

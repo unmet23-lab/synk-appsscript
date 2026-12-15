@@ -5,6 +5,8 @@ import os from 'node:os';
 import path from 'node:path';
 import { createHash } from 'node:crypto';
 import { createRequire } from 'node:module';
+import { EventEmitter } from 'node:events';
+import { PassThrough } from 'node:stream';
 import bridge from '../tools/lib/cortex-native-bridge.cjs';
 
 function fixture(t, content = 'candidate') {
@@ -106,4 +108,64 @@ test('명령 목록만 일시 잠금에서 한 번 더 확인하고 명시적인
   assert.ok(verify().available);
   assert.ok(verify().available);
   assert.equal(probe.mock.callCount(), 5);
+});
+
+test('연속 검사는 요청마다 응답과 핀을 확인하고 실패한 요청을 다시 실행하지 않는다', async t => {
+  const require = createRequire(import.meta.url);
+  const key = require.resolve('../tools/lib/cortex-native-bridge.cjs');
+  const previous = require.cache[key];
+  t.mock.method(require('node:child_process'), 'spawnSync', () =>
+    ({ status: 0, stdout: 'solio-isolation-stream\n' }));
+  let isolated;
+  try {
+    delete require.cache[key];
+    isolated = require(key);
+  } finally { require.cache[key] = previous; }
+  const payload = { repoRoot: process.cwd(), bundlePaths: [], skipSource: false };
+  const env = { SYNK_CORTEX_NATIVE: 'require' };
+  assert.equal(isolated.openIsolationStream({ env: { SYNK_CORTEX_NATIVE: 'off' } }), null);
+  for (const [fault, reason] of [
+    ['id', /RESPONSE_INVALID/], ['extra', /STREAM_EXTRA/], ['protocol', /STREAM_INVALID/],
+    ['exit', /STREAM_EXIT/], ['timeout', /NATIVE_TIMEOUT/], ['pin', /PIN_CHANGED/],
+    ['native', /CORTEX_NATIVE_TIMEOUT/],
+  ]) {
+    const f = fixture(t, 'test-' + fault);
+    let writes = 0;
+    const stream = isolated.openIsolationStream({
+      ...f, env, timeoutMs: fault === 'timeout' ? 20 : 2000,
+      spawnImpl(file, args) {
+        assert.equal(file, f.file);
+        assert.deepEqual(args, ['solio-isolation', '--stdio-json-stream']);
+        const proc = new EventEmitter();
+        proc.stdin = new PassThrough();
+        proc.stdout = new PassThrough();
+        proc.kill = () => { proc.killed = true; proc.emit('close', null, 'SIGKILL'); };
+        proc.stdin.on('data', bytes => {
+          const request = JSON.parse(bytes);
+          const result = { repoRoot: request.workspaceRoot, ok: true, code: 0, violations: [], scannedSourceFiles: 1 };
+          const frame = { requestId: request.requestId, exitCode: 0, ok: true, result, error: null,
+            meta: { protocolVersion: 1, engine: 'rust', elapsedMs: 1 } };
+          if (++writes === 2) {
+            if (fault === 'id') frame.requestId = 'old';
+            if (fault === 'native') Object.assign(frame, {
+              exitCode: 2, ok: false, error: 'CORTEX_NATIVE_TIMEOUT', result: null,
+            });
+            if (fault === 'protocol') frame.meta.protocolVersion = 9;
+            if (fault === 'exit') return proc.emit('close', 1, null);
+            if (fault === 'timeout') return;
+            if (fault === 'pin') fs.writeFileSync(f.file, 'changed');
+          }
+          const line = JSON.stringify(frame);
+          proc.stdout.write(line.slice(0, 4));
+          proc.stdout.write(line.slice(4) + (writes === 2 && fault === 'extra' ? '\n{}\n' : '\n'));
+        });
+        return proc;
+      },
+    });
+    assert.ok((await stream.scan(payload)).ok);
+    await assert.rejects(stream.scan(payload), reason);
+    assert.throws(() => stream.scan(payload), reason);
+    await assert.rejects(stream.close(), reason);
+    assert.equal(writes, 2);
+  }
 });

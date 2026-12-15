@@ -1001,10 +1001,14 @@ function scanWithJs({ repoRoot = process.cwd(), bundlePaths = [], skipSource = f
   };
 }
 
-export function checkSolioIsolation({ repoRoot = process.cwd(), bundlePaths = [], skipSource = false } = {}) {
+export function checkSolioIsolation(options = {}) {
+  return checkOnce(options);
+}
+
+function checkOnce({ repoRoot = process.cwd(), bundlePaths = [], skipSource = false }, env) {
   const root = path.resolve(repoRoot);
   const reply = bridge.runNativeCommandSync({
-    cmd: 'solio-isolation', workspaceRoot: root,
+    cmd: 'solio-isolation', workspaceRoot: root, env,
     payload: { repoRoot: root, bundlePaths: bundlePaths.map(p => typeof p === 'string' && p.trim() ? path.resolve(p) : p), skipSource },
     timeoutMs: 60_000,
     jsFallback() {
@@ -1012,10 +1016,14 @@ export function checkSolioIsolation({ repoRoot = process.cwd(), bundlePaths = []
       return { ok: result.ok, exitCode: result.code, result };
     },
   });
+  return checkedReport(reply, skipSource);
+}
+
+function checkedReport(reply, skipSource = false) {
   const r = reply.result;
   if (!r || !Array.isArray(r.violations) || r.ok !== !r.violations.length || r.ok !== reply.ok ||
       r.code !== reply.exitCode || r.code !== (r.ok ? EXIT_PASS : EXIT_VIOLATION) ||
-      (!skipSource && r.ok && !(r.scannedSourceFiles > 0))) {
+      (!skipSource && r.ok && (!Number.isSafeInteger(r.scannedSourceFiles) || r.scannedSourceFiles <= 0))) {
     throw new Error(reply.error || 'CORTEX_INVALID_SCAN_RESULT');
   }
   return { ...r, exitCode: reply.exitCode, meta: reply.meta };
@@ -1034,13 +1042,40 @@ async function serve(options, errors) {
     await reply(inspect(options, errors));
     return EXIT_VIOLATION;
   }
-  let seen = false, failed = false;
+  let seen = false, failed = false, stream;
+  const repoRoot = path.resolve(options.repoRoot ?? process.cwd());
+  const payload = { repoRoot, bundlePaths: options.bundlePaths.map(p => path.resolve(p)), skipSource: false };
   const lines = createInterface({ input: process.stdin, crlfDelay: Infinity, terminal: false });
-  for await (const request of lines) {
-    seen = true;
-    const result = inspect(options, request === 'check' ? [] : ['check 한 줄만 입력하세요.']);
-    failed ||= !result.ok;
-    await reply(result);
+  try {
+    for await (const request of lines) {
+      seen = true;
+      let result;
+      if (request !== 'check') {
+        result = inspect(options, ['check 한 줄만 입력하세요.']);
+      } else {
+        try {
+          if (process.platform === 'win32' && stream === undefined) stream = bridge.openIsolationStream();
+          result = stream ? checkedReport(await stream.scan(payload)) : inspect(options, []);
+        } catch (e) {
+          // No second native submission. Only a read-only auto check may run
+          // the JS implementation after losing its stream.
+          if (stream) await stream.close().catch(() => {});
+          stream = null;
+          result = { ok: false, code: EXIT_VIOLATION, violations: [{ rule: 'internal_error', error: e.message }] };
+          if ((process.env.SYNK_CORTEX_NATIVE?.trim().toLowerCase() || 'auto') === 'auto'
+              && !/TIMEOUT|PIN_CHANGED/.test(e.message)) {
+            try {
+              result = checkOnce(options, { ...process.env, SYNK_CORTEX_NATIVE: 'off' });
+              result.meta.reason = 'native_runtime_fallback';
+            } catch { /* Preserve the native failure when both engines fail. */ }
+          }
+        }
+      }
+      failed ||= !result.ok;
+      await reply(result);
+    }
+  } finally {
+    try { await stream?.close(); } catch { failed = true; }
   }
   if (!seen) await reply(inspect(options, ['검사 요청이 없습니다.']));
   return seen && !failed ? EXIT_PASS : EXIT_VIOLATION;

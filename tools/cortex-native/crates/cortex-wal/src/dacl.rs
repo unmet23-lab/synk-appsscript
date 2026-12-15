@@ -79,7 +79,7 @@ impl Acl {
         Self::get(Some(f.as_raw_handle()), None)
     }
 
-    fn aces(&self, ignore_inherited: bool) -> io::Result<Vec<Vec<u8>>> {
+    pub(super) fn aces(&self, ignore_inherited: bool) -> io::Result<Vec<Vec<u8>>> {
         let mut aces = Vec::new();
         unsafe {
             for index in 0..(*self.acl).AceCount {

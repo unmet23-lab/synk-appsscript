@@ -302,6 +302,7 @@ function exchange(binPath, request, spawnImpl, env, vaultStream) {
   });
 }
 
+const STREAM_REPLY = Symbol();
 function decodeFrame(bytes, request, code) {
   const text = new TextDecoder('utf-8', { fatal: true }).decode(bytes);
   const response = JSON.parse(text);
@@ -314,6 +315,7 @@ function decodeFrame(bytes, request, code) {
       || meta?.engine !== 'rust' || !Number.isFinite(meta.elapsedMs) || meta.elapsedMs < 0) {
     throw new Error('CORTEX_NATIVE_RESPONSE_INVALID');
   }
+  if (code === STREAM_REPLY) code = response.ok ? 0 : 2;
   if (response.exitCode !== code || response.ok !== (code === 0)) throw new Error('CORTEX_NATIVE_EXIT');
   return response;
 }
@@ -423,8 +425,92 @@ async function runNativeCommand({
   }
 }
 
+// Only the read-only Solio scanner may keep a CLI process. The caller awaits
+// each reply before sending another request. A failed stream is never replayed.
+function openIsolationStream({ env = process.env, pinsPath, binDir = defaultNativeBinDir({ env }),
+  spawnImpl = spawn, timeoutMs = 60_000 } = {}) {
+  if (parseNativeMode(env) === 'off') return null;
+  const v = verifyForCommand(pinsPath, binDir, 'solio-isolation-stream');
+  if (!v.available) return null; // Older pin or no CLI. The single-call bridge handles require/auto.
+  const verify = () => {
+    const pin = verifyPinnedBinary({ pinsPath, binDir });
+    if (!pin.available || pin.sha256 !== v.sha256 || pin.protocolVersion !== v.protocolVersion) {
+      throw new Error('CORTEX_NATIVE_PIN_CHANGED');
+    }
+  };
+  verify();
+  const child = spawnImpl(v.binPath, ['solio-isolation', '--stdio-json-stream'],
+    { env, windowsHide: true, shell: false, stdio: ['pipe', 'pipe', 'ignore'] });
+  let closing = false, stopped = false, failure, active;
+  function stop(error) {
+    failure ??= error;
+    if (active) {
+      clearTimeout(active.timer);
+      active.reject(failure);
+      active = undefined;
+    }
+    if (!stopped && !child.killed) child.kill('SIGKILL');
+  }
+  const closed = new Promise(resolve => child.once('close', (code, signal) => {
+    stopped = true;
+    if (!closing || active || code !== 0 || signal) stop(new Error('CORTEX_NATIVE_STREAM_EXIT'));
+    resolve();
+  }));
+  for (const emitter of [child, child.stdin, child.stdout]) emitter.on('error', stop);
+  child.stdout.on('data', chunk => {
+    if (!active || (active.size += chunk.length) > 64 * 1024 * 1024) {
+      stop(new Error('CORTEX_NATIVE_STREAM_INVALID'));
+      return;
+    }
+    const end = chunk.indexOf(10);
+    active.chunks.push(chunk);
+    if (end < 0) return;
+    try {
+      if (end !== chunk.length - 1) throw new Error('CORTEX_NATIVE_STREAM_EXTRA');
+      const response = decodeFrame(Buffer.concat(active.chunks, active.size), active.request, STREAM_REPLY);
+      if (response.meta.protocolVersion !== v.protocolVersion) throw new Error('CORTEX_NATIVE_STREAM_INVALID');
+      verify();
+      if (!response.ok && response.result === null && typeof response.error === 'string' && response.error) {
+        throw new Error(response.error);
+      }
+      if (response.error !== null || response.result?.repoRoot !== active.request.workspaceRoot) {
+        throw new Error('CORTEX_NATIVE_STREAM_INVALID');
+      }
+      markUsed(v.binPath);
+      usage.native++;
+      clearTimeout(active.timer);
+      active.resolve(response);
+      active = undefined;
+    } catch (error) { stop(error); }
+  });
+
+  return {
+    scan(payload) {
+      if (failure) throw failure;
+      if (closing || active) throw new Error('CORTEX_NATIVE_STREAM_BUSY');
+      try { verify(); } catch (error) { stop(error); throw error; }
+      const request = { requestId: randomUUID(), cmd: 'solio-isolation', workspaceRoot: payload.repoRoot, timeoutMs, payload };
+      const bytes = JSON.stringify(request) + '\n';
+      return new Promise((resolve, reject) => {
+        const timer = setTimeout(() => stop(new Error('CORTEX_NATIVE_TIMEOUT')), timeoutMs);
+        active = { request, resolve, reject, timer, chunks: [], size: 0 };
+        try { child.stdin.write(bytes); } catch (error) { stop(error); }
+      });
+    },
+    async close() {
+      closing = true;
+      const timer = setTimeout(() => stop(new Error('CORTEX_NATIVE_STREAM_EXIT')), 5000);
+      try {
+        if (!stopped) child.stdin.end();
+        await closed;
+        if (failure) throw failure;
+      } finally { clearTimeout(timer); }
+    },
+  };
+}
+
 module.exports = {
-  getNativeUsageStats, verifyForCommand,
+  openIsolationStream, getNativeUsageStats, verifyForCommand,
   parseNativeMode, platformKey, defaultNativeBinDir, hashedBinaryName, verifyPinnedBinary,
   pruneOldNativeBinaries, runNativeCommand, runNativeCommandSync, normalizeParityOutput, nativeResult,
 };

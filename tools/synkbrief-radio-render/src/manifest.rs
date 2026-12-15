@@ -861,13 +861,34 @@ mod tests {
     use super::*;
     use serde_json::json;
 
-    fn tmpdir() -> PathBuf {
-        let d = std::env::temp_dir().join(format!("synk-radio-unit-{}", std::process::id()));
-        std::fs::create_dir_all(&d).unwrap();
+    // Own only a directory we successfully created. Another run may have
+    // left one behind under a reused process ID.
+    struct TestDir(PathBuf);
+
+    impl Drop for TestDir {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_dir_all(&self.0);
+        }
+    }
+
+    fn tmpdir() -> (TestDir, PathBuf) {
+        use std::sync::atomic::{AtomicUsize, Ordering};
+        static SEQ: AtomicUsize = AtomicUsize::new(0);
+        let d = loop {
+            let path = std::env::temp_dir().join(format!(
+                "synk-radio-unit-{}-{}", std::process::id(), SEQ.fetch_add(1, Ordering::Relaxed)
+            ));
+            match std::fs::create_dir(&path) {
+                Ok(()) => break path,
+                Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => continue,
+                Err(e) => panic!("create test directory: {e}"),
+            }
+        };
+        let guard = TestDir(d.clone());
         for n in ["a.mp4", "b.mp4", "c.png"] {
             std::fs::write(d.join(n), b"x").unwrap();
         }
-        d
+        (guard, d)
     }
 
     fn cue(id: &str, start: f64, dur: f64, tier: u8, layout: &str, paths: &[&str], badge: &str) -> serde_json::Value {
@@ -885,7 +906,7 @@ mod tests {
 
     #[test]
     fn tier2_single_and_cumulative_10s_clamp() {
-        let d = tmpdir();
+        let (_guard, d) = tmpdir();
         std::fs::write(d.join("t1.mp4"), b"x").unwrap();
         let m = manifest(
             "16x9",
@@ -908,7 +929,7 @@ mod tests {
 
     #[test]
     fn empty_badge_and_bad_tier_rejected() {
-        let d = tmpdir();
+        let (_guard, d) = tmpdir();
         let m = manifest("16x9", vec![cue("x", 1.0, 3.0, 2, "single_card", &["a.mp4"], "  ")], json!([]));
         assert!(plan(&m, &d, 300).unwrap_err().contains("출처 배지"));
         let m = manifest("16x9", vec![cue("x", 1.0, 3.0, 3, "single_card", &["a.mp4"], "b")], json!([]));
@@ -919,7 +940,7 @@ mod tests {
 
     #[test]
     fn remote_urls_and_missing_files_rejected() {
-        let d = tmpdir();
+        let (_guard, d) = tmpdir();
         for bad in [
             "https://example.com/clip.mp4",
             "http://10.0.0.1/a.mp4",
@@ -942,7 +963,7 @@ mod tests {
 
     #[test]
     fn landscape_ignores_hardsubs_portrait_keeps() {
-        let d = tmpdir();
+        let (_guard, d) = tmpdir();
         let subs = json!([{ "startSec": 1.0, "endSec": 3.0, "text": "자막", "speaker": "host_left" }]);
         let p = plan(&manifest("16x9", vec![], subs.clone()), &d, 300).unwrap();
         assert!(p.subs.is_empty());
@@ -955,7 +976,7 @@ mod tests {
 
     #[test]
     fn timeline_speaker_and_overlap_trim() {
-        let d = tmpdir();
+        let (_guard, d) = tmpdir();
         let m = manifest(
             "16x9",
             vec![cue("a", 1.0, 5.0, 1, "single_card", &["a.mp4"], "b"), cue("b", 3.0, 2.0, 1, "single_card", &["b.mp4"], "b")],
@@ -977,7 +998,7 @@ mod tests {
         assert!(e.contains("UNC"), "{e}");
         let e = validate_output_path("out.mp4", &unc_base).unwrap_err();
         assert!(e.contains("UNC"), "{e}");
-        let d = tmpdir();
+        let (_guard, d) = tmpdir();
         for bad in [r"\\server\share\o.mp4", "//server/share/o.mp4", r"\/server/share/o.mp4", "https://x/o.mp4", r"\\.\pipe\x"] {
             assert!(validate_output_path(bad, &d).is_err(), "{bad} 출력이 통과됨");
         }
@@ -999,7 +1020,7 @@ mod tests {
 
     #[test]
     fn output_colliding_with_input_is_rejected() {
-        let d = tmpdir();
+        let (_guard, d) = tmpdir();
         let inputs = vec![d.join("a.mp4"), d.join("b.mp4")];
         assert!(ensure_output_distinct(&d.join("a.mp4"), &inputs).is_err());
         assert!(ensure_output_distinct(&d.join(".").join("b.mp4"), &inputs).is_err());
@@ -1016,7 +1037,7 @@ mod tests {
 
     #[test]
     fn local_verbatim_input_allowed_but_verbatim_unc_rejected() {
-        let d = tmpdir();
+        let (_guard, d) = tmpdir();
         #[cfg(windows)]
         {
             let abs = std::fs::canonicalize(d.join("a.mp4")).unwrap(); // \\?\C:\…
@@ -1035,7 +1056,8 @@ mod tests {
     #[test]
     fn missing_subdirs_under_unc_link_are_rejected() {
         // 아직 없는 하위 폴더 위의 조상이 UNC를 가리키는 링크면 거부한다(가장 깊은 존재하는 조상 정규화).
-        let d = tmpdir().join("unc_link_case");
+        let (_guard, root) = tmpdir();
+        let d = root.join("unc_link_case");
         std::fs::create_dir_all(&d).unwrap();
         let link = d.join("share");
         let local = d.join("local_target");
@@ -1064,7 +1086,8 @@ mod tests {
 
     #[test]
     fn excluded_cue_assets_and_previews_are_protected() {
-        let d = tmpdir().join("protect_case");
+        let (_guard, root) = tmpdir();
+        let d = root.join("protect_case");
         std::fs::create_dir_all(&d).unwrap();
         for n in ["late.mp4", "early.mp4", "font.ttf", "x.wav", "m.json"] {
             std::fs::write(d.join(n), b"x").unwrap();
@@ -1097,7 +1120,7 @@ mod tests {
 
     #[test]
     fn hard_links_share_tier2_cumulative_cap() {
-        let d = tmpdir();
+        let (_guard, d) = tmpdir();
         let (h1, h2) = (d.join("hl_1.mp4"), d.join("hl_2.mp4"));
         let _ = std::fs::remove_file(&h1);
         let _ = std::fs::remove_file(&h2);
@@ -1125,7 +1148,7 @@ mod tests {
 
     #[test]
     fn mixed_split_vs_counts_only_tier2_assets_toward_cumulative_cap() {
-        let d = tmpdir();
+        let (_guard, d) = tmpdir();
         let t1 = |p: &str| json!({ "path": p, "kind": "video", "tier": 1 });
         let t2 = |p: &str| json!({ "path": p, "kind": "video", "tier": 2, "rightsVerified": true });
         let m = manifest(
@@ -1162,7 +1185,7 @@ mod tests {
 
     #[test]
     fn tier2_asset_without_rights_verified_is_rejected() {
-        let d = tmpdir();
+        let (_guard, d) = tmpdir();
         let run = |left: serde_json::Value, right: serde_json::Value, cue_rv: Option<bool>| {
             let mut c = mixed_vs("rv", 1.0, 5.0, left, right);
             if let Some(v) = cue_rv {
@@ -1200,8 +1223,9 @@ mod tests {
         assert!(plan(&manifest("16x9", vec![bare], json!([])), &d, 300).unwrap_err().contains("rightsVerified"));
     }
 
-    fn studio_dir() -> PathBuf {
-        let d = tmpdir().join("studio_case");
+    fn studio_dir() -> (TestDir, PathBuf) {
+        let (guard, root) = tmpdir();
+        let d = root.join("studio_case");
         std::fs::create_dir_all(&d).unwrap();
         for n in ["pl.jpg", "pr.jpg", "ps.jpg", "ll.png", "lr.png", "dolly.mp4", "m.json", "x.wav"] {
             std::fs::write(d.join(n), b"x").unwrap();
@@ -1209,7 +1233,7 @@ mod tests {
         std::fs::write(d.join("rects.json"), r#"{"schema":"x","rects":[[596.8,267.6,725.1,409.3],[476.5,177.8,966.9,543.9]]}"#).unwrap();
         std::fs::write(d.join("rects_plain.json"), "[[0,0,100,100]]").unwrap();
         std::fs::write(d.join("rects_portrait.json"), "[[120.5,300.2,840.0,472.5],[62,231,956,538]]").unwrap();
-        d
+        (guard, d)
     }
 
     fn studio_json() -> serde_json::Value {
@@ -1236,7 +1260,7 @@ mod tests {
 
     #[test]
     fn studio_plan_validates_paths_rects_and_dolly() {
-        let d = studio_dir();
+        let (_guard, d) = studio_dir();
         let p = plan(&studio_manifest("16x9", studio_json()), &d, 300).unwrap();
         let st = p.studio.as_ref().expect("studio 계획");
         assert_eq!(st.oled_rect, [477, 178, 966, 544]);
@@ -1289,7 +1313,7 @@ mod tests {
 
     #[test]
     fn studio_portrait_9x16_plan_and_hardsubs_policy() {
-        let d = studio_dir();
+        let (_guard, d) = studio_dir();
         // 9:16 studio: 1080×1920 기준 사각형 · 돌리 검증을 통과하고, hardsubs16x9 값과 무관하게 자막을 보존한다.
         for v in [json!(false), json!(true), json!(null)] {
             let mut s = studio_json_portrait();
@@ -1328,7 +1352,7 @@ mod tests {
 
     #[test]
     fn studio_landscape_hardsubs_policy() {
-        let d = studio_dir();
+        let (_guard, d) = studio_dir();
         // studio + hardsubs16x9: true → 16:9에서도 자막 보존
         let p = plan(&studio_manifest("16x9", studio_json()), &d, 300).unwrap();
         assert_eq!(p.subs.len(), 1);
@@ -1353,7 +1377,7 @@ mod tests {
 
     #[test]
     fn studio_files_are_protected_from_output_overwrite() {
-        let d = studio_dir();
+        let (_guard, d) = studio_dir();
         let m = studio_manifest("16x9", studio_json());
         let inputs = protected_inputs(&m, &d, &d.join("m.json"), &d.join("x.wav"), &[]).unwrap();
         for n in ["pl.jpg", "pr.jpg", "ps.jpg", "ll.png", "lr.png", "dolly.mp4", "rects.json"] {
@@ -1377,7 +1401,8 @@ mod tests {
     #[test]
     fn identity_works_when_read_share_is_blocked() {
         use std::os::windows::fs::OpenOptionsExt;
-        let d = tmpdir().join("noshare_case");
+        let (_guard, root) = tmpdir();
+        let d = root.join("noshare_case");
         std::fs::create_dir_all(&d).unwrap();
         let (a, b) = (d.join("asset.mp4"), d.join("frame_000000_0.00s.png"));
         let _ = std::fs::remove_file(&b);

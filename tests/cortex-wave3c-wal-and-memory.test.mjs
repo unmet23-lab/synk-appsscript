@@ -550,6 +550,26 @@ test('a full record without a newline remains committed and a link batch only ma
   fs.truncateSync(log, fs.statSync(log).size - 1);
   assert.equal(wal.recoverOrRollbackWal(f).note, 'already_committed');
   assert.deepEqual(fs.readFileSync(f.target), fs.readFileSync(f.sourcePath));
+  const modified = fixture(t, 12);
+  const last = path.join(modified.repoRoot, modified.entries.at(-1).rel);
+  fs.writeFileSync(last, 'edited before import');
+  const conflict = wal.commitWithWal(modified);
+  assert.equal(conflict.code, 5, JSON.stringify(conflict));
+  assert.equal(conflict.reason, 'isolate_hash_mismatch');
+  for (const [i, entry] of modified.entries.entries()) {
+    const file = path.join(modified.repoRoot, entry.rel);
+    assert.equal(fs.readFileSync(file, 'utf8'), i === 11 ? 'edited before import' : 'before');
+    assert.equal(id(file), entry.baseStartFileId);
+  }
+  assert.equal(fs.existsSync(modified.walDir), false, 'a failed preflight must release staged handles');
+  const interrupted = fixture(t, 12);
+  assert.throws(() => wal.commitWithWal({ ...interrupted, __testCrashAfter: 'STEP2_ISOLATED:5' }), { code: crashCode });
+  assert.equal(wal.recoverOrRollbackWal(interrupted).code, 0);
+  for (const entry of interrupted.entries) {
+    const file = path.join(interrupted.repoRoot, entry.rel);
+    assert.equal(fs.readFileSync(file, 'utf8'), 'before');
+    assert.equal(id(file), entry.baseStartFileId);
+  }
   const batch = fixture(t, 8);
   assert.throws(() => wal.commitWithWal({ ...batch, __testCrashAfter: 'MODIFY_LINK_MADE:0' }), { code: crashCode });
   const r = wal.recoverOrRollbackWal(batch);
