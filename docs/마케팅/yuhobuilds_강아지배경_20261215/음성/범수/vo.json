@@ -1,0 +1,84 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "plan": "../계획.json",
+ "version": null,
+ "voice": {
+  "id": "tc_5c3c52cb5827e00008dd7f3b",
+  "name": "범수"
+ },
+ "defaults": {
+  "model": "ssfm-v30",
+  "lang": "ko",
+  "emotion": "normal",
+  "intensity": 1,
+  "tempo": 1.12,
+  "seed": 1215,
+  "lufs": -17
+ },
+ "made": "2026-12-15T06:50:10.848Z",
+ "lines": [
+  {
+   "id": "V1",
+   "text": "거실 뛰는 강아지 영상, 배경만 쏙 지웠어요.",
+   "dur": 2.383,
+   "syllablesPerSec": 7.13,
+   "src": "V1.wav",
+   "key": "e76f74a2740e437a8a6563d84fa688dd",
+   "words": 7
+  },
+  {
+   "id": "V2",
+   "text": "무료 웹 도구 벤쓰리에 영상을 올리고, 가입 없이 단추 하나만 눌렀어요.",
+   "dur": 3.802,
+   "syllablesPerSec": 7.36,
+   "src": "V2.wav",
+   "key": "8e3735020f72483db65ae8e62ca6a396",
+   "words": 11
+  },
+  {
+   "id": "V3",
+   "text": "팔 초 만에, 강아지만 남은 투명 영상이 나와요.",
+   "dur": 2.394,
+   "syllablesPerSec": 7.52,
+   "src": "V3.wav",
+   "key": "7f89c6ee41d90e93222c8620dd25f190",
+   "words": 8
+  },
+  {
+   "id": "V4",
+   "text": "그대로 눈 오는 거리에 얹으면, 연말 영상 카드가 돼요.",
+   "dur": 2.558,
+   "syllablesPerSec": 8.21,
+   "src": "V4.wav",
+   "key": "73096f6ef2622a2c7af9afa50f32e422",
+   "words": 9
+  },
+  {
+   "id": "V5",
+   "text": "다만 꼬리 끝을 크게 보면, 뒤에 걸린 검은 빨래 색이 묻어 있어요.",
+   "dur": 3.068,
+   "syllablesPerSec": 8.15,
+   "src": "V5.wav",
+   "key": "63959974fabea446c03d181e81153574",
+   "words": 12
+  },
+  {
+   "id": "P2",
+   "text": "쓰는 순서 한 장, 댓글에 눈길 남기시면 보내 드려요.",
+   "dur": 2.778,
+   "syllablesPerSec": 7.2,
+   "src": "P2.wav",
+   "key": "7906cbcae86ed803a6504e568836604d",
+   "words": 9
+  },
+  {
+   "id": "P2G",
+   "text": "쓰는 순서 한 장은, 게시글 주소에 올려 뒀어요.",
+   "dur": 2.455,
+   "syllablesPerSec": 7.33,
+   "src": "P2G.wav",
+   "key": "c5e5305862ebd6a50bb80562306eb179",
+   "words": 8
+  }
+ ]
+}

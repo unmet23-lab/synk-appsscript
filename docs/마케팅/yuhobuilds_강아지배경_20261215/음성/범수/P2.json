@@ -1,0 +1,80 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "P2",
+ "text": "쓰는 순서 한 장, 댓글에 눈길 남기시면 보내 드려요.",
+ "dur": 2.778,
+ "words": [
+  {
+   "text": "쓰는",
+   "start": 0.09,
+   "end": 0.327
+  },
+  {
+   "text": "순서",
+   "start": 0.367,
+   "end": 0.565
+  },
+  {
+   "text": "한",
+   "start": 0.605,
+   "end": 0.684
+  },
+  {
+   "text": "장,",
+   "start": 0.723,
+   "end": 0.869
+  },
+  {
+   "text": "댓글에",
+   "start": 1.159,
+   "end": 1.423
+  },
+  {
+   "text": "눈길",
+   "start": 1.463,
+   "end": 1.674
+  },
+  {
+   "text": "남기시면",
+   "start": 1.714,
+   "end": 2.176
+  },
+  {
+   "text": "보내",
+   "start": 2.242,
+   "end": 2.4
+  },
+  {
+   "text": "드려요.",
+   "start": 2.44,
+   "end": 2.778
+  }
+ ],
+ "source": {
+  "key": "7906cbcae86ed803a6504e568836604d",
+  "voice": {
+   "id": "tc_5c3c52cb5827e00008dd7f3b",
+   "name": "범수"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "normal",
+   "intensity": 1,
+   "tempo": 1.12,
+   "seed": 1215,
+   "lufs": -17,
+   "voiceId": "tc_5c3c52cb5827e00008dd7f3b"
+  },
+  "speed": 1.08,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 9,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 152
+ }
+}

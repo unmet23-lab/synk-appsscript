@@ -1,0 +1,21 @@
+{
+ "공통": "One continuous shot, no cuts. The camera is locked off exactly as in the start frame: no zoom, no pan, no tilt, no shake. LOOK: the same light, colours and style as the start frame, unchanged to the last frame. Every object keeps its shape, size and colour. Nothing new appears that is not in the start frame. No people, no human hands. No speed lines, no motion lines, no cartoon effects. No text, no letters, no numbers, no logos. No sound.",
+ "클립": [
+  {
+   "id": "r1",
+   "prompt": "Realistic home video in the cluttered living room from the start frame, camera at dog height, held still. ACTION: the small fluffy cream poodle-mix puppy keeps bounding playfully in a small loop across the wooden floor in the middle of the room, tail up and wagging, ears flopping, tongue out, happy; it stays fully inside the frame the whole time with all of its body and its fluffy tail visible, never leaving the frame and never hidden behind anything. Its curly cream fur and fluffy tail keep exactly the same shape and colour. It has exactly four legs and one tail at all times. The sofa, blanket, drying rack, towels, laundry basket, box, plant and toys never move."
+  },
+  {
+   "id": "r2",
+   "prompt": "Realistic home video in the cluttered living room from the start frame, camera at dog height, held still. ACTION: the small fluffy cream poodle-mix puppy dashes happily back and forth across the wooden floor in the middle of the room, tail up and wagging, ears flopping, tongue out, happy; it stays fully inside the frame the whole time with all of its body and its fluffy tail visible, never leaving the frame and never hidden behind anything. Its curly cream fur and fluffy tail keep exactly the same shape and colour. It has exactly four legs and one tail at all times. The sofa, blanket, drying rack, towels, laundry basket, box, plant and toys never move."
+  },
+  {
+   "id": "s1",
+   "prompt": "Realistic snowy evening street from the start frame, camera low and still. Soft snow keeps falling gently all the time and the warm string lights glow softly. ACTION: at the lower right, MONGLE, the small coral-pink needle-felt toy with a red felt scarf, gives one tiny happy hop on the snow, then turns its whole dome a little toward the LEFT to look at the empty snowy path, curious, and stays there. MONGLE keeps its exact needle-felt look; its face is only two glossy solid black bead eyes, no nose, no mouth, no white in the eyes; it has NO arms, NO legs, NO hands and NO neck, ever, and moves only by tilting, squashing, stretching and bouncing its whole soft dome body. The empty snowy path in the middle stays empty: nothing walks or runs across it."
+  },
+  {
+   "id": "s2",
+   "prompt": "Realistic snowy evening street from the start frame, camera low and still. Soft snow keeps falling gently all the time and the warm string lights glow softly. ACTION: at the lower right, MONGLE, the small coral-pink needle-felt toy with a red felt scarf, bounces softly twice in the snow, then turns its whole dome a little toward the LEFT to look at the empty snowy path, curious, and stays there. MONGLE keeps its exact needle-felt look; its face is only two glossy solid black bead eyes, no nose, no mouth, no white in the eyes; it has NO arms, NO legs, NO hands and NO neck, ever, and moves only by tilting, squashing, stretching and bouncing its whole soft dome body. The empty snowy path in the middle stays empty: nothing walks or runs across it."
+  }
+ ]
+}

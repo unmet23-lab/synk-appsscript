@@ -1,0 +1,5 @@
+{"type":"thread.started","thread_id":"01a2786a-7110-7ee3-a19d-e2f704a8f234"}
+{"type":"turn.started"}
+{"type":"item.completed","item":{"id":"item_0","type":"agent_message","text":"I’ll generate one image with the candid, low-angle phone-video look you described.\n","phase":"commentary"}}
+{"type":"item.completed","item":{"id":"item_1","type":"agent_message","text":"A happy cream puppy dashes across a cluttered, sunlit living room in a candid low-angle phone still.","phase":"final_answer"}}
+{"type":"turn.completed","usage":{"input_tokens":33588,"cached_input_tokens":29693,"cache_write_input_tokens":0,"output_tokens":538,"reasoning_output_tokens":0}}

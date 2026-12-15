@@ -1,0 +1,95 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "V5",
+ "text": "다만 꼬리 끝을 크게 보면, 뒤에 걸린 검은 빨래 색이 묻어 있어요.",
+ "dur": 3.068,
+ "words": [
+  {
+   "text": "다만",
+   "start": 0.02,
+   "end": 0.239
+  },
+  {
+   "text": "꼬리",
+   "start": 0.273,
+   "end": 0.445
+  },
+  {
+   "text": "끝을",
+   "start": 0.479,
+   "end": 0.687
+  },
+  {
+   "text": "크게",
+   "start": 0.721,
+   "end": 0.881
+  },
+  {
+   "text": "보면,",
+   "start": 0.916,
+   "end": 1.191
+  },
+  {
+   "text": "뒤에",
+   "start": 1.364,
+   "end": 1.514
+  },
+  {
+   "text": "걸린",
+   "start": 1.559,
+   "end": 1.765
+  },
+  {
+   "text": "검은",
+   "start": 1.812,
+   "end": 2.03
+  },
+  {
+   "text": "빨래",
+   "start": 2.076,
+   "end": 2.237
+  },
+  {
+   "text": "색이",
+   "start": 2.271,
+   "end": 2.432
+  },
+  {
+   "text": "묻어",
+   "start": 2.477,
+   "end": 2.615
+  },
+  {
+   "text": "있어요.",
+   "start": 2.662,
+   "end": 3.068
+  }
+ ],
+ "source": {
+  "key": "63959974fabea446c03d181e81153574",
+  "voice": {
+   "id": "tc_5c3c52cb5827e00008dd7f3b",
+   "name": "범수"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "normal",
+   "intensity": 1,
+   "tempo": 1.12,
+   "seed": 1215,
+   "lufs": -17,
+   "voiceId": "tc_5c3c52cb5827e00008dd7f3b"
+  },
+  "speed": 1.08,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 9,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 159
+ }
+}

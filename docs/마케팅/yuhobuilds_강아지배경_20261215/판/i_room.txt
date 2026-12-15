@@ -1,0 +1,10 @@
+Use your image generation tool to create exactly ONE image. Do not write code, do not edit files, do not run shell commands. After the image is generated, reply with one short line describing it.
+
+IMAGE BRIEF — a realistic, slightly casual smartphone video still, portrait 9:16, shot at dog height from a phone held low, inside a small, messy apartment living room in the afternoon with soft window daylight. It must look like an ordinary home video a pet owner would take, not a studio photo.
+
+SCENE:
+- ONE small fluffy cream-coloured poodle-mix puppy (maltipoo type, curly cream fur, fluffy tail curled up, black nose, dark round eyes, pink tongue out, happy) is caught mid-run from LEFT to RIGHT across the floor, seen fully from the side, its whole body sharp and in focus, all four paws visible, centred at about 45% of the image width and with its body at about 58% to 74% of the image height, about 52% of the image width long. Its tail is fully visible and clearly separated from the background.
+- The room behind is cluttered and busy: a grey fabric sofa with a crumpled beige blanket, a white folding clothes-drying rack with towels and socks hanging on it, a laundry basket, scattered dog toys (a rope toy, a rubber ball), a cardboard box, a houseplant, cables on the floor, a light wooden floor.
+- The top 30% of the image is the cluttered wall area: drying rack and a window with sheer curtain, slightly out of focus.
+
+No people, no human hands, no screens with content. Absolutely no text, letters, numbers, logos or watermarks anywhere (no writing on the box). Natural colours, natural phone-camera look.

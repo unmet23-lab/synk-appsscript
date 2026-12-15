@@ -1,0 +1,13 @@
+Use your image generation tool to create exactly ONE image. Do not write code, do not edit files, do not run shell commands. After the image is generated, reply with one short line describing it.
+
+IMAGE BRIEF — a realistic photo, portrait 9:16, a quiet narrow winter street at early evening in a small city, blue dusk light with warm yellow string lights hanging across the street above, soft snow falling, fresh white snow covering the ground. Eye level low, about 40 cm above the ground, camera looking straight down the street.
+
+Attached image: (1) mascot reference.
+
+SCENE:
+- The TOP 34% of the image is soft out-of-focus dusk sky and blurred warm string lights, nothing sharp there — keep it calm for titles.
+- The middle band from 55% to 80% of the image height is an open, empty stretch of flat smooth snowy ground running LEFT to RIGHT across the whole width, clear and free of objects (something will run across it later).
+- Blurred small shop fronts with warm windows line both sides far behind, with NO writing and NO signs readable.
+- At the lower RIGHT corner, sitting in the snow at about 82% of the image width and 84% of the image height, about 20% of the image width wide: ONE small handmade needle-felt toy figure, MONGLE — use the mascot reference ONLY for its body shape, coral-pink wool colour, fine felted fuzz, scalloped bottom hem with one thin cream running stitch and its two small round glossy solid black bead eyes. Mongle has NO arms, NO legs, NO hands, NO neck, NO nose and NO mouth — head and body are one soft dome. It faces toward the LEFT, toward the empty snowy path, face at rest. A tiny red felt scarf is wrapped around the lower part of its dome.
+
+No people, no animals, no cars. Exactly ONE Mongle. Absolutely no text, letters, numbers, signs, logos or watermarks anywhere.

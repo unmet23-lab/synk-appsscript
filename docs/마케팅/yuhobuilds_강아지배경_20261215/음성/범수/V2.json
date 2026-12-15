@@ -1,0 +1,90 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "V2",
+ "text": "무료 웹 도구 벤쓰리에 영상을 올리고, 가입 없이 단추 하나만 눌렀어요.",
+ "dur": 3.802,
+ "words": [
+  {
+   "text": "무료",
+   "start": 0.02,
+   "end": 0.195
+  },
+  {
+   "text": "웹",
+   "start": 0.267,
+   "end": 0.384
+  },
+  {
+   "text": "도구",
+   "start": 0.442,
+   "end": 0.616
+  },
+  {
+   "text": "벤쓰리에",
+   "start": 0.733,
+   "end": 1.154
+  },
+  {
+   "text": "영상을",
+   "start": 1.199,
+   "end": 1.548
+  },
+  {
+   "text": "올리고,",
+   "start": 1.591,
+   "end": 1.824
+  },
+  {
+   "text": "가입",
+   "start": 2.231,
+   "end": 2.405
+  },
+  {
+   "text": "없이",
+   "start": 2.464,
+   "end": 2.609
+  },
+  {
+   "text": "단추",
+   "start": 2.652,
+   "end": 2.871
+  },
+  {
+   "text": "하나만",
+   "start": 2.929,
+   "end": 3.176
+  },
+  {
+   "text": "눌렀어요.",
+   "start": 3.22,
+   "end": 3.802
+  }
+ ],
+ "source": {
+  "key": "8e3735020f72483db65ae8e62ca6a396",
+  "voice": {
+   "id": "tc_5c3c52cb5827e00008dd7f3b",
+   "name": "범수"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "normal",
+   "intensity": 1,
+   "tempo": 1.12,
+   "seed": 1215,
+   "lufs": -17,
+   "voiceId": "tc_5c3c52cb5827e00008dd7f3b"
+  },
+  "speed": 1.08,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 9,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 137
+ }
+}

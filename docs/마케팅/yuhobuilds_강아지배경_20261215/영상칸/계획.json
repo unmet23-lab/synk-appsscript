@@ -1,0 +1,39 @@
+{
+ "_예산": 360,
+ "r1": {
+  "model": "Omni 1.2 Flash",
+  "n": 1,
+  "cost": "12",
+  "dur": "4초",
+  "proj": "omni",
+  "start": "i_room",
+  "key": "keeps bounding playfully in a small loop"
+ },
+ "r2": {
+  "model": "Omni 1.2 Flash",
+  "n": 1,
+  "cost": "12",
+  "dur": "4초",
+  "proj": "omni",
+  "start": "i_room",
+  "key": "dashes happily back and forth"
+ },
+ "s1": {
+  "model": "Omni 1.2 Flash",
+  "n": 1,
+  "cost": "12",
+  "dur": "4초",
+  "proj": "omni",
+  "start": "i_street",
+  "key": "gives one tiny happy hop on the snow"
+ },
+ "s2": {
+  "model": "Omni 1.2 Flash",
+  "n": 1,
+  "cost": "12",
+  "dur": "4초",
+  "proj": "omni",
+  "start": "i_street",
+  "key": "bounces softly twice in the snow"
+ }
+}

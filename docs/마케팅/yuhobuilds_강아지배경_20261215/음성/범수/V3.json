@@ -1,0 +1,75 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "V3",
+ "text": "팔 초 만에, 강아지만 남은 투명 영상이 나와요.",
+ "dur": 2.394,
+ "words": [
+  {
+   "text": "팔",
+   "start": 0.02,
+   "end": 0.145
+  },
+  {
+   "text": "초",
+   "start": 0.188,
+   "end": 0.257
+  },
+  {
+   "text": "만에,",
+   "start": 0.313,
+   "end": 0.494
+  },
+  {
+   "text": "강아지만",
+   "start": 0.745,
+   "end": 1.135
+  },
+  {
+   "text": "남은",
+   "start": 1.176,
+   "end": 1.344
+  },
+  {
+   "text": "투명",
+   "start": 1.386,
+   "end": 1.594
+  },
+  {
+   "text": "영상이",
+   "start": 1.637,
+   "end": 1.901
+  },
+  {
+   "text": "나와요.",
+   "start": 1.943,
+   "end": 2.394
+  }
+ ],
+ "source": {
+  "key": "7f89c6ee41d90e93222c8620dd25f190",
+  "voice": {
+   "id": "tc_5c3c52cb5827e00008dd7f3b",
+   "name": "범수"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "normal",
+   "intensity": 1,
+   "tempo": 1.12,
+   "seed": 1215,
+   "lufs": -17,
+   "voiceId": "tc_5c3c52cb5827e00008dd7f3b"
+  },
+  "speed": 1.08,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 9,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 166
+ }
+}

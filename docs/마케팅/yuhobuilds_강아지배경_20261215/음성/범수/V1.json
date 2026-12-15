@@ -1,0 +1,70 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "V1",
+ "text": "거실 뛰는 강아지 영상, 배경만 쏙 지웠어요.",
+ "dur": 2.383,
+ "words": [
+  {
+   "text": "거실",
+   "start": 0.02,
+   "end": 0.204
+  },
+  {
+   "text": "뛰는",
+   "start": 0.254,
+   "end": 0.426
+  },
+  {
+   "text": "강아지",
+   "start": 0.463,
+   "end": 0.746
+  },
+  {
+   "text": "영상,",
+   "start": 0.783,
+   "end": 1.065
+  },
+  {
+   "text": "배경만",
+   "start": 1.324,
+   "end": 1.643
+  },
+  {
+   "text": "쏙",
+   "start": 1.68,
+   "end": 1.778
+  },
+  {
+   "text": "지웠어요.",
+   "start": 1.827,
+   "end": 2.383
+  }
+ ],
+ "source": {
+  "key": "e76f74a2740e437a8a6563d84fa688dd",
+  "voice": {
+   "id": "tc_5c3c52cb5827e00008dd7f3b",
+   "name": "범수"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "normal",
+   "intensity": 1,
+   "tempo": 1.12,
+   "seed": 1215,
+   "lufs": -17,
+   "voiceId": "tc_5c3c52cb5827e00008dd7f3b"
+  },
+  "speed": 1.08,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 9,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 169
+ }
+}
