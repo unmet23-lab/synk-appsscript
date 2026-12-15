@@ -159,6 +159,7 @@ import { createCustomerIdentity, customerIdentityConfig } from './customer-ident
 import { createEntryDestinations, createNativeBearerIdentity } from './entry-destinations.mjs';
 import { createQuoteResponseRoutes } from './inquiry-acceptance-routes.mjs';
 import { listQuoteAcceptances } from './inquiry-acceptance.mjs';
+import { createCakeInbox } from './solio-cake-inbox.mjs';
 import { createSolioBizplanReview, SOLIO_BIZPLAN_REVIEW_PATH } from './solio-bizplan-review.mjs';
 import { createSolioFeedback, SOLIO_FEEDBACK_PATH } from './solio-feedback.mjs';
 import { createSolioMotifSync, isSolioMotifPath } from './solio-motif-sync.mjs';
@@ -953,6 +954,8 @@ export function createCompanyApp(options={}) {
   const entryDestinations=createEntryDestinations({origin,customerIdentity,customerConfig,synkIdentity,pulseWorkspaces,readStaffSession:rawSession,
     fetch:options.synkEntryIdentityFetch,now:options.synkCustomerIdentityNow,body,send:writeResponse,stopping:()=>stopRequested,clientAddress});
   // 솔리오 PC 앱의 사업계획서 무료 심사(결정 12-01). PC 앱 로그인 토큰만 받고, 계획서 글은 남기지 않고 횟수와 시각만 센다(solio-bizplan-review.mjs).
+  const cakeInbox=createCakeInbox({store,origin,body,clientAddress,now:()=>Date.parse(clock()),stopping:()=>stopRequested,
+    identity:createNativeBearerIdentity({customerConfig,fetch:options.synkEntryIdentityFetch,now:options.synkCustomerIdentityNow,stopping:()=>stopRequested})});
   const solioBizplanReview=createSolioBizplanReview({store,env:options.solioBizplanEnv??process.env,fetchImpl:options.solioBizplanFetch??globalThis.fetch,
     identity:createNativeBearerIdentity({customerConfig,fetch:options.synkEntryIdentityFetch,now:options.synkCustomerIdentityNow,stopping:()=>stopRequested}),
     now:()=>Date.parse(clock()),body,send:writeResponse,stopping:()=>stopRequested,clientAddress});
@@ -1655,6 +1658,7 @@ export function createCompanyApp(options={}) {
     // create no company/customer/project session and always use writeResponse.
     if((path==='/api/native/entry/destinations'||path==='/api/customer/entry/destinations')&&await entryDestinations(req,res,url))return;
     if(path.startsWith('/quote/')||path.startsWith('/api/quote/'))return await quoteResponse(req,res,url);
+    if((path.startsWith('/solio-cake/')||path.endsWith('/solio/cake-inbox'))&&await cakeInbox.handle(req,res,url))return;
     if(path===SOLIO_BIZPLAN_REVIEW_PATH&&await solioBizplanReview(req,res,url))return;
     if(path===SOLIO_FEEDBACK_PATH&&await solioFeedback(req,res,url))return;
     if(isSolioMotifPath(path)&&await solioMotif(req,res,url))return;
@@ -3852,7 +3856,9 @@ export function createCompanyApp(options={}) {
         await listen(server,port,host);
         if(redirectServer)await listen(redirectServer,legacyPort,'127.0.0.1');
         if(channelCollectionEnabled&&options.schedule!==false&&!stopRequested){timer=setInterval(()=>scheduledTick().catch(()=>{}),60000);timer.unref();await scheduledTick();}
-        if(options.schedule!==false&&!stopRequested){const checkResearch=()=>Promise.resolve().then(()=>{socialInquiries?.maintain();customerHandoff?.maintain();staffStories?.maintain();trialFeedback.maintain();if(ready&&communityOverdueSchedule&&!stopRequested)void tickCommunityOverdueScheduled();return creativeResearchSync.tick(clock());}).catch(()=>{});researchSyncTimer=setInterval(checkResearch,30000);researchSyncTimer.unref();void checkResearch();}
+        if(options.schedule!==false&&!stopRequested){const checkResearch=()=>Promise.resolve().then(()=>{
+          try{cakeInbox.maintain();}catch{ /* Reads also remove expired inquiries before returning data. */ }
+          socialInquiries?.maintain();customerHandoff?.maintain();staffStories?.maintain();trialFeedback.maintain();if(ready&&communityOverdueSchedule&&!stopRequested)void tickCommunityOverdueScheduled();return creativeResearchSync.tick(clock());}).catch(()=>{});researchSyncTimer=setInterval(checkResearch,30000);researchSyncTimer.unref();void checkResearch();}
         // Registered-post observation follows the workroom opt-in while broad
         // background collection can remain paused.
         if(publicationPerformanceSchedule&&!stopRequested){publicationTimer=setInterval(collectPublicationPerformance,60000);publicationTimer.unref();void collectPublicationPerformance();}

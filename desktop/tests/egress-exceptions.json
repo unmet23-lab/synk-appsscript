@@ -374,6 +374,13 @@
     "fetch": 4
    }
   },
+  "solio-cake-inbox.cjs": {
+   "kind": "service",
+   "what": "회원이 선택한 케이크 문의 링크를 회사 서버에서 열고 조회하고 닫는 기능과 개별 처리 완료. 기본 전송 함수와 같은 출처의 호출 한 곳",
+   "places": {
+    "fetch": 2
+   }
+  },
   "solio-community.cjs": {
    "kind": "service",
    "what": "커뮤니티 서버",

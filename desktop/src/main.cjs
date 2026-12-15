@@ -1031,6 +1031,7 @@ function pcAudit(){return pcAuditService??=require('./pc-audit-desktop.cjs').cre
 let oneclickInspectorService=null,siteProbeService=null,opsService=null;
 function solioOps(){
   return opsService??=require('./solio-ops-host.cjs').createOps({
+    cakeInbox:require('./solio-cake-inbox.cjs').cakeClient({getAccessToken:()=>auth.getAccessToken()}),
     setWatch:(enable,key)=>handWiredCall('synk:open-estimate',[],()=>estimateWindow?.setWatch(enable,key)),
     userData:app.getPath('userData'),getAuthState:accountStatus,
     readApp:async()=>{
