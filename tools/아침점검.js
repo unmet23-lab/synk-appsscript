@@ -36,6 +36,7 @@ const 현장주입 = require('./현장주입.js');
 const 기록닫기 = require('./기록닫기.js');
 const 현장노트닫기 = require('./현장노트닫기.js');
 const { 공용작업본 } = require('./lib/공용작업본.js');
+const { 기본점검방 } = require('./lib/아침점검경로.js');
 const 만료계정점검 = require('./lib/만료계정점검.js');
 const cli파서카나리 = require('./lib/CLI파서카나리.js');
 const { 상태유효검사: 클로드갱신상태유효검사 } = require('./클로드로그인갱신.js');
@@ -196,12 +197,6 @@ function 오래된사본점검({ 저장소, 기준일수 = 14, 지금 = new Date
     결과.push({ 경로: 절대, 이름, 경과일: Math.floor(지난MS / 86400_000), 잠김: w.잠김, 지난MS });
   }
   return 결과.sort((a, b) => b.지난MS - a.지난MS).map(({ 지난MS, ...x }) => x);
-}
-
-function 기본점검방(환경 = process.env) {
-  if (환경.SYNK_MORNING_DIR) return 환경.SYNK_MORNING_DIR;
-  const 로컬 = 환경.LOCALAPPDATA || path.join(os.homedir(), 'AppData', 'Local');
-  return path.join(로컬, 'synk', '아침점검');
 }
 
 function kst날짜(now) {

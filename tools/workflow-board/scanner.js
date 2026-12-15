@@ -726,7 +726,7 @@ function scanWorkflows(opts) {
     }, homeDir));
   }
 
-  // B. 헤르메스 (Cron + Gateway + Plugin)
+  // B. 헤르메스 예약만 집계한다. 플러그인 설치 폴더는 게이트웨이 종료 후에도 남는다.
   const hermesCron = safeReadJson(path.join(hermesHome, 'cron', 'jobs.json'));
   const hermesJobs = Array.isArray(hermesCron?.jobs) ? hermesCron.jobs : [];
   for (const job of hermesJobs) {
@@ -746,21 +746,6 @@ function scanWorkflows(opts) {
       codePath: job.script ? `tools/hermes-synk (${job.script})` : 'AppData/Local/hermes/cron/jobs.json',
       description: 'SYNK 맡긴 작업, PC 백업, 게이트웨이 복구, 운영 사본, SNS 상태를 5분마다 점검하고 아침 9시에 요약 보고합니다.',
       sourceTag: '헤르메스 크론',
-    }, homeDir));
-  }
-  const hermesPlugins = safeReadDir(path.join(hermesHome, 'plugins')).filter((d) => d.isDirectory());
-  for (const pl of hermesPlugins) {
-    items.push(makeWorkflowItem({
-      id: `hermes-plugin:${pl.name}`,
-      name: `헤르메스 텔레그램 비서 (${pl.name})`,
-      actor: 'hermes',
-      stage: 'ops',
-      status: 'active',
-      schedule: '텔레그램 메시지 수신 즉시',
-      model: 'Claude API (대화 및 작업 분배)',
-      codePath: 'tools/hermes-synk/README.md',
-      description: '개인 텔레그램 대화에서 오늘 할 일 조회, 팁 적용, Claude와 Codex에게 원격 작업 지시를 전달합니다.',
-      sourceTag: '헤르메스 플러그인',
     }, homeDir));
   }
 
@@ -1086,7 +1071,7 @@ function scanGithubAssets(opts, isReferenced, allowedPaths) {
 
   // 11-C. 기타 로컬 외부 GitHub 클론 (hermes-agent, lemo-opuscar, security-audit-skill 등)
   const extraExternal = [
-    { name: 'hermes-agent', path: path.join(localAppData, 'hermes', 'hermes-agent'), used: true },
+    { name: 'hermes-agent', path: path.join(localAppData, 'hermes', 'hermes-agent'), used: opts.hermesInUse },
     { name: 'lemo-opuscar', path: path.join(homeDir, 'lemo-opuscar'), used: false },
     { name: 'security-audit-skill', path: path.join('D:\\', 'SYNK-moved', 'security-audit-skill'), used: true },
   ];
@@ -1378,7 +1363,8 @@ function scanAll(options = {}) {
 
   const rsi = scanRsiSnapshot(repoRoot, rsiDir);
   const workflows = scanWorkflows({ repoRoot, homeDir, localAppData, hermesHome, winTasksResult, codexRegistry, claudeRegistry, claudeConfigDir, scheduleSources, collectDir });
-  const githubAssets = scanGithubAssets({ repoRoot, homeDir, localAppData, loraRoot, noCache }, isReferenced, allowedPaths)
+  const hermesInUse = workflows.some((w) => w.actor === 'hermes' && w.status !== 'paused');
+  const githubAssets = scanGithubAssets({ repoRoot, homeDir, localAppData, loraRoot, noCache, hermesInUse }, isReferenced, allowedPaths)
     .sort((a, b) => (b.sizeBytes - a.sizeBytes) || a.name.localeCompare(b.name));
   const huggingfaceAssets = scanHuggingFaceAssets({ homeDir, loraRoot, ollamaRoot, noCache }, isReferenced, allowedPaths)
     .sort((a, b) => (b.sizeBytes - a.sizeBytes) || a.name.localeCompare(b.name));

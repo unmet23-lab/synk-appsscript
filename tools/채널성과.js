@@ -420,7 +420,7 @@ function usage() {
       별도 근거로 확인된 과거 인지채널별 수만 적는다 (현재 폼·완료 API는 미연결)
       적지 않은 칸은 «모름»으로 남는다. 모든 칸을 셌으면 --전부로 나머지를 0으로 채운다
   node tools/채널성과.js --요약      장부에서 요약만 다시 만든다 (네트워크 안 씀)
-  node tools/채널성과.js --현재      기존 Hermes 수집 사본의 계정·게시 관측 JSON을 읽는다 (파일·장부 변경 없음)
+  node tools/채널성과.js --현재      아침 점검에서 받은 계정과 게시물의 관측 결과를 읽는다 (--사본 <파일>로 직접 지정 가능)
   node tools/채널성과.js --계정      계정 키 목록
 
   공통: --저장소 <폴더>  그 저장소의 장부·요약·계정 목록을 쓴다
@@ -453,9 +453,10 @@ async function main(argv, deps = {}) {
   const 요약쓰기 = () => writeSummary(summarize({ accounts, ledger: ledgerNow() }), files.summary);
   const 요약이름 = path.relative(files.repo, files.summary).replace(/\\/g, '/');
   if(args[0] === '--현재'){
-    const os=require('node:os'),{readCachedPerformance}=require('./operations-home/performance-summary.cjs');
-    const file=take('--사본')||path.join(process.env.LOCALAPPDATA||os.homedir(),'hermes','runtime','synk-overview','sns-cache.json');
-    const result=readCachedPerformance(file);console.log(JSON.stringify(result,null,2));
+    const {readCachedPerformance,readMorningPerformance}=require('./operations-home/performance-summary.cjs');
+    const file=take('--사본');
+    const result=file===null?readMorningPerformance():readCachedPerformance(file);
+    console.log(JSON.stringify(result,null,2));
     if(!result.available)process.exitCode=1;
     return;
   }

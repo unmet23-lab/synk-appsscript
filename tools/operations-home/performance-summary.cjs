@@ -1,6 +1,7 @@
 'use strict';
 // Read already collected observations. No API calls, new scheduler, aggregation or metric estimation.
 const fs=require('node:fs');
+const path=require('node:path');
 const METRICS=Object.freeze({
   views:['조회','count'],likes:['좋아요','count'],comments:['댓글','count'],shares:['공유','count'],saves:['저장','count'],reach:['도달','count'],
   earlyRetention3sPct:['3초 유지율','percent',100],stayedToWatchPct:['본 비율','percent',100],
@@ -73,9 +74,13 @@ function sanitizePerformance(payload){
     coverage:{channels:count(payload.coverage?.channels)??channels.length,entries:count(payload.coverage?.entries)??entries.length,
       limited:payload.coverage?.limited===true}};
 }
-function performanceSummary(payload,{now=Date.now()}={}){
+function performanceSummary(payload,{now=Date.now(),daily=false}={}){
   let data;try{data=sanitizePerformance(payload);}catch{return {available:false,stale:true,checkedAt:null,channels:[],observations:[],error:'기존 성과 수집 사본을 읽지 못했습니다.'};}
-  const stamp=now instanceof Date?now.getTime():now,age=stamp-Date.parse(data.checkedAt),stale=age>6*3600000||age< -60000;
+  const stamp=now instanceof Date?now.getTime():now,checked=Date.parse(data.checkedAt);
+  // 매일 09:00 KST(UTC 자정) 점검은 다음 회차의 실행 한도 14분에 1분 여유를 둔다.
+  // 별도 지정한 과거 사본은 기존 6시간 기준을 유지한다. 지표 만료 시각은 바꾸지 않는다.
+  const deadline=daily?(Math.floor(checked/86400000)+1)*86400000+15*60000:checked+6*3600000;
+  const stale=stamp>deadline||checked>stamp+60000;
   const channels=data.channels.map(row=>{
     const expired=!!row.snapshot?.expiresAt&&Date.parse(row.snapshot.expiresAt)<=stamp;
     return {...row,expired,snapshot:expired?null:row.snapshot};
@@ -96,13 +101,17 @@ function performanceSummary(payload,{now=Date.now()}={}){
   return {available:true,stale,checkedAt:data.checkedAt,appRunning:data.appRunning,coverage:data.coverage,channels,observations,
     scope:'기존 회사 수집 결과를 재사용합니다. 계정 누적값·게시 24/72시간 관측·기간 지표는 별개이며 더하거나 서로 바꾸지 않습니다.'};
 }
-function readCachedPerformance(file,{now=Date.now()}={}){
+function readCachedPerformance(file,{now=Date.now(),daily=false}={}){
   try{
     if(!file)throw Error('NOT_CONFIGURED');
     const stat=fs.lstatSync(file);if(!stat.isFile()||stat.isSymbolicLink()||stat.size>2_000_000)throw Error('INVALID_CACHE');
     const record=JSON.parse(fs.readFileSync(file,'utf8'));
     // Preserve the remote observation time, not this local read time.
-    return performanceSummary(record.performance,{now});
+    return performanceSummary(record.performance,{now,daily});
   }catch{return performanceSummary(null,{now});}
 }
-module.exports={METRICS,sanitizePerformance,performanceSummary,readCachedPerformance};
+function readMorningPerformance({now=Date.now()}={}){
+  const {기본점검방}=require('../lib/아침점검경로.js');
+  return readCachedPerformance(path.join(기본점검방(),'runtime','synk-overview','sns-cache.json'),{now,daily:true});
+}
+module.exports={METRICS,sanitizePerformance,performanceSummary,readCachedPerformance,readMorningPerformance};

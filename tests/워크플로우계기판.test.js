@@ -479,6 +479,29 @@ describe('워크스페이스 동기화(--동기화)', () => {
     winTasksResult: { available: true, items: [] },
     ...extra,
   });
+  it('헤르메스 설치 흔적만으로 가동 수와 연결된 도구가 늘지 않는다', (t) => {
+    const env = makeTempEnv();
+    t.after(() => fs.rmSync(env.root, { recursive: true, force: true }));
+    const hermesHome = path.join(env.localAppData, 'hermes');
+    fs.mkdirSync(path.join(hermesHome, 'hermes-agent'));
+    fs.writeFileSync(path.join(hermesHome, 'gateway_state.json'), JSON.stringify({ gateway_state: 'running', pid: 99 }));
+    const read = () => scanner.scanAll({ repoRoot: env.repo, ...scanOptionsOf(env, { hermesHome }) }).snapshot;
+    const linked = (s) => s.githubAssets.find((a) => a.name === 'hermes-agent').usedInWorkflow;
+    const active = read();
+    assert.equal(linked(active), true);
+    assert.equal(active.actors.find((a) => a.id === 'hermes').activeCount, 1);
+    const file = path.join(hermesHome, 'cron', 'jobs.json');
+    const cron = JSON.parse(fs.readFileSync(file, 'utf8'));
+    cron.jobs[0].enabled = false;
+    fs.writeFileSync(file, JSON.stringify(cron));
+    const stopped = read();
+    assert.deepEqual(stopped.workflows.filter((w) => w.actor === 'hermes').map((w) => w.status), ['paused']);
+    assert.equal(stopped.actors.find((a) => a.id === 'hermes').activeCount, 0);
+    assert.equal(linked(stopped), false);
+    assert.ok(!cli.buildUploadSnapshot(stopped).guide.roles.some((r) => r.name === '헤르메스'));
+    fs.writeFileSync(file, JSON.stringify({ jobs: [] }));
+    assert.equal(read().workflows.some((w) => w.actor === 'hermes'), false);
+  });
   // 가짜 작업실 연결: 보낸 요청을 차례로 적고, 스냅샷 요청이 실패하게 만들 수 있다.
   function fakeConnect({ failSnapshot = false } = {}) {
     const calls = [];

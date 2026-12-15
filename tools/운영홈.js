@@ -11,7 +11,7 @@ const {readClaude,companyRoots} = require('./operations-home/native-status');
 const {readAntigravity} = require('./operations-home/antigravity-status');
 const resume = require('./operations-home/resume');
 const {operationsStatus} = require('./operations-home/operations-status.cjs');
-const {readCachedPerformance} = require('./operations-home/performance-summary.cjs');
+const {readCachedPerformance,readMorningPerformance} = require('./operations-home/performance-summary.cjs');
 const { trackItems, cacheDirectory } = require('./operations-home/source-state.cjs');
 const UI = path.join(__dirname,'operations-home');
 const DEFAULT_ROOT = path.resolve(__dirname,'..');
@@ -73,13 +73,16 @@ function assets(root){
   for(const [id,name] of [['synk','master'],['synk-entertainment','entertainment'],['synk-shift','shift'],['synk-pulse','pulse']])items.push({id:id+'-logo',file:'docs/디자인/브랜드로고_정본_20261209/svg/synk-'+name+'-dark.svg'},{id:id+'-logo-white',file:'docs/디자인/브랜드로고_정본_20261209/svg/synk-'+name+'-white.svg'});
   return items;
 }
-function state(root,{backupRoot,hermesHome=path.resolve(root)===DEFAULT_ROOT?path.join(process.env.LOCALAPPDATA||os.homedir(),'hermes'):null,snsCacheFile}={}){
+function state(root,{backupRoot,hermesHome,snsCacheFile}={}){
   const docs=definitions(root).map(d=>readDocument(root,d));const byId=new Map(docs.map(d=>[d.id,d]));
   const track=byId.get('track'),pending=trackItems(track.content);
   let taskRecords={available:false,complete:false,items:[]};
   if(hermesHome)try{taskRecords=require('./hermes-synk/overview.cjs').readTaskRecords({root,hermesHome});}catch{}
   const operations=operationsStatus({root,pending,taskRecords,modifiedAt:track.modifiedAt});
-  const performance=readCachedPerformance(snsCacheFile||(hermesHome?path.join(hermesHome,'runtime','synk-overview','sns-cache.json'):null));
+  // 다른 저장소에는 이 PC의 자료를 섞지 않는다. 옛 영수증과 사본은 직접 지정했을 때만 읽는다.
+  const source=snsCacheFile||(hermesHome&&path.join(hermesHome,'runtime','synk-overview','sns-cache.json'));
+  const useMorning=!source&&hermesHome===undefined&&path.resolve(root)===DEFAULT_ROOT;
+  const performance=useMorning?readMorningPerformance():readCachedPerformance(source);
   const revisions=docs.map(d=>d.id+':'+(d.revision||'missing')).join('|');
   return {name:'SYNK 운영 홈',readAt:new Date().toISOString(),revision:crypto.createHash('sha256').update(revisions).digest('hex').slice(0,16),panels:panels.map(p=>({...p,sources:p.sources.map(s=>{const d=byId.get(s.id);return {id:d.id,title:d.title,file:d.file,section:d.section,available:d.available,modifiedAt:d.modifiedAt,revision:d.revision,error:d.error};}),pending:pending.filter(t=>t.panelIds.includes(p.id))})),documents:docs.map(({content,...d})=>d),pending,operations,performance,resumeTargets:resume.targets.map(({id,label})=>({id,label})),maintenance:maintenance(root,backupRoot),trackModifiedAt:track.modifiedAt,runtime:runtime(root),assets:assets(root).filter(a=>{try{return fs.statSync(inside(root,a.file)).isFile();}catch{return false;}}).map(a=>({id:a.id,name:a.name,url:'/asset/'+a.id,original:'/asset/'+a.id+'?original=1'}))};
 }

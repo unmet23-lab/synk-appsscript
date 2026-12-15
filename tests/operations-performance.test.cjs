@@ -66,4 +66,42 @@ test('캐시 조회와 기존 채널성과 --현재 명령은 장부나 사본�
   assert.equal(command.status,0,command.stderr);assert.equal(JSON.parse(command.stdout).observations.length,1);
   assert.equal(fs.readFileSync(file,'utf8'),bytes);assert.deepEqual(fs.readdirSync(root),['sns-cache.json']);
 });
+test('아침 점검 사본은 다음 날 09:15 KST까지 유효하고 개별 수치의 만료는 별개다',()=>{
+  const p=payload();
+  p.checkedAt='2026-10-20T00:05:01Z';
+  p.channels[0].snapshot.expiresAt='2026-10-20T08:00:00Z';
+  const at=time=>performanceSummary(p,{now:Date.parse(time),daily:true});
+  assert.equal(at('2026-10-19T23:59:00Z').stale,true);
+  assert.equal(at('2026-10-20T14:00:00Z').channels[0].snapshot,null);
+  assert.equal(at('2026-10-21T00:15:00Z').stale,false);
+  assert.equal(at('2026-10-21T00:15:01Z').stale,true);
+});
+test('채널성과 --현재는 아침 점검 사본만 기본으로 쓰며 옛 사본은 지정해야 읽는다',t=>{
+  const root=fs.mkdtempSync(path.join(os.tmpdir(),'synk-morning-performance-'));
+  t.after(()=>fs.rmSync(root,{recursive:true,force:true}));
+  const write=(dir,checkedAt)=>{
+    const file=path.join(root,dir,'runtime','synk-overview','sns-cache.json');
+    fs.mkdirSync(path.dirname(file),{recursive:true});
+    fs.writeFileSync(file,JSON.stringify({performance:{...payload(),checkedAt}}));
+    return file;
+  };
+  const old=write('hermes',STAMP);
+  const read=(dir,...args)=>{
+    const env={...process.env,LOCALAPPDATA:root,SYNK_MORNING_DIR:dir};
+    const r=require('node:child_process').spawnSync(process.execPath,
+      [path.resolve(__dirname,'../tools/채널성과.js'),'--현재',...args],{env,encoding:'utf8',windowsHide:true});
+    const result=JSON.parse(r.stdout);
+    assert.equal(r.status,result.available?0:1,r.stderr);
+    return result;
+  };
+  assert.equal(read('').available,false);
+  const at='2026-12-15T00:05:00.000Z';
+  write('synk/아침점검',at);
+  assert.equal(read('').checkedAt,at);
+  const other=path.join(root,'별도');
+  assert.equal(read(other).available,false);
+  write('별도',new Date(NOW).toISOString());
+  assert.equal(read(other).checkedAt,new Date(NOW).toISOString());
+  assert.equal(read(other,'--사본',old).checkedAt,new Date(STAMP).toISOString());
+});
 module.exports={payload};
