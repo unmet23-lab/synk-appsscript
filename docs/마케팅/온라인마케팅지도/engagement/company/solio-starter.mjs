@@ -270,7 +270,15 @@ export function createSolioStarterRoutes({store,identity,send,env=process.env,fe
     const day=openDay(row,now());
     if(day===null)return {};
     try{
-      return store.get(SURVEYS,orderRef(row)+'/'+day)?{}:{surveyDay:day};
+      // Only the current authenticated order's completed rounds may leave
+      // the server. Do not include answers, rating, reason or timestamps.
+      const ref=orderRef(row);
+      const surveyAnswered=(day===-1?[-1]:[0,7,30].filter(n=>n<=day)).filter(n=>{
+        const answer=store.get(SURVEYS,ref+'/'+n);
+        return answer&&answer.orderRef===ref&&answer.day===n&&answer.mode===row.mode&&
+          answer.consentVersion===1&&answer.expiresAt===row.paidAt+life;
+      });
+      return {...(surveyAnswered.length?{surveyAnswered}:{}),...(surveyAnswered.includes(day)?{}:{surveyDay:day})};
     }catch{return {}} // A missing optional invitation must not interrupt an order.
   }
   function feedback(key,body){

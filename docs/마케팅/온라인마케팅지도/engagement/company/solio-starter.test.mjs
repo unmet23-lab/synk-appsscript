@@ -664,6 +664,7 @@ test('purchase anniversaries in Korea, missed window and 90 day expiry of survey
     assert.equal((await state()).surveyDay,n);
     assert.equal((await c.submit({day:0})).status,409);
     assert.equal((await c.submit({day:n})).status,200);
+    assert.deepEqual((await state()).surveyAnswered,n===7?[7]:[7,30]);
   }
   const {expireStarterFeedback}=await import('./solio-starter.mjs');
   assert.equal(expireStarterFeedback(c.f.store(),start+90*day-1),0);
@@ -712,6 +713,20 @@ test('closed checkout with no saved feedback leaves the server timer list unchan
   const {createSolioStarterRoutes}=await import('./solio-starter.mjs');
   const route=createSolioStarterRoutes({store:f.store(),env:{},now:()=>f.gateway.stamp});
   assert.equal(route.reconcile,undefined);
+});
+
+test('reopening an order returns only its answered rounds until expiry and isolates the refund round',async t=>{
+  const c=await responseCard(t),day=86400000;
+  const state=async()=> (await c.f.client('state')).data;
+  assert.equal((await state()).surveyAnswered,undefined);
+  await c.submit();
+  assert.deepEqual((await state()).surveyAnswered,[0]);
+  await c.request();
+  assert.equal((await state()).surveyAnswered,undefined);
+  assert.equal((await c.submit({day:-1})).status,200);
+  assert.deepEqual((await state()).surveyAnswered,[-1]);
+  c.f.gateway.stamp+=90*day;
+  assert.equal((await state()).surveyAnswered,undefined);
 });
 
 test('normal reconciliation expires only feedback even while sales are off',async t=>{
