@@ -12,6 +12,6 @@
   "/en/entertainment/contents/": ["contents_hub_en_outbound"],
   "/world/": ["world_apply_submit", "world_keep4_date", "world_keep4_renew", "world_keep4_get4", "world_keep4_plan"],
   "/korean/topik-mock/": ["topik_mock_complete"],
-  "/shift/solio/": ["solio_view", "solio_download", "solio_file", "solio_consult", "solio_task", "solio_setup", "solio_marketing", "solio_company", "solio_form", "solio_contact"],
+  "/shift/solio/": ["solio_view", "solio_download", "solio_file", "solio_consult", "solio_task", "solio_setup", "solio_marketing", "solio_company", "solio_form", "solio_contact", "solio_cake_try", "solio_cake_consult", "solio_cake_contact"],
   "/en/shift/": ["solio_view", "solio_download", "solio_file", "solio_consult", "solio_task", "solio_setup", "solio_marketing", "solio_company", "solio_form", "solio_contact"]
 }

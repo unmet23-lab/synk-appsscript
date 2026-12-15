@@ -5,8 +5,10 @@ const PAGES = new Set(['/shift/solio/', '/en/shift/']);
 const ACTIONS = new Set([
   'solio_view', 'solio_download', 'solio_file', 'solio_consult', 'solio_task',
   'solio_contact', 'solio_setup', 'solio_marketing', 'solio_company', 'solio_form',
+  'solio_cake_try', 'solio_cake_consult', 'solio_cake_contact',
 ]);
 const TASKS = { setup: 'solio_setup', marketing: 'solio_marketing', company: 'solio_company' };
+const CAKE_PAGE = '/shift/solio/';
 const OFF_KEY = 'synk.count.off', SKIP_KEY = 'synk.visit.skip', KEY_PREFIX = 'synk.daily:';
 const VIEW_MS = 4000, KST_MS = 9 * 60 * 60 * 1000;
 
@@ -91,6 +93,22 @@ const actionsForLink = (link) => {
   return null;
 };
 
+const cakeActionsForClick = (el, type) => {
+  const link = el.closest('a[href]');
+  if (link) {
+    if (link.matches('a[href="#solio-trial"]')) return ['solio_cake_try'];
+    if (link.matches('a[href="#solio-workshop"], a[href="#solio-inquiry"]')) return ['solio_cake_consult'];
+    if (link.matches('#solio-inquiry a#ws-mail[href^="mailto:hello@synk.im?"]')) return ['solio_cake_consult', 'solio_cake_contact'];
+    if (link.matches('#solio-inquiry a#ws-web[href^="https://docs.google.com/forms/"]')) {
+      const u = httpUrl(link.getAttribute('href') || '');
+      return u && u.protocol === 'https:' && u.hostname === 'docs.google.com' && u.pathname.startsWith('/forms/')
+        ? ['solio_cake_consult', 'solio_cake_contact'] : null;
+    }
+    return null;
+  }
+  return type === 'click' && el.closest('#solio-inquiry button#ws-copy') ? ['solio_cake_consult'] : null;
+};
+
 let timerId = 0, shownAt = 0, spentMs = 0, timerDay = '';
 const stopTimer = () => { if (timerId) { clearTimeout(timerId); timerId = 0; } };
 const pauseTimer = () => {
@@ -119,11 +137,24 @@ const onClick = (e) => {
   if (!e.isTrusted || (e.type === 'auxclick' ? e.button !== 1 : (e.button ?? 0) !== 0)) return;
   const page = currentPage();
   const t = e.target;
-  const link = page ? (typeof t?.closest === 'function' ? t : t?.parentElement)?.closest?.('a[href]') : null;
-  const names = link ? actionsForLink(link) : null;
+  const el = page ? (typeof t?.closest === 'function' ? t : t?.parentElement) : null;
+  const link = el?.closest?.('a[href]');
+  const names = (link ? actionsForLink(link) : null)
+    || (page === CAKE_PAGE && typeof el?.closest === 'function' ? cakeActionsForClick(el, e.type) : null);
   if (!names) return;
   markViewNow(page);
   for (const name of names) send(page, name);
+};
+const onField = (e) => {
+  if (!e.isTrusted || currentPage() !== CAKE_PAGE) return;
+  const t = e.target;
+  if (typeof t?.closest !== 'function' || typeof t.matches !== 'function') return;
+  let name = '';
+  if (t.matches('#solio-trial input, #solio-trial select') && !t.closest('#solio-fit')) name = 'solio_cake_try';
+  else if (e.type === 'change' && t.matches('#solio-inquiry select')) name = 'solio_cake_consult';
+  if (!name) return;
+  markViewNow(CAKE_PAGE);
+  send(CAKE_PAGE, name);
 };
 
 if (typeof window !== 'undefined' && typeof document !== 'undefined') {
@@ -132,5 +163,6 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
   window.addEventListener('pagehide', pauseTimer, { passive: true });
   for (const ev of ['pointerdown', 'wheel', 'keydown', 'touchstart', 'click']) document.addEventListener(ev, onInteract, { capture: true, passive: true });
   for (const ev of ['click', 'auxclick']) document.addEventListener(ev, onClick, { capture: true, passive: true });
+  for (const ev of ['input', 'change']) document.addEventListener(ev, onField, { capture: true, passive: true });
   syncTimer();
 }

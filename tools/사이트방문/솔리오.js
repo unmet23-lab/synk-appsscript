@@ -43,6 +43,10 @@ function 일별자료(값들, 범위, 지금, 이전 = null) {
       const date = 한국날(+지금 - 하루 * i);
       const 행 = 화면.날마다.find(x => x.날 === date);
       const counts = 행?.행동별 ? Object.fromEntries(목록[쪽].map(k => [k.slice('solio_'.length), 행.행동별[k]])) : null;
+      // 공방 예제 공개 전날까지는 미측정 상태로 남겨 실제 0과 구분한다.
+      if (counts && date < "2026-12-15") {
+        for (const key of Object.keys(counts)) if (key.startsWith("cake_")) counts[key] = null;
+      }
       return { date, first: date === 화면.첫집계날, limited: Boolean(행?.한도초과), counts,
         visits: date < 한국날(방문시작) ? null : (방문.get(쪽 + date) || 0) };
     });

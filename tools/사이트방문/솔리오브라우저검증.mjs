@@ -49,11 +49,18 @@ async function 환경(t, { 모바일 = false, 자동 = false, 거부 = false, �
     if (u.origin === 시작 && req.method() === 'GET') {
       if (경로.includes(u.pathname)) return route.fulfill({path:path.join(폴더,u.pathname,'index.html')});
       if (u.pathname === '/assets/v10/visit-count.js') return route.fulfill({contentType:'text/javascript',body:모듈});
+      // 휴대폰에서 이미지가 원본 크기로 뻗어 버튼을 덮지 않도록 실제 제품 CSS를 읽는다.
+      if (/^\/(?:assets\/v13\/(?:lando|detail|desktop|first)|shift\/solio\/(?:consult|workshop))\.css$/.test(u.pathname)) {
+        const css=path.join(폴더,u.pathname);
+        if (fs.existsSync(css)) return route.fulfill({path:css,contentType:'text/css'});
+      }
+      if (u.pathname === '/shift/solio/workshop.mjs') return route.fulfill({path:path.join(폴더,u.pathname),contentType:'text/javascript'});
       if (u.pathname === '/shift/solio/daily.js') return route.fulfill({path:path.join(폴더,u.pathname)});
     }
     return route.fulfill({status:204});
   });
   await ctx.addInitScript(({자동,거부,차단})=>{
+    Object.defineProperty(navigator, 'clipboard', {configurable:true, value:{async writeText(){}}});
     if (!자동) Object.defineProperty(navigator,'webdriver',{get:()=>false});
     if (거부) Object.defineProperty(navigator,'globalPrivacyControl',{get:()=>true});
     if (차단) Object.defineProperty(window,'localStorage',{get(){throw new Error('unavailable')}});
@@ -102,7 +109,10 @@ for (const 쪽 of 경로) for (const 모바일 of [false,true]) {
     const now=Date.now();
     const rows=[['타임스탬프','기록'], ...기록.map(x=>[new Date(now).toISOString(),JSON.stringify(x)])];
     const data=통계.일별자료(rows,{measured:경로},new Date(now+100));
-    assert.deepEqual(data.pages[경로.indexOf(쪽)].days[0].counts,Object.fromEntries(noms.map(n=>[n,1])));
+    const day = data.pages[경로.indexOf(쪽)].days[0];
+    const expected = Object.fromEntries(noms.map(n=>[n,1]));
+    if (쪽===경로[0]) for (const key of ['cake_try','cake_consult','cake_contact']) expected[key]=day.date<"2026-12-15"?null:0;
+    assert.deepEqual(day.counts,expected);
   });
 }
 
@@ -119,13 +129,13 @@ test('점검과 끄기, 개인정보 신호, 자동화, 저장 차단은 세지 
   }
 });
 
-test('한 브라우저의 두 영문 다운로드 버튼은 합치고 한국어와 나눈다. 다른 탭의 끄기도 따른다', async t=>{
+test('한 브라우저의 두 한국어 다운로드 버튼은 합치고 영어와 나눈다. 다른 탭의 끄기도 따른다', async t=>{
   const {열기,기록,누름,오류}=await 환경(t);
   const p=await 열기(경로[1]+'?nocount=0');
-  await 누름(p,'a[href="#platform"]',1);
   await 누름(p,'a[href="#platform"]',0);
   const 한글=await 열기(경로[0]);
-  await 누름(한글,'a[href="#platform"]');
+  await 누름(한글,'a[href="#platform"]',1);
+  await 누름(한글,'a[href="#platform"]',0);
   await 열기(경로[0]+'?nocount=1');
   await 누름(p,'.sc-link');
   await p.waitForTimeout(350);
@@ -142,10 +152,10 @@ test('단순 방문과 자정, 키보드 선택, 통신 실패 후 재시도', a
   assert.deepEqual(기록.map(x=>x.행동),['solio_view']);
   await 누름(p,'a[href="#platform"]');
   await p.waitForTimeout(300);
-  await p.locator('a[href="#platform"]').press('Enter');
+  await p.locator('a[href="#platform"]').first().press('Enter');
   await p.waitForTimeout(300);
   await p.clock.setFixedTime(new Date('2026-12-14T15:00:02Z'));
-  await p.locator('a[href="#platform"]').press('Enter');
+  await p.locator('a[href="#platform"]').first().press('Enter');
   await p.waitForTimeout(400);
   assert.deepEqual(기록.map(x=>x.행동).sort(),['solio_download','solio_download','solio_view','solio_view']);
   assert.deepEqual(오류,[]);
@@ -165,3 +175,62 @@ test('열어둔 탭에서 다음 날 통신만 돌아오면 다시 세지 않고
   assert.deepEqual(기록.map(x=>x.행동).sort(),['solio_consult','solio_download','solio_view','solio_view']);
   assert.deepEqual(오류,[]);
 });
+
+for (const 모바일 of [false,true]) {
+  test((모바일?'모바일':'PC')+' 공방 체험, 상담과 문의 경로를 구분하고 입력 정보는 보내지 않는다',async t=>{
+    const {기록,오류,열기,누름}=await 환경(t,{모바일});
+    const p=await 열기('/shift/solio/');
+    await p.locator('#trial-units').waitFor();
+    await p.locator('#trial-paid').evaluate(x=>x.dispatchEvent(new Event('input',{bubbles:true})));
+    await p.locator('#ws-web').evaluate(x=>x.click());
+    assert.equal(기록.length,0);
+    await 누름(p,'#trial-topper');
+    await p.locator('#trial-paid').fill('27186');
+    await 누름(p,'a[href="#solio-trial"]');
+    await p.waitForTimeout(220);
+    assert.deepEqual(기록.map(x=>x.행동).sort(),['solio_cake_try','solio_view']);
+    await 누름(p,'a[href="#solio-inquiry"]');
+    await p.waitForTimeout(220);
+    assert.deepEqual(기록.map(x=>x.행동).sort(),['solio_cake_consult','solio_cake_try','solio_view']);
+    await 누름(p,'#ws-mail');
+    await 누름(p,'#ws-web');
+    await p.reload();
+    await 누름(p,'#ws-web');
+    await p.waitForTimeout(240);
+    assert.deepEqual(오류,[]);
+    const actions=['solio_cake_consult','solio_cake_contact','solio_cake_try','solio_view'];
+    assert.deepEqual(기록.map(x=>x.행동).sort(),actions);
+    for(const data of 기록)assert.deepEqual(data,{판:'action-v1',쪽:경로[0],행동:data.행동});
+  });
+}
+test('공방 활동은 방문 통계를 끈 경우 기록하지 않는다',async t=>{
+  const {기록,오류,열기,누름}=await 환경(t,{거부:true});
+  const p=await 열기('/shift/solio/');
+  await 누름(p,'#trial-topper');
+  await 누름(p,'#ws-web');
+  await p.waitForTimeout(200);
+  assert.deepEqual(오류,[]);
+  assert.deepEqual(기록,[]);
+});
+
+// 경로마다 새 브라우저 저장소에서 첫 행동을 본다. 같은 날의 앞선 기록이 다음 시험을 가리지 않는다.
+for (const [대상,행동] of [
+  ['a[href="#solio-trial"]','try'], ['#trial-paid','try'], ['#trial-topper','try'],
+  ['a[href="#solio-inquiry"]','consult'], ['#ws-problem','consult'], ['#ws-pc','consult'],
+  ['#ws-copy','consult'], ['#ws-mail','contact'], ['#ws-web','contact'],
+]) {
+  test('공방 첫 행동을 따로 확인한다 ' + 대상, async t=>{
+    const {기록,오류,열기,누름}=await 환경(t);
+    const p=await 열기(경로[0]);
+    const 열림=p.locator(대상).first();
+    if (대상==='#trial-paid') await 열림.fill('27186');
+    else if (대상==='#ws-problem'||대상==='#ws-pc') await 열림.press('ArrowUp');
+    else await 누름(p,대상);
+    await p.waitForTimeout(300);
+    assert.deepEqual(오류,[]);
+    const 입력=['solio_view','solio_cake_'+행동];
+    if (행동==='contact') 입력.push('solio_cake_consult');
+    assert.deepEqual(기록.map(x=>x.행동).sort(),입력.sort());
+    for(const data of 기록) assert.deepEqual(data,{판:'action-v1',쪽:경로[0],행동:data.행동});
+  });
+}
