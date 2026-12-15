@@ -2346,15 +2346,25 @@
         w.appendChild(reqSec);
         var facts = t.quoteRequest;
         if (facts && t.kind === 'quote') {
-          var rows = [];
-          if (facts.scope) rows.push(['납품 범위', facts.scope]);
-          if (facts.quantity) rows.push(['수량', String(facts.quantity) + (facts.unit || ''), 'n']);
-          if (Number.isInteger(facts.revisions)) rows.push(['수정', facts.revisions + '회', 'n']);
-          if (facts.deadline) rows.push(['납기', facts.deadlineIsLimit === true ? facts.deadline + '까지 납품' : '희망 ' + facts.deadline]);
+          var asked = t.asked || [];
+          // 초안이 묻는 조건만 찾지 못했다고 적는다. 나머지는 메일이나 첨부에 적혀 있을 수 있고, 납품 범위는 제목에라도 적혀 있어 원문을 보게 한다.
+          var condition = function (name, key, value, cls) {
+            if (value) return [name, value, cls];
+            return [name, key !== 'scope' && asked.indexOf(key) >= 0 ? '찾지 못했습니다' : '원문에서 확인', 'muted'];
+          };
+          var revisions = Number.isInteger(facts.revisions) ? facts.revisions + '회' : '';
+          // 조건이 모두 빠졌거나, 읽은 값도 빠진 조건도 없으면 줄마다 같은 말이 되풀이되므로 제목 옆 한 줄로 줄인다.
+          var known = facts.scope || facts.quantity || revisions || facts.deadline;
+          var rows = asked.length < (t.withoutDrafts ? 3 : 4) && (known || asked.length) ? [
+            condition('납품 범위', 'scope', facts.scope),
+            condition('수량', 'quantity', facts.quantity ? String(facts.quantity) + (facts.unit || '') : '', 'n'),
+            revisions || !t.withoutDrafts ? condition('수정', 'revisions', revisions, 'n') : null,
+            condition('납기', 'deadline', facts.deadline ? (facts.deadlineIsLimit === true ? facts.deadline + '까지 납품' : '희망 ' + facts.deadline) : '')
+          ].filter(Boolean) : [];
           var caution = Boolean(facts.review || !facts.scope || !facts.quantity);
           if (rows.length || caution) {
             var factSec = el('section', 'd-sec');
-            factSec.appendChild(secHead('솔리오가 읽은 조건', rows.length ? '' : '메일에서 조건을 찾지 못했습니다'));
+            factSec.appendChild(secHead('솔리오가 읽은 조건', rows.length ? '' : asked.length ? '메일에서 조건을 찾지 못했습니다' : '정확한 값을 읽지 못했습니다'));
             if (rows.length) factSec.appendChild(tabRows(rows));
             if (caution) factSec.appendChild(el('p', 'd-note warn', '금액은 원문에서 조건을 한 번 더 확인한 뒤 정합니다.'));
             w.appendChild(factSec);

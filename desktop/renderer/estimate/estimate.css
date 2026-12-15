@@ -306,8 +306,10 @@ svg.i { width: 14px; height: 14px; stroke: currentColor; stroke-width: 1.6; fill
 .d-wrap { max-width: 760px; }
 .d-wrap.enter { animation: dIn .2s var(--ease); }
 @keyframes dIn { from { transform: translateY(4px); opacity: 0; } to { transform: none; opacity: 1; } }
-.d-k { display: flex; flex-wrap: wrap; align-items: center; row-gap: 4px; font-size: var(--fs-k); font-weight: 600; letter-spacing: .01em; color: var(--mute-2); }
-.d-k > span + span::before { content: ''; display: inline-block; width: 1px; height: 10px; margin: 0 10px; background: rgba(255, 255, 255, .2); vertical-align: -1px; }
+.d-k { display: flex; flex-wrap: wrap; align-items: center; row-gap: 4px; margin-left: -10px; overflow: hidden; font-size: var(--fs-k); font-weight: 600; letter-spacing: .01em; color: var(--mute-2); }
+/* 줄이 바뀌면 그 줄 맨 앞의 구분선은 왼쪽 밖으로 나가 보이지 않는다. */
+.d-k > span { position: relative; margin-left: -1px; padding: 0 11px; }
+.d-k > span::before { content: ''; position: absolute; top: 50%; left: 0; width: 1px; height: 10px; margin-top: -5px; background: rgba(255, 255, 255, .2); }
 .d-k .n { font-family: var(--num); font-variant-numeric: tabular-nums; }
 .d-k .on { color: #fff; }
 .d-k .late { color: var(--late-ink); }
@@ -326,6 +328,7 @@ svg.i { width: 14px; height: 14px; stroke: currentColor; stroke-width: 1.6; fill
 .d-tab dt { padding-right: 24px; font-weight: 500; color: var(--mute); white-space: nowrap; }
 .d-tab dd { font-weight: 500; color: var(--ink-2); text-align: right; overflow-wrap: anywhere; }
 .d-tab dd.n { font-family: var(--num); font-variant-numeric: tabular-nums; }
+.d-tab dd.muted { color: var(--mute); }
 .d-tab dd.sum { font-size: 16px; font-weight: 800; color: #fff; }
 .d-tab dt:has(+ dd.sum) { font-weight: 700; color: #fff; }
 .d-draft { margin-top: 12px; padding: 14px 16px 14px 18px; border: 1px solid var(--field-line); border-radius: var(--r-box); background: var(--raise); font-size: 15.5px; line-height: 1.75; }

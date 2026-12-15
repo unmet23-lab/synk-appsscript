@@ -1021,6 +1021,289 @@ test('견적은 수량·수정시간·간접비·세금을 구별하고 모르�
   assert.throws(()=>quoteFields({...fields,quantity:''}));assert.throws(()=>quoteFields({...fields,directCost:''}));
   assert.equal(quoteFields({...fields,buildMinutes:1,revisionMinutes:0,hourlyRate:91,directCost:0}).subtotal,2);
 });
+test('답장 초안은 손님이 아직 말하지 않은 조건만 묻고, 예전에 저장한 초안도 보여 줄 때 새로 쓴다',async()=>{
+  const {data}=await createDemo().snapshot();
+  const draft=name=>data.threads.find(t=>t.subject.includes(name)).replyDraft;
+  assert.match(draft('다온전시'),/습니다\. 보내주신 내용을 확인하고 금액과 함께/);
+  assert.match(draft('파도문구'),/습니다\. 희망 납품일을 알려주시면/);
+  // 「30초 제품 영상 한 편」은 첫 편지에만 있고, 마지막 편지는 시안을 받을 날만 묻는다.
+  assert.match(draft('영상 제작 견적 문의'),/습니다\. 원하시는 수정 횟수를 알려주시면/);
+  assert.match(draft('교육 견적 확인'),/습니다\. 자세한 작업 내용과 수량, 희망 납품일을 알려주시면/);
+  // 시안을 고쳐 가며 만들지 않는 일에는 수정 횟수를 묻지 않고, 교육 영상처럼 만드는 일이면 묻는다.
+  for(const [text,question] of [['직원 12명 점심 도시락 견적 부탁드립니다.',/습니다\. 희망 납품일을 알려주시면/],['사무실 30평 청소 견적 부탁드립니다. 12월 20일에 해 주세요.',/습니다\. 보내주신 내용을 확인하고/],
+    ['사내 교육 영상 1편 견적 부탁드립니다.',/습니다\. 희망 납품일과 원하시는 수정 횟수를 알려주시면/],['레터링 케이크 2개 견적 부탁드립니다.',/습니다\. 희망 납품일과 원하시는 수정 횟수를 알려주시면/],
+    // 손님의 업종이나 직함에 든 낱말은 맡길 일이 아니다.
+    ['저희는 교육 회사입니다. 브로슈어 2종 견적 부탁드립니다.',/습니다\. 희망 납품일과 원하시는 수정 횟수를 알려주시면/],['하늘상사 대표이사 김하늘입니다. 12월 20일까지 상패 3개 견적 부탁드립니다.',/습니다\. 원하시는 수정 횟수를 알려주시면/]])
+    assert.match(inspectThread([letter('a',1,text,{subject:'문의드립니다'})]).replyDraft,question,text);
+  // 조건 칸은 초안이 묻는 조건만 찾지 못했다고 적는다.
+  const asked=name=>data.threads.find(t=>t.subject.includes(name)).asked;
+  assert.deepEqual(asked('다온전시'),[]);assert.deepEqual(asked('파도문구'),['deadline']);assert.deepEqual(asked('영상 제작 견적 문의'),['revisions']);
+  assert.ok(data.threads.filter(t=>t.kind!=='quote').every(t=>!('asked' in t)));
+  assert.deepEqual(data.threads.filter(t=>t.withoutDrafts).map(t=>t.subject),['교육 견적 확인']);
+  const state=sampleState(),old=state.threads.find(t=>t.subject.includes('파도문구'));
+  const view=()=>publicView(state,{}).threads.find(t=>t.id===old.id);
+  delete old.said;old.replyDraft='납품할 결과물과 수량, 희망 일정, 원하시는 수정 범위를 알려주시면 회신드리겠습니다.';
+  assert.match(view().replyDraft,/습니다\. 희망 납품일을 알려주시면/);
+  assert.deepEqual(view().asked,['deadline']);assert.equal('said' in view(),false);
+  old.replyDraft='';assert.equal(view().replyDraft,'');
+});
+test('여러 통에 나눠 말한 조건을 이어 듣고, 파일이 붙었거나 덜 읽은 편지 뒤에는 빠졌다고 묻지 않는다',()=>{
+  const {compactMessage}=require('../src/estimate-domain.cjs');
+  const mail=(id,at,text,other)=>letter(id,at,text,{subject:'제품 영상 견적 문의',...other});
+  const asked=messages=>/습니다\. ([^.]+)[을를] 알려주시면/u.exec(inspectThread(messages).replyDraft)?.[1] ?? '';
+  const first=mail('a',1,'안녕하세요. 30초 세로 제품 영상 3편 견적을 부탁드립니다. 수정 2회를 원합니다.');
+  assert.equal(asked([first]),'희망 납품일');
+  assert.equal(asked([first,mail('b',2,'언제쯤 견적을 받을 수 있을까요?')]),'희망 납품일');
+  const question=mail('b',2,inspectThread([first]).replyDraft,{outgoing:true});
+  const answer=mail('c',3,'12월 10일까지 부탁드립니다.');
+  const talk=[first,question,answer];
+  assert.equal(asked(talk),'');
+  // 새 편지만 이어 읽어도 처음부터 다시 읽은 결과와 같다.
+  const state={};inspectThread([first,question],undefined,undefined,state);
+  assert.deepEqual(inspectThread([answer],undefined,undefined,state).said,inspectThread(talk).said);
+  // 예전 판이 저장한 발췌에는 조건 목록이 없다.
+  const stored=talk.map(m=>{const kept=compactMessage(m);delete kept.signals.said;return {...m,...kept};});
+  assert.equal(asked(stored),'');assert.equal(asked(stored.slice(0,1)),'희망 납품일');
+  assert.equal(asked([first,mail('d',4,'견적을 부탁드립니다.',{subject:'로고 디자인 견적 요청'})]),'희망 납품일');
+  for(const more of [{hasAttachments:true},{partialBody:true}])
+    assert.equal(asked([mail('a',1,'기획안대로 견적 부탁드립니다.',more)]),'');
+  // 보낸 사람을 확인하지 못한 편지가 마지막일 때도 같고, 손님이 다시 쓰면 손님이 말한 것으로 묻는다.
+  const unknown=mail('e',5,'수량은 메일에 적은 대로입니다.',{directionUncertain:true,uncertain:'발신자를 확인해 주세요.'});
+  assert.equal(asked([first,unknown]),'');assert.equal(asked([first,unknown,mail('f',6,'언제쯤 견적을 받을 수 있을까요?')]),'희망 납품일');
+});
+test('우리 물음에 낱말이나 목록으로 답한 편지도 알아듣고, 금액을 보낸 뒤 말이나 제목이 바뀌어도 들은 조건을 되묻지 않는다',()=>{
+  const mail=(id,at,text,other)=>letter(id,at,text,{subject:'영상 견적 문의',...other});
+  const said=messages=>inspectThread(messages).said.map(key=>key[0]).sort().join('');
+  const first=mail('a',1,'안녕하세요. 영상 견적 부탁드립니다.');
+  const question=mail('b',2,inspectThread([first]).replyDraft,{outgoing:true});
+  for(const answer of [
+    '작업 내용: 30초 제품 소개 영상\n수량: 2편\n희망 납품일: 12월 20일\n수정 횟수: 2회',
+    '- 작업 내용 : 카페 홍보 영상\n- 수량 : 1편\n- 납품일 : 1월 10일\n- 수정 : 2회',
+    '카페 홍보 영상입니다.\n수량은 1편입니다.\n납품은 1월 10일까지요.\n수정은 2번이면 됩니다.',
+    '1. 30초 제품 영상\n2. 2편\n3. 12월 20일\n4. 2회','제품 소개 영상 2편, 20일, 2회요.',
+    '넵! 매장 홍보 영상이고요, 다 해서 3편이요. 6월 중순까지요. 수정은 최대한 많이 해주시면 좋겠어요','카페 영상 한 개요. 1세트면 되고 납기는 아무 때나 괜찮아요. 수정도 알아서 해주세요',
+  ])assert.equal(said([first,question,mail('c',3,answer)]),'dqrs',answer);
+  // 한 번 물은 뒤에는 맡길 일만 적은 답도 작업 내용으로 듣는다. 첫 문의에서는 이름만으로 모자라 자세히 묻는다.
+  for(const [answer,expected] of [
+    ['캐릭터 인형 키링이요. 2월 말까지요','ds'],['제품 사진 찍으려구요','s'],['카페 홍보 영상입니다.','s'],
+    ['행사가 5월 5일이라 그 전날까지만 받으면 됩니다','d'],['팬미팅이 12월 20일이라 그 전까지만 받으면 돼요','d'],['문구는 한 번 정도 조율 가능했으면 합니다','r'],['안녕하세요, 하늘상사 김하늘 대리입니다. 수정은 잘 몰라요.','r'],
+    ['미팅부터 하고 싶은데요, 이번주 목요일 오후에 시간 되시나요?',''],['다른 곳도 알아보는 중이라 빨리 알고 싶어요.',''],
+    ['가게 위치가 어디예요? 내일까지 알려 주세요.',''],['납기 5일 이내, 수정은 1회','dr'],
+    // 자기소개는 맡길 일이 아니다.
+    ['하늘상사 김하늘이에요. 납기는 20일까지요.','d'],['네 안녕하세요 박지민 과장이에요. 일정은 협의 가능합니다.','d'],['저희는 작은 카페예요. 성수동에서 카페 하는 이수진이에요.',''],['회사 안내서예요. 20일까지요.','ds'],
+  ]){
+    assert.equal(said([first,question,mail('c',3,answer)]),expected,answer);
+    assert.equal(said([mail('a',1,answer+'\n견적 부탁드립니다.')]),expected.replace('s',''),answer);
+  }
+  const order=mail('a',1,'30초 세로 제품 영상 3편 견적을 부탁드립니다. 수정 2회를 원합니다. 희망 납품일은 12월 10일입니다.');
+  const price=mail('b',2,'요청하신 영상 3편의 견적은 600,000원입니다. 부가세는 별도입니다.',{outgoing:true});
+  for(const [next,subject] of [
+    // 보낸 견적을 고치거나 흥정하거나 받아들이는 말
+    ['4편으로 늘리면 견적이 어떻게 되나요?'],['영상 3편 말고 2편으로 견적 부탁드립니다.'],['3편에 자막도 필요합니다. 견적이 달라지나요?'],['네 이 금액으로 진행하겠습니다.'],
+    ['이번에는 2편만 먼저 진행할게요.'],['이번엔 정말 영상 주문할게요.'],['이번에는 1분 가로 브랜드 영상 견적을 부탁드립니다.'],['이번에는 예산이 빠듯해서 견적을 조금 조정해 주실 수 있을까요?'],
+    // 다른 일이라는 말이 들었어도 이 일에 쓸 것과 서류 이야기일 때가 많다.
+    ['금액과 별개로 로고를 크게 해 주세요.'],['별도로 회사 소개서도 부탁드려요.'],['별도로 의자 2개 필요합니다. 인터뷰 때 앉을 거예요.'],['다른 건인데요, 세금계산서는 언제 발행되나요?'],['다른 건으로 바빠서 답이 늦었습니다. 로고도 부탁드려요.'],
+    // 새 일을 맡기는 말은 덧붙이는 말과 꼴이 같아 가리지 않는다. 그때 초안은 묻지 않고 확인하겠다고만 한다.
+    ['명함 200장도 부탁드려요.'],['네 좋습니다. 그리고 현수막 2개도 주문하고 싶어요.'],['다른 건인데요, 카페 메뉴판 3장 1월 5일까지 가능할까요?'],['이번 일과 별개로 홈페이지 제작 견적도 부탁드립니다.'],
+    // 제목만 새로 쓴 답장
+    ['3편 그대로 진행하고 싶습니다. 세금계산서 발행되나요?','견적서 잘 받았습니다'],['요청하신 로고 보내드립니다.','로고 요청'],['견적 주신 대로 진행하려고 합니다. 촬영 날짜 잡고 싶어요.','텀블러 촬영 문의'],['200장 견적 부탁드립니다.','명함 인쇄 문의'],
+  ]){
+    const thread=inspectThread([order,price,mail('c',3,next,subject && {subject})]);
+    assert.equal(said([order,price,mail('c',3,next,subject && {subject})]),'dqrs',next);
+    assert.match(thread.replyDraft,/습니다\. 보내주신 내용을 확인하고 금액과 함께/u,next);
+  }
+  // 같은 대화에서 「지난번처럼 해줘」를 누르면 앞선 일의 조건을 가리키지 않고, 이번 편지에 없는 조건을 손님에게 묻는다.
+  const {repeatProposal}=require('../src/estimate-repeat.cjs');
+  const again=repeatProposal({...fields,threadId:'talk',repeatMethod:{unit:'편',includedRevisions:1}},
+    {...inspectThread([order,price,mail('c',3,'30초 세로 제품 영상 2편 견적을 부탁드립니다.')]),id:'talk'},{},quoteFields);
+  assert.match(again.replyDraft,/수정 횟수를 알려주실 수 있을까요\?.*희망 납품일을 알려주실 수 있을까요\?/);
+  assert.doesNotMatch(again.notes.join(' '),/원문에서/);
+});
+test('풀어 쓴 문의에서도 적어 준 조건을 알아듣는다',()=>{
+  const {saidConditions}=require('../src/estimate-repeat.cjs');
+  // d 납품일, q 수량, r 수정, s 결과물
+  for(const [text,expected] of [
+    ['카페 홍보 영상 3편 정도 만들고 싶은데 12월 4일까지 가능할까요? 수정은 두 번 정도 생각합니다.','dqrs'],
+    ['이모티콘 24종 의뢰합니다. 수정은 시안 단계에서 두 번이면 되고 납기는 협의해요.','dqrs'],
+    ['일본어 자막 25분 분량이에요. 수정은 괜찮고 날짜도 편하신 대로 하셔도 됩니다.','dqrs'],
+    ['시집 150쪽쯤 됩니다. 내년 봄까지만 나오면 좋겠습니다. 교정은 두 번쯤 보고 싶습니다.','dqrs'],
+    ['SNS 배너 10EA, 12/22 납품 견적 부탁드립니다. 수정 2R 포함이요.','dqrs'],
+    ['다과 50명분 부탁드려요. 맛 조정은 첫 주에 두 번 해 주세요.','nqrs'],['야외 행사용 천막 5동을 빌리고 싶습니다.','qs'],['역에서 걸어서 10분입니다. 견적 부탁드립니다.',''],
+    ['홈페이지 메인 1P, 서브 5P 견적 부탁드립니다. 2.15 오픈입니다.','dqs'],
+    // 케이터링과 떡, 청소, 특강처럼 시안이 없는 일은 n으로 나오고, 수정 횟수(r)도 묻지 않는다.
+    ['1월 10일 행사에 케이터링 견적 부탁드립니다. 60인분입니다.','dnqrs'],
+    ['시집 120쪽 편집 견적 부탁드립니다. 교정은 3교까지 봅니다.','qrs'],
+    ['부스 10개소 설치, 시안 확인은 2회입니다. 연내 완료를 희망합니다.','dqrs'],
+    ['로고 1종 부탁드립니다. 급하게 필요해요.','dqs'],
+    ['네, 그럼 2편으로 하고 12/20까지 부탁드립니다.','dqs'],
+    ['두세 편 정도, 다음 주 수요일에 받고 싶습니다.','dqs'],
+    ['특강 1회이고 1월 셋째 주에 시작하고 싶습니다.','dnqrs'],
+    ['표지 하나 맡기고 싶고 인쇄는 2월 10일에 들어갑니다.','dqs'],
+    ['포스터 3천 장 단가가 어떻게 되나요? 수정 없이 그대로 찍습니다.','qrs'],
+    ['영상 1편, 2회 수정 포함해서 비용 알려 주세요.','qrs'],
+    ['디자인은 두 번까지 고치는 걸로 하고 수량은 500입니다.','qrs'],
+    ['가족사진을 1시간 정도 찍고 싶습니다. 수정은 계약할 때 얘기해요.','qrs'],
+    ['직원 5명인 작은 회사인데 홍보 영상 2편 견적 부탁드립니다.','qs'],
+    ['영상 하나 만들고 싶은데 얼마인가요?','qs'],
+    ['특강 2회 진행하고 자료 수정도 부탁드립니다.','qs'],
+    ['회사 소개 영상(3분 내외) 제작비가 궁금합니다.','qs'],
+    ['제품 영상 3편을 제작했으면 합니다.','qs'],
+    ['졸업식 전까지 필요해요. 비용이 궁금합니다.','d'],
+    ['2026. 12. 20.까지 영상이 나와야 합니다.','d'],
+    ['납기는 12. 20.(일)입니다.','d'],
+    ['다음 주 금요일 마감으로 견적 부탁드립니다.','d'],
+    ['계약금 입금 후 2주 안에 완성 부탁드립니다.','d'],
+    ['대금은 12월 말에 지급하고 납품은 1월 10일까지입니다.','d'],
+    ['제작은 빠를수록 좋습니다.','d'],
+    ['원고 교정은 2회 원합니다.','r'],
+    ['12월 4일까지 영상이 나와야 해서 견적 문의드립니다.','d'],
+    ['날짜는 아직 확정이 안 됐어요.','d'],
+    ['납기는 따로 없습니다.','d'],['저희는 20일이 마감입니다.','d'],['금주 내로 부탁드립니다.','d'],['보름 안에 받을 수 있을까요?','d'],
+    ['수정은 따로 안 해도 됩니다.','r'],['무제한 수정 원합니다.','r'],['수정은 많이 필요하지 않을 것 같아요.','r'],
+    // 사람이나 장소의 수로 적은 양
+    ['직원 12명 단체복 견적 부탁드려요.','qs'],['단체 사진 촬영 견적 문의드립니다. 직원은 14명입니다.','qs'],['저희는 8명인 팀인데 단체티 맞추고 싶어요.','qs'],['매장 3곳에 걸 현수막 견적 부탁드립니다.','qs'],['지점이 9곳입니다. 곳마다 포스터를 붙이려고 합니다.','qs'],
+    ['하객 아흔 분께 나눠줄 식권을 인쇄하려고 해요.','qs'],['어르신 70분 점심 견적 부탁드립니다.','qs'],['우리 가족 여덟 식구가 사진을 찍으려고 해요.','qs'],['이웃 열 집에 돌릴 떡이 필요합니다.','nqrs'],['명함 오백 장 견적 부탁드립니다.','qs'],['학생 45명한테 줄 선물입니다.','qs'],
+    // 날짜 없이 말한 기한과 짧은 답, 시안을 보는 횟수
+    ['겨울방학 때 하고 싶습니다.','d'],['성수기 전에 끝내고 싶어요.','d'],['공연이 잡혀서 그 전에 받고 싶어요.','d'],['설명회 전날까지 필요해요.','d'],['이사 전에 청소가 필요해요.','dnr'],['네 20일이요. 감사합니다.','d'],
+    ['시안은 두 번 보고 싶어요.','r'],['메뉴는 두 번쯤 바꿔 볼 수 있을까요?','r'],['마음에 들 때까지 수정해 주세요.','r'],
+    ['영상은 하나면 됩니다.','qs'],['단건입니다.','qs'],['편수는 아직 미정이에요.','qs'],['수량은 잘 모르겠어요.','qs'],['일정은 알아서 해 주세요.','d'],
+  ])assert.equal(saidConditions(text).map(key=>key[0]).sort().join(''),expected,text);
+});
+test('날짜와 수정 횟수를 물건 이름 앞에 적은 한 줄 문의와 휴대폰으로 줄여 적은 답도 알아듣는다',()=>{
+  const mail=(id,at,text,other)=>letter(id,at,text,{subject:'견적 문의',...other});
+  const heard=messages=>inspectThread(messages).said.filter(key=>!['scope','nodraft'].includes(key)).map(key=>key[0]).sort().join('');
+  for(const [text,expected] of [
+    // 값을 다 읽은 한 줄 문의에서는 날짜와 횟수가 결과물 이름에 들어가 있다.
+    ['12월 20일 납품 명함 500장 견적 부탁드립니다.','dq'],['12/24 영상 2편 견적 부탁드립니다.','dq'],['수정 2회 포함 로고 1개 견적 부탁드립니다.','qr'],['3월 5일까지 수정 2회로 영상 1편 견적 부탁드립니다.','dqr'],
+    ['크리스마스용 카드 300장 견적 부탁드립니다.','dq'],['최대한 빨리 필요한 현수막 2장 견적 부탁드립니다.','dq'],['30초 세로 제품 영상 3편 견적을 부탁드립니다.','q'],
+    // 「까지」 뒤에 수량이나 「문의」가 오면 일의 날짜다. 문의를 그날까지 할 수는 없다.
+    ['명함 500장 12월 20일까지 견적 부탁드립니다.','dq'],['스티커 12월 20일까지 천 장 견적 부탁드립니다.','dq'],['로고, 12월 20일까지 견적 문의드려요.','d'],['4월 안에 홈페이지 리뉴얼 비용 알려주세요','d'],
+    ['새 학기 시작 전에 유니폼 견적 부탁드려요','d'],['11/20 아침회의 자료집 30부 단가좀요','dq'],['스승의날 쓸 카드 가격 좀 알려 주시오','d'],['올가을에 자서전 100권 만들고 싶습니다. 교정은 알아서 봐 주세요. 견적 부탁드립니다.','dqr'],
+    ['결혼식 영상 하나, 수정은 여러 번 하고 싶은데 가격 알려주세요.','qr'],['캐릭터 2종, 수정은 마음에 들 때까지 되는 비용이 얼마인가요?','qr'],['수정 몇 번이든 괜찮으니 쇼핑몰 견적 주세요','r'],
+    // 말로 적은 수와 횟수 없이 말한 수정, 「그 전까지면」처럼 적은 때도 듣는다.
+    ['원고 이백 쪽 교정 비용이 얼마예요?','q'],['스무 평 사무실 도면 디자인 견적 부탁드립니다.','q'],['세 시간 촬영 비용이 궁금해요.','q'],['링크드인 프로필 사진 두 장 보정 가격이 얼마예요?','q'],['행사 영상 세 시간 내년 1월 20일까지 필요해요. 견적 부탁드립니다.','dq'],['영상 두 편 12월 20일까지 견적 부탁드립니다.','dq'],
+    ['색은 수정이 있을 수도 있어요, 로고 가격 얼마인가요?','r'],['문구는 여러 번 바꿔 볼 수 있으면 좋겠어요. 간판 비용 알려 주세요.','r'],['표지 수정은 자유롭게 하고 싶어요, 가격 얼마예요?','r'],
+    ['축제가 내년 봄이라 그 전까지면 돼요. 포스터 비용 얼마예요?','d'],['결혼식은 내년 4월이고 촬영은 세 시간이에요. 영상 견적 부탁드려요.','dq'],
+    // 맡길 일 자체가 고치는 일이거나 우리에게 묻는 말이면 조건이 아니다.
+    ['기존 홈페이지 문구를 수정하고 싶어요. 견적 부탁드립니다.',''],['작업 내용은 홈페이지 수정입니다. 견적 부탁드립니다.',''],['수정 요청은 어떻게 드리면 되나요? 홈페이지 견적 문의입니다.',''],['3개사 비교 견적 중입니다. 로고 견적 부탁드려요.',''],
+    ['수량은 최소 몇 개부터 되나요? 스티커 견적 부탁드립니다.',''],['일정은 보통 며칠 걸리나요? 로고 견적 부탁드립니다.',''],['제작에 일주일 정도 걸리나요? 로고 견적 부탁드립니다.',''],
+    ['강의 3회 수정 없이 견적 부탁드립니다.','qr'],['체육대회 사진 촬영 반나절 비용이 궁금합니다.','q'],['1월 23일 오후 1시부터 5시까지 행사 사진 촬영 비용이 얼마인가요?','dq'],
+    ['한두 번 고쳤으면 합니다. 축가 반주 4월 11일 전에 되는 비용이 얼마인가요?','dr'],['어린이날에 하는 마술 공연 40분 비용 문의드립니다.','dq'],['계약은 했고 3월 중순엔 영업을 시작해야 해요. 인테리어 단가 알려 주세요.','d'],
+    ['원목 선반 견적 부탁드립니다. 마감은 무광으로 해 주세요.',''],['홈페이지 문구 수정 및 사진 교체 견적 부탁드립니다.',''],['내일 오후 두 시쯤 전화로 말씀드려도 될까요? 로고 비용이 궁금해요.',''],
+    // 서명, 주소, 영업시간과 편지를 쓴 날은 조건이 아니다.
+    ...['서울시 성동구 성수이로 12, 3층','우편번호 14799','영업시간 평일 10:00~19:00, 토 11:00~16:00','팀장 김하늘 | 마케팅 1팀','예산 100, 최대 150','2026년 12월 15일\n하늘상사 드림','보낸 시간: 2026-12-15 10:30','신청일시: 2026-12-15 13:20:11','미팅은 12월 18일이나 19일 오후에 가능합니다.'].map(tail => ['안녕하세요. 로고 디자인 견적 부탁드립니다.\n'+tail,'']),
+    // 견적을 받을 날, 만날 날, 낱개 값을 묻는 말, 지난 일과 물건 이름에 든 때는 조건이 아니다.
+    ['금요일까지 로고 견적 부탁드립니다.',''],['12월 20일까지 견적서 회신 바랍니다. 홈페이지 건입니다.',''],['월요일까지 답 부탁드려요. 로고 견적입니다.',''],['내일 회의 가능할까요? 홈페이지 견적 상의하고 싶어요.',''],
+    ['현수막 1개당 가격이 얼마예요?',''],['올봄에 오픈한 카페입니다. 메뉴판 견적 부탁드립니다.',''],['올여름 신상 룩북 견적 부탁드립니다.',''],['1월호 잡지 표지 견적 부탁드립니다.',''],['제가 낼 금액이 얼마인가요? 로고 견적 부탁드립니다.',''],['형광 스티커 천장에 붙일 건데 견적 부탁드립니다.',''],
+  ])assert.equal(heard([mail('a',1,text)]),expected,text);
+  const first=mail('a',1,'안녕하세요. 견적 부탁드립니다.'),question=mail('b',2,inspectThread([first]).replyDraft,{outgoing:true});
+  for(const text of ['수량은 4편, 납품일은 1/20, 수정은 2회입니다.','수정 2회,4편,1/20까지','앱 아이콘 1종 / 급함 / 수정 3회','배너 3개, 4.12, 수정 1번','소책자 24쪽 30부 6/1 수정2','간판 1개 2월 말 수정은 알아서요','로고 2안 올가을 수정두번','1,000장 담주 금요일 수정x',
+    '수량은 정해지면 말씀드릴게요. 날짜는 곧 정해집니다. 고치는 건 없어요.','하나고요, 학기 시작 전에 필요해요. 색은 몇 번 바꿔 볼게요.','20장이거든요. 행사 당일 아침까지요. 수정은 자주 할 것 같아요.','세 개고 급하진 않아요. 문구는 한 번만 봐주시면 돼요.',
+    // 물은 차례대로 번호를 달거나 양식처럼 숫자만 적은 답
+    '1) 로고 2) 1개 3) 1월 말 4) 3회','수정횟수 3, 수량 1식, 납품일 2027-01-20','수량: 2 / 납품 희망: 1월 20일 / 수정: 2','로고 1, 명함 200, 1월 중, 수정 3번 이내','언제까지인지는 아직 모르겠고 일단 1개만요. 수정은 해봐야 알 것 같아요.','책은 240쪽 정도 돼요. 봄에 내고 싶고 교정은 2교까지 보고 싶어요.',
+    '① 로고 ② 1개 ③ 1월 말 ④ 3회','- 작업: 명함\n- 수량: 소량\n- 납품일: 편하실 때\n- 수정: 알아서','명함 200 정도, 오픈 전, 수정 넉넉히','로고 1개 1월말까지 세번','S 3 M 5 L 2\n졸업식 전날이요\n수정 시안 보고 정할게요',
+    '몇 장 할지는 아직 못 정했어요. 15일 0시에 열려야 해요. 한 번 정도만 수정할게요.','볼펜은 500자루입니다. 26.2.26까지요. 세 번까지는 고치고 싶어요.','꽃다발 다섯 개, 내일 오후 두 시쯤 필요해요. 따로 고칠 부분은 없습니다.'])
+    assert.equal(heard([first,question,mail('c',3,text)]),'dqr',text);
+  // 번호만 단 목록에서 번호를 수량으로 듣지 않는다.
+  assert.equal(heard([first,question,mail('c',3,'1. 로고\n2. 1월 말이요')]),'d');
+  // 쉼표 뒤에 금액이나 다른 분수가 이어지면 날짜가 아니다.
+  for(const text of ['피규어 1/12, 1/6 스케일로 하나씩 견적 부탁드립니다.','명함 견적 부탁드립니다. 예산은 10/20,000원 안쪽이에요.'])assert.equal(heard([mail('a',1,text)]).includes('d'),false,text);
+});
+test('점으로 적은 날짜와 만날 날 뒤에 이어 적은 납품일을 목록 번호나 쉼표 때문에 잃지 않는다',()=>{
+  const mail=(id,at,text,other)=>letter(id,at,text,{subject:'견적 문의',...other});
+  const heard=messages=>inspectThread(messages).said.filter(key=>!['scope','nodraft'].includes(key)).map(key=>key[0]).sort().join('');
+  const first=mail('a',1,'안녕하세요. 견적 부탁드립니다.'),question=mail('b',2,inspectThread([first]).replyDraft,{outgoing:true});
+  // 「1.31」, 「2.14」의 달은 목록 번호가 아니다. 1월과 2월 날짜를 차례로 적은 글도 목록이 아니다.
+  for(const text of ['1. 작업 내용: 메뉴판 디자인\n2. 수량: 10개\n3. 희망 납품일: 1.31\n4. 수정 횟수: 2회','1) 수량: 500장 2) 납기: 1.20 3) 수정 2회','1. 품목: 리플렛\n2. 수량: 1,000부\n3. 납품일: 3.5\n4. 수정: 2회',
+    '1. 리플렛 2. 500부 3. 납품 2.14 희망 4. 수정 1회','1. 로고 디자인 2. 1개입니다.\n납품은 2.20 정도면 좋겠습니다. 수정은 2회요.','영상 2편입니다. 촬영 1.18, 납품 2.3 희망합니다. 수정은 2회요.',
+    '영상 1편. 1차 시안 1.10, 2차 시안 1.17, 최종 납품 2.1 희망합니다. 수정은 2회.','1.로고 2.1개 3.1월 말 4.3회',
+    // 만날 날 뒤에 쉼표나 줄표로 이어 적은 날은 「까지」나 납품, 설치 같은 말이 따르면 일의 날짜다.
+    '간판 1개입니다. 실측 1월 8일, 1월 15일까지 설치 원합니다. 수정은 1회.','현수막 2장이요. 실측은 내일, 금요일까지 설치 부탁드립니다. 수정 없음.',
+    '명함 300장입니다. 방문은 다음 주, 2월 10일까지는 받아야 해요. 수정은 1회요.','미팅은 1월 5일, 1월 20일 납품 희망합니다. 영상 1편, 수정 2회입니다.'])
+    assert.equal(heard([first,question,mail('c',3,text)]),'dqr',text);
+  for(const [text,expected] of [['견적 문의드립니다.\n1. 품목: 쇼핑백\n2. 수량: 1,000장\n3. 납기: 2.14\n4. 인쇄: 1도','dq'],['홍보 영상 1편 견적 부탁드립니다. 시안은 1.15, 최종본은 2.10 납품이면 됩니다.','dq'],
+    ['리플렛 500부 견적 부탁드립니다. 1.20 시안 확인, 2.5 납품 희망합니다.','dq'],['홈페이지 1개 견적 부탁드립니다. 미팅은 이번 주 금요일, 3월 말까지 오픈하고 싶습니다.','dq'],
+    ['로고 1개 견적 부탁드립니다. 통화는 내일, 1월 20일까지 납품 부탁드립니다.','dq'],['영상 1편 견적 부탁드립니다. 미팅 1월 5일 - 1월 20일 납품 희망.','dq'],
+    // 만날 날만 여럿 적은 글, 부서 이름, 낱개 값을 묻는 말은 조건이 아니다. 「디자인 5부」는 부서가 아니라 수량이다.
+    ['미팅은 12월 18일, 19일 오후 가능합니다. 로고 견적 부탁드립니다.',''],['디자인 2팀 김하늘입니다. 로고 견적 부탁드립니다.',''],['스티커 1장에 얼마인가요?',''],
+    ['브로슈어 디자인 5부 출력까지 견적 부탁드립니다.','q']])
+    assert.equal(heard([mail('a',1,text)]),expected,text);
+});
+test('견적을 달라는 날, 회사 소개와 지난 일에 나온 수와 날짜는 이번 조건으로 세지 않는다',()=>{
+  const {saidConditions}=require('../src/estimate-repeat.cjs');
+  for(const text of [
+    '금요일까지 제품 영상 견적 부탁드립니다.','견적서는 금요일까지 부탁드립니다.','제품 영상 견적을 이번 주 안에 받아볼 수 있을까요?',
+    '가능한 빠른 시일 내에 회신 부탁드립니다.','2일 이내 회신 부탁드립니다.','이번 주 중에 미팅 가능할까요?',
+    '금요일까지 이 메일로 회신 부탁드립니다.','홍보 영상 견적을 12/18까지 부탁드립니다.','1080p 원본도 받을 수 있나요?','명함 1/2 크기로도 되나요?',
+    '일주일 전에 보낸 메일 확인하셨나요?','12월 4일에 문의드렸던 사람입니다.','촬영일은 12월 28일입니다.',
+    '구독자 10만 명 채널을 운영하고 있습니다.','직원 5명이 일하는 작은 회사입니다.','저희는 세 명이 운영하는 카페입니다.','매장 12개를 운영하는 프랜차이즈입니다.',
+    '직원이 12명인 무역회사입니다.','직원 7명이 모두 재택근무를 하고 있어 사내 교육영상이 필요합니다.','직원 12명 회사 소개 영상 견적 부탁드립니다.','주문이 하루 평균 80건 되는 반찬가게입니다.','학생이 45명인 피아노 교습소입니다.','손님이 한 달에 500명쯤 오는 공방입니다.','매장 두 곳을 운영하는 미용실입니다.','저희 부부 두 사람이 운영하는 카페입니다.',
+    '대략 비용이 얼마나 하나요?','한 곳에 맡기고 싶어요.','두 곳에 문의했어요.','천장 공사 견적 부탁드립니다.','이십 개월 된 아기 사진을 찍고 싶어요.','인쇄 전에 확인이 필요해요.','며칠 전에 문의드렸는데 답을 받아야 합니다.','하나 하나 챙겨 주셔서 감사합니다.',
+    '올려 두신 작업 2개 보고 연락드렸습니다.','작년에 영상 3편을 만들었던 업체와 계약이 끝났습니다.',
+    '작년 3월에 오픈한 카페입니다.','오픈한 지 3개월 된 식당입니다.','행사 중에 틀 영상이 필요합니다.','오픈 10주년 기념 영상 견적 부탁드립니다.',
+    // 끝인사와 서명, 만나거나 돈을 보낼 날, 참고 자료의 수
+    '즐거운 주말 보내세요!','따뜻한 연말 되세요.','편하실 때 언제든 연락 주세요.','시간 여유 되실 때 회신 부탁드립니다.','영업시간: 평일 10:00~19:00 (주말, 공휴일 휴무)',
+    '미팅은 12월 18일 오후에 가능합니다.','계약금은 3일 안에 입금하겠습니다.','로고 파일은 내일 보내드립니다.','견적서는 12. 18.까지 부탁드립니다.','견적은 빠를수록 좋습니다.',
+    '접수일: 2026-12-15\n문의 내용: 회사 소개 영상 견적 부탁드립니다.','이번 달 예산이 정해져 있습니다.','무제한 수정 가능한가요?','납기 지연 없이 부탁드립니다.',
+    '비교를 위해 3개 업체에 문의드리고 있습니다.','참고할 만한 영상 링크 2개 보냅니다.','궁금한 점이 2가지 있습니다.',
+    '한편, 저희는 홍보 영상을 준비하고 있습니다.','제3회 도서전 홍보 영상 단가가 궁금합니다.','영상 1개당 가격과 제작 기간을 알려 주세요.',
+    '수정은 몇 번까지 가능한가요? 납기는 얼마나 걸리나요?','기존 로고를 조금 수정해서 쓰고 싶습니다. 하나 여쭤볼게요.','지급 안내 영상 3개월 운영비가 궁금합니다.',
+  ])assert.deepEqual(saidConditions(text),[],text);
+  const started=Date.now();
+  for(const part of ['에 ','까지 가나다 ','수정 ','1월 ','납품일 ','최대한 빠른 시일 ','촬영 ','영상 3분 ','직원 1명 ','토요일 일요일 ','12. 1. ','미팅 1월 ','1월 입금 '])saidConditions(part.repeat(16000).slice(0,16000));
+  assert.ok(Date.now()-started<5000);
+});
+test('저장한 견적과 「지난번처럼 해줘」 초안도 이미 말한 조건을 되묻지 않고, 보낸 초안은 조건을 보낸 답장으로 읽지 않는다',()=>{
+  const {compactMessage}=require('../src/estimate-domain.cjs');
+  const {repeatProposal,readQuoteRequest}=require('../src/estimate-repeat.cjs');
+  const request=readQuoteRequest('30초 세로 제품 영상 1편 견적을 부탁드립니다. 희망 납품일은 12월 4일입니다. 수정 1회를 원합니다.','영상 견적');
+  const draft=(facts,said,more)=>quoteFields({...fields,terms:'',deadline:'',...more},facts,said).replyDraft;
+  assert.match(draft(request),/희망하신 납품일 12월 4일에 맞출 수 있는지 확인해 안내드리겠습니다\./);
+  assert.match(draft({...request,deadlineIsLimit:true}),/요청하신 납품 기한 12월 4일까지 맞출 수 있는지/);
+  assert.match(draft(null,['deadline','revisions']),/납품 일정은 확인해 안내드리겠습니다\./);
+  for(const text of [draft(request),draft(null,['deadline','revisions']),draft(null,['rest'])])assert.doesNotMatch(text,/\?|알려주/);
+  assert.match(draft(null,[]),/희망 납품일을 알려주실 수 있을까요\? 필요한 수정 횟수도 알려주시면/);
+  assert.throws(()=>draft(null,[],{title:''}),/작업 이름을 확인해 주세요/);assert.throws(()=>draft(null,[],{directCost:''}),/생성비를 숫자로/);
+
+  const source={...fields,repeatMethod:{unit:'편',includedRevisions:1}};
+  const dateOnly=readQuoteRequest('희망 납품일은 12월 10일입니다.','견적 문의');
+  const repeat=(facts,said)=>repeatProposal(source,{subject:'견적 문의',quoteRequest:facts,said},{},quoteFields);
+  const questions=said=>repeat(dateOnly,said).replyDraft.match(/까요\?/gu)?.length ?? 0;
+  assert.equal(questions(undefined),3);assert.equal(questions(['scope','quantity','deadline','revisions']),0);
+  // 되묻지 않아 값을 계산하지 못했으면 그 까닭을 대표에게 알린다.
+  const item=readQuoteRequest('세로 광고 영상 1편 견적을 부탁드립니다.','견적 문의');
+  const known=repeat(item,['scope','quantity','deadline','revisions']);
+  assert.equal(known.fields,null);assert.match(known.notes.join(' '),/원문에서 수정 횟수 조건을 확인하고/);
+  assert.match(known.replyDraft,/납품 일정은 확인해 안내드리겠습니다\./);assert.doesNotMatch(known.replyDraft,/까요\?/);
+  assert.doesNotMatch(repeat(item,[]).notes.join(' '),/원문에서/);
+  // 시안이 없는 일은 원문에도 수정 횟수가 없으니 원문을 보라고 하지 않는다.
+  assert.match(repeat(item,['scope','quantity','deadline','revisions','nodraft']).notes.join(' '),/^문의에 수정 횟수가 없어 금액을 바로 계산하지 못했어요\./);
+
+  const thread=inspectThread([letter('a',1,'견적을 부탁드립니다.')]),conditions=['scope','quantity','deadline','revisions'];
+  for(let mask=0;mask<16;mask++){
+    const said=conditions.filter((_,i)=>mask>>i&1);
+    const {replyDraft,asked}=publicView({threads:[{...thread,said}],boxes:[],jobs:[],quotes:[],handoffs:[]},{}).threads[0];
+    assert.deepEqual(asked,conditions.filter(key=>!said.includes(key)));
+    const {statedQuoteTerms,termReview,sentPriceOrQuote}=compactMessage(letter('b',2,replyDraft,{outgoing:true})).signals;
+    assert.deepEqual([statedQuoteTerms,termReview,sentPriceOrQuote],[false,false,false],replyDraft);
+  }
+});
+test('예전 판에서 저장한 대화에 말한 조건이 더해져도 저장한 견적의 근거가 끊기지 않는다',t=>{
+  const vault=openVault({root:tempRoot(t),owner,safe});
+  try{
+    const id=vault.register({provider:'gmail',subject:box.label,label:box.label,credential:{refresh:'fake'}});
+    const value=fromThread({...box,id},{id:'a',messages:[gMessage('a1','제품 영상 3편 견적을 부탁드립니다.')]});
+    const {said,...before}=value;
+    const commit=item=>vault.commit(id,{records:[{id:item.id,value:item}],cursor:{mode:'history',start:'21',generation:1},complete:true});
+    commit(before);
+    const {evidenceId}=vault.snapshot({}).threads[0];
+    vault.runAction('quote',{threadId:value.id,evidenceId,...fields});
+    commit(value);
+    const after=vault.snapshot({});
+    assert.ok(said.includes('quantity'));
+    assert.equal(after.threads[0].evidenceId,evidenceId);assert.equal(after.quotes[0].currentEvidence,true);
+  }finally{vault.close();}
+});
 test('인용 밑의 새 요청, 바뀐 제목, 변경 수량과 자동 안내 다음 줄에서 실제 근거를 고른다',()=>{
   const {htmlText}=require('../src/estimate-naver.cjs');
   const current=htmlText('<blockquote><div>기존 견적을 부탁드립니다.</div></blockquote><p>수정본 납품일을 알려주세요.</p>');
@@ -2323,6 +2606,8 @@ test('메일함 요약에는 현재 견적의 조건만 남고 다른 본문과 
   const mail=inspectThread([{...old,text:old.text+'\n'+padding}]);
   const summary=publicView({threads:[mail],boxes:[],quotes:[],jobs:[],handoffs:[]},{}).threads[0];
   assert.equal(summary.request,'30초 세로 제품 영상 3편, 수정 2회, 희망 납품일 확인 필요');
+  const snacks=inspectThread([letter('snacks',1,'정기 간식 20개 견적 부탁드립니다. 희망 납품일은 12월 28일입니다.',{subject:'정기 간식 견적'})]);
+  assert.equal(publicView({threads:[snacks],boxes:[],quotes:[],jobs:[],handoffs:[]},{}).threads[0].request,'정기 간식 20개, 희망 납품일 12월 28일');
   assert.ok(summary.request.length*8<(old.text+padding).length);
   assert.doesNotMatch(summary.request,/이전 거래/);
   const part=(mimeType,text)=>({mimeType,body:{data:Buffer.from(text).toString('base64url')}});

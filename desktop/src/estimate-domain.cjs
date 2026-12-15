@@ -4,7 +4,7 @@
 const textValue = (value, limit = 1000) => typeof value === 'string'
   ? value.replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g, '').trim().slice(0, limit) : '';
 const EXCERPT_INDEX_VERSION = 47;
-const { UNITS, readQuoteRequest, repeatProposal, titleNeedsConfirmation, portfolioReference, referenceDisplay, hasOrderQuantity } = require('./estimate-repeat.cjs');
+const { UNITS, readQuoteRequest, saidConditions, namesWork, repeatProposal, titleNeedsConfirmation, portfolioReference, referenceDisplay, hasOrderQuantity } = require('./estimate-repeat.cjs');
 
 // Gmail and IMAP supply a From header. Only a single, complete, unambiguous mailbox has a usable display name.
 // Read recipient addresses only. Quoted display names, RFC comments and group names are not recipients.
@@ -53,9 +53,12 @@ function fault(code, message) {
   return Object.assign(new Error(message), { code });
 }
 
+// 이름 끝 글자에 받침이 있으면 을, 없으면 를을 붙인다.
+const objectOf = name => name + ((name.charCodeAt(name.length - 1) - 0xac00) % 28 ? '을' : '를');
+
 function whole(value, name, max, min = 0) {
   if ((typeof value !== 'string' && typeof value !== 'number') || !/^\d+$/.test(String(value).trim())) {
-    throw fault('VALUE', name + '을(를) 숫자로 입력해 주세요.');
+    throw fault('VALUE', objectOf(name) + ' 숫자로 입력해 주세요.');
   }
   const result = Number(value);
   if (!Number.isSafeInteger(result) || result < min || result > max) throw fault('VALUE', name + ' 입력 범위를 확인해 주세요.');
@@ -64,7 +67,7 @@ function whole(value, name, max, min = 0) {
 
 function needed(value, label, limit = 500) {
   if (typeof value !== 'string' || value.trim().length > limit || !textValue(value, limit)) {
-    throw fault('VALUE', label + '을(를) 확인해 주세요.');
+    throw fault('VALUE', objectOf(label) + ' 확인해 주세요.');
   }
   return textValue(value, limit);
 }
@@ -81,7 +84,7 @@ function jobFields(input) {
   };
 }
 
-function quoteFields(input, request) {
+function quoteFields(input, request, said = []) {
   const base = jobFields(input);
   const hourlyRate = whole(input.hourlyRate, '시간당 목표 금액', 1e9, 1);
   const allocation = whole(input.allocation, '구독료 배분액', 1e10);
@@ -105,11 +108,15 @@ function quoteFields(input, request) {
   const sameScope = request && scope.normalize('NFKC').replace(/\s+/gu,' ') === request.scope;
   const sameItem = sameScope && base.quantity === request.quantity;
   const measure = sameScope && UNITS.includes(request.unit) ? request.unit : '건';
-  const sections = [(sameItem ? '요청하신 ' : '제안드리는 ') + scope + ' ' + base.quantity + measure + ' 기준으로 계산했습니다.', pricing,
-    deadline ? '제안드리는 납품 일정은 ' + deadline + '입니다.' : '희망 납품일을 알려주실 수 있을까요?'];
+  // 손님이 메일에서 말한 조건은 되묻지 않는다. 읽은 날짜는 그대로 짚고, 값을 읽지 못한 일정은 확인해 알리겠다고 적는다.
+  const told = key => said.includes(key) || said.includes('rest');
+  const schedule = deadline ? '제안드리는 납품 일정은 ' + deadline + '입니다.'
+    : request?.deadline ? (request.deadlineIsLimit ? '요청하신 납품 기한 ' + request.deadline + '까지' : '희망하신 납품일 ' + request.deadline + '에') + ' 맞출 수 있는지 확인해 안내드리겠습니다.'
+    : told('deadline') ? '납품 일정은 확인해 안내드리겠습니다.' : '희망 납품일을 알려주실 수 있을까요?';
+  const sections = [(sameItem ? '요청하신 ' : '제안드리는 ') + scope + ' ' + base.quantity + measure + ' 기준으로 계산했습니다.', pricing, schedule];
   if (sameItem && Number.isInteger(request.revisions)) sections.push('메일에서 요청하신 수정 횟수는 ' + request.revisions + '회입니다.');
   if (terms) sections.push('진행 조건은 다음과 같습니다. ' + terms);
-  else if (!sameItem || !Number.isInteger(request.revisions)) sections.push('필요한 수정 범위도 알려주시면 반영하겠습니다.');
+  else if (!Number.isInteger(request?.revisions) && !told('revisions')) sections.push('필요한 수정 횟수도 알려주시면 반영하겠습니다.');
   return {
     ...base, replyFormat, hourlyRate, allocation, taxMode, subtotal, tax, total, deadline, terms,
     replyDraft: replyFormat === 'items' ? '안녕하세요.\n' + sections.map(line => '• ' + line).join('\n') : '안녕하세요. ' + sections.join(' '),
@@ -582,6 +589,7 @@ function compactMessage(message, digest) {
     reason:message.readingReason || message.uncertain || (complete ? '' : '본문을 끝까지 확인하기 어려워요.'),
     stamp:digest ? digest(current) : ''};
   const quoteRequest=complete && !message.outgoing && !message.draft ? readQuoteRequest(body, subject, message.senderName) : null;
+  const said=message.outgoing || message.draft ? [] : heardIn(subject, meaningful, quoteRequest, complete && !message.hasAttachments);
   const hasTerms=Boolean(quoteRequest && (quoteRequest.quantity || quoteRequest.revisions!==null || quoteRequest.deadline)) ||
     hasOrderQuantity(meaningful) || /수정\s*\d+\s*회|희망\s*납품|납품일|납기일|납품\s*일정/u.test(meaningful);
   const politeBody=body.replace(/^(?:안녕하세요|안녕하십니까)[,.!。\s]+/u,'');
@@ -617,7 +625,7 @@ function compactMessage(message, digest) {
   const termReview=quoteDecision==='verify';
   const checkReceipt=Boolean(complete && !statedQuoteTerms && (envelope?.kind==='verify' || termReview));
   const incompleteBody=Boolean(message.partialBody || message.unreadable || typeof message.text!=='string' || message.text.length>=16000);
-  return {subject, originalRef:message.originalRef || null, originalUrl:message.originalUrl || '', text:evidenceOf(current,subject), signals:{complete,incompleteBody,reading,hasTerms,quoteRequest,
+  return {subject, originalRef:message.originalRef || null, originalUrl:message.originalUrl || '', text:evidenceOf(current,subject), signals:{complete,incompleteBody,reading,hasTerms,quoteRequest,said,
     receiptKind:complete ? envelope?.kind : null,
     statedQuoteTerms, sentPriceOrQuote:quoteDecision==='quote', termReview,
     thanks:complete&&(message.outgoing ? envelope?.kind==='plain' : acknowledgement),checkReceipt,
@@ -628,9 +636,24 @@ function compactMessage(message, digest) {
   }};
 }
 
-function draftFor(kind) {
-  if (kind === 'quote') return '안녕하세요. 견적을 준비하고 있습니다. 납품할 결과물과 수량, 희망 일정, 원하시는 수정 범위를 알려주시면 금액과 함께 회신드리겠습니다.';
-  return '안녕하세요. 보내주신 요청을 확인했습니다. 요청하신 내용을 살펴보고 회신드리겠습니다.';
+// 편지 한 통에서 손님이 말한 조건. 끝까지 읽지 못했거나 파일이 붙은 편지에는 조건이 더 있을 수 있어 'rest'를 함께 남긴다.
+// 'work'는 맡길 일을 적었다는 표시로, 우리 물음에 답한 편지인지 아는 hear에서만 쓴다.
+function heardIn(subject, text, facts, whole) {
+  return [...saidConditions(subject+'\n'+text, facts), ...(namesWork(text) ? ['work'] : []), ...(whole ? [] : ['rest'])];
+}
+// 예전에 읽어 둔 대화에는 모아 둔 조건이 없다. 그때는 화면에 함께 보이는 발췌와 읽은 값으로 본다.
+const saidIn = thread => thread.said || heardIn(thread.subject, thread.evidence || '', thread.quoteRequest, thread.reading?.complete !== false);
+
+// 손님에게 물을 조건. 결과물 이름만 적은 손님도 있어 「무엇을」 대신 자세한 내용을 묻는다.
+const WANTED = [['scope','자세한 작업 내용'],['quantity','수량'],['deadline','희망 납품일'],['revisions','원하시는 수정 횟수']];
+// 아직 말하지 않은 조건만 묻는다. 파일이 붙었거나 덜 읽은 편지가 있으면 빠졌다고 단정하지 않는다.
+const askedOf = said => said.includes('rest') ? [] : WANTED.filter(([key]) => !said.includes(key));
+function draftFor(kind, said) {
+  if (kind !== 'quote') return '안녕하세요. 보내주신 요청을 확인했습니다. 요청하신 내용을 살펴보고 회신드리겠습니다.';
+  const [first,...rest] = askedOf(said).map(([,name]) => name);
+  // 이름 셋은 받침으로 끝나고 마지막 수정 횟수만 모음으로 끝난다.
+  const opening = first ? first+(rest.length ? '과 '+rest.join(', ') : '')+(said.includes('revisions') ? '을' : '를')+' 알려주시면' : '보내주신 내용을 확인하고';
+  return '안녕하세요. 견적을 준비하고 있습니다. '+opening+' 금액과 함께 회신드리겠습니다.';
 }
 
 // messages are ordered by the provider timestamp, not the untrusted Date header.
@@ -638,7 +661,15 @@ function inspectThread(messages, digest, compareTied, continuation = {}) {
   const ordered = [...messages].sort((a, b) => a.at - b.at || compareTied?.(a,b) || String(a.id).localeCompare(String(b.id)));
   let {active = null, customer = null, hasQuote = false, draftAt = null,
     customerAddresses = [], customerOrigin = null, passive = null, directionReview = '',
-    lastSubject = '', answeredRequestId = null, sentPriceOrQuote = false, replied = false} = continuation;
+    lastSubject = '', answeredRequestId = null, sentPriceOrQuote = false, replied = false, said = []} = continuation;
+  // 손님이 말한 조건을 여러 통에 걸쳐 모으고, 한 번 들은 조건은 버리지 않는다. 같은 대화에서 다른 일을 맡기는 말은 이 일에 덧붙이는 말과 꼴이 같아
+  // 가리기 어렵고(「명함도 같이 해 주세요」), 이미 적어 준 것을 되묻는 쪽이 새 일의 조건을 덜 묻는 쪽보다 나쁘다.
+  function hear(m, facts, part) {
+    const now=facts.said || heardIn(part.subject, part.evidence, facts.quoteRequest, facts.complete && !m.hasAttachments);
+    // 우리가 답장한 뒤에 맡길 일을 적은 편지라면, 작업 내용을 같은 말로 또 묻지 않는다.
+    const answered=replied && now.includes('work');
+    said=[...new Set([...said, ...now.filter(key => key !== 'work'), ...(answered ? ['scope'] : [])])];
+  }
   function recordSentConditions(messageId, facts) {
     if (answeredRequestId !== messageId) sentPriceOrQuote=false;
     answeredRequestId=messageId;
@@ -711,6 +742,7 @@ function inspectThread(messages, digest, compareTied, continuation = {}) {
       part.quoteRequest = facts.complete && terms && (terms.deadline || Number.isInteger(terms.revisions))
         ? {...terms,scope:'',quantity:null,unit:'',review:true} : null;
       customer = part;
+      hear(m, facts, part);
       customerOrigin=null;
       customerAddresses=m.customerAddresses||[];
       directionReview = '';
@@ -787,6 +819,7 @@ function inspectThread(messages, digest, compareTied, continuation = {}) {
     if (!m.outgoing) {
       // Only a new customer request releases the existing duplicate guard.
       if (sameAnsweredRequest && (!asks || !facts.complete || m.uncertain || m.bulk || m.copied)) answeredRequestId=part.evidenceId;
+      hear(m, facts, part);
       // 본문에 묻는 말과 견적 낱말이 함께 든, 끝까지 읽은 고객 편지만 「지난번처럼 해줘」 잠금을 푼다. 바뀐 제목만으로는
       // 풀지 않는다(답장에 「Re:」로 단 인사도 제목이 달라 보인다 — 0.5.8 검수 c 카본 F2 · GPT F2). 내 주소 편지는 풀지 못한다.
       if (facts.asks && facts.quote && facts.complete && !m.uncertain && !m.bulk && !m.copied && !m.possibleSelf && !mixedMoment(m.at)) replied=false;
@@ -818,7 +851,9 @@ function inspectThread(messages, digest, compareTied, continuation = {}) {
   }
   // A later batch starts before the display-only draft and promise adjustments below.
   Object.assign(continuation,{active,customer,hasQuote,draftAt,customerAddresses,customerOrigin,
-    passive,directionReview,lastSubject,answeredRequestId,sentPriceOrQuote,replied});
+    passive,directionReview,lastSubject,answeredRequestId,sentPriceOrQuote,replied,said});
+  // 보낸 사람을 확인하지 못한 편지가 마지막이면, 손님이 그 안에 조건을 적었을 수 있다.
+  if (directionReview) said=[...new Set([...said,'rest'])];
   if (!active && !passive) return null;
   const result = {...(active || passive)};
   if (draftAt !== null && draftAt >= result.lastAt && ['reply','review','promise'].includes(result.status)) {
@@ -832,7 +867,7 @@ function inspectThread(messages, digest, compareTied, continuation = {}) {
   const followupPromise=sentQuoteReply && result.receiptReply?.status==='promise';
   return { ...result, ...(followupPromise ? {status:'promise',
     reason:sentPriceOrQuote ? '이 견적은 이미 보냈어요. 후속 회신의 원문과 남은 약속을 확인해 주세요.' : '진행 조건을 이미 안내했어요. 후속 회신의 원문과 남은 약속을 확인해 주세요.'} : {}),
-    customerOrigin, sentQuoteReply, repliedSinceRequest:replied, ...(sentQuoteReply ? {sentReplyKind:sentPriceOrQuote ? 'quote' : 'terms'} : {}), replyDraft: draftFor(result.kind) };
+    customerOrigin, sentQuoteReply, repliedSinceRequest:replied, ...(sentQuoteReply ? {sentReplyKind:sentPriceOrQuote ? 'quote' : 'terms'} : {}), said, replyDraft: draftFor(result.kind, said) };
 }
 
 const WORK = new Set(['reply','promise','draft']);
@@ -960,7 +995,7 @@ function updateJob(state, name, input, makeId, now, bindInputs=JSON.stringify) {
   }
   if (name === 'quote') {
     if (thread.incompleteSent) throw fault('VALUE','보낸 견적과 현재 문의의 원문을 확인해 주세요.');
-    const fields = quoteFields(input,thread.reading?.complete ? thread.quoteRequest : null);
+    const fields = quoteFields(input,thread.reading?.complete ? thread.quoteRequest : null,saidIn(thread));
     const reference = input.referenceId ? state.jobs.find(job => job.id === input.referenceId) : null;
     if (input.referenceId && !reference) throw fault('MISSING', '근거로 고른 완료 작업을 찾지 못했어요.');
     appendQuote(state, thread, { ...fields, referenceId: reference?.id || '', referenceTitle: reference?.title || '' }, makeId, now);
@@ -986,7 +1021,11 @@ function updateJob(state, name, input, makeId, now, bindInputs=JSON.stringify) {
 function publicView(state, capabilities) {
   const source=state.quotes.find(quote=>quote.repeatMethod);
   const threads = state.threads.map(thread => {
-    const { manual, originalUrl, originalRef, tiedOriginals,receiptReply,receiptConfirmed,receiptHistory,receiptReadCount,customerOrigin,customerRequestId,customerFingerprint,customerMessageKey,customerMessageAt,...visible } = thread;
+    const { manual, originalUrl, originalRef, tiedOriginals,receiptReply,receiptConfirmed,receiptHistory,receiptReadCount,customerOrigin,customerRequestId,customerFingerprint,customerMessageKey,customerMessageAt,said,...visible } = thread;
+    // 초안 문장은 보여 줄 때 다시 쓴다. 예전에 저장한 문장은 이미 읽은 조건까지 모두 물었다.
+    if (visible.replyDraft) visible.replyDraft=draftFor(thread.kind, saidIn(thread));
+    // 화면의 조건 칸도 초안이 묻는 것과 같은 목록을 쓴다. 시안이 없는 일에는 수정 줄과 요약의 수정 횟수를 두지 않는다.
+    if (thread.kind==='quote') Object.assign(visible,{asked:askedOf(saidIn(thread)).map(([key]) => key), withoutDrafts:saidIn(thread).includes('nodraft')});
     visible.canRepeatSameThread=Boolean(source?.threadId===thread.id && thread.evidenceId && !thread.awaitingEvidence &&
       !thread.orderUncertain && !thread.sentQuoteReply && thread.repliedSinceRequest===false && (!receiptReply || receiptConfirmed) && canRepeatSource(source,thread));
     if(receiptReply && !receiptConfirmed)visible.needsReceiptReview=true;
@@ -994,9 +1033,9 @@ function publicView(state, capabilities) {
     visible.canReadOriginal=Boolean(originalRef);
     const facts=visible.quoteRequest;
     if (visible.kind==='quote' && visible.reading?.complete && !facts?.review && !facts?.checkTitle && facts?.scope && facts.quantity && facts.unit) {
-      const revisions=Number.isInteger(facts.revisions) ? '수정 '+facts.revisions+'회' : '수정 횟수 확인 필요';
+      const revisions=Number.isInteger(facts.revisions) ? '수정 '+facts.revisions+'회' : visible.withoutDrafts ? '' : '수정 횟수 확인 필요';
       const deadline=facts.deadline ? (facts.deadlineIsLimit ? facts.deadline+'까지 납품' : '희망 납품일 '+facts.deadline) : '희망 납품일 확인 필요';
-      visible.request=[facts.scope+' '+facts.quantity+facts.unit,revisions,deadline].join(', ');
+      visible.request=[facts.scope+' '+facts.quantity+facts.unit,revisions,deadline].filter(Boolean).join(', ');
     }
     if (visible.reading) {
       const {source,complete,reason}=visible.reading;
