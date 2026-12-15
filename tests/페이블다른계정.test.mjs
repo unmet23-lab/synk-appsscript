@@ -74,3 +74,17 @@ test('모든 계정이 한도면 Opus 대체로 가라고 멈추고, 다른 모�
   await assert.rejects(페이블받기돌리기({ fableMd, 계정들, 돌리기: async () => { 횟수++; return { 표준출력: 성공(답글(), ['claude-opus-5-5']), 표준오류: '', 끝: 0 }; } }), /답을 받지 않았다/);
   assert.equal(횟수, 1);
 });
+
+test('다시 검수 fable.md는 reviewInputHash를 묻지 않으므로 endMarker만 있는 답을 받고, 최종 검수 fable.md는 계속 그 칸을 요구한다(12-15)', async () => {
+  const 델타답 = `보고입니다.\n\n\`\`\`json\n${JSON.stringify({ findings: [], targets: [{ id: 'Q1', resolved: true, note: 'a.css:1' }], seen: [], endMarker: 'END_OF_REVIEW_A_abc' })}\n\`\`\``;
+  assert.equal(결과읽기(성공(델타답)).종류, '오류');
+  assert.equal(결과읽기(성공(델타답), '', { 해시필요: false }).종류, '답');
+  assert.ok(!답꼴맞나('JSON 없는 보고', { 해시필요: false }));
+  const 델타 = 검수폴더();
+  fs.writeFileSync(델타.fableMd, '# Fable 다시 검수\n```json\n{"findings":[],"targets":[{"id":"Q1","resolved":true}],"endMarker":"END_OF_REVIEW_A_abc"}\n```\n', 'utf8');
+  const 받음 = await 페이블받기돌리기({ fableMd: 델타.fableMd, 계정들: [계정들[0]], 돌리기: async () => ({ 표준출력: 성공(델타답), 표준오류: '', 끝: 0 }) });
+  assert.match(fs.readFileSync(받음.답파일, 'utf8'), /END_OF_REVIEW_A_abc/);
+  const 최종 = 검수폴더();
+  fs.writeFileSync(최종.fableMd, '# Fable 최종 검수\n```json\n{"findings":[],"reviewInputHash":"h1","endMarker":"END_OF_FINAL_REVIEW_h1"}\n```\n', 'utf8');
+  await assert.rejects(페이블받기돌리기({ fableMd: 최종.fableMd, 계정들: [계정들[0]], 돌리기: async () => ({ 표준출력: 성공(델타답), 표준오류: '', 끝: 0 }) }), /reviewInputHash/);
+});

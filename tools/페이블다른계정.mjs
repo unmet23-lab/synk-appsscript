@@ -48,15 +48,16 @@ export function 차례고르기(계정들, { 지정 = null, 빼기 = [] } = {}) 
   return 하나;
 }
 
-/** 답 끝의 ```json 블록에 endMarker와 reviewInputHash가 있는가(받는 쪽 「페이블받기」가 다시 검사한다). */
-export function 답꼴맞나(글) {
+/** 답 끝의 ```json 블록에 endMarker(최종 검수면 reviewInputHash도)가 있는가(받는 쪽 「페이블받기」가 다시 검사한다).
+ *  다시 검수(델타) fable.md는 reviewInputHash 칸을 묻지 않으므로, 부탁 글이 그 칸을 물을 때만 요구한다(12-15 다시 검수 답이 이 검사에 걸려 버려졌다). */
+export function 답꼴맞나(글, { 해시필요 = true } = {}) {
   const 블록 = [...String(글 || '').matchAll(/```json\s*\n([\s\S]*?)```/g)].map(m => m[1]).reverse();
-  for (const b of 블록) { try { const j = JSON.parse(b); if (j && typeof j.endMarker === 'string' && typeof j.reviewInputHash === 'string') return true; } catch { /* 다음 블록 */ } }
+  for (const b of 블록) { try { const j = JSON.parse(b); if (j && typeof j.endMarker === 'string' && (!해시필요 || typeof j.reviewInputHash === 'string')) return true; } catch { /* 다음 블록 */ } }
   return false;
 }
 
 /** claude -p 결과 읽기 — { 종류: '답' | '한도' | '로그인' | '오류', 글, 모델들, 까닭 } */
-export function 결과읽기(표준출력, 표준오류 = '') {
+export function 결과읽기(표준출력, 표준오류 = '', { 해시필요 = true } = {}) {
   let j = null;
   try { j = JSON.parse(String(표준출력 || '').trim()); } catch { /* 글 그대로 */ }
   if (!j || typeof j !== 'object') {
@@ -70,7 +71,7 @@ export function 결과읽기(표준출력, 표준오류 = '') {
     return { 종류: 막힘 ? 막힘.종류 : '오류', 글, 모델들, 까닭: 글.trim().slice(0, 300) || String(j.subtype || '실패') };
   }
   if (!모델들.includes(모델)) return { 종류: '오류', 글, 모델들, 까닭: `실행 기록에 ${모델}가 없다(받은 모델: ${모델들.join(', ') || '없음'}) — 답을 받지 않는다` };
-  if (!답꼴맞나(글)) return { 종류: '오류', 글, 모델들, 까닭: '답 끝에 endMarker와 reviewInputHash가 든 ```json 블록이 없다' };
+  if (!답꼴맞나(글, { 해시필요 })) return { 종류: '오류', 글, 모델들, 까닭: `답 끝에 ${해시필요 ? 'endMarker와 reviewInputHash가' : 'endMarker가'} 든 \`\`\`json 블록이 없다` };
   return { 종류: '답', 글, 모델들, 까닭: null };
 }
 
@@ -107,11 +108,13 @@ const 파일이름 = s => String(s || '계정').replace(/[^\p{L}\p{N}_-]+/gu, '_
 /** 차례대로 돌려 첫 답을 남긴다. 돌리기는 시험에서 바꿔 끼운다. */
 export async function 페이블받기돌리기({ fableMd, 계정들, 돌리기 = 한번돌리기, 분 = 60, 알리기 = () => {} }) {
   const 폴더 = path.dirname(fableMd), 입력 = 부탁글(fableMd), 지나온 = [];
+  // 최종 검수 fable.md는 JSON 꼴에 reviewInputHash를 묻고, 다시 검수 fable.md는 묻지 않는다
+  const 해시필요 = /reviewInputHash/.test(fs.readFileSync(fableMd, 'utf8'));
   for (const 계정 of 계정들) {
     const 시작 = Date.now();
     알리기(`${계정.이름}${계정.사용률 != null ? `(주간 ${계정.사용률}%)` : ''} 계정의 ${모델}로 검수를 맡긴다`);
     const r = await 돌리기({ configDir: 계정.configDir, 입력, 분 });
-    const 결과 = 결과읽기(r.표준출력, r.표준오류), 분수 = ((Date.now() - 시작) / 60000).toFixed(1);
+    const 결과 = 결과읽기(r.표준출력, r.표준오류, { 해시필요 }), 분수 = ((Date.now() - 시작) / 60000).toFixed(1);
     지나온.push({ 계정: 계정.이름, 종류: 결과.종류, 까닭: 결과.까닭, 분: Number(분수) });
     if (결과.종류 === '한도' || 결과.종류 === '로그인') { 알리기(`  ${결과.종류}로 막혔다(${분수}분) — 다음 계정으로 넘어간다`); continue; }
     const 이름 = 파일이름(계정.이름);
