@@ -116,8 +116,30 @@ function setBgmWanted(wanted) {
   bgm.wanted = wanted;
   const btn = $('#bgm-btn');
   btn.textContent = wanted ? '배경음 끄기' : '배경음 켜기';
-  btn.setAttribute('aria-pressed', String(wanted));
+  btn.setAttribute('aria-label', wanted ? '배경음 켜짐, 눌러서 끄기' : '배경음 꺼짐, 눌러서 켜기');
+  btn.dataset.on = String(wanted);
   syncBgm();
+}
+
+/** 켜 둔 배경음을 틀지 못했을 때 끄고 한 번만 알린다(재생 거부와 error가 잇달아 와도 한 번). */
+function failBgm() {
+  if (!bgm.wanted) return;
+  setBgmWanted(false);
+  toast('배경음을 재생하지 못했습니다.');
+}
+
+/** 키보드 미디어 키나 OS 컨트롤로 멈추면 버튼도 끈다. 우리가 멈췄거나 이미 다시 튼 뒤 늦게 온 pause는 넘긴다. */
+function onBgmPause() {
+  if (!bgm.wanted || bgm.holds.size > 0 || !$('#bgm-audio').paused) return;
+  setBgmWanted(false);
+}
+
+/** 바깥에서 다시 틀면 버튼도 켠다. 즉시 중단이나 녹음·재생 중이면 곧바로 다시 멈춘다. 이미 멈춘 뒤 늦게 온 play는 넘긴다. */
+function onBgmPlay() {
+  const audio = $('#bgm-audio');
+  if (audio.paused) return;
+  if (bgm.holds.size > 0) audio.pause();
+  else if (!bgm.wanted) setBgmWanted(true);
 }
 
 function syncBgm() {
@@ -132,10 +154,11 @@ function syncBgm() {
   const attempt = bgm.attempt;
   if (audio.error) audio.load(); // 앞서 실패했으면 파일부터 다시 불러온다
   audio.volume = BGM_VOLUME;
-  audio.play().catch(() => { if (attempt === bgm.attempt) setBgmWanted(false); });
+  audio.play().catch(() => { if (attempt === bgm.attempt) failBgm(); });
 }
 
 function holdBgm(reason, on) {
+  if (bgm.holds.has(reason) === on) return; // 상태 방송이 되풀이돼도 바뀐 것이 없으면 건드리지 않는다
   if (on) bgm.holds.add(reason);
   else bgm.holds.delete(reason);
   syncBgm();
@@ -633,7 +656,9 @@ async function boot() {
   $('#stop-btn').addEventListener('click', emergencyStop);
   $('#resume-btn').addEventListener('click', resume);
   $('#bgm-btn').addEventListener('click', toggleBgm);
-  $('#bgm-audio').addEventListener('error', () => setBgmWanted(false)); // 듣던 중 끊겨도 조용히 끈 상태로 되돌린다
+  $('#bgm-audio').addEventListener('error', failBgm); // 듣던 중 끊겨도 끈 상태로 되돌린다
+  $('#bgm-audio').addEventListener('pause', onBgmPause);
+  $('#bgm-audio').addEventListener('play', onBgmPlay);
   $('#palette-open').addEventListener('click', openPalette);
   $('#palette').addEventListener('click', (e) => { if (e.target.id === 'palette') closePalette(); });
   $('#palette-list').addEventListener('mousedown', (e) => e.preventDefault()); // 항목을 눌러도 입력칸 초점을 지킨다

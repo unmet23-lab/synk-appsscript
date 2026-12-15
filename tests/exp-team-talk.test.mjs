@@ -1354,18 +1354,22 @@ test('r2 GA3: HTTP MR 제출 네 주소는 resetVersion이 없으면 400 missing
   });
 });
 
-test('HTTP: 실사 배경 3장과 배경음 고정 주소를 주고, 배경음은 Range 206과 경로 탈출 404를 지킨다', async () => {
+test('HTTP: 실사 배경 5장과 배경음 고정 주소를 주고, 배경음은 Range 206과 경로 탈출 404를 지킨다', async () => {
   const { mkdtempSync, rmSync, writeFileSync } = await import('node:fs');
   const os = await import('node:os');
   const pathMod = await import('node:path');
   const bgm = '/shared-bgm/workshop-ambient.wav';
   const defaultBgmPath = new URL('../docs/홍보물/BGM/따뜻_118.wav', import.meta.url);
   await withServer(async ({ port }) => {
-    for (const path of ['/assets/mr-meeting-room.webp', '/assets/vr-meeting-1on1.webp', '/assets/vr-request-desk.webp']) {
+    for (const path of [
+      '/assets/mr-meeting-room.webp',
+      '/assets/vr-meeting-1on1.webp', '/assets/vr-meeting-1on1-counter.webp',
+      '/assets/vr-request-desk.webp', '/assets/vr-request-desk-counter.webp',
+    ]) {
       const r = await rawRequest(port, { path });
       assert.equal(r.status, 200, path);
       assert.equal(r.headers['content-type'], 'image/webp', path);
-      assert.ok(Number(r.headers['content-length']) > 1000, path);
+      assert.ok(Number(r.headers['content-length']) > 1024, path);
     }
     if (existsSync(defaultBgmPath)) {
       // 실제 보유곡
@@ -1424,9 +1428,9 @@ test('HTTP: 실사 배경 3장과 배경음 고정 주소를 주고, 배경음�
   }
 });
 
-test('화면 파일에 실사 배경 3장, 안내자 화면 격리, 배경음 자동 일시 정지 배선이 들어 있다', () => {
+test('화면 파일에 실사 배경 5장과 자리 바꿈, 안내자 화면 격리, 배경음 자동 일시 정지 배선이 들어 있다', () => {
   const read = (f) => readFileSync(new URL(`../experiences/exp-team-talk/public/${f}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n');
-  const [app, mrStage, vr, html] = ['app.mjs', 'mr-stage.mjs', 'vr-stage.mjs', 'index.html'].map(read);
+  const [app, mrStage, vr, html, css] = ['app.mjs', 'mr-stage.mjs', 'vr-stage.mjs', 'index.html', 'styles.css'].map(read);
   const between = (text, from, to) => {
     const start = text.indexOf(from);
     const end = text.indexOf(to, start + 1);
@@ -1436,10 +1440,28 @@ test('화면 파일에 실사 배경 3장, 안내자 화면 격리, 배경음 �
 
   // 실사 배경과 전환(기본값 실사 배경)
   assert.match(mrStage, /'\/assets\/mr-meeting-room\.webp'/);
-  assert.match(vr, /scene1: '\/assets\/vr-meeting-1on1\.webp', scene2: '\/assets\/vr-request-desk\.webp'/);
+  assert.match(vr, /scene1: \{ self: '\/assets\/vr-meeting-1on1\.webp', counter: '\/assets\/vr-meeting-1on1-counter\.webp' \}/);
+  assert.match(vr, /scene2: \{ self: '\/assets\/vr-request-desk-counter\.webp', counter: '\/assets\/vr-request-desk\.webp' \}/);
   for (const text of [mrStage, vr]) assert.match(text, /backdrop: 'photo', /);
   assert.match(mrStage, /'실사 배경'[\s\S]{0,60}'도형 보기'/);
   assert.match(vr, /backdropToggle\(root, st\.backdrop/);
+
+  // 자리 바꿈: 앉은 자리 사진을 보이고, 다시 그려도 방을 떼지 않아 전환 효과가 이어진다
+  const vrRender = between(vr, '  function render()', 'function vrButtons()');
+  assert.match(vr, /get seat\(\) \{ return this\.camGoal > 0\.5 \? 'counter' : 'self'; \}/);
+  assert.match(vrRender, /showPhoto\(scenePhotos\[st\.seat\]\)/);
+  assert.match(vrRender, /mount\(parts\)/);
+  assert.match(css, /\.scene-photo\.leaving\{opacity:0;[^}]*transition:opacity \.6s/);
+  assert.match(vr, /const PHOTO_FADE_MS = 600;/);
+  // 상태 칩은 실사 배경에서만 띄운다
+  const chip = between(vr, 'function voiceChip()', 'function mount(');
+  for (const text of ['녹음 중', '상대 자리에서 재생 중', '샘플 대사 재생 중']) assert.ok(chip.includes(`'${text}'`), text);
+  assert.ok(!/room-chip|voiceChip/.test(between(vrRender, "canvas = h('canvas'", 'const parts = [')), '도형 보기에는 칩이 없다');
+  assert.match(css, /\.room-chip\{position:absolute/);
+  // 헤드셋 안: 자리마다 마주 보는 벽 사진, 이름표는 어두운 바탕을 먼저 칠하고 흰 글자
+  assert.match(vr, /wall\('self', mat4\.translation\(0, 1\.5, 2\.95\)/);
+  assert.match(vr, /wall\('counter', mat4\.translation\(0, 1\.5, -2\.95\)/);
+  assert.match(between(vr, 'const personTex =', 'if (st.camT > 0.5) quads.push'), /'rgba\(10, 10, 10, 0\.78\)'; ctx\.fillRect\([\s\S]*ctx\.fillText\(label/);
 
   // 안내자 화면에는 회의실 사진도 보드 무대도 전환 버튼도 없다
   assert.match(mrStage, /st\.role === 'wearer' \? wearerBody\(data\) : guideBody\(data\)/);
@@ -1451,10 +1473,78 @@ test('화면 파일에 실사 배경 3장, 안내자 화면 격리, 배경음 �
   assert.ok(!/mr-meeting-room/.test(app + html + read('styles.css')), '회의실 사진은 착용자 보드에서만 부른다');
 
   // 배경음 버튼, 바로 가기, 음량
-  assert.match(html, /<button class="bgm-btn" id="bgm-btn" type="button" aria-pressed="false">배경음 켜기<\/button>/);
+  assert.match(html, /<button class="bgm-btn" id="bgm-btn" type="button" aria-label="배경음 꺼짐, 눌러서 켜기">배경음 켜기<\/button>/);
+  const setWanted = between(app, 'function setBgmWanted(', 'function failBgm(');
+  assert.match(setWanted, /'aria-label', wanted \? '배경음 켜짐, 눌러서 끄기' : '배경음 꺼짐, 눌러서 켜기'/);
+  assert.ok(!/aria-pressed/.test(setWanted) && !/\.bgm-btn\[aria-pressed/.test(css), '배경음 버튼은 aria-pressed를 쓰지 않는다');
   assert.match(html, /<audio [^>]*src="\/shared-bgm\/workshop-ambient\.wav" loop preload="none">/);
   assert.match(app, /const BGM_VOLUME = 0\.22;/);
   assert.match(app, /label: '배경음 켜고 끄기', run: toggleBgm/);
+
+  // 바깥 일시 정지와 재생 실패를 실제 코드로 돌려 본다
+  const block = between(app, 'const BGM_VOLUME', 'const toggleBgm');
+  const make = () => {
+    const calls = { play: 0, toasts: [], reject: null };
+    const audio = {
+      paused: true, error: null, load() {}, pause() { this.paused = true; },
+      play() { calls.play += 1; this.paused = false; return { catch(fn) { calls.reject = fn; } }; },
+    };
+    const btn = { dataset: {}, attrs: {}, setAttribute(k, v) { this.attrs[k] = v; } };
+    const $ = (sel) => (sel === '#bgm-audio' ? audio : btn);
+    const fns = new Function('$', 'toast', `${block}; return { bgm, setBgmWanted, holdBgm, failBgm, onBgmPause, onBgmPlay };`)($, (m) => calls.toasts.push(m));
+    return { calls, audio, btn, ...fns };
+  };
+  {
+    const t = make();
+    t.setBgmWanted(true);
+    assert.deepEqual([t.calls.play, t.btn.textContent, t.btn.attrs['aria-label']], [1, '배경음 끄기', '배경음 켜짐, 눌러서 끄기']);
+    t.holdBgm('voice', true);
+    t.onBgmPause();
+    assert.equal(t.bgm.wanted, true, '녹음 때문에 멈춘 것은 끄지 않는다');
+    t.holdBgm('voice', false);
+    t.onBgmPause();
+    assert.deepEqual([t.bgm.wanted, t.calls.play], [true, 2], '다시 튼 뒤 늦게 온 pause는 넘긴다');
+    t.audio.paused = true;
+    t.holdBgm('stopped', false);
+    assert.equal(t.calls.play, 2, '바뀐 사유가 없으면 다시 틀지 않는다');
+    t.onBgmPause();
+    assert.deepEqual([t.bgm.wanted, t.btn.attrs['aria-label']], [false, '배경음 꺼짐, 눌러서 켜기']);
+    t.holdBgm('voice', true);
+    t.holdBgm('voice', false);
+    assert.deepEqual([t.calls.play, t.calls.toasts], [2, []], '바깥에서 멈춘 뒤에는 되살아나지 않는다');
+  }
+  {
+    const t = make();
+    t.failBgm();
+    assert.deepEqual(t.calls.toasts, [], '꺼져 있을 때의 error는 알리지 않는다');
+    t.setBgmWanted(true);
+    t.calls.reject();
+    t.failBgm();
+    assert.deepEqual([t.bgm.wanted, t.calls.toasts], [false, ['배경음을 재생하지 못했습니다.']]);
+  }
+  {
+    const t = make();
+    t.onBgmPlay();
+    assert.equal(t.bgm.wanted, false, '이미 멈춘 뒤 늦게 온 play는 넘긴다');
+    t.audio.paused = false;
+    t.onBgmPlay();
+    assert.deepEqual([t.bgm.wanted, t.btn.textContent, t.audio.paused, t.calls.play], [true, '배경음 끄기', false, 0], '바깥에서 다시 틀면 버튼도 켠다');
+    for (const reason of ['voice', 'stopped']) {
+      for (const wanted of [true, false]) {
+        const u = make();
+        u.setBgmWanted(wanted);
+        u.holdBgm(reason, true);
+        u.audio.paused = false;
+        u.onBgmPlay();
+        assert.deepEqual([u.audio.paused, u.bgm.wanted], [true, wanted], `${reason} 중에는 바깥에서 틀어도 바로 멈춘다`);
+        u.holdBgm(reason, false);
+        assert.equal(u.audio.paused, !wanted, '까닭이 풀리면 켜 둔 사람에게만 이어서 들려준다');
+      }
+    }
+  }
+  assert.match(app, /\$\('#bgm-audio'\)\.addEventListener\('error', failBgm\)/);
+  assert.match(app, /\$\('#bgm-audio'\)\.addEventListener\('pause', onBgmPause\)/);
+  assert.match(app, /\$\('#bgm-audio'\)\.addEventListener\('play', onBgmPlay\)/);
 
   // 자동 일시 정지: 즉시 중단, VR 녹음과 재생
   assert.match(between(app, 'function syncBgm()', 'function holdBgm('), /!bgm\.wanted \|\| bgm\.holds\.size > 0[\s\S]{0,160}audio\.pause\(\)/);
@@ -1466,4 +1556,5 @@ test('화면 파일에 실사 배경 3장, 안내자 화면 격리, 배경음 �
   for (const [from, to] of [['function playVoice()', 'function playSample()'], ['function playSample()', 'async function purge('], ['  function render()', 'function vrButtons()']]) {
     assert.match(between(vr, from, to), /syncVoice\(\)/, from);
   }
+  assert.match(between(vr, 'function selectScene(id)', 'function nextParticipant()'), /purge\('scene'\);\s*stopPlayback\(\);/, '샘플 재생 중에 장면을 바꿔도 재생을 멈춘다');
 });

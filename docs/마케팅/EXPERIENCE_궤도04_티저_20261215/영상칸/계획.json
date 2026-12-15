@@ -1,0 +1,48 @@
+{
+  "_예산": 120,
+  "C1": {
+    "model": "Omni 1.2 Flash",
+    "n": 1,
+    "cost": "12",
+    "dur": "4초",
+    "proj": "omni",
+    "start": "C1",
+    "key": "red emergency beacon pulses twice"
+  },
+  "C2": {
+    "model": "Omni 1.2 Flash",
+    "n": 1,
+    "cost": "12",
+    "dur": "4초",
+    "proj": "omni",
+    "start": "C2",
+    "key": "four swivel chairs remain firmly grounded"
+  },
+  "C3": {
+    "model": "Omni 1.2 Flash",
+    "n": 1,
+    "cost": "12",
+    "dur": "4초",
+    "proj": "omni",
+    "start": "C3",
+    "key": "taps one small matte-black console switch"
+  },
+  "C4": {
+    "model": "Omni 1.2 Flash",
+    "n": 1,
+    "cost": "12",
+    "dur": "4초",
+    "proj": "omni",
+    "start": "C4",
+    "key": "bright golden orbital sunrise flares"
+  },
+  "C5": {
+    "model": "Omni 1.2 Flash",
+    "n": 1,
+    "cost": "12",
+    "dur": "4초",
+    "proj": "omni",
+    "start": "C5",
+    "key": "flip both metal toggle levers upward together"
+  }
+}

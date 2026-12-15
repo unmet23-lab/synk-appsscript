@@ -51,7 +51,7 @@ h1,h2,h3{font-family:var(--kr);letter-spacing:-.02em}
 .actions{display:flex;justify-content:flex-end;align-items:center;gap:var(--gap-2)}
 .palette-btn{display:flex;align-items:center;gap:6px;padding:7px 10px;border:1px solid var(--line-dark);border-radius:var(--radius);font-family:var(--kr);font-size:var(--fs-xs);color:var(--soft-dark);white-space:nowrap}
 .bgm-btn{padding:7px 10px;border:1px solid var(--line-dark);border-radius:var(--radius);font-family:var(--kr);font-size:var(--fs-xs);color:var(--soft-dark);white-space:nowrap}
-.bgm-btn[aria-pressed="true"]{border-color:var(--paper);color:var(--paper);font-weight:var(--w-bold)}
+.bgm-btn[data-on="true"]{border-color:var(--paper);color:var(--paper);font-weight:var(--w-bold)}
 .stop-btn{padding:9px 16px;background:var(--stop);color:var(--paper);font-family:var(--kr);font-weight:var(--w-heavy);font-size:var(--fs-s);border-radius:var(--radius);white-space:nowrap}
 .stop-btn:hover{filter:brightness(1.08)}
 
@@ -191,6 +191,9 @@ h1,h2,h3{font-family:var(--kr);letter-spacing:-.02em}
 .room-cap b{font-weight:var(--w-heavy)}
 .room[data-backdrop="photo"]{overflow:hidden}
 .room[data-backdrop="photo"] .room-cap{left:0;right:0;bottom:0;display:flex;justify-content:space-between;gap:var(--gap-4);padding:10px var(--gap-4);background:var(--scrim-board);border-top:1px solid var(--line-photo)}
+/* 자리 바꿈: 앞 자리 사진이 살짝 다가오며 흐려지고 아래에서 새 자리 사진이 드러난다 */
+.scene-photo.leaving{opacity:0;transform:scale(1.03);transition:opacity .6s var(--ease),transform .6s var(--ease)}
+.room-chip{position:absolute;top:var(--gap-3);right:var(--gap-3);padding:6px 10px;background:var(--scrim-board);color:var(--paper);border:1px solid var(--line-photo);border-radius:var(--radius);font-family:var(--kr);font-size:var(--fs-s);font-weight:var(--w-bold);line-height:1.3}
 .room-alerts{position:absolute;left:50%;top:51%;transform:translate(-50%,-50%);width:min(52%,560px);display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--gap-3);list-style:none}
 .room-alerts li{display:flex;align-items:center;gap:var(--gap-2);padding:10px 12px;background:var(--paper);color:var(--ink);border:1px solid var(--ink);border-radius:var(--radius);font-family:var(--kr);font-size:var(--fs-s);font-weight:var(--w-bold);line-height:1.35}
 .room-alerts li::before{content:'';flex:none;width:6px;height:6px;background:var(--point)}

@@ -1,0 +1,243 @@
+{
+  "틀": 2,
+  "편": {
+    "이름": "EXPERIENCE 주말 팝업 궤도 04 20초 숏폼 티저",
+    "비율": "9:16",
+    "길이": 20,
+    "분야": "SNS"
+  },
+  "컨셉": "스펙터클",
+  "이기는것": "몰입과 호기심 — 첫 3초 큐폴라 창밖 푸른 지구와 비상등에서, 앉아서 말로 맞추는 4인 협동과 PULSE 관제사 윤슬의 실시간 브리핑, 궤도 일출과 동시 스위치로 이어지는 긴장과 해소",
+  "한문장": "옆 사람 화면은 안 보이는데 25분 안에 말로 맞춰 지구로 돌아와야 하는 서울 주말 VR 우주 정거장 팝업 궤도 04",
+  "가까운사례": "S83 — 그대로: Suno v6 오디오 직결, 실사 시네마 키프레임과 과한 립싱크 금지. 다르게: 4인 좌석형 팝업 체험 규칙과 윤슬 직접 육성 한 줄을 20초 숏폼으로 압축",
+  "엔진": {
+    "그림": "Seedream 5.5",
+    "영상": "Flow Omni 1.2 Flash 720p 9:16"
+  },
+  "색감": "시네마",
+  "세트": "The picture holds to matte graphite black, cool cyan Earthlight, crisp matte white headsets, and brief warm amber-gold and emerald indicator accents, with no other strong colours.",
+  "렌즈": [24, 35, 50],
+  "최상급": [
+    {
+      "제목": "Gravity (2013) Official Teaser Trailer",
+      "브랜드": "Warner Bros",
+      "해": 2013,
+      "주소": "https://www.youtube.com/watch?v=OiTiKOy59o4",
+      "까닭": "정거장 내부 암전과 창밖 푸른 지구, 무전 음성의 대비만으로 첫 3초 긴장감을 세운 기준"
+    },
+    {
+      "제목": "The Void Star Wars: Secrets of the Empire Official Trailer",
+      "브랜드": "The Void",
+      "해": 2017,
+      "주소": "https://www.youtube.com/watch?v=rM5rL1k3Z0s",
+      "까닭": "오프라인 VR 체험 부스 속 팀원의 손짓과 가상 세계를 교차해 현장 협동 재미를 전달한 기준"
+    }
+  ],
+  "장면": {
+    "전력실": {
+      "장소": "Inside a dimly lit orbital space station power bay looking through a heavy reinforced cupola viewport at the luminous blue curvature of Earth in deep black space, with matte graphite bulkhead frames and a dark brushed metal control console.",
+      "빛": "Cool cyan-blue Earthlight enters through the cupola viewport from the upper center, casting clean highlights on the dark metal console while one warm amber-red emergency status beacon glows softly on the left rim.",
+      "빛이름": ["Low key", "Practical light"],
+      "시간대": "밤",
+      "실내": true,
+      "기준그림": "정지/C1_1.png"
+    },
+    "팝업부스": {
+      "장소": "Inside a sleek matte-black Seoul pop-up VR experience booth with four black swivel chairs arranged in a circle and subtle cool cyan indirect floor lighting.",
+      "빛": "Cool cyan indirect floor lighting and soft overhead architectural downlight illuminate the matte-white VR headsets and dark jackets against deep matte-black walls.",
+      "빛이름": ["Low key", "Practical light"],
+      "시간대": "밤",
+      "실내": true,
+      "기준그림": "정지/C2_1.png"
+    },
+    "관제실": {
+      "장소": "Inside a sleek dark orbital mission control room with a dark control desk, small matte-black console switches, and out-of-focus dark status panels in the background.",
+      "빛": "Soft cool silver-cyan key light from an off-screen monitor falls from the left of the frame across the control desk and subject while the right side falls into clean cinema shadow.",
+      "빛이름": ["Low key", "Practical light"],
+      "시간대": "밤",
+      "실내": true,
+      "기준그림": "정지/C3_crop.png"
+    },
+    "궤도전망창": {
+      "장소": "First-person POV inside a dark orbital station observation room looking through a tall panoramic window with anodized-black ribs at the dark curved horizon of Earth.",
+      "빛": "A crisp golden-white orbital sunrise flares from the curved horizon in the center, drawing a thin electric-blue atmospheric rim and casting warm gold highlights along the dark foreground window frame ribs.",
+      "빛이름": ["Rim light", "Low key"],
+      "시간대": "밤",
+      "실내": true,
+      "기준그림": "정지/C4_1.png"
+    },
+    "스위치콘솔": {
+      "장소": "Extreme close-up of two side-by-side brushed matte-black heavy metal toggle switches mounted on a dark spacecraft console panel with two recessed indicator lamps directly above them.",
+      "빛": "Cool cyan side light from the left rim highlights the brushed metal toggle levers against deep black shadows, shifting to crisp emerald indicator glow when flipped.",
+      "빛이름": ["Low key", "Practical light"],
+      "시간대": "밤",
+      "실내": true,
+      "기준그림": "정지/C5_1.png"
+    },
+    "엔드카드": {
+      "장소": "A pure matte black end-card frame with 1px horizontal hairlines and clean white Korean and English brand typography centered on screen.",
+      "빛": "No physical light; flat graphic screen in pure black and white.",
+      "빛이름": ["Low key"],
+      "시간대": "밤",
+      "실내": true,
+      "기준그림": "정지/C6_endcard.png"
+    }
+  },
+  "인물": {
+    "윤슬": {
+      "묘사": "She is a poised young adult Korean woman in her early twenties with fair clear skin, clean eye shape, and a jet-black chin-length straight bob haircut exactly matching her official PULSE F08 portrait.",
+      "옷": "A sharp tailored matte-black minimalist technical control jacket over a dark charcoal mock-neck top, with a sleek silver communications headset.",
+      "점": "No extra moles or beauty marks on her face.",
+      "기준그림": "정지/C3_crop.png",
+      "부름": ["윤슬", "관제사"],
+      "설정": {
+        "믿음": "위급할수록 짧고 정확한 한 마디가 팀을 살린다",
+        "버릇": "무전을 넣기 직전 콘솔 스위치를 한 번 가볍게 짚는다",
+        "바라는것": "네 사람이 서로의 말을 믿고 25분 안에 귀환하는 것",
+        "두려운것": "신호가 끊겨 팀이 서로 말을 놓치는 순간",
+        "이편에서": "현장 참가자에게 실시간으로 궤도창과 단서를 짚어 주는 지상 관제사",
+        "반복장치": "비상등 점멸(C1) → 윤슬 콘솔 터치와 브리핑(C3) → 동시 스위치 점등(C5)"
+      }
+    },
+    "참가자들": {
+      "묘사": "Four young Korean adults seen only from rear and far side angles with matte-white standalone VR headsets covering their faces.",
+      "옷": "Minimalist dark casual jackets and knitwear.",
+      "기준그림": "정지/C2_1.png",
+      "설정": "단역 — 얼굴이 드러나지 않는 VR 헤드셋 착용 참가자 4인"
+    }
+  },
+  "소품": [],
+  "사건": [],
+  "글자": [
+    {
+      "글": "궤도 04 · 서울 주말 VR 우주 정거장 팝업 · SYNK EXPERIENCE",
+      "종류": "끝로고",
+      "어디": "C6 전체(16.6초~20.0초)",
+      "만드는법": "전용 순흑 엔드카드 컷(C6)을 별도 그래픽으로 제작하며 실사 영상 위에는 얹지 않는다",
+      "시안없음": "로컬 시안 1차 검토본이며 공개 게시 전 최종 시안 2종을 유호님께 확인받는다"
+    }
+  ],
+  "소리": {
+    "목소리": "C3 윤슬 직접 발성(Flow Omni 1.2 Flash 기본 자동 한국어 육성, 외부 TTS 미사용)",
+    "첫말초": 7.4,
+    "초반을끄는것": "0.2초 우주 정거장 저음 울림과 비상 경고음 두 번",
+    "음악": "보유 Suno Pro 공식 연주곡 PULSE_NOCTIN_미드나잇신스_187s_e09de7ff.mp3 (116.1 BPM, 빈 마디 없는 구간)",
+    "열쇠소리": "비상 경고음, 무전 클릭, 윤슬 육성, 금속 토글 스위치 더블 클릭과 완료 톤"
+  },
+  "감정흐름": {
+    "기": { "감정": "우주 정거장 비상의 긴장", "갈래": "긴장", "세기": 3 },
+    "승": { "감정": "서로 다른 화면을 말로 맞추는 급박함과 재미", "갈래": "긴장", "세기": 4 },
+    "전": { "감정": "관제사 윤슬의 침착한 안내와 궤도 일출의 압도적 경이", "갈래": "희", "세기": 4 },
+    "결": { "감정": "두 손이 동시에 스위치를 올리는 성취감과 여운", "갈래": "희", "세기": 5 }
+  },
+  "끝": {
+    "컷": "C6",
+    "가장센그림": "두 손 동시 스위치 점등 직후 순흑 화면 위 정갈하게 서는 궤도 04와 SYNK EXPERIENCE",
+    "제품보임": true,
+    "로고멈춤초": 3.4,
+    "소리한방": "15.1초 금속 스위치 더블 클릭과 완료 톤, 이어지는 16.6초 신스 코드 마무리"
+  },
+  "seq": [
+    ["C1", "0.0", "기", "전력실 비상등과 큐폴라 창밖 푸른 지구"],
+    ["C2", "3.2", "승", "회전의자에 앉아 손짓하며 말로 맞추는 4인 VR 협동"],
+    ["C3", "7.0", "전", "지상 관제사 윤슬의 침착한 무전 브리핑"],
+    ["C4", "11.0", "전", "궤도 전망창 너머 터지는 금빛 궤도 일출"],
+    ["C5", "14.2", "결", "두 손 동시 금속 스위치 점등 극접사"],
+    ["C6", "16.6", "결", "궤도 04 서울 주말 팝업 브랜드 엔드카드"]
+  ],
+  "end": 20.0,
+  "detail": [
+    {
+      "cut": "C1", "t": 0.0, "dur": 3.2, "in": 0.4, "out": 3.6, "band": "기",
+      "시작그림": "정지/C1_1.png",
+      "line": "전력실 비상등과 큐폴라 창밖 푸른 지구",
+      "장면": "전력실", "인물": [], "실내": true,
+      "구도": "넓게 · 1인칭 창가 시점",
+      "앵글": { "크기": "넓게", "높이": "눈높이", "방향": "정면", "렌즈": 35, "기법": ["밀어 들어감"], "까닭": "첫 3초에 우주 정거장의 규모와 비상 상황을 단번에 보여 준다" },
+      "카메라": "0~4.0s 창밖 지구를 향해 천천히 4% 밀어 들어감",
+      "움직임": "왼쪽 비상 경고등이 두 번 규칙적으로 점멸하며 금속 프레임에 붉은 빛이 스친다",
+      "소리": "저음 정거장 울림과 2.5초 비상 경고음",
+      "소품": {}
+    },
+    {
+      "cut": "C2", "t": 3.2, "dur": 3.8, "in": 0.2, "out": 4.0, "band": "승",
+      "시작그림": "정지/C2_1.png",
+      "line": "회전의자에 앉아 손짓하며 말로 맞추는 4인 VR 협동",
+      "장면": "팝업부스", "인물": ["참가자들"], "실내": true,
+      "구도": "전신 · 3/4 뒤옆",
+      "앵글": { "크기": "전신", "높이": "하이", "방향": "뒤", "렌즈": 35, "기법": ["옆 미끄러짐"], "까닭": "네 사람이 회전의자에 앉아 서로 다른 방향을 보며 말로 맞추는 좌석형 구조를 보여 준다" },
+      "카메라": "0~4.0s 오른쪽으로 3% 천천히 옆 미끄러짐",
+      "연기": [
+        { "t": 0.4, "무엇": "왼쪽 참가자가 오른손을 들어 허공의 스위치 방향을 가리킨다" },
+        { "t": 1.4, "무엇": "맞은편 참가자가 고개를 돌려 고개를 끄덕이며 두 손으로 단서를 맞춘다" }
+      ],
+      "넘어옴": "전력실 비상 경고음이 체험 부스 안으로 이어지며 4인 팀이 반응한다",
+      "타당성": "좌석형 팝업 체험 부스 안 4인 팀이라 각자 회전의자에 앉은 채 팔 길이 거리에서 말과 손짓으로만 단서를 맞춘다",
+      "소리": "실내 공간음과 웅성거리는 협동 대화, 6.3초 무전 클릭",
+      "소품": {}
+    },
+    {
+      "cut": "C3", "t": 7.0, "dur": 4.0, "in": 0.0, "out": 4.0, "band": "전",
+      "시작그림": "정지/C3_crop.png",
+      "line": "지상 관제사 윤슬의 침착한 무전 브리핑",
+      "장면": "관제실", "인물": ["윤슬"], "실내": true,
+      "직접발성": true,
+      "구도": "클로즈 · 정면",
+      "앵글": { "크기": "클로즈", "높이": "눈높이", "방향": "정면", "렌즈": 50, "기법": ["밀어 들어감", "렌즈 보고 말하기"], "까닭": "PULSE 관제사 윤슬이 직접 안내한다는 신뢰감과 몰입감을 정면 클로즈업으로 전달한다" },
+      "감정자리": "윤슬 — 침착한 집중과 안내",
+      "카메라": "0~4.0s 고정 삼각대 위 2% 미세 밀어 들어감",
+      "연기세기": "작게",
+      "연기": [
+        { "t": 0.4, "무엇": "오른손 끝으로 콘솔 스위치를 한 번 가볍게 짚으며 카메라를 보고 또렷하게 말한다" },
+        { "t": 3.5, "무엇": "끝 모습 — 이마를 편 채 차분히 눈을 한 번 깜빡이며 응답을 기다린다" }
+      ],
+      "넘어옴": "부스 참가자들의 다급한 무전 호출을 관제실 윤슬이 받아 응답한다",
+      "소리": "0.2초 무전 클릭과 윤슬의 자연스러운 한국어 직접 발성",
+      "소품": {}
+    },
+    {
+      "cut": "C4", "t": 11.0, "dur": 3.2, "in": 0.4, "out": 3.6, "band": "전",
+      "시작그림": "정지/C4_1.png",
+      "line": "궤도 전망창 너머 터지는 금빛 궤도 일출",
+      "장면": "궤도전망창", "인물": [], "실내": true,
+      "구도": "넓게 · 1인칭 시점",
+      "앵글": { "크기": "넓게", "높이": "눈높이", "방향": "시점 — 창밖을 보는 참가자의 눈", "렌즈": 24, "기법": ["밀어 들어감"], "까닭": "윤슬이 예고한 궤도창이 열리며 좌석형 VR에서 만나는 가장 압도적인 풍경을 보여 준다" },
+      "카메라": "0~4.0s 창가를 향해 4% 부드럽게 다가감",
+      "움직임": "지구의 어두운 지평선 끝에서 금빛 궤도 일출이 퍼지며 푸른 대기권 띠가 선명해진다",
+      "넘어옴": "윤슬의 궤도창 개방 안내 직후 실제 전망창 너머 궤도 일출이 열린다",
+      "소리": "부드럽게 커지는 우주 저주파 공명과 13.5초 스위치 준비 신호음",
+      "소품": {}
+    },
+    {
+      "cut": "C5", "t": 14.2, "dur": 2.4, "in": 0.4, "out": 2.8, "band": "결",
+      "시작그림": "정지/C5_1.png",
+      "line": "두 손 동시 금속 스위치 점등 극접사",
+      "장면": "스위치콘솔", "인물": [], "실내": true,
+      "구도": "극접 · 위에서 비스듬히",
+      "앵글": { "크기": "극접", "높이": "하이", "방향": "비스듬히", "렌즈": 50, "기법": ["고정"], "까닭": "두 손이 동시에 스위치를 올리는 협동 성공의 순간을 짧은 극접사 컷으로 강하게 꽂는다" },
+      "카메라": "0~4.0s 완전 고정",
+      "움직임": "0.9초에 두 손이 금속 토글 스위치 두 개를 동시에 위로 올리고 초록 표시등이 선명히 켜진다",
+      "넘어옴": "궤도 일출이 열린 짧은 시간 창에 맞춰 두 사람이 동시에 귀환 스위치를 올린다",
+      "소리": "0.9초 금속 스위치 더블 클릭과 완료 톤",
+      "소품": {}
+    },
+    {
+      "cut": "C6", "t": 16.6, "dur": 3.4, "in": 0.0, "out": 3.4, "band": "결",
+      "시작그림": "정지/C6_endcard.png",
+      "line": "궤도 04 서울 주말 팝업 브랜드 엔드카드",
+      "장면": "엔드카드", "인물": [], "실내": true,
+      "구도": "정면 · 그래픽",
+      "앵글": { "크기": "넓게", "높이": "눈높이", "방향": "정면", "렌즈": 50, "기법": ["고정"], "까닭": "스위치 완료 직후 순흑 화면 위에 브랜드와 팝업 정보를 3.4초간 또렷하게 각인시킨다" },
+      "카메라": "0~3.4s 완전 고정",
+      "움직임": "순흑 화면 위 궤도 04와 SYNK EXPERIENCE 타이포가 3.4초간 안정적으로 유지된다",
+      "넘어옴": "초록 표시등 점등과 완료 톤 직후 암전 전환으로 브랜드 엔드카드가 열린다",
+      "소리": "신스 코드 마무리와 잔향 페이드아웃",
+      "소품": {}
+    }
+  ],
+  "소리사건": [
+    { "이름": "비상경고음", "t": 2.5, "반응": "C2" },
+    { "이름": "무전클릭", "t": 6.3, "반응": "C3" },
+    { "이름": "스위치준비", "t": 13.5, "반응": "C5" }
+  ]
+}

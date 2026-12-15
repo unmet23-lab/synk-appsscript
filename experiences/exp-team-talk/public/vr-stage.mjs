@@ -6,7 +6,12 @@ import { h, unlockAudio, mat4, fillWrapped, startXrSession, xrSupported, scenePh
 const AUTO_PURGE_MS = 5 * 60 * 1000;
 // 수행 부서 자리 앞, 상대 얼굴을 가리지 않게 양옆에 띄우는 알림 네 자리(x, y)
 const NOTIFY_SPOTS = [[-0.62, 1.16], [-0.5, 0.98], [0.5, 0.98], [0.62, 1.16]];
-const SCENE_PHOTOS = { scene1: '/assets/vr-meeting-1on1.webp', scene2: '/assets/vr-request-desk.webp' };
+// 장면마다 두 자리에서 본 실사 배경. self는 말하는 사람 자리, counter는 맞은편(듣는 사람) 자리다.
+const SCENE_PHOTOS = {
+  scene1: { self: '/assets/vr-meeting-1on1.webp', counter: '/assets/vr-meeting-1on1-counter.webp' },
+  scene2: { self: '/assets/vr-request-desk-counter.webp', counter: '/assets/vr-request-desk.webp' },
+};
+const PHOTO_FADE_MS = 600; // styles.css의 .scene-photo.leaving 전환 시간과 같다
 const FONT = "'SYNK Sans','SUIT',system-ui,sans-serif";
 const TEXT = {
   title: '구역 2 · 자리 바꿔 듣는 면담',
@@ -123,6 +128,8 @@ export function createVrStage({ root, api, toast, onChange, onVoice }) {
     step: 'consent', // consent → speak → listen → retry → done
     camT: 0,
     camGoal: 0,
+    /** 지금 앉은 자리. 카메라가 향하는 쪽에서 바로 읽어 도형 방과 어긋나지 않는다. */
+    get seat() { return this.camGoal > 0.5 ? 'counter' : 'self'; },
     recording: false,
     fallback: false,
     recStartedAt: 0,
@@ -152,15 +159,51 @@ export function createVrStage({ root, api, toast, onChange, onVoice }) {
   let countdownEl = null;
   let voiceActive = false;
   const photos = {};
+  // 실사 배경 방은 다시 그릴 때도 떼지 않고 재사용한다(떼었다 붙이면 자리 전환 효과가 끊긴다).
+  const photoRoom = h('div', { class: 'room', dataset: { backdrop: 'photo' } });
+  let shownPhoto = null;
 
   xrSupported('immersive-vr').then((ok) => { st.xrSupported = ok; render(); });
 
-  /** 지금 장면의 실사 배경. 배경이 없는 장면이거나 도형 보기면 null이다. */
-  function currentPhoto() {
+  /** 지금 장면의 두 자리 실사 배경 { self, counter }. 배경이 없는 장면이거나 도형 보기면 null이다. */
+  function currentPhotos() {
     const src = SCENE_PHOTOS[st.scene];
     if (st.backdrop !== 'photo' || !src) return null;
-    photos[st.scene] ??= scenePhoto(src);
+    // 두 장을 함께 불러 두어 자리를 바꿀 때 빈 화면이 보이지 않게 한다.
+    photos[st.scene] ??= { self: scenePhoto(src.self), counter: scenePhoto(src.counter) };
     return photos[st.scene];
+  }
+
+  /** 새 자리 사진을 아래에 깔고, 앞 자리 사진을 그 위에서 흐려 보낸 뒤 뗀다. */
+  function showPhoto(next) {
+    const prev = shownPhoto;
+    if (prev === next) return;
+    shownPhoto = next;
+    next.classList.remove('leaving');
+    photoRoom.prepend(next);
+    if (!prev) return;
+    prev.classList.add('leaving');
+    setTimeout(() => {
+      if (prev === shownPhoto) return;
+      prev.remove();
+      prev.classList.remove('leaving');
+    }, PHOTO_FADE_MS);
+  }
+
+  /** 실사 배경 위 상태 칩 문구. 녹음도 재생도 아니면 null이다. */
+  function voiceChip() {
+    if (st.recording) return '녹음 중';
+    if (!st.playing) return null;
+    return st.consent === 'sample' ? '샘플 대사 재생 중' : '상대 자리에서 재생 중';
+  }
+
+  /** 화면을 새 내용으로 바꾸되, 이미 붙어 있는 실사 배경 방은 제자리에 둔다. */
+  function mount(parts) {
+    const at = parts.indexOf(photoRoom);
+    if (at === -1 || photoRoom.parentNode !== root) { root.replaceChildren(...parts); return; }
+    for (const node of [...root.childNodes]) if (node !== photoRoom) node.remove();
+    photoRoom.before(...parts.slice(0, at));
+    photoRoom.after(...parts.slice(at + 1));
   }
 
   /** 녹음 중이거나 들려주는 중인지가 바뀔 때만 알린다(배경음을 멈추고 되살리는 신호). */
@@ -413,6 +456,7 @@ export function createVrStage({ root, api, toast, onChange, onVoice }) {
   function selectScene(id) {
     if (st.scene === id) return;
     if (st.hasRecording || st.recording) purge('scene');
+    stopPlayback();
     st.scene = id;
     st.step = 'consent';
     st.consent = null;
@@ -565,12 +609,15 @@ export function createVrStage({ root, api, toast, onChange, onVoice }) {
     const inFlow = st.step === 'speak' || st.step === 'listen' || st.step === 'retry';
     const speaking = st.step === 'speak' || st.step === 'retry';
 
-    const photo = currentPhoto();
-    const roomWrap = h('div', { class: 'room', dataset: { backdrop: photo ? 'photo' : 'shape' } });
-    if (photo) {
+    const scenePhotos = currentPhotos();
+    const roomWrap = scenePhotos ? photoRoom : h('div', { class: 'room', dataset: { backdrop: 'shape' } });
+    if (scenePhotos) {
       canvas = null; // 사진 위에 도형 방을 겹쳐 그리지 않는다
       const opposite = st.camGoal > 0.5 ? sc.speaker : sc.listener;
-      roomWrap.append(photo);
+      for (const node of [...photoRoom.children]) if (!node.classList.contains('scene-photo')) node.remove();
+      showPhoto(scenePhotos[st.seat]);
+      const chip = voiceChip();
+      if (chip) roomWrap.append(h('p', { class: 'room-chip' }, chip));
       // 방해 알림은 도형 방과 같이 상대 자리에 앉았을 때만 띄운다.
       if (st.camGoal > 0.5 && sc.notifications.length) {
         roomWrap.append(h('ul', { class: 'room-alerts', 'aria-label': '업무 알림' }, sc.notifications.map((text) => h('li', {}, text))));
@@ -623,7 +670,7 @@ export function createVrStage({ root, api, toast, onChange, onVoice }) {
           st.emotions.map((e) => h('button', { type: 'button', 'aria-pressed': String(st.emotion === e), disabled: Boolean(st.emotion) && st.emotion !== e, onclick: () => pickEmotion(e) }, e))));
       }
     }
-    root.replaceChildren(...parts);
+    mount(parts);
     st.xrVersion += 1;
     drawRoom();
     if (st.active && !raf) raf = requestAnimationFrame(loop);
@@ -657,13 +704,16 @@ export function createVrStage({ root, api, toast, onChange, onVoice }) {
     const room = mat4.chain(mat4.translation(0, floorY, -0.95), mat4.rotY(Math.PI + st.camT * Math.PI));
     const inRoom = (...ms) => mat4.chain(room, ...ms);
     quads.push({ model: inRoom(mat4.rotX(-Math.PI / 2), mat4.scale(6, 6, 1)), color: [0.06, 0.06, 0.06, 1] });
-    // 실사 배경이면 앞뒤 벽에 장면 사진을 세운다(어느 자리에 앉아도 상대 뒤로 보인다).
-    const photo = currentPhoto();
-    if (photo?.complete && photo.naturalWidth) {
-      const wall = renderer.texture('photo', 1344, 756, st.scene, (ctx, w, hh) => ctx.drawImage(photo, 0, 0, w, hh));
-      quads.push({ model: inRoom(mat4.translation(0, 1.5, 2.95), mat4.rotY(Math.PI), mat4.scale(6.4, 3.6, 1)), texture: wall });
-      quads.push({ model: inRoom(mat4.translation(0, 1.5, -2.95), mat4.scale(6.4, 3.6, 1)), texture: wall });
-    }
+    // 실사 배경이면 앞뒤 벽에 그 자리에서 마주 보는 사진을 세운다(말하는 자리 앞은 self, 맞은편 자리 앞은 counter).
+    const scenePhotos = currentPhotos();
+    const wall = (seat, ...place) => {
+      const photo = scenePhotos?.[seat];
+      if (!photo?.complete || !photo.naturalWidth) return;
+      const texture = renderer.texture(`photo-${seat}`, 1344, 756, st.scene, (ctx, w, hh) => ctx.drawImage(photo, 0, 0, w, hh));
+      quads.push({ model: inRoom(...place, mat4.scale(6.4, 3.6, 1)), texture });
+    };
+    wall('self', mat4.translation(0, 1.5, 2.95), mat4.rotY(Math.PI));
+    wall('counter', mat4.translation(0, 1.5, -2.95));
     quads.push({ model: inRoom(mat4.translation(0, 0.74, 0), mat4.rotX(-Math.PI / 2), mat4.scale(1.6, 0.8, 1)), color: [0.067, 0.067, 0.067, 1] });
     quads.push({ model: inRoom(mat4.translation(0, 0.37, -0.4), mat4.scale(1.6, 0.74, 1)), color: [0.1, 0.1, 0.1, 1] });
     quads.push({ model: inRoom(mat4.translation(0, 0.37, 0.4), mat4.rotY(Math.PI), mat4.scale(1.6, 0.74, 1)), color: [0.1, 0.1, 0.1, 1] });
@@ -671,8 +721,11 @@ export function createVrStage({ root, api, toast, onChange, onVoice }) {
       ctx.fillStyle = '#f5f5f5';
       ctx.beginPath(); ctx.arc(w / 2, 150, 62, 0, Math.PI * 2); ctx.fill();
       ctx.beginPath(); ctx.moveTo(40, 250); ctx.lineTo(w - 40, 250); ctx.lineTo(w - 70, hh); ctx.lineTo(70, hh); ctx.closePath(); ctx.fill();
-      ctx.fillStyle = '#ffffff'; ctx.font = `800 40px ${FONT}`; ctx.textAlign = 'center';
-      ctx.fillText(label, w / 2, 60);
+      // 밝은 실사 배경 위에서도 흰 이름이 읽히게 어두운 바탕을 먼저 깐다.
+      ctx.font = `800 40px ${FONT}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      const tagW = Math.min(w, ctx.measureText(label).width + 32);
+      ctx.fillStyle = 'rgba(10, 10, 10, 0.78)'; ctx.fillRect((w - tagW) / 2, 14, tagW, 64);
+      ctx.fillStyle = '#ffffff'; ctx.fillText(label, w / 2, 47, w - 32);
     });
     if (st.camT > 0.5) quads.push({ model: inRoom(mat4.translation(0, 0.95, -0.95), mat4.scale(0.5, 1.0, 1)), texture: personTex(sc.speaker) });
     else quads.push({ model: inRoom(mat4.translation(0, 0.95, 0.95), mat4.rotY(Math.PI), mat4.scale(0.5, 1.0, 1)), texture: personTex(sc.listener) });
