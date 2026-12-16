@@ -44,7 +44,7 @@ test('the server serves every new file and the service worker caches the shell b
   for(const name of ["'film.css'","'film-legacy.css'","'reel-wide','reel-tall'","'reel-wide-poster','reel-tall-poster','shard','end'","'file-dodam-cover','file-dodam-hall','still-opalin'","'sheet-dodam-'","'film-jamkkan','film-rivet-ep01'","'jamkkan','rivet-ep01'","'film-opalin-seethrough','film-opalin-seethrough-v','film-rivet-ep01','how-still-rivet','how-ondo-pack','how-ondo-scene','check-ondo-linen','check-ondo-gallery','check-ondo-bar','check-ondo-box'","'reel-wide','reel-tall','how-film-rivet'","'film-opalin-seethrough','film-opalin-seethrough-s','film-opalin-seethrough-v','film-opalin-seethrough-v-s','door-opalin'","['dodam-v1.mp4']","'model-scene-'","NotoSerifKR-300.woff2"])assert.ok(server.includes(name),name);
   for(const name of ['film.css','film-legacy.css','film-home.mjs','film-review.mjs','hall.mjs','assets/NotoSerifKR-300.woff2'])assert.ok(sw.includes(name),name);
   assert.doesNotMatch(sw,/reel-(wide|tall)\.mp4/,'the reel is not stored on the device');
-  assert.match(sw,/const CACHE = 'synk-pulse-shell-v103-home-function-20261216';/);
+  assert.match(sw,/const CACHE = 'synk-pulse-shell-v104-delivery-addons-20261216';/);
   // 1쪽 복도의 모델 그림 · 걷는 영상은 캐스팅북 주소(synk.im)라 기기에 담지 않는다(2026-11-24). 주석은 제외하고 실제 캐시 본문을 본다.
   const swCode=sw.replace(/^\s*\/\/.*$/gm,'');
   assert.doesNotMatch(swCode,/-(?:loop|wall)\.mp4|wall\.webp/,'the corridor media are not stored on the device');
@@ -329,7 +329,7 @@ test('the reopen forms live on the first page in one set, the link field unfolds
   assert.match(film,/\.sx-q\[data-act\] \.sx-q-credits\{display:flex;position:fixed;[^}]*z-index:6;/,'하늘 판의 적은 내용 판은 어느 단계에서든 보이는 맨 위 판');
   assert.match(film,/\.sx-q\[data-act\]\.sheet-open \.sx-q-credits\{[^}]*pointer-events:auto;/,'연 판은 누를 수 있다');
   // Esc는 창에 건다: 판 안의 글이나 바탕을 눌러 초점이 body로 빠져도 닫힌다(12-16 교차 검수 A1 · GA1). 의뢰서를 닫으면 듣개도 뗀다.
-  assert.ok(flow.includes(`const onSheetKey=event=>{if(event.key!=='Escape'||event.defaultPrevented||!host.classList.contains('sheet-open'))return;event.preventDefault();setSheet(false);`),'Esc로 닫는다');
+  assert.ok(flow.includes(`const onSheetKey=event=>{if(event.key!=='Escape'||event.defaultPrevented||!host.classList.contains('sheet-open')||document.querySelector('dialog[open]'))return;event.preventDefault();setSheet(false);`),'Esc로 닫되, 위에 모달 대화상자가 떠 있으면 그 대화상자에 양보한다');
   assert.ok(flow.includes(`\n  addEventListener('keydown',onSheetKey);`)&&flow.includes(`unmount(){closed=true;removeEventListener('keydown',onSheetKey);`),'Esc 듣개는 창에 걸고 의뢰서를 닫을 때 뗀다');
   assert.doesNotMatch(flow,/host\.addEventListener\('keydown',event=>\{if\(event\.key==='Escape'/,'host에만 건 Esc 듣개는 남기지 않는다');
   assert.ok(flow.includes(`if(host.classList.contains('sheet-open')&&!event.target.closest?.('[data-slate],.sx-q-open-credits'))setSheet(false);`),'판 밖을 누르면 닫는다');

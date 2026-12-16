@@ -66,11 +66,12 @@ test('new lines are the ones from staff after this device last saw the journal; 
   const j=journalModel(full());
   assert.equal(journalNew(j,NaN),0,'no stored time yet → the app stores the latest and starts at zero');
   assert.equal(journalNew(j,j.latestAt),0);
-  // T(15) 뒤: 담당자 답 · 프로젝트 답변 · 최종본 + 열린 되묻기(자동 안내 m2는 T(15) 그 시각이라 아님, 내 줄은 세지 않는다)
-  assert.equal(journalNew(j,Date.parse(T(15))),4);
+  // T(15) 뒤: 담당자 답 · 프로젝트 답변 + 열린 되묻기(자동 안내 m2는 T(15) 그 시각이라 아님, 내 줄은 세지 않는다).
+  // 「최종본이 도착했어요」 같은 저절로 남는 기록 줄은 사람이 쓴 말이 아니라 세지 않는다(195판 P2-10).
+  assert.equal(journalNew(j,Date.parse(T(15))),3);
   const html=header({...state(full()),journalSeen:Date.parse(T(15)),desktopApp:false});
   // 2판 ①: 머리 오른쪽은 아이콘 셋 — 「나눈 말」은 그림 아래 이름, 새 말 수와 점은 그 뒤에 그대로.
-  assert.match(html,/<button type="button" class="sx-head-ask sx-head-icon" data-room-do="journal" aria-controls="room-journal" data-journal-count><svg class="sx-head-glyph"[^>]*>[^]*?<\/svg><span>나눈 말<\/span> <b class="sx-no">4<\/b><span class="sr">개 새 말<\/span><i class="sx-head-dot" aria-hidden="true"><\/i><span class="sr">, 답할 것이 있어요<\/span><\/button>/);
+  assert.match(html,/<button type="button" class="sx-head-ask sx-head-icon" data-room-do="journal" aria-controls="room-journal" data-journal-count><svg class="sx-head-glyph"[^>]*>[^]*?<\/svg><span>나눈 말<\/span> <b class="sx-no">3<\/b><span class="sr">개 새 말<\/span><i class="sx-head-dot" aria-hidden="true"><\/i><span class="sr">, 답할 것이 있어요<\/span><\/button>/);
   assert.match(header({...state(roomProject()),journalSeen:NaN,desktopApp:false}),/data-journal-count><svg class="sx-head-glyph"[^>]*>[^]*?<\/svg><span>나눈 말<\/span><\/button>/,'nothing new, nothing to answer');
   const app=read('app.mjs');
   assert.match(app,/const seenKey=\(\)=>'pulse-journal-seen:'\+identity\(\);/,'stored per device and per project');

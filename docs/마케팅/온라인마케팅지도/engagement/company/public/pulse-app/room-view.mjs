@@ -12,6 +12,8 @@ const requestOf=p=>p?.studio?.request||null;
 const previews=p=>(p?.versions||[]).filter(v=>v.kind==='preview');
 const finals=p=>(p?.versions||[]).filter(v=>v.kind==='final');
 /* 지금 납품 묶음의 최종본(GA4 · GB2): 서버 마감 판정(client-closeout.mjs clientDeliveryIdentity)과 같이 가장 최근 시안에 묶인 최종본만 — 묶음 표시가 없는 옛 기록은 그 시안 뒤에 올린 최종본. */ const currentFinals=p=>{const vs=Array.isArray(p?.versions)?p.versions:[],at=vs.findLastIndex(v=>v?.kind==='preview'),preview=vs[at];return preview?vs.filter((v,i)=>v?.kind==='final'&&(v.approvedPreviewId?v.approvedPreviewId===preview.id:i>at)):[];}; const lastRound=r=>(r?.rounds||[]).at(-1)||null;
+// 납품 묶음을 여는 파일(P2-3): 지금 묶음에서 처음 올린 영상(공개는 본편부터 올린다), 영상이 없으면 그 묶음의 첫 파일 — 마지막 파일(편집본 · 썸네일)로 열지 않는다.
+export const mainFinal=p=>{const group=currentFinals(p),list=group.length?group:finals(p).slice(-1);return list.find(v=>v?.media?.mimeType?.startsWith('video/'))||list[0]||null;};
 
 // 영상 확인의 단계(2026-12-05): 손님이 볼 차례(open) · 보낸 의견을 고치는 중(revising) · 고친 시안에 의견이 들어갔는지 보는 중(checking) · 승인 뒤 최종본을 만드는 중(approved).
 // 영상 화면의 승인 판정과 같은 값이라 방 첫 화면과 영상 화면의 차례가 갈리지 않는다(서버 짝은 pulse-room-facts.mjs roomReviewPhase).
@@ -102,6 +104,14 @@ export const ADDON_CATALOG=Object.freeze([
   {id:'brand-rulebook-tuning',name:k('브랜드 모델 운영 룰북과 30일 튜닝 보장'),badge:k('품질 관리'),summary:k('외주와 새 담당자에게 10초 만에 넘기는 Do와 Don\'t 룰북 한 장과 첫 집행 30일 안 실제 반응 반영 1회 무료 튜닝을 묶어 드려요.'),priceHint:k('협의 안내')},
 ]);
 export const ADDON_OPEN=Object.freeze(['sent','reviewing','quoted','active']);
+// 펼쳐 둘 추가 서비스(P3-8): 무료 판매 추적을 맨 앞에, 이 가게 업종에 맞는 두 가지를 더한다. 해외에 내보내는 의뢰는 다국어 팩이 둘째 자리에 선다.
+// 나머지는 「더 보기」로 접고, 법령 · 심의 쪽 상품(AI 기본법 안심 키트)은 늘 접힌 쪽이다.
+const ADDON_FIT={food:['detail-boost','goods-print-kit'],beauty:['detail-boost','influencer-spread'],fashion:['influencer-spread','detail-boost'],living:['detail-boost','influencer-spread'],app:['monthly-hooks','influencer-spread'],place:['influencer-spread','cs-sticker-pack'],brand:['brand-rulebook-tuning','monthly-hooks']};
+export const ADDON_FOLDED=Object.freeze(['ai-compliance-kit']);
+export function addonPicks(answers){
+  const fit=ADDON_FIT[answers?.kind]||['detail-boost','influencer-spread'],abroad=(Array.isArray(answers?.targetMarket)?answers.targetMarket:[]).some(code=>code&&code!=='KR');
+  return [...new Set(['sales-tracking',...(abroad?['global-localization-pack',fit[0]]:fit)])].filter(id=>!ADDON_FOLDED.includes(id)).slice(0,3);
+}
 export const ADDON_LIMITS=Object.freeze({requests:20,open:4}); // 서버 pulse-addons.mjs ADDON_LIMITS와 같은 수
 export const addonRequests=p=>(Array.isArray(p?.studio?.addons?.requests)?p.studio.addons.requests:[]).filter(item=>item&&typeof item==='object'&&typeof item.id==='string');
 export const canRequestAddon=p=>!!p&&p.stage!=='archived'&&((p.versions||[]).length>0||['delivered','producing'].includes(p.stage)||p.studio?.request?.payment?.status==='confirmed');
@@ -124,7 +134,7 @@ export function marketingLine(heads){
 export function roomRoute(item,p){
   // 작업 소식 알림(운영 조각 4): 화면을 옮기지 않고 지금 화면의 일지 그 줄로.
   if(item?.progressId)return {tab:'',versionId:'',journal:'n:'+item.progressId};
-  if(item?.tab==='history')return {tab:'review',versionId:item.versionId||finals(p).at(-1)?.id||'',focus:'delivery'};
+  if(item?.tab==='history')return {tab:'review',versionId:item.versionId||mainFinal(p)?.id||'',focus:'delivery'};
   if(item?.tab==='review'){
     if(item.feedbackRoundId||item.target==='approval')return {tab:'review',versionId:item.versionId||''};
     if(item.messageId)return {tab:'',versionId:'',journal:'m:'+item.messageId};
@@ -172,7 +182,7 @@ const assetUrl=asset=>asset?.media?.url||asset?.url||'';
 function slotsWithFiles(answers,files=[]){const slots={...(answers.slots||{})};for(const file of files){slots[file.slot]={...slots[file.slot],files:[...(slots[file.slot]?.files||[]),file]};}return slots;}
 const filled=r=>({...emptyAnswers(),...(r?.answers||{}),slots:slotsWithFiles(r?.answers||{},r?.files)});
 // 영상이 도착한 상태면 고객 방 스크린에 그 영상을 소리 없이 튼다.
-const screenFilm=(p,state)=>{const version=state==='deliver'||state==='done'?finals(p).at(-1):state==='review'?previews(p).at(-1):null,src=version?.media?.mimeType?.startsWith('video/')?version.media.url:'';return src?{src,label:version.label,go:'review'}:null;};
+const screenFilm=(p,state)=>{const version=state==='deliver'||state==='done'?mainFinal(p):state==='review'?previews(p).at(-1):null,src=version?.media?.mimeType?.startsWith('video/')?version.media.url:'';return src?{src,label:version.label,go:'review'}:null;};
 // 사진 상품(2026-11-12): 도착한 사진을 고객 방 큰 그림 칸에 건다 — 확인 차례에는 최신 시안 한 장, 납품 뒤에는 완성 사진(그림 파일로 올린 판만).
 const screenShots=(p,state)=>(state==='review'?previews(p).slice(-1):state==='deliver'||state==='done'?finals(p):[]).filter(version=>version.media?.mimeType?.startsWith('image/')&&version.media.url).map(version=>({src:version.media.url,label:version.label}));
 // 보내 주신 의뢰서: 길이 · 구성 다음에 받으실 날(접수일 + 기간, 달력 기준 — 결정 11-07)을 둔다.
@@ -231,7 +241,7 @@ export function roomModel(p){
     news:roomNews(p,state),
     // 낮 판(11-20): 방 첫 화면의 담당자 한마디와 받으실 날(없으면 null — 그 줄을 그리지 않는다).
     word:roomWord(p,state),due:roomDue(p,state),
-    addons:addonRequests(p),canAddon:canRequestAddon(p),storeUrl:typeof answers.pageUrl==='string'?answers.pageUrl:'',
+    addons:addonRequests(p),canAddon:canRequestAddon(p),addonPicks:addonPicks(answers),storeUrl:typeof answers.pageUrl==='string'?answers.pageUrl:'',
     // 크몽 결제(12-07): kmong은 확인한 크몽 결제, prepaid는 그중 크몽에서 먼저 결제하고 들어온 주문.
     kmong:kmongPaid(r),prepaid:kmongPrepaid(r),
     // 작품 소개 공개 동의(12-07): 'allow' · 'decline' · ''(아직). 이 칸을 모르는 옛 서버는 null — 끝맺음 카드가 고르는 단추를 그리지 않는다.
@@ -455,12 +465,15 @@ export function journalModel(p){
   // 작업 소식(운영 조각 4): 담당자가 올린 작업 중 화면 — 글 전문 + 그림(줄 종류 progress). 줄 id는 n:<소식 id>(결제 p: · 말 m: · 댓글 c:과 겹치지 않게) — 알림의 progressId와 짝지어 「봤다」를 읽음으로(app.mjs markJournalSeen).
   for(const item of progressLines(p))add({id:'n:'+item.id,ref:item.id,at:item.at,who:'staff',name:owner,kind:'progress',what:t('작업 소식',null,'journal'),stage:item.stage,text:item.text,pictures:item.pictures});
   // 시안 · 최종본 이름은 서버가 준 판 이름(label). 최종본은 사진 상품이면 다른 말이라 문맥을 나눈다.
+  // 한 묶음의 최종본이 같은 사용 안내를 달고 오면 안내 글은 첫 파일 줄에만 싣고, 뒤 파일은 도착 줄로 둔다(P2-2 — 같은 안내가 파일 수만큼 되풀이되지 않게).
+  const quotedGuides=new Set();
   for(const v of p?.versions||[]){
     if(!['preview','final'].includes(v.kind))continue;
     const final=v.kind==='final',label=String(v.label),josa=josaOf(label),go={tab:'review',versionId:v.id,...(final?{final:true}:{})};
     const quote=final?(photo?t('최종본 {label}',{label},'journal-photo'):t('최종본 {label}',{label},'journal')):t('{label}',{label:v.label},'journal');
     const arrived=final?(photo?t('최종본 {label}{josa} 도착했어요',{label,josa},'photo'):t('최종본 {label}{josa} 도착했어요',{label,josa})):t('{label}{josa} 도착했어요',{label,josa});
-    add({id:'v:'+v.id,at:v.createdAt,who:'staff',name:owner,kind:v.guide?'quote':'event',what:v.guide?quote:arrived,...(v.guide?{text:v.guide}:{}),go});
+    const guideKey=final&&v.guide?`${v.approvedPreviewId||''}\n${v.guide}`:'',quoteIt=!!v.guide&&!(guideKey&&quotedGuides.has(guideKey));if(guideKey)quotedGuides.add(guideKey);
+    add({id:'v:'+v.id,at:v.createdAt,who:'staff',name:owner,kind:quoteIt?'quote':'event',what:quoteIt?quote:arrived,...(quoteIt?{text:v.guide}:{}),go});
     if(v.kind==='preview'&&v.approvedAt)add({id:'v:'+v.id+':ok',at:v.approvedAt,who:'me',name:me,kind:'event',what:t('{label}{eul} 승인했어요',{label,eul:withEul(label)})});
   }
   for(const fb of st.feedbackRounds?.rounds||[])if(fb.submittedAt){const count=(fb.items||[]).length;add({id:'f:'+fb.id,at:fb.submittedAt,who:'me',name:me,kind:'event',what:fb.versionLabel?t('{label}에 의견 {count}개를 보냈어요',{label:fb.versionLabel,count}):photo?t('사진에 의견 {count}개를 보냈어요',{count}):t('영상에 의견 {count}개를 보냈어요',{count})});}
@@ -484,7 +497,8 @@ export function journalModel(p){
   }
   // 새 것이 위. 시각이 같으면 받은 것 → 내 것 차례, 시각을 못 읽는 줄은 맨 아래.
   items.sort((a,b)=>(b.t??-Infinity)-(a.t??-Infinity)||(a.who==='me')-(b.who==='me'));
-  const asks=(r?.asks||[]).filter(ask=>ask.status==='open').map(ask=>({id:ask.id,label:ask.label,why:ask.why||'',at:ask.at,t:timeOf(ask.at)}));
+  // slot: 되묻기가 묻는 자료 칸(서버 askSlot) — 답 파일을 그 칸으로 올린다(P1-2).
+  const asks=(r?.asks||[]).filter(ask=>ask.status==='open').map(ask=>({id:ask.id,label:ask.label,why:ask.why||'',...(ask.slot?{slot:ask.slot}:{}),at:ask.at,t:timeOf(ask.at)}));
   const latestAt=Math.max(0,...items.map(item=>item.t||0),...asks.map(ask=>ask.t||0));
   return {pinned:{asks,next:String(p?.nextStep||'').trim()},items,latestAt,...(r?.answers?.package==='photo'?{photo:true}:{})};
 }
@@ -507,12 +521,14 @@ export const journalShownIds=(j,{talk=false}={})=>new Set((talk?j.items.filter(i
 export function journalSeenUpTo(j,{talk=false,seen=NaN}={}){
   if(!talk)return j.latestAt;
   const shown=Math.max(0,...j.items.filter(item=>item.kind==='talk').map(item=>item.t||0),...j.pinned.asks.map(ask=>ask.t||0));
-  // 멈출 숨은 줄은 담당자 · 자동 안내 쪽만(내가 한 일 줄은 머리 숫자에 안 들어 멈출 까닭이 없다 — FA1 다시 검수 F1).
-  const hidden=j.items.filter(item=>item.kind!=='talk'&&item.who!=='me'&&Number.isFinite(item.t)&&(!Number.isFinite(seen)||item.t>seen)).map(item=>item.t);
+  // 멈출 숨은 줄은 머리 숫자에 드는 줄(journalSpoken — 담당자가 쓴 말)만. 내가 한 일 · 자동 기록 줄은 숫자에 안 들어 멈출 까닭이 없다(FA1 다시 검수 F1).
+  const hidden=j.items.filter(item=>item.kind!=='talk'&&journalSpoken(item)&&Number.isFinite(item.t)&&(!Number.isFinite(seen)||item.t>seen)).map(item=>item.t);
   return hidden.length?Math.min(shown,Math.min(...hidden)-1):shown;
 }
-// 「본 시각」보다 뒤에 온 담당자 · 자동 안내 줄과 열린 되묻기 수. 머리 「나눈 말」 숫자.
-export const journalNew=(j,seen)=>Number.isFinite(seen)?j.items.filter(item=>item.who!=='me'&&item.t>seen).length+j.pinned.asks.filter(ask=>ask.t>seen).length:0;
+// 「본 시각」보다 뒤에 담당자가 쓴 말과 열린 되묻기 수. 머리 「나눈 말」 숫자(P2-10): 사람이 쓴 말(대화 · 인용 · 작업 소식)만 세고,
+// 자동 안내와 저절로 남는 기록 줄(판을 보냈어요 · 결제를 확인했어요 · 최종본이 도착했어요)은 세지 않는다.
+export const journalSpoken=item=>item?.who==='staff'&&['talk','quote','progress'].includes(item.kind);
+export const journalNew=(j,seen)=>Number.isFinite(seen)?j.items.filter(item=>journalSpoken(item)&&item.t>seen).length+j.pinned.asks.filter(ask=>ask.t>seen).length:0;
 // ── 여기부터 직원 화면(내부 확인 · 새 의뢰 목록)만 쓴다 — 직원 화면은 한국어로 둔다(번역하지 않는다). ──
 // i18n-skip-start
 // 직원 쪽 말로 옮긴 지금 상태(내부 확인의 새 의뢰 목록).

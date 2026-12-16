@@ -110,7 +110,10 @@
 // v102(12-16): 제작 설계의 전신 사진을 칸 안에 통째로 담고(casting.css), 첫 화면의 의뢰 안내 두 줄과 퇴역한 보니의 장면 이름을 지금 의뢰서와 사진에 맞췄다(film-home.mjs · casting-catalog.mjs · i18n/en.mjs · 글꼴 조각).
 //   같은 판에서 하늘 판 의뢰서의 「적은 내용」 판을 미리 보기 칸 밖 맨 위 층으로 옮겨 입력칸과 겹치지 않고 휴대폰에서도 열리게 했고(request-flow.mjs),
 //   휴대폰 · 세로 창의 아래 단추 줄 띠를 꽉 찬 남색으로 바꿔 밑을 지나가는 글이 비치지 않게 했다(film.css).
-const CACHE = 'synk-pulse-shell-v103-home-function-20261216';
+// v103(12-16): 첫 화면을 맡길 수 있는 일 중심으로 다시 짜고(film-home.mjs · film.css), 제이든을 새 사진과 이름표로 바꾸고(casting-catalog.mjs · i18n/en.mjs), RIVET EP.01과 세로 「시스루」를 작품 칸에 실었다.
+// v104(12-16): 납품과 추가 서비스 뒤따름. 패키지마다 필요한 납품 파일, 숫자 볼 날, 맞는 추가 서비스만 펼치고 나머지는 접기(film-views.mjs · views.mjs · room-view.mjs · app.mjs · 직원 화면 · slate-screens.css),
+//   허리 위 룩과 장면 사진은 칸을 채우고 전신 사진만 통째로 담기(casting.css), 크게 보기 창이 떠 있으면 Esc가 뒤의 의뢰서 판을 닫지 않기(request-flow.mjs).
+const CACHE = 'synk-pulse-shell-v104-delivery-addons-20261216';
 const BASE = '/pulse-app/';
 const FILES = ['production.css','preview.css','production-ui.mjs','production-context.mjs','deliverables-view.mjs','feedback-rounds-view.mjs','preview-view.mjs','animatic-player.mjs','index.html','app.css','casting.css','casting-view.mjs','casting-catalog.mjs','films-view.mjs','assets/casting/m03.webp','app.mjs','entry-handoff.mjs','views.mjs','strategy-view.mjs','kickoff-view.mjs','changes-view.mjs','scene-requests-view.mjs','schedule-view.mjs','demo.mjs','api.mjs','live.mjs','push.mjs','install.mjs','manifest.webmanifest','assets/brand-pulse.webp','assets/InterTight.woff2','assets/SYNKLatin-Regular.woff2','assets/SYNKLatin-SemiBold.woff2','assets/SYNKLatin-Bold.woff2','assets/DMMono.ttf','assets/stage/hero-camera.webp','assets/stage/stage-strategy.webp','assets/stage/stage-direction.webp','assets/stage/stage-concepts.webp','assets/stage/stage-storyboard.webp','assets/stage/stage-review.webp','assets/stage/stage-history.webp','icons/icon-192.png','icons/icon-512.png'].map(name=>BASE+name);
 // 11-03 아이돌 두 팀 여덟 명 · 12-08 아이돌 2호 두 팀 여덟 명도 셸에 둔다.

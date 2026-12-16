@@ -61,7 +61,8 @@ export function createPulseStudioService({store,clientProjects,clock=()=>new Dat
   }
   // 작업 소식 그림은 손님에게 직원이 올린 파일 이름을 내리지 않는다(설계 S1) — 형식만 남긴 이름. 소식 전용(purpose progress)이 아니어도 올린 소식이 가리키는 직원 그림이면 같다(GPT 서버 검수 GA1).
   // 직원 보기에는 purpose를 함께 싣는다(작업 소식 그림 progress · 손님 문의 사진 message — 직원 화면이 대표 그림 · 고르기 목록에서 문의 사진을 뺀다).
-  function media(row,asset,staff,hideName=false){const progress=progressPurpose(asset);return {id:asset.id,fileName:!staff&&(progress||hideName)?`progress.${asset.mimeType==='image/png'?'png':'jpg'}`:asset.fileName,mimeType:asset.mimeType,byteSize:asset.byteSize,url:staff?`/api/client-projects/${row.id}/studio/media/${asset.id}`:`/pulse/api/studio/media/${asset.id}`,...(staff&&progress?{purpose:'progress'}:staff&&isMessagePhoto(asset)?{purpose:'message'}:{})};}
+  // 직원 보기에는 누가 올린 자료인지(author)와 의뢰서 칸(slot)을 함께 싣는다 — 손님 로고가 「저희가 올린 그림」에 서지 않고, 자동 점검이 칸을 본다(P1-2). 손님 보기에는 싣지 않는다.
+  function media(row,asset,staff,hideName=false){const progress=progressPurpose(asset);return {id:asset.id,fileName:!staff&&(progress||hideName)?`progress.${asset.mimeType==='image/png'?'png':'jpg'}`:asset.fileName,mimeType:asset.mimeType,byteSize:asset.byteSize,url:staff?`/api/client-projects/${row.id}/studio/media/${asset.id}`:`/pulse/api/studio/media/${asset.id}`,...(staff&&progress?{purpose:'progress'}:staff&&isMessagePhoto(asset)?{purpose:'message'}:{}),...(staff&&asset.author?{author:asset.author==='customer'?'customer':'staff'}:{}),...(staff&&typeof asset.slot==='string'&&asset.slot?{slot:asset.slot}:{})};}
   function view(row,staff=false){
     const studio=studioOf(row),visible=visibleAssetIds(studio);
     const posted=new Set(postedProgressAssetIds(studio));

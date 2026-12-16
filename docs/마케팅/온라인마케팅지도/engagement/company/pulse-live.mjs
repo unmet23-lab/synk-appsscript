@@ -109,7 +109,7 @@ export function createPulseLiveService({store,clientProjects,clientNotifications
       // Existing durable reply pointers also land in the conversation after the
       // customer tabs changed; their stored receipts and identities stay intact.
       const tab=event.type==='staff_reply'&&(!event.tab||event.tab==='history')?'review':event.tab||'history';
-      const target=Object.fromEntries(['target','commentId','conceptId','sceneId','requestId','feedbackRoundId','feedbackItemId','progressId','peopleId','addonId'].filter(key=>event[key]).map(key=>[key,event[key]]));
+      const target=Object.fromEntries(['target','commentId','conceptId','sceneId','requestId','feedbackRoundId','feedbackItemId','progressId','peopleId','addonId','addonStatus'].filter(key=>event[key]).map(key=>[key,event[key]]));
       notifications.push({id:event.id,type:event.type,title:clientNotificationTitle(event.type,event,loc),body:serverText(loc,photoBody(row,event)||customerBodies[event.type]||genericBody),createdAt:event.createdAt,readAt,unread:!readAt,projectId:row.id,versionId:event.versionId||null,messageId:event.messageId||null,tab,...(Number.isSafeInteger(event.cardRevision)?{cardRevision:event.cardRevision}:{}),...target});
     }
     notifications.sort((a,b)=>b.createdAt.localeCompare(a.createdAt)||b.id.localeCompare(a.id));

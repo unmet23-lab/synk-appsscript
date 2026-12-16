@@ -79,11 +79,20 @@ export const ADDON_OPEN=Object.freeze(['sent','reviewing','quoted','active']);
 const CUSTOMER_CANCEL=['sent','reviewing','quoted'];
 const STAFF_NEXT=['reviewing','quoted','active','done','closed'];
 export const ADDON_LIMITS=Object.freeze({requests:20,open:4,trail:20});
+// 다음에 숫자 볼 날(P1-3): 판매 추적과 월간 점검은 진행을 시작하면 한 달 뒤(한국 날짜)로 날을 잡고 담당자가 고칠 수 있다.
+// 그날이 되면 담당자 일감(client-workflow)과 손님 메일(pulse-mail numbers_day)이 저절로 선다. 손님 방에도 그 날을 보인다.
+export const ADDON_CHECKED=Object.freeze(['sales-tracking','monthly-hooks']);
+export const ADDON_CHECK_DAYS=30;
+export const addonDay=value=>typeof value==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(value)&&Number.isFinite(Date.parse(value+'T00:00:00Z'))&&new Date(Date.parse(value+'T00:00:00Z')).toISOString().slice(0,10)===value?value:'';
+export const addonToday=at=>new Date(Date.parse(at)+9*3600000).toISOString().slice(0,10);
+const laterDay=(day,days)=>new Date(Date.parse(day+'T00:00:00Z')+days*86400000).toISOString().slice(0,10);
+// 지금 숫자 볼 날이 된 진행 중 요청(날이 지났어도 담당자가 새 날을 잡거나 끝낼 때까지 남는다).
+export const addonCheckDue=(item,today)=>item?.status==='active'&&ADDON_CHECKED.includes(item.addonId)&&!!addonDay(item.checkDate)&&item.checkDate<=today;
 
 const FIELDS={
   addon_request:['addonId','note','storeUrl'],
   addon_cancel:['requestId','why'],
-  addon_update:['requestId','status','staffNote','amount','translation'],
+  addon_update:['requestId','status','staffNote','amount','translation','checkDate'],
 };
 const CUSTOMER_ONLY=['addon_request','addon_cancel'];
 export const addonActions=action=>Object.hasOwn(FIELDS,action)?FIELDS[action]:undefined;
@@ -188,6 +197,16 @@ export function applyAddonAction({studio,row,input,staff,stamp,locale='ko'}){
     const parsedAmount=amountOf(input.amount);
     if(item.addonId==='sales-tracking'&&parsedAmount!==undefined&&parsedAmount!==null&&parsedAmount!==0)throw fail('무료 판매 추적 세팅은 금액을 0원으로만 둘 수 있어요.');
     const amount=item.addonId==='sales-tracking'?0:(parsedAmount===undefined?(item.amount??null):parsedAmount);
+    // 숫자 볼 날: 적어 보냈으면 그 날(바꾼 날은 오늘부터 1년 안), 판매 추적 · 월간 점검을 진행으로 바꿀 때 날이 없으면 한 달 뒤.
+    let checkDate=addonDay(item.checkDate);
+    if(input.checkDate!==undefined&&input.checkDate!==null&&input.checkDate!==''){
+      if(!ADDON_CHECKED.includes(item.addonId))throw fail('숫자 볼 날은 판매 추적과 월간 점검에만 잡을 수 있어요.');
+      const day=addonDay(input.checkDate),today=addonToday(now);
+      if(!day)throw fail('숫자 볼 날을 달력에 있는 날로 골라 주세요.');
+      if(day!==checkDate&&(day<today||day>laterDay(today,366)))throw fail('숫자 볼 날은 오늘부터 1년 안으로 골라 주세요.');
+      checkDate=day;
+    }
+    if(ADDON_CHECKED.includes(item.addonId)&&input.status==='active'&&!checkDate)checkDate=laterDay(addonToday(now),ADDON_CHECK_DAYS);
     applyInlineTranslations(studio,[{key:`addon:${item.id}:staffNote`,source:staffNote,max:500,text:inlineObject(input.translation,['staffNote']).staffNote}],{locale,stamp});
     const next={
       ...item,
@@ -195,6 +214,7 @@ export function applyAddonAction({studio,row,input,staff,stamp,locale='ko'}){
       ...(input.status==='active'&&!item.startedAt?{startedAt:now}:{}),
       staffNote,
       amount,
+      ...(checkDate?{checkDate}:{}),
       updatedBy:stamp.authorName||'담당자',
       closed:input.status==='closed'?{by,why:staffNote,at:now,from:item.status}:item.closed,
       trail:trail(item,input.status,by,now),
@@ -222,8 +242,9 @@ export function addonEvents(before,after){
     if(!object(item))continue;
     const prev=old.get(item.id);
     if(!prev){if(item.status==='sent')out.push({kind:'sent',item});continue;}
-    if(prev.status===item.status&&prev.staffNote===item.staffNote&&prev.amount===item.amount)continue;
-    out.push({kind:item.status,item});
+    if(prev.status===item.status&&prev.staffNote===item.staffNote&&prev.amount===item.amount&&(prev.checkDate||'')===(item.checkDate||''))continue;
+    // statusChanged: 진행 상태가 바뀐 때만 손님 메일(견적 · 시작 · 마침)의 근거가 된다 — 안내 메모나 날만 고친 저장은 앱 알림만.
+    out.push({kind:item.status,item,statusChanged:prev.status!==item.status});
   }
   return out;
 }

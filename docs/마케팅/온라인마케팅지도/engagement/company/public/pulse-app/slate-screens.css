@@ -437,6 +437,8 @@ html.view-entry .connection-banner,html.view-draft .connection-banner,#request-r
 .crumb-no{flex:none;font-size:11px;color:var(--ink-3)}
 .crumb-stage{background:transparent!important;padding:0!important;height:auto!important}
 .desk .contact:empty::before{content:'아직 받은 사진이 없어요.';grid-column:1/-1;font-size:14px;color:var(--ink-3)}
+/* 직원 화면의 받은 자료 · 올린 그림은 로고와 자료 그림이 잘리지 않게 칸 안에 통째로 담는다(P2-12). */
+.desk .contact img{object-fit:contain}
 @media (max-width:640px){
   .entry .welcome-work-grid{grid-template-columns:minmax(0,1fr);gap:26px}
   .entry .welcome-work--portrait{max-width:280px}

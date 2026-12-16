@@ -1,5 +1,6 @@
 import {createHash} from 'node:crypto';
 import {staffDeliveryReview,customerDeliveryReview,customerEarlierDeliveryReviews} from './client-delivery-review.mjs';
+import {addonsOf,openAddonRequests} from './pulse-addons.mjs';
 
 const hash=value=>createHash('sha256').update(JSON.stringify(value)).digest('hex');
 const records=value=>Array.isArray(value)?value:[];
@@ -10,6 +11,9 @@ const STATUS={no_delivery:'납품 전',waiting_receipt:'고객이 받았다고 �
 // 작품 소개 공개 동의(12-07 GA2): 동의를 남긴 납품 묶음(deliveryKey)과 지금 묶음이 같을 때만 지금 동의로 읽는다 — 새 최종 파일이 붙으면 앞 동의는 물려 가지 않는다.
 export function currentPortfolioConsent(row,deliveryKey){const consent=row?.portfolioConsent;return deliveryKey&&consent&&consent.deliveryKey===deliveryKey&&['allow','decline'].includes(consent.value)?consent.value:'';}
 const requestMessages=row=>records(row.messages).filter(message=>message.author==='customer'&&['feedback','support'].includes(message.action));
+// 납품 뒤 추가 서비스(P1-3): 진행 중인 요청(요청 도착 · 검토 · 견적 · 진행)은 마감 전에 정리할 남은 일이다. 요청이 열려 있을 때만 일 열쇠에 넣어,
+// 추가 서비스가 없던 옛 마감 기록은 그대로 맞고, 마감 뒤 새 요청이 오면 마감이 풀렸다가 요청을 마치면 다시 맞는다.
+const openAddons=row=>openAddonRequests(row?.studio);
 
 // The key names the exact approved preview and complete current final-file set.
 // A new file (even under the same approval) cannot inherit a previous receipt.
@@ -22,7 +26,7 @@ export function clientDeliveryIdentity(row){
 }
 
 export function clientCloseoutWorkKey(row,identity=clientDeliveryIdentity(row)){
-  return hash({deliveryKey:identity.deliveryKey,title:row.title,nextContactDate:row.nextContactDate||'',workRevision:row.closeoutWorkRevision||0,requests:requestMessages(row).map(message=>({id:message.id,action:message.action,resolved:message.resolved===true,resolvedAt:message.resolvedAt||null,workflow:message.workflow||null})),followUpHistory:records(row.followUpHistory).map(entry=>({id:entry.id,at:entry.at,disposition:entry.disposition,nextContactDate:entry.nextContactDate}))});
+  return hash({deliveryKey:identity.deliveryKey,title:row.title,nextContactDate:row.nextContactDate||'',workRevision:row.closeoutWorkRevision||0,requests:requestMessages(row).map(message=>({id:message.id,action:message.action,resolved:message.resolved===true,resolvedAt:message.resolvedAt||null,workflow:message.workflow||null})),followUpHistory:records(row.followUpHistory).map(entry=>({id:entry.id,at:entry.at,disposition:entry.disposition,nextContactDate:entry.nextContactDate})),...(openAddons(row).length?{addons:openAddons(row).map(item=>({id:item.id,status:item.status}))}:{})});
 }
 
 export function buildClientCloseout(row,{now=new Date().toISOString()}={}){
@@ -30,19 +34,20 @@ export function buildClientCloseout(row,{now=new Date().toISOString()}={}){
   const receipt=deliveryKey?records(row.deliveryReceipts).findLast(entry=>entry.deliveryKey===deliveryKey)||null:null;
   const remindAfterDays=Number.isInteger(row.deliveryReminderDays)&&row.deliveryReminderDays>=0&&row.deliveryReminderDays<=30?row.deliveryReminderDays:3;
   const deliveredDay=day(deliveredAt),dueDate=deliveredDay&&remindAfterDays?nextDay(deliveredDay,remindAfterDays):'';
-  const requests=requestMessages(row),pendingRequests=requests.filter(message=>!message.resolved).length,nextContactDate=row.nextContactDate||'';
+  const requests=requestMessages(row),pendingRequests=requests.filter(message=>!message.resolved).length,nextContactDate=row.nextContactDate||'',pendingAddons=openAddons(row).length;
   const workKey=clientCloseoutWorkKey(row,identity),lastClosure=records(row.closureHistory).at(-1)||null;
-  const closure=deliveryKey&&receipt&&lastClosure?.deliveryKey===deliveryKey&&lastClosure.receiptId===receipt.id&&lastClosure.workKey===workKey&&row.stage==='delivered'&&!pendingRequests&&!nextContactDate?lastClosure:null;
+  const closure=deliveryKey&&receipt&&lastClosure?.deliveryKey===deliveryKey&&lastClosure.receiptId===receipt.id&&lastClosure.workKey===workKey&&row.stage==='delivered'&&!pendingRequests&&!nextContactDate&&!pendingAddons?lastClosure:null;
   const checks=[
     {id:'delivery',label:'최종본 보냄',status:deliveryKey&&row.stage==='delivered'?'ready':'missing',text:deliveryKey&&row.stage==='delivered'?`${finals.length}개 최종 파일을 보냈어요.`:'「납품」에서 최종본을 고객에게 보여 주세요.'},
     {id:'receipt',label:'고객이 받았다고 했나',status:receipt?'ready':'missing',text:receipt?'고객이 받았다고 했어요.':'고객이 파일과 사용 안내를 받았다고 눌러야 해요.'},
     {id:'requests',label:'남은 문의와 수정',status:pendingRequests?'missing':'ready',text:pendingRequests?`답할 고객 요청이 ${pendingRequests}개 남았어요.`:'남은 문의나 수정 요청이 없어요.'},
     {id:'contact',label:'다음 연락',status:nextContactDate?'missing':'ready',text:nextContactDate?`${nextContactDate}에 잡힌 연락을 먼저 정리해 주세요.`:'잡힌 연락이 없어요.'},
+    ...(addonsOf(row.studio).length?[{id:'addons',label:'추가 서비스',status:pendingAddons?'missing':'ready',text:pendingAddons?`진행 중인 추가 서비스가 ${pendingAddons}개 있어요. 끝내거나 닫은 뒤 마감해 주세요.`:'진행 중인 추가 서비스가 없어요.'}]:[]),
   ];
   const status=row.stage==='archived'?'archived':!deliveryKey?'no_delivery':closure?'closed':!receipt?'waiting_receipt':checks.some(check=>check.status!=='ready')?'follow_up':'ready';
-  const summaryText=[`${row.title} · 마감 요약`,`승인 시안: ${approvedPreview?.label||'없음'}${approvedPreview?.approvedAt?' · 승인 '+when(approvedPreview.approvedAt):''}`,`납품 파일: ${finals.length?finals.map(version=>version.label).join(', '):'없음'}`,`납품 등록: ${when(deliveredAt)||'없음'}`,`고객이 받았다고 한 때: ${receipt?when(receipt.confirmedAt):'아직'}`,`문의와 수정: ${requests.filter(message=>message.resolved).length}개 처리 · ${pendingRequests}개 남음`,`다음 연락: ${nextContactDate||'없음'}`].join('\n');
+  const summaryText=[`${row.title} · 마감 요약`,`승인 시안: ${approvedPreview?.label||'없음'}${approvedPreview?.approvedAt?' · 승인 '+when(approvedPreview.approvedAt):''}`,`납품 파일: ${finals.length?finals.map(version=>version.label).join(', '):'없음'}`,`납품 등록: ${when(deliveredAt)||'없음'}`,`고객이 받았다고 한 때: ${receipt?when(receipt.confirmedAt):'아직'}`,`문의와 수정: ${requests.filter(message=>message.resolved).length}개 처리 · ${pendingRequests}개 남음`,`다음 연락: ${nextContactDate||'없음'}`,...(addonsOf(row.studio).length?[`추가 서비스: ${pendingAddons?`${pendingAddons}개 진행 중`:'진행 중인 것 없음'}`]:[])].join('\n');
   // 고객 후기(review)는 함께 보이기만 하고 status · checks · canClose에는 끼지 않는다 — 후기가 없어도 마감할 수 있다.
-  return {deliveryKey,approvedPreviewId,deliveredAt,files:finals.map(({id,label})=>({id,label})),receipt:receipt?{confirmedAt:receipt.confirmedAt}:null,portfolioConsent:currentPortfolioConsent(row,deliveryKey),review:staffDeliveryReview(row,deliveryKey),remindAfterDays,dueDate,overdue:!!(deliveryKey&&row.stage==='delivered'&&!receipt&&dueDate&&day(now)>=dueDate),status,statusLabel:STATUS[status],pendingRequests,nextContactDate,canClose:status==='ready',checks,closure,lastClosure,summaryText,requestText:deliveryKey?`${row.title} 최종 파일과 사용 안내를 보내 드렸어요.\n파일: ${finals.map(version=>version.label).join(', ')}\n고객 화면에서 「파일과 안내 확인했어요」를 눌러 주세요. 궁금한 점은 후속 문의에 남겨 주세요.`:''};
+  return {deliveryKey,approvedPreviewId,deliveredAt,files:finals.map(({id,label})=>({id,label})),receipt:receipt?{confirmedAt:receipt.confirmedAt}:null,portfolioConsent:currentPortfolioConsent(row,deliveryKey),review:staffDeliveryReview(row,deliveryKey),remindAfterDays,dueDate,overdue:!!(deliveryKey&&row.stage==='delivered'&&!receipt&&dueDate&&day(now)>=dueDate),status,statusLabel:STATUS[status],pendingRequests,pendingAddons,nextContactDate,canClose:status==='ready',checks,closure,lastClosure,summaryText,requestText:deliveryKey?`${row.title} 최종 파일과 사용 안내를 보내 드렸어요.\n파일: ${finals.map(version=>version.label).join(', ')}\n고객 화면에서 「파일과 안내 확인했어요」를 눌러 주세요. 궁금한 점은 후속 문의에 남겨 주세요.`:''};
 }
 
 export function customerClientCloseout(row){

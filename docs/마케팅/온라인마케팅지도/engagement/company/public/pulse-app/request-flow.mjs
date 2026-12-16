@@ -917,7 +917,8 @@ export function mountRequestFlow(root,{backend,onRoom,onExit}){
   // 12-16 적은 내용 판의 Esc는 창(window)에 건다 — 판 안의 글이나 바탕을 누르면 초점이 문서(body)로 빠져, 의뢰서(host)에 건 듣개에는 키가 닿지 않았다(교차 검수 A1 · GA1).
   // 뒤로 가기(popstate)처럼 창에 걸고 의뢰서를 닫을 때 뗀다.
   // 초점이 판 밖(문서)으로 빠져 있었으면 판을 여는 단추로 돌려 둔다.
-  const onSheetKey=event=>{if(event.key!=='Escape'||event.defaultPrevented||!host.classList.contains('sheet-open'))return;event.preventDefault();setSheet(false);if(!host.contains(document.activeElement))$('.sx-q-open-credits')?.focus({preventScroll:true});};
+  // 앱의 그림 크게 보기처럼 판 위에 모달 대화상자가 떠 있으면 Esc는 그 대화상자 몫이다. 뒤의 판은 그대로 둔다.
+  const onSheetKey=event=>{if(event.key!=='Escape'||event.defaultPrevented||!host.classList.contains('sheet-open')||document.querySelector('dialog[open]'))return;event.preventDefault();setSheet(false);if(!host.contains(document.activeElement))$('.sx-q-open-credits')?.focus({preventScroll:true});};
   addEventListener('keydown',onSheetKey);
   host.addEventListener('keydown',event=>{if(event.key==='Enter'&&!event.isComposing&&event.target.matches?.('[data-guess]')){event.preventDefault();actions.guessgo();return;}if(event.key==='Enter'&&!event.shiftKey&&!event.isComposing&&!['TEXTAREA','BUTTON','A'].includes(event.target.tagName)&&!['file','checkbox'].includes(event.target.type)&&event.target.dataset?.status===undefined&&step().id!=='review'){event.preventDefault();actions.next();}});
   // 휴대폰 뒤로 가기는 앞 질문으로 간다. 기록에는 한 칸만 더 쌓아 두고 누를 때마다 다시 채운다.

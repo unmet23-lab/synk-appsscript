@@ -10,6 +10,8 @@ function sceneContext(row,sceneId){const scene=rows(row.studio?.scenes).find(sce
 function effective(row,request,workflow,reviewerId){
   const context=sceneContext(row,request.sceneId),{scene}=context;let status=workflow?.status||'open',reason='고객이 장면에 남긴 수정 요청이에요.';
   if(row.stage==='archived'){status='archived';reason='보관한 프로젝트예요. 보관을 풀어야 장면을 다시 볼 수 있어요.';}
+  // 손님이 뒤 판 전체를 승인해 닫힌 요청은 그 뒤 장면을 고치거나 담당자가 바뀌어도 다시 열리지 않는다(다시 열기로만 연다 — P2-5).
+  else if(status==='done'&&workflow?.action==='customer_round_approval'){reason=Number.isSafeInteger(workflow.approvedRound)?`고객이 ${workflow.approvedRound}판 전체를 승인해 닫혔어요.`:'고객이 판 전체를 승인해 닫혔어요.';}
   else if(!context.available){status='unavailable';reason=!scene?'그 장면을 찾지 못했어요. 담당자가 봐 주세요.':scene.visibility!=='customer'?'장면이 고객에게 안 보이는 상태예요. 고친 장면을 공개해 주세요.':'장면에 연결된 자료가 없어요. 원본을 봐 주세요.';}
   else if(['review','waiting_customer','done'].includes(status)&&(workflow.resultSceneRevision!==scene.revision||workflow.resultFingerprint!==context.fingerprint||workflow.reviewerId!==(reviewerId||null)||workflow.ownerId!==row.ownerId)){
     status='stale';reason='제출한 뒤에 장면·자료나 담당자·검토자가 바뀌었어요. 지금 장면을 다시 연결해 주세요.';
@@ -44,6 +46,20 @@ export function customerSceneRequests(row,options={}){
   return {items,pendingCount:items.filter(item=>item.status!=='done').length,doneCount:items.filter(item=>item.status==='done').length};
 }
 
+// 판 전체 승인(pulse-requests approve_draft)이 그 판에 든 장면의 열린 수정 요청을 함께 닫는다(P2-5).
+// 손님이 그 장면이 든 판을 통째로 확인했으니, 장면마다 따로 제출하고 손님이 다시 확인하는 길을 기다리지 않는다. 이미 끝난 요청과 판에 없는 장면의 요청은 그대로 둔다.
+export function closeSceneRequestsByRound(row,round,{at,reviewerId=row.reviewerId||null}={}){
+  if(!round)return row.sceneRequestWorkflows;
+  // 판에 든 장면 목록이 없는 옛 판은 그 판을 보내기 전에 남긴 요청만 닫는다.
+  const inRound=new Set(rows(round.scenes).map(scene=>scene?.id).filter(Boolean)),covers=request=>inRound.size?inRound.has(request.sceneId):!!round.sentAt&&String(request.at||'')<String(round.sentAt);
+  const workflows=structuredClone(row.sceneRequestWorkflows||{});let changed=false;
+  for(const request of requests(row)){
+    if(!covers(request))continue;
+    const previous=workflows[request.id]||{},state=effective(row,request,previous,reviewerId);if(state.status==='done'||state.status==='archived'||rows(previous.history).length>=100)continue;
+    workflows[request.id]=append(previous,{...previous,status:'done',action:'customer_round_approval',approvedRound:round.round,actor:'customer',updatedAt:at,confirmedAt:at,note:previous.note||'',resultSceneRevision:state.scene?.revision??previous.resultSceneRevision??null,resultFingerprint:state.fingerprint||previous.resultFingerprint||'',ownerId:row.ownerId,reviewerId:reviewerId||null});changed=true;
+  }
+  return changed?workflows:row.sceneRequestWorkflows;
+}
 function append(workflow,event){const history=rows(workflow?.history);if(history.length>=100)throw fail('이 요청의 기록이 100개예요. 새 요청으로 이어 주세요.',409);return {...workflow,...event,history:[...history,{action:event.action,actor:event.actor,at:event.updatedAt,note:event.note||'',...(event.customerReviewId?{customerReviewId:event.customerReviewId}:{})}]};}
 export function applySceneRequestAction(row,input,{actor,at,canEdit=false,canReview=false,reviewerId=row.reviewerId||null}={}){
   const fields={start:['note'],submit:['sceneRevision','note','confirmed'],accept:['note','confirmed'],request_changes:['note'],reopen:['note']};

@@ -52,7 +52,7 @@ test('one table sends every customer notification to its place in the room (D10)
     [{tab:'review',messageId:'staff-reply'},roomProject(),{tab:'',versionId:'',journal:'m:staff-reply'}],
     [{tab:'review',commentId:'project-reply'},roomProject(),{tab:'',versionId:'',journal:'c:project-reply'}],
     [{tab:'history',versionId:'f1'},done,{tab:'review',versionId:'f1',focus:'delivery'}],
-    [{tab:'history'},done,{tab:'review',versionId:'f2',focus:'delivery'}],
+    [{tab:'history'},done,{tab:'review',versionId:'f1',focus:'delivery'}],
     [{tab:'desk'},roomProject(),{tab:'overview',versionId:''}],
     [{},roomProject(),{tab:'overview',versionId:''}],
   ];
@@ -124,16 +124,16 @@ test('one place to ask: the journal on every screen with its own support form an
 test('video and delivery are one screen: one player, the final first, files and the receipt in the pillar (D5 · D7 · D8)',()=>{
   for(const tab of ['history','review']){
     const html=projectView(state(delivered(),{tab}));
-    assert.match(html,/^<div class="sx-room sx-watch" data-room-a data-mode="customer" data-tab="review" data-state="receive"/,tab);assert.match(html,/<video id="review-video" playsinline preload="metadata" src="[^"]*\/pulse\/api\/media\/f2" data-version="f2"/,tab+': the last final first');
+    assert.match(html,/^<div class="sx-room sx-watch" data-room-a data-mode="customer" data-tab="review" data-state="receive"/,tab);assert.match(html,/<video id="review-video" playsinline preload="metadata" src="[^"]*\/pulse\/api\/media\/f1" data-version="f1"/,tab+': the main film (the first video of the bundle) first, not the last file (195판 P2-3)');
     assert.doesNotMatch(html,/data-final|\scontrols[\s>=]/,tab+': no second player');assert.equal(html.split('data-film-toggle aria-label="재생"').length-1,1,'one play button — the mark on the film is for the eye only');assert.match(html,/<button type="button" class="sx-watch-play" data-film-toggle tabindex="-1" aria-hidden="true">/);assert.equal(html.split('data-review-full').length-1,1);
     assert.match(html,/<section class="sx-gets" id="review-delivery" tabindex="-1" aria-label="납품">/);assert.doesNotMatch(html,/sx-watch-notes|id="review-approval"/,tab+': no notes or approval on a final');
     assert.equal(html.split('>파일 받기<').length-1,2,'one row per final');assert.match(html,/<p class="sx-small sx-deliver-guide">릴스에 그대로 올리세요\.<\/p>/,'the guide is open before the receipt button');
     assert.match(html,/<h1 class="sx-display" data-room-title>완성본을 받으세요<\/h1>/);assert.ok(html.indexOf('<b>15초 최종본</b>')>0&&html.indexOf('<b>15초 최종본</b>')<html.indexOf('<b>세로 30초</b>'),'files in the same order as the version picker');
     assert.match(html,/data-action="confirm-delivery"/);
   }
-  const first=projectView(state(delivered(),{tab:'review',versionId:'f1'}));assert.match(first,/data-version="f1"/);
+  const picked=projectView(state(delivered(),{tab:'review',versionId:'f2'}));assert.match(picked,/data-version="f2"/,'a picked file opens as it is');
   const looking=projectView(state(delivered(),{tab:'review',versionId:'v1'}));
-  assert.match(looking,/최종본이 도착했어요[\s\S]*data-action="version-pick" data-id="f2"><span>최종본 보기/);assert.doesNotMatch(looking,/>파일 받기</,'the approved preview is not offered as the deliverable');
+  assert.match(looking,/최종본이 도착했어요[\s\S]*data-action="version-pick" data-id="f1"><span>최종본 보기/);assert.doesNotMatch(looking,/>파일 받기</,'the approved preview is not offered as the deliverable');
   const waiting=projectView(state(roomProject({status:'confirmed',approvedAt:at,rounds:[round('images')]},{stage:'review',versions:[approved]}),{tab:'review'}));
   assert.match(waiting,/시안 승인을 마쳤어요[\s\S]*최종 파일을 준비하고 있어요/);assert.doesNotMatch(waiting,/>파일 받기</,'D7a');
   const open=projectView(state(roomProject({status:'confirmed',rounds:[round('images')]},{stage:'review',versions:[preview]}),{tab:'review'}));
@@ -229,7 +229,7 @@ test('argon 3a: the example draft scenes keep the head, the ask hint only while 
   const done=projectView(state(delivered(),{tab:'history'}));
   assert.match(done,/파일은 이 방이 열려 있는 동안 다시 받으실 수 있어요\. 다른 형식이나 길이가 필요하면 담당자에게 알려 주세요\.<\/p>\s*<p class="sx-deliver-links"><button type="button" class="sx-quiet" data-room-do="journal">담당자에게 묻기<\/button><\/p>/);
   const got=projectView(state(delivered({closeout:{deliveryKey:'k1',approvedPreviewId:'v1',canConfirm:false,receipt:{confirmedAt:at},files:[]}}),{tab:'history'}));
-  assert.match(got,/<p class="sx-body sx-room-lead" data-room-in>프로젝트를 마치면 이 방이 닫혀요\. 받은 파일은 따로 보관해 주세요\.<\/p>/);assert.match(got,/<p class="sx-small sx-deliver-foot">다른 형식이나 길이가/);
+  assert.match(got,/<p class="sx-body sx-room-lead" data-room-in>받으신 파일은 언제든 꺼내 쓰실 수 있도록 따로 보관해 주세요\.<\/p>/);assert.doesNotMatch(got,/방이 닫혀요/,'closing the project does not close the room (195판 P2-4)');assert.match(got,/<p class="sx-small sx-deliver-foot">다른 형식이나 길이가/);
   // Fable 최종 P3: 지운 예시 머리 상수를 옛 납품 화면이 부르지 않는다(예시가 옛 길로 가면 화면이 비던 지뢰).
   assert.doesNotMatch(read('views.mjs'),/EXAMPLE_LOGO/);
   assert.ok(read('film.css').includes(':is(html.sx.has-room-head:not(.is-staff) .app-header,.sx-room-bar.is-head)::before{content:none}'),'the app head and the example head share one rule, and neither draws a shade box over the sky');

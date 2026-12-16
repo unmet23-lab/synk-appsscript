@@ -44,7 +44,7 @@ test('preparing approved media and guidance remains internal until an explicit p
 
 test('publish atomically registers all selected files with the same exact approval and rejects repeat delivery',async t=>{
   const f=await fixture(t),project=f.approved();f.ready(project);let view=f.upload(project,'subtitle',metadata('application/x-subrip'),'한국어 자막');view=f.act(project,'update_item',{itemId:view.items[1].id,confirmed:true});const revision=view.projectRevision,approvedId=view.approvedPreview.id;
-  view=f.act(project,'publish',{confirmed:true});assert.equal(view.status,'delivered');assert.equal(view.canEdit,false);assert.equal(view.canPublish,false);assert.equal(view.projectRevision,revision+2);assert.equal(view.deliveredVersionIds.length,2);
+  view=f.act(project,'publish',{confirmed:true});assert.equal(view.status,'delivered');assert.equal(view.canEdit,false);assert.equal(view.canPublish,false);assert.equal(view.projectRevision,revision+1,'파일이 여럿이어도 공개는 프로젝트를 한 번에 쓴다');assert.equal(view.deliveredVersionIds.length,2);
   const row=f.clientProjects.project(project.user,project.id),finals=row.versions.filter(version=>version.kind==='final');assert.equal(row.stage,'delivered');assert.equal(finals.length,2);assert.ok(finals.every(version=>version.approvedPreviewId===approvedId&&version.guide));assert.equal(f.clientProjects.read(project.session.session).project.versions.filter(version=>version.kind==='final').length,2);
   throwsStatus(()=>f.act(project,'publish',{confirmed:true}),409);assert.equal(f.clientProjects.project(project.user,project.id).versions.filter(version=>version.kind==='final').length,2);
 });
@@ -107,9 +107,10 @@ test('uploads recheck revisions, validate trusted metadata and cannot be registe
 });
 
 test('a publish failure midway rolls back all final versions, customer events and draft markers',async t=>{
-  const f=await fixture(t),project=f.approved();f.ready(project);let view=f.upload(project,'subtitle',metadata('text/vtt'),'자막');view=f.act(project,'update_item',{itemId:view.items[1].id,confirmed:true});const beforeProject=f.store.get('clientProjects',project.id),beforeDraft=f.store.all('clientDeliveryDrafts')[0],original=f.clientProjects.addVersion;let count=0;
-  f.clientProjects.addVersion=(...args)=>{if(++count===2)throw Object.assign(new Error('합성 납품 두 번째 파일 실패'),{status:503});return original(...args);};try{throwsStatus(()=>f.act(project,'publish',{confirmed:true}),503);}finally{f.clientProjects.addVersion=original;}
-  assert.equal(count,2);assert.deepEqual(f.store.get('clientProjects',project.id),beforeProject);assert.deepEqual(f.store.all('clientDeliveryDrafts')[0],beforeDraft);assert.equal(f.service.get(project.user,project.id).canPublish,true);assert.equal(f.act(project,'publish',{confirmed:true}).deliveredVersionIds.length,2);
+  // 공개는 파일 전부를 addFinals 한 번으로 쓴다(P2-1). 두 번째 파일을 쓰다 실패하면 첫 파일도 남지 않는다.
+  const f=await fixture(t),project=f.approved();f.ready(project);let view=f.upload(project,'subtitle',metadata('text/vtt'),'자막');view=f.act(project,'update_item',{itemId:view.items[1].id,confirmed:true});const beforeProject=f.store.get('clientProjects',project.id),beforeDraft=f.store.all('clientDeliveryDrafts')[0],original=f.clientProjects.addFinals;let count=0;
+  f.clientProjects.addFinals=(user,id,input)=>{count++;return original(user,id,{...input,files:input.files.map((file,index)=>index===1?{...file,guide:{}}:file)});};try{throwsStatus(()=>f.act(project,'publish',{confirmed:true}),400);}finally{f.clientProjects.addFinals=original;}
+  assert.equal(count,1);assert.deepEqual(f.store.get('clientProjects',project.id),beforeProject);assert.deepEqual(f.store.all('clientDeliveryDrafts')[0],beforeDraft);assert.equal(f.service.get(project.user,project.id).canPublish,true);assert.equal(f.act(project,'publish',{confirmed:true}).deliveredVersionIds.length,2);
 });
 
 test('existing project version limit is enforced atomically for a multi-file delivery',async t=>{

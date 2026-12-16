@@ -7,7 +7,23 @@ const DOCUMENT_KIND='clientDeliveryDrafts',ITEM_LIMIT=40;
 const MIME_KINDS={'video/mp4':'video','video/webm':'video','image/png':'image','image/jpeg':'image','application/x-subrip':'subtitle','text/vtt':'subtitle'};
 const MIME_EXTENSIONS={'video/mp4':'mp4','video/webm':'webm','image/png':'png','image/jpeg':'jpg','application/x-subrip':'srt','text/vtt':'vtt'};
 const STATUS={no_preview:'시안 없음',waiting_approval:'고객 승인 전',feedback_pending:'남은 수정 요청 있음',archived:'보관됨',delivered:'고객에게 보임',preparing:'준비 중',ready:'보일 수 있음'};
-const defaults=()=>[{id:'video',kind:'video',label:'최종 영상',required:true,note:''},{id:'subtitle',kind:'subtitle',label:'자막',required:false,note:''},{id:'thumbnail',kind:'image',label:'썸네일',required:false,note:''}];
+// 줄 파일 종류의 처음 값: 손님이 고른 상품이 약속한 파일(request-data.mjs PACKAGES[].gets)을 꼭 주는 파일로 둔다.
+// 영상은 자막 있는 판과 없는 판을 따로, 30초 상품은 15초 · 6초 편집본도, 사진 상품은 다섯 장(count). 기업과 상품이 없는 옛 프로젝트는 전과 같은 셋.
+const need=(id,kind,label,required,note='',count=0)=>({id,kind,label,required,note,...(count>1?{count}:{})});
+const LEGACY_FILES=()=>[need('video','video','최종 영상',true),need('subtitle','subtitle','자막',false),need('thumbnail','image','썸네일',false)];
+const EXTRA_FILES=()=>[need('subtitle','subtitle','자막 파일',false),need('thumbnail','image','썸네일',false)];
+const FILM_PAIR=(id,name,note='')=>[need(id,'video',`${name}(자막 있는 판)`,true,note),need(id+'-clean','video',`${name}(자막 없는 판)`,true,note)];
+const PACKAGE_FILES={
+  s15:()=>[...FILM_PAIR('video','15초 본편'),...EXTRA_FILES()],
+  s30:()=>[...FILM_PAIR('video','30초 본편'),...FILM_PAIR('cut15','15초 편집본'),...FILM_PAIR('cut6','6초 편집본'),...EXTRA_FILES()],
+  s60:()=>[...FILM_PAIR('video','본편','시리즈 세 편이면 세 편을 모두 담아 주세요.'),...EXTRA_FILES()],
+  corp:()=>[need('video','video','최종 영상',true,'협의한 구성의 영상과 기획서를 모두 담아 주세요.'),need('subtitle','subtitle','자막',false),need('thumbnail','image','썸네일',false)],
+  photo:()=>[need('photos','image','완성 사진',true,'다섯 장, 긴 변 2048px',5)],
+};
+const packageOf=row=>row?.studio?.request?.answers?.package;
+const defaults=row=>(Object.hasOwn(PACKAGE_FILES,packageOf(row)||'')?PACKAGE_FILES[packageOf(row)]:LEGACY_FILES)();
+// 한 종류에 몇 개를 담아야 하는지(사진 다섯 장). 없으면 하나.
+const needCount=requirement=>Number.isSafeInteger(requirement?.count)&&requirement.count>1?requirement.count:1;
 const object=value=>{if(!value||typeof value!=='object'||Array.isArray(value))throw fail('입력 내용을 다시 봐 주세요.');return value;};
 const exact=(value,keys)=>{object(value);if(Object.keys(value).some(key=>!keys.includes(key)))throw fail('입력 내용을 다시 봐 주세요.');};
 const text=(value,max,label,required=false)=>{if(typeof value!=='string'||value.length>max||/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/.test(value))throw fail(`${label}을 확인해 주세요.`);const result=value.trim();if(required&&!result)throw fail(`${label}을 입력해 주세요.`);return result;};
@@ -27,7 +43,7 @@ export function createClientDeliveryService({store,clientProjects,clock=()=>new 
   function readState(user,projectId){
     user=current(user);const row=clientProjects.project(user,projectId),preview=latestPreview(row),approved=preview?.approvedAt?preview:null;
     const stored=approved?store.get(DOCUMENT_KIND,key(row.id,approved.id)):null;
-    const draft=stored||{schema:1,projectId:row.id,approvedPreviewId:approved?.id||null,draftRevision:0,requirements:defaults(),items:[],guide:null,guideEdited:false,deliveredVersionIds:[]};
+    const draft=stored||{schema:1,projectId:row.id,approvedPreviewId:approved?.id||null,draftRevision:0,requirements:defaults(row),items:[],guide:null,guideEdited:false,deliveredVersionIds:[]};
     const delivered=approved?row.versions.filter(version=>version.kind==='final'&&version.approvedPreviewId===approved.id).map(version=>version.id):[];
     let status=row.stage==='archived'?'archived':!preview?'no_preview':!approved?'waiting_approval':row.messages.some(message=>message.author==='customer'&&message.action==='feedback'&&!message.resolved)?'feedback_pending':delivered.length||draft.deliveredVersionIds.length?'delivered':'preparing';
     let writable=false;try{clientProjects.project(user,projectId,true);writable=true;}catch(error){if(![403,409].includes(error.status))throw error;}
@@ -45,7 +61,8 @@ export function createClientDeliveryService({store,clientProjects,clock=()=>new 
     const checks=[{id:'approval',label:'최신 시안 고객 승인',status:approved?'ready':'missing',text:approved?'고객이 최신 시안을 승인했어요.':'고객이 최신 시안을 아직 승인하지 않았어요.'},
       {id:'project',label:'보낼 수 있는 상태',status:status==='preparing'?'ready':'missing',text:status==='preparing'?'남은 수정 요청이 없고, 이 시안으로 보낸 적이 없어요.':STATUS[status]},
       {id:'files',label:'줄 파일',status:items.length?'ready':'missing',text:items.length?`${items.length}개를 담았어요.`:'파일이나 링크를 하나 이상 담아 주세요.'}];
-    for(const requirement of draft.requirements){const selected=items.filter(item=>item.requirementId===requirement.id),valid=selected.some(item=>typeMatches(item,requirement));checks.push({id:'requirement:'+requirement.id,label:requirement.label,status:!requirement.required||valid?'ready':'missing',text:!selected.length?(requirement.required?'꼭 주는 파일을 담아 주세요.':'안 줘도 되는 파일이에요.'):valid?'담았어요.':'파일 형식이 이 항목과 달라요.'});}
+    // 꼭 주는 종류는 맞는 형식의 파일이 약속한 수(사진 다섯 장 등)만큼 있어야 보일 수 있다 — 상품이 약속한 파일이 빠진 채 공개되지 않게.
+    for(const requirement of draft.requirements){const selected=items.filter(item=>item.requirementId===requirement.id),fit=selected.filter(item=>typeMatches(item,requirement)).length,count=needCount(requirement),valid=fit>=count;checks.push({id:'requirement:'+requirement.id,label:requirement.label,status:!requirement.required||valid?'ready':'missing',text:!selected.length?(requirement.required?(count>1?`꼭 주는 파일이에요. ${count}개를 담아 주세요.`:'꼭 주는 파일을 담아 주세요.'):'안 줘도 되는 파일이에요.'):valid?'담았어요.':fit&&count>1?`${count}개 가운데 ${fit}개를 담았어요. 나머지도 담아 주세요.`:'파일 형식이 이 항목과 달라요.'});}
     for(const item of items){const requirement=draft.requirements.find(entry=>entry.id===item.requirementId),matches=!!requirement&&typeMatches(item,requirement),confirmed=deliveryItemConfirmed(row,draft,item,inspection);checks.push({id:'item:'+item.id,label:item.label,status:!matches?'missing':confirmed?'ready':'manual',text:!matches?'파일 형식과 항목을 맞춰 주세요.':confirmed?'담당자가 열어 보고 확인했어요.':item.media?'파일을 열어 승인한 시안과 맞는지 봐 주세요.':'링크가 열리는지, 내용이 맞는지 직접 봐 주세요.'});}
     checks.push({id:'capacity',label:'파일 자리',status:row.versions.length+items.length<=100?'ready':'missing',text:row.versions.length+items.length<=100?'담을 자리가 있어요.':'한 프로젝트에 파일은 100개까지예요. 줄 파일 수를 줄여 주세요.'});
     checks.push({id:'guide',label:'사용 안내',status:guide?.trim()?'ready':'missing',text:guide?.trim()?'사용 안내를 적었어요.':'사용 안내를 적어 주세요.'});
@@ -69,14 +86,15 @@ export function createClientDeliveryService({store,clientProjects,clock=()=>new 
   function deliverable(row,value){if(value===undefined||value==='')return '';if(typeof value!=='string'||!row.studio?.deliverables?.items?.some(item=>item.id===value))throw fail('납품 규격에 있는 항목을 골라 주세요.',400);return value;}
   function capacity(draft){if(draft.items.length>=ITEM_LIMIT)throw fail('담을 수 있는 파일은 40개까지예요.',409);}
   function persist(state,draft){const at=clock(),updated={...draft,draftRevision:state.draft.draftRevision+1,createdAt:draft.createdAt||at,updatedAt:at,updatedBy:state.user.id};store.put(DOCUMENT_KIND,key(state.row.id,state.approved.id),updated);return get(state.user,state.row.id);}
-  function requirements(value){if(!Array.isArray(value)||!value.length||value.length>12)throw fail('줄 파일 종류는 1~12개로 적어 주세요.');const ids=new Set();return value.map(entry=>{exact(entry,['id','kind','label','required','note']);if(typeof entry.id!=='string'||!/^[a-z][a-z0-9_-]{0,39}$/.test(entry.id)||ids.has(entry.id))throw fail('파일 종류 정보가 이상해요.');ids.add(entry.id);if(!['video','subtitle','image'].includes(entry.kind)||typeof entry.required!=='boolean')throw fail('파일 종류와 꼭 주는지 여부를 다시 봐 주세요.');return {id:entry.id,kind:entry.kind,label:text(entry.label,80,'파일 종류',true),required:entry.required,note:text(entry.note??'',500,'규격 메모')};});}
+  // count(한 종류에 담을 수)는 담당자 화면이 보내지 않아도 같은 id의 앞 값을 이어 쓴다.
+  function requirements(value,before=[]){if(!Array.isArray(value)||!value.length||value.length>12)throw fail('줄 파일 종류는 1~12개로 적어 주세요.');const ids=new Set();return value.map(entry=>{exact(entry,['id','kind','label','required','note','count']);if(typeof entry.id!=='string'||!/^[a-z][a-z0-9_-]{0,39}$/.test(entry.id)||ids.has(entry.id))throw fail('파일 종류 정보가 이상해요.');ids.add(entry.id);if(!['video','subtitle','image'].includes(entry.kind)||typeof entry.required!=='boolean')throw fail('파일 종류와 꼭 주는지 여부를 다시 봐 주세요.');if(entry.count!==undefined&&!(Number.isSafeInteger(entry.count)&&entry.count>=1&&entry.count<=ITEM_LIMIT))throw fail('담을 수를 다시 봐 주세요.');const count=entry.count??before.find(item=>item.id===entry.id)?.count;return {id:entry.id,kind:entry.kind,label:text(entry.label,80,'파일 종류',true),required:entry.required,note:text(entry.note??'',500,'규격 메모'),...(count>1?{count}:{})};});}
   function mutate(user,projectId,input){
     object(input);const fields={save_requirements:['requirements'],use_approved:['requirementId','label','deliverableItemId'],add_link:['requirementId','label','url','deliverableItemId'],update_item:['itemId','label','confirmed','deliverableItemId','confirmationToken'],remove_item:['itemId'],save_guide:['guide','translation'],publish:['confirmed']}[input.action];
     if(!fields)throw fail('요청 내용이 비어 있어요.');
     return store.transaction(()=>{
       const state=changing(user,projectId,input,fields),draft=structuredClone(state.draft);
       if(input.action==='save_requirements'){
-        const next=requirements(input.requirements);if(activeItems(draft).some(item=>!next.some(entry=>entry.id===item.requirementId)))throw fail('이 종류에 담은 파일을 먼저 빼 주세요.',409);
+        const next=requirements(input.requirements,draft.requirements);if(activeItems(draft).some(item=>!next.some(entry=>entry.id===item.requirementId)))throw fail('이 종류에 담은 파일을 먼저 빼 주세요.',409);
         draft.items=draft.items.map(item=>{const before=draft.requirements.find(entry=>entry.id===item.requirementId),after=next.find(entry=>entry.id===item.requirementId);return !item.removed&&JSON.stringify(before)!==JSON.stringify(after)?{...item,confirmed:false}:item;});draft.requirements=next;
       }else if(input.action==='use_approved'||input.action==='add_link'){
         requirement(draft,input.requirementId);capacity(draft);const label=text(input.label,120,'파일 이름',true);
@@ -98,7 +116,12 @@ export function createClientDeliveryService({store,clientProjects,clock=()=>new 
       else if(input.action==='publish'){
         if(input.confirmed!==true)throw fail('고객에게 보일지 확인 표시가 비어 있어요.');
         const view=inspect(state);if(!view.canPublish)throw fail('꼭 주는 파일을 담고 열어 본 뒤, 사용 안내를 적어 주세요.',409);
-        const ids=[];for(const item of activeItems(draft)){const currentRow=clientProjects.project(state.user,projectId,true);if(latestPreview(currentRow)?.id!==state.approved.id||!latestPreview(currentRow)?.approvedAt)throw fail('승인한 시안이 바뀌었어요. 다시 봐 주세요.',409);const said=draft.guideTranslation&&draft.guideTranslation.sourceHash===sourceHash(view.guide)?{translation:{guide:draft.guideTranslation.text}}:{};const result=clientProjects.addVersion(state.user,projectId,{revision:currentRow.revision,kind:'final',label:item.label,url:item.url||'',guide:view.guide,...said},item.media||null);ids.push(result.project.versions.at(-1).id);}
+        const currentRow=clientProjects.project(state.user,projectId,true);if(latestPreview(currentRow)?.id!==state.approved.id||!latestPreview(currentRow)?.approvedAt)throw fail('승인한 시안이 바뀌었어요. 다시 봐 주세요.',409);
+        const said=draft.guideTranslation&&draft.guideTranslation.sourceHash===sourceHash(view.guide)?{translation:{guide:draft.guideTranslation.text}}:{};
+        // 본편부터 올린다(줄 파일 종류 순서, 같은 종류는 담은 순서) — 손님 방은 묶음의 첫 영상을 본편으로 연다. 한 번에 저장해 알림도 한 번이다.
+        const order=new Map(draft.requirements.map((entry,i)=>[entry.id,i])),files=activeItems(draft).map((item,i)=>({item,i})).sort((a,b)=>(order.get(a.item.requirementId)??ITEM_LIMIT)-(order.get(b.item.requirementId)??ITEM_LIMIT)||a.i-b.i).map(({item})=>item);
+        const result=clientProjects.addFinals(state.user,projectId,{revision:currentRow.revision,files:files.map(item=>({label:item.label,url:item.url||'',guide:view.guide,...said,media:item.media||null}))});
+        const ids=result.project.versions.slice(-files.length).map(version=>version.id);
         draft.deliveredVersionIds=ids;draft.publishedAt=clock();draft.publishedBy=state.user.id;
       }
       return persist(state,draft);
@@ -135,7 +158,7 @@ export function createClientDeliveryService({store,clientProjects,clock=()=>new 
         const owner=store.get('users',row.ownerId);if(!owner?.active||owner.role==='viewer')continue;
         const draft=store.get(DOCUMENT_KIND,key(row.id,approved.id));
         if(row.versions.some(version=>version.kind==='final'&&version.approvedPreviewId===approved.id)&&!draft?.items?.some(item=>!item.removed))continue;
-        const fingerprint=deliveryCheckFingerprint(row,draft||{approvedPreviewId:approved.id,requirements:defaults(),items:[]});
+        const fingerprint=deliveryCheckFingerprint(row,draft||{approvedPreviewId:approved.id,requirements:defaults(row),items:[]});
         const report=status=>onProject({projectId:row.id,status,at:clock(),fingerprint});
         report('running');
         try{

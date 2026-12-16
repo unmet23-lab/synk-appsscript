@@ -7,7 +7,7 @@ const arrow='<span class="arw" aria-hidden="true">→</span>';
 const line=(label,action,extra='')=>`<button type="button" class="btn-line" data-action="${action}" ${extra}>${esc(label)}</button>`;
 const main=(label,action)=>`<button type="button" class="btn-main" data-action="${action}"><span>${esc(label)}</span>${arrow}</button>`;
 // 메일 알림 한 줄(판 2): 연결 · 받는 곳 · 순간마다 마지막 상태. 「Gmail에 넘김」까지만 안다 — 도착 · 반송은 founder@ 받은편지함에서 본다.
-const MAIL_MOMENT={request_received:'접수 확인',request_asked:'되묻기',direction_proposed:'방향 제안',draft_ready:'글 콘티',payment_requested:'결제 안내',images_ready:'장면 이미지',preview_ready:'영상 확인',final_ready:'납품',staff_reply:'담당자 답',due_changed:'받으실 날 고침'};
+const MAIL_MOMENT={request_received:'접수 확인',request_asked:'되묻기',direction_proposed:'방향 제안',draft_ready:'글 콘티',payment_requested:'결제 안내',images_ready:'장면 이미지',preview_ready:'영상 확인',final_ready:'납품',staff_reply:'담당자 답',due_changed:'받으실 날 고침',payment_confirmed:'결제 확인',addon_updated:'추가 서비스',receipt_nudge:'수령 확인 안내',numbers_day:'숫자 볼 날'};
 const MAIL_MOMENT_PHOTO={images_ready:'첫 장',preview_ready:'사진 확인'};
 const mailAt=at=>{const ms=Date.parse(at);if(!Number.isFinite(ms))return '';const k=new Date(ms+9*3600000).toISOString();return `${Number(k.slice(5,7))}/${Number(k.slice(8,10))} ${k.slice(11,16)}`;};
 function mailMoment(item){
@@ -444,6 +444,8 @@ function rdLinksForm(r){
     ${r.linksError?`<p class="rd-error" role="alert">${esc(r.linksError)}${r.linksConflict?' <button type="button" class="rd-text" data-rd-do="reload" data-key="links">다시 불러오기</button>':''}</p>`:''}${r.linksReloaded?'<p class="rd-hint">주소 묶음을 새로 불러왔어요. 저장하면 지금 칸의 내용으로 덮어요.</p>':''}
     <p class="rd-lf-save"><button type="button" class="rd-send" data-rd-do="save-links"${r.canEdit===false||r.saving?' disabled':''}>${esc(r.saving?'저장하는 중이에요':'주소 저장')}</button>${r.links?.films?.length?'<button type="button" class="rd-text" data-rd-do="cancel-links">그만두기</button>':''}</p></section>`;
 }
+// 숫자 볼 날을 잡는 추가 서비스(서버 pulse-addons.mjs ADDON_CHECKED와 같은 둘).
+const ADDON_CHECKED=['sales-tracking','monthly-hooks'];
 function addonsDeskBlock(r){
   const list=Array.isArray(r.addons)?r.addons:[];
   if(!list.length)return '';
@@ -457,13 +459,14 @@ function addonsDeskBlock(r){
         <div><span class="rd-addon-badge">${esc(meta.badge)}</span><h3>${esc(item.name||meta.name)}</h3></div>
         <span class="rd-addon-st is-${esc(item.status)}">${esc(ADDON_STATUS_LABEL[item.status]||item.status)}</span>
       </div>
-      <p class="rd-note">요청 ${esc(mailAt(item.at))}${Number.isSafeInteger(item.amount)?` · 안내 금액 ${esc(item.amount===0?'무료':won(item.amount))}`:''}</p>
+      <p class="rd-note">요청 ${esc(mailAt(item.at))}${Number.isSafeInteger(item.amount)?` · 안내 금액 ${esc(item.amount===0?'무료':won(item.amount))}`:''}</p>${item.checkDate?`<p class="rd-note" data-addon-check>다음에 숫자 볼 날 ${esc(item.checkDate)}</p>`:''}
       ${item.note?`<p class="rd-addon-note">손님 메모: ${esc(item.note)}</p>`:''}
       ${storeHref?`<p class="rd-addon-note">가게 주소: <a href="${esc(storeHref)}" target="_blank" rel="noopener noreferrer">${esc(storeHref)}</a></p>`:''}
       ${item.staffNote?`<p class="rd-addon-note">지금 안내 메모: ${esc(item.staffNote)}</p>`:''}
       ${edit&&!['done','closed'].includes(item.status)?(()=>{const itemStatuses=(item.status==='active'||item.startedAt)?statuses.filter(([val])=>val!=='reviewing'&&val!=='quoted'):statuses;return `<form class="rd-addon-form" data-form="desk-addon-update" data-id="${esc(item.id)}">
         <label class="rd-field">${item.status==='sent'?'진행 상태 (현재: 요청 도착 · 저장 시 아래 상태로 바뀜)':'진행 상태'}<select name="status">${itemStatuses.map(([val,label])=>`<option value="${val}"${(item.status===val||(item.status==='sent'&&val==='reviewing'))?' selected':''}>${esc(label)}</option>`).join('')}</select></label>
         ${item.addonId==='sales-tracking'?`<label class="rd-field">안내 금액<input type="text" value="무료 기본 포함" disabled><input type="hidden" name="amount" value="0"></label>`:`<label class="rd-field">안내 금액(원 · 무료는 0 · 비우면 금액 지움)<input type="text" inputmode="numeric" name="amount" value="${Number.isSafeInteger(item.amount)?esc(String(item.amount)):''}" placeholder="예: 0 또는 150000" maxlength="12"></label>`}
+        ${ADDON_CHECKED.includes(item.addonId)?`<label class="rd-field">다음에 숫자 볼 날(비워 두면 진행으로 바꿀 때 한 달 뒤로 잡혀요)<input type="date" name="checkDate" value="${esc(item.checkDate||'')}"></label>`:''}
         <label class="rd-field rd-addon-wide">손님에게 보일 안내 메모 (최대 500자)<textarea name="staffNote" rows="2" maxlength="500" placeholder="진행 일정이나 준비하실 내용을 적어 주세요.">${esc(item.staffNote||'')}</textarea></label>
         ${english?`<label class="rd-field rd-addon-wide">손님에게 보일 안내 메모 · 영어 (최대 1000자)<textarea name="staffNoteTr" rows="2" maxlength="1000" lang="en">${esc(said[`addon:${item.id}:staffNote`]?.text||'')}</textarea></label>`:''}
         <div class="rd-addon-acts"><button type="submit" class="rd-send" data-mutate>상태 · 안내 저장</button></div>

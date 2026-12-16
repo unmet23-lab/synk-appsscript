@@ -4,6 +4,7 @@ import {buildClientProjectGroups} from './client-project-groups.mjs';
 import {createClientTaskRechecksService} from './client-task-rechecks.mjs';
 import {buildClientDeadlineOverlaps} from './client-deadline-overlaps.mjs';
 import {clientRightsSourceVisible} from './client-rights-reminders.mjs';
+import {openAddonRequests,addonCheckDue,addonDay} from './pulse-addons.mjs';
 
 const fail=(message,status=400)=>Object.assign(new Error(message),{status});
 const latestPreview=row=>row.versions.filter(version=>version.kind==='preview').at(-1);
@@ -120,6 +121,17 @@ export function createClientWorkflowService({store,clientProjects,clientDelivery
       if(request.status==='done'||request.status==='archived'||!isOwner&&!(isReviewer&&request.status==='review'))continue;
       const group=request.status==='review'?(isReviewer?'review':'waiting'):request.status==='waiting_customer'?'waiting':'next';
       items.push({id:`client:${row.id}:scene-request:${request.id}`,kind:'scene_request',group,projectId:row.id,projectTitle:row.title,revision:row.revision,messageId:null,versionId:null,seconds:null,href:clientWorkflowHref(row.id)+'&requests=1',title:'장면을 고쳐 달래요 · '+row.title+' · '+request.title,text:request.reason||request.text,ownerId:row.ownerId,reviewerId:reviewer?.id||null,status:request.status,statusLabel:request.statusLabel,dueDate:row.dueDate||'',createdAt:request.createdAt,updatedAt:request.updatedAt,actionLabel:'장면 요청 열기',actions:[]});
+    }
+    // 납품 뒤 추가 서비스(P1-3): 열린 요청마다 담당자 일감 하나. 요청 도착은 답할 차례, 검토 중은 다음 할 일, 견적을 보낸 뒤와 진행 중은 기다림이고,
+    // 판매 추적 · 월간 점검의 숫자 볼 날이 되면 다음 할 일로 올라온다(그 날이 기한). 사람이 날을 기억하지 않아도 그날 일감이 선다.
+    if(isOwner)for(const addon of openAddonRequests(row.studio)){
+      const name=String(addon.name||'추가 서비스'),due=addonCheckDue(addon,today),checkDate=addonDay(addon.checkDate);
+      const view=addon.status==='sent'?{group:'reply',title:'추가 서비스 요청이 왔어요',text:addon.note||'고객이 요청한 추가 서비스를 보고 진행할지 안내해 주세요.',statusLabel:'새 요청'}
+        :addon.status==='reviewing'?{group:'next',title:'추가 서비스를 검토하고 있어요',text:'검토가 끝나면 견적이나 진행 안내를 고객에게 보내 주세요.',statusLabel:'검토 중'}
+        :addon.status==='quoted'?{group:'waiting',title:'추가 서비스 안내에 고객 답을 기다려요',text:addon.staffNote||'고객이 진행할지 알려 주면 진행 중으로 바꿔 주세요.',statusLabel:'고객 차례'}
+        :due?{group:'next',title:'판매 숫자를 볼 날이에요',text:'고객과 약속한 판매 숫자를 확인해 방에 올려 주세요. 다음 날을 새로 잡거나 완료로 바꿔 주세요.',statusLabel:checkDate<today?'숫자 볼 날 지남':'오늘 숫자 보기'}
+        :{group:'waiting',title:'추가 서비스 진행 중',text:checkDate?`다음에 숫자 볼 날은 ${Number(checkDate.slice(5,7))}월 ${Number(checkDate.slice(8,10))}일이에요.`:addon.staffNote||'진행을 마치면 완료로 바꿔 주세요.',statusLabel:'진행 중'};
+      items.push({id:`client:${row.id}:addon:${addon.id}`,kind:'client_addon',group:view.group,projectId:row.id,projectTitle:row.title,revision:row.revision,messageId:null,versionId:null,seconds:null,href:'/pulse-app/?'+new URLSearchParams({mode:'staff',project:row.id,tab:'results'}),title:`${view.title} · ${row.title} · ${name}`,text:view.text,ownerId:row.ownerId,reviewerId:null,status:due?(checkDate<today?'overdue':'due'):addon.status,statusLabel:view.statusLabel,dueDate:addon.status==='active'?checkDate:'',createdAt:addon.at||row.createdAt,updatedAt:addon.updatedAt||addon.at||row.updatedAt,actionLabel:'추가 서비스 열기',actions:[]});
     }
     if(isOwner&&changes?.enabled&&['pending','reviewed'].includes(changes.status)){
       items.push({id:`client:${row.id}:changes`,kind:'client_changes',group:'next',projectId:row.id,projectTitle:row.title,revision:row.revision,messageId:null,versionId:null,seconds:null,href:clientWorkflowHref(row.id)+'&changes=1',title:'확정한 뒤 바뀐 게 있어요 · '+row.title,text:changes.status==='reviewed'?'바뀐 것을 다 봤어요. 지금 내용을 새 기준으로 잡아 주세요.':'확정한 뒤 바뀐 내용이 장면·일정·조건에 닿는지 봐 주세요.',ownerId:row.ownerId,reviewerId:null,status:changes.status,statusLabel:changes.statusLabel,dueDate:'',createdAt:row.createdAt,updatedAt:row.updatedAt,actionLabel:'바뀐 것 보기',actions:[]});

@@ -6,7 +6,7 @@ import {pipeline} from 'node:stream/promises';
 import {validMediaSignature} from './studio-media.mjs';
 import {ensureLocalMedia,MEDIA_NAME} from './studio-media-cloud.mjs';
 import {emptyPulseStudio} from './pulse-studio.mjs';
-import {recordSceneReview} from './client-scene-requests.mjs';
+import {recordSceneReview,closeSceneRequestsByRound} from './client-scene-requests.mjs';
 import {ALL_CASTING_MODELS,OUTFIT_IDS,HAIR_IDS,isOriginalCharacter} from './public/pulse-app/casting-catalog.mjs';
 import {castingOf,personaRefOf,MODEL_CHOICE_KINDS,MODEL_OPTIONAL_CHOICES} from './public/pulse-app/casting-choice.mjs';
 import {LOCALES} from './public/pulse-app/i18n.mjs';
@@ -18,6 +18,7 @@ import {PROGRESS_FIELDS,applyProgressAction,progressOf,progressCustomerView} fro
 import {auditFromAnswers,normalizeAuditCard,auditCoreHash,AUDIT_CORE_FIELDS} from './pulse-audit.mjs';
 import {kmongPaidRequest} from './pulse-room-facts.mjs';
 import {READ_LIMITS} from './pulse-request-read.mjs';
+import {slotsFor} from './public/pulse-app/request-data.mjs';
 
 // 초대 없이 시작하는 공개 의뢰서(2026-11-04, 설계 docs/마케팅/PULSE_의뢰흐름_20261104/README.md 5절).
 // 공개 경로라 프로젝트는 「보내기」에서만 생긴다. 그 전의 초안 · 파일은 따로 두어 스팸이 직원 서버의 프로젝트 · 백업으로 번지지 않게 하고,
@@ -82,6 +83,14 @@ const NOTICE_LABEL={'health-food':'건강기능식품',alcohol:'주류','functio
 const NOTICES=[...Object.keys(NOTICE_LABEL),'none','unsure'];
 const POINTS=['전개 · 구성','색감 · 빛','카메라 · 속도','모델 연기','소리 · 음악'];
 export const REQUEST_SLOTS=['front','side','logo','label','use','detail','screens','space','menu','guide','scene','sound','etc'];
+// 되묻기가 묻는 자료 칸(P1-2): 담당자가 고른 칸, 없으면 물음 글에 든 칸 이름(그 업종의 칸 이름이나 「 · 」로 나눈 한 갈래, 가장 긴 것). 기타는 고르지 않는다.
+// 답으로 올린 파일이 기타로 들어와도 이 칸으로 옮겨, 손님 방 「받은 자료」와 직원 자동 점검이 그 칸을 채운 것으로 본다.
+export function askSlot(ask,answers){
+  if(REQUEST_SLOTS.includes(ask?.slot)&&ask.slot!=='etc')return ask.slot;
+  const said=String(ask?.label||'').replace(/\s+/g,' ');if(!said)return '';
+  const hits=slotsFor(answers?.kind).filter(slot=>slot.id!=='etc'&&REQUEST_SLOTS.includes(slot.id)).flatMap(slot=>[String(slot.label),...String(slot.label).split(' · ')].filter(name=>name.length>=2&&said.includes(name)).map(name=>({id:slot.id,size:name.length})));
+  return hits.sort((a,b)=>b.size-a.size)[0]?.id||'';
+}
 // 초안만 받는 인물 사진 칸(판 3): 접수 뒤 프로젝트 길(receiveProjectFile)은 이 칸을 받지 않는다 — 인물 사진이 프로젝트 자료(초대 링크로 열림)로 가면 안 된다.
 const DRAFT_SLOTS=[...REQUEST_SLOTS,...PERSONA_SLOTS];
 // 다국어 · 전용 인물 판 1(2026-11-09, 기획 12-2 「답 구조」 — 더하기만): 고른 모델의 헤어(캐스팅북 헤어 1 · 2 · 3), 소통 언어,
@@ -869,7 +878,7 @@ export function applyRequestAction({studio,row,input,staff,stamp,personas,locale
   }
   if(action==='request_ask'){
     if(!Array.isArray(input.items)||!input.items.length||input.items.length>8)throw fail('물어볼 것을 확인해 주세요.');
-    const pairs=[],items=input.items.map(item=>{if(!object(item))throw fail('물어볼 것을 확인해 주세요.');const label=text(item.label,120);if(!label)throw fail('물어볼 것을 적어 주세요.');const made={id:randomUUID(),label,why:text(item.why,300),status:'open',at:now},said=inlineObject(item.translation,['label','why']);pairs.push({key:`ask:${made.id}:label`,source:made.label,max:120,text:said.label},{key:`ask:${made.id}:why`,source:made.why,max:300,text:said.why});return made;});
+    const pairs=[],items=input.items.map(item=>{if(!object(item))throw fail('물어볼 것을 확인해 주세요.');const label=text(item.label,120);if(!label)throw fail('물어볼 것을 적어 주세요.');const slot=askSlot({label,slot:item.slot},request.answers),made={id:randomUUID(),label,why:text(item.why,300),status:'open',at:now,...(slot?{slot}:{})},said=inlineObject(item.translation,['label','why']);pairs.push({key:`ask:${made.id}:label`,source:made.label,max:120,text:said.label},{key:`ask:${made.id}:why`,source:made.why,max:300,text:said.why});return made;});
     applyInlineTranslations(studio,pairs,{locale,stamp});
     // 확인을 마친 뒤에 더 물어도 「확인 끝」은 지우지 않는다(고객 방은 열린 물음을 먼저 보인다).
     studio.request={...request,status:request.confirmedAt?request.status:'asking',asks:[...request.asks,...items].slice(-40)};
@@ -881,7 +890,10 @@ export function applyRequestAction({studio,row,input,staff,stamp,personas,locale
     const file=fileId?(request.files||[]).find(item=>item.id===fileId):null;if(fileId&&!file)throw fail('올린 파일을 찾지 못했어요.',404);
     if(!value&&!fileId)throw fail('답이나 파일을 보내 주세요.');
     const asks=request.asks.map(item=>item.id===ask.id?{...item,status:'answered',answer:value,fileId,fileName:file?.fileName||'',answeredAt:now}:item);
-    studio.request={...request,asks,status:request.confirmedAt?request.status:asks.some(item=>item.status==='open')?'asking':'submitted'};
+    // 답 파일이 기타 칸으로 들어왔으면 물은 칸으로 옮긴다(옛 화면 · 칸 없이 올린 답). 의뢰서 파일 줄, 자료함, 내려받기 자료가 같은 칸을 가리킨다.
+    const slot=file&&file.slot==='etc'?askSlot(ask,request.answers):'',moved=item=>item.id===file?.id?{...item,slot}:item;
+    if(slot){studio.assets=(studio.assets||[]).map(moved);if(Array.isArray(row?.intake?.files))row.intake={...row.intake,files:row.intake.files.map(moved)};}
+    studio.request={...request,asks,...(slot?{files:(request.files||[]).map(moved)}:{}),status:request.confirmedAt?request.status:asks.some(item=>item.status==='open')?'asking':'submitted'};
     return;
   }
   if(action==='request_confirm'){
@@ -1138,16 +1150,19 @@ export function applyRequestAction({studio,row,input,staff,stamp,personas,locale
   if(action==='approve_draft'){
     if(round.approvedAt)throw fail('이미 확인한 판이에요.',409);
     if(round.feedbackAt&&round.changes)throw fail('보내 주신 의견을 반영한 판을 곧 보내 드려요. 그 판에서 확인해 주세요.',409);
-    if(round.kind==='script'){studio.request={...request,rounds:request.rounds.map(value=>value.round===round.round?{...value,approvedAt:now,approvedBy:stamp.authorName}:value),scriptApprovedAt:now};return;}
+    // 판 전체 승인은 이 판에 든 장면의 열린 수정 요청(「장면을 고쳐 달래요」 일감)을 함께 닫는다(P2-5). 승인이 실제로 남는 길에서만 부른다.
+    const closeRoundRequests=()=>{row.sceneRequestWorkflows=closeSceneRequestsByRound({...row,studio},round,{at:now})||row.sceneRequestWorkflows;};
+    if(round.kind==='script'){studio.request={...request,rounds:request.rounds.map(value=>value.round===round.round?{...value,approvedAt:now,approvedBy:stamp.authorName}:value),scriptApprovedAt:now};closeRoundRequests();return;}
     // 제작이 시작되는 승인: 맞춤 제작이라 시작 뒤에는 환불 대신 수정 횟수로 고친다는 안내에 손님이 동의해야 한다(크몽 판매 이용약관 12조 — 사전 고지와 서면 동의).
     if(input.terms!==true)throw fail('제작을 시작하기 전에 취소 · 환불 안내를 확인해 주세요.');
     const rounds=request.rounds.map(value=>value.round===round.round?{...value,approvedAt:now,approvedBy:stamp.authorName,termsAcceptedAt:now}:value);
     // 사진 상품의 첫 장은 결제 전에도 승인을 받아 두고, 제작은 결제를 확인할 때 시작한다.
-    if(photoPackage(request)&&!requestPaid(request)){studio.request={...request,rounds};return;}
+    if(photoPackage(request)&&!requestPaid(request)){studio.request={...request,rounds};closeRoundRequests();return;}
     if(!requestPaid(request))throw fail('결제가 확인된 뒤에 제작을 시작할 수 있어요. 담당자가 결제를 확인하면 알려 드려요.',409);
     // 제작을 시작하기 전에 전용 인물 판을 다시 본다(그사이 사용 중지 · 만료됐으면 409, 아직 붙지 않았으면 409).
     assertCasting(castingOf(request,studio.strategy?.data?.castingSelection),personas,row,{start:true});
     studio.request={...request,rounds,approvedRound:round.round,approvedAt:now};
+    closeRoundRequests();
     if(['received','planning'].includes(row.stage)){row.stage='producing';row.closeoutWorkRevision=(row.closeoutWorkRevision||0)+1;}
     return;
   }

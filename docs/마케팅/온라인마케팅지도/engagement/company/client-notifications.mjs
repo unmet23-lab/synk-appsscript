@@ -102,7 +102,10 @@ export function appendClientNotificationEvents(previous,row){
     add(type,message.id,type==='review_requested'?['reviewer']:type==='changes_requested'||type==='review_accepted'?['owner']:['owner','reviewer'],{messageId:message.id,versionId:message.workflow?.resultVersionId||message.versionId||null,workflowAt:historyEntry?.at||null,workflowAction:historyEntry?.action||null});
   }
   const oldVersions=new Set((previous?.versions||[]).map(version=>version.id));
-  for(const version of row.versions||[])if(!oldVersions.has(version.id))add(version.kind==='final'?'final_ready':'preview_ready',version.id,['customer'],{versionId:version.id,tab:version.kind==='final'?'history':'review'});
+  // 시안은 올린 파일마다 하나. 최종본은 한 번 공개(한 번 쓰기)에 묶음의 첫 파일(본편)로 하나 — 파일 네 개에 「최종본이 왔어요」가 네 번 쌓이지 않게.
+  const newVersions=(row.versions||[]).filter(version=>!oldVersions.has(version.id)),firstFinal=newVersions.find(version=>version.kind==='final');
+  for(const version of newVersions)if(version.kind!=='final')add('preview_ready',version.id,['customer'],{versionId:version.id,tab:'review'});
+  if(firstFinal)add('final_ready',firstFinal.id,['customer'],{versionId:firstFinal.id,tab:'history'});
   const oldReceipts=new Set((previous?.deliveryReceipts||[]).map(receipt=>receipt.id));
   for(const receipt of row.deliveryReceipts||[])if(!oldReceipts.has(receipt.id))add('customer_delivery_receipt',receipt.id,['owner','reviewer'],{deliveryReceiptId:receipt.id,deliveryKey:receipt.deliveryKey,actorId:'customer'});
   const history=row.history?.at(-1),action=history?.action?.replace(/^PULSE (?:기획|제작) /,'');
@@ -131,10 +134,11 @@ export function appendClientNotificationEvents(previous,row){
       if(actorId==='customer'&&PEOPLE_STAFF[kind]&&(kind!=='closed'||item.closed?.by==='customer'))add(PEOPLE_STAFF[kind],item.id,['owner','reviewer'],{tab:'desk',actorId:'customer'});
       if(actorId!=='customer'&&PEOPLE_CUSTOMER[kind]&&(kind!=='closed'||item.closed?.by==='staff'))add(PEOPLE_CUSTOMER[kind],item.id,['customer'],{tab:'people',peopleId:item.id});
     }
-    if(/^addon_/.test(action||''))for(const {kind,item} of addonEvents(before,studio)){
+    if(/^addon_/.test(action||''))for(const {kind,item,statusChanged} of addonEvents(before,studio)){
       if(actorId==='customer'&&kind==='sent')add('customer_addon_request',item.id,['owner','reviewer'],{tab:'results',actorId:'customer'});
       if(actorId==='customer'&&kind==='closed'&&item.closed?.by==='customer')add('customer_addon_cancel',item.id,['owner','reviewer'],{tab:'results',actorId:'customer'});
-      if(actorId!=='customer'&&kind!=='sent')add('addon_updated',`${item.id}:${row.revision}`,['customer'],{tab:'overview',addonId:item.id});
+      // addonStatus: 진행 상태가 바뀐 저장에만 싣는다 — 메일(pulse-mail addon_updated)은 견적 · 시작 · 마침으로 바뀐 때만 나간다.
+      if(actorId!=='customer'&&kind!=='sent')add('addon_updated',`${item.id}:${row.revision}`,['customer'],{tab:'overview',addonId:item.id,...(statusChanged?{addonStatus:item.status}:{})});
     }
     if(actorId==='customer'&&customerActions[action]){const [type,tab]=customerActions[action];add(action==='request_submit'&&before.request?.submittedAt?'customer_request_edit':type,String(row.revision),['owner','reviewer'],{tab});}
     if(actorId!=='customer'){

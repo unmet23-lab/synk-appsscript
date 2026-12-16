@@ -177,7 +177,9 @@ test('납품 완료 카드: 크몽 주문은 구매확정 안내가 맨 앞, 매
   assert.match(all,/릴스 · 쇼츠: 9:16 세로/);assert.match(all,/유튜브: 16:9 가로/);assert.match(all,/상세페이지: 자막 없는 클린본/);
   const plain=guide('s30',['최종본']);
   assert.doesNotMatch(plain,/9:16 세로 파일을 그대로|16:9 가로 파일을 올리고|자막 없는 클린본을 넣고/);
-  assert.match(plain,/받으신 파일의 화면 비율에 맞춰 릴스 · 쇼츠, 유튜브, 상세페이지에 바로 올려 보세요\. 자막이 없는 클린본이 함께 있다면 상세페이지나 편집 소스로 활용하실 수 있어요\./);
+  // 30초 패키지는 자막 없는 판을 약속하니 「있다면」으로 미루지 않는다. 약속이 없는 상품은 그 말을 하지 않는다(195판 P2-7).
+  assert.match(plain,/받으신 파일의 화면 비율에 맞춰 릴스와 쇼츠, 유튜브, 상세페이지에 바로 올려 보세요\. 자막 없는 판은 상세페이지에 넣거나 다시 편집할 때 쓰실 수 있어요\./);assert.doesNotMatch(plain,/있다면/);
+  const corp=guide('corp',['최종 영상']);assert.match(corp,/받으신 파일의 화면 비율에 맞춰 릴스와 쇼츠, 유튜브, 상세페이지에 바로 올려 보세요\.<\/p>/);assert.doesNotMatch(corp,/자막 없는 판은/);
   const wide=guide('s15',['유튜브용 가로']);assert.match(wide,/유튜브: 16:9 가로/);assert.doesNotMatch(wide,/릴스 · 쇼츠: 9:16/);
   assert.doesNotMatch(guide('photo',['최종 사진']),/data-done-guide/,'사진은 매체별 영상 안내가 없다');
   // 받은 곳만 크몽인 옛 직접 결제(선결제 · 주문 번호 없음)는 크몽 구매확정 안내를 띄우지 않는다(CC6).

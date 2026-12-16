@@ -231,10 +231,12 @@ test('every model shows exactly its four casting-book photos as zoomable buttons
   assert.equal(seen.size,68);
   // 12-16 2028 로스터의 9:16 전신(405×720)도 3:4 칸에서 정수리와 신발이 잘리지 않게 통째로 담는다. 남는 양옆은 그 사진들의 바탕색이다
   const castingCss=await readFile(new URL('./public/pulse-app/casting.css',import.meta.url),'utf8');
-  assert.match(castingCss,/\.casting-photo img\{display:block;width:100%;height:auto;aspect-ratio:3\/4;object-fit:contain;background:#eeeff0;/,'a 9:16 full-body photo is shown whole in the 3:4 cell');
+  assert.match(castingCss,/\.casting-photo img\{display:block;width:100%;height:auto;aspect-ratio:3\/4;object-fit:cover;object-position:50% 20%;/,'look and scene photos fill the 3:4 cell and keep the face');
+  assert.ok(castingCss.includes('.casting-photo img[src$="-fullbody.webp"]{object-fit:contain;object-position:50% 50%;background:#eeeff0}'),'only a 9:16 full-body photo is shown whole in the 3:4 cell');
   // 손을 올려도 키우지 않는다 — 키우면 칸 높이를 꽉 채운 전신 사진의 위아래가 다시 잘린다(12-16 교차 검수 GA2).
   assert.doesNotMatch(castingCss,/\.casting-photo:hover img\{[^}]*transform/,'hovering a full-body photo does not scale it past the cell');
-  assert.doesNotMatch(castingCss,/\.casting-photo img\{[^}]*object-fit:cover/,'the casting photo cell never crops');
+  // 자르지 않는 것은 전신 사진이다. 허리 위 룩 · 장면 사진(9:16 f15-look-1 · 580×720 m03-context)은 칸을 채우고 얼굴 쪽을 남긴다(193판 최종 검수 F1)
+  assert.doesNotMatch(castingCss,/-fullbody\.webp"\]\{[^}]*object-fit:cover/,'a full-body photo is never cropped');
   assert.equal(CASTING_BOOK_URL,'https://synk.im/pulse/casting/');
   for(const [name,digest]of Object.entries(PHOTO_SHA256)){
     const bytes=await readFile(new URL('./public/pulse-app/assets/casting/photos/'+name,import.meta.url));
