@@ -31,6 +31,55 @@ function 읽기(file,날) {
   return v;
 }
 
+export function 미완료(v) {
+  return !!(v?.연결상태 || v?.목록?.some(x=>x.게시학습?.상태==='분류 확인 필요'));
+}
+
+function 현재(file,날) {
+  const 원본=읽기(file,날);
+  return 미완료(원본) ? 읽기(file+'.보완',날)??원본 : 원본;
+}
+
+function 분류기록(taste,게시) {
+  if (게시?.상태!=='성공') return {상태:'분류 확인 필요',
+    사유:['게시 장부','원장 조회','형식별 검증'].includes(게시?.사유)?게시.사유:'분류 준비'};
+  return {...게시,대조차이:게시.전체-taste.대조대상};
+}
+
+function 연결추가(v,연결하기,보완시각) {
+  try {
+    const 연결=연결하기(v);
+    if (Array.isArray(연결) && Buffer.byteLength(JSON.stringify({...v,연결}))<=62000) {
+      v.연결=연결;
+      if (보완시각) v.연결시각=보완시각;
+      delete v.연결상태;
+      return;
+    }
+  } catch { /* 연결에 실패해도 판단은 보존한다. */ }
+  v.연결상태='기획 대조 확인 필요';
+}
+
+// 최초 기록은 그대로 두고 빠진 집계만 보완한다. 모델과 자체 규칙은 다시 호출하지 않는다.
+async function 보완(v,ms,test,연결하기) {
+  const 시각=new Date(ms).toISOString();
+  const taste=v.목록.find(x=>x.종류==='taste');
+  if (taste.게시학습?.상태==='분류 확인 필요') {
+    try {
+      let 게시;
+      if (test) 게시=(await test.read()).게시;
+      else {
+        const { tier4Reader }=await import('./tier4-read.mjs');
+        const { 게시학습 }=await import('./오리진게시학습.mjs');
+        게시=await 게시학습(tier4Reader(),ms);
+      }
+      taste.게시학습=분류기록(taste,게시);
+      if (게시?.상태==='성공') taste.게시학습.보완시각=시각;
+    } catch { /* 다음 갱신에서 재시도한다. */ }
+  }
+  if (v.연결상태 && 연결하기) 연결추가(v,연결하기,시각);
+  return v;
+}
+
 async function 수집() {
   const { tier4Reader }=await import('./tier4-read.mjs');
   const reader=tier4Reader();
@@ -41,25 +90,41 @@ async function 수집() {
     const { runRehearsal }=await import('../결정론리허설.mjs');
     engines=(await runRehearsal(reader,{allEngines:true})).multiEngine.engines;
   } catch { /* 미조회 */ }
-  return { rows, engines };
+  let 게시;
+  try {
+    const { 게시학습 }=await import('./오리진게시학습.mjs');
+    게시=await 게시학습(reader,Date.now());
+  } catch { 게시={상태:'분류 확인 필요'}; }
+  return { rows, engines, 게시 };
 }
 
-export async function 엔진현황(ms,갱신=false,test) {
+export async function 엔진현황(ms,갱신=false,test,연결하기) {
   const 날=날짜(ms);
   try {
     const dir=폴더(test);
     if (!dir) return {날,상태:'미관측'};
     const file=path.join(dir,날+'.json');
-    const previous=읽기(file,날);
-    if (previous || !갱신) return previous??읽기(file+'.failed',날)??{날,상태:'미관측'};
+    const previous=현재(file,날);
+    if (!갱신 || (previous && !미완료(previous))) return previous??읽기(file+'.failed',날)??{날,상태:'미관측'};
     if ((!test && Math.abs(Date.now()-ms)>600000) || 판단중지(test ? test.env??{} : process.env)) return {날,상태:'중지'};
     fs.mkdirSync(dir,{recursive:true,mode:0o700});
     const lock=file+'.lock', tmp=file+'.'+randomUUID();
     try { fs.writeFileSync(lock,'',{flag:'wx',mode:0o600}); }
-    catch(e) { if (e.code==='EEXIST') return 읽기(file,날)??{날,상태:'작업 확인 필요'}; throw e; }
+    catch(e) { if (e.code==='EEXIST') return 현재(file,날)??{날,상태:'작업 확인 필요'}; throw e; }
     try {
-      const existing=읽기(file,날);
-      if (existing) return existing;
+      const existing=현재(file,날);
+      if (existing) {
+        if (!미완료(existing)) return existing;
+        const before=JSON.stringify(existing);
+        const result=await 보완(existing,ms,test,연결하기);
+        const data=JSON.stringify(result);
+        if (before!==data) {
+          if (Buffer.byteLength(data)>65536) throw Error('RECORD_TOO_LARGE');
+          fs.writeFileSync(tmp,data,{flag:'wx',mode:0o600});
+          fs.renameSync(tmp,file+'.보완');
+        }
+        return result;
+      }
       let engines,local;
       let 사유='원장 조회';
       try {
@@ -67,6 +132,10 @@ export async function 엔진현황(ms,갱신=false,test) {
         사유='입력 대조';
         engines=input.engines;
         local=await 자체대조(input.rows,test?.local);
+        if (input.게시) {
+          const taste=local.find(x=>x.종류==='taste');
+          taste.게시학습=분류기록(taste,input.게시);
+        }
       } catch {
         // 호출 전 실패만 재시도한다. SQL, 응답이나 예외 본문은 남기지 않는다.
         const failure={판:1,날,시각:new Date(ms).toISOString(),상태:'집계 확인 필요',사유};
@@ -90,6 +159,7 @@ export async function 엔진현황(ms,갱신=false,test) {
       const v={판:1,날,시각:new Date(ms).toISOString(),상태,문항수,목록,기간일:7,첫실패,
         모델:answer?.ok?answer.model:null,입력토큰:answer?.inputTokens??null,
         사유:answer?.ok===false?answer.reason:null};
+      if (연결하기) 연결추가(v,연결하기);
       fs.writeFileSync(tmp,JSON.stringify(v),{flag:'wx',mode:0o600});
       fs.renameSync(tmp,file);
       return v;
@@ -105,6 +175,10 @@ export async function 엔진이력(ms,test) {
 
 export function 엔진글(v) {
   if (!v?.목록) return [];
-  return v.목록.map(r=>r.업무+' 최근 7일 '+r.대조대상+'건 중 자체 규칙 응답 '+r.적용가능+
-    '건, 기존과 다른 판정 '+r.다른판정+'건. '+(r.우선점검??r.판단));
+  const 게시=v.목록.find(r=>r.종류==='taste')?.게시학습;
+  const 구분=게시?.상태==='성공'?['게시 성과 '+게시.전체+'건 중 '+게시.분류+'건을 플랫폼 '+게시.플랫폼수+'곳, 형식 '+게시.형식수+'가지로 구분했습니다. 분류 보류 '+게시.미분류+'건.'+
+    (게시.대조차이?' 자체 규칙 조회와 대상 수가 달라 따로 집계했습니다.':'')+
+    (게시.보완시각?' 최초 판단 뒤에 분류를 보완했습니다.':'')]:게시?[게시.상태]:[];
+  return 구분.concat(v.목록.map(r=>r.업무+' 최근 7일 '+r.대조대상+'건 중 자체 규칙 응답 '+r.적용가능+
+    '건, 기존과 다른 판정 '+r.다른판정+'건. '+(r.우선점검??r.판단)));
 }
