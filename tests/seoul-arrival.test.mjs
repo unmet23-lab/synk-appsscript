@@ -647,13 +647,27 @@ test('내 길: buildRoad가 roadMarks의 값으로 칸과 오디션을 그리고
  assert.match(build,/if\(r\.exam\)\{rows\.push\(examCard\(r,D,lock\)\);return;\}/,'오디션 카드는 같은 잠김을 받는다');
  assert.ok(!/i===1|i>1/.test(build),'배열 위치로 정하지 않는다');
  // examCard를 그대로 돌려 본다
- const card=new Function('L','IMG','state','SHOOT_TITLE','SHOOT_CROP','DOT_CROP',`${exam}return examCard;`)(x=>x,{idol:'i.webp'},{dream:'idol'},'촬영하는 날',[260,'40% 40%'],[[190,'50% 55%'],[280,'30% 42%'],[240,'72% 60%'],[320,'50% 30%'],[220,'20% 70%'],[300,'78% 38%'],[170,'50% 50%']]);
+ const art=/const DOT_CROP=\{\n[\s\S]*?\n\};\nconst dotArt=.*\n/.exec(app0)?.[0];assert.ok(art);
+ const make=dream=>new Function('L','IMG','state','SHOOT_TITLE',`${art}${exam}return {examCard,dotArt};`)(x=>x,{idol:'무대 뒤',idolGoal:'데뷔 무대',actor:'촬영장'},{dream},'촬영하는 날');
+ const card=make('idol').examCard;
  const D={scenes:['a','b','c','d','e','f','g']};
  const first=card({dream:0,goal:'자기소개 하기',exam:1},D,true);
  assert.match(first,/class="exam locked"/);assert.match(first,/곧 열려요/,'잠긴 채 곧 열려요');assert.match(first,/<small>오디션<\/small>/,'이야기 장면 이름');
  assert.doesNotMatch(first,/급/,'급 이름이 없다');
  const later=card({dream:1,goal:'일정 맞추기',exam:2},D,true);assert.doesNotMatch(later,/곧 열려요/);assert.doesNotMatch(later,/급/);
  assert.doesNotMatch(card({shoot:true,goal:'경험 말하고 되묻기',exam:3},D,true),/급/);
+ // 작은 사진: 꿈 장면 일곱과 촬영하는 날이 저마다 다른 자리를 보이고, 있는 사진을 쓰며, 칸을 다 덮는다
+ for(const [dream,from] of [['idol',['데뷔 무대','무대 뒤']],['actor',['촬영장']]]){
+  const art=make(dream).dotArt,all=[...Array.from({length:7},(_,i)=>art({dream:i})),art({shoot:true})];
+  assert.equal(new Set(all).size,8,dream);
+  for(const one of all){const [,url,size]=/^background-image:url\(([^)]+)\);background-size:(\d+)%;background-position:\d+% \d+%$/.exec(one);assert.ok(from.includes(url),one);assert.ok(size>=100,one);}
+ }
+});
+
+test('내 길: 아이돌의 목표 칸은 새 데뷔 무대 사진이고, 은퇴한 팀의 첫 화면 사진은 어디에도 남지 않는다',()=>{
+ assert.match(app0,/idolGoal:A\('debut-stage'\)/);assert.doesNotMatch(app0,/world-title-concert/);
+ // 데뷔 무대 사진은 무대에서 본 객석이다. 그림을 못 받아 손으로 그린 객석 뒤에는 깔지 않는다
+ assert.match(app0,/\$\('#crowdStage'\)\.src=state\.dream==='idol'\?IMG\.arenaBase:IMG\.actorGoal;/);
 });
 
 test('내 길 목표 칸: 「8화를 마치면 열려요」 아래 「내 4급」 줄은 다리가 keep4를 줄 때만 있고, 눌러도 서울행을 마친 것으로 적지 않는다',()=>{
@@ -698,4 +712,14 @@ test('바로가기 ?keep4=1과 그 탭 표시는 서울행을 건너뛴다(bypas
  for(const search of ['?keep4=0','?keep4=','?keep4=1x','?keep4=%EB%82%B4','?keep4=🙂'])assert.equal(seoulMode({search,feature:true}),'auto',search);
  for(const keep4Pending of ['1',1,{},null,undefined])assert.equal(seoulMode({search:'',feature:true,keep4Pending}),'auto',String(keep4Pending));
  assert.equal(seoulMode({search:'?keep4=1&'+'x=가'.repeat(2000),feature:true}),'bypass','아주 긴 주소');
+});
+
+test('계정 화면이 옮겨 쓰는 장면 사진 셋은 이 앱의 사진과 같은 파일이다 — 사진을 바꾸면 node tools/check-account-bundles.js --build로 사본도 다시 만든다',()=>{
+ const bytes=rel=>fs.readFileSync(path.join(ROOT,rel)),sum=b=>crypto.createHash('sha256').update(b).digest('hex');
+ const manifest=read('experiences/synk-account/build-manifest.json');
+ for(const id of ['train','gate','idol']){
+  const here=sum(bytes(`experiences/seoul-arrival/assets/img/${id}.webp`));
+  assert.equal(sum(bytes(`experiences/synk-account/assets/scene-${id}.webp`)),here,id);
+  assert.ok(manifest.includes(`"assets/scene-${id}.webp": "${here}"`),`${id} 목록`);
+ }
 });

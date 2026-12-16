@@ -12,10 +12,9 @@ import {fanLine} from './fan-lines.mjs';
 import {내길이름,꿈바꾸기,꿈바꾸기닫힘,꿈잠김글,부스고정,부스부르는말} from '../drama/s1/진도기록.mjs';
 const HOST=(()=>{try{if(window.parent!==window&&window.parent.location.origin===location.origin)return window.parent.SYNKSeoulHost||null;}catch{}return null;})();
 const A=name=>new URL(`./assets/img/${name}.webp`,import.meta.url).href;
-const CONCERT=new URL('../brand-opening/assets/world-title-concert-port-v3.webp',import.meta.url).href;   // 아이돌 꿈의 목표 칸 「데뷔 무대」에만 쓴다
 // 첫 화면 필름(리벳)에서 넷이 다 보이는 장. 첫 화면과 같은 파일이다
 const FILM_FOUR=new URL('../brand-opening/assets/world-title-rivet-still.webp',import.meta.url).href;
-const IMG={note1:A('note1'),mirror:A('mirror'),desk_idol:A('desk-idol'),desk_actor:A('desk-actor'),note:A('note0'),mom:A('mom'),airport:A('airport'),immigration:A('immigration'),room:A('room'),roomLit:A('room-lit'),drama:A('drama'),bag_idol:A('bag-idol'),bag_actor:A('bag-actor'),plane:A('plane'),train:A('train'),gate:A('gate'),booth:A('booth'),idol:A('idol'),actor:A('actor'),idolGoal:CONCERT,actorGoal:A('premiere'),theaterBase:A('theater-base'),theaterSeats:A('theater-seats'),arenaBase:A('arena-base'),arenaSeats:A('arena-seats'),tmoney:A('tmoney'),bus:A('bus')};
+const IMG={note1:A('note1'),mirror:A('mirror'),desk_idol:A('desk-idol'),desk_actor:A('desk-actor'),note:A('note0'),mom:A('mom'),airport:A('airport'),immigration:A('immigration'),room:A('room'),roomLit:A('room-lit'),drama:A('drama'),bag_idol:A('bag-idol'),bag_actor:A('bag-actor'),plane:A('plane'),train:A('train'),gate:A('gate'),booth:A('booth'),idol:A('idol'),actor:A('actor'),idolGoal:A('debut-stage'),actorGoal:A('premiere'),theaterBase:A('theater-base'),theaterSeats:A('theater-seats'),arenaBase:A('arena-base'),arenaSeats:A('arena-seats'),tmoney:A('tmoney'),bus:A('bus')};
 const AUD=Object.fromEntries(['amb_airport','amb_cabin','amb_campus','amb_canteen','amb_clock','amb_dawn','amb_hall','amb_room','amb_train','bgm_anthem','bgm_campus','bgm_journey','pix_impact_bass_1','pix_notification','pix_riser','pix_sparkle','pix_whoosh_cinematic','pix_whoosh_short','sfx_applause','sfx_crowd','sfx_imo','sfx_print','sfx_stamp','sfx_walk','sfx_zip'].map(name=>[name,new URL(`./assets/snd/${name}.mp3`,import.meta.url).href]));
 /* 곡 안 박 시각(초) */
 const ANTHEM_DROP=[3.05,48.16,102.51];
@@ -371,11 +370,11 @@ $('#goPath').onclick=async()=>{
   if(state.prologue){
     // 5화 최종 심사 합격(door) 뒤에는 모듈이 꿈 바꾸기를 거절한다. 그때는 저장하지 않고 앞 꿈으로 돌린다(문은 내 길에서 이미 막혀 있다)
     const w=꿈바꾸기(held(),state.dream);
-    if(!w.ok){state.dream=state.prevDream??state.dream;document.body.dataset.dream=state.dream;state.prevDream=null;$('#s-dream').classList.remove('change');unpick();buildRoad();show('s-path');dreamLocked();return;}
-    state.held={...held(),dream:state.dream};state.prevDream=null;save({dream:state.dream});warm(WARM.road(state.dream));$('#s-dream').classList.remove('change');buildRoad();show('s-path');setTimeout(unpick,600);momMaybe();return;}
+    if(!w.ok){state.dream=state.prevDream??state.dream;document.body.dataset.dream=state.dream;state.prevDream=null;$('#s-dream').classList.remove('change');unpick();roadBack();dreamLocked();return;}
+    state.held={...held(),dream:state.dream};state.prevDream=null;save({dream:state.dream});warm(WARM.road(state.dream));$('#s-dream').classList.remove('change');roadBack();setTimeout(unpick,600);momMaybe();return;}
   const r=++RUN;try{await journey(r);}catch(e){if(e!==SKIP)throw e;}
 };
-$('#closeDream').onclick=e=>{e.stopPropagation();if(state.prevDream!=null){state.dream=state.prevDream;document.body.dataset.dream=state.dream;state.prevDream=null;}$('#s-dream').classList.remove('change');unpick();buildRoad();show('s-path');momMaybe();};
+$('#closeDream').onclick=e=>{e.stopPropagation();if(state.prevDream!=null){state.dream=state.prevDream;document.body.dataset.dream=state.dream;state.prevDream=null;}$('#s-dream').classList.remove('change');unpick();roadBack();momMaybe();};
 
 /* ══ 거울 앞: 꿈이 생기는 순간(결정 11-03) ══
  * 「어떤 꿈이었나요?」라고 묻는 대신, 다들 잠든 밤 거울 앞 서랍장 위에 몰래 꺼내 보던 물건 둘 중 하나를 누른다:
@@ -1338,7 +1337,13 @@ const ROAD=[
   {dream:5,goal:'질문에 답하기'},
   {dream:6,goal:'무대 인사 3분',exam:4}
 ];
-const DOT_CROP=[[190,'50% 55%'],[280,'30% 42%'],[240,'72% 60%'],[320,'50% 30%'],[220,'20% 70%'],[300,'78% 38%'],[170,'50% 50%']];
+/* 꿈 장면과 오디션의 작은 사진: 장면마다 다른 자리를 보인다([너비 %, 자리, 다른 사진이면 그 이름]). 마지막은 촬영하는 날이다.
+ * 아이돌은 데뷔 무대 사진과 꿈 바꾸기 사진에서, 배우는 촬영장 사진에서 고른다. 잠겨서 어두워진 64픽셀에서도 무엇인지 보이는 자리만 쓰고, 동그란 칸은 점만 가득한 자리를 피한다 */
+const DOT_CROP={
+  idol:{from:'idolGoal',at:[[376,'82% 33%'],[285,'2% 78%'],[376,'76% 22%'],[235,'7% 53%','idol'],[495,'49% 71%','idol'],[905,'79% 36%'],[200,'86% 64%','idol'],[409,'19% 44%']]},
+  actor:{from:'actor',at:[[190,'50% 55%'],[280,'30% 42%'],[240,'72% 60%'],[320,'50% 30%'],[220,'20% 70%'],[300,'78% 38%'],[170,'50% 50%'],[260,'40% 40%']]}
+};
+const dotArt=r=>{const {from,at}=DOT_CROP[state.dream],[size,spot,pic=from]=at[r.shoot?7:r.dream];return `background-image:url(${IMG[pic]});background-size:${size}%;background-position:${spot}`;};
 /* 내 길에는 급 이름과 급 잠금을 두지 않는다(승급 오디션 설계 머리 12-13 줄, 내 4급 장 만들 것 6). 오디션은 이야기 장면으로 남는다.
  * 「지금 여기」와 잠김은 배열 위치가 아니라 칸의 차례로 정한다: 첫 화 칸(1화)이 지금 칸이고, 그 뒤 칸은 오디션까지 모두 잠긴다.
  * 3번째 오디션은 6화 뒤 촬영하는 날이고 두 꿈이 같은 한 판이다(그룹 합류 설계 3-4). */
@@ -1346,7 +1351,7 @@ function roadMarks(road){
   const here=road.findIndex(r=>typeof r?.t==='string'&&r.t.startsWith('1화 '));
   return road.map((r,i)=>({now:i===here,lock:here<0||i>here}));
 }
-const SHOOT_TITLE='촬영하는 날',SHOOT_CROP=[260,'40% 40%'];
+const SHOOT_TITLE='촬영하는 날';
 // 「내 길」의 이름도 모듈이 정한다: 합격 전 내 길, 5화 합격 뒤 아이돌 문 그룹 활동 일정, 배우 문 촬영 일정, ⑦ 합격 뒤 내 일정(그룹 합류 설계 3-7).
 const ROAD_NAMES={'내 길':['내 길','내 길 보기','내 길로'],'그룹 활동 일정':['그룹 활동 일정','그룹 활동 일정 보기','그룹 활동 일정으로'],'촬영 일정':['촬영 일정','촬영 일정 보기','촬영 일정으로'],'내 일정':['내 일정','내 일정 보기','내 일정으로']};
 function roadNames(){let n='내 길';try{n=내길이름(held());}catch{}return ROAD_NAMES[n]||ROAD_NAMES['내 길'];}
@@ -1360,9 +1365,9 @@ function paintRoadName(){
 }
 const LOCK_SVG='<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2" fill="currentColor"/><path d="M8 11V8a4 4 0 0 1 8 0v3" fill="none" stroke="currentColor" stroke-width="2.4"/></svg>';
 function examCard(r,D,locked){
-  const title=r.shoot?L(SHOOT_TITLE):L(D.scenes[r.dream]),crop=r.shoot?SHOOT_CROP:DOT_CROP[r.dream];
+  const title=r.shoot?L(SHOOT_TITLE):L(D.scenes[r.dream]);
   const soon=r.exam===1&&r.soon!=='';   // 2화가 아직 없어 첫 오디션도 곧 열린다 — 잠긴 채로 보인다. 2화를 열면 paintEp2가 글을 갈아 준다(빈 글이면 줄을 뺀다)
-  return `<div class="exam${locked?' locked':''}"><div class="ex-card"><span class="ph" style="background-image:url(${IMG[state.dream]});background-size:${crop[0]}%;background-position:${crop[1]}"></span><span class="ex-txt"><small>${L('오디션')}</small><b>${title}</b><em>${L(r.goal)}</em>${soon?`<span class="town">${L(r.soon||'곧 열려요')}</span>`:''}</span></div></div>`;
+  return `<div class="exam${locked?' locked':''}"><div class="ex-card"><span class="ph" style="${dotArt(r)}"></span><span class="ex-txt"><small>${L('오디션')}</small><b>${title}</b><em>${L(r.goal)}</em>${soon?`<span class="town">${L(r.soon||'곧 열려요')}</span>`:''}</span></div></div>`;
 }
 // 내 길 머리의 내 사진. 내 사진이 아직 없으면(현상 중 · 지움) 이름 첫 글자로 둔다.
 function paintBadge(){
@@ -1375,8 +1380,8 @@ function roadNode(r,D,{now,lock},side,tail='',extra=''){
   const cls=['node',side%2?'l':'r'];
   if(r.dream!=null)cls.push('dn');if(now)cls.push('now');if(lock)cls.push('locked');if(extra)cls.push(extra);
   const title=r.dream!=null?L('꿈 장면'):L(r.t),body=r.dream!=null?L(D.scenes[r.dream]):L(r.b);
-  const dot=r.dream!=null?`<span class="dot" style="background-image:url(${IMG[state.dream]});background-size:${DOT_CROP[r.dream][0]}%;background-position:${DOT_CROP[r.dream][1]}"></span>`:`<span class="dot">${now?L('지금'):L('{n}화',{n:(r.t.match(/^(\d+)화/)||[])[1]})}</span>`;
-  return `<div class="${cls.join(' ')}"><span class="txt"><small>${now?`<span class="nw here">${L('지금 여기')}</span>`:''}<span class="nw">${title}</span></small><b>${body}</b><em>${L(r.goal)}</em>${tail}</span>${dot}</div>`;
+  const dot=r.dream!=null?`<span class="dot" style="${dotArt(r)}"></span>`:`<span class="dot">${now?L('지금'):L('{n}화',{n:(r.t.match(/^(\d+)화/)||[])[1]})}</span>`;
+  return `<div class="${cls.join(' ')}"><span class="txt"><small>${now?`<span class="nw here">${L('지금 여기')}</span>`:''}<span class="nw">${title}</span></small><b>${body}</b><span class="tags"><em>${L(r.goal)}</em>${tail}</span></span>${dot}</div>`;
 }
 const townLine=ko=>`<span class="town">${L(ko)}</span>`,doneTag=ko=>`<span class="done-tag">${L(ko)}</span>`;
 // 맨 아래 단추 묶음. 2화를 열 수 있는 학생의 큰 단추는 2화이고, 학교로 가기와 1화 다시 하기는 그 아래 작은 단추다(장 261215-LIFE-seoul-drama-ep2-play).
@@ -1459,7 +1464,7 @@ function paintEp2(){
 // 부모 창이 「기록의 상태가 바뀌었다」고 알렸다(__seoulFrame.refresh): 값이 달라졌을 때만 2화 칸을 다시 그리고, 보던 자리와 자판 초점은 그대로 둔다.
 function ep2Refresh(){
   const road=$('#road');if(!road.querySelector('.steps')||ep2Same(ep2Shown,ep2Now()))return;
-  const held=road.contains(document.activeElement)?document.activeElement.id:'',top=road.scrollTop,rest=road.scrollHeight-top,still=Math.abs(top-restAt)<2;
+  const held=road.contains(document.activeElement)?document.activeElement.id:'',top=road.scrollTop,rest=road.scrollHeight-top,still=!roadLeft;
   // 굴러 내려가는 중이면 멈출 자리만 새 칸 높이로 다시 고른다(굴림이 그 자리로 간다). 멈춘 자리 그대로면 다시 고른 자리로 옮기고,
   // 움직였으면 2화 칸이 보이거나 그 아래를 볼 때는 바닥에서, 그보다 위를 볼 때는 위에서 잰 자리를 지킨다
   const low=(road.querySelector('.ep2')?.getBoundingClientRect().top??0)<road.getBoundingClientRect().bottom;
@@ -1491,24 +1496,35 @@ let leaving2=false;
 // 길이 멈출 자리. 맨 아래가 기본이고, 위 가장자리 흐림(style.css .road의 16px)에 글 줄이나 칸이 걸려 반쯤 보이면
 // 조금 올리거나(맨 아래 글이 바닥에서 12px 안쪽에 남는 만큼까지), 길과 시작 칸 사이를 80px까지 벌려 길만 조금 올려서
 // (시작 단추는 바닥 자리에 그대로 둔다) 아무것도 걸리지 않는 가장 가까운 자리에 둔다. 그런 자리가 없으면 걸린 몫이 가장 적은 자리에 둔다.
-let restAt=NaN;   // 아직 멈춘 적이 없으면 NaN이라 ep2Refresh가 「멈춘 자리 그대로」로 보지 않는다
-function roadRest(r){
+let restAt=NaN,restSize='',roadLeft=true;   // 멈출 자리, 그 자리를 고른 때의 길 크기, 학생이 그 자리를 떠났나(아직 멈춘 적이 없을 때도 떠난 것으로 본다)
+const roadSize=r=>`${r.scrollHeight}/${r.clientHeight}`;
+function roadRest(r){restAt=restSpot(r);restSize=roadSize(r);roadLeft=false;return restAt;}
+function restSpot(r){
   const foot=r.querySelector('.start');if(foot)foot.style.paddingTop='';   // 바깥 여백은 위 칸의 여백과 겹쳐 사라지니 안쪽 여백으로 벌린다
-  const max=Math.max(0,r.scrollHeight-r.clientHeight);if(!max)return restAt=0;
+  const max=Math.max(0,r.scrollHeight-r.clientHeight);if(!max)return 0;
   const FADE=16,o=r.getBoundingClientRect().top-r.scrollTop;
   // [위, 아래, 시작 칸 안인가]. 시작 칸을 벌리면(at>max) 그 안의 단추도 벌린 만큼 함께 내려간다
-  const box=[...r.querySelectorAll('.goal,.txt>*,.dot,.ex-card,.start>*')].map(e=>{const b=e.getBoundingClientRect();return b.height?[b.top-o,b.bottom-o,e.parentElement===foot]:null;}).filter(Boolean);
-  if(!box.length)return restAt=max;
+  const box=[...r.querySelectorAll('.goal,.txt>:not(.tags),.tags>*,.dot,.ex-card,.start>*')].map(e=>{const b=e.getBoundingClientRect();return b.height?[b.top-o,b.bottom-o,e.parentElement===foot]:null;}).filter(Boolean);
+  if(!box.length)return max;
   const least=Math.max(0,Math.max(...box.map(b=>b[1]))+12-r.clientHeight);
-  // 걸린 몫: 칸마다 숨기려면 내려야 할 만큼과 다 보이려면 올려야 할 만큼 가운데 작은 쪽(맨 위 4px 안에 남은 끝은 숨은 것으로 본다)
-  const cut=at=>{const c=box.reduce((s,[a0,b0,inFoot])=>{const d=inFoot?Math.max(0,at-max):0,a=a0+d,b=b0+d;return s+(a<at+FADE&&b>at+4?Math.min(b-at-4,at+FADE-a):0);},0);return c<=2?0:c;};
+  // 걸린 몫: 칸마다 숨기려면 내려야 할 만큼과 다 보이려면 올려야 할 만큼 가운데 작은 쪽. 맨 위 4px에 남은 글자 밑동도 점선처럼 비치니 끝까지 숨은 것만 숨은 것으로 본다
+  const cut=at=>{const c=box.reduce((s,[a0,b0,inFoot])=>{const d=inFoot?Math.max(0,at-max):0,a=a0+d,b=b0+d;return s+(a<at+FADE&&b>at?Math.min(b-at,at+FADE-a):0);},0);return c<=2?0:c;};
   // 후보는 칸마다 숨는 자리와 다 보이는 자리, 그리고 움직일 수 있는 범위의 두 끝이다(칸의 자리가 범위 밖이면 끝이 가장 덜 걸린다)
   const hi=foot?max+80:max;
-  const [at]=[max,least,hi,...box.flatMap(([a,b])=>[Math.floor(a-FADE),Math.ceil(b-4)])].filter(t=>t>=least&&t<=hi)
+  const [at]=[max,least,hi,...box.flatMap(([a,b])=>[Math.floor(a-FADE),Math.ceil(b)])].filter(t=>t>=least&&t<=hi)
     .map(t=>[t,cut(t)]).sort((x,y)=>x[1]-y[1]||Math.abs(x[0]-max)-Math.abs(y[0]-max))[0]||[max];
   if(at>max)foot.style.paddingTop=`${at-max}px`;
-  return restAt=at;
+  return at;
 }
+// 꿈 바꾸기에서 돌아오면 길을 새로 그린다. 벌려 둔 시작 칸도 새로 그려져 길이 짧아지니 멈출 자리는 늘 다시 고르고,
+// 멈춘 자리에 있었으면 그 자리로, 움직였으면 보던 자리로 돌아간다.
+function roadBack(){const r=$('#road'),top=r.scrollTop,left=roadLeft;buildRoad();show('s-path');roadRest(r);r.scrollTop=left?top:restAt;roadLeft=left;}
+// 멈춘 뒤에 창 크기나 방향이 바뀌거나 글꼴이 늦게 들어와 줄 높이가 달라지면 멈출 자리를 다시 고른다. 학생이 움직인 뒤에는 그대로 둔다.
+// 길 크기가 멈출 자리를 고른 때와 다르면 판정하지 않는다. 길이 짧아지면 자리가 저절로 당겨지고, 길어진 뒤에는 옛 자리 곁을 지나는 것만으로 멈춘 것이 되기 때문이다.
+function roadAgain(){const r=$('#road');if(roadRolling)roadRest(r);else if(!roadLeft)r.scrollTop=roadRest(r);}
+$('#road').addEventListener('scroll',()=>{const r=$('#road');if(roadSize(r)===restSize)roadLeft=Math.abs(r.scrollTop-restAt)>=2;},{passive:true});
+if(typeof ResizeObserver==='function')new ResizeObserver(roadAgain).observe($('#road'));
+document.fonts?.addEventListener?.('loadingdone',roadAgain);
 // 굴러 내려가는 중에 2화 칸이 다시 그려지면(ep2Refresh) 멈출 자리(restAt)가 바뀌니, 굴림은 장마다 그때의 멈출 자리로 간다.
 // 굴림을 다시 시작하면 앞 굴림은 그 자리에서 멈춘다.
 let roadRoll=0,roadRolling=false;
@@ -1616,7 +1632,7 @@ async function crowdScene({n=0,t2=false,tr=false}={},ep=EP){
 }
 $('#s-crowd').addEventListener('click',e=>{if(e.target.closest('button'))return;if(CC.on){ccNext();return;}$('#crowdFoot').classList.add('on');});
 function drawCrowd(before,gain,keep,gap=650){
-  if(!keep)crowdStop();$('#crowdStage').src=IMG[state.dream+'Goal'];
+  if(!keep)crowdStop();$('#crowdStage').src=state.dream==='idol'?IMG.arenaBase:IMG.actorGoal;   // 그린 객석 뒤라 거의 검은 빈 공연장을 깐다. 목표 사진(데뷔 무대)은 무대와 마이크가 앞에 서 있어 맞지 않는다
   const c=$('#crowd'),x=c.getContext('2d'),d=devicePixelRatio;c.width=c.offsetWidth*d;c.height=c.offsetHeight*d;
   const W=c.width,H=c.height,col=getComputedStyle(document.body).getPropertyValue('--dream').trim();
   const seats=[],rows=10;

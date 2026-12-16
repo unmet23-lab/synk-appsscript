@@ -50,7 +50,7 @@ async function road(t,{cell=null,arrival=DONE,width=390,height=width<1000?844:90
 /** 보이는 그대로: 2화 칸과 맨 아래 묶음의 글, 넘침, 잘림, 가림, 깨진 그림 */
 const look=frame=>frame.evaluate(async()=>{
  const road=document.querySelector('#road'),steps=[...road.querySelector('.steps').children].reverse(),view=visualViewport.width,bad=[];
- const name=el=>el.id?'#'+el.id:`${el.className||el.tagName}: ${el.textContent.trim().slice(0,24)}`,words=el=>[...el.children].flatMap(part=>part.matches('button')&&part.querySelector('small')?[part.firstChild.textContent,part.querySelector('small').textContent]:[part.textContent]).map(text=>text.trim()).filter(Boolean);
+ const name=el=>el.id?'#'+el.id:`${el.className||el.tagName}: ${el.textContent.trim().slice(0,24)}`,words=el=>[...el.children].flatMap(part=>part.matches('.tags')?[...part.children]:[part]).flatMap(part=>part.matches('button')&&part.querySelector('small')?[part.firstChild.textContent,part.querySelector('small').textContent]:[part.textContent]).map(text=>text.trim()).filter(Boolean);
  if(document.documentElement.scrollWidth>view||road.scrollWidth>road.clientWidth)bad.push('가로 넘침');
  for(const el of road.querySelectorAll('.node,.txt,.txt *,.ex-card,.ex-txt,.ex-txt *,.goal-copy *,.start *')){const r=el.getBoundingClientRect();if(!r.width||getComputedStyle(el).visibility==='hidden'||el.closest('svg'))continue;
   if(r.left<-.5||r.right>view+.5)bad.push('화면 밖 '+name(el));if(el.scrollWidth>el.clientWidth+1&&getComputedStyle(el).display!=='inline')bad.push('잘림 '+name(el));}
@@ -60,14 +60,21 @@ const look=frame=>frame.evaluate(async()=>{
  const controls=[...road.querySelectorAll('.start>*')].map(el=>el.getBoundingClientRect()).filter(r=>r.height);
  const gap=edge.bottom-Math.max(...controls.map(r=>r.bottom)),first=Math.min(...controls.map(r=>r.top))-edge.top;
  const padding=parseFloat(getComputedStyle(road).paddingBottom);
- // 위쪽 16px 흐림에 글이나 칸이 걸릴 때만 바닥에서 물러날 수 있다. 끝 4px 이하는 가려진 것으로 본다.
- const atBottomClipped=[...road.querySelectorAll('.goal,.txt>*,.dot,.ex-card,.start>*')].some(el=>{
+ // 위쪽 16px 흐림에 글이나 칸이 걸릴 때만 바닥에서 물러날 수 있다. 끝까지 숨은 것만 가려진 것으로 본다.
+ const atBottomClipped=[...road.querySelectorAll('.goal,.txt>:not(.tags),.tags>*,.dot,.ex-card,.start>*')].some(el=>{
   const r=el.getBoundingClientRect();
-  return r.height>0&&r.top-edge.top-bottom<16&&r.bottom-edge.top-bottom>4;
+  return r.height>0&&r.top-edge.top-bottom<16&&r.bottom-edge.top-bottom>0;
  });
  for(const el of road.querySelectorAll('button')){el.scrollIntoView({block:'center',behavior:'instant'});const r=el.getBoundingClientRect(),at=document.elementFromPoint(r.left+r.width/2,r.top+r.height/2);if(!at||!el.contains(at))bad.push('가려짐 '+name(el));if(r.height<44)bad.push(`작은 단추 ${name(el)} ${r.height}`);}
  road.scrollTop=keep;
  return {bad,one:words(steps[0].querySelector('.txt')),two:words(steps[1].querySelector('.txt')),exam:words(steps[2].querySelector('.ex-txt')),three:words(steps[3].querySelector('.txt')),lock:steps.slice(0,4).map(el=>el.classList.contains('locked')),now:steps.findIndex(el=>el.classList.contains('now')),foot:words(road.querySelector('.start')),bottom,gap,first,padding,atBottomClipped};
+});
+/** 위 가장자리의 흐림(style.css .road의 16px)에 반쯤 걸린 글 줄. 한글 획은 줄 상자 가운데에서 글자 크기의 위아래 0.46 안에 든다 */
+const faded=frame=>frame.evaluate(()=>{
+ const road=document.querySelector('#road'),from=road.getBoundingClientRect().top,walk=document.createTreeWalker(road,NodeFilter.SHOW_TEXT),cut=[];
+ for(let node;node=walk.nextNode();){if(!node.data.trim())continue;const range=document.createRange(),half=parseFloat(getComputedStyle(node.parentElement).fontSize)*.46;range.selectNodeContents(node);
+  for(const r of range.getClientRects()){const mid=(r.top+r.bottom)/2-from;if(mid+half>.5&&mid-half<15.5)cut.push(`${node.data.trim().slice(0,16)} ${Math.round(mid)}`);}}
+ return cut;
 });
 const ROWS=[
  ['1화전',{cell:IS('locked'),arrival:CARD},['1화를 마치면 열려요'],['1화 시작','한 장면 5분 남짓 · 상대가 먼저 말을 걸어요','우리 동네 먼저 둘러보기'],0,true],
@@ -124,6 +131,23 @@ test('값이 바뀌었다는 알림에 다시 그려도 자판 초점과 보던 
  const g=await road(t,{cell:WAIT('읽지못함')});await g.frame.focus('#ep2Go');await g.page.keyboard.press('Enter');await g.page.waitForFunction(()=>window.checked);
  assert.deepEqual(await g.frame.evaluate(()=>[document.activeElement.id,document.querySelector('#ep2Go').getAttribute('aria-disabled'),document.querySelector('#ep2Go').textContent]),['ep2Go','true','내 진도를 불러오고 있어요']);
  await g.page.keyboard.press('Enter');assert.deepEqual(await g.log(),[['recheck']]);await g.page.evaluate(()=>window.checked({state:'start',scene:null,reason:null}));await g.frame.waitForSelector('#startEp2');assert.equal(await g.frame.evaluate(()=>document.activeElement.id),'ep2Go');
+});
+test('멈춘 길의 위 끝에 글 줄이 반쯤 걸리지 않는다. 꿈 바꾸기를 열었다 닫거나 창 크기가 바뀌어도 같고, 학생이 움직인 자리는 그대로 둔다',async t=>{
+ if(none)return t.skip(none);
+ const top=f=>f.frame.evaluate(()=>new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(()=>done(Math.round(document.querySelector('#road').scrollTop))))));
+ const dream=async f=>{await f.frame.click('#changeDream');await f.frame.waitForSelector('#s-dream.on');await f.frame.click('#closeDream');await f.frame.waitForSelector('#s-path.on');};
+ for(const width of [390,1440])for(const [name,how] of ROWS.filter(([name])=>['1화전','2화시작','손님'].includes(name))){
+  const f=await road(t,{...how,width}),tag=`${name} ${width}`,at=await top(f);assert.deepEqual(await faded(f.frame),[],tag);
+  await dream(f);assert.equal(await top(f),at,`${tag} 꿈 바꾸기를 닫은 뒤`);assert.deepEqual(await faded(f.frame),[],`${tag} 꿈 바꾸기를 닫은 뒤`);
+  await f.page.setViewportSize({width:width-30,height:(width<1000?844:900)-48});await top(f);assert.deepEqual(await faded(f.frame),[],`${tag} 창 크기가 바뀐 뒤`);
+  // 학생이 길을 거슬러 올라간 뒤에는 꿈 바꾸기를 닫아도, 창 크기가 바뀌어도 보던 자리다(줄 높이가 달라지면 브라우저가 보던 글을 따라 조금 옮긴다)
+  await f.frame.evaluate(()=>{document.querySelector('#road').scrollTop=600;});assert.equal(await top(f),600);await dream(f);assert.equal(await top(f),600,`${tag} 움직인 뒤 꿈 바꾸기`);
+  await f.page.setViewportSize({width,height:width<1000?844:900});const now=await top(f);assert.ok(Math.abs(now-600)<=40,`${tag} 움직인 뒤 창 크기: 600에서 ${now}`);
+  // 움직인 채로 길 크기가 달라지면 옛 멈출 자리 곁을 지나가도 멈춘 것이 되지 않는다. 그 뒤에 꿈 바꾸기를 닫아도 보던 자리다
+  await dream(f);await f.page.setViewportSize({width:width-30,height:(width<1000?844:900)-48});await top(f);
+  for(const y of [at,400]){await f.frame.evaluate(y=>{document.querySelector('#road').scrollTop=y;},y);assert.equal(await top(f),y,tag);}
+  await dream(f);assert.equal(await top(f),400,`${tag} 길 크기가 달라진 뒤 옛 멈출 자리를 지나 움직였을 때`);
+ }
 });
 test('저장된 내 길, 로그인, 고르기는 눌러서 부모 창이 움직이고, 서울행을 마친 것으로 적지 않는다',async t=>{
  if(none)return t.skip(none);

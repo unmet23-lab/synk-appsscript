@@ -9,7 +9,7 @@ import {L,TEXT_TABLES} from '../../seoul-arrival/strings.mjs';
 
 const read=name=>fs.readFileSync(new URL(name,import.meta.url),'utf8').replace(/\r\n/g,'\n');
 const statements=sourceStatements(read('../../seoul-arrival/app.mjs'));
-const PARTS=['DREAM','ROAD','DOT_CROP','roadMarks','SHOOT_TITLE','LOCK_SVG','examCard','roadNode','townLine','roadStart','startShown','buildRoad','EP2','EP2_SCENES','ep2Shown','ep2Cell','ep2Now','ep2Opens','ep2Same','ep2Scene','ep2Words','paintEp2','ep2Refresh','restAt','roadRest','roadRolling','ep2Press',
+const PARTS=['DREAM','ROAD','DOT_CROP','dotArt','roadMarks','SHOOT_TITLE','LOCK_SVG','examCard','roadNode','townLine','roadStart','startShown','buildRoad','EP2','EP2_SCENES','ep2Shown','ep2Cell','ep2Now','ep2Opens','ep2Same','ep2Scene','ep2Words','paintEp2','ep2Refresh','restAt','roadSize','roadRest','restSpot','roadRolling','ep2Press',
  'leave','keep4Line','openKeep4','leaving2','playing','EP','episodeDone','NO_FANS','litPeople','litSeats','litCount','nextStage','seatOrder','HALLS'].map(statements.declaration).join('\n');
 const BOOTH={id:'booth',at:1},WRAP={id:'s1e01.wrap',at:2};
 const IS=(state,scene=null)=>({state,scene,reason:null}),WAIT=reason=>({state:'wait',scene:null,reason});

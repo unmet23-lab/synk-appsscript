@@ -670,7 +670,7 @@ button.id-dev:focus-visible{outline:2.5px solid #fff;outline-offset:-3px}
 
 /* ── 내 길 ── */
 #s-path{display:flex;flex-direction:column;background:radial-gradient(140% 60% at 50% 0,color-mix(in srgb,var(--dream) 22%,var(--sky)) 0,var(--sky) 55%)}
-.bar{position:relative;z-index:3;display:flex;align-items:center;gap:12px;padding:max(58px,calc(var(--sat,env(safe-area-inset-top,0px)) + 46px)) 18px 12px;background:linear-gradient(180deg,rgba(5,11,26,.96) 70%,rgba(5,11,26,0))}
+.bar{position:relative;z-index:3;display:flex;align-items:center;gap:12px;padding:max(68px,calc(var(--sat,env(safe-area-inset-top,0px)) + 54px)) 18px 12px;background:linear-gradient(180deg,rgba(5,11,26,.96) 70%,rgba(5,11,26,0))}
 .me{color:var(--dream2);width:44px;height:44px;flex:none;border-radius:50%;display:grid;place-items:center;background:radial-gradient(circle at 50% 35%,color-mix(in srgb,var(--dream) 55%,#000),#0b0f24);box-shadow:0 0 0 1.5px var(--dream),0 0 16px color-mix(in srgb,var(--dream) 60%,transparent)}
 .me svg{width:22px;height:22px}
 .who{flex:1;min-width:0}
@@ -687,15 +687,18 @@ button.id-dev:focus-visible{outline:2.5px solid #fff;outline-offset:-3px}
 .lights b svg{width:14px;height:20px}
 .road{position:relative;flex:1;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:none;padding:24px 0 56px;-webkit-mask-image:linear-gradient(180deg,transparent 0,#000 16px);mask-image:linear-gradient(180deg,transparent 0,#000 16px)}
 .road::-webkit-scrollbar{display:none}
-.goal{position:relative;margin:4px 16px 0;height:min(64vh,520px);border-radius:22px;overflow:hidden;box-shadow:0 0 0 1px color-mix(in srgb,var(--dream) 55%,transparent),0 0 46px color-mix(in srgb,var(--dream) 35%,transparent)}
+.goal{position:relative;margin:4px 16px 0;height:min(64vh,520px);border-radius:22px;overflow:hidden;box-shadow:0 0 0 1px var(--line2)}
 .goal img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:50% 92%}
-.goal::after{content:"";position:absolute;inset:0;background:linear-gradient(180deg,rgba(5,11,26,.15) 40%,rgba(5,11,26,.92) 100%)}
+body[data-dream="idol"] .goal img{object-position:50% 56%}
+.goal::after{content:"";position:absolute;inset:0;background:linear-gradient(180deg,rgba(5,11,26,.1) 40%,rgba(5,11,26,.7) 100%)}
 .goal-copy{position:absolute;z-index:2;left:20px;right:20px;bottom:20px}
+/* 글 뒤의 어둠은 글 묶음을 따라간다: 글이 길거나 칸이 낮아 글이 객석 불빛 위로 올라와도 읽힌다 */
+.goal-copy::before{content:"";position:absolute;z-index:-1;inset:-64px -20px -20px;background:linear-gradient(180deg,rgba(5,11,26,0),rgba(5,11,26,.58) 76px,rgba(5,11,26,.66))}
 .goal-copy i{font-style:normal;font-size:13px;font-weight:600;color:var(--dream2)}
 .goal-copy b{display:block;margin-top:6px;font-size:32px;font-weight:680;letter-spacing:-.03em}
-.goal-copy span{display:block;margin-top:6px;font-size:14px;color:var(--ink3)}
-.lock{display:inline-flex;align-items:center;gap:6px;margin-top:12px;padding:6px 10px;border-radius:8px;font-size:13px;font-weight:550;background:rgba(255,255,255,.1);box-shadow:0 0 0 1px rgba(255,255,255,.18) inset}
-.lock svg{width:12px;height:12px}
+.goal-copy span{display:block;margin-top:6px;font-size:14px;color:var(--ink2)}
+.goal-copy .lock{display:flex;align-items:center;gap:6px;margin-top:12px;font-size:13px;font-weight:550;color:var(--ink3)}
+.lock svg{flex:none;width:12px;height:12px}
 /* 목표 칸 아래 「내 4급」 줄 — 학교 홈의 「내 4급」으로 잇는다(내 4급 장 만들 것 6). 누르는 자리 44px */
 .goal-copy .keep4-line{display:flex;align-items:center;justify-content:space-between;gap:10px;width:100%;min-height:44px;margin-top:12px;padding:10px 14px;border-radius:10px;font-size:14.5px;font-weight:620;color:var(--ink);text-align:left;background:rgba(8,9,12,.62);box-shadow:inset 0 0 0 1px var(--line2)}
 .goal-copy .keep4-line span{display:block;margin:0;min-width:0;font-size:inherit;color:inherit;word-break:keep-all;overflow-wrap:anywhere}
@@ -726,6 +729,9 @@ button.id-dev:focus-visible{outline:2.5px solid #fff;outline-offset:-3px}
 .node.r .txt{grid-column:3}
 .txt small{display:block;font-size:13px;font-weight:550;color:var(--ink3);word-break:keep-all;text-wrap:balance}
 .txt b{display:block;margin-top:2px;font-size:15.5px;font-weight:650;line-height:1.35;letter-spacing:-.03em;word-break:keep-all;text-wrap:balance}
+/* 목표 칩과 알림 줄: 자리가 되면 한 줄에 8px 띄워 놓고, 모자라면 들여쓰지 않고 다음 줄로 내린다 */
+.txt .tags{display:flex;flex-wrap:wrap;align-items:center;column-gap:8px}
+.node.l .txt .tags{justify-content:flex-end}
 .txt em{display:inline-block;margin-top:6px;padding:3px 8px;border-radius:8px;font-style:normal;font-size:13px;font-weight:550;letter-spacing:-.015em;color:var(--ink);background:rgba(250,250,249,.08)}
 .txt .town{display:inline-flex;align-items:center;gap:6px;margin-top:6px;font-size:13px;font-weight:600;color:var(--dream2)}
 .txt .town::before{content:"";width:6px;height:6px;border-radius:50%;background:var(--dream2);box-shadow:0 0 6px var(--dream2)}
@@ -733,8 +739,8 @@ button.id-dev:focus-visible{outline:2.5px solid #fff;outline-offset:-3px}
 .node.dn .txt small{color:var(--dream2)}
 .node.dn .txt em{background:color-mix(in srgb,var(--dream) 26%,transparent);color:#fff}
 .node.locked .txt b,.node.locked .txt em{opacity:.55}
-.node.locked .dot{opacity:.72}
-.node.dn.locked .dot{filter:saturate(.55) brightness(.62)}
+.node.locked .dot{color:var(--ink3);box-shadow:0 0 0 2px #595d6c}   /* 통째로 흐리면 뒤의 길 줄이 「8화」 글자를 가로질러 비친다 */
+.node.dn.locked .dot{filter:saturate(.55) brightness(.62);box-shadow:0 0 0 2px color-mix(in srgb,var(--dream) 72%,var(--sky)),0 0 22px color-mix(in srgb,var(--dream) 60%,transparent)}
 .node.now .dot{width:56px;height:56px;color:#08090C;background:#fff;box-shadow:0 0 0 4px rgba(255,255,255,.18),0 0 30px #fff}
 .node.now .dot::after{content:"";position:absolute;width:56px;height:56px;border-radius:50%;box-shadow:0 0 0 2px #fff;opacity:0;animation:ring 1.8s ease-out 1.8s 3}
 .road.calm .node.now .dot::after{animation:none}
@@ -742,7 +748,7 @@ button.id-dev:focus-visible{outline:2.5px solid #fff;outline-offset:-3px}
 .node.now .txt small{color:#fff}
 .nw{white-space:nowrap}
 .txt small .here{display:block;color:#fff;font-weight:650}
-.done-tag{display:block;margin-top:6px;font-size:13px;font-weight:600;color:var(--dream2)}
+.done-tag{display:block;flex-basis:100%;margin-top:6px;font-size:13px;font-weight:600;color:var(--dream2)}
 /* 내 길의 2화 칸(장 261215-LIFE-seoul-drama-ep2-play): 목표 칸의 「내 4급」 줄과 같은 결의 단추 하나. 큰 흰 단추는 맨 아래에 하나뿐이다. */
 .node.ep2 .txt .town{display:inline-block;text-wrap:balance}
 .node.ep2 .txt .town::before{display:inline-block;margin-right:6px;vertical-align:middle}
