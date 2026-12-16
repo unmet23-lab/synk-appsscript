@@ -61,6 +61,49 @@ const briefSayCode = (code, action, only = false) => {
     || replyCodeSay(code, action);
 };
 
+function normBriefLongWait(raw) {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return undefined;
+  const partial = raw.partial === true;
+  if (!partial && !Array.isArray(raw.items)) return undefined;
+  const items = partial || !Array.isArray(raw.items)
+    ? []
+    : raw.items.filter(x => x && typeof x === 'object' && !Array.isArray(x)).map(x => ({
+        id: String(x.id ?? ''),
+        subject: String(x.subject ?? ''),
+        party: String(x.party ?? ''),
+        date: String(x.date ?? ''),
+        canOpen: x.canOpen === true,
+        suggestion: typeof x.suggestion === 'string' && x.suggestion.trim() ? x.suggestion : '',
+      }));
+  return { partial, items };
+}
+
+function normBriefCoach(raw) {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw) || typeof raw.on !== 'boolean') return undefined;
+  const samples = typeof raw.samples === 'number' && Number.isFinite(raw.samples) && raw.samples >= 0
+    ? Math.floor(raw.samples)
+    : 0;
+  return {
+    on: raw.on,
+    summary: typeof raw.summary === 'string' ? raw.summary.trim() : '',
+    samples,
+  };
+}
+
+function normBriefHandoff(raw) {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return undefined;
+  const target = raw.target === 'quote' || raw.target === 'order' ? raw.target : '';
+  if (!target) return undefined;
+  const facts = Array.isArray(raw.facts)
+    ? raw.facts.filter(x => typeof x === 'string').map(x => x.trim()).filter(Boolean)
+    : [];
+  const checks = Array.isArray(raw.checks)
+    ? raw.checks.filter(x => typeof x === 'string').map(x => x.trim()).filter(Boolean)
+    : [];
+  const draft = typeof raw.draft === 'string' ? raw.draft : '';
+  return { target, facts, checks, draft };
+}
+
 function normBrief(raw) {
   if (!raw || typeof raw !== 'object') return null;
   const only = raw.only === true;
@@ -88,10 +131,14 @@ function normBrief(raw) {
         chase: rawWeek.chase,
       }
     : undefined;
-  const { week: _dropWeek, ...restReport } = raw.report && typeof raw.report === 'object' ? raw.report : {};
+  const { week: _dropWeek, longWait: rawLongWait, coach: rawCoach, ...restReport } = raw.report && typeof raw.report === 'object' ? raw.report : {};
+  const validLongWait = normBriefLongWait(rawLongWait);
+  const validCoach = normBriefCoach(rawCoach);
   const r = raw.report && typeof raw.report === 'object' ? {
     ...restReport,
     ...(validWeek ? { week: validWeek } : {}),
+    ...(validLongWait ? { longWait: validLongWait } : {}),
+    ...(validCoach ? { coach: validCoach } : {}),
     at: Number(raw.report.at) || 0,
     period: String(raw.report.period ?? ''),
     title: String(raw.report.title ?? ''),
@@ -101,14 +148,27 @@ function normBrief(raw) {
     sent: Number(raw.report.sent) || 0,
     grouped: raw.report.grouped === true,
     items: Array.isArray(raw.report.items) ? raw.report.items.filter(x => x && typeof x === 'object').map(x => {
-      const { preference: rawPref, ...restItem } = x;
+      const { preference: rawPref, personal: rawPersonal, delegate: rawDelegate, targets: rawTargets, handoff: rawHandoff, ...restItem } = x;
       const status = String(x.status ?? '');
       const isTest = status.trim() === '시험 메일';
+      const isDone = x.done === true || status.trim() === '완료한 일';
+      const isSentWait = x.chase === true || status.trim() === '회신 대기';
+      const canExtra = !isTest && !isDone && !isSentWait;
       const preference = !isTest && (rawPref === 'high' || rawPref === 'low' || rawPref === 'normal') ? rawPref : '';
+      const personal = canExtra && typeof rawPersonal === 'string' && rawPersonal.trim() ? rawPersonal : '';
+      const delegate = canExtra && rawDelegate === true;
+      const targets = delegate && Array.isArray(rawTargets)
+        ? [...new Set(rawTargets.filter(t => t === 'quote' || t === 'order'))]
+        : undefined;
+      const handoff = canExtra ? normBriefHandoff(rawHandoff) : undefined;
       return {
         ...restItem,
         ...(isTest ? { tags: [] } : {}),
         ...(preference ? { preference } : {}),
+        ...(personal ? { personal } : {}),
+        ...(delegate ? { delegate: true } : {}),
+        ...(targets !== undefined ? { targets } : {}),
+        ...(handoff ? { handoff } : {}),
         id: String(x.id ?? ''),
         party: String(x.party ?? ''),
         subject: String(x.subject ?? ''),
@@ -128,7 +188,7 @@ function normBrief(raw) {
       };
     }) : [],
     followups: Array.isArray(raw.report.followups) ? raw.report.followups.filter(x => x && typeof x === 'object').map(x => {
-      const { preference: _dropPref, ...restFollowup } = x;
+      const { preference: _dropPref, personal: _dropPersonal, delegate: _dropDelegate, targets: _dropTargets, handoff: _dropHandoff, ...restFollowup } = x;
       const done = typeof x.done === 'boolean' ? x.done : String(x.status ?? '').trim() === '완료한 일';
       return {
         ...restFollowup,
@@ -168,9 +228,15 @@ function normBrief(raw) {
 
 export function createAutoReplyRoom({ api = null, changed = () => {}, hidden = () => false, copy = copyDefault,
   setTimer = globalThis.setTimeout, clearTimer = globalThis.clearTimeout } = {}) {
+  const BRIEF_LIFE_SYM = Symbol.for('solio.briefDraftLife');
+  const tagBriefLife = (obj, life) => {
+    if (obj && typeof obj === 'object') {
+      Object.defineProperty(obj, BRIEF_LIFE_SYM, { value: life, configurable: true });
+    }
+  };
   const fresh = () => ({ departmentId: null, snap: null, busy: null, live: '', tab: 'mail', cur: { mail: null, sns: null }, showHidden: { mail: false, sns: false }, hidFrom: new Map(), settings: false, set: {}, unsure: {}, compose: { mail: null, sns: null },
     form: { mail: {}, sns: {} }, edits: new Map(), page: {}, fieldSeq: 0, clearSeq: 0, clearNames: [], focusCurrent: false, misses: 0, stale: false, send: new Map(), via: new Map(), confirm: null,
-    briefOpen: null, briefId: null, briefFilter: '', briefQuery: '', briefClear: false, briefOnly: false, briefDisconnect: null, briefConnect: null, briefWeek: {}, briefWeekDept: null, briefHold: null });
+    briefOpen: null, briefId: null, briefFilter: '', briefQuery: '', briefClear: false, briefOnly: false, briefDisconnect: null, briefConnect: null, briefWeek: {}, briefWeekDept: null, briefHold: null, briefCoachConfirm: false, briefDraftLife: {}, briefDraftScope: '' });
   let st = fresh(), gen = 0, timer = null, loadSeq = 0, reqSeq = 0, briefConnKey = '';
   const briefHasConn = b => Boolean(b && (b.connected || b.providers.some(p => p.connected || p.reconnect || p.address)));
   const briefUnreadable = () => st.misses > 0 || !st.snap || st.snap.ok === false || Boolean(st.snap?.brief?.reportError || st.snap?.brief?.reportLoadFailed || st.snap?.brief?.reportUnreadable || st.snap?.brief?.error || st.snap?.brief?.report?.error);
@@ -260,6 +326,28 @@ export function createAutoReplyRoom({ api = null, changed = () => {}, hidden = (
     if (rst) nextRep.restorable = rst;
     const fc = typeof rawRep?.fileCheck === 'boolean' ? rawRep.fileCheck : b.report.fileCheck;
     if (typeof fc === 'boolean') nextRep.fileCheck = fc;
+    delete nextRep.longWait;
+    delete nextRep.coach;
+    const lw = normBriefLongWait(b.report.longWait !== undefined ? b.report.longWait : rawRep?.longWait);
+    if (lw) nextRep.longWait = lw;
+    const coach = normBriefCoach(b.report.coach !== undefined ? b.report.coach : rawRep?.coach);
+    if (coach) nextRep.coach = coach;
+    const nextDraftScope = JSON.stringify([
+      String(st.departmentId ?? ''),
+      briefConnSig(b),
+      Number(b.report.at) || 0,
+      String(b.report.period ?? ''),
+      String(b.report.title ?? ''),
+    ]);
+    if ((st.briefDraftScope && st.briefDraftScope !== nextDraftScope) || (st.snap && !st.snap.brief?.report && st.briefDraftScope)) {
+      st.briefDraftLife = {};
+      st.briefCoachConfirm = false;
+    }
+    st.briefDraftScope = nextDraftScope;
+    if (!coach || coach.on !== true) {
+      st.briefCoachConfirm = false;
+    }
+    st.briefDraftLife.coachConfirm = st.briefCoachConfirm;
     if (Array.isArray(b.report.items)) {
       nextRep.items = b.report.items.map((it, idx) => {
         if (!it || typeof it !== 'object') return it;
@@ -267,8 +355,27 @@ export function createAutoReplyRoom({ api = null, changed = () => {}, hidden = (
         const copy = { ...it };
         delete copy.correction;
         delete copy.attachmentReview;
+        delete copy.personal;
+        delete copy.delegate;
+        delete copy.targets;
+        delete copy.handoff;
         const isTest = String(copy.status || '').trim() === '시험 메일';
         const isDone = copy.done === true || String(copy.status || '').trim() === '완료한 일';
+        const isSentWait = copy.chase === true || String(copy.status || '').trim() === '회신 대기';
+        if (!isTest && !isDone && !isSentWait) {
+          const rawPersonal = it.personal !== undefined ? it.personal : src?.personal;
+          if (typeof rawPersonal === 'string' && rawPersonal.trim()) copy.personal = rawPersonal;
+          const rawDelegate = it.delegate !== undefined ? it.delegate : src?.delegate;
+          if (rawDelegate === true) {
+            copy.delegate = true;
+            const rawTargets = it.targets !== undefined ? it.targets : src?.targets;
+            if (Array.isArray(rawTargets)) {
+              copy.targets = [...new Set(rawTargets.filter(t => t === 'quote' || t === 'order'))];
+            }
+          }
+          const ho = normBriefHandoff(it.handoff !== undefined ? it.handoff : src?.handoff);
+          if (ho) copy.handoff = ho;
+        }
         delete copy.recommendation;
         const corr = it.correction !== undefined ? it.correction : src?.correction;
         if (!isTest && !isDone && typeof corr === 'string' && VALID_BRIEF_CORRECTIONS.has(corr)) copy.correction = corr;
@@ -291,6 +398,14 @@ export function createAutoReplyRoom({ api = null, changed = () => {}, hidden = (
         if (rev === true) copy.attachmentReview = true;
         return copy;
       });
+    }
+    tagBriefLife(b, st.briefDraftLife);
+    tagBriefLife(nextRep, st.briefDraftLife);
+    tagBriefLife(nextRep.coach, st.briefDraftLife);
+    tagBriefLife(nextRep.longWait, st.briefDraftLife);
+    if (Array.isArray(nextRep.items)) {
+      tagBriefLife(nextRep.items, st.briefDraftLife);
+      if (nextRep.items[0]) tagBriefLife(nextRep.items[0], st.briefDraftLife);
     }
     if (Array.isArray(b.report.followups)) {
       nextRep.followups = b.report.followups.map((it, idx) => {
@@ -367,7 +482,20 @@ export function createAutoReplyRoom({ api = null, changed = () => {}, hidden = (
     return { ...b, report: nextRep };
   };
   const classifySayFallback = (code, action, onlyMode) => {
-    if (action !== 'mail-brief-classify' && action !== 'mail-brief-plan' && action !== 'mail-brief-skip') return '';
+    if (action === 'ar-brief-connect') {
+      if (code === 'CANCELLED') return '메일 연결을 취소했습니다.';
+      if (typeof code === 'string' && /MISMATCH|DIFFERENT|ACCOUNT|ADDRESS|BLOCK/.test(code)) {
+        return '연결된 계정과 다른 주소여서 새 연결을 차단했습니다. 같은 계정으로 다시 연결하거나 먼저 연결을 해제해 주세요.';
+      }
+      return '메일함을 연결하지 못했습니다. 잠시 후 다시 시도해 주세요.';
+    }
+    if (
+      action !== 'mail-brief-classify'
+      && action !== 'mail-brief-plan'
+      && action !== 'mail-brief-skip'
+      && action !== 'mail-brief-coach'
+      && action !== 'mail-brief-delegate'
+    ) return '';
     if (code === 'MAIL_CONNECT') return onlyMode ? '위에서 Gmail이나 Outlook 메일함을 먼저 연결해 주세요.' : '사무실에서 메일함 연결을 먼저 켜 주세요.';
     if (code === 'MAIL_RECONNECT') return onlyMode ? '메일 읽기 권한이 만료되었습니다. 위에서 계정을 다시 연결해 주세요.' : '메일 읽기 권한이 만료되었습니다. 사무실에서 계정을 다시 연결해 주세요.';
     if (code === 'MAIL_CONFIG') return onlyMode ? '메일 연결 설정이 올바르지 않거나 준비되지 않았습니다. 설정을 확인한 뒤 이 화면에서 연결해 주세요.' : '메일 연결 설정이 올바르지 않거나 준비되지 않았습니다. 사무실에서 메일 설정을 확인해 주세요.';
@@ -379,6 +507,8 @@ export function createAutoReplyRoom({ api = null, changed = () => {}, hidden = (
     if (code === 'BUSY') return '메일 비서가 이미 정리 중입니다. 잠시만 기다려 주세요.';
     if (action === 'mail-brief-plan') return '일정 설정을 저장하지 못했습니다. 잠시 후 다시 시도해 주세요.';
     if (action === 'mail-brief-skip') return '완료 제안을 닫지 못했습니다. 잠시 후 다시 시도해 주세요.';
+    if (action === 'mail-brief-coach') return '내 답장 방식 설정을 저장하지 못했습니다. 잠시 후 다시 시도해 주세요.';
+    if (action === 'mail-brief-delegate') return '비서 검토를 요청하지 못했습니다. 잠시 후 다시 시도해 주세요.';
     return '메일 분류를 저장하지 못했습니다. 잠시 후 다시 시도해 주세요.';
   };
   const briefNeedsConnAsk = b => Boolean((b?.report?.followups?.length > 0) || (briefHasConn(b) && (Boolean(b?.report) || briefUnreadable())));
@@ -452,8 +582,11 @@ export function createAutoReplyRoom({ api = null, changed = () => {}, hidden = (
     if (action === 'ar-brief-disconnect') {
       st.snap = { ...st.snap, brief: { ...b, on: false, report: null, providers: b.providers.map(p => (p?.id === provider ? { ...p, connected: false, reconnect: false, address: '' } : p)) } };
     } else if (action === 'ar-brief-connect') {
+      const prev = b.providers.find(p => p?.id === provider) || null;
+      const wasConn = Boolean(prev && (prev.connected || prev.reconnect || prev.address));
+      const keepState = res.reset !== true && (res.preserved === true || (wasConn && res.preserved !== false));
       const addr = typeof res.address === 'string' ? res.address.trim() : '';
-      st.snap = { ...st.snap, brief: { ...b, on: false, report: null, providers: b.providers.map(p => (p?.id === provider ? { ...p, connected: true, reconnect: false, ...(addr ? { address: addr } : {}) } : p)) } };
+      st.snap = { ...st.snap, brief: { ...b, on: keepState ? b.on : false, report: keepState ? b.report : null, providers: b.providers.map(p => (p?.id === provider ? { ...p, connected: true, reconnect: false, ...(addr ? { address: addr } : {}) } : p)) } };
     }
   }
   async function act(action, args = {}, okText = '', held = null) {
@@ -468,7 +601,11 @@ export function createAutoReplyRoom({ api = null, changed = () => {}, hidden = (
           ? '일정 설정을 저장하고 있습니다.'
           : action === 'mail-brief-skip'
             ? '완료 제안을 닫고 있습니다.'
-            : '';
+            : action === 'mail-brief-coach'
+              ? '내 답장 방식 설정을 저장하고 있습니다.'
+              : action === 'mail-brief-delegate'
+                ? '부서 비서에게 검토를 요청하고 있습니다.'
+                : '';
     if (action !== 'mail-brief-plan' && action !== 'mail-brief-skip') st.briefHold = null;
     changed();
     const isBriefConn = action === 'ar-brief-connect' || action === 'ar-brief-disconnect';
@@ -496,8 +633,9 @@ export function createAutoReplyRoom({ api = null, changed = () => {}, hidden = (
       st.snap = { ...st.snap, brief: { ...st.snap.brief, on: typeof res.on === 'boolean' ? res.on : typeof res.brief?.on === 'boolean' ? res.brief.on : Boolean(args?.on) } };
     }
     const briefLoadFailed = loadResult === 'failed' && action === 'mail-brief' && res?.ok === true;
+    const delegateReloadFailed = loadResult === 'failed' && action === 'mail-brief-delegate' && res?.ok === true;
     const followupReloadFailed = loadResult === 'failed' && (action === 'mail-brief-done' || action === 'mail-brief-reopen') && res?.ok === true;
-    const priorityReloadFailed = loadResult === 'failed' && (action === 'mail-brief-priority' || action === 'mail-brief-classify') && res?.ok === true;
+    const priorityReloadFailed = loadResult === 'failed' && (action === 'mail-brief-priority' || action === 'mail-brief-classify' || action === 'mail-brief-coach') && res?.ok === true;
     const isNewFollowupAct = action === 'mail-brief-plan' || action === 'mail-brief-skip';
     const newFollowupActFailed = isNewFollowupAct && res?.ok !== true;
     const newFollowupReloadFailed = (loadResult === 'failed' || briefFollowupUnreadable()) && isNewFollowupAct && res?.ok === true;
@@ -508,7 +646,7 @@ export function createAutoReplyRoom({ api = null, changed = () => {}, hidden = (
     } else if (loadResult !== 'failed' && !briefFollowupUnreadable()) {
       st.briefHold = null;
     }
-    if (res?.ok === true && ((action === 'mail-brief' && !briefLoadFailed) || action === 'mail-brief-clear' || isBriefConn)) st.briefWeek = {};
+    if (res?.ok === true && ((action === 'mail-brief' && !briefLoadFailed) || action === 'mail-brief-clear' || (isBriefConn && !(action === 'ar-brief-connect' && st.snap?.brief?.report)))) st.briefWeek = {};
     const outRes = (briefLoadFailed || newFollowupActFailed || newFollowupReloadFailed)
       ? { ...(res && typeof res === 'object' ? res : {}), ok: false }
       : res;
@@ -517,7 +655,8 @@ export function createAutoReplyRoom({ api = null, changed = () => {}, hidden = (
     if (newFollowupReloadFailed) st.live = action === 'mail-brief-plan'
       ? '일정 설정을 요청했지만 목록을 다시 불러오지 못했습니다. 다시 조회해 반영 여부를 확인해 주세요.'
       : '제안 닫기를 요청했지만 목록을 다시 불러오지 못했습니다. 다시 조회해 반영 여부를 확인해 주세요.';
-    else if (!outRes || outRes.ok === false || ((action === 'mail-brief-classify' || isNewFollowupAct) && outRes.ok !== true)) st.live = briefSayCode(outRes?.code, action, onlyMode) || classifySayFallback(outRes?.code, action, onlyMode) || (action === 'mail-brief-plan' ? '일정을 저장하지 못했습니다. 잠시 후 다시 시도해 주세요.' : action === 'mail-brief-skip' ? '완료 제안을 닫지 못했습니다. 잠시 후 다시 시도해 주세요.' : briefLoadFailed ? '메일 보고를 다시 불러오지 못했습니다.' : '');
+    else if (!outRes || outRes.ok === false || ((action === 'mail-brief-classify' || action === 'mail-brief-coach' || action === 'mail-brief-delegate' || isNewFollowupAct) && outRes.ok !== true)) st.live = briefSayCode(outRes?.code, action, onlyMode) || classifySayFallback(outRes?.code, action, onlyMode) || (action === 'mail-brief-plan' ? '일정을 저장하지 못했습니다. 잠시 후 다시 시도해 주세요.' : action === 'mail-brief-skip' ? '완료 제안을 닫지 못했습니다. 잠시 후 다시 시도해 주세요.' : briefLoadFailed ? '메일 보고를 다시 불러오지 못했습니다.' : '');
+    else if (delegateReloadFailed) st.live = '검토를 완료했지만 화면을 다시 불러오지 못했습니다. 다시 열어 결과를 확인해 주세요.';
     else if (followupReloadFailed) st.live = action === 'mail-brief-done'
       ? '완료 상태는 저장됐지만 목록을 다시 불러오지 못했습니다. 다시 불러와 확인해 주세요.'
       : '할 일 복구는 저장됐지만 목록을 다시 불러오지 못했습니다. 다시 불러와 확인해 주세요.';
@@ -685,13 +824,14 @@ export function createAutoReplyRoom({ api = null, changed = () => {}, hidden = (
     async handle(p) {
       const a = String(p?.act || ''), arg = p?.arg == null ? '' : String(p.arg), f = p?.fields && typeof p.fields === 'object' ? p.fields : {};
       if (!st.departmentId) return false;
+      if (!st.snap?.brief?.report && st.briefDraftScope) { st.briefDraftLife = {}; st.briefDraftScope = ''; st.briefCoachConfirm = false; }
       const my = gen, ch = st.tab, onlyMode = Boolean(st.snap?.brief?.only === true || st.briefOnly);
       stash(f);
       if (!st.busy && a.startsWith('ar-') && a !== 'ar-brief-connect' && !a.startsWith('ar-brief-class-') && st.briefConnect) { st.briefConnect = null; briefConnKey = ''; changed(); }
-      if (a === 'ar-brief-clear' && !st.busy) st.briefDisconnect = null;
+      if (a === 'ar-brief-clear' && !st.busy) { st.briefDisconnect = null; st.briefCoachConfirm = false; st.briefDraftLife.coachConfirm = false; }
       const it = onlyMode ? null : items().find(i => i.id === arg) || null;
       switch (a) {
-        case 'ar-tab': if (onlyMode) return true; if (CHANNELS.includes(arg) && arg !== st.tab) { st.tab = arg; st.live = ''; if (!st.busy) { st.confirm = null; st.briefClear = false; st.briefDisconnect = null; } changed(); } return true;
+        case 'ar-tab': if (onlyMode) return true; if (CHANNELS.includes(arg) && arg !== st.tab) { st.tab = arg; st.live = ''; if (!st.busy) { st.confirm = null; st.briefClear = false; st.briefDisconnect = null; st.briefCoachConfirm = false; st.briefDraftLife.coachConfirm = false; } changed(); } return true;
         case 'ar-pick': if (onlyMode) return true; if (it) { st.cur[ch] = arg; st.live = ''; if (!st.busy) st.confirm = null; changed(); } return true;
         case 'ar-next': case 'ar-prev': {
           if (onlyMode) return true;
@@ -764,7 +904,15 @@ export function createAutoReplyRoom({ api = null, changed = () => {}, hidden = (
               return true;
             }
             const name = REPLY_SEND_NAMES[pid];
-            await act('ar-brief-connect', { provider: pid }, () => {
+            const isReconnect = Boolean(prev && (prev.connected || prev.reconnect || prev.address));
+            await act('ar-brief-connect', { provider: pid }, res => {
+              if (isReconnect && res?.preserved !== false && res?.reset !== true) {
+                if (!st.snap?.brief?.report) {
+                  st.briefId = null;
+                  st.briefFilter = '';
+                }
+                return `${name} 메일함을 다시 연결했습니다. 보고와 일정, 분류, 완료와 발신자 설정을 유지했습니다.`;
+              }
               st.briefId = null;
               st.briefFilter = '';
               return `${name} 메일함을 연결했습니다. 이전 보고서와 정기 보고 예약, 치프 할 일, 완료한 일이 초기화되었습니다. 새 기록은 같은 메일 연결을 유지하는 동안에만 남습니다. 발신자 설정도 함께 지워졌습니다. 분류 수정도 함께 지워졌습니다.`;
@@ -796,6 +944,25 @@ export function createAutoReplyRoom({ api = null, changed = () => {}, hidden = (
           }
           st.briefConnect = null;
           briefConnKey = '';
+          if (prev && (prev.connected || prev.reconnect || prev.address)) {
+            await act('ar-brief-connect', { provider: arg }, res => {
+              const info = res && typeof res === 'object' && !Array.isArray(res) ? res : null;
+              if (info && (info.reset === true || info.preserved === false)) {
+                st.briefId = null;
+                st.briefFilter = '';
+                return `${name} 메일함을 연결했습니다. 이전 보고서와 정기 보고 예약, 치프 할 일, 완료한 일이 초기화되었습니다. 새 기록은 같은 메일 연결을 유지하는 동안에만 남습니다. 발신자 설정도 함께 지워졌습니다. 분류 수정도 함께 지워졌습니다.`;
+              }
+              if (info && info.preserved === true) {
+                if (!st.snap?.brief?.report) {
+                  st.briefId = null;
+                  st.briefFilter = '';
+                }
+                return `${name} 메일함을 다시 연결했습니다. 보고와 일정, 분류, 완료와 발신자 설정을 유지합니다.`;
+              }
+              return `${name} 메일함을 다시 연결했습니다.`;
+            });
+            return true;
+          }
           const hadSetup = Boolean(curBrief?.report || curBrief?.on);
           await act('ar-brief-connect', { provider: arg }, () => {
             st.briefId = null;
@@ -850,6 +1017,68 @@ export function createAutoReplyRoom({ api = null, changed = () => {}, hidden = (
         case 'ar-brief-reopen':
           if (arg) { if (!st.busy) { st.briefClear = false; st.briefDisconnect = null; } await act('mail-brief-reopen', { id: arg }, '다시 할 일에 넣었습니다.'); }
           return true;
+        case 'ar-brief-coach': {
+          if (st.busy || (arg !== 'on' && arg !== 'off' && arg !== 'confirm' && arg !== 'cancel')) return true;
+          if (arg === 'off') {
+            if (!st.briefCoachConfirm) {
+              st.briefCoachConfirm = true;
+              st.briefDraftLife.coachConfirm = true;
+              st.briefClear = false;
+              st.briefDisconnect = null;
+              st.briefConnect = null;
+              briefConnKey = '';
+              changed();
+            }
+            return true;
+          }
+          if (arg === 'cancel') {
+            if (st.briefCoachConfirm) {
+              st.briefCoachConfirm = false;
+              st.briefDraftLife.coachConfirm = false;
+              changed();
+            }
+            return true;
+          }
+          if (arg === 'confirm' && !st.briefCoachConfirm) return true;
+          const nextOn = arg === 'on';
+          st.briefCoachConfirm = false;
+          st.briefDraftLife.coachConfirm = false;
+          st.briefClear = false;
+          st.briefDisconnect = null;
+          st.briefConnect = null;
+          briefConnKey = '';
+          await act(
+            'mail-brief-coach',
+            { on: nextOn },
+            nextOn ? '내 답장 방식 배우기를 켰습니다.' : '내 답장 방식을 끄고 초기화했습니다.'
+          );
+          return true;
+        }
+        case 'ar-brief-delegate': {
+          if (st.busy) return true;
+          const rawTargetArg = typeof arg === 'string' ? arg : '';
+          const sep = rawTargetArg.indexOf(':');
+          if (sep <= 0) return true;
+          const target = rawTargetArg.slice(0, sep);
+          const id = rawTargetArg.slice(sep + 1);
+          if ((target !== 'quote' && target !== 'order') || !id.trim()) return true;
+          const repItems = st.snap?.brief?.report?.items;
+          const briefItem = Array.isArray(repItems) ? repItems.find(x => x && String(x.id ?? '') === id) : null;
+          if (briefItem && Array.isArray(briefItem.targets) && !briefItem.targets.includes(target)) return true;
+          st.briefCoachConfirm = false;
+          st.briefDraftLife.coachConfirm = false;
+          st.briefClear = false;
+          st.briefDisconnect = null;
+          st.briefConnect = null;
+          briefConnKey = '';
+          const who = target === 'quote' ? '견적 비서' : '주문 비서';
+          await act(
+            'mail-brief-delegate',
+            { id, target },
+            `${who} 검토 결과를 표시했습니다. 생성 결과는 암호화된 보고에 남지만 화면에서 사용자가 편집한 글은 저장되지 않습니다. 자동 등록이나 발송은 하지 않습니다.`
+          );
+          return true;
+        }
         case 'ar-brief-today': {
           const targetId = typeof arg === 'string' ? arg.trim() : '';
           if (!targetId) return true;
@@ -1419,6 +1648,8 @@ export function createAutoReplyRoom({ api = null, changed = () => {}, hidden = (
         out.briefWeek = st.briefWeek;
         out.briefWeekScope = String(st.departmentId || '');
         out.briefNotice = st.live || '';
+        out.briefCoachConfirm = Boolean(st.briefCoachConfirm);
+        out.briefDraftLife = st.briefDraftLife;
       }
       if (!briefOnly && pick && !st.settings) {
         out.detail = { ...pick, text: textOf(pick), editable: ['pending', 'approved'].includes(pick.status) && !pick.uncertain && !pick.sending };

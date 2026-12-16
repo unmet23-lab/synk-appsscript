@@ -247,6 +247,24 @@ function tallyItems(items) {
   return { urgent, need, direct, wait, byStatus };
 }
 
+const BRIEF_LIFE_SYM = Symbol.for('solio.briefDraftLife');
+const briefDraftStore = new WeakMap();
+
+function findBriefLife(sc, rep) {
+  if (sc && typeof sc.briefDraftLife === 'object' && sc.briefDraftLife) return sc.briefDraftLife;
+  if (sc && sc.brief && typeof sc.brief === 'object' && sc.brief[BRIEF_LIFE_SYM]) return sc.brief[BRIEF_LIFE_SYM];
+  if (rep && typeof rep === 'object') {
+    if (rep[BRIEF_LIFE_SYM]) return rep[BRIEF_LIFE_SYM];
+    if (rep.coach && rep.coach[BRIEF_LIFE_SYM]) return rep.coach[BRIEF_LIFE_SYM];
+    if (rep.longWait && rep.longWait[BRIEF_LIFE_SYM]) return rep.longWait[BRIEF_LIFE_SYM];
+    if (Array.isArray(rep.items)) {
+      if (rep.items[BRIEF_LIFE_SYM]) return rep.items[BRIEF_LIFE_SYM];
+      if (rep.items[0] && rep.items[0][BRIEF_LIFE_SYM]) return rep.items[0][BRIEF_LIFE_SYM];
+    }
+  }
+  return null;
+}
+
 export function mailBriefParts(K, sc) {
   if (!sc || !sc.brief) return [];
   const { el, btn, num, jelly } = K;
@@ -257,6 +275,30 @@ export function mailBriefParts(K, sc) {
   const needsReconnect = only && !activeConnected && providers.some(p => p.reconnect);
   const rep = brief.report || null;
   const busy = !!sc.busy;
+  const attachedLife = findBriefLife(sc, rep);
+  const fallbackKey = !attachedLife && K && (typeof K === 'object' || typeof K === 'function') ? K : null;
+  const draftStoreKey = attachedLife || fallbackKey;
+  let draftScope = '';
+  let draftMap = null;
+  if (!rep) {
+    if (attachedLife) briefDraftStore.delete(attachedLife);
+    else if (fallbackKey) briefDraftStore.delete(fallbackKey);
+  } else if (draftStoreKey) {
+    const connSig = `${Boolean(only)}:${Boolean(brief.connected)}:${Boolean(brief.reconnect)}:${brief.address || ''}:${providers.map(p => p && typeof p === 'object' ? `${p.id || ''}:${p.address || ''}:${Boolean(p.connected)}:${Boolean(p.reconnect)}` : '').join('|')}`;
+    draftScope = JSON.stringify([
+      String(sc.departmentId ?? ''),
+      connSig,
+      Number(rep.at) || 0,
+      String(rep.period ?? ''),
+      String(rep.title ?? ''),
+    ]);
+    let rec = briefDraftStore.get(draftStoreKey);
+    if (!rec || rec.scope !== draftScope) {
+      rec = { scope: draftScope, map: new Map() };
+      briefDraftStore.set(draftStoreKey, rec);
+    }
+    draftMap = rec.map;
+  }
 
   /* 접힌 상태: 기존 답장 화면을 가리지 않는 한 줄 진입 바 */
   if (!only && !sc.briefOpen) {
@@ -394,16 +436,21 @@ export function mailBriefParts(K, sc) {
     const stateSay = hasSavedFollowups || (Boolean(rep) && !sc.briefUnreadable)
       ? ''
       : ' 현재 메일 보고를 불러올 수 없어 저장된 업무 기록을 확인할 수 없습니다.';
+    const connBodySay = hasTargetConn
+      ? ' 같은 계정으로 다시 연결하면 저장된 보고서와 정기 보고 예약, 일정, 분류 수정, 치프 할 일과 완료한 일, 발신자 설정이 유지됩니다. 다른 주소의 계정이면 새 연결이 차단됩니다.'
+      : ' 새 메일함을 추가하면 저장된 보고서와 정기 보고 예약, 치프 할 일, 완료한 일이 모두 초기화됩니다. 기록은 같은 메일 연결을 유지하는 동안에만 남습니다. 발신자 설정도 함께 지워집니다. 분류 수정도 함께 지워집니다.';
     const connText = el(
       'p',
       'ar-brief-cleartext',
-      `${leadSay}${stateSay} 메일함을 다시 연결하거나 새 메일함을 추가하면 저장된 보고서와 정기 보고 예약, 치프 할 일, 완료한 일이 모두 초기화됩니다. 기록은 같은 메일 연결을 유지하는 동안에만 남습니다. 발신자 설정도 함께 지워집니다. 분류 수정도 함께 지워집니다.`
+      `${leadSay}${stateSay}${connBodySay}`
     );
     connText.style.overflowWrap = 'anywhere';
     connText.style.wordBreak = 'break-all';
     const connActs = el('div', 'ar-brief-clearacts');
     connActs.append(
-      btn(hasTargetConn ? '초기화하고 다시 연결' : '초기화하고 연결', 'ar-brief-connect', 'yes:' + connTarget.id, 'oss-ghost ar-brief-danger', busy),
+      hasTargetConn
+        ? btn('다시 연결', 'ar-brief-connect', 'yes:' + connTarget.id, 'oss-ghost ar-brief-accent', busy)
+        : btn('초기화하고 연결', 'ar-brief-connect', 'yes:' + connTarget.id, 'oss-ghost ar-brief-danger', busy),
       btn('취소', 'ar-brief-connect', 'no', 'oss-ghost', busy)
     );
     connBox.append(connText, connActs);
@@ -514,7 +561,7 @@ export function mailBriefParts(K, sc) {
         (only
           ? ' 정기 보고를 켜고 솔리오에 로그인한 상태로 실행해 두면 약 4분마다 긴급 메일을 확인해 건수만 알려드립니다. 답장과 영업 초안은 해당 부서에서만 보이며 자동으로 보내지 않습니다.'
           : '') +
-        ' 이 컴퓨터에 별도 등록된 Gmail만 받은 첨부 PDF, PNG, JPEG를 기기 안에서 확인하며, 정기 보고와 최근 7일 원문 보고 및 새 메일 긴급 점검에서만 가능합니다. 일반 Gmail과 다른 계정은 이 컴퓨터에서 본문만 확인합니다. 검색과 지난 기간은 첨부 확인에서 제외되어 미리보기를 사용하며, 용량이나 형식에 따라 건너뛸 수 있습니다. 특정 거래처명이나 자유 검색은 지원하지 않습니다.'
+        ' 이 컴퓨터에 별도 등록된 Gmail만 받은 첨부 PDF, PNG, JPEG를 기기 안에서 확인하고 한글(HWP, HWPX), 워드(DOC, DOCX), 엑셀(XLS, XLSX) 판독도 시도하며, 정기 보고와 최근 7일 원문 보고 및 새 메일 긴급 점검에서만 가능합니다. 구형 문서와 복잡한 양식은 일부만 읽거나 사용자가 직접 확인해야 합니다. 일반 Gmail과 다른 계정은 이 컴퓨터에서 본문만 확인합니다. 검색과 지난 기간은 첨부 확인에서 제외되어 미리보기를 사용하며, 용량이나 형식에 따라 건너뛸 수 있습니다. 특정 거래처명이나 자유 검색은 지원하지 않습니다.'
     )
   );
   if (sc.briefClear) {
@@ -534,6 +581,320 @@ export function mailBriefParts(K, sc) {
       sec.append(empty);
     }
     return [sec];
+  }
+
+  const makeEditableDraft = (labelText, valText, draftKind = '', itemId = '') => {
+    const draftKey = draftMap
+      ? JSON.stringify([draftScope, String(draftKind), String(itemId), valText])
+      : '';
+    const savedVal = draftMap && draftKey && draftMap.has(draftKey) ? draftMap.get(draftKey) : valText;
+    const area = el('textarea', 'fx-in ar-brief-suggest-in');
+    area.setAttribute('aria-label', labelText);
+    area.rows = Math.min(10, Math.max(4, savedVal.split('\n').length));
+    area.wrap = 'soft';
+    area.style.display = 'block';
+    area.style.width = '100%';
+    area.style.maxWidth = '100%';
+    area.style.height = 'auto';
+    area.style.minHeight = '6.5rem';
+    area.style.boxSizing = 'border-box';
+    area.style.marginTop = '6px';
+    area.style.whiteSpace = 'pre-wrap';
+    area.style.overflowWrap = 'anywhere';
+    area.style.font = 'inherit';
+    area.style.lineHeight = '1.5';
+    area.style.padding = '10px 12px';
+    area.style.resize = 'vertical';
+    let protoDesc = null;
+    for (let p = Object.getPrototypeOf(area); p && !protoDesc; p = Object.getPrototypeOf(p)) {
+      protoDesc = Object.getOwnPropertyDescriptor(p, 'value');
+    }
+    area.value = savedVal;
+    if (draftMap && draftKey) {
+      const syncDraft = nextVal => {
+        const str = String(nextVal ?? '');
+        if (str === valText) draftMap.delete(draftKey);
+        else draftMap.set(draftKey, str);
+      };
+      let curVal = savedVal;
+      try {
+        if (protoDesc && typeof protoDesc.get === 'function' && typeof protoDesc.set === 'function') {
+          Object.defineProperty(area, 'value', {
+            configurable: true,
+            enumerable: true,
+            get() { return protoDesc.get.call(this); },
+            set(v) {
+              protoDesc.set.call(this, v);
+              syncDraft(protoDesc.get.call(this));
+            },
+          });
+        } else {
+          Object.defineProperty(area, 'value', {
+            configurable: true,
+            enumerable: true,
+            get() { return curVal; },
+            set(v) {
+              curVal = String(v ?? '');
+              syncDraft(curVal);
+            },
+          });
+        }
+      } catch {}
+      if (typeof area.addEventListener === 'function') {
+        const onEdit = e => {
+          const v = e && e.target && typeof e.target.value === 'string' ? e.target.value : area.value;
+          curVal = String(v ?? '');
+          syncDraft(curVal);
+        };
+        area.addEventListener('input', onEdit);
+        area.addEventListener('change', onEdit);
+      }
+    }
+    return area;
+  };
+
+  let coachBlock = null;
+  const rawCoach = rep.coach && typeof rep.coach === 'object' && !Array.isArray(rep.coach) && typeof rep.coach.on === 'boolean'
+    ? rep.coach
+    : null;
+  if (rawCoach) {
+    const coachOn = rawCoach.on === true;
+    const coachConfirm = coachOn && Boolean(sc.briefCoachConfirm || attachedLife?.coachConfirm);
+    const coachSummary = typeof rawCoach.summary === 'string' ? rawCoach.summary.trim() : '';
+    const coachSamples = typeof rawCoach.samples === 'number' && Number.isFinite(rawCoach.samples) && rawCoach.samples >= 0
+      ? Math.floor(rawCoach.samples)
+      : 0;
+    const coachBox = el('div', 'ar-brief-coach');
+    coachBox.setAttribute('role', 'region');
+    coachBox.setAttribute('aria-label', '내 답장 방식');
+    coachBox.style.width = '100%';
+    coachBox.style.maxWidth = '100%';
+    coachBox.style.boxSizing = 'border-box';
+    coachBox.style.padding = '10px 12px';
+    coachBox.style.marginTop = '8px';
+    coachBox.style.border = '1px solid rgba(128, 128, 128, 0.25)';
+
+    const coachTop = el('div', 'ar-brief-coachhead');
+    coachTop.style.display = 'flex';
+    coachTop.style.flexWrap = 'wrap';
+    coachTop.style.alignItems = 'center';
+    coachTop.style.justifyContent = 'space-between';
+    coachTop.style.gap = '6px 10px';
+
+    const coachMeta = el('div', 'ar-brief-coachmeta');
+    coachMeta.style.display = 'flex';
+    coachMeta.style.flexWrap = 'wrap';
+    coachMeta.style.alignItems = 'center';
+    coachMeta.style.gap = '6px 8px';
+    coachMeta.style.minWidth = '0';
+    coachMeta.append(
+      el('strong', 'ar-brief-kicker', '내 답장 방식'),
+      el('span', coachOn ? 'ar-brief-mode' : 'ar-brief-stale', coachOn ? '켜짐' : '꺼짐')
+    );
+    const sampleStat = el('span', 'ar-brief-barstat');
+    sampleStat.append(el('span', '', '표본 '), num(coachSamples + '건'));
+    coachMeta.append(sampleStat);
+
+    const coachBtn = btn(
+      coachOn ? '끄고 초기화' : '배우기',
+      'ar-brief-coach',
+      coachOn ? 'off' : 'on',
+      coachOn ? 'oss-ghost' : 'oss-ghost ar-brief-accent',
+      busy || coachConfirm
+    );
+    coachTop.append(coachMeta, coachBtn);
+    coachBox.append(coachTop);
+
+    if (coachConfirm) {
+      const confirmWrap = el('div', 'ar-brief-coach-confirm');
+      confirmWrap.style.marginTop = '8px';
+      confirmWrap.style.padding = '8px 10px';
+      confirmWrap.style.border = '1px solid rgba(128, 128, 128, 0.25)';
+      const confirmMsg = el('p', 'ar-brief-privacy', '내 답장 방식을 끄고 학습 내용을 초기화할까요?');
+      confirmMsg.style.margin = '0 0 6px';
+      confirmMsg.style.overflowWrap = 'anywhere';
+      const confirmActs = el('div', 'ar-brief-clearacts');
+      confirmActs.style.display = 'flex';
+      confirmActs.style.flexWrap = 'wrap';
+      confirmActs.style.gap = '6px 8px';
+      confirmActs.append(
+        btn('확인', 'ar-brief-coach', 'confirm', 'oss-ghost ar-brief-accent', busy),
+        btn('취소', 'ar-brief-coach', 'cancel', 'oss-ghost', busy)
+      );
+      confirmWrap.append(confirmMsg, confirmActs);
+      coachBox.append(confirmWrap);
+    }
+
+    const coachGuide = el(
+      'p',
+      'ar-brief-privacy',
+      '켜면 이 PC의 다음 7일 보고부터 보낸 답장의 반복 어투와 순서만 참고하며, 끄면 학습 내용을 초기화합니다.'
+    );
+    coachGuide.style.margin = '6px 0 0';
+    coachGuide.style.overflowWrap = 'anywhere';
+    coachBox.append(coachGuide);
+
+    if (coachSummary) {
+      const coachSumEl = el('p', 'ar-brief-detsum', coachSummary);
+      coachSumEl.style.margin = '6px 0 0';
+      coachSumEl.style.overflowWrap = 'anywhere';
+      coachSumEl.style.wordBreak = 'break-word';
+      coachBox.append(coachSumEl);
+    }
+    if (coachSamples === 0) {
+      const noSampleEl = el('p', 'ar-brief-privacy', '학습된 표본이 없습니다. 서로 다른 대화의 유효한 답장 3건부터 학습합니다.');
+      noSampleEl.style.margin = '6px 0 0';
+      noSampleEl.style.overflowWrap = 'anywhere';
+      coachBox.append(noSampleEl);
+    } else if (coachSamples < 3 && !coachSummary) {
+      const moreSampleEl = el('p', 'ar-brief-privacy', '서로 다른 대화의 유효한 답장 3건부터 학습합니다.');
+      moreSampleEl.style.margin = '6px 0 0';
+      moreSampleEl.style.overflowWrap = 'anywhere';
+      coachBox.append(moreSampleEl);
+    }
+    coachBlock = coachBox;
+  }
+
+  let lwBlock = null;
+  const rawLw = rep.longWait && typeof rep.longWait === 'object' && !Array.isArray(rep.longWait)
+    && (rep.longWait.partial === true || Array.isArray(rep.longWait.items))
+    ? rep.longWait
+    : null;
+  if (rawLw) {
+    const lwPartial = rawLw.partial === true;
+    const lwItems = lwPartial || !Array.isArray(rawLw.items)
+      ? []
+      : rawLw.items.filter(x => x && typeof x === 'object' && !Array.isArray(x));
+    const lwBox = el('details', 'ar-brief-longwait');
+    if (typeof lwBox.setAttribute === 'function') lwBox.setAttribute('open', '');
+    lwBox.open = true;
+    lwBox.style.width = '100%';
+    lwBox.style.maxWidth = '100%';
+    lwBox.style.boxSizing = 'border-box';
+    lwBox.style.padding = '10px 12px';
+    lwBox.style.marginTop = '8px';
+    lwBox.style.border = '1px solid rgba(128, 128, 128, 0.25)';
+
+    const lwSum = el('summary', 'ar-brief-longwaitsum');
+    lwSum.style.display = 'flex';
+    lwSum.style.flexWrap = 'wrap';
+    lwSum.style.alignItems = 'center';
+    lwSum.style.gap = '6px 8px';
+    lwSum.style.cursor = 'pointer';
+    lwSum.append(el('strong', 'ar-brief-kicker', '장기 미회신'));
+    if (!lwPartial) {
+      lwSum.append(num(lwItems.length + '건', lwItems.length > 0 ? 'is-need' : ''));
+    }
+    if (typeof HTMLDetailsElement === 'undefined' || !(lwBox instanceof HTMLDetailsElement)) {
+      lwSum.tabIndex = 0;
+      const toggleLw = () => {
+        const isOpen = lwBox.open === true || (typeof lwBox.hasAttribute === 'function' && lwBox.hasAttribute('open'));
+        if (!isOpen) {
+          if (typeof lwBox.setAttribute === 'function') lwBox.setAttribute('open', '');
+          lwBox.open = true;
+        } else {
+          if (typeof lwBox.removeAttribute === 'function') lwBox.removeAttribute('open');
+          lwBox.open = false;
+        }
+      };
+      lwSum.addEventListener('click', e => {
+        e.preventDefault();
+        toggleLw();
+      });
+      lwSum.addEventListener('keydown', e => {
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault();
+          toggleLw();
+        }
+      });
+    }
+    lwBox.append(lwSum);
+
+    if (lwPartial) {
+      const holdNote = el('p', 'ar-brief-privacy', '기록을 모두 읽지 못해 연락 추천을 보류했습니다.');
+      holdNote.style.margin = '6px 0 0';
+      holdNote.style.overflowWrap = 'anywhere';
+      lwBox.append(holdNote);
+    } else {
+      const lwNote = el(
+        'p',
+        'ar-brief-privacy',
+        lwItems.length === 0
+          ? '최근 7일을 제외한 30일 내 견적과 제안입니다.'
+          : '최근 7일을 제외한 30일 내 견적과 제안입니다. 이 대화에서 회신 미확인 상태이므로 다른 경로로 이미 답이 왔는지 먼저 확인해 주세요.'
+      );
+      lwNote.style.margin = '6px 0 0';
+      lwNote.style.overflowWrap = 'anywhere';
+      lwBox.append(lwNote);
+
+      if (lwItems.length === 0) {
+        const lwEmpty = el('p', 'ar-brief-privacy', '장기 미회신 항목이 없습니다.');
+        lwEmpty.style.margin = '6px 0 0';
+        lwBox.append(lwEmpty);
+      } else {
+        const lwList = el('ul', 'ar-brief-longwaitlist');
+        lwList.style.listStyle = 'none';
+        lwList.style.margin = '8px 0 0';
+        lwList.style.padding = '0';
+        lwList.style.maxWidth = '100%';
+        for (const rawIt of lwItems) {
+          const lwId = String(rawIt.id ?? '');
+          const lwParty = String(rawIt.party ?? '').trim();
+          const lwSubject = String(rawIt.subject ?? '').trim();
+          const lwDate = String(rawIt.date ?? '').trim();
+          const lwCanOpen = rawIt.canOpen === true;
+          const lwSuggest = typeof rawIt.suggestion === 'string' && rawIt.suggestion.trim()
+            ? rawIt.suggestion.replace(/\r\n?/g, '\n').replace(/^\n+|\n+$/g, '')
+            : '';
+
+          const li = el('li', 'ar-brief-longwaititem');
+          li.style.padding = '8px 0';
+          li.style.borderTop = '1px solid rgba(128, 128, 128, 0.2)';
+          li.style.maxWidth = '100%';
+          li.style.boxSizing = 'border-box';
+
+          const itemTop = el('div', 'ar-brief-longwaittop');
+          itemTop.style.display = 'flex';
+          itemTop.style.flexWrap = 'wrap';
+          itemTop.style.alignItems = 'center';
+          itemTop.style.justifyContent = 'space-between';
+          itemTop.style.gap = '4px 8px';
+
+          const itemMeta = el('div', 'ar-brief-longwaitmeta');
+          itemMeta.style.display = 'flex';
+          itemMeta.style.flexWrap = 'wrap';
+          itemMeta.style.alignItems = 'center';
+          itemMeta.style.gap = '4px 8px';
+          itemMeta.style.minWidth = '0';
+          itemMeta.append(el('span', 'ar-brief-st', '이 대화에서 회신 미확인'));
+          const partyEl = el('strong', 'ar-brief-party', lwParty || '상대 미확인');
+          partyEl.style.overflowWrap = 'anywhere';
+          partyEl.style.wordBreak = 'break-word';
+          itemMeta.append(partyEl);
+          if (lwDate) itemMeta.append(num(fmtDateTime(lwDate), 'ar-brief-date'));
+          itemTop.append(itemMeta);
+
+          if (lwCanOpen && lwId) {
+            itemTop.append(btn('원문 보기', 'ar-brief-open', lwId, 'oss-ghost', busy));
+          }
+
+          const subjEl = el('p', 'ar-brief-detsubj', lwSubject || '(제목 없음)');
+          subjEl.style.margin = '4px 0 0';
+          subjEl.style.overflowWrap = 'anywhere';
+          subjEl.style.wordBreak = 'break-word';
+          li.append(itemTop, subjEl);
+
+          if (lwSuggest) {
+            const draftTitle = `${lwParty || lwSubject || '장기 미회신'} 연락 초안`;
+            const lwDraftId = String(lwId || JSON.stringify([lwDate, lwParty, lwSubject]));
+            li.append(makeEditableDraft(draftTitle, lwSuggest, 'longwait', lwDraftId));
+          }
+          lwList.append(li);
+        }
+        lwBox.append(lwList);
+      }
+    }
+    lwBlock = lwBox;
   }
 
   const allItems = Array.isArray(rep.items) ? rep.items : [];
@@ -619,6 +980,15 @@ export function mailBriefParts(K, sc) {
     fcLine.style.overflowWrap = 'anywhere';
     metaBox.append(fcLine);
   }
+  const draftKeepLine = el(
+    'p',
+    'ar-brief-privacy',
+    '편집한 글은 이 보고를 보는 동안만 유지됩니다. 새로 조회하거나 나가기 전에 복사해 주세요.'
+  );
+  draftKeepLine.style.margin = '4px 0 0';
+  draftKeepLine.style.maxWidth = '100%';
+  draftKeepLine.style.overflowWrap = 'anywhere';
+  metaBox.append(draftKeepLine);
   sec.append(metaBox);
 
   const isIsoDayStr = v => {
@@ -814,6 +1184,9 @@ export function mailBriefParts(K, sc) {
     }
     sec.append(agendaBox);
   }
+
+  if (coachBlock) sec.append(coachBlock);
+  if (lwBlock) sec.append(lwBlock);
 
   const changes = (!rep.partial && !rep.grouped && !isStaleReport && !invalidOrig) ? readChanges(rep) : null;
   if (changes) {
@@ -1476,6 +1849,155 @@ export function mailBriefParts(K, sc) {
         el('p', 'ar-brief-privacy', '이 컴퓨터에서 작성한 초안입니다. 원문을 확인한 뒤 직접 보내세요.')
       );
       detail.append(draftBox);
+    }
+
+    const isGeneralReceivedMail = !isFollowupFilter
+      && !activeTest
+      && !activeDone
+      && !isHoldItem(active)
+      && active.chase !== true
+      && String(active.status || '').trim() !== '회신 대기'
+      && curFilter !== '후속 연락'
+      && curFilter !== '완료한 일'
+      && curFilter !== '시험 메일'
+      && curFilter !== '판단 보류';
+
+    const activeDraftId = String(active.id || JSON.stringify([active.date ?? '', active.party ?? '', active.subject ?? '']));
+    const personalText = isGeneralReceivedMail && typeof active.personal === 'string' && active.personal.trim()
+      ? active.personal.replace(/\r\n?/g, '\n').replace(/^\n+|\n+$/g, '')
+      : '';
+    if (personalText) {
+      const personalLabel = '내 답장 방식 대안 초안';
+      const personalBox = el('div', 'ar-brief-suggest ar-brief-personal');
+      personalBox.style.width = '100%';
+      personalBox.style.maxWidth = '42rem';
+      personalBox.style.boxSizing = 'border-box';
+      personalBox.append(
+        el('strong', 'ar-brief-kicker', personalLabel),
+        makeEditableDraft(personalLabel, personalText, 'personal', activeDraftId),
+        el('p', 'ar-brief-privacy', '내 답장 방식으로 작성한 대안 초안입니다. 내용을 수정하고 원문을 확인한 뒤 직접 보내세요.')
+      );
+      detail.append(personalBox);
+    }
+
+    const rawHandoff = isGeneralReceivedMail
+      && active.handoff
+      && typeof active.handoff === 'object'
+      && !Array.isArray(active.handoff)
+      && (active.handoff.target === 'quote' || active.handoff.target === 'order')
+      ? active.handoff
+      : null;
+
+    const hasDelegateTargets = Array.isArray(active.targets);
+    const allowQuoteTarget = !hasDelegateTargets || active.targets.includes('quote');
+    const allowOrderTarget = !hasDelegateTargets || active.targets.includes('order');
+
+    if (isGeneralReceivedMail && active.delegate === true && (allowQuoteTarget || allowOrderTarget)) {
+      const delBox = el('div', 'ar-brief-delegate');
+      delBox.setAttribute('role', 'region');
+      delBox.setAttribute('aria-label', '부서 비서 검토 맡기기');
+      delBox.style.width = '100%';
+      delBox.style.maxWidth = '42rem';
+      delBox.style.boxSizing = 'border-box';
+      delBox.style.marginTop = '10px';
+      delBox.style.padding = '10px 12px';
+      delBox.style.border = '1px solid rgba(128, 128, 128, 0.25)';
+      const delActs = el('div', 'ar-brief-clearacts');
+      delActs.style.display = 'flex';
+      delActs.style.flexWrap = 'wrap';
+      delActs.style.gap = '6px 8px';
+      const actId = String(active.id ?? '');
+      if (allowQuoteTarget) {
+        delActs.append(btn(
+          '견적 비서에게 검토 맡기기',
+          'ar-brief-delegate',
+          'quote:' + actId,
+          rawHandoff?.target === 'quote' ? 'oss-ghost ar-brief-accent' : 'oss-ghost',
+          busy || !actId
+        ));
+      }
+      if (allowOrderTarget) {
+        delActs.append(btn(
+          '주문 비서에게 검토 맡기기',
+          'ar-brief-delegate',
+          'order:' + actId,
+          rawHandoff?.target === 'order' ? 'oss-ghost ar-brief-accent' : 'oss-ghost',
+          busy || !actId
+        ));
+      }
+      const delNote = el('p', 'ar-brief-privacy', '이 부서에서만 검토하며 등록하거나 보내지 않습니다.');
+      delNote.style.margin = '6px 0 0';
+      delNote.style.overflowWrap = 'anywhere';
+      delBox.append(delActs, delNote);
+      detail.append(delBox);
+    }
+
+    if (rawHandoff) {
+      const handoffWho = rawHandoff.target === 'quote' ? '견적 비서' : '주문 비서';
+      const handoffFacts = Array.isArray(rawHandoff.facts)
+        ? rawHandoff.facts.filter(x => typeof x === 'string').map(x => x.trim()).filter(Boolean)
+        : [];
+      const handoffChecks = Array.isArray(rawHandoff.checks)
+        ? rawHandoff.checks.filter(x => typeof x === 'string').map(x => x.trim()).filter(Boolean)
+        : [];
+      const handoffDraft = typeof rawHandoff.draft === 'string'
+        ? rawHandoff.draft.replace(/\r\n?/g, '\n').replace(/^\n+|\n+$/g, '')
+        : '';
+
+      const hoBox = el('div', 'ar-brief-handoff');
+      hoBox.setAttribute('role', 'region');
+      hoBox.setAttribute('aria-label', `${handoffWho} 검토 결과`);
+      hoBox.style.width = '100%';
+      hoBox.style.maxWidth = '42rem';
+      hoBox.style.boxSizing = 'border-box';
+      hoBox.style.marginTop = '8px';
+      hoBox.style.padding = '10px 12px';
+      hoBox.style.border = '1px solid rgba(128, 128, 128, 0.25)';
+
+      hoBox.append(el('strong', 'ar-brief-kicker', `${handoffWho} 검토 결과`));
+      const hoSafeNote = el('p', 'ar-brief-privacy', '비서가 만든 검토 결과는 이 부서의 암호화된 보고에 남습니다. 주문 등록이나 메일 발송은 하지 않습니다.');
+      hoSafeNote.style.margin = '4px 0 0';
+      hoSafeNote.style.overflowWrap = 'anywhere';
+      hoBox.append(hoSafeNote);
+
+      const addHoSection = (heading, entries, emptySay) => {
+        const secWrap = el('div', 'ar-brief-handoff-sec');
+        secWrap.style.marginTop = '8px';
+        secWrap.append(el('strong', 'ar-brief-kicker', heading));
+        if (entries.length === 0) {
+          const emptyP = el('p', 'ar-brief-privacy', emptySay);
+          emptyP.style.margin = '4px 0 0';
+          secWrap.append(emptyP);
+        } else {
+          const ul = el('ul', 'ar-brief-handoff-list');
+          ul.style.margin = '4px 0 0';
+          ul.style.paddingLeft = '18px';
+          ul.style.maxWidth = '100%';
+          for (const entry of entries) {
+            const li = el('li', '', entry);
+            li.style.overflowWrap = 'anywhere';
+            li.style.wordBreak = 'break-word';
+            ul.append(li);
+          }
+          secWrap.append(ul);
+        }
+        hoBox.append(secWrap);
+      };
+      addHoSection('확인된 내용', handoffFacts, '확인된 내용이 없습니다.');
+      addHoSection('확인할 사항', handoffChecks, '추가로 확인할 사항이 없습니다.');
+
+      const hoDraftWrap = el('div', 'ar-brief-suggest ar-brief-handoff-draft');
+      hoDraftWrap.style.width = '100%';
+      hoDraftWrap.style.maxWidth = '100%';
+      hoDraftWrap.style.boxSizing = 'border-box';
+      hoDraftWrap.style.marginTop = '8px';
+      const hoDraftLabel = `${handoffWho} 회신 초안`;
+      hoDraftWrap.append(
+        el('strong', 'ar-brief-kicker', hoDraftLabel),
+        makeEditableDraft(hoDraftLabel, handoffDraft, `handoff:${rawHandoff.target}`, activeDraftId)
+      );
+      hoBox.append(hoDraftWrap);
+      detail.append(hoBox);
     }
 
     const activeCorr = normCorrection(active, isFollowupFilter);

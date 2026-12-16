@@ -19,6 +19,7 @@ async function panel(t) {
     async connectMail(id){
       calls.push(['connect',id]);
       if(state.reject)return {ok:false,code:state.reject};
+      if(state.keep)return {ok:true,preserved:true,address:provider.address};
       brief.report=null;brief.on=false;
       const target=brief.providers.find(p=>p.id===id);target.connected=true;target.address=id+'@example.test';
       return {ok:true,address:target.address};
@@ -351,4 +352,53 @@ test('조회 오류가 있어도 연결된 메일의 일정은 바꾸고 실제 
   delete brief.error;brief.reportLoadFailed=true;await save();
   delete brief.reportLoadFailed;brief.providers[0].reconnect=true;await save();
   assert.equal(calls.length,1);
+});
+
+test('내 답장 방식 초기화와 원문 검토는 선택한 비서로만 전달한다',async t=>{
+  const {room,brief,calls}=await panel(t);
+  const id='11111111-2222-4333-8444-555555555555';
+  const item={id,status:'답장 필요',subject:'납기 문의',delegate:true,personal:'정중한 대안입니다.',
+    handoff:{target:'quote',facts:['100부'],checks:['납기 확인'],draft:'조건을 확인하겠습니다.'}};
+  brief.report={at:1,items:[item],coach:{on:true,samples:3,summary:'짧게 답하기'},
+    longWait:{partial:false,items:[{id,subject:'과거 견적 요청',party:'가상회사'}]}};
+  await room.reload();
+  const {document}=createMiniWindow(),host=document.createElement('div'),kit=createFeatureKit(host,()=>{},document);
+  const render=()=>{host.replaceChildren(...mailBriefParts(kit,room.scene(null,{deptName:'운영부'})));return host.textContent;};
+  await room.handle({act:'ar-brief-filter',arg:'답장 필요'});
+  for(const part of ['장기 미회신','과거 견적 요청','견적 비서에게','주문 비서에게','납기 확인','내 답장 방식 대안','짧게 답하기'])assert.ok(render().includes(part),part);
+  await room.handle({act:'ar-brief-delegate',arg:'send:'+id});
+  await room.handle({act:'ar-brief-delegate',arg:'order:'+id});
+  item.targets=['order'];
+  await room.reload();
+  assert.doesNotMatch(render(),/견적 비서에게/);
+  await room.handle({act:'ar-brief-delegate',arg:'quote:'+id});
+  await room.handle({act:'ar-brief-coach',arg:'off'});
+  assert.match(render(),/초기화할까요/);
+  await room.handle({act:'ar-brief-coach',arg:'cancel'});
+  assert.doesNotMatch(render(),/초기화할까요/);
+  await room.handle({act:'ar-brief-coach',arg:'confirm'});
+  assert.equal(calls.length,1);
+  await room.handle({act:'ar-brief-coach',arg:'off'});
+  await room.handle({act:'ar-brief-coach',arg:'confirm'});
+  assert.deepEqual(calls,[['mail-brief-delegate',{id,target:'order'}],['mail-brief-coach',{on:false}]]);
+  brief.report.longWait.partial=true;
+  await room.reload();
+  assert.match(render(),/연락 추천을 보류/);
+  assert.doesNotMatch(render(),/과거 견적 요청/);
+});
+
+test('같은 계정 확인을 거쳐 재연결하면 보고와 완료가 유지되며 원래 설정을 안내한다',async t=>{
+  const {room,calls,brief,state}=await panel(t);
+  const connect=arg=>room.handle({act:'ar-brief-connect',arg});
+  state.keep=true;
+  brief.report={at:1,items:[],followups:[{id:'one',done:true,kind:'직접 처리',subject:'신청'}]};
+  Object.assign(brief.providers[1],{connected:false,address:''});
+  await room.reload();
+  await connect('gmail');assert.deepEqual(calls,[]);
+  await connect('yes:gmail');
+  const scene=room.scene(null,{deptName:'운영부'});
+  assert.deepEqual(calls,[['connect','gmail']]);
+  assert.ok(scene.brief.on);
+  assert.ok(scene.brief.report.followups[0].done);
+  assert.match(scene.briefNotice||scene.live||'',/유지/);
 });
