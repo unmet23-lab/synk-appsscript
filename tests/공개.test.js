@@ -656,6 +656,227 @@ test('업무 백업 피드의 판 — 실제 후보: 공개본보다 낮은 판 
   assert.equal(JSON.parse(공.파일(F).toString('utf8')).version, '0.7.3');
 });
 
+// ── PC 앱 판 번호 줄(2026-12-16) ─────────────────────────────────────────────
+// PC 앱 공개는 판을 낼 때마다 라이브의 홈 · 내려받기 쪽 · llms.txt의 판 번호 줄을 고친다. 원고(experiences/synk-home-v2/public)는 그대로라
+// 원고로 쪽을 다시 올리면 판이 되돌아갔다. 공개.js가 올릴 쪽의 판 번호 줄만 후보 피드에 맞추는지, 실제 planSite로 낸 판 위에서 본다.
+const PC공개 = require(path.join(REPO, 'desktop', 'tools', 'publish-platform-release.cjs'));
+const PC시각 = { '0.5.97': '2026-12-16T03:00:00.000Z', '0.5.98': '2026-12-16T05:16:31.675Z', '0.5.99': '2026-12-17T01:00:00.000Z' };
+const PC주소 = (v, 꼬리) => `https://github.com/unmet23-lab/synk-policy/releases/download/platform-preview-${v}/SYNK-Platform-Preview-${v}-Signal-${꼬리}`;
+const PC태그 = (v) => `https://github.com/unmet23-lab/synk-policy/releases/tag/platform-preview-${v}`;
+const PC피드 = (v) => `${JSON.stringify({
+  schemaVersion: 1, product: 'platform', channel: 'preview', version: v, buildId: `20261216.${v.split('.')[2]}`, releaseId: `platform-preview-${v}`, publishedAt: PC시각[v],
+  artifacts: [['win32', 'x64', 'win-x64.exe'], ['darwin', 'arm64', 'mac-arm64.dmg'], ['darwin', 'x64', 'mac-x64.dmg']]
+    .map(([platform, arch, 꼬리]) => ({ platform, arch, url: PC주소(v, 꼬리), bytes: 1, sha256: '0'.repeat(64), asarSHA256: '0'.repeat(64) })),
+}, null, 2)}\n`;
+const PC클라 = 'window.synkPlatform = 1;\n';
+const 점날 = (날) => 날.replace(/-/g, '.');
+// 쪽 모양은 원고(synk-home-v2)와 같다: 홈 소식 한 줄, 내려받기 구역, 바닥 기준일, 내려받기 쪽 끝의 client.js. 내 고침과 판 번호 줄 사이에는 빈 줄 둘을 둔다(3방향이 붙은 줄로 겹치지 않게).
+const PC홈 = ({ v, 날, 바닥, 제목 = 'SYNK' }) => ['<!doctype html>', '<html lang="ko">', '<head><title>SYNK</title></head>', '<body>', `<h1>${제목}</h1>`, '<p>회사 소개</p>',
+  '<section class="band dk" id="news"><div class="now" id="now">',
+  `<ol class="news"><li><a href="/shift/solio/#platform"><time datetime="${날}">${점날(날)}</time><span class="who">솔리오</span><b>PC 앱 Preview ${v}</b></a></li><li><a href="/ai/"><time datetime="2026-12-15">2026.12.15</time><b>강의 안내</b></a></li></ol>`,
+  '</div></section>', '<p>바닥 앞</p>',
+  `<footer class="foot"><div class="foot-bottom"><span>회사 및 사업 안내 기준일 <time class="mono" datetime="${바닥}">${점날(바닥)}</time></span></div></footer>`,
+  '</body>', '</html>', ''].join('\n');
+const PC솔리오 = ({ v, 바닥, 소개 = '솔리오 소개' }) => ['<!doctype html>', '<html lang="ko">', '<head><title>솔리오</title></head>', '<body>', `<p>${소개}</p>`, '<p>설치 안내</p>', '<h2 id="pf-t">PC 앱</h2>',
+  `<section class="get dk" id="platform" data-platform-version="${v}" aria-labelledby="pf-t">`, '<span id="platform-get" class="anchor" aria-hidden="true"></span>',
+  `<a href="${PC주소(v, 'win-x64.exe')}">Windows</a> <a href="${PC주소(v, 'mac-arm64.dmg')}">Mac Apple</a> <a href="${PC주소(v, 'mac-x64.dmg')}">Mac Intel</a>`,
+  `<a href="${PC태그(v)}">SHA-256</a>`, '</section>', '<p>도움말</p>', '<p>바닥 앞</p>',
+  `<footer class="foot"><div class="foot-bottom"><span>회사 및 사업 안내 기준일 <time class="mono" datetime="${바닥}">${점날(바닥)}</time></span></div></footer>`,
+  `<script defer src="/desktop/releases/client.js?v=${sha12(글(PC클라))}"></script>`, '</body>', '</html>', ''].join('\n');
+const PCllms = ({ v, 덧 = '' }) => ['# SYNK', '', '- 회사: SYNK', `- PRODUCTS: SYNK Platform Preview ${v}`, `- Windows: ${PC주소(v, 'win-x64.exe')}`, `- Mac Apple: ${PC주소(v, 'mac-arm64.dmg')}`,
+  `- Mac Intel: ${PC주소(v, 'mac-x64.dmg')}`, `- 판 안내: ${PC태그(v)}`, '- 문의: synk.im', '- 개인정보: synk.im/privacy', ''].join('\n') + 덧;
+const PC쪽들 = (v, 날, 바닥) => ({ 'index.html': PC홈({ v, 날, 바닥 }), 'shift/solio/index.html': PC솔리오({ v, 바닥 }), 'llms.txt': PCllms({ v }), [PC공개.FEED]: PC피드(v), 'desktop/releases/client.js': PC클라 });
+/** PC 앱 공개 흉내: 지금 공개본 파일을 임시 폴더에 꺼내 실제 planSite로 고친 파일을 남의 공개(피드 + 쪽)로 올린다 */
+function PC판내기(공, v) {
+  const 방 = fs.mkdtempSync(path.join(os.tmpdir(), 'synk-pc-site-'));
+  try {
+    for (const p of ['index.html', 'shift/solio/index.html', 'llms.txt', PC공개.FEED, 'desktop/releases/client.js']) if (공.있나(p)) 쓰기(방, p, 공.파일(p));
+    const 쓸것 = PC공개.planSite({ publicDir: 방, manifest: JSON.parse(PC피드(v)), clientFile: path.join(방, 'desktop', 'releases', 'client.js') });
+    return 공.올림(Object.fromEntries(쓸것.map((w) => [w.relative, w.value])), [], `Publish unified Platform ${v} downloads and update feed`);
+  } finally {
+    fs.rmSync(방, { recursive: true, force: true });
+  }
+}
+const PC항목 = ['index.html', 'shift/solio/index.html', 'llms.txt'];
+
+test('PC 앱 판 번호 줄: 옛 판 원고를 다시 올려도 판 번호 줄만 라이브 피드로 맞추고 나머지는 원고대로 — 올린 뒤에도 판이 되돌아가지 않는다', async (t) => {
+  const 공 = 새공개본(t, PC쪽들('0.5.97', '2026-12-16', '2026-12-16'));
+  // 원고: 0.5.97 때 지은 쪽에 홈 제목 · 솔리오 소개 · llms 한 줄을 고쳤다
+  const 원고 = 공.로컬('원고', { 'index.html': PC홈({ v: '0.5.97', 날: '2026-12-16', 바닥: '2026-12-16', 제목: '새 제목' }),
+    'shift/solio/index.html': PC솔리오({ v: '0.5.97', 바닥: '2026-12-16', 소개: '새 소개' }), 'llms.txt': PCllms({ v: '0.5.97', 덧: '- 새 줄\n' }) });
+  // 그사이 PC 앱 공개가 이튿날 0.5.99를 냈다 — planSite가 판 번호 줄, 홈 소식 날짜, 바닥 기준일을 고친다(본 쪽 모양이 planSite의 결과와 같은지도 함께 본다)
+  PC판내기(공, '0.5.99');
+  assert.equal(공.파일('index.html').toString('utf8'), PC홈({ v: '0.5.99', 날: '2026-12-17', 바닥: '2026-12-17' }));
+  assert.equal(공.파일('shift/solio/index.html').toString('utf8'), PC솔리오({ v: '0.5.99', 바닥: '2026-12-17' }));
+  assert.equal(공.파일('llms.txt').toString('utf8'), PCllms({ v: '0.5.99' }));
+
+  const 후보 = 공.후보폴더();
+  const r = await 도구.올리기(공.옵션({ 원본: 원고, 항목: PC항목, 후보폴더: 후보 }));
+  assert.equal(r.결과, '미리 보기', JSON.stringify(r.걸림));
+  // 판 번호 줄(주소 · Preview 글 · data-platform-version · 홈 소식의 PC 앱 줄)은 0.5.99, 바닥 기준일과 내 고침은 원고 그대로
+  assert.equal(후보읽기(후보, 'index.html').toString('utf8'), PC홈({ v: '0.5.99', 날: '2026-12-17', 바닥: '2026-12-16', 제목: '새 제목' }));
+  assert.equal(후보읽기(후보, 'shift/solio/index.html').toString('utf8'), PC솔리오({ v: '0.5.99', 바닥: '2026-12-16', 소개: '새 소개' }));
+  assert.equal(후보읽기(후보, 'llms.txt').toString('utf8'), PCllms({ v: '0.5.99', 덧: '- 새 줄\n' }));
+  const 방법 = Object.fromEntries(r.항목.map((x) => [x.경로, x.방법]));
+  assert.match(방법['index.html'], /PC 앱 판 번호 1줄을 공개본 피드\(0\.5\.99\)에 맞춤/);
+  assert.match(방법['shift/solio/index.html'], /PC 앱 판 번호 3줄을/);
+  assert.match(방법['llms.txt'], /PC 앱 판 번호 5줄을/);
+  assert.ok(!r.알림.some((x) => x.검사 === 'PC 판 번호'), JSON.stringify(r.알림));
+  const 덮음 = r.알림.find((x) => x.검사 === '덮어쓰기');
+  assert.match(덮음.이유, /Publish unified Platform 0\.5\.99/);
+  assert.match(덮음.이유, /PC 앱 판 번호 줄은 공개본 피드\(0\.5\.99\)에 맞춰 두었다/, '손으로 원고를 맞추러 가지 않게 알린다');
+
+  // 실제로 올려도(검수 생략 운영과 같게) 라이브 판은 0.5.99 그대로, 내 고침은 실린다
+  const 올림 = await 원도구.올리기(공.옵션({ 원본: 원고, 항목: PC항목, 실행: true, 계획: r.계획, 메시지: '홈 원고 다시 올림', 검수없이: '시험', 기다림: 0.01, 간격: 0.1 }));
+  assert.match(올림.결과, /^올림/, 올림.이유);
+  assert.equal(공.파일('shift/solio/index.html').toString('utf8'), PC솔리오({ v: '0.5.99', 바닥: '2026-12-16', 소개: '새 소개' }));
+  assert.match(공.파일('index.html').toString('utf8'), /<b>PC 앱 Preview 0\.5\.99<\/b>/);
+  assert.match(공.파일('llms.txt').toString('utf8'), /SYNK Platform Preview 0\.5\.99\n[\s\S]*- 새 줄\n$/);
+  assert.equal(JSON.parse(공.파일(PC공개.FEED).toString('utf8')).version, '0.5.99', '피드는 건드리지 않는다');
+});
+
+test('PC 앱 판 번호 줄: 원고가 판 번호 줄만 옛 판이면(줄끝이 CRLF여도) 올릴 것이 없고, 같은 날 판은 planSite와 바이트까지 같다', async (t) => {
+  const 공 = 새공개본(t, PC쪽들('0.5.97', '2026-12-16', '2026-12-16'));
+  PC판내기(공, '0.5.98');
+  const 옛 = PC쪽들('0.5.97', '2026-12-16', '2026-12-16');
+  const 같은 = await 도구.올리기(공.옵션({ 원본: 공.로컬('원고', Object.fromEntries(PC항목.map((p) => [p, 옛[p]]))), 항목: PC항목 }));
+  assert.equal(같은.결과, '올릴 것 없음', JSON.stringify(같은.항목));
+  assert.deepEqual(같은.건너뜀.map((x) => x.이유), PC항목.map(() => 'PC 앱 판 번호 줄만 공개본과 달랐다(공개본 그대로)'), '맞춘 결과가 PC 앱 공개가 쓴 바이트와 같다');
+  // Windows에서 git archive로 지은 원고(CRLF)도 판 번호 줄을 맞추면 줄끝만 다르다
+  const crlf = await 도구.올리기(공.옵션({ 원본: 공.로컬('원고crlf', Object.fromEntries(PC항목.map((p) => [p, 옛[p].replace(/\n/g, '\r\n')]))), 항목: PC항목 }));
+  assert.equal(crlf.결과, '올릴 것 없음');
+  assert.ok(crlf.건너뜀.every((x) => /줄끝만 다르다/.test(x.이유)), JSON.stringify(crlf.건너뜀));
+  // 판 번호 줄이 없는 쪽 · 목록 밖 쪽은 그대로 간다
+  const 밖 = await 도구.올리기(공.옵션({ 원본: 공.로컬('밖', { 'about/index.html': '<p>PC 앱 Preview 0.5.97</p>\n' }), 항목: ['about/index.html'], 후보폴더: 공.후보폴더() }));
+  assert.equal(밖.결과, '미리 보기');
+  assert.equal(밖.항목[0].방법, '내 판');
+});
+
+test('PC 앱 판 번호 줄: 피드를 함께 올리면 그 피드로 맞추고(--만으로 피드를 빼면 공개본 피드), 3방향(--기준)은 판 번호 줄로 겹치지 않는다', async (t) => {
+  const 공 = 새공개본(t, PC쪽들('0.5.97', '2026-12-16', '2026-12-16'));
+  PC판내기(공, '0.5.98');
+  // 교차 검수 GA1 · 카본 A2: 원고 쪽이 공개본(0.5.98)과 바이트까지 같아도 피드(0.5.99)와 함께 올리면 판 번호 줄만 맞춘 내 판이 된다(전에는 미리 보기가 죽었다)
+  const 같은쪽 = 공.로컬('같은쪽', { 'llms.txt': 공.파일('llms.txt'), [PC공개.FEED]: PC피드('0.5.99') });
+  const 같은 = await 도구.올리기(공.옵션({ 원본: 같은쪽, 항목: ['llms.txt', PC공개.FEED], 후보폴더: 공.후보폴더() }));
+  assert.equal(같은.결과, '미리 보기', JSON.stringify(같은.걸림));
+  assert.equal(같은.항목.find((x) => x.경로 === 'llms.txt').방법, '내 판 · PC 앱 판 번호 5줄을 올릴 피드(0.5.99)에 맞춤');
+  // 교차 검수 GA2 · 카본 A1: 내 피드가 기준과 같아 후보에서 빠지면 공개본 피드로 맞춘다 — 기준(0.5.97) 때 피드와 새 en/llms.txt(이미 0.5.98)를 올린다
+  const 기준피드 = 공.로컬('기준피드', { [PC공개.FEED]: PC피드('0.5.97'), 'en/llms.txt': PCllms({ v: '0.5.98' }) });
+  const 빠짐후보 = 공.후보폴더();
+  const 빠짐 = await 도구.올리기(공.옵션({ 원본: 기준피드, 항목: [PC공개.FEED, 'en/llms.txt'], 기준: 공.바탕, 후보폴더: 빠짐후보 }));
+  assert.equal(빠짐.결과, '미리 보기', JSON.stringify(빠짐.걸림));
+  assert.ok(빠짐.건너뜀.some((x) => x.경로 === PC공개.FEED && /기준과 같다/.test(x.이유)), JSON.stringify(빠짐.건너뜀));
+  assert.deepEqual(빠짐.항목.map((x) => [x.경로, x.방법]), [['en/llms.txt', '내 판(기준 뒤 공개본 그대로)']], '후보에 남는 공개본 피드(0.5.98)와 이미 맞아 그대로 간다');
+  assert.equal(후보읽기(빠짐후보, 'en/llms.txt').toString('utf8'), PCllms({ v: '0.5.98' }));
+  // PC 앱 공개가 공개.js로 피드와 함께 옛 홈 원고를 올리면 홈은 올리는 피드(0.5.99)로 맞는다
+  const 피드와 = 공.로컬('피드와', { 'index.html': PC홈({ v: '0.5.98', 날: '2026-12-16', 바닥: '2026-12-16', 제목: '새 제목' }), [PC공개.FEED]: PC피드('0.5.99') });
+  const 후보 = 공.후보폴더();
+  const r = await 도구.올리기(공.옵션({ 원본: 피드와, 항목: ['index.html', PC공개.FEED], 후보폴더: 후보 }));
+  assert.equal(r.결과, '미리 보기', JSON.stringify(r.걸림));
+  assert.equal(후보읽기(후보, 'index.html').toString('utf8'), PC홈({ v: '0.5.99', 날: '2026-12-17', 바닥: '2026-12-16', 제목: '새 제목' }));
+  assert.match(r.항목.find((x) => x.경로 === 'index.html').방법, /올릴 피드\(0\.5\.99\)에 맞춤/);
+  const 올림 = await 원도구.올리기(공.옵션({ 원본: 피드와, 항목: ['index.html', PC공개.FEED], 실행: true, 계획: r.계획, 메시지: 'PC 0.5.99', 검수없이: '시험', 기다림: 0.01, 간격: 0.1 }));
+  assert.match(올림.결과, /^올림/, 올림.이유);
+  assert.match(공.파일('index.html').toString('utf8'), /<b>PC 앱 Preview 0\.5\.99<\/b>/);
+  // --만으로 피드를 이번에 올리지 않으면 공개본 피드(이제 0.5.99)로 맞춘다
+  const 만 = await 도구.올리기(공.옵션({ 원본: 공.로컬('만', { 'index.html': PC홈({ v: '0.5.97', 날: '2026-12-16', 바닥: '2026-12-16', 제목: '또 새 제목' }), [PC공개.FEED]: PC피드('0.5.98') }),
+    항목: ['index.html', PC공개.FEED], 만: ['index.html'], 후보폴더: 공.후보폴더() }));
+  assert.match(만.항목[0].방법, /공개본 피드\(0\.5\.99\)에 맞춤/);
+
+  // 3방향: 기준(0.5.98) 뒤 공개본은 이튿날 0.5.99(바닥 기준일도 고침)로 갔고, 원고는 기준보다도 옛 0.5.97 + 내 고침이다.
+  // 맞추지 않으면 판 번호 줄을 두 쪽이 다르게 고쳐 겹친다. 맞추면 두 쪽이 같게 고친 줄이라 겹치지 않는다.
+  const 셋공 = 새공개본(t, PC쪽들('0.5.97', '2026-12-16', '2026-12-16'));
+  const 기준 = PC판내기(셋공, '0.5.98');
+  PC판내기(셋공, '0.5.99');
+  const 원고 = 셋공.로컬('원고', { 'index.html': PC홈({ v: '0.5.97', 날: '2026-12-16', 바닥: '2026-12-16', 제목: '3방향 제목' }), 'shift/solio/index.html': PC솔리오({ v: '0.5.97', 바닥: '2026-12-16', 소개: '3방향 소개' }), 'llms.txt': PCllms({ v: '0.5.97', 덧: '- 3방향 줄\n' }) });
+  const 셋후보 = 셋공.후보폴더();
+  const 셋 = await 도구.올리기(셋공.옵션({ 원본: 원고, 항목: PC항목, 기준, 후보폴더: 셋후보 }));
+  assert.equal(셋.결과, '미리 보기', JSON.stringify(셋.걸림));
+  assert.ok(셋.항목.every((x) => /3방향/.test(x.방법)), JSON.stringify(셋.항목.map((x) => x.방법)));
+  // 기준이 있으면 PC 앱 공개가 고친 바닥 기준일도 3방향으로 살아난다
+  assert.equal(후보읽기(셋후보, 'index.html').toString('utf8'), PC홈({ v: '0.5.99', 날: '2026-12-17', 바닥: '2026-12-17', 제목: '3방향 제목' }));
+  assert.equal(후보읽기(셋후보, 'shift/solio/index.html').toString('utf8'), PC솔리오({ v: '0.5.99', 바닥: '2026-12-17', 소개: '3방향 소개' }));
+  assert.equal(후보읽기(셋후보, 'llms.txt').toString('utf8'), PCllms({ v: '0.5.99', 덧: '- 3방향 줄\n' }));
+
+  // 기준 뒤 공개본이 판 번호 줄 바로 옆 줄을 고쳤고(피드만 0.5.98로 가고 쪽은 0.5.97로 남음) 원고가 그 공개본과 같으면,
+  // 3방향은 붙은 줄을 겹침으로 잡는다(git merge-file 겹침 1곳) — 공개본 위에 판 번호 줄만 맞춘 내 판을 바로 쓴다
+  const 넷공 = 새공개본(t, PC쪽들('0.5.97', '2026-12-16', '2026-12-16'));
+  const 옆줄 = (v) => PCllms({ v }).replace('- 문의: synk.im', '- 문의: hello@synk.im');
+  넷공.올림({ 'llms.txt': 옆줄('0.5.97'), [PC공개.FEED]: PC피드('0.5.98') });
+  const 넷후보 = 넷공.후보폴더();
+  const 넷 = await 도구.올리기(넷공.옵션({ 원본: 넷공.로컬('원고', { 'llms.txt': 넷공.파일('llms.txt') }), 항목: ['llms.txt'], 기준: 넷공.바탕, 후보폴더: 넷후보 }));
+  assert.equal(넷.결과, '미리 보기', JSON.stringify(넷.걸림));
+  assert.equal(넷.항목[0].방법, '내 판(공개본과 같은 판에 판 번호 줄만 맞춤) · PC 앱 판 번호 5줄을 공개본 피드(0.5.98)에 맞춤');
+  assert.equal(후보읽기(넷후보, 'llms.txt').toString('utf8'), 옆줄('0.5.98'));
+
+  // 교차 검수 r2 GA1: 기준의 쪽이 이미 새 판(0.5.99)이고 공개본 쪽은 옛 판(0.5.98)일 때 새 피드(0.5.99)와 함께 올리면
+  // ① 판을 맞춘 내 판이 기준과 같아 「기준과 같다」로 빠지던 쪽은 공개본 위에 판 번호 줄만 맞추고
+  // ② 내 판 번호 줄이 기준과 같아 3방향이 공개본의 옛 판 줄을 고르던 쪽은 합친 결과의 판 번호 줄도 맞춘다
+  // 영어 쪽은 실제처럼 한국어 쪽과 바이트가 다르게 둔다(경로가 다른 같은 바이트는 3방향이 사본에 없는 blob을 읽는 다른 문제를 밟는다)
+  const 영 = (v, 덧) => PCllms({ v, 덧 }).replace('# SYNK\n', '# SYNK (English)\n');
+  const 다섯공 = 새공개본(t, { ...PC쪽들('0.5.98', '2026-12-16', '2026-12-16'), 'llms.txt': PCllms({ v: '0.5.99' }), 'en/llms.txt': 영('0.5.99') });
+  다섯공.올림({ 'llms.txt': PCllms({ v: '0.5.98' }), 'en/llms.txt': 영('0.5.98') });
+  const 다섯후보 = 다섯공.후보폴더();
+  const 다섯원고 = 다섯공.로컬('원고', { 'llms.txt': PCllms({ v: '0.5.98' }), 'en/llms.txt': 영('0.5.99', '- 3방향 줄\n'), [PC공개.FEED]: PC피드('0.5.99') });
+  const 다섯 = await 도구.올리기(다섯공.옵션({ 원본: 다섯원고, 항목: ['llms.txt', 'en/llms.txt', PC공개.FEED], 기준: 다섯공.바탕, 후보폴더: 다섯후보 }));
+  assert.equal(다섯.결과, '미리 보기', JSON.stringify(다섯.걸림));
+  const 다섯방법 = Object.fromEntries(다섯.항목.map((x) => [x.경로, x.방법]));
+  assert.equal(다섯방법[PC공개.FEED], '내 판(기준 뒤 공개본 그대로)');
+  assert.equal(다섯방법['llms.txt'], '기준과 같은 내 판 · 공개본의 PC 앱 판 번호 5줄만 올릴 피드(0.5.99)에 맞춤');
+  assert.equal(다섯방법['en/llms.txt'], '3방향(기준 뒤 남의 변경 보존) · 합친 결과의 PC 앱 판 번호 5줄을 올릴 피드(0.5.99)에 맞춤');
+  assert.equal(후보읽기(다섯후보, 'llms.txt').toString('utf8'), PCllms({ v: '0.5.99' }));
+  assert.equal(후보읽기(다섯후보, 'en/llms.txt').toString('utf8'), 영('0.5.99', '- 3방향 줄\n'));
+});
+
+test('PC 앱 판 번호 줄: 피드를 못 읽거나 쪽 모양이 달라 못 맞추면 알리고 내 판 그대로 — 피드가 없는 공개본은 조용히 그대로', async (t) => {
+  const 공 = 새공개본(t, { ...PC쪽들('0.5.97', '2026-12-16', '2026-12-16'), [PC공개.FEED]: '{' });
+  const 원고 = 공.로컬('원고', { 'llms.txt': PCllms({ v: '0.5.96', 덧: '- 새 줄\n' }) });
+  const 깨진 = await 도구.올리기(공.옵션({ 원본: 원고, 항목: ['llms.txt'] }));
+  assert.equal(깨진.항목[0].방법, '내 판');
+  assert.ok(깨진.알림.some((x) => x.검사 === 'PC 판 번호' && /공개본 피드를 쓸 수 없어\(JSON 객체가 아니다\)/.test(x.이유)), JSON.stringify(깨진.알림));
+  const 없는 = 새공개본(t, { 'llms.txt': PCllms({ v: '0.5.97' }) });
+  const 조용 = await 도구.올리기(없는.옵션({ 원본: 원고, 항목: ['llms.txt'] }));
+  assert.equal(조용.항목[0].방법, '내 판');
+  assert.ok(!조용.알림.some((x) => x.검사 === 'PC 판 번호'));
+
+  // 피드 모양 · 쪽 모양 · 글자 바이트
+  const 읽기 = (v) => 속.PC피드읽기(글(v));
+  assert.equal(읽기('{').문제, 'JSON 객체가 아니다');
+  assert.equal(읽기('[]').문제, 'JSON 객체가 아니다');
+  const 피드 = JSON.parse(PC피드('0.5.99'));
+  assert.equal(읽기(JSON.stringify({ ...피드, version: '0.5' })).문제, '판(version)이 x.y.z 꼴이 아니다');
+  assert.equal(읽기(JSON.stringify({ ...피드, releaseId: 'a"b' })).문제, 'releaseId가 판과 맞지 않는다(기대: platform-preview-0.5.99)');
+  assert.equal(읽기(JSON.stringify({ ...피드, releaseId: 'platform-preview-0.5.98' })).문제, 'releaseId가 판과 맞지 않는다(기대: platform-preview-0.5.99)');
+  assert.equal(읽기(JSON.stringify({ ...피드, publishedAt: undefined })).문제, '낸 시각(publishedAt)이 없다');
+  const 세OS = '세 OS(win32-x64 · darwin-arm64 · darwin-x64) 항목이 하나씩 있지 않다', 남주소 = '내려받기 주소가 이 판 릴리스의 파일이 아니다';
+  assert.equal(읽기(JSON.stringify({ ...피드, artifacts: 피드.artifacts.slice(1) })).문제, 세OS);
+  assert.equal(읽기(JSON.stringify({ ...피드, artifacts: [...피드.artifacts, null] })).문제, 세OS);
+  // 교차 검수 r2 GA2: 글자가 아닌 OS 값(이어 붙이면 던지는 값)도 던지지 않고 문제로 알린다
+  assert.equal(읽기(JSON.stringify({ ...피드, artifacts: [{ ...피드.artifacts[0], platform: { toString: null } }, ...피드.artifacts.slice(1)] })).문제, 세OS);
+  assert.equal(읽기(JSON.stringify({ ...피드, artifacts: [{ ...피드.artifacts[0], arch: ['x64'] }, ...피드.artifacts.slice(1)] })).문제, 세OS);
+  // 교차 검수 GA3: 같은 OS 항목이 겹치면 updateSiteText가 마지막 항목의 주소를 쓰므로 PC 앱 공개 도구(validateRelease)처럼 받지 않는다
+  assert.equal(읽기(JSON.stringify({ ...피드, artifacts: [...피드.artifacts, { ...피드.artifacts[0], url: PC주소('0.5.99', 'missing.exe') }] })).문제, 세OS);
+  assert.equal(읽기(JSON.stringify({ ...피드, artifacts: 피드.artifacts.map((a, i) => (i ? a : { ...a, url: 'https://x/"><b>' })) })).문제, 남주소, '주소가 쪽 모양을 깨면 쓰지 않는다');
+  assert.equal(읽기(JSON.stringify({ ...피드, artifacts: 피드.artifacts.map((a, i) => (i ? a : { ...a, url: a.url.replace('-0.5.99-', '-0.5.98-') })) })).문제, 남주소, '파일 이름의 판이 다르다');
+  assert.equal(읽기(JSON.stringify({ ...피드, artifacts: 피드.artifacts.map((a, i) => (i ? a : { ...a, url: PC주소('0.5.98', 'win-x64.exe') })) })).문제, 남주소, '다른 판 릴리스의 파일이다');
+  assert.equal(읽기(JSON.stringify({ ...피드, artifacts: 피드.artifacts.map((a, i) => (i ? a : { ...a, url: a.url.replace('.exe', '.dmg') })) })).문제, 남주소, 'Windows 파일이 exe가 아니다');
+  assert.equal(읽기(PC피드('0.5.99')).문제, undefined, 'PC 앱 공개가 내는 피드는 받는다');
+  // 교차 검수 GA4: 마크다운 링크의 태그 주소는 판 부분만 바꾸고 닫는 괄호와 문장 끝 마침표는 그대로 둔다(같은 판이면 바이트도 그대로)
+  const 문서 = (v) => `- [판 안내](${PC태그(v)}).\n- 내려받기: ${PC태그(v)}, 끝\n`;
+  assert.equal(PC공개.alignVersionLines(문서('0.5.98'), 피드, 'docs/platform.md'), 문서('0.5.99'));
+  assert.equal(PC공개.alignVersionLines(문서('0.5.99'), 피드, 'docs/platform.md'), 문서('0.5.99'));
+  const 판피드 = { 피드, 출처: '공개본 피드', 파일들: PC공개.VERSION_FILES, 맞추기: PC공개.alignVersionLines };
+  const 알림 = [];
+  assert.equal(속.판번호맞춤('index.html', Buffer.from([0xff, 0x0a]), 판피드, 알림), null);
+  assert.match(알림.pop().이유, /UTF-8로 읽을 수 없는/);
+  const 띄운소식 = PC홈({ v: '0.5.97', 날: '2026-12-16', 바닥: '2026-12-16' }).replace('</li><li>', '</li> <li>');
+  assert.equal(속.판번호맞춤('index.html', 글(띄운소식), 판피드, 알림), null);
+  assert.match(알림.pop().이유, /판 번호 줄을 맞추지 못해\(Unexpected home news markup\)/);
+  assert.equal(속.판번호맞춤('about/index.html', 글('Preview 0.5.97'), 판피드, 알림), null, '목록 밖 파일');
+  assert.deepEqual(속.판번호맞춤('llms.txt', 글(PCllms({ v: '0.5.99' })), 판피드, 알림), { 버퍼: null, 줄: 0 }, '이미 맞는 파일은 맞춘 것으로 센다(덮어쓰기 덧글)');
+  assert.deepEqual(알림, []);
+});
+
 test('거둔 말(11-06): 결정 표로 거둔 화면 말이 더한 줄에 다시 실리면 막고, 이미 있던 줄 · 코드 안 이름 · --허용은 넘긴다', () => {
   const 규칙 = 속.점검규칙읽기(점검원문('suno'));
   const 검사 = (줄들, 옵션) => 속.검사하기(줄들.map(([경로, 새, 옛]) => ({ 경로, 버퍼: 글(새), 공개버퍼: 옛 === undefined ? null : 글(옛) })), 규칙, 옵션);
@@ -2495,20 +2716,24 @@ test('관문 모듈: 진짜 공개는 검수 · 점검 모듈이 origin/master�
   // tools/lib/고유학습포집.js(와 그 아래 원장스풀러.js)는 검수묶음.mjs를 직접 실행한 「확인」 명령만 통과한 고침을 학습 스풀에 남기는 Fail-Open 통로다(12-12).
   // 공개.js는 검수묶음에서 검수확인 · 보이는이름만 가져오므로 확인 · 증명 판정은 이 모듈을 쓰지 않는다(관문모듈에 넣으면 이 모듈을 고치는 세션마다 공개가 멈춘다).
   // desktop/src/claude-auth-lock.cjs는 Claude 검수자를 부를 때(CLAUDE단건부르기)만 계정 폴더 격리 · 활성 세션 잠금을 거는 통로다(f98d026 12-13). 확인 · 증명 판정은 이 모듈을 쓰지 않는다.
-  const 통로 = new Set(['tools/codex계정.js', 'desktop/src/ai-subscriptions.cjs', 'tools/lib/그록호출.js', 'tools/lib/제미나이구독호출.js', 'tools/lib/오픈AI키.mjs', 'tools/lib/클로드구독계정.js', 'tools/lib/agy계정.js', 'tools/현장주입.js', 'tools/lib/고유학습포집.js', 'desktop/src/claude-auth-lock.cjs']);
+  // desktop/tools/update-signing.cjs는 PC 앱 공개 도구가 피드에 서명할 때만 쓰는 모듈이다(12-16). 공개.js는 그 도구의 판 번호 줄 맞춤만 쓰고 서명 · 판정은 이 모듈을 거치지 않는다.
+  // desktop/src/platform-update.cjs는 PC 앱 공개 도구가 판을 낼 때 피드 모양 검사(validateRelease)에만 쓴다(12-16). 공개.js의 판 번호 줄 맞춤과 피드 읽기(PC피드읽기)는 이 모듈을 거치지 않는다.
+  //   그 도구는 이 모듈을 「있으면 저장소 자리, 없으면 공개 사본 자리」의 조건부 require로 부르므로 아래 따라가기가 그 꼴도 읽는다(교차 검수 GA5).
+  const 통로 = new Set(['tools/codex계정.js', 'desktop/src/ai-subscriptions.cjs', 'tools/lib/그록호출.js', 'tools/lib/제미나이구독호출.js', 'tools/lib/오픈AI키.mjs', 'tools/lib/클로드구독계정.js', 'tools/lib/agy계정.js', 'tools/현장주입.js', 'tools/lib/고유학습포집.js', 'desktop/src/claude-auth-lock.cjs', 'desktop/tools/update-signing.cjs', 'desktop/src/platform-update.cjs']);
   // 검수 준비·다시에서만 도는 개발 시험의 지연 호출 두 곳이다. 모듈 자체를 통로 목록에 넣지 않는다.
   // 시험돌리기 밖에서 같은 모듈을 다시 부르면 원래의 관문 의존성 검사가 그대로 따라간다.
   const { 시험돌리기 } = await import('../tools/검수묶음.mjs');
   const 시험본문 = 시험돌리기.toString();
   const 시험전용 = new Set(['./일꾼시험.js', './lib/관련시험몰이.cjs']);
-  const 확인한호출 = [];
+  const 확인한호출 = [], 조건부 = [];
   const 본 = new Set(), 줄 = ['tools/공개.js'];
   while (줄.length) {
     const 파일 = 줄.pop();
     if (본.has(파일) || 통로.has(파일)) continue;
     본.add(파일);
     const 글 = fs.readFileSync(path.join(REPO, 파일), 'utf8');
-    for (const m of 글.matchAll(/(?:require|import)\(\s*'(\.{1,2}\/[^']+)'\s*\)|from\s+'(\.{1,2}\/[^']+)'/g)) {
+    for (const m of 글.matchAll(/(?:require|import)\(\s*'(\.{1,2}\/[^']+)'\s*\)|from\s+'(\.{1,2}\/[^']+)'|require\(\s*fs\.existsSync\(\s*path\.join\(\s*__dirname\s*,\s*'(\.{1,2}\/[^']+)'\s*\)\s*\)\s*\?/g)) {
+      if (m[3]) 조건부.push(`${파일} → ${m[3]}`);
       if (파일 === 'tools/검수묶음.mjs' && 시험전용.has(m[1])) {
         const 시작 = 글.indexOf(시험본문);
         assert.notEqual(시작, -1, '실제 개발 시험 함수의 범위를 확인한다');
@@ -2517,10 +2742,11 @@ test('관문 모듈: 진짜 공개는 검수 · 점검 모듈이 origin/master�
           continue;
         }
       }
-      줄.push(path.posix.join(path.posix.dirname(파일), m[1] || m[2]));
+      줄.push(path.posix.join(path.posix.dirname(파일), m[1] || m[2] || m[3]));
     }
   }
   assert.deepEqual(확인한호출.sort(), [...시험전용].sort(), '개발 시험 전용 호출 두 곳만 구분한다');
+  assert.deepEqual(조건부, ['desktop/tools/publish-platform-release.cjs → ../src/platform-update.cjs'], 'PC 앱 공개 도구의 조건부 require도 따라간다');
   본.delete('tools/공개.js');
   assert.deepEqual([...본].sort(), 속.관문모듈.filter((p) => !p.endsWith('.json')).sort(), '관문모듈과 실제로 따라가며 부르는 모듈이 같다');
   const 도구글 = fs.readFileSync(path.join(REPO, 'tools', '공개.js'), 'utf8');

@@ -132,7 +132,8 @@ function updateSiteText(source,manifest){
   const byKey=Object.fromEntries(manifest.artifacts.map(a=>[a.platform+'-'+a.arch,a]));
   const artifactFor=name=>/-win-x64\.exe$/.test(name)?byKey['win32-x64']:/-mac-arm64\.dmg$/.test(name)?byKey['darwin-arm64']:/-mac-x64\.dmg$/.test(name)?byKey['darwin-x64']:null;
   let result=source.replace(/https:\/\/github\.com\/unmet23-lab\/synk-policy\/releases\/download\/platform-preview-[^/\s"'<>]+\/SYNK-Platform-Preview-[^\s"'<>]+?\.(?:exe|dmg)/g,old=>artifactFor(old)?.url||old);
-  result=result.replace(/https:\/\/github\.com\/unmet23-lab\/synk-policy\/releases\/tag\/platform-preview-[^\s"'<>]+/g,'https://github.com/'+REPO+'/releases/tag/'+manifest.releaseId);
+  // 태그는 platform-preview-x.y.z까지만 읽는다(마크다운 링크의 닫는 괄호 · 문장 끝 마침표를 함께 먹지 않게, 2026-12-16 교차 검수 GA4).
+  result=result.replace(/https:\/\/github\.com\/unmet23-lab\/synk-policy\/releases\/tag\/platform-preview-\d+\.\d+\.\d+/g,'https://github.com/'+REPO+'/releases/tag/'+manifest.releaseId);
   result=result.replace(/SYNK-Platform-Preview-\d+\.\d+\.\d+(?:-Signal)?-(?:win-x64\.exe|mac-(?:arm64|x64)\.dmg)/g,old=>{const a=artifactFor(old);return a?path.posix.basename(new URL(a.url).pathname):old;});
   result=result.replace(/SYNK-Platform-Preview-\d+\.\d+\.\d+ DMG/g,'SYNK-Platform-Preview-'+manifest.version+' DMG');
   result=result.replace(/Preview \d+\.\d+\.\d+/g,'Preview '+manifest.version);
@@ -165,6 +166,31 @@ function updateFooterDate(source,manifest){
   const day=releaseDay(manifest);
   return source.replace(/(<div class="foot-bottom">(?:(?!<\/div>)[\s\S])*?<time class="mono" datetime=")(\d{4}-\d{2}-\d{2})(">)[^<]*(<\/time>)/,(all,a,iso,b,c)=>iso<day?a+day+b+dayLabel(day)+c:all);
 }
+// 판 번호 줄이 사는 파일. planSite가 판을 낼 때 고치고, synk.im 공개(tools/공개.js)는 원고로 이 파일을 다시 올릴 때 alignVersionLines로 맞춘다.
+const SITE_PAGES=['index.html','en/index.html',...['lab','shift','pulse','path','atlas','founder'].flatMap(name=>[name+'/index.html','en/'+name+'/index.html']),'shift/solio/index.html','mn/index.html'];
+const SITE_TEXTS=['llms.txt','en/llms.txt','docs/platform.md','en/docs/platform.md'];
+const KNOWLEDGE_FILES=['knowledge.json','en/knowledge.json'];
+const VERSION_FILES=new Set([...SITE_PAGES,...SITE_TEXTS,...KNOWLEDGE_FILES]);
+const HOME_PAGES=new Set(['index.html','en/index.html']);
+// 내려받기 쪽은 이 네 곳에서만 찾는다. 다른 쪽(예: /mn/)에 링크 하나가 있어도 세 OS를 요구하지 않고 링크 글만 고친다.
+const DOWNLOAD_CANDIDATES=new Set(['index.html','en/index.html','shift/solio/index.html','en/shift/index.html']);
+// 실제 #platform 구역의 여는 태그에만 판 번호를 단다(있으면 그 속성만 바꾸고, 없으면 태그 끝 > 앞에 붙인다). 구역이 없으면 그대로 둔다.
+function setPlatformVersion(source,version){
+  const section=scanHtml(source).find(t=>visibleOpen(t,'section')&&t.attrs.get('id')==='platform');if(!section)return source;
+  const attr='data-platform-version="'+version+'"',range=section.attrRanges.get('data-platform-version');
+  if(range)return source.slice(0,range[0])+attr+source.slice(range[1]);
+  const at=section.end-(section.selfClosing?2:1);return source.slice(0,at)+' '+attr+source.slice(at);
+}
+// 판 번호 줄만 이 판으로 맞춘다. 내려받기 주소 · 파일 이름 · 「Preview x.y.z」 글, 홈 소식의 PC 앱 줄, 내려받기 구역의 data-platform-version이다.
+// planSite가 같은 파일에 하는 일 가운데 판에서 바로 나오는 것만 같은 함수로 하고, 바닥 기준일 · client.js 태그 · data-knowledge의 ?v= ·
+// 끊긴 소식 링크는 건드리지 않는다. 원고로 쪽을 다시 올리는 공개가 그사이 나간 PC 앱 판을 되돌리지 않게 쓴다. 홈 소식 모양이 빌드와 다르면 planSite처럼 던진다.
+function alignVersionLines(source,manifest,relative){
+  if(!VERSION_FILES.has(relative))return source;
+  let value=updateSiteText(source,manifest);
+  if(HOME_PAGES.has(relative))value=updateHomeNews(value,manifest);
+  if(DOWNLOAD_CANDIDATES.has(relative))value=setPlatformVersion(value,manifest.version);
+  return value;
+}
 // 공개본에 쓸 파일을 쓰지 않고 만든다. 공개(release를 공개로 돌림) 전에 한 번 돌려 쪽 모양이 안 맞으면 release를 만들기 전에 멈춘다.
 function planSite({publicDir,manifest,clientFile}){
   const writes=[];
@@ -176,12 +202,10 @@ function planSite({publicDir,manifest,clientFile}){
   const client=lf(fs.readFileSync(clientFile,'utf8')),hash=crypto.createHash('sha256').update(client).digest('hex').slice(0,12);
   put('desktop/releases/client.js',client);
   const knowledgeHashes={};
-  for(const relative of ['knowledge.json','en/knowledge.json']){const before=read(relative);if(before===null)continue;const value=updateSiteText(before,manifest);knowledgeHashes[relative]=crypto.createHash('sha256').update(value).digest('hex').slice(0,12);put(relative,value);}
-  const pages=['index.html','en/index.html',...['lab','shift','pulse','path','atlas','founder'].flatMap(name=>[name+'/index.html','en/'+name+'/index.html']),'shift/solio/index.html','mn/index.html'];
+  for(const relative of KNOWLEDGE_FILES){const before=read(relative);if(before===null)continue;const value=updateSiteText(before,manifest);knowledgeHashes[relative]=crypto.createHash('sha256').update(value).digest('hex').slice(0,12);put(relative,value);}
+  const pages=SITE_PAGES;
   // 내려받기 구역은 국문 /shift/solio/, 영문 /en/shift/에 있다. 홈은 소식 줄만 고치고 client.js를 붙이지 않는다.
   const downloadPages=new Set();
-  // 내려받기 쪽은 이 네 곳에서만 찾는다. 다른 쪽(예: /mn/)에 링크 하나가 있어도 세 OS를 요구하지 않고 링크 글만 고친다.
-  const downloadCandidates=new Set(['index.html','en/index.html','shift/solio/index.html','en/shift/index.html']);
   // 내 client.js 태그(따옴표 유무, 절대 주소, 태그 안 빈칸과 상관없이)를 뒤에서부터 원문 자리로 지운다. 태그 뒤 빈칸과 줄바꿈 하나도 함께 지운다.
   const removeOwnClient=(html,relative)=>{
     for(const t of scanHtml(html).filter(t=>isOwnClientScript(t,relative)).reverse()){
@@ -232,26 +256,20 @@ function planSite({publicDir,manifest,clientFile}){
     for(const t of broken.reverse()){const [from,to]=t.attrRanges.get('href');source=source.slice(0,from)+'href="'+preferredHref+'"'+source.slice(to);}
     return source;
   };
-  for(const relative of [...pages,'llms.txt','en/llms.txt','docs/platform.md','en/docs/platform.md']){
+  for(const relative of [...pages,...SITE_TEXTS]){
     const before=read(relative);if(before===null)continue;
     let value=updateSiteText(before,manifest);
     value=value.replace(/(data-knowledge="\/)((?:en\/)?knowledge\.json)\?v=[a-f0-9]+/g,(all,start,file)=>knowledgeHashes[file]?start+file+'?v='+knowledgeHashes[file]:all);
     if(pages.includes(relative))value=updateFooterDate(value,manifest);
-    const isHome=relative==='index.html'||relative==='en/index.html';
+    const isHome=HOME_PAGES.has(relative);
     // 실제 <section id="platform">이 있으면 내려받기 쪽이다(세 OS 중 하나라도 빠지면 아래에서 멈춘다). 구역이 없으면 세 OS 링크가 모두 있어야 내려받기 쪽으로 본다.
     // 그래서 구역 없는 홈에 Windows 링크 하나만 남아도 내려받기 쪽으로 잘못 보고 멈추지 않는다. 주석 · template 속 구역과 링크는 세지 않는다.
     const tokens=scanHtml(value);
-    const isDownloadPage=downloadCandidates.has(relative)&&(tokens.some(t=>visibleOpen(t,'section')&&t.attrs.get('id')==='platform')||hasAllDownloads(tokens));
+    const isDownloadPage=DOWNLOAD_CANDIDATES.has(relative)&&(tokens.some(t=>visibleOpen(t,'section')&&t.attrs.get('id')==='platform')||hasAllDownloads(tokens));
     let newsChecked=false;
     if(isHome){const fixed=fixHomeNewsAnchor(value,relative,isDownloadPage,read);newsChecked=fixed!==null;value=updateHomeNews(fixed??value,manifest);}
     if(isDownloadPage){
-      // 실제 #platform 구역의 여는 태그에만 판 번호를 단다(있으면 그 속성만 바꾸고, 없으면 태그 끝 > 앞에 붙인다).
-      const section=scanHtml(value).find(t=>visibleOpen(t,'section')&&t.attrs.get('id')==='platform');
-      if(section){
-        const attr='data-platform-version="'+manifest.version+'"',range=section.attrRanges.get('data-platform-version');
-        if(range)value=value.slice(0,range[0])+attr+value.slice(range[1]);
-        else{const at=section.end-(section.selfClosing?2:1);value=value.slice(0,at)+' '+attr+value.slice(at);}
-      }
+      value=setPlatformVersion(value,manifest.version);
       value=removeOwnClient(value,relative);
       // 주석 · script · template 속 </body>는 건너뛰고 실제로 닫는 마지막 </body> 바로 앞에만 붙인다.
       const body=scanHtml(value).filter(t=>t.type==='close'&&!t.inTemplate&&t.tag==='body').pop();
@@ -362,4 +380,4 @@ async function main(){
   json(path.join(artifactDir,'publication.json'),report);console.log(JSON.stringify(report));
 }
 if(require.main===module)main().catch(error=>{console.error(error.message);process.exitCode=1;});
-module.exports={validateRelease,updateSiteText,releaseDay,updateHomeNews,updateFooterDate,planSite,stageSite,verifyLocalFiles,verifyPublicArtifact};
+module.exports={FEED,VERSION_FILES,validateRelease,updateSiteText,releaseDay,updateHomeNews,updateFooterDate,setPlatformVersion,alignVersionLines,planSite,stageSite,verifyLocalFiles,verifyPublicArtifact};
