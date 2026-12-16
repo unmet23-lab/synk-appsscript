@@ -36,7 +36,7 @@ export function createOssView(host, send, doc = host.ownerDocument) {
   const liveSpot = (near = false) => { const p = el('p', 'oss-tell'); p.dataset.ossLive = near ? 'near' : ''; p.setAttribute('aria-hidden', 'true'); p.hidden = true; return p; };
   liveEl.setAttribute('role', 'status'); liveEl.setAttribute('aria-live', 'polite');
   // held: 누른 단추가 일하는 동안 잠기거나(disabled) 화면에서 빠져 초점을 받지 못해 다른 자리에 초점을 맡겨 둔 동안의
-  // { key: 그 단추의 열쇠, at: 맡긴 자리, top: 누를 때의 화면 높이 }
+  // { key: 그 단추의 열쇠, inTop: 그 단추가 위 줄에 있었는지, at: 맡긴 자리, top: 누를 때의 화면 높이 }
   let cur = null, lastSig = '', focusCurrent = false, held = null;
   // 화면 글의 부서 이름. 이름을 바꾼 부서도 이 화면을 쓴다(Fable 최종 F1, oss-used-screen)
   const deptOf = sc => sc?.deptName || '이 부서';
@@ -290,7 +290,8 @@ export function createOssView(host, send, doc = host.ownerDocument) {
     // 맡겨 둔 자리에 초점이 그대로면 손님이 그사이 옮기지 않은 것이다. 누른 단추를 계속 기다린다. 그 단추가 잠긴 채 화면에 있으면
     // 지금 높이를(그사이 손님이 칸을 굴렸으면 굴린 만큼), 화면에서 빠져 있으면 마지막으로 본 높이를 지킨다
     const hadDialog = !!host.querySelector('.oss-dlg'), waiting = held && wasIn && active === held.at ? held : null;
-    const focusKey = waiting?.key || (wasIn ? keyOf(active) : null), focusTop = waiting ? (topOf(host.querySelector(waiting.key)) ?? waiting.top) : focusKey ? topOf(active) : null;
+    const focusKey = waiting?.key || (wasIn ? keyOf(active) : null), focusInTop = waiting ? waiting.inTop : inTopOf(active);
+    const focusTop = waiting ? (topOf(find(waiting.key, waiting.inTop)) ?? waiting.top) : focusKey ? topOf(active) : null;
     held = null;
     const backTo = wasIn && doc.activeElement?.dataset?.ossAct === 'oss-from-plan' ? doc.activeElement.dataset.ossArg : '';
     lastSig = sig;
@@ -315,11 +316,16 @@ export function createOssView(host, send, doc = host.ownerDocument) {
     else if (hadDialog && !sc.dialog) put(sc.card && host.querySelector(`[data-oss-act="oss-plan-open"][data-oss-arg="${CSS.escape(sc.card.id)}"]`) || host.querySelector('.oss-item[aria-current="true"]'));
     else if (focusCurrent) host.querySelector('.oss-item[aria-current="true"]')?.focus();
     else if (backField) put(backField);
-    else if (focusKey) restore(focusKey, focusTop, working(sc));
+    else if (focusKey) restore(focusKey, focusTop, working(sc), focusInTop);
     // 초점이 있던 자리가 사라졌으면 맡기기 칸의 제목, 고른 줄, 맨 위 문장 차례로. 키는 이 화면 안에서만 듣는다
     if (wasIn && !host.contains(doc.activeElement)) park();
     focusCurrent = false;
   }
+  /* 위 줄(.oss-top)에 있는가. 위 줄과 몸통은 다른 자리다 */
+  const inTopOf = n => !!n?.closest?.('.oss-top');
+  /* 열쇠의 자리를 누른 자리(위 줄인지 몸통인지)에서만 찾는다(공용 틀과 같다). 시작 단계 몸통의 「지금 조사」와 결과 단계 위 줄의 「지금 조사」는
+     열쇠가 같아도 다른 자리의 단추라, 조사를 기다린 끝에 위 줄의 「지금 조사」로 초점이 가지 않는다(Fable F1) */
+  const find = (key, inTop) => [...host.querySelectorAll(key)].find(n => inTopOf(n) === inTop) || null;
   /* 초점을 준다. 화면을 굴리지 않아 보던 자리가 그대로다. 받았으면 참 */
   const put = n => { n?.focus({ preventScroll: true }); return !!n && doc.activeElement === n; };
   /* 초점을 맡길 자리. 맡기기 칸이 열려 있으면 뒤 화면은 inert이므로 그 칸의 제목에, 아니면 고른 줄이나 맨 위 문장에 맡긴다.
@@ -341,13 +347,14 @@ export function createOssView(host, send, doc = host.ownerDocument) {
   /* 다시 지은 뒤 초점을 그 열쇠의 자리로 돌려놓고, 그 자리를 보던 높이(top)에 둔다(공용 틀과 같다). 그 단추가 초점을 받지 못하면 다른 자리에 맡긴다.
      일하는 동안(그 단추가 잠겼거나 장면이 일하는 중, busy)에는 Enter로 눌리는 고른 줄을 건너뛰어 제목에 맡기고 열쇠와 높이를 기억해 둔다.
      손님이 그사이 초점을 옮기지 않았으면 그 단추가 풀리거나 다시 서는 그리기에서 그 단추로, 보던 높이로 돌아간다.
-     일이 끝났는데 그 단추가 없으면 돌아올 단추가 아니니 고른 줄이나 제목에 맡기고 잊는다. 한참 뒤 같은 단추가 다시 서도 초점과 화면을 끌어오지 않는다 */
-  function restore(key, top, busy) {
-    const n = host.querySelector(key);
+     일이 끝났는데 그 단추가 없으면 돌아올 단추가 아니니 고른 줄이나 제목에 맡기고 잊는다. 한참 뒤 같은 단추가 다시 서도 초점과 화면을 끌어오지 않는다.
+     그 단추는 누른 자리(위 줄인지 몸통인지)에서만 찾는다(find) */
+  function restore(key, top, busy, inTop) {
+    const n = find(key, inTop);
     keep(n, top);
     if (put(n)) return;
     const wait = busy || !!n?.disabled, at = park(wait);
-    if (at && wait) held = { key, at, top };
+    if (at && wait) held = { key, inTop, at, top };
   }
   /* 장면이 일하는 중인가. 하는 일의 이름(busy)이나 조사 단계(run)로 알린다 */
   const working = sc => !!(sc?.busy || sc?.running || sc?.stage === 'run');

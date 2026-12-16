@@ -6,24 +6,27 @@ import assert from 'node:assert/strict';
 import { createMiniWindow } from './fixtures/mini-dom.mjs';
 import { createFeatureKit } from '../renderer/office-feature-kit.mjs';
 
-/* 초점 자리를 짧은 이름으로: 단추는 「동작:값」, 칸은 「칸:이름」, 제목은 「제목」, 대화 칸의 제목은 「칸 제목」 */
-const who = n => (!n?.dataset ? String(n) : n.dataset.fxHead != null ? '제목' : n.dataset.fxF ? '칸:' + n.dataset.fxF : n.dataset.fxAct ? n.dataset.fxAct + ':' + (n.dataset.fxArg || '') : n.localName === 'h3' ? '칸 제목' : n.localName);
+/* 초점 자리를 짧은 이름으로: 단추는 「동작:값」(위 줄의 단추는 앞에 「위 줄 」), 칸은 「칸:이름」, 제목은 「제목」, 대화 칸의 제목은 「칸 제목」 */
+const who = n => (!n?.dataset ? String(n) : n.dataset.fxHead != null ? '제목' : n.dataset.fxF ? '칸:' + n.dataset.fxF
+  : n.dataset.fxAct ? (n.closest?.('.oss-top') ? '위 줄 ' : '') + n.dataset.fxAct + ':' + (n.dataset.fxArg || '') : n.localName === 'h3' ? '칸 제목' : n.localName);
 
 /* 틀 하나를 띄운다. 장면: rows(목록 줄), cur(지금 줄), busy(저장이 잠김), running(일하는 동안 저장 단추를 그리지 않음), gone(저장 단추가 없음), then(제목 둘째 줄),
+   label(저장 단추의 글. 켜짐과 꺼짐처럼 일이 끝나며 글이 바뀌는 단추를 흉내 낸다),
+   again(위 줄에 같은 열쇠의 「다시 저장」을 둔다. 몸통의 「초안 2개 만들기」와 위 줄의 「초안 2개 다시 만들기」처럼 같은 일을 보내는 다른 자리의 단추다),
    stage(run이면 조사하는 중. 그리는 모양은 바꾸지 않고 틀이 일하는 중으로만 읽는다),
    modal(대화 칸: busy면 「보내기」가 잠김, note는 칸 글). 대화 칸이 열리면 커뮤니티 방처럼 틀이 그린 뒤 칸 밖의 형제를 inert로 잠근다 */
 function kit(t) {
   const { document } = createMiniWindow(), host = document.createElement('div');
   document.body.append(host);
   const sent = [], K = createFeatureKit(host, p => sent.push(p), document);
-  const { el, btn, say, liveSpot } = K;
+  const { el, btn, say, liveSpot, top } = K;
   const build = sc => {
     const nav = el('nav', 'oss-list');
     for (const k of sc.rows || []) { const b = btn(k, 'pick', k, 'oss-item'); b.dataset.fxCurrent = String(k === sc.cur); nav.append(b); }
     const note = el('input', 'fx-in'); note.dataset.fxF = 'note';
-    const parts = [say(['경쟁사', sc.then || '']), liveSpot(), nav, note];
+    const parts = [sc.again ? top('leave', '경쟁사', '', [btn('다시 저장', 'save', '', 'oss-ghost', !!sc.busy)]) : null, say(['경쟁사', sc.then || '']), liveSpot(), nav, note];
     if (sc.running) parts.push(el('p', 'fx-wait', '하는 중입니다.'));
-    else if (!sc.gone) parts.push(btn('저장', 'save', '', 'oss-ghost', !!sc.busy));
+    else if (!sc.gone) parts.push(btn(sc.label || '저장', 'save', '', 'oss-ghost fx-save', !!sc.busy));
     if (sc.modal) {
       const m = el('div', 'fx-modal'), h = el('h3', '', '신고하기');
       m.setAttribute('role', 'dialog'); m.setAttribute('aria-modal', 'true'); h.tabIndex = -1;
@@ -175,6 +178,49 @@ test('잠긴 단추: 화면이 일부러 다음 줄로 옮기는 자리(focusCur
   assert.deepEqual(k.rolled(), ['pick:b'], '옮긴 줄은 화면에 보이게 굴린다');
   k.draw({ rows: ['a', 'b'], cur: 'b' });
   assert.equal(k.at, 'pick:b', '일이 끝나도 옮긴 줄에 둔다');
+});
+
+test('잠긴 단추: 켜고 끄는 토글처럼 일이 끝나며 단추 글이 바뀌어도, 같은 열쇠로 풀리면 그 단추로 돌아온다(Fable 다시 검수 FA1)', t => {
+  const k = kit(t);
+  k.draw({ rows: ['a', 'b'], cur: 'a', label: '꺼짐' });
+  k.press(SAVE);
+  // 일하는 동안 잠긴 단추의 글이 바뀌어도 아직 풀리지 않았으니 기다린다
+  k.draw({ rows: ['a', 'b'], cur: 'a', busy: 'save', label: '바꾸는 중' });
+  assert.equal(k.at, '제목');
+  // 자동 답장의 페이지 켜고 끄기, 「다시 검증하기」가 되는 검증 단추처럼 같은 일이 끝나 글만 바뀌었다.
+  // 다른 자리의 다른 일(홈페이지의 처음 만들기와 다시 만들기)은 화면이 열쇠를 나눠 막는다
+  k.draw({ rows: ['a', 'b'], cur: 'a', label: '켜짐' });
+  assert.equal(k.at, 'save:', '누른 토글로 돌아온다');
+  assert.deepEqual(k.rolled(), [], '화면을 굴리지 않는다');
+});
+
+test('위 줄과 몸통: 몸통의 첫 단추를 기다린 끝에 같은 열쇠의 단추가 위 줄에만 서면(처음 만들기 뒤의 다시 만들기) 그리로 가지 않고 지금 줄에 맡긴다(Fable F1)', t => {
+  const k = kit(t);
+  k.draw({ rows: ['a', 'b'], cur: 'a' });
+  k.press('.fx-save');
+  // 브랜딩처럼 일하는 동안 위 줄에 잠긴 「만드는 중」이 서고 몸통의 단추는 빠진다
+  k.draw({ rows: ['a', 'b'], cur: 'a', gone: true, again: true, busy: 'save' });
+  assert.equal(k.at, '제목');
+  k.draw({ rows: ['a', 'b'], cur: 'a', gone: true, again: true });
+  assert.notEqual(k.at, '위 줄 save:', 'Enter 한 번에 같은 일이 또 나가지 않게 위 줄의 다시 하기로 초점을 옮기지 않는다');
+  assert.equal(k.at, 'pick:a', '누른 단추가 없을 때처럼 지금 줄에 맡긴다');
+  assert.deepEqual(k.rolled(), [], '화면을 굴리지 않는다');
+});
+
+test('위 줄과 몸통: 같은 열쇠의 단추가 위 줄과 몸통에 함께 있으면 누른 자리의 단추로 돌아온다', t => {
+  const k = kit(t);
+  // 위 줄의 다시 하기를 누르고 기다리면 일이 끝난 뒤 그 단추로 돌아온다
+  k.draw({ rows: ['a', 'b'], cur: 'a', again: true });
+  k.press('.oss-top [data-fx-act="save"]');
+  k.draw({ rows: ['a', 'b'], cur: 'a', again: true, busy: 'save' });
+  assert.equal(k.at, '제목');
+  k.draw({ rows: ['a', 'b'], cur: 'a', again: true });
+  assert.equal(k.at, '위 줄 save:');
+  // 몸통의 단추에 초점이 있는 채 다시 그려져도 화면 차례로 먼저 오는 위 줄의 단추로 옮기지 않는다
+  k.focus('.fx-save');
+  k.draw({ rows: ['a', 'b'], cur: 'a', again: true, then: '다시 읽었습니다.' });
+  assert.equal(k.at, 'save:', '누른 몸통 단추에 초점이 남는다');
+  assert.deepEqual(k.rolled(), []);
 });
 
 test('잠긴 단추: 화면을 닫았다 다시 열면 앞에서 기다리던 단추를 잊는다', t => {

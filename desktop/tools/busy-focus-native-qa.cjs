@@ -10,7 +10,7 @@
 // 창 크기 둘(1440×900과 앱의 가장 작은 창 960×680)에서 새 기록으로 한 번씩 잰다. 칸이 넘치지 않아 아래로 굴릴 수 없는 크기도 있으니,
 // 단추마다 적어도 한 크기에서는 굴려 둔 채 재야 통과다. 맡겨서 대화 칸이 닫히는 길은 초점이 갈 고른 줄을 보던 자리 위로 숨긴 채 맡겨,
 // 닫힐 때 칸이 그 줄로 굴러가지 않는지 본다. 이것도 적어도 한 크기에서는 숨긴 채 재야 통과다.
-// --captures=<폴더>를 주면 첫 크기를 잴 때 끝난 뒤의 모양을 <폴더>/후/1440|960/<화면>.png로 찍는다(검수 묶음 --캡처에 그대로 준다).
+// --captures=<폴더>를 주면 크기마다 일이 끝난 그 자리 그대로 <폴더>/후/1440|960/<화면>.png로 찍는다(검수 묶음 --캡처에 그대로 준다). 단추를 다시 데려오지 않으니 고치기 전 화면이 튄 모습이 남는다.
 // --app-root=<폴더>를 주면 화면(renderer)을 그 폴더에서 싣는다. 고치기 전 판(git archive로 푼 desktop 폴더)과 견줄 때 쓴다.
 // 결과는 「BUSY_FOCUS_QA <json>」 한 줄로 내고 통과 0, 실패 1로 끝난다.
 // 잴 때마다 단추와 그 위 칸들의 화면 높이(chain)를 함께 적어, 단추가 움직였으면 어느 층에서 밀렸는지 바로 보이게 한다.
@@ -30,7 +30,7 @@ if (!process.versions.electron || process.env.ELECTRON_RUN_AS_NODE) {
   const runs = [];
   for (const [i, size] of SIZES.entries()) {
     const profile = fs.mkdtempSync(path.join(os.tmpdir(), PREFIX)), out = path.join(profile, 'result.json');
-    const pass = ['captures', 'app-root'].filter(name => arg(name) && (name !== 'captures' || i === 0)).map(name => `--${name}=${path.resolve(arg(name))}`);
+    const pass = ['captures', 'app-root'].filter(name => arg(name)).map(name => `--${name}=${path.resolve(arg(name))}`);
     let result;
     try {
       const env = {...process.env}; delete env.ELECTRON_RUN_AS_NODE;
@@ -221,22 +221,17 @@ if (!process.versions.electron || process.env.ELECTRON_RUN_AS_NODE) {
       await wait(250);
       return at;
     }
-    // 누른 뒤의 모양을 앱 크기 둘(1440, 960)로 찍는다. 숨은 창이라 한 번 그리게 한 뒤 찍는다(source-open-native-qa와 같은 길)
+    // 일이 끝난 그 자리를 이 크기 그대로 찍는다. 창 크기를 바꾸거나 단추를 다시 데려오지 않아, 고치기 전 화면이 맨 위로 튄 모습도
+    // 그대로 남는다(Fable F2). 숨은 창이라 한 번 그리게 한 뒤 찍는다(source-open-native-qa와 같은 길)
     const shots = [];
-    async function shot(name, selector) {
+    async function shot(name) {
       if (!captures) return;
-      const sizeTo = async (W, H) => { win.setContentSize(W, H); for (let i = 0; i < 60 && (await js('innerWidth')) !== W; i++) { win.webContents.invalidate(); await wait(50); } };
-      for (const [W, H] of [[1440, 900], [960, 680]]) {
-        await sizeTo(W, H);
-        await js(`(()=>{const el=document.querySelector(${JSON.stringify(selector)});if(el)qaBring(el);return true;})()`);
-        await wait(250);
-        win.webContents.invalidate(); await win.webContents.capturePage(undefined, {stayHidden: true, stayAwake: true}).catch(() => {}); await wait(200); win.webContents.invalidate();
-        const image = await win.webContents.capturePage(undefined, {stayHidden: true, stayAwake: true});
-        const file = path.join(captures, '후', String(W), name + '.png');
-        fs.mkdirSync(path.dirname(file), {recursive: true}); fs.writeFileSync(file, image.toPNG());
-        shots.push({name, width: W, size: image.getSize(), empty: image.isEmpty()});
-      }
-      await sizeTo(W0, H0); await wait(150);
+      await wait(250);
+      win.webContents.invalidate(); await win.webContents.capturePage(undefined, {stayHidden: true, stayAwake: true}).catch(() => {}); await wait(200); win.webContents.invalidate();
+      const image = await win.webContents.capturePage(undefined, {stayHidden: true, stayAwake: true});
+      const file = path.join(captures, '후', String(W0), name + '.png');
+      fs.mkdirSync(path.dirname(file), {recursive: true}); fs.writeFileSync(file, image.toPNG());
+      shots.push({name, width: W0, size: image.getSize(), empty: image.isEmpty()});
     }
 
     /* 한 단추를 잰다. 보던 자리를 아래로 굴려 둔 채 누르고, 그 일의 답을 붙잡은 동안(during)과 놓은 뒤(done)를 잰다.
@@ -282,7 +277,7 @@ if (!process.versions.electron || process.env.ELECTRON_RUN_AS_NODE) {
     const s1 = await press('#qa-cmp [data-fx-act="cmp-settings"]', 'qa-cmp');
     const settingsOpen = s1.under === true && await until(() => js(`!!document.querySelector('#qa-cmp [data-fx-act="cmp-schedule-save"]')`), 4000);
     cases.competitorsSchedule = settingsOpen ? await busy({feature: 'competitors', action: 'schedule', selector: '#qa-cmp [data-fx-act="cmp-schedule-save"]', hostId: 'qa-cmp'}) : {settingsOpen, s1};
-    await shot('competitors-schedule-save', '#qa-cmp [data-fx-act="cmp-schedule-save"]');
+    await shot('competitors-schedule-save');
 
     // ② 시장 수요 「지금 조사」: 조사하는 동안 화면에서 빠졌다가 조사가 끝나면 다시 선다. 조사할 나라(한국)가 골라져 있어야 누를 수 있다
     await show('qa-mkt');
@@ -290,20 +285,20 @@ if (!process.versions.electron || process.env.ELECTRON_RUN_AS_NODE) {
       if(b.getAttribute('aria-pressed')!=='true')b.click();for(let i=0;i<60;i++){const r=document.querySelector('#qa-mkt [data-fx-act="mkt-run"]');if(r&&!r.disabled)return true;await new Promise(f=>setTimeout(f,50));}return false;})()`);
     cases.marketRun = krPicked ? await busy({feature: 'market-demand', action: 'run', selector: '#qa-mkt [data-fx-act="mkt-run"]', hostId: 'qa-mkt'})
       : {krPicked, scene: await js(`(()=>{const s=qa.mkt.scene(null,{});return {stage:s.stage,ready:s.ready,plan:s.plan&&s.plan.ready,picked:s.picked,canRun:s.canRun};})()`)};
-    await shot('market-demand-run', '#qa-mkt [data-fx-act="mkt-run"]');
+    await shot('market-demand-run');
 
     // ③ 오픈소스 첫 화면 「저장만」(디자인부): 우리 일을 적고 저장하는 동안 잠긴다
     await show('qa-oss2');
     await js(`(()=>{const v={'about-work':'온라인 꽃집','about-make':'꽃다발 상품 사진','about-tools':'포토샵'};for(const [k,x] of Object.entries(v)){const n=document.querySelector('#qa-oss2 [data-oss-f="'+k+'"]');if(n){n.value=x;n.dispatchEvent(new Event('input',{bubbles:true}));}}return true;})()`);
     cases.ossAboutSave = await busy({feature: 'oss', action: 'about-save', selector: '#qa-oss2 [data-oss-act="oss-about-save"]', hostId: 'qa-oss2'});
-    await shot('oss-about-save', '#qa-oss2 [data-oss-act="oss-about-save"]');
+    await shot('oss-about-save');
 
     // ④ 오픈소스 맡기기 칸 「맡기기」(개발부): 맡기는 동안 잠기고 뒤 화면은 inert다. 한 번은 실패 답으로 칸이 남는 길을, 한 번은 맡겨서 칸이 닫히는 길을 본다
     await show('qa-oss');
     const o1 = await press('#qa-oss [data-oss-act="oss-plan-open"]', 'qa-oss');
     const dialogOpen = o1.under === true && await until(() => js(`!!document.querySelector('#qa-oss .oss-dlg')`), 4000);
     cases.ossPlanSendFail = dialogOpen ? await busy({feature: 'oss', action: 'plan', selector: '#qa-oss [data-oss-act="oss-plan-send"]', hostId: 'qa-oss', fail: true}) : {dialogOpen, o1};
-    await shot('oss-plan-dialog', '#qa-oss [data-oss-act="oss-plan-send"]');
+    await shot('oss-plan-dialog');
     // 맡겨서 칸이 닫히는 길: 그 카드의 맡기기 단추가 사라지므로 초점은 고른 줄로 간다. 손님이 칸 뒤의 기능 칸을 굴려 둔 것처럼
     // 고른 줄이 보던 자리 위로 숨게 굴린 뒤 맡긴다. 칸이 닫혀도 보던 자리(스크롤)는 그대로여야 한다(카본 A3)
     const hidePick = dialogOpen ? await js(`(()=>{const host=document.getElementById('qa-oss'),item=host.querySelector('.oss-item[aria-current="true"]');if(!item)return {item:false};
@@ -319,7 +314,7 @@ if (!process.versions.electron || process.env.ELECTRON_RUN_AS_NODE) {
     await show('qa-hp');
     await js(`(()=>{const n=document.querySelector('#qa-hp [data-fx-f="hp-url"]');n.value='https://linear.app';n.dispatchEvent(new Event('input',{bubbles:true}));return true;})()`);
     cases.homepageSourceAdd = await busy({feature: 'homepage', action: 'source-add', selector: '#qa-hp [data-fx-act="hp-source-add"]', hostId: 'qa-hp'});
-    await shot('homepage-source-add', '#qa-hp [data-fx-act="hp-source-add"]');
+    await shot('homepage-source-add');
 
     const verdicts = {
       competitorsSchedule: judge(cases.competitorsSchedule, ['제목']),
@@ -331,7 +326,7 @@ if (!process.versions.electron || process.env.ELECTRON_RUN_AS_NODE) {
     check('맡기기 칸이 맡겨서 닫히면 초점은 칸 밖으로 빠지지 않고 카드 쪽(고른 줄이나 카드의 맡기기 단추)으로 돌아오며, 고른 줄이 보던 자리 밖이어도 칸을 굴리지 않는다',
       closed && afterClose.inside === true && ['oss-pick', 'oss-plan-open'].includes(afterClose.at) && near(afterClose.scroll, o2.scroll) && o2.outer === 0 && afterClose.outer === 0, cases.ossPlanSendOk);
     check('이 시험에서 바깥 주소는 하나도 열리지 않았다', toBrowser.length === 0 && asked.length === 0, {toBrowser, asked});
-    if (captures) check('끝난 뒤의 모양을 앱 크기 둘로 찍었다(빈 그림 없음)', shots.length === 10 && shots.every(s => !s.empty && s.size.width > 0), shots);
+    if (captures) check('일이 끝난 뒤의 모양을 이 크기로 다섯 장 찍었다(빈 그림 없음)', shots.length === 5 && shots.every(s => !s.empty && s.size.width > 0), shots);
     check('이 흐름에 화면 오류가 없다', errors.length === 0, errors);
     win.destroy();
     return {cases, verdicts, sent: sent.map(s => `${s.feature}:${s.action}=${s.reply ?? '?'}`), shots, appRoot: appRoot === root ? 'working' : appRoot};

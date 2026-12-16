@@ -472,3 +472,31 @@ test('일을 시키는 단추(12-17): 손상 화면의 「손상 기록 두고 �
   assert.equal(shown[0].textContent, marketCodeSay('QA_FAIL'));
   assert.equal(shown[0].previousElementSibling?.querySelector(REC) != null, true, '다시 조사 단추 줄 바로 다음이다');
 });
+
+test('일을 시키는 단추(Fable F4): 「손상 기록 두고 다시 조사」가 성공해 손상 화면이 걷히면, 끝났다는 글은 맨 위가 아니라 같은 조사 단추인 「지금 조사」 바로 아래에 선다', async () => {
+  const { createMiniWindow } = await import('./fixtures/mini-dom.mjs');
+  const { createMarketDemandView } = await import('../renderer/office-market-demand-view.mjs');
+  const { document } = createMiniWindow(), host = document.createElement('div');
+  document.body.append(host);
+  const waits = [];
+  let snap = SNAP({ broken: true, latest: null, countries: ['한국'] }), view = null, room = null;
+  const api = { featureSnapshot: () => Promise.resolve(snap),
+    featureAction: (f, d, action) => (action === 'run' ? new Promise(r => waits.push(r)) : Promise.resolve({ ok: true })) };
+  room = createMarketDemandRoom({ api, changed: () => view?.render(room.scene(null, {})), setTimer: () => 0, clearTimer: () => {} });
+  view = createMarketDemandView(host, p => room.handle(p), document);
+  room.open('dplan'); await flush();
+  assert.equal(room.scene(null, {}).stage, 'broken');
+  const REC = '[data-fx-act="mkt-run-recover"]', RUN = '[data-fx-act="mkt-run"]';
+  host.querySelector(REC).focus(); host.querySelector(REC).click(); await flush();
+  assert.equal(waits.length, 1, '조사를 맡겼다');
+  snap = SNAP();
+  waits.shift()({ ok: true, rows: 4 }); await flush(); await flush();
+  assert.equal(room.scene(null, {}).stage, 'result', '손상 화면이 걷혔다');
+  assert.equal(host.querySelector(REC), null, '누른 다시 조사 단추는 이제 없다');
+  const shown = [...host.querySelectorAll('[data-fx-live]')].filter(p => !p.hidden);
+  assert.equal(shown.length, 1);
+  assert.equal(shown[0].dataset.fxLive, 'near', '맨 위 글자리가 아니다');
+  assert.equal(shown[0].textContent, '조사를 마쳤습니다. 자료 4줄을 모았습니다.');
+  assert.equal(shown[0].previousElementSibling?.querySelector(RUN) != null, true, '「지금 조사」 줄 바로 다음이다');
+  assert.ok(host.contains(document.activeElement), '초점은 화면 밖으로 빠지지 않는다');
+});

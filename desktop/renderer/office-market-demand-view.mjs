@@ -40,7 +40,8 @@ export function createMarketDemandView(host, send, doc = host.ownerDocument) {
     box.append(el('p', 'oss-note', '고른 나라는 조사할 때 저장합니다. 유료나 로그인이 필요한 페이지는 읽지 않고 미확인으로 남깁니다.'));
     const row = el('div', 'oss-row'); row.append(btn('지금 조사', 'mkt-run', '', 'oss-pill', !sc.canRun)); box.append(row);
     // 조사가 끝났다는 글은 누른 단추 바로 아래에 둔다(방의 liveAt). 맨 위 글자리에 서면 단추가 한 줄 밀린다. 손상 화면의 다시 조사도 같다(build)
-    if (sc.liveAt === 'mkt-run') box.append(liveSpot(true));
+    // 「손상 기록 두고 다시 조사」가 성공해 손상 화면이 걷히면 그 단추가 없으니, 같은 조사 단추인 이 단추 아래에 둔다(Fable F4)
+    if (sc.liveAt === 'mkt-run' || sc.liveAt === 'mkt-run-recover') box.append(liveSpot(true));
     return box;
   }
   let gapsReady = false, busy = false, nearAt = '';

@@ -1055,3 +1055,62 @@ test('일을 시키는 단추(공용 틀 초점 지킴, 12-17): 「참고 사이
   assert.equal(at(), 'hp-source-add', '다 넣으면 누른 단추로 돌아온다');
   assert.deepEqual(rolled, [], '맡기고 돌려놓는 동안 한 번도 보던 자리를 굴리지 않는다');
 });
+
+test('일을 시키는 단추(Fable F1): 1단계 「초안 2개 만들기」를 기다린 끝에 비교 화면이 서면, 같은 열쇠의 「초안 2개 다시 만들기」로 초점이 가지 않는다', async t => {
+  const { document } = createMiniWindow(), host = document.createElement('div');
+  document.body.append(host);
+  const name = n => (n?.dataset?.fxHead != null ? '제목' : n?.dataset?.fxAct ? `${n.dataset.fxAct}|${n.textContent}` : n?.dataset?.fxF || n?.localName);
+  const proto = Object.getPrototypeOf(host), focus = proto.focus, rolled = [];
+  proto.focus = function (opts) { if (opts?.preventScroll !== true) rolled.push(name(this)); return focus.call(this, opts); };
+  t.after(() => { proto.focus = focus; });
+  const waits = [];
+  let snap = SNAP(), view = null, room = null;
+  const scene = () => room.scene(null, { deptName: '개발부' });
+  const api = { featureSnapshot: () => Promise.resolve(snap), submitTask: () => Promise.resolve({ ok: true }),
+    featureAction: (f, d, action) => (action === 'generate' ? new Promise(r => waits.push(r)) : Promise.resolve({ ok: true })) };
+  room = createHomepageRoom({ api, changed: () => view?.render(scene()), departments: () => DEPTS, makeId: () => 'id', setTimer: () => 0, clearTimer: () => {} });
+  view = createHomepageView(host, p => room.handle(p), document);
+  room.open('dev001'); await flush(); await flush();
+  const q = s => host.querySelector(s), at = () => name(document.activeElement), GEN = '[data-fx-act="hp-generate"]';
+  const first = q(GEN).textContent;
+  assert.notEqual(first, '초안 2개 다시 만들기', '1단계에는 처음 만드는 단추만 있다');
+  q(GEN).focus(); rolled.length = 0; q(GEN).click(); await flush(); await flush();
+  assert.equal(waits.length, 1, '초안을 만들라고 보냈다');
+  assert.equal(q(GEN).disabled, true, '만드는 동안 단추가 잠긴다');
+  assert.equal(at(), '제목', '잠긴 동안 초점은 제목에 맡긴다');
+  snap = CHOOSE();
+  waits.shift()({ ok: true }); await flush(); await flush(); await flush();
+  assert.equal(scene().view, 'choose', '초안이 와서 비교 화면이 선다');
+  assert.equal(q(GEN)?.textContent, '초안 2개 다시 만들기', '비교 화면 위 줄에 같은 열쇠의 다시 만들기가 선다');
+  assert.notEqual(document.activeElement, q(GEN), 'Space나 Enter 한 번에 다시 만들기가 나가지 않게 그 단추로 초점을 옮기지 않는다');
+  assert.ok(host.contains(document.activeElement), '초점은 화면 밖으로 빠지지 않는다');
+  assert.deepEqual(rolled, [], '보던 자리를 굴리지 않는다');
+});
+
+test('일을 시키는 단추(Fable F1): 비교 화면 위 줄의 「초안 2개 다시 만들기」는 누르고 기다려 새 초안이 와도 그 단추로 돌아온다', async t => {
+  const { document } = createMiniWindow(), host = document.createElement('div');
+  document.body.append(host);
+  const name = n => (n?.dataset?.fxHead != null ? '제목' : n?.dataset?.fxAct ? `${n.dataset.fxAct}|${n.textContent}` : n?.dataset?.fxF || n?.localName);
+  const proto = Object.getPrototypeOf(host), focus = proto.focus, rolled = [];
+  proto.focus = function (opts) { if (opts?.preventScroll !== true) rolled.push(name(this)); return focus.call(this, opts); };
+  t.after(() => { proto.focus = focus; });
+  const waits = [];
+  let snap = CHOOSE(), view = null, room = null;
+  const scene = () => room.scene(null, { deptName: '개발부' });
+  const api = { featureSnapshot: () => Promise.resolve(snap), submitTask: () => Promise.resolve({ ok: true }),
+    featureAction: (f, d, action) => (action === 'generate' ? new Promise(r => waits.push(r)) : Promise.resolve({ ok: true })) };
+  room = createHomepageRoom({ api, changed: () => view?.render(scene()), departments: () => DEPTS, makeId: () => 'id', setTimer: () => 0, clearTimer: () => {} });
+  view = createHomepageView(host, p => room.handle(p), document);
+  room.open('dev001'); await flush(); await flush();
+  assert.equal(scene().view, 'choose');
+  const q = s => host.querySelector(s), at = () => name(document.activeElement), AGAIN = '[data-fx-act="hp-generate"]';
+  assert.equal(q(AGAIN)?.textContent, '초안 2개 다시 만들기');
+  q(AGAIN).focus(); rolled.length = 0; q(AGAIN).click(); await flush(); await flush();
+  assert.equal(waits.length, 1, '다시 만들라고 보냈다');
+  assert.equal(at(), '제목', '만드는 동안 잠긴 단추 대신 제목에 맡긴다');
+  snap = CHOOSE({ draftRun: RUN(2) });
+  waits.shift()({ ok: true }); await flush(); await flush(); await flush();
+  assert.equal(scene().view, 'choose', '새 초안으로 비교 화면이 다시 선다');
+  assert.equal(at(), 'hp-generate|초안 2개 다시 만들기', '같은 자리의 누른 단추로 돌아온다');
+  assert.deepEqual(rolled, [], '보던 자리를 굴리지 않는다');
+});

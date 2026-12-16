@@ -44,7 +44,7 @@ export function createFeatureKit(host, send, doc = host.ownerDocument, { keys = 
   body.tabIndex = -1;
   liveEl.setAttribute('role', 'status'); liveEl.setAttribute('aria-live', 'polite');
   // held: 누른 단추가 일하는 동안 잠기거나(disabled) 화면에서 빠져 초점을 받지 못해 다른 자리에 초점을 맡겨 둔 동안의
-  // { key: 그 단추의 열쇠, at: 맡긴 자리, top: 누를 때의 화면 높이 }
+  // { key: 그 단추의 열쇠, inTop: 그 단추가 위 줄에 있었는지, at: 맡긴 자리, top: 누를 때의 화면 높이 }
   let lastSig = '', cur = null, held = null;
 
   const fieldValue = n => (n.type === 'checkbox' ? (n.checked ? 'on' : '') : n.value);
@@ -80,6 +80,13 @@ export function createFeatureKit(host, send, doc = host.ownerDocument, { keys = 
     const at = spots.find(p => p.dataset.fxLive === 'near') || spots[spots.length - 1];
     spots.forEach(p => { const t = p === at ? text || '' : ''; if (p.textContent !== t) p.textContent = t; p.hidden = !t; });
   }
+  /* 위 줄(top이 짓는 .oss-top)에 있는가. 위 줄과 몸통은 다른 자리다 */
+  const inTopOf = n => !!n?.closest?.('.oss-top');
+  /* 열쇠의 자리를 누른 자리(위 줄인지 몸통인지)에서만 찾는다. 몸통의 첫 단추와 위 줄의 다시 하기 단추가 같은 일을 보내 열쇠가 같아도
+     (홈페이지의 「초안 2개 만들기」와 「초안 2개 다시 만들기」, 브랜딩, 공모전, 안 쓰는 코드 정리의 첫 실행과 다시 실행) 다른 자리의 단추다.
+     첫 일을 기다린 끝에 위 줄의 다시 하기로 초점이 가면 Enter 한 번에 같은 일이 또 나간다(Fable F1). 켜고 끄는 토글처럼
+     같은 자리에서 일이 끝나 글만 바뀌는 단추는 그대로 같은 단추다(Fable 다시 검수 FA1) */
+  const find = (key, inTop) => [...host.querySelectorAll(key)].find(n => inTopOf(n) === inTop) || null;
   /* 초점을 준다. 화면을 굴리지 않아 보던 자리가 그대로다. 받았으면 참 */
   const put = n => { n?.focus({ preventScroll: true }); return !!n && doc.activeElement === n; };
   /* 요소의 화면 높이. 그리지 않는 시험 DOM처럼 잴 수 없으면 null */
@@ -102,13 +109,14 @@ export function createFeatureKit(host, send, doc = host.ownerDocument, { keys = 
   /* 다시 지은 뒤 초점을 그 열쇠의 자리로 돌려놓고, 그 자리를 보던 높이(top)에 둔다. 그 단추가 초점을 받지 못하면 다른 자리에 맡긴다.
      일하는 동안(그 단추가 잠겼거나 장면이 일하는 중, busy)에는 Enter로 눌리는 지금 줄을 건너뛰어 제목에 맡기고 열쇠와 높이를 기억해 둔다.
      손님이 그사이 초점을 옮기지 않았으면 그 단추가 풀리거나 다시 서는 그리기에서 그 단추로, 보던 높이로 돌아간다.
-     일이 끝났는데 그 단추가 없으면 돌아올 단추가 아니니 지금 줄이나 제목에 맡기고 잊는다. 한참 뒤 같은 단추가 다시 서도 초점과 화면을 끌어오지 않는다 */
-  function restore(key, top, busy) {
-    const n = host.querySelector(key);
+     일이 끝났는데 그 단추가 없으면 돌아올 단추가 아니니 지금 줄이나 제목에 맡기고 잊는다. 한참 뒤 같은 단추가 다시 서도 초점과 화면을 끌어오지 않는다.
+     그 단추는 누른 자리(위 줄인지 몸통인지)에서만 찾는다(find) */
+  function restore(key, top, busy, inTop) {
+    const n = find(key, inTop);
     keep(n, top);
     if (put(n)) return;
     const wait = busy || !!n?.disabled, at = park(wait);
-    if (at && wait) held = { key, at, top };
+    if (at && wait) held = { key, inTop, at, top };
   }
   /* build(sc): 몸통 안을 짓는 함수. sc.fieldSeq가 바뀌면 칸의 글을 지키지 않는다(보낸 뒤 비우기 등).
      sc.clear({ seq, names })의 seq가 바뀌면 그 이름의 칸만 비우고 나머지 칸에 쓰던 글은 지킨다 */
@@ -125,7 +133,8 @@ export function createFeatureKit(host, send, doc = host.ownerDocument, { keys = 
     // 맡겨 둔 자리에 초점이 그대로면 손님이 그사이 옮기지 않은 것이다. 누른 단추를 계속 기다린다. 그 단추가 잠긴 채 화면에 있으면
     // 지금 높이를(그사이 손님이 칸을 굴렸으면 굴린 만큼), 화면에서 빠져 있으면 마지막으로 본 높이를 지킨다
     const waiting = held && wasIn && active === held.at ? held : null;
-    const focusKey = waiting?.key || (wasIn ? keyOf(active) : null), focusTop = waiting ? (topOf(host.querySelector(waiting.key)) ?? waiting.top) : focusKey ? topOf(active) : null;
+    const focusKey = waiting?.key || (wasIn ? keyOf(active) : null), focusInTop = waiting ? waiting.inTop : inTopOf(active);
+    const focusTop = waiting ? (topOf(find(waiting.key, waiting.inTop)) ?? waiting.top) : focusKey ? topOf(active) : null;
     held = null;
     const kept = keepFields ? fields() : {};
     lastSig = sig;
@@ -140,7 +149,7 @@ export function createFeatureKit(host, send, doc = host.ownerDocument, { keys = 
       else if (n.value !== v) n.value = v;
     }
     showLive(live);
-    if (focusKey) restore(focusKey, focusTop, working(sc));
+    if (focusKey) restore(focusKey, focusTop, working(sc), focusInTop);
     // 화면이 일부러 다음 줄로 옮기는 자리는 그 줄이 보이게 옮긴다. 기다리던 단추로는 돌아가지 않는다
     if (sc.focusCurrent) { held = null; host.querySelector('[data-fx-current="true"]')?.focus(); }
     if (wasIn && !host.contains(doc.activeElement)) park();
