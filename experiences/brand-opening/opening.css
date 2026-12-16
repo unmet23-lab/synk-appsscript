@@ -12,7 +12,7 @@
 @supports (height:100dvh){.synk-opening{--film-w:min(calc(100dvh * 9 / 16),calc((100vw - 360px) / 2))}}
 .synk-opening::backdrop{background:#0b0b0b}
 .synk-opening *{box-sizing:border-box}
-.synk-opening button{font:inherit;cursor:pointer;touch-action:manipulation;-webkit-tap-highlight-color:transparent}
+.synk-opening button{font:inherit;cursor:pointer;touch-action:manipulation;-webkit-tap-highlight-color:transparent;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
 .synk-opening:focus{outline:none}
 .synk-opening button:focus-visible{outline:2px solid #fff;outline-offset:3px}
 
@@ -45,7 +45,7 @@
 .title-copy{position:absolute;z-index:2;left:var(--opening-gap);right:var(--opening-gap);bottom:calc(var(--opening-foot) + 50px);display:flex;flex-direction:column;align-items:flex-start;pointer-events:none}
 .title-lockup{display:block;flex:none;height:18px;width:auto;fill:#fff;margin-bottom:20px}
 .title-name{margin:0;font-size:clamp(32px,9.8vw,44px);font-weight:800;line-height:1.12;letter-spacing:-.05em;text-wrap:balance}
-.title-line{margin:10px 0 0;max-width:30em;font-size:15px;font-weight:400;line-height:1.5;letter-spacing:-.01em;color:var(--opening-soft);text-wrap:pretty}
+.title-line{margin:10px 0 0;max-width:30em;font-size:15px;font-weight:400;line-height:1.5;letter-spacing:-.01em;color:var(--opening-soft);text-wrap:balance}
 .title-start{margin:30px 0 0;display:inline-flex;align-items:center;gap:.7em;font-family:OpeningInter,system-ui,sans-serif;font-size:14px;font-weight:700;line-height:1;letter-spacing:.2em;white-space:nowrap}
 .title-start-arrow{font-style:normal;font-weight:400;letter-spacing:0}
 .title-start[hidden]{display:none}

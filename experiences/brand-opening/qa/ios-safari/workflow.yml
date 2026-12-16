@@ -1,0 +1,59 @@
+name: ios-safari-check
+
+# 쓸 때만 시험용 가지의 .github/workflows/에 옮겨 넣는 흐름이다(README.md). iOS 시뮬레이터의 Mobile Safari로 synk.im/world 첫 화면의 소리 켜기와 팀 넘김을 확인한다.
+# 비밀값을 쓰지 않고 저장소에 쓰지 않는다.
+on:
+  push:
+    branches:
+      - 'claude/ios-safari-check-*'
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 58
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: ios26-arm64
+            runner: macos-26
+            ios: '26'
+          - name: ios18-intel
+            runner: macos-15-intel
+            ios: '18'
+    env:
+      IOS: ${{ matrix.ios }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: 환경
+        run: |
+          sw_vers
+          xcodebuild -version
+          safaridriver --version
+          sysctl -n hw.ncpu hw.memsize
+      - name: Safari 원격 조작 켜기
+        run: sudo safaridriver --enable
+      - name: 시험 주소와 색인 끄기
+        run: |
+          echo '127.0.0.1 synk.test' | sudo tee -a /etc/hosts
+          sudo mdutil -a -i off || true
+      - name: 점검
+        timeout-minutes: 44
+        run: node ios-safari/check.mjs
+      - name: safaridriver 기록 모으기
+        if: always()
+        run: |
+          mkdir -p out/driver
+          cp -R ~/Library/Logs/com.apple.WebDriver/. out/driver/ 2>/dev/null || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ios-safari-check-${{ matrix.name }}
+          path: out
+          retention-days: 7

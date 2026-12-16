@@ -10874,11 +10874,11 @@
   {
    "source": "world-strings",
    "key": "opening.concert.line",
-   "mnHash": "ce3a43f964",
-   "batch": "mn-check-20261101-entrance/final-01.txt",
+   "mnHash": "594daa5a8d",
+   "batch": "mn-check-20261216-title-line/line-02.txt",
    "grammar": "정상",
    "spelling": [],
-   "status": "두 겹 깨끗 · 11-01 opening.entrance.subtitle과 같은 줄"
+   "status": "문법 정상 · 맞춤법 의심 없음 · 뜻 대조는 한국어 원문 ↔ 역번역으로 Claude"
   },
   {
    "source": "world-strings",
