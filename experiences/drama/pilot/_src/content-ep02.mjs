@@ -36,8 +36,8 @@ export const REUSED_SOUNDS = Object.freeze({
  'professor-ask-2.mp3': { source: 'ep01-professor-08.mp3', role: '교수', at: 1 },
  'professor-ask-3.mp3': { source: 'ep01-professor-09.mp3', role: '교수', at: 2 },
 });
-// 사진 원천(experiences/drama/s1/사진/<이름>) → 재생 사본. 11번은 꿈마다 한 장이다.
-export const STILLS = Object.freeze(['01', '02', '03', '04', '05', '06', '07', '08', '09', '10', '11-idol', '11-actor', '12', '13', '14', '15', '16']);
+// 사진 원천(experiences/drama/s1/사진/<이름>) → 재생 사본. 11번은 꿈마다 한 장이고, 16번은 방문의 쪽지와 게시판 두 장이다.
+export const STILLS = Object.freeze(['01', '02', '03', '04', '05', '06', '07', '08', '09', '10', '11-idol', '11-actor', '12', '13', '14', '15', '16-door', '16']);
 export const stillFile = (n) => `ep02-still-${n}.webp`;
 export const stillSource = (n) => `ep02-${n}.webp`;
 export const BACKDROP = Object.freeze({ file: 'ep02-backdrop.webp', from: '05' });
@@ -119,7 +119,7 @@ const STAGE_ROWS = [
 const STILL_AT = {
  'ep02-imo-01': '01', 'ep02-assistant-01': '02', 'ep02-store-01': '03', 'ep02-jiho-01': '04',
  'ep02-senior-02': '05', 'ep02-senior-03': '06', 'ep02-seoha-01': '08', 'ep02-harin-02': '09', 'ep02-harin-04': '10',
- 'night': '12', 'actor-open': '11-actor', 'chat-friends': '12', 'chat-wrong': '13', 'chat-reply': '14', 'corridor': '15', 'practice': '14',
+ 'night': '12', 'actor-open': '11-actor', 'chat-friends': '12', 'chat-wrong': '13', 'chat-reply': '14', 'corridor': '15', 'practice': '14', 'postit': '16-door',
 };
 const SCENES = [
  { n: 1, still: '01', day: 2 }, { n: 2, still: '05', day: 3 }, { n: 3, still: '07', day: 4 }, { n: 4, still: '12', day: 5 }, { n: 5, still: '05', day: 6 },
@@ -287,7 +287,7 @@ export function storySource({ script = ep02, mn = EP02_MN, text = TEXT } = {}) {
     const counts = [...row.말.matchAll(/\d+/g)].map((m) => Number(m[0]));
     out.push({ type: 'screen', id: 'unread', view: 'unread', counts }, stage('delete'));   // 지문 「급히 「나에게서만 삭제」를 누르고」
    } else if (row.글 === '포스트잇') {
-    out.push(stage('practice'), { type: 'screen', id: 'postit', view: 'postit', byDream: Object.fromEntries(Object.entries(DREAM_PARTS).map(([d, part]) => [d, said(`postit.${d}`, row.꿈판[part])])) });
+    out.push(stage('practice'), { type: 'screen', id: 'postit', view: 'postit', ...still('postit'), byDream: Object.fromEntries(Object.entries(DREAM_PARTS).map(([d, part]) => [d, said(`postit.${d}`, row.꿈판[part])])) });
    } else if (row.지문 && !row.글) out.push(...stageRow(row));
    else throw new Error(`모르는 대본 줄이다: ${JSON.stringify(row).slice(0, 120)}`);
   }

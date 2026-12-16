@@ -1191,6 +1191,7 @@
       "type": "screen",
       "id": "postit",
       "view": "postit",
+      "still": "media/ep02-still-16-door.webp",
       "byDream": {
        "idol": {
         "text": "저녁에 노래하는 분. 2절은 내일 불러 주세요.",

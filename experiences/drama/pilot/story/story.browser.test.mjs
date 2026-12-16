@@ -7,6 +7,8 @@ import { stillAt } from './flow.mjs';
 import { closeBrowser, flaws, lessonFile, noBrowser, openStage, walk } from './qa/stage.mjs';
 
 const skip = await noBrowser(), file = lessonFile(), { lesson } = file;
+// 이야기를 끝까지 걷는 데 보통 1분이 든다. 올리기 전 시험은 시험 하나에 120초를 주어서, 컴퓨터가 붐비면 멀쩡한 판도 시간이 모자라 깨진 것으로 나온다. 그래서 제 한도를 따로 적는다.
+const opt = { skip, timeout: 300_000 };
 const APPLIED = { call: '언니', team: 'rivet', addr: '언니' };
 const open = [];
 // 무대를 열고, 눌러 가는 동안 만난 화면의 흠을 모은다. 시험이 끝나면 모두 닫는다.
@@ -55,7 +57,7 @@ const tags = (seen) => { const first = 'EP.01 · Scene 2', all = seen['#epTag'];
 // 브라우저 하나에 창 셋을 나란히 띄운다. 이야기는 거의 기다리는 시간이라 차례로 돌면 20분이 넘는다.
 describe('2화 재생기', { concurrency: 3 }, () => {
   for (const [dream, call, team, pick] of [['idol', '언니', 'rivet', 'now'], ['idol', '선배', 'noctin', 'later'], ['actor', '누나', 'noctin', 'now'], ['actor', '선배', 'rivet', 'later']]) {
-    test(`처음부터 끝까지: ${dream === 'idol' ? '아이돌' : '배우'}, 「${call}」로 낸 ${team} 팀, ${pick === 'now' ? '지금 답장한다' : '내일 말씀드린다'}`, { skip }, async () => {
+    test(`처음부터 끝까지: ${dream === 'idol' ? '아이돌' : '배우'}, 「${call}」로 낸 ${team} 팀, ${pick === 'now' ? '지금 답장한다' : '내일 말씀드린다'}`, opt, async () => {
       const stage = await (await stageFor({ orb: pick === 'now', host: { dream } })).enter();
       await go(stage, { call, team: call === '선배' ? team : null, picks: [`pick-${pick}`] });
       const { calls, state, roads } = await stage.fake(), seen = await stage.seen(), records = await stage.records();
@@ -103,7 +105,7 @@ describe('2화 재생기', { concurrency: 3 }, () => {
     });
   }
 
-  test('다섯 자리에서 이어서 한다: 열린 장면의 처음부터이고 지난 장면은 다시 세지 않는다', { skip }, async () => {
+  test('다섯 자리에서 이어서 한다: 열린 장면의 처음부터이고 지난 장면은 다시 세지 않는다', opt, async () => {
     for (const n of [2, 3, 4, 5]) {
       const stage = await (await stageFor({ host: { scene: n, dream: 'actor', application: n > 2 ? APPLIED : null } })).enter();
       const first = await stage.waitFor((now) => now.gos.includes('resume'));
@@ -119,7 +121,7 @@ describe('2화 재생기', { concurrency: 3 }, () => {
     }
   });
 
-  test('오디션 가운데에서 닫으면 오디션 처음부터, 끝내고 쉬면 다음 장면부터다. 합격은 말하지 않는다', { skip }, async () => {
+  test('오디션 가운데에서 닫으면 오디션 처음부터, 끝내고 쉬면 다음 장면부터다. 합격은 말하지 않는다', opt, async () => {
     const stage = await (await stageFor({ host: { scene: 3, dream: 'idol', application: APPLIED } })).enter();
     await go(stage, { until: () => stage.takes.length === 2 });
     await stage.leave();
@@ -141,7 +143,7 @@ describe('2화 재생기', { concurrency: 3 }, () => {
     await clean(stage);
   });
 
-  test('이미 낸 지원서는 다시 적지 않고 「다음으로」로 지나고, 지원서 뒤에 닫으면 오디션부터다', { skip }, async () => {
+  test('이미 낸 지원서는 다시 적지 않고 「다음으로」로 지나고, 지원서 뒤에 닫으면 오디션부터다', opt, async () => {
     const stage = await (await stageFor({ host: { scene: 2, application: APPLIED } })).enter();
     await go(stage, { until: (now) => now.apply });
     assert.deepEqual([(await stage.look()).apply.state, (await stage.look()).apply.can], ['낸', ['다음']]);
@@ -156,7 +158,7 @@ describe('2화 재생기', { concurrency: 3 }, () => {
     await clean(stage);
   });
 
-  test('지원서의 저장 결과 넷: 막히거나 갈리면 냈다고 하지 않고 나아가지 않는다', { skip }, async () => {
+  test('지원서의 저장 결과 넷: 막히거나 갈리면 냈다고 하지 않고 나아가지 않는다', opt, async () => {
     for (const [answers, after] of [[['failed', { reason: '저장충돌' }, 'account'], '낸'], [['device'], '낸'], [['choose'], '빈']]) {
       const stage = await (await stageFor({ host: { scene: 2, answers: { apply: answers } } })).enter();
       await go(stage, { until: (now) => now.apply });
@@ -185,7 +187,7 @@ describe('2화 재생기', { concurrency: 3 }, () => {
     }
   });
 
-  test('마침의 저장 결과 넷: 답이 오기 전과 못 했을 때는 저장했다고 하지 않는다', { skip }, async () => {
+  test('마침의 저장 결과 넷: 답이 오기 전과 못 했을 때는 저장했다고 하지 않는다', opt, async () => {
     const stage = await (await stageFor({ host: { scene: 5, application: APPLIED, delay: { finish: 2500 }, answers: { finish: ['failed', { reason: '저장충돌' }, 'account'] } } })).enter();
     const row = () => stage.frame.locator('.save-row').innerText();
     await go(stage);
@@ -215,7 +217,7 @@ describe('2화 재생기', { concurrency: 3 }, () => {
     }
   });
 
-  test('저장한 자리가 안 남아도 이야기는 이어 가고, 계정이 바뀌면 어디서든 멈춘다', { skip }, async () => {
+  test('저장한 자리가 안 남아도 이야기는 이어 가고, 계정이 바뀌면 어디서든 멈춘다', opt, async () => {
     const stage = await (await stageFor({ host: { scene: 3, application: APPLIED, answers: { sceneEnd: false } } })).enter();
     await go(stage, { until: (now) => now.gos.includes('rest') });
     await stage.frame.waitForFunction(() => !/저장하고/u.test(document.querySelector('#panel .why').textContent));
@@ -235,7 +237,7 @@ describe('2화 재생기', { concurrency: 3 }, () => {
     }
   });
 
-  test('시작하지 못하는 까닭마다 그 말과 갈 곳을 보이고, 다시 해 볼 수 있는 것은 다시 한다', { skip }, async () => {
+  test('시작하지 못하는 까닭마다 그 말과 갈 곳을 보이고, 다시 해 볼 수 있는 것은 다시 한다', opt, async () => {
     const told = new Set();
     // 까닭 뒤에는 첫 장면의 사진이 깔려 있다(검은 화면에 글만 두지 않는다)
     const pictured = (stage) => stage.frame.locator('.stage .shot.on[src$="ep02-still-01.webp"]').waitFor({ state: 'attached', timeout: 8000 });
@@ -272,7 +274,7 @@ describe('2화 재생기', { concurrency: 3 }, () => {
     ['마이크 거절', { mic: false }],
     ['학습 기록 통로 없음', { atlas: false }],
   ]) {
-    test(name + ' 상태에서도 마지막까지 진행하고 저장한다', { skip }, async () => {
+    test(name + ' 상태에서도 마지막까지 진행하고 저장한다', opt, async () => {
       const stage = await (await stageFor({ ...options, host: { scene: 2 } })).enter();
       await go(stage, { call: '언니' });
       await stage.waitFor((now) => now.gos.includes('road'));
@@ -284,7 +286,7 @@ describe('2화 재생기', { concurrency: 3 }, () => {
     });
   }
 
-  test('받아쓰기가 하루 횟수로 막힌 채 마지막 세 줄을 지나도 2화의 오늘 기록이 나온다', { skip }, async () => {
+  test('받아쓰기가 하루 횟수로 막힌 채 마지막 세 줄을 지나도 2화의 오늘 기록이 나온다', opt, async () => {
     for (const limit of [0, 1]) {                             // 처음부터 다 쓴 날과, 마지막 장면 가운데에서 다 쓴 날
       const stage = await (await stageFor({ host: { scene: 5, application: APPLIED }, speaking: { limit } })).enter();
       await go(stage, { each: (now) => assert.deepEqual(now.gos.filter((x) => ['held', 'later'].includes(x)), [], '1화의 「나중에 다시」로 빠지는 길이 열렸다') });
@@ -299,7 +301,7 @@ describe('2화 재생기', { concurrency: 3 }, () => {
     }
   });
 
-  test('소리가 있으면 자막이 소리를 따라 저절로 넘어가고, 받지 못하면 글로 이어 간다', { skip }, async () => {
+  test('소리가 있으면 자막이 소리를 따라 저절로 넘어가고, 받지 못하면 글로 이어 간다', opt, async () => {
     const stage = await (await stageFor({ sound: 'all', host: { scene: 3, dream: 'actor', application: { ...APPLIED, team: 'noctin', call: '누나', addr: '형' } } })).enter();
     await go(stage, { until: (now) => now.gos.includes('rest') });
     inOrder((await stage.seen())['#subs .ko'], spoken(3, { dream: 'actor', team: 'noctin' }), '소리가 있는 대사');
@@ -314,7 +316,7 @@ describe('2화 재생기', { concurrency: 3 }, () => {
     await clean(broken);
   });
 
-  test('오디션의 뜻 보기는 세 번까지다. 누르기 전에는 뜻이 없고, 누르면 들은 말과 내 대사의 뜻이 함께 보인다', { skip }, async () => {
+  test('오디션의 뜻 보기는 세 번까지다. 누르기 전에는 뜻이 없고, 누르면 들은 말과 내 대사의 뜻이 함께 보인다', opt, async () => {
     const stage = await (await stageFor({ host: { scene: 3, dream: 'actor', application: APPLIED } })).enter();
     let used = 0, before = null;
     await go(stage, { until: (now) => now.gos.includes('rest'), each: async (now) => {
@@ -344,7 +346,7 @@ describe('2화 재생기', { concurrency: 3 }, () => {
 
   const want = { plain: /친구에게는/u, polite: /'요'를 붙여 말해요/u, formal: /'-요'나 '-습니다'로 끝내요/u };
   for (const [scene, line, wrong, kind] of [[2, 's1e02-7', '응, 나도 낼 거예요. 같이 내요!', 'plain'], [2, 's1e02-4', '아니, 카페 동아리에 가입하러 왔어.', 'polite'], [4, 's1e02-9', '응, 앞으로 꼭 확인할게.', 'formal']]) {
-    test(line + '에서 막히면 이번 판과 지난 기록을 확인하고 말끝에 맞춰 안내한다', { skip }, async () => {
+    test(line + '에서 막히면 이번 판과 지난 기록을 확인하고 말끝에 맞춰 안내한다', opt, async () => {
       let spoiled = 3;                                        // 되묻고 모범을 들려줘도 틀린 채 지나간 줄이 막힌 줄이다
       const stage = await (await stageFor({ host: { scene, application: scene > 2 ? APPLIED : null }, speaking: { hear: (id) => (id === line && spoiled-- > 0 ? wrong : null) } })).enter();
       await go(stage, { call: '언니', until: (now) => now.gos.includes('again-start') });
@@ -372,7 +374,7 @@ describe('2화 재생기', { concurrency: 3 }, () => {
     });
   }
 
-  test('되묻자 바로 고친 줄은 막힌 줄에서 빼고 지난 기록에 남긴다', { skip }, async () => {
+  test('되묻자 바로 고친 줄은 막힌 줄에서 빼고 지난 기록에 남긴다', opt, async () => {
     // 되묻자 바로 고친 줄은 막힌 줄이 아니지만 틀린 기록은 남는다: 노트 없이 그 줄을 한 번 더 한다
     let once = 1;
     const mended = await (await stageFor({ host: { scene: 4, application: APPLIED }, speaking: { hear: (id) => (id === 's1e02-9' && once-- > 0 ? '응, 앞으로 꼭 확인할게.' : null) } })).enter();
@@ -385,7 +387,7 @@ describe('2화 재생기', { concurrency: 3 }, () => {
     await clean(mended);
   });
 
-  test('네 번을 이어서 마쳐도 늘 세 줄이 나오고, 둘 다 안 본 줄일 때만 「처음 보는 대사」라고 한다', { skip }, async () => {
+  test('네 번을 이어서 마쳐도 늘 세 줄이 나오고, 둘 다 안 본 줄일 때만 「처음 보는 대사」라고 한다', opt, async () => {
     const stage = await stageFor({ host: { scene: 5, application: APPLIED } });
     for (const [first, second, fresh] of [['s1e02-t1', 's1e02-t2', true], ['s1e02-t3', 's1e02-t4', true], ['s1e02-t5', 's1e02-t1', false], ['s1e02-t1', 's1e02-t2', false]]) {
       await stage.page.evaluate(() => { window.fake.state.scene = 5; window.records.length = 0; });
@@ -415,7 +417,7 @@ describe('2화 재생기', { concurrency: 3 }, () => {
     await clean(stage);
   });
 
-  test('자판만으로 처음부터 끝까지 간다', { skip }, async () => {
+  test('자판만으로 처음부터 끝까지 간다', opt, async () => {
     const stage = await (await stageFor({ host: { dream: 'idol' } })).enter();
     const { page, frame } = stage;
     await frame.locator('body').press('Tab');
@@ -452,7 +454,7 @@ describe('2화 재생기', { concurrency: 3 }, () => {
     await clean(stage);
   });
 
-  test('도중에 화면 언어를 바꿔도 이야기가 다시 돌지 않고 그 자리의 글만 바뀐다', { skip }, async () => {
+  test('도중에 화면 언어를 바꿔도 이야기가 다시 돌지 않고 그 자리의 글만 바뀐다', opt, async () => {
     const stage = await (await stageFor({ lang: 'mn', host: { scene: 2 } })).enter();
     const cyr = /[А-Яа-яӨөҮү]/u;
     let flips = 0;
@@ -480,7 +482,20 @@ describe('2화 재생기', { concurrency: 3 }, () => {
     await clean(stage);
   });
 
-  test('움직임을 줄이면 멈춘 화면만 보이고, 줄이지 않아도 같은 글이 다 온다', { skip }, async () => {
+  // 작은 휴대폰을 가로로 눕힌 크기다. 쪽지가 단추 뒤로 들어가면 마지막 줄을 읽을 수 없다.
+  test('눕힌 휴대폰의 낮은 화면에서도 방문 쪽지가 단추에 가리지 않는다', opt, async () => {
+    for (const lang of ['ko', 'mn']) {
+      const stage = await (await stageFor({ size: [568, 320], lang, host: { scene: 4, application: APPLIED } })).enter();
+      await walk(stage, { until: (now) => now.view === 'postit' });
+      await new Promise((res) => { setTimeout(res, 700); });             // 나타나는 움직임이 끝난 자리를 잰다
+      assert.equal((await stage.look()).view, 'postit');
+      assert.deepEqual((await flaws(stage)).filter((x) => x.includes('쪽지')), [], lang);
+      await stage.close();
+      open.splice(open.indexOf(stage), 1);
+    }
+  });
+
+  test('움직임을 줄이면 멈춘 화면만 보이고, 줄이지 않아도 같은 글이 다 온다', opt, async () => {
     const run = async (motion) => {
       const stage = await (await stageFor({ motion, host: { scene: 4, application: APPLIED } })).enter();
       let moving = 0;
@@ -503,7 +518,7 @@ describe('2화 재생기', { concurrency: 3 }, () => {
   });
 
   for (const [size, lang, dream, call, team] of [[[320, 640], 'mn', 'actor', '선배', 'noctin'], [[390, 780], 'en', 'idol', '누나', null], [[1440, 900], 'ko', 'actor', '언니', null]]) {
-    test(size[0] + 'px ' + lang + ' 화면에서 넘치거나 잘리거나 가린 글이 없다', { skip }, async () => {
+    test(size[0] + 'px ' + lang + ' 화면에서 넘치거나 잘리거나 가린 글이 없다', opt, async () => {
       const stage = await (await stageFor({ size, lang, orb: true, host: { dream } })).enter();
       await go(stage, { call, team });
       await stage.waitFor((now) => now.gos.includes('road'));
@@ -513,7 +528,7 @@ describe('2화 재생기', { concurrency: 3 }, () => {
     });
   }
 
-  test('1화는 2화의 것을 받지 않고, 정한 이름이 아닌 회차는 1화다', { skip }, async () => {
+  test('1화는 2화의 것을 받지 않고, 정한 이름이 아닌 회차는 1화다', opt, async () => {
     for (const query of ['', 'ep=s1e01', 'ep=s1e03', 'ep=S1E02']) {
       const stage = await (await stageFor({ host: {} })).enter(query);
       await stage.frame.waitForFunction(() => document.querySelector('#panel button'));

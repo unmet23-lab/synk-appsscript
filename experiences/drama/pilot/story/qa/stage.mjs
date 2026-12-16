@@ -215,7 +215,7 @@ const ORDER = ['dialog-yes', 'dialog-ok', 'finish', 'start', 'resume', 'go-on', 
  * 멈출 때(until)까지 학생처럼 누르며 간다. 바뀐 화면마다 each(지금 화면)를 부르고, each가 'stop'을 내면 멈춘다.
  * picks: 먼저 누를 이름들(예: ['pick-later', 'interp', 'skip']). call과 team은 지원서에 적을 값이다.
  */
-export async function walk(stage, { until = (now) => now.wrap, picks = [], call = '누나', team = null, each = null, limit = 150000 } = {}) {
+export async function walk(stage, { until = (now) => now.wrap, picks = [], call = '누나', team = null, each = null, limit = 240000 } = {}) {
   const end = Date.now() + limit, path_ = [];
   let last = '', idle = 0;
   for (;;) {
@@ -245,7 +245,7 @@ export async function walk(stage, { until = (now) => now.wrap, picks = [], call 
   }
 }
 
-/** 지금 화면의 흠: 가로 넘침, 잘린 글, 화면 밖으로 나간 글과 단추, 깨진 그림, 겹친 자막과 알림, 어둠에 묻힌 마지막 말, 같은 이름의 단추. 흠이 없으면 빈 목록이다. */
+/** 지금 화면의 흠: 가로 넘침, 잘린 글, 화면 밖으로 나간 글과 단추, 깨진 그림, 겹친 자막과 알림, 어둠에 묻힌 마지막 말, 단추에 가린 쪽지, 같은 이름의 단추. 흠이 없으면 빈 목록이다. */
 export const flaws = (stage) => stage.frame.evaluate(async () => {
   // 판이 바뀐 바로 뒤에는 높이를 재고 미는 일이 한 장면 늦게 온다
   await Promise.race([new Promise((res) => { requestAnimationFrame(() => requestAnimationFrame(res)); }), new Promise((res) => { setTimeout(res, 250); })]);
@@ -283,6 +283,8 @@ export const flaws = (stage) => stage.frame.evaluate(async () => {
   }
   const last = [...document.querySelectorAll('.story-layer[data-view="phone"] .bubble')].at(-1);
   if (last && dock.height > 1 && shown(last) && last.getBoundingClientRect().bottom > dock.top - 90) out.push('휴대폰의 마지막 말이 단추 쪽 어둠에 묻혔다');
+  const note = document.querySelector('.paper.postit');
+  if (note && dock.height > 1 && shown(note) && note.getBoundingClientRect().bottom > dock.top) out.push('방문 쪽지가 단추에 가렸다');
   const gos = [...(document.querySelector('dialog[open]') ?? document).querySelectorAll('[data-go]')].filter(shown).map((el) => el.dataset.go);
   for (const go of new Set(gos)) if (gos.filter((x) => x === go).length > 1) out.push(`같은 이름의 단추 ${go}`);
   return out;
