@@ -11,7 +11,7 @@ const dir='1기_실제모집_20261216';
 function read(folder){
   const manifest=JSON.parse(fs.readFileSync(path.join(folder,'창구목록.json'),'utf8').replace(/^\uFEFF/,''));
   const rows=JSON.parse(execFileSync('python',['-I','-B',path.join(__dirname,'campaign_status.py'),path.join(folder,'모집대장.xlsx')],
-    {encoding:'utf8',timeout:8000,maxBuffer:128*1024,windowsHide:true,stdio:['ignore','pipe','pipe']}));
+    {encoding:'utf8',timeout:20000,maxBuffer:128*1024,windowsHide:true,stdio:['ignore','pipe','pipe']}));
   assert(Array.isArray(manifest)&&manifest.length===80&&rows.length===80);
   const map=new Map(rows.map(r=>[r[0],r]));
   assert(map.size===80&&new Set(manifest.map(x=>x.id)).size===80);
@@ -98,15 +98,28 @@ function attendance(batch,feb,now){
   if(result.length===1)result.push('현재 별도로 확인할 준비 항목이 없습니다.');
   return result;
 }
-function report(base,batch,summary,feb,now){
+// 한 번만 두 파일을 다시 연다. 직전 실행의 명단이나 연락 상태는 재사용하지 않는다.
+function loadPlaces(folder,reader){
+  for(let attempt=0;attempt<2;attempt++){
+    try{return {places:reader(folder),retried:attempt===1};}
+    catch(err){
+      const issue=err.code==='ETIMEDOUT'?'대장 읽기 시간 초과':
+        err.code==='ENOENT'?(err.syscall?.startsWith('spawn')?'Python 실행 경로':'대장 또는 창구 목록 경로'):
+        err.code==='EACCES'||err.code==='EBUSY'?'파일 접근 상태':
+        Number.isInteger(err.status)?'대장 읽기 프로그램과 엑셀 파일':'대장과 창구 목록의 형식 및 내용';
+      if(attempt===1)return {issue};
+    }
+  }
+}
+function report(base,batch,summary,feb,now,reader=read){
   const folder=path.join(base,dir);
   if(!fs.existsSync(folder))return '';
   const today=kst(now), lines=[];
   if(today>='2026-12-16'&&today<='2026-12-30'){
-    let places;
-    try{places=read(folder);}
-    catch{lines.push('모집처 추천 미확인. 모집대장, 창구목록과 Python 실행 상태를 확인하세요.');}
+    const {places,retried,issue}=loadPlaces(folder,reader);
+    if(issue)lines.push('모집처 추천 미확인. 두 차례 대조에 실패했습니다. 확인할 항목은 '+issue+'입니다.');
     if(places){
+      if(retried)lines.push('모집대장과 창구 목록을 다시 읽어 현재 상태를 확인했습니다.');
       try{lines.push(...venues(places,summary,now));}
       catch{lines.push('모집처 추천 미확인. 신청 집계의 과정 순서와 형식을 확인하세요.');}
     }

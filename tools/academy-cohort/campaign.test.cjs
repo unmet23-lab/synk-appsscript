@@ -51,6 +51,24 @@ test('대장이 잘못되어도 접수 보고를 막지 않는다',t=>{
   fs.mkdirSync(path.join(root,'1기_실제모집_20261216'));
   const result=report(root,batch({state:'접수'}),summary,'',now);
   ok.match(result,/모집처 추천 미확인/);ok.match(result,/24시간/);
+
+  let calls=0;
+  const fail=()=>{throw Object.assign(new Error('PRIVATE_PATH'),{code:'ETIMEDOUT'});};
+  const recovered=report(root,batch(),summary,'',now,()=>++calls===1?fail():cases);
+  ok.equal(calls,2);ok.match(recovered,/다시 읽어/);ok.match(recovered,/T01 채널/);
+  calls=0;
+  const unavailable=report(root,batch({state:'접수'}),summary,'',now,()=>{calls++;fail();});
+  ok.equal(calls,2);ok.match(unavailable,/시간 초과/);ok.match(unavailable,/24시간/);
+  ok.doesNotMatch(unavailable,/검토 후보|PRIVATE_PATH/);
+  for(const [props,label] of [
+    [{code:'ENOENT',syscall:'spawnSync python'},'Python 실행 경로'],
+    [{code:'ENOENT',syscall:'open'},'대장 또는 창구 목록 경로'],
+    [{code:'EACCES'},'파일 접근 상태'],[{code:'EBUSY'},'파일 접근 상태'],
+    [{status:1},'대장 읽기 프로그램과 엑셀 파일'],[{},'대장과 창구 목록의 형식 및 내용']
+  ]){
+    const text=report(root,batch(),summary,'',now,()=>{throw Object.assign(new Error('PRIVATE_PATH'),props);});
+    ok.ok(text.includes(label));ok.doesNotMatch(text,/검토 후보|PRIVATE_PATH/);
+  }
 });
 
 test('합성 장부에서 열 위치와 상태를 읽고 수식이나 다른 기관으로 바뀌면 멈춘다',t=>{

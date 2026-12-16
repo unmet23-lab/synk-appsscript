@@ -49,12 +49,15 @@ test('세 과정의 1기 사전 신청',async t=>{
       const rel=url.pathname.slice(1)+(url.pathname.endsWith('/')?'index.html':'');
       let file=path.resolve(site||root,rel);
       if(!file.startsWith(path.resolve(site||root)+path.sep))return route.abort();
-      // 방문 모듈은 공개 저장소에서 공급한다. 원고만 검사할 때만 이 한 파일을 대신한다.
+      // 방문 모듈과 대표 사진은 공개 저장소에서 공급한다. 원고 검사에만 강의 원본을 쓴다.
       // 공개판과 별도 사본은 실제 파일이 없으면 다른 자산처럼 실패해야 한다.
       if(!site && req.resourceType()==='script' && url.href===base+visitAsset && !fs.existsSync(file)){
         return route.fulfill({contentType:'text/javascript',body:'export {}'});
       }
-      const candidate=['ai/owners/index.html','ai/owners/first/index.html','ai/owners/first/app.js','ai/owners/first/style.css'].includes(rel);
+      if(!site && req.resourceType()==='image' && rel==='assets/v11/d/t-yuho.webp' && !fs.existsSync(file)){
+        return route.fulfill({path:path.resolve(root,'../../shift-lectures/img/t-yuho.webp')});
+      }
+      const candidate=['ai/owners/index.html','ai/owners/first/index.html','ai/owners/first/app.js','ai/owners/first/style.css','ai/owners/first/prepare.js','ai/owners/first/prepare.css'].includes(rel);
       if(!fs.existsSync(file)&&!candidate)file=path.resolve(root,rel);
       if(!fs.existsSync(file)||(!file.startsWith(root)&&!file.startsWith(path.resolve(site||root)+path.sep))){
         errors.push(rel);return route.fulfill({status:404});
@@ -122,6 +125,119 @@ test('세 과정의 1기 사전 신청',async t=>{
     await p.check('#consent');
   }
   const first4=txt=>C.parse(txt.split('\n').slice(0,4).join('\n'));
+  for(const width of [320,390,1440])await t.test('강사 소개와 10문항, 업종별 과정 추천과 신청 보존 '+width,async t=>{
+    const {p,posts}=await visit(t,start,width);
+    const click=s=>p.locator(s).evaluate(e=>e.click());
+    const goto=async id=>{
+      await p.evaluate(v=>{location.hash=v},id);
+      await p.waitForSelector('#'+id+'-show',{state:'visible'});
+    };
+    assert.match(await p.innerText('#mentor'),/양유호/);
+    await p.locator('#mentor img').evaluate(img=>img.decode());
+    await goto('teacher-check');
+    await click('#teacher-check-show');
+    assert.equal(await p.locator('#teacher-check [data-missing]').count(),10);
+    await click('#pr-t1-yes');
+    assert.equal(await p.locator('#teacher-check [data-missing]').count(),9);
+    assert.equal(await p.getAttribute('#pr-t10-yes','aria-invalid'),'true');
+    assert.ok(await p.innerText('#teacher-check-error'));
+    assert.match(await p.innerText('#teacher-check'),/기록과 결과물/);
+    for(let i=2;i<=10;i++)await click('#pr-t'+i+'-yes');
+    assert.equal(await p.innerText('#teacher-check-error'),'');
+    await click('#pr-t10-no');
+    await click('#teacher-check-show');
+    const link=id=>p.locator('#'+id+'-check-result .pr-apply a');
+    assert.equal(await link('teacher').getAttribute('data-course'),'instructor');
+    const courseLink=async (id,kind)=>{
+      const url=new URL(await link(id).getAttribute('href'),p.url());
+      assert.equal(url.origin,base);
+      assert.equal(url.hash,'#apply-start');
+      assert.deepEqual(url.searchParams.getAll('course'),[kind]);
+    };
+    await courseLink('teacher','instructor');
+    await shot(p,'teacher');
+    await click('#pr-t1-no');
+    await click('#teacher-check-show');
+    assert.equal(await link('teacher').count(),0);
+    await click('#teacher-check-reset');
+    assert.equal(await p.locator('#teacher-check input:checked').count(),0);
+    await goto('owner-check');
+    const names=s=>p.locator(s+' option').evaluateAll(els=>els.slice(1).map(x=>x.textContent.trim()));
+    assert.deepEqual(await names('#pr-shop'),await names('#o1-biz'));
+    assert.deepEqual(await names('#pr-shop'),await names('#o3-biz'));
+    await p.selectOption('#pr-shop','0');
+    await p.selectOption('#pr-job','0');
+    for(const k of ['working','willing','first','one','three'])await click('#pr-'+k+'-yes');
+    const expect=async kind=>{
+      await click('#owner-check-show');
+      if(kind){
+        assert.equal(await link('owner').getAttribute('data-course'),kind);
+        await courseLink('owner',kind);
+      }
+      else assert.equal(await link('owner').count(),0);
+    };
+    await expect('owner1');
+    await p.selectOption('#pr-shop','');await expect(null);
+    assert.match(await p.innerText('#owner-check-error'),/목록|선택|골라/);
+    await p.selectOption('#pr-shop','3');await expect('owner1');
+    assert.match(await p.innerText('#owner-check-result'),/꽃집/);
+    await shot(p,'owner');
+    await click('#pr-first-no');await expect('owner3');
+    await click('#pr-working-no');await expect(null);
+    await click('#pr-working-yes');await click('#pr-first-yes');await click('#pr-three-no');
+    for(const job of ['1','2','3','custom']){
+      await p.selectOption('#pr-job',job);await expect(null);
+    }
+    await p.selectOption('#pr-job','0');await expect('owner1');
+    const direct=await link('owner').getAttribute('href');
+    await p.goto(new URL(direct,p.url()).href);
+    assert.ok(await p.isChecked('#pick-owner1'));
+    await p.goto(entry);
+    await goto('owner-check');
+    await p.selectOption('#pr-shop','0');await p.selectOption('#pr-job','0');
+    for(const k of ['working','willing','first','one','three'])await click('#pr-'+k+'-yes');
+    await expect('owner1');
+    await p.fill('#o3-task','이전에 작성한 신청 내용');
+    await p.check('#consent');
+    await click('#owner-check-result .pr-apply a');
+    assert.ok(await p.isChecked('#pick-owner3'));
+    assert.ok(await p.isChecked('#consent'));
+    assert.equal(await p.inputValue('#o3-task'),'이전에 작성한 신청 내용');
+    assert.equal(posts.length,0);
+  });
+  await t.test('열어 둔 진단도 한국 시간 마감에 신청 권유와 링크를 거둔다',async t=>{
+    const {p,posts}=await visit(t);
+    await p.goto(entry+'#teacher-check');
+    for(let i=1;i<=10;i++)await p.locator('#pr-t'+i+'-yes').evaluate(el=>el.click());
+    await p.click('#teacher-check-show');
+    const selector='#teacher-check-result';
+    assert.equal(await p.locator(selector+' .pr-apply a').count(),1);
+    await p.clock.setFixedTime(new Date(close1));
+    await p.evaluate(()=>window.dispatchEvent(new Event('focus')));
+    assert.equal(await p.locator(selector+' .pr-apply a').count(),0);
+    assert.doesNotMatch(await p.innerText(selector),/마감 전/);
+    assert.match(await p.innerText(selector),/마감/);
+    assert.equal(posts.length,0);
+  });
+  await t.test('휴대폰에서 진단으로 1회반 선택 후 합성 접수, 진단 답변은 전송 제외',async t=>{
+    const {p,posts}=await visit(t);
+    await p.goto(entry+'?via=agency&from=ac1-agency#owner-check');
+    await p.selectOption('#pr-shop','2');await p.selectOption('#pr-job','0');
+    for(const k of ['working','willing','first','one','three'])await p.locator('#pr-'+k+'-yes').evaluate(e=>e.click());
+    await p.click('#owner-check-show');
+    const dest=new URL(await p.getAttribute('#owner-check-result .pr-apply a','href'),p.url());
+    assert.equal(dest.searchParams.get('via'),'agency');
+    assert.equal(dest.searchParams.get('from'),'ac1-agency');
+    await p.click('#owner-check-result .pr-apply a');
+    assert.ok(await p.isChecked('#pick-owner1'));
+    await p.selectOption('#o1-biz','꽃집');
+    await p.check('#o1-d223');await p.fill('#o1-task','꽃다발 재고 대조');
+    await p.selectOption('#o1-sched','불가');
+    await p.check('#o1-confirm');await p.check('#waitlist');await answer(p);
+    const txt=await send(p,posts);
+    assert.equal(first4(txt).kind,'사장님1회');assert.ok(first4(txt).wait);
+    assert.doesNotMatch(txt,/pr-shop|pr-job|pr-working|진단 결과/);
+  });
   for(const width of [390,1440]) await t.test('3회반 희망일 여러 개와 대체일 안내 '+width,async t=>{
     const {p,posts}=await visit(t,start,width);
     await p.selectOption('#o3-biz','카페');
