@@ -160,11 +160,11 @@ test('큰 묶음은 서버에서 더 기다리되 Windows 전용 파일은 제�
   const run=(n,limit,large=600000)=>{
     let got;
     const files=Array.from({length:n},(_,i)=>'tests/'+i+'.test.js');
-    const r=일꾼으로({root:project,시험:[...files,'tests/예약사본.test.js'],새파일:[],한도ms:limit,
+    const r=일꾼으로({root:project,시험:[...files,'tests/synk-id-provision-guard.test.cjs'],새파일:[],한도ms:limit,
       일꾼:{한도ms:300000,대형한도ms:large,실행:args=>{got=args;return {되돌림:'no server'};}}});
     assert.equal(r.되돌림,'no server');
     assert.deepEqual(got.시험,files);
-    assert.deepEqual(got.이PC전용,['tests/예약사본.test.js']);
+    assert.deepEqual(got.이PC전용,['tests/synk-id-provision-guard.test.cjs']);
     return got.한도ms;
   };
   assert.equal(run(49,900000),300000);

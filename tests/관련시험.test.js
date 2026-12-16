@@ -741,6 +741,28 @@ test('Windows 묶음의 WAL과 기억 시간 측정은 먼저 혼자 돌고 실�
   assert.deepEqual(await 재기('win32', 1), [[0,0],[1,0],[2,0],[3,0]]);
 });
 
+test('몰이 — 크기순이면(일꾼 서버) 큰 시험 파일부터 띄우고 장부와 TAP 번호는 그대로 둔다(12-15)', async (t) => {
+  const { 몰기 } = require('../tools/lib/관련시험몰이.cjs');
+  const { EventEmitter } = require('node:events');
+  const 폴더 = fs.mkdtempSync(path.join(os.tmpdir(), 'synk-크기순-'));
+  t.after(() => 지우기(폴더));
+  const 파일 = [['작음', 10], ['큼', 3000], ['없음', null], ['중간', 500]].map(([이름, 크기]) => {
+    const p = path.join(폴더, `${이름}.test.js`);
+    if (크기 !== null) fs.writeFileSync(p, 'x'.repeat(크기));
+    return p;
+  });
+  const 재기 = async (크기순) => {
+    const 일폴더 = fs.mkdtempSync(path.join(폴더, '일-')), 시작 = [];
+    const 띄우기 = (_, args) => { 시작.push(파일.indexOf(args.at(-1))); const c = new EventEmitter(); setImmediate(() => c.emit('close', 0, null)); return c; };
+    await 몰기({ 시험: 파일, 동시: 1, 한도ms: 0, 폴더: 일폴더, 고정: ['--test'], ...(크기순 ? { 크기순 } : {}) }, { 띄우기, platform: 'linux' });
+    const 장부 = fs.readFileSync(path.join(일폴더, '장부.jsonl'), 'utf8').trim().split('\n').map((l) => JSON.parse(l));
+    assert.deepEqual(장부.filter((x) => x.종료 === 0).map((x) => x.번호), 시작, '장부는 띄운 차례대로 원래 번호를 쓴다');
+    return 시작;
+  };
+  assert.deepEqual(await 재기(true), [1, 3, 0, 2], '못 읽는 파일은 0바이트로 보고 맨 뒤에 둔다');
+  assert.deepEqual(await 재기(false), [0, 1, 2, 3], '이 PC는 받은 차례(이PC몫이 꼭 볼 것부터 정한 차례)를 그대로 쓴다');
+});
+
 test('몰이 — 동시 수만큼 띄우고, 한도에 끊김을 먼저 적은 뒤 SIGKILL하며 그 뒤에 끝난 것은 적지 않는다 · 한도 0은 끊지 않는다 · 띄우기 오류를 적는다', async (t) => {
   const { 몰기, 자식명령 } = require('../tools/lib/관련시험몰이.cjs');
   const { EventEmitter } = require('node:events');
@@ -1246,12 +1268,12 @@ test('돌리기 — 공용 git 폴더에서 자리를 잡고 돌고 놓는다 ·
 });
 
 // ── 일꾼 서버(11-26) — 일꾼.실행은 가짜로 주고, 이 PC 판은 임시 저장소에서 실제로 돈다 ─────────────
-/** 파일 하나의 TAP — 결과마다 [이름, 됨, 건너뜀?]. */
-const 일꾼TAP = (결과들) => ['TAP version 13', ...결과들.map(([이름, 됨, 건너뜀], i) => `${됨 ? 'ok' : 'not ok'} ${i + 1} - ${이름}${건너뜀 ? ' # SKIP 서버에 없다' : ''}`), `1..${결과들.length}`,
+/** 파일 하나의 TAP — 결과마다 [이름, 됨, 건너뜀?]. 시간: 서버에서 걸린 ms. */
+const 일꾼TAP = (결과들, 시간 = 1) => ['TAP version 13', ...결과들.map(([이름, 됨, 건너뜀], i) => `${됨 ? 'ok' : 'not ok'} ${i + 1} - ${이름}${건너뜀 ? ' # SKIP 서버에 없다' : ''}`), `1..${결과들.length}`,
   `# tests ${결과들.length}`, '# suites 0', `# pass ${결과들.filter((x) => x[1] && !x[2]).length}`, `# fail ${결과들.filter((x) => !x[1]).length}`,
-  '# cancelled 0', `# skipped ${결과들.filter((x) => x[2]).length}`, '# todo 0', '# duration_ms 1', ''].join('\n');
+  '# cancelled 0', `# skipped ${결과들.filter((x) => x[2]).length}`, '# todo 0', `# duration_ms ${시간}`, ''].join('\n');
 /** 서버 몰이의 답(tools/일꾼시험.js 응답읽기가 돌려주는 꼴) — 파일마다 [TAP, 종료 코드]. 끊김이면 마지막 파일은 돌던 중이다. */
-function 일꾼답(파일들, { 끊김 = false, 초 = 1, 몰이 = { status: 0, signal: null }, 환경 = [] } = {}) {
+function 일꾼답(파일들, { 끊김 = false, 초 = 1, 몰이 = { status: 0, signal: null }, 환경 = [], 못본, 읽음 } = {}) {
   const 줄 = [{ 몰이판: 1, 수: 파일들.length }], taps = {};
   파일들.forEach(([tap, 종료], i) => {
     줄.push({ 번호: i, 시작: true });
@@ -1260,7 +1282,7 @@ function 일꾼답(파일들, { 끊김 = false, 초 = 1, 몰이 = { status: 0, s
   });
   if (끊김) 줄.push({ 끊김: true });
   줄.push({ 끝: true });
-  return { 몰이, 장부글: `${줄.map((x) => JSON.stringify(x)).join('\n')}\n`, taps, 환경, 초 };
+  return { 몰이, 장부글: `${줄.map((x) => JSON.stringify(x)).join('\n')}\n`, taps, 환경, ...(못본 ? { 못본 } : {}), ...(읽음 ? { 읽음 } : {}), 초 };
 }
 
 function 일꾼저장소(t) {
@@ -1283,7 +1305,7 @@ test('일꾼 — 일꾼에서 통과하면 그 결과를 쓰고 이 PC에서는 
   assert.deepEqual(받은.map((x) => [x.시험, x.새파일, x.한도ms]), [[['tests/깨짐.test.js'], ['tests/깨짐.test.js'], 15 * 60e3]]);
 });
 
-test('일꾼 — 일꾼에서 깨지면 고른 시험 전부를 이 PC에서 다시 돌려 그 결과를 따른다(통과면 통과 · 깨지면 깨짐)', (t) => {
+test('일꾼 — 일꾼에서 깨진 파일만 이 PC에서 다시 돌려 그 결과를 따른다(통과면 통과 · 깨지면 깨짐)', (t) => {
   const root = 일꾼저장소(t);
   const 깨진일꾼 = { 실행: () => 일꾼답([[일꾼TAP([['리눅스에서만', false]]), 1]], { 초: 3 }) };
   const 됨 = 관련.돌리기({ root, 시험: ['tests/됨.test.js'], 자리: false, 일꾼: 깨진일꾼 });
@@ -1300,15 +1322,19 @@ test('일꾼 — 일꾼에서 깨지면 고른 시험 전부를 이 PC에서 다
   const 지어낸 = 관련.돌리기({ root, 시험: ['tests/깨짐.test.js'], 자리: false, 일꾼: { 실행: () => 일꾼답([['', 0]]) } });
   assert.equal(지어낸.통과함, false);
   assert.equal(지어낸.면제없음, undefined, 'TAP 없이 지어낸 서버 실패뿐이면 일꾼 이전과 같은 이 PC 판이다');
-  // 서버에서 깨끗이 통과한 파일도 이 PC에서 다시 돈다 — 깨진 판의 서버 기록만으로 파일을 가르지 않는다(일꾼몰이-2 설계 다시 보기)
-  const 둘 = 관련.돌리기({ root, 시험: ['tests/깨짐.test.js', 'tests/됨.test.js'], 자리: false,
-    일꾼: { 실행: () => 일꾼답([[일꾼TAP([['일부러 깨짐', true]]), 0], [일꾼TAP([['됨', false]]), 1]]) } });
-  assert.equal(둘.통과함, false, JSON.stringify(둘));
-  assert.deepEqual(둘.실패.map((x) => x.이름), ['됨', '일부러 깨짐']);
+  // 서버도 파일마다 따로 된 실행기로 돈다. 깨진 판이어도 종료 0에 온전한 TAP으로 끝난 파일은 통과 판과 근거가 같으니 다시 돌지 않는다(12-15 —
+  // 그전에는 무관한 하나가 깨져도 200개를 이 PC가 다시 돌다 15분에 걸렸다). 깨짐.test.js는 이 PC에서 돌면 깨지므로 통과함이 참이면 안 돈 것이다.
+  const 시험 = ['tests/깨짐.test.js', 'tests/됨.test.js'];
+  const 하나만 = 관련.돌리기({ root, 시험, 자리: false, 일꾼: { 실행: () => 일꾼답([[일꾼TAP([['일부러 깨짐', true]]), 0], [일꾼TAP([['됨', false]]), 1]]) } });
+  assert.equal(하나만.통과함, true, JSON.stringify(하나만));
+  assert.deepEqual([하나만.일꾼.결과, 하나만.일꾼.이PC.파일, 하나만.시험, 하나만.통과, 하나만.실패수], ['깨짐', 1, 2, 2, 0]);
+  // 둘 다 서버에서 깨졌고 이 PC는 하나만 통과했다 — 이 PC가 뒤집은 파일의 서버 실패는 결과에 남기지 않는다
+  const 둘다 = 관련.돌리기({ root, 시험, 자리: false, 일꾼: { 실행: () => 일꾼답([[일꾼TAP([['서버 깨짐', false]]), 1], [일꾼TAP([['됨', false]]), 1]]) } });
+  assert.deepEqual([둘다.통과함, 둘다.면제없음, 둘다.실패.map((x) => x.이름)], [false, true, ['서버 깨짐', '일부러 깨짐']], JSON.stringify(둘다));
 });
 
 test('일꾼에 준비물이 없는 세 파일만 PC에 맡기고, 서버 전용 결과와 PC의 실제 실패를 보존한다', (t) => {
-  const pc = ['tests/hermes-synk-validation-data.test.cjs', 'tests/검사이력.test.js', 'tests/operations-home-automation-browser.test.cjs'];
+  const pc = ['tests/hermes-synk-validation-data.test.cjs', 'tests/synk-id-provision-guard.test.cjs', 'tests/operations-home-automation-browser.test.cjs'];
   const 보통 = 'tests/다른.test.js';
   const root = 저장소(t, Object.fromEntries([...pc, 보통].map((파일, i) => [파일,
     `require('node:test')('시험 ${i}', () => { ${i === 1 ? "throw Error('PC 실패')" : ''} });\n`])));
@@ -1373,22 +1399,26 @@ test('일꾼은 흠장부와 최종본검사를 실행하고 형제 SYNK-talk �
   assert.deepEqual([r.시험, r.통과, r.건너뜀], [6, 6, 0]);
 });
 
-test('일꾼은 예약사본의 Windows 폴더 잠금 검증을 PC에서 실행하고 그 실패를 반영한다', (t) => {
-  const 잠금 = 'tests/예약사본.test.js', 보통 = 'tests/다른.test.js';
+test('일꾼은 예약사본과 검사이력 시험을 서버로 보낸다 — 서버가 다 보면 이 PC는 다시 돌지 않고, 서버가 깨뜨리면 파일째 다시 본다(12-15 이 PC 전용에서 옮김)', (t) => {
+  const 잠금 = 'tests/예약사본.test.js', 이력 = 'tests/검사이력.test.js', 보통 = 'tests/다른.test.js';
   const root = 저장소(t, {
     [잠금]: "require('node:test')('잠금 실패', () => { throw Error('잠금 누락'); });\n",
+    [이력]: "require('node:test')('이력', () => {});\n",
     [보통]: "require('node:test')('됨', () => {});\n",
   });
   const 기록 = [];
-  const 일꾼 = { 실행: (입력) => {
+  const 일꾼 = (됨) => ({ 실행: (입력) => {
     기록.push([입력.시험, 입력.이PC전용]);
-    return 일꾼답([[일꾼TAP([['서버 시험', true]]), 0]]);
-  } };
-  const r = 관련.돌리기({ root, 시험: [잠금, 보통], 자리: false, 일꾼 });
-  assert.deepEqual(기록, [[[보통], [잠금]]]);
-  assert.equal(r.일꾼.이PC.파일, 1);
-  assert.equal(r.통과함, false);
-  assert.equal(r.실패[0].이름, '잠금 실패');
+    return 일꾼답(입력.시험.map(() => [일꾼TAP([['서버 시험', 됨]]), 됨 ? 0 : 1]), { 못본: {} });
+  } });
+  const 다봄 = 관련.돌리기({ root, 시험: [잠금, 이력, 보통], 자리: false, 일꾼: 일꾼(true) });
+  assert.deepEqual(기록[0], [[잠금, 이력, 보통], undefined], '이 PC 전용이 아니다');
+  assert.equal(다봄.통과함, true, JSON.stringify(다봄));
+  assert.equal(다봄.일꾼.이PC, undefined, '서버가 다 본 판은 이 PC가 다시 돌지 않는다');
+  const 깨짐 = 관련.돌리기({ root, 시험: [잠금, 이력, 보통], 자리: false, 일꾼: 일꾼(false) });
+  assert.equal(깨짐.통과함, false);
+  assert.equal(깨짐.일꾼.이PC.파일, 3);
+  assert.ok(깨짐.실패.some((x) => x.이름 === '잠금 실패'), JSON.stringify(깨짐.실패));
 });
 
 test('일꾼 — 학교 화면 브라우저 시험은 서버로 보내지 않고 처음부터 이 PC에 맡긴다(서버는 브라우저를 못 띄워 29건이 모두 깨졌다, 12-05)', (t) => {
@@ -1406,7 +1436,7 @@ test('일꾼 — 학교 화면 브라우저 시험은 서버로 보내지 않고
 });
 
 test('일꾼 — 서버가 PC에 맡긴 파일을 이 PC가 한도 안에 다 못 보면 깨진 것이 없어도 면제없음으로 멈춘다(GA1 · 유호님 12-04 「막도록 고치기」)', (t) => {
-  const pc = ['tests/hermes-synk-validation-data.test.cjs', 'tests/검사이력.test.js', 'tests/operations-home-automation-browser.test.cjs'];
+  const pc = ['tests/hermes-synk-validation-data.test.cjs', 'tests/synk-id-provision-guard.test.cjs', 'tests/operations-home-automation-browser.test.cjs'];
   const 느림 = "require('node:test')('오래 걸림', () => new Promise((r) => setTimeout(r, 60000)));\n";
   const root = 저장소(t, { 'tests/다른.test.js': "require('node:test')('됨', () => {});\n",
     [pc[0]]: "require('node:test')('먼저 끝남', () => {});\n", [pc[1]]: 느림, [pc[2]]: 느림 });
@@ -1423,14 +1453,17 @@ test('일꾼 — 서버가 PC에 맡긴 파일을 이 PC가 한도 안에 다 �
   assert.equal(일꾼판.시간넘김, true, JSON.stringify(일꾼판));
   // 그 파일은 서버도 CI도 못 보니 시간 넘김 주의로 올리지 않는다 — git-publish-core는 면제없음이면 시간 넘김도 멈춤으로 본다
   assert.deepEqual(판정(일꾼판), { ...판정(이전판), 면제없음: true }, JSON.stringify({ 일꾼판, 이전판 }));
-  assert.match(일꾼판.이유, /이 PC에서만 볼 수 있는 파일 3개를 끝까지 못 봤다/);
+  // 끝까지 못 본 파일만 센다 — 먼저 끝난 하나는 빼고(GPT GA12)
+  const 남음 = pc.filter((p) => !(일꾼판.끝난시험 || []).includes(p)).length;
+  assert.ok(남음 >= 2, JSON.stringify(일꾼판));
+  assert.match(일꾼판.이유, new RegExp(`이 PC에서만 볼 수 있는 파일 ${남음}개를 끝까지 못 봤다`));
   // 일꾼 없이 이 PC가 다 돌던 판의 시간 넘김은 그대로 주의다(10-22 규칙은 바꾸지 않는다)
   assert.equal(Boolean(이전판.면제없음), false, JSON.stringify(이전판));
   assert.equal(관련.시간만넘김(이전판), true, JSON.stringify(이전판));
 });
 
 test('일꾼 — PC에 맡긴 파일 하나가 깨지고 나머지가 한도에 끊겨도 면제없음이라 남의 미커밋 면제로 올리지 않는다(-b GA2)', (t) => {
-  const pc = ['tests/hermes-synk-validation-data.test.cjs', 'tests/검사이력.test.js', 'tests/operations-home-automation-browser.test.cjs'];
+  const pc = ['tests/hermes-synk-validation-data.test.cjs', 'tests/synk-id-provision-guard.test.cjs', 'tests/operations-home-automation-browser.test.cjs'];
   const 느림 = "require('node:test')('오래 걸림', () => new Promise((r) => setTimeout(r, 60000)));\n";
   const root = 저장소(t, { 'tests/다른.test.js': "require('node:test')('됨', () => {});\n",
     [pc[0]]: "require('node:test')('먼저 깨짐', () => { throw new Error('깨짐'); });\n", [pc[1]]: 느림, [pc[2]]: 느림 });
@@ -1445,7 +1478,9 @@ test('일꾼 — PC에 맡긴 파일 하나가 깨지고 나머지가 한도에 
   assert.ok(일꾼판.실패.length >= 1, JSON.stringify(일꾼판));
   assert.equal(관련.시간만넘김(일꾼판), false, JSON.stringify(일꾼판));
   assert.equal(일꾼판.면제없음, true, '못 본 파일이 남았으니 공용 작업본의 남의 미커밋 면제도 쓰지 않는다');
-  assert.match(일꾼판.이유, /이 PC에서만 볼 수 있는 파일 3개를 끝까지 못 봤다/);
+  const 남음 = pc.filter((p) => !(일꾼판.끝난시험 || []).includes(p)).length;
+  assert.ok(남음 >= 2, JSON.stringify(일꾼판));
+  assert.match(일꾼판.이유, new RegExp(`이 PC에서만 볼 수 있는 파일 ${남음}개를 끝까지 못 봤다`));
 });
 
 test('일꾼 CLI는 같은 크기·수정 시각·숨긴 변경과 실행 중 편집이 있어도 지정 커밋만 읽고 임시 사본을 정리한다', (t) => {
@@ -1646,6 +1681,215 @@ test('일꾼 — 서버에서 통과해도 서버에 없는 준비물(SYNK-talk 
   assert.deepEqual(서버셈.실패.map((x) => x.이름), ['보통 깨짐']);
 });
 
+/** 시험마다 돈 이름을 남기는 저장소 — 이 PC가 무엇을 돌았는지 본다. */
+function 남기는저장소(t, 파일들) {
+  const 머리 = "const { test } = require('node:test'); const 남김 = (이름) => require('node:fs').appendFileSync(require('node:path').join(__dirname, '..', '돈것'), 이름 + '\\n');\n";
+  const root = 저장소(t, Object.fromEntries(Object.entries(파일들).map(([p, 글]) => [p, 머리 + 글])));
+  const 돈것 = () => {
+    const f = path.join(root, '돈것'), 줄들 = fs.existsSync(f) ? fs.readFileSync(f, 'utf8').trim().split('\n') : [];
+    fs.rmSync(f, { force: true });
+    return 줄들.sort();
+  };
+  return { root, 돈것 };
+}
+
+test('일꾼 — 서버가 못 본 시험의 이름을 보내오면 이 PC는 그 시험만 돌고, 이름으로 못 보면 파일 전체를 돈다(12-15)', (t) => {
+  const 갈림 = 'tests/갈림.test.js', 낱말만 = 'tests/낱말만.test.js', 차례 = 'tests/차례.test.js', 바뀜 = 'tests/바뀜.test.js';
+  const { root, 돈것 } = 남기는저장소(t, {
+    [갈림]: "for (const 이름 of ['서버가 봄', '건너뜀', '말없이 지남']) test(이름, () => 남김(이름));\n",
+    [낱말만]: "// process.platform\ntest('낱말만', () => 남김('낱말만'));\n",
+    [차례]: "let 준비 = false; test('먼저', () => { 준비 = true; 남김('먼저'); }); test('나중', () => { 남김('나중'); if (!준비) throw Error('앞 시험이 안 돌았다'); });\n",
+    [바뀜]: "test('새 이름', () => { 남김('새 이름'); throw Error('깨짐'); });\n",
+  });
+  const 갈림TAP = 일꾼TAP([['서버가 봄', true], ['건너뜀', true, true], ['말없이 지남', true]]);
+  const 돌리기 = (시험, 파일들, 덧) => 관련.돌리기({ root, 시험, 자리: false, 일꾼: { 실행: () => 일꾼답(파일들, 덧) } });
+  // 환경 낱말이 있을 뿐 서버가 못 본 시험이 없는 파일은 이 PC에서 돌지 않는다 — 예전에는 파일째 다시 돌았다
+  const r = 돌리기([갈림, 낱말만], [[갈림TAP, 0], [일꾼TAP([['낱말만', true]]), 0]], { 환경: [갈림, 낱말만], 못본: { [갈림]: { 무늬: ['/^말없이 지남$/'] } } });
+  assert.equal(r.통과함, true, JSON.stringify(r));
+  assert.deepEqual(돈것(), ['건너뜀', '말없이 지남']);
+  assert.deepEqual([r.일꾼.이PC.파일, r.시험, r.통과, r.건너뜀], [1, 4, 3, 1], '셈은 서버 것이다');
+  assert.match(r.이유, /일꾼 서버.*tests\/갈림\.test\.js/, '이름만 돈 파일의 읽기는 일부라, 서버가 읽음을 안 보냈으면 못 봄으로 남는다');
+  // 앞 시험이 있어야 되는 시험은 이름으로 돌면 깨진다 — 파일 전체를 다시 돌아 그 결과를 따른다
+  const 이어짐 = 돌리기([차례], [[일꾼TAP([['먼저', true], ['나중', true]]), 0]], { 못본: { [차례]: { 무늬: ['/^나중$/'] } } });
+  assert.equal(이어짐.통과함, true, JSON.stringify(이어짐));
+  assert.deepEqual(돈것(), ['나중', '나중', '먼저']);
+  // 이 PC의 글에 그 이름이 없으면 node --test는 아무것도 안 돌고 통과로 끝난다 — 통과로 치지 않고 파일 전체를 돈다
+  const 없는이름 = 돌리기([바뀜], [[일꾼TAP([['옛 이름', true]]), 0]], { 못본: { [바뀜]: { 무늬: ['/^옛 이름$/'] } } });
+  assert.deepEqual([없는이름.통과함, 없는이름.실패.map((x) => x.이름), 돈것()], [false, ['새 이름'], ['새 이름']], JSON.stringify(없는이름));
+  const 전체 = 돌리기([갈림], [[갈림TAP, 0]], { 못본: { [갈림]: { 전체: '이름으로 못 짚음' } } });
+  assert.equal(전체.통과함, true, JSON.stringify(전체));
+  assert.deepEqual(돈것(), ['건너뜀', '말없이 지남', '서버가 봄']);
+});
+
+test('이PC몫 — 못 보면 멈출 파일부터 돌고, 바꾼 코드는 가장 가까운 시험 가운데 빨리 끝나는 셋까지 파일째 본다(12-15)', (t) => {
+  const 시험 = ['느린끝.test.js', '가.test.js', '나.test.js', '다.test.js', '라.test.js', '건너뜀.test.js', '깨짐.test.js', '전용.test.js', '못끝냄.test.js', '무관.test.js'];
+  const 글들 = Object.fromEntries(시험.map((p) => [p, "require('node:test')('됨', () => {});\n"]));
+  const root = 저장소(t, 글들);
+  const 원격 = { 이PC전용: ['전용.test.js'], 실패: [{ 이름: 'x', 파일: '깨짐.test.js' }], 서버환경: ['느린끝.test.js', '가.test.js', '나.test.js', '다.test.js', '라.test.js'] };
+  const 서버봄 = { 깨끗: new Set(['느린끝.test.js', '가.test.js', '나.test.js', '다.test.js', '라.test.js', '건너뜀.test.js', '무관.test.js']),
+    건너뜀: { '건너뜀.test.js': { 무늬: ['/^나$/'] } }, 못본: { '건너뜀.test.js': { 무늬: ['/^가$/'] }, '라.test.js': { 무늬: ['/^라$/'] } },
+    초: { '느린끝.test.js': 40, '가.test.js': 3, '나.test.js': 1, '다.test.js': 2, '라.test.js': 4, '건너뜀.test.js': 1, '무관.test.js': 1 } };
+  const 가까운 = { 'tools/가.js': ['느린끝.test.js', '가.test.js', '나.test.js', '다.test.js', '라.test.js', '무관.test.js'], 'tools/느림.js': ['느린끝.test.js'], 'tools/무관.js': ['무관.test.js'] };
+  const r = 관련.이PC몫(root, 시험, 원격, 서버봄, 가까운);
+  // 느린끝은 서버에서 40초라 가.js 몫으로는 고르지 않지만, 느림.js의 가까운 시험이 그것뿐이라 하나는 꼭 돈다. 무관은 윈도우 갈래에 안 닿는다.
+  // 못끝냄은 서버도 CI도 못 보는 것이 없어 마지막이다
+  assert.deepEqual(r.차례, ['느린끝.test.js', '가.test.js', '나.test.js', '다.test.js', '라.test.js', '건너뜀.test.js', '깨짐.test.js', '전용.test.js', '못끝냄.test.js']);
+  assert.deepEqual(r.무늬, { '라.test.js': ['/^라$/'], '건너뜀.test.js': ['/^가$/', '/^나$/'] }, '나머지는 파일 전체다');
+  assert.deepEqual([...r.꼭].sort(), ['가.test.js', '건너뜀.test.js', '나.test.js', '느린끝.test.js', '다.test.js', '라.test.js', '전용.test.js']);
+  assert.deepEqual(r.느린코드, ['tools/느림.js'], '가까운 시험이 모두 느린 코드는 하나를 통째로 돌고 알린다');
+  assert.equal(r.가벼움, false, '얼마나 걸릴지 모르는 파일(PC 전용 · 깨짐 · 못 끝냄)이 있으면 여느 줄에 선다');
+  // 이름만 돌거나 서버에서 15초 안에 끝난 파일 열여섯까지가 가벼운 몫이다
+  const 여럿 = Array.from({ length: 17 }, (_, i) => `${i}.test.js`);
+  const 몫 = (시험, 초) => 관련.이PC몫('없는 폴더', 시험, { 실패: [], 서버환경: [] },
+    { 깨끗: new Set(시험), 건너뜀: {}, 못본: Object.fromEntries(시험.map((p, i) => [p, i ? { 무늬: ['/^가$/'] } : { 전체: '못 짚음' }])), 초: Object.fromEntries(시험.map((p) => [p, 초])) }, null).가벼움;
+  assert.deepEqual([몫(여럿.slice(1), 15), 몫(여럿.slice(1), 16), 몫(여럿, 15)], [true, false, false]);
+  // 서버가 못 끝낸 파일에 서버가 못 본 시험이 있으면 그 파일도 꼭 봐야 한다(유호님 12-04 「막도록 고치기」)
+  assert.equal(관련.이PC몫(root, 시험, 원격, { ...서버봄, 못본: { ...서버봄.못본, '못끝냄.test.js': { 무늬: ['/^윈도우$/'] } } }, null).꼭.has('못끝냄.test.js'), true);
+  // 서버가 끝내지 못했거나 깨뜨린 파일은 못본 셈이 없어도 예전 규칙(이 PC의 환경시험)에 들면 꼭 본다 — 건너뜀이 찍히기 전에 끊겼을 수 있다
+  // (GPT GA2 · GA3 · 카본 A1). 가까운 시험도 서버 환경시험이 아니어도 이 PC의 환경시험이면 든다(GPT GA4).
+  const 윈도우글 = "require('node:test')('윈도우', () => { if (process.platform === 'win32') require('node:assert').ok(1); });\n";
+  const 환경root = 저장소(t, { ...글들, '못끝냄.test.js': 윈도우글, '무관.test.js': 윈도우글 });
+  const 환경판 = 관련.이PC몫(환경root, 시험, 원격, 서버봄, 가까운);
+  assert.equal(환경판.꼭.has('못끝냄.test.js'), true, 'GA3 — 못본 셈이 있어도 서버가 못 끝낸 환경시험은 꼭이다');
+  assert.equal(관련.이PC몫(환경root, 시험, 원격, { ...서버봄, 못본: null }, null).꼭.has('못끝냄.test.js'), true, 'GA2 — 못본 셈이 없을 때도');
+  assert.equal(관련.이PC몫(root, 시험, 원격, { ...서버봄, 못본: null }, null).꼭.has('못끝냄.test.js'), false, '환경에 닿지 않는 파일은 서버가 못 끝냈을 뿐이다');
+  assert.deepEqual([환경판.차례.includes('무관.test.js'), 환경판.꼭.has('무관.test.js'), r.차례.includes('무관.test.js')], [true, true, false]);
+});
+
+test('이PC몫 — 빠른 가까운 시험이 없어도 하나는 파일째 꼭 돈다: 바꾼 도구와 이름이 꼭 같은 시험이 먼저고, 없으면 서버에서 가장 빨랐던 것이다(12-15 · GPT 2차 GA1)', () => {
+  const 시험 = ['tests/예약사본.test.js', 'tests/예약사본_남겨둔사본.test.js', 'tests/스스로.test.js', 'tests/아주느림.test.js', 'tests/남.test.js', 'tests/빠름.test.js'];
+  const 원격 = { 실패: [], 서버환경: 시험 };
+  const 서버봄 = { 깨끗: new Set(시험), 건너뜀: {}, 못본: {},
+    초: { 'tests/예약사본.test.js': 16.1, 'tests/예약사본_남겨둔사본.test.js': 16, 'tests/스스로.test.js': 20, 'tests/아주느림.test.js': 45, 'tests/남.test.js': 25, 'tests/빠름.test.js': 2 } };
+  const 가까운 = { 'tools/예약사본.js': ['tests/예약사본_남겨둔사본.test.js', 'tests/예약사본.test.js'], 'tests/스스로.test.js': ['tests/스스로.test.js'],
+    'tools/아주느림.js': ['tests/아주느림.test.js'], 'tools/다른이름.js': ['tests/아주느림.test.js', 'tests/남.test.js'], 'tools/빠른곁.js': ['tests/빠름.test.js', 'tests/아주느림.test.js'] };
+  const r = 관련.이PC몫('없는 폴더', 시험, 원격, 서버봄, 가까운);
+  // tools/예약사본.js의 윈도우 폴더 잠금 갈래는 이름이 꼭 같은 시험(16.1초)으로 본다 — 앞부분만 같은 시험이 0.1초 빨라도 그것이 아니다.
+  // 바꾼 시험은 자기 자신을, 이름이 같은 시험이 없으면 가장 빨랐던 것(남, 25초)을 돈다. 빠른 가까운 시험이 있는 코드(빠른곁)는 그것만 돈다
+  assert.deepEqual([...r.꼭].sort(), ['tests/남.test.js', 'tests/빠름.test.js', 'tests/스스로.test.js', 'tests/아주느림.test.js', 'tests/예약사본.test.js']);
+  assert.deepEqual(r.차례, ['tests/예약사본.test.js', 'tests/스스로.test.js', 'tests/아주느림.test.js', 'tests/남.test.js', 'tests/빠름.test.js']);
+  assert.deepEqual(r.느린코드, ['tools/예약사본.js', 'tests/스스로.test.js', 'tools/아주느림.js', 'tools/다른이름.js']);
+  assert.equal(r.가벼움, false, '서버에서 15초를 넘긴 파일을 파일째 돌면 여느 줄에 선다');
+  // 서버가 이 PC 몫을 셀 수 없는 판(못본 셈 없음)에는 가까운 시험으로 늘리지 않는다 — 예전 규칙대로 환경시험 전체를 돈다
+  assert.deepEqual(관련.이PC몫('없는 폴더', 시험, 원격, { ...서버봄, 못본: null }, 가까운).느린코드, []);
+});
+
+test('바뀐것읽은시험 — 서버 읽기 기록에 바꾼 경로가 있거나 기록이 없는 시험만 상관있고, 아무 시험도 읽지 않은 바꾼 경로는 지금 고르는 규칙으로 잇는다(12-15)', (t) => {
+  const 가 = 'tests/가.test.js', 나 = 'tests/나.test.js', 다 = 'tests/다.test.js';
+  const root = 저장소(t, {
+    'tools/가.js': 'module.exports = 1;\n',
+    [가]: "require('../tools/가.js');\n",
+    [나]: "const 옛도구 = 'tools/지운.js'; // 지금 고르는 규칙은 주석이 아니라 글 속 경로로 잇는다\nrequire('node:test')('나', () => {});\n",
+    [다]: "require('node:test')('다', () => {});\n",
+  });
+  const 시험 = [가, 나, 다];
+  const 기록 = { 읽음: { [가]: [가, 'tools/가.js'], [나]: [나], [다]: [다] }, 인자: { [다]: ['tools/다.ps1'] }, 본: [가, 나, 다] };
+  const 상관 = (바뀐, 덧 = {}) => { const r = 관련.바뀐것읽은시험(root, 시험, { ...기록, ...덧 }, 바뀐); return r && [...r].sort(); };
+  assert.deepEqual(상관(['tools/가.js']), [가], '연 모듈');
+  assert.deepEqual(상관(['tools\\다.ps1']), [다], '자식 명령에 건넨 파일 · 윈도우 구분자');
+  assert.deepEqual(상관([나]), [나], '바꾼 시험 자신');
+  assert.deepEqual(상관(['docs/_ops/트랙.md']), [], '아무도 안 읽은 기록 경로는 고르는 규칙도 잇지 않는다');
+  assert.deepEqual(상관(['tools/지운.js']), [나], '아무도 안 읽은 경로(지운 파일)는 지금 고르는 규칙으로 잇는다');
+  assert.deepEqual(상관(['tools/가.js'], { 본: [가, 나] }), [가, 다], '기록이 없는 시험은 상관있다고 본다');
+  assert.deepEqual([상관([]), 관련.바뀐것읽은시험(root, 시험, null, ['tools/가.js']), 상관(['tools/가.js'], { 읽음: [] })], [null, null, null], '가를 수 없으면 null');
+  // 추적 목록을 못 읽으면(바쁜 PC의 git ls-files 시간 넘김을 git 저장소가 아닌 폴더로 흉내) 고르기가 아무것도 안 고르니 좁히지 않는다
+  const 맨폴더 = fs.mkdtempSync(path.join(os.tmpdir(), 'synk-관련시험-맨-'));
+  t.after(() => 지우기(맨폴더));
+  assert.equal(관련.바뀐것읽은시험(맨폴더, 시험, 기록, ['tools/지운.js']), null);
+  assert.deepEqual([...관련.바뀐것읽은시험(맨폴더, 시험, 기록, ['tools/가.js'])], [가], '모르는 경로가 없으면 추적 목록이 필요 없다');
+});
+
+test('이PC몫 — 서버가 못 본 시험이 있어도 바꾼 경로를 서버에서 읽지 않은 파일은 돌지 않고 셈만 남긴다(12-15)', () => {
+  const 시험 = ['가.test.js', '나.test.js', '다.test.js', '전용.test.js', '깨짐.test.js'];
+  const 원격 = { 이PC전용: ['전용.test.js'], 실패: [{ 이름: 'x', 파일: '깨짐.test.js' }], 서버환경: ['나.test.js'] };
+  const 못본 = Object.fromEntries(['가', '나', '깨짐', '전용'].map((x) => [`${x}.test.js`, { 무늬: [`/^${x}$/`] }]));
+  const 서버봄 = { 깨끗: new Set(['가.test.js', '나.test.js', '다.test.js']), 건너뜀: {}, 못본, 초: Object.fromEntries(시험.filter((p) => p !== '전용.test.js').map((p) => [p, 1])),
+    읽음: { 읽음: { '가.test.js': ['tools/가.js'], '나.test.js': [], '다.test.js': [], '깨짐.test.js': [] }, 인자: {}, 본: ['가.test.js', '나.test.js', '다.test.js', '깨짐.test.js'] } };
+  const 몫 = (덧, 가까운 = null, 바뀐 = ['tools/가.js']) => 관련.이PC몫('없는 폴더', 시험, 원격, { ...서버봄, ...덧 }, 가까운, 바뀐);
+  const r = 몫();
+  // 나는 서버가 못 본 시험이 있지만 tools/가.js를 읽지 않았다. 깨짐(서버가 깨뜨림)과 전용(서버에 안 보냄)은 그대로 파일째 돈다
+  assert.deepEqual([r.차례, r.무늬, [...r.꼭].sort(), r.안읽어뺌], [['가.test.js', '전용.test.js', '깨짐.test.js'], { '가.test.js': ['/^가$/'] }, ['가.test.js', '깨짐.test.js', '전용.test.js'], ['나.test.js']]);
+  assert.equal(r.가벼움, false, '서버에 보내지 않은 전용 파일은 얼마나 걸릴지 모른다');
+  // 바꾼 코드의 가까운 시험이면 읽지 않았어도 파일째 돈다 — 리눅스에서는 안 읽고 윈도우에서만 읽는 갈래를 본다
+  const 가까움 = 몫({}, { 'tools/가.js': ['나.test.js'] });
+  assert.deepEqual([가까움.차례.includes('나.test.js'), 가까움.무늬['나.test.js'], 가까움.안읽어뺌], [true, undefined, []]);
+  // 서버에서 건너뛴 시험이 있는 파일은 읽지 않았어도 빼지 않고 건너뛴 이름만 돈다 — 건너뛴 시험은 서버에서 몸이 돌지 않아 읽은 것이 기록에 없지만,
+  // 몸이 돈 이름(말없이 지난 /^나$/, 파일 전체로 짚힌 다)은 그 기록으로 좁힌다. 바꾼 경로를 읽은 가는 건너뛴 이름과 못 본 이름을 다 돈다(Fable 설계 검토 12-16)
+  const 건너뜀판 = 몫({ 건너뜀: { '가.test.js': { 무늬: ['/^가 건너뜀$/'] }, '나.test.js': { 무늬: ['/^건너뜀$/'] }, '다.test.js': { 무늬: ['/^다 건너뜀$/'] } },
+    못본: { ...못본, '다.test.js': { 전체: '시험 밖 문장이 환경에 닿는다' } } });
+  assert.deepEqual([건너뜀판.차례, 건너뜀판.무늬, [...건너뜀판.꼭].sort(), 건너뜀판.안읽어뺌],
+    [['가.test.js', '나.test.js', '다.test.js', '전용.test.js', '깨짐.test.js'],
+      { '가.test.js': ['/^가 건너뜀$/', '/^가$/'], '나.test.js': ['/^건너뜀$/'], '다.test.js': ['/^다 건너뜀$/'] },
+      ['가.test.js', '깨짐.test.js', '나.test.js', '다.test.js', '전용.test.js'], []]);
+  const 건너뜀전체 = 몫({ 건너뜀: { '나.test.js': { 전체: '건너뜀(시험 99개)' } } });
+  assert.deepEqual([건너뜀전체.차례.includes('나.test.js'), 건너뜀전체.무늬['나.test.js'], 건너뜀전체.꼭.has('나.test.js')], [true, undefined, true],
+    '건너뛴 이름을 이름으로 못 짚었으면 파일째 돈다');
+  // 바꾼 경로나 읽기 기록이 없거나, 서버가 못 본 시험의 셈을 보내지 않았으면 좁히지 않는다
+  for (const 판 of [몫({}, null, null), 몫({ 읽음: null }), 몫({ 못본: null })]) {
+    assert.equal(판.차례.includes('나.test.js'), true, JSON.stringify(판));
+    assert.deepEqual(판.안읽어뺌, []);
+  }
+});
+
+test('일꾼 — 서버가 보낸 읽기 기록으로 바꾼 파일을 읽은 시험의 말없이 지나간 이름만 이 PC에서 돌고 뺀 수를 남기되, 서버에서 건너뛴 이름은 읽기 기록과 상관없이 돈다(12-15 · 12-16)', (t) => {
+  const 읽은 = 'tests/읽은.test.js', 안읽은 = 'tests/안읽은.test.js', 말없음 = 'tests/안읽은말없음.test.js';
+  const { root, 돈것 } = 남기는저장소(t, {
+    [읽은]: "for (const 이름 of ['서버가 봄', '읽은 건너뜀']) test(이름, () => 남김(이름));\n",
+    [안읽은]: "for (const 이름 of ['안읽은 봄', '안읽은 건너뜀']) test(이름, () => 남김(이름));\n",
+    [말없음]: "for (const 이름 of ['말없이 지남', '그냥 봄']) test(이름, () => 남김(이름));\n",
+  });
+  const 답 = 일꾼답([[일꾼TAP([['서버가 봄', true], ['읽은 건너뜀', true, true]]), 0], [일꾼TAP([['안읽은 봄', true], ['안읽은 건너뜀', true, true]]), 0],
+    [일꾼TAP([['말없이 지남', true], ['그냥 봄', true]]), 0]],
+  { 못본: { [말없음]: { 무늬: ['/^말없이 지남$/'] }, [안읽은]: { 무늬: ['/^안읽은 봄$/'] } }, 읽음: { 읽음: { [읽은]: [읽은, 'tools/바꾼.js'], [안읽은]: [안읽은], [말없음]: [말없음] }, 인자: {}, 본: [읽은, 안읽은, 말없음] } });
+  const r = 관련.돌리기({ root, 시험: [읽은, 안읽은, 말없음], 자리: false, 바뀐: ['tools/바꾼.js'], 일꾼: { 실행: () => 답 } });
+  assert.equal(r.통과함, true, JSON.stringify(r));
+  // 안읽은은 tools/바꾼.js를 읽지 않았어도 서버가 건너뛴 이름은 돈다(건너뛴 시험은 몸이 돌지 않아 읽은 것이 기록에 없다). 몸이 돈 「안읽은 봄」은
+  // 못 본 이름이어도 그 기록으로 빼고, 말없음은 파일째 뺀다
+  assert.deepEqual([[...돈것()].sort(), r.일꾼.이PC.파일, r.일꾼.안읽어뺌], [['안읽은 건너뜀', '읽은 건너뜀'], 2, 1]);
+  assert.deepEqual([r.시험, r.통과, r.건너뜀], [6, 4, 2], '셈은 서버 것이다');
+});
+
+test('일꾼 — 서버가 거의 다 본 판의 가벼운 몫은 큰 묶음이 자리를 다 쥐고 있어도 따로 선 줄에서 바로 돈다(12-15)', (t) => {
+  const 폴더 = 자리폴더(t), 시험 = ['tests/됨.test.js'];
+  const root = 저장소(t, { [시험[0]]: "const { test } = require('node:test'); test('서버가 봄', () => {}); test('건너뜀', () => {});\n" });
+  for (let i = 0; i < 2; i++) { const 쥠 = 관련.자리잡기(폴더, { 수: 2 }); t.after(() => 쥠.놓기()); }
+  const 돌리기 = (답) => 관련.돌리기({ root, 시험, 자리: { 폴더, 기다림ms: 0 }, 일꾼: { 실행: () => 답 } });
+  const 이름만 = 돌리기(일꾼답([[일꾼TAP([['서버가 봄', true], ['건너뜀', true, true]], 60000), 0]], { 못본: {} }));
+  assert.deepEqual([이름만.통과함, 이름만.자리], [true, { 번호: 0, 수: 1, 기다린초: 0 }], JSON.stringify(이름만));
+  // 서버에서 1분 걸린 파일을 파일째 다시 돌아야 하면 여느 줄이다 — 자리가 없고 기다림이 0이라 자리 없이 돈다
+  const 파일째 = 돌리기(일꾼답([[일꾼TAP([['서버가 봄', false]], 60000), 1]], { 못본: {} }));
+  assert.deepEqual([파일째.통과함, 파일째.자리.번호, 파일째.자리.수], [true, null, 2], JSON.stringify(파일째));
+});
+
+test('일꾼 — 이름으로 도는 시험도 한도 안에 다 못 보면 면제없음으로 멈추고, 서버가 못 끝냈을 뿐인 파일은 예전처럼 시간 넘김 주의다(유호님 12-04 · 10-22)', (t) => {
+  const 파일 = 'tests/느림.test.js';
+  const root = 저장소(t, { [파일]: "const { test } = require('node:test'); test('빠름', () => {}); test('오래 걸림', () => new Promise((r) => setTimeout(r, 60000)));\n" });
+  const 통과답 = () => 일꾼답([[일꾼TAP([['빠름', true], ['오래 걸림', true, true]]), 0]], { 못본: {} });
+  const 끊긴답 = (못본) => () => 일꾼답([['TAP version 13\nok 1 - 빠름\n', null]], { 끊김: true, 못본 });
+  for (const [이름, 실행, 막음] of [['건너뛴 이름', 통과답, true], ['서버가 못 끝냄', 끊긴답({}), false], ['못 끝냈고 못 본 것도 있음', 끊긴답({ [파일]: { 무늬: ['/^오래 걸림$/'] } }), true]]) {
+    let r;
+    for (const 한도ms of [3000, 10000, 30000]) {
+      r = 관련.돌리기({ root, 시험: [파일], 한도ms, 자리: false, 일꾼: { 실행 } });
+      if (막음 || 결과봄(r)) break;
+    }
+    assert.deepEqual([r.통과함, r.시간넘김, Boolean(r.면제없음)], [false, true, 막음], `${이름}: ${JSON.stringify(r)}`);
+    if (막음) assert.match(r.이유, /이 PC에서만 볼 수 있는 파일 1개를 끝까지 못 봤다/, 이름);
+    else assert.equal(관련.시간만넘김(r), true, JSON.stringify(r));
+  }
+});
+
+test('고르기 — 바꾼 코드마다 그것을 가장 적게 거쳐 부르는 시험을 가까운 시험으로 낸다(이름이 같은 시험이 있으면 그것만, 바꾼 시험은 자기 자신)', (t) => {
+  const root = 저장소(t, {
+    'tools/가나.js': '', 'tools/다라.js': "require('./가나.js');\n", 'tools/마바.js': '', 'tools/홀로.js': '', 'tools/값.json': '{}',
+    'tests/가나.test.js': "require('../tools/가나.js');\n", 'tests/가나_둘째.test.js': "require('../tools/가나.js');\n", 'tests/딴이름.test.js': "require('../tools/가나.js');\n",
+    'tests/멀리.test.js': "require('../tools/다라.js'); require('../tools/값.json');\n", 'tests/사아.test.js': "require('../tools/마바.js');\n", 'tests/자차.test.js': "require('../tools/마바.js');\n",
+  });
+  const 가까운 = (바뀐) => 관련.고르기({ root, 바뀐, 지도: null }).가까운;
+  assert.deepEqual(가까운(['tools/가나.js']), { 'tools/가나.js': ['tests/가나.test.js', 'tests/가나_둘째.test.js'] });
+  assert.deepEqual(가까운(['tools/다라.js', 'tools/마바.js', 'tools/홀로.js', 'tools/값.json', 'tests/멀리.test.js']),
+    { 'tools/다라.js': ['tests/멀리.test.js'], 'tools/마바.js': ['tests/사아.test.js', 'tests/자차.test.js'], 'tests/멀리.test.js': ['tests/멀리.test.js'] });
+});
+
 test('일꾼으로 — 서버 판정도 이 PC와 같은 몰이판정이다: 끊기기 전 깨진 파일은 깨짐 · 시간 넘김 까닭은 서버 한도(일꾼.한도ms)', (t) => {
   const root = 일꾼저장소(t);
   let 받은한도 = null;
@@ -1710,4 +1954,12 @@ test('고르기 최적화 — core.mjs · app.mjs · SKILL.md 과매칭은 막�
   assert.deepEqual(선택('pkg/helper.cjs'), ['tests/rebased-req.test.js'], 'createRequire 기준 폴더가 다른 require(./helper.cjs)를 가리지 않는다');
   assert.deepEqual(선택('tools/수요스캔/카본조사/보내기.mjs'), ['tests/carbon-read.test.js', 'tests/ko-mjs-concat.test.js'], '.mjs 3자 한글 단어 오탐은 막고 __dirname 리터럴 path.join 참조와 문자열 조합 import는 보존한다');
   assert.deepEqual(선택('tools/worker.mjs'), [], '변수 인자가 섞인 path.join(__dirname, dir, worker.mjs)는 tools/worker.mjs로 오인하지 않는다');
+});
+
+test('일꾼 — 이 PC가 이름만 돌다 깨진 시험도 깨진 수에 든다 · 서버 셈으로 0개 깨짐이라 적지 않는다(GPT GA11 · 카본 A3)', (t) => {
+  const 파일 = 'tests/이름깨짐.test.js';
+  const root = 저장소(t, { [파일]: "const { test } = require('node:test'); test('서버가 봄', () => {}); test('윈도우', () => { throw new Error('윈도우에서 깨짐'); });\n" });
+  const r = 관련.돌리기({ root, 시험: [파일], 자리: false,
+    일꾼: { 실행: () => 일꾼답([[일꾼TAP([['서버가 봄', true], ['윈도우', true, true]]), 0]], { 못본: {} }) } });
+  assert.deepEqual([r.통과함, r.실패수, r.실패.map((x) => x.이름)], [false, 1, ['윈도우']], JSON.stringify(r));
 });

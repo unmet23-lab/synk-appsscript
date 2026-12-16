@@ -6,8 +6,9 @@
 #   · SPARSE_TRACE(0이면 읽기 기록 수집·묶기 생략 — PC의 SYNK_희소읽기=끔)
 # 꾸러미는 ~/jobs/$JOB.bundle에 먼저 올라와 있다(refs/synk-worker/$JOB 하나 · 바탕은 origin/master에 있는 커밋).
 # 시험은 그 커밋의 tools/lib/관련시험몰이.cjs로 PC와 똑같이 파일마다 돈다. PC가 몰이 장부와 파일별 TAP을 받아 같은 몰이판정으로 가른다.
-# 표준 출력: 「@@결과 <몰이 종료 코드>」 한 줄, 장부 · TAP · 환경(이 PC가 봐야 할 파일 — 그 커밋의 관련시험.js 환경시험으로 셈, 못 셈이면 null)을
-#   담은 JSON을 gzip한 base64 한 줄, 맨 끝 「@@끝」 한 줄.
+# 표준 출력: 「@@결과 <몰이 종료 코드>」 한 줄, 장부 · TAP · 환경 · 못본 · 읽음을 담은 JSON을 gzip한 base64 한 줄, 맨 끝 「@@끝」 한 줄.
+#   환경: 서버에 없는 준비물이나 윈도우 갈래에 기대는 파일(그 커밋의 관련시험.js 환경시험). 못본: 통과했지만 리눅스라서 말없이 지나간 시험의
+#   이름(그 커밋의 서버못본시험.cjs, 12-15). 둘 다 못 셈이면 null이고, PC는 못본이 없으면 환경의 파일을 통째로 돈다.
 #   끝 표가 없으면 PC는 응답이 끊긴 것으로 보고 자기 자리에서 돈다.
 # 종료 코드 뜻: 몰이의 종료 코드, 124 = 바깥 timeout이 몰이를 끊음, 200번대 = 준비 실패(시험은 안 돌았다 — PC가 자기 자리에서 돈다).
 set -uo pipefail
@@ -29,14 +30,15 @@ finish() {
       const [dir, n, slot] = process.argv.slice(1);
       const f = path.join(dir, "장부.jsonl");
       const 장부 = fs.existsSync(f) ? fs.readFileSync(f, "utf8") : null;
-      let 환경 = null, 읽음 = null;
+      let 환경 = null, 읽음 = null, 못본 = null;
       try { const v = JSON.parse(fs.readFileSync(path.join(dir, "환경.json"), "utf8")); if (Array.isArray(v) && v.every((x) => typeof x === "string")) 환경 = v; } catch {}
       try { 읽음 = JSON.parse(fs.readFileSync(path.join(dir, "읽음.json"), "utf8")); } catch {}
+      try { 못본 = JSON.parse(fs.readFileSync(path.join(dir, "못본.json"), "utf8")); } catch {}
       const taps = {}, 앞 = slot.replace(/\/?$/, "/");
       for (let i = 0; i < Number(n); i++) { const t = path.join(dir, i + ".tap"); if (fs.existsSync(t)) taps[i] = fs.readFileSync(t, "utf8").split(앞).join(""); }
       // gzip해서 보낸다 — TAP은 잘 줄어 느린 회선에서도 SSH 한도 전에 닿는다(일꾼몰이-8 GA3). 상한은 두지 않는다 — 버리면 서버에서 본 실패까지
       // 잃는다(일꾼몰이-9 GA1). 그래도 한도를 넘기면 PC는 응답이 끊긴 것으로 보고 이 PC에서 돈다(일꾼 이전과 같다)
-      process.stdout.write(require("zlib").gzipSync(Buffer.from(JSON.stringify({ 장부, taps, 환경, 읽음 }))).toString("base64") + "\n");
+      process.stdout.write(require("zlib").gzipSync(Buffer.from(JSON.stringify({ 장부, taps, 환경, 읽음, 못본 }))).toString("base64") + "\n");
     ' "$jd" "$ntests" "$d" || exit 1
   fi
   echo "@@끝"
@@ -103,7 +105,7 @@ TESTS_B64="$TESTS_B64" node -e '
   const fs = require("fs");
   const [file, dir, conc, limit] = process.argv.slice(1);
   const 시험 = Buffer.from(process.env.TESTS_B64, "base64").toString("utf8").split("\n").filter(Boolean);
-  fs.writeFileSync(file, JSON.stringify({ 시험, 동시: Number(conc), 한도ms: Number(limit) * 1000, 폴더: dir, 고정: ["--test", "--test-timeout=120000", "--test-reporter=tap"] }));
+  fs.writeFileSync(file, JSON.stringify({ 시험, 동시: Number(conc), 한도ms: Number(limit) * 1000, 폴더: dir, 크기순: true, 고정: ["--test", "--test-timeout=120000", "--test-reporter=tap"] }));
 ' "$jd/일.json" "$jd" "$CONC" "$LIMIT" || finish 210
 log "자리 $slot · 시험 $ntests개 · 동시 $CONC · 한도 ${LIMIT}초"
 d=$s
@@ -125,18 +127,33 @@ for p in $(pgrep -u "$(id -u)"); do
   [ "$p" = "$$" ] && continue
   tr '\0' '\n' < "/proc/$p/environ" 2>/dev/null | grep -qxF "SYNK_일꾼작업=$JOB" && kill -KILL "$p" 2>/dev/null
 done
-# 이 PC가 봐야 할 파일을 이 커밋 그대로 셈한다 — PC 작업본은 다시 쌓은 새 머리를 품지 않는다(일꾼몰이-5 GA3). 못 셈이면 파일을 쓰지 않는다(null)
+# 이 PC가 봐야 할 파일과 시험을 이 커밋 그대로 셈한다 — PC 작업본은 다시 쌓은 새 머리를 품지 않는다(일꾼몰이-5 GA3). 못 셈이면 파일을 쓰지 않는다(null)
 if [ "$ntests" -eq 0 ]; then
   printf '[]' > "$jd/환경.json"
   finish "$rc"
 fi
+# 환경 셈과 못본 셈은 따로 돌린다 — 한도와 실패를 나눠, 한쪽이 끊기거나 깨져도 다른 쪽의 온전한 셈은 보낸다(GPT GB1).
+# 둘 다 다 쓴 뒤 이름을 바꿔 두므로 끊긴 셈의 반쪽 파일은 보내지 않는다.
 et=$(( $(남은) - 10 )); [ "$et" -gt 120 ] && et=120; [ "$et" -ge 5 ] || et=5
 TESTS_B64="$TESTS_B64" timeout "$et" node -e '
-  const 관련 = require(process.argv[1] + "/tools/관련시험.js");
+  const fs = require("fs"), [root, 환경] = process.argv.slice(1);
+  const 관련 = require(root + "/tools/관련시험.js");
   if (typeof 관련.환경시험 !== "function") process.exit(3);
   const 시험 = Buffer.from(process.env.TESTS_B64, "base64").toString("utf8").split("\n").filter(Boolean);
-  require("fs").writeFileSync(process.argv[2], JSON.stringify(관련.환경시험(process.argv[1], 시험)));
-' "$s" "$jd/환경.json" >&2 || { log "환경 셈 실패"; rm -f "$jd/환경.json"; }
+  fs.writeFileSync(환경 + ".쓰는중", JSON.stringify(관련.환경시험(root, 시험)));
+  fs.renameSync(환경 + ".쓰는중", 환경);
+' "$s" "$jd/환경.json" >&2 || { log "환경 셈 실패"; rm -f "$jd/환경.json" "$jd/환경.json.쓰는중"; }
+# 셈하는 도구가 없는 옛 커밋이거나 셈하다 막히면 보내지 않는다 — PC가 예전 규칙(환경의 파일 통째로)으로 돈다
+mt=$(( $(남은) - 10 )); [ "$mt" -gt 120 ] && mt=120; [ "$mt" -ge 5 ] || mt=5
+TESTS_B64="$TESTS_B64" timeout "$mt" node -e '
+  const fs = require("fs"), [root, 못본] = process.argv.slice(1);
+  const 시험 = Buffer.from(process.env.TESTS_B64, "base64").toString("utf8").split("\n").filter(Boolean);
+  let 셈;
+  try { 셈 = require(root + "/tools/lib/서버못본시험.cjs").말없는시험(root, 시험); }
+  catch (e) { console.error("[일꾼] 말없이 지나간 시험을 셈하지 못했다 — " + e.message.split("\n")[0]); process.exit(0); }
+  fs.writeFileSync(못본 + ".쓰는중", JSON.stringify(셈));
+  fs.renameSync(못본 + ".쓰는중", 못본);
+' "$s" "$jd/못본.json" >&2 || { log "못본 셈 실패"; rm -f "$jd/못본.json" "$jd/못본.json.쓰는중"; }
 # 읽기 기록을 시험 파일별 읽음으로 묶는다(그 커밋의 tools/lib/희소읽기.cjs 시험읽음). 못 묶으면 파일을 쓰지 않는다(null)
 if [ -d "$jd/읽기" ]; then
   rt=$(( $(남은) - 10 )); [ "$rt" -gt 25 ] && rt=25; [ "$rt" -ge 5 ] || rt=5

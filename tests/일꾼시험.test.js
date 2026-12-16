@@ -580,6 +580,14 @@ test('응답읽기 — 「@@결과 N」 뒤는 장부 · TAP을 담은 gzip base
   const 판 = (stdout, 덧 = {}) => 일꾼.응답읽기({ stdout, stderr: '', status: 0, ...덧 }, 3);
   assert.deepEqual(판(`@@결과 0\n${실}\n@@끝\n`), { 몰이: { status: 0, signal: null }, 장부글: 장부, taps, 환경: null, 초: 3 }, '환경이 없으면 null(못 셈)');
   assert.deepEqual(판(`@@결과 0\n${자료({ 장부, taps, 환경: ['tests/a.test.js'] })}\n@@끝\n`).환경, ['tests/a.test.js']);
+  // 못본(말없이 지나간 시험의 이름, 12-15) — 꼴이 다르면 그 칸만 버린다. 칸이 없으면 PC가 환경의 파일을 통째로 돈다
+  const 못본 = { 'tests/a.test.js': { 무늬: ['/^a$/'] }, 'tests/b.test.js': { 전체: '이름으로 못 짚음' } };
+  assert.deepEqual(판(`@@결과 0\n${자료({ 장부, taps, 못본 })}\n@@끝\n`).못본, 못본);
+  assert.deepEqual(판(`@@결과 0\n${자료({ 장부, taps, 못본: {} })}\n@@끝\n`).못본, {});
+  for (const 값 of [null, [], '글', { a: null }, { a: {} }, { a: { 무늬: [] } }, { a: { 무늬: [1] } }, { a: { 무늬: '/^a$/' } }, { a: { 전체: true } }]) {
+    const r = 판(`@@결과 0\n${자료({ 장부, taps, 못본: 값 })}\n@@끝\n`);
+    assert.deepEqual([r.장부글, Object.hasOwn(r, '못본')], [장부, false], JSON.stringify(값));
+  }
   assert.deepEqual(판(`@@결과 1\r\n${실}\r\n@@끝\r\n`).몰이, { status: 1, signal: null });
   assert.equal(판(`@@결과 0\n${자료({ 장부: null, taps: {} })}\n@@끝\n`).장부글, null, '장부가 없으면 null이다 — 몰이판정이 막는다');
   assert.deepEqual(판(`@@결과 124\n${실}\n@@끝\n`).몰이, { status: null, error: { code: 'ETIMEDOUT' } });
@@ -608,11 +616,12 @@ test('시험.sh 결과 싸기 — 장부 · TAP · 환경을 gzip해 응답읽�
   fs.writeFileSync(path.join(폴더, '장부.jsonl'), 장부);
   fs.writeFileSync(path.join(폴더, '0.tap'), `TAP version 13\nok 1 - a # ${자리}/tests/a.test.js\n`);
   fs.writeFileSync(path.join(폴더, '환경.json'), JSON.stringify(['tests/b.test.js']));
+  fs.writeFileSync(path.join(폴더, '못본.json'), JSON.stringify({ 'tests/b.test.js': { 무늬: ['/^b$/'] } }));
   const 싸기 = () => spawnSync(process.execPath, ['-e', m[1], 폴더, '2', 자리], { encoding: 'utf8', maxBuffer: 64 << 20 });
   const p = 싸기();
   assert.equal(p.status, 0, p.stderr);
   const r = 일꾼.응답읽기({ stdout: `@@결과 0\n${p.stdout}@@끝\n`, stderr: '', status: 0 }, 1);
-  assert.deepEqual(r, { 몰이: { status: 0, signal: null }, 장부글: 장부, taps: { 0: 'TAP version 13\nok 1 - a # tests/a.test.js\n' }, 환경: ['tests/b.test.js'], 초: 1 }, '서버 자리 경로는 지운다 · 없는 TAP(1번)은 빠진다');
+  assert.deepEqual(r, { 몰이: { status: 0, signal: null }, 장부글: 장부, taps: { 0: 'TAP version 13\nok 1 - a # tests/a.test.js\n' }, 환경: ['tests/b.test.js'], 못본: { 'tests/b.test.js': { 무늬: ['/^b$/'] } }, 초: 1 }, '서버 자리 경로는 지운다 · 없는 TAP(1번)은 빠진다');
   // 압축이 안 되는 큰 TAP도 버리지 않고 보낸다 — 서버에서 본 실패를 잃지 않게(일꾼몰이-9 GA1)
   const 큰글 = `TAP version 13
 not ok 1 - 깨짐
@@ -680,8 +689,16 @@ ${흉내}
   assert.deepEqual(Object.keys(혼합.taps), ['0'], 혼합.장부글);
   assert.match(혼합.taps[0], /ok 1 - 서버 시험/);
   assert.deepEqual(혼합.환경, 서버);
+  assert.equal(Object.hasOwn(혼합, '못본'), false, '셈하는 도구가 없는 옛 커밋이면 못본 없이 환경만 보낸다');
   assert.deepEqual(fs.readFileSync(path.join(홈, '호출'), 'utf8').trim().split('\n'), ['hash', 'ci', 'install']);
   assert.equal(실행(서버, pc, 파일수('0 0')).몰이?.status, 0, '파일 수 제한이 없는 환경에서 잘못 되돌리지 않는다');
+  // 말없이 지나간 시험은 시험한 커밋의 도구로 셈한다(12-15). 셈하다 막히면 환경만 보낸다
+  const 셈도구 = (글) => fs.writeFileSync(path.join(홈, 'slot', '0', 'tools/lib/서버못본시험.cjs'), 글);
+  셈도구("exports.말없는시험 = (root, 시험) => Object.fromEntries(시험.map((t) => [t, { 무늬: ['/^' + require('node:path').basename(root) + '$/'] }]));");
+  assert.deepEqual(실행(서버, pc, 파일수('0 0')).못본, { [서버[0]]: { 무늬: ['/^0$/'] } });
+  셈도구("exports.말없는시험 = () => { throw Error('acorn 없음'); };");
+  const 막힘 = 실행(서버, pc, 파일수('0 0'));
+  assert.deepEqual([Object.hasOwn(막힘, '못본'), 막힘.환경], [false, 서버]);
 });
 
 // ── --작업본(축 3-B, docs/설계_PC부하분산_3축_무중단_20261209.md 3-3-2) ─────────────────────────────────────────
@@ -1099,4 +1116,37 @@ test('작업본패치수집 — 지운 추적 파일 자리가 폴더로 바뀌�
   assert.equal(r.폴백, undefined, r.폴백);
   assert.equal(r.보낼.find((f) => f.path === 'run.sh').mode, '100755');
   assert.equal(r.보낼.find((f) => f.path === 'keep.txt').mode, '100644');
+});
+
+test('시험.sh — 환경 셈과 못본 셈은 따로 끊기고 따로 실패한다 · 한쪽이 깨지거나 한도에 걸려도 다른 쪽의 온전한 셈은 보낸다(GPT GB1)', (t) => {
+  const 글 = fs.readFileSync(path.join(__dirname, '..', 'tools', '일꾼', '시험.sh'), 'utf8').replace(/\r\n/g, '\n');
+  const 처음 = 글.indexOf('# 환경 셈과 못본 셈은 따로 돌린다'), 끝 = 글.indexOf('# 읽기 기록을 시험 파일별 읽음으로 묶는다');
+  assert.ok(처음 > 0 && 끝 > 처음, '두 셈 토막을 찾는다');
+  const 토막 = 글.slice(처음, 끝);
+  const 집 = fs.mkdtempSync(path.join(os.tmpdir(), 'synk-일꾼셈-'));
+  t.after(() => fs.rmSync(집, { recursive: true, force: true }));
+  const 시험 = ['tests/a.test.js', 'tests/b.test.js'];
+  const 돌기 = (이름, { 환경 = 'module.exports = { 환경시험: (root, 시험) => 시험.filter((x) => x.includes("b")) };', 못본 = 'exports.말없는시험 = () => ({ "tests/b.test.js": { 무늬: ["/^b$/"] } });', 남은 = 60 } = {}) => {
+    const s = path.join(집, 이름, 'slot'), jd = path.join(집, 이름, 'job');
+    fs.mkdirSync(path.join(s, 'tools', 'lib'), { recursive: true }); fs.mkdirSync(jd, { recursive: true });
+    fs.writeFileSync(path.join(s, 'tools', '관련시험.js'), 환경);
+    fs.writeFileSync(path.join(s, 'tools', 'lib', '서버못본시험.cjs'), 못본);
+    const 셸 = `남은() { echo ${남은}; }\nlog() { echo "[일꾼] $*" >&2; }\ns="$1"; jd="$2"\n${토막}`;
+    const p = spawnSync('git', ['-c', `alias.worker-bash=!bash -c '${셸.replace(/'/g, `'\\''`)}' _`, 'worker-bash', s, jd], {
+      cwd: 집, encoding: 'utf8', windowsHide: true, env: { ...process.env, TESTS_B64: Buffer.from(시험.join('\n')).toString('base64') } });
+    assert.equal(p.status, 0, `${이름}: ${p.stderr}`);
+    const 읽기 = (n) => (fs.existsSync(path.join(jd, n)) ? JSON.parse(fs.readFileSync(path.join(jd, n), 'utf8')) : undefined);
+    return { 환경: 읽기('환경.json'), 못본: 읽기('못본.json'), 남은파일: fs.readdirSync(jd).filter((n) => n.endsWith('.쓰는중')), 오류: p.stderr };
+  };
+  assert.deepEqual(돌기('정상'), { 환경: ['tests/b.test.js'], 못본: { 'tests/b.test.js': { 무늬: ['/^b$/'] } }, 남은파일: [], 오류: '' });
+  const 던짐 = 돌기('못본 셈이 던짐', { 못본: 'exports.말없는시험 = () => { throw new Error("구문 도구 없음"); };' });
+  assert.deepEqual([던짐.환경, 던짐.못본, 던짐.남은파일], [['tests/b.test.js'], undefined, []]);
+  assert.match(던짐.오류, /말없이 지나간 시험을 셈하지 못했다 — 구문 도구 없음/);
+  const 환경없음 = 돌기('환경 셈이 없는 옛 커밋', { 환경: 'module.exports = {};' });
+  assert.deepEqual([환경없음.환경, 환경없음.못본, 환경없음.남은파일], [undefined, { 'tests/b.test.js': { 무늬: ['/^b$/'] } }, []], '환경을 못 세도 못본은 보낸다');
+  assert.match(환경없음.오류, /환경 셈 실패/);
+  // 남은 15초 → 못본 셈 한도 5초. 한도에 걸린 못본 셈은 반쪽 파일을 남기지 않고, 먼저 끝낸 환경 셈은 그대로 보낸다
+  const 멈춤 = 돌기('못본 셈이 한도에 걸림', { 못본: 'exports.말없는시험 = () => { require("fs").writeFileSync(process.argv[2] + ".쓰는중", "{"); for (;;); };', 남은: 15 });
+  assert.deepEqual([멈춤.환경, 멈춤.못본, 멈춤.남은파일], [['tests/b.test.js'], undefined, []]);
+  assert.match(멈춤.오류, /못본 셈 실패/);
 });
