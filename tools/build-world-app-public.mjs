@@ -289,6 +289,8 @@ const opening=path.join(root,'experiences/brand-opening');
  for(const name of fs.readdirSync(path.join(opening,'assets/world-felt')))if(/^[a-z0-9-]+\.webp$/.test(name))openingAssets.add('world-felt/'+name);
  // 「놀이」 목록의 실사 인화지(11-03 주문 폭주 — 캠퍼스 판 그림은 world-felt가 아니라 world-play에 둔다).
  for(const name of fs.readdirSync(path.join(opening,'assets/world-play')))if(/^[a-z0-9-]+\.webp$/.test(name))openingAssets.add('world-play/'+name);
+ // 서울행(seoul-arrival)은 글꼴과 무대 사진을 ../brand-opening/assets/에서 부른다. 12-16 첫 화면이 필름으로 바뀌어 opening.mjs가 그 사진을 더는 부르지 않아도 함께 싣는다.
+ for(const name of ['index.html','app.mjs','style.css'])for(const match of fs.readFileSync(path.join(root,'experiences/seoul-arrival',name),'utf8').matchAll(/\.\.\/brand-opening\/assets\/([a-zA-Z0-9_./-]+\.(?:webp|png|jpg|mp4|wav|woff2))/g))openingAssets.add(match[1]);
 // assets/tutor-photos는 위에서 폴더째 실었다(home.html 기본 계정 사진이 여기 다시 잡혀도 두 번 쓰지 않는다).
 for(const name of openingAssets)if(!name.startsWith('tutor-photos/'))copyFile(path.join(opening,'assets',name),'brand-opening/assets/'+name);
 for(const [game,source] of [['korean-runner',path.join(root,'experiences/korean-runner')],['korean-rhythm',path.join(root,'experiences/korean-rhythm')],['hangul-stage',path.join(root,'experiences/hangul-stage')]])copyTree(source,game,(source,relative)=>!relative.startsWith('hangul-stage/assets/voice/'));

@@ -50,6 +50,16 @@
       "cdnVerified": 8,
       "cdnFailed": 0
     },
+    "world-title": {
+      "count": 6,
+      "totalMB": 25.5,
+      "uploaded": 6,
+      "kept": 0,
+      "verified": 6,
+      "cdnVerified": 6,
+      "cdnFailed": 0,
+      "note": "WORLD 첫 화면 리벳 · 녹틴 필름(2026-12-16). 720 판 셋과 1080 판 셋"
+    },
     "archive-orphans": {
       "count": 72,
       "totalMB": 218.36,
@@ -270,6 +280,33 @@
       "bytes": 89103045,
       "sha256": "e04a249a82e2da067337bec8c2db05f6b5d109a1edf88c6a46376cfe4dd75155"
     },
+    "world/brand-opening/assets/world-title-noctin.mp4": {
+      "group": "world-title",
+      "object": "site/v1/world-title/9bb3a70c3dca15ab/world-title-noctin.mp4",
+      "cdnUrl": "https://cdn.synk.im/site/v1/world-title/9bb3a70c3dca15ab/world-title-noctin.mp4",
+      "gcsUrl": "https://storage.googleapis.com/synk-cdn-media-unmet25/site/v1/world-title/9bb3a70c3dca15ab/world-title-noctin.mp4",
+      "bytes": 2503008,
+      "sha256": "9bb3a70c3dca15ab2fc1544680f2a5c039d5a0ebb6c6cd3fc127b4814c978a3b",
+      "note": "12-16 WORLD 첫 화면 가로판 오른쪽. 녹틴 MIDNIGHT MONOLITH EP.01 19.958~28.25초"
+    },
+    "world/brand-opening/assets/world-title-reel.mp4": {
+      "group": "world-title",
+      "object": "site/v1/world-title/e5e7861024d95b12/world-title-reel.mp4",
+      "cdnUrl": "https://cdn.synk.im/site/v1/world-title/e5e7861024d95b12/world-title-reel.mp4",
+      "gcsUrl": "https://storage.googleapis.com/synk-cdn-media-unmet25/site/v1/world-title/e5e7861024d95b12/world-title-reel.mp4",
+      "bytes": 3793296,
+      "sha256": "e5e7861024d95b1247e4c37201dc858ca309c03f40189d1bfef9d261305feafa",
+      "note": "12-16 WORLD 첫 화면 세로판. 리벳 DAYLIGHT SEOUL 7.9초 뒤에 녹틴 MIDNIGHT MONOLITH 8.3초를 이은 한 편"
+    },
+    "world/brand-opening/assets/world-title-rivet.mp4": {
+      "group": "world-title",
+      "object": "site/v1/world-title/767c84171ff14645/world-title-rivet.mp4",
+      "cdnUrl": "https://cdn.synk.im/site/v1/world-title/767c84171ff14645/world-title-rivet.mp4",
+      "gcsUrl": "https://storage.googleapis.com/synk-cdn-media-unmet25/site/v1/world-title/767c84171ff14645/world-title-rivet.mp4",
+      "bytes": 2408510,
+      "sha256": "767c84171ff14645289441f9850650d65a58bc4999f38335dc1d3b965472a3a5",
+      "note": "12-16 WORLD 첫 화면 가로판 왼쪽. 리벳 DAYLIGHT SEOUL EP.01 20.667~28.583초"
+    },
     "world/drama/media/c1-reply.mp4": {
       "group": "world-drama",
       "object": "site/v1/world-drama/dbc839563c1b459d/c1-reply.mp4",
@@ -381,6 +418,33 @@
       "gcsUrl": "https://storage.googleapis.com/synk-cdn-media-unmet25/site/v1/detail/b2e4870d2d2f091e/mn-masisseul.mp4",
       "bytes": 182307,
       "sha256": "b2e4870d2d2f091ef2741536db351dbfa3ebb432b3b4b57a16c8ab85375e9182"
+    },
+    "world/brand-opening/assets/world-title-reel-1080.mp4": {
+      "group": "world-title",
+      "object": "site/v1/world-title/7fa8ddd3905b10ab/world-title-reel-1080.mp4",
+      "cdnUrl": "https://cdn.synk.im/site/v1/world-title/7fa8ddd3905b10ab/world-title-reel-1080.mp4",
+      "gcsUrl": "https://storage.googleapis.com/synk-cdn-media-unmet25/site/v1/world-title/7fa8ddd3905b10ab/world-title-reel-1080.mp4",
+      "bytes": 8229585,
+      "sha256": "7fa8ddd3905b10ab137d2ef4e99a3a00f610ceceb03ce8efb4515d623db026e4",
+      "note": "12-16 WORLD 첫 화면 세로판 1080 판(1080×1920). 720 판을 1.25배 넘게 늘려야 하는 화면에서 부른다. 리벳 7.9초 뒤에 녹틴 8.3초를 이은 한 편"
+    },
+    "world/brand-opening/assets/world-title-rivet-1080.mp4": {
+      "group": "world-title",
+      "object": "site/v1/world-title/88cadf1fe5370d3b/world-title-rivet-1080.mp4",
+      "cdnUrl": "https://cdn.synk.im/site/v1/world-title/88cadf1fe5370d3b/world-title-rivet-1080.mp4",
+      "gcsUrl": "https://storage.googleapis.com/synk-cdn-media-unmet25/site/v1/world-title/88cadf1fe5370d3b/world-title-rivet-1080.mp4",
+      "bytes": 4758513,
+      "sha256": "88cadf1fe5370d3b5300f208eb7c0731562cf41fcf4d691d5a0c045977456b62",
+      "note": "12-16 WORLD 첫 화면 가로판 왼쪽 1080 판(1080×1920). 리벳 DAYLIGHT SEOUL EP.01 20.667~28.583초"
+    },
+    "world/brand-opening/assets/world-title-noctin-1080.mp4": {
+      "group": "world-title",
+      "object": "site/v1/world-title/d620ace8ac719648/world-title-noctin-1080.mp4",
+      "cdnUrl": "https://cdn.synk.im/site/v1/world-title/d620ace8ac719648/world-title-noctin-1080.mp4",
+      "gcsUrl": "https://storage.googleapis.com/synk-cdn-media-unmet25/site/v1/world-title/d620ace8ac719648/world-title-noctin-1080.mp4",
+      "bytes": 5048191,
+      "sha256": "d620ace8ac7196489c99b074b85148d1d85ba54cb3790b2816ffa686128f13e3",
+      "note": "12-16 WORLD 첫 화면 가로판 오른쪽 1080 판(1080×1920). 녹틴 MIDNIGHT MONOLITH EP.01 19.958~28.25초"
     }
   },
   "archivedOrphans": [

@@ -341,6 +341,7 @@ test('정본 매니페스트(docs/_ops/cdn-media-manifest.json)와 소스 내 CD
     'docs/디자인/synk.im_줄이기_20261125/광고_20261127/본문_en.html',
     'experiences/path-vr/interview/voice.mjs',
     'experiences/drama/pilot/pilot.mjs',
+    'experiences/brand-opening/opening.mjs',
     'experiences/synk-world-app/app-shell.mjs',
     'experiences/synk-world-home/app.mjs',
   ];

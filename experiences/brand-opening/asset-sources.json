@@ -478,6 +478,128 @@
       "width": 1916,
       "height": 821,
       "transform": "WebP quality 84 · method 6, 3024x1296을 v2와 같은 1916x821로 줄임(PIL LANCZOS). 원본은 드리미나 Seedream 5.5(12-08) — 한강 둔치 밤 무대에서 PULSE 오팔린 네 명이 공연하는 장면이고 글자 소품이 없다(유호님 「데뷔나 안녕 이런 글씨로 뽑아준 사진들 싹다 없애」). 지시문 .tmp/noletter-20261208/지시문/title-land.txt(세로판을 무대 · 의상 참고로 넣음)"
+    },
+    {
+      "file": "assets/world-title-rivet-poster.webp",
+      "source": "docs/마케팅/PULSE_RIVET_2028데이레이브_20261214/게시/11-ep01-final-master/video.mp4 (리벳 DAYLIGHT SEOUL EP.01 공개 필름, 공용 작업본 · git 밖)",
+      "sourceSha256": "be4830aa84db8f48a8c27d46750cb815b8d130c7df0389cb860a8efd0f43a8a4",
+      "sha256": "523f666c620f40a3289850e9ed7e002e0973e8eff0ec54c3bb4c84a48c5bd8d0",
+      "bytes": 25466,
+      "width": 720,
+      "height": 1280,
+      "transform": "20.667초(496번째 장) 한 장을 720x1280(lanczos)으로 줄여 WebP quality 80. 세로 영상(world-title-reel)과 리벳 영상의 첫 장이라 영상이 늦게 와도 이어 붙인 듯 바뀐다",
+      "use": "2026-12-16 WORLD 첫 화면(opening.mjs) — docs/오리진/판/261216-LIFE-world-title-pulse-film.md"
+    },
+    {
+      "file": "assets/world-title-rivet-still.webp",
+      "source": "docs/마케팅/PULSE_RIVET_2028데이레이브_20261214/게시/11-ep01-final-master/video.mp4 (리벳 DAYLIGHT SEOUL EP.01 공개 필름, 공용 작업본 · git 밖)",
+      "sourceSha256": "be4830aa84db8f48a8c27d46750cb815b8d130c7df0389cb860a8efd0f43a8a4",
+      "sha256": "ba118201152caa87b05836c27b4b6cd816381f61a79b5c28e9cd24841ab15937",
+      "bytes": 108780,
+      "width": 1080,
+      "height": 1920,
+      "transform": "24.5초(588번째 장) 한 장(한강 다리 위 네 사람, 남산타워)을 원본 1080x1920 그대로 WebP quality 80 · method 6. 움직임 줄이기, 데이터 절약, 영상을 못 받을 때 선다",
+      "use": "2026-12-16 WORLD 첫 화면(opening.mjs) — docs/오리진/판/261216-LIFE-world-title-pulse-film.md"
+    },
+    {
+      "file": "assets/world-title-noctin-poster.webp",
+      "source": "docs/마케팅/PULSE_NOCTIN_2028테크노_20261214/게시/11-ep01-jaydenB-master/video.mp4 (녹틴 MIDNIGHT MONOLITH EP.01 공개 필름, 공용 작업본 · git 밖)",
+      "sourceSha256": "b9a5304dcc5f397ba398455751f8b3e5381630f1027c014a9b458908e177bef9",
+      "sha256": "bf077b9da2029e2a7d09cc18d47f963e708c6f7e49dbcadcb44a5eeb0e18757b",
+      "bytes": 73226,
+      "width": 720,
+      "height": 1280,
+      "transform": "19.958초(479번째 장) 한 장을 720x1280(lanczos)으로 줄여 WebP quality 80. 녹틴 영상의 첫 장",
+      "use": "2026-12-16 WORLD 첫 화면(opening.mjs) — docs/오리진/판/261216-LIFE-world-title-pulse-film.md"
+    },
+    {
+      "file": "assets/world-title-noctin-still.webp",
+      "source": "docs/마케팅/PULSE_NOCTIN_2028테크노_20261214/게시/11-ep01-jaydenB-master/video.mp4 (녹틴 MIDNIGHT MONOLITH EP.01 공개 필름, 공용 작업본 · git 밖)",
+      "sourceSha256": "b9a5304dcc5f397ba398455751f8b3e5381630f1027c014a9b458908e177bef9",
+      "sha256": "0ea505053488548dec50df7396df634e920fce4291657ade5d7558b436bb0ccf",
+      "bytes": 117700,
+      "width": 1080,
+      "height": 1920,
+      "transform": "24.25초(582번째 장) 한 장(빗속 네 사람, 역광)을 원본 1080x1920 그대로 WebP quality 80 · method 6. 움직임 줄이기, 데이터 절약, 영상을 못 받을 때 선다",
+      "use": "2026-12-16 WORLD 첫 화면(opening.mjs) — docs/오리진/판/261216-LIFE-world-title-pulse-film.md"
+    },
+    {
+      "file": "assets/world-title-reel.mp4",
+      "storage": "git 밖(*.mp4). 공개판은 https://cdn.synk.im/site/v1/world-title/e5e7861024d95b12/world-title-reel.mp4",
+      "source": "리벳 20.667~28.583초(190장) 뒤에 녹틴 19.958~28.25초(199장)를 소리째 이음, 16.208초",
+      "sourceSha256": [
+        "be4830aa84db8f48a8c27d46750cb815b8d130c7df0389cb860a8efd0f43a8a4",
+        "b9a5304dcc5f397ba398455751f8b3e5381630f1027c014a9b458908e177bef9"
+      ],
+      "sha256": "e5e7861024d95b1247e4c37201dc858ca309c03f40189d1bfef9d261305feafa",
+      "bytes": 3793296,
+      "width": 720,
+      "height": 1280,
+      "transform": "x264 slow High@4.0 24fps GOP 48 faststart crf 23 최대 1700k, AAC 128k 48kHz, 이음 자리 소리 0.03초 들어옴 0.06초 나감, 메타데이터 제거. 세로 화면이 돌린다",
+      "use": "2026-12-16 WORLD 첫 화면(opening.mjs) — docs/오리진/판/261216-LIFE-world-title-pulse-film.md"
+    },
+    {
+      "file": "assets/world-title-rivet.mp4",
+      "storage": "git 밖(*.mp4). 공개판은 https://cdn.synk.im/site/v1/world-title/767c84171ff14645/world-title-rivet.mp4",
+      "source": "docs/마케팅/PULSE_RIVET_2028데이레이브_20261214/게시/11-ep01-final-master/video.mp4 (리벳 DAYLIGHT SEOUL EP.01 공개 필름, 공용 작업본 · git 밖)",
+      "sourceSha256": "be4830aa84db8f48a8c27d46750cb815b8d130c7df0389cb860a8efd0f43a8a4",
+      "sha256": "767c84171ff14645289441f9850650d65a58bc4999f38335dc1d3b965472a3a5",
+      "bytes": 2408510,
+      "width": 720,
+      "height": 1280,
+      "transform": "20.667~28.583초(190장, 7.917초) 소리째, x264 slow High@4.0 24fps GOP 48 faststart crf 22 최대 2200k, AAC 128k. 가로 화면 왼쪽 칸",
+      "use": "2026-12-16 WORLD 첫 화면(opening.mjs) — docs/오리진/판/261216-LIFE-world-title-pulse-film.md"
+    },
+    {
+      "file": "assets/world-title-noctin.mp4",
+      "storage": "git 밖(*.mp4). 공개판은 https://cdn.synk.im/site/v1/world-title/9bb3a70c3dca15ab/world-title-noctin.mp4",
+      "source": "docs/마케팅/PULSE_NOCTIN_2028테크노_20261214/게시/11-ep01-jaydenB-master/video.mp4 (녹틴 MIDNIGHT MONOLITH EP.01 공개 필름, 공용 작업본 · git 밖)",
+      "sourceSha256": "b9a5304dcc5f397ba398455751f8b3e5381630f1027c014a9b458908e177bef9",
+      "sha256": "9bb3a70c3dca15ab2fc1544680f2a5c039d5a0ebb6c6cd3fc127b4814c978a3b",
+      "bytes": 2503008,
+      "width": 720,
+      "height": 1280,
+      "transform": "19.958~28.25초(199장, 8.292초) 소리째, 끝 로고(28.25초부터) 앞에서 자름. x264 slow High@4.0 24fps GOP 48 faststart crf 22 최대 2200k, AAC 128k. 가로 화면 오른쪽 칸",
+      "use": "2026-12-16 WORLD 첫 화면(opening.mjs) — docs/오리진/판/261216-LIFE-world-title-pulse-film.md"
+    },
+    {
+      "file": "assets/world-title-reel-1080.mp4",
+      "storage": "git 밖(*.mp4). 공개판은 https://cdn.synk.im/site/v1/world-title/7fa8ddd3905b10ab/world-title-reel-1080.mp4",
+      "source": "리벳 20.667~28.583초(190장) 뒤에 녹틴 19.958~28.25초(199장)를 소리째 이음, 16.208초",
+      "sourceSha256": [
+        "be4830aa84db8f48a8c27d46750cb815b8d130c7df0389cb860a8efd0f43a8a4",
+        "b9a5304dcc5f397ba398455751f8b3e5381630f1027c014a9b458908e177bef9"
+      ],
+      "sha256": "7fa8ddd3905b10ab137d2ef4e99a3a00f610ceceb03ce8efb4515d623db026e4",
+      "bytes": 8229585,
+      "width": 1080,
+      "height": 1920,
+      "transform": "720 판과 같은 두 구간(리벳 20.667~28.583초 190장, 녹틴 19.958~28.25초 199장)을 원본 1080x1920(lanczos)으로 소리째 이음, x264 slow High@4.0 24fps GOP 48 faststart aq-mode 3 crf 22 최대 3800k, AAC 128k 48kHz, 메타데이터 제거. 세로 화면에서 720 판을 1.25배 넘게 늘려야 할 때 부른다",
+      "use": "2026-12-16 WORLD 첫 화면(opening.mjs) — docs/오리진/판/261216-LIFE-world-title-pulse-film.md"
+    },
+    {
+      "file": "assets/world-title-rivet-1080.mp4",
+      "storage": "git 밖(*.mp4). 공개판은 https://cdn.synk.im/site/v1/world-title/88cadf1fe5370d3b/world-title-rivet-1080.mp4",
+      "source": "docs/마케팅/PULSE_RIVET_2028데이레이브_20261214/게시/11-ep01-final-master/video.mp4 (리벳 DAYLIGHT SEOUL EP.01 공개 필름, 공용 작업본 · git 밖)",
+      "sourceSha256": "be4830aa84db8f48a8c27d46750cb815b8d130c7df0389cb860a8efd0f43a8a4",
+      "sha256": "88cadf1fe5370d3b5300f208eb7c0731562cf41fcf4d691d5a0c045977456b62",
+      "bytes": 4758513,
+      "width": 1080,
+      "height": 1920,
+      "transform": "20.667~28.583초(190장, 7.917초) 소리째 원본 1080x1920(lanczos), x264 slow High@4.0 24fps GOP 48 faststart aq-mode 3 crf 21 최대 4500k, AAC 128k. 가로 화면 왼쪽 칸에서 720 판을 1.25배 넘게 늘려야 할 때 부른다",
+      "use": "2026-12-16 WORLD 첫 화면(opening.mjs) — docs/오리진/판/261216-LIFE-world-title-pulse-film.md"
+    },
+    {
+      "file": "assets/world-title-noctin-1080.mp4",
+      "storage": "git 밖(*.mp4). 공개판은 https://cdn.synk.im/site/v1/world-title/d620ace8ac719648/world-title-noctin-1080.mp4",
+      "source": "docs/마케팅/PULSE_NOCTIN_2028테크노_20261214/게시/11-ep01-jaydenB-master/video.mp4 (녹틴 MIDNIGHT MONOLITH EP.01 공개 필름, 공용 작업본 · git 밖)",
+      "sourceSha256": "b9a5304dcc5f397ba398455751f8b3e5381630f1027c014a9b458908e177bef9",
+      "sha256": "d620ace8ac7196489c99b074b85148d1d85ba54cb3790b2816ffa686128f13e3",
+      "bytes": 5048191,
+      "width": 1080,
+      "height": 1920,
+      "transform": "19.958~28.25초(199장, 8.292초) 소리째 원본 1080x1920(lanczos), 끝 로고(28.25초부터) 앞에서 자름. x264 slow High@4.0 24fps GOP 48 faststart aq-mode 3 crf 21 최대 4500k, AAC 128k. 가로 화면 오른쪽 칸에서 720 판을 1.25배 넘게 늘려야 할 때 부른다",
+      "use": "2026-12-16 WORLD 첫 화면(opening.mjs) — docs/오리진/판/261216-LIFE-world-title-pulse-film.md"
     }
   ],
   "titleArtwork": {
@@ -506,5 +628,28 @@
     "scope": "Title photograph of a staged riverside concert performed by the PULSE group OPALIN (AI models owned by SYNK), no lettering props, not a real event or real people",
     "previous": "v1-v2 (2026-11-02 ~ 11-07): staged concert set with felt Hangul letters, retired 2026-12-08",
     "comparison": "https://claude.ai/artifact/5GWH4jFgaksoLceiWVwsm7"
+  },
+  "filmTitle": {
+    "version": 1,
+    "date": "2026-12-16",
+    "scope": "WORLD 첫 화면. PULSE 아이돌 리벳과 녹틴의 첫 공개 필름(EP.01)에서 이름표, 제목 카드, 캠코더 표시, 끝 로고가 없는 구간만 잘라 소리째 돌린다. 새로 생성한 장면은 없다",
+    "films": {
+      "rivet": {
+        "title": "DAYLIGHT SEOUL EP.01",
+        "public": "https://youtube.com/shorts/Slki-jECk4I",
+        "segment": "20.667~28.583초(496~685번째 장)"
+      },
+      "noctin": {
+        "title": "MIDNIGHT MONOLITH EP.01",
+        "public": "https://youtube.com/shorts/PoSKroHaNH0",
+        "segment": "19.958~28.25초(479~677번째 장)"
+      }
+    },
+    "logo": "docs/디자인/브랜드로고_정본_20261209/svg/synk-master-white.svg의 두 경로를 소수 둘째 자리로 줄여 opening.mjs에 넣음(2000px 폭 화소 차이 0.1%)",
+    "cdn": "docs/_ops/cdn-media-manifest.json (site/v1/world-title)",
+    "sizes": "720 판(720×1280, 이름 그대로)과 1080 판(1080×1920, 이름 끝 -1080)을 둔다. 필름을 깔려면 720 판을 1.25배 넘게 늘려야 하는 화면은 1080 판을 부르고, 데이터 절약과 느린 망은 720 판을 부른다(12-16 미학 맹검 「확대해 흐리다」 반영). 1080 판은 x264 crf 21(이은 한 편은 22), aq-mode 3으로 어두운 면의 얼룩을 줄였다",
+    "stills": "네 사람 사진(still)은 원본 1080 장 그대로, 첫 장(poster)은 720 판 영상의 첫 장이다(첫 화면을 빨리 띄우려고 가볍게 둔다)",
+    "previous": "concertTitle v2(오팔린 한강 무대 사진)는 첫 화면에서 내렸다. 서울행(seoul-arrival)의 무대 사진으로는 그대로 쓴다",
+    "card": "docs/오리진/판/261216-LIFE-world-title-pulse-film.md"
   }
 }
