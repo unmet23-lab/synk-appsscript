@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { 차례고르기, 결과읽기, 답꼴맞나, 페이블받기돌리기, 모델, 인자, 부탁글 } from '../tools/페이블다른계정.mjs';
+import { 차례고르기, 결과읽기, 답꼴맞나, 페이블받기돌리기, 모델, 대체모델, 인자, 인자만들기, 부탁글 } from '../tools/페이블다른계정.mjs';
 
 const 답글 = (hash = 'h1') => `보고입니다.\n\n\`\`\`json\n${JSON.stringify({ findings: [], seen: [], reviewInputHash: hash, endMarker: `END_OF_FINAL_REVIEW_${hash}` })}\n\`\`\``;
 const 성공 = (글, 모델들 = [모델]) => JSON.stringify({ type: 'result', subtype: 'success', is_error: false, result: 글, modelUsage: Object.fromEntries(모델들.map(m => [m, {}])) });
@@ -67,12 +67,63 @@ test('한도 계정은 건너뛰고 다음 계정의 답을 검수 폴더에 남
   assert.ok(fs.existsSync(path.join(폴더, '페이블-원문-founder.json')));
 });
 
-test('모든 계정이 한도면 Opus 대체로 가라고 멈추고, 다른 모델 답은 다음 계정으로 넘기지 않고 멈춘다', async () => {
+test('모든 계정의 Fable이 한도면 멈추지 않고 같은 차례로 Opus 5.5에게 같은 검수를 받는다(유호님 12-16)', async () => {
+  const { 폴더, fableMd } = 검수폴더();
+  const 부른 = [], 알림 = [];
+  const 받음 = await 페이블받기돌리기({ fableMd, 계정들, 알리기: s => 알림.push(s), 돌리기: async ({ configDir, 입력, 쓸모델 }) => {
+    부른.push([쓸모델, configDir]);
+    assert.match(입력, /fable\.md 를 Read 도구로 읽고/);
+    assert.equal(/대체 검수 조건/.test(입력), 쓸모델 === 대체모델, '끝까지 읽으라는 조건은 대신 맡길 때만 붙는다');
+    if (쓸모델 === 대체모델 && configDir === 'C:/x/claude-a') return { 표준출력: 성공(답글('opus'), [대체모델]), 표준오류: '', 끝: 0 };
+    return { 표준출력: 한도, 표준오류: '', 끝: 1 }; // 기본 계정은 Opus까지 막힐 수 있다
+  } });
+  assert.deepEqual(부른.map(x => x[0]), [모델, 모델, 모델, 대체모델, 대체모델]);
+  assert.equal(받음.계정, 'founder');
+  assert.equal(받음.대체, true);
+  assert.equal(path.basename(받음.답파일), '페이블-답-opus대체-founder.md');
+  assert.match(fs.readFileSync(받음.답파일, 'utf8'), /END_OF_FINAL_REVIEW_opus/);
+  assert.ok(fs.existsSync(path.join(폴더, '페이블-원문-opus대체-founder.json')));
+  const 근거 = fs.readFileSync(받음.근거파일, 'utf8');
+  for (const 이름 of ['기본', 'founder', 'unmet23']) assert.match(근거, new RegExp(`${이름} · claude-fable-5-2 · 한도: You've hit your weekly limit`));
+  assert.ok(알림.some(x => /claude-opus-5-5로 같은 검수를 이어 받는다/.test(x)));
+});
+
+test('Fable이 하나라도 되면 Opus를 부르지 않고, 대체 모델 인자도 읽기 전용이다', async () => {
   const { fableMd } = 검수폴더();
-  await assert.rejects(페이블받기돌리기({ fableMd, 계정들, 돌리기: async () => ({ 표준출력: 한도, 표준오류: '', 끝: 1 }) }), /모든 계정.*Opus 대체/);
+  const 모델들 = [];
+  const 받음 = await 페이블받기돌리기({ fableMd, 계정들, 돌리기: async ({ configDir, 쓸모델 }) => {
+    모델들.push(쓸모델);
+    return configDir === 'C:/x/claude-b' ? { 표준출력: 성공(답글()), 표준오류: '', 끝: 0 } : { 표준출력: 한도, 표준오류: '', 끝: 1 };
+  } });
+  assert.deepEqual(모델들, [모델, 모델, 모델]);
+  assert.equal(받음.대체, false);
+  const 대신 = 인자만들기(대체모델);
+  assert.equal(대신[대신.indexOf('--model') + 1], 'claude-opus-5-5');
+  assert.deepEqual(대신.filter(x => x !== 대체모델), 인자.filter(x => x !== 모델));
+});
+
+test('한도 없이 로그인만 풀렸거나, 대체를 끄거나, Opus까지 모두 막히면 멈춘다', async () => {
+  const { 폴더, fableMd } = 검수폴더();
+  const 로그인 = async () => ({ 표준출력: 'Not logged in · Please run /login', 표준오류: '', 끝: 1 });
+  await assert.rejects(페이블받기돌리기({ fableMd, 계정들, 돌리기: 로그인 }), /로그인부터 고친다/);
+  assert.ok(!fs.existsSync(path.join(폴더, '페이블-한도근거.txt')));
+  const 부른 = [];
+  const 모두한도 = async ({ 쓸모델 }) => { 부른.push(쓸모델); return { 표준출력: 한도, 표준오류: '', 끝: 1 }; };
+  await assert.rejects(페이블받기돌리기({ fableMd, 계정들, 돌리기: 모두한도, 대체: false }), /모든 계정.*Opus 대체/);
+  assert.deepEqual(부른, [모델, 모델, 모델]);
+  부른.length = 0;
+  await assert.rejects(페이블받기돌리기({ fableMd, 계정들, 돌리기: 모두한도 }), e => /claude-fable-5-2와 claude-opus-5-5가 막혔다/.test(e.message) && e.지나온.length === 6);
+  assert.deepEqual(부른, [모델, 모델, 모델, 대체모델, 대체모델, 대체모델]);
+});
+
+test('부른 모델이 아닌 모델의 답은 다음 계정으로 넘기지 않고 멈춘다', async () => {
+  const { fableMd } = 검수폴더();
   let 횟수 = 0;
   await assert.rejects(페이블받기돌리기({ fableMd, 계정들, 돌리기: async () => { 횟수++; return { 표준출력: 성공(답글(), ['claude-opus-5-5']), 표준오류: '', 끝: 0 }; } }), /답을 받지 않았다/);
   assert.equal(횟수, 1);
+  // 대체 단계에서 Opus 대신 다른 모델이 답해도 같다
+  await assert.rejects(페이블받기돌리기({ fableMd, 계정들, 돌리기: async ({ 쓸모델 }) => (쓸모델 === 모델 ? { 표준출력: 한도, 표준오류: '', 끝: 1 }
+    : { 표준출력: 성공(답글(), ['claude-sonnet-5-5']), 표준오류: '', 끝: 0 }) }), /claude-opus-5-5가 없다/);
 });
 
 test('다시 검수 fable.md는 reviewInputHash를 묻지 않으므로 endMarker만 있는 답을 받고, 최종 검수 fable.md는 계속 그 칸을 요구한다(12-15)', async () => {
