@@ -140,6 +140,20 @@
           "external": false
         },
         {
+          "title": "수상작과 연출 필름",
+          "desc": "「잠깐」, 「다리가 기억하는 것」, NOCTIN 데뷔 필름, RIVET 데뷔 필름",
+          "url": "https://synk.im/studio/?from=go-pulse#works",
+          "external": false,
+          "lang": "ko"
+        },
+        {
+          "title": "내 가게 60초 광고 방향과 견적 진단 (한국어)",
+          "desc": "의뢰 전 우리 브랜드에 맞는 AI 광고 방향성과 준비 메모 1장을 먼저 확인하세요.",
+          "url": "https://synk.im/studio/fit/?from=go-pulse",
+          "external": false,
+          "lang": "ko"
+        },
+        {
           "title": "10 Exclusive Perks & 1-Page Bespoke Proposal",
           "desc": "Preview trained LoRA delivery, character sheets, guidebook, and 10 commercial perks, or save the 1-page PDF proposal.",
           "url": "https://synk.im/en/pulse/casting/proposal/?from=go-pulse",
@@ -156,20 +170,6 @@
           "desc": "Explore Mongle, Solio, Noya, Yuzu, and Bito motion portraits, Season 1 episode guide, and 3D brand IP inquiries.",
           "url": "https://synk.im/en/pulse/casting/?from=go-pulse#character",
           "external": false
-        },
-        {
-          "title": "내 가게 60초 광고 방향과 견적 진단 (한국어)",
-          "desc": "의뢰 전 우리 브랜드에 맞는 AI 광고 방향성과 준비 메모 1장을 먼저 확인하세요.",
-          "url": "https://synk.im/studio/fit/?from=go-pulse",
-          "external": false,
-          "lang": "ko"
-        },
-        {
-          "title": "SYNK PULSE 한국어 소개",
-          "desc": "배우가 직접 연출하는 AI 광고 영상 제작 방식과 대표작을 한국어로 안내합니다.",
-          "url": "https://synk.im/studio/?from=go-pulse",
-          "external": false,
-          "lang": "ko"
         }
       ],
       "footerNote": "SYNK PULSE, Seoul",
