@@ -37,6 +37,9 @@ fn kernel(text: &str) -> Option<usize> {
 
 #[derive(Default, PartialEq, serde::Serialize, serde::Deserialize)]
 struct Doc {
+    // Zero for sealed documents. Local byte accounting never enters the index.
+    #[serde(skip)]
+    parsed_bytes: usize,
     digest: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     lf_digest: Option<String>,
@@ -80,6 +83,9 @@ fn read(root: &Path, file: &str, cache: Option<&index::Index>) -> Arc<Doc> {
         }
     }
     doc.digest = digest;
+    if cache.is_some() {
+        doc.parsed_bytes = data.len();
+    }
     Arc::new(doc)
 }
 fn parse(file: &str, text: &str) -> Doc {
@@ -640,19 +646,78 @@ fn evaluate(
     scanned
 }
 
+// Only the streaming caller owns this table. Each entry was parsed from
+// live bytes, never from an input frame or a file supplied as an index.
+#[derive(Default)]
+pub(super) struct Recent {
+    root: PathBuf,
+    docs: index::Index,
+}
+
+impl Recent {
+    fn take_for(&mut self, root: &Path, cache: &mut index::Index) {
+        let previous = std::mem::take(&mut self.docs);
+        if self.root == root {
+            cache.extend(previous);
+        }
+        self.root = root.to_path_buf();
+    }
+
+    fn remember(&mut self, docs: &HashMap<String, Arc<Doc>>) {
+        let mut remaining = 24 * 1024 * 1024;
+        let mut candidates: Vec<_> = docs
+            .iter()
+            .filter(|(name, doc)| {
+                doc.parsed_bytes > 0
+                    && !doc.failed
+                    && doc.errors.is_empty()
+                    && doc.kernel.is_none()
+                    && doc.forbidden.is_none()
+                    && doc.package.is_none()
+                    && !name
+                        .split('/')
+                        .any(|s| s.eq_ignore_ascii_case("node_modules"))
+            })
+            .collect();
+        // Keep a stable subset even if the graph's hash seed or insertion order changes.
+        candidates.sort_unstable_by(|(a, x), (b, y)| {
+            y.parsed_bytes.cmp(&x.parsed_bytes).then_with(|| a.cmp(b))
+        });
+        for (name, doc) in candidates {
+            if self.docs.len() >= 512 {
+                break;
+            }
+            if doc.parsed_bytes > remaining {
+                continue;
+            }
+            remaining -= doc.parsed_bytes;
+            self.docs.insert(name.clone(), doc.clone());
+        }
+    }
+}
+
 pub fn scan(
     root: &Path,
     out: &mut Vec<Value>,
     deadline: Deadline,
     export: Option<&mut String>,
+    recent: Option<&mut Recent>,
 ) -> Result<usize, String> {
-    if !root.is_dir() {
+    let valid = root.is_dir();
+    let use_index = valid && export.is_none() && root.join(".git").exists();
+    let mut recent = match recent {
+        Some(r) if !use_index => {
+            *r = Recent::default();
+            None
+        }
+        other => other,
+    };
+    if !valid {
         out.push(json!({"rule":"invalid_repo_root","path":root}));
         return Ok(0);
     }
 
-    let use_index = export.is_none() && root.join(".git").exists();
-    let ((mut tree, pending), cache) = rayon::join(
+    let ((mut tree, pending), mut cache) = rayon::join(
         || tree::list(root),
         || {
             if use_index {
@@ -662,6 +727,9 @@ pub fn scan(
             }
         },
     );
+    if let Some(recent) = recent.as_deref_mut() {
+        recent.take_for(root, &mut cache);
+    }
     let mut files = std::mem::take(&mut tree.listed);
     let mut errors = std::mem::take(&mut tree.errors);
     errors.sort_by(|a, b| a["path"].as_str().cmp(&b["path"].as_str()));
@@ -775,6 +843,9 @@ pub fn scan(
     if let Some(s) = export {
         *s = index::export(&graph.docs)?;
     }
+    if let Some(recent) = recent {
+        recent.remember(&graph.docs);
+    }
     out.append(&mut graph.errors);
     drop(graph);
     rayon::join(|| cache.into_par_iter().for_each(drop), || drop(tree));
@@ -837,4 +908,170 @@ fn sealed_lf_requires_matching_bytes_and_never_masks_an_edit() {
     assert_eq!(changed.kernel, Some(1));
     fs::remove_file(path).unwrap();
     fs::remove_dir(dir).unwrap();
+}
+
+#[test]
+fn stream_cache_is_bounded_and_cannot_hide_same_length_edits_or_deletions() {
+    let dir = std::env::temp_dir().join(format!(
+        "solio-stream-{}-{}",
+        std::process::id(),
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos()
+    ));
+    fs::create_dir(&dir).unwrap();
+    let name = "entry.js";
+    let path = dir.join(name);
+    fs::write(&path, "// origin-garden\n").unwrap();
+    let mut recent = Recent::default();
+    let mut cache = index::Index::new();
+    recent.take_for(&dir, &mut cache);
+    let clean = read(&dir, name, Some(&cache));
+    let docs = HashMap::from([(name.to_string(), clean.clone())]);
+    let mut current = clean.clone();
+    for _ in 0..3 {
+        recent.remember(&HashMap::from([(name.to_string(), current)]));
+        cache.clear();
+        recent.take_for(&dir, &mut cache);
+        current = read(&dir, name, Some(&cache));
+        assert!(Arc::ptr_eq(&current, &clean));
+    }
+    fs::write(&path, "// origin-kernel\n").unwrap();
+    let changed = read(&dir, name, Some(&cache));
+    assert_eq!(changed.kernel, Some(1));
+    assert!(!Arc::ptr_eq(&clean, &changed));
+    fs::write(&path, "// origin-garden\n").unwrap();
+    assert!(Arc::ptr_eq(&read(&dir, name, Some(&cache)), &clean));
+    fs::remove_file(path).unwrap();
+    assert!(read(&dir, name, Some(&cache)).failed);
+    recent.remember(&HashMap::new());
+    cache.clear();
+    recent.take_for(&dir, &mut cache);
+    assert!(cache.is_empty());
+    fs::remove_dir(&dir).unwrap();
+    let mut next = index::Index::new();
+    recent.remember(&docs);
+    recent.take_for(&dir.join("other"), &mut next);
+    assert!(next.is_empty());
+    recent.remember(&HashMap::from([
+        ("sealed.js".into(), Arc::new(Doc::default())),
+        ("bad.js".into(), changed),
+        ("node_modules/a.js".into(), clean.clone()),
+        (
+            "large.js".into(),
+            Arc::new(Doc {
+                parsed_bytes: 25 * 1024 * 1024,
+                ..Default::default()
+            }),
+        ),
+    ]));
+    assert!(recent.docs.is_empty());
+    recent.remember(
+        &(0..600)
+            .rev()
+            .map(|i| (format!("{i:03}"), clean.clone()))
+            .collect(),
+    );
+    assert_eq!(recent.docs.len(), 512);
+    assert!(recent.docs.contains_key("511"));
+    assert!(!recent.docs.contains_key("512"));
+    recent.take_for(&dir, &mut next);
+    recent.remember(&HashMap::from([
+        (
+            "a.js".into(),
+            Arc::new(Doc {
+                parsed_bytes: 10 << 20,
+                ..Default::default()
+            }),
+        ),
+        (
+            "b.js".into(),
+            Arc::new(Doc {
+                parsed_bytes: 15 << 20,
+                ..Default::default()
+            }),
+        ),
+        ("c.js".into(), clean),
+    ]));
+    assert!(!recent.docs.contains_key("a.js"));
+    assert!(recent.docs.contains_key("b.js"));
+    assert!(recent.docs.contains_key("c.js"));
+}
+
+#[test]
+fn stream_reuses_three_requests_and_forgets_errors_skips_and_non_git_roots() {
+    use crate::IsolationSession;
+    use cortex_core::RequestFrame;
+    use std::time::{Instant, SystemTime};
+
+    let tmp = std::env::temp_dir().canonicalize().unwrap();
+    let root = tmp.join(format!(
+        "solio-session-{}-{}",
+        std::process::id(),
+        SystemTime::now()
+            .duration_since(SystemTime::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos()
+    ));
+    fs::create_dir(&root).unwrap();
+    let name = "experiences/stream-fixture/check.js";
+    let file = root.join(name);
+    fs::create_dir_all(file.parent().unwrap()).unwrap();
+    fs::write(&file, "// origin-garden\n").unwrap();
+    let mut req = RequestFrame {
+        request_id: "test".into(),
+        workspace_root: root.display().to_string(),
+        cmd: "solio-isolation".into(),
+        timeout_ms: 30_000,
+        payload: json!({"skipSource":false,"bundlePaths":[]}),
+    };
+    let mut session = IsolationSession::default();
+    let deadline = || Deadline::new(Instant::now(), 30_000);
+    let untracked = session.scan(&req, deadline()).unwrap();
+    assert_eq!(untracked["scannedSourceFiles"], 1);
+    assert!(session.0.docs.is_empty());
+
+    let initialized = std::process::Command::new("git")
+        .args(["init", "-q", "--template="])
+        .current_dir(&root)
+        .env_remove("GIT_DIR")
+        .env_remove("GIT_WORK_TREE")
+        .env_remove("GIT_COMMON_DIR")
+        .env_remove("GIT_INDEX_FILE")
+        .status()
+        .unwrap();
+    assert!(initialized.success());
+    let initial = session.scan(&req, deadline()).unwrap();
+    assert_eq!(initial["ok"], true);
+    let first = session.0.docs[name].clone();
+    for _ in 0..3 {
+        assert_eq!(session.scan(&req, deadline()).unwrap(), initial);
+        assert!(Arc::ptr_eq(&first, &session.0.docs[name]));
+    }
+
+    // Fail after source::scan has already filled the next table.
+    req.payload["bundlePaths"] = json!("invalid");
+    assert!(session.scan(&req, deadline()).is_err());
+    assert!(session.0.docs.is_empty());
+    req.payload["bundlePaths"] = json!([]);
+    assert_eq!(session.scan(&req, deadline()).unwrap(), initial);
+    assert!(!Arc::ptr_eq(&first, &session.0.docs[name]));
+    assert!(session
+        .scan(&req, Deadline::new(Instant::now(), 0))
+        .is_err());
+    assert!(session.0.docs.is_empty());
+    session.scan(&req, deadline()).unwrap();
+    req.payload["skipSource"] = json!(true);
+    session.scan(&req, deadline()).unwrap();
+    assert!(session.0.docs.is_empty());
+    req.payload["skipSource"] = json!(false);
+    session.scan(&req, deadline()).unwrap();
+    req.workspace_root.clear();
+    assert_eq!(session.scan(&req, deadline()).unwrap()["ok"], false);
+    assert!(session.0.docs.is_empty());
+
+    assert_eq!(root.canonicalize().unwrap(), root);
+    assert_eq!(root.parent(), Some(tmp.as_path()));
+    fs::remove_dir_all(root).unwrap();
 }

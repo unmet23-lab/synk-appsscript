@@ -1,4 +1,4 @@
-//! One request, one full read-only scan. No request state survives this loop.
+//! Reuse only byte-verified source parses. Rebuild the graph and verdict every time.
 use cortex_core::{Deadline, RequestFrame, ResponseFrame};
 use std::{
     io::{self, BufRead, Write},
@@ -6,6 +6,7 @@ use std::{
 };
 
 pub(super) fn serve() -> Result<(), String> {
+    let mut session = cortex_scan::IsolationSession::default();
     let mut out = io::BufWriter::new(io::stdout().lock());
     for line in io::stdin().lock().lines() {
         let start = Instant::now();
@@ -21,10 +22,7 @@ pub(super) fn serve() -> Result<(), String> {
             return Err("invalid scan".into());
         }
         let deadline = Deadline::new(start, req.timeout_ms);
-        let outcome = deadline
-            .check()
-            .and_then(|()| cortex_scan::execute(&req, deadline))
-            .and_then(|report| deadline.check().map(|()| report));
+        let outcome = session.scan(&req, deadline);
         let frame = ResponseFrame::new(req.request_id, start, outcome);
         serde_json::to_writer(&mut out, &frame).map_err(|_| "write")?;
         out.write_all(b"\n")

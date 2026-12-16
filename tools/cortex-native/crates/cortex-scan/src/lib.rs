@@ -11,6 +11,34 @@ use serde_json::{json, Value};
 use std::path::Path;
 
 pub fn execute(request: &RequestFrame, deadline: Deadline) -> Result<Value, String> {
+    execute_with_recent(request, deadline, None)
+}
+
+#[derive(Default)]
+pub struct IsolationSession(source::Recent);
+
+impl IsolationSession {
+    pub fn scan(&mut self, request: &RequestFrame, deadline: Deadline) -> Result<Value, String> {
+        let outcome = deadline.check().and_then(|()| {
+            if request.cmd != "solio-isolation" {
+                return Err("CORTEX_NATIVE_UNKNOWN_COMMAND".into());
+            }
+            let report = execute_with_recent(request, deadline, Some(&mut self.0))?;
+            deadline.check()?;
+            Ok(report)
+        });
+        if outcome.is_err() || request.payload["skipSource"] == true {
+            self.0 = source::Recent::default();
+        }
+        outcome
+    }
+}
+
+fn execute_with_recent(
+    request: &RequestFrame,
+    deadline: Deadline,
+    recent: Option<&mut source::Recent>,
+) -> Result<Value, String> {
     let payload = &request.payload;
     match request.cmd.as_str() {
         "solio-index" => {
@@ -20,6 +48,7 @@ pub fn execute(request: &RequestFrame, deadline: Deadline) -> Result<Value, Stri
                 &mut vec![],
                 deadline,
                 Some(&mut rows),
+                None,
             )?;
             Ok(json!({"rows":rows}))
         }
@@ -33,7 +62,7 @@ pub fn execute(request: &RequestFrame, deadline: Deadline) -> Result<Value, Stri
             let scanned = if payload["skipSource"] == true {
                 0
             } else {
-                source::scan(root, &mut violations, deadline, None)?
+                source::scan(root, &mut violations, deadline, None, recent)?
             };
             let paths = match payload.get("bundlePaths") {
                 Some(v) => v.as_array().ok_or("invalid bundlePaths")?.as_slice(),
