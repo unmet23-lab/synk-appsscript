@@ -1,0 +1,17 @@
+Use your image generation tool to create exactly ONE image. Do not write code, do not edit files, do not run shell commands. After the image is generated, reply with one short line describing it.
+
+IMAGE BRIEF — KEY PANEL of a vertical comedy short: a handmade needle-felt miniature diorama photographed with a macro lens, portrait 9:16 (1080x1920), gentle depth of field, cozy handmade wool-felt textures everywhere, crisp and refined studio lighting. Everything — characters, subway interior, seats, straps, bags — is handmade needle-felt and craft material.
+
+Attached images in order: (1) MONGLE reference, (2) BITO reference, (3) DOYOON reference.
+
+CHARACTERS (keep 100% identical to their attached references):
+- MONGLE (1): coral-pink needle-felted wool dome mascot, fine felted fuzz, scalloped bottom hem with one thin cream running stitch, two glossy black bead eyes with NO whites. Mongle has NO nose, NO mouth, NO arms, NO legs, NO hands and NO feet, ever. Knee-high to adult doll-people.
+- BITO (2): 2.5-head-tall miniature astronaut in a matte steel-blue spacesuit with a coral capsule backpack on its back, curved satin-black helmet visor showing ONLY two glowing ice-blue retro LCD screen eyes (no human face, no nose, no mouth inside the visor). Slightly taller than Mongle.
+- DOYOON (3): needle-felt wool doll of a neat Korean office man in his late twenties — black felted hair with one small tuft at the crown, two small glossy black bead eyes, rounded felted nose, rosy cheeks, wearing a bright mustard-yellow wool-felt puffer jacket with a navy shoulder bag strap.
+
+SUBWAY INTERIOR (keep consistent across the episode): inside a cozy clean Seoul Line-2 style needle-felt subway car — warm cream-grey felted walls, open double sliding doors in the center revealing a soft pale-mint platform blur outside, brushed silver felt handrails and white triangular hanging straps above, a soft green felt line strip above the door with NO text and NO letters (plain green felt bar only).
+
+SCENE (MEDIUM CLOSE SHOT looking from inside the car toward the open subway doors):
+Right in the middle of the open subway doorway, MONGLE and BITO stand side by side blocking the exit like two determined little guards! MONGLE stands frozen and upright with round earnest black bead eyes; beside Mongle, BITO stands stiffly at attention in a crisp salute pose, its two ice-blue LCD screen eyes glowing brightly on its black visor. Directly behind them inside the car, DOYOON in his mustard puffer jacket leans forward holding a neat felt briefcase against his chest, brows raised in flustered urgency with one light-blue felt sweat drop by his temple, trying to step past them toward the open door.
+
+LAYOUT & RULES: keep the TOP 22% of the frame calm and uncluttered (plain cream-grey subway ceiling/upper wall) for titles and speech bubbles. Keep faces away from the bottom 15%. Only Mongle, Bito and Doyoon as described. Absolutely NO text, letters, Korean, English, numbers, station names, signs with writing, speech bubbles, emoji or watermarks anywhere — all panels and strips are plain solid felt colour. No dense holes or grids, no steam or smoke.

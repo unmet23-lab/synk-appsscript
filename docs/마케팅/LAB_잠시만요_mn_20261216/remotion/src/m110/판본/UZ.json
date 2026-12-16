@@ -1,0 +1,75 @@
+{
+  "_설명": {
+    "lang": "(바꾸지 않음) 언어 — 계정 원장 docs/마케팅/sns-계정.json의 language",
+    "font": "(바꾸지 않음) 글꼴 줄 — 머리 번역 · 위 띠 · 알약 · 말풍선 읽는 법 · 뜻이 함께 쓴다",
+    "lineH": "그 나라 글의 줄 높이 하한(배수) — 라틴 1.14"
+  },
+  "lang": "uz",
+  "font": "'Inter Tight', 'SUIT', sans-serif",
+  "lineH": 1.14,
+  "head": "Metroda «잠시만요!»?",
+  "headSize": 42,
+  "tops": [
+    "Keyingi bekat…"
+  ],
+  "topSizes": [
+    52
+  ],
+  "pills": [
+    "✗ «Toʻxta» emas",
+    "✓ Yoʻl bering!"
+  ],
+  "reads": [
+    "jam-si-man-yo~!"
+  ],
+  "readSizes": [
+    52
+  ],
+  "means": [
+    "«Kuting»mi?",
+    "«Biroz kuting»mi?",
+    "Bip-bip! Toʻxtadik!",
+    "Yoʻl bering!!",
+    "Oʻtkazib yuboring!",
+    "Rahmat!",
+    "Shu bekatda tushaman!",
+    "Yoʻl bering!",
+    "Biroz… kutaymi? Xoʻp!",
+    "U maʼnoda emas!!"
+  ],
+  "meanSizes": [
+    46,
+    42,
+    46,
+    42,
+    44,
+    48,
+    40,
+    44,
+    42,
+    46
+  ],
+  "coverAt": 3.6,
+  "hello": "Jamsimanyo,",
+  "helloName": "우즈베키스탄!",
+  "helloRead": "u-jeu-be-ki-seu-tan",
+  "helloVo": "잠시만요, 우즈베키스탄!",
+  "helloSec": 2.1,
+  "_원문": {
+    "head": "지하철에서 「잠시만요!」라고 하면?",
+    "tops.0": "다음 역…",
+    "pills.0": "✗ 「멈춰라」가 아님",
+    "pills.1": "✓ 길 비켜 주세요!",
+    "means.0": "「기다리세요」인가?",
+    "means.1": "「잠깐 기다려요」인가?",
+    "means.2": "삐빅! 멈췄습니다!",
+    "means.3": "길 비켜 주세요!!",
+    "means.4": "지나가게 길 좀 비켜 주세요!",
+    "means.5": "고맙습니다!",
+    "means.6": "이 역에서 내려요!",
+    "means.7": "길 비켜 주세요!",
+    "means.8": "잠깐… 기다릴까요? 알겠어요!",
+    "means.9": "그 뜻이 아니야!!",
+    "hello": "잠시만요 — 이 편의 낱말"
+  }
+}

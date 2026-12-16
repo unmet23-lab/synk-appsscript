@@ -1,0 +1,15 @@
+Use your image generation tool to create exactly ONE image. Do not write code, do not edit files, do not run shell commands. After the image is generated, reply with one short line describing it.
+
+IMAGE BRIEF — one panel of a vertical comedy short: a handmade needle-felt miniature diorama photographed with a macro lens, portrait 9:16 (1080x1920), gentle depth of field, cozy handmade wool-felt textures everywhere.
+
+Attached images in order: (1) MONGLE reference, (2) BITO reference, (3) DOYOON reference, (4) key panel of the subway car.
+
+CHARACTERS & ROOM (keep 100% identical to the attached references and the fourth subway reference):
+- MONGLE (1): coral-pink needle-felted wool dome mascot, cream stitched scalloped hem, two glossy black bead eyes (no whites), NO nose, NO mouth, NO arms, NO legs.
+- BITO (2): 2.5-head-tall astronaut in matte steel-blue spacesuit with coral capsule backpack, curved black visor with two glowing ice-blue LCD screen eyes (no face/mouth).
+- DOYOON (3): Korean office man wool doll in mustard-yellow puffer jacket with navy bag strap, neat black felted hair with small crown tuft.
+
+SCENE (WIDE SHOT inside the felted subway car facing the newly opened doors):
+The double subway doors have just slid open to a soft pale-mint platform blur. Standing near the doorway with their backs half-turned are MONGLE and BITO, looking curiously around the car. Behind them inside the car, DOYOON holds his felt briefcase with one hand and raises his other hand politely forward, mouth open as if calling out "Excuse me!" so he can step off the train. Keep the subway car walls, handrails, straps and plain green felt upper strip identical to the fourth reference image.
+
+LAYOUT & RULES: keep the TOP 22% calm and uncluttered for titles. Keep faces away from the bottom 15%. Absolutely NO text, letters, numbers, station signs, speech bubbles, emoji or watermarks anywhere.

@@ -1,0 +1,10 @@
+Use your image generation tool to create exactly ONE image. Do not write code, do not edit files, do not run shell commands. After the image is generated, reply with one short line describing it.
+
+IMAGE BRIEF — one panel of a vertical comedy short: a handmade needle-felt miniature diorama photographed with a macro lens, portrait 9:16 (1080x1920), shallow macro depth of field.
+
+Attached images in order: (1) MONGLE reference, (2) YUZU reference, (3) key panel of the subway car.
+
+SCENE (EXTREME CLOSE-UP on MONGLE inside the subway car):
+Right behind the yellow knit back of YUZU and the large brown felt suitcase edge in the foreground blur, MONGLE puffs its whole coral-pink wool dome up tall, round and proud, leaning boldly forward with bright determined black bead eyes and rosy pink felt cheek blush (NO nose, NO mouth, NO arms, NO legs — calling out confidently with its puffed-up wool body!). Keep the subway car palette identical to the third reference.
+
+LAYOUT & RULES: keep the TOP 22% calm and uncluttered. Keep Mongle centered above the bottom 15%. Absolutely NO text, letters, numbers, speech bubbles, emoji or watermarks anywhere.

@@ -1,0 +1,113 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "plan": "../../../음성/계획.json",
+ "version": null,
+ "voice": {
+  "id": "tc_6a3350f8e5a50a4abe948fa8",
+  "name": "도윤",
+  "provider": "typecast",
+  "character": null
+ },
+ "defaults": {
+  "model": "ssfm-v30",
+  "lang": "ko",
+  "emotion": "smart",
+  "intensity": 1,
+  "tempo": 1,
+  "seed": 3104,
+  "lufs": -16
+ },
+ "made": "2026-12-16T03:21:11.054Z",
+ "lines": [
+  {
+   "id": "s1",
+   "text": "저기요, 잠시만요!",
+   "dur": 1.552,
+   "syllablesPerSec": 4.51,
+   "src": "s1.wav",
+   "key": "74468f2f39d5e2386eb6dea300a9f143",
+   "words": 2
+  },
+  {
+   "id": "s2",
+   "text": "잠깐 기다려.",
+   "dur": 1.044,
+   "syllablesPerSec": 4.79,
+   "src": "s2.wav",
+   "key": "5fa83ecb0d5d74729228e9a9efaad398",
+   "words": 2
+  },
+  {
+   "id": "s3",
+   "text": "삐빅, 정지 완료.",
+   "dur": 1.45,
+   "syllablesPerSec": 4.14,
+   "src": "s3.wav",
+   "key": "52a83094936e857296502b70a2bc42b1",
+   "words": 3
+  },
+  {
+   "id": "s4",
+   "text": "저기요, 잠시만요!!",
+   "dur": 2.287,
+   "syllablesPerSec": 3.06,
+   "src": "s4.wav",
+   "key": "820dab4e7f05defc98414e20293726d4",
+   "words": 2
+  },
+  {
+   "id": "s5",
+   "text": "비켜 달라는 뜻입니다.",
+   "dur": 1.199,
+   "syllablesPerSec": 7.51,
+   "src": "s5.wav",
+   "key": "8c04fc304741b527ef9dcee9128a8f0e",
+   "words": 3
+  },
+  {
+   "id": "s6",
+   "text": "감사합니다!",
+   "dur": 0.915,
+   "syllablesPerSec": 5.46,
+   "src": "s6.wav",
+   "key": "d30f6f65deaf9ca6f0434e5595c5c54e",
+   "words": 1
+  },
+  {
+   "id": "s7",
+   "text": "앗, 이번 역이다.",
+   "dur": 1.334,
+   "syllablesPerSec": 4.5,
+   "src": "s7.wav",
+   "key": "3d39d268a1b41c2ff586dcc62e1bb991",
+   "words": 3
+  },
+  {
+   "id": "s8",
+   "text": "잠시만요.",
+   "dur": 1.013,
+   "syllablesPerSec": 3.95,
+   "src": "s8.wav",
+   "key": "44d4937c4209aa0f94d32ea5f723349b",
+   "words": 1
+  },
+  {
+   "id": "s9a",
+   "text": "잠시… 기다려? 오케이!",
+   "dur": 1.883,
+   "syllablesPerSec": 4.25,
+   "src": "s9a.wav",
+   "key": "091ae5d6ff7760d5660bf53abba004c7",
+   "words": 3
+  },
+  {
+   "id": "s9b",
+   "text": "아니, 그 뜻 아니야.",
+   "dur": 1.176,
+   "syllablesPerSec": 5.95,
+   "src": "s9b.wav",
+   "key": "c5b9cf70a87ba53b149ba4615de03ac6",
+   "words": 4
+  }
+ ]
+}

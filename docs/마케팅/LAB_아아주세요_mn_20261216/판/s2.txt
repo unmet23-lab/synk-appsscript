@@ -1,0 +1,10 @@
+Use your image generation tool to create exactly ONE image. Do not write code, do not edit files, do not run shell commands. After the image is generated, reply with one short line describing it.
+
+IMAGE BRIEF — one panel of a vertical comedy short: a handmade needle-felt miniature diorama photographed with a macro lens, portrait 9:16 (1080x1920), shallow macro depth of field.
+
+Attached images in order: (1) MONGLE reference, (2) YUZU reference, (3) key panel of the winter cafe.
+
+SCENE (EXTREME CLOSE-UP on the walnut cafe table):
+Side by side on the warm walnut felt table sit MONGLE (coral-pink wool dome, cream-stitched scalloped hem, glossy black bead eyes sparkling with happy expectation, pink blush — NO nose, NO mouth, NO arms, NO legs) and YUZU (chunky ribbed yuzu-yellow knit hooded cloak, deep dark hood shadow showing ONLY two warm glowing honey-gold crescent-moon eyes — NO human face, NO nose, NO mouth). Floating above them is one fluffy white wool-felt thought cloud holding a cozy cream felt mug topped with a bright yellow felt yuzu citrus slice (NO steam, NO smoke, NO writing). Warm golden cafe lights blurred behind from the third reference.
+
+LAYOUT & RULES: keep the TOP 22% calm and uncluttered. Keep characters away from the bottom 15%. Absolutely NO text, letters, numbers, speech bubbles, steam, smoke, emoji or watermarks anywhere.

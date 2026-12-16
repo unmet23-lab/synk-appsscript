@@ -1,0 +1,180 @@
+{
+  "version": "1.0.0",
+  "updatedAt": "2026-12-16",
+  "title": "PULSE 기반 LAB 니들펠트 한국인 현실 배역 정본 시트",
+  "styleRule": {
+    "world": "handmade needle-felted wool miniature diorama photographed with a macro lens, portrait 9:16 (1080x1920), warm natural studio light, visible fuzzy wool fibers",
+    "scaleToMascots": "Adult doll-people stand about 3.5 to 4x taller than Mongle (Mongle reaches roughly knee-to-shin height of standing adult doll-people; Solio floats around chest/desk height; Noya, Yuzu, Bito scale per docs/캐릭터/오리지널5종_화보_20261208/가이드.md §4).",
+    "retiredMascotsForbidden": "마린(우니 목소리)과 까몽(모르 목소리)은 2026-12-15 전면 퇴역하여 한국인 현실 배역이나 조연으로도 절대 쓰지 않는다."
+  },
+  "roles": [
+    {
+      "id": "ian",
+      "name": "이안",
+      "label": "20대 한국 남사친 · 대학 동기",
+      "ageGroup": "20s",
+      "gender": "male",
+      "speechRegister": "친구 반말 (어른 앞에서는 해요체)",
+      "rootImage": "docs/마케팅/제작양식/펠트한국인_정본/ian_root.png",
+      "voice": {
+        "provider": "typecast",
+        "voiceId": "tc_5c3c52cb5827e00008dd7f3b",
+        "name": "범수",
+        "model": "ssfm-v30",
+        "emotion": "smart",
+        "intensity": 1.0,
+        "tempo": 0.96
+      },
+      "promptBlock": "IAN (Korean university friend, keep 100% identical to the attached IAN reference): a handmade needle-felted wool doll of a friendly Korean young man in his early twenties — wavy chestnut-brown felted wool hair parted softly on the forehead, warm cream-peach felted face, gentle dark-brown eyebrows, two small glossy black bead eyes (no whites), small rounded felted nose, soft rosy blush, warm stitched smile — wearing a dark navy-blue textured knit wool-felt crew-neck sweater and medium-grey wool-felt trousers.",
+      "typicalScenes": ["캠퍼스 · 강의실", "카페 · 식당 동석", "노래방 · 동아리 모임", "일상 한국어 반말 교정"],
+      "provenEpisodes": ["LAB_말로해_20261208", "LAB_노래방_mn_20261211"]
+    },
+    {
+      "id": "harin",
+      "name": "하린",
+      "label": "20대 한국 여사친 · 대학 동기",
+      "ageGroup": "20s",
+      "gender": "female",
+      "speechRegister": "밝고 다정한 친구 반말",
+      "rootImage": "docs/마케팅/제작양식/펠트한국인_정본/harin_root.png",
+      "voice": {
+        "provider": "typecast",
+        "voiceId": "tc_62e8f21e979b3860fe2f6a24",
+        "name": "혜리",
+        "model": "ssfm-v30",
+        "emotion": "smart",
+        "intensity": 1.0,
+        "tempo": 0.96
+      },
+      "promptBlock": "HARIN (Korean university friend, keep 100% identical to the attached HARIN reference): a handmade needle-felted wool doll of a cheerful Korean young woman in her early twenties — long chestnut-brown felted wool hair with soft bangs, warm cream-peach felted face, rosy cheeks, two small glossy black bead eyes, small rounded felted nose, bright welcoming smile — wearing a cream wool-felt coat with two front pockets and two round buttons, a medium-grey wool-felt scarf, dark-brown wool trousers and brown felt boots.",
+      "typicalScenes": ["선물 · 약속 · 카페", "캠퍼스 산책 · 쇼핑", "노래방 · 생일 파티", "한국 친구 말투 · 감탄사"],
+      "provenEpisodes": ["LAB_선물받을때_mn_20261208", "LAB_노래방_mn_20261211"]
+    },
+    {
+      "id": "minjun",
+      "name": "민준",
+      "label": "20대 기숙사 룸메이트 · 집돌이 친구",
+      "ageGroup": "20s",
+      "gender": "male",
+      "speechRegister": "편안한 생활 반말",
+      "rootImage": "docs/마케팅/제작양식/펠트한국인_정본/minjun_root.png",
+      "voice": {
+        "provider": "typecast",
+        "voiceId": "tc_5c3c52cb5827e00008dd7f3b",
+        "name": "범수",
+        "model": "ssfm-v30",
+        "emotion": "smart",
+        "intensity": 1.0,
+        "tempo": 0.95
+      },
+      "promptBlock": "MINJUN (Korean dorm roommate, keep 100% identical to the attached MINJUN reference): a handmade needle-felted wool doll of a relaxed Korean young man in his early twenties — dark-brown textured felted wool hair with natural bangs, straight dark eyebrows, two small glossy black bead eyes, small rounded felted nose, rosy cheeks, gentle smile — wearing a cozy heather-grey wool-felt pullover hoodie.",
+      "typicalScenes": ["기숙사 2인실 · 자취방", "시험 기간 · 밤샘 · 아침 알람", "배달 음식 · 메신저 대화"],
+      "provenEpisodes": ["LAB_키읔_20261126", "LAB_꿀잠_mn_20261210"]
+    },
+    {
+      "id": "doyoon_senior",
+      "name": "도윤",
+      "label": "30대 직장 선배 · 약사 · 카페/매장 직원",
+      "ageGroup": "30s",
+      "gender": "male",
+      "speechRegister": "깔끔한 해요체 · 손님 응대 존댓말",
+      "rootImage": "docs/마케팅/제작양식/펠트한국인_정본/doyoon_senior_root.png",
+      "voice": {
+        "provider": "typecast",
+        "voiceId": "tc_6a3350f8e5a50a4abe948fa8",
+        "name": "도윤",
+        "model": "ssfm-v30",
+        "emotion": "smart",
+        "intensity": 1.0,
+        "tempo": 0.98
+      },
+      "promptBlock": "DOYOON (Korean young office senior / clerk, keep 100% identical to the attached DOYOON reference): a handmade needle-felted wool doll of a neat Korean man in his late twenties to early thirties — black felted wool hair with one small cowlick tuft at the crown, neat dark eyebrows, two small glossy black bead eyes, rounded felted nose, warm rosy cheeks, polite smile — wearing a bright mustard-yellow wool-felt puffer jacket with a navy shoulder backpack strap (or a clean shop/pharmacy coat over the same face and hair when working indoors).",
+      "typicalScenes": ["출근길 · 버스 · 지하철", "편의점 · 약국 · 은행 창구", "알바 · 회사 선후배 예절"],
+      "provenEpisodes": ["LAB_빨리빨리_mn_20261126"]
+    },
+    {
+      "id": "eunjeong_owner",
+      "name": "은정 사장님",
+      "label": "40대 후반 한국 식당 · 분식집 · 가게 여자 사장님",
+      "ageGroup": "40s-50s",
+      "gender": "female",
+      "speechRegister": "정겹고 시원시원한 식당 존댓말 (어요/세요)",
+      "rootImage": "docs/마케팅/제작양식/펠트한국인_정본/eunjeong_owner_root.png",
+      "voice": {
+        "provider": "typecast",
+        "voiceId": "tc_6731b2b2478a48710ecc9158",
+        "name": "진희",
+        "model": "ssfm-v30",
+        "emotion": "smart",
+        "intensity": 1.0,
+        "tempo": 0.96
+      },
+      "promptBlock": "OWNER EUNJEONG (Korean restaurant/shop owner, keep 100% identical to the attached EUNJEONG reference): a handmade needle-felted wool doll of a warm-hearted Korean woman in her late forties — shoulder-length warm chestnut-brown wavy felted wool hair, kind rounded felted face with smiling crinkled glossy black bead eyes, rosy cheeks, welcoming smile — wearing a cream-ivory ribbed knit wool-felt top under a bright mustard-yellow wool-felt apron with two front pockets.",
+      "typicalScenes": ["백반집 · 분식집 · 삼겹살집", "반찬 리필 · 서비스 · 계산대", "이모님/사장님 호칭 예절"],
+      "provenEpisodes": ["LAB_맛있을때_mn_20261207", "LAB_노래방_mn_20261211"]
+    },
+    {
+      "id": "cheolsu_owner",
+      "name": "철수 사장님",
+      "label": "50대 동네 빵집 · 시장 · 가게 남자 사장님",
+      "ageGroup": "50s",
+      "gender": "male",
+      "speechRegister": "푸근하고 넉넉한 가게 사장님 존댓말",
+      "rootImage": "docs/마케팅/제작양식/펠트한국인_정본/cheolsu_owner_root.png",
+      "voice": {
+        "provider": "typecast",
+        "voiceId": "tc_662a05b17419f60500ac5630",
+        "name": "이준",
+        "model": "ssfm-v30",
+        "emotion": "smart",
+        "intensity": 1.0,
+        "tempo": 0.95
+      },
+      "promptBlock": "BAKER OWNER CHEOLSU (Korean bakery/market shopkeeper, keep 100% identical to the attached CHEOLSU reference): a handmade needle-felted wool doll of a jovial Korean shopkeeper in his fifties — salt-and-pepper grey felted hair at the temples, grey felted eyebrows and neat grey moustache, round rosy cheeks, warm glossy black bead eyes, cheerful grin — wearing a cream wool-felt baker cap (omit cap for non-bakery market stalls while keeping identical face and moustache), a golden-mustard chunky knit wool-felt sweater and a cream wool-felt apron.",
+      "typicalScenes": ["동네 빵집 · 케이크 가게", "전통 시장 · 붕어빵 포장마차", "택시 기사님 · 경비 아저씨 변주"],
+      "provenEpisodes": ["LAB_방빵팡_20261201"]
+    },
+    {
+      "id": "professor_kim",
+      "name": "김 교수님",
+      "label": "50대 후반 대학 교수님 · 어학당 선생님",
+      "ageGroup": "50s-60s",
+      "gender": "male",
+      "speechRegister": "점잖고 온화한 교수님 말투 (해요체/하십시오체 · 학생에게 자상한 존대 또는 격식체)",
+      "rootImage": "docs/마케팅/제작양식/펠트한국인_정본/professor_root.png",
+      "voice": {
+        "provider": "typecast",
+        "voiceId": "tc_66d000ee0742c43c93a0ada1",
+        "name": "도현",
+        "model": "ssfm-v30",
+        "emotion": "smart",
+        "intensity": 1.0,
+        "tempo": 0.94
+      },
+      "promptBlock": "PROFESSOR KIM (Korean university professor, keep 100% identical to the attached PROFESSOR KIM reference): a handmade needle-felted wool doll of a gentle Korean professor in his late fifties — neatly parted silver-grey felted wool hair, soft grey eyebrows, thin round wire-rimmed eyeglasses over two small glossy black bead eyes, subtle forehead wool creases, rosy cheeks, calm kindly smile — wearing a cream wool-felt collared shirt, dark navy wool-felt necktie, and textured heather-grey knit wool-felt button cardigan.",
+      "typicalScenes": ["대학 강의실 · 연구실 면담", "출석 · 과제 · 이메일 높임말", "어학당 말하기 시험 · 졸업식"],
+      "provenEpisodes": ["LAB_교수님네마디_mn_20261213"]
+    },
+    {
+      "id": "grandma_soonja",
+      "name": "순자 할머니",
+      "label": "70대 한국 하숙집 · 시골집 · 시장 할머니",
+      "ageGroup": "70s",
+      "gender": "female",
+      "speechRegister": "다정하고 정 넘치는 할머니 말투 + 어른 높임말(드세요/계세요/생신) 상대역",
+      "rootImage": "docs/마케팅/제작양식/펠트한국인_정본/grandma_root.png",
+      "voice": {
+        "provider": "typecast",
+        "voiceId": "tc_65a8c7e1915a6295614f775b",
+        "name": "미선",
+        "model": "ssfm-v30",
+        "emotion": "smart",
+        "intensity": 1.0,
+        "tempo": 0.92
+      },
+      "promptBlock": "GRANDMA SOONJA (Korean grandmother, keep 100% identical to the attached GRANDMA reference): a handmade needle-felted wool doll of a loving Korean grandmother in her seventies — curly silver-grey permed felted wool hair, soft grey eyebrows, gentle eye-corner and smile wool creases, two warm glossy black bead eyes, rosy cheeks, affectionate smile — wearing a cream ribbed wool-felt turtleneck sweater under a burgundy-wine quilted wool-felt vest embroidered with two small muted-rose felt flowers.",
+      "typicalScenes": ["하숙집 밥상 · 명절 · 한국 가정 초대", "어른 높임말(드세요 · 진지 · 생신 · 편찮으세요)", "시장 인심 · 정 문화"],
+      "provenEpisodes": ["LAB_드세요_mn_20261126", "LAB_할머니더가져가_mn_20261213"]
+    }
+  ]
+}

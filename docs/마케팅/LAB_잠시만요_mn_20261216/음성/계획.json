@@ -1,0 +1,116 @@
+{
+  "note": "LAB 몽골 M110 「잠시만요!」(2026-12-17 13:00 KST) — 오리지널 4종(mongle, bito, solio, yuzu) 자동 정본 음색+DSP 후처리 + 고정 펠트 한국인 도윤(tc_6a3350f8e5a50a4abe948fa8). speed 감속 없음.",
+  "voice": "mongle",
+  "defaults": {
+    "lang": "ko",
+    "seed": 1217,
+    "lufs": -16
+  },
+  "voices": {
+    "mongle": "mongle",
+    "bito": "bito",
+    "solio": "solio",
+    "yuzu": "yuzu",
+    "doyoon": {
+      "id": "tc_6a3350f8e5a50a4abe948fa8",
+      "name": "도윤"
+    }
+  },
+  "out": "../remotion/public/vo",
+  "trim": "both",
+  "lines": [
+    {
+      "id": "s1",
+      "role": "doyoon",
+      "text": "저기요, 잠시만요!",
+      "emotion": "smart",
+      "prev": "지하철 역에 도착해 문이 열리자 밝고 또렷하게 앞사람에게 말한다.",
+      "tempo": 1.0,
+      "seed": 3104
+    },
+    {
+      "id": "s2",
+      "role": "mongle",
+      "text": "잠깐 기다려.",
+      "emotion": "normal",
+      "intensity": 0.7,
+      "tempo": 0.96,
+      "seed": 1117
+    },
+    {
+      "id": "s3",
+      "role": "bito",
+      "text": "삐빅, 정지 완료.",
+      "emotion": "normal",
+      "intensity": 0.7,
+      "ping": false,
+      "dsp": false,
+      "tempo": 0.96,
+      "seed": 5120
+    },
+    {
+      "id": "s4",
+      "role": "doyoon",
+      "text": "저기요, 잠시만요!!",
+      "emotion": "smart",
+      "prev": "지하철 문이 닫히려는 경고음이 울리자 못 내릴까 봐 당황한 직장인이 다급하게 한 번 더 외친다.",
+      "tempo": 0.98,
+      "seed": 3104
+    },
+    {
+      "id": "s5",
+      "voice": {
+        "id": "tc_5c3c52cb5827e00008dd7f3b",
+        "name": "범수"
+      },
+      "text": "비켜 달라는 뜻입니다.",
+      "emotion": "normal",
+      "intensity": 0.9,
+      "tempo": 0.98,
+      "seed": 5105
+    },
+    {
+      "id": "s6",
+      "role": "doyoon",
+      "text": "감사합니다!",
+      "emotion": "smart",
+      "prev": "앞사람들이 양옆으로 길을 터 주자 무사히 지하철에서 내리며 고맙게 인사한다.",
+      "tempo": 0.98,
+      "seed": 3106
+    },
+    {
+      "id": "s7",
+      "role": "mongle",
+      "text": "앗, 이번 역이다.",
+      "emotion": "normal",
+      "intensity": 0.7,
+      "tempo": 0.98,
+      "seed": 1117
+    },
+    {
+      "id": "s8",
+      "role": "mongle",
+      "text": "잠시만요.",
+      "emotion": "normal",
+      "intensity": 0.7,
+      "tempo": 0.92,
+      "seed": 1118
+    },
+    {
+      "id": "s9a",
+      "role": "yuzu",
+      "text": "잠시… 기다려? 오케이!",
+      "tempo": 0.96,
+      "seed": 4109
+    },
+    {
+      "id": "s9b",
+      "role": "mongle",
+      "text": "아니, 그 뜻 아니야.",
+      "emotion": "normal",
+      "intensity": 0.7,
+      "tempo": 0.96,
+      "seed": 1117
+    }
+  ]
+}

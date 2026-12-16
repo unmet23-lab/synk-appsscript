@@ -1,0 +1,95 @@
+{
+  "_예산": 240,
+  "_배우는말": [
+    {
+      "말": "아아 주세요",
+      "한글": "저도 아아 주세요!! 얼음 많이요!!",
+      "읽기": "чодо аа жусэё!! орым маниё!!",
+      "뜻": "Надад ч бас аа өгөөрэй!! Мөс ихтэй шүү!!",
+      "초": 3.2,
+      "칸": ["s9"],
+      "음성": ["s9"]
+    }
+  ],
+  "s1": {
+    "model": "Omni 1.2 Flash",
+    "n": 1,
+    "cost": "9",
+    "dur": "3초",
+    "proj": "omni",
+    "start": "s1",
+    "key": "settles into her chair shivering slightly and raises one felted finger"
+  },
+  "s2": {
+    "model": "Omni 1.2 Flash",
+    "n": 1,
+    "cost": "9",
+    "dur": "3초",
+    "proj": "omni",
+    "start": "s2",
+    "key": "warm cream mug inside the fluffy thought cloud bobs softly"
+  },
+  "s3": {
+    "model": "Omni 1.2 Flash",
+    "n": 1,
+    "cost": "9",
+    "dur": "3초",
+    "proj": "omni",
+    "start": "s3",
+    "key": "chunky white-and-blue felted ice cubes settle with a crisp clink"
+  },
+  "s4": {
+    "model": "Omni 1.2 Flash",
+    "n": 1,
+    "cost": "9",
+    "dur": "3초",
+    "proj": "omni",
+    "start": "s4",
+    "key": "shivers comically in her grey wool scarf yet beams with pure delight"
+  },
+  "s5": {
+    "model": "Omni 1.2 Flash",
+    "n": 1,
+    "cost": "9",
+    "dur": "3초",
+    "proj": "omni",
+    "start": "s5",
+    "key": "Yuzu hugs the warm cream mug and shakes its yellow knit hood"
+  },
+  "s6": {
+    "model": "Omni 1.2 Flash",
+    "n": 1,
+    "cost": "9",
+    "dur": "3초",
+    "proj": "omni",
+    "start": "s6",
+    "key": "vintage felted standing floor heater glows warmer amber-orange"
+  },
+  "s7": {
+    "model": "Omni 1.2 Flash",
+    "n": 1,
+    "cost": "9",
+    "dur": "3초",
+    "proj": "omni",
+    "start": "s7",
+    "key": "flushed Mongle and thick-knit Yuzu slump back fanning away the heat"
+  },
+  "s8": {
+    "model": "Omni 1.2 Flash",
+    "n": 1,
+    "cost": "9",
+    "dur": "3초",
+    "proj": "omni",
+    "start": "s8",
+    "key": "Yuzu presses its yellow knit hood cheek tightly against the cold frosty cup"
+  },
+  "s9": {
+    "model": "Omni 1.2 Flash",
+    "n": 1,
+    "cost": "12",
+    "dur": "4초",
+    "proj": "omni",
+    "start": "s9",
+    "key": "Yuzu hugs the frosty ice-packed cup tightly and bounces eagerly"
+  }
+}

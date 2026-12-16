@@ -1,0 +1,10 @@
+Use your image generation tool to create exactly ONE image. Do not write code, do not edit files, do not run shell commands. After the image is generated, reply with one short line describing it.
+
+IMAGE BRIEF — one panel of a vertical comedy short: a handmade needle-felt miniature diorama photographed with a macro lens, portrait 9:16 (1080x1920), gentle depth of field.
+
+Attached images in order: (1) HARIN reference, (2) key panel of the winter cafe.
+
+SCENE (MEDIUM CLOSE SHOT of HARIN at the winter cafe table):
+HARIN (keep 100% identical to the first reference — long chestnut-brown felted wool hair with bangs, cream wool-felt coat, grey wool-felt scarf wrapped snugly around her neck) sits by the snowy cafe window holding the clear cup packed with chunky white-and-ice-blue felt ice cubes and dark iced coffee in both hands. Her shoulders are hunched slightly in a comic winter shiver with two tiny pale-blue felt chill drops near her scarf, yet her rosy-cheeked face beams with pure bliss after taking a refreshing sip through the plain straw! Keep the cafe interior identical to the second reference.
+
+LAYOUT & RULES: keep the TOP 22% calm and uncluttered. Keep faces away from the bottom 15%. Absolutely NO text, letters, numbers, cup logos, speech bubbles, steam, smoke, emoji or watermarks anywhere.

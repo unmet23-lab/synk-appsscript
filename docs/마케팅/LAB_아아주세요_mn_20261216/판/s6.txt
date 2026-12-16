@@ -1,0 +1,10 @@
+Use your image generation tool to create exactly ONE image. Do not write code, do not edit files, do not run shell commands. After the image is generated, reply with one short line describing it.
+
+IMAGE BRIEF — one panel of a vertical comedy short: a handmade needle-felt miniature diorama photographed with a macro lens, portrait 9:16 (1080x1920), gentle depth of field.
+
+Attached images in order: (1) NOYA reference, (2) MONGLE reference, (3) YUZU reference, (4) HARIN reference, (5) key panel of the winter cafe.
+
+SCENE (WIDE SHOT inside the winter cafe showing the comic wool-hood trap!):
+Behind the table on the left, HARIN has casually draped her cream wool coat and grey scarf over the back of her chair, feeling cool and relaxed in a light knit sweater; meanwhile right behind YUZU's chair on the right stands a glowing warm amber-orange needle-felted floor radiator heater! Still trapped inside its unremovable chunky yuzu-yellow knit hooded cloak right beside the glowing radiator and holding the hot tea mug, YUZU freezes mid-sip with widening honey-gold eyes and rising rosy-red heat blush (NO face/mouth), while on the wooden counter edge above, NOYA (midnight-indigo short velvet cat spirit, half-lidded amber glass eyes, cream tail tip — NO nose, NO mouth) looks down with a deadpan sidelong glance! Keep the cafe layout identical to the fifth reference.
+
+LAYOUT & RULES: keep the TOP 22% calm and uncluttered. Keep characters away from the bottom 15%. Absolutely NO text, letters, numbers, fire flames, smoke, steam, speech bubbles, emoji or watermarks anywhere.

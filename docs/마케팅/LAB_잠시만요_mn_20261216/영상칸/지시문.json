@@ -1,0 +1,42 @@
+{
+  "모델": "M110 잠시만요 — 오리지널 4종(몽글·비토·솔리오·유주) + 펠트 도윤. 편 전체를 영상으로",
+  "공통": "One continuous shot, no cuts. The camera is locked off exactly as in the start frame: no zoom, no pan, no tilt, no shake. Keep the exact handmade needle-felt miniature diorama look of the start frame in every frame: fine wool felt fibres, visible craft textures, matte felt and satin surfaces. MONGLE is the coral-pink wool dome with ONLY two glossy black bead eyes: NO nose, NO mouth, NO arms, NO legs, NO hands and NO feet, ever; it moves only by tilting, squashing, stretching and bouncing its whole dome body. BITO is the 2.5-head-tall steel-blue spacesuit astronaut with coral backpack and curved black helmet visor showing ONLY two glowing ice-blue retro LCD screen eyes (no human face, no mouth). SOLIO is the smooth levitating matte-black sphere showing ONLY its 11-dot warm-white diamond LED eyes (no mouth, no limbs). YUZU is the chunky ribbed yuzu-yellow knit hooded cloak showing ONLY two glowing honey-gold crescent eyes inside dark hood shadow (no face, no mouth). DOYOON keeps the exact felted doll face, black hair with small tuft, and mustard-yellow puffer jacket from the start frame. No text, no letters, no numbers, no logos, no steam, no smoke, no cartoon speed lines. No sound.",
+  "클립": [
+    {
+      "id": "s1",
+      "prompt": "Wide shot inside the felted subway car from the start frame. ACTION: From 0 to 1.5 s the double subway doors finish sliding open smoothly while Doyoon in his mustard puffer jacket leans slightly forward and raises his free felted hand politely forward, mouth opening gently as he calls out; from 1.5 to 3 s Mongle and Bito near the doorway stiffen slightly in curiosity without turning around. Mongle stays a smooth coral dome with NO arms, NO legs, NO nose and NO mouth. No text or signs anywhere. The camera does not move."
+    },
+    {
+      "id": "s2",
+      "prompt": "Extreme close-up of Mongle in the subway doorway from the start frame. ACTION: From 0 to 3 s Mongle freezes completely still on the floor while tilting its coral dome slightly left in earnest confusion, its two glossy black bead eyes staying round, while the tiny felted clock inside the white wool thought cloud above Mongle bobs gently in the air. Mongle has NO mouth, NO nose, NO arms and NO legs. No numbers or text anywhere. The camera does not move."
+    },
+    {
+      "id": "s3",
+      "prompt": "Medium close shot facing the open subway doorway from the start frame. KEY MOMENT. ACTION: From 0 to 1.2 s Bito snaps into a crisp proud salute beside frozen Mongle, its two ice-blue LCD screen eyes blinking once brightly on its black visor as both block the center of the open doorway; from 1.2 to 3 s Doyoon behind them shifts anxiously from foot to foot hugging his briefcase, his blue felt sweat drop trembling. No mouth or nose on Mongle or Bito. No text anywhere. The camera does not move."
+    },
+    {
+      "id": "s4",
+      "prompt": "Wide shot of the blocked subway doorway from the start frame. ACTION: From 0 to 3 s the round warm-orange warning lamp above the subway doors blinks twice softly while Doyoon behind frozen Mongle and Bito presses both felted hands together and leans forward urgently twice, flustered, as Mongle and Bito stay immobile like polite little guards. Mongle has NO limbs, NO nose and NO mouth. No text or numbers anywhere. The camera does not move."
+    },
+    {
+      "id": "s5",
+      "prompt": "Medium close shot inside the subway car from the start frame. ACTION: From 0 to 3 s the matte-black spherical orb Solio hovers smoothly beside the silver handrail, bobbing gently 2 cm up and down as its 11-dot warm-white diamond LED eyes blink once calmly; below, Mongle and Bito tilt upward toward Solio and give one quick bounce of sudden understanding. No mouths or noses on Solio, Mongle or Bito. No text anywhere. The camera does not move."
+    },
+    {
+      "id": "s6",
+      "prompt": "Wide shot of the subway doorway from the start frame. ACTION: From 0 to 1.5 s Doyoon outside on the platform finishes his grateful bow while smooth bell-shaped coral wool Mongle slides gently aside on its scalloped bottom hem beside Bito on the left; from 1.5 to 3 s one yellow-knit hooded Yuzu calmly steps into the open doorway pulling her brown felt rolling suitcase beside her while reading her green book. Strictly only ONE Yuzu in the entire shot; Mongle is a pure bell-shaped wool dome with strictly NO arms, NO hands, NO legs, NO feet, NO nose and NO mouth in any frame. No text anywhere. The camera does not move."
+    },
+    {
+      "id": "s7",
+      "prompt": "Medium close shot inside the subway car facing the open doors from the start frame. ACTION: From 0 to 3 s Yuzu and her huge chunky felted rolling suitcase stand right in the middle of the open doorway blocking the exit, while behind them completely limbless coral dome Mongle rests flat on its scalloped bottom hem and gently stretches its smooth round bell body upward and tilts slightly sideways to peek past the big suitcase with wide surprised black bead eyes and a quivering blue sweat drop. Mongle is a pure bell-shaped wool dome with strictly NO arms, NO hands, NO legs, NO feet, NO nose and NO mouth in any frame. No text anywhere. The camera does not move."
+    },
+    {
+      "id": "s8",
+      "prompt": "Extreme close-up of Mongle behind the yellow knit cloak and brown suitcase from the start frame. ACTION: From 0 to 1.2 s Mongle squashes down slightly to gather courage, then puffs its whole coral wool dome tall and proud, leaning boldly forward toward Yuzu's back with bright black bead eyes and pink blush. Mongle has NO mouth, NO nose, NO arms and NO legs. No text anywhere. The camera does not move."
+    },
+    {
+      "id": "s9",
+      "prompt": "Wide shot facing the open subway doors from the start frame. ACTION: From 0 to 3.5 s the warm-orange lamp above the door blinks twice softly while Yuzu stands completely still in the center of the doorway beside her brown felt rolling suitcase as the white thought cloud with the tiny clock bobs gently above her yellow knit hood; behind Yuzu, playful limbless coral dome Mongle and Bito bounce up and down comically in place with cute blue felt sweat drops. Mongle has strictly NO arms, NO legs, NO nose and NO mouth; no mouths or noses on Yuzu or Bito. No text anywhere. The camera does not move."
+    }
+  ]
+}

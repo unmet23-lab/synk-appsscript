@@ -1,0 +1,86 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "plan": "../../../음성/계획.json",
+ "version": null,
+ "voice": {
+  "id": "tc_62e8f21e979b3860fe2f6a24",
+  "name": "혜리",
+  "provider": "typecast",
+  "character": null
+ },
+ "defaults": {
+  "model": "ssfm-v30",
+  "lang": "ko",
+  "emotion": "smart",
+  "intensity": 1,
+  "tempo": 0.96,
+  "seed": 2201,
+  "lufs": -16
+ },
+ "made": "2026-12-16T02:12:46.388Z",
+ "lines": [
+  {
+   "id": "s1",
+   "text": "아아 하나 주세요!",
+   "dur": 1.314,
+   "syllablesPerSec": 5.33,
+   "src": "s1.wav",
+   "key": "287676dcd5b6cb804edfc6c4da3cb6eb",
+   "words": 3
+  },
+  {
+   "id": "s2",
+   "text": "아아, 따끈한 차인가 봐.",
+   "dur": 2.015,
+   "syllablesPerSec": 4.47,
+   "src": "s2.wav",
+   "key": "fad504c5a47f1f95b4431c53edb9839a",
+   "words": 4
+  },
+  {
+   "id": "s4",
+   "text": "크으, 아이스 아메리카노!",
+   "dur": 1.508,
+   "syllablesPerSec": 6.63,
+   "src": "s4.wav",
+   "key": "c78d357dd9aa903b27ea2d94482bafda",
+   "words": 3
+  },
+  {
+   "id": "s5",
+   "text": "겨울에 얼음은 감기 걸려요!",
+   "dur": 1.854,
+   "syllablesPerSec": 5.93,
+   "src": "s5.wav",
+   "key": "e73d2cc4c6774d4b3cd51aa93ccfdf4c",
+   "words": 4
+  },
+  {
+   "id": "s6",
+   "text": "어… 난방 켜졌는데?",
+   "dur": 2.172,
+   "syllablesPerSec": 3.22,
+   "src": "s6.wav",
+   "key": "4f2085800781b56bb461cd9e51be6ad6",
+   "words": 3
+  },
+  {
+   "id": "s7",
+   "text": "잠깐… 너무 더워요!!",
+   "dur": 1.457,
+   "syllablesPerSec": 4.8,
+   "src": "s7.wav",
+   "key": "696b6dd0c9d4ccd18b7e1933514b7ccc",
+   "words": 3
+  },
+  {
+   "id": "s9",
+   "text": "저도 아아 주세요!! 얼음 많이요!!",
+   "dur": 2.41,
+   "syllablesPerSec": 4.98,
+   "src": "s9.wav",
+   "key": "7c774962ac6fdf7cfb269e143b60eef6",
+   "words": 5
+  }
+ ]
+}

@@ -1,0 +1,56 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "s4",
+ "text": "크으, 아이스 아메리카노!",
+ "dur": 1.508,
+ "words": [
+  {
+   "text": "크으,",
+   "start": 0.02,
+   "end": 0.303
+  },
+  {
+   "text": "아이스",
+   "start": 0.504,
+   "end": 0.807
+  },
+  {
+   "text": "아메리카노!",
+   "start": 0.867,
+   "end": 1.508
+  }
+ ],
+ "source": {
+  "key": "c78d357dd9aa903b27ea2d94482bafda",
+  "provider": "typecast",
+  "character": null,
+  "voice": {
+   "id": "tc_62e8f21e979b3860fe2f6a24",
+   "name": "혜리",
+   "provider": "typecast",
+   "character": null
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "smart",
+   "intensity": 1,
+   "tempo": 0.98,
+   "seed": 2204,
+   "lufs": -16,
+   "voiceId": "tc_62e8f21e979b3860fe2f6a24",
+   "prev": "시원한 얼음 커피를 빨대로 한 모금 마시고 상쾌하게 감탄한다.",
+   "next": ""
+  },
+  "speed": 1,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 10,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 476
+ }
+}

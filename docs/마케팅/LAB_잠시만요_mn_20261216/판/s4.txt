@@ -1,0 +1,10 @@
+Use your image generation tool to create exactly ONE image. Do not write code, do not edit files, do not run shell commands. After the image is generated, reply with one short line describing it.
+
+IMAGE BRIEF — one panel of a vertical comedy short: a handmade needle-felt miniature diorama photographed with a macro lens, portrait 9:16 (1080x1920), gentle depth of field.
+
+Attached images in order: (1) MONGLE reference, (2) BITO reference, (3) DOYOON reference, (4) key panel of the subway car.
+
+SCENE (WIDE SHOT of the blocked subway doorway in urgent comedy):
+Above the open subway doors, a small round warm-orange felt warning lamp glows brightly as the doors prepare to close. Right in the center of the doorway, MONGLE (coral dome, NO nose/mouth/arms/legs) and BITO (steel-blue spacesuit, ice-blue LCD eyes on black visor) still stand completely frozen side by side like immovable statues! Just behind them, DOYOON in his mustard puffer jacket presses both felted hands together in desperate polite panic, two light-blue felt sweat drops by his forehead, leaning urgently toward the platform. Keep all characters and the subway interior identical to the attached references.
+
+LAYOUT & RULES: keep the TOP 22% calm and uncluttered. Keep faces away from the bottom 15%. Absolutely NO text, letters, numbers, signs, speech bubbles, emoji or watermarks anywhere.

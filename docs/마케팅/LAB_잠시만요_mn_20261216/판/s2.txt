@@ -1,0 +1,10 @@
+Use your image generation tool to create exactly ONE image. Do not write code, do not edit files, do not run shell commands. After the image is generated, reply with one short line describing it.
+
+IMAGE BRIEF — one panel of a vertical comedy short: a handmade needle-felt miniature diorama photographed with a macro lens, portrait 9:16 (1080x1920), shallow macro depth of field.
+
+Attached images in order: (1) MONGLE reference, (2) key panel of the subway car.
+
+SCENE (EXTREME CLOSE-UP of MONGLE on the subway floor):
+MONGLE (coral-pink needle-felted wool dome, scalloped cream-stitched hem, NO nose, NO mouth, NO arms, NO legs) freezes stiffly in place in the doorway, dome tilted slightly in earnest confusion, two glossy black bead eyes wide and round. Floating just above Mongle's head is a small fluffy white wool-felt thought cloud holding one tiny round needle-felted clock face with two simple felt hands (NO numbers and NO letters on the clock). Softly blurred subway interior from the second reference behind.
+
+LAYOUT & RULES: keep the TOP 22% calm and uncluttered. Keep Mongle centered in the middle-lower frame away from the bottom 15%. Absolutely NO text, letters, numbers, speech bubbles, emoji or watermarks anywhere.

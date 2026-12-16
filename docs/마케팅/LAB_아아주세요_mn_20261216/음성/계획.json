@@ -1,0 +1,75 @@
+{
+  "note": "LAB 몽골 M111 「아아 주세요!」(2026-12-17 21:00 KST) — 오리지널 3종(mongle, noya, yuzu) 자동 정본 음색+DSP 후처리 + 고정 펠트 한국인 하린(tc_62e8f21e979b3860fe2f6a24). speed 감속 없음.",
+  "voice": "mongle",
+  "defaults": {
+    "lang": "ko",
+    "seed": 1217,
+    "lufs": -16
+  },
+  "voices": {
+    "mongle": "mongle",
+    "noya": "noya",
+    "yuzu": "yuzu",
+    "harin": {
+      "id": "tc_62e8f21e979b3860fe2f6a24",
+      "name": "혜리"
+    }
+  },
+  "out": "../remotion/public/vo",
+  "trim": "both",
+  "lines": [
+    {
+      "id": "s1",
+      "role": "harin",
+      "text": "아아 하나 주세요!",
+      "emotion": "smart",
+      "prev": "눈보라 치는 겨울날 밖에서 카페로 막 들어와 앉자마자 신나게 아이스 아메리카노를 주문한다.",
+      "tempo": 0.96,
+      "seed": 2201
+    },
+    {
+      "id": "s2",
+      "role": "mongle",
+      "text": "아아, 따끈한 차인가 봐.",
+      "emotion": "normal",
+      "intensity": 0.7,
+      "tempo": 0.96,
+      "seed": 1206
+    },
+    {
+      "id": "s4",
+      "role": "harin",
+      "text": "크으, 아이스 아메리카노!",
+      "emotion": "smart",
+      "prev": "시원한 얼음 커피를 빨대로 한 모금 마시고 상쾌하게 감탄한다.",
+      "tempo": 0.98,
+      "seed": 2204
+    },
+    {
+      "id": "s5",
+      "role": "yuzu",
+      "text": "겨울에 얼음은 감기 걸려요!",
+      "tempo": 0.98,
+      "seed": 4205
+    },
+    {
+      "id": "s6",
+      "role": "noya",
+      "text": "어… 난방 켜졌는데?"
+    },
+    {
+      "id": "s7",
+      "role": "yuzu",
+      "text": "잠깐… 너무 더워요!!",
+      "tempo": 1.0,
+      "seed": 4207
+    },
+    {
+      "id": "s9",
+      "role": "yuzu",
+      "text": "저도 아아 주세요!! 얼음 많이요!!",
+      "tempo": 0.96,
+      "seed": 4209
+    }
+  ]
+}

@@ -1,0 +1,42 @@
+{
+  "모델": "M111 아아 주세요 — 오리지널 3종(몽글·노야·유주) + 펠트 하린. 한국 카페 겨울 난방 대반전",
+  "공통": "One continuous shot, no cuts. The camera is locked off exactly as in the start frame: no zoom, no pan, no tilt, no shake. Keep the exact handmade needle-felt miniature look of the start frame in every frame: fine wool felt fibres, ribbed knit yarn and short velvet textures. MONGLE is the coral-pink wool dome with ONLY two glossy black bead eyes: NO nose, NO mouth, NO arms, NO legs, NO hands and NO feet, ever. NOYA is the sleek sitting midnight-indigo velvet cat spirit with half-lidded amber glass eyes and a cream-tipped tail: NO nose and NO mouth, ever. YUZU is the small spirit wrapped in a chunky ribbed yuzu-yellow knit hooded cloak showing ONLY two glowing honey-gold crescent-moon eyes inside the dark hood shadow: NO human face, NO nose, NO mouth, NO skin. HARIN keeps the exact felted doll face, long brown hair with bangs, cream wool coat and grey scarf from the start frame. No steam, no smoke, no text, no letters, no numbers, no logos. No sound.",
+  "클립": [
+    {
+      "id": "s1",
+      "prompt": "Wide shot inside the warm winter needle-felt cafe from the start frame. ACTION: From 0 to 1.5 s Harin in her snow-dusted cream coat and grey scarf settles into her chair shivering slightly and raises one felted finger cheerfully toward the counter to order; from 1.5 to 3 s Mongle and Yuzu across the same walnut table tilt curiously toward her while Noya on the counter turns one ear gently. No mouths or noses on Mongle, Noya or Yuzu. No text anywhere. The camera does not move."
+    },
+    {
+      "id": "s2",
+      "prompt": "Extreme close-up of Mongle and Yuzu on the walnut cafe table from the start frame. ACTION: From 0 to 3 s Mongle bounces once softly with sparkling black bead eyes and Yuzu tilts its chunky yellow knit hood warmly with glowing crescent eyes, while the warm cream mug inside the fluffy thought cloud bobs softly above them. No steam, no smoke, no mouths or noses on Mongle or Yuzu. No text anywhere. The camera does not move."
+    },
+    {
+      "id": "s3",
+      "prompt": "Extreme close-up on the walnut cafe table from the start frame. ACTION: From 0 to 3 s the chunky white-and-blue felted ice cubes settle with a crisp clink inside the tall clear iced-coffee cup right in front of startled Mongle, whose round black bead eyes widen at the right edge as snow drifts past the window behind. No logos, no writing, no steam anywhere. The camera does not move."
+    },
+    {
+      "id": "s4",
+      "prompt": "Medium close shot of Harin holding the iced-coffee cup from the start frame. ACTION: From 0 to 1.4 s Harin takes a happy sip from the plain straw of the ice-packed cup; from 1.4 to 3 s she shivers comically in her grey wool scarf yet beams with pure delight, hugging the frosty cup warmly in both felted hands as snow falls outside. No logos or text anywhere. The camera does not move."
+    },
+    {
+      "id": "s5",
+      "prompt": "Extreme close-up of Yuzu at the walnut cafe table from the start frame. ACTION: From 0 to 3 s Yuzu hugs the warm cream mug and shakes its yellow knit hood gently side to side in firm disapproval of cold ice in winter, honey-gold crescent eyes earnest inside the dark hood shadow. No human face, no mouth, no steam, no smoke, no text anywhere. The camera does not move."
+    },
+    {
+      "id": "s6",
+      "prompt": "Wide shot inside the winter cafe from the start frame. ACTION: From 0 to 3 s the vintage felted standing floor heater glows warmer amber-orange bathing the cafe in toasty heat; Noya on the counter settles comfortably into the warmth while Mongle and thick-knit Yuzu at the foreground table shift restlessly starting to overheat. No fire flames, no smoke, no mouths or noses on Noya, Mongle or Yuzu. No text anywhere. The camera does not move."
+    },
+    {
+      "id": "s7",
+      "prompt": "Medium close shot at the walnut cafe table from the start frame. ACTION: From 0 to 3 s flushed Mongle and thick-knit Yuzu slump back fanning away the heat with trembling blue felt sweat drops and bright rosy heat blush, leaning away from the hot yuzu mug in front of them! Mongle has NO limbs, NO nose and NO mouth; Yuzu has NO human face and NO mouth. No steam, no text anywhere. The camera does not move."
+    },
+    {
+      "id": "s8",
+      "prompt": "Extreme close-up of Yuzu at the walnut cafe table from the start frame. ACTION: From 0 to 1.5 s Yuzu presses its yellow knit hood cheek tightly against the cold frosty cup of iced coffee in sweet relief, then leans right to the straw to take a big refreshing sip; from 1.5 to 3 s Yuzu's honey-gold eyes light up wide and sparkling! No human face, no mouth, no text anywhere. The camera does not move."
+    },
+    {
+      "id": "s9",
+      "prompt": "Wide shot at the warm winter cafe table from the start frame. ACTION: From 0 to 3 s Yuzu hugs the frosty ice-packed cup tightly and bounces eagerly toward the counter with beaming honey-gold crescent eyes to order its own iced coffee, while amused Mongle tilts beside Yuzu, Harin laughs behind, and Noya on the counter flicks its cream-tipped tail smugly twice! No mouths or noses on Yuzu, Mongle or Noya. No text anywhere. The camera does not move."
+    }
+  ]
+}

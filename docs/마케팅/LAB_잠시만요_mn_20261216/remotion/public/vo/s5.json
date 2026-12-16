@@ -1,0 +1,54 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "s5",
+ "text": "비켜 달라는 뜻입니다.",
+ "dur": 1.199,
+ "words": [
+  {
+   "text": "비켜",
+   "start": 0.02,
+   "end": 0.224
+  },
+  {
+   "text": "달라는",
+   "start": 0.271,
+   "end": 0.553
+  },
+  {
+   "text": "뜻입니다.",
+   "start": 0.6,
+   "end": 1.199
+  }
+ ],
+ "source": {
+  "key": "8c04fc304741b527ef9dcee9128a8f0e",
+  "provider": "typecast",
+  "character": null,
+  "voice": {
+   "id": "tc_5c3c52cb5827e00008dd7f3b",
+   "name": "범수",
+   "provider": "typecast",
+   "character": null
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "normal",
+   "intensity": 0.9,
+   "tempo": 0.98,
+   "seed": 5105,
+   "lufs": -16,
+   "voiceId": "tc_5c3c52cb5827e00008dd7f3b"
+  },
+  "speed": 1,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 10,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 141
+ }
+}

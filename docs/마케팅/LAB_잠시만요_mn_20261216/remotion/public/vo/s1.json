@@ -1,0 +1,51 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "s1",
+ "text": "저기요, 잠시만요!",
+ "dur": 1.552,
+ "words": [
+  {
+   "text": "저기요,",
+   "start": 0.05,
+   "end": 0.352
+  },
+  {
+   "text": "잠시만요!",
+   "start": 0.754,
+   "end": 1.552
+  }
+ ],
+ "source": {
+  "key": "74468f2f39d5e2386eb6dea300a9f143",
+  "provider": "typecast",
+  "character": null,
+  "voice": {
+   "id": "tc_6a3350f8e5a50a4abe948fa8",
+   "name": "도윤",
+   "provider": "typecast",
+   "character": null
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "smart",
+   "intensity": 1,
+   "tempo": 1,
+   "seed": 3104,
+   "lufs": -16,
+   "voiceId": "tc_6a3350f8e5a50a4abe948fa8",
+   "prev": "지하철 역에 도착해 문이 열리자 밝고 또렷하게 앞사람에게 말한다.",
+   "next": ""
+  },
+  "speed": 1,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 10,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 215
+ }
+}

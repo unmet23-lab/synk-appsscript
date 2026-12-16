@@ -1,0 +1,46 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "s6",
+ "text": "감사합니다!",
+ "dur": 0.915,
+ "words": [
+  {
+   "text": "감사합니다!",
+   "start": 0.02,
+   "end": 0.915
+  }
+ ],
+ "source": {
+  "key": "d30f6f65deaf9ca6f0434e5595c5c54e",
+  "provider": "typecast",
+  "character": null,
+  "voice": {
+   "id": "tc_6a3350f8e5a50a4abe948fa8",
+   "name": "도윤",
+   "provider": "typecast",
+   "character": null
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "smart",
+   "intensity": 1,
+   "tempo": 0.98,
+   "seed": 3106,
+   "lufs": -16,
+   "voiceId": "tc_6a3350f8e5a50a4abe948fa8",
+   "prev": "앞사람들이 양옆으로 길을 터 주자 무사히 지하철에서 내리며 고맙게 인사한다.",
+   "next": ""
+  },
+  "speed": 1,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 10,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 178
+ }
+}

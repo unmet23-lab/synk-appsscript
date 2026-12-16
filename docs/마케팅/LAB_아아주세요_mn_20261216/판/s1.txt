@@ -1,0 +1,10 @@
+Use your image generation tool to create exactly ONE image. Do not write code, do not edit files, do not run shell commands. After the image is generated, reply with one short line describing it.
+
+IMAGE BRIEF — one panel of a vertical comedy short: a handmade needle-felt miniature diorama photographed with a macro lens, portrait 9:16 (1080x1920), gentle depth of field, cozy warm winter cafe lighting.
+
+Attached images in order: (1) HARIN reference, (2) MONGLE reference, (3) YUZU reference, (4) NOYA reference, (5) key panel of the winter cafe.
+
+SCENE (WIDE SHOT at the winter cafe table as HARIN joins):
+Outside the large wooden cafe window, white felt snowflakes fall against a wintry blue dusk. At the foreground walnut cafe table where MONGLE (coral dome, NO nose/mouth/arms/legs) and YUZU (chunky yuzu-yellow ribbed knit hood, dark hood shadow with glowing honey-gold crescent eyes — NO face/mouth) are already seated, HARIN (cream wool-felt coat and grey wool scarf with a couple of tiny white felt snowflakes on her shoulders, chestnut-brown hair with bangs) has just sat down across the same table, shivering slightly yet raising one felted finger cheerfully toward the counter with a bright smile as she orders! On the counter edge to the right, NOYA (midnight-indigo velvet cat, amber glass eyes, cream tail tip, NO nose/mouth) watches calmly. Keep the cafe interior identical to the fifth reference.
+
+LAYOUT & RULES: keep the TOP 22% calm and uncluttered for titles. Keep faces away from the bottom 15%. Absolutely NO text, letters, numbers, menu writing, cup logos, speech bubbles, steam, smoke, emoji or watermarks anywhere.

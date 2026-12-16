@@ -1,0 +1,10 @@
+Use your image generation tool to create exactly ONE image. Do not write code, do not edit files, do not run shell commands. After the image is generated, reply with one short line describing it.
+
+IMAGE BRIEF — one panel of a vertical comedy short: a handmade needle-felt miniature diorama photographed with a macro lens, portrait 9:16 (1080x1920), gentle depth of field.
+
+Attached images in order: (1) MONGLE reference, (2) BITO reference, (3) DOYOON reference, (4) YUZU reference, (5) key panel of the subway car.
+
+SCENE (WIDE SHOT of the subway doorway during passenger exchange):
+MONGLE (coral dome, NO nose/mouth/arms/legs) and BITO (steel-blue spacesuit, ice-blue LCD eyes) have stepped back inside the car on the left to let DOYOON in his mustard puffer jacket step off onto the platform on the left with a grateful bow; at the exact same moment from the right side of the platform, YUZU (chunky ribbed yuzu-yellow knit hooded cloak, dark hood shadow with glowing honey-gold crescent eyes — NO human face, NO mouth) boards into the center of the doorway pulling a huge chunky brown needle-felted rolling travel suitcase with a colorful travel sticker patch (no letters) and holding a small open green-cover felt phrasebook! Keep the subway interior identical to the fifth reference.
+
+LAYOUT & RULES: keep the TOP 22% calm and uncluttered. Keep faces/eyes away from the bottom 15%. Absolutely NO text, letters, numbers, signs, speech bubbles, emoji or watermarks anywhere.
