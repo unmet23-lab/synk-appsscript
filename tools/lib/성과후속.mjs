@@ -142,7 +142,7 @@ function 검수자리(폴더, 대기, 시작, 지금ms, 결과) {
       }
       확인(st.isDirectory());
       // 최근 날짜부터 확인한다. 날짜, 검수, 묶음, 파일 중 어느 단계에서도 링크를 따르지 않는다.
-      for (let ms = 지금ms, i = 0; i < 14 && 셈.한국날(ms) >= 시작; i++, ms -= 하루) {
+      for (let ms = 지금ms, i = 0; i < 28 && 셈.한국날(ms) >= 시작; i++, ms -= 하루) {
         const 날 = path.join(곳, 셈.한국날(ms).replaceAll('-', ''));
         try {
           const 날짜 = fs.lstatSync(날, { throwIfNoEntry: false });
@@ -162,12 +162,12 @@ function 검수자리(폴더, 대기, 시작, 지금ms, 결과) {
   return 목록;
 }
 
-export function 반복확인(폴더, 장목록, 시작, 지금ms, 이력, 대기 = []) {
+export function 반복확인(폴더, 장목록, 시작, 지금ms, 이력, 대기 = [], 조회ms = 지금ms) {
   const 결과 = 빈검수('정상'), 작업 = new Set(), 기록 = 기준들.map(() => new Map());
   const 정렬 = [...장목록].sort((a, b) => b.length - a.length);
   const 후보 = new Map();
   const 작업찾기 = 이름 => 정렬.find(k => 이름 === 'origin-' + k || 이름.startsWith('origin-' + k + '-'));
-  for (const 자리 of 검수자리(폴더, 대기, 시작, 지금ms, 결과)) {
+  for (const 자리 of 검수자리(폴더, 대기, 시작, 조회ms, 결과)) {
     let 목록;
     try {
       목록 = fs.readdirSync(자리.폴더, { withFileTypes: true });
@@ -338,17 +338,24 @@ export function 사업확인(뿌리, 표, 지금ms) {
   }
 }
 
-export function 운영근거(뿌리, 표, 장목록, 시작, 지금ms, 이력) {
-  if (!뿌리) return { 집계상태: '별도 실행', 관측: [], 반복: 빈검수('별도 실행') };
+// 검수 시각으로 기간을 나누고, 지난 기간 뒤에 보관된 묶음도 현재 위치에서 읽는다.
+export function 운영반복(뿌리, 장목록, 시작, 끝ms, 이력, 조회ms = 끝ms) {
+  if (!뿌리) return 빈검수('별도 실행');
   const tmp = path.join(뿌리, '.tmp');
-  let 반복, 관측 = [], 집계상태 = '승인 집계 없음';
   try {
     확인(fs.lstatSync(tmp).isDirectory());
     const 대기 = process.platform === 'win32' && !process.env.NODE_TEST_CONTEXT
       && fs.existsSync(정리.기본.임시) && fs.realpathSync.native(tmp) === fs.realpathSync.native(정리.기본.임시)
       ? [정리.기본.대기, 정리.기본.먼대기] : [];
-    반복 = 반복확인(path.join(tmp, '검수'), 장목록, 시작, 지금ms, 이력, 대기);
-  } catch (e) { 반복 = 빈검수(e.code === 'ENOENT' ? '자료 없음' : '읽기 확인'); }
+    return 반복확인(path.join(tmp, '검수'), 장목록, 시작, 끝ms, 이력, 대기, 조회ms);
+  } catch (e) { return 빈검수(e.code === 'ENOENT' ? '자료 없음' : '읽기 확인'); }
+}
+
+export function 운영근거(뿌리, 표, 장목록, 시작, 지금ms, 이력) {
+  const 반복 = 운영반복(뿌리, 장목록, 시작, 지금ms, 이력);
+  if (!뿌리) return { 집계상태: '별도 실행', 관측: [], 반복 };
+  const tmp = path.join(뿌리, '.tmp');
+  let 관측 = [], 집계상태 = '승인 집계 없음';
   try {
     const 기본 = path.join(tmp, '오리진'), 위치 = path.join(기본, '승인성과');
     확인([tmp, 기본, 위치].every(p => fs.lstatSync(p).isDirectory()));

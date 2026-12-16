@@ -4,6 +4,7 @@ import { createHash } from 'node:crypto';
 import { 비교하기 } from './lib/성과비교.mjs';
 import { 비교읽기 } from './lib/업무효과.mjs';
 import { 개선점검, 상세글 } from './lib/개선점검.mjs';
+import { 사례모음, 사례추천 } from './lib/부서사례.mjs';
 import { 작업제안, 사전점검, 협업추천 } from './lib/개선기획.mjs';
 import 판 from './오리진판.js';
 import fs from 'node:fs';
@@ -151,7 +152,7 @@ export async function 운영보고(r, 지금ms, 표, 뿌리, 조회) {
   const 이력 = new Map();
   const 보고 = 보고하기(r, 지금ms, 표, 뿌리, 이력);
   if (!뿌리 || (process.env.NODE_TEST_CONTEXT && !조회) || !Number.isFinite(지금ms) || Math.abs(Date.now() - 지금ms) > 600000) return 보고;
-  try { return await 개선점검(보고, 뿌리, 지금ms, r.진단자료?.장목록, 이력, 조회); }
+  try { return await 개선점검(보고, 뿌리, 지금ms, r.진단자료?.장목록, 이력, 조회, r.결과); }
   catch { 보고.요점.push('업무 개선 자료를 대조하지 못했습니다.'); return 보고; }
 }
 
@@ -285,13 +286,14 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   } else if (args.length === 2 && ['--작업', '--기획'].includes(args[0]) && args[1].trim() && !args[1].startsWith('--')) {
     const 현재ms = Date.now();
     const 원본 = 반응.판정하기({ 장부미갱신: true, 성과: true, 현재ms, 보고근거: true });
-    const { 반복 } = 보고하기(원본, 현재ms, 담당표(), 운영뿌리());
-    const 장 = args[0] === '--작업' && 판.판읽기().find(x => x.id === args[1]);
+    const { 반복, 화면 } = 보고하기(원본, 현재ms, 담당표(), 운영뿌리());
+    const 장들 = 판.판읽기(), 모음 = 사례모음(장들, 현재ms, 화면, 원본.결과);
+    const 장 = args[0] === '--작업' && 장들.find(x => x.id === args[1]);
     if (args[0] === '--작업' && !장) {
       console.error('판에 있는 작업 번호를 확인하세요.'); process.exitCode = 2;
     } else {
-      const 결과 = 장 ? 작업제안(장, 반복.첫시험) :
-        { ...사전점검(args[1], '미정', 반복.첫시험), 협업: 협업추천(args[1]) };
+      const 결과 = 장 ? 작업제안(장, 반복.첫시험, 모음) :
+        { ...사전점검(args[1], '미정', 반복.첫시험), 협업: 협업추천(args[1]), 사례: 사례추천(모음, args[1]) };
       console.log(JSON.stringify({ 지적자료: 반복.상태, ...결과 }, null, 2));
     }
   } else if (args.length && !(args.length === 1 && args[0] === '--json')) {

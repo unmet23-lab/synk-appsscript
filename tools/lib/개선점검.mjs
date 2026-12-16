@@ -2,6 +2,10 @@ import fs from 'node:fs';
 import 판 from '../오리진판.js';
 import { 검수분석 } from './개선기획.mjs';
 import { 업무효과 } from './업무효과.mjs';
+import { 운영반복 } from './성과후속.mjs';
+import { 변화글 } from './개선추적.mjs';
+import { 사례모음 } from './부서사례.mjs';
+import 성과 from './오리진성과.cjs';
 
 // 기존 아침 점검의 읽기 전용 집계를 재사용한다. 인증 설정 누락은 미응답 0건과 다르다.
 async function 운영조회() {
@@ -31,7 +35,7 @@ export async function 문의대조(조회 = 운영조회, 장부읽기 = () =>
   } catch { return 미확인; }
 }
 
-export async function 개선점검(보고, 뿌리, 지금ms, 장목록, 이력, 조회) {
+export async function 개선점검(보고, 뿌리, 지금ms, 장목록, 이력, 조회, 결과들 = []) {
   const 문의 = await 문의대조(조회);
   const 관측 = 보고.실적.flatMap(x => Array.isArray(x.장기성과) ? x.장기성과 : []);
   const 효과 = 업무효과(뿌리, 관측, 지금ms);
@@ -39,7 +43,11 @@ export async function 개선점검(보고, 뿌리, 지금ms, 장목록, 이력, 
   try {
     const 장들 = 판.판읽기();
     const 이름 = new Set(장목록);
-    const 결과 = 검수분석(장들, 지금ms, 보고.반복, 이력);
+    const 직전끝 = Date.parse(보고.검수.시작 + 'T00:00:00+09:00') - 1;
+    const 지난이력 = new Map();
+    const 지난반복 = 운영반복(뿌리, 장목록, 성과.검수집계([], 직전끝).시작, 직전끝, 지난이력, 지금ms);
+    const 모음 = 사례모음(장들, 지금ms, 보고.화면, 결과들);
+    const 결과 = 검수분석(장들, 지금ms, 보고.반복, 이력, { 지난반복, 지난이력, 모음 });
     if (장들.length === 이름.size && 장들.every(x => 이름.has(x.id))
         && JSON.stringify(보고.검수) === JSON.stringify(결과.이번)) 분석 = 결과;
   } catch { /* 판이 바뀌거나 손상됐을 때 수치를 섞지 않는다. */ }
@@ -52,6 +60,13 @@ export async function 개선점검(보고, 뿌리, 지금ms, 장목록, 이력, 
     줄.push('검수한 작업 ' + 작업수 + '건. ' + (집중.length
       ? '수정 ' + 이번.전체.수정횟수 + '회 중 ' + 집중수정 + '회가 ' + 집중.length + '건에 집중됐습니다. ' : '')
       + '설계와 기획 단계 ' + 예정.length + '건 중 ' + 예정.filter(x => x.보강).length + '건은 먼저 위험을 확인하세요.');
+    const { 변화, 미통과현황: 상태, 사례공유: 공유 } = 분석;
+    줄.push(변화글(변화));
+    if (상태.횟수) {
+      const 분류 = [...new Set(상태.목록.map(x => x.구분))].map(k => k + ' ' + 상태.목록.filter(x => x.구분 === k).length + '건');
+      줄.push('미통과 ' + 상태.횟수 + '회가 있었던 작업 ' + 상태.작업수 + '건 중 ' + 분류.join(', ') + '.');
+    }
+    줄.push('다른 부서 사례를 추천한 기획 ' + 공유.추천작업 + '건, 최근 14일 적용 기록 ' + 공유.적용기록.length + '건.');
   } else 줄.push('판과 검수 기록의 기준이 달라 작업별 진단을 보류했습니다.');
   줄.push('자동화별 품질 비교 ' + (효과.비교.length ? 효과.비교.length + '건, 필수 조건 미달 ' +
     효과.비교.filter(x => x.품질.실패).length + '건' : 효과.상태) + '.');
@@ -66,8 +81,14 @@ export function 상세글({ 분석, 효과 }) {
     const 이전 = 분석.이전;
     줄.push('직전 기간 ' + 이전.시작 + '부터 ' + 이전.끝 + '까지 검수 ' + 이전.전체.검수 +
       '회. 업무 구성과 표본이 다르면 변화의 원인을 단정할 수 없습니다.');
-    for (const x of 분석.재발) 줄.push(x.유형 + ' 반복 지적 후 관련 작업 ' + x.다음작업.length +
-      '/5건 관찰, 같은 유형 ' + x.재확인.length + '건. 원인 일치 여부는 별도 대조합니다.');
+    for (const x of 분석.미통과현황.목록)
+      줄.push(x.id + '  미통과 ' + x.횟수 + '회, 현재 ' + x.상태 + ' (' + x.구분 + ')');
+    const 셈 = x => x.대상.length ? x.같은유형.length + '/' + x.대상.length + '건' : '관측 없음';
+    줄.push('반복 지적 뒤 관련 작업에서 같은 유형이 나온 수 (유형별 최대 5건). 직전 자료 ' +
+      분석.변화.이전자료 + ', 현재 자료 ' + 분석.변화.현재자료 + '.');
+    for (const x of 분석.변화.유형별) 줄.push(x.유형 + '  직전 ' + 셈(x.이전) + ', 현재 ' + 셈(x.현재));
+    for (const x of 분석.예정) for (const s of x.사례)
+      줄.push(x.id + '  ' + s.부서 + '의 ' + s.id + '  ' + s.방법 + (s.이용 ? ' 이용 집계 확인.' : ' 검수 통과, 이용 효과 미확인.'));
     for (const x of 분석.예정.filter(x => x.보강)) {
       줄.push(x.id + '  ' + x.권장 + ' (' + x.이유.join(', ') + ')');
       if (x.확인.length) 줄.push('  ' + x.확인[0].시험);
