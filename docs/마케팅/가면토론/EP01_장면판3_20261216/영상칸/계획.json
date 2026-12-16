@@ -1,0 +1,123 @@
+{
+ "_예산": 260,
+ "M4": {
+  "model": "Omni 1.2 Flash",
+  "n": 1,
+  "cost": "12",
+  "dur": "4초",
+  "proj": "omni",
+  "start": "M4",
+  "key": "smooths the sign slowly from left to right",
+  "ratio": "16:9"
+ },
+ "M5": {
+  "model": "Omni 1.2 Flash",
+  "n": 1,
+  "cost": "12",
+  "dur": "4초",
+  "proj": "omni",
+  "start": "M5",
+  "key": "leans in a little toward the small white sign",
+  "ratio": "16:9"
+ },
+ "M6": {
+  "model": "Omni 1.2 Flash",
+  "n": 1,
+  "cost": "15",
+  "dur": "5초",
+  "proj": "omni",
+  "start": "M6",
+  "key": "takes the cup from her hands",
+  "ratio": "16:9"
+ },
+ "M8": {
+  "model": "Omni 1.2 Flash",
+  "n": 1,
+  "cost": "15",
+  "dur": "5초",
+  "proj": "omni",
+  "start": "M8",
+  "key": "his eyes slide over his shoulder toward the bright window",
+  "ratio": "16:9"
+ },
+ "M9": {
+  "model": "Omni 1.2 Flash",
+  "n": 1,
+  "cost": "15",
+  "dur": "5초",
+  "proj": "omni",
+  "start": "M9",
+  "key": "rolls his lips inward and his eyes slide away",
+  "ratio": "16:9"
+ },
+ "M10": {
+  "model": "Omni 1.2 Flash",
+  "n": 1,
+  "cost": "12",
+  "dur": "4초",
+  "proj": "omni",
+  "start": "M10",
+  "key": "the smile freezes in place exactly as it is",
+  "ratio": "16:9"
+ },
+ "M12": {
+  "model": "Omni 1.2 Flash",
+  "n": 1,
+  "cost": "15",
+  "dur": "5초",
+  "proj": "omni",
+  "start": "M12",
+  "key": "turns his head back toward the shop",
+  "ratio": "16:9"
+ },
+ "M13": {
+  "model": "Omni 1.2 Flash",
+  "n": 1,
+  "cost": "15",
+  "dur": "5초",
+  "proj": "omni",
+  "start": "M13",
+  "key": "pulls the chair out with his free hand",
+  "ratio": "16:9"
+ },
+ "M14": {
+  "model": "Omni 1.2 Flash",
+  "n": 1,
+  "cost": "12",
+  "dur": "4초",
+  "proj": "omni",
+  "start": "M14",
+  "key": "the focus glides slowly from the cup to the chalkboard",
+  "ratio": "16:9"
+ },
+ "M15": {
+  "model": "Omni 1.2 Flash",
+  "n": 1,
+  "cost": "12",
+  "dur": "4초",
+  "proj": "omni",
+  "start": "M15",
+  "key": "lifts the cup a little higher toward the counter",
+  "ratio": "16:9"
+ },
+ "M16": {
+  "model": "Omni 1.2 Flash",
+  "n": 1,
+  "cost": "12",
+  "dur": "4초",
+  "proj": "omni",
+  "start": "M16",
+  "key": "her eyes do not smile",
+  "ratio": "16:9"
+ },
+ "M21": {
+  "model": "Omni 1.2 Flash",
+  "n": 1,
+  "cost": "15",
+  "dur": "5초",
+  "proj": "omni",
+  "start": "M21",
+  "key": "peels the whole sign off the glass in one smooth pull",
+  "ratio": "16:9"
+ }
+}
