@@ -1,0 +1,120 @@
+{
+  "_안내": "PULSE 가격표의 값과 사실만 둔다. 고객에게 보이는 글은 모두 문구.json(카본)에 있다. 값의 근거는 ../README.md. 값을 바꾸면 크몽 상품, PULSE 앱 의뢰서(public/pulse-app/request-data.mjs, demo-film.mjs), synk.im의 값 줄, 결제_환불_다섯줄.md ②와 같은 날 맞춘다.",
+  "판": "2026-12-17 새 값(승인 전)",
+  "유효일수": 30,
+  "연락": {
+    "메일": "hello@synk.im",
+    "의뢰서": "https://workspace.synk.im/pulse-app/?start=request",
+    "예시방": "https://workspace.synk.im/pulse-app/?demo=film",
+    "진단": "https://synk.im/studio/fit/"
+  },
+  "상품": [
+    {
+      "id": "s15",
+      "값": 290000,
+      "컷": 6,
+      "일": 10,
+      "수정": 2,
+      "그림": "film-rivet.webp"
+    },
+    {
+      "id": "s30",
+      "값": 590000,
+      "컷": 12,
+      "일": 14,
+      "수정": 3,
+      "그림": "film-noctin.webp"
+    },
+    {
+      "id": "s60",
+      "값": 1290000,
+      "컷": 20,
+      "일": 21,
+      "수정": 3,
+      "그림": "film-seoullo.webp"
+    },
+    {
+      "id": "corp",
+      "값": 2500000,
+      "부터": true,
+      "그림": "film-jamkkan.webp"
+    }
+  ],
+  "비교열": [
+    "s15",
+    "s30",
+    "s60"
+  ],
+  "옵션": [
+    {
+      "id": "photo",
+      "값": 99000
+    },
+    {
+      "id": "variant",
+      "값": 49000
+    },
+    {
+      "id": "revision",
+      "값": 49000
+    },
+    {
+      "id": "ratio",
+      "값": 49000
+    },
+    {
+      "id": "language",
+      "값": 99000,
+      "부터": true
+    }
+  ],
+  "맞춤": [
+    {
+      "id": "model",
+      "값": null
+    },
+    {
+      "id": "mascot",
+      "값": null
+    },
+    {
+      "id": "founder",
+      "값": null
+    }
+  ],
+  "표지그림": [
+    "film-noctin.webp",
+    "film-jamkkan.webp",
+    "film-rivet.webp",
+    "film-seoullo.webp"
+  ],
+  "작업방그림": [
+    "room-conti.webp",
+    "room-scene.webp",
+    "room-film.webp"
+  ],
+  "작품그림": [
+    "film-jamkkan.webp",
+    "film-seoullo.webp",
+    "film-noctin.webp",
+    "film-rivet.webp"
+  ],
+  "출연진": [
+    "F12",
+    "F13",
+    "F14",
+    "F08",
+    "M11",
+    "M12",
+    "M13",
+    "M14",
+    "M07",
+    "M08"
+  ],
+  "다른점그림": [
+    "room-phone.webp",
+    "film-rivet-end.webp",
+    "cast-F12.webp",
+    "film-noctin.webp"
+  ]
+}
