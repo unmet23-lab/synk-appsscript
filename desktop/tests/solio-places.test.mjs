@@ -4,7 +4,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import {
-  PLACES, PLACE_LABEL, SETUP_ROOMS, SETUP_WINDOWS, SETUP_FIRST, SETUP_LABEL, SETUP_DROPPED, PLACE_ALIAS, AXIS_ALIAS, DETAIL_LABEL,
+  PLACES, PLACE_LABEL, SETUP_ROOMS, SETUP_WINDOWS, SETUP_FIRST, SETUP_LABEL, SETUP_DROPPED, PLACE_ALIAS, AXIS_ALIAS, DETAIL_LABEL, OVER_ROOMS, ROOM_LABEL, SHOP,
   placeKey, placeOf, placeTabs, placeBar, moreItems, fanPlaces,
 } from '../renderer/solio-places.mjs';
 
@@ -32,21 +32,29 @@ test('옛 방 열쇠와 옛 축은 새 자리로 한 번에 풀린다', () => {
   assert.deepEqual([placeKey(null), placeKey('toString')], [null, 'toString'], '물려받은 이름은 별칭이 아니다');
 });
 
-test('지금 자리: 안쪽 방은 연 곳의 안이고, 설정과 내 계정은 더 보기, 사업계획서 심사는 내 가게다', () => {
-  const at = o => { const p = placeOf(o); return [p.place, p.room]; };
-  assert.deepEqual(at({ prog: 'oneclick' }), ['oneclick', null]);
-  assert.deepEqual(at({}), ['oneclick', null]);
-  assert.deepEqual(at({ prog: 'office-oneclick' }), ['oneclick', null]);
-  assert.deepEqual(at({ prog: 'more' }), ['more', null]);
-  assert.deepEqual(at({ prog: 'design-brand' }), ['setup', 'design-brand']);
-  assert.deepEqual(at({ prog: 'design-studio' }), ['setup', 'design-canon']);
-  assert.deepEqual(at({ prog: 'bizplan' }), ['setup', 'bizplan']);
-  // 안쪽 방과 곁방은 연 곳(from)의 안이다. 모르는 곳이면 오늘이다
-  assert.deepEqual([at({ prog: 'health' }), at({ prog: 'office', from: 'more' }), at({ prog: 'office', from: 'setup' })], [['oneclick', 'health'], ['more', 'office'], ['oneclick', 'office']]);
-  assert.deepEqual([at({ prog: 'oneclick', aside: 'pc' }), at({ prog: 'more', aside: 'pc', from: 'more' }), at({ prog: 'oneclick', aside: 'manage' })], [['oneclick', 'pc'], ['more', 'pc'], ['oneclick', 'subs']]);
-  assert.deepEqual([at({ prog: 'design-brand', aside: 'settings' }), at({ prog: 'oneclick', aside: 'account' })], [['more', 'settings'], ['more', 'account']]);
+test('지금 자리: 안쪽 방은 연 곳의 안이고, 위에 뜨는 것(설정, 내 계정, 알림, 내 PC 진단)은 연 자리에 그대로 서서 바로 밑의 것을 든다(4-4절 판 2)', () => {
+  const at = o => { const p = placeOf(o); return [p.place, p.room, p.under]; };
+  assert.deepEqual(at({ prog: 'oneclick' }), ['oneclick', null, null]);
+  assert.deepEqual(at({}), ['oneclick', null, null]);
+  assert.deepEqual(at({ prog: 'office-oneclick' }), ['oneclick', null, null]);
+  assert.deepEqual(at({ prog: 'more' }), ['more', null, null]);
+  assert.deepEqual(at({ prog: SHOP }), ['setup', null, null], '내 가게의 첫 화면은 요약 한 장이다');
+  assert.deepEqual(at({ prog: 'design-brand' }), ['setup', 'design-brand', null]);
+  assert.deepEqual(at({ prog: 'design-studio' }), ['setup', 'design-canon', null]);
+  assert.deepEqual(at({ prog: 'bizplan' }), ['setup', 'bizplan', null]);
+  // 안쪽 방은 연 곳(from)의 안이다. 모르는 곳이면 오늘이다
+  assert.deepEqual([at({ prog: 'health' }), at({ prog: 'office', from: 'more' }), at({ prog: 'office', from: 'setup' })], [['oneclick', 'health', null], ['more', 'office', null], ['oneclick', 'office', null]]);
+  // 위에 뜨는 것은 연 자리에 그대로 서고, 밑에 방이 있으면 그 방을 든다
+  assert.deepEqual([at({ prog: 'oneclick', aside: 'pc' }), at({ prog: 'more', aside: 'pc', from: 'more' }), at({ prog: 'oneclick', aside: 'manage' })], [['oneclick', 'pc', null], ['more', 'pc', null], ['oneclick', 'manage', null]]);
+  assert.deepEqual([at({ prog: 'design-brand', aside: 'settings' }), at({ prog: 'more', aside: 'account' })], [['setup', 'settings', 'design-brand'], ['more', 'account', null]]);
+  // 설정에서 연 내 PC 진단은 설정 위에, 알림에서 연 설정은 알림 위에 선다. 알림은 늘 맨 위다
+  assert.deepEqual(at({ prog: 'oneclick', aside: 'pc', parent: 'settings' }), ['oneclick', 'pc', 'settings']);
+  assert.deepEqual(at({ prog: 'oneclick', aside: 'pc', parent: 'pc' }), ['oneclick', 'pc', null], '자기 자신을 밑에 두지 않는다');
+  assert.deepEqual(at({ prog: 'more', aside: 'settings', resume: true }), ['more', 'settings', 'inbox']);
+  assert.deepEqual(at({ prog: 'health', inbox: true }), ['oneclick', 'inbox', 'health']);
+  assert.deepEqual(at({ prog: 'more', inbox: true }), ['more', 'inbox', null]);
   // 처음 안내가 서 있으면 뒤의 방과 상관없이 오늘이다
-  assert.deepEqual(at({ prog: 'subs', todoOpen: true }), ['oneclick', 'todo']);
+  assert.deepEqual(at({ prog: 'subs', todoOpen: true }), ['oneclick', 'todo', null]);
 });
 
 test('머리의 탭 셋: 지금 자리 하나만 고른 표시이고, 남은 할 일 수는 오늘이 아닌 곳에서만 오늘 탭에 선다', () => {
@@ -57,29 +65,33 @@ test('머리의 탭 셋: 지금 자리 하나만 고른 표시이고, 남은 할
   for (const count of [0, -1, 1.5, NaN, null, '3']) assert.equal(placeTabs({ place: 'more', count })[0].count, 0, String(count));
 });
 
-test('머리 아래 한 줄: 오늘과 더 보기 자신에는 없고, 내 가게에는 작은 탭이, 안쪽 방에는 연 곳으로 돌아가는 단추가 선다', () => {
-  assert.equal(placeBar({ place: 'oneclick', room: null }), null);
-  assert.equal(placeBar({ place: 'more', room: null }), null);
-  assert.deepEqual([placeBar({ place: 'more', room: 'settings' }), placeBar({ place: 'more', room: 'account' })], [null, null], '설정과 내 계정은 곁방이 제 머리를 갖는다');
-  const setup = placeBar({ place: 'setup', room: 'design-refs', can: { motif: true, export: false } });
-  assert.deepEqual([setup.back, setup.here, setup.on], [null, '내 가게', 'design-refs']);
-  assert.deepEqual(setup.items.map(i => [i.key, i.label, i.kind]), [
-    ['design-canon', '내 가게 정보', 'room'], ['design-brand', '브랜드 키트', 'room'], ['bizplan', 'AI 심사', 'room'], ['design-refs', '참고 디자인', 'room'], ['design-mcp', '외부 도구 연결', 'room'], ['motif', '내 모티프', 'window']]);
-  assert.equal(placeBar({ place: 'setup', room: 'design-canon', can: { motif: true, export: true } }).items.length, SETUP_ROOMS.length + 2);
-  assert.equal(placeBar({ place: 'setup', room: 'design-canon' }).items.length, SETUP_ROOMS.length);
-  assert.equal(placeBar({ place: 'setup', room: 'bizplan' }).on, 'bizplan');
-  assert.deepEqual(placeBar({ place: 'oneclick', room: 'todo' }), { axis: 'detail', back: { key: 'oneclick', label: '오늘' }, here: '처음 안내', items: [], on: null });
-  assert.deepEqual(placeBar({ place: 'more', room: 'office' }), { axis: 'detail', back: { key: 'more', label: '더 보기' }, here: 'AI 직원', items: [], on: null });
+test('머리 아래 한 줄: 자리의 첫 화면에는 없고, 방과 그 위에 뜨는 것에는 「‹ 돌아갈 곳 | 지금 방」 한 줄이 선다(4-3절 판 2)', () => {
+  for (const place of ['oneclick', 'setup', 'more']) assert.equal(placeBar({ place, room: null }), null, place);
+  assert.equal(placeBar({ place: 'nowhere', room: 'pc' }), null, '모르는 자리');
+  assert.deepEqual(placeBar({ place: 'setup', room: 'design-refs' }), { back: { key: 'setup', label: '내 가게' }, here: '참고 디자인' });
+  assert.deepEqual(placeBar({ place: 'setup', room: 'bizplan' }), { back: { key: 'setup', label: '내 가게' }, here: 'AI 심사' });
+  assert.deepEqual(placeBar({ place: 'oneclick', room: 'todo' }), { back: { key: 'oneclick', label: '오늘' }, here: '처음 안내' });
+  assert.deepEqual(placeBar({ place: 'more', room: 'office' }), { back: { key: 'more', label: '더 보기' }, here: 'AI 직원' });
   assert.equal(placeBar({ place: 'oneclick', room: 'visits' }).here, '방문자와 사이트');
-  assert.equal(placeBar({ place: 'oneclick', room: 'visits', label: '내 사이트' }).here, '내 사이트');
+  // 위에 뜨는 것은 닫아서(over) 돌아가고, 밑의 것이 있으면 그 이름을 말한다
+  assert.deepEqual(placeBar({ place: 'more', room: 'settings' }), { back: { key: 'over', label: '더 보기' }, here: '설정' });
+  assert.deepEqual(placeBar({ place: 'more', room: 'account' }), { back: { key: 'over', label: '더 보기' }, here: '내 계정' });
+  assert.deepEqual(placeBar({ place: 'oneclick', room: 'manage' }), { back: { key: 'over', label: '오늘' }, here: '연결한 계정' });
+  assert.deepEqual(placeBar({ place: 'oneclick', room: 'pc', under: 'settings' }), { back: { key: 'over', label: '설정' }, here: '내 PC 진단' });
+  assert.deepEqual(placeBar({ place: 'setup', room: 'settings', under: 'design-brand' }), { back: { key: 'over', label: '브랜드 키트' }, here: '설정' });
+  assert.deepEqual(placeBar({ place: 'oneclick', room: 'inbox', under: 'health' }), { back: { key: 'over', label: 'SNS 상태' }, here: '알림' });
+  assert.deepEqual(placeBar(placeOf({ prog: 'more', aside: 'settings', resume: true })), { back: { key: 'over', label: '알림' }, here: '설정' });
+  assert.deepEqual([...OVER_ROOMS], ['pc', 'manage', 'settings', 'account', 'inbox', 'community']);
+  for (const k of [...OVER_ROOMS, ...SETUP_ROOMS, ...SETUP_WINDOWS, ...Object.keys(DETAIL_LABEL)]) assert.ok(ROOM_LABEL[k], k);
+  for (const s of strings(ROOM_LABEL)) { assert.doesNotMatch(s, BANNED, s); assert.doesNotMatch(s, OLD, s); }
 });
 
-test('더 보기의 줄: 열 수 있는 것만 정한 차례로 서고, 알림은 새 알림 수를 말한다', () => {
+test('더 보기의 줄: 열 수 있는 것만 정한 차례로 서고, 알림은 새 알림 수를 말한다. 사업 점검은 내 가게의 일하는 순서로 옮겼다(4-2절 판 2)', () => {
   assert.deepEqual(moreItems().map(i => i.key), ['inbox', 'settings']);
   const all = moreItems({ shortform: true, ops: true, office: true, books: true, community: true, calm: true, account: true, inboxCount: 2 });
-  assert.deepEqual(all.map(i => [i.key, i.label]), [['shortform', '가게 숏폼'], ['ops', '사업 점검'], ['office', 'AI 직원'], ['inbox', '알림'], ['books', 'SYNK 서재'], ['community', '커뮤니티'],
+  assert.deepEqual(all.map(i => [i.key, i.label]), [['shortform', '가게 숏폼'], ['office', 'AI 직원'], ['inbox', '알림'], ['books', 'SYNK 서재'], ['community', '커뮤니티'],
     ['calm', 'SYNK Calm'], ['settings', '설정'], ['account', '내 계정']]);
-  assert.deepEqual([all[3].line, all[3].count, moreItems({ inboxCount: 0 })[0].line], ['새 알림 2건', 2, '지난 7일 동안 일어난 일']);
+  assert.deepEqual([all[2].line, all[2].count, moreItems({ inboxCount: 0 })[0].line], ['새 알림 2건', 2, '지난 7일 동안 일어난 일']);
   assert.ok(all.every(i => i.line && i.line.length <= 24), '줄마다 한 줄 설명이 있다');
   for (const s of strings(all)) { assert.doesNotMatch(s, BANNED, s); assert.doesNotMatch(s, OLD, s); }
 });
@@ -95,21 +107,24 @@ test('「SOLIO」 펼침의 자리는 머리의 탭과 같은 셋이고, 아무 
 });
 
 /* ── 자리 틀(renderer/solio-places.css): 방마다 시작 높이가 달라 위쪽이 75~121px씩 비던 것을 한 값으로 모았다. 실제 높이는 tools/solio-today-browser-check.cjs의 rooms가 잰다 ── */
-test('자리 틀: 모든 방은 머리 선의 아래끝(--pl-b)에서 시작하고, 알림과 커뮤니티가 선 동안 뒤 방의 줄은 쉰다', () => {
+test('자리 틀: 모든 방은 머리 선의 아래끝(--pl-b)이나 그 밑 한 줄에서 시작하고, 알림과 커뮤니티가 선 동안 뒤 방의 줄은 쉰다', () => {
   const css = fs.readFileSync(new URL('../renderer/solio-places.css', import.meta.url), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
   const rules = [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)].map(m => [m[1].trim(), m[2]]);
   const of = sel => rules.filter(([s]) => s.includes(sel)).map(r => r[1]).join(';');
   const narrow = css.slice(css.indexOf('@media (max-width:700px)'));
   assert.ok(css.includes('--pl-b:calc(var(--pl-t) + 43px)') && narrow.includes('--pl-b:calc(var(--pl-t) + 87px)'), '넓은 판과 좁은 판의 값 하나씩');
-  for (const key of ['solio-backup', 'solio-visits', 'solio-health', 'solio-rsi', 'solio', 'pc']) {
-    const r = rules.find(([s, b]) => s.includes(`[data-room="${key}"]`) && b.includes('top:calc(var(--pl-b) + 41px)'));
+  // 안쪽 방과 곁방(설정, 내 계정, 연결한 계정, 내 PC 진단)은 머리 아래 한 줄 밑에서 시작한다
+  for (const key of ['[data-room="solio-backup"]', '[data-room="solio-visits"]', '[data-room="solio-health"]', '[data-room="solio-rsi"]', '[data-room="solio"]', '.room-aside']) {
+    const r = rules.find(([s, b]) => s.includes(key) && b.includes('top:calc(var(--pl-b) + 41px)'));
     assert.ok(r, key);
     assert.match(r[1], /bottom:0;[^}]*max-height:none/, key + ' 아래끝까지 스크롤한다');
   }
-  for (const sel of ['.room.room-aside{', '.room-inbox:not([hidden]){', '.room-community:not([hidden]){', '.room-more:not([hidden]){', '.room-design:not([hidden]){', '.room.room-bizplan{']) {
+  for (const sel of ['.room-shop:not([hidden]){', '.room-inbox:not([hidden]){', '.room-community:not([hidden]){', '.room-more:not([hidden]){', '.room-design:not([hidden]){', '.room.room-bizplan{']) {
     const at = css.indexOf(sel); assert.ok(at > 0, sel);
     assert.match(css.slice(at, css.indexOf('}', at)), /top:(var\(--pl-b\)|calc\(var\(--pl-b\) \+ 41px\))/, sel);
   }
   assert.match(of('[data-inbox],[data-community]'), /visibility:hidden/);
-  assert.ok(rules.some(([s]) => s.includes(':is([data-inbox],[data-community])') && s.includes('.office-subnav') && s.includes('[data-runtime-bar="subs"]')));
+  // 알림과 커뮤니티도 머리 아래 한 줄(「‹ 오늘 | 알림」) 밑에 서므로 그 한 줄은 그대로 두고, 뒤 방의 줄만 쉰다(판 2)
+  assert.ok(rules.some(([s, b]) => s.includes(':is([data-inbox],[data-community])') && s.includes('[data-runtime-bar="subs"]') && /visibility:hidden/.test(b)));
+  assert.ok(!rules.some(([s, b]) => /\[data-(inbox|community)\]/.test(s) && s.includes('.office-subnav') && /visibility:hidden|display:none/.test(b)), '머리 아래 한 줄은 알림 위에서도 선다');
 });

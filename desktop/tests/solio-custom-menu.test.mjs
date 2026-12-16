@@ -298,15 +298,15 @@ test('controller: every room a member kept in the 커스텀 list is still reacha
   assert.equal(h.face.handle('place', 'more'), true); await settle();
   assert.equal(h.face.handle('more', 'settings'), true); await settle();
   assert.deepEqual([h.view.last().aside, h.room().place.place], ['settings', 'more']);
-  // 내 모티프: 내 가게의 창
+  // 내 모티프: 내 가게 판의 「더 손보기」가 여는 창
   assert.equal(h.face.handle('room-go', 'design'), true); await settle();
-  assert.ok(h.room().subnav.items.some(i => i.key === 'motif' && i.kind === 'window'));
-  assert.equal(h.face.handle('subnav', 'motif'), true); await settle();
+  assert.ok(h.room().shop.more.rows.some(i => i.key === 'motif'));
+  assert.equal(h.face.handle('shop', 'room:motif'), true); await settle();
   assert.ok(h.view.log.includes('motif'));
-  // 사업계획서: 내 가게의 「AI 심사」
-  assert.deepEqual(h.room().subnav.items.filter(i => i.key === 'bizplan').map(i => [i.label, i.kind]), [['AI 심사', 'room']]);
-  assert.equal(h.face.handle('subnav', 'bizplan'), true); await settle();
-  assert.deepEqual([h.room().prog, h.room().place], ['bizplan', { place: 'setup', room: 'bizplan' }]);
+  // 사업계획서: 내 가게 판의 「AI 심사」
+  assert.equal(h.face.handle('room-go', 'design'), true); await settle();
+  assert.equal(h.face.handle('shop', 'review'), true); await settle();
+  assert.deepEqual([h.room().prog, h.room().place, h.room().subnav.back], ['bizplan', { place: 'setup', room: 'bizplan' }, { key: 'setup', label: '내 가게' }]);
   // 그사이 두 기록은 그대로다
   assert.deepEqual([JSON.parse(storage.getItem(SOLIO_CUSTOM_MENU_KEY + ACCOUNT)), prefs.calls], [kept, []]);
 });

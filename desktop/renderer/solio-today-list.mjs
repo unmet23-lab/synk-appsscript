@@ -183,18 +183,19 @@ function queueHolds(queue, collectRows = null) {
   const svcIn = (list, prefix, svc) => typeof svc === 'string' && !!svc && list.some(c => c.key === prefix + svc || (c.key.startsWith(prefix) && c.svc === svc));
   const n = v => (Number.isSafeInteger(v) && v > 0 ? v : 0);
   return { any: p => anyIn(all, p), svc: (p, v) => svcIn(all, p, v), liveAny: p => anyIn(live, p), liveSvc: (p, v) => svcIn(live, p, v), past: p => past.some(k => k.startsWith(p)),
-    wait: queue?.state === 'loading', collect: { live: n(collectRows?.live), skipped: n(collectRows?.skipped), wait: collectRows?.state === 'loading' } };
+    wait: f => (Array.isArray(queue?.checking) ? queue.checking.includes(f) : queue?.state === 'loading'), collect: { live: n(collectRows?.live), skipped: n(collectRows?.skipped), wait: collectRows?.state === 'loading' } };
 }
 /* 솔리오 자리에서 모은 소식(3-3 ①)이 간 곳. 경쟁사 변동은 그 자리의 일감 카드로, 마감 임박 공고는 모은 자료 줄로 선다.
    그 줄이 오늘 목록에 섰거나 미뤄 두었거나 넘겼으면 그곳(list, later, seen)이고, 서지 않았으면(모은 자료를 읽지 못했거나 카드가 아직 없으면) ''다.
    ''인 조건은 점검 줄이 그대로 말한다. 서지 않은 줄을 「오늘 목록에 있습니다」라고 하지 않는다(카본 화면 검수 E1).
-   그 원천을 아직 읽는 중이면 줄이 곧 서므로 list로 본다. 점검 줄을 잠깐 세웠다 지우지 않는다 */
+   그 원천을 아직 읽는 중이면 줄이 곧 서므로 list로 본다. 점검 줄을 잠깐 세웠다 지우지 않는다.
+   일감은 그 카드를 내는 기능 판(checking의 그 이름)을 읽는 동안만 기다린다. 상관없는 방을 읽는 동안 점검 줄이 빠지지 않게(Fable 화면 검수 2회차 FA1) */
 const SEAT_CARD = Object.freeze({ competitors: `competitors:${SOLIO_SEAT}:read:` });
 function seatWhere(w, hold) {
   if (w.from !== 'solio') return '';
   if (w.c === 'contests') return hold.collect.live ? 'list' : hold.collect.skipped ? 'seen' : hold.collect.wait ? 'list' : '';
   const p = SEAT_CARD[w.c];
-  return !p ? '' : hold.liveAny(p) ? 'list' : hold.any(p) ? 'later' : hold.past(p) ? 'seen' : hold.wait ? 'list' : '';
+  return !p ? '' : hold.liveAny(p) ? 'list' : hold.any(p) ? 'later' : hold.past(p) ? 'seen' : hold.wait(w.c) ? 'list' : '';
 }
 /* 점검 줄의 남은 조건. 조건 표가 없는 판이면 null(줄 전체를 그대로 쓴다) */
 function keptWhy(row, hold) {
@@ -295,7 +296,8 @@ export function fromCheck({ checkup = null, office = null, run = null, fixes = n
       const facts = [...(named?.line ? need : []), ...(bits.length ? rest : [])];
       const bizN = x.key === 'biz' && changed ? kept.filter(w => ['competitors', 'contests', 'oss'].includes(w.c)).reduce((s, w) => s + (Number.isFinite(w.n) ? w.n : 0), 0) : null;
       const meta = CHECK_META[x.key] ? CHECK_META[x.key](bizN === null ? x : { ...x, value: bizN ? String(bizN) : '' }, word, kept) : '';
-      const f = isObj(fixes) && isObj(fixes[x.key]) ? fixes[x.key] : null;
+      // 「자료 모으기 켜기」는 처음 할 일 줄의 단추다. 경고인 biz 줄은 그 켜기를 집어 들지 않는다(Fable 화면 검수 F4)
+      const f = isObj(fixes) && isObj(fixes[x.key]) && !(x.key === 'biz' && fixes[x.key].id === 'collect-on') ? fixes[x.key] : null;
       const acts = [];
       if (f && f.label && typeof f.id === 'string') acts.push(act('fix', flat(f.label), 'do', { busy: f.busy === true, consent: isObj(f.consent) ? { ...f.consent } : null, run: { fix: { key: x.key, id: f.id } } }));
       if (f && f.fail === true && isObj(f.failOpen) && f.failLabel) acts.push(act('failopen', flat(f.failLabel), 'open', { run: { open: { ...f.failOpen } } }));

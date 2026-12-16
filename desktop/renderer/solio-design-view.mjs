@@ -62,6 +62,8 @@ export function mountSolioDesign(host, {
   // 정본 방 아래 「모은 자료」. snap은 수집기 판, feeds는 네 엔진의 solio 자리 판이다. focus는 오늘 화면에서 이 구역을 열어 달라고 한 표다
   const COLLECT_UI = () => ({ consentOpen: false, open: {}, note: '', busy: false, countryPick: '' });
   const col = { snap: null, feeds: {}, loading: false, queued: false, stale: false, promise: null, ui: COLLECT_UI(), seen: new Set(), focus: null, pendingFocus: false, markSeen: false };
+  // 내 가게의 「고치기」가 열어 달라고 한 정본 칸의 경로. 그 칸에 초점을 옮기면 비운다
+  let fieldGo = '';
   let studioUi = { ...STUDIO_UI };
   let brandUi = { ...BRAND_UI };
   const refsUi = { url: '', label: '', busy: false };
@@ -449,6 +451,22 @@ export function mountSolioDesign(host, {
       r.empty ? h(doc, 'p', { class: 'sdz-fine' }, r.empty) : null,
       r.more ? btn(r.more.label, 'collect-more', r.feature, { cls: 'sdz-text', extra: { 'aria-expanded': r.more.open ? 'true' : 'false' } }) : null))));
     return [h(doc, 'section', { class: 'sdz-sec sdz-col', 'data-collect': '', 'aria-label': sc.title }, ...parts)];
+  }
+  /* 내 가게의 「고치기」가 열어 달라고 한 정본의 한 칸. 정본을 읽는 중이면 초점을 방 제목에 두고 기다린다 */
+  function fieldFocus() {
+    const path = fieldGo;
+    const t = [...host.querySelectorAll('[data-field="canon"][data-path]')].find(x => x.dataset.path === path)
+      || (path === 'identity.stage' ? host.querySelector('[data-act="canon-stage"][aria-checked="true"]') || host.querySelector('[data-act="canon-stage"]') : null);
+    if (t) {
+      fieldGo = '';
+      try { t.scrollIntoView?.({ block: 'center' }); } catch { /* 스크롤하지 못하는 칸이다 */ }
+      try { t.focus({ preventScroll: true }); } catch { /* 초점을 못 받는 칸이다 */ }
+      return;
+    }
+    if (!canon.loading) fieldGo = '';
+    const a = doc.activeElement;
+    if (a && a !== doc.body && host.contains(a)) return;
+    try { host.querySelector('.sdz-title')?.focus({ preventScroll: true }); } catch { /* 초점을 못 받는 칸이다 */ }
   }
   function collectFocus() {
     const t = host.querySelector('[data-collect-title]');
@@ -910,6 +928,7 @@ export function mountSolioDesign(host, {
         if (fallback && fallback !== doc.activeElement) { try { fallback.focus({ preventScroll: true }); } catch { /* 초점을 못 받는 칸이다 */ } }
       }
     }
+    if (fieldGo && room === 'design-canon') fieldFocus();
     if (col.pendingFocus && room === 'design-canon') collectFocus();
     // 오늘, 할 일, 알림함이 연 「모은 자료」는 엔진 판을 읽은 뒤 다 보이는 줄의 본 표시를 보낸다.
     // 다시 읽는 중이면 옛 판으로 보내지 않고 새 판이 온 뒤에 보낸다(Fable 화면 검수 F2)
@@ -1438,8 +1457,9 @@ export function mountSolioDesign(host, {
       // 오늘 화면이 「모은 자료」를 열어 달라고 한 새 표면 다시 그린 뒤 그 구역으로 옮긴다
       const wantFocus = typeof focus === 'string' && !!focus && focus !== col.focus;
       // 본 표시는 오늘이 연 그 방문에서만 보낸다. 판이 오기 전에 다른 방으로 옮겼으면 뒤의 그냥 열기에서 보내지 않는다
-      if (next !== 'design-canon') { col.markSeen = false; starter.reset(); noticeView.reset(); }
-      if (wantFocus) { col.focus = focus; col.pendingFocus = true; col.markSeen = true; }
+      if (next !== 'design-canon') { col.markSeen = false; fieldGo = ''; starter.reset(); noticeView.reset(); }
+      // 내 가게의 「고치기」는 그 칸(field:<정본 칸>#번호)을, 나머지는 「모은 자료」를 열어 달라는 표다. 칸을 열 때는 모은 자료를 본 것으로 치지 않는다
+      if (wantFocus) { col.focus = focus; if (focus.startsWith('field:')) { fieldGo = focus.slice(6).split('#')[0]; col.pendingFocus = false; } else { fieldGo = ''; col.pendingFocus = true; col.markSeen = true; } }
       shown = true; room = next;
       // 컨트롤러는 자주 다시 그린다. 같은 방이면 다시 세우지 않는다(판이 바뀌면 판을 읽은 쪽이 그린다)
       if (!first && !moved && !wasHidden) { if (wantFocus) paint(); return; }
@@ -1454,7 +1474,7 @@ export function mountSolioDesign(host, {
       paint();
     },
     // 접으면 그 방문은 끝난다. 판이 늦게 와도 뒤의 그냥 열기에서 본 표시를 보내지 않는다
-    hide() { if (shown) wasHidden = true; shown = false; col.markSeen = false; starter.reset(); noticeView.reset(); },
+    hide() { if (shown) wasHidden = true; shown = false; col.markSeen = false; fieldGo = ''; starter.reset(); noticeView.reset(); },
     room: () => room,
     title: () => host.querySelector('.sdz-title'),
     refresh() { if (!disposed) { void loadCanon(); void loadDesign(); void loadCollect(); } },

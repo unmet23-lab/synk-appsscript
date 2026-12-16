@@ -399,29 +399,27 @@ test('Esc 차례: 펼침, 알림함, 곁방, 줄 메뉴 순으로 맨 위의 하
   assert.equal(h.face.handle('escape'), false, '오늘 한 장에서는 Esc로 닫을 것이 없다');
 });
 
-test('내 가게의 작은 탭은 다섯이고 다리가 있으면 창 둘이 더 선다. 안쪽 방은 연 곳으로 돌아가는 단추가 서고, 옛 일감 열쇠는 오늘로 온다(한 목록 4-2, 4-4)', async t => {
+test('내 가게(판 2): 머리 탭은 내 가게 판을 열고, 판의 「더 손보기」에는 다리가 있으면 창 둘이 더 선다. 안쪽 방은 연 곳으로 돌아가는 단추가 서고, 옛 일감 열쇠는 오늘로 온다(한 목록 4-2, 4-4)', async t => {
   const plain = await enter(t);
   plain.face.handle('room-go', 'design');
   await settle();
-  let s = plain.room().subnav;
-  assert.deepEqual([plain.room().place, s.axis, s.back, s.here, s.items.map(i => [i.label, i.kind])], [{ place: 'setup', room: 'design-canon' }, 'setup', null, '내 가게',
-    [['내 가게 정보', 'room'], ['브랜드 키트', 'room'], ['AI 심사', 'room'], ['참고 디자인', 'room'], ['외부 도구 연결', 'room']]]);
+  let r = plain.room();
+  assert.deepEqual([r.prog, r.place, r.subnav, r.shop.more.rows.map(i => i.label)], ['shop', { place: 'setup', room: null }, null, ['브랜드 키트', '참고 디자인', '외부 도구 연결']]);
   plain.face.dispose();
   const h = await enter(t, { solioMotif: { snapshot: async () => ({ ok: true }) }, solioExport: { preview: async () => ({ ok: true }) }, solioShortform: { snapshot: async () => ({ ok: true }) } });
   h.face.handle('place', 'setup');
   await settle();
-  s = h.room().subnav;
-  assert.deepEqual(s.items.slice(5).map(i => [i.label, i.kind]), [['내 모티프', 'window'], ['설정 내보내기', 'window']], '모티프와 내보내기 다리가 있으면 창 둘이 더 선다');
-  // AI 심사도 내 가게의 한 칸이다. 머리 탭으로 나갔다 오면 보던 칸이 다시 선다
-  assert.equal(h.face.handle('subnav', 'bizplan'), true);
+  assert.deepEqual(h.room().shop.more.rows.map(i => i.label), ['브랜드 키트', '참고 디자인', '외부 도구 연결', '내 모티프', '설정 내보내기'], '모티프와 내보내기 다리가 있으면 창 둘이 더 선다');
+  // AI 심사도 내 가게 판에서 여는 방이다. 머리 탭으로 나갔다 오면 판에서 다시 시작한다
+  assert.equal(h.face.handle('shop', 'review'), true);
   await settle();
-  assert.deepEqual([h.room().prog, h.room().place, h.room().subnav.back], ['bizplan', { place: 'setup', room: 'bizplan' }, null]);
+  assert.deepEqual([h.room().prog, h.room().place, h.room().subnav], ['bizplan', { place: 'setup', room: 'bizplan' }, { back: { key: 'setup', label: '내 가게' }, here: 'AI 심사' }]);
   h.face.handle('place', 'oneclick');
   await settle();
   assert.deepEqual([h.room().prog, h.room().place, h.room().subnav], ['oneclick', { place: 'oneclick', room: null }, null]);
   h.face.handle('place', 'setup');
   await settle();
-  assert.equal(h.room().prog, 'bizplan', '보던 칸을 기억한다');
+  assert.equal(h.room().prog, 'shop', '내 가게는 늘 판에서 시작한다');
   // 안쪽 방: 오늘에서 열면 오늘로, 더 보기에서 열면 더 보기로 돌아간다
   h.face.handle('place', 'oneclick');
   await settle();
@@ -462,7 +460,8 @@ test('옛 이름: 오늘, 펼침, 찾기, 머리 아래 줄, 더 보기의 보�
   const take = () => {
     const r = h.room(), d = r.today;
     texts.push(...strings([d.head, d.note, d.bands, d.fine, d.detail, d.run, d.foot, d.controls.map(c => c.label), r.places, r.more.items.map(i => [i.label, i.line]), r.status]));
-    if (r.subnav) texts.push(r.subnav.here, r.subnav.back?.label || '', ...r.subnav.items.map(i => i.label));
+    if (r.subnav) texts.push(r.subnav.here, r.subnav.back?.label || '');
+    if (r.shop) texts.push(...strings([r.shop.head, r.shop.say, r.shop.nav, r.shop.more]));
     for (const it of palette(h)) texts.push(it.section, it.label, it.hint);
   };
   take();
@@ -515,6 +514,24 @@ test('사업 점검을 읽지 못하면 상태줄이 한 곳을 읽지 못했다
   assert.equal(tap(h, 'reread'), true);
   await until(() => opsRows(h).includes('ops:b1'), '다시 읽어도 줄이 서지 않았습니다.');
   assert.deepEqual([reads, h.room().today.foot.failLine, fixed(h, 'reread')], [2, '', null]);
+});
+
+test('업무 폴더 줄의 「새 폴더 만들기」는 본체가 알려 준 다음 일을 알림으로 말한다(Fable 화면 검수 F3)', async t => {
+  const NEXT = '사업자료.xlsx를 만들었습니다. 필요한 시트에 입력하고 저장한 뒤 다시 읽어 주세요.';
+  const runs = [];
+  const api = {
+    snapshot: async () => ({ ok: true, data: { source: '', revision: 'r1', cards: [] } }),
+    run: async input => { runs.push(input.action); return { ok: true, data: { source: '사업 자료', revision: 'r2', cards: [], message: input.action === 'setup' ? NEXT : '업무 폴더를 연결했습니다.' } }; },
+  };
+  const h = await enter(t, { productBridges: { solioOps: api } }, { storage: greeted() });
+  await until(() => rowsOf(h).some(r => r.id === 'setup:ops-folder'), '업무 폴더 줄이 서지 않았습니다.');
+  assert.equal(tap(h, 'row:setup:ops-folder'), true);
+  assert.equal(tap(h, 'act:setup:ops-folder:create'), true);
+  await until(() => runs.length > 0, '본체에 새 폴더를 부르지 않았습니다.');
+  await settle(20);
+  // 이 시험 틀은 타이머를 바로 돌려 알림이 곧 사라진다. 지나간 장면에서 찾는다
+  assert.ok(h.view.scenes.some(x => x.room?.today?.toast?.text === NEXT), '새 폴더의 다음 일을 알림으로 말한다');
+  assert.deepEqual([runs, rowsOf(h).some(r => r.id === 'setup:ops-folder')], [['setup'], false]);
 });
 
 test('사업 점검 안에서만 Tab과 Shift+Tab이 돌고 필터 변경과 닫기 뒤에도 초점을 잃지 않는다', async t => {

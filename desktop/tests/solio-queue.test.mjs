@@ -2,7 +2,7 @@
 // 공개 저장소라 이름과 메일은 지어낸 것만 쓴다.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { solioQueue, solioQueueTier, solioQueueMemoPrune, solioTodoItems, solioTodoAiSay, solioTodoEndThen, quoteAddress, QUEUE_TIER, QUEUE_LATER_MS, QUEUE_FAILED_MS, BACKUP_UPDATE_KEY } from '../renderer/solio-queue.mjs';
+import { solioQueue, solioQueueTier, solioQueueMemoPrune, solioTodoItems, solioTodoAiSay, quoteAddress, QUEUE_TIER, QUEUE_LATER_MS, QUEUE_FAILED_MS, BACKUP_UPDATE_KEY } from '../renderer/solio-queue.mjs';
 import { solioBackupView } from '../renderer/solio-backup-model.mjs';
 import { officeState, officeReduce } from '../renderer/office-model.mjs';
 
@@ -329,7 +329,3 @@ test('no separate backup update card (2026-12-07 통합 업데이트): a new or 
   }
 });
 
-test('the end sentence counts what is left: skipped, held for later with the time it comes back, and AI work', () => {
-  assert.equal(solioTodoEndThen({}, NOW), '');
-  assert.equal(solioTodoEndThen({ skipped: 2, later: [{ back: NOW + 3 * H }], ai: [{ src: 'office' }] }, NOW), '건너뛴 일 2개가 남았습니다. 미룬 일 1개는 오늘 저녁 6시에 다시 줄에 섭니다. AI 직원 하나가 일하고 있습니다.');
-});

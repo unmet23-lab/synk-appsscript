@@ -9,6 +9,8 @@ import { solioBackupView } from '../renderer/solio-backup-model.mjs';
 
 const G = 1024 ** 3;
 const ACCOUNT = '20000000-0000-4000-8000-000000000002';
+/* 이 PC에 계정마다 적은 끝낸 일의 수(끝낸 일은 알림에 보인다. 일감 겹창 오른쪽의 끝낸 일 칸은 한 목록 판 2에서 걷었다) */
+const finN = storage => (JSON.parse(storage.getItem(SOLIO_TODO_KEY + ACCOUNT) || 'null')?.fin || []).length;
 const pcOf = (over = {}) => ({ ok: true, available: true, reading: false, changed: [], profile: { readAt: new Date().toISOString(), cpu: { cores: 16 }, mem: { totalGb: 31.7, freeGb: 12 },
   drives: { shown: [{ letter: 'C', size: 953 * G, free: 118 * G }, { letter: 'D', size: 1907 * G, free: 299 * G }], hidden: [], unread: 0, removable: 0, network: 0 },
   power: { laptop: true, battery: true }, tools: { claude: { installed: true, signedIn: true }, codex: { installed: true, signedIn: true }, gemini: { installed: false, signedIn: false } }, ...over } });
@@ -307,13 +309,13 @@ for (const mark of ['skip', 'given']) test(`a reopened card (plan ${mark}) close
   assert.equal(h.todo().firstrun, null);
   // 다시 열고 「파일 고르기」: 답이 오기 전에도, 창을 닫은 뒤에도 끝낸 일과 구의 웃음이 그대로다(Fable F1)
   await reopen();
-  const done = h.todo().done.length, flash = h.todo().flash;
+  const done = finN(storage), flash = h.todo().flash;
   h.face.handle('firstrun', 'plan-pick');
   await settle();
-  assert.deepEqual([h.todo().done.length, h.todo().flash], [done, flash], '받기 전에는 넣은 것으로 세지 않는다');
+  assert.deepEqual([finN(storage), h.todo().flash], [done, flash], '받기 전에는 넣은 것으로 세지 않는다');
   release();
   await settle();
-  assert.deepEqual([h.todo().done.length, h.todo().flash, !!h.todo().firstrun], [done, flash, true], '창을 닫으면 아무것도 세지 않고 카드에 남는다');
+  assert.deepEqual([finN(storage), h.todo().flash, !!h.todo().firstrun], [done, flash, true], '창을 닫으면 아무것도 세지 않고 카드에 남는다');
   assert.equal(h.face.handle('escape'), true);
   await settle();
   assert.ok(has(h, PLAN_ROW), '넘긴 계획서 줄은 오늘에 그대로 있다');
@@ -326,14 +328,14 @@ for (const mark of ['skip', 'given']) test(`a reopened card (plan ${mark}) whose
   await settle();
   h.face.handle('room', { room: 'settings', key: 'firstrun', act: 'firstrun-open', arg: '', fields: {} });
   await settle();
-  const done = h.todo().done.length, flash = h.todo().flash;
+  const done = finN(storage), flash = h.todo().flash;
   h.face.handle('firstrun-drop', [{ name: 'photo.png' }]);
   await settle();
   assert.equal(h.view.last().room.prog, 'bizplan', '못 받은 까닭은 사업계획서 방이 보인다');
-  assert.deepEqual([h.todo().done.length, h.todo().flash], [done, flash]);
+  assert.deepEqual([finN(storage), h.todo().flash], [done, flash]);
   h.face.handle('bizplan-back');
   await settle();
-  assert.deepEqual([h.todo().done.length, !!h.todo().firstrun], [done, true], '돌아오면 카드가 그대로다');
+  assert.deepEqual([finN(storage), !!h.todo().firstrun], [done, true], '돌아오면 카드가 그대로다');
   assert.equal(h.face.handle('escape'), true);
   await settle();
   assert.ok(has(h, PLAN_ROW), '넘긴 줄도 그대로다');

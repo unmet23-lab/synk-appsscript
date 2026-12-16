@@ -305,21 +305,45 @@ async function enter(t, options = {}) {
 }
 const subKeys = r => r.subnav?.items.map(i => i.key) || [];
 
-test('내 가게(한 목록 설계 4-2절): the head tab, the fan and the old 디자인실 tab open 내 가게 정보 first, with five room tabs and no back button', async t => {
+test('내 가게(한 목록 설계 4-2절 판 2): the head tab, the fan and the old 디자인실 tab open the 내 가게 page, and a room opened there stands under 「‹ 내 가게」', async t => {
   const h = await enter(t);
   let r = h.room();
-  assert.deepEqual([r.seg, r.prog, r.place, r.subnav], [null, 'oneclick', { place: 'oneclick', room: null }, null], '오늘에는 옛 축 탭도 머리 아래 줄도 없다');
+  assert.deepEqual([r.seg, r.prog, r.place, r.subnav, r.shop], [null, 'oneclick', { place: 'oneclick', room: null }, null, null], '오늘에는 머리 아래 줄도 내 가게 판도 없다');
   assert.deepEqual(r.places.map(p => [p.key, p.label, p.current]), [['oneclick', '오늘', true], ['setup', '내 가게', false], ['more', '더 보기', false]], '머리의 탭은 셋이다');
   assert.deepEqual(r.design, { open: false, room: 'design-canon', account: ACCOUNT }, '내 가게 방의 장면은 늘 있고 닫혀 있다');
-  // 옛 머리 탭(seg design)으로 와도 내 가게다
+  // 옛 머리 탭(seg design)으로 와도 내 가게의 첫 화면(요약 한 장)이다
   assert.equal(h.face.handle('seg', 'design'), true);
   await settle();
   r = h.room();
-  assert.deepEqual([r.prog, r.place, r.subnav.axis, r.subnav.on, r.subnav.back, r.subnav.here], ['design-canon', { place: 'setup', room: 'design-canon' }, 'setup', 'design-canon', null, '내 가게']);
+  assert.deepEqual([r.prog, r.place, r.subnav, r.design.open], ['shop', { place: 'setup', room: null }, null, false]);
+  assert.ok(r.shop && typeof r.shop === 'object', '내 가게 판의 장면');
   assert.deepEqual(r.places.filter(p => p.current).map(p => p.key), ['setup']);
-  assert.deepEqual(r.subnav.items.filter(i => i.kind === 'room').map(i => [i.key, i.label]), [['design-canon', '내 가게 정보'], ['design-brand', '브랜드 키트'], ['bizplan', 'AI 심사'], ['design-refs', '참고 디자인'], ['design-mcp', '외부 도구 연결']]);
-  assert.deepEqual(r.subnav.items.filter(i => i.kind === 'window'), [], '모티프와 내보내기 다리가 없는 PC에는 창 탭이 없다');
-  assert.deepEqual(r.design, { open: true, room: 'design-canon', account: ACCOUNT });
+  // 머리의 탭은 초점을 판의 머리로 옮긴다
+  h.face.handle('place', 'oneclick'); await settle();
+  assert.equal(h.face.handle('place', 'setup'), true); await settle();
+  assert.deepEqual([h.room().prog, h.view.last().focus], ['shop', 'shop']);
+  // 판에서 방을 열면 머리 아래 한 줄이 「‹ 내 가게 | 브랜드 키트」다
+  assert.equal(h.face.handle('shop', 'room:design-brand'), true);
+  await settle();
+  r = h.room();
+  assert.deepEqual([r.prog, r.place, r.subnav, r.design, r.shop], ['design-brand', { place: 'setup', room: 'design-brand' }, { back: { key: 'setup', label: '내 가게' }, here: '브랜드 키트' }, { open: true, room: 'design-brand', account: ACCOUNT }, null]);
+  // 「‹ 내 가게」로 돌아오면 초점이 눌렀던 단추로 간다
+  assert.equal(h.face.handle('subnav', 'setup'), true);
+  await settle();
+  assert.deepEqual([h.room().prog, h.room().design.open, h.view.last().focus], ['shop', false, 'shop-arg:room:design-brand']);
+  // 다른 길로 연 내 가게 안의 방에서 돌아오면 옛 단추가 아니라 판의 머리로 초점이 간다(카본 판 2 B2)
+  assert.equal(h.face.handle('place', 'oneclick'), true); await settle();
+  assert.equal(h.face.handle('room-go', 'bizplan'), true); await settle();
+  assert.equal(h.face.handle('subnav', 'setup'), true); await settle();
+  assert.deepEqual([h.room().prog, h.view.last().focus], ['shop', 'shop']);
+  // 판에서 연 방이라도 한 번 돌아온 뒤 다른 자리를 거쳐 같은 방을 다시 열고 돌아오면 판의 머리다(GPT 판 2 GB1)
+  assert.equal(h.face.handle('shop', 'room:design-brand'), true); await settle();
+  assert.equal(h.face.handle('subnav', 'setup'), true); await settle();
+  assert.equal(h.view.last().focus, 'shop-arg:room:design-brand');
+  assert.equal(h.face.handle('place', 'oneclick'), true); await settle();
+  assert.equal(h.face.handle('room-go', 'design-brand'), true); await settle();
+  assert.equal(h.face.handle('subnav', 'setup'), true); await settle();
+  assert.deepEqual([h.room().prog, h.view.last().focus], ['shop', 'shop']);
   // 펼침에도 같은 세 자리가 서고 지금 자리를 표시한다
   h.face.handle('open-switch');
   await settle();
@@ -330,54 +354,60 @@ test('내 가게(한 목록 설계 4-2절): the head tab, the fan and the old �
   assert.equal(h.face.handle('place', 'oneclick'), true);
   await settle();
   r = h.room();
-  assert.deepEqual([r.prog, r.design.open, r.subnav, r.place.place], ['oneclick', false, null, 'oneclick']);
+  assert.deepEqual([r.prog, r.design.open, r.subnav, r.place.place, r.shop], ['oneclick', false, null, 'oneclick', null]);
 });
 
-test('내 가게 remembers the last room (setupLast, AI 심사 included) across 오늘, the head tab, the fan and Ctrl K, and the rooms dropped from the menu land on 내 가게 정보', async t => {
+test('내 가게(판 2): room keys, the old 디자인실 keys and Ctrl K open that room under 「‹ 내 가게」, the dropped rooms land on 내 가게 정보, and the head tab always opens the page', async t => {
   const h = await enter(t);
-  assert.equal(h.face.handle('subnav', 'design-brand'), true, '작은 탭은 내 가게의 방을 연다');
-  await settle();
-  assert.deepEqual([h.room().prog, h.room().subnav.on], ['design-brand', 'design-brand']);
-  assert.equal(h.face.handle('subnav', 'oneclick'), true);
-  await settle();
-  assert.deepEqual([h.room().prog, h.room().design.open, h.room().design.room], ['oneclick', false, 'design-brand'], '닫혀도 마지막 방을 기억한다');
-  // 펼침과 옛 열쇠(room-go setup, design)도, 머리의 탭도 마지막 방으로 간다
-  for (const go of [['room-go', 'design'], ['room-go', 'setup'], ['place', 'setup']]) {
-    h.face.handle('place', 'oneclick'); await settle();
-    assert.equal(h.face.handle(...go), true, go.join(' '));
-    await settle();
-    assert.equal(h.room().prog, 'design-brand', go.join(' '));
+  for (const key of ['design-canon', 'design-brand', 'design-refs', 'design-mcp']) {
+    assert.equal(h.face.handle('room-go', key), true, key); await settle();
+    assert.deepEqual([h.room().prog, h.room().place, h.room().subnav?.back], [key, { place: 'setup', room: key }, { key: 'setup', label: '내 가게' }], key);
   }
-  // 찾기의 실행: 자리 이동, 방 바로 열기
-  h.face.handle('room-go', 'oneclick'); await settle();
-  assert.equal(h.face.handle('oneclick-run', { kind: 'nav', target: 'design' }), true);
-  await settle();
-  assert.equal(h.room().prog, 'design-brand');
-  assert.equal(h.face.handle('oneclick-run', { kind: 'room', key: 'design-canon' }), true);
-  await settle();
-  assert.deepEqual([h.room().prog, h.room().subnav.on], ['design-canon', 'design-canon']);
-  for (const key of ['design-canon', 'design-brand', 'design-refs', 'design-mcp']) { assert.equal(h.face.handle('room-go', key), true, key); await settle(); assert.equal(h.room().prog, key); }
   // 메뉴에서 뺀 디자인 스튜디오와 브랜드 팩의 열쇠로 오면 내 가게 정보다
   for (const key of ['design-studio', 'design-pack']) {
     assert.equal(h.face.handle('room-go', key), true, key); await settle();
-    assert.deepEqual([h.room().prog, h.room().subnav.on, h.room().design.room], ['design-canon', 'design-canon', 'design-canon'], key);
+    assert.deepEqual([h.room().prog, h.room().design.room], ['design-canon', 'design-canon'], key);
   }
-  // AI 심사는 내 가게의 방이다. 그 방의 「내 가게 정보 고치기」는 room-go design-canon으로 온다
+  // 머리의 탭, 옛 열쇠(setup, design), 찾기의 자리 이동은 마지막으로 본 방이 아니라 내 가게 판을 연다
+  for (const go of [['room-go', 'design'], ['room-go', 'setup'], ['place', 'setup'], ['oneclick-run', { kind: 'nav', target: 'design' }]]) {
+    h.face.handle('room-go', 'design-brand'); await settle();
+    h.face.handle('place', 'oneclick'); await settle();
+    assert.equal(h.face.handle(...go), true, JSON.stringify(go));
+    await settle();
+    assert.deepEqual([h.room().prog, h.room().place], ['shop', { place: 'setup', room: null }], JSON.stringify(go));
+  }
+  // 찾기의 방 바로 열기
+  assert.equal(h.face.handle('oneclick-run', { kind: 'room', key: 'design-refs' }), true); await settle();
+  assert.equal(h.room().prog, 'design-refs');
+  // AI 심사는 내 가게의 방이다
   assert.equal(h.face.handle('room-go', 'bizplan'), true); await settle();
-  assert.deepEqual([h.room().prog, h.room().place, h.room().subnav.on, h.room().subnav.back], ['bizplan', { place: 'setup', room: 'bizplan' }, 'bizplan', null]);
-  // 마지막으로 본 방이 AI 심사면 머리의 탭이 AI 심사로 돌아온다
-  h.face.handle('place', 'oneclick'); await settle();
+  assert.deepEqual([h.room().prog, h.room().place, h.room().subnav?.back, h.room().subnav?.here], ['bizplan', { place: 'setup', room: 'bizplan' }, { key: 'setup', label: '내 가게' }, 'AI 심사']);
+  // 판의 줄: 심사 열기, 모은 자료, 정본의 한 칸. 돌아오면 누른 줄에 초점이 간다
   h.face.handle('place', 'setup'); await settle();
-  assert.deepEqual([h.room().prog, h.room().bizplan.open, h.room().design.open], ['bizplan', true, false]);
-  assert.equal(h.face.handle('room-go', 'design-canon'), true); await settle();
-  assert.deepEqual([h.room().prog, h.room().place.place], ['design-canon', 'setup']);
-  // 알 수 없는 방 이름은 열지 않는다
+  assert.equal(h.face.handle('shop', 'review'), true); await settle();
+  assert.equal(h.room().prog, 'bizplan');
+  assert.equal(h.face.handle('subnav', 'setup'), true); await settle();
+  assert.deepEqual([h.room().prog, h.view.last().focus], ['shop', 'shop-arg:review']);
+  assert.equal(h.face.handle('shop', 'collect'), true); await settle();
+  assert.deepEqual([h.room().prog, h.room().design.room], ['design-canon', 'design-canon']);
+  h.face.handle('subnav', 'setup'); await settle();
+  assert.equal(h.face.handle('shop', 'field:identity.oneLiner'), true); await settle();
+  assert.equal(h.room().prog, 'design-canon');
+  h.face.handle('subnav', 'setup'); await settle();
+  assert.equal(h.view.last().focus, 'shop-arg:field:identity.oneLiner');
+  // 판이 서 있지 않으면 듣지 않고, 모르는 방과 모르는 글도 듣지 않는다
+  h.face.handle('place', 'oneclick'); await settle();
+  assert.equal(h.face.handle('shop', 'room:design-brand'), false, '판이 서 있지 않다');
+  h.face.handle('place', 'setup'); await settle();
+  for (const bad of ['room:design-nope', 'room:pc', 'room:', 'nope', '', 7, null]) assert.equal(h.face.handle('shop', bad), false, String(bad));
+  assert.equal(h.room().prog, 'shop');
   assert.equal(h.face.handle('subnav', 'design-nope'), false);
 });
 
-test('내 가게: switching accounts or signing out resets the last room to 내 가게 정보, and the old account’s room never carries over', async t => {
+test('내 가게(판 2): switching accounts or signing out forgets the pressed row and the room, and the old account’s room never carries over', async t => {
   const h = await enter(t);
-  h.face.handle('room-go', 'design-mcp'); await settle();
+  h.face.handle('place', 'setup'); await settle();
+  h.face.handle('shop', 'room:design-mcp'); await settle();
   assert.deepEqual([h.room().prog, h.room().design.account], ['design-mcp', ACCOUNT]);
   // 계정을 바꾼다
   h.face.setState({ status: 'signed-in', accountKey: OTHER, generation: 2 });
@@ -385,13 +415,11 @@ test('내 가게: switching accounts or signing out resets the last room to 내 
   let r = h.room();
   assert.equal(r.design.account, OTHER, '새 계정의 내 가게 장면이다');
   assert.equal(r.design.room, 'design-canon', '계정이 바뀌면 내 가게 정보에서 시작한다');
-  h.face.handle('room-go', 'oneclick'); await settle();
-  h.face.handle('room-go', 'design'); await settle();
-  assert.equal(h.room().prog, 'design-canon');
+  h.face.handle('place', 'oneclick'); await settle();
+  h.face.handle('place', 'setup'); await settle();
+  assert.deepEqual([h.room().prog, h.view.last().focus], ['shop', 'shop'], '앞 계정이 누른 단추로 초점을 옮기지 않는다');
   // 다른 방을 보다가 로그아웃하고 다시 들어온다
-  h.face.handle('subnav', 'design-refs'); await settle();
-  h.face.handle('subnav', 'oneclick'); await settle();
-  assert.equal(h.room().design.room, 'design-refs');
+  h.face.handle('shop', 'room:design-refs'); await settle();
   h.face.setState({ status: 'signed-out' });
   await settle(24);
   h.face.setState({ status: 'signed-in', accountKey: ACCOUNT, generation: 3 });
@@ -400,23 +428,23 @@ test('내 가게: switching accounts or signing out resets the last room to 내 
   assert.notEqual(r.place.place, 'setup');
   assert.equal(r.design.room, 'design-canon', '로그아웃하면 마지막 방을 잊는다');
   h.face.handle('room-go', 'design'); await settle();
-  assert.equal(h.room().prog, 'design-canon');
+  assert.deepEqual([h.room().prog, h.view.last().focus], ['shop', 'shop']);
 });
 
-test('내 가게: the first-time guide opens over 오늘, not over the setup room, and 「‹ 오늘」 folds it while the last setup room is kept', async t => {
+test('내 가게(판 2): the first-time guide opens over 오늘, not over the setup room, and 「‹ 오늘」 folds it', async t => {
   const h = await enter(t);
   h.face.handle('room-go', 'design-brand'); await settle();
   h.face.handle('todo-start'); await settle();
   let r = h.room();
   assert.equal(r.design.open, false, '안내가 서면 내 가게 방은 닫힌다');
   assert.deepEqual([r.prog, r.place], ['oneclick', { place: 'oneclick', room: 'todo' }], '안내 뒤에는 오늘이 있다');
-  assert.deepEqual([r.subnav.axis, r.subnav.back, r.subnav.here], ['detail', { key: 'oneclick', label: '오늘' }, '처음 안내']);
+  assert.deepEqual(r.subnav, { back: { key: 'oneclick', label: '오늘' }, here: '처음 안내' });
   assert.equal(h.face.handle('subnav', 'oneclick'), true);
   await settle();
   r = h.room();
   assert.deepEqual([r.prog, r.place, r.subnav], ['oneclick', { place: 'oneclick', room: null }, null], '「‹ 오늘」이 안내를 접는다');
   h.face.handle('room-go', 'design'); await settle();
-  assert.equal(h.room().prog, 'design-brand', '안내에 다녀와도 마지막 방을 기억한다');
+  assert.deepEqual([h.room().prog, !!h.room().shop], ['shop', true], '내 가게는 늘 판에서 시작한다');
 });
 
 /* ── 4. 다섯 방 화면(시험용 작은 DOM) ── */
@@ -776,12 +804,13 @@ test('wiring: the head shows the three places, the room mounts the design view a
   assert.match(view, /mountSolioDesign\(dsEl, \{ doc, canonApi: desktopBridge\('solioCanon'\), designApi: desktopBridge\('solioDesign'\)/);
   assert.match(view, /onOpenCanon: \(\) => onAction\('room-go', 'design-canon'\)/);
   assert.ok(view.includes("button('subnav-back', '', { 'data-orb-act': 'subnav', 'data-orb-arg': nav.back.key })"), '안쪽 방의 줄은 연 곳(오늘이나 더 보기)으로 돌아가는 단추부터 선다');
-  const today = read('../renderer/solio-today-oneclick.css');
-  assert.match(today, /\.orb-stage\[data-places\] \.palette-btn,[^{]*\.orb-stage\[data-places\] \.here \.seg,[^{]*\.todo-bar\{display:none!important\}/, '옛 찾기, 축 넷, 다음 일 줄은 자리 셋에서 서지 않는다');
+  const places = read('../renderer/solio-places.css');
+  assert.match(places, /\.orb-stage\[data-places\] \.palette-btn,[^{]*\.orb-stage\[data-places\] \.here \.seg\{display:none!important\}/, '옛 찾기와 축 넷은 자리 셋에서 서지 않는다');
+  assert.ok(!places.includes('todo-bar'), '「다음 일」 줄은 한 목록 판 2에서 걷었다');
   const html = read('../renderer/index.html');
   assert.ok(html.indexOf('./solio-design.css') > html.indexOf('./solio-custom-menu.css'), '디자인 시트는 커스텀 시트 뒤에 싣는다');
-  assert.ok(html.indexOf('./solio-today-oneclick.css') > html.indexOf('./solio-oneclick-hub.css'), '오늘 시트는 원클릭 시트 뒤에 싣는다');
-  assert.ok(html.indexOf('./solio-today-list.css') > html.indexOf('./solio-today-oneclick.css') && html.indexOf('./solio-places.css') > html.indexOf('./solio-today-list.css'), '한 목록과 자리 셋의 시트는 옛 오늘 시트 뒤에 차례로 싣는다');
+  assert.ok(!html.includes('./solio-today-oneclick.css'), '옛 오늘 시트는 걷었다(한 목록 판 2)');
+  assert.ok(html.indexOf('./solio-today-list.css') > html.indexOf('./solio-oneclick-hub.css') && html.indexOf('./solio-places.css') > html.indexOf('./solio-today-list.css'), '한 목록과 자리 셋의 시트는 원클릭 시트 뒤에 차례로 싣는다');
   const css = read('../renderer/solio-design.css');
   for (const rule of css.split('}').map(r => r.trim()).filter(r => r && !r.startsWith('@') && !r.startsWith('/*') && r.includes('{'))) {
     const sel = rule.slice(0, rule.indexOf('{')).replace(/\/\*[^]*?\*\//g, '').trim();
@@ -1699,4 +1728,13 @@ test('view 브랜드 팩 10종: goods, stickers, compliance, localization and ru
     const words = text(m.host) + m.qa('[aria-label],[placeholder]').map(n => (n.getAttribute('aria-label') || '') + (n.getAttribute('placeholder') || '')).join('');
     assert.ok(!BANNED.test(words.replace(/PROMPT \d+ · 달빛/g, '')), tab);
   }
+});
+
+test('계정 열쇠가 늦게 와 솔리오를 다시 시작할 때 내 가게 읽기는 앞 계정의 읽기 상태를 지운 뒤에 한다(카본 판 2 B1)', () => {
+  // 계정을 바꾸면 앱은 오늘로 돌아가지만, 내 가게를 연 뒤 계정 열쇠가 늦게 오면 내 가게가 선 채로 stopSolio가 돈다. 그때 먼저 읽으면 답이 지우기에 버려진다
+  const src = fs.readFileSync(new URL('../renderer/orb-face.mjs', import.meta.url), 'utf8').replace(/\r\n/g, '\n');
+  const at = src.indexOf('function stopSolio() {'), body = src.slice(at, src.indexOf('\n  }\n', at));
+  const read = body.indexOf('if (prog === SHOP) shopRead();');
+  assert.ok(read > body.indexOf('extraReset();') && read > body.indexOf('deskReset();') && body.indexOf('extraReset();') > 0, '지우기 뒤에 읽는다');
+  assert.equal(body.split('shopRead()').length, 2, '한 번만 읽는다');
 });

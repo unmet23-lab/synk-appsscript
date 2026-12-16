@@ -266,7 +266,9 @@ test('command palette: 「지금 여기」 follows the place the person is in, a
   assert.equal(hint({ place: 'more', room: 'subs' }, 'sub:subs'), '지금 여기', '더 보기에서 연 방도 지금 여기다');
   assert.equal(hint({ place: 'more', room: null }, 'place:more'), '지금 여기');
   assert.equal(hint({ place: 'more', room: 'settings' }, 'settings'), '지금 여기');
-  assert.equal(hint({ place: 'setup', room: 'design-brand' }, 'place:setup'), '지금 여기');
+  // 판 2부터 내 가게에도 첫 화면(요약 한 장)이 있어, 오늘처럼 안쪽 방에 있으면 자리 줄은 지금 여기가 아니다
+  assert.equal(hint({ place: 'setup', room: null }, 'place:setup'), '지금 여기');
+  assert.equal(hint({ place: 'setup', room: 'design-brand' }, 'place:setup'), '내 가게 정보와 브랜드, AI 심사', '내 가게 안쪽 방에 있으면 내 가게 첫 화면이 아니다');
   assert.equal(hint({ place: 'setup', room: 'design-brand' }, 'sub:design-brand'), '지금 여기');
   assert.equal(hint({ place: 'setup', room: 'design-brand' }, 'sub:design-canon'), '내 가게');
   assert.equal(hint({ place: 'setup', room: 'bizplan' }, 'sub:bizplan'), '지금 여기');
@@ -406,14 +408,6 @@ test('the hub sheet keeps the contrast on both themes: body 7:1, secondary 4.5:1
   assert.ok(ratio(over([243, 241, 236, 0.52], [0, 0, 0]), [0, 0, 0]) >= 4.5);
   const lobby = fs.readFileSync(new URL('../renderer/solio-lobby.css', import.meta.url), 'utf8');
   for (const token of ['--lobby-label2:rgba(50,50,58,.86)', '--lobby-label3:rgba(82,82,92,.86)', '--lobby-label2:rgba(180,180,188,.90)', '--lobby-label3:rgba(154,154,164,.88)', '--lobby-card:#FFFFFF', '--lobby-card:#141417']) assert.ok(lobby.includes(token), token);
-});
-
-test('the side rail adds 「원클릭 전체 보기」 under the frequent one-click shortcuts', async () => {
-  const { solioSideRail, SIDE_QUICK_ALL } = await import('../renderer/solio-side-rail.mjs');
-  assert.deepEqual(SIDE_QUICK_ALL, { key: 'oneclick', label: '원클릭 전체 보기' });
-  assert.deepEqual(solioSideRail({ member: true }).all, { key: 'oneclick', label: '원클릭 전체 보기' });
-  const view = fs.readFileSync(new URL('../renderer/orb-face-view.mjs', import.meta.url), 'utf8');
-  assert.match(view, /button\('quick-all', '', \{ 'data-orb-act': 'room-go', 'data-orb-arg': all\.key, 'data-quick-all': '' \}\)/);
 });
 
 /* 아주 작은 가짜 DOM: 팔레트 보기가 쓰는 만큼만 둔다. contains는 진짜 DOM처럼 Node가 아닌 값에 TypeError를 낸다 */
@@ -656,10 +650,8 @@ test('the palette and cockpit sheets: a clear selected row, an always visible op
   assert.ok(face.includes("if (r === ocEl) { const down = r.scrollTop > 4; if (r.classList.contains('scrolled') !== down) r.classList.toggle('scrolled', down); }"));
 });
 
-test('the same tool has the same name in the hub and the right rail: 「PC 보안 진단」, still found by 시작앱 (GPT 검수 GC7)', async () => {
-  const { SIDE_QUICK } = await import('../renderer/solio-side-rail.mjs');
+test('the hub calls the pc tool 「PC 보안 진단」, still found by 시작앱 (GPT 검수 GC7)', () => {
   const pc = ONECLICK_TOOLS.find(t => t.key === 'pc');
-  assert.equal(pc.name, SIDE_QUICK.find(q => q.key === 'pc').label);
   assert.equal(pc.name, 'PC 보안 진단');
   const hub = buildOneclickHub(FULL);
   for (const q of ['시작앱', '시작프로그램', '내PC진단', '보안']) assert.ok(keys(filterOneclickHub(hub, q)).includes('pc'), q);
@@ -704,8 +696,8 @@ test('narrow head rows push room-top cards down, but never the lobby today card 
   const tops = plain.match(/\.room-top[^,{]*/g) || [];
   assert.ok(tops.length >= 5, 'data-subnav, 820px, 640px rules are all here');
   for (const sel of tops) assert.equal(sel, '.room-top:not(.room-office):not(.room-todo)', 'every room-top push skips the lobby today card: ' + sel);
-  // 로비 오늘 카드는 흐름 안에 서는 카드라 top:auto를 지킨다(390x844에서 「오늘 솔리오가 끝낸 일」을 덮지 않는다)
-  assert.ok(lobby.includes('#portal-entry .orb-stage[data-lobby="todo"] .room-todo{position:relative;left:auto;right:auto;top:auto;'));
+  // 로비의 옛 일감 카드는 한 목록 판 2에서 걷었다. 위의 :not(.room-todo)는 선택자 세기를 지키려고 그대로 둔다
+  assert.ok(!lobby.includes('.room-todo{'), 'the old lobby card rules are gone');
 });
 
 /* 소스에서 한글이 든 문자열(작은따옴표 · 큰따옴표 · 템플릿)을 뽑는다(GPT 3차 검수 GD6) */
@@ -914,9 +906,8 @@ test('GB3 · GC3: a backup still waiting for the engine, an unopened backup or n
   assert.deepEqual([every.stage, every.headline], ['모두 최신', '모든 영역을 최신으로 확인했습니다']);
 });
 
-test('GB4 · GC4 · GC5: the cockpit picks only usable accounts, keeps a low one in sight, and uses the right rail names', async () => {
+test('GB4 · GC4 · GC5: the cockpit picks only usable accounts, keeps a low one in sight, and calls gpt Codex', async () => {
   const { buildOneclickCockpit, cockpitSubs } = await import('../renderer/solio-oneclick-hub.mjs');
-  const { sideSubs } = await import('../renderer/solio-side-rail.mjs');
   // GB4: 지금 로그인한 Gemini는 5%, 다른 기기에 로그인한 계정의 마지막 기록은 90%
   const gem = { rows: [ckWeekly('g1', 'gemini', 5), ckWeekly('g2', 'gemini', 90, { state: 'elsewhere' })], check: { at: CK_NOW } };
   const g = cockpitSubs(gem, CK_NOW)[0];
@@ -934,12 +925,10 @@ test('GB4 · GC4 · GC5: the cockpit picks only usable accounts, keeps a low one
   assert.match(c.line, /Claude 계정 2개 중 최저 5%/);
   assert.match(c.aria, /Claude 5%, 계정 2개 중 최저, 가장 넉넉한 계정 60%/);
   assert.ok(!/60%/.test(c.line), '화면 글에 설명 없는 60%를 세우지 않는다');
-  assert.ok(sideSubs(two, CK_NOW).low, '오른쪽 팀 카드도 같은 입력에 주의를 낸다');
-  // GC5: 같은 gpt 구독을 오른쪽 팀 카드처럼 Codex라 부른다
+  // GC5: gpt 구독은 Codex라 부른다
   const gpt = { rows: [ckWeekly('x', 'gpt', 5)], check: { at: CK_NOW } };
   const gptRow = buildOneclickCockpit({ now: CK_NOW, subs: gpt }).rows[2];
   assert.equal(gptRow.unit, '% Codex 남음');
-  assert.match(sideSubs(gpt, CK_NOW).low.name, /^Codex/);
   assert.ok(!/GPT/.test(gptRow.unit + gptRow.line + gptRow.aria));
 });
 
@@ -1195,15 +1184,12 @@ test('GC1: the lead promises backup only where a press really backs up', async (
   for (const v of Object.values(COCKPIT_LEADS)) assert.ok(!BANNED.test(v), v);
 });
 
-test('GB10: the cockpit calls a subscription low at 10% left, the same line as the subscription model and the right rail', async () => {
+test('GB10: the cockpit calls a subscription low at 10% left, the same line as the subscription model', async () => {
   const { buildOneclickCockpit, SUB_LOW_LEFT } = await import('../renderer/solio-oneclick-hub.mjs');
-  const { sideSubs } = await import('../renderer/solio-side-rail.mjs');
   assert.equal(SUB_LOW_LEFT, 10);
   const at = left => buildOneclickCockpit({ now: CK_NOW, subs: { rows: [ckWeekly('a', 'claude', left)], check: { at: CK_NOW } } }).rows[2];
   assert.deepEqual([at(12).tone, at(12).word], ['ok', '양호'], '12%는 아직 적지 않다');
-  assert.ok(!sideSubs({ rows: [ckWeekly('a', 'claude', 12)], check: { at: CK_NOW } }, CK_NOW).low, '오른쪽 팀 카드도 12%는 주의가 아니다');
   assert.deepEqual([at(10).tone, at(10).word], ['warn', '한도 적음']);
-  assert.ok(sideSubs({ rows: [ckWeekly('a', 'claude', 10)], check: { at: CK_NOW } }, CK_NOW).low, '오른쪽 팀 카드도 10%는 주의다');
 });
 
 test('F4: 남은 %가 12%여도 사용 속도 이력으로 48시간 안에 바닥나면 곧 소진이고, 이력이 없으면 예전처럼 양호다', async () => {

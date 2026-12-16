@@ -883,7 +883,7 @@ test('2단계 방 이동: orb-face의 chief-navigate는 전용 도우미(openChi
   const src = fs.readFileSync(new URL('../renderer/orb-face.mjs', import.meta.url), 'utf8');
   const at = src.indexOf("case 'chief-navigate'");
   assert.ok(at > 0);
-  const body = src.slice(at, src.indexOf("case 'todo-act'", at));
+  const body = src.slice(at, src.indexOf("case 'firstrun'", at));
   assert.match(body, /if \(!\/\^\[a-z\]\[a-z0-9-\]\{1,31\}\$\/\.test\(cap\) \|\| !dept\) return false;/);
   assert.doesNotMatch(body, /idea-thinking|'todo'|openIdea|compartment/, '회원 단위 기능 분기는 2B로 미뤘다');
   assert.match(body, /return openChiefFeature\(cap, dept\);/);

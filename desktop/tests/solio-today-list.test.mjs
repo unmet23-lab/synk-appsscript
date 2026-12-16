@@ -173,6 +173,20 @@ test('점검: biz 줄은 처음 설정과 솔리오 자리 공모전을 빼고 �
   assert.deepEqual(at({ queue: [], past: [card] }), [0, 'covered', 'seen']);
   assert.deepEqual(at({ queue: [] }), [1, 'item', undefined]);
   assert.deepEqual(at({ queue: [], state: 'loading' }), [0, 'covered', 'list'], '일감을 읽는 중이면 그 카드가 곧 선다');
+  // 읽는 중인 판을 알면 그 카드를 내는 경쟁사 판만 기다린다. 상관없는 방을 읽는 동안에는 점검 줄이 그대로 말한다(Fable 화면 검수 2회차 FA1)
+  assert.deepEqual(at({ queue: [], state: 'loading', checking: ['subs', 'backup'] }), [1, 'item', undefined]);
+  assert.deepEqual(at({ queue: [], state: 'loading', checking: ['competitors'] }), [0, 'covered', 'list']);
+});
+
+test('점검: 「자료 모으기 켜기」는 처음 할 일 줄의 단추라, 경고인 biz 줄은 그 켜기를 집어 들지 않는다(Fable 화면 검수 F4)', () => {
+  const setup = { word: '자료 모으기 꺼짐', title: '자료 모으기 켜기', short: '지원사업과 경쟁사 소식을 모읍니다', line: '켜면 솔리오가 저절로 모읍니다', open: { kind: 'collect' }, label: '모은 자료 보기', fixable: 'collect-on' };
+  const why = [{ c: 'first', info: true, text: '' }, { c: 'competitors', from: 'dept', n: 2, word: '변동 있음', card: 'competitors:dmk:read:' }];
+  const fixes = { biz: { id: 'collect-on', label: '켜기' } };
+  const r = fromCheck({ office: office(row('biz', 'warn', { word: '변동 있음', why, setup })), fixes });
+  assert.equal(r.items.length, 1);
+  assert.ok(!r.items[0].detail.acts.some(a => a.id === 'fix'), '경고 줄의 노란 단추가 켜기로 바뀌지 않는다');
+  const s = fromSetup({ setups: r.setups, fixes });
+  assert.ok(s.find(i => i.id === 'setup:collect')?.detail.acts.some(a => a.label === '켜기'), '켜기는 처음 할 일 줄에 선다');
 });
 
 test('점검: 부서 조사관의 소식은 일감 카드가 같은 일을 말하면 점검 줄로 두 번 서지 않는다', () => {

@@ -124,12 +124,12 @@ module.exports = async function checkSolioTodo({ open, boot, signedIn, until, wa
     s = await see(x => x.detail?.h === GROW);
     check('todo 8b its detail offers AI 심사에서 보기 first and 채웠어요 to finish it', p8 && s.detail?.btns.map(b => (b.go ? '*' : '') + b.text).join('|') === '*AI 심사에서 보기|채웠어요', s.detail);
     await capture(w, 'bizplan-row-1440');
-    // 9. 줄에서 연 AI 심사 방은 그 문장을 밝혀 보인다. 내 가게의 작은 탭 아래에 선다
+    // 9. 줄에서 연 AI 심사 방은 그 문장을 밝혀 보인다. 판 2부터 작은 탭 대신 머리 아래 「‹ 내 가게 | AI 심사」 줄 아래에 선다
     const p9 = await pushBtn('AI 심사에서 보기');
     let b = await bizSee(x => x.open && x.on?.inView);
     s = await look(w);
-    check('todo 9 AI 심사에서 보기 opens AI 심사 on that line, lit and in view, under the small tabs of 내 가게',
-      p9 && b.open && b.kind === 'result' && b.on?.say === '사업계획서의 「성장 전략」 항목이 빈약합니다.' && b.on.inView && !b.back && b.heading === 'AI 심사' && b.rooms.join('|') === 'solio-bizplan' && s.places[1] === 'setup*' && s.subnav?.on === 'AI 심사' && s.subnav.back === '' && b.box.t >= b.head.b - 1, { b, subnav: s.subnav, places: s.places });
+    check('todo 9 AI 심사에서 보기 opens AI 심사 on that line, lit and in view, under 「‹ 내 가게 | AI 심사」',
+      p9 && b.open && b.kind === 'result' && b.on?.say === '사업계획서의 「성장 전략」 항목이 빈약합니다.' && b.on.inView && !b.back && b.heading === 'AI 심사' && b.rooms.join('|') === 'solio-bizplan' && s.places[1] === 'setup*' && s.subnav?.back === '내 가게' && s.subnav.here === 'AI 심사' && b.box.t >= b.head.b - 1, { b, subnav: s.subnav, places: s.places });
     await capture(w, 'bizplan-from-row-1440');
     await sizeTo(390, 844);
     // 창을 줄이면 그 줄이 방 아래로 밀린다. 사람이 내리듯 그 줄이 보이게 내린 뒤 찍는다

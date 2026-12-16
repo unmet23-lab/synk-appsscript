@@ -14,7 +14,7 @@ const settle = w => w.js(`Promise.race([Promise.all(document.getAnimations().fil
 const look = w => w.js(`(()=>{
   const vis=b=>!!b&&!b.hidden&&!b.closest('[hidden],[inert]')&&b.getClientRects().length>0&&getComputedStyle(b).visibility!=='hidden';
   const q=s=>document.querySelector(s),txt=n=>(n?.textContent||'').replace(/\\s+/g,' ').trim();
-  const st=q('#portal-entry .orb-stage'),tl=q(${JSON.stringify(ROOT)}),on=vis(tl),pane=tl?.querySelector('.tl-detail'),wrap=pane?.querySelector('.d-wrap'),sn=q('#portal-entry [data-office-subnav]'),mo=q('#portal-entry [data-room="solio-more"]');
+  const st=q('#portal-entry .orb-stage'),tl=q(${JSON.stringify(ROOT)}),on=vis(tl),pane=tl?.querySelector('.tl-detail'),wrap=pane?.querySelector('.d-wrap'),sn=q('#portal-entry [data-office-subnav]'),mo=q('#portal-entry [data-room="solio-more"]'),sh=q('#portal-entry [data-room="solio-shop"]');
   const row=li=>{const b=li.querySelector('[data-c]');return {id:(b?.dataset.c||'').slice(4),title:txt(li.querySelector('.t-t')),line:txt(li.querySelector('.t-d')),meta:txt(li.querySelector('.t-meta')),sel:b?.getAttribute('aria-current')==='true'};};
   const btn=b=>({id:b.dataset.c,text:txt(b),go:b.classList.contains('go'),off:b.disabled});
   const list=on?[...tl.querySelectorAll('.t-item:not(.leave)')].filter(vis).map(row):[];
@@ -34,9 +34,10 @@ const look = w => w.js(`(()=>{
     names:[...document.querySelectorAll('#portal-entry .places .place')].map(b=>b.getAttribute('aria-label')||txt(b)),oldMore:!!q('#portal-entry [data-more-btn]'),seg:[...document.querySelectorAll('#portal-entry [data-orb-seg] [role=tab]')].filter(vis).length,
     more:vis(mo)?[...mo.querySelectorAll('[data-orb-act="more"]')].filter(vis).map(b=>b.dataset.orbArg):null,
     subnav:vis(sn)?{back:txt(sn.querySelector('.subnav-back')),here:txt(sn.querySelector('.subnav-here')),tabs:[...sn.querySelectorAll('.subnav-tab')].filter(vis).map(txt),on:txt(sn.querySelector('.subnav-tab[aria-current="page"]'))}:null,
+    shop:vis(sh)?{head:[txt(sh.querySelector('.sh-say .l1')),txt(sh.querySelector('.sh-say .l2'))],nav:[...sh.querySelectorAll('.sh-nav [data-sh-nav]')].map(b=>b.dataset.shNav),secs:[...sh.querySelectorAll('[data-sec]')].map(s=>s.dataset.sec),more:[...sh.querySelectorAll('.mo-row')].map(b=>b.dataset.sh)}:null,
     fan:vis(q('#portal-entry .fan')),fanRooms:[...document.querySelectorAll('#portal-entry .fan-room')].filter(vis).map(b=>b.dataset.orbArg+':'+txt(b.querySelector('.fan-rn'))+(b.getAttribute('aria-current')==='page'?'*':'')),
     palette:vis(q('#portal-entry [data-command-palette]')),prog:st?.dataset.prog||null,heading:txt(q('#portal-entry [data-orb-heading]')),
-    focus:a&&a!==document.body?{tag:a.tagName,c:a.dataset?.c||'',field:a.dataset?.field||'',act:a.dataset?.orbAct||'',arg:a.dataset?.orbArg||'',id:a.id||''}:null,
+    focus:a&&a!==document.body?{tag:a.tagName,c:a.dataset?.c||'',field:a.dataset?.field||'',act:a.dataset?.orbAct||'',arg:a.dataset?.orbArg||'',sh:a.dataset?.sh||'',id:a.id||''}:null,
   };
 })()`);
 
@@ -433,36 +434,48 @@ module.exports = async ({ open, boot, until, wait, capture, check, key, signedIn
     const { w, ok, v: p0 } = await day('usual', { shortform: true, community: true, calm: true });
     const n = p0.count;
     const tp = await press(w, PLACE('setup'));
-    const s1 = await poll(() => look(w), v => !v.today && !!v.subnav, { timeout: 4000 });
-    check('places 내 가게 opens with its small tabs, no back button, and 오늘 keeps the count of things left', ok && tp && s1.places[1] === 'setup*' && s1.places[0] === 'oneclick:' + n && s1.names[0] === `오늘, 할 일 ${n}건` && s1.subnav.back === '' && s1.subnav.on === '내 가게 정보' && s1.subnav.tabs.includes('AI 심사') && s1.prog === 'design-canon', { places: s1.places, names: s1.names, subnav: s1.subnav, prog: s1.prog });
-    check('places at 내 가게 the head line and the small tabs do not touch', headOk(await geo(w)), await geo(w));
-    // 글의 왼쪽 끝은 머리의 구와 같고, 방은 작은 탭 아래에서만 스크롤하며 막대는 얇은 줄이다(Windows 기본 막대가 창 단추 옆까지 올라가지 않는다)
+    const s1 = await poll(() => look(w), v => !v.today && !!v.shop, { timeout: 4000 });
+    check('places 내 가게 opens its one page with no line under the head, and 오늘 keeps the count of things left', ok && tp && s1.places[1] === 'setup*' && s1.places[0] === 'oneclick:' + n && s1.names[0] === `오늘, 할 일 ${n}건` && !s1.subnav && s1.shop.head.join(' ') === '솔리오는 이 정보를 보고 점검하고 모읍니다.' && ['work', 'review'].every(k => s1.shop.secs.includes(k)) && s1.shop.more.includes('room:design-brand'), { places: s1.places, names: s1.names, subnav: s1.subnav, shop: s1.shop });
+    check('places at 내 가게 the head line and the page do not touch', headOk(await geo(w)), await geo(w));
+    // 판의 글은 머리의 구와 같은 왼쪽 선에서 시작하고(내 가게 판은 왼쪽 차례의 첫 줄, 방은 제목), 판과 거기서 연 방은 머리 선(방이면 「‹ 내 가게」 줄) 아래에서만 스크롤하며 막대는 얇은 줄이다.
+    // 판의 막대는 오늘 목록과 같이 10px 자리에 4px 막대다
     await wait(700); await settle(w);
-    const edges = await w.js(`(()=>{const q=s=>document.querySelector('#portal-entry '+s),b=e=>e.getBoundingClientRect(),r=q('[data-room="solio-design"]');return {title:Math.round(b(r.querySelector('.sdz-title')).left),orb:Math.round(b(q('.here-orb')).left+b(q('.here-orb')).width/2-13.5),
-      roomTop:Math.round(b(r).top),tabs:Math.round(b(q('[data-office-subnav]')).bottom),bar:r.offsetWidth-r.clientWidth,scrolls:r.scrollHeight>r.clientHeight+1};})()`);
-    check('places the rooms of 내 가게 start at the same left edge as the head and scroll only under the small tabs with a thin bar', Math.abs(edges.title - edges.orb) <= 3 && edges.roomTop >= edges.tabs - 1 && edges.bar <= 6, edges);
+    const EDGE = room => `(()=>{const q=s=>document.querySelector('#portal-entry '+s),b=e=>e.getBoundingClientRect(),r=q('[data-room="${room}"]'),sn=q('[data-office-subnav]'),line=q('.place-line'),t=r.querySelector('.sh-nav > :first-child,.sdz-title'),on=sn&&!sn.hidden&&sn.getClientRects().length>0;
+      return {title:t?Math.round(b(t).left):null,orb:Math.round(b(q('.here-orb')).left+b(q('.here-orb')).width/2-13.5),roomTop:Math.round(b(r).top),edge:Math.round(b(on?sn:line).bottom),bar:r.offsetWidth-r.clientWidth};})()`;
+    const e1 = await w.js(EDGE('solio-shop'));
+    check('places the 내 가게 page starts at the same left edge as the head and scrolls only under the head line with a thin bar', e1.title !== null && Math.abs(e1.title - e1.orb) <= 3 && e1.roomTop >= e1.edge - 1 && e1.bar <= 10, e1);
     await shots(w, 'setup');
-    const bz = await press(w, '#portal-entry [data-office-subnav] [data-orb-arg="bizplan"]');
-    const s2 = await poll(() => look(w), v => v.prog === 'bizplan', { timeout: 4000 });
-    check('places AI 심사 is a small tab of 내 가게', bz && s2.subnav?.on === 'AI 심사' && s2.places[1] === 'setup*', { subnav: s2.subnav, places: s2.places });
+    // 판에서 연 방은 「‹ 내 가게 | 그 방」 줄 아래에 서고, 「‹ 내 가게」는 판의 그 줄로 초점을 돌린다
+    const br = await press(w, '#portal-entry [data-room="solio-shop"] [data-sh="room:design-brand"]');
+    const s2 = await poll(() => look(w), v => v.prog === 'design-brand' && !!v.subnav, { timeout: 4000 });
+    await wait(500); await settle(w);
+    const e2 = await w.js(EDGE('solio-design'));
+    check('places a room opened from the 내 가게 page stands under 「‹ 내 가게」 and starts at the head edge under that line', br && s2.subnav.back === '내 가게' && s2.subnav.here === '브랜드 키트' && s2.places[1] === 'setup*' && e2.title !== null && Math.abs(e2.title - e2.orb) <= 3 && e2.roomTop >= e2.edge - 1 && e2.bar <= 6, { subnav: s2.subnav, places: s2.places, e2 });
+    await shots(w, 'setup-room');
+    await press(w, BACK);
+    const s3 = await poll(() => look(w), v => !!v.shop && v.focus?.sh === 'room:design-brand', { timeout: 4000 });
+    check('places 「‹ 내 가게」 comes back to the page with the focus on the row that opened the room', !!s3.shop && s3.focus?.sh === 'room:design-brand' && !s3.subnav, { focus: s3.focus, subnav: s3.subnav });
+    const bz = await press(w, '#portal-entry [data-room="solio-shop"] [data-sh="review"]');
+    const s4 = await poll(() => look(w), v => v.prog === 'bizplan', { timeout: 4000 });
+    check('places AI 심사 opens from the 내 가게 page under 「‹ 내 가게」', bz && s4.subnav?.back === '내 가게' && s4.subnav?.here === 'AI 심사' && s4.places[1] === 'setup*', { subnav: s4.subnav, places: s4.places });
     await shots(w, 'setup-bizplan');
-    // 밝은 화면에서 옆 탭과 같은 밝은 바탕에 먹색 글이다. 테마를 되돌리면 검정으로 돌아온다
+    // 밝은 화면에서 AI 심사도 내 가게의 다른 방과 같은 밝은 바탕에 먹색 글이다. 테마를 되돌리면 검정으로 돌아온다
     const was = await themeOf(w), ground = () => w.js(`(()=>{const s=document.querySelector('#portal-entry .orb-stage'),h=document.querySelector('#portal-entry .room-bizplan .sbz-h');return {lobby:s.dataset.lobby||'',bg:getComputedStyle(s).backgroundColor,ink:h?getComputedStyle(h).color:''};})()`);
     await theme(w, 'day'); await wait(260);
     const g1 = await ground();
     await theme(w, was); await wait(260);
     const g2 = await ground();
-    check('places in the light theme AI 심사 stands on the same light ground as its sibling tabs, and the dark theme brings it back', g1.lobby === 'oneclick' && g1.bg === 'rgb(244, 245, 247)' && g1.ink === 'rgb(17, 17, 19)' && g2.lobby === '' && g2.ink === 'rgb(243, 241, 236)', { g1, g2 });
-    // Ctrl 3, Ctrl 1, Ctrl 2: 2는 마지막으로 본 방(AI 심사)으로 간다
+    check('places in the light theme AI 심사 stands on the same light ground as the other rooms of 내 가게, and the dark theme brings it back', g1.lobby === 'oneclick' && g1.bg === 'rgb(244, 245, 247)' && g1.ink === 'rgb(17, 17, 19)' && g2.lobby === '' && g2.ink === 'rgb(243, 241, 236)', { g1, g2 });
+    // Ctrl 3, Ctrl 1, Ctrl 2: 2는 늘 내 가게 판이다
     await combo(w, '3', ['control']); const k3 = await poll(() => look(w), v => Array.isArray(v.more), { timeout: 3000 });
     await combo(w, '1', ['control']); const k1 = await poll(() => look(w), v => v.today, { timeout: 3000 });
-    await combo(w, '2', ['control']); const k2 = await poll(() => look(w), v => v.prog === 'bizplan', { timeout: 3000 });
-    check('places Ctrl 1, 2, 3 go to the three places and 내 가게 remembers its last room', k3.places[2] === 'more*' && k1.today && k1.places[0] === 'oneclick*' && k2.prog === 'bizplan', { k3: k3.places, k1: k1.places, k2: k2.prog });
+    await combo(w, '2', ['control']); const k2 = await poll(() => look(w), v => !!v.shop, { timeout: 3000 });
+    check('places Ctrl 1, 2, 3 go to the three places and 내 가게 always opens its page', k3.places[2] === 'more*' && k1.today && k1.places[0] === 'oneclick*' && !!k2.shop && k2.places[1] === 'setup*', { k3: k3.places, k1: k1.places, k2: [k2.prog, k2.places] });
 
     // 더 보기: 줄마다 이름과 설명. 열고 돌아오면 초점이 그 줄로 온다
     const mp = await press(w, PLACE('more'));
     const m1 = await poll(() => look(w), v => Array.isArray(v.more), { timeout: 4000 });
-    check('places 더 보기 is one plain list with every row under the hand', mp && JSON.stringify(m1.more) === JSON.stringify(['shortform', 'ops', 'office', 'inbox', 'community', 'calm', 'settings', 'account', 'palette'].filter(k => m1.more.includes(k))) && ['shortform', 'ops', 'office', 'inbox', 'community', 'calm', 'settings', 'palette'].every(k => m1.more.includes(k)) && m1.yellow.length === 0, { more: m1.more, yellow: m1.yellow });
+    check('places 더 보기 is one plain list with every row under the hand', mp && JSON.stringify(m1.more) === JSON.stringify(['shortform', 'office', 'inbox', 'books', 'community', 'calm', 'settings', 'account', 'palette'].filter(k => m1.more.includes(k))) && ['shortform', 'office', 'inbox', 'community', 'calm', 'settings', 'palette'].every(k => m1.more.includes(k)) && !m1.more.includes('ops') && m1.yellow.length === 0, { more: m1.more, yellow: m1.yellow });
     await shots(w, 'more');
     const round = async (k, isOpen, how) => {
       const p = await press(w, MORE(k));
@@ -556,20 +569,22 @@ module.exports = async ({ open, boot, until, wait, capture, check, key, signedIn
     check('places every inner room starts right under the head, without an empty band and without touching it', starts.length >= 24 && starts.every(([, , gap]) => gap !== null && gap >= 6 && gap <= 64), { off: starts.filter(([, , gap]) => gap === null || gap < 6 || gap > 64), all: starts.map(([n, W, gap]) => `${n} ${W} ${gap}`) });
     check('places no inner room scrolls up behind the head', starts.every(s => s[4].length === 0), { off: starts.filter(s => s[4].length) });
     // 방을 연 채 알림이나 커뮤니티를 열면 뒤 방의 줄(작은 탭, AI 도구 연결 상태)도 함께 숨는다
-    const behind = [];
+    // 판 2: 머리 아래 한 줄만은 남아 「‹ 구독과 정산 | 알림」처럼 돌아갈 곳을 말한다
+    const behind = [], bars = [];
     for (const [k, label] of [['inbox', '알림'], ['community', '커뮤니티']]) {
       await viaPalette('구독과 정산');
       const g = await viaPalette(label);
+      bars.push([k, label, (await look(w)).subnav]);
       for (const [W, Hh] of SIZES) {
         await resize(w, W, Hh); await settle(w);
-        behind.push([k, W, g, await w.js(`(()=>{const own=document.querySelector('#portal-entry [data-room="solio-${k}"]'),head=document.querySelector('#portal-entry .here'),app=document.querySelector('#portal-entry [data-layer="app"]');
-          return [...app.querySelectorAll('*')].filter(e=>!own.contains(e)&&!head.contains(e)&&[...e.childNodes].some(n=>n.nodeType===3&&n.textContent.trim())&&e.getClientRects().length&&getComputedStyle(e).visibility!=='hidden'&&e.getBoundingClientRect().width>4&&e.getBoundingClientRect().height>4).map(e=>e.textContent.trim().slice(0,30));})()`)]);
+        behind.push([k, W, g, await w.js(`(()=>{const own=document.querySelector('#portal-entry [data-room="solio-${k}"]'),head=document.querySelector('#portal-entry .here'),bar=document.querySelector('#portal-entry [data-office-subnav]'),app=document.querySelector('#portal-entry [data-layer="app"]');
+          return [...app.querySelectorAll('*')].filter(e=>!own.contains(e)&&!head.contains(e)&&!bar.contains(e)&&[...e.childNodes].some(n=>n.nodeType===3&&n.textContent.trim())&&e.getClientRects().length&&getComputedStyle(e).visibility!=='hidden'&&e.getBoundingClientRect().width>4&&e.getBoundingClientRect().height>4).map(e=>e.textContent.trim().slice(0,30));})()`)]);
       }
       await resize(w, 1440, 940); await settle(w);
       await capture(w, `today-room-${k}-over-subs-1440`);
       await key(w, 'Escape'); await wait(400);
     }
-    check('places nothing of the room behind shows while 알림 or 커뮤니티 stands over it', behind.every(([, , g, left]) => g && left.length === 0), { off: behind.filter(([, , g, left]) => !g || left.length) });
+    check('places nothing of the room behind shows while 알림 or 커뮤니티 stands over it, only the line under the head that says where to go back', behind.every(([, , g, left]) => g && left.length === 0) && bars.every(([, label, s]) => s?.back === '구독과 정산' && s?.here === label), { off: behind.filter(([, , g, left]) => !g || left.length), bars });
     w.win.destroy();
   }
 
@@ -594,6 +609,9 @@ module.exports = async ({ open, boot, until, wait, capture, check, key, signedIn
 
     // 모은 자료 구역은 내 가게 정보 방 아래에 선다. 앱 문서는 넘치지 않게 막혀 있어, 구역 자신과 그 스크롤 칸의 넘침, 칸의 내용 오른쪽 끝을 넘는 하위 요소 수를 함께 잰다
     const tp = await press(w, PLACE('setup'));
+    // 판 2부터 내 가게는 판 하나로 열리고, 모은 자료 구역은 판의 「찾은 것」 묶음에서 내 가게 정보 방으로 들어간다
+    await poll(() => look(w), v => !!v.shop, { timeout: 4000 });
+    const tc = await press(w, '#portal-entry [data-room="solio-shop"] [data-sh="collect"]');
     const SEC = '#portal-entry [data-collect]';
     const SPILL = `const spill=s=>{if(!s)return {selfOver:0,boxOver:0,out:0};let b=s.parentElement;
       while(b&&b!==document.body){const cs=getComputedStyle(b);if(/(auto|scroll|hidden)/.test(cs.overflowX+' '+cs.overflowY))break;b=b.parentElement;}
@@ -605,7 +623,7 @@ module.exports = async ({ open, boot, until, wait, capture, check, key, signedIn
         toggle:s?.querySelector('.sdz-col-top button')?.textContent||'',bad:/[·—]|Claude\\s*Code/.test(s?.textContent||''),scrollW:document.documentElement.scrollWidth,innerW:innerWidth,...spill(s)};})()`);
     const k1 = await poll(COL, v => v.shown && v.rows.length === 4, { timeout: 5000, every: 100, hold: 0 });
     check('collect the 모은 자료 section under 내 가게 정보 shows the four collectors as on with 끄기 and no banned characters',
-      tp && k1.shown && k1.on === 'true' && JSON.stringify([...k1.rows].sort()) === JSON.stringify(['competitors', 'contests', 'market-demand', 'oss']) && k1.toggle === '끄기' && !k1.bad, { tp, k1 });
+      tp && tc && k1.shown && k1.on === 'true' && JSON.stringify([...k1.rows].sort()) === JSON.stringify(['competitors', 'contests', 'market-demand', 'oss']) && k1.toggle === '끄기' && !k1.bad, { tp, tc, k1 });
     // 구역의 끄기, 다시 켜기, 나라 넣기를 실제로 누른다. 모형 본체는 계정 열쇠가 로그인한 계정과 다르면 거절하므로, 화면이 열쇠 없이 보내면 여기서 걸린다
     const SECV = () => w.js(`(()=>{const s=document.querySelector(${JSON.stringify(SEC)});return {note:s?.querySelector('.sdz-note')?.textContent||'',toggle:s?.querySelector('.sdz-col-top button')?.textContent||'',
       on:s?.querySelector('.sdz-col-line')?.dataset.on||'',consent:!!s?.querySelector('.sdz-col-consent'),picker:!!s?.querySelector('[data-field="collect-country"]')};})()`);
@@ -629,7 +647,7 @@ module.exports = async ({ open, boot, until, wait, capture, check, key, signedIn
     await w.js(`(()=>{const c=window.__orbFixture.collect();window.__orbFixture.setCollect({...c,country:null,engines:c.engines.map(e=>e.feature==='market-demand'?{...e,state:'blocked',reason:'NO_COUNTRY'}:e)});})()`);
     const s4 = await poll(SECV, v => v.picker, { timeout: 5000, every: 80, hold: 0 });
     n0 = (await actsNow()).length;
-    await w.js(`(()=>{const sel=document.querySelector(${JSON.stringify(SEC + ' [data-field="collect-country"]')});sel.value='KR';sel.dispatchEvent(new Event('change',{bubbles:true}));})()`);
+    await w.js(`(()=>{const sel=document.querySelector(${JSON.stringify(SEC + ' [data-field="collect-country"]')});if(!sel)return false;sel.value='KR';sel.dispatchEvent(new Event('change',{bubbles:true}));return true;})()`);
     await wait(200);
     const pickOnly = (await actsNow()).slice(n0);
     const saveP = await press(w, `${SEC} [data-act="collect-country-save"]`);
@@ -668,8 +686,10 @@ module.exports = async ({ open, boot, until, wait, capture, check, key, signedIn
       const all=(b?.textContent||'')+own;
       return {text:b?.textContent||'',expanded:b?.getAttribute('aria-expanded')||'',room:own,bad:/[·—]|Claude\\s*Code/.test(all)};})()`), v => v.expanded === 'true', { timeout: 4000 });
     const v1 = await look(w);
-    check('today 「시각 바꾸기」 opens the 오늘 점검 row of 설정 with the time, the last check, 매일 저절로 점검 and 시각 바꾸기 inside, and 더 보기 is the current place',
-      tp && row.expanded === 'true' && /매일 새벽 12시/.test(row.text) && /마지막 점검 오늘/.test(row.text) && /매일 저절로 점검/.test(row.room) && /시각 바꾸기/.test(row.room) && !row.bad && v1.places[2] === 'more*', { tp, row, places: v1.places });
+    // 판 2: 오늘에서 연 설정은 오늘 자리에 서고, 머리 아래 줄이 「‹ 오늘 | 설정」이다(연 곳으로 돌아간다, 설계 4-4)
+    check('today 「시각 바꾸기」 opens the 오늘 점검 row of 설정 with the time, the last check, 매일 저절로 점검 and 시각 바꾸기 inside, under 「‹ 오늘 | 설정」',
+      tp && row.expanded === 'true' && /매일 새벽 12시/.test(row.text) && /마지막 점검 오늘/.test(row.text) && /매일 저절로 점검/.test(row.room) && /시각 바꾸기/.test(row.room) && !row.bad
+        && v1.places[0] === 'oneclick*' && v1.subnav?.back === '오늘' && v1.subnav?.here === '설정', { tp, row, places: v1.places, subnav: v1.subnav });
     for (const [W, Hh] of [[1440, 940], [390, 844]]) { await resize(w, W, Hh); await settle(w); await scrollTo(w, ROW, 120); await wait(250); await capture(w, `today-settings-row-${W}`); }
     w.win.destroy();
     // 예전 판의 9시 계정: 상태줄이 옮길지 한 번 묻고, 어느 폭에서도 글과 단추 둘이 잘리지 않는다. 옮기면 밤 11시로 적고 묻기가 사라진다

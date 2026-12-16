@@ -108,16 +108,16 @@ test('오늘: 회원은 오늘에서 시작하고 머리 탭과 펼침은 세 �
     assert.equal(h.face.handle(act, arg), true, arg); await settle();
     assert.deepEqual(at(), TODAY, arg);
   }
-  // AI 심사는 내 가게의 작은 탭이고, AI 직원은 오늘의 자세히라 머리 아래에 「‹ 오늘」이 선다
+  // AI 심사는 내 가게에서 여는 방이라 「‹ 내 가게」가, AI 직원은 오늘의 자세히라 「‹ 오늘」이 머리 아래에 선다(판 2)
   assert.equal(h.face.handle('room-go', 'bizplan'), true);
   await settle();
   r = h.room();
-  assert.deepEqual([r.prog, r.todo.open, r.place, r.subnav?.axis, r.subnav?.here, r.subnav?.back, r.subnav?.on], ['bizplan', false, { place: 'setup', room: 'bizplan' }, 'setup', '내 가게', null, 'bizplan']);
+  assert.deepEqual([r.prog, r.todo.open, r.place, r.subnav], ['bizplan', false, { place: 'setup', room: 'bizplan' }, { back: { key: 'setup', label: '내 가게' }, here: 'AI 심사' }]);
   assert.deepEqual(placesOf(r.places), PLACES('setup'));
   assert.equal(h.face.handle('room-go', 'office'), true);
   await settle();
   r = h.room();
-  assert.deepEqual([r.prog, r.place, r.subnav?.axis, r.subnav?.here, r.subnav?.back], ['office', { place: 'oneclick', room: 'office' }, 'detail', 'AI 직원', { key: 'oneclick', label: '오늘' }]);
+  assert.deepEqual([r.prog, r.place, r.subnav], ['office', { place: 'oneclick', room: 'office' }, { back: { key: 'oneclick', label: '오늘' }, here: 'AI 직원' }]);
   assert.equal(h.face.handle('subnav', 'oneclick'), true, '「‹ 오늘」');
   await settle();
   assert.deepEqual(at(), TODAY);
@@ -135,12 +135,24 @@ test('오늘: a plain member gets the same places, and every old room-go key sti
     if (prog) assert.equal(h.room().prog, prog, key);
   }
   assert.deepEqual([h.room().todo.open, h.room().place], [false, { place: 'oneclick', room: null }], 'AI 직원 방이 없는 회원의 옛 「AI 직원」과 「일감 확인」은 오늘이다');
+  // 설정은 연 자리 위에 선다. 오늘에서 열면 「‹ 오늘 | 설정」, 더 보기에서 열면 「‹ 더 보기 | 설정」이다(판 2)
   assert.equal(h.face.handle('room-go', 'settings'), true);
   await settle();
-  assert.deepEqual([h.view.last().aside, h.room().place], ['settings', { place: 'more', room: 'settings' }], '설정은 더 보기 자리다');
+  assert.deepEqual([h.view.last().aside, h.room().place, h.room().subnav], ['settings', { place: 'oneclick', room: 'settings' }, { back: { key: 'over', label: '오늘' }, here: '설정' }]);
+  assert.equal(h.face.handle('subnav', 'over'), true);
+  await settle();
+  assert.deepEqual([h.view.last().aside, h.room().prog], [null, 'oneclick'], '「‹ 오늘」은 설정을 닫는다');
+  assert.equal(h.face.handle('place', 'more'), true);
+  await settle();
+  assert.equal(h.face.handle('more', 'settings'), true);
+  await settle();
+  assert.deepEqual([h.view.last().aside, h.room().place, h.room().subnav], ['settings', { place: 'more', room: 'settings' }, { back: { key: 'over', label: '더 보기' }, here: '설정' }]);
+  assert.equal(h.face.handle('subnav', 'over'), true);
+  await settle();
+  assert.deepEqual([h.view.last().aside, h.room().prog], [null, 'more'], '「‹ 더 보기」는 더 보기로 돌아간다');
 });
 
-test('오늘: settings stands in 더 보기 with no bar under the head, the head 설정 toggle still returns to the room, and an old tab key comes straight back to 오늘 (Fable 검수 F4)', async t => {
+test('오늘: settings stands over the room it was opened from with 「‹ 그 방 | 설정」 under the head, the head 설정 toggle still returns to the room, and an old tab key comes straight back to 오늘 (Fable 검수 F4, 판 2)', async t => {
   const h = await enter(t);
   assert.equal(h.face.handle('room-go', 'subs'), true);
   await settle();
@@ -149,7 +161,7 @@ test('오늘: settings stands in 더 보기 with no bar under the head, the head
   assert.equal(h.face.handle('settings-toggle'), true);
   await settle();
   let last = h.view.last();
-  assert.deepEqual([last.aside, last.room.place, last.room.subnav], ['settings', { place: 'more', room: 'settings' }, null], '설정 곁방에서는 머리 아래 줄이 없다');
+  assert.deepEqual([last.aside, last.room.place, last.room.subnav], ['settings', { place: 'oneclick', room: 'settings' }, { back: { key: 'over', label: '구독과 정산' }, here: '설정' }], '설정은 연 방 위에 서고, 머리 아래 줄이 그 방으로 데려간다');
   assert.equal(h.face.handle('settings-toggle'), true);
   await settle();
   last = h.view.last();
@@ -283,7 +295,7 @@ test('Ctrl+K and command-menu: the main process opens the palette, and palette r
   assert.deepEqual([h.view.last().aside, h.room().prog, h.room().todo.open], [null, 'oneclick', false]);
   assert.equal(h.face.handle('oneclick-run', { kind: 'nav', target: 'design' }), true, '내 가게');
   await settle();
-  assert.deepEqual([h.room().place.place, h.room().prog], ['setup', 'design-canon']);
+  assert.deepEqual([h.room().place.place, h.room().prog], ['setup', 'shop']);
   assert.equal(h.face.handle('oneclick-run', { kind: 'unknown' }), false);
   assert.equal(h.face.handle('oneclick-run', null), false);
 });
@@ -302,7 +314,7 @@ test('화면이 자리 셋을 잇는다: 머리 탭, 오늘 한 목록, 더 보�
   assert.match(src, /data-command-palette/);
   assert.match(src, /\(event\.ctrlKey \|\| event\.metaKey\) && !event\.altKey && !event\.shiftKey && String\(event\.key \|\| ''\)\.toLowerCase\(\) === 'k'/);
   assert.match(src, /band: \[app\.here, app\.seg, app\.rail, subnavEl\]/, '계기판 자리는 머리 아래 줄 아래다(GPT 검수 GB2)');
-  assert.ok(src.includes("renderSubnav(solio && s.layer === 'app' && s.mode === 'app' && (!asideName || asideName === 'pc') ? room.subnav || null : null);"));
+  assert.ok(src.includes("navNow = solio && s.layer === 'app' && s.mode === 'app' ? room.subnav || null : null;"), '머리 아래 줄은 곁방 위에도 선다(판 2)');
   assert.ok(src.includes("renderOneclick(solio ? room : null, solio && s.layer === 'app' && s.mode === 'app' && prog === 'oneclick' && !!room.today?.visible && !asideName && !todoOpen);"));
   // 머리의 테마 아이콘은 늘 숨는다
   assert.ok(src.includes('if (!app.themeBtn.hidden) app.themeBtn.hidden = true;'));
@@ -310,9 +322,10 @@ test('화면이 자리 셋을 잇는다: 머리 탭, 오늘 한 목록, 더 보�
   // 자리 셋의 무대에서는 머리의 옛 탭과 오른쪽 단추 넷이 숨는다. 새 화면의 꼴 두 장은 시작 HTML이 싣는다
   const html = fs.readFileSync(new URL('../renderer/index.html', import.meta.url), 'utf8');
   for (const file of ['solio-today-list.css', 'solio-places.css']) assert.ok(html.includes(file), file);
-  const css = fs.readFileSync(new URL('../renderer/solio-today-oneclick.css', import.meta.url), 'utf8');
+  const css = fs.readFileSync(new URL('../renderer/solio-places.css', import.meta.url), 'utf8');
   assert.ok(css.includes('#portal-entry .orb-stage[data-places] .palette-btn,#portal-entry .orb-stage[data-places] .community-btn,#portal-entry .orb-stage[data-places] .inbox-btn,'));
-  assert.ok(css.includes('#portal-entry .orb-stage[data-places] .settings-btn,#portal-entry .orb-stage[data-places] .here .seg,#portal-entry .orb-stage[data-places] .todo-bar{display:none!important}'));
+  assert.ok(css.includes('#portal-entry .orb-stage[data-places] .settings-btn,#portal-entry .orb-stage[data-places] .here .seg{display:none!important}'));
+  assert.ok(!css.includes('todo-bar'), '「다음 일」 줄은 한 목록 판 2에서 걷었다');
 });
 
 /* ── 실제 화면(orb-face-view.mjs)을 시험용 작은 DOM(fixtures/mini-dom.mjs)에 제품과 같은 길(mountOrbFace)로 붙여 본다 ── */
@@ -339,14 +352,13 @@ test('실제 화면: 할 일이 있어도 옛 「할 일 N」 줄은 자리 셋�
   t.after(() => { face.dispose(); delete globalThis.document; delete globalThis.window; });
   await settle();
   face.setState(signedIn());
-  const bar = root.querySelector('[data-todo-bar]');
   await until(() => face.scene().room?.todo?.count > 0, '처리할 일이 있는 장면');
   await until(() => [...root.querySelectorAll('[data-room="solio-oneclick"] .t-t')].some(x => x.textContent.includes('주간 보고 쓰기')), '오늘의 줄로 선 그 일');
   assert.ok(face.scene().room.places, '자리 셋');
-  assert.equal(bar.hidden, true);
+  assert.equal(root.querySelector('[data-todo-bar]'), null, '「다음 일」 줄은 한 목록 판 2에서 걷었다');
 });
 
-test('실제 화면: 순흑 무대 위의 오늘 목록과 자세히, 머리 탭 셋, 더 보기에서 여는 설정과 알림, 내 가게의 작은 탭, Ctrl+K', async t => {
+test('실제 화면: 순흑 무대 위의 오늘 목록과 자세히, 머리 탭 셋, 더 보기에서 여는 설정과 알림, 내 가게 판, Ctrl+K', async t => {
   const { createMiniWindow, MiniKeyboardEvent } = await import('./fixtures/mini-dom.mjs');
   const { window, document } = createMiniWindow();
   globalThis.document = document;
@@ -419,14 +431,18 @@ test('실제 화면: 순흑 무대 위의 오늘 목록과 자세히, 머리 탭
   assert.ok(shown(tabs[0]) && !tabs[0].inert, '머리 탭은 알림 위에서도 눌린다');
   key('Escape');
   await until(() => !('inbox' in stage.dataset) && shown(more), '알림을 닫은 더 보기');
-  // 내 가게: 작은 탭 다섯. AI 심사를 누르면 그 방이 선다
+  // 내 가게: 판 한 장이고 머리 아래 줄이 없다. AI 심사의 「열기」를 누르면 그 방이 서고, 「‹ 내 가게」가 판의 그 단추로 데려온다(판 2)
   tabs[1].click();
-  await until(() => shown(subnav) && subnav.querySelectorAll('.subnav-tab').length > 0, '내 가게의 작은 탭');
-  assert.deepEqual([...subnav.querySelectorAll('.subnav-tab')].map(x => x.textContent), ['내 가게 정보', '브랜드 키트', 'AI 심사', '참고 디자인', '외부 도구 연결']);
-  assert.equal(subnav.querySelector('.subnav-back'), null, '자리의 첫 방에는 돌아가는 단추가 없다');
-  [...subnav.querySelectorAll('.subnav-tab')].find(x => x.textContent === 'AI 심사').click();
-  await until(() => shown(room('solio-bizplan')), 'AI 심사');
+  const shop = await until(() => (shown(room('solio-shop')) && room('solio-shop').querySelector('[data-sh="review"]') ? room('solio-shop') : null), '내 가게 판');
+  assert.ok(!shown(subnav), '자리의 첫 화면에는 머리 아래 줄이 없다');
   assert.deepEqual(tabState().map(x => x[2]), [null, 'page', null]);
+  shop.querySelector('[data-sh="review"]').click();
+  await until(() => shown(room('solio-bizplan')) && shown(subnav), 'AI 심사');
+  assert.deepEqual([subnav.querySelector('.subnav-back')?.textContent, subnav.querySelector('.subnav-here')?.textContent], ['내 가게', 'AI 심사']);
+  assert.deepEqual(tabState().map(x => x[2]), [null, 'page', null]);
+  subnav.querySelector('.subnav-back').click();
+  // 작은 DOM은 크기가 없어 초점을 옮기지 않는다. 누른 줄로 돌아오는 초점은 장면(solio-design-ui)과 실제 창의 확인(places)이 본다
+  await until(() => shown(shop) && !shown(subnav), '「‹ 내 가게」로 돌아온 판');
   tabs[0].click();
   await until(() => shown(td) && !shown(subnav), '오늘 탭으로 돌아온 오늘');
   // Ctrl+K: 찾기가 열리고 입력칸에 초점, 화살표로 고르고 Esc로 닫으면 연 자리로 돌아간다
@@ -462,9 +478,6 @@ test('오늘: 회원은 괜찮은 것 판의 AI 줄과 찾기에서 「구독과
   await settle();
   assert.deepEqual(h.room().cockpit.rows.filter(x => ['ai', 'runtime'].includes(x.key)).map(x => [x.key, x.open]), [['ai', { kind: 'room', key: 'subs' }], ['runtime', { kind: 'room', key: 'subs' }]], 'AI 도구 묶음의 두 줄이 구독과 정산을 연다');
   assert.ok(h.room().checkupSubnav.items.some(i => i.key === 'subs' && i.label === '구독과 정산'), '찾기의 안쪽 방에도 구독과 정산이 선다');
-  const side = h.room().side;
-  assert.deepEqual(side.team.go, { key: 'subs', label: '구독 연결' });
-  assert.equal(side.team.lines[0].text, '연결한 AI 구독이 아직 없습니다');
   fineOf(h);
   assert.equal(tapList(h, 'open:ai'), true, '괜찮은 것 판의 「열기」');
   await settle();
@@ -1027,18 +1040,21 @@ test('r3 GA7: choosing 오늘 from the SOLIO fan by keyboard hands focus to the 
   assert.deepEqual([h.room().prog, h.view.last().focusSeq], ['oneclick', seq]);
 });
 
-test('머리 아래 줄(subnav): 내 가게의 작은 탭을 오가도 초점을 옮기지 않고, 「‹ 오늘」은 오늘 머리로 초점을 넘기며, 모르는 열쇠는 받지 않는다', async t => {
+test('머리 아래 줄(subnav, 판 2): 「‹ 내 가게」는 판으로 돌아가 누른 줄에 초점을 두고, 「‹ 오늘」은 오늘 머리로 초점을 넘기며, 모르는 열쇠는 받지 않는다', async t => {
   const h = await enter(t, { office: officeApi(board()).api });
   assert.equal(h.face.handle('room-go', 'design'), true);
   await settle();
-  assert.deepEqual(h.room().subnav.items.map(i => i.key), ['design-canon', 'design-brand', 'bizplan', 'design-refs', 'design-mcp'], '창 다리가 없는 PC는 방 다섯');
-  const focusNow = () => [h.view.last().focus, h.view.last().focusSeq];
-  const before = focusNow();
-  for (const key of ['design-brand', 'bizplan', 'design-refs', 'design-mcp', 'design-canon']) {
-    assert.equal(h.face.handle('subnav', key), true, key);
+  assert.deepEqual([h.room().prog, h.room().subnav], ['shop', null], '내 가게 판에는 머리 아래 줄이 없다');
+  const NAME = { 'design-brand': '브랜드 키트', 'design-refs': '참고 디자인', 'design-mcp': '외부 도구 연결', 'design-canon': '내 가게 정보' };
+  for (const key of Object.keys(NAME)) {
+    assert.equal(h.face.handle('shop', 'room:' + key), true, key);
     await settle();
-    assert.deepEqual([h.room().prog, h.room().subnav.on], [key, key], key + ' 탭이 지금 탭이다');
-    assert.deepEqual(focusNow(), before, key + ' 탭을 눌러도 초점 요청이 없다');
+    assert.deepEqual([h.room().prog, h.room().subnav], [key, { back: { key: 'setup', label: '내 가게' }, here: NAME[key] }], key);
+    const seq = h.view.last().focusSeq;
+    assert.equal(h.face.handle('subnav', 'setup'), true, key + '에서 「‹ 내 가게」');
+    await settle();
+    assert.deepEqual([h.room().prog, h.view.last().focus], ['shop', 'shop-arg:room:' + key], key + ' 줄로 초점이 돌아온다');
+    assert.ok(h.view.last().focusSeq > seq, key + ' 초점 요청이 새로 선다');
   }
   // 설정, 내 계정, 다리가 없는 창, 모르는 열쇠는 이 길로 열리지 않는다
   for (const key of ['settings', 'account', 'export', 'motif', '', null, 'nope']) assert.equal(h.face.handle('subnav', key), false, String(key));
@@ -1052,9 +1068,9 @@ test('머리 아래 줄(subnav): 내 가게의 작은 탭을 오가도 초점을
   assert.equal(h.face.handle('subnav', 'oneclick'), true); await settle();
   assert.deepEqual([h.room().prog, h.view.last().focus], ['oneclick', 'oneclick']);
   assert.ok(h.view.last().focusSeq > seq, '초점 요청이 새로 선다');
-  // 화면의 작은 탭 단추는 subnav 동작을 쓴다
+  // 화면의 돌아가기 단추는 subnav 동작을 쓰고, 돌아갈 곳은 장면이 정한다
   const view = fs.readFileSync(new URL('../renderer/orb-face-view.mjs', import.meta.url), 'utf8');
-  assert.ok(view.includes("button('subnav-tab' + (i.kind === 'window' ? ' win' : ''), i.label, { 'data-orb-act': 'subnav', 'data-orb-arg': i.key })"));
+  assert.ok(view.includes("const back = button('subnav-back', '', { 'data-orb-act': 'subnav', 'data-orb-arg': nav.back.key });"));
 });
 
 test('r3 GA8: after a failed first subscription read, step 03 waits for the recovery read and judges its result', async t => {
@@ -1277,7 +1293,7 @@ test('r4 CA1: the subscription manage room is a detail of 오늘 like the PC aud
   assert.equal(h.face.handle('subs-manage'), true);
   await settle();
   const last = h.view.last();
-  assert.deepEqual([last.aside, last.room.place], ['manage', { place: 'oneclick', room: 'subs' }]);
+  assert.deepEqual([last.aside, last.room.place.place, last.room.place.room, last.room.subnav?.back?.key, last.room.subnav?.here], ['manage', 'oneclick', 'manage', 'over', '연결한 계정'], '판 2: 연결한 계정도 연 곳 위에 서고 머리 아래 줄이 돌아갈 곳을 말한다');
   h.face.handle('open-switch');
   await settle();
   assert.deepEqual(h.view.last().fan.rooms.filter(x => x.current).map(x => x.key), ['oneclick'], '펼침의 지금 자리는 오늘이다');
@@ -1358,15 +1374,15 @@ test('설정에서 연 내 PC 진단은 「‹ 설정」 줄을 세우고, 누�
   assert.equal(h.face.handle('room-go', 'settings'), true); await settle();
   assert.equal(h.face.handle('room', { room: 'settings', act: 'pc-open', key: 'pc' }), true); await settle();
   let last = h.view.last();
-  assert.deepEqual([last.aside, last.room.place, last.room.subnav?.back, last.room.subnav?.here], ['pc', { place: 'more', room: 'pc' }, { key: 'aside-back', label: '설정' }, '내 PC 진단']);
-  assert.equal(h.face.handle('subnav', 'aside-back'), true); await settle();
+  assert.deepEqual([last.aside, last.room.place, last.room.subnav], ['pc', { place: 'oneclick', room: 'pc' }, { back: { key: 'over', label: '설정' }, here: '내 PC 진단' }]);
+  assert.equal(h.face.handle('subnav', 'over'), true); await settle();
   last = h.view.last();
-  assert.deepEqual([last.aside, last.room.place], ['settings', { place: 'more', room: 'settings' }], '오늘로 건너뛰지 않는다');
+  assert.deepEqual([last.aside, last.room.place], ['settings', { place: 'oneclick', room: 'settings' }], '오늘로 건너뛰지 않는다');
   // 설정을 닫은 뒤 오늘에서 다시 연 진단은 오늘로 돌아간다(앞의 부모가 남지 않는다)
   assert.equal(h.face.handle('aside-back'), true); await settle();
   fineOf(h);
   assert.equal(tapList(h, 'open:pc'), true); await settle();
-  assert.deepEqual(h.room().subnav?.back, { key: 'oneclick', label: '오늘' });
+  assert.deepEqual(h.room().subnav?.back, { key: 'over', label: '오늘' });
 });
 
 test('내 PC 진단: 괜찮은 것 판이나 찾기에서 연 곁방은 「‹ 오늘」 줄을 세우고, 닫거나 Esc나 「‹ 오늘」이면 오늘로 돌아온다(설계 0절 P1-3)', async t => {
@@ -1376,7 +1392,7 @@ test('내 PC 진단: 괜찮은 것 판이나 찾기에서 연 곁방은 「‹ �
   fineOf(h);
   assert.equal(tapList(h, 'open:pc'), true); await settle();
   let last = h.view.last();
-  assert.deepEqual([last.aside, last.room.place, last.room.subnav?.axis, last.room.subnav?.here], ['pc', { place: 'oneclick', room: 'pc' }, 'detail', '내 PC 진단'], '곁방에도 「‹ 오늘」 줄이 선다');
+  assert.deepEqual([last.aside, last.room.place, last.room.subnav], ['pc', { place: 'oneclick', room: 'pc' }, { back: { key: 'over', label: '오늘' }, here: '내 PC 진단' }], '곁방에도 「‹ 오늘」 줄이 선다');
   assert.equal(h.face.handle('aside-back'), true); await settle();
   last = h.view.last();
   assert.deepEqual([last.aside, last.room.prog, last.room.subnav, last.room.today.sel], [null, 'oneclick', null, 'fine'], '닫으면 오늘의 보던 자리로 돌아온다');
@@ -1389,11 +1405,11 @@ test('내 PC 진단: 괜찮은 것 판이나 찾기에서 연 곁방은 「‹ �
   assert.deepEqual([h.view.last().aside, h.room().prog], [null, 'oneclick']);
   // 「‹ 오늘」 줄의 뒤로 가기도 곁방을 닫고 오늘로 온다
   assert.equal(h.face.handle('oneclick-run', { kind: 'aside', key: 'pc' }), true); await settle();
-  assert.equal(h.face.handle('subnav', 'oneclick'), true); await settle();
+  assert.equal(h.face.handle('subnav', 'over'), true); await settle();
   assert.deepEqual([h.view.last().aside, h.room().prog, h.room().subnav], [null, 'oneclick', null]);
-  // 설정 곁방에서는 머리 아래 줄이 없다
+  // 설정 곁방에도 같은 줄이 선다(판 2)
   h.face.handle('settings-toggle'); await settle();
-  assert.equal(h.room().subnav, null);
+  assert.deepEqual(h.room().subnav, { back: { key: 'over', label: '오늘' }, here: '설정' });
 });
 
 test('방문자와 사이트: 사이트 생존 점검 다리가 있으면 방문자 분석을 볼 수 없는 회원도 열고, 오늘의 내 사이트 줄이 그 판을 말한다(설계 0절 P1-11)', async t => {

@@ -733,8 +733,9 @@ function hostedDoor(t, { size = [960, 680], zoom = 1.5 } = {}) {
   return { d, views, win, loadBoard };
 }
 
-test('in a narrow 150% window the board stops above the 다음 일 bar at the window foot; without a bottom it fills down to the foot (GPT 검수 GA5)', t => {
-  // 150% 확대한 960 × 680 창(CSS 640 × 453). 760px 이하라 「다음 일」 줄이 창 아래 16px에 선다(orb-face.css .todo-bar, 높이 44px)
+test('in a narrow 150% window the board stops above a bottom margin at the window foot; without a bottom it fills down to the foot (GPT 검수 GA5)', t => {
+  // 150% 확대한 960 × 680 창(CSS 640 × 453). 화면이 아래 여백을 주면 창은 그 위에서 멈춘다.
+  // 그 여백을 쓰던 「다음 일」 줄은 한 목록 판 2에서 걷었지만, 본체의 문은 아래 여백을 그대로 받는다
   const { d, win, loadBoard } = hostedDoor(t);
   d.place(who(OWNER), { shown: true, top: 104, bottom: 72 });
   const v = loadBoard();
@@ -1068,7 +1069,8 @@ test('main registers the scheme, makes the service lazily for the platform clien
   assert.match(viewSrc, /data-orb-prog="workflows" aria-current="false" style="--k:5"/);
   assert.match(viewSrc, /data-room="solio-workflows" hidden/);
   assert.match(viewSrc, /workflowBoardTop,\r?\n\s*workflowBoardBottom,/);
-  // 실제 화면 함수는 머리 줄(.here · .rail), 「다음 일」 줄, 창 높이를 잰다(Claude 검수 CA3)
-  assert.match(viewSrc, /const boardBounds = \(\) => workflowBoardBounds\(\{ room: app\.workflows, band: \[app\.here, app\.seg, app\.rail, subnavEl\], bar: app\.todoBar, height: win\.innerHeight \}\);/);
-  assert.match(viewSrc, /placeTodoBar\(\); if \(app\.workflows && !app\.workflows\.hidden\) onAction\('workflow-board-place'\);/, 'a resize places the 다음 일 bar first, then measures the board');
+  // 실제 화면 함수는 머리 줄(.here · .rail)과 창 높이를 잰다(Claude 검수 CA3). 창 아래에 서던 「다음 일」 줄은 한 목록 판 2에서 걷었다
+  assert.match(viewSrc, /const boardBounds = \(\) => workflowBoardBounds\(\{ room: app\.workflows, band: \[app\.here, app\.seg, app\.rail, subnavEl\], height: win\.innerHeight \}\);/);
+  assert.match(viewSrc, /placeHelper\(board\.at\); if \(app\.workflows && !app\.workflows\.hidden\) onAction\('workflow-board-place'\);/, 'a resize measures the board again');
+  assert.doesNotMatch(viewSrc, /placeTodoBar|todoBar/, 'the 다음 일 bar is gone');
 });

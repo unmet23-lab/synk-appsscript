@@ -533,8 +533,9 @@ export function createTodayListView(host, send, doc, { reduced = () => false } =
     wasOpen = open;
     const want = menuFocus || (sheetIn ? { c: 'back' } : sheetOut && sel ? { c: 'row:' + sel } : follow && sel ? { c: sel === 'fine' ? 'fine' : 'row:' + sel } : fk);
     follow = false;
-    // 초점이 있던 줄이 끝나 빠졌으면 다음으로 고른 줄로 옮긴다
-    refocus(want?.c && !byC(want.c) && rowGone && sel ? { c: sel === 'fine' ? 'fine' : 'row:' + sel } : want);
+    // 초점이 있던 줄이나 메뉴를 연 줄이 끝나 빠졌으면 다음으로 고른 줄로 옮긴다(Fable 화면 검수 F5)
+    const gone = !!want?.c && !byC(want.c) && (rowGone || want.c.startsWith('row:'));
+    refocus(gone && sel ? { c: sel === 'fine' ? 'fine' : 'row:' + sel } : want);
     const selEl = sel ? byC(sel === 'fine' ? 'fine' : 'row:' + sel) : null;
     if (selEl && doc.activeElement === selEl) selEl.scrollIntoView?.({ block: 'nearest' });
     if (bands.week.open && weekWas === false && !open) showWeek();
@@ -565,8 +566,12 @@ export function createTodayListView(host, send, doc, { reduced = () => false } =
     send({ act: 'key', key: 'menu', id: b.dataset.c });
   };
   const inView = t => root.contains(t) || t === doc.body || t === doc.documentElement;
+  // 떠 있는 대화 상자. 닫힌 채 문서에 남은 것(숨김, 그려지지 않음)은 세지 않는다
+  const modalUp = () => [...doc.querySelectorAll('[aria-modal="true"]')].some(d => !root.contains(d) && !d.closest('[hidden]') && (typeof d.getClientRects !== 'function' || d.getClientRects().length > 0));
   const onKey = e => {
     if (e.defaultPrevented || e.isComposing || root.hidden || !root.isConnected || host.hidden) return;
+    // 오늘이 덮개(알림함, 커뮤니티) 뒤로 물러났거나 대화 상자가 떠 있으면 키를 받지 않는다. 보이지 않는 줄이 바뀌거나 눌리지 않게(Fable 화면 검수 F1)
+    if (host.closest('[inert]') || modalUp()) return;
     const t = e.target;
     if (!inView(t)) return;
     const ctrl = e.ctrlKey || e.metaKey;

@@ -1383,9 +1383,9 @@ if(!process.versions.electron){
               seg:[...document.querySelectorAll('#portal-entry [data-orb-seg] [role=tab]')].filter(vis).map(b=>b.dataset.orbArg+':'+b.textContent.trim()+':'+b.getAttribute('aria-selected')),
               sub:[...document.querySelectorAll('#portal-entry [data-office-subnav] [data-orb-arg]')].filter(vis).map(b=>b.dataset.orbArg+':'+b.textContent.trim()+':'+b.getAttribute('aria-current')),
               prog:st.dataset.prog||null,td:vis(td),tabs:[...document.querySelectorAll('#portal-entry [data-places-nav] .place')].filter(vis).map(b=>b.dataset.orbArg+':'+(b.querySelector('span')?.textContent||'')+':'+(b.getAttribute('aria-current')||'')),yellow:td?[...td.querySelectorAll('button.go')].filter(vis).map(b=>b.dataset.c):[],cta:(oc?.querySelector('[data-c="sweep"]')?.textContent||'').trim(),title:(oc?.querySelector('.t-say')?.textContent||'').trim(),
-              card:vis(q('[data-room=solio-todo]')),office:vis(q('[data-room=solio-office]')),backup:vis(q('[data-room=solio-backup]')),design:vis(q('[data-room=solio-design]')),designRoom:q('[data-room=solio-design] [data-design-room]')?.dataset.designRoom||null,settings:vis(q('[data-room=settings]')),palette:vis(q('[data-command-palette]')),
+              card:vis(q('[data-room=solio-todo]')),shop:vis(q('[data-room=solio-shop]')),office:vis(q('[data-room=solio-office]')),backup:vis(q('[data-room=solio-backup]')),design:vis(q('[data-room=solio-design]')),designRoom:q('[data-room=solio-design] [data-design-room]')?.dataset.designRoom||null,settings:vis(q('[data-room=settings]')),palette:vis(q('[data-command-palette]')),
               head:[['more','[data-more-btn]'],['find','[data-palette-btn]'],['community','.community-btn'],['alert','[data-inbox-btn]'],['settings','[data-settings-btn]']].filter(([,s])=>vis(q(s))).map(([k])=>k),more:vis(more),
-              active:a?.dataset?.cmdkInput!==undefined?'cmdk-input':a?.dataset?.c?'c:'+a.dataset.c:a?.dataset?.orbArg?(a.dataset.orbAct||'')+':'+a.dataset.orbArg:a?.dataset?.roomAct?'room:'+a.dataset.roomAct+':'+(a.dataset.roomArg||''):(a?.tagName||'')};})()`);
+              active:a?.dataset?.cmdkInput!==undefined?'cmdk-input':a?.dataset?.c?'c:'+a.dataset.c:a?.dataset?.sh?'sh:'+a.dataset.sh:a?.dataset?.orbArg?(a.dataset.orbAct||'')+':'+a.dataset.orbArg:a?.dataset?.roomAct?'room:'+a.dataset.roomAct+':'+(a.dataset.roomArg||''):(a?.tagName||'')};})()`);
           const prefsSaved=async()=>(await calls(w)).filter(c=>c.startsWith('prefs-update:{"theme"'));
           // 글이 바탕 위에서 읽히는가(WCAG 대비): 「SOLIO」 이름, 머리의 자리 탭, 오늘의 점검 단추와 줄 제목. 바탕은 위로 올라가며 처음 만나는 짙은 면(불투명도 .5 이상), 없으면 무대 바탕이다.
           // 계산된 색으로 잰다(움직임 중간이 아니게 움직임을 끈 채)
@@ -1403,7 +1403,7 @@ if(!process.versions.electron){
           // 머리와 본문 자리: 「SOLIO」 이름, 자리 탭, 작은 탭 줄, 오늘의 목록 판과 자세히 판과 상태줄, 내 가게와 더 보기의 본문이 서로 겹치지 않는다
           const layout=()=>w.js(`(()=>{const q=s=>document.querySelector('#portal-entry '+s),vis=n=>!!n&&!n.hidden&&!n.closest('[hidden]')&&n.getClientRects().length>0&&getComputedStyle(n).display!=='none'&&getComputedStyle(n).visibility!=='hidden';
             const box=n=>{const r=n.getBoundingClientRect();return {l:Math.round(r.left),t:Math.round(r.top),r:Math.round(r.right),b:Math.round(r.bottom)};};
-            const parts=[['name','.here-name'],['tabs','[data-places-nav]'],['subnav','[data-office-subnav]'],['list','[data-room=solio-oneclick] .tl-list'],['detail','[data-room=solio-oneclick] .tl-detail'],['foot','[data-room=solio-oneclick] .tl-foot'],['shop','[data-room=solio-design]'],['morelist','[data-room=solio-more] [data-more-list]']].filter(([,s])=>vis(q(s))).map(([k,s])=>[k,box(q(s))]);
+            const parts=[['name','.here-name'],['tabs','[data-places-nav]'],['subnav','[data-office-subnav]'],['list','[data-room=solio-oneclick] .tl-list'],['detail','[data-room=solio-oneclick] .tl-detail'],['foot','[data-room=solio-oneclick] .tl-foot'],['shop','[data-room=solio-shop]'],['room','[data-room=solio-design]'],['morelist','[data-room=solio-more] [data-more-list]']].filter(([,s])=>vis(q(s))).map(([k,s])=>[k,box(q(s))]);
             const hit=(a,b)=>a.l<b.r-1&&b.l<a.r-1&&a.t<b.b-1&&b.t<a.b-1,over=[];
             for(let i=0;i<parts.length;i++)for(let j=i+1;j<parts.length;j++){const [ka,a]=parts[i],[kb,b]=parts[j];if(hit(a,b))over.push(ka+'×'+kb);}
             const right=['name','tabs'].map(k=>parts.find(p=>p[0]===k)).filter(Boolean);
@@ -1457,21 +1457,24 @@ if(!process.versions.electron){
           const kt=await pal();await key(w,'Return');
           const l2=await poll(look,v=>v.html==='night'&&v.theme==='dark');
           check('redesign 「다크」 in the Ctrl+K palette turns back to the pure black dark theme and saves night',kt.labels[0]==='화면 테마 바꾸기 (라이트/다크)'&&l2.html==='night'&&l2.saved==='night'&&l2.lobby===null&&l2.bg==='rgb(0, 0, 0)'&&!l2.palette&&(await prefsSaved()).includes('prefs-update:{"theme":"night"}'),{kt,l2});
-          // 4. 내 가게의 작은 탭: 머리 탭으로 열고 자판으로 브랜드 키트 → 참고 디자인을 누른다. 방이 바뀌어도 초점은 누른 탭에 남고 Tab은 그 다음 탭으로 간다
-          const subPress=async k=>{await w.js(`document.querySelector('#portal-entry [data-office-subnav] [data-orb-arg="${k}"]').focus()`);await key(w,'Return');await wait(900);return look();};
+          // 4. 내 가게 판(한 목록 4-2 판 2): 머리 탭으로 열고 자판으로 「브랜드 키트」 줄을 누른다. 방은 「‹ 내 가게」 줄 아래에 서고,
+          //    그 줄의 「‹ 내 가게」를 누르면 판의 그 줄로 초점이 돌아온다
+          const rowPress=async k=>{await w.js(`document.querySelector('#portal-entry [data-room=solio-shop] [data-sh="${k}"]').focus()`);await key(w,'Return');await wait(900);return look();};
           const setupPressed=await pressReachable(w,PLACE_TAB('setup'));
-          const a1=await poll(look,v=>v.design&&v.sub.length>1);
-          check('redesign the 내 가게 tab opens 내 가게 정보 with its small tabs and no way-back button',setupPressed&&a1.design&&!a1.td&&a1.designRoom==='design-canon'&&JSON.stringify(a1.tabs)===JSON.stringify(TABS('setup'))&&JSON.stringify(a1.sub.slice(0,5))===JSON.stringify(['design-canon:내 가게 정보:page','design-brand:브랜드 키트:false','bizplan:AI 심사:false','design-refs:참고 디자인:false','design-mcp:외부 도구 연결:false']),a1);
+          const a1=await poll(look,v=>v.shop);
+          check('redesign the 내 가게 tab opens the 내 가게 page with no line under the head',setupPressed&&a1.shop&&!a1.td&&!a1.design&&JSON.stringify(a1.tabs)===JSON.stringify(TABS('setup'))&&a1.sub.length===0,a1);
           const ls=await layout();
-          check('redesign 내 가게 stands under the head and its small tabs and overlaps nothing',ls.shown.includes('shop')&&ls.shown.includes('subnav')&&ls.over.length===0&&ls.overflow===0,ls);
+          check('redesign 내 가게 stands under the head and overlaps nothing',ls.shown.includes('shop')&&!ls.shown.includes('subnav')&&ls.over.length===0&&ls.overflow===0,ls);
           await captureSizes(w,'redesign-shop-dark');
-          const b1=await subPress('design-brand');
-          check('redesign Enter on the 브랜드 키트 tab opens that room and the focus stays on the tab',b1.design&&b1.designRoom==='design-brand'&&b1.sub.includes('design-brand:브랜드 키트:page')&&b1.active==='subnav:design-brand',b1);
-          await key(w,'Tab');await wait(150);
-          const b1t=await look();
-          check('redesign Tab from the 브랜드 키트 tab moves to the next tab, AI 심사',b1t.active==='subnav:bizplan',b1t);
-          const b2=await subPress('design-refs');
-          check('redesign Enter on the 참고 디자인 tab opens that room and the focus stays on the tab',b2.design&&b2.designRoom==='design-refs'&&b2.sub.includes('design-refs:참고 디자인:page')&&b2.active==='subnav:design-refs',b2);
+          const b1=await rowPress('room:design-brand');
+          check('redesign Enter on the 브랜드 키트 row opens that room under 「‹ 내 가게」',b1.design&&b1.designRoom==='design-brand'&&!b1.shop&&JSON.stringify(b1.sub)===JSON.stringify(['setup:내 가게:null']),b1);
+          const lr=await layout();
+          check('redesign a room of 내 가게 stands under the head and its line and overlaps nothing',lr.shown.includes('room')&&lr.shown.includes('subnav')&&lr.over.length===0&&lr.overflow===0,lr);
+          await w.js("document.querySelector('#portal-entry [data-office-subnav] .subnav-back').focus()");await key(w,'Return');
+          const b1b=await poll(look,v=>v.shop&&v.active==='sh:room:design-brand');
+          check('redesign Enter on 「‹ 내 가게」 comes back to the page with the focus on the row that opened the room',b1b.shop&&b1b.active==='sh:room:design-brand'&&b1b.sub.length===0,b1b);
+          const b2=await rowPress('room:design-refs');
+          check('redesign Enter on the 참고 디자인 row opens that room under 「‹ 내 가게」',b2.design&&b2.designRoom==='design-refs'&&JSON.stringify(b2.sub)===JSON.stringify(['setup:내 가게:null']),b2);
           await w.js(`document.querySelector(${JSON.stringify(PLACE_TAB('oneclick'))}).focus()`);await key(w,'Return');
           const b3=await poll(look,v=>v.td&&v.prog==='oneclick'&&v.active==='H1');
           await key(w,'Down');const b3d=await poll(look,v=>v.yellow.join()!==b3.yellow.join());
@@ -2507,28 +2510,31 @@ if(!process.versions.electron){
             await key(w,'Escape');await wait(500);
           }
           w.win.setContentSize(1440,900);await wait(300);
-          // 내 가게(옛 디자인실과 내 AI 세팅, 12-15 한 목록): 머리 탭이 내 가게 정보를 열고 작은 탭 다섯이 서며,
-          // 오늘을 거쳐 다시 누르면 마지막으로 본 방으로 돌아온다. 1440과 가장 작은 창 960 모두 가로 넘침과 금지 글이 없다
-          const DS=()=>w.js(`(()=>{const q=s=>document.querySelector('#portal-entry '+s),vis=n=>!!n&&!n.hidden&&!n.closest('[hidden]')&&n.getClientRects().length>0;const r=q('[data-room=solio-design]'),u=q('[data-office-subnav]');
-            const frames=[...(r?.querySelectorAll('iframe')||[])];const t=r?r.textContent+' '+[...r.querySelectorAll('[aria-label],[placeholder]')].map(x=>(x.getAttribute('aria-label')||'')+' '+(x.getAttribute('placeholder')||'')).join(' '):'';
-            return {shown:vis(r),room:r?.querySelector('[data-design-room]')?.dataset.designRoom||null,title:r?.querySelector('.sdz-title')?.textContent||'',
-              seg:[...document.querySelectorAll('#portal-entry [data-orb-seg] [role=tab]')].filter(vis).map(b=>b.dataset.orbArg+':'+b.getAttribute('aria-selected')),
-              sub:vis(u)?[...u.querySelectorAll('.subnav-tab')].map(b=>b.dataset.orbArg+':'+b.getAttribute('aria-current')):null,subLabel:u?.getAttribute('aria-label')||'',
+          // 내 가게(옛 디자인실과 내 AI 세팅, 한 목록 4-2 판 2): 머리 탭이 내 가게 판을 열고, 판의 줄이 방을 「‹ 내 가게」 줄 아래에 연다.
+          // 오늘을 거쳐 다시 눌러도 판에서 시작한다. 1440과 가장 작은 창 960 모두 가로 넘침과 금지 글이 없다
+          const DS=()=>w.js(`(()=>{const q=s=>document.querySelector('#portal-entry '+s),vis=n=>!!n&&!n.hidden&&!n.closest('[hidden]')&&n.getClientRects().length>0;const r=q('[data-room=solio-design]'),u=q('[data-office-subnav]'),sh=q('[data-room=solio-shop]');
+            const frames=[...(r?.querySelectorAll('iframe')||[])];const t=(vis(r)?r.textContent+' '+[...r.querySelectorAll('[aria-label],[placeholder]')].map(x=>(x.getAttribute('aria-label')||'')+' '+(x.getAttribute('placeholder')||'')).join(' '):'')+' '+(vis(sh)?sh.textContent:'');
+            return {shown:vis(r),shop:vis(sh),room:r?.querySelector('[data-design-room]')?.dataset.designRoom||null,title:r?.querySelector('.sdz-title')?.textContent||'',
+              back:vis(u)?(u.querySelector('.subnav-back')?.textContent||'').trim():null,here:vis(u)?(u.querySelector('.subnav-here')?.textContent||'').trim():null,
               frames:frames.map(f=>[f.getAttribute('sandbox'),f.getAttribute('referrerpolicy'),!!f.getAttribute('srcdoc')]),mains:[...(r?.querySelectorAll('.sdz-main')||[])].filter(vis).length,
-              bad:/[·—]|Claude\\s*Code/.test(t),scrollW:Math.max(document.documentElement.scrollWidth,r?r.scrollWidth:0),innerW:innerWidth,roomW:r?r.clientWidth:0};})()`);
+              bad:/[·—]|Claude\\s*Code/.test(t),scrollW:Math.max(document.documentElement.scrollWidth,r?r.scrollWidth:0,sh?sh.scrollWidth:0),innerW:innerWidth,roomW:r?r.clientWidth:0};})()`);
+          const OPEN={'design-canon':'#portal-entry [data-room=solio-shop] [data-sec="work"] [data-sh^="field:"]','design-brand':'#portal-entry [data-room=solio-shop] [data-sh="room:design-brand"]','design-refs':'#portal-entry [data-room=solio-shop] [data-sh="room:design-refs"]','design-mcp':'#portal-entry [data-room=solio-shop] [data-sh="room:design-mcp"]'};
+          const openShopRoom=async k=>{await pressReachable(w,PLACE_TAB('setup'));await wait(500);const p=await pressReachable(w,OPEN[k]);await wait(600);return p;};
           const sp=await pressReachable(w,PLACE_TAB('setup'));await wait(700);v=await DS();
-          check('design-1 the 내 가게 tab opens 내 가게 정보 with its five small tabs first',sp&&v.shown&&v.room==='design-canon'&&JSON.stringify((v.sub||[]).slice(0,5))===JSON.stringify(['design-canon:page','design-brand:false','bizplan:false','design-refs:false','design-mcp:false'])&&v.sub.length<=7&&v.mains<=1&&!v.bad,v);
-          await capture(w,'design-canon-first-1440');
+          check('design-1 the 내 가게 tab opens the 내 가게 page first, with no line under the head and no banned words',sp&&v.shop&&!v.shown&&v.back===null&&!v.bad&&v.scrollW<=v.innerW,v);
+          await capture(w,'shop-first-1440');
           for(const [k,title] of [['design-canon','솔리오는 이 정보를 보고 점검하고 모읍니다.'],['design-brand','내 가게 정보로 브랜드 색과 글꼴, 말투를 정합니다.'],['design-refs','내 사업에 어울리는 참고 디자인을 고릅니다.'],['design-mcp','쓰던 AI 도구에서 내 가게 정보를 바로 불러 씁니다.']]){
-            await pressReachable(w,SUBNAV_TAB(k));await wait(600);v=await DS();
-            check(`design-3 ${k} opens under the sub tabs with its fixed title, at most one filled button and no banned words`,v.shown&&v.room===k&&v.title===title&&v.mains<=1&&!v.bad&&v.scrollW<=v.innerW,v);
+            const p=await openShopRoom(k);v=await DS();
+            check(`design-3 ${k} opens from the 내 가게 page under 「‹ 내 가게」 with its fixed title, at most one filled button and no banned words`,p&&v.shown&&v.room===k&&v.title===title&&v.back==='내 가게'&&v.mains<=1&&!v.bad&&v.scrollW<=v.innerW,v);
             await capture(w,`${k}-1440`);
           }
           const b6=await pressReachable(w,PLACE_TAB('oneclick'));await wait(600);await pressReachable(w,PLACE_TAB('setup'));await wait(600);v=await DS();
-          check('design-4 after 오늘, the 내 가게 tab comes back to the last room (외부 도구 연결)',b6&&v.shown&&v.room==='design-mcp',v);
+          check('design-4 after 오늘, the 내 가게 tab opens the 내 가게 page again',b6&&v.shop&&!v.shown,v);
           for(const [W,Hh] of [[1440,900],[960,680]]){
             w.win.setContentSize(W,Hh);await wait(450);
-            for(const k of ['design-canon','design-brand','design-refs']){await pressReachable(w,SUBNAV_TAB(k));await wait(450);v=await DS();
+            await pressReachable(w,PLACE_TAB('setup'));await wait(450);v=await DS();
+            check(`design-size ${W}x${Hh} the 내 가게 page: no sideways overflow`,v.shop&&v.scrollW<=v.innerW,v);await capture(w,`shop-${W}`);
+            for(const k of ['design-canon','design-brand','design-refs']){await openShopRoom(k);v=await DS();
               check(`design-size ${W}x${Hh} ${k}: no sideways overflow`,v.shown&&v.scrollW<=v.innerW,v);await capture(w,`${k}-${W}`);}
           }
           w.win.setContentSize(1440,900);await wait(300);

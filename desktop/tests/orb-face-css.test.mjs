@@ -236,7 +236,7 @@ test('the shutter work keeps the top-left orb without an outside ring (12-14)', 
 });
 
 /* ── 안쪽 전환(2026-12-15): 방 이동, 하위 탭 줄, 점검 완료, 시트 개방이 오프닝의 1px · 미세 원근 결을 따른다 ── */
-const todayCss = fs.readFileSync(new URL('../renderer/solio-today-oneclick.css', import.meta.url), 'utf8');
+const listCss = fs.readFileSync(new URL('../renderer/solio-today-list.css', import.meta.url), 'utf8');
 const bareRules = src => [...src.replace(/\/\*[\s\S]*?\*\//g, '').matchAll(/([^{}]+)\{([^{}]*)\}/g)].map(m => ({ sel: m[1].trim(), body: m[2] }));
 const keyframesOf = (src, name) => new RegExp(`@keyframes ${name}\\{((?:[^{}]*\\{[^{}]*\\})+)\\}`).exec(src)?.[1] || '';
 
@@ -268,33 +268,27 @@ test('reduced motion turns off room entry and the sub tab bar entry in both the 
 });
 
 test('the sweep-done transition runs only under data-just-done, with clip-path, opacity and translate, one thin sheen and no glow', () => {
-  const jd = bareRules(todayCss).filter(r => r.sel.includes('[data-just-done="1"]') && !/reduced/.test(r.sel));
+  const jd = bareRules(listCss).filter(r => r.sel.includes('[data-just-done="1"]') && !/reduced/.test(r.sel));
   assert.ok(jd.length >= 6, 'just-done rules are found');
-  assert.match(keyframesOf(todayCss, 'td-say-in'), /from\{opacity:0;translate:0 5px;clip-path:inset\(0 0 100% 0\)\}to\{opacity:1;translate:0 0;clip-path:inset\(-4% -2% -6% -2%\)\}/);
-  assert.match(keyframesOf(todayCss, 'td-pick-in'), /from\{opacity:0;translate:0 8px\}to\{opacity:1;translate:0 0\}/);
-  assert.ok(todayCss.includes('.td[data-just-done="1"] .td-say .l1{animation:td-say-in .26s'));
-  assert.ok(todayCss.includes('.td[data-just-done="1"] .td-say .l2{animation:td-say-in .28s cubic-bezier(.22,1,.36,1) .065s both}'));
-  for (const [n, d] of [[2, '.045s'], [3, '.09s'], [4, '.135s']]) assert.ok(todayCss.includes(`.td[data-just-done="1"] .td-pick .p-item:nth-child(${n}){animation-delay:${d}}`), `pick ${n}`);
-  assert.ok(todayCss.includes('.td[data-just-done="1"] .td-again{animation:td-fade-in .24s'));
+  assert.match(keyframesOf(listCss, 'tlSay'), /from\{opacity:0;translate:0 5px;clip-path:inset\(0 0 100% 0\)\}to\{opacity:1;translate:0 0;clip-path:inset\(-4% -2% -6% -2%\)\}/);
+  assert.match(keyframesOf(listCss, 'tlRow'), /from\{opacity:0;translate:0 8px\}to\{opacity:1;translate:0 0\}/);
+  assert.ok(listCss.includes('.tl[data-just-done="1"] .t-say .l1{animation:tlSay .26s'));
+  assert.ok(listCss.includes('.tl[data-just-done="1"] .t-say .l2{animation:tlSay .28s var(--tl-ease) .065s both}'));
+  for (const [n, d] of [['2', '.045s'], ['3', '.09s'], ['n+4', '.135s']]) assert.ok(listCss.includes(`.tl[data-just-done="1"] .t-item:not(.leave):nth-child(${n}){animation-delay:${d}}`), `row ${n}`);
   // 노란 단추의 빛 띠는 완료 순간에만 서고 41도 · .26 흰빛 한 줄이다. 평소 규칙에는 ::after가 없다
-  const sheen = jd.find(r => r.sel.endsWith('.p-item.first .p-btns button::after'));
-  assert.ok(sheen && /linear-gradient\(41deg,transparent 38%,rgba\(255,255,255,\.26\) 50%,transparent 62%\)/.test(sheen.body) && /animation:td-sheen \.38s/.test(sheen.body));
-  assert.equal(bareRules(todayCss).filter(r => /p-btns button::after/.test(r.sel) && !r.sel.includes('[data-just-done="1"]')).length, 0);
-  // 새 키프레임은 transform · filter · 그림자를 쓰지 않는다(전체 흐림, 발광 없음)
-  for (const name of ['td-say-in', 'td-pick-in', 'td-fade-in', 'td-sheen', 'td-sheet-row']) assert.doesNotMatch(keyframesOf(todayCss, name), /transform|filter|shadow|blur|rotate/, name);
+  const sheen = jd.find(r => r.sel.endsWith('.btn.go::after'));
+  assert.ok(sheen && /linear-gradient\(41deg,transparent 38%,rgba\(255,255,255,\.26\) 50%,transparent 62%\)/.test(sheen.body) && /animation:tlSheen \.38s/.test(sheen.body));
+  assert.equal(bareRules(listCss).filter(r => /\.btn\.go::after/.test(r.sel) && !r.sel.includes('[data-just-done="1"]')).length, 0);
+  // 키프레임은 transform · filter · 그림자를 쓰지 않는다(전체 흐림, 발광 없음)
+  for (const name of ['tlSay', 'tlRow', 'tlSheen']) assert.doesNotMatch(keyframesOf(listCss, name), /transform|filter|shadow|blur|rotate/, name);
   for (const r of jd) assert.doesNotMatch(r.body, /blur|filter|box-shadow|text-shadow|rotate/, r.sel);
 });
 
-test('reduced motion stops the sweep-done and sheet-row animations', () => {
-  assert.ok(todayCss.includes('@media (prefers-reduced-motion:reduce){#portal-entry .room-today .td[data-just-done="1"] *,#portal-entry .room-today .td[data-just-done="1"] *::after,#portal-entry .td-sheet[data-sheet-enter="1"] *{animation:none!important}}'));
-  assert.ok(todayCss.includes('html[data-motion="reduced"] #portal-entry .room-today .td[data-just-done="1"] *,html[data-motion="reduced"] #portal-entry .room-today .td[data-just-done="1"] *::after,html[data-motion="reduced"] #portal-entry .td-sheet[data-sheet-enter="1"] *{animation:none!important}'));
-});
-
-test('both sheets keep a 1px left line instead of a shadow, and their rows settle in 22ms steps only while data-sheet-enter stands', () => {
-  assert.ok(todayCss.includes('#portal-entry .td-sheet{box-shadow:inset 1px 0 0 var(--td-s-line)}'));
-  assert.match(keyframesOf(todayCss, 'td-sheet-row'), /from\{opacity:0;translate:6px 0\}to\{opacity:1;translate:0 0\}/);
-  for (const [n, d] of [[2, '.022s'], [3, '.044s'], [4, '.066s'], [5, '.088s'], [6, '.11s']]) assert.ok(todayCss.includes(`.td-sheet[data-sheet-enter="1"] .ms-item:nth-child(${n}){animation-delay:${d}}`), `row ${n}`);
-  assert.equal(bareRules(todayCss).filter(r => /td-sheet-row/.test(r.body) && !r.sel.includes('[data-sheet-enter="1"]')).length, 0);
+test('reduced motion stops the sweep-done animations of the list in both the media query and data-motion', () => {
+  assert.match(listCss, /@media \(prefers-reduced-motion:reduce\)\{\s*#portal-entry \.room-list \.tl \*,#portal-entry \.room-list \.tl \*::after\{animation:none!important;transition:none!important\}/);
+  assert.ok(listCss.includes('html[data-motion="reduced"] #portal-entry .room-list .tl *,html[data-motion="reduced"] #portal-entry .room-list .tl *::after{animation:none!important;transition:none!important}'));
+  // 옛 오늘 시트와 그 묶음 시트는 한 목록 판 2에서 걷었다
+  assert.equal(fs.existsSync(new URL('../renderer/solio-today-oneclick.css', import.meta.url)), false);
 });
 
 test('the face view answers a finished sweep once with the done sound and a cancellable gaze, and opens the sub bar and 더 보기 with the same quiet entry', () => {

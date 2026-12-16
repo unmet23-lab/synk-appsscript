@@ -3,16 +3,20 @@
    목록은 머리줄 왼쪽 끝(SOLIO 구)과 같은 세로줄에서 시작한다. 노랑은 화면 전체에 하나(지금 누를 단추)다.
    카드 상자, 알약, 글로우, 밑줄, 고리 무늬는 쓰지 않는다. 모든 선택자를 #portal-entry .room-list 아래에 둔다 */
 
-/* ── 색 역할: 어두운 판이 기본, 로비 라이트에서는 먹색 글 ── */
-#portal-entry .room-oneclick.room-today.room-list{--tl-bg:#0b0b0b;--tl-soft:#cfcfcf;--tl-dim:#8c8c8c;--tl-box:rgba(255,255,255,.04);--tl-sel:rgba(255,255,255,.065);--tl-hov:rgba(255,255,255,.035);--tl-line2:rgba(255,255,255,.09);--tl-num:'Inter Tight',var(--orb-sans);--tl-ease:cubic-bezier(.2,.7,.2,1)}
-#portal-entry .orb-stage[data-lobby="oneclick"]:not([data-lobby-theme="dark"]) .room-oneclick.room-today.room-list{--tl-bg:#ffffff;--tl-soft:#3d3d3d;--tl-dim:#767676;--tl-box:rgba(10,10,10,.035);--tl-sel:rgba(10,10,10,.05);--tl-hov:rgba(10,10,10,.03);--tl-line2:rgba(10,10,10,.08)}
+/* ── 색 역할: 어두운 판이 기본, 로비 라이트에서는 먹색 글. --td-*는 옛 오늘 시트에서 옮겨 온 이름 그대로다(판 2) ── */
+#portal-entry .room-oneclick.room-today.room-list{--td-ink:#ffffff;--td-mute:#a8a8a8;--td-line:rgba(255,255,255,.16);--td-hover:rgba(255,255,255,.08);--td-ring:rgba(255,255,255,.32);
+  --td-solio:#fed027;--td-on-solio:#0b0b0b;--td-fill:#ffffff;--td-on-fill:#0b0b0b;--td-pad:clamp(20px,9.5vw,168px);
+  --tl-bg:#0b0b0b;--tl-soft:#cfcfcf;--tl-dim:#8c8c8c;--tl-box:rgba(255,255,255,.04);--tl-sel:rgba(255,255,255,.065);--tl-hov:rgba(255,255,255,.035);--tl-line2:rgba(255,255,255,.09);--tl-num:'Inter Tight',var(--orb-sans);--tl-ease:cubic-bezier(.2,.7,.2,1)}
+#portal-entry .orb-stage[data-lobby="oneclick"]:not([data-lobby-theme="dark"]) .room-oneclick.room-today.room-list{--td-ink:#0a0a0a;--td-mute:#6b6b6b;--td-line:rgba(10,10,10,.14);--td-hover:rgba(10,10,10,.05);--td-ring:rgba(10,10,10,.3);
+  --td-fill:#0b0b0b;--td-on-fill:#ffffff;
+  --tl-bg:#ffffff;--tl-soft:#3d3d3d;--tl-dim:#767676;--tl-box:rgba(10,10,10,.035);--tl-sel:rgba(10,10,10,.05);--tl-hov:rgba(10,10,10,.03);--tl-line2:rgba(10,10,10,.08)}
 
 /* ── 자리: 머리 선(solio-places.css) 바로 아래에서 시작한다. 방은 스크롤하지 않고, 칸마다 따로 스크롤한다 ── */
-#portal-entry .orb-stage .room-oneclick.room-today.room-list:not([hidden]){top:calc(clamp(12px,3.4vh,38px) + 43px);padding:0;overflow:hidden;scroll-padding:0}
+#portal-entry .orb-stage .room-oneclick.room-today.room-list:not([hidden]){top:calc(clamp(12px,3.4vh,38px) + 43px);padding:0;overflow:hidden;scroll-padding:0;color:var(--td-ink);font-family:var(--orb-sans);word-break:keep-all}
 #portal-entry .room-list .tl{position:absolute;inset:0;display:grid;grid-template-rows:minmax(0,1fr) 44px;container:tl/inline-size;color:var(--td-ink);font-family:var(--orb-sans);word-break:keep-all;-webkit-font-smoothing:antialiased}
 #portal-entry .room-list .tl[hidden]{display:none}
-/* 단추의 밑바탕. :where로 힘을 빼 두어야 아래의 줄과 단추가 제 여백과 글자를 갖는다 */
-#portal-entry :where(.room-list .tl button){font:inherit;color:inherit;background:none;border:0;margin:0;padding:0;cursor:pointer;text-align:left;-webkit-app-region:no-drag;app-region:no-drag}
+/* 단추의 밑바탕. 줄과 단추의 규칙(.room-list 아래 꼴 이름 둘 이상)이 이것을 이겨 제 여백과 글자를 갖는다 */
+#portal-entry .room-list button{font:inherit;color:inherit;background:none;border:0;margin:0;padding:0;cursor:pointer;text-align:left;-webkit-app-region:no-drag;app-region:no-drag}
 #portal-entry .room-list .tl button:disabled{cursor:default}
 #portal-entry .room-list .tl button:focus-visible{outline:2px solid var(--td-ink);outline-offset:2px}
 #portal-entry .room-list .tl-nm{font-family:var(--tl-num);font-variant-numeric:tabular-nums;letter-spacing:0}
@@ -239,6 +243,9 @@
   #portal-entry .room-list .tl[data-open] .tl-detail{position:absolute;inset:0;z-index:7;display:block;padding:0 var(--tl-x) 40px;background:var(--tl-bg);scrollbar-gutter:auto}
   /* 읽지 못했다는 글이 서면 점검 시각은 쉰다. 둘이 함께 서면 둘 다 좁아진다 */
   #portal-entry .room-list .f-fail~.f-line{display:none}
+  /* 되돌리기 알림은 두 줄까지 선다. 다시 할 자리 이름이 잘리지 않게(Fable 화면 검수 F2) */
+  #portal-entry .room-list .tl-toast{gap:14px;padding:8px 12px 8px 16px}
+  #portal-entry .room-list .tl-toast .tt{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;white-space:normal;line-height:1.4}
 }
 @container tl (max-width:700px){
   #portal-entry .room-list .tl-list{--tl-out:6px;padding:24px 6px 32px 16px}

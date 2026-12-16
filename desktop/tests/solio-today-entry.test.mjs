@@ -319,6 +319,39 @@ test('좁은 판에서는 위아래 키를 가로채지 않고 스크롤에 맡�
   m.view.dispose();
 });
 
+test('오늘이 덮개 뒤로 물러났거나 대화 상자가 떠 있으면 목록이 키를 받지 않는다(Fable 화면 검수 F1)', () => {
+  const m = mount();
+  const press = (key, more = {}) => { const e = new MiniKeyboardEvent('keydown', { key, bubbles: true, cancelable: true, ...more }); m.document.body.dispatchEvent(e); return e.defaultPrevented; };
+  const keys = () => m.sent.filter(x => x.act === 'key').map(x => x.key);
+  m.view.render(sceneOf({}));
+  m.host.setAttribute('inert', '');
+  assert.deepEqual([press('ArrowDown'), press('j'), press('Enter', { ctrlKey: true }), keys()], [false, false, false, []], '덮개 뒤');
+  m.host.removeAttribute('inert');
+  const shut = m.document.createElement('div'); shut.setAttribute('aria-modal', 'true'); m.document.body.append(shut);
+  assert.deepEqual([press('ArrowDown'), keys()], [true, ['down']], '그려지지 않은 대화 상자는 세지 않는다');
+  shut.getClientRects = () => [{ width: 10, height: 10 }];
+  assert.deepEqual([press('ArrowDown'), keys()], [false, ['down']], '떠 있는 대화 상자');
+  shut.remove();
+  assert.deepEqual([press('ArrowDown'), keys()], [true, ['down', 'down']]);
+  m.view.dispose();
+});
+
+test('메뉴로 줄을 넘겨 그 줄이 빠지면 초점은 새로 고른 줄로 간다(Fable 화면 검수 F5)', () => {
+  const m = mount();
+  m.view.render(sceneOf({ ui: { week: true, sel: 'collect:c1', menu: 'collect:c1' } }));
+  assert.equal(m.host.querySelector('.tl-menu')?.contains(m.document.activeElement), true, '메뉴가 열리면 첫 줄');
+  const next = sceneOf({ ui: { week: true, sel: 'collect:c1' }, collect: { snap: null } });
+  m.view.render(next);
+  assert.notEqual(next.sel, 'collect:c1');
+  assert.equal(m.document.activeElement.dataset?.c, next.sel === 'fine' ? 'fine' : 'row:' + next.sel);
+  m.view.dispose();
+});
+
+test('좁은 판의 되돌리기 알림은 두 줄까지 선다(Fable 화면 검수 F2)', () => {
+  const narrow = /@container tl \(max-width:860px\)\{([\s\S]*?)\n\}/.exec(CSS_SRC)?.[1] || '';
+  assert.match(narrow, /\.tl-toast \.tt\{[^}]*-webkit-line-clamp:2[^}]*white-space:normal/);
+});
+
 test('점검이 끝난 한 번만 전환 표시가 서고, 그사이 목록을 다시 지으면 거두며, 오늘을 떠났거나 움직임을 줄였으면 서지 않는다(2026-12-15 안쪽 전환)', async () => {
   const run = { stage: 'office', officeStarted: true };
   const going = (ui = {}) => sceneOf({ check: { ...CHECK(), run }, ui }), idle = (ui = {}) => sceneOf({ ui });

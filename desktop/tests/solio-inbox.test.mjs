@@ -365,8 +365,15 @@ test('every way to another room closes it: the three places, an old key, the sam
   assert.deepEqual([h.view.last().fan.open, h.inbox().open], [true, true], '펼침은 알림함을 닫지 않는다');
   h.face.handle('escape'); await settle();
   assert.deepEqual([h.view.last().fan.open, h.inbox().open], [false, true], 'Esc는 펼침부터 닫는다');
-  h.face.handle('todo-start'); await settle();
-  assert.deepEqual([h.inbox().open, h.view.last().room.todo.open], [false, true]);
+  // 처음 안내를 마친 계정에는 옛 일감 열쇠(todo-start)가 열 겹창이 없다(한 목록 판 2). 알림함은 그대로다
+  assert.equal(h.face.handle('todo-start'), false); await settle();
+  assert.deepEqual([h.inbox().open, h.view.last().room.todo.open], [true, false]);
+  // 처음 안내가 남은 계정에서는 그 안내가 서며 알림함을 닫는다
+  const g = await enter(t, { storage: memoryStorage({ [INBOX_KEY + ACCOUNT]: oldMemo() }), plan: planDone(), officeSnap: office([]) });
+  g.face.handle('inbox', 'toggle'); await settle();
+  assert.equal(g.inbox().open, true);
+  assert.equal(g.face.handle('todo-start'), true); await settle();
+  assert.deepEqual([g.inbox().open, g.view.last().room.todo.open], [false, true]);
 });
 
 test('a line that stands in 오늘 goes to that row and is not counted again, also before the first-time guide is done', async t => {
@@ -420,7 +427,7 @@ test('a reply finished on 오늘 is kept in 알림 without counting as new, and 
 
 test('what was already in front of the person is not new: what Solio gathered while 오늘 is up, and the open staff and plan rooms', async t => {
   const gathered = task({ id: 's1', provider: 'claude', departmentId: 'solio', feature: 'contests', featureCounted: true, updatedAt: new Date().toISOString() });
-  const h = await enter(t, { storage: store({ [INBOX_KEY + ACCOUNT]: oldMemo() }), officeSnap: office([task({ id: 'd1', provider: 'claude', updatedAt: new Date().toISOString() }), gathered]), collect: { ok: true } });
+  const h = await enter(t, { storage: memoryStorage({ [INBOX_KEY + ACCOUNT]: oldMemo() }), officeSnap: office([task({ id: 'd1', provider: 'claude', updatedAt: new Date().toISOString() }), gathered]), collect: { ok: true } });
   assert.deepEqual([h.inbox().count, h.memo().read['task:d1'], h.memo().read['task:s1'] > 0], [1, undefined, true], '오늘 끝난 맡긴 일은 그날 새 알림이고, 솔리오가 모은 것은 오늘에 줄로 서서 알림으로 세지 않는다');
   // 처음 안내 창이 서 있는 동안에는 뒤의 방이 보이지 않으니 읽은 것이 아니다
   h.face.handle('todo-start'); await settle();

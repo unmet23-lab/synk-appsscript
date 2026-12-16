@@ -99,7 +99,7 @@ export const ONECLICK_TOOLS = Object.freeze([
   tool('brand', 'homepage', '홈페이지 제작', '참고 사이트를 읽고 첫 화면 초안 둘을 짓습니다.', { kind: 'office-feature', feature: 'homepage' }, 'office', ['홈페이지 초안', '홈페이지', '사이트', '웹사이트', 'homepage', 'website', 'site', 'web']),
   tool('brand', 'auto-reply', '자동 답장 비서', '자주 오는 문의에 보낼 답장을 미리 써 둡니다.', { kind: 'office-feature', feature: 'auto-reply' }, 'office', ['메일 자동 답장', '자동 답장', '자동답장', '답장', '메일', '문의', 'mail', 'email', 'reply']),
   tool('pc', 'backup', '업무 폴더 백업', '바뀐 파일만 골라 드라이브와 클라우드에 둡니다.', { kind: 'room', key: 'backup' }, 'backup', ['백업', '폴더', '드라이브', '클라우드', 'backup', 'drive', 'cloud']),
-  // 이름은 오른쪽 레일(solio-side-rail.mjs SIDE_QUICK)과 같은 「PC 보안 진단」이다. 찾기 낱말에는 시작 앱을 그대로 둔다(GPT 검수 GC7)
+  // 이름은 「PC 보안 진단」이다. 찾기 낱말에는 시작 앱을 그대로 둔다(GPT 검수 GC7)
   tool('pc', 'pc', 'PC 보안 진단', '시작 프로그램과 보안 상태를 살펴 판정 한 줄을 냅니다.', { kind: 'aside', key: 'pc' }, 'pc', ['보안', '진단', '시작앱', '시작프로그램', '시작앱진단', '내pc진단', 'pc진단', 'pc', 'security', 'startup']),
   tool('pc', 'harness-clean', '안 쓰는 코드 정리', '아무도 부르지 않는 파일과 묶음을 찾아 정리합니다.', { kind: 'office-feature', feature: 'harness-clean' }, 'office', ['코드', '정리', '안쓰는', 'code', 'clean', 'cleanup']),
   tool('pc', 'oss', '오픈소스', '내 프로젝트에 맞춘 오픈소스 대안과 구성을 훑습니다.', { kind: 'office-feature', feature: 'oss' }, 'office', ['오픈소스 점검', '오픈소스', '라이브러리', 'oss', 'opensource', 'open source']),
@@ -280,9 +280,11 @@ export function buildCommandPalette({ query = '', hub = null, checkupSubnav = nu
   const here = (p, room = null) => !!place && place.place === p && (place.room || null) === room;
   // 자리: 머리의 탭 셋, 그리고 내 가게 안의 방
   const shopRooms = [...SETUP_ROOMS, ...(motifable ? ['motif'] : []), ...(exportable ? ['export'] : [])];
-  for (const { key, label } of PLACES) add({ id: 'place:' + key, section: '자리', label, hint: (key === 'setup' ? place?.place === 'setup' : here(key)) ? '지금 여기' : PALETTE_PLACE_HINT[key],
+  for (const { key, label } of PLACES) add({ id: 'place:' + key, section: '자리', label, hint: here(key) ? '지금 여기' : PALETTE_PLACE_HINT[key],
     run: { kind: 'nav', target: PALETTE_PLACE_NAV[key] }, keywords: PALETTE_PLACE_WORDS[key] }, order++);
   for (const key of shopRooms) add({ id: 'sub:' + key, section: '자리', label: SETUP_LABEL[key], hint: here('setup', key) ? '지금 여기' : PLACE_LABEL.setup, run: { kind: 'room', key }, keywords: SUBNAV_KEYWORDS[key] || [] }, order++);
+  // 사업 점검은 내 가게의 「일하는 순서」가 여는 창이다. 이름으로도 바로 찾아진다(한 목록 설계 4-2 판 2)
+  if (opsOn) add({ id: 'more:ops', section: '자리', label: '사업 점검', hint: PLACE_LABEL.setup, run: { kind: 'more', key: 'ops' }, keywords: PALETTE_MORE_WORDS.ops }, order++);
   // 안쪽 방: 두 갈래의 하위 방 가운데 이 계정에 열린 것만. 현황은 세 칸으로 풀어 세운다
   const inner = [];
   for (const nav of [checkupSubnav, officeSubnav]) {
@@ -300,9 +302,9 @@ export function buildCommandPalette({ query = '', hub = null, checkupSubnav = nu
     for (const it of Array.isArray(g.items) ? g.items : []) add({ id: 'tool:' + it.key, section: '도구', label: it.name, hint: it.status || it.desc, desc: it.desc, run: { ...it.run }, keywords: it.keywords }, order++);
   }
   // 더 보기: 더 보기 자리의 줄과 같은 이름, 같은 설명이다. AI 직원은 안쪽 방에 이미 있다
-  for (const m of moreItems({ shortform: shortformOn, ops: opsOn, books: booksOn, community: communityOn, calm: calmOn, account: accountOn !== false, inboxCount })) {
+  for (const m of moreItems({ shortform: shortformOn, books: booksOn, community: communityOn, calm: calmOn, account: accountOn !== false, inboxCount })) {
     const run = m.key === 'settings' || m.key === 'account' ? { kind: 'aside', key: m.key } : m.key === 'calm' ? { kind: 'calm' } : { kind: 'more', key: m.key };
-    add({ id: m.key === 'settings' || m.key === 'account' || m.key === 'calm' ? m.key : 'more:' + m.key, section: PLACE_LABEL.more, label: m.label, hint: here('more', m.key) ? '지금 여기' : m.line, run, keywords: PALETTE_MORE_WORDS[m.key] }, order++);
+    add({ id: m.key === 'settings' || m.key === 'account' || m.key === 'calm' ? m.key : 'more:' + m.key, section: PLACE_LABEL.more, label: m.label, hint: place?.room === m.key ? '지금 여기' : m.line, run, keywords: PALETTE_MORE_WORDS[m.key] }, order++);
   }
   // 화면과 계정
   add({ id: 'theme', section: '화면과 계정', label: '화면 테마 바꾸기 (라이트/다크)', hint: theme === 'dark' ? '라이트로 바꿉니다' : '다크로 바꿉니다', run: { kind: 'theme-toggle' }, keywords: ['테마', '다크', '라이트', '어둡게', '밝게', 'theme', 'dark', 'light'] }, order++);
@@ -354,7 +356,7 @@ export const COCKPIT_CTA = Object.freeze({
 /* 공간 보고서의 유효 기간. 본체의 비우기 요청(solio-oneclick.cjs readFreePick)과 같다 */
 export const SPACE_REPORT_MAX_AGE = 24 * 3600000;
 const SPACE_REPORT_SKEW = 5 * 60000;
-/* 구독 한도가 적다고 보는 남은 %. 구독 모델(subscriptions-model.mjs gaugeLevel low)과 오른쪽 팀 카드(solio-side-rail.mjs LOW_LEFT)와 같다(GPT 2차 검수 GB10) */
+/* 구독 한도가 적다고 보는 남은 %. 구독 모델(subscriptions-model.mjs gaugeLevel low)과 같다(GPT 2차 검수 GB10) */
 export const SUB_LOW_LEFT = 10;
 const DEPLETE_SOON_MS = 48 * 3600000;
 /* 2판 비우기가 실제로 비우는 묶음(solio-backup-model.mjs FREE2_GROUPS, solio-oneclick.cjs FREE_KINDS). 캐시 · 프로젝트 임시 폴더는 가 등급이어도 비우지 않는다(GPT 2차 검수 GB5) */
@@ -444,7 +446,7 @@ export function cockpitAudit(pcAudit) {
   };
 }
 /* 구독 판에서 서비스마다 하나. 연결한 서비스를 모두 낸다(넷째 · 다섯째 서비스도 판정에 든다, GPT 2차 검수 GB3). 막대는 장면에서 셋만 고른다.
-   이름은 오른쪽 팀 카드(solio-side-rail.mjs sideSubs)와 같은 SOLIO_TODAY_NAMES다(GPT는 Codex, GPT 검수 GC5).
+   이름은 SOLIO_TODAY_NAMES다(GPT는 Codex, GPT 검수 GC5).
    막대는 지금 쓸 수 있는 계정 가운데 가장 넉넉한 것을 보인다. 다른 기기에 로그인한 계정(away), 본체가 쓸 수 없다고 한 계정,
    초기화가 지나 어림만 남은 값(projected · guess)은 고르지 않는다(GPT 검수 GB4).
    쓸 수 있는 계정 가운데 하나라도 한도가 적으면 low와 그 남은 %(lowPct)를 남긴다(GPT 검수 GC4).

@@ -160,9 +160,9 @@ test('the opaque lobby and first-run cards no longer blur what is behind them', 
     assert.doesNotMatch(css, /blur\(28px\)/, name);
   }
   const lobby = fs.readFileSync(new URL('../renderer/solio-lobby.css', import.meta.url), 'utf8');
-  // 카드의 바탕 · 모서리 · 그림자는 그대로다
+  // 사원증 카드의 바탕 · 모서리 · 그림자는 그대로다. 그 뒤에 쌓이던 일감 카드 더미는 한 목록 판 2에서 걷었다
   assert.match(lobby, /\.badge\{position:relative;width:100%;display:flex;flex-direction:column;align-items:stretch;text-align:left;background:var\(--lobby-glass\);color:var\(--lobby-label\);border-radius:26px;/);
-  assert.match(lobby, /background:var\(--lobby-back\);color:var\(--lobby-label\);border-radius:24px;box-shadow:var\(--lobby-lift\);/);
+  assert.doesNotMatch(lobby, /\.todo-back\{|\.room-todo\{/);
 });
 
 /* ── 사무실 바닥 ── */

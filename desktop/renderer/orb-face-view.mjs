@@ -23,7 +23,6 @@ import { createEmployeeRulesView } from './office-employee-rules-view.mjs';
 import { mountFeatureTour } from './solio-feature-tour.mjs';
 import { mountWorkflowMap, mountRuntimeBar } from './solio-workflow-map-view.mjs';
 import { mountSiteProbe } from './solio-site-probe-view.mjs';
-import { FINISHED_SHOWN } from './solio-finished.mjs';
 import { mountBillingAssistant } from './billing-assistant-view.mjs';
 import { mountSolioBizplan } from './solio-bizplan-view.mjs';
 import { mountSolioFirstrun } from './solio-firstrun-view.mjs';
@@ -44,6 +43,7 @@ import { createCommandPaletteView } from './solio-oneclick-hub-view.mjs';
 import { createTodayListView } from './solio-today-list-view.mjs';
 import { createCustomMenuView } from './solio-custom-menu-view.mjs';
 import { mountSolioDesign } from './solio-design-view.mjs';
+import { createShopView } from './solio-shop-view.mjs';
 import { DESIGN_AXIS_PROGS } from './solio-oneclick-hub.mjs';
 
 /* window로 보낸 합성 이벤트처럼 Node가 아닌 대상은 contains에 넘기지 않는다(Electron 화면 검수) */
@@ -88,7 +88,8 @@ export function railSettleMs(count) {
   return 460 + 70 * Math.max(0, count - 1) + 20;
 }
 /* 워크플로우 방 안 계기판 자리의 위아래(CSS px)를 화면 요소의 실제 자리에서 잰다(12-02, GPT 검수 GA5 · Claude 검수 CA3).
- * band는 솔리오 머리 줄(.here · .rail), bar는 「다음 일」 줄(.todo-bar), height는 창 안의 높이(innerHeight)다.
+ * band는 솔리오 머리 줄(.here · .rail), bar는 머리 줄이나 창 아래에 서는 줄, height는 창 안의 높이(innerHeight)다.
+ * 그런 줄이던 「다음 일」은 한 목록 판 2에서 걷어 화면은 지금 bar를 넘기지 않는다.
  * - top: 머리 줄 아래 12px(76~160). 머리 줄에 선 「다음 일」 줄도 머리 줄로 친다. 머리 줄을 잴 수 없으면 null이다
  * - bottom: 창 아래로 내려간 「다음 일」 줄(좁은 창, 760px 이하 · 150% 확대한 960px 창)의 위에서 12px 띄운 창 아래까지의 높이(0~160). 계기판 자리가 그만큼 짧아져 단추를 덮지 않는다
  * 방이 보이지 않으면 null이다 */
@@ -195,7 +196,6 @@ function markup() {
     <nav class="office-subnav" aria-label="내 가게의 방" data-office-subnav hidden></nav>
     <nav class="status-cells" aria-label="현황" data-status-cells hidden></nav>
     <section data-runtime-bar="subs" hidden></section>
-    <div class="todo-bar" data-todo-bar hidden><span class="todo-n" data-todo-n></span><button class="todo-go" type="button" data-orb-act="todo-start" data-todo-go>1순위부터 처리</button></div>
     <!-- 머리 오른쪽 단추는 보이는 차례(찾기, 커뮤니티, 알림, 설정)대로 적어 Tab 초점이 앞뒤로 뛰지 않게 한다. 자리는 CSS가 정한다(GPT 2차 검수 GA8) -->
     <button class="palette-btn" type="button" data-orb-act="palette-open" data-palette-btn aria-haspopup="dialog" aria-keyshortcuts="Control+K Meta+K" aria-label="찾기" title="찾기 (Ctrl+K)" hidden><svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="7" cy="7" r="5"/><path d="M11 11l3.5 3.5"/></svg><span>찾기</span><kbd>Ctrl K</kbd></button>
     <button class="community-btn" type="button" data-orb-act="community" data-orb-arg="toggle" data-community-btn aria-expanded="false" aria-controls="orb-community" hidden>커뮤니티</button>
@@ -321,36 +321,12 @@ function markup() {
     <section class="room room-oneclick room-today" data-room="solio-oneclick" aria-label="오늘" hidden></section>
     <section class="room room-custom" data-room="solio-custom" aria-label="커스텀 목록" hidden></section>
     <section class="room room-design" data-room="solio-design" aria-label="내 가게" hidden></section>
+    <section class="room room-shop" data-room="solio-shop" aria-labelledby="orb-shop-h" hidden></section>
     <section class="room room-more" data-room="solio-more" aria-labelledby="orb-more-h" hidden><h1 class="sr" id="orb-more-h" tabindex="-1">더 보기</h1><ul class="mo-list" data-more-list></ul></section>
     <div class="todo-wrap" data-todo-wrap>
       <div class="todo-col">
-        <div class="todo-deck" data-todo-deck aria-hidden="true" hidden></div>
         <section class="fr" data-firstrun aria-labelledby="orb-fr-say" hidden></section>
-        <section class="room room-top room-todo" data-room="solio-todo" aria-label="한 번에 처리" hidden>
-          <p class="todo-meta" data-todo-meta><b data-todo-rank></b><span data-todo-why></span><span data-todo-where></span></p>
-          <p class="say" id="orb-todo-say" tabindex="-1" data-todo-head><span data-todo-say></span><span class="then" data-todo-then></span></p>
-          <p class="todo-out" data-todo-out hidden><b>나가는 것</b><span data-todo-out-text></span></p>
-          <p class="todo-acts" role="group" aria-label="이 일 처리하기" data-todo-acts></p>
-          <p class="todo-note" role="status" aria-live="polite" data-todo-note></p>
-          <p class="todo-foot" data-todo-foot><button class="quiet" type="button" data-orb-act="todo-skip">건너뛰기</button><button class="quiet" type="button" data-orb-act="todo-later">나중에</button><span class="todo-left" data-todo-left></span></p>
-        </section>
       </div>
-      <section class="todo-done" aria-label="오늘 요약" data-todo-done hidden>
-        <section class="side-sec side-done" aria-labelledby="orb-done-h" data-side-done hidden>
-          <h2 class="done-h" id="orb-done-h" tabindex="-1">오늘 솔리오가 끝낸 일 <b data-done-n></b></h2>
-          <ul class="done-list" id="orb-done-list" data-done-list></ul>
-          <button class="quiet done-all" type="button" aria-controls="orb-done-list" data-done-all hidden></button>
-          <p class="done-ai" data-done-ai hidden></p>
-        </section>
-        <section class="side-sec side-team" aria-labelledby="orb-team-h" data-rail-team hidden>
-          <h2 class="side-h" id="orb-team-h">지금 돌아가는 내 팀</h2>
-          <div class="team-card" data-team-card></div>
-        </section>
-        <section class="side-sec side-quick" aria-labelledby="orb-quick-h" data-rail-quick hidden>
-          <h2 class="side-h" id="orb-quick-h">자주 쓰는 원클릭</h2>
-          <ul class="quick-list" data-quick-list></ul>
-        </section>
-      </section>
     </div>
     <section class="room-inbox" id="orb-inbox" data-room="solio-inbox" aria-labelledby="orb-inbox-say" hidden></section>
     <section class="room-community oss-host fx-host" id="orb-community" data-room="solio-community" aria-label="솔리오 커뮤니티" hidden></section>
@@ -441,10 +417,7 @@ export function createOrbFaceView(root, { options = {}, look = {}, onAction = ()
     office: $('[data-room="solio-office"]'), offHead: $('[data-off-head]'), offSay: $('[data-off-say]'), offThen: $('[data-off-then]'), offHint: $('[data-off-hint]'), offSlot: $('[data-off-slot]'), offFloor: $('[data-off-floor]'), offRows: $('[data-off-rows]'), offFoot: $('[data-off-foot]'),
     ofc: $('[data-ofc]'), offNm: $('[data-off-nm]'), offChats: $('[data-off-chats]'), offAddBtn: $('[data-off-add-btn]'), offAdd: $('[data-off-add]'), offCap: $('[data-off-cap]'), offCenter: $('[data-off-center]'), offThread: $('[data-off-thread]'),
     offCompose: $('[data-off-compose]'), offOffSay: $('[data-off-offsay]'), offEmpty: $('[data-off-empty]'), offEmptySay: $('[data-off-empty-say]'), offEmptyAdd: $('[data-off-empty-add]'), offSide: $('[data-off-side]'), offSideBtn: $('[data-off-side-btn]'), offNew: $('[data-off-new]'),
-    todoBar: $('[data-todo-bar]'), todoN: $('[data-todo-n]'), todoGo: $('[data-todo-go]'),
-    todoDeck: $('[data-todo-deck]'), todo: $('[data-room="solio-todo"]'), todoMeta: $('[data-todo-meta]'), todoRank: $('[data-todo-rank]'), todoWhy: $('[data-todo-why]'), todoWhere: $('[data-todo-where]'),
-    todoHead: $('[data-todo-head]'), todoSay: $('[data-todo-say]'), todoThen: $('[data-todo-then]'), todoActs: $('[data-todo-acts]'), todoNote: $('[data-todo-note]'), todoFoot: $('[data-todo-foot]'), todoLeft: $('[data-todo-left]'),
-    todoOut: $('[data-todo-out]'), todoOutText: $('[data-todo-out-text]'), todoDone: $('[data-todo-done]'), sideDone: $('[data-side-done]'), sideTeam: $('[data-rail-team]'), teamCard: $('[data-team-card]'), sideQuick: $('[data-rail-quick]'), quickList: $('[data-quick-list]'), themeBtn: $('[data-theme-toggle]'), doneH: $('#orb-done-h'), doneN: $('[data-done-n]'), doneList: $('[data-done-list]'), doneAll: $('[data-done-all]'), doneAi: $('[data-done-ai]'),
+    themeBtn: $('[data-theme-toggle]'),
     seg: $('[data-orb-seg]'), segJelly: $('[data-seg-jelly]'), segBtns: [...root.querySelectorAll('[data-orb-seg] [role="tab"]')], segDot: $('[data-seg-dot]'),
     asides: Object.fromEntries(ASIDE_NAMES.map(name => {
       const r = $(`[data-room="${name}"]`);
@@ -556,7 +529,7 @@ export function createOrbFaceView(root, { options = {}, look = {}, onAction = ()
       const sc = cmRoom.scene(), open = !!sc;
       cmView.render(sc);
       if (cmBtn.getAttribute('aria-expanded') !== String(open)) cmBtn.setAttribute('aria-expanded', String(open));
-      if (open !== ('community' in stageEl.dataset)) { if (open) stageEl.dataset.community = '1'; else delete stageEl.dataset.community; syncLobby(); }
+      if (open !== ('community' in stageEl.dataset)) { if (open) stageEl.dataset.community = '1'; else delete stageEl.dataset.community; syncLobby(); syncSubnav(); }
     } finally { cmPainting = false; }
     // 커뮤니티 방이 서거나 내려가면 컨트롤러가 네이티브 화면 자리를 다시 보낸다(GPT 검수 GA3)
     const covering = cmRoom.isOpen();
@@ -647,7 +620,7 @@ export function createOrbFaceView(root, { options = {}, look = {}, onAction = ()
   const pkView = createCommandPaletteView(pkEl, { doc,
     model: () => ({ hub: productHub(pickHub(ocRoom?.oneclick || null, ocRoom?.pickOn === true), ocRoom?.productItems), checkupSubnav: ocRoom?.checkupSubnav || null, officeSubnav: ocRoom?.officeSubnav || null,
       place: ocRoom?.place || null, communityOn: cmShown, theme: lobbyTheme(), motifable: ocRoom?.motifable === true, exportable: ocRoom?.exportOn === true, shortformOn: ocRoom?.shortformOn === true,
-      calmOn: ocRoom?.calmOn === true, subsOn: ocRoom?.subsOn === true, booksOn: !!ocRoom?.more?.items?.some(i => i.key === 'books'), opsOn: !!ocRoom?.more?.items?.some(i => i.key === 'ops'), accountOn: !!ocRoom?.more?.items?.some(i => i.key === 'account'),
+      calmOn: ocRoom?.calmOn === true, subsOn: ocRoom?.subsOn === true, booksOn: !!ocRoom?.more?.items?.some(i => i.key === 'books'), opsOn: ocRoom?.opsOn === true, accountOn: !!ocRoom?.more?.items?.some(i => i.key === 'account'),
       inboxCount: Number.isSafeInteger(ocRoom?.more?.count) ? ocRoom.more.count : 0 }),
     run: r => onAction('oneclick-run', r) === true,
     // 팔레트가 열린 동안 네이티브 화면(워크플로우 계기판, 백업 엔진)을 내리고, 닫히면 곧바로 되돌린다(GPT 검수 GA3)
@@ -735,6 +708,9 @@ export function createOrbFaceView(root, { options = {}, look = {}, onAction = ()
     subnavEl.replaceChildren(...kids);
     if (had) subnavEl.querySelector(`[data-orb-arg="${had}"]`)?.focus?.({ preventScroll: true });
   }
+  /* 커뮤니티는 화면이 지금 방 위에 열어 컨트롤러의 장면에 없다. 서 있는 동안 머리 아래 한 줄은 「‹ 밑에 있는 것 | 커뮤니티」다(한 목록 설계 4-3 판 2) */
+  let navNow = null, navUnder = '';
+  function syncSubnav() { const under = navNow?.here || navUnder; renderSubnav(under && cmRoom.isOpen() ? { back: { key: 'community', label: under }, here: '커뮤니티' } : navNow); }
   /* 머리의 탭 셋(한 목록 설계 4-1). 지금 자리는 굵게와 아래 선, 오늘이 아닌 곳에서는 「오늘」 옆에 남은 할 일 수가 선다.
      단추는 한 번 지어 두고 글과 표시만 바꾼다(누른 탭의 초점이 남는다) */
   const placesEl = $('[data-places-nav]');
@@ -788,6 +764,17 @@ export function createOrbFaceView(root, { options = {}, look = {}, onAction = ()
     const fa = doc.activeElement, had = fa && moreList.contains(fa) ? fa.dataset.orbArg : null;
     moreList.replaceChildren(...items.map(moreRowOf));
     if (had) moreRowEl(had)?.focus?.({ preventScroll: true });
+  }
+  /* 내 가게의 요약 한 장(한 목록 설계 4-2 판 2, solio-shop-view.mjs). 계정이 바뀌면 앞 계정의 글을 먼저 지운다 */
+  const shopRoom = $('[data-room="solio-shop"]');
+  const shopView = createShopView(shopRoom, arg => onAction('shop', arg), doc, { reduced: () => reduced() });
+  let shopAccount = null;
+  function renderShop(sc, account = null) {
+    const open = !!sc;
+    if (account !== shopAccount) { shopAccount = account; shopView.clear(); }
+    if (open) { if (stageEl.dataset.shop !== '1') stageEl.dataset.shop = '1'; } else if ('shop' in stageEl.dataset) delete stageEl.dataset.shop;
+    if (shopRoom.hidden !== !open) shopRoom.hidden = !open;
+    if (open) shopView.render(sc);
   }
   /* 사무실 「현황」의 세 칸(SNS 상태 · 방문자와 사이트 · 시스템 건강). 방의 본문은 예전 세 방 그대로이고, 이 줄이 지금 칸의 방 맨 위로 옮겨 앉는다.
      누른 칸의 방으로 줄이 옮겨 가도 초점은 누른 칸에 남는다 */
@@ -1507,10 +1494,10 @@ export function createOrbFaceView(root, { options = {}, look = {}, onAction = ()
     app.detailsTop.replaceChildren(...parts);
   }
 
-  /* ── 「한 번에 처리」(docs/디자인/솔리오_한번에처리_20261124/README.md 2절 · 5절) ──
-     머리 줄 오른쪽: 할 일이 있으면 「할 일 N」과 꽉 찬 단추 하나, 없고 AI가 일하면 흐린 한 문장. 카드가 서면 머리 줄의 단추는 물러난다.
-     카드는 한 장이다. 일이 바뀌면 아래에서 떠오르고, 끝낸 일이 줄에서 빠지면 왼쪽 위 구가 한 번 웃는다. 카드가 서 있으면 true */
-  let todoFlash = null, todoKey = '';
+  /* ── 일감 겹창(한 목록 설계 3-7) ──
+     겹창은 「처음 안내」의 그릇이다. 옛 일반 일감 카드, 그 뒤의 카드 더미, 머리 줄의 「다음 일」은 한 목록 판 2에서 걷었다.
+     오늘 목록에서 누른 일이 줄에서 빠지면 왼쪽 위 구가 한 번 웃는다. 겹창이 서 있으면 true */
+  let todoFlash = null;
   /* 로비: 로그인을 묻는 동안과 「한 번에 처리」 카드가 선 동안만 바탕이 로비 색이다(유호님 11-26 「두 화면만 바꿔」). 그 밖의 방은 검정 그대로다.
      12-06부터 원색 노랑 대신 라이트(시안 A 스튜디오 화이트 #F4F5F7)와 다크(시안 B 새틴 블랙 #0A0A0C) 두 테마다(솔리오_로비리디자인_20261206 설계 1절).
      어느 쪽인지는 html[data-theme](day · night · system)과 시스템 설정으로 정하고, .orb-stage[data-lobby-theme]에 light 또는 dark로 적는다 */
@@ -1525,7 +1512,7 @@ export function createOrbFaceView(root, { options = {}, look = {}, onAction = ()
     const theme = lobbyTheme();
     // 원클릭 콕핏은 다크(기본)에서 로비 덮개 없이 솔리오 순흑 무대 위에 바로 그린다. 라이트를 고른 사람에게만 로비(라이트) 바탕을 깐다
     // 커뮤니티 방은 어느 테마에서나 검정이라 그동안에도 끈다. 머리의 글과 구, 창 단추가 함께 밝은 글로 바뀐다
-    const want = ui === 'ask' ? 'ask' : ui !== 'app' || stageEl.dataset.fan === '1' || 'community' in stageEl.dataset ? '' : 'todo' in stageEl.dataset ? 'todo' : ('oneclick' in stageEl.dataset || 'more' in stageEl.dataset || 'custom' in stageEl.dataset || 'design' in stageEl.dataset || 'bizplan' in stageEl.dataset) && theme === 'light' ? 'oneclick' : '';
+    const want = ui === 'ask' ? 'ask' : ui !== 'app' || stageEl.dataset.fan === '1' || 'community' in stageEl.dataset ? '' : 'todo' in stageEl.dataset ? 'todo' : ('oneclick' in stageEl.dataset || 'more' in stageEl.dataset || 'shop' in stageEl.dataset || 'custom' in stageEl.dataset || 'design' in stageEl.dataset || 'bizplan' in stageEl.dataset) && theme === 'light' ? 'oneclick' : '';
     if (want === lobbyNow && theme === lobbyThemeNow) return;
     lobbyNow = want; lobbyThemeNow = theme;
     if (stageEl.dataset.lobbyTheme !== theme) stageEl.dataset.lobbyTheme = theme;
@@ -1553,109 +1540,10 @@ export function createOrbFaceView(root, { options = {}, look = {}, onAction = ()
   try { darkQuery?.addEventListener?.('change', onThemeChange); } catch { /* 시스템 테마를 못 들으면 고른 값만 따른다 */ }
   doc.addEventListener?.(THEME_EVENT, onThemeChange);
   stageEl.dataset.lobbyTheme = lobbyTheme();
-  function renderTodo(t, side = null) {
-    // 「오늘 솔리오가 끝낸 일」이 서면 AI가 하는 일의 한 줄도 그 목록 아래로 옮긴다(시안 가)
-    const doneOn = !!t?.open && !!t.card && Array.isArray(t.done) && t.done.length > 0;
-    const open = renderTodoCard(t, doneOn);
-    renderDone(open ? t : null, open ? side : null);
+  function renderTodo(t) {
+    const open = renderTodoCard(t);
     syncLobby();
     return open;
-  }
-  /* ── 「오늘 솔리오가 끝낸 일」(docs/디자인/솔리오_첫화면_20261201/README.md). 카드 오른쪽(좁은 창은 카드 아래)에 늦은 시각부터 선다.
-     자료가 하나도 없으면 숨긴다. 여섯을 넘으면 「끝낸 일 모두 보기」로 접는다. 더 적을 것(more)이 있는 줄만 눌러서 펼친다 ── */
-  let doneAll = false, doneKey = '', doneLast = null, sideLast = null;
-  const doneOpen = new Set();
-  /* 오른쪽 요약 레일(솔리오_로비리디자인_20261206 설계 2절): 끝낸 일 아래에 「지금 돌아가는 내 팀」 카드와 「자주 쓰는 원클릭」이 선다.
-     셋 가운데 하나라도 있으면 레일 칸이 서고(data-done), 모두 없으면 카드 칸 하나만 남는다 */
-  function renderDone(t, side = sideLast) {
-    doneLast = t; sideLast = side;
-    const list = Array.isArray(t?.done) ? t.done : [];
-    const show = list.length > 0;
-    const sideOn = renderSide(t ? side : null);
-    app.sideDone.hidden = !show;
-    app.todoDone.hidden = !show && !sideOn;
-    if (show || sideOn) { if (stageEl.dataset.done !== '1') stageEl.dataset.done = '1'; } else if ('done' in stageEl.dataset) delete stageEl.dataset.done;
-    if (!show) { doneKey = ''; return; }
-    for (const k of [...doneOpen]) if (!list.some(x => x.key === k)) doneOpen.delete(k);
-    const shown = doneAll ? list : list.slice(0, FINISHED_SHOWN), more = list.length > FINISHED_SHOWN;
-    // 「지금 돌아가는 내 팀」 카드가 사무실 팀 현황(AI 직원 N명이 일하고 있습니다)을 바로 아래에서 말하면 끝낸 일 칸의 같은 한 줄(data-done-ai)은 접는다.
-    // 팀 카드가 없거나 구독만 말하는 계정에는 그대로 둔다(카본 맹검 V1)
-    const teamSays = !app.sideTeam.hidden && side?.team?.office === true;
-    const ai = t.card && !t.card.end && !teamSays ? t.ai || '' : '';
-    const key = JSON.stringify([shown.map(x => [x.key, x.time, x.where, x.say, x.more, doneOpen.has(x.key)]), list.length, doneAll, ai]);
-    if (key === doneKey) return;
-    doneKey = key;
-    // 다시 그려도 초점은 그 줄(또는 「모두 보기」)에 남긴다
-    const fa = doc.activeElement, inside = fa && app.todoDone.contains(fa) ? (fa === app.doneAll ? '*all' : fa.dataset?.doneRow || '') : '';
-    setText(app.doneN, String(list.length));
-    app.doneList.replaceChildren(...shown.map(x => {
-      const li = doc.createElement('li'), row = doc.createElement(x.more ? 'button' : 'div'), open = doneOpen.has(x.key);
-      row.className = 'done-row';
-      if (x.more) { row.type = 'button'; row.dataset.doneRow = x.key; row.setAttribute('aria-expanded', String(open)); }
-      const tm = doc.createElement('time'); tm.textContent = x.time; try { tm.dateTime = new Date(x.at).toISOString(); } catch { /* 시각은 글로 남는다 */ }
-      const what = doc.createElement('span'); what.className = 'done-what';
-      if (x.where) { const em = doc.createElement('em'); em.textContent = x.where; what.append(em); }
-      what.append(doc.createTextNode(x.say));
-      row.append(tm, what);
-      if (x.more) {
-        const chev = doc.createElement('span'); chev.className = 'done-chev'; chev.setAttribute('aria-hidden', 'true'); chev.textContent = '›';
-        const m = doc.createElement('span'); m.className = 'done-more'; m.textContent = x.more; m.hidden = !open;
-        row.append(chev, m);
-      }
-      li.append(row);
-      return li;
-    }));
-    app.doneAll.hidden = !more;
-    if (more) {
-      const n = doc.createElement('b'); n.textContent = String(list.length);
-      app.doneAll.replaceChildren(doc.createTextNode(doneAll ? '접기' : '끝낸 일 모두 보기'), ...(doneAll ? [] : [n]));
-      app.doneAll.setAttribute('aria-expanded', String(doneAll));
-    }
-    setText(app.doneAi, ai);
-    app.doneAi.hidden = !ai;
-    if (inside) {
-      const back = inside === '*all' ? (app.doneAll.hidden ? null : app.doneAll) : [...app.doneList.querySelectorAll('[data-done-row]')].find(b => b.dataset.doneRow === inside);
-      try { (back || app.doneH).focus({ preventScroll: true }); } catch { /* 초점은 사람이 옮길 수 있다 */ }
-    }
-  }
-  let sideKey = '';
-  function renderSide(side) {
-    const team = side?.team && typeof side.team === 'object' ? side.team : null;
-    const quick = Array.isArray(side?.quick) ? side.quick.filter(q => q && typeof q.key === 'string') : [];
-    if (app.sideTeam.hidden !== !team) app.sideTeam.hidden = !team;
-    if (app.sideQuick.hidden !== !quick.length) app.sideQuick.hidden = !quick.length;
-    const key = JSON.stringify([team, quick, side?.all || null]);
-    if (key === sideKey) return !!team || quick.length > 0;
-    sideKey = key;
-    // 다시 그려도 초점은 같은 단추에 남긴다
-    const fa = doc.activeElement, inside = fa && (app.sideTeam.contains(fa) || app.sideQuick.contains(fa)) ? fa.dataset?.orbArg || '' : null;
-    if (team) {
-      const head = el('p', 'team-head');
-      const orb = el('span', 'team-orb'); orb.setAttribute('aria-hidden', 'true');
-      head.append(orb, el('span', 'team-say', team.head));
-      const lines = (Array.isArray(team.lines) ? team.lines : []).map(l => el('p', 'team-line' + (l.warn ? ' warn' : ''), l.text));
-      const go = team.go ? button('team-go', team.go.label, { 'data-orb-act': 'room-go', 'data-orb-arg': team.go.key }) : null;
-      app.teamCard.replaceChildren(head, ...lines, ...(go ? [go] : []));
-    } else app.teamCard.replaceChildren();
-    app.quickList.replaceChildren(...quick.map(q => {
-      const li = doc.createElement('li'), b = button('quick-go', '', { 'data-orb-act': 'room-go', 'data-orb-arg': q.key });
-      const chev = el('span', 'quick-chev', '›'); chev.setAttribute('aria-hidden', 'true');
-      b.append(el('b', '', q.label), ...(q.desc ? [el('span', 'quick-desc', q.desc)] : []), chev);
-      li.append(b);
-      return li;
-    }));
-    // 셋 아래의 「원클릭 전체 보기」 링크(솔리오_로비리디자인_20261206 설계 2절 3)
-    const all = side?.all && typeof side.all.key === 'string' && quick.length ? side.all : null;
-    let allBtn = app.sideQuick.querySelector('[data-quick-all]');
-    if (all) {
-      if (!allBtn) { allBtn = button('quick-all', '', { 'data-orb-act': 'room-go', 'data-orb-arg': all.key, 'data-quick-all': '' }); app.sideQuick.append(allBtn); }
-      setText(allBtn, all.label);
-    } else allBtn?.remove();
-    if (inside !== null) {
-      const back = [...app.sideTeam.querySelectorAll('[data-orb-arg]'), ...app.sideQuick.querySelectorAll('[data-orb-arg]')].find(b => b.dataset.orbArg === inside);
-      try { (back || app.doneH).focus({ preventScroll: true }); } catch { /* 초점은 사람이 옮길 수 있다 */ }
-    }
-    return !!team || quick.length > 0;
   }
   /* ── 머리의 「일감 · 사무실」 젤리 홈(솔리오_첫화면_20261201). 사무실을 볼 계정에만 선다. 회색 홈 안에 고른 칸만 흰 젤리 알약이고,
      칸을 옮기면 앞쪽 끝이 먼저 닿으며 옮겨 간다(유호님 11-27 젤리 알약). 움직임을 줄이면 바로 옮긴다 ── */
@@ -1711,84 +1599,17 @@ export function createOrbFaceView(root, { options = {}, look = {}, onAction = ()
     // 처음 그릴 때는 글꼴이 아직 자리를 잡지 않았을 수 있어 다음 장에서 한 번 더 놓는다
     if (!none && (!placeJelly(was !== null && was !== g.on) || was === null)) win.requestAnimationFrame?.(() => { if (!disposed) placeJelly(false); });
   }
-  function renderDeck(c) {
-    const next = c && !c.end && Array.isArray(c.next) ? c.next.slice(0, 3) : [];
-    const key = JSON.stringify(next.map(n => [n.key, n.say, n.where]));
-    if (app.todoDeck.dataset.key !== key) {
-      app.todoDeck.dataset.key = key;
-      app.todoDeck.replaceChildren(...next.map((n, i) => {
-        const d = doc.createElement('div'); d.className = 'todo-back'; d.style.setProperty('--k', String(i + 1));
-        const no = doc.createElement('b'); no.textContent = String(i + 2).padStart(2, '0');
-        const say = doc.createElement('span'); say.textContent = n.say || '';
-        const where = doc.createElement('em'); where.textContent = n.where || '';
-        d.append(no, say, where); return d;
-      }));
-    }
-    app.todoDeck.hidden = !next.length;
-  }
-  function renderTodoCard(t, doneOn = false) {
-    const work = !!t && (t.count > 0 || t.paused);
-    app.todoBar.hidden = !t || t.open || t.bar === false || (!work && !t.ai && !t.fail);
-    // 머리 줄은 짧게 둔다. AI가 하는 일의 문장은 카드 아래 줄과 끝 카드가 말한다(좁은 창에서 잘리지 않게, 카본 A6)
-    if (app.todoN.title !== (t?.ai || '')) app.todoN.title = t?.ai || '';
+  function renderTodoCard(t) {
     if (t) {
-      // 줄이 비었어도 못 불러온 방이 있으면 그것을 말한다(「없음」으로 읽히지 않게, 워크스페이스 13절 같은 말 규칙)
-      setText(app.todoN, t.count > 0 ? `할 일 ${t.count}` : t.paused ? '' : t.fail || (t.ai ? 'AI가 처리 중' : ''));
-      app.todoGo.hidden = !work;
-      setText(app.todoGo, t.label);
-      app.todoBar.classList.toggle('idle', !work);
       if (todoFlash === null) todoFlash = t.flash;
       else if (t.flash > todoFlash) { todoFlash = t.flash; void stage.setMood?.('smile', 1100); sound.done?.(); }
     }
-    // 처음 안내가 서 있으면 앞 카드 대신 그 한 장이고, 뒤에는 줄의 앞 일이 겹친다(solio-firstrun.mjs)
     const fr = t?.open && t.firstrun ? t.firstrun : null;
-    const c = t?.open && !fr ? t.card : null;
-    app.todo.hidden = !c;
-    // 처음 안내를 내려 읽다가 마치면 첫 화면을 맨 위부터 다시 보인다(앞 카드가 머리 아래에 숨지 않게)
+    // 처음 안내를 내려 읽다가 마치면 다음에 열 때 맨 위부터 보인다
     if (frView.shown() && !fr && todoWrap.scrollTop > 0) todoWrap.scrollTop = 0;
     frView.render(fr);
-    if (c || fr) { if (stageEl.dataset.todo !== '1') stageEl.dataset.todo = '1'; } else if ('todo' in stageEl.dataset) delete stageEl.dataset.todo;
-    renderDeck(fr ? { next: fr.next } : c);
-    if (!c) { todoKey = ''; return !!fr; }
-    const fresh = c.key !== todoKey;
-    todoKey = c.key;
-    app.todo.classList.toggle('end', !!c.end);
-    // 다 끝냈을 때는 카드 없이 노란 바탕 위의 한 문장과 둘째 줄이다(시안 가 「다 끝냄」)
-    app.todo.classList.toggle('clear', !!c.clear);
-    app.todoMeta.hidden = !!c.end;
-    setText(app.todoRank, c.rank || '');
-    setText(app.todoWhy, c.why || '');
-    app.todoWhy.hidden = !c.why;
-    setText(app.todoWhere, c.where || '');
-    app.todoWhere.hidden = !c.where;
-    setText(app.todoSay, c.say);
-    setText(app.todoThen, c.then || '');
-    // 누르면 밖으로 나가는 것(받는 사람, 첨부)을 누르기 전에 한 줄로 보인다(원클릭 기준 4)
-    app.todoOut.hidden = !c.out;
-    setText(app.todoOutText, c.out || '');
-    const key = JSON.stringify([c.key, !!c.busy, c.acts.map(a => [a.id, a.label, a.primary])]);
-    if (app.todoActs.dataset.key !== key) {
-      const fa = doc.activeElement, had = fa && app.todoActs.contains(fa);
-      app.todoActs.dataset.key = key;
-      app.todoActs.replaceChildren(...c.acts.map(a => {
-        const b = button(a.primary ? 'todo-main' : 'todo-alt', a.label, { 'data-orb-act': 'todo-act', 'data-orb-arg': a.id, 'aria-describedby': 'orb-todo-say' });
-        if (c.busy) b.setAttribute('aria-disabled', 'true');
-        return b;
-      }));
-      // 누른 단추가 일과 함께 사라지면 초점은 다음 카드의 꽉 찬 단추로 간다(body로 빠지지 않게)
-      if (had) { const next = app.todoActs.querySelector('.todo-main') || app.todoActs.firstElementChild; try { (next || app.todoHead).focus({ preventScroll: true }); } catch {} }
-    }
-    app.todoActs.hidden = !c.acts.length;
-    setText(app.todoNote, c.busy ? '처리하는 중입니다.' : c.note || '');
-    app.todoFoot.hidden = !!c.end;
-    setText(app.todoLeft, c.end ? '' : [c.left, doneOn ? '' : c.ai].filter(Boolean).join(' · '));
-    if (fresh) {
-      app.todo.classList.remove('todo-in');
-      void app.todo.offsetWidth;
-      app.todo.classList.add('todo-in');
-      app.todo.scrollTop = 0;
-    }
-    return true;
+    if (fr) { if (stageEl.dataset.todo !== '1') stageEl.dataset.todo = '1'; } else if ('todo' in stageEl.dataset) delete stageEl.dataset.todo;
+    return !!fr;
   }
 
   function renderApp(s) {
@@ -1805,6 +1626,7 @@ export function createOrbFaceView(root, { options = {}, look = {}, onAction = ()
     if (!room) {
       renderPlaces(null);
       renderMore(null);
+      renderShop(null);
       renderInbox(null);
       renderTodo(null);
       renderRail(s, [], null);
@@ -1816,7 +1638,8 @@ export function createOrbFaceView(root, { options = {}, look = {}, onAction = ()
       renderOneclick(null, false);
       renderCustom(null, false);
       renderDesign(null, false);
-      renderSubnav(null);
+      navNow = null; navUnder = '';
+      syncSubnav();
       return;
     }
     const solio = room.space === 'solio';
@@ -1833,8 +1656,8 @@ export function createOrbFaceView(root, { options = {}, look = {}, onAction = ()
     // 「한 번에 처리」 카드가 서 있으면 그 한 장만 보인다(방은 그 뒤에 그대로 있다)
     // 곁방(계정 관리 따위)이 열려 있어도 머리 줄의 「다음 일」은 남는다. 그 방에서 끝낸 뒤 한 번 눌러 줄을 잇는다
     // 자리 셋이 선 회원 화면에서 이 겹창은 처음 안내의 그릇이다. 오른쪽 옛 요약(끝낸 일, 팀, 자주 쓰는 원클릭)은 세우지 않는다(한 목록 설계 4-5)
-    const todoCard = solio && s.layer === 'app' && s.mode === 'app' && room.todo ? { ...room.todo, ...(asideName ? { open: false } : {}), ...(room.places ? { done: [], bar: false } : {}) } : null;
-    const todoOpen = renderTodo(todoCard, solio && !room.places ? room.side || null : null);
+    const todoCard = solio && s.layer === 'app' && s.mode === 'app' && room.todo ? { ...room.todo, ...(asideName ? { open: false } : {}) } : null;
+    const todoOpen = renderTodo(todoCard);
     if (todoOpen) { app.solio.hidden = true; app.estimateBtn.hidden = true; app.estimateNote.hidden = true; for (const r of Object.values(readRooms)) r.room.hidden = true; app.office.hidden = true; }
     // 원클릭 허브와 사무실 하위 탭 줄(4축, 솔리오_로비리디자인_20261206 설계 3절 · 4절)
     renderOneclick(solio ? room : null, solio && s.layer === 'app' && s.mode === 'app' && prog === 'oneclick' && !!room.today?.visible && !asideName && !todoOpen);
@@ -1845,12 +1668,14 @@ export function createOrbFaceView(root, { options = {}, look = {}, onAction = ()
     // 머리의 탭 셋과 더 보기 방(한 목록 설계 4절)
     renderPlaces(solio && s.layer === 'app' && s.mode === 'app' ? room.places || null : null);
     renderMore(solio && s.layer === 'app' && s.mode === 'app' ? room.more || null : null);
+    renderShop(solio && s.layer === 'app' && s.mode === 'app' && !asideName && !todoOpen ? room.shop || null : null, solio ? room.account || null : null);
     // 사업계획서 방은 열린 동안 그 한 방만 보인다. 곁방이나 카드가 서면 숨기고 닫는다(다시 보이면 연다)
     renderBizplan(solio ? room.bizplan || null : undefined, solio && s.mode === 'app' && prog === 'bizplan' && !!room.bizplan?.open && !asideName && !todoOpen);
     syncLobby();
-    // 머리 아래 한 줄은 처음 안내가 선 동안에도 남는다. 내 PC 진단 곁방에서는 연 곳으로 돌아가는 단추가 선다.
-    // 연결한 계정, 설정, 내 계정 곁방은 제 「돌아가기」를 맨 위에 지녀 이 줄을 숨긴다(Fable F4)
-    renderSubnav(solio && s.layer === 'app' && s.mode === 'app' && (!asideName || asideName === 'pc') ? room.subnav || null : null);
+    // 머리 아래 한 줄은 어느 방에서나 돌아갈 곳과 지금 방을 말한다(처음 안내, 설정, 내 계정, 연결한 계정, 알림, 커뮤니티까지, 한 목록 설계 4-3 판 2)
+    navNow = solio && s.layer === 'app' && s.mode === 'app' ? room.subnav || null : null;
+    navUnder = solio && s.layer === 'app' && s.mode === 'app' ? room.places?.find(p => p.current)?.label || '' : '';
+    syncSubnav();
     renderStatus(solio && s.layer === 'app' && s.mode === 'app' && !asideName && !todoOpen ? room.status || null : null);
     // 방문자 분석을 볼 수 없는 회원의 방문자와 사이트 방: 방문자 글자리를 접고 사이트 생존 점검 패널만 선다(설계 0절 P1-11)
     app.visits.classList.toggle('vis-off', solio && !room.visits?.visible);
@@ -1859,7 +1684,6 @@ export function createOrbFaceView(root, { options = {}, look = {}, onAction = ()
     renderSeg(s);
     setOn = asideName === 'settings';
     renderInbox(solio && s.layer === 'app' && s.mode === 'app' ? room.inbox || null : null);
-    placeTodoBar();
     for (const [name, r] of Object.entries(readRooms)) renderRead(r, solio ? room[name] : null);
     renderWorkflowMap(solio ? room.workflows : null);
     // 가려진 방에서 그린 판은 줄 위치가 0이다. 원클릭 방이 보이면 작은 구를 그 자리에서 다시 놓는다(Fable F3)
@@ -1877,7 +1701,7 @@ export function createOrbFaceView(root, { options = {}, look = {}, onAction = ()
     const look = solio && asideName === 'settings' ? room.inbox?.look || null : null;
     if (look && look.seq !== ibLook) { ibLook = look.seq; lookAtRow(rowByKey(app.asides.settings.rows, look.key)); }
     // 방이 가려진 동안(옛 화면, 다른 공간) 스크롤은 사건 없이 0으로 돌아온다. 그릴 때마다 위쪽 흐림 표시를 지금 스크롤에 맞춘다(0.4.97 검수 A3)
-    for (const r of [app.solio, app.backup, app.visits, app.health, app.workflows, app.rsi, app.office, moreRoom, todoWrap, ...Object.values(app.asides).map(a => a.room)]) if (r.classList.contains('scrolled') && !(r.scrollTop > 0)) r.classList.remove('scrolled');
+    for (const r of [app.solio, app.backup, app.visits, app.health, app.workflows, app.rsi, app.office, moreRoom, shopRoom, todoWrap, ...Object.values(app.asides).map(a => a.room)]) if (r.classList.contains('scrolled') && !(r.scrollTop > 0)) r.classList.remove('scrolled');
     if (ocEl.classList.contains('scrolled') && !(ocEl.scrollTop > 4)) ocEl.classList.remove('scrolled');
     if (cuEl.classList.contains('scrolled') && !(cuEl.scrollTop > 4)) cuEl.classList.remove('scrolled');
     if (dsEl.classList.contains('scrolled') && !(dsEl.scrollTop > 4)) dsEl.classList.remove('scrolled');
@@ -1953,34 +1777,6 @@ export function createOrbFaceView(root, { options = {}, look = {}, onAction = ()
     app.shareWindowsH.hidden = app.shareWindows.hidden = windows.length === 0;
   }
 
-  /* 오브제 줄은 다가가면 이름이 펼쳐진다(.rail.near). 펼친 줄이 머리 줄 단추에 닿는 창에서는 단추를 창 아래 오른쪽으로 내린다(Fable F2).
-     이름 한 칸의 최대 너비는 CSS의 9em(13px 글자 → 117px)과 앞 간격 9px이다 */
-  const RAIL_NAME = Object.freeze({ max: 117, gap: 9, clear: 16 });
-  function placeTodoBar() {
-    const bar = app.todoBar;
-    if (!bar) return;
-    const was = bar.classList.contains('low');
-    if (bar.hidden) { if (was) bar.classList.remove('low'); return; }
-    if (was) bar.classList.remove('low');
-    const b = bar.getBoundingClientRect();
-    // 오브제 줄이 없으면 머리 왼쪽의 이름과 젤리 홈에 닿는지만 본다. 「알림」 단추가 오른쪽에 서서 줄이 그만큼 왼쪽에 있다
-    if (app.rail.hidden) {
-      const left = [app.nameBtn, app.seg].filter(x => x && !x.hidden).map(x => x.getBoundingClientRect()).filter(x => x.width > 0 && b.top < x.bottom && b.bottom > x.top);
-      if (b.width > 0 && left.some(x => x.right + RAIL_NAME.clear > b.left)) bar.classList.add('low');
-      return;
-    }
-    const r = app.rail.getBoundingClientRect();
-    let right = r.right;
-    for (const o of app.objs) {
-      if (o.hidden) continue;
-      const n = o.querySelector('.obj-n');
-      if (!n) continue;
-      const now = n.getBoundingClientRect().width + (parseFloat(win.getComputedStyle?.(n)?.marginLeft) || 0);
-      right += Math.max(0, Math.min(n.scrollWidth, RAIL_NAME.max) + RAIL_NAME.gap - now);
-    }
-    const low = b.width > 0 && b.top < r.bottom && b.bottom > r.top && right + RAIL_NAME.clear > b.left;
-    if (low) bar.classList.add('low');
-  }
   /* ── 솔리오 안의 프로그램(시안 .rail) ── */
   function renderRail(s, programs, prog) {
     const on = s.mode === 'app' && programs.length > 0;
@@ -2016,7 +1812,7 @@ export function createOrbFaceView(root, { options = {}, look = {}, onAction = ()
   }
   /* 다른 프로그램의 방이 뜰 때 안의 것들이 차례로 떠오른다(시안 flashRoom) */
   function enterRoom(prog) {
-    const el = app.asides[prog]?.room || readRooms[prog]?.room || (prog === 'office' ? app.office : prog === 'bizplan' ? bizRoom : prog === 'oneclick' ? ocEl : prog === 'more' ? moreRoom : prog === 'custom' ? cuEl : DESIGN_AXIS_PROGS.includes(prog) ? dsEl : null) || app.solio;
+    const el = app.asides[prog]?.room || readRooms[prog]?.room || (prog === 'office' ? app.office : prog === 'bizplan' ? bizRoom : prog === 'oneclick' ? ocEl : prog === 'more' ? moreRoom : prog === 'shop' ? shopRoom : prog === 'custom' ? cuEl : DESIGN_AXIS_PROGS.includes(prog) ? dsEl : null) || app.solio;
     el.scrollTop = 0;
     el.classList.remove('scrolled');
     // 사업계획서 방은 안쪽(방 화면)이 스크롤하고 그 자리를 지킨다(카드에서 온 줄). 위 끝 흐림은 안쪽 자리에 다시 맞춘다(검수 A1)
@@ -2494,7 +2290,7 @@ export function createOrbFaceView(root, { options = {}, look = {}, onAction = ()
   }
   /* 워크플로우 방에서 솔리오 머리 줄(작은 구 · 이름 · 오브제 줄) 아래 높이(CSS px, 76~160). 방이 보이지 않으면 null이다.
      본체는 이 아래에 계기판을 붙인다. 머리 줄의 구와 단추는 그대로 보이고 눌린다 */
-  const boardBounds = () => workflowBoardBounds({ room: app.workflows, band: [app.here, app.seg, app.rail, subnavEl], bar: app.todoBar, height: win.innerHeight });
+  const boardBounds = () => workflowBoardBounds({ room: app.workflows, band: [app.here, app.seg, app.rail, subnavEl], height: win.innerHeight });
   // 협업 지도의 두 탭이 서 있으면 계기판은 그 탭 줄 아래에 선다(탭을 가리지 않는다)
   function workflowBoardTop() { placeWfTabs(); return workflowBoardTopUnder(boardBounds()?.top ?? null, wfMapView.tabsBottom()); }
   /* 계기판 자리 아래에 비워 둘 높이(CSS px, 0~160). 창 아래로 내려간 「다음 일」 줄이 있을 때만 0보다 크다(GPT 검수 GA5) */
@@ -2891,14 +2687,14 @@ export function createOrbFaceView(root, { options = {}, look = {}, onAction = ()
     app.fan.inert = !open;
     // 펼친 동안 물러난 이름 단추와 오브제 줄, 흐린 방은 Tab 차례에서도 빠진다. 그 안에 있던 초점은 보이는 구 단추로 먼저 옮긴다(검수 A1)
     // 「한 번에 처리」의 머리 줄 단추와 카드도 같다(물러난 단추를 Tab이 밟지 않게)
-    const back = [app.nameBtn, app.rail, app.seg, app.solio, app.backup, app.visits, app.health, app.workflows, app.office, bizRoom, app.space, app.todoBar, app.todo, frEl, app.todoDone, ...Object.values(app.asides).map(a => a.room)].filter(Boolean); // 사무실 방도(공간 지도 검수 c FA1), 젤리 홈과 끝낸 일 목록도
+    const back = [app.nameBtn, app.rail, app.seg, app.solio, app.backup, app.visits, app.health, app.workflows, app.office, bizRoom, app.space, frEl, ...Object.values(app.asides).map(a => a.room)].filter(Boolean); // 사무실 방도(공간 지도 검수 c FA1), 젤리 홈과 끝낸 일 목록도
     // 시스템 건강 방(12-02)도 펼친 동안 Tab 차례에서 빠진다
     if (app.rsi) back.push(app.rsi);
     const rtSubsEl = $('[data-runtime-bar="subs"]');
     if (rtSubsEl) back.push(rtSubsEl);
-    back.push(ibBtn, ibEl, cmBtn, cmEl, ocEl, cuEl, dsEl, moreRoom, subnavEl, pkBtn, setBtn, placesEl);
+    back.push(ibBtn, ibEl, cmBtn, cmEl, ocEl, cuEl, dsEl, moreRoom, shopRoom, subnavEl, pkBtn, setBtn, placesEl);
     // 알림함이 서 있으면 가려진 방들도 Tab 차례와 낭독기에서 빠진다(머리 줄은 그대로 쓴다. 자리 탭을 누르면 알림함이 닫히고 그 자리로 간다, GPT 검수 GA4)
-    ibCovered = 'inbox' in stageEl.dataset ? back.filter(x => x !== ibBtn && x !== ibEl && x !== cmBtn && x !== setBtn && x !== pkBtn && x !== placesEl && ![app.nameBtn, app.rail, app.seg, app.todoBar].includes(x)) : [];
+    ibCovered = 'inbox' in stageEl.dataset ? back.filter(x => x !== ibBtn && x !== ibEl && x !== cmBtn && x !== setBtn && x !== pkBtn && x !== placesEl && x !== subnavEl && ![app.nameBtn, app.rail, app.seg].includes(x)) : [];
     // 다가가 머물러 연(고정하지 않은) 펼침이면 옮기기 전 자리를 기억해 두고, 닫을 때 초점이 구에 그대로 있으면 그 자리로 돌려놓는다(최종 검수 F5)
     if (open) { const a = doc.activeElement; if (a && back.some(x => x.contains(a))) { fanReturn = f.pin ? null : a; app.orbBtn.focus?.({ preventScroll: true }); } }
     if (open && f.pin) fanReturn = null;
@@ -3680,10 +3476,10 @@ export function createOrbFaceView(root, { options = {}, look = {}, onAction = ()
     return doc.activeElement === el;
   }
   function targetFor(key) {
-    // 오늘의 묶음 시트를 닫으면 누른 묶음 줄로 돌아간다
-    if (typeof key === 'string' && key.startsWith('today-group:')) return ocEl.hidden ? null : ocEl.querySelector('[data-oc-title]');
     // 더 보기에서 연 곳에서 돌아오면 누른 그 줄로 간다
     if (typeof key === 'string' && key.startsWith('more-row:')) return moreRoom.hidden ? null : moreRowEl(key.slice(9)) || $('#orb-more-h');
+    // 내 가게에서 연 방에서 돌아오면 눌렀던 단추로 간다
+    if (typeof key === 'string' && key.startsWith('shop-arg:')) return shopRoom.hidden ? null : shopView.target(key.slice(9)) || $('#orb-shop-h');
     switch (key) {
       case 'wake': return $('.orb-wake');
       case 'signin': return isVisible(ask.signin) ? ask.signin : ask.input;
@@ -3701,9 +3497,8 @@ export function createOrbFaceView(root, { options = {}, look = {}, onAction = ()
       case 'aside': return app.asides[scene?.aside]?.say || null;
       case 'aside-return': return asideReturnTarget();
       case 'legacy-return': return legacyReturnTarget();
-      // 카드가 서면 그 일을 끝내는 꽉 찬 단추에 초점을 둔다(Enter 한 번이 그 일이다). 단추가 없는 카드는 문장이다
-      // 처음 안내가 서 있으면 그 카드의 「이대로 시작」이다
-      case 'todo': return (frView.shown() && frView.main()) || (!app.todo.hidden && (app.todoActs.querySelector('.todo-main') || app.todoHead)) || null;
+      // 일감 겹창(처음 안내)이 서면 그 카드의 「이대로 시작」이다
+      case 'todo': return (frView.shown() && frView.main()) || null;
       case 'firstrun': return (frView.shown() && frView.head()) || null;
       // 알림함이 열리면 맨 위 문장, 닫히면 연 단추다
       case 'inbox': return (ibView.shown() && ibView.head()) || null;
@@ -3711,10 +3506,10 @@ export function createOrbFaceView(root, { options = {}, look = {}, onAction = ()
       // 머리의 지금 탭과 더 보기 방의 제목(한 목록 설계 4절)
       case 'place': return placeHome();
       case 'more': return moreRoom.hidden ? null : $('#orb-more-h');
-      case 'todo-return': return isVisible(app.todoGo) ? app.todoGo : app.orbBtn;
+      case 'shop': return shopRoom.hidden ? null : $('#orb-shop-h');
       case 'office-head': return isVisible(app.offHead) ? app.offHead : null;
-      // 「‹ 솔리오」로 돌아오면 카드의 문장(낭독기는 그 일부터 읽는다). 사업계획서 방이 열리면 그 방의 맨 위 문장, 아직 읽는 중이면 「‹ 솔리오」 · 방 자체다
-      case 'todo-head': return (frView.shown() && frView.head()) || (!app.todo.hidden && app.todoHead) || null;
+      // 처음 안내로 돌아오면 그 머리 글. 사업계획서 방이 열리면 그 방의 맨 위 문장, 아직 읽는 중이면 「‹ 솔리오」 · 방 자체다
+      case 'todo-head': return (frView.shown() && frView.head()) || null;
       case 'bizplan': return bizRoom.hidden ? null : bizHost.querySelector('.sbz-h') || bizHost.querySelector('.sbz-back') || null;
       default: return null;
     }
@@ -3951,16 +3746,6 @@ export function createOrbFaceView(root, { options = {}, look = {}, onAction = ()
       placeHelper(null);
       return;
     }
-    // 「오늘 솔리오가 끝낸 일」: 줄을 누르면 그 자리에서 자세히 펼치고, 「끝낸 일 모두 보기」는 여섯 넘는 줄을 펼치고 접는다(화면만의 일)
-    const doneRow = target.closest?.('[data-done-row]');
-    if (doneRow && app.todoDone.contains(doneRow)) {
-      event.preventDefault();
-      const k = doneRow.dataset.doneRow, on = !doneOpen.has(k);
-      if (on) doneOpen.add(k); else doneOpen.delete(k);
-      renderDone(doneLast);
-      return;
-    }
-    if (target.closest?.('[data-done-all]') && app.todoDone.contains(target)) { event.preventDefault(); doneAll = !doneAll; renderDone(doneLast); return; }
     // 테마 전환은 이 화면이 바로 칠하고 설정에 남긴다(컨트롤러에 묻지 않는다)
     const pkb = target.closest?.('[data-palette-btn]');
     if (pkb && root.contains(pkb)) { event.preventDefault(); if (!cmRoom.isImportBusy()) openPalette(); return; }
@@ -4212,7 +3997,7 @@ export function createOrbFaceView(root, { options = {}, look = {}, onAction = ()
   // 크기가 바뀌면 잰 자리를 버리고 작은 구를 단추의 새 자리로 옮긴다
   const onWinResize = () => { sizeGen++; dragGapKey = ''; invalidateRectCache(); stage.refreshHome(); if (scene?.mode === 'app' || scene?.mode === 'legacy') syncDragGap(scene.mode === 'legacy'); };
   const rectWatch = typeof win.ResizeObserver === 'function' ? new win.ResizeObserver(onWinResize) : null;
-  const resizeObserver = typeof win.ResizeObserver === 'function' ? new win.ResizeObserver(() => { if (!app.seg.hidden && segOn != null) placeJelly(false); if (!app.backup.hidden) placeHelper(board.at); placeTodoBar(); if (app.workflows && !app.workflows.hidden) onAction('workflow-board-place'); if (app.bakDoor && !app.backup.hidden && !app.bakDoor.hidden) onAction('backup-door-place'); placeWfTabs(); if (scene?.layer === 'switch') layoutSwitch(); if (fanShown()) layoutFan(); if (scene?.mode === 'app' || scene?.mode === 'legacy') syncDragGap(scene.mode === 'legacy'); }) : null;
+  const resizeObserver = typeof win.ResizeObserver === 'function' ? new win.ResizeObserver(() => { if (!app.seg.hidden && segOn != null) placeJelly(false); if (!app.backup.hidden) placeHelper(board.at); if (app.workflows && !app.workflows.hidden) onAction('workflow-board-place'); if (app.bakDoor && !app.backup.hidden && !app.bakDoor.hidden) onAction('backup-door-place'); placeWfTabs(); if (scene?.layer === 'switch') layoutSwitch(); if (fanShown()) layoutFan(); if (scene?.mode === 'app' || scene?.mode === 'legacy') syncDragGap(scene.mode === 'legacy'); }) : null;
 
   root.addEventListener('click', onClick);
   root.addEventListener('scroll', onRoomScroll, true);
@@ -4289,6 +4074,8 @@ export function createOrbFaceView(root, { options = {}, look = {}, onAction = ()
     openCommunity: postId => openCommunity(postId),
     /* 커뮤니티 방이 서 있으면 닫는다. 곁방(설정 따위)을 열 때 컨트롤러가 부른다(GPT 2차 검수 GA1) */
     closeCommunity: () => closeCommunity(),
+    /* 머리 아래 한 줄의 돌아가기로 커뮤니티를 닫는다. 쓰던 글이 있으면 방이 먼저 묻는다(Esc와 같다) */
+    leaveCommunity: () => !disposed && closeCommunity({ focus: true, force: false }),
     /* 커뮤니티 방이 지금 서 있는가. 머리의 「설정」이 설정 위에 뜬 커뮤니티를 보고 닫지 않고 앞으로 꺼낸다(GPT 3차 검수 GA1) */
     communityOpen: () => !disposed && cmRoom.isOpen(),
     /* 전역 명령 팔레트(Ctrl+K · 본체의 command-menu)를 연다. 솔리오 회원 화면이 아니면 false */
@@ -4367,6 +4154,7 @@ export function createOrbFaceView(root, { options = {}, look = {}, onAction = ()
       officeTasks.dispose();
       dropBizplan();
       dropDesign();
+      shopView.dispose();
       frView.dispose();
       fbView?.dispose();
       exView?.dispose();

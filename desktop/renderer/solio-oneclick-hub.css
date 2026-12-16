@@ -42,8 +42,6 @@ html[data-motion="reduced"] #portal-entry .settings-btn svg{transition:none}
 #portal-entry .orb-stage[data-fan] .palette-btn{opacity:0;pointer-events:none;visibility:hidden}
 @media (max-width:760px){#portal-entry .palette-btn kbd,#portal-entry .palette-btn span{display:none}#portal-entry .palette-btn{padding:0 9px}}
 @media (max-width:519px){#portal-entry .palette-btn{display:none}}
-/* 머리에 선 「다음 일」 줄은 설정 · 알림 · 커뮤니티 · 찾기 단추만큼 물러난다 */
-@media (min-width:761px){#portal-entry .orb-stage .todo-bar:not(.low){right:calc(max(clamp(20px,9.5vw,168px),152px) + var(--set-w,0px) + var(--ib-w,0px) + var(--cm-w,0px) + var(--pk-w,0px))}}
 
 /* ── 좁은 창의 머리 두 줄(GPT 검수 GB2): 820px 아래에서는 「SOLIO ⌄」와 오른쪽 단추가 첫 줄에, 젤리 탭(원클릭 · 사무실)이 둘째 줄에 선다.
    둘째 줄은 머리 위끝 + 46px에서 시작해 38px 높이다(머리 위끝 + 84px에서 끝난다). 본문(콕핏 · 일감 확인 · 사무실 하위 탭 · 솔리오 방)은 그 아래에서 시작한다.
@@ -92,10 +90,6 @@ html[data-motion="reduced"] #portal-entry .settings-btn svg{transition:none}
 #portal-entry .room-oneclick::-webkit-scrollbar-thumb{background:rgba(var(--ck-ink-rgb),.18);border-radius:999px}
 #portal-entry .room-oneclick::-webkit-scrollbar-button{display:none}
 #portal-entry .orb-stage .room-oneclick.scrolled{-webkit-mask-image:linear-gradient(transparent 76px,#000 116px);mask-image:linear-gradient(transparent 76px,#000 116px)}
-/* 콕핏 위에서는 머리의 「다음 일」 줄을 내린다(사무실의 일감 확인 탭에 점이 대신 선다) */
-#portal-entry .orb-stage[data-oneclick] .todo-bar{display:none}
-/* 커스텀 목록이 선 동안에도 머리의 「다음 일」 줄을 숨긴다(목록에 일감 확인을 담을 수 있다) */
-#portal-entry .orb-stage[data-custom] .todo-bar{display:none}
 #portal-entry .orb-stage[data-fan] .room-oneclick{visibility:hidden;opacity:0;pointer-events:none}
 #portal-entry .room-oneclick .ck{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.12fr);align-items:center;max-width:1240px;min-height:100%;margin:0 auto;
   animation:ck-in .9s cubic-bezier(.16,1,.3,1) both}

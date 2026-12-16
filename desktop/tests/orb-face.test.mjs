@@ -1726,7 +1726,7 @@ test('the view opens the fan only on Enter, Space or the down arrow, never on fo
 
 test('while the fan is open the hidden name, the object row and the dimmed rooms leave the Tab order; hidden rooms do not take Esc (카본 A1 · A6)', () => {
   const src = fs.readFileSync(new URL('../renderer/orb-face-view.mjs', import.meta.url), 'utf8');
-  assert.match(src, /const back = \[app\.nameBtn, app\.rail, app\.seg, app\.solio, app\.backup, app\.visits, app\.health, app\.workflows, app\.office, bizRoom, app\.space, app\.todoBar, app\.todo, frEl, app\.todoDone, \.\.\.Object\.values\(app\.asides\)\.map\(a => a\.room\)\]\.filter\(Boolean\);/, 'the rooms opened from the fan leave the Tab order too, the office room, the 사업계획서 room, the 한 번에 처리 bar and card, the 처음 안내 card, the 일감 · 사무실 groove and the finished list among them (공간 지도 검수 c FA1, solio-todo 카본 A3, 솔리오_첫화면_20261201, 처음 안내 12-02)');
+  assert.match(src, /const back = \[app\.nameBtn, app\.rail, app\.seg, app\.solio, app\.backup, app\.visits, app\.health, app\.workflows, app\.office, bizRoom, app\.space, frEl, \.\.\.Object\.values\(app\.asides\)\.map\(a => a\.room\)\]\.filter\(Boolean\);/, 'the rooms opened from the fan leave the Tab order too, the office room, the 사업계획서 room, the 한 번에 처리 bar and card, the 처음 안내 card and the 일감 · 사무실 groove among them (공간 지도 검수 c FA1, solio-todo 카본 A3, 솔리오_첫화면_20261201, 처음 안내 12-02)');
   assert.match(src, /if \(open\) \{ const a = doc\.activeElement; if \(a && back\.some\(x => x\.contains\(a\)\)\) \{ fanReturn = f\.pin \? null : a; app\.orbBtn\.focus/, 'focus inside them moves to the visible orb before they turn inert');
   // 알림함이 선 동안에는 가려진 방도 함께 빠진다(솔리오_알림함_20261202). 머리 줄의 단추는 그대로 쓴다
   assert.match(src, /for \(const x of back\) \{ const off = open \|\| ibCovered\.includes\(x\); if \(x\.inert !== off\) x\.inert = off; \}/);
@@ -2996,7 +2996,7 @@ test('a tray open that comes while another space is opening waits for it, then o
 
 /* ── 오늘 목록의 일감(docs/SHIFT/솔리오_오늘_한목록_구현설계_20261215.md 3-3 ②. 옛 이름 「한 번에 처리」) ──
    사무실 판의 맡긴 일로 줄을 세운다. 지금 실제 앱처럼 세션 훅 소식은 없고, 맡긴 일이 사람을 기다린다.
-   아래에서 todo-start로 여는 옛 카드는 판 2에서 코드와 함께 걷는다 */
+   todo-start로 열던 옛 일감 카드는 한 목록 판 2에서 걷었다. 그 카드가 지키던 약속은 아래의 목록 시험이 본다 */
 const TODO_NOW = Date.now();
 const pickOf = (o, ks) => Object.fromEntries(ks.map(k => [k, o?.[k]]));
 const todoTask = extra => ({ provider: 'codex', status: 'completed', reason: '', prompt: '일', createdAt: new Date(TODO_NOW - 3 * 3600e3).toISOString(), updatedAt: new Date(TODO_NOW - 3600e3).toISOString(), departmentName: '견적부', ...extra });
@@ -3020,6 +3020,20 @@ const tapList = (h, id) => h.face.handle('today-list', { act: 'c', id });
 function pressRow(h, title, label) {
   if (!tapList(h, 'row:' + rowOf(h, title))) return false;
   const a = todayOf(h).detail.acts.find(x => x.label === label);
+  return !!a && tapList(h, 'act:' + a.id);
+}
+/* 그 글의 단추가 있는 줄을 찾아 골라 누른다(옛 일감 카드의 단추 자리, 한 목록 판 2) */
+function pressListAct(h, label) {
+  for (const r of listRows(h)) {
+    if (!tapList(h, 'row:' + r.id)) continue;
+    const a = todayOf(h).detail?.acts?.find(x => x.label === label);
+    if (a) return tapList(h, 'act:' + a.id);
+  }
+  return false;
+}
+/* 지금 자세히에 선 그 글의 단추를 한 번 더 누른다 */
+function pressShown(h, label) {
+  const a = todayOf(h).detail?.acts?.find(x => x.label === label);
   return !!a && tapList(h, 'act:' + a.id);
 }
 const toastsOf = h => [...new Set(h.view.scenes.map(x => x.room?.today?.toast?.text).filter(Boolean))];
@@ -3065,8 +3079,9 @@ test('오늘 목록: 답장 초안이 맨 앞 줄에 서고, 메일에 넣어 �
   assert.equal(todo().flash, flash0 + 1, '끝낸 일이 빠지면 구가 웃는다');
   assert.ok(JSON.parse(h.storage.getItem(SOLIO_TODO_KEY + ACCOUNT)).done['quote:q1'] > 0, '「보냈어요」는 이 PC에 적어 다시 줄에 서지 않는다');
   assert.deepEqual(finOf(h), [['견적부', '한가람님께 견적 답장을 보냈습니다.']], '끝낸 일은 이 PC에 계정마다 적는다');
-  assert.deepEqual(pickOf(todo().done.find(x => x.key.startsWith('fin:')), ['where', 'say']), { where: '견적부', say: '한가람님께 견적 답장을 보냈습니다.' });
-  assert.match(todo().done[0].time, /^\d\d:\d\d$/);
+  // 끝낸 일은 알림에 남는다(일감 겹창 오른쪽의 끝낸 일 칸은 한 목록 판 2에서 걷었다)
+  const { inboxFacts } = await import('../renderer/solio-inbox.mjs');
+  assert.deepEqual(inboxFacts({ fin: JSON.parse(h.storage.getItem(SOLIO_TODO_KEY + ACCOUNT)).fin }).timed.filter(x => x.mine).map(x => [x.where, x.say]), [['견적부', '한가람님께 견적 답장을 보냈습니다.']]);
   // 그 자리에서 다시 시작: 본체의 맡긴 일 동작을 부르고, 일이 돌기 시작하면 줄에서 빠지며 한 줄로 알린다
   tasks = [todoPaused('queued'), todoDraft(), todoTask({ id: 'q4', status: 'running' })];
   assert.equal(pressRow(h, RESUME, '다시 시작'), true);
@@ -3138,7 +3153,7 @@ test('첫 화면: 펼침은 오늘, 내 가게, 더 보기 셋이고, 회원은 
   assert.equal(plain.face.handle('room-go', 'bizplan'), true);
   await settle();
   s = plain.view.last();
-  assert.deepEqual([s.room.prog, s.room.place, s.room.subnav.here, s.room.subnav.back], ['bizplan', { place: 'setup', room: 'bizplan' }, '내 가게', null], 'AI 심사는 내 가게의 작은 탭이다');
+  assert.deepEqual([s.room.prog, s.room.place, s.room.subnav.here, s.room.subnav.back], ['bizplan', { place: 'setup', room: 'bizplan' }, 'AI 심사', { key: 'setup', label: '내 가게' }], 'AI 심사는 내 가게에서 여는 방이다(판 2)');
 
   // AI 직원 방을 볼 수 있는 계정: 안쪽 방에 AI 직원이 더 선다. 기획부 작업 화면은 AI 직원 안에서 그대로 연다
   const board = { ...todoBoard([]), departments: [{ id: 'dp1', name: '기획부', folder: 'C:\\qa\\기획' }] };
@@ -3347,142 +3362,47 @@ test('첫 화면: 오늘에서 연 곁방을 닫으면 고르던 줄 그대로 �
   assert.deepEqual([todo().open, h.view.last().room.prog, h.view.last().fan.open, h.view.last().focus], [false, 'oneclick', false, 'here']);
 });
 
-test('한 번에 처리: 건너뛰기 moves an item to the back for this round, 나중에 holds it three hours without a smile, and Esc folds the card back into 오늘', async t => {
-  const tasks = [todoPaused(), todoChoose()];
-  const { h, todo } = await todoHarness(t, () => tasks);
-  h.face.handle('todo-start');
-  await settle();
-  const first = todo().card.key, flash0 = todo().flash;
-  assert.deepEqual([first, todo().card.why], ['task:q3:paused', '내 결정을 기다립니다'], '오래 기다린 일부터');
-  h.face.handle('todo-skip');
-  await settle();
-  assert.equal(todo().card.key, 'task:q7:choose');
-  h.face.handle('todo-skip');
-  await settle();
-  assert.deepEqual(pickOf(todo().card, ['key', 'say', 'then']), { key: 'end', say: '건너뛴 일 2개만 남았습니다.', then: '' });
-  assert.deepEqual(todo().card.acts.map(a => [a.id, a.primary]), [['again', true]], '첫 화면이라 「닫기」는 없다');
-  assert.equal(todo().flash, flash0, '건너뛴 일은 끝낸 것으로 세지 않는다');
-  h.face.handle('todo-act', 'again');
-  await settle();
-  assert.equal(todo().card.key, first);
-  h.face.handle('todo-later');
-  await settle();
-  assert.equal(todo().card.key, 'task:q7:choose');
-  assert.equal(todo().count, 1);
-  assert.equal(todo().flash, flash0, '미룬 일도 끝낸 것으로 세지 않는다');
-  assert.ok(JSON.parse(h.storage.getItem(SOLIO_TODO_KEY + ACCOUNT)).later['task:q3:paused'] > 0);
-  assert.equal(h.face.handle('escape'), true, '카드는 오늘 위의 겹창이라 Esc로 접힌다(한 목록 3-7)');
-  await settle();
-  assert.equal(todo().open, false);
-  assert.equal(h.face.handle('todo-stop'), false, '「그만하기」는 12-02에 뺐다');
-});
-
-test('한 번에 처리: a card finished in another room sends you there, the bar becomes 다음 일, and one press opens the next item (워크스페이스 13절)', async t => {
-  let tasks = [todoChoose(), todoPaused(), todoTask({ id: 'q8', status: 'failed', reason: 'MAIL_REVIEW', mailSearch: true, prompt: '조건 확인', updatedAt: new Date(TODO_NOW - 30 * 60e3).toISOString() })];
-  const { h, todo } = await todoHarness(t, () => tasks);
-  h.face.handle('todo-start');
-  await settle();
-  assert.equal(todo().card.key, 'task:q3:paused', '오래 기다린 일부터');
-  h.face.handle('todo-skip');
-  await settle();
-  assert.equal(todo().card.key, 'task:q7:choose');
-  assert.deepEqual(todo().card.acts.map(a => [a.id, a.kind]), [['go', 'go']]);
-  h.face.handle('todo-act', 'go');
-  await settle();
-  assert.equal(h.view.last().room.prog, 'office');
-  assert.deepEqual(pickOf(todo(), ['open', 'paused', 'label']), { open: false, paused: true, label: '다음 일' });
-  // 그 방에서 끝내지 않고 「다음 일」을 누르면 그 일은 이번 차례의 끝으로 가고 다음 일이 열린다(카본 A7)
-  h.face.handle('todo-start');
-  await settle();
-  assert.equal(todo().card.key, 'task:q8:review');
-  // 이번에는 그 방에서 끝냈다: 일이 줄에서 빠지면 끝낸 것으로 세고, 건너뛴 일만 남았으니 「다음 일」을 거두고 처음 단추로 돌아온다
-  const flash0 = todo().flash;
-  h.face.handle('todo-act', 'go');
-  await settle();
-  tasks = [todoChoose(), todoPaused()];
-  h.face.handle('room', { room: 'solio-office', act: 'row-fold', key: 'lobby' });
-  await settle(20);
-  assert.deepEqual(pickOf(todo(), ['count', 'paused', 'label', 'flash']), { count: 2, paused: false, label: '1순위부터 처리', flash: flash0 + 1 });
-  h.face.handle('todo-start');
-  await settle();
-  assert.equal(todo().card.key, 'task:q3:paused', '새로 누르면 1순위부터 다시 선다');
-});
-
-test('한 번에 처리: the same item changing state is not counted as finished; the card follows it (카본 A2)', async t => {
+test('오늘 목록: 누른 일이 상태만 바뀌면 끝낸 일로 세지 않고 그 줄로 잇는다. 다시 돌기 시작하면 끝낸 일로 센다(카본 A2)', async t => {
   let tasks = [todoPaused()];
   const { h, office, todo } = await todoHarness(t, () => tasks);
-  h.face.handle('todo-start');
-  await settle();
-  const flash0 = todo().flash;
-  assert.equal(todo().card.key, 'task:q3:paused');
+  const flash0 = todo().flash, RESUME = '「주간 보고 쓰기」 다시 시작하기';
+  assert.equal(pressRow(h, RESUME, '다시 시작'), true);
+  await settle(20);
   tasks = [todoTask({ id: 'q3', status: 'terminal', canOpenTerminal: true, prompt: '주간 보고 쓰기' })];
   office.emit();
   await settle(20);
-  assert.equal(todo().card.key, 'task:q3:terminal', '같은 맡긴 일이 터미널 확인을 기다리면 그 카드로 잇는다');
-  assert.equal(todo().flash, flash0);
+  assert.deepEqual([listRows(h).length, todo().flash, finOf(h)], [1, flash0, []], '같은 맡긴 일이 터미널 확인을 기다리면 끝낸 것이 아니다');
   tasks = [todoTask({ id: 'q3', status: 'running', prompt: '주간 보고 쓰기' })];
   office.emit();
   await settle(20);
-  assert.equal(todo().card.key, 'end');
-  assert.equal(todo().flash, flash0 + 1, '일이 다시 돌기 시작하면 사람의 차례는 끝났다');
+  assert.deepEqual([listRows(h), todo().flash, finOf(h).length], [[], flash0 + 1, 1], '일이 다시 돌기 시작하면 사람의 차례는 끝났다');
 });
 
-test('한 번에 처리: another account’s 나중에 is not used, and signing out takes the bar away', async t => {
+test('일감: 다른 계정의 「나중에」는 쓰지 않고, 로그아웃하면 일감 장면이 사라진다', async t => {
   const storage = memoryStorage({ [SOLIO_TODO_KEY + OTHER]: JSON.stringify({ later: { 'task:q3:paused': Date.now() - 60e3 }, done: {} }) });
   const { h, todo } = await todoHarness(t, () => [todoPaused()], { storage });
   assert.equal(todo().count, 1);
-  h.face.handle('todo-start');
-  await settle();
-  assert.equal(todo().open, true);
+  assert.ok(listRows(h).some(r => r.title === '「주간 보고 쓰기」 다시 시작하기'), '오늘 목록에 그 줄이 선다');
   h.face.setState({ status: 'signed-out', generation: 2 });
   await settle(20);
   assert.equal(h.view.last().room?.todo ?? null, null);
 });
 
-test('한 번에 처리: when the office cannot be read for a moment, its items leave the line without counting as finished', async t => {
-  let answer = null;
-  const office = officeFake(() => answer || todoBoard([todoPaused(), todoChoose()]));
-  const h = harness(t, { options: { office: office.api } });
-  await settle();
-  h.face.setState(signedIn());
-  await settle(20);
-  const todo = () => h.view.last().room?.todo;
-  h.face.handle('todo-start');
-  await settle();
-  const flash0 = todo().flash;
-  assert.equal(todo().card.key, 'task:q3:paused');
-  answer = { ok: false, code: 'STORAGE' };
-  office.emit();
-  await settle(20);
-  // 못 불러온 방이 있으면 「다 끝냈습니다」라고 하지 않고 다시 불러오게 한다(워크스페이스 13절 같은 말 규칙)
-  assert.deepEqual(pickOf(todo().card, ['key', 'end', 'say', 'then']), { key: 'end:failed', end: true, say: 'AI 직원 일을 불러오지 못했습니다.', then: '다시 불러오면 남은 일을 이어서 봅니다.' });
-  assert.deepEqual(todo().card.acts.map(a => [a.id, a.primary]), [['reload', true]]);
-  assert.equal(todo().flash, flash0, '읽지 못해 빠진 일은 끝낸 것이 아니다');
-  answer = null;
-  h.face.handle('todo-act', 'reload');
-  assert.equal(todo().card.key, 'end:checking', '다시 읽는 동안은 앞 실패 대신 확인 중이다(카본 E2)');
-  await settle(20);
-  assert.equal(todo().card.key, 'task:q3:paused', '다시 불러오면 그 일이 다시 선다');
-});
-
-test('한 번에 처리: when the office refuses a task action, the card stays and says so, and the office is read again (Fable F3)', async t => {
+test('오늘 목록: 사무실이 맡긴 일의 단추를 거절하면 그 줄은 남아 그렇게 말하고, 사무실을 다시 읽는다(Fable F3)', async t => {
   const tasks = [todoPaused()];
   const office = todoOffice(() => tasks);
   office.api.taskAction = async (id, kind) => { office.calls.push('task:' + id + ':' + kind); return { ok: false, code: 'BUSY' }; };
-  const h = harness(t, { options: { office: office.api } });
+  const h = harness(t, { storage: greeted(), options: { office: office.api } });
   await settle();
   h.face.setState(signedIn());
   await settle(20);
   const todo = () => h.view.last().room?.todo;
-  h.face.handle('todo-start');
-  await settle();
-  assert.equal(todo().card.key, 'task:q3:paused');
-  const reads = office.calls.filter(c => c === 'snapshot').length;
-  h.face.handle('todo-act', 'resume');
+  const flash0 = todo().flash, reads = office.calls.filter(c => c === 'snapshot').length, RESUME = '「주간 보고 쓰기」 다시 시작하기';
+  assert.equal(pressRow(h, RESUME, '다시 시작'), true);
   await settle(24);
   assert.ok(office.calls.includes('task:q3:resume'), JSON.stringify(office.calls));
-  assert.equal(todo().card.key, 'task:q3:paused', '거절된 일은 끝낸 것이 아니다');
-  assert.equal(todo().card.note, '여기서 끝내지 못했습니다. 그 방에서 확인해 주세요.');
+  assert.deepEqual([listRows(h).map(r => r.title), todo().flash], [[RESUME], flash0], '거절된 일은 끝낸 것이 아니다');
+  assert.equal(todayOf(h).detail.note, '여기서 끝내지 못했습니다. 그 방에서 확인해 주세요.');
   assert.ok(office.calls.filter(c => c === 'snapshot').length > reads, '거절돼도 사무실을 다시 읽는다');
 });
 
@@ -3511,26 +3431,22 @@ test('오늘 목록: 백업 줄이 서 있으면 천천히, 그 줄의 단추를
   assert.deepEqual([listRows(h), toastsOf(h), finOf(h)], [[], ['업무 폴더 보호를 시작했습니다.'], [['업무 백업', '업무 폴더 보호를 시작했습니다.']]], '보호가 켜지면 줄이 빠지고 끝낸 일에 한 줄이 남는다');
 });
 
-test('한 번에 처리: pressing 터미널 열기 twice while the first call runs opens the terminal once (Fable FA2)', async t => {
+test('오늘 목록: 첫 부름이 도는 동안 「터미널 열기」를 두 번 눌러도 터미널은 한 번 열린다(Fable FA2)', async t => {
   const tasks = [todoTask({ id: 'q2', provider: 'claude', status: 'terminal', canOpenTerminal: true, prompt: '랜딩 페이지 고치기' })];
   const office = todoOffice(() => tasks);
   let release = null;
   office.api.taskAction = (id, kind) => { office.calls.push('task:' + id + ':' + kind); return new Promise(res => { release = () => res({ ok: true }); }); };
-  const h = harness(t, { options: { office: office.api } });
+  const h = harness(t, { storage: greeted(), options: { office: office.api } });
   await settle();
   h.face.setState(signedIn());
   await settle(20);
-  const todo = () => h.view.last().room?.todo;
-  h.face.handle('todo-start');
-  await settle();
-  assert.equal(todo().card.key, 'task:q2:terminal');
-  h.face.handle('todo-act', 'terminal');
-  h.face.handle('todo-act', 'terminal');
+  assert.equal(pressListAct(h, '터미널 열기'), true);
+  pressShown(h, '터미널 열기');
   await settle();
   assert.deepEqual(office.calls.filter(c => c.startsWith('task:')), ['task:q2:terminal']);
   release();
   await settle(20);
-  h.face.handle('todo-act', 'terminal');
+  assert.equal(pressShown(h, '터미널 열기'), true);
   await settle();
   assert.equal(office.calls.filter(c => c.startsWith('task:')).length, 2, '첫 부름이 끝나면 다시 열 수 있다');
   release();
@@ -3641,7 +3557,7 @@ test('피드백 · 문의: it closes when the person signs out, changes account 
   assert.deepEqual(g.placed(), { shown: true, top: 112 });
 });
 
-test('한 몸: 「보호 시작」 on the card answers ok at once and the room screen opens later — the card folds and the room follows (Fable workbackup-solio-one-ui-20261127 F1)', async t => {
+test('한 몸: 오늘 목록의 「보호 시작」은 바로 답하고 방 안 화면은 나중에 열린다. 화면이 열리면 그 방으로 간다(Fable workbackup-solio-one-ui-20261127 F1)', async t => {
   let room = null;
   const SETUP = { ...SAFE, view: 'needs-setup', status: null };
   const b = backupBridge(() => ({ ...SETUP, room }));
@@ -3652,20 +3568,14 @@ test('한 몸: 「보호 시작」 on the card answers ok at once and the room s
   await settle();
   h.face.setState(signedIn());
   await settle(20);
-  const todo = () => h.view.last().room?.todo;
-  assert.equal(h.face.handle('todo-start'), true);
-  await settle();
-  assert.equal(todo().card?.key, 'backup:시작 전');
-  const primary = todo().card.acts.find(a => a.label === '보호 시작');
-  h.face.handle('todo-act', primary.id);
+  assert.equal(pressListAct(h, '보호 시작'), true);
   await settle(20);
   assert.deepEqual(started, ['protect']);
-  assert.equal(todo().open, true, 'the answer alone does not move the person');
+  assert.equal(h.view.last().room.prog, 'oneclick', 'the answer alone does not move the person');
   // 본체가 방 안에 첫 시작 화면을 열었다
   room = { open: true, topic: 'start', host: 'ready', code: null, ui: 'ok', ready: true };
   b.changed({ type: 'changed' });
   await settle(20);
-  assert.equal(todo().open, false, 'the card folded');
   assert.equal(h.view.last().room.prog, 'backup', 'in the one-click room');
   assert.deepEqual(b.calls.filter(c => c[0] === 'place').at(-1), ['place', { shown: true, top: 112 }], 'the screen shows under the path');
   // 다른 방에 있다가 열려 있던 화면의 다음 답에는 끌려가지 않는다
@@ -3676,8 +3586,8 @@ test('한 몸: 「보호 시작」 on the card answers ok at once and the room s
   assert.equal(h.view.last().room.prog, 'subs');
 });
 
-test('한 몸: 「보호 시작」 on the card follows a room screen that was already open, and one that opens after an install from the card (Fable workbackup-solio-one-ui-20261127-r2 FA1)', async t => {
-  // 가: 첫 시작 화면을 연 채 다른 방으로 간 PC — 방은 처음부터 열려 있어 바뀜이 없다
+test('한 몸: 오늘 목록의 「보호 시작」은 이미 열려 있던 방 안 화면으로도, 설치를 마치고 열린 화면으로도 데려간다(Fable workbackup-solio-one-ui-20261127-r2 FA1)', async t => {
+  // 가: 첫 시작 화면을 연 채 다른 방으로 간 PC. 방은 처음부터 열려 있어 바뀜이 없다
   const open = { open: true, topic: 'start', host: 'ready', code: null, ui: 'ok', ready: true };
   const SETUP = { ...SAFE, view: 'needs-setup', status: null };
   const b = backupBridge(() => ({ ...SETUP, room: open }));
@@ -3688,20 +3598,16 @@ test('한 몸: 「보호 시작」 on the card follows a room screen that was al
   await settle();
   h.face.setState(signedIn());
   await settle(20);
-  const todo = () => h.view.last().room?.todo;
   assert.equal(h.view.last().room.prog, 'oneclick', 'the open screen alone does not move the person');
-  assert.equal(h.face.handle('todo-start'), true);
-  await settle();
-  h.face.handle('todo-act', todo().card.acts.find(a => a.label === '보호 시작').id);
+  assert.equal(pressListAct(h, '보호 시작'), true);
   await settle(20);
   b.changed({ type: 'changed' });
   await settle(20);
   assert.deepEqual(started, ['protect']);
-  assert.equal(todo().open, false, 'the card folded');
   assert.equal(h.view.last().room.prog, 'backup');
   assert.deepEqual(b.calls.filter(c => c[0] === 'place').at(-1), ['place', { shown: true, top: 112 }]);
 
-  // 나: 백업 부품이 없는 PC — 카드에서 설치를 시작하면 설치 동안 카드는 끝 카드와 관리자 카드를 오가고, 설치가 끝나 첫 시작 화면이 열린다
+  // 나: 백업 부품이 없는 PC. 목록에서 설치를 시작하면 설치가 끝나 첫 시작 화면이 열릴 때 그 방으로 간다
   let snap = { ok: true, available: true, view: 'no-engine', status: null, engine: { installed: false }, install: { phase: 'idle' }, feed: {} };
   const c = backupBridge(() => snap);
   const begun = [];
@@ -3711,10 +3617,7 @@ test('한 몸: 「보호 시작」 on the card follows a room screen that was al
   await settle();
   g.face.setState(signedIn());
   await settle(20);
-  const card = () => g.view.last().room?.todo;
-  assert.equal(g.face.handle('todo-start'), true);
-  await settle();
-  g.face.handle('todo-act', card().card.acts[0].id);
+  assert.equal(pressListAct(g, '보호 시작'), true);
   await settle(20);
   for (const phase of ['downloading', 'admin', 'installing']) { snap = { ...snap, install: { phase } }; c.changed({ type: 'changed' }); await settle(20); }
   assert.equal(g.view.last().room.prog, 'oneclick', 'nothing to follow while installing');
@@ -3722,12 +3625,11 @@ test('한 몸: 「보호 시작」 on the card follows a room screen that was al
   c.changed({ type: 'changed' });
   await settle(20);
   assert.equal(begun.length, 1);
-  assert.equal(card().open, false, 'the card folded even from the end card');
   assert.equal(g.view.last().room.prog, 'backup');
   assert.deepEqual(c.calls.filter(x => x[0] === 'place').at(-1), ['place', { shown: true, top: 112 }]);
 });
 
-test('한 몸: without a press on the card, a room screen that opens does not pull the person out of another room; a failed install drops the press (Fable workbackup-solio-one-ui-20261127-r2 FA3)', async t => {
+test('한 몸: 목록에서 누르지 않았으면 열린 방 안 화면이 다른 방의 사람을 끌어가지 않고, 설치가 실패하면 누른 표시를 버린다(Fable workbackup-solio-one-ui-20261127-r2 FA3)', async t => {
   let room = null, snap = { ...SAFE, view: 'needs-setup', status: null };
   const b = backupBridge(() => ({ ...snap, room }));
   b.api.start = async () => ({ ok: true });
@@ -3741,15 +3643,12 @@ test('한 몸: without a press on the card, a room screen that opens does not pu
   b.changed({ type: 'changed' });
   await settle(20);
   assert.equal(h.view.last().room.prog, 'oneclick');
-  // 카드에서 눌렀지만 설치가 실패로 끝났다: 그 뒤에 열린 화면으로 끌고 가지 않는다
+  // 목록에서 눌렀지만 설치가 실패로 끝났다: 그 뒤에 열린 화면으로 끌고 가지 않는다
   room = null;
   snap = { ok: true, available: true, view: 'no-engine', status: null, engine: { installed: false }, install: { phase: 'idle' }, feed: {} };
   b.changed({ type: 'changed' });
   await settle(20);
-  const todo = () => h.view.last().room?.todo;
-  assert.equal(h.face.handle('todo-start'), true);
-  await settle();
-  h.face.handle('todo-act', todo().card.acts[0].id);
+  assert.equal(pressListAct(h, '보호 시작'), true);
   await settle(20);
   snap = { ...snap, install: { phase: 'error', code: 'DECLINED' } };
   b.changed({ type: 'changed' });
@@ -3763,7 +3662,7 @@ test('한 몸: without a press on the card, a room screen that opens does not pu
   assert.equal(h.view.last().room.prog, 'subs', 'the press ended with the failed install');
 });
 
-test('한 몸: 「다시 받기」 on the failed-install card still follows, though a read before the start answers shows the last failure (Fable workbackup-solio-one-ui-20261127-r3 FA1)', async t => {
+test('한 몸: 설치가 실패한 줄의 「다시 받기」도 따라간다. 시작이 답하기 전의 읽기에는 앞 실패가 남아 있어도 그렇다(Fable workbackup-solio-one-ui-20261127-r3 FA1)', async t => {
   let snap = { ok: true, available: true, view: 'no-engine', status: null, engine: { installed: false }, install: { phase: 'error', code: 'DECLINED' }, feed: {} };
   const b = backupBridge(() => snap);
   let answer;
@@ -3774,12 +3673,7 @@ test('한 몸: 「다시 받기」 on the failed-install card still follows, tho
   await settle();
   h.face.setState(signedIn());
   await settle(20);
-  const todo = () => h.view.last().room?.todo;
-  assert.equal(h.face.handle('todo-start'), true);
-  await settle();
-  const again = todo().card.acts.find(a => a.label === '다시 받기');
-  assert.ok(again, 'the failed-install card offers 「다시 받기」');
-  h.face.handle('todo-act', again.id);
+  assert.equal(pressListAct(h, '다시 받기'), true, 'the failed-install row offers 「다시 받기」');
   await settle(20);
   assert.equal(begun.length, 1);
   // 본체가 엔진을 확인하는 동안(답 전) 읽기가 한 번 낀다. 그 답에는 앞 실패가 그대로 있다
@@ -4053,7 +3947,7 @@ test('오늘 목록: 기능 판을 처음 읽는 동안에는 모으는 중이�
   assert.deepEqual(listRows(h).map(r => r.title), ['쓸 만한 오픈소스 읽어 보기']);
 });
 
-test('한 번에 처리: 사무실 판과 그 기능 판을 함께 못 읽으면 알림함은 「사무실」을 한 번만 말한다', async t => {
+test('알림함: 사무실 판과 그 기능 판을 함께 못 읽으면 「사무실」을 한 번만 말한다', async t => {
   const office = officeFake(() => ({ ok: false, code: 'BUSY' }));
   office.api.featureSnapshot = async () => ossTodoSnap();
   const h = harness(t, { options: { office: office.api } });

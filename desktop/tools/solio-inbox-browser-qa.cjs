@@ -44,7 +44,7 @@ module.exports = async function checkSolioInbox({ open, boot, signedIn, until, w
       days:open?[...ib.querySelectorAll('.ib-day h2')].map(x=>x.textContent):[],rows:open?[...ib.querySelectorAll('.ib-row')].map(r=>({key:r.dataset.orbArg||'',fresh:r.classList.contains('fresh'),time:r.querySelector('time').textContent,where:r.querySelector('.ib-where').firstChild.textContent,say:r.querySelector('.ib-say').textContent,more:r.querySelector('.ib-more')?.textContent||'',go:r.querySelector('.ib-go')?.textContent||'',tag:r.tagName,label:r.getAttribute('aria-label')||''})):[],
       foot:open?[...ib.querySelectorAll('.ib-foot button')].map(b=>b.textContent):[],fail:open?ib.querySelector('.ib-fail')?.textContent||'':'',busy:open?ib.querySelector('.ib-busy')?.textContent||'':'',
       focus:a?.hasAttribute?.('data-inbox-head')?'head':a===line?'line':a?.matches?.('.place')?'place:'+a.dataset.orbArg:a?.dataset?.orbArg?'arg:'+a.dataset.orbArg:a?.dataset?.key?'key:'+a.dataset.key:a?.tagName||null,
-      card:vis($('[data-room="solio-todo"]')),today:vis($('[data-room="solio-oneclick"]'))&&!!$('[data-room="solio-oneclick"] [data-tl]'),office:vis($('[data-room="solio-office"]')),solio:vis($('[data-room="solio"]')),settings:vis($('[data-room="settings"]')),biz:vis($('[data-room="solio-bizplan"]')),
+      card:!!$('[data-room="solio-todo"]'),today:vis($('[data-room="solio-oneclick"]'))&&!!$('[data-room="solio-oneclick"] [data-tl]'),office:vis($('[data-room="solio-office"]')),solio:vis($('[data-room="solio"]')),settings:vis($('[data-room="settings"]')),biz:vis($('[data-room="solio-bizplan"]')),
       heading:document.querySelector('#portal-entry [data-orb-heading]').textContent,
       hits:{name:touch(tabs,$('.here-name')),win:touch(tabs,acts),room:open&&touch(tabs,ib.querySelector('.ib-back'))},
       wide:document.documentElement.scrollWidth>innerWidth+1||ib.scrollWidth>ib.clientWidth+1,
@@ -138,9 +138,9 @@ module.exports = async function checkSolioInbox({ open, boot, signedIn, until, w
     await capture(w, 'inbox-dark-1440');
     for (const [W, Hh] of [[1180, 820], [960, 680], [800, 700], [640, 453], [390, 844]]) { await sizeTo(w, W, Hh); s = await read(w); check('inbox 12 over a room at ' + W + ' the head does not overlap', noHit(s) && !s.wide, { hits: s.hits }); await capture(w, 'inbox-dark-' + W); }
     await sizeTo(w, 1440, 900);
-    // 13. Tab은 알림함과 머리 줄만 돈다(가려진 방의 단추를 밟지 않는다)
+    // 13. Tab은 알림함과 머리 줄(그 아래 「‹ 더 보기 | 알림」 줄 포함)만 돈다(가려진 방의 단추를 밟지 않는다)
     const tabbed = [];
-    for (let i = 0; i < 40; i++) { await key(w, 'Tab'); tabbed.push(await w.js("(()=>{const a=document.activeElement;return a.closest('[data-room=\"solio-inbox\"]')?'in':a.closest('.here')||a.closest('[data-places-nav]')||a.closest('.portal-window-bar')?'head':a.className||a.tagName;})()")); }
+    for (let i = 0; i < 40; i++) { await key(w, 'Tab'); tabbed.push(await w.js("(()=>{const a=document.activeElement;return a.closest('[data-room=\"solio-inbox\"]')?'in':a.closest('.here')||a.closest('[data-places-nav]')||a.closest('.portal-window-bar')||a.closest('[data-office-subnav]')?'head':a.className||a.tagName;})()")); }
     check('inbox 13 Tab walks only the inbox and the head (the three places stay reachable)', tabbed.every(x => x === 'in' || x === 'head') && tabbed.includes('in') && tabbed.includes('head'), { odd: tabbed.filter(x => x !== 'in' && x !== 'head').slice(0, 5) });
     // 14. 펼침을 열면 알림함은 가려지고, 닫으면 다시 선다
     await w.js("document.querySelector('#portal-entry .here-orb').focus();true");
@@ -157,7 +157,7 @@ module.exports = async function checkSolioInbox({ open, boot, signedIn, until, w
     const note = await w.js("(()=>{const b=document.querySelector('#portal-entry [data-room=settings] button.row[data-key=notice]');const a=document.activeElement;const r=b?.getBoundingClientRect(),c=b?.closest('.room')?.getBoundingClientRect();return {opened:b?.classList.contains('opened'),focus:a===b,inView:!!r&&!!c&&r.top>=c.top-1&&r.bottom<=c.bottom-30};})()");
     check('inbox 15 배너와 조용한 시간 설정 opens the settings room at its 알림 row', s.settings && note.opened && note.focus && note.inView, { s, note });
     await capture(w, 'inbox-settings-1440');
-    await click(w, q('[data-room="settings"] [data-orb-act="aside-back"]'));
+    await click(w, q('[data-office-subnav] .subnav-back'));
     s = await settle(w, x => x.open);
     check('inbox 15b 돌아가기 comes back to the inbox', s.open && s.focus === 'head', s);
     // 15c. 줄을 펴 둔 설정 방 위에서 열어도 Esc 한 번에 닫히고, 그 줄은 펴진 채 남는다
@@ -168,7 +168,7 @@ module.exports = async function checkSolioInbox({ open, boot, signedIn, until, w
     s = await settle(w, x => !x.open && x.settings, 12);
     const kept = await w.js("document.querySelector('#portal-entry [data-room=settings] button.row[data-key=notice]').classList.contains('opened')");
     check('inbox 15c over a room with an open line one Esc closes the inbox and that line stays open', !s.open && s.settings && kept && s.focus === 'place:more', { open: s.open, settings: s.settings, kept, focus: s.focus });
-    await click(w, q('[data-room="settings"] [data-orb-act="aside-back"]'));
+    await click(w, q('[data-office-subnav] .subnav-back'));
     await settle(w, x => !x.settings && !x.open);
     await openInbox(w);
     // 16. 사업계획서 결과로
@@ -180,7 +180,7 @@ module.exports = async function checkSolioInbox({ open, boot, signedIn, until, w
     s = await settle(w, x => x.office);
     const watch1 = (await calls(w)).filter(c => /office-watch/.test(c)).length;
     await overHere(w);
-    await click(w, q('.ib-back')); s = await settle(w, x => !x.open);
+    await click(w, q('[data-office-subnav] .subnav-back')); s = await settle(w, x => !x.open);
     check('inbox 17 the office stays as it was behind it', g17.ok && s.office && /^place:/.test(s.focus) && (await calls(w)).filter(c => /office-watch/.test(c)).length === watch1, s);
   } finally { w.win.destroy(); }
 

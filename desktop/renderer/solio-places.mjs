@@ -15,6 +15,8 @@ export const PLACE_LABEL = Object.freeze(Object.fromEntries(PLACES.map(p => [p.k
 export const SETUP_ROOMS = Object.freeze(['design-canon', 'design-brand', 'bizplan', 'design-refs', 'design-mcp']);
 export const SETUP_WINDOWS = Object.freeze(['motif', 'export']);
 export const SETUP_FIRST = 'design-canon';
+/* 내 가게 자리의 첫 화면(요약 한 장, solio-shop-view.mjs). 방은 여기서 열고 여기로 돌아온다 */
+export const SHOP = 'shop';
 /* 솔리오가 내 가게 정보로 자료를 모으는 가상 자리(2026-12-14 메뉴 정리 2단계 3-1절). 사람이 만든 부서 번호는 무작위 12자라 겹치지 않는다.
    이 자리의 업무와 결과는 AI 직원 방에 서지 않고, 내 가게 정보 방 아래 「모은 자료」가 보인다 */
 export const SOLIO_SEAT = 'solio';
@@ -42,20 +44,21 @@ export const DETAIL_LABEL = Object.freeze({
   status: '현황', health: 'SNS 상태', visits: '방문자와 사이트', rsi: '시스템 건강', office: 'AI 직원', chief: '솔리오 치프',
 });
 
-/* 지금 자리와 그 안의 방(4-4절).
-   처음 안내가 서 있으면 오늘이다. 안쪽 방과 내 PC 진단, 구독 관리 곁방은 연 곳(from: 오늘이나 더 보기)의 안이고, 설정과 내 계정 곁방은 더 보기다.
-   대화 창(숏폼, 치프, 모티프, 내보내기, 서재)과 커뮤니티는 지금 방 위에 뜨는 덮개라 자리를 바꾸지 않는다 */
-export function placeOf({ prog = 'oneclick', todoOpen = false, aside = null, from = 'oneclick' } = {}) {
-  const back = from === 'more' ? 'more' : 'oneclick';
-  if (aside === 'settings' || aside === 'account') return { place: 'more', room: aside };
-  if (todoOpen) return { place: 'oneclick', room: 'todo' };
-  if (aside === 'pc') return { place: back, room: 'pc' };
-  if (aside === 'manage') return { place: back, room: 'subs' };
+/* 지금 방 위에 떠서, 닫으면 바로 밑의 것이 그대로 보이는 것들. 돌아가기는 자리가 아니라 그 밑의 것을 부른다 */
+export const OVER_ROOMS = Object.freeze(['pc', 'manage', 'settings', 'account', 'inbox', 'community']);
+/* 방과 그 위에 뜨는 것의 이름. 머리 아래 한 줄이 지금 방과 돌아갈 곳을 이 이름으로 말한다 */
+export const ROOM_LABEL = Object.freeze({ ...DETAIL_LABEL, ...SETUP_LABEL, manage: '연결한 계정', settings: '설정', account: '내 계정', inbox: '알림', community: '커뮤니티' });
+
+/* 지금 자리와 맨 위에 선 방, 그 바로 밑의 것(4-4절). 밑에 방이 없으면 under는 null이고 돌아갈 곳은 자리 자신이다.
+   안쪽 방은 연 곳(from: 오늘이나 더 보기)의 안이다. 위에 뜨는 것은 연 자리에 그대로 서 있다. 오늘의 「시각 바꾸기」로 연 설정은 오늘로 돌아간다.
+   parent: 다른 곁방에서 연 곁방이면 그 곁방(설정에서 연 내 PC 진단). resume: 알림에서 연 설정이라 닫으면 알림으로 돌아온다.
+   대화 창(숏폼, 치프, 모티프, 내보내기, 서재)은 자리를 바꾸지 않는다 */
+export function placeOf({ prog = 'oneclick', todoOpen = false, aside = null, parent = null, inbox = false, resume = false, from = 'oneclick' } = {}) {
   const key = placeKey(prog);
-  if (key === 'more') return { place: 'more', room: null };
-  if (SETUP_ROOMS.includes(key)) return { place: 'setup', room: key };
-  if (key === 'oneclick' || !key) return { place: 'oneclick', room: null };
-  return { place: back, room: key };
+  const base = key === 'oneclick' || !key ? { place: 'oneclick', room: null } : key === 'more' ? { place: 'more', room: null } : key === SHOP ? { place: 'setup', room: null }
+    : SETUP_ROOMS.includes(key) ? { place: 'setup', room: key } : { place: from === 'more' ? 'more' : 'oneclick', room: key };
+  const stack = [todoOpen ? 'todo' : base.room, aside && resume ? 'inbox' : null, aside && parent !== aside ? parent : null, aside, inbox ? 'inbox' : null].filter(Boolean);
+  return { place: todoOpen ? 'oneclick' : base.place, room: stack.at(-1) || null, under: stack.at(-2) || null };
 }
 
 /* 머리의 탭 셋(4-1절). place: 지금 자리. count: 오늘 할 일 수. 오늘 자리에 있으면 세지 않는다(목록이 이미 보인다) */
@@ -67,26 +70,18 @@ export function placeTabs({ place = 'oneclick', count = 0 } = {}) {
   });
 }
 
-/* 머리줄 아래 한 줄. 내 가게에서는 작은 탭, 안쪽 방에서는 연 곳으로 돌아가는 단추와 그 방의 이름이다. 오늘과 더 보기 자신에는 서지 않는다.
-   can: { motif, export } 두 창을 열 수 있나. label: 안쪽 방의 이름(DETAIL_LABEL)을 덮어쓸 때 */
-export function placeBar({ place, room = null, can = {}, label = '' } = {}) {
-  if (place === 'setup') {
-    const items = [...SETUP_ROOMS.map(key => ({ key, label: SETUP_LABEL[key], kind: 'room' })),
-      ...SETUP_WINDOWS.filter(key => !!can[key]).map(key => ({ key, label: SETUP_LABEL[key], kind: 'window' }))];
-    return { axis: 'setup', back: null, here: PLACE_LABEL.setup, items, on: SETUP_ROOMS.includes(room) ? room : null };
-  }
-  if ((place === 'oneclick' || place === 'more') && room && room !== 'settings' && room !== 'account') {
-    return { axis: 'detail', back: { key: place, label: PLACE_LABEL[place] }, here: label || DETAIL_LABEL[room] || '', items: [], on: null };
-  }
-  return null;
+/* 머리줄 아래 한 줄: 「‹ 돌아갈 곳 | 지금 방」. 자리 셋의 첫 화면에는 서지 않는다. 방마다 따로 달던 「돌아가기」를 이 한 줄로 모았다(4-3절 판 2) */
+export function placeBar({ place, room = null, under = null } = {}) {
+  if (!room || !PLACE_LABEL[place]) return null;
+  return { back: { key: OVER_ROOMS.includes(room) ? 'over' : place, label: under ? ROOM_LABEL[under] || PLACE_LABEL[place] : PLACE_LABEL[place] }, here: ROOM_LABEL[room] || '' };
 }
 
-/* 더 보기의 줄(4-3절). 줄마다 이름과 한 줄 설명이 있고, 알림은 새 알림 수를 함께 든다. 열 수 없는 것은 세우지 않는다 */
-export function moreItems({ shortform = false, ops = false, office = false, books = false, community = false, calm = false, account = false, inboxCount = 0 } = {}) {
+/* 더 보기의 줄(4-3절). 줄마다 이름과 한 줄 설명이 있고, 알림은 새 알림 수를 함께 든다. 열 수 없는 것은 세우지 않는다.
+   사업 점검은 내 가게의 「일하는 순서」로 열고(4-2절), 찾기에서는 그대로 찾아진다 */
+export function moreItems({ shortform = false, office = false, books = false, community = false, calm = false, account = false, inboxCount = 0 } = {}) {
   const n = Number.isSafeInteger(inboxCount) && inboxCount > 0 ? inboxCount : 0;
   return [
     ...(shortform ? [{ key: 'shortform', label: '가게 숏폼', line: '15초 세로 홍보 영상', count: 0 }] : []),
-    ...(ops ? [{ key: 'ops', label: '사업 점검', line: '문의, 견적, 정산과 주문 자료', count: 0 }] : []),
     ...(office ? [{ key: 'office', label: 'AI 직원', line: '맡겨 둔 일과 기록', count: 0 }] : []),
     { key: 'inbox', label: '알림', line: n ? `새 알림 ${n}건` : '지난 7일 동안 일어난 일', count: n },
     ...(books ? [{ key: 'books', label: 'SYNK 서재', line: '실전 AI 매뉴얼과 작업 폴더', count: 0 }] : []),

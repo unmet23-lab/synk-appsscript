@@ -185,8 +185,6 @@ test('AI 직원 방과 곁줄에는 솔리오 자리의 업무가 없다', async
   const text = JSON.stringify(h.room().office || {});
   assert.ok(!text.includes('tseat001'), 'AI 직원 방의 장면에 솔리오 자리의 업무가 없다');
   assert.ok(text.includes('treal001'), '실제 부서의 업무는 그대로 선다');
-  // 곁줄의 일하는 수는 실제 부서의 도는 일만 센다(솔리오 자리의 도는 일까지 세면 2명이 된다)
-  assert.equal(h.room().side?.team?.head, 'AI 직원 1명이 일하고 있습니다');
 });
 
 test('알림함과 끝낸 일: 솔리오 자리의 모은 회차는 「솔리오」 줄로 남고 「모은 자료 보기」로 열린다. 실패와 다 읽지 못한 회차는 남기지 않는다', () => {

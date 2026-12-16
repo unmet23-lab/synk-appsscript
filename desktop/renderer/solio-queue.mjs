@@ -299,13 +299,4 @@ export function solioTodoAiSay(ai = []) {
   return parts.join(' ');
 }
 
-/* 다 끝났을 때의 둘째 줄: 미룬 일, 건너뛴 일, AI가 하는 일 */
-export function solioTodoEndThen({ later = [], skipped = 0, ai = [] } = {}, now = Date.now()) {
-  const parts = [];
-  if (skipped) parts.push(`건너뛴 일 ${skipped}개가 남았습니다.`);
-  if (later.length) parts.push(`미룬 일 ${later.length}개는 ${whenWords(later[0].back, now, { withTime: true })}에 다시 줄에 섭니다.`);
-  const aiSay = solioTodoAiSay(ai);
-  if (aiSay) parts.push(aiSay);
-  return parts.join(' ');
-}
 
