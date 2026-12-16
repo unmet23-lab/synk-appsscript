@@ -5,7 +5,7 @@ const PAGES = new Set(['/shift/solio/', '/en/shift/']);
 const ACTIONS = new Set([
   'solio_view', 'solio_download', 'solio_file', 'solio_consult', 'solio_task',
   'solio_contact', 'solio_setup', 'solio_marketing', 'solio_company', 'solio_form',
-  'solio_cake_try', 'solio_cake_consult', 'solio_cake_contact',
+  'solio_cake_try', 'solio_cake_finish', 'solio_cake_consult', 'solio_cake_contact',
 ]);
 const TASKS = { setup: 'solio_setup', marketing: 'solio_marketing', company: 'solio_company' };
 const CAKE_PAGE = '/shift/solio/';
@@ -106,7 +106,43 @@ const cakeActionsForClick = (el, type) => {
     }
     return null;
   }
-  return type === 'click' && el.closest('#solio-inquiry button#ws-copy') ? ['solio_cake_consult'] : null;
+  if (type !== 'click') return null;
+  const reply = el.closest('#solio-trial button#trial-reply');
+  if (reply && !reply.disabled && !isHiddenNode(reply) && !reply.closest('#solio-fit')) {
+    return ['solio_cake_try'];
+  }
+  const use = el.closest('#solio-trial button#trial-use');
+  if (use && !use.disabled && !use.matches(':disabled') && !isHiddenNode(use) && !use.closest('#solio-fit')) {
+    return ['solio_cake_consult'];
+  }
+  return el.closest('#solio-inquiry button#ws-copy') ? ['solio_cake_consult'] : null;
+};
+
+const isHiddenNode = (node) => {
+  if (!node || node.hidden || (typeof node.closest === 'function' && node.closest('[hidden]'))) return true;
+  if (typeof window !== 'undefined' && typeof window.getComputedStyle === 'function') {
+    for (let cur = node; cur && cur.nodeType === 1; cur = cur.parentElement) {
+      const st = window.getComputedStyle(cur);
+      if (st && (st.display === 'none' || st.visibility === 'hidden')) return true;
+    }
+  }
+  return false;
+};
+
+const isTrialValidForFinish = (trial) => {
+  const results = document.getElementById('trial-results');
+  const error = document.getElementById('trial-error');
+  const closing = document.getElementById('trial-closing');
+  const quote = document.getElementById('trial-quote');
+  if (!results || !trial.contains(results) || isHiddenNode(results)) return false;
+  if (!error || !trial.contains(error) || !isHiddenNode(error) || Boolean(error.textContent?.trim())) return false;
+  if (!closing || !quote || !closing.textContent?.trim() || !quote.textContent?.trim()) return false;
+  for (const id of ['trial-units', 'trial-paid', 'trial-cost']) {
+    const inp = document.getElementById(id);
+    if (!inp || !trial.contains(inp) || inp.getAttribute('aria-invalid') === 'true') return false;
+    if (typeof inp.value !== 'string' || inp.value.trim() === '') return false;
+  }
+  return true;
 };
 
 let timerId = 0, shownAt = 0, spentMs = 0, timerDay = '';
@@ -164,5 +200,38 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
   for (const ev of ['pointerdown', 'wheel', 'keydown', 'touchstart', 'click']) document.addEventListener(ev, onInteract, { capture: true, passive: true });
   for (const ev of ['click', 'auxclick']) document.addEventListener(ev, onClick, { capture: true, passive: true });
   for (const ev of ['input', 'change']) document.addEventListener(ev, onField, { capture: true, passive: true });
+  let activeFinishClick = null;
+  document.addEventListener('click', (e) => {
+    activeFinishClick = null;
+    if (!e.isTrusted || e.defaultPrevented || (e.button ?? 0) !== 0) return;
+    const t = e.target;
+    const el = typeof t?.closest === 'function' ? t : t?.parentElement;
+    const btn = el?.closest?.('#solio-trial button#trial-finish');
+    if (!btn || btn.disabled || isHiddenNode(btn) || btn.closest('#solio-fit')) return;
+    activeFinishClick = e;
+  }, { capture: true, passive: true });
+  document.addEventListener('click', (e) => {
+    const wasVisible = activeFinishClick === e;
+    activeFinishClick = null;
+    if (!wasVisible || !e.isTrusted || e.defaultPrevented || (e.button ?? 0) !== 0) return;
+    const page = currentPage();
+    if (page !== CAKE_PAGE) return;
+    const t = e.target;
+    const el = typeof t?.closest === 'function' ? t : t?.parentElement;
+    const btn = el?.closest?.('#solio-trial button#trial-finish');
+    if (!btn || btn.disabled || btn.hidden || btn.closest('#solio-fit')) return;
+    const finishWrap = btn.closest('.cw-finish-actions');
+    if (isHiddenNode(btn) && (!finishWrap || !finishWrap.hidden || isHiddenNode(finishWrap.parentElement))) return;
+    const trial = document.getElementById('solio-trial');
+    const complete = document.getElementById('trial-complete');
+    const done = document.getElementById('trial-done');
+    if (!trial || !complete || !done || !trial.contains(btn) || !trial.contains(complete) || !trial.contains(done)) return;
+    if (isHiddenNode(trial) || isHiddenNode(complete)) return;
+    if (done.type !== 'checkbox' || !done.checked) return;
+    if (!isTrialValidForFinish(trial)) return;
+    markViewNow(page);
+    send(page, 'solio_cake_try');
+    send(page, 'solio_cake_finish');
+  }, { passive: true });
   syncTimer();
 }

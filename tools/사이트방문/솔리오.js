@@ -47,6 +47,8 @@ function 일별자료(값들, 범위, 지금, 이전 = null) {
       if (counts && date < "2026-12-15") {
         for (const key of Object.keys(counts)) if (key.startsWith("cake_")) counts[key] = null;
       }
+      // 가상 주문 마감은 16일부터 한국어 화면에만 있다. 공개 당일은 일부 시간만 측정했다.
+      if (counts && Object.hasOwn(counts, 'cake_finish') && date < '2026-12-16') counts.cake_finish = null;
       return { date, first: date === 화면.첫집계날, limited: Boolean(행?.한도초과), counts,
         visits: date < 한국날(방문시작) ? null : (방문.get(쪽 + date) || 0) };
     });

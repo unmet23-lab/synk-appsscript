@@ -13,7 +13,7 @@
 <link rel="stylesheet" href="/assets/v13/lando.css?v=a495bbdff76d">
 <link rel="stylesheet" href="/assets/v13/detail.css?v=ceb17b02ca60">
 <script type="module" src="/assets/v10/visit-count.js?v=37cff7e301e4"></script>
-<script type="module" src="/shift/solio/daily.js?v=a84f9f8c935d"></script>
+<script type="module" src="/shift/solio/daily.js?v=e53140aa841d"></script>
 <script type="module" src="/social-conversion.js?v=07c3d1bb5c11"></script>
 <script defer src="/assets/v13/site.js?v=93a84e512b97"></script>
 <script defer src="/assets/v13/detail.js?v=835a0cc16f53"></script>
@@ -26,8 +26,8 @@
 <script defer src="/assets/v13/first.js"></script>
 <script defer src="/assets/v13/first-reflection.js"></script>
 <script defer src="/assets/v13/first-solio.js"></script>
-<link rel="stylesheet" href="/shift/solio/workshop.css?v=c766b29bbe82">
-<script type="module" src="/shift/solio/workshop.mjs?v=53fd36fee424"></script>
+<link rel="stylesheet" href="/shift/solio/workshop.css?v=5ab3e8ea67a7">
+<script type="module" src="/shift/solio/workshop.mjs?v=77e7deb33fc9"></script>
 <link id="sq-style" rel="stylesheet" href="/shift/solio/own-quote.css?v=97459bc199f3">
 <script type="module" src="/shift/solio/own-quote.mjs?v=bbd7a6c99ca1"></script>
 </head>
@@ -43,16 +43,121 @@
     <nav class="d-crumb" aria-label="현재 위치"><a href="/">홈</a> <span aria-hidden="true">/</span> <a href="/shift/">SHIFT</a> <span aria-hidden="true">/</span> <span aria-current="page">솔리오</span></nav>
     <span class="label sl-dept">SYNK SHIFT / PRODUCTS</span>
     <h1 id="h1" class="d-duo"><span class="l1">1인 사업자를 위한 AI 업무용 PC 앱,</span> <span class="l2">솔리오</span></h1>
-    <p class="d-lede">혼자 일할 때 챙겨야 할 업무와 AI 작업 현황을 내 컴퓨터 한 화면에 모아 보여줍니다. 여러 창을 오갈 필요 없이 진행 상태를 살피며 중요한 일에 집중할 수 있습니다.</p>
+    <p class="d-lede">웹에서 로그인과 설치 없이 가상 케이크 주문 첫 답장을 연습하고 남은 금액을 계산합니다. 체험과 회원 PC 미리보기판 모두 무료입니다.</p>
 <div class="cw-hero">
-  <p class="cw-hero-text">공방 사장님과 함께 Windows PC 1대에 케이크 주문 업무 하나를 맞춰드립니다. 설정은 1회 제안가 49만 원이며 상담 가능하고, 별도인 '솔리오 직접 설정'은 판매 준비 중입니다.</p>
+  <p class="cw-hero-text">한 공방의 주문 첫 답장 업무 하나를 Windows PC 1대에서 SYNK가 사장님과 함께 맞춰 드립니다. 유료 맞춤 설정은 1회 제안가 49만 원이며 지금 상담하실 수 있습니다.</p>
   <div class="cw-hero-links">
+    <a class="cw-hero-link cw-hero-cta" href="#solio-trial" data-open-trial hidden>무료 웹 체험 시작하기</a>
+    <a class="cw-hero-link cw-hero-sub" href="#solio-inquiry">맞춤 설정 상담하기</a>
     <a class="cw-hero-link" id="sq-open" href="#solio-quote" hidden>내 상품 견적 체험하기</a>
-    <a class="cw-hero-link" href="#solio-trial" data-open-trial hidden>공방 주문 체험해 보기</a>
-    <a class="cw-hero-link" href="#solio-inquiry">공방 설정 상담하기</a>
   </div>
 </div>
-    <div class="d-btns"><a class="btn" href="#platform">무료 미리보기판 내려받기 <i aria-hidden="true">↓</i></a><a class="btn ghost" href="/shift/ai-one-task/">내 업무 3분 웹 체험 <i aria-hidden="true">→</i></a><a class="btn ghost" href="#solio-consult">업무 상담 문의하기 <i aria-hidden="true">↓</i></a><a class="btn ghost" href="#solio-practice">업종별 손익계산 체험 <i aria-hidden="true">↓</i></a></div>
+  </div>
+<section id="solio-trial" class="cw-calc" aria-labelledby="trial-title" data-clarity-mask="true" hidden>
+  <div class="cw-split">
+    <div class="cw-controls">
+      <h2 id="trial-title" class="cw-title">케이크 가상 주문 무료 웹 체험</h2>
+      <p class="cw-intro">실제 주문이나 결제는 없으며 입력한 숫자는 저장하거나 전송하지 않고 익명 활동 건수만 집계합니다. 마감 버튼을 누르면 체험이 끝납니다.</p>
+      <div class="cw-dialogue">
+        <div class="cw-turn">
+          <p class="cw-turn-label">손님 문의</p>
+          <p class="cw-turn-body">12월 23일 딸기 케이크 1개 주문하고 싶은데 문구는 생일 축하해로 부탁드려요.</p>
+        </div>
+        <button id="trial-reply" class="cw-button cw-reply-btn" type="button" aria-expanded="false" aria-controls="trial-thread">첫 답장 예시 펼치고 접기</button>
+        <div id="trial-thread" class="cw-thread" hidden>
+          <div class="cw-turn cw-turn-reply">
+            <p class="cw-turn-label">답장 예시</p>
+            <p class="cw-turn-body">문의 감사합니다. 원하시는 픽업 시간과 케이크 크기를 알려 주시겠어요?</p>
+          </div>
+          <div class="cw-turn">
+            <p class="cw-turn-label">손님 추가 답변</p>
+            <p class="cw-turn-body">오후 3시, 1호로 부탁드려요.</p>
+          </div>
+        </div>
+      </div>
+      <h3 class="cw-order">12월 23일 오후 3시 픽업, 1호 딸기 케이크</h3>
+      <div class="cw-field">
+        <label class="cw-label" for="trial-units">주문 수량 (1~5개)</label>
+        <input id="trial-units" class="cw-input" type="text" inputmode="numeric" autocomplete="off" value="1" aria-describedby="trial-base-info trial-error">
+      </div>
+      <label class="cw-check" for="trial-topper">
+        <input id="trial-topper" type="checkbox" checked>
+        <span>케이크마다 토퍼 1개씩 추가 (개당 1,000원)</span>
+      </label>
+      <p id="trial-base-info" class="cw-help">기본가는 개당 42,000원이며 옵션 추가 전후의 견적 차이가 함께 표시됩니다. 수량을 바꿔도 받은 금액과 주문 전체 원가는 자동으로 바뀌지 않으니 직접 고쳐 넣어 주세요.</p>
+      <div class="cw-field">
+        <label class="cw-label" for="trial-paid">환급을 뺀 지금까지 받은 금액 (원)</label>
+        <input id="trial-paid" class="cw-input" type="text" inputmode="numeric" autocomplete="off" value="20,000" aria-describedby="trial-error">
+      </div>
+      <div class="cw-field">
+        <label class="cw-label" for="trial-cost">주문 전체 예상 원가 (재료, 포장, 기타, 시간 포함, 원)</label>
+        <input id="trial-cost" class="cw-input" type="text" inputmode="numeric" autocomplete="off" value="33,000" aria-describedby="trial-cost-help trial-error">
+        <p id="trial-cost-help" class="cw-help">예제 원가 33,000원은 재료 14,000원, 포장 2,000원, 기타 1,000원에 작업 60분 시급 16,000원을 더한 가정이며 실제 순이익을 뜻하지 않습니다.</p>
+      </div>
+      <label class="cw-check" for="trial-done">
+        <input id="trial-done" type="checkbox">
+        <span>픽업 완료로 가정하기</span>
+      </label>
+      <div class="cw-alert" aria-live="polite">
+        <p id="trial-error" class="cw-error" hidden></p>
+      </div>
+      <div class="cw-actions">
+        <button id="trial-reset" class="cw-button" type="button">예시 값으로 되돌리기</button>
+      </div>
+    </div>
+    <div class="cw-sheet" aria-live="polite">
+      <div id="trial-results" hidden>
+        <dl class="cw-ledger">
+          <div class="cw-row cw-row-key">
+            <dt>토퍼 반영 최종 견적</dt>
+            <dd id="trial-quote"></dd>
+          </div>
+          <div class="cw-row">
+            <dt>옵션 없는 같은 수량 견적과의 차이</dt>
+            <dd id="trial-delta"></dd>
+          </div>
+          <div class="cw-row cw-row-key">
+            <dt id="trial-balance-label"></dt>
+            <dd id="trial-balance"></dd>
+          </div>
+          <div class="cw-row">
+            <dt>예상 남는 금액</dt>
+            <dd id="trial-left"></dd>
+          </div>
+          <div class="cw-row">
+            <dt>예상 이익률</dt>
+            <dd id="trial-margin"></dd>
+          </div>
+          <div class="cw-row cw-row-total">
+            <dt>12월 23일 마감 견적 합계</dt>
+            <dd id="trial-closing"></dd>
+          </div>
+        </dl>
+        <p id="trial-note" class="cw-note"></p>
+      </div>
+      <div class="cw-finish-actions">
+        <button id="trial-finish" class="cw-button cw-button-solid" type="button">픽업 마감 처리하고 체험 끝내기</button>
+      </div>
+      <section id="trial-complete" class="cw-complete" aria-labelledby="trial-complete-title" tabindex="-1" hidden>
+        <h3 id="trial-complete-title" class="cw-complete-title">가상 주문 체험을 마쳤습니다</h3>
+        <p class="cw-complete-text">업무 한 가지를 고르고 미리보기를 누르면 고른 업무와 체험 사실만 초안에 더해집니다. 금액과 손님 문의 원문은 빠지니 확인하고 직접 보내시면 됩니다.</p>
+        <div class="cw-field">
+          <label class="cw-label" for="trial-topic">상담받고 싶은 업무 선택</label>
+          <select id="trial-topic" class="cw-select" autocomplete="off">
+            <option value="askA" selected>주문 문의와 답장 정리</option>
+            <option value="askB">견적 계산과 수금 확인</option>
+            <option value="askC">가격, 원가, 하루 마감</option>
+            <option value="askD">공방에 맞는지 확인</option>
+          </select>
+        </div>
+        <button type="button" id="trial-use" class="cw-use-link">고른 업무로 상담 초안 미리보기</button>
+      </section>
+    </div>
+  </div>
+  <p class="cw-next"><a class="cw-next-link" href="#solio-inquiry">공방 설정 상담하기</a></p>
+</section>
+  <div class="d-wrap cw-extra-wrap">
+        <div class="d-btns"><a class="btn" href="#platform">무료 미리보기판 내려받기 <i aria-hidden="true">↓</i></a><a class="btn ghost" href="/shift/ai-one-task/">내 업무 3분 웹 체험 <i aria-hidden="true">→</i></a><a class="btn ghost" href="#solio-consult">업무 상담 문의하기 <i aria-hidden="true">↓</i></a><a class="btn ghost" href="#solio-practice">업종별 손익계산 체험 <i aria-hidden="true">↓</i></a></div>
   </div>
   <figure class="app sl-app">
     <div class="body"><img src="/assets/v13/img/solio-plan-real.webp" alt="솔리오의 사업계획서 심사 화면" width="1440" height="900" decoding="async" fetchpriority="high"></div>
@@ -269,80 +374,19 @@
             <p>예약금과 잔금 일정, 단골 재주문 일정, 답장 말투 설정 세 가지는 사용 중인 PC에만 남으며 백업에 넣지 않습니다. 자동 결제와 자동 발송은 지원하지 않습니다.</p>
           </div>
         </div>
+        <div class="lg-row" id="solio-shop-plan">
+          <h3 class="lg-question">일정과 재료, 주문 확인서까지</h3>
+          <div class="lg-answer">
+            <p><strong>픽업 가능 시각 검토</strong> 요일과 날짜별 휴무, 영업시간, 새 주문 수량과 하루 한도, 총 제작 시간과 겹침을 살펴 픽업 시각을 확인합니다. 다른 시간은 조건에 맞을 때만 보여 주며 확정 예약은 아닙니다.</p>
+            <p><strong>필요 재료와 부족분 계산</strong> 등록한 배합과 재고로 소비기한을 따져 오늘부터 기준일까지 모자란 재료를 가늠합니다. 소비기한이 비어 있는 재고는 계산에서 빼며 자동 발주나 실물 재고 차감은 하지 않습니다.</p>
+            <p><strong>주문 확인서 발급</strong> 기록한 견적 중 가장 최근에 보낸 것과 현재 주문이 맞을 때만 주문 확인서를 만들 수 있습니다. 미리보기를 확인한 뒤 PNG나 PDF로 저장해 사장님이 직접 손님께 전달합니다.</p>
+            <p>영업시간 설정과 보유 재고는 사용 중인 PC의 해당 계정에서만 쓸 수 있고 백업에는 포함되지 않습니다. 예약과 발주, 발송은 모두 사장님이 직접 하셔야 합니다.</p>
+          </div>
+        </div>
         <div class="lg-row lg-review">
           <p>주문이 쌓이면 사장님이 직접 입력한 소요 시간과 자주 수정한 항목만 모아 돌아볼 수 있습니다. 같은 일의 수작업과 솔리오 소요 시간을 초 단위로 직접 재서 기록하면 더 걸린 시간과 절약한 시간을 따로 확인합니다.</p>
         </div>
       </section>
-<section id="solio-trial" class="cw-calc" aria-labelledby="trial-title" data-clarity-mask="true" hidden>
-  <div class="cw-split">
-    <div class="cw-controls">
-      <h2 id="trial-title" class="cw-title">가상 주문 숫자를 직접 바꿔 보세요</h2>
-      <p class="cw-intro">이 항목은 실제 앱이나 주문, 결제와 구별된 웹 체험용 가상 계산입니다. 입력한 수치는 전송되거나 별도 저장되지 않으며 익명 행동 횟수만 기존 방문 집계로 셉니다.</p>
-      <h3 class="cw-order">12월 23일 오후 3시 픽업, 1호 딸기 케이크</h3>
-      <div class="cw-field">
-        <label class="cw-label" for="trial-units">주문 수량 (1~5개)</label>
-        <input id="trial-units" class="cw-input" type="text" inputmode="numeric" autocomplete="off" value="1" aria-describedby="trial-base-info trial-error">
-      </div>
-      <label class="cw-check" for="trial-topper">
-        <input id="trial-topper" type="checkbox" checked>
-        <span>케이크마다 토퍼 1개씩 추가 (개당 1,000원)</span>
-      </label>
-      <p id="trial-base-info" class="cw-help">기본가는 개당 42,000원이며 옵션 추가 전후의 견적 차이가 함께 표시됩니다. 수량을 바꿔도 받은 금액과 주문 전체 원가는 자동으로 바뀌지 않으니 직접 고쳐 넣어 주세요.</p>
-      <div class="cw-field">
-        <label class="cw-label" for="trial-paid">환급을 뺀 지금까지 받은 금액 (원)</label>
-        <input id="trial-paid" class="cw-input" type="text" inputmode="numeric" autocomplete="off" value="20,000" aria-describedby="trial-error">
-      </div>
-      <div class="cw-field">
-        <label class="cw-label" for="trial-cost">주문 전체 예상 원가 (재료, 포장, 기타, 시간 포함, 원)</label>
-        <input id="trial-cost" class="cw-input" type="text" inputmode="numeric" autocomplete="off" value="33,000" aria-describedby="trial-cost-help trial-error">
-        <p id="trial-cost-help" class="cw-help">예제 원가 33,000원은 재료 14,000원, 포장 2,000원, 기타 1,000원에 작업 60분 시급 16,000원을 더한 가정이며 실제 순이익을 뜻하지 않습니다.</p>
-      </div>
-      <label class="cw-check" for="trial-done">
-        <input id="trial-done" type="checkbox">
-        <span>픽업 완료로 가정하기</span>
-      </label>
-      <div class="cw-alert" aria-live="polite">
-        <p id="trial-error" class="cw-error" hidden></p>
-      </div>
-      <div class="cw-actions">
-        <button id="trial-reset" class="cw-button" type="button">예시 값으로 되돌리기</button>
-      </div>
-    </div>
-    <div class="cw-sheet" aria-live="polite">
-      <div id="trial-results" hidden>
-        <dl class="cw-ledger">
-          <div class="cw-row cw-row-key">
-            <dt>토퍼 반영 최종 견적</dt>
-            <dd id="trial-quote"></dd>
-          </div>
-          <div class="cw-row">
-            <dt>옵션 없는 같은 수량 견적과의 차이</dt>
-            <dd id="trial-delta"></dd>
-          </div>
-          <div class="cw-row cw-row-key">
-            <dt id="trial-balance-label"></dt>
-            <dd id="trial-balance"></dd>
-          </div>
-          <div class="cw-row">
-            <dt>예상 남는 금액</dt>
-            <dd id="trial-left"></dd>
-          </div>
-          <div class="cw-row">
-            <dt>예상 이익률</dt>
-            <dd id="trial-margin"></dd>
-          </div>
-          <div class="cw-row cw-row-total">
-            <dt>12월 23일 마감 견적 합계</dt>
-            <dd id="trial-closing"></dd>
-          </div>
-        </dl>
-        <p id="trial-note" class="cw-note"></p>
-      </div>
-    </div>
-  </div>
-  <p class="cw-next"><a class="cw-next-link" href="#solio-inquiry">공방 설정 상담하기</a></p>
-</section>
-
 <section id="solio-fit" class="cw-calc" aria-labelledby="fit-title" data-clarity-mask="true" hidden>
   <div class="cw-split">
     <div class="cw-controls">
@@ -394,7 +438,7 @@
       <section id="solio-workshop" aria-labelledby="workshop-title">
         <h2 id="workshop-title">케이크 공방 주문 정리 설정</h2>
         <div class="ws-free">
-          <h3 class="ws-free-title">무료로 직접 설정하기</h3>
+          <h3 class="ws-free-title">회원용 무료 PC 미리보기판</h3>
           <p class="ws-free-text">무료 회원 PC 미리보기판에서는 공방 준비 시간과 무료 레터링 글자 수는 물론 가격표와 재료까지 사장님이 직접 설정할 수 있습니다.</p>
           <a class="ws-link ws-link-free" href="#platform">무료 미리보기판 내려받기</a>
         </div>
@@ -410,37 +454,38 @@
             <p>세금, 도구 사용 등에 따른 추가 비용, 총액, 지원 기간, 작업과 수정 범위는 착수 전에 서면으로 합의합니다.</p>
             <p>7일 뒤와 30일 뒤 점검은 원하시고 동의한 때에만 별도로 협의해 진행합니다.</p>
           </div>
-          <p class="cw-offer">이 서비스는 사람이 돕는 유료 설정으로 지금 상담할 수 있으며, 판매 준비 중인 별도 상품 '솔리오 직접 설정'과는 다릅니다.</p>
+          <p class="cw-offer">1회 맞춤 설정은 먼저 상담하실 수 있습니다.</p>
 <div id="solio-inquiry" class="ws-contact" role="region" aria-labelledby="ask-title" data-clarity-mask="true">
   <h3 id="ask-title" class="cw-ask-title">공방 맞춤 설정 간편 상담 준비하기</h3>
-  <p class="cw-ask-intro">두 항목을 고르면 문의 초안만 준비됩니다. hello@synk.im 이메일이나 웹 문의 양식으로 직접 보내야 접수되며, 문의하셔도 바로 계약이나 결제가 되지 않습니다.</p>
+  <p class="cw-ask-intro">메일 앱에는 초안이 자동 입력되고 웹 양식만 초안 복사 후 붙여넣습니다. 내용 확인 뒤 직접 보내야 접수되며 바로 계약이나 결제가 아닙니다.</p>
   <div id="ws-fields" class="cw-ask-fields" hidden>
     <div class="cw-ask-field">
       <label class="cw-ask-label" for="ws-problem">가장 먼저 정리하고 싶은 업무는 무엇인가요?</label>
       <select id="ws-problem" class="cw-select" autocomplete="off">
         <option value="askA">주문 문의와 답장 정리</option>
         <option value="askB">견적 계산과 수금 확인</option>
-        <option value="askC">가격, 재료 원가와 일일 마감</option>
-        <option value="askD" selected>저희 공방에 맞는지부터 궁금합니다</option>
+        <option value="askC">가격, 원가, 하루 마감</option>
+        <option value="askD" selected>공방에 맞는지 확인</option>
       </select>
     </div>
     <div class="cw-ask-field">
       <label class="cw-ask-label" for="ws-pc">공방에서 쓸 Windows PC 1대가 준비되어 있나요?</label>
       <select id="ws-pc" class="cw-select" autocomplete="off">
-        <option value="pcYes">Windows PC 1대 사용 가능합니다</option>
-        <option value="pcUnknown" selected>Windows PC 준비는 확인이 필요합니다</option>
+        <option value="pcYes">바로 사용 가능합니다</option>
+        <option value="pcUnknown" selected>확인해야 합니다</option>
       </select>
     </div>
   </div>
   <div id="ws-preview" class="cw-ask-preview" hidden>
     <h4 id="ws-draft-title" class="cw-ask-draft-title">문의에 바로 쓸 상담 초안</h4>
-    <pre id="ws-draft" class="cw-draft" aria-labelledby="ws-draft-title"></pre>
+    <pre id="ws-draft" class="cw-draft" aria-labelledby="ws-draft-title" tabindex="-1"></pre>
   </div>
+  <button id="ws-unlink" class="cw-unlink" type="button" hidden>체험 문장 빼기</button>
   <button id="ws-copy" class="cw-copy" type="button" hidden>상담 초안 복사하기</button>
   <p id="ws-status" class="cw-ask-status" role="status"></p>
   <p class="cw-ask-safety">손님 대화 원문, 캡처 이미지, 이름이나 연락처 같은 개인정보, 비밀번호와 계정 정보는 문의 내용에 넣지 마시고, 보내기 전에 직접 한 번 더 확인해 주세요.</p>
   <div class="cw-ask-links">
-    <a id="ws-mail" class="ws-link ws-link-mail" href="mailto:hello@synk.im?subject=%EC%BC%80%EC%9D%B4%ED%81%AC%20%EA%B3%B5%EB%B0%A9%20%EC%A3%BC%EB%AC%B8%20%EC%84%A4%EC%A0%95%20%EC%83%81%EB%8B%B4%20%EB%AC%B8%EC%9D%98&amp;body=%EC%95%88%EB%85%95%ED%95%98%EC%84%B8%EC%9A%94.%20%EC%BC%80%EC%9D%B4%ED%81%AC%20%EA%B3%B5%EB%B0%A9%EC%9D%84%20%EC%9A%B4%EC%98%81%ED%95%98%EA%B3%A0%20%EC%9E%88%EC%8A%B5%EB%8B%88%EB%8B%A4.%201%ED%9A%8C%20%EC%A0%9C%EC%95%88%EA%B0%80%2049%EB%A7%8C%20%EC%9B%90%EC%9D%B8%20%EA%B3%B5%EB%B0%A9%20%EB%A7%9E%EC%B6%A4%20%EC%84%A4%EC%A0%95%EC%9D%B4%20%EC%A0%80%ED%9D%AC%20%EC%97%85%EB%AC%B4%EC%97%90%20%EB%A7%9E%EC%9D%84%EC%A7%80%2C%20%EC%9E%91%EC%97%85%20%EB%B2%94%EC%9C%84%EC%99%80%20%EC%84%B8%EA%B8%88%EC%9D%84%20%ED%8F%AC%ED%95%A8%ED%95%9C%20%EC%B4%9D%EC%95%A1%20%EC%A1%B0%EA%B1%B4%EC%9D%80%20%EC%96%B4%EB%96%BB%EA%B2%8C%20%EB%90%98%EB%8A%94%EC%A7%80%20%EB%A8%BC%EC%A0%80%20%EC%83%81%EB%8B%B4%EB%B0%9B%EA%B3%A0%20%EC%8B%B6%EC%8A%B5%EB%8B%88%EB%8B%A4.%0D%0A%0D%0A%EA%B0%80%EC%9E%A5%20%EB%A8%BC%EC%A0%80%20%EC%A0%95%EB%A6%AC%ED%95%98%EA%B3%A0%20%EC%8B%B6%EC%9D%80%20%EC%97%85%EB%AC%B4%EB%8A%94%20%EB%AC%B4%EC%97%87%EC%9D%B8%EA%B0%80%EC%9A%94%3F%0D%0A%EC%A0%80%ED%9D%AC%20%EA%B3%B5%EB%B0%A9%EC%97%90%20%EB%A7%9E%EB%8A%94%EC%A7%80%EB%B6%80%ED%84%B0%20%EA%B6%81%EA%B8%88%ED%95%A9%EB%8B%88%EB%8B%A4%0D%0A%0D%0A%EA%B3%B5%EB%B0%A9%EC%97%90%EC%84%9C%20%EC%93%B8%20Windows%20PC%201%EB%8C%80%EA%B0%80%20%EC%A4%80%EB%B9%84%EB%90%98%EC%96%B4%20%EC%9E%88%EB%82%98%EC%9A%94%3F%0D%0AWindows%20PC%20%EC%A4%80%EB%B9%84%EB%8A%94%20%ED%99%95%EC%9D%B8%EC%9D%B4%20%ED%95%84%EC%9A%94%ED%95%A9%EB%8B%88%EB%8B%A4">메일 앱으로 초안 열기</a>
+    <a id="ws-mail" class="ws-link ws-link-mail" href="mailto:hello@synk.im?subject=%EC%BC%80%EC%9D%B4%ED%81%AC%20%EA%B3%B5%EB%B0%A9%20%EC%A3%BC%EB%AC%B8%20%EC%84%A4%EC%A0%95%20%EC%83%81%EB%8B%B4%20%EB%AC%B8%EC%9D%98&amp;body=%EC%95%88%EB%85%95%ED%95%98%EC%84%B8%EC%9A%94.%20%EC%BC%80%EC%9D%B4%ED%81%AC%20%EA%B3%B5%EB%B0%A9%20%EB%A7%9E%EC%B6%A4%20%EC%84%A4%EC%A0%95%201%ED%9A%8C%20%EC%A0%9C%EC%95%88%EA%B0%80%2049%EB%A7%8C%20%EC%9B%90%EC%97%90%20%EB%8C%80%ED%95%B4%20%EC%84%B8%EA%B8%88%20%ED%8F%AC%ED%95%A8%20%EC%B4%9D%EC%95%A1%EA%B3%BC%20%EC%9E%91%EC%97%85%20%EB%B2%94%EC%9C%84%EB%A5%BC%20%EC%83%81%EB%8B%B4%ED%95%98%EA%B3%A0%20%EC%8B%B6%EC%96%B4%EC%9A%94.%0D%0A%EC%9A%B0%EB%A6%AC%20%EA%B3%B5%EB%B0%A9%EC%97%90%20%EC%9E%98%20%EB%A7%9E%EC%9D%84%EC%A7%80%EB%B6%80%ED%84%B0%20%EB%A8%BC%EC%A0%80%20%EC%97%AC%EC%AD%A4%EB%B3%B4%EA%B3%A0%20%EC%8B%B6%EC%96%B4%EC%9A%94.%0D%0AWindows%20PC%20%EC%A4%80%EB%B9%84%20%EC%97%AC%EB%B6%80%EB%8A%94%20%EC%95%84%EC%A7%81%20%ED%99%95%EC%9D%B8%EC%9D%B4%20%ED%95%84%EC%9A%94%ED%95%B4%EC%9A%94.">메일 앱으로 초안 열기</a>
     <a id="ws-web" class="ws-link ws-link-free" href="https://docs.google.com/forms/d/e/1FAIpQLSc4Z1BdhPxMi0bWP7enSganI4xCIsTcCxRJ8EpxiWRxyVfsIg/viewform" target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer" aria-describedby="ws-web-help">웹 문의 양식 새 창 열기</a>
   </div>
   <p id="ws-web-help" class="cw-ask-help">웹 양식은 외부 Google Forms 화면으로 열리며, 문의 유형에서 'SHIFT · AI 업무 자동화'를 고른 뒤 복사한 초안을 '문의 내용' 칸에 붙여넣고 보내 주세요.</p>
@@ -456,8 +501,8 @@
   <div class="sp-intro">
     <div class="sp-wrap">
       <p class="sp-eyebrow">SOLIO DIRECT SETUP</p>
-      <h2 id="sp-title" class="sp-title">솔리오 직접 설정 안내와 업종별 손익계산 체험</h2>
-      <p class="sp-lead">아래 무료 손익계산 체험과는 별도로 일회성 상품인 '솔리오 직접 설정'의 판매를 준비하고 있습니다. 일회성 49만 원은 검토 중인 가격이며 월 결제는 없습니다. 현재는 판매 준비 단계라 결제할 수 없습니다.</p>
+      <h2 id="sp-title" class="sp-title">업종별 무료 손익계산 체험</h2>
+      <p class="sp-lead">'솔리오 직접 설정'은 앞의 공방 맞춤 설정 서비스와 별개 상품입니다. 일회성 49만 원은 검토 중인 가격이며 월 결제는 없습니다. 현재는 판매 준비 단계라 결제할 수 없습니다. 아래 손익계산 체험은 무료입니다.</p>
       <p class="sp-lead-sub">무료 회원 앱에서는 공고 비교를 이용할 수 있고, 이와 별개로 사람이 돕는 공방 설정은 지금 상담할 수 있습니다.</p>
       <div class="sp-compare" role="region" aria-label="솔리오 이용 방식 구분">
         <div class="sp-compare-col">

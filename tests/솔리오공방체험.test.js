@@ -20,17 +20,28 @@ function create() {
       this.listeners = {};
       this.textContent = '';
     }
-    addEventListener(name, f) { this.listeners[name] = f; }
+    addEventListener(name, f) {
+      const previous = this.listeners[name];
+      this.listeners[name] = previous ? e => { previous(e); f(e); } : f;
+    }
+    closest(selector) {
+      return selector==='.cw-finish-actions' && this===nodes.get('trial-finish') ? finishWrap : null;
+    }
+    matches(selector) { return selector===':disabled' && Boolean(this.disabled); }
+    hasAttribute(name) { return this[name]!==undefined; }
+    focus() { this.focused = true; }
+    scrollIntoView() {}
     setAttribute(name, v) { this[name] = v; }
     removeAttribute(name) { delete this[name]; }
   }
   class Input extends Node {}
   class Select extends Node {}
   class Anchor extends Node {}
+  class Button extends Node {}
   const nodes = new Map(), opened = [], copied = [];
   for (const m of html.matchAll(/<([a-z0-9-]+)\s+[^>]*?\bid="([^"]+)"[^>]*>/gi)) {
     const [,tag,id] = m;
-    const Kind = {input:Input,select:Select,a:Anchor}[tag] || Node;
+    const Kind = {input:Input,select:Select,a:Anchor,button:Button}[tag] || Node;
     const node = new Kind();
     node.value = m[0].match(/\bvalue="([^"]*)"/)?.[1] || '';
     node.type = m[0].match(/\btype="([^"]*)"/)?.[1] || 'text';
@@ -38,8 +49,11 @@ function create() {
     node.hidden = /\shidden\b/.test(m[0]);
     nodes.set(id,node);
   }
+  const finishWrap = new Node();
+  assert.match(html, /<div class="cw-finish-actions">\s*<button id="trial-finish"/);
   vm.runInNewContext(program, {
-    HTMLInputElement:Input, HTMLSelectElement:Select, HTMLAnchorElement:Anchor,
+    HTMLElement:Node,
+    HTMLInputElement:Input, HTMLSelectElement:Select, HTMLAnchorElement:Anchor, HTMLButtonElement:Button,
     window:new Node(),
     document:{getElementById:id=>nodes.get(id),querySelectorAll:()=>[]},
     navigator:{clipboard:{async writeText(v){copied.push(v);}}},
@@ -155,4 +169,65 @@ test('공방 상담에 입력 숫자나 임의 주제가 섞이지 않고 사용
   set('ws-problem','__proto__');set('ws-pc','injected');
   assert(!/__proto__|injected/.test(text('ws-draft')));
   assert.equal(nodes.get('ws-pc').value,'pcUnknown');
+});
+
+test('첫 화면은 무료 체험과 유료 맞춤 설정 상담을 먼저 안내하고 별도 직접 설정은 준비 중으로 남긴다',()=>{
+  const top=html.slice(html.indexOf('id="h1"'),html.indexOf('id="features"'));
+  assert.match(top,/무료/);
+  assert.match(top,/Windows PC 1대/);
+  assert.match(top,/1회 제안가 49만 원/);
+  assert.doesNotMatch(top,/솔리오 직접 설정|판매 준비/);
+  assert(top.indexOf('#solio-trial')>=0 && top.indexOf('#solio-trial')<top.indexOf('#solio-quote'));
+  assert(top.includes('href="#solio-inquiry"'));
+  assert(top.includes('id="solio-trial"'));
+  assert(top.indexOf('id="solio-trial"')<top.indexOf('class="d-btns"'));
+  assert(top.indexOf('id="solio-trial"')<top.indexOf('class="app sl-app"'));
+  const intro=html.slice(html.indexOf('id="solio-practice"'),html.indexOf('class="sp-compare"'));
+  assert.match(intro,/솔리오 직접 설정/);
+  assert.match(intro,/판매 준비/);
+  assert.match(intro,/결제할 수 없습니다/);
+});
+
+test('가상 주문 마감과 업무 선택을 분리하고 직접 초안을 열어도 숫자와 손님 원문이 섞이지 않는다',async()=>{
+  const {nodes,opened,copied,text,set,emit}=create();
+  const click=id=>emit(id,'click',{button:0,isTrusted:true,preventDefault(){}});
+  const done=nodes.get('trial-complete');
+  set('trial-paid','-1');
+  click('trial-finish');
+  assert.equal(done.hidden,true);
+  set('trial-paid','27186');
+  assert.equal(done.hidden,true);
+  click('trial-finish');
+  assert.equal(done.hidden,false);
+  assert.equal(nodes.get('trial-finish').closest('.cw-finish-actions').hidden,true);
+  assert.equal(text('trial-closing'),'43,000원');
+  assert.equal(text('trial-balance'),'15,814원');
+  const start=text('ws-draft');
+  nodes.get('trial-topic').value='askB';
+  assert.equal(text('ws-draft'),start);
+  assert.match(html, /<button(?=[^>]* id="trial-use")(?=[^>]* type="button")[^>]*>/);
+  emit('trial-use','click',{button:0,isTrusted:true,ctrlKey:true,preventDefault(){}});
+  const draft=text('ws-draft');
+  assert.match(draft,/가상 주문/);
+  assert.equal(nodes.get('ws-draft').focused,true);
+  assert.match(draft,/견적 계산과 수금 확인/);
+  assert.doesNotMatch(draft,/27,?186|15,?814|딸기|12월 23일|생일 축하해|askB/);
+  assert.deepEqual(opened,[]);
+  assert.deepEqual(copied,[]);
+  click('ws-copy');
+  await Promise.resolve();
+  assert.deepEqual(copied,[draft]);
+  click('ws-unlink');
+  assert.doesNotMatch(text('ws-draft'),/가상 주문/);
+  nodes.get('trial-topic').value='__proto__';
+  click('trial-use');
+  assert.doesNotMatch(text('ws-draft'),/__proto__|object Object/);
+  nodes.get('trial-topic').value='askB';
+  click('trial-use');
+  assert.match(text('ws-draft'),/가상 주문/);
+  set('trial-topper',false);
+  assert.equal(done.hidden,true);
+  assert.equal(nodes.get('trial-finish').closest('.cw-finish-actions').hidden,false);
+  assert.doesNotMatch(text('ws-draft'),/가상 주문/);
+  assert.deepEqual(opened,[]);
 });

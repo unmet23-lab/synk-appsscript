@@ -1,4 +1,13 @@
 const W = Object.freeze({
+  "sentences": {
+    "askA": "주문 문의와 답장 정리부터 함께 맞춰볼 수 있을지 궁금해요.",
+    "askB": "견적 계산과 수금 확인부터 함께 맞춰볼 수 있을지 궁금해요.",
+    "askC": "가격, 재료 원가와 일일 마감부터 함께 맞춰볼 수 있을지 궁금해요.",
+    "askD": "우리 공방에 잘 맞을지부터 먼저 여쭤보고 싶어요.",
+    "pcYes": "공방에서 Windows PC 1대를 바로 쓸 수 있어요.",
+    "pcUnknown": "Windows PC 준비 여부는 아직 확인이 필요해요."
+  },
+  "draftFrom": "웹에서 가상 주문 체험을 마치고 연락드려요.",
   "orderInvalid": "수량은 1~5개, 받은 금액과 주문 전체 원가는 0~9,999,999원 사이의 정수로 입력해 주세요.",
   "due": "더 받아야 할 남은 금액",
   "refund": "초과 수금으로 돌려줄 금액",
@@ -21,7 +30,7 @@ const W = Object.freeze({
   "askD": "저희 공방에 맞는지부터 궁금합니다",
   "pcYes": "Windows PC 1대 사용 가능합니다",
   "pcUnknown": "Windows PC 준비는 확인이 필요합니다",
-  "draftIntro": "안녕하세요. 케이크 공방을 운영하고 있습니다. 1회 제안가 49만 원인 공방 맞춤 설정이 저희 업무에 맞을지, 작업 범위와 세금을 포함한 총액 조건은 어떻게 되는지 먼저 상담받고 싶습니다.",
+  "draftIntro": "안녕하세요. 케이크 공방 맞춤 설정 1회 제안가 49만 원에 대해 세금 포함 총액과 작업 범위를 상담하고 싶어요.",
   "askProblem": "가장 먼저 정리하고 싶은 업무는 무엇인가요?",
   "askPC": "공방에서 쓸 Windows PC 1대가 준비되어 있나요?",
   "copyFail": "자동으로 복사되지 않았습니다. 위 초안을 직접 선택해 복사해 주세요.",
@@ -59,6 +68,18 @@ const ceilDiv = (a, b) => {
   return q * b < a ? q + 1 : q;
 };
 
+const isTrustedClick = (e) =>
+  Boolean(e && e.isTrusted && !e.defaultPrevented && (e.button ?? 0) === 0);
+
+let problemsCache = null;
+const getProblems = () => (problemsCache ||=
+  Object.freeze(Object.assign(Object.create(null), {
+    askA: W.askA, askB: W.askB, askC: W.askC, askD: W.askD,
+  }))
+);
+
+let inquiryLink = null;
+
 function initTrial() {
   const section = byId('solio-trial');
   const units = byId('trial-units');
@@ -69,6 +90,19 @@ function initTrial() {
   const reset = byId('trial-reset');
   const results = byId('trial-results');
   const error = byId('trial-error');
+  const replyBtn = byId('trial-reply');
+  const thread = byId('trial-thread');
+  const finishBtn = byId('trial-finish');
+  const finishWrap = finishBtn instanceof HTMLElement ? finishBtn.closest('.cw-finish-actions') : null;
+  const complete = byId('trial-complete');
+  const topic = byId('trial-topic');
+  const useLink = byId('trial-use');
+  const hasReply = replyBtn instanceof HTMLButtonElement && Boolean(thread);
+  const hasFinish =
+    finishBtn instanceof HTMLButtonElement &&
+    Boolean(complete) &&
+    topic instanceof HTMLSelectElement &&
+    useLink instanceof HTMLButtonElement;
   const out = {
     quote: byId('trial-quote'),
     delta: byId('trial-delta'),
@@ -99,7 +133,10 @@ function initTrial() {
       results.hidden = true;
       error.textContent = W.orderInvalid;
       error.hidden = false;
-      return;
+      if (finishBtn instanceof HTMLButtonElement) finishBtn.disabled = true;
+      if (finishWrap instanceof HTMLElement) finishWrap.hidden = false;
+      if (complete) complete.hidden = true;
+      return false;
     }
 
     const [u, p, c] = vals;
@@ -122,11 +159,24 @@ function initTrial() {
     error.textContent = '';
     error.hidden = true;
     results.hidden = false;
+    if (finishBtn instanceof HTMLButtonElement) finishBtn.disabled = false;
+    return true;
   }
 
+  function invalidateComplete() {
+    if (complete) complete.hidden = true;
+    if (finishWrap instanceof HTMLElement) finishWrap.hidden = false;
+    if (inquiryLink) inquiryLink.clearTrial();
+  }
+
+  const onEdit = () => {
+    invalidateComplete();
+    render();
+  };
+
   for (const el of [units, paid, cost, topper, done]) {
-    el.addEventListener('input', render);
-    el.addEventListener('change', render);
+    el.addEventListener('input', onEdit);
+    el.addEventListener('change', onEdit);
   }
   reset.addEventListener('click', () => {
     units.value = '1';
@@ -134,9 +184,70 @@ function initTrial() {
     cost.value = '33,000';
     topper.checked = true;
     done.checked = false;
+    if (topic instanceof HTMLSelectElement) topic.value = 'askA';
+    invalidateComplete();
     render();
   });
-  window.addEventListener('pageshow', render);
+  window.addEventListener('pageshow', () => {
+    if (!render() || !done.checked) invalidateComplete();
+    else if (finishWrap instanceof HTMLElement && complete) finishWrap.hidden = !complete.hidden;
+  });
+
+  if (hasReply) {
+    replyBtn.setAttribute('aria-expanded', String(!thread.hidden));
+    replyBtn.addEventListener('click', (e) => {
+      if (!isTrustedClick(e) || section.hidden || replyBtn.hidden || replyBtn.disabled) return;
+      const nextOpen = thread.hidden;
+      thread.hidden = !nextOpen;
+      replyBtn.setAttribute('aria-expanded', String(nextOpen));
+    });
+  }
+
+  if (hasFinish) {
+    const PROBLEMS = getProblems();
+    complete.hidden = true;
+    if (finishWrap instanceof HTMLElement) finishWrap.hidden = false;
+    finishBtn.addEventListener('click', (e) => {
+      if (!isTrustedClick(e) || section.hidden || finishBtn.hidden || finishBtn.disabled || Boolean(finishWrap && finishWrap.hidden)) return;
+      if (!render()) {
+        invalidateComplete();
+        return;
+      }
+      done.checked = true;
+      if (!render()) {
+        invalidateComplete();
+        return;
+      }
+      if (hasReply) {
+        thread.hidden = false;
+        replyBtn.setAttribute('aria-expanded', 'true');
+      }
+      if (finishWrap instanceof HTMLElement) finishWrap.hidden = true;
+      complete.hidden = false;
+      complete.focus();
+    });
+    const isHiddenNode = (node) => {
+      if (!node || node.hidden || (typeof node.closest === 'function' && node.closest('[hidden]'))) return true;
+      if (typeof window !== 'undefined' && typeof window.getComputedStyle === 'function') {
+        for (let cur = node; cur && cur.nodeType === 1; cur = cur.parentElement) {
+          const st = window.getComputedStyle(cur);
+          if (st && (st.display === 'none' || st.visibility === 'hidden')) return true;
+        }
+      }
+      return false;
+    };
+    useLink.addEventListener('click', (e) => {
+      if (!isTrustedClick(e)) return;
+      if (section.hidden || complete.hidden || useLink.disabled || useLink.matches(':disabled') || isHiddenNode(useLink) || !done.checked) return;
+      if (!render()) {
+        invalidateComplete();
+        return;
+      }
+      const key = topic.value;
+      if (!(key in PROBLEMS) || !inquiryLink) return;
+      inquiryLink.applyTrial(key);
+    });
+  }
 
   render();
   section.hidden = false;
@@ -220,6 +331,7 @@ function initInquiry() {
   const fieldsBox = byId('ws-fields');
   const preview = byId('ws-preview');
   const copyBtn = byId('ws-copy');
+  const unlinkBtn = byId('ws-unlink');
   const problem = byId('ws-problem');
   const pc = byId('ws-pc');
   const draftEl = byId('ws-draft');
@@ -229,16 +341,21 @@ function initInquiry() {
   if (!(problem instanceof HTMLSelectElement) || !(pc instanceof HTMLSelectElement)) return;
   if (!(mail instanceof HTMLAnchorElement)) return;
 
-  const PROBLEMS = Object.freeze(Object.assign(Object.create(null), {
-    askA: W.askA, askB: W.askB, askC: W.askC, askD: W.askD,
+  const hasUnlink = unlinkBtn instanceof HTMLButtonElement;
+  const PROBLEMS = getProblems();
+  const S = W && typeof W.sentences === 'object' && W.sentences !== null ? W.sentences : Object.create(null);
+  const sentenceOf = (k) => (typeof S[k] === 'string' && S[k] ? S[k] : W[k]);
+  const PROBLEM_LINES = Object.freeze(Object.assign(Object.create(null), {
+    askA: sentenceOf('askA'), askB: sentenceOf('askB'), askC: sentenceOf('askC'), askD: sentenceOf('askD'),
   }));
   const PCS = Object.freeze(Object.assign(Object.create(null), {
-    pcYes: W.pcYes, pcUnknown: W.pcUnknown,
+    pcYes: sentenceOf('pcYes'), pcUnknown: sentenceOf('pcUnknown'),
   }));
 
   let draft = '';
   let token = 0;
   let ready = false;
+  let fromTrial = false;
 
   const pick = (sel, map, fallback) => {
     if (sel.value in map) return map[sel.value];
@@ -252,10 +369,19 @@ function initInquiry() {
   }
 
   function render() {
-    const next =
-      W.draftIntro + '\n\n' +
-      W.askProblem + '\n' + pick(problem, PROBLEMS, 'askD') + '\n\n' +
-      W.askPC + '\n' + pick(pc, PCS, 'pcUnknown');
+    const raw = [
+      W.draftIntro,
+      pick(problem, PROBLEM_LINES, 'askD'),
+      pick(pc, PCS, 'pcUnknown'),
+    ];
+    if (fromTrial && hasUnlink && typeof W.draftFrom === 'string' && W.draftFrom) {
+      raw.push(W.draftFrom);
+    }
+    const lines = [];
+    for (const item of raw) {
+      if (typeof item === 'string' && item && !lines.includes(item)) lines.push(item);
+    }
+    const next = lines.join('\n');
     if (next !== draft) {
       clearStatus();
       draft = next;
@@ -301,7 +427,48 @@ function initInquiry() {
     );
   });
 
+  if (hasUnlink) {
+    unlinkBtn.hidden = true;
+    unlinkBtn.addEventListener('click', (e) => {
+      if (!ready || !isTrustedClick(e) || unlinkBtn.hidden || !fromTrial) return;
+      fromTrial = false;
+      unlinkBtn.hidden = true;
+      render();
+      (!copyBtn.hidden ? copyBtn : problem).focus();
+    });
+    inquiryLink = {
+      applyTrial(key) {
+        if (!ready || !(key in PROBLEMS)) return false;
+        problem.value = key;
+        fromTrial = true;
+        unlinkBtn.hidden = false;
+        render();
+        const box = byId('solio-inquiry');
+        if (box && typeof box.scrollIntoView === 'function') {
+          box.scrollIntoView({ block: 'start' });
+        }
+        if (!draftEl.hasAttribute('tabindex')) draftEl.setAttribute('tabindex', '-1');
+        try {
+          draftEl.focus({ preventScroll: true });
+        } catch {
+          draftEl.focus();
+          if (box && typeof box.scrollIntoView === 'function') {
+            box.scrollIntoView({ block: 'start' });
+          }
+        }
+        return true;
+      },
+      clearTrial() {
+        if (!fromTrial && unlinkBtn.hidden) return;
+        fromTrial = false;
+        unlinkBtn.hidden = true;
+        if (ready) render();
+      },
+    };
+  }
+
   window.addEventListener('pageshow', () => {
+    if (hasUnlink) unlinkBtn.hidden = !fromTrial;
     clearStatus();
     render();
   });

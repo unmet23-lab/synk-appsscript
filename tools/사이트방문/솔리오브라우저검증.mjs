@@ -65,7 +65,7 @@ async function 환경(t, { 모바일 = false, 자동 = false, 거부 = false, �
     if (거부) Object.defineProperty(navigator,'globalPrivacyControl',{get:()=>true});
     if (차단) Object.defineProperty(window,'localStorage',{get(){throw new Error('unavailable')}});
     for(const type of ['click','auxclick']) document.addEventListener(type,e=>{
-      if(e.target.closest('a')) e.preventDefault();
+      if(e.target.closest('a:not(#trial-use)')) e.preventDefault();
     },true);
   },{자동,거부,차단});
   async function 열기(주소, 고정시각) {
@@ -112,6 +112,7 @@ for (const 쪽 of 경로) for (const 모바일 of [false,true]) {
     const day = data.pages[경로.indexOf(쪽)].days[0];
     const expected = Object.fromEntries(noms.map(n=>[n,1]));
     if (쪽===경로[0]) for (const key of ['cake_try','cake_consult','cake_contact']) expected[key]=day.date<"2026-12-15"?null:0;
+    if (쪽===경로[0]) expected.cake_finish=day.date<"2026-12-16"?null:0;
     assert.deepEqual(day.counts,expected);
   });
 }
@@ -207,6 +208,8 @@ test('공방 활동은 방문 통계를 끈 경우 기록하지 않는다',async
   const {기록,오류,열기,누름}=await 환경(t,{거부:true});
   const p=await 열기('/shift/solio/');
   await 누름(p,'#trial-topper');
+  await 누름(p,'#trial-finish');
+  await 누름(p,'#trial-use');
   await 누름(p,'#ws-web');
   await p.waitForTimeout(200);
   assert.deepEqual(오류,[]);
@@ -232,5 +235,37 @@ for (const [대상,행동] of [
     if (행동==='contact') 입력.push('solio_cake_consult');
     assert.deepEqual(기록.map(x=>x.행동).sort(),입력.sort());
     for(const data of 기록) assert.deepEqual(data,{판:'action-v1',쪽:경로[0],행동:data.행동});
+  });
+}
+
+for (const 모바일 of [false,true]) {
+  test((모바일?'모바일':'PC')+' 가상 주문 완료와 상담 초안 연결은 직접 조작한 때만 각각 하루 한 번 센다',async t=>{
+    const {기록,오류,열기,누름}=await 환경(t,{모바일});
+    const p=await 열기(경로[0]);
+    const 완료=()=>기록.filter(x=>x.행동==='solio_cake_finish');
+    await p.locator('#trial-finish').evaluate(el=>el.click());
+    await 누름(p,'#trial-done');
+    await p.locator('#trial-paid').fill('-3');
+    await p.waitForTimeout(200);
+    assert.equal(완료().length,0);
+    assert(!await p.locator('#trial-complete').isVisible());
+    await p.locator('#trial-paid').fill('27186');
+    await 누름(p,'#trial-finish');
+    await p.locator('#trial-complete').waitFor();
+    await p.waitForTimeout(300);
+    assert.deepEqual(기록.map(x=>x.행동).sort(),['solio_cake_finish','solio_cake_try','solio_view']);
+    await p.locator('#trial-topic').selectOption('askB');
+    if (모바일) await 누름(p,'#trial-use');
+    else await p.locator('#trial-use').click({modifiers:['Control']});
+    assert.equal(p.context().pages().length,1);
+    assert(['ws-draft-title','ws-draft'].includes(await p.evaluate(()=>document.activeElement.id)));
+    assert.equal(await p.locator('#ws-problem').inputValue(),'askB');
+    assert.doesNotMatch(await p.locator('#ws-draft').innerText(),/27,?186|askB/);
+    await p.reload();
+    await 누름(p,'#trial-finish');
+    await p.waitForTimeout(300);
+    assert.deepEqual(오류,[]);
+    assert.deepEqual(기록.map(x=>x.행동).sort(),['solio_cake_consult','solio_cake_finish','solio_cake_try','solio_view']);
+    for(const data of 기록)assert.deepEqual(data,{판:'action-v1',쪽:경로[0],행동:data.행동});
   });
 }

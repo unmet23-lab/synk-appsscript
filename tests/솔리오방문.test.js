@@ -22,7 +22,7 @@ test('기존 방문 횟수, 순브라우저, 버튼, 설치 파일과 여러 상
   assert.equal(asOf, '2026-12-14 03:00');
   assert.equal(한글.days.length, 7);
   assert.equal(한글.days[0].visits, 2);
-  assert.deepEqual(한글.days[0].counts, { view:1, download:1, file:1, consult:1, task:1, setup:1, marketing:0, company:1, form:1, contact:1, cake_try:null, cake_consult:null, cake_contact:null });
+  assert.deepEqual(한글.days[0].counts, { view:1, download:1, file:1, consult:1, task:1, setup:1, marketing:0, company:1, form:1, contact:1, cake_try:null, cake_finish:null, cake_consult:null, cake_contact:null });
   assert.equal(영어.days[0].counts.view, 2);
   assert.equal(영어.days[0].counts.contact, 0);
   for (const 쪽 of [한글, 영어]) {
@@ -33,7 +33,7 @@ test('기존 방문 횟수, 순브라우저, 버튼, 설치 파일과 여러 상
   const [국문] = 화면별행동(칸, 범위, [], 지금, new Map(), {});
   assert.equal(국문.날마다.at(-1).핵심행동, 1);
   assert.equal(국문.날마다.at(-1).전환율, null);
-  assert.deepEqual(목록[한], [...목록[영], 'solio_cake_try', 'solio_cake_consult', 'solio_cake_contact']);
+  assert.deepEqual(목록[한], [...목록[영], 'solio_cake_try', 'solio_cake_finish', 'solio_cake_consult', 'solio_cake_contact']);
 });
 
 test('측정 전과 0, 한국 자정과 수집 마감, 제외 표시, 초과, 잘못된 필드', () => {
@@ -94,16 +94,28 @@ test('공방 체험과 간편 상담 진입 및 메일이나 웹 양식 열기�
   const when='2026-12-17T12:00:00+09:00';
   const values=[머리, 행사('view', 한, when), 행사('cake_try', 한, when),
     행사('cake_consult', 한, when), 행사('cake_consult', 한, when),
+    행사('cake_finish', 한, when), 행사('cake_finish', 영, when),
+    행사('cake_finish', 한, when, {금액:27186}), 행사('cake_finish', 한, when, {선택:'askC'}),
     행사('cake_contact', 한, when), 행사('cake_contact', 한, when, {금액:20000}),
     행사('cake_try', 영, when), 행사('view', 영, when)];
   const [ko,en]=일별자료(values,범위,new Date('2026-12-17T13:15:00+09:00')).pages;
   const counts=ko.days[0].counts;
   assert.equal(counts.view,1);
   assert.equal(counts.cake_try,1);
+  assert.equal(counts.cake_finish,1);
+  assert.equal(en.days[0].counts.cake_finish,undefined);
+  assert(!JSON.stringify(ko).includes('27186'));
+  assert(!JSON.stringify(ko).includes('askC'));
   assert.equal(counts.cake_consult,2);
   assert.equal(counts.cake_contact,1);
   assert.equal(counts.contact,0,'공방 경로는 기존 공고 등 업무 상담 횟수와 구분');
   assert.equal(ko.days[0].visits,0);
   assert.equal(en.days[0].counts.cake_try,undefined);
   assert(!JSON.stringify(ko).includes('20000'));
+});
+
+test('체험 완료 공개 전날은 미측정, 공개 이후 미완료는 0회로 구분한다',()=>{
+  const values=[머리, ...['15','16','17'].map(day=>행사('view',한,'2026-12-'+day+'T02:00:00+09:00'))];
+  const days=일별자료(values,범위,new Date('2026-12-17T13:15:00+09:00')).pages[0].days;
+  assert.deepEqual(days.slice(0,3).map(d=>[d.counts.cake_try,d.counts.cake_finish]),[[0,0],[0,0],[0,null]]);
 });
