@@ -412,6 +412,27 @@ test('기본 로그인 판정은 agy 1.5.30의 새 자격 증명 이름(gemini:a
   assert.deepEqual(맥물음, ['security find-generic-password -s gemini -a antigravity-unified', 'security find-generic-password -s gemini -a antigravity']);
 });
 
+test('자격 증명을 묻는 명령이 시간 초과나 실행 실패로 끝나면 다음 이름을 묻지 않는다(12-16)', () => {
+  // 찾는 이름이 둘이라 멈춘 명령을 두 번 기다리면 최악 대기가 10초에서 20초로 는다. PC 앱은 그동안 창이 멈춘다.
+  // 실제 spawnSync는 시간 초과에 ETIMEDOUT, 없는 명령에 ENOENT를 error로 주고, 항목이 없을 때는 error 없이 끝난다(12-16 실측)
+  for (const 플랫폼 of ['win32', 'darwin']) {
+    for (const 코드 of ['ETIMEDOUT', 'ENOENT']) {
+      let 물음 = 0;
+      const 실행 = () => { 물음 += 1; return { status: null, stdout: '', error: Object.assign(new Error(코드), { code: 코드 }) }; };
+      assert.equal(계정.기본로그인있음({ 실행, 플랫폼 }), false, `${플랫폼} ${코드}`);
+      assert.equal(물음, 1, `${플랫폼} ${코드}`);
+    }
+  }
+  // 명령은 돌았고 종료 코드만 실패면 멈춘 것이 아니니 다음 이름까지 묻는다
+  const 대상들 = [];
+  const 실행 = (_명령, 인자) => {
+    대상들.push(인자[0]);
+    return 인자[0] === '/list:gemini:antigravity' ? { status: 0, stdout: '    대상: gemini:antigravity\r\n' } : { status: 1, stdout: '' };
+  };
+  assert.equal(계정.키링로그인있음({ 실행, 플랫폼: 'win32' }), true);
+  assert.deepEqual(대상들, ['/list:gemini:antigravity-unified', '/list:gemini:antigravity']);
+});
+
 test('기본 로그인도 없어 멈출 때는 계정 폴더마다 못 쓴 까닭과 찾아본 자격 증명 이름을 함께 말한다(12-16)', (t) => {
   무대(t);
   const 목록 = [{ 이름: '기본', 집: null }, { 이름: 'unmet25', 집: 'C:/x/gemini-um25aaaa' }, { 이름: 'unmet23', 집: 'C:/x/gemini-um23aaaa' },

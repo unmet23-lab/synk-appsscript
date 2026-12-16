@@ -37,13 +37,26 @@ const hasTargetLine=(text,target)=>new RegExp(`:\\s+(?:LegacyGeneric:target=)?${
 // 이 PC의 agy 기본 로그인(폴더가 아닌 공유 로그인)이 있는가. 값은 읽지 않고 항목만 본다.
 // Windows는 자격 증명 항목(대상 이름마다 정확히 찾는다 — cmdkey의 와일드카드 목록은 문서에 없는 동작이다), Linux는 홈의 파일 로그인,
 // macOS는 키체인 항목(서비스 gemini · 계정 위 목록)이다. 그 밖은 없다고 본다.
+// 묻는 명령이 시간 초과나 실행 실패(r.error)로 끝나면 다음 이름도 같은 까닭으로 멈추니 더 묻지 않는다. PC 앱은 그동안 창이 멈춰서,
+// 이름이 늘어도 기다림은 한 번(10초)에서 끝나야 한다(0.6.2 검수 pc062-로그인확인-1216b).
 function defaultSignedIn({run=spawnSync,platform=process.platform,home=os.homedir()}={}){
-  if(platform==='win32')return KEYRING_TARGETS.some(target=>{
-    const r=run('cmdkey',[`/list:${target}`],{encoding:'latin1',timeout:10000,windowsHide:true,stdio:['ignore','pipe','pipe']});
-    return r.status===0&&hasTargetLine(r.stdout,target);
-  });
+  if(platform==='win32'){
+    for(const target of KEYRING_TARGETS){
+      const r=run('cmdkey',[`/list:${target}`],{encoding:'latin1',timeout:10000,windowsHide:true,stdio:['ignore','pipe','pipe']});
+      if(r.error)return false;
+      if(r.status===0&&hasTargetLine(r.stdout,target))return true;
+    }
+    return false;
+  }
   if(platform==='linux')return signedIn(home);
-  if(platform==='darwin')return KEYRING_ACCOUNTS.some(account=>run('security',['find-generic-password','-s',KEYRING_SERVICE,'-a',account],{encoding:'utf8',timeout:10000,stdio:['ignore','ignore','ignore']}).status===0);
+  if(platform==='darwin'){
+    for(const account of KEYRING_ACCOUNTS){
+      const r=run('security',['find-generic-password','-s',KEYRING_SERVICE,'-a',account],{encoding:'utf8',timeout:10000,stdio:['ignore','ignore','ignore']});
+      if(r.error)return false;
+      if(r.status===0)return true;
+    }
+    return false;
+  }
   return false;
 }
 // 그 폴더로 agy를 띄울 때 더할 환경
