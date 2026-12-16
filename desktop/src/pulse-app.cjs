@@ -10,11 +10,21 @@ const PULSE_STAFF_ENTRY=PULSE_APP_ENTRY+'?mode=staff';
 // demo kept on the device; that single query may stay inside the window.
 const PULSE_DEMO_SEARCH='?demo=coffee',PULSE_DEMO_ENTRY=PULSE_APP_ENTRY+PULSE_DEMO_SEARCH;
 // Customer media carries the types the server accepts for project files
-// (studio-media.mjs, MP3·WAV attachments included).
-const MEDIA=/^\/pulse\/api\/(?:studio\/)?media\/[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i,MEDIA_TYPES=['video/mp4','video/webm','image/png','image/jpeg','audio/mpeg','audio/wav'];
+// (studio-media.mjs, MP3·WAV attachments included), up to its 100MB bound.
+// Delivered files (/pulse/api/media, client-delivery-media.mjs) may also be SRT
+// and WebVTT subtitles, which the server keeps to 256KiB. It sends them with
+// '; charset=utf-8'. A download's MIME type came without it (Electron 44.5.1,
+// measured 12-16); a parameter or capital letters never change the type, so
+// they are dropped before comparing. Studio media never serves subtitles, so
+// its address takes none.
+const MEDIA_ID='[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}';
+const DELIVERY_MEDIA=new RegExp(`^/pulse/api/media/${MEDIA_ID}$`,'i'),STUDIO_MEDIA=new RegExp(`^/pulse/api/studio/media/${MEDIA_ID}$`,'i');
+const bounded=(types,max)=>Object.freeze(Object.fromEntries(types.map(type=>[type,max])));
+const MEDIA_LIMITS=bounded(['video/mp4','video/webm','image/png','image/jpeg','audio/mpeg','audio/wav'],100*1024*1024);
+const DELIVERY_LIMITS=Object.freeze({...MEDIA_LIMITS,...bounded(['application/x-subrip','text/vtt'],256*1024)});
 // The demo's 「파일 받기」 serves only its prepared sample videos: the Dodam first draft and
 // the finished Dodam film since 12-05, plus the two earlier samples for pages opened before that.
-const DEMO_MEDIA=/^\/pulse-app\/(?:demo-assets\/(?:preview-v[12]|dodam-v1)\.mp4|assets\/films\/dodam-heavy-v1\.mp4)$/,DEMO_MEDIA_TYPES=['video/mp4'];
+const DEMO_MEDIA=/^\/pulse-app\/(?:demo-assets\/(?:preview-v[12]|dodam-v1)\.mp4|assets\/films\/dodam-heavy-v1\.mp4)$/,DEMO_LIMITS=bounded(['video/mp4'],100*1024*1024);
 // Public pages under the app open in the browser like other new-tab links: the
 // production library (only its model query is passed on) and static media
 // files under /pulse-app/assets/. The shell itself never leaves the window.
@@ -89,8 +99,11 @@ function pulseAppRequestAllowed(details){
   const url=fixedUrl(details.url),referrer=fixedUrl(details.referrer);
   return !!url&&url.origin!==PULSE_APP_ORIGIN&&['image','media'].includes(details.resourceType)&&referrer?.origin===PULSE_APP_ORIGIN&&(!details.initiatorOrigin||details.initiatorOrigin===PULSE_APP_ORIGIN);
 }
-function pulseAppMediaTypes(value){const url=fixedUrl(value);if(!url||url.origin!==PULSE_APP_ORIGIN||url.search||url.hash)return null;return MEDIA.test(url.pathname)?MEDIA_TYPES:DEMO_MEDIA.test(url.pathname)?DEMO_MEDIA_TYPES:null;}
-function pulseAppMediaAllowed(value){return !!pulseAppMediaTypes(value);}
+// The byte bound of each MIME type a project file address may download, or null for any other address.
+function pulseAppDownloadLimits(value){const url=fixedUrl(value);if(!url||url.origin!==PULSE_APP_ORIGIN||url.search||url.hash)return null;return DELIVERY_MEDIA.test(url.pathname)?DELIVERY_LIMITS:STUDIO_MEDIA.test(url.pathname)?MEDIA_LIMITS:DEMO_MEDIA.test(url.pathname)?DEMO_LIMITS:null;}
+// The bound for this address and type, or 0 when it may not download at all.
+function pulseAppDownloadLimit(value,mimeType){const limits=pulseAppDownloadLimits(value),type=typeof mimeType==='string'?mimeType.split(';')[0].trim().toLowerCase():'';return limits&&Object.hasOwn(limits,type)?limits[type]:0;}
+function pulseAppMediaAllowed(value){return !!pulseAppDownloadLimits(value);}
 function pulseAppPublicPage(url){return url.origin===PULSE_APP_ORIGIN&&!url.hash&&(url.pathname===PULSE_LIBRARY?!url.search||LIBRARY_QUERY.test(url.search):PUBLIC_ASSET.test(url.pathname)&&!url.search);}
 function pulseAppExternalDestination(value){if(value===PULSE_STAFF_ENTRY)return value;const url=fixedUrl(value);return url&&(url.origin!==PULSE_APP_ORIGIN||pulseAppPublicPage(url))?url.href:null;}
 // The cookie jar follows the signed-in SYNK ID or a signed-out guest; a
@@ -186,8 +199,8 @@ function createPulseApp({clientId,getAccount,getRenewingAccount=()=>null,getAcco
     installDraftExitGuard({contents,window:window.dialogParent(),dialog,text:PULSE_EXIT_TEXT});
     contents.on('will-prevent-unload',event=>{if(!event.defaultPrevented&&!window.isDestroyed())onUnloadKept();});
     const download=(event,item,source)=>{
-      const max=100*1024*1024,types=pulseAppMediaTypes(item.getURL());
-      if(source!==contents||!types?.includes(item.getMimeType())||item.getTotalBytes()>max){event.preventDefault();return;}
+      const max=pulseAppDownloadLimit(item.getURL(),item.getMimeType());
+      if(source!==contents||!max||item.getTotalBytes()>max){event.preventDefault();return;}
       item.on('updated',()=>{if(item.getTotalBytes()>max||item.getReceivedBytes()>max)item.cancel();});
       item.setSaveDialogOptions({title:'PULSE 프로젝트 파일 저장',defaultPath:path.join(getDownloads(),path.basename(item.getFilename()))});
     };

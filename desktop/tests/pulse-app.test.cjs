@@ -247,6 +247,31 @@ test('downloads accept only customer media routes, safe MIME and bounded size',a
   // MP3·WAV project attachments (「첨부 받기」) are the server's other accepted types.
   for(const [mime,ok] of [['audio/mpeg',true],['audio/wav',true],['audio/x-wav',false],['audio/ogg',false],['text/html',false]]){const before=prevented;item.getMimeType=()=>mime;item.getTotalBytes=()=>1024;s.emit('will-download',event,item,w.webContents);assert.equal(prevented===before,ok,mime);}
 });
+// The server delivers SRT and WebVTT subtitles only from /pulse/api/media, up to 256KiB, as
+// 'application/x-subrip; charset=utf-8' and 'text/vtt; charset=utf-8' (client-delivery-media.mjs).
+// Electron 44.5.1 handed the bare types to will-download (measured 12-16 against the real server code).
+test('delivered SRT and WebVTT subtitles save from the delivery route only, within the server bound',async()=>{
+  const id='00000000-0000-4000-8000-000000000002',delivery=ORIGIN+'/pulse/api/media/'+id,KiB=1024;
+  const f=fixture();await f.service.open();const w=f.windows[0],s=f.latestSession;
+  const attempt=({url=delivery,mime='application/x-subrip',total=146,source=w.webContents,name='도담중공업 광고_자막.srt'}={})=>{let prevented=false,options=null;const item=new EventEmitter();Object.assign(item,{getURL:()=>url,getMimeType:()=>mime,getTotalBytes:()=>total,getReceivedBytes:()=>0,getFilename:()=>name,setSaveDialogOptions:value=>{options=value;},cancel(){this.cancelled=true;}});s.emit('will-download',{preventDefault(){prevented=true;}},item,source);return {prevented,options,item};};
+  for(const [mime,name] of [['application/x-subrip','광고_자막.srt'],['text/vtt','광고_자막.vtt']]){
+    const saved=attempt({mime,name});assert.equal(saved.prevented,false,mime);assert.equal(saved.options.title,'PULSE 프로젝트 파일 저장');assert.equal(path.basename(saved.options.defaultPath),name);
+    // A charset parameter or capitals never change the type.
+    for(const spelled of [mime+'; charset=utf-8',mime.toUpperCase(),' '+mime+' ;charset=UTF-8'])assert.equal(attempt({mime:spelled}).prevented,false,spelled);
+    assert.equal(attempt({mime,total:256*KiB}).prevented,false,mime+' at the bound');assert.equal(attempt({mime,total:256*KiB+1}).prevented,true,mime+' over the bound');
+    // Without a length the bytes are bounded as they arrive.
+    const growing=attempt({mime,total:0});assert.equal(growing.prevented,false);growing.item.getReceivedBytes=()=>256*KiB;growing.item.emit('updated');assert.equal(growing.item.cancelled,undefined,mime);
+    growing.item.getReceivedBytes=()=>256*KiB+1;growing.item.emit('updated');assert.equal(growing.item.cancelled,true,mime);
+    // Studio media and the demo samples never serve subtitles, and another page's download is never this window's.
+    for(const url of [ORIGIN+'/pulse/api/studio/media/'+id,ENTRY+'demo-assets/preview-v2.mp4',delivery+'?x=1',delivery+'#t=1',ORIGIN+'/api/client-projects/p/delivery/media/'+id,'https://evil.invalid/pulse/api/media/'+id])assert.equal(attempt({url,mime}).prevented,true,url+' '+mime);
+    assert.equal(attempt({mime,source:{}}).prevented,true,mime);
+  }
+  // Other text types and spellings stay refused, as do names an object inherits.
+  for(const mime of ['text/plain','text/html','application/octet-stream','text/srt','application/srt','text/x-ssa','text/vtt-x','','constructor','__proto__','toString',null])assert.equal(attempt({mime}).prevented,true,String(mime));
+  // Video, image and sound keep their 100MB bound on the delivery route; only subtitles have the small one.
+  for(const mime of ['video/mp4','video/webm','image/png','image/jpeg','audio/mpeg','audio/wav']){assert.equal(attempt({mime,total:100*KiB*KiB}).prevented,false,mime);assert.equal(attempt({mime,total:100*KiB*KiB+1}).prevented,true,mime);}
+  assert.equal(attempt({mime:'video/mp4',url:ORIGIN+'/pulse/api/studio/media/'+id,total:300*KiB}).prevented,false);
+});
 test('the demo download accepts only its prepared sample MP4s, bounded like customer media',async()=>{
   for(const file of ['preview-v1.mp4','preview-v2.mp4','dodam-v1.mp4'])assert.equal(pulseAppMediaAllowed(ENTRY+'demo-assets/'+file),true,file);
   assert.equal(pulseAppMediaAllowed(ENTRY+'assets/films/dodam-heavy-v1.mp4'),true);
