@@ -110,6 +110,44 @@ test('웹자리있나: ego 빈 자리에서 gemini 줄에 먼저 선 번호표�
   assert.equal(묻기(), true, '상태를 읽지 못하면 옛길(웹)');
 });
 
+test('웹자리있나(12-17): 답 기다림에 ego 자리를 돌려주니 꺼지지도 쉬지도 않고 아무도 쥐지 않은 gemini 줄에서 번호표를 빼 센다 · 옛길(off)은 자리와 줄 가운데 적은 쪽', () => {
+  const { 웹자리있나, 빈줄수 } = require('../tools/lib/카본웹부르기.js');
+  const 방 = fs.mkdtempSync(path.join(os.tmpdir(), 'synk-webline-'));
+  const 상태파일 = path.join(방, 'state.json'), 큐폴더 = path.join(방, 'gemini.queue');
+  fs.mkdirSync(큐폴더);
+  const 지금 = Date.now();
+  const 줄 = (키, 덧 = {}) => ({ 줄: `gemini-${키}`, 꺼짐: false, 쥔이: null, ...덧 });
+  const 쉰줄 = new Set();
+  const 줄쉼 = (이름) => (쉰줄.has(이름) ? { 까지: 지금 + 60_000 } : null);
+  const 자리 = (pid) => ({ id: `x${pid}`, pid, tag: 'argonweb', startedAt: new Date(지금 - 60_000).toISOString() });
+  // 자리 둘이 모두 찼어도(보내는 몇 분뿐이라) 빈 줄이 있으면 웹
+  fs.writeFileSync(상태파일, JSON.stringify({ active: [자리(11), 자리(12)] }));
+  const 묻기 = (줄들, 덧 = {}) => 웹자리있나({ 상태파일, 큐폴더, 상한: 2, 지금, pidAlive: () => true, 줄들, 줄쉼, ...덧 });
+  const 여섯 = ['a', 'b', 'c', 'd', 'e', 'f'];
+  assert.equal(묻기(여섯.map((k) => 줄(k))), true, '자리는 찼어도 줄 여섯이 비었다');
+  assert.equal(빈줄수({ 줄들: 여섯.map((k) => 줄(k)), 줄쉼, 지금 }), 6);
+  const 다쥠 = 여섯.map((k) => 줄(k, { 쥔이: `argonweb-${k}` }));
+  assert.equal(묻기(다쥠), false, '여섯 줄이 모두 답을 기다리는 중이면 agy');
+  const 하나빔 = 여섯.map((k) => 줄(k, k === 'c' ? {} : { 쥔이: `argonweb-${k}` }));
+  assert.equal(묻기(하나빔), true, '한 줄이 비었다');
+  fs.writeFileSync(path.join(큐폴더, '1797397516_남의일'), '');
+  assert.equal(묻기(하나빔), false, '빈 줄 하나를 먼저 선 번호표가 가져간다');
+  fs.rmSync(path.join(큐폴더, '1797397516_남의일'));
+  쉰줄.add('gemini-c');
+  assert.equal(묻기(하나빔), false, '쉬는 줄은 세지 않는다');
+  쉰줄.clear();
+  assert.equal(묻기(하나빔.map((l) => (l.줄 === 'gemini-c' ? { ...l, 꺼짐: true } : l))), false, '꺼진 줄은 세지 않는다');
+  // 옛길(SYNK_EGO_WAIT_RELEASE=off)은 답 기다림에도 자리를 쥐니 자리와 빈 줄 가운데 적은 쪽
+  const 옛길 = { env: { ...process.env, SYNK_EGO_WAIT_RELEASE: 'off' } };
+  assert.equal(묻기(여섯.map((k) => 줄(k)), 옛길), false, '옛길은 자리 둘이 차면 agy');
+  fs.writeFileSync(상태파일, JSON.stringify({ active: [자리(11)] }));
+  assert.equal(묻기(여섯.map((k) => 줄(k)), 옛길), true);
+  assert.equal(묻기(다쥠, 옛길), false, '옛길도 줄이 모두 차면 agy');
+  // 시험 맥락에서 줄들을 주지 않으면 실제 공용 차례를 읽지 않는다(모름 → 자리 셈)
+  assert.equal(빈줄수({ env: { NODE_TEST_CONTEXT: 'child' } }), null);
+  assert.equal(빈줄수({ 줄들: [], 줄쉼, 지금 }), null, '줄이 하나도 없으면 모름');
+});
+
 test('후캡처고르기: 화면마다 넓은 폭 먼저, 남으면 좁은 폭, 넷까지 · 폴더 밖 · 없는 파일은 뺀다', () => {
   const 폴더 = fs.mkdtempSync(path.join(os.tmpdir(), 'synk-cap-'));
   const 쓰기 = (rel) => { const p = path.join(폴더, rel); fs.mkdirSync(path.dirname(p), { recursive: true }); fs.writeFileSync(p, 'x'); return rel; };

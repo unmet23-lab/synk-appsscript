@@ -249,6 +249,7 @@ function 페이지글(job, u, mode, 계정 = '') {
     ...(job.동의허락 ? { 동의허락: job.동의허락 } : {}), // 있을 때만 페이지가 영상 권리 동의 창의 「동의」를 누른다
     ...(mode === '보내기' && job.수준 === '보통' ? { 수준: '보통' } : {}), // 사라진 뒤 한 번 다시 보내는 맹검만(12-05) — 페이지가 「보통」을 고른다
     ...(job.upload ? { upload: job.upload } : {}), // 올리기 잠금 { lock, key, deadline } — 파일을 올리는 보내기만(페이지돌리기가 쥔 뒤)
+    ...(job.답기다림 ? { 답기다림: 슬래시(job.답기다림) } : {}), // 답 기다림에 들면 페이지가 쓰는 파일 — 페이지한번이 보고 ego 자리를 돌려준다(12-17)
   };
   return `globalThis.JOB = ${JSON.stringify(JOB)};\n${판단머리()}\n${fs.readFileSync(페이지, 'utf8')}`;
 }
@@ -897,6 +898,7 @@ const 설정 = {
   탭수명분: 120, // 공간 정리가 이만큼 넘게 열린 관리 탭은 답이 생기는 중이어도 닫는다(12-07 — 며칠씩 사는 탭을 막는다)
   정리상한: 90_000, // 공간 정리 실행기 한 번의 상한 — 넘기면 끄고 넘어간다(보내기 · 받기와 상관없다)
   공간정리: null, // 시험용 — 함수(space, 서버)면 ego로 정리 스크립트를 돌리는 대신 부른다
+  ego자리: null, // 시험용 — 함수(opts, fn)면 lib/ego차례.js의 ego실행감싸기 대신 부른다(가짜 실행기로 자리를 돌려주는지 볼 때)
 };
 const 때 = (ms) => new Date(ms).toLocaleTimeString('sv-SE', { timeZone: 'Asia/Seoul' }).slice(0, 5);
 const 분수 = (ms) => Math.max(0, Math.round(ms / 60_000));
@@ -1164,17 +1166,27 @@ function 실행기기록(job, u, mode) {
 // 실행기 출력은 끝에 한꺼번에 올 때가 있어(현장노트 gemini_사진) 잠금이 풀렸는지는 owner.json으로 본다. 선택 = { 이름(줄 이름), 그만() }
 // ego 차례(축 3-C, lib/ego차례.js) — 실제 ego-browser를 띄우는 한 번을 이 PC의 ego 동시 상한(평시 2 · LoRA 학습 중 1) 안에서 돈다.
 // 하위 미학맹검.js는 이 도구를 부르므로 따로 잡지 않는다. 시험이 실행기를 가짜로 바꿨거나 시험 맥락이면 그대로 지난다(기다림 상한을 넘겨도 진행).
+// 자리는 탭을 열고 모드를 고르고 올리고 보내는 동안만 쥔다(12-17 유호님 「고쳐 줘」). 페이지가 답 기다림에 들며 쓰는 파일(JOB.답기다림)을
+// 페이지한번이 보면 바로 돌려주고, 탭과 실행기는 답을 받을 때까지 그대로 둔다 — 여섯 줄이 있어도 답을 기다리는 두 건이 자리를 쥐어 한 번에 두 건만
+// 돌던 것을 푼다. 확인 · 보내기 전에 끝난 실행은 끝날 때 돌려준다. SYNK_EGO_WAIT_RELEASE=off면 옛길대로 답을 받을 때까지 쥔다.
 const 기본에고 = 설정.에고;
+const 기다림에도쥠 = (env = process.env) => /^(?:0|false|off|끔)$/i.test(String(env.SYNK_EGO_WAIT_RELEASE ?? '').trim());
 async function 페이지돌리기(job, u, mode, 계정, 선택 = {}) {
-  if (설정.에고 !== 기본에고 || process.env.NODE_TEST_CONTEXT) return 페이지한번(job, u, mode, 계정, 선택);
-  return require('./lib/ego차례.js').ego실행감싸기({ tag: 'argonweb' }, () => {
+  // 시험이 진짜 자리 도구를 임시 상태 폴더로 넣었으면(설정.ego자리) 시험 맥락이어도 그것으로 잡는다
+  const 시험자리 = typeof 설정.ego자리 === 'function' ? 설정.ego자리 : null;
+  if (!시험자리) {
+    if (설정.에고 !== 기본에고 || process.env.NODE_TEST_CONTEXT) return 페이지한번(job, u, mode, 계정, 선택);
+  }
+  const ego실행감싸기 = 시험자리 || require('./lib/ego차례.js').ego실행감싸기;
+  return ego실행감싸기({ tag: 'argonweb' }, (손잡이) => {
     // 자리를 기다린(최대 15분) 사이 보내기가 그만되었으면 페이지를 띄우지 않는다(GA6) — 아래 올리기 잠금 대기의 그만과 같은 꼴로 돌려준다
     if (mode === '보내기' && typeof 선택.그만 === 'function' && 선택.그만()) {
       const 기록 = 실행기기록(job, u, mode);
       기록.끝({ code: null, 그만: true });
       return { code: null, 출력: '', 기록: 기록.기록, 그만: true };
     }
-    return 페이지한번(job, u, mode, 계정, 선택);
+    const 놓기 = 손잡이 && typeof 손잡이.release === 'function' && !기다림에도쥠() ? () => 손잡이.release() : null;
+    return 페이지한번(job, u, mode, 계정, { ...선택, 자리놓기: 놓기 });
   });
 }
 
@@ -1199,7 +1211,10 @@ async function 페이지한번(job, u, mode, 계정, 선택 = {}) {
     }
     if (!잠금) { 기록.끝({ code: null, 그만: true }); return { code: null, 출력: '', 기록: 기록.기록, 그만: true }; }
   }
-  const script = 페이지글(잠금 ? { ...job, upload: { lock: 슬래시(잠금.폴더), key: 잠금.열쇠, deadline: 잠금.상한 } } : job, u, mode, 계정);
+  // 답 기다림 알림 파일(12-17) — 자리를 돌려줄 수 있을 때만 페이지에 준다. 실행마다 새 기록 폴더라 앞 실행이 남긴 파일을 잘못 보지 않는다
+  const 놓기 = typeof 선택.자리놓기 === 'function' ? 선택.자리놓기 : null;
+  const 기다림파일 = 놓기 ? path.join(기록.기록.폴더, '답기다림') : '';
+  const script = 페이지글({ ...job, ...(잠금 ? { upload: { lock: 슬래시(잠금.폴더), key: 잠금.열쇠, deadline: 잠금.상한 } } : {}), ...(기다림파일 ? { 답기다림: 기다림파일 } : {}) }, u, mode, 계정);
   const 상한 = (mode === '확인' ? 5 : 답기다림분(job, mode) + 18) * 60_000; // 페이지 스크립트 자체 상한(올리기 · 보냄 확인 · 답) 뒤의 마지막 그물 — 확인은 화면 하나라 5분
   // 이름 붙은 ego에서 도는 줄은 그 서버로(차례 `계정`의 ego=) — 메인 ego에서 그 줄 주소를 열면 다른 계정이다. 리눅스는 나무째 끄려고 따로 무리를 만든다
   const child = spawn(job.서버 ? 설정.이름에고(job.서버) : 설정.에고, { shell: true, windowsHide: true, detached: process.platform !== 'win32' });
@@ -1217,6 +1232,16 @@ async function 페이지한번(job, u, mode, 계정, 선택 = {}) {
   const 전체 = setTimeout(() => 나무끄기(child), 상한);
   let 넘김 = '', 짧게 = null, 죽임 = false;
   child.stdin.end(script);
+  // 페이지가 답 기다림에 들면 ego 자리를 돌려준다(12-17) — 실행기 출력은 끝에 한꺼번에 올 때가 있어(현장노트 gemini_사진) 파일로 본다
+  let 자리놓은때 = null;
+  const 자리살핌 = 놓기 ? setInterval(() => {
+    if (자리놓은때 || !fs.existsSync(기다림파일)) return;
+    자리놓은때 = Date.now();
+    clearInterval(자리살핌);
+    놓기();
+    console.log(`  ${시각()} 답 기다림 — ego 자리를 돌려준다(탭은 답을 받을 때까지 둔다)`);
+  }, 설정.살핌) : null;
+  if (자리살핌 && typeof 자리살핌.unref === 'function') 자리살핌.unref(); // 실행기가 끝나면 아래에서 멈춘다 — 혹시 남아도 프로세스를 붙잡지 않는다
   if (잠금) {
     const 여유 = 설정.끄기여유;
     for (;;) {
@@ -1247,10 +1272,12 @@ async function 페이지한번(job, u, mode, 계정, 선택 = {}) {
   const code = await 닫힘;
   clearTimeout(전체);
   if (짧게) clearTimeout(짧게);
+  if (자리살핌) clearInterval(자리살핌);
   if (잠금) 잠금.풀기(); // 남았으면(열쇠가 같을 때만)
-  기록.끝({ code, signal: child.signalCode || null, 넘김, 죽임, 관닫음, 실행오류, scriptSha256: crypto.createHash('sha256').update(script).digest('hex') });
+  const 자리놓음 = 자리놓은때 ? new Date(자리놓은때).toISOString() : null; // 답 기다림에 자리를 돌려준 때(없으면 끝날 때 돌려줌)
+  기록.끝({ code, signal: child.signalCode || null, 넘김, 죽임, 관닫음, 실행오류, 자리놓음, scriptSha256: crypto.createHash('sha256').update(script).digest('hex') });
   console.log(`    실행기 원문 · ${기록.기록.폴더}`);
-  return { code, 출력: 기록.출력() + (실행오류 ? `\n${실행오류}` : ''), 기록: 기록.기록, 넘김, 죽임, ...(잠금 ? { 상한분: 분수(잠금.상한 - 잠금.잡은때) } : {}) };
+  return { code, 출력: 기록.출력() + (실행오류 ? `\n${실행오류}` : ''), 기록: 기록.기록, 넘김, 죽임, 자리놓음, ...(잠금 ? { 상한분: 분수(잠금.상한 - 잠금.잡은때) } : {}) };
 }
 
 // 전체 = 이 묶음의 작업들 — 읽기가 사이드바에서 찾을 때 다른 작업이 쓴 대화 · 같은 지시문 작업을 가린다(찾기정보, 부를 때마다 새로 본다)
@@ -1788,7 +1815,7 @@ module.exports = {
   지시문읽기, 점검한편, 점검, 모호한좌우, 충돌표, 첨부한도, 지시문한도, 그림한도, 풀기기다림, 기본답분, 기본공간, 기본프로필, 페이지, 새답, 다시할일,
   글정규화, 대화아이디, 대화견주기, 보낸때, 표시계정, 표시풀까, 풀린기록, Gemini오류답, 빈답몸, 답파일글, 답파일몸, 오류답글, 오류답파일, 답있음, 올리기뒤기다림, 올리기끝상한초, 답대화, 표시읽기, 찾기정보, 표식붙이기, 표식길이, 이번표식,
   카본인가, 수준순위, 가장높은수준, 고를수준, 카본모드맞나, 권한창꼴, 공간고르기,
-  설정, 살아있나, 올리기상한, 올리기상한계산, 잠금주인읽기, 잠금풀기, 줄주인, 멈춘주인, 잠금치우기, 올리기잠금, 폴더표, 페이지돌리기, 한건, 돌리기,
+  설정, 살아있나, 올리기상한, 올리기상한계산, 잠금주인읽기, 잠금풀기, 줄주인, 멈춘주인, 잠금치우기, 올리기잠금, 폴더표, 페이지돌리기, 기다림에도쥠, 한건, 돌리기,
   다른에고프로필, 줄표, 줄서버, 줄키, 줄자리, 고른줄키, 표시줄, 쓸줄, 줄들읽기, 줄계정표, 줄계정읽기, 꺼진줄, 줄끄기, 서버통로, 서버준비, 쓰임기록, 확인,
   역할줄차례, 쉼분, 쉼파일, 줄쉼, 줄쉬게, 쉼까닭, 공간정리, 정리페이지,
   영상작업인가, 영상동의파일, 영상동의막힘, 영상동의막기, 영상동의창인가, 기본영상동의허락,

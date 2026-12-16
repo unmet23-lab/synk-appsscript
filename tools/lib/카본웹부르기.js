@@ -58,22 +58,17 @@ function 통로고르기({ 종류 = '', 강제 = null, env = process.env } = {})
 }
 
 /**
- * 지금 웹에 바로 설 수 있나(12-16) — ego 빈 자리(이 PC 동시 2, LoRA 학습 중 1 — tools/lib/ego차례.js)에서 gemini 줄에 먼저 선 번호표 수를 빼
- * 1 이상이면 웹. 웹 한 건은 ego 자리를 10분 남짓 쥔다. 백엔드 묶음은 자리가 없으면 기다리지 않고 agy로 바로 보낸다 — 세션의 올리기가 늦지 않고,
- * ego 자리 기다림 상한(15분)을 넘겨 자리 수를 넘기는 일(12-09 ego 응답없음)도 없다. 화면 묶음은 그림을 보는 웹이 낫으니 기다린다(검수묶음 카본).
- * 상태를 읽지 못하면 웹(옛길)으로 본다. 시험은 상태파일 · 큐폴더 · 상한 · pidAlive를 넣는다.
+ * 지금 웹에 바로 설 수 있나(12-16, 12-17 줄로 바꿈) — 지금 비어 있는 gemini 줄 수에서 줄에 먼저 선 번호표 수를 빼 1 이상이면 웹.
+ * 백엔드 묶음은 자리가 없으면 기다리지 않고 agy로 바로 보낸다 — 세션의 올리기가 늦지 않게. 화면 묶음은 그림을 보는 웹이 낫으니 기다린다(검수묶음 카본).
+ * 12-16에는 ego 빈 자리(이 PC 동시 2, LoRA 학습 중 1 — tools/lib/ego차례.js)로 쟀다. 웹 한 건이 답을 기다리는 10~20분 내내 그 자리를 쥐어 줄 여섯보다
+ * 자리 둘이 먼저 찼다. 12-17부터 아르곤웹.js가 탭을 열고 올리고 보내는 몇 분만 자리를 쥐고 답을 기다리는 동안은 돌려주므로, 이제는 줄이 먼저 찬다 —
+ * 꺼지지도 쉬지도 않고 아무도 쥐지 않은 줄만 센다. 자리는 몇 분 안에 돌아오니 따지지 않는다. 줄을 읽지 못하면 옛 자리 셈으로, 그것도 못 읽으면 웹(옛길)으로 본다.
+ * 자리 셈은 SYNK_EGO_WAIT_RELEASE=off(답 기다림에도 자리를 쥐는 옛길)일 때도 쓴다 — 그때는 자리 수와 빈 줄 수 가운데 적은 쪽이다.
+ * 시험은 상태파일 · 큐폴더 · 상한 · pidAlive와 줄들([{ 줄, 꺼짐, 쥔이 }]) · 줄쉼(줄 → 쉼 기록 | null)을 넣는다.
  */
-function 웹자리있나({ env = process.env, 지금 = Date.now(), 상태파일 = null, 큐폴더 = null, 상한 = null, pidAlive = null } = {}) {
+function 웹자리있나({ env = process.env, 지금 = Date.now(), 상태파일 = null, 큐폴더 = null, 상한 = null, pidAlive = null, 줄들 = null, 줄쉼 = null } = {}) {
   try {
     const ego = require('./ego차례.js');
-    if (상한 == null && ego.차례꺼짐(env)) return true;
-    const 살아있나 = typeof pidAlive === 'function' ? pidAlive : ego.기본pidAlive;
-    let 쥔 = 0;
-    try {
-      const j = JSON.parse(fs.readFileSync(상태파일 || path.join(ego.기본상태폴더(env), 'state.json'), 'utf8'));
-      쥔 = (Array.isArray(j?.active) ? j.active : [])
-        .filter((x) => x && 살아있나(Number(x.pid)) && !(지금 - Date.parse(x.startedAt) > 6 * 3_600_000)).length;
-    } catch (e) { if (e?.code !== 'ENOENT') throw e; }
     let 선표 = 0;
     const 큐 = 큐폴더 || path.join(path.dirname(env.SYNK_CHARYE_PY || path.join(os.homedir(), 'Documents', 'synk-vendor', '_공용차례', '차례.py')), 'gemini.queue');
     try {
@@ -82,9 +77,36 @@ function 웹자리있나({ env = process.env, 지금 = Date.now(), 상태파일 
         if (지금 - fs.statSync(path.join(큐, f)).mtimeMs < 5 * 60_000) 선표 += 1; // 5분 넘게 안 고친 번호표는 차례.py가 치우는 묵은 표
       }
     } catch (e) { if (e?.code !== 'ENOENT') throw e; }
-    const 자리 = Number.isInteger(상한) && 상한 > 0 ? 상한 : ego.상한({ env });
-    return 자리 - 쥔 - 선표 >= 1;
+    const 빈줄 = 빈줄수({ 줄들, 줄쉼, 지금, env });
+    const 기다림에도쥠 = /^(?:0|false|off|끔)$/i.test(String(env.SYNK_EGO_WAIT_RELEASE ?? '').trim());
+    if (빈줄 != null && !기다림에도쥠) return 빈줄 - 선표 >= 1;
+    if (상한 == null && ego.차례꺼짐(env)) return 빈줄 == null ? true : 빈줄 - 선표 >= 1;
+    const 살아있나 = typeof pidAlive === 'function' ? pidAlive : ego.기본pidAlive;
+    let 쥔 = 0;
+    try {
+      const j = JSON.parse(fs.readFileSync(상태파일 || path.join(ego.기본상태폴더(env), 'state.json'), 'utf8'));
+      쥔 = (Array.isArray(j?.active) ? j.active : [])
+        .filter((x) => x && 살아있나(Number(x.pid)) && !(지금 - Date.parse(x.startedAt) > 6 * 3_600_000)).length;
+    } catch (e) { if (e?.code !== 'ENOENT') throw e; }
+    const 자리 = (Number.isInteger(상한) && 상한 > 0 ? 상한 : ego.상한({ env })) - 쥔;
+    return (빈줄 == null ? 자리 : Math.min(자리, 빈줄)) - 선표 >= 1;
   } catch { return true; }
+}
+
+/**
+ * 지금 새 보내기를 받을 수 있는 gemini 줄 수 — 공용 차례의 줄 가운데 꺼지지 않고(.off) 아무도 쥐지 않았고 쉬지 않는(.쉼) 줄(12-17).
+ * 줄들을 주지 않으면 tools/아르곤웹.js 줄들읽기(차례.py gemini 줄들, 1초 남짓)로 읽는다. 못 읽거나 줄이 하나도 없으면 null(모름).
+ * 시험 맥락(NODE_TEST_CONTEXT)에서 줄들을 주지 않으면 실제 공용 차례를 읽지 않고 null이다.
+ */
+function 빈줄수({ 줄들 = null, 줄쉼 = null, 지금 = Date.now(), env = process.env } = {}) {
+  try {
+    if (!Array.isArray(줄들) && env && env.NODE_TEST_CONTEXT) return null;
+    const 웹 = Array.isArray(줄들) && typeof 줄쉼 === 'function' ? null : require(아르곤웹경로);
+    const 목록 = Array.isArray(줄들) ? 줄들 : 웹.줄들읽기();
+    if (!Array.isArray(목록) || !목록.length) return null;
+    const 쉼 = typeof 줄쉼 === 'function' ? 줄쉼 : (줄) => 웹.줄쉼(줄, 지금);
+    return 목록.filter((l) => l && l.줄 && !l.꺼짐 && !l.쥔이 && !쉼(l.줄)).length;
+  } catch { return null; }
 }
 
 /**
@@ -392,4 +414,4 @@ async function 직시청웹부르기({ request, files, timeoutMs = null, 알리�
   return JSON.stringify(답);
 }
 
-module.exports = { 웹모델, 지시한도, 기본제한ms, 통로고르기, 웹자리있나, JSON뽑기, 나무JSON읽기, 글블록뽑기, 검수답분, 아르곤웹돌리기, 카본웹묻기, 검수웹부르기, 직시청웹부르기 };
+module.exports = { 웹모델, 지시한도, 기본제한ms, 통로고르기, 웹자리있나, 빈줄수, JSON뽑기, 나무JSON읽기, 글블록뽑기, 검수답분, 아르곤웹돌리기, 카본웹묻기, 검수웹부르기, 직시청웹부르기 };

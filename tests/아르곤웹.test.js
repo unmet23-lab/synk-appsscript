@@ -758,6 +758,125 @@ test('실행기 단계 — UTF-8 · JSON이 잘린 채 두 관에서 번갈아 �
   });
 });
 
+// 12-17 유호님 「고쳐 줘」 — 답을 기다리는 동안 ego 자리를 돌려준다. 가짜 실행기는 실제 페이지처럼 「여는 · 보내는」 150ms 뒤 JOB.답기다림을 쓰고,
+// 짝 작업의 실행기가 떴다는 표시(<짝 답>.때)를 볼 때까지(지시문의 「기다림 N」ms까지) 답을 기다린다 — 바쁜 PC에서 실행기가 늦게 떠도 시각에 기대지 않는다.
+// 자리는 실제 lib/ego차례.js(임시 상태 폴더 · 상한 1)로 잡는다
+const 기다림에고 = (dir) => 쓰기(dir, 'wait-ego.cjs', `const fs = require('fs');
+  let s = ''; process.stdin.on('data', (d) => { s += d; });
+  process.stdin.on('end', () => {
+    const J = JSON.parse(s.split('\\n')[0].replace(/^globalThis\\.JOB = /, '').replace(/;$/, ''));
+    fs.appendFileSync(J.out + '.때', 'start ' + Date.now() + '\\n');
+    const 짝 = J.out.replace(/-([AB])\\.md$/, (m, k) => (k === 'A' ? '-B.md' : '-A.md')) + '.때';
+    const 상한 = Number((/기다림 (\\d+)/.exec(J.prompt) || [])[1] || 20000);
+    setTimeout(() => {
+      if (J.답기다림) fs.writeFileSync(J.답기다림, 'now');
+      const t0 = Date.now();
+      const 봄 = setInterval(() => {
+        if (!fs.existsSync(짝) && Date.now() - t0 < 상한) return;
+        clearInterval(봄);
+        fs.writeFileSync(J.out, '# 답\\n\\n' + '답'.repeat(300));
+        fs.appendFileSync(J.out + '.때', 'end ' + Date.now() + '\\n');
+        console.error(JSON.stringify({ step: 'done', chars: 300 }));
+      }, 20);
+    }, 150);
+  });`);
+const 두건돌리기 = async (dir, 이름, 기다림) => {
+  const jobs = ['A', 'B'].map((n) => 웹.작업만들기({ files: [], prompt: `${이름} ${n} 지시문 기다림 ${기다림}`, out: `${이름}-${n}.md` }, dir, `${이름}-${n}`));
+  const runs = await Promise.all(jobs.map((j) => 웹.페이지돌리기(j, 1, '보내기', 'acct')));
+  const 때 = jobs.map((j) => Object.fromEntries(fs.readFileSync(`${j.out}.때`, 'utf8').trim().split('\n').map((l) => l.split(' ')).map(([k, v]) => [k, Number(v)])));
+  const [먼저, 나중] = 때[0].start <= 때[1].start ? [때[0], 때[1]] : [때[1], 때[0]];
+  return { runs, 먼저, 나중 };
+};
+
+test('ego 자리 — 페이지가 답 기다림에 들면 자리를 돌려줘 자리 하나로 두 건이 함께 돌고, SYNK_EGO_WAIT_RELEASE=off면 답을 받을 때까지 쥔다', async () => {
+  await 잠금시험(async (dir, 찍힘) => {
+    const ego = require('../tools/lib/ego차례.js');
+    const 자리폴더 = path.join(dir, 'ego-slots');
+    웹.설정.에고 = `"${process.execPath}" "${기다림에고(dir)}"`;
+    웹.설정.ego자리 = (opts, fn) => ego.ego실행감싸기({ ...opts, stateDir: 자리폴더, env: { SYNK_EGO_MAX_SLOTS: '1', SYNK_LORA_ACTIVE: '0' }, pollMs: 20, log: () => {} }, fn);
+    const 앞값 = process.env.SYNK_EGO_WAIT_RELEASE;
+    try {
+      delete process.env.SYNK_EGO_WAIT_RELEASE;
+      const 놓음 = await 두건돌리기(dir, '놓음', 30_000);
+      assert.ok(놓음.나중.start < 놓음.먼저.end, `자리 하나인데 둘째 건이 첫 건의 답 기다림 중에 떴다(첫 끝 ${놓음.먼저.end} · 둘째 시작 ${놓음.나중.start})`);
+      assert.ok(놓음.runs.every((r) => typeof r.자리놓음 === 'string'), '두 건 모두 답 기다림에서 자리를 돌려줬다');
+      assert.equal(찍힘.filter((l) => l.includes('답 기다림 — ego 자리를 돌려준다')).length, 2);
+      for (const r of 놓음.runs) assert.ok(JSON.parse(fs.readFileSync(r.기록.실행, 'utf8')).자리놓음, '실행 기록에 자리를 돌려준 때가 남는다');
+      assert.deepEqual(JSON.parse(fs.readFileSync(path.join(자리폴더, 'state.json'), 'utf8')).active, [], '끝나면 자리가 모두 비었다');
+
+      process.env.SYNK_EGO_WAIT_RELEASE = 'off';
+      const 쥠 = await 두건돌리기(dir, '쥠', 300);
+      assert.ok(쥠.나중.start >= 쥠.먼저.end, `옛길은 첫 건이 답을 받은 뒤에 둘째 건이 뜬다(첫 끝 ${쥠.먼저.end} · 둘째 시작 ${쥠.나중.start})`);
+      assert.ok(쥠.runs.every((r) => r.자리놓음 === null));
+      assert.deepEqual(JSON.parse(fs.readFileSync(path.join(자리폴더, 'state.json'), 'utf8')).active, []);
+    } finally {
+      if (앞값 === undefined) delete process.env.SYNK_EGO_WAIT_RELEASE; else process.env.SYNK_EGO_WAIT_RELEASE = 앞값;
+    }
+  });
+});
+
+test('ego 자리 — 답 기다림에 들지 않고 끝난 실행(확인 · 보내기 전 실패)은 끝날 때 돌려주고, 자리를 못 돌려줄 때는 알림 파일을 주지 않는다', async () => {
+  await 잠금시험(async (dir) => {
+    const fake = 쓰기(dir, 'no-wait-ego.cjs', `const fs = require('fs');
+      let s = ''; process.stdin.on('data', (d) => { s += d; });
+      process.stdin.on('end', () => {
+        const J = JSON.parse(s.split('\\n')[0].replace(/^globalThis\\.JOB = /, '').replace(/;$/, ''));
+        fs.writeFileSync(J.out + '.job', JSON.stringify({ 답기다림: J.답기다림 || null }));
+        setTimeout(() => console.error(JSON.stringify({ step: 'fail', kind: '실패', why: '모드 단추가 없음(도구 판을 열어도)' })), 100);
+      });`);
+    웹.설정.에고 = `"${process.execPath}" "${fake}"`;
+    let 놓은수 = 0;
+    웹.설정.ego자리 = async (opts, fn) => { const 손잡이 = { release() { 놓은수 += 1; } }; try { return await fn(손잡이); } finally { 손잡이.release(); } };
+    const j = 웹.작업만들기({ files: [], prompt: '확인 지시문', out: '확인.md' }, dir, 'check');
+    const r = await 웹.페이지돌리기(j, 1, '확인', 'acct');
+    assert.equal(r.자리놓음, null, '답 기다림 알림이 없으면 끝날 때까지 쥔다');
+    assert.equal(놓은수, 1, '끝날 때 한 번 돌려준다');
+    assert.match(JSON.parse(fs.readFileSync(`${j.out}.job`, 'utf8')).답기다림, /답기다림$/, '자리를 돌려줄 수 있으면 페이지에 알림 파일 경로를 준다');
+    웹.설정.ego자리 = null; // 시험 맥락 — 자리 없이 바로 돈다
+    const r2 = await 웹.페이지돌리기(j, 1, '확인', 'acct');
+    assert.equal(r2.자리놓음, null);
+    assert.equal(JSON.parse(fs.readFileSync(`${j.out}.job`, 'utf8')).답기다림, null, '자리가 없으면 알림 파일을 주지 않는다');
+    assert.equal(웹.기다림에도쥠({ SYNK_EGO_WAIT_RELEASE: 'off' }), true);
+    assert.equal(웹.기다림에도쥠({}), false);
+  });
+});
+
+test('답 기다림 알림 — 페이지가 답을 처음 읽기 전에 JOB.답기다림 파일을 한 번 쓴다(읽기 · 보낸 뒤 모두 waitAnswer 첫머리)', async () => {
+  const dir = 임시();
+  const prompt = '답 기다림 알림을 보는 지시문.';
+  const j = 웹.작업만들기({ files: [쓰기(dir, 'A.mp4')], prompt, out: 'A.md' }, dir, 'A');
+  const url = 'https://gemini.google.com/u/1/app/aaaabbbbccccdddd';
+  쓰기(dir, 'A.md.보냄.json', JSON.stringify({ 시각: '2026-12-17 03:00:00', 공간: j.space, 계정: 1, 대화: url }));
+  const 알림 = path.join(dir, '기록', '답기다림');
+  fs.mkdirSync(path.dirname(알림), { recursive: true });
+  let 첫읽기때있음 = null, 읽은수 = 0;
+  const old = { taskSpace: globalThis.taskSpace, listTaskSpaces: globalThis.listTaskSpaces, JOB: globalThis.JOB, log: console.log };
+  const page = {
+    url: async () => url, info: async () => ({}), waitForTimeout: async () => {}, close: async () => {},
+    goto: async () => assert.fail('열린 대화는 이동하면 안 된다'),
+    click: async () => assert.fail('읽기는 누르면 안 된다'),
+    evaluate: async (fn) => {
+      if (!fn.toString().includes('model-response')) return [{ 글: prompt, 그림: 1 }];
+      읽은수 += 1;
+      if (첫읽기때있음 === null) 첫읽기때있음 = fs.existsSync(알림);
+      return { text: '답 글입니다. '.repeat(40), busy: false, uqN: 1, path: new URL(url).pathname };
+    },
+  };
+  globalThis.listTaskSpaces = async () => [{ name: j.space, profileId: 웹.기본프로필 }];
+  globalThis.taskSpace = async () => ({ pages: async () => [page], newPage: async () => assert.fail('열린 답이 있는데 새 탭을 열면 안 된다') });
+  console.log = () => {};
+  try {
+    const run = (async () => {}).constructor;
+    await new run(웹.페이지글({ ...j, 답기다림: 알림 }, 1, '읽기', 'acct'))();
+    assert.equal(첫읽기때있음, true, '답을 처음 읽기 전에 알림 파일이 있다');
+    assert.ok(읽은수 >= 6, '알림 뒤에도 답이 굳을 때까지 읽는다');
+    assert.match(fs.readFileSync(알림, 'utf8'), /^\d{4}-\d{2}-\d{2} /);
+    assert.match(fs.readFileSync(j.out, 'utf8'), /답 글입니다/);
+  } finally {
+    globalThis.taskSpace = old.taskSpace; globalThis.listTaskSpaces = old.listTaskSpaces; globalThis.JOB = old.JOB; console.log = old.log;
+  }
+});
+
 test('같은 지시문 두 영상 읽기 — A 표시 주소로 고르고 B는 A 대화를 제외, 열린 탭 이동 · 업로드 없이 각 답을 받는다', async () => {
   const dir = 임시();
   const prompt = '두 영상에 똑같이 쓴 지시문. 실제로 들은 소리와 빠르기를 적어 달라.';
