@@ -1,0 +1,111 @@
+/* 강의 쪽 강사진 구역 다시짓기 시안 (2026-12-16)
+   짜임: 두 줄기 홈 엔터테인먼트 시안(ent.html, 12-16 유호님 「크 지금 시안 화면 너무 훌륭하다. 좋아」)의 큰 낱말 줄.
+   본보기: Dulcedo(Awwwards 오늘의 사이트 2026-02-24 7.39)의 화면 폭 큰 글 줄, division.global 탤런트 명단의 이름 올리면 사진 바뀌기.
+   글자, 선, 단추 값은 강의 쪽 CSS(lando.css, lesson.css)를 그대로 쓴다. */
+
+.ip .sec-head .ip-note{margin-top:20px;font-family:var(--kr);font-size:clamp(17px,1.4vw,21px);font-weight:600;line-height:1.6;letter-spacing:-.02em;color:var(--mute);max-width:34em;text-wrap:balance}
+
+.ip-rows{margin-top:clamp(48px,5vw,80px);border-top:1px solid var(--hl)}
+.ip-item{border-bottom:1px solid var(--hl);transition:background .3s,color .3s}
+.ip-item.is-open{background:#0a0a0a;color:#fff;--mute:#a8a8a8;border-bottom-color:#0a0a0a}
+.ip-item.is-open+.ip-item{border-top-color:transparent}
+
+.ip-row{appearance:none;-webkit-appearance:none;border:0;border-radius:0;background:none;color:inherit;font:inherit;width:100%;cursor:pointer;position:relative;display:block;text-align:center;padding:clamp(24px,2.4vw,34px) 0 clamp(22px,2.2vw,30px);-webkit-tap-highlight-color:transparent}
+.ip-row:focus-visible{outline:2px solid var(--solio);outline-offset:-2px}
+.ip-no{position:absolute;left:28px;top:clamp(28px,2.6vw,38px);font-family:var(--logo);font-weight:700;font-size:14px;line-height:1;letter-spacing:.02em}
+.ip-t{display:block;font-family:var(--kr);font-weight:800;font-size:clamp(52px,8.8vw,132px);line-height:1.04;letter-spacing:-.06em;white-space:nowrap}
+.ip-d{display:block;margin-top:8px;padding:0 18%;font-family:var(--kr);font-size:17px;font-weight:600;line-height:1.5;letter-spacing:-.02em;text-wrap:balance}
+.ip-d i{font-style:normal;display:inline-block;margin-left:8px;transition:transform .3s var(--ease)}
+.ip-item.is-open .ip-d i{transform:rotate(90deg)}
+.ip-ph{position:absolute;right:0;top:0;bottom:0;aspect-ratio:3/4;overflow:hidden;opacity:0;transition:opacity .3s;background:#161616;pointer-events:none}
+.ip-ph img{width:100%;height:100%;object-fit:cover}
+.ip-item.is-open .ip-ph{opacity:1}
+@media (hover:hover){
+  .ip-row:hover .ip-ph{opacity:1}
+  .ip-item:not(.is-open) .ip-row:hover .ip-d i{transform:translateX(5px)}
+}
+
+.ip-panel{padding:6px 28px clamp(36px,3.6vw,56px);border-top:1px solid rgba(255,255,255,.14)}
+.ip-panel[hidden]{display:none}
+.ip-grid{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);gap:clamp(28px,4vw,72px);align-items:start;padding-top:clamp(28px,3vw,40px)}
+.ip-grid{grid-template-rows:auto 1fr;row-gap:0}
+.ip-info,.ip-grid>.ip-act{grid-column:1}
+.ip-made{grid-column:2;grid-row:1 / span 2}
+.ip-grid-2{grid-template-columns:minmax(0,1fr)}
+.ip-role{font-family:var(--kr);font-size:15px;font-weight:600;line-height:1.5;color:var(--mute);margin-bottom:16px}
+.ip-dl{border-top:1px solid rgba(255,255,255,.14)}
+.ip-dl>div{display:grid;grid-template-columns:9em minmax(0,1fr);gap:16px;padding:16px 0;border-bottom:1px solid rgba(255,255,255,.14)}
+.ip-dl dt{font-family:var(--kr);font-size:13px;font-weight:700;line-height:1.9;color:var(--mute)}
+.ip-dl dd{font-family:var(--kr);font-size:16px;font-weight:500;line-height:1.65;letter-spacing:-.02em;text-wrap:pretty;word-break:keep-all}
+.ip-out{list-style:none;margin:0;padding:0}
+.ip-out li+li{margin-top:6px}
+.ip-links{display:flex;flex-wrap:wrap;gap:4px 22px}
+.ip-links a{color:inherit;transition:opacity .2s}
+.ip-links a:hover{opacity:.6}
+.ip-links i{font-style:normal}
+
+.ip-k{display:block;font-family:var(--kr);font-size:13px;font-weight:700;color:var(--mute);margin-bottom:14px}
+.ip-made-row{display:grid;grid-template-columns:1fr 1fr;gap:20px}
+.ip-fig{margin:0}
+.ip-fig video,.ip-fig img{display:block;width:100%;height:auto;aspect-ratio:3/4;object-fit:cover;background:#161616}
+.ip-fig figcaption{margin-top:12px;font-family:var(--kr);font-size:14px;font-weight:500;line-height:1.55;letter-spacing:-.02em;color:var(--mute);text-wrap:balance;word-break:keep-all}
+.ip-fig figcaption b{display:block;margin-bottom:4px;font-size:15px;font-weight:700;color:#fff}
+
+.ip-act{display:flex;flex-wrap:wrap;gap:10px;margin-top:clamp(28px,3vw,40px)}
+.ip-act .btn{margin-top:0}
+/* 펼친 칸은 검은 바탕이라 앞 단추를 희게 둔다 */
+.ip-act .btn:not(.ghost){background:#fff;color:#0b0b0b}
+.ip-act .btn:not(.ghost):hover{background:var(--solio)}
+
+/* 다음 강사: 지금 강사와 같은 무게로 서지 않게 작은 줄로 낮추고, 펼쳐도 흰 바탕에 둔다 */
+.ip-quiet.is-open{background:none;color:inherit;--mute:inherit;border-bottom-color:var(--hl)}
+.ip-quiet .ip-row{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:baseline;gap:24px;text-align:left;padding:26px 28px}
+.ip-quiet .ip-t{font-size:clamp(22px,1.9vw,28px);font-weight:700;line-height:1.35;letter-spacing:-.04em}
+.ip-quiet .ip-d{margin:0;padding:0;font-size:16px}
+.ip-quiet .ip-panel{padding-top:0;border-top:0}
+.ip-next{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:clamp(28px,4vw,72px);align-items:start;padding-top:8px}
+.ip-lead{font-family:var(--kr);font-size:clamp(20px,1.7vw,26px);font-weight:700;line-height:1.5;letter-spacing:-.03em;text-wrap:balance;word-break:keep-all}
+.ip-rule{margin-top:4px;font-family:var(--kr);font-size:16px;font-weight:500;line-height:1.7;letter-spacing:-.02em;color:var(--mute);text-wrap:pretty;word-break:keep-all}
+
+.ip-docs{margin-top:clamp(64px,7vw,112px);display:grid;grid-template-columns:minmax(0,.8fr) minmax(0,1.2fr);gap:clamp(24px,4vw,72px);align-items:start}
+.ip-docs-head h3{font-family:var(--kr);font-size:clamp(24px,2.2vw,34px);font-weight:700;line-height:1.3;letter-spacing:-.04em}
+.ip-docs-head p{margin-top:14px;font-family:var(--kr);font-size:16px;font-weight:500;line-height:1.65;letter-spacing:-.02em;color:var(--mute);max-width:26em}
+.ip-docs ul{list-style:none;margin:0;padding:0;border-top:1px solid var(--hl)}
+.ip-docs li{display:grid;grid-template-columns:2.6em minmax(0,1fr) auto;align-items:center;gap:16px;padding:18px 0;border-bottom:1px solid var(--hl);font-family:var(--kr)}
+.ip-docs .n{font-family:var(--logo);font-size:13px;font-weight:700;letter-spacing:.02em;color:var(--mute)}
+.ip-docs b{font-size:17px;font-weight:600;line-height:1.45;letter-spacing:-.02em}
+.ip-docs li a{font-size:14px;font-weight:700;white-space:nowrap;color:inherit;transition:opacity .2s}
+.ip-docs li a:hover{opacity:.6}
+.ip-docs li a i{font-style:normal;margin-left:4px}
+
+@media (max-width:860px){
+  .ip-row{padding:22px 0 24px;display:flex;flex-direction:column;align-items:center}
+  .ip-no{position:static;display:block;margin:0 0 6px;font-size:13px}
+  .ip-t{font-size:14.4vw}
+  .ip-d{padding:0 12px;font-size:15px}
+  .ip-ph{display:none}
+  .ip-item.is-open .ip-ph{position:relative;right:auto;top:auto;bottom:auto;display:block;width:34vw;margin:16px auto 0;opacity:1}
+  .ip-panel{padding:0 18px 30px}
+  .ip-grid{grid-template-columns:1fr;grid-template-rows:none;gap:28px;padding-top:24px}
+  .ip-info,.ip-made,.ip-grid>.ip-act{grid-column:1;grid-row:auto}
+  .ip-grid>.ip-act{margin-top:0}
+  .ip-dl>div{grid-template-columns:1fr;gap:2px;padding:14px 0}
+  .ip-dl dd{font-size:15px}
+  /* 영상은 폭을 다 써서 누르기 쉽게, 책은 작은 표지 옆에 글을 둔다 */
+  .ip-made-row{grid-template-columns:1fr;gap:20px}
+  .ip-book{display:grid;grid-template-columns:104px minmax(0,1fr);gap:16px;align-items:center}
+  .ip-book figcaption{margin-top:0}
+  .ip-act{flex-direction:column;align-items:stretch}
+  .ip-act .btn{justify-content:center}
+  .ip-quiet .ip-row{grid-template-columns:1fr;gap:4px;padding:20px 4px}
+  .ip-quiet .ip-d{font-size:15px}
+  .ip-quiet .ip-panel{padding:0 4px 26px}
+  .ip-next{grid-template-columns:1fr;gap:12px;padding-top:4px}
+  .ip-docs{grid-template-columns:1fr;gap:20px}
+  .ip-docs li{grid-template-columns:2em minmax(0,1fr) auto;gap:10px;padding:16px 0}
+  .ip-docs b{font-size:15px}
+  .ip-docs li a{font-size:13px}
+}
+@media (prefers-reduced-motion:reduce){
+  .ip-item,.ip-ph,.ip-d i{transition:none}
+}
