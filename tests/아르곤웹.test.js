@@ -2881,6 +2881,44 @@ test('Gemini 오류 뒤 다시 보내기(11-13 · 12-07) — 서버 오류 문�
   }, { 환경: { FAKE_GEMINI_ERROR_OUTS: '답1.md*' } });
 });
 
+test('큰 일(12-17) — 글 100KB 넘는 일의 Gemini 오류 · 빈 답 · 사라짐은 일 탓이라 줄을 쉬게 하지 않고, 한도 · 화면 바뀜 · 작은 일은 그대로 쉰다', async () => {
+  const dir = 임시();
+  const 큰글 = 쓰기(dir, '검수의뢰.txt', 'ㄱ'.repeat(40_000)); // 120,000바이트(한글 한 자 3바이트)
+  const 큰그림 = 쓰기(dir, '후.png', Buffer.alloc(300 * 1024));
+  const 큰일 = 웹.작업만들기({ files: [큰글, 큰그림], prompt: '질문', out: '답.md' }, dir, '큰일');
+  const 작은일 = 웹.작업만들기({ files: [쓰기(dir, '작은.txt', 'ㄴ'.repeat(1000)), 큰그림], prompt: '질문', out: '답2.md' }, dir, '작은일');
+  const 그림만 = 웹.작업만들기({ files: [쓰기(dir, '큰영상.mp4', Buffer.alloc(2 * 1024 * 1024))], prompt: '질문', out: '답3.md' }, dir, '그림만');
+  assert.equal(웹.일글크기(큰일), 120_000 + Buffer.byteLength('질문'), '그림 · 영상은 세지 않는다');
+  assert.equal(웹.일글크기(그림만), Buffer.byteLength('질문'));
+  for (const 꼴 of ['서버오류', '빈답', '사라짐']) {
+    assert.equal(웹.큰일쉼면제(꼴, 큰일), 웹.일글크기(큰일), 꼴);
+    assert.equal(웹.큰일쉼면제(꼴, 작은일), 0, `작은 일의 ${꼴}은 그대로 쉰다`);
+    assert.equal(웹.큰일쉼면제(꼴, 그림만), 0, '큰 그림 · 영상만 붙은 일은 큰 일이 아니다');
+  }
+  for (const 꼴 of ['한도', '권한창', '모드없음', '화면다름', '']) assert.equal(웹.큰일쉼면제(꼴, 큰일), 0, `계정 일(${꼴 || '쉼 없음'})은 큰 일이어도 그대로`);
+  assert.equal(웹.큰일쉼면제('서버오류', { files: [path.join(dir, '없음.txt')], prompt: 'ㄷ'.repeat(40_000) }), 120_000, '지시문도 센다 · 없는 파일은 0');
+  assert.equal(웹.큰일바이트, 100 * 1024);
+
+  await 여러줄시험(async (dir2, 찍힘, 본) => {
+    const j = 웹.작업만들기({ files: [쓰기(dir2, '검수의뢰.txt', 'ㄱ'.repeat(40_000))], prompt: '질문 1', out: '답1.md' }, dir2, '작업1');
+    assert.equal(await 웹.돌리기([j], { _: [], 파일: [], 이름: 'big-job-error' }, '보내기'), 0, 찍힘.join('\n'));
+    assert.ok(!fs.existsSync(path.join(dir2, 'gemini-a.쉼')), '큰 일의 오류로는 줄 쉼 파일을 쓰지 않는다');
+    assert.match(찍힘.join('\n'), /큰 일\(117KB\)의 Gemini 오류 — 일 크기 탓으로 보고 gemini-a\(77yuhbs\) 줄을 쉬게 하지 않는다/);
+    assert.doesNotMatch(찍힘.join('\n'), /줄 쉼 — gemini-a/);
+    assert.match(찍힘.join('\n'), /작업1: Gemini 오류 — \d+초 쉬고 한 번 다시 보낸다/, '쉬지 않는 줄이라 다른 줄로 옮기지 않고 1분 뒤 이 줄로');
+    assert.deepEqual(본.ego().map((x) => [x.mode, x.account]), [['보내기', '77yuhbs'], ['보내기', '77yuhbs']]);
+    assert.deepEqual(본.쓰임().map((x) => [x.줄, x.결과]), [['gemini-a', 'Gemini 오류'], ['gemini-a', '받음']]);
+    assert.ok(fs.existsSync(j.out));
+  }, { 환경: { FAKE_GEMINI_ERROR_OUTS: '답1.md' } });
+  await 여러줄시험(async (dir2, 찍힘) => {
+    // 같은 오류라도 작은 일은 옛길 그대로 — 줄을 쉬게 하고 다른 줄로
+    const j = 줄작업(dir2, 1);
+    assert.equal(await 웹.돌리기([j], { _: [], 파일: [], 이름: 'small-job-error' }, '보내기'), 0, 찍힘.join('\n'));
+    assert.equal(JSON.parse(fs.readFileSync(path.join(dir2, 'gemini-a.쉼'), 'utf8')).꼴, '서버오류');
+    assert.doesNotMatch(찍힘.join('\n'), /큰 일\(/);
+  }, { 환경: { FAKE_GEMINI_ERROR_OUTS: '답1.md' } });
+});
+
 test('영상 권리 동의 창 — 작업의 허락 원문(동의허락)을 JOB에 실어 페이지가 「동의」를 누른다(11-15) · 12-16부터 영상 작업은 적지 않아도 기본 허락', () => {
   const 허락 = '응, 눌러';
   const a = 웹.작업만들기({ files: ['C:\a\편.mp4'], prompt: '질문', out: 'C:\a\답.md', 동의허락: 허락 }, 'C:\a', 't');
