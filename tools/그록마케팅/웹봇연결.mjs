@@ -11,6 +11,7 @@ import {sources} from './웹봇읽기.mjs';
 import {readWeb} from './웹봇호출.mjs';
 import {compose,inspect,sanitize} from './웹봇검증.mjs';
 import {report} from './웹봇보고.mjs';
+import {plans,screen} from './기획대조.mjs';
 
 const home=path.join(os.homedir(),'Documents','SYNK-보관함','홍보마케팅','웹봇');
 const desks=Object.keys(sources);
@@ -34,7 +35,7 @@ function exclusions(root,day,run,existing){
   return {history,blocked};
 }
 
-export async function connect({root=home,day=seoul(),run='daily',receive=readWeb,read,rank,write,existing}={}){
+export async function connect({root=home,day=seoul(),run='daily',receive=readWeb,read,rank,write,existing,planIndex}={}){
   if(!['pilot','daily'].includes(run)||!/^\d{4}-\d\d-\d\d$/.test(day)||new Date(day).toISOString().slice(0,10)!==day)throw Error('실행 구분 확인');
   const base=run==='daily'?root:path.join(root,'연동시험');
   const dir=path.join(base,day);
@@ -64,20 +65,22 @@ export async function connect({root=home,day=seoul(),run='daily',receive=readWeb
     }
     save(cacheFile,cache);
   }
-  const received={},invalid={},cards=[];
+  const received={},invalid={},checked=[];
   for(const desk of desks){
     const item=cache.input[desk];
     if(!item)continue;
     received[desk]=item.count;
     invalid[desk]=item.count-item.cards.length;
-    for(const c of item.cards)cards.push(await inspect(c,day,read));
+    for(const c of item.cards)checked.push(await inspect(c,day,read));
   }
-  const seen=existing??(root===home&&run==='daily'?radar(shared.공용작업본(fileURLToPath(new URL('../../',import.meta.url))),day).seen:[]);
+  const repo=shared.공용작업본(fileURLToPath(new URL('../../',import.meta.url)));
+  const cards=screen(checked,planIndex??(root===home?plans(repo):null));
+  const seen=existing??(root===home&&run==='daily'?radar(repo,day,path.join(path.dirname(root),'뮤즈')).seen:[]);
   const {top,drafts,issues}=await compose(cards,{...exclusions(root,day,run,seen),day,rank,write,cache:cache.model});
   save(cacheFile,cache);
   for(const d of needs())issues.push(sources[d].name+' 보고서 미수신');
   const clean=rows=>rows.map(({excerpt,...c})=>c);
-  const result={day,run,received,invalid,cards:clean(cards),top:clean(top),drafts,issues,done:!issues.length};
+  const result={day,run,checkedAt:new Date().toISOString(),received,invalid,cards:clean(cards),top:clean(top),drafts,issues,done:!issues.length};
   publish(result);
   save(resultFile,result);
   if(result.done)fs.unlinkSync(cacheFile);

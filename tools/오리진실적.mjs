@@ -12,6 +12,7 @@ import { 문의목록, 발송기록 } from './문의답장/실행.mjs';
 import { 한국날, 접수집계, 채널집계, 매출집계, 지출집계 } from './lib/실적판정.mjs';
 import 판정 from './오리진반응판정.js';
 import { 운영보고, 담당표, 운영뿌리 } from './오리진성과보고.mjs';
+import marketing from './그록마케팅/아침요약.cjs';
 
 const hour=3600000;
 function 확인(ok) { if (!ok) throw Error('원본을 확인해야 합니다'); }
@@ -96,6 +97,7 @@ export async function 실적읽기({now,시계=()=>now??Date.now(),root=path.joi
       실적:v.실적,행동:v.화면.map(({담당,쪽,방문,행동,상태,행동의미,기간})=>({담당,쪽,방문,행동,상태,행동의미,기간}))};
   }}={}) {
   const result={날:한국날(시계()),실패:[],복구:[]};
+  result.홍보=marketing.morning(result.날,path.join(path.dirname(root),'홍보마케팅','뮤즈'));
   let client;
   const 작업실=async()=>client??=await 연결();
   접수??=async()=>{const c=await 작업실();return 접수집계(await 문의목록(c),await 발송기록(c),시계());};
@@ -156,6 +158,7 @@ export function 요약(r) {
     const q=d.검수;
     if(q?.검수)out.push('내부 검수 '+수(q.검수)+' 중 첫 통과 '+수(q.첫통과)+', 수정 뒤 통과 '+수(q.수정통과)+', 미통과 '+수(q.미통과)+'.');
   }
+  if(r.홍보)out.push('전날 홍보  '+r.홍보);
   if(r.복구.length)out.push('다시 읽어 복구한 항목은 '+r.복구.join(', ')+'입니다.');
   return out.concat(r.후속).join('\n');
 }

@@ -13,8 +13,9 @@ export function measure(choice,data){
     return '검토 대상 '+data.후보.length+'건 중 해외 조사와 같은 출처는 '+n+'건입니다.';
   }
   const field=choice==='댓글 변화'?'댓글':'조회';
-  return ['instagram','facebook','threads'].map(k=>{
-    const rows=data.채널별24시간성과?.[k];
+  const groups=data.계정별성과?.map(x=>[x.브랜드+' '+x.계정,x.기간])??['instagram','facebook','threads'].map(k=>[k,data.채널별24시간성과?.[k]]);
+  if(!groups.length)return '계정별 비교 자료 부족';
+  return groups.map(([k,rows])=>{
     if(!rows||rows.some(x=>!x||!x.게시물||x[field+'집계수']!==x.게시물))return k+' 비교 자료 부족';
     const [a,b]=rows.map(x=>(x[field]/x.게시물).toFixed(1));
     return k+' 게시물당 '+field+' '+b+' → '+a;

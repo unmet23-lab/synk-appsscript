@@ -10,6 +10,7 @@ import {prepare,verify,radar,dedupe,key,seoul,publicUrl,eligibleDraft} from './�
 import {review,shortlist,draftTargets,writeDrafts,strategy,supplement} from './검토.mjs';
 import {previous,feedback,record,learn,ledger,readJson} from './성과.mjs';
 import {render} from './보고.mjs';
+import {plans,screen} from './기획대조.mjs';
 
 export const base=path.join(os.homedir(),'Documents','SYNK-보관함','홍보마케팅');
 const repo=shared.공용작업본(fileURLToPath(new URL('../../',import.meta.url)));
@@ -92,7 +93,8 @@ export async function run({root=base,day=seoul(),source=radarRoot,find=research,
   const examined=[];
   for(const c of possible)examined.push({...c,status:await check(c)});
   // 같은 기관의 다른 URL 가운데 근거가 확인된 쪽을 먼저 남긴다.
-  const cards=dedupe(examined.sort((a,b)=>Number(b.status==='근거 일치')-Number(a.status==='근거 일치')),older);
+  const cards=screen(dedupe(examined.sort((a,b)=>Number(b.status==='근거 일치')-Number(a.status==='근거 일치')),older),root===base?plans(repo):null);
+  if(cards.some(c=>c.plan))notes.push('기획 장부 대조로 '+cards.filter(c=>c.plan).length+'건의 초안을 보류했습니다.');
   const verified=cards.filter(c=>c.status==='근거 일치');
   const candidates=verified.filter(c=>!c.watch&&!/조사 전용|연락 제외|접수 불가/.test(c.channel)&&['사냥꾼','협상가'].includes(c.role));
   let top=[],drafts=[],brief='';

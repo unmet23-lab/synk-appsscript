@@ -42,7 +42,8 @@ export function record(root,id,stage,at=seoul()) {
     return /^\d{4}-\d\d-\d\d$/.test(d)&&fs.existsSync(f)&&readJson(f).cards.some(c=>c.id===id);
   });
   if(!day)throw Error('후보없음');
-  fs.appendFileSync(path.join(root,'확인기록.jsonl'),JSON.stringify({at,id,stage})+'\n');
+  const time=new Date().toISOString();
+  fs.appendFileSync(path.join(root,'확인기록.jsonl'),JSON.stringify({at,id,stage,...(seoul(Date.parse(time))===at?{time}:{})})+'\n');
 }
 export function feedback(root,day) {
   const f=path.join(root,'확인기록.jsonl');

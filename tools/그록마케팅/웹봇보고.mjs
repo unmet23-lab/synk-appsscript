@@ -28,7 +28,7 @@ export function report({day,run,received,cards,top,drafts,issues,invalid}) {
     if(invalid[desk])lines.push('형식이나 출처 조건을 충족하지 않은 '+invalid[desk]+'건을 제외했습니다.','');
     for(const c of cards.filter(x=>x.desk===desk)){
       const ok=c.status==='근거 일치';
-      const status=!ok?'보류 ('+c.status+')':c.watch?'인용 일치, 조사용':
+      const status=!ok?'보류 ('+c.status+')':c.plan?'장부 대조로 보류 '+c.plan.level+' '+c.plan.name+(c.plan.line?' '+c.plan.line+'행 '+c.plan.status:''):c.watch?'인용 일치, 조사용':
         drafts.some(d=>d.id===c.id)?'인용 일치, 초안 작성':top.some(t=>t.id===c.id)?'인용 일치, 검토 후보': '인용 일치, 중복 또는 적합성 검토로 제외';
       lines.push('- **'+safe(c.org)+'**  '+status+'  '+link(c)+(c.deadline?'  보고된 마감일 '+c.deadline:''));
       if(ok)lines.push('  - 원문에서 “'+safe(c.evidence)+'” 문구를 확인했습니다.','  - **검토 아이디어**  '+safe(c.idea));
