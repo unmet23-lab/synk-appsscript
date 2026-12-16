@@ -38,11 +38,10 @@
     </div>
   </header>
   <div class="layout">
-    <nav class="side" id="board-nav" aria-label="게시판"></nav>
-    <main class="main" id="main" tabindex="-1">
-      <div class="state" aria-busy="true"><span class="bone wide"></span><span class="bone"></span></div>
-    </main>
-    <aside class="aside" id="aside" aria-label="도움말"></aside>
+    <!-- 첫 화면을 미리 그려 둔 판이다. 스크립트가 뜨면 앱이 이 자리를 다시 그린다. 앱 첫 화면 글을 바꾸면 이 판도 다시 받는다. -->
+    <nav class="side" id="board-nav" aria-label="게시판"><ul class="nav-list"><li><a class="nav-item" href="#/" data-board="all" aria-current="page">전체</a></li><li><a class="nav-item" href="#/b/cases" data-board="cases">AI 활용 사례</a></li><li><a class="nav-item" href="#/b/qna" data-board="qna">질문과 답변</a></li><li><a class="nav-item" href="#/b/rules" data-board="rules">규칙과 지시문 공유</a></li><li class="nav-gap"><a class="nav-item" href="#/mine">내가 쓴 글</a></li></ul></nav>
+    <main class="main" id="main" tabindex="-1"><div class="page-head"><h1 class="page-title">AI 직원 활용 노트</h1><p class="sub">다른 가게는 AI 직원을 어떻게 쓰는지 보고, 잘 먹힌 규칙과 지시문을 그대로 가져가세요.</p></div><div class="feed-tools"><div class="sort ready" role="tablist" aria-label="정렬"><span class="jelly" aria-hidden="true"></span><button type="button" role="tab" class="sort-tab" aria-selected="true" data-sort="latest">최신순</button><button type="button" role="tab" class="sort-tab" aria-selected="false" data-sort="bounty">크레딧 의뢰순</button><button type="button" role="tab" class="sort-tab" aria-selected="false" data-sort="reactions">공감순</button><button type="button" role="tab" class="sort-tab" aria-selected="false" data-sort="unanswered">답변 기다림</button></div><label class="filter-check"><input type="checkbox"><span>솔리오 진단서 포함만 보기</span></label></div><div class="feed-wrap" aria-live="polite"><div class="state" aria-busy="true"><span class="bone wide"></span><span class="bone"></span></div></div></main>
+    <aside class="aside" id="aside" aria-label="도움말"><section class="aside-section"><h2 class="aside-title">안심하고 나누세요</h2><ul class="promise"><li>비밀번호나 로그인 키는 올리기 전에 자동으로 막습니다.</li><li>전화번호와 메일 같은 개인정보는 <span class="mask-sample">●●●</span>로 자동으로 가립니다.</li><li>신고하신 글은 운영자가 바로 살피고, 필요하면 곧바로 숨깁니다.</li></ul></section><div class="aside-who"><section class="aside-section"><h2 class="aside-title">SYNK ID 로그인</h2><p class="sub small">읽기는 로그인 없이 하실 수 있고, 글쓰기와 댓글, 공감은 로그인하면 바로 됩니다.</p><button type="button" class="aside-link as-btn">SYNK ID로 로그인</button></section></div></aside>
   </div>
   <p class="notice" id="notice" role="status" aria-live="polite" hidden></p>
 </body>

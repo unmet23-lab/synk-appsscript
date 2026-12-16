@@ -692,7 +692,9 @@ test('금지 문자: 폴더의 모든 파일에 가운뎃점, 줄표, 외부 AI 
   for (const f of fs.readdirSync(HERE).filter((x) => x !== 'core.test.mjs')) assert.equal(read(f).match(BANNED), null, f);
   // app.js, audit.mjs, 카드의 문자열 리터럴에도 한글이 없다(주석만 한국어)
   for (const f of ['app.js', 'audit.mjs', 'core.mjs', 'share-card.mjs', 'handoff.mjs', 'index.html']) {
-    const code = read(f).replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|\s)\/\/[^\n]*/g, '$1');
+    let code = read(f).replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|\s)\/\/[^\n]*/g, '$1');
+    // index.html은 앱 첫 화면을 미리 그려 두므로 언어 전환 이름(lang="ko") 한 곳만 한글이다
+    if (f === 'index.html') code = code.replace(/(<a class="lang-switch"[^>]*lang="ko">)한국어(<\/a>)/, '$1$2');
     assert.ok(!/[가-힣]/.test(code), f);
   }
 });
