@@ -20,6 +20,7 @@
 
   var COPY = {
     pending: '문의를 접수하고 있어요. 잠시만 기다려 주세요.',
+    sending: '접수하고 있어요',
     copied: '접수번호를 복사했어요. 원래 문의하던 채팅에 붙여 넣어 보내 주세요.',
     copyFailed: '복사가 잘 안 되었어요. 접수번호를 직접 적어 원래 채팅으로 보내 주세요.',
     closed: '지금은 이 매장의 문의 링크가 닫혀 있어요. 원래 문의하던 채팅으로 편하게 물어봐 주세요.',
@@ -33,6 +34,7 @@
     qtyError: '수량은 1~10 사이의 정수로 입력해 주세요.',
     timeError: '픽업 시각은 현재 이후의 올바른 날짜와 시간으로 입력해 주세요.',
     valueError: '입력한 요청 조건 전체를 다시 확인해 주세요.',
+    consentError: '위 안내를 확인하고 동의 칸을 눌러 주세요.',
     storageError: '브라우저 저장 공간을 확인하지 못해 화면을 이어서 불러오지 못했어요. 새로고침 후 다시 시도해 주세요.'
   };
 
@@ -51,6 +53,7 @@
     consentWrap: document.getElementById('consentWrap'),
     consent: document.getElementById('consent'),
     submitBtn: document.getElementById('submitBtn'),
+    submitRow: document.querySelector('.submit-row'),
     donePanel: document.getElementById('donePanel'),
     doneLead: document.getElementById('doneLead'),
     receiptValue: document.getElementById('receiptValue'),
@@ -58,6 +61,7 @@
     copyFeedback: document.getElementById('copyFeedback'),
     restartBtn: document.getElementById('restartBtn')
   };
+  var submitLabel = els.submitBtn.textContent;
 
   var state = {
     token: 0,
@@ -286,14 +290,32 @@
     els.consent.disabled = locked;
   }
 
-  function showFormNotice(message, mode) {
+  // 안내는 손님이 보고 있는 자리에 세운다. 틀린 칸이 있으면 그 칸 바로 아래, 나머지는 접수 단추 바로 위
+  function showFormNotice(message, mode, fieldEl) {
+    clearNoticeLink();
+    var field = fieldEl ? fieldEl.closest('.field') : null;
+    if (field) {
+      field.appendChild(els.formNotice);
+      fieldEl.setAttribute('aria-describedby', 'formNotice');
+    } else {
+      els.submitRow.parentNode.insertBefore(els.formNotice, els.submitRow);
+    }
+    els.submitBtn.textContent = mode === 'pending' ? COPY.sending : submitLabel;
+    els.submitBtn.classList.toggle('is-sending', mode === 'pending');
     els.formNotice.textContent = message;
     els.formNotice.classList.toggle('is-error', mode === 'error');
     els.formNotice.setAttribute('role', mode === 'pending' ? 'status' : 'alert');
     els.formNotice.hidden = false;
   }
 
+  function clearNoticeLink() {
+    [els.date, els.time, els.amount].forEach(function (el) { el.removeAttribute('aria-describedby'); });
+  }
+
   function hideFormNotice() {
+    clearNoticeLink();
+    els.submitBtn.textContent = submitLabel;
+    els.submitBtn.classList.remove('is-sending');
     els.formNotice.hidden = true;
     els.formNotice.textContent = '';
     els.formNotice.classList.remove('is-error');
@@ -566,7 +588,7 @@
       var dateOk = isValidDate(dateVal) && (!state.bounds || (dateVal >= state.bounds.today && dateVal <= state.bounds.last));
       if (!dateOk) {
         els.date.setAttribute('aria-invalid', 'true');
-        showFormNotice(COPY.dateError, 'error');
+        showFormNotice(COPY.dateError, 'error', els.date);
         els.date.focus();
         return;
       }
@@ -576,7 +598,7 @@
       var amountVal = !badNumber && INT_RE.test(rawAmount) ? Number(rawAmount) : NaN;
       if (!Number.isInteger(amountVal) || amountVal < 1 || amountVal > 10) {
         els.amount.setAttribute('aria-invalid', 'true');
-        showFormNotice(COPY.qtyError, 'error');
+        showFormNotice(COPY.qtyError, 'error', els.amount);
         els.amount.focus();
         return;
       }
@@ -585,7 +607,7 @@
       var timePast = Boolean(timeVal) && !(Date.parse(dateVal + 'T' + timeVal + ':00+09:00') > Date.now());
       if (timeVal === null || timePast) {
         els.time.setAttribute('aria-invalid', 'true');
-        showFormNotice(COPY.timeError, 'error');
+        showFormNotice(COPY.timeError, 'error', els.time);
         els.time.focus();
         return;
       }
@@ -604,11 +626,10 @@
       }
 
       if (!els.consent.checked) {
+        // 앱 안 브라우저는 기본 말풍선을 띄우지 않을 수 있어 까닭을 글로 세운다
         els.consentWrap.classList.add('is-invalid');
+        showFormNotice(COPY.consentError, 'error');
         els.consent.focus();
-        if (typeof els.consent.reportValidity === 'function') {
-          els.consent.reportValidity();
-        }
         return;
       }
 
@@ -848,6 +869,7 @@
     }
     if (target === els.consent && els.consent.checked) {
       els.consentWrap.classList.remove('is-invalid');
+      if (notice === COPY.consentError) hideFormNotice();
     }
   }
 
