@@ -490,7 +490,9 @@ export function 막힘증거(누구, raw, usage = null, extra = null) {
   if (usage?.주간 === 0) return { 종류: '한도', 도구, 원문: JSON.stringify(usage) };
   const quota = 누구 === 'GPT' ? /(?:hit your usage limit|usage limit.*(?:reached|exceeded)|no Pro account.*(?:available|remaining)|Pro 계정.*(?:없|한도)|주간.*한계)/i
     : 누구 === 'Claude' ? /(?:^Claude quota — |hit your (?:[\w-]+ )?limit|usage limit|rate[_ ]?limit|quota.*(?:exceeded|exhausted)|out of (?:usage|extra usage)|limit reached|429.*(?:quota|rate)|Claude.*한도)/i
-    : /(?:^Carbon quota — |RESOURCE_EXHAUSTED|QUOTA_EXHAUSTED|quota.*(?:exceeded|exhausted)|limit remaining 0|429.*(?:quota|rate))/i;
+    // agy는 그 계정의 5시간이나 주간 몫이 바닥나면 「agy 상태 ERROR: Individual quota reached. … Resets in 58m12s.」로 끝낸다(12-16 실측).
+    // 「quota … exceeded/exhausted」 꼴이 아니라 놓쳐 카본이 「실패」로 적혔다 — agy의 그 문구만 더하고 낱말 quota 하나로 넓히지 않는다.
+    : /(?:^Carbon quota — |RESOURCE_EXHAUSTED|QUOTA_EXHAUSTED|quota.*(?:exceeded|exhausted)|Individual quota reached|limit remaining 0|429.*(?:quota|rate))/i;
   const login = /(?:not logged in|login required|please run.*login|authentication (?:failed|required)|unauthenticated|invalid (?:credential|api key|(?:auth|oauth|access|refresh|session) token)|OAuth.*expired|Claude login 필요|로그인이 필요)/i;
   return quota.test(text) || login.test(text) ? { 종류: quota.test(text) ? '한도' : '로그인', 도구, 원문: text } : null;
 }

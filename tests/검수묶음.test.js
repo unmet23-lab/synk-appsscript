@@ -1123,6 +1123,52 @@ test('화면 Fable 생략(10-24): 아르곤만 끝까지 읽으면 통과, 막�
   assert.deepEqual(ok.사유, []); assert.deepEqual(ok.증명.사슬, ['skip', 'skip-again']);
 });
 
+test('카본 agy 개인 몫 바닥(12-16): 「Individual quota reached」는 한도 막힘이라 Claude 작성 화면은 Fable 최종만으로 통과하고, 한도가 아닌 실패 글은 막힘이 아니다', async t => {
+  const api = await tool(), 증명 = await import(pathToFileURL(path.join(root, 'tools/lib/검수증명.mjs')));
+  // 12-16 solio-hanmok-ui-p2-1216g 카본 A의 실제 실패 원문(구독 통로가 넘긴 진단 끝 두 줄)
+  const 실제 = '구독 통로 실패(종료 2) — 참고: agy 계정 기본(몫을 못 읽음 — 바닥인지 모르니 기본 계정 그대로) / 확인 불가: 제미나이 구독 호출 실패 — agy 상태 ERROR: Individual quota reached. Please upgrade your subscription to increase your limits. Resets in 58m12s.';
+  assert.deepEqual(증명.막힘증거('아르곤', 실제), { 종류: '한도', 도구: 'agy', 원문: 실제 });
+  // 결과 사건 없이 끝나며 진단에 같은 문구를 남겨도 한도다
+  assert.equal(증명.막힘증거('아르곤', '구독 통로 실패(종료 2) — 확인 불가: 제미나이 구독 호출 실패 — agy가 결과 없이 끝났다(종료 1): Individual quota reached. Resets in 1h15m27s.')?.종류, '한도');
+  // 한도가 아닌 실패는 그대로 막힘이 아니다 — 빈 답 · 시간 넘김 · 글자 수 제한 · 서버 오류 · 답 꼴
+  for (const 글 of [
+    '구독 통로 실패(종료 2) — 확인 불가: 제미나이 구독 호출 실패 — agy가 빈 답을 냈다',
+    '구독 통로 실패(종료 2) — 확인 불가: 제미나이 구독 호출 실패 — agy가 330초 안에 결과를 내지 않았다(시간 제한)',
+    '구독 통로 실패(종료 2) — 확인 불가: 제미나이 구독 호출 실패 — agy 상태 ERROR: Reached character limit',
+    '구독 통로 실패(종료 2) — 확인 불가: 제미나이 구독 호출 실패 — agy 상태 ERROR: Internal error encountered.',
+    '답이 JSON이 아니다',
+  ]) assert.equal(증명.막힘증거('아르곤', 글), null, 글);
+  assert.equal(증명.막힘증거('GPT', 실제), null, '카본 통로의 글로 GPT 판정은 바뀌지 않는다');
+
+  const r = 임시저장소(t, { 'view.html': '<p>옛</p>\n' }); r.쓰기('view.html', '<p>새</p>\n');
+  const 준비 = 이름 => api.준비하기({ 이름, 폴더: path.join(r.뿌리, 이름), 저장소: r.저장소, 종류: '화면', 바탕: r.바탕 });
+  const 막기 = async () => { throw new Error(실제); };
+  // ① Claude 작성 화면(카본 1차 · Fable 최종): 이 문구로 막힌 카본은 「막힘」으로 적히고, 필수 카본 미완료로 막지 않는다
+  const a = await 준비('agy-individual-quota');
+  assert.deepEqual(a.목록.정책.필수, ['아르곤', 'Fable']);
+  const [막힘] = await api.아르곤보내기(a.폴더, a.목록, { call: 막기, 몫: 몫충분 });
+  assert.equal(막힘.상태, '막힘');
+  assert.deepEqual(막힘.차단증거, { 종류: '한도', 도구: 'agy', 원문: 실제 });
+  const 앞사유 = api.검수확인(a.폴더).사유.join(' / ');
+  assert.doesNotMatch(앞사유, /필수 아르곤 검수 미완료/);
+  assert.match(앞사유, /Fable 최종 검수 미완료/);
+  await api.페이블하기(a.폴더, { 시험: false, 캡처: false });
+  api.페이블받기(a.폴더, final답(JSON.parse(fs.readFileSync(path.join(a.폴더, '페이블자료.json'))).증명));
+  assert.deepEqual(api.검수확인(a.폴더).사유, [], 'Fable 최종만으로 배포 조건을 채운다');
+  const 집계 = api.집계하기(a.목록, api.결과들읽기(a.폴더, a.목록), api.지적표읽기(a.폴더));
+  assert.equal(집계.배포조건충족, true, 집계.조건.join(' / '));
+  // ② 이 문구가 한도로 읽히면 전 계정 점검까지 간다 — 등록 계정마다 주간이나 5시간이 0%면 전 계정 한도 증거가 남는다
+  const b = await 준비('agy-individual-quota-all');
+  let 점검수 = 0;
+  const 전원0 = async () => { 점검수 += 1; return { 등록수: 2, 계정들: [{ 이름: '기본', 응답: true, 주간: 0.14, 다섯시간: 0 }, { 이름: 'unmet29', 응답: true, 주간: 0, 다섯시간: 1 }], 확인때: new Date().toISOString() }; };
+  const [전원] = await api.아르곤보내기(b.폴더, b.목록, { call: 막기, 몫: 몫충분, 전체몫읽기: 전원0 });
+  assert.equal(점검수, 1);
+  assert.equal(전원.상태, '막힘');
+  assert.equal(증명.ARGON한도생략증거(전원.차단증거), true);
+  assert.ok(전원.실패원문.startsWith(증명.ARGON한도생략문장) && 전원.실패원문.includes('Individual quota reached'), 전원.실패원문);
+  assert.doesNotMatch(api.검수확인(b.폴더).사유.join(' / '), /필수 아르곤 검수 미완료/);
+});
+
 test('Fable 재검수: 위치·인용이 같아도 문제 문장이 바뀌면 새 지적을 처리해야 한다', async t => {
   const api = await tool(), r = 임시저장소(t, { 'view.txt': 'a\n' }); r.쓰기('view.txt', 'b\n');
   const { 폴더, 목록 } = await api.준비하기({ 이름: 'fable-repeat', 폴더: r.출력, 저장소: r.저장소, 종류: '화면', 바탕: r.바탕 });
