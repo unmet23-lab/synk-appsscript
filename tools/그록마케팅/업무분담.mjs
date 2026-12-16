@@ -27,6 +27,9 @@ const root=path.join(vault,'홍보마케팅','웹봇');
 const missing='미확인';
 const describe={lead:'수주',promo:'무료 홍보',partner:'제휴',market:'시장 조사'};
 function save(file,value){
+  // 같은 결과로 파일 시각을 바꾸지 않는다. 빠진 파일과 같은 길이의 다른 내용은 다시 쓴다.
+  const info=fs.lstatSync(file,{throwIfNoEntry:false});
+  if(info?.isFile()&&info.size===Buffer.byteLength(value)&&fs.readFileSync(file,'utf8')===value)return;
   const tmp=file+'.'+randomUUID()+'.tmp';
   fs.writeFileSync(tmp,value,{flag:'wx',mode:0o600});
   fs.renameSync(tmp,file);
@@ -90,9 +93,10 @@ export function businessReport(day,{data,ranked,followup,labels={},links={},flow
 
 export function personalReport(day,data,advice){
   const m=data.메일,s=data.일정수;
+  const count=n=>n==null?'미확인':n+'건';
   return ['# '+day+' 개인 비서 메모','',advice||'뮤즈 응답 대기 중입니다.','',
     m?'메일 요약 기준일은 '+data.메일기준일+'입니다. 중요 알림 '+m.중요알림+'건과 답장 초안 '+m.답장초안+'건이 있습니다.'+(m.일부누락?' 요약에서 빠진 계정이 있습니다.':''):'최근 이틀간의 메일 요약을 확인하지 못했습니다.',
-    s?'캘린더에 표시된 일정은 오늘 '+s.오늘+'건, 내일 '+s.내일+'건입니다.':'일정을 확인하지 못했습니다.',
+    s?'캘린더에 표시된 일정은 오늘 '+count(s.오늘)+', 내일 '+count(s.내일)+'입니다.':'일정을 확인하지 못했습니다.',
     ...privateLines(data),
     '','[캘린더 열기](https://calendar.google.com/calendar/u/0/r/day)',''].join('\n');
 }
@@ -165,13 +169,16 @@ export async function daily({dir,day,kind,load,diagnosis,ask=muse,challenge=redT
       if(data.공식문의60일===null)failures.push('공식 문의');
       if(data.댓글7일===null)failures.push('소셜 수신함');
       if(data.후속===null)failures.push('문의 후속');
+      if(data.승인===null)failures.push('답장 승인함');
       if(context.marketReady===false)failures.push('경쟁 제품 조사');
       if(Object.values(data.해외조사).some(x=>x.오늘새출처===null))failures.push('해외 조사');
       save(path.join(dir,day+'.요약.json'),JSON.stringify(morning.snapshot(day,context,fallback,!!failures.length))+'\n');
     }else{
       if(!data.일정수)failures.push('캘린더');
+      else if(data.일정수.오늘==null||data.일정수.내일==null)failures.push(data.일정수.오늘==null?'오늘 캘린더':'내일 캘린더');
       else if(data.일정점검===null)failures.push('일정 간격 미확인 (두 건 이상은 익명 시간 구간 필요)');
       if(data.메일기준일!==day)failures.push('당일 메일 요약');
+      if(data.메일?.일부누락)failures.push('메일 계정 일부 누락');
     }
     return {결과:failures.length?'미완료':'받음',까닭:failures.join(', '),담당:fallback?'PC 대체':'뮤즈'};
   }finally{unlock();}
@@ -186,7 +193,7 @@ export async function companyContext(day,dir=companyDir,remaining=null){
   for(const [name,x] of Object.entries(sources.result))if(x.그록보충){
     links[name]=x.그록보충;delete x.그록보충;x.보충=true;
   }
-  const c=companyData(repo,root,day,sources,dir);
+  const c=companyData(repo,root,day,sources,dir,check.승인);
   const trials=tracking({dir,day,root,ranked:c.ranked,category,index:card=>comparePlan(card,c.index),now});
   const flow=pipeline({repo,dir,root,day,events:trials.events});
   const marketTrend=trends({dir,day});
@@ -194,7 +201,6 @@ export async function companyContext(day,dir=companyDir,remaining=null){
   const subscription=subscriptionView({repo,vault,now,read:구독읽기,usage:remaining});
   Object.assign(c.data,check,{실험대상:trials.active,재평가:trials.done,제출후관찰:trials.waiting,최근판정:trials.recent,
     후보별14일반응:trials.counts,검증결과:flow.today,실패집계:flow.failures,경쟁제품:marketTrend.summary,해외변화:flow.foreign});
-  if(check.승인)c.followup.문의답장승인대기=check.승인.대기;
   return {...c,links,trials,flow,marketTrend,marketReady:observation.complete,subscription};
 }
 

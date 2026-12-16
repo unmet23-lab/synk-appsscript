@@ -158,9 +158,38 @@ test('댓글 수신함이 비어 있으면 0, 읽지 못하면 미확인이며 �
   const {dir}=tmp(t),read=[];
   const client={get(p){read.push(p);if(p.endsWith('inquiries'))return {items:[]};if(p.endsWith('inquiry-meta'))return {byId:{}};return {inbox:[]};}};
   const x=await signals(start,{client,local:dir});assert.equal(x.댓글7일.구매질문,0);assert.equal(x.공식문의60일.접수,0);
-  assert.deepEqual(read,['/api/website-inquiries','/api/crm/inquiry-meta','/api/social/workspace']);
+  assert.deepEqual(read.filter(p=>p!=='/api/social/workspace'),['/api/website-inquiries','/api/crm/inquiry-meta']);
+  assert.equal(read.filter(p=>p==='/api/social/workspace').length,1);
   const y=await signals(start,{client:{get(){throw Error('private');}},local:dir});
   assert.equal(y.댓글7일,null);assert.doesNotMatch(JSON.stringify(y),/private/);
+});
+test('댓글이 응답하기 전에도 문의를 조회하며 한쪽 장애가 다른 쪽과 승인 집계를 막지 않는다',async t=>{
+  const {dir}=tmp(t),file=path.join(dir,'synk','telegram-actions','state.json');
+  fs.mkdirSync(path.dirname(file),{recursive:true});
+  save(file,'\uFEFF'+JSON.stringify({items:{one:{kind:'inquiry-reply',status:'pending',sentAt:start-DAY}}}));
+  for(const failed of ['inbox','comments']){
+    let release,both=false;
+    const client={async get(p){
+      if(p.endsWith('workspace')){
+        await new Promise(resolve=>{release=resolve;});
+        if(failed==='comments')throw Error('private');
+        return {inbox:[]};
+      }
+      if(p.endsWith('inquiries')){
+        both=!!release;
+        release?.();
+        if(failed==='inbox')throw Error('private');
+        return {items:[]};
+      }
+      return {byId:{}};
+    }};
+    const x=await signals(start,{client,local:dir});
+    assert.equal(both,true);
+    assert.equal(x.승인.하루경과,1);
+    assert.equal(x.공식문의60일===null,failed==='inbox');
+    assert.equal(x.댓글7일===null,failed==='comments');
+    assert.doesNotMatch(JSON.stringify(x),/private/);
+  }
 });
 test('남은 일정에서 겹침과 15분 미만 간격을 나누고 과거 초안을 미회신으로 간주하지 않는다',t=>{
   const {dir}=tmp(t);

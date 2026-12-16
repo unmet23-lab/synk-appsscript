@@ -2,7 +2,7 @@
 // 제목, 상세 시각, 참석자, 계정, 메일 제목, 수신자는 결과에 넣지 않는다.
 import fs from 'node:fs';
 import path from 'node:path';
-import {mailStats,offset} from './인계자료.mjs';
+import {mailStats,offset,scheduleCounts} from './인계자료.mjs';
 import {DAY} from './선별.mjs';
 
 const count=n=>Number.isSafeInteger(n)&&n>=0&&n<=99999;
@@ -23,8 +23,9 @@ export function personalCheck(dir,day,calendar,extra,now=Date.now()){
   if(!extra||typeof extra!=='object'||Array.isArray(extra)||Object.keys(extra).some(k=>!['busy','waiting24h'].includes(k)))throw Error('개인 입력 확인');
   if(extra.waiting24h!=null&&!count(extra.waiting24h))throw Error('답장 수 확인');
   const start=Date.parse(day+'T00:00:00+09:00');
-  const known=calendar&&count(calendar.today)&&count(calendar.tomorrow);
-  const total=known?calendar.today+calendar.tomorrow:null;
+  const counts=scheduleCounts(calendar);
+  const known=counts?.오늘!=null&&counts.내일!=null;
+  const total=known?counts.오늘+counts.내일:null;
   const intervals=calendarRisk(extra.busy,Math.max(0,(now-start)/60000));
   if(intervals&&known&&extra.busy.length>total)throw Error('일정 수 확인');
   // 기존 건수 입력도 유지한다. 두 날을 모두 확인해 일정이 한 건 이하라면 서로 겹칠 두 일정이 없다.
@@ -36,9 +37,7 @@ export function personalCheck(dir,day,calendar,extra,now=Date.now()){
     try{
       const st=fs.statSync(f);
       if(!st.isFile()||st.size>1024*1024||now-st.mtimeMs<DAY)continue;
-      const md=fs.readFileSync(f,'utf8');
-      if(!md.startsWith('# 메일 요약 '+d))continue;
-      const data=mailStats(md);if(!data)continue;
+      const data=mailStats(fs.readFileSync(f,'utf8'),d);if(!data)continue;
       seen++;old+=data.답장초안;
     }catch{}
   }
@@ -49,7 +48,7 @@ export function privateLines(data){
   const r=data.일정점검;
   return [
     r?'남은 일정 중 겹치는 일정 '+r.겹침+'건, 다음 일정까지 준비 시간이 15분 미만인 경우 '+r.준비부족+'건입니다.':
-      data.일정수?'일정 건수만 확인했습니다. 시작과 종료 시각이 없어 겹침과 준비 간격은 미확인입니다.':'일정 간격을 확인하지 못했습니다.',
+      data.일정수?.오늘!=null&&data.일정수.내일!=null?'일정 건수만 확인했습니다. 시작과 종료 시각이 없어 겹침과 준비 간격은 미확인입니다.':'일정 간격을 확인하지 못했습니다.',
     data.답장지연==null?'24시간 이상 답장을 기다리는 메일 수는 확인하지 못했습니다.':'확인된 24시간 이상 답장 대기 '+data.답장지연+'건입니다.',
     ...(data.이전초안?['지난 사흘 요약 중 24시간이 지난 초안이 '+data.이전초안+'건입니다. 이미 회신했을 수 있으니 발송 여부를 확인하세요.']:[])
   ];

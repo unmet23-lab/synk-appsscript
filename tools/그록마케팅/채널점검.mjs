@@ -6,6 +6,7 @@ import {원장읽기} from '../문의답장/원장.mjs';
 import {시각읽기,권리행인가} from '../문의답장/핵심.mjs';
 import {접수집계} from '../lib/실적판정.mjs';
 import {DAY,seoul} from './선별.mjs';
+import {readJson} from './성과.mjs';
 import {offset,isPendingReply} from './인계자료.mjs';
 
 const intents={
@@ -93,11 +94,11 @@ export function followupCounts(items,sent,cards,now){
 
 export async function signals(now,{client,local=process.env.LOCALAPPDATA}={}){
   const result={공식문의60일:null,댓글7일:null,후속:null,승인:null};
-  try{result.승인=approvalAge(JSON.parse(fs.readFileSync(path.join(local,'synk','telegram-actions','state.json'),'utf8')).items,now);}catch{}
+  try{result.승인=approvalAge(readJson(path.join(local,'synk','telegram-actions','state.json')).items,now);}catch{}
   try{
     client??=await (await import('../작업실예약.js')).default.connect();
   }catch{return result;}
-  try{
+  async function inquiries(){
     const {문의목록,발송기록}=await import('../문의답장/실행.mjs');
     const rows=await 문의목록(client),sent=await 발송기록(client);
     const {접수,사전예약,상품문의,발송,상담,계약,용도미확인}=접수집계(rows,sent,now);
@@ -108,11 +109,13 @@ export async function signals(now,{client,local=process.env.LOCALAPPDATA}={}){
       if(fs.existsSync(path.join(folder,'원장.json')))cards=원장읽기(folder).cards;
     }catch{}
     result.후속=followupCounts(rows,sent,cards,now);
-  }catch{}
-  try{
+  }
+  async function comments(){
     const ws=await client.get('/api/social/workspace');
     if(Array.isArray(ws?.inbox))result.댓글7일=socialSignals(social.normalizeRows(ws),now);
-  }catch{}
+  }
+  // 댓글 조회는 문의와 독립이다. 발송 기록은 문의 목록 뒤에 대조하고 실패한 쪽만 미확인으로 둔다.
+  await Promise.allSettled([inquiries(),comments()]);
   return result;
 }
 

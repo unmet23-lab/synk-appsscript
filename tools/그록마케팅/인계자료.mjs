@@ -156,7 +156,7 @@ export function threadsSnapshot(rows,accounts,day){
     ...(accounts[x.account].brand&&/^[a-z0-9_-]+$/i.test(x.account)?{계정:x.account,브랜드:accounts[x.account].brand}:{})}));
 }
 
-export function companyData(repo,root,day,feeds=radar(repo,day),foreignDir=null){
+export function companyData(repo,root,day,feeds=radar(repo,day),foreignDir=null,approval){
   const index=plans(repo);
   const {received,counts,ranked}=handoff(root,day,feeds.seen,index,foreignDir);
   let meta=null,accounts={},scope=[];
@@ -174,7 +174,9 @@ export function companyData(repo,root,day,feeds=radar(repo,day),foreignDir=null)
     const rows=fs.readFileSync(path.join(repo,'docs/_ops/채널성과.jsonl'),'utf8').split(/\r?\n/).filter(Boolean).map(s=>JSON.parse(s));
     threads=threadsSnapshot(rows,accounts,day);
   }catch{}
-  const pending=process.env.LOCALAPPDATA?pendingReplies(path.join(process.env.LOCALAPPDATA,'synk','telegram-actions','state.json')):null;
+  // 채널 점검을 마친 회차는 승인함을 다시 열지 않는다. 대기 건수와 지연 시간이 같은 시점의 값이어야 한다.
+  const pending=approval!==undefined?approval?.대기??null:
+    process.env.LOCALAPPDATA?pendingReplies(path.join(process.env.LOCALAPPDATA,'synk','telegram-actions','state.json')):null;
   const labels=Object.fromEntries(scope.map(({계정:id})=>[id,String(accounts[id].handle||id).replace(/\/$/,'').split('/').pop().replace(/^@/,'')]));
   return {data,ranked,labels,index,followup:{문의답장승인대기:pending,스레드계정통계:threads}};
 }
@@ -196,8 +198,9 @@ async function readInbox(){
 }
 
 // 요약의 미리 정해진 구역만 세며 제목, 사람, 계정, 본문과 시간을 원문에서 꺼내 전달하지 않는다.
-export function mailStats(md){
-  if(!/^# 메일 요약 \d{4}-\d\d-\d\d/m.test(md))return null;
+export function mailStats(md,expectedDay){
+  const header=/^\uFEFF?# 메일 요약 (\d{4}-\d\d-\d\d)[ \t]*(?:\r?\n|$)/.exec(md);
+  if(!header||(expectedDay&&header[1]!==expectedDay))return null;
   let section='',important=0,drafts=0;
   for(const line of md.split(/\r?\n/)){
     if(/^#{1,3} /.test(line))section=line;
@@ -207,15 +210,18 @@ export function mailStats(md){
   return {중요알림:important,답장초안:drafts,일부누락:/^(읽지 못한 계정|시간이 모자라 못 읽은 계정):/m.test(md)};
 }
 
+export function scheduleCounts(calendar){
+  const valid=n=>number(n)&&n<=99999?n:null;
+  const 오늘=valid(calendar?.today),내일=valid(calendar?.tomorrow);
+  return 오늘===null&&내일===null?null:{오늘,내일};
+}
+
 export function personalData(mailDir,day,calendar){
   let mail=null,source=null;
   for(const d of [day,offset(day,1)]){
     const file=path.join(mailDir,d+'.md');
-    if(!fs.existsSync(file))continue;
-    mail=mailStats(fs.readFileSync(file,'utf8'));
+    try{mail=mailStats(fs.readFileSync(file,'utf8'),d);}catch{continue;}
     if(mail){source=d;break;}
   }
-  const schedule=calendar&&[calendar.today,calendar.tomorrow].every(number)?
-    {오늘:calendar.today,내일:calendar.tomorrow}:null;
-  return {날짜:day,메일기준일:source,메일:mail,일정수:schedule};
+  return {날짜:day,메일기준일:source,메일:mail,일정수:scheduleCounts(calendar)};
 }
