@@ -39,6 +39,11 @@ test('되묻기가 물은 칸(P1-2): 칸 이름이 든 물음은 그 칸으로, 
   for(const [kind,label,slot] of [['fashion','브랜드 로고 원본(.ai)을 보내 주세요','logo'],['fashion','로고 소리','sound'],['fashion','원단 사진','detail'],['place','로고 파일','logo'],['place','서비스 사진',''],['app','로고 원본','logo'],['brand','로고','logo']])assert.equal(askSlot({label},{kind}),slot,kind+' '+label);
   // 두 칸을 함께 물으면 어느 칸의 파일이 올지 모른다.
   for(const [kind,label] of [['food','로고와 라벨 파일'],['food','제품 정면 사진과 로고 파일'],['brand','브랜드 가이드와 로고']])assert.equal(askSlot({label},{kind}),'',kind+' '+label);
+  // 다시 검수 GA3: 같은 칸의 이름이 둘 걸려도 다른 칸 이름이 함께 있으면 칸을 정하지 않는다(디테일 사진 · 원단과 로고).
+  for(const [kind,label] of [['fashion','원단 디테일 사진과 브랜드 로고 원본(.ai)을 보내 주세요'],['fashion','로고 원본이랑 원단 사진 부탁드려요']])assert.equal(askSlot({label},{kind}),'',kind+' '+label);
+  // 다시 검수 GA2: 다른 말 속에 든 「로고」 두 글자(가로고 · 세로고)로는 로고 칸을 고르지 않는다. 낱말로 쓴 로고는 그대로 로고 칸이다.
+  for(const label of ['보내 주신 건 가로고, 세로로 된 것도 부탁드려요.','세로고 가로고 둘 다 있으면 좋아요'])assert.equal(askSlot({label},{kind:'food'}),'',label);
+  for(const label of ['(로고) 원본 파일','BI로고 원본','로고만 다시 보내 주세요'])assert.equal(askSlot({label},{kind:'food'}),'logo',label);
 });
 
 test('되묻기 답 파일(P1-2): 기타로 들어온 답 파일은 물은 칸으로 옮기고, 방의 「받은 자료」와 직원 점검이 그 칸을 찬 것으로 본다',()=>{

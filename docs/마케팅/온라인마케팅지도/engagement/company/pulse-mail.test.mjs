@@ -1124,6 +1124,19 @@ test('수령 확인 안내(핵심 검수 GC2): 이틀이 지나 만료로 닫힌
   assert.equal(f.relay.sent.length,0);
 });
 
+// 다시 검수 GA1: 만료로 닫힌 뒤 담당자가 기다리는 기간을 바꾸면 받을 날이 바뀐 것이다. 같은 줄 id(납품 묶음)라도 바뀐 날의 안내는 넣어 한 통 보낸다.
+test('수령 확인 안내(다시 검수 GA1): 만료로 닫힌 뒤 기다리는 기간을 바꾸면 바뀐 날에 한 통 보낸다',async t=>{
+  const f=await fixture(t);await f.connect();f.advance(1);
+  const row=f.project({stage:'delivered',versions:deliveredVersions(f.now),studio:{request:paidRequest(f)}}),line=()=>f.outbox().find(item=>item.projectId===row.id&&item.moment==='receipt_nudge');
+  f.advance(60*24*3);f.override=()=>{throw new Error('offline');};await f.service.tick();assert.equal(line()?.state,'pending');
+  f.override=null;f.advance(60*49);await f.service.tick();assert.deepEqual([line().state,line().reason],['skipped','expired']);
+  const before=line().dueDate,stored=f.store.get('clientProjects',row.id);f.store.put('clientProjects',row.id,{...stored,deliveryReminderDays:7});
+  const nudged=()=>f.relay.sent.filter(mail=>/받으신 파일을 확인해 주세요$/.test(mail.subject)).length;
+  for(let i=0;i<4;i++){f.advance(60*24);await sendAll(f);}
+  assert.equal(line().state,'sent','바뀐 날의 안내는 나간다');assert.notEqual(line().dueDate,before);assert.equal(nudged(),1);
+  f.advance(60*24);await sendAll(f);assert.equal(nudged(),1,'보낸 뒤에는 다시 넣지 않는다');
+});
+
 // 195 핵심 검수 GC4: 한도에 걸려 미뤄진 시작 메일이 숫자 볼 날을 지나 나가면, 지난 날을 앞으로의 약속처럼 말하지 않는다.
 test('추가 서비스 시작 메일(핵심 검수 GC4): 보내는 때 이미 지난 숫자 볼 날은 적지 않는다',async t=>{
   const started=(sentAt,loc='ko')=>pulseMailCompose({studio:{request:{answers:{name:'오미톡',package:'s15'}},addons:{requests:[addonItem('ad-1','sales-tracking','active',{checkDate:'2026-12-08'})]}}},'addon_updated',loc,{addonId:'ad-1',addonStatus:'active'},null,sentAt).body;

@@ -91,10 +91,12 @@ export function askSlot(ask,answers){
   const said=String(ask?.label||'').replace(/\s+/g,' ');if(!said)return '';
   const slots=slotsFor(answers?.kind).filter(slot=>slot.id!=='etc'&&REQUEST_SLOTS.includes(slot.id)),shared=(piece,own)=>slots.some(slot=>slot!==own&&String(slot.label).includes(piece));
   const names=slots.flatMap(slot=>[String(slot.label),...String(slot.label).split(' · ').filter(piece=>piece.length>=2&&!shared(piece,slot))].map(name=>({id:slot.id,name})));
-  if(slots.some(slot=>slot.id==='logo'))names.push({id:'logo',name:'로고'});
-  // 두 칸을 함께 물으면(「로고와 라벨 파일」) 어느 칸의 파일이 올지 모르므로 칸을 정하지 않는다.
-  const longest=words=>names.filter(({name})=>words.includes(name)).sort((a,b)=>b.name.length-a.name.length)[0],first=longest(said),other=first&&longest(said.replaceAll(first.name,' '));
-  return first&&(!other||other.id===first.id)?first.id:'';
+  // 낱말 「로고」는 낱말 머리에서만 본다(다시 검수 GA2): 「가로고 · 세로고」처럼 다른 말 속에 든 두 글자로 로고 칸을 고르지 않는다.
+  if(slots.some(slot=>slot.id==='logo'))names.push({id:'logo',name:'로고',head:true});
+  const has=(words,{name,head})=>head?new RegExp(`(^|[^가-힣])${name}`).test(words):words.includes(name);
+  // 물음에 든 칸 이름을 긴 것부터 지워 가며 모두 모은다. 두 칸을 함께 물으면(「로고와 라벨 파일」, 「원단 디테일 사진과 브랜드 로고 원본」) 어느 칸의 파일이 올지 모르므로 칸을 정하지 않는다(다시 검수 GA3).
+  const found=new Set();for(let rest=said;;){const hit=names.filter(item=>has(rest,item)).sort((a,b)=>b.name.length-a.name.length)[0];if(!hit)break;found.add(hit.id);rest=rest.replaceAll(hit.name,' ');}
+  return found.size===1?[...found][0]:'';
 }
 // 초안만 받는 인물 사진 칸(판 3): 접수 뒤 프로젝트 길(receiveProjectFile)은 이 칸을 받지 않는다 — 인물 사진이 프로젝트 자료(초대 링크로 열림)로 가면 안 된다.
 const DRAFT_SLOTS=[...REQUEST_SLOTS,...PERSONA_SLOTS];

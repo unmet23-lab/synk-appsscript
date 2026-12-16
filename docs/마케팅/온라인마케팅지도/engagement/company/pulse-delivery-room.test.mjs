@@ -133,6 +133,18 @@ test('P2-7 끝맺음 안내: 영상 상품은 약속한 자막 없는 판을 「
   const second=[...first,video('v2','3차 시안','preview',{approvedAt:at}),final('f3','video','v2')];assert.equal(roomModel(delivered({versions:second})).clean,false);assert.doesNotMatch(done('s15',second),/자막 없는 판은/);
 });
 
+test('카본 B 12-17 시안 없이 최종본만 올린 옛 방: 매체별 안내와 자막 없는 판은 실제로 받은 파일로 본다',()=>{
+  // 시안이 없는 방은 지금 묶음(currentFinals)이 비어도 화면에 걸린 최종본(shownFinals)이 받은 파일이다. 받은 16:9 가로 대신 받지 않은 9:16 세로를 안내하지 않는다.
+  const old=versions=>{const row=delivered({versions,closeout:{receipt:{confirmedAt:at},files:[]}});row.studio.request.answers={...row.studio.request.answers,package:'s15'};return row;};
+  const model=roomModel(old([video('f1','최종본 16:9 가로','final',{requirementId:'video'})]));
+  assert.deepEqual(model.finals,['최종본 16:9 가로']);assert.equal(model.clean,false);
+  const html=roomView(model);assert.match(html,/유튜브: 16:9 가로 파일을 올리고/);assert.doesNotMatch(html,/9:16 세로/);
+  assert.equal(roomModel(old([video('f1','최종본 9:16','final',{requirementId:'video'}),video('f2','자막 없는 판','final',{requirementId:'video-clean'})])).clean,true);
+  // 시안이 있는 방은 그대로 지금 묶음만 본다(앞 납품의 자막 없는 판은 이번 것이 아니다).
+  const second=delivered({versions:[approved,video('f1','최종본','final',{approvedPreviewId:'v1',requirementId:'video-clean'}),video('v2','3차 시안','preview',{approvedAt:at}),video('f3','최종본 16:9','final',{approvedPreviewId:'v2',requirementId:'video'})]});
+  assert.deepEqual(roomModel(second).finals,['최종본 16:9']);assert.equal(roomModel(second).clean,false);
+});
+
 test('P2-9 방향 고르기의 모델 띠: 이어 붙인 복제본은 화면 읽기에서 감추고 가운데 한 벌만 읽힌다',()=>{
   const option=(id,name,extra={})=>({id,name,sentence:`${name} 한 문장`,flow:[{at:'0:00',text:'처음'}],why:'왜',assetId:'img-'+id,recommended:false,...extra});
   const p=project({directionProposal:{round:1,status:'open',lead:'두 방향으로 나눴어요.',options:[option('a','아니, 잠깐',{recommended:true}),option('b','톡')],modelId:'M07',price:390000,dueDate:'2026-12-17',revisions:2},answers:{modelChoice:'ask',package:'s15'}},{studio:{assets:[{id:'img-a',mimeType:'image/jpeg',fileName:'a.jpg',url:'/pulse/api/studio/media/img-a'},{id:'img-b',mimeType:'image/jpeg',fileName:'b.jpg',url:'/pulse/api/studio/media/img-b'}]}});
@@ -352,7 +364,10 @@ test('핵심 검수 GB4: 「나눈 말」의 「지금 화면」은 지금 보�
   const rows=versionId=>Object.fromEntries([...projectView(state(twiceDelivered(),{tab:'review',versionId,journalAll:true})).matchAll(/<li class="sx-j-row[^>]*data-journal-id="v:([a-z]\d)"[^>]*>([\s\S]*?)<\/li>/g)].map(([,id,body])=>[id,/sx-j-here/.test(body)?'지금 화면':/data-journal-go="review" data-version="[^"]+"/.test(body)?'열기':'']));
   const old={f1:'열기',f2:'열기',f3:'열기',f4:'열기'},here={f1:'지금 화면',f2:'지금 화면',f3:'지금 화면',f4:'지금 화면'};
   assert.deepEqual(rows(''),{v1:'열기',...old,v2:'열기',g1:'지금 화면',g2:'지금 화면'});
-  assert.deepEqual(rows('f1'),{v1:'열기',...here,v2:'열기',g1:'열기',g2:'열기'},'앞 파일을 보는 동안 새 최종본으로 갈 길이 있다');
+  // 앞 묶음의 파일 하나를 열어 본 때(다시 검수 카본 A1): 그 파일만 「지금 화면」이고, 판 고르기에 없는 같은 묶음의 다른 파일과 새 최종본은 「열기」로 연다.
+  assert.deepEqual(rows('f1'),{v1:'열기',...old,f1:'지금 화면',v2:'열기',g1:'열기',g2:'열기'},'앞 파일을 보는 동안 같은 묶음의 다른 파일과 새 최종본으로 갈 길이 있다');
+  assert.deepEqual(rows('f3'),{v1:'열기',...old,f3:'지금 화면',v2:'열기',g1:'열기',g2:'열기'});
+  assert.deepEqual(rows('g2'),{v1:'열기',...old,v2:'열기',g1:'지금 화면',g2:'지금 화면'},'지금 묶음은 판 고르기에 함께 서니 그 묶음 전부가 지금 화면');
 });
 
 test('핵심 검수 GB7 · GB8: 펼친 추가 서비스는 방이 고른 차례로 서고, 안내가 같은 파일만 모아 그 글을 한 번 쓴다',()=>{
