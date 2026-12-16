@@ -1921,3 +1921,6 @@ button.sx-photo:hover .sx-img{transform:scale(1.03)}
   .app-shell.cmp .view{padding-top:0}
   .app-shell.cmp .cap{position:relative;top:auto;left:auto;right:auto;padding:calc(var(--top) + 16px) 18px 40px}
 }
+
+/* index.html에 미리 그려 둔 첫 화면. 스크립트를 돌리지 않는 검색 수집기가 읽는 판이라, 스크립트가 켜져 있으면 앱이 그릴 때까지 숨긴다(이미 시작한 사람에게 목표 고르기가 번쩍이지 않게) */
+@media (scripting:enabled){#app>.app-shell[data-pre]{display:none}}

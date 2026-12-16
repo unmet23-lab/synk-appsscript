@@ -2764,3 +2764,21 @@ test('근거 찾기: 영어 물음의 constructor 같은 낱말도 오류 없이
   const r = findEvidence('constructor toString hasOwnProperty', { lang: 'en', programs: studyData.programsFor(studyData.PROGRAMS, true), rules: [], target: null, now: new Date('2026-12-16T00:00:00Z') });
   assert.ok(Array.isArray(r.hits));
 });
+
+// index.html에는 검색 수집기가 읽을 첫 화면이 미리 그려져 있다. 첫 화면 글을 바꾸면 이 시험이 실패하니 그 판도 새로 받아 넣는다.
+test('index.html에 미리 그린 첫 화면은 앱이 처음 온 사람에게 그리는 화면과 같다', async t => {
+  const html = readFileSync(new URL('./index.html', import.meta.url), 'utf8').replace(/\r\n/g, '\n');
+  const inner = html.match(/<div id="app">([\s\S]*)<\/div>\n<div id="layer">/)?.[1];
+  assert.ok(inner, 'index.html의 #app에 첫 화면이 있다');
+  const drawn = new Element('div', { id: 'app' });
+  parseInto(drawn, inner);
+  const shell = drawn.querySelector('.app-shell');
+  assert.ok(shell.hasAttribute('data-pre'), '스크립트가 켜진 브라우저에서 숨길 표시가 있다');
+  shell.removeAttribute('data-pre');
+  const app = await boot(t, { raw: JSON.stringify(createPathDocument('ko')), publicWeb: true, programs: studyData.PROGRAMS });
+  app.root.querySelector('.notices')?.remove();
+  assert.equal(drawn.textContent, app.root.textContent);
+  assert.equal(drawn.isEqualNode(app.root), true, '글뿐 아니라 짜임도 같다');
+  const css = readFileSync(new URL('./styles.css', import.meta.url), 'utf8');
+  assert.match(css, /@media \(scripting:enabled\)\{#app>\.app-shell\[data-pre\]\{display:none\}\}/);
+});
